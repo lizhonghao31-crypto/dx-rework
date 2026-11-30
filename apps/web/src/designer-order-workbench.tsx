@@ -199,7 +199,7 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
   </header>
   {current?<CurrentDevelopmentAreas key={`${sourceId}:${sheet.roundNumber??1}`} sourceId={sourceId} actorId={actorId} revision={sheet.materialEvents.length} changed={changed}
     region={region} sheet={sheet} confirmation={confirmation} leading={tasks=><>
-     <DesignerCurrentHandling sourceId={sourceId} round={sheet.roundNumber??1} tasks={tasks}
+     <DesignerCurrentHandling sourceId={sourceId} round={sheet.roundNumber??1} tasks={tasks} asOf={exactRecords?.asOf??(journey?.sourceId===sourceId?journey.asOf:undefined)}
       existing={item?.handling?.items.length?<DesignerHandlingItems handling={item.handling} showReturnDetails hrefFor={href=>digitalChildDetailHref(href,sourceQuery('document'),urls.base)}/>:null}/>
      {region('document',document)}
      {region('handover',<><DevelopmentSampleHandoverPanel sourceId={sourceId} round={sheet.roundNumber??1} documentVersion={sheet.version}
@@ -228,7 +228,7 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
 
 const DESIGNER_PROGRESS_TASKS=new Set(['development_pattern','development_external_pattern','development_cutting','development_sewing',
  'development_craft_dispatch','development_printing','development_embroidery','development_print_embroidery','development_craft_confirmation']);
-function DesignerCurrentHandling({sourceId,round,tasks,existing}:{sourceId:string;round:number;tasks:readonly DigitalTask[];existing:ReactNode}){
+function DesignerCurrentHandling({sourceId,round,tasks,existing,asOf}:{sourceId:string;round:number;tasks:readonly DigitalTask[];existing:ReactNode;asOf:string|undefined}){
  const selected=requestedDesignerCraftReview(new URLSearchParams(window.location.search),sourceId);
  const facts=tasks.filter(task=>task.sourceId===sourceId&&task.routeVersion===round&&DESIGNER_PROGRESS_TASKS.has(task.taskKind)&&task.state!=='cancelled');
  const candidate=selected?facts.filter(task=>task.stepRef===selected&&task.taskKind==='development_craft_confirmation'):[];
@@ -249,8 +249,9 @@ function DesignerCurrentHandling({sourceId,round,tasks,existing}:{sourceId:strin
    {facts.map(task=>{
     const verified=(quality:DigitalTask['timeQuality']|undefined)=>quality==='现场登记'||quality==='已核实';
     const start=task.enteredAt&&verified(task.timeQuality)?Date.parse(task.enteredAt):NaN;
+    const observed=task.acceptanceBusinessNow??asOf;
     const end=task.state==='completed'?(task.completedAt&&verified(task.completedTimeQuality)?Date.parse(task.completedAt):NaN)
-     :task.state==='ready'||task.state==='blocked'?(task.acceptanceBusinessNow?Date.parse(task.acceptanceBusinessNow):Date.now()):NaN;
+     :(task.state==='ready'||task.state==='blocked')&&observed?Date.parse(observed):NaN;
     const elapsed=Number.isFinite(end-start)&&end>=start?`${Math.floor((end-start)/60000)} 分钟`:'待核';
     return <li id={`designer-craft-review-${task.taskId}`} key={task.taskId} tabIndex={-1}>
      {task.label} · {task.assigneeName??'待核对责任人'} · {digitalTaskDisplayStatus(task)} · 停留 {elapsed}

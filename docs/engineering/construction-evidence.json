@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "c9b6927534233d0c3031819e32aceb336f75cd48",
-  "sourceFingerprint": "001dafe791f9901a2f97b60e821ab9a345543fd74883ef23162abae5a5dde04d",
+  "sourceFingerprint": "5fa2a183ffdca725dc6202710696365e9ae17b6b8b0d9a69503ea78b7490bd06",
   "rules": [
     {
       "rule": "目录按有权订单分组，当前客户认可前后正确归位",
@@ -102,22 +102,22 @@
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "9b5f4e918f113e787c062ba7ccb7aba46584e4f2",
-      "sourceFingerprint": "001dafe791f9901a2f97b60e821ab9a345543fd74883ef23162abae5a5dde04d",
+      "testedHead": "52fa1c6c2b50dad8eec44f195a76d7c502200c1d",
+      "sourceFingerprint": "5fa2a183ffdca725dc6202710696365e9ae17b6b8b0d9a69503ea78b7490bd06",
       "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts --reporter=default --reporter=json",
       "cwd": "/workspace/scratch/secondary-craft-d1-work",
       "context": "固定 Node 22.22.2 / npm 10.9.9，原角色真实 Chromium API 与隔离 PostgreSQL。不部署、不写现场。",
-      "startedAt": "2026-11-30T04:52:52Z",
-      "endedAt": "2026-11-30T04:55:34Z",
+      "startedAt": "2026-11-30T05:03:52Z",
+      "endedAt": "2026-11-30T05:05:46Z",
       "log": "/workspace/scratch/secondary-craft-d1-evidence/craft.log",
-      "logSha256": "375f70526ffd20318bbb0a4f109807d2f61ac7794372663601945728772e2ee3",
+      "logSha256": "65b934abccdbca73711a3af291cdadcda850ef16c21049e4aa7f7504f9d100fb",
       "passed": 4,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "01a7b6128fc8161eea4b54d77cab7e9c58bf5ae865cdf177b1cc847f9ae85de5"
+          "sha256": "6ab9dbbad16ed766607a446644c64daefbd4a3300a19521b48e6f452f4925255"
         }
       ]
     },
@@ -126,22 +126,22 @@
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "9b5f4e918f113e787c062ba7ccb7aba46584e4f2",
-      "sourceFingerprint": "001dafe791f9901a2f97b60e821ab9a345543fd74883ef23162abae5a5dde04d",
+      "testedHead": "52fa1c6c2b50dad8eec44f195a76d7c502200c1d",
+      "sourceFingerprint": "5fa2a183ffdca725dc6202710696365e9ae17b6b8b0d9a69503ea78b7490bd06",
       "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t takes returned materials|opens the seven approved workbench regions|shares one authorized quote result --reporter=default --reporter=json",
       "cwd": "/workspace/scratch/secondary-craft-d1-work",
       "context": "固定 Node 22.22.2 / npm 10.9.9，原角色真实 Chromium API 与隔离 PostgreSQL。不部署、不写现场。",
-      "startedAt": "2026-11-30T04:58:27Z",
-      "endedAt": "2026-11-30T04:59:26Z",
+      "startedAt": "2026-11-30T05:05:46Z",
+      "endedAt": "2026-11-30T05:06:30Z",
       "log": "/workspace/scratch/secondary-craft-d1-evidence/designer.log",
-      "logSha256": "3048580af24be3b2857e8d62664dd3f95d5e7c2c8bb297846c2de7a29f497ded",
+      "logSha256": "41cc14ea47c42fb0c81646eac92c5bbfff2e3c5048ce11ff5becf3e7cf02e8bc",
       "passed": 3,
       "failed": 0,
       "skipped": 31,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "1f1505855d901387206ecbab54d03f1c16442723cb8637e8f478cdc34a1dac46"
+          "sha256": "cce2cd0da28037bc8f7339071d97575b0b900bd4c1b3cc7e82e10d67720d576e"
         }
       ]
     },
@@ -150,22 +150,22 @@
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "9b5f4e918f113e787c062ba7ccb7aba46584e4f2",
-      "sourceFingerprint": "001dafe791f9901a2f97b60e821ab9a345543fd74883ef23162abae5a5dde04d",
+      "testedHead": "52fa1c6c2b50dad8eec44f195a76d7c502200c1d",
+      "sourceFingerprint": "5fa2a183ffdca725dc6202710696365e9ae17b6b8b0d9a69503ea78b7490bd06",
       "command": "npx vitest run tests/unit/designer-craft-review-location.test.ts tests/unit/secondary-craft-order-directory.test.ts tests/unit/secondary-craft-directory-view.test.ts tests/unit/todo-destination-parity.test.ts tests/unit/full-gate-risk-map.test.ts --reporter=default --reporter=json",
       "cwd": "/workspace/scratch/secondary-craft-d1-work",
       "context": "固定 Node 22.22.2 / npm 10.9.9，原角色真实 Chromium API 与隔离 PostgreSQL。不部署、不写现场。",
-      "startedAt": "2026-11-30T04:57:01Z",
-      "endedAt": "2026-11-30T04:57:08Z",
+      "startedAt": "2026-11-30T05:06:30Z",
+      "endedAt": "2026-11-30T05:06:35Z",
       "log": "/workspace/scratch/secondary-craft-d1-evidence/unit.log",
-      "logSha256": "72f5f1ed79cf3638e52541207a11b6b3051c5af9babe76ee50b1c19789f67416",
+      "logSha256": "3b53e4d4998ecc9897c49fbb7b8caa12e19ba581944feb1b507e253e5df88e89",
       "passed": 169,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ec45a03fcbecfa1df6e5143dfa4e5797a5daf2c1a96daa53269eda6a2dfec92a"
+          "sha256": "df730506c64701aec5ccc813f2ac82ef2683507e0517b2dede7c42fa2afdb850"
         }
       ]
     },
@@ -174,15 +174,15 @@
       "kind": "command",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "9b5f4e918f113e787c062ba7ccb7aba46584e4f2",
-      "sourceFingerprint": "001dafe791f9901a2f97b60e821ab9a345543fd74883ef23162abae5a5dde04d",
-      "command": "npm run typecheck -w @dx-rework/api && npm run typecheck -w @dx-rework/web && targeted ESLint and git diff --check",
+      "testedHead": "52fa1c6c2b50dad8eec44f195a76d7c502200c1d",
+      "sourceFingerprint": "5fa2a183ffdca725dc6202710696365e9ae17b6b8b0d9a69503ea78b7490bd06",
+      "command": "npm run typecheck -w @dx-rework/api && npm run typecheck -w @dx-rework/web && targeted ESLint, time inventory and git diff --check",
       "cwd": "/workspace/scratch/secondary-craft-d1-work",
       "context": "固定 Node 22.22.2 / npm 10.9.9，原角色真实 Chromium API 与隔离 PostgreSQL。不部署、不写现场。",
-      "startedAt": "2026-11-30T04:53:45Z",
-      "endedAt": "2026-11-30T04:55:38Z",
+      "startedAt": "2026-11-30T05:08:26Z",
+      "endedAt": "2026-11-30T05:09:49Z",
       "log": "/workspace/scratch/secondary-craft-d1-evidence/static.log",
-      "logSha256": "c0d91da4d9c857800f34482b25a6847cd13836c6c6b88e14bb35c64865ea9f64"
+      "logSha256": "5eeb13a001df1d7f614436365f2486ebb70c8012135997eac7f4b3a0d6a0b4b8"
     }
   ]
 }
