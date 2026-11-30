@@ -1,293 +1,52 @@
 {
   "version": 1,
-  "base": "34092ac73e9cf79a62977560fdb74e22e4e19263",
-  "sourceFingerprint": "4fb5a50d769316ecdc9e405063769a081e89b930293e52636f38c3d6a204c299",
+  "base": "0f37d08da8928eb4916558ab49a8cfaf6607c3dd",
+  "sourceFingerprint": "a935272dedd98204a56c1948042b68259a521db83c67c9c67693e40b7f0a68bf",
   "rules": [
     {
-      "rule": "板房复版仅重做纸样、裁板和车板，独立重做不被旧轮关闭",
-      "source": "Eric 已确认的《二次工艺工作区与样板交接全链方案》v13 及配套报价详稿，PR D2。",
+      "rule": "工艺第二批原角色验收覆盖只洗水、布片原样和替换样，以及旧合并工艺",
+      "source": "Eric 已确认的二次工艺工作区与样板交接全链方案 v13，D3 联验。",
       "writes": [
-        "apps/api/src/production-platform/development-board-revision-route.ts",
-        "apps/api/src/production-platform/development-revision-source.ts",
-        "apps/api/src/production-platform/development-round-plan.ts",
-        "apps/api/src/production-platform/development-round-service.ts",
-        "apps/api/src/production-platform/development-service.ts",
-        "apps/api/src/production-platform/development-sla-enrollment.ts",
-        "apps/api/src/production-platform/development-task-timing.ts",
-        "apps/api/src/production-platform/development-technical-service.ts",
-        "apps/api/src/production-platform/order-time-operation-state.ts",
-        "apps/web/src/development-revision-fields.tsx",
-        "apps/web/src/digital-development-panel.tsx",
-        "tests/unit/development-board-revision-route.test.ts"
-      ],
-      "reads": [
-        "apps/api/src/production-platform/development-route-service.ts",
-        "apps/api/src/production-platform/task-service.ts"
-      ],
-      "oldTests": [
-        "tests/integration/special-craft-native-postgres.test.ts",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
-      ],
-      "initialization": "0325 只新增板房复版边界，旧资料与旧路线默认不变；区分直接独立发布和本单原轮次。",
-      "dateAndPermission": "原客户评语、资料版、权限和任务时间继续核验；禁止改价或更换工艺等待。",
-      "expectation": "两个业务顺序完成纸样、裁板、车板。同源第二轮发布后旧工艺待办仍可办到实收。带外洗资料的板房复版尾查按本轮车板实际完成起算，真正的洗水路线仍按实际洗水完成。",
-      "checks": [
-        "d2-gate-repair-unit",
-        "d2-gate-repair-native",
-        "d2-gate-repair-browser",
-        "d2-gate-repair-affected",
-        "d2-gate-repair-r3",
-        "d2-gate-repair-review"
-      ]
-    },
-    {
-      "rule": "原任务工艺完工、设计复核、文员实收按具体回样与角色接续",
-      "source": "Eric 已确认的《二次工艺工作区与样板交接全链方案》v13 及配套报价详稿，PR D2。",
-      "writes": [
-        "apps/api/migrations/0325_development_craft_handover.sql",
-        "apps/api/src/platform/migration-manifest.json",
-        "apps/api/src/production-platform/development-craft-handover-repository.ts",
-        "apps/api/src/production-platform/development-craft-instance-evidence.ts",
-        "apps/api/src/production-platform/development-execution-read.ts",
-        "apps/api/src/production-platform/development-execution-routes.ts",
-        "apps/api/src/production-platform/development-execution-service.ts",
-        "apps/api/src/production-platform/development-independent-craft-handover.ts",
-        "apps/api/src/production-platform/development-native-craft-handover.ts",
-        "apps/api/src/production-platform/development-route-service.ts",
-        "apps/api/src/production-platform/development-sla-evidence.ts",
-        "apps/api/src/production-platform/fixed-craft-timing.ts",
-        "apps/api/src/production-platform/fixed-task-route.ts",
-        "apps/api/src/production-platform/notification-service.ts",
-        "apps/api/src/production-platform/task-access-repository.ts",
-        "apps/api/src/production-platform/task-service.ts",
-        "apps/web/src/designer-order-workbench.tsx",
-        "apps/web/src/development-craft-sample-panel.tsx",
-        "apps/web/src/digital-development-execution-panel.tsx",
-        "apps/web/src/digital-development-task-actions.ts",
-        "apps/web/src/task-workbench-sample.tsx",
-        "packages/contracts/src/digital-development-execution.ts",
-        "scripts/deploy/acceptance-migration-requirements.json",
         "tests/helpers/development-sla-native-fixture.ts",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
-      ],
-      "reads": [
-        "apps/api/src/production-platform/development-round-service.ts",
-        "apps/api/src/production-platform/secondary-craft-quotation.ts",
-        "apps/web/src/secondary-craft-quotation-page.tsx"
-      ],
-      "oldTests": [
-        "tests/integration/special-craft-native-postgres.test.ts",
-        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/unit/development-craft-timing-review.test.ts",
-        "tests/unit/digital-development-task-actions.test.ts"
-      ],
-      "initialization": "数据库只增加窄范围任务种类和原记录事实约束；老合并路线无准确步骤时留原入口。",
-      "dateAndPermission": "同订单、原任务、当次样、现有角色、回执及锁。设计师在原本单资料，提醒仅定位。Root 原全流程验收例外保留，回执仍记录真实执行人。",
-      "expectation": "原角色 Chromium 交本道实样并读回；原实收任务不显示通用完成。旧路线继续原转交；只有已有准确采用与工序位置的回样才查逐笔实收。正常首道退回后，只有替换样实际接续才放行原定后继并从原起点结清 SLA。原作废任务与首次记录不改，独立重做不重开原窗口。",
-      "checks": [
-        "d2-gate-repair-unit",
-        "d2-gate-repair-native",
-        "d2-gate-repair-browser",
-        "d2-gate-repair-affected",
-        "d2-gate-repair-r3",
-        "d2-gate-repair-review"
-      ]
-    },
-    {
-      "rule": "本道沿用有效批准，需重报才待报价并阻本道报完工",
-      "source": "Eric 已确认的《二次工艺工作区与样板交接全链方案》v13 及配套报价详稿，PR D2。",
-      "writes": [
-        "apps/api/src/production-platform/development-independent-craft-start.ts",
-        "apps/api/src/production-platform/development-independent-craft-tasks.ts",
-        "apps/api/src/production-platform/quotation-service.ts",
-        "apps/api/src/production-platform/secondary-craft-order-history.ts",
-        "apps/api/src/production-platform/secondary-craft-quotation.ts",
-        "apps/api/src/production-platform/special-craft-quotation-todos.ts",
-        "apps/web/src/secondary-craft-completion-region.tsx",
-        "apps/web/src/secondary-craft-quotation-page.tsx",
-        "packages/contracts/src/secondary-craft-quotation.ts",
-        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
-        "tests/integration/special-craft-browser-postgres.test.ts",
-        "tests/integration/special-craft-native-postgres.test.ts"
-      ],
-      "reads": [
-        "apps/api/src/production-platform/development-independent-craft-handover.ts",
-        "apps/api/src/production-platform/quotation-assembly.ts"
-      ],
-      "oldTests": [
-        "tests/integration/special-craft-native-postgres.test.ts",
-        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
         "tests/integration/special-craft-browser-postgres.test.ts"
       ],
-      "initialization": "引用 C 的同一批准和原版本，不复制原报价；D1 的同一订单原入口承载实际操作。",
-      "dateAndPermission": "沿用原角色、有效批准、范围、工厂和尝试版本。重读报价不覆写已传照片、备注或其它工序。",
-      "expectation": "已验原价、重报、审批后沿已有原详情完成、局部退回并保留另一道；不发布历史。",
+      "reads": [
+        "apps/api/src/production-platform/development-route-service.ts",
+        "apps/api/src/production-platform/development-craft-handover-repository.ts"
+      ],
+      "oldTests": [
+        "tests/integration/special-craft-browser-postgres.test.ts"
+      ],
+      "initialization": "只增加既有隔离设施下的验收数据和用例，不更改生产迁移或任务配置。",
+      "dateAndPermission": "原分派文员和设计师通过当前真实任务办理，实收不代替原客户确认或寄样条件。",
+      "expectation": "外洗只有实际回收放行尾查，布片原样和替换样只结束当前收件，旧合并不拆工序和记录。",
       "checks": [
-        "d2-gate-repair-unit",
-        "d2-gate-repair-native",
-        "d2-gate-repair-browser",
-        "d2-gate-repair-affected",
-        "d2-gate-repair-r3",
-        "d2-gate-repair-review"
+        "d3-joint-native"
       ]
     }
   ],
   "checks": [
     {
-      "id": "d2-gate-repair-unit",
+      "id": "d3-joint-native",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "bd80da774c0c82d0bca266ba5b9844c4928a9d0a",
-      "sourceFingerprint": "4fb5a50d769316ecdc9e405063769a081e89b930293e52636f38c3d6a204c299",
-      "command": "npx vitest run --config vitest.config.ts tests/unit/development-craft-timing-review.test.ts tests/unit/digital-development-task-actions.test.ts --reporter=default --reporter=json --outputFile=/workspace/scratch/secondary-craft-d2-evidence/gate-repair-unit.vitest.json",
-      "cwd": "/workspace/scratch/secondary-craft-d2-stack",
-      "context": "Node 22.22.2 与仓库既有隔离 PostgreSQL、真实原角色 Chromium，不访问现场。独立发布前按真实合入基线复核。",
+      "testedHead": "f39a9d91410cc333f08574bb9f5ea674bb1e6f5f",
+      "sourceFingerprint": "a935272dedd98204a56c1948042b68259a521db83c67c9c67693e40b7f0a68bf",
+      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/special-craft-browser-postgres.test.ts -t keeps an outside-wash-only sample|completes the last craft cloth receipt|continues a real legacy combined",
+      "cwd": "/workspace/scratch/secondary-craft-d3-candidate",
+      "context": "隔离 PostgreSQL，按原分派角色和配置执行实际原入口，不写现场。",
       "startedAt": "2026-11-30T08:26:25Z",
-      "endedAt": "2026-11-30T08:26:32Z",
-      "log": "/workspace/scratch/secondary-craft-d2-evidence/gate-repair-unit.log",
-      "logSha256": "32ce8e16e538992e370bf74100962542dc4dd0f94e9fd050332e3032ef120b6e",
-      "passed": 12,
+      "endedAt": "2026-11-30T08:27:48Z",
+      "log": "/workspace/scratch/secondary-craft-d2-evidence/d3-gate-repair-joint.log",
+      "logSha256": "bf42a5d08d261deb39a8faf131f7751ad60af08f31efaf9ca60b4977be134e92",
+      "passed": 4,
       "failed": 0,
-      "skipped": 0,
+      "skipped": 6,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "273ca97db929f8d1d1d5d6dba837ffdeceb78bfde7a494e0996f865f2eade5bd"
-        }
-      ]
-    },
-    {
-      "id": "d2-gate-repair-native",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "59dfc03e9086d231d9e94200b408408131ceb476",
-      "sourceFingerprint": "4250f32ea83e7b34fb8840da93fea1cc5c751a8f59f4722ce412a805e1f6b535",
-      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/special-craft-native-postgres.test.ts --reporter=default --reporter=json --outputFile=/workspace/scratch/secondary-craft-d2-evidence/gate-repair-native.vitest.json",
-      "cwd": "/workspace/scratch/secondary-craft-d2-stack",
-      "context": "修复后的真实独立 PostgreSQL 七条。通过后仅相邻浏览器测试定位调整，不改该套件所用源码、原夹具或测试口径。",
-      "startedAt": "2026-11-30T08:23:42Z",
-      "endedAt": "2026-11-30T08:25:18Z",
-      "log": "/workspace/scratch/secondary-craft-d2-evidence/gate-repair-native.log",
-      "logSha256": "a983835af666e5ed3c7d0073889c19edee97a5fbd75250e1e08210bec4d7cec8",
-      "passed": 7,
-      "failed": 0,
-      "skipped": 0,
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "f56f5b7e5bd00ba105d2c5ee45d13c4aa2e5e18ffe784cd5a7777796ddcb41ac"
-        }
-      ],
-      "inputPaths": [
-        "apps/api",
-        "apps/web/src",
-        "packages",
-        "tests/helpers",
-        "tests/fixtures",
-        "tests/integration/special-craft-native-postgres.test.ts",
-        ".node-version",
-        "package.json",
-        "package-lock.json",
-        "vitest.business-chain.config.ts"
-      ],
-      "inputFingerprint": "812b10b285c4cac989a3a6cce839bf2d2c1253d5051c6c14144ef840e3ac4263"
-    },
-    {
-      "id": "d2-gate-repair-browser",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "bd80da774c0c82d0bca266ba5b9844c4928a9d0a",
-      "sourceFingerprint": "4fb5a50d769316ecdc9e405063769a081e89b930293e52636f38c3d6a204c299",
-      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts -t shows the original exact craft task|keeps an approved external wash quote --reporter=default --reporter=json --outputFile=/workspace/scratch/secondary-craft-d2-evidence/gate-repair-browser.vitest.json",
-      "cwd": "/workspace/scratch/secondary-craft-d2-stack",
-      "context": "Node 22.22.2 与仓库既有隔离 PostgreSQL、真实原角色 Chromium，不访问现场。独立发布前按真实合入基线复核。",
-      "startedAt": "2026-11-30T08:25:51Z",
-      "endedAt": "2026-11-30T08:27:52Z",
-      "log": "/workspace/scratch/secondary-craft-d2-evidence/gate-repair-browser.log",
-      "logSha256": "3428c121eba068508c65893c3d0b7393302f6bb3f89c91565fcfab7538c224ab",
-      "passed": 2,
-      "failed": 0,
-      "skipped": 2,
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "b0210165277e7427f5edbd9710401dfbbf68efe76bdc073c626337b9d873a1cd"
-        }
-      ]
-    },
-    {
-      "id": "d2-gate-repair-affected",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "bd80da774c0c82d0bca266ba5b9844c4928a9d0a",
-      "sourceFingerprint": "4fb5a50d769316ecdc9e405063769a081e89b930293e52636f38c3d6a204c299",
-      "command": "npx vitest run --config vitest.business-chain.config.ts --maxWorkers 1 tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source|converts the original preorder in the wizard and keeps its handover, procurement, attachments and time|lets the actual merchandiser enter from My Tasks, save real procurement and keep the draft unpublished and untimed --reporter=default --reporter=json --outputFile=/workspace/scratch/secondary-craft-d2-evidence/gate-repair-affected.vitest.json",
-      "cwd": "/workspace/scratch/secondary-craft-d2-stack",
-      "context": "Node 22.22.2 与仓库既有隔离 PostgreSQL、真实原角色 Chromium，不访问现场。独立发布前按真实合入基线复核。",
-      "startedAt": "2026-11-30T08:27:19Z",
-      "endedAt": "2026-11-30T08:29:08Z",
-      "log": "/workspace/scratch/secondary-craft-d2-evidence/gate-repair-affected.log",
-      "logSha256": "b392c0b5319b850cade1a050686610ef63b72ad6b9dc1c813b72a3bdd832d2a3",
-      "passed": 3,
-      "failed": 0,
-      "skipped": 40,
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "5b644680df76f0bee998593c6e483e4b3610d5e8e2cce6be71ed363ba47f2be4"
-        }
-      ]
-    },
-    {
-      "id": "d2-gate-repair-r3",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "bd80da774c0c82d0bca266ba5b9844c4928a9d0a",
-      "sourceFingerprint": "4fb5a50d769316ecdc9e405063769a081e89b930293e52636f38c3d6a204c299",
-      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t submits current revision inputs|Acceptance R3 opens the original comment --reporter=default --reporter=json --outputFile=/workspace/scratch/secondary-craft-d2-evidence/gate-repair-r3.vitest.json",
-      "cwd": "/workspace/scratch/secondary-craft-d2-stack",
-      "context": "Node 22.22.2 与仓库既有隔离 PostgreSQL、真实原角色 Chromium，不访问现场。独立发布前按真实合入基线复核。",
-      "startedAt": "2026-11-30T08:28:12Z",
-      "endedAt": "2026-11-30T08:28:57Z",
-      "log": "/workspace/scratch/secondary-craft-d2-evidence/gate-repair-r3.log",
-      "logSha256": "d641980d8b0c5cbd86dd266a548ac6293ef575c3c7c3c22f01402f85008b0947",
-      "passed": 2,
-      "failed": 0,
-      "skipped": 32,
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "0736f077aba85c1d278c10b5c7ce8da323d1c56922a4d6c310ccebd394c035fa"
-        }
-      ]
-    },
-    {
-      "id": "d2-gate-repair-review",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "b992e55d0a3bb874feb21ba33382c0e16317cc6d",
-      "sourceFingerprint": "4fb5a50d769316ecdc9e405063769a081e89b930293e52636f38c3d6a204c299",
-      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/special-craft-native-postgres.test.ts -t keeps separate signed craft samples, receipts and independent requotes --reporter=default --reporter=json --outputFile=/workspace/scratch/secondary-craft-d2-evidence/gate-repair-review.vitest.json",
-      "cwd": "/workspace/scratch/secondary-craft-d2-stack",
-      "context": "Node 22.22.2 与仓库既有隔离 PostgreSQL、真实原角色 Chromium，不访问现场。独立发布前按真实合入基线复核。",
-      "startedAt": "2026-11-30T08:30:59Z",
-      "endedAt": "2026-11-30T08:31:33Z",
-      "log": "/workspace/scratch/secondary-craft-d2-evidence/gate-repair-review.log",
-      "logSha256": "558ade50f67537e3f6c8573da104f7ebb1b50888fe466a006d74291cad139c79",
-      "passed": 2,
-      "failed": 0,
-      "skipped": 5,
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "99845c5db89cf938b122b2c63aa2cfa67b7fcffa07bbf73966d71df5562a92b9"
+          "sha256": "09a131c276cb032ce9b6946afa2cc2a4a13bfdd9e56c8560c38416a6421938a7"
         }
       ]
     }
