@@ -8,7 +8,8 @@ describe('secondary craft workbench groups only already authorized rows',()=>{
   expect(grouped[0]).toMatchObject({history:true,crafts:[{rowId:'print'},{rowId:'stones',state:'returned'}]});
  });
  it('does not archive the new round or the formal order under the same style',()=>{
-  const {customerAccepted:_,...current}=a;
+  const current={...a};
+  delete current.customerAccepted;
   const orders=groupAuthorizedCraftOrders([{...current,round:2},{...a,resource:{kind:'order',id:a.resource.id}},{...a,resource:{kind:'source',id:'another order'}}]);
   expect(orders.map(x=>[x.id,x.history])).toEqual([['source:design',false],['order:design',false],['source:another order',true]]);
  });
