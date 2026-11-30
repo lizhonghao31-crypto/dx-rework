@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ensureWithinSourceReceivingActualQuantity } from "../../apps/api/src/rework/receiving-quantity-ceiling.js";
 
@@ -30,6 +30,25 @@ describe("receiving-linked rework quantity ceiling", () => {
       "00000000-0000-4000-8000-000000000002",
       [{ label: "返工工序报数", quantity: 999 }],
     )).resolves.toBeUndefined();
+  });
+
+  it("uses the independent craft ceiling without replacing the ordinary receiving ceiling", async () => {
+    const database = {
+      query: vi.fn(async (sql: string) => ({ rows: [{
+        quantity: sql.includes("rework_craft_quantity_ceiling") ? "120" : "100",
+      }] })),
+    };
+    const orderId = "00000000-0000-4000-8000-000000000003";
+    const craft = { label: "自定义工序报数", quantity: 120, independentCraft: true };
+    await expect(ensureWithinSourceReceivingActualQuantity(database as never, orderId, [craft, {
+      label: "普通工序报数", quantity: 100,
+    }])).resolves.toBeUndefined();
+    await expect(ensureWithinSourceReceivingActualQuantity(database as never, orderId, [craft, {
+      label: "普通工序报数", quantity: 101,
+    }])).rejects.toThrow("普通工序报数不能超过本次实收数量 100 件");
+    await expect(ensureWithinSourceReceivingActualQuantity(database as never, orderId, [{
+      ...craft, quantity: 121,
+    }])).rejects.toThrow("自定义工序报数不能超过本单返工总数 120 件");
   });
 
   it("covers every persisted quantity path with a database guard", async () => {

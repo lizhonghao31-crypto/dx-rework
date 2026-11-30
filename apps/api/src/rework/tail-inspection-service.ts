@@ -1,3 +1,4 @@
+import { configurationProcessNameSql } from "./special-process.js";
 import { createHash, randomUUID } from "node:crypto";
 
 import type {
@@ -402,7 +403,7 @@ export class TailInspectionService {
 
   private async processes(client: Pick<Pool, "query"> | PoolClient, reworkOrderId: string, locked = false): Promise<ConfigurationItemRow[]> {
     const result = await client.query<ConfigurationItemRow>(
-      `SELECT item.configuration_item_id,item.process_name
+      `SELECT item.configuration_item_id,${configurationProcessNameSql} AS process_name
        FROM rework_process_configurations configuration
        JOIN rework_process_configuration_items item ON item.configuration_id=configuration.configuration_id
        WHERE configuration.rework_order_id=$1

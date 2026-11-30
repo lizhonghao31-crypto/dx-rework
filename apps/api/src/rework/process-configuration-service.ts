@@ -1,3 +1,4 @@
+import { configurationProcessNameSql } from "./special-process.js";
 import { createHash, randomUUID } from "node:crypto";
 
 import type {
@@ -242,7 +243,7 @@ export class ProcessConfigurationService {
       const unifiedExecutionRequired = true;
       const workerPreassignmentRequired = true;
       const items = await this.prepareItems(client, input.items, order.tail_inspection_required, order);
-      await ensureWithinSourceReceivingActualQuantity(client, reworkOrderId, items.map((item) => ({
+      await ensureWithinSourceReceivingActualQuantity(client, reworkOrderId, items.filter((item) => item.specialProcessType !== "other_craft").map((item) => ({
         label: item.executionKind === "tail_inspection" ? `${item.processName}数量` : `${item.processName}工序数量`,
         quantity: item.plannedQuantity,
       })));
@@ -615,7 +616,7 @@ export class ProcessConfigurationService {
         processName = row.process_name;
       } else {
         customProcessName = executionKind === "tail_inspection" && !otherCraft ? "整查" : submittedProcessName;
-        processName = executionKind === "tail_inspection" ? specialName : customProcessName;
+        processName = executionKind === "tail_inspection" ? (otherCraft ? `其他工艺：${specialName}` : specialName) : customProcessName;
       }
       const key = processName.toLocaleLowerCase("zh-CN");
       if (names.has(key)) throw new ApplicationError("VALIDATION_ERROR", "同一配置不能重复出现相同工序", 400);
@@ -751,7 +752,7 @@ export class ProcessConfigurationService {
 
   private async items(client: Pick<PoolClient, "query">, configurationId: string): Promise<ConfigurationItemRow[]> {
     const result = await client.query<ConfigurationItemRow>(
-      "SELECT item.configuration_item_id,item.source,item.catalog_process_id,item.catalog_process_version,item.process_name,item.execution_kind,item.special_process_type,item.pricing_unit,item.planned_quantity,item.unit_price,promotion.process_id AS promoted_process_id FROM rework_process_configuration_items item LEFT JOIN rework_custom_process_promotions promotion ON promotion.configuration_item_id=item.configuration_item_id WHERE item.configuration_id=$1 ORDER BY item.position,item.configuration_item_id",
+      `SELECT item.configuration_item_id,item.source,item.catalog_process_id,item.catalog_process_version,${configurationProcessNameSql} AS process_name,item.execution_kind,item.special_process_type,item.pricing_unit,item.planned_quantity,item.unit_price,promotion.process_id AS promoted_process_id FROM rework_process_configuration_items item LEFT JOIN rework_custom_process_promotions promotion ON promotion.configuration_item_id=item.configuration_item_id WHERE item.configuration_id=$1 ORDER BY item.position,item.configuration_item_id`,
       [configurationId],
     );
     return result.rows;

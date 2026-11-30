@@ -3,7 +3,7 @@ import type { Pool, PoolClient } from "pg";
 import { ApplicationError } from "../platform/errors.js";
 
 type QueryClient = Pick<Pool, "query"> | Pick<PoolClient, "query">;
-type QuantityFact = Readonly<{ label: string; quantity: number }>;
+type QuantityFact = Readonly<{ label: string; quantity: number; independentCraft?: boolean }>;
 
 export const sourceReceivingActualQuantity = async (
   client: QueryClient,
@@ -34,14 +34,24 @@ export const ensureWithinSourceReceivingActualQuantity = async (
   reworkOrderId: string,
   facts: readonly QuantityFact[],
 ): Promise<void> => {
-  const ceiling = await sourceReceivingActualQuantity(client, reworkOrderId);
-  if (ceiling === null) return;
-  const exceeded = facts.find((fact) => fact.quantity > ceiling);
-  if (exceeded) {
-    throw new ApplicationError(
-      "VALIDATION_ERROR",
-      `${exceeded.label}不能超过本次实收数量 ${ceiling} 件`,
-      400,
-    );
+  const receiving = facts.some((fact) => !fact.independentCraft)
+    ? await sourceReceivingActualQuantity(client, reworkOrderId)
+    : null;
+  const craftLimit = facts.some((fact) => fact.independentCraft)
+    ? (await client.query<{ quantity: string | null }>(
+      "SELECT rework_craft_quantity_ceiling($1) AS quantity",
+      [reworkOrderId],
+    )).rows[0]?.quantity ?? null
+    : null;
+  const craftCeiling = craftLimit === null ? null : Number(craftLimit);
+  for (const fact of facts) {
+    const ceiling = fact.independentCraft ? craftCeiling : receiving;
+    if (ceiling !== null && fact.quantity > ceiling) {
+      throw new ApplicationError(
+        "VALIDATION_ERROR",
+        `${fact.label}不能超过${fact.independentCraft ? "本单返工总数" : "本次实收数量"} ${ceiling} 件`,
+        400,
+      );
+    }
   }
 };

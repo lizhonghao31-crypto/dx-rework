@@ -87,7 +87,7 @@ export class WageExportService {
           CASE WHEN orders.processing_factory_type='own_factory' THEN '本厂'
                ELSE COALESCE(supplier.supplier_name,'供应商资料不可用') END supplier_name,
           lines.rework_no_snapshot rework_no,lines.style_no_snapshot style_no,
-          lines.process_name_snapshot process_name,lines.quantity_snapshot::text quantity,
+          rework_frozen_process_name(item.configuration_item_id,lines.process_name_snapshot) process_name,lines.quantity_snapshot::text quantity,
           lines.unit_snapshot unit,lines.unit_price_snapshot::text unit_price,
           COALESCE(coefficient.multiplier,'1.000') temporary_wage_multiplier,
           lines.assignment_mode,jsonb_array_length(lines.member_snapshot) member_count,
@@ -122,7 +122,7 @@ export class WageExportService {
           CASE WHEN orders.processing_factory_type='own_factory' THEN '本厂'
                ELSE COALESCE(supplier.supplier_name,'供应商资料不可用') END supplier_name,
           item.rework_no_snapshot rework_no,item.style_no_snapshot style_no,
-          item.process_name_snapshot process_name,item.actual_quantity_snapshot::text quantity,
+          rework_frozen_process_name(item.configuration_item_id,item.process_name_snapshot) process_name,item.actual_quantity_snapshot::text quantity,
           item.pricing_unit_snapshot unit,item.unit_price_snapshot::text unit_price,
           COALESCE(coefficient.multiplier,'1.000') temporary_wage_multiplier,
           item.assignment_mode,item.member_count,item.member_snapshot,

@@ -65,6 +65,19 @@ describe('rework historical node boundary',()=>{
   expect(html).not.toContain('保存工序&amp;工人');expect(html).not.toContain('提交 IE 核价');
   expect(html).not.toContain('rework-history-fields');expect(html).not.toContain('type="file"');
  });
+ it.each(['whole_order_review', 'final_quantity_ie_review'] as const)('shows independent craft quantity and approved price at %s', node => {
+  const process = {pricingUnit:'piece' as const,plannedQuantity:3701,originalTailCheckedQuantity:0,tailCheckedQuantity:0,countGap:0,complete:true};
+  const data:WholeOrderReviewResponse={reworkOrderId:'order',reworkStatus:'pending_order_review',orderVersion:1,canReview:false,canIeReview:false,canAdjustQuantity:false,canConfirmQuantity:false,canReviewQuantityIncrease:false,unifiedExecutionRequired:true,tailInspectionRequired:true,specialProcessType:'other_craft',otherCraftDescription:'挑出布痕品，整烫',
+   processes:[
+    {...process,configurationItemId:'worker',processName:'看面料痕',completedQuantity:3675,originalCompletedQuantity:3675,finalUnitPrice:1.25},
+    {...process,configurationItemId:'craft',processName:'挑出布痕品，整烫',completedQuantity:2849,originalCompletedQuantity:2849,finalUnitPrice:2.75,isIndependentCraft:true,quantityCeiling:3701},
+   ],temporaryWorkers:[],reports:[],adjustments:[],reviewId:null,finalConfirmation:null};
+  const html=renderToStaticMarkup(createElement(WholeOrderReviewPanel,{reworkOrderId:data.reworkOrderId,onChanged:async()=>{},embedded:true,history:{data,node}}));
+  expect(html.match(/class="quantity-process-name"/g)).toHaveLength(2);
+  expect(html).toContain('看面料痕');expect(html).toContain('挑出布痕品，整烫');
+  expect(html).toContain('本单返工总数');expect(html).toContain('¥1.25');expect(html).toContain('¥2.75');
+  expect(html).not.toContain('余量');expect(html).not.toContain('其他工艺：');
+ });
  it('retains the original IE conditional price review and disables submission',()=>{
   const id='00000000-0000-4000-8000-000000000002';
   const data:WholeOrderReviewResponse={reworkOrderId:id,reworkStatus:'pending_final_quantity_ie_review',orderVersion:5,canReview:false,canIeReview:false,canAdjustQuantity:false,canConfirmQuantity:false,canReviewQuantityIncrease:false,unifiedExecutionRequired:true,tailInspectionRequired:false,

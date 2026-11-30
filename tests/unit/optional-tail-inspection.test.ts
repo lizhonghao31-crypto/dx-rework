@@ -28,7 +28,7 @@ describe("optional tail inspection", () => {
     expect(configuration).toContain("本单不需要整查，不能配置整查工序");
   });
 
-  it("removes tail assignment and reconciliation only for explicitly no-tail orders", async () => {
+  it("keeps optional tail assignment and skips inspection reconciliation for no-tail orders", async () => {
     const [assignment, review, panel] = await Promise.all([
       read("apps/web/src/process-worker-assignment-form.tsx"),
       read("apps/api/src/rework/whole-order-review-service.ts"),
@@ -36,7 +36,7 @@ describe("optional tail inspection", () => {
     ]);
     expect(assignment).toContain("tailInspectionRequired ? <Surface");
     expect(assignment).toContain(": configItems");
-    expect(review).toContain("if (!tailInspectionRequired)");
+    expect(review).toContain("if (!order.tail_inspection_required || order.special_process_type === \"other_craft\")");
     expect(review).toContain("仍有返工执行报数未完成，不能整单确认");
     expect(panel).toContain("!overview.tailInspectionRequired");
     expect(panel).toContain("本单无需${specialLabel}");

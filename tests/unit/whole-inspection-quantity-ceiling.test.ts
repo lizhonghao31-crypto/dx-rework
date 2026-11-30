@@ -21,6 +21,18 @@ describe("whole-inspection quantity ceiling", () => {
     expect(manifest).toContain('"version": "0110_whole_inspection_quantity_ceiling"');
   });
 
+  it("keeps the linked receiving and explicit order quantity distinct from other process reports", async () => {
+    const migration = await read("apps/api/migrations/0237_qc_independent_craft_quantities.sql");
+    const quantitySource = migration.split("CREATE FUNCTION rework_craft_quantity_ceiling")[1]!.split("$$;")[0]!;
+    expect(quantitySource).toContain("COALESCE(target.rework_quantity,rework_source_receiving_actual_quantity(target_order_id))");
+    expect(quantitySource).not.toContain("rework_work_reports");
+    const reported = migration.split("CREATE FUNCTION rework_reported_item_quantity")[1]!.split("$$;")[0]!;
+    expect(reported).toContain("report.configuration_item_id=target_item_id");
+    expect(reported).toContain("rework_work_report_effective_quantity(report.work_report_id)");
+    expect(reported).toContain("rework_work_report_rejections");
+    expect(reported).not.toContain("rework_work_task_members");
+  });
+
   it("uses the new business name and ceiling semantics without changing internal identifiers", async () => {
     const [panel, configuration, contracts] = await Promise.all([
       read("apps/web/src/whole-order-review-panel.tsx"),
@@ -33,7 +45,7 @@ describe("whole-inspection quantity ceiling", () => {
     expect(panel).toContain("⚠ 工序超数");
     expect(panel).not.toContain("完全一致");
     expect(configuration).toContain('["整查", "尾查"].includes(submittedProcessName)');
-    expect(configuration).toContain('executionKind === "tail_inspection" ? specialName');
+    expect(configuration).toContain('executionKind === "tail_inspection" && !otherCraft ? "整查"');
     expect(contracts).toContain('tail_inspector: "整查"');
     expect(contracts).toContain('"tail_inspection:report": "整查报数"');
   });

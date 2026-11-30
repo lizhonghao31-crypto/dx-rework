@@ -235,7 +235,10 @@
     {"version": "0233_jiashun_contract_clerk", "checksum": "39d8d12d3e70ee7f5b885299e87258c55fbc7ddafbadb198d2e03ac16597d7e2"},
     {"version": "0234_finance_cutting_readonly", "checksum": "0b21e9a2494daf623836ebe0c0781936c20ae48391417ed96e0204b73c75d63a"},
     {"version": "0235_sourcing_formal_style_uniqueness", "checksum": "0590b9ff496a30fc6cfa4f325bec37c92acc8ae7997d7170ba308e7592e788fd"},
-    {"version": "0236_sourcing_contract_schedule_dates", "checksum": "6354ce2c2e6d7e0bbdb4c7c983219e2bac44672206a6d41931e51ea532f0e2b4"}
+    {"version": "0236_sourcing_contract_schedule_dates", "checksum": "6354ce2c2e6d7e0bbdb4c7c983219e2bac44672206a6d41931e51ea532f0e2b4"},
+    {"version": "0237_qc_independent_craft_quantities", "checksum": "77ad0cc61d29ed8375f49ab6a1e50bd8a644c129e96735fa6eeedc29eb4f63d5"},
+    {"version": "0238_qc_frozen_wage_process_name", "checksum": "2e7eb41120a1e3749f1aab96677e8eb61f7bff472c4e7527ac133642d53c9a9d"},
+    {"version": "0239_qc_craft_receiving_quantity_priority", "checksum": "cd89ee8ffa4855726f429c3560ea9601420d225028d89a717a1254947c74f7f7"}
   ]
 }
 

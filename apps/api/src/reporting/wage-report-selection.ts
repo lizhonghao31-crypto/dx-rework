@@ -6,7 +6,7 @@ import { TIMEZONE, type Range } from "./management-reporting-shared.js";
 export const wageSelection = `WITH unlocked_lines AS (
  SELECT wage.wage_item_id line_id,wage.wage_item_id,NULL::uuid closure_line_id,
    period.period_month,wage.person_id,wage.person_name_snapshot,wage.person_type_snapshot,
-   wage.rework_order_id,wage.rework_no_snapshot,wage.style_no_snapshot,wage.process_name_snapshot,
+   wage.rework_order_id,wage.rework_no_snapshot,wage.style_no_snapshot,rework_frozen_process_name(wage.configuration_item_id,wage.process_name_snapshot) AS process_name_snapshot,
    wage.actual_quantity_snapshot,wage.pricing_unit_snapshot,wage.unit_price_snapshot,
    wage.assignment_mode,wage.payable_amount wage_amount,
    (report.completed_at AT TIME ZONE '${TIMEZONE}')::date completed_date
@@ -19,7 +19,7 @@ export const wageSelection = `WITH unlocked_lines AS (
  SELECT COALESCE(source_item.wage_item_id,line.closure_line_id) line_id,
    source_item.wage_item_id,CASE WHEN source_item.wage_item_id IS NULL THEN line.closure_line_id END,
    period.period_month,line.person_id,line.person_name_snapshot,line.person_type_snapshot,
-   source_item.rework_order_id,line.rework_no_snapshot,line.style_no_snapshot,line.process_name_snapshot,
+   source_item.rework_order_id,line.rework_no_snapshot,line.style_no_snapshot,rework_frozen_process_name(source_item.configuration_item_id,line.process_name_snapshot) AS process_name_snapshot,
    line.quantity_snapshot,line.unit_snapshot,line.unit_price_snapshot,
    line.assignment_mode,line.final_amount,
    (report.completed_at AT TIME ZONE '${TIMEZONE}')::date

@@ -1059,6 +1059,8 @@ export const WholeOrderReviewResponseSchema = z.object({
     plannedQuantity: z.number().positive(),
     originalCompletedQuantity: z.number().nonnegative(),
     completedQuantity: z.number().nonnegative(),
+    isIndependentCraft: z.boolean().optional(),
+    quantityCeiling: z.number().nonnegative().nullable().optional(),
     originalTailCheckedQuantity: z.number().int().nonnegative(),
     tailCheckedQuantity: z.number().int().nonnegative(),
     countGap: z.number().int(),

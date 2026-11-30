@@ -1,3 +1,4 @@
+import { configurationProcessNameSql } from "./special-process.js";
 import { readReworkNodeHistory } from "./rework-node-history.js";
 import type { FinanceNodeKey } from "@dx-rework/contracts/reporting";
 import { canReadFactoryPayablesRework, canReadFinanceOrders, isScopedFinanceReader } from "./finance-order-access.js";
@@ -95,6 +96,7 @@ export type ReworkBusinessDetail = Readonly<{
     displayName: string;
   }> | null;
   reworkReason: string | null;
+  reworkProcesses: Array<{ configurationItemId: string; processName: string }>;
   reworkProcess: string | null;
   problemPart: string | null;
   problemDescription: string | null;
@@ -194,6 +196,7 @@ type DetailRow = Readonly<{
   processing_factory_supplier_id: string | null;
   supplier_name: string | null;
   rework_reason: string | null;
+  processes: ReworkBusinessDetail['reworkProcesses'] | null;
   rework_process: string | null;
   problem_part: string | null;
   problem_description: string | null;
@@ -269,7 +272,7 @@ export class ReworkBusinessDetailService {
          orders.processing_factory_type,orders.processing_factory_supplier_id,
          supplier.supplier_name,
          to_jsonb(orders)->>'rework_reason' rework_reason,
-         COALESCE(NULLIF(latest_configuration.process_names,''),to_jsonb(orders)->>'rework_process') rework_process,
+         latest_configuration.processes, to_jsonb(orders)->>'rework_process' rework_process,
          orders.problem_part,orders.problem_description,orders.rework_quantity::text,
          orders.tail_inspection_required,orders.special_process_type,orders.other_craft_description,
          latest_configuration.single_piece_rework_total,
@@ -302,10 +305,11 @@ export class ReworkBusinessDetailService {
        LEFT JOIN LATERAL (
          SELECT configuration.configuration_id,configuration.created_by,
                 (
-                  SELECT string_agg(item.process_name,'、' ORDER BY item.position)
+                  SELECT jsonb_agg(jsonb_build_object('configurationItemId',item.configuration_item_id,
+                    'processName',${configurationProcessNameSql}) ORDER BY item.position,item.configuration_item_id)
                   FROM rework_process_configuration_items item
                   WHERE item.configuration_id=configuration.configuration_id
-                ) process_names,
+                ) processes,
                 (
                   SELECT SUM(item.unit_price)::text
                   FROM rework_process_configuration_items item
@@ -322,7 +326,7 @@ export class ReworkBusinessDetailService {
          SELECT COALESCE((
                   SELECT jsonb_agg(jsonb_build_object(
                     'configurationItemId',item.configuration_item_id,
-                    'processName',item.process_name
+                    'processName',${configurationProcessNameSql}
                   ) ORDER BY item.position,item.configuration_item_id)
                   FROM rework_process_configuration_items item
                   WHERE item.configuration_id=latest_configuration.configuration_id
@@ -339,7 +343,7 @@ export class ReworkBusinessDetailService {
                     'recordedAt',recent.recorded_at
                   ) ORDER BY recent.recorded_at DESC,recent.ie_precount_entry_id DESC)
                   FROM (
-                    SELECT entry.ie_precount_entry_id,entry.configuration_item_id,item.process_name,
+                    SELECT entry.ie_precount_entry_id,entry.configuration_item_id,${configurationProcessNameSql} AS process_name,
                            entry.quantity,entry.note,
                            COALESCE(actor.display_name,entry.recorded_by::text) recorded_by_name,
                            entry.recorded_at
@@ -553,7 +557,8 @@ export class ReworkBusinessDetailService {
           : null,
       reworkKind: row.rework_kind,
       reworkReason: row.rework_reason,
-      reworkProcess: row.rework_process,
+      reworkProcesses: row.processes ?? [],
+      reworkProcess: row.processes?.map(item => item.processName).join('、') || row.rework_process,
       problemPart: row.problem_part,
       problemDescription: row.problem_description,
       reworkQuantity: row.rework_quantity === null ? null : Number(row.rework_quantity),
@@ -634,7 +639,7 @@ export class ReworkBusinessDetailService {
     input: Readonly<{ configurationItemId: string; quantity: number; note?: string | undefined }>,
   ): Promise<Readonly<{ entryId: string }>> {
     const target = await client.query<{ status: ReworkOrderStatus; process_name: string }>(
-      `SELECT target.status,item.process_name
+      `SELECT target.status,${configurationProcessNameSql} AS process_name
        FROM rework_orders target
        JOIN rework_process_configurations configuration
          ON configuration.rework_order_id=target.rework_order_id

@@ -243,7 +243,7 @@ export class WageService {
       CASE WHEN orders.processing_factory_type='own_factory' THEN '本厂'
            ELSE COALESCE(supplier.supplier_name,'供应商资料不可用') END supplier_name_snapshot,
       COALESCE(coefficient.multiplier,'1.000') temporary_wage_multiplier,
-      item.rework_no_snapshot,item.style_no_snapshot,item.process_name_snapshot,
+      item.rework_no_snapshot,item.style_no_snapshot,rework_frozen_process_name(item.configuration_item_id,item.process_name_snapshot) AS process_name_snapshot,
       item.pricing_unit_snapshot,item.unit_price_snapshot::text,
       item.actual_quantity_snapshot::text,item.assignment_mode,
       item.group_amount::text,item.exact_person_share::text,item.payable_amount::text,

@@ -1,3 +1,4 @@
+import { configurationProcessNameSql } from "./special-process.js";
 import { createHash, randomUUID } from "node:crypto";
 
 import type {
@@ -438,8 +439,8 @@ export class ProcessWorkerPlanService {
 
   private async items(client: Pick<Pool, "query"> | PoolClient, configurationId: string): Promise<ItemRow[]> {
     return (await client.query<ItemRow>(
-      `SELECT configuration_item_id,process_name,execution_kind,special_process_type
-       FROM rework_process_configuration_items
+      `SELECT configuration_item_id,${configurationProcessNameSql} AS process_name,execution_kind,special_process_type
+       FROM rework_process_configuration_items item
        WHERE configuration_id=$1 ORDER BY position,configuration_item_id`,
       [configurationId],
     )).rows;

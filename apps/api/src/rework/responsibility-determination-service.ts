@@ -1,3 +1,4 @@
+import { configurationProcessNameSql } from "./special-process.js";
 import { createHash, randomUUID } from "node:crypto";
 import type {
   CreateResponsibilityDraft,
@@ -133,6 +134,7 @@ type ProcessViewRow = Readonly<{
 }>;
 
 type SourceProcessRow = Readonly<{
+  independent_craft: boolean;
   configuration_item_id: string;
   process_name: string;
   pricing_unit: PricingUnit;
@@ -345,8 +347,8 @@ export class ResponsibilityDeterminationService {
     const settledWageItemsAvailable = await this.settledWageItemsAvailable(executor);
     const sourceRows = await executor.query<SourceProcessRow>(
       settledWageItemsAvailable
-        ? `SELECT item.configuration_item_id,item.process_name,item.pricing_unit,
-                  item.execution_kind,
+        ? `SELECT item.configuration_item_id,${configurationProcessNameSql} AS process_name,item.pricing_unit,
+                  to_jsonb(item)->>'special_process_type'='other_craft' AS independent_craft,item.execution_kind,
                   COALESCE(sum(round(
                     wage.actual_quantity_snapshot*wage.unit_price_snapshot*
                     CASE WHEN wage.assignment_mode='collective'
@@ -366,8 +368,8 @@ export class ResponsibilityDeterminationService {
              AND item.execution_kind IN ('worker','tail_inspection')
            GROUP BY item.configuration_item_id,item.process_name,item.pricing_unit,item.execution_kind
            ORDER BY item.configuration_item_id`
-        : `SELECT item.configuration_item_id,item.process_name,item.pricing_unit,
-                  item.execution_kind,
+        : `SELECT item.configuration_item_id,${configurationProcessNameSql} AS process_name,item.pricing_unit,
+                  to_jsonb(item)->>'special_process_type'='other_craft' AS independent_craft,item.execution_kind,
                   COALESCE(sum(share.amount),0)::text base_amount
            FROM rework_process_configurations configuration
            JOIN rework_process_configuration_items item USING(configuration_id)
@@ -436,7 +438,7 @@ export class ResponsibilityDeterminationService {
             highMultiplierConfirmed: determination.confirmed,
             processes: processRows.map((row) => ({
               configurationItemId: row.configuration_item_id,
-              processName: row.process_name_snapshot,
+              processName: sourceRows.rows.find(item => item.independent_craft && item.configuration_item_id === row.configuration_item_id)?.process_name ?? row.process_name_snapshot,
               pricingUnit: row.pricing_unit_snapshot,
               multiplier: row.multiplier,
               highMultiplierReason: row.high_multiplier_reason,

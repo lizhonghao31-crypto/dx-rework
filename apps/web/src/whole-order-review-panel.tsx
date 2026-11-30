@@ -78,6 +78,21 @@ const reworkStatusLabel = (status: WholeOrderReviewResponse["reworkStatus"]): st
 
 
 type ReviewReport = WholeOrderReviewResponse["reports"][number];
+
+function quantityStatus(process: WholeOrderReviewResponse["processes"][number], usesInspectionCeiling: boolean): string {
+  if (process.isIndependentCraft) {
+    if (process.complete) return "✓ 可确认";
+    if (process.quantityCeiling == null) return "⚠ 未找到本单返工总数，请核对来源";
+    if (process.completedQuantity > process.quantityCeiling) {
+      return `⚠ 超出 ${formatBusinessDecimal(process.completedQuantity - process.quantityCeiling)} 件`;
+    }
+    return "⚠ 待报数";
+  }
+  if (!usesInspectionCeiling) return process.complete ? "✓ 已上报" : "⚠ 待完成";
+  if (process.complete) return "✓ 可确认";
+  return process.completedQuantity <= 0 || process.tailCheckedQuantity <= 0 ? "⚠ 待报数" : "⚠ 工序超数";
+}
+
 type IePrecountEntry = Readonly<{
   configurationItemId: string;
   quantity: number;
@@ -169,6 +184,7 @@ export function WholeOrderReviewPanel({
           : null;
         setMessage(rejected
           ? `IE 已退回上一版：${rejected}。请修正报数并重新提交。`
+          : overview.specialProcessType === "other_craft" ? "请逐道核对有效报数和单价，自定义工序按本单返工总数核量。"
           : overview.tailInspectionRequired ? `逐工序核对工序与${specialLabel}有效数量；工序数量不超过${specialLabel}即可提交。` : `本单无需${specialLabel}；逐工序核对工人有效数量后提交。`);
       } else if (overview.reworkStatus === "in_progress") {
         setMessage(overview.tailInspectionRequired ? `返工人员与${specialLabel}全部完成报数后进入尾部确认。` : "返工人员全部完成报数后进入尾部确认。");
@@ -315,7 +331,7 @@ export function WholeOrderReviewPanel({
       await alertInApp(issue, { title: "数量暂不能提交 IE", confirmLabel: "知道了" });
       return;
     }
-    const prices = data.processes.map((process) => ({
+    const prices = data.processes.filter(process => !process.isIndependentCraft).map((process) => ({
       process,
       text: priceInputs[process.configurationItemId]?.trim() ?? "",
     }));
@@ -343,7 +359,8 @@ export function WholeOrderReviewPanel({
       await alertInApp(issue, { title: "数量暂不能提交 IE", confirmLabel: "知道了" });
       return;
     }
-    if (!(await confirmInApp(data.tailInspectionRequired
+    if (!(await confirmInApp(data.specialProcessType === "other_craft"
+      ? "确认各工序有效报数和单价，并提交 IE 复核？" : data.tailInspectionRequired
       ? `确认各工序有效数量均未超过${specialLabel}，且最终价格无误，并提交 IE 复核？`
       : "确认各工序工人有效数量与最终价格无误，并提交 IE 复核？"))) return;
     try {
@@ -415,6 +432,7 @@ export function WholeOrderReviewPanel({
   if (!data || ["draft", "pending_process_configuration", "pending_ie_review", "pending_task_assignment"].includes(data.reworkStatus)) return null;
   const tailStage = history ? history.node === "whole_order_review" : data.reworkStatus === "pending_order_review";
   const ieStage = history ? history.node === "final_quantity_ie_review" : data.reworkStatus === "pending_final_quantity_ie_review";
+  const usesInspectionCeiling = data.tailInspectionRequired && data.specialProcessType !== "other_craft";
   const allComplete = data.processes.length > 0 && data.processes.every((process) => process.complete);
   const changedPriceIds = ieStage
     ? data.finalConfirmation?.prices.filter((price) => price.changed).map((price) => price.configurationItemId) ?? []
@@ -425,6 +443,7 @@ export function WholeOrderReviewPanel({
   const priceReviewReady = changedPriceIds.length === 0 || allChangedPricesDecided;
   const submittedTailAssignments = tailData?.assignments.filter((assignment) => assignment.submittedAt !== null) ?? [];
   const priceIssue = data.processes.some((process) => {
+    if (process.isIndependentCraft) return false;
     const value = priceInputs[process.configurationItemId]?.trim() ?? "";
     return !/^\d+(?:\.\d{1,3})?$/.test(value)
       || Number(value) <= 0
@@ -516,7 +535,7 @@ export function WholeOrderReviewPanel({
       <div className="quantity-review-heading">
         <div>
           <h2>按工序核对</h2>
-          <p>{tailStage ? "主管可修正个人有效数量并调整最终单价；原始上数和 N03 价格始终保留。" : "IE 只读核对系统锁定的数量事实与价格提案。"}</p>
+          <p>{tailStage && data.specialProcessType === "other_craft" ? "逐道核对有效报数；自定义工序沿用 N03 审定单价。" : tailStage ? "主管可修正个人有效数量并调整最终单价；原始上数和 N03 价格始终保留。" : "IE 只读核对系统锁定的数量事实与价格提案。"}</p>
         </div>
         <StatusBadge tone={ready ? "success" : "warning"}>
           {ready ? "全部可确认" : "存在异常"}
@@ -526,8 +545,7 @@ export function WholeOrderReviewPanel({
         {data.processes.map((process) => {
           const open = expanded[process.configurationItemId] === true;
           const reports = data.reports.filter((report) =>
-            report.executionKind === "worker"
-            && report.configurationItemId === process.configurationItemId);
+            report.configurationItemId === process.configurationItemId);
           const iePrecount = iePrecounts?.entries.reduce<IePrecountEntry | undefined>((latest, entry) => {
             if (entry.configurationItemId !== process.configurationItemId) return latest;
             if (!latest || Date.parse(entry.recordedAt) > Date.parse(latest.recordedAt)) return entry;
@@ -551,14 +569,12 @@ export function WholeOrderReviewPanel({
               <span className="quantity-process-name">{process.processName}</span>
               <span><small>工人合计</small><strong>{formatBusinessDecimal(process.completedQuantity)}</strong></span>
               {iePrecounts ? <span><small>IE预核</small><strong>{iePrecount ? formatBusinessDecimal(iePrecount.quantity) : "—"}</strong></span> : null}
-              {data.tailInspectionRequired ? <>
+              {process.isIndependentCraft ? <span><small>本单返工总数</small><strong>{process.quantityCeiling == null ? (history ? "历史未记录" : "待核对") : formatBusinessDecimal(process.quantityCeiling)}</strong></span> : usesInspectionCeiling ? <>
                 <span><small>{specialLabel}</small><strong>{formatBusinessDecimal(process.tailCheckedQuantity)}</strong></span>
                 <span><small>{specialLabel}余量</small><strong>{formatBusinessDecimal(process.tailCheckedQuantity - process.completedQuantity)}</strong></span>
               </> : null}
               <StatusBadge tone={process.complete ? "success" : "danger"}>
-                {data.tailInspectionRequired
-                  ? process.complete ? "✓ 可确认" : process.completedQuantity <= 0 || process.tailCheckedQuantity <= 0 ? "⚠ 待报数" : "⚠ 工序超数"
-                  : process.complete ? "✓ 已上报" : "⚠ 待完成"}
+                {quantityStatus(process, usesInspectionCeiling)}
               </StatusBadge>
               <b className="quantity-process-expander">{open ? "−" : "+"}</b>
             </button>
@@ -572,9 +588,9 @@ export function WholeOrderReviewPanel({
             {tailStage && <div className="quantity-process-price">
               <div className="quantity-process-price__copy">
                 <b>最终价格</b>
-                <small>{`N03 已审 ${formatUnitPrice(process.finalUnitPrice)}；不调整可保留原价`}</small>
+                <small>{process.isIndependentCraft ? `N03 审定单价 ${formatUnitPrice(process.finalUnitPrice)}` : `N03 已审 ${formatUnitPrice(process.finalUnitPrice)}；不调整可保留原价`}</small>
               </div>
-              {(history || moduleWritable && data.canReview) && <InsetField
+              {!process.isIndependentCraft && (history || moduleWritable && data.canReview) && <InsetField
                 label={`拟提交单价（元/${process.pricingUnit === "piece" ? "件" : "小时"}）`}
                 type="number"
                 min="0.001"
@@ -588,6 +604,7 @@ export function WholeOrderReviewPanel({
                 }))}
               />}
             </div>}
+            {ieStage && !reviewedPrice?.changed && <div className="quantity-process-price"><b>审定单价</b><strong>{formatUnitPrice(reviewedPrice?.proposedUnitPrice ?? process.finalUnitPrice)}</strong></div>}
             {ieStage && reviewedPrice?.changed && <div className="quantity-process-price">
               <div className="quantity-process-price__copy">
                 <b>价格复核</b>
@@ -621,7 +638,7 @@ export function WholeOrderReviewPanel({
             </div>}
             {open && <div className="quantity-process-detail">
               {reports.length ? reports.map(reportRow) : <p>暂无有效工人报数。</p>}
-              {data.tailInspectionRequired ? <div className="quantity-report-row quantity-tail-summary">
+              {usesInspectionCeiling ? <div className="quantity-report-row quantity-tail-summary">
                 <div className="quantity-report-person"><b>{specialLabel}</b><span>有效合计</span></div>
                 <div className="quantity-report-value"><strong>{formatBusinessDecimal(process.tailCheckedQuantity)} 件</strong></div>
               </div> : null}
@@ -631,7 +648,7 @@ export function WholeOrderReviewPanel({
       </div>
     </Surface>
 
-    {data.tailInspectionRequired && data.unifiedExecutionRequired && tailReports.length > 0 && <Surface>
+    {usesInspectionCeiling && data.unifiedExecutionRequired && tailReports.length > 0 && <Surface>
       <button
         className="quantity-tail-toggle"
         type="button"

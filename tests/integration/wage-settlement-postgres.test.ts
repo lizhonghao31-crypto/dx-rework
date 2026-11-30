@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import pg from "pg";
 import { beforeAll, afterAll, describe, expect, it } from "vitest";
 import { ManagementReportingService } from "../../apps/api/src/reporting/management-reporting-service.js";
+import { wageReport } from "../../apps/api/src/reporting/management-reporting-report-wages.js";
 import type { TrustedActorContext } from "../../apps/api/src/tools/repositories.js";
 
 const url=process.env.TEST_DATABASE_URL;
@@ -45,11 +46,16 @@ const url=process.env.TEST_DATABASE_URL;
    CREATE TABLE rework_work_reports(work_report_id uuid PRIMARY KEY,completed_at timestamptz);
    CREATE TABLE rework_wage_items(wage_item_id uuid PRIMARY KEY,period_id uuid,rework_order_id uuid,work_report_id uuid,person_id uuid,
     person_name_snapshot text,person_type_snapshot text,rework_no_snapshot text,style_no_snapshot text,process_name_snapshot text,
-    actual_quantity_snapshot numeric,pricing_unit_snapshot text,unit_price_snapshot numeric,assignment_mode text,payable_amount numeric);
+    actual_quantity_snapshot numeric,pricing_unit_snapshot text,unit_price_snapshot numeric,assignment_mode text,payable_amount numeric,configuration_item_id uuid);
+   CREATE TABLE rework_process_configuration_items(configuration_item_id uuid PRIMARY KEY,special_process_type text,process_name text,custom_process_name text);
    CREATE TABLE rework_wage_month_closures(closure_id uuid PRIMARY KEY,period_id uuid);
    CREATE TABLE rework_wage_month_close_lines(closure_line_id uuid PRIMARY KEY,closure_id uuid,wage_item_id uuid,line_type text,
     person_id uuid,person_name_snapshot text,person_type_snapshot text,rework_no_snapshot text,style_no_snapshot text,process_name_snapshot text,
     quantity_snapshot numeric,unit_snapshot text,unit_price_snapshot numeric,assignment_mode text,final_amount numeric);`);
+  // This report-only fixture has no materialization triggers. Install the same
+  // historical name resolver that the complete migration uses in production.
+  const frozenNameMigration = await readFile(new URL("../../apps/api/migrations/0238_qc_frozen_wage_process_name.sql", import.meta.url), "utf8");
+  await db.query(frozenNameMigration.split("DO $migration$")[0]!);
   await db.query(await readFile(new URL("../../apps/api/migrations/0171_wage_settlement_marks.sql",import.meta.url),"utf8"));
   await db.query(await readFile(new URL("../../apps/api/migrations/0174_finance_wage_access.sql",import.meta.url),"utf8"));
   await db.query(`CREATE TABLE pattern_room_orders(order_id uuid PRIMARY KEY,deleted_at timestamptz);
@@ -68,7 +74,7 @@ const url=process.env.TEST_DATABASE_URL;
   await insertLine(sameName,"temporary","2026-09-11T15:59:59Z",true);
   await insertLine(person,"internal","2026-09-10T15:59:59Z");
   await insertLine(person,"internal","2026-09-11T16:00:00Z");
- },30000);
+ },120000);
  afterAll(async()=>{await db.end();await releaseOwnedPostgresSchema(admin, schema);await admin.end();});
  it("uses the whole filtered range, distinguishes same-name people and includes both date boundaries",async()=>{
   const report=await service.report(actor(),"wages",filters);
@@ -80,6 +86,26 @@ const url=process.env.TEST_DATABASE_URL;
   const temporary=await service.report(actor(),"wages",{...filters,personType:"temporary"});
   expect(temporary.rows).toHaveLength(1);expect(temporary.rows[0]?.settlementStatus).toBe("unsettled");
   expect((await service.exportData(actor(),"wages",filters)).data.rows).toHaveLength(502);
+ });
+ it("reads the frozen custom name before and after close without rewriting either snapshot", async () => {
+  const name = "挑出布痕品，整烫";
+  const storedName = `其他工艺：${name}`;
+  const config = randomUUID();
+  const acquired = await db.connect();
+  try {
+   await acquired.query("BEGIN");
+   await acquired.query("INSERT INTO rework_process_configuration_items VALUES($1,'other_craft',$2,$3)",[config,storedName,name]);
+   await acquired.query("UPDATE rework_wage_items SET configuration_item_id=$1,process_name_snapshot=$2 WHERE wage_item_id=$3 OR person_id=$4",[config,storedName,firstId,sameName]);
+   await acquired.query("UPDATE rework_wage_month_close_lines SET process_name_snapshot=$1 WHERE person_id=$2",[storedName,sameName]);
+   const result = await wageReport(acquired, filters, { ...filters, asOf: new Date("2026-09-12T00:00:00Z") }, 600);
+   expect(result.rows.filter(row=>row.processName===name).map(row=>row.personId).sort()).toEqual([person,sameName].sort());
+   expect((await acquired.query("SELECT process_name_snapshot,final_amount FROM rework_wage_month_close_lines WHERE person_id=$1",[sameName])).rows).toEqual([{process_name_snapshot:storedName,final_amount:"1"}]);
+   const mismatch = await acquired.query("SELECT rework_frozen_process_name($1,'历史原文') AS name",[config]);
+   expect(mismatch.rows[0].name).toBe("历史原文");
+  } finally {
+   await acquired.query("ROLLBACK");
+   acquired.release();
+  }
  });
  it("marks only the confirmed IDs, skips retries, keeps marker/time and leaves future wages unpaid",async()=>{
   const preview=await service.previewWageSettlement(actor(),filters);

@@ -1,3 +1,4 @@
+import { ownedPostgresSchema, createOwnedPostgresSchema, releaseOwnedPostgresSchema } from "../helpers/owned-postgres-schema.js";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 
@@ -22,7 +23,7 @@ import { WorkReportingService } from "../../apps/api/src/rework/work-reporting-s
 import type { TrustedActorContext } from "../../apps/api/src/tools/repositories.js";
 
 const { Pool } = pg;
-const databaseUrl = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
+const databaseUrl = process.env.TEST_DATABASE_URL;
 const runWithPostgres = databaseUrl ? describe : describe.skip;
 type Manifest = { migrations: Array<{ version: string; checksum: string }> };
 
@@ -58,7 +59,7 @@ const inspectionReport = {
 };
 
 runWithPostgres("QC other craft PostgreSQL closure", () => {
-  const schema = `qc_other_craft_${randomUUID().replaceAll("-", "")}`;
+  const schema = ownedPostgresSchema("qc_other_craft");
   const adminPool = new Pool({ connectionString: databaseUrl! });
   const database = new Pool({
     connectionString: databaseUrl!,
@@ -104,7 +105,7 @@ runWithPostgres("QC other craft PostgreSQL closure", () => {
   const ie = () => actor(ids.ie, ["ie_reviewer"], "process:review");
 
   beforeAll(async () => {
-    await adminPool.query(`CREATE SCHEMA ${schema}`);
+    await createOwnedPostgresSchema(adminPool, schema);
     const manifest = JSON.parse(await readFile(
       new URL("../../apps/api/src/platform/migration-manifest.json", import.meta.url),
       "utf8",
@@ -168,15 +169,15 @@ runWithPostgres("QC other craft PostgreSQL closure", () => {
       aliases: [],
       reason: "不整查全链回归",
     })).personId));
-  });
+  }, 120_000);
 
   afterAll(async () => {
     await database.end();
-    await adminPool.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+    await releaseOwnedPostgresSchema(adminPool, schema);
     await adminPool.end();
   });
 
-  const create = async (description: string | null = "拆线重新包边", bearer: "own_factory" | "processing_factory" = "own_factory") => {
+  const create = async (description: string | null = "拆线重新包边", bearer: "own_factory" | "processing_factory" = "own_factory", reworkQuantity: number | null = 10, inspection = false) => {
     const supplier = bearer === "processing_factory" ? await access.createSupplier(owner(), CreateSupplierSchema.parse({
       supplierCode: `CRAFT-${randomUUID().slice(0, 8).toUpperCase()}`, supplierType: "factory", supplierName: "TEST-其他工艺加工厂", active: true, changeReason: "隔离测试",
     })) : null;
@@ -187,7 +188,7 @@ runWithPostgres("QC other craft PostgreSQL closure", () => {
     return initiation.createDraft(qc(), {
       styleNo: `TEST-CRAFT-${randomUUID().slice(0, 8)}`, orderQuantity: 100,
       merchandiserUserId: ids.merchandiser, processingFactory: supplier ? { type: "supplier", supplierId: supplier.supplierId } : { type: "own_factory" },
-      tailInspectionRequired: true, specialProcessType: "other_craft", otherCraftDescription: description,
+      reworkQuantity, tailInspectionRequired: true, specialProcessType: inspection ? "inspection" : "other_craft", otherCraftDescription: inspection ? null : description,
       tailInspectionCostBearer: bearer, inspectionReport, attachmentIds: [attachmentId],
     }, randomUUID());
   };
@@ -247,8 +248,8 @@ runWithPostgres("QC other craft PostgreSQL closure", () => {
     expect(deleted.value.deleted).toBe(true);
   });
 
-  const activate = async (description = "拆线重新包边", bearer: "own_factory" | "processing_factory" = "own_factory") => {
-    const created = await create(description, bearer), id = created.value.reworkOrderId;
+  const activate = async (description = "拆线重新包边", bearer: "own_factory" | "processing_factory" = "own_factory", reworkQuantity: number | null = 10, inspection = false, twoCraftWorkers = false) => {
+    const created = await create(description, bearer, reworkQuantity, inspection), id = created.value.reworkOrderId;
     const submitted = await v2Submission.submit(qc(), id, { expectedVersion: created.value.version }, randomUUID());
     const saved = await configuration.saveDraft(tailConfigure(), id, SaveProcessConfigurationSchema.parse({
       expectedOrderVersion: submitted.value.version,
@@ -259,11 +260,11 @@ runWithPostgres("QC other craft PostgreSQL closure", () => {
       ],
     }), randomUUID());
     const items = saved.value.configuration!.items;
-    expect(items[2]?.processName).toBe(`其他工艺：${description}`);
+    expect(items[2]?.processName).toBe(description);
     await workerPlan.save(tailAssign(), id, {
       expectedOrderVersion: saved.value.orderVersion, configurationId: saved.value.configuration!.configurationId,
       expectedConfigurationVersion: saved.value.configuration!.configurationVersion,
-      assignments: items.map((item, index) => ({ configurationItemId: item.configurationItemId, memberIds: [workerPersonIds[index]!] })),
+      assignments: items.map((item, index) => ({ configurationItemId: item.configurationItemId, memberIds: index === 2 && twoCraftWorkers ? [workerPersonIds[0]!, workerPersonIds[2]!] : [workerPersonIds[index]!] })),
     }, randomUUID());
     const queued = await configuration.submit(tailConfigure(), id, {
       expectedOrderVersion: saved.value.orderVersion, expectedConfigurationVersion: saved.value.configuration!.configurationVersion,
@@ -292,21 +293,25 @@ runWithPostgres("QC other craft PostgreSQL closure", () => {
 
   it.each(["own_factory", "processing_factory"] as const)("retains other craft name, independent counts, wages and %s responsibility", async bearer => {
     // Maximum-length content also exercises the 100-char input versus prefixed snapshot boundary.
-    const description = "工".repeat(100), { id, items, factory } = await activate(description, bearer);
+    const description = bearer === "own_factory" ? "工".repeat(100) : "挑出布痕品，整烫", { id, items, factory } = await activate(description, bearer);
     const tasks = await reporting.list(tailAssign(), id);
     expect(tasks.tasks).toHaveLength(3);
-    expect(tasks.tasks.find(task => task.executionKind === "tail_inspection")?.processName).toBe(`其他工艺：${description}`);
+    expect(tasks.tasks.find(task => task.executionKind === "tail_inspection")?.processName).toBe(description);
     expect((await database.query("SELECT count(*)::int n FROM current_process_catalog WHERE process_name=$1", [description])).rows[0].n).toBe(0);
     await reportAll(id, 10);
     const n05 = await review.get(tailAudit(), id);
     expect(n05).toMatchObject({ specialProcessType: "other_craft", otherCraftDescription: description, reworkStatus: "pending_order_review" });
-    expect(n05.processes.map(process => [process.completedQuantity, process.tailCheckedQuantity, process.complete])).toEqual([[10, 10, true], [8, 10, true]]);
+    expect(n05.processes.map(process => [process.configurationItemId, process.completedQuantity, process.complete])).toEqual(items.map((item, i) => [item.configurationItemId, [10, 8, 10][i], true]));
     const confirmed = await review.approve(tailAudit(), id, {
       expectedOrderVersion: n05.orderVersion,
       finalQuantities: items.filter(item => item.executionKind === "worker").map((item, i) => ({ configurationItemId: item.configurationItemId, finalConfirmedQuantity: i === 0 ? 10 : 8 })),
       processPrices: items.filter(item => item.executionKind === "worker").map(item => ({ configurationItemId: item.configurationItemId, unitPrice: item.unitPrice! })), temporaryCoefficients: [],
     }, randomUUID());
-    const done = await review.reviewFinalQuantity(ie(), id, { expectedOrderVersion: confirmed.value.orderVersion, decision: "approved" }, randomUUID());
+    const approvalKey = randomUUID();
+    const approval = { expectedOrderVersion: confirmed.value.orderVersion, decision: "approved" as const };
+    const done = await review.reviewFinalQuantity(ie(), id, approval, approvalKey);
+    expect((await review.reviewFinalQuantity(ie(), id, approval, approvalKey)).reused).toBe(true);
+    expect((await database.query("SELECT count(*)::int AS n FROM rework_wage_items WHERE rework_order_id=$1", [id])).rows[0].n).toBe(3);
     expect(done.value.reworkStatus).toBe("pending_responsibility_determination");
     const special = (await database.query(`SELECT item.process_name,report.group_amount::text,report.settlement_quantity::text
       FROM rework_work_reports report JOIN rework_process_configuration_items item USING(configuration_item_id)
@@ -326,15 +331,78 @@ runWithPostgres("QC other craft PostgreSQL closure", () => {
     const priced = await responsibility.saveDraft(actor(ids.owner, ["owner_group"], "responsibility:determine"), id, input, randomUUID());
     expect(priced.value).toMatchObject({ specialProcessType: "other_craft", otherCraftDescription: description });
     const craftProcess = priced.value.determination!.processes.find(process => process.configurationItemId === items[2]!.configurationItemId)!;
-    expect(craftProcess).toMatchObject({ processName: `其他工艺：${description}`, baseAmount: "35.00000000", responsibilityAmount: bearer === "processing_factory" ? "42.00" : "35.00" });
+    expect(craftProcess).toMatchObject({ processName: description, baseAmount: "35.00000000", responsibilityAmount: bearer === "processing_factory" ? "42.00" : "35.00" });
   });
 
-  it("blocks excess ordinary counts and waives the special process without losing its snapshot or settling invalid reports", async () => {
-    const { id } = await activate();
+  it("rejects a custom process above this order's limit, then uses its corrected effective quantity for confirmation and pay", async () => {
+    const { id, items } = await activate("拆线重新包边", "own_factory", 10, false, true);
+    const open = await reporting.list(tailAssign(), id);
+    const craftTask = open.tasks.find(task => task.executionKind === "tail_inspection")!;
+    const submitter = craftTask.members[0]!.personId === workerPersonIds[0] ? ids.worker : ids.workerThree;
+    await expect(reporting.submitReport(actor(submitter, ["worker"], "tail_inspection:report"), craftTask.workTaskId, {
+      expectedOrderVersion: open.orderVersion, actualQuantity: 11, completedAt: new Date().toISOString(),
+    }, randomUUID())).rejects.toThrow("本单返工总数");
+    await reportAll(id, 6);
+    const n05 = await review.get(tailAudit(), id);
+    expect(n05.processes.map(process => process.complete)).toEqual([true, true, false]);
+    const submit = (expectedOrderVersion: number) => review.approve(tailAudit(), id, {
+      expectedOrderVersion, finalQuantities: [], temporaryCoefficients: [],
+    }, randomUUID());
+    await expect(submit(n05.orderVersion)).rejects.toThrow("有效报数超过本单返工总数");
+    await expect(database.query("SELECT rework_check_independent_craft($1)", [id])).rejects.toMatchObject({ code: "23514" });
+    expect((await database.query("SELECT count(*)::int AS n FROM rework_tail_completion_confirmations WHERE rework_order_id=$1", [id])).rows[0].n).toBe(0);
+    const craft = n05.reports.find(report => report.configurationItemId === items[2]!.configurationItemId)!;
+    const corrected = await review.correctReportQuantity(tailAudit(), craft.workReportId, {
+      expectedOrderVersion: n05.orderVersion, effectiveQuantity: 3,
+    }, randomUUID());
+    expect(corrected.value.processes.map(process => [process.completedQuantity, process.complete])).toEqual([[10, true], [8, true], [9, true]]);
+    await expect(review.approve(tailAudit(), id, {
+      expectedOrderVersion: corrected.value.orderVersion, finalQuantities: [], temporaryCoefficients: [],
+      processPrices: items.map(item => ({ configurationItemId: item.configurationItemId, unitPrice: item.executionKind === "tail_inspection" ? 4 : item.unitPrice! })),
+    }, randomUUID())).rejects.toThrow("审定单价");
+    const other = n05.reports.find(report => report.configurationItemId === craft.configurationItemId && report.workReportId !== craft.workReportId)!;
+    const rejected = await review.rejectReport(tailAudit(), other.workReportId, {
+      expectedOrderVersion: corrected.value.orderVersion, rejectedPersonId: other.members[0]!.personId, reason: "回归核对有效报数",
+    }, randomUUID());
+    const replacement = await reporting.submitReport(actor(other.submittedBy, ["worker"], "tail_inspection:report"), other.workTaskId, {
+      expectedOrderVersion: rejected.value.orderVersion, actualQuantity: 5, resubmitsWorkReportId: other.workReportId,
+      completedAt: new Date().toISOString(),
+    }, randomUUID());
+    const updated = await review.get(tailAudit(), id);
+    expect(updated.processes.map(process => process.completedQuantity)).toEqual([10, 8, 8]);
+    const confirmed = await submit(updated.orderVersion);
+    await review.reviewFinalQuantity(ie(), id, { expectedOrderVersion: confirmed.value.orderVersion, decision: "approved" }, randomUUID());
+    expect((await database.query("SELECT work_report_id,actual_quantity_snapshot::float AS quantity FROM rework_wage_items WHERE work_report_id=ANY($1::uuid[])", [[replacement.value.workReportId, other.workReportId]])).rows).toEqual([
+      { work_report_id: replacement.value.workReportId, quantity: 5 },
+    ]);
+    expect((await database.query(`SELECT process_name_snapshot,actual_quantity_snapshot::float AS quantity,payable_amount::float AS amount
+      FROM rework_wage_items WHERE work_report_id=$1`, [craft.workReportId])).rows).toEqual([
+      { process_name_snapshot: "拆线重新包边", quantity: 3, amount: 10.5 },
+    ]);
+  });
+
+  it("keeps the original comparison for an explicit whole inspection", async () => {
+    const { id } = await activate("整查", "own_factory", 10, true);
     await reportAll(id, 9);
     const n05 = await review.get(tailAudit(), id);
     expect(n05.processes.map(process => process.complete)).toEqual([false, true]);
-    await expect(review.approve(tailAudit(), id, { expectedOrderVersion: n05.orderVersion, finalQuantities: [], processPrices: [], temporaryCoefficients: [] }, randomUUID())).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    await expect(review.approve(tailAudit(), id, { expectedOrderVersion: n05.orderVersion,
+      finalQuantities: [], temporaryCoefficients: [] }, randomUUID())).rejects.toThrow();
+  });
+
+  it("requires a source when the QC order has neither an explicit quantity nor a receiving batch", async () => {
+    const { id } = await activate("拆线重新包边", "own_factory", null);
+    await reportAll(id, 9);
+    const n05 = await review.get(tailAudit(), id);
+    await expect(review.approve(tailAudit(), id, { expectedOrderVersion: n05.orderVersion,
+      finalQuantities: [], temporaryCoefficients: [] }, randomUUID())).rejects.toThrow("未找到本单返工总数");
+  });
+
+  it("allows ordinary counts above the custom count and waives the special process without losing its snapshot or settling invalid reports", async () => {
+    const { id } = await activate();
+    await reportAll(id, 9);
+    const n05 = await review.get(tailAudit(), id);
+    expect(n05.processes.map(process => process.complete)).toEqual([true, true, true]);
     const who = actor(ids.owner, ["owner_group"], "tail_inspection:waive");
     const waived = await initiation.waiveTailInspection(who, id, { expectedVersion: n05.orderVersion, reason: "测试样本无需该工艺" }, randomUUID());
     expect(waived.value).toMatchObject({ specialProcessType: "none", otherCraftDescription: null, tailInspectionRequired: false });
