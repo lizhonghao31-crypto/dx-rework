@@ -98,7 +98,7 @@ function CraftDirectory({initial}:{initial:CraftDirectoryView}){
  ];
  return <Surface><h1>二次工艺报价与选厂</h1>
   <div className="secondary-craft-order-tablist" role="group" aria-label="二次工艺订单分组">
-   <Button label="进行中的订单" aria-pressed={!view.bucket} onClick={()=>setView(({bucket:_,focus:__,...prior})=>({...prior,page:1}))}/>
+   <Button label="进行中的订单" aria-pressed={!view.bucket} onClick={()=>setView(prior=>{const next={...prior,page:1};delete next.bucket;delete next.focus;return next;})}/>
    <Button label="历史订单" aria-pressed={view.bucket==='history'} onClick={()=>change({bucket:'history',page:1})}/>
   </div>
   <div className="secondary-craft-filters" role="region" aria-label="二次工艺目录筛选">
@@ -168,7 +168,7 @@ function CraftDetail({resource,rowId,initialVersion,browse}:{resource:QuotationR
    </section>
    <section aria-label="完工提交"><h2>完工提交</h2>
     {work?<SecondaryCraftCompletionRegion key={work.stepId} {...work} canShowAction={Boolean(visible&&!visible.historical&&!version)}/>
-     :<p>{visible?.historical?'所选报价历史版只读，当前工艺可从原办理记录查看。':visible?'本道原任务未对应独立的开发工艺步骤，请按原流程办理。':'正在核对本道完工资料…'}</p>}
+     :<p>{visible?.historical?'所选报价历史版只读，当前工艺可从原办理记录查看。':visible?'本道原任务未对应独立的开发工艺步骤，请按原流程办理。':read.error?'报价资料读取失败，未能核对本道任务。':'正在核对本道完工资料…'}</p>}
    </section>
   </div>
  </Surface>;

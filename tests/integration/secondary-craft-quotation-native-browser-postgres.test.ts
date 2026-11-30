@@ -15,6 +15,13 @@ import {editableDevelopmentOrder,initialDevelopmentDocument} from '../../apps/we
 import {supplychainSettingsBrowser} from '../acceptance/supplychain-settings-browser.js';
 import type {APIRequestContext,Page} from 'playwright-core';
 import {renderAuthorizedQuotationImages} from '../helpers/render-authorized-quotation-images.js';
+import {exerciseDevelopmentSlaNative} from '../helpers/development-sla-native-fixture.js';
+import {TodoProjectionService} from '../../apps/api/src/todos/projection-service.js';
+import {TodoService} from '../../apps/api/src/todos/service.js';
+import {configureTimelineAdoption} from '../../apps/api/src/production-platform/fixed-timeline-mode.js';
+import {DevelopmentExecutionService} from '../../apps/api/src/production-platform/development-execution-service.js';
+import {SpecialCraftLibraryService} from '../../apps/api/src/production-platform/special-craft-library.js';
+import {todoDestination} from '@dx-rework/contracts/todo-destination';
 
 const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATABASE_URL;
 const check=(url?it:it.skip);
@@ -570,6 +577,52 @@ check('keeps an approved external wash quote and its exact positioning file whil
   expect(downloadHref).toContain(old);
   expect(new URL(downloadHref!,h.base).searchParams.get('version')).toBe('1');
  }finally{await Promise.all(opened.map(session=>session.close()));await h.writeEvidence();await h.dispose();}
+},85000);
+
+check('shows the original exact craft task alongside the authorized quote and locates its design review in the order',async()=>{
+ const h=await supplychainSettingsBrowser(url!,join(process.env.RUNNER_TEMP??tmpdir(),'craft-order-workspace-'+key()),{fullApp:true,orderTimeFlow:true});
+ const tabs:Session[]=[];
+ try{
+  configureTimelineAdoption(h.db,'fixed_v2');
+  const {f,db}=h,designer=f.people['sample-designer']!,worker=f.people['pattern-room-worker']!;
+  const execution=new DevelopmentExecutionService(db,true),quotes=new DigitalQuotationService(db,true);
+  const maker=await h.open(worker.actorId,1165,{},'/ui/secondary-craft-quotation'),design=await h.open(designer.actorId,1165,{},'/ui/digital-production?workspace=designer&section=workspace');
+  tabs.push(maker,design);
+  const timing={minutes:60,calendar:'continuous' as const,reminder:{enabled:false,percent:70}};
+  const stone=await new SpecialCraftLibraryService(db).save(f.root,{id:null,expectedVersion:0,definition:{name:'TEST workspace stones',enabled:true,development:timing,bulk:timing}},key());
+  let workChecks=0,designChecks=0;
+  await exerciseDevelopmentSlaNative(db,new TodoProjectionService(new TodoService(db)),f.root,worker.actorId,undefined,[['特殊工艺','免洗']],{
+   fixedCraftSteps:[{craftKind:'printing',sequence:1},{craftKind:'special',sequence:2,specialCraft:stone}],automaticQuotation:true,quotationAuthor:designer,
+   onRouteComplete:async(sourceId,kind,taskId)=>{
+    if(kind==='development_craft_dispatch'){
+     const state=await execution.read(worker,sourceId),work=state.tasks.find(task=>task.taskKind==='development_printing'&&task.state==='ready')!;
+     expect(work).toMatchObject({canExecute:true,stepRef:expect.any(String)});
+     const row=(await quotes.read(worker,{kind:'source',id:sourceId})).rows.find(item=>item.name===(workChecks===0?'印花':stone.definition.name))!;
+     await maker.page.goto(`${h.base}/ui/secondary-craft-quotation?kind=source&id=${sourceId}&craft=${row.rowId}`);
+     const side=maker.page.getByRole('region',{name:'完工提交',exact:true});
+     await side.getByText(new RegExp(work.label.replace(/[()]/g,'\\$&'))).waitFor();
+     await side.getByRole('button',{name:'完成并交出',exact:true}).waitFor();
+     expect(await maker.page.getByRole('region',{name:'报价',exact:true}).getByRole('textbox',{name:'工艺单价',exact:true}).isVisible()).toBe(true);
+     workChecks++;
+    }else if(kind==='development_printing'){
+     const state=await execution.read(designer,sourceId),review=state.tasks.find(task=>task.taskKind==='development_craft_confirmation'&&task.state==='ready')!;
+     const completed=state.tasks.find(task=>task.taskId===taskId)!;
+     expect(review.stepRef).toBe(completed.stepRef);
+     const fromOrder=`/ui/digital-production?workspace=designer&section=workspace&development=${sourceId}`;
+     await design.page.goto(h.base+fromOrder);
+     const region=design.page.getByRole('region',{name:'当前待办理',exact:true});
+     const exact=region.locator(`#designer-craft-review-${review.taskId}`);
+     await exact.waitFor();
+     const reminder=todoDestination({routeName:'digital_development',entityId:sourceId,todoId:review.taskId,craftReviewStepId:review.stepRef!});
+     await design.page.goto(h.base+reminder);
+     await expect.poll(()=>exact.evaluate(row=>row===document.activeElement)).toBe(true);
+     expect(await region.getByRole('button',{name:'退回重做',exact:true}).count()).toBe(0);
+     designChecks++;
+    }
+   },
+  });
+  expect([workChecks,designChecks]).toEqual([2,2]);
+ }finally{configureTimelineAdoption(h.db,'legacy');await Promise.all(tabs.map(tab=>tab.close()));await h.writeEvidence();await h.dispose();}
 },85000);
 
 check('keeps the new commercial writes locked with the exact pre-R6 schema',async()=>{
