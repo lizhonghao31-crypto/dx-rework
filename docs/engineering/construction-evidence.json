@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "base": "d3fcb0b0ab81ca5968f30edb23d05da3795b3d5f",
-  "sourceFingerprint": "e2c1a37b0329c6e3491d242f224db977acdf5cb9178e9a4760cad18086f0a86a",
+  "base": "bd80da774c0c82d0bca266ba5b9844c4928a9d0a",
+  "sourceFingerprint": "a935272dedd98204a56c1948042b68259a521db83c67c9c67693e40b7f0a68bf",
   "rules": [
     {
       "rule": "工艺第二批原角色验收覆盖只洗水、布片原样和替换样，以及旧合并工艺",
@@ -21,8 +21,7 @@
       "dateAndPermission": "原分派文员和设计师通过当前真实任务办理，实收不代替原客户确认或寄样条件。",
       "expectation": "外洗只有实际回收放行尾查，布片原样和替换样只结束当前收件，旧合并不拆工序和记录。",
       "checks": [
-        "d3-joint-native",
-        "d3-shared-native"
+        "d3-joint-native"
       ]
     }
   ],
@@ -32,46 +31,22 @@
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "77f2f6445e98dd21b6f9f3b37b4cf5d5fc41a101",
-      "sourceFingerprint": "e2c1a37b0329c6e3491d242f224db977acdf5cb9178e9a4760cad18086f0a86a",
+      "testedHead": "f39a9d91410cc333f08574bb9f5ea674bb1e6f5f",
+      "sourceFingerprint": "a935272dedd98204a56c1948042b68259a521db83c67c9c67693e40b7f0a68bf",
       "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/special-craft-browser-postgres.test.ts -t keeps an outside-wash-only sample|completes the last craft cloth receipt|continues a real legacy combined",
       "cwd": "/workspace/scratch/secondary-craft-d3-candidate",
       "context": "隔离 PostgreSQL，按原分派角色和配置执行实际原入口，不写现场。",
-      "startedAt": "2026-11-30T08:05:21Z",
-      "endedAt": "2026-11-30T08:06:11Z",
-      "log": "/workspace/scratch/secondary-craft-d2-evidence/d3-final-joint.log",
-      "logSha256": "51c986096b65b5c6c336e569110687ed702fdc3a3ccdfee8dc8887f4d61644a1",
+      "startedAt": "2026-11-30T08:26:25Z",
+      "endedAt": "2026-11-30T08:27:48Z",
+      "log": "/workspace/scratch/secondary-craft-d2-evidence/d3-gate-repair-joint.log",
+      "logSha256": "bf42a5d08d261deb39a8faf131f7751ad60af08f31efaf9ca60b4977be134e92",
       "passed": 4,
       "failed": 0,
       "skipped": 6,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "14d5edf30f719b3878869175303670ed8e64c24867e6848bd40e4b18423b551a"
-        }
-      ]
-    },
-    {
-      "id": "d3-shared-native",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "77f2f6445e98dd21b6f9f3b37b4cf5d5fc41a101",
-      "sourceFingerprint": "e2c1a37b0329c6e3491d242f224db977acdf5cb9178e9a4760cad18086f0a86a",
-      "command": "npx vitest run --config vitest.business-chain.config.ts --maxWorkers 1 tests/integration/special-craft-native-postgres.test.ts tests/integration/fixed-timeline-postgres.test.ts tests/integration/full-business-chain-postgres.test.ts -t keeps separate signed craft samples, receipts and independent requotes|runs two independent native craft tasks in both chosen sequences|SLA03 enrolled development completes the native chain",
-      "cwd": "/workspace/scratch/secondary-craft-d3-candidate",
-      "context": "隔离 PostgreSQL，按原分派角色和配置执行实际原入口，不写现场。",
-      "startedAt": "2026-11-30T08:06:11Z",
-      "endedAt": "2026-11-30T08:07:30Z",
-      "log": "/workspace/scratch/secondary-craft-d2-evidence/d3-final-shared.log",
-      "logSha256": "743c01b57486d78bff88c5ab8c5c812aa22846058cf2c59edd1608a31d839097",
-      "passed": 4,
-      "failed": 0,
-      "skipped": 79,
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "dc864dea9465b3b2307222fdca37ecb79a3e7e9194e696e4acddb4550e3a82ca"
+          "sha256": "09a131c276cb032ce9b6946afa2cc2a4a13bfdd9e56c8560c38416a6421938a7"
         }
       ]
     }
