@@ -73,7 +73,10 @@ export function todoDestination(descriptor:TodoRouteDescriptor):string {
     case "digital_development":
       path = "/ui/digital-production";
       query.set("development", route.entityId);
-      if(route.developmentRound)query.set("round",String(route.developmentRound));
+      if(route.craftReviewStepId){
+        query.set("workspace","designer");query.set("section","workspace");
+        query.set("craftReview",route.craftReviewStepId);
+      }else if(route.developmentRound)query.set("round",String(route.developmentRound));
       break;
     case "digital_production_closure":
       path = "/ui/digital-production";

@@ -30,6 +30,8 @@ import {originalDocumentHref,type OriginalDocumentRef} from './original-document
 import {navigateInternalPage} from './internal-navigation.js';
 import {useInternalReturnScroll} from './use-internal-return-scroll.js';
 import {OrderRushBadge} from './order-rush-badge.js';
+import {requestedDesignerCraftReview} from './designer-craft-review-location.js';
+import {digitalTaskDisplayStatus} from './digital-workspace-copy.js';
 
 type VisibleArea=Exclude<DesignerOrderArea,'development'>|'quotation'|'shipping';
 const labels:Record<VisibleArea,string>={document:'开发单资料',handover:'交资料',customer:'客户评语',quotation:'对客户报价表',shipping:'样衣寄出',records:'订单单据',history:'操作记录'};
@@ -195,18 +197,18 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
     ]}/>
    </div>}
   </header>
-  {current&&item?.handling?.items.length?<section className="dx-production-panel designer-order-current" aria-label="当前待办理">
-   <h2>当前待办理</h2><DesignerHandlingItems handling={item.handling} showReturnDetails hrefFor={href=>digitalChildDetailHref(href,sourceQuery('document'),urls.base)}/>
-  </section>:null}
-  {region('document',document)}
-  {region('handover',current?<><DevelopmentSampleHandoverPanel sourceId={sourceId} round={sheet.roundNumber??1} documentVersion={sheet.version}
-    refreshRevision={recordRefresh} onReady={setHandoverReady} onProgress={setHandoverProgress}/>
-    <ProductionReadinessPanel resource={{kind:'source',id:sourceId}} sourceDocumentVersion={sheet.version} designHandoverOnly embeddedDesignHandover
-     handoverSubmitLabel="保存原交接记录" onChanged={changed}/>
-   </>:<p>请从当前有效资料查看原交接方式。</p>,{label:({complete:'完成',pending:'未完成',unknown:'待核对',failed:'读取失败'})[handoverProgress],tone:handoverProgress==='complete'?'success':handoverProgress==='pending'?'warning':'neutral'})}
   {current?<CurrentDevelopmentAreas key={`${sourceId}:${sheet.roundNumber??1}`} sourceId={sourceId} actorId={actorId} revision={sheet.materialEvents.length} changed={changed}
-    region={region} sheet={sheet} confirmation={confirmation}/>
-   :<>{region('customer',sheet?.preorderPublication&&confirmation?confirmation:sheet?.status==='published'?
+    region={region} sheet={sheet} confirmation={confirmation} leading={tasks=><>
+     <DesignerCurrentHandling sourceId={sourceId} round={sheet.roundNumber??1} tasks={tasks}
+      existing={item?.handling?.items.length?<DesignerHandlingItems handling={item.handling} showReturnDetails hrefFor={href=>digitalChildDetailHref(href,sourceQuery('document'),urls.base)}/>:null}/>
+     {region('document',document)}
+     {region('handover',<><DevelopmentSampleHandoverPanel sourceId={sourceId} round={sheet.roundNumber??1} documentVersion={sheet.version}
+      refreshRevision={recordRefresh} onReady={setHandoverReady} onProgress={setHandoverProgress}/>
+      <ProductionReadinessPanel resource={{kind:'source',id:sourceId}} sourceDocumentVersion={sheet.version} designHandoverOnly embeddedDesignHandover
+       handoverSubmitLabel="保存原交接记录" onChanged={changed}/></>,{label:({complete:'完成',pending:'未完成',unknown:'待核对',failed:'读取失败'})[handoverProgress],
+       tone:handoverProgress==='complete'?'success':handoverProgress==='pending'?'warning':'neutral'})}
+    </>}/>
+   :<>{region('document',document)}{region('handover',<p>请从当前有效资料查看原交接方式。</p>,{label:({complete:'完成',pending:'未完成',unknown:'待核对',failed:'读取失败'})[handoverProgress],tone:handoverProgress==='complete'?'success':handoverProgress==='pending'?'warning':'neutral'})}{region('customer',sheet?.preorderPublication&&confirmation?confirmation:sheet?.status==='published'?
      <><p>历史轮次只读。办理客户评语请切换到当前已发布轮次。</p>
       <DevelopmentFeedbackHistory key={`${sourceId}:${sheet.roundNumber??1}`} sourceId={sourceId} roundNumber={sheet.roundNumber??1}/></>:
      <p>请切换到当前已发布轮次办理客户评语。</p>)}
@@ -224,9 +226,43 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
  </div></RevisionCommentIntentContext.Provider>;
 }
 
-function CurrentDevelopmentAreas({sourceId,actorId,revision,changed,region,sheet,confirmation}:{
+const DESIGNER_PROGRESS_TASKS=new Set(['development_pattern','development_external_pattern','development_cutting','development_sewing',
+ 'development_craft_dispatch','development_printing','development_embroidery','development_print_embroidery','development_craft_confirmation']);
+function DesignerCurrentHandling({sourceId,round,tasks,existing}:{sourceId:string;round:number;tasks:readonly DigitalTask[];existing:ReactNode}){
+ const selected=requestedDesignerCraftReview(new URLSearchParams(window.location.search),sourceId);
+ const facts=tasks.filter(task=>task.sourceId===sourceId&&task.routeVersion===round&&DESIGNER_PROGRESS_TASKS.has(task.taskKind)&&task.state!=='cancelled');
+ const candidate=selected?facts.filter(task=>task.stepRef===selected&&task.taskKind==='development_craft_confirmation'):[];
+ const open=candidate.filter(task=>task.state==='ready'||task.state==='blocked');
+ const focus=open.length===1?open[0]:candidate.length===1?candidate[0]:undefined;
+ useEffect(()=>{
+  if(!focus)return;
+  const frame=requestAnimationFrame(()=>{
+   const row=document.getElementById(`designer-craft-review-${focus.taskId}`);
+   row?.scrollIntoView({block:'nearest'});row?.focus({preventScroll:true});
+  });
+  return()=>cancelAnimationFrame(frame);
+ },[focus?.taskId]);
+ if(!facts.length&&!existing)return null;
+ return <section className="dx-production-panel designer-order-current" aria-label="当前待办理">
+  <h2>当前待办理</h2>{existing}
+  {facts.length>0&&<section aria-label="板房与工艺进度"><h3>板房与工艺进度</h3><ul>
+   {facts.map(task=>{
+    const verified=(quality:DigitalTask['timeQuality']|undefined)=>quality==='现场登记'||quality==='已核实';
+    const start=task.enteredAt&&verified(task.timeQuality)?Date.parse(task.enteredAt):NaN;
+    const end=task.state==='completed'?(task.completedAt&&verified(task.completedTimeQuality)?Date.parse(task.completedAt):NaN)
+     :task.state==='ready'||task.state==='blocked'?(task.acceptanceBusinessNow?Date.parse(task.acceptanceBusinessNow):Date.now()):NaN;
+    const elapsed=Number.isFinite(end-start)&&end>=start?`${Math.floor((end-start)/60000)} 分钟`:'待核';
+    return <li id={`designer-craft-review-${task.taskId}`} key={task.taskId} tabIndex={-1}>
+     {task.label} · {task.assigneeName??'待核对责任人'} · {digitalTaskDisplayStatus(task)} · 停留 {elapsed}
+    </li>;
+   })}
+  </ul></section>}
+ </section>;
+}
+
+function CurrentDevelopmentAreas({sourceId,actorId,revision,changed,region,sheet,confirmation,leading}:{
  sourceId:string;actorId:string|undefined;revision:number;changed:()=>void;region:(area:VisibleArea,content:ReactNode,status?:{label:string;tone?:string})=>ReactNode;
- sheet:DevelopmentSheet;confirmation:ReactNode;
+ sheet:DevelopmentSheet;confirmation:ReactNode;leading:(tasks:readonly DigitalTask[])=>ReactNode;
 }){
  const controller=useDevelopmentExecution({sourceId,materialRevision:revision,onChanged:changed});
  const state=controller.state;
@@ -248,7 +284,7 @@ function CurrentDevelopmentAreas({sourceId,actorId,revision,changed,region,sheet
   !finalComment?{label:'待最终批复'}:finalComment.decision==='changes_required'?{label:'客户要求修改',tone:'danger'}:
   technical.effective?.state==='effective'?{label:'已认可 · 已复核',tone:'success'}:technical.effective?.state==='pending_review'?
    {label:'已认可 · 待尺寸复核',tone:'warning'}:{label:'最终批复已登记 · 技术依据待核'};
- return <>{region('customer',<>{confirmation}
+ return <>{leading(currentExecution?.tasks??[])}{region('customer',<>{confirmation}
    {controller.readError?<DigitalReadFailure error={controller.readError} onRetry={()=>void controller.recheck()} retryLabel="重试读取客户意见"/>:null}
    {state?.sheet.sourceId===sourceId?<DevelopmentCustomerConfirmation controller={controller} direct/>
     :!controller.readError?<p role="status">正在核对办理资格…</p>:null}
