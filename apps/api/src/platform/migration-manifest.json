@@ -234,7 +234,8 @@
     {"version": "0232_pmc_readonly_role", "checksum": "31d01d06ce698735c21b2e8b9ab5f2f1da29d2ceb0838a130320e32e2bbe6547"},
     {"version": "0233_jiashun_contract_clerk", "checksum": "39d8d12d3e70ee7f5b885299e87258c55fbc7ddafbadb198d2e03ac16597d7e2"},
     {"version": "0234_finance_cutting_readonly", "checksum": "0b21e9a2494daf623836ebe0c0781936c20ae48391417ed96e0204b73c75d63a"},
-    {"version": "0235_sourcing_formal_style_uniqueness", "checksum": "0590b9ff496a30fc6cfa4f325bec37c92acc8ae7997d7170ba308e7592e788fd"}
+    {"version": "0235_sourcing_formal_style_uniqueness", "checksum": "0590b9ff496a30fc6cfa4f325bec37c92acc8ae7997d7170ba308e7592e788fd"},
+    {"version": "0236_sourcing_contract_schedule_dates", "checksum": "6354ce2c2e6d7e0bbdb4c7c983219e2bac44672206a6d41931e51ea532f0e2b4"}
   ]
 }
 

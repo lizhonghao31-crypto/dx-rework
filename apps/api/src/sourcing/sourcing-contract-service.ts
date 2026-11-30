@@ -1,3 +1,4 @@
+import { SourcingContractScheduleService } from "./sourcing-contract-schedule.js";
 import { SourcingTransferContractTodos } from "./sourcing-transfer-contract-todos.js";
 import { currentJiashunApprovalIdSql, JiashunContractClerkScope, JIASHUN_READ, isJiashunClerk } from "./jiashun-contract-clerk-scope.js";
 import { SourcingContractContentService, loadContractContent, hydrateContractContentImages, canEditContractContent } from "./sourcing-contract-content.js";
@@ -72,13 +73,15 @@ export class SourcingContractService {
   readonly transferTodos: SourcingTransferContractTodos;
   readonly management: SourcingContractManagementService;
   readonly content: SourcingContractContentService;
+  readonly schedule: SourcingContractScheduleService;
   constructor(
     private readonly database: Pool,
     private readonly attachments: AttachmentService,
     private readonly idempotency = new IdempotencyService(),
     private readonly events = new OperationEventRepository(),
     todos?: Pick<TodoProjectionService,"actionableForAllAssignedRole"|"cancelOpenByDedupePrefix">,
-  ) { this.transferTodos = new SourcingTransferContractTodos(database); this.management = new SourcingContractManagementService(database); this.content = new SourcingContractContentService(database,attachments,undefined,undefined,todos); }
+    afterScheduleStored?: () => Promise<void>,
+  ) { this.transferTodos = new SourcingTransferContractTodos(database); this.management = new SourcingContractManagementService(database); this.content = new SourcingContractContentService(database,attachments,undefined,undefined,todos); this.schedule = new SourcingContractScheduleService(database,attachments,this.transferTodos,todos,undefined,undefined,afterScheduleStored); }
 
   async validateLineImages(client: Pick<PoolClient, "query">, actor: TrustedActorContext, attachmentIds: readonly string[]): Promise<void> {
     for (const attachmentId of new Set(attachmentIds)) {
@@ -283,8 +286,10 @@ export class SourcingContractService {
       [sourcingCaseId],
     );
     const current=result.rows[0];
-    return { item: current && (allowed===null || allowed.has(current.sourcing_contract_document_id))
-      ? await this.dto(current, actor) : null };
+    if (!current || (allowed!==null && !allowed.has(current.sourcing_contract_document_id))) return {item:null};
+    const item=await this.dto(current,actor);
+    const schedule=await this.schedule.state(actor,sourcingCaseId,current.sourcing_contract_document_id);
+    return {item,...(schedule?{schedule}:{})};
   }
 
   async supplement(

@@ -4,6 +4,7 @@ import { TodoProjectionService } from "../todos/projection-service.js";
 import { TodoService } from "../todos/service.js";
 import { memberCanReceiveFact } from "../access/member-module-policy.js";
 
+export const scheduleContractVersionPrefix=(caseId:string,documentId:string):string=>`sourcing:${caseId}:schedule-return:${documentId}:`;
 export const priceContractVersionPrefix=(caseId:string,documentId:string):string=>`sourcing:${caseId}:price-return:${documentId}:`;
 export const transferContractTodoPrefix = (caseId: string): string => `sourcing:${caseId}:transfer-return:`;
 export const transferContractVersionPrefix = (caseId: string, documentId: string): string => `${transferContractTodoPrefix(caseId)}${documentId}:`;
@@ -20,6 +21,7 @@ export type CurrentTransferContract = {
   operation_event_id: string;
   source_action: string;
   price_change: boolean;
+  schedule_change: boolean;
   returned: boolean;
   generated_at: Date | string | null;
   sourcing_approval_snapshot_id: string;
@@ -43,7 +45,9 @@ export class SourcingTransferContractTodos {
         clock.return_cycle_id,clock.contract_generated_at AS cycle_generated_at,clock.contract_return_due_at AS cycle_due_at,
         decision.source_change_request_id,decision.supplier_name_snapshot,source.created_by,
         nullif(to_jsonb(source)->>'additional_merchandiser_user_id','')::uuid AS additional_merchandiser_user_id,
-        snapshot.operation_event_id,event.action AS source_action,decision.source_price_request_id IS NOT NULL AS price_change,
+        COALESCE(schedule.publish_event_id,snapshot.operation_event_id) AS operation_event_id,
+        CASE WHEN schedule.publish_event_id IS NOT NULL THEN 'sourcing.contract.schedule.publish' ELSE event.action END AS source_action,
+        schedule.schedule_change_id IS NOT NULL AS schedule_change,decision.source_price_request_id IS NOT NULL AS price_change,
         CASE WHEN clock.return_cycle_id IS NOT NULL THEN clock.contract_returned_at IS NOT NULL ELSE EXISTS(SELECT 1 FROM sourcing_contract_return_submissions signed
           JOIN sourcing_contract_return_attachments link ON link.submission_id=signed.submission_id
           JOIN attachments file ON file.attachment_id=link.attachment_id AND file.status='ready'
@@ -60,6 +64,7 @@ export class SourcingTransferContractTodos {
       JOIN sourcing_decisions decision ON decision.sourcing_decision_id=snapshot.sourcing_decision_id
       JOIN operation_events event ON event.event_id=snapshot.operation_event_id
       LEFT JOIN LATERAL sourcing_contract_return_facts(source.sourcing_case_id) clock ON true
+      LEFT JOIN LATERAL sourcing_schedule_return_basis(document.sourcing_contract_document_id) schedule ON true
       WHERE source.sourcing_case_id=$1 AND source.deleted_at IS NULL`, [caseId])).rows[0];
     const recipients = [];
     if (current) for (const userId of new Set([current.created_by, current.additional_merchandiser_user_id].filter((id): id is string => !!id))) {
@@ -67,11 +72,11 @@ export class SourcingTransferContractTodos {
         "SELECT todo_user_has_direct_role($1::uuid,'order_merchandiser','sourcing:contract:record') AS eligible", [userId],
       )).rows[0]?.eligible === true && await memberCanReceiveFact(client, userId, current.source_action, "sourcing_case", caseId);
       recipients.push({ userId, role: userId === current.created_by ? "primary" : "additional", eligible,
-        dedupeKey: `${current.price_change ? priceContractVersionPrefix(caseId,current.sourcing_contract_document_id) : transferContractVersionPrefix(caseId, current.sourcing_contract_document_id)}${userId}` });
+        dedupeKey: `${current.schedule_change ? scheduleContractVersionPrefix(caseId,current.sourcing_contract_document_id) : current.price_change ? priceContractVersionPrefix(caseId,current.sourcing_contract_document_id) : transferContractVersionPrefix(caseId, current.sourcing_contract_document_id)}${userId}` });
     }
     const tasks = (await client.query<{ todo_id: string; dedupe_key: string; recipient_user_id: string; status: string }>(
       `SELECT todo_id,dedupe_key,recipient_user_id,status FROM rework_todos
-       WHERE entity_type='sourcing_case' AND entity_id=$1 AND category IN ('sourcing_transfer_contract_return','sourcing_price_contract_return')
+       WHERE entity_type='sourcing_case' AND entity_id=$1 AND category IN ('sourcing_transfer_contract_return','sourcing_price_contract_return','sourcing_schedule_contract_return')
        ORDER BY todo_id`, [caseId],
     )).rows;
     return { current, recipients, tasks };
@@ -86,7 +91,7 @@ export class SourcingTransferContractTodos {
     const open = await client.query<{ dedupe_key: string; document_id: string | null }>(`SELECT dedupe_key,
         COALESCE(route_descriptor->'transferContract'->>'documentId',route_descriptor->'contractReturn'->>'documentId') AS document_id
       FROM rework_todos WHERE entity_type='sourcing_case' AND entity_id=$1
-        AND category IN ('sourcing_transfer_contract_return','sourcing_price_contract_return') AND status IN ('pending','blocked_recipient')
+        AND category IN ('sourcing_transfer_contract_return','sourcing_price_contract_return','sourcing_schedule_contract_return') AND status IN ('pending','blocked_recipient')
       ORDER BY todo_id FOR UPDATE`, [caseId]);
     for (const todo of options.historical ? [] : open.rows) {
       if (todo.document_id !== current.sourcing_contract_document_id) {
@@ -95,7 +100,7 @@ export class SourcingTransferContractTodos {
     }
     // Do not mislabel an obsolete first-contract task as a successful return.
     if (!options.historical) await this.projection.cancelOpenByDedupePrefix(client, actor, `sourcing:${caseId}:return:`, "合同业务版本已更新，请办理当前合同");
-    const prefix = current.price_change ? priceContractVersionPrefix(caseId,current.sourcing_contract_document_id) : transferContractVersionPrefix(caseId, current.sourcing_contract_document_id);
+    const prefix = current.schedule_change ? scheduleContractVersionPrefix(caseId,current.sourcing_contract_document_id) : current.price_change ? priceContractVersionPrefix(caseId,current.sourcing_contract_document_id) : transferContractVersionPrefix(caseId, current.sourcing_contract_document_id);
     if (current.returned) {
       await this.projection.completeOpenByDedupePrefix(client, actor, prefix, "当前版本合同已有效回传");
       return { createdTodoIds: [] as string[] };
@@ -105,20 +110,20 @@ export class SourcingTransferContractTodos {
       // Closed or blocked facts require explicit handling, never implicit reopening.
       if (tasks.some(todo => todo.dedupe_key === `${prefix}${recipientUserId}`)) continue;
       await this.projection.actionableForNamedRecipient(client, actor, {
-        category: current.price_change ? "sourcing_price_contract_return" : "sourcing_transfer_contract_return",
+        category: current.schedule_change ? "sourcing_schedule_contract_return" : current.price_change ? "sourcing_price_contract_return" : "sourcing_transfer_contract_return",
         sourceEventId: current.operation_event_id,
         sourceAction: current.source_action,
         entityType: "sourcing_case", entityId: caseId,
         recipientUserId, requiredRole: "order_merchandiser", requiredCapability: "sourcing:contract:record",
         route: { routeName: "sourcing_detail", entityId: caseId, tab: "contract_return",
-          ...(current.price_change ? {contractReturn:{documentId:current.sourcing_contract_document_id,version:current.contract_version,supplierName:current.supplier_name_snapshot,source:"price_reapplication" as const}}
+          ...(current.price_change || current.schedule_change ? {contractReturn:{documentId:current.sourcing_contract_document_id,version:current.contract_version,supplierName:current.supplier_name_snapshot,source:current.schedule_change?"schedule_change" as const:"price_reapplication" as const}}
             : {transferContract: { documentId: current.sourcing_contract_document_id, version: current.contract_version,supplierName: current.supplier_name_snapshot }}) },
         policyKey: "sourcing_contract_return", dedupeKey: `${prefix}${recipientUserId}`,
       });
     }
     return { createdTodoIds: (await client.query<{ todo_id: string }>(
       `SELECT todo_id FROM rework_todos WHERE entity_type='sourcing_case' AND entity_id=$1
-       AND category IN ('sourcing_transfer_contract_return','sourcing_price_contract_return') AND NOT (todo_id=ANY($2::uuid[])) ORDER BY todo_id`,
+       AND category IN ('sourcing_transfer_contract_return','sourcing_price_contract_return','sourcing_schedule_contract_return') AND NOT (todo_id=ANY($2::uuid[])) ORDER BY todo_id`,
       [caseId, tasks.map(todo => todo.todo_id)],
     )).rows.map(todo => todo.todo_id) };
   }

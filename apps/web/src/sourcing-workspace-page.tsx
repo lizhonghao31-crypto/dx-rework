@@ -1,3 +1,4 @@
+import { ScheduleSourcingContractSchema, type ScheduleSourcingContract, type SourcingContractScheduleState } from "@dx-rework/contracts";
 import { SourcingContractReturnFiles } from "./sourcing-contract-return-files.js";
 import { SourcingPriceReapplicationPanel } from "./sourcing-price-reapplication.js";
 import { SearchableSelect } from "./search-select.js";
@@ -1166,7 +1167,16 @@ function OrderDetailPage({
   const [craftCatalog, setCraftCatalog] = useState<readonly CraftCatalogItem[]>([]);
   const [activeCraftQuery, setActiveCraftQuery] = useState("");
   const [decision, setDecision] = useState<DecisionDraft>({ supplierId: "", linePrices: [], decisionReason: "", cuttingProcess: "", cuttingProcessOther: "" });
-  const [financeDifferenceOpen, setFinanceDifferenceOpen] = useState(false);
+  const [financeDifferenceDocument, setFinanceDifferenceDocument] = useState<string | null>(null);
+  const [schedule,setSchedule] = useState<SourcingContractScheduleState>();
+  const [scheduleDraft,setScheduleDraft] = useState<{
+    documentId:string; fingerprint:string; originalSend:string; originalDelivery:string;
+    send:string; delivery:string; reason:string; returned:boolean;
+  } | null>(null);
+  const [scheduleMessage,setScheduleMessage] = useState("");
+  const [scheduleSending,setScheduleSending] = useState(false);
+  const [scheduleCancelling,setScheduleCancelling] = useState(false);
+  const scheduleKeys=useRef(new Map<string,string>());
   const [budgetCorrectionOpen, setBudgetCorrectionOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
   const [returnError, setReturnError] = useState("");
@@ -1265,9 +1275,9 @@ function OrderDetailPage({
       role as (typeof SOURCING_IMAGE_SUPPLEMENT_ROLES)[number],
     )) === true;
 
-  const load = async (): Promise<void> => {
+  const load = async (): Promise<boolean> => {
     try {
-      const [detail, evidence, history, currentFactoryChange, currentContract, currentDispatch, currentContractReturn] = await Promise.all([
+      const read = () => Promise.all([
         request(`sourcing/cases/${sourcingCaseId}`, SourcingCaseSummarySchema),
         request(`sourcing/cases/${sourcingCaseId}/attachments`, SourcingAttachmentListResponseSchema),
         request(`sourcing/cases/${sourcingCaseId}/timeline`, SourcingTimelineResponseSchema),
@@ -1275,13 +1285,24 @@ function OrderDetailPage({
         request(`sourcing/cases/${sourcingCaseId}/contract`, SourcingContractStateResponseSchema),
         request(`sourcing/cases/${sourcingCaseId}/dispatch`, SourcingDispatchStateSchema),
         request(`sourcing/cases/${sourcingCaseId}/contract-return`, SourcingContractReturnResponseSchema),
-      ]);
+      ] as const);
+      const coherent = (result:Awaited<ReturnType<typeof read>>) => {
+        const [detail,,,,document,,returned]=result;
+        const id=document.item?.sourcingContractDocumentId ?? null;
+        return (!detail.currentReadContractDocumentId || detail.currentReadContractDocumentId===id)
+          && (!returned.currentContractDocumentId || returned.currentContractDocumentId===id);
+      };
+      let result=await read();
+      for(let i=0;!coherent(result)&&i<2;i++) result=await read();
+      if (!coherent(result)) throw new Error("合同正在更新，请刷新后查看对应版本");
+      const [detail,evidence,history,currentFactoryChange,currentContract,currentDispatch,currentContractReturn]=result;
       setItem(detail);
       setProcesses((current) => current.some((value) => value.trim()) ? current : detail.processes.length ? [...detail.processes] : [""]);
       setAttachments(evidence.items);
       setTimeline(history.items);
       setFactoryChange(currentFactoryChange.item);
       setContract(currentContract.item);
+      setSchedule(currentContract.schedule);
       setContractReturn(currentContractReturn);
       setDispatchState(currentDispatch);
       setFactoryChangeDraft((current) => ({
@@ -1314,8 +1335,10 @@ function OrderDetailPage({
       }));
       setFactoryChangeUnitPriceEdited(false);
       setMessage("");
+      return true;
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "订单加载失败");
+      return false;
     }
   };
 
@@ -1390,7 +1413,7 @@ function OrderDetailPage({
     }),async()=>{
       setContractUploadStage("checking");
       const current=await requestSubmission(`sourcing/cases/${sourcingCaseId}/contract-return`,SourcingContractReturnResponseSchema,{method:"GET"});
-      setContractReturn(current);
+      if (current.currentContractDocumentId===contract?.sourcingContractDocumentId) setContractReturn(current);
       return current;
     },value=>savedFiles(value)!==null);
     const savedNames=savedFiles(result)!.map(name=>`《${name}》`).join("、");
@@ -1398,13 +1421,16 @@ function OrderDetailPage({
     const versionChanged=result.currentContractDocumentId!==(submission.expectedContractDocumentId??null);
     const receipt=versionChanged?`${savedNames}已保存到原合同版本。当前合同已换版，请刷新后核对。`
       :`${savedNames}上传成功，当前已保存 ${savedCount}/${CONTRACT_RETURN_MAX_FILES} 份。`;
-    setContractReturn(result);
+    if (!versionChanged) setContractReturn(result);
     contractPendingUpload.current=null;
     setContractPendingSubmission(null);
     setContractReturnError("");
     setContractReturnNotice({tone:versionChanged?"warning":"success",message:receipt});
     try {
-      setItem(await requestSubmission(`sourcing/cases/${sourcingCaseId}`,SourcingCaseSummarySchema,{method:"GET"}));
+      const detail=await requestSubmission(`sourcing/cases/${sourcingCaseId}`,SourcingCaseSummarySchema,{method:"GET"});
+      if (versionChanged || (detail.currentReadContractDocumentId && detail.currentReadContractDocumentId!==contract?.sourcingContractDocumentId)) {
+        if (!await load()) throw new Error("合同版本未对齐");
+      } else setItem(detail);
     } catch {
       // The business write has already committed. A summary refresh failure is not an upload failure.
       setContractReturnNotice({tone:"warning",message:`${receipt} 订单信息刷新失败，请刷新页面核对。`});
@@ -1421,15 +1447,9 @@ function OrderDetailPage({
     if (!contractReturnNeedsRefresh || contractUploadGuard.current) return;
     contractUploadGuard.current=true;setContractUploading(true);
     try {
-      const [document,current]=await Promise.all([
-        requestSubmission(`sourcing/cases/${sourcingCaseId}/contract`,SourcingContractStateResponseSchema,{method:"GET"}),
-        requestSubmission(`sourcing/cases/${sourcingCaseId}/contract-return`,SourcingContractReturnResponseSchema,{method:"GET"}),
-      ]);
-      if (!document.item || document.item.sourcingContractDocumentId!==current.currentContractDocumentId) {
+      if (!await load()) {
         setContractReturnError("合同版本尚未同步，请再次刷新合同版本。");return;
       }
-      setContract(document.item);
-      setContractReturn(current);
       setContractReturnNeedsRefresh(false);
       setContractReturnError("");
     } catch {
@@ -1633,6 +1653,49 @@ function OrderDetailPage({
     }
   };
 
+  const scheduleGenerating=schedule?.item?.status==="generating";
+  useEffect(()=>{
+    if (!scheduleGenerating && !scheduleSending) return;
+    let live=true,reading=false;
+    const interval=window.setInterval(()=>{
+      if (reading) return;
+      reading=true;
+      void request(`sourcing/cases/${sourcingCaseId}/contract`,SourcingContractStateResponseSchema)
+        .then(async result=>{
+          if (!live) return;
+          if (result.item?.sourcingContractDocumentId!==contract?.sourcingContractDocumentId) await load();
+          else setSchedule(result.schedule);
+        }).catch(()=>undefined).finally(()=>{reading=false;});
+    },1500);
+    return ()=>{live=false;window.clearInterval(interval);};
+  },[scheduleGenerating,scheduleSending,sourcingCaseId,contract?.sourcingContractDocumentId]);
+
+  const saveSchedule = async (action:"request"|"retry"|"cancel", payload:ScheduleSourcingContract | Record<string,never>, id?:string) => {
+    const pending=action==="cancel"?scheduleCancelling:scheduleSending;
+    if (pending) return;
+    const path=`sourcing/cases/${sourcingCaseId}/contract/schedule-dates${action==="request"?"":`/${id}/${action}`}`;
+    const signature=JSON.stringify([path,payload]);
+    const key=scheduleKeys.current.get(signature) ?? createClientRequestId();
+    scheduleKeys.current.set(signature,key);
+    const setPending=action==="cancel"?setScheduleCancelling:setScheduleSending;
+    setPending(true);setScheduleMessage("");
+    try {
+      const result=await request(path,SourcingContractStateResponseSchema,{method:"POST",
+        headers:{"idempotency-key":key},body:JSON.stringify(payload)});
+      scheduleKeys.current.delete(signature);
+      setScheduleDraft(null);
+      await load();
+      const state=result.schedule?.item?.status;
+      if (state==="failed") setScheduleMessage("新版合同生成失败，当前合同和日期不变");
+      if (state==="invalidated") setScheduleMessage("原合同或办理状态已变化，本次改期未生效。");
+      if (state==="cancelled") setScheduleMessage("本次改期已撤销，原合同和日期不变。");
+      if (state==="published") setScheduleMessage("新版合同与交期已生效。");
+    } catch (error) {
+      setScheduleMessage(error instanceof Error ? error.message : "改期结果未确认，请刷新核对后使用原请求重试");
+      await load();
+    } finally {setPending(false);}
+  };
+
   const dispatchOrder = async (): Promise<void> => {
     const snapshot = item?.approvalSnapshot;
     if (busy || !item || !snapshot || !contract || !(moduleWritable && dispatchState.canDispatch)) return;
@@ -1663,13 +1726,12 @@ function OrderDetailPage({
     const requestKey = actionKey.current ?? createClientRequestId();
     actionKey.current = requestKey;
     try {
-      const updated = await request(path, SourcingContractStateResponseSchema, {
+      await request(path, SourcingContractStateResponseSchema, {
         method: "POST",
         headers: { "idempotency-key": requestKey },
         body: JSON.stringify(body),
       });
       actionKey.current = null;
-      setContract(updated.item);
       setContractSupplement({});
       setMessage(success);
       await load();
@@ -1788,6 +1850,38 @@ function OrderDetailPage({
   return (
     <div className="sourcing-workspace sourcing-order-detail">
       {returnOpen ? <SourcingReturnDialog busy={busy} error={returnError} onClose={()=>{setReturnOpen(false);returnKey.current=null;}} onSubmit={reason=>void submitReturn(reason)} /> : null}
+      {scheduleDraft && <SourcingFinanceDifferenceDialog label="修改交期" busy={false} onClose={()=>setScheduleDraft(null)}>
+        <form onSubmit={event=>{
+          event.preventDefault();
+          if (scheduleSending) return;
+          if (!sourcingDatesValid(scheduleDraft.send||null,scheduleDraft.delivery||null)) {
+            setScheduleMessage(SOURCING_DATE_ORDER_ERROR);return;
+          }
+          const parsed=ScheduleSourcingContractSchema.safeParse({
+            ...(scheduleDraft.send!==scheduleDraft.originalSend?{estimatedCutPieceSendDate:scheduleDraft.send}:{}),
+            ...(scheduleDraft.delivery!==scheduleDraft.originalDelivery?{deliveryDate:scheduleDraft.delivery}:{}),
+            reason:scheduleDraft.reason,expectedContractDocumentId:scheduleDraft.documentId,expectedFingerprint:scheduleDraft.fingerprint,
+          });
+          if (!parsed.success) {setScheduleMessage(parsed.error.issues[0]?.message??"请核对改期资料");return;}
+          setScheduleDraft(null);
+          void saveSchedule("request",parsed.data);
+        }}>
+          <div className="system-dialog__copy"><h2>修改交期</h2>
+            <p>{scheduleDraft.returned ? "旧版回签保留。新版生效后需要重新回签。" : "新版合同生效前，当前合同和日期继续有效。"}</p></div>
+          <label className="system-dialog__field"><span>预计裁片发出</span><input type="date" value={scheduleDraft.send}
+            onChange={event=>setScheduleDraft({...scheduleDraft,send:event.target.value})}/></label>
+          <label className="system-dialog__field"><span>要求交货日期（到工厂）</span><input type="date" value={scheduleDraft.delivery}
+            onChange={event=>setScheduleDraft({...scheduleDraft,delivery:event.target.value})}/></label>
+          <label className="system-dialog__field"><span>改期原因</span><input required maxLength={500} value={scheduleDraft.reason}
+            onChange={event=>setScheduleDraft({...scheduleDraft,reason:event.target.value})}/></label>
+          {scheduleMessage && <p role="alert">{scheduleMessage}</p>}
+          <div className="system-dialog__actions">
+            <button type="button" className="dx-button dx-button--secondary" onClick={()=>setScheduleDraft(null)}>取消</button>
+            <button type="submit" className="dx-button dx-button--primary" disabled={scheduleSending ||
+              (scheduleDraft.send===scheduleDraft.originalSend && scheduleDraft.delivery===scheduleDraft.originalDelivery)}>确认改期</button>
+          </div>
+        </form>
+      </SourcingFinanceDifferenceDialog>}
       {budgetCorrectionOpen && item?.daxingUnitPrice ? <SourcingBudgetPriceCorrectionDialog
         currentPrice={item.daxingUnitPrice}
         busy={busy}
@@ -1827,6 +1921,22 @@ function OrderDetailPage({
           <div><dt>较 IE 总额变化</dt><dd className={ownerTotalDelta?.startsWith("-") ? "sourcing-price-lower" : undefined}>{ownerTotalDelta ?? "—"}</dd></div>
           <div className="sourcing-key-facts__date"><dt>预计裁片发出</dt><dd>{display.estimatedCutPieceSendDate ?? "历史未维护"}</dd></div>
           <div className="sourcing-key-facts__date"><dt>要求交货日期</dt><dd>{display.deliveryDate ?? "—"}</dd></div>
+          {schedule?.canRequest && contract?.snapshotFingerprint && moduleWritable &&
+            <div><button type="button" className="dx-button dx-button--secondary" disabled={scheduleSending}
+              onClick={()=>{setScheduleMessage("");setScheduleDraft({documentId:contract.sourcingContractDocumentId,
+                fingerprint:contract.snapshotFingerprint!,originalSend:display.estimatedCutPieceSendDate??"",
+                originalDelivery:display.deliveryDate??"",send:display.estimatedCutPieceSendDate??"",delivery:display.deliveryDate??"",
+                reason:"",returned:contractReturn?.currentContractReturned===true});}}>修改交期</button></div>}
+          {(schedule?.item?.canCancel || scheduleMessage) && <div className="sourcing-schedule-actions">
+            {schedule?.item?.status==="generating" && <p role="status">新版合同生成中，当前合同和日期继续有效。</p>}
+            {schedule?.item?.status==="failed" && !scheduleMessage && <p role="status">新版合同生成失败，当前合同和日期不变</p>}
+            {scheduleMessage && <p role="status">{scheduleMessage}</p>}
+            {schedule?.item?.canRetry && <button type="button" className="dx-button dx-button--secondary" disabled={scheduleSending}
+              onClick={()=>void saveSchedule("retry",{},schedule?.item?.id)}>重试生成</button>}
+            {schedule?.item?.canCancel && <button type="button" className="dx-button dx-button--secondary" disabled={scheduleCancelling}
+              onClick={()=>void saveSchedule("cancel",{},schedule?.item?.id)}>撤销本次改期</button>}
+          </div>}
+
         </KeyFacts>
         <div className="sourcing-supporting-overview">
           <section className="sourcing-photo-section" aria-label="订单图片">
@@ -1835,7 +1945,7 @@ function OrderDetailPage({
             {canSupplementImages ? <SourcingImageSupplementUploader
               sourcingCaseId={sourcingCaseId}
               currentAttachmentCount={attachments.length}
-              onUploaded={load}
+              onUploaded={async()=>{await load();}}
             /> : null}
               <StatusBadge tone="info">{formatBusinessDecimal(item.contractDisplay?.linesMatchOrder && canReadContractData ? item.contractDisplay.lines.filter(line => line.imageAttachmentId).length : attachments.length)} 张</StatusBadge>
             </div>
@@ -1995,7 +2105,7 @@ function OrderDetailPage({
                 <div><dt>合同编号</dt><dd>{contract.contractNumber}</dd></div>
                 <div><dt>合同版本</dt><dd>V{contract.contractVersion} · 模板 V{contract.templateVersion}</dd></div>
               </dl>
-              {contract.status === "ready" && contract.pdfAttachmentId && canReadContractData ? <div className="sourcing-contract-bar__actions"><a className="dx-button dx-button--primary" href={attachmentUrl(contract.pdfAttachmentId, "preview")} target="_blank" rel="noreferrer">预览合同 PDF</a><a className="dx-button dx-button--secondary" href={attachmentUrl(contract.pdfAttachmentId, "download")} target="_blank" rel="noreferrer">下载合同</a>{contract.canRefreshInformation ? <ContractInformationRefresh key={contract.sourcingContractDocumentId} caseId={item.sourcingCaseId} disabled={busy} canEditContent={contract.canEditContent === true} onUpdated={load} /> : null}{canEditStyles ? <button className="dx-button dx-button--secondary" type="button" disabled={busy} onClick={() => {
+              {contract.status === "ready" && contract.pdfAttachmentId && canReadContractData ? <div className="sourcing-contract-bar__actions"><a className="dx-button dx-button--primary" href={attachmentUrl(contract.pdfAttachmentId, "preview")} target="_blank" rel="noreferrer">预览合同 PDF</a><a className="dx-button dx-button--secondary" href={attachmentUrl(contract.pdfAttachmentId, "download")} target="_blank" rel="noreferrer">下载合同</a>{contract.canRefreshInformation ? <ContractInformationRefresh key={contract.sourcingContractDocumentId} caseId={item.sourcingCaseId} disabled={busy} canEditContent={contract.canEditContent === true} onUpdated={async()=>{await load();}} /> : null}{canEditStyles ? <button className="dx-button dx-button--secondary" type="button" disabled={busy} onClick={() => {
           setStyleEdits(item.lineItems.map(line => ({position:line.position,styleNo:line.formalStyleNo ?? "",alternateStyleNo:line.alternateStyleNo ?? ""})));
           setStyleEditRevision(item.identityRevision ?? 0);styleEditKey.current=null;setEditingStyles(true);
         }}>修改款号</button> : null}</div> : null}
@@ -2085,14 +2195,14 @@ function OrderDetailPage({
             {hasPendingFactoryChange ? <p className="sourcing-finance-waiting">订单转厂正在审批，财务核对已暂停；转厂生效或驳回后会自动恢复。</p> : contract?.status !== "ready" ? <p className="sourcing-finance-waiting">系统合同 PDF 未就绪，暂不能提交财务核对。</p> : canFinance ? <div className="sourcing-finance-confirmation">
               <p>请对照已批准的选厂决定确认上述四项事实。若发现不一致，只记录差异项和说明，由生产管理核实；财务不能在此页改写业务数据。</p>
               <div className="sourcing-finance-actions">
-                <button className="dx-button dx-button--primary" type="button" disabled={busy} onClick={() => void submit(`sourcing/cases/${item.sourcingCaseId}/finance-reconciliations`, { result: "match" }, "与合同一致，订单已归档")}>确认与合同一致</button>
-                <button className="dx-button dx-button--primary" type="button" disabled={busy} onClick={() => { setMessage(""); setFinanceDifferenceOpen(true); }}>发现不一致</button>
+                <button className="dx-button dx-button--primary" type="button" disabled={busy} onClick={() => void submit(`sourcing/cases/${item.sourcingCaseId}/finance-reconciliations`, { result: "match",expectedContractDocumentId:contract.sourcingContractDocumentId }, "与合同一致，订单已归档")}>确认与合同一致</button>
+                <button className="dx-button dx-button--primary" type="button" disabled={busy} onClick={() => { setMessage(""); setFinanceDifferenceDocument(contract.sourcingContractDocumentId); }}>发现不一致</button>
               </div>
-              {financeDifferenceOpen ? <SourcingFinanceDifferenceDialog busy={busy} onClose={() => setFinanceDifferenceOpen(false)}>
+              {financeDifferenceDocument ? <SourcingFinanceDifferenceDialog busy={busy} onClose={() => setFinanceDifferenceDocument(null)}>
                 <form onSubmit={event => {
                   event.preventDefault();
                   if (busy || !financeReview.differenceFields.length || !financeReview.differenceReason.trim()) return;
-                  void submit(`sourcing/cases/${item.sourcingCaseId}/finance-reconciliations`, { result: "difference", differenceFields: financeReview.differenceFields, differenceReason: financeReview.differenceReason.trim() }, "财务差异已提交生产管理核实");
+                  void submit(`sourcing/cases/${item.sourcingCaseId}/finance-reconciliations`, { result: "difference", expectedContractDocumentId:financeDifferenceDocument, differenceFields: financeReview.differenceFields, differenceReason: financeReview.differenceReason.trim() }, "财务差异已提交生产管理核实");
                 }}>
                   <div className="system-dialog__copy"><h2>发现不一致</h2><p>请选择差异项目并填写说明。</p></div>
                   <fieldset disabled={busy}><legend>差异项目</legend>{([
@@ -2103,7 +2213,7 @@ function OrderDetailPage({
                   <label className="system-dialog__field"><span>差异说明</span><input disabled={busy} required value={financeReview.differenceReason} maxLength={500} onChange={(event) => { setFinanceReview({ ...financeReview, differenceReason: event.target.value }); actionKey.current = null; }} /></label>
                   {message ? <p role="status">{message}</p> : null}
                   <div className="system-dialog__actions">
-                    <button className="dx-button dx-button--secondary" type="button" disabled={busy} onClick={() => setFinanceDifferenceOpen(false)}>取消</button>
+                    <button className="dx-button dx-button--secondary" type="button" disabled={busy} onClick={() => setFinanceDifferenceDocument(null)}>取消</button>
                     <button className="dx-button dx-button--primary" type="submit" disabled={busy || !financeReview.differenceFields.length || !financeReview.differenceReason.trim()}>{busy ? "正在提交…" : "提交差异核实"}</button>
                   </div>
                 </form>

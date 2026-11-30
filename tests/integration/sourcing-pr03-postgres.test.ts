@@ -1,3 +1,5 @@
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { SourcingContractScheduleService } from "../../apps/api/src/sourcing/sourcing-contract-schedule.js";
 import { ownedPostgresSchema, createOwnedPostgresSchema, releaseOwnedPostgresSchema } from "../helpers/owned-postgres-schema.js";
 import type * as CryptoModule from "node:crypto";
 import { contractReturnState } from "../../apps/api/src/sourcing/contract-return-state.js";
@@ -32,6 +34,7 @@ import { SourcingTodoReconciliationService } from "../../apps/api/src/todos/sour
 import { registerTodoRoutes } from "../../apps/api/src/todos/routes.js";
 import { RootAuthority } from "../../apps/api/src/access/root-authority.js";
 import Fastify from "fastify";
+import { registerSourcingRoutes } from "../../apps/api/src/sourcing/sourcing-routes.js";
 import { TodoProjectionService } from "../../apps/api/src/todos/projection-service.js";
 import { TodoDeliveryWorker } from "../../apps/api/src/todos/delivery-worker.js";
 import { FakeDingTalkTodoProvider } from "../../apps/api/src/todos/provider.js";
@@ -40,6 +43,8 @@ import { SourcingService } from "../../apps/api/src/sourcing/sourcing-service.js
 import { AttachmentService } from "../../apps/api/src/tools/attachments.js";
 import { OperationEventRepository, type TrustedActorContext } from "../../apps/api/src/tools/repositories.js";
 import { FakeObjectStorage } from "../../apps/api/src/tools/storage.js";
+import { registerToolsRoutes } from "../../apps/api/src/tools/routes.js";
+import { ExportJobService } from "../../apps/api/src/tools/exports.js";
 
 vi.mock("node:crypto",async importOriginal=>{
   const actual=await importOriginal<typeof CryptoModule>();
@@ -3828,6 +3833,267 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
   });
 
 
+  const reviewedContractCase = async (label: string, currentService = service, additionalMerchandiserUserId?:string, supplierId = factoryId) => {
+    const id=(await currentService.createCase(merchandiserActor(),{gender:"女装",styleName:"TEST-"+label,
+      estimatedCutPieceSendDate:"2026-10-04",deliveryDate:"2026-10-22",
+      lineItems:[{styleNo:"TEST-"+label,color:"蓝",quantity:2020}],daxingUnitPrice:"8",attachmentIds:[],...(additionalMerchandiserUserId?{additionalMerchandiserUserId}:{})},randomUUID())).value.sourcingCaseId;
+    await currentService.quoteIePrice(ieActor(),id,{unitPrice:"15.5"},randomUUID());
+    await currentService.recordManagementDecision(managerActor(),id,{supplierId,craftIds:[craftId("净色车缝")],unitPrice:"15.5"},randomUUID());
+    await currentService.decideOwner(ownerActor(),id,{decision:"approved"},randomUUID());
+    return id;
+  };
+
+  it("publishes only the scheduled dates, new number and current-version return after the real PDF is ready", async () => {
+    const {projection,service:currentService}=await cycleTodoServices();
+    const id=await reviewedContractCase("SCHEDULE-PDF",currentService);
+    const oldDraft=await contractService.content.get(rootActor(),id);
+    const manualId=await contractService.content.save(rootActor(),id,{...oldDraft,
+      content:{...oldDraft.content,contractNumber:"TEST-MANUAL-SCHEDULE-OLD",partyASigningDate:"2026-10-01"}},randomUUID());
+    await contractService.generateIfReady(rootActor(),id,manualId);
+    const old=(await contractService.getCurrent(managerActor(),id)).item!;
+    const manual=await contractService.content.get(rootActor(),id);
+    const contractReader={...readerActor(),authorizationCapabilities:["sourcing:view","supplier_contract_data:read"]};
+    const fileGrant=(attachmentId:string)=>attachments.createDownloadIntent(contractReader,attachmentId,
+      async binding=>currentService.canDownloadBoundAttachment(contractReader,binding));
+    const signed=async(name:string)=>{
+      const docId=randomUUID();
+      await database.query(`INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at)
+        VALUES($1,$2,$3,'application/pdf',128,$4,$5,'ready',CURRENT_TIMESTAMP)`,[docId,`tests/schedule/${docId}`,name,"a".repeat(64),merchandiserId]);
+      return docId;
+    };
+    const oldFile=await signed("TEST-old-signed.pdf"),oldKey=randomUUID();
+    await contractReturns.submit(contractActor(),id,[oldFile],oldKey,manualId);
+    const dispatched=(await production.dispatch(contractActor(),id,{sourcingContractDocumentId:manualId,confirmed:true},randomUUID())).value;
+    const originals=async()=> (await database.query(`SELECT
+      (SELECT to_jsonb(s) FROM sourcing_cases s WHERE s.sourcing_case_id=$1) source,
+      (SELECT jsonb_agg(to_jsonb(a)) FROM sourcing_approval_snapshots a WHERE a.sourcing_case_id=$1) approvals,
+      (SELECT jsonb_agg(to_jsonb(c)) FROM cutting_orders c WHERE c.sourcing_case_id=$1) cutting,
+      (SELECT jsonb_agg(to_jsonb(o)) FROM sourcing_production_orders o WHERE o.sourcing_case_id=$1) dispatch`,[id])).rows[0];
+    const before=await originals();
+    let resume!:()=>void, reached!:()=>void;
+    const stored=new Promise<void>(resolve=>{reached=resolve;}),release=new Promise<void>(resolve=>{resume=resolve;});
+    const controlled=new SourcingContractScheduleService(database,attachments,contractService.transferTodos,projection,undefined,undefined,async()=>{reached();await release;});
+    const input={estimatedCutPieceSendDate:"2026-10-23",deliveryDate:"2026-10-26",reason:"TEST move both dates",
+      expectedContractDocumentId:manualId,expectedFingerprint:old.snapshotFingerprint!};
+    const command=randomUUID();
+    const invalid={...input};delete (invalid as Partial<typeof invalid>).deliveryDate;
+    await expect(controlled.request(managerActor(),id,invalid,randomUUID())).rejects.toMatchObject({statusCode:422});
+    await expect(controlled.request(ownerActor(),id,input,randomUUID())).rejects.toMatchObject({statusCode:403});
+    await expect(controlled.request(managerActor(),id,{...input,deliveryDate:"2026-02-30"},randomUUID())).rejects.toMatchObject({statusCode:400});
+    await expect(controlled.request(managerActor(),id,{...input,supplierId:replacementFactoryId} as never,randomUUID())).rejects.toMatchObject({statusCode:400});
+    await controlled.request(managerActor(),id,{...input,estimatedCutPieceSendDate:"2026-10-04",deliveryDate:"2026-10-22"},randomUUID());
+    expect((await database.query("SELECT 1 FROM sourcing_contract_schedule_changes WHERE sourcing_case_id=$1",[id])).rowCount).toBe(0);
+    const changing=controlled.request(managerActor(),id,input,command);
+    let cutoff:string;
+    try {
+      await Promise.race([stored,changing.then(()=>{throw new Error("scheduled PDF was not staged");})]);
+      cutoff=(await database.query("SELECT clock_timestamp()::text AS at")).rows[0].at;
+      const still=await currentService.getCase(readerActor(),id);
+      expect(still).toMatchObject({deliveryDate:"2026-10-22",estimatedCutPieceSendDate:"2026-10-04",currentReadContractDocumentId:manualId});
+      expect((await production.get(readerActor(),dispatched.productionOrderId)).deliveryDate).toBe("2026-10-22");
+      expect((await cutting.list(cuttingOwnerActor(),{q:"TEST-MANUAL-SCHEDULE-OLD"})).items.find(row=>row.sourcingCaseId===id)?.deliveryDate).toBe("2026-10-22");
+      expect(await contractService.getCurrent(managerActor(),id)).toMatchObject({item:{sourcingContractDocumentId:manualId},schedule:{canRequest:false,item:{status:"generating"}}});
+      expect(await contractReturns.get(readerActor(),id)).toMatchObject({currentContractReturned:true,currentContractDocumentId:manualId});
+      await controlled.request(managerActor(),id,input,command);
+      await expect(controlled.request(managerActor(),id,input,randomUUID())).rejects.toMatchObject({statusCode:409});
+      expect((await database.query("SELECT count(*)::int AS n FROM sourcing_contract_documents WHERE sourcing_case_id=$1",[id])).rows[0].n).toBe(old.contractVersion);
+      expect((await database.query("SELECT 1 FROM rework_todos WHERE entity_id=$1 AND category='sourcing_schedule_contract_return'",[id])).rowCount).toBe(0);
+      const staged=(await database.query(`SELECT attachment_id FROM attachments a JOIN sourcing_contract_schedule_changes s
+        ON a.entity_type='sourcing_schedule_pdf' AND a.entity_id=s.attempt_id::text WHERE s.sourcing_case_id=$1`,[id])).rows[0];
+      await expect(fileGrant(staged.attachment_id)).rejects.toMatchObject({statusCode:403});
+      expect(await fileGrant(old.pdfAttachmentId!)).toHaveProperty("downloadUrl");
+    } finally {resume();await changing;}
+    const current=(await contractService.getCurrent(managerActor(),id)).item!;
+    const actual=await contractService.content.get(rootActor(),id);
+    expect(current).toMatchObject({status:"ready",contractVersion:old.contractVersion+1,templateVersion:old.templateVersion});
+    expect(current.contractNumber).toMatch(/^DX-WF-/);
+    expect(actual.content).toEqual({...manual.content,contractNumber:current.contractNumber,
+      estimatedCutPieceSendDate:input.estimatedCutPieceSendDate,deliveryDate:input.deliveryDate});
+    expect(await originals()).toEqual(before);
+    const pdf=async(attachmentId:string)=>{
+      const path=(await database.query("SELECT object_key,original_filename FROM attachments WHERE attachment_id=$1",[attachmentId])).rows[0];
+      const loading=getDocument({data:new Uint8Array(contractStorage.objectBytes.get(path.object_key)!)});
+      const doc=await loading.promise;
+      try {
+        const text=(await Promise.all(Array.from({length:doc.numPages},async(_,i)=>(await (await doc.getPage(i+1)).getTextContent()).items
+          .map(piece=>"str" in piece?piece.str:"").join("")))).join("");
+        return {text,filename:path.original_filename};
+      } finally {await loading.destroy();}
+    };
+    expect((await pdf(old.pdfAttachmentId!)).text).toContain("TEST-MANUAL-SCHEDULE-OLD");
+    const resultingPdf=await pdf(current.pdfAttachmentId!);
+    expect(resultingPdf).toMatchObject({filename:`${current.contractNumber}.pdf`});
+    const signedDownload=vi.spyOn(contractStorage,"createDownloadGrant");
+    try {
+      expect(await fileGrant(current.pdfAttachmentId!)).toHaveProperty("downloadUrl");
+      expect(signedDownload).toHaveBeenCalledWith(expect.any(String),expect.objectContaining({filename:`${current.contractNumber}.pdf`,disposition:"attachment"}));
+    } finally {signedDownload.mockRestore();}
+    expect(resultingPdf.text).toContain(current.contractNumber);
+    expect(resultingPdf.text).not.toContain("TEST-MANUAL-SCHEDULE-OLD");
+    expect(resultingPdf.text).toContain(input.deliveryDate);
+    expect(resultingPdf.text).toContain(input.estimatedCutPieceSendDate);
+    expect((await currentService.listCases(readerActor(),"TEST-SCHEDULE-PDF")).items.find(item=>item.sourcingCaseId===id))
+      .toMatchObject({estimatedCutPieceSendDate:input.estimatedCutPieceSendDate,deliveryDate:input.deliveryDate});
+    expect((await production.get(readerActor(),dispatched.productionOrderId)).deliveryDate).toBe(input.deliveryDate);
+    expect((await cutting.list(cuttingOwnerActor(),{q:current.contractNumber})).items.find(row=>row.sourcingCaseId===id)?.deliveryDate).toBe(input.deliveryDate);
+    expect((await database.query(`SELECT sourcing_effective_send_date($1,'2026-10-04',$2)::text AS send,
+      sourcing_effective_delivery_date($1,'2026-10-22',$2)::text AS delivery`,[id,cutoff!])).rows[0]).toEqual({send:"2026-10-04",delivery:"2026-10-22"});
+    expect(await contractReturns.get(contractReader,id)).toMatchObject({currentContractReturned:false,contractReturnStatus:"pending",
+      currentContractDocumentId:current.sourcingContractDocumentId,signedContractDocumentId:manualId,
+      attachments:[{attachmentId:oldFile}]});
+    const task=async()=> (await database.query("SELECT * FROM rework_todos WHERE entity_id=$1 AND category='sourcing_schedule_contract_return'",[id])).rows[0];
+    expect(await task()).toMatchObject({status:"pending",route_descriptor:{contractReturn:{documentId:current.sourcingContractDocumentId,source:"schedule_change"}}});
+    await contractReturns.submit(contractActor(),id,[oldFile],oldKey,manualId);
+    await expect(contractReturns.submit(contractActor(),id,[oldFile],randomUUID(),current.sourcingContractDocumentId)).rejects.toMatchObject({statusCode:409});
+    expect((await task()).status).toBe("pending");
+    await contractReturns.submit(contractActor(),id,[await signed("TEST-current-signed.pdf")],randomUUID(),current.sourcingContractDocumentId);
+    expect((await task()).status).toBe("completed");
+    expect(await contractReturns.get(contractReader,id)).toMatchObject({currentContractReturned:true,
+      signedContractDocumentId:current.sourcingContractDocumentId,history:[{signedContractDocumentId:manualId,attachments:[{attachmentId:oldFile}]}]});
+    expect((await database.query("SELECT 1 FROM outbox_events WHERE payload->>'todoId'=$1",[(await task()).todo_id])).rowCount).toBe(0);
+    for(const commandInput of [{result:"match" as const},{result:"difference" as const,differenceFields:["unit_price" as const],differenceReason:"TEST old form"}]) {
+      await expect(currentService.recordFinanceReconciliation(financeActor(),id,{...commandInput,expectedContractDocumentId:manualId},randomUUID()))
+        .rejects.toMatchObject({statusCode:409,message:"合同已更新，请刷新后重新核对"});
+    }
+    await expect(currentService.recordFinanceReconciliation(financeActor(),id,{result:"match"},randomUUID())).rejects.toMatchObject({statusCode:409});
+    expect((await database.query("SELECT 1 FROM sourcing_finance_reconciliations WHERE sourcing_case_id=$1",[id])).rowCount).toBe(0);
+    await currentService.recordFinanceReconciliation(financeActor(),id,{result:"match",expectedContractDocumentId:current.sourcingContractDocumentId},randomUUID());
+    await expect(controlled.request(managerActor(),id,{...input,expectedContractDocumentId:current.sourcingContractDocumentId,expectedFingerprint:current.snapshotFingerprint!},randomUUID()))
+      .rejects.toMatchObject({statusCode:409});
+  });
+
+  it("keeps old contract and dates when finance or cancellation beats a stored schedule PDF", async () => {
+    const {projection,service:currentService}=await cycleTodoServices();
+    for(const action of ["match","difference","cancel"] as const) {
+      const id=await reviewedContractCase("SCHEDULE-RACE-"+action,currentService);
+      const old=(await contractService.getCurrent(managerActor(),id)).item!;
+      let resume!:()=>void,reached!:()=>void;
+      const stored=new Promise<void>(resolve=>{reached=resolve;}),release=new Promise<void>(resolve=>{resume=resolve;});
+      const controlled=new SourcingContractScheduleService(database,attachments,contractService.transferTodos,projection,undefined,undefined,async()=>{reached();await release;});
+      const changing=controlled.request(managerActor(),id,{deliveryDate:"2026-10-27",reason:"TEST schedule race",
+        expectedContractDocumentId:old.sourcingContractDocumentId,expectedFingerprint:old.snapshotFingerprint!},randomUUID());
+      try {
+        await Promise.race([stored,changing.then(()=>{throw new Error("scheduled PDF was not staged");})]);
+        const pending=(await contractService.getCurrent(managerActor(),id)).schedule?.item;
+        expect(pending?.status).toBe("generating");
+        if(action==="cancel") await controlled.cancel(managerActor(),id,pending!.id,randomUUID());
+        else await currentService.recordFinanceReconciliation(financeActor(),id,{result:action,expectedContractDocumentId:old.sourcingContractDocumentId,
+          ...(action==="difference"?{differenceFields:["quantity"],differenceReason:"TEST old contract checked first"}:{})},randomUUID());
+      } finally {resume();await changing;}
+      expect(await contractService.getCurrent(managerActor(),id)).toMatchObject({item:{sourcingContractDocumentId:old.sourcingContractDocumentId,pdfAttachmentId:old.pdfAttachmentId},
+        schedule:{item:{status:action==="cancel"?"cancelled":"invalidated"}}});
+      expect(await currentService.getCase(readerActor(),id)).toMatchObject({estimatedCutPieceSendDate:"2026-10-04",deliveryDate:"2026-10-22"});
+      expect((await database.query("SELECT sourcing_contract_document_id FROM sourcing_finance_reconciliations WHERE sourcing_case_id=$1",[id])).rows)
+        .toEqual(action==="cancel"?[]:[{sourcing_contract_document_id:old.sourcingContractDocumentId}]);
+      expect((await database.query("SELECT 1 FROM rework_todos WHERE entity_id=$1 AND category='sourcing_schedule_contract_return'",[id])).rowCount).toBe(0);
+    }
+  });
+
+  it("keeps the same reservation on schedule failure and retry, and can cancel a repeated failure", async () => {
+    const {projection,service:currentService}=await cycleTodoServices();
+    for(const outcome of ["published","cancelled"] as const) {
+      const id=await reviewedContractCase("SCHEDULE-RETRY-"+outcome,currentService);
+      const old=(await contractService.getCurrent(managerActor(),id)).item!;
+      let attempts=0;
+      const ctrl=new SourcingContractScheduleService(database,attachments,contractService.transferTodos,projection,undefined,undefined,
+        async()=>{if(++attempts===1 || outcome==="cancelled") throw new Error("TEST-file-staged-failure");});
+      const key=randomUUID();
+      const input={estimatedCutPieceSendDate:"2026-10-22",reason:"TEST same-day valid",expectedContractDocumentId:old.sourcingContractDocumentId,
+        expectedFingerprint:old.snapshotFingerprint!};
+      await ctrl.request(managerActor(),id,input,key);
+      await ctrl.request(managerActor(),id,input,key);
+      expect(attempts).toBe(1);
+      const pending=(await contractService.getCurrent(managerActor(),id)).schedule?.item;
+      expect(pending).toMatchObject({status:"failed",canRetry:true,canCancel:true});
+      const reserved=async()=> (await database.query("SELECT reserved_document_id,reserved_number,status FROM sourcing_contract_schedule_changes WHERE sourcing_case_id=$1",[id])).rows;
+      const original=(await reserved())[0];
+      const retryKey=randomUUID();
+      await Promise.all([ctrl.retry(managerActor(),id,pending!.id,retryKey),ctrl.retry(managerActor(),id,pending!.id,retryKey)]);
+      expect(attempts).toBe(2);
+      if(outcome==="cancelled") await ctrl.cancel(managerActor(),id,pending!.id,randomUUID());
+      expect(await reserved()).toEqual([{...original,status:outcome}]);
+      const current=(await contractService.getCurrent(managerActor(),id)).item!;
+      expect(current.sourcingContractDocumentId).toBe(outcome==="published"?original.reserved_document_id:old.sourcingContractDocumentId);
+      expect(await currentService.getCase(readerActor(),id)).toMatchObject({deliveryDate:"2026-10-22",
+        estimatedCutPieceSendDate:outcome==="published"?"2026-10-22":"2026-10-04"});
+    }
+  });
+
+  it("inherits both effective dates through existing style, master-data, price and transfer entry points",async()=>{
+    const {projection,service:currentService}=await cycleTodoServices();
+    const id=await reviewedContractCase("SCHEDULE-FOLLOW-ON",currentService);
+    const scheduled=new SourcingContractScheduleService(database,attachments,contractService.transferTodos,projection);
+    const update=async(dates:{estimatedCutPieceSendDate?:string;deliveryDate?:string})=>{
+      const current=(await contractService.getCurrent(managerActor(),id)).item!;
+      await scheduled.request(managerActor(),id,{...dates,reason:"TEST retain unchanged date",
+        expectedContractDocumentId:current.sourcingContractDocumentId,expectedFingerprint:current.snapshotFingerprint!},randomUUID());
+    };
+    const assertDates=async(send:string,delivery:string)=>{
+      expect(await currentService.getCase(readerActor(),id)).toMatchObject({estimatedCutPieceSendDate:send,deliveryDate:delivery});
+      expect((await contractService.content.get(rootActor(),id)).content).toMatchObject({estimatedCutPieceSendDate:send,deliveryDate:delivery});
+    };
+    await update({deliveryDate:"2026-11-02"});
+    await assertDates("2026-10-04","2026-11-02");
+    await update({estimatedCutPieceSendDate:"2026-10-24"});
+    await assertDates("2026-10-24","2026-11-02");
+    await currentService.reviseStyles(merchandiserActor(),id,{expectedRevision:0,lines:[{position:1,styleNo:"TEST-SCHEDULE-FOLLOW-ON-NEXT",alternateStyleNo:null}]},randomUUID());
+    await assertDates("2026-10-24","2026-11-02");
+    const template=(await contractService.management.templates(rootActor())).item;
+    await contractService.management.saveTemplate(rootActor(),{...template,expectedVersion:template.templateVersion,terms:{...template.terms,payment:"TEST 主档同步后的新付款条款"}},randomUUID());
+    const preview=await contractService.management.previewInformation(contractActor(),id);
+    const refreshed=await contractService.management.refreshInformation(contractActor(),id,preview,randomUUID());
+    await contractService.generateIfReady(contractActor(),id,refreshed);
+    await assertDates("2026-10-24","2026-11-02");
+    await currentService.requestPriceReapplication(managerActor(),id,await priceInput(id,"16"),randomUUID());
+    const price=(await currentService.getCurrentPriceReapplication(readerActor(),id)).item!;
+    await expect(update({deliveryDate:"2026-11-03"})).rejects.toMatchObject({statusCode:409});
+    await currentService.decidePriceReapplication(managerActor(),id,price.priceRequestId,{decision:"cancelled",verificationReason:"TEST retained contract"},randomUUID());
+    await currentService.requestPriceReapplication(managerActor(),id,await priceInput(id,"15"),randomUUID());
+    await assertDates("2026-10-24","2026-11-02");
+    await expect(currentService.requestFactoryChange(managerActor(),id,{supplierId:replacementFactoryId,unitPrice:"15",
+      deliveryDate:"2026-10-23",changeReason:"TEST transfer cannot use obsolete send date"},randomUUID()))
+      .rejects.toMatchObject({statusCode:400,message:"预计裁片发出日期不能晚于要求交货日期"});
+    await currentService.requestFactoryChange(managerActor(),id,{supplierId:replacementFactoryId,unitPrice:"15",changeReason:"TEST transfer keeps schedule"},randomUUID());
+    await assertDates("2026-10-24","2026-11-02");
+  });
+
+  // main has no Chromium provision in the regular PostgreSQL lane; this acceptance mode
+  // uses the same real schema and route handlers with the existing browser provisions.
+  if (process.env.SOURCING_SCHEDULE_BROWSER === "1") it("controls schedule and stale finance from the original Chromium entry on PostgreSQL", async () => {
+    const {projection,service:currentService}=await cycleTodoServices();
+    const id=await reviewedContractCase("SCHEDULE-NATIVE",currentService);
+    const old=(await contractService.getCurrent(managerActor(),id)).item!;
+    let onStored!:()=>void,release!:()=>void;
+    const stored=new Promise<void>(resolve=>{onStored=resolve;});
+    const wait=new Promise<void>(resolve=>{release=resolve;});
+    const currentContracts=new SourcingContractService(database,attachments,undefined,undefined,projection,async()=>{onStored();await wait;});
+    const app=Fastify();
+    const synthActor=(actor:TrustedActorContext,readonly=false)=>({id:actor.actorId,displayName:readonly?"TEST 生产只读":"TEST 原业务入口",
+      businessRoles:actor.actorRoles,capabilities:[...actor.authorizationCapabilities!,"supplier_contract_data:read","tools:read"],
+      ...(readonly?{readOnlyModules:["sourcing" as const],effectiveWriteCapabilities:["sourcing:view"]}:{})});
+    const authenticate=async(token:string|undefined)=>{
+      if (token==="management") return synthActor(managerActor());
+      if (token==="finance") return synthActor(financeActor());
+      if (token==="production-readonly") return synthActor(managerActor(),true);
+      throw new ApplicationError("FORBIDDEN","TEST session required",403);
+    };
+    app.setErrorHandler((error,request,reply)=>reply.code(error instanceof ApplicationError?error.statusCode:500)
+      .send({error:{code:error instanceof ApplicationError?error.code:"INTERNAL_ERROR",message:error.message,requestId:request.id}}));
+    await app.register(async scope=>{
+      scope.get("/auth/me",async request=>({status:"authorized",user:await authenticate(request.headers.cookie?.match(/dx_rework_session=([^;]+)/)?.[1])}));
+      registerSourcingRoutes(scope,{authenticate,service:currentService,contracts:currentContracts,contractReturns,production});
+      registerToolsRoutes(scope,{authenticate,attachments,exports:new ExportJobService(database),
+        canDownloadBoundAttachment:async(actor,binding)=>currentService.canDownloadBoundAttachment({actorId:actor.actorId,actorRoles:actor.actorRoles,
+          authorizationCapability:"sourcing:view",authorizationCapabilities:actor.capabilities,requestId:randomUUID()},binding)});
+    },{prefix:"/api"});
+    try {
+      const {checkContractScheduleInBrowser}=await import("../acceptance/contract-schedule-native-browser.mjs");
+      const current=await checkContractScheduleInBrowser(app,id,old.sourcingContractDocumentId,stored,release);
+      const history=(await database.query(`SELECT sourcing_contract_document_id,result FROM sourcing_finance_reconciliations WHERE sourcing_case_id=$1`,[id])).rows;
+      expect(history).toEqual([{sourcing_contract_document_id:current,result:"match"}]);
+    } finally {release();await app.close();}
+  },90000);
+
   it("only compensates an explicitly proven completed round; preview is read-only and peers receive terminal delivery", async () => {
     const { projection,service:currentService } = await cycleTodoServices();
     const secondManager = randomUUID();
@@ -4058,16 +4324,6 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     expect((await database.query("SELECT crafts FROM sourcing_decisions WHERE sourcing_case_id=$1 AND decision_version=2",[id])).rows[0].crafts[0])
       .toMatchObject({craftId:legacyId,craftCode:legacyCode,craftVersion:1,craftName:term});
   });
-
-  const reviewedContractCase = async (label: string, currentService = service, additionalMerchandiserUserId?:string, supplierId = factoryId) => {
-    const id=(await currentService.createCase(merchandiserActor(),{gender:"女装",styleName:"TEST-"+label,
-      estimatedCutPieceSendDate:"2026-10-04",deliveryDate:"2026-10-22",
-      lineItems:[{styleNo:"TEST-"+label,color:"蓝",quantity:2020}],daxingUnitPrice:"8",attachmentIds:[],...(additionalMerchandiserUserId?{additionalMerchandiserUserId}:{})},randomUUID())).value.sourcingCaseId;
-    await currentService.quoteIePrice(ieActor(),id,{unitPrice:"15.5"},randomUUID());
-    await currentService.recordManagementDecision(managerActor(),id,{supplierId,craftIds:[craftId("净色车缝")],unitPrice:"15.5"},randomUUID());
-    await currentService.decideOwner(ownerActor(),id,{decision:"approved"},randomUUID());
-    return id;
-  };
 
   it("binds both authorized merchandisers to the effective transfer version, cancels old versions and completes only on current return",async()=>{
     await ensureReturnTodoRecipient();

@@ -220,5 +220,30 @@
     "languages": ["sql", "plpgsql"],
     "onlineCompatible": false,
     "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0236_sourcing_contract_schedule_dates",
+    "checksum": "6354ce2c2e6d7e0bbdb4c7c983219e2bac44672206a6d41931e51ea532f0e2b4",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "tables": [],
+    "triggerTables": [
+      "public.sourcing_contract_documents",
+      "public.sourcing_finance_reconciliations"
+    ],
+    "schema": "public",
+    "functions": [
+      "public.guard_sourcing_contract_information_refresh()",
+      "public.guard_sourcing_contract_content_creation()",
+      "public.guard_sourcing_transfer_delivery_request()",
+      "public.guard_sourcing_price_snapshot()",
+      "public.guard_sourcing_transition_insert()",
+      "public.sourcing_contract_return_facts(uuid)"
+    ],
+    "languages": [
+      "plpgsql",
+      "sql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
   }
 ]
