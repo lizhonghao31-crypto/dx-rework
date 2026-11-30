@@ -1,7 +1,7 @@
 import {afterIndependentCraftReview,afterIndependentCraftWork,independentCraftCompletionBasis,independentCraftReviewSample,independentCraftTask,type ExactIndependentCraft} from './development-independent-craft-handover.js';
 import {afterReceiptOnly,assertActualCraftClerk,nativeCraftReviewHandover,nativeCraftWorkApproval,originalCraftReview,pendingNativeCraftContinuation} from './development-native-craft-handover.js';
 import {craftHandoverForSample} from './development-craft-handover-repository.js';
-import {isBoardRevisionRound} from './development-board-revision-route.js';
+import {developmentTailPredecessor,isBoardRevisionRound} from './development-board-revision-route.js';
 import {BulkPreparationService} from './bulk-preparation-service.js';
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {developmentOccurrence} from './development-occurrence.js';
@@ -80,10 +80,13 @@ export class DevelopmentRouteService {
    }
    if(kind==='development_tail_check'){
      const boardOnly=await isBoardRevisionRound(db,sourceId,roundNumber);
-     const inherited=sheet.document!.washing!=='免洗'&&roundNumber>1?(await db.query('SELECT inherited FROM digital_development_rounds WHERE source_id=$1 AND round_number=$2',[sourceId,roundNumber])).rows[0]?.inherited?.development_washing:null;
-     if(boardOnly)await service.setConditionWithClient(db,actor,next.taskId,'washing_finished',true,undefined,'本轮仅板房复版，不新增洗水或记录洗水结果');
-     else if(inherited)await service.inheritWashingConditionWithClient(db,actor,next.taskId,inherited.taskId,'本轮引用前轮洗水完成证据');
-     else await service.setConditionWithClient(db,actor,next.taskId,'washing_finished',true,undefined,sheet.document!.washing==='免洗'?'本轮免洗':'本轮洗水已完成');
+     if(developmentTailPredecessor(sheet.document!.washing,boardOnly)==='development_sewing'){
+       await service.setConditionWithClient(db,actor,next.taskId,'washing_finished',true,undefined,boardOnly?'本轮仅板房复版，不新增洗水或记录洗水结果':'本轮免洗');
+     }else{
+       const inherited=roundNumber>1?(await db.query('SELECT inherited FROM digital_development_rounds WHERE source_id=$1 AND round_number=$2',[sourceId,roundNumber])).rows[0]?.inherited?.development_washing:null;
+       if(inherited)await service.inheritWashingConditionWithClient(db,actor,next.taskId,inherited.taskId,'本轮引用前轮洗水完成证据');
+       else await service.setConditionWithClient(db,actor,next.taskId,'washing_finished',true,undefined,'本轮洗水已完成');
+     }
    }
    return next;
  }

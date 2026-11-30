@@ -8,13 +8,14 @@ import {JOURNEY_FACT_CALCULATION_VERSION} from '../../apps/api/src/production-pl
 import {JourneyFactRepository} from '../../apps/api/src/production-platform/journey-fact-repository.js';
 import {arrangementInput} from '../helpers/development-arrangement-fixture.js';
 import {DevelopmentExecutionService} from '../../apps/api/src/production-platform/development-execution-service.js';
+import {DevelopmentRouteService} from '../../apps/api/src/production-platform/development-route-service.js';
 import {productionReadinessFixture} from '../helpers/production-readiness-fixture.js';
 import {ProductionInstructionService} from '../../apps/api/src/production-platform/production-instruction-service.js';
 import {DigitalOrderCreateSchema} from '@dx-rework/contracts/digital-production';
 import {DigitalProductionIdentityService} from '../../apps/api/src/production-platform/identity-service.js';
 import {DigitalBudgetService} from '../../apps/api/src/production-platform/budget-service.js';
 import {randomUUID} from 'node:crypto';
-import {beforeAll,afterAll,describe,it,expect} from 'vitest';
+import {beforeAll,afterAll,describe,it,expect,vi} from 'vitest';
 import {businessAnchorFixture} from '../helpers/business-anchor-fixture.js';
 import {approveFixtureCraftPrice,bindFixtureCraftApprover,submitFixtureCraftPrice} from '../helpers/secondary-craft-approval-fixture.js';
 import {inheritedCraftPriceOrigin} from '../../apps/api/src/production-platform/quotation-assembly.js';
@@ -62,7 +63,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  let f:Awaited<ReturnType<typeof businessAnchorFixture>>;
  beforeAll(async()=>{f=await businessAnchorFixture(url!);configureTimelineAdoption(f.db,'fixed_v2');});
  afterAll(async()=>{if(f){configureTimelineAdoption(f.db,'legacy');await f.dispose();}});
- it.each(['board first','craft first'] as const)('keeps separate signed craft samples, receipts and independent requotes on the original native route (%s)',async(order)=>{
+ async function verifyNativeCraftRoute(order:'board first'|'craft first'){
   const clerk=f.people['development-clerk']!;
   const authorized=async(actor:TrustedActorContext)=>({...actor,authorizationCapabilities:(await f.db.query<{capability:string}>(
    'SELECT DISTINCT c.capability FROM user_role_assignments a JOIN role_capabilities c USING(role_code) WHERE a.user_id=$1 AND a.revoked_at IS NULL',
@@ -90,6 +91,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await expect(submitOriginal()).rejects.toMatchObject({statusCode:409});
     if(order==='craft first'&&!receipts.length){
      expect(f.root.actorRoles).not.toContain('sample_designer');expect(f.root.actorRoles).not.toContain('development_clerk');
+     const sla=async()=>(await developmentSlaEvidence(f.db,sourceId,{now:businessNow().toISOString(),scenarioId:null,revision:0}))!;
+     const originalWindow=(await sla()).facts.development_embroidery!;
+     expect(originalWindow.businessCompleted).toBe(false);
      const again=await execution.startCraftRework(craftDesigner,sourceId,{stepId:sample.stepId,sampleFactId:sample.sampleFactId,
       reviewTaskId:task.taskId,expectedDocumentVersion:state.sheet.version,action:'return',problem:'TEST 原首道回样有问题，只重做本道',priceChoice:'keep'},randomUUID()) as {taskId:string};
      const photo=await taskResult(f.db,execution,worker,sourceId,again.taskId,'工艺回样照片');
@@ -104,6 +108,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      if(!handover?.handoverFactId)throw Error('TEST 首道替换样未进入文员原实收');
      expect(before.tasks.filter(value=>value.taskKind==='development_craft_dispatch').map(value=>value.state)).toEqual(['completed']);
      expect(before.tasks.some(value=>value.taskKind==='development_sewing')).toBe(false);
+     expect((await sla()).facts.development_embroidery?.businessCompleted).toBe(false);
      const receipt={taskId:forwarded.receiptTaskId,stepId:replaced.stepId,sampleFactId:replaced.sampleFactId,
       handoverFactId:handover.handoverFactId,note:'TEST 实际收到本道替换样，不代收下一道'},key=randomUUID();
      expect((await execution.read(f.root,sourceId)).craftHandling?.find(item=>item.sampleFactId===replaced.sampleFactId)).toMatchObject({canReceive:true});
@@ -116,6 +121,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      expect(successors).toHaveLength(1);
      expect(successors[0]!.stepRef).not.toBe(sample.stepId);
      expect(after.tasks.some(value=>value.taskKind==='development_sewing')).toBe(false);
+     const evidence=await sla(),receiptTask=after.tasks.find(value=>value.taskId===forwarded.receiptTaskId)!;
+     expect(evidence.facts.development_embroidery).toMatchObject({businessCompleted:true,completedAt:receiptTask.completedAt,startedAt:originalWindow.startedAt});
+     expect(evidence.facts.development_craft_return).toMatchObject({businessCompleted:true,completedAt:receiptTask.completedAt});
+     expect(evidence.originalFacts.development_embroidery?.businessCompleted).toBe(false);
+     expect(evidence.instances.find(value=>value.taskId===task.taskId)).toMatchObject({state:'cancelled',fact:{businessCompleted:false}});
      expect((await f.db.query(`SELECT kind,payload->>'sampleFactId' AS sample FROM digital_development_route_facts
       WHERE source_id=$1 AND kind='工艺文员实收'`,[sourceId])).rows).toEqual([{kind:'工艺文员实收',sample:replaced.sampleFactId}]);
      receipts.push(replaced.sampleFactId);
@@ -184,8 +194,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await execution.complete(f.root,boardId,{taskId:cutting.taskId,note:'TEST 新轮裁板',attachmentIds:[]},randomUUID());
    const sewing=(await read()).tasks.find(task=>task.taskKind==='development_sewing')!;
    const sewingPhoto=await taskResult(f.db,execution,worker,boardId,sewing.taskId,'车板成果');
-   await execution.route(worker,boardId,{taskId:sewing.taskId,result:'通过',note:'TEST 新轮车板完成',craftExecution:null,nextAssigneeId:null,
-    sentDate:null,trackingNo:null,attachmentIds:[sewingPhoto]},randomUUID());
+   const started=vi.spyOn(DevelopmentRouteService.prototype,'startRound');
+   try{
+    await execution.route(worker,boardId,{taskId:sewing.taskId,result:'通过',note:'TEST 新轮车板完成',craftExecution:null,nextAssigneeId:null,
+     sentDate:null,trackingNo:null,attachmentIds:[sewingPhoto]},randomUUID());
+    expect(started.mock.calls.map(([, ,source,kind])=>[source,kind])).toEqual([[boardId,'development_tail_check']]);
+   }finally{started.mockRestore();}
    const tasks=(await read()).tasks;
    expect(tasks.filter(task=>[pattern.taskId,cutting.taskId,sewing.taskId].includes(task.taskId)).map(task=>task.state)).toEqual(['completed','completed','completed']);
    expect(tasks.filter(task=>/^development_(craft|printing|embroidery)/.test(task.taskKind))).toHaveLength(0);
@@ -278,6 +292,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     AND kind IN ('工艺文员实收','工艺接收前退回')`,[sourceId,outgoing.handoverFactId])).rows;
    expect(terminal).toEqual([{kind:outcomes[0]!.status==='fulfilled'?'工艺接收前退回':'工艺文员实收'}]);
   }
+ }
+ it('keeps separate signed craft samples, receipts and independent requotes on the original native route (board first)',async()=>{
+  await verifyNativeCraftRoute('board first');
+ },90000);
+ it('keeps separate signed craft samples, receipts and independent requotes on the original native route (craft first)',async()=>{
+  await verifyNativeCraftRoute('craft first');
  },90000);
  it('assigns and completes multiple distinct special tasks through dispatch, work and return confirmation',async()=>{
   const library=new SpecialCraftLibraryService(f.db),steps:CraftStepChoice[]=[];

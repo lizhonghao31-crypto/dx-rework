@@ -1,5 +1,6 @@
 import {attachDevelopmentRegistrations,developmentResponsibilityWindow,developmentReadyCorrectionSql,developmentNativeReadySql} from './development-responsibility-window.js';
-import {developmentCraftInstances,craftInstanceAggregates} from './development-craft-instance-evidence.js';
+import {developmentCraftInstances,craftInstanceAggregates,continuingCraftPlanInstances,type CraftPlanContinuation} from './development-craft-instance-evidence.js';
+import {boardRevisionAvailable} from './development-board-revision-route.js';
 import {developmentCapturedWindow} from './development-captured-window.js';
 import {validateDigitalSlaSnapshot} from '@dx-rework/contracts/digital-sla';
 import type { PoolClient } from "pg";
@@ -9,6 +10,28 @@ import { developmentSlaPlan } from "./development-sla-enrollment.js";
 
 type DB = Pick<PoolClient, "query">;
 const iso = (value: Date | string) => new Date(value).toISOString();
+
+/** A handoff receipt is not interchangeable with advancing the original route.
+ * Read the actual continuation decision, bound to this rework and handoff. */
+async function nativePlanContinuations(db:DB,sourceId:string){
+  return (await db.query<CraftPlanContinuation>(`SELECT DISTINCT ON (r.continuation_review_task_id)
+    r.continuation_review_task_id AS original_review_id,r.step_id,r.rework_id,actual.replacement_review_id,actual.accepted_task_id
+    FROM digital_development_craft_reworks r LEFT JOIN LATERAL (
+      SELECT a.after_state->>'reviewTaskId' AS replacement_review_id,a.after_state->>'authorizingTaskId' AS accepted_task_id
+      FROM audit_events a JOIN digital_development_route_facts h ON h.source_id=r.source_id AND h.route_version=r.document_round
+        AND h.kind='工艺转交文员' AND h.fact_id::text=a.after_state->>'handoverFactId'
+        AND h.payload->>'reworkId'=r.rework_id::text AND h.payload->>'stepId'=r.step_id::text
+        AND h.payload->>'reviewTaskId'=a.after_state->>'reviewTaskId' AND h.payload->>'sampleFactId'=a.after_state->>'sampleFactId'
+      WHERE a.action='development_craft_replacement_continued' AND a.entity_type='digital_development' AND a.entity_id=r.source_id::text
+        AND a.after_state->>'originalReviewTaskId'=r.continuation_review_task_id::text
+        AND (a.after_state->>'authorizingTaskId'=h.payload->>'reviewTaskId' OR (
+          a.after_state->>'authorizingTaskId'=h.task_id::text AND EXISTS(SELECT 1 FROM digital_development_route_facts receipt
+            WHERE receipt.source_id=h.source_id AND receipt.task_id=h.task_id AND receipt.kind='工艺文员实收'
+              AND receipt.payload->>'handoverFactId'=h.fact_id::text AND receipt.payload->>'sampleFactId'=h.payload->>'sampleFactId')))
+      ORDER BY a.id LIMIT 1
+    ) actual ON true WHERE r.source_id=$1 AND r.continuation_review_task_id IS NOT NULL
+    ORDER BY r.continuation_review_task_id,r.attempt DESC`,[sourceId])).rows;
+}
 
 /** A legacy source may have real tasks without a saved SLA model. Read their
  * current native instances, never fabricate a plan target or collapse attempts.
@@ -62,9 +85,12 @@ export async function developmentSlaEvidence(db: DB, sourceId: string, time: Bus
   const responsibilityBasis=(row:typeof rows[number])=>row.instance_sla_basis??row.sla_basis;
   const deadline=(row:typeof rows[number])=>responsibility(row).at&&(Object.hasOwn(row,'instance_due_at')?row.instance_due_at:row.due_at)?iso(Object.hasOwn(row,'instance_due_at')?row.instance_due_at:row.due_at):null;
   const instances=developmentCraftInstances(sourceId,rows,time,onFutureEvidence),scopedTasks=new Set(instances.map(instance=>instance.taskId));
-  // Same-source rework has its own observations. Including it in the original
-  // physical round's kind summary would reopen the previous completed window.
-  const planCraftInstances=instances.filter(instance=>!instance.independentRework);
+  // Standalone rework never reopens completed work. An exact replacement
+  // recorded as continuing the native route settles its original plan window.
+  const originalPlanCraftInstances=instances.filter(instance=>!instance.independentRework);
+  const continuations=instances.some(instance=>instance.independentRework)&&await boardRevisionAvailable(db)
+    ?await nativePlanContinuations(db,sourceId):[];
+  const planCraftInstances=continuations.length?continuingCraftPlanInstances(instances,rows,continuations,time,onFutureEvidence):originalPlanCraftInstances;
   const independentIds=new Set(instances.filter(instance=>instance.independentRework).map(instance=>instance.taskId));
   const facts: Record<string, SlaNodeFact> = {};
   const first = rows.filter(row => row.route_version === 1&&!independentIds.has(row.task_id));
@@ -144,8 +170,8 @@ export async function developmentSlaEvidence(db: DB, sourceId: string, time: Bus
   // Scoped routes never reuse the last kind-level task or another step's return.
   const selectedRound=requestedRound??latestRound?.round_number??Math.max(1,...rows.map(row=>Number(row.route_version)));
   for(const key of new Set(planCraftInstances.filter(instance=>instance.round===selectedRound).map(instance=>instance.definitionId)))delete facts[key];
-  for(const key of new Set(planCraftInstances.filter(instance=>instance.round===1).map(instance=>instance.definitionId)))delete originalFacts[key];
-  Object.assign(facts,craftInstanceAggregates(planCraftInstances,selectedRound));Object.assign(originalFacts,craftInstanceAggregates(planCraftInstances,1));
+  for(const key of new Set(originalPlanCraftInstances.filter(instance=>instance.round===1).map(instance=>instance.definitionId)))delete originalFacts[key];
+  Object.assign(facts,craftInstanceAggregates(planCraftInstances,selectedRound));Object.assign(originalFacts,craftInstanceAggregates(originalPlanCraftInstances,1));
   // A published correction can explicitly adopt a completed prior task rather
   // than recreate it. Restore exactly that reference, never the latest kind
   // from another round or every sibling sharing its technical kind.
