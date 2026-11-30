@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "c9b6927534233d0c3031819e32aceb336f75cd48",
-  "sourceFingerprint": "4817d1420a989ef9c747eae276a0abce2aca1ef7e036b0d5db034dbecd4fed3d",
+  "sourceFingerprint": "3df51bb05533ee881fc9879a79faa7ee44806dd8e4d4da3907bfc99e3fe84c99",
   "rules": [
     {
       "rule": "有原身份的同源或承接工艺沿用真实批准",
@@ -14,6 +14,7 @@
         "apps/api/src/production-platform/secondary-craft-quotation.ts",
         "apps/api/src/production-platform/warehouse-craft-factory-basis.ts",
         "packages/contracts/src/digital-quotation.ts",
+        "tests/helpers/development-sla-native-fixture.ts",
         "tests/integration/special-craft-native-postgres.test.ts"
       ],
       "reads": [
@@ -78,22 +79,22 @@
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "8e4fb2354f4517feee5dae02da7a31daf3c26eff",
-      "sourceFingerprint": "4817d1420a989ef9c747eae276a0abce2aca1ef7e036b0d5db034dbecd4fed3d",
+      "testedHead": "7c9e9e9f8c2ebbe692c8d9382325480f3c6ced31",
+      "sourceFingerprint": "3df51bb05533ee881fc9879a79faa7ee44806dd8e4d4da3907bfc99e3fe84c99",
       "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/special-craft-native-postgres.test.ts --reporter=default --reporter=json",
       "cwd": "/workspace/scratch/secondary-craft-c-work",
       "context": "固定 Node 22.22.2 / npm 10.9.9、隔离 PostgreSQL；浏览器套件走真实应用入口和岗位，生产和现场都未改。",
-      "startedAt": "2026-11-30T04:53:56Z",
-      "endedAt": "2026-11-30T04:55:32Z",
+      "startedAt": "2026-11-30T05:09:11Z",
+      "endedAt": "2026-11-30T05:10:23Z",
       "log": "/workspace/scratch/secondary-craft-c-evidence/core.log",
-      "logSha256": "2fb74f695174d62c86284bd792375b506eb5016936027a713ed288b23dace7eb",
+      "logSha256": "48a6861694fb64cc9e0f037ed327f8a09902078b628f7be48c11d77eb3803238",
       "passed": 5,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "7c824a3776e1384f2902eb5c1cfbf80a1c9a41cb4026c6e7d4a601c00c004965"
+          "sha256": "1579f5d3b94f15fb3a0737c9d7c6689ea3f68ec9bea899fa93894ec85ef98580"
         }
       ]
     },
@@ -102,22 +103,22 @@
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "8e4fb2354f4517feee5dae02da7a31daf3c26eff",
-      "sourceFingerprint": "4817d1420a989ef9c747eae276a0abce2aca1ef7e036b0d5db034dbecd4fed3d",
+      "testedHead": "7c9e9e9f8c2ebbe692c8d9382325480f3c6ced31",
+      "sourceFingerprint": "3df51bb05533ee881fc9879a79faa7ee44806dd8e4d4da3907bfc99e3fe84c99",
       "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts --reporter=default --reporter=json",
       "cwd": "/workspace/scratch/secondary-craft-c-work",
       "context": "固定 Node 22.22.2 / npm 10.9.9、隔离 PostgreSQL；浏览器套件走真实应用入口和岗位，生产和现场都未改。",
-      "startedAt": "2026-11-30T04:58:07Z",
-      "endedAt": "2026-11-30T04:59:43Z",
+      "startedAt": "2026-11-30T05:10:23Z",
+      "endedAt": "2026-11-30T05:11:38Z",
       "log": "/workspace/scratch/secondary-craft-c-evidence/native.log",
-      "logSha256": "7670c65d83db0c9d1742dbaa3b55fbe8b694c15cea2677d614964e651b720f73",
+      "logSha256": "51d8f5eaacb8f8e3ae7501732804feccb4ae28c1e7a42112803c7813eb4c2d31",
       "passed": 3,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "c937f625cc8ac710b46fa6d82b856843ad569368e58c64727a5e205ecec1733b"
+          "sha256": "6b11545cb16c14d397976fb493a546b83499346c85344d7e28c62321fc91675b"
         }
       ]
     },
@@ -126,22 +127,22 @@
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "8e4fb2354f4517feee5dae02da7a31daf3c26eff",
-      "sourceFingerprint": "4817d1420a989ef9c747eae276a0abce2aca1ef7e036b0d5db034dbecd4fed3d",
+      "testedHead": "7c9e9e9f8c2ebbe692c8d9382325480f3c6ced31",
+      "sourceFingerprint": "3df51bb05533ee881fc9879a79faa7ee44806dd8e4d4da3907bfc99e3fe84c99",
       "command": "npx vitest run --config vitest.postgres-immediate.config.ts tests/integration/customer-quotation-postgres.test.ts --reporter=default --reporter=json",
       "cwd": "/workspace/scratch/secondary-craft-c-work",
       "context": "固定 Node 22.22.2 / npm 10.9.9、隔离 PostgreSQL；浏览器套件走真实应用入口和岗位，生产和现场都未改。",
-      "startedAt": "2026-11-30T04:55:32Z",
-      "endedAt": "2026-11-30T04:55:44Z",
+      "startedAt": "2026-11-30T05:09:11Z",
+      "endedAt": "2026-11-30T05:09:25Z",
       "log": "/workspace/scratch/secondary-craft-c-evidence/customer.log",
-      "logSha256": "6f17ea6f9e07a61387c1a154e39861e5e2c291ccd30ebc3c3d64e7e646a3f352",
+      "logSha256": "9b6b210fe480349463dce34563717bac7558680abd378fa6c2a74619459b67ea",
       "passed": 17,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "e414e7463ef03c030ed153b2d8c8f952660388a7f9f04dbd6357acf3f99fcc97"
+          "sha256": "ef99b2a9cd3b5550ec9d4c2599e0f8aee551b2b11c7e135d269052265888be51"
         }
       ]
     },
@@ -150,22 +151,22 @@
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "8e4fb2354f4517feee5dae02da7a31daf3c26eff",
-      "sourceFingerprint": "4817d1420a989ef9c747eae276a0abce2aca1ef7e036b0d5db034dbecd4fed3d",
+      "testedHead": "7c9e9e9f8c2ebbe692c8d9382325480f3c6ced31",
+      "sourceFingerprint": "3df51bb05533ee881fc9879a79faa7ee44806dd8e4d4da3907bfc99e3fe84c99",
       "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t posts two exact warehouse craft stages --reporter=default --reporter=json",
       "cwd": "/workspace/scratch/secondary-craft-c-work",
       "context": "固定 Node 22.22.2 / npm 10.9.9、隔离 PostgreSQL；浏览器套件走真实应用入口和岗位，生产和现场都未改。",
-      "startedAt": "2026-11-30T04:57:01Z",
-      "endedAt": "2026-11-30T04:58:07Z",
+      "startedAt": "2026-11-30T05:11:38Z",
+      "endedAt": "2026-11-30T05:12:41Z",
       "log": "/workspace/scratch/secondary-craft-c-evidence/warehouse.log",
-      "logSha256": "03087df3d28266a54ddecf9dc40c1bafe65fd4e8ac56479eb8bcfc529bd58091",
+      "logSha256": "5d5e717de0b95f93b9ce422073cd51fa4e2995efe55c99e2dba57ea9899ccc2f",
       "passed": 1,
       "failed": 0,
       "skipped": 7,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "0eadb384e08beb59ff18e7c332aa6dce3ddc677475e5ba67abaadd31e0b47285"
+          "sha256": "9803a33d45303ff9227b12641acc055ec110f9c4af721a0c14d284bb735a10a3"
         }
       ]
     },
@@ -174,22 +175,22 @@
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "8e4fb2354f4517feee5dae02da7a31daf3c26eff",
-      "sourceFingerprint": "4817d1420a989ef9c747eae276a0abce2aca1ef7e036b0d5db034dbecd4fed3d",
+      "testedHead": "7c9e9e9f8c2ebbe692c8d9382325480f3c6ced31",
+      "sourceFingerprint": "3df51bb05533ee881fc9879a79faa7ee44806dd8e4d4da3907bfc99e3fe84c99",
       "command": "npx vitest run tests/unit/secondary-craft-rework-basis.test.ts tests/unit/full-gate-risk-map.test.ts --reporter=default --reporter=json",
       "cwd": "/workspace/scratch/secondary-craft-c-work",
       "context": "固定 Node 22.22.2 / npm 10.9.9、隔离 PostgreSQL；浏览器套件走真实应用入口和岗位，生产和现场都未改。",
-      "startedAt": "2026-11-30T04:55:44Z",
-      "endedAt": "2026-11-30T04:55:47Z",
+      "startedAt": "2026-11-30T05:09:25Z",
+      "endedAt": "2026-11-30T05:09:28Z",
       "log": "/workspace/scratch/secondary-craft-c-evidence/unit.log",
-      "logSha256": "9ef88c919e1ce8c05720e6cf495720e337a540e535e9f86a8978dd8108d5b2f5",
+      "logSha256": "390cac4cb3c3c3afd01c84172c52b3efebca247e44918cf729475355e625ac88",
       "passed": 145,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "eaab026592e575b6c2b0da0ad9aa7f8ef0ea00bca6126b022953d9752de48f5f"
+          "sha256": "d478a30b80841f004c97fd7318b064ba570d623e10e78a2f4b7068169cc2fbb9"
         }
       ]
     },
@@ -198,15 +199,15 @@
       "kind": "command",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "8e4fb2354f4517feee5dae02da7a31daf3c26eff",
-      "sourceFingerprint": "4817d1420a989ef9c747eae276a0abce2aca1ef7e036b0d5db034dbecd4fed3d",
-      "command": "npm run db:migrate:lint && npm run typecheck -w @dx-rework/api && targeted ESLint and git diff --check",
+      "testedHead": "7c9e9e9f8c2ebbe692c8d9382325480f3c6ced31",
+      "sourceFingerprint": "3df51bb05533ee881fc9879a79faa7ee44806dd8e4d4da3907bfc99e3fe84c99",
+      "command": "npm run db:migrate:lint && npm run typecheck -w @dx-rework/api && targeted ESLint, time inventory and git diff --check",
       "cwd": "/workspace/scratch/secondary-craft-c-work",
       "context": "固定 Node 22.22.2 / npm 10.9.9、隔离 PostgreSQL；浏览器套件走真实应用入口和岗位，生产和现场都未改。",
-      "startedAt": "2026-11-30T04:58:27Z",
-      "endedAt": "2026-11-30T04:59:09Z",
+      "startedAt": "2026-11-30T05:09:11Z",
+      "endedAt": "2026-11-30T05:09:56Z",
       "log": "/workspace/scratch/secondary-craft-c-evidence/static.log",
-      "logSha256": "fd0154d55ac991a918ca3941869c312fb9299af12ff0bb6006dede58919bafbf"
+      "logSha256": "06397bac08270855a45a6ba61c6c187a93ef1975c20261be9b2e0ad2e9c4f022"
     }
   ]
 }

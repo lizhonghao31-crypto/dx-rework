@@ -19,9 +19,19 @@ export async function readCraftBoardParent(db:Database,sourceId:string,round:num
  return revision?{scopeId:revision.parentSourceId,round:revision.parentRound}:null;
 }
 
-/** One previous native publication, never same-name or same-style search. */
-export async function matchedBoardCraftApprovalBasis(db:Database,input:{sourceId:string;round:number;version:number;document:DevelopmentDocument;ref:Ref},
- original:{sourceId:string;round:number;version:number;ref:Ref;stepId:string}){
+type CraftEvidence={sourceId:string;round:number;version:number;document:DevelopmentDocument;ref:Ref};
+type OriginalEvidence=Omit<CraftEvidence,'document'>;
+/** A cosmetic source-pointer update does not change the approved craft basis. */
+export async function matchedCraftApprovalRequirements(db:Database,input:CraftEvidence,original:OriginalEvidence){
+ const snapshot=await developmentDocumentSnapshot(db,original.sourceId,original.round,original.version,true);
+ if(!snapshot||input.ref.sourceRef!==original.ref.sourceRef||input.ref.stage!=='development'||original.ref.stage!=='development')return false;
+ const old=secondaryCraftDevelopmentBasis({sourceId:original.sourceId,version:original.version,round:original.round,document:snapshot.document},original.ref);
+ const next=secondaryCraftDevelopmentBasis(input,input.ref);
+ return Boolean(old&&next&&old.stepKey===next.stepKey&&isDeepStrictEqual(old.requirement,next.requirement));
+}
+
+/** Follow the actual native publication chain, never a same-name or same-style search. */
+export async function matchedBoardCraftApprovalBasis(db:Database,input:CraftEvidence,original:OriginalEvidence&{stepId:string}){
  if(!original.stepId)return false;
  const seen=new Set([`${input.sourceId}:${input.round}`]);
  let parent=await readCraftBoardParent(db,input.sourceId,input.round);
@@ -32,16 +42,11 @@ export async function matchedBoardCraftApprovalBasis(db:Database,input:{sourceId
   parent=await readCraftBoardParent(db,parent.scopeId,parent.round);
  }
  if(!parent)return false;
- const snapshot=await developmentDocumentSnapshot(db,original.sourceId,original.round,original.version,true);
- if(!snapshot||input.ref.sourceRef!==original.ref.sourceRef||input.ref.stage!=='development'||original.ref.stage!=='development')return false;
  const native=(await db.query<{valid:boolean}>(`SELECT EXISTS (SELECT 1 FROM digital_timeline_craft_steps s WHERE s.source_id=$1
    AND s.round_number=$2 AND s.step_id=$3 AND (s.craft_kind=$4 OR s.craft_kind='special' AND s.special_craft_id=$5::uuid AND s.special_craft_version=$6)) AS valid`,
  [original.sourceId,original.round,original.stepId,original.ref.sourceRef==='craft:printing'?'printing':original.ref.sourceRef==='craft:embroidery'?'embroidery':null,
   original.ref.craftRef?.libraryId??null,original.ref.craftRef?.libraryVersion??null])).rows[0]?.valid;
- if(!native)return false;
- const old=secondaryCraftDevelopmentBasis({sourceId:original.sourceId,version:original.version,round:original.round,document:snapshot.document},original.ref);
- const next=secondaryCraftDevelopmentBasis(input,input.ref);
- return Boolean(old&&next&&old.stepKey===next.stepKey&&isDeepStrictEqual(old.requirement,next.requirement));
+ return Boolean(native&&await matchedCraftApprovalRequirements(db,input,original));
 }
 
 export async function craftQuoteForBoardParent(db:Database,id:{scopeId:string;round:number}){

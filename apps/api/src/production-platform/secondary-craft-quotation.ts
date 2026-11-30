@@ -17,7 +17,7 @@ import {assembleQuotation,type AssembledQuotation} from './quotation-assembly.js
 import {secondaryCraftDevelopmentBasis} from './secondary-craft-development-basis.js';
 import {activeCraftReworkPricing,inCraftRequote,matchesCraftReworkApproval} from './secondary-craft-rework-basis.js';
 import {readInstructionCraftPriceLineage} from './secondary-craft-instruction-lineage.js';
-import {matchedBoardCraftApprovalBasis} from './secondary-craft-board-lineage.js';
+import {matchedBoardCraftApprovalBasis,matchedCraftApprovalRequirements} from './secondary-craft-board-lineage.js';
 import {developmentDocumentSnapshot} from './development-document-snapshot.js';
 import {lockSecondaryCraftApprover,readSecondaryCraftApprover,readSecondaryCraftRoot} from './secondary-craft-approval-authority.js';
 import {lockSecondaryCraftSupplier,readSecondaryCraftSupplierOptions} from './secondary-craft-suppliers.js';
@@ -384,12 +384,14 @@ export async function approvedSecondaryCraftRows(db:Pick<PoolClient,'query'>,quo
     origin.scopeId!==row.scope_id||origin.rowId!==row.row_id||origin.round!==row.round_number||origin.designRound!==target.round||
     origin.sourceVersion!==row.source_version||origin.designVersion!==adopted.source_version||origin.instructionVersion!==target.sourceVersion||
     !adopted.steps.some(value=>value.libraryId===step.libraryId&&value.libraryVersion===step.libraryVersion))continue;
+   const design=await developmentDocumentSnapshot(db,origin.designSourceId,origin.designRound,origin.designVersion,true);
+   const ref:NonNullable<AssembledQuotation['assembly']>['rows'][string]={kind:'craft',stage:'development',sourceRef:`craft:special:${step.libraryId}`,basis:'',craftRef:step};
+   if(!design)continue;
+   const current={sourceId:design.sourceId,round:design.roundNumber,version:design.documentVersion,document:design.document,ref};
+   const original={sourceId:origin.scopeId,round:origin.round,version:origin.sourceVersion,ref};
    if(origin.boardStepId){
-    const design=await developmentDocumentSnapshot(db,origin.designSourceId,origin.designRound,origin.designVersion,true);
-    const ref:NonNullable<AssembledQuotation['assembly']>['rows'][string]={kind:'craft',stage:'development',sourceRef:`craft:special:${step.libraryId}`,basis:'',craftRef:step};
-    if(!design||!await matchedBoardCraftApprovalBasis(db,{sourceId:design.sourceId,round:design.roundNumber,version:design.documentVersion,document:design.document,ref},
-     {sourceId:origin.scopeId,round:origin.round,version:origin.sourceVersion,ref,stepId:origin.boardStepId}))continue;
-   }else if(origin.scopeId!==origin.designSourceId||origin.round!==origin.designRound||origin.sourceVersion!==origin.designVersion)continue;
+    if(!await matchedBoardCraftApprovalBasis(db,current,{...original,stepId:origin.boardStepId}))continue;
+   }else if(origin.scopeId!==origin.designSourceId||origin.round!==origin.designRound||!await matchedCraftApprovalRequirements(db,current,original))continue;
   }else if(origin?.kind==='board'){
    const ref=quote.assembly?.rows[target.rowId];
    if(!ref||target.stage!=='development'||row.stage!=='development'||row.scope_id!==origin.scopeId||

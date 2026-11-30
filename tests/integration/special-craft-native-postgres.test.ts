@@ -117,6 +117,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect((await new DigitalBudgetService(f.db,true).read(f.root,order.productionOrderId)).document).toEqual(budget.document);
   const frozenJourney=await journey.read(f.root,order.productionOrderId);expect(frozenJourney.stages.flatMap(stage=>stage.nodes).find(node=>node.instanceId===nativeRows[0]!.task_id)?.label).toContain('TEST 激光');expect(JSON.stringify(frozenJourney.stages)).not.toContain('TEST renamed');
 
+  const designer=f.people['sample-designer']!,design=new DigitalDevelopmentService(f.db,true),originalDocument=await design.read(designer,sid);
+  const corrected=await design.correctDesignerDocument(designer,sid,{roundNumber:1,expectedDocumentVersion:originalDocument.version,
+   reason:'TEST cosmetic workbench correction, original craft is unchanged',styleName:'TEST corrected style label',referenceNote:'TEST original 3 and 4 kept'},randomUUID());
+  expect(corrected.version).toBeGreaterThan(originalDocument.version);
+  expect((await f.db.query("SELECT assembly->>'sourceVersion' AS version FROM digital_quotation_documents WHERE source_id=$1",[sid])).rows[0]?.version).toBe(String(corrected.version));
   const instructions=new ProductionInstructionService(f.db,true),seed=await instructions.read(f.root,order.productionOrderId);
   expect(seed.document.craftSteps?.[0]?.specialCraft).toEqual(first);
   const bulkOnly=await library.save(f.root,{id:null,expectedVersion:0,definition:{name:'TEST 仅大货压花',enabled:true,development:{minutes:30,calendar:'continuous',reminder:{enabled:false,percent:70}},bulk:{minutes:90,calendar:'continuous',reminder:{enabled:true,percent:70}}}},randomUUID());
@@ -137,6 +142,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    FROM digital_quotation_documents q, LATERAL jsonb_each(q.price_sources) bulk, LATERAL jsonb_each(q.assembly->'priorCraftRows') prior
    WHERE q.source_id=$1 AND bulk.value#>>'{craftPriceOrigin,rowId}'=prior.key`,[sid]);
   expect(inheritedDecisions.rows).toHaveLength(2);expect(inheritedDecisions.rows.every(row=>row.adopted===row.original&&row.adopted)).toBe(true);
+  const selectedBases=(await f.db.query(`SELECT price.value->'craftPriceOrigin' AS origin FROM digital_quotation_documents q,
+   LATERAL jsonb_each(q.price_sources) price WHERE q.source_id=$1 AND price.value ? 'craftPriceOrigin'`,[sid])).rows;
+  expect(selectedBases.map(row=>row.origin)).toEqual(expect.arrayContaining([expect.objectContaining({kind:'instruction',sourceVersion:originalDocument.version,designVersion:corrected.version})]));
+
   expect(bulkQuote.priorCraftRows?.map(value=>[value.row.name,value.row.unitPrice])).toEqual(expect.arrayContaining([['TEST 激光','3'],['TEST 烫钻','4']]));
   await expect(quotes.save(f.root,bulkResource,{expectedVersion:bulkQuote.version,document:bulkQuote.document!,assignments:bulkQuote.assignments.map(a=>bulkRows.some(row=>row.rowId===a.rowId)?{...a,priceAssigneeId:f.people.ie!.actorId}:a)},randomUUID())).rejects.toMatchObject({statusCode:409});
   bulkQuote=await quotes.save(f.root,bulkResource,{expectedVersion:bulkQuote.version,document:bulkQuote.document!,assignments:bulkQuote.assignments.map(a=>bulkRows.some(row=>row.rowId===a.rowId)?{...a,priceAssigneeId:worker.actorId}:a)},randomUUID());
@@ -224,7 +233,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  it('retains explicitly adopted craft completion when a real later round redoes only sewing',async()=>{
   const standard={minutes:60,calendar:'continuous' as const,reminder:{enabled:false,percent:70}},library=new SpecialCraftLibraryService(f.db),craft=await library.save(f.root,{id:null,expectedVersion:0,definition:{name:'TEST inherited special',enabled:true,development:standard,bulk:standard}},randomUUID());
   const worker=f.people['pattern-room-worker']!,designer=f.people['sample-designer']!,quotes=new DigitalQuotationService(f.db,true);
-  const created=await exerciseDevelopmentSlaNative(f.db,new TodoProjectionService(new TodoService(f.db)),f.root,worker.actorId,undefined,[['特殊工艺','免洗']],{fixedCraftSteps:[{craftKind:'embroidery',sequence:1},{craftKind:'special',sequence:2,specialCraft:craft}],automaticQuotation:true,quotationAuthor:designer}),sid=created[0]!.sourceId;
+  const created=await exerciseDevelopmentSlaNative(f.db,new TodoProjectionService(new TodoService(f.db)),f.root,worker.actorId,undefined,[['特殊工艺','免洗']],{fixedCraftSteps:[{craftKind:'embroidery',sequence:1},{craftKind:'special',sequence:2,specialCraft:craft}],automaticQuotation:true,quotationAuthor:designer,currentWorkbenchSheet:true}),sid=created[0]!.sourceId;
   const resource={kind:'source' as const,id:sid},original=await quotes.read(worker,resource),row=original.rows.find(value=>value.name==='TEST inherited special')!;
   const ink=original.rows.find(value=>value.name==='绣花')!,approver=await bindFixtureCraftApprover(f);
   await approveFixtureCraftPrice(quotes,worker,approver,resource,row.rowId,'5');
@@ -232,6 +241,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const previous=(await f.db.query<AssembledQuotation>('SELECT * FROM digital_quotation_documents WHERE source_id=$1',[sid])).rows[0]!;
   const decision=previous.price_sources[row.rowId]!.secondaryCraftDecisionId;
   expect(decision).toBeTruthy();
+  const beforeBoard=new DigitalDevelopmentService(f.db,true),current=await beforeBoard.read(designer,sid);
+  const correction=await beforeBoard.correctDesignerDocument(designer,sid,{roundNumber:1,expectedDocumentVersion:current.version,
+   reason:'TEST noncommercial style wording before board publication',styleName:'TEST board wording fixed'},randomUUID());
+  expect(correction.version).toBeGreaterThan(current.version);
   const time=()=>({now:businessNow().toISOString(),scenarioId:null,revision:0}),before=(await developmentSlaEvidence(f.db,sid,time()))!;
   const forms=new DigitalDevelopmentService(f.db,true),sheet=await forms.read(f.root,sid),native=new PatternRoomOrderService(f.db,new TodoProjectionService(new TodoService(f.db)),{ordersEnabled:true}),rounds=new DevelopmentRoundService(f.db,true,native);
   const draft=await rounds.save(f.root,sid,{expectedDraftVersion:0,revision:{basedOnRound:1,document:sheet.document!,origin:'内部发现',customerComment:'',internalProblem:'TEST only sewing redo',explanation:'TEST preserve original craft facts',categories:['车缝'],affectedNodes:['车板'],outputKind:'整件样板'}},randomUUID());
@@ -239,7 +252,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const latestQuote=(await f.db.query<AssembledQuotation>('SELECT * FROM digital_quotation_documents WHERE source_id=$1',[sid])).rows[0]!;
   expect(latestQuote.assembly?.roundNumber).toBe(2);
   expect(latestQuote.document.rows.find(value=>value.rowId===row.rowId)?.unitPrice).toBe('5');
-  expect(latestQuote.price_sources[row.rowId]).toMatchObject({secondaryCraftDecisionId:decision,craftPriceOrigin:{kind:'board',scopeId:sid,round:1,stepId:row.craftBasis?.stepId}});
+  expect(latestQuote.price_sources[row.rowId]).toMatchObject({secondaryCraftDecisionId:decision,craftPriceOrigin:{kind:'board',scopeId:sid,round:1,sourceVersion:current.version,stepId:row.craftBasis?.stepId}});
   const retained=(await approvedSecondaryCraftRows(f.db,latestQuote,false)).confirmed;
   expect(retained.get(row.rowId)?.decisionId).toBe(decision);
   expect(retained.get(ink.rowId)?.decisionId).toBe(previous.price_sources[ink.rowId]!.secondaryCraftDecisionId);
@@ -258,7 +271,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   // Match its own captured revision, never a prior round or the task's null handover.
   expect(sewing.physical_entered_at).toBeNull();expect(sewing.entered_at).toBeInstanceOf(Date);expect(sewing.due_at).toBeInstanceOf(Date);
   expect(newInstances[0]!.fact.startedAt).toBe(sewing.entered_at.toISOString());expect(newInstances[0]!.deadline.at).toBe(sewing.due_at.toISOString());
-  const current=await new DigitalJourneyQuery(f.db).read(f.root,sid);expect(current.stages.flatMap(stage=>stage.nodes).find(node=>node.key==='development_printing'&&node.current)).toMatchObject({state:'inherited',label:'TEST inherited special（工艺2）'});
+  const journeyAfter=await new DigitalJourneyQuery(f.db).read(f.root,sid);expect(journeyAfter.stages.flatMap(stage=>stage.nodes).find(node=>node.key==='development_printing'&&node.current)).toMatchObject({state:'inherited',label:'TEST inherited special（工艺2）'});
  });
 
  it('keeps built-in printing price and permissions when different artisans start special steps',async()=>{

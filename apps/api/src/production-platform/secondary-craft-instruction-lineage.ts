@@ -46,11 +46,11 @@ export async function readInstructionCraftPriceLineage(db:Database,orderId:strin
 
 /** The aggregate may carry an existing decision pointer, never a fabricated
  * approval. Confirm the original write before projecting its price. */
-export async function readOriginalDevelopmentCraftDecisions(db:Database,quoteId:string,sourceId:string,round:number,sourceVersion:number){
+export async function readOriginalDevelopmentCraftDecisions(db:Database,quoteId:string,sourceId:string,round:number){
  const available=(await db.query("SELECT to_regclass('digital_secondary_craft_quote_decisions') IS NOT NULL AS ready")).rows[0]?.ready;
- if(!available)return new Map<string,{rowId:string;decisionId:string;unit:string;unitPrice:string}>();
- const {rows}=await db.query<{row_id:string;decision_id:string;payload:{unit:string;unitPrice:string}}>(`SELECT r.row_id,d.decision_id,r.payload
+ if(!available)return new Map<string,{rowId:string;decisionId:string;sourceVersion:number;unit:string;unitPrice:string}>();
+ const {rows}=await db.query<{row_id:string;decision_id:string;source_version:number;payload:{unit:string;unitPrice:string}}>(`SELECT r.row_id,d.decision_id,r.source_version,r.payload
   FROM digital_secondary_craft_quote_revisions r JOIN digital_secondary_craft_quote_decisions d USING(quote_id,row_id,revision)
-  WHERE r.quote_id=$1 AND r.stage='development' AND r.scope_id=$2 AND r.round_number=$3 AND r.source_version=$4 AND r.submitted AND d.decision='approved'`,[quoteId,sourceId,round,sourceVersion]);
- return new Map(rows.map(row=>[row.decision_id,{rowId:row.row_id,decisionId:row.decision_id,unit:row.payload.unit,unitPrice:row.payload.unitPrice}]));
+  WHERE r.quote_id=$1 AND r.stage='development' AND r.scope_id=$2 AND r.round_number=$3 AND r.submitted AND d.decision='approved'`,[quoteId,sourceId,round]);
+ return new Map(rows.map(row=>[row.decision_id,{rowId:row.row_id,decisionId:row.decision_id,sourceVersion:row.source_version,unit:row.payload.unit,unitPrice:row.payload.unitPrice}]));
 }
