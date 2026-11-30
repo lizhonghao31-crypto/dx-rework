@@ -36,7 +36,8 @@
         "d2-gate-repair-native",
         "d2-gate-repair-browser",
         "d2-gate-repair-affected",
-        "d2-gate-repair-r3"
+        "d2-gate-repair-r3",
+        "d2-gate-repair-review"
       ]
     },
     {
@@ -89,7 +90,8 @@
         "d2-gate-repair-native",
         "d2-gate-repair-browser",
         "d2-gate-repair-affected",
-        "d2-gate-repair-r3"
+        "d2-gate-repair-r3",
+        "d2-gate-repair-review"
       ]
     },
     {
@@ -126,7 +128,8 @@
         "d2-gate-repair-native",
         "d2-gate-repair-browser",
         "d2-gate-repair-affected",
-        "d2-gate-repair-r3"
+        "d2-gate-repair-r3",
+        "d2-gate-repair-review"
       ]
     }
   ],
@@ -261,6 +264,30 @@
         {
           "format": "vitest-json",
           "sha256": "0736f077aba85c1d278c10b5c7ce8da323d1c56922a4d6c310ccebd394c035fa"
+        }
+      ]
+    },
+    {
+      "id": "d2-gate-repair-review",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "b992e55d0a3bb874feb21ba33382c0e16317cc6d",
+      "sourceFingerprint": "4fb5a50d769316ecdc9e405063769a081e89b930293e52636f38c3d6a204c299",
+      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/special-craft-native-postgres.test.ts -t keeps separate signed craft samples, receipts and independent requotes --reporter=default --reporter=json --outputFile=/workspace/scratch/secondary-craft-d2-evidence/gate-repair-review.vitest.json",
+      "cwd": "/workspace/scratch/secondary-craft-d2-stack",
+      "context": "Node 22.22.2 与仓库既有隔离 PostgreSQL、真实原角色 Chromium，不访问现场。独立发布前按真实合入基线复核。",
+      "startedAt": "2026-11-30T08:30:59Z",
+      "endedAt": "2026-11-30T08:31:33Z",
+      "log": "/workspace/scratch/secondary-craft-d2-evidence/gate-repair-review.log",
+      "logSha256": "558ade50f67537e3f6c8573da104f7ebb1b50888fe466a006d74291cad139c79",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 5,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "99845c5db89cf938b122b2c63aa2cfa67b7fcffa07bbf73966d71df5562a92b9"
         }
       ]
     }
