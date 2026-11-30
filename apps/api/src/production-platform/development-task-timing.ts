@@ -9,7 +9,7 @@ import {technicalDevelopmentTiming} from './development-cycle-evidence.js';
 import {nativeTaskReadiness} from './task-readiness-facts.js';
 import {fixedCraftTiming} from './fixed-craft-timing.js';
 import {fixedTaskPosition} from './fixed-craft-steps.js';
-import {isBoardRevisionRound} from './development-board-revision-route.js';
+import {developmentTailPredecessor,isBoardRevisionRound} from './development-board-revision-route.js';
 
 type DB=Pick<PoolClient,"query">;
 type Task={task_id:string;source_id:string|null;task_kind:string;route_version:number};
@@ -96,8 +96,8 @@ export async function developmentTaskTiming(db:DB,task:Task,options:{prerequisit
   else if(kind==='development_pre_wash_check')enteredAt=completed('development_sewing');
   else if(kind==='development_washing'||kind==='development_washing_dispatch')enteredAt=completed('development_pre_wash_check');
   else if(kind==='development_tail_check'){
-    const followsSewing=document.document.washing==='免洗'||await isBoardRevisionRound(db,task.source_id,task.route_version);
-    enteredAt=completed(followsSewing?'development_sewing':'development_washing');
+    const washing=document.document.washing,boardOnly=washing!=='免洗'&&await isBoardRevisionRound(db,task.source_id,task.route_version);
+    enteredAt=completed(developmentTailPredecessor(washing,boardOnly));
   }
   else seconds=null;
   return {sourceId:task.source_id,sourceRevision:saved.revision,configurationId:applied?.configurationId??saved.configuration_id,parameterKey,...(applied?.applicationId?{applicationId:applied.applicationId,snapshotId:applied.snapshotId}:{}),enteredAt,seconds,warningRatio:warning.percent/100,basis};

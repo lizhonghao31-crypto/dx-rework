@@ -3,6 +3,9 @@ import type {PoolClient} from 'pg';
 
 export const BOARD_REVISION_NODES=['纸样','裁板','车板'] as const;
 const board=['development_pattern','development_cutting','development_sewing'] as const;
+export function developmentTailPredecessor(washing:string,boardOnly:boolean){
+ return boardOnly||washing==='免洗'?'development_sewing':'development_washing';
+}
 /** A board revision has its original board/material/finish route. It never
  * enrolls sample craft dispatch, work or design review from the old round.
  * For an existing craft rework this plan is not its route or dependency. */
