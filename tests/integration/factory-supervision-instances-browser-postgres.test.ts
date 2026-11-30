@@ -506,12 +506,20 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    const options=entry.page.getByRole('combobox',{name:'实际办理工艺与批次',exact:true});await options.click();
    await entry.page.getByRole('option').filter({hasText:'TEST warehouse laser'}).click();
    await entry.page.getByRole('group',{name:'登记本批实际发出',exact:true}).getByRole('textbox',{name:new RegExp(`可办 ${cutQuantity} 片`)}).fill(String(cutQuantity));
-   await entry.page.getByLabel('实际发生时间（北京时间）',{exact:true}).fill(new Date(Date.parse(firstSend.occurredAt)+8*3600000).toISOString().slice(0,23));
+   const actualTime=entry.page.getByLabel('实际发生时间（北京时间）',{exact:true});
+   const exactLocal=new Date(Date.parse(firstSend.occurredAt)+8*3600000).toISOString().slice(0,23);
+   // Chromium normalizes insignificant trailing zeroes before Playwright
+   // compares the assigned datetime-local value. Preserve the exact instant.
+   const nativeLocal=await actualTime.evaluate((input,value)=>{
+    const probe=input.cloneNode(false) as HTMLInputElement;probe.value=value;return probe.value;
+   },exactLocal);
+   await actualTime.fill(nativeLocal);
    await entry.page.getByRole('textbox',{name:'本次实际说明',exact:true}).fill('TEST 原仓库首批发出');
    const posted=entry.page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith(`/orders/${ready.id}/factory-flow/logistics`));
    await entry.page.getByRole('button',{name:'保存本批原收发',exact:true}).click();const response=await posted;
    expect(response.status(),await response.text()).toBe(200);
    const sent=response.request().postDataJSON();
+   expect(Date.parse(sent.occurredAt)).toBe(Date.parse(firstSend.occurredAt));
    expect(sent).toMatchObject({kind:'工艺发出',stepRef:first!.stepId,warehouse:{taskId:firstSend.taskId,factoryId:factories[0]},lines:[{lineId,quantity:cutQuantity}]});
    s1=await response.json();wire={...firstSend,note:sent.note,occurredAt:sent.occurredAt,expectedRevision:sent.expectedRevision};
    wireKey=response.request().headers()['idempotency-key']!;

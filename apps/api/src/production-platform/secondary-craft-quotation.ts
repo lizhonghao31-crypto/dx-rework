@@ -13,7 +13,7 @@ import type {TrustedActorContext} from '../tools/repositories.js';
 import {DigitalProductionAccessPolicy,digitalForbidden,digitalNotFound} from './access-policy.js';
 import {developmentDocumentRow} from './development-round-repository.js';
 import {prioritizeWithinRushGroups,projectDevelopmentRushResources} from './development-order-rush.js';
-import {assembleQuotation,type AssembledQuotation} from './quotation-assembly.js';
+import {assembleQuotation,inheritedCraftPriceOrigin,type AssembledQuotation} from './quotation-assembly.js';
 import {secondaryCraftDevelopmentBasis} from './secondary-craft-development-basis.js';
 import {activeCraftReworkPricing,inCraftRequote,matchesCraftReworkApproval} from './secondary-craft-rework-basis.js';
 import {readInstructionCraftPriceLineage} from './secondary-craft-instruction-lineage.js';
@@ -194,6 +194,15 @@ function detailFor(actor:TrustedActorContext,roles:ReadonlySet<string>,approver:
   draft:active?.payload??null,canEdit:maker,canDecide:approvalView&&!row?.decision,versions:[],historical:false};
 }
 
+function inheritedCraftDetail(target:Target,decision:Revision,version:number,versions:number[],maker:boolean,historical:boolean):SecondaryCraftDetail{
+ return {target:{rowId:target.rowId,scopeId:target.scopeId,label:target.label,round:target.round,stage:target.stage,sourceVersion:target.sourceVersion,
+  instructions:target.instructions,attachmentIds:target.attachmentIds,pricingUnit:target.pricingUnit},
+  version,versions,historical,state:'approved',note:decision.reason,draft:{...decision.payload,attachmentIds:target.attachmentIds},
+  supplier:decision.supplier_id&&decision.supplier_code&&decision.supplier_name
+   ?{supplierId:decision.supplier_id,code:decision.supplier_code,name:decision.supplier_name}:null,
+  canEdit:maker&&!historical,canDecide:false};
+}
+
 export async function secondaryCraftDetail(db:PoolClient,actor:TrustedActorContext,quote:AssembledQuotation,roles:ReadonlySet<string>,rowId:string,
  query:{supplierSearch?:string|undefined;version?:number|undefined}={},designerHistory=false){
  if(!await secondaryCraftReady(db))conflict('联合报价流程尚未就绪');
@@ -208,8 +217,13 @@ export async function secondaryCraftDetail(db:PoolClient,actor:TrustedActorConte
  const {rows:history}=await db.query<Revision>(`SELECT ${revisionFields}
   WHERE r.quote_id=$1 AND r.row_id=$2 ORDER BY r.revision DESC`,[quote.quote_id,rowId]);
  const readable=history.filter(row=>maker&&row.author_id===actor.actorId||row.submitted&&designerHistory||canReview(approver,actor.actorId,row));
- const versions=readable.map(row=>row.revision);
+ const original=target&&inheritedCraftPriceOrigin(quote,rowId)
+  ?(await approvedSecondaryCraftRows(db,quote,false)).inherited.get(rowId):undefined;
+ const inherited=original&&(maker||designerHistory||canReview(approver,actor.actorId,original))?original:undefined;
+ const versions=[...new Set([...readable.map(row=>row.revision),...(inherited?[inherited.revision]:[])])].sort((left,right)=>right-left);
  if(query.version===undefined){
+  const localVersion=history[0]?.revision??0;
+  if(target&&inherited&&!current(target,history[0]))return inheritedCraftDetail(target,inherited,localVersion,versions,Boolean(maker),false);
   const detail=target?detailFor(actor,roles,approver,target,history[0]):null;
   if(detail){
    const saved=history[0];
@@ -222,7 +236,10 @@ export async function secondaryCraftDetail(db:PoolClient,actor:TrustedActorConte
   }
  }
  const requested=query.version===undefined?readable[0]:readable.find(item=>item.revision===query.version);
- if(!requested)return digitalNotFound();
+ if(!requested){
+  if(target&&inherited&&query.version===inherited.revision)return inheritedCraftDetail(target,inherited,inherited.revision,versions,false,true);
+  return digitalNotFound();
+ }
  return {target:{rowId,scopeId:requested.scope_id,round:requested.round_number,stage:requested.stage,
   sourceVersion:requested.source_version,...requested.requirement},version:requested.revision,
   state:requested.decision??(requested.submitted?'submitted':'draft'),note:requested.reason,draft:requested.payload,
@@ -271,9 +288,14 @@ export async function secondaryCraftDirectory(db:Pick<PoolClient,'query'>,actor:
   try{await acceptanceBusinessContext()?.assertScope(resource);}
   catch(error){if(error instanceof ApplicationError&&error.statusCode===404)continue;throw error;}
   const revisions=await latest(db,quote.quote_id);
+  const adopted=Object.keys(quote.price_sources).some(rowId=>inheritedCraftPriceOrigin(quote,rowId))
+   ?(await approvedSecondaryCraftRows(db,quote,false)).inherited:null;
   for(const target of await targets(db,quote)){
    const revision=revisions.get(target.rowId);
-   const item=detailFor(actor,roles,approver,target,revision);
+   const version=revision?.revision??0;
+   const inherited=adopted?.get(target.rowId),maker=target.authorId===actor.actorId&&roles.has(target.role);
+   const item=maker&&inherited&&!current(target,revision)
+    ?inheritedCraftDetail(target,inherited,version,[],true,false):detailFor(actor,roles,approver,target,revision);
    if(!item)continue;
    const entry={resource,styleNo:quote.style_no,customerCode:quote.customer_code,
     ...(resource.kind==='order'?{formalPoNos:quote.formal_po_nos}:{}),rowId:target.rowId,label:target.label,round:target.round,stage:target.stage,
@@ -355,7 +377,8 @@ export async function decideSecondaryCraft(db:PoolClient,actor:TrustedActorConte
 export async function approvedSecondaryCraftRows(db:Pick<PoolClient,'query'>,quote:AssembledQuotation,lock:boolean){
  const required=requiredCraftRows(quote);
  const confirmed=new Map<string,SecondaryCraftApprovalRef>();
- if(!required.length)return {required,confirmed};
+ const inherited=new Map<string,Revision>();
+ if(!required.length)return {required,confirmed,inherited};
  const selected=await targets(db,quote),rows=await adoptedDecisions(db,quote);
  const reworks=await activeCraftReworkPricing(db,quote.quote_id,lock);
  const wu=[...rows.values()].some(row=>row.decision==='approved'&&row.decision_authority!=='root_superuser')
@@ -368,7 +391,7 @@ export async function approvedSecondaryCraftRows(db:Pick<PoolClient,'query'>,quo
   ?await developmentDocumentRow(db,quote.source_id):null;
  const adopted=bulk&&quote.source_id?await readInstructionCraftPriceLineage(db,bulk.scopeId,quote.source_id,bulk.round,bulk.sourceVersion):null;
  for(const target of selected.sort((a,b)=>a.rowId.localeCompare(b.rowId))){
-  const row=rows.get(target.rowId),origin=quote.price_sources[target.rowId]?.craftPriceOrigin;
+  const row=rows.get(target.rowId),origin=inheritedCraftPriceOrigin(quote,target.rowId);
   if(!row||!row.submitted||row.decision!=='approved'||!row.decision_actor||!row.decision_id||row.payload.unit!==target.pricingUnit||
    quote.price_sources[target.rowId]?.secondaryCraftDecisionId!==row.decision_id||required.find(value=>value.rowId===target.rowId)?.unitPrice!==row.payload.unitPrice)continue;
   const work=reworks.get(target.rowId)??(origin?reworks.get(origin.rowId):undefined);
@@ -410,6 +433,7 @@ export async function approvedSecondaryCraftRows(db:Pick<PoolClient,'query'>,quo
    if(supplier?.version!==row.supplier_version)continue;
   }
   confirmed.set(target.rowId,{rowId:target.rowId,revision:row.revision,decisionId:row.decision_id,actorId:row.decision_actor});
+  if(origin)inherited.set(target.rowId,row);
  }
- return {required,confirmed};
+ return {required,confirmed,inherited};
 }

@@ -20,6 +20,13 @@ export type CraftPriceOrigin={rowId:string;scopeId:string;round:number;sourceVer
  ({kind:'instruction';quoteId:string;instructionVersion:number;designSourceId:string;designRound:number;designVersion:number;boardStepId?:string}|{kind:'board';quoteId:string;stepId:string});
 export type PriceSource={actorId:string;role:string;version:number;recordedAt:string;documentPriceHash?:string;unitCorrectionVersion?:number;secondaryCraftDecisionId?:string;craftPriceOrigin?:CraftPriceOrigin};
 export type AssembledQuotation={quote_id:string;source_id:string|null;production_order_id:string|null;version:number;confirmed_version:number|null;document:BudgetDocument;assignments:QuotationAssignment[];consumption_sources:Record<string,QuotationConsumptionSource>;price_sources:Record<string,PriceSource>;assembly?:QuotationAssembly|null};
+/** The original approval is carried separately from any new local revision.
+ * Only a current exact craft row may use the stored provenance to read it. */
+export function inheritedCraftPriceOrigin(quote:AssembledQuotation,rowId:string){
+ const ref=quote.assembly?.rows[rowId],price=quote.price_sources[rowId],origin=price?.craftPriceOrigin;
+ return ref?.kind==='craft'&&price?.secondaryCraftDecisionId&&origin&&
+  ref.stage===(origin.kind==='board'?'development':'bulk')?origin:undefined;
+}
 const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 function rowId(sourceId:string,key:string){const h=digest([sourceId,key]);return `${h.slice(0,8)}-${h.slice(8,12)}-5${h.slice(13,16)}-a${h.slice(17,20)}-${h.slice(20,32)}`;}
 

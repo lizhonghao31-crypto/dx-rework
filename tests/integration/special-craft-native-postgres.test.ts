@@ -17,6 +17,7 @@ import {randomUUID} from 'node:crypto';
 import {beforeAll,afterAll,describe,it,expect} from 'vitest';
 import {businessAnchorFixture} from '../helpers/business-anchor-fixture.js';
 import {approveFixtureCraftPrice,bindFixtureCraftApprover,submitFixtureCraftPrice} from '../helpers/secondary-craft-approval-fixture.js';
+import {inheritedCraftPriceOrigin} from '../../apps/api/src/production-platform/quotation-assembly.js';
 import {exerciseDevelopmentSlaNative} from '../helpers/development-sla-native-fixture.js';
 import {SpecialCraftLibraryService} from '../../apps/api/src/production-platform/special-craft-library.js';
 import {configureTimelineAdoption} from '../../apps/api/src/production-platform/fixed-timeline-mode.js';
@@ -145,10 +146,31 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const selectedBases=(await f.db.query(`SELECT price.value->'craftPriceOrigin' AS origin FROM digital_quotation_documents q,
    LATERAL jsonb_each(q.price_sources) price WHERE q.source_id=$1 AND price.value ? 'craftPriceOrigin'`,[sid])).rows;
   expect(selectedBases.map(row=>row.origin)).toEqual(expect.arrayContaining([expect.objectContaining({kind:'instruction',sourceVersion:originalDocument.version,designVersion:corrected.version})]));
+  const inherited=bulkRows.find(row=>row.name==='TEST 激光')!;
+  const outsourced=bulkRows.find(row=>row.name==='TEST 烫钻')!;
+  const currentBulk=(await f.db.query<AssembledQuotation>('SELECT * FROM digital_quotation_documents WHERE production_order_id=$1',[order.productionOrderId])).rows[0]!;
+  expect(inheritedCraftPriceOrigin(currentBulk,inherited.rowId)).toMatchObject({kind:'instruction',scopeId:sid,sourceVersion:originalDocument.version});
+  expect(inheritedCraftPriceOrigin(currentBulk,bulkRows.find(row=>row.name==='TEST 仅大货压花')!.rowId)).toBeUndefined();
+  expect(await quotes.readSecondaryCraft(designer,bulkResource,inherited.rowId)).toMatchObject({
+   target:{rowId:inherited.rowId,scopeId:order.productionOrderId,stage:'bulk',sourceVersion:instruction.version},
+   state:'approved',version:0,canEdit:false,canDecide:false,draft:{unitPrice:'3',unit:'件'},
+  });
+  await expect(quotes.writeSecondaryCraft(designer,bulkResource,inherited.rowId,'draft',{
+   expectedVersion:0,mode:'in_house',supplierId:null,unitPrice:'99',unit:'件',applicableQuantity:null,note:'',attachmentIds:[],
+  },randomUUID())).rejects.toMatchObject({statusCode:403});
 
   expect(bulkQuote.priorCraftRows?.map(value=>[value.row.name,value.row.unitPrice])).toEqual(expect.arrayContaining([['TEST 激光','3'],['TEST 烫钻','4']]));
   await expect(quotes.save(f.root,bulkResource,{expectedVersion:bulkQuote.version,document:bulkQuote.document!,assignments:bulkQuote.assignments.map(a=>bulkRows.some(row=>row.rowId===a.rowId)?{...a,priceAssigneeId:f.people.ie!.actorId}:a)},randomUUID())).rejects.toMatchObject({statusCode:409});
   bulkQuote=await quotes.save(f.root,bulkResource,{expectedVersion:bulkQuote.version,document:bulkQuote.document!,assignments:bulkQuote.assignments.map(a=>bulkRows.some(row=>row.rowId===a.rowId)?{...a,priceAssigneeId:worker.actorId}:a)},randomUUID());
+  const appliedDetail=await quotes.readSecondaryCraft(worker,bulkResource,inherited.rowId);
+  expect(appliedDetail).toMatchObject({state:'approved',version:0,canEdit:true,canDecide:false,draft:{unitPrice:'3'}});
+  expect(appliedDetail.versions).toHaveLength(1);
+  expect(await quotes.readSecondaryCraft(worker,bulkResource,inherited.rowId,{version:appliedDetail.versions![0]})).toMatchObject({
+   historical:true,canEdit:false,canDecide:false,state:'approved',draft:{unitPrice:'3'},
+  });
+  expect(await quotes.readSecondaryCraft(worker,bulkResource,outsourced.rowId)).toMatchObject({state:'approved',supplier:{supplierId:f.supplierId},draft:{mode:'outsourced',unitPrice:'4'}});
+  const directory=await quotes.secondaryCraftDirectory(worker);
+  expect(directory.items.find(item=>item.resource.id===order.productionOrderId&&item.rowId===inherited.rowId)).toMatchObject({state:'approved',savedPricing:{amount:'3',unit:'件'}});
   const notifications=new DigitalProductionNotificationService(f.db);
   const newCraft=bulkRows.find(row=>row.name==='TEST 仅大货压花')!;
   expect((await notifications.todos(worker)).filter(todo=>bulkRows.some(row=>row.rowId===todo.todoId)).map(todo=>todo.todoId)).toEqual([newCraft.rowId]);
