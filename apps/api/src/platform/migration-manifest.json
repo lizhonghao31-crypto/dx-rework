@@ -1351,6 +1351,10 @@
     {
       "version": "0323_development_draft_discard_policy",
       "checksum": "faa4c3565140514b75eb1566b637f77b462363705d3ed8fc21b2a719778ad458"
+    },
+    {
+      "version": "0324_secondary_craft_rework_pricing",
+      "checksum": "16a1488c5c21b1eab369f14827908712a163eff1aa7c884525aa7ebd7a0fd30c"
     }
   ]
 }
