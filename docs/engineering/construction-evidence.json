@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base": "43388a356967a74fcad269d1f1dffe95968be111",
+  "base": "34092ac73e9cf79a62977560fdb74e22e4e19263",
   "sourceFingerprint": "e7bdc07c9e35785ed50e6230efb57b027db83095915cbd6e4beec5c54f8f25d6",
   "rules": [
     {
@@ -113,39 +113,6 @@
       "initialization": "引用 C 的同一批准和原版本，不复制原报价；D1 的同一订单原入口承载实际操作。",
       "dateAndPermission": "沿用原角色、有效批准、范围、工厂和尝试版本。重读报价不覆写已传照片、备注或其它工序。",
       "expectation": "已验原价、重报、审批后沿已有原详情完成、局部退回并保留另一道；不发布历史。",
-      "checks": [
-        "d2-resume-native",
-        "d2-resume-browser-final",
-        "d2-resume-affected-final"
-      ]
-    },
-    {
-      "rule": "暂叠在 C 与 D1 的准确候选，仅供草稿联验",
-      "source": "Eric 已确认的《二次工艺工作区与样板交接全链方案》v13 及配套报价详稿，PR D2。",
-      "writes": [
-        "apps/web/src/designer-craft-review-location.ts",
-        "apps/web/src/secondary-craft-directory-view.ts",
-        "apps/web/src/secondary-craft-order-directory.ts",
-        "apps/web/src/secondary-craft-quotation.css",
-        "packages/contracts/src/todo-destination.ts",
-        "packages/contracts/src/todos.ts",
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
-        "tests/unit/designer-craft-review-location.test.ts",
-        "tests/unit/secondary-craft-order-directory.test.ts"
-      ],
-      "reads": [
-        "apps/api/src/production-platform/secondary-craft-quotation.ts",
-        "apps/web/src/secondary-craft-quotation-page.tsx"
-      ],
-      "oldTests": [
-        "tests/integration/special-craft-native-postgres.test.ts",
-        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
-        "tests/integration/special-craft-browser-postgres.test.ts",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
-      ],
-      "initialization": "C #1145 已合入实际发布基线，草稿差异包含仍在最终检查的 D1 #1146；D1 实际合入后重新锁发布基线，只保留 D2 差异。",
-      "dateAndPermission": "保持已确认价和旧授权，真实发布目标不改；未冻结最终 Head/Base，不请求正式 Full。",
-      "expectation": "当前两条上游同下游在原 Chromium / PostgreSQL 交界定向运行，现场及最终合并检查未声称完成。",
       "checks": [
         "d2-resume-native",
         "d2-resume-browser-final",
