@@ -7,7 +7,8 @@ import type {BusinessClock} from '@dx-rework/domain/business-clock';
 import {ContextBusinessClock,registerAcceptanceCreated} from '../acceptance-clock/business-time.js';
 import type {TrustedActorContext} from '../tools/repositories.js';
 import {ApplicationError} from '../platform/errors.js';
-import {captureDevelopmentSla} from './development-sla-enrollment.js';
+import {captureDevelopmentSla,developmentSlaPlan} from './development-sla-enrollment.js';
+import {boardRevisionAvailable} from './development-board-revision-route.js';
 import {acceptsNewOrderTime} from './order-time-admission.js';
 type DB=Pick<PoolClient,'query'>;
 export async function developmentRevisionSource(db:DB,sourceId:string){
@@ -57,7 +58,13 @@ export async function createIndependentDevelopmentRevision(db:PoolClient,actor:T
  }
  await db.query("INSERT INTO digital_development_documents(source_id,version,status,document,updated_by) VALUES($1,1,'draft',$2,$3)",[sourceId,JSON.stringify(document),actor.actorId]);
  if(managed&&!reserved)await db.query("INSERT INTO digital_order_time_subjects(resource_kind,source_id,created_by,created_business_time,creation_event_ref) VALUES('source',$1,$2,$3,$4)",[sourceId,parent.created_by,JSON.stringify(time),'audit_events:'+eventId]);
- else if(!managed)await captureDevelopmentSla(db,actor,sourceId,null,time,eventId);
+ else if(!managed){
+  // A new cloth revision of an exact native route must keep real step
+  // identities. Do not upgrade an existing or legacy combined source.
+  const scopedCloth=input.outputKind==='工艺布片'&&await boardRevisionAvailable(db)&&
+   (await developmentSlaPlan(db,parentId))?.timeline_schema_version===2;
+  await captureDevelopmentSla(db,actor,sourceId,null,time,eventId,scopedCloth?'fixed_v2':'legacy');
+ }
  await assembleQuotation(db,sourceId,actor.actorId);
  return {sourceId,roundNumber:1,revisionNumber:number,status:'draft' as const};
 }
