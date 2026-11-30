@@ -111,6 +111,11 @@ export function developmentCraftOptions(document:{craft:string;craftSteps?:reado
   if(document.craft==="绣花")return [embroidery];
   return document.craft==="印绣花"?[printing,embroidery]:[];
 }
+/** Existing design attachment binding, distinct from production craft steps. */
+export function developmentCraftRequirementOptions(document:Parameters<typeof developmentCraftOptions>[0]&{washing:string}){
+ const selected=developmentCraftOptions(document);
+ return document.washing==='外洗'?[...selected,{key:'外洗',label:'外洗'}]:selected;
+}
 
 export const DevelopmentDocumentSchema = z.object({
   materialSupplierCatalog:z.literal(true).optional(),
@@ -162,7 +167,7 @@ export const DevelopmentDocumentSchema = z.object({
   if (new Set(value.materials.map(row => row.materialId)).size !== value.materials.length) context.addIssue({ code: "custom", path: ["materials"], message: "物料行不能重复" });
   if (new Set(value.files.map(row => row.attachmentId)).size !== value.files.length) context.addIssue({ code: "custom", path: ["files"], message: "附件不能重复" });
   if(value.craftRequirements?.length){
-    const stepKeys=new Set(developmentCraftOptions(value).map(step=>step.key));
+    const stepKeys=new Set(developmentCraftRequirementOptions(value).map(step=>step.key));
     const craftFiles=new Set(value.files.filter(file=>file.kind==="工艺开发板").map(file=>file.attachmentId));
     const usedKeys=new Set<string>();
     value.craftRequirements.forEach((row,index)=>{

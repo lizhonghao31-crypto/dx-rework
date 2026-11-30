@@ -1,0 +1,93 @@
+.secondary-craft-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(150px, 18%) minmax(140px, 17%);
+  align-items: end;
+  gap: 12px;
+  margin-block-end: var(--dx-v2-space-4, 16px);
+}
+.secondary-craft-filters > div,
+.secondary-craft-detail,
+.secondary-craft-columns > section,
+.secondary-craft-images > section,
+.secondary-craft-heading > div {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.secondary-craft-heading,
+.secondary-craft-columns,
+.secondary-craft-images,
+.secondary-craft-price-inputs {
+  display: grid;
+  gap: var(--dx-v2-space-4, 16px);
+  align-items: start;
+}
+.secondary-craft-heading {
+  grid-template-columns: minmax(0, 1fr) minmax(170px, auto);
+  margin-block: var(--dx-v2-space-3, 12px);
+}
+.secondary-craft-version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--dx-v2-space-3, 12px);
+}
+.secondary-craft-columns {
+  grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
+  gap: 16px;
+}
+.secondary-craft-card {
+  padding: var(--dx-v2-space-4, 16px);
+  border: 1px solid var(--production-border, #dce3eb);
+  border-radius: 8px;
+}
+.secondary-craft-images,
+.secondary-craft-price-inputs {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.secondary-craft-images figure {
+  margin: 0 0 var(--dx-v2-space-3, 12px);
+}
+.dx-designer-astryx .secondary-craft-images .quotation-basis-image {
+  width: 100%;
+  height: 176px;
+  max-width: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+.secondary-craft-summary {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: var(--dx-v2-space-4, 16px);
+  row-gap: var(--dx-v2-space-2, 8px);
+}
+.secondary-craft-summary dd {
+  margin: 0;
+}
+.secondary-craft-summary dd:first-of-type {
+  font-weight: 700;
+}
+.secondary-craft-fields {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--dx-v2-space-3, 12px);
+  margin-block-start: var(--dx-v2-space-3, 12px);
+}
+.secondary-craft-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+@media (max-width: 850px) {
+  .secondary-craft-filters,.secondary-craft-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 540px) {
+  .secondary-craft-heading,.secondary-craft-images {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .secondary-craft-version {
+    justify-content: flex-start;
+  }
+}

@@ -192,7 +192,15 @@ export async function secondaryCraftDetail(db:PoolClient,actor:TrustedActorConte
  const versions=readable.map(row=>row.revision);
  if(query.version===undefined){
   const detail=target?detailFor(actor,roles,approver,target,history[0]):null;
-  if(detail)return {...detail,versions};
+  if(detail){
+   const saved=history[0];
+   // A still-current approval may be based on an older exact document even
+   // when the editable target has not commercially changed. Display the
+   // submitted evidence, not the latest design. Write guards retain target.
+   const frozen=target&&current(target,saved)&&saved.submitted?saved:null;
+   return {...detail,versions,...(frozen?{target:{...detail.target,scopeId:frozen.scope_id,round:frozen.round_number,
+    sourceVersion:frozen.source_version,...frozen.requirement}}:{})};
+  }
  }
  const requested=query.version===undefined?readable[0]:readable.find(item=>item.revision===query.version);
  if(!requested)return digitalNotFound();

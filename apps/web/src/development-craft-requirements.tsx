@@ -4,7 +4,7 @@ import {Selector} from '@astryxdesign/core/Selector';
 import {TextArea} from '@astryxdesign/core/TextArea';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {
-  developmentCraftOptions, type DevelopmentCraftRequirement, type DevelopmentDocument,
+  developmentCraftRequirementOptions, type DevelopmentCraftRequirement, type DevelopmentDocument,
 } from '@dx-rework/contracts/digital-development';
 import type {ReactNode} from 'react';
 import {AttachmentIdentity, type AttachmentIdentityData} from './attachment-identity.js';
@@ -21,7 +21,7 @@ export function DevelopmentCraftRequirements({
   metadataPath?:((id:string)=>string|undefined)|undefined;
   downloadFile?:((id:string)=>string)|undefined;
 }){
-  const steps=developmentCraftOptions(document),boards=document.files.filter(file=>file.kind==='工艺开发板');
+  const steps=developmentCraftRequirementOptions(document),boards=document.files.filter(file=>file.kind==='工艺开发板');
   return <DocumentSection id="development-craft-requirements" title="工艺要求">
     {controls}
     {steps.map(({key,label})=>{
@@ -36,8 +36,8 @@ export function DevelopmentCraftRequirements({
       const availableBoards=boards.filter(file=>!row.attachmentIds.includes(file.attachmentId));
       return <fieldset key={key} className="development-craft-requirement">
         <legend>{label}</legend>
-        {draftsOnly&&<p>对应师傅：待分派</p>}
-        {readonly?<dl><dt>部位</dt><dd>{row.part||'—'}</dd><dt>规格 / 效果</dt><dd>{row.specification||'—'}</dd>
+        {draftsOnly&&key!=='外洗'&&<p>对应师傅：待分派</p>}
+        {key==='外洗'?null:readonly?<dl><dt>部位</dt><dd>{row.part||'—'}</dd><dt>规格 / 效果</dt><dd>{row.specification||'—'}</dd>
           <dt>制作说明</dt><dd>{row.instructions||'—'}</dd></dl>:
           <div className="development-craft-requirement-fields">
             <TextInput label={`${label}部位`} size="sm" value={row.part} ref={input=>{if(input)input.maxLength=100;}}

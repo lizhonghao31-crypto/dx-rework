@@ -1,6 +1,7 @@
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
+import sharp from 'sharp';
 import {expect,it} from 'vitest';
 import {beijingCalendarDate,DigitalOrderCreateSchema,minimumInitialCustomerDate} from '@dx-rework/contracts/digital-production';
 import {DevelopmentDocumentSchema} from '@dx-rework/contracts/digital-development';
@@ -9,15 +10,17 @@ import {DigitalDevelopmentService} from '../../apps/api/src/production-platform/
 import {DigitalQuotationService} from '../../apps/api/src/production-platform/quotation-service.js';
 import {assembleQuotation} from '../../apps/api/src/production-platform/quotation-assembly.js';
 import {MemberModuleBindingService} from '../../apps/api/src/access/member-module-binding-service.js';
-import {initialDevelopmentDocument} from '../../apps/web/src/digital-development-editing.js';
+import {editableDevelopmentOrder,initialDevelopmentDocument} from '../../apps/web/src/digital-development-editing.js';
 import {supplychainSettingsBrowser} from '../acceptance/supplychain-settings-browser.js';
-import type {APIRequestContext} from 'playwright-core';
+import type {APIRequestContext,Page} from 'playwright-core';
 import {renderAuthorizedQuotationImages} from '../helpers/render-authorized-quotation-images.js';
 
 const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATABASE_URL;
 const check=(url?it:it.skip);
 const key=()=>randomUUID();
 type Session=Awaited<ReturnType<Awaited<ReturnType<typeof supplychainSettingsBrowser>>['open']>>;
+const screenshot=(page:Page,name:string)=>process.env.DX_CRAFT_B_SCREENSHOT_DIR?
+ page.screenshot({path:join(process.env.DX_CRAFT_B_SCREENSHOT_DIR,name+'.png'),animations:'disabled',timeout:5000}):Promise.resolve();
 
 check('enforces the joint R4/R6 workflow on actual signed roles and original confirmation and budget routes',async()=>{
  const h=await supplychainSettingsBrowser(url!,join(process.env.RUNNER_TEMP??tmpdir(),'r6-joint-'+key()),{fullApp:true,accessCatalog:true,orderTimeFlow:true});
@@ -118,9 +121,32 @@ check('enforces the joint R4/R6 workflow on actual signed roles and original con
   await renderAuthorizedQuotationImages(makerTab.context,f.storage);
   await makerPage.goto(center);
   const browseSearch=makerPage.getByRole('textbox',{name:'搜索订单 ID、PO、客户或工艺',exact:true});
+  const filterState=makerPage.getByRole('combobox',{name:'报价 / 审批状态',exact:true}),filterCraft=makerPage.getByRole('combobox',{name:'工艺项目',exact:true});
   const embroideryLink=makerPage.getByRole('link',{name:/ · 绣花$/});
   await makerPage.getByRole('row').filter({has:makerPage.getByRole('link',{name:/ · 绣花$/})}).getByText('急单',{exact:true}).waitFor();
   await makerPage.getByRole('link',{name:/ · 印花$/}).waitFor();
+  for(const width of [1165,1366,390]){
+   await makerPage.setViewportSize({width,height:820});
+   const boxes=await Promise.all([browseSearch,filterState,filterCraft].map(field=>field.evaluate(element=>{
+    // Astryx TextInput has an inner typing surface inside a bordered control.
+    const control=[element,element.parentElement,element.parentElement?.parentElement]
+     .find(node=>node&&parseFloat(getComputedStyle(node).borderTopWidth)>0)??element;
+    const {x,y,width,height}=control.getBoundingClientRect();
+    return {x,y,width,height};
+   })));
+   const [search,status,craft]=boxes;
+   expect(await makerPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+   if(width===390)expect(status!.y).toBeGreaterThan(search!.y+search!.height);
+   else{
+    expect(Math.abs(search!.y+search!.height-status!.y-status!.height)).toBeLessThan(1);
+    expect(Math.abs(status!.y+status!.height-craft!.y-craft!.height)).toBeLessThan(1);
+    expect(Math.abs(status!.x-search!.x-search!.width-12)).toBeLessThan(1);
+    expect(Math.abs(craft!.x-status!.x-status!.width-12)).toBeLessThan(1);
+    expect(Math.abs(search!.height-status!.height)).toBeLessThan(1);
+   }
+   await screenshot(makerPage,`目录-${width}`);
+  }
+  await makerPage.setViewportSize({width:1165,height:820});
   for(const keyword of ['PD','TEST-R6-C4-PO',order.productionOrderId]){
    await browseSearch.fill(keyword);
    await expect.poll(()=>new URL(makerPage.url()).searchParams.get('craftSearch')).toBe(keyword);
@@ -133,13 +159,13 @@ check('enforces the joint R4/R6 workflow on actual signed roles and original con
   await expect.poll(()=>new URL(makerPage.url()).searchParams.get('craftSearch')).toBe(styleNo);
   await embroideryLink.click();
   await makerPage.getByRole('heading',{name:'绣花报价',exact:true}).waitFor();
-  for(const [label,attachment] of [['本版款图',photo],['本项工艺图 1',board]] as const){
+  for(const [label,attachment] of [['本版款图',photo],['二次工艺定位图 1',board]] as const){
    const img=makerPage.getByRole('img',{name:label,exact:true});
    await img.scrollIntoViewIfNeeded();
    expect(await img.getAttribute('src')).toContain(attachment);
    await expect.poll(()=>img.evaluate(node=>(node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   }
-  await makerPage.getByRole('link',{name:'返回二次工艺报价列表',exact:true}).click();
+  await makerPage.getByRole('link',{name:'返回报价列表',exact:true}).click();
   await embroideryLink.waitFor();
   expect(await browseSearch.inputValue()).toBe(styleNo);
   expect(new URL(makerPage.url()).searchParams.get('craftType')).toBe('绣花');
@@ -290,6 +316,157 @@ check('enforces the joint R4/R6 workflow on actual signed roles and original con
   await h.dispose();
  }
 },100000);
+
+check('keeps an approved external wash quote and its exact positioning file while the original maker opens a new revision',async()=>{
+ const h=await supplychainSettingsBrowser(url!,join(process.env.RUNNER_TEMP??tmpdir(),'secondary-craft-b-'+key()),{fullApp:true,orderTimeFlow:true});
+ const opened:Session[]=[];
+ try{
+  const {f,db}=h,designer=f.people['sample-designer']!,maker=f.people['embroidery-washing-merchandiser']!;
+  const forms=new DigitalDevelopmentService(db,true),quotes=new DigitalQuotationService(db,true),identity=new DigitalProductionIdentityService(db,true);
+  const style='TEST B 外洗 '+key(),source=await identity.createSource(designer,
+   {developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},key(),true);
+  const other=await f.image(designer),unbound=await f.image(designer),film=await f.image(designer),unfiled=await f.image(designer);
+  const store=async(filename:string,mimeType:string,bytes:Buffer)=>{
+   const id=key(),objectKey=`TEST-anchor/${id}`,hash=createHash('sha256').update(bytes).digest('hex');
+   await f.storage.writeImmutable(objectKey,bytes,{mimeType,sha256:hash});
+   await db.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,$3,$4,$5,$6,$7,'ready',CURRENT_TIMESTAMP)",
+    [id,objectKey,filename,mimeType,bytes.length,hash,designer.actorId]);
+   return id;
+  };
+  const garment=(mark:string)=>sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 188"><rect width="220" height="188" fill="#eef3f9"/><path d="M82 32L54 40 26 67 47 96 65 82 65 163 155 163 155 82 173 96 194 67 166 40 138 32Q110 65 82 32Z" fill="#d6e7fb" stroke="#3d5b83" stroke-width="3"/>${mark}</svg>`)).png().toBuffer();
+  const photo=await store('TEST款图.png','image/png',await garment(''));
+  const old=await store('TEST外洗定位.png','image/png',await garment('<path d="M71 109H150M71 123H150" fill="none" stroke="#2059aa" stroke-width="3" stroke-dasharray="8 4"/><circle cx="150" cy="123" r="8" fill="#f1aa4f"/>'));
+  const pdf=await store('TEST定位.pdf','application/pdf',Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n'));
+  const requirement=(stepKey:string,attachmentIds:string[])=>({stepKey,part:'',specification:'',instructions:'',attachmentIds});
+  const orderDraft=editableDevelopmentOrder(DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',
+   designStyleNo:style,orderDate:beijingCalendarDate(new Date()),
+   lines:[{color:'黑',customerWarehouseArrivalDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:40}]}]}));
+  const draftDoc=DevelopmentDocumentSchema.parse({...initialDevelopmentDocument(),quotationMode:'automatic_v1',craft:'印花',washing:'外洗',washingMethod:'原外洗方法',
+   quantity:1,sizes:['M'],sampleSize:'M',sizeQuantities:[1],measurements:[{name:'胸围',values:['50']}],
+   customerOrderDraft:{withOrder:false,stage:'formal',wizardStep:2,order:orderDraft},
+   files:[{attachmentId:photo,kind:'款图'},{attachmentId:film,kind:'菲林'},...[old,other,unbound,pdf].map(attachmentId=>({attachmentId,kind:'工艺开发板'}))],
+   craftRequirements:[requirement('printing',[other])],
+  });
+  await forms.save(designer,source.sourceId,{expectedVersion:0,document:draftDoc},key());
+  const otherSource=await identity.createSource(designer,{developmentType:'头版',designStyleNo:'TEST B 无关 '+key(),temporaryStyleNo:null,customerCode:'PD'},key());
+  const crossFile=await f.image(designer);
+  await forms.save(designer,otherSource.sourceId,{expectedVersion:0,document:{...draftDoc,customerOrderDraft:undefined,
+   files:[{attachmentId:crossFile,kind:'工艺开发板'}],craftRequirements:[requirement('外洗',[crossFile])]}},key());
+  const design=await h.open(designer.actorId,1165,{},'/ui/digital-production?workspace=designer&section=create');
+  opened.push(design);
+  const designPath=`${h.base}/api/digital-production/sources/${source.sourceId}/development`;
+  await design.page.getByRole('button',{name:style,exact:true}).click();
+  const existingBoard=design.page.getByRole('combobox',{name:'外洗引用已有工艺开发板',exact:true});
+  await existingBoard.click();
+  await design.page.getByRole('option').first().click();
+  await existingBoard.click();
+  await design.page.getByRole('option').last().click();
+  const [savedDesign]=await Promise.all([design.page.waitForResponse(response=>response.url()===designPath&&response.request().method()==='PUT'),
+   design.page.getByRole('button',{name:'保存开发资料草稿',exact:true}).click()]);
+  expect(savedDesign.status(),await savedDesign.text()).toBe(200);
+  const selected=await savedDesign.json();
+  expect(selected.document.craftRequirements.find((entry:{stepKey:string})=>entry.stepKey==='外洗').attachmentIds).toEqual([old,pdf]);
+  const original=await forms.publish(designer,source.sourceId,selected.version,key());
+  const resource={kind:'source' as const,id:source.sourceId};
+  const quote=await quotes.readSnapshot(designer,resource),row=quote.rows.find(item=>item.name==='外洗')!;
+  await quotes.save(designer,resource,{expectedVersion:quote.version,document:quote.document!,
+   assignments:quote.assignments.map(value=>value.rowId===row.rowId?{...value,priceAssigneeId:maker.actorId}:value)},key());
+  const detailUrl=`${h.base}/ui/secondary-craft-quotation?kind=source&id=${source.sourceId}&craft=${row.rowId}`;
+  const api=`${h.base}/api/digital-production/sources/${source.sourceId}/quotation/secondary-craft/${row.rowId}`;
+  const tab=await h.open(maker.actorId,1165,{},'/ui/home'),root=await h.open(f.root.actorId,1165,{},'/ui/home'),outsider=await h.open(f.people.ie!.actorId,1165,{},'/ui/home');
+  opened.push(tab,root,outsider);
+  await renderAuthorizedQuotationImages(tab.context,f.storage);
+  const read=async(context:APIRequestContext,version?:number)=>{
+   const response=await context.get(api+(version?`?version=${version}`:''));expect(response.status(),await response.text()).toBe(200);return response.json();
+  };
+  const at=(id:string,doc:number,version?:number)=>`${api}/positioning-file/${id}?documentVersion=${doc}${version?`&version=${version}`:''}`;
+  const originalRead=await read(tab.page.request);
+  expect(originalRead.display.positioning).toMatchObject({sourceId:source.sourceId,documentVersion:original.version,files:[{attachmentId:old,kind:'image'},{attachmentId:pdf,kind:'pdf'}]});
+  for(const id of [other,unbound,unfiled,crossFile,film,photo,key()])expect((await tab.page.request.get(at(id,original.version),{maxRedirects:0})).status()).toBe(404);
+  expect((await outsider.page.request.get(at(old,original.version),{maxRedirects:0})).status()).toBe(404);
+  expect((await tab.page.request.get(at(old,original.version+1),{maxRedirects:0})).status()).toBe(404);
+  expect((await tab.page.request.get(at(old,original.version),{maxRedirects:0})).status()).toBe(302);
+  expect((await tab.page.request.get(at(pdf,original.version),{maxRedirects:0})).status()).toBe(302);
+  const terms={expectedVersion:0,mode:'outsourced',supplierId:f.supplierId,unit:'件',unitPrice:'3.8',applicableQuantity:'40',note:'TEST 原外洗说明',attachmentIds:[]};
+  const post=async(context:APIRequestContext,path:string,data:unknown)=>{
+   const response=await context.post(api+path,{headers:{'idempotency-key':key()},data});
+   expect(response.status(),await response.text()).toBe(200);return response.json();
+  };
+  await post(tab.page.request,'/submit',terms);
+  await post(root.page.request,'/decision',{expectedVersion:1,decision:'approved'});
+  const decision=async()=>(await db.query('SELECT decision_id,actor_id,decided_at FROM digital_secondary_craft_quote_decisions WHERE quote_id=$1 AND row_id=$2 AND revision=1',
+   [quote.quoteId,row.rowId])).rows[0];
+  const originalDecision=await decision(),historical=await read(design.page.request,1);
+
+  // Advance the same source's immutable design evidence in the isolated fixture.
+  // The historical approval and its actual write-path permissions remain intact.
+  const next=await f.image(designer),document=DevelopmentDocumentSchema.parse({...original.document,
+   files:[...original.document!.files,{attachmentId:next,kind:'工艺开发板'}],
+   craftRequirements:[requirement('printing',[other]),requirement('外洗',[next])]});
+  const snapshotId=key(),auditId=key(),nextVersion=original.version+1,reason='TEST 生效的外洗定位图换版';
+  const changes=[{field:'files',before:old,after:next}],dbClient=await db.connect();
+  try{
+   await dbClient.query('BEGIN');
+   await forms.bindFiles(dbClient,designer,source.sourceId,document);
+   await dbClient.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,before_state,after_state)
+    VALUES($1,$2,$3,'development_designer_correction','digital_development',$4,$5,$6)`,
+    [auditId,designer.requestId,designer.actorId,source.sourceId,JSON.stringify({version:original.version}),JSON.stringify({version:nextVersion,round:1,reason,changes})]);
+   await dbClient.query(`INSERT INTO digital_development_amendments(amendment_id,source_id,round_number,document_version,base_document_version,
+    amendment_kind,correction_event_id,document,reason,changes,published_by)
+    VALUES($1,$2,1,$3,$4,'designer_correction',$5,$6,$7,$8,$9)`,
+    [snapshotId,source.sourceId,nextVersion,original.version,auditId,JSON.stringify(document),reason,JSON.stringify(changes),designer.actorId]);
+   await dbClient.query('COMMIT');
+  }catch(error){await dbClient.query('ROLLBACK');throw error;}finally{dbClient.release();}
+  expect(await read(tab.page.request)).toMatchObject({version:1,state:'approved',canEdit:true,display:{positioning:{documentVersion:original.version,files:[{attachmentId:old},{attachmentId:pdf}]}}});
+  await tab.page.goto(detailUrl);
+  const quoteInfo=tab.page.getByRole('region',{name:'报价信息'});
+  const oldImage=tab.page.getByRole('img',{name:'二次工艺定位图 1',exact:true});
+  await oldImage.waitFor();
+  expect(await oldImage.getAttribute('src')).toContain(old);
+  await expect.poll(()=>oldImage.evaluate(node=>(node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  expect(await tab.page.getByRole('region',{name:'工艺依据'}).getByRole('link',{name:'查看原件',exact:true}).getAttribute('href')).toContain(pdf);
+  expect(await tab.page.locator(`img[src*="${pdf}"]`).count()).toBe(0);
+  for(const width of [1165,1366,390]){
+   await tab.page.setViewportSize({width,height:820});
+   expect(await tab.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+   if(width!==390){
+    const basis=(await tab.page.getByRole('region',{name:'工艺依据'}).boundingBox())!,price=(await quoteInfo.boundingBox())!;
+    expect(price.x).toBeGreaterThanOrEqual(basis.x+basis.width+15);
+    expect((await quoteInfo.getByText('3.8 元 / 件',{exact:true}).boundingBox())!.y).toBeLessThan(650);
+    expect((await quoteInfo.getByText(historical.supplier.name,{exact:true}).boundingBox())!.y).toBeLessThan(650);
+   }
+   await screenshot(tab.page,`外洗报价-${width}`);
+  }
+  await tab.page.setViewportSize({width:1165,height:820});
+  await quoteInfo.getByText('当前工艺报价 · 开新版',{exact:true}).click();
+  await quoteInfo.getByRole('textbox',{name:'工艺单价'}).fill('4.2');
+  const [saved]=await Promise.all([tab.page.waitForResponse(response=>response.url()===api+'/draft'),
+   quoteInfo.getByRole('button',{name:'保存工艺报价草稿'}).click()]);
+  expect(saved.status(),await saved.text()).toBe(200);
+  expect(await saved.json()).toMatchObject({version:2,state:'draft',display:{positioning:{documentVersion:nextVersion,files:[{attachmentId:next}]}}});
+  const [submitted]=await Promise.all([tab.page.waitForResponse(response=>response.url()===api+'/submit'),
+   quoteInfo.getByRole('button',{name:'提交工艺报价审批'}).click()]);
+  expect(submitted.status(),await submitted.text()).toBe(200);
+  expect(await submitted.json()).toMatchObject({version:3,state:'submitted',draft:{unitPrice:'4.2'}});
+  await tab.page.getByRole('combobox',{name:'原报价版本'}).click();
+  await tab.page.getByRole('option',{name:'报价 v1',exact:true}).click();
+  await quoteInfo.getByText('3.8 元 / 件',{exact:true}).waitFor();
+  expect(await quoteInfo.getByRole('button',{name:/保存|审批|批准/}).count()).toBe(0);
+  expect(await oldImage.getAttribute('src')).toContain(old);
+  expect(await decision()).toEqual(originalDecision);
+  expect(await read(design.page.request,1)).toEqual({...historical,versions:[3,1]});
+  expect((await tab.page.request.get(at(next,nextVersion,1),{maxRedirects:0})).status()).toBe(404);
+  await design.page.goto(detailUrl+'&version=1');
+  await design.page.getByText('3.8 元 / 件',{exact:true}).waitFor();
+  expect(await design.page.getByRole('textbox',{name:'工艺单价'}).count()).toBe(0);
+  expect(await design.page.getByText('当前工艺报价 · 开新版',{exact:true}).count()).toBe(0);
+  await tab.page.route(`**/positioning-file/${old}?*`,route=>route.fulfill({status:503}));
+  await tab.page.reload();
+  const failedPreview=tab.page.getByText('二次工艺定位图 1预览不可用。',{exact:false});
+  await failedPreview.waitFor();
+  expect(await failedPreview.getByRole('link',{name:'查看原附件'}).getAttribute('href')).toContain(old);
+ }finally{await Promise.all(opened.map(session=>session.close()));await h.writeEvidence();await h.dispose();}
+},85000);
 
 check('keeps the new commercial writes locked with the exact pre-R6 schema',async()=>{
  const h=await supplychainSettingsBrowser(url!,join(process.env.RUNNER_TEMP??tmpdir(),'r6-staged-'+key()),{
