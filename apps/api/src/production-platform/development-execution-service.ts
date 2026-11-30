@@ -1,6 +1,6 @@
-import {startIndependentCraftRework} from './development-independent-craft-start.js';
+import {keepIndependentCraftPrice,startIndependentCraftRework} from './development-independent-craft-start.js';
 import {independentCraftTask,receiveIndependentCraftSample} from './development-independent-craft-handover.js';
-import type {ConfirmDevelopmentCraftSample,ReceiveDevelopmentCraftSample,StartDevelopmentCraftRework} from '@dx-rework/contracts/digital-development-execution';
+import type {ConfirmDevelopmentCraftSample,ReceiveDevelopmentCraftSample,StartDevelopmentCraftRework,StartDevelopmentCraftReworkBatch} from '@dx-rework/contracts/digital-development-execution';
 import {readMaterialRecheckBasis} from "./development-material-check-rules.js";
 import {assembleQuotation} from './quotation-assembly.js';
 import {readDevelopmentExecutionSnapshot} from "./development-execution-read.js";
@@ -69,7 +69,7 @@ export class DevelopmentExecutionService {
         if(!isRootActor(actor)&&(!actor.actorRoles.includes('development_clerk')||!await policy.lockActiveRole(actor.actorId,'development_clerk')))digitalForbidden();
         await policy.assert(actor,'task',(input as ReopenDevelopmentMaterials).taskId,'execute');
       }
-      if(kind==='craft-rework'||kind==='craft-review-confirm'||kind==='craft-clerk-receipt'){
+      if(kind==='craft-rework'||kind==='craft-rework-batch'||kind==='craft-review-confirm'||kind==='craft-clerk-receipt'||kind==='craft-keep-price'){
         const role=kind==='craft-clerk-receipt'?'development_clerk':'sample_designer';
         if(!actor.actorRoles.includes(role)||!await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,role))digitalForbidden();
       }
@@ -85,6 +85,17 @@ export class DevelopmentExecutionService {
   private async fact(db:PoolClient,actor:TrustedActorContext,sourceId:string,taskId:string|null,kind:string,payload:unknown){const id=randomUUID();await db.query("INSERT INTO digital_development_execution_facts(fact_id,source_id,task_id,kind,payload,actor_id) VALUES($1,$2,$3,$4,$5,$6)",[id,sourceId,taskId,kind,JSON.stringify(payload),actor.actorId]);return id;}
   async startCraftRework(actor:TrustedActorContext,sourceId:string,input:StartDevelopmentCraftRework,key:string){
     return this.command(actor,sourceId,'craft-rework',key,input,db=>startIndependentCraftRework(db,this.database,actor,sourceId,input));
+  }
+  async startCraftReworkBatch(actor:TrustedActorContext,sourceId:string,input:StartDevelopmentCraftReworkBatch,key:string){
+    return this.command(actor,sourceId,'craft-rework-batch',key,input,async db=>{
+      const {samples,...common}=input;
+      const items=[];
+      for(const sample of samples)items.push(await startIndependentCraftRework(db,this.database,actor,sourceId,{...sample,...common,action:'start'}));
+      return {sourceId,items};
+    });
+  }
+  async keepCraftPrice(actor:TrustedActorContext,sourceId:string,reworkId:string,expectedVersion:number,key:string){
+    return this.command(actor,sourceId,'craft-keep-price',key,{reworkId,expectedVersion},db=>keepIndependentCraftPrice(db,actor,sourceId,reworkId,expectedVersion));
   }
   async confirmCraftSample(actor:TrustedActorContext,sourceId:string,input:ConfirmDevelopmentCraftSample,key:string){
     return this.command(actor,sourceId,'craft-review-confirm',key,input,async db=>{

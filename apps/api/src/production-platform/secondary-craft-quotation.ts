@@ -16,7 +16,7 @@ import {developmentDocumentRow} from './development-round-repository.js';
 import {prioritizeWithinRushGroups,projectDevelopmentRushResources} from './development-order-rush.js';
 import {assembleQuotation,inheritedCraftPriceOrigin,type AssembledQuotation} from './quotation-assembly.js';
 import {secondaryCraftDevelopmentBasis} from './secondary-craft-development-basis.js';
-import {activeCraftReworkPricing,inCraftRequote,matchesCraftReworkApproval} from './secondary-craft-rework-basis.js';
+import {activeCraftReworkPricing,inCraftRequote,matchesCraftReworkApproval,type CraftReworkPricing} from './secondary-craft-rework-basis.js';
 import {readInstructionCraftPriceLineage} from './secondary-craft-instruction-lineage.js';
 import {matchedBoardCraftApprovalBasis,matchedCraftApprovalRequirements} from './secondary-craft-board-lineage.js';
 import {developmentDocumentSnapshot} from './development-document-snapshot.js';
@@ -204,6 +204,15 @@ function inheritedCraftDetail(target:Target,decision:Revision,version:number,ver
   canEdit:maker&&!historical,canDecide:false};
 }
 
+function currentReworkQuotation(target:Target,active:CraftReworkPricing|undefined,row:Revision|undefined,maker:boolean,versions:number[]){
+ if(!inCraftRequote(active)||row?.craft_rework_id===active.rework_id)return null;
+ // The original decision remains available in history. It must not render
+ // as the currently approved price after the designer requests a new quote.
+ return {target:{rowId:target.rowId,scopeId:target.scopeId,label:target.label,round:target.round,stage:target.stage,sourceVersion:target.sourceVersion,
+  instructions:target.instructions,attachmentIds:target.attachmentIds,pricingUnit:target.pricingUnit},version:row?.revision??0,
+  state:'pending' as const,note:null,supplier:null,draft:null,canEdit:maker,canDecide:false,versions,historical:false};
+}
+
 export async function secondaryCraftDetail(db:PoolClient,actor:TrustedActorContext,quote:AssembledQuotation,roles:ReadonlySet<string>,rowId:string,
  query:{supplierSearch?:string|undefined;version?:number|undefined}={},designerHistory=false){
  if(!await secondaryCraftReady(db))conflict('联合报价流程尚未就绪');
@@ -223,6 +232,9 @@ export async function secondaryCraftDetail(db:PoolClient,actor:TrustedActorConte
  const inherited=original&&(maker||designerHistory||canReview(approver,actor.actorId,original))?original:undefined;
  const versions=[...new Set([...readable.map(row=>row.revision),...(inherited?[inherited.revision]:[])])].sort((left,right)=>right-left);
  if(query.version===undefined){
+  const work=target&&(maker||designerHistory)?(await activeCraftReworkPricing(db,quote.quote_id)).get(rowId):undefined;
+  const requested=target?currentReworkQuotation(target,work,history[0],Boolean(maker),versions):null;
+  if(requested)return requested;
   const localVersion=history[0]?.revision??0;
   if(target&&inherited&&!current(target,history[0]))return inheritedCraftDetail(target,inherited,localVersion,versions,Boolean(maker),false);
   const detail=target?detailFor(actor,roles,approver,target,history[0]):null;
@@ -291,12 +303,13 @@ export async function secondaryCraftDirectory(db:Pick<PoolClient,'query'>,actor:
   const revisions=await latest(db,quote.quote_id);
   const adopted=Object.keys(quote.price_sources).some(rowId=>inheritedCraftPriceOrigin(quote,rowId))
    ?(await approvedSecondaryCraftRows(db,quote,false)).inherited:null;
+  const reworks=await activeCraftReworkPricing(db,quote.quote_id);
   for(const target of await targets(db,quote)){
    const revision=revisions.get(target.rowId);
    const version=revision?.revision??0;
    const inherited=adopted?.get(target.rowId),maker=target.authorId===actor.actorId&&roles.has(target.role);
-   const item=maker&&inherited&&!current(target,revision)
-    ?inheritedCraftDetail(target,inherited,version,[],true,false):detailFor(actor,roles,approver,target,revision);
+   const item=(maker?currentReworkQuotation(target,reworks.get(target.rowId),revision,true,[]):null)??(maker&&inherited&&!current(target,revision)
+    ?inheritedCraftDetail(target,inherited,version,[],true,false):detailFor(actor,roles,approver,target,revision));
    if(!item)continue;
    const entry={resource,styleNo:quote.style_no,customerCode:quote.customer_code,
     ...(resource.kind==='order'?{formalPoNos:quote.formal_po_nos}:{}),rowId:target.rowId,label:target.label,round:target.round,stage:target.stage,

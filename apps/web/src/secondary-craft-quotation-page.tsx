@@ -118,7 +118,7 @@ function CraftDirectory({initial}:{initial:CraftDirectoryView}){
 function CraftDetail({resource,rowId,initialVersion,browse}:{resource:QuotationResource;rowId:string;initialVersion:string;browse:CraftDirectoryView}){
  const [version,setVersion]=useState(initialVersion),[blocked,setBlocked]=useState(false);
  const [metadata,setMetadata]=useState<SecondaryCraftDetail|null>(null);
- const [work,setWork]=useState<{sourceId:string;round:number;stepId:string}|null>(null);
+ const [work,setWork]=useState<{sourceId:string;round:number;stepId:string;taskId?:string}|null>(null);
  const [receipt,setReceipt]=useState<{original:SecondaryCraftDetail;item:SecondaryCraftDetail}|null>(null);
  useEffect(()=>setVersion(initialVersion),[initialVersion]);
  const path=`${pathFor(resource)}/secondary-craft/${rowId}`;
@@ -133,7 +133,8 @@ function CraftDetail({resource,rowId,initialVersion,browse}:{resource:QuotationR
  useEffect(()=>{if(visible){
   setMetadata(visible);
   if(!version)setWork(visible.display?.executionStepId&&visible.target.stage==='development'&&!visible.historical
-   ?{sourceId:visible.target.scopeId,round:visible.target.round,stepId:visible.display.executionStepId}:null);
+   ?{sourceId:visible.target.scopeId,round:visible.display.executionRound??visible.target.round,stepId:visible.display.executionStepId,
+    ...(visible.display.executionTaskId?{taskId:visible.display.executionTaskId}:{})}:null);
  }},[visible,version]);
  const stable=visible??metadata;
  const selectVersion=(next:string)=>{

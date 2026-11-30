@@ -238,11 +238,14 @@ function DesignerCurrentHandling({sourceId,round,tasks,existing,asOf,documentVer
  useEffect(()=>{
   if(!focus)return;
   const frame=requestAnimationFrame(()=>{
+   // Once the matching sample action renders it owns the deep-link focus.
+   // Progress and execution arrive independently and must not steal it back.
+   if(selected&&document.getElementById(`craft-sample-${selected}`))return;
    const row=document.getElementById(`designer-craft-review-${focus.taskId}`);
    row?.scrollIntoView({block:'nearest'});row?.focus({preventScroll:true});
   });
   return()=>cancelAnimationFrame(frame);
- },[focus?.taskId]);
+ },[focus?.taskId,selected]);
  return <section className="dx-production-panel designer-order-current" aria-label="当前待办理">
   <h2>当前待办理</h2>{existing}
   {facts.length>0&&<section aria-label="板房与工艺进度"><h3>板房与工艺进度</h3><ul>

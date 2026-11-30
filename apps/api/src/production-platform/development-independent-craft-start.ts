@@ -11,6 +11,8 @@ import {developmentDocumentRow} from './development-round-repository.js';
 import type {StartDevelopmentCraftRework} from '@dx-rework/contracts/digital-development-execution';
 import {craftHandoverForSample} from './development-craft-handover-repository.js';
 import {boardRevisionAvailable} from './development-board-revision-route.js';
+import {restoreOriginalCraftPrice} from './secondary-craft-rework-basis.js';
+import {notifyDevelopmentCraftRequote} from './special-craft-quotation-todos.js';
 
 const conflict=(message:string):never=>{throw new ApplicationError('DEVELOPMENT_CRAFT_REWORK_CONFLICT',message,409);};
 
@@ -76,5 +78,26 @@ export async function startIndependentCraftRework(db:PoolClient,database:Pool,ac
   ...(reviewAccess&&currentReview?{authorizingTaskId:currentReview.task_id}:{}),kind:original.craft_kind==='embroidery'?'development_embroidery':'development_printing',
   routeId:id,routeVersion:round,occurrence:history.next,craftAttempt:{reworkId:id,stepId:input.stepId,phase:'work'},assigneeId:worker});
  await db.query('UPDATE digital_development_craft_reworks SET task_id=$2,version=version+1 WHERE rework_id=$1',[id,task.taskId]);
+ if(input.priceChoice==='requote')await notifyDevelopmentCraftRequote(db,quote,selected,id,now);
  return {sourceId,reworkId:id,stepId:input.stepId,taskId:task.taskId,version:2};
+}
+
+export async function keepIndependentCraftPrice(db:PoolClient,actor:TrustedActorContext,sourceId:string,reworkId:string,expectedVersion:number){
+ if(!await boardRevisionAvailable(db))return conflict('独立工艺重做尚未启用');
+ const policy=new DigitalProductionAccessPolicy(db);
+ if(!actor.actorRoles.includes('sample_designer')||!await policy.lockActiveRole(actor.actorId,'sample_designer'))return digitalForbidden();
+ const saved=(await db.query<{original_decision_id:string;quote_id:string;quote_row_id:string;created_by:string;designer_id:string;step_id:string}>(`SELECT
+   r.original_decision_id,r.quote_id,r.quote_row_id,r.created_by,s.created_by AS designer_id,r.step_id
+  FROM digital_development_craft_reworks r JOIN digital_production_sources s USING(source_id)
+  WHERE r.source_id=$1 AND r.rework_id=$2 AND r.closed_at IS NULL FOR UPDATE OF r`,[sourceId,reworkId])).rows[0];
+ if(!saved||actor.actorId!==saved.designer_id&&actor.actorId!==saved.created_by)return digitalForbidden();
+ const quote=(await db.query<AssembledQuotation>('SELECT * FROM digital_quotation_documents WHERE quote_id=$1 AND source_id=$2 FOR UPDATE',[saved.quote_id,sourceId])).rows[0];
+ if(!quote)return conflict('原批准价已不能核对');
+ const version=await restoreOriginalCraftPrice(db,{sourceId,reworkId,expectedVersion,actorId:actor.actorId,decisionId:saved.original_decision_id});
+ if(!version)return conflict('本道报价版本已变或报价仍在审批，不能沿用原价');
+ // The rollback also undoes restoration if the original supplier, author or
+ // approved scope is no longer valid now. The earlier saved price isn't proof.
+ const current=(await approvedSecondaryCraftRows(db,quote,true)).confirmed.get(saved.quote_row_id);
+ if(current?.decisionId!==saved.original_decision_id)return conflict('原工艺批准或加工厂已经失效，不能沿用原价');
+ return {sourceId,reworkId,stepId:saved.step_id,version};
 }

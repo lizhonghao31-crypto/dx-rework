@@ -42,14 +42,14 @@ export async function readCraftHandling(db:PoolClient,actor:TrustedActorContext,
  const scope=new Map(tasks.filter(task=>task.sourceId===sourceId).map(task=>[task.taskId,task]));
  const {rows}=await db.query<{fact_id:string;work_task_id:string;step_id:string;kind:string;photo_ids:string[];
   review_task_id:string|null;receipt_task_id:string|null;handover_id:string|null;recorded_at:Date;received:boolean;returned:boolean;
-  rework_started:boolean;craft_label:string|null;live_attempt:boolean}>(`SELECT DISTINCT ON (p.step_id)
+  rework_started:boolean;craft_label:string|null;live_attempt:boolean;restore_id:string|null;restore_version:number|null}>(`SELECT DISTINCT ON (p.step_id)
    f.fact_id,f.task_id AS work_task_id,p.step_id,w.node_key AS kind,
    coalesce(f.payload->'attachmentIds','[]'::jsonb) AS photo_ids,review.task_id AS review_task_id,
    handed.task_id AS receipt_task_id,handed.fact_id AS handover_id,coalesce(received.recorded_at,handed.recorded_at,f.recorded_at) AS recorded_at,
    received.fact_id IS NOT NULL AS received,returned.fact_id IS NOT NULL AS returned,
    EXISTS(SELECT 1 FROM digital_development_craft_reworks new_attempt WHERE new_attempt.source_id=f.source_id AND new_attempt.original_sample_fact_id=f.fact_id) AS rework_started,
    EXISTS(SELECT 1 FROM digital_development_craft_reworks attempt WHERE attempt.source_id=f.source_id AND attempt.rework_id=p.route_ref AND attempt.closed_at IS NULL) AS live_attempt,
-   to_jsonb(c)->'special_craft'->'definition'->>'name' AS craft_label
+   to_jsonb(c)->'special_craft'->'definition'->>'name' AS craft_label,restorable.rework_id AS restore_id,restorable.version AS restore_version
    FROM digital_development_route_facts f JOIN digital_production_tasks w ON w.task_id=f.task_id AND w.state='completed'
    JOIN digital_timeline_task_positions p ON p.task_id=w.task_id AND p.phase='work' AND p.step_id IS NOT NULL
    JOIN digital_timeline_craft_steps c ON c.step_id=p.step_id AND c.source_id=f.source_id
@@ -64,6 +64,11 @@ export async function readCraftHandling(db:PoolClient,actor:TrustedActorContext,
       AND received.kind='工艺文员实收' AND received.payload->>'handoverFactId'=handed.fact_id::text
    LEFT JOIN digital_development_route_facts returned ON returned.task_id=handed.task_id AND returned.source_id=f.source_id
       AND returned.kind='工艺接收前退回' AND returned.payload->>'handoverFactId'=handed.fact_id::text
+   LEFT JOIN LATERAL(SELECT r.rework_id,r.version FROM digital_development_craft_reworks r WHERE r.source_id=f.source_id
+     AND r.original_sample_fact_id=f.fact_id AND r.step_id=p.step_id AND r.closed_at IS NULL AND r.price_choice='requote'
+     AND r.price_restored_at IS NULL AND NOT EXISTS(SELECT 1 FROM digital_secondary_craft_quote_revisions price
+      LEFT JOIN digital_secondary_craft_quote_decisions d USING(quote_id,row_id,revision)
+      WHERE price.craft_rework_id=r.rework_id AND price.submitted AND (d.decision IS NULL OR d.decision='approved')) LIMIT 1) restorable ON true
    WHERE f.source_id=$1 AND f.kind='工艺完成' ORDER BY p.step_id,f.sequence DESC`,[sourceId]);
  return rows.flatMap(row=>{
   const review=row.review_task_id?scope.get(row.review_task_id):undefined,work=scope.get(row.work_task_id);
@@ -81,6 +86,7 @@ export async function readCraftHandling(db:PoolClient,actor:TrustedActorContext,
    state,occurredAt:row.recorded_at.toISOString(),recipientName:(receipt?.assigneeName??review?.assigneeName)??null,
    photoIds:row.photo_ids,canConfirm:reviewOwner&&reviewState,canReturn:reviewOwner&&(reviewState||active),
    canStart:Boolean(design&&ownerCanEdit&&!returned&&!row.live_attempt&&review?.state==='completed'&&(row.received||!row.handover_id)),
-   canReceive:clerkOwner&&active&&receipt?.state==='ready'}];
+   canReceive:clerkOwner&&active&&receipt?.state==='ready',
+   ...(design&&(ownerCanEdit||reviewOwner)&&row.restore_id&&row.restore_version?{keepPrice:{reworkId:row.restore_id,version:row.restore_version}}:{})}];
  });
 }

@@ -54,7 +54,8 @@ export const SecondaryCraftDetailSchema=z.object({target,version:expectedVersion
  draft:storedDraft.nullable(),supplier:supplier.nullable(),canEdit:z.boolean(),canDecide:z.boolean(),
  versions:z.array(decisionVersion),historical:z.boolean(),
  display:z.object({orderNumber:z.string(),customerCode:z.string().nullable(),styleImage:QuotationStyleImageSchema.nullable(),
-  positioning:SecondaryCraftPositioningSchema.nullable().optional(),craftFiles:z.array(SecondaryCraftEvidenceFileSchema).optional(),executionStepId:z.uuid().optional()}).optional()});
+  positioning:SecondaryCraftPositioningSchema.nullable().optional(),craftFiles:z.array(SecondaryCraftEvidenceFileSchema).optional(),executionStepId:z.uuid().optional(),
+  executionRound:decisionVersion.optional(),executionTaskId:z.uuid().optional()}).optional()});
 export const SecondaryCraftReceiptSchema=SecondaryCraftDetailSchema.extend({
  receipt:z.object({action:z.enum(['draft','submit','decision']),appliedVersion:decisionVersion}),
 });

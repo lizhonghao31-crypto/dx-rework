@@ -1,5 +1,5 @@
 import {DevelopmentExternalPatternSchema,ReopenDevelopmentMaterialsSchema,SaveMaterialVerificationSchema} from "@dx-rework/contracts/digital-development-execution";
-import {ConfirmDevelopmentCraftSampleSchema,ReceiveDevelopmentCraftSampleSchema,StartDevelopmentCraftReworkSchema} from '@dx-rework/contracts/digital-development-execution';
+import {ConfirmDevelopmentCraftSampleSchema,KeepDevelopmentCraftPriceSchema,ReceiveDevelopmentCraftSampleSchema,StartDevelopmentCraftReworkBatchSchema,StartDevelopmentCraftReworkSchema} from '@dx-rework/contracts/digital-development-execution';
 import type {FastifyInstance,FastifyRequest} from "fastify";
 import {z} from "zod";
 import {DevelopmentArrangementSchema,DevelopmentExecutionTransferSchema} from "@dx-rework/contracts/development-arrangement";
@@ -54,7 +54,11 @@ export function registerDevelopmentExecutionRoutes(app:FastifyInstance,dependenc
   app.post(`${base}/complete`,async request=>service.complete(await actor(request),id(request),parse(DevelopmentWorkSchema,request.body),key(request)));
   app.post(`${base}/send-washing`,async request=>{const input=parse(z.object({taskId:z.string().uuid(),note:z.string().trim().max(2000)}).strict(),request.body);return service.sendWashing(await actor(request),id(request),input.taskId,input.note,key(request));});
   app.post(`${base}/route`,async request=>service.route(await actor(request),id(request),parse(DevelopmentRouteActionSchema,request.body),key(request)));
-  app.post(`${base}/craft-reworks`,async request=>service.startCraftRework(await actor(request),id(request),parse(StartDevelopmentCraftReworkSchema,request.body),key(request)));
+  app.post(`${base}/craft-reworks`,async request=>{
+    const input=parse(z.union([StartDevelopmentCraftReworkSchema,StartDevelopmentCraftReworkBatchSchema]),request.body),trusted=await actor(request);
+    return 'samples' in input?service.startCraftReworkBatch(trusted,id(request),input,key(request)):service.startCraftRework(trusted,id(request),input,key(request));
+  });
+  app.post(`${base}/craft-reworks/:reworkId/keep-price`,async request=>service.keepCraftPrice(await actor(request),id(request),id(request,'reworkId'),parse(KeepDevelopmentCraftPriceSchema,request.body).expectedVersion,key(request)));
   app.post(`${base}/craft-samples/confirm`,async request=>service.confirmCraftSample(await actor(request),id(request),parse(ConfirmDevelopmentCraftSampleSchema,request.body),key(request)));
   app.post(`${base}/craft-samples/receive`,async request=>service.receiveCraftReworkSample(await actor(request),id(request),parse(ReceiveDevelopmentCraftSampleSchema,request.body),key(request)));
   app.get(`${base}/craft-samples/:sampleId/photos/:attachmentId`,async(request,reply)=>{

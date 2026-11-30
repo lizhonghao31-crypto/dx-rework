@@ -19,6 +19,8 @@ import {businessAnchorFixture} from '../helpers/business-anchor-fixture.js';
 import {approveFixtureCraftPrice,bindFixtureCraftApprover,submitFixtureCraftPrice} from '../helpers/secondary-craft-approval-fixture.js';
 import {inheritedCraftPriceOrigin} from '../../apps/api/src/production-platform/quotation-assembly.js';
 import {exerciseDevelopmentSlaNative} from '../helpers/development-sla-native-fixture.js';
+import {taskResult} from '../helpers/development-task-result-fixture.js';
+import {publishedTechnicalFixture} from '../helpers/development-technical-fixture.js';
 import {SpecialCraftLibraryService} from '../../apps/api/src/production-platform/special-craft-library.js';
 import {configureTimelineAdoption} from '../../apps/api/src/production-platform/fixed-timeline-mode.js';
 import {FixedTimelineAdoptionRepository} from '../../apps/api/src/production-platform/fixed-timeline-adoptions.js';
@@ -33,11 +35,132 @@ import type {AssembledQuotation} from '../../apps/api/src/production-platform/qu
 import {TodoProjectionService} from '../../apps/api/src/todos/projection-service.js';
 import {TodoService} from '../../apps/api/src/todos/service.js';
 import type {CraftStepChoice} from '@dx-rework/contracts/digital-craft';
+import type {TrustedActorContext} from '../../apps/api/src/tools/repositories.js';
 const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATABASE_URL;
 (url?describe.sequential:describe.skip)('special crafts through original development commands',()=>{
  let f:Awaited<ReturnType<typeof businessAnchorFixture>>;
  beforeAll(async()=>{f=await businessAnchorFixture(url!);configureTimelineAdoption(f.db,'fixed_v2');});
  afterAll(async()=>{if(f){configureTimelineAdoption(f.db,'legacy');await f.dispose();}});
+ it.each(['board first','craft first'] as const)('keeps separate signed craft samples, receipts and independent requotes on the original native route (%s)',async(order)=>{
+  const clerk=f.people['development-clerk']!;
+  const authorized=async(actor:TrustedActorContext)=>({...actor,authorizationCapabilities:(await f.db.query<{capability:string}>(
+   'SELECT DISTINCT c.capability FROM user_role_assignments a JOIN role_capabilities c USING(role_code) WHERE a.user_id=$1 AND a.revoked_at IS NULL',
+   [actor.actorId])).rows.map(row=>row.capability)});
+  const [designer,worker]=await Promise.all([authorized(f.people['sample-designer']!),authorized(f.people['pattern-room-worker']!)]);
+  const todos=new TodoProjectionService(new TodoService(f.db)),native=new PatternRoomOrderService(f.db,todos,{ordersEnabled:true});
+  const execution=new DevelopmentExecutionService(f.db,true,native),quotes=new DigitalQuotationService(f.db,true),notices=new DigitalProductionNotificationService(f.db);
+  const approver=await bindFixtureCraftApprover(f),standard={minutes:60,calendar:'continuous' as const,reminder:{enabled:false,percent:70}};
+  const craft=await new SpecialCraftLibraryService(f.db).save(f.root,{id:null,expectedVersion:0,definition:{name:'TEST 实样烫钻',enabled:true,development:standard,bulk:standard}},randomUUID());
+  const receipts:string[]=[];
+  const original=await exerciseDevelopmentSlaNative(f.db,todos,f.root,worker.actorId,undefined,[['特殊工艺','免洗']],{
+   fixedCraftSteps:[{craftKind:'embroidery',sequence:1},{craftKind:'special',sequence:2,specialCraft:craft}],automaticQuotation:true,quotationAuthor:designer,currentWorkbenchSheet:true,
+   async submitRoute({sourceId,kind,task,submitOriginal}){
+    const resource={kind:'source' as const,id:sourceId};
+    if(kind==='development_printing'||kind==='development_embroidery'){
+     const current=await quotes.read(worker,resource),row=current.rows.find(item=>kind==='development_embroidery'?item.name==='绣花':item.name==='TEST 实样烫钻')!;
+     await expect(submitOriginal()).rejects.toMatchObject({statusCode:409});
+     await approveFixtureCraftPrice(quotes,worker,approver,resource,row.rowId,kind==='development_embroidery'?'2':'3');
+    }
+    if(kind!=='development_craft_confirmation')return submitOriginal();
+    const state=await execution.read(designer,sourceId),sample=state.craftHandling?.find(item=>item.reviewTaskId===task.taskId)!;
+    expect(sample.canConfirm).toBe(true);expect(sample.canReturn).toBe(true);
+    await expect(submitOriginal()).rejects.toMatchObject({statusCode:409});
+    const reviewKey=randomUUID(),review={taskId:task.taskId,stepId:sample.stepId,sampleFactId:sample.sampleFactId,expectedDocumentVersion:state.sheet.version};
+    const sent=await execution.confirmCraftSample(designer,sourceId,review,reviewKey);
+    expect(await execution.confirmCraftSample(designer,sourceId,review,reviewKey)).toEqual(sent);
+    const waiting=await execution.read(clerk,sourceId),handover=waiting.craftHandling?.find(item=>item.sampleFactId===sample.sampleFactId)!;
+    expect(handover).toMatchObject({state:'handover',canReceive:true,reviewTaskId:task.taskId});
+    expect(waiting.tasks.filter(item=>item.taskKind==='development_craft_dispatch')).toHaveLength(receipts.length+1);
+    expect(waiting.tasks.some(item=>item.taskKind==='development_sewing')).toBe(false);
+    const receipt={taskId:handover.receiptTaskId!,handoverFactId:handover.handoverFactId!,stepId:handover.stepId,sampleFactId:handover.sampleFactId,note:'TEST 本道实物已收'};
+    await expect(execution.receiveCraftReworkSample(designer,sourceId,receipt,randomUUID())).rejects.toMatchObject({statusCode:403});
+    const receiptKey=randomUUID(),posted=await execution.receiveCraftReworkSample(clerk,sourceId,receipt,receiptKey);
+    expect(await execution.receiveCraftReworkSample(clerk,sourceId,receipt,receiptKey)).toEqual(posted);
+    receipts.push(handover.sampleFactId);
+    return sent;
+   },
+  });
+  const sourceId=original[0]!.sourceId,resource={kind:'source' as const,id:sourceId};
+  expect(new Set(receipts).size).toBe(2);
+  const old=await execution.read(designer,sourceId),samples=old.craftHandling??[];
+  expect(samples).toHaveLength(2);
+  const stones=samples.find(item=>item.label==='TEST 实样烫钻')!;
+  expect(stones).toMatchObject({state:'received',canStart:true,canReturn:false});
+  const originalQuote=await quotes.read(worker,resource),ink=originalQuote.rows.find(item=>item.name==='绣花')!;
+  const originalInk=await quotes.readSecondaryCraft(worker,resource,ink.rowId);
+  const board=async()=>{
+   const text='TEST 客户只改此次板房纸样与尺寸';
+   const comment=await execution.technicalEvidenceService().recordComment(designer,sourceId,{roundNumber:1,scopeRef:'整款',
+    expectedVersion:0,isFinal:false,decision:'changes_required',text,evidenceRefs:[],
+    evidenceNote:'TEST 独立板房复版',occurredAt:null},randomUUID());
+   const price=(await f.db.query('SELECT price_id,version FROM pattern_room_prices WHERE kind=\'category\' AND enabled ORDER BY price_id LIMIT 1')).rows[0]!;
+   const before=await f.db.query(`SELECT rework_id,task_id FROM digital_development_craft_reworks WHERE source_id=$1 ORDER BY rework_id`,[sourceId]);
+   const rounds=new DevelopmentRoundService(f.db,true,native);
+   const current=await execution.read(designer,sourceId),result=await rounds.publish(designer,sourceId,{expectedDraftVersion:0,
+    basedOnRound:1,publishCurrent:true,expectedBasisVersion:current.sheet.version,patternOrder:{categoryId:price.price_id,priceVersion:price.version},
+    revision:{basedOnRound:1,origin:'客户新增要求',customerComment:text,internalProblem:'',explanation:'TEST 独立重做全部板房三步',
+     categories:['尺寸'],affectedNodes:['纸样'],outputKind:'整件样板',document:current.sheet.document!,
+     customerCommentRef:{sourceId,roundNumber:1,scopeRef:'整款',commentId:comment.commentId,version:comment.version}}},randomUUID());
+   expect(result).toMatchObject({status:'published',roundNumber:1});
+   expect(result.sourceId).not.toBe(sourceId);
+   expect((await f.db.query('SELECT parent_source_id,affected_nodes,board_only FROM digital_development_revision_sources WHERE source_id=$1',[result.sourceId])).rows)
+    .toEqual([{parent_source_id:sourceId,affected_nodes:['纸样','裁板','车板'],board_only:true}]);
+   const boardId=result.sourceId,read=()=>execution.read(f.root,boardId),state=await read(),materials=state.sheet.document!.materials;
+   const checks=materials.map(item=>({materialId:item.materialId,physical:true,quantity:true,color:true,specification:true}));
+   const verification=(await execution.read(clerk,boardId)).materialVerification!,intake=state.tasks.find(task=>task.taskKind==='development_materials')!;
+   await execution.saveMaterials(clerk,boardId,{taskId:intake.taskId,expectedDocumentVersion:verification.documentVersion,expectedVersion:verification.version,
+    note:'TEST 板房本轮实物核配',result:'通过',entries:checks.map(item=>({...item,usage:'use',note:'',confirmedWith:''}))},randomUUID());
+   await execution.check(clerk,boardId,{taskId:intake.taskId,expectedVerificationVersion:verification.version+1,result:'通过',note:'TEST 板房材料齐备',items:checks},randomUUID());
+   await execution.arrange(clerk,boardId,await arrangementInput(f.db,execution,clerk,boardId,worker.actorId),randomUUID());
+   const pattern=(await read()).tasks.find(task=>task.taskKind==='development_pattern')!;
+   const artifact=await publishedTechnicalFixture(f.db,f.root,boardId,state.sheet.document!,state.sheet.version,worker.actorId);
+   await execution.complete(f.root,boardId,{taskId:pattern.taskId,note:'TEST 新轮纸样',attachmentIds:[],
+    artifactRef:{id:artifact.artifactSetId,version:artifact.version,scopeRef:'整款'}},randomUUID());
+   const cutting=(await read()).tasks.find(task=>task.taskKind==='development_cutting')!;
+   await execution.complete(f.root,boardId,{taskId:cutting.taskId,note:'TEST 新轮裁板',attachmentIds:[]},randomUUID());
+   const sewing=(await read()).tasks.find(task=>task.taskKind==='development_sewing')!;
+   const sewingPhoto=await taskResult(f.db,execution,worker,boardId,sewing.taskId,'车板成果');
+   await execution.route(worker,boardId,{taskId:sewing.taskId,result:'通过',note:'TEST 新轮车板完成',craftExecution:null,nextAssigneeId:null,
+    sentDate:null,trackingNo:null,attachmentIds:[sewingPhoto]},randomUUID());
+   const tasks=(await read()).tasks;
+   expect(tasks.filter(task=>[pattern.taskId,cutting.taskId,sewing.taskId].includes(task.taskId)).map(task=>task.state)).toEqual(['completed','completed','completed']);
+   expect(tasks.filter(task=>/^development_(craft|printing|embroidery)/.test(task.taskKind))).toHaveLength(0);
+   expect((await f.db.query(`SELECT rework_id,task_id FROM digital_development_craft_reworks WHERE source_id=ANY($1) ORDER BY rework_id`,[[sourceId,boardId]])).rows).toEqual(before.rows);
+   expect((await quotes.readSecondaryCraft(worker,resource,ink.rowId)).draft).toEqual(originalInk.draft);
+  };
+  if(order==='board first')await board();
+  const requestKey=randomUUID(),rework={stepId:stones.stepId,sampleFactId:stones.sampleFactId,expectedDocumentVersion:old.sheet.version,
+   action:'start' as const,problem:'TEST 仅本道加钻需要报价',priceChoice:'requote' as const};
+  const saved=await execution.startCraftRework(designer,sourceId,rework,requestKey) as {taskId:string;reworkId:string};
+  expect(await execution.startCraftRework(designer,sourceId,rework,requestKey)).toEqual(saved);
+  const updated=await execution.read(f.root,sourceId),work=updated.tasks.find(item=>item.taskId===saved.taskId)!;
+  expect(work).toMatchObject({state:'ready',stepRef:stones.stepId});
+  expect(updated.sheet.roundNumber).toBe(old.sheet.roundNumber);
+  expect(updated.tasks.filter(item=>item.taskKind==='development_sewing').map(task=>task.taskId)).toEqual(old.tasks.filter(item=>item.taskKind==='development_sewing').map(task=>task.taskId));
+  expect((await notices.todos(worker)).filter(item=>item.todoId===saved.reworkId)).toHaveLength(1);
+  if(order==='craft first'){
+   await board();
+   expect((await execution.read(worker,sourceId)).tasks.find(item=>item.taskId===saved.taskId)).toMatchObject({state:'ready',canExecute:true});
+   expect((await notices.todos(worker)).filter(item=>item.todoId===saved.reworkId)).toHaveLength(1);
+  }
+  const candidate=(await quotes.read(worker,resource)).rows.find(item=>item.name==='TEST 实样烫钻')!;
+  expect(await quotes.readSecondaryCraft(worker,resource,candidate.rowId)).toMatchObject({state:'pending',canEdit:true});
+  const photo=await taskResult(f.db,execution,worker,sourceId,work.taskId,'工艺回样照片');
+  const finish={taskId:work.taskId,result:'通过' as const,note:'TEST 本道实样已做完',craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null,attachmentIds:[photo]};
+  await expect(execution.route(worker,sourceId,finish,randomUUID())).rejects.toMatchObject({statusCode:409});
+  await approveFixtureCraftPrice(quotes,worker,approver,resource,candidate.rowId,'4');
+  expect((await notices.todos(worker)).filter(item=>item.todoId===saved.reworkId)).toHaveLength(0);
+  expect(await execution.route(worker,sourceId,finish,randomUUID())).toMatchObject({taskId:work.taskId,receiverName:expect.any(String)});
+  const open=await execution.read(designer,sourceId),sample=open.craftHandling?.find(item=>item.workTaskId===work.taskId)!;
+  expect(sample).toMatchObject({stepId:stones.stepId,state:'review',photoIds:[photo],canConfirm:true});
+  expect((await notices.todos(designer)).find(item=>item.todoId===sample.reviewTaskId)?.route).toMatchObject({routeName:'digital_development',entityId:sourceId,craftReviewStepId:stones.stepId});
+  const sent=await execution.confirmCraftSample(designer,sourceId,{taskId:sample.reviewTaskId!,stepId:sample.stepId,
+   sampleFactId:sample.sampleFactId,expectedDocumentVersion:open.sheet.version},randomUUID());
+  const handover=(await execution.read(clerk,sourceId)).craftHandling?.find(item=>item.receiptTaskId===sent.receiptTaskId)!;
+  await execution.receiveCraftReworkSample(clerk,sourceId,{taskId:sent.receiptTaskId,stepId:sample.stepId,sampleFactId:sample.sampleFactId,
+   handoverFactId:handover.handoverFactId!,note:'TEST 重做后的烫钻已实际接收'},randomUUID());
+  expect((await execution.read(designer,sourceId)).craftHandling?.find(item=>item.sampleFactId===sample.sampleFactId)?.state).toBe('received');
+ },90000);
  it('assigns and completes multiple distinct special tasks through dispatch, work and return confirmation',async()=>{
   const library=new SpecialCraftLibraryService(f.db),steps:CraftStepChoice[]=[];
   for(const [index,name]of ['TEST 激光','TEST 烫钻'].entries()){
