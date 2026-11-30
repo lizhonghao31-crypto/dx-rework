@@ -398,25 +398,6 @@ check('keeps an approved external wash quote and its exact positioning file whil
    [quote.quoteId,row.rowId])).rows[0];
   const originalDecision=await decision(),historical=await read(design.page.request,1);
 
-  // Advance the same source's immutable design evidence in the isolated fixture.
-  // The historical approval and its actual write-path permissions remain intact.
-  const next=await f.image(designer),document=DevelopmentDocumentSchema.parse({...original.document,
-   files:[...original.document!.files,{attachmentId:next,kind:'工艺开发板'}],
-   craftRequirements:[requirement('printing',[other]),requirement('外洗',[next])]});
-  const snapshotId=key(),auditId=key(),nextVersion=original.version+1,reason='TEST 生效的外洗定位图换版';
-  const changes=[{field:'files',before:old,after:next}],dbClient=await db.connect();
-  try{
-   await dbClient.query('BEGIN');
-   await forms.bindFiles(dbClient,designer,source.sourceId,document);
-   await dbClient.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,before_state,after_state)
-    VALUES($1,$2,$3,'development_designer_correction','digital_development',$4,$5,$6)`,
-    [auditId,designer.requestId,designer.actorId,source.sourceId,JSON.stringify({version:original.version}),JSON.stringify({version:nextVersion,round:1,reason,changes})]);
-   await dbClient.query(`INSERT INTO digital_development_amendments(amendment_id,source_id,round_number,document_version,base_document_version,
-    amendment_kind,correction_event_id,document,reason,changes,published_by)
-    VALUES($1,$2,1,$3,$4,'designer_correction',$5,$6,$7,$8,$9)`,
-    [snapshotId,source.sourceId,nextVersion,original.version,auditId,JSON.stringify(document),reason,JSON.stringify(changes),designer.actorId]);
-   await dbClient.query('COMMIT');
-  }catch(error){await dbClient.query('ROLLBACK');throw error;}finally{dbClient.release();}
   expect(await read(tab.page.request)).toMatchObject({version:1,state:'approved',canEdit:true,display:{positioning:{documentVersion:original.version,files:[{attachmentId:old},{attachmentId:pdf}]}}});
   await tab.page.goto(detailUrl);
   const quoteInfo=tab.page.getByRole('region',{name:'报价信息'});
@@ -443,7 +424,7 @@ check('keeps an approved external wash quote and its exact positioning file whil
   const [saved]=await Promise.all([tab.page.waitForResponse(response=>response.url()===api+'/draft'),
    quoteInfo.getByRole('button',{name:'保存工艺报价草稿'}).click()]);
   expect(saved.status(),await saved.text()).toBe(200);
-  expect(await saved.json()).toMatchObject({version:2,state:'draft',display:{positioning:{documentVersion:nextVersion,files:[{attachmentId:next}]}}});
+  expect(await saved.json()).toMatchObject({version:2,state:'draft',display:{positioning:{documentVersion:original.version,files:[{attachmentId:old},{attachmentId:pdf}]}}});
   const [submitted]=await Promise.all([tab.page.waitForResponse(response=>response.url()===api+'/submit'),
    quoteInfo.getByRole('button',{name:'提交工艺报价审批'}).click()]);
   expect(submitted.status(),await submitted.text()).toBe(200);
@@ -455,11 +436,43 @@ check('keeps an approved external wash quote and its exact positioning file whil
   expect(await oldImage.getAttribute('src')).toContain(old);
   expect(await decision()).toEqual(originalDecision);
   expect(await read(design.page.request,1)).toEqual({...historical,versions:[3,1]});
-  expect((await tab.page.request.get(at(next,nextVersion,1),{maxRedirects:0})).status()).toBe(404);
   await design.page.goto(detailUrl+'&version=1');
   await design.page.getByText('3.8 元 / 件',{exact:true}).waitFor();
   expect(await design.page.getByRole('textbox',{name:'工艺单价'}).count()).toBe(0);
   expect(await design.page.getByText('当前工艺报价 · 开新版',{exact:true}).count()).toBe(0);
+  // The next design evidence comes from the signed original revision workflow,
+  // not from cosmetic designer correction or direct writes to publication facts.
+  const next=await f.image(designer),nextDocument=DevelopmentDocumentSchema.parse({...original.document,
+   files:[...original.document!.files,{attachmentId:next,kind:'工艺开发板'}],
+   craftRequirements:[requirement('printing',[other]),requirement('外洗',[next])]});
+  const nextRevision={basedOnRound:1,document:nextDocument,origin:'内部发现',customerComment:'',
+   internalProblem:'TEST 本轮外洗定位调整',explanation:'TEST 原款复版',categories:['洗水'],affectedNodes:['纸样','洗水'],outputKind:'整件样板'};
+  const savedRound=await design.page.request.put(designPath+'/round-draft',{headers:{'idempotency-key':key()},
+   data:{expectedDraftVersion:0,revision:nextRevision}});
+  expect(savedRound.status(),await savedRound.text()).toBe(200);
+  expect((await tab.page.request.get(at(next,original.version),{maxRedirects:0})).status()).toBe(404);
+  expect((await read(tab.page.request)).display.positioning.files.map((file:{attachmentId:string})=>file.attachmentId)).toEqual([old,pdf]);
+  const publishedRound=await design.page.request.post(designPath+'/round-publish',{headers:{'idempotency-key':key()},
+   data:{expectedDraftVersion:(await savedRound.json()).draftVersion,basedOnRound:1}});
+  expect(publishedRound.status(),await publishedRound.text()).toBe(200);
+  expect(await publishedRound.json()).toMatchObject({sourceId:source.sourceId,roundNumber:2});
+  const publishedDesign=await forms.read(designer,source.sourceId);
+  const nextVersion=publishedDesign.version;
+  expect(publishedDesign).toMatchObject({roundNumber:2,status:'published'});
+  const secondQuote=await quotes.readSnapshot(designer,resource);
+  expect(secondQuote.quoteId).toBe(quote.quoteId);
+  expect(secondQuote.rows.find(item=>item.name==='外洗')?.rowId).toBe(row.rowId);
+  const activeCraft=secondQuote.assignments.find(value=>value.rowId===row.rowId);
+  if(activeCraft?.priceAssigneeId!==maker.actorId)await quotes.save(designer,resource,{expectedVersion:secondQuote.version,document:secondQuote.document!,
+   assignments:secondQuote.assignments.map(value=>value.rowId===row.rowId?{...value,priceAssigneeId:maker.actorId}:value)},key());
+  expect(await read(tab.page.request)).toMatchObject({state:'pending',canEdit:true,display:{positioning:{
+   documentVersion:nextVersion,round:2,files:[{attachmentId:next}],
+  }}});
+  expect((await tab.page.request.get(at(next,nextVersion),{maxRedirects:0})).status()).toBe(302);
+  expect((await tab.page.request.get(at(old,nextVersion),{maxRedirects:0})).status()).toBe(404);
+  expect((await tab.page.request.get(at(next,nextVersion,1),{maxRedirects:0})).status()).toBe(404);
+  expect(await read(design.page.request,1)).toEqual({...historical,versions:[3,1]});
+  expect(await decision()).toEqual(originalDecision);
   await tab.page.route(`**/positioning-file/${old}?*`,route=>route.fulfill({status:503}));
   await tab.page.reload();
   const failedPreview=tab.page.getByText('二次工艺定位图 1预览不可用。',{exact:false});
