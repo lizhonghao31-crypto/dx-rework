@@ -18,6 +18,7 @@ import {secondaryCraftDevelopmentBasis} from './secondary-craft-development-basi
 import {activeCraftReworkPricing,inCraftRequote,matchesCraftReworkApproval} from './secondary-craft-rework-basis.js';
 import {readInstructionCraftPriceLineage} from './secondary-craft-instruction-lineage.js';
 import {matchedBoardCraftApprovalBasis} from './secondary-craft-board-lineage.js';
+import {developmentDocumentSnapshot} from './development-document-snapshot.js';
 import {lockSecondaryCraftApprover,readSecondaryCraftApprover,readSecondaryCraftRoot} from './secondary-craft-approval-authority.js';
 import {lockSecondaryCraftSupplier,readSecondaryCraftSupplierOptions} from './secondary-craft-suppliers.js';
 
@@ -157,12 +158,16 @@ async function latest(db:Pick<PoolClient,'query'>,quoteId:string){
 
 async function adoptedDecisions(db:Pick<PoolClient,'query'>,quote:AssembledQuotation){
  const selected=Object.entries(quote.price_sources).flatMap(([row,price])=>price.secondaryCraftDecisionId
-  ?[{row,origin:price.craftPriceOrigin?.rowId??row,quote:price.craftPriceOrigin?.kind==='board'?price.craftPriceOrigin.quoteId:quote.quote_id,decision:price.secondaryCraftDecisionId}]:[]);
- if(!selected.length)return new Map<string,Revision>();
- const {rows}=await db.query<Revision&{target_row:string}>(`SELECT chosen.target_row,${revisionFields}
+  ?[{row,origin:price.craftPriceOrigin?.rowId??row,quote:price.craftPriceOrigin?.quoteId??quote.quote_id,decision:price.secondaryCraftDecisionId}]:[]);
+ type Adopted=Revision&{target_row:string;target_latest_revision:number|null;target_latest_round:number|null;target_latest_scope:string|null;target_latest_stage:Target['stage']|null};
+ if(!selected.length)return new Map<string,Adopted>();
+ const {rows}=await db.query<Adopted>(`SELECT chosen.target_row,latest.revision AS target_latest_revision,latest.round_number AS target_latest_round,
+  latest.scope_id AS target_latest_scope,latest.stage AS target_latest_stage,${revisionFields}
   JOIN unnest($1::uuid[],$2::uuid[],$3::uuid[],$4::uuid[]) AS chosen(target_row,original_row,decision_id,quote_id)
     ON chosen.original_row=r.row_id AND chosen.decision_id=d.decision_id AND chosen.quote_id=r.quote_id
-  WHERE d.decision='approved'`,[selected.map(x=>x.row),selected.map(x=>x.origin),selected.map(x=>x.decision),selected.map(x=>x.quote)]);
+  LEFT JOIN LATERAL (SELECT v.revision,v.round_number,v.scope_id,v.stage FROM digital_secondary_craft_quote_revisions v
+    WHERE v.quote_id=$5 AND v.row_id=chosen.target_row ORDER BY v.revision DESC LIMIT 1) latest ON true
+  WHERE d.decision='approved'`,[selected.map(x=>x.row),selected.map(x=>x.origin),selected.map(x=>x.decision),selected.map(x=>x.quote),quote.quote_id]);
  return new Map(rows.map(row=>[row.target_row,row]));
 }
 
@@ -368,12 +373,23 @@ export async function approvedSecondaryCraftRows(db:Pick<PoolClient,'query'>,quo
    quote.price_sources[target.rowId]?.secondaryCraftDecisionId!==row.decision_id||required.find(value=>value.rowId===target.rowId)?.unitPrice!==row.payload.unitPrice)continue;
   const work=reworks.get(target.rowId)??(origin?reworks.get(origin.rowId):undefined);
   if(!matchesCraftReworkApproval(work,row))continue;
+  // A standalone quote with an open candidate retains its original commercial
+  // write gate. An explicit keep/restore on an independent rework is different:
+  // the captured original decision is still effective for that one step.
+  const localCandidate=row.target_latest_round===target.round&&row.target_latest_scope===target.scopeId&&row.target_latest_stage===target.stage;
+  if(!work&&localCandidate&&(origin||row.target_latest_revision!==row.revision))continue;
   if(origin?.kind==='instruction'){
    const step=quote.assembly?.rows[target.rowId]?.craftRef;
-   if(!adopted||!step||target.stage!=='bulk'||row.stage!=='development'||row.scope_id!==quote.source_id||
-    origin.scopeId!==row.scope_id||origin.rowId!==row.row_id||origin.round!==target.round||origin.round!==row.round_number||
-    origin.sourceVersion!==row.source_version||origin.sourceVersion!==adopted.source_version||origin.instructionVersion!==target.sourceVersion||
+   if(!adopted||!step||target.stage!=='bulk'||row.stage!=='development'||origin.designSourceId!==quote.source_id||
+    origin.scopeId!==row.scope_id||origin.rowId!==row.row_id||origin.round!==row.round_number||origin.designRound!==target.round||
+    origin.sourceVersion!==row.source_version||origin.designVersion!==adopted.source_version||origin.instructionVersion!==target.sourceVersion||
     !adopted.steps.some(value=>value.libraryId===step.libraryId&&value.libraryVersion===step.libraryVersion))continue;
+   if(origin.boardStepId){
+    const design=await developmentDocumentSnapshot(db,origin.designSourceId,origin.designRound,origin.designVersion,true);
+    const ref:NonNullable<AssembledQuotation['assembly']>['rows'][string]={kind:'craft',stage:'development',sourceRef:`craft:special:${step.libraryId}`,basis:'',craftRef:step};
+    if(!design||!await matchedBoardCraftApprovalBasis(db,{sourceId:design.sourceId,round:design.roundNumber,version:design.documentVersion,document:design.document,ref},
+     {sourceId:origin.scopeId,round:origin.round,version:origin.sourceVersion,ref,stepId:origin.boardStepId}))continue;
+   }else if(origin.scopeId!==origin.designSourceId||origin.round!==origin.designRound||origin.sourceVersion!==origin.designVersion)continue;
   }else if(origin?.kind==='board'){
    const ref=quote.assembly?.rows[target.rowId];
    if(!ref||target.stage!=='development'||row.stage!=='development'||row.scope_id!==origin.scopeId||

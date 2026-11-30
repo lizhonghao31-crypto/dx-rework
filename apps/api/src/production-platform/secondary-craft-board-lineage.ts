@@ -22,8 +22,16 @@ export async function readCraftBoardParent(db:Database,sourceId:string,round:num
 /** One previous native publication, never same-name or same-style search. */
 export async function matchedBoardCraftApprovalBasis(db:Database,input:{sourceId:string;round:number;version:number;document:DevelopmentDocument;ref:Ref},
  original:{sourceId:string;round:number;version:number;ref:Ref;stepId:string}){
- const parent=await readCraftBoardParent(db,input.sourceId,input.round);
- if(!parent||parent.scopeId!==original.sourceId||parent.round!==original.round||!original.stepId)return false;
+ if(!original.stepId)return false;
+ const seen=new Set([`${input.sourceId}:${input.round}`]);
+ let parent=await readCraftBoardParent(db,input.sourceId,input.round);
+ while(parent&&(parent.scopeId!==original.sourceId||parent.round!==original.round)){
+  const key=`${parent.scopeId}:${parent.round}`;
+  if(seen.has(key))return false;
+  seen.add(key);
+  parent=await readCraftBoardParent(db,parent.scopeId,parent.round);
+ }
+ if(!parent)return false;
  const snapshot=await developmentDocumentSnapshot(db,original.sourceId,original.round,original.version,true);
  if(!snapshot||input.ref.sourceRef!==original.ref.sourceRef||input.ref.stage!=='development'||original.ref.stage!=='development')return false;
  const native=(await db.query<{valid:boolean}>(`SELECT EXISTS (SELECT 1 FROM digital_timeline_craft_steps s WHERE s.source_id=$1
@@ -39,4 +47,14 @@ export async function matchedBoardCraftApprovalBasis(db:Database,input:{sourceId
 export async function craftQuoteForBoardParent(db:Database,id:{scopeId:string;round:number}){
  const {rows}=await db.query<AssembledQuotation>('SELECT * FROM digital_quotation_documents WHERE source_id=$1 AND assembly IS NOT NULL',[id.scopeId]);
  return rows.length===1&&rows[0]?.assembly?.roundNumber===id.round?rows[0]:null;
+}
+
+/** Legacy combined tasks lack a distinct native step and do not get priced by a name. */
+export async function originalBoardCraftStep(db:Database,sourceId:string,round:number,ref:Ref){
+ if(ref.craftRef?.stepId)return ref.craftRef.stepId;
+ const kind=ref.sourceRef==='craft:printing'?'printing':ref.sourceRef==='craft:embroidery'?'embroidery':null;
+ if(!kind||!(await db.query("SELECT to_regclass('digital_timeline_craft_steps') IS NOT NULL AS ready")).rows[0]?.ready)return null;
+ const {rows}=await db.query<{step_id:string}>(`SELECT step_id FROM digital_timeline_craft_steps
+  WHERE resource_kind='source' AND source_id=$1 AND round_number=$2 AND craft_kind=$3 LIMIT 2`,[sourceId,round,kind]);
+ return rows.length===1?rows[0]!.step_id:null;
 }

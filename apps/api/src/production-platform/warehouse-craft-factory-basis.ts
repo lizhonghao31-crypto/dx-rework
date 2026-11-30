@@ -38,7 +38,7 @@ export async function readWarehouseCraftFactoryBasis(db:Pick<PoolClient,'query'>
   FROM digital_secondary_craft_quote_revisions r JOIN digital_secondary_craft_quote_decisions d USING(quote_id,row_id,revision)
   JOIN supplier_catalog_versions s ON s.supplier_id=r.supplier_id AND s.version=r.supplier_version
   WHERE r.quote_id=$1 AND r.row_id=$2 AND r.revision=$3 AND d.decision_id=$4
-   AND r.stage=$6 AND r.scope_id=$5 AND d.decision='approved'`,[quote.quote_id,origin?.rowId??rowId,approved.revision,approved.decisionId,origin?.scopeId??orderId,origin?'development':'bulk'])).rows[0];
+   AND r.stage=$6 AND r.scope_id=$5 AND d.decision='approved'`,[origin?.quoteId??quote.quote_id,origin?.rowId??rowId,approved.revision,approved.decisionId,origin?.scopeId??orderId,origin?'development':'bulk'])).rows[0];
  if(!original)return null;
  return {stepRef:step.stepId,quoteId:quote.quote_id,rowId,approvalRevision:approved.revision,approvalId:approved.decisionId,
   supplierId:original.supplier_id,supplierVersion:original.supplier_version,supplierName:original.supplier_name};

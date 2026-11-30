@@ -27,6 +27,7 @@ import {DigitalProductionTaskService} from '../../apps/api/src/production-platfo
 import {businessNow} from '../../apps/api/src/acceptance-clock/business-time.js';
 import {DigitalQuotationService} from '../../apps/api/src/production-platform/quotation-service.js';
 import {approvedSecondaryCraftRows} from '../../apps/api/src/production-platform/secondary-craft-quotation.js';
+import {restoreOriginalCraftPrice} from '../../apps/api/src/production-platform/secondary-craft-rework-basis.js';
 import type {AssembledQuotation} from '../../apps/api/src/production-platform/quotation-assembly.js';
 import {TodoProjectionService} from '../../apps/api/src/todos/projection-service.js';
 import {TodoService} from '../../apps/api/src/todos/service.js';
@@ -181,7 +182,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const applied=async()=>(await approvedSecondaryCraftRows(f.db,await readQuote(),false)).confirmed;
   const original=(await applied()).get(stonesRow.rowId)!,printApproval=(await applied()).get(printRow.rowId)!;
   await submitFixtureCraftPrice(quotes,worker,resource,stonesRow.rowId,'');
-  expect((await applied()).get(stonesRow.rowId)).toEqual(original);
+  expect((await applied()).get(stonesRow.rowId)).toBeUndefined();
+  expect((await quotes.readSecondaryCraft(worker,resource,stonesRow.rowId,{version:original.revision})).draft?.unitPrice).toBe('3');
   const step=stonesRow.craftBasis!.stepId!,sample=(await f.db.query<{fact_id:string}>(`SELECT f.fact_id FROM digital_development_route_facts f
     JOIN digital_timeline_task_positions p USING(task_id) WHERE f.source_id=$1 AND p.step_id=$2 AND f.kind='工艺完成'`,[resource.id,step])).rows[0]!;
   const rework=randomUUID(),stored=await readQuote();
@@ -192,9 +194,21 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    VALUES($1,$2,$3,$4,$5,1,$6,'TEST missing stones',$7,$8,$9,'requote',$10,CURRENT_TIMESTAMP)`,[rework,resource.id,stored.assembly!.roundNumber,stored.assembly!.sourceVersion,step,sample.fact_id,stored.quote_id,stonesRow.rowId,original.decisionId,designer.actorId]);
   expect((await applied()).get(stonesRow.rowId)).toBeUndefined();
   expect((await applied()).get(printRow.rowId)).toEqual(printApproval);
+  const restore={sourceId:resource.id,reworkId:rework,expectedVersion:1,actorId:designer.actorId,decisionId:original.decisionId};
   const v=await submitFixtureCraftPrice(quotes,worker,resource,stonesRow.rowId,'4');
+  expect(await restoreOriginalCraftPrice(f.db,restore)).toBeUndefined();
   await quotes.writeSecondaryCraft(approver,resource,stonesRow.rowId,'decision',{decision:'returned',expectedVersion:v,reason:'TEST correct quotation notes'},randomUUID());
   expect((await applied()).get(stonesRow.rowId)).toBeUndefined();
+  const alternate=await f.db.connect();
+  try{
+   await alternate.query('BEGIN');
+   expect(await restoreOriginalCraftPrice(alternate,{...restore,expectedVersion:2})).toBeUndefined();
+   expect(await restoreOriginalCraftPrice(alternate,restore)).toBe(2);
+   expect((await approvedSecondaryCraftRows(alternate,await readQuote(),false)).confirmed.get(stonesRow.rowId)).toEqual(original);
+   expect(await restoreOriginalCraftPrice(alternate,restore)).toBeUndefined();
+   // Roll back the alternate path so the same saved return also exercises re-submission below.
+   await alternate.query('ROLLBACK');
+  }finally{alternate.release();}
   const v2=await submitFixtureCraftPrice(quotes,worker,resource,stonesRow.rowId,'4');
   const op=randomUUID();
   const saved=await quotes.writeSecondaryCraft(approver,resource,stonesRow.rowId,'decision',{decision:'approved',expectedVersion:v2},op);
@@ -212,7 +226,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const worker=f.people['pattern-room-worker']!,designer=f.people['sample-designer']!,quotes=new DigitalQuotationService(f.db,true);
   const created=await exerciseDevelopmentSlaNative(f.db,new TodoProjectionService(new TodoService(f.db)),f.root,worker.actorId,undefined,[['特殊工艺','免洗']],{fixedCraftSteps:[{craftKind:'embroidery',sequence:1},{craftKind:'special',sequence:2,specialCraft:craft}],automaticQuotation:true,quotationAuthor:designer}),sid=created[0]!.sourceId;
   const resource={kind:'source' as const,id:sid},original=await quotes.read(worker,resource),row=original.rows.find(value=>value.name==='TEST inherited special')!;
-  await approveFixtureCraftPrice(quotes,worker,await bindFixtureCraftApprover(f),resource,row.rowId,'5');
+  const ink=original.rows.find(value=>value.name==='绣花')!,approver=await bindFixtureCraftApprover(f);
+  await approveFixtureCraftPrice(quotes,worker,approver,resource,row.rowId,'5');
+  await approveFixtureCraftPrice(quotes,worker,approver,resource,ink.rowId,'2');
   const previous=(await f.db.query<AssembledQuotation>('SELECT * FROM digital_quotation_documents WHERE source_id=$1',[sid])).rows[0]!;
   const decision=previous.price_sources[row.rowId]!.secondaryCraftDecisionId;
   expect(decision).toBeTruthy();
@@ -224,7 +240,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(latestQuote.assembly?.roundNumber).toBe(2);
   expect(latestQuote.document.rows.find(value=>value.rowId===row.rowId)?.unitPrice).toBe('5');
   expect(latestQuote.price_sources[row.rowId]).toMatchObject({secondaryCraftDecisionId:decision,craftPriceOrigin:{kind:'board',scopeId:sid,round:1,stepId:row.craftBasis?.stepId}});
-  expect((await approvedSecondaryCraftRows(f.db,latestQuote,false)).confirmed.get(row.rowId)?.decisionId).toBe(decision);
+  const retained=(await approvedSecondaryCraftRows(f.db,latestQuote,false)).confirmed;
+  expect(retained.get(row.rowId)?.decisionId).toBe(decision);
+  expect(retained.get(ink.rowId)?.decisionId).toBe(previous.price_sources[ink.rowId]!.secondaryCraftDecisionId);
+  expect(latestQuote.document.rows.find(value=>value.rowId===ink.rowId)?.unitPrice).toBe('2');
   const adopted=(await f.db.query('SELECT inherited,route_nodes FROM digital_development_rounds WHERE source_id=$1 AND round_number=2',[sid])).rows[0];
   expect(adopted.route_nodes).not.toContain('development_printing');expect(adopted.inherited.development_printing).toMatchObject({taskId:expect.any(String),roundNumber:1});
   const after=(await developmentSlaEvidence(f.db,sid,time()))!;
