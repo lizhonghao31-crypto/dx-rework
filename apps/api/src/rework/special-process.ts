@@ -37,3 +37,7 @@ export const ensureOtherCraftComplete = (row: Pick<Current, "special_process_typ
     throw new ApplicationError("VALIDATION_ERROR", "请填写其他工艺内容", 400);
   }
 };
+
+/** Frozen configuration name, including schemas predating the QC craft discriminator. */
+export const configurationProcessNameSql = `CASE WHEN to_jsonb(item)->>'special_process_type'='other_craft'
+  THEN item.custom_process_name ELSE item.process_name END`;

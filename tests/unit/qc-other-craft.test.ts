@@ -44,7 +44,7 @@ describe("QC other craft business boundary", () => {
   it("validates the content limit and renders explicit type even if the content itself is 整查", () => {
     expect(CreateReworkDraftSchema.safeParse({ specialProcessType: "other_craft", otherCraftDescription: "工".repeat(100) }).success).toBe(true);
     expect(CreateReworkDraftSchema.safeParse({ specialProcessType: "other_craft", otherCraftDescription: "工".repeat(101) }).success).toBe(false);
-    expect(specialProcessName({ specialProcessType: "other_craft", otherCraftDescription: "整查" })).toBe("其他工艺：整查");
+    expect(specialProcessName({ specialProcessType: "other_craft", otherCraftDescription: "整查" })).toBe("整查");
     expect(specialProcessName({ specialProcessType: null })).toBe("整查");
     expect(specialProcessLabel({ specialProcessType: "other_craft" })).toBe("其他工艺");
   });

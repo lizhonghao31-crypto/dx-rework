@@ -11,7 +11,7 @@ export async function responsibilityReport(source: Queryable, query: ReportQuery
        WHERE determination.stage='finalized' AND NOT EXISTS(SELECT 1 FROM rework_responsibility_determinations successor WHERE successor.replaces_determination_id=determination.determination_id)
      )
      SELECT order_record.rework_order_id,order_record.rework_no,order_record.style_no,leaf.determination_version,
-       process.process_name_snapshot,COALESCE(responsibility_allocation.multiplier,process.multiplier)::text multiplier,allocation.responsibility_type,allocation.share_bps,
+       rework_frozen_process_name(process.configuration_item_id,process.process_name_snapshot) AS process_name_snapshot,COALESCE(responsibility_allocation.multiplier,process.multiplier)::text multiplier,allocation.responsibility_type,allocation.share_bps,
        allocation.effective_rounded_amount::text rounded_amount
      FROM leaf JOIN rework_orders order_record USING(rework_order_id)
      JOIN rework_effective_responsibility_allocations allocation USING(determination_id)
@@ -20,7 +20,7 @@ export async function responsibilityReport(source: Queryable, query: ReportQuery
      JOIN rework_responsibility_processes process USING(determination_id,configuration_item_id)
      WHERE order_record.status<>'deleted'
        AND (leaf.created_at AT TIME ZONE $3)::date BETWEEN $1::date AND $2::date
-       AND ($4::text IS NULL OR order_record.rework_no ILIKE $4 OR order_record.style_no ILIKE $4 OR process.process_name_snapshot ILIKE $4)
+       AND ($4::text IS NULL OR order_record.rework_no ILIKE $4 OR order_record.style_no ILIKE $4 OR rework_frozen_process_name(process.configuration_item_id,process.process_name_snapshot) ILIKE $4)
        AND ($5::text IS NULL OR allocation.responsibility_type=$5)
      ORDER BY leaf.created_at DESC,order_record.rework_order_id,process.configuration_item_id,allocation.responsibility_type LIMIT $6`,
     [range.from,range.to,TIMEZONE,query.q ? `%${query.q}%` : null,query.status ?? null,limit]);

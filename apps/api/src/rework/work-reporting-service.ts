@@ -1,3 +1,4 @@
+import { configurationProcessNameSql } from "./special-process.js";
 import { createHash, randomUUID } from "node:crypto";
 
 import {
@@ -143,7 +144,7 @@ export class WorkReportingService {
                   AND attachment.status='ready'
                   AND attachment.mime_type LIKE 'image/%'
               ),'[]'::jsonb) AS images,
-              array_agg(DISTINCT item.process_name ORDER BY item.process_name) AS process_names
+              array_agg(DISTINCT ${configurationProcessNameSql} ORDER BY ${configurationProcessNameSql}) AS process_names
        FROM rework_orders order_record
        JOIN rework_work_tasks task ON task.rework_order_id=order_record.rework_order_id AND task.status='active'
        JOIN rework_process_configuration_items item ON item.configuration_item_id=task.configuration_item_id
@@ -246,7 +247,7 @@ export class WorkReportingService {
       if (order.status !== "pending_task_assignment") error("当前返工单不在分配任务节点", 409, "INVALID_STATE_TRANSITION");
       if (order.version !== input.expectedOrderVersion) error("返工单已被其他操作更新，请刷新后重试");
       const configuration = await client.query<{ configuration_item_id: string; process_name: string; pricing_unit: "piece" | "hour"; planned_quantity: string; unit_price: string | null }>(
-        `SELECT item.configuration_item_id,item.process_name,item.pricing_unit,
+        `SELECT item.configuration_item_id,${configurationProcessNameSql} AS process_name,item.pricing_unit,
                 COALESCE((SELECT adjustment.requested_planned_quantity
                   FROM rework_process_quantity_adjustments adjustment
                   WHERE adjustment.configuration_item_id=item.configuration_item_id AND adjustment.status='effective'
@@ -505,7 +506,7 @@ export class WorkReportingService {
       if (order.status !== "pending_task_assignment") error("当前返工单不在人员分配节点", 409, "INVALID_STATE_TRANSITION");
       if (order.version !== input.expectedOrderVersion) error("返工单已被其他操作更新，请刷新后重试");
       const missing = await client.query<{ process_name: string }>(
-        `SELECT item.process_name
+        `SELECT ${configurationProcessNameSql} AS process_name
          FROM rework_process_configurations configuration
          JOIN rework_process_configuration_items item ON item.configuration_id=configuration.configuration_id
          WHERE configuration.rework_order_id=$1 AND configuration.status='approved'
@@ -603,6 +604,7 @@ export class WorkReportingService {
       if (!Number.isInteger(input.actualQuantity)) error("返工执行报数只能填写整数件数", 400, "VALIDATION_ERROR");
       await ensureWithinSourceReceivingActualQuantity(client, task.rework_order_id, [{
         label: `${task.process_name}工序报数`, quantity: input.actualQuantity,
+        independentCraft: task.special_process_type === "other_craft",
       }]);
       const existing = await client.query<{ work_report_id: string; quantity: string }>(
         `SELECT report.work_report_id,report.actual_quantity AS quantity
@@ -696,8 +698,8 @@ export class WorkReportingService {
         const taskIds = input.reports.map((report) => report.workTaskId);
         const lockedTasksResult = await client.query<WorkTaskRow>(
           `SELECT task.work_task_id,task.rework_order_id,task.configuration_item_id,
-                  task.task_version,task.assignment_mode,task.status,item.process_name,
-                  item.execution_kind,item.pricing_unit,
+                  task.task_version,task.assignment_mode,task.status,${configurationProcessNameSql} AS process_name,
+                  item.execution_kind,item.special_process_type,item.pricing_unit,
                   COALESCE((
                     SELECT adjustment.requested_planned_quantity
                     FROM rework_process_quantity_adjustments adjustment
@@ -727,6 +729,7 @@ export class WorkReportingService {
         if (order.version !== input.expectedOrderVersion) error("返工单已被其他操作更新，请刷新后重试");
         await ensureWithinSourceReceivingActualQuantity(client, reworkOrderId, lockedTasks.map(({ input: report, task }) => ({
           label: `${task.process_name}工序报数`, quantity: report.actualQuantity,
+          independentCraft: task.special_process_type === "other_craft",
         })));
 
         const membersResult = await client.query<PersonRow & { work_task_id: string }>(
@@ -1093,7 +1096,7 @@ export class WorkReportingService {
   }
 
   private async task(client: PoolClient, id: string, locked: boolean): Promise<WorkTaskRow> {
-    const result = await client.query<WorkTaskRow>(`SELECT task.work_task_id,task.rework_order_id,task.configuration_item_id,task.task_version,task.assignment_mode,task.status,item.process_name,item.execution_kind,item.special_process_type,item.pricing_unit,COALESCE((SELECT adjustment.requested_planned_quantity FROM rework_process_quantity_adjustments adjustment WHERE adjustment.configuration_item_id=item.configuration_item_id AND adjustment.status='effective' ORDER BY adjustment.adjustment_version DESC LIMIT 1),item.planned_quantity) AS planned_quantity,item.unit_price FROM rework_work_tasks task JOIN rework_process_configuration_items item ON item.configuration_item_id=task.configuration_item_id WHERE task.work_task_id=$1${locked ? " FOR UPDATE OF task" : ""}`, [id]);
+    const result = await client.query<WorkTaskRow>(`SELECT task.work_task_id,task.rework_order_id,task.configuration_item_id,task.task_version,task.assignment_mode,task.status,${configurationProcessNameSql} AS process_name,item.execution_kind,item.special_process_type,item.pricing_unit,COALESCE((SELECT adjustment.requested_planned_quantity FROM rework_process_quantity_adjustments adjustment WHERE adjustment.configuration_item_id=item.configuration_item_id AND adjustment.status='effective' ORDER BY adjustment.adjustment_version DESC LIMIT 1),item.planned_quantity) AS planned_quantity,item.unit_price FROM rework_work_tasks task JOIN rework_process_configuration_items item ON item.configuration_item_id=task.configuration_item_id WHERE task.work_task_id=$1${locked ? " FOR UPDATE OF task" : ""}`, [id]);
     return result.rows[0] ?? error("返工任务不存在", 404, "NOT_FOUND");
   }
 

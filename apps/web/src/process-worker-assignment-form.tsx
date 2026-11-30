@@ -146,7 +146,7 @@ export function ProcessWorkerAssignmentForm({ reworkOrderId, initialDetail, onOr
   const configuration = response?.configuration ?? null;
   const tailInspectionRequired = response?.tailInspectionRequired ?? true;
   const specialLabel = specialProcessLabel(response ?? {});
-  const specialName = specialProcessName(response ?? {});
+  const specialName = response?.configuration?.items.find(item => item.specialProcessType === "other_craft")?.processName ?? specialProcessName(response ?? {});
   const editable = Boolean(canConfigure && response?.reworkStatus === "pending_process_configuration");
   const reviewBlocked = Boolean(user && user.isRoot !== true && detail && (user.id === detail.createdBy.userId || user.id === detail.processConfigurationCreatedBy?.userId));
   const reviewable = Boolean(canReview && response?.reworkStatus === "pending_ie_review" && !reviewBlocked);

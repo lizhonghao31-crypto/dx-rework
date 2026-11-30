@@ -1,9 +1,10 @@
+import { configurationProcessNameSql } from "./special-process.js";
 import { WholeOrderReviewResponseSchema, type WholeOrderReviewResponse, TailInspectionResponseSchema, type TailInspectionResponse } from '@dx-rework/contracts';
 import type { PoolClient } from 'pg';
 
-type Item = {configurationItemId:string;processName:string;pricingUnit:'piece'|'hour';plannedQuantity:number;unitPrice:number|null;executionKind:'worker'|'tail_inspection'};
+type Item = {configurationItemId:string;processName:string;pricingUnit:'piece'|'hour';plannedQuantity:number;unitPrice:number|null;executionKind:'worker'|'tail_inspection';specialProcessType?:string|null|undefined};
 /** Read the same review model as the live page, with every mutable fact bounded by the selected submission. */
-export async function readHistoricalReview(client:PoolClient, orderId:string, at:string, configuration:{items:Item[];unifiedExecutionRequired:boolean}, tailRequired:boolean, orderVersion:number, special?:Pick<WholeOrderReviewResponse,'specialProcessType'|'otherCraftDescription'>):Promise<WholeOrderReviewResponse> {
+export async function readHistoricalReview(client:PoolClient, orderId:string, at:string, configuration:{items:Item[];unifiedExecutionRequired:boolean}, tailRequired:boolean, orderVersion:number, special?:Pick<WholeOrderReviewResponse,'specialProcessType'|'otherCraftDescription'>, quantityCeiling?:unknown):Promise<WholeOrderReviewResponse> {
  const reports=(await client.query(`SELECT report.work_report_id AS "workReportId",report.work_task_id AS "workTaskId",report.configuration_item_id AS "configurationItemId",
  report.actual_quantity::float8 AS "actualQuantity",COALESCE(correction.effective_quantity,report.actual_quantity)::float8 AS "effectiveQuantity",
  correction.revision_version IS NOT NULL AS corrected,correction.revision_version AS "correctionVersion",correction.corrected_by AS "correctedBy",correction.corrected_at AS "correctedAt",
@@ -25,22 +26,36 @@ export async function readHistoricalReview(client:PoolClient, orderId:string, at
   const prices=(await client.query(`SELECT configuration_item_id AS "configurationItemId",original_unit_price::float8 AS "originalUnitPrice",proposed_unit_price::float8 AS "proposedUnitPrice",original_unit_price<>proposed_unit_price AS changed FROM rework_tail_completion_prices WHERE confirmation_id=$1`,[id])).rows;
   const quantities=(await client.query(`SELECT configuration_item_id AS "configurationItemId",worker_reported_quantity::float8 AS "workerReportedQuantity",tail_reported_quantity::float8 AS "tailReportedQuantity",final_confirmed_quantity::float8 AS "finalConfirmedQuantity",worker_reported_quantity<>final_confirmed_quantity AS changed FROM rework_tail_completion_quantities WHERE confirmation_id=$1`,[id])).rows;
   finalConfirmation={confirmationId:id,confirmationVersion:confirmation.confirmation_version,status:confirmation.decision??confirmation.workflow_stage,confirmedBy:confirmation.confirmed_by,confirmedAt:confirmation.confirmed_at.toISOString(),reviewedBy:confirmation.reviewed_by??null,reviewedAt:confirmation.reviewed_at?.toISOString()??null,reviewReason:confirmation.review_reason??null,prices,quantities} as WholeOrderReviewResponse['finalConfirmation'];
-  temporaryWorkers=(await client.query(`SELECT coefficient.configuration_item_id AS "configurationItemId",item.process_name AS "processName",coefficient.person_id AS "personId",
+  temporaryWorkers=(await client.query(`SELECT coefficient.configuration_item_id AS "configurationItemId",${configurationProcessNameSql} AS "processName",coefficient.person_id AS "personId",
  COALESCE((SELECT member.display_name_snapshot FROM rework_work_task_members member JOIN rework_work_tasks task USING(work_task_id) WHERE member.person_id=coefficient.person_id AND task.configuration_item_id=coefficient.configuration_item_id AND task.created_at <= $2::timestamptz ORDER BY task.created_at DESC LIMIT 1),'历史姓名未记录') AS "displayName",coefficient.multiplier::float8 multiplier,coefficient.reason
  FROM rework_tail_completion_coefficients coefficient JOIN rework_process_configuration_items item USING(configuration_item_id) WHERE coefficient.confirmation_id=$1`,[id,at])).rows;
  }
  const tail=configuration.unifiedExecutionRequired?null:await readHistoricalTailInspection(client,orderId,at,configuration.items);
  const snapshot=(await client.query(`SELECT review_snapshot FROM rework_order_reviews WHERE rework_order_id=$1 AND reviewed_at <= $2::timestamptz ORDER BY reviewed_at DESC LIMIT 1`,[orderId,at])).rows[0]?.review_snapshot;
  const sum=(kind:'worker'|'tail_inspection',field:'actualQuantity'|'effectiveQuantity',id?:string)=>reports.filter(r=>!r.rejected&&r.executionKind===kind&&(!id||r.configurationItemId===id)).reduce((total,r)=>total+r[field],0);
- const processes=configuration.items.filter(item=>item.executionKind==='worker').map(item=>{
-  const frozen=snapshot?.processes?.find((p:{configurationItemId:string})=>p.configurationItemId===item.configurationItemId);
-  const quantity=finalConfirmation?.quantities.find(q=>q.configurationItemId===item.configurationItemId);
-  const completedQuantity=frozen?.workerEffectiveQuantity??sum('worker','effectiveQuantity',item.configurationItemId);
-  const tailCheckedQuantity=frozen?.tailEffectiveQuantity??quantity?.tailReportedQuantity??tail?.processes.find(p=>p.configurationItemId===item.configurationItemId)?.inspectedQuantity??sum('tail_inspection','effectiveQuantity');
-  return {configurationItemId:item.configurationItemId,processName:item.processName,pricingUnit:item.pricingUnit,plannedQuantity:item.plannedQuantity,
-   originalCompletedQuantity:frozen?.workerOriginalQuantity??sum('worker','actualQuantity',item.configurationItemId),completedQuantity,
-   originalTailCheckedQuantity:frozen?.tailOriginalQuantity??tail?.processes.find(p=>p.configurationItemId===item.configurationItemId)?.inspectedQuantity??sum('tail_inspection','actualQuantity'),tailCheckedQuantity,
-   countGap:tailRequired?completedQuantity-tailCheckedQuantity:0,complete:completedQuantity>0&&(!tailRequired||tailCheckedQuantity>=completedQuantity),finalUnitPrice:item.unitPrice};
+ const customOrder = special?.specialProcessType === 'other_craft';
+ const usesInspectionCeiling = tailRequired && !customOrder;
+ const historicalCeiling = typeof quantityCeiling === 'number' ? quantityCeiling : null;
+ const processes = configuration.items.filter(item => item.executionKind === 'worker' || item.specialProcessType === 'other_craft').map(item => {
+  const id = item.configurationItemId;
+  const independentCraft = item.specialProcessType === 'other_craft';
+  const frozen = snapshot?.processes?.find((p:{configurationItemId:string}) => p.configurationItemId === id);
+  const quantity = finalConfirmation?.quantities.find(q => q.configurationItemId === id);
+  const completedQuantity = frozen?.workerEffectiveQuantity ?? sum(item.executionKind, 'effectiveQuantity', id);
+  const inspectedQuantity = tail?.processes.find(p => p.configurationItemId === id)?.inspectedQuantity;
+  const tailCheckedQuantity = customOrder ? 0
+   : frozen?.tailEffectiveQuantity ?? quantity?.tailReportedQuantity ?? inspectedQuantity ?? sum('tail_inspection','effectiveQuantity');
+  const complete = completedQuantity > 0
+   && (!usesInspectionCeiling || tailCheckedQuantity >= completedQuantity)
+   && (!independentCraft || historicalCeiling === null || completedQuantity <= historicalCeiling);
+  return {
+   configurationItemId: id, processName: item.processName, pricingUnit: item.pricingUnit, plannedQuantity: item.plannedQuantity,
+   originalCompletedQuantity: frozen?.workerOriginalQuantity ?? sum(item.executionKind, 'actualQuantity', id), completedQuantity,
+   originalTailCheckedQuantity: customOrder ? 0 : frozen?.tailOriginalQuantity ?? inspectedQuantity ?? sum('tail_inspection','actualQuantity'),
+   tailCheckedQuantity, countGap: usesInspectionCeiling ? completedQuantity - tailCheckedQuantity : 0,
+   ...(independentCraft ? {isIndependentCraft:true, quantityCeiling:historicalCeiling} : {}),
+   complete, finalUnitPrice:item.unitPrice,
+  };
  });
  return WholeOrderReviewResponseSchema.parse({reworkOrderId:orderId,reworkStatus:'pending_order_review',orderVersion,canReview:false,canIeReview:false,canAdjustQuantity:false,canConfirmQuantity:false,canReviewQuantityIncrease:false,unifiedExecutionRequired:configuration.unifiedExecutionRequired,tailInspectionRequired:tailRequired,specialProcessType:special?.specialProcessType??null,otherCraftDescription:special?.otherCraftDescription??null,processes,reports,adjustments:[],temporaryWorkers,reviewId:null,finalConfirmation});
 }

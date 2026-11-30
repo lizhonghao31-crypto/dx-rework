@@ -1,188 +1,240 @@
 {
   "version": 1,
-  "base": "7368387ccedfcef488534308649b9eee58ccafac",
-  "sourceFingerprint": "4c558a35af1dcdbc13bde2abf53cf754e8ac50f51e6300479e0bcfa3720aafd3",
+  "base": "ba0283b5289b453a274fae9b2eb1d17f112414f9",
+  "sourceFingerprint": "b0a30631917bf294fa8e0efa1cfe7811a30769f80e18025aa67c3d182d36ba2c",
   "rules": [
     {
-      "rule": "生产管理原入口仅改两日期，冻结内容和 PDF 按正式版本原子生效",
-      "source": "Eric 已批准《DX_main_生产管理修改交货日期_施工方案.md》v2，Library file_00000000d93081fbb86248a4ea0a5656，全文 73 行。",
+      "rule": "自定义工序按本单数量来源独立核量，锁内复核当前有效报数及审定价，保留真正整查校验。",
+      "source": "Eric 2026-11-30 最终确认及《DX_main_QC返工工序拆分与工资联动_施工方案.md》v3（Library file_00000000882481f5bad9e6c6aacf5cb3）。",
       "writes": [
-        "apps/api/src/sourcing/sourcing-contract-schedule.ts",
-        "apps/api/src/sourcing/sourcing-contract-service.ts",
-        "apps/api/src/sourcing/sourcing-routes.ts",
-        "apps/api/migrations/0236_sourcing_contract_schedule_dates.sql",
+        "apps/api/migrations/0237_qc_independent_craft_quantities.sql",
+        "apps/api/migrations/0239_qc_craft_receiving_quantity_priority.sql",
+        "apps/api/src/rework/process-configuration-service.ts",
+        "apps/api/src/rework/receiving-quantity-ceiling.ts",
+        "apps/api/src/rework/whole-order-review-service.ts",
+        "apps/api/src/rework/work-reporting-service.ts",
+        "apps/web/src/whole-order-review-panel.tsx",
+        "tests/integration/qc-other-craft-postgres.test.ts",
+        "tests/unit/optional-tail-inspection.test.ts",
+        "tests/unit/receiving-quantity-ceiling.test.ts",
+        "tests/unit/whole-inspection-quantity-ceiling.test.ts"
+      ],
+      "reads": [
+        "apps/api/src/rework/routes.ts",
+        "apps/api/src/receiving/receiving-service.ts"
+      ],
+      "oldTests": [
+        "tests/integration/qc-other-craft-postgres.test.ts",
+        "tests/unit/whole-inspection-quantity-ceiling.test.ts",
+        "tests/unit/receiving-quantity-ceiling.test.ts"
+      ],
+      "initialization": "原工序、已保存报数和确认版本继续使用原 ID，既有迁移保持原样。",
+      "dateAndPermission": "按现有尾部主管、IE 和工人能力办理，订单锁及数据库守卫核同一来源。",
+      "expectation": "验证无来源、累计越限、已报数修正、重试及真正整查回归。",
+      "checks": [
+        "unit",
+        "qc-postgres"
+      ]
+    },
+    {
+      "rule": "按配置顺序和工序 ID 展示真实工序名，保留自定义名称中的逗号和历史配置。",
+      "source": "Eric 2026-11-30 最终确认及《DX_main_QC返工工序拆分与工资联动_施工方案.md》v3（Library file_00000000882481f5bad9e6c6aacf5cb3）。",
+      "writes": [
+        "apps/api/src/rework/process-configuration-service.ts",
+        "apps/api/src/rework/process-worker-plan-service.ts",
+        "apps/api/src/rework/receiving-quantity-ceiling.ts",
+        "apps/api/src/rework/responsibility-determination-service.ts",
+        "apps/api/src/rework/rework-business-detail-service.ts",
+        "apps/api/src/rework/rework-history-responsibility.ts",
+        "apps/api/src/rework/rework-history-review.ts",
+        "apps/api/src/rework/rework-node-history.ts",
+        "apps/api/src/rework/special-process.ts",
+        "apps/api/src/rework/tail-inspection-service.ts",
+        "apps/api/src/rework/whole-order-review-service.ts",
+        "apps/api/src/rework/work-reporting-service.ts",
+        "apps/web/src/process-worker-assignment-form.tsx",
+        "apps/web/src/rework-detail-page.tsx",
+        "apps/web/src/whole-order-review-panel.tsx",
+        "packages/contracts/src/index.ts",
+        "packages/contracts/src/rework-special-process.ts",
+        "tests/integration/qc-other-craft-postgres.test.ts",
+        "tests/unit/order-detail-information-architecture.test.ts",
+        "tests/unit/qc-other-craft.test.ts",
+        "tests/unit/rework-node-history.test.ts"
+      ],
+      "reads": [
+        "apps/web/src/rework-detail-page.tsx",
+        "apps/web/src/work-reporting-form.tsx"
+      ],
+      "oldTests": [
+        "tests/unit/qc-other-craft.test.ts",
+        "tests/unit/order-detail-information-architecture.test.ts"
+      ],
+      "initialization": "已批准工序显示独立行，历史读当时配置并保留归属不明的快照。",
+      "dateAndPermission": "原详情、派工报数、数量确认、IE 和历史入口继续沿用既有能力。",
+      "expectation": "从原入口核对真实名称和同单两条数量价格事实。",
+      "checks": [
+        "unit",
+        "qc-postgres"
+      ]
+    },
+    {
+      "rule": "N06 按工序及有效报数入账，财务工资及 Excel 显示冻结工序名称。",
+      "source": "Eric 2026-11-30 最终确认及《DX_main_QC返工工序拆分与工资联动_施工方案.md》v3（Library file_00000000882481f5bad9e6c6aacf5cb3）。",
+      "writes": [
+        "apps/api/migrations/0238_qc_frozen_wage_process_name.sql",
+        "apps/api/src/reporting/finance-node-reader.ts",
+        "apps/api/src/reporting/management-reporting-report-responsibility.ts",
+        "apps/api/src/reporting/wage-report-selection.ts",
+        "apps/api/src/wages/wage-export-service.ts",
+        "apps/api/src/wages/wage-service.ts",
+        "tests/integration/wage-settlement-postgres.test.ts"
+      ],
+      "reads": [
+        "apps/api/src/reporting/management-reporting-report-wages.ts",
+        "apps/api/src/wages/wage-export-service.ts"
+      ],
+      "oldTests": [
+        "tests/integration/wage-settlement-postgres.test.ts",
+        "tests/integration/finance-wage-access-postgres.test.ts"
+      ],
+      "initialization": "工资、月结和历史原始金额保持原样，读取时只解析能核对的配置。",
+      "dateAndPermission": "按现有财务角色读取、导出和月结，工人及其他角色保留既有限制。",
+      "expectation": "核对人员、冻结名称、数量、单价、金额以及月结前后 Excel。",
+      "checks": [
+        "unit",
+        "qc-postgres",
+        "wage-postgres"
+      ]
+    },
+    {
+      "rule": "新增迁移及精确维护计划均按候选 SQL 的版本和摘要注册，验收库按资源契约初始化。",
+      "source": "Eric 2026-11-30 最终确认及《DX_main_QC返工工序拆分与工资联动_施工方案.md》v3（Library file_00000000882481f5bad9e6c6aacf5cb3）。",
+      "writes": [
+        "apps/api/migrations/0237_qc_independent_craft_quantities.sql",
+        "apps/api/migrations/0238_qc_frozen_wage_process_name.sql",
+        "apps/api/migrations/0239_qc_craft_receiving_quantity_priority.sql",
         "apps/api/src/platform/migration-manifest.json",
         "scripts/deploy/main-maintenance-plans.json",
-        "packages/contracts/src/sourcing.ts",
-        "tests/integration/sourcing-pr03-postgres.test.ts"
+        "scripts/test-resource-contract.mjs",
+        "scripts/test-suite-plan.mjs"
       ],
       "reads": [
-        "apps/api/src/sourcing/sourcing-contract-pdf.ts",
-        "apps/api/src/tools/attachments.ts",
-        "apps/api/src/tools/routes.ts"
+        "scripts/deploy/check-main-maintenance-plan.mjs",
+        "scripts/test-suite-plan.mjs"
       ],
       "oldTests": [
-        "tests/integration/sourcing-pr03-postgres.test.ts",
-        "tests/integration/sourcing-routes.test.ts",
-        "tests/unit/root-contract-content.test.ts",
+        "tests/unit/current-migration-manifest-checksum.test.ts",
         "tests/unit/main-maintenance-plan.test.ts"
       ],
-      "initialization": "追加 0236 和 main 精确维护计划，无历史回填。原合同继续下载，待处理合同不进正式列表。",
-      "dateAndPermission": "锁内验有权生产管理、实际当版合同、同厂、日期组合与有效尝试。旧版财务、Root 及原审批条件保留。",
-      "expectation": "真实 PDF 与冻结内容仅改日期、编号和版本；保留旧原件、签回、独立截止、原实际裁床和派单；失败、取消与重复不发布两版。",
+      "initialization": "从远端 main 的完整迁移历史向前追加，并在低权限隔离库执行。",
+      "dateAndPermission": "现行维护路径按既有对象权限及迁移摘要核准。",
+      "expectation": "迁移清单静态一致，隔离 PostgreSQL 成功安装候选迁移及执行实际守卫。",
       "checks": [
-        "schedule-runtime",
-        "schedule-contract",
-        "schedule-static"
-      ]
-    },
-    {
-      "rule": "财务一致及差异按核对页面的合同版本办理",
-      "source": "Eric 已批准《DX_main_生产管理修改交货日期_施工方案.md》v2，Library file_00000000d93081fbb86248a4ea0a5656，全文 73 行。",
-      "writes": [
-        "apps/api/src/sourcing/sourcing-service.ts",
-        "apps/web/src/sourcing-workspace-page.tsx",
-        "apps/web/src/sourcing-finance-difference-dialog.tsx",
-        "tests/fixtures/contract-transfer-delivery.tsx",
-        "tests/acceptance/contract-schedule-native-browser.mjs",
-        "tests/integration/sourcing-pr03-postgres.test.ts"
-      ],
-      "reads": [
-        "apps/api/src/sourcing/sourcing-routes.ts",
-        "apps/api/src/sourcing/sourcing-contract-schedule.ts",
-        "apps/api/src/sourcing/sourcing-contract-return-service.ts"
-      ],
-      "oldTests": [
-        "tests/integration/sourcing-pr03-postgres.test.ts",
-        "tests/integration/sourcing-routes.test.ts",
-        "tests/acceptance/contract-transfer-delivery-browser.mjs",
-        "tests/unit/responsibility-queue-refresh.test.ts"
-      ],
-      "initialization": "真实浏览器原外发页面和财务页面，停在原 PDF 已保存、未发布窗口。历史记录不迁移，旧请求只在未受影响单兼容。",
-      "dateAndPermission": "原权限不扩张，旧页面一致/差异绑定真实展示文档，差异弹窗捕获自己的文档 ID；只读岗位既无按钮也不得写。",
-      "expectation": "财务先提交或改期先撤销仍保旧版，新版先提交旧页面两种核对均 409，刷新重核只写当前版。请求未到达和已提交丢响应均从原页面用同请求体、同幂等键重放。处理中手动读回并开放撤销，正常 POST 完成仍自动读回同版，不增加定时轮询。",
-      "checks": [
-        "schedule-runtime",
-        "schedule-contract",
-        "schedule-legacy-ui",
-        "schedule-static"
-      ]
-    },
-    {
-      "rule": "改期只换新的待回签版本和原日期消费者，后续正常流程继承而不重写实绩",
-      "source": "Eric 已批准《DX_main_生产管理修改交货日期_施工方案.md》v2，Library file_00000000d93081fbb86248a4ea0a5656，全文 73 行。",
-      "writes": [
-        "apps/api/src/sourcing/sourcing-contract-return-service.ts",
-        "apps/api/src/sourcing/sourcing-transfer-contract-todos.ts",
-        "apps/api/src/sourcing/sourcing-contract-content.ts",
-        "apps/web/src/my-todos-page.tsx",
-        "packages/contracts/src/todo-presentation.ts",
-        "packages/contracts/src/todos.ts",
-        "apps/api/src/sourcing/sourcing-service.ts",
-        "tests/integration/sourcing-pr03-postgres.test.ts"
-      ],
-      "reads": [
-        "apps/api/src/cutting/cutting-source-service.ts",
-        "apps/api/src/sourcing/sourcing-production-service.ts",
-        "apps/api/src/sourcing/production-dashboard-service.ts",
-        "apps/api/src/sourcing/sourcing-contract-management-service.ts"
-      ],
-      "oldTests": [
-        "tests/integration/sourcing-pr03-postgres.test.ts",
-        "tests/integration/sourcing-price-routes.test.ts",
-        "tests/integration/sourcing-factory-change-routes.test.ts",
-        "tests/integration/sourcing-dispatch-routes.test.ts",
-        "tests/acceptance/contract-transfer-delivery-browser.mjs"
-      ],
-      "initialization": "沿用真实合同下载、原回签角色和有效交货日期函数，按生效时点区分历史。原合成测试使用实际存储内容。",
-      "dateAndPermission": "当前版回签只接受当前文件、原跟单及第二跟单范围；实际开裁和已派单不改，转厂用当前有效发裁片日期判定。",
-      "expectation": "旧回签和 PDF 可继续读取，新版待办只有本版回传办理；原列表、裁床、生产与合同同版，改款、资料、改价、转厂保留新日期。Root 原恢复入口核当前正式文档所属的已纳入审批，不拿逻辑改期周期当审批 ID。",
-      "checks": [
-        "schedule-runtime",
-        "schedule-contract",
-        "schedule-legacy-ui",
-        "schedule-static"
+        "static",
+        "maintenance",
+        "unit",
+        "qc-postgres"
       ]
     }
   ],
   "checks": [
     {
-      "id": "schedule-runtime",
-      "kind": "tests",
+      "id": "static",
+      "kind": "command",
+      "command": "/tmp/qc-independent-evidence/verify-static.sh",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "d197fef84ed4288269acc50e36996b56d7c71d5e",
-      "sourceFingerprint": "4c558a35af1dcdbc13bde2abf53cf754e8ac50f51e6300479e0bcfa3720aafd3",
-      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/sourcing-pr03-postgres.test.ts --reporter=default --reporter=json --outputFile.json=/workspace/scratch/main-sourcing-schedule-evidence/runtime.json",
-      "context": "Node 22.22.2 / npm 10.9.9，隔离 PostgreSQL 16.14 原执行设施及完整迁移 ledger，canonical vitest.business-chain 配置。已有 Chromium 141 从原外发及财务页面，经真实 Fastify、原权限和 PostgreSQL；用合成账户及隔离对象存储，非现场验收。",
-      "startedAt": "2026-11-30T02:30:21Z",
-      "endedAt": "2026-11-30T02:32:09Z",
-      "log": "/workspace/scratch/main-sourcing-schedule-evidence/runtime.log",
-      "logSha256": "cebecf04e60926dcf72e91a2956263e53454965494741d6410854a4903ceb27e",
-      "cwd": "/workspace/scratch/main-sourcing-schedule",
-      "passed": 98,
+      "testedHead": "ba0283b5289b453a274fae9b2eb1d17f112414f9",
+      "sourceFingerprint": "b0a30631917bf294fa8e0efa1cfe7811a30769f80e18025aa67c3d182d36ba2c",
+      "context": "Node 22 and npm 10 in the isolated candidate worktree. Repository preflight, lint, workspace build and type check.",
+      "startedAt": "2026-11-30T08:55:30Z",
+      "endedAt": "2026-11-30T08:56:19Z",
+      "log": "/tmp/qc-independent-evidence/static.log",
+      "logSha256": "53ee8c85383ec74922ac8e6796abab71cf956ea4e5c3b76608a5a2721cfe5511"
+    },
+    {
+      "id": "maintenance",
+      "kind": "command",
+      "command": "node /tmp/qc-independent-evidence/maintenance.mjs",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "ba0283b5289b453a274fae9b2eb1d17f112414f9",
+      "sourceFingerprint": "b0a30631917bf294fa8e0efa1cfe7811a30769f80e18025aa67c3d182d36ba2c",
+      "context": "PostgreSQL 16 on loopback. A fresh marked test database owned by the low-privilege test role, upgraded from the exact main baseline.",
+      "startedAt": "2026-11-30T08:55:30Z",
+      "endedAt": "2026-11-30T08:55:33Z",
+      "log": "/tmp/qc-independent-evidence/maintenance.log",
+      "logSha256": "76c0da20bf46237518f05a3abf736833d24256b454ccae9b7e95a932e84f84ac"
+    },
+    {
+      "id": "unit",
+      "kind": "tests",
+      "command": "node node_modules/vitest/vitest.mjs run --reporter=default --reporter=json --outputFile=/tmp/qc-independent-evidence/unit.json tests/unit/qc-other-craft.test.ts tests/unit/whole-inspection-quantity-ceiling.test.ts tests/unit/optional-tail-inspection.test.ts tests/unit/receiving-quantity-ceiling.test.ts tests/unit/rework-node-history.test.ts tests/unit/order-detail-information-architecture.test.ts tests/unit/main-maintenance-plan.test.ts tests/unit/current-migration-manifest-checksum.test.ts tests/unit/wage-web-and-export.test.ts tests/unit/wage-month-close-export-permission.test.ts tests/unit/whole-order-review.test.ts tests/unit/business-chain-schema-cleanup.test.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "ba0283b5289b453a274fae9b2eb1d17f112414f9",
+      "sourceFingerprint": "b0a30631917bf294fa8e0efa1cfe7811a30769f80e18025aa67c3d182d36ba2c",
+      "context": "Node 22 and Vitest 4.1.10 with canonical vitest.config.ts. Non-database tests use one worker.",
+      "startedAt": "2026-11-30T08:57:36Z",
+      "endedAt": "2026-11-30T08:57:42Z",
+      "log": "/tmp/qc-independent-evidence/unit.log",
+      "logSha256": "d6843a6d0a3c7c8cbdb455d1a7c8e2ea003b4075f380d55f55d0fad2175cd0b0",
+      "passed": 195,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "7a3ff3415f3fecbc54fa7b10ad3456a4a94af69bece77069b10e16e311c861b6"
+          "sha256": "fb6c829e16e562984d72df94968aa8a602c87cbc0d3cfb6632f30244c2938dac"
         }
       ]
     },
     {
-      "id": "schedule-contract",
+      "id": "qc-postgres",
       "kind": "tests",
+      "command": "node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts --reporter=default --reporter=json --outputFile=/tmp/qc-independent-evidence/qc-postgres.json tests/integration/qc-other-craft-postgres.test.ts tests/integration/optional-tail-inspection-postgres.test.ts",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "d197fef84ed4288269acc50e36996b56d7c71d5e",
-      "sourceFingerprint": "4c558a35af1dcdbc13bde2abf53cf754e8ac50f51e6300479e0bcfa3720aafd3",
-      "command": "npx vitest run tests/integration/sourcing-routes.test.ts tests/integration/sourcing-price-routes.test.ts tests/integration/sourcing-factory-change-routes.test.ts tests/integration/sourcing-dispatch-routes.test.ts tests/unit/root-contract-content.test.ts tests/unit/main-maintenance-plan.test.ts tests/unit/responsibility-queue-refresh.test.ts --reporter=default --reporter=json --outputFile.json=/workspace/scratch/main-sourcing-schedule-evidence/contract.json",
-      "context": "Node 22.22.2 默认 vitest 配置，原 sourcing、转厂、调价、派单 routes，合同冻结内容、实际 main 维护计划和现有网页手动刷新策略回归。",
-      "startedAt": "2026-11-30T02:30:21Z",
-      "endedAt": "2026-11-30T02:30:45Z",
-      "log": "/workspace/scratch/main-sourcing-schedule-evidence/contract.log",
-      "logSha256": "cdbc3fdb2fe4848d07292293fcdad5669312e64448faa3947161894ccf527c05",
-      "cwd": "/workspace/scratch/main-sourcing-schedule",
-      "passed": 176,
+      "testedHead": "ba0283b5289b453a274fae9b2eb1d17f112414f9",
+      "sourceFingerprint": "b0a30631917bf294fa8e0efa1cfe7811a30769f80e18025aa67c3d182d36ba2c",
+      "context": "PostgreSQL 16 on loopback and a marked isolated test database. Low-privilege role, candidate manifest, single isolated Vitest worker.",
+      "startedAt": "2026-11-30T08:55:30Z",
+      "endedAt": "2026-11-30T08:55:40Z",
+      "log": "/tmp/qc-independent-evidence/qc-postgres.log",
+      "logSha256": "40d426c3c35030c08c41a8922ce8bc9f7800252b8aac874ca7436d826d01cf86",
+      "passed": 11,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "729ea24395f8e25b89b7638d4fa8a9c7e37c5a911937e6765a7e349aedb10afa"
+          "sha256": "42710b608948a99f4eef9559326ac3294875bd302baa168706f2ddaf9b00655b"
         }
       ]
     },
     {
-      "id": "schedule-static",
-      "kind": "command",
+      "id": "wage-postgres",
+      "kind": "tests",
+      "command": "node node_modules/vitest/vitest.mjs run --reporter=default --reporter=json --outputFile=/tmp/qc-independent-evidence/wage-postgres.json tests/integration/wage-settlement-postgres.test.ts tests/integration/finance-wage-access-postgres.test.ts",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "d197fef84ed4288269acc50e36996b56d7c71d5e",
-      "sourceFingerprint": "4c558a35af1dcdbc13bde2abf53cf754e8ac50f51e6300479e0bcfa3720aafd3",
-      "command": "bash -ec npm\\ run\\ typecheck\\;\\ npm\\ run\\ db:migrate:lint\\;\\ git\\ diff\\ --check\\;\\ git\\ ls-files\\ -m\\ -o\\ --exclude-standard\\ -z\\ \\|\\ xargs\\ -0\\ -r\\ npx\\ eslint\\ --max-warnings=0\\ --no-warn-ignored",
-      "context": "Node 22.22.2 与工作区锁定依赖。运行工作区 TypeScript、SQL 迁移清单、改动 diff 校验和 ESLint。",
-      "startedAt": "2026-11-30T02:30:21Z",
-      "endedAt": "2026-11-30T02:31:16Z",
-      "log": "/workspace/scratch/main-sourcing-schedule-evidence/static.log",
-      "logSha256": "0948cd37d0541bd3d0c79dd9af72831d58332d229c95697cd949f0186e905de9",
-      "cwd": "/workspace/scratch/main-sourcing-schedule"
-    },
-    {
-      "id": "schedule-legacy-ui",
-      "kind": "command",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "d197fef84ed4288269acc50e36996b56d7c71d5e",
-      "sourceFingerprint": "4c558a35af1dcdbc13bde2abf53cf754e8ac50f51e6300479e0bcfa3720aafd3",
-      "command": "node tests/acceptance/contract-transfer-delivery-browser.mjs",
-      "context": "Node 22.22.2 和 Chromium 141，复用原外发合同转厂界面浏览器回归，旧套件使用测试 API fixture。",
-      "startedAt": "2026-11-30T02:30:21Z",
-      "endedAt": "2026-11-30T02:31:11Z",
-      "log": "/workspace/scratch/main-sourcing-schedule-evidence/legacy-ui.log",
-      "logSha256": "2ed06cf025344ba01577b412fc3b48b6fb9063dfe7d6cb43456b95c69dc93ea9",
-      "cwd": "/workspace/scratch/main-sourcing-schedule"
+      "testedHead": "ba0283b5289b453a274fae9b2eb1d17f112414f9",
+      "sourceFingerprint": "b0a30631917bf294fa8e0efa1cfe7811a30769f80e18025aa67c3d182d36ba2c",
+      "context": "PostgreSQL 16 on loopback and a marked isolated test database. Low-privilege role and canonical Vitest PostgreSQL configuration.",
+      "startedAt": "2026-11-30T08:55:40Z",
+      "endedAt": "2026-11-30T08:55:42Z",
+      "log": "/tmp/qc-independent-evidence/wage-postgres.log",
+      "logSha256": "31256016eab0af4b2fa9e7e1aaf90f3b29bd740a1f2cd12a182047c6751ff0ce",
+      "passed": 7,
+      "failed": 0,
+      "skipped": 0,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "5465d18eeee19250739b32c05e302d716a3231fd09badb8c96d2867d83468b26"
+        }
+      ]
     }
   ]
 }

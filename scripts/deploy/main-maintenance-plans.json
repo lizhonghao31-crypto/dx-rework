@@ -245,5 +245,61 @@
     ],
     "onlineCompatible": false,
     "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0237_qc_independent_craft_quantities",
+    "checksum": "77ad0cc61d29ed8375f49ab6a1e50bd8a644c129e96735fa6eeedc29eb4f63d5",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "tables": [
+      "public.rework_tail_completion_confirmations"
+    ],
+    "triggerTables": [],
+    "schema": "public",
+    "functions": [
+      "public.guard_rework_order_review_insert()",
+      "public.guard_rework_order_review_price_snapshot()",
+      "public.guard_rework_tail_completion_price_insert()",
+      "public.guard_rework_tail_completion_quantity()"
+    ],
+    "languages": [
+      "sql",
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0238_qc_frozen_wage_process_name",
+    "checksum": "2e7eb41120a1e3749f1aab96677e8eb61f7bff472c4e7527ac133642d53c9a9d",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "tables": [],
+    "triggerTables": [],
+    "schema": "public",
+    "functions": [
+      "public.guard_wage_item_insert()",
+      "public.materialize_rework_wages_from_order_review_event_review_legacy(uuid,uuid,text)"
+    ],
+    "languages": [
+      "sql",
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0239_qc_craft_receiving_quantity_priority",
+    "checksum": "cd89ee8ffa4855726f429c3560ea9601420d225028d89a717a1254947c74f7f7",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "tables": [],
+    "triggerTables": [],
+    "schema": "public",
+    "functions": [
+      "public.guard_rework_source_receiving_quantity_ceiling()"
+    ],
+    "languages": [
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
   }
 ]

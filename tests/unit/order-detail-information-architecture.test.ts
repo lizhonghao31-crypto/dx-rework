@@ -146,8 +146,8 @@ describe("order detail information architecture", () => {
 
   it("derives the visible rework process from the latest N02 configuration without mutating the order", async () => {
     const service = await readFile("apps/api/src/rework/rework-business-detail-service.ts", "utf8");
-    expect(service).toContain("string_agg(item.process_name,'、' ORDER BY item.position)");
-    expect(service).toContain("latest_configuration.process_names");
+    expect(service).toContain("jsonb_agg(jsonb_build_object('configurationItemId',item.configuration_item_id");
+    expect(service).toContain("latest_configuration.processes");
     expect(service).toContain("to_jsonb(orders)->>'rework_process'");
   });
 

@@ -8,29 +8,29 @@ import { hasFactoryPayablesReworkRead } from "@dx-rework/contracts/reporting";
 
 type SectionQuery={title:string;columns:string[];sql:string;values?:unknown[]};
 const assignments:SectionQuery={title:"分工记录",columns:["工序","版本","状态","方式","工人","分工人","时间"],sql:`
- SELECT item.process_name,task.task_version,task.status,task.assignment_mode,
+ SELECT rework_frozen_process_name(item.configuration_item_id,item.process_name) AS process_name,task.task_version,task.status,task.assignment_mode,
    (SELECT string_agg(member.display_name_snapshot,'、' ORDER BY member.person_id) FROM rework_work_task_members member WHERE member.work_task_id=task.work_task_id) workers,
    actor.display_name,task.created_at
  FROM rework_work_tasks task JOIN rework_process_configuration_items item USING(configuration_item_id)
  LEFT JOIN app_users actor ON actor.id=task.created_by WHERE task.rework_order_id=$1 ORDER BY task.created_at,task.work_task_id`};
 const preassignment:SectionQuery={title:"工人预分配",columns:["配置版本","工序","工人","类型","分配人","时间"],sql:`
- SELECT plan.configuration_version,item.process_name,member.display_name_snapshot,member.person_type_snapshot,actor.display_name,plan.created_at
+ SELECT plan.configuration_version,rework_frozen_process_name(item.configuration_item_id,item.process_name) AS process_name,member.display_name_snapshot,member.person_type_snapshot,actor.display_name,plan.created_at
  FROM rework_process_worker_plans plan JOIN rework_process_worker_plan_members member USING(plan_id)
  JOIN rework_process_configuration_items item USING(configuration_item_id) LEFT JOIN app_users actor ON actor.id=plan.planned_by
  WHERE plan.rework_order_id=$1 ORDER BY plan.configuration_version DESC,item.position,member.person_id`};
 const processes:SectionQuery={title:"工序与核价记录",columns:["配置版本","配置状态","工序","计划数量","计价单位","单价","配置人","配置时间","IE 审核人","审核时间","审核意见","变更原因"],sql:`
- SELECT configuration.configuration_version,configuration.status,item.process_name,item.planned_quantity,item.pricing_unit,item.unit_price,
+ SELECT configuration.configuration_version,configuration.status,rework_frozen_process_name(item.configuration_item_id,item.process_name) AS process_name,item.planned_quantity,item.pricing_unit,item.unit_price,
    creator.display_name,configuration.created_at,reviewer.display_name,configuration.reviewed_at,configuration.review_reason,configuration.change_reason
  FROM rework_process_configurations configuration LEFT JOIN rework_process_configuration_items item USING(configuration_id)
  LEFT JOIN app_users creator ON creator.id=configuration.created_by LEFT JOIN app_users reviewer ON reviewer.id=configuration.reviewed_by
  WHERE configuration.rework_order_id=$1 ORDER BY configuration.configuration_version DESC,item.position`};
 const reports:SectionQuery={title:"报工记录",columns:["工序","报工人","原报数量","有效数量","结算数量","完工时间","报工时间","金额","备注","记录状态"],sql:`
- SELECT item.process_name,actor.display_name,report.actual_quantity,rework_work_report_effective_quantity(report.work_report_id),report.settlement_quantity,report.completed_at,report.created_at,report.group_amount,report.remark,
+ SELECT rework_frozen_process_name(item.configuration_item_id,item.process_name) AS process_name,actor.display_name,report.actual_quantity,rework_work_report_effective_quantity(report.work_report_id),report.settlement_quantity,report.completed_at,report.created_at,report.group_amount,report.remark,
    CASE WHEN EXISTS(SELECT 1 FROM rework_work_report_rejections rejection WHERE rejection.work_report_id=report.work_report_id) THEN '已驳回' ELSE '已提交' END
  FROM rework_work_reports report JOIN rework_process_configuration_items item USING(configuration_item_id)
  LEFT JOIN app_users actor ON actor.id=report.submitted_by WHERE report.rework_order_id=$1 ORDER BY report.created_at,report.work_report_id`};
 const quantities:SectionQuery={title:"最终数量与 IE 复核",columns:["确认版本","工序","工人报数","尾部报数","最终确认数量","尾部确认人","确认时间","IE 决定","IE 审核人","审核时间","审核意见"],sql:`
- SELECT confirmation.confirmation_version,item.process_name,quantity.worker_reported_quantity,quantity.tail_reported_quantity,quantity.final_confirmed_quantity,
+ SELECT confirmation.confirmation_version,rework_frozen_process_name(item.configuration_item_id,item.process_name) AS process_name,quantity.worker_reported_quantity,quantity.tail_reported_quantity,quantity.final_confirmed_quantity,
    tail.display_name,confirmation.confirmed_at,review.decision,ie.display_name,review.reviewed_at,review.reason
  FROM rework_tail_completion_confirmations confirmation LEFT JOIN rework_tail_completion_quantities quantity USING(confirmation_id)
  LEFT JOIN rework_process_configuration_items item USING(configuration_item_id)
@@ -38,38 +38,40 @@ const quantities:SectionQuery={title:"最终数量与 IE 复核",columns:["确�
  LEFT JOIN app_users tail ON tail.id=confirmation.confirmed_by LEFT JOIN app_users ie ON ie.id=review.reviewed_by
  WHERE confirmation.rework_order_id=$1 ORDER BY confirmation.confirmation_version DESC,item.position`};
 const adjustments:SectionQuery={title:"数量调整记录",columns:["工序","版本","状态","原数量","申请数量","原因","申请人","申请时间","确认人","实裁数量","实际回货","确认意见","IE 审核人","审核意见"],sql:`
- SELECT item.process_name,adjustment.adjustment_version,adjustment.status,adjustment.previous_planned_quantity,adjustment.requested_planned_quantity,
+ SELECT rework_frozen_process_name(item.configuration_item_id,item.process_name) AS process_name,adjustment.adjustment_version,adjustment.status,adjustment.previous_planned_quantity,adjustment.requested_planned_quantity,
    adjustment.reason,requester.display_name,adjustment.requested_at,confirmer.display_name,adjustment.actual_cut_quantity,adjustment.actual_return_quantity,
    adjustment.confirmation_reason,reviewer.display_name,adjustment.review_reason
  FROM rework_process_quantity_adjustments adjustment JOIN rework_process_configuration_items item USING(configuration_item_id)
  LEFT JOIN app_users requester ON requester.id=adjustment.requested_by LEFT JOIN app_users confirmer ON confirmer.id=adjustment.confirmed_by
  LEFT JOIN app_users reviewer ON reviewer.id=adjustment.reviewed_by WHERE adjustment.rework_order_id=$1 ORDER BY adjustment.requested_at DESC`};
 const precounts:SectionQuery={title:"IE 预点数",columns:["工序","数量","备注","记录人","记录时间"],sql:`
- SELECT item.process_name,entry.quantity,entry.note,actor.display_name,entry.recorded_at FROM rework_ie_precount_entries entry
+ SELECT rework_frozen_process_name(item.configuration_item_id,item.process_name) AS process_name,entry.quantity,entry.note,actor.display_name,entry.recorded_at FROM rework_ie_precount_entries entry
  JOIN rework_process_configuration_items item USING(configuration_item_id) LEFT JOIN app_users actor ON actor.id=entry.recorded_by
  WHERE entry.rework_order_id=$1 ORDER BY entry.recorded_at DESC`};
 const coefficients:SectionQuery={title:"最终数量确认系数",columns:["确认版本","工序","工人","系数","原因"],sql:`
- SELECT confirmation.confirmation_version,item.process_name,person.display_name,coefficient.multiplier,coefficient.reason
+ SELECT confirmation.confirmation_version,rework_frozen_process_name(item.configuration_item_id,item.process_name) AS process_name,person.display_name,coefficient.multiplier,coefficient.reason
  FROM rework_tail_completion_confirmations confirmation JOIN rework_tail_completion_coefficients coefficient USING(confirmation_id)
  JOIN rework_process_configuration_items item USING(configuration_item_id) JOIN business_people person USING(person_id)
  WHERE confirmation.rework_order_id=$1 ORDER BY confirmation.confirmation_version DESC,item.position,person.person_id`};
 const finalPrices:SectionQuery={title:"最终数量核价快照",columns:["确认版本","工序","原单价","复核单价"],sql:`
- SELECT confirmation.confirmation_version,item.process_name,price.original_unit_price,price.proposed_unit_price
+ SELECT confirmation.confirmation_version,rework_frozen_process_name(item.configuration_item_id,item.process_name) AS process_name,price.original_unit_price,price.proposed_unit_price
  FROM rework_tail_completion_confirmations confirmation JOIN rework_tail_completion_prices price USING(confirmation_id)
  JOIN rework_process_configuration_items item USING(configuration_item_id) WHERE confirmation.rework_order_id=$1
  ORDER BY confirmation.confirmation_version DESC,item.position`};
 const reviewSnapshot:SectionQuery={title:"整单审核快照",columns:["工序","工人原报数","工人有效数","尾部原报数","尾部有效数","审核人","审核时间"],sql:`
- SELECT process->>'processName',process->>'workerOriginalQuantity',process->>'workerEffectiveQuantity',process->>'tailOriginalQuantity',process->>'tailEffectiveQuantity',
+ SELECT rework_frozen_process_name(frozen.configuration_item_id,process->>'processName'),process->>'workerOriginalQuantity',process->>'workerEffectiveQuantity',process->>'tailOriginalQuantity',process->>'tailEffectiveQuantity',
    actor.display_name,review.reviewed_at FROM rework_order_reviews review
  LEFT JOIN LATERAL jsonb_array_elements(COALESCE(review.review_snapshot->'processes','[]'::jsonb)) process ON true
+ LEFT JOIN (rework_process_configuration_items frozen JOIN rework_process_configurations config USING(configuration_id))
+   ON config.rework_order_id=review.rework_order_id AND frozen.configuration_item_id::text=process->>'configurationItemId'
  LEFT JOIN app_users actor ON actor.id=review.reviewed_by WHERE review.rework_order_id=$1 ORDER BY review.reviewed_at DESC`};
 const quantityCorrections:SectionQuery={title:"报数修正记录",columns:["工序","工人","修正版本","原数量","有效数量","修正人","修正时间"],sql:`
- SELECT item.process_name,person.display_name,revision.revision_version,revision.original_quantity,revision.effective_quantity,actor.display_name,revision.corrected_at
+ SELECT rework_frozen_process_name(item.configuration_item_id,item.process_name) AS process_name,person.display_name,revision.revision_version,revision.original_quantity,revision.effective_quantity,actor.display_name,revision.corrected_at
  FROM rework_work_report_quantity_revisions revision JOIN rework_process_configuration_items item USING(configuration_item_id)
  JOIN business_people person USING(person_id) LEFT JOIN app_users actor ON actor.id=revision.corrected_by
  WHERE revision.rework_order_id=$1 ORDER BY revision.corrected_at DESC`};
 const ownerMultipliers:SectionQuery={title:"老板签字倍率调整",columns:["判定版本","工序","责任方","倍率","调整原因","签字人","时间"],sql:`
- SELECT determination.determination_version,item.process_name,adjustment.responsibility_type,adjustment.multiplier,adjustment.reason,actor.display_name,signature.signed_at
+ SELECT determination.determination_version,rework_frozen_process_name(item.configuration_item_id,item.process_name) AS process_name,adjustment.responsibility_type,adjustment.multiplier,adjustment.reason,actor.display_name,signature.signed_at
  FROM rework_responsibility_owner_multiplier_adjustments adjustment
  JOIN rework_responsibility_owner_signatures signature USING(owner_signature_id)
  JOIN rework_responsibility_determinations determination ON determination.determination_id=adjustment.determination_id
@@ -80,14 +82,14 @@ const highMultipliers:SectionQuery={title:"高倍率确认记录",columns:["判�
  FROM rework_responsibility_high_multiplier_confirmations confirmation JOIN rework_responsibility_determinations determination USING(determination_id)
  LEFT JOIN app_users actor ON actor.id=confirmation.confirmed_by WHERE determination.rework_order_id=$1 ORDER BY confirmation.confirmed_at DESC`};
 const responsibility:SectionQuery={title:"责任判定与分摊",columns:["判定版本","状态","工序","基础金额","倍率","倍率原因","责任方","供应商","占比（%）","责任金额","判定人","时间","判定原因"],sql:`
- SELECT determination.determination_version,determination.stage,process.process_name_snapshot,process.base_amount,COALESCE(allocation.multiplier,process.multiplier),process.high_multiplier_reason,
+ SELECT determination.determination_version,determination.stage,rework_frozen_process_name(process.configuration_item_id,process.process_name_snapshot) AS process_name_snapshot,process.base_amount,COALESCE(allocation.multiplier,process.multiplier),process.high_multiplier_reason,
    allocation.responsibility_type,allocation.supplier_name_snapshot,allocation.share_bps/100.0,allocation.rounded_amount,actor.display_name,determination.created_at,determination.reason
  FROM rework_responsibility_determinations determination LEFT JOIN rework_responsibility_processes process USING(determination_id)
  LEFT JOIN rework_responsibility_allocations allocation USING(determination_id,configuration_item_id)
  LEFT JOIN app_users actor ON actor.id=determination.created_by WHERE determination.rework_order_id=$1
  ORDER BY determination.determination_version DESC,process.process_name_snapshot,allocation.responsibility_type`};
 const responsibilityLines:SectionQuery={title:"责任计算明细",columns:["判定版本","工序","工人","责任方","工资基础","倍率","占比（%）","责任金额"],sql:`
- SELECT determination.determination_version,item.process_name,line.worker_display_name_snapshot,line.responsibility_type,line.base_member_share_amount,
+ SELECT determination.determination_version,rework_frozen_process_name(item.configuration_item_id,item.process_name) AS process_name,line.worker_display_name_snapshot,line.responsibility_type,line.base_member_share_amount,
    line.multiplier,line.share_bps/100.0,line.rounded_amount FROM rework_responsibility_determinations determination
  JOIN rework_responsibility_amount_lines line USING(determination_id) JOIN rework_process_configuration_items item USING(configuration_item_id)
  WHERE determination.rework_order_id=$1 ORDER BY determination.determination_version DESC,item.position,line.worker_display_name_snapshot`};
