@@ -236,6 +236,12 @@ export async function secondaryCraftDetail(db:PoolClient,actor:TrustedActorConte
   const requested=target?currentReworkQuotation(target,work,history[0],Boolean(maker),versions):null;
   if(requested)return requested;
   const localVersion=history[0]?.revision??0;
+  if(target&&work&&!inCraftRequote(work)){
+   const approved=(await approvedSecondaryCraftRows(db,quote,false)).confirmed.get(rowId);
+   const effective=approved?.decisionId===work.original_decision_id?readable.find(row=>row.decision_id===approved.decisionId)??inherited:undefined;
+   if(effective?.decision_id===work.original_decision_id)
+    return {...inheritedCraftDetail(target,effective,localVersion,versions,Boolean(maker),false),keptOriginalPrice:true as const};
+  }
   if(target&&inherited&&!current(target,history[0]))return inheritedCraftDetail(target,inherited,localVersion,versions,Boolean(maker),false);
   const detail=target?detailFor(actor,roles,approver,target,history[0]):null;
   if(detail){

@@ -156,7 +156,8 @@ function CraftDetail({resource,rowId,initialVersion,browse}:{resource:QuotationR
     visible?`第 ${visible.target.round} 轮`:null,visible?(docVersion===null?'设计资料版待核':`资料 v${docVersion}`):null,
     visible?.target.stage==='bulk'?`制单 v${visible.target.sourceVersion}`:null].filter(Boolean).join(' · ')}</p>}
   </div><div className="secondary-craft-version">
-   {visible&&<><Badge label={labels[visible.state]} variant={visible.state==='approved'?'success':visible.state==='returned'?'error':'neutral'}/>
+   {visible&&<><Badge label={visible.keptOriginalPrice?'沿用原价':visible.display?.completionPriceBlocked&&['pending','draft'].includes(visible.state)?'待报价':labels[visible.state]}
+    variant={visible.state==='approved'?'success':visible.state==='returned'?'error':'neutral'}/>
     {visible.version>0&&<span>报价 v{visible.version}</span>}</>}
    {stable&&stable.versions.length>0&&<Selector label="原报价版本" value={version} isDisabled={blocked}
     options={[{value:'',label:'当前工艺报价'},...stable.versions.map(saved=>({value:String(saved),label:`报价 v${saved}`}))]} onChange={selectVersion}/>}

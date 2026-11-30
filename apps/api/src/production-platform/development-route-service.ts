@@ -1,6 +1,7 @@
 import {afterIndependentCraftReview,afterIndependentCraftWork,independentCraftCompletionBasis,independentCraftReviewSample,independentCraftTask} from './development-independent-craft-handover.js';
 import {afterReceiptOnly,assertActualCraftClerk,nativeCraftReviewHandover,nativeCraftWorkApproval,originalCraftReview} from './development-native-craft-handover.js';
 import {craftHandoverForSample} from './development-craft-handover-repository.js';
+import {isBoardRevisionRound} from './development-board-revision-route.js';
 import {BulkPreparationService} from './bulk-preparation-service.js';
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {developmentOccurrence} from './development-occurrence.js';
@@ -77,8 +78,10 @@ export class DevelopmentRouteService {
      if(native&&['in_progress','pending_confirmation','completed'].includes(native.status))await service.setConditionWithClient(db,actor,next.taskId,'pattern_assignment_ready',true,undefined,'原打板执行归属已确认');
    }
    if(kind==='development_tail_check'){
+     const boardOnly=await isBoardRevisionRound(db,sourceId,roundNumber);
      const inherited=sheet.document!.washing!=='免洗'&&roundNumber>1?(await db.query('SELECT inherited FROM digital_development_rounds WHERE source_id=$1 AND round_number=$2',[sourceId,roundNumber])).rows[0]?.inherited?.development_washing:null;
-     if(inherited)await service.inheritWashingConditionWithClient(db,actor,next.taskId,inherited.taskId,'本轮引用前轮洗水完成证据');
+     if(boardOnly)await service.setConditionWithClient(db,actor,next.taskId,'washing_finished',true,undefined,'本轮仅板房复版，不新增洗水或记录洗水结果');
+     else if(inherited)await service.inheritWashingConditionWithClient(db,actor,next.taskId,inherited.taskId,'本轮引用前轮洗水完成证据');
      else await service.setConditionWithClient(db,actor,next.taskId,'washing_finished',true,undefined,sheet.document!.washing==='免洗'?'本轮免洗':'本轮洗水已完成');
    }
    return next;
@@ -159,7 +162,7 @@ export class DevelopmentRouteService {
      const document=basis?.document??sheet.document!;
      if(enrolled||document.washing!=='免洗')validateDevelopmentMeasurements(document,input.measurements,enrolled);
      else if(input.measurements?.length)validateDevelopmentMeasurements(document,input.measurements);
-     if(input.measurements?.length)inspection={phase:task.task_kind==='development_pre_wash_check'?'洗前':document.washing==='免洗'?'尾查':'洗后',unit:document.unit,sizes:document.sizes,measurements:input.measurements,...(basis?.artifactRef?{artifactRef:basis.artifactRef}:{})};
+     if(input.measurements?.length)inspection={phase:task.task_kind==='development_pre_wash_check'?'洗前':document.washing==='免洗'||await isBoardRevisionRound(db,sourceId,task.route_version)?'尾查':'洗后',unit:document.unit,sizes:document.sizes,measurements:input.measurements,...(basis?.artifactRef?{artifactRef:basis.artifactRef}:{})};
    }
    const scoped=['development_printing','development_embroidery','development_craft_confirmation'].includes(task.task_kind)
     ?await independentCraftTask(db,sourceId,task.task_id):null;

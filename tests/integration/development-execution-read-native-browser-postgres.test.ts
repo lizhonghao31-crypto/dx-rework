@@ -327,11 +327,15 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await editor.getByLabel('制作说明（选填）',{exact:true}).fill(current.revision.document.instructions);
    const requests:Array<{key:string|undefined;body:string|null}>=[];
    let storedStatus:number|undefined;
+   let recoveredBody:typeof submitted|undefined;
    await editor.route(base+'/api'+submitPath,async route=>{
     requests.push({key:route.request().headers()['idempotency-key'],body:route.request().postData()});
-    if(requests.length!==1)return route.continue();
-    storedStatus=(await route.fetch()).status();
-    return route.abort('failed');
+    const real=await route.fetch();
+    if(requests.length===1){storedStatus=real.status();return route.abort('failed');}
+    // The successful original handler can immediately navigate to the new
+    // order. Capture its genuine response before Chromium discards the body.
+    recoveredBody=await real.json();
+    return route.fulfill({response:real});
    });
    await editor.getByRole('button',{name:/建立独立复版单|正式发布本轮修改/}).click();
    const recover=editor.getByRole('button',{name:'使用原内容核对复版提交',exact:true});
@@ -341,9 +345,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const response=editor.waitForResponse(res=>new URL(res.url()).pathname==='/api'+submitPath&&res.request().method()==='POST');
    await recover.click();
    const result=await response;
-   expect(result.status(),await result.text()).toBe(200);
+   expect(result.status()).toBe(200);
    expect(requests).toHaveLength(2);expect(requests[1]).toEqual(requests[0]);
-   submitted=await result.json();
+   if(!recoveredBody)throw Error('TEST 原回复版重试未读到真实服务端凭据');
+   submitted=recoveredBody;
    expect(writes).not.toContain('/api'+submitPath.replace('round-publish','round-draft'));
    const payload=result.request().postDataJSON(),idem=result.request().headers()['idempotency-key']!;
    expect(payload).toMatchObject({expectedDraftVersion:0,publishCurrent:true,expectedBasisVersion:original.version,

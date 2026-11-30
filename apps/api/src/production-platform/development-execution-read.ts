@@ -18,6 +18,7 @@ import {fixedDevelopmentCutter,canConfigureDevelopmentCutter} from "./developmen
 import {deferredDevelopmentRoute} from './development-native-route.js';
 import {readCraftHandling} from './development-craft-handover-repository.js';
 import {activeIndependentCraftTasks} from './development-independent-craft-tasks.js';
+import {isBoardRevisionRound} from './development-board-revision-route.js';
 
 export type DevelopmentExecutionFact={
   factId:string;taskId:string|null;kind:string;payload:Record<string,unknown>;actorId:string;recordedAt:Date;
@@ -37,6 +38,7 @@ export interface DevelopmentExecutionSnapshot{
   sewingRecipientName:string|null;
   slaEnrolled:boolean;
   deferredTechnicalWorkflow?:true;
+  boardRevisionTail?:true;
   fixedCutting:(Partial<NonNullable<Awaited<ReturnType<typeof fixedDevelopmentCutter>>>>&{canConfigure:boolean})|null;
   reopenMaterialCheck:{taskId:string;supplyTaskId:string;roundNumber:number;expectedDocumentVersion:number;expectedVerificationVersion:number}|null;
   fabricCases:Awaited<ReturnType<typeof fabricCases>>;
@@ -88,6 +90,8 @@ export async function readDevelopmentExecutionSnapshot(
       LEFT JOIN LATERAL(SELECT worker_user_id,worker_name FROM pattern_room_segments WHERE round_id=r.round_id ORDER BY segment_index DESC LIMIT 1)s ON true
       WHERE o.order_id=$1 AND o.deleted_at IS NULL`,[patternOrder.orderId])).rows[0]??null:null;
     const currentRound=sheet.roundNumber??1;
+    const boardRevisionTail=tasks.some(task=>task.taskKind==='development_tail_check'&&task.routeVersion===currentRound)
+     &&await isBoardRevisionRound(db,sourceId,currentRound);
     const plannedSewing=await plannedRecipient(db,sourceId,currentRound,'development_sewing');
     const sewingRecipientId=tasks.find(t=>t.taskKind==='development_sewing'&&t.routeVersion===currentRound)?.assigneeId??(plannedSewing.planned?plannedSewing.id:dispatch?.sewingWorkerId);
     const sewingRecipientName=sewingRecipientId?(await db.query("SELECT display_name FROM app_users WHERE id=$1",[sewingRecipientId])).rows[0]?.display_name??null:null;
@@ -146,6 +150,7 @@ export async function readDevelopmentExecutionSnapshot(
       dispatch,
       tasks,
       routeFacts,
+      ...(boardRevisionTail?{boardRevisionTail:true as const}:{}),
       ...(craftHandling.length?{craftHandling}:{}),
       ...(activeCraftTaskIds.length?{activeCraftTaskIds}:{}),
       patternOrder,

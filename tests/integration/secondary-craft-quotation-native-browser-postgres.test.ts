@@ -704,6 +704,7 @@ check('shows the original exact craft task alongside the authorized quote and lo
   await maker.page.goto(`${h.base}/ui/secondary-craft-quotation?kind=source&id=${sourceId}&craft=${stoneRow.rowId}`);
   const side=maker.page.getByRole('region',{name:'完工提交',exact:true}),finish=side.getByRole('button',{name:'完成并交出',exact:true});
   await side.getByRole('button',{name:'重新核对批准价',exact:true}).waitFor();
+  await maker.page.getByText('待报价',{exact:true}).waitFor();
   expect(await finish.isDisabled()).toBe(true);
   await uploadCraftPhoto();
   await side.getByRole('textbox',{name:'办理备注',exact:true}).fill('TEST 已填描述，不因另一个岗位批准而丢掉');
@@ -724,7 +725,8 @@ check('shows the original exact craft task alongside the authorized quote and lo
   const next=await returned.json();expect(next.taskId).not.toBe(attempt.taskId);
   const readBack=await execution.read(designer,sourceId);
   expect(readBack.tasks.find(task=>task.taskId===completed.reviewTaskId)?.state).toBe('cancelled');
-  expect((await quotes.readSecondaryCraft(worker,resource,stoneRow.rowId)).draft?.unitPrice).toBe('4');
+  expect(await quotes.readSecondaryCraft(worker,resource,stoneRow.rowId)).toMatchObject({state:'approved',keptOriginalPrice:true,draft:{unitPrice:'4'}});
+  await maker.page.reload();await maker.page.getByText('沿用原价',{exact:true}).waitFor();
   expect((await db.query('SELECT kind FROM digital_development_route_facts WHERE payload->>\'sampleFactId\'=$1 ORDER BY kind',[sample.sampleFactId])).rows)
    .toEqual([{kind:'工艺文员实收'},{kind:'工艺转交文员'}]);
  }finally{configureTimelineAdoption(h.db,'legacy');await Promise.all(tabs.map(tab=>tab.close()));await h.writeEvidence();await h.dispose();}
