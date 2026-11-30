@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import type {TrustedActorContext} from '../tools/repositories.js';
+import {isRootActor} from '../access/business-authority.js';
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {DigitalProductionAccessPolicy,digitalForbidden} from './access-policy.js';
 import {ApplicationError} from '../platform/errors.js';
@@ -75,7 +76,7 @@ export async function afterIndependentCraftReview(db:PoolClient,database:Pool,ac
 export async function receiveIndependentCraftSample(db:PoolClient,database:Pool,actor:TrustedActorContext,sourceId:string,
  input:{taskId:string;handoverFactId:string;stepId:string;sampleFactId:string;note:string},key:string){
  const policy=new DigitalProductionAccessPolicy(db);
- if(!actor.actorRoles.includes('development_clerk')||!await policy.lockActiveRole(actor.actorId,'development_clerk'))return digitalForbidden();
+ if(!isRootActor(actor)&&(!actor.actorRoles.includes('development_clerk')||!await policy.lockActiveRole(actor.actorId,'development_clerk')))return digitalForbidden();
  await policy.assert(actor,'task',input.taskId,'execute');
  const work=await independentCraftTask(db,sourceId,input.taskId),handover=await craftHandoverForSample(db,sourceId,input.sampleFactId);
  if(!work||work.closed_at||work.phase!=='logistics'||work.step_id!==input.stepId||!handover||

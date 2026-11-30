@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import type {TrustedActorContext} from '../tools/repositories.js';
+import {isRootActor} from '../access/business-authority.js';
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {ApplicationError} from '../platform/errors.js';
 import {DigitalProductionAccessPolicy,digitalForbidden} from './access-policy.js';
@@ -21,7 +22,7 @@ const conflict=(message:string):never=>{throw new ApplicationError('DEVELOPMENT_
  * lifecycle lock. The immutable sample decides the craft and previous worker. */
 export async function startIndependentCraftRework(db:PoolClient,database:Pool,actor:TrustedActorContext,sourceId:string,input:StartDevelopmentCraftRework){
  const policy=new DigitalProductionAccessPolicy(db);
- if(!actor.actorRoles.includes('sample_designer')||!await policy.lockActiveRole(actor.actorId,'sample_designer'))return digitalForbidden();
+ if(!isRootActor(actor)&&(!actor.actorRoles.includes('sample_designer')||!await policy.lockActiveRole(actor.actorId,'sample_designer')))return digitalForbidden();
  if(!await boardRevisionAvailable(db))return conflict('独立工艺重做尚未启用');
  const source=(await db.query<{created_by:string}>('SELECT created_by FROM digital_production_sources WHERE source_id=$1 FOR UPDATE',[sourceId])).rows[0];
  const document=await developmentDocumentRow(db,sourceId);
@@ -91,12 +92,13 @@ export async function startIndependentCraftRework(db:PoolClient,database:Pool,ac
 export async function keepIndependentCraftPrice(db:PoolClient,actor:TrustedActorContext,sourceId:string,reworkId:string,expectedVersion:number){
  if(!await boardRevisionAvailable(db))return conflict('独立工艺重做尚未启用');
  const policy=new DigitalProductionAccessPolicy(db);
- if(!actor.actorRoles.includes('sample_designer')||!await policy.lockActiveRole(actor.actorId,'sample_designer'))return digitalForbidden();
+ const root=isRootActor(actor);
+ if(!root&&(!actor.actorRoles.includes('sample_designer')||!await policy.lockActiveRole(actor.actorId,'sample_designer')))return digitalForbidden();
  const saved=(await db.query<{original_decision_id:string;quote_id:string;quote_row_id:string;created_by:string;designer_id:string;step_id:string}>(`SELECT
    r.original_decision_id,r.quote_id,r.quote_row_id,r.created_by,s.created_by AS designer_id,r.step_id
   FROM digital_development_craft_reworks r JOIN digital_production_sources s USING(source_id)
   WHERE r.source_id=$1 AND r.rework_id=$2 AND r.closed_at IS NULL FOR UPDATE OF r`,[sourceId,reworkId])).rows[0];
- if(!saved||actor.actorId!==saved.designer_id&&actor.actorId!==saved.created_by)return digitalForbidden();
+ if(!saved||!root&&actor.actorId!==saved.designer_id&&actor.actorId!==saved.created_by)return digitalForbidden();
  const quote=(await db.query<AssembledQuotation>('SELECT * FROM digital_quotation_documents WHERE quote_id=$1 AND source_id=$2 FOR UPDATE',[saved.quote_id,sourceId])).rows[0];
  if(!quote)return conflict('原批准价已不能核对');
  const version=await restoreOriginalCraftPrice(db,{sourceId,reworkId,expectedVersion,actorId:actor.actorId,decisionId:saved.original_decision_id});

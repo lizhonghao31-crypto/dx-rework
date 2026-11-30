@@ -71,7 +71,7 @@ export class DevelopmentExecutionService {
       }
       if(kind==='craft-rework'||kind==='craft-rework-batch'||kind==='craft-review-confirm'||kind==='craft-clerk-receipt'||kind==='craft-keep-price'){
         const role=kind==='craft-clerk-receipt'?'development_clerk':'sample_designer';
-        if(!actor.actorRoles.includes(role)||!await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,role))digitalForbidden();
+        if(!isRootActor(actor)&&(!actor.actorRoles.includes(role)||!await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,role)))digitalForbidden();
       }
       const command=`development-execution:${sourceId}:${kind}`,hash=createHash("sha256").update(JSON.stringify(input)).digest("hex");
       const prior=(await db.query("SELECT payload_hash,response FROM digital_production_commands WHERE actor_id=$1 AND command=$2 AND key=$3",[actor.actorId,command,key])).rows[0];
@@ -99,8 +99,7 @@ export class DevelopmentExecutionService {
   }
   async confirmCraftSample(actor:TrustedActorContext,sourceId:string,input:ConfirmDevelopmentCraftSample,key:string){
     return this.command(actor,sourceId,'craft-review-confirm',key,input,async db=>{
-      const sheet=await this.forms().read(actor,sourceId,db),policy=new DigitalProductionAccessPolicy(db);
-      if(!actor.actorRoles.includes('sample_designer')||!await policy.lockActiveRole(actor.actorId,'sample_designer'))digitalForbidden();
+      const sheet=await this.forms().read(actor,sourceId,db);
       if(sheet.version!==input.expectedDocumentVersion)fail('资料版已更新，请重新核对本道回样');
       return new DevelopmentRouteService(this.database,this.patternOrders).complete(db,actor,sourceId,{taskId:input.taskId,
         note:'确认工艺并转交文员',craftExecution:null,result:'通过',nextAssigneeId:null,sentDate:null,trackingNo:null},key,input);

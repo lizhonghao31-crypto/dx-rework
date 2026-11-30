@@ -2,6 +2,7 @@ import type {PoolClient} from 'pg';
 import type {DevelopmentCraftHandling} from '@dx-rework/contracts/digital-development-execution';
 import type {DigitalTask} from '@dx-rework/contracts/digital-production-tasks';
 import type {TrustedActorContext} from '../tools/repositories.js';
+import {isRootActor} from '../access/business-authority.js';
 import {boardRevisionAvailable} from './development-board-revision-route.js';
 import {DigitalProductionAccessPolicy} from './access-policy.js';
 
@@ -34,10 +35,10 @@ export async function craftHandoverForSample(db:Pick<PoolClient,'query'>,sourceI
  * A positioned independent task stays visible when a board-only round advances. */
 export async function readCraftHandling(db:PoolClient,actor:TrustedActorContext,sourceId:string,ownerCanEdit:boolean,tasks:readonly DigitalTask[]):Promise<DevelopmentCraftHandling[]>{
  if(!await boardRevisionAvailable(db))return [];
- const policy=new DigitalProductionAccessPolicy(db);
- const design=actor.actorRoles.includes('sample_designer')&&await policy.activeRole(actor.actorId,'sample_designer');
- const clerk=actor.actorRoles.includes('development_clerk')&&await policy.activeRole(actor.actorId,'development_clerk');
- const maker=actor.actorRoles.includes('pattern_room_worker')&&await policy.activeRole(actor.actorId,'pattern_room_worker');
+ const policy=new DigitalProductionAccessPolicy(db),root=isRootActor(actor);
+ const design=root||actor.actorRoles.includes('sample_designer')&&await policy.activeRole(actor.actorId,'sample_designer');
+ const clerk=root||actor.actorRoles.includes('development_clerk')&&await policy.activeRole(actor.actorId,'development_clerk');
+ const maker=root||actor.actorRoles.includes('pattern_room_worker')&&await policy.activeRole(actor.actorId,'pattern_room_worker');
  if(!design&&!clerk&&!maker)return [];
  const scope=new Map(tasks.filter(task=>task.sourceId===sourceId).map(task=>[task.taskId,task]));
  const {rows}=await db.query<{fact_id:string;work_task_id:string;step_id:string;kind:string;photo_ids:string[];
@@ -78,21 +79,21 @@ export async function readCraftHandling(db:PoolClient,actor:TrustedActorContext,
   const review=row.review_task_id?scope.get(row.review_task_id):undefined,work=scope.get(row.work_task_id);
   const receipt=row.receipt_task_id?scope.get(row.receipt_task_id):undefined;
   if(!work&&!review&&!receipt)return [];
-  const reviewOwner=Boolean(design&&review?.canExecute&&review.assigneeId===actor.actorId),
-   clerkOwner=Boolean(clerk&&receipt?.canExecute&&receipt.assigneeId===actor.actorId);
+  const reviewOwner=Boolean(design&&review?.canExecute&&(root||review.assigneeId===actor.actorId)),
+   clerkOwner=Boolean(clerk&&receipt?.canExecute&&(root||receipt.assigneeId===actor.actorId));
   const returned=row.returned||row.rework_started,active=Boolean(row.handover_id&&!row.received&&!returned);
   const reviewState=Boolean(!row.handover_id&&!returned&&row.review_state==='ready');
   // The maker can read the actual handoff for their already-authorized work.
   // That does not make the designer's task executable or extend it to peers.
   const workOwner=Boolean(maker&&work?.assigneeId===actor.actorId);
-  if(!(ownerCanEdit||reviewOwner||clerkOwner||workOwner))return [];
+  if(!(root||ownerCanEdit||reviewOwner||clerkOwner||workOwner))return [];
   const state=row.received?'received':returned?'returned':active?'handover':reviewState?'review':'recorded';
   return [{stepId:row.step_id,sampleFactId:row.fact_id,label:row.craft_label??(row.kind==='development_embroidery'?'绣花':'印花'),
    workTaskId:row.work_task_id,reviewTaskId:row.review_task_id,handoverFactId:row.handover_id,receiptTaskId:row.receipt_task_id,
    state,occurredAt:row.recorded_at.toISOString(),recipientName:row.recipient_name,
    photoIds:row.photo_ids,canConfirm:reviewOwner&&reviewState,canReturn:reviewOwner&&(reviewState||active),
-   canStart:Boolean(design&&ownerCanEdit&&!returned&&!row.live_attempt&&review?.state==='completed'&&(row.received||!row.handover_id)),
+   canStart:Boolean(design&&(root||ownerCanEdit)&&!returned&&!row.live_attempt&&review?.state==='completed'&&(row.received||!row.handover_id)),
    canReceive:clerkOwner&&active&&receipt?.state==='ready',
-   ...(design&&(ownerCanEdit||reviewOwner)&&row.restore_id&&row.restore_version?{keepPrice:{reworkId:row.restore_id,version:row.restore_version}}:{})}];
+   ...(design&&(root||ownerCanEdit||reviewOwner)&&row.restore_id&&row.restore_version?{keepPrice:{reworkId:row.restore_id,version:row.restore_version}}:{})}];
  });
 }

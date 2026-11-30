@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import type {TrustedActorContext} from '../tools/repositories.js';
+import {isRootActor} from '../access/business-authority.js';
 import {DigitalProductionAccessPolicy,digitalForbidden} from './access-policy.js';
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {boardRevisionAvailable} from './development-board-revision-route.js';
@@ -90,6 +91,6 @@ export async function nativeCraftReviewHandover(db:PoolClient,database:Pool,acto
 
 export async function assertActualCraftClerk(db:PoolClient,actor:TrustedActorContext,taskId:string){
  const policy=new DigitalProductionAccessPolicy(db);
- if(!actor.actorRoles.includes('development_clerk')||!await policy.lockActiveRole(actor.actorId,'development_clerk'))digitalForbidden();
+ if(!isRootActor(actor)&&(!actor.actorRoles.includes('development_clerk')||!await policy.lockActiveRole(actor.actorId,'development_clerk')))digitalForbidden();
  await policy.assert(actor,'task',taskId,'execute');
 }
