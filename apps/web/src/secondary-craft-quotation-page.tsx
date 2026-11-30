@@ -17,7 +17,7 @@ import {designerAstryxCss} from './designer-astryx.js';
 import {digitalRequest,DigitalRequestError} from './digital-production-api.js';
 import {DocumentTableScroll} from './document-editor.js';
 import {OrderRushBadge} from './order-rush-badge.js';
-import {QuotationBasisImage} from './quotation-basis-image.js';
+import {SecondaryCraftEvidenceImage} from './secondary-craft-evidence-image.js';
 import './quotation-basis.css';
 import './secondary-craft-quotation.css';
 import {useForegroundWait} from './foreground-loading.js';
@@ -26,7 +26,7 @@ import {SUBMISSION_RECOVERY_WINDOW_MS} from './submission-attempt.js';
 import {useForegroundRead} from './use-foreground-read.js';
 import {ListPagination} from './list-pagination.js';
 import {useDebouncedValue} from './use-debounced-value.js';
-import {craftDirectoryRowKey,pageAuthorizedCraftDirectory,readCraftDirectoryView,writeCraftDirectoryView,type CraftDirectoryView} from './secondary-craft-directory-view.js';
+import {craftDirectoryReplacement,craftDirectoryRowKey,hasCraftDetailSelection,pageAuthorizedCraftDirectory,readCraftDirectoryView,writeCraftDirectoryView,type CraftDirectoryView} from './secondary-craft-directory-view.js';
 
 const urls=createWebUrls(import.meta.env.BASE_URL);
 const labels={pending:'待填写',draft:'草稿',submitted:'待审批',approved:'已批准',returned:'已退回'};
@@ -40,16 +40,16 @@ export const secondaryCraftHref=(row?:QuotationResource,rowId?:string,browse?:Cr
 };
 const list=(signal:AbortSignal)=>digitalRequest('secondary-craft-quotations','GET',undefined,undefined,{signal}).then(SecondaryCraftListSchema.parse);
 
-export function SecondaryCraftQuotationPage(){
- const search=new URLSearchParams(location.search),rowId=search.get('craft');
+export function SecondaryCraftQuotationPage({search:routeSearch}:{search:string}){
+ const search=new URLSearchParams(routeSearch),rowId=search.get('craft');
  const resource=QuotationResourceSchema.safeParse({kind:search.get('kind'),id:search.get('id')});
  const version=search.get('version')??'';
  const browse=readCraftDirectoryView(search);
  return <div className="dx-designer-astryx" lang="zh-CN">
   <style>{designerAstryxCss}</style>
-  {rowId?(resource.success&&/^[0-9a-f-]{36}$/i.test(rowId)&&(!version||/^[1-9]\d*$/.test(version))
-   ?<CraftDetail resource={resource.data} rowId={rowId} version={version} browse={browse}/>
-   :<Surface><p role="alert">工艺编号无效，请从原报价进入。</p></Surface>):<CraftDirectory initial={browse}/>}
+  {hasCraftDetailSelection(search)?(resource.success&&rowId&&/^[0-9a-f-]{36}$/i.test(rowId)&&(!version||/^[1-9]\d*$/.test(version))
+   ?<CraftDetail key={`${resource.data.kind}:${resource.data.id}:${rowId}`} resource={resource.data} rowId={rowId} initialVersion={version} browse={browse}/>
+   :<Surface><p role="alert">工艺编号无效，请从原报价进入。</p><a href={secondaryCraftHref(undefined,undefined,browse)}>返回报价列表</a></Surface>):<CraftDirectory initial={browse}/>}
  </div>;
 }
 
@@ -74,9 +74,15 @@ function CraftDirectory({initial}:{initial:CraftDirectoryView}){
   });
   return ()=>cancelAnimationFrame(frame);
  },[ready]);
- useEffect(()=>{if(current&&ready)history.replaceState(history.state,'',secondaryCraftHref(undefined,undefined,{...view,page:page.page}));},[current,ready,view,page.page]);
+ const replaceBrowse=(next:CraftDirectoryView)=>{
+  const replacement=craftDirectoryReplacement(new URL(location.href),secondaryCraftHref(),next);
+  if(replacement)history.replaceState(history.state,'',replacement);
+ };
+ useEffect(()=>{if(current&&ready)replaceBrowse({...view,page:page.page});},[current,ready,view,page.page]);
  const columns:TableColumn<SecondaryCraftList['items'][number]>[]=[
-  {key:'styleNo',header:'款号 / 工艺',renderCell:item=>{const id=craftDirectoryRowKey(item);return <><a id={focusId(id)} href={secondaryCraftHref(item.resource,item.rowId,{...view,search,page:page.page,focus:id})}>{item.styleNo} · {item.label}</a><OrderRushBadge value={item.orderRush}/></>;}},
+  {key:'styleNo',header:'款号 / 工艺',renderCell:item=>{const id=craftDirectoryRowKey(item),destination={...view,page:page.page,focus:id};
+   return <><a id={focusId(id)} href={secondaryCraftHref(item.resource,item.rowId,destination)}
+    onClick={event=>{if(event.button===0&&!event.defaultPrevented&&!event.metaKey&&!event.ctrlKey&&!event.altKey&&!event.shiftKey)replaceBrowse(destination);}}>{item.styleNo} · {item.label}</a><OrderRushBadge value={item.orderRush}/></>;}},
   {key:'customerCode',header:'客户',renderCell:item=>item.customerCode??'—'},
   {key:'stage',header:'阶段与资料',renderCell:item=>`${stageLabel[item.stage]} · 第 ${item.round} 轮 · 资料 v${item.sourceVersion}`},
   {key:'authorName',header:'报价人',renderCell:item=>item.authorName??'—'},
@@ -99,24 +105,56 @@ function CraftDirectory({initial}:{initial:CraftDirectoryView}){
  </Surface>;
 }
 
-function CraftDetail({resource,rowId,version,browse}:{resource:QuotationResource;rowId:string;version:string;browse:CraftDirectoryView}){
+function CraftDetail({resource,rowId,initialVersion,browse}:{resource:QuotationResource;rowId:string;initialVersion:string;browse:CraftDirectoryView}){
+ const [version,setVersion]=useState(initialVersion),[blocked,setBlocked]=useState(false);
+ const [metadata,setMetadata]=useState<SecondaryCraftDetail|null>(null);
+ const [receipt,setReceipt]=useState<{original:SecondaryCraftDetail;item:SecondaryCraftDetail}|null>(null);
+ useEffect(()=>setVersion(initialVersion),[initialVersion]);
  const path=`${pathFor(resource)}/secondary-craft/${rowId}`;
  const query=version?`?version=${version}`:'';
  const load=useCallback(async(signal:AbortSignal)=>{
   const detail=SecondaryCraftDetailSchema.parse(await digitalRequest(path+query,'GET',undefined,undefined,{signal}));
-  if(detail.target.rowId!==rowId||version&&detail.version!==Number(version))throw Error('未读取到请求的工艺版本。');
+  if(detail.target.rowId!==rowId||version&&(!detail.historical||detail.version!==Number(version)))throw Error('未读取到请求的工艺版本。');
   return detail;
  },[path,query,rowId,version]);
  const read=useForegroundRead('secondary-craft-detail',path+query,load);
- useForegroundWait(read.foregroundKey);
+ const visible=!read.waiting&&read.value?(receipt?.original===read.value?receipt.item:read.value):null;
+ useEffect(()=>{if(visible)setMetadata(visible);},[visible]);
+ const stable=visible??metadata;
+ const selectVersion=(next:string)=>{
+  if(blocked||next===version||next&&!stable?.versions.includes(Number(next)))return;
+  const address=new URL(location.href);
+  if(address.pathname!==secondaryCraftHref()||address.searchParams.get('kind')!==resource.kind||
+   address.searchParams.get('id')!==resource.id||address.searchParams.get('craft')!==rowId)return;
+  if(next)address.searchParams.set('version',next);else address.searchParams.delete('version');
+  history.replaceState(history.state,'',address);
+  setReceipt(null);
+  setVersion(next);
+ };
+ const docVersion=visible?.display?.positioning?.documentVersion??(visible?.target.stage==='development'?visible.target.sourceVersion:null);
  return <Surface><a href={secondaryCraftHref(undefined,undefined,browse)}>返回报价列表</a>
-  {read.error&&<p role="alert">{read.error.message} <Button label="重试读取" onClick={read.retry}/></p>}
-  {read.value&&<CraftForm key={path+query} original={read.value} path={path} href={secondaryCraftHref(resource,rowId,browse)} version={version}/>}
+  <header className="secondary-craft-heading"><div>
+   <h1>{stable?`${stable.target.label}报价`:'工艺报价'}</h1>
+   {stable&&<p>{[stable.display?.orderNumber,stable.display?.customerCode,stageLabel[stable.target.stage],
+    visible?`第 ${visible.target.round} 轮`:null,visible?(docVersion===null?'设计资料版待核':`资料 v${docVersion}`):null,
+    visible?.target.stage==='bulk'?`制单 v${visible.target.sourceVersion}`:null].filter(Boolean).join(' · ')}</p>}
+  </div><div className="secondary-craft-version">
+   {visible&&<><Badge label={labels[visible.state]} variant={visible.state==='approved'?'success':visible.state==='returned'?'error':'neutral'}/>
+    {visible.version>0&&<span>报价 v{visible.version}</span>}</>}
+   {stable&&stable.versions.length>0&&<Selector label="原报价版本" value={version} isDisabled={blocked}
+    options={[{value:'',label:'当前工艺报价'},...stable.versions.map(saved=>({value:String(saved),label:`报价 v${saved}`}))]} onChange={selectVersion}/>}
+  </div></header>
+  <div aria-busy={read.waiting}>
+   {read.waiting&&<p role="status">正在读取报价版本…</p>}
+   {read.error&&<p role="alert">{read.error.message} <Button label="重试读取" onClick={read.retry}/></p>}
+   {read.value&&!read.waiting&&<CraftForm key={path+query} original={read.value} path={path} onBlocked={setBlocked}
+    onSaved={item=>setReceipt({original:read.value!,item})}/>}
+  </div>
  </Surface>;
 }
 
 type Attempt={action:'draft'|'submit'|'decision';body:unknown;expected:number;key:string;startedAt:number};
-function CraftForm({original,path,href,version}:{original:SecondaryCraftDetail;path:string;href:string;version:string}){
+function CraftForm({original,path,onBlocked,onSaved}:{original:SecondaryCraftDetail;path:string;onBlocked:(blocked:boolean)=>void;onSaved:(item:SecondaryCraftDetail)=>void}){
  const [item,setItem]=useState(original),[edited,setEdited]=useState<SecondaryCraftDetail['draft']>(null);
  const [reason,setReason]=useState(''),[search,setSearch]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [uncertain,setUncertain]=useState<Attempt|null>(null),writing=useRef(false);
@@ -126,14 +164,25 @@ function CraftForm({original,path,href,version}:{original:SecondaryCraftDetail;p
   `${path}?supplierSearch=${encodeURIComponent(search.trim())}`,'GET',undefined,undefined,{signal},
   )),[path,search]);
  const factories=useForegroundRead('secondary-craft-suppliers',item.canEdit&&current.mode==='outsourced'?search.trim():null,options);
- useForegroundWait(factories.foregroundKey);
  const values=factories.value?.items??[];
  const initialSupplier=item.supplier&&current.supplierId===item.supplier.supplierId&&!values.some(value=>value.supplierId===item.supplier?.supplierId)?[item.supplier]:[];
  const disabled=busy||uncertain!==null;
+ useEffect(()=>onBlocked(disabled||edited!==null||reason.trim().length>0),[disabled,edited,reason,onBlocked]);
  const photo=item.display?.styleImage,positioning=item.display?.positioning;
- const originalVersion=item.historical?`&version=${item.version}`:'';
- const originalDocumentVersion=positioning?.documentVersion??(item.target.stage==='development'?item.target.sourceVersion:null);
- const legacyAttachments=item.target.attachmentIds.filter(id=>!positioning?.files.some(file=>file.attachmentId===id));
+ const attachmentHref=(type:'style-image'|'positioning-file'|'attachments',attachmentId:string,documentVersion:number,download=false)=>{
+  const query=new URLSearchParams({documentVersion:String(documentVersion),expectedVersion:String(item.version)});
+  if(item.historical&&item.version>0)query.set('version',String(item.version));
+  if(download)query.set('mode','download');
+  return urls.apiUrl(`digital-production/${path}/${type}/${attachmentId}?${query}`);
+ };
+ const evidenceImage=(type:'style-image'|'positioning-file'|'attachments',attachmentId:string,documentVersion:number,label:string)=>
+  <SecondaryCraftEvidenceImage key={attachmentHref(type,attachmentId,documentVersion)} label={label} preview={attachmentHref(type,attachmentId,documentVersion)}
+   download={attachmentHref(type,attachmentId,documentVersion,true)}/>;
+ const originalFile=(type:'positioning-file'|'attachments',attachmentId:string,documentVersion:number)=><>
+  <a href={attachmentHref(type,attachmentId,documentVersion)} target="_blank" rel="noreferrer">查看原件</a>{' '}
+  <a href={attachmentHref(type,attachmentId,documentVersion,true)}>下载原附件</a>
+ </>;
+ const legacyAttachments=item.display?.craftFiles??[];
  const send=async(attempt:Attempt)=>{
   if(writing.current)return;
   if(Date.now()-attempt.startedAt>=SUBMISSION_RECOVERY_WINDOW_MS){setError('已超过安全重试期限，请先核对本项最新版本。');return;}
@@ -145,7 +194,7 @@ function CraftForm({original,path,href,version}:{original:SecondaryCraftDetail;p
    if(!checked.success||checked.data.target.rowId!==item.target.rowId||checked.data.receipt.action!==attempt.action
     ||checked.data.receipt.appliedVersion!==attempt.expected||checked.data.version<attempt.expected)
     throw new DigitalRequestError('保存回执未能确认，请核对本次原请求。',200,'INVALID_RESPONSE');
-   setItem(checked.data);setEdited(null);setReason('');setUncertain(null);
+   setItem(checked.data);onSaved(checked.data);setEdited(null);setReason('');setUncertain(null);
   }catch(error){
    if(unknownWriteResult(error))setUncertain(attempt);
    setError(error instanceof Error?error.message:'本次操作未确认。');
@@ -174,7 +223,6 @@ function CraftForm({original,path,href,version}:{original:SecondaryCraftDetail;p
     {factories.error&&<p role="alert">{factories.error.message} <Button label="重试读取加工厂" onClick={factories.retry}/></p>}
     {factories.value&&values.length===0&&<p>无符合条件的加工厂。</p>}
    </>}
-   <TextInput label="适用数量" value={current.applicableQuantity??''} onChange={value=>edit({applicableQuantity:value||null})} isDisabled={disabled}/>
    <TextInput label="报价说明" value={current.note} onChange={value=>edit({note:value})} isDisabled={disabled}/>
    <div className="secondary-craft-actions">
    <Button label="保存工艺报价草稿" variant="secondary" isDisabled={disabled} onClick={()=>submit('draft')}/>
@@ -182,33 +230,24 @@ function CraftForm({original,path,href,version}:{original:SecondaryCraftDetail;p
    </div>
   </div>:null;
  return <div className="secondary-craft-detail">
-  <header className="secondary-craft-heading"><div>
-   <h1>{item.target.label}报价</h1>
-   <p>{[item.display?.orderNumber,item.display?.customerCode,stageLabel[item.target.stage],`第 ${item.target.round} 轮`,
-    originalDocumentVersion===null?'设计资料版待核':`资料 v${originalDocumentVersion}`,item.target.stage==='bulk'?`制单 v${item.target.sourceVersion}`:null].filter(Boolean).join(' · ')}</p>
-  </div><div className="secondary-craft-version">
-   <Badge label={labels[item.state]} variant={item.state==='approved'?'success':item.state==='returned'?'error':'neutral'}/>
-   {item.version>0&&<span>报价 v{item.version}</span>}
-  {item.versions.length>0&&<Selector label="原报价版本" value={version} isDisabled={disabled||edited!==null}
-   options={[{value:'',label:'当前工艺报价'},...item.versions.map(saved=>({value:String(saved),label:`报价 v${saved}`}))]}
-   onChange={value=>{location.assign(value?`${href}&version=${value}`:href);}}/>}
-  </div></header>
   <div className="secondary-craft-columns">
   <section aria-label="工艺依据" className="secondary-craft-card quotation-basis">
    <h2>工艺依据</h2>
    <div className="secondary-craft-images">
-    <section><h3>本版款图</h3>{photo?<QuotationBasisImage key={photo.attachmentId} label="本版款图" href={urls.apiUrl(`digital-production/${path}/style-image/${photo.attachmentId}?documentVersion=${photo.documentVersion}${originalVersion}`)}/>:<p>本版未登记款图</p>}</section>
+    <section><h3>本版款图</h3>{photo?evidenceImage('style-image',photo.attachmentId,photo.documentVersion,'本版款图'):<p>本版未登记款图</p>}</section>
     <section><h3>二次工艺定位图</h3>
-     {positioning?.files.length?positioning.files.map((file,index)=>{
-      const location=urls.apiUrl(`digital-production/${path}/positioning-file/${file.attachmentId}?documentVersion=${positioning.documentVersion}${originalVersion}`);
-      return <figure key={file.attachmentId}>
-       {file.kind==='image'?<QuotationBasisImage key={location} label={`二次工艺定位图 ${index+1}`} href={location}/>:<a href={location}>查看原件</a>}
+     {positioning?.files.length?positioning.files.map((file,index)=><figure key={file.attachmentId}>
+       {file.kind==='image'?evidenceImage('positioning-file',file.attachmentId,positioning.documentVersion,`二次工艺定位图 ${index+1}`):
+        originalFile('positioning-file',file.attachmentId,positioning.documentVersion)}
        <figcaption>{file.filename} · 第 {positioning.round} 轮 · 资料 v{positioning.documentVersion}</figcaption>
-      </figure>;
-     }):<p>{positioning?'本版未上传二次工艺定位图':'该版无可核对的定位图'}</p>}
+      </figure>):<p>{positioning?'本版未上传二次工艺定位图':'该版无可核对的定位图'}</p>}
     </section>
    </div>
-   {legacyAttachments.length>0&&<ul>{legacyAttachments.map((id,index)=><li key={id}><a href={urls.apiUrl(`digital-production/${path}/attachments/${id}`)+(item.historical?`?version=${item.version}`:'')}>查看本项工艺附件 {index+1} 原件</a></li>)}</ul>}
+   {legacyAttachments.length>0&&<ul>{legacyAttachments.map((file,index)=><li key={file.attachmentId}>
+    {file.kind==='image'?evidenceImage('attachments',file.attachmentId,item.target.sourceVersion,`本项工艺附件 ${index+1}`):
+     originalFile('attachments',file.attachmentId,item.target.sourceVersion)}
+    <span>{file.filename}</span>
+   </li>)}</ul>}
    <h3>制作要求</h3><p className="quotation-basis-instructions">{item.target.instructions||'—'}</p>
   </section>
   <section aria-label="报价信息" className="secondary-craft-card">
@@ -217,7 +256,6 @@ function CraftForm({original,path,href,version}:{original:SecondaryCraftDetail;p
     <dt>单价 / 单位</dt><dd>{item.draft?.unitPrice?`${item.draft.unitPrice} 元 / ${item.draft.unit||'—'}`:'—'}</dd>
     <dt>制作方式</dt><dd>{item.draft?modes.find(mode=>mode.value===item.draft?.mode)?.label:'—'}</dd>
     <dt>加工厂</dt><dd>{item.draft?.mode==='in_house'?'本厂':item.supplier?.name??'—'}</dd>
-    <dt>适用数量</dt><dd>{item.draft?.applicableQuantity??'—'}</dd>
     <dt>备注</dt><dd>{item.draft?.note||'—'}</dd>
    </dl>
    {item.note&&<p>退回原因：{item.note}</p>}

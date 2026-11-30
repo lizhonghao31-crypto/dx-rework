@@ -1,8 +1,9 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
+import {readFile} from 'node:fs/promises';
 import sharp from 'sharp';
-import {expect,it} from 'vitest';
+import {expect,it,vi} from 'vitest';
 import {beijingCalendarDate,DigitalOrderCreateSchema,minimumInitialCustomerDate} from '@dx-rework/contracts/digital-production';
 import {DevelopmentDocumentSchema} from '@dx-rework/contracts/digital-development';
 import {DigitalProductionIdentityService} from '../../apps/api/src/production-platform/identity-service.js';
@@ -375,7 +376,8 @@ check('keeps an approved external wash quote and its exact positioning file whil
   const api=`${h.base}/api/digital-production/sources/${source.sourceId}/quotation/secondary-craft/${row.rowId}`;
   const tab=await h.open(maker.actorId,1165,{},'/ui/home'),root=await h.open(f.root.actorId,1165,{},'/ui/home'),outsider=await h.open(f.people.ie!.actorId,1165,{},'/ui/home');
   opened.push(tab,root,outsider);
-  await renderAuthorizedQuotationImages(tab.context,f.storage);
+  const grant=vi.spyOn(f.storage,'createDownloadGrant');
+  await renderAuthorizedQuotationImages(tab.context,f.storage,objectKey=>grant.mock.calls.findLast(([key,options])=>key===objectKey&&options.disposition==='attachment')?.[1].filename);
   const read=async(context:APIRequestContext,version?:number)=>{
    const response=await context.get(api+(version?`?version=${version}`:''));expect(response.status(),await response.text()).toBe(200);return response.json();
   };
@@ -399,7 +401,22 @@ check('keeps an approved external wash quote and its exact positioning file whil
   const originalDecision=await decision(),historical=await read(design.page.request,1);
 
   expect(await read(tab.page.request)).toMatchObject({version:1,state:'approved',canEdit:true,display:{positioning:{documentVersion:original.version,files:[{attachmentId:old},{attachmentId:pdf}]}}});
-  await tab.page.goto(detailUrl);
+  const directory=`${h.base}/ui/secondary-craft-quotation`,link=tab.page.getByRole('link',{name:`${style} · 外洗`,exact:true});
+  await tab.page.goto(directory);
+  const filter=tab.page.getByRole('textbox',{name:'搜索订单 ID、PO、客户或工艺',exact:true});
+  await filter.fill(style);
+  await link.click();
+  await tab.page.getByRole('heading',{name:'外洗报价',exact:true}).waitFor();
+  const detailAddress=()=>new URL(tab.page.url()).searchParams;
+  expect(detailAddress().get('kind')).toBe('source');expect(detailAddress().get('id')).toBe(source.sourceId);
+  expect(detailAddress().get('craft')).toBe(row.rowId);
+  await tab.page.goBack();
+  await link.waitFor();
+  expect(await filter.inputValue()).toBe(style);
+  await expect.poll(()=>link.evaluate(node=>document.activeElement===node)).toBe(true);
+  await tab.page.goForward();
+  await tab.page.getByRole('heading',{name:'外洗报价',exact:true}).waitFor();
+  expect(detailAddress().get('craft')).toBe(row.rowId);
   const quoteInfo=tab.page.getByRole('region',{name:'报价信息'});
   const oldImage=tab.page.getByRole('img',{name:'二次工艺定位图 1',exact:true});
   await oldImage.waitFor();
@@ -407,6 +424,19 @@ check('keeps an approved external wash quote and its exact positioning file whil
   await expect.poll(()=>oldImage.evaluate(node=>(node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   expect(await tab.page.getByRole('region',{name:'工艺依据'}).getByRole('link',{name:'查看原件',exact:true}).getAttribute('href')).toContain(pdf);
   expect(await tab.page.locator(`img[src*="${pdf}"]`).count()).toBe(0);
+  const preview=tab.page.getByRole('button',{name:'预览二次工艺定位图 1',exact:true});
+  await preview.click();
+  const dialog=tab.page.getByRole('dialog',{name:'二次工艺定位图 1预览',exact:true});
+  await dialog.getByRole('img',{name:'二次工艺定位图 1',exact:true}).waitFor();
+  const [download]=await Promise.all([tab.page.waitForEvent('download'),dialog.getByRole('link',{name:'下载原图',exact:true}).click()]);
+  expect(download.suggestedFilename()).toBe('TEST外洗定位.png');
+  expect(await readFile((await download.path())!)).toEqual(Buffer.from(f.storage.objectBytes.get(`TEST-anchor/${old}`)!));
+  expect(grant.mock.calls).toContainEqual([`TEST-anchor/${old}`,expect.objectContaining({filename:'TEST外洗定位.png',disposition:'attachment'})]);
+  await dialog.getByRole('button',{name:'关闭图片预览',exact:true}).click();
+  await expect.poll(()=>preview.evaluate(node=>document.activeElement===node)).toBe(true);
+  await preview.click();await tab.page.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});
+  expect(await quoteInfo.getByText('适用数量',{exact:true}).count()).toBe(0);
   for(const width of [1165,1366,390]){
    await tab.page.setViewportSize({width,height:820});
    expect(await tab.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
@@ -421,6 +451,8 @@ check('keeps an approved external wash quote and its exact positioning file whil
   await tab.page.setViewportSize({width:1165,height:820});
   await quoteInfo.getByText('当前工艺报价 · 开新版',{exact:true}).click();
   await quoteInfo.getByRole('textbox',{name:'工艺单价'}).fill('4.2');
+  expect(await tab.page.getByRole('combobox',{name:'原报价版本'}).isEnabled()).toBe(false);
+  expect(await quoteInfo.getByRole('textbox',{name:'适用数量'}).count()).toBe(0);
   const [saved]=await Promise.all([tab.page.waitForResponse(response=>response.url()===api+'/draft'),
    quoteInfo.getByRole('button',{name:'保存工艺报价草稿'}).click()]);
   expect(saved.status(),await saved.text()).toBe(200);
@@ -428,9 +460,47 @@ check('keeps an approved external wash quote and its exact positioning file whil
   const [submitted]=await Promise.all([tab.page.waitForResponse(response=>response.url()===api+'/submit'),
    quoteInfo.getByRole('button',{name:'提交工艺报价审批'}).click()]);
   expect(submitted.status(),await submitted.text()).toBe(200);
-  expect(await submitted.json()).toMatchObject({version:3,state:'submitted',draft:{unitPrice:'4.2'}});
+  expect(await submitted.json()).toMatchObject({version:3,state:'submitted',draft:{unitPrice:'4.2',applicableQuantity:'40'}});
+  const topLevelDocuments:string[]=[];
+  tab.page.on('request',request=>{if(request.isNavigationRequest()&&request.resourceType()==='document'&&request.frame()===tab.page.mainFrame())topLevelDocuments.push(request.url());});
+  const historyLength=await tab.page.evaluate(()=>history.length);
   await tab.page.getByRole('combobox',{name:'原报价版本'}).click();
   await tab.page.getByRole('option',{name:'报价 v1',exact:true}).click();
+  await quoteInfo.getByText('3.8 元 / 件',{exact:true}).waitFor();
+  expect(topLevelDocuments).toEqual([]);
+  expect(await tab.page.evaluate(()=>history.length)).toBe(historyLength);
+  expect(new URL(tab.page.url()).searchParams.get('version')).toBe('1');
+  expect(await quoteInfo.getByText('适用数量',{exact:true}).count()).toBe(0);
+  const rejectedDownload=`${at(old,original.version,1)}&mode=download&expectedVersion=2`;
+  expect((await tab.page.request.get(rejectedDownload,{maxRedirects:0})).status()).toBe(404);
+  expect((await outsider.page.request.get(`${at(old,original.version,1)}&mode=download`,{maxRedirects:0})).status()).toBe(404);
+  const selector=tab.page.getByRole('combobox',{name:'原报价版本'});
+  const choose=async(name:string)=>{await selector.click();await tab.page.getByRole('option',{name,exact:true}).click();};
+  await choose('当前工艺报价');
+  await quoteInfo.getByText('4.2 元 / 件',{exact:true}).waitFor();
+  const historicalRequest=`${api}?version=1`;
+  let readCount=0,arrived!:()=>void,release!:()=>void;
+  const loading=new Promise<void>(resolve=>{arrived=resolve;}),wait=new Promise<void>(resolve=>{release=resolve;});
+  await tab.page.route(historicalRequest,async route=>{
+   if(++readCount===1)return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:{message:'TEST 历史读取失败'}})});
+   if(readCount===2){arrived();await wait;}
+   await route.continue().catch(()=>undefined);
+  });
+  try{
+   await choose('报价 v1');
+   await tab.page.getByRole('button',{name:'重试读取',exact:true}).waitFor();
+   expect(await quoteInfo.count()).toBe(0);
+   await tab.page.getByRole('button',{name:'重试读取',exact:true}).click();
+   await loading;
+   await tab.page.getByText('正在读取报价版本…',{exact:true}).waitFor();
+   expect(await quoteInfo.count()).toBe(0);
+   await choose('当前工艺报价');
+   await quoteInfo.getByText('4.2 元 / 件',{exact:true}).waitFor();
+   release();
+   expect(detailAddress().has('version')).toBe(false);
+   expect(topLevelDocuments).toEqual([]);
+  }finally{release();await tab.page.unroute(historicalRequest);}
+  await choose('报价 v1');
   await quoteInfo.getByText('3.8 元 / 件',{exact:true}).waitFor();
   expect(await quoteInfo.getByRole('button',{name:/保存|审批|批准/}).count()).toBe(0);
   expect(await oldImage.getAttribute('src')).toContain(old);
@@ -473,11 +543,14 @@ check('keeps an approved external wash quote and its exact positioning file whil
   expect((await tab.page.request.get(at(next,nextVersion,1),{maxRedirects:0})).status()).toBe(404);
   expect(await read(design.page.request,1)).toEqual({...historical,versions:[3,1]});
   expect(await decision()).toEqual(originalDecision);
-  await tab.page.route(`**/positioning-file/${old}?*`,route=>route.fulfill({status:503}));
+  await tab.page.route(url=>url.pathname.endsWith(`/positioning-file/${old}`)&&!url.searchParams.has('mode'),route=>route.fulfill({status:503}));
   await tab.page.reload();
-  const failedPreview=tab.page.getByText('二次工艺定位图 1预览不可用。',{exact:false});
-  await failedPreview.waitFor();
-  expect(await failedPreview.getByRole('link',{name:'查看原附件'}).getAttribute('href')).toContain(old);
+  await tab.page.getByText('二次工艺定位图 1预览不可用，点击重试',{exact:true}).waitFor();
+  await preview.click();
+  await dialog.getByRole('button',{name:'重试原图',exact:true}).waitFor();
+  const downloadHref=await dialog.getByRole('link',{name:'下载原图',exact:true}).getAttribute('href');
+  expect(downloadHref).toContain(old);
+  expect(new URL(downloadHref!,h.base).searchParams.get('version')).toBe('1');
  }finally{await Promise.all(opened.map(session=>session.close()));await h.writeEvidence();await h.dispose();}
 },85000);
 

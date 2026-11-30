@@ -60,6 +60,11 @@ export function registerQuotationRoutes(app:FastifyInstance,deps:DigitalIdentity
  const craftBase=`${base}/secondary-craft/:rowId`;
  const craftRow=(request:FastifyRequest)=>parse(z.uuid(),(request.params as {rowId:string}).rowId);
  const craftVersion=z.coerce.number().int().positive().optional();
+ const attachmentVersion={version:craftVersion,expectedVersion:z.coerce.number().int().nonnegative().optional(),mode:z.literal('download').optional()};
+ const assertAttachmentRevision=(actual:number,expected:number|undefined)=>{
+  if(expected!==undefined&&actual!==expected)throw new ApplicationError('NOT_FOUND','本工艺版本没有此附件',404);
+ };
+ const exactDocumentVersion=z.coerce.number().int().positive();
  app.get(craftBase,async(request,reply)=>{
   const query=parse(z.object({supplierSearch:z.string().trim().max(100).optional(),version:craftVersion}).strict()
    .refine(value=>value.supplierSearch===undefined||value.version===undefined),request.query);
@@ -69,35 +74,38 @@ export function registerQuotationRoutes(app:FastifyInstance,deps:DigitalIdentity
  if(attachments)app.get(`${craftBase}/attachments/:attachmentId`,async(request,reply)=>{
   const trusted=await actor(request);
   const attachmentId=parse(z.uuid(),(request.params as {attachmentId:string}).attachmentId);
-  const query=parse(z.object({version:craftVersion}).strict(),request.query);
-  const detail=await service.readSecondaryCraft(trusted,resource(request),craftRow(request),query);
+  const {version,expectedVersion,mode,documentVersion}=parse(z.object({...attachmentVersion,documentVersion:exactDocumentVersion.optional()}).strict(),request.query);
+  const detail=await service.readSecondaryCraft(trusted,resource(request),craftRow(request),{version});
   const target=detail.target;
-  if(!target||target.stage!=='development'||!target.attachmentIds.includes(attachmentId))
+  if(!target||target.stage!=='development'||!target.attachmentIds.includes(attachmentId)||documentVersion!==undefined&&target.sourceVersion!==documentVersion)
    throw new ApplicationError('NOT_FOUND','工艺附件不存在',404);
+  assertAttachmentRevision(detail.version,expectedVersion);
   const grant=await attachments.createDownloadIntent(trusted,attachmentId,async file=>
-   file.entityType==='digital_development'&&file.entityId===target.scopeId,'inline');
+   file.entityType==='digital_development'&&file.entityId===target.scopeId,mode==='download'?'attachment':'inline');
   return reply.header('cache-control','private, no-store').redirect(grant.downloadUrl);
  });
  if(attachments)app.get(`${craftBase}/style-image/:attachmentId`,async(request,reply)=>{
   const trusted=await actor(request),attachmentId=parse(z.uuid(),(request.params as {attachmentId:string}).attachmentId);
-  const {version,documentVersion}=parse(z.object({version:craftVersion,documentVersion:z.coerce.number().int().positive()}).strict(),request.query);
+  const {version,expectedVersion,mode,documentVersion}=parse(z.object({...attachmentVersion,documentVersion:exactDocumentVersion}).strict(),request.query);
   const detail=await service.readSecondaryCraft(trusted,resource(request),craftRow(request),{version});
+  if('target' in detail&&detail.target)assertAttachmentRevision(detail.version,expectedVersion);
   const image='display' in detail?detail.display?.styleImage:null;
   if(!image||image.attachmentId!==attachmentId||image.documentVersion!==documentVersion)
    throw new ApplicationError('NOT_FOUND','本工艺版本没有此款图',404);
   const grant=await attachments.createDownloadIntent(trusted,attachmentId,async file=>
-   file.entityType==='digital_development'&&file.entityId===image.sourceId&&supportedStyleImage(file.mimeType),'inline');
+   file.entityType==='digital_development'&&file.entityId===image.sourceId&&supportedStyleImage(file.mimeType),mode==='download'?'attachment':'inline');
   return reply.header('cache-control','private, no-store').redirect(grant.downloadUrl);
  });
  if(attachments)app.get(`${craftBase}/positioning-file/:attachmentId`,async(request,reply)=>{
   const trusted=await actor(request),attachmentId=parse(z.uuid(),(request.params as {attachmentId:string}).attachmentId);
-  const {version,documentVersion}=parse(z.object({version:craftVersion,documentVersion:z.coerce.number().int().positive()}).strict(),request.query);
+  const {version,expectedVersion,mode,documentVersion}=parse(z.object({...attachmentVersion,documentVersion:exactDocumentVersion}).strict(),request.query);
   const detail=await service.readSecondaryCraft(trusted,resource(request),craftRow(request),{version});
+  if('target' in detail&&detail.target)assertAttachmentRevision(detail.version,expectedVersion);
   const positioning='display' in detail?detail.display?.positioning:null;
   const item=positioning?.documentVersion===documentVersion?positioning.files.find(file=>file.attachmentId===attachmentId):undefined;
   if(!item||!positioning)throw new ApplicationError('NOT_FOUND','本工艺资料版本没有此定位图',404);
   const grant=await attachments.createDownloadIntent(trusted,attachmentId,async file=>
-   file.entityType==='digital_development'&&file.entityId===positioning.sourceId&&positioningFileKind(file.mimeType)===item.kind,'inline');
+   file.entityType==='digital_development'&&file.entityId===positioning.sourceId&&positioningFileKind(file.mimeType)===item.kind,mode==='download'?'attachment':'inline');
   return reply.header('cache-control','private, no-store').redirect(grant.downloadUrl);
  });
  app.put(`${craftBase}/draft`,async request=>service.writeSecondaryCraft(await actor(request),resource(request),craftRow(request),

@@ -8,6 +8,18 @@ export type CraftDirectoryView={search:string;state:CraftState;craft:string;page
 
 export const craftDirectoryRowKey=(row:CraftRow)=>`${row.resource.kind}:${row.resource.id}:${row.rowId}`;
 const focusIdentity=/^(?:source|order):[a-f0-9-]{36}:[a-f0-9-]{36}$/i;
+const detailKeys=['kind','id','craft','version'] as const;
+export const hasCraftDetailSelection=(params:URLSearchParams)=>detailKeys.some(key=>params.has(key));
+
+/** A delayed directory render may only replace its own current entry. */
+export function craftDirectoryReplacement(current:URL,expectedPath:string,view:CraftDirectoryView){
+ if(current.pathname!==expectedPath||hasCraftDetailSelection(current.searchParams))return null;
+ const next=new URL(current);
+ for(const key of ['craftSearch','craftState','craftType','craftPage','craftFocus'])next.searchParams.delete(key);
+ for(const [key,value] of writeCraftDirectoryView(view))next.searchParams.set(key,value);
+ return next.href===current.href?null:`${next.pathname}${next.search}${next.hash}`;
+}
+
 
 // The view contains only query and return state. It cannot carry a URL or grant access.
 export function readCraftDirectoryView(params:URLSearchParams):CraftDirectoryView{
