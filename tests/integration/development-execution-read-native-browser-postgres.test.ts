@@ -191,10 +191,24 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const author=await browser.newContext({viewport:{width:1165,height:747}});
   await author.addCookies([{name:'dx_rework_session',value:authorToken,url:base}]);
   const editor=await author.newPage(),outcome:string[]=[];
+  const confirmed=new Map<string,unknown>();
+  function buffered<T>(actualUrl:string):T{
+   const value=confirmed.get(new URL(actualUrl).pathname);
+   if(!value)throw Error('TEST 原复版请求未返回可核对回执');
+   return value as T;
+  }
   try{
    editor.setDefaultTimeout(7000);
    editor.on('response',response=>{const url=new URL(response.url());if(url.pathname.startsWith('/api/'))outcome.push(`${response.status()} ${url.pathname}`);});
    editor.on('pageerror',error=>outcome.push(error.message));
+   // The real publication navigates away immediately. Buffer the exact
+   // authenticated response before forwarding it to the original browser.
+   await editor.route(url=>url.origin===base&&url.pathname.startsWith('/api/digital-production/sources/')&&/\/development\/round-(publish|draft)$/.test(url.pathname),async route=>{
+    const browserRequest=route.request();
+    if(!['POST','PUT'].includes(browserRequest.method()))return route.continue();
+    const real=await route.fetch();confirmed.set(new URL(browserRequest.url()).pathname,await real.json());
+    return route.fulfill({response:real});
+   });
    await editor.goto(base+`/ui/digital-production?workspace=designer&section=workspace&area=customer&development=${own.id}`);
    await editor.getByText('TEST R3 真实回版依据',{exact:false}).first().waitFor();
    await editor.getByRole('button',{name:'发起复版',exact:true}).click();
@@ -202,8 +216,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const reply=editor.waitForResponse(response=>response.request().method()==='POST'&&response.url().endsWith('/development/round-publish'));
    await editor.getByRole('button',{name:/正式发布本轮修改|发布复版|建立独立复版单/}).click();
    const result=await reply;
-   expect(result.status(),await result.text()).toBe(200);
-   const submission=await result.json();
+   expect(result.status()).toBe(200);
+   const submission=buffered<{sourceId:string;roundNumber:number}>(result.url());
    expect(submission.sourceId).not.toBe(own.id);
    expect(await forms.read(designer,submission.sourceId,undefined,submission.roundNumber)).toMatchObject({
     status:'published',document:{instructions:'TEST R3 尚未保存的最终版本 B'}});
@@ -233,7 +247,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const saving=editor.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith('/development/round-draft'));
    await editor.getByRole('button',{name:'保存草稿',exact:true}).click();
    const saved=await saving;
-   expect(saved.status(),await saved.text()).toBe(200);
+   expect(saved.status()).toBe(200);
+   const savedDraft=buffered<{draftVersion:number}>(saved.url());
    await editor.reload();
    await editor.getByRole('button',{name:'编辑版单',exact:true}).click();
    expect(await editor.getByLabel('制作说明（选填）',{exact:true}).inputValue()).toBe('TEST R3 原评语第二次真实调整 C');
@@ -241,10 +256,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const again=editor.waitForResponse(response=>response.request().method()==='POST'&&response.url().endsWith('/development/round-publish'),{timeout:7000});
    await editor.getByRole('button',{name:/正式发布本轮修改|发布复版|建立独立复版单/}).click();
    const againResult=await again;
-   expect(againResult.status(),await againResult.text()).toBe(200);
-   expect(againResult.request().postDataJSON()).toMatchObject({publishCurrent:true,expectedDraftVersion:(await saved.json()).draftVersion,
+   expect(againResult.status()).toBe(200);
+   expect(againResult.request().postDataJSON()).toMatchObject({publishCurrent:true,expectedDraftVersion:savedDraft.draftVersion,
     revision:{repeatOriginalComment:{sourceId:submission.sourceId,roundNumber:submission.roundNumber}}});
-   const second=await againResult.json();
+   const second=buffered<{sourceId:string;roundNumber:number}>(againResult.url());
    expect(second.sourceId).not.toBe(submission.sourceId);
    expect(second.sourceId).not.toBe(own.id);
    const secondSheet=await forms.read(designer,second.sourceId,undefined,second.roundNumber);
