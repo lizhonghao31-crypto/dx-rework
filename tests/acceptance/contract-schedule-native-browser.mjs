@@ -94,6 +94,10 @@ export async function checkContractScheduleInBrowser(app, caseId, previous, stor
     assert.equal(await scheduleButton(management).count(), 0);
     await retryOriginal.click();
     await stored;
+    // A single explicit read exposes cancellation during the in-flight POST.
+    await management.getByRole('button', { name: '刷新改期状态', exact: true }).click();
+    await management.getByRole('button', { name: '撤销本次改期', exact: true }).waitFor();
+    assert.equal(await downloadHref(management), oldDownload);
     await phone.reload();
     await phone.getByText('新版合同生成中，当前合同和日期继续有效。').waitFor();
     await keyFacts(phone).getByText('2026-10-04', { exact: true }).waitFor();

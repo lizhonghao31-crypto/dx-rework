@@ -1178,6 +1178,7 @@ function OrderDetailPage({
   } | null>(null);
   const [scheduleMessage,setScheduleMessage] = useState("");
   const [scheduleSending,setScheduleSending] = useState(false);
+  const [scheduleRefreshing,setScheduleRefreshing] = useState(false);
   const [scheduleCancelling,setScheduleCancelling] = useState(false);
   const scheduleKeys=useRef(new Map<string,string>());
   const [budgetCorrectionOpen, setBudgetCorrectionOpen] = useState(false);
@@ -1657,21 +1658,12 @@ function OrderDetailPage({
   };
 
   const scheduleGenerating=schedule?.item?.status==="generating";
-  useEffect(()=>{
-    if (!scheduleGenerating && !scheduleSending) return;
-    let live=true,reading=false;
-    const interval=window.setInterval(()=>{
-      if (reading) return;
-      reading=true;
-      void request(`sourcing/cases/${sourcingCaseId}/contract`,SourcingContractStateResponseSchema)
-        .then(async result=>{
-          if (!live) return;
-          if (result.item?.sourcingContractDocumentId!==contract?.sourcingContractDocumentId) await load();
-          else setSchedule(result.schedule);
-        }).catch(()=>undefined).finally(()=>{reading=false;});
-    },1500);
-    return ()=>{live=false;window.clearInterval(interval);};
-  },[scheduleGenerating,scheduleSending,sourcingCaseId,contract?.sourcingContractDocumentId]);
+  const refreshSchedule=async()=>{
+    if(scheduleRefreshing) return;
+    setScheduleRefreshing(true);
+    try {if (!await load()) setScheduleMessage("改期状态刷新失败，请重试。");}
+    finally {setScheduleRefreshing(false);}
+  };
 
   const saveSchedule = async (action:"request"|"retry"|"cancel", payload:ScheduleSourcingContract | Record<string,never>, id?:string) => {
     const pending=action==="cancel"?scheduleCancelling:scheduleSending;
@@ -1861,6 +1853,7 @@ function OrderDetailPage({
     && ["pending_ie_quote","pending_management_decision","pending_owner_approval"].includes(item.status);
   const capturedSchedule=scheduleSubmission?.caseId===sourcingCaseId?scheduleSubmission:null;
   const retrySchedule=capturedSchedule && !capturedSchedule.rejected ? capturedSchedule : null;
+  const canRefreshSchedule=moduleWritable && (scheduleSending || scheduleGenerating);
   const openSchedule=()=>{
     if(!contract?.snapshotFingerprint) return;
     const rejected=capturedSchedule?.rejected?capturedSchedule.payload:null;
@@ -1947,10 +1940,13 @@ function OrderDetailPage({
           {schedule?.canRequest && contract?.snapshotFingerprint && moduleWritable && !retrySchedule &&
             <div><button type="button" className="dx-button dx-button--secondary" disabled={scheduleSending}
               onClick={openSchedule}>修改交期</button></div>}
-          {(schedule?.item?.canCancel || scheduleMessage || retrySchedule) && <div className="sourcing-schedule-actions">
-            {schedule?.item?.status==="generating" && <p role="status">新版合同生成中，当前合同和日期继续有效。</p>}
+          {(schedule?.item?.canCancel || scheduleMessage || retrySchedule || canRefreshSchedule) && <div className="sourcing-schedule-actions">
+            {scheduleGenerating && <p role="status">新版合同生成中，当前合同和日期继续有效。</p>}
+            {!scheduleGenerating && scheduleSending && <p role="status">正在确认改期结果，当前合同和日期继续有效。</p>}
             {schedule?.item?.status==="failed" && !scheduleMessage && <p role="status">新版合同生成失败，当前合同和日期不变</p>}
             {scheduleMessage && <p role="status">{scheduleMessage}</p>}
+            {canRefreshSchedule && <button type="button" className="dx-button dx-button--secondary" disabled={scheduleRefreshing}
+              onClick={()=>void refreshSchedule()}>刷新改期状态</button>}
             {retrySchedule && moduleWritable && <button type="button" className="dx-button dx-button--secondary" disabled={scheduleSending}
               onClick={()=>void saveSchedule("request",retrySchedule.payload)}>重试原提交</button>}
             {schedule?.item?.canRetry && <button type="button" className="dx-button dx-button--secondary" disabled={scheduleSending}
