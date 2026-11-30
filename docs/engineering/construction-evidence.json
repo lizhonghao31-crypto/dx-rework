@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "34092ac73e9cf79a62977560fdb74e22e4e19263",
-  "sourceFingerprint": "e7bdc07c9e35785ed50e6230efb57b027db83095915cbd6e4beec5c54f8f25d6",
+  "sourceFingerprint": "12c168b9f7b2a525d421c69c6f0c577d18f2651b2ede6f803043a77647cca923",
   "rules": [
     {
       "rule": "板房复版仅重做纸样、裁板和车板，独立重做不被旧轮关闭",
@@ -13,6 +13,7 @@
         "apps/api/src/production-platform/development-round-service.ts",
         "apps/api/src/production-platform/development-service.ts",
         "apps/api/src/production-platform/development-sla-enrollment.ts",
+        "apps/api/src/production-platform/development-task-timing.ts",
         "apps/api/src/production-platform/development-technical-service.ts",
         "apps/api/src/production-platform/order-time-operation-state.ts",
         "apps/web/src/development-revision-fields.tsx",
@@ -29,11 +30,12 @@
       ],
       "initialization": "0325 只新增板房复版边界，旧资料与旧路线默认不变；区分直接独立发布和本单原轮次。",
       "dateAndPermission": "原客户评语、资料版、权限和任务时间继续核验；禁止改价或更换工艺等待。",
-      "expectation": "两个实际业务顺序完成纸样、裁板、车板。走原同源第二轮发布时旧待办仍能办到实收，原工艺完成时点不被独立尝试覆盖。",
+      "expectation": "两个业务顺序完成纸样、裁板、车板。同源第二轮发布后旧工艺待办仍可办到实收。带外洗资料的板房复版尾查按本轮车板实际完成起算，真正的洗水路线仍按实际洗水完成。",
       "checks": [
-        "d2-resume-native",
-        "d2-resume-browser-final",
-        "d2-resume-affected-final"
+        "d2-review1-native",
+        "d2-review1-route",
+        "d2-review1-browser-ui",
+        "d2-review1-affected"
       ]
     },
     {
@@ -73,12 +75,13 @@
         "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
       "initialization": "数据库只增加窄范围任务种类和原记录事实约束；老合并路线无准确步骤时留原入口。",
-      "dateAndPermission": "同订单、原任务、当次样、现有角色、回执及锁。设计师在原本单资料，提醒仅定位；实收不是设计通过。",
+      "dateAndPermission": "同订单、原任务、当次样、现有角色、回执及锁。设计师在原本单资料，提醒仅定位。Root 原全流程验收例外保留，回执仍记录真实执行人。",
       "expectation": "原角色 Chromium 交本道实样并读回。正常首道样板退回后，只在同一道替换样实收时继续到原定下一站；原作废确认不补写成功。独立重做和旧轮不重新派原后继。",
       "checks": [
-        "d2-resume-native",
-        "d2-resume-browser-final",
-        "d2-resume-affected-final"
+        "d2-review1-native",
+        "d2-review1-route",
+        "d2-review1-browser-ui",
+        "d2-review1-affected"
       ]
     },
     {
@@ -114,96 +117,107 @@
       "dateAndPermission": "沿用原角色、有效批准、范围、工厂和尝试版本。重读报价不覆写已传照片、备注或其它工序。",
       "expectation": "已验原价、重报、审批后沿已有原详情完成、局部退回并保留另一道；不发布历史。",
       "checks": [
-        "d2-resume-native",
-        "d2-resume-browser-final",
-        "d2-resume-affected-final"
+        "d2-review1-native",
+        "d2-review1-route",
+        "d2-review1-browser-ui",
+        "d2-review1-affected"
       ]
     }
   ],
   "checks": [
     {
-      "id": "d2-resume-native",
+      "id": "d2-review1-native",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "5ef78ff391fff6d8feee13ee69b3f52637a9773d",
-      "sourceFingerprint": "2be57f0c61fa74941fda925a8fec2001ffbcd1647a3346d71e2a6d66341e8adf",
-      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/special-craft-native-postgres.test.ts --reporter=default --reporter=json --outputFile=/workspace/scratch/secondary-craft-d2-evidence/resume-native.vitest.json",
+      "testedHead": "2e4e83389388a727817da286d41ac348cdbb6a10",
+      "sourceFingerprint": "12c168b9f7b2a525d421c69c6f0c577d18f2651b2ede6f803043a77647cca923",
+      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/special-craft-native-postgres.test.ts --reporter=default --reporter=json --outputFile=/workspace/scratch/secondary-craft-d2-evidence/review1-native.vitest.json",
       "cwd": "/workspace/scratch/secondary-craft-d2-stack",
       "context": "Node 22.22.2 与仓库既有隔离 PostgreSQL、真实原角色 Chromium，不访问现场。独立发布前按真实合入基线复核。",
-      "startedAt": "2026-11-30T06:41:23Z",
-      "endedAt": "2026-11-30T06:43:42Z",
-      "log": "/workspace/scratch/secondary-craft-d2-evidence/resume-native.log",
-      "logSha256": "b9086c4ab5ca7f20a15083c72027f4017bd05affe170a8ef261f730a878086ed",
+      "startedAt": "2026-11-30T07:42:56Z",
+      "endedAt": "2026-11-30T07:45:29Z",
+      "log": "/workspace/scratch/secondary-craft-d2-evidence/review1-native.log",
+      "logSha256": "960f172dcddcc1264195715209b9e6f04cf778693670581e7ab0566693e38cbb",
       "passed": 7,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "a277351bfa6517d4b44f32a0b7ac0ae2a5e0beaad4d558426998da03a81ff932"
-        }
-      ],
-      "inputPaths": [
-        "apps",
-        "packages",
-        "scripts",
-        "tests/helpers",
-        "tests/acceptance",
-        "tests/fixtures",
-        "tests/integration/special-craft-native-postgres.test.ts",
-        ".node-version",
-        "package.json",
-        "package-lock.json",
-        "vitest.business-chain.config.ts"
-      ],
-      "inputFingerprint": "85edfe0c62e08476525cb9281d8bd60239ab06e29b985861a56898c959a365c1"
-    },
-    {
-      "id": "d2-resume-browser-final",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "949c634dc06b29b89471338987defe531831b67e",
-      "sourceFingerprint": "e7bdc07c9e35785ed50e6230efb57b027db83095915cbd6e4beec5c54f8f25d6",
-      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t shows the original exact craft task|keeps an approved external wash quote|submits current revision inputs|Acceptance R3 opens the original comment --reporter=default --reporter=json --outputFile=/workspace/scratch/secondary-craft-d2-evidence/resume-browser-final.vitest.json",
-      "cwd": "/workspace/scratch/secondary-craft-d2-stack",
-      "context": "Node 22.22.2 与仓库既有隔离 PostgreSQL、真实原角色 Chromium，不访问现场。独立发布前按真实合入基线复核。",
-      "startedAt": "2026-11-30T07:07:17Z",
-      "endedAt": "2026-11-30T07:09:10Z",
-      "log": "/workspace/scratch/secondary-craft-d2-evidence/resume-browser-final.log",
-      "logSha256": "e867ca4f6655f86a43429594db4972e145a87666aa251a42d2d2f6297b00eff8",
-      "passed": 4,
-      "failed": 0,
-      "skipped": 34,
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "2cdabb85d0ac51288cad913bed16290b1e9b185f60362d0332b367a8b07ada58"
+          "sha256": "0c021686f9027b3ba953f18943e2c9e3acc3d109d925dccc4bc678403d52b598"
         }
       ]
     },
     {
-      "id": "d2-resume-affected-final",
+      "id": "d2-review1-route",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "949c634dc06b29b89471338987defe531831b67e",
-      "sourceFingerprint": "e7bdc07c9e35785ed50e6230efb57b027db83095915cbd6e4beec5c54f8f25d6",
-      "command": "npx vitest run --config vitest.business-chain.config.ts --maxWorkers 1 tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source|converts the original preorder in the wizard and keeps its handover, procurement, attachments and time|lets the actual merchandiser enter from My Tasks, save real procurement and keep the draft unpublished and untimed --reporter=default --reporter=json --outputFile=/workspace/scratch/secondary-craft-d2-evidence/resume-affected-final.vitest.json",
+      "testedHead": "2e4e83389388a727817da286d41ac348cdbb6a10",
+      "sourceFingerprint": "12c168b9f7b2a525d421c69c6f0c577d18f2651b2ede6f803043a77647cca923",
+      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t submits current revision inputs|Acceptance R3 opens the original comment --reporter=default --reporter=json --outputFile=/workspace/scratch/secondary-craft-d2-evidence/review1-route.vitest.json",
       "cwd": "/workspace/scratch/secondary-craft-d2-stack",
       "context": "Node 22.22.2 与仓库既有隔离 PostgreSQL、真实原角色 Chromium，不访问现场。独立发布前按真实合入基线复核。",
-      "startedAt": "2026-11-30T07:07:34Z",
-      "endedAt": "2026-11-30T07:09:36Z",
-      "log": "/workspace/scratch/secondary-craft-d2-evidence/resume-affected-final.log",
-      "logSha256": "9e800d67ba17630c7c619dfa33c042aba51ead01683ebb2d14765427d11d9733",
+      "startedAt": "2026-11-30T07:46:19Z",
+      "endedAt": "2026-11-30T07:47:00Z",
+      "log": "/workspace/scratch/secondary-craft-d2-evidence/review1-route.log",
+      "logSha256": "68d713f1ab86f02d4461e124363d9700770000c01ba7502a8a4b294aea9b8159",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 32,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "94036df0e7c21574ab1fdf4a2642cb2d87b42845e2e665f7cd2acf1a994b7163"
+        }
+      ]
+    },
+    {
+      "id": "d2-review1-browser-ui",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "2e4e83389388a727817da286d41ac348cdbb6a10",
+      "sourceFingerprint": "12c168b9f7b2a525d421c69c6f0c577d18f2651b2ede6f803043a77647cca923",
+      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts -t shows the original exact craft task|keeps an approved external wash quote --reporter=default --reporter=json --outputFile=/workspace/scratch/secondary-craft-d2-evidence/review1-browser-ui.vitest.json",
+      "cwd": "/workspace/scratch/secondary-craft-d2-stack",
+      "context": "Node 22.22.2 与仓库既有隔离 PostgreSQL、真实原角色 Chromium，不访问现场。独立发布前按真实合入基线复核。",
+      "startedAt": "2026-11-30T07:47:00Z",
+      "endedAt": "2026-11-30T07:48:43Z",
+      "log": "/workspace/scratch/secondary-craft-d2-evidence/review1-browser-ui.log",
+      "logSha256": "0ab62e44d46fa7e507a3501196a9db401bd44738ef17c0321076b1d6bc664ecb",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 2,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "0c6c1e6b0853e80afe51b63166e65f3a06f1bae471b78fc6f1a3841a76ba1337"
+        }
+      ]
+    },
+    {
+      "id": "d2-review1-affected",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "2e4e83389388a727817da286d41ac348cdbb6a10",
+      "sourceFingerprint": "12c168b9f7b2a525d421c69c6f0c577d18f2651b2ede6f803043a77647cca923",
+      "command": "npx vitest run --config vitest.business-chain.config.ts --maxWorkers 1 tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source|converts the original preorder in the wizard and keeps its handover, procurement, attachments and time|lets the actual merchandiser enter from My Tasks, save real procurement and keep the draft unpublished and untimed --reporter=default --reporter=json --outputFile=/workspace/scratch/secondary-craft-d2-evidence/review1-affected.vitest.json",
+      "cwd": "/workspace/scratch/secondary-craft-d2-stack",
+      "context": "Node 22.22.2 与仓库既有隔离 PostgreSQL、真实原角色 Chromium，不访问现场。独立发布前按真实合入基线复核。",
+      "startedAt": "2026-11-30T07:48:43Z",
+      "endedAt": "2026-11-30T07:50:23Z",
+      "log": "/workspace/scratch/secondary-craft-d2-evidence/review1-affected.log",
+      "logSha256": "a119978f343750f3479a4c41188e85e318993ac83c9ec112afc5d9d1d6a64d44",
       "passed": 3,
       "failed": 0,
       "skipped": 40,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "94894e8df5938a4d76f5d6cb7ceeabee11c455f7ecc139b20519002fd13a8828"
+          "sha256": "f75923e48dec206af9c3a81cdf0fece8ce1728bdf566bcf152fa7952f9996e4a"
         }
       ]
     }
