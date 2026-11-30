@@ -1,5 +1,5 @@
-import {afterIndependentCraftReview,afterIndependentCraftWork,independentCraftCompletionBasis,independentCraftReviewSample,independentCraftTask} from './development-independent-craft-handover.js';
-import {afterReceiptOnly,assertActualCraftClerk,nativeCraftReviewHandover,nativeCraftWorkApproval,originalCraftReview} from './development-native-craft-handover.js';
+import {afterIndependentCraftReview,afterIndependentCraftWork,independentCraftCompletionBasis,independentCraftReviewSample,independentCraftTask,type ExactIndependentCraft} from './development-independent-craft-handover.js';
+import {afterReceiptOnly,assertActualCraftClerk,nativeCraftReviewHandover,nativeCraftWorkApproval,originalCraftReview,pendingNativeCraftContinuation} from './development-native-craft-handover.js';
 import {craftHandoverForSample} from './development-craft-handover-repository.js';
 import {isBoardRevisionRound} from './development-board-revision-route.js';
 import {BulkPreparationService} from './bulk-preparation-service.js';
@@ -30,6 +30,7 @@ import {savedDevelopmentRoute} from "./development-sla-enrollment.js";
 import {developmentNativeRoute} from './development-native-route.js';
 import {fixedTaskPosition} from './fixed-craft-steps.js';
 import {legacyIndependentShippingSql} from './development-legacy-shipping.js';
+import {developmentDocumentRow} from './development-round-repository.js';
 const fail=(message:string):never=>{throw new ApplicationError('DEVELOPMENT_ROUTE_CONFLICT',message,409);};
 export type DevelopmentRouteAction={actualTime?:DevelopmentOccurrence|undefined;measurements?:DevelopmentActualMeasurements|undefined;making?:DevelopmentMakingUpgrade|undefined;attachmentIds?:string[]|undefined;returnNodes?:DevelopmentRevision["affectedNodes"]|undefined;problemCategories?:DevelopmentRevision["categories"]|undefined;craftExecution:'内部'|'外发'|null;taskId:string;note:string;result:'通过'|'退回';nextAssigneeId:string|null;sentDate:string|null;trackingNo:string|null};
 export class DevelopmentRouteService {
@@ -87,6 +88,10 @@ export class DevelopmentRouteService {
    return next;
  }
  async advance(db:PoolClient,actor:TrustedActorContext,sourceId:string,taskId:string,nextAssigneeId:string|null=null,receiptTaskId?:string){
+   return this.advanceOriginal(db,actor,sourceId,taskId,nextAssigneeId,receiptTaskId);
+ }
+ private async advanceOriginal(db:PoolClient,actor:TrustedActorContext,sourceId:string,taskId:string,nextAssigneeId:string|null,receiptTaskId?:string,
+  replacement?:{authorizingTaskId:string;reviewTaskId:string;sampleFactId:string;handoverFactId:string}){
    const task=await this.task(db,sourceId,taskId);
    const sheet=await new DigitalDevelopmentService(this.database,true).read(actor,sourceId,db,task.route_version);
    const adopted=await developmentNativeRoute(db,sourceId,task.route_version);
@@ -97,7 +102,9 @@ export class DevelopmentRouteService {
    if(index<0||index===route.length-1)return null;
    let nextKind=route[index+1]!,requireActualReceipt=false;
    const review=task.task_kind==='development_craft_confirmation'?await originalCraftReview(db,sourceId,taskId):null;
-   if(review&&afterReceiptOnly(nextKind)){
+   if(replacement){
+     if(!review||!fixed||!position)fail('返工回样不能替代其他路线的前置记录');
+   }else if(review&&afterReceiptOnly(nextKind)){
      const handover=await craftHandoverForSample(db,sourceId,review.sampleFactId);
      if(!receiptTaskId||handover?.receipt_task_id!==receiptTaskId||!handover.receipt_at||handover.returned_at)
        fail('先由本单开发文员确认实际收到本道工艺回样');
@@ -113,9 +120,28 @@ export class DevelopmentRouteService {
    if(requireActualReceipt){
        await db.query("INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state) VALUES($1,$2,$3,'development_system_route','digital_development',$4,$5)",[randomUUID(),actor.requestId,actor.actorId,sourceId,JSON.stringify({mode:'system_route',fromTaskId:taskId,round:task.route_version,nextKind,reason:'设计师已确认工艺，沿用本单车板安排；不记录人工转交或实物接收'})]);
    }
-   const next=await this.startRound(db,actor,sourceId,nextKind,task.route_instance_id,task.route_version,receiptTaskId??taskId,taskId,nextAssigneeId,requireActualReceipt,fixed?index+1:undefined);
-   if(requireActualReceipt)await new DigitalProductionTaskService(this.database).recordSystemRouteWithClient(db,actor,next.taskId,taskId);
+   // A verified replacement is a separate task route. Keep the original position
+   // and record the actual replacement witness without forging a completed old task.
+   const next=await this.startRound(db,actor,sourceId,nextKind,task.route_instance_id,task.route_version,replacement?.authorizingTaskId??receiptTaskId??taskId,
+    replacement?undefined:taskId,nextAssigneeId,requireActualReceipt,fixed?index+1:undefined);
+   if(requireActualReceipt)await new DigitalProductionTaskService(this.database).recordSystemRouteWithClient(db,actor,next.taskId,replacement?.reviewTaskId??taskId);
+   if(replacement)await db.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state)
+    VALUES($1,$2,$3,'development_craft_replacement_continued','digital_development',$4,$5)`,[randomUUID(),actor.requestId,actor.actorId,sourceId,
+    JSON.stringify({originalReviewTaskId:taskId,nextTaskId:next.taskId,...replacement})]);
    return next;
+ }
+ async continueNativeCraftAfterReplacement(db:PoolClient,actor:TrustedActorContext,work:ExactIndependentCraft,sampleFactId:string,taskId:string,received:boolean){
+   if(!work.continuation_review_task_id)return;
+   const document=await developmentDocumentRow(db,work.source_id);
+   if(document?.status!=='published'||(document.round_number??1)!==work.document_round)return;
+   const original=await pendingNativeCraftContinuation(db,work.source_id,work.continuation_review_task_id,work.step_id,work.document_round);
+   if(!original||afterReceiptOnly(original.nextKind)!==received)return;
+   const handover=await craftHandoverForSample(db,work.source_id,sampleFactId);
+   if(!handover||handover.step_id!==work.step_id||handover.rework_id!==work.rework_id||handover.returned_at||
+     (received?handover.receipt_task_id!==taskId||!handover.receipt_at:handover.review_task_id!==taskId))
+     return fail('返工回样的转交或实收记录已变化，请重新读取');
+   await this.advanceOriginal(db,actor,work.source_id,original.reviewTaskId,null,undefined,
+    {authorizingTaskId:taskId,reviewTaskId:handover.review_task_id,sampleFactId,handoverFactId:handover.handover_fact_id});
  }
  async receiveNativeCraftSample(db:PoolClient,actor:TrustedActorContext,sourceId:string,input:{taskId:string;stepId:string;handoverFactId:string;sampleFactId:string;note:string},key:string){
    await assertActualCraftClerk(db,actor,input.taskId);
@@ -243,7 +269,15 @@ export class DevelopmentRouteService {
    await service.setConditionWithClient(db,actor,input.taskId,'business_recorded',true,undefined,input.note);
    await service.completeWithClient(db,actor,input.taskId,{note:input.note,...(input.actualTime!==undefined||task.task_kind==='development_shipping'?{occurredAt:occurrence.actualCompletedAt}:{})},`route:${key}`);
    if(scoped?.phase==='work')return {taskId:input.taskId,result:input.result,...await afterIndependentCraftWork(db,this.database,actor,scoped,input.taskId)};
-   if(scoped?.phase==='confirmation')return {taskId:input.taskId,result:input.result,...await afterIndependentCraftReview(db,this.database,actor,scoped,input.taskId)};
+   if(scoped?.phase==='confirmation'){
+     const handover=await afterIndependentCraftReview(db,this.database,actor,scoped,input.taskId);
+     if(scoped.continuation_review_task_id){
+       const sample=await independentCraftReviewSample(db,scoped);
+       if(!sample)return fail('当次工艺回样未记录');
+       await this.continueNativeCraftAfterReplacement(db,actor,scoped,sample,input.taskId,false);
+     }
+     return {taskId:input.taskId,result:input.result,...handover};
+   }
    if(nativeReview){
      const handover=await nativeCraftReviewHandover(db,this.database,actor,nativeReview);
      if(!afterReceiptOnly(nativeReview.nextKind))await this.advance(db,actor,sourceId,input.taskId);

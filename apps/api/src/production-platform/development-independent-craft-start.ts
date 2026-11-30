@@ -13,6 +13,7 @@ import {craftHandoverForSample} from './development-craft-handover-repository.js
 import {boardRevisionAvailable} from './development-board-revision-route.js';
 import {restoreOriginalCraftPrice} from './secondary-craft-rework-basis.js';
 import {notifyDevelopmentCraftRequote} from './special-craft-quotation-todos.js';
+import {pendingNativeCraftContinuation} from './development-native-craft-handover.js';
 
 const conflict=(message:string):never=>{throw new ApplicationError('DEVELOPMENT_CRAFT_REWORK_CONFLICT',message,409);};
 
@@ -62,7 +63,12 @@ export async function startIndependentCraftRework(db:PoolClient,database:Pool,ac
  const worker=original.assignee_id&&await policy.lockActiveRole(original.assignee_id,'pattern_room_worker')?original.assignee_id:null;
  const id=randomUUID(),now=businessNow().toISOString(),round=document.round_number??1;
  const tasks=new DigitalProductionTaskService(database);
+ let continuationReviewTaskId:string|null=null;
  if(input.action==='return'){
+  const prior=history.active_id?(await db.query<{continuation_review_task_id:string|null}>(`SELECT continuation_review_task_id
+   FROM digital_development_craft_reworks WHERE rework_id=$1 AND source_id=$2 AND step_id=$3`,[history.active_id,sourceId,input.stepId])).rows[0]?.continuation_review_task_id:
+   currentReview!.task_id;
+  if(prior)continuationReviewTaskId=(await pendingNativeCraftContinuation(db,sourceId,prior,input.stepId,round))?.reviewTaskId??null;
   const replaced=handover?.receipt_task_id??currentReview!.task_id;
   if(handover)await db.query(`INSERT INTO digital_development_route_facts(fact_id,source_id,task_id,route_version,kind,payload,actor_id)
    VALUES($1,$2,$3,$4,'工艺接收前退回',$5,$6)`,[randomUUID(),sourceId,replaced,handover.route_version,
@@ -72,8 +78,8 @@ export async function startIndependentCraftRework(db:PoolClient,database:Pool,ac
    WHERE rework_id=$1 AND closed_at IS NULL`,[history.active_id,now]);
  }
  await db.query(`INSERT INTO digital_development_craft_reworks(rework_id,source_id,document_round,document_version,step_id,attempt,original_sample_fact_id,problem,
-  quote_id,quote_row_id,original_decision_id,price_choice,created_by,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
- [id,sourceId,round,document.version,input.stepId,history.next,input.sampleFactId,input.problem,quote.quote_id,selected,basis.decisionId,input.priceChoice,actor.actorId,now]);
+  quote_id,quote_row_id,original_decision_id,price_choice,created_by,created_at,continuation_review_task_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+ [id,sourceId,round,document.version,input.stepId,history.next,input.sampleFactId,input.problem,quote.quote_id,selected,basis.decisionId,input.priceChoice,actor.actorId,now,continuationReviewTaskId]);
  const task=await tasks.createWithClient(db,actor,{resource:{kind:'source',id:sourceId},
   ...(reviewAccess&&currentReview?{authorizingTaskId:currentReview.task_id}:{}),kind:original.craft_kind==='embroidery'?'development_embroidery':'development_printing',
   routeId:id,routeVersion:round,occurrence:history.next,craftAttempt:{reworkId:id,stepId:input.stepId,phase:'work'},assigneeId:worker});

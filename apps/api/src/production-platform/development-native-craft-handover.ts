@@ -38,6 +38,18 @@ export function afterReceiptOnly(nextKind:string|null){
  return nextKind==='development_craft_dispatch'||nextKind==='development_sewing_transfer'||nextKind==='development_sewing';
 }
 
+/** Rejecting the first sample does not remove its still-unstarted, adopted next
+ * station. A later independent rework or old board round cannot resume it. */
+export async function pendingNativeCraftContinuation(db:Pick<PoolClient,'query'>,sourceId:string,reviewTaskId:string,stepId:string,round:number){
+ const review=await originalCraftReview(db,sourceId,reviewTaskId);
+ if(!review||review.stepId!==stepId||review.round!==round||
+  !afterReceiptOnly(review.nextKind)&&review.nextKind!=='development_confirmation')return null;
+ const next=(await db.query(`SELECT 1 FROM digital_timeline_task_positions p
+  JOIN digital_production_task_access a ON a.task_id=p.task_id AND a.source_id=$1
+  WHERE p.route_ref=$2 AND p.route_version=$3 AND p.route_position=$4 LIMIT 1`,[sourceId,review.routeId,round,review.position+1])).rowCount;
+ return next?null:review;
+}
+
 /** Ordinary newly adopted craft is priced by its exact native step. An old
  * combined/manual route is not retrofitted from a name or a quote task. */
 export async function nativeCraftWorkApproval(db:PoolClient,sourceId:string,taskId:string,round:number){

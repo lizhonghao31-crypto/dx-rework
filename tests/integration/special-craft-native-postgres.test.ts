@@ -87,6 +87,36 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     if(!sample)throw Error('TEST 原样板确认任务没有准确工艺回样');
     expect(sample.canConfirm).toBe(true);expect(sample.canReturn).toBe(true);
     await expect(submitOriginal()).rejects.toMatchObject({statusCode:409});
+    if(order==='craft first'&&!receipts.length){
+     const again=await execution.startCraftRework(designer,sourceId,{stepId:sample.stepId,sampleFactId:sample.sampleFactId,
+      reviewTaskId:task.taskId,expectedDocumentVersion:state.sheet.version,action:'return',problem:'TEST 原首道回样有问题，只重做本道',priceChoice:'keep'},randomUUID()) as {taskId:string};
+     const photo=await taskResult(f.db,execution,worker,sourceId,again.taskId,'工艺回样照片');
+     await execution.route(worker,sourceId,{taskId:again.taskId,result:'通过',note:'TEST 首道替换样制作完成',craftExecution:null,nextAssigneeId:null,
+      sentDate:null,trackingNo:null,attachmentIds:[photo]},randomUUID());
+     const review=await execution.read(designer,sourceId),replaced=review.craftHandling?.find(item=>item.workTaskId===again.taskId);
+     if(!replaced?.reviewTaskId)throw Error('TEST 首道重做后没有产生实际回样');
+     const forwarded=await execution.confirmCraftSample(designer,sourceId,{taskId:replaced.reviewTaskId,stepId:replaced.stepId,sampleFactId:replaced.sampleFactId,
+      expectedDocumentVersion:review.sheet.version},randomUUID());
+     const before=await execution.read(clerk,sourceId),handover=before.craftHandling?.find(item=>item.receiptTaskId===forwarded.receiptTaskId);
+     if(!handover?.handoverFactId)throw Error('TEST 首道替换样未进入文员原实收');
+     expect(before.tasks.filter(value=>value.taskKind==='development_craft_dispatch').map(value=>value.state)).toEqual(['completed']);
+     expect(before.tasks.some(value=>value.taskKind==='development_sewing')).toBe(false);
+     const receipt={taskId:forwarded.receiptTaskId,stepId:replaced.stepId,sampleFactId:replaced.sampleFactId,
+      handoverFactId:handover.handoverFactId,note:'TEST 实际收到本道替换样，不代收下一道'},key=randomUUID();
+     const posted=await execution.receiveCraftReworkSample(clerk,sourceId,receipt,key);
+     expect(await execution.receiveCraftReworkSample(clerk,sourceId,receipt,key)).toEqual(posted);
+     const after=await execution.read(f.root,sourceId);
+     expect(after.tasks.find(value=>value.taskId===task.taskId)?.state).toBe('cancelled');
+     expect(after.tasks.find(value=>value.taskId===forwarded.receiptTaskId)?.state).toBe('completed');
+     const successors=after.tasks.filter(value=>value.taskKind==='development_craft_dispatch'&&value.state==='ready');
+     expect(successors).toHaveLength(1);
+     expect(successors[0]!.stepRef).not.toBe(sample.stepId);
+     expect(after.tasks.some(value=>value.taskKind==='development_sewing')).toBe(false);
+     expect((await f.db.query(`SELECT kind,payload->>'sampleFactId' AS sample FROM digital_development_route_facts
+      WHERE source_id=$1 AND kind='工艺文员实收'`,[sourceId])).rows).toEqual([{kind:'工艺文员实收',sample:replaced.sampleFactId}]);
+     receipts.push(replaced.sampleFactId);
+     return forwarded;
+    }
     const reviewKey=randomUUID(),review={taskId:task.taskId,stepId:sample.stepId,sampleFactId:sample.sampleFactId,expectedDocumentVersion:state.sheet.version};
     const sent=await execution.confirmCraftSample(designer,sourceId,review,reviewKey);
     expect(await execution.confirmCraftSample(designer,sourceId,review,reviewKey)).toEqual(sent);

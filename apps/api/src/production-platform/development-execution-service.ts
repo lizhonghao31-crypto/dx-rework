@@ -107,9 +107,13 @@ export class DevelopmentExecutionService {
     });
   }
   async receiveCraftReworkSample(actor:TrustedActorContext,sourceId:string,input:ReceiveDevelopmentCraftSample,key:string){
-    return this.command(actor,sourceId,'craft-clerk-receipt',key,input,async db=>await independentCraftTask(db,sourceId,input.taskId)
-      ?receiveIndependentCraftSample(db,this.database,actor,sourceId,input,key)
-      :new DevelopmentRouteService(this.database,this.patternOrders).receiveNativeCraftSample(db,actor,sourceId,input,key));
+    return this.command(actor,sourceId,'craft-clerk-receipt',key,input,async db=>{
+      const scoped=await independentCraftTask(db,sourceId,input.taskId),route=new DevelopmentRouteService(this.database,this.patternOrders);
+      if(!scoped)return route.receiveNativeCraftSample(db,actor,sourceId,input,key);
+      const posted=await receiveIndependentCraftSample(db,this.database,actor,sourceId,input,key);
+      await route.continueNativeCraftAfterReplacement(db,actor,scoped,input.sampleFactId,input.taskId,true);
+      return posted;
+    });
   }
   async arrange(actor:TrustedActorContext,sourceId:string,input:DevelopmentArrangementInput,key:string){
     return this.command(actor,sourceId,"arrangement",key,input,db=>saveArrangement(db,this.database,actor,sourceId,input));

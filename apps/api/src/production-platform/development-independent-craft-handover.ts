@@ -11,11 +11,11 @@ import type {AssembledQuotation} from './quotation-assembly.js';
 import {approvedSecondaryCraftRows} from './secondary-craft-quotation.js';
 
 export type ExactIndependentCraft={rework_id:string;source_id:string;document_round:number;step_id:string;version:number;quote_id:string;quote_row_id:string;
- original_sample_fact_id:string;phase:'work'|'confirmation'|'logistics';anchor_task_id:string;closed_at:Date|null};
+ original_sample_fact_id:string;continuation_review_task_id:string|null;phase:'work'|'confirmation'|'logistics';anchor_task_id:string;closed_at:Date|null};
 export async function independentCraftTask(db:Pick<PoolClient,'query'>,sourceId:string,taskId:string){
  if(!(await db.query("SELECT to_regclass('digital_development_craft_reworks') IS NOT NULL AS ready")).rows[0]?.ready)return null;
  return (await db.query<ExactIndependentCraft>(`SELECT r.rework_id,r.source_id,r.document_round,r.step_id,r.version,r.quote_id,r.quote_row_id,r.original_sample_fact_id,
-   p.phase,r.task_id AS anchor_task_id,r.closed_at FROM digital_production_tasks t JOIN digital_timeline_task_positions p USING(task_id)
+   r.continuation_review_task_id,p.phase,r.task_id AS anchor_task_id,r.closed_at FROM digital_production_tasks t JOIN digital_timeline_task_positions p USING(task_id)
   JOIN digital_production_task_access ownership ON ownership.task_id=t.task_id
   JOIN digital_development_craft_reworks r ON r.rework_id=t.route_instance_id AND r.source_id=ownership.source_id
    AND r.document_round=t.route_version AND r.step_id=p.step_id AND p.route_ref=r.rework_id
