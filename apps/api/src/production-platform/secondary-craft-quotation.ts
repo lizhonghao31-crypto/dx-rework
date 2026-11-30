@@ -13,8 +13,12 @@ import type {TrustedActorContext} from '../tools/repositories.js';
 import {DigitalProductionAccessPolicy,digitalForbidden,digitalNotFound} from './access-policy.js';
 import {developmentDocumentRow} from './development-round-repository.js';
 import {prioritizeWithinRushGroups,projectDevelopmentRushResources} from './development-order-rush.js';
-import {assembleQuotation,type AssembledQuotation} from './quotation-assembly.js';
+import {assembleQuotation,inheritedCraftPriceOrigin,type AssembledQuotation} from './quotation-assembly.js';
 import {secondaryCraftDevelopmentBasis} from './secondary-craft-development-basis.js';
+import {activeCraftReworkPricing,inCraftRequote,matchesCraftReworkApproval} from './secondary-craft-rework-basis.js';
+import {readInstructionCraftPriceLineage} from './secondary-craft-instruction-lineage.js';
+import {matchedBoardCraftApprovalBasis,matchedCraftApprovalRequirements} from './secondary-craft-board-lineage.js';
+import {developmentDocumentSnapshot} from './development-document-snapshot.js';
 import {lockSecondaryCraftApprover,readSecondaryCraftApprover,readSecondaryCraftRoot} from './secondary-craft-approval-authority.js';
 import {lockSecondaryCraftSupplier,readSecondaryCraftSupplierOptions} from './secondary-craft-suppliers.js';
 
@@ -27,7 +31,7 @@ type Revision={
  submitted:boolean;approver_id:string|null;supplier_id:string|null;supplier_version:number|null;payload:NonNullable<SecondaryCraftDetail['draft']>;
  requirement:{label:string;instructions:string;attachmentIds:string[];pricingUnit:string};
  decision_id:string|null;decision:'approved'|'returned'|null;reason:string|null;decision_actor:string|null;
- decision_authority:string|null;root_recipient:boolean;
+ decision_authority:string|null;root_recipient:boolean;craft_rework_id:string|null;
  supplier_code:string|null;supplier_name:string|null;
 };
 export type SecondaryCraftApprovalRef={rowId:string;revision:number;decisionId:string;actorId:string};
@@ -137,7 +141,7 @@ async function targets(db:Pick<PoolClient,'query'>,quote:AssembledQuotation):Pro
  });
 }
 
-const revisionFields=`r.*,d.decision_id,d.decision,d.reason,d.actor_id decision_actor,
+const revisionFields=`r.*,to_jsonb(r)->>'craft_rework_id' AS craft_rework_id,d.decision_id,d.decision,d.reason,d.actor_id decision_actor,
   to_jsonb(d)->>'approval_authority' decision_authority,
   EXISTS(SELECT 1 FROM owner_bootstrap_consumptions root WHERE root.singleton AND root.user_id=r.approver_id) root_recipient,
   i.supplier_code,s.supplier_name
@@ -150,6 +154,21 @@ async function latest(db:Pick<PoolClient,'query'>,quoteId:string){
  const {rows}=await db.query<Revision>(`SELECT DISTINCT ON (r.row_id) ${revisionFields}
   WHERE r.quote_id=$1 ORDER BY r.row_id,r.revision DESC`,[quoteId]);
  return new Map(rows.map(row=>[row.row_id,row]));
+}
+
+async function adoptedDecisions(db:Pick<PoolClient,'query'>,quote:AssembledQuotation){
+ const selected=Object.entries(quote.price_sources).flatMap(([row,price])=>price.secondaryCraftDecisionId
+  ?[{row,origin:price.craftPriceOrigin?.rowId??row,quote:price.craftPriceOrigin?.quoteId??quote.quote_id,decision:price.secondaryCraftDecisionId}]:[]);
+ type Adopted=Revision&{target_row:string;target_latest_revision:number|null;target_latest_round:number|null;target_latest_scope:string|null;target_latest_stage:Target['stage']|null};
+ if(!selected.length)return new Map<string,Adopted>();
+ const {rows}=await db.query<Adopted>(`SELECT chosen.target_row,latest.revision AS target_latest_revision,latest.round_number AS target_latest_round,
+  latest.scope_id AS target_latest_scope,latest.stage AS target_latest_stage,${revisionFields}
+  JOIN unnest($1::uuid[],$2::uuid[],$3::uuid[],$4::uuid[]) AS chosen(target_row,original_row,decision_id,quote_id)
+    ON chosen.original_row=r.row_id AND chosen.decision_id=d.decision_id AND chosen.quote_id=r.quote_id
+  LEFT JOIN LATERAL (SELECT v.revision,v.round_number,v.scope_id,v.stage FROM digital_secondary_craft_quote_revisions v
+    WHERE v.quote_id=$5 AND v.row_id=chosen.target_row ORDER BY v.revision DESC LIMIT 1) latest ON true
+  WHERE d.decision='approved'`,[selected.map(x=>x.row),selected.map(x=>x.origin),selected.map(x=>x.decision),selected.map(x=>x.quote),quote.quote_id]);
+ return new Map(rows.map(row=>[row.target_row,row]));
 }
 
 const current=(target:Target,row:Revision|undefined):row is Revision=>Boolean(row&&row.basis===target.basis
@@ -175,6 +194,15 @@ function detailFor(actor:TrustedActorContext,roles:ReadonlySet<string>,approver:
   draft:active?.payload??null,canEdit:maker,canDecide:approvalView&&!row?.decision,versions:[],historical:false};
 }
 
+function inheritedCraftDetail(target:Target,decision:Revision,version:number,versions:number[],maker:boolean,historical:boolean):SecondaryCraftDetail{
+ return {target:{rowId:target.rowId,scopeId:target.scopeId,label:target.label,round:target.round,stage:target.stage,sourceVersion:target.sourceVersion,
+  instructions:target.instructions,attachmentIds:target.attachmentIds,pricingUnit:target.pricingUnit},
+  version,versions,historical,state:'approved',note:decision.reason,draft:{...decision.payload,attachmentIds:target.attachmentIds},
+  supplier:decision.supplier_id&&decision.supplier_code&&decision.supplier_name
+   ?{supplierId:decision.supplier_id,code:decision.supplier_code,name:decision.supplier_name}:null,
+  canEdit:maker&&!historical,canDecide:false};
+}
+
 export async function secondaryCraftDetail(db:PoolClient,actor:TrustedActorContext,quote:AssembledQuotation,roles:ReadonlySet<string>,rowId:string,
  query:{supplierSearch?:string|undefined;version?:number|undefined}={},designerHistory=false){
  if(!await secondaryCraftReady(db))conflict('联合报价流程尚未就绪');
@@ -189,8 +217,13 @@ export async function secondaryCraftDetail(db:PoolClient,actor:TrustedActorConte
  const {rows:history}=await db.query<Revision>(`SELECT ${revisionFields}
   WHERE r.quote_id=$1 AND r.row_id=$2 ORDER BY r.revision DESC`,[quote.quote_id,rowId]);
  const readable=history.filter(row=>maker&&row.author_id===actor.actorId||row.submitted&&designerHistory||canReview(approver,actor.actorId,row));
- const versions=readable.map(row=>row.revision);
+ const original=target&&inheritedCraftPriceOrigin(quote,rowId)
+  ?(await approvedSecondaryCraftRows(db,quote,false)).inherited.get(rowId):undefined;
+ const inherited=original&&(maker||designerHistory||canReview(approver,actor.actorId,original))?original:undefined;
+ const versions=[...new Set([...readable.map(row=>row.revision),...(inherited?[inherited.revision]:[])])].sort((left,right)=>right-left);
  if(query.version===undefined){
+  const localVersion=history[0]?.revision??0;
+  if(target&&inherited&&!current(target,history[0]))return inheritedCraftDetail(target,inherited,localVersion,versions,Boolean(maker),false);
   const detail=target?detailFor(actor,roles,approver,target,history[0]):null;
   if(detail){
    const saved=history[0];
@@ -203,7 +236,10 @@ export async function secondaryCraftDetail(db:PoolClient,actor:TrustedActorConte
   }
  }
  const requested=query.version===undefined?readable[0]:readable.find(item=>item.revision===query.version);
- if(!requested)return digitalNotFound();
+ if(!requested){
+  if(target&&inherited&&query.version===inherited.revision)return inheritedCraftDetail(target,inherited,inherited.revision,versions,false,true);
+  return digitalNotFound();
+ }
  return {target:{rowId,scopeId:requested.scope_id,round:requested.round_number,stage:requested.stage,
   sourceVersion:requested.source_version,...requested.requirement},version:requested.revision,
   state:requested.decision??(requested.submitted?'submitted':'draft'),note:requested.reason,draft:requested.payload,
@@ -252,9 +288,14 @@ export async function secondaryCraftDirectory(db:Pick<PoolClient,'query'>,actor:
   try{await acceptanceBusinessContext()?.assertScope(resource);}
   catch(error){if(error instanceof ApplicationError&&error.statusCode===404)continue;throw error;}
   const revisions=await latest(db,quote.quote_id);
+  const adopted=Object.keys(quote.price_sources).some(rowId=>inheritedCraftPriceOrigin(quote,rowId))
+   ?(await approvedSecondaryCraftRows(db,quote,false)).inherited:null;
   for(const target of await targets(db,quote)){
    const revision=revisions.get(target.rowId);
-   const item=detailFor(actor,roles,approver,target,revision);
+   const version=revision?.revision??0;
+   const inherited=adopted?.get(target.rowId),maker=target.authorId===actor.actorId&&roles.has(target.role);
+   const item=maker&&inherited&&!current(target,revision)
+    ?inheritedCraftDetail(target,inherited,version,[],true,false):detailFor(actor,roles,approver,target,revision);
    if(!item)continue;
    const entry={resource,styleNo:quote.style_no,customerCode:quote.customer_code,
     ...(resource.kind==='order'?{formalPoNos:quote.formal_po_nos}:{}),rowId:target.rowId,label:target.label,round:target.round,stage:target.stage,
@@ -286,13 +327,15 @@ export async function saveSecondaryCraft(db:PoolClient,actor:TrustedActorContext
  const supplier=input.supplierId?await lockSecondaryCraftSupplier(db,input.supplierId):null;
  if(input.supplierId&&!supplier)conflict('请选择当前有效的加工厂');
  const {expectedVersion,...payload}=input;
+ const work=(await activeCraftReworkPricing(db,quote.quote_id,true)).get(rowId);
+ const reworkId=inCraftRequote(work)?work.rework_id:null;
  const revisionId=randomUUID(),at=businessNow().toISOString();
  await db.query(`INSERT INTO digital_secondary_craft_quote_revisions(quote_id,row_id,revision,round_number,
-  stage,scope_id,source_version,basis,author_id,submitted,approver_id,supplier_id,supplier_version,payload,recorded_at,revision_id,requirement)
-  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+  stage,scope_id,source_version,basis,author_id,submitted,approver_id,supplier_id,supplier_version,payload,recorded_at,revision_id,requirement${reworkId?',craft_rework_id':''})
+  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17${reworkId?',$18':''})`,
  [quote.quote_id,rowId,expectedVersion+1,target.round,target.stage,target.scopeId,target.sourceVersion,target.basis,
   actor.actorId,submit,approver,supplier?.supplierId??null,supplier?.version??null,JSON.stringify(payload),at,revisionId,
-  JSON.stringify({label:target.label,instructions:target.instructions,attachmentIds:target.attachmentIds,pricingUnit:target.pricingUnit})]);
+  JSON.stringify({label:target.label,instructions:target.instructions,attachmentIds:target.attachmentIds,pricingUnit:target.pricingUnit}),...(reworkId?[reworkId]:[])]);
  if(approver){
   const eventId=randomUUID();
   await db.query(`INSERT INTO digital_production_notification_events(event_id,source_key,todo_id,event_kind,created_at)
@@ -311,6 +354,9 @@ export async function decideSecondaryCraft(db:PoolClient,actor:TrustedActorConte
  const row=(await latest(db,quote.quote_id)).get(rowId);
  if(!current(target,row)||row.revision!==input.expectedVersion||row.decision||!canReview(approver,actor.actorId,row))
   return conflict('工艺报价已变或已处理，请重新核对');
+ const work=(await activeCraftReworkPricing(db,quote.quote_id,true)).get(rowId);
+ if((inCraftRequote(work)?work.rework_id:null)!==row.craft_rework_id)conflict('该工艺本次重做的报价依据已变，请重新核对');
+ if(work&&input.decision==='approved'&&row.payload.unit!==target.pricingUnit)conflict('本次工艺报价的计价单位与采用范围不一致');
  if(!target.authorId||!await new DigitalProductionAccessPolicy(db).lockActiveRole(target.authorId,target.role))conflict('原报价师傅已失权，请重新指派');
  if(input.decision==='approved'&&row.supplier_id&&(await lockSecondaryCraftSupplier(db,row.supplier_id))?.version!==row.supplier_version)
   conflict('加工厂已停用或资料已变，请重新选厂并送审');
@@ -331,27 +377,63 @@ export async function decideSecondaryCraft(db:PoolClient,actor:TrustedActorConte
 export async function approvedSecondaryCraftRows(db:Pick<PoolClient,'query'>,quote:AssembledQuotation,lock:boolean){
  const required=requiredCraftRows(quote);
  const confirmed=new Map<string,SecondaryCraftApprovalRef>();
- if(!required.length)return {required,confirmed};
- const selected=await targets(db,quote),rows=await latest(db,quote.quote_id);
+ const inherited=new Map<string,Revision>();
+ if(!required.length)return {required,confirmed,inherited};
+ const selected=await targets(db,quote),rows=await adoptedDecisions(db,quote);
+ const reworks=await activeCraftReworkPricing(db,quote.quote_id,lock);
  const wu=[...rows.values()].some(row=>row.decision==='approved'&&row.decision_authority!=='root_superuser')
   ?await (lock?lockSecondaryCraftApprover(db):readSecondaryCraftApprover(db)):null;
  const root=[...rows.values()].some(row=>row.decision==='approved'&&row.decision_authority==='root_superuser')
   ?await readSecondaryCraftRoot(db,lock):null;
  const access=new DigitalProductionAccessPolicy(db);
+ const bulk=selected.find(target=>target.stage==='bulk'&&quote.price_sources[target.rowId]?.craftPriceOrigin?.kind==='instruction');
+ const board=selected.some(target=>quote.price_sources[target.rowId]?.craftPriceOrigin?.kind==='board')&&quote.source_id
+  ?await developmentDocumentRow(db,quote.source_id):null;
+ const adopted=bulk&&quote.source_id?await readInstructionCraftPriceLineage(db,bulk.scopeId,quote.source_id,bulk.round,bulk.sourceVersion):null;
  for(const target of selected.sort((a,b)=>a.rowId.localeCompare(b.rowId))){
-  const row=rows.get(target.rowId);
-  if(!current(target,row)||!row.submitted||row.decision!=='approved'||!row.decision_actor||!row.decision_id||
-   row.payload.unit!==target.pricingUnit||quote.price_sources[target.rowId]?.secondaryCraftDecisionId!==row.decision_id||
-   required.find(value=>value.rowId===target.rowId)?.unitPrice!==row.payload.unitPrice||!target.authorId)continue;
+  const row=rows.get(target.rowId),origin=inheritedCraftPriceOrigin(quote,target.rowId);
+  if(!row||!row.submitted||row.decision!=='approved'||!row.decision_actor||!row.decision_id||row.payload.unit!==target.pricingUnit||
+   quote.price_sources[target.rowId]?.secondaryCraftDecisionId!==row.decision_id||required.find(value=>value.rowId===target.rowId)?.unitPrice!==row.payload.unitPrice)continue;
+  const work=reworks.get(target.rowId)??(origin?reworks.get(origin.rowId):undefined);
+  if(!matchesCraftReworkApproval(work,row))continue;
+  // A standalone quote with an open candidate retains its original commercial
+  // write gate. An explicit keep/restore on an independent rework is different:
+  // the captured original decision is still effective for that one step.
+  const localCandidate=row.target_latest_round===target.round&&row.target_latest_scope===target.scopeId&&row.target_latest_stage===target.stage;
+  if(!work&&localCandidate&&(origin||row.target_latest_revision!==row.revision))continue;
+  if(origin?.kind==='instruction'){
+   const step=quote.assembly?.rows[target.rowId]?.craftRef;
+   if(!adopted||!step||target.stage!=='bulk'||row.stage!=='development'||origin.designSourceId!==quote.source_id||
+    origin.scopeId!==row.scope_id||origin.rowId!==row.row_id||origin.round!==row.round_number||origin.designRound!==target.round||
+    origin.sourceVersion!==row.source_version||origin.designVersion!==adopted.source_version||origin.instructionVersion!==target.sourceVersion||
+    !adopted.steps.some(value=>value.libraryId===step.libraryId&&value.libraryVersion===step.libraryVersion))continue;
+   const design=await developmentDocumentSnapshot(db,origin.designSourceId,origin.designRound,origin.designVersion,true);
+   const ref:NonNullable<AssembledQuotation['assembly']>['rows'][string]={kind:'craft',stage:'development',sourceRef:`craft:special:${step.libraryId}`,basis:'',craftRef:step};
+   if(!design)continue;
+   const current={sourceId:design.sourceId,round:design.roundNumber,version:design.documentVersion,document:design.document,ref};
+   const original={sourceId:origin.scopeId,round:origin.round,version:origin.sourceVersion,ref};
+   if(origin.boardStepId){
+    if(!await matchedBoardCraftApprovalBasis(db,current,{...original,stepId:origin.boardStepId}))continue;
+   }else if(origin.scopeId!==origin.designSourceId||origin.round!==origin.designRound||!await matchedCraftApprovalRequirements(db,current,original))continue;
+  }else if(origin?.kind==='board'){
+   const ref=quote.assembly?.rows[target.rowId];
+   if(!ref||target.stage!=='development'||row.stage!=='development'||row.scope_id!==origin.scopeId||
+    row.row_id!==origin.rowId||row.round_number!==origin.round||row.source_version!==origin.sourceVersion||
+    board?.status!=='published'||board.round_number!==target.round||board.version!==target.sourceVersion||
+    !await matchedBoardCraftApprovalBasis(db,{sourceId:target.scopeId,round:target.round,version:target.sourceVersion,document:board.document,ref},
+     {sourceId:origin.scopeId,round:origin.round,version:origin.sourceVersion,ref,stepId:origin.stepId}))continue;
+  }else if(!current(target,row))continue;
   const approver=row.decision_authority==='root_superuser'?root:wu;
   if(row.decision_actor!==approver||(approver===wu&&row.approver_id!==wu&&!row.root_recipient))continue;
-  if(!await (lock?access.lockActiveRole(target.authorId,target.role):access.activeRole(target.authorId,target.role)))continue;
+  const author=origin?row.author_id:target.authorId;
+  if(!author||!await (lock?access.lockActiveRole(author,target.role):access.activeRole(author,target.role)))continue;
   if(row.supplier_id){
    const supplier=lock?await lockSecondaryCraftSupplier(db,row.supplier_id):(await db.query(
     "SELECT version FROM current_supplier_catalog WHERE supplier_id=$1 AND supplier_type='factory' AND active=true",[row.supplier_id])).rows[0];
    if(supplier?.version!==row.supplier_version)continue;
   }
   confirmed.set(target.rowId,{rowId:target.rowId,revision:row.revision,decisionId:row.decision_id,actorId:row.decision_actor});
+  if(origin)inherited.set(target.rowId,row);
  }
- return {required,confirmed};
+ return {required,confirmed,inherited};
 }
