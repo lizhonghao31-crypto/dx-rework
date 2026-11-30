@@ -1,188 +1,208 @@
 {
   "version": 1,
   "base": "c9b6927534233d0c3031819e32aceb336f75cd48",
-  "sourceFingerprint": "5e673f2558fc4ee7d5e8f159ccd8b9e5d6478604fcb196da5bfab8439b01f82d",
+  "sourceFingerprint": "fe66f1c1a4dbc057fd854b45d0663e9719b80d6b42eccb2589ecf85832a4bf3b",
   "rules": [
     {
-      "rule": "目录按有权订单分组，当前客户认可前后正确归位",
-      "source": "Eric 已批准的工作区与样板交接 v13，PR D1。设计师在开发工作区订单的当前待办理，提醒只定位。D2 才切到新动作和实物交接。",
+      "rule": "板房复版仅重做纸样、裁板和车板，独立重做不被旧轮关闭",
+      "source": "Eric 已确认的《二次工艺工作区与样板交接全链方案》v13 及配套报价详稿，PR D2。",
       "writes": [
-        "apps/api/src/production-platform/secondary-craft-order-history.ts",
-        "apps/api/src/production-platform/secondary-craft-quotation.ts",
-        "apps/web/src/secondary-craft-directory-view.ts",
-        "apps/web/src/secondary-craft-order-directory.ts",
-        "apps/web/src/secondary-craft-quotation-page.tsx",
-        "apps/web/src/secondary-craft-quotation.css",
-        "packages/contracts/src/secondary-craft-quotation.ts",
-        "tests/unit/secondary-craft-order-directory.test.ts",
-        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts"
+        "apps/api/src/production-platform/development-board-revision-route.ts",
+        "apps/api/src/production-platform/development-revision-source.ts",
+        "apps/api/src/production-platform/development-round-plan.ts",
+        "apps/api/src/production-platform/development-round-service.ts",
+        "apps/api/src/production-platform/development-service.ts",
+        "apps/api/src/production-platform/development-sla-enrollment.ts",
+        "apps/api/src/production-platform/development-technical-service.ts",
+        "apps/api/src/production-platform/order-time-operation-state.ts",
+        "apps/web/src/development-revision-fields.tsx",
+        "apps/web/src/digital-development-panel.tsx",
+        "tests/unit/development-board-revision-route.test.ts"
       ],
       "reads": [
-        "apps/api/src/production-platform/development-technical-service.ts",
-        "apps/api/src/production-platform/development-round-service.ts"
+        "apps/api/src/production-platform/development-route-service.ts",
+        "apps/api/src/production-platform/task-service.ts"
       ],
       "oldTests": [
-        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
-        "tests/unit/secondary-craft-directory-view.test.ts"
+        "tests/integration/special-craft-native-postgres.test.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
-      "initialization": "无迁移。核最新已发布开发轮，复用真实客户评语或原历史确认。",
-      "dateAndPermission": "只按原权限已返回数据组合搜索和分页，不因客户认可让未结工艺丢待办或获得写权限。",
-      "expectation": "并列页签只显示正确订单，两个工艺同一行；客户真实登记认可才进历史，下一轮真实发布又回进行中。",
+      "initialization": "0325 只新增板房复版边界，旧资料与旧路线默认不变；区分直接独立发布和本单原轮次。",
+      "dateAndPermission": "原客户评语、资料版、权限和任务时间继续核验；禁止改价或更换工艺等待。",
+      "expectation": "两个实际业务顺序完成纸样、裁板、车板并保住本道待办；已登记第二轮前置不能冒充完成。",
       "checks": [
-        "craft-d1-craft",
-        "craft-d1-unit",
-        "craft-d1-static"
+        "d2-draft-native",
+        "d2-draft-browser"
       ]
     },
     {
-      "rule": "报价和本道原完工在同一页，不重复原执行事项",
-      "source": "Eric 已批准的工作区与样板交接 v13，PR D1。设计师在开发工作区订单的当前待办理，提醒只定位。D2 才切到新动作和实物交接。",
+      "rule": "原任务工艺完工、设计复核、文员实收按具体回样与角色接续",
+      "source": "Eric 已确认的《二次工艺工作区与样板交接全链方案》v13 及配套报价详稿，PR D2。",
       "writes": [
-        "apps/api/src/production-platform/quotation-service.ts",
-        "apps/api/src/production-platform/secondary-craft-order-history.ts",
+        "apps/api/migrations/0325_development_craft_handover.sql",
+        "apps/api/src/platform/migration-manifest.json",
+        "apps/api/src/production-platform/development-craft-handover-repository.ts",
+        "apps/api/src/production-platform/development-execution-read.ts",
+        "apps/api/src/production-platform/development-execution-routes.ts",
+        "apps/api/src/production-platform/development-execution-service.ts",
+        "apps/api/src/production-platform/development-independent-craft-handover.ts",
+        "apps/api/src/production-platform/development-native-craft-handover.ts",
+        "apps/api/src/production-platform/fixed-craft-timing.ts",
+        "apps/api/src/production-platform/fixed-task-route.ts",
+        "apps/api/src/production-platform/notification-service.ts",
+        "apps/api/src/production-platform/task-access-repository.ts",
+        "apps/api/src/production-platform/task-service.ts",
+        "apps/web/src/designer-order-workbench.tsx",
+        "apps/web/src/development-craft-sample-panel.tsx",
         "apps/web/src/digital-development-execution-panel.tsx",
-        "apps/web/src/secondary-craft-completion-region.tsx",
-        "apps/web/src/secondary-craft-quotation-page.tsx",
-        "apps/web/src/secondary-craft-quotation.css",
-        "packages/contracts/src/secondary-craft-quotation.ts",
-        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts"
+        "apps/web/src/task-workbench-sample.tsx",
+        "packages/contracts/src/digital-development-execution.ts",
+        "scripts/deploy/acceptance-migration-requirements.json",
+        "tests/helpers/development-sla-native-fixture.ts"
       ],
       "reads": [
-        "apps/api/src/production-platform/development-execution-read.ts",
-        "apps/api/src/production-platform/task-craft-display.ts",
-        "apps/web/src/secondary-craft-evidence-image.tsx"
+        "apps/api/src/production-platform/development-round-service.ts",
+        "apps/api/src/production-platform/secondary-craft-quotation.ts",
+        "apps/web/src/secondary-craft-quotation-page.tsx"
       ],
       "oldTests": [
+        "tests/integration/special-craft-native-postgres.test.ts",
         "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
         "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
-      "initialization": "复用已采用的原工艺步骤、原任务权限及工作结果。预加载只读，未开启新工艺门槛。",
-      "dateAndPermission": "对准确来源及步骤读执行，已批准报价历史、无权或无确定步骤均不打开写入口；现有只洗水及旧合并仍按原入口。",
-      "expectation": "真实印花和烫钻各自的原完工控件定位，设计师不能从报价界面代写工艺。A 的原图、只读、切版及筛选继续有效。",
+      "initialization": "数据库只增加窄范围任务种类和原记录事实约束；老合并路线无准确步骤时留原入口。",
+      "dateAndPermission": "同订单、原任务、当次样、现有角色、回执及锁。设计师在原本单资料，提醒仅定位；实收不是设计通过。",
+      "expectation": "原角色 Chromium 交本道实样并读回，定向验证转交和实收；旧链接不能用其它工艺或报价代替。",
       "checks": [
-        "craft-d1-craft",
-        "craft-d1-designer",
-        "craft-d1-static"
+        "d2-draft-native",
+        "d2-draft-browser"
       ]
     },
     {
-      "rule": "设计师订单原区域显示原进度，提醒参数只定位",
-      "source": "Eric 已批准的工作区与样板交接 v13，PR D1。设计师在开发工作区订单的当前待办理，提醒只定位。D2 才切到新动作和实物交接。",
+      "rule": "本道沿用有效批准，需重报才待报价并阻本道报完工",
+      "source": "Eric 已确认的《二次工艺工作区与样板交接全链方案》v13 及配套报价详稿，PR D2。",
       "writes": [
-        "apps/web/src/designer-order-workbench.tsx",
-        "apps/web/src/designer-craft-review-location.ts",
-        "packages/contracts/src/todos.ts",
-        "packages/contracts/src/todo-destination.ts",
-        "tests/unit/designer-craft-review-location.test.ts",
-        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts"
+        "apps/api/src/production-platform/development-independent-craft-start.ts",
+        "apps/api/src/production-platform/development-independent-craft-tasks.ts",
+        "apps/api/src/production-platform/development-route-service.ts",
+        "apps/api/src/production-platform/quotation-service.ts",
+        "apps/api/src/production-platform/secondary-craft-order-history.ts",
+        "apps/api/src/production-platform/secondary-craft-quotation.ts",
+        "apps/api/src/production-platform/special-craft-quotation-todos.ts",
+        "apps/web/src/secondary-craft-completion-region.tsx",
+        "apps/web/src/secondary-craft-quotation-page.tsx",
+        "packages/contracts/src/secondary-craft-quotation.ts",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+        "tests/integration/special-craft-browser-postgres.test.ts",
+        "tests/integration/special-craft-native-postgres.test.ts"
       ],
       "reads": [
-        "apps/api/src/production-platform/development-execution-read.ts",
-        "apps/web/src/todo-route-link.ts"
+        "apps/api/src/production-platform/development-independent-craft-handover.ts",
+        "apps/api/src/production-platform/quotation-assembly.ts"
       ],
       "oldTests": [
+        "tests/integration/special-craft-native-postgres.test.ts",
         "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/unit/todo-destination-parity.test.ts"
+        "tests/integration/special-craft-browser-postgres.test.ts"
       ],
-      "initialization": "不改我的待办组件，不多建任务。有发布实证才显示已有时间；未知标待核。",
-      "dateAndPermission": "提示地址不授予权限；只定位原订单已有工序，缺真实原任务不猜。旧未切换办理保留。",
-      "expectation": "在设计开发原详情和可靠提醒目标两类地址定位到本道，文员补料和七区域回链照旧；实际确认/退回/实收与提醒的正式触发由 D2 交付。",
+      "initialization": "引用 C 的同一批准和原版本，不复制原报价；D1 的同一订单原入口承载实际操作。",
+      "dateAndPermission": "沿用原角色、有效批准、范围、工厂和尝试版本。重读报价不覆写已传照片、备注或其它工序。",
+      "expectation": "已验原价、重报、审批后沿已有原详情完成、局部退回并保留另一道；不发布历史。",
       "checks": [
-        "craft-d1-craft",
-        "craft-d1-designer",
-        "craft-d1-unit",
-        "craft-d1-static"
+        "d2-draft-native",
+        "d2-draft-browser"
+      ]
+    },
+    {
+      "rule": "暂叠在 C 与 D1 的准确候选，仅供草稿联验",
+      "source": "Eric 已确认的《二次工艺工作区与样板交接全链方案》v13 及配套报价详稿，PR D2。",
+      "writes": [
+        "apps/api/migrations/0324_secondary_craft_rework_pricing.sql",
+        "apps/api/src/production-platform/production-instruction-service.ts",
+        "apps/api/src/production-platform/quotation-assembly.ts",
+        "apps/api/src/production-platform/secondary-craft-board-lineage.ts",
+        "apps/api/src/production-platform/secondary-craft-instruction-lineage.ts",
+        "apps/api/src/production-platform/secondary-craft-rework-basis.ts",
+        "apps/api/src/production-platform/warehouse-craft-factory-basis.ts",
+        "apps/web/src/designer-craft-review-location.ts",
+        "apps/web/src/secondary-craft-directory-view.ts",
+        "apps/web/src/secondary-craft-order-directory.ts",
+        "apps/web/src/secondary-craft-quotation.css",
+        "packages/contracts/src/digital-quotation.ts",
+        "packages/contracts/src/todo-destination.ts",
+        "packages/contracts/src/todos.ts",
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
+        "tests/unit/designer-craft-review-location.test.ts",
+        "tests/unit/secondary-craft-order-directory.test.ts",
+        "tests/unit/secondary-craft-rework-basis.test.ts"
+      ],
+      "reads": [
+        "apps/api/src/production-platform/secondary-craft-quotation.ts",
+        "apps/web/src/secondary-craft-quotation-page.tsx"
+      ],
+      "oldTests": [
+        "tests/integration/special-craft-native-postgres.test.ts",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+        "tests/integration/special-craft-browser-postgres.test.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
+      ],
+      "initialization": "草稿差异包含仍未合入的 C #1145 与 D1 #1146；两者实际合入后重新锁发布基线，只保留 D2 差异。",
+      "dateAndPermission": "保持已确认价和旧授权，真实发布目标不改；未冻结最终 Head/Base，不请求正式 Full。",
+      "expectation": "当前两条上游同下游在原 Chromium / PostgreSQL 交界定向运行，现场及最终合并检查未声称完成。",
+      "checks": [
+        "d2-draft-native",
+        "d2-draft-browser"
       ]
     }
   ],
   "checks": [
     {
-      "id": "craft-d1-craft",
+      "id": "d2-draft-native",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "a28945b7090459fa33e641a1c1906b4dd4a77a58",
-      "sourceFingerprint": "5e673f2558fc4ee7d5e8f159ccd8b9e5d6478604fcb196da5bfab8439b01f82d",
-      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts --reporter=default --reporter=json",
-      "cwd": "/workspace/scratch/secondary-craft-d1-work",
-      "context": "固定 Node 22.22.2 / npm 10.9.9，原角色真实 Chromium API 与隔离 PostgreSQL。不部署、不写现场。",
-      "startedAt": "2026-11-30T05:18:53Z",
-      "endedAt": "2026-11-30T05:21:03Z",
-      "log": "/workspace/scratch/secondary-craft-d1-evidence/craft.log",
-      "logSha256": "d91eac8aab1eca33dcd0b868c534eafb9cd6ece77c597e9855b5226839b76326",
-      "passed": 4,
+      "testedHead": "773474180576fee7278af31918d2093ddb2e80ce",
+      "sourceFingerprint": "fe66f1c1a4dbc057fd854b45d0663e9719b80d6b42eccb2589ecf85832a4bf3b",
+      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/special-craft-native-postgres.test.ts -t keeps separate signed craft samples --reporter=default --reporter=json --outputFile=/workspace/scratch/secondary-craft-d2-evidence/draft-native.vitest.json",
+      "cwd": "/workspace/scratch/secondary-craft-d2-stack",
+      "context": "Node 22.22.2 与仓库既有隔离 PostgreSQL、真实原角色 Chromium，不访问现场。独立发布前按真实合入基线复核。",
+      "startedAt": "2026-11-30T06:10:08Z",
+      "endedAt": "2026-11-30T06:11:16Z",
+      "log": "/workspace/scratch/secondary-craft-d2-evidence/draft-native.log",
+      "logSha256": "b5ba83da358fe218840fc4519d2d8cb9e2c5d1015de3a6d88e4313752439c837",
+      "passed": 2,
       "failed": 0,
-      "skipped": 0,
+      "skipped": 5,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "dd5570a6e0922c403b8ecdcb27f3bfeb2c9a2c35b93aa5ec82967fea24798385"
+          "sha256": "73468ca8cf72c28ce374d990ba6b88f59f01f6d53b42c166688a5978c556f32b"
         }
       ]
     },
     {
-      "id": "craft-d1-designer",
+      "id": "d2-draft-browser",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "a28945b7090459fa33e641a1c1906b4dd4a77a58",
-      "sourceFingerprint": "5e673f2558fc4ee7d5e8f159ccd8b9e5d6478604fcb196da5bfab8439b01f82d",
-      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t authorized quote result|returned materials from the workbench|opens the seven approved workbench regions --reporter=default --reporter=json",
-      "cwd": "/workspace/scratch/secondary-craft-d1-work",
-      "context": "固定 Node 22.22.2 / npm 10.9.9，原角色真实 Chromium API 与隔离 PostgreSQL。不部署、不写现场。",
-      "startedAt": "2026-11-30T05:21:03Z",
-      "endedAt": "2026-11-30T05:21:59Z",
-      "log": "/workspace/scratch/secondary-craft-d1-evidence/designer.log",
-      "logSha256": "fbef231f11c335678e75a4ca076fd7db09915dcac02e4fb7a08e16c166073d31",
-      "passed": 3,
+      "testedHead": "773474180576fee7278af31918d2093ddb2e80ce",
+      "sourceFingerprint": "fe66f1c1a4dbc057fd854b45d0663e9719b80d6b42eccb2589ecf85832a4bf3b",
+      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts -t shows the original exact craft task --reporter=default --reporter=json --outputFile=/workspace/scratch/secondary-craft-d2-evidence/draft-browser.vitest.json",
+      "cwd": "/workspace/scratch/secondary-craft-d2-stack",
+      "context": "Node 22.22.2 与仓库既有隔离 PostgreSQL、真实原角色 Chromium，不访问现场。独立发布前按真实合入基线复核。",
+      "startedAt": "2026-11-30T06:10:08Z",
+      "endedAt": "2026-11-30T06:11:38Z",
+      "log": "/workspace/scratch/secondary-craft-d2-evidence/draft-browser.log",
+      "logSha256": "7a719b3ec44b1c37723b09065a6a21a0be18ae05a8bd8edd3c835a6f05426b5b",
+      "passed": 1,
       "failed": 0,
-      "skipped": 31,
+      "skipped": 3,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "a5333d5a79d4e0b2872a6455ca204107de68d54e8071ad0e06696074903071e3"
+          "sha256": "067d0f4e8e4b74dc09d25367cd77835e60928cf2c46806f813599cee64b37863"
         }
       ]
-    },
-    {
-      "id": "craft-d1-unit",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "a28945b7090459fa33e641a1c1906b4dd4a77a58",
-      "sourceFingerprint": "5e673f2558fc4ee7d5e8f159ccd8b9e5d6478604fcb196da5bfab8439b01f82d",
-      "command": "npx vitest run tests/unit/full-gate-risk-map.test.ts tests/unit/todo-destination-parity.test.ts tests/unit/secondary-craft-directory-view.test.ts tests/unit/secondary-craft-order-directory.test.ts tests/unit/designer-craft-review-location.test.ts --reporter=default --reporter=json",
-      "cwd": "/workspace/scratch/secondary-craft-d1-work",
-      "context": "固定 Node 22.22.2 / npm 10.9.9，原角色真实 Chromium API 与隔离 PostgreSQL。不部署、不写现场。",
-      "startedAt": "2026-11-30T05:17:33Z",
-      "endedAt": "2026-11-30T05:17:40Z",
-      "log": "/workspace/scratch/secondary-craft-d1-evidence/unit.log",
-      "logSha256": "ffd94218834692f59a6a54b61df35ca54169407269234885b421ec0458a1799b",
-      "passed": 169,
-      "failed": 0,
-      "skipped": 0,
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "69a792b2ae7e7cb7bdb50e45c6a50619f2dbee3cb93ad735f3827836f0270914"
-        }
-      ]
-    },
-    {
-      "id": "craft-d1-static",
-      "kind": "command",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "a28945b7090459fa33e641a1c1906b4dd4a77a58",
-      "sourceFingerprint": "5e673f2558fc4ee7d5e8f159ccd8b9e5d6478604fcb196da5bfab8439b01f82d",
-      "command": "npm run lint && npm run typecheck -w @dx-rework/api && npm run typecheck -w @dx-rework/web && time inventory and git diff --check",
-      "cwd": "/workspace/scratch/secondary-craft-d1-work",
-      "context": "固定 Node 22.22.2 / npm 10.9.9，原角色真实 Chromium API 与隔离 PostgreSQL。不部署、不写现场。",
-      "startedAt": "2026-11-30T05:17:33Z",
-      "endedAt": "2026-11-30T05:20:04Z",
-      "log": "/workspace/scratch/secondary-craft-d1-evidence/static.log",
-      "logSha256": "701d1670ead6dd2c239e8801ede97c387547208678b608fab0fb3ec71841488f"
     }
   ]
 }
