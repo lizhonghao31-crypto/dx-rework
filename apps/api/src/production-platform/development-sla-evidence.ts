@@ -62,8 +62,12 @@ export async function developmentSlaEvidence(db: DB, sourceId: string, time: Bus
   const responsibilityBasis=(row:typeof rows[number])=>row.instance_sla_basis??row.sla_basis;
   const deadline=(row:typeof rows[number])=>responsibility(row).at&&(Object.hasOwn(row,'instance_due_at')?row.instance_due_at:row.due_at)?iso(Object.hasOwn(row,'instance_due_at')?row.instance_due_at:row.due_at):null;
   const instances=developmentCraftInstances(sourceId,rows,time,onFutureEvidence),scopedTasks=new Set(instances.map(instance=>instance.taskId));
+  // Same-source rework has its own observations. Including it in the original
+  // physical round's kind summary would reopen the previous completed window.
+  const planCraftInstances=instances.filter(instance=>!instance.independentRework);
+  const independentIds=new Set(instances.filter(instance=>instance.independentRework).map(instance=>instance.taskId));
   const facts: Record<string, SlaNodeFact> = {};
-  const first = rows.filter(row => row.route_version === 1);
+  const first = rows.filter(row => row.route_version === 1&&!independentIds.has(row.task_id));
   const businessCompleted = (row: typeof first[number]) => row.state === "completed" && !row.returned && !row.rejected;
   const accepted = (row: typeof first[number]) => row.state === "completed" && row.completed_at
     && ["现场登记", "已核实"].includes(row.completed_quality) && !row.returned && !row.rejected;
@@ -139,9 +143,9 @@ export async function developmentSlaEvidence(db: DB, sourceId: string, time: Bus
   }
   // Scoped routes never reuse the last kind-level task or another step's return.
   const selectedRound=requestedRound??latestRound?.round_number??Math.max(1,...rows.map(row=>Number(row.route_version)));
-  for(const key of new Set(instances.filter(instance=>instance.round===selectedRound).map(instance=>instance.definitionId)))delete facts[key];
-  for(const key of new Set(instances.filter(instance=>instance.round===1).map(instance=>instance.definitionId)))delete originalFacts[key];
-  Object.assign(facts,craftInstanceAggregates(instances,selectedRound));Object.assign(originalFacts,craftInstanceAggregates(instances,1));
+  for(const key of new Set(planCraftInstances.filter(instance=>instance.round===selectedRound).map(instance=>instance.definitionId)))delete facts[key];
+  for(const key of new Set(planCraftInstances.filter(instance=>instance.round===1).map(instance=>instance.definitionId)))delete originalFacts[key];
+  Object.assign(facts,craftInstanceAggregates(planCraftInstances,selectedRound));Object.assign(originalFacts,craftInstanceAggregates(planCraftInstances,1));
   // A published correction can explicitly adopt a completed prior task rather
   // than recreate it. Restore exactly that reference, never the latest kind
   // from another round or every sibling sharing its technical kind.
@@ -150,8 +154,8 @@ export async function developmentSlaEvidence(db: DB, sourceId: string, time: Bus
   if(selectedRound>1&&adoptedAt&&Date.parse(adoptedAt)<=Date.parse(time.now))for(const [kind,reference] of Object.entries(latestRound.inherited??{})){
     const ref=reference as {taskId?:unknown;roundNumber?:unknown}|null,nodeId=aliases[kind]??kind;
     if(!ref||typeof ref.taskId!=='string'||!Number.isSafeInteger(ref.roundNumber)||Number(ref.roundNumber)>=selectedRound)continue;
-    if((latestRound.route_nodes as string[]).some(key=>(aliases[key]??key)===nodeId)||instances.some(instance=>instance.round===selectedRound&&instance.definitionId===nodeId))continue;
-    const own=instances.find(instance=>instance.sourceId===sourceId&&instance.taskId===ref.taskId&&instance.round===ref.roundNumber&&instance.definitionId===nodeId&&instance.eligible&&instance.fact.businessCompleted);
+    if((latestRound.route_nodes as string[]).some(key=>(aliases[key]??key)===nodeId)||planCraftInstances.some(instance=>instance.round===selectedRound&&instance.definitionId===nodeId))continue;
+    const own=planCraftInstances.find(instance=>instance.sourceId===sourceId&&instance.taskId===ref.taskId&&instance.round===ref.roundNumber&&instance.definitionId===nodeId&&instance.eligible&&instance.fact.businessCompleted);
     if(!own)continue;
     const inherited=craftInstanceAggregates([own],own.round)[nodeId];
     if(inherited){inherited.evidence+=`;adopted:development-round:${sourceId}:${selectedRound};inherited:${own.taskId}:round:${own.round}`;facts[nodeId]=inherited;}

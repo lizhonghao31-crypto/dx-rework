@@ -414,10 +414,17 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const correction=await beforeBoard.correctDesignerDocument(designer,sid,{roundNumber:1,expectedDocumentVersion:current.version,
    reason:'TEST noncommercial style wording before board publication',styleName:'TEST board wording fixed'},randomUUID());
   expect(correction.version).toBeGreaterThan(current.version);
+  const exec=new DevelopmentExecutionService(f.db,true),clerk=f.people['development-clerk']!,design=await exec.read(designer,sid);
+  const oldSample=design.craftHandling?.find(item=>item.stepId===row.craftBasis?.stepId);
+  if(!oldSample)throw Error('TEST 原同源工艺回样未读到');
+  const independent=await exec.startCraftRework(designer,sid,{stepId:oldSample.stepId,sampleFactId:oldSample.sampleFactId,
+   expectedDocumentVersion:design.sheet.version,action:'start',problem:'TEST 本轮板房复版前已有本道独立重做',priceChoice:'keep'},randomUUID()) as {taskId:string;reworkId:string};
   const time=()=>({now:businessNow().toISOString(),scenarioId:null,revision:0}),before=(await developmentSlaEvidence(f.db,sid,time()))!;
   const forms=new DigitalDevelopmentService(f.db,true),sheet=await forms.read(f.root,sid),native=new PatternRoomOrderService(f.db,new TodoProjectionService(new TodoService(f.db)),{ordersEnabled:true}),rounds=new DevelopmentRoundService(f.db,true,native);
   const draft=await rounds.save(f.root,sid,{expectedDraftVersion:0,revision:{basedOnRound:1,document:sheet.document!,origin:'内部发现',customerComment:'',internalProblem:'TEST only sewing redo',explanation:'TEST preserve original craft facts',categories:['车缝'],affectedNodes:['车板'],outputKind:'整件样板'}},randomUUID());
-  await rounds.publish(f.root,sid,{expectedDraftVersion:draft.draftVersion,basedOnRound:1},randomUUID());
+  const sameSource=await rounds.publish(f.root,sid,{expectedDraftVersion:draft.draftVersion,basedOnRound:1},randomUUID());
+  expect(sameSource).toMatchObject({sourceId:sid,roundNumber:2});
+  expect((await exec.read(worker,sid)).tasks.find(item=>item.taskId===independent.taskId)).toMatchObject({state:'ready',canExecute:true,stepRef:oldSample.stepId});
   const latestQuote=(await f.db.query<AssembledQuotation>('SELECT * FROM digital_quotation_documents WHERE source_id=$1',[sid])).rows[0]!;
   expect(latestQuote.assembly?.roundNumber).toBe(2);
   expect(latestQuote.document.rows.find(value=>value.rowId===row.rowId)?.unitPrice).toBe('5');
@@ -441,6 +448,18 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(sewing.physical_entered_at).toBeNull();expect(sewing.entered_at).toBeInstanceOf(Date);expect(sewing.due_at).toBeInstanceOf(Date);
   expect(newInstances[0]!.fact.startedAt).toBe(sewing.entered_at.toISOString());expect(newInstances[0]!.deadline.at).toBe(sewing.due_at.toISOString());
   const journeyAfter=await new DigitalJourneyQuery(f.db).read(f.root,sid);expect(journeyAfter.stages.flatMap(stage=>stage.nodes).find(node=>node.key==='development_printing'&&node.current)).toMatchObject({state:'inherited',label:'TEST inherited special（工艺2）'});
+  const photo=await taskResult(f.db,exec,worker,sid,independent.taskId,'工艺回样照片');
+  const complete=await exec.route(worker,sid,{taskId:independent.taskId,result:'通过',note:'TEST 板房已进第二轮，原工艺仍可交出',
+   craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null,attachmentIds:[photo]},randomUUID());
+  const currentDesign=await exec.read(designer,sid),newSample=currentDesign.craftHandling?.find(item=>item.workTaskId===independent.taskId);
+  if(!newSample?.reviewTaskId)throw Error('TEST 同源换轮后的工艺回样没回到原设计师');
+  expect(complete).toMatchObject({taskId:independent.taskId,reviewTaskId:newSample.reviewTaskId});
+  const moved=await exec.confirmCraftSample(designer,sid,{taskId:newSample.reviewTaskId,stepId:newSample.stepId,sampleFactId:newSample.sampleFactId,
+   expectedDocumentVersion:currentDesign.sheet.version},randomUUID());
+  const collected=(await exec.read(clerk,sid)).craftHandling?.find(item=>item.receiptTaskId===moved.receiptTaskId);
+  if(!collected?.handoverFactId)throw Error('TEST 同源换轮后的原工艺未产生准确实收');
+  await exec.receiveCraftReworkSample(clerk,sid,{taskId:moved.receiptTaskId,stepId:newSample.stepId,sampleFactId:newSample.sampleFactId,
+   handoverFactId:collected.handoverFactId,note:'TEST 板房换轮后仍按原工艺任务收样'},randomUUID());
  });
 
  it('keeps built-in printing price and permissions when different artisans start special steps',async()=>{
