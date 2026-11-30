@@ -7,6 +7,7 @@ import {businessActor} from '../access/business-authority.js';
 import {ApplicationError} from '../platform/errors.js';
 import type {DigitalIdentityDependencies} from './identity-routes.js';
 import type {DigitalQuotationService} from './quotation-service.js';
+import {positioningFileKind} from './secondary-craft-positioning.js';
 export function registerQuotationRoutes(app:FastifyInstance,deps:DigitalIdentityDependencies,service:DigitalQuotationService){
  const attachments=deps.developmentAttachments;
  const parse=<T>(schema:z.ZodType<T>,input:unknown)=>{const result=schema.safeParse(input);if(!result.success)throw new ApplicationError('VALIDATION_ERROR',result.error.issues[0]?.message??'请检查报价输入',400);return result.data;};
@@ -86,6 +87,17 @@ export function registerQuotationRoutes(app:FastifyInstance,deps:DigitalIdentity
    throw new ApplicationError('NOT_FOUND','本工艺版本没有此款图',404);
   const grant=await attachments.createDownloadIntent(trusted,attachmentId,async file=>
    file.entityType==='digital_development'&&file.entityId===image.sourceId&&supportedStyleImage(file.mimeType),'inline');
+  return reply.header('cache-control','private, no-store').redirect(grant.downloadUrl);
+ });
+ if(attachments)app.get(`${craftBase}/positioning-file/:attachmentId`,async(request,reply)=>{
+  const trusted=await actor(request),attachmentId=parse(z.uuid(),(request.params as {attachmentId:string}).attachmentId);
+  const {version,documentVersion}=parse(z.object({version:craftVersion,documentVersion:z.coerce.number().int().positive()}).strict(),request.query);
+  const detail=await service.readSecondaryCraft(trusted,resource(request),craftRow(request),{version});
+  const positioning='display' in detail?detail.display?.positioning:null;
+  const item=positioning?.documentVersion===documentVersion?positioning.files.find(file=>file.attachmentId===attachmentId):undefined;
+  if(!item||!positioning)throw new ApplicationError('NOT_FOUND','本工艺资料版本没有此定位图',404);
+  const grant=await attachments.createDownloadIntent(trusted,attachmentId,async file=>
+   file.entityType==='digital_development'&&file.entityId===positioning.sourceId&&positioningFileKind(file.mimeType)===item.kind,'inline');
   return reply.header('cache-control','private, no-store').redirect(grant.downloadUrl);
  });
  app.put(`${craftBase}/draft`,async request=>service.writeSecondaryCraft(await actor(request),resource(request),craftRow(request),

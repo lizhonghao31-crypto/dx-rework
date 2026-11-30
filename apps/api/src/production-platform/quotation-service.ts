@@ -22,7 +22,6 @@ import {designerQuotationPolicy,ensureQuotationBudget,workbenchCommercialOrderPo
 import {shareApprovedDesignVersions} from './development-electronic-handover.js';
 import {ieProcessingViewer,readIeProcessingDirectory,readIeProcessingPriceReview} from './ie-processing-directory.js';
 import {readIeProcessingBasis,quotationStyleImage} from './quotation-display-basis.js';
-import {developmentDocumentSnapshot} from './development-document-snapshot.js';
 import {readDevelopmentOrderRush,type RushIdentity} from './development-order-rush.js';
 import {assertCurrentWorkbenchTechnicalUse,applyWorkbenchLineReview,assertNoOpenQuotationReviews,persistWorkbenchPricing,readWorkbenchQuotation,workbenchCost} from './quotation-workbench.js';
 import {approvedSecondaryCraftRows,decideSecondaryCraft,hasUnmappedSecondaryCraft,releasedCraftRows,requiredCraftRows,saveSecondaryCraft,secondaryCraftDetail,secondaryCraftDirectory,secondaryCraftReady} from './secondary-craft-quotation.js';
@@ -30,6 +29,7 @@ import {secondaryCraftDecisionAuthorityReady} from './secondary-craft-approval-a
 import type {SecondaryCraftDecision,SecondaryCraftQuoteInput} from '@dx-rework/contracts/secondary-craft-quotation';
 import {developmentSourceLifecycle} from './development-source-lifecycle.js';
 import {readIeQuotationStyleNames} from './ie-quotation-style-names.js';
+import {readSecondaryCraftPositioning} from './secondary-craft-positioning.js';
 
 type Database=Pick<Pool|PoolClient,'query'>;
 type PriceSource={actorId:string;role:string;version:number;recordedAt:string;documentPriceHash?:string;unitCorrectionVersion?:number};
@@ -106,15 +106,16 @@ export class DigitalQuotationService{
    const context=await this.context(db,actor,resource,true);
    const active=!context.sourceId||await wholeSourceActive(db,context.sourceId);
    if(!active&&query.supplierSearch!==undefined)digitalForbidden();
-   const result=await secondaryCraftDetail(db,actor,context.quote??digitalNotFound(),context.roles,rowId,query,
+   const quote=context.quote??digitalNotFound();
+   const result=await secondaryCraftDetail(db,actor,quote,context.roles,rowId,query,
     context.designerId===actor.actorId&&context.roles.has('sample_designer'));
    if('target' in result&&result.target){
     const target=result.target;
-    const ownSource=target.stage==='development'&&target.scopeId===context.sourceId?context.sourceId:null;
-    const snapshot=ownSource?await developmentDocumentSnapshot(db,ownSource,target.round,target.sourceVersion,true):undefined;
+    const ref=quote.assembly?.rows[rowId]??quote.assembly?.priorCraftRows?.[rowId]?.ref;
+    const {snapshot,positioning}=await readSecondaryCraftPositioning(db,target,context.sourceId,context.orderId,ref);
     await db.query('COMMIT');
     return {...result,...(!active?{canEdit:false,canDecide:false}:{}),display:{orderNumber:context.row.design_style_no??context.row.temporary_style_no??'',customerCode:context.customerCode,
-     styleImage:snapshot?quotationStyleImage(snapshot.sourceId,snapshot.documentVersion,snapshot.document):null}};
+     styleImage:snapshot?quotationStyleImage(snapshot.sourceId,snapshot.documentVersion,snapshot.document):null,positioning}};
    }
    await db.query('COMMIT');
    return result;

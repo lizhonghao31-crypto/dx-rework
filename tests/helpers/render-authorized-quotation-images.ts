@@ -5,7 +5,7 @@ import type {businessAnchorFixture} from './business-anchor-fixture.js';
 /** Loopback browser uses real auth and exact attachment lookup. Only the test
  * storage origin is substituted after the actual signed grant is verified. */
 export function renderAuthorizedQuotationImages(context:BrowserContext,storage:Awaited<ReturnType<typeof businessAnchorFixture>>['storage']){
- return context.route(/\/quotation\/secondary-craft\/[^/]+\/(?:style-image|attachments)\/|\/quotations\/ie-processing\/[^/]+\/[^/]+\/style-image\//,async route=>{
+ return context.route(/\/quotation\/secondary-craft\/[^/]+\/(?:style-image|positioning-file|attachments)\/|\/quotations\/ie-processing\/[^/]+\/[^/]+\/style-image\//,async route=>{
   const response=await route.fetch({maxRedirects:0});
   if(response.status()!==302){await route.fulfill({response});return;}
   const target=new URL(response.headers().location!);

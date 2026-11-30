@@ -1,272 +1,220 @@
 {
   "version": 1,
-  "base": "b7b93b550bca47b5dd7b708ef0883778aa5a9a78",
-  "sourceFingerprint": "b2caa90471fbc4184a35141d92e2c0dc112d7f9a14571cabbaa54b33e91e0d3a",
+  "base": "d95550dde4bcd359d0799445a8626e8c48e88bfa",
+  "sourceFingerprint": "9060048e8b74962e5fe60c3f2183a914420bba78ee96b318f2c521984aa49dba",
   "rules": [
     {
-      "rule": "同一报价目录输出当前协作版本和真实客户确认快照；不互相覆盖",
-      "source": "Eric 批准《达兴报价中心 · 第三步施工方案》Library libfile_fde3_f-b0833d1775d48191934680571eebfbf7_c8d3bf5d609c8191bce6411a30e94d44 v1（77 行完整）",
+      "rule": "二次工艺目录三筛选共用原行为，详情局部按版式展示",
+      "source": "Eric 批准 DX_Secondary_Craft_Deepening_Plan_20261129.md v4 §3，仅 PR B；Library 版本 file_00000000dd1081f59d61f8e7a43ecb28（116 行完整）",
       "writes": [
-        "apps/api/src/production-platform/quotation-service.ts",
-        "apps/web/src/digital-quotation-panel.tsx",
-        "apps/web/src/digital-quotation.css",
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
-        "tests/integration/customer-quotation-postgres.test.ts",
-        "tests/unit/digital-pmc-readonly-access.test.ts",
-        "tests/unit/quotation-workbench-confirmation.test.ts"
+        "apps/web/src/secondary-craft-quotation-page.tsx",
+        "apps/web/src/secondary-craft-quotation.css",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts"
       ],
       "reads": [
-        "apps/api/src/production-platform/quotation-workbench.ts",
-        "apps/api/src/production-platform/quotation-budget-basis.ts",
-        "apps/api/src/production-platform/budget-service.ts"
+        "apps/web/src/secondary-craft-directory-view.ts",
+        "apps/api/src/production-platform/secondary-craft-quotation.ts"
       ],
       "oldTests": [
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts#Acceptance R6 carries",
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts#distinguishes manual IE processing",
-        "tests/integration/customer-quotation-postgres.test.ts",
-        "tests/unit/digital-pmc-readonly-access.test.ts",
-        "tests/unit/quotation-workbench-confirmation.test.ts"
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+        "tests/unit/secondary-craft-directory-view.test.ts"
       ],
-      "initialization": "验证当前报价和对应确认快照，不改 schema，不增加金额列、写口或历史兼容捷径。",
-      "dateAndPermission": "保原角色字段可见性、实际准备度、客户确认及冻结预算；单版已确认不重复，未确认的新稿不等于可确认。",
-      "expectation": "原列表、当前明细及实际预算各自读正本；缺 IE 价和待工艺分别有提示。实际历史金额和已发布预算仍保留。",
+      "initialization": "不改目录查询、默认值、URL 和版本导航。既有原任务和访问路径保留。",
+      "dateAndPermission": "目录数据按原账号，桌面和窄屏尺寸以实际可见边界验证。",
+      "expectation": "原基线 d95550dd 几何断言未过，候选按 1165/1366 CSS px 检查 12px 间距和底边，390px 回流，保留中文筛选、清空及原结果。",
       "checks": [
-        "quotation-b-quote-browser",
-        "quotation-b-quote-pg",
-        "quotation-b-static-final",
-        "quotation-b-original-unit",
-        "quotation-b-static-legacy-unit"
+        "secondary-craft-b-native",
+        "secondary-craft-b-directory-unit",
+        "secondary-craft-b-static"
       ]
     },
     {
-      "rule": "IE 核价目录的当页品名与准确原单同源，详情按原角色办理",
-      "source": "Eric 批准《达兴报价中心 · 第三步施工方案》Library libfile_fde3_f-b0833d1775d48191934680571eebfbf7_c8d3bf5d609c8191bce6411a30e94d44 v1（77 行完整）",
+      "rule": "当前工艺报价可追加修订，已批准版本不可被历史动作覆盖",
+      "source": "Eric 批准 DX_Secondary_Craft_Deepening_Plan_20261129.md v4 §3，仅 PR B；Library 版本 file_00000000dd1081f59d61f8e7a43ecb28（116 行完整）",
       "writes": [
-        "apps/api/src/production-platform/ie-directory-reader.ts",
-        "apps/api/src/production-platform/ie-quotation-style-names.ts",
-        "apps/web/src/ie-processing-center.tsx",
-        "apps/web/src/ie-quotation-detail.css",
-        "packages/contracts/src/digital-quotation.ts"
+        "apps/api/src/production-platform/secondary-craft-quotation.ts",
+        "apps/web/src/secondary-craft-quotation-page.tsx",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts"
       ],
       "reads": [
-        "apps/api/src/production-platform/ie-authorized-directory.ts",
-        "apps/api/src/production-platform/ie-processing-directory.ts",
-        "apps/api/src/production-platform/quotation-display-basis.ts",
-        "apps/api/src/sourcing/sourcing-ie-directory.ts"
+        "apps/api/src/production-platform/quotation-service.ts",
+        "apps/api/src/production-platform/quotation-budget-basis.ts"
       ],
       "oldTests": [
-        "tests/unit/ie-authorized-directory.test.ts",
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts#filters three real IE candidate sets",
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts#searches the authorized IE quotation rows"
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+        "tests/integration/customer-quotation-postgres.test.ts"
       ],
-      "initialization": "沿原当页授权和单个详情的原单关联批读取，不按款号文本补历史，不改全量统计和每页15。",
-      "dateAndPermission": "仅返回原数据中的一个品名；不扩原 IE 价或客户确认金额授权。不将品名放进筛选或查询条件。",
-      "expectation": "实际联同源外发、独立复版、有无同源和无权；1165/1366 双区和窄屏回落，选原列表返回保持筛选和页码。",
+      "initialization": "无迁移。已送审和已批准展示使用该修订的冻结资料；原保存回执读实际当前值。",
+      "dateAndPermission": "只办原 canEdit/canDecide，指定历史版和设计师无写选项；已批准并非锁住整笔报价。",
+      "expectation": "从实际报价人详情保存草稿、提交并切换回原 3.8 版本，核原厂、单位和同一审批记录，原确认/预算回归。",
       "checks": [
-        "quotation-b-quote-browser",
-        "quotation-b-ie-unit",
-        "quotation-b-static-final"
+        "secondary-craft-b-native",
+        "secondary-craft-b-quotation-pg"
+      ]
+    },
+    {
+      "rule": "同源、对应资料版、同一道工艺的定位图以现有附件方式读取",
+      "source": "Eric 批准 DX_Secondary_Craft_Deepening_Plan_20261129.md v4 §3，仅 PR B；Library 版本 file_00000000dd1081f59d61f8e7a43ecb28（116 行完整）",
+      "writes": [
+        "apps/api/src/production-platform/secondary-craft-positioning.ts",
+        "apps/api/src/production-platform/quotation-routes.ts",
+        "apps/api/src/production-platform/quotation-service.ts",
+        "apps/web/src/development-craft-requirements.tsx",
+        "apps/web/src/development-document-fields.tsx",
+        "apps/web/src/digital-development-create-form.tsx",
+        "packages/contracts/src/digital-development.ts",
+        "packages/contracts/src/secondary-craft-quotation.ts",
+        "tests/helpers/render-authorized-quotation-images.ts",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts"
+      ],
+      "reads": [
+        "apps/api/src/production-platform/development-document-snapshot.ts",
+        "apps/api/src/production-platform/secondary-craft-quotation.ts",
+        "apps/web/src/secondary-craft-quotation-page.tsx"
+      ],
+      "oldTests": [
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/fixed-timeline-native-browser-postgres.test.ts",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts"
+      ],
+      "initialization": "沿用现有工艺开发板绑定，外洗绑定仅附件、不新增工艺工序。不可核验设计来源或历史版时无图。",
+      "dateAndPermission": "在原工艺报价授权后校验附件种类、同源、原轮次/版本、原工艺绑定和签名原件；旧样本仍待 Acceptance。",
+      "expectation": "旧版保存外洗归属返回 400；候选从设计师原草稿绑定，使用原带权限的 round-draft / round-publish 产生第二轮，核当前原图/PDF、仅草稿不生效、换版不串图、跨单/无权及 4 个受影响原流程。",
+      "checks": [
+        "secondary-craft-b-native",
+        "secondary-craft-b-affected",
+        "secondary-craft-b-static"
       ]
     }
   ],
   "checks": [
     {
-      "id": "quotation-b-quote-browser",
+      "id": "secondary-craft-b-native",
       "status": "passed",
       "kind": "tests",
       "exitCode": 0,
-      "testedHead": "a8e8937d43aac3b0aaa378bd835e7e2076b920dc",
-      "sourceFingerprint": "f822d0ccc8f5be14c606a59d1942fd8442897f34e5fa2aa4d997f7451b00528c",
-      "startedAt": "2026-11-28T16:42:21Z",
-      "endedAt": "2026-11-28T16:43:42Z",
-      "log": "/workspace/scratch/quote-b-evidence/quote-browser.log",
-      "logSha256": "55b0c5c9029bb25155ca80943385440db551a1da92c3d7065f9657c2ebeb93ea",
-      "cwd": "/workspace/scratch/quote-b-combined",
-      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts --reporter=default --reporter=json -t \"Acceptance R6 carries|distinguishes manual IE|paginates real assigned IE|searches the authorized IE|filters three real IE|reads the independent quotation|explains a current published unit mismatch|genuinely unsynchronized commercial\"",
-      "context": "Node 22.22.2. Browser group uses the pinned Chromium 141 and existing app authentication in isolated PostgreSQL 16. No real Acceptance or production writes.",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "scripts",
-        "tests/helpers",
-        "tests/acceptance",
-        "tests/fixtures",
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
-        "tests/integration/customer-quotation-postgres.test.ts",
-        "tests/unit/ie-authorized-directory.test.ts",
-        "vitest.business-chain.config.ts",
-        "vitest.postgres-immediate.config.ts",
-        "vitest.config.ts",
-        "package-lock.json",
-        "package.json",
-        "tsconfig.base.json"
-      ],
-      "inputFingerprint": "3d0e2f15d9ee22f7e8abbac944054b58e00d85d4c4885ec677e25f5c78507b7b",
-      "passed": 8,
+      "testedHead": "79e320c0e0fec248e3b1e0f6bf574ed7847c2b5e",
+      "sourceFingerprint": "9060048e8b74962e5fe60c3f2183a914420bba78ee96b318f2c521984aa49dba",
+      "startedAt": "2026-11-30T00:24:13Z",
+      "endedAt": "2026-11-30T00:26:31Z",
+      "log": "/workspace/scratch/secondary-craft-b-evidence/native.log",
+      "logSha256": "60b7ddf2a536d963a64bee1f8d461e62489496a52b98c9753f1e26418ef5641b",
+      "cwd": "/workspace/scratch/secondary-craft-b",
+      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts --reporter=default --reporter=json",
+      "context": "Node 22.22.2；真实原生入口以固定 Chromium 141、原身份和隔离 PostgreSQL 16 运行，未写现场。",
+      "passed": 3,
       "failed": 0,
-      "skipped": 6,
+      "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ee451d373a7377b4f565298b9a2c47ac188763d450673c7aab4abfdfe86827d7"
+          "sha256": "2bacbf2ab24885634cbe565d52b332a0794b17f6afd71061ed7b72613922fd6e"
         }
       ]
     },
     {
-      "id": "quotation-b-quote-pg",
+      "id": "secondary-craft-b-affected",
       "status": "passed",
       "kind": "tests",
       "exitCode": 0,
-      "testedHead": "a8e8937d43aac3b0aaa378bd835e7e2076b920dc",
-      "sourceFingerprint": "f822d0ccc8f5be14c606a59d1942fd8442897f34e5fa2aa4d997f7451b00528c",
-      "startedAt": "2026-11-28T16:43:42Z",
-      "endedAt": "2026-11-28T16:43:52Z",
-      "log": "/workspace/scratch/quote-b-evidence/quote-pg.log",
-      "logSha256": "e00ffa8ccef01344a6d7160f4556e7bd2f8118b2afc54b2c7ed8b01325a29414",
-      "cwd": "/workspace/scratch/quote-b-combined",
+      "testedHead": "79e320c0e0fec248e3b1e0f6bf574ed7847c2b5e",
+      "sourceFingerprint": "9060048e8b74962e5fe60c3f2183a914420bba78ee96b318f2c521984aa49dba",
+      "startedAt": "2026-11-30T00:24:13Z",
+      "endedAt": "2026-11-30T00:26:22Z",
+      "log": "/workspace/scratch/secondary-craft-b-evidence/affected.log",
+      "logSha256": "2188cdc238500b4e7604fb103c3a29d0e065227add3cedf167c90812dab5d06c",
+      "cwd": "/workspace/scratch/secondary-craft-b",
+      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t \"resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source|saves the actual chosen craft order as a native draft and restores it at1165px|lets the actual merchandiser enter from My Tasks, save real procurement and keep the draft unpublished and untimed|converts the original preorder in the wizard and keeps its handover, procurement, attachments and time\" --reporter=default --reporter=json",
+      "context": "Node 22.22.2；真实原生入口以固定 Chromium 141、原身份和隔离 PostgreSQL 16 运行，未写现场。",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 41,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "742c8bc5cb250dec4337401a063dbaf7ba9496e5f88773f6d4e2c6f3b6ef5b14"
+        }
+      ]
+    },
+    {
+      "id": "secondary-craft-b-quotation-pg",
+      "status": "passed",
+      "kind": "tests",
+      "exitCode": 0,
+      "testedHead": "d95550dde4bcd359d0799445a8626e8c48e88bfa",
+      "sourceFingerprint": "b4265c49ab5cf1a89bb0de9075a93aa269d453c86eeb103c3514633e70c802f7",
+      "startedAt": "2026-11-30T00:10:01Z",
+      "endedAt": "2026-11-30T00:10:14Z",
+      "log": "/workspace/scratch/secondary-craft-b-evidence/quotation-pg.log",
+      "logSha256": "d8db4d68b52f38d0f5d1692c22d6d499d7e43b0009c1941770e969523eea03c9",
+      "cwd": "/workspace/scratch/secondary-craft-b",
       "command": "npx vitest run --config vitest.postgres-immediate.config.ts tests/integration/customer-quotation-postgres.test.ts --reporter=default --reporter=json",
-      "context": "Node 22.22.2. Browser group uses the pinned Chromium 141 and existing app authentication in isolated PostgreSQL 16. No real Acceptance or production writes.",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "scripts",
-        "tests/helpers",
-        "tests/acceptance",
-        "tests/fixtures",
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
-        "tests/integration/customer-quotation-postgres.test.ts",
-        "tests/unit/ie-authorized-directory.test.ts",
-        "vitest.business-chain.config.ts",
-        "vitest.postgres-immediate.config.ts",
-        "vitest.config.ts",
-        "package-lock.json",
-        "package.json",
-        "tsconfig.base.json"
-      ],
-      "inputFingerprint": "3d0e2f15d9ee22f7e8abbac944054b58e00d85d4c4885ec677e25f5c78507b7b",
+      "context": "Node 22.22.2；真实原生入口以固定 Chromium 141、原身份和隔离 PostgreSQL 16 运行，未写现场。 本轮仅改变另一个原生用例的复版准备，复用输入范围未变的原报告。",
       "passed": 17,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "2c50c0bfdd0b76f031f62fef3117e3250f5753c86e6b5fbedecb7fb62cfa4841"
+          "sha256": "60562891b2ca862bd42ee7de46066294916febb9050aeebb37251d63423d7e37"
         }
-      ]
+      ],
+      "inputPaths": [
+        "apps/api",
+        "packages/contracts",
+        "packages/domain",
+        "tests/integration/customer-quotation-postgres.test.ts",
+        "tests/helpers",
+        "vitest.postgres-immediate.config.ts"
+      ],
+      "inputFingerprint": "7f3f78d36c5585d1388ecc953a02ffc1c52804fe58a67c49a6a6c3b37049f7da"
     },
     {
-      "id": "quotation-b-ie-unit",
+      "id": "secondary-craft-b-directory-unit",
       "status": "passed",
       "kind": "tests",
       "exitCode": 0,
-      "testedHead": "a8e8937d43aac3b0aaa378bd835e7e2076b920dc",
-      "sourceFingerprint": "f822d0ccc8f5be14c606a59d1942fd8442897f34e5fa2aa4d997f7451b00528c",
-      "startedAt": "2026-11-28T16:43:52Z",
-      "endedAt": "2026-11-28T16:43:54Z",
-      "log": "/workspace/scratch/quote-b-evidence/ie-unit.log",
-      "logSha256": "cad0d03087e3417904c8678f8eb1a6499c52bd10393103f21eae468fd3915e95",
-      "cwd": "/workspace/scratch/quote-b-combined",
-      "command": "npx vitest run tests/unit/ie-authorized-directory.test.ts --reporter=default --reporter=json",
-      "context": "Node 22.22.2. Browser group uses the pinned Chromium 141 and existing app authentication in isolated PostgreSQL 16. No real Acceptance or production writes.",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "scripts",
-        "tests/helpers",
-        "tests/acceptance",
-        "tests/fixtures",
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
-        "tests/integration/customer-quotation-postgres.test.ts",
-        "tests/unit/ie-authorized-directory.test.ts",
-        "vitest.business-chain.config.ts",
-        "vitest.postgres-immediate.config.ts",
-        "vitest.config.ts",
-        "package-lock.json",
-        "package.json",
-        "tsconfig.base.json"
-      ],
-      "inputFingerprint": "3d0e2f15d9ee22f7e8abbac944054b58e00d85d4c4885ec677e25f5c78507b7b",
-      "passed": 7,
+      "testedHead": "d95550dde4bcd359d0799445a8626e8c48e88bfa",
+      "sourceFingerprint": "b4265c49ab5cf1a89bb0de9075a93aa269d453c86eeb103c3514633e70c802f7",
+      "startedAt": "2026-11-30T00:16:33Z",
+      "endedAt": "2026-11-30T00:16:35Z",
+      "log": "/workspace/scratch/secondary-craft-b-evidence/directory-unit.log",
+      "logSha256": "d5d8e63c7116a835ef584c8ed631d02ad09ccb775a4e6f15bb60137a6072f726",
+      "cwd": "/workspace/scratch/secondary-craft-b",
+      "command": "npx vitest run tests/unit/secondary-craft-directory-view.test.ts --reporter=default --reporter=json",
+      "context": "Node 22.22.2；真实原生入口以固定 Chromium 141、原身份和隔离 PostgreSQL 16 运行，未写现场。 本轮仅改变另一个原生用例的复版准备，复用输入范围未变的原报告。",
+      "passed": 2,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "6ca18885e3d1b1fff5c4e4988b9f4c9ba461a831e9fe72f0f0596d28bccad5c8"
+          "sha256": "0bef7c47e8ece5eec81af52fa37af934080dc1036109567ef13a58d1eb8affb2"
         }
-      ]
-    },
-    {
-      "id": "quotation-b-original-unit",
-      "status": "passed",
-      "kind": "tests",
-      "exitCode": 0,
-      "testedHead": "a8e8937d43aac3b0aaa378bd835e7e2076b920dc",
-      "sourceFingerprint": "b2caa90471fbc4184a35141d92e2c0dc112d7f9a14571cabbaa54b33e91e0d3a",
-      "startedAt": "2026-11-28T17:19:14Z",
-      "endedAt": "2026-11-28T17:19:25Z",
-      "log": "/workspace/scratch/quote-b-evidence/original-unit.log",
-      "logSha256": "13d9edbf35521d82db584d9f55f20a3931098844410a48446bec5ae90ed4adc7",
-      "cwd": "/workspace/scratch/quote-b",
-      "command": "npx vitest run tests/unit/digital-pmc-readonly-access.test.ts tests/unit/quotation-workbench-confirmation.test.ts --reporter=default --reporter=json",
-      "context": "Node 22.22.2. Browser group uses the pinned Chromium 141 and existing app authentication in isolated PostgreSQL 16. No real Acceptance or production writes.",
-      "passed": 44,
-      "failed": 0,
-      "skipped": 0,
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "b525588bc5d24c5d636a3f45e9f9836e040863ba78dd4e358e102e219abc3f64"
-        }
-      ]
-    },
-    {
-      "id": "quotation-b-static-legacy-unit",
-      "status": "passed",
-      "kind": "command",
-      "exitCode": 0,
-      "testedHead": "a8e8937d43aac3b0aaa378bd835e7e2076b920dc",
-      "sourceFingerprint": "b2caa90471fbc4184a35141d92e2c0dc112d7f9a14571cabbaa54b33e91e0d3a",
-      "startedAt": "2026-11-28T17:19:14Z",
-      "endedAt": "2026-11-28T17:19:16Z",
-      "log": "/workspace/scratch/quote-b-evidence/static-legacy-unit.log",
-      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "cwd": "/workspace/scratch/quote-b",
-      "command": "npx eslint --max-warnings=0 two original quotation unit files and git diff --check",
-      "context": "Node 22.22.2 and existing locked dependencies; checks use the local candidate only."
-    },
-    {
-      "id": "quotation-b-static-final",
-      "status": "passed",
-      "kind": "command",
-      "exitCode": 0,
-      "testedHead": "a8e8937d43aac3b0aaa378bd835e7e2076b920dc",
-      "sourceFingerprint": "f822d0ccc8f5be14c606a59d1942fd8442897f34e5fa2aa4d997f7451b00528c",
-      "startedAt": "2026-11-28T16:43:54Z",
-      "endedAt": "2026-11-28T16:45:46Z",
-      "log": "/workspace/scratch/quote-b-evidence/static-final.log",
-      "logSha256": "5eeb13a001df1d7f614436365f2486ebb70c8012135997eac7f4b3a0d6a0b4b8",
-      "cwd": "/workspace/scratch/quote-b-combined",
-      "command": "npm API and Web typechecks, touched TS and TSX ESLint, git diff --check, time inventory check",
-      "context": "Node 22.22.2 and existing locked dependencies; checks use the local candidate only.",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "scripts",
-        "tests/helpers",
-        "tests/acceptance",
-        "tests/fixtures",
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
-        "tests/integration/customer-quotation-postgres.test.ts",
-        "tests/unit/ie-authorized-directory.test.ts",
-        "vitest.business-chain.config.ts",
-        "vitest.postgres-immediate.config.ts",
-        "vitest.config.ts",
-        "package-lock.json",
-        "package.json",
-        "tsconfig.base.json"
       ],
-      "inputFingerprint": "3d0e2f15d9ee22f7e8abbac944054b58e00d85d4c4885ec677e25f5c78507b7b"
+      "inputPaths": [
+        "apps/web/src/secondary-craft-directory-view.ts",
+        "packages/contracts",
+        "tests/unit/secondary-craft-directory-view.test.ts",
+        "vitest.config.ts"
+      ],
+      "inputFingerprint": "bc992735d957615c48b6315055d1615652efd9bb8a33313b954e297f3ea7b90a"
+    },
+    {
+      "id": "secondary-craft-b-static",
+      "status": "passed",
+      "kind": "command",
+      "exitCode": 0,
+      "testedHead": "79e320c0e0fec248e3b1e0f6bf574ed7847c2b5e",
+      "sourceFingerprint": "9060048e8b74962e5fe60c3f2183a914420bba78ee96b318f2c521984aa49dba",
+      "startedAt": "2026-11-30T00:24:13Z",
+      "endedAt": "2026-11-30T00:24:17Z",
+      "log": "/workspace/scratch/secondary-craft-b-evidence/static.log",
+      "logSha256": "114d19b3f81e82ca812ccaf79d465b9eac16b584f779c9b621a2e15595e62be6",
+      "cwd": "/workspace/scratch/secondary-craft-b",
+      "command": "npx eslint --max-warnings=0 tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts && git diff --check && node scripts/acceptance/time-site-inventory.mjs",
+      "context": "本地候选固定依赖，规则和引用按实际 diff 校验。"
     }
   ]
 }

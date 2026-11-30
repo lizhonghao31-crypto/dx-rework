@@ -2,7 +2,7 @@ import {DevelopmentDesignerCorrection} from './development-designer-correction.j
 import {developmentCreationBasicsIssues,developmentPreparationQuantityIssues,projectDevelopmentSewingRows,type WorkbenchDevelopmentSheet} from '@dx-rework/contracts/digital-development';
 import {Step,Stepper} from '@astryxdesign/core/Stepper';
 import {z} from 'zod';
-import {DEVELOPMENT_GARMENTS,DEVELOPMENT_STYLE_PICTURE_LIMIT,DevelopmentDocumentSchema,developmentCraftOptions,isDevelopmentStylePicture} from '@dx-rework/contracts/digital-development';
+import {DEVELOPMENT_GARMENTS,DEVELOPMENT_STYLE_PICTURE_LIMIT,DevelopmentDocumentSchema,developmentCraftOptions,developmentCraftRequirementOptions,isDevelopmentStylePicture} from '@dx-rework/contracts/digital-development';
 import {FormLayout} from '@astryxdesign/core/FormLayout';
 import {Button as AstryxButton} from '@astryxdesign/core/Button';
 import {Selector} from '@astryxdesign/core/Selector';
@@ -660,7 +660,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
     if ((!dirty.current || await confirmInApp("有未保存开发资料或订购信息，确定离开？")) && !writing.current) onCancel(!dirty.current&&loadedVersion.current!==null);
   };
   const changeCraft=(craft:DevelopmentDocument["craft"],craftSteps?:DevelopmentDocument["craftSteps"],orderConfirmed=false)=>{
-    const keys=new Set(developmentCraftOptions({craft,craftSteps}).map(step=>step.key));
+    const keys=new Set(developmentCraftRequirementOptions({craft,craftSteps,washing:document.washing}).map(step=>step.key));
     edit({craft,craftSteps,craftOrderConfirmed:orderConfirmed?true:undefined,...(document.craftRequirements?{craftRequirements:document.craftRequirements.filter(row=>keys.has(row.stepKey))}:{}),
       ...(document.workbenchSheet?{workbenchSheet:{...document.workbenchSheet,processingSelected:true}}:{})});
   };
