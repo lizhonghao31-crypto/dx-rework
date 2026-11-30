@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "7368387ccedfcef488534308649b9eee58ccafac",
-  "sourceFingerprint": "dafecf403d9bb5a674d4f5e71f15ffa64e49a8b1425881d74f02b428a763f830",
+  "sourceFingerprint": "74f34f32202c28741dcf33cac39ed523f33452b868be1abd0f8fca0a5fee3b3c",
   "rules": [
     {
       "rule": "生产管理原入口仅改两日期，冻结内容和 PDF 按正式版本原子生效",
@@ -59,7 +59,7 @@
       ],
       "initialization": "真实浏览器原外发页面和财务页面，停在原 PDF 已保存、未发布窗口。历史记录不迁移，旧请求只在未受影响单兼容。",
       "dateAndPermission": "原权限不扩张，旧页面一致/差异绑定真实展示文档，差异弹窗捕获自己的文档 ID；只读岗位既无按钮也不得写。",
-      "expectation": "财务先提交或改期先撤销仍保旧版，新版先提交旧页面两种核对均 409，刷新重核只写当前版。",
+      "expectation": "财务先提交或改期先撤销仍保旧版，新版先提交旧页面两种核对均 409，刷新重核只写当前版。请求未到达和已提交丢响应均从原页面用同请求体、同幂等键重放。",
       "checks": [
         "schedule-runtime",
         "schedule-contract",
@@ -95,7 +95,7 @@
       ],
       "initialization": "沿用真实合同下载、原回签角色和有效交货日期函数，按生效时点区分历史。原合成测试使用实际存储内容。",
       "dateAndPermission": "当前版回签只接受当前文件、原跟单及第二跟单范围；实际开裁和已派单不改，转厂用当前有效发裁片日期判定。",
-      "expectation": "旧回签和 PDF 可继续读取，新版待办只有本版回传办理；原列表、裁床、生产与合同同版，改款、资料、改价、转厂保留新日期。",
+      "expectation": "旧回签和 PDF 可继续读取，新版待办只有本版回传办理；原列表、裁床、生产与合同同版，改款、资料、改价、转厂保留新日期。Root 原恢复入口核当前正式文档所属的已纳入审批，不拿逻辑改期周期当审批 ID。",
       "checks": [
         "schedule-runtime",
         "schedule-contract",
@@ -110,22 +110,22 @@
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "7368387ccedfcef488534308649b9eee58ccafac",
-      "sourceFingerprint": "dafecf403d9bb5a674d4f5e71f15ffa64e49a8b1425881d74f02b428a763f830",
+      "testedHead": "de80855466c943ceb3826ee10cdb1fa3b7ab1296",
+      "sourceFingerprint": "74f34f32202c28741dcf33cac39ed523f33452b868be1abd0f8fca0a5fee3b3c",
       "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/sourcing-pr03-postgres.test.ts --reporter=default --reporter=json --outputFile.json=/workspace/scratch/main-sourcing-schedule-evidence/runtime.json",
       "context": "Node 22.22.2 / npm 10.9.9，隔离 PostgreSQL 16.14 原执行设施及完整迁移 ledger，canonical vitest.business-chain 配置。已有 Chromium 141 从原外发及财务页面，经真实 Fastify、原权限和 PostgreSQL；用合成账户及隔离对象存储，非现场验收。",
-      "startedAt": "2026-11-30T02:09:49Z",
-      "endedAt": "2026-11-30T02:11:11Z",
+      "startedAt": "2026-11-30T02:19:32Z",
+      "endedAt": "2026-11-30T02:21:07Z",
       "log": "/workspace/scratch/main-sourcing-schedule-evidence/runtime.log",
-      "logSha256": "87789957163f510500bddb0968a9bdfe331b03618ab339e41bfa477a6af0a4c6",
+      "logSha256": "2e0bdf830430e782a18a73c4c384728e8a300496172c40e4cb9296134716e27e",
       "cwd": "/workspace/scratch/main-sourcing-schedule",
-      "passed": 97,
+      "passed": 98,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "d382451f5078e6082544da4656fc5f08103870a4988d1d919d1ef77d2ad0b373"
+          "sha256": "1bf4d16a3cbbf911e731b5824c42dacdb9a2d8bae40c34c9bbfd2a6fc66b08d0"
         }
       ]
     },
@@ -134,14 +134,14 @@
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "7368387ccedfcef488534308649b9eee58ccafac",
-      "sourceFingerprint": "dafecf403d9bb5a674d4f5e71f15ffa64e49a8b1425881d74f02b428a763f830",
+      "testedHead": "de80855466c943ceb3826ee10cdb1fa3b7ab1296",
+      "sourceFingerprint": "74f34f32202c28741dcf33cac39ed523f33452b868be1abd0f8fca0a5fee3b3c",
       "command": "npx vitest run tests/integration/sourcing-routes.test.ts tests/integration/sourcing-price-routes.test.ts tests/integration/sourcing-factory-change-routes.test.ts tests/integration/sourcing-dispatch-routes.test.ts tests/unit/root-contract-content.test.ts tests/unit/main-maintenance-plan.test.ts --reporter=default --reporter=json --outputFile.json=/workspace/scratch/main-sourcing-schedule-evidence/contract.json",
-      "context": "Node 24.19.0 默认 vitest 配置，原 sourcing、转厂、调价、派单 routes，合同冻结内容和实际 main 维护计划回归。",
-      "startedAt": "2026-11-30T02:09:49Z",
-      "endedAt": "2026-11-30T02:10:08Z",
+      "context": "Node 22.22.2 默认 vitest 配置，原 sourcing、转厂、调价、派单 routes，合同冻结内容和实际 main 维护计划回归。",
+      "startedAt": "2026-11-30T02:19:32Z",
+      "endedAt": "2026-11-30T02:19:56Z",
       "log": "/workspace/scratch/main-sourcing-schedule-evidence/contract.log",
-      "logSha256": "0d8d473321dfb5ead1b573ca348fd354fdcefa403759adfec9d82b46a8b4ad3a",
+      "logSha256": "e7a2e2e011399e3a219f6c600f8c0358a22b0b3f4caceb658e1e88499d3672b2",
       "cwd": "/workspace/scratch/main-sourcing-schedule",
       "passed": 175,
       "failed": 0,
@@ -149,7 +149,7 @@
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "899c21b2c4c5cbf61c81987d387da977474ea9222906492e6641856e62e3985b"
+          "sha256": "facb41d6698daebde2814ee629f571144515c553d895ca19578a8c9b79c78c0c"
         }
       ]
     },
@@ -158,14 +158,14 @@
       "kind": "command",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "7368387ccedfcef488534308649b9eee58ccafac",
-      "sourceFingerprint": "dafecf403d9bb5a674d4f5e71f15ffa64e49a8b1425881d74f02b428a763f830",
+      "testedHead": "de80855466c943ceb3826ee10cdb1fa3b7ab1296",
+      "sourceFingerprint": "74f34f32202c28741dcf33cac39ed523f33452b868be1abd0f8fca0a5fee3b3c",
       "command": "bash -ec npm\\ run\\ typecheck\\;\\ npm\\ run\\ db:migrate:lint\\;\\ git\\ diff\\ --check\\;\\ git\\ ls-files\\ -m\\ -o\\ --exclude-standard\\ -z\\ \\|\\ xargs\\ -0\\ -r\\ npx\\ eslint\\ --max-warnings=0\\ --no-warn-ignored",
-      "context": "Node 24.19.0 与工作区锁定依赖。运行工作区 TypeScript、SQL 迁移清单、改动 diff 校验和 ESLint。",
-      "startedAt": "2026-11-30T02:08:54Z",
-      "endedAt": "2026-11-30T02:09:33Z",
+      "context": "Node 22.22.2 与工作区锁定依赖。运行工作区 TypeScript、SQL 迁移清单、改动 diff 校验和 ESLint。",
+      "startedAt": "2026-11-30T02:19:31Z",
+      "endedAt": "2026-11-30T02:20:29Z",
       "log": "/workspace/scratch/main-sourcing-schedule-evidence/static.log",
-      "logSha256": "684212d10f4af853448565164ef6f75bc06a7bb410ee2dad1a6d97f9484998aa",
+      "logSha256": "0948cd37d0541bd3d0c79dd9af72831d58332d229c95697cd949f0186e905de9",
       "cwd": "/workspace/scratch/main-sourcing-schedule"
     },
     {
@@ -173,14 +173,14 @@
       "kind": "command",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "7368387ccedfcef488534308649b9eee58ccafac",
-      "sourceFingerprint": "dafecf403d9bb5a674d4f5e71f15ffa64e49a8b1425881d74f02b428a763f830",
+      "testedHead": "de80855466c943ceb3826ee10cdb1fa3b7ab1296",
+      "sourceFingerprint": "74f34f32202c28741dcf33cac39ed523f33452b868be1abd0f8fca0a5fee3b3c",
       "command": "node tests/acceptance/contract-transfer-delivery-browser.mjs",
-      "context": "Node 24.19.0 和 Chromium 141，复用原外发合同转厂界面浏览器回归，旧套件使用测试 API fixture。",
-      "startedAt": "2026-11-30T02:09:49Z",
-      "endedAt": "2026-11-30T02:10:25Z",
+      "context": "Node 22.22.2 和 Chromium 141，复用原外发合同转厂界面浏览器回归，旧套件使用测试 API fixture。",
+      "startedAt": "2026-11-30T02:19:31Z",
+      "endedAt": "2026-11-30T02:20:22Z",
       "log": "/workspace/scratch/main-sourcing-schedule-evidence/legacy-ui.log",
-      "logSha256": "48e369900762024bad9a4be26f3671977eec66436358a2e90dd7b3326c9aa060",
+      "logSha256": "3dc9cf5f5b8ae8e223bb84dea175de0c35734532064652025a510f18075c454a",
       "cwd": "/workspace/scratch/main-sourcing-schedule"
     }
   ]

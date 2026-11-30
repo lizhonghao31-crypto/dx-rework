@@ -463,7 +463,8 @@ export class SourcingContractService {
       },async()=>{
         await client.query("SELECT sourcing_case_id FROM sourcing_cases WHERE sourcing_case_id=$1 FOR UPDATE",[caseId]);
         const {current}=await this.transferTodos.inspect(client,caseId);
-        const enrolled=(await client.query("SELECT 1 FROM sourcing_contract_return_cycles WHERE sourcing_approval_snapshot_id=$1 AND origin='business'",[current?.return_cycle_id??null])).rowCount;
+        // A schedule cycle identifies a contract document. Enrollment still belongs to its approval.
+        const enrolled=(await client.query("SELECT 1 FROM sourcing_contract_return_cycles WHERE sourcing_approval_snapshot_id=$1 AND origin='business'",[current?.sourcing_approval_snapshot_id??null])).rowCount;
         if (!enrolled || current?.sourcing_contract_document_id!==documentId || current.status!=="ready")
           throw new ApplicationError("CONFLICT","仅可恢复明确纳入新规则且已就绪的当前业务合同；历史补录需单独预检",409);
         const result=await this.transferTodos.synchronize(client,actor,caseId);

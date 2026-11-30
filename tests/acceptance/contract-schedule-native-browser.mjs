@@ -70,13 +70,29 @@ export async function checkContractScheduleInBrowser(app, caseId, previous, stor
       if (page === phone) await dialog.getByRole('button', { name: '取消' }).click();
     }
     const dialog = management.getByRole('dialog', { name: '修改交期' });
+    const sent = [];
+    let published;
+    await management.route('**/schedule-dates', async route => {
+      const request = route.request();
+      sent.push({ body: request.postDataJSON(), key: request.headers()['idempotency-key'] });
+      if (sent.length === 1) return route.abort('connectionreset');
+      if (sent.length === 2) {
+        const committed = await route.fetch();
+        published = { status: committed.status(), body: await committed.json() };
+        return route.abort('connectionreset');
+      }
+      return route.continue();
+    });
     await dialog.getByLabel('预计裁片发出').fill('2026-10-23');
     await dialog.getByLabel('改期原因').fill('TEST 正常外发入口两项同时改期');
     await dialog.getByRole('button', { name: '确认改期' }).click();
     await dialog.getByRole('alert').waitFor();
     await dialog.getByLabel('要求交货日期（到工厂）').fill('2026-10-25');
-    const post = management.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/schedule-dates'));
     await dialog.getByRole('button', { name: '确认改期' }).click();
+    const retryOriginal = management.getByRole('button', { name: '重试原提交', exact: true });
+    await management.getByText('改期结果未确认，可以重试原提交，无需重填。').waitFor();
+    assert.equal(await scheduleButton(management).count(), 0);
+    await retryOriginal.click();
     await stored;
     await phone.reload();
     await phone.getByText('新版合同生成中，当前合同和日期继续有效。').waitFor();
@@ -84,9 +100,18 @@ export async function checkContractScheduleInBrowser(app, caseId, previous, stor
     await keyFacts(phone).getByText('2026-10-22', { exact: true }).waitFor();
     assert.equal(await downloadHref(phone), oldDownload);
     release();
+    await management.getByText('改期结果未确认，可以重试原提交，无需重填。').waitFor();
+    const post = management.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/schedule-dates'));
+    await retryOriginal.click();
     const change = await post;
     assert.equal(change.status(), 200, await change.text());
     const current = (await change.json()).item.sourcingContractDocumentId;
+    assert.equal(published.status, 200);
+    assert.equal(published.body.item.sourcingContractDocumentId, current);
+    assert.equal(sent.length, 3);
+    assert.ok(sent[0].key);
+    assert.deepEqual(sent, [sent[0], sent[0], sent[0]]);
+    assert.equal(sent[0].body.reason, 'TEST 正常外发入口两项同时改期');
     assert.notEqual(current, previous);
     await management.getByText('新版合同与交期已生效。').waitFor();
     await keyFacts(management).getByText('2026-10-23', { exact: true }).waitFor();

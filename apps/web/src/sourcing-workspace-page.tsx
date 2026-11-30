@@ -1173,6 +1173,9 @@ function OrderDetailPage({
     documentId:string; fingerprint:string; originalSend:string; originalDelivery:string;
     send:string; delivery:string; reason:string; returned:boolean;
   } | null>(null);
+  const [scheduleSubmission,setScheduleSubmission] = useState<{
+    caseId:string; payload:ScheduleSourcingContract; rejected:boolean;
+  } | null>(null);
   const [scheduleMessage,setScheduleMessage] = useState("");
   const [scheduleSending,setScheduleSending] = useState(false);
   const [scheduleCancelling,setScheduleCancelling] = useState(false);
@@ -1677,12 +1680,15 @@ function OrderDetailPage({
     const signature=JSON.stringify([path,payload]);
     const key=scheduleKeys.current.get(signature) ?? createClientRequestId();
     scheduleKeys.current.set(signature,key);
+    const original = action==="request" ? {caseId:sourcingCaseId,payload:payload as ScheduleSourcingContract,rejected:false} : null;
+    if (original) setScheduleSubmission(original);
     const setPending=action==="cancel"?setScheduleCancelling:setScheduleSending;
     setPending(true);setScheduleMessage("");
     try {
       const result=await request(path,SourcingContractStateResponseSchema,{method:"POST",
         headers:{"idempotency-key":key},body:JSON.stringify(payload)});
       scheduleKeys.current.delete(signature);
+      if (original) setScheduleSubmission(current=>current===original?null:current);
       setScheduleDraft(null);
       await load();
       const state=result.schedule?.item?.status;
@@ -1691,7 +1697,13 @@ function OrderDetailPage({
       if (state==="cancelled") setScheduleMessage("本次改期已撤销，原合同和日期不变。");
       if (state==="published") setScheduleMessage("新版合同与交期已生效。");
     } catch (error) {
-      setScheduleMessage(error instanceof Error ? error.message : "改期结果未确认，请刷新核对后使用原请求重试");
+      const rejected=error instanceof SourcingRequestError && error.status>=400 && error.status<500 && ![408,429].includes(error.status);
+      if (original && rejected) {
+        setScheduleSubmission(current=>current===original?{...original,rejected:true}:current);
+        scheduleKeys.current.delete(signature);
+      }
+      setScheduleMessage(original && !rejected ? "改期结果未确认，可以重试原提交，无需重填。"
+        : error instanceof Error ? error.message : "改期结果未确认，请刷新核对后重试");
       await load();
     } finally {setPending(false);}
   };
@@ -1847,6 +1859,17 @@ function OrderDetailPage({
   const datesValid = sourcingDatesValid(item.estimatedCutPieceSendDate,item.deliveryDate);
   const canReturn = canAct(user,"owner_group","sourcing:owner:approve") && !item.approvalSnapshot
     && ["pending_ie_quote","pending_management_decision","pending_owner_approval"].includes(item.status);
+  const capturedSchedule=scheduleSubmission?.caseId===sourcingCaseId?scheduleSubmission:null;
+  const retrySchedule=capturedSchedule && !capturedSchedule.rejected ? capturedSchedule : null;
+  const openSchedule=()=>{
+    if(!contract?.snapshotFingerprint) return;
+    const rejected=capturedSchedule?.rejected?capturedSchedule.payload:null;
+    const send=display.estimatedCutPieceSendDate??"",delivery=display.deliveryDate??"";
+    setScheduleMessage("");
+    setScheduleDraft({documentId:contract.sourcingContractDocumentId,fingerprint:contract.snapshotFingerprint,
+      originalSend:send,originalDelivery:delivery,send:rejected?.estimatedCutPieceSendDate??send,
+      delivery:rejected?.deliveryDate??delivery,reason:rejected?.reason??"",returned:contractReturn?.currentContractReturned===true});
+  };
   return (
     <div className="sourcing-workspace sourcing-order-detail">
       {returnOpen ? <SourcingReturnDialog busy={busy} error={returnError} onClose={()=>{setReturnOpen(false);returnKey.current=null;}} onSubmit={reason=>void submitReturn(reason)} /> : null}
@@ -1921,16 +1944,15 @@ function OrderDetailPage({
           <div><dt>较 IE 总额变化</dt><dd className={ownerTotalDelta?.startsWith("-") ? "sourcing-price-lower" : undefined}>{ownerTotalDelta ?? "—"}</dd></div>
           <div className="sourcing-key-facts__date"><dt>预计裁片发出</dt><dd>{display.estimatedCutPieceSendDate ?? "历史未维护"}</dd></div>
           <div className="sourcing-key-facts__date"><dt>要求交货日期</dt><dd>{display.deliveryDate ?? "—"}</dd></div>
-          {schedule?.canRequest && contract?.snapshotFingerprint && moduleWritable &&
+          {schedule?.canRequest && contract?.snapshotFingerprint && moduleWritable && !retrySchedule &&
             <div><button type="button" className="dx-button dx-button--secondary" disabled={scheduleSending}
-              onClick={()=>{setScheduleMessage("");setScheduleDraft({documentId:contract.sourcingContractDocumentId,
-                fingerprint:contract.snapshotFingerprint!,originalSend:display.estimatedCutPieceSendDate??"",
-                originalDelivery:display.deliveryDate??"",send:display.estimatedCutPieceSendDate??"",delivery:display.deliveryDate??"",
-                reason:"",returned:contractReturn?.currentContractReturned===true});}}>修改交期</button></div>}
-          {(schedule?.item?.canCancel || scheduleMessage) && <div className="sourcing-schedule-actions">
+              onClick={openSchedule}>修改交期</button></div>}
+          {(schedule?.item?.canCancel || scheduleMessage || retrySchedule) && <div className="sourcing-schedule-actions">
             {schedule?.item?.status==="generating" && <p role="status">新版合同生成中，当前合同和日期继续有效。</p>}
             {schedule?.item?.status==="failed" && !scheduleMessage && <p role="status">新版合同生成失败，当前合同和日期不变</p>}
             {scheduleMessage && <p role="status">{scheduleMessage}</p>}
+            {retrySchedule && moduleWritable && <button type="button" className="dx-button dx-button--secondary" disabled={scheduleSending}
+              onClick={()=>void saveSchedule("request",retrySchedule.payload)}>重试原提交</button>}
             {schedule?.item?.canRetry && <button type="button" className="dx-button dx-button--secondary" disabled={scheduleSending}
               onClick={()=>void saveSchedule("retry",{},schedule?.item?.id)}>重试生成</button>}
             {schedule?.item?.canCancel && <button type="button" className="dx-button dx-button--secondary" disabled={scheduleCancelling}

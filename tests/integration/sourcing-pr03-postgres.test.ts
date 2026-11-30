@@ -4057,6 +4057,39 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     await assertDates("2026-10-24","2026-11-02");
   });
 
+  it("recovers scheduled descendant todos from the enrolled approval rather than the schedule document ID", async()=>{
+    const {projection,service:currentService}=await cycleTodoServices();
+    const id=await reviewedContractCase("SCHEDULE-RECOVER-RETURN",currentService);
+    await currentService.requestPriceReapplication(managerActor(),id,await priceInput(id,"15"),randomUUID());
+    const source=(await contractService.getCurrent(managerActor(),id)).item!;
+    const approved=(await database.query("SELECT origin FROM sourcing_contract_return_cycles WHERE sourcing_approval_snapshot_id=$1",[source.sourcingApprovalSnapshotId])).rows;
+    expect(approved).toEqual([{origin:"business"}]);
+    const changes=new SourcingContractScheduleService(database,attachments,contractService.transferTodos,projection);
+    await changes.request(managerActor(),id,{deliveryDate:"2026-10-25",reason:"TEST enrolled schedule",
+      expectedContractDocumentId:source.sourcingContractDocumentId,expectedFingerprint:source.snapshotFingerprint!},randomUUID());
+    const scheduled=(await contractService.getCurrent(managerActor(),id)).item!;
+    expect(scheduled.sourcingContractDocumentId).not.toBe(source.sourcingContractDocumentId);
+    const defer=vi.spyOn(contractService.transferTodos,"synchronize").mockRejectedValueOnce(new Error("TEST defer actual projection"));
+    try {
+      await currentService.reviseStyles(merchandiserActor(),id,{expectedRevision:0,
+        lines:[{position:1,styleNo:"TEST-SCHEDULE-RECOVER-V2",alternateStyleNo:null}]},randomUUID());
+    } finally {defer.mockRestore();}
+    const descendant=(await contractService.getCurrent(rootActor(),id)).item!;
+    expect(descendant).toMatchObject({status:"ready",sourcingApprovalSnapshotId:scheduled.sourcingApprovalSnapshotId});
+    expect(descendant.sourcingContractDocumentId).not.toBe(scheduled.sourcingContractDocumentId);
+    const tasks=async()=> (await database.query(`SELECT status,route_descriptor->'contractReturn'->>'documentId' AS document_id
+      FROM rework_todos WHERE entity_id=$1 AND category='sourcing_schedule_contract_return' ORDER BY created_at`,[id])).rows;
+    expect(await tasks()).toEqual([{status:"pending",document_id:scheduled.sourcingContractDocumentId}]);
+    await expect(contractService.retryReturnTodos(managerActor(),id,descendant.sourcingContractDocumentId,randomUUID())).rejects.toMatchObject({statusCode:403});
+    await expect(contractService.retryReturnTodos(rootActor(),id,scheduled.sourcingContractDocumentId,randomUUID())).rejects.toMatchObject({statusCode:409});
+    const key=randomUUID();
+    const recovered=await contractService.retryReturnTodos(rootActor(),id,descendant.sourcingContractDocumentId,key);
+    expect(recovered.createdTodoIds).toHaveLength(1);
+    expect(await contractService.retryReturnTodos(rootActor(),id,descendant.sourcingContractDocumentId,key)).toEqual({...recovered,reused:true});
+    expect(await tasks()).toEqual([{status:"cancelled",document_id:scheduled.sourcingContractDocumentId},
+      {status:"pending",document_id:descendant.sourcingContractDocumentId}]);
+  });
+
   // main has no Chromium provision in the regular PostgreSQL lane; this acceptance mode
   // uses the same real schema and route handlers with the existing browser provisions.
   if (process.env.SOURCING_SCHEDULE_BROWSER === "1") it("controls schedule and stale finance from the original Chromium entry on PostgreSQL", async () => {
@@ -4091,6 +4124,8 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
       const current=await checkContractScheduleInBrowser(app,id,old.sourcingContractDocumentId,stored,release);
       const history=(await database.query(`SELECT sourcing_contract_document_id,result FROM sourcing_finance_reconciliations WHERE sourcing_case_id=$1`,[id])).rows;
       expect(history).toEqual([{sourcing_contract_document_id:current,result:"match"}]);
+      expect((await database.query("SELECT status,reserved_document_id FROM sourcing_contract_schedule_changes WHERE sourcing_case_id=$1",[id])).rows)
+        .toEqual([{status:"published",reserved_document_id:current}]);
     } finally {release();await app.close();}
   },90000);
 
