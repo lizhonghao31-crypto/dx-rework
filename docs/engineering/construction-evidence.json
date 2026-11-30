@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "base": "c9b6927534233d0c3031819e32aceb336f75cd48",
-  "sourceFingerprint": "6b9fd52f6edf75b56f4bceeb4e24cdac969345ed8b5df1dd8f3ccbc0f05949e1",
+  "base": "43388a356967a74fcad269d1f1dffe95968be111",
+  "sourceFingerprint": "b3a7b9c9b2f86554ec328b7c738add1b63b544d2bc334f0edc5dd4048f0dd148",
   "rules": [
     {
       "rule": "板房复版仅重做纸样、裁板和车板，独立重做不被旧轮关闭",
@@ -31,8 +31,9 @@
       "dateAndPermission": "原客户评语、资料版、权限和任务时间继续核验；禁止改价或更换工艺等待。",
       "expectation": "两个实际业务顺序完成纸样、裁板、车板。走原同源第二轮发布时旧待办仍能办到实收，原工艺完成时点不被独立尝试覆盖。",
       "checks": [
-        "d2-d2-native",
-        "d2-d2-browser"
+        "d2-latest-native",
+        "d2-latest-browser",
+        "d2-latest-receipts"
       ]
     },
     {
@@ -58,7 +59,8 @@
         "apps/web/src/task-workbench-sample.tsx",
         "packages/contracts/src/digital-development-execution.ts",
         "scripts/deploy/acceptance-migration-requirements.json",
-        "tests/helpers/development-sla-native-fixture.ts"
+        "tests/helpers/development-sla-native-fixture.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
       "reads": [
         "apps/api/src/production-platform/development-round-service.ts",
@@ -74,8 +76,9 @@
       "dateAndPermission": "同订单、原任务、当次样、现有角色、回执及锁。设计师在原本单资料，提醒仅定位；实收不是设计通过。",
       "expectation": "原角色 Chromium 交本道实样并读回，定向验证转交和实收；旧链接不能用其它工艺或报价代替。",
       "checks": [
-        "d2-d2-native",
-        "d2-d2-browser"
+        "d2-latest-native",
+        "d2-latest-browser",
+        "d2-latest-receipts"
       ]
     },
     {
@@ -111,32 +114,24 @@
       "dateAndPermission": "沿用原角色、有效批准、范围、工厂和尝试版本。重读报价不覆写已传照片、备注或其它工序。",
       "expectation": "已验原价、重报、审批后沿已有原详情完成、局部退回并保留另一道；不发布历史。",
       "checks": [
-        "d2-d2-native",
-        "d2-d2-browser"
+        "d2-latest-native",
+        "d2-latest-browser",
+        "d2-latest-receipts"
       ]
     },
     {
       "rule": "暂叠在 C 与 D1 的准确候选，仅供草稿联验",
       "source": "Eric 已确认的《二次工艺工作区与样板交接全链方案》v13 及配套报价详稿，PR D2。",
       "writes": [
-        "apps/api/migrations/0324_secondary_craft_rework_pricing.sql",
-        "apps/api/src/production-platform/production-instruction-service.ts",
-        "apps/api/src/production-platform/quotation-assembly.ts",
-        "apps/api/src/production-platform/secondary-craft-board-lineage.ts",
-        "apps/api/src/production-platform/secondary-craft-instruction-lineage.ts",
-        "apps/api/src/production-platform/secondary-craft-rework-basis.ts",
-        "apps/api/src/production-platform/warehouse-craft-factory-basis.ts",
         "apps/web/src/designer-craft-review-location.ts",
         "apps/web/src/secondary-craft-directory-view.ts",
         "apps/web/src/secondary-craft-order-directory.ts",
         "apps/web/src/secondary-craft-quotation.css",
-        "packages/contracts/src/digital-quotation.ts",
         "packages/contracts/src/todo-destination.ts",
         "packages/contracts/src/todos.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
+        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
         "tests/unit/designer-craft-review-location.test.ts",
-        "tests/unit/secondary-craft-order-directory.test.ts",
-        "tests/unit/secondary-craft-rework-basis.test.ts"
+        "tests/unit/secondary-craft-order-directory.test.ts"
       ],
       "reads": [
         "apps/api/src/production-platform/secondary-craft-quotation.ts",
@@ -148,61 +143,114 @@
         "tests/integration/special-craft-browser-postgres.test.ts",
         "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
-      "initialization": "草稿差异包含仍未合入的 C #1145 与 D1 #1146；两者实际合入后重新锁发布基线，只保留 D2 差异。",
+      "initialization": "C #1145 已合入实际发布基线，草稿差异包含仍在最终检查的 D1 #1146；D1 实际合入后重新锁发布基线，只保留 D2 差异。",
       "dateAndPermission": "保持已确认价和旧授权，真实发布目标不改；未冻结最终 Head/Base，不请求正式 Full。",
       "expectation": "当前两条上游同下游在原 Chromium / PostgreSQL 交界定向运行，现场及最终合并检查未声称完成。",
       "checks": [
-        "d2-d2-native",
-        "d2-d2-browser"
+        "d2-latest-native",
+        "d2-latest-browser",
+        "d2-latest-receipts"
       ]
     }
   ],
   "checks": [
     {
-      "id": "d2-d2-native",
+      "id": "d2-latest-native",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "7bcd713dea437e1e1b1e5afabef97118d43af9d6",
-      "sourceFingerprint": "6b9fd52f6edf75b56f4bceeb4e24cdac969345ed8b5df1dd8f3ccbc0f05949e1",
-      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/special-craft-native-postgres.test.ts -t keeps separate signed craft samples|retains explicitly adopted craft completion --reporter=default --reporter=json --outputFile=/workspace/scratch/secondary-craft-d2-evidence/d2-native.vitest.json",
+      "testedHead": "0876db3cd90cbd76b86781d32d98e4c9fd03d154",
+      "sourceFingerprint": "c88b938c53234413b850f860f1bb85b8a8e09a34ce109f30609f397adedbba39",
+      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/special-craft-native-postgres.test.ts --reporter=default --reporter=json --outputFile=/workspace/scratch/secondary-craft-d2-evidence/latest-native.vitest.json",
       "cwd": "/workspace/scratch/secondary-craft-d2-stack",
       "context": "Node 22.22.2 与仓库既有隔离 PostgreSQL、真实原角色 Chromium，不访问现场。独立发布前按真实合入基线复核。",
-      "startedAt": "2026-11-30T06:17:03Z",
-      "endedAt": "2026-11-30T06:18:12Z",
-      "log": "/workspace/scratch/secondary-craft-d2-evidence/d2-native.log",
-      "logSha256": "ae16f59e3743bec839a25a589e83cf09669cbb1abd492b678d33e3b22a97149a",
-      "passed": 3,
+      "startedAt": "2026-11-30T06:30:23Z",
+      "endedAt": "2026-11-30T06:33:07Z",
+      "log": "/workspace/scratch/secondary-craft-d2-evidence/latest-native.log",
+      "logSha256": "fc1923f7d3b43f9a7f266086eb78213838841137c2832c332b389c92cd7b655d",
+      "passed": 7,
       "failed": 0,
-      "skipped": 4,
+      "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "75f0db945520b1c4e4f1fbc6effbb1a1bce247553388bfcf7349c5bb074f6bcc"
+          "sha256": "5e6a83c479e0cde92f60cf7bdc2087271f7b433600167936e29ce8f482a3c0ca"
         }
-      ]
+      ],
+      "inputPaths": [
+        "apps",
+        "packages",
+        "scripts",
+        "tests/helpers",
+        "tests/acceptance",
+        "tests/fixtures",
+        "tests/integration/special-craft-native-postgres.test.ts",
+        ".node-version",
+        "package.json",
+        "package-lock.json",
+        "vitest.business-chain.config.ts"
+      ],
+      "inputFingerprint": "7ddef2ce3edb177930a68b6d21e4c44f9c6c679df8571409fdd1de938dbff559"
     },
     {
-      "id": "d2-d2-browser",
+      "id": "d2-latest-browser",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "7bcd713dea437e1e1b1e5afabef97118d43af9d6",
-      "sourceFingerprint": "6b9fd52f6edf75b56f4bceeb4e24cdac969345ed8b5df1dd8f3ccbc0f05949e1",
-      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts -t shows the original exact craft task --reporter=default --reporter=json --outputFile=/workspace/scratch/secondary-craft-d2-evidence/d2-browser.vitest.json",
+      "testedHead": "0876db3cd90cbd76b86781d32d98e4c9fd03d154",
+      "sourceFingerprint": "c88b938c53234413b850f860f1bb85b8a8e09a34ce109f30609f397adedbba39",
+      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts -t shows the original exact craft task|keeps an approved external wash quote --reporter=default --reporter=json --outputFile=/workspace/scratch/secondary-craft-d2-evidence/latest-browser.vitest.json",
       "cwd": "/workspace/scratch/secondary-craft-d2-stack",
       "context": "Node 22.22.2 与仓库既有隔离 PostgreSQL、真实原角色 Chromium，不访问现场。独立发布前按真实合入基线复核。",
-      "startedAt": "2026-11-30T06:17:03Z",
-      "endedAt": "2026-11-30T06:18:22Z",
-      "log": "/workspace/scratch/secondary-craft-d2-evidence/d2-browser.log",
-      "logSha256": "4bf9fb0d26a65ba27f2135b96c9213125f9bc94520a40f2c5337c47f072584d4",
-      "passed": 1,
+      "startedAt": "2026-11-30T06:30:23Z",
+      "endedAt": "2026-11-30T06:32:54Z",
+      "log": "/workspace/scratch/secondary-craft-d2-evidence/latest-browser.log",
+      "logSha256": "c161f2c54e23e08a3abe6159f643b293a8bb22e476659ffc0de3f9f29c5666d1",
+      "passed": 2,
       "failed": 0,
-      "skipped": 3,
+      "skipped": 2,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "c1594cc2232221ad7381c56ef70f1a9ce32364469639818a8e8913b3cef8dfc4"
+          "sha256": "e02787124efe050a1894107cfb2301d9fee011cf29968e64e1a6585e630eff1e"
+        }
+      ],
+      "inputPaths": [
+        "apps",
+        "packages",
+        "scripts",
+        "tests/helpers",
+        "tests/acceptance",
+        "tests/fixtures",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+        ".node-version",
+        "package.json",
+        "package-lock.json",
+        "vitest.business-chain.config.ts"
+      ],
+      "inputFingerprint": "c7292aeb982adfb276a61e746b53bef744db4d934d1a6888de34524675d12b32"
+    },
+    {
+      "id": "d2-latest-receipts",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "5e724ed936d5520e1bbce46c3f6d123a73f298ce",
+      "sourceFingerprint": "b3a7b9c9b2f86554ec328b7c738add1b63b544d2bc334f0edc5dd4048f0dd148",
+      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t submits current revision inputs|Acceptance R3 opens the original comment --reporter=default --reporter=json --outputFile=/workspace/scratch/secondary-craft-d2-evidence/latest-receipts.vitest.json",
+      "cwd": "/workspace/scratch/secondary-craft-d2-stack",
+      "context": "Node 22.22.2 与仓库既有隔离 PostgreSQL、真实原角色 Chromium，不访问现场。独立发布前按真实合入基线复核。",
+      "startedAt": "2026-11-30T06:32:00Z",
+      "endedAt": "2026-11-30T06:33:15Z",
+      "log": "/workspace/scratch/secondary-craft-d2-evidence/latest-receipts.log",
+      "logSha256": "912c6f34d150de5e19be224938ee4d2ad5518261306df5747e7cd908c6a2e183",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 32,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "448d81583d7cc4568b7ba33cfe4bb3ed85f53896d2df597054c63eddd2a2a7d4"
         }
       ]
     }
