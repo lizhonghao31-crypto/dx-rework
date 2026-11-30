@@ -290,8 +290,32 @@ export const SourcingContractDocumentSchema = z.object({
   canEditContent: z.boolean().optional(),
 }).strict();
 
+const SourcingScheduleDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "请选择有效日期").refine(value => {
+  const instant = new Date(`${value}T00:00:00.000Z`);
+  return !value.startsWith("0000-") && Number.isFinite(instant.getTime()) && instant.toISOString().slice(0,10) === value;
+}, "日期必须是真实的日历日期");
+export const ScheduleSourcingContractSchema = z.object({
+  estimatedCutPieceSendDate: SourcingScheduleDateSchema.optional(),
+  deliveryDate: SourcingScheduleDateSchema.optional(),
+  reason: z.string().trim().min(1,"请填写改期原因").max(500),
+  expectedContractDocumentId: IdSchema,
+  expectedFingerprint: z.string().regex(/^[0-9a-f]{64}$/),
+}).strict().refine(value => value.estimatedCutPieceSendDate !== undefined || value.deliveryDate !== undefined,"请至少修改一个日期");
+export type ScheduleSourcingContract = z.infer<typeof ScheduleSourcingContractSchema>;
+export const SourcingContractScheduleStateSchema = z.object({
+  canRequest: z.boolean(),
+  item: z.object({
+    id: IdSchema,
+    status: z.enum(["generating","failed","cancelled","invalidated","published"]),
+    canRetry: z.boolean(),
+    canCancel: z.boolean(),
+  }).strict().nullable(),
+}).strict();
+export type SourcingContractScheduleState = z.infer<typeof SourcingContractScheduleStateSchema>;
+
 export const SourcingContractStateResponseSchema = z.object({
   item: SourcingContractDocumentSchema.nullable(),
+  schedule: SourcingContractScheduleStateSchema.optional(),
 }).strict();
 
 export const SourcingContractReturnUploadSchema = z.object({
@@ -389,6 +413,7 @@ export const SourcingFactoryChangeStateResponseSchema = z.object({
 
 export const RecordSourcingFinanceReconciliationSchema = z.object({
   result: z.enum(["match", "difference"]),
+  expectedContractDocumentId: IdSchema.optional(),
   differenceFields: z.array(z.enum(["supplier", "unit_price", "quantity", "total_amount"])).max(4).optional(),
   differenceReason: z.string().trim().max(500).optional(),
 }).strict().superRefine((input, context) => {
@@ -536,6 +561,7 @@ export const SourcingContractDisplaySchema = ContractContentSchema.pick({
   linesMatchOrder: z.boolean() }).strict();
 
 export const SourcingCaseSummarySchema = z.object({
+  currentReadContractDocumentId: IdSchema.optional(),
   contractDisplay: SourcingContractDisplaySchema.optional(),
   identityRevision: z.number().int().nonnegative().optional(),
   gender: z.enum(["男装", "女装"]).nullable().default(null),

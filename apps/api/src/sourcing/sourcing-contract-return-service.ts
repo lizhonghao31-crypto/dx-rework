@@ -1,4 +1,4 @@
-import { transferContractVersionPrefix,priceContractVersionPrefix } from "./sourcing-transfer-contract-todos.js";
+import { transferContractVersionPrefix,priceContractVersionPrefix,scheduleContractVersionPrefix } from "./sourcing-transfer-contract-todos.js";
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import type { TrustedActorContext } from "../tools/repositories.js";
@@ -226,16 +226,17 @@ export class SourcingContractReturnService {
         await client.query("COMMIT");
         return this.get({...actor,authorizationCapability:clerk?JIASHUN_READ:READ},sourcingCaseId);
       }
-      const document=(await client.query<{sourcing_contract_document_id:string;is_transfer:boolean;status:string;requires_version:boolean}>(`SELECT document.sourcing_contract_document_id,document.status,
+      const document=(await client.query<{sourcing_contract_document_id:string;is_transfer:boolean;status:string;requires_version:boolean;requires_schedule_version:boolean}>(`SELECT document.sourcing_contract_document_id,document.status,
           EXISTS(SELECT 1 FROM sourcing_contract_return_cycles cycle WHERE cycle.sourcing_approval_snapshot_id=document.sourcing_approval_snapshot_id) AS requires_version,
+          EXISTS(SELECT 1 FROM sourcing_schedule_return_basis(document.sourcing_contract_document_id)) AS requires_schedule_version,
           EXISTS(SELECT 1 FROM sourcing_decisions decision WHERE decision.sourcing_decision_id=document.sourcing_decision_id
             AND decision.source_change_request_id IS NOT NULL) AS is_transfer
         FROM sourcing_contract_documents document WHERE document.sourcing_case_id=$1 ORDER BY document.contract_version DESC LIMIT 1`,[sourcingCaseId])).rows[0];
       const documentId=document?.sourcing_contract_document_id ?? null;
-      if ((document?.is_transfer || document?.requires_version || expectedContractDocumentId !== undefined) && expectedContractDocumentId !== documentId) {
+      if ((document?.is_transfer || document?.requires_version || document?.requires_schedule_version || expectedContractDocumentId !== undefined) && expectedContractDocumentId !== documentId) {
         throw new ApplicationError("INVALID_STATE_TRANSITION", "合同版本已变化，请重新打开当前合同并回传对应版本", 409);
       }
-      if ((document?.is_transfer || document?.requires_version) && document.status !== "ready") {
+      if ((document?.is_transfer || document?.requires_version || document?.requires_schedule_version) && document.status !== "ready") {
         throw new ApplicationError("INVALID_STATE_TRANSITION", "当前转厂合同尚未生成完成，请生成后再回传签署文件", 409);
       }
       const existing=await client.query<{attachment_id:string;size_bytes:string;submitted_by:string;sourcing_contract_document_id:string|null}>(`SELECT link.attachment_id::text,file.size_bytes,submission.submitted_by,submission.sourcing_contract_document_id
@@ -245,11 +246,15 @@ export class SourcingContractReturnService {
         WHERE submission.sourcing_case_id=$1`,[sourcingCaseId]);
       // A fresh key may retry the very same already-bound files; it consumes no slot or revision.
       if (attachmentIds.every(id=>existing.rows.some(file=>file.attachment_id===id && file.submitted_by===actor.actorId
-        && (!clerk || file.sourcing_contract_document_id===documentId)))) {
+        && ((!clerk && !document?.requires_schedule_version) || file.sourcing_contract_document_id===documentId)))) {
         await client.query(`INSERT INTO sourcing_contract_return_requests(sourcing_case_id,request_id,submitted_by,attachment_ids)
           VALUES($1,$2,$3,$4::uuid[])`,[sourcingCaseId,key,actor.actorId,attachmentIds]);
         await client.query("COMMIT");
         return this.get({...actor,authorizationCapability:clerk?JIASHUN_READ:READ},sourcingCaseId);
+      }
+      if (document?.requires_schedule_version && attachmentIds.some(id=>existing.rows.some(file=>file.attachment_id===id &&
+        file.sourcing_contract_document_id!==documentId))) {
+        throw new ApplicationError("INVALID_STATE_TRANSITION","旧版回签附件不能用于当前合同，请重新上传新版签署文件",409);
       }
       const currentVersionFiles=existing.rows.filter(file=>file.sourcing_contract_document_id===documentId);
       if (currentVersionFiles.length + attachmentIds.length > 3) {
@@ -288,7 +293,7 @@ export class SourcingContractReturnService {
       await client.query(`INSERT INTO sourcing_contract_return_requests(
         sourcing_case_id,request_id,submitted_by,attachment_ids
       ) VALUES($1,$2,$3,$4::uuid[])`,[sourcingCaseId,key,actor.actorId,attachmentIds]);
-      await client.query(`UPDATE sourcing_contract_return_monitors
+      if (!document?.requires_schedule_version) await client.query(`UPDATE sourcing_contract_return_monitors
         SET contract_returned_at=COALESCE(contract_returned_at,$2::timestamptz),
             contract_return_uploaded_by=COALESCE(contract_return_uploaded_by,$3::uuid),
             contract_return_latest_uploaded_by=$3::uuid
@@ -296,9 +301,9 @@ export class SourcingContractReturnService {
       await this.events.append(client,actor,{action:"sourcing.contract_return.upload",
         entityType:"sourcing_case",entityId:sourcingCaseId,
         after:{submissionId,revision:next,attachmentIds:[...attachmentIds],sourcingContractDocumentId:documentId,firstReturn:monitor.contract_returned_at === null}});
-      if (documentId) for(const prefix of [transferContractVersionPrefix(sourcingCaseId,documentId),priceContractVersionPrefix(sourcingCaseId,documentId)])
+      if (documentId) for(const prefix of [transferContractVersionPrefix(sourcingCaseId,documentId),priceContractVersionPrefix(sourcingCaseId,documentId),scheduleContractVersionPrefix(sourcingCaseId,documentId)])
         await this.todos.completeOpenByDedupePrefix(client,actor,prefix,"当前版本合同已有效回传");
-      if (monitor.contract_returned_at === null) {
+      if (monitor.contract_returned_at === null && !document?.requires_schedule_version) {
         await this.todos.completeOpenByDedupePrefix(
           client,actor,`sourcing:${sourcingCaseId}:return:`,"回签合同已上传",
         );

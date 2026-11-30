@@ -1,4 +1,4 @@
-// Actual page; every request is intercepted with isolated TEST data.
+// Actual page, backed by isolated PostgreSQL in native mode.
 import { createRoot } from 'react-dom/client';
 import { SourcingCaseSummarySchema, CONTRACT_TERM_LABELS,calculateSourcingTotalExact } from '@dx-rework/contracts';
 import { SourcingWorkspacePage } from '../../apps/web/src/sourcing-workspace-page.js';
@@ -11,6 +11,11 @@ import '../../apps/web/src/workflow-state-visual.css';
 import '../../apps/web/src/ui-polish.css';
 const id=(n:number)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const now='2026-10-13T00:00:00.000Z',params=new URLSearchParams(location.search);
+const root=createRoot(document.getElementById('root')!);
+const nativeCase=params.get('nativeCase');
+if (nativeCase) {
+  root.render(<SourcingWorkspacePage view="detail" sourcingCaseId={nativeCase}/>);
+} else {
 const cycle=params.get('cycle')==='1';
 const uploadCase=params.get('uploadCase')==='1';
 const uploadRefreshFailure=params.get('uploadRefreshFailure')==='1';
@@ -123,7 +128,7 @@ window.fetch=async(input,init)=>{
   if(path.includes('master-data/crafts'))return Response.json([]);
   return Response.json({error:{message:'TEST route not mapped: '+path}},{status:404});
 };
-const root=createRoot(document.getElementById('root')!);
 const renderCase=(number=100)=>{renderedCaseId=id(number);root.render(<SourcingWorkspacePage view="detail" sourcingCaseId={renderedCaseId}/>);};
 Object.assign(window,{showTransferFixtureCase:renderCase});
 renderCase();
+}

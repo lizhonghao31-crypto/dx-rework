@@ -130,6 +130,7 @@ type SourcingCaseRow = Readonly<{
   lane_key: string;
   order_quantity: number | string;
   daxing_unit_price: string | null;
+  current_schedule_read_document_id?: string | null;
   estimated_cut_piece_send_date: string | null;
   line_items: readonly {
     position: number;
@@ -544,8 +545,10 @@ export class SourcingService {
               ${history ? "AND correction.corrected_at <= $2::timestamptz" : ""}
             ORDER BY correction.correction_version DESC LIMIT 1
           ),source_case.daxing_unit_price)::text AS daxing_unit_price,
-         to_char(source_case.estimated_cut_piece_send_date,'YYYY-MM-DD')
+         to_char(sourcing_effective_send_date(case_view.sourcing_case_id,source_case.estimated_cut_piece_send_date${history ? ', $2::timestamptz' : ''}),'YYYY-MM-DD')
            AS estimated_cut_piece_send_date,
+         (SELECT d.sourcing_contract_document_id FROM sourcing_contract_documents d
+           WHERE d.sourcing_case_id=case_view.sourcing_case_id ORDER BY d.contract_version DESC LIMIT 1) AS current_schedule_read_document_id,
          lines_row.line_items,
          to_char(sourcing_effective_delivery_date(case_view.sourcing_case_id,source_case.delivery_date${history ? ', $2::timestamptz' : ''}),'YYYY-MM-DD') AS delivery_date,
          case_view.process_description,case_view.process_items,
@@ -704,16 +707,16 @@ export class SourcingService {
     const row = result.rows[0];
     if (!row) return fail("报价选厂询价不存在", 404, "NOT_FOUND");
     const item = mapCase(history ? { ...row,contract_return_monitor_enabled:false } : row, actor);
-    if (!history && item.decision) {
+    if (!history && item.decision && row.current_schedule_read_document_id) {
       const currentContract = (await client.query<{ sourcing_contract_document_id: string; contract_version: number; sourcing_decision_id: string; content: unknown }>(
         `SELECT d.sourcing_contract_document_id,d.contract_version,d.sourcing_decision_id,o.content
          FROM sourcing_contract_documents d
          LEFT JOIN sourcing_contract_content_overrides o USING(sourcing_contract_document_id)
-         WHERE d.sourcing_case_id=$1
-         ORDER BY d.contract_version DESC LIMIT 1`, [sourcingCaseId])).rows[0];
+         WHERE d.sourcing_case_id=$1 AND d.sourcing_contract_document_id=$2`, [sourcingCaseId,row.current_schedule_read_document_id])).rows[0];
       // An older supplier/decision's contract is never projected over a new transfer.
       if (currentContract && (!isJiashunClerk(actor.actorRoles)
         || (await this.clerkScope.allowedDocumentIds(actor,sourcingCaseId,client)).has(currentContract.sourcing_contract_document_id))) {
+        item.currentReadContractDocumentId=currentContract.sourcing_contract_document_id;
         const parsed = ContractContentSchema.safeParse(currentContract.content);
         if (currentContract.sourcing_decision_id === item.decision.sourcingDecisionId && parsed.success) {
           const c = parsed.data;
@@ -801,7 +804,7 @@ export class SourcingService {
             WHERE correction.sourcing_case_id=source_case.sourcing_case_id
             ORDER BY correction.correction_version DESC LIMIT 1
           ),source_case.daxing_unit_price)::text AS daxing_unit_price,
-         to_char(source_case.estimated_cut_piece_send_date,'YYYY-MM-DD')
+         to_char(sourcing_effective_send_date(case_view.sourcing_case_id,source_case.estimated_cut_piece_send_date),'YYYY-MM-DD')
            AS estimated_cut_piece_send_date,
          lines_row.line_items,
          to_char(sourcing_effective_delivery_date(case_view.sourcing_case_id,case_view.delivery_date),'YYYY-MM-DD') AS delivery_date,
@@ -2226,7 +2229,7 @@ export class SourcingService {
 
   private async assertValidOrderDates(client: PoolClient, sourcingCaseId: string):Promise<void> {
     const dates=(await client.query<{send:string|null;delivery:string|null}>(
-      "SELECT estimated_cut_piece_send_date::text AS send,delivery_date::text AS delivery FROM sourcing_case_facts_at($1)",[sourcingCaseId])).rows[0];
+      "SELECT sourcing_effective_send_date($1,estimated_cut_piece_send_date)::text AS send,sourcing_effective_delivery_date($1,delivery_date)::text AS delivery FROM sourcing_case_facts_at($1)",[sourcingCaseId])).rows[0];
     if (dates && !sourcingDatesValid(dates.send,dates.delivery)) fail(SOURCING_DATE_ORDER_ERROR);
   }
 
@@ -2754,7 +2757,7 @@ export class SourcingService {
                     WHERE correction.sourcing_case_id=source_case.sourcing_case_id
                     ORDER BY correction.correction_version DESC LIMIT 1
                   ),source_case.daxing_unit_price)::text AS daxing_unit_price,
-                  source_case.estimated_cut_piece_send_date::text AS estimated_cut_piece_send_date,
+                  sourcing_effective_send_date(source_case.sourcing_case_id,source_case.estimated_cut_piece_send_date)::text AS estimated_cut_piece_send_date,
                   COALESCE((SELECT (proposal.after_state->>'deliveryDate')::date
                     FROM sourcing_factory_change_requests request_row
                     JOIN operation_events proposal ON proposal.event_id=request_row.operation_event_id
@@ -3277,7 +3280,7 @@ export class SourcingService {
       SELECT $1,basis.sourcing_case_id,$2,decision.decision_version,basis.supplier_id,basis.supplier_code_snapshot,basis.supplier_name_snapshot,
       COALESCE(sourcing_price_contract_field($7,'address'),basis.supplier_address),COALESCE(sourcing_price_contract_field($7,'contractEntityName'),basis.contract_entity_name),COALESCE(sourcing_price_contract_field($7,'partyBRepresentative'),basis.party_b_representative),
       COALESCE(sourcing_price_contract_field($7,'payeeName'),basis.payee_name),COALESCE(sourcing_price_contract_field($7,'bankAccount'),basis.bank_account),COALESCE(sourcing_price_contract_field($7,'bankName'),basis.bank_name),basis.quantity,decision.total_amount,basis.daxing_unit_price,
-      basis.estimated_cut_piece_send_date,sourcing_effective_delivery_date(basis.sourcing_case_id,basis.delivery_date),basis.processes,$3,$4,$5,basis.gender,basis.style_name_snapshot
+      sourcing_effective_send_date(basis.sourcing_case_id,basis.estimated_cut_piece_send_date),sourcing_effective_delivery_date(basis.sourcing_case_id,basis.delivery_date),basis.processes,$3,$4,$5,basis.gender,basis.style_name_snapshot
       FROM sourcing_approval_snapshots basis JOIN sourcing_decisions decision ON decision.sourcing_decision_id=$2
       WHERE basis.sourcing_approval_snapshot_id=$6`,[snapshotId,decisionId,actor.actorId,eventId,actor.requestId,basis.approval_id,basis.document_id]);
     await client.query(`INSERT INTO sourcing_approval_snapshot_lines(sourcing_approval_snapshot_id,position,style_no,alternate_style_no,color,quantity,unit_price,total_amount)
@@ -3414,7 +3417,7 @@ export class SourcingService {
                 supplier.payee_name,supplier.bank_account,supplier.bank_name,
                 $8,(SELECT sum(line.total_amount) FROM sourcing_decision_lines line
                     WHERE line.sourcing_decision_id=$3),
-                source_case.daxing_unit_price,source_case.estimated_cut_piece_send_date,
+                source_case.daxing_unit_price,sourcing_effective_send_date(source_case.sourcing_case_id,source_case.estimated_cut_piece_send_date),
                 COALESCE((SELECT (proposal.after_state->>'deliveryDate')::date
                   FROM sourcing_factory_change_requests request_row
                   JOIN operation_events proposal ON proposal.event_id=request_row.operation_event_id
@@ -3641,7 +3644,7 @@ export class SourcingService {
                   COALESCE(reconciliation_row.reconciliation_version,0) AS reconciliation_version,
                   open_change.factory_change_request_id AS open_change_id,
                   to_char(sourcing_effective_delivery_date(source_case.sourcing_case_id,source_case.delivery_date),'YYYY-MM-DD') AS current_delivery_date,
-                  to_char(source_case.estimated_cut_piece_send_date,'YYYY-MM-DD') AS estimated_send_date
+                  to_char(sourcing_effective_send_date(source_case.sourcing_case_id,source_case.estimated_cut_piece_send_date),'YYYY-MM-DD') AS estimated_send_date
            FROM sourcing_cases source_lock
            CROSS JOIN LATERAL sourcing_case_facts_at(source_lock.sourcing_case_id) source_case
            JOIN LATERAL (
@@ -4126,7 +4129,7 @@ export class SourcingService {
         actorKey: actor.actorId,
         key: idempotencyKey,
         requestHash: requestHash(scope, {
-          sourcingCaseId,result: input.result,differenceFields,suppliedReason,
+          sourcingCaseId,result: input.result,differenceFields,suppliedReason,expectedContractDocumentId:input.expectedContractDocumentId,
         }),
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       }, async () => {
@@ -4201,6 +4204,13 @@ export class SourcingService {
         );
         const source = current.rows[0];
         if (!source) return fail("报价选厂询价或当前选厂决定不存在", 404, "NOT_FOUND");
+        const documentId=(await client.query<{id:string}>(`SELECT sourcing_contract_document_id AS id
+          FROM sourcing_contract_documents WHERE sourcing_case_id=$1 ORDER BY contract_version DESC LIMIT 1`,[sourcingCaseId])).rows[0]?.id;
+        const hasScheduleVersion=input.expectedContractDocumentId===undefined && (await client.query(`SELECT 1
+          FROM sourcing_contract_schedule_changes WHERE sourcing_case_id=$1 AND status='published' LIMIT 1`,[sourcingCaseId])).rowCount;
+        if (input.expectedContractDocumentId!==undefined ? input.expectedContractDocumentId!==documentId : hasScheduleVersion) {
+          fail("合同已更新，请刷新后重新核对",409,"INVALID_STATE_TRANSITION");
+        }
         if (source.status !== "pending_finance_reconciliation") {
           fail("该订单当前不在财务核对阶段", 409, "INVALID_STATE_TRANSITION");
         }
@@ -4249,6 +4259,7 @@ export class SourcingService {
           entityId: sourcingCaseId,
           before: { status: "pending_finance_reconciliation", decisionId: source.sourcing_decision_id },
           after: {
+            contractDocumentId:source.sourcing_contract_document_id,
             status: difference ? "pending_exception_verification" : "closed",
             reconciliationId,reconciliationVersion,result: difference ? "difference" : "match",
             differenceFields,

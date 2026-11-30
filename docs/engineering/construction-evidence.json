@@ -1,197 +1,188 @@
 {
   "version": 1,
-  "risk": "full",
-  "base": "b3113e5c55b2b3bcbb79b53be8382161b9414688",
-  "sourceFingerprint": "b8399b1ae34c4deed432b3f71b8560c68348defd675c14d616162a8f3927ea8c",
+  "base": "7368387ccedfcef488534308649b9eee58ccafac",
+  "sourceFingerprint": "4c558a35af1dcdbc13bde2abf53cf754e8ac50f51e6300479e0bcfa3720aafd3",
   "rules": [
     {
-      "rule": "三个原有入口使用同一正式款号比较，同单不同明细即使不同颜色也不接受重复，代用号仍按原规则。",
-      "source": "用户《main 分支｜外发订单款号防重施工方案》第二节、第三节 3.1。",
+      "rule": "生产管理原入口仅改两日期，冻结内容和 PDF 按正式版本原子生效",
+      "source": "Eric 已批准《DX_main_生产管理修改交货日期_施工方案.md》v2，Library file_00000000d93081fbb86248a4ea0a5656，全文 73 行。",
       "writes": [
-        "packages/contracts/src/sourcing-style-identity.ts",
+        "apps/api/src/sourcing/sourcing-contract-schedule.ts",
+        "apps/api/src/sourcing/sourcing-contract-service.ts",
+        "apps/api/src/sourcing/sourcing-routes.ts",
+        "apps/api/migrations/0236_sourcing_contract_schedule_dates.sql",
+        "apps/api/src/platform/migration-manifest.json",
+        "scripts/deploy/main-maintenance-plans.json",
         "packages/contracts/src/sourcing.ts",
-        "apps/web/src/sourcing-submit-validation.ts",
-        "apps/web/src/sourcing-workspace-page.tsx",
-        "tests/unit/sourcing-style-identity.test.ts"
+        "tests/integration/sourcing-pr03-postgres.test.ts"
       ],
       "reads": [
-        "apps/api/src/sourcing/sourcing-routes.ts",
-        "apps/web/src/submission-feedback.tsx",
-        "packages/contracts/src/index.ts"
+        "apps/api/src/sourcing/sourcing-contract-pdf.ts",
+        "apps/api/src/tools/attachments.ts",
+        "apps/api/src/tools/routes.ts"
       ],
       "oldTests": [
-        "tests/unit/sourcing-style-identity.test.ts",
-        "tests/unit/sourcing-submit-validation.test.ts",
-        "tests/unit/sourcing-pr03-contract.test.ts",
-        "tests/integration/sourcing-routes.test.ts"
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/integration/sourcing-routes.test.ts",
+        "tests/unit/root-contract-content.test.ts",
+        "tests/unit/main-maintenance-plan.test.ts"
       ],
-      "newTests": [
-        "tests/unit/sourcing-style-identity.test.ts"
-      ],
-      "initialization": "保留创建和退回共用表单、草稿恢复和合同位置原审批后改号表单；编辑种子以真实正式字段载入。",
-      "dateAndPermission": "原日期区间、付款、页面权限和提交入口继续按既有逻辑；去空白和 ASCII 小写仅用于比较。",
-      "expectation": "重复立即显示指定行号，创建和退回提交及改号保存拦截；草稿保存仍可用。不同连字符与前导零仍有不同身份，同色旧混合防重继续。",
+      "initialization": "追加 0236 和 main 精确维护计划，无历史回填。原合同继续下载，待处理合同不进正式列表。",
+      "dateAndPermission": "锁内验有权生产管理、实际当版合同、同厂、日期组合与有效尝试。旧版财务、Root 及原审批条件保留。",
+      "expectation": "真实 PDF 与冻结内容仅改日期、编号和版本；保留旧原件、签回、独立截止、原实际裁床和派单；失败、取消与重复不发布两版。",
       "checks": [
-        "contracts-and-ui",
-        "static",
-        "browser"
+        "schedule-runtime",
+        "schedule-contract",
+        "schedule-static"
       ]
     },
     {
-      "rule": "事务内拒绝同单重复；跨订单仍提示并要求原分批确认，原角色、合同和版本证据保留。",
-      "source": "用户《main 分支｜外发订单款号防重施工方案》3.2。",
+      "rule": "财务一致及差异按核对页面的合同版本办理",
+      "source": "Eric 已批准《DX_main_生产管理修改交货日期_施工方案.md》v2，Library file_00000000d93081fbb86248a4ea0a5656，全文 73 行。",
       "writes": [
+        "apps/api/src/sourcing/sourcing-service.ts",
+        "apps/web/src/sourcing-workspace-page.tsx",
+        "apps/web/src/sourcing-finance-difference-dialog.tsx",
+        "tests/fixtures/contract-transfer-delivery.tsx",
+        "tests/acceptance/contract-schedule-native-browser.mjs",
+        "tests/integration/sourcing-pr03-postgres.test.ts"
+      ],
+      "reads": [
+        "apps/api/src/sourcing/sourcing-routes.ts",
+        "apps/api/src/sourcing/sourcing-contract-schedule.ts",
+        "apps/api/src/sourcing/sourcing-contract-return-service.ts"
+      ],
+      "oldTests": [
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/integration/sourcing-routes.test.ts",
+        "tests/acceptance/contract-transfer-delivery-browser.mjs",
+        "tests/unit/responsibility-queue-refresh.test.ts"
+      ],
+      "initialization": "真实浏览器原外发页面和财务页面，停在原 PDF 已保存、未发布窗口。历史记录不迁移，旧请求只在未受影响单兼容。",
+      "dateAndPermission": "原权限不扩张，旧页面一致/差异绑定真实展示文档，差异弹窗捕获自己的文档 ID；只读岗位既无按钮也不得写。",
+      "expectation": "财务先提交或改期先撤销仍保旧版，新版先提交旧页面两种核对均 409，刷新重核只写当前版。请求未到达和已提交丢响应均从原页面用同请求体、同幂等键重放。处理中手动读回并开放撤销，正常 POST 完成仍自动读回同版，不增加定时轮询。",
+      "checks": [
+        "schedule-runtime",
+        "schedule-contract",
+        "schedule-legacy-ui",
+        "schedule-static"
+      ]
+    },
+    {
+      "rule": "改期只换新的待回签版本和原日期消费者，后续正常流程继承而不重写实绩",
+      "source": "Eric 已批准《DX_main_生产管理修改交货日期_施工方案.md》v2，Library file_00000000d93081fbb86248a4ea0a5656，全文 73 行。",
+      "writes": [
+        "apps/api/src/sourcing/sourcing-contract-return-service.ts",
+        "apps/api/src/sourcing/sourcing-transfer-contract-todos.ts",
+        "apps/api/src/sourcing/sourcing-contract-content.ts",
+        "apps/web/src/my-todos-page.tsx",
+        "packages/contracts/src/todo-presentation.ts",
+        "packages/contracts/src/todos.ts",
         "apps/api/src/sourcing/sourcing-service.ts",
         "tests/integration/sourcing-pr03-postgres.test.ts"
       ],
       "reads": [
-        "apps/api/src/sourcing/sourcing-routes.ts",
-        "apps/api/src/tools/repositories.ts",
-        "apps/api/src/sourcing/sourcing-contract-service.ts"
+        "apps/api/src/cutting/cutting-source-service.ts",
+        "apps/api/src/sourcing/sourcing-production-service.ts",
+        "apps/api/src/sourcing/production-dashboard-service.ts",
+        "apps/api/src/sourcing/sourcing-contract-management-service.ts"
       ],
       "oldTests": [
         "tests/integration/sourcing-pr03-postgres.test.ts",
-        "tests/integration/sourcing-routes.test.ts"
+        "tests/integration/sourcing-price-routes.test.ts",
+        "tests/integration/sourcing-factory-change-routes.test.ts",
+        "tests/integration/sourcing-dispatch-routes.test.ts",
+        "tests/acceptance/contract-transfer-delivery-browser.mjs"
       ],
-      "newTests": [
-        "tests/integration/sourcing-pr03-postgres.test.ts"
-      ],
-      "initialization": "沿用原订单事务锁、已授权操作事件、按款号排序的锁和请求幂等，不回填历史。",
-      "dateAndPermission": "按当前可修改角色、实际快照及版本执行写入，保持原交期、数量、合同图和价格。",
-      "expectation": "三路径重复即使带确认标识也拒绝，跨单确认仍可保存并审计，修正后可继续。退回后的新增款色可按当前范围改号。",
+      "initialization": "沿用真实合同下载、原回签角色和有效交货日期函数，按生效时点区分历史。原合成测试使用实际存储内容。",
+      "dateAndPermission": "当前版回签只接受当前文件、原跟单及第二跟单范围；实际开裁和已派单不改，转厂用当前有效发裁片日期判定。",
+      "expectation": "旧回签和 PDF 可继续读取，新版待办只有本版回传办理；原列表、裁床、生产与合同同版，改款、资料、改价、转厂保留新日期。Root 原恢复入口核当前正式文档所属的已纳入审批，不拿逻辑改期周期当审批 ID。",
       "checks": [
-        "sourcing-postgres",
-        "contracts-and-ui"
-      ]
-    },
-    {
-      "rule": "0235 仅限制新增明细、改号和退回后提交，对原生数据库写入补齐同单正式号防重。",
-      "source": "用户《main 分支｜外发订单款号防重施工方案》3.3 及 AGENTS.md 主分支维护契约。",
-      "writes": [
-        "apps/api/migrations/0235_sourcing_formal_style_uniqueness.sql",
-        "apps/api/src/platform/migration-manifest.json",
-        "scripts/deploy/main-maintenance-plans.json"
-      ],
-      "reads": [
-        "apps/api/migrations/0196_sourcing_style_duplicate_guards.sql",
-        "apps/api/migrations/0206_sourcing_merchandiser_corrections.sql",
-        "scripts/deploy/check-main-maintenance-plan.mjs"
-      ],
-      "oldTests": [
-        "tests/integration/sourcing-pr03-postgres.test.ts",
-        "tests/unit/current-migration-manifest-checksum.test.ts",
-        "tests/unit/main-maintenance-plan.test.ts"
-      ],
-      "newTests": [
-        "tests/integration/sourcing-pr03-postgres.test.ts"
-      ],
-      "initialization": "追加原触发器逻辑和退回明细防重，保持旧迁移文件，登记精确哈希和候选维护计划。",
-      "dateAndPermission": "原订单行锁与授权审计校验保留。维护计划要求原函数所有权及新触发器权限；现场安装和升级由部署方另行核。",
-      "expectation": "在完整旧版本库留下异色同号历史，应用 0235 后原行和批准快照不变，可追加修订。直接写三张表按新规则拒绝，修订按当前有效明细和颜色检查。",
-      "checks": [
-        "sourcing-postgres",
-        "historical-upgrade",
-        "contracts-and-ui"
+        "schedule-runtime",
+        "schedule-contract",
+        "schedule-legacy-ui",
+        "schedule-static"
       ]
     }
   ],
   "checks": [
     {
-      "id": "contracts-and-ui",
-      "command": "node node_modules/vitest/vitest.mjs run tests/unit/sourcing- tests/integration/sourcing-routes.test.ts tests/unit/current-migration-manifest-checksum.test.ts tests/unit/main-maintenance-plan.test.ts --reporter=default --reporter=json --outputFile=/tmp/dx-sourcing-formal-evidence/unit.json",
-      "context": "Node 22, repository default Vitest config. Existing sourcing frontend, route, assertion and maintenance coverage alongside request schema regressions.",
-      "testedHead": "b3113e5c55b2b3bcbb79b53be8382161b9414688",
-      "sourceFingerprint": "b8399b1ae34c4deed432b3f71b8560c68348defd675c14d616162a8f3927ea8c",
-      "startedAt": "2026-11-24T13:24:24Z",
-      "endedAt": "2026-11-24T13:24:46Z",
+      "id": "schedule-runtime",
+      "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "log": "/tmp/dx-sourcing-formal-evidence/unit.log",
-      "logSha256": "3bdbbe78e04bf9b3d9256ac3697afac0dbde6594a58f45de71e547a86210a921",
-      "kind": "tests",
-      "passed": 385,
+      "testedHead": "d197fef84ed4288269acc50e36996b56d7c71d5e",
+      "sourceFingerprint": "4c558a35af1dcdbc13bde2abf53cf754e8ac50f51e6300479e0bcfa3720aafd3",
+      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/sourcing-pr03-postgres.test.ts --reporter=default --reporter=json --outputFile.json=/workspace/scratch/main-sourcing-schedule-evidence/runtime.json",
+      "context": "Node 22.22.2 / npm 10.9.9，隔离 PostgreSQL 16.14 原执行设施及完整迁移 ledger，canonical vitest.business-chain 配置。已有 Chromium 141 从原外发及财务页面，经真实 Fastify、原权限和 PostgreSQL；用合成账户及隔离对象存储，非现场验收。",
+      "startedAt": "2026-11-30T02:30:21Z",
+      "endedAt": "2026-11-30T02:32:09Z",
+      "log": "/workspace/scratch/main-sourcing-schedule-evidence/runtime.log",
+      "logSha256": "cebecf04e60926dcf72e91a2956263e53454965494741d6410854a4903ceb27e",
+      "cwd": "/workspace/scratch/main-sourcing-schedule",
+      "passed": 98,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "28fd1bbc45ec467f1df558c38f626881c04e6be72d1d33cc08950e2f4425195a"
+          "sha256": "7a3ff3415f3fecbc54fa7b10ad3456a4a94af69bece77069b10e16e311c861b6"
         }
       ]
     },
     {
-      "id": "sourcing-postgres",
-      "command": "node /tmp/dx-sourcing-formal-evidence/run-pg.mjs",
-      "context": "Main canonical business-chain Vitest config with the guarded loopback PostgreSQL 16.14 test database, application role from the CI setup, operation roles and real SQL guards. Owned schema cleanup passed.",
-      "testedHead": "b3113e5c55b2b3bcbb79b53be8382161b9414688",
-      "sourceFingerprint": "b8399b1ae34c4deed432b3f71b8560c68348defd675c14d616162a8f3927ea8c",
-      "startedAt": "2026-11-24T13:24:24Z",
-      "endedAt": "2026-11-24T13:25:09Z",
+      "id": "schedule-contract",
+      "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "log": "/tmp/dx-sourcing-formal-evidence/postgres.log",
-      "logSha256": "4b12153282b130db33e561ea57c5ff1e2483356c2188b19049aa9fb7f5bcc234",
-      "kind": "tests",
-      "passed": 92,
+      "testedHead": "d197fef84ed4288269acc50e36996b56d7c71d5e",
+      "sourceFingerprint": "4c558a35af1dcdbc13bde2abf53cf754e8ac50f51e6300479e0bcfa3720aafd3",
+      "command": "npx vitest run tests/integration/sourcing-routes.test.ts tests/integration/sourcing-price-routes.test.ts tests/integration/sourcing-factory-change-routes.test.ts tests/integration/sourcing-dispatch-routes.test.ts tests/unit/root-contract-content.test.ts tests/unit/main-maintenance-plan.test.ts tests/unit/responsibility-queue-refresh.test.ts --reporter=default --reporter=json --outputFile.json=/workspace/scratch/main-sourcing-schedule-evidence/contract.json",
+      "context": "Node 22.22.2 默认 vitest 配置，原 sourcing、转厂、调价、派单 routes，合同冻结内容、实际 main 维护计划和现有网页手动刷新策略回归。",
+      "startedAt": "2026-11-30T02:30:21Z",
+      "endedAt": "2026-11-30T02:30:45Z",
+      "log": "/workspace/scratch/main-sourcing-schedule-evidence/contract.log",
+      "logSha256": "cdbc3fdb2fe4848d07292293fcdad5669312e64448faa3947161894ccf527c05",
+      "cwd": "/workspace/scratch/main-sourcing-schedule",
+      "passed": 176,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "e0d888fd6b3881c764d021f523befa0f345d64fa22f447f9cc8b778c89c19fb3"
+          "sha256": "729ea24395f8e25b89b7638d4fa8a9c7e37c5a911937e6765a7e349aedb10afa"
         }
       ]
     },
     {
-      "id": "historical-upgrade",
-      "command": "node /tmp/dx-sourcing-formal-evidence/run-upgrade.mjs sourcing-formal-upgrade-local",
-      "context": "Detached exact production base with baseline service and complete 0234 manifest, then actual 0235 SQL from candidate in an isolated owned schema; selected one upgrade probe, all other cases intentionally excluded.",
-      "testedHead": "b3113e5c55b2b3bcbb79b53be8382161b9414688",
-      "sourceFingerprint": "b8399b1ae34c4deed432b3f71b8560c68348defd675c14d616162a8f3927ea8c",
-      "startedAt": "2026-11-24T13:26:04Z",
-      "endedAt": "2026-11-24T13:26:07Z",
+      "id": "schedule-static",
+      "kind": "command",
       "status": "passed",
       "exitCode": 0,
-      "log": "/tmp/dx-sourcing-formal-evidence/upgrade.log",
-      "logSha256": "af00f88bdb45bc351a879a6dba649181f55dc6929e23dabfaa14b669a5f66cde",
-      "kind": "tests",
-      "passed": 1,
-      "failed": 0,
-      "skipped": 91,
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "e19ff7ef2877110afa45db09452ad02b157877c25ab8f278a1977b43fdbab32c"
-        }
-      ]
+      "testedHead": "d197fef84ed4288269acc50e36996b56d7c71d5e",
+      "sourceFingerprint": "4c558a35af1dcdbc13bde2abf53cf754e8ac50f51e6300479e0bcfa3720aafd3",
+      "command": "bash -ec npm\\ run\\ typecheck\\;\\ npm\\ run\\ db:migrate:lint\\;\\ git\\ diff\\ --check\\;\\ git\\ ls-files\\ -m\\ -o\\ --exclude-standard\\ -z\\ \\|\\ xargs\\ -0\\ -r\\ npx\\ eslint\\ --max-warnings=0\\ --no-warn-ignored",
+      "context": "Node 22.22.2 与工作区锁定依赖。运行工作区 TypeScript、SQL 迁移清单、改动 diff 校验和 ESLint。",
+      "startedAt": "2026-11-30T02:30:21Z",
+      "endedAt": "2026-11-30T02:31:16Z",
+      "log": "/workspace/scratch/main-sourcing-schedule-evidence/static.log",
+      "logSha256": "0948cd37d0541bd3d0c79dd9af72831d58332d229c95697cd949f0186e905de9",
+      "cwd": "/workspace/scratch/main-sourcing-schedule"
     },
     {
-      "id": "static",
-      "command": "npm run typecheck && npm run lint && git diff --check && npm run build --workspace @dx-rework/web",
-      "context": "Node 22 with packages constructed from the main lock file. Ran all workspace typecheck, ESLint and production web build.",
-      "testedHead": "b3113e5c55b2b3bcbb79b53be8382161b9414688",
-      "sourceFingerprint": "b8399b1ae34c4deed432b3f71b8560c68348defd675c14d616162a8f3927ea8c",
-      "startedAt": "2026-11-24T13:24:24Z",
-      "endedAt": "2026-11-24T13:24:59Z",
+      "id": "schedule-legacy-ui",
+      "kind": "command",
       "status": "passed",
       "exitCode": 0,
-      "log": "/tmp/dx-sourcing-formal-evidence/static.log",
-      "logSha256": "6bd4c1eeb6810597dc5a5cc8da9974a9eb89cc6cbd939f97c7279952cebf137b",
-      "kind": "command"
-    },
-    {
-      "id": "browser",
-      "command": "NODE_ENV=production node /tmp/dx-sourcing-formal-evidence/browser.mjs",
-      "context": "Actual sourcing create, correction and approved style form components in isolated Chromium at 1165 x 747, with synthetic role and order responses. No site access or external write.",
-      "testedHead": "b3113e5c55b2b3bcbb79b53be8382161b9414688",
-      "sourceFingerprint": "b8399b1ae34c4deed432b3f71b8560c68348defd675c14d616162a8f3927ea8c",
-      "startedAt": "2026-11-24T13:26:30Z",
-      "endedAt": "2026-11-24T13:26:33Z",
-      "status": "passed",
-      "exitCode": 0,
-      "log": "/tmp/dx-sourcing-formal-evidence/browser.log",
-      "logSha256": "25a54cb0c89a9e312a6f8d4c3df6cdc90aefacdbac775cfd504d36203312eb69",
-      "kind": "command"
+      "testedHead": "d197fef84ed4288269acc50e36996b56d7c71d5e",
+      "sourceFingerprint": "4c558a35af1dcdbc13bde2abf53cf754e8ac50f51e6300479e0bcfa3720aafd3",
+      "command": "node tests/acceptance/contract-transfer-delivery-browser.mjs",
+      "context": "Node 22.22.2 和 Chromium 141，复用原外发合同转厂界面浏览器回归，旧套件使用测试 API fixture。",
+      "startedAt": "2026-11-30T02:30:21Z",
+      "endedAt": "2026-11-30T02:31:11Z",
+      "log": "/workspace/scratch/main-sourcing-schedule-evidence/legacy-ui.log",
+      "logSha256": "2ed06cf025344ba01577b412fc3b48b6fb9063dfe7d6cb43456b95c69dc93ea9",
+      "cwd": "/workspace/scratch/main-sourcing-schedule"
     }
   ]
 }

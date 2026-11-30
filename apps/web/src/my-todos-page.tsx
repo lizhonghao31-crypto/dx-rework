@@ -60,7 +60,8 @@ const taskLabel: Record<TodoResponse["route"]["routeName"], string> = {
 };
 
 const taskTitle = (todo: TodoResponse): string =>
-  todo.category === "sourcing_price_contract_return" ? "调价合同待签回"
+  todo.category === "sourcing_schedule_contract_return" ? "改期合同待签回"
+  : todo.category === "sourcing_price_contract_return" ? "调价合同待签回"
     : todo.category === "sourcing_price_owner_approve" ? "价格重新申请待审批"
     : todo.category === "sourcing_transfer_contract_return"
     ? "转厂合同待签回"
@@ -108,6 +109,7 @@ const categoryLabel = (todo: TodoResponse): string => {
     sourcing_management_decision: "生产管理调价选厂",
     sourcing_owner_approval: "老板最终审批",
     sourcing_contract_return: "回传合同",
+    sourcing_schedule_contract_return:"改期合同待签回",
     sourcing_price_contract_return:"调价合同待签回",
     sourcing_price_owner_approve:"价格重新申请待审批",
     sourcing_transfer_contract_return: "转厂合同待签回",
@@ -416,7 +418,7 @@ export function MyTodosPage() {
                       <span><small>当前节点</small>{categoryLabel(todo)}</span>
                       <span><small>{todo.entityType === "production_order" ? "风险持续" : "节点停留"}</small>{formatNodeDuration(todo.createdAt)}</span>
                       {todo.entityType === "production_order" ? <span><small>生产进度</small>{formatBusinessDecimal(todo.productionProgress ?? 0)}%</span> : ["sample", "pattern_room_order", "supplier_onboarding"].includes(todo.entityType) ? null : <span><small>相关金额</small>待核定</span>}
-                      <span><small>截止</small>{(todo.category === "sourcing_contract_return" || todo.category === "sourcing_transfer_contract_return" || todo.category === "sourcing_price_contract_return") ? "见订单回签状态" : formatDueAt(todo.dueAt)}</span>
+                      <span><small>截止</small>{(todo.category === "sourcing_contract_return" || todo.category === "sourcing_transfer_contract_return" || todo.category === "sourcing_price_contract_return" || todo.category === "sourcing_schedule_contract_return") ? "见订单回签状态" : formatDueAt(todo.dueAt)}</span>
                     </div>
                   </a>
                 )}
