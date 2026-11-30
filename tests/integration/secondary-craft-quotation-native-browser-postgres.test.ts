@@ -653,8 +653,11 @@ check('shows the original exact craft task alongside the authorized quote and lo
     const pending=await execution.read(clerk,sourceId);
     expect(pending.craftHandling?.find(item=>item.receiptTaskId===receipt.receiptTaskId)).toMatchObject({state:'handover',stepId:sample.stepId});
     await receiptPage.goto(`${h.base}/ui/digital-production?task=${receipt.receiptTaskId}`);
+    const receiveSample=receiptPage.getByRole('button',{name:'确认实际收到本道回样',exact:true});
+    await receiveSample.waitFor();
+    expect(await receiptPage.locator('select[name="action"] option[value="complete"]').count()).toBe(0);
     const [received]=await Promise.all([receiptPage.waitForResponse(response=>response.url().endsWith('/craft-samples/receive')&&response.request().method()==='POST'),
-     receiptPage.getByRole('button',{name:'确认实际收到本道回样',exact:true}).click()]);
+     receiveSample.click()]);
     expect(received.status(),await received.text()).toBe(200);
     expect(await received.json()).toMatchObject({stepId:sample.stepId,taskId:receipt.receiptTaskId});
     if(byRoot)expect((await db.query(`SELECT kind,actor_id FROM digital_development_route_facts WHERE task_id=$1
