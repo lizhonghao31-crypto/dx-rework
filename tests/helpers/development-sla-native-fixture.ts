@@ -41,7 +41,7 @@ export function acceptNativeCraftSample(execution:DevelopmentExecutionService,de
 
 /** Current enrollment, real migrated schema and original native execution/wage integration. */
 export async function exerciseDevelopmentSlaNative(db: Pool, todos: TodoProjectionService, root: TrustedActorContext, workerId: string, clock?:BusinessClock,
-  variants:readonly (readonly [DevelopmentDocument['craft'],DevelopmentDocument['washing']])[]=[["无", "免洗"], ["印花", "内洗"], ["绣花", "外洗"], ["印绣花", "内洗"]],options?:{fixedCraftSteps:CraftStepChoice[];automaticQuotation?:boolean;quotationAuthor?:TrustedActorContext;currentWorkbenchSheet?:boolean;publishedConsumption?:string;routeActualTime?(kind:string):DevelopmentOccurrence|undefined;onRouteComplete?(sourceId:string,kind:string,taskId:string):Promise<void>;submitRoute?(step:ObserveRoute):Promise<unknown>}) {
+  variants:readonly (readonly [DevelopmentDocument['craft'],DevelopmentDocument['washing']])[]=[["无", "免洗"], ["印花", "内洗"], ["绣花", "外洗"], ["印绣花", "内洗"]],options?:{fixedCraftSteps?:CraftStepChoice[];automaticQuotation?:boolean;quotationAuthor?:TrustedActorContext;currentWorkbenchSheet?:boolean;publishedConsumption?:string;routeActualTime?(kind:string):DevelopmentOccurrence|undefined;onRouteComplete?(sourceId:string,kind:string,taskId:string):Promise<void>;submitRoute?(step:ObserveRoute):Promise<unknown>}) {
   const created:Array<{sourceId:string;orderId:string}>=[];
   const native = new PatternRoomOrderService(db, todos, { ordersEnabled: true });
   const forms = new DigitalDevelopmentService(db, true, native), execution = new DevelopmentExecutionService(db, true, native);
@@ -51,6 +51,7 @@ export async function exerciseDevelopmentSlaNative(db: Pool, todos: TodoProjecti
   const worker = { ...root, actorId: workerId, actorRoles: ["pattern_room_worker"], authorizationCapability: "pattern_room:orders:complete", authorizationCapabilities: ["pattern_room:orders:complete", "pattern_room:orders:view", "digital_production:view"] };
   const price = (await db.query("SELECT price_id,version FROM pattern_room_prices WHERE kind='category' AND enabled ORDER BY price_id LIMIT 1")).rows[0];
   const quotationAuthor = options?.quotationAuthor;
+  const fixedCraftSteps=options?.fixedCraftSteps;
   const author = quotationAuthor ? { ...quotationAuthor, authorizationCapabilities: (await db.query<{capability:string}>(
     'SELECT DISTINCT c.capability FROM user_role_assignments a JOIN role_capabilities c USING(role_code) WHERE a.user_id=$1 AND a.revoked_at IS NULL',
     [quotationAuthor.actorId],
@@ -62,7 +63,7 @@ export async function exerciseDevelopmentSlaNative(db: Pool, todos: TodoProjecti
     const currentSheet=options?.currentWorkbenchSheet;
     const document = DevelopmentDocumentSchema.parse({ ...(options?.automaticQuotation?{quotationMode:'automatic_v1'}:{}),...(currentSheet?{workbenchSheet:numberedDevelopmentSheetFixture('TEST 工艺原发布资料')}:{}),documentFormatVersion: 2, sizeQuantities: [1], template: "上衣", quantity: 1, sampleSize: "M", orderDate: null, returnDate: null,
       unit: "cm", sizes: ["M"], measurements: [{ name: "胸围", values: ["50"] }], interlining: "", placketInterlining: "", sewingThread: "", buttonholeThread: "", stitchDensity: "", washingIroning: "", packaging: "", formalSizes: "", casualSizes: "",
-      mainLabel: false, mainLabelMethod: "", sizeLabel: false, careLabel: false, instructions: "", craft, washing,...(options?{craftSteps:options.fixedCraftSteps}:{}),
+      mainLabel: false, mainLabelMethod: "", sizeLabel: false, careLabel: false, instructions: "", craft, washing,...(fixedCraftSteps?{craftSteps:fixedCraftSteps}:{}),
       materials: [{ ...(options?.automaticQuotation?{pricingUnit:'米',unitPrice:'20'}:{}),materialId, category: "主布", label: "主布", name: "棉", supplier: "TEST", width: currentSheet?'150 cm':"", weight: "", composition: currentSheet?'棉 100%':"", consumption: "", color: "黑", specification: "TEST40支", quantity: "1", requiredThisRound: true, available: true, expectedDate: null }], files: [{ attachmentId: fileId, kind: "款图" }] });
     const draft = await forms.save(author, sourceId, { expectedVersion: 0, document }, randomUUID());
     const published = await forms.publish(author, sourceId, draft.version, randomUUID(), { categoryId: price.price_id, priceVersion: price.version });
@@ -96,13 +97,13 @@ export async function exerciseDevelopmentSlaNative(db: Pool, todos: TodoProjecti
       const position=await task('development_positioning'),technical=execution.technicalEvidenceService(),group=(await technical.read(root,sourceId)).artifacts.find(a=>a.status==='published')!;
       if(position.state!=='ready'){const candidates=(await db.query("SELECT a.user_id FROM user_role_assignments a JOIN app_users u ON u.id=a.user_id WHERE a.role_code='sample_designer' AND a.revoked_at IS NULL AND u.enabled ORDER BY a.user_id")).rows;const context=acceptanceBusinessContext();let designer:string|undefined;for(const candidate of candidates)if(!context||await context.acceptsActor(candidate.user_id)){designer=candidate.user_id;break;}if(!designer)throw Error("TEST fixture has no eligible original designer in this scene");await new DigitalProductionTaskService(db).reassign(root,position.taskId,designer,randomUUID());}
       await technical.completePosition(root,sourceId,{taskId:position.taskId,artifactSetId:group.artifactSetId,artifactVersion:group.version,attachmentIds:[await taskResult(db,execution,root,sourceId,position.taskId,'定位图')],note:'TEST本轮定位依据'},randomUUID());
-      const kinds=options?options.fixedCraftSteps.map(step=>step.craftKind==='embroidery'?'development_embroidery':'development_printing'):[craft === "印花" ? "development_printing" : craft === "绣花" ? "development_embroidery" : "development_print_embroidery"];
+      const kinds=fixedCraftSteps?fixedCraftSteps.map(step=>step.craftKind==='embroidery'?'development_embroidery':'development_printing'):[craft === "印花" ? "development_printing" : craft === "绣花" ? "development_embroidery" : "development_print_embroidery"];
       for(const [index,kind] of kinds.entries()){
-        if(options)expect(await task('development_craft_dispatch')).toMatchObject({slaHours:0.5});
+        if(fixedCraftSteps)expect(await task('development_craft_dispatch')).toMatchObject({slaHours:0.5});
         await route("development_craft_dispatch");
-        const special=options?.fixedCraftSteps[index]?.specialCraft;
-        expect(await task(kind)).toMatchObject({slaHours:special?special.definition.development.minutes!/60:options&&options.fixedCraftSteps.length===2&&options.fixedCraftSteps.every(step=>step.craftKind!=='special')?null:craft === "印绣花" ? 168 : 96});
-        await route(kind);if(options)expect(await task('development_craft_confirmation')).toMatchObject({slaHours:0.5});await route("development_craft_confirmation");
+        const special=fixedCraftSteps?.[index]?.specialCraft;
+        expect(await task(kind)).toMatchObject({slaHours:special?special.definition.development.minutes!/60:fixedCraftSteps?.length===2&&fixedCraftSteps.every(step=>step.craftKind!=='special')?null:craft === "印绣花" ? 168 : 96});
+        await route(kind);if(fixedCraftSteps)expect(await task('development_craft_confirmation')).toMatchObject({slaHours:0.5});await route("development_craft_confirmation");
       }
       const sewing=await task("development_sewing");
       expect(sewing.state).toBe("pending");
@@ -124,7 +125,9 @@ export async function exerciseDevelopmentSlaNative(db: Pool, todos: TodoProjecti
     if (washing !== "免洗") {
       expect(await task("development_pre_wash_check")).toMatchObject({ state: "ready", slaHours: 0.5 });
       await route("development_pre_wash_check");
-      await execution.sendWashing(root, sourceId, (await task("development_washing_dispatch")).taskId, "TEST实际送洗", randomUUID());
+      const dispatch=await task("development_washing_dispatch");
+      const submitOriginal=()=>execution.sendWashing(root,sourceId,dispatch.taskId,"TEST实际送洗",randomUUID());
+      await (options?.submitRoute?options.submitRoute({sourceId,kind:'development_washing_dispatch',task:dispatch,submitOriginal}):submitOriginal());
       expect(await task("development_washing")).toMatchObject({ state: "ready", slaHours:washing==='外洗'?72:24 });
       await route("development_washing");
     } else expect(await task("development_pre_wash_check")).toBeUndefined();
