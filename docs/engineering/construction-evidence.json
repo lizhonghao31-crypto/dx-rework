@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "43388a356967a74fcad269d1f1dffe95968be111",
-  "sourceFingerprint": "b3a7b9c9b2f86554ec328b7c738add1b63b544d2bc334f0edc5dd4048f0dd148",
+  "sourceFingerprint": "2be57f0c61fa74941fda925a8fec2001ffbcd1647a3346d71e2a6d66341e8adf",
   "rules": [
     {
       "rule": "板房复版仅重做纸样、裁板和车板，独立重做不被旧轮关闭",
@@ -31,9 +31,8 @@
       "dateAndPermission": "原客户评语、资料版、权限和任务时间继续核验；禁止改价或更换工艺等待。",
       "expectation": "两个实际业务顺序完成纸样、裁板、车板。走原同源第二轮发布时旧待办仍能办到实收，原工艺完成时点不被独立尝试覆盖。",
       "checks": [
-        "d2-latest-native",
-        "d2-latest-browser",
-        "d2-latest-receipts"
+        "d2-resume-native",
+        "d2-resume-browser"
       ]
     },
     {
@@ -74,11 +73,10 @@
       ],
       "initialization": "数据库只增加窄范围任务种类和原记录事实约束；老合并路线无准确步骤时留原入口。",
       "dateAndPermission": "同订单、原任务、当次样、现有角色、回执及锁。设计师在原本单资料，提醒仅定位；实收不是设计通过。",
-      "expectation": "原角色 Chromium 交本道实样并读回，定向验证转交和实收；旧链接不能用其它工艺或报价代替。",
+      "expectation": "原角色 Chromium 交本道实样并读回。正常首道样板退回后，只在同一道替换样实收时继续到原定下一站；原作废确认不补写成功。独立重做和旧轮不重新派原后继。",
       "checks": [
-        "d2-latest-native",
-        "d2-latest-browser",
-        "d2-latest-receipts"
+        "d2-resume-native",
+        "d2-resume-browser"
       ]
     },
     {
@@ -114,9 +112,8 @@
       "dateAndPermission": "沿用原角色、有效批准、范围、工厂和尝试版本。重读报价不覆写已传照片、备注或其它工序。",
       "expectation": "已验原价、重报、审批后沿已有原详情完成、局部退回并保留另一道；不发布历史。",
       "checks": [
-        "d2-latest-native",
-        "d2-latest-browser",
-        "d2-latest-receipts"
+        "d2-resume-native",
+        "d2-resume-browser"
       ]
     },
     {
@@ -147,110 +144,57 @@
       "dateAndPermission": "保持已确认价和旧授权，真实发布目标不改；未冻结最终 Head/Base，不请求正式 Full。",
       "expectation": "当前两条上游同下游在原 Chromium / PostgreSQL 交界定向运行，现场及最终合并检查未声称完成。",
       "checks": [
-        "d2-latest-native",
-        "d2-latest-browser",
-        "d2-latest-receipts"
+        "d2-resume-native",
+        "d2-resume-browser"
       ]
     }
   ],
   "checks": [
     {
-      "id": "d2-latest-native",
+      "id": "d2-resume-native",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "0876db3cd90cbd76b86781d32d98e4c9fd03d154",
-      "sourceFingerprint": "c88b938c53234413b850f860f1bb85b8a8e09a34ce109f30609f397adedbba39",
-      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/special-craft-native-postgres.test.ts --reporter=default --reporter=json --outputFile=/workspace/scratch/secondary-craft-d2-evidence/latest-native.vitest.json",
+      "testedHead": "5ef78ff391fff6d8feee13ee69b3f52637a9773d",
+      "sourceFingerprint": "2be57f0c61fa74941fda925a8fec2001ffbcd1647a3346d71e2a6d66341e8adf",
+      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/special-craft-native-postgres.test.ts --reporter=default --reporter=json --outputFile=/workspace/scratch/secondary-craft-d2-evidence/resume-native.vitest.json",
       "cwd": "/workspace/scratch/secondary-craft-d2-stack",
       "context": "Node 22.22.2 与仓库既有隔离 PostgreSQL、真实原角色 Chromium，不访问现场。独立发布前按真实合入基线复核。",
-      "startedAt": "2026-11-30T06:30:23Z",
-      "endedAt": "2026-11-30T06:33:07Z",
-      "log": "/workspace/scratch/secondary-craft-d2-evidence/latest-native.log",
-      "logSha256": "fc1923f7d3b43f9a7f266086eb78213838841137c2832c332b389c92cd7b655d",
+      "startedAt": "2026-11-30T06:41:23Z",
+      "endedAt": "2026-11-30T06:43:42Z",
+      "log": "/workspace/scratch/secondary-craft-d2-evidence/resume-native.log",
+      "logSha256": "b9086c4ab5ca7f20a15083c72027f4017bd05affe170a8ef261f730a878086ed",
       "passed": 7,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "5e6a83c479e0cde92f60cf7bdc2087271f7b433600167936e29ce8f482a3c0ca"
+          "sha256": "a277351bfa6517d4b44f32a0b7ac0ae2a5e0beaad4d558426998da03a81ff932"
         }
-      ],
-      "inputPaths": [
-        "apps",
-        "packages",
-        "scripts",
-        "tests/helpers",
-        "tests/acceptance",
-        "tests/fixtures",
-        "tests/integration/special-craft-native-postgres.test.ts",
-        ".node-version",
-        "package.json",
-        "package-lock.json",
-        "vitest.business-chain.config.ts"
-      ],
-      "inputFingerprint": "7ddef2ce3edb177930a68b6d21e4c44f9c6c679df8571409fdd1de938dbff559"
+      ]
     },
     {
-      "id": "d2-latest-browser",
+      "id": "d2-resume-browser",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "0876db3cd90cbd76b86781d32d98e4c9fd03d154",
-      "sourceFingerprint": "c88b938c53234413b850f860f1bb85b8a8e09a34ce109f30609f397adedbba39",
-      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts -t shows the original exact craft task|keeps an approved external wash quote --reporter=default --reporter=json --outputFile=/workspace/scratch/secondary-craft-d2-evidence/latest-browser.vitest.json",
+      "testedHead": "5ef78ff391fff6d8feee13ee69b3f52637a9773d",
+      "sourceFingerprint": "2be57f0c61fa74941fda925a8fec2001ffbcd1647a3346d71e2a6d66341e8adf",
+      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t shows the original exact craft task|keeps an approved external wash quote|submits current revision inputs|Acceptance R3 opens the original comment --reporter=default --reporter=json --outputFile=/workspace/scratch/secondary-craft-d2-evidence/resume-browser.vitest.json",
       "cwd": "/workspace/scratch/secondary-craft-d2-stack",
       "context": "Node 22.22.2 与仓库既有隔离 PostgreSQL、真实原角色 Chromium，不访问现场。独立发布前按真实合入基线复核。",
-      "startedAt": "2026-11-30T06:30:23Z",
-      "endedAt": "2026-11-30T06:32:54Z",
-      "log": "/workspace/scratch/secondary-craft-d2-evidence/latest-browser.log",
-      "logSha256": "c161f2c54e23e08a3abe6159f643b293a8bb22e476659ffc0de3f9f29c5666d1",
-      "passed": 2,
+      "startedAt": "2026-11-30T06:42:21Z",
+      "endedAt": "2026-11-30T06:44:41Z",
+      "log": "/workspace/scratch/secondary-craft-d2-evidence/resume-browser.log",
+      "logSha256": "e6c222a6b05934a1e20bd9c0933e756ce4df241b9a6b884e93c6d2ede36108a0",
+      "passed": 4,
       "failed": 0,
-      "skipped": 2,
+      "skipped": 34,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "e02787124efe050a1894107cfb2301d9fee011cf29968e64e1a6585e630eff1e"
-        }
-      ],
-      "inputPaths": [
-        "apps",
-        "packages",
-        "scripts",
-        "tests/helpers",
-        "tests/acceptance",
-        "tests/fixtures",
-        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
-        ".node-version",
-        "package.json",
-        "package-lock.json",
-        "vitest.business-chain.config.ts"
-      ],
-      "inputFingerprint": "c7292aeb982adfb276a61e746b53bef744db4d934d1a6888de34524675d12b32"
-    },
-    {
-      "id": "d2-latest-receipts",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "5e724ed936d5520e1bbce46c3f6d123a73f298ce",
-      "sourceFingerprint": "b3a7b9c9b2f86554ec328b7c738add1b63b544d2bc334f0edc5dd4048f0dd148",
-      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t submits current revision inputs|Acceptance R3 opens the original comment --reporter=default --reporter=json --outputFile=/workspace/scratch/secondary-craft-d2-evidence/latest-receipts.vitest.json",
-      "cwd": "/workspace/scratch/secondary-craft-d2-stack",
-      "context": "Node 22.22.2 与仓库既有隔离 PostgreSQL、真实原角色 Chromium，不访问现场。独立发布前按真实合入基线复核。",
-      "startedAt": "2026-11-30T06:32:00Z",
-      "endedAt": "2026-11-30T06:33:15Z",
-      "log": "/workspace/scratch/secondary-craft-d2-evidence/latest-receipts.log",
-      "logSha256": "912c6f34d150de5e19be224938ee4d2ad5518261306df5747e7cd908c6a2e183",
-      "passed": 2,
-      "failed": 0,
-      "skipped": 32,
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "448d81583d7cc4568b7ba33cfe4bb3ed85f53896d2df597054c63eddd2a2a7d4"
+          "sha256": "0161de32b05e88641fbf261057dc48e4abca1f798f1195dab527c993720842a6"
         }
       ]
     }
