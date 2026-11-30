@@ -22,6 +22,22 @@ import type {DigitalTask} from '@dx-rework/contracts/digital-production-tasks';
 
 type ObserveRoute={sourceId:string;kind:string;task:DigitalTask;submitOriginal:()=>Promise<unknown>};
 
+/** Prepare an actual accepted sample for downstream fixtures, without
+ * shortcutting its design decision or physical clerk handover. */
+export function acceptNativeCraftSample(execution:DevelopmentExecutionService,designer:TrustedActorContext,clerk:TrustedActorContext){
+ return async({sourceId,kind,task,submitOriginal}:ObserveRoute)=>{
+  if(kind!=='development_craft_confirmation')return submitOriginal();
+  const state=await execution.read(designer,sourceId),sample=state.craftHandling?.find(item=>item.reviewTaskId===task.taskId);
+  expect(sample).toBeDefined();
+  const sent=await execution.confirmCraftSample(designer,sourceId,{taskId:task.taskId,stepId:sample!.stepId,sampleFactId:sample!.sampleFactId,
+   expectedDocumentVersion:state.sheet.version},randomUUID());
+  const pending=(await execution.read(clerk,sourceId)).craftHandling?.find(item=>item.receiptTaskId===sent.receiptTaskId)!;
+  await execution.receiveCraftReworkSample(clerk,sourceId,{taskId:sent.receiptTaskId,stepId:pending.stepId,sampleFactId:pending.sampleFactId,
+   handoverFactId:pending.handoverFactId!,note:'TEST 原岗位收到本道实物'},randomUUID());
+  return sent;
+ };
+}
+
 /** Current enrollment, real migrated schema and original native execution/wage integration. */
 export async function exerciseDevelopmentSlaNative(db: Pool, todos: TodoProjectionService, root: TrustedActorContext, workerId: string, clock?:BusinessClock,
   variants:readonly (readonly [DevelopmentDocument['craft'],DevelopmentDocument['washing']])[]=[["无", "免洗"], ["印花", "内洗"], ["绣花", "外洗"], ["印绣花", "内洗"]],options?:{fixedCraftSteps:CraftStepChoice[];automaticQuotation?:boolean;quotationAuthor?:TrustedActorContext;currentWorkbenchSheet?:boolean;publishedConsumption?:string;routeActualTime?(kind:string):DevelopmentOccurrence|undefined;onRouteComplete?(sourceId:string,kind:string,taskId:string):Promise<void>;submitRoute?(step:ObserveRoute):Promise<unknown>}) {

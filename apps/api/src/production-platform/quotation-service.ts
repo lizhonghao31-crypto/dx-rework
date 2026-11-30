@@ -121,10 +121,11 @@ export class DigitalQuotationService{
     const canLink=active&&context.sourceId&&target.scopeId===context.sourceId&&target.stage==='development'&&ref?.stage==='development'&&!result.historical;
     const rework=canLink?await secondaryCraftReworkExecutionStep(db,{sourceId:context.sourceId!,quoteId:quote.quote_id,rowId}):null;
     const executionStepId=rework?.stepId??(canLink?await secondaryCraftExecutionStep(db,{sourceId:context.sourceId!,round:target.round,sourceRef:ref.sourceRef,stepId:ref.craftRef?.stepId??null}):null);
+    const completionPriceBlocked=Boolean(rework?.awaitsWork&&!(await approvedSecondaryCraftRows(db,quote,false)).confirmed.has(rowId));
     await db.query('COMMIT');
     return {...result,...(!active?{canEdit:false,canDecide:false}:{}),display:{orderNumber:context.row.design_style_no??context.row.temporary_style_no??'',customerCode:context.customerCode,
      styleImage:snapshot?quotationStyleImage(snapshot.sourceId,snapshot.documentVersion,snapshot.document):null,positioning,craftFiles,...(executionStepId?{executionStepId}:{})
-      ,...(rework?{executionRound:rework.round,executionTaskId:rework.taskId}:{})}};
+      ,...(rework?{executionRound:rework.round,executionTaskId:rework.taskId,completionPriceBlocked}:{})}};
    }
    await db.query('COMMIT');
    return result;

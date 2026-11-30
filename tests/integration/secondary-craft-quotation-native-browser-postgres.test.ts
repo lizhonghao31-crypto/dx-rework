@@ -604,10 +604,14 @@ check('shows the original exact craft task alongside the authorized quote and lo
    await route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});
   });
   const photo=await sharp({create:{width:48,height:38,channels:3,background:'#957451'}}).png().toBuffer();
-  const completeCraft=async(taskId:string)=>{
+  const uploadCraftPhoto=async()=>{
    const side=maker.page.getByRole('region',{name:'完工提交',exact:true});
    await side.getByLabel('实际工艺回样照片 *',{exact:true}).setInputFiles({name:'TEST-native-craft.png',mimeType:'image/png',buffer:photo});
    await side.getByText('已上传，尚未保存引用',{exact:false}).waitFor();
+  };
+  const completeCraft=async(taskId:string,alreadyUploaded=false)=>{
+   const side=maker.page.getByRole('region',{name:'完工提交',exact:true});
+   if(!alreadyUploaded)await uploadCraftPhoto();
    await side.getByRole('textbox',{name:'办理备注',exact:true}).fill('TEST 师傅同页上传实样并完成本道');
    const [done]=await Promise.all([maker.page.waitForResponse(response=>response.url().endsWith('/execution/route')&&response.request().method()==='POST'),
     side.getByRole('button',{name:'完成并交出',exact:true}).click()]);
@@ -624,7 +628,7 @@ check('shows the original exact craft task alongside the authorized quote and lo
   const timing={minutes:60,calendar:'continuous' as const,reminder:{enabled:false,percent:70}};
   const stone=await new SpecialCraftLibraryService(db).save(f.root,{id:null,expectedVersion:0,definition:{name:'TEST workspace stones',enabled:true,development:timing,bulk:timing}},key());
   let workChecks=0,designChecks=0;
-  await exerciseDevelopmentSlaNative(db,new TodoProjectionService(new TodoService(db)),f.root,worker.actorId,undefined,[['特殊工艺','免洗']],{
+  const [made]=await exerciseDevelopmentSlaNative(db,new TodoProjectionService(new TodoService(db)),f.root,worker.actorId,undefined,[['特殊工艺','免洗']],{
    fixedCraftSteps:[{craftKind:'printing',sequence:1},{craftKind:'special',sequence:2,specialCraft:stone}],automaticQuotation:true,quotationAuthor:designer,
    async submitRoute({sourceId,kind,task,submitOriginal}){
     const resource={kind:'source' as const,id:sourceId};
@@ -684,8 +688,46 @@ check('shows the original exact craft task alongside the authorized quote and lo
    },
   });
   expect([workChecks,designChecks]).toEqual([2,2]);
+  const sourceId=made!.sourceId,resource={kind:'source' as const,id:sourceId};
+  const sample=(await execution.read(designer,sourceId)).craftHandling!.find(item=>item.label===stone.definition.name)!;
+  const stoneRow=(await quotes.read(worker,resource)).rows.find(row=>row.name===stone.definition.name)!;
+  const designerAction=design.page.getByRole('region',{name:'当前待办理',exact:true}).locator(`#craft-sample-${sample.stepId}`);
+  await design.page.goto(`${h.base}/ui/digital-production?workspace=designer&section=workspace&development=${sourceId}`);
+  await designerAction.getByRole('button',{name:'发起工艺重做',exact:true}).click();
+  await designerAction.getByRole('textbox',{name:'本道需要重做的问题',exact:true}).fill('TEST 客户新增本道烫钻，需重新核价');
+  await designerAction.getByRole('radio',{name:'需要重新报价',exact:true}).check();
+  const [started]=await Promise.all([design.page.waitForResponse(r=>r.url().endsWith('/execution/craft-reworks')&&r.request().method()==='POST'),
+   designerAction.getByRole('button',{name:'确认本道重做',exact:true}).click()]);
+  expect(started.status(),await started.text()).toBe(200);
+  const attempt=await started.json();
+  await maker.page.goto(`${h.base}/ui/secondary-craft-quotation?kind=source&id=${sourceId}&craft=${stoneRow.rowId}`);
+  const side=maker.page.getByRole('region',{name:'完工提交',exact:true}),finish=side.getByRole('button',{name:'完成并交出',exact:true});
+  await side.getByRole('button',{name:'重新核对批准价',exact:true}).waitFor();
+  expect(await finish.isDisabled()).toBe(true);
+  await uploadCraftPhoto();
+  await side.getByRole('textbox',{name:'办理备注',exact:true}).fill('TEST 已填描述，不因另一个岗位批准而丢掉');
+  await approveFixtureCraftPrice(quotes,worker,approver,resource,stoneRow.rowId,'4');
+  await side.getByRole('button',{name:'重新核对批准价',exact:true}).click();
+  await expect.poll(()=>finish.isEnabled()).toBe(true);
+  expect(await side.getByRole('textbox',{name:'办理备注',exact:true}).inputValue()).toBe('TEST 已填描述，不因另一个岗位批准而丢掉');
+  await side.getByText('已上传，尚未保存引用',{exact:false}).waitFor();
+  const completed=await completeCraft(attempt.taskId,true);
+  const exactReminder=todoDestination({routeName:'digital_development',entityId:sourceId,todoId:completed.reviewTaskId,craftReviewStepId:sample.stepId});
+  await design.page.goto(`${h.base}/ui/my-tasks`);
+  await design.page.locator(`a[href^="${exactReminder}"]`).click();
+  await designerAction.getByRole('button',{name:'退回重做',exact:true}).click();
+  await designerAction.getByRole('textbox',{name:'本道需要重做的问题',exact:true}).fill('TEST 这次实际回样有局部掉钻，原批准价不变');
+  const [returned]=await Promise.all([design.page.waitForResponse(r=>r.url().endsWith('/execution/craft-reworks')&&r.request().method()==='POST'),
+   designerAction.getByRole('button',{name:'确认本道重做',exact:true}).click()]);
+  expect(returned.status(),await returned.text()).toBe(200);
+  const next=await returned.json();expect(next.taskId).not.toBe(attempt.taskId);
+  const readBack=await execution.read(designer,sourceId);
+  expect(readBack.tasks.find(task=>task.taskId===completed.reviewTaskId)?.state).toBe('cancelled');
+  expect((await quotes.readSecondaryCraft(worker,resource,stoneRow.rowId)).draft?.unitPrice).toBe('4');
+  expect((await db.query('SELECT kind FROM digital_development_route_facts WHERE payload->>\'sampleFactId\'=$1 ORDER BY kind',[sample.sampleFactId])).rows)
+   .toEqual([{kind:'工艺文员实收'},{kind:'工艺转交文员'}]);
  }finally{configureTimelineAdoption(h.db,'legacy');await Promise.all(tabs.map(tab=>tab.close()));await h.writeEvidence();await h.dispose();}
-},120000);
+},150000);
 
 check('keeps the new commercial writes locked with the exact pre-R6 schema',async()=>{
  const h=await supplychainSettingsBrowser(url!,join(process.env.RUNNER_TEMP??tmpdir(),'r6-staged-'+key()),{

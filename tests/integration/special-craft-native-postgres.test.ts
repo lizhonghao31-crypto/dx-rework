@@ -18,7 +18,7 @@ import {beforeAll,afterAll,describe,it,expect} from 'vitest';
 import {businessAnchorFixture} from '../helpers/business-anchor-fixture.js';
 import {approveFixtureCraftPrice,bindFixtureCraftApprover,submitFixtureCraftPrice} from '../helpers/secondary-craft-approval-fixture.js';
 import {inheritedCraftPriceOrigin} from '../../apps/api/src/production-platform/quotation-assembly.js';
-import {exerciseDevelopmentSlaNative} from '../helpers/development-sla-native-fixture.js';
+import {acceptNativeCraftSample,exerciseDevelopmentSlaNative} from '../helpers/development-sla-native-fixture.js';
 import {taskResult} from '../helpers/development-task-result-fixture.js';
 import {publishedTechnicalFixture} from '../helpers/development-technical-fixture.js';
 import {SpecialCraftLibraryService} from '../../apps/api/src/production-platform/special-craft-library.js';
@@ -36,6 +36,27 @@ import {TodoProjectionService} from '../../apps/api/src/todos/projection-service
 import {TodoService} from '../../apps/api/src/todos/service.js';
 import type {CraftStepChoice} from '@dx-rework/contracts/digital-craft';
 import type {TrustedActorContext} from '../../apps/api/src/tools/repositories.js';
+import type {DigitalTask} from '@dx-rework/contracts/digital-production-tasks';
+
+/** Existing cost and deadline checks now reach the same real prerequisite
+ * used by a newly published automatic order, not a synthetic receipt. */
+function originalCraftPrerequisites(f:Awaited<ReturnType<typeof businessAnchorFixture>>,prices:Readonly<Record<string,string>>={}){
+ const designer=f.people['sample-designer']!,worker=f.people['pattern-room-worker']!,clerk=f.people['development-clerk']!;
+ const execution=new DevelopmentExecutionService(f.db,true),quotes=new DigitalQuotationService(f.db,true);
+ const accept=acceptNativeCraftSample(execution,designer,clerk);
+ return async(step:{sourceId:string;kind:string;task:DigitalTask;submitOriginal:()=>Promise<unknown>})=>{
+  const {sourceId,kind,task}=step;
+  if(Object.keys(prices).length&&['development_printing','development_embroidery'].includes(kind)){
+   const resource={kind:'source' as const,id:sourceId},view=await quotes.read(worker,resource);
+   const matches=view.rows.filter(row=>prices[row.name]!==undefined&&(row.craftBasis?.stepId?row.craftBasis.stepId===task.stepRef:task.label.includes(row.name)));
+   expect(matches).toHaveLength(1);
+   const row=matches[0]!;
+   await approveFixtureCraftPrice(quotes,worker,await bindFixtureCraftApprover(f),resource,row.rowId,prices[row.name]!);
+  }
+  return accept(step);
+ };
+}
+
 const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATABASE_URL;
 (url?describe.sequential:describe.skip)('special crafts through original development commands',()=>{
  let f:Awaited<ReturnType<typeof businessAnchorFixture>>;
@@ -167,7 +188,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const saved=await library.save(f.root,{id:null,expectedVersion:0,definition:{name,enabled:true,development:{minutes:60*(index+1),calendar:'continuous',reminder:{enabled:true,percent:70}},bulk:{minutes:240*(index+1),calendar:'continuous',reminder:{enabled:false,percent:80}}}},randomUUID());
    steps.push({craftKind:'special',sequence:index+1,specialCraft:saved});
   }
-  const created=await exerciseDevelopmentSlaNative(f.db,new TodoProjectionService(new TodoService(f.db)),f.root,f.people['pattern-room-worker']!.actorId,undefined,[['特殊工艺','免洗']],{fixedCraftSteps:steps,automaticQuotation:true,quotationAuthor:f.people['sample-designer']!,publishedConsumption:'1.5',onRouteComplete:async(sourceId,kind)=>{
+  const created=await exerciseDevelopmentSlaNative(f.db,new TodoProjectionService(new TodoService(f.db)),f.root,f.people['pattern-room-worker']!.actorId,undefined,[['特殊工艺','免洗']],{fixedCraftSteps:steps,automaticQuotation:true,quotationAuthor:f.people['sample-designer']!,publishedConsumption:'1.5',
+   submitRoute:originalCraftPrerequisites(f,{'TEST 激光':'3','TEST 烫钻':'4'}),onRouteComplete:async(sourceId,kind)=>{
    if(kind!=='development_craft_dispatch')return;
    const pending=(await f.db.query("SELECT t.task_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1 AND a.task_kind='development_printing' AND t.state='ready'",[sourceId])).rows[0];
    const todos=await new DigitalProductionNotificationService(f.db).todos(f.people['pattern-room-worker']!);
@@ -327,11 +349,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const printing:CraftStepChoice={craftKind:'printing',sequence:1};
   const stones=await library.save(f.root,{id:null,expectedVersion:0,definition:{name:'TEST stones rework quote',enabled:true,development:standard,bulk:standard}},randomUUID());
   const worker=f.people['pattern-room-worker']!,designer=f.people['sample-designer']!,approver=await bindFixtureCraftApprover(f),routing=new TodoProjectionService(new TodoService(f.db));
-  const created=await exerciseDevelopmentSlaNative(f.db,routing,f.root,worker.actorId,undefined,[['特殊工艺','免洗']],{fixedCraftSteps:[printing,{craftKind:'special',sequence:2,specialCraft:stones}],automaticQuotation:true,quotationAuthor:designer,publishedConsumption:'1'});
+  const created=await exerciseDevelopmentSlaNative(f.db,routing,f.root,worker.actorId,undefined,[['特殊工艺','免洗']],{fixedCraftSteps:[printing,{craftKind:'special',sequence:2,specialCraft:stones}],automaticQuotation:true,quotationAuthor:designer,publishedConsumption:'1',
+   submitRoute:originalCraftPrerequisites(f,{'印花':'2','TEST stones rework quote':'3'})});
   const resource={kind:'source' as const,id:created[0]!.sourceId},quotes=new DigitalQuotationService(f.db,true);
   const view=await quotes.read(worker,resource),stonesRow=view.rows.find(row=>row.name==='TEST stones rework quote')!,printRow=view.rows.find(row=>row.name==='印花')!;
-  await approveFixtureCraftPrice(quotes,worker,approver,resource,stonesRow.rowId,'3');
-  await approveFixtureCraftPrice(quotes,worker,approver,resource,printRow.rowId,'2');
   const readQuote=async()=>(await f.db.query<AssembledQuotation>('SELECT * FROM digital_quotation_documents WHERE source_id=$1',[resource.id])).rows[0]!;
   const applied=async()=>(await approvedSecondaryCraftRows(f.db,await readQuote(),false)).confirmed;
   const original=(await applied()).get(stonesRow.rowId)!,printApproval=(await applied()).get(printRow.rowId)!;
@@ -378,11 +399,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  it('retains explicitly adopted craft completion when a real later round redoes only sewing',async()=>{
   const standard={minutes:60,calendar:'continuous' as const,reminder:{enabled:false,percent:70}},library=new SpecialCraftLibraryService(f.db),craft=await library.save(f.root,{id:null,expectedVersion:0,definition:{name:'TEST inherited special',enabled:true,development:standard,bulk:standard}},randomUUID());
   const worker=f.people['pattern-room-worker']!,designer=f.people['sample-designer']!,quotes=new DigitalQuotationService(f.db,true);
-  const created=await exerciseDevelopmentSlaNative(f.db,new TodoProjectionService(new TodoService(f.db)),f.root,worker.actorId,undefined,[['特殊工艺','免洗']],{fixedCraftSteps:[{craftKind:'embroidery',sequence:1},{craftKind:'special',sequence:2,specialCraft:craft}],automaticQuotation:true,quotationAuthor:designer,currentWorkbenchSheet:true}),sid=created[0]!.sourceId;
+  const created=await exerciseDevelopmentSlaNative(f.db,new TodoProjectionService(new TodoService(f.db)),f.root,worker.actorId,undefined,[['特殊工艺','免洗']],{fixedCraftSteps:[{craftKind:'embroidery',sequence:1},{craftKind:'special',sequence:2,specialCraft:craft}],automaticQuotation:true,quotationAuthor:designer,currentWorkbenchSheet:true,
+   submitRoute:originalCraftPrerequisites(f,{'绣花':'2','TEST inherited special':'5'})}),sid=created[0]!.sourceId;
   const resource={kind:'source' as const,id:sid},original=await quotes.read(worker,resource),row=original.rows.find(value=>value.name==='TEST inherited special')!;
-  const ink=original.rows.find(value=>value.name==='绣花')!,approver=await bindFixtureCraftApprover(f);
-  await approveFixtureCraftPrice(quotes,worker,approver,resource,row.rowId,'5');
-  await approveFixtureCraftPrice(quotes,worker,approver,resource,ink.rowId,'2');
+  const ink=original.rows.find(value=>value.name==='绣花')!;
   const previous=(await f.db.query<AssembledQuotation>('SELECT * FROM digital_quotation_documents WHERE source_id=$1',[sid])).rows[0]!;
   const decision=previous.price_sources[row.rowId]!.secondaryCraftDecisionId;
   expect(decision).toBeTruthy();
@@ -430,7 +450,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    steps.push({craftKind:'special',sequence:index+2,specialCraft:saved});
   }
   const quotes=new DigitalQuotationService(f.db,true),approver=await bindFixtureCraftApprover(f);let dispatches=0,printingId='';
-  await exerciseDevelopmentSlaNative(f.db,new TodoProjectionService(new TodoService(f.db)),f.root,worker.actorId,undefined,[['特殊工艺','免洗']],{fixedCraftSteps:steps,automaticQuotation:true,onRouteComplete:async(sourceId,kind)=>{
+  await exerciseDevelopmentSlaNative(f.db,new TodoProjectionService(new TodoService(f.db)),f.root,worker.actorId,undefined,[['特殊工艺','免洗']],{fixedCraftSteps:steps,automaticQuotation:true,
+   quotationAuthor:f.people['sample-designer']!,submitRoute:originalCraftPrerequisites(f),onRouteComplete:async(sourceId,kind)=>{
    if(kind!=='development_craft_dispatch')return;
    const resource={kind:'source' as const,id:sourceId};dispatches++;
    if(dispatches===1){

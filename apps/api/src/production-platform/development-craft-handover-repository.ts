@@ -41,11 +41,12 @@ export async function readCraftHandling(db:PoolClient,actor:TrustedActorContext,
  if(!design&&!clerk&&!maker)return [];
  const scope=new Map(tasks.filter(task=>task.sourceId===sourceId).map(task=>[task.taskId,task]));
  const {rows}=await db.query<{fact_id:string;work_task_id:string;step_id:string;kind:string;photo_ids:string[];
-  review_task_id:string|null;receipt_task_id:string|null;handover_id:string|null;recorded_at:Date;received:boolean;returned:boolean;
+  review_task_id:string|null;review_state:string|null;receipt_task_id:string|null;recipient_name:string|null;handover_id:string|null;recorded_at:Date;received:boolean;returned:boolean;
   rework_started:boolean;craft_label:string|null;live_attempt:boolean;restore_id:string|null;restore_version:number|null}>(`SELECT DISTINCT ON (p.step_id)
    f.fact_id,f.task_id AS work_task_id,p.step_id,w.node_key AS kind,
-   coalesce(f.payload->'attachmentIds','[]'::jsonb) AS photo_ids,review.task_id AS review_task_id,
-   handed.task_id AS receipt_task_id,handed.fact_id AS handover_id,coalesce(received.recorded_at,handed.recorded_at,f.recorded_at) AS recorded_at,
+   coalesce(f.payload->'attachmentIds','[]'::jsonb) AS photo_ids,review.task_id AS review_task_id,review.state AS review_state,
+   handed.task_id AS receipt_task_id,CASE WHEN handed.task_id IS NULL THEN review_person.display_name ELSE clerk_person.display_name END AS recipient_name,
+   handed.fact_id AS handover_id,coalesce(received.recorded_at,handed.recorded_at,f.recorded_at) AS recorded_at,
    received.fact_id IS NOT NULL AS received,returned.fact_id IS NOT NULL AS returned,
    EXISTS(SELECT 1 FROM digital_development_craft_reworks new_attempt WHERE new_attempt.source_id=f.source_id AND new_attempt.original_sample_fact_id=f.fact_id) AS rework_started,
    EXISTS(SELECT 1 FROM digital_development_craft_reworks attempt WHERE attempt.source_id=f.source_id AND attempt.rework_id=p.route_ref AND attempt.closed_at IS NULL) AS live_attempt,
@@ -53,13 +54,16 @@ export async function readCraftHandling(db:PoolClient,actor:TrustedActorContext,
    FROM digital_development_route_facts f JOIN digital_production_tasks w ON w.task_id=f.task_id AND w.state='completed'
    JOIN digital_timeline_task_positions p ON p.task_id=w.task_id AND p.phase='work' AND p.step_id IS NOT NULL
    JOIN digital_timeline_craft_steps c ON c.step_id=p.step_id AND c.source_id=f.source_id
-   LEFT JOIN LATERAL(SELECT t.task_id FROM digital_timeline_task_positions q JOIN digital_production_tasks t ON t.task_id=q.task_id
+   LEFT JOIN LATERAL(SELECT t.task_id,t.state,a.assignee_id FROM digital_timeline_task_positions q JOIN digital_production_tasks t ON t.task_id=q.task_id
     JOIN digital_production_task_access a ON a.task_id=t.task_id AND a.source_id=f.source_id
     WHERE q.route_ref=p.route_ref AND q.route_version=p.route_version AND q.route_position=p.route_position+1 AND q.step_id=p.step_id
       AND q.phase='confirmation' AND a.task_kind='development_craft_confirmation' AND t.state<>'cancelled' LIMIT 1) review ON true
    LEFT JOIN LATERAL(SELECT h.fact_id,h.task_id,h.recorded_at FROM digital_development_route_facts h
     WHERE h.source_id=f.source_id AND h.kind='工艺转交文员' AND h.payload->>'sampleFactId'=f.fact_id::text
       AND h.payload->>'stepId'=p.step_id::text LIMIT 1) handed ON true
+   LEFT JOIN app_users review_person ON review_person.id=review.assignee_id
+   LEFT JOIN digital_production_task_access clerk_access ON clerk_access.task_id=handed.task_id AND clerk_access.source_id=f.source_id
+   LEFT JOIN app_users clerk_person ON clerk_person.id=clerk_access.assignee_id
    LEFT JOIN digital_development_route_facts received ON received.task_id=handed.task_id AND received.source_id=f.source_id
       AND received.kind='工艺文员实收' AND received.payload->>'handoverFactId'=handed.fact_id::text
    LEFT JOIN digital_development_route_facts returned ON returned.task_id=handed.task_id AND returned.source_id=f.source_id
@@ -77,13 +81,15 @@ export async function readCraftHandling(db:PoolClient,actor:TrustedActorContext,
   const reviewOwner=Boolean(design&&review?.canExecute&&review.assigneeId===actor.actorId),
    clerkOwner=Boolean(clerk&&receipt?.canExecute&&receipt.assigneeId===actor.actorId);
   const returned=row.returned||row.rework_started,active=Boolean(row.handover_id&&!row.received&&!returned);
-  const reviewState=Boolean(!row.handover_id&&!returned&&review?.state==='ready');
-  const workOwner=Boolean(maker&&work?.canExecute&&work.assigneeId===actor.actorId);
+  const reviewState=Boolean(!row.handover_id&&!returned&&row.review_state==='ready');
+  // The maker can read the actual handoff for their already-authorized work.
+  // That does not make the designer's task executable or extend it to peers.
+  const workOwner=Boolean(maker&&work?.assigneeId===actor.actorId);
   if(!(ownerCanEdit||reviewOwner||clerkOwner||workOwner))return [];
   const state=row.received?'received':returned?'returned':active?'handover':reviewState?'review':'recorded';
   return [{stepId:row.step_id,sampleFactId:row.fact_id,label:row.craft_label??(row.kind==='development_embroidery'?'绣花':'印花'),
    workTaskId:row.work_task_id,reviewTaskId:row.review_task_id,handoverFactId:row.handover_id,receiptTaskId:row.receipt_task_id,
-   state,occurredAt:row.recorded_at.toISOString(),recipientName:(receipt?.assigneeName??review?.assigneeName)??null,
+   state,occurredAt:row.recorded_at.toISOString(),recipientName:row.recipient_name,
    photoIds:row.photo_ids,canConfirm:reviewOwner&&reviewState,canReturn:reviewOwner&&(reviewState||active),
    canStart:Boolean(design&&ownerCanEdit&&!returned&&!row.live_attempt&&review?.state==='completed'&&(row.received||!row.handover_id)),
    canReceive:clerkOwner&&active&&receipt?.state==='ready',

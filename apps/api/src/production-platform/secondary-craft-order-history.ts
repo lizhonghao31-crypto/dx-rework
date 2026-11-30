@@ -39,7 +39,8 @@ export async function secondaryCraftExecutionStep(db:Pick<PoolClient,'query'>,in
  * newest board round or another artisan doing a similarly named craft. */
 export async function secondaryCraftReworkExecutionStep(db:Pick<PoolClient,'query'>,scope:{sourceId:string;quoteId:string;rowId:string}){
  if(!(await db.query("SELECT to_regclass('digital_development_craft_reworks') IS NOT NULL AS ready")).rows[0]?.ready)return null;
- const saved=(await db.query<{taskId:string;stepId:string;round:number}>(`SELECT r.task_id AS "taskId",r.step_id AS "stepId",r.document_round AS round
+ const saved=(await db.query<{taskId:string;stepId:string;round:number;awaitsWork:boolean}>(`SELECT r.task_id AS "taskId",r.step_id AS "stepId",r.document_round AS round,
+  r.closed_at IS NULL AND t.state IN ('ready','pending','blocked') AS "awaitsWork"
   FROM digital_development_craft_reworks r JOIN digital_timeline_task_positions p ON p.task_id=r.task_id AND p.step_id=r.step_id AND p.phase='work'
   JOIN digital_production_tasks t ON t.task_id=r.task_id AND t.route_instance_id=r.rework_id AND t.state<>'cancelled'
   JOIN digital_production_task_access a ON a.task_id=t.task_id AND a.source_id=r.source_id

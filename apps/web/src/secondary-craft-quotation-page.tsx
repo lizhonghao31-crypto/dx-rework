@@ -137,6 +137,7 @@ function CraftDetail({resource,rowId,initialVersion,browse}:{resource:QuotationR
     ...(visible.display.executionTaskId?{taskId:visible.display.executionTaskId}:{})}:null);
  }},[visible,version]);
  const stable=visible??metadata;
+ const formBasis=read.value??(!version&&metadata&&!metadata.historical?metadata:null);
  const selectVersion=(next:string)=>{
   if(blocked||next===version||next&&!stable?.versions.includes(Number(next)))return;
   const address=new URL(location.href);
@@ -164,11 +165,13 @@ function CraftDetail({resource,rowId,initialVersion,browse}:{resource:QuotationR
    <section aria-label="报价" aria-busy={read.waiting}><h2>报价</h2>
     {read.waiting&&<p role="status">正在读取报价版本…</p>}
     {read.error&&<p role="alert">{read.error.message} <Button label="重试读取" onClick={read.retry}/></p>}
-    {read.value&&!read.waiting&&<CraftForm key={path+query} original={read.value} path={path} onBlocked={setBlocked}
+    {formBasis&&<CraftForm key={path+query} original={formBasis} readPending={read.waiting||Boolean(read.error)} path={path} onBlocked={setBlocked}
      onSaved={item=>setReceipt({original:read.value!,item})}/>}
    </section>
    <section aria-label="完工提交"><h2>完工提交</h2>
-    {work?<SecondaryCraftCompletionRegion key={work.stepId} {...work} canShowAction={Boolean(visible&&!visible.historical&&!version)}/>
+    {work?<SecondaryCraftCompletionRegion key={work.taskId??work.stepId} {...work} canShowAction={Boolean(stable&&!stable.historical&&!version)}
+     compositionReadPending={read.waiting||Boolean(read.error)} completionPriceBlocked={stable?.display?.completionPriceBlocked===true}
+     onRecheckPrice={read.refreshSilently}/>
      :<p>{visible?.historical?'所选报价历史版只读，当前工艺可从原办理记录查看。':visible?'本道原任务未对应独立的开发工艺步骤，请按原流程办理。':read.error?'报价资料读取失败，未能核对本道任务。':'正在核对本道完工资料…'}</p>}
    </section>
   </div>
@@ -176,7 +179,7 @@ function CraftDetail({resource,rowId,initialVersion,browse}:{resource:QuotationR
 }
 
 type Attempt={action:'draft'|'submit'|'decision';body:unknown;expected:number;key:string;startedAt:number};
-function CraftForm({original,path,onBlocked,onSaved}:{original:SecondaryCraftDetail;path:string;onBlocked:(blocked:boolean)=>void;onSaved:(item:SecondaryCraftDetail)=>void}){
+function CraftForm({original,path,readPending,onBlocked,onSaved}:{original:SecondaryCraftDetail;path:string;readPending:boolean;onBlocked:(blocked:boolean)=>void;onSaved:(item:SecondaryCraftDetail)=>void}){
  const [item,setItem]=useState(original),[edited,setEdited]=useState<SecondaryCraftDetail['draft']>(null);
  const [reason,setReason]=useState(''),[search,setSearch]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [uncertain,setUncertain]=useState<Attempt|null>(null),writing=useRef(false);
@@ -188,7 +191,8 @@ function CraftForm({original,path,onBlocked,onSaved}:{original:SecondaryCraftDet
  const factories=useForegroundRead('secondary-craft-suppliers',item.canEdit&&current.mode==='outsourced'?search.trim():null,options);
  const values=factories.value?.items??[];
  const initialSupplier=item.supplier&&current.supplierId===item.supplier.supplierId&&!values.some(value=>value.supplierId===item.supplier?.supplierId)?[item.supplier]:[];
- const disabled=busy||uncertain!==null;
+ const disabled=busy||uncertain!==null||readPending;
+ useEffect(()=>{if(!writing.current)setItem(original);},[original]);
  useEffect(()=>onBlocked(disabled||edited!==null||reason.trim().length>0),[disabled,edited,reason,onBlocked]);
  const photo=item.display?.styleImage,positioning=item.display?.positioning;
  const attachmentHref=(type:'style-image'|'positioning-file'|'attachments',attachmentId:string,documentVersion:number,download=false)=>{

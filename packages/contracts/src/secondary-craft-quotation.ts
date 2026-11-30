@@ -55,7 +55,7 @@ export const SecondaryCraftDetailSchema=z.object({target,version:expectedVersion
  versions:z.array(decisionVersion),historical:z.boolean(),
  display:z.object({orderNumber:z.string(),customerCode:z.string().nullable(),styleImage:QuotationStyleImageSchema.nullable(),
   positioning:SecondaryCraftPositioningSchema.nullable().optional(),craftFiles:z.array(SecondaryCraftEvidenceFileSchema).optional(),executionStepId:z.uuid().optional(),
-  executionRound:decisionVersion.optional(),executionTaskId:z.uuid().optional()}).optional()});
+  executionRound:decisionVersion.optional(),executionTaskId:z.uuid().optional(),completionPriceBlocked:z.boolean().optional()}).optional()});
 export const SecondaryCraftReceiptSchema=SecondaryCraftDetailSchema.extend({
  receipt:z.object({action:z.enum(['draft','submit','decision']),appliedVersion:decisionVersion}),
 });
