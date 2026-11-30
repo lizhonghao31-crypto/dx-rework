@@ -31,7 +31,8 @@ export function acceptNativeCraftSample(execution:DevelopmentExecutionService,de
   expect(sample).toBeDefined();
   const sent=await execution.confirmCraftSample(designer,sourceId,{taskId:task.taskId,stepId:sample!.stepId,sampleFactId:sample!.sampleFactId,
    expectedDocumentVersion:state.sheet.version},randomUUID());
-  const pending=(await execution.read(clerk,sourceId)).craftHandling?.find(item=>item.receiptTaskId===sent.receiptTaskId)!;
+  const pending=(await execution.read(clerk,sourceId)).craftHandling?.find(item=>item.receiptTaskId===sent.receiptTaskId);
+  if(!pending)throw Error('TEST 原文员未读到本次实收待办');
   await execution.receiveCraftReworkSample(clerk,sourceId,{taskId:sent.receiptTaskId,stepId:pending.stepId,sampleFactId:pending.sampleFactId,
    handoverFactId:pending.handoverFactId!,note:'TEST 原岗位收到本道实物'},randomUUID());
   return sent;

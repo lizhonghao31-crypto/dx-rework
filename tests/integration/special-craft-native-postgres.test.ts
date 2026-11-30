@@ -83,13 +83,15 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      await approveFixtureCraftPrice(quotes,worker,approver,resource,row.rowId,kind==='development_embroidery'?'2':'3');
     }
     if(kind!=='development_craft_confirmation')return submitOriginal();
-    const state=await execution.read(designer,sourceId),sample=state.craftHandling?.find(item=>item.reviewTaskId===task.taskId)!;
+    const state=await execution.read(designer,sourceId),sample=state.craftHandling?.find(item=>item.reviewTaskId===task.taskId);
+    if(!sample)throw Error('TEST 原样板确认任务没有准确工艺回样');
     expect(sample.canConfirm).toBe(true);expect(sample.canReturn).toBe(true);
     await expect(submitOriginal()).rejects.toMatchObject({statusCode:409});
     const reviewKey=randomUUID(),review={taskId:task.taskId,stepId:sample.stepId,sampleFactId:sample.sampleFactId,expectedDocumentVersion:state.sheet.version};
     const sent=await execution.confirmCraftSample(designer,sourceId,review,reviewKey);
     expect(await execution.confirmCraftSample(designer,sourceId,review,reviewKey)).toEqual(sent);
-    const waiting=await execution.read(clerk,sourceId),handover=waiting.craftHandling?.find(item=>item.sampleFactId===sample.sampleFactId)!;
+    const waiting=await execution.read(clerk,sourceId),handover=waiting.craftHandling?.find(item=>item.sampleFactId===sample.sampleFactId);
+    if(!handover)throw Error('TEST 文员未读回本次确认产生的转交');
     expect(handover).toMatchObject({state:'handover',canReceive:true,reviewTaskId:task.taskId});
     expect(waiting.tasks.filter(item=>item.taskKind==='development_craft_dispatch')).toHaveLength(receipts.length+1);
     expect(waiting.tasks.some(item=>item.taskKind==='development_sewing')).toBe(false);
@@ -172,12 +174,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await approveFixtureCraftPrice(quotes,worker,approver,resource,candidate.rowId,'4');
   expect((await notices.todos(worker)).filter(item=>item.todoId===saved.reworkId)).toHaveLength(0);
   expect(await execution.route(worker,sourceId,finish,randomUUID())).toMatchObject({taskId:work.taskId,receiverName:expect.any(String)});
-  const open=await execution.read(designer,sourceId),sample=open.craftHandling?.find(item=>item.workTaskId===work.taskId)!;
+  const open=await execution.read(designer,sourceId),sample=open.craftHandling?.find(item=>item.workTaskId===work.taskId);
+  if(!sample)throw Error('TEST 独立重做回样未回到设计师原工作区');
   expect(sample).toMatchObject({stepId:stones.stepId,state:'review',photoIds:[photo],canConfirm:true});
   expect((await notices.todos(designer)).find(item=>item.todoId===sample.reviewTaskId)?.route).toMatchObject({routeName:'digital_development',entityId:sourceId,craftReviewStepId:stones.stepId});
   const sent=await execution.confirmCraftSample(designer,sourceId,{taskId:sample.reviewTaskId!,stepId:sample.stepId,
    sampleFactId:sample.sampleFactId,expectedDocumentVersion:open.sheet.version},randomUUID());
-  const handover=(await execution.read(clerk,sourceId)).craftHandling?.find(item=>item.receiptTaskId===sent.receiptTaskId)!;
+  const handover=(await execution.read(clerk,sourceId)).craftHandling?.find(item=>item.receiptTaskId===sent.receiptTaskId);
+  if(!handover)throw Error('TEST 独立重做的文员实收未产生');
   await execution.receiveCraftReworkSample(clerk,sourceId,{taskId:sent.receiptTaskId,stepId:sample.stepId,sampleFactId:sample.sampleFactId,
    handoverFactId:handover.handoverFactId!,note:'TEST 重做后的烫钻已实际接收'},randomUUID());
   expect((await execution.read(designer,sourceId)).craftHandling?.find(item=>item.sampleFactId===sample.sampleFactId)?.state).toBe('received');

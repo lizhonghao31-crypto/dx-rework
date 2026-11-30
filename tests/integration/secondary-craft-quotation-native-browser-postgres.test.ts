@@ -638,7 +638,8 @@ check('shows the original exact craft task alongside the authorized quote and lo
      return completeCraft(task.taskId);
     }
     if(kind!=='development_craft_confirmation')return submitOriginal();
-    const current=await execution.read(designer,sourceId),sample=current.craftHandling?.find(item=>item.reviewTaskId===task.taskId)!;
+    const current=await execution.read(designer,sourceId),sample=current.craftHandling?.find(item=>item.reviewTaskId===task.taskId);
+    if(!sample)throw Error('TEST 当前订单未读到准确工艺回样');
     const area=design.page.getByRole('region',{name:'当前待办理',exact:true}),panel=area.locator(`#craft-sample-${sample.stepId}`);
     await panel.waitFor();
     const [reviewed]=await Promise.all([design.page.waitForResponse(response=>response.url().endsWith('/craft-samples/confirm')&&response.request().method()==='POST'),
