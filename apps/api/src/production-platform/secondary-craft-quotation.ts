@@ -1,3 +1,4 @@
+import {acceptedCraftDevelopmentRounds} from './secondary-craft-order-history.js';
 import {wholeOrderActiveSql} from './whole-order-visibility.js';
 import {createHash,randomUUID} from 'node:crypto';
 import type {PoolClient} from 'pg';
@@ -309,6 +310,8 @@ export async function secondaryCraftDirectory(db:Pick<PoolClient,'query'>,actor:
    else if(item.canEdit&&['pending','draft','returned'].includes(item.state))action.set(entry,`${target.stage}:${target.role}:quote`);
   }
  }
+ const accepted=await acceptedCraftDevelopmentRounds(db,[...new Set(items.flatMap(item=>item.resource.kind==='source'?[item.resource.id]:[]))]);
+ for(const item of items)if(item.resource.kind==='source'&&accepted.get(item.resource.id)===item.round)item.customerAccepted=true;
  const projected=await projectDevelopmentRushResources(db,items);
  const groups=new Map(projected.map((item,index)=>[item,action.get(items[index]!)]));
  return {ready:true,items:prioritizeWithinRushGroups(projected,item=>groups.get(item)??null,item=>item.orderRush===true)};

@@ -1,3 +1,4 @@
+import {secondaryCraftExecutionStep} from './secondary-craft-order-history.js';
 import {assertWholeOrderActive,wholeOrderActiveSql,wholeSourceActive} from './whole-order-visibility.js';
 import {DigitalBudgetService} from './budget-service.js';
 import {quotationMaterialConsumptionBasis,quotationMaterialUnitBasis,quotationMaterialPriceBasis} from './quotation-material-unit.js';
@@ -117,9 +118,11 @@ export class DigitalQuotationService{
     const craftFiles=remaining.length?(await db.query<{attachment_id:string;original_filename:string;mime_type:string}>(
      "SELECT attachment_id,original_filename,mime_type FROM attachments WHERE attachment_id=ANY($1::uuid[]) AND status='ready' AND entity_type='digital_development' AND entity_id=$2",
      [remaining,target.scopeId])).rows.map(file=>({attachmentId:file.attachment_id,filename:file.original_filename,kind:positioningFileKind(file.mime_type)??'other' as const})):[];
+    const executionStepId=active&&context.sourceId&&target.scopeId===context.sourceId&&target.stage==='development'&&ref?.stage==='development'&&!result.historical
+     ?await secondaryCraftExecutionStep(db,{sourceId:context.sourceId,round:target.round,sourceRef:ref.sourceRef,stepId:ref.craftRef?.stepId??null}):null;
     await db.query('COMMIT');
     return {...result,...(!active?{canEdit:false,canDecide:false}:{}),display:{orderNumber:context.row.design_style_no??context.row.temporary_style_no??'',customerCode:context.customerCode,
-     styleImage:snapshot?quotationStyleImage(snapshot.sourceId,snapshot.documentVersion,snapshot.document):null,positioning,craftFiles}};
+     styleImage:snapshot?quotationStyleImage(snapshot.sourceId,snapshot.documentVersion,snapshot.document):null,positioning,craftFiles,...(executionStepId?{executionStepId}:{})}};
    }
    await db.query('COMMIT');
    return result;

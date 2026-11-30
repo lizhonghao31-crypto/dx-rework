@@ -1,214 +1,302 @@
 {
   "version": 1,
-  "base": "c9b6927534233d0c3031819e32aceb336f75cd48",
-  "sourceFingerprint": "53b6d4b58b2faa288c26ef2516eff0a91b65db3bce5f432510ecffdd5a46ffc1",
+  "base": "43388a356967a74fcad269d1f1dffe95968be111",
+  "sourceFingerprint": "1806e06b29ef9521d347a00032847dbc769c3f0d102d69e473a928bfdbc7ea78",
   "rules": [
     {
-      "rule": "有原身份的同源或承接工艺沿用真实批准",
-      "source": "Eric 已批准，工作区与样板交接 v13 与报价深化 v12 的 PR C。D2 才从设计师原订单启用工艺重做和完工门禁。",
+      "rule": "目录按有权订单分组，当前客户认可前后正确归位",
+      "source": "Eric 已批准的工作区与样板交接 v13，PR D1。设计师在开发工作区订单的当前待办理，提醒只定位。D2 才切到新动作和实物交接。",
       "writes": [
-        "apps/api/src/production-platform/quotation-assembly.ts",
-        "apps/api/src/production-platform/secondary-craft-board-lineage.ts",
-        "apps/api/src/production-platform/secondary-craft-instruction-lineage.ts",
-        "apps/api/src/production-platform/production-instruction-service.ts",
+        "apps/api/src/production-platform/secondary-craft-order-history.ts",
         "apps/api/src/production-platform/secondary-craft-quotation.ts",
-        "apps/api/src/production-platform/warehouse-craft-factory-basis.ts",
-        "packages/contracts/src/digital-quotation.ts",
-        "tests/helpers/development-sla-native-fixture.ts",
-        "tests/integration/special-craft-native-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
+        "apps/web/src/secondary-craft-directory-view.ts",
+        "apps/web/src/secondary-craft-order-directory.ts",
+        "apps/web/src/secondary-craft-quotation-page.tsx",
+        "apps/web/src/secondary-craft-quotation.css",
+        "packages/contracts/src/secondary-craft-quotation.ts",
+        "tests/unit/secondary-craft-order-directory.test.ts",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts"
       ],
       "reads": [
-        "apps/api/src/production-platform/development-document-snapshot.ts",
-        "apps/api/src/production-platform/development-revision-source.ts",
-        "apps/api/src/production-platform/factory-flow-service.ts",
-        "apps/api/src/production-platform/budget-service.ts",
-        "apps/api/src/production-platform/quotation-service.ts"
+        "apps/api/src/production-platform/development-technical-service.ts",
+        "apps/api/src/production-platform/development-round-service.ts"
       ],
       "oldTests": [
-        "tests/integration/special-craft-native-postgres.test.ts",
         "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
+        "tests/unit/secondary-craft-directory-view.test.ts"
       ],
-      "initialization": "已批准历史不回填；大货制单的足够出处在原发布事务写审计；历史制单不猜来源。",
-      "dateAndPermission": "按实际父单/父轮、原工艺步、明确制单资料版本、采购范围和原角色冻结决策读取。失效工厂沿原门禁。",
-      "expectation": "原已批准工艺 3/4 复用，新增压花才另派；旧冻结预算不变，原本的仓库收发／占用边界保留。首次合并后现场单与 D2 联验。",
+      "initialization": "无迁移。核最新已发布开发轮，复用真实客户评语或原历史确认。",
+      "dateAndPermission": "只按原权限已返回数据组合搜索和分页，不因客户认可让未结工艺丢待办或获得写权限。",
+      "expectation": "并列页签只显示正确订单，两个工艺同一行；客户真实登记认可才进历史，下一轮真实发布又回进行中。",
       "checks": [
-        "craft-c-core",
-        "craft-c-native",
-        "craft-c-warehouse",
-        "craft-c-static"
+        "craft-d1-craft",
+        "craft-d1-unit"
       ]
     },
     {
-      "rule": "原报价事务按具体工序与当次独立重做处理",
-      "source": "Eric 已批准，工作区与样板交接 v13 与报价深化 v12 的 PR C。D2 才从设计师原订单启用工艺重做和完工门禁。",
+      "rule": "报价和本道原完工在同一页，不重复原执行事项",
+      "source": "Eric 已批准的工作区与样板交接 v13，PR D1。设计师在开发工作区订单的当前待办理，提醒只定位。D2 才切到新动作和实物交接。",
       "writes": [
-        "apps/api/src/production-platform/secondary-craft-quotation.ts",
-        "apps/api/src/production-platform/secondary-craft-rework-basis.ts",
-        "apps/api/migrations/0324_secondary_craft_rework_pricing.sql",
-        "apps/api/src/platform/migration-manifest.json",
-        "scripts/deploy/acceptance-migration-requirements.json",
-        "tests/integration/special-craft-native-postgres.test.ts",
-        "tests/unit/secondary-craft-rework-basis.test.ts"
+        "apps/api/src/production-platform/quotation-service.ts",
+        "apps/api/src/production-platform/secondary-craft-order-history.ts",
+        "apps/web/src/digital-development-execution-panel.tsx",
+        "apps/web/src/secondary-craft-completion-region.tsx",
+        "apps/web/src/secondary-craft-quotation-page.tsx",
+        "apps/web/src/secondary-craft-quotation.css",
+        "packages/contracts/src/secondary-craft-quotation.ts",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts"
+      ],
+      "reads": [
+        "apps/api/src/production-platform/development-execution-read.ts",
+        "apps/api/src/production-platform/task-craft-display.ts",
+        "apps/web/src/secondary-craft-evidence-image.tsx"
+      ],
+      "oldTests": [
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
+      ],
+      "initialization": "复用已采用的原工艺步骤、原任务权限及工作结果。预加载只读，未开启新工艺门槛。",
+      "dateAndPermission": "对准确来源及步骤读执行，已批准报价历史、无权或无确定步骤均不打开写入口；现有只洗水及旧合并仍按原入口。",
+      "expectation": "真实印花和烫钻各自的原完工控件定位，设计师不能从报价界面代写工艺。A 的原图、只读、切版及筛选继续有效。",
+      "checks": [
+        "craft-d1-craft",
+        "craft-d1-designer-fixed"
+      ]
+    },
+    {
+      "rule": "设计师订单原区域显示原进度，提醒参数只定位",
+      "source": "Eric 已批准的工作区与样板交接 v13，PR D1。设计师在开发工作区订单的当前待办理，提醒只定位。D2 才切到新动作和实物交接。",
+      "writes": [
+        "apps/web/src/designer-order-workbench.tsx",
+        "apps/web/src/designer-craft-review-location.ts",
+        "packages/contracts/src/todos.ts",
+        "packages/contracts/src/todo-destination.ts",
+        "tests/unit/designer-craft-review-location.test.ts",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts"
+      ],
+      "reads": [
+        "apps/api/src/production-platform/development-execution-read.ts",
+        "apps/web/src/todo-route-link.ts"
+      ],
+      "oldTests": [
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/unit/todo-destination-parity.test.ts"
+      ],
+      "initialization": "不改我的待办组件，不多建任务。有发布实证才显示已有时间；未知标待核。",
+      "dateAndPermission": "提示地址不授予权限；只定位原订单已有工序，缺真实原任务不猜。旧未切换办理保留。",
+      "expectation": "在设计开发原详情和可靠提醒目标两类地址定位到本道，文员补料和七区域回链照旧；实际确认/退回/实收与提醒的正式触发由 D2 交付。",
+      "checks": [
+        "craft-d1-craft",
+        "craft-d1-designer-fixed",
+        "craft-d1-unit"
+      ]
+    },
+    {
+      "rule": "原 IE 页面在他人完成分派后重新读取，不等待不会出现的旧快照条目",
+      "source": "Eric 已批准的工作区与样板交接 v13，PR D1。设计师在开发工作区订单的当前待办理，提醒只定位。D2 才切到新动作和实物交接。",
+      "writes": [
+        "tests/integration/automatic-quotation-native-browser-postgres.test.ts"
       ],
       "reads": [
         "apps/api/src/production-platform/quotation-service.ts",
-        "apps/api/src/production-platform/quotation-workbench.ts",
-        "apps/api/src/production-platform/development-route-service.ts"
+        "apps/web/src/ie-processing-center.tsx"
       ],
       "oldTests": [
-        "tests/integration/special-craft-native-postgres.test.ts",
-        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
-        "tests/integration/customer-quotation-postgres.test.ts"
+        "tests/integration/automatic-quotation-native-browser-postgres.test.ts"
       ],
-      "initialization": "新增窄表和允许旧部署缺列的兼容读取；不增报价平行台账、不改原已执行 SQL。隔离库应用所有原迁移及本迁移。",
-      "dateAndPermission": "原角色、报价行、决策和实际回样可核，待审不得恢复原价，版本旧或重放不得另派、另产生决策或改写历史。",
-      "expectation": "原生造两道工艺、原报价 3，退回不放行，重提批准 4；另一道不变。已结束待审可复用原价，原普通报价及预算的待核门槛不放宽。",
+      "initialization": "原发布基线与 D1 初次最终检查均已复现旧页查不到条目。只修改测试顺序：先读真实空页，再完成分派并核对回执，随后重读列表。",
+      "dateAndPermission": "保持原设计师与 IE 岗位，原 IE 只出现一笔待报价；不改生产代码、角色和规则。",
+      "expectation": "继续从原 IE 行录入 15.8 并读取同一报价与数据回执，保留原断言。",
       "checks": [
-        "craft-c-core",
-        "craft-c-native",
-        "craft-c-customer",
-        "craft-c-unit",
-        "craft-c-static"
+        "craft-d1-ie"
+      ]
+    },
+    {
+      "rule": "五十笔原交接数据准备与签名分页读取分别计时",
+      "source": "Eric 已批准的工作区与样板交接 v13，PR D1。设计师在开发工作区订单的当前待办理，提醒只定位。D2 才切到新动作和实物交接。",
+      "writes": [
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
+      ],
+      "reads": [
+        "apps/api/src/production-platform/development-workbench-business-roots.ts",
+        "apps/web/src/designer-order-workbench.tsx"
+      ],
+      "oldTests": [
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
+      ],
+      "initialization": "发布基线和原持续检查同例已有通过。失败轮原日志已经完成 17/17/17 查询断言，五十笔创建与末尾两张分页共用 100 秒导致超时。",
+      "dateAndPermission": "只在隔离测试把五十笔原签名生产命令分两批准备，不改业务代码、页码、权限、数据库与超时配置。",
+      "expectation": "仍真实写满五十笔、判断陌生角色、验证 1/15/50 各 17 条 SQL 与第一页/第二页实际结果。",
+      "checks": [
+        "craft-d1-batch-fixed",
+        "craft-d1-designer-fixed"
       ]
     }
   ],
   "checks": [
     {
-      "id": "craft-c-core",
+      "id": "craft-d1-craft",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "36dc77866cc42d8532f62fe5cc995d747746cf72",
-      "sourceFingerprint": "53b6d4b58b2faa288c26ef2516eff0a91b65db3bce5f432510ecffdd5a46ffc1",
-      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/special-craft-native-postgres.test.ts --reporter=default --reporter=json",
-      "cwd": "/workspace/scratch/secondary-craft-c-work",
-      "context": "固定 Node 22.22.2 / npm 10.9.9、隔离 PostgreSQL；浏览器套件走真实应用入口和岗位，生产和现场都未改。",
-      "startedAt": "2026-11-30T05:28:31Z",
-      "endedAt": "2026-11-30T05:29:39Z",
-      "log": "/workspace/scratch/secondary-craft-c-evidence/core.log",
-      "logSha256": "d842a35b640e2478e67fb39e32c6f80b60f8d92afea0fd77ca346c2cdbdd3d7f",
-      "passed": 5,
+      "testedHead": "9c350d3b28bff18bb23455993c5cc780d4babf90",
+      "sourceFingerprint": "d43bf584523367596420f5dc2e9bd76413529807a570f1782e153b8f1e80f49b",
+      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts --reporter=default --reporter=json",
+      "cwd": "/workspace/scratch/secondary-craft-d1-work",
+      "context": "固定 Node 22.22.2 / npm 10.9.9，原角色真实 Chromium API 与隔离 PostgreSQL。不部署、不写现场。",
+      "startedAt": "2026-11-30T06:24:17Z",
+      "endedAt": "2026-11-30T06:27:18Z",
+      "log": "/workspace/scratch/secondary-craft-d1-evidence/craft.log",
+      "logSha256": "a2c3459121d9b095013527f82f21090d6ef9cea2cbc8405ed6ff649a95bf3875",
+      "passed": 4,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "0964789b6492ce4cf78bc74271a0a55a05f495b655ba020956108513e43a6839"
+          "sha256": "6e7777196bad3c721e7381e76b8d6977bedb0d441d9c5ad9d8a4b73376b620c3"
         }
-      ]
+      ],
+      "inputPaths": [
+        "apps",
+        "packages",
+        "scripts",
+        "tests/helpers",
+        "tests/acceptance",
+        "tests/fixtures",
+        ".node-version",
+        "package.json",
+        "package-lock.json",
+        "vitest.business-chain.config.ts",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts"
+      ],
+      "inputFingerprint": "b1f418c9bcc8c40727d9cf5dba0e6d0951d185f7858ec5f6002426f441ed0a67"
     },
     {
-      "id": "craft-c-native",
+      "id": "craft-d1-designer-fixed",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "36dc77866cc42d8532f62fe5cc995d747746cf72",
-      "sourceFingerprint": "53b6d4b58b2faa288c26ef2516eff0a91b65db3bce5f432510ecffdd5a46ffc1",
-      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts --reporter=default --reporter=json",
-      "cwd": "/workspace/scratch/secondary-craft-c-work",
-      "context": "固定 Node 22.22.2 / npm 10.9.9、隔离 PostgreSQL；浏览器套件走真实应用入口和岗位，生产和现场都未改。",
-      "startedAt": "2026-11-30T05:29:39Z",
-      "endedAt": "2026-11-30T05:30:56Z",
-      "log": "/workspace/scratch/secondary-craft-c-evidence/native.log",
-      "logSha256": "68c5e2e8c2e92828ba31f8f2217ec58654b452dd4a8c6a4a2d134aa584aaf69d",
+      "testedHead": "105eb5df13d5b40f1500e61ae5ef31408a69572e",
+      "sourceFingerprint": "1806e06b29ef9521d347a00032847dbc769c3f0d102d69e473a928bfdbc7ea78",
+      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t authorized quote result|returned materials from the workbench|opens the seven approved workbench regions --reporter=default --reporter=json",
+      "cwd": "/workspace/scratch/secondary-craft-d1-batch-fix",
+      "context": "固定 Node 22.22.2 / npm 10.9.9，原角色真实 Chromium API 与隔离 PostgreSQL。不部署、不写现场。",
+      "startedAt": "2026-11-30T07:05:56Z",
+      "endedAt": "2026-11-30T07:06:39Z",
+      "log": "/workspace/scratch/secondary-craft-d1-evidence/designer-fixed.log",
+      "logSha256": "273f370f7e979af2c3b52bc6a90c089c9668bc2741528231d6be49998aaa25b3",
       "passed": 3,
       "failed": 0,
-      "skipped": 0,
+      "skipped": 31,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "f6650f7f3c8f40fc71cacb242065f88f81f097e4d03f72ca1a2209bb493adcb5"
+          "sha256": "4456088061ff237ad7ff0d16ed6b3dbd31f9e444cd878818f6ab4f0d1e0c4140"
         }
       ]
     },
     {
-      "id": "craft-c-customer",
+      "id": "craft-d1-ie",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "36dc77866cc42d8532f62fe5cc995d747746cf72",
-      "sourceFingerprint": "53b6d4b58b2faa288c26ef2516eff0a91b65db3bce5f432510ecffdd5a46ffc1",
-      "command": "npx vitest run --config vitest.postgres-immediate.config.ts tests/integration/customer-quotation-postgres.test.ts --reporter=default --reporter=json",
-      "cwd": "/workspace/scratch/secondary-craft-c-work",
-      "context": "固定 Node 22.22.2 / npm 10.9.9、隔离 PostgreSQL；浏览器套件走真实应用入口和岗位，生产和现场都未改。",
-      "startedAt": "2026-11-30T05:28:31Z",
-      "endedAt": "2026-11-30T05:28:45Z",
-      "log": "/workspace/scratch/secondary-craft-c-evidence/customer.log",
-      "logSha256": "82bf934116588b7d8a5375a20eaebe385adaea169ed50a21848cd7f8366af90d",
-      "passed": 17,
-      "failed": 0,
-      "skipped": 0,
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "7b56e77b9060d622997d4f335564a5a4c65b30d98c046be09e93635a039e6129"
-        }
-      ]
-    },
-    {
-      "id": "craft-c-warehouse",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "36dc77866cc42d8532f62fe5cc995d747746cf72",
-      "sourceFingerprint": "53b6d4b58b2faa288c26ef2516eff0a91b65db3bce5f432510ecffdd5a46ffc1",
-      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t posts two exact warehouse craft stages --reporter=default --reporter=json",
-      "cwd": "/workspace/scratch/secondary-craft-c-work",
-      "context": "固定 Node 22.22.2 / npm 10.9.9、隔离 PostgreSQL；浏览器套件走真实应用入口和岗位，生产和现场都未改。",
-      "startedAt": "2026-11-30T05:30:56Z",
-      "endedAt": "2026-11-30T05:31:59Z",
-      "log": "/workspace/scratch/secondary-craft-c-evidence/warehouse.log",
-      "logSha256": "d81a1b9ba3e895585562d44299a6a0754fcd30d6e47b5b62f8a1cad6aa3d2dae",
+      "testedHead": "9c350d3b28bff18bb23455993c5cc780d4babf90",
+      "sourceFingerprint": "d43bf584523367596420f5dc2e9bd76413529807a570f1782e153b8f1e80f49b",
+      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts -t assigns the original IE row after a historical cosmetic correction --reporter=default --reporter=json",
+      "cwd": "/workspace/scratch/secondary-craft-d1-work",
+      "context": "固定 Node 22.22.2 / npm 10.9.9，原角色真实 Chromium API 与隔离 PostgreSQL。不部署、不写现场。",
+      "startedAt": "2026-11-30T06:24:17Z",
+      "endedAt": "2026-11-30T06:25:17Z",
+      "log": "/workspace/scratch/secondary-craft-d1-evidence/ie.log",
+      "logSha256": "92416c3518ff75aa9f8182615c6791a275158e858c498ab1e4b313338572aa5c",
       "passed": 1,
       "failed": 0,
-      "skipped": 7,
+      "skipped": 13,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "2cdc0bdfb46b417b6ff07124982a6a106841c1272463b07af63ec6a9a51e020f"
+          "sha256": "7df75d24135ad9ebf374d53071337538db75d0194846f4a64912a707a34fc021"
         }
-      ]
+      ],
+      "inputPaths": [
+        "apps",
+        "packages",
+        "scripts",
+        "tests/helpers",
+        "tests/acceptance",
+        "tests/fixtures",
+        ".node-version",
+        "package.json",
+        "package-lock.json",
+        "vitest.business-chain.config.ts",
+        "tests/integration/automatic-quotation-native-browser-postgres.test.ts"
+      ],
+      "inputFingerprint": "e5f384416022c1ac1af3d9fca63c252f7a87b925146e023e87f3ee632dc192f1"
     },
     {
-      "id": "craft-c-unit",
+      "id": "craft-d1-unit",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "36dc77866cc42d8532f62fe5cc995d747746cf72",
-      "sourceFingerprint": "53b6d4b58b2faa288c26ef2516eff0a91b65db3bce5f432510ecffdd5a46ffc1",
-      "command": "npx vitest run tests/unit/secondary-craft-rework-basis.test.ts tests/unit/full-gate-risk-map.test.ts --reporter=default --reporter=json",
-      "cwd": "/workspace/scratch/secondary-craft-c-work",
-      "context": "固定 Node 22.22.2 / npm 10.9.9、隔离 PostgreSQL；浏览器套件走真实应用入口和岗位，生产和现场都未改。",
-      "startedAt": "2026-11-30T05:28:45Z",
-      "endedAt": "2026-11-30T05:28:48Z",
-      "log": "/workspace/scratch/secondary-craft-c-evidence/unit.log",
-      "logSha256": "e850dbc4d5f60b1a47d01f63fee31a6e1a44d0108ca7449f0bba2c4d1b3fd05b",
-      "passed": 145,
+      "testedHead": "9c350d3b28bff18bb23455993c5cc780d4babf90",
+      "sourceFingerprint": "d43bf584523367596420f5dc2e9bd76413529807a570f1782e153b8f1e80f49b",
+      "command": "npx vitest run tests/unit/full-gate-risk-map.test.ts tests/unit/todo-destination-parity.test.ts tests/unit/secondary-craft-directory-view.test.ts tests/unit/secondary-craft-order-directory.test.ts tests/unit/designer-craft-review-location.test.ts --reporter=default --reporter=json",
+      "cwd": "/workspace/scratch/secondary-craft-d1-work",
+      "context": "固定 Node 22.22.2 / npm 10.9.9，原角色真实 Chromium API 与隔离 PostgreSQL。不部署、不写现场。",
+      "startedAt": "2026-11-30T06:24:17Z",
+      "endedAt": "2026-11-30T06:24:31Z",
+      "log": "/workspace/scratch/secondary-craft-d1-evidence/unit.log",
+      "logSha256": "e5363ed362cb2562dc1d88edafe37282c5f255f3dcb2b413869d5fd9675da7bf",
+      "passed": 169,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "1e64270a01c96060e01337a5259d9e1fd5b292242f0754484351f439a8da7114"
+          "sha256": "4730537e73da11c41370c0fa2cfa7ad77cceeff4cf3d44be9e60ad231660c37a"
         }
-      ]
+      ],
+      "inputPaths": [
+        "apps",
+        "packages",
+        "scripts",
+        "tests/helpers",
+        "tests/acceptance",
+        "tests/fixtures",
+        ".node-version",
+        "package.json",
+        "package-lock.json",
+        "vitest.business-chain.config.ts",
+        "tests/unit",
+        "vitest.config.ts"
+      ],
+      "inputFingerprint": "6db901090b58e8dc87ed4560332f0ebae64f0fdc94c8bc95dc4a0ed5033d1dc4"
     },
     {
-      "id": "craft-c-static",
-      "kind": "command",
+      "id": "craft-d1-batch-fixed",
+      "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "36dc77866cc42d8532f62fe5cc995d747746cf72",
-      "sourceFingerprint": "53b6d4b58b2faa288c26ef2516eff0a91b65db3bce5f432510ecffdd5a46ffc1",
-      "command": "npm run lint && npm run db:migrate:lint && npm run typecheck -w @dx-rework/api && time inventory and git diff --check",
-      "cwd": "/workspace/scratch/secondary-craft-c-work",
-      "context": "固定 Node 22.22.2 / npm 10.9.9、隔离 PostgreSQL；浏览器套件走真实应用入口和岗位，生产和现场都未改。",
-      "startedAt": "2026-11-30T05:28:31Z",
-      "endedAt": "2026-11-30T05:29:54Z",
-      "log": "/workspace/scratch/secondary-craft-c-evidence/static.log",
-      "logSha256": "9cdb6f835a72c0c8d1cb50a160a340df7f5572aa0e628957cc4dbd41b46fb12c"
+      "testedHead": "105eb5df13d5b40f1500e61ae5ef31408a69572e",
+      "sourceFingerprint": "1806e06b29ef9521d347a00032847dbc769c3f0d102d69e473a928bfdbc7ea78",
+      "command": "npx vitest run --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t batches 1, 15 and 50 real formal handovers|opens the original comment|submits current revision inputs|reuses the design --reporter=default --reporter=json",
+      "cwd": "/workspace/scratch/secondary-craft-d1-batch-fix",
+      "context": "固定 Node 22.22.2 / npm 10.9.9，原角色真实 Chromium API 与隔离 PostgreSQL。不部署、不写现场。",
+      "startedAt": "2026-11-30T07:04:14Z",
+      "endedAt": "2026-11-30T07:06:29Z",
+      "log": "/workspace/scratch/secondary-craft-d1-evidence/batch-fixed.log",
+      "logSha256": "36da815644359ff53e2b31270869200092cec359ce69a8385ef7ab071a4fb17b",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 31,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "f118923bad648181484e61d1cbab2dbe6509ac932615b40d3ff748821fb7cd60"
+        }
+      ]
     }
   ]
 }

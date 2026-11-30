@@ -2415,82 +2415,98 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   }finally{await f.access.revokeRole(f.root,assignment.assignmentId,'TEST clean up C5 recipient');}
  });
 
- it('batches 1, 15 and 50 real formal handovers before the first 15-row designer page, with exact bound scope',async()=>{
-  await prepareRewashSettings(f);
-  const designer=f.people['sample-designer']!,merch=f.people.merchandiser!,worker=f.people['pattern-room-worker']!;
-  const token=await loginRole('sample-designer'),form=new DigitalDevelopmentService(f.db,true),readiness=new ProductionReadinessService(f.db);
-  await new DigitalProductionAccessService(f.db).setCustomerDefault(f.root,'PD',merch.actorId);
+ describe('formal designer handover paging',()=>{
+  const roots:{id:string;sourceId:string;orderId:string}[]=[];
+  const prefix='TEST-KPI50-';
+  let token:string;
   const send=async(method:'GET'|'POST'|'PUT',url:string,payload?:object,session=token)=>{
    const reply=await app.inject({method,url,headers:{cookie:`dx_rework_session=${session}`,'idempotency-key':randomUUID()},...(payload?{payload}:{})});
    expect(reply.statusCode,reply.body).toBe(200);return reply.json();
   };
-  // Populate through the original document, handover, formal order and C6
-  // actions. Do not copy receipts, enrollment or series completion.
-  const roots:{id:string;sourceId:string;orderId:string}[]=[];
-  const prefix='TEST-KPI50-';
-  for(let index=0;index<50;index++){
-   const {id:sourceId}=await prepareDevelopment(true,undefined,true,true,prefix),source=await form.read(designer,sourceId);
-   const path=`/digital-production/sources/${sourceId}`,sample=`${path}/production-readiness/sample-handover`,quote=`${path}/quotation`;
-   const now=businessNow(),delivery=beijingCalendarDate(new Date(now.getTime()+90*86400000));
-   await send('POST',`${path}/production-readiness/materials`,{kind:'design_handover',state:'ready',scopeRef:'whole',expectedVersion:0,
-    occurredAt:new Date(now.getTime()-60_000).toISOString(),note:'TEST 原交接批读',sourceDocumentVersion:source.version,recipientId:merch.actorId,evidenceIds:[],quantities:[]});
-   await send('POST',sample,{round:source.roundNumber!,documentVersion:source.version,recipientId:merch.actorId});
-   const order=await send('POST',`${path}/confirm`,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:source.designStyleNo,
-    orderDate:beijingCalendarDate(now),contractDeliveryDate:delivery,requiresColorMatching:false,productionPlanning:{craftSteps:[],preshrink:false},
-    lines:[{formalPoNo:source.designStyleNo,color:'黑',customerWarehouseArrivalDate:delivery,sizes:[{size:'M',quantity:7},{size:'L',quantity:3}]}]}));
-   const rowId=randomUUID(),saved=await send('PUT',quote,{expectedVersion:0,document:{fabricType:'针织',productCategory:'上衣',monthSeries:'',date:null,currency:'人民币',
-    rows:[{rowId,section:'主料',category:'',name:'TEST 面料',specification:'40支',unit:'米',supplier:'TEST',consumption:'',unitPrice:'8'}],
-    freight:'0',cm:'0',salePrice:'',outsourcingScope:'',outsourcingUnitPrice:'0',imageAttachmentIds:[]},
-    assignments:[{rowId,technicalAssigneeId:worker.actorId,priceAssigneeId:designer.actorId,priceRole:'sample_designer'}]});
-   const priced=await send('POST',`${quote}/rows/${rowId}`,{expectedVersion:saved.version,consumption:'1'},tokens.get('pattern-room-worker')!);
-   await send('POST',`${quote}/confirm`,{expectedVersion:priced.version,customerCode:'PD',customerConfirmedTotal:'20',amountScope:'per_piece',
-    quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'excludes_tax',sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',
-    templateVersion:'online-quotation-v1',evidenceNote:'TEST 原报价批读',confirmedAt:new Date(now.getTime()-1000).toISOString(),
-    workbenchPricing:{field:'customerUnitPrice',value:'20'}});
-   roots.push({id:sourceId,sourceId,orderId:order.productionOrderId});
-  }
-  for(const root of [roots[0]!,roots.at(-1)!]){
-   expect((await readiness.sampleHandover(designer,root.sourceId)).formal?.currentComplete).toBe(true);
-  }
-  const client=await f.db.connect();
-  try{
-   await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-   const query=vi.spyOn(client,'query');
-   const statementCounts:number[]=[];
-   for(const size of [1,15,50]){
-    query.mockClear();
-    const selected=roots.slice(0,size),projection=await readDesignerBusinessRoots(client,designer,selected,readiness);
-    expect(projection?.counts).toEqual({ordered:size,pure:0,preorder:0,handover:size});
-    statementCounts.push(query.mock.calls.length);
-    const inputs=query.mock.calls.map(([sql,values])=>({sql:String(sql),values:values as unknown as unknown[]|undefined}));
-    const current=inputs.find(trace=>trace.sql.includes('current_documents AS'));
-    expect(JSON.parse(current?.values?.[0] as string)).toEqual(expect.arrayContaining(selected.map(({sourceId,orderId})=>({sourceId,orderId}))));
-    expect(JSON.parse(current?.values?.[0] as string)).toHaveLength(size);
-    const batches=inputs.filter(trace=>trace.sql.includes('"originalVersion" integer'));
-    expect(batches).toHaveLength(4);
-    for(const {values} of batches){
-     const bindings=JSON.parse(values?.[0] as string) as {orderId:string}[];
-     expect(new Set(bindings.map(pair=>pair.orderId))).toEqual(new Set(selected.map(root=>root.orderId)));
-     expect(bindings).toHaveLength(size);
-    }
-    expect(inputs.some(trace=>trace.sql.includes('SELECT m.*,u.display_name'))).toBe(false);
+  async function populate(count:number){
+   const designer=f.people['sample-designer']!,merch=f.people.merchandiser!,worker=f.people['pattern-room-worker']!;
+   const form=new DigitalDevelopmentService(f.db,true),started=performance.now();
+   // Populate through the original document, handover, formal order and C6
+   // actions. Do not copy receipts, enrollment or series completion.
+   for(let index=0;index<count;index++){
+    const {id:sourceId}=await prepareDevelopment(true,undefined,true,true,prefix),source=await form.read(designer,sourceId);
+    const path=`/digital-production/sources/${sourceId}`,sample=`${path}/production-readiness/sample-handover`,quote=`${path}/quotation`;
+    const now=businessNow(),delivery=beijingCalendarDate(new Date(now.getTime()+90*86400000));
+    await send('POST',`${path}/production-readiness/materials`,{kind:'design_handover',state:'ready',scopeRef:'whole',expectedVersion:0,
+     occurredAt:new Date(now.getTime()-60_000).toISOString(),note:'TEST 原交接批读',sourceDocumentVersion:source.version,recipientId:merch.actorId,evidenceIds:[],quantities:[]});
+    await send('POST',sample,{round:source.roundNumber!,documentVersion:source.version,recipientId:merch.actorId});
+    const order=await send('POST',`${path}/confirm`,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:source.designStyleNo,
+     orderDate:beijingCalendarDate(now),contractDeliveryDate:delivery,requiresColorMatching:false,productionPlanning:{craftSteps:[],preshrink:false},
+     lines:[{formalPoNo:source.designStyleNo,color:'黑',customerWarehouseArrivalDate:delivery,sizes:[{size:'M',quantity:7},{size:'L',quantity:3}]}]}));
+    const rowId=randomUUID(),saved=await send('PUT',quote,{expectedVersion:0,document:{fabricType:'针织',productCategory:'上衣',monthSeries:'',date:null,currency:'人民币',
+     rows:[{rowId,section:'主料',category:'',name:'TEST 面料',specification:'40支',unit:'米',supplier:'TEST',consumption:'',unitPrice:'8'}],
+     freight:'0',cm:'0',salePrice:'',outsourcingScope:'',outsourcingUnitPrice:'0',imageAttachmentIds:[]},
+     assignments:[{rowId,technicalAssigneeId:worker.actorId,priceAssigneeId:designer.actorId,priceRole:'sample_designer'}]});
+    const priced=await send('POST',`${quote}/rows/${rowId}`,{expectedVersion:saved.version,consumption:'1'},tokens.get('pattern-room-worker')!);
+    await send('POST',`${quote}/confirm`,{expectedVersion:priced.version,customerCode:'PD',customerConfirmedTotal:'20',amountScope:'per_piece',
+     quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'excludes_tax',sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',
+     templateVersion:'online-quotation-v1',evidenceNote:'TEST 原报价批读',confirmedAt:new Date(now.getTime()-1000).toISOString(),
+     workbenchPricing:{field:'customerUnitPrice',value:'20'}});
+    roots.push({id:sourceId,sourceId,orderId:order.productionOrderId});
    }
-   expect(new Set(statementCounts).size).toBe(1);
-   expect(statementCounts[0]).toBeLessThan(25);
-   console.info('formal handover snapshot SQL statements for 1/15/50:',statementCounts.join('/'));
-   const stranger=await readDesignerBusinessRoots(client,f.people['worker-b']!,roots,readiness);
-   expect(stranger?.counts.handover).toBe(0);
-   query.mockRestore();
-   await client.query('COMMIT');
-  }finally{client.release();}
-  const list=`/digital-production/workspaces/designer?layout=workbench&search=${prefix}&businessView=handover`;
-  const first=await send('GET',list),second=await send('GET',list+'&page=2');
-  expect(first.businessCounts).toEqual({pure:0,preorder:0,ordered:50,handover:50});
-  expect(second.businessCounts).toEqual(first.businessCounts);
-  expect(first.items).toHaveLength(15);expect(second.items).toHaveLength(15);
-  const visible=[...first.items,...second.items].map(item=>item.journey.orderId);
-  expect(new Set(visible).size).toBe(30);
-  expect(visible.every(id=>roots.some(root=>root.orderId===id))).toBe(true);
+   console.info(`formal handover fixture contains ${roots.length} original orders (${Math.round(performance.now()-started)} ms for this batch)`);
+  }
+  // Keep the existing correctness budget on each fixture batch and separately
+  // on the measured SQL/read assertions. Fifty real writes are not a page read.
+  beforeAll(async()=>{
+   await prepareRewashSettings(f);
+   token=await loginRole('sample-designer');
+   await new DigitalProductionAccessService(f.db).setCustomerDefault(f.root,'PD',f.people.merchandiser!.actorId);
+   await populate(25);
+  });
+  beforeAll(()=>populate(25));
+  it('batches 1, 15 and 50 real formal handovers before the first 15-row designer page, with exact bound scope',async()=>{
+   const designer=f.people['sample-designer']!,readiness=new ProductionReadinessService(f.db);
+   expect(roots).toHaveLength(50);
+   for(const root of [roots[0]!,roots.at(-1)!]){
+    expect((await readiness.sampleHandover(designer,root.sourceId)).formal?.currentComplete).toBe(true);
+   }
+   const client=await f.db.connect();
+   try{
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const query=vi.spyOn(client,'query');
+    const statementCounts:number[]=[];
+    for(const size of [1,15,50]){
+     query.mockClear();
+     const selected=roots.slice(0,size),projection=await readDesignerBusinessRoots(client,designer,selected,readiness);
+     expect(projection?.counts).toEqual({ordered:size,pure:0,preorder:0,handover:size});
+     statementCounts.push(query.mock.calls.length);
+     const inputs=query.mock.calls.map(([sql,values])=>({sql:String(sql),values:values as unknown as unknown[]|undefined}));
+     const current=inputs.find(trace=>trace.sql.includes('current_documents AS'));
+     expect(JSON.parse(current?.values?.[0] as string)).toEqual(expect.arrayContaining(selected.map(({sourceId,orderId})=>({sourceId,orderId}))));
+     expect(JSON.parse(current?.values?.[0] as string)).toHaveLength(size);
+     const batches=inputs.filter(trace=>trace.sql.includes('"originalVersion" integer'));
+     expect(batches).toHaveLength(4);
+     for(const {values} of batches){
+      const bindings=JSON.parse(values?.[0] as string) as {orderId:string}[];
+      expect(new Set(bindings.map(pair=>pair.orderId))).toEqual(new Set(selected.map(root=>root.orderId)));
+      expect(bindings).toHaveLength(size);
+     }
+     expect(inputs.some(trace=>trace.sql.includes('SELECT m.*,u.display_name'))).toBe(false);
+    }
+    expect(new Set(statementCounts).size).toBe(1);
+    expect(statementCounts[0]).toBeLessThan(25);
+    console.info('formal handover snapshot SQL statements for 1/15/50:',statementCounts.join('/'));
+    const stranger=await readDesignerBusinessRoots(client,f.people['worker-b']!,roots,readiness);
+    expect(stranger?.counts.handover).toBe(0);
+    query.mockRestore();
+    await client.query('COMMIT');
+   }finally{client.release();}
+   const list=`/digital-production/workspaces/designer?layout=workbench&search=${prefix}&businessView=handover`;
+   const readsStarted=performance.now(),first=await send('GET',list),second=await send('GET',list+'&page=2');
+   console.info(`formal handover first two signed pages: ${Math.round(performance.now()-readsStarted)} ms`);
+   expect(first.businessCounts).toEqual({pure:0,preorder:0,ordered:50,handover:50});
+   expect(second.businessCounts).toEqual(first.businessCounts);
+   expect(first.items).toHaveLength(15);expect(second.items).toHaveLength(15);
+   const visible=[...first.items,...second.items].map(item=>item.journey.orderId);
+   expect(new Set(visible).size).toBe(30);
+   expect(visible.every(id=>roots.some(root=>root.orderId===id))).toBe(true);
+  });
  });
 
 });
