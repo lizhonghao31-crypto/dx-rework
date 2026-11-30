@@ -5,6 +5,7 @@ import {readInitialTimelineInput} from './fixed-timeline-initial-input.js';
 import {technicalMeasurementDocument,publishedTechnicalArtifact} from './development-technical-repository.js';
 import {ProductionReadinessService} from './production-readiness-service.js';
 import {preparationAdoption} from './preparation-material-repository.js';
+import {captureInstructionCraftPriceLineage} from './secondary-craft-instruction-lineage.js';
 import {productionReadiness,recordInstructionWork} from './production-readiness-repository.js';
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {documentMetadata} from "./document-metadata.js";
@@ -170,10 +171,8 @@ export class ProductionInstructionService {
       if (!current.canEdit || !current.version || current.version!==input.expectedVersion || order.version!==input.orderVersion) fail("母单或制单已更新，请重新打开");
       if(current.publishedVersion===current.version)return current;
       const previous=current.publishedVersion?(await db.query('SELECT document FROM digital_instruction_versions WHERE production_order_id=$1 AND version=$2',[id,current.publishedVersion])).rows[0]?.document as InstructionDocument|undefined:undefined;
-      if(current.document.craftSteps?.some(step=>step.craftKind==='special')){
-       const inherited=await this.seed(db,order,current.sourceRound??undefined);
-       await validateSpecialCraftChoices(db,current.document.craftSteps,[...(previous?.craftSteps??[]),...(inherited.document.craftSteps??[])],'bulk');
-      }
+      const originalCraftSource=current.document.craftSteps?.some(step=>step.craftKind==='special')?await this.seed(db,order,current.sourceRound??undefined):null;
+      if(originalCraftSource)await validateSpecialCraftChoices(db,current.document.craftSteps??[],[...(previous?.craftSteps??[]),...(originalCraftSource.document.craftSteps??[])],'bulk');
       if(current.sourceRound!==current.latestSourceRound)fail("开发单有新资料，请逐项核对采用或保留后发布");
       const readiness=await productionReadiness(db,id);
       let warehouseDemand:ReturnType<typeof captureWarehouseInstructionDemand>=null;
@@ -195,6 +194,8 @@ export class ProductionInstructionService {
         await bind();
         await db.query("INSERT INTO digital_instruction_versions(production_order_id,version,order_version,document,order_snapshot,source_round,published_by,published_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",[id,current.version,order.version,JSON.stringify(current.document),JSON.stringify(order),current.sourceRound,actor.actorId,businessNow().toISOString()]);
         await db.query("UPDATE digital_instruction_documents SET published_version=version WHERE production_order_id=$1",[id]);
+        if(order.sourceId&&originalCraftSource?.sourceRound&&originalCraftSource.sourceVersion&&originalCraftSource.sourceRound===current.sourceRound)
+         await captureInstructionCraftPriceLineage(db,actor,id,order.sourceId,originalCraftSource.sourceRound,originalCraftSource.sourceVersion,current.version,current.document,originalCraftSource.document);
         if(readiness.adoption)await db.query('INSERT INTO digital_instruction_preparation_bases(production_order_id,instruction_version,readiness_revision,technical_revision,basis_json) VALUES($1,$2,$3,$4,$5)',[id,current.version,readiness.revision,readiness.technical!.revision,JSON.stringify({artifact:readiness.technical!.artifactRef,review:readiness.technical!.reviewRef,comment:readiness.technical!.finalCommentRef,...(warehouseDemand?{warehouseDemand}:{})})]);
         await recordInstructionWork(db,actor.actorId,id,'published',current.version,{technicalRevision:readiness.technical?.revision??null});
         await instructionNotice(db,order,current.version,"大货制单已发布",`instruction:${id}:${current.version}`);

@@ -16,7 +16,7 @@ import {DigitalBudgetService} from '../../apps/api/src/production-platform/budge
 import {randomUUID} from 'node:crypto';
 import {beforeAll,afterAll,describe,it,expect} from 'vitest';
 import {businessAnchorFixture} from '../helpers/business-anchor-fixture.js';
-import {approveFixtureCraftPrice,bindFixtureCraftApprover} from '../helpers/secondary-craft-approval-fixture.js';
+import {approveFixtureCraftPrice,bindFixtureCraftApprover,submitFixtureCraftPrice} from '../helpers/secondary-craft-approval-fixture.js';
 import {exerciseDevelopmentSlaNative} from '../helpers/development-sla-native-fixture.js';
 import {SpecialCraftLibraryService} from '../../apps/api/src/production-platform/special-craft-library.js';
 import {configureTimelineAdoption} from '../../apps/api/src/production-platform/fixed-timeline-mode.js';
@@ -26,6 +26,8 @@ import {FactoryFlowService} from '../../apps/api/src/production-platform/factory
 import {DigitalProductionTaskService} from '../../apps/api/src/production-platform/task-service.js';
 import {businessNow} from '../../apps/api/src/acceptance-clock/business-time.js';
 import {DigitalQuotationService} from '../../apps/api/src/production-platform/quotation-service.js';
+import {approvedSecondaryCraftRows} from '../../apps/api/src/production-platform/secondary-craft-quotation.js';
+import type {AssembledQuotation} from '../../apps/api/src/production-platform/quotation-assembly.js';
 import {TodoProjectionService} from '../../apps/api/src/todos/projection-service.js';
 import {TodoService} from '../../apps/api/src/todos/service.js';
 import type {CraftStepChoice} from '@dx-rework/contracts/digital-craft';
@@ -76,7 +78,13 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const own=quote.rows.filter(row=>row.name==='TEST 激光'||row.name==='TEST 烫钻');
   expect(own).toHaveLength(2);expect(own.map(row=>row.craftBasis)).toEqual(steps.map(step=>({stage:'development',libraryId:step.specialCraft!.id,libraryVersion:1,stepId:expect.any(String)})));expect(own.every(row=>!row.canEditPrice&&row.secondaryCraftEntry&&row.assignment.priceAssigneeId===worker.actorId)).toBe(true);
   for(const [index,row]of own.entries()){
-   await approveFixtureCraftPrice(quotes,worker,approver,resource,row.rowId,String(index+3));
+   if(index===0)await approveFixtureCraftPrice(quotes,worker,approver,resource,row.rowId,'3');
+   else{
+    const basis=await quotes.readSecondaryCraft(worker,resource,row.rowId);
+    const submitted=await quotes.writeSecondaryCraft(worker,resource,row.rowId,'submit',{expectedVersion:basis.version,
+     mode:'outsourced',supplierId:f.supplierId,unit:'件',unitPrice:'4',applicableQuantity:null,note:'TEST outsourced stones',attachmentIds:basis.target.attachmentIds},randomUUID());
+    await quotes.writeSecondaryCraft(approver,resource,row.rowId,'decision',{decision:'approved',expectedVersion:submitted.receipt.appliedVersion},randomUUID());
+   }
    quote=await quotes.read(worker,resource);
   }
   expect(quote.rows.filter(row=>own.some(own=>own.rowId===row.rowId)).map(row=>row.unitPrice)).toEqual(['3','4']);
@@ -117,38 +125,41 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(published.publishedVersion).toBe(instruction.version);
   expect(published.document.craftSteps?.[0]?.specialCraft).toEqual(first);
 
-  // Bulk uses its own price/assignee, while the confirmed development quote
-  // and the already-created budget remain unchanged.
+  // The two exact adopted craft steps keep the development decisions. A
+  // genuinely new step is still separately assigned and quoted on bulk.
   const bulkResource={kind:'order' as const,id:order.productionOrderId};
   let bulkQuote=await quotes.read(f.root,bulkResource);
   const bulkRows=bulkQuote.rows.filter(row=>row.craftBasis?.stage==='bulk');
   expect(bulkRows).toHaveLength(3);
-  expect(bulkRows.every(row=>row.unitPrice===''&&row.assignment.priceAssigneeId===null)).toBe(true);
+  expect(bulkRows.map(row=>[row.name,row.unitPrice,row.assignment.priceAssigneeId])).toEqual([['TEST 激光','3',null],['TEST 烫钻','4',null],['TEST 仅大货压花','',null]]);
+  const inheritedDecisions=await f.db.query(`SELECT bulk.value->>'secondaryCraftDecisionId' AS adopted,prior.value->'priceSource'->>'secondaryCraftDecisionId' AS original
+   FROM digital_quotation_documents q, LATERAL jsonb_each(q.price_sources) bulk, LATERAL jsonb_each(q.assembly->'priorCraftRows') prior
+   WHERE q.source_id=$1 AND bulk.value#>>'{craftPriceOrigin,rowId}'=prior.key`,[sid]);
+  expect(inheritedDecisions.rows).toHaveLength(2);expect(inheritedDecisions.rows.every(row=>row.adopted===row.original&&row.adopted)).toBe(true);
   expect(bulkQuote.priorCraftRows?.map(value=>[value.row.name,value.row.unitPrice])).toEqual(expect.arrayContaining([['TEST 激光','3'],['TEST 烫钻','4']]));
   await expect(quotes.save(f.root,bulkResource,{expectedVersion:bulkQuote.version,document:bulkQuote.document!,assignments:bulkQuote.assignments.map(a=>bulkRows.some(row=>row.rowId===a.rowId)?{...a,priceAssigneeId:f.people.ie!.actorId}:a)},randomUUID())).rejects.toMatchObject({statusCode:409});
   bulkQuote=await quotes.save(f.root,bulkResource,{expectedVersion:bulkQuote.version,document:bulkQuote.document!,assignments:bulkQuote.assignments.map(a=>bulkRows.some(row=>row.rowId===a.rowId)?{...a,priceAssigneeId:worker.actorId}:a)},randomUUID());
   const notifications=new DigitalProductionNotificationService(f.db);
-  expect((await notifications.todos(worker)).filter(todo=>bulkRows.some(row=>row.rowId===todo.todoId))).toHaveLength(3);
-  for(const [index,row] of bulkRows.entries()){
-   const ownBulk=await quotes.read(worker,bulkResource);
-   expect(ownBulk.rows.some(value=>value.name==='IE加工单价')).toBe(false);
-   await approveFixtureCraftPrice(quotes,worker,approver,bulkResource,row.rowId,String(7+index*2));
-  }
+  const newCraft=bulkRows.find(row=>row.name==='TEST 仅大货压花')!;
+  expect((await notifications.todos(worker)).filter(todo=>bulkRows.some(row=>row.rowId===todo.todoId)).map(todo=>todo.todoId)).toEqual([newCraft.rowId]);
+  const ownBulk=await quotes.read(worker,bulkResource);
+  expect(ownBulk.rows.some(value=>value.name==='IE加工单价')).toBe(false);
+  await approveFixtureCraftPrice(quotes,worker,approver,bulkResource,newCraft.rowId,'11');
   expect((await notifications.todos(worker)).filter(todo=>bulkRows.some(row=>row.rowId===todo.todoId))).toHaveLength(0);
   expect((await quotes.read(f.root,bulkResource)).complete).toBe(true);
   expect((await new DigitalBudgetService(f.db,true).read(f.root,order.productionOrderId)).document).toEqual(budget.document);
   expect((await quotes.read(f.root,resource,undefined,confirmedVersion)).rows.filter(row=>row.craftBasis).map(row=>row.unitPrice)).toEqual(['3','4']);
   const pricedBulk=await quotes.read(f.root,bulkResource);
-  await quotes.confirm(f.people['sample-designer']!,bulkResource,{expectedVersion:pricedBulk.version,customerCode:'PD',customerConfirmedTotal:'70',amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'excludes_tax',sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',evidenceNote:'TEST bulk customer confirmed 70; cost 67',workbenchPricing:{field:'customerUnitPrice',value:'70'},confirmedAt:businessNow().toISOString()},randomUUID());
+  await quotes.confirm(f.people['sample-designer']!,bulkResource,{expectedVersion:pricedBulk.version,customerCode:'PD',customerConfirmedTotal:'70',amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'excludes_tax',sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',evidenceNote:'TEST bulk customer confirmed 70; cost 58',workbenchPricing:{field:'customerUnitPrice',value:'70'},confirmedAt:businessNow().toISOString()},randomUUID());
   const budgets=new DigitalBudgetService(f.db,true);
   const unchangedBudget=await budgets.read(f.root,order.productionOrderId);
   expect(unchangedBudget.document).toEqual(budget.document);
   await budgets.adoptQuotation(f.root,order.productionOrderId,{expectedVersion:unchangedBudget.version,sourceQuoteVersion:pricedBulk.version},randomUUID());
   const adoptedBudget=await budgets.read(f.root,order.productionOrderId);
   const revisedBudget=await budgets.save(f.root,order.productionOrderId,{expectedVersion:adoptedBudget.version,document:pricedBulk.document!},randomUUID());
-  expect(revisedBudget.comparison).toMatchObject({quoteVersion:pricedBulk.version,budgetComparableTotal:'67',confirmedQuoteTotal:'70'});
+  expect(revisedBudget.comparison).toMatchObject({quoteVersion:pricedBulk.version,budgetComparableTotal:'58',confirmedQuoteTotal:'70'});
   expect(revisedBudget.document!.outsourcingUnitPrice).toBe('10');
-  expect(revisedBudget.document!.rows.filter(row=>bulkRows.some(craft=>craft.rowId===row.rowId)).map(row=>row.unitPrice)).toEqual(['7','9','11']);
+  expect(revisedBudget.document!.rows.filter(row=>bulkRows.some(craft=>craft.rowId===row.rowId)).map(row=>row.unitPrice)).toEqual(['3','4','11']);
 
 
   const rows=(await f.db.query("SELECT t.state,a.assignee_id,p.step_id,p.phase FROM digital_timeline_task_positions p JOIN digital_production_tasks t USING(task_id) JOIN digital_production_task_access a USING(task_id) WHERE p.adoption_id=$1 AND p.phase IN ('dispatch','work','confirmation') ORDER BY p.route_position",[saved.adoptionId])).rows;
@@ -156,13 +167,64 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(new Set(rows.filter(row=>row.phase==='work').map(row=>row.step_id)).size).toBe(2);
   expect(rows.filter(row=>row.phase==='work').map(row=>row.assignee_id)).toEqual([f.people['pattern-room-worker']!.actorId,f.people['pattern-room-worker']!.actorId]);
  });
+ it('binds candidate quotation revisions only to their exact independent physical rework',async()=>{
+  const standard={minutes:60,calendar:'continuous' as const,reminder:{enabled:false,percent:70}},library=new SpecialCraftLibraryService(f.db);
+  const printing:CraftStepChoice={craftKind:'printing',sequence:1};
+  const stones=await library.save(f.root,{id:null,expectedVersion:0,definition:{name:'TEST stones rework quote',enabled:true,development:standard,bulk:standard}},randomUUID());
+  const worker=f.people['pattern-room-worker']!,designer=f.people['sample-designer']!,approver=await bindFixtureCraftApprover(f),routing=new TodoProjectionService(new TodoService(f.db));
+  const created=await exerciseDevelopmentSlaNative(f.db,routing,f.root,worker.actorId,undefined,[['特殊工艺','免洗']],{fixedCraftSteps:[printing,{craftKind:'special',sequence:2,specialCraft:stones}],automaticQuotation:true,quotationAuthor:designer,publishedConsumption:'1'});
+  const resource={kind:'source' as const,id:created[0]!.sourceId},quotes=new DigitalQuotationService(f.db,true);
+  const view=await quotes.read(worker,resource),stonesRow=view.rows.find(row=>row.name==='TEST stones rework quote')!,printRow=view.rows.find(row=>row.name==='印花')!;
+  await approveFixtureCraftPrice(quotes,worker,approver,resource,stonesRow.rowId,'3');
+  await approveFixtureCraftPrice(quotes,worker,approver,resource,printRow.rowId,'2');
+  const readQuote=async()=>(await f.db.query<AssembledQuotation>('SELECT * FROM digital_quotation_documents WHERE source_id=$1',[resource.id])).rows[0]!;
+  const applied=async()=>(await approvedSecondaryCraftRows(f.db,await readQuote(),false)).confirmed;
+  const original=(await applied()).get(stonesRow.rowId)!,printApproval=(await applied()).get(printRow.rowId)!;
+  await submitFixtureCraftPrice(quotes,worker,resource,stonesRow.rowId,'');
+  expect((await applied()).get(stonesRow.rowId)).toEqual(original);
+  const step=stonesRow.craftBasis!.stepId!,sample=(await f.db.query<{fact_id:string}>(`SELECT f.fact_id FROM digital_development_route_facts f
+    JOIN digital_timeline_task_positions p USING(task_id) WHERE f.source_id=$1 AND p.step_id=$2 AND f.kind='工艺完成'`,[resource.id,step])).rows[0]!;
+  const rework=randomUUID(),stored=await readQuote();
+  // C introduces storage and the existing quote command; the design order
+  // command that produces this row is enabled by D2, not by this fixture.
+  await f.db.query(`INSERT INTO digital_development_craft_reworks(rework_id,source_id,document_round,document_version,step_id,
+   attempt,original_sample_fact_id,problem,quote_id,quote_row_id,original_decision_id,price_choice,created_by,created_at)
+   VALUES($1,$2,$3,$4,$5,1,$6,'TEST missing stones',$7,$8,$9,'requote',$10,CURRENT_TIMESTAMP)`,[rework,resource.id,stored.assembly!.roundNumber,stored.assembly!.sourceVersion,step,sample.fact_id,stored.quote_id,stonesRow.rowId,original.decisionId,designer.actorId]);
+  expect((await applied()).get(stonesRow.rowId)).toBeUndefined();
+  expect((await applied()).get(printRow.rowId)).toEqual(printApproval);
+  const v=await submitFixtureCraftPrice(quotes,worker,resource,stonesRow.rowId,'4');
+  await quotes.writeSecondaryCraft(approver,resource,stonesRow.rowId,'decision',{decision:'returned',expectedVersion:v,reason:'TEST correct quotation notes'},randomUUID());
+  expect((await applied()).get(stonesRow.rowId)).toBeUndefined();
+  const v2=await submitFixtureCraftPrice(quotes,worker,resource,stonesRow.rowId,'4');
+  const op=randomUUID();
+  const saved=await quotes.writeSecondaryCraft(approver,resource,stonesRow.rowId,'decision',{decision:'approved',expectedVersion:v2},op);
+  const repeated=await quotes.writeSecondaryCraft(approver,resource,stonesRow.rowId,'decision',{decision:'approved',expectedVersion:v2},op);
+  expect(repeated.receipt).toEqual(saved.receipt);
+  const approved=(await applied()).get(stonesRow.rowId)!;
+  expect(approved.decisionId).not.toBe(original.decisionId);expect(approved.revision).toBe(v2);
+  expect((await applied()).get(printRow.rowId)).toEqual(printApproval);
+  const proof=(await f.db.query('SELECT quote_id,row_id,revision,craft_rework_id FROM digital_secondary_craft_quote_revisions WHERE craft_rework_id=$1 ORDER BY revision',[rework])).rows;
+  expect(proof.map(row=>[row.row_id,row.revision,row.craft_rework_id])).toEqual([[stonesRow.rowId,v,rework],[stonesRow.rowId,v2,rework]]);
+  expect((await quotes.readSecondaryCraft(worker,resource,stonesRow.rowId,{version:original.revision})).draft?.unitPrice).toBe('3');
+ });
  it('retains explicitly adopted craft completion when a real later round redoes only sewing',async()=>{
   const standard={minutes:60,calendar:'continuous' as const,reminder:{enabled:false,percent:70}},library=new SpecialCraftLibraryService(f.db),craft=await library.save(f.root,{id:null,expectedVersion:0,definition:{name:'TEST inherited special',enabled:true,development:standard,bulk:standard}},randomUUID());
-  const created=await exerciseDevelopmentSlaNative(f.db,new TodoProjectionService(new TodoService(f.db)),f.root,f.people['pattern-room-worker']!.actorId,undefined,[['特殊工艺','免洗']],{fixedCraftSteps:[{craftKind:'embroidery',sequence:1},{craftKind:'special',sequence:2,specialCraft:craft}]}),sid=created[0]!.sourceId;
+  const worker=f.people['pattern-room-worker']!,designer=f.people['sample-designer']!,quotes=new DigitalQuotationService(f.db,true);
+  const created=await exerciseDevelopmentSlaNative(f.db,new TodoProjectionService(new TodoService(f.db)),f.root,worker.actorId,undefined,[['特殊工艺','免洗']],{fixedCraftSteps:[{craftKind:'embroidery',sequence:1},{craftKind:'special',sequence:2,specialCraft:craft}],automaticQuotation:true,quotationAuthor:designer}),sid=created[0]!.sourceId;
+  const resource={kind:'source' as const,id:sid},original=await quotes.read(worker,resource),row=original.rows.find(value=>value.name==='TEST inherited special')!;
+  await approveFixtureCraftPrice(quotes,worker,await bindFixtureCraftApprover(f),resource,row.rowId,'5');
+  const previous=(await f.db.query<AssembledQuotation>('SELECT * FROM digital_quotation_documents WHERE source_id=$1',[sid])).rows[0]!;
+  const decision=previous.price_sources[row.rowId]!.secondaryCraftDecisionId;
+  expect(decision).toBeTruthy();
   const time=()=>({now:businessNow().toISOString(),scenarioId:null,revision:0}),before=(await developmentSlaEvidence(f.db,sid,time()))!;
   const forms=new DigitalDevelopmentService(f.db,true),sheet=await forms.read(f.root,sid),native=new PatternRoomOrderService(f.db,new TodoProjectionService(new TodoService(f.db)),{ordersEnabled:true}),rounds=new DevelopmentRoundService(f.db,true,native);
   const draft=await rounds.save(f.root,sid,{expectedDraftVersion:0,revision:{basedOnRound:1,document:sheet.document!,origin:'内部发现',customerComment:'',internalProblem:'TEST only sewing redo',explanation:'TEST preserve original craft facts',categories:['车缝'],affectedNodes:['车板'],outputKind:'整件样板'}},randomUUID());
   await rounds.publish(f.root,sid,{expectedDraftVersion:draft.draftVersion,basedOnRound:1},randomUUID());
+  const latestQuote=(await f.db.query<AssembledQuotation>('SELECT * FROM digital_quotation_documents WHERE source_id=$1',[sid])).rows[0]!;
+  expect(latestQuote.assembly?.roundNumber).toBe(2);
+  expect(latestQuote.document.rows.find(value=>value.rowId===row.rowId)?.unitPrice).toBe('5');
+  expect(latestQuote.price_sources[row.rowId]).toMatchObject({secondaryCraftDecisionId:decision,craftPriceOrigin:{kind:'board',scopeId:sid,round:1,stepId:row.craftBasis?.stepId}});
+  expect((await approvedSecondaryCraftRows(f.db,latestQuote,false)).confirmed.get(row.rowId)?.decisionId).toBe(decision);
   const adopted=(await f.db.query('SELECT inherited,route_nodes FROM digital_development_rounds WHERE source_id=$1 AND round_number=2',[sid])).rows[0];
   expect(adopted.route_nodes).not.toContain('development_printing');expect(adopted.inherited.development_printing).toMatchObject({taskId:expect.any(String),roundNumber:1});
   const after=(await developmentSlaEvidence(f.db,sid,time()))!;

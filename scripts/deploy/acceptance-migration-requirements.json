@@ -2975,5 +2975,28 @@
       "digital_whole_order_active"
     ],
     "sequences": []
+  },
+  "0324_secondary_craft_rework_pricing": {
+    "checksum": "16a1488c5c21b1eab369f14827908712a163eff1aa7c884525aa7ebd7a0fd30c",
+    "tables": [
+      "digital_secondary_craft_quote_revisions"
+    ],
+    "functions": [],
+    "references": [
+      "app_users",
+      "digital_development_route_facts",
+      "digital_production_sources",
+      "digital_production_tasks",
+      "digital_quotation_documents",
+      "digital_secondary_craft_quote_decisions",
+      "digital_timeline_craft_steps"
+    ],
+    "insert": [],
+    "update": [],
+    "creates": [
+      "digital_development_craft_reworks"
+    ],
+    "execute": [],
+    "sequences": []
   }
 }
