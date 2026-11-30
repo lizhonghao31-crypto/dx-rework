@@ -589,7 +589,8 @@ check('shows the original exact craft task alongside the authorized quote and lo
   const execution=new DevelopmentExecutionService(db,true),quotes=new DigitalQuotationService(db,true);
   const maker=await h.open(worker.actorId,1165,{},'/ui/secondary-craft-quotation'),design=await h.open(designer.actorId,1165,{},'/ui/digital-production?workspace=designer&section=workspace');
   const receiving=await h.open(clerk.actorId,1165,{},'/ui/home');
-  tabs.push(maker,design,receiving);
+  const root=await h.open(f.root.actorId,1165,{},'/ui/home');
+  tabs.push(maker,design,receiving,root);
   await maker.context.route('https://private.example.test/**',async route=>{
    const request=route.request();
    if(request.method()!=='POST')return route.abort();
@@ -640,19 +641,25 @@ check('shows the original exact craft task alongside the authorized quote and lo
     if(kind!=='development_craft_confirmation')return submitOriginal();
     const current=await execution.read(designer,sourceId),sample=current.craftHandling?.find(item=>item.reviewTaskId===task.taskId);
     if(!sample)throw Error('TEST 当前订单未读到准确工艺回样');
-    const area=design.page.getByRole('region',{name:'当前待办理',exact:true}),panel=area.locator(`#craft-sample-${sample.stepId}`);
+    const byRoot=designChecks===2;
+    const reviewPage=byRoot?root.page:design.page,receiptPage=byRoot?root.page:receiving.page;
+    if(byRoot)await reviewPage.goto(`${h.base}/ui/digital-production?workspace=designer&section=workspace&development=${sourceId}`);
+    const area=reviewPage.getByRole('region',{name:'当前待办理',exact:true}),panel=area.locator(`#craft-sample-${sample.stepId}`);
     await panel.waitFor();
-    const [reviewed]=await Promise.all([design.page.waitForResponse(response=>response.url().endsWith('/craft-samples/confirm')&&response.request().method()==='POST'),
+    const [reviewed]=await Promise.all([reviewPage.waitForResponse(response=>response.url().endsWith('/craft-samples/confirm')&&response.request().method()==='POST'),
      panel.getByRole('button',{name:'确认工艺并转交文员',exact:true}).click()]);
     expect(reviewed.status(),await reviewed.text()).toBe(200);
     const receipt=await reviewed.json();
     const pending=await execution.read(clerk,sourceId);
     expect(pending.craftHandling?.find(item=>item.receiptTaskId===receipt.receiptTaskId)).toMatchObject({state:'handover',stepId:sample.stepId});
-    await receiving.page.goto(`${h.base}/ui/digital-production?task=${receipt.receiptTaskId}`);
-    const [received]=await Promise.all([receiving.page.waitForResponse(response=>response.url().endsWith('/craft-samples/receive')&&response.request().method()==='POST'),
-     receiving.page.getByRole('button',{name:'确认实际收到本道回样',exact:true}).click()]);
+    await receiptPage.goto(`${h.base}/ui/digital-production?task=${receipt.receiptTaskId}`);
+    const [received]=await Promise.all([receiptPage.waitForResponse(response=>response.url().endsWith('/craft-samples/receive')&&response.request().method()==='POST'),
+     receiptPage.getByRole('button',{name:'确认实际收到本道回样',exact:true}).click()]);
     expect(received.status(),await received.text()).toBe(200);
     expect(await received.json()).toMatchObject({stepId:sample.stepId,taskId:receipt.receiptTaskId});
+    if(byRoot)expect((await db.query(`SELECT kind,actor_id FROM digital_development_route_facts WHERE task_id=$1
+     AND kind IN ('工艺转交文员','工艺文员实收') ORDER BY sequence`,[receipt.receiptTaskId])).rows)
+     .toEqual([{kind:'工艺转交文员',actor_id:f.root.actorId},{kind:'工艺文员实收',actor_id:f.root.actorId}]);
     return receipt;
    },
    onRouteComplete:async(sourceId,kind,taskId)=>{
