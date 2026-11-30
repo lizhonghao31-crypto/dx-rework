@@ -20,7 +20,7 @@ export async function inheritedDevelopmentFile(db:DB,sourceId:string,attachmentI
   WHERE f.source_id=$1 AND f.attachment_id=$2 AND a.entity_type='digital_development' AND a.entity_id=f.original_source_id::text`,[sourceId,attachmentId])).rowCount);
 }
 /** Caller has validated the source scope, current revision and files inside the lifecycle transaction. */
-export async function createIndependentDevelopmentRevision(db:PoolClient,actor:TrustedActorContext,parentId:string,input:DevelopmentRevision,clock:BusinessClock=new ContextBusinessClock(),directPublication=false){
+export async function createIndependentDevelopmentRevision(db:PoolClient,actor:TrustedActorContext,parentId:string,input:DevelopmentRevision,clock:BusinessClock=new ContextBusinessClock(),directPublication=false,boardOnly=false){
  if(input.origin==='内部发现')throw new Error('Internal correction must keep its existing route');
  const parent=(await db.query('SELECT * FROM digital_production_sources WHERE source_id=$1 FOR UPDATE',[parentId])).rows[0];
  const prior=await developmentRevisionSource(db,parentId),rootId=prior?.rootSourceId??parentId;
@@ -35,8 +35,8 @@ export async function createIndependentDevelopmentRevision(db:PoolClient,actor:T
   VALUES($1,$2,$3,$4,$5,$6${managed?',true':''}${reserved?',true':''}${hasCommercialPolicy?',$7':''}${numbered?(hasCommercialPolicy?',$8':',$7'):''})`,
  [sourceId,parent.created_by,parent.development_type,style,parent.temporary_style_no,parent.customer_code,
   ...(hasCommercialPolicy?[root.workbench_commercial_policy]:[]),...(numbered?[rootId]:[])]);
- await db.query(`INSERT INTO digital_development_revision_sources(source_id,parent_source_id,root_source_id,revision_number,parent_round,origin,customer_comment,explanation,categories,affected_nodes,output_kind,created_by)
-  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,[sourceId,parentId,rootId,number,input.basedOnRound,input.origin,input.customerComment,input.explanation,input.categories,input.affectedNodes,input.outputKind,actor.actorId]);
+ await db.query(`INSERT INTO digital_development_revision_sources(source_id,parent_source_id,root_source_id,revision_number,parent_round,origin,customer_comment,explanation,categories,affected_nodes,output_kind,created_by${boardOnly?',board_only':''})
+  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12${boardOnly?',true':''})`,[sourceId,parentId,rootId,number,input.basedOnRound,input.origin,input.customerComment,input.explanation,input.categories,input.affectedNodes,input.outputKind,actor.actorId]);
  const eventId=randomUUID();
  await db.query("INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state) VALUES($1,$2,$3,$4,'digital_production',$5,$6)",
   [eventId,actor.requestId,actor.actorId,reserved?'digital_source_draft_reserved':'digital_source_created',sourceId,

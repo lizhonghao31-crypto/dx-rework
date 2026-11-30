@@ -1,3 +1,4 @@
+import {activeIndependentCraftTasks,prepareIndependentCraftPosition,type CraftAttemptPosition} from './development-independent-craft-tasks.js';
 import type {QualityDirectoryItem,QualityDirectoryQuery,WarehouseNativeTaskQuery} from '@dx-rework/contracts/production-readiness';
 import {qualityCenterFactoryDirectory} from './quality-center-factory-directory.js';
 import {qualityCenterGarmentDirectory} from './quality-center-garment-directory.js';
@@ -370,7 +371,7 @@ export class DigitalProductionTaskService {
     return true;
   }
   // Called by fixed business adapters inside their own transaction; no public task-builder route.
-  async createWithClient(client: PoolClient, actor: TrustedActorContext, input: { resource: Resource; authorizingTaskId?: string; kind: DigitalTaskKind; routeId: string; routeVersion: number; occurrence: number; routePosition?:number; assigneeId: string | null; predecessors?: string[]; conditions?: typeof DIGITAL_CONDITION_KEYS[number][]; occurredAt?: string | null }) {
+  async createWithClient(client: PoolClient, actor: TrustedActorContext, input: { resource: Resource; authorizingTaskId?: string; kind: DigitalTaskKind; routeId: string; routeVersion: number; occurrence: number; routePosition?:number; craftAttempt?:CraftAttemptPosition; assigneeId: string | null; predecessors?: string[]; conditions?: typeof DIGITAL_CONDITION_KEYS[number][]; occurredAt?: string | null }) {
     assertCurrentFactoryTask(input.kind);
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended('digital-production-task-lifecycle-v1',0))");
     await this.active(client, input.resource);
@@ -382,7 +383,9 @@ export class DigitalProductionTaskService {
       await new DigitalProductionAccessPolicy(client).assert(actor, "task", input.authorizingTaskId, "execute");
     } else await new DigitalProductionAccessPolicy(client).assert(actor, input.resource.kind, input.resource.id, "technical");
     const column = input.resource.kind === "order" ? "production_order_id" : "source_id";
-    const fixed=await prepareFixedTaskPosition(client,input),occurrence=fixed?.occurrence??input.occurrence;
+    if(input.craftAttempt&&input.resource.kind!=='source')fail('开发工艺重做不可用于大货任务');
+    const fixed=input.craftAttempt?await prepareIndependentCraftPosition(client,{sourceId:input.resource.id,routeId:input.routeId,routeVersion:input.routeVersion,kind:input.kind},input.craftAttempt):await prepareFixedTaskPosition(client,input);
+    const occurrence=fixed?.occurrence??input.occurrence;
     const existing = (await client.query(`SELECT t.task_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.${column}=$1 AND a.task_kind=$2 AND t.occurrence=$3`, [input.resource.id, input.kind, occurrence])).rows[0];
     if (existing) fail("本轮该节点任务已经存在");
     for (const predecessor of input.predecessors ?? []) {
@@ -966,8 +969,20 @@ export class DigitalProductionTaskService {
   async supersedeSourceTasksWithClient(client:PoolClient,actor:TrustedActorContext,sourceId:string,throughRound:number,authorizingTaskId?:string){
     if(authorizingTaskId){const origin=await this.task(client,authorizingTaskId);if(origin.source_id!==sourceId)digitalForbidden();await new DigitalProductionAccessPolicy(client).assert(actor,"task",authorizingTaskId,"execute");}
     else await new DigitalProductionAccessPolicy(client).assert(actor,"source",sourceId,"technical");
+    const independent=await activeIndependentCraftTasks(client,sourceId,throughRound);
     const pending=(await client.query("SELECT t.task_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1 AND t.route_version<=$2 AND t.state IN ('pending','ready','blocked') FOR UPDATE OF t",[sourceId,throughRound])).rows;
-    for(const row of pending){await client.query("UPDATE digital_production_tasks SET state='cancelled',blocked_reason='已由新修改轮次接续，保留原记录' WHERE task_id=$1",[row.task_id]);await this.event(client,actor,row.task_id,{kind:"source",id:sourceId},"cancelled",businessNow().toISOString(),"现场登记",{reason:"new_development_round"});}
+    for(const row of pending){if(independent.has(row.task_id))continue;await client.query("UPDATE digital_production_tasks SET state='cancelled',blocked_reason='已由新修改轮次接续，保留原记录' WHERE task_id=$1",[row.task_id]);await this.event(client,actor,row.task_id,{kind:"source",id:sourceId},"cancelled",businessNow().toISOString(),"现场登记",{reason:"new_development_round"});}
+  }
+  /** Internal original-route adapter. The business command already validated
+   * the exact immutable sample, reviewer, and unreceived handoff under lock. */
+  async retireCraftSampleTaskWithClient(client:PoolClient,actor:TrustedActorContext,sourceId:string,taskId:string,sampleFactId:string){
+    const task=await this.task(client,taskId,true);
+    if(task.source_id!==sourceId||!['development_craft_confirmation','development_craft_clerk_receipt'].includes(task.task_kind)
+      ||!['pending','ready','blocked'].includes(task.state))return false;
+    if(!(await client.query(`SELECT 1 FROM digital_development_route_facts WHERE source_id=$1 AND fact_id=$2 AND kind='工艺完成'`,[sourceId,sampleFactId])).rowCount)return false;
+    await client.query("UPDATE digital_production_tasks SET state='cancelled',blocked_reason='本道回样已退回重做',terminal_recorded_at=CURRENT_TIMESTAMP WHERE task_id=$1",[taskId]);
+    await this.event(client,actor,taskId,{kind:'source',id:sourceId},'cancelled',businessNow().toISOString(),'现场登记',{reason:'craft_sample_returned',sampleFactId});
+    return true;
   }
   async prioritize(actor: TrustedActorContext, id: string, priority: "normal" | "urgent", key: string) {
     return this.transaction(async client => {

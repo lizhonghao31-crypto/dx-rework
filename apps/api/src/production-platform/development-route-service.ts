@@ -1,3 +1,6 @@
+import {afterIndependentCraftReview,afterIndependentCraftWork,independentCraftCompletionBasis,independentCraftReviewSample,independentCraftTask} from './development-independent-craft-handover.js';
+import {afterReceiptOnly,assertActualCraftClerk,nativeCraftReviewHandover,nativeCraftWorkApproval,originalCraftReview} from './development-native-craft-handover.js';
+import {craftHandoverForSample} from './development-craft-handover-repository.js';
 import {BulkPreparationService} from './bulk-preparation-service.js';
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {developmentOccurrence} from './development-occurrence.js';
@@ -80,7 +83,7 @@ export class DevelopmentRouteService {
    }
    return next;
  }
- async advance(db:PoolClient,actor:TrustedActorContext,sourceId:string,taskId:string,nextAssigneeId:string|null=null){
+ async advance(db:PoolClient,actor:TrustedActorContext,sourceId:string,taskId:string,nextAssigneeId:string|null=null,receiptTaskId?:string){
    const task=await this.task(db,sourceId,taskId);
    const sheet=await new DigitalDevelopmentService(this.database,true).read(actor,sourceId,db,task.route_version);
    const adopted=await developmentNativeRoute(db,sourceId,task.route_version);
@@ -90,6 +93,12 @@ export class DevelopmentRouteService {
    const index=position?Number(position.route_position):route.indexOf(task.task_kind==='development_material_recheck'?'development_materials':task.task_kind);
    if(index<0||index===route.length-1)return null;
    let nextKind=route[index+1]!,requireActualReceipt=false;
+   const review=task.task_kind==='development_craft_confirmation'?await originalCraftReview(db,sourceId,taskId):null;
+   if(review&&afterReceiptOnly(nextKind)){
+     const handover=await craftHandoverForSample(db,sourceId,review.sampleFactId);
+     if(!receiptTaskId||handover?.receipt_task_id!==receiptTaskId||!handover.receipt_at||handover.returned_at)
+       fail('先由本单开发文员确认实际收到本道工艺回样');
+   }else if(receiptTaskId)fail('该笔实收不能放行其它工序');
    // Only bypass the transfer when sewing is the saved successor. Revisions may inherit sewing.
    if(task.task_kind==='development_craft_confirmation'&&nextKind==='development_sewing_transfer'&&route[index+2]==='development_sewing'){
      const existing=(await db.query("SELECT 1 FROM digital_production_task_access a JOIN digital_production_tasks t USING(task_id) WHERE a.source_id=$1 AND t.route_version=$2 AND a.task_kind='development_sewing_transfer'",[sourceId,task.route_version])).rowCount;
@@ -101,9 +110,24 @@ export class DevelopmentRouteService {
    if(requireActualReceipt){
        await db.query("INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state) VALUES($1,$2,$3,'development_system_route','digital_development',$4,$5)",[randomUUID(),actor.requestId,actor.actorId,sourceId,JSON.stringify({mode:'system_route',fromTaskId:taskId,round:task.route_version,nextKind,reason:'设计师已确认工艺，沿用本单车板安排；不记录人工转交或实物接收'})]);
    }
-   const next=await this.startRound(db,actor,sourceId,nextKind,task.route_instance_id,task.route_version,taskId,taskId,nextAssigneeId,requireActualReceipt,fixed?index+1:undefined);
+   const next=await this.startRound(db,actor,sourceId,nextKind,task.route_instance_id,task.route_version,receiptTaskId??taskId,taskId,nextAssigneeId,requireActualReceipt,fixed?index+1:undefined);
    if(requireActualReceipt)await new DigitalProductionTaskService(this.database).recordSystemRouteWithClient(db,actor,next.taskId,taskId);
    return next;
+ }
+ async receiveNativeCraftSample(db:PoolClient,actor:TrustedActorContext,sourceId:string,input:{taskId:string;stepId:string;handoverFactId:string;sampleFactId:string;note:string},key:string){
+   await assertActualCraftClerk(db,actor,input.taskId);
+   const handover=await craftHandoverForSample(db,sourceId,input.sampleFactId);
+   if(!handover||handover.rework_id||handover.receipt_task_id!==input.taskId||handover.handover_fact_id!==input.handoverFactId||
+     handover.step_id!==input.stepId||handover.receipt_at||handover.returned_at)return fail('该笔工艺回样已变化或已办理，请重新读取');
+   const review=await originalCraftReview(db,sourceId,handover.review_task_id);
+   if(!review||review.sampleFactId!==input.sampleFactId||review.stepId!==input.stepId)return fail('原工艺回样不属于本次实收');
+   const now=businessNow().toISOString(),service=new DigitalProductionTaskService(this.database);
+   await db.query(`INSERT INTO digital_development_route_facts(fact_id,source_id,task_id,route_version,kind,payload,actor_id)
+    VALUES($1,$2,$3,$4,'工艺文员实收',$5,$6)`,[randomUUID(),sourceId,input.taskId,review.round,JSON.stringify({...input,receivedAt:now}),actor.actorId]);
+   await service.setConditionWithClient(db,actor,input.taskId,'business_recorded',true,undefined,input.note);
+   await service.completeWithClient(db,actor,input.taskId,{note:input.note},`craft-clerk-receipt:${key}`);
+   if(afterReceiptOnly(review.nextKind))await this.advance(db,actor,sourceId,review.reviewTaskId,null,input.taskId);
+   return {sourceId,stepId:input.stepId,taskId:input.taskId,receivedAt:now};
  }
  async releaseSewing(db:PoolClient,actor:TrustedActorContext,sourceId:string){
    const sheet=await new DigitalDevelopmentService(this.database,true).read(actor,sourceId,db);
@@ -122,7 +146,7 @@ export class DevelopmentRouteService {
      if(ready)await service.refreshBusinessConditionsWithClient(db,actor,task.task_id);
    }
  }
- async complete(db:PoolClient,actor:TrustedActorContext,sourceId:string,input:DevelopmentRouteAction,key:string){
+ async complete(db:PoolClient,actor:TrustedActorContext,sourceId:string,input:DevelopmentRouteAction,key:string,reviewSample?:{stepId:string;sampleFactId:string}){
    await new DigitalProductionAccessPolicy(db).assert(actor,'task',input.taskId,'execute');
    const task=await this.task(db,sourceId,input.taskId);
    const currentPlan=await developmentWorkflowVersion(db,sourceId);
@@ -137,6 +161,20 @@ export class DevelopmentRouteService {
      else if(input.measurements?.length)validateDevelopmentMeasurements(document,input.measurements);
      if(input.measurements?.length)inspection={phase:task.task_kind==='development_pre_wash_check'?'洗前':document.washing==='免洗'?'尾查':'洗后',unit:document.unit,sizes:document.sizes,measurements:input.measurements,...(basis?.artifactRef?{artifactRef:basis.artifactRef}:{})};
    }
+   const scoped=['development_printing','development_embroidery','development_craft_confirmation'].includes(task.task_kind)
+    ?await independentCraftTask(db,sourceId,task.task_id):null;
+   const nativeReview=!scoped&&task.task_kind==='development_craft_confirmation'?await originalCraftReview(db,sourceId,task.task_id):null;
+   if(scoped?.closed_at)fail('本道本次重做已经完成或结束');
+   if(scoped?.phase==='confirmation'){
+     if(!reviewSample)return fail('请从订单本单资料的当前待办理确认本道回样');
+     if(reviewSample.stepId!==scoped.step_id||reviewSample.sampleFactId!==await independentCraftReviewSample(db,scoped))fail('本道回样已变化，请重新读取当前待办理');
+   }else if(nativeReview){
+     if(!reviewSample||reviewSample.stepId!==nativeReview.stepId||reviewSample.sampleFactId!==nativeReview.sampleFactId)fail('请从本单当前待办理重新核对并确认本道回样');
+   }else if(reviewSample)fail('当前任务没有可核对的本道回样');
+   const nativeWork=!scoped&&['development_printing','development_embroidery'].includes(task.task_kind)
+    ?await nativeCraftWorkApproval(db,sourceId,task.task_id,task.route_version):null;
+   const usedApproval=scoped?.phase==='work'?await independentCraftCompletionBasis(db,scoped):nativeWork?.approval??null;
+   if((scoped?.phase==='work'||nativeWork?.managed)&&!usedApproval)fail('本道报价尚未获批或原批准已无法采用，照片可先保存，尚不能报完工');
    const kinds:Partial<Record<DigitalTaskKind,string>>={development_craft_dispatch:'发工艺',development_printing:'工艺完成',development_embroidery:'工艺完成',development_print_embroidery:'工艺完成',development_craft_confirmation:'工艺确认',development_sewing_transfer:'转交车板',development_sewing:'车板完成',development_washing:'洗水完成',development_pre_wash_check:'洗前检查',development_tail_check:input.result==='退回'?'尾查退回':'尾查通过',development_confirmation:'最终设计确认',development_shipping:'寄出'};
    const kind=kinds[task.task_kind as DigitalTaskKind];if(!kind||task.state!=='ready')fail('当前节点尚不可办理');
    if(input.result==='退回'&&task.task_kind!=='development_tail_check')fail('实际修改请使用复版入口，不能直接覆盖本轮');
@@ -187,7 +225,7 @@ export class DevelopmentRouteService {
    // Shipping already asks for the true dispatch day. It does not assert a
    // clock instant merely because the operator registered that day later.
    const occurrence=developmentOccurrence(task.task_kind==='development_shipping'?{precision:'date',date:input.sentDate!}:input.actualTime,businessNow(),task.entered_at?new Date(task.entered_at).toISOString():null);
-   await db.query('INSERT INTO digital_development_route_facts(fact_id,source_id,task_id,route_version,kind,payload,actor_id) VALUES($1,$2,$3,$4,$5,$6,$7)',[randomUUID(),sourceId,input.taskId,task.route_version,kind,JSON.stringify({...input,...occurrence,...(hasNativeWork?{nativeRoundId}:{}),...(inspection?{inspection}:{})}),actor.actorId]);
+   await db.query('INSERT INTO digital_development_route_facts(fact_id,source_id,task_id,route_version,kind,payload,actor_id) VALUES($1,$2,$3,$4,$5,$6,$7)',[randomUUID(),sourceId,input.taskId,task.route_version,kind,JSON.stringify({...input,...occurrence,...(scoped?{reworkId:scoped.rework_id,stepId:scoped.step_id}:{}),...(usedApproval?{approvalId:usedApproval.decisionId,approvalRevision:usedApproval.revision}:{}),...(hasNativeWork?{nativeRoundId}:{}),...(inspection?{inspection}:{})}),actor.actorId]);
    if(hasNativeWork&&native){
      const original=this.patternOrders!.inTransaction(db);
      if(task.task_kind==='development_sewing'){
@@ -201,8 +239,22 @@ export class DevelopmentRouteService {
    const service=new DigitalProductionTaskService(this.database);
    await service.setConditionWithClient(db,actor,input.taskId,'business_recorded',true,undefined,input.note);
    await service.completeWithClient(db,actor,input.taskId,{note:input.note,...(input.actualTime!==undefined||task.task_kind==='development_shipping'?{occurredAt:occurrence.actualCompletedAt}:{})},`route:${key}`);
+   if(scoped?.phase==='work')return {taskId:input.taskId,result:input.result,...await afterIndependentCraftWork(db,this.database,actor,scoped,input.taskId)};
+   if(scoped?.phase==='confirmation')return {taskId:input.taskId,result:input.result,...await afterIndependentCraftReview(db,this.database,actor,scoped,input.taskId)};
+   if(nativeReview){
+     const handover=await nativeCraftReviewHandover(db,this.database,actor,nativeReview);
+     if(!afterReceiptOnly(nativeReview.nextKind))await this.advance(db,actor,sourceId,input.taskId);
+     return {taskId:input.taskId,result:input.result,...handover};
+   }
    if(task.task_kind==='development_tail_check')await new BulkPreparationService(this.database).syncSource(db,actor,sourceId);
-   if(input.result!=='退回')await this.advance(db,actor,sourceId,input.taskId,input.nextAssigneeId);
+   if(input.result!=='退回'){
+     const next=await this.advance(db,actor,sourceId,input.taskId,input.nextAssigneeId);
+     if(nativeWork?.managed&&next){
+       const recipient=(await db.query<{display_name:string|null}>(`SELECT u.display_name FROM digital_production_task_access a
+        LEFT JOIN app_users u ON u.id=a.assignee_id WHERE a.task_id=$1 AND a.task_kind='development_craft_confirmation'`,[next.taskId])).rows[0];
+       return {taskId:input.taskId,result:input.result,reviewTaskId:next.taskId,receiverName:recipient?.display_name??null};
+     }
+   }
    return {taskId:input.taskId,result:input.result};
  }
 }

@@ -16,6 +16,7 @@ import {CraftStepChoicesSchema} from '@dx-rework/contracts/digital-craft';
 import {orderTimeAdmission} from './order-time-admission.js';
 import {orderTimeSnapshot} from './order-time-native-timing.js';
 import {deferredDevelopmentRoute} from './development-native-route.js';
+import {boardRevisionRoute,isBoardRevisionRound} from './development-board-revision-route.js';
 
 type DB = Pick<PoolClient, "query">;
 export async function developmentSlaPlan(db: DB, sourceId: string) {
@@ -55,11 +56,13 @@ export async function captureDevelopmentSla(db: PoolClient, actor: TrustedActorC
   if (!(await db.query("SELECT to_regclass('digital_development_sla_plans') AS relation")).rows[0]?.relation) return;
   validateBusinessTime(time);
   const outputKind=(await db.query('SELECT output_kind FROM digital_development_revision_sources WHERE source_id=$1',[sourceId])).rows[0]?.output_kind??'整件样板';
+  const boardOnly=Boolean(document&&await isBoardRevisionRound(db,sourceId,1));
+  const routeFor=(version:1|2)=>!document?[]:boardOnly?boardRevisionRoute(developmentSlaRoute(document,outputKind,2),false):developmentSlaRoute(document,outputKind,version);
   if (!(await db.query("SELECT source_id FROM digital_production_sources WHERE source_id=$1 FOR UPDATE", [sourceId])).rowCount) throw new Error("Development SLA source missing");
   const repeated = (await db.query("SELECT * FROM digital_development_sla_plans WHERE event_key=$1", [eventKey])).rows[0];
   if (repeated) {
     if (repeated.source_id !== sourceId || repeated.created_by !== actor.actorId || !isDeepStrictEqual(repeated.business_time, time)
-      || !isDeepStrictEqual(repeated.route_nodes, document ? developmentSlaRoute(document,outputKind,repeated.route_schema_version===2?2:1) : [])) throw new Error("Development SLA event reused with different content");
+      || !isDeepStrictEqual(repeated.route_nodes,routeFor(repeated.route_schema_version===2?2:1))) throw new Error("Development SLA event reused with different content");
     return;
   }
   const prior = await developmentSlaPlan(db, sourceId);
@@ -92,6 +95,10 @@ export async function captureDevelopmentSla(db: PoolClient, actor: TrustedActorC
   // No fabricated PO identity is persisted: the generic mother route is projected to the source's own stages.
   const full = buildOrderSlaRoute(snapshot, selection, anchors, ["unconfirmed"]);
   const plan: SlaPlan = { ...full, nodes: full.nodes.filter(n => n.stage <= 2 && n.id !== "customer_confirmation") };
+  if(boardOnly){
+    const active=new Set<string>(['development_materials',...routeFor(2),'development_shipping']);
+    for(const node of plan.nodes)if(!active.has(node.id))node.applicable='no';
+  }
   if(outputKind==='工艺布片')for(const node of plan.nodes)if(['development_sewing','development_sewing_transfer','development_pre_wash_check','development_washing','development_washing_dispatch','development_tail_check'].includes(node.id))node.applicable='no';
   calculateSlaPlan(plan);
   const revision = (prior?.revision ?? 0) + 1;
@@ -102,7 +109,7 @@ export async function captureDevelopmentSla(db: PoolClient, actor: TrustedActorC
   const initial=inherited??await freezeInitialTimelineInput(db,firstEffective?'fixed_v2':mode,{resource:{kind:'source',id:sourceId},creationEventRef:`audit_events:${activation?.eventId??(firstEffective?admission!.activationEventId:eventKey)}`,time,
     unified:{configurationId:prior?.configuration_id??config!.configurationId,snapshotRef:`digital_development_sla_plans:${sourceId}:1`,values:snapshot},...(admission?{orderTimePlan:admission.plan}:{})});
   const values=[sourceId, revision, prior?.configuration_id ?? config!.configurationId, snapshot.ruleVersion,
-    JSON.stringify(snapshot.parameters), JSON.stringify(plan), document ? developmentSlaRoute(document,outputKind,initial?2:1) : [], actor.actorId, JSON.stringify(time),
+    JSON.stringify(snapshot.parameters), JSON.stringify(plan), routeFor(initial?2:1), actor.actorId, JSON.stringify(time),
     document ? "开发发布：保存本单适用路线，文员窗口从发布开始" : "新开发单：冻结初版标准，未发布日期保持未知", eventKey];
   await db.query(`INSERT INTO digital_development_sla_plans(source_id,revision,configuration_id,rule_version,parameters_json,plan_json,route_nodes,created_by,business_time,reason,event_key${initial?',timeline_schema_version,route_schema_version,initial_adoption_input':''})
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11${initial?',2,2,$12':''})`,[...values,...(initial?[JSON.stringify(initial)]:[])]);

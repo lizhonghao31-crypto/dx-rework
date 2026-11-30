@@ -1,6 +1,7 @@
 import {activateDevelopmentDraft,developmentSourceLifecycle,preorderDraftOrder,workbenchPreorderPublication} from './development-source-lifecycle.js';
 import {validateSpecialCraftChoices} from './special-craft-library.js';
 import {developmentRevisionSource,inheritedDevelopmentFile} from './development-revision-source.js';
+import {boardRevisionRoute,isBoardRevisionRound} from './development-board-revision-route.js';
 import {acceptanceBusinessContext,assertAcceptanceAssignee,observedBusinessTime,businessNow,ContextBusinessClock} from '../acceptance-clock/business-time.js';
 import {validateAuxiliaryReferences} from '../access/auxiliary-catalog-service.js';
 import {DevelopmentAmendmentService} from "./development-amendment-service.js";
@@ -496,6 +497,9 @@ export class DigitalDevelopmentService {
         await captureDevelopmentSla(db, actor, sourceId, publishedDocument, time, `development-publish:${sourceId}:${key}`,activation&&admission?'fixed_v2':'legacy',activation);
       const routeId=randomUUID();
       const publishedPlan=await developmentSlaPlan(db,sourceId);
+      const rawPhysical=()=>developmentSlaRoute(publishedDocument,craftPiece?'工艺布片':'整件样板',2);
+      const boardOnly=await isBoardRevisionRound(db,sourceId,1);
+      const physical=()=>boardOnly?boardRevisionRoute(rawPhysical(),true):['development_materials' as const,...rawPhysical()];
       if(preorder){
         const technicalEvent=randomUUID(),defaults=digitalSlaDefaults(),wash=defaults.development_washing!,warning=defaults.warning_ratio!;
         await db.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state)
@@ -504,10 +508,10 @@ export class DigitalDevelopmentService {
         await captureTechnicalEnrollment(db,actorSource!.created_by,sourceId,technicalEvent,true);
         await captureTechnicalRound(db,actor.actorId,sourceId,1,time.now,'minutes'in wash?wash.minutes:1440,warning.kind==='ratio'?warning.percent/100:0.7);
         await captureDeferredDevelopmentRoute(db,actor.actorId,sourceId,1,routeId,
-          ['development_materials',...developmentSlaRoute(publishedDocument,craftPiece?'工艺布片':'整件样板',2)],publishedDocument,row.version+1,technicalEvent,time);
+          physical(),publishedDocument,row.version+1,technicalEvent,time);
       }
       if(publishedPlan?.timeline_schema_version===2)await captureDevelopmentTimeline(db,actor.actorId,sourceId,1,routeId,
-        ['development_materials',...developmentSlaRoute(publishedDocument,craftPiece?'工艺布片':'整件样板',2)],publishedDocument,row.version+1,`development-publish:${sourceId}:${key}`,time);
+        physical(),publishedDocument,row.version+1,`development-publish:${sourceId}:${key}`,time);
       const candidates = (await db.query(`SELECT DISTINCT u.id FROM app_users u JOIN user_role_assignments r ON r.user_id=u.id AND r.revoked_at IS NULL
         WHERE u.enabled AND r.role_code='development_clerk' ORDER BY u.id`)).rows;
       const eligible: string[] = [];

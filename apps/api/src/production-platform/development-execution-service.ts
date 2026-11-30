@@ -1,3 +1,6 @@
+import {startIndependentCraftRework} from './development-independent-craft-start.js';
+import {independentCraftTask,receiveIndependentCraftSample} from './development-independent-craft-handover.js';
+import type {ConfirmDevelopmentCraftSample,ReceiveDevelopmentCraftSample,StartDevelopmentCraftRework} from '@dx-rework/contracts/digital-development-execution';
 import {readMaterialRecheckBasis} from "./development-material-check-rules.js";
 import {assembleQuotation} from './quotation-assembly.js';
 import {readDevelopmentExecutionSnapshot} from "./development-execution-read.js";
@@ -66,6 +69,10 @@ export class DevelopmentExecutionService {
         if(!isRootActor(actor)&&(!actor.actorRoles.includes('development_clerk')||!await policy.lockActiveRole(actor.actorId,'development_clerk')))digitalForbidden();
         await policy.assert(actor,'task',(input as ReopenDevelopmentMaterials).taskId,'execute');
       }
+      if(kind==='craft-rework'||kind==='craft-review-confirm'||kind==='craft-clerk-receipt'){
+        const role=kind==='craft-clerk-receipt'?'development_clerk':'sample_designer';
+        if(!actor.actorRoles.includes(role)||!await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,role))digitalForbidden();
+      }
       const command=`development-execution:${sourceId}:${kind}`,hash=createHash("sha256").update(JSON.stringify(input)).digest("hex");
       const prior=(await db.query("SELECT payload_hash,response FROM digital_production_commands WHERE actor_id=$1 AND command=$2 AND key=$3",[actor.actorId,command,key])).rows[0];
       if(prior&&prior.payload_hash!==hash)fail("同一操作标识不能用于不同内容");
@@ -76,6 +83,23 @@ export class DevelopmentExecutionService {
     }catch(error){await db.query("ROLLBACK");throw error;}finally{db.release();}
   }
   private async fact(db:PoolClient,actor:TrustedActorContext,sourceId:string,taskId:string|null,kind:string,payload:unknown){const id=randomUUID();await db.query("INSERT INTO digital_development_execution_facts(fact_id,source_id,task_id,kind,payload,actor_id) VALUES($1,$2,$3,$4,$5,$6)",[id,sourceId,taskId,kind,JSON.stringify(payload),actor.actorId]);return id;}
+  async startCraftRework(actor:TrustedActorContext,sourceId:string,input:StartDevelopmentCraftRework,key:string){
+    return this.command(actor,sourceId,'craft-rework',key,input,db=>startIndependentCraftRework(db,this.database,actor,sourceId,input));
+  }
+  async confirmCraftSample(actor:TrustedActorContext,sourceId:string,input:ConfirmDevelopmentCraftSample,key:string){
+    return this.command(actor,sourceId,'craft-review-confirm',key,input,async db=>{
+      const sheet=await this.forms().read(actor,sourceId,db),policy=new DigitalProductionAccessPolicy(db);
+      if(!actor.actorRoles.includes('sample_designer')||!await policy.lockActiveRole(actor.actorId,'sample_designer'))digitalForbidden();
+      if(sheet.version!==input.expectedDocumentVersion)fail('资料版已更新，请重新核对本道回样');
+      return new DevelopmentRouteService(this.database,this.patternOrders).complete(db,actor,sourceId,{taskId:input.taskId,
+        note:'确认工艺并转交文员',craftExecution:null,result:'通过',nextAssigneeId:null,sentDate:null,trackingNo:null},key,input);
+    });
+  }
+  async receiveCraftReworkSample(actor:TrustedActorContext,sourceId:string,input:ReceiveDevelopmentCraftSample,key:string){
+    return this.command(actor,sourceId,'craft-clerk-receipt',key,input,async db=>await independentCraftTask(db,sourceId,input.taskId)
+      ?receiveIndependentCraftSample(db,this.database,actor,sourceId,input,key)
+      :new DevelopmentRouteService(this.database,this.patternOrders).receiveNativeCraftSample(db,actor,sourceId,input,key));
+  }
   async arrange(actor:TrustedActorContext,sourceId:string,input:DevelopmentArrangementInput,key:string){
     return this.command(actor,sourceId,"arrangement",key,input,db=>saveArrangement(db,this.database,actor,sourceId,input));
   }

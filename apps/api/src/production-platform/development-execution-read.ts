@@ -16,6 +16,8 @@ import {developmentSlaPlan,savedDevelopmentRoute} from "./development-sla-enroll
 import {developmentNextSteps} from "./development-route.js";
 import {fixedDevelopmentCutter,canConfigureDevelopmentCutter} from "./development-fixed-cutting.js";
 import {deferredDevelopmentRoute} from './development-native-route.js';
+import {readCraftHandling} from './development-craft-handover-repository.js';
+import {activeIndependentCraftTasks} from './development-independent-craft-tasks.js';
 
 export type DevelopmentExecutionFact={
   factId:string;taskId:string|null;kind:string;payload:Record<string,unknown>;actorId:string;recordedAt:Date;
@@ -49,6 +51,8 @@ export interface DevelopmentExecutionSnapshot{
   dispatch:DevelopmentDispatchSnapshot|null;
   tasks:DigitalTask[];
   routeFacts:DevelopmentExecutionRouteFact[];
+  craftHandling?:Awaited<ReturnType<typeof readCraftHandling>>;
+  activeCraftTaskIds?:string[];
   shippingDisplay?:DevelopmentShippingDisplay;
   patternOrder:{orderId:string}|null;
   patternPreparation:DevelopmentPatternPreparation|null;
@@ -118,6 +122,9 @@ export async function readDevelopmentExecutionSnapshot(
     const deferredTechnicalWorkflow=!slaEnrolled&&Boolean(sheet.preorderPublication&&await deferredDevelopmentRoute(db,sourceId));
     const externalPatterns=slaEnrolled||deferredTechnicalWorkflow?await externalPatternRecords(db,sourceId):[];
     const canRequestExternalPattern=isRootActor(actor)||actor.actorRoles.includes('pattern_room_supervisor')&&await new DigitalProductionAccessPolicy(db).activeRole(actor.actorId,'pattern_room_supervisor');
+    const craftHandling=await readCraftHandling(db,actor,sourceId,sheet.canEdit,tasks);
+    const activeCraft=await activeIndependentCraftTasks(db,sourceId,currentRound);
+    const activeCraftTaskIds=tasks.filter(task=>activeCraft.has(task.taskId)).map(task=>task.taskId);
     return {
       ...(shippingDisplay?{shippingDisplay}:{}),
       technical:await readers.readTechnical(actor,sourceId,currentRound,'整款',db),
@@ -139,6 +146,8 @@ export async function readDevelopmentExecutionSnapshot(
       dispatch,
       tasks,
       routeFacts,
+      ...(craftHandling.length?{craftHandling}:{}),
+      ...(activeCraftTaskIds.length?{activeCraftTaskIds}:{}),
       patternOrder,
       patternPreparation,
       facts:await readers.readFacts(db,sourceId),

@@ -1,3 +1,4 @@
+import {DevelopmentCraftSamplePanel} from './development-craft-sample-panel.js';
 import {DevelopmentFeedbackHistory} from './development-technical-workspace.js';
 import {DevelopmentEntryAction,DevelopmentEntryDate,DevelopmentEntryText} from './development-entry-controls.js';
 import {useDigitalDetailNavigationGuard} from './use-digital-detail-navigation-guard.js';
@@ -199,7 +200,7 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
   </header>
   {current?<CurrentDevelopmentAreas key={`${sourceId}:${sheet.roundNumber??1}`} sourceId={sourceId} actorId={actorId} revision={sheet.materialEvents.length} changed={changed}
     region={region} sheet={sheet} confirmation={confirmation} leading={tasks=><>
-     <DesignerCurrentHandling sourceId={sourceId} round={sheet.roundNumber??1} tasks={tasks} asOf={exactRecords?.asOf??(journey?.sourceId===sourceId?journey.asOf:undefined)}
+     <DesignerCurrentHandling sourceId={sourceId} round={sheet.roundNumber??1} tasks={tasks} documentVersion={sheet.version} changed={changed} asOf={exactRecords?.asOf??(journey?.sourceId===sourceId?journey.asOf:undefined)}
       existing={item?.handling?.items.length?<DesignerHandlingItems handling={item.handling} showReturnDetails hrefFor={href=>digitalChildDetailHref(href,sourceQuery('document'),urls.base)}/>:null}/>
      {region('document',document)}
      {region('handover',<><DevelopmentSampleHandoverPanel sourceId={sourceId} round={sheet.roundNumber??1} documentVersion={sheet.version}
@@ -228,7 +229,7 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
 
 const DESIGNER_PROGRESS_TASKS=new Set(['development_pattern','development_external_pattern','development_cutting','development_sewing',
  'development_craft_dispatch','development_printing','development_embroidery','development_print_embroidery','development_craft_confirmation']);
-function DesignerCurrentHandling({sourceId,round,tasks,existing,asOf}:{sourceId:string;round:number;tasks:readonly DigitalTask[];existing:ReactNode;asOf:string|undefined}){
+function DesignerCurrentHandling({sourceId,round,tasks,existing,asOf,documentVersion,changed}:{sourceId:string;round:number;tasks:readonly DigitalTask[];existing:ReactNode;asOf:string|undefined;documentVersion:number;changed:()=>void}){
  const selected=requestedDesignerCraftReview(new URLSearchParams(window.location.search),sourceId);
  const facts=tasks.filter(task=>task.sourceId===sourceId&&task.routeVersion===round&&DESIGNER_PROGRESS_TASKS.has(task.taskKind)&&task.state!=='cancelled');
  const candidate=selected?facts.filter(task=>task.stepRef===selected&&task.taskKind==='development_craft_confirmation'):[];
@@ -242,7 +243,6 @@ function DesignerCurrentHandling({sourceId,round,tasks,existing,asOf}:{sourceId:
   });
   return()=>cancelAnimationFrame(frame);
  },[focus?.taskId]);
- if(!facts.length&&!existing)return null;
  return <section className="dx-production-panel designer-order-current" aria-label="当前待办理">
   <h2>当前待办理</h2>{existing}
   {facts.length>0&&<section aria-label="板房与工艺进度"><h3>板房与工艺进度</h3><ul>
@@ -258,6 +258,7 @@ function DesignerCurrentHandling({sourceId,round,tasks,existing,asOf}:{sourceId:
     </li>;
    })}
   </ul></section>}
+  <DevelopmentCraftSamplePanel sourceId={sourceId} documentVersion={documentVersion} mode="design" selectedStep={selected} changed={changed}/>
  </section>;
 }
 

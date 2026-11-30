@@ -34,6 +34,7 @@ import type {PatternRoomOrderService} from '../pattern-room/order-service.js';
 import {authorizeDevelopmentReturn,linkedDevelopmentOrder} from './development-native-round.js';
 import {approvedOrderTimeRevision} from './order-time-admission.js';
 import {automaticOrderTime} from './order-time-automatic.js';
+import {boardRevisionAvailable,BOARD_REVISION_NODES} from './development-board-revision-route.js';
 const fail=(message:string):never=>{throw new ApplicationError('DEVELOPMENT_REVISION_CONFLICT',message,409);};
 export class DevelopmentRoundService {
  constructor(private readonly database:Pool,private readonly enabled:boolean,private readonly patternOrders?:PatternRoomOrderService,private readonly transactionClient?:PoolClient){}
@@ -158,6 +159,8 @@ export class DevelopmentRoundService {
    }),
   })};
   const parsed=DevelopmentRevisionSchema.safeParse(input);if(!parsed.success)fail(parsed.error.issues[0]?.message??"复版资料无效");input=parsed.data!;
+  const boardOnly=Boolean(input.customerCommentRef&&await boardRevisionAvailable(db));
+  if(boardOnly)input={...input,affectedNodes:[...BOARD_REVISION_NODES],outputKind:'整件样板'};
   const sheet=await this.forms().read(actor,sourceId,db);
   // A technical return carries the commercial basis forward without granting
   // its assignee the designer's price-writing authority.
@@ -194,10 +197,10 @@ export class DevelopmentRoundService {
   if(input.affectedNodes.includes('洗水')&&input.document.washing==='免洗')fail('本轮为免洗，请核对受影响节点');
   if(input.origin!=='内部发现'&&!returnTaskId&&!patternReworkRoundId&&await developmentSlaPlan(db,sourceId)){
     await this.forms().bindFiles(db,actor,sourceId,input.document);
-    return createIndependentDevelopmentRevision(db,actor,sourceId,input,undefined,directPublication);
+    return createIndependentDevelopmentRevision(db,actor,sourceId,input,undefined,directPublication,boardOnly);
   }
   const document=structuredClone(input.document),savedPlan=await developmentSlaPlan(db,sourceId);
-  const {route,inherited,affectedNodes}=await readDevelopmentRevisionPlan(db,sourceId,input,sheet.document!,deferred?2:savedPlan?.route_schema_version);
+  const {route,inherited,affectedNodes}=await readDevelopmentRevisionPlan(db,sourceId,input,sheet.document!,deferred?2:savedPlan?.route_schema_version,boardOnly);
   // A changed material gets its own identity; old arrivals never certify a replacement.
   for(const material of document.materials){const old=sheet.document!.materials.find(item=>item.materialId===material.materialId);if(old&&!sameDevelopmentMaterialBasis(old,material))material.materialId=randomUUID();}
   const roundNumber=input.basedOnRound+1,routeId=randomUUID();
@@ -217,8 +220,8 @@ export class DevelopmentRoundService {
   return {sourceId,roundNumber};
   }
   await this.forms().bindFiles(db,actor,sourceId,document);
-  await db.query(`INSERT INTO digital_development_rounds(source_id,round_number,based_on_round,document_version,document,origin,customer_comment,internal_problem,explanation,categories,affected_nodes,output_kind,route_nodes,inherited,return_task_id,route_id,created_by,published_at)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,[sourceId,roundNumber,input.basedOnRound,sheet.version+1,JSON.stringify(document),input.origin,input.customerComment,input.internalProblem,input.explanation,input.categories,affectedNodes,input.outputKind,route,JSON.stringify(inherited),returnTaskId??null,routeId,actor.actorId,businessNow().toISOString()]);
+  await db.query(`INSERT INTO digital_development_rounds(source_id,round_number,based_on_round,document_version,document,origin,customer_comment,internal_problem,explanation,categories,affected_nodes,output_kind,route_nodes,inherited,return_task_id,route_id,created_by,published_at${boardOnly?',board_only':''})
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18${boardOnly?',true':''})`,[sourceId,roundNumber,input.basedOnRound,sheet.version+1,JSON.stringify(document),input.origin,input.customerComment,input.internalProblem,input.explanation,input.categories,affectedNodes,input.outputKind,route,JSON.stringify(inherited),returnTaskId??null,routeId,actor.actorId,businessNow().toISOString()]);
   const priorCycle=await technicalEnrollment(db,sourceId)?(await db.query('SELECT * FROM digital_development_cycle_rounds WHERE source_id=$1 AND round_number=$2',[sourceId,input.basedOnRound])).rows[0]:null;
   if(priorCycle)await captureTechnicalRound(db,actor.actorId,sourceId,roundNumber,businessNow().toISOString(),priorCycle.internal_wash_minutes,Number(priorCycle.warning_ratio));
   if(!affectedNodes.includes('纸样'))await inheritTechnicalArtifact(db,actor.actorId,sourceId,roundNumber,sourceId,input.basedOnRound,businessNow().toISOString());

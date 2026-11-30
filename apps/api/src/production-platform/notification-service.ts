@@ -1,4 +1,6 @@
 import {bulkWashingTodos} from './bulk-washing-todos.js';
+import {originalCraftReview} from './development-native-craft-handover.js';
+import {independentCraftTask} from './development-independent-craft-handover.js';
 import {issuedOrderNumber} from './order-number-repository.js';
 import {specialCraftQuotationTodos,specialCraftQuotationNotification} from './special-craft-quotation-todos.js';
 import {secondaryCraftApprovalTodos,secondaryCraftApprovalNotification} from './secondary-craft-approval-todos.js';
@@ -57,6 +59,12 @@ const TASKS = `SELECT t.*,a.assignee_id,a.required_role,a.task_kind,a.production
   JOIN LATERAL(SELECT label FROM digital_production_deadline_policies WHERE node_key=t.node_key ORDER BY version DESC LIMIT 1)p ON true
   LEFT JOIN LATERAL(SELECT * FROM digital_production_deadline_revisions WHERE task_id=t.task_id ORDER BY revision_id DESC LIMIT 1)d ON true`;
 type Task = {entered_at:Date|null;sla_basis?:unknown;deadline_exclusive?:boolean;source_sla?:boolean;route_version:number;task_id:string;state:string;assignee_id:string|null;required_role:string;task_kind:string;production_order_id:string|null;source_id:string|null;order_style_no:string|null;source_style_no:string|null;designer_id:string;primary_merchandiser_id:string|null;label:string;revision_id:string|null;warning_at:Date|null;due_at:Date|null;lifecycle:string;created_at:Date};
+async function exactCraftReviewDestination(db:Database,task:Task){
+ if(!task.source_id||task.task_kind!=='development_craft_confirmation'||task.state==='cancelled')return null;
+ const attempt=await independentCraftTask(db,task.source_id,task.task_id);
+ const step=attempt?.phase==='confirmation'&&!attempt.closed_at?attempt.step_id:(await originalCraftReview(db,task.source_id,task.task_id))?.stepId;
+ return step?{routeName:'digital_development' as const,entityId:task.source_id,todoId:task.task_id,craftReviewStepId:step}:null;
+}
 type NotificationTasks={tasks:Map<string,Task>;preferences:Map<string,SlaNotificationPreference>};
 const labels: Record<string,string> = {ready:"待办理",reassigned:"已改派给你",unblocked:"已解除阻断",blocked:"办理遇到阻断",completed:"已完成",warning:"即将超时",overdue:"已超时",created:"待分配主办"};
 const isTechnicalTask=(kind:string)=>kind.startsWith('development_')||['bulk_pattern','bulk_cutting','bulk_cutting_external','process_logistics'].includes(kind);
@@ -329,14 +337,16 @@ export class DigitalProductionNotificationService {
     if(!projection?.todoId)result.push(...qcNoticesAsTodos(await qcProgressNotices(this.database,people),actor,projection));
     for(const {task,missing} of eligible){
       const metadata=contexts.get(task.task_id);
+      const route=(!missing?await exactCraftReviewDestination(this.database,task):null)??{routeName:'digital_production_task' as const,
+        entityId:task.task_id,todoId:task.task_id,...(task.source_id?{developmentRound:task.route_version}:{})};
       const readContext=()=>this.readTaskContext(this.database,actor,task,missing);
       const build=async():Promise<TodoResponse>=>{const {orderContext,supplement}=metadata??await readContext();
       const time=await new ContextBusinessClock(this.database).read(task.production_order_id?{kind:'order',id:task.production_order_id}:{kind:'source',id:task.source_id!});
-       return {... (supplement?{contentToken:todoContentToken(['preparation-supplement',task.task_id,supplement.version])}:{}),todoId:task.task_id,taskTitle:supplement?`${task.label} · ${supplement.ready?'补料已到，请复核补做':'局部已做，仍待补料'}`:task.label,todoType:missing?"recipient_routing_exception":"business_action",category:missing?"digital_assignment":"digital_task",sourceEventId:task.task_id,sourceAction:"digital_task",entityType:"digital_task",entityId:task.task_id,recipientUserId:actor.actorId,requiredRole:task.required_role,requiredCapability:null,route:{routeName:"digital_production_task",entityId:task.task_id,todoId:task.task_id,...(task.source_id?{developmentRound:task.route_version}:{})},policyKey:null,dueAt:task.due_at?iso(task.due_at):null,timing:todoSlaTiming({dueAt:task.due_at?iso(task.due_at):null,warningAt:task.warning_at?iso(task.warning_at):null,enteredAt:task.entered_at?iso(task.entered_at):null,exclusive:task.source_sla?(task.deadline_exclusive??false):false,asOf:time.now,unlimited:explicitlyUnlimitedSla(task.sla_basis)}),reminderCount:0,status:missing?"blocked_recipient":"pending",blockedReason:missing?"主办缺失或已失效，请重新分配":null,orderContext,unread:true,version:1,createdAt:iso(task.created_at),updatedAt:iso(task.created_at)};
+       return {... (supplement?{contentToken:todoContentToken(['preparation-supplement',task.task_id,supplement.version])}:{}),todoId:task.task_id,taskTitle:supplement?`${task.label} · ${supplement.ready?'补料已到，请复核补做':'局部已做，仍待补料'}`:task.label,todoType:missing?"recipient_routing_exception":"business_action",category:missing?"digital_assignment":"digital_task",sourceEventId:task.task_id,sourceAction:"digital_task",entityType:"digital_task",entityId:task.task_id,recipientUserId:actor.actorId,requiredRole:task.required_role,requiredCapability:null,route,policyKey:null,dueAt:task.due_at?iso(task.due_at):null,timing:todoSlaTiming({dueAt:task.due_at?iso(task.due_at):null,warningAt:task.warning_at?iso(task.warning_at):null,enteredAt:task.entered_at?iso(task.entered_at):null,exclusive:task.source_sla?(task.deadline_exclusive??false):false,asOf:time.now,unlimited:explicitlyUnlimitedSla(task.sla_basis)}),reminderCount:0,status:missing?"blocked_recipient":"pending",blockedReason:missing?"主办缺失或已失效，请重新分配":null,orderContext,unread:true,version:1,createdAt:iso(task.created_at),updatedAt:iso(task.created_at)};
       };
       if(projection?.select){
        const supplement=metadata?.supplement;
-       const key:TodoSelectionKey={todoId:task.task_id,sourceAction:'digital_task',taskTitle:supplement?`${task.label} · ${supplement.ready?'补料已到，请复核补做':'局部已做，仍待补料'}`:task.label,category:missing?'digital_assignment':'digital_task',recipientUserId:actor.actorId,todoType:missing?'recipient_routing_exception':'business_action',route:{routeName:'digital_production_task',entityId:task.task_id,todoId:task.task_id,...(task.source_id?{developmentRound:task.route_version}:{})},dueAt:task.due_at?iso(task.due_at):null,status:missing?'blocked_recipient':'pending',createdAt:iso(task.created_at),orderContext:metadata?.orderContext??null,unread:true};
+       const key:TodoSelectionKey={todoId:task.task_id,sourceAction:'digital_task',taskTitle:supplement?`${task.label} · ${supplement.ready?'补料已到，请复核补做':'局部已做，仍待补料'}`:task.label,category:missing?'digital_assignment':'digital_task',recipientUserId:actor.actorId,todoType:missing?'recipient_routing_exception':'business_action',route,dueAt:task.due_at?iso(task.due_at):null,status:missing?'blocked_recipient':'pending',createdAt:iso(task.created_at),orderContext:metadata?.orderContext??null,unread:true};
        projection.select(key,build,{sourceId:task.source_id,orderId:task.production_order_id});
       }else result.push(await build());
     }
@@ -427,7 +437,7 @@ export class DigitalProductionNotificationService {
       if(actionable&&!missing&&task.production_order_id)ownOrderTask=task;
       title=`${task.label} · ${missing?"待分配主办":labels[event.event_kind]??"事项更新"}`;
       contextTarget=task.production_order_id?{kind:"order",id:task.production_order_id}:task.source_id?{kind:"source",id:task.source_id}:null;
-      route=missing&&task.source_id&&(DEVELOPMENT_ARRANGEABLE_KINDS as readonly string[]).includes(task.task_kind)&&await arrangementsAvailable(database)?{routeName:"digital_development_arrangement",entityId:task.source_id,todoId:task.task_id,developmentRound:(task as Task & {route_version:number}).route_version}:{routeName:"digital_production_task",entityId:task.task_id,todoId:task.task_id};
+      route=(!missing?await exactCraftReviewDestination(database,task):null)??(missing&&task.source_id&&(DEVELOPMENT_ARRANGEABLE_KINDS as readonly string[]).includes(task.task_kind)&&await arrangementsAvailable(database)?{routeName:"digital_development_arrangement",entityId:task.source_id,todoId:task.task_id,developmentRound:task.route_version}:{routeName:"digital_production_task",entityId:task.task_id,todoId:task.task_id});
     }else{
       const row=(await database.query("SELECT * FROM rework_todos WHERE todo_id=$1 AND recipient_user_id=$2 AND status IN ('pending','blocked_recipient')",[event.todo_id,actor.actorId])).rows[0];
       if(!row||await hiddenNativeDevelopmentTodo(database,row.route_descriptor))return null;

@@ -1,4 +1,5 @@
 import {DevelopmentExternalPatternSchema,ReopenDevelopmentMaterialsSchema,SaveMaterialVerificationSchema} from "@dx-rework/contracts/digital-development-execution";
+import {ConfirmDevelopmentCraftSampleSchema,ReceiveDevelopmentCraftSampleSchema,StartDevelopmentCraftReworkSchema} from '@dx-rework/contracts/digital-development-execution';
 import type {FastifyInstance,FastifyRequest} from "fastify";
 import {z} from "zod";
 import {DevelopmentArrangementSchema,DevelopmentExecutionTransferSchema} from "@dx-rework/contracts/development-arrangement";
@@ -53,6 +54,17 @@ export function registerDevelopmentExecutionRoutes(app:FastifyInstance,dependenc
   app.post(`${base}/complete`,async request=>service.complete(await actor(request),id(request),parse(DevelopmentWorkSchema,request.body),key(request)));
   app.post(`${base}/send-washing`,async request=>{const input=parse(z.object({taskId:z.string().uuid(),note:z.string().trim().max(2000)}).strict(),request.body);return service.sendWashing(await actor(request),id(request),input.taskId,input.note,key(request));});
   app.post(`${base}/route`,async request=>service.route(await actor(request),id(request),parse(DevelopmentRouteActionSchema,request.body),key(request)));
+  app.post(`${base}/craft-reworks`,async request=>service.startCraftRework(await actor(request),id(request),parse(StartDevelopmentCraftReworkSchema,request.body),key(request)));
+  app.post(`${base}/craft-samples/confirm`,async request=>service.confirmCraftSample(await actor(request),id(request),parse(ConfirmDevelopmentCraftSampleSchema,request.body),key(request)));
+  app.post(`${base}/craft-samples/receive`,async request=>service.receiveCraftReworkSample(await actor(request),id(request),parse(ReceiveDevelopmentCraftSampleSchema,request.body),key(request)));
+  app.get(`${base}/craft-samples/:sampleId/photos/:attachmentId`,async(request,reply)=>{
+    const trusted=await actor(request),sourceId=id(request),attachmentId=id(request,'attachmentId'),sampleId=id(request,'sampleId');
+    const snapshot=await service.read(trusted,sourceId);
+    if(!snapshot.craftHandling?.some(item=>item.sampleFactId===sampleId&&item.photoIds.includes(attachmentId)))throw new ApplicationError('NOT_FOUND','本道没有这张可查看的回样照片',404);
+    const grant=await attachments.createDownloadIntent(trusted,attachmentId,async file=>
+      file.entityType==='digital_development'&&file.entityId===sourceId&&['image/jpeg','image/png','image/webp'].includes(file.mimeType),'inline');
+    return reply.header('cache-control','private, no-store').redirect(grant.downloadUrl);
+  });
   app.post(`${base}/external-pattern`,async request=>service.externalPattern(await actor(request),id(request),parse(DevelopmentExternalPatternSchema,request.body),key(request)));
   app.post(`${base}/pattern-order`,async request=>service.patternOrder(await actor(request),id(request),parse(DevelopmentPatternOrderSchema,request.body),key(request)));
   app.post(`${base}/customer-sample`,async request=>service.customerSample(await actor(request),id(request),parse(DevelopmentCustomerSampleSchema,request.body),key(request)));
