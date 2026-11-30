@@ -104,7 +104,9 @@ export class DevelopmentRouteService {
    const index=position?Number(position.route_position):route.indexOf(task.task_kind==='development_material_recheck'?'development_materials':task.task_kind);
    if(index<0||index===route.length-1)return null;
    let nextKind=route[index+1]!,requireActualReceipt=false;
-   const review=task.task_kind==='development_craft_confirmation'?await originalCraftReview(db,sourceId,taskId):null;
+   // Only an adopted, positioned craft can have a per-sample receipt. A saved
+   // legacy route still advances through its original transfer/receipt rules.
+   const review=task.task_kind==='development_craft_confirmation'&&position?.step_id?await originalCraftReview(db,sourceId,taskId):null;
    if(replacement){
      if(!review||!fixed||!position)fail('返工回样不能替代其他路线的前置记录');
    }else if(review&&afterReceiptOnly(nextKind)){
