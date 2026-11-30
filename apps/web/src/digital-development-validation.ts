@@ -40,6 +40,7 @@ export function developmentIssues(document:DevelopmentDocument,quantityInput:str
  for(const message of developmentPublishErrors(parsed.data,{allowMissingOrderDate})){
   if(developmentPublicationSizeIssues(parsed.data).some(issue=>issue.message===message))continue;
   if(materialIssues.some(issue=>issue.message===message)||workbenchIssues.some(issue=>issue.message===message))continue;
+  if(message.includes('本版外洗要求')){issues.push({id:'development-craft-requirements',label:'外洗要求',message});continue;}
   const key=message.includes("数量")?"quantity":message.includes("打样尺码")?"sampleSize":message.includes("尺码列")?"sizes":message.includes("下单日期")?"orderDate":message.includes("仅适用于")?"craft":"files";
   const unnamed=key==="sizes"?developmentUnlabelledSizeIndex(document):-1;
   issues.push({id:key==="files"?"development-upload":key==="sizes"?unnamed<0?"development-sizes":`development-size-${unnamed}`:`development-${key}`,label:labels[key]??key,message});

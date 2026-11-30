@@ -36,6 +36,7 @@ async function bulkDesignSnapshot(db:PoolClient,target:Target,sourceId:string,or
 }
 
 export async function readSecondaryCraftPositioning(db:PoolClient,target:Target,sourceId:string|null,orderId:string|null,ref:Ref|undefined){
+ const originalOwners=new Map<string,string>();
  let snapshot:DevelopmentDocumentSnapshot|undefined;
  let stepKey:string|undefined;
  if(sourceId&&target.stage==='development'&&target.scopeId===sourceId)
@@ -44,7 +45,7 @@ export async function readSecondaryCraftPositioning(db:PoolClient,target:Target,
   const bulk=await bulkDesignSnapshot(db,target,sourceId,orderId,ref);
   snapshot=bulk?.snapshot;stepKey=bulk?.stepKey;
  }
- if(!snapshot)return {snapshot,positioning:null};
+ if(!snapshot)return {snapshot,positioning:null,originalOwners};
  const document=snapshot.document;
  if(ref?.kind==='craft'&&ref.stage==='development'&&target.stage==='development'&&ref.sourceRef.startsWith('craft:')){
   const key=ref.sourceRef.slice('craft:'.length);
@@ -60,15 +61,21 @@ export async function readSecondaryCraftPositioning(db:PoolClient,target:Target,
  const selected=ids.filter(id=>boardIds.has(id));
  const files:SecondaryCraftPositioning['files']=[];
  if(selected.length){
-  const {rows}=await db.query<{attachment_id:string;original_filename:string;mime_type:string}>(`SELECT a.attachment_id,a.original_filename,a.mime_type
-    FROM attachments a JOIN digital_development_attachment_bindings b USING(attachment_id)
+  // The published child document proves membership in the exact step. The
+  // immutable inheritance row proves whose physical file that reference reads.
+  const inherits=target.stage==='development'&&Boolean((await db.query("SELECT to_regclass('digital_development_inherited_files') AS relation")).rows[0]?.relation);
+  const {rows}=await db.query<{attachment_id:string;original_filename:string;mime_type:string;entity_id:string}>(`SELECT a.attachment_id,a.original_filename,a.mime_type,a.entity_id
+    FROM attachments a
     WHERE a.attachment_id=ANY($1::uuid[]) AND a.status='ready' AND a.entity_type='digital_development'
-     AND a.entity_id=$2::uuid::text AND b.source_id=$2::uuid`,[selected,snapshot.sourceId]);
+     AND ((a.entity_id=$2::uuid::text AND EXISTS(SELECT 1 FROM digital_development_attachment_bindings b
+           WHERE b.attachment_id=a.attachment_id AND b.source_id=$2::uuid))
+       ${inherits?`OR EXISTS(SELECT 1 FROM digital_development_inherited_files f WHERE f.source_id=$2::uuid
+         AND f.attachment_id=a.attachment_id AND f.original_source_id::text=a.entity_id)`:''})`,[selected,snapshot.sourceId]);
   const byId=new Map(rows.map(row=>[row.attachment_id,row]));
   for(const attachmentId of selected){
    const file=byId.get(attachmentId),kind=file&&positioningFileKind(file.mime_type);
-   if(file&&kind)files.push({attachmentId,filename:file.original_filename,kind});
+   if(file&&kind){files.push({attachmentId,filename:file.original_filename,kind});originalOwners.set(attachmentId,file.entity_id);}
   }
  }
- return {snapshot,positioning:{sourceId:snapshot.sourceId,round:snapshot.roundNumber,documentVersion:snapshot.documentVersion,files}};
+ return {snapshot,positioning:{sourceId:snapshot.sourceId,round:snapshot.roundNumber,documentVersion:snapshot.documentVersion,files},originalOwners};
 }

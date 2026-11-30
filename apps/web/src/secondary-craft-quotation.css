@@ -102,6 +102,7 @@
 .secondary-craft-evidence-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .secondary-craft-order-tablist{display:flex;flex-wrap:wrap;gap:var(--dx-v2-space-2,8px);margin-block:var(--dx-v2-space-3,12px)}
 .secondary-craft-order-lines{display:grid;gap:var(--dx-v2-space-2,8px)}
+.secondary-craft-directory-link{display:inline-block;max-inline-size:100%;overflow-wrap:anywhere;vertical-align:top}
 .secondary-craft-order-body{display:grid;grid-template-columns:minmax(0,11fr) minmax(0,9fr);gap:var(--dx-v2-space-4,16px)}
 .secondary-craft-order-body>section{min-width:0}
 @media(max-width:900px){.secondary-craft-order-body{grid-template-columns:minmax(0,1fr)}}

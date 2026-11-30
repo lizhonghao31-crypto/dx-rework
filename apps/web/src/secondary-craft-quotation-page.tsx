@@ -86,7 +86,7 @@ function CraftDirectory({initial}:{initial:CraftDirectoryView}){
  const columns:TableColumn<CraftWorkspaceOrder>[]=[
   {key:'styleNo',header:'款号 / 工艺',renderCell:order=>perCraft(order,(item,index)=>{
    const id=craftDirectoryRowKey(item),destination={...view,page:page.page,focus:id};
-   return <><a id={focusId(id)} href={secondaryCraftHref(item.resource,item.rowId,destination)}
+   return <><a className="secondary-craft-directory-link" id={focusId(id)} href={secondaryCraftHref(item.resource,item.rowId,destination)}
     onClick={event=>{if(event.button===0&&!event.defaultPrevented&&!event.metaKey&&!event.ctrlKey&&!event.altKey&&!event.shiftKey)replaceBrowse(destination);}}>{item.styleNo} · {item.label}</a>{index===0&&<OrderRushBadge value={item.orderRush}/>}</>;
   })},
   {key:'customerCode',header:'客户',renderCell:order=>order.customerCode??'—'},

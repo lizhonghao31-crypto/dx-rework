@@ -1658,6 +1658,44 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    expect(await orderTimeCreated(h.db,{kind:'source',id:sourceId})).toBeNull();
   }finally{await tab.context.close();}
  });
+ it('publishes outside washing alone from the designer wizard with its explicitly bound positioning board',async()=>{
+  const actor=h.f.people['sample-designer']!,style='TEST-W1-WASH-'+randomUUID();
+  const identity=new DigitalProductionIdentityService(h.db,true),forms=new DigitalDevelopmentService(h.db,true,h.patternOrders);
+  const {sourceId}=await identity.createSource(actor,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID(),true);
+  const category=(await h.db.query("SELECT price_id FROM pattern_room_prices WHERE kind='category' AND enabled ORDER BY price_id LIMIT 1")).rows[0]!;
+  const attachmentId=await h.f.image(actor),photo=await h.f.image(actor);
+  const draft=await forms.save(actor,sourceId,{expectedVersion:0,document:{...initialDevelopmentDocument(),templateConfirmed:true,sizeTableInitialized:true,
+   craft:'无',washing:'外洗',washingMethod:'TEST 原外厂洗',quantity:1,sizes:['M'],sampleSize:'M',sizeQuantities:[1],measurements:[{name:'胸围',values:['50']}],
+   patternCategoryId:category.price_id,files:[{attachmentId:photo,kind:'款图'},{attachmentId,kind:'工艺开发板'}],
+   workbenchSheet:{version:1,styleName:'只外洗定位',brand:'TEST 原品牌',gender:'男装',boardType:'头版',processingSelected:true,referenceNote:'',
+    sewingRows:[{rowId:randomUUID(),color:'黑',size:'M',quantity:1}]},
+  }},randomUUID());
+  const tab=await h.open(actor.actorId,1165,{},'/ui/digital-production?workspace=designer&section=create');
+  try{
+   const {page}=tab;
+   await page.getByRole('button',{name:style,exact:true}).click();
+   await wizardNext(page);
+   await page.getByText(/^执行单价：/).waitFor();
+   const publishPath=`/sources/${sourceId}/development/publish`;
+   const unbound=await page.request.post(h.base+'/api/digital-production'+publishPath,{headers:{'idempotency-key':randomUUID()},data:{expectedVersion:draft.version}});
+   expect(unbound.status()).toBe(400);
+   expect(await unbound.text()).toContain('工艺开发板须明确绑定到本版外洗要求');
+   expect(await forms.read(actor,sourceId)).toMatchObject({status:'draft',version:draft.version});
+   const washing=page.getByRole('group',{name:'外洗',exact:true});
+   await washing.getByRole('combobox',{name:'外洗引用已有工艺开发板',exact:true}).click();
+   await page.getByRole('option',{name:/^(?:TEST\.png|工艺开发板 1)$/}).click();
+   const response=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith(publishPath),{timeout:12000});
+   const denied=page.getByRole('dialog',{name:'提交开发单',exact:true}).waitFor({timeout:12000})
+    .then(async()=>{throw Error('原设计师发布被页面拒绝：'+await page.getByRole('dialog',{name:'提交开发单',exact:true}).innerText());});
+   const outcome=Promise.race([response,denied]);
+   await page.getByRole('button',{name:'提交开发单',exact:true}).click();
+   const result=await outcome;
+   expect(result.status(),await result.text()).toBe(200);
+   const published=await forms.read(actor,sourceId);
+   expect(published).toMatchObject({status:'published',document:{craft:'无',washing:'外洗',craftRequirements:[{stepKey:'外洗',attachmentIds:[attachmentId]}]}});
+   expect((await h.db.query("SELECT 1 FROM audit_events WHERE entity_id=$1 AND action='development_publish'",[sourceId])).rowCount).toBe(1);
+  }finally{await tab.close();}
+ },90000);
  it('returns to the actual craft control when a workbench craft attachment blocks publication',async()=>{
   const actor=h.f.people['sample-designer']!,style='TEST-V7-CRAFT-LOCATOR-'+randomUUID();
   const identity=new DigitalProductionIdentityService(h.db,true),forms=new DigitalDevelopmentService(h.db,true,h.patternOrders);

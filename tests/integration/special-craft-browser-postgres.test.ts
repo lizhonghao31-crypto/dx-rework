@@ -70,7 +70,7 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
   let nativeDispatch:string|null=null,nativeReceipt:string|null=null;
   const tab=await h.open(clerk.actorId,1165,{},'/ui/home');
   try{
-   await exerciseDevelopmentSlaNative(db,new TodoProjectionService(new TodoService(db)),f.root,worker.actorId,undefined,[['无','外洗']],{
+   const [made]=await exerciseDevelopmentSlaNative(db,new TodoProjectionService(new TodoService(db)),f.root,worker.actorId,undefined,[['无','外洗']],{
     fixedCraftSteps:[],automaticQuotation:true,quotationAuthor:authored,
     async submitRoute({sourceId,kind,task,submitOriginal}){
      if(kind!=='development_washing_dispatch'&&kind!=='development_washing')return submitOriginal();
@@ -93,6 +93,26 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
     },
    });
    expect(nativeDispatch).not.toBeNull();expect(nativeReceipt).not.toBeNull();expect(nativeReceipt).not.toBe(nativeDispatch);
+   const provider=f.people['embroidery-washing-merchandiser']!,quotes=new DigitalQuotationService(db,true);
+   const resource={kind:'source' as const,id:made!.sourceId},quote=await quotes.readSnapshot(authored,resource);
+   const row=quote.rows.find(item=>item.name==='外洗')!;
+   await quotes.save(authored,resource,{document:quote.document!,expectedVersion:quote.version,assignments:quote.assignments.map(value=>
+    value.rowId===row.rowId?{...value,priceAssigneeId:provider.actorId}:value)},randomUUID());
+   const browser=await h.open(provider.actorId,1165,{},'/ui/secondary-craft-quotation'),design=await h.open(authored.actorId,1165,{},'/ui/home');
+   try{
+    const href=`[href*="craft=${row.rowId}"]`,link=browser.page.locator(`a${href}`);
+    await link.waitFor();
+    await browser.page.getByRole('button',{name:'历史订单',exact:true}).click();
+    await link.waitFor({state:'hidden'});
+    const comment=await design.page.request.post(`${h.base}/api/digital-production/sources/${made!.sourceId}/execution/technical/comments`,{
+     headers:{'idempotency-key':randomUUID()},data:{roundNumber:1,scopeRef:'整款',expectedVersion:0,isFinal:true,decision:'approved',
+      text:'TEST 纯外洗完工后实际客户认可',evidenceRefs:[],evidenceNote:'TEST 原样认可',occurredAt:null}});
+    expect(comment.status(),await comment.text()).toBe(200);
+    await browser.page.reload();
+    await link.waitFor();
+    await browser.page.getByRole('button',{name:'进行中的订单',exact:true}).click();
+    await link.waitFor({state:'hidden'});
+   }finally{await Promise.all([browser.close(),design.close()]);}
   }finally{await tab.close();}
  },90000);
  it('continues a real legacy combined print and embroidery task from its original design confirmation without inventing step receipts',async()=>{
