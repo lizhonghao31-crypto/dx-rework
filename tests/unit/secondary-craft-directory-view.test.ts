@@ -1,6 +1,6 @@
 import {describe,expect,it} from 'vitest';
 import type {SecondaryCraftList} from '@dx-rework/contracts/secondary-craft-quotation';
-import {craftDirectoryRowKey,pageAuthorizedCraftDirectory,readCraftDirectoryView,writeCraftDirectoryView} from '../../apps/web/src/secondary-craft-directory-view.js';
+import {craftDirectoryReplacement,craftDirectoryRowKey,pageAuthorizedCraftDirectory,readCraftDirectoryView,writeCraftDirectoryView} from '../../apps/web/src/secondary-craft-directory-view.js';
 
 type Row=SecondaryCraftList['items'][number];
 const id=(n:number)=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
@@ -20,5 +20,16 @@ describe('C4 secondary craft directory view stays within the original authorized
   expect(readCraftDirectoryView(params)).toEqual(value);
   params.append('craftPage','3');params.set('craftFocus','//remote.invalid');params.set('craftState','not-a-state');
   expect(readCraftDirectoryView(params)).toEqual({search:value.search,state:'all',craft:'绣花',page:1});
+ });
+ it('refuses late directory writes when any detail identity has already taken ownership',()=>{
+  const app='/acceptance/ui/secondary-craft-quotation',origin='http://local.test';
+  const view={search:'外洗',state:'all' as const,craft:'外洗',page:2};
+  for(const query of ['kind=order','id='+id(1),'craft='+id(2),'version=1',`kind=order&id=${id(1)}&craft=${id(2)}`])
+   expect(craftDirectoryReplacement(new URL(`${origin}${app}?${query}`),app,view)).toBeNull();
+  expect(craftDirectoryReplacement(new URL(origin+'/ui/home'),app,view)).toBeNull();
+  const next=craftDirectoryReplacement(new URL(`${origin}${app}?craftSearch=old&tenant=acceptance#anchor`),app,view)!;
+  expect(new URL(next,origin).searchParams.get('tenant')).toBe('acceptance');
+  expect(readCraftDirectoryView(new URL(next,origin).searchParams)).toEqual(view);
+  expect(craftDirectoryReplacement(new URL(next,origin),app,view)).toBeNull();
  });
 });

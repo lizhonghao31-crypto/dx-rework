@@ -46,6 +46,7 @@ const supplier=z.object({supplierId:z.uuid(),code:z.string(),name:z.string()}).s
 export const SecondaryCraftSuppliersSchema=z.object({items:z.array(supplier)});
 export const SecondaryCraftPositioningFileSchema=z.object({attachmentId:z.uuid(),filename:z.string(),
  kind:z.enum(['image','pdf'])}).strict();
+export const SecondaryCraftEvidenceFileSchema=SecondaryCraftPositioningFileSchema.extend({kind:z.enum(['image','pdf','other'])});
 export const SecondaryCraftPositioningSchema=z.object({sourceId:z.uuid(),round:decisionVersion,documentVersion:decisionVersion,
  files:z.array(SecondaryCraftPositioningFileSchema).max(30)}).strict();
 export type SecondaryCraftPositioning=z.infer<typeof SecondaryCraftPositioningSchema>;
@@ -53,7 +54,7 @@ export const SecondaryCraftDetailSchema=z.object({target,version:expectedVersion
  draft:storedDraft.nullable(),supplier:supplier.nullable(),canEdit:z.boolean(),canDecide:z.boolean(),
  versions:z.array(decisionVersion),historical:z.boolean(),
  display:z.object({orderNumber:z.string(),customerCode:z.string().nullable(),styleImage:QuotationStyleImageSchema.nullable(),
-  positioning:SecondaryCraftPositioningSchema.nullable().optional()}).optional()});
+  positioning:SecondaryCraftPositioningSchema.nullable().optional(),craftFiles:z.array(SecondaryCraftEvidenceFileSchema).optional()}).optional()});
 export const SecondaryCraftReceiptSchema=SecondaryCraftDetailSchema.extend({
  receipt:z.object({action:z.enum(['draft','submit','decision']),appliedVersion:decisionVersion}),
 });

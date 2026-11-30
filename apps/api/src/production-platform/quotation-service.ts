@@ -29,7 +29,7 @@ import {secondaryCraftDecisionAuthorityReady} from './secondary-craft-approval-a
 import type {SecondaryCraftDecision,SecondaryCraftQuoteInput} from '@dx-rework/contracts/secondary-craft-quotation';
 import {developmentSourceLifecycle} from './development-source-lifecycle.js';
 import {readIeQuotationStyleNames} from './ie-quotation-style-names.js';
-import {readSecondaryCraftPositioning} from './secondary-craft-positioning.js';
+import {positioningFileKind,readSecondaryCraftPositioning} from './secondary-craft-positioning.js';
 
 type Database=Pick<Pool|PoolClient,'query'>;
 type PriceSource={actorId:string;role:string;version:number;recordedAt:string;documentPriceHash?:string;unitCorrectionVersion?:number};
@@ -113,9 +113,13 @@ export class DigitalQuotationService{
     const target=result.target;
     const ref=quote.assembly?.rows[rowId]??quote.assembly?.priorCraftRows?.[rowId]?.ref;
     const {snapshot,positioning}=await readSecondaryCraftPositioning(db,target,context.sourceId,context.orderId,ref);
+    const remaining=target.stage==='development'?target.attachmentIds.filter(id=>!positioning?.files.some(file=>file.attachmentId===id)):[];
+    const craftFiles=remaining.length?(await db.query<{attachment_id:string;original_filename:string;mime_type:string}>(
+     "SELECT attachment_id,original_filename,mime_type FROM attachments WHERE attachment_id=ANY($1::uuid[]) AND status='ready' AND entity_type='digital_development' AND entity_id=$2",
+     [remaining,target.scopeId])).rows.map(file=>({attachmentId:file.attachment_id,filename:file.original_filename,kind:positioningFileKind(file.mime_type)??'other' as const})):[];
     await db.query('COMMIT');
     return {...result,...(!active?{canEdit:false,canDecide:false}:{}),display:{orderNumber:context.row.design_style_no??context.row.temporary_style_no??'',customerCode:context.customerCode,
-     styleImage:snapshot?quotationStyleImage(snapshot.sourceId,snapshot.documentVersion,snapshot.document):null,positioning}};
+     styleImage:snapshot?quotationStyleImage(snapshot.sourceId,snapshot.documentVersion,snapshot.document):null,positioning,craftFiles}};
    }
    await db.query('COMMIT');
    return result;
