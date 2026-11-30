@@ -21,3 +21,16 @@ export async function acceptedCraftDevelopmentRounds(db:Pick<PoolClient,'query'>
   ))`,[sourceIds]);
  return new Map(rows.map(row=>[row.source_id,row.round_number]));
 }
+
+/** Use the existing native task identity for this same published step. A
+ * generic combined task without one exact step stays in its original entry. */
+export async function secondaryCraftExecutionStep(db:Pick<PoolClient,'query'>,input:{sourceId:string;round:number;sourceRef:string;stepId:string|null}){
+ const available=(await db.query("SELECT to_regclass('digital_timeline_craft_steps') IS NOT NULL AS ready")).rows[0]?.ready;
+ if(!available)return null;
+ const kind=input.sourceRef==='craft:printing'?'printing':input.sourceRef==='craft:embroidery'?'embroidery':null;
+ if(!input.stepId&&!kind)return null;
+ const {rows}=await db.query<{step_id:string}>(`SELECT step_id FROM digital_timeline_craft_steps
+  WHERE resource_kind='source' AND source_id=$1 AND round_number=$2
+   AND (step_id=$3::uuid OR ($3::uuid IS NULL AND craft_kind=$4)) LIMIT 2`,[input.sourceId,input.round,input.stepId,kind]);
+ return rows.length===1?rows[0]!.step_id:null;
+}

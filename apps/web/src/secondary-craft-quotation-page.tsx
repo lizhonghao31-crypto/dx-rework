@@ -1,3 +1,5 @@
+import {pageAuthorizedCraftOrders,type CraftWorkspaceOrder} from './secondary-craft-order-directory.js';
+import {SecondaryCraftCompletionRegion} from './secondary-craft-completion-region.js';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {Button} from '@astryxdesign/core/Button';
 import {Badge} from '@astryxdesign/core/Badge';
@@ -26,7 +28,7 @@ import {SUBMISSION_RECOVERY_WINDOW_MS} from './submission-attempt.js';
 import {useForegroundRead} from './use-foreground-read.js';
 import {ListPagination} from './list-pagination.js';
 import {useDebouncedValue} from './use-debounced-value.js';
-import {craftDirectoryReplacement,craftDirectoryRowKey,hasCraftDetailSelection,pageAuthorizedCraftDirectory,readCraftDirectoryView,writeCraftDirectoryView,type CraftDirectoryView} from './secondary-craft-directory-view.js';
+import {craftDirectoryReplacement,craftDirectoryRowKey,hasCraftDetailSelection,readCraftDirectoryView,writeCraftDirectoryView,type CraftDirectoryView} from './secondary-craft-directory-view.js';
 
 const urls=createWebUrls(import.meta.env.BASE_URL);
 const labels={pending:'待填写',draft:'草稿',submitted:'待审批',approved:'已批准',returned:'已退回'};
@@ -60,7 +62,7 @@ function CraftDirectory({initial}:{initial:CraftDirectoryView}){
  const [view,setView]=useState(initial),[searchInput,setSearchInput]=useState(initial.search),search=useDebouncedValue(view.search,250),composing=useRef(false),focus=useRef(initial.focus);
  const change=(patch:Partial<CraftDirectoryView>)=>setView(current=>{const next={...current,...patch};delete next.focus;return next;});
  const current=searchInput===view.search&&view.search===search&&!read.waiting&&!read.error;
- const page=pageAuthorizedCraftDirectory(items,{...view,search});
+ const page=pageAuthorizedCraftOrders(items,{...view,search});
  const craftOptions=[...new Set(items.map(item=>item.label))].sort((a,b)=>a.localeCompare(b,'zh-CN'));
  const focusId=(value:string)=>`secondary-craft-directory-${value}`;
  const ready=Boolean(read.value?.ready);
@@ -79,18 +81,26 @@ function CraftDirectory({initial}:{initial:CraftDirectoryView}){
   if(replacement)history.replaceState(history.state,'',replacement);
  };
  useEffect(()=>{if(current&&ready)replaceBrowse({...view,page:page.page});},[current,ready,view,page.page]);
- const columns:TableColumn<SecondaryCraftList['items'][number]>[]=[
-  {key:'styleNo',header:'款号 / 工艺',renderCell:item=>{const id=craftDirectoryRowKey(item),destination={...view,page:page.page,focus:id};
+ const perCraft=(order:CraftWorkspaceOrder,render:(item:SecondaryCraftList['items'][number],index:number)=>React.ReactNode)=>
+  <div className="secondary-craft-order-lines">{order.crafts.map((item,index)=><div key={item.rowId}>{render(item,index)}</div>)}</div>;
+ const columns:TableColumn<CraftWorkspaceOrder>[]=[
+  {key:'styleNo',header:'款号 / 工艺',renderCell:order=>perCraft(order,(item,index)=>{
+   const id=craftDirectoryRowKey(item),destination={...view,page:page.page,focus:id};
    return <><a id={focusId(id)} href={secondaryCraftHref(item.resource,item.rowId,destination)}
-    onClick={event=>{if(event.button===0&&!event.defaultPrevented&&!event.metaKey&&!event.ctrlKey&&!event.altKey&&!event.shiftKey)replaceBrowse(destination);}}>{item.styleNo} · {item.label}</a><OrderRushBadge value={item.orderRush}/></>;}},
-  {key:'customerCode',header:'客户',renderCell:item=>item.customerCode??'—'},
-  {key:'stage',header:'阶段与资料',renderCell:item=>`${stageLabel[item.stage]} · 第 ${item.round} 轮 · 资料 v${item.sourceVersion}`},
-  {key:'authorName',header:'报价人',renderCell:item=>item.authorName??'—'},
-  {key:'supplier',header:'加工厂',renderCell:item=>item.savedPricing?.mode==='in_house'?'本厂':item.supplier?.name??'—'},
-  {key:'savedPricing',header:'价格 / 单位',renderCell:item=>item.savedPricing?.amount&&item.savedPricing.unit?<span title={`${item.savedPricing.amount} 元 / ${item.savedPricing.unit}`}>{formatBusinessDecimal(item.savedPricing.amount,1)} 元 / {item.savedPricing.unit}</span>:'—'},
-  {key:'state',header:'状态',renderCell:item=>`${labels[item.state]}${item.note?` · ${item.note}`:''}`},
+    onClick={event=>{if(event.button===0&&!event.defaultPrevented&&!event.metaKey&&!event.ctrlKey&&!event.altKey&&!event.shiftKey)replaceBrowse(destination);}}>{item.styleNo} · {item.label}</a>{index===0&&<OrderRushBadge value={item.orderRush}/>}</>;
+  })},
+  {key:'customerCode',header:'客户',renderCell:order=>order.customerCode??'—'},
+  {key:'round',header:'阶段与资料',renderCell:order=>perCraft(order,item=>`${stageLabel[item.stage]} · 第 ${item.round} 轮 · 资料 v${item.sourceVersion}`)},
+  {key:'authorName',header:'报价人',renderCell:order=>perCraft(order,item=>item.authorName??'—')},
+  {key:'supplier',header:'加工厂',renderCell:order=>perCraft(order,item=>item.savedPricing?.mode==='in_house'?'本厂':item.supplier?.name??'—')},
+  {key:'savedPricing',header:'价格 / 单位',renderCell:order=>perCraft(order,item=>item.savedPricing?.amount&&item.savedPricing.unit?<span title={`${item.savedPricing.amount} 元 / ${item.savedPricing.unit}`}>{formatBusinessDecimal(item.savedPricing.amount,1)} 元 / {item.savedPricing.unit}</span>:'—')},
+  {key:'state',header:'状态',renderCell:order=>perCraft(order,item=>`${labels[item.state]}${item.note?` · ${item.note}`:''}`)},
  ];
  return <Surface><h1>二次工艺报价与选厂</h1>
+  <div className="secondary-craft-order-tablist" role="group" aria-label="二次工艺订单分组">
+   <Button label="进行中的订单" aria-pressed={!view.bucket} onClick={()=>setView(({bucket:_,focus:__,...prior})=>({...prior,page:1}))}/>
+   <Button label="历史订单" aria-pressed={view.bucket==='history'} onClick={()=>change({bucket:'history',page:1})}/>
+  </div>
   <div className="secondary-craft-filters" role="region" aria-label="二次工艺目录筛选">
    <div><TextInput width="100%" id="secondary-craft-directory-search" label="搜索订单 ID、PO、客户或工艺" value={searchInput} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={event=>{composing.current=false;const next=(event.target instanceof HTMLInputElement?event.target.value:searchInput).slice(0,100);setSearchInput(next);change({search:next,page:1});}} onChange={value=>{const next=value.slice(0,100);setSearchInput(next);if(!composing.current)change({search:next,page:1});}}/></div>
    <div><Selector width="100%" label="报价 / 审批状态" value={view.state} options={[{value:'all',label:'全部状态'},...Object.entries(labels).map(([value,label])=>({value,label}))]} onChange={value=>{if(value==='all'||Object.hasOwn(labels,value))change({state:value as CraftDirectoryView['state'],page:1});}}/></div>
@@ -100,7 +110,7 @@ function CraftDirectory({initial}:{initial:CraftDirectoryView}){
   {read.value?.ready===false&&<p>联合报价流程尚未就绪。</p>}
   {read.value?.ready&&items.length===0&&<p>暂无分配给您的工艺报价或待审批工艺。</p>}
   {ready&&current&&items.length>0&&!page.total&&<p>没有符合条件的工艺报价。</p>}
-  {page.items.length>0&&<DocumentTableScroll scrollLabel="二次工艺报价目录"><Table columns={columns} data={page.items} idKey={craftDirectoryRowKey} aria-label="二次工艺报价目录" density="compact"/></DocumentTableScroll>}
+  {page.items.length>0&&<DocumentTableScroll scrollLabel="二次工艺报价目录"><Table columns={columns} data={page.items} idKey="id" aria-label="二次工艺报价目录" density="compact"/></DocumentTableScroll>}
   {ready&&<ListPagination page={page.page} totalPages={current?page.totalPages:null} total={current?page.total:null} busy={!current} ariaLabel="二次工艺报价分页" onPageChange={target=>change({page:target})}/>}
  </Surface>;
 }
@@ -108,6 +118,7 @@ function CraftDirectory({initial}:{initial:CraftDirectoryView}){
 function CraftDetail({resource,rowId,initialVersion,browse}:{resource:QuotationResource;rowId:string;initialVersion:string;browse:CraftDirectoryView}){
  const [version,setVersion]=useState(initialVersion),[blocked,setBlocked]=useState(false);
  const [metadata,setMetadata]=useState<SecondaryCraftDetail|null>(null);
+ const [work,setWork]=useState<{sourceId:string;round:number;stepId:string}|null>(null);
  const [receipt,setReceipt]=useState<{original:SecondaryCraftDetail;item:SecondaryCraftDetail}|null>(null);
  useEffect(()=>setVersion(initialVersion),[initialVersion]);
  const path=`${pathFor(resource)}/secondary-craft/${rowId}`;
@@ -119,7 +130,11 @@ function CraftDetail({resource,rowId,initialVersion,browse}:{resource:QuotationR
  },[path,query,rowId,version]);
  const read=useForegroundRead('secondary-craft-detail',path+query,load);
  const visible=!read.waiting&&read.value?(receipt?.original===read.value?receipt.item:read.value):null;
- useEffect(()=>{if(visible)setMetadata(visible);},[visible]);
+ useEffect(()=>{if(visible){
+  setMetadata(visible);
+  if(!version)setWork(visible.display?.executionStepId&&visible.target.stage==='development'&&!visible.historical
+   ?{sourceId:visible.target.scopeId,round:visible.target.round,stepId:visible.display.executionStepId}:null);
+ }},[visible,version]);
  const stable=visible??metadata;
  const selectVersion=(next:string)=>{
   if(blocked||next===version||next&&!stable?.versions.includes(Number(next)))return;
@@ -144,11 +159,17 @@ function CraftDetail({resource,rowId,initialVersion,browse}:{resource:QuotationR
    {stable&&stable.versions.length>0&&<Selector label="原报价版本" value={version} isDisabled={blocked}
     options={[{value:'',label:'当前工艺报价'},...stable.versions.map(saved=>({value:String(saved),label:`报价 v${saved}`}))]} onChange={selectVersion}/>}
   </div></header>
-  <div aria-busy={read.waiting}>
-   {read.waiting&&<p role="status">正在读取报价版本…</p>}
-   {read.error&&<p role="alert">{read.error.message} <Button label="重试读取" onClick={read.retry}/></p>}
-   {read.value&&!read.waiting&&<CraftForm key={path+query} original={read.value} path={path} onBlocked={setBlocked}
-    onSaved={item=>setReceipt({original:read.value!,item})}/>}
+  <div className="secondary-craft-order-body">
+   <section aria-label="报价" aria-busy={read.waiting}><h2>报价</h2>
+    {read.waiting&&<p role="status">正在读取报价版本…</p>}
+    {read.error&&<p role="alert">{read.error.message} <Button label="重试读取" onClick={read.retry}/></p>}
+    {read.value&&!read.waiting&&<CraftForm key={path+query} original={read.value} path={path} onBlocked={setBlocked}
+     onSaved={item=>setReceipt({original:read.value!,item})}/>}
+   </section>
+   <section aria-label="完工提交"><h2>完工提交</h2>
+    {work?<SecondaryCraftCompletionRegion key={work.stepId} {...work} canShowAction={Boolean(visible&&!visible.historical&&!version)}/>
+     :<p>{visible?.historical?'所选报价历史版只读，当前工艺可从原办理记录查看。':visible?'本道原任务未对应独立的开发工艺步骤，请按原流程办理。':'正在核对本道完工资料…'}</p>}
+   </section>
   </div>
  </Surface>;
 }

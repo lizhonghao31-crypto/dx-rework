@@ -125,7 +125,12 @@ check('enforces the joint R4/R6 workflow on actual signed roles and original con
   const filterState=makerPage.getByRole('combobox',{name:'报价 / 审批状态',exact:true}),filterCraft=makerPage.getByRole('combobox',{name:'工艺项目',exact:true});
   const embroideryLink=makerPage.getByRole('link',{name:/ · 绣花$/});
   await makerPage.getByRole('row').filter({has:makerPage.getByRole('link',{name:/ · 绣花$/})}).getByText('急单',{exact:true}).waitFor();
-  await makerPage.getByRole('link',{name:/ · 印花$/}).waitFor();
+  const sameOrderRow=makerPage.getByRole('row').filter({has:embroideryLink});
+  await sameOrderRow.getByRole('link',{name:/ · 印花$/}).waitFor();
+  await makerPage.getByRole('button',{name:'历史订单',exact:true}).click();
+  await embroideryLink.waitFor({state:'hidden'});
+  await makerPage.getByRole('button',{name:'进行中的订单',exact:true}).click();
+  await sameOrderRow.getByRole('link',{name:/ · 印花$/}).waitFor();
   for(const width of [1165,1366,390]){
    await makerPage.setViewportSize({width,height:820});
    const boxes=await Promise.all([browseSearch,filterState,filterCraft].map(field=>field.evaluate(element=>{
@@ -510,6 +515,17 @@ check('keeps an approved external wash quote and its exact positioning file whil
   await design.page.getByText('3.8 元 / 件',{exact:true}).waitFor();
   expect(await design.page.getByRole('textbox',{name:'工艺单价'}).count()).toBe(0);
   expect(await design.page.getByText('当前工艺报价 · 开新版',{exact:true}).count()).toBe(0);
+  const comment=await design.page.request.post(`${h.base}/api/digital-production/sources/${source.sourceId}/execution/technical/comments`,{
+   headers:{'idempotency-key':key()},data:{roundNumber:1,scopeRef:'整款',expectedVersion:0,isFinal:true,decision:'approved',text:'TEST 客户认可本轮样板',evidenceRefs:[],evidenceNote:'TEST 本轮真实入口登记',occurredAt:null},
+  });
+  expect(comment.status(),await comment.text()).toBe(200);
+  const historyTab=await h.open(maker.actorId,1165,{},`/ui/secondary-craft-quotation?craftSearch=${encodeURIComponent(style)}`);
+  opened.push(historyTab);
+  const listOrder=historyTab.page.getByRole('link',{name:`${style} · 外洗`,exact:true});
+  await historyTab.page.getByRole('button',{name:'历史订单',exact:true}).click();
+  await listOrder.waitFor();
+  await historyTab.page.getByRole('button',{name:'进行中的订单',exact:true}).click();
+  await listOrder.waitFor({state:'hidden'});
   // The next design evidence comes from the signed original revision workflow,
   // not from cosmetic designer correction or direct writes to publication facts.
   const next=await f.image(designer),nextDocument=DevelopmentDocumentSchema.parse({...original.document,
@@ -535,6 +551,8 @@ check('keeps an approved external wash quote and its exact positioning file whil
   const activeCraft=secondQuote.assignments.find(value=>value.rowId===row.rowId);
   if(activeCraft?.priceAssigneeId!==maker.actorId)await quotes.save(designer,resource,{expectedVersion:secondQuote.version,document:secondQuote.document!,
    assignments:secondQuote.assignments.map(value=>value.rowId===row.rowId?{...value,priceAssigneeId:maker.actorId}:value)},key());
+  await historyTab.page.reload();
+  await listOrder.waitFor();
   expect(await read(tab.page.request)).toMatchObject({state:'pending',canEdit:true,display:{positioning:{
    documentVersion:nextVersion,round:2,files:[{attachmentId:next}],
   }}});

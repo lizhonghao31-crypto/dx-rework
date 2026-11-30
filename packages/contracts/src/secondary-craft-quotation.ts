@@ -54,7 +54,7 @@ export const SecondaryCraftDetailSchema=z.object({target,version:expectedVersion
  draft:storedDraft.nullable(),supplier:supplier.nullable(),canEdit:z.boolean(),canDecide:z.boolean(),
  versions:z.array(decisionVersion),historical:z.boolean(),
  display:z.object({orderNumber:z.string(),customerCode:z.string().nullable(),styleImage:QuotationStyleImageSchema.nullable(),
-  positioning:SecondaryCraftPositioningSchema.nullable().optional(),craftFiles:z.array(SecondaryCraftEvidenceFileSchema).optional()}).optional()});
+  positioning:SecondaryCraftPositioningSchema.nullable().optional(),craftFiles:z.array(SecondaryCraftEvidenceFileSchema).optional(),executionStepId:z.uuid().optional()}).optional()});
 export const SecondaryCraftReceiptSchema=SecondaryCraftDetailSchema.extend({
  receipt:z.object({action:z.enum(['draft','submit','decision']),appliedVersion:decisionVersion}),
 });
@@ -63,7 +63,7 @@ export const SecondaryCraftListSchema=z.object({ready:z.boolean(),items:z.array(
  sourceVersion:decisionVersion,version:expectedVersion,state,authorName:z.string().nullable(),supplier:supplier.nullable(),
  note:z.string().nullable(),canDecide:z.boolean(),approvalTodoId:z.uuid().nullable(),submittedAt:z.string().nullable(),orderRush:z.literal(true).optional(),
  savedPricing:z.object({mode:z.enum(['in_house','outsourced']),amount:z.string(),unit:z.string()}).nullable().optional(),
- customerCode:z.string().nullable().optional(),formalPoNos:z.array(z.string()).optional(),
+ customerCode:z.string().nullable().optional(),formalPoNos:z.array(z.string()).optional(),customerAccepted:z.literal(true).optional(),
 }))});
 export type SecondaryCraftDetail=z.infer<typeof SecondaryCraftDetailSchema>;
 export type SecondaryCraftList=z.infer<typeof SecondaryCraftListSchema>;
