@@ -11,7 +11,7 @@ import { ResumeDevelopmentCreateForm } from "./digital-development-create-form.j
 import {DevelopmentDesignerCorrection} from './development-designer-correction.js';
 import { DevelopmentDocumentFields } from "./development-document-fields.js";
 import { useDigitalDetailNavigationGuard } from "./use-digital-detail-navigation-guard.js";
-import {DevelopmentRevisionFields,type RevisionFields} from "./development-revision-fields.js";
+import {BOARD_REVISION_STEPS,DevelopmentRevisionFields,type RevisionFields} from "./development-revision-fields.js";
 import type {DevelopmentRevision} from "@dx-rework/contracts/digital-development-rounds";
 import type {DevelopmentTechnicalState} from '@dx-rework/contracts/digital-development-technical';
 import {DevelopmentPatternLink,type DevelopmentPatternChoice} from "./development-pattern-link.js";
@@ -109,7 +109,7 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
   const beginRevision=()=>{
     setRevisionComment(null);setPatternChoice(null);
     const draft=rounds.draft;installDocument(editableDevelopmentDocument(draft?.payload.document??sheet!.document!));
-    setRevision(draft?{...draft.payload}:{basedOnRound:sheet!.latestRoundNumber??1,origin:"客户新增要求",customerComment:"",internalProblem:"",explanation:`参考第${sheet!.roundNumber??1}轮资料`,categories:["其他"],affectedNodes:["车板"],outputKind:"整件样板"});
+    setRevision(draft?{...draft.payload,...(draft.payload.customerCommentRef?{affectedNodes:BOARD_REVISION_STEPS,outputKind:'整件样板' as const}:{})}:{basedOnRound:sheet!.latestRoundNumber??1,origin:"客户新增要求",customerComment:"",internalProblem:"",explanation:`参考第${sheet!.roundNumber??1}轮资料`,categories:["其他"],affectedNodes:["车板"],outputKind:"整件样板"});
     setDraftVersion(draft?.version??0);setDirty(!draft);
   };
   useEffect(()=>{
@@ -134,7 +134,7 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
       }
       if(writing.current)return;
       beginRevision();
-      setRevision(current=>current?{...current,origin:'客户新增要求',internalProblem:'',
+      setRevision(current=>current?{...current,origin:'客户新增要求',internalProblem:'',affectedNodes:BOARD_REVISION_STEPS,outputKind:'整件样板',
         customerComment:intent.text,customerCommentRef:intent.ref,repeatOriginalComment:intent.repeatBase}:null);
       setRevisionComment(intent);setDirty(true);
       commentIntent.clear(intent);

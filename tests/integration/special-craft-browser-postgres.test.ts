@@ -6,7 +6,7 @@ import {prepareTimeFrameworkConfiguration} from '@dx-rework/contracts/order-time
 import {r5OneHourConfiguration} from '../helpers/r5-order-time-fixture.js';
 import {arrangementInput} from '../helpers/development-arrangement-fixture.js';
 import {DevelopmentExecutionService} from '../../apps/api/src/production-platform/development-execution-service.js';
-import {exerciseDevelopmentSlaNative} from '../helpers/development-sla-native-fixture.js';
+import {acceptNativeCraftSample,exerciseDevelopmentSlaNative} from '../helpers/development-sla-native-fixture.js';
 import {TodoProjectionService} from '../../apps/api/src/todos/projection-service.js';
 import {TodoService} from '../../apps/api/src/todos/service.js';
 import {DigitalQuotationService} from '../../apps/api/src/production-platform/quotation-service.js';
@@ -122,7 +122,10 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
   const craft=await new SpecialCraftLibraryService(h.db).save(f.root,{id:null,expectedVersion:0,definition:{name:'TEST session special',enabled:true,development:standard,bulk:standard}},randomUUID());
   let session:Awaited<ReturnType<typeof h.open>>|undefined,foreign:Awaited<ReturnType<typeof h.open>>|undefined,dispatches=0,rowId='';
   try{
-   await exerciseDevelopmentSlaNative(h.db,new TodoProjectionService(new TodoService(h.db)),f.root,worker.actorId,undefined,[['特殊工艺','免洗']],{automaticQuotation:true,fixedCraftSteps:[{craftKind:'printing',sequence:1},{craftKind:'special',sequence:2,specialCraft:craft}],onRouteComplete:async(sourceId,kind)=>{
+   const designer=f.people['sample-designer']!;
+   await exerciseDevelopmentSlaNative(h.db,new TodoProjectionService(new TodoService(h.db)),f.root,worker.actorId,undefined,[['特殊工艺','免洗']],{automaticQuotation:true,
+    quotationAuthor:designer,submitRoute:acceptNativeCraftSample(new DevelopmentExecutionService(h.db,true),designer,f.people['development-clerk']!),
+    fixedCraftSteps:[{craftKind:'printing',sequence:1},{craftKind:'special',sequence:2,specialCraft:craft}],onRouteComplete:async(sourceId,kind)=>{
     if(kind!=='development_craft_dispatch')return;dispatches++;
     const path='/ui/digital-quotation?kind=source&id='+sourceId,api=h.base+'/api/digital-production/sources/'+sourceId+'/quotation';
     const resource={kind:'source' as const,id:sourceId};
@@ -149,6 +152,9 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
      expect(await foreign.page.getByRole('link',{name:'印花报价与选厂',exact:true}).count()).toBe(0);
      const denied=await foreign.page.request.post(api+'/secondary-craft/'+rowId+'/submit',{headers:{'idempotency-key':randomUUID()},data:{...priceInput,expectedVersion:2,unitPrice:'99'}});
      expect(denied.status()).toBe(403);
+     const foreignQuote=await (await foreign.page.request.get(api)).json(),ownRow=foreignQuote.rows.find((r:{name:string})=>r.name===craft.definition.name);
+     const submitted=await submitCraftFromOriginalQuote(foreign.page,craft.definition.name,'4',new URL(api+'/secondary-craft/'+ownRow.rowId+'/submit').pathname);
+     await quotes.writeSecondaryCraft(approver,resource,ownRow.rowId,'decision',{expectedVersion:submitted.result.receipt.appliedVersion,decision:'approved'},randomUUID());
     }
    }});expect(dispatches).toBe(2);
   }finally{await session?.context.close();await foreign?.context.close();}

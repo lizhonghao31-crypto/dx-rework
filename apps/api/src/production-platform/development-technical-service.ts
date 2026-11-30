@@ -9,6 +9,7 @@ import {validateDevelopmentMeasurements} from './development-inspection-evidence
 import {externalPatternRecords} from './development-external-pattern-facts.js';
 import {ExternalPaperIntervalSchema} from '@dx-rework/contracts/digital-development-technical';
 import {createHash,randomUUID} from 'node:crypto';
+import {isBoardRevisionRound} from './development-board-revision-route.js';
 import type {Pool,PoolClient} from 'pg';
 import {
  CompletePositionSchema,CompleteSizeReviewSchema,RecordFinalCommentSchema,SupplementCommentTimeSchema,type SupplementCommentTime,SaveTechnicalArtifactSchema,DevelopmentUrgentRequestSchema,SaveTechnicalMaterialDecisionSchema,SavePreparationBasisSchema,
@@ -208,6 +209,7 @@ export class DevelopmentTechnicalService {
   return this.ensurePositionForRound(db,actor,sourceId,paper.route_version,paper.route_instance_id,paperTaskId,paperTaskId);
  }
  async ensurePositionForRound(db:PoolClient,actor:TrustedActorContext,sourceId:string,round:number,routeId:string,authorizingTaskId?:string,paperTaskId?:string){
+  if(await isBoardRevisionRound(db,sourceId,round))return null;
   if(!await technicalEnrollment(db,sourceId))return null;
   const sheet=await this.forms().read(actor,sourceId,db,round);if(sheet.document?.craft==='无')return null;
   const artifact=await publishedTechnicalArtifact(db,sourceId,round);if(!artifact)return null;

@@ -7,6 +7,7 @@ import {isDevelopmentMaterialPlaceholder} from '@dx-rework/contracts/digital-dev
 import {verificationAvailable} from './development-material-verification.js';
 import {developmentSlaRoute} from './development-sla-enrollment.js';
 import {sameDevelopmentMaterialBasis} from './development-commercial-fields.js';
+import {boardRevisionRoute,BOARD_REVISION_NODES} from './development-board-revision-route.js';
 export function developmentRevisionPlan(input:DevelopmentRevision,completed:Record<string,{taskId:string;roundNumber:number}>,savedRoute?:DigitalTaskKind[]){
  const all:DigitalTaskKind[]=['development_materials',...(savedRoute??developmentRoute(input.document))];
  const selected=new Set<DigitalTaskKind>();
@@ -32,7 +33,7 @@ export function developmentRevisionPlan(input:DevelopmentRevision,completed:Reco
 /** Preview and the native publication share the same selection of real
  * carried-forward work. This reads facts only; new material identities remain
  * the native writer's responsibility. */
-export async function readDevelopmentRevisionPlan(db:Pick<PoolClient,'query'>,sourceId:string,input:DevelopmentRevision,previous:DevelopmentDocument,routeSchemaVersion?:number){
+export async function readDevelopmentRevisionPlan(db:Pick<PoolClient,'query'>,sourceId:string,input:DevelopmentRevision,previous:DevelopmentDocument,routeSchemaVersion?:number,boardOnly=false){
  const affectedNodes=[...input.affectedNodes],verified=await verificationAvailable(db);
  for(const material of input.document.materials){const old=previous.materials.find(item=>item.materialId===material.materialId);
   if((!old||!sameDevelopmentMaterialBasis(old,material))&&(verified?!isDevelopmentMaterialPlaceholder(material):material.requiredThisRound)&&!affectedNodes.includes('核配'))affectedNodes.push('核配');
@@ -43,6 +44,12 @@ export async function readDevelopmentRevisionPlan(db:Pick<PoolClient,'query'>,so
   ORDER BY t.route_version DESC,t.completed_at DESC,t.task_id`,[sourceId])).rows;
  const completed:Record<string,{taskId:string;roundNumber:number}>={};
  for(const row of rows){const key=row.task_kind==='development_material_recheck'?'development_materials':row.task_kind;if(!completed[key])completed[key]={taskId:row.task_id,roundNumber:row.route_version};}
+ if(boardOnly){
+  const keepMaterials=affectedNodes.includes('核配')||!completed.development_materials;
+  return {route:boardRevisionRoute(developmentSlaRoute(input.document,'整件样板',2),keepMaterials),inherited:
+   !keepMaterials&&completed.development_materials?{development_materials:completed.development_materials}:{},
+   affectedNodes:keepMaterials?['核配' as const,...BOARD_REVISION_NODES]:[...BOARD_REVISION_NODES]};
+ }
  let {route,inherited}=developmentRevisionPlan({...input,affectedNodes},completed,routeSchemaVersion?developmentSlaRoute(input.document,input.outputKind,routeSchemaVersion===2?2:1):undefined);
  if(routeSchemaVersion===2){
   const full=['development_materials' as const,...developmentSlaRoute(input.document,input.outputKind,2)],selected=new Set(route),crafts=['development_printing','development_embroidery'] as const,selectedCraft=new Set(crafts.filter(kind=>selected.has(kind)));

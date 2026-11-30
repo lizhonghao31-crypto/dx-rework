@@ -2998,5 +2998,25 @@
     ],
     "execute": [],
     "sequences": []
+  },
+  "0325_development_craft_handover": {
+    "checksum": "f235c1e12e2726385f882db6a2b13fa83e943563c5952eddaf9a055b34179e4e",
+    "tables": [
+      "digital_development_revision_sources",
+      "digital_development_rounds",
+      "digital_development_route_facts",
+      "digital_development_craft_reworks"
+    ],
+    "functions": [],
+    "references": [
+      "digital_production_tasks"
+    ],
+    "insert": [
+      "digital_production_deadline_policies"
+    ],
+    "update": [],
+    "creates": [],
+    "execute": [],
+    "sequences": []
   }
 }

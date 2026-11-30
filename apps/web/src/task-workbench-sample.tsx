@@ -42,7 +42,7 @@ export function TaskWorkbenchSample({task:initialTask,onClose,onChanged}:{task:D
  const current=task.routeVersion===(state?.sheet.roundNumber??task.routeVersion),sheet=current?state?.sheet:historical,doc=sheet?.document;
  const correctionUrl=new URL(window.location.href);correctionUrl.searchParams.set('task',task.taskId);correctionUrl.searchParams.set('taskView','correct');
  const materialCheck=['development_materials','development_material_recheck'].includes(task.taskKind);
- const handling=digitalTaskView(window.location.search)==='handle'&&!['completed','cancelled'].includes(task.state)&&current;
+ const handling=digitalTaskView(window.location.search)==='handle'&&!['completed','cancelled'].includes(task.state)&&(current||state?.activeCraftTaskIds?.includes(task.taskId));
  const pendingFiles=controller.previews.pending||Object.values(controller.technicalUploads).some(files=>files.length);
  useDigitalDetailNavigationGuard(!controller.uncertainWrite&&(dirty||pendingFiles),busy,controller.writing,'有未提交的办理输入或成果，确定离开？');
  const changeTab=async(value:typeof tabs[number])=>{if(tab==='本单资料'&&documentLeave.current&&!await documentLeave.current())return;if(tab==='本单资料'&&value==='当前办理')await controller.load();setTab(value);};

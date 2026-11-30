@@ -30,7 +30,7 @@ export async function prepareFixedTaskPosition(db:DB,input:{resource:BusinessTim
  return {saved,position,occurrence,routeVersion:input.routeVersion,routeId:input.routeId};
 }
 
-export async function insertFixedTaskPosition(db:DB,taskId:string,prepared:NonNullable<Awaited<ReturnType<typeof prepareFixedTaskPosition>>>) {
+export async function insertFixedTaskPosition(db:DB,taskId:string,prepared:{saved:{adoptionId:string};position:{position:number;stepId?:string|null;phase?:string|null};routeId:string;routeVersion:number}) {
  const {saved,position}=prepared;
  await db.query(`INSERT INTO digital_timeline_task_positions(task_id,adoption_id,route_ref,route_version,route_position,step_id,phase) VALUES($1,$2,$3,$4,$5,$6,$7)`,
   [taskId,saved.adoptionId,prepared.routeId,prepared.routeVersion,position.position,position.stepId??null,position.phase??null]);

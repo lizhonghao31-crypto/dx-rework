@@ -14,7 +14,29 @@ export async function fixedCraftTiming(db:DB,task:{task_id:string;source_id:stri
  if(!task.source_id||!FIXED_DEVELOPMENT_CRAFT_TASKS.has(task.task_kind))return null;
  const position=await fixedTaskPosition(db,task.task_id);if(!position?.step_id)return null;
  const saved=await new FixedTimelineAdoptionRepository(db).existing({kind:'source',id:task.source_id},task.route_version);
- if(!saved||saved.input.sourceVersions.routeRef!==position.route_ref)throw Error('工艺任务与原冻结路线不一致');
+ if(!saved||saved.input.sourceVersions.routeRef!==position.route_ref){
+  const ready=(await db.query("SELECT to_regclass('digital_development_craft_reworks') IS NOT NULL AS ready")).rows[0]?.ready;
+  const exact=ready?(await db.query<{rework_id:string;created_at:Date;task_id:string|null;completed_at:Date|null;completed_quality:string|null;label:string|null;configuration_id:string|null;revision:number|null}>(`SELECT
+   r.rework_id,r.created_at,r.task_id,work.completed_at,work.completed_quality,to_jsonb(s)->'special_craft'->'definition'->>'name' AS label,
+   adoption.input_snapshot->'sourceVersions'->>'configurationId' AS configuration_id,
+   (adoption.input_snapshot->'originalPlan'->>'revision')::int AS revision
+   FROM digital_development_craft_reworks r JOIN digital_timeline_craft_steps s ON s.step_id=r.step_id AND s.source_id=r.source_id
+   JOIN digital_timeline_adoptions adoption ON adoption.adoption_id=s.adoption_id AND adoption.adoption_id=$5
+   JOIN digital_production_tasks task ON task.task_id=$1 AND task.route_instance_id=r.rework_id AND task.route_version=r.document_round
+   LEFT JOIN digital_production_tasks work ON work.task_id=r.task_id AND work.route_instance_id=r.rework_id
+   WHERE r.source_id=$2 AND r.rework_id=$3 AND r.step_id=$4 AND r.document_round=$6
+     AND ($7='work' AND (r.task_id IS NULL OR r.task_id=task.task_id) OR $7='confirmation' AND work.task_id IS NOT NULL)`,
+   [task.task_id,task.source_id,position.route_ref,position.step_id,position.adoption_id,task.route_version,position.phase])).rows[0]:null;
+  if(!exact)throw Error('工艺任务与原冻结路线不一致');
+  // An independently created physical attempt has an observed timestamp but
+  // no adopted SLA of its own. Never borrow the earlier round's clock period.
+  if(!exact.configuration_id||exact.revision===null)return null;
+  const actual=position.phase==='work'?exact.created_at:exact.completed_at&&['现场登记','已核实'].includes(exact.completed_quality??'')?exact.completed_at:null;
+  const own=!options.prerequisitesOnly?(await nativeTaskReadiness(db,[task.task_id])).get(task.task_id):null;
+  return {sourceId:task.source_id,sourceRevision:exact.revision,configurationId:exact.configuration_id,parameterKey:task.task_kind,
+   enteredAt:options.prerequisitesOnly?actual?.toISOString()??null:own?.firstReadyAt??null,seconds:null,calendarRef:null,warningRatio:0.8,
+   basis:[`craft-rework:${exact.rework_id}`,`craft-step:${position.step_id}`],...(exact.label?{craftLabel:exact.label+(position.phase==='confirmation'?' · 回样确认':'')}:{})};
+ }
  const node=saved.input.route?.find(row=>row.position===Number(position.route_position)),work=saved.input.work.find(work=>work.id===node?.nodeId);
  if(!node||!work)throw Error('工艺任务缺少本步骤采用输入');
  // The dispatch is contained in its parent window. The parent's clock starts

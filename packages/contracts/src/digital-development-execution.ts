@@ -36,6 +36,25 @@ export type DevelopmentWork=z.infer<typeof DevelopmentWorkSchema>;
 export const DevelopmentActualMeasurementsSchema=z.array(z.object({name:z.string().trim().min(1).max(100),values:z.array(z.string().trim().min(1).max(32)).max(30)}).strict()).max(100);
 export type DevelopmentActualMeasurements=z.infer<typeof DevelopmentActualMeasurementsSchema>;
 export const DevelopmentRouteActionSchema=z.object({actualTime:DevelopmentOccurrenceSchema.optional(),measurements:DevelopmentActualMeasurementsSchema.optional(),making:DevelopmentMakingUpgradeSchema.optional(),attachmentIds:z.array(z.string().uuid()).max(20).optional(),returnNodes:z.array(z.enum(DEVELOPMENT_REVISION_NODES)).max(6).optional(),problemCategories:z.array(z.enum(DEVELOPMENT_PROBLEM_CATEGORIES)).max(8).optional(),craftExecution:z.enum(["内部","外发"]).nullable(),taskId:z.string().uuid(),note:z.string().trim().max(2000),result:z.enum(["通过","退回"]),nextAssigneeId:z.string().uuid().nullable(),sentDate:z.iso.date().nullable(),trackingNo:z.string().trim().max(100).nullable()}).strict();
+const craftSample={stepId:z.string().uuid(),sampleFactId:z.string().uuid()};
+export const StartDevelopmentCraftReworkSchema=z.object({...craftSample,expectedDocumentVersion:z.number().int().positive(),problem:z.string().trim().min(1).max(1000),priceChoice:z.enum(['keep','requote']),
+ action:z.enum(['return','start']),reviewTaskId:z.string().uuid().optional(),expectedHandoverFactId:z.string().uuid().optional()}).strict().refine(input=>
+ input.action==='return'?Boolean(input.reviewTaskId):!input.reviewTaskId&&!input.expectedHandoverFactId,'请核对本道当前回样任务');
+export const StartDevelopmentCraftReworkBatchSchema=z.object({samples:z.array(z.object(craftSample).strict()).min(2).max(12),
+ expectedDocumentVersion:z.number().int().positive(),problem:z.string().trim().min(1).max(1000),priceChoice:z.enum(['keep','requote'])}).strict().refine(input=>
+ new Set(input.samples.map(item=>item.stepId)).size===input.samples.length&&new Set(input.samples.map(item=>item.sampleFactId)).size===input.samples.length,
+ '每道工艺和原回样只可选择一次');
+export const ConfirmDevelopmentCraftSampleSchema=z.object({...craftSample,taskId:z.string().uuid(),expectedDocumentVersion:z.number().int().positive()}).strict();
+export const ReceiveDevelopmentCraftSampleSchema=z.object({...craftSample,taskId:z.string().uuid(),handoverFactId:z.string().uuid(),note:z.string().trim().max(2000)}).strict();
+export const KeepDevelopmentCraftPriceSchema=z.object({expectedVersion:z.number().int().positive()}).strict();
+export type StartDevelopmentCraftRework=z.infer<typeof StartDevelopmentCraftReworkSchema>;
+export type StartDevelopmentCraftReworkBatch=z.infer<typeof StartDevelopmentCraftReworkBatchSchema>;
+export type ConfirmDevelopmentCraftSample=z.infer<typeof ConfirmDevelopmentCraftSampleSchema>;
+export type ReceiveDevelopmentCraftSample=z.infer<typeof ReceiveDevelopmentCraftSampleSchema>;
+export type DevelopmentCraftHandling={stepId:string;sampleFactId:string;label:string;workTaskId:string;reviewTaskId:string|null;
+ handoverFactId:string|null;receiptTaskId:string|null;state:'review'|'handover'|'received'|'returned'|'recorded';
+ occurredAt:string;recipientName:string|null;photoIds:string[];canConfirm:boolean;canReturn:boolean;canStart:boolean;canReceive:boolean;
+ keepPrice?:{reworkId:string;version:number}};
 export const DevelopmentExternalPatternSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('request'),roundNumber:z.number().int().positive(),note:z.string().trim().max(1000)}).strict(),
  z.object({action:z.literal('receive'),requestId:z.string().uuid(),note:z.string().trim().max(1000),attachmentIds:z.array(z.string().uuid()).min(1).max(20)}).strict(),

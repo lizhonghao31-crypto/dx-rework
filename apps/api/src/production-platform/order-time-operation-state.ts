@@ -25,6 +25,7 @@ import {isRootActor} from '../access/business-authority.js';
 import {DigitalProductionAccessPolicy,digitalForbidden,digitalNotFound} from './access-policy.js';
 import {developmentDocumentRow} from './development-round-repository.js';
 import {developmentSlaRoute,developmentSlaPlan} from './development-sla-enrollment.js';
+import {boardRevisionRoute,isBoardRevisionRound} from './development-board-revision-route.js';
 import {readDevelopmentRevisionPlan} from './development-round-plan.js';
 import {FixedTimelineAdoptionRepository,type FixedTimelineInput} from './fixed-timeline-adoptions.js';
 import {fixedDevelopmentWork} from './fixed-development-work.js';
@@ -104,8 +105,11 @@ export async function loadOrderTimeOperation(database:Pool,db:DB,actor:TrustedAc
  let route:Pick<FixedTimelineInput,'work'|'consumers'>,production:OrderTimeProductionRoute|null=null,dates:Array<{po:string;date:string|null}>=[],optionalDevelopmentGoal=false;
  const styleNo=source?.design_style_no??order?.design_style_no??(operation.kind==='direct_order'?operation.input.designStyleNo:''),missing:string[]=[],missingCustomerDates:string[]=[];
  const adopted=sourceId?await new FixedTimelineAdoptionRepository(db).existing({kind:'source',id:sourceId},round):null;
- const kinds=document?.revision?.route_nodes??['development_materials',...developmentSlaRoute(development??{craft:'无',washing:'免洗'},document?.output_kind??'整件样板',2)];
- const built=development?fixedDevelopmentWork(initial,sourceId!,round,kinds,steps(development).map(step=>({...step,stepId:adopted?.input.craftSteps?.find(old=>craftStepIdentity(old)===craftStepIdentity(step))?.stepId??`planned-${round}-${craftStepIdentity(step)}`})),hasBothBuiltinCrafts(steps(development)),development.washing,development.materials.some(material=>material.category==='辅料'&&material.requiredThisRound!==false)):null;
+ const boardOnly=Boolean(sourceId&&development&&await isBoardRevisionRound(db,sourceId,round));
+ const rawKinds=()=>developmentSlaRoute(development??{craft:'无',washing:'免洗'},document?.output_kind??'整件样板',2);
+ const kinds=document?.revision?.route_nodes??(boardOnly?boardRevisionRoute(rawKinds(),true):['development_materials',...rawKinds()]);
+ const currentSteps=development&&!boardOnly?steps(development):[];
+ const built=development?fixedDevelopmentWork(initial,sourceId!,round,kinds,currentSteps.map(step=>({...step,stepId:adopted?.input.craftSteps?.find(old=>craftStepIdentity(old)===craftStepIdentity(step))?.stepId??`planned-${round}-${craftStepIdentity(step)}`})),hasBothBuiltinCrafts(currentSteps),development.washing,development.materials.some(material=>material.category==='辅料'&&material.requiredThisRound!==false)):null;
  // A new native revision is new work, not the original node under the same
  // display label. Preserve the original target identity and allocate this
  // round's work its own keys; inherited completed work is not scheduled again.
