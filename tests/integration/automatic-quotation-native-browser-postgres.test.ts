@@ -60,6 +60,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const designer=await h.open(x.designer.actorId,1165,{},x.pagePath);
   const ie=await h.open(x.ie.actorId,1165,{},'/ui/ie-processing?search='+encodeURIComponent(x.number));
   try{
+   // The IE page was opened before another actor made the assignment. Read
+   // that original empty snapshot, then refresh only after the write receipt.
+   await ie.page.getByText('暂无该条件下的外发加工报价。',{exact:true}).waitFor();
    await x.choose(designer.page);
    const [assign]=await Promise.all([designer.page.waitForResponse(res=>res.url()===x.api&&res.request().method()==='PUT'),
     designer.page.getByRole('button',{name:'保存报价',exact:true}).click()]);
@@ -71,7 +74,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await replay.json()).toMatchObject({version:before.version+1,commandReceipt:receipt.commandReceipt});
    const queue=h.base+'/api/digital-production/quotations/ie-processing?'+new URLSearchParams({state:'awaiting_price',search:x.number});
    expect(await (await ie.page.request.get(queue)).json()).toMatchObject({total:1,items:[{quoteId:x.initial.quoteId,rowId:x.row.rowId}]});
-   const link=ie.page.getByRole('link',{name:x.number,exact:true});await link.waitFor();await ie.page.reload();await link.click();
+   await ie.page.reload();
+   const link=ie.page.getByRole('link',{name:x.number,exact:true});await link.waitFor();await link.click();
    await ie.page.getByRole('textbox',{name:'加工单价',exact:true}).fill('15.8');
    await ie.page.getByRole('button',{name:'保存加工单价',exact:true}).click();
    await ie.page.getByText(`本行报价已保存 · v${before.version+2}`,{exact:true}).waitFor();
