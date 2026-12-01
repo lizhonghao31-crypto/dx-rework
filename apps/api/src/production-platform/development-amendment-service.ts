@@ -8,7 +8,7 @@ import {createHash,randomUUID} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import type {Pool,PoolClient} from "pg";
 import {DevelopmentDocumentSchema,developmentPublishErrors,type DevelopmentDocument} from "@dx-rework/contracts/digital-development";
-import {legacyAmendmentPublicationOptions,validateDevelopmentMaterialPlan,validateDevelopmentStylePictures,withDevelopmentMaterialLineTotals} from "./development-document-format.js";
+import {legacyAmendmentPublicationOptions,validateDevelopmentMaterialPlan,validateDevelopmentAttachmentLimits,withDevelopmentMaterialLineTotals} from "./development-document-format.js";
 import {DEVELOPMENT_RETURN_FIELD_LABELS,developmentReturnNeed,developmentAmendmentErrors,type DevelopmentAmendmentContext,type SaveDevelopmentAmendment,type SubmitDevelopmentAmendment} from "@dx-rework/contracts/digital-development-amendments";
 import {isRootActor} from "../access/business-authority.js";
 import type {TrustedActorContext} from "../tools/repositories.js";
@@ -74,7 +74,7 @@ export class DevelopmentAmendmentService{
   return this.command(actor,sourceId,"save",key,input,async(db,current)=>{
    const draft=(await db.query("SELECT version,document FROM digital_development_amendment_drafts WHERE task_id=$1 FOR UPDATE",[input.taskId])).rows[0];
    if((draft?.version??0)!==input.expectedDraftVersion)fail("补正草稿已由另一窗口更新，请保留输入后核对；没有覆盖原草稿");
-   validateDevelopmentStylePictures(input.document,current.sheet.document!);
+   validateDevelopmentAttachmentLimits(input.document,current.sheet.document!);
    const errors=developmentAmendmentErrors(current.sheet.document!,input.document);if(errors.length)fail(errors.join("；"));
    if(current.sheet.materialForecastOnly)validateDevelopmentMaterialPlan(input.document,current.sheet.document!);
    await validateAuxiliaryReferences(db,input.document,draft?.document??current.sheet.document!);
@@ -107,7 +107,7 @@ export class DevelopmentAmendmentService{
    await validateDevelopmentMaterialSuppliers(db,document,before,{catalog:Boolean(before.materialSupplierCatalog),publish:true});
    if(current.sheet.materialForecastOnly)validateDevelopmentMaterialPlan(document,before);
    await validateSpecialCraftChoices(db,document.craftSteps??[],before.craftSteps??[],'development');
-   validateDevelopmentStylePictures(document,before);
+   validateDevelopmentAttachmentLimits(document,before);
    const errors=[...developmentAmendmentErrors(before,document),...developmentPublishErrors(document,legacyAmendmentPublicationOptions(before,document))];if(errors.length)fail(errors.join("；"));
    for(const issue of requirements?.issues??[]){
     if(developmentReturnNeed(issue)==="supply"||issue.field==="other")continue;

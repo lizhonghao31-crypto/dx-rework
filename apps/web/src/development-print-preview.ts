@@ -17,12 +17,13 @@ export function developmentPrintAttachmentMime(pathFor:(id:string)=>string):Atta
 
 /** Use only the exact, already-read print section. The frame never mounts
  * business UI or executes a save, approval, or read-receipt action. */
-export async function prepareDevelopmentPrint(source:HTMLElement,attachmentMime:AttachmentMime){
+export async function prepareDevelopmentPrint(source:HTMLElement,attachmentMime:AttachmentMime,previewHost?:HTMLElement){
  const iframe=source.ownerDocument.createElement('iframe');
  iframe.title='版单 A4 打印预览';
  iframe.setAttribute('aria-hidden','true');iframe.tabIndex=-1;
- Object.assign(iframe.style,{position:'fixed',left:'-10000px',top:'0',width:'1123px',height:'794px',border:'0'});
- source.ownerDocument.body.append(iframe);
+ Object.assign(iframe.style,{width:'1123px',height:'794px',border:'0',...(previewHost?{}:{position:'fixed',left:'-10000px',top:'0'})});
+ if(previewHost)iframe.removeAttribute('aria-hidden');
+ (previewHost??source.ownerDocument.body).append(iframe);
  const dispose=()=>iframe.remove();
  let timer:number|undefined;
  try{

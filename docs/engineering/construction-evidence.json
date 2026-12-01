@@ -1,98 +1,92 @@
 {
   "version": 1,
-  "base": "a174277c9b7e837b771656ae0d16c904cdceaec1",
-  "sourceFingerprint": "5e893ac85db51ce4c0a4d0c959a98ca190941ff91a4f6a28e423f680d79d280b",
-  "risk": "full",
+  "base": "f35ee6b07a433e829784c655a470ddcd0783c57b",
+  "sourceFingerprint": "847712c35aab79771a876dffe3a2d9aafe933bc403347781c7365cd7ff961037",
   "rules": [
     {
-      "rule": "精确历史版直接下载原附件",
-      "source": "已批准模块体验02第9–11项及最新开工口径。",
+      "rule": "上传、完成和原检查保存对照同次回仓、实际工序和真实原 PO",
+      "source": "已复审批准《达兴全系统办理一致性整改-三批六PR施工方案》版本1，第一批 PR01 A1。保持原权限、QC事实及原下载，不动生产和现场。",
       "writes": [
-        "apps/web/src/development-published-document.tsx",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
+        "apps/api/migrations/0327_factory_return_qc_photo_scope.sql",
+        "apps/api/src/platform/migration-manifest.json",
+        "scripts/deploy/acceptance-migration-requirements.json",
+        "apps/api/src/production-platform/factory-flow-routes.ts",
+        "apps/api/src/production-platform/factory-flow-service.ts",
+        "apps/api/src/production-platform/factory-return-qc-photos.ts",
+        "apps/api/src/server.ts",
+        "apps/api/src/tools/attachments.ts",
+        "packages/config/src/index.ts",
+        "packages/contracts/src/factory-flow.ts",
+        "tests/acceptance/supplychain-settings-browser.ts",
+        "tests/integration/original-quality-rework-startup-browser-postgres.test.ts"
       ],
       "reads": [
-        "apps/api/src/production-platform/development-routes.ts",
-        "apps/api/src/production-platform/development-service.ts"
+        "apps/api/src/production-platform/factory-step-ledger.ts",
+        "apps/api/src/production-platform/factory-batch-ledger.ts",
+        "apps/api/src/production-platform/internal-craft-quality-reinspection.ts"
       ],
       "oldTests": [
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
+        "tests/integration/original-quality-rework-startup-browser-postgres.test.ts",
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
       ],
-      "initialization": "沿当前原历史、建单、评语、复版与材料目录；全量本地既有结构、无新增迁移。",
-      "dateAndPermission": "保留原签名用户、来源、版本、业务工作台、附件核权及 UTC+8 原记录。",
-      "expectation": "真实下载按原单、轮次与版次读旧图并比较完整字节，当前修订后不回落新图。",
+      "initialization": "真实隔离 PostgreSQL 执行 0326 后的 0327。先兼容服务端再前端，只有明确启用时拒绝无来源旧暂存。保持既有已绑定图片读取。",
+      "dateAndPermission": "原批次任务执行权限、归属、版本、锁和幂等仍从服务端实际核对。准备单、工序、回仓事实、PO、上传人不由客户端认定。",
       "checks": [
-        "original-entries-post-auth"
-      ]
+        "signed-original-return-qc-browser"
+      ],
+      "expectation": "A 的迟回照片绝不能写入 B；错范围及无来源在准确条件下被拒。B 指定图片和原字段提交一次，已处理历史不重绑。旧整款保留 null 工序。"
     },
     {
-      "rule": "新填单移除实样下拉，保留其他原行为",
-      "source": "已批准模块体验02第9–11项及最新开工口径。",
+      "rule": "所有回仓 QC 原界面贯通实际附件、核对反馈和返工复检",
+      "source": "已复审批准《达兴全系统办理一致性整改-三批六PR施工方案》版本1，第一批 PR01 A1。保持原权限、QC事实及原下载，不动生产和现场。",
       "writes": [
-        "apps/web/src/development-document-fields.tsx",
-        "tests/integration/auxiliary-catalog-native-browser-postgres.test.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
+        "apps/web/src/factory-flow-panel.tsx",
+        "apps/web/src/factory-batch-panel.tsx",
+        "apps/web/src/factory-qc-photo-fields.tsx",
+        "apps/web/src/craft-original-quality.tsx",
+        "apps/web/src/digital-production-api.ts",
+        "apps/web/src/request-response-feedback.ts",
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
       ],
       "reads": [
-        "apps/web/src/digital-development-create-form.tsx",
-        "apps/api/src/production-platform/development-document-format.ts"
+        "apps/web/src/quality-workbench-route.ts",
+        "apps/web/src/factory-production-qc-panel.tsx",
+        "apps/web/src/use-digital-detail-navigation-guard.ts"
       ],
       "oldTests": [
-        "tests/integration/auxiliary-catalog-native-browser-postgres.test.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
+        "tests/integration/original-quality-rework-startup-browser-postgres.test.ts",
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
       ],
-      "initialization": "沿当前原历史、建单、评语、复版与材料目录；全量本地既有结构、无新增迁移。",
-      "dateAndPermission": "保留原签名用户、来源、版本、业务工作台、附件核权及 UTC+8 原记录。",
-      "expectation": "原材料选择第5行的取消和实际保存回读均保留，12乘0.8正确为9.6，当前资料精确绑定、其他工艺附件及旧入口不变。",
+      "initialization": "真实角色用原总览、固定详情及旧工单资料页面提交，验证复检从原质量中心进入。文件字节走隔离签名接收器。",
+      "dateAndPermission": "批内切换允许，整页导航不丢在途上传。只移除需重选的原行照片，返工和原检查指针保留，独立生产 QC 的规则不受变更。",
       "checks": [
-        "original-entries-post-auth"
-      ]
-    },
-    {
-      "rule": "选已用的评语指向原处理入口避免重复送单",
-      "source": "已批准模块体验02第9–11项及最新开工口径。",
-      "writes": [
-        "apps/web/src/development-revision-comment-intent.ts",
-        "apps/web/src/development-revision-fields.tsx",
-        "apps/web/src/digital-development-panel.tsx"
+        "signed-original-return-qc-browser"
       ],
-      "reads": [
-        "apps/api/src/production-platform/development-revision-comment-basis.ts",
-        "apps/api/src/production-platform/development-round-service.ts"
-      ],
-      "oldTests": [
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
-      ],
-      "initialization": "沿当前原历史、建单、评语、复版与材料目录；全量本地既有结构、无新增迁移。",
-      "dateAndPermission": "保留原签名用户、来源、版本、业务工作台、附件核权及 UTC+8 原记录。",
-      "expectation": "复用原资料读取提供草稿、时效申请、已发布连接；未使用仍真实发布。两个真实签名身份同时提交只创建一条，后端防重守护不变。",
-      "checks": [
-        "original-entries-post-auth"
-      ]
+      "expectation": "原整款、逐批、分量、原返工复检图片逐一写当前事实及原附件归属，既有跨范围负例仍走原服务拒绝。"
     }
   ],
   "checks": [
     {
-      "id": "original-entries-post-auth",
+      "id": "signed-original-return-qc-browser",
       "kind": "tests",
-      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=2 development-execution-read-native-browser-postgres development-creation-draft-native-browser-postgres preorder-material-investment-native-browser-postgres auxiliary-catalog-native-browser-postgres fixed-timeline-native-browser-postgres -t \"displays long original filenames|reads an exact original development revision|prints only the adopted original opinion|two signed users racing|prints a complete single landscape A4 board|resumes an unnumbered draft|lets the actual merchandiser enter from My Tasks|converts the original preorder in the wizard|saves the numbered C2 draft with an exact C3 reference|saves the actual chosen craft order as a native draft|keeps the complete .* long sheet|numbers new pure and confirmed orders\"",
+      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/original-quality-rework-startup-browser-postgres.test.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t 'keeps the historical whole-order QC photo|opens original craft rework and keeps the exact|posts two exact warehouse craft stages'",
       "status": "passed",
       "exitCode": 0,
-      "passed": 15,
+      "passed": 3,
       "failed": 0,
-      "skipped": 77,
-      "testedHead": "e150c0b0c09931d3c439a729fd7206e33a4880ee",
-      "sourceFingerprint": "5e893ac85db51ce4c0a4d0c959a98ca190941ff91a4f6a28e423f680d79d280b",
-      "cwd": "/workspace/scratch/dx-t18-20",
-      "context": "使用与实际发布基线合版逐文件指纹一致的候选，真实 Chromium/原会话、隔离 PostgreSQL、Node 22 及两工作线程。已重验旧基础资料保存死锁场景。",
-      "startedAt": "2026-12-01T17:24:55Z",
-      "endedAt": "2026-12-01T17:28:02Z",
-      "log": "/workspace/scratch/dx-t18-20-evidence/after-auth.log",
-      "logSha256": "90bef3d10f525b8a0ac435929483db57ee2b88d17c96759acc681bf5440ff5d7",
+      "skipped": 9,
+      "testedHead": "b65db103ce11f7fd9f81ddf24f0ece4fadce813e",
+      "sourceFingerprint": "847712c35aab79771a876dffe3a2d9aafe933bc403347781c7365cd7ff961037",
+      "cwd": "/workspace/scratch/dx-consistency-01-qc",
+      "context": "冻结候选工作树，Chromium 走原入口、签名 QC 角色、隔离 PostgreSQL，并核实际原附件数据库记录。",
+      "startedAt": "2026-12-01T20:00:58.429000+00:00",
+      "endedAt": "2026-12-01T20:02:24.701739+00:00",
+      "log": "/workspace/scratch/dx-consistency-release-phase/01-frozen-tests.log",
+      "logSha256": "9e5a3424b25be54e56a673d728a296a2eb2d7c428fb1b2961530099f97613a62",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "66824ba57903f7cf7dc9c1d96ca0c182fa582668fb7521492a39ac38f4d72f0d"
+          "sha256": "2ec68c7427e291f8c11c7f7f4e7687442e9699c0e2c9d984f86d4b0c9390c661"
         }
       ]
     }

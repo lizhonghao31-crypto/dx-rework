@@ -1361,6 +1361,10 @@
       "checksum": "f235c1e12e2726385f882db6a2b13fa83e943563c5952eddaf9a055b34179e4e"
     },
     {
+      "version": "0326_development_print_sheets",
+      "checksum": "364af3ca877e12ecc6ffbfbe08ffaa838c698a9989c006811132779dd1494438"
+    },
+    {
       "version": "0327_factory_return_qc_photo_scope",
       "checksum": "6b3d86132e26c742c5b0131884922fb65c27d98df2a906496770c7fbe9bc5e93"
     }

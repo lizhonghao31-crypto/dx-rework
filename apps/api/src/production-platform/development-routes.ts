@@ -9,7 +9,10 @@ import type { AttachmentService } from "../tools/attachments.js";
 import type { DigitalIdentityDependencies } from "./identity-routes.js";
 import type { DigitalDevelopmentService } from "./development-service.js";
 
+import {registerDevelopmentPrintSheetRoutes} from "./development-print-sheet-routes.js";
+
 export function registerDevelopmentRoutes(app: FastifyInstance, dependencies: DigitalIdentityDependencies, service: DigitalDevelopmentService, attachments: AttachmentService) {
+  registerDevelopmentPrintSheetRoutes(app,dependencies,service.printSheets());
   const parse = <T>(schema: z.ZodType<T>, input: unknown): T => {
     const result = schema.safeParse(input);
     if (!result.success) throw new ApplicationError("VALIDATION_ERROR", result.error.issues[0]?.message ?? "请检查开发单", 400);

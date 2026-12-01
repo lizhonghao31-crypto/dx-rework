@@ -3,6 +3,7 @@ import {afterAll,beforeAll,describe,expect,it,vi} from "vitest";
 import {randomUUID,createHash} from "node:crypto";
 import sharp from 'sharp';
 import PDFDocument from 'pdfkit';
+import pg from 'pg';
 import {createServer,type Server} from "node:http";
 import {mkdtemp,mkdir,readFile,rm,writeFile} from "node:fs/promises";
 import {join,resolve,extname} from "node:path";
@@ -39,6 +40,7 @@ import {readDesignerBusinessRoots} from '../../apps/api/src/production-platform/
 import {DevelopmentWorkspaceFilterSchema} from '@dx-rework/contracts/digital-development-workspace';
 import {DigitalProductionIdentityService} from "../../apps/api/src/production-platform/identity-service.js";
 import {DigitalDevelopmentService} from "../../apps/api/src/production-platform/development-service.js";
+import {DevelopmentPrintSheetService} from "../../apps/api/src/production-platform/development-print-sheet-service.js";
 import {DigitalProductionTaskService} from "../../apps/api/src/production-platform/task-service.js";
 import {DigitalProductionAccessService} from "../../apps/api/src/production-platform/access-service.js";
 import {DigitalProductionNotificationService} from "../../apps/api/src/production-platform/notification-service.js";
@@ -61,19 +63,21 @@ import {TodoService} from "../../apps/api/src/todos/service.js";
 import {exerciseDevelopmentSlaNative} from '../helpers/development-sla-native-fixture.js';
 import {businessNow} from '../../apps/api/src/acceptance-clock/business-time.js';
 import {beijingCalendarDate} from '@dx-rework/contracts/digital-production';
-import {arrangeTestRound} from "../helpers/development-arrangement-fixture.js";
+import {arrangementInput,arrangeTestRound} from "../helpers/development-arrangement-fixture.js";
 import {businessAnchorFixture} from "../helpers/business-anchor-fixture.js";
 import {failedFrameworkWashingFixture,prepareRewashSettings} from '../helpers/order-time-rewash-fixture.js';
 import {createHistoricalPatternFixture} from '../helpers/historical-pattern-fixture.js';
 import {physicalCuttingLabelsFixture} from '../helpers/production-readiness-fixture.js';
 import {completeInspectionReport} from '../inspection-report-fixture.js';
 import {initialDevelopmentDocument} from '../../apps/web/src/digital-development-editing.js';
+import {DEVELOPMENT_PRINT_BASIS_CHANGED} from '../../apps/web/src/development-print-sheet-workspace.js';
 import {testExecutionConfig} from "../../scripts/test-execution-config.mjs";
 vi.setConfig({testTimeout:testExecutionConfig.correctnessTimeoutMs,hookTimeout:testExecutionConfig.correctnessTimeoutMs});
 const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATABASE_URL;
 (url?describe.sequential:describe.skip)("S1 development read through original App and native signed identity",()=>{
  let f:Awaited<ReturnType<typeof businessAnchorFixture>>,app:ReturnType<typeof buildApp>,browser:Browser,server:Server,output:string,base:string;
  let prepareDevelopment:(published?:boolean,accessoryId?:string,completeHandover?:boolean,nativeDraft?:boolean,stylePrefix?:string,shape?:(document:DevelopmentDocument)=>void,styleNo?:string)=>Promise<{id:string;materialId:string}>;
+ let prepareHandling:(own?:{id:string;materialId:string},roles?:{cutter:string;sewer:string})=>Promise<{id:string;paperId:string;shippingId:string}>;
  let execution:DevelopmentExecutionService,employeeAccess:EmployeeAccessService,sourceId:string,paperId:string,foreignSourceId:string,foreignTaskId:string,draftId:string,commentSourceId:string,commentShippingId:string,uploadSourceId:string,uploadPaperId:string;
  let externalSourceId:string,externalTaskId:string,externalRequestId:string;
  const tokens=new Map<string,string>(),evidence=join(process.env.M01_SETTINGS_NATIVE_EVIDENCE??tmpdir(),"development-read");
@@ -119,14 +123,19 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    if(published)await forms.publish(designer,source.sourceId,saved.version,randomUUID(),{categoryId:category.priceId,priceVersion:category.version});
    return {id:source.sourceId,materialId};
   };
-  const prepareHandling=async()=>{
-   const own=await prepare(),id=own.id;
+  prepareHandling=async(existing,roles)=>{
+   const own=existing??await prepare(),id=own.id;
    const fixed=await execution.read(f.root,id);
-   await execution.configureFixedCutting(f.root,id,{expectedVersion:fixed.fixedCutting?.version??0,assigneeId:worker.actorId,reason:'TEST native fixed cutter'},randomUUID());
+   await execution.configureFixedCutting(f.root,id,{expectedVersion:fixed.fixedCutting?.version??0,assigneeId:roles?.cutter??worker.actorId,reason:'TEST native fixed cutter'},randomUUID());
    const before=await execution.read(f.root,id),check=before.tasks.find(t=>t.taskKind==='development_materials')!;
    const verified=await execution.saveMaterials(f.root,id,{taskId:check.taskId,expectedVersion:before.materialVerification!.version,expectedDocumentVersion:before.sheet.version,entries:[{materialId:own.materialId,usage:'use',physical:true,quantity:true,color:true,specification:true,note:'TEST actual clerk verification',confirmedWith:''}],note:'TEST S1 material verification',result:'通过'},randomUUID());
    await execution.check(f.root,id,{taskId:check.taskId,result:'通过',note:'TEST native material check',expectedVerificationVersion:verified.version,items:[{materialId:own.materialId,physical:true,quantity:true,color:true,specification:true}]},randomUUID());
-   await arrangeTestRound(f.db,execution,f.root,id,worker.actorId);
+   if(roles){
+    const plan=await arrangementInput(f.db,execution,f.root,id,worker.actorId);
+    const assignment=plan.entries.find(entry=>entry.kind==='development_sewing')!;
+    assignment.assigneeId=roles.sewer;assignment.reason='TEST 原总委派安排车板人员';
+    await execution.arrange(f.root,id,plan,randomUUID());
+   }else await arrangeTestRound(f.db,execution,f.root,id,worker.actorId);
    const state=await execution.read(f.root,id);return {id,paperId:state.tasks.find(t=>t.taskKind==='development_pattern')!.taskId,shippingId:state.tasks.find(t=>t.taskKind==='development_shipping')!.taskId};
   };
   const own=await prepareHandling();sourceId=own.id;paperId=own.paperId;
@@ -420,28 +429,33 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      if(!(node instanceof HTMLIFrameElement)||node.title!=='版单 A4 打印预览'||!node.contentWindow)continue;
      node.contentWindow.print=()=>{
       const paper=node.contentDocument!;
-      const image=paper.querySelector<HTMLImageElement>('.development-paper-pictures img')!;
+      const image=paper.querySelector<HTMLImageElement>('[data-print-picture] img')!;
       const body=paper.body.cloneNode(true) as HTMLBodyElement;
       const canvas=paper.createElement('canvas');
       canvas.width=image.naturalWidth;
       canvas.height=image.naturalHeight;
       canvas.getContext('2d')!.drawImage(image,0,0);
       body.querySelector('img')!.src=canvas.toDataURL();
-      document.body.dataset.originalA4=JSON.stringify({source:image.src,body:body.outerHTML,head:paper.head.innerHTML,
+      document.body.dataset.originalA4=JSON.stringify({source:image.closest<HTMLElement>('[data-print-picture]')?.dataset.printPicture,body:body.outerHTML,head:paper.head.innerHTML,
        fits:[...paper.querySelectorAll('.development-print-page__content')].every(flow=>flow.scrollHeight<=flow.clientHeight+1)});
       node.contentWindow?.dispatchEvent(new Event('afterprint'));
      };
     }});
     observer.observe(document,{childList:true,subtree:true});
    });
+   const requested:string[]=[];
+   page.on('request',request=>requested.push(request.url()));
    await page.goto(base+`/ui/digital-production?development=${own.id}&round=1&developmentDocumentVersion=${sheet.version}`);
    await page.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+   await page.getByRole('dialog',{name:'版单打印标注'}).getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
    await page.waitForFunction(()=>document.body.dataset.originalA4||document.body.textContent?.includes('版单摘要超出原 A4'),{},{timeout:15000});
    const handoff=await page.locator('body').getAttribute('data-original-a4');
    expect(handoff,await page.getByRole('alert').allTextContents()).toBeTruthy();
    const paper=JSON.parse(handoff!) as {source:string;head:string;body:string;fits:boolean};
    expect(paper.fits).toBe(true);
-   expect(paper.source).toContain(`/versions/${sheet.version}/attachments/${sheet.document!.files[0]!.attachmentId}?round=1`);
+   const exactAttachment=sheet.document!.files[0]!.attachmentId;
+   expect(paper.source).toBe(exactAttachment);
+   expect(requested.some(url=>url.endsWith(`/versions/${sheet.version}/attachments/${exactAttachment}?round=1`))).toBe(true);
    // Headless Chromium uses its PDF engine on the exact prepared document.
    // Retain the original iframe's document mode and use its already-decoded pixels.
    const printPage=await graph.newPage();
@@ -466,6 +480,290 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    }finally{await printPage.close();}
   }finally{await graph.close();}
  },120_000);
+
+ it('prints one to four original images in one A4 board and only creates a separately editable saved print sheet on Save',async()=>{
+  const {getDocument,OPS}=await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const designer=f.people['sample-designer']!,files=[];
+  for(const [width,height,background] of [[350,100,'red'],[100,240,'green'],[360,180,'blue'],[200,240,'yellow']] as const){
+   const data=await sharp({create:{width,height,channels:3,background}}).png().toBuffer();
+   const attachmentId=randomUUID(),objectKey='test-print-sheet/'+attachmentId,sha256=createHash('sha256').update(data).digest('hex');
+   await f.storage.writeImmutable(objectKey,data,{mimeType:'image/png',sha256});
+   await f.db.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,$3,'image/png',$4,$5,$6,'ready',CURRENT_TIMESTAMP)",
+    [attachmentId,objectKey,`TEST-${background}.png`,data.length,sha256,designer.actorId]);
+   files.push({attachmentId,kind:files.length===0?'款图' as const:'局部图' as const});
+  }
+  const own=await prepareDevelopment(true,undefined,false,false,'T-BOARD-',document=>{
+   document.files=files;document.instructions='TEST 保存稿的原制作说明';document.materials[0]!.name='TEST 原主布';
+   document.template='裤子';document.sizes=['M','L'];document.sizeQuantities=[1,0];
+   document.measurements=[{name:'脚口',values:['23','']}];
+  });
+  const forms=new DigitalDevelopmentService(f.db,true),sheet=await forms.read(designer,own.id);
+  const count=async()=>Number((await f.db.query('SELECT count(*) FROM digital_development_print_sheets WHERE source_id=$1',[own.id])).rows[0]!.count);
+  const grants=async()=>Number((await f.db.query(
+   "SELECT count(*) FROM operation_events WHERE actor_id=$1 AND action='attachment.download_grant_issued' AND entity_id=ANY($2::text[])",
+   [designer.actorId,files.map(file=>file.attachmentId)])).rows[0]!.count);
+  const context=await browser.newContext({viewport:{width:1400,height:1050}});
+  await context.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);
+  const page=await context.newPage();
+  try{
+   await page.addInitScript(()=>{
+    const watch=new MutationObserver(entries=>{for(const entry of entries)for(const iframe of entry.addedNodes){
+     if(!(iframe instanceof HTMLIFrameElement)||iframe.title!=='版单 A4 打印预览'||!iframe.contentWindow)continue;
+     iframe.contentWindow.print=()=>{
+      const doc=iframe.contentDocument!,clone=doc.body.cloneNode(true) as HTMLBodyElement;
+      [...doc.images].forEach((image,index)=>{
+       const canvas=doc.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
+       canvas.getContext('2d')!.drawImage(image,0,0);clone.querySelectorAll('img')[index]!.src=canvas.toDataURL();
+      });
+      document.body.dataset.t17SavedPrint=JSON.stringify({head:doc.head.innerHTML,body:clone.outerHTML,
+       ids:[...doc.querySelectorAll<HTMLElement>('[data-print-picture]')].map(tile=>tile.dataset.printPicture),
+       document:doc.querySelector('.development-print-page')?.getAttribute('data-print-document')});
+     };
+    }});watch.observe(document,{subtree:true,childList:true});
+   });
+   await page.goto(base+`/ui/digital-production?workspace=designer&section=workspace&development=${own.id}&round=1`);
+   await page.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+   const modal=page.getByRole('dialog',{name:'版单打印标注'}),print=modal.getByRole('button',{name:'打印 / 保存 PDF',exact:true});
+   await modal.waitFor();
+   const frame=modal.frameLocator('iframe[title="版单 A4 打印预览"]').last();
+   const tile=frame.locator('[data-print-picture]').first();
+   await tile.waitFor();
+   await modal.getByRole('button',{name:'文字',exact:true}).click();
+   await tile.click({position:{x:65,y:40}});
+   const text=modal.getByRole('textbox',{name:'图上制作提示'});
+   await text.fill('TEST 原标注');
+   const image=frame.locator('.development-print-original-image').first();
+   await modal.getByRole('button',{name:'箭头',exact:true}).click();
+   await image.scrollIntoViewIfNeeded();
+   await expect.poll(()=>tile.evaluate(node=>getComputedStyle(node).cursor)).toBe('crosshair');
+   const box=await image.boundingBox();
+   expect(box).not.toBeNull();
+   await page.mouse.move(box!.x+box!.width*.25,box!.y+box!.height*.35);
+   await page.mouse.down();
+   await page.mouse.move(box!.x+box!.width*.68,box!.y+box!.height*.72,{steps:4});
+   await page.mouse.up();
+   await frame.locator('line[marker-end]').waitFor({timeout:5000});
+   for(let index=0;index<4;index++){
+    if(index){
+     await modal.getByRole('button',{name:'添加图片'}).click();
+     const option=modal.getByRole('checkbox',{name:new RegExp(['red','green','blue','yellow'][index]!)});
+     await option.click();
+     await expect.poll(()=>option.isChecked()).toBe(true);
+     await modal.getByRole('button',{name:'完成选图'}).click();
+    }
+    await expect.poll(()=>frame.locator('[data-print-picture]').count()).toBe(index+1);
+    const tileAreas=await frame.locator('[data-print-picture]').evaluateAll(tiles=>tiles.map(tile=>{const b=tile.getBoundingClientRect();return b.width*b.height;}));
+    expect(Math.max(...tileAreas)/Math.min(...tileAreas)).toBeLessThan(1.01);
+    expect(await frame.locator('[data-print-mark]').evaluate(mark=>getComputedStyle(mark).color)).toBe('rgb(166, 25, 40)');
+    const accessReceipts=await grants();
+    expect(accessReceipts).toBeGreaterThan(0);
+    await page.evaluate(()=>delete document.body.dataset.t17SavedPrint);
+    await print.click();
+    await page.waitForFunction(()=>Boolean(document.body.dataset.t17SavedPrint));
+    expect(await grants()).toBe(accessReceipts);
+    expect(await count()).toBe(0);
+    const raw=JSON.parse((await page.locator('body').getAttribute('data-t17-saved-print'))!);
+    expect(raw.ids).toEqual(files.slice(0,index+1).map(file=>file.attachmentId));
+    expect(raw.document).toBe('版单');
+    const pdfPage=await context.newPage();
+    try{
+     await pdfPage.setContent(`<html lang="zh-CN"><head>${raw.head}</head>${raw.body}</html>`);
+     await pdfPage.evaluate(async()=>{await document.fonts.ready;await Promise.all([...document.images].map(image=>image.decode()));});
+     const bytes=await pdfPage.pdf({preferCSSPageSize:true,printBackground:true});
+     if(process.env.M01_SETTINGS_NATIVE_EVIDENCE)await writeFile(join(evidence,`print-annotations-${index+1}-images.pdf`),bytes);
+     const loader=getDocument({data:new Uint8Array(bytes)});
+     try{
+      const pdf=await loader.promise;expect(pdf.numPages).toBe(1);
+      const leaf=await pdf.getPage(1);
+      expect(leaf.view[2]-leaf.view[0]).toBeGreaterThan(840);
+      expect(leaf.view[3]-leaf.view[1]).toBeLessThan(597);
+      expect((await leaf.getOperatorList()).fnArray.filter(op=>op===OPS.paintImageXObject||op===OPS.paintInlineImageXObject)).toHaveLength(index+1);
+      const extracted=(await leaf.getTextContent()).items.map(item=>'str' in item?item.str:'').join('').normalize('NFKC');
+      expect(extracted).toContain('原标注');expect(extracted).toContain('原主布');
+     }finally{await loader.destroy();}
+    }finally{await pdfPage.close();}
+   }
+   expect(await count()).toBe(0);
+   await modal.getByRole('button',{name:'移出',exact:true}).nth(3).click();
+   await modal.getByRole('button',{name:'保存',exact:true}).click();
+   await modal.getByRole('heading',{name:/^\d{8}-v1$/}).waitFor();
+   expect(await count()).toBe(1);expect((await forms.read(designer,own.id)).version).toBe(sheet.version);
+   await modal.getByRole('button',{name:'关闭',exact:true}).click();
+   await page.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+   await modal.waitFor();
+   await modal.frameLocator('iframe').last().locator('[data-print-picture]').first().waitFor();
+   expect(await modal.frameLocator('iframe').last().locator('[data-print-mark]').count()).toBe(0);
+   await modal.getByRole('button',{name:'关闭',exact:true}).click();
+   const reopened=await page.request.get(base+`/api/digital-production/sources/${own.id}/development/print-sheets`);
+   expect(reopened.status()).toBe(200);
+   const [archived]=(await reopened.json()).items;
+   const stored=await page.request.get(base+`/api/digital-production/sources/${own.id}/development/print-sheets/${archived.sheetId}`);
+   expect(stored.status()).toBe(200);
+   expect(await stored.json()).toMatchObject({fileName:archived.fileName,layers:{images:[{attachmentId:files[0]!.attachmentId,marks:[{text:'TEST 原标注',size:11},{kind:'arrow',to:{x:expect.any(Number),y:expect.any(Number)}}]},
+    ...files.slice(1,3).map(file=>({attachmentId:file.attachmentId,marks:[]}))]}});
+   const sourcePath=`/api/digital-production/sources/${own.id}/development/print-sheets`;
+   const foreign=await page.request.get(base+`/api/digital-production/sources/${foreignSourceId}/development/print-sheets/${archived.sheetId}`);
+   expect(foreign.status()).toBe(404);
+   await page.goto(base+`/ui/digital-production?workspace=designer&section=workspace&area=records&selected=${own.id}&development=${own.id}`);
+   const directory=page.getByRole('region',{name:'已保存的开发单'});
+   await directory.getByRole('button',{name:archived.fileName,exact:true}).click();
+   await modal.frameLocator('iframe').last().locator('[data-print-mark]').waitFor();
+   expect(await modal.frameLocator('iframe').last().locator(`[data-print-picture="${files[3]!.attachmentId}"]`).count()).toBe(0);
+   await modal.getByRole('button',{name:'添加图片'}).click();
+   const originalFourth=modal.getByRole('checkbox',{name:/yellow/});
+   await originalFourth.click();await expect.poll(()=>originalFourth.isChecked()).toBe(true);
+   await modal.getByRole('button',{name:'完成选图'}).click();
+   await modal.getByRole('button',{name:'选择图 1',exact:true}).click();
+   await modal.getByLabel('本图标注').selectOption({label:'TEST 原标注'});
+   await modal.getByRole('textbox',{name:'图上制作提示'}).fill('TEST 另存文字');
+   await print.click();
+   expect(await count()).toBe(1);
+   await modal.getByRole('button',{name:'保存',exact:true}).click();
+   await modal.getByRole('heading',{name:/^\d{8}-v2$/}).waitFor();
+   expect(await count()).toBe(2);
+   await modal.getByRole('textbox',{name:'图上制作提示'}).fill('TEST 同一编辑页再次另存');
+   await modal.getByRole('button',{name:'保存',exact:true}).click();
+   await modal.getByRole('heading',{name:/^\d{8}-v3$/}).waitFor();
+   expect(await count()).toBe(3);
+   expect(await (await page.request.get(base+sourcePath+'/'+archived.sheetId)).json()).toMatchObject({layers:{images:[{marks:[{text:'TEST 原标注'},expect.anything()]},
+    ...files.slice(1,3).map(file=>({attachmentId:file.attachmentId,marks:[]}))]}});
+
+   const uniqueWorker=async(alias:string)=>{
+    const id=randomUUID();
+    await f.db.query('INSERT INTO app_users(id,display_name,enabled) VALUES($1,$2,true)',[id,'TEST '+alias]);
+    await f.db.query("INSERT INTO identity_mappings(id,user_id,provider,corp_id,provider_user_id,union_id,active,employed,last_verified_at) VALUES($1,$2,'dingtalk','anchor-test',$3,$4,true,true,now())",
+     [randomUUID(),id,'uat-'+alias,'uat-union-'+alias]);
+    await f.access.assignRole({...f.root,authorizationCapability:'access:admin'},{userId:id,roleCode:'pattern_room_worker',reason:'TEST explicit native worker'});
+    return id;
+   };
+   const cutter=await uniqueWorker('t17-print-cutter'),sewer=await uniqueWorker('t17-print-sewer');
+   const setup=await prepareHandling(own,{cutter,sewer}),maker=f.people['pattern-room-worker']!;
+   const plot=Buffer.from('IN;SP1;PU0,0;PD100,100;PU;SP0;'),plotHash=createHash('sha256').update(plot).digest('hex');
+   const upload=await f.attachments.createTechnicalPlotUploadIntent(maker,own.id,setup.paperId,
+    {filename:'TEST-archive-paper.plt',mimeType:'application/octet-stream',sizeBytes:plot.length,sha256:plotHash});
+   await execution.recordUploadPurpose(maker,own.id,upload.attachmentId,'纸样成果',setup.paperId);
+   await f.storage.writeImmutable(upload.objectKey,plot,{mimeType:'application/octet-stream',sha256:plotHash});
+   await f.attachments.finalize(maker,upload.attachmentId);
+   const artifact=await execution.technicalEvidenceService().saveArtifact(maker,own.id,{
+    taskId:setup.paperId,expectedDocumentVersion:sheet.version,expectedVersion:0,scopeRef:'整款',action:'publish',
+    body:{pltAttachmentIds:[upload.attachmentId],consumptionRows:[{materialId:own.materialId,unit:'米',consumption:'1.25'}],
+     baseSizeTable:{unit:'cm',baseSize:'M',sizes:['M'],measurements:[{pointId:randomUUID(),name:'胸围',tolerance:'±1',method:'平量',values:['48']}],
+      gradingNote:'TEST 原纸样',templateRef:null},note:'TEST 原纸样',basedOnFinalComment:null},
+   },randomUUID());
+   await execution.complete(maker,own.id,{taskId:setup.paperId,note:'TEST 纸样',attachmentIds:[],
+    artifactRef:{id:artifact.artifactSetId,version:artifact.version,scopeRef:'整款'}},randomUUID());
+   const cutting=(await execution.read(f.root,own.id)).tasks.find(task=>task.taskKind==='development_cutting')!;
+   await execution.complete(f.root,own.id,{taskId:cutting.taskId,note:'TEST 真实裁板后继',attachmentIds:[]},randomUUID());
+   const sewing=(await execution.read(f.root,own.id)).tasks.find(task=>task.taskKind==='development_sewing')!;
+   for(const [role,taskId] of [['pattern-room-worker',setup.paperId],['t17-print-cutter',cutting.taskId],['t17-print-sewer',sewing.taskId]] as const){
+    const workerBrowser=await browser.newContext({viewport:{width:1165,height:860}});
+    try{
+     await workerBrowser.addCookies([{name:'dx_rework_session',value:await loginRole(role),url:base}]);
+     const view=await workerBrowser.newPage();
+     await view.addInitScript(()=>{
+      const observer=new MutationObserver(records=>{for(const record of records)for(const node of record.addedNodes){
+       if(!(node instanceof HTMLIFrameElement)||node.title!=='版单 A4 打印预览'||!node.contentWindow)continue;
+       node.contentWindow.print=()=>{document.body.dataset.t17WorkerPrint=node.contentDocument?.body.textContent??'';};
+      }});observer.observe(document,{subtree:true,childList:true});
+     });
+     await view.goto(base+`/ui/digital-production?task=${taskId}&taskView=handle`);
+     await view.getByRole('button',{name:'查看完整开发单',exact:true}).click();
+     await view.getByRole('region',{name:'已保存的开发单'}).getByRole('button',{name:archived.fileName,exact:true}).click();
+     const workerPrint=view.getByRole('dialog',{name:'版单打印标注'});
+     expect(await workerPrint.getByRole('button',{name:'保存',exact:true}).count()).toBe(0);
+     await workerPrint.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+     await expect.poll(()=>view.locator('body').getAttribute('data-t17-worker-print')).toContain('TEST 原标注');
+    }finally{await workerBrowser.close();}
+   }
+  }finally{
+   await context.close();
+   const previous=(await execution.read(f.root,own.id)).fixedCutting;
+   if(previous?.assigneeId!==f.people['pattern-room-worker']!.actorId)
+    await execution.configureFixedCutting(f.root,own.id,{expectedVersion:previous?.version??0,assigneeId:f.people['pattern-room-worker']!.actorId,reason:'TEST restore original shared fixed cutter'},randomUUID());
+  }
+ },150_000);
+
+ it('blocks an open original print preview after same-session mother source access is revoked',async()=>{
+  const designer=f.people['sample-designer']!,forms=new DigitalDevelopmentService(f.db,true);
+  const motherName='TEST-PRINT-MOTHER-'+randomUUID();
+  const source=await new DigitalProductionIdentityService(f.db,true).createSource(f.root,{
+   developmentType:'头版',designStyleNo:motherName,temporaryStyleNo:null,customerCode:'PD',
+  },randomUUID());
+  const mother=await forms.save(f.root,source.sourceId,{expectedVersion:0,document:DevelopmentDocumentSchema.parse({
+   ...initialDevelopmentDocument(),documentFormatVersion:2,sizeQuantities:[],quantity:1,unit:'cm',sizes:[],measurements:[],
+   craft:'无',washing:'免洗',materials:[],instructions:'TEST 原母单',files:[{attachmentId:await f.image(f.root),kind:'款图'}],
+  })},randomUUID());
+  await forms.publish(f.root,source.sourceId,mother.version,randomUUID());
+  const child=await prepareDevelopment(),current=await forms.read(designer,child.id);
+  // Create the published independent-order lineage fixture. The permission
+  // changes below use the same signed App and original access service.
+  await f.db.query(`INSERT INTO digital_development_revision_sources
+   (source_id,parent_source_id,root_source_id,revision_number,parent_round,origin,customer_comment,explanation,categories,affected_nodes,output_kind,created_by)
+   VALUES($1,$2,$2,1,1,'客户新增要求','TEST 已采用原制造意见','TEST 原复版出处',ARRAY['其他'],ARRAY['纸样','裁板','车板'],'整件样板',$3)`,[child.id,source.sourceId,designer.actorId]);
+  const membership=await f.access.assignRole(f.root,{userId:designer.actorId,roleCode:'pmc',reason:'TEST temporary original mother reader'});
+  let revoked=false;
+  const browserSession=await browser.newContext({viewport:{width:1165,height:850}});
+  try{
+   await browserSession.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);
+   const page=await browserSession.newPage();
+   await page.addInitScript(()=>{
+    const watcher=new MutationObserver(entries=>{for(const entry of entries)for(const node of entry.addedNodes){
+     if(!(node instanceof HTMLIFrameElement)||node.title!=='版单 A4 打印预览'||!node.contentWindow)continue;
+     node.contentWindow.print=()=>{document.body.dataset.t1154Printed='yes';};
+    }});watcher.observe(document,{subtree:true,childList:true});
+   });
+   await page.goto(base+`/ui/digital-production?development=${child.id}&round=1&developmentDocumentVersion=${current.version}`);
+   const opener=page.getByRole('button',{name:'打印 / 保存 PDF',exact:true}),modal=page.getByRole('dialog',{name:'版单打印标注'});
+   await opener.click();
+   const paper=modal.frameLocator('iframe').last().locator('body');
+   await expect.poll(()=>paper.textContent()).toContain(motherName);
+   await f.access.revokeRole(f.root,membership.assignmentId,'TEST revoke only the mother source reader');
+   revoked=true;
+   const refreshed=page.waitForResponse(response=>response.url().includes(`/sources/${child.id}/development/print-sheets/basis?`)&&response.request().method()==='GET');
+   const print=modal.getByRole('button',{name:'打印 / 保存 PDF',exact:true});
+   await print.click();
+   const permittedChild=await refreshed;expect(permittedChild.status()).toBe(200);
+   expect((await permittedChild.json()).snapshot.printRevision?.motherOrderNumber).toBeUndefined();
+   await expect.poll(async()=>({printed:await page.locator('body').getAttribute('data-t1154-printed'),
+    blocked:await modal.getByRole('alert').filter({hasText:DEVELOPMENT_PRINT_BASIS_CHANGED}).count()}),{timeout:4000})
+    .toEqual({printed:null,blocked:1});
+   await modal.getByRole('button',{name:'关闭',exact:true}).click();
+   await opener.click();
+   await paper.locator('[data-print-picture] img').waitFor();
+   expect(await paper.textContent()).not.toContain(motherName);
+   await modal.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+   await expect.poll(()=>page.locator('body').getAttribute('data-t1154-printed')).toBe('yes');
+   expect((await f.db.query('SELECT count(*)::integer AS count FROM digital_development_print_sheets WHERE source_id=$1',[child.id])).rows[0]!.count).toBe(0);
+  }finally{
+   await browserSession.close();
+   if(!revoked)await f.access.revokeRole(f.root,membership.assignmentId,'TEST restore original mother reader ACL');
+  }
+ });
+
+ it('saves and forks authorized print sheets on one original PostgreSQL connection without a lock or pool starvation',async()=>{
+  const own=await prepareDevelopment(),designer=f.people['sample-designer']!;
+  const known=await new DigitalDevelopmentService(f.db,true).read(designer,own.id);
+  const constrained=new pg.Pool({...f.db.options,max:1,connectionTimeoutMillis:1500});
+  try{
+   expect((await constrained.query('SELECT current_schema() AS name')).rows[0]!.name)
+    .toBe((await f.db.query('SELECT current_schema() AS name')).rows[0]!.name);
+   const service=new DevelopmentPrintSheetService(constrained,new DigitalDevelopmentService(constrained,true));
+   const basis=await service.basis(designer,own.id,1,known.version),image=basis.snapshot.document.files[0]!;
+   const layers=(text:string)=>({areaHeight:208,images:[{attachmentId:image.attachmentId,width:1,height:1,
+    marks:[{id:randomUUID(),kind:'text' as const,anchor:'image' as const,at:{x:.2,y:.3},text,size:11 as const}]}]});
+   const input={round:1,documentVersion:known.version,basisToken:basis.basisToken,layers:layers('TEST 首份并发保存')},key=randomUUID();
+   const [first,second]=await Promise.all([
+    service.save(designer,own.id,input,key),
+    service.save(designer,own.id,{...input,layers:layers('TEST 另一份并发保存')},randomUUID()),
+   ]);
+   expect(new Set([first.fileName.split('-').at(-1),second.fileName.split('-').at(-1)])).toEqual(new Set(['v1','v2']));
+   expect(await service.save(designer,own.id,input,key)).toEqual(first);
+   const previous=await service.read(designer,{sourceId:own.id},first.sheetId);
+   const copied=await service.save(designer,own.id,{...input,parentSheetId:first.sheetId,basisToken:previous.basisToken,layers:layers('TEST 从已冻结原稿另存')},randomUUID());
+   expect(copied.fileName).toMatch(/-v3$/);
+   expect((await service.read(designer,{sourceId:own.id},first.sheetId)).layers).toEqual(previous.layers);
+  }finally{await constrained.end();}
+ });
 
  it('submits current revision inputs without a prior draft save and prints only the adopted original opinion as the signed pattern role',async()=>{
   const own=await prepareDevelopment(),designer=f.people['sample-designer']!,forms=new DigitalDevelopmentService(f.db,true);
@@ -726,6 +1024,17 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const url=new URL(download!,base).href,redirect=await context.request.get(url,{maxRedirects:0});
     expect(redirect.status()).toBe(302);expect(redirect.headers().location).toContain('disposition=attachment');
     const original=await context.request.get(url);expect(original.status()).toBe(200);expect(await original.body()).toEqual(file.bytes);
+    const opener=index<2?area.getByRole('button',{name:`放大${labels[index]}`,exact:true}):area.getByRole('button',{name:'放大查看',exact:true});
+    await opener.click();
+    const gallery=page.getByRole('dialog',{name:`${labels[index]}原件`,exact:true});
+    await gallery.waitFor();
+    const realDownload=gallery.getByRole('link',{name:'下载原附件',exact:true});
+    expect(new URL((await realDownload.getAttribute('href'))!,base).href).toBe(url);
+    if(index===0){
+     const waiting=page.waitForEvent('download');await realDownload.click();const file=await waiting;
+     expect(await file.failure()).toBeNull();expect(await readFile((await file.path())!)).toEqual(saved[index]!.bytes);
+    }
+    await page.keyboard.press('Escape');await gallery.waitFor({state:'hidden'});
    }
    await page.goto(`${base}/ui/digital-production?development=${sourceId}&round=1&developmentDocumentVersion=${sheet.version}`);
    const archive=page.getByRole('region',{name:'开发原单精确版本',exact:true}).locator('#development-images');
@@ -912,6 +1221,21 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    linkedMisc.push(await native.createMisc(designer,{...miscInput,taskName:`TEST 原杂事 ${index}`,note:`TEST 本轮杂事原备注 ${index}`},randomUUID()));
   }
   const unrelatedMisc=await native.createMisc(designer,{...miscInput,association:undefined,styleNo:'',taskName:linkedMisc[0]!.taskName},randomUUID());
+  const archiveContext=await browser.newContext({viewport:{width:1165,height:850}});
+  let originalFileName:string,archiveRequest:{body:unknown;key:string};
+  try{
+   await archiveContext.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);
+   const maker=await archiveContext.newPage();
+   await maker.goto(base+`/ui/digital-production?workspace=designer&section=workspace&development=${own.id}&round=1`);
+   await maker.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+   const modal=maker.getByRole('dialog',{name:'版单打印标注'});
+   const save=maker.waitForResponse(response=>response.url().endsWith(`/sources/${own.id}/development/print-sheets`)&&response.request().method()==='POST');
+   await modal.getByRole('button',{name:'保存',exact:true}).click();
+   const saved=await save;expect(saved.status(),await saved.text()).toBe(200);
+   const stored=await saved.json();originalFileName=stored.fileName;
+   archiveRequest={body:saved.request().postDataJSON(),key:saved.request().headers()['idempotency-key']!};
+   expect((await f.db.query('SELECT attachment_id FROM digital_development_print_sheet_files WHERE sheet_id=$1',[stored.sheetId])).rows).toEqual([{attachment_id:originalImage}]);
+  }finally{await archiveContext.close();}
   const before=await execution.read(clerk,own.id),check=before.tasks.find(task=>task.taskKind==='development_materials')!;
   const entries=[{materialId:own.materialId,usage:'use' as const,physical:true,quantity:true,color:true,specification:false,note:'TEST原规格需补正',confirmedWith:''}],issues:DevelopmentReturnIssue[]=[{materialId:own.materialId,field:'specification',reason:'TEST原规格待更正'},{materialId:null,field:'files',reason:'TEST本轮附件资料待更正'},{materialId:null,field:'instructions',reason:'TEST制作说明待更正'}];
   const verified=await execution.saveMaterials(clerk,own.id,{taskId:check.taskId,expectedVersion:before.materialVerification!.version,expectedDocumentVersion:before.sheet.version,entries,result:'缺项退回',returnIssues:issues},randomUUID());
@@ -920,6 +1244,16 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const prior=await amendments.read(designer,own.id,supply.taskId),document=structuredClone(prior.document),newImage=await f.image(designer);document.materials[0]!.specification='TEST42支';document.instructions='TEST 新修订制作说明';document.files=[{attachmentId:newImage,kind:'款图'}];
   const draft=await amendments.save(designer,own.id,{taskId:supply.taskId,roundNumber:1,expectedDocumentVersion:prior.documentVersion,expectedDraftVersion:0,document,reason:'TEST仅更正原退回规格'},randomUUID());
   await amendments.submit(designer,own.id,{taskId:supply.taskId,roundNumber:1,expectedDocumentVersion:prior.documentVersion,expectedDraftVersion:draft.draftVersion},randomUUID());
+  const authorCookie=`dx_rework_session=${await loginRole('sample-designer')}`;
+  const savePath=`/digital-production/sources/${own.id}/development/print-sheets`;
+  const oldSave=await app.inject({method:'POST',url:savePath,payload:JSON.stringify(archiveRequest!.body),
+   headers:{cookie:authorCookie,'content-type':'application/json','idempotency-key':randomUUID()}});
+  expect(oldSave.statusCode,oldSave.body).toBe(409);
+  const replay=await app.inject({method:'POST',url:savePath,payload:JSON.stringify(archiveRequest!.body),
+   headers:{cookie:authorCookie,'content-type':'application/json','idempotency-key':archiveRequest!.key}});
+  expect(replay.statusCode,replay.body).toBe(200);
+  expect(replay.json().fileName).toBe(originalFileName);
+  expect((await f.db.query('SELECT count(*)::integer AS count FROM digital_development_print_sheets WHERE source_id=$1',[own.id])).rows[0]!.count).toBe(1);
   const current=await forms.read(designer,own.id),snapshot=await f.db.query('SELECT to_jsonb(d) AS value FROM digital_development_documents d WHERE source_id=$1',[own.id]);
   const readerSession=randomUUID(),active=new Set<Promise<void>>();
   const context=await browser.newContext({viewport:{width:1165,height:747},extraHTTPHeaders:{'x-test-original-reader':readerSession}});readerRequests.set(readerSession,active);
@@ -959,24 +1293,26 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
        const paper=node.contentDocument!;
        document.body.setAttribute('data-test-original-print',JSON.stringify({
         pages:[...paper.querySelectorAll<HTMLElement>('.development-print-page')].map(sheet=>sheet.dataset.printDocument),
-        images:[...paper.querySelectorAll('img')].map(img=>({url:img.src,decoded:img.naturalWidth>0})),
+        images:[...paper.querySelectorAll('img')].map(img=>({url:img.src,id:img.closest<HTMLElement>('[data-print-picture]')?.dataset.printPicture,decoded:img.naturalWidth>0})),
         text:paper.body.textContent,
        }));
        node.contentWindow?.dispatchEvent(new Event('afterprint'));
       };
-      watcher.disconnect();
      }
     });
-    watcher.observe(document.body,{childList:true});
+    watcher.observe(document.body,{childList:true,subtree:true});
    });
    await original.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+   const historicPrint=page.getByRole('dialog',{name:'版单打印标注'});
+   await historicPrint.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
    await page.waitForFunction(()=>document.body.hasAttribute('data-test-original-print'));
-   const printed=JSON.parse((await page.locator('body').getAttribute('data-test-original-print'))!) as {pages:string[];images:{url:string;decoded:boolean}[];text:string};
+   const printed=JSON.parse((await page.locator('body').getAttribute('data-test-original-print'))!) as {pages:string[];images:{url:string;id?:string;decoded:boolean}[];text:string};
    expect(printed.pages).toEqual(['版单']);
-   expect(printed.images.some(image=>image.url.includes(oldFile)&&image.decoded)).toBe(true);
-   expect(printed.images.some(image=>image.url.includes(newImage))).toBe(false);
+   expect(printed.images.some(image=>image.id===originalImage&&image.decoded)).toBe(true);
+   expect(printed.images.some(image=>image.id===newImage||image.url.includes(newImage))).toBe(false);
    expect(printed.text).toContain('TEST S1 原制作说明');
    expect(printed.text).not.toContain('TEST 新修订制作说明');
+   await historicPrint.getByRole('button',{name:'关闭',exact:true}).click();
    const download=original.getByRole('link',{name:'下载原附件',exact:true}).first();
    expect(await download.getAttribute('href')).toContain(oldFile+'/download?round=1');
    const downloaded=page.waitForEvent('download');
@@ -993,6 +1329,19 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await page.goBack();await firstOriginal.waitFor();await expect.poll(async()=>Math.abs(await page.evaluate(()=>window.scrollY)-originalTop)).toBeLessThanOrEqual(2);
    expect(new URL(page.url()).searchParams.get('selected')).toBe(own.id);expect(new URL(page.url()).searchParams.get('area')).toBe('records');
    expect(await search.inputValue()).toBe('资料版本 '+prior.documentVersion);
+   const storedDirectory=page.getByRole('region',{name:'已保存的开发单'});
+   await storedDirectory.getByRole('button',{name:originalFileName,exact:true}).click();
+   const preserved=historicPrint.frameLocator('iframe').last();
+   await preserved.locator(`[data-print-picture="${originalImage}"] img`).waitFor();
+   expect(await preserved.locator(`[data-print-picture="${newImage}"]`).count()).toBe(0);
+   expect(await preserved.locator('body').textContent()).toContain('TEST S1 原制作说明');
+   expect(await preserved.locator('body').textContent()).not.toContain('TEST 新修订制作说明');
+   const savedPath=base+`/api/digital-production/sources/${own.id}/development/print-sheets`;
+   const [savedSheet]=(await (await page.request.get(savedPath)).json()).items;
+   expect(await (await page.request.get(savedPath+'/'+savedSheet.sheetId)).json()).toMatchObject({snapshot:{document:{materials:[
+    expect.objectContaining({materialId:own.materialId,specification:'TEST40支'}),
+   ]}}});
+   await historicPrint.getByRole('button',{name:'关闭',exact:true}).click();
    const singleDirectory=page.locator('details.designer-order-area:has(> #designer-order-records)');
    await singleDirectory.getByRole('heading',{name:'订单单据',exact:true}).waitFor();
    expect(await singleDirectory.count()).toBe(1);
@@ -1053,6 +1402,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await expect.poll(()=>page.locator(`#development-${own.materialId}-specification`).textContent()).toBe('TEST42支');
    expect(await page.locator('.dx-doc-status').textContent()).toContain('资料版本 '+current.version);
    expect(await original.locator(`img[src*="/versions/${current.version}/attachments/${newImage}"]`).count()).toBeGreaterThan(0);expect(await original.locator(`img[src*="${originalImage}"]`).count()).toBe(0);
+   await original.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+   await historicPrint.frameLocator('iframe').last().locator(`[data-print-picture="${newImage}"] img`).waitFor();
+   expect(await historicPrint.frameLocator('iframe').last().locator('[data-print-mark]').count()).toBe(0);
+   await historicPrint.getByRole('button',{name:'关闭',exact:true}).click();
    await page.goBack();await expect.poll(()=>page.locator(`#development-${own.materialId}-specification`).textContent()).toBe('TEST40支');
    expect((await native.get(designer,link.order_id)).note).toBe(adopted.note);expect((await native.get(designer,link.order_id)).attachments).toEqual(adopted.attachments);
    const currentUrl=new URL(page.url()),returnTo=currentUrl.pathname+currentUrl.search;

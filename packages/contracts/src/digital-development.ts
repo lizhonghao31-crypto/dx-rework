@@ -212,15 +212,25 @@ export const DevelopmentMaterialEventSchema = z.object({ actualTime:DevelopmentO
   if (value.action === "确认代用" && !value.note) context.addIssue({code:"custom",path:["note"],message:"请填写代用说明"});
 });
 export type DevelopmentDocument = z.infer<typeof DevelopmentDocumentSchema>;
-export const DEVELOPMENT_STYLE_PICTURE_LIMIT=5;
-export const isDevelopmentStylePicture=(kind:DevelopmentDocument['files'][number]['kind'])=>kind==="款图"||kind==="局部图";
-export function developmentStylePictureIssue(files:DevelopmentDocument['files'],basis:DevelopmentDocument['files']=[]){
-  const next=files.filter(file=>isDevelopmentStylePicture(file.kind));
-  if(next.length<=DEVELOPMENT_STYLE_PICTURE_LIMIT)return "";
-  // Old versions can retain or remove their originals. They cannot use
-  // grandfathered slots to attach new images above the agreed cap.
-  const original=new Map(basis.filter(file=>isDevelopmentStylePicture(file.kind)).map(file=>[file.attachmentId,file.kind]));
-  return next.every(file=>original.get(file.attachmentId)===file.kind)?"":"款式图最多 5 张，原历史图片不会自动删除。";
+export const DEVELOPMENT_ATTACHMENT_LIMIT=5;
+export const DEVELOPMENT_ATTACHMENT_KINDS=['款图','局部图','菲林','工艺开发板'] as const;
+export const DEVELOPMENT_ATTACHMENT_LABELS={
+ '款图':'主款图','局部图':'局部图','菲林':'二次工艺图','工艺开发板':'二次工艺定位图',
+} satisfies Record<DevelopmentDocument['files'][number]['kind'],string>;
+export function developmentAttachmentSlots(files:DevelopmentDocument['files'],kind:DevelopmentDocument['files'][number]['kind']){
+ return Math.max(0,Math.min(30-files.length,DEVELOPMENT_ATTACHMENT_LIMIT-files.filter(file=>file.kind===kind).length));
+}
+export function developmentAttachmentLimitMessage(kind:DevelopmentDocument['files'][number]['kind']){
+ return `${DEVELOPMENT_ATTACHMENT_LABELS[kind]}最多 5 个附件，原附件仍保留。`;
+}
+export function developmentAttachmentLimitIssue(files:DevelopmentDocument['files'],basis:DevelopmentDocument['files']=[]){
+ const original=new Map(basis.map(file=>[file.attachmentId,file.kind]));
+ for(const kind of DEVELOPMENT_ATTACHMENT_KINDS){
+  const group=files.filter(file=>file.kind===kind);
+  if(group.length>DEVELOPMENT_ATTACHMENT_LIMIT&&group.some(file=>original.get(file.attachmentId)!==kind))
+   return developmentAttachmentLimitMessage(kind);
+ }
+ return '';
 }
 export const DevelopmentMakingUpgradeSchema=z.object({expectedDocumentVersion:z.number().int().positive(),quantities:z.array(z.number().int().min(0).max(100000)).min(1).max(20)}).strict();
 export type DevelopmentMakingUpgrade=z.infer<typeof DevelopmentMakingUpgradeSchema>;

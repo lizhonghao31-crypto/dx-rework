@@ -659,6 +659,11 @@ export class AttachmentService {
         await client.query("COMMIT");
         return false;
       }
+      const retained=await client.query("SELECT to_regclass('digital_development_print_sheet_files') AS relation");
+      if(retained.rows[0]?.relation&&await client.query('SELECT 1 FROM digital_development_print_sheet_files WHERE attachment_id=$1 LIMIT 1',[attachmentId]).then(result=>Boolean(result.rowCount))){
+        await client.query("COMMIT");
+        return false;
+      }
       await this.storage.deleteObject(row.object_key);
       const result = await client.query(
         `DELETE FROM attachments
