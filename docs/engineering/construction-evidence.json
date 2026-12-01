@@ -1,180 +1,173 @@
 {
   "version": 1,
-  "base": "afe3751325c1ec48e079edbacd97e7358675aaae",
-  "sourceFingerprint": "81ae180f3883007f8fdb5ac22f51982636601f8a4ceb41c653d0c2f31b05edbf",
+  "base": "30ff167feda4e310d057b0e57679554acad6e8f5",
+  "sourceFingerprint": "7ace4dd185101f1c725adadd023bb4e0a6df1a8efe9732fb4870e6e0aedc19c4",
   "rules": [
     {
-      "rule": "W1 只外洗用本版绑定图从原建单发布",
-      "source": "已批准《模块02优化-1.0｜开发洗水与复版全链路排查及统一整改方案》Library v1，仅 W1–W3。",
+      "rule": "从原客户评语直发板房复版时采用准确原发布依据和真实制作分行",
+      "source": "已批准《DX-模块02-PR2-板房复版与工艺重做整改施工方案.md》Library v0 及开工时的两条修订，不改洗水、main 或现场。",
       "writes": [
-        "packages/contracts/src/digital-development.ts",
-        "apps/web/src/digital-development-validation.ts",
-        "tests/unit/digital-development.test.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/integration/special-craft-browser-postgres.test.ts"
-      ],
-      "reads": [
+        "apps/api/src/production-platform/development-board-publication.ts",
+        "apps/api/src/production-platform/development-round-service.ts",
+        "apps/api/src/production-platform/development-revision-source.ts",
         "apps/api/src/production-platform/development-service.ts",
-        "apps/api/src/production-platform/development-route-service.ts",
-        "apps/web/src/digital-development-create-form.tsx"
-      ],
-      "oldTests": [
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/integration/special-craft-browser-postgres.test.ts",
-        "tests/integration/fixed-timeline-native-browser-postgres.test.ts",
-        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts"
-      ],
-      "initialization": "沿原草稿和既有发布回执，沿用原附件绑定，不回填已发布资料，不加迁移或接收任务。",
-      "dateAndPermission": "原设计师可发自己的明确绑给外洗的定位图，未绑定的原 POST 实际拒绝，原文员送洗、回收、尾查与历史归档规则不改。",
-      "expectation": "同一浏览器样本先验证无绑定 400 且仍是草稿，再选原图并真正经原表单对同一来源成功发布；无图、内洗、免洗和原混合选择约束不变。原送洗/回收只放行实际尾查，客户认可才归档。",
-      "checks": [
-        "contract-final",
-        "wash-native-final",
-        "affected-final"
-      ]
-    },
-    {
-      "rule": "W2 目录的每道工艺保留自己的链接并覆盖换行间隙",
-      "source": "已批准《模块02优化-1.0｜开发洗水与复版全链路排查及统一整改方案》Library v1，仅 W1–W3。",
-      "writes": [
-        "apps/web/src/secondary-craft-quotation-page.tsx",
-        "apps/web/src/secondary-craft-quotation.css",
-        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts"
-      ],
-      "reads": [
-        "apps/web/src/secondary-craft-directory-view.ts",
-        "apps/web/src/secondary-craft-order-directory.ts",
-        "apps/web/src/internal-navigation.ts"
-      ],
-      "oldTests": [
-        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts"
-      ],
-      "initialization": "不改目录回写、地址、权限、历史与订单聚合规则，只改本列原链接的 CSS 命中范围。",
-      "dateAndPermission": "原洗水跟单和其他工艺角色只进有权访问的真实报价，同一订单相邻工艺没有共享点击处理。",
-      "expectation": "实际鼠标点换行空隙和快切外洗旋即点原链接文字分别导航，邻项维持不同 rowId，键盘和返回焦点及组合筛选可复用。",
-      "checks": [
-        "quote-native-final"
-      ]
-    },
-    {
-      "rule": "W3 当前和历史开发报价按准确快照查原父图",
-      "source": "已批准《模块02优化-1.0｜开发洗水与复版全链路排查及统一整改方案》Library v1，仅 W1–W3。",
-      "writes": [
-        "apps/api/src/production-platform/quotation-routes.ts",
-        "apps/api/src/production-platform/quotation-service.ts",
-        "apps/api/src/production-platform/secondary-craft-positioning.ts",
-        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts"
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
       "reads": [
         "apps/api/src/production-platform/development-document-snapshot.ts",
-        "apps/api/src/production-platform/development-revision-source.ts",
-        "apps/api/src/production-platform/secondary-craft-quotation.ts"
+        "apps/api/src/production-platform/development-round-repository.ts",
+        "apps/api/src/production-platform/special-craft-library.ts",
+        "apps/web/src/digital-development-panel.tsx"
       ],
       "oldTests": [
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts"
+      ],
+      "initialization": "保留原来源、原版本及评论采用锁。独立子草稿沿现有创建审计记录依据，无唯一原版的旧草稿不猜，原历史不回填，无迁移。",
+      "dateAndPermission": "原设计师角色、精确来源与评语版本校验不变。只沿用冻结特殊工艺，真正新选失效版本仍拒绝。打板数量只从合法分行投影，不用 PO 数。",
+      "expectation": "旧基线真实浏览器同时触发两个原校验；候选同样直发，原四道顺序、M码一件与母单保持。已停用的冻结项仍能继承，新选旧版本拒绝。编号、备料和转正原路径保留。",
+      "checks": [
+        "final-board-serial",
+        "final-original-serial"
+      ]
+    },
+    {
+      "rule": "同源板房开轮不取消原工艺，实际实收只推进原工艺的正确后继",
+      "source": "已批准《DX-模块02-PR2-板房复版与工艺重做整改施工方案.md》Library v0 及开工时的两条修订，不改洗水、main 或现场。",
+      "writes": [
+        "apps/api/src/production-platform/development-board-craft-continuity.ts",
+        "apps/api/src/production-platform/development-execution-read.ts",
+        "apps/api/src/production-platform/development-execution-service.ts",
+        "apps/api/src/production-platform/development-independent-craft-start.ts",
+        "apps/api/src/production-platform/development-native-craft-handover.ts",
+        "apps/api/src/production-platform/development-route-service.ts",
+        "apps/api/src/production-platform/quotation-assembly.ts",
+        "apps/api/src/production-platform/secondary-craft-quotation.ts",
+        "apps/api/src/production-platform/secondary-craft-rework-basis.ts",
+        "apps/api/src/production-platform/task-service.ts",
+        "tests/integration/development-technical-postgres.test.ts"
+      ],
+      "reads": [
+        "apps/api/src/production-platform/development-native-route.ts",
+        "apps/api/src/production-platform/development-independent-craft-handover.ts",
+        "apps/api/src/production-platform/development-arrangement.ts",
+        "apps/web/src/development-craft-sample-panel.tsx"
+      ],
+      "oldTests": [
+        "tests/integration/development-technical-postgres.test.ts",
+        "tests/integration/special-craft-native-postgres.test.ts",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts"
+      ],
+      "initialization": "原预下单确实采用执行专用路线且没有 SLA 计划。用同源 board_only 发布关系，仅保留实际在途的原定位任务和独立尝试，按真实后继位置和新旧版本判定。",
+      "dateAndPermission": "原师傅、设计师、文员、报价及审批角色不扩权。合法原批准和已有送审保持，未批不得用旧价完成，旧样或过期重复操作无第二事实。",
+      "expectation": "三组同源顺序真实写入，实收仍为旧工艺轮，下一道真正办理，不新建或错开车板；重报可保原审批、批准后采用新价。此外原非板房复版仍办理已存在独立工艺。",
+      "checks": [
+        "final-board-serial",
+        "final-original-serial"
+      ]
+    },
+    {
+      "rule": "按已授权任务绑定的实际工序显示原印花、绣花及冻结特殊工艺名称",
+      "source": "已批准《DX-模块02-PR2-板房复版与工艺重做整改施工方案.md》Library v0 及开工时的两条修订，不改洗水、main 或现场。",
+      "writes": [
+        "apps/api/src/production-platform/task-craft-display.ts",
+        "apps/api/src/production-platform/task-page-read-context.ts",
+        "apps/api/src/production-platform/development-craft-handover-repository.ts",
+        "tests/unit/task-craft-display.test.ts"
+      ],
+      "reads": [
+        "apps/api/src/production-platform/task-service.ts",
+        "apps/api/src/production-platform/development-board-craft-continuity.ts",
+        "apps/api/src/production-platform/development-execution-read.ts",
+        "apps/web/src/task-workbench-sample.tsx"
+      ],
+      "oldTests": [
+        "tests/unit/task-craft-display.test.ts",
+        "tests/integration/development-technical-postgres.test.ts",
+        "tests/integration/special-craft-native-postgres.test.ts",
         "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts"
       ],
-      "initialization": "沿既有 immutable 继承关系及原案文件归属，不移动附件、不复制附件；没有继承关系的旧库仍按直接绑定。大货保持原制单采用分支。",
-      "dateAndPermission": "沿当前报价角色和历史范围重读该工艺快照，预览和下载验同一文件的原始归属。别道、未绑、错资料版和无权均不可取。",
-      "expectation": "原洗水报价详情当前和历史在原浏览器可见真实继承图，下载原名和字节完全一致；直接绑定及大货原 R6 业务、报价审批与预算保留。",
+      "initialization": "沿现有工序、任务位置、独立尝试和原转交事实。无唯一旧依据时保留原待核，不回填任务、审批或实样。批量读复用同一授权快照。",
+      "dateAndPermission": "先过原查看权限，再读该任务事实，不用办理权限代替可见性，更不授予新的执行权限。显示之外的原大货字段不变。",
+      "expectation": "已签角色读到实际绣花及原工序，未有 SLA 分类或残留旧 SLA 时仍读真实工序，冻结特殊工艺及历史原事实保留。原浏览器从工艺任务定位同一订单与设计复核。",
       "checks": [
-        "quote-native-final"
+        "final-unit",
+        "final-board-serial"
       ]
     }
   ],
   "checks": [
     {
-      "id": "contract-final",
+      "id": "final-board-serial",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "d51a8154d4f7b2c861f5fef20b48c02a4eef9fea",
-      "sourceFingerprint": "81ae180f3883007f8fdb5ac22f51982636601f8a4ceb41c653d0c2f31b05edbf",
-      "command": "vitest run --config vitest.config.ts --maxWorkers 1 tests/unit/digital-development.test.ts tests/unit/development-order-editing.test.ts tests/unit/development-amendment-contract.test.ts",
-      "cwd": "/workspace/scratch/development-washing-w123",
-      "context": "固定 Node 22.22.2、仓库配置及最多一个 Vitest worker；原岗位签入，真实 Chromium 和隔离 PostgreSQL（合约组为定向单测）。",
-      "startedAt": "2026-11-30T16:03:57Z",
-      "endedAt": "2026-11-30T16:04:05Z",
-      "log": "/workspace/scratch/development-washing-evidence/contract-final.log",
-      "logSha256": "fc965ae9b8bed91cd975509a59e4b35a4b5bfca95690f59f05ec4e06c23cdd1a",
+      "testedHead": "78b18ac537b298893d04acb8610e60c03adccad5",
+      "sourceFingerprint": "7ace4dd185101f1c725adadd023bb4e0a6df1a8efe9732fb4870e6e0aedc19c4",
+      "command": "vitest run --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/development-technical-postgres.test.ts tests/integration/special-craft-native-postgres.test.ts tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts -t PR2|Acceptance R3 opens|retains explicitly adopted craft|keeps separate signed craft samples|shows the original exact craft task --maxWorkers=1",
+      "cwd": "/workspace/scratch/development-board-pr2-final",
+      "context": "Node 22.22.2、准确源码的独立检出、原 Vitest 配置。业务组使用隔离 PostgreSQL 与原岗位，浏览器用例为真实 Chromium；单测不需数据库。",
+      "startedAt": "2026-12-01T02:59:45Z",
+      "endedAt": "2026-12-01T03:02:50Z",
+      "log": "/workspace/scratch/development-board-pr2-evidence/final-board-serial.log",
+      "logSha256": "6cde92e1c0f51423b83c58b73f05fe102a862a7d09bb025190a5c4979fdd6aa0",
+      "passed": 10,
+      "failed": 0,
+      "skipped": 86,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "fb529f280643a011f56fa7b7418d1b7a3fd50ba7fff9a1f52039be8cf1e6be79"
+        }
+      ]
+    },
+    {
+      "id": "final-original-serial",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "78b18ac537b298893d04acb8610e60c03adccad5",
+      "sourceFingerprint": "7ace4dd185101f1c725adadd023bb4e0a6df1a8efe9732fb4870e6e0aedc19c4",
+      "command": "vitest run --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t resumes an unnumbered draft, recovers preorder publication|converts the original preorder in the wizard|lets the actual merchandiser enter from My Tasks --maxWorkers=1",
+      "cwd": "/workspace/scratch/development-board-pr2-final",
+      "context": "Node 22.22.2、准确源码的独立检出、原 Vitest 配置。业务组使用隔离 PostgreSQL 与原岗位，浏览器用例为真实 Chromium；单测不需数据库。",
+      "startedAt": "2026-12-01T02:57:36Z",
+      "endedAt": "2026-12-01T02:59:45Z",
+      "log": "/workspace/scratch/development-board-pr2-evidence/final-original-serial.log",
+      "logSha256": "16162f9fd230bf50d012d4c19049c0055871c24e82b30c7cea4c82ea1c52f14e",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 41,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "d611d5ff27c4ba0b97ea35fade26261e09202fa8ea220403eb2dfac0ad48b140"
+        }
+      ]
+    },
+    {
+      "id": "final-unit",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "78b18ac537b298893d04acb8610e60c03adccad5",
+      "sourceFingerprint": "7ace4dd185101f1c725adadd023bb4e0a6df1a8efe9732fb4870e6e0aedc19c4",
+      "command": "vitest run --config vitest.config.ts tests/unit/task-craft-display.test.ts tests/unit/development-craft-timing-review.test.ts tests/unit/digital-development.test.ts",
+      "cwd": "/workspace/scratch/development-board-pr2-final",
+      "context": "Node 22.22.2、准确源码的独立检出、原 Vitest 配置。业务组使用隔离 PostgreSQL 与原岗位，浏览器用例为真实 Chromium；单测不需数据库。",
+      "startedAt": "2026-12-01T02:53:46Z",
+      "endedAt": "2026-12-01T02:54:17Z",
+      "log": "/workspace/scratch/development-board-pr2-evidence/final-unit.log",
+      "logSha256": "6d03581796f0192e7d4e2a843a198b4057a8f09c37a92a24e3a26034cc538c82",
       "passed": 18,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "5322df410828a9e253d2b92bee7aa24ad22125fcd98d94d36fff86c89697186e"
-        }
-      ]
-    },
-    {
-      "id": "wash-native-final",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "d51a8154d4f7b2c861f5fef20b48c02a4eef9fea",
-      "sourceFingerprint": "81ae180f3883007f8fdb5ac22f51982636601f8a4ceb41c653d0c2f31b05edbf",
-      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers 1 tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/special-craft-browser-postgres.test.ts -t publishes outside washing alone from the designer|returns to the actual craft control|keeps an outside-wash-only sample",
-      "cwd": "/workspace/scratch/development-washing-w123",
-      "context": "固定 Node 22.22.2、仓库配置及最多一个 Vitest worker；原岗位签入，真实 Chromium 和隔离 PostgreSQL（合约组为定向单测）。",
-      "startedAt": "2026-11-30T16:03:45Z",
-      "endedAt": "2026-11-30T16:05:02Z",
-      "log": "/workspace/scratch/development-washing-evidence/wash-native-final.log",
-      "logSha256": "c30243d300b311e1fb4c9f6da14db751c263d7fe6cb5d61db6f9c750a1d8acea",
-      "passed": 3,
-      "failed": 0,
-      "skipped": 46,
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "ac9c5d029aa92fa4dc7b8a9fa187a17d3188f3d78d88fe7d80c261e1ab34b433"
-        }
-      ]
-    },
-    {
-      "id": "quote-native-final",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "d51a8154d4f7b2c861f5fef20b48c02a4eef9fea",
-      "sourceFingerprint": "81ae180f3883007f8fdb5ac22f51982636601f8a4ceb41c653d0c2f31b05edbf",
-      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers 1 tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
-      "cwd": "/workspace/scratch/development-washing-w123",
-      "context": "固定 Node 22.22.2、仓库配置及最多一个 Vitest worker；原岗位签入，真实 Chromium 和隔离 PostgreSQL（合约组为定向单测）。",
-      "startedAt": "2026-11-30T16:03:45Z",
-      "endedAt": "2026-11-30T16:06:58Z",
-      "log": "/workspace/scratch/development-washing-evidence/quote-native-final.log",
-      "logSha256": "c3aa5c38d5af6db7f9d8c297f7691b0e4971bf97b0864aa5f23b362dafda2bee",
-      "passed": 5,
-      "failed": 0,
-      "skipped": 0,
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "06ed468c15b9df797e26caf4c484f9b54b6f42da1b6b9a4e7202bebdeb8c9834"
-        }
-      ]
-    },
-    {
-      "id": "affected-final",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "d51a8154d4f7b2c861f5fef20b48c02a4eef9fea",
-      "sourceFingerprint": "81ae180f3883007f8fdb5ac22f51982636601f8a4ceb41c653d0c2f31b05edbf",
-      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers 1 tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t saves the actual chosen craft order as a native draft and restores it at1165px|resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source|converts the original preorder in the wizard and keeps its handover, procurement, attachments and time|lets the actual merchandiser enter from My Tasks, save real procurement and keep the draft unpublished and untimed",
-      "cwd": "/workspace/scratch/development-washing-w123",
-      "context": "固定 Node 22.22.2、仓库配置及最多一个 Vitest worker；原岗位签入，真实 Chromium 和隔离 PostgreSQL（合约组为定向单测）。",
-      "startedAt": "2026-11-30T16:05:09Z",
-      "endedAt": "2026-11-30T16:07:33Z",
-      "log": "/workspace/scratch/development-washing-evidence/affected-final.log",
-      "logSha256": "be3de92628ae225dfbc822fcc772f84ec2f9b767451334a8e767737d14b17709",
-      "passed": 4,
-      "failed": 0,
-      "skipped": 42,
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "946b6c46ef1bacee8b45f291ea85c7fc75f9fd1e1c2f4d3e3860be1372380c09"
+          "sha256": "3643a673e4b2c5279f9656c0afc1fd49478001892e3a7c9c1f67417f82a186e8"
         }
       ]
     }
