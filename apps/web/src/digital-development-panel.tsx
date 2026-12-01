@@ -66,6 +66,7 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
   const [revision,setRevision]=useState<RevisionFields|null>(null),[draftVersion,setDraftVersion]=useState(0),[rounds,setRounds]=useState<Rounds>({rounds:[],draft:null}),[selectedRound,setSelectedRound]=useState<number|undefined>(initialRound);
   const [roundsRead,setRoundsRead]=useState(false);
   const [revisionReceipt,setRevisionReceipt]=useState('');
+  const [existingCommentRevision,setExistingCommentRevision]=useState(false);
   const [correcting,setCorrecting]=useState(false),[correctionChapter,setCorrectionChapter]=useState<'sheet'|'requirements'>('sheet');
   const [correctionActions,setCorrectionActions]=useState<HTMLSpanElement|null>(null);
   const commentIntent=useContext(RevisionCommentIntentContext);
@@ -109,10 +110,10 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
     catch(reason){setError(reason instanceof Error?reason.message:"操作失败");return false;}finally{writing.current=false;setBusy(false);}
   };
   const beginRevision=()=>{
-    setRevisionComment(null);setPatternChoice(null);
+    setRevisionComment(null);setPatternChoice(null);setExistingCommentRevision(false);
     const draft=rounds.draft;installDocument(editableDevelopmentDocument(draft?.payload.document??sheet!.document!));
     setRevision(draft?{...draft.payload,...(draft.payload.customerCommentRef?{affectedNodes:BOARD_REVISION_STEPS,outputKind:'整件样板' as const}:{})}:{basedOnRound:sheet!.latestRoundNumber??1,origin:"客户新增要求",customerComment:"",internalProblem:"",explanation:`参考第${sheet!.roundNumber??1}轮资料`,categories:["其他"],affectedNodes:["车板"],outputKind:"整件样板"});
-    setDraftVersion(draft?.version??0);setDirty(!draft);
+    setDraftVersion(draft?.version??0);setDirty(false);
   };
   useEffect(()=>{
     if(linkedComment||!commentRef||repeatBase?.sourceId!==sourceId||!revisionRound)return;
@@ -185,6 +186,7 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
     }finally{writing.current=false;setBusy(false);}
   };
   const revisionAction=async(publish:boolean)=>{
+    if(existingCommentRevision)return;
     if(publish&&revision?.customerCommentRef){
       await submitAdoptedRevision({expectedDraftVersion:draftVersion,basedOnRound:revision.basedOnRound,revision:{...revision,document},
         ...(publishCurrent&&sheet?{publishCurrent:true as const,expectedBasisVersion:sheet.version,...(patternChoice?{patternOrder:patternChoice}:{})}:{})});return;
@@ -267,7 +269,7 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
       {!embedded&&!contained&&<Button disabled={busy} onClick={onClose}>返回</Button>}
       {editorAvailable&&!correcting&&<Button variant="primary" disabled={busy} onClick={()=>{setCorrectionChapter('sheet');setCorrecting(true);}}>编辑开发单</Button>}
       {directRevision&&!correcting&&<Button disabled={busy} title={rounds.draft?'继续修订草稿':undefined} onClick={beginRevision}>{rounds.draft?'编辑版单':'发起实际修改 / 复版'}</Button>}
-      {!readonly&&<><Button disabled={busy} onClick={save}>保存草稿</Button><Button variant="primary" disabled={busy||(!revision&&sheet?.revisionSource?.outputKind!=="工艺布片"&&!patternChoice)||Boolean(publishCurrent&&sheet?.independentRevisions&&revision?.outputKind==="整件样板"&&!patternChoice)} onClick={publish}>{revision?(sheet?.independentRevisions&&revision.origin!=="内部发现"?"建立独立复版单":"正式发布本轮修改"):"发布开发单"}</Button></>}
+      {!readonly&&<><Button disabled={busy||Boolean(revision&&existingCommentRevision)} onClick={save}>保存草稿</Button><Button variant="primary" disabled={busy||Boolean(revision&&existingCommentRevision)||(!revision&&sheet?.revisionSource?.outputKind!=="工艺布片"&&!patternChoice)||Boolean(publishCurrent&&sheet?.independentRevisions&&revision?.outputKind==="整件样板"&&!patternChoice)} onClick={publish}>{revision?(sheet?.independentRevisions&&revision.origin!=="内部发现"?"建立独立复版单":"正式发布本轮修改"):"发布开发单"}</Button></>}
       {pendingRevision&&!busy&&<Button onClick={()=>void submitAdoptedRevision()}>使用原内容核对复版提交</Button>}
       {correcting&&editorAvailable?<span className="development-correction-actions" ref={setCorrectionActions}/>:(sheet?.canEdit&&printVersion?<DevelopmentNewPrintSheet key={`${sourceId}:${printVersion.round}:${sheet.version}`}
        sourceId={sourceId} round={printVersion.round} version={sheet.version} disabled={!savedPrint||dirty||busy||print.busy}
@@ -297,7 +299,7 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
           <ul aria-label="已带出的原客户意见附件">{linkedComment.evidenceRefs.map((id,index)=><li key={id}>
             <a href={urls.apiUrl(`digital-production/sources/${linkedComment.ref.sourceId}/development/attachments/${id}`)}>原意见附件 {index+1}</a>
           </li>)}</ul>}
-          <DevelopmentRevisionFields value={revision} disabled={busy||pendingRevision} {...(directEdit?{sourceId}:{})} onChange={value=>{setRevision(value);setDirty(true);}}/>
+          <DevelopmentRevisionFields onExisting={setExistingCommentRevision} value={revision} disabled={busy||pendingRevision} {...(directEdit?{sourceId}:{})} onChange={value=>{setRevision(value);setDirty(true);}}/>
           {publishCurrent&&sheet.independentRevisions&&revision.origin!=='内部发现'&&revision.outputKind==='整件样板'&&
             <DevelopmentPatternLink busy={busy||pendingRevision} preparing selectedCategoryId={document.patternCategoryId??''}
               onCategoryChange={categoryId=>edit({patternCategoryId:categoryId||null})} onSelection={setPatternChoice}/>}

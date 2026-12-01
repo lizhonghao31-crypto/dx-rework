@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "base": "1bf650cb7f24cd7f3885578ae168418e1bf1f02e",
-  "sourceFingerprint": "8f0a27f56f40261202f7d7f76c13d57915b6b58f49fa32e67d74337f2c039fea",
+  "base": "c6d15759993c4e71a1d328f7a966072e8c112022",
+  "sourceFingerprint": "d0e6cea9b493641d54b46057227997e29e78397aafeb65d5bfa58793b5d9181a",
   "rules": [
     {
       "rule": "同一原 A4 版面完成选图、按原图落标注和实际打印",
@@ -27,8 +27,7 @@
       "initialization": "沿原 iframe 模板和分页，不造孤立打印 API，现有密集样本用真实 Chromium 写 PDF。预览先按本单轮版本核原图。",
       "dateAndPermission": "维持原打印角色和原附件版本检查，只发原权限内的内存图，实际打印从就绪预览触发。",
       "checks": [
-        "exact-original-browser",
-        "time-migration-protocol"
+        "exact-original-browser"
       ],
       "expectation": "一到四张单页横向 A4，同纸尺寸、上传图比例、矢量箭头、原表和页脚不动，独立评语单不变；只点打印无稿号、无新增原图授权。"
     },
@@ -96,7 +95,7 @@
       "dateAndPermission": "保留签名设计师的原层级权限、服务端版本并发、链接和原图授权。前端名额过滤发生在上传请求之前。",
       "checks": [
         "exact-original-browser",
-        "time-migration-protocol"
+        "exact-contracts"
       ],
       "expectation": "原页依次选四区各五，第六张不写。原四区查看/键盘退出和下载返回准确字节；编号建单、原工艺和预下单业务回归保留。"
     }
@@ -105,24 +104,48 @@
     {
       "id": "exact-original-browser",
       "kind": "tests",
-      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 正常原入口版单回归、真实角色与并发保存 --reporter=verbose --reporter=json",
+      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/auxiliary-catalog-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t \"blocks an open original print preview|saves and forks authorized print sheets|prints a complete single landscape A4 board|displays long original filenames|enforces each original development picture slot|prints one to four|reads an exact original development revision|prints only the adopted original opinion|resumes an unnumbered draft|saves the actual chosen craft order as a native draft|lets the actual merchandiser enter from My Tasks|converts the original preorder in the wizard|saves the numbered C2 draft with an exact C3 reference|keeps the complete .* long sheet|numbers new pure and confirmed orders\" --reporter=verbose --reporter=json",
       "status": "passed",
       "exitCode": 0,
-      "passed": 9,
+      "passed": 18,
       "failed": 0,
-      "skipped": 33,
-      "testedHead": "a718a2429c075488585a34ab2c80cfd649644a51",
-      "sourceFingerprint": "8f0a27f56f40261202f7d7f76c13d57915b6b58f49fa32e67d74337f2c039fea",
+      "skipped": 78,
+      "testedHead": "be5958f04d3540651287ca1b023be3191991bf31",
+      "sourceFingerprint": "d0e6cea9b493641d54b46057227997e29e78397aafeb65d5bfa58793b5d9181a",
       "cwd": "/workspace/scratch/dx-print-annotations",
       "context": "冻结真实发布基线候选，原 signed App、本地真实 Chromium 141.0.7390.37 与既有隔离 PostgreSQL；契约单测用原 Vitest。",
-      "startedAt": "2026-12-01T16:07:29Z",
-      "endedAt": "2026-12-01T16:08:46Z",
-      "log": "/workspace/scratch/dx-print-annotations-evidence/review-target.log",
-      "logSha256": "24418ea24aedc5c894f4091f904ebd4bc48c8fecf31dcd489742ec3456c3bb4c",
+      "startedAt": "2026-12-01T17:25:20Z",
+      "endedAt": "2026-12-01T17:31:22Z",
+      "log": "/workspace/scratch/dx-print-annotations-evidence/exact-browser.log",
+      "logSha256": "631e2c0b129f2f6526d716b73ad757741abd15d7721f5ac2447a73f5bfd0111d",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "caacf8c4a7b013ab94fb6c04015d2b9b31ea5b891ebf69e0dcc1c1b1ce902350"
+          "sha256": "63bad666fa80bbbfb374ca56c197a13113778d79278162f783d782fce75ab91d"
+        }
+      ]
+    },
+    {
+      "id": "exact-contracts",
+      "kind": "tests",
+      "command": "vitest run tests/unit/development-creation-garment.test.ts tests/unit/full-gate-risk-map.test.ts --maxWorkers=1 --reporter=verbose --reporter=json",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 152,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "be5958f04d3540651287ca1b023be3191991bf31",
+      "sourceFingerprint": "d0e6cea9b493641d54b46057227997e29e78397aafeb65d5bfa58793b5d9181a",
+      "cwd": "/workspace/scratch/dx-print-annotations",
+      "context": "冻结真实发布基线候选，原 signed App、本地真实 Chromium 141.0.7390.37 与既有隔离 PostgreSQL；契约单测用原 Vitest。",
+      "startedAt": "2026-12-01T17:31:22Z",
+      "endedAt": "2026-12-01T17:31:23Z",
+      "log": "/workspace/scratch/dx-print-annotations-evidence/exact-unit.log",
+      "logSha256": "f3b9d3b8e783090280dca2c537b9a50e03664b0f4ecb067b21adf55d5205493b",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "2c3697147857f2f65b69ce5d247e218a727a3e8721271c3f3de744bbe1870561"
         }
       ]
     },
@@ -135,18 +158,18 @@
       "passed": 64,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "a718a2429c075488585a34ab2c80cfd649644a51",
-      "sourceFingerprint": "8f0a27f56f40261202f7d7f76c13d57915b6b58f49fa32e67d74337f2c039fea",
+      "testedHead": "be5958f04d3540651287ca1b023be3191991bf31",
+      "sourceFingerprint": "d0e6cea9b493641d54b46057227997e29e78397aafeb65d5bfa58793b5d9181a",
       "cwd": "/workspace/scratch/dx-print-annotations",
       "context": "Node 22 当前候选真实仓库协议测试，严格核查时钟来源和 release/main 迁移注册，不需要连接数据库。",
-      "startedAt": "2026-12-01T16:07:27Z",
-      "endedAt": "2026-12-01T16:07:29Z",
-      "log": "/workspace/scratch/dx-print-annotations-evidence/review-protocol.log",
-      "logSha256": "a74709f3b630206238496ed218b0f4ffdeb3e5ec484bb2d378b9c2f82322c455",
+      "startedAt": "2026-12-01T17:31:23Z",
+      "endedAt": "2026-12-01T17:31:25Z",
+      "log": "/workspace/scratch/dx-print-annotations-evidence/exact-protocol.log",
+      "logSha256": "e2a76766f3e936bdd46fb4dc97144118ca856ca4e3fff0147b06767ccbc59a1b",
       "resultReports": [
         {
           "format": "node-tap",
-          "sha256": "a74709f3b630206238496ed218b0f4ffdeb3e5ec484bb2d378b9c2f82322c455"
+          "sha256": "e2a76766f3e936bdd46fb4dc97144118ca856ca4e3fff0147b06767ccbc59a1b"
         }
       ]
     }
