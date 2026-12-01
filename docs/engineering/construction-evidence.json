@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "base": "f35ee6b07a433e829784c655a470ddcd0783c57b",
-  "sourceFingerprint": "847712c35aab79771a876dffe3a2d9aafe933bc403347781c7365cd7ff961037",
+  "base": "75c59dcba7bdfa7bd6ac69413b3465dd3941b670",
+  "sourceFingerprint": "ff8d0bd340a52c3677e77179823a9bfe6ffb343c78533818adb7f2378f5f24c4",
   "rules": [
     {
       "rule": "上传、完成和原检查保存对照同次回仓、实际工序和真实原 PO",
@@ -75,18 +75,18 @@
       "passed": 3,
       "failed": 0,
       "skipped": 9,
-      "testedHead": "b65db103ce11f7fd9f81ddf24f0ece4fadce813e",
-      "sourceFingerprint": "847712c35aab79771a876dffe3a2d9aafe933bc403347781c7365cd7ff961037",
+      "testedHead": "4335394a58388694a8a5455334acac38eda055dc",
+      "sourceFingerprint": "ff8d0bd340a52c3677e77179823a9bfe6ffb343c78533818adb7f2378f5f24c4",
       "cwd": "/workspace/scratch/dx-consistency-01-qc",
       "context": "冻结候选工作树，Chromium 走原入口、签名 QC 角色、隔离 PostgreSQL，并核实际原附件数据库记录。",
-      "startedAt": "2026-12-01T20:00:58.429000+00:00",
-      "endedAt": "2026-12-01T20:02:24.701739+00:00",
+      "startedAt": "2026-12-01T20:22:14.844000+00:00",
+      "endedAt": "2026-12-01T20:23:39.857953+00:00",
       "log": "/workspace/scratch/dx-consistency-release-phase/01-frozen-tests.log",
-      "logSha256": "9e5a3424b25be54e56a673d728a296a2eb2d7c428fb1b2961530099f97613a62",
+      "logSha256": "090de8f10a009e853fe195e9a9c04ff56329278e8bbfdd7a02415363ab568d3c",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "2ec68c7427e291f8c11c7f7f4e7687442e9699c0e2c9d984f86d4b0c9390c661"
+          "sha256": "6f4b7d2f5fcccb5bd097cd8335c01a9b3373b45c07b4f5c3bb8b4589ef6e15bc"
         }
       ]
     }

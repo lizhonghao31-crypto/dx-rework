@@ -619,19 +619,19 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const supplierName='TEST 原厂原布供应商';
     const supplier=await f.access.createSupplier(root,CreateSupplierSchema.parse({supplierCode:'TEST-R4-BROWSER-PROOF',supplierName,
      supplierType:'fabric',changeReason:'TEST exact original signed receipt proof'}));
-    const base=initialDevelopmentDocument(),materialId=base.materials[0]!.materialId;
-    const document={...base,workbenchSheet:numberedDevelopmentSheetFixture('TEST 正式原投料办理'),materials:[{...base.materials[0]!,name:'TEST 原布补规格',quantity:'520米',specification:'',supplier:supplierName,supplierReference:supplier}],
+    const base=initialDevelopmentDocument(),materialId=base.materials[0]!.materialId,alternateMaterialId=randomUUID();
+    const document={...base,workbenchSheet:numberedDevelopmentSheetFixture('TEST 正式原投料办理'),materials:[{...base.materials[0]!,name:'TEST 原布补规格',quantity:'520米',specification:'',supplier:supplierName,supplierReference:supplier},{...base.materials[0]!,materialId:alternateMaterialId,name:'TEST 第二原布补规格',quantity:'120米',specification:'',supplier:supplierName,supplierReference:supplier}],
      files:[{attachmentId:await f.image(designer),kind:'款图' as const}],productionPlanning:{craftSteps:[],preshrink:false},
      customerOrderDraft:{withOrder:true as const,stage:'preorder' as const,order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',
        designStyleNo:orderNumber!,temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,primaryMerchandiserId:merch.actorId,
        lines:[{color:'',deliveryDate:null,sizes:[{size:'',quantity:''}]}]})}};
     const saved=await forms.save(designer,sourceId,{expectedVersion:0,document},randomUUID());
     await forms.publishPreorder(designer,sourceId,saved.version,randomUUID());
-    return {sourceId,orderNumber:orderNumber!,materialId};
+    return {sourceId,orderNumber:orderNumber!,materialId,alternateMaterialId};
    });
    const purchase=await f.runtime.run(scene,merch,async()=>{
     const saved=await readiness.record(merch,{kind:'source',id:basis.sourceId},{kind:'material_investment',scopeRef:'whole',state:'ready',expectedVersion:0,
-     occurredAt:at,note:'TEST 原实投不重写',quantities:[{lineId:null,materialId:basis.materialId,name:'TEST 原布补规格',quantity:520,unit:'米'}],
+     occurredAt:at,note:'TEST 原实投不重写',quantities:[{lineId:null,materialId:basis.materialId,name:'TEST 原布补规格',quantity:520,unit:'米'},{lineId:null,materialId:basis.alternateMaterialId,name:'TEST 第二原布补规格',quantity:120,unit:'米'}],
      evidenceIds:[await f.image(merch)],sourceDocumentVersion:null,recipientId:null},randomUUID());
     return saved.facts.find(row=>row.kind==='material_investment')!;
    });
@@ -643,7 +643,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await f.runtime.run(scene,designer,async()=>{
     const current=await forms.read(designer,basis.sourceId);
     await forms.save(designer,basis.sourceId,{expectedVersion:current.version,document:{...current.document!,materials:current.document!.materials.map(row=>
-     row.materialId===basis.materialId?{...row,specification:'TEST 补齐原实购布规格'}:row)}},randomUUID());
+     ({...row,specification:'TEST 补齐原实购布规格'}))}},randomUUID());
    });
    const orderId=order.productionOrderId,resource={kind:'order' as const,id:orderId};
    await f.runtime.run(scene,root,async()=>{
@@ -659,7 +659,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const quantity=investment.getByLabel('实际数量'),note=investment.getByLabel('本次情况 / 订正原因');
     await quantity.fill('521');await note.fill('TEST 保留确认前的未保存订正');
     const confirmation=page.getByRole('group',{name:'确认原已投材料补齐资料'});
-    await confirmation.getByLabel('本次补齐的原材料').selectOption(basis.materialId);
+    const chooseMaterial=confirmation.getByLabel('本次补齐的原材料'),explanation=confirmation.getByLabel('同一实际材料确认说明');
+    await chooseMaterial.selectOption(basis.materialId);
+    const deferred=()=>{let resolve!:()=>void;const promise=new Promise<void>(done=>{resolve=done;});return {promise,resolve};};
+    const started=deferred(),releaseUpload=deferred();
+    const proofImage=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64');
     await tab.context.route('https://private.example.test/**',async route=>{
      const request=route.request();if(request.method()!=='POST')return route.abort();
      const form=await new Response(request.postDataBuffer(),{headers:{'content-type':request.headers()['content-type']!}}).formData();
@@ -668,13 +672,33 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      expect(f.storage.signed.some(grant=>grant.method==='POST'&&grant.objectKey===key)).toBe(true);
      expect(sha256).toBe(form.get('x-oss-meta-sha256'));
      await f.storage.writeImmutable(key,bytes,{mimeType:file.type,sha256});
+     if(file.name.includes('delayed-a')){started.resolve();await releaseUpload.promise;}
      await route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});
     });
-    await confirmation.getByLabel('原实物凭证').setInputFiles({name:'TEST-original-proof.png',mimeType:'image/png',
-     buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')});
+    const uploadFrom=(filename:string)=>confirmation.getByLabel('原实物凭证').setInputFiles({name:filename,mimeType:'image/png',buffer:proofImage});
+    await explanation.fill('TEST A 的说明绝不应带给 B');
+    await uploadFrom('TEST-delayed-a.png');
+    await confirmation.getByRole('button',{name:'上传原实物凭证'}).click();
+    try{
+     await started.promise;
+     await chooseMaterial.selectOption(basis.alternateMaterialId);
+     expect(await explanation.inputValue()).toBe('');
+     expect(await confirmation.getByLabel('原实物凭证').inputValue()).toBe('');
+     await explanation.fill('TEST B 临时说明，切回 A 必须清除');
+     await chooseMaterial.selectOption(basis.materialId);
+     expect(await explanation.inputValue()).toBe('');
+     const completedA=page.waitForResponse(response=>response.request().method()==='POST'&&response.url().includes('/attachments/')&&response.url().endsWith('/finalize'));
+     releaseUpload.resolve();
+     const oldReply=await completedA;expect(oldReply.ok()).toBe(true);
+     await chooseMaterial.selectOption(basis.alternateMaterialId);
+     expect(await explanation.inputValue()).toBe('');
+     expect(await confirmation.getByText('原实物凭证已就绪',{exact:true}).count()).toBe(0);
+     expect(await confirmation.getByRole('button',{name:'确认采用原实际投料'}).isDisabled()).toBe(true);
+    }finally{releaseUpload.resolve();}
+    await uploadFrom('TEST-original-proof-b.png');
     await confirmation.getByRole('button',{name:'上传原实物凭证'}).click();
     await confirmation.getByText('原实物凭证已就绪',{exact:true}).waitFor();
-    await confirmation.getByLabel('同一实际材料确认说明').fill('TEST 确认原采购没有换布');
+    await explanation.fill('TEST 仅 B 的原采购没有换布');
     const savedProof=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname===path+'/material-investment/confirm-applicability');
     await confirmation.getByRole('button',{name:'确认采用原实际投料',exact:true}).click();
     const confirmationReply=await savedProof,updated=await confirmationReply.json() as ProductionReadinessState;
@@ -682,6 +706,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const proofId=confirmationReply.request().postDataJSON().evidenceIds[0];
     expect(updated.facts.find(row=>row.kind==='material_investment')).toMatchObject({recordId:purchase.recordId,version:2,
      evidenceIds:purchase.evidenceIds,occurredAt:at,preorderApplicabilityConfirmation:{evidenceIds:[proofId]}});
+    const audits=await f.db.query(`SELECT a.reason,a.after_state AS basis
+     FROM digital_preparation_material_versions v JOIN audit_events a ON a.id::text=v.body->>'preorderApplicabilityConfirmationId'
+     WHERE v.record_id=$1 AND v.version=2`,[purchase.recordId]);
+    expect(audits.rows).toMatchObject([{reason:'TEST 仅 B 的原采购没有换布',basis:{materialId:basis.alternateMaterialId,sameMaterialEvidenceIds:[proofId]}}]);
     expect(await quantity.inputValue()).toBe('521');expect(await note.inputValue()).toBe('TEST 保留确认前的未保存订正');
     await page.getByText(/^原记录与历史版本/).click();
     const attachment=page.getByRole('link',{name:'查看补齐确认凭证1',exact:true}),href=await attachment.getAttribute('href');
