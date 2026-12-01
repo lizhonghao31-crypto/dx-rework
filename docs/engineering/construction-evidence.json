@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "c6d15759993c4e71a1d328f7a966072e8c112022",
-  "sourceFingerprint": "d0e6cea9b493641d54b46057227997e29e78397aafeb65d5bfa58793b5d9181a",
+  "sourceFingerprint": "07366424644c6cc807a136cf490559e77445052bd52fa597aa5ff982ad00580b",
   "rules": [
     {
       "rule": "同一原 A4 版面完成选图、按原图落标注和实际打印",
@@ -28,7 +28,8 @@
       "dateAndPermission": "维持原打印角色和原附件版本检查，只发原权限内的内存图，实际打印从就绪预览触发。",
       "checks": [
         "exact-original-browser",
-        "merged-revision-race"
+        "clean-types",
+        "clean-build"
       ],
       "expectation": "一到四张单页横向 A4，同纸尺寸、上传图比例、矢量箭头、原表和页脚不动，独立评语单不变；只点打印无稿号、无新增原图授权。"
     },
@@ -63,7 +64,9 @@
       "dateAndPermission": "只给当前有效作者或既有 Root 按原权保存。从原任务校验纸样、裁板或车板本单本轮，只读补打；旧附件必须是原成员且原摘要有效。",
       "checks": [
         "exact-original-browser",
-        "time-migration-protocol"
+        "time-migration-protocol",
+        "clean-types",
+        "clean-build"
       ],
       "expectation": "换当前原图和资料后旧稿仍可读旧附件、说明和面料冻结字段；旧回执可取、旧挂起请求不可重写。按真实三岗位验证只读补打，另存不会修改父稿。单连接池也能用同一事务完成授权、冻结快照、绑定原件、并发保存和另存。"
     },
@@ -105,24 +108,24 @@
     {
       "id": "exact-original-browser",
       "kind": "tests",
-      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/auxiliary-catalog-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t \"blocks an open original print preview|saves and forks authorized print sheets|prints a complete single landscape A4 board|displays long original filenames|enforces each original development picture slot|prints one to four|reads an exact original development revision|prints only the adopted original opinion|resumes an unnumbered draft|saves the actual chosen craft order as a native draft|lets the actual merchandiser enter from My Tasks|converts the original preorder in the wizard|saves the numbered C2 draft with an exact C3 reference|keeps the complete .* long sheet|numbers new pure and confirmed orders\" --reporter=verbose --reporter=json",
+      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=2 tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/auxiliary-catalog-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t \"blocks an open original print preview|saves and forks authorized print sheets|prints a complete single landscape A4 board|displays long original filenames|enforces each original development picture slot|prints one to four|reads an exact original development revision|prints only the adopted original opinion|resumes an unnumbered draft|saves the actual chosen craft order as a native draft|lets the actual merchandiser enter from My Tasks|converts the original preorder in the wizard|saves the numbered C2 draft with an exact C3 reference|keeps the complete .* long sheet|numbers new pure and confirmed orders|allows two signed users racing one original comment\" --reporter=verbose --reporter=json",
       "status": "passed",
       "exitCode": 0,
-      "passed": 18,
+      "passed": 19,
       "failed": 0,
-      "skipped": 78,
-      "testedHead": "a83383c3237d9d039007f372f17e0bcabd99a415",
-      "sourceFingerprint": "d0e6cea9b493641d54b46057227997e29e78397aafeb65d5bfa58793b5d9181a",
+      "skipped": 77,
+      "testedHead": "3b971b12ef73d1b88bc51e4bf68ab1ecb8002a31",
+      "sourceFingerprint": "07366424644c6cc807a136cf490559e77445052bd52fa597aa5ff982ad00580b",
       "cwd": "/workspace/scratch/dx-print-annotations",
       "context": "冻结真实发布基线候选，原 signed App、本地真实 Chromium 141.0.7390.37 与既有隔离 PostgreSQL；契约单测用原 Vitest。",
-      "startedAt": "2026-12-01T17:25:20Z",
-      "endedAt": "2026-12-01T17:31:22Z",
+      "startedAt": "2026-12-01T18:45:10Z",
+      "endedAt": "2026-12-01T18:48:21Z",
       "log": "/workspace/scratch/dx-print-annotations-evidence/exact-browser.log",
-      "logSha256": "631e2c0b129f2f6526d716b73ad757741abd15d7721f5ac2447a73f5bfd0111d",
+      "logSha256": "a9bd329fec6a67a7c47fcce5a8b2d1b17ec8afe098f2d3e0e381988d4dea755a",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "63bad666fa80bbbfb374ca56c197a13113778d79278162f783d782fce75ab91d"
+          "sha256": "ed86d65482412d70a26accc5e0024a7011c9c9168da19b6c94498db6c72dc65d"
         }
       ]
     },
@@ -135,42 +138,18 @@
       "passed": 152,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "a83383c3237d9d039007f372f17e0bcabd99a415",
-      "sourceFingerprint": "d0e6cea9b493641d54b46057227997e29e78397aafeb65d5bfa58793b5d9181a",
+      "testedHead": "3b971b12ef73d1b88bc51e4bf68ab1ecb8002a31",
+      "sourceFingerprint": "07366424644c6cc807a136cf490559e77445052bd52fa597aa5ff982ad00580b",
       "cwd": "/workspace/scratch/dx-print-annotations",
       "context": "冻结真实发布基线候选，原 signed App、本地真实 Chromium 141.0.7390.37 与既有隔离 PostgreSQL；契约单测用原 Vitest。",
-      "startedAt": "2026-12-01T17:31:22Z",
-      "endedAt": "2026-12-01T17:31:23Z",
+      "startedAt": "2026-12-01T18:48:21Z",
+      "endedAt": "2026-12-01T18:48:23Z",
       "log": "/workspace/scratch/dx-print-annotations-evidence/exact-unit.log",
-      "logSha256": "f3b9d3b8e783090280dca2c537b9a50e03664b0f4ecb067b21adf55d5205493b",
+      "logSha256": "38b3e568d0d3804e332aea69df1eec660d9fd38f22e5b61808ccd8e0fe7a26fa",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "2c3697147857f2f65b69ce5d247e218a727a3e8721271c3f3de744bbe1870561"
-        }
-      ]
-    },
-    {
-      "id": "merged-revision-race",
-      "kind": "tests",
-      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 development-execution-read-native-browser-postgres -t \"allows two signed users racing one original comment to create only one revision\" --reporter=verbose --reporter=json",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 1,
-      "failed": 0,
-      "skipped": 42,
-      "testedHead": "a83383c3237d9d039007f372f17e0bcabd99a415",
-      "sourceFingerprint": "d0e6cea9b493641d54b46057227997e29e78397aafeb65d5bfa58793b5d9181a",
-      "cwd": "/workspace/scratch/dx-print-annotations",
-      "context": "冻结真实发布基线候选，原 signed App、本地真实 Chromium 141.0.7390.37 与既有隔离 PostgreSQL；契约单测用原 Vitest。",
-      "startedAt": "2026-12-01T18:32:25Z",
-      "endedAt": "2026-12-01T18:32:48Z",
-      "log": "/workspace/scratch/dx-print-annotations-evidence/revision-race.log",
-      "logSha256": "dbffc369f5075048ccb2e69225f20a99ae3298920370e0d4f5fc534171d56269",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "f2793a65c8479ffba1797896cbc7706eba5470b1f2be56c5854c453f11776701"
+          "sha256": "5997d6bcfb42b97d4129e3095626369ec96c70c06e0b9299e313bebb9f2cf4af"
         }
       ]
     },
@@ -183,20 +162,50 @@
       "passed": 64,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "a83383c3237d9d039007f372f17e0bcabd99a415",
-      "sourceFingerprint": "d0e6cea9b493641d54b46057227997e29e78397aafeb65d5bfa58793b5d9181a",
+      "testedHead": "3b971b12ef73d1b88bc51e4bf68ab1ecb8002a31",
+      "sourceFingerprint": "07366424644c6cc807a136cf490559e77445052bd52fa597aa5ff982ad00580b",
       "cwd": "/workspace/scratch/dx-print-annotations",
       "context": "Node 22 当前候选真实仓库协议测试，严格核查时钟来源和 release/main 迁移注册，不需要连接数据库。",
-      "startedAt": "2026-12-01T17:31:23Z",
-      "endedAt": "2026-12-01T17:31:25Z",
+      "startedAt": "2026-12-01T18:48:23Z",
+      "endedAt": "2026-12-01T18:48:25Z",
       "log": "/workspace/scratch/dx-print-annotations-evidence/exact-protocol.log",
-      "logSha256": "e2a76766f3e936bdd46fb4dc97144118ca856ca4e3fff0147b06767ccbc59a1b",
+      "logSha256": "cba99627b96a6d639a2f6d4f9c2bff1a20269f6f46e0cbc7d986553a7224b9e9",
       "resultReports": [
         {
           "format": "node-tap",
-          "sha256": "e2a76766f3e936bdd46fb4dc97144118ca856ca4e3fff0147b06767ccbc59a1b"
+          "sha256": "cba99627b96a6d639a2f6d4f9c2bff1a20269f6f46e0cbc7d986553a7224b9e9"
         }
       ]
+    },
+    {
+      "id": "clean-types",
+      "kind": "command",
+      "command": "npm run typecheck",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "3b971b12ef73d1b88bc51e4bf68ab1ecb8002a31",
+      "sourceFingerprint": "07366424644c6cc807a136cf490559e77445052bd52fa597aa5ff982ad00580b",
+      "cwd": "/workspace/scratch/dx-print-annotations",
+      "context": "先移开四个 workspace 包的 dist 产物，再按托管 Full 的先类型后构建顺序真实执行；没有依赖工作区旧构建。",
+      "startedAt": "2026-12-01T18:42:58Z",
+      "endedAt": "2026-12-01T18:44:15Z",
+      "log": "/workspace/scratch/dx-print-annotations-evidence/clean-types.log",
+      "logSha256": "aab2394698b94e564110a1e73155dad948660f07948047538a4ca45171bbf245"
+    },
+    {
+      "id": "clean-build",
+      "kind": "command",
+      "command": "npm run build --workspaces --if-present",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "3b971b12ef73d1b88bc51e4bf68ab1ecb8002a31",
+      "sourceFingerprint": "07366424644c6cc807a136cf490559e77445052bd52fa597aa5ff982ad00580b",
+      "cwd": "/workspace/scratch/dx-print-annotations",
+      "context": "先移开四个 workspace 包的 dist 产物，再按托管 Full 的先类型后构建顺序真实执行；没有依赖工作区旧构建。",
+      "startedAt": "2026-12-01T18:44:15Z",
+      "endedAt": "2026-12-01T18:44:59Z",
+      "log": "/workspace/scratch/dx-print-annotations-evidence/clean-build.log",
+      "logSha256": "684400cd9aa68fa17f1bbeb96600df404f440dbda8d5c42472cb93c68c1e40c9"
     }
   ]
 }

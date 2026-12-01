@@ -141,7 +141,7 @@ function DevelopmentPrintSheetEditor({basis,parent,path,readonly=false,onClose,o
    if(!live)return;
    for(const image of parent?.layers.images??[]){
     const resource=resources.current.get(image.attachmentId);
-    if(resource?.width!==image.width||resource.height!==image.height)throw Error('保存稿原图尺寸不符，请核对该原件。');
+    if(!resource||resource.width!==image.width||resource.height!==image.height)throw Error('保存稿原图尺寸不符，请核对该原件。');
    }
    const initialLayers=parent?.layers??{areaHeight:defaultPrintPictureHeight,images:ids.map(attachmentId=>{
     const {width,height}=resources.current.get(attachmentId)!;
