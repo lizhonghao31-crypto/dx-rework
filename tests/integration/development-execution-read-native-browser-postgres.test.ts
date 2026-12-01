@@ -425,28 +425,33 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      if(!(node instanceof HTMLIFrameElement)||node.title!=='版单 A4 打印预览'||!node.contentWindow)continue;
      node.contentWindow.print=()=>{
       const paper=node.contentDocument!;
-      const image=paper.querySelector<HTMLImageElement>('.development-paper-pictures img')!;
+      const image=paper.querySelector<HTMLImageElement>('[data-print-picture] img')!;
       const body=paper.body.cloneNode(true) as HTMLBodyElement;
       const canvas=paper.createElement('canvas');
       canvas.width=image.naturalWidth;
       canvas.height=image.naturalHeight;
       canvas.getContext('2d')!.drawImage(image,0,0);
       body.querySelector('img')!.src=canvas.toDataURL();
-      document.body.dataset.originalA4=JSON.stringify({source:image.src,body:body.outerHTML,head:paper.head.innerHTML,
+      document.body.dataset.originalA4=JSON.stringify({source:image.closest<HTMLElement>('[data-print-picture]')?.dataset.printPicture,body:body.outerHTML,head:paper.head.innerHTML,
        fits:[...paper.querySelectorAll('.development-print-page__content')].every(flow=>flow.scrollHeight<=flow.clientHeight+1)});
       node.contentWindow?.dispatchEvent(new Event('afterprint'));
      };
     }});
     observer.observe(document,{childList:true,subtree:true});
    });
+   const requested:string[]=[];
+   page.on('request',request=>requested.push(request.url()));
    await page.goto(base+`/ui/digital-production?development=${own.id}&round=1&developmentDocumentVersion=${sheet.version}`);
    await page.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+   await page.getByRole('dialog',{name:'版单打印标注'}).getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
    await page.waitForFunction(()=>document.body.dataset.originalA4||document.body.textContent?.includes('版单摘要超出原 A4'),{},{timeout:15000});
    const handoff=await page.locator('body').getAttribute('data-original-a4');
    expect(handoff,await page.getByRole('alert').allTextContents()).toBeTruthy();
    const paper=JSON.parse(handoff!) as {source:string;head:string;body:string;fits:boolean};
    expect(paper.fits).toBe(true);
-   expect(paper.source).toContain(`/versions/${sheet.version}/attachments/${sheet.document!.files[0]!.attachmentId}?round=1`);
+   const exactAttachment=sheet.document!.files[0]!.attachmentId;
+   expect(paper.source).toBe(exactAttachment);
+   expect(requested.some(url=>url.endsWith(`/versions/${sheet.version}/attachments/${exactAttachment}?round=1`))).toBe(true);
    // Headless Chromium uses its PDF engine on the exact prepared document.
    // Retain the original iframe's document mode and use its already-decoded pixels.
    const printPage=await graph.newPage();
