@@ -1,98 +1,113 @@
 {
   "version": 1,
-  "base": "a174277c9b7e837b771656ae0d16c904cdceaec1",
-  "sourceFingerprint": "5e893ac85db51ce4c0a4d0c959a98ca190941ff91a4f6a28e423f680d79d280b",
-  "risk": "full",
+  "base": "c6d15759993c4e71a1d328f7a966072e8c112022",
+  "sourceFingerprint": "68d35321ca440185036b7724b3f7081519a73de163e2c6c81130455647ea99fe",
   "rules": [
     {
-      "rule": "精确历史版直接下载原附件",
-      "source": "已批准模块体验02第9–11项及最新开工口径。",
+      "rule": "样衣照片只属于当前选中组合，保留行政实际扫码收件",
+      "source": "已复审批准《达兴全系统办理一致性整改-三批六PR施工方案》版本1 A2/E1。原六张第一批 02 提前并行，不改样衣与投料写入规则。",
       "writes": [
-        "apps/web/src/development-published-document.tsx",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
+        "apps/web/src/sample-workflow-page.tsx",
+        "tests/integration/sample-batch-return-native-browser-postgres.test.ts",
+        "tests/unit/sample-upload-consumer-gates.test.ts",
+        "scripts/ci/full-gate-risk-map.mjs",
+        "scripts/test-suite-plan.mjs",
+        "tests/acceptance/supplychain-settings-browser.ts"
       ],
       "reads": [
-        "apps/api/src/production-platform/development-routes.ts",
-        "apps/api/src/production-platform/development-service.ts"
+        "apps/web/src/sample-catalog.tsx",
+        "apps/web/src/sample-create-page.tsx",
+        "apps/api/src/samples/sample-workflow-service.ts",
+        "tests/integration/sample-batch-return-native-browser-postgres.test.ts",
+        "tests/integration/sample-workflow-postgres.test.ts"
       ],
       "oldTests": [
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
+        "tests/integration/sample-batch-return-native-browser-postgres.test.ts",
+        "tests/integration/sample-workflow-postgres.test.ts"
       ],
-      "initialization": "沿当前原历史、建单、评语、复版与材料目录；全量本地既有结构、无新增迁移。",
-      "dateAndPermission": "保留原签名用户、来源、版本、业务工作台、附件核权及 UTC+8 原记录。",
-      "expectation": "真实下载按原单、轮次与版次读旧图并比较完整字节，当前修订后不回落新图。",
+      "initialization": "真实持有人从原目录发起，复用附件上传、归还批和原行政交接。无业务迁移。",
+      "dateAndPermission": "只在现有角色和持有人范围操作。切换使暂存和晚回失效，已提交用原回执，已成功分项不重办。",
       "checks": [
-        "original-entries-post-auth"
-      ]
+        "signed-chromium-postgres",
+        "unit-consumer-and-plan"
+      ],
+      "expectation": "取消 A 后只用 B 的照片申请 B，原接口据此绑定照片。行政原扫码实收后 B 回库，A 保持原保管。"
     },
     {
-      "rule": "新填单移除实样下拉，保留其他原行为",
-      "source": "已批准模块体验02第9–11项及最新开工口径。",
+      "rule": "投料补齐同一实物的说明及凭证随准确材料版本隔离",
+      "source": "已复审批准《达兴全系统办理一致性整改-三批六PR施工方案》版本1 A2/E1。原六张第一批 02 提前并行，不改样衣与投料写入规则。",
       "writes": [
-        "apps/web/src/development-document-fields.tsx",
-        "tests/integration/auxiliary-catalog-native-browser-postgres.test.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
+        "apps/web/src/production-readiness-panel.tsx",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
+        "scripts/ci/full-gate-risk-map.mjs",
+        "scripts/test-suite-plan.mjs",
+        "tests/acceptance/supplychain-settings-browser.ts"
       ],
       "reads": [
-        "apps/web/src/digital-development-create-form.tsx",
-        "apps/api/src/production-platform/development-document-format.ts"
+        "apps/api/src/production-platform/production-readiness-service.ts",
+        "apps/api/src/production-platform/preparation-material-repository.ts",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts"
       ],
       "oldTests": [
-        "tests/integration/auxiliary-catalog-native-browser-postgres.test.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts"
       ],
-      "initialization": "沿当前原历史、建单、评语、复版与材料目录；全量本地既有结构、无新增迁移。",
-      "dateAndPermission": "保留原签名用户、来源、版本、业务工作台、附件核权及 UTC+8 原记录。",
-      "expectation": "原材料选择第5行的取消和实际保存回读均保留，12乘0.8正确为9.6，当前资料精确绑定、其他工艺附件及旧入口不变。",
+      "initialization": "原已投材料两行、原来源及有效版本，原合格跟单登录后按原表单提交；无业务迁移。",
+      "dateAndPermission": "校验资料轮与投料/交接版本。只清补齐确认子表，旧字段、旧投料事实和附件可见权限不改。",
       "checks": [
-        "original-entries-post-auth"
-      ]
-    },
-    {
-      "rule": "选已用的评语指向原处理入口避免重复送单",
-      "source": "已批准模块体验02第9–11项及最新开工口径。",
-      "writes": [
-        "apps/web/src/development-revision-comment-intent.ts",
-        "apps/web/src/development-revision-fields.tsx",
-        "apps/web/src/digital-development-panel.tsx"
+        "signed-chromium-postgres",
+        "unit-consumer-and-plan"
       ],
-      "reads": [
-        "apps/api/src/production-platform/development-revision-comment-basis.ts",
-        "apps/api/src/production-platform/development-round-service.ts"
-      ],
-      "oldTests": [
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
-      ],
-      "initialization": "沿当前原历史、建单、评语、复版与材料目录；全量本地既有结构、无新增迁移。",
-      "dateAndPermission": "保留原签名用户、来源、版本、业务工作台、附件核权及 UTC+8 原记录。",
-      "expectation": "复用原资料读取提供草稿、时效申请、已发布连接；未使用仍真实发布。两个真实签名身份同时提交只创建一条，后端防重守护不变。",
-      "checks": [
-        "original-entries-post-auth"
-      ]
+      "expectation": "切 A→B→A 后旧说明和凭证无污染；数据库保留正确 B 行、有效凭证和原主表未提交的数量与说明。"
     }
   ],
   "checks": [
     {
-      "id": "original-entries-post-auth",
+      "id": "signed-chromium-postgres",
       "kind": "tests",
-      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=2 development-execution-read-native-browser-postgres development-creation-draft-native-browser-postgres preorder-material-investment-native-browser-postgres auxiliary-catalog-native-browser-postgres fixed-timeline-native-browser-postgres -t \"displays long original filenames|reads an exact original development revision|prints only the adopted original opinion|two signed users racing|prints a complete single landscape A4 board|resumes an unnumbered draft|lets the actual merchandiser enter from My Tasks|converts the original preorder in the wizard|saves the numbered C2 draft with an exact C3 reference|saves the actual chosen craft order as a native draft|keeps the complete .* long sheet|numbers new pure and confirmed orders\"",
+      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=2 tests/integration/sample-batch-return-native-browser-postgres.test.ts tests/integration/sample-workflow-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
       "status": "passed",
       "exitCode": 0,
-      "passed": 15,
+      "passed": 11,
       "failed": 0,
-      "skipped": 77,
-      "testedHead": "e150c0b0c09931d3c439a729fd7206e33a4880ee",
-      "sourceFingerprint": "5e893ac85db51ce4c0a4d0c959a98ca190941ff91a4f6a28e423f680d79d280b",
-      "cwd": "/workspace/scratch/dx-t18-20",
-      "context": "使用与实际发布基线合版逐文件指纹一致的候选，真实 Chromium/原会话、隔离 PostgreSQL、Node 22 及两工作线程。已重验旧基础资料保存死锁场景。",
-      "startedAt": "2026-12-01T17:24:55Z",
-      "endedAt": "2026-12-01T17:28:02Z",
-      "log": "/workspace/scratch/dx-t18-20-evidence/after-auth.log",
-      "logSha256": "90bef3d10f525b8a0ac435929483db57ee2b88d17c96759acc681bf5440ff5d7",
+      "skipped": 0,
+      "testedHead": "c6d15759993c4e71a1d328f7a966072e8c112022",
+      "sourceFingerprint": "68d35321ca440185036b7724b3f7081519a73de163e2c6c81130455647ea99fe",
+      "cwd": "/workspace/scratch/dx-consistency-02-forms",
+      "context": "本工作区候选实际运行，定向套件使用签名真实应用角色、Chromium 及隔离 PostgreSQL；OSS 外部写仅用本地签名测试接收器。",
+      "startedAt": "2026-12-01T19:18:30.120000+00:00",
+      "endedAt": "2026-12-01T19:20:33.027049+00:00",
+      "log": "/workspace/scratch/dx-consistency-02-combined.json",
+      "logSha256": "025a2f0ed702961981dfc6c31aea82112edf78dc7c8f8643c13a290e951aa4bb",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "66824ba57903f7cf7dc9c1d96ca0c182fa582668fb7521492a39ac38f4d72f0d"
+          "sha256": "025a2f0ed702961981dfc6c31aea82112edf78dc7c8f8643c13a290e951aa4bb"
+        }
+      ]
+    },
+    {
+      "id": "unit-consumer-and-plan",
+      "kind": "tests",
+      "command": "vitest run tests/unit/full-gate-risk-map.test.ts tests/unit/sample-upload-consumer-gates.test.ts --maxWorkers=1",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 145,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "c6d15759993c4e71a1d328f7a966072e8c112022",
+      "sourceFingerprint": "68d35321ca440185036b7724b3f7081519a73de163e2c6c81130455647ea99fe",
+      "cwd": "/workspace/scratch/dx-consistency-02-forms",
+      "context": "本工作区候选实际运行，定向套件使用签名真实应用角色、Chromium 及隔离 PostgreSQL；OSS 外部写仅用本地签名测试接收器。",
+      "startedAt": "2026-12-01T19:19:00.291000+00:00",
+      "endedAt": "2026-12-01T19:19:02.416958+00:00",
+      "log": "/workspace/scratch/dx-consistency-02-unit.json",
+      "logSha256": "5402913e5839afaef6e37bfc3e14ec2dc0cc78f0fd7ec9171de6ef31b325c867",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "5402913e5839afaef6e37bfc3e14ec2dc0cc78f0fd7ec9171de6ef31b325c867"
         }
       ]
     }
