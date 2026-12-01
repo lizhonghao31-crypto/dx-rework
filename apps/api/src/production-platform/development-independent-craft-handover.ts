@@ -24,10 +24,10 @@ export async function independentCraftTask(db:Pick<PoolClient,'query'>,sourceId:
   WHERE t.task_id=$1 AND r.source_id=$2 LIMIT 1`,[taskId,sourceId])).rows[0]??null;
 }
 
-export async function independentCraftCompletionBasis(db:PoolClient,work:ExactIndependentCraft){
- const quote=(await db.query<AssembledQuotation>('SELECT * FROM digital_quotation_documents WHERE quote_id=$1 AND source_id=$2 FOR UPDATE',[work.quote_id,work.source_id])).rows[0];
+export async function independentCraftCompletionBasis(db:PoolClient,work:ExactIndependentCraft,lock=true){
+ const quote=(await db.query<AssembledQuotation>(`SELECT * FROM digital_quotation_documents WHERE quote_id=$1 AND source_id=$2${lock?' FOR UPDATE':''}`,[work.quote_id,work.source_id])).rows[0];
  if(!quote)return null;
- return (await approvedSecondaryCraftRows(db,quote,true)).confirmed.get(work.quote_row_id)??null;
+ return (await approvedSecondaryCraftRows(db,quote,lock)).confirmed.get(work.quote_row_id)??null;
 }
 
 export async function independentCraftReviewSample(db:PoolClient,work:ExactIndependentCraft){

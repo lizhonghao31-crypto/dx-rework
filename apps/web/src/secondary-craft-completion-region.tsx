@@ -20,8 +20,8 @@ export function SecondaryCraftCompletionRegion({sourceId,round,stepId,taskId,can
   {controller.writeError&&<p role="alert">{controller.writeError}</p>}
   {controller.uncertainWrite&&<Button label="读取本次办理状态" onClick={()=>void controller.recheck()}/>}
   {canShowAction&&task.canExecute&&task.state==='ready'&&<>
-   {completionPriceBlocked&&<p>本道尚未有可采用的批准价，可以先上传回样，暂不能报完工。 {onRecheckPrice&&
-    <Button label="重新核对批准价" isDisabled={compositionReadPending} onClick={onRecheckPrice}/>}</p>}
+   {(completionPriceBlocked||snapshot.craftCompletionBlocks?.some(block=>block.taskId===task.taskId))&&onRecheckPrice&&
+    <Button label="重新核对批准价" isDisabled={compositionReadPending} onClick={()=>{onRecheckPrice();void controller.recheck();}}/>}
    <DevelopmentExecutionBody sourceId={sourceId} taskId={task.taskId} taskOnly craftOnly completionPriceBlocked={completionPriceBlocked||compositionReadPending} controller={controller}/>
   </>}
  </>;

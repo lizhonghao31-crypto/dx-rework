@@ -56,7 +56,7 @@ export async function pendingNativeCraftContinuation(db:Pick<PoolClient,'query'>
 
 /** Ordinary newly adopted craft is priced by its exact native step. An old
  * combined/manual route is not retrofitted from a name or a quote task. */
-export async function nativeCraftWorkApproval(db:PoolClient,sourceId:string,taskId:string,round:number){
+export async function nativeCraftWorkApproval(db:PoolClient,sourceId:string,taskId:string,round:number,lock=true){
  if(!await boardRevisionAvailable(db))return {managed:false,approval:null};
  const original=await developmentDocumentRow(db,sourceId,round);
  if(original?.document?.quotationMode!=='automatic_v1')return {managed:false,approval:null};
@@ -64,9 +64,9 @@ export async function nativeCraftWorkApproval(db:PoolClient,sourceId:string,task
  if(position?.phase!=='work'||!position.step_id)return {managed:false,approval:null};
  const step=await originalDevelopmentCraftStep(db,sourceId,taskId,position.step_id);
  if(!step||step.round_number!==round)return {managed:true,approval:null};
- const quote=(await db.query<AssembledQuotation>('SELECT * FROM digital_quotation_documents WHERE source_id=$1 FOR UPDATE',[sourceId])).rows[0];
+ const quote=(await db.query<AssembledQuotation>(`SELECT * FROM digital_quotation_documents WHERE source_id=$1${lock?' FOR UPDATE':''}`,[sourceId])).rows[0];
  const row=quote?await nativeCraftQuotationRow(db,sourceId,quote,step):null;
- const approval=quote&&row?(await approvedSecondaryCraftRows(db,quote,true)).confirmed.get(row)??null:null;
+ const approval=quote&&row?(await approvedSecondaryCraftRows(db,quote,lock)).confirmed.get(row)??null:null;
  return {managed:true,approval};
 }
 
