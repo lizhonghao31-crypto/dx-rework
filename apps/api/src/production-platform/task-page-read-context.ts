@@ -1,3 +1,4 @@
+import {craftDisplayKinds,visibleDevelopmentCraftSteps,type OriginalCraftStep} from './development-board-craft-continuity.js';
 import type {PoolClient} from 'pg';
 import type {TrustedActorContext} from '../tools/repositories.js';
 import {developmentNativeReadySql,developmentReadyCorrectionSql,developmentResponsibilityProofSql} from './development-responsibility-window.js';
@@ -39,7 +40,7 @@ function group<T>(rows:readonly T[],key:(row:T)=>string){
 export async function readTaskPageFacts(db:PoolClient,actor:TrustedActorContext,taskIds:readonly string[]){
  const authorization=await readTaskAccessForPage(db,actor,taskIds);
  const ids=[...authorization].filter(([,capabilities])=>capabilities.technical).map(([id])=>id);
- if(!ids.length)return {authorization,tasks:new Map(),deadlines:new Map(),conditions:new Map<string,TaskCondition[]>(),predecessors:new Map<string,TaskPredecessor[]>(),priorities:new Map<string,string>(),positions:new Map<string,FixedTaskPosition>()};
+ if(!ids.length)return {authorization,tasks:new Map(),deadlines:new Map(),conditions:new Map<string,TaskCondition[]>(),predecessors:new Map<string,TaskPredecessor[]>(),priorities:new Map<string,string>(),positions:new Map<string,FixedTaskPosition>(),craftSteps:new Map<string,OriginalCraftStep>()};
  const tasks=byTask((await db.query(`${taskWithParentsSql} WHERE t.task_id=ANY($1::uuid[])`,[ids])).rows);
  const deadlines=byTask((await db.query(`SELECT DISTINCT ON(r.task_id) r.task_id,${effectiveTaskDeadlineSql}
   WHERE r.task_id=ANY($1::uuid[]) ORDER BY r.task_id,r.revision_id DESC`,[ids])).rows);
@@ -54,7 +55,9 @@ export async function readTaskPageFacts(db:PoolClient,actor:TrustedActorContext,
   WHERE task_id=ANY($1::uuid[]) AND event_kind='priority_changed' ORDER BY task_id,recorded_at DESC,event_id DESC`,[ids])).rows;
  const positions=await new FixedTimelineAdoptionRepository(db).available()?byTask((await db.query<FixedTaskPosition&{task_id:string}>(`SELECT task_id,adoption_id,route_ref,route_version,route_position,step_id,phase
   FROM digital_timeline_task_positions WHERE task_id=ANY($1::uuid[])`,[ids])).rows):new Map<string,FixedTaskPosition>();
- return {authorization,tasks,deadlines,positions,conditions:group(conditions,row=>row.task_id),predecessors:group(predecessors,row=>row.downstream_task_id),priorities:new Map(priorityRows.map(row=>[row.task_id,row.priority]))};
+ const craftSteps=await visibleDevelopmentCraftSteps(db,[...tasks.values()]
+  .filter(task=>task.source_id&&craftDisplayKinds.includes(task.task_kind)).map(task=>task.task_id));
+ return {authorization,tasks,deadlines,positions,craftSteps,conditions:group(conditions,row=>row.task_id),predecessors:group(predecessors,row=>row.downstream_task_id),priorities:new Map(priorityRows.map(row=>[row.task_id,row.priority]))};
 }
 
 export async function readTaskPageHistory(db:PoolClient,ids:readonly string[]){

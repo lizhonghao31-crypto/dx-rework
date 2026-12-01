@@ -44,7 +44,7 @@ export async function readCraftHandling(db:PoolClient,actor:TrustedActorContext,
  const {rows}=await db.query<{fact_id:string;work_task_id:string;step_id:string;kind:string;photo_ids:string[];
   review_task_id:string|null;review_state:string|null;receipt_task_id:string|null;recipient_name:string|null;handover_id:string|null;recorded_at:Date;received:boolean;returned:boolean;
   rework_started:boolean;craft_label:string|null;live_attempt:boolean;restore_id:string|null;restore_version:number|null}>(`SELECT DISTINCT ON (p.step_id)
-   f.fact_id,f.task_id AS work_task_id,p.step_id,w.node_key AS kind,
+   f.fact_id,f.task_id AS work_task_id,p.step_id,c.craft_kind AS kind,
    coalesce(f.payload->'attachmentIds','[]'::jsonb) AS photo_ids,review.task_id AS review_task_id,review.state AS review_state,
    handed.task_id AS receipt_task_id,CASE WHEN handed.task_id IS NULL THEN review_person.display_name ELSE clerk_person.display_name END AS recipient_name,
    handed.fact_id AS handover_id,coalesce(received.recorded_at,handed.recorded_at,f.recorded_at) AS recorded_at,
@@ -88,7 +88,7 @@ export async function readCraftHandling(db:PoolClient,actor:TrustedActorContext,
   const workOwner=Boolean(maker&&work?.assigneeId===actor.actorId);
   if(!(root||ownerCanEdit||reviewOwner||clerkOwner||workOwner))return [];
   const state=row.received?'received':returned?'returned':active?'handover':reviewState?'review':'recorded';
-  return [{stepId:row.step_id,sampleFactId:row.fact_id,label:row.craft_label??(row.kind==='development_embroidery'?'绣花':'印花'),
+  return [{stepId:row.step_id,sampleFactId:row.fact_id,label:row.kind==='printing'?'印花':row.kind==='embroidery'?'绣花':row.craft_label??'特殊工艺',
    workTaskId:row.work_task_id,reviewTaskId:row.review_task_id,handoverFactId:row.handover_id,receiptTaskId:row.receipt_task_id,
    state,occurredAt:row.recorded_at.toISOString(),recipientName:row.recipient_name,
    photoIds:row.photo_ids,canConfirm:reviewOwner&&reviewState,canReturn:reviewOwner&&(reviewState||active),

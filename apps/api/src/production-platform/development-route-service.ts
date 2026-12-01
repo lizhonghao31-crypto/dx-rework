@@ -1,3 +1,4 @@
+import {boardOnlyContinuity,originalBoardReplaced} from './development-board-craft-continuity.js';
 import {afterIndependentCraftReview,afterIndependentCraftWork,independentCraftCompletionBasis,independentCraftReviewSample,independentCraftTask,type ExactIndependentCraft} from './development-independent-craft-handover.js';
 import {afterReceiptOnly,assertActualCraftClerk,nativeCraftReviewHandover,nativeCraftWorkApproval,originalCraftReview,pendingNativeCraftContinuation} from './development-native-craft-handover.js';
 import {craftHandoverForSample} from './development-craft-handover-repository.js';
@@ -103,7 +104,7 @@ export class DevelopmentRouteService {
    const position=fixed?await fixedTaskPosition(db,taskId):null;
    const index=position?Number(position.route_position):route.indexOf(task.task_kind==='development_material_recheck'?'development_materials':task.task_kind);
    if(index<0||index===route.length-1)return null;
-   let nextKind=route[index+1]!,requireActualReceipt=false;
+   let nextPosition=index+1,nextKind=route[nextPosition]!,requireActualReceipt=false;
    // Only an adopted, positioned craft can have a per-sample receipt. A saved
    // legacy route still advances through its original transfer/receipt rules.
    const review=task.task_kind==='development_craft_confirmation'&&position?.step_id?await originalCraftReview(db,sourceId,taskId):null;
@@ -116,10 +117,24 @@ export class DevelopmentRouteService {
    }else if(receiptTaskId)fail('该笔实收不能放行其它工序');
    // Only bypass the transfer when sewing is the saved successor. Revisions may inherit sewing.
    if(task.task_kind==='development_craft_confirmation'&&nextKind==='development_sewing_transfer'&&route[index+2]==='development_sewing'){
-     const existing=(await db.query("SELECT 1 FROM digital_production_task_access a JOIN digital_production_tasks t USING(task_id) WHERE a.source_id=$1 AND t.route_version=$2 AND a.task_kind='development_sewing_transfer'",[sourceId,task.route_version])).rowCount;
+     const existing=fixed?(await db.query(`SELECT 1 FROM digital_timeline_task_positions p JOIN digital_production_task_access a USING(task_id)
+       WHERE a.source_id=$1 AND p.route_ref=$2 AND p.route_version=$3 AND p.route_position=$4`,
+       [sourceId,task.route_instance_id,task.route_version,nextPosition])).rowCount:
+       (await db.query("SELECT 1 FROM digital_production_task_access a JOIN digital_production_tasks t USING(task_id) WHERE a.source_id=$1 AND t.route_version=$2 AND a.task_kind='development_sewing_transfer'",[sourceId,task.route_version])).rowCount;
      if(!existing){
-       nextKind='development_sewing';requireActualReceipt=true;
+       nextPosition=index+2;nextKind='development_sewing';requireActualReceipt=true;
      }
+   }
+   if(review){
+     // A recorded old receipt may finish that handoff, but it cannot restart a
+     // replaced board or certify any operation belonging to its new round.
+     if(nextKind!=='development_craft_dispatch'&&await originalBoardReplaced(db,sourceId,task.route_version))return null;
+     const existing=(await db.query<{task_id:string;state:string}>(`SELECT t.task_id,t.state FROM digital_timeline_task_positions p
+      JOIN digital_production_tasks t USING(task_id) JOIN digital_production_task_access a USING(task_id)
+      WHERE a.source_id=$1 AND p.route_ref=$2 AND p.route_version=$3 AND p.route_position=$4 LIMIT 2`,
+      [sourceId,task.route_instance_id,task.route_version,nextPosition])).rows;
+     if(existing.length>1)return fail('原工艺后继位置存在多个任务，请重新核对');
+     if(existing.length)return ['completed','cancelled'].includes(existing[0]!.state)?null:{taskId:existing[0]!.task_id};
    }
    if(task.task_kind==='development_craft_confirmation'&&nextKind==='development_sewing')requireActualReceipt=true;
    if(requireActualReceipt){
@@ -128,7 +143,7 @@ export class DevelopmentRouteService {
    // A verified replacement is a separate task route. Keep the original position
    // and record the actual replacement witness without forging a completed old task.
    const next=await this.startRound(db,actor,sourceId,nextKind,task.route_instance_id,task.route_version,replacement?.authorizingTaskId??receiptTaskId??taskId,
-    replacement?undefined:taskId,nextAssigneeId,requireActualReceipt,fixed?index+1:undefined);
+    replacement?undefined:taskId,nextAssigneeId,requireActualReceipt,fixed?nextPosition:undefined);
    if(requireActualReceipt)await new DigitalProductionTaskService(this.database).recordSystemRouteWithClient(db,actor,next.taskId,replacement?.reviewTaskId??taskId);
    if(replacement)await db.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state)
     VALUES($1,$2,$3,'development_craft_replacement_continued','digital_development',$4,$5)`,[randomUUID(),actor.requestId,actor.actorId,sourceId,
@@ -138,7 +153,8 @@ export class DevelopmentRouteService {
  async continueNativeCraftAfterReplacement(db:PoolClient,actor:TrustedActorContext,work:ExactIndependentCraft,sampleFactId:string,taskId:string,received:boolean){
    if(!work.continuation_review_task_id)return;
    const document=await developmentDocumentRow(db,work.source_id);
-   if(document?.status!=='published'||(document.round_number??1)!==work.document_round)return;
+   if(document?.status!=='published'||(document.round_number??1)!==work.document_round&&
+     !await boardOnlyContinuity(db,work.source_id,work.document_round,document.round_number??1))return;
    const original=await pendingNativeCraftContinuation(db,work.source_id,work.continuation_review_task_id,work.step_id,work.document_round);
    if(!original||afterReceiptOnly(original.nextKind)!==received)return;
    const handover=await craftHandoverForSample(db,work.source_id,sampleFactId);

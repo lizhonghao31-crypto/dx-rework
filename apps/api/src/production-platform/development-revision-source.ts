@@ -21,7 +21,7 @@ export async function inheritedDevelopmentFile(db:DB,sourceId:string,attachmentI
   WHERE f.source_id=$1 AND f.attachment_id=$2 AND a.entity_type='digital_development' AND a.entity_id=f.original_source_id::text`,[sourceId,attachmentId])).rowCount);
 }
 /** Caller has validated the source scope, current revision and files inside the lifecycle transaction. */
-export async function createIndependentDevelopmentRevision(db:PoolClient,actor:TrustedActorContext,parentId:string,input:DevelopmentRevision,clock:BusinessClock=new ContextBusinessClock(),directPublication=false,boardOnly=false){
+export async function createIndependentDevelopmentRevision(db:PoolClient,actor:TrustedActorContext,parentId:string,input:DevelopmentRevision,clock:BusinessClock=new ContextBusinessClock(),directPublication=false,boardOnly=false,boardBasisVersion?:number){
  if(input.origin==='内部发现')throw new Error('Internal correction must keep its existing route');
  const parent=(await db.query('SELECT * FROM digital_production_sources WHERE source_id=$1 FOR UPDATE',[parentId])).rows[0];
  const prior=await developmentRevisionSource(db,parentId),rootId=prior?.rootSourceId??parentId;
@@ -41,7 +41,7 @@ export async function createIndependentDevelopmentRevision(db:PoolClient,actor:T
  const eventId=randomUUID();
  await db.query("INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state) VALUES($1,$2,$3,$4,'digital_production',$5,$6)",
   [eventId,actor.requestId,actor.actorId,reserved?'digital_source_draft_reserved':'digital_source_created',sourceId,
-   JSON.stringify({parentId,rootId,revisionNumber:number,origin:input.origin})]);
+   JSON.stringify({parentId,rootId,revisionNumber:number,origin:input.origin,...(boardBasisVersion===undefined?{}:{boardBasisVersion})})]);
  await registerAcceptanceCreated(db,{kind:'source',id:sourceId},actor.actorId,eventId);
  const document=structuredClone(input.document),time=await clock.read({kind:'source',id:sourceId});
  // Copy only specifications and referenced design files. Actual work, arrivals, shipping and PO counts stay on the original.

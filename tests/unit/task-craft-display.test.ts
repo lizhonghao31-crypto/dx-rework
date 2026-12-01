@@ -18,3 +18,12 @@ it('only the immutable matching step can resolve missing kind metadata, and mult
  expect(taskCraftDisplay('development_printing','印花',{basis:['craft-step:step-A','craft-step:step-B','craft-kind:special']},{name:'不应选择'})).toEqual({label:'工艺（实例待核）'});
  expect(taskCraftDisplay('development_printing','印花',{basis:['craft-step:step-B']})).toMatchObject({label:'工艺（类别待核）'});
 });
+
+it('uses the authorized task position even when SLA metadata is absent or still names another attempt',()=>{
+ const embroidery={kind:'embroidery',name:null,sequence:2,count:3};
+ expect(taskCraftDisplay('development_craft_clerk_receipt','文员收件',null,embroidery,'actual-embroidery'))
+  .toMatchObject({label:'绣花回样实收（工艺2）',stepRef:'actual-embroidery',craftKind:'embroidery'});
+ expect(taskCraftDisplay('development_printing','印花',basis('printing','old-print'),
+  {kind:'special',name:'冻结烫钻',sequence:3,count:3},'actual-stones'))
+  .toMatchObject({label:'冻结烫钻（工艺3）',stepRef:'actual-stones',craftKind:'special'});
+});

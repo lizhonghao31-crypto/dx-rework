@@ -1,3 +1,4 @@
+import {continuingNativeCraftTasks,craftDisplayKinds,visibleDevelopmentCraftSteps} from './development-board-craft-continuity.js';
 import {activeIndependentCraftTasks,prepareIndependentCraftPosition,type CraftAttemptPosition} from './development-independent-craft-tasks.js';
 import type {QualityDirectoryItem,QualityDirectoryQuery,WarehouseNativeTaskQuery} from '@dx-rework/contracts/production-readiness';
 import {qualityCenterFactoryDirectory} from './quality-center-factory-directory.js';
@@ -897,10 +898,12 @@ export class DigitalProductionTaskService {
     const factoryQc=task.task_kind==='factory_production_qc'&&task.production_order_id?await factoryProductionFacts(db,task.production_order_id):null;
     const observed=await new ContextBusinessClock(this.database,db === this.database ? undefined : db as PoolClient).read(resource);
     const stepRef=taskCraftDisplay(task.task_kind,currentPolicy.label as string,effective?.sla_basis).stepRef;
-    const frozenStep=stepRef?(await db.query(`SELECT to_jsonb(step)->'special_craft'->'definition'->>'name' AS name,step.sequence,step.craft_kind AS kind,
+    const positioned=prepared?prepared.craftSteps.get(id):task.source_id&&craftDisplayKinds.includes(task.task_kind)
+     ?(await visibleDevelopmentCraftSteps(db,[id])).get(id):null;
+    const frozenStep=!positioned&&stepRef?(await db.query(`SELECT to_jsonb(step)->'special_craft'->'definition'->>'name' AS name,step.sequence,step.craft_kind AS kind,
       (SELECT count(*)::int FROM digital_timeline_craft_steps own WHERE own.route_ref=step.route_ref) AS count
       FROM digital_timeline_craft_steps step WHERE step.step_id=$1 AND (step.source_id=$2 AND step.round_number=$3 AND step.route_ref=$4 OR step.production_order_id=$5)`,[stepRef,task.source_id,task.route_version,task.route_instance_id,task.production_order_id])).rows[0]:null;
-    const craftDisplay=taskCraftDisplay(task.task_kind,currentPolicy.label as string,effective?.sla_basis,frozenStep);
+    const craftDisplay=taskCraftDisplay(task.task_kind,currentPolicy.label as string,effective?.sla_basis,positioned??frozenStep,positioned?.step_id);
     let planBinding:FixedTaskWorkBinding|undefined;
     const plannedTargets=await fixedTaskTargets(db,{taskId:id,resource,round:task.route_version,routeRef:task.route_instance_id,kind:task.task_kind},binding=>{planBinding=binding;},prepared?{position:prepared.positions.get(id)??null}:undefined);
     const currentPlanTargets=await currentTaskPlanTargets(db,{taskId:id,kind:task.task_kind,routeRef:task.route_instance_id,stepRef:craftDisplay.stepRef??null,resource,round:task.route_version,state:task.state,retired},observed,planBinding);
@@ -966,10 +969,11 @@ export class DigitalProductionTaskService {
     const rows=(await client.query("SELECT t.task_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.production_order_id=$1 AND a.task_kind IN ('bulk_pattern','warehouse_preshrink','bulk_cutting','bulk_cutting_external') AND t.state IN ('pending','ready','blocked') FOR UPDATE OF t",[orderId])).rows;
     for(const row of rows){await client.query("UPDATE digital_production_tasks SET state='cancelled',blocked_reason='批准或技术要求已变更，保留原办理记录',terminal_recorded_at=CURRENT_TIMESTAMP WHERE task_id=$1",[row.task_id]);await this.event(client,actor,row.task_id,{kind:"order",id:orderId},"cancelled",businessNow().toISOString(),"现场登记",{reason:"bulk_requirements_changed"});}
   }
-  async supersedeSourceTasksWithClient(client:PoolClient,actor:TrustedActorContext,sourceId:string,throughRound:number,authorizingTaskId?:string){
+  async supersedeSourceTasksWithClient(client:PoolClient,actor:TrustedActorContext,sourceId:string,throughRound:number,authorizingTaskId?:string,boardOnly=false){
     if(authorizingTaskId){const origin=await this.task(client,authorizingTaskId);if(origin.source_id!==sourceId)digitalForbidden();await new DigitalProductionAccessPolicy(client).assert(actor,"task",authorizingTaskId,"execute");}
     else await new DigitalProductionAccessPolicy(client).assert(actor,"source",sourceId,"technical");
     const independent=await activeIndependentCraftTasks(client,sourceId,throughRound);
+    if(boardOnly)for(const row of await continuingNativeCraftTasks(client,sourceId,throughRound))independent.add(row.task_id);
     const pending=(await client.query("SELECT t.task_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1 AND t.route_version<=$2 AND t.state IN ('pending','ready','blocked') FOR UPDATE OF t",[sourceId,throughRound])).rows;
     for(const row of pending){if(independent.has(row.task_id))continue;await client.query("UPDATE digital_production_tasks SET state='cancelled',blocked_reason='已由新修改轮次接续，保留原记录' WHERE task_id=$1",[row.task_id]);await this.event(client,actor,row.task_id,{kind:"source",id:sourceId},"cancelled",businessNow().toISOString(),"现场登记",{reason:"new_development_round"});}
   }

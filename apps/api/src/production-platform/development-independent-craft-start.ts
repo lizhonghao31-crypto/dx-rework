@@ -1,3 +1,4 @@
+import {craftDocumentForCommand,originalDevelopmentCraftStep} from './development-board-craft-continuity.js';
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import type {TrustedActorContext} from '../tools/repositories.js';
@@ -14,7 +15,7 @@ import {craftHandoverForSample} from './development-craft-handover-repository.js
 import {boardRevisionAvailable} from './development-board-revision-route.js';
 import {restoreOriginalCraftPrice} from './secondary-craft-rework-basis.js';
 import {notifyDevelopmentCraftRequote} from './special-craft-quotation-todos.js';
-import {pendingNativeCraftContinuation} from './development-native-craft-handover.js';
+import {nativeCraftQuotationRow,pendingNativeCraftContinuation} from './development-native-craft-handover.js';
 
 const conflict=(message:string):never=>{throw new ApplicationError('DEVELOPMENT_CRAFT_REWORK_CONFLICT',message,409);};
 
@@ -25,15 +26,17 @@ export async function startIndependentCraftRework(db:PoolClient,database:Pool,ac
  if(!isRootActor(actor)&&(!actor.actorRoles.includes('sample_designer')||!await policy.lockActiveRole(actor.actorId,'sample_designer')))return digitalForbidden();
  if(!await boardRevisionAvailable(db))return conflict('独立工艺重做尚未启用');
  const source=(await db.query<{created_by:string}>('SELECT created_by FROM digital_production_sources WHERE source_id=$1 FOR UPDATE',[sourceId])).rows[0];
- const document=await developmentDocumentRow(db,sourceId);
- if(!source||document?.status!=='published'||document.version!==input.expectedDocumentVersion) return conflict('开发资料版已更新，请重新核对本道回样');
- const original=(await db.query<{fact_id:string;route_version:number;assignee_id:string|null;craft_kind:string;special_craft_id:string|null;special_craft_version:number|null;task_id:string;route_instance_id:string;previous_rework:string|null}>(`SELECT f.fact_id,f.route_version,access.assignee_id,s.craft_kind,s.special_craft_id,s.special_craft_version,t.task_id,t.route_instance_id,f.payload->>'reworkId' AS previous_rework
+ const current=await developmentDocumentRow(db,sourceId);
+ if(!source||current?.status!=='published')return conflict('开发资料版已更新，请重新核对本道回样');
+ const original=(await db.query<{fact_id:string;assignee_id:string|null;craft_kind:string;task_id:string;route_instance_id:string;previous_rework:string|null}>(`SELECT f.fact_id,access.assignee_id,s.craft_kind,t.task_id,t.route_instance_id,f.payload->>'reworkId' AS previous_rework
   FROM digital_development_route_facts f JOIN digital_production_tasks t ON t.task_id=f.task_id AND t.state='completed'
   JOIN digital_production_task_access access ON access.task_id=t.task_id AND access.source_id=f.source_id
   JOIN digital_timeline_task_positions p ON p.task_id=t.task_id AND p.phase='work' AND p.step_id=$2
   JOIN digital_timeline_craft_steps s ON s.source_id=f.source_id AND s.step_id=p.step_id
   WHERE f.source_id=$1 AND f.kind='工艺完成' ORDER BY f.sequence DESC LIMIT 1`,[sourceId,input.stepId])).rows[0];
  if(!original||original.fact_id!==input.sampleFactId) return conflict('原回样已更新或本道没有可核对的实际回样');
+ const document=await craftDocumentForCommand(db,sourceId,original.task_id,input.stepId,input.expectedDocumentVersion,current);
+ if(!document)return conflict('开发资料版已更新，请重新核对本道回样');
  const review=(await db.query<{task_id:string;state:string}>(`SELECT t.task_id,t.state FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id)
   JOIN digital_timeline_task_positions p ON p.task_id=t.task_id AND p.phase='confirmation' AND p.step_id=$2
   WHERE a.source_id=$1 AND t.route_instance_id=$3 AND t.state<>'cancelled' AND a.task_kind='development_craft_confirmation' LIMIT 2`,[sourceId,input.stepId,original.route_instance_id])).rows;
@@ -54,11 +57,8 @@ export async function startIndependentCraftRework(db:PoolClient,database:Pool,ac
  if(history.duplicate||history.active_id&&(input.action!=='return'||original.previous_rework!==history.active_id))return conflict('本道回样已有重做，请打开原办理记录');
  const quote=(await db.query<AssembledQuotation>('SELECT * FROM digital_quotation_documents WHERE source_id=$1 FOR UPDATE',[sourceId])).rows[0];
  if(!quote?.assembly)return conflict('本道没有可核对的原批准报价');
- const craftKey=original.craft_kind==='special'&&original.special_craft_id?`craft:special:${original.special_craft_id}`:`craft:${original.craft_kind}`;
- const scope=Object.entries(quote.assembly.rows).filter(([,ref])=>ref.kind==='craft'&&ref.stage==='development'&&ref.sourceRef===craftKey&&
-  (!ref.craftRef?.stepId||ref.craftRef.stepId===input.stepId)&&
-  (original.craft_kind!=='special'||ref.craftRef?.libraryId===original.special_craft_id&&ref.craftRef?.libraryVersion===original.special_craft_version));
- const selected=scope.length===1?scope[0]![0]:null;
+ const step=await originalDevelopmentCraftStep(db,sourceId,original.task_id,input.stepId);
+ const selected=step?await nativeCraftQuotationRow(db,sourceId,quote,step):null;
  const basis=selected?(await approvedSecondaryCraftRows(db,quote,true)).confirmed.get(selected):undefined;
  if(!selected||!basis)return conflict('本道没有仍适用的原批准，须在原报价入口核对');
  const worker=original.assignee_id&&await policy.lockActiveRole(original.assignee_id,'pattern_room_worker')?original.assignee_id:null;
