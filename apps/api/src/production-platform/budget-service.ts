@@ -10,7 +10,7 @@ import { isRootActor } from "../access/business-authority.js";
 import { ApplicationError } from "../platform/errors.js";
 import type { TrustedActorContext } from "../tools/repositories.js";
 import { DigitalProductionAccessPolicy, digitalForbidden, digitalNotFound } from "./access-policy.js";
-import {assertBudgetCraftBasis,budgetCraftBasisIsCurrent,readBudgetIeAdoption,readBudgetQuoteComparison,readLinkedIeBudgetCorrection} from './quotation-budget-basis.js';
+import {assertBudgetCraftBasis,budgetCraftBasisIsCurrent,frozenBudgetSourcingCraftIssue,readBudgetIeAdoption,readBudgetQuoteComparison,readLinkedIeBudgetCorrection} from './quotation-budget-basis.js';
 import {quotationExact} from '@dx-rework/contracts/digital-quotation';
 import {BudgetWashingFeeService} from './budget-washing-fees.js';
 import {DigitalProductionIdentityService} from './identity-service.js';
@@ -84,6 +84,9 @@ export class DigitalBudgetService {
     const liveEditor=comparison.workbenchBasis===undefined||order.canPublish
       ||order.created_by===actor.actorId&&actor.actorRoles.includes("sample_designer")
         &&await new DigitalProductionAccessPolicy(db).activeRole(actor.actorId,"sample_designer");
+    const sourcingEligible=current&&!linked&&row?.status==='published'&&active&&order.canPublish&&['legacy','within_limit'].includes(comparison.state)
+      &&(!ie?.required||Boolean(ie.basis)&&!ieMismatch&&Boolean(row.document.outsourcingUnitPrice));
+    const sourcingBlockedReason=sourcingEligible&&ie?.basis?await frozenBudgetSourcingCraftIssue(db,orderId,comparison.policy):null;
     return { metadata:await documentMetadata(db,row), versions:(await db.query("SELECT version FROM digital_budget_versions WHERE production_order_id=$1 ORDER BY version DESC",[orderId])).rows.map(item=>item.version), productionOrderId: orderId, version: row?.version ?? 0, status: row?.status ?? "draft", document,
       totals: document ? calculateBudget(document) : null, canEdit: order.canEdit && liveEditor && (!linked||canReviseLinked) && row?.status !== "published" && current && hasDraft && writableBasis && (Boolean(row) || this.creationEnabled),
       canPublish: order.canPublish && (!linked||canReviseLinked) && row?.status !== "published" && current && hasDraft && writableBasis && (!ie?.required||Boolean(ie.basis)&&!ieMismatch) && (Boolean(row) || this.creationEnabled),
@@ -92,9 +95,8 @@ export class DigitalBudgetService {
         {linkedIeCorrection:{sourcingCaseId:correction.case_id,budgetVersion:row.version,orderVersion:order.version}}:{}),
       comparison,canAdoptQuotation:current&&craftBasis&&this.creationEnabled&&order.canPublish&&(!linked||canReviseLinked)&&comparison.policy==='quote_v1'&&
         (comparison.state==='review_required'||ieMismatch&&row?.status==='draft')&&active,
-      canSubmitSourcing: !linked && row?.status === "published" && ['legacy','within_limit'].includes(comparison.state) &&
-        (!ie?.required||Boolean(ie.basis)&&!ieMismatch&&Boolean(row.document.outsourcingUnitPrice)) &&
-        (isRootActor(actor) || actor.actorRoles.includes("order_merchandiser") && order.primary_merchandiser_id === actor.actorId),
+      canSubmitSourcing:sourcingEligible&&!sourcingBlockedReason,
+      ...(sourcingBlockedReason?{sourcingBlockedReason}:{}),
       sourcingCaseId: linked?.child_id ?? null, publishedAt: row?.published_at ? new Date(row.published_at).toISOString() : null,
       designerName: order.designer_name, merchandiserName: order.merchandiser_name ?? null };
   }

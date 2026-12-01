@@ -165,6 +165,7 @@ export function DigitalBudgetPanel({ order, onClose, initialVersion:requestedVer
     {comparison?.pendingQuotationVersion&&<p>报价协作有尚未获客户确认的修改 v{comparison.pendingQuotationVersion}，请核对成本变化；当前比较仍使用已确认版，不自动改动预算或合同。</p>}
     {uncertain?<section aria-label="原预算提交恢复"><Button disabled={busy} onClick={()=>void retryOriginal()}>使用原内容核对预算提交</Button><Button disabled={busy} onClick={()=>void reload()}>仅核对当前预算版本</Button><p>读取当前版本不等于取得原提交回执；核对期间不会生成新请求或自动重发。</p></section>:null}
     {error&&!uncertain&&/更新|版本|冲突/.test(error)&&<Button disabled={busy} onClick={()=>void reload()}>重新载入最新版本</Button>}
+    {sheet?.sourcingBlockedReason&&initialVersion===undefined&&<p role="status">{sheet.sourcingBlockedReason}</p>}
     {sheet?.canSubmitSourcing&&initialVersion===undefined&&!dirty&&<a className="dx-button dx-button--secondary budget-controls" href={productionWorkspaceDomainHref(`${urls.pageUrl("ui/sourcing/create")}?budget=${order.productionOrderId}&budgetVersion=${sheet.version}`,window.location.search)}>核实预算并进入外发申请</a>}
     {sheet?.linkedIeCorrection&&!dirty&&<a className="dx-button dx-button--secondary budget-controls" href={productionWorkspaceDomainHref(
       urls.pageUrl(`ui/sourcing/orders/${sheet.linkedIeCorrection.sourcingCaseId}?edit=correction&budgetVersion=${sheet.linkedIeCorrection.budgetVersion}&orderVersion=${sheet.linkedIeCorrection.orderVersion}`),window.location.search)}>

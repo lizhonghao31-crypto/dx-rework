@@ -1,156 +1,61 @@
 {
   "version": 1,
-  "base": "75c59dcba7bdfa7bd6ac69413b3465dd3941b670",
-  "sourceFingerprint": "e5fcfeed4fbacc418594edf41e0334e98f903693b0521da5a405dab7bc988324",
+  "base": "da21b39c6e6b8c1cd03c0706d4cab8812b7affb8",
+  "sourceFingerprint": "74b92e8c6e472a39fbe4e0be3a66b95c30b68c79a4032de4b22e0100c598f514",
   "rules": [
     {
-      "rule": "上传、完成和原检查保存对照同次回仓、实际工序和真实原 PO",
-      "source": "已复审批准《达兴全系统办理一致性整改-三批六PR施工方案》版本1，第一批 PR01 A1。保持原权限、QC事实及原下载，不动生产和现场。",
+      "rule": "冻结预算、外发预填和实际创建按同一个原工艺批准判断，保留已冻结事实与原外发权限。",
+      "source": "已复审批准《达兴全系统办理一致性整改-三批六PR施工方案》版本1，第二批 PR04 B3。",
       "writes": [
-        "apps/api/migrations/0327_factory_return_qc_photo_scope.sql",
-        "apps/api/src/platform/migration-manifest.json",
-        "scripts/deploy/acceptance-migration-requirements.json",
-        "apps/api/src/production-platform/factory-flow-routes.ts",
-        "apps/api/src/production-platform/factory-flow-service.ts",
-        "apps/api/src/production-platform/factory-return-qc-photos.ts",
-        "apps/api/src/server.ts",
-        "apps/api/src/tools/attachments.ts",
-        "packages/config/src/index.ts",
-        "packages/contracts/src/factory-flow.ts",
-        "tests/acceptance/supplychain-settings-browser.ts",
-        "tests/integration/original-quality-rework-startup-browser-postgres.test.ts"
+        "apps/api/src/production-platform/secondary-craft-quotation.ts",
+        "apps/api/src/production-platform/budget-service.ts",
+        "apps/api/src/production-platform/budget-sourcing-adapter.ts",
+        "apps/api/src/production-platform/quotation-budget-basis.ts",
+        "apps/web/src/digital-budget-panel.tsx",
+        "apps/web/src/sourcing-workspace-page.tsx",
+        "packages/contracts/src/digital-budget.ts",
+        "tests/integration/automatic-quotation-native-browser-postgres.test.ts"
       ],
       "reads": [
-        "apps/api/src/production-platform/factory-step-ledger.ts",
-        "apps/api/src/production-platform/factory-batch-ledger.ts",
-        "apps/api/src/production-platform/internal-craft-quality-reinspection.ts"
+        "apps/api/src/production-platform/quotation-service.ts",
+        "apps/api/src/sourcing/sourcing-service.ts",
+        "apps/api/src/tools/attachments.ts"
       ],
       "oldTests": [
-        "tests/integration/original-quality-rework-startup-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
+        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
+        "tests/integration/digital-budget-shared-postgres.test.ts",
+        "tests/unit/budget-image-copy-safety.test.ts"
       ],
-      "initialization": "真实隔离 PostgreSQL 执行 0326 后的 0327。先兼容服务端再前端，只有明确启用时拒绝无来源旧暂存。保持既有已绑定图片读取。",
-      "dateAndPermission": "原批次任务执行权限、归属、版本、锁和幂等仍从服务端实际核对。准备单、工序、回仓事实、PO、上传人不由客户端认定。",
+      "initialization": "在发布基线重现仍显示可外发，用隔离真实数据库构建 IE、客户确认、冻结预算和同批重报。原同文件两个撤权用例已执行，B3 使用原授权但独立数据库的业务身份；复用既有业务写入，无迁移。",
+      "dateAndPermission": "保持既有跟单／Root 条件和时点；在创建原订单锁内重复核对，不改变采购、选厂权限、原合同与冻结记录。",
       "checks": [
-        "signed-original-return-qc-browser"
+        "signed-budget-to-sourcing-browser"
       ],
-      "expectation": "A 的迟回照片绝不能写入 B；错范围及无来源在准确条件下被拒。B 指定图片和原字段提交一次，已处理历史不重绑。旧整款保留 null 工序。"
-    },
-    {
-      "rule": "所有回仓 QC 原界面贯通实际附件、核对反馈和返工复检",
-      "source": "已复审批准《达兴全系统办理一致性整改-三批六PR施工方案》版本1，第一批 PR01 A1。保持原权限、QC事实及原下载，不动生产和现场。",
-      "writes": [
-        "apps/web/src/factory-flow-panel.tsx",
-        "apps/web/src/factory-batch-panel.tsx",
-        "apps/web/src/factory-qc-photo-fields.tsx",
-        "apps/web/src/craft-original-quality.tsx",
-        "apps/web/src/digital-production-api.ts",
-        "apps/web/src/request-response-feedback.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
-      ],
-      "reads": [
-        "apps/web/src/quality-workbench-route.ts",
-        "apps/web/src/factory-production-qc-panel.tsx",
-        "apps/web/src/use-digital-detail-navigation-guard.ts"
-      ],
-      "oldTests": [
-        "tests/integration/original-quality-rework-startup-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
-      ],
-      "initialization": "真实角色用原总览、固定详情及旧工单资料页面提交，验证复检从原质量中心进入。文件字节走隔离签名接收器。",
-      "dateAndPermission": "批内切换允许，整页导航不丢在途上传。只移除需重选的原行照片，返工和原检查指针保留，独立生产 QC 的规则不受变更。",
-      "checks": [
-        "signed-original-return-qc-browser"
-      ],
-      "expectation": "原整款、逐批、分量、原返工复检图片逐一写当前事实及原附件归属，既有跨范围负例仍走原服务拒绝。"
-    },
-    {
-      "rule": "兼容期仅显式启用工艺回仓照片来源强制校验，原生产开关和其它默认值不受影响",
-      "source": "已复审批准《达兴全系统办理一致性整改-三批六PR施工方案》版本1，第一批 PR01 A1。保持原权限、QC事实及原下载，不动生产和现场。",
-      "writes": [
-        "tests/unit/config.test.ts"
-      ],
-      "reads": [
-        "packages/config/src/index.ts",
-        "apps/api/src/server.ts"
-      ],
-      "oldTests": [
-        "tests/unit/config.test.ts"
-      ],
-      "initialization": "同一个配置文件单测先复现旧候选的整体等值断言，再核补充关闭、开启及非法输入后的实际结果。",
-      "dateAndPermission": "不改变产品的环境字段、实际启动权限、业务时效或线上配置；在本地验证配置解析及原默认值。",
-      "expectation": "所有原配置断言删除零项；新增显式分阶段保护的正反例。",
-      "checks": [
-        "factory-qc-rollout-config-contract"
-      ]
+      "expectation": "本道有未闭合重报时，原预算原因一致、预填不复制图、旧预填不能创建子单；普通未送审草稿仍使用精确冻结批准，合法既有批准恢复后也只实际创建一笔；原客户确认使用严格判定。"
     }
   ],
   "checks": [
     {
-      "id": "signed-original-return-qc-browser",
+      "id": "signed-budget-to-sourcing-browser",
       "kind": "tests",
-      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/original-quality-rework-startup-browser-postgres.test.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t 'keeps the historical whole-order QC photo|opens original craft rework and keeps the exact|posts two exact warehouse craft stages'",
+      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/automatic-quotation-native-browser-postgres.test.ts",
       "status": "passed",
       "exitCode": 0,
-      "passed": 3,
+      "passed": 16,
       "failed": 0,
-      "skipped": 9,
-      "testedHead": "4335394a58388694a8a5455334acac38eda055dc",
-      "sourceFingerprint": "ff8d0bd340a52c3677e77179823a9bfe6ffb343c78533818adb7f2378f5f24c4",
-      "cwd": "/workspace/scratch/dx-consistency-01-qc",
-      "context": "冻结候选工作树，Chromium 走原入口、签名 QC 角色、隔离 PostgreSQL，并核实际原附件数据库记录。",
-      "startedAt": "2026-12-01T20:22:14.844000+00:00",
-      "endedAt": "2026-12-01T20:23:39.857953+00:00",
-      "log": "/workspace/scratch/dx-consistency-release-phase/01-frozen-tests.log",
-      "logSha256": "090de8f10a009e853fe195e9a9c04ff56329278e8bbfdd7a02415363ab568d3c",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "6f4b7d2f5fcccb5bd097cd8335c01a9b3373b45c07b4f5c3bb8b4589ef6e15bc"
-        }
-      ],
-      "inputPaths": [
-        "apps",
-        "packages",
-        "scripts",
-        "tests/acceptance",
-        "tests/helpers",
-        "tests/integration",
-        "package.json",
-        "package-lock.json",
-        "vitest.business-chain.config.ts"
-      ],
-      "inputFingerprint": "5ac2764087adcfd23eb8c56dba729215638ab93560ca9318db5b68c9a63084b8"
-    },
-    {
-      "id": "factory-qc-rollout-config-contract",
-      "kind": "tests",
-      "command": "vitest run --config vitest.config.ts tests/unit/config.test.ts",
-      "status": "passed",
-      "exitCode": 0,
-      "failed": 0,
-      "passed": 28,
       "skipped": 0,
-      "testedHead": "ffe1fc82cd253dcc756dc3c1f8161c98018f76c4",
-      "sourceFingerprint": "e5fcfeed4fbacc418594edf41e0334e98f903693b0521da5a405dab7bc988324",
-      "inputPaths": [
-        "packages/config",
-        "tests/unit/config.test.ts",
-        "vitest.config.ts",
-        "package.json",
-        "package-lock.json"
-      ],
-      "inputFingerprint": "680a2aded81c5ebd4cccfdb63289eb582cc9148a4f3bd3f5f4841c1e32a1ff44",
-      "cwd": "/workspace/scratch/dx-consistency-01-qc",
-      "context": "原 Full 非数据库仅配置契约测试漏列兼容期默认关闭字段；同一旧断言本地复现后保留整个配置比较并验证显示开启、关闭和非法输入。产品及原浏览器运行输入与上次候选相同。",
-      "startedAt": "2026-12-01T20:36:36.665Z",
-      "endedAt": "2026-12-01T20:36:37.150Z",
-      "log": "/workspace/scratch/dx-consistency-release-phase/01-config-tests.log",
-      "logSha256": "ce84c4865280cfcc200c3e33fd05896364ad4c95b6519e03f7b5a97bd4ea0fd8",
+      "testedHead": "bc4e0d311bdba2adbc512d3e7f2898cdec81a27d",
+      "sourceFingerprint": "74b92e8c6e472a39fbe4e0be3a66b95c30b68c79a4032de4b22e0100c598f514",
+      "cwd": "/workspace/scratch/dx-consistency-04-budget-sourcing-eligibility",
+      "context": "冻结候选完整原报价 Browser PostgreSQL 文件。真实撤权正例先发生，B3 后续按各自独立真实角色及原预填与外发创建检查。",
+      "startedAt": "2026-12-01T22:45:38.037000+00:00",
+      "endedAt": "2026-12-01T22:48:34.036577+00:00",
+      "log": "/workspace/scratch/dx-consistency-04-fixture-final-whole.log",
+      "logSha256": "979cc83977fd93f9763f309d54f8941a92024cf3889ee8adfa7424dcd17324b6",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "319a91a87bd594cb115253640c5dbb5e3528f6f87c8cff5559c57816b806946e"
+          "sha256": "42970a6ab008063e538bb64430bede0841d8cd7d46e2c92299df832225eeb273"
         }
       ]
     }
