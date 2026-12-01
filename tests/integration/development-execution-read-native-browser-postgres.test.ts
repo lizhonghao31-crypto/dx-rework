@@ -158,7 +158,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    if(active){let finish!:()=>void;const pending=new Promise<void>(done=>{finish=done;});active.add(pending);settle=()=>{active.delete(pending);finish();};}
    try{
    const path=request.url??"/";
-   if(path.startsWith('/__test-storage?')){const key=new URL(path,'http://TEST.invalid').searchParams.get('key')!,bytes=f.storage.objectBytes.get(key);response.writeHead(bytes?200:404,{'content-type':f.storage.objects.get(key)?.mimeType??'application/octet-stream'});response.end(bytes?Buffer.from(bytes):undefined);return;}
+   if(path.startsWith('/__test-storage?')){
+    const query=new URL(path,'http://TEST.invalid').searchParams,key=query.get('key')!,bytes=f.storage.objectBytes.get(key);
+    const disposition=query.get('disposition')==='attachment'?`attachment; filename*=UTF-8''${encodeURIComponent(query.get('filename')??'file')}`:'inline';
+    response.writeHead(bytes?200:404,{'content-type':f.storage.objects.get(key)?.mimeType??'application/octet-stream','content-disposition':disposition});
+    response.end(bytes?Buffer.from(bytes):undefined);return;
+   }
    if(path.startsWith("/api/")){
     const chunks:Buffer[]=[];for await(const chunk of request)chunks.push(Buffer.from(chunk));const payload=Buffer.concat(chunks),headers={...request.headers,host:"architecture.invalid",origin:"https://architecture.invalid"};delete headers["content-length"];
     const reply=await app.inject({method:request.method as "GET"|"POST"|"PATCH"|"DELETE",url:path.slice(4),headers,...(payload.length?{payload}:{})});response.writeHead(reply.statusCode,reply.headers);response.end(reply.rawPayload);return;
@@ -169,7 +174,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await new Promise<void>(done=>server.listen(0,"127.0.0.1",done));const address=server.address();if(!address||typeof address==="string")throw Error("Owned native loopback required");base="http://127.0.0.1:"+address.port;
   const grant=f.storage.createDownloadGrant.bind(f.storage);
   f.storage.createDownloadGrant=async(key,options)=>({...await grant(key,options),downloadUrl:base+'/__test-storage?'+
-   new URLSearchParams({key,disposition:options.disposition??'attachment'})});
+   new URLSearchParams({key,disposition:options.disposition??'attachment',filename:options.filename})});
   const {chromium}:{chromium:typeof Chromium}=await import(process.env.PLAYWRIGHT_IMPORT??"playwright-core");browser=await chromium.launch({headless:true,...(process.env.M01_SETTINGS_BROWSER_EXECUTABLE?{executablePath:process.env.M01_SETTINGS_BROWSER_EXECUTABLE}:{}),args:["--no-sandbox"]});await mkdir(evidence,{recursive:true});
  });
  afterAll(async()=>{await browser?.close();if(server){server.closeAllConnections();await new Promise<void>(done=>server.close(()=>done()));}await app?.close();await f?.dispose();if(output)await rm(output,{recursive:true,force:true});});
@@ -453,7 +458,26 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect((await post(submitPath,payload,idem)).json()).toEqual(submitted);
    expect((await post(submitPath,payload)).json()).toEqual(submitted);
   }finally{await author.close();}
-  const {sourceId:revisionId,roundNumber}=submitted,b=await post(commentPath,comment('TEST 后录不能混入的评语 B',imageB,ref.version));
+  const {sourceId:revisionId,roundNumber}=submitted;
+  const other=await loginRole('root');
+  const rootDuplicate=await app.inject({method:'POST',url:submitPath,payload:current,
+   headers:{cookie:`dx_rework_session=${other}`,'idempotency-key':randomUUID()}});
+  expect(rootDuplicate.statusCode).toBe(409);
+  expect((await f.db.query('SELECT source_id FROM digital_development_revision_comment_adoptions WHERE comment_id=$1',[ref.commentId])).rows).toEqual([{source_id:revisionId}]);
+  const old=await browser.newContext({viewport:{width:1165,height:840}});
+  try{
+   await old.addCookies([{name:'dx_rework_session',value:authorToken,url:base}]);
+   const editor=await old.newPage();
+   await editor.goto(base+`/ui/digital-production?workspace=designer&section=workspace&area=development&development=${own.id}`);
+   await editor.getByRole('button',{name:'发起实际修改 / 复版',exact:true}).click();
+   await editor.getByRole('combobox',{name:'采用本轮原客户评语',exact:true}).click();
+   await editor.getByRole('option',{name:/TEST 确认采用原评语 A/}).click();
+   const existing=editor.locator('#development-revision').getByRole('link',{name:'查看复版结果',exact:true});
+   await existing.waitFor({timeout:5000});
+   expect(await existing.getAttribute('href')).toContain(`development=${revisionId}&round=${roundNumber}`);
+   expect(await editor.getByRole('button',{name:/^(正式发布本轮修改|建立独立复版单)$/}).isEnabled()).toBe(false);
+  }finally{await old.close();}
+  const b=await post(commentPath,comment('TEST 后录不能混入的评语 B',imageB,ref.version));
   expect(b.statusCode,b.body).toBe(200);
   expect((await technical.read(designer,own.id,1,'整款')).comments.map(row=>row.commentId)).toEqual(expect.arrayContaining([ref.commentId,b.json().commentId]));
   const saved=await forms.read(designer,revisionId,undefined,roundNumber);
@@ -515,6 +539,26 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(onlyRevision.json().businessCounts).toEqual({pure:0,preorder:0,ordered:1,handover:0});
   expect(onlyRevision.json().items.map((row:{journey:{sourceId:string};business:{kind:string}})=>[row.journey.sourceId,row.business?.kind])).toEqual([[revisionId,'ordered']]);
  });
+
+ it('allows two signed users racing one original comment to create only one revision',async()=>{
+  const own=await prepareDevelopment(),designer=f.people['sample-designer']!,forms=new DigitalDevelopmentService(f.db,true);
+  const basePath=`/digital-production/sources/${own.id}`,author=await loginRole('sample-designer'),other=await loginRole('root');
+  const post=(token:string,path:string,payload:object)=>app.inject({method:'POST',url:basePath+path,payload,
+   headers:{cookie:`dx_rework_session=${token}`,'idempotency-key':randomUUID()}});
+  const saved=await post(author,'/execution/technical/comments',{roundNumber:1,scopeRef:'整款',expectedVersion:0,isFinal:false,
+   decision:'changes_required',text:'TEST two signed users one comment',evidenceRefs:[],evidenceNote:'TEST original',occurredAt:null});
+  expect(saved.statusCode,saved.body).toBe(200);
+  const ref={sourceId:own.id,roundNumber:1,scopeRef:'整款',commentId:saved.json().commentId,version:saved.json().version};
+  const sheet=await forms.read(designer,own.id);
+  const input={expectedDraftVersion:0,basedOnRound:1,revision:{basedOnRound:1,origin:'客户新增要求',customerComment:'TEST original',
+   internalProblem:'',explanation:'TEST two signed users',categories:['其他'],affectedNodes:['纸样','裁板','车板'],outputKind:'整件样板',
+   document:sheet.document!,customerCommentRef:ref}};
+  const answers=await Promise.all([post(author,'/development/round-publish',input),post(other,'/development/round-publish',input)]);
+  expect(answers.map(result=>result.statusCode).sort(),answers.map(result=>result.body).join(' | ')).toEqual([200,409]);
+  const revision=answers.find(result=>result.statusCode===200)!.json();
+  expect((await f.db.query('SELECT source_id,round_number FROM digital_development_revision_comment_adoptions WHERE comment_id=$1',[ref.commentId])).rows)
+   .toEqual([{source_id:revision.sourceId,round_number:revision.roundNumber}]);
+ },90_000);
 
  it('C5 rejects cross-order revision comment and attachment access for real unrelated signed identities',async()=>{
   const designer=f.people['sample-designer']!,forms=new DigitalDevelopmentService(f.db,true);
@@ -839,6 +883,17 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(printed.images.some(image=>image.url.includes(newImage))).toBe(false);
    expect(printed.text).toContain('TEST S1 原制作说明');
    expect(printed.text).not.toContain('TEST 新修订制作说明');
+   const download=original.getByRole('link',{name:'下载原附件',exact:true}).first();
+   expect(await download.getAttribute('href')).toContain(oldFile+'/download?round=1');
+   const downloaded=page.waitForEvent('download');
+   await download.click();
+   const originalDownload=await downloaded;
+   expect(originalDownload.suggestedFilename()).toBe('TEST.png');
+   const originalBytes=await readFile((await originalDownload.path())!);
+   expect((await sharp(originalBytes).metadata()).format).toBe('png');
+   const valid=await page.request.get(base+'/api/digital-production'+oldFile+'?round=1');
+   expect(await valid.body()).toEqual(originalBytes);
+
    expect(await page.locator('.order-document-layout > nav').count()).toBe(0);expect(await page.locator('input[type="file"]').count()).toBe(0);
    for(const name of ['保存草稿','发布开发单','发起实际修改 / 复版'])expect(await page.getByRole('button',{name,exact:true}).count()).toBe(0);
    await page.goBack();await firstOriginal.waitFor();await expect.poll(async()=>Math.abs(await page.evaluate(()=>window.scrollY)-originalTop)).toBeLessThanOrEqual(2);

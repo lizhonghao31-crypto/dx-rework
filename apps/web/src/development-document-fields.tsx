@@ -43,7 +43,7 @@ export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonl
   const workbench=creationView!=="preorder"&&Boolean(document.workbenchSheet);
   const compact=workbench&&creationView==="sheet";
   const currentInput=Boolean(creationView)||designerInput;
-  const fileLabels=downloadFile?{...originalFileLabels,菲林:'二次工艺图',工艺开发板:'二次工艺定位图'}:originalFileLabels;
+  const fileLabels=currentInput&&downloadFile?{...originalFileLabels,菲林:'二次工艺图',工艺开发板:'二次工艺定位图'}:originalFileLabels;
   const fileKind=currentInput&&!downloadFile&&storedFileKind==="菲林"?"款图":storedFileKind;
   const visibleFileKinds=currentInput&&!downloadFile?fileKinds.filter(kind=>kind!=="菲林"):fileKinds;
   const changeCraft=(craft:DevelopmentDocument["craft"],craftSteps?:DevelopmentDocument["craftSteps"])=>{
@@ -254,12 +254,7 @@ export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonl
       <DocumentField id={`development-${item.materialId}-${key}`} label={`${item.label} ${label}`} value={item[key]??""} readonly={readonly}
         disabled={busy} issue={issue(`development-${item.materialId}-${key}`)} onValue={value=>changeMaterial(index,{[key]:value})}/>
     </label>)}
-    {creationView&&!readonly?<Selector id={`development-${item.materialId}-sampleAttachmentId`} label={`${item.label} 实样图片`}
-      size="sm" value={item.sampleAttachmentId??""} isDisabled={busy}
-      options={[{value:"",label:"不引用图片"},...document.files.filter(file=>file.kind==="局部图").map((file,index)=>({
-        value:file.attachmentId,label:[`局部图 ${index+1}`,fileIdentity?.(file.attachmentId)?.filename].filter(Boolean).join(" · "),
-      }))]} onChange={value=>changeMaterial(index,{sampleAttachmentId:value||null})}/>
-      :<label>贴实样{readonly?item.sampleAttachmentId?<a href={imageUrl(item.sampleAttachmentId)} target="_blank" rel="noreferrer">查看实样</a>:"未登记":
+    {(!creationView||readonly)&&<label>贴实样{readonly?item.sampleAttachmentId?<a href={imageUrl(item.sampleAttachmentId)} target="_blank" rel="noreferrer">查看实样</a>:"未登记":
         <select id={`development-${item.materialId}-sampleAttachmentId`} aria-label={`${item.label} 实样图片`} value={item.sampleAttachmentId??""}
           disabled={busy} onChange={event=>changeMaterial(index,{sampleAttachmentId:event.target.value||null})}>
           <option value="">不引用图片</option>{document.files.filter(file=>file.kind==="局部图").map((file,index)=><option key={file.attachmentId} value={file.attachmentId}>
@@ -318,7 +313,7 @@ export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonl
           <div><span>总价</span><output data-material-total={item.materialId} title={amount?.exact}>{amount?`${amount.label} 元`:'待核'}</output></div>
           {(!light||auxiliary)&&<>{!auxiliary&&input('width','幅宽',' *')}{!auxiliary&&input('weight','克重')}{!auxiliary&&input('composition','成分',' *')}
             {input('color','物料颜色')}{input('garmentColor','款式颜色')}{input('part','使用部位')}{input('consumption','单件用量')}</>}
-          {!light&&<Selector id={id('sampleAttachmentId')} label={`${label} 实样图片`} size="sm" value={item.sampleAttachmentId??''} isDisabled={busy||readonly}
+          {!light&&!creationView&&<Selector id={id('sampleAttachmentId')} label={`${label} 实样图片`} size="sm" value={item.sampleAttachmentId??''} isDisabled={busy||readonly}
             options={[{value:'',label:'不引用图片'},...document.files.filter(file=>file.kind==='局部图').map((file,ordinal)=>({value:file.attachmentId,
               label:[`局部图 ${ordinal+1}`,fileIdentity?.(file.attachmentId)?.filename].filter(Boolean).join(' · ')}))]}
             onChange={value=>changeMaterial(index,{sampleAttachmentId:value||null})}/>}
