@@ -1,3 +1,4 @@
+import {nativeCraftWorkApproval} from '../../apps/api/src/production-platform/development-native-craft-handover.js';
 import {taskResult} from '../helpers/development-task-result-fixture.js';
 import {numberedDevelopmentSheetFixture} from '../helpers/numbered-development-document-fixture.js';
 import {developmentNativeFacts} from '../../apps/api/src/production-platform/development-sla-evidence.js';
@@ -203,7 +204,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  });
 
 
- it.each(['工艺先办','板房先发','重报送审后复板'] as const)('PR2 keeps the exact original craft on the numbered preorder same-source route: %s',async(order)=>{
+ async function verifyBoardCraftOrder(order:'工艺先办'|'板房先发'|'重报送审后复板'|'原首报待批先复板'){
   const p=await prepare('印绣花',{numberedPreorder:true,automatic:true,useClerk:true});
   const clerk=person('development-clerk'),worker=p.worker,designer=p.designer,resource={kind:'source' as const,id:p.sourceId};
   const data=()=>execution.read(f.root,p.sourceId);
@@ -220,7 +221,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    attachmentIds:[await taskResult(f.db,execution,designer,p.sourceId,positioning.taskId,'定位图')],note:'TEST PR2 原定位'},randomUUID());
   const q=new DigitalQuotationService(f.db,true),approver=await bindFixtureCraftApprover(f);
   const quote=await q.read(worker,resource);
-  for(const name of ['印花','绣花'])await approveFixtureCraftPrice(q,worker,approver,resource,quote.rows.find(row=>row.name===name)!.rowId,'3');
+  const pendingFirst=order==='原首报待批先复板',embroideryRow=quote.rows.find(row=>row.name==='绣花')!;
+  await approveFixtureCraftPrice(q,worker,approver,resource,quote.rows.find(row=>row.name==='印花')!.rowId,'3');
+  const firstQuoteEdition=pendingFirst?await submitFixtureCraftPrice(q,worker,resource,embroideryRow.rowId,'3'):null;
+  if(!pendingFirst)await approveFixtureCraftPrice(q,worker,approver,resource,embroideryRow.rowId,'3');
   const route=async(actor:typeof worker,id:string,kind:'dispatch'|'work')=>execution.route(actor,p.sourceId,{
    taskId:id,result:'通过',note:'TEST PR2 原岗位',craftExecution:kind==='dispatch'?'内部':null,nextAssigneeId:null,sentDate:null,trackingNo:null,
    ...(kind==='work'?{attachmentIds:[await taskResult(f.db,execution,actor,p.sourceId,id,'工艺回样照片')]}:{})},randomUUID());
@@ -251,7 +255,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   };
   const submittedBeforeBoard=order==='重报送审后复板';
   const printingRow=quote.rows.find(item=>item.name==='印花')!;
-  const replacement=order==='板房先发'?null:await start(firstReview.taskId,p.documentVersion,submittedBeforeBoard?'requote':'keep');
+  const replacement=order==='板房先发'||pendingFirst?null:await start(firstReview.taskId,p.documentVersion,submittedBeforeBoard?'requote':'keep');
   const edition=submittedBeforeBoard?await submitFixtureCraftPrice(q,worker,resource,printingRow.rowId,'4'):null;
   const originalReceipt=replacement?null:(await confirm(firstReview.taskId,p.documentVersion)).receiptTaskId;
   const originalBefore=await forms.read(designer,p.sourceId);
@@ -288,6 +292,18 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(next).toMatchObject({routeVersion:1,stepRef:oldRoute!.input.craftSteps![1]!.stepId,state:'ready'});
   await route(designer,next.taskId,'dispatch');
   const second=await task('development_embroidery');
+  if(firstQuoteEdition!==null){
+   await expect(route(worker,second.taskId,'work')).rejects.toMatchObject({statusCode:409});
+   const waiting=await q.readSecondaryCraft(approver,resource,embroideryRow.rowId);
+   expect(waiting).toMatchObject({version:firstQuoteEdition,state:'submitted',canDecide:true,target:{round:1,sourceVersion:p.documentVersion}});
+   await q.writeSecondaryCraft(approver,resource,embroideryRow.rowId,'decision',{decision:'approved',expectedVersion:firstQuoteEdition},randomUUID());
+   const checkDb=await f.db.connect();
+   try{
+    await checkDb.query('BEGIN');
+    expect(await nativeCraftWorkApproval(checkDb,p.sourceId,second.taskId,1)).toMatchObject({managed:true,approval:{rowId:embroideryRow.rowId,revision:firstQuoteEdition,decisionId:expect.any(String)}});
+    await checkDb.query('ROLLBACK');
+   }finally{checkDb.release();}
+  }
   await route(worker,second.taskId,'work');
   expect((await tasks.read(designer,second.taskId)).label).toContain('绣花');
   const secondReview=await task('development_craft_confirmation');
@@ -311,7 +327,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const finalQuote=await q.read(worker,resource);
   expect(finalQuote.rows.find(row=>row.name==='绣花')?.unitPrice).toBe(order==='板房先发'?'4':'3');
   expect(finalQuote.rows.find(row=>row.name==='印花')?.unitPrice).toBe(submittedBeforeBoard?'4':'3');
- },120_000);
+ }
+ it.each(['工艺先办','板房先发','重报送审后复板'] as const)('PR2 keeps the exact original craft on the numbered preorder same-source route: %s',verifyBoardCraftOrder,120_000);
+ it('PR2 keeps the pending first native approval tied to its original task through a board revision',()=>verifyBoardCraftOrder('原首报待批先复板'),120_000);
 
  it('corrects only the commercial unit after real technical completion, preserving original work and frozen financial versions',async()=>{
   const p=await prepare('印花',{automatic:true,missingPricingUnit:true}),resource={kind:'source' as const,id:p.sourceId},quotes=new DigitalQuotationService(f.db,true),published=await artifact(p);

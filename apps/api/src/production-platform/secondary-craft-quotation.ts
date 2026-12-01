@@ -1,4 +1,4 @@
-import {boardOnlyContinuity} from './development-board-craft-continuity.js';
+import {boardOnlyContinuity,continuingNativeQuoteSteps,originalCraftQuotationRef} from './development-board-craft-continuity.js';
 import {isBoardRevisionRound} from './development-board-revision-route.js';
 import {acceptedCraftDevelopmentRounds} from './secondary-craft-order-history.js';
 import {wholeOrderActiveSql} from './whole-order-visibility.js';
@@ -27,7 +27,7 @@ import {lockSecondaryCraftSupplier,readSecondaryCraftSupplierOptions} from './se
 
 const conflict=(message:string):never=>{throw new ApplicationError('SECONDARY_CRAFT_CONFLICT',message,409);};
 const fingerprint=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
-type Target={rowId:string;label:string;round:number;stage:'development'|'bulk';scopeId:string;sourceVersion:number;
+type Target={originalStepId?:string;rowId:string;label:string;round:number;stage:'development'|'bulk';scopeId:string;sourceVersion:number;
  basis:string;authorId:string|null;role:string;attachmentIds:string[];instructions:string;pricingUnit:string};
 type Revision={
  revision_id:string;recorded_at:Date|string;row_id:string;revision:number;round_number:number;stage:Target['stage'];scope_id:string;source_version:number;basis:string;author_id:string;
@@ -121,12 +121,12 @@ async function targets(db:Pick<PoolClient,'query'>,quote:AssembledQuotation):Pro
     FROM digital_instruction_documents d JOIN digital_instruction_versions v
      ON v.production_order_id=d.production_order_id AND v.version=d.published_version
     WHERE d.production_order_id=$1 AND v.source_round=$2`,[orderId,assembly.roundNumber])).rows[0]:undefined;
- const active=document&&assembly.roundNumber>1&&await isBoardRevisionRound(db,sourceId,assembly.roundNumber)
-  ?await activeCraftReworkPricing(db,quote.quote_id):null;
+ const isContinuingBoard=document&&assembly.roundNumber>1&&await isBoardRevisionRound(db,sourceId,assembly.roundNumber);
+ const active=isContinuingBoard?await activeCraftReworkPricing(db,quote.quote_id):null;
  // A board publication cannot rewrite an in-flight quote's applicable
  // evidence or make the original approval form stale. Resolve only the
  // exact independent attempt. Ordinary quotes keep their current target.
- const adoptedReworks=new Map<string,{round:number;version:number;document:DevelopmentDocument;ref:QuotationAssembly['rows'][string]}>();
+ const carriedTargets=new Map<string,{round:number;version:number;document:DevelopmentDocument;ref:QuotationAssembly['rows'][string];stepId:string}>();
  for(const [rowId,work] of active??[]){
   const ref=assembly.rows[rowId];
   if(!inCraftRequote(work)||work.source_id!==sourceId||ref?.kind!=='craft'||ref.stage!=='development'||!document||
@@ -135,7 +135,26 @@ async function targets(db:Pick<PoolClient,'query'>,quote:AssembledQuotation):Pro
   const originalRef=ref.craftRef?{...ref,craftRef:{...ref.craftRef,stepId:work.step_id}}:ref;
   if(previous&&await matchedBoardCraftApprovalBasis(db,{sourceId,round:assembly.roundNumber,version:source.version,document,ref},
    {sourceId,round:work.document_round,version:work.document_version,ref:originalRef,stepId:work.step_id}))
-   adoptedReworks.set(rowId,{round:work.document_round,version:work.document_version,document:previous.document,ref:originalRef});
+   carriedTargets.set(rowId,{round:work.document_round,version:work.document_version,document:previous.document,ref:originalRef,stepId:work.step_id});
+ }
+ if(isContinuingBoard&&document){
+  const native=await continuingNativeQuoteSteps(db,sourceId,assembly.roundNumber);
+  const priorDocuments=new Map<number,Awaited<ReturnType<typeof developmentDocumentRow>>>();
+  for(const {rowId} of rows){
+   const ref=assembly.rows[rowId];
+   if(carriedTargets.has(rowId)||ref?.kind!=='craft'||ref.stage!=='development')continue;
+   const exact=native.filter(step=>{
+    const own=originalCraftQuotationRef(step);
+    return ref.sourceRef===own.sourceRef&&ref.craftRef?.libraryId===own.craftRef?.libraryId&&ref.craftRef?.libraryVersion===own.craftRef?.libraryVersion;
+   });
+   if(exact.length!==1)continue;
+   const step=exact[0]!,round=step.round_number,originalRef=originalCraftQuotationRef(step);
+   if(!priorDocuments.has(round))priorDocuments.set(round,await developmentDocumentRow(db,sourceId,round));
+   const previous=priorDocuments.get(round);
+   if(previous?.status==='published'&&await matchedBoardCraftApprovalBasis(db,{sourceId,round:assembly.roundNumber,version:source.version,document,ref},
+    {sourceId,round,version:previous.version,ref:originalRef,stepId:step.step_id}))
+    carriedTargets.set(rowId,{round,version:previous.version,document:previous.document,ref:originalRef,stepId:step.step_id});
+  }
  }
  return rows.flatMap<Target>(row=>{
   const ref=assembly.rows[row.rowId]!,assignment=quote.assignments.find(value=>value.rowId===row.rowId);
@@ -146,10 +165,10 @@ async function targets(db:Pick<PoolClient,'query'>,quote:AssembledQuotation):Pro
     return [{...common,scopeId:sourceId,sourceVersion:source.version,attachmentIds:[],instructions:document.washingMethod??'',
      basis:fingerprint([sourceId,assembly.roundNumber,ref.stage,ref.sourceRef,document.washingMethod??document.washingIroning])}];
    }
-   const original=adoptedReworks.get(row.rowId);
+   const original=carriedTargets.get(row.rowId);
    const basis=secondaryCraftDevelopmentBasis({sourceId,version:original?.version??source.version,round:original?.round??assembly.roundNumber,
     document:original?.document??document},original?.ref??ref);
-   return basis?[{...common,round:basis.round,scopeId:sourceId,sourceVersion:basis.sourceVersion,basis:basis.fingerprint,
+   return basis?[{...common,...(original?{originalStepId:original.stepId}:{}),round:basis.round,scopeId:sourceId,sourceVersion:basis.sourceVersion,basis:basis.fingerprint,
     attachmentIds:basis.requirement?.attachmentIds??[],instructions:[basis.requirement?.part,basis.requirement?.specification,basis.requirement?.instructions].filter(Boolean).join(' ')}]:[];
   }
   if(ref.stage!=='bulk'||!orderId||!instruction||!ref.craftRef)return [];
@@ -408,8 +427,8 @@ export async function decideSecondaryCraft(db:PoolClient,actor:TrustedActorConte
  if(input.decision==='approved'&&row.payload.unit===target.pricingUnit){
   const version=quote.version+1;
   const document={...quote.document,rows:quote.document.rows.map(value=>value.rowId===rowId?{...value,unitPrice:row.payload.unitPrice}:value)};
-  const carried=work&&quote.source_id===target.scopeId&&quote.assembly&&target.round!==quote.assembly.roundNumber
-   ?{kind:'board' as const,quoteId:quote.quote_id,rowId,scopeId:target.scopeId,round:row.round_number,sourceVersion:row.source_version,stepId:work.step_id}:undefined;
+  const carried=target.originalStepId&&quote.source_id===target.scopeId&&quote.assembly&&target.round!==quote.assembly.roundNumber
+   ?{kind:'board' as const,quoteId:quote.quote_id,rowId,scopeId:target.scopeId,round:row.round_number,sourceVersion:row.source_version,stepId:target.originalStepId}:undefined;
   const prices={...quote.price_sources,[rowId]:{actorId:row.author_id,role:target.role,version,recordedAt:at,
    secondaryCraftDecisionId:decisionId,...(carried?{craftPriceOrigin:carried}:{})}};
   await db.query('UPDATE digital_quotation_documents SET version=$2,document=$3,price_sources=$4,updated_by=$5,updated_at=$6 WHERE quote_id=$1',
@@ -445,7 +464,9 @@ export async function approvedSecondaryCraftRows(db:Pick<PoolClient,'query'>,quo
   // write gate. An explicit keep/restore on an independent rework is different:
   // the captured original decision is still effective for that one step.
   const localCandidate=row.target_latest_round===target.round&&row.target_latest_scope===target.scopeId&&row.target_latest_stage===target.stage;
-  if(!work&&localCandidate&&(origin||row.target_latest_revision!==row.revision))continue;
+  const originalBound=origin?.kind==='board'&&origin.scopeId===target.scopeId&&origin.round===target.round&&origin.quoteId===quote.quote_id&&
+    origin.rowId===target.rowId&&origin.stepId===target.originalStepId;
+  if(!work&&localCandidate&&(origin&&!originalBound||row.target_latest_revision!==row.revision))continue;
   if(origin?.kind==='instruction'){
    const step=quote.assembly?.rows[target.rowId]?.craftRef;
    if(!adopted||!step||target.stage!=='bulk'||row.stage!=='development'||origin.designSourceId!==quote.source_id||

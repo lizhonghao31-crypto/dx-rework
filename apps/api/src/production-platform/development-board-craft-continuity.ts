@@ -77,6 +77,18 @@ export async function continuingNativeCraftTasks(db:DB,sourceId:string,throughRo
  return rows;
 }
 
+export async function continuingNativeQuoteSteps(db:DB,sourceId:string,currentRound:number){
+ const active=await continuingNativeCraftTasks(db,sourceId,currentRound-1);
+ const positioned=await nativeCraftSteps(db,active.map(row=>row.task_id),sourceId);
+ const steps=new Map<string,OriginalCraftStep>(),verifiedRounds=new Map<number,boolean>();
+ for(const step of positioned.values()){
+  const round=step.round_number;
+  if(!verifiedRounds.has(round))verifiedRounds.set(round,await boardOnlyContinuity(db,sourceId,round,currentRound));
+  if(verifiedRounds.get(round))steps.set(step.step_id,step);
+ }
+ return [...steps.values()];
+}
+
 export const craftDisplayKinds=['development_craft_dispatch','development_printing','development_embroidery',
  'development_print_embroidery','development_craft_confirmation','development_craft_clerk_receipt'];
 export function originalCraftQuotationRef(step:OriginalCraftStep):QuotationAssembly['rows'][string]{

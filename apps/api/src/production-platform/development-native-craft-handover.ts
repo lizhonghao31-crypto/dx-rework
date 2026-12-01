@@ -1,5 +1,5 @@
 import {boardOnlyContinuity,originalCraftQuotationRef,originalDevelopmentCraftStep,type OriginalCraftStep} from './development-board-craft-continuity.js';
-import {inheritedCraftPriceOrigin} from './quotation-assembly.js';
+import {matchedBoardCraftApprovalBasis} from './secondary-craft-board-lineage.js';
 import {fixedTaskPosition} from './fixed-craft-steps.js';
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
@@ -76,14 +76,17 @@ export async function nativeCraftQuotationRow(db:Pick<PoolClient,'query'>,source
  const current=assembly.roundNumber===step.round_number;
  if(!current&&!await boardOnlyContinuity(db,sourceId,step.round_number,assembly.roundNumber))return null;
  const original=originalCraftQuotationRef(step);
- const matches=Object.entries(assembly.rows).filter(([id,ref])=>{
-  if(ref.kind!=='craft'||ref.stage!=='development'||ref.sourceRef!==original.sourceRef||
-   step.kind==='special'&&(ref.craftRef?.libraryId!==step.special_craft_id||ref.craftRef?.libraryVersion!==step.special_craft_version))return false;
-  if(current)return step.kind!=='special'||ref.craftRef?.stepId===step.step_id;
-  const origin=inheritedCraftPriceOrigin(quote,id);
-  return origin?.kind==='board'&&origin.scopeId===sourceId&&origin.round===step.round_number&&origin.stepId===step.step_id&&origin.quoteId===quote.quote_id;
- });
- return matches.length===1?matches[0]![0]:null;
+ const matches=Object.entries(assembly.rows).filter(([,ref])=>ref.kind==='craft'&&ref.stage==='development'&&ref.sourceRef===original.sourceRef&&
+  (step.kind!=='special'||ref.craftRef?.libraryId===step.special_craft_id&&ref.craftRef?.libraryVersion===step.special_craft_version));
+ if(matches.length!==1)return null;
+ const [id,ref]=matches[0]!;
+ if(current)return step.kind!=='special'||ref.craftRef?.stepId===step.step_id?id:null;
+ // Binding is a property of the adopted original operation, not of a
+ // previously approved price. Approval is validated separately by its owner.
+ const before=await developmentDocumentRow(db,sourceId,step.round_number),after=await developmentDocumentRow(db,sourceId);
+ if(before?.status!=='published'||after?.status!=='published'||after.round_number!==assembly.roundNumber||after.version!==assembly.sourceVersion)return null;
+ return await matchedBoardCraftApprovalBasis(db,{sourceId,round:after.round_number,version:after.version,document:after.document,ref},
+  {sourceId,round:step.round_number,version:before.version,ref:original,stepId:step.step_id})?id:null;
 }
 
 export async function nativeCraftReviewHandover(db:PoolClient,database:Pool,actor:TrustedActorContext,review:NativeCraftReview){
