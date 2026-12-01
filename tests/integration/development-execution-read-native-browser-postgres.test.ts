@@ -1,3 +1,4 @@
+import {BOARD_REVISION_STEPS} from '../../apps/web/src/development-revision-fields.js';
 import {afterAll,beforeAll,describe,expect,it,vi} from "vitest";
 import {randomUUID,createHash} from "node:crypto";
 import sharp from 'sharp';
@@ -476,6 +477,16 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await existing.waitFor({timeout:5000});
    expect(await existing.getAttribute('href')).toContain(`development=${revisionId}&round=${roundNumber}`);
    expect(await editor.getByRole('button',{name:/^(正式发布本轮修改|建立独立复版单)$/}).isEnabled()).toBe(false);
+   await editor.locator('#development-revision label').filter({hasText:/^修改来源/}).locator('select').selectOption('未达原要求');
+   await existing.waitFor({state:'hidden'});
+   expect(await editor.getByLabel('客户原评语 *',{exact:true}).inputValue()).toBe('');
+   const choice=editor.getByRole('combobox',{name:'采用本轮原客户评语',exact:true});
+   await choice.click();
+   await editor.getByRole('option',{name:/TEST 确认采用原评语 A/}).click();
+   await existing.click();
+   const leave=editor.getByRole('dialog').filter({hasText:'有未保存修改，确定离开？'});
+   await leave.getByRole('button',{name:'确认',exact:true}).click();
+   await editor.waitForURL(url=>url.searchParams.get('development')===revisionId);
   }finally{await old.close();}
   const b=await post(commentPath,comment('TEST 后录不能混入的评语 B',imageB,ref.version));
   expect(b.statusCode,b.body).toBe(200);
@@ -551,7 +562,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const ref={sourceId:own.id,roundNumber:1,scopeRef:'整款',commentId:saved.json().commentId,version:saved.json().version};
   const sheet=await forms.read(designer,own.id);
   const input={expectedDraftVersion:0,basedOnRound:1,revision:{basedOnRound:1,origin:'客户新增要求',customerComment:'TEST original',
-   internalProblem:'',explanation:'TEST two signed users',categories:['其他'],affectedNodes:['纸样','裁板','车板'],outputKind:'整件样板',
+   internalProblem:'',explanation:'TEST two signed users',categories:['其他'],affectedNodes:BOARD_REVISION_STEPS,outputKind:'整件样板',
    document:sheet.document!,customerCommentRef:ref}};
   const answers=await Promise.all([post(author,'/development/round-publish',input),post(other,'/development/round-publish',input)]);
   expect(answers.map(result=>result.statusCode).sort(),answers.map(result=>result.body).join(' | ')).toEqual([200,409]);

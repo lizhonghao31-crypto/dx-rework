@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "96fdba5ca6785e44e9a9f166458e5e5e4ef90ed3",
-  "sourceFingerprint": "058c1542105655db1e6c0f1dd1700dcfe60d52dc14415ac6d36d5ebd3ae05756",
+  "sourceFingerprint": "d31eee0dcf34cfb585cb9d2a09a4c6ebb810af82e0f13c2fb7189a4a0b2147d3",
   "risk": "full",
   "rules": [
     {
@@ -22,8 +22,8 @@
       "dateAndPermission": "保留原签名用户、来源、版本、业务工作台、附件核权及 UTC+8 原记录。",
       "expectation": "真实下载按原单、轮次与版次读旧图并比较完整字节，当前修订后不回落新图。",
       "checks": [
-        "original-race",
-        "original-affected"
+        "original-verified",
+        "original-pickers"
       ]
     },
     {
@@ -45,8 +45,8 @@
       "dateAndPermission": "保留原签名用户、来源、版本、业务工作台、附件核权及 UTC+8 原记录。",
       "expectation": "原材料选择第5行的取消和实际保存回读均保留，12乘0.8正确为9.6，当前资料精确绑定、其他工艺附件及旧入口不变。",
       "checks": [
-        "original-race",
-        "original-affected"
+        "original-verified",
+        "original-pickers"
       ]
     },
     {
@@ -68,57 +68,57 @@
       "dateAndPermission": "保留原签名用户、来源、版本、业务工作台、附件核权及 UTC+8 原记录。",
       "expectation": "复用原资料读取提供草稿、时效申请、已发布连接；未使用仍真实发布。两个真实签名身份同时提交只创建一条，后端防重守护不变。",
       "checks": [
-        "original-race",
-        "original-affected"
+        "original-verified",
+        "original-pickers"
       ]
     }
   ],
   "checks": [
     {
-      "id": "original-race",
+      "id": "original-verified",
       "kind": "tests",
-      "command": "vitest run --config vitest.business-chain.config.ts development-execution-read-native-browser-postgres.test.ts auxiliary-catalog-native-browser-postgres.test.ts -t 'reads an exact original development revision|prints only the adopted original opinion|saves the numbered C2 draft with an exact C3 reference|two signed users racing' --maxWorkers=1 --reporter=verbose --reporter=json",
+      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 development-execution-read-native-browser-postgres auxiliary-catalog-native-browser-postgres development-creation-draft-native-browser-postgres fixed-timeline-native-browser-postgres preorder-material-investment-native-browser-postgres -t \"reads an exact original development revision|prints only the adopted original opinion|saves the numbered C2 draft with an exact C3 reference|two signed users racing|numbered draft|fixed development|investment|preorder\" --reporter=verbose --reporter=json",
       "status": "passed",
       "exitCode": 0,
-      "passed": 4,
+      "passed": 14,
       "failed": 0,
-      "skipped": 39,
-      "testedHead": "96fdba5ca6785e44e9a9f166458e5e5e4ef90ed3",
-      "sourceFingerprint": "058c1542105655db1e6c0f1dd1700dcfe60d52dc14415ac6d36d5ebd3ae05756",
+      "skipped": 75,
+      "testedHead": "fbe0c3ba4b7d7ff5f48ac563d47738cf07af3789",
+      "sourceFingerprint": "d31eee0dcf34cfb585cb9d2a09a4c6ebb810af82e0f13c2fb7189a4a0b2147d3",
       "cwd": "/workspace/scratch/dx-t18-20",
-      "context": "Chromium 141.0.7390.37 and Node 22.22.2, original signed App, existing owned Acceptance-clock PostgreSQL clean isolated schema, one worker, under this candidate source over release base.",
-      "startedAt": "2026-12-01T15:03:20Z",
-      "endedAt": "2026-12-01T15:04:38Z",
-      "log": "/workspace/scratch/dx-t18-20-evidence/race.log",
-      "logSha256": "c55f8eadb7f60f13cc75a8813733d2a0dfad8e965e09715774e3b93411629192",
+      "context": "实际候选源码、真实 Chromium 141.0.7390.37、Node 22.22.2 与现有隔离 PostgreSQL。原角色与真实 App，单 Vitest 工作线程。",
+      "startedAt": "2026-12-01T15:22:22Z",
+      "endedAt": "2026-12-01T15:27:27Z",
+      "log": "/workspace/scratch/dx-t18-20-evidence/final-review.log",
+      "logSha256": "0722d11d45574dde03d62ad2e25648d6f00b188bf63fc9d73038c7f6b1e18800",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "b746e4daf166ad46d540658143307a8c9f393a20d4a12da8163161016e12fef9"
+          "sha256": "9e7d5fe76a252c3984b5c3727e0527f08e8712c282bd3ece9685edcf0b9db858"
         }
       ]
     },
     {
-      "id": "original-affected",
+      "id": "original-pickers",
       "kind": "tests",
-      "command": "vitest run --config vitest.business-chain.config.ts development-creation-draft-native-browser-postgres.test.ts fixed-timeline-native-browser-postgres.test.ts preorder-material-investment-native-browser-postgres.test.ts -t 'G2 numbered preorder native entry resumes|saves the actual chosen craft order as a native draft|lets the actual merchandiser enter from My Tasks|converts the original preorder in the wizard' --maxWorkers=1 --reporter=verbose --reporter=json",
+      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 auxiliary-catalog-native-browser-postgres fixed-timeline-native-browser-postgres -t \"saves the numbered C2 draft with an exact C3 reference|saves the actual chosen craft order as a native draft\" --reporter=verbose --reporter=json",
       "status": "passed",
       "exitCode": 0,
-      "passed": 4,
+      "passed": 2,
       "failed": 0,
-      "skipped": 42,
-      "testedHead": "96fdba5ca6785e44e9a9f166458e5e5e4ef90ed3",
-      "sourceFingerprint": "058c1542105655db1e6c0f1dd1700dcfe60d52dc14415ac6d36d5ebd3ae05756",
+      "skipped": 6,
+      "testedHead": "fbe0c3ba4b7d7ff5f48ac563d47738cf07af3789",
+      "sourceFingerprint": "d31eee0dcf34cfb585cb9d2a09a4c6ebb810af82e0f13c2fb7189a4a0b2147d3",
       "cwd": "/workspace/scratch/dx-t18-20",
-      "context": "Chromium 141.0.7390.37 and Node 22.22.2, original signed App, existing owned Acceptance-clock PostgreSQL clean isolated schema, one worker, under this candidate source over release base.",
-      "startedAt": "2026-12-01T15:08:16Z",
-      "endedAt": "2026-12-01T15:10:15Z",
-      "log": "/workspace/scratch/dx-t18-20-evidence/affected.log",
-      "logSha256": "88977a7d5dc6964bb592cea7fee765c5bf64bc464cf3c7153816ba361c2262eb",
+      "context": "实际候选源码、真实 Chromium 141.0.7390.37、Node 22.22.2 与现有隔离 PostgreSQL。原角色与真实 App，单 Vitest 工作线程。",
+      "startedAt": "2026-12-01T15:27:04Z",
+      "endedAt": "2026-12-01T15:28:07Z",
+      "log": "/workspace/scratch/dx-t18-20-evidence/final-pickers.log",
+      "logSha256": "e5fdabb0c1f25b847d659220a05375aeba07013e780c171d1f82909442cd9f8e",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "6f97be0762337d0a0c4003ae7dccd65b4e8b274433a190f5359eacf032bb45af"
+          "sha256": "a7480b3a538114185a0a47fe7d2f86fa8e994a048c00987e4ca3ddd5ae2db729"
         }
       ]
     }
