@@ -1,173 +1,53 @@
 {
   "version": 1,
-  "base": "30ff167feda4e310d057b0e57679554acad6e8f5",
-  "sourceFingerprint": "8568ff91565d50b08214fc666cdea4e3919e4980601cf5dc6513a8b82915310f",
+  "base": "96fdba5ca6785e44e9a9f166458e5e5e4ef90ed3",
+  "sourceFingerprint": "38b90ad0518e3abd080f7d3b11c46ac8eb1130ccf2a3f9a45a123c0f1e0ead8b",
+  "risk": "full",
   "rules": [
     {
-      "rule": "从原客户评语直发板房复版时采用准确原发布依据和真实制作分行",
-      "source": "已批准《DX-模块02-PR2-板房复版与工艺重做整改施工方案.md》Library v0 及开工时的两条修订，不改洗水、main 或现场。",
+      "rule": "版单摘要按原 A4 横向单页排版并保留原资料、图片、材料及页尾",
+      "source": "已批准模块体验02第8项 T17 与 96fdba5c 真实取证。原版单尺寸表继承模板字号与行高，去掉末尾提示上方1.1mm空隙。",
       "writes": [
-        "apps/api/src/production-platform/development-board-publication.ts",
-        "apps/api/src/production-platform/development-round-service.ts",
-        "apps/api/src/production-platform/development-revision-source.ts",
-        "apps/api/src/production-platform/development-service.ts",
+        "apps/web/src/digital-development-print.css",
         "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
       "reads": [
-        "apps/api/src/production-platform/development-document-snapshot.ts",
-        "apps/api/src/production-platform/development-round-repository.ts",
-        "apps/api/src/production-platform/special-craft-library.ts",
-        "apps/web/src/digital-development-panel.tsx"
+        "apps/web/src/development-print-preview.ts#prepareDevelopmentPrint",
+        "apps/web/src/development-print-pages.ts#paginateDevelopmentPrint",
+        "apps/web/src/digital-development-print.tsx#DevelopmentPrint",
+        "apps/web/src/development-published-document.tsx#DevelopmentPublishedDocument"
       ],
       "oldTests": [
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts"
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
-      "initialization": "保留原来源、原版本及评论采用锁。独立子草稿沿现有创建审计记录依据，无唯一原版的旧草稿不猜，原历史不回填，无迁移。",
-      "dateAndPermission": "原设计师角色、精确来源与评语版本校验不变。只沿用冻结特殊工艺，真正新选失效版本仍拒绝。打板数量只从合法分行投影，不用 PO 数。",
-      "expectation": "旧基线真实浏览器同时触发两个原校验；候选同样直发，原四道顺序、M码一件与母单保持。已停用的冻结项仍能继承，新选旧版本拒绝。编号、备料和转正原路径保留。",
+      "initialization": "本地低权限全量现行结构与原角色初始化，按原按钮打印密集上衣及裤装和常规单。历史两个脱敏版面单独验证，用替代图片保持原固定尺寸。",
+      "dateAndPermission": "固定原始来源、轮次、版次及已有附件读权，复版配套客户评语继续独立打印。没有新增写入口或部署操作。",
+      "expectation": "两份旧版密集场景复现超高，修后同类密度与普通样例可出一页 A4 横向实 PDF，含原图、尺寸表、材料与末尾提示。原采用评语另开页并保留原图，历史原单不回落最新数据。",
       "checks": [
-        "gate-board-serial",
-        "gate-original-serial"
-      ]
-    },
-    {
-      "rule": "同源板房开轮不取消原工艺，实际实收只推进原工艺的正确后继",
-      "source": "已批准《DX-模块02-PR2-板房复版与工艺重做整改施工方案.md》Library v0 及开工时的两条修订，不改洗水、main 或现场。",
-      "writes": [
-        "apps/api/src/production-platform/development-board-craft-continuity.ts",
-        "apps/api/src/production-platform/development-execution-read.ts",
-        "apps/api/src/production-platform/development-execution-service.ts",
-        "apps/api/src/production-platform/development-independent-craft-start.ts",
-        "apps/api/src/production-platform/development-native-craft-handover.ts",
-        "apps/api/src/production-platform/development-route-service.ts",
-        "apps/api/src/production-platform/quotation-assembly.ts",
-        "apps/api/src/production-platform/secondary-craft-quotation.ts",
-        "apps/api/src/production-platform/secondary-craft-rework-basis.ts",
-        "apps/api/src/production-platform/task-service.ts",
-        "tests/integration/development-technical-postgres.test.ts"
-      ],
-      "reads": [
-        "apps/api/src/production-platform/development-native-route.ts",
-        "apps/api/src/production-platform/development-independent-craft-handover.ts",
-        "apps/api/src/production-platform/development-arrangement.ts",
-        "apps/web/src/development-craft-sample-panel.tsx"
-      ],
-      "oldTests": [
-        "tests/integration/development-technical-postgres.test.ts",
-        "tests/integration/special-craft-native-postgres.test.ts",
-        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
-        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts"
-      ],
-      "initialization": "原预下单确实采用执行专用路线且没有 SLA 计划。用同源 board_only 发布关系，仅保留实际在途工艺、发工艺确切依赖的原定位任务及独立尝试，按真实后继位置和新旧版本判定。",
-      "dateAndPermission": "原师傅、设计师、文员、报价及审批角色不扩权。合法原批准和已有送审保持，未批不得用旧价完成，旧样或过期重复操作无第二事实。",
-      "expectation": "三组同源顺序真实写入，实收仍为旧工艺轮，下一道真正办理，不新建或错开车板；重报和原首报待批保留原审批及送审版本，获批后采用实际批准价。此外原非板房复版仍办理已存在独立工艺。",
-      "checks": [
-        "gate-board-serial",
-        "gate-original-serial"
-      ]
-    },
-    {
-      "rule": "按已授权任务绑定的实际工序显示原印花、绣花及冻结特殊工艺名称",
-      "source": "已批准《DX-模块02-PR2-板房复版与工艺重做整改施工方案.md》Library v0 及开工时的两条修订，不改洗水、main 或现场。",
-      "writes": [
-        "apps/api/src/production-platform/task-craft-display.ts",
-        "apps/api/src/production-platform/task-page-read-context.ts",
-        "apps/api/src/production-platform/development-craft-handover-repository.ts",
-        "tests/unit/task-craft-display.test.ts"
-      ],
-      "reads": [
-        "apps/api/src/production-platform/task-service.ts",
-        "apps/api/src/production-platform/development-board-craft-continuity.ts",
-        "apps/api/src/production-platform/development-execution-read.ts",
-        "apps/web/src/task-workbench-sample.tsx"
-      ],
-      "oldTests": [
-        "tests/unit/task-craft-display.test.ts",
-        "tests/integration/development-technical-postgres.test.ts",
-        "tests/integration/special-craft-native-postgres.test.ts",
-        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts"
-      ],
-      "initialization": "沿现有工序、任务位置、独立尝试和原转交事实。无唯一旧依据时保留原待核，不回填任务、审批或实样。批量读复用同一授权快照。",
-      "dateAndPermission": "先过原查看权限，再读该任务事实，不用办理权限代替可见性，更不授予新的执行权限。显示之外的原大货字段不变。",
-      "expectation": "已签角色读到实际绣花及原工序，未有 SLA 分类或残留旧 SLA 时仍读真实工序，冻结特殊工艺及历史原事实保留。原浏览器从工艺任务定位同一订单与设计复核。",
-      "checks": [
-        "gate-unit",
-        "gate-board-serial"
+        "t17-native-pdf"
       ]
     }
   ],
   "checks": [
     {
-      "id": "gate-board-serial",
+      "id": "t17-native-pdf",
       "kind": "tests",
+      "command": "vitest run --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t 'prints a complete single landscape A4 board|prints only the adopted original opinion|reads an exact original development revision' --maxWorkers=1 --reporter=verbose --reporter=json",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "aef645ffce8415c11d9ecfe8013ece428bdcf491",
-      "sourceFingerprint": "8568ff91565d50b08214fc666cdea4e3919e4980601cf5dc6513a8b82915310f",
-      "command": "vitest run --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/development-technical-postgres.test.ts tests/integration/special-craft-native-postgres.test.ts -t PR2|Acceptance R3 opens|retains explicitly adopted craft --maxWorkers=1",
-      "cwd": "/workspace/scratch/development-board-pr2-red",
-      "context": "Node 22.22.2、准确源码的独立检出、原 Vitest 配置。业务组使用隔离 PostgreSQL 与原岗位，浏览器用例为真实 Chromium；单测不需数据库。",
-      "startedAt": "2026-12-01T03:19:43Z",
-      "endedAt": "2026-12-01T03:21:20Z",
-      "log": "/workspace/scratch/development-board-pr2-evidence/gate-board-serial.log",
-      "logSha256": "15ff2af418ab5a7be6552b269d5c0cd840b514a87cc1e74513bf90bfcea9a288",
-      "passed": 9,
+      "passed": 5,
       "failed": 0,
-      "skipped": 84,
+      "skipped": 34,
+      "testedHead": "96fdba5ca6785e44e9a9f166458e5e5e4ef90ed3",
+      "sourceFingerprint": "38b90ad0518e3abd080f7d3b11c46ac8eb1130ccf2a3f9a45a123c0f1e0ead8b",
+      "context": "Local candidate files above release HEAD, Chromium 141.0.7390.37, Node 22.22.2, owned Acceptance-clock PostgreSQL fixture, one worker. Local evidence dx-t17-a4-evidence/final.log, results.json and development-read/*.pdf. The real signed browser original button prepared the print iframe and Chromium rendered its paper into PDF.",
+      "startedAt": "2026-12-01T14:58:05Z",
+      "endedAt": "2026-12-01T14:58:57Z",
+      "logSha256": "908f59d06143509e23275d2363f335d7c0d96310013d064809c075cf554e715e",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "858f847b863e2dd9c22aee5fa0572a303ef8afe94b98c5c8de74d96ec2396254"
-        }
-      ]
-    },
-    {
-      "id": "gate-original-serial",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "aef645ffce8415c11d9ecfe8013ece428bdcf491",
-      "sourceFingerprint": "8568ff91565d50b08214fc666cdea4e3919e4980601cf5dc6513a8b82915310f",
-      "command": "vitest run --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t resumes an unnumbered draft, recovers preorder publication|converts the original preorder in the wizard|lets the actual merchandiser enter from My Tasks --maxWorkers=1",
-      "cwd": "/workspace/scratch/development-board-pr2-red",
-      "context": "Node 22.22.2、准确源码的独立检出、原 Vitest 配置。业务组使用隔离 PostgreSQL 与原岗位，浏览器用例为真实 Chromium；单测不需数据库。",
-      "startedAt": "2026-12-01T03:17:10Z",
-      "endedAt": "2026-12-01T03:19:43Z",
-      "log": "/workspace/scratch/development-board-pr2-evidence/gate-original-serial.log",
-      "logSha256": "a2c1db34b1d8957bb6d14dcd59a9e4d6d182f1fae4e9d7eaf9445897894c35da",
-      "passed": 3,
-      "failed": 0,
-      "skipped": 41,
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "043e7dca017a94c44e4267acb6eff574cbfe3998978d1883cf797ef5d8c2de4d"
-        }
-      ]
-    },
-    {
-      "id": "gate-unit",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "aef645ffce8415c11d9ecfe8013ece428bdcf491",
-      "sourceFingerprint": "8568ff91565d50b08214fc666cdea4e3919e4980601cf5dc6513a8b82915310f",
-      "command": "vitest run --config vitest.config.ts tests/unit/task-craft-display.test.ts tests/unit/development-craft-timing-review.test.ts tests/unit/digital-development.test.ts",
-      "cwd": "/workspace/scratch/development-board-pr2-red",
-      "context": "Node 22.22.2、准确源码的独立检出、原 Vitest 配置。业务组使用隔离 PostgreSQL 与原岗位，浏览器用例为真实 Chromium；单测不需数据库。",
-      "startedAt": "2026-12-01T03:21:20Z",
-      "endedAt": "2026-12-01T03:21:27Z",
-      "log": "/workspace/scratch/development-board-pr2-evidence/gate-unit.log",
-      "logSha256": "9fe0cd7fc3805ee2818b5dbc406ddd9dad0e89cf09f8c1192dfd77b9af0a7f5e",
-      "passed": 18,
-      "failed": 0,
-      "skipped": 0,
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "268b27beb9706e06be94e478e93fcdf333b07638370c6741a921e566b0825507"
+          "sha256": "ee33215907c618756cb61c4191d6c2246c4b07555949e5e3017e111f20d4bd3c"
         }
       ]
     }
