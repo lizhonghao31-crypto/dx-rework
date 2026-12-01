@@ -115,7 +115,8 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
   const preserve=(same||approvedPrice)&&existingPrice&&!existingPrice.craftPriceOrigin;
   // Even an unchanged commercial fingerprint must bind the actual old
   // approval to its original board/step when entering the new round.
-  const carryInherited=Boolean(inheritedPrice&&(!preserve||old?.assembly?.roundNumber!==round));
+  const carryInherited=Boolean(inheritedPrice&&(!preserve||
+   stage==='development'&&inheritedPrice.priceSource.craftPriceOrigin?.kind==='board'&&old?.assembly?.roundNumber!==round));
   const unitPrice=carryInherited?inheritedPrice!.amount:preserve?prior?.unitPrice??'':same&&!existingPrice?prior?.unitPrice??'':'';
   if(unitPrice!==''){if(carryInherited)prices[id]=inheritedPrice!.priceSource;else if(preserve)prices[id]=existingPrice;}
   add({rowId:id,section:'外发工序',category:kind==='ie'?'IE加工':'工艺',name,specification:'',unit:'件',supplier:'',consumption:'1',unitPrice},
