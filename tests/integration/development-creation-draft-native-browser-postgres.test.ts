@@ -508,6 +508,30 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    finally{await tab.context.close();}
   }finally{await h.writeEvidence();await h.dispose();}
  });
+ it('enforces each original development picture slot before upload without discarding the accepted files',async()=>{
+  const evidence=await mkdtemp(join(tmpdir(),'dx-development-four-picture-slots-'));
+  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,workbenchNumberedCreation:true});
+  try{
+   const actor=h.f.people['sample-designer']!;
+   const tab=await h.open(actor.actorId,1165,{},'/ui/digital-production?workspace=designer&section=create');
+   try{
+    const page=tab.page;
+    await openNewWizard(page,'纯开发');
+    const images=page.locator('#development-images');
+    const pixels=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64');
+    const upload=images.locator('input[type="file"]');
+    const groups=['主款图','局部图','二次工艺图','二次工艺定位图'];
+    for(const [index,label] of groups.entries()){
+     await images.getByRole('button',{name:`${label}（0）`,exact:true}).click();
+     await upload.setInputFiles(Array.from({length:index===0?6:5},(_,i)=>({name:`TEST-print-${index}-${i+1}.png`,mimeType:'image/png',buffer:pixels})));
+     await images.getByRole('button',{name:`${label}（5）`,exact:true}).waitFor();
+     if(index===0)await page.getByText('主款图最多 5 个附件，原附件仍保留。',{exact:false}).waitFor();
+    }
+    for(const label of groups)expect(await images.getByRole('button',{name:`${label}（5）`,exact:true}).count()).toBe(1);
+    expect(h.requests.filter(request=>request.session===tab.session&&['POST','PUT'].includes(request.method)&&/upload-intents|attachments.*finalize/.test(request.path))).toHaveLength(0);
+   }finally{await tab.close();}
+  }finally{await h.writeEvidence();await h.dispose();}
+ });
  it('numbers new pure and confirmed orders in their own X1 contexts, and submits the formal order with the issued identity',async()=>{
   const evidence=await mkdtemp(join(tmpdir(),'dx-c2-numbered-creation-'));
   const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,orderTimeModel:true,workbenchNumberedCreation:true});

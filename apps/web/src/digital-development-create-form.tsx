@@ -2,7 +2,7 @@ import {DevelopmentDesignerCorrection} from './development-designer-correction.j
 import {developmentCreationBasicsIssues,developmentPreparationQuantityIssues,projectDevelopmentSewingRows,type WorkbenchDevelopmentSheet} from '@dx-rework/contracts/digital-development';
 import {Step,Stepper} from '@astryxdesign/core/Stepper';
 import {z} from 'zod';
-import {DEVELOPMENT_GARMENTS,DEVELOPMENT_STYLE_PICTURE_LIMIT,DevelopmentDocumentSchema,developmentCraftOptions,developmentCraftRequirementOptions,isDevelopmentStylePicture} from '@dx-rework/contracts/digital-development';
+import {DEVELOPMENT_GARMENTS,developmentAttachmentSlots,developmentAttachmentLimitMessage,DevelopmentDocumentSchema,developmentCraftOptions,developmentCraftRequirementOptions} from '@dx-rework/contracts/digital-development';
 import {FormLayout} from '@astryxdesign/core/FormLayout';
 import {Button as AstryxButton} from '@astryxdesign/core/Button';
 import {Selector} from '@astryxdesign/core/Selector';
@@ -289,14 +289,13 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
     if (writing.current || !files.length) return;
     writing.current = true; setBusy(true); setError("");
     try {
-      let fileCount=document.files.length,stylePictureCount=document.files.filter(entry=>isDevelopmentStylePicture(entry.kind)).length;
+      let slots=developmentAttachmentSlots(document.files,kind);
       for (const original of files) {
-        if(guided&&isDevelopmentStylePicture(kind)&&stylePictureCount>=DEVELOPMENT_STYLE_PICTURE_LIMIT)throw new Error("款式图最多 5 张，已选择的图片仍保留。");
-        if (fileCount >= 30) throw new Error("开发单最多30个附件，请先移除不用的文件");
+        if(slots===0)throw Error(developmentAttachmentLimitMessage(kind));
         const file = original.type === "application/pdf" ? original : await preparePatternMaterial(original);
         if (["款图","局部图"].includes(kind) && !file.type.startsWith("image/")) throw new Error("款图和局部图请使用 JPG、PNG 或 WebP");
         const preview = URL.createObjectURL(file); previews.current.push(preview);
-        fileCount++; if(isDevelopmentStylePicture(kind))stylePictureCount++; const id=createClientRequestId();
+        slots--; const id=createClientRequestId();
         picturesRef.current = [...picturesRef.current, {id, file, preview,kind}];
         setDocument(current=>({...current,files:[...current.files,{attachmentId:id,kind}],
           ...(stepKey?{craftRequirements:attachDevelopmentCraftFile(current,stepKey,id)}:{})}));

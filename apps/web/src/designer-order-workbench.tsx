@@ -1,3 +1,4 @@
+import {DevelopmentPrintSheetDirectory} from './development-print-sheet-workspace.js';
 import {DevelopmentCraftSamplePanel} from './development-craft-sample-panel.js';
 import {DevelopmentFeedbackHistory} from './development-technical-workspace.js';
 import {DevelopmentEntryAction,DevelopmentEntryDate,DevelopmentEntryText} from './development-entry-controls.js';
@@ -219,9 +220,9 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
    const openOriginal=(ref:OriginalDocumentRef)=>{
     const href=originalDocumentHref(ref,sourceQuery('records'),urls.base);if(href)void navigateInternalPage(href);
    };
-   return <DesignerRelatedOriginals key={`${sourceId}:${round??'current'}`} order={journey} materials={sheet?.document?.materials??[]}
+   return <>{sheet?.status==='published'&&sheet.canEdit&&<DevelopmentPrintSheetDirectory key={sourceId} sourceId={sourceId}/>}<DesignerRelatedOriginals key={`${sourceId}:${round??'current'}`} order={journey} materials={sheet?.document?.materials??[]}
     returnTo={sourceQuery('records')} onOriginal={openOriginal} onReady={setOriginalVersionsReady}
-    relatedOriginals={(stage,returnTo)=><RelatedWorkbenchDocuments journey={journey} stage={stage} returnTo={returnTo}/>}/>;
+    relatedOriginals={(stage,returnTo)=><RelatedWorkbenchDocuments journey={journey} stage={stage} returnTo={returnTo}/>}/></>;
   }))}
   {region('history',readResult(journey=><CockpitOperationLog order={journey} embedded/>))}
  </div></RevisionCommentIntentContext.Provider>;

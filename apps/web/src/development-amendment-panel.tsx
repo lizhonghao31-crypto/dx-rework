@@ -1,3 +1,4 @@
+import {developmentAttachmentSlots,developmentAttachmentLimitMessage} from '@dx-rework/contracts/digital-development';
 import {useTodoContentRead} from './todo-content-read.js';
 import {AuxiliaryCatalogDialog} from "./auxiliary-catalog-dialog.js";
 import {Entries} from "./document-entry-scope.js";
@@ -39,12 +40,16 @@ export function DevelopmentAmendmentPanel({sourceId,taskId,onSubmitted}:{sourceI
   change(withoutFile);
  };
  const upload=async(files:File[],kind=fileKind)=>{
-  if(writing.current||!document||!files.length)return;const currentContext=uploadContext.current;pendingUpload.current={files,kind};writing.current=true;setBusy(true);setError('');
-  try{const base=`sources/${sourceId}/development`,limits=await digitalRequest<{maxUploadBytes:number}>(`${base}/upload-limits`);let count=document.files.length;
-    for(const file of files){if(count>=30)throw Error('开发资料最多30个附件，已成功上传部分保留');
+  if(writing.current||!document||!files.length)return;
+  const allowed=files.slice(0,developmentAttachmentSlots(document.files,kind));
+  const excess=allowed.length<files.length;
+  if(!allowed.length){pendingUpload.current=null;setError(developmentAttachmentLimitMessage(kind));return;}
+  const currentContext=uploadContext.current;pendingUpload.current={files:allowed,kind};writing.current=true;setBusy(true);setError('');
+  try{const base=`sources/${sourceId}/development`,limits=await digitalRequest<{maxUploadBytes:number}>(`${base}/upload-limits`);
+    for(const file of allowed){
       const attachmentId=await uploadDevelopmentMaterial(base,file,kind,limits.maxUploadBytes);if(currentContext!==uploadContext.current)return;
-      pendingUpload.current!.files=pendingUpload.current!.files.filter(item=>item!==file);setDocument(current=>current?{...current,files:[...current.files,{attachmentId,kind}]}:current);setDirty(true);count++;
-    }pendingUpload.current=null;
+      pendingUpload.current!.files=pendingUpload.current!.files.filter(item=>item!==file);setDocument(current=>current?{...current,files:[...current.files,{attachmentId,kind}]}:current);setDirty(true);
+    }pendingUpload.current=null;if(excess)setError(developmentAttachmentLimitMessage(kind));
   }catch(cause){if(currentContext===uploadContext.current)setError(cause instanceof Error?cause.message:'附件尚未就绪，已成功部分保留');}finally{if(currentContext===uploadContext.current){writing.current=false;setBusy(false);}}
  };
 

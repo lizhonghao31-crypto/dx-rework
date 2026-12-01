@@ -52,16 +52,16 @@ describe("guided creation garment and optional size stage",()=>{
     expect(developmentPublishErrors({...partial,measurements:[{name:"腰围",values:["12.5","13"]}]})).toContain("请填写尺码列名称，或删除不用的列");
     expect(developmentPublishErrors({...partial,sizes:["M","L"],sizeQuantities:[1,0]})).toContain("各码制作数量合计1件，与本轮打板数量2件不一致，请核对尺寸表");
   });
-  it("caps new style pictures only, preserving legacy originals and independent craft attachments",()=>{
+  it.each(["款图","局部图","菲林","工艺开发板"] as const)("independently caps new %s and preserves exact supersized originals",kind=>{
     const draft=initialGuidedDevelopmentDocument({template:"上衣",rush:false});
-    const style=Array.from({length:6},(_,index)=>({attachmentId:randomUUID(),kind:index===0?"款图" as const:"局部图" as const}));
-    const craft={attachmentId:randomUUID(),kind:"工艺开发板" as const};
-    const active={...draft,files:[...style.slice(0,5),craft]};
-    const saved=developmentDraftForSave(active,undefined,"2026-11-25T00:00:00Z");
-    expect(saved.files).toEqual(active.files);
-    expect(()=>developmentDraftForSave({...active,files:[...style,craft]},saved,"2026-11-25T00:00:00Z")).toThrow(/款式图最多 5 张/);
-    const legacy={...initialDevelopmentDocument(),orderDate:saved.orderDate,files:[...style,craft]};
-    expect(developmentDraftForSave({...legacy,templateConfirmed:true},legacy,"2026-11-25T00:00:00Z").files).toEqual(legacy.files);
-    expect(()=>developmentRevisionForSave({...legacy,templateConfirmed:true,files:[...style.slice(0,5),{...style[5]!,attachmentId:randomUUID()},craft]},legacy)).toThrow(/款式图最多 5 张/);
+    const files=(["款图","局部图","菲林","工艺开发板"] as const).flatMap(kind=>Array.from({length:5},()=>({attachmentId:randomUUID(),kind})));
+    const saved=developmentDraftForSave({...draft,files},undefined,"2026-11-25T00:00:00Z");
+    expect(saved.files).toEqual(files);
+    const extra={attachmentId:randomUUID(),kind};
+    expect(()=>developmentDraftForSave({...saved,files:[...files,extra]},saved,"2026-11-25T00:00:00Z")).toThrow(/最多 5 个附件/);
+    const legacy={...saved,files:[...files,extra]};
+    expect(developmentDraftForSave(legacy,legacy,"2026-11-25T00:00:00Z").files).toEqual(legacy.files);
+    const replacement={attachmentId:randomUUID(),kind};
+    expect(()=>developmentRevisionForSave({...legacy,files:[...files,replacement]},legacy)).toThrow(/最多 5 个附件/);
   });
 });

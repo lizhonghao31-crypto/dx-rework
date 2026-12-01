@@ -345,12 +345,18 @@ describe("AttachmentService failure consistency", () => {
     ]));
   });
 
-  it("deletes only an expired attachment that is still unbound while holding its row lock", async () => {
+  it.each([
+    { relation: null, referenced: false, deleted: 1 },
+    { relation: "digital_development_print_sheet_files", referenced: false, deleted: 1 },
+    { relation: "digital_development_print_sheet_files", referenced: true, deleted: 0 },
+  ])("locks the expired attachment and honors print retention ($relation, referenced $referenced)", async ({relation,referenced,deleted}) => {
     const client = {
       query: vi.fn(async (sql: string) => {
         if (sql.includes("SELECT object_key")) {
           return { rowCount: 1, rows: [{ object_key: row.object_key }] };
         }
+        if (sql.startsWith("SELECT to_regclass")) return { rowCount: 1, rows: [{relation}] };
+        if (sql.startsWith("SELECT 1 FROM digital_development_print_sheet_files")) return {rowCount: referenced?1:0, rows: []};
         if (sql.startsWith("DELETE FROM attachments")) return { rowCount: 1, rows: [] };
         return { rowCount: 0, rows: [] };
       }),
@@ -371,11 +377,23 @@ describe("AttachmentService failure consistency", () => {
     });
 
     await expect(service.cleanupExpiredUnbound(new Date("2026-09-01T00:00:00Z")))
-      .resolves.toEqual({ candidates: 1, deleted: 1, failed: 0 });
-    expect(storage.deleteObject).toHaveBeenCalledWith(row.object_key);
+      .resolves.toEqual({ candidates: 1, deleted, failed: 0 });
     expect(client.query.mock.calls[1]?.[0]).toContain("entity_type IS NULL");
     expect(client.query.mock.calls[1]?.[0]).toContain("FOR UPDATE");
-    expect(client.query.mock.calls[2]?.[0]).toContain("entity_id IS NULL");
+    const probe=client.query.mock.calls.findIndex(([sql])=>sql.startsWith("SELECT to_regclass"));
+    expect(probe).toBeGreaterThan(1);
+    const referenceCheck=client.query.mock.calls.findIndex(([sql])=>sql.startsWith("SELECT 1 FROM digital_development_print_sheet_files"));
+    if(relation)expect(referenceCheck).toBeGreaterThan(probe);
+    else expect(referenceCheck).toBe(-1);
+    const deletion=client.query.mock.calls.findIndex(([sql])=>sql.startsWith("DELETE FROM attachments"));
+    if(referenced){
+      expect(deletion).toBe(-1);
+      expect(storage.deleteObject).not.toHaveBeenCalled();
+    }else{
+      expect(deletion).toBeGreaterThan(Math.max(probe,referenceCheck));
+      expect(client.query.mock.calls[deletion]?.[0]).toContain("entity_id IS NULL");
+      expect(storage.deleteObject).toHaveBeenCalledWith(row.object_key);
+    }
     expect(client.release).toHaveBeenCalledOnce();
   });
 
