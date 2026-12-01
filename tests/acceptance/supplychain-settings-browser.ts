@@ -1,3 +1,12 @@
+import {SampleReadService} from '../../apps/api/src/samples/sample-read-service.js';
+import {SampleCreateService} from '../../apps/api/src/samples/sample-create-service.js';
+import {SampleWorkflowService} from '../../apps/api/src/samples/sample-workflow-service.js';
+import {SampleAttachmentService} from '../../apps/api/src/samples/sample-attachments.js';
+import {registerSampleReadRoutes} from '../../apps/api/src/samples/sample-read-routes.js';
+import {registerSampleCreateRoutes} from '../../apps/api/src/samples/sample-create-routes.js';
+import {registerSampleWorkflowRoutes} from '../../apps/api/src/samples/sample-workflow-routes.js';
+import {registerToolsRoutes} from '../../apps/api/src/tools/routes.js';
+import {ExportJobService} from '../../apps/api/src/tools/exports.js';
 import {JourneyFactRuntime,JourneyFactUpdates} from '../../apps/api/src/production-platform/journey-fact-updates.js';
 import {OrderClosureService} from '../../apps/api/src/production-platform/order-closure-service.js';
 import {ProductionClosureService} from '../../apps/api/src/sourcing/production-closure-service.js';
@@ -72,7 +81,7 @@ import {normalFixtureApi} from '../helpers/normal-fixture-api.js';
 export type SettingsBrowserFault={losePath?:string;lost?:boolean;failRead?:boolean;afterPublishRead?:boolean;readPath?:string;afterWriteRead?:string};
 /** Original full App, original auth routes/store/membership and actual native
  * services. Only DingTalk and named transport faults are TEST adapters. */
-export async function supplychainSettingsBrowser(url:string,evidence:string,options?:{fullApp?:boolean;orderTimeModel?:boolean;orderTimeFlow?:boolean;auxiliaryCatalog?:boolean;accessCatalog?:boolean;workbenchNumberedCreation?:boolean;throughVersion?:string;unifiedIeDirectory?:boolean;sourcingFullDetail?:boolean;originalCraftRework?:boolean;merchandiserWorkbench?:boolean;indexedJourneys?:true}){
+export async function supplychainSettingsBrowser(url:string,evidence:string,options?:{fullApp?:boolean;orderTimeModel?:boolean;orderTimeFlow?:boolean;auxiliaryCatalog?:boolean;accessCatalog?:boolean;workbenchNumberedCreation?:boolean;throughVersion?:string;unifiedIeDirectory?:boolean;sourcingFullDetail?:boolean;originalCraftRework?:boolean;merchandiserWorkbench?:boolean;indexedJourneys?:true;sampleHandoffUrl?:(url:string)=>void}){
  const out=await mkdtemp(join(tmpdir(),'dx-settings-set-')),app=Fastify(),f=await businessAnchorFixture(url,options?.throughVersion?{throughVersion:options.throughVersion}:undefined),db=f.db,secret='TEST paired settings native auth only '.repeat(4),root=new RootAuthority(db,'anchor-test','uat-root');
  const auth=new AuthService(new AcceptanceDingTalkProvider(db,'anchor-test',secret),new PostgresAuthStore(db,'anchor-test','uat-root'),'anchor-test',3600000,secret),errors:string[]=[],faults=new Map<string,SettingsBrowserFault>();
  const requests:Array<{session:string;path:string;method:string;key:string|null;bodyHash:string|null;status:number}>=[];
@@ -108,6 +117,14 @@ export async function supplychainSettingsBrowser(url:string,evidence:string,opti
   let controlToken:string|undefined;
   if(options?.orderTimeFlow){registerAcceptanceClockRoutes(app,f.runtime,auth,root);controlToken=await auth.beginAcceptanceControl(mintAcceptanceControlCode(secret));registerPatternRoomPriceRoutes(app,{authenticate:token=>auth.authenticate(token),root,service:new PatternRoomPriceService(db)});}
   if(todos)registerTodoRoutes(app,{authenticate:token=>auth.authenticate(token),root,service:todos,merchandiserWorkbench:options?.merchandiserWorkbench});
+  if(options?.sampleHandoffUrl){
+   const authenticate=(token:string|undefined)=>auth.authenticate(token),files=new SampleAttachmentService(db);
+   registerSampleReadRoutes(app,{authenticate,root,service:new SampleReadService(db)});
+   registerSampleCreateRoutes(app,{authenticate,root,service:new SampleCreateService(db,'anchor-test'),files,attachments:f.attachments});
+   registerSampleWorkflowRoutes(app,{authenticate,root,service:new SampleWorkflowService(db,'anchor-test','https://sample-handoff.example.test/',
+    new TodoProjectionService(new TodoService(db)),undefined,undefined,async url=>{options.sampleHandoffUrl!(url);return '<svg xmlns="http://www.w3.org/2000/svg"/>';})});
+   registerToolsRoutes(app,{authenticate,attachments:f.attachments,exports:new ExportJobService(db)});
+  }
   registerProductionClosureRoutes(app,{authenticate:token=>auth.authenticate(token),root,service:new ProductionClosureService(db,root)});
   registerDigitalIdentityRoutes(app,{...(options?.unifiedIeDirectory?{readIeDirectory:(actors,input)=>readIntegratedIeDirectory(db,actors,input)}:{}),bulkWashing:options?.fullApp?new BulkWashingService(db):undefined,service:new DigitalProductionIdentityService(db,true),quotationService:options?.fullApp?new DigitalQuotationService(db,true):undefined,budgetService:options?.fullApp?new DigitalBudgetService(db,true):undefined,creationEnabled:true,...(options?.workbenchNumberedCreation?{workbenchNumberedCreation:true}:{}),root,authenticate:token=>auth.authenticate(token),accessService:new DigitalProductionAccessService(db),taskService:new DigitalProductionTaskService(db,secret,options?.orderTimeModel),developmentService:new DigitalDevelopmentService(db,true,patternOrders),developmentExecution:new DevelopmentExecutionService(db,true,patternOrders),developmentAttachments:f.attachments,readinessService:new ProductionReadinessService(db),journeys:new DigitalJourneyQuery(db,options?.indexedJourneys?{listReadMode:'indexed'}:{}),...(options?.fullApp?{closureService:new OrderClosureService(db),deliveryCalendar:new DeliveryCalendarQuery(db),factoryFlowService:new FactoryFlowService(db,options?.originalCraftRework?readQualityWarehouseCraftOccupation:undefined),bulkPreparationService:new BulkPreparationService(db)}:{}),seriesPlans:new SeriesPlanService(db,secret),shortLead:new ShortLeadService(db),...(orderTimeRequests?{orderTimeRequests,notificationService:notifications!,instructionService:new ProductionInstructionService(db,true),developmentRounds:new DevelopmentRoundService(db,true,patternOrders)}:{})});
   // Unrelated navigation indicator is a clearly labelled TEST response.

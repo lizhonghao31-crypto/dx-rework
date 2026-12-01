@@ -24,7 +24,7 @@ describe("shared sample uploader submission contract", () => {
     const workflow = await readFile("apps/web/src/sample-workflow-page.tsx", "utf8");
     const disposal = await readFile("apps/web/src/sample-disposal-page.tsx", "utf8");
     expect(workflow).toContain("if(!data||action.busy||uploading||pendingUploads>0)return");
-    expect(workflow).toContain("if(action.busy||uploading||pendingUploads>0)return");
+    expect(workflow).toContain("if(inFlight.current||uploading||pendingUploads||loading)return");
     expect(disposal).toContain("if(action.busy||uploading||hasPendingUploads)return");
     expect(disposal).toContain('onPendingUpload("finance",count)');
     expect(disposal).toContain('onPendingUpload("proof",count)');

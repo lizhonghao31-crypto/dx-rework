@@ -50,16 +50,22 @@ export function ProductionReadinessPanel({resource,sourceDocumentVersion,focusKi
  const [deliveryRecipient,setDeliveryRecipient]=useState(''),[deliveryAt,setDeliveryAt]=useState(''),[deliveryNote,setDeliveryNote]=useState(''),[deliveryVersion,setDeliveryVersion]=useState(''),[deliveryDirty,setDeliveryDirty]=useState(false);
  const [reminderCloseReason,setReminderCloseReason]=useState('');
  const [proofMaterial,setProofMaterial]=useState(''),[proofNote,setProofNote]=useState(''),[proofFile,setProofFile]=useState<File|null>(null),[proofAttachment,setProofAttachment]=useState<string|null>(null);
+ const [proofUploading,setProofUploading]=useState(false),[proofError,setProofError]=useState(''),proofGeneration=useRef(0);
+ const resetProof=(material='')=>{proofGeneration.current++;setProofMaterial(material);setProofNote('');setProofFile(null);setProofAttachment(null);setProofError('');setProofUploading(false);};
  type Form='materials'|'responsibility'|'delivery'|'adoption'|'materialReminder'|'investmentApplicability';
  const writing=useRef(false),attempts=useRef({materials:new SubmissionAttempt(),responsibility:new SubmissionAttempt(),delivery:new SubmissionAttempt(),adoption:new SubmissionAttempt(),materialReminder:new SubmissionAttempt(),investmentApplicability:new SubmissionAttempt()}),activeForm=useRef<Form>('materials'),mounted=useRef(true),context=useRef(0);
  const responsibilityEdited=useRef(false);responsibilityEdited.current=responsibilityDirty;
  const pending=Object.values(attempts.current).some(a=>a.hasPending);
- useDigitalDetailNavigationGuard(dirty||responsibilityDirty||deliveryDirty||adoptionDirty||Boolean(reminderCloseReason.trim()||proofMaterial||proofNote||proofFile),busy||pending,writing,'本次物料、人员或交付记录尚未保存，确认离开？');
+ useDigitalDetailNavigationGuard(dirty||responsibilityDirty||deliveryDirty||adoptionDirty||Boolean(reminderCloseReason.trim()||proofNote||proofFile||proofAttachment||proofUploading),busy||pending,writing,'本次物料、人员或交付记录尚未保存，确认离开？');
  const handoverVersion=(value:ProductionReadinessState|null)=>value?.orderInstructionVersion===undefined
   ?value?.sourceDocumentVersion??sourceDocumentVersion??null:value.orderInstructionVersion;
+ const proofCandidate=(sheet?.preorderApplicabilityCandidates??[]).find(candidate=>candidate.materialId===proofMaterial);
+ const proofBasis=proofCandidate?JSON.stringify([base,proofCandidate.materialId,proofCandidate.sourceVersion,proofCandidate.roundNumber,proofCandidate.handover,proofCandidate.investment]):'';
+ const currentProofBasis=useRef(proofBasis);currentProofBasis.current=proofBasis;
+ useEffect(()=>{if(proofMaterial){resetProof(proofBasis?proofMaterial:'');}},[proofBasis]);
  const usesInstruction=sheet!==null&&(sheet.orderInstructionVersion!==undefined||!sheet.sourceId);
  const apply=(next:ProductionReadinessState)=>{setSheet(next);if(responsibilityEdited.current)return;setResponsibilityVersion(next.responsibility.version);setWarehouse(next.responsibility.warehouseWorkerId??'');setColor(next.responsibility.colorConfirmationWorkerId??'');setColorRole(next.responsibility.colorConfirmationRole??'');};
- useEffect(()=>{let live=true;context.current++;writing.current=false;setBusy(false);mounted.current=true;setSheet(null);setError('');setReceipt('');setExpanded(designHandoverOnly);setDirty(false);setKind('design_handover');setState('ready');setAt('');setNote('');setName('');setQuantity('');setQuantityIndex(null);setMaterialId('');setUnit('');setLineId('');setRecipient('');setEvidence([]);setFile(null);setReason('');setDeliveryVersion('');setDeliveryRecipient('');setDeliveryAt('');setDeliveryNote('');setReminderCloseReason('');setProofMaterial('');setProofNote('');setProofFile(null);setProofAttachment(null);attempts.current={materials:new SubmissionAttempt(),responsibility:new SubmissionAttempt(),delivery:new SubmissionAttempt(),adoption:new SubmissionAttempt(),materialReminder:new SubmissionAttempt(),investmentApplicability:new SubmissionAttempt()};setResponsibilityDirty(false);responsibilityEdited.current=false;setDeliveryDirty(false);setAdoptionDirty(false);setAdoptionReason('');void digitalRequest<ProductionReadinessState>(base).then(async value=>{if(!live)return;apply(value);setEditingDocumentVersion(handoverVersion(value));setEditingVersion(value.facts.find(f=>f.kind==='design_handover'&&f.scopeRef==='whole')?.version??0);if(!investmentOnly&&((!designHandoverOnly&&value.canAssign)||(!readonly&&value.canRecord.includes('design_handover')))){const candidates=await digitalRequest<typeof people>('access/candidates');if(live)setPeople(candidates);}}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;mounted.current=false;};},[base,designHandoverOnly,investmentOnly,readonly]);
+ useEffect(()=>{let live=true;context.current++;writing.current=false;setBusy(false);mounted.current=true;setSheet(null);setError('');setReceipt('');setExpanded(designHandoverOnly);setDirty(false);setKind('design_handover');setState('ready');setAt('');setNote('');setName('');setQuantity('');setQuantityIndex(null);setMaterialId('');setUnit('');setLineId('');setRecipient('');setEvidence([]);setFile(null);setReason('');setDeliveryVersion('');setDeliveryRecipient('');setDeliveryAt('');setDeliveryNote('');setReminderCloseReason('');resetProof();attempts.current={materials:new SubmissionAttempt(),responsibility:new SubmissionAttempt(),delivery:new SubmissionAttempt(),adoption:new SubmissionAttempt(),materialReminder:new SubmissionAttempt(),investmentApplicability:new SubmissionAttempt()};setResponsibilityDirty(false);responsibilityEdited.current=false;setDeliveryDirty(false);setAdoptionDirty(false);setAdoptionReason('');void digitalRequest<ProductionReadinessState>(base).then(async value=>{if(!live)return;apply(value);setEditingDocumentVersion(handoverVersion(value));setEditingVersion(value.facts.find(f=>f.kind==='design_handover'&&f.scopeRef==='whole')?.version??0);if(!investmentOnly&&((!designHandoverOnly&&value.canAssign)||(!readonly&&value.canRecord.includes('design_handover')))){const candidates=await digitalRequest<typeof people>('access/candidates');if(live)setPeople(candidates);}}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;mounted.current=false;};},[base,designHandoverOnly,investmentOnly,readonly]);
  const choose=async(next:PreparationMaterialKind)=>{if(dirty&&!await confirmInApp('切换办理项会放弃本次未保存输入，确认切换？'))return;if(writing.current)return;const fact=sheet?.facts.find(f=>f.kind===next&&f.scopeRef==='whole');setKind(next);setEditingVersion(fact?.version??0);setEditingDocumentVersion(handoverVersion(sheet));setState(fact?.state??'ready');setAt(local(materialEntryTime(next,fact)));setNote('');setEvidence(fact?.evidenceIds??[]);setRecipient(fact?.recipientId??'');setQuantityIndex(fact?.quantities.length?0:null);setMaterialId(fact?.quantities[0]?.materialId??'');setName(fact?.quantities[0]?.name??'');setQuantity(fact?.quantities[0]?.quantity.toString()??'');setUnit(next==='style_label_ready'?'枚':fact?.quantities[0]?.unit??'');setLineId(fact?.quantities[0]?.lineId??'');setDirty(false);setFile(null);};
  const feedback=async(operation:()=>Promise<void>,retry=false)=>{
   if(writing.current)return;const generation=context.current,active=attempts.current[activeForm.current];writing.current=true;setBusy(true);setError('');setReceipt('');
@@ -76,7 +82,7 @@ export function ProductionReadinessPanel({resource,sourceDocumentVersion,focusKi
    const after=result.facts.find(f=>f.kind==='material_investment'&&f.scopeRef==='whole');
    if(kind==='material_investment'&&after?.recordId===before.recordId&&after.version===before.version+1)
     setEditingVersion(current=>current===before.version?after.version:current);
-   setProofMaterial('');setProofNote('');setProofFile(null);setProofAttachment(null);
+   resetProof();
   }if(form==='delivery')setDeliveryDirty(false);if(form==='adoption')setAdoptionDirty(false);setReceipt('已保存原业务记录');onChanged?.();});};
  useEffect(()=>{if(!sheet||sheet.resource.kind!==resource.kind||sheet.resource.id!==resource.id||!requestedKind||!(PREPARATION_MATERIAL_KINDS as readonly string[]).includes(requestedKind))return;
   const stamp=base+':'+requestedKind;if(located.current===stamp)return;located.current=stamp;if(dirty||writing.current)return;
@@ -123,15 +129,18 @@ export function ProductionReadinessPanel({resource,sourceDocumentVersion,focusKi
  const selectedFact=sheet.facts.find(f=>f.kind===kind&&f.scopeRef==='whole');
  const handover=sheet.facts.find(row=>row.kind==='design_handover'&&row.scopeRef==='whole'&&row.state==='ready'&&row.valid);
  const handedMaterials=(handover?.handoverMaterials??[]).filter(row=>row.materialId&&handover?.investmentScopeBasis?.materialIds.includes(row.materialId));
- const applicability=sheet.preorderApplicabilityCandidates??[],chosenProof=applicability.find(candidate=>candidate.materialId===proofMaterial);
+ const applicability=sheet.preorderApplicabilityCandidates??[],chosenProof=proofCandidate;
  const uploadProof=async()=>{
-  if(!proofFile||writing.current||pending)return;
-  const generation=context.current;writing.current=true;setBusy(true);setError('');
+  if(!proofFile||!chosenProof||proofUploading||writing.current||pending)return;
+  const file=proofFile,generation=proofGeneration.current,basis=proofBasis;
+  const current=()=>mounted.current&&generation===proofGeneration.current&&basis===currentProofBasis.current;
+  setProofUploading(true);setProofError('');
   try{const limits=await digitalRequest<{maxUploadBytes:number}>(`${base}/upload-limits`);
-   const attachment=await uploadDevelopmentMaterial(base,proofFile,'工艺开发板',limits.maxUploadBytes);
-   if(mounted.current&&generation===context.current){setProofAttachment(attachment);setProofFile(null);}
-  }catch(error){if(mounted.current&&generation===context.current)setError(error instanceof Error?error.message:'原投料凭证上传未完成');}
-  finally{if(generation===context.current){writing.current=false;if(mounted.current)setBusy(false);}}
+   if(!current())return;
+   const attachment=await uploadDevelopmentMaterial(base,file,'工艺开发板',limits.maxUploadBytes);
+   if(current()){setProofAttachment(attachment);setProofFile(null);}
+  }catch(error){if(current())setProofError(error instanceof Error?error.message:'原投料凭证上传未完成');}
+  finally{if(current())setProofUploading(false);}
  };
 
  if(embeddedDesignHandover&&!sheet.canRecord.includes('design_handover')&&!shownHistory.length)return null;
@@ -148,15 +157,16 @@ export function ProductionReadinessPanel({resource,sourceDocumentVersion,focusKi
  </ul>}
  {!readonly&&!designHandoverOnly&&applicability.length>0&&<fieldset aria-label="确认原已投材料补齐资料" disabled={disabled}>
   <legend>确认原已投材料补齐资料</legend>
-  <label>本次补齐的原材料<select value={proofMaterial} onChange={event=>{setProofMaterial(event.target.value);setProofAttachment(null);setProofFile(null);}}>
+  <label>本次补齐的原材料<select value={proofMaterial} onChange={event=>{if(event.target.value!==proofMaterial)resetProof(event.target.value);}}>
    <option value="">请选择</option>{applicability.map(candidate=><option value={candidate.materialId} key={candidate.materialId}>{candidate.name}</option>)}
   </select></label>
-  {chosenProof&&<><p>{chosenProof.reason}</p><label>原实物凭证<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf"
+  {chosenProof&&<><p>{chosenProof.reason}</p><label>原实物凭证<input key={proofBasis} type="file" disabled={proofUploading} accept="image/jpeg,image/png,image/webp,application/pdf"
    onChange={event=>{setProofAttachment(null);setProofFile(event.target.files?.[0]??null);}}/></label>
-   {proofFile&&<Action variant="secondary" onClick={()=>void uploadProof()}>上传原实物凭证</Action>}
+   {proofFile&&<Action variant="secondary" disabled={proofUploading} onClick={()=>void uploadProof()}>{proofUploading?'上传中…':'上传原实物凭证'}</Action>}
+   {proofError&&<p role="alert">{proofError}</p>}
    {proofAttachment&&<p role="status">原实物凭证已就绪</p>}
    <label>同一实际材料确认说明<textarea value={proofNote} maxLength={1000} onChange={event=>setProofNote(event.target.value)}/></label>
-   <Action disabled={!proofAttachment||!proofNote.trim()} onClick={()=>void send('/material-investment/confirm-applicability',{
+   <Action disabled={proofUploading||!proofAttachment||!proofNote.trim()} onClick={()=>void send('/material-investment/confirm-applicability',{
     materialId:chosenProof.materialId,sourceVersion:chosenProof.sourceVersion,roundNumber:chosenProof.roundNumber,
     handover:chosenProof.handover,investment:chosenProof.investment,note:proofNote,evidenceIds:[proofAttachment],
    })}>确认采用原实际投料</Action></>}
