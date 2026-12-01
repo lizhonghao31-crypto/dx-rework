@@ -45,7 +45,7 @@ function SnapshotForm({value,blocked,onSwitch}:{value:DevelopmentPublishedVersio
   {print.error&&<p role="alert">{print.error}</p>}
   <div inert={blocked}>
   <DevelopmentPrint sheet={sheet} document={value.document} imageUrl={imageUrl} printRef={print.ref}/>
-  <DevelopmentDocumentFields document={value.document} readonly materialFactsReadonly busy={false} fixedCraft={Boolean(value.document.craftSteps)}
+  <DevelopmentDocumentFields document={value.document} readonly materialFactsReadonly legacyFileLabels busy={false} fixedCraft={Boolean(value.document.craftSteps)}
    edit={ignore} writing={writing} quantityInput={value.document.quantity===null?'':String(value.document.quantity)} setQuantityInput={ignore}
    sizeQuantityInputs={developmentSizeQuantityInputs(value.document)} setSizeQuantityInputs={ignore} measurementIds={measurementIds}
    successfulUploads={successfulUploads} fileKind={fileKind} setFileKind={setFileKind} imageUrl={imageUrl} downloadFile={downloadFile}

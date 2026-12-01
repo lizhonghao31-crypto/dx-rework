@@ -1592,7 +1592,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
   const before=await forms.save(actor,sourceId,{expectedVersion:0,document:{
    ...garment,template,quantity:sewingRows.length,sizes,sizeQuantities:making,
    measurements:DEVELOPMENT_MEASUREMENTS[template].map((name,index)=>({name,values:sizes.map((_,column)=>String((index+1)*10+column))})),
-   materials,files,interlining:'朴料',placketInterlining:'门筒朴',sewingThread:'车缝线',buttonholeThread:'纽门线',stitchDensity:'12针',
+   materials:materials.map(row=>row.materialId===bad.materialId?{...row,sampleAttachmentId:files[1]!.attachmentId}:row),
+   files,interlining:'朴料',placketInterlining:'门筒朴',sewingThread:'车缝线',buttonholeThread:'纽门线',stitchDensity:'12针',
    washing:'内洗',washingMethod:'原洗水要求',ironing:'整烫',packaging:'包装',mainLabel:true,mainLabelMethod:'主唛车法',sizeLabel:true,careLabel:true,
    workbenchSheet:{version:1,styleName:'长表测试',brand:'原品牌',gender:'男装',boardType:'产前版',processingSelected:true,referenceNote:'原参考备注',
     sewingRows},
@@ -1627,9 +1628,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    await validation.waitFor({state:'hidden'});
    await expect.poll(()=>firstRow.evaluate(el=>document.activeElement===el)).toBe(true);
    await firstRow.fill('补齐供应商');
-   const sample=page.getByRole('combobox',{name:bad.label+' 实样图片',exact:true});
-   await sample.press('Enter');
-   await page.getByRole('option',{name:/^局部图 1(?: · |$)/}).click();
+   expect(await page.getByRole('combobox',{name:bad.label+' 实样图片',exact:true}).count()).toBe(0);
    await wizardNext(page);
    expect(await quantity.evaluate((input:HTMLInputElement)=>{
     const field=input.getBoundingClientRect(),cell=input.closest('td')!.getBoundingClientRect();
@@ -1650,7 +1649,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    expect(updatedSheet).toEqual({...originalSheet,templateConfirmed:true,sizeTableInitialized:true});
    expect(chosenCategory).toBeTruthy();
    expect(nextOrder).toEqual({...prevOrder,wizardStep:3});
-   expect(updatedMaterials).toEqual(originalMaterials.map(row=>row.materialId===bad.materialId?{...row,supplier:'补齐供应商',sampleAttachmentId:files[1]!.attachmentId}:row));
+   expect(originalMaterials.find(row=>row.materialId===bad.materialId)?.sampleAttachmentId).toBe(files[1]!.attachmentId);
+   expect(updatedMaterials).toEqual(originalMaterials.map(row=>row.materialId===bad.materialId?{...row,supplier:'补齐供应商'}:row));
    expect(after.document.materials).toHaveLength(fabricCount+accessoryCount);
    await page.reload();
    expect(await page.getByLabel('PO 2 尺码 1',{exact:true}).inputValue()).toBe('XL');

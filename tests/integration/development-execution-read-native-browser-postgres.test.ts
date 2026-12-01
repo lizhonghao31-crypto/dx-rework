@@ -727,6 +727,17 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect(redirect.status()).toBe(302);expect(redirect.headers().location).toContain('disposition=attachment');
     const original=await context.request.get(url);expect(original.status()).toBe(200);expect(await original.body()).toEqual(file.bytes);
    }
+   await page.goto(`${base}/ui/digital-production?development=${sourceId}&round=1&developmentDocumentVersion=${sheet.version}`);
+   const archive=page.getByRole('region',{name:'开发原单精确版本',exact:true}).locator('#development-images');
+   await archive.getByRole('button',{name:'菲林图（1）',exact:true}).click();
+   await archive.getByRole('button',{name:'工艺开发板（1）',exact:true}).waitFor();
+   const film=saved[2]!;
+   expect(await archive.getByRole('button',{name:'二次工艺图（1）',exact:true}).count()).toBe(0);
+   const filmLink=archive.getByRole('link',{name:'下载原附件',exact:true});
+   expect(await filmLink.getAttribute('href')).toContain(`/versions/${sheet.version}/attachments/${film.attachmentId}/download?round=1`);
+   const download=page.waitForEvent('download');await filmLink.click();const originalFilm=await download;
+   expect(originalFilm.suggestedFilename()).toBe(film.name);
+   expect(await readFile((await originalFilm.path())!)).toEqual(film.bytes);
    const foreign=(await prepareDevelopment()).id,foreignFile=(await forms.read(designer,foreign)).document!.files[0]!.attachmentId;
    const blocked=`${base}/api/digital-production/sources/${sourceId}/development/versions/${sheet.version}/attachments/${foreignFile}/download?round=1`;
    expect((await context.request.get(blocked,{maxRedirects:0})).status()).toBe(404);

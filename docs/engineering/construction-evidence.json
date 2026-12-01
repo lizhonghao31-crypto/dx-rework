@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "1bf650cb7f24cd7f3885578ae168418e1bf1f02e",
-  "sourceFingerprint": "f8e87a02272736470cbea8c97490cbcc54c08174445ba2eb47ce58fd1c0e40c3",
+  "sourceFingerprint": "53d4be3768c8e7fafc1cf8047a817056d4ffb9dd2ec6dd8ae506b2d1ea5ef583",
   "risk": "full",
   "rules": [
     {
@@ -23,7 +23,8 @@
       "expectation": "真实下载按原单、轮次与版次读旧图并比较完整字节，当前修订后不回落新图。",
       "checks": [
         "original-verified",
-        "original-pickers"
+        "original-pickers",
+        "material-existing-sample"
       ]
     },
     {
@@ -31,7 +32,8 @@
       "source": "已批准模块体验02第9–11项及最新开工口径。",
       "writes": [
         "apps/web/src/development-document-fields.tsx",
-        "tests/integration/auxiliary-catalog-native-browser-postgres.test.ts"
+        "tests/integration/auxiliary-catalog-native-browser-postgres.test.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
       ],
       "reads": [
         "apps/web/src/digital-development-create-form.tsx",
@@ -46,7 +48,8 @@
       "expectation": "原材料选择第5行的取消和实际保存回读均保留，12乘0.8正确为9.6，当前资料精确绑定、其他工艺附件及旧入口不变。",
       "checks": [
         "original-verified",
-        "original-pickers"
+        "original-pickers",
+        "material-existing-sample"
       ]
     },
     {
@@ -69,7 +72,8 @@
       "expectation": "复用原资料读取提供草稿、时效申请、已发布连接；未使用仍真实发布。两个真实签名身份同时提交只创建一条，后端防重守护不变。",
       "checks": [
         "original-verified",
-        "original-pickers"
+        "original-pickers",
+        "material-existing-sample"
       ]
     }
   ],
@@ -77,24 +81,24 @@
     {
       "id": "original-verified",
       "kind": "tests",
-      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 development-execution-read-native-browser-postgres development-creation-draft-native-browser-postgres preorder-material-investment-native-browser-postgres -t \"reads an exact original development revision|prints only the adopted original opinion|two signed users racing|prints a complete single landscape A4 board|resumes an unnumbered draft|lets the actual merchandiser enter from My Tasks|converts the original preorder in the wizard\" --reporter=verbose --reporter=json",
+      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 development-execution-read-native-browser-postgres development-creation-draft-native-browser-postgres preorder-material-investment-native-browser-postgres -t \"displays long original filenames|reads an exact original development revision|prints only the adopted original opinion|two signed users racing|prints a complete single landscape A4 board|resumes an unnumbered draft|lets the actual merchandiser enter from My Tasks|converts the original preorder in the wizard\" --reporter=verbose --reporter=json",
       "status": "passed",
       "exitCode": 0,
-      "passed": 9,
+      "passed": 10,
       "failed": 0,
-      "skipped": 75,
-      "testedHead": "fbe0c3ba4b7d7ff5f48ac563d47738cf07af3789",
-      "sourceFingerprint": "f8e87a02272736470cbea8c97490cbcc54c08174445ba2eb47ce58fd1c0e40c3",
+      "skipped": 74,
+      "testedHead": "beca8c592ca2771d938e3ceb79d6fbf5524c5506",
+      "sourceFingerprint": "53d4be3768c8e7fafc1cf8047a817056d4ffb9dd2ec6dd8ae506b2d1ea5ef583",
       "cwd": "/workspace/scratch/dx-t18-20",
-      "context": "实际候选源码、真实 Chromium 141.0.7390.37、Node 22.22.2 与现有隔离 PostgreSQL。原角色与真实 App，单 Vitest 工作线程。",
-      "startedAt": "2026-12-01T15:46:43Z",
-      "endedAt": "2026-12-01T15:49:37Z",
-      "log": "/workspace/scratch/dx-t18-20-evidence/aligned-review.log",
-      "logSha256": "750bc75fc93a43d64ce5ee3e6198b1db9a98a26d72cc2a17fa38a2d4f6039938",
+      "context": "实际候选产品源码、真实 Chromium 141.0.7390.37、Node 22.22.2 与现有隔离 PostgreSQL。原角色与真实 App，单 Vitest 工作线程。两条长表用例随后单独复验，未改其余已跑用例。",
+      "startedAt": "2026-12-01T16:17:54Z",
+      "endedAt": "2026-12-01T16:20:07Z",
+      "log": "/workspace/scratch/dx-t18-20-evidence/label-review.log",
+      "logSha256": "fa43dcd80386274b75268a31efa343ab5c6c7fcba983ab5f5ed4d7c1fd8a2ceb",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "1a4586efe39e20beb7567a2377b82f88548650cf5e217f0ed224abd2dc2b21fb"
+          "sha256": "75193fd2a94495585203f47e45c8b93fc784cdf8f4d85eb8cd195a17282dc302"
         }
       ]
     },
@@ -107,18 +111,42 @@
       "passed": 2,
       "failed": 0,
       "skipped": 6,
-      "testedHead": "fbe0c3ba4b7d7ff5f48ac563d47738cf07af3789",
-      "sourceFingerprint": "f8e87a02272736470cbea8c97490cbcc54c08174445ba2eb47ce58fd1c0e40c3",
+      "testedHead": "beca8c592ca2771d938e3ceb79d6fbf5524c5506",
+      "sourceFingerprint": "53d4be3768c8e7fafc1cf8047a817056d4ffb9dd2ec6dd8ae506b2d1ea5ef583",
       "cwd": "/workspace/scratch/dx-t18-20",
-      "context": "实际候选源码、真实 Chromium 141.0.7390.37、Node 22.22.2 与现有隔离 PostgreSQL。原角色与真实 App，单 Vitest 工作线程。",
-      "startedAt": "2026-12-01T15:49:37Z",
-      "endedAt": "2026-12-01T15:50:39Z",
-      "log": "/workspace/scratch/dx-t18-20-evidence/aligned-pickers.log",
-      "logSha256": "65c601c21fbfe5e7a0d35680940f2134a4034654fdb89e99a31e71aacae97523",
+      "context": "实际候选产品源码、真实 Chromium 141.0.7390.37、Node 22.22.2 与现有隔离 PostgreSQL。原角色与真实 App，单 Vitest 工作线程。两条长表用例随后单独复验，未改其余已跑用例。",
+      "startedAt": "2026-12-01T16:20:07Z",
+      "endedAt": "2026-12-01T16:20:58Z",
+      "log": "/workspace/scratch/dx-t18-20-evidence/label-pickers.log",
+      "logSha256": "23530f69c00554e5aa53300c8cdbe8fb02608aa97875d32b8758ad5b70dd467e",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "dbd1058480a0451d7f002e6819556363715747bcc135206da1794fa3040ae85b"
+          "sha256": "e3ec907f899af6cd1988f131502a10bd13ca92f8ae8e8483f63f472c482c4aaf"
+        }
+      ]
+    },
+    {
+      "id": "material-existing-sample",
+      "kind": "tests",
+      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 development-creation-draft-native-browser-postgres -t \"keeps the complete .* long sheet when locating, editing and reopening a hidden material\" --reporter=verbose --reporter=json",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 37,
+      "testedHead": "beca8c592ca2771d938e3ceb79d6fbf5524c5506",
+      "sourceFingerprint": "53d4be3768c8e7fafc1cf8047a817056d4ffb9dd2ec6dd8ae506b2d1ea5ef583",
+      "cwd": "/workspace/scratch/dx-t18-20",
+      "context": "实际候选产品源码、真实 Chromium 141.0.7390.37、Node 22.22.2 与现有隔离 PostgreSQL。原角色与真实 App，单 Vitest 工作线程。两条长表用例随后单独复验，未改其余已跑用例。",
+      "startedAt": "2026-12-01T16:20:56Z",
+      "endedAt": "2026-12-01T16:21:32Z",
+      "log": "/workspace/scratch/dx-t18-20-evidence/label-long-sheets.log",
+      "logSha256": "edeb20c20b35a46d51a79218d7371bbe5036f80ae544e469f326d70810fbe829",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "db4700169cbb83fac29fe2a470bbd8742760a0639ee58e4dcc533ebf21b4eddb"
         }
       ]
     }
