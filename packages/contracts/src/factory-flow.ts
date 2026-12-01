@@ -36,3 +36,9 @@ export const FactoryProductionQcSchema=z.object({...base,factoryDecisionId:z.str
  if(ids.length>10||ids.length!==new Set(ids).size)context.addIssue({code:'custom',path:['checks'],message:'每次检查最多10张不同图片，不能跨PO重复引用'});
 });
 export type FactoryProductionQc=z.infer<typeof FactoryProductionQcSchema>;
+
+// Bound to the original selected batch and line, not whatever row is visible at upload completion.
+export const FactoryReturnQcPhotoScopeSchema=z.object({
+ preparationId:z.uuid(),stepRef:z.uuid().nullable(),returnFactId:z.uuid(),lineId:z.uuid(),
+}).strict();
+export type FactoryReturnQcPhotoScope=z.infer<typeof FactoryReturnQcPhotoScopeSchema>;

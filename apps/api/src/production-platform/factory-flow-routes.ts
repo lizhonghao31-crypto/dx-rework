@@ -1,12 +1,13 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { CreateUploadIntentSchema } from "@dx-rework/contracts";
-import {FactoryProductionQcSchema,FactoryLogisticsSchema,FactoryQcSchema,FactoryDispatchSchema,FactoryFollowupSchema,OriginalCraftReworkDraftSchema} from "@dx-rework/contracts/factory-flow";
+import {FactoryReturnQcPhotoScopeSchema,FactoryProductionQcSchema,FactoryLogisticsSchema,FactoryQcSchema,FactoryDispatchSchema,FactoryFollowupSchema,OriginalCraftReworkDraftSchema} from "@dx-rework/contracts/factory-flow";
 import { businessActor } from "../access/business-authority.js";
 import { ApplicationError } from "../platform/errors.js";
 import type { AttachmentService } from "../tools/attachments.js";
 import type { DigitalIdentityDependencies } from "./identity-routes.js";
 import type { FactoryFlowService } from "./factory-flow-service.js";
+import {FactoryReturnQcPhotosError} from './factory-return-qc-photos.js';
 import {readWorkbenchFactoryCommunication} from './workbench-factory-communication.js';
 export function registerFactoryFlowRoutes(app: FastifyInstance, dependencies: DigitalIdentityDependencies, service: FactoryFlowService, attachments: AttachmentService) {
   const parse = <T>(schema: z.ZodType<T>, value: unknown): T => { const result = schema.safeParse(value); if (!result.success) throw new ApplicationError("VALIDATION_ERROR",result.error.issues[0]?.message??"请检查裁后办理",400); return result.data; };
@@ -55,12 +56,30 @@ export function registerFactoryFlowRoutes(app: FastifyInstance, dependencies: Di
     const grant=await attachments.createDownloadIntent(trusted,attachmentId,allowed,'inline');
     return reply.header('cache-control','private, no-store').redirect(grant.downloadUrl);
   });
-  app.post(`${base}/qc`,async request=>service.qc(await actor(request),id(request,"orderId"),parse(FactoryQcSchema,request.body),key(request)));
+  app.post(`${base}/qc`,async (request,reply)=>{
+    try{return await service.qc(await actor(request),id(request,'orderId'),parse(FactoryQcSchema,request.body),key(request));}
+    catch(error){if(!(error instanceof FactoryReturnQcPhotosError))throw error;
+      return reply.code(error.statusCode).header('cache-control','no-store').send({error:{code:error.code,message:error.message,requestId:request.id,photos:error.photos}});
+    }
+  });
   app.post(`${base}/dispatch`,async request=>service.dispatch(await actor(request),id(request,"orderId"),parse(FactoryDispatchSchema,request.body),key(request)));
   app.post(`${base}/followup`,async request=>service.followup(await actor(request),id(request,"orderId"),parse(FactoryFollowupSchema,request.body),key(request)));
   app.get(`${base}/upload-limits`,async request=>{await service.authorizeUpload(await actor(request),id(request,"orderId"));return attachments.uploadLimits();});
-  app.post(`${base}/upload-intents`,async request=>{const trusted=await actor(request);await service.authorizeUpload(trusted,id(request,"orderId"));const input=parse(CreateUploadIntentSchema,request.body);if(!["image/jpeg","image/png","image/webp"].includes(input.mimeType))throw new ApplicationError("VALIDATION_ERROR","QC图片仅支持 JPG、PNG、WebP",400);return attachments.createUploadIntent(trusted,input);});
-  app.post(`${base}/attachments/:attachmentId/finalize`,async request=>{const trusted=await actor(request);await service.authorizeUpload(trusted,id(request,"orderId"));return attachments.finalize(trusted,id(request,"attachmentId"));});
+  app.post(`${base}/upload-intents`,async request=>{
+    const trusted=await actor(request),orderId=id(request,'orderId');
+    const {qcScope,...input}=parse(CreateUploadIntentSchema.extend({qcScope:FactoryReturnQcPhotoScopeSchema.optional()}),request.body);
+    await service.authorizeUpload(trusted,orderId,qcScope);
+    if(!qcScope&&service.qcUploadScopeRequired())throw new ApplicationError('FACTORY_RETURN_QC_PHOTO_ORIGIN','请从原批次的 PO 行选择检查图片。',409);
+    if(!['image/jpeg','image/png','image/webp'].includes(input.mimeType))throw new ApplicationError('VALIDATION_ERROR','QC图片仅支持 JPG、PNG、WebP',400);
+    return attachments.createUploadIntent(trusted,input,qcScope?db=>service.authorizeUpload(trusted,orderId,qcScope,db):undefined,
+      qcScope?(db,attachmentId)=>service.recordQcUpload(db,trusted,orderId,qcScope,attachmentId):undefined);
+  });
+  app.post(`${base}/attachments/:attachmentId/finalize`,async request=>{
+    const trusted=await actor(request),orderId=id(request,'orderId'),attachmentId=id(request,'attachmentId');
+    const {qcScope}=parse(z.object({qcScope:FactoryReturnQcPhotoScopeSchema.optional()}).strict(),request.body??{});
+    await service.authorizeQcUploadFinalization(trusted,orderId,attachmentId,qcScope);
+    return attachments.finalize(trusted,attachmentId,db=>service.authorizeQcUploadFinalization(trusted,orderId,attachmentId,qcScope,db));
+  });
   app.get(`${base}/attachments/:attachmentId`,async(request,reply)=>{const trusted=await actor(request),orderId=id(request,"orderId"),attachmentId=id(request,"attachmentId");const grant=await attachments.createDownloadIntent(trusted,attachmentId,()=>service.canDownload(trusted,orderId,attachmentId),"inline");return reply.redirect(grant.downloadUrl);});
   app.get(`${base}/original-attachments/:attachmentId`,async(request,reply)=>{
     const trusted=await actor(request),attachmentId=id(request,'attachmentId'),orderId=id(request,'orderId');

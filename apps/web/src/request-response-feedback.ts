@@ -1,6 +1,6 @@
 import {SubmissionCancelled} from "./submission-validation.js";
 import {requestFailureMessage,transportFailure} from './request-failure-message.js';
-export type ResponseErrorFactory=(message:string,code:string|undefined,status:number)=>Error;
+export type ResponseErrorFactory=(message:string,code:string|undefined,status:number,details?:unknown)=>Error;
 export class RequestFeedbackError extends Error {
  constructor(message:string,readonly outcome:'read_failed'|'rejected'|'unknown',readonly status:number|null,readonly code?:string){super(message);this.name='RequestFeedbackError';}
 }
@@ -15,7 +15,7 @@ export async function feedbackFetch(input:RequestInfo|URL,init:RequestInit={}){
 }
 export async function feedbackJson<T>(response:Response,method:string,parse:(value:unknown)=>T,makeError?:ResponseErrorFactory):Promise<T>{
  const body:unknown=await response.json().catch(error=>{if(isReadRequest(method)&&(error as Error)?.name==='AbortError')throw error;return undefined;});
- if(!response.ok){const error=body&&typeof body==='object'&&'error'in body?body.error:null;const message=error&&typeof error==='object'&&'message'in error&&typeof error.message==='string'?error.message:undefined;const code=error&&typeof error==='object'&&'code'in error&&typeof error.code==='string'?error.code:undefined;const text=requestFailureMessage(response.status,message,method);throw makeError?makeError(text,code,response.status):new RequestFeedbackError(text,outcome(method,response.status),response.status,code);}
+ if(!response.ok){const error=body&&typeof body==='object'&&'error'in body?body.error:null;const message=error&&typeof error==='object'&&'message'in error&&typeof error.message==='string'?error.message:undefined;const code=error&&typeof error==='object'&&'code'in error&&typeof error.code==='string'?error.code:undefined;const text=requestFailureMessage(response.status,message,method);throw makeError?makeError(text,code,response.status,error):new RequestFeedbackError(text,outcome(method,response.status),response.status,code);}
  const invalid=()=>makeError?makeError(invalidResponseMessage(method),'INVALID_RESPONSE',response.status):new RequestFeedbackError(invalidResponseMessage(method),isReadRequest(method)?'read_failed':'unknown',response.status,'INVALID_RESPONSE');
  if(body===undefined)throw invalid();
  try{return parse(body);}catch{throw invalid();}

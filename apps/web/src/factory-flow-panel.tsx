@@ -8,6 +8,7 @@ import {FactoryDispatchTimeInput,factoryDispatchTime} from './factory-dispatch-t
 import {acceptanceInputNow} from './acceptance-business-time.js';
 import {FactoryProductionQcPanel} from './factory-production-qc-panel.js';
 import {qualityRecordTarget} from './quality-workbench-route.js';
+import {factoryQcPhotoKey,FactoryQcPhotoFields,type FactoryQcPhotoControls} from './factory-qc-photo-fields.js';
 import {CraftOriginalQuality} from './craft-original-quality.js';
 import {FactoryBatchPanel} from './factory-batch-panel.js';
 import {roleLabel} from "./components.js";
@@ -19,9 +20,9 @@ import "./factory-flow-panel.css";
 import { productionWorkspaceDomainHref } from "./digital-detail-route.js";
 import {useContext,useEffect,useMemo,useRef,useState} from 'react';
 import {Button,Surface} from '@dx-rework/ui';
-import type {FactoryFlowSheet} from '@dx-rework/contracts/factory-flow';
+import type {FactoryFlowSheet,FactoryReturnQcPhotoScope} from '@dx-rework/contracts/factory-flow';
 import type {UploadIntentResponse} from '@dx-rework/contracts';
-import {digitalRequest} from './digital-production-api.js';
+import {DigitalRequestError,digitalRequest} from './digital-production-api.js';
 import {createClientRequestId} from './client-request-id.js';
 import {factoryTaskTarget} from './factory-task-target.js';
 import {prepareImageUploadCandidate,sha256Hex,uploadImageWithNormalizationRetry} from './attachment-upload.js';
@@ -30,7 +31,7 @@ const urls=createWebUrls(import.meta.env.BASE_URL);
 type Props={orderId:string;onClose:()=>void;warehouseDispatchTask?:string};
 export function FactoryFlowPanel(props:Props){
  const target=readFactoryOriginalSearch(window.location.search);
- return target===undefined?<CurrentFactoryFlowPanel {...props}/>:<FactoryFlowOriginal {...props} target={target}/>;
+ return target===undefined?<CurrentFactoryFlowPanel key={props.orderId} {...props}/>:<FactoryFlowOriginal {...props} target={target}/>;
 }
 function CurrentFactoryFlowPanel({orderId,onClose,warehouseDispatchTask}:Props){
  const base=`orders/${orderId}/factory-flow`,[error,setError]=useState(''),[working,setBusy]=useState(false);
@@ -39,9 +40,10 @@ function CurrentFactoryFlowPanel({orderId,onClose,warehouseDispatchTask}:Props){
  const guarded=async(action:()=>void|Promise<void>)=>{if(writing.current)return;for(const guard of guards)if(!await guard())return;if(!writing.current)await action();};
  const eventTime=useRef<{signature:string;value:string}|null>(null);
  const previewUrls=useRef(new Set<string>());
- const [failedUploads,setFailedUploads]=useState<Record<string,File[]>>({});
+ const [failedUploads,setFailedUploads]=useState<Record<string,File[]>>({}),[uploading,setUploading]=useState<Record<string,boolean>>({}),[uploadErrors,setUploadErrors]=useState<Record<string,string>>({}),[invalidPhotos,setInvalidPhotos]=useState<Record<string,string>>({});
+ const currentUploads=useRef(new Set<string>()),mounted=useRef(false);
  const [previews,setPreviews]=useState<Record<string,Array<{attachmentId:string;url:string}>>>({});
- useEffect(()=>()=>{for(const url of previewUrls.current)URL.revokeObjectURL(url);previewUrls.current.clear();},[]);
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;currentUploads.current.clear();for(const url of previewUrls.current)URL.revokeObjectURL(url);previewUrls.current.clear();};},[]);
  const search=window.location.search,target=useMemo(()=>warehouseDispatchTask?{action:'dispatch' as const,lineId:null,error:null}:factoryTaskTarget(search),[search,warehouseDispatchTask]);
  const {sheet,people,loading,readError,peopleError,reload,accept:setSheet}=useFactoryFlowRead(orderId,target.action!=='washing'&&!target.error);
  const busy=working||loading;
@@ -53,40 +55,53 @@ function CurrentFactoryFlowPanel({orderId,onClose,warehouseDispatchTask}:Props){
   if(!acknowledged.has(photo.attachmentId))return true;
   URL.revokeObjectURL(photo.url);previewUrls.current.delete(photo.url);return false;
  })])));
-}}catch(e){setError(e instanceof Error?e.message:'办理失败');}finally{writing.current=false;setBusy(false);}};
+}}catch(e){if(e instanceof DigitalRequestError&&e.code==='FACTORY_RETURN_QC_PHOTOS'&&e.details&&typeof e.details==='object'&&'photos'in e.details&&Array.isArray(e.details.photos)){
+ const sent=new Map((body.checks as Array<{lineId:string;attachmentIds?:string[]}>).flatMap(check=>(check.attachmentIds??[]).map(id=>[id,check.lineId])));
+ const issues=e.details.photos.flatMap((item:unknown)=>{if(!item||typeof item!=='object'||!('attachmentId'in item)||typeof item.attachmentId!=='string'||!('lineId'in item)||sent.get(item.attachmentId)!==item.lineId)return [];
+  return [[item.attachmentId,'此图无法用于本批本行，请只移除此图并按需重选。']];});
+ setInvalidPhotos(current=>({...current,...Object.fromEntries(issues)}));pending.current=null;
+ }setError(e instanceof Error?e.message:'办理失败');}finally{writing.current=false;setBusy(false);}};
  const at=(f:FormData)=>{if(f.get('unknown')==='on')return null;if(f.get('at'))return new Date(`${String(f.get('at'))}+08:00`).toISOString();const signature=JSON.stringify([...f.entries()]);if(eventTime.current?.signature!==signature)eventTime.current={signature,value:acceptanceInputNow().toISOString()};return eventTime.current.value;};
- const upload=async(lineId:string,files:File[])=>{
-  if(writing.current||loading||!files.length)return;
-  writing.current=true;setBusy(true);setError('');
+ const upload=async(scope:FactoryReturnQcPhotoScope,files:File[])=>{
+  const key=factoryQcPhotoKey(scope);
+  if(writing.current||loading||!files.length||currentUploads.current.has(key))return;
+  currentUploads.current.add(key);setUploading(current=>({...current,[key]:true}));setUploadErrors(current=>({...current,[key]:''}));
   let remaining=files;
-  setFailedUploads(current=>({...current,[lineId]:[]}));
+  setFailedUploads(current=>({...current,[key]:[]}));
   try{
-   if((images[lineId]?.length??0)+files.length>10)throw Error('每项检查最多10张图片');
+   if((images[key]?.length??0)+files.length>10)throw Error('每项检查最多10张图片');
    const limits=await digitalRequest<{maxUploadBytes:number}>(base+'/upload-limits');
    for(const selected of files){
     const prepared=await prepareImageUploadCandidate(selected);
     const result=await uploadImageWithNormalizationRetry(selected,prepared,async file=>{
      if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>limits.maxUploadBytes)throw Error('请选择符合大小限制的JPG、PNG、WebP');
-     const intent=await digitalRequest<UploadIntentResponse>(base+'/upload-intents','POST',{filename:file.name,mimeType:file.type,sizeBytes:file.size,sha256:await sha256Hex(file)});
-     const form=new FormData();for(const [key,value]of Object.entries(intent.uploadFields))form.append(key,value);form.append('file',file);
+     const qcScope=scope,intent=await digitalRequest<UploadIntentResponse>(base+'/upload-intents','POST',{filename:file.name,mimeType:file.type,sizeBytes:file.size,sha256:await sha256Hex(file),qcScope});
+     const form=new FormData();for(const [name,value]of Object.entries(intent.uploadFields))form.append(name,value);form.append('file',file);
      if(!(await fetch(intent.uploadUrl,{method:intent.uploadMethod,body:form,credentials:'omit'})).ok)throw Error('上传失败');
-     await digitalRequest(base+`/attachments/${intent.attachmentId}/finalize`,'POST',{});
+     await digitalRequest(base+`/attachments/${intent.attachmentId}/finalize`,'POST',{qcScope});
      return {attachmentId:intent.attachmentId,file};
     });
-    setImages(current=>({...current,[lineId]:[...(current[lineId]??[]),result.attachmentId]}));
+    if(!mounted.current)return;
+    setImages(current=>({...current,[key]:[...(current[key]??[]),result.attachmentId]}));
     const url=URL.createObjectURL(result.file);previewUrls.current.add(url);
-    setPreviews(current=>({...current,[lineId]:[...(current[lineId]??[]),{attachmentId:result.attachmentId,url}]}));
+    setPreviews(current=>({...current,[key]:[...(current[key]??[]),{attachmentId:result.attachmentId,url}]}));
     remaining=remaining.slice(1);
    }
-  }catch(e){setFailedUploads(current=>({...current,[lineId]:remaining}));setError(e instanceof Error?e.message:'上传失败');}
-  finally{writing.current=false;setBusy(false);}
+  }catch(e){if(mounted.current){setFailedUploads(current=>({...current,[key]:remaining}));setUploadErrors(current=>({...current,[key]:e instanceof Error?e.message:'上传失败'}));}}
+  finally{currentUploads.current.delete(key);if(mounted.current)setUploading(current=>({...current,[key]:false}));}
  };
  const removePendingPhoto=(key:string,id:string)=>{
+  setInvalidPhotos(current=>Object.fromEntries(Object.entries(current).filter(([candidate])=>candidate!==id)));
   const preview=previews[key]?.find(photo=>photo.attachmentId===id);
   if(preview){URL.revokeObjectURL(preview.url);previewUrls.current.delete(preview.url);}
   setImages(current=>({...current,[key]:(current[key]??[]).filter(attachment=>attachment!==id)}));
   setPreviews(current=>({...current,[key]:(current[key]??[]).filter(photo=>photo.attachmentId!==id)}));
  };
+ const photos:FactoryQcPhotoControls={upload,images,previews,failedUploads,uploading,uploadErrors,invalidPhotos,removePendingPhoto,
+  clearFailed:key=>{setFailedUploads(current=>({...current,[key]:[]}));setUploadErrors(current=>({...current,[key]:''}));}};
+ const wholePhotoScope=(lineId:string):FactoryReturnQcPhotoScope|null=>sheet?.preparationId&&sheet.currentReturn?
+  {preparationId:sheet.preparationId,stepRef:null,returnFactId:sheet.currentReturn.factId,lineId}:null;
+ const wholeImages=(lineId:string)=>{const scope=wholePhotoScope(lineId);return scope?images[factoryQcPhotoKey(scope)]??[]:[];};
  useEffect(()=>{if(!sheet||target.error||target.lineId&&!sheet.lines.some(line=>line.lineId===target.lineId))return;const elementId=target.lineId?`factory-qc-line-${target.lineId}`:`factory-${target.action}`;const frame=window.requestAnimationFrame(()=>document.getElementById(elementId)?.scrollIntoView({block:'start'}));return()=>window.cancelAnimationFrame(frame);},[sheet?.revision,target]);
  const time=(unknown=false)=><><label>真实发生时间（北京时间，留空为当前）<input name="at" type="datetime-local"/></label>{unknown&&<label><input name="unknown" type="checkbox"/>真实时间暂不明确</label>}</>;
  if(target.error)return <Surface><Button onClick={()=>void guarded(onClose)}>返回这张订单</Button><p role="alert">{target.error}</p></Surface>;
@@ -105,8 +120,7 @@ function CurrentFactoryFlowPanel({orderId,onClose,warehouseDispatchTask}:Props){
   <h2>二次工艺回仓检查</h2>{error&&<p role="alert">{error}</p>}{readError&&<p role="alert">{readError}</p>}
   {loading&&<p role="status">正在读取原工艺检查…</p>}
   {sheet&&<CraftOriginalQuality key={`${qualityTarget.returnFactId}:${qualityTarget.lineId}`} sheet={sheet} target={qualityTarget} busy={busy} paused={paused} parentWriting={writing}
-   save={save} upload={upload} images={images} previews={previews} failedUploads={failedUploads}
-   removePendingPhoto={removePendingPhoto} clearFailed={key=>setFailedUploads(current=>({...current,[key]:[]}))}/>}
+   save={save} photos={photos}/>}
  </Surface></DocumentGuardContext.Provider>;
  if(qualityTarget?.kind==='factory')return <DocumentGuardContext.Provider value={guards}><Surface className="factory-flow">
   <div className="pattern-actions"><Button disabled={working} onClick={closeQuality}>返回来源</Button>
@@ -127,7 +141,7 @@ function CurrentFactoryFlowPanel({orderId,onClose,warehouseDispatchTask}:Props){
    {sheet.reasons.map(reason=><p key={reason}>{reason}</p>)}
    {!sheet.canWarehouse&&<p role="status">当前岗位或派工已变化，只能查看原发厂事实。</p>}
    {wholeDispatch}
-   {sheet.batchMode&&<FactoryBatchPanel sheet={sheet} busy={busy} paused={paused} action="dispatch" save={save} upload={upload} images={images} previews={previews}/>}
+   {sheet.batchMode&&<FactoryBatchPanel sheet={sheet} busy={busy} paused={paused} action="dispatch" save={save} photos={photos}/>}
    <h3>实际发厂记录</h3>{sheet.facts.filter(fact=>fact.kind==='仓库实际发厂').map(fact=><p key={fact.factId}>{fact.occurredAt?new Date(fact.occurredAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'时间待核'} · {fact.actorName} · {String(fact.payload.note??'')}</p>)}
   </div>}</section></Surface></DocumentEntryScope></DocumentGuardContext.Provider>;
  return <DocumentGuardContext.Provider value={guards}><DocumentEntryScope orderId={orderId}><Surface className="factory-flow"><section aria-label="工厂流程资料"><div className="pattern-actions"><Button disabled={busy} onClick={()=>void guarded(onClose)}>返回</Button><Button disabled={busy||loading} onClick={()=>void guarded(async()=>{await reload();setReadEpoch(v=>v+1);}).catch(()=>undefined)}>刷新</Button></div><h2>{{overview:'裁后工艺、QC与发厂',logistics:'裁后工艺物流',qc:'工艺QC',dispatch:'仓库实际发厂',followup:'工厂跟进',productionQc:'工厂成衣QC',productionProgress:'工厂生产跟踪'}[target.action]}</h2>{error&&<p role="alert">{error}</p>}{readError&&<p role="alert">工厂流程资料暂不可读：{readError}</p>}{peopleError&&<p role="alert">办理人员读取失败：{peopleError}</p>}{loading&&<p role="status">正在读取工厂资料…</p>}{sheet&&<div inert={loading}>
@@ -139,9 +153,9 @@ function CurrentFactoryFlowPanel({orderId,onClose,warehouseDispatchTask}:Props){
  <p>款号：{[...new Set(sheet.tasks.flatMap(task=>task.identity?.designStyleNo?[task.identity.designStyleNo]:[]))].join('、')||'未记录'} · 当前批准加工厂：{sheet.supplierName??'待批准'} · {sheet.dispatched?'已登记实际发厂':'尚未实际发厂'}</p><a href={productionWorkspaceDomainHref(`${urls.pageUrl('ui/digital-production')}?bulk=${orderId}`,window.location.search)}>查看原实裁与产前事实</a>{sheet.productionId&&(sheet.canManage||sheet.canRecordShipSample)&&<p>{factoryFlowProductionHref(sheet,window.location.search)&&<a href={factoryFlowProductionHref(sheet,window.location.search)!}>打开原实时生产</a>}{factoryFlowProductionHref(sheet,window.location.search)&&' · '}{factoryFlowProductionHref(sheet,window.location.search,'reporting',target.lineId)&&<a href={factoryFlowProductionHref(sheet,window.location.search,'reporting',target.lineId)!}>查看原产量、完工与发回记录</a>}</p>}
  </details><details id="factory-tasks"><summary>任务与办理人</summary>{sheet.tasks.map(t=><section key={t.taskId}><h3>{t.label} · {!t.paused&&t.taskKind==='bulk_qc'&&t.state==='ready'&&sheet.inTransit&&!sheet.batchMode?'等待整款工艺回仓':digitalTaskDisplayStatus(t)}</h3><p>主办：{t.assigneeName??'待指派'} · {t.dueAt?`截止 ${new Date(t.dueAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})}`:t.enteredAt?'记录实际停留，无预设SLA':'尚未开始计时'}</p><ul aria-label={`${t.label}待处理原因`}>{t.unmetConditions?.map((item,index)=><li key={`${item.condition}:${index}`}><strong>{item.name}</strong>：{item.missing}；负责岗位：{roleLabel(item.responsibleRole)}{item.action?`；${item.action}`:''}</li>)}</ul>{sheet.canManage&&!['bulk_ship_sample'].includes(t.taskKind)&&(t.state!=='cancelled'&&(t.state!=='completed'||t.taskKind==='factory_production_qc'))&&<form onSubmit={e=>{e.preventDefault();void save(`tasks/${t.taskId}/reassign`,{assigneeId:String(new FormData(e.currentTarget).get('assignee'))},true);}}><label>办理人 *<SearchableSelect name="assignee" required defaultValue={t.assigneeId??''}><option value="">请选择在职对应岗位</option>{people.filter(p=>p.roles.includes(t.requiredRole)).map(p=><option key={p.id} value={p.id}>{p.displayName}</option>)}</SearchableSelect></label><Button type="submit" disabled={busy}>保存办理人</Button></form>}</section>)}</details>
  {!sheet.batchMode&&sheet.canLogistics&&!sheet.dispatched&&<form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void save('/logistics',{kind:String(f.get('kind')),occurredAt:at(f),supplier:String(f.get('supplier')??''),note:String(f.get('note')??'')});}}><fieldset disabled={busy||paused}><legend id="factory-logistics">工艺跟单整款收发与沟通</legend><label>操作<select name="kind"><option>工艺沟通</option><option>工艺发出</option><option>工艺回仓</option></select></label><label>实际工艺供应厂<input name="supplier" maxLength={200}/></label>{time(true)}<label>沟通／处理记录<textarea name="note" maxLength={2000}/></label><Button type="submit">登记整款事实</Button><p>物流岗位登记收发和沟通，检查结论由现有QC岗位填写。</p></fieldset></form>}
- {!sheet.batchMode&&!['followup','productionQc','productionProgress'].includes(target.action)&&<><h3 id="factory-qc">各PO工艺检查</h3><p>{sheet.currentReturn?`本次回仓：${sheet.currentReturn.occurredAt?new Date(sheet.currentReturn.occurredAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'真实时间未知'}，检查与复查仅对应本次回仓。`:'尚无可检查的本次回仓事实'}</p>{sheet.canQc&&!sheet.dispatched?<form key={sheet.revision} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget),checks=sheet.lines.filter(l=>(!target.lineId||l.lineId===target.lineId)&&f.get(`result:${l.lineId}`)).map(l=>({lineId:l.lineId,result:String(f.get(`result:${l.lineId}`)),problem:String(f.get(`problem:${l.lineId}`)??''),treatment:String(f.get(`treatment:${l.lineId}`)??''),attachmentIds:images[l.lineId]??[]}));if(!checks.length){setError('请选择本次检查的PO及结果');return;}void save('/qc',{checks,note:''});}}><fieldset disabled={qcDisabled}><legend>QC检查／复查</legend>{sheet.lines.filter(l=>!target.lineId||l.lineId===target.lineId).map(l=><section key={l.lineId} id={`factory-qc-line-${l.lineId}`} className={target.lineId===l.lineId?"factory-po-focused":undefined}><h4>{l.poNumber??'待补PO'} · {l.color} · 当前{l.result??'未检查'}</h4><label>本次结论<select name={`result:${l.lineId}`} defaultValue=""><option value="">本次不登记</option><option>合格</option><option>需处理</option></select></label><label>问题及处理要求<textarea name={`problem:${l.lineId}`} maxLength={2000}/></label><label>处理结果／复查说明<textarea name={`treatment:${l.lineId}`} maxLength={2000}/></label><DocumentEntry category="results" label={`${l.poNumber??"待补PO"} · ${l.color} 检查图片`}><fieldset disabled={qcDisabled}><legend>{l.poNumber??"待补PO"} · {l.color} 检查图片</legend><label>可选图片<input type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={e=>{const files=Array.from(e.currentTarget.files??[]);e.currentTarget.value='';void upload(l.lineId,files);}}/></label>{failedUploads[l.lineId]?.length?<Button type="button" onClick={()=>void upload(l.lineId,failedUploads[l.lineId]??[])}>重试未上传图片（{failedUploads[l.lineId]?.length}张）</Button>:null}<p>本次已上传{images[l.lineId]?.length??0}张</p><div className="factory-qc-images">{previews[l.lineId]?.map(photo=><a key={photo.attachmentId} href={photo.url} target="_blank" rel="noreferrer"><img src={photo.url} alt={"本次检查图片"}/></a>)}</div><p>已上传图片待返回当前检查提交，上传不代表检查合格。</p></fieldset></DocumentEntry></section>)}<Button type="submit">保存检查／复查</Button></fieldset></form>:sheet.lines.map(l=><p key={l.lineId}>{l.poNumber??'待补PO'} · {l.color}：{l.result??'未检查'} {l.problem} {l.treatment}</p>)}</>}
+ {!sheet.batchMode&&!['followup','productionQc','productionProgress'].includes(target.action)&&<><h3 id="factory-qc">各PO工艺检查</h3><p>{sheet.currentReturn?`本次回仓：${sheet.currentReturn.occurredAt?new Date(sheet.currentReturn.occurredAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'真实时间未知'}，检查与复查仅对应本次回仓。`:'尚无可检查的本次回仓事实'}</p>{sheet.canQc&&!sheet.dispatched?<form key={sheet.revision} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget),checks=sheet.lines.filter(l=>(!target.lineId||l.lineId===target.lineId)&&f.get(`result:${l.lineId}`)).map(l=>({lineId:l.lineId,result:String(f.get(`result:${l.lineId}`)),problem:String(f.get(`problem:${l.lineId}`)??''),treatment:String(f.get(`treatment:${l.lineId}`)??''),attachmentIds:wholeImages(l.lineId)}));if(!checks.length){setError('请选择本次检查的PO及结果');return;}if(checks.some(check=>{const scope=wholePhotoScope(check.lineId);return scope&&currentUploads.current.has(factoryQcPhotoKey(scope));}))return;void save('/qc',{returnFactId:sheet.currentReturn?.factId,checks,note:''});}}><fieldset disabled={qcDisabled}><legend>QC检查／复查</legend>{sheet.lines.filter(l=>!target.lineId||l.lineId===target.lineId).map(l=><section key={l.lineId} id={`factory-qc-line-${l.lineId}`} className={target.lineId===l.lineId?"factory-po-focused":undefined}><h4>{l.poNumber??'待补PO'} · {l.color} · 当前{l.result??'未检查'}</h4><label>本次结论<select name={`result:${l.lineId}`} defaultValue=""><option value="">本次不登记</option><option>合格</option><option>需处理</option></select></label><label>问题及处理要求<textarea name={`problem:${l.lineId}`} maxLength={2000}/></label><label>处理结果／复查说明<textarea name={`treatment:${l.lineId}`} maxLength={2000}/></label><DocumentEntry category="results" label={`${l.poNumber??"待补PO"} · ${l.color} 检查图片`}><fieldset disabled={qcDisabled}><legend>{l.poNumber??"待补PO"} · {l.color} 检查图片</legend>{(()=>{const scope=wholePhotoScope(l.lineId);return scope&&<FactoryQcPhotoFields scope={scope} controls={photos} label="可选图片" disabled={qcDisabled}/>;})()}<p>已上传图片待返回当前检查提交，上传不代表检查合格。</p></fieldset></DocumentEntry></section>)}<Button type="submit">保存检查／复查</Button></fieldset></form>:sheet.lines.map(l=><p key={l.lineId}>{l.poNumber??'待补PO'} · {l.color}：{l.result??'未检查'} {l.problem} {l.treatment}</p>)}</>}
  {wholeDispatch}
- {sheet.batchMode&&!['followup','productionQc','productionProgress'].includes(target.action)&&<FactoryBatchPanel sheet={sheet} busy={busy} paused={paused} action={target.action} save={save} upload={upload} images={images} previews={previews}/>}
+ {sheet.batchMode&&!['followup','productionQc','productionProgress'].includes(target.action)&&<FactoryBatchPanel sheet={sheet} busy={busy} paused={paused} action={target.action} save={save} photos={photos}/>}
  {Boolean(sheet.returnLogistics?.length)&&<details><summary>工厂发回仓物流预计</summary>{sheet.returnLogistics!.map(r=><p key={`${r.productionId}:${r.factoryDecisionId}`}>{r.supplierName} · 已登记发货日期 {r.shippedOn} · {r.hasReceived||r.firstReceivedAt?'已有实际到仓记录，余量请在原回货区核对':r.arrivalRange?`预计到仓范围 ${new Date(r.arrivalRange.fromInclusive).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'})}—${new Date(Date.parse(r.arrivalRange.toExclusive)-1).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'})}${r.estimateExpired?'（预计范围已过，请跟进实际物流）':''}`:'物流标准未知'}。原记录仅有日期，未记录实际时刻；此为物流预计。</p>)}</details>}
  {Boolean(sheet.productionChecks?.length)&&<FactoryProductionQcPanel sheet={sheet} busy={busy} paused={paused} open={target.action==='productionQc'} save={save}/>}
  <p><a href={productionWorkspaceDomainHref(`${urls.pageUrl("ui/digital-production")}?closure=${orderId}`,window.location.search)}>查看原回货、返工、装箱与结案</a></p><details><summary>船样记录</summary><p>船样目标寄出日：{sheet.sampleTargetDate??`${customerPoDateLabel}未登记`}（各 PO {customerPoDateLabel}前{sheet.sampleAdvanceDays??10}个自然日，按最早目标跟进）。船样记录不作为其它生产动作的额外门槛。</p><ul>{sheet.lines.map(line=><li key={line.lineId}>{line.poNumber||'待补 PO'} / {line.color}：{customerPoDateLabel} {line.customerWarehouseArrivalDate||'未登记'} · 船样目标 {line.sampleTargetDate||'未登记'}</li>)}</ul>{sheet.canRecordShipSample&&<form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void save('/followup',{kind:'船样寄出',lineIds:f.getAll('sampleLine'),occurredAt:at(f),trackingNumber:String(f.get('tracking')??''),note:String(f.get('note')??'')});}}><fieldset disabled={busy||paused}><legend>船样寄出记录</legend><p>大货生产前安排寄出。</p>{sheet.lines.filter(l=>!sheet.shipSamples?.some(r=>r.lineIds.includes(l.lineId))).map(l=><label key={l.lineId}><input type="checkbox" name="sampleLine" value={l.lineId} defaultChecked/>{l.poNumber||'待补PO'} · {l.color}</label>)}<div className="ship-sample-fields">{time()}<label>快递单号<input name="tracking" required maxLength={200}/></label><label>说明<input name="note" maxLength={2000}/></label></div><Button type="submit" disabled={sheet.lines.every(l=>sheet.shipSamples?.some(r=>r.lineIds.includes(l.lineId)))}>记录已寄出</Button></fieldset></form>}{sheet.shipSamples?.map(r=><p key={r.eventId}>已寄出 · {r.occurredAt?new Date(r.occurredAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'实际时间未知'} · {r.operatorName} · {r.trackingNumber}</p>)}

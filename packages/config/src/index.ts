@@ -51,6 +51,7 @@ const EnvironmentSchema = z
     DIGITAL_PRODUCTION_CREATION_ENABLED: BooleanTextSchema,
     DIGITAL_WORKBENCH_NUMBERED_CREATION_ENABLED: BooleanTextSchema,
     DIGITAL_NOTIFICATION_INTERVAL_MS: z.coerce.number().int().min(1_000).max(3_600_000).optional(),
+    DIGITAL_FACTORY_RETURN_QC_PHOTO_SCOPE_ENFORCED: BooleanTextSchema,
     DIGITAL_JOURNEY_LIST_READ_MODE: z.enum(['indexed','legacy']).default('indexed'),
     DIGITAL_TIMELINE_ADOPTION_MODE: z.enum(['legacy','fixed_v2']).default('legacy'),
     TODO_RUNTIME_ENABLED: BooleanTextSchema,
@@ -210,7 +211,7 @@ export type AppConfig = Readonly<{
     deliveryIntervalMs: number;
     timingIntervalMs: number;
   }>;
-  digitalProduction?: Readonly<{ enabled: boolean; creationEnabled: boolean; workbenchNumberedCreation: boolean; notificationIntervalMs?: number;listReadMode?:'indexed'|'legacy';timelineAdoptionMode?:'legacy'|'fixed_v2' }>;
+  digitalProduction?: Readonly<{ enabled: boolean; creationEnabled: boolean; workbenchNumberedCreation: boolean; notificationIntervalMs?: number;factoryReturnQcPhotoScopeEnforced?:boolean;listReadMode?:'indexed'|'legacy';timelineAdoptionMode?:'legacy'|'fixed_v2' }>;
   objectStorage: Readonly<{ enabled: boolean; region: string | undefined; endpoint: string | undefined; bucket: string | undefined; accessKeyId: string | undefined; accessKeySecret: string | undefined; privatePrefix: string; signedUrlTtlSeconds: number; maxUploadBytes: number }>;
   openai: Readonly<{ apiKey: string | undefined; visionModel: string }>;
 }>;
@@ -253,6 +254,7 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
       creationEnabled: result.data.DIGITAL_PRODUCTION_CREATION_ENABLED === "true",
       workbenchNumberedCreation: result.data.DIGITAL_WORKBENCH_NUMBERED_CREATION_ENABLED === "true",
       timelineAdoptionMode: result.data.DIGITAL_TIMELINE_ADOPTION_MODE,
+      factoryReturnQcPhotoScopeEnforced: result.data.DIGITAL_FACTORY_RETURN_QC_PHOTO_SCOPE_ENFORCED === "true",
       listReadMode: result.data.DIGITAL_JOURNEY_LIST_READ_MODE,
       ...(result.data.DIGITAL_NOTIFICATION_INTERVAL_MS === undefined ? {} : { notificationIntervalMs: result.data.DIGITAL_NOTIFICATION_INTERVAL_MS }),
     },

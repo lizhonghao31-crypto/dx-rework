@@ -1,4 +1,4 @@
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {mkdtemp} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
@@ -24,7 +24,7 @@ vi.setConfig({testTimeout:testExecutionConfig.correctnessTimeoutMs,hookTimeout:t
 const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATABASE_URL;
 (url?describe.sequential:describe.skip)('original quality rework through the normal server',()=>{
  let h:Awaited<ReturnType<typeof supplychainSettingsBrowser>>;
- beforeAll(async()=>{h=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-native-quality-routes-')),{fullApp:true});configureTimelineAdoption(h.db,'fixed_v2');});
+ beforeAll(async()=>{h=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-native-quality-routes-')),{fullApp:true,strictFactoryQcPhotos:true});configureTimelineAdoption(h.db,'fixed_v2');});
  afterAll(async()=>{if(h){try{await h.writeEvidence();}finally{await h.dispose();}}});
  it.each([false,true])('opens exact garment QC rework through normal API startup (second batch: %s)',async(secondBatch)=>{
   const f=h.f,order=await f.bulkReady('无',undefined,1,f.sourcing,{quantity:500}),qc=f.people.qc!,warehouse=f.people.warehouse!;
@@ -134,11 +134,98 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const motion={preparationId:order.preparationId,taskId:logistics.taskId,stepRef:step.stepId,factoryId:f.supplierId,lines:[{lineId,quantity}],occurredAt:businessNow().toISOString(),note:'TEST original returned craft pieces'};
   const sent=await flow.warehouseCraftMotion(warehouse,order.id,{...motion,kind:'send',sourceFactId:null,expectedRevision:initial.revision},randomUUID());
   const sendFact=sent.facts.find(fact=>fact.kind==='工艺发出')!;
-  const returned=await flow.warehouseCraftMotion(warehouse,order.id,{...motion,kind:'return',sourceFactId:sendFact.factId,expectedRevision:sent.revision},randomUUID());
-  const returnedFact=returned.facts.find(fact=>fact.kind==='工艺回仓')!,quality=(await flow.read(f.root,order.id)).tasks.find(task=>task.taskKind==='bulk_qc'&&task.stepRef===step.stepId)!;
+  const moved=async(amount:number,revision:number)=>flow.warehouseCraftMotion(warehouse,order.id,{...motion,lines:[{lineId,quantity:amount}],
+   kind:'return',sourceFactId:sendFact.factId,expectedRevision:revision},randomUUID());
+  const first=await moved(40,sent.revision),second=await moved(40,first.revision),returned=await moved(20,second.revision);
+  const returns=returned.facts.filter(fact=>fact.kind==='工艺回仓'),[a,b,returnedFact]=returns as [typeof returns[number],typeof returns[number],typeof returns[number]];
+  const quality=(await flow.read(f.root,order.id)).tasks.find(task=>task.taskKind==='bulk_qc'&&task.stepRef===step.stepId)!;
   await new DigitalProductionTaskService(f.db).reassign(f.root,quality.taskId,qc.actorId,randomUUID());
+  const qcTab=await h.open(qc.actorId,1165,{},`/ui/digital-production?factory=${order.id}&factoryAction=qc`);
+  let startUpload!:()=>void,allowUpload!:()=>void;
+  const started=new Promise<void>(resolve=>{startUpload=resolve;}),released=new Promise<void>(resolve=>{allowUpload=resolve;});
+  try{
+   const page=qcTab.page,batch=page.locator('label').filter({hasText:'回仓批次'}).locator('select'),panel=page.getByRole('group',{name:'本批检查与放行'});
+   const upload=panel.getByLabel('检查照片（可选）');
+   const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64');
+   await qcTab.context.route('https://private.example.test/**',async route=>{
+    const request=route.request();if(request.method()!=='POST')return route.abort();
+    const form=await new Response(request.postDataBuffer(),{headers:{'content-type':request.headers()['content-type']!}}).formData();
+    const key=String(form.get('key')),file=form.get('file') as File,bytes=new Uint8Array(await file.arrayBuffer()),sha256=createHash('sha256').update(bytes).digest('hex');
+    expect(f.storage.signed.some(grant=>grant.method==='POST'&&grant.objectKey===key)).toBe(true);
+    await f.storage.writeImmutable(key,bytes,{mimeType:file.type,sha256});
+    if(file.name.includes('QC-A')){startUpload();await released;}
+    await route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});
+   });
+   const path=`/api/digital-production/orders/${order.id}/factory-flow`;
+   const response=(suffix:string)=>page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===path+suffix);
+   const attach=(name:string)=>upload.setInputFiles({name,mimeType:'image/png',buffer:png});
+   await batch.selectOption(a.factId);
+   await panel.getByLabel('问题',{exact:true}).fill('TEST A 的问题不能切到 B');
+   const intentA=response('/upload-intents');await attach('TEST-QC-A.png');
+   const grantedA=await intentA;expect(grantedA.status(),await grantedA.text()).toBe(200);
+   const photoA=(await grantedA.json()).attachmentId;
+   await started;
+   await batch.selectOption(b.factId);
+   expect(await panel.getByLabel('问题',{exact:true}).inputValue()).toBe('');
+   expect(await panel.getByAltText('待提交的检查照片').count()).toBe(0);
+   const doneA=response('/attachments/'+photoA+'/finalize');allowUpload();expect((await doneA).status()).toBe(200);
+   await batch.selectOption(a.factId);await panel.getByAltText('待提交的检查照片').waitFor();
+   await batch.selectOption(b.factId);
+   expect(await panel.getByAltText('待提交的检查照片').count()).toBe(0);
+   const intentB=response('/upload-intents');await attach('TEST-QC-B.png');const grantedB=await intentB;expect(grantedB.status()).toBe(200);
+   const photoB=(await grantedB.json()).attachmentId;await panel.getByAltText('待提交的检查照片').waitFor();
+   const before=((await flow.read(f.root,order.id)).checks).length;
+   const bad=await qcTab.context.request.post(h.base+path+'/qc',{headers:{'idempotency-key':randomUUID()},data:{expectedRevision:(await flow.read(f.root,order.id)).revision,
+     stepRef:step.stepId,returnFactId:b.factId,note:'TEST no cross-batch writes',checks:[{lineId,result:'合格',attachmentIds:[photoB,photoA]}]}});
+   expect(bad.status()).toBe(409);
+   expect((await bad.json()).error.photos).toEqual([{attachmentId:photoA,lineId,reason:'wrong_scope'}]);
+   await expect(flow.qc(qc,order.id,{expectedRevision:(await flow.read(f.root,order.id)).revision,stepRef:step.stepId,returnFactId:b.factId,note:'',
+    checks:[{lineId,result:'合格',problem:'',treatment:'',attachmentIds:[photoA]}]},randomUUID()))
+    .rejects.toMatchObject({statusCode:409,photos:[{attachmentId:photoA,lineId,reason:'wrong_scope'}]});
+   expect((await flow.read(f.root,order.id)).checks).toHaveLength(before);
+   const legacy=await f.image(qc);
+   const untraceable=await qcTab.context.request.post(h.base+path+'/qc',{headers:{'idempotency-key':randomUUID()},data:{expectedRevision:(await flow.read(f.root,order.id)).revision,
+    stepRef:step.stepId,returnFactId:b.factId,checks:[{lineId,result:'合格',attachmentIds:[photoB,legacy]}]}});
+   expect(untraceable.status()).toBe(409);expect((await untraceable.json()).error.photos).toEqual([{attachmentId:legacy,lineId,reason:'untraceable'}]);
+   expect((await flow.read(f.root,order.id)).checks).toHaveLength(before);
+   const secondIntentB=response('/upload-intents');await attach('TEST-QC-B-old-context.png');const additional=(await (await secondIntentB).json()).attachmentId;
+   await panel.getByAltText('待提交的检查照片').nth(1).waitFor();
+   // Same form as an operator who still has one unfinished pre-upgrade file.
+   // Remove only the staged origin; its actual bytes/owner and B's other origin remain intact.
+   await f.db.query('DELETE FROM digital_factory_qc_upload_scopes WHERE attachment_id=$1',[additional]);
+   await panel.locator('label').filter({hasText:'检查结论'}).locator('select').selectOption('合格');
+   await panel.getByLabel('处理及后续安排',{exact:true}).fill('TEST B 的处理说明保持');
+   const rejected=response('/qc');await panel.getByRole('button',{name:'保存本批检查'}).click();
+   const notSaved=await rejected;expect(notSaved.status()).toBe(409);
+   expect((await notSaved.json()).error.photos).toEqual([{attachmentId:additional,lineId,reason:'untraceable'}]);
+   await panel.getByText('此图无法用于本批本行，请只移除此图并按需重选。',{exact:true}).waitFor();
+   expect(await panel.getByLabel('处理及后续安排',{exact:true}).inputValue()).toBe('TEST B 的处理说明保持');
+   await panel.getByRole('button',{name:'移除本次图片 2',exact:true}).click();
+   const save=response('/qc');await panel.getByRole('button',{name:'保存本批检查'}).click();
+   const accepted=await save;expect(accepted.status(),await accepted.text()).toBe(200);
+   const request=accepted.request(),payload=request.postDataJSON();
+   expect(payload).toMatchObject({returnFactId:b.factId,checks:[{lineId,attachmentIds:[photoB],treatment:'TEST B 的处理说明保持'}]});
+   const original=(await accepted.json()).checks.find((item:{returnFactId:string})=>item.returnFactId===b.factId);
+   expect(original).toMatchObject({lineId,attachmentIds:[photoB],result:'合格'});
+   const stored=await f.db.query(`SELECT q.check_id,q.return_fact_id,q.line_id,a.entity_type,a.entity_id,s.return_fact_id AS upload_batch
+    FROM digital_factory_qc q JOIN attachments a ON a.attachment_id=ANY(q.attachment_ids)
+    JOIN digital_factory_qc_upload_scopes s USING(attachment_id) WHERE q.check_id=$1`,[original.checkId]);
+   expect(stored.rows).toEqual([{check_id:original.checkId,return_fact_id:b.factId,line_id:lineId,entity_type:'digital_factory_qc',entity_id:original.checkId,upload_batch:b.factId}]);
+   const replay=await qcTab.context.request.post(h.base+path+'/qc',{headers:{'idempotency-key':request.headers()['idempotency-key']!},data:payload});
+   expect(replay.status()).toBe(200);expect((await flow.read(f.root,order.id)).checks).toHaveLength(before+1);
+   const read=await qcTab.context.request.get(h.base+path+'/original-attachments/'+photoB+'?'+new URLSearchParams({
+    checkId:original.checkId,returnFactId:b.factId,lineId,stepRef:step.stepId}),{maxRedirects:0});
+   expect(read.status()).toBe(302);
+   const state=await flow.read(f.root,order.id);
+   await expect(flow.qc(qc,order.id,{expectedRevision:state.revision,stepRef:step.stepId,returnFactId:a.factId,note:'',
+    checks:[{lineId,result:'合格',problem:'',treatment:'',attachmentIds:[photoA,photoB]}]},randomUUID())).rejects.toMatchObject({statusCode:409});
+   const compatible=await flow.qc(qc,order.id,{expectedRevision:state.revision,stepRef:step.stepId,returnFactId:a.factId,note:'兼容旧暂存图',
+    checks:[{lineId,result:'合格',problem:'',treatment:'',attachmentIds:[photoA,legacy]}]},randomUUID());
+   expect(compatible.checks.find(item=>item.returnFactId===a.factId)?.attachmentIds).toEqual([photoA,legacy]);
+
+  }finally{allowUpload();await qcTab.close();}
   const checked=await flow.qc(qc,order.id,{expectedRevision:(await flow.read(f.root,order.id)).revision,stepRef:step.stepId,returnFactId:returnedFact.factId,note:'TEST original partial failure',
-   checks:[{lineId,result:'需处理',problem:'TEST twenty affected pieces',treatment:'',attachmentIds:[],quantityScope:{inspectedQuantity:quantity,qualifiedQuantity:80,problemQuantity:20,unit:'片'}}]},randomUUID());
+   checks:[{lineId,result:'需处理',problem:'TEST twenty affected pieces',treatment:'',attachmentIds:[],quantityScope:{inspectedQuantity:20,qualifiedQuantity:0,problemQuantity:20,unit:'片'}}]},randomUUID());
   const proof=checked.checks.find(row=>row.returnFactId===returnedFact.factId)!;
   const snapshot=async()=>{
    const detail=await flow.read(f.root,order.id);

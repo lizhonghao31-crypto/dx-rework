@@ -3018,5 +3018,26 @@
     "creates": [],
     "execute": [],
     "sequences": []
+  },
+  "0327_factory_return_qc_photo_scope": {
+    "checksum": "6b3d86132e26c742c5b0131884922fb65c27d98df2a906496770c7fbe9bc5e93",
+    "tables": [],
+    "functions": [],
+    "references": [
+      "app_users",
+      "attachments",
+      "digital_factory_facts",
+      "digital_factory_routes",
+      "digital_production_orders",
+      "digital_production_po_lines",
+      "digital_timeline_craft_steps"
+    ],
+    "insert": [],
+    "update": [],
+    "creates": [
+      "digital_factory_qc_upload_scopes"
+    ],
+    "execute": [],
+    "sequences": []
   }
 }

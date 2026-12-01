@@ -52,6 +52,7 @@ export type AttachmentCleanupResult = Readonly<{
 }>;
 
 type AttachmentWriteGuard = (client: PoolClient) => Promise<void>;
+type RecordUploadSource = (client: PoolClient, attachmentId: string) => Promise<void>;
 type StagedContractPdf = Readonly<{
   objectKey: string;
   filename: string;
@@ -207,10 +208,10 @@ export class AttachmentService {
     return {bytes,sha256};
   }
 
-  async createUploadIntent(actor: TrustedActorContext, input: CreateUploadIntent, beforeWrite?: AttachmentWriteGuard): Promise<UploadIntentResponse> {
+  async createUploadIntent(actor: TrustedActorContext, input: CreateUploadIntent, beforeWrite?: AttachmentWriteGuard, recordSource?: RecordUploadSource): Promise<UploadIntentResponse> {
     if (isPmcOnly(actor.actorRoles)) throw new ApplicationError("FORBIDDEN", "PMC不能上传或确认附件", 403);
     this.validate(input);
-    return this.createUploadIntentCore(actor,input,false,beforeWrite);
+    return this.createUploadIntentCore(actor,input,false,beforeWrite,recordSource);
   }
   /** Scoped PLT entry only. Generic /tools upload schema and MIME allowlist remain unchanged. */
   async createTechnicalPlotUploadIntent(actor:TrustedActorContext,sourceId:string,taskId:string,raw:unknown):Promise<UploadIntentResponse>{
@@ -227,7 +228,7 @@ export class AttachmentService {
       WHERE t.task_id=$1 AND a.source_id=$2`,[taskId,sourceId])).rows[0];
     if(!task||task.state!=='ready'||!['development_pattern','development_size_review'].includes(task.task_kind)||!await technicalEnrollment(this.pool,sourceId))throw new ApplicationError('FORBIDDEN','当前任务不具备PLT原件上传权限',403);
   }
-  private async createUploadIntentCore(actor:TrustedActorContext,input:Omit<CreateUploadIntent,'mimeType'>&{mimeType:string},plot=false,beforeWrite?:AttachmentWriteGuard):Promise<UploadIntentResponse>{
+  private async createUploadIntentCore(actor:TrustedActorContext,input:Omit<CreateUploadIntent,'mimeType'>&{mimeType:string},plot=false,beforeWrite?:AttachmentWriteGuard,recordSource?:RecordUploadSource):Promise<UploadIntentResponse>{
     const attachmentId = randomUUID();
     const objectKey = createPrivateObjectKey(this.options.prefix, input.filename,undefined,plot?{technicalPlot:true}:{});
     const uploadGrant = await this.storageCall(() => this.storage.createExactSizeNonOverwritableUploadGrant(objectKey, {
@@ -265,6 +266,7 @@ export class AttachmentService {
         `INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by) VALUES($1,$2,$3,$4,$5,$6,$7)`,
         [attachmentId, objectKey, input.filename, input.mimeType, input.sizeBytes, input.sha256, actor.actorId],
       );
+      if(recordSource)await recordSource(client,attachmentId);
       await this.events.append(client, actor, {
         action: "attachment.upload_requested",
         entityType: "attachment",

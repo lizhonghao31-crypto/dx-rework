@@ -5,7 +5,7 @@ import {sessionCacheVersion,registerSessionInvalidator} from './auth-session.js'
 /** Typed read boundaries preserve original business messages and unknown write outcomes. */
 export class DigitalRequestError extends Error {
   readonly resultUnknown:boolean;
-  constructor(message:string,readonly status:number|null,readonly code?:string,readonly operation:'read'|'write'='write'){super(message);this.name='DigitalRequestError';this.resultUnknown=operation==='write'&&(status===null||status>=500||status===408||code==='INVALID_RESPONSE'||code==='IDEMPOTENCY_IN_PROGRESS'||code==='IDEMPOTENCY_CONFLICT');}
+  constructor(message:string,readonly status:number|null,readonly code?:string,readonly operation:'read'|'write'='write',readonly details?:unknown){super(message);this.name='DigitalRequestError';this.resultUnknown=operation==='write'&&(status===null||status>=500||status===408||code==='INVALID_RESPONSE'||code==='IDEMPOTENCY_IN_PROGRESS'||code==='IDEMPOTENCY_CONFLICT');}
 }
 const urls = createWebUrls(import.meta.env.BASE_URL);
 const reads=new Map<string,Promise<unknown>>();
@@ -25,11 +25,11 @@ export async function digitalRequest<T>(path: string, method = "GET", body?: unk
   const request=(async()=>{
     const response=await feedbackFetch(urls.apiUrl(`digital-production/${path}`),{method,credentials:'include',cache:'no-store',
       headers:{'content-type':'application/json',...(key?{'idempotency-key':key}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),...(reading&&options?.signal?{signal:options.signal}:{})}).catch(error=>{if(error?.name==='AbortError')throw error;throw new DigitalRequestError(reading&&!isReadRequest(method)?'本次只读演算读取失败，请重新读取':error.message,null,undefined,operation);});
-    const value=await feedbackJson(response,reading?'GET':method,value=>value,(message,code,status)=>{const id=response.headers?.get('x-request-id');
+    const value=await feedbackJson(response,reading?'GET':method,value=>value,(message,code,status,details)=>{const id=response.headers?.get('x-request-id');
       // Old open pages/servers may still supply the generic write fallback.
       // Preserve safe domain reasons and identifiers, not that false outcome.
       const text=reading&&status>=500&&code==='INTERNAL_ERROR'?'资料读取未完成，请重新读取；仍失败时请管理员按请求编号核查':message;
-      return new DigitalRequestError(id&&/^[\w.:-]{1,128}$/.test(id)?`${text}（请求编号：${id}）`:text,status,code,operation);});
+      return new DigitalRequestError(id&&/^[\w.:-]{1,128}$/.test(id)?`${text}（请求编号：${id}）`:text,status,code,operation,details);});
     if(!reading)invalidate();
     if(reading&&(identity!==sessionCacheVersion()||revision!==generation))throw new Error('读取条件已变化，请重试刷新');
     return value;

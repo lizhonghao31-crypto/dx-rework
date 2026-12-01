@@ -10,7 +10,7 @@ import {shipSampleFacts} from './ship-sample-facts.js';
 import {factoryBatchTiming} from './factory-batch-timing.js';
 import {createHash,randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
-import type {FactoryFlowSheet,FactoryLogistics,FactoryQc,FactoryDispatch,FactoryFollowup,WarehouseCraftWorkChoice,WarehouseCraftWorkSheet} from '@dx-rework/contracts/factory-flow';
+import type {FactoryFlowSheet,FactoryLogistics,FactoryQc,FactoryDispatch,FactoryFollowup,FactoryReturnQcPhotoScope,WarehouseCraftWorkChoice,WarehouseCraftWorkSheet} from '@dx-rework/contracts/factory-flow';
 import type {TrustedActorContext} from '../tools/repositories.js';
 import {ApplicationError} from '../platform/errors.js';
 import {BulkPreparationService} from './bulk-preparation-service.js';
@@ -31,6 +31,7 @@ import {canReadExactOriginalQualityPhoto,exactUnboundQualityPhotos,factoryInspec
 import {countedCraftCheck,readCraftRemediationScope,readCurrentCraftProblem,type CraftProblemLocator} from './quality-craft-problem-scope.js';
 import {internalCraftReinspection} from './internal-craft-quality-reinspection.js';
 import {checkedExternalCraftRepairFact,lockExternalCraftRepair,readExternalCraftRepairProof} from './warehouse-craft-rework-return.js';
+import {assertFactoryReturnQcPhotoOrigin,lockFactoryReturnQcPhotos,recordFactoryReturnQcPhoto} from './factory-return-qc-photos.js';
 type DB=Pick<Pool|PoolClient,'query'>;
 function fail(message:string):never{throw new ApplicationError('FACTORY_FLOW_CONFLICT',message,409);}
 const iso=(v:Date|string|null)=>v===null?null:new Date(v).toISOString();
@@ -45,7 +46,7 @@ const warehouseCraftPayload=(input:WarehouseCraftCommand,reworkId?:string)=>({
  lines:input.lines.map(line=>({lineId:line.lineId,quantity:line.quantity})),...(reworkId?{reworkId}:{}),
 });
 export class FactoryFlowService{
- constructor(private readonly database:Pool,private readonly readWarehouseCraftOccupation?:WarehouseCraftOccupationReader){}
+ constructor(private readonly database:Pool,private readonly readWarehouseCraftOccupation?:WarehouseCraftOccupationReader,private readonly requireQcUploadScope=false){}
  private tasks(){return new DigitalProductionTaskService(this.database);}
  private async state(db:DB,id:string){
   const gate=await new BulkPreparationService(this.database).gates(db,id);
@@ -362,12 +363,12 @@ export class FactoryFlowService{
   if(input.internalReworkId&&(!input.returnFactId||!input.stepRef||input.checks.length!==1||!s.stepLedger||!this.readWarehouseCraftOccupation))
    fail('本厂返工复检须引用同一工艺、本批回仓及本次原返工');
   if(!await this.authorized(db,actor,s,'bulk_qc',input.stepRef))digitalForbidden();const checkedAt=businessNow().toISOString();if(s.batch)return this.batchQc(db,actor,s,input,checkedAt);if(input.checks.some(check=>check.quantityScope))fail('分量检查需要原工艺回仓批次');if(s.dispatched||!s.returned)fail(s.dispatched?'本单已经实际发厂，本轮QC记录已结束；请QC在本单操作记录核对原检查结果，不要补写本轮检查':'尚无整款工艺回仓记录；请印绣洗跟单在本单工艺物流登记实际回仓，再由QC逐PO检查');if(s.tasks.find(t=>t.task_kind==='bulk_qc')?.state!=='ready')fail(await this.taskBlockReason(db,actor,s,'bulk_qc'));
+  if(input.returnFactId&&input.returnFactId!==s.returned.fact_id)fail('本次整款检查与当前真实回仓不符，请重新读取');
   this.checkTime(checkedAt,this.latestTime(s.route.cutting_completed_at,s.returned.occurred_at));
   if(new Set(input.checks.map(c=>c.lineId)).size!==input.checks.length||input.checks.some(c=>!s.lines.some(l=>l.line_id===c.lineId)))fail('检查款色必须属于本母单且不可重复');
+  await lockFactoryReturnQcPhotos(db,{orderId:id,preparationId:s.route.preparation_id,stepRef:null,returnFactId:s.returned.fact_id,uploaderId:actor.actorId},input.checks,this.requireQcUploadScope);
   for(const check of input.checks){
    if(check.result==='需处理'&&!check.problem.trim())fail('需处理必须说明问题及处理要求');
-   if(new Set(check.attachmentIds).size!==check.attachmentIds.length)fail('图片不可重复');
-   const images=await db.query("SELECT attachment_id FROM attachments WHERE attachment_id=ANY($1::uuid[]) AND uploaded_by=$2 AND status='ready' AND entity_type IS NULL AND entity_id IS NULL AND mime_type IN ('image/jpeg','image/png','image/webp') FOR UPDATE",[check.attachmentIds,actor.actorId]);if(images.rowCount!==check.attachmentIds.length)fail('检查图片须由本人上传并可用，不能借用其他模块图片');
    const checkId=randomUUID();await db.query('INSERT INTO digital_factory_qc(check_id,preparation_id,return_fact_id,line_id,result,problem,treatment,attachment_ids,checked_by,checked_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[checkId,s.route.preparation_id,s.returned.fact_id,check.lineId,check.result,check.problem,check.treatment,check.attachmentIds,actor.actorId,checkedAt]);
    await db.query("UPDATE attachments SET entity_type='digital_factory_qc',entity_id=$1,updated_at=CURRENT_TIMESTAMP WHERE attachment_id=ANY($2::uuid[])",[checkId,check.attachmentIds]);
   }
@@ -434,6 +435,8 @@ export class FactoryFlowService{
   if(s.dispatched||!batch||s.tasks.find(t=>t.task_kind==='bulk_qc'&&(!step||t.step_id===step.step.stepId))?.state!=='ready')fail('请在本单选择该工艺可检查的实际回仓批次');
   this.checkTime(checkedAt,this.latestTime(s.route.cutting_completed_at,batch!.occurredAt));
   if(new Set(input.checks.map(c=>c.lineId)).size!==input.checks.length)fail('同批检查PO不可重复');
+  await lockFactoryReturnQcPhotos(db,{orderId:s.route.production_order_id,preparationId:s.route.preparation_id,stepRef:step?.step.stepId??null,
+   returnFactId:batch!.factId,uploaderId:actor.actorId},input.checks,this.requireQcUploadScope);
   const nativeReturn=s.facts.find(fact=>fact.fact_id===batch!.factId);
   const externalReworkId=nativeReturn?.payload.warehouseMotion?.reworkId;
   if(externalReworkId){
@@ -453,7 +456,6 @@ export class FactoryFlowService{
      preparationId:s.route.preparation_id,returnFactId:batch!.factId,stepRef:step.step.stepId,lineId:check.lineId},
      check.quantityScope,row.available,row.returned);
     if(!verified)fail('原本厂返工还未完成实际执行，或复检不属于本批已完成的原数量');
-    if(!await exactUnboundQualityPhotos(db,actor.actorId,check.attachmentIds))fail('复检图片须由本人上传并可用');
     const checkId=randomUUID(),hasProblems=verified.count.problemQuantity>0;
     await db.query(`INSERT INTO digital_factory_qc(check_id,preparation_id,return_fact_id,line_id,result,problem,treatment,attachment_ids,checked_by,
       allow_dispatch,dispatch_reason,checked_at,quantity_scope,reinspection_rework_id,supersedes_check_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
@@ -475,8 +477,6 @@ export class FactoryFlowService{
    }else if(priorCounted)fail('该批已保存分量检查，请保留原回仓数量依据');
    if(check.result==='需处理'&&!check.problem.trim())fail('需处理必须保留原问题');
    if(check.allowDispatch&&(check.result!=='需处理'||!check.dispatchReason?.trim()||!check.treatment.trim()))fail('不合格先发须由质检填写原因及后续安排');
-   if(new Set(check.attachmentIds).size!==check.attachmentIds.length)fail('图片不可重复');
-   const images=await db.query("SELECT attachment_id FROM attachments WHERE attachment_id=ANY($1::uuid[]) AND uploaded_by=$2 AND status='ready' AND entity_type IS NULL AND entity_id IS NULL AND mime_type IN ('image/jpeg','image/png','image/webp') FOR UPDATE",[check.attachmentIds,actor.actorId]);if(images.rowCount!==check.attachmentIds.length)fail('检查图片须由本人上传并可用');
    const checkId=randomUUID();
    if(counted)await db.query('INSERT INTO digital_factory_qc(check_id,preparation_id,return_fact_id,line_id,result,problem,treatment,attachment_ids,checked_by,allow_dispatch,dispatch_reason,checked_at,quantity_scope) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)',[checkId,s.route.preparation_id,batch!.factId,check.lineId,check.result,check.problem,check.treatment,check.attachmentIds,actor.actorId,check.allowDispatch??false,check.dispatchReason??'',checkedAt,JSON.stringify(counted)]);
    else await db.query('INSERT INTO digital_factory_qc(check_id,preparation_id,return_fact_id,line_id,result,problem,treatment,attachment_ids,checked_by,allow_dispatch,dispatch_reason,checked_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',[checkId,s.route.preparation_id,batch!.factId,check.lineId,check.result,check.problem,check.treatment,check.attachmentIds,actor.actorId,check.allowDispatch??false,check.dispatchReason??'',checkedAt]);
@@ -549,10 +549,29 @@ export class FactoryFlowService{
   }
   await new ShipSampleService(this.database).record(actor,id,input,key);return this.read(actor,id);
  }
- async authorizeUpload(actor:TrustedActorContext,id:string){
-  await new DigitalProductionAccessPolicy(this.database).assert(actor,'order',id,'technical');const s=await this.state(this.database,id);
-  const hasReturnedScope=s.batch?s.batch.batches.some(batch=>batch.rows.some(row=>row.available>0)):Boolean(s.returned);
-  if(!await this.authorized(this.database,actor,s,'bulk_qc')||s.dispatched||!hasReturnedScope)digitalForbidden();
+ async authorizeUpload(actor:TrustedActorContext,id:string,scope?:FactoryReturnQcPhotoScope,db:DB=this.database){
+  await new DigitalProductionAccessPolicy(db).assert(actor,'order',id,'technical');const s=await this.state(db,id);
+  const step=s.stepLedger?.steps.find(item=>item.step.stepId===scope?.stepRef);
+  if(!scope){
+   if(!await this.authorized(db,actor,s,'bulk_qc')||s.dispatched||!(s.batch?s.batch.batches.some(batch=>batch.rows.some(row=>row.available>0)):s.returned))digitalForbidden();
+   return;
+  }
+  if(!await this.authorized(db,actor,s,'bulk_qc',scope.stepRef??undefined))digitalForbidden();
+  const batch=(step??s.batch)?.batches.find(item=>item.factId===scope.returnFactId);
+  const exactBatch=s.batch?(!s.stepLedger||Boolean(step))&&Boolean(batch?.rows.some(row=>row.lineId===scope.lineId&&row.available>0)):
+   scope.stepRef===null&&scope.returnFactId===s.returned?.fact_id&&s.lines.some(line=>line.line_id===scope.lineId);
+  if(!s.route||s.gate.reasons.length||s.dispatched||scope.preparationId!==s.route.preparation_id||
+   !exactBatch||Boolean(s.stepLedger)!==Boolean(scope.stepRef)||
+   !s.tasks.some(task=>task.task_kind==='bulk_qc'&&(task.step_id??null)===scope.stepRef&&task.state==='ready'))
+   fail('请在本单原质检任务选择实际回仓的工序、批次和 PO 行后再上传');
+ }
+ qcUploadScopeRequired(){return this.requireQcUploadScope;}
+ async recordQcUpload(db:PoolClient,actor:TrustedActorContext,id:string,scope:FactoryReturnQcPhotoScope,attachmentId:string){
+  await recordFactoryReturnQcPhoto(db,attachmentId,{...scope,orderId:id,uploaderId:actor.actorId});
+ }
+ async authorizeQcUploadFinalization(actor:TrustedActorContext,id:string,attachmentId:string,scope?:FactoryReturnQcPhotoScope,db:DB=this.database){
+  await this.authorizeUpload(actor,id,scope,db);
+  await assertFactoryReturnQcPhotoOrigin(db,attachmentId,scope?{...scope,orderId:id,uploaderId:actor.actorId}:null,this.requireQcUploadScope);
  }
  async authorizeProductionQcPhoto(actor:TrustedActorContext,id:string,ref:{productionId:string;factoryDecisionId:string|null;lineId:string}){
   const db=await this.database.connect();
