@@ -1,3 +1,5 @@
+import {prepareBoardPublication} from './development-board-publication.js';
+import {developmentDocumentSnapshot} from './development-document-snapshot.js';
 import {validateSpecialCraftChoices} from './special-craft-library.js';
 import {sameDevelopmentMaterialBasis} from './development-commercial-fields.js';
 import {developmentDocumentRow} from './development-round-repository.js';
@@ -190,14 +192,18 @@ export class DevelopmentRoundService {
   if(returnTaskId){const task=(await db.query("SELECT t.route_version,a.task_kind,a.source_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE t.task_id=$1",[returnTaskId])).rows[0];if(!task||task.source_id!==sourceId||task.task_kind!=='development_tail_check'||task.route_version!==input.basedOnRound||input.origin!=='内部发现')digitalForbidden();}
   await validateAuxiliaryReferences(db,input.document,sheet.document!);
   await validateDevelopmentMaterialSuppliers(db,input.document,sheet.document!,{catalog:Boolean(sheet.document!.materialSupplierCatalog),publish:true});
-  await validateSpecialCraftChoices(db,input.document.craftSteps??[],sheet.document?.craftSteps??[],'development');
+  const boardBasis=boardOnly?await developmentDocumentSnapshot(db,sourceId,input.basedOnRound,sheet.version):undefined;
+  if(boardOnly&&!boardBasis)fail('原板房复版的已发布资料依据无法核对');
+  const prepared=boardBasis?await prepareBoardPublication(db,boardBasis,input.document):null;
+  if(prepared)input={...input,document:prepared.document};
+  await validateSpecialCraftChoices(db,input.document.craftSteps??[],prepared?.retainedCrafts??(boardOnly?[]:sheet.document?.craftSteps??[]),'development');
   const deferred=Boolean(sheet.preorderPublication&&await deferredDevelopmentRoute(db,sourceId));
   const errors=developmentPublishErrors(deferred?{...input.document,customerOrderDraft:undefined}:input.document,{allowMissingOrderDate:sheet.document!.orderDate===null});if(errors.length)fail(errors.join('；'));
   if(input.affectedNodes.includes('工艺')&&input.document.craft==='无')fail('本轮没有印绣花工艺');
   if(input.affectedNodes.includes('洗水')&&input.document.washing==='免洗')fail('本轮为免洗，请核对受影响节点');
   if(input.origin!=='内部发现'&&!returnTaskId&&!patternReworkRoundId&&await developmentSlaPlan(db,sourceId)){
     await this.forms().bindFiles(db,actor,sourceId,input.document);
-    return createIndependentDevelopmentRevision(db,actor,sourceId,input,undefined,directPublication,boardOnly);
+    return createIndependentDevelopmentRevision(db,actor,sourceId,input,undefined,directPublication,boardOnly,boardBasis?.documentVersion);
   }
   const document=structuredClone(input.document),savedPlan=await developmentSlaPlan(db,sourceId);
   const {route,inherited,affectedNodes}=await readDevelopmentRevisionPlan(db,sourceId,input,sheet.document!,deferred?2:savedPlan?.route_schema_version,boardOnly);
@@ -234,7 +240,7 @@ export class DevelopmentRoundService {
     await captureDeferredDevelopmentRoute(db,actor.actorId,sourceId,roundNumber,routeId,route,document,sheet.version+1,eventId,
       await new ContextBusinessClock(this.database,db).read({kind:'source',id:sourceId}));
   }
-  await new DigitalProductionTaskService(this.database).supersedeSourceTasksWithClient(db,actor,sourceId,input.basedOnRound,returnTaskId);
+  await new DigitalProductionTaskService(this.database).supersedeSourceTasksWithClient(db,actor,sourceId,input.basedOnRound,returnTaskId,boardOnly);
   await new DevelopmentRouteService(this.database).startRound(db,actor,sourceId,route[0]!,routeId,roundNumber,returnTaskId);
   await new DevelopmentTechnicalService(this.database,this.enabled).ensurePositionForRound(db,actor,sourceId,roundNumber,routeId,returnTaskId);
   if(deferred||savedPlan){

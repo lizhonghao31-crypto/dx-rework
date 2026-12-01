@@ -1,3 +1,4 @@
+import {boardOnlyContinuity,continuingNativeCraftTasks} from './development-board-craft-continuity.js';
 import type {PoolClient} from "pg";
 import type {TrustedActorContext} from "../tools/repositories.js";
 import type {DevelopmentShippingDisplay} from '@dx-rework/contracts/digital-development-workspace';
@@ -18,7 +19,7 @@ import {fixedDevelopmentCutter,canConfigureDevelopmentCutter} from "./developmen
 import {deferredDevelopmentRoute} from './development-native-route.js';
 import {readCraftHandling} from './development-craft-handover-repository.js';
 import {activeIndependentCraftTasks} from './development-independent-craft-tasks.js';
-import {isBoardRevisionRound} from './development-board-revision-route.js';
+import {boardRevisionAvailable,isBoardRevisionRound} from './development-board-revision-route.js';
 
 export type DevelopmentExecutionFact={
   factId:string;taskId:string|null;kind:string;payload:Record<string,unknown>;actorId:string;recordedAt:Date;
@@ -128,6 +129,12 @@ export async function readDevelopmentExecutionSnapshot(
     const canRequestExternalPattern=isRootActor(actor)||actor.actorRoles.includes('pattern_room_supervisor')&&await new DigitalProductionAccessPolicy(db).activeRole(actor.actorId,'pattern_room_supervisor');
     const craftHandling=await readCraftHandling(db,actor,sourceId,sheet.canEdit,tasks);
     const activeCraft=await activeIndependentCraftTasks(db,sourceId,currentRound);
+    if(currentRound>1&&(await boardRevisionAvailable(db))){
+      const old=await continuingNativeCraftTasks(db,sourceId,currentRound-1);
+      const intact=new Set<number>();
+      for(const round of new Set(old.map(task=>task.route_version)))if(await boardOnlyContinuity(db,sourceId,round,currentRound))intact.add(round);
+      for(const task of old)if(intact.has(task.route_version))activeCraft.add(task.task_id);
+    }
     const activeCraftTaskIds=tasks.filter(task=>activeCraft.has(task.taskId)).map(task=>task.taskId);
     return {
       ...(shippingDisplay?{shippingDisplay}:{}),

@@ -1,3 +1,5 @@
+import {developmentDocumentRow} from './development-round-repository.js';
+import {craftDocumentForCommand} from './development-board-craft-continuity.js';
 import {keepIndependentCraftPrice,startIndependentCraftRework} from './development-independent-craft-start.js';
 import {independentCraftTask,receiveIndependentCraftSample} from './development-independent-craft-handover.js';
 import type {ConfirmDevelopmentCraftSample,ReceiveDevelopmentCraftSample,StartDevelopmentCraftRework,StartDevelopmentCraftReworkBatch} from '@dx-rework/contracts/digital-development-execution';
@@ -99,8 +101,13 @@ export class DevelopmentExecutionService {
   }
   async confirmCraftSample(actor:TrustedActorContext,sourceId:string,input:ConfirmDevelopmentCraftSample,key:string){
     return this.command(actor,sourceId,'craft-review-confirm',key,input,async db=>{
-      const sheet=await this.forms().read(actor,sourceId,db);
-      if(sheet.version!==input.expectedDocumentVersion)fail('资料版已更新，请重新核对本道回样');
+      const current=await developmentDocumentRow(db,sourceId);
+      const independent=await independentCraftTask(db,sourceId,input.taskId);
+      // Preserve the existing exact independent attempt on non-board legacy
+      // revisions. Its work/sample and open status are still checked by complete.
+      const originalAttempt=independent?.phase==='confirmation'&&independent.step_id===input.stepId&&current?.version===input.expectedDocumentVersion;
+      if(current?.status!=='published'||!originalAttempt&&!await craftDocumentForCommand(db,sourceId,input.taskId,input.stepId,input.expectedDocumentVersion,current))
+       fail('资料版已更新，请重新核对本道回样');
       return new DevelopmentRouteService(this.database,this.patternOrders).complete(db,actor,sourceId,{taskId:input.taskId,
         note:'确认工艺并转交文员',craftExecution:null,result:'通过',nextAssigneeId:null,sentDate:null,trackingNo:null},key,input);
     });

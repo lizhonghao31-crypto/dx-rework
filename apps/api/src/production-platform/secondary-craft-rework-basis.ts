@@ -3,7 +3,7 @@ import type {PoolClient} from 'pg';
 
 type Database=Pick<PoolClient,'query'>;
 export type CraftReworkPricing = {
- rework_id:string;source_id:string;step_id:string;quote_row_id:string;version:number;
+ rework_id:string;source_id:string;step_id:string;quote_row_id:string;version:number;document_round:number;document_version:number;
  original_decision_id:string;price_choice:'keep'|'requote';price_restored_at:Date|null;
 };
 
@@ -12,7 +12,7 @@ export type CraftReworkPricing = {
 export async function activeCraftReworkPricing(db:Database,quoteId:string,lock=false){
  const exists=(await db.query("SELECT to_regclass('digital_development_craft_reworks') IS NOT NULL AS ready")).rows[0]?.ready;
  if(!exists)return new Map<string,CraftReworkPricing>();
- const {rows}=await db.query<CraftReworkPricing>(`SELECT rework_id,source_id,step_id,quote_row_id,version,
+ const {rows}=await db.query<CraftReworkPricing>(`SELECT rework_id,source_id,step_id,quote_row_id,version,document_round,document_version,
    original_decision_id,price_choice,price_restored_at FROM digital_development_craft_reworks
    WHERE quote_id=$1 AND closed_at IS NULL ORDER BY quote_row_id ${lock?'FOR UPDATE':''}`,[quoteId]);
  return new Map(rows.map(row=>[row.quote_row_id,row]));

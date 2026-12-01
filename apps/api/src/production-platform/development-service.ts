@@ -1,3 +1,4 @@
+import {independentBoardPublicationBasis,prepareBoardPublication} from './development-board-publication.js';
 import {activateDevelopmentDraft,developmentSourceLifecycle,preorderDraftOrder,workbenchPreorderPublication} from './development-source-lifecycle.js';
 import {validateSpecialCraftChoices} from './special-craft-library.js';
 import {developmentRevisionSource,inheritedDevelopmentFile} from './development-revision-source.js';
@@ -449,15 +450,18 @@ export class DigitalDevelopmentService {
         if(!preorder)conflict('请先发布当前编号预下单，再提交实际开发需求');
         await assertWholeOrderActive(db,'source',sourceId);
       }
-      await validateSpecialCraftChoices(db,row.document.craftSteps??[],[],'development');
-      const errors=developmentPublishErrors(numberedPreorder?{...row.document,customerOrderDraft:null}:row.document);
-      const document=row.document as DevelopmentDocument;
+      const independentBoard=await isBoardRevisionRound(db,sourceId,1);
+      const basis=independentBoard?await independentBoardPublicationBasis(db,sourceId):null;
+      const prepared=basis?await prepareBoardPublication(db,basis,row.document):null;
+      const document:DevelopmentDocument=prepared?.document??row.document;
+      await validateSpecialCraftChoices(db,document.craftSteps??[],prepared?.retainedCrafts??[],'development');
+      const errors=developmentPublishErrors(numberedPreorder?{...document,customerOrderDraft:undefined}:document);
       const currentIdentity=actorSource??await this.source(db,actor,sourceId,true);
       if(currentIdentity.workbench_generated_number||document.templateConfirmed&&document.workbenchSheet){
         errors.push(...developmentCreationBasicsIssues(document).map(issue=>issue.message),
           ...developmentPreparationQuantityIssues(document,Boolean(document.customerOrderDraft?.withOrder)).map(issue=>issue.message));
         if((await developmentRevisionSource(db,sourceId))?.outputKind!=='工艺布片'){
-          if((document.craftSteps?.length??(document.craft==='印绣花'?2:0))>=2&&document.craftOrderConfirmed!==true)
+          if((document.craftSteps?.length??(document.craft==='印绣花'?2:0))>=2&&document.craftOrderConfirmed!==true&&!prepared?.retainedCrafts)
             errors.push('请选择并确认每一站的实际工艺顺序');
           const projection=projectDevelopmentSewingRows(document);
           errors.push(...projection.issues.map(issue=>issue.message));
@@ -486,7 +490,7 @@ export class DigitalDevelopmentService {
         [sourceId])).rowCount)throw new ApplicationError('ORDER_TIME_REQUEST_REQUIRED','本开发草稿已有待处理的时效申请，请沿原审批继续',409);
       await this.bindFiles(db, actor, sourceId, row.document);
       const publishOriginalDevelopment=async()=>{
-      const publishedDocument=withoutDevelopmentAlternateSizeDraft(row.document);
+      const publishedDocument=withoutDevelopmentAlternateSizeDraft(document);
       const admission=orderTimeAdmission(db);
       const lifecycle=await developmentSourceLifecycle(db,sourceId);
       const time = numberedPreorder?await (this.businessClock??new ContextBusinessClock(this.database,db)).read({kind:'source',id:sourceId})
@@ -498,8 +502,7 @@ export class DigitalDevelopmentService {
       const routeId=randomUUID();
       const publishedPlan=await developmentSlaPlan(db,sourceId);
       const rawPhysical=()=>developmentSlaRoute(publishedDocument,craftPiece?'工艺布片':'整件样板',2);
-      const boardOnly=await isBoardRevisionRound(db,sourceId,1);
-      const physical=()=>boardOnly?boardRevisionRoute(rawPhysical(),true):['development_materials' as const,...rawPhysical()];
+      const physical=()=>independentBoard?boardRevisionRoute(rawPhysical(),true):['development_materials' as const,...rawPhysical()];
       if(preorder){
         const technicalEvent=randomUUID(),defaults=digitalSlaDefaults(),wash=defaults.development_washing!,warning=defaults.warning_ratio!;
         await db.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state)

@@ -1,3 +1,6 @@
+import {boardOnlyContinuity,originalCraftQuotationRef,originalDevelopmentCraftStep,type OriginalCraftStep} from './development-board-craft-continuity.js';
+import {inheritedCraftPriceOrigin} from './quotation-assembly.js';
+import {fixedTaskPosition} from './fixed-craft-steps.js';
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import type {TrustedActorContext} from '../tools/repositories.js';
@@ -57,17 +60,30 @@ export async function nativeCraftWorkApproval(db:PoolClient,sourceId:string,task
  if(!await boardRevisionAvailable(db))return {managed:false,approval:null};
  const original=await developmentDocumentRow(db,sourceId,round);
  if(original?.document?.quotationMode!=='automatic_v1')return {managed:false,approval:null};
- const step=(await db.query<{step_id:string;craft_kind:string;special_craft_id:string|null;special_craft_version:number|null}>(`SELECT s.step_id,s.craft_kind,s.special_craft_id,s.special_craft_version
-  FROM digital_timeline_craft_steps s JOIN digital_timeline_task_positions p ON p.step_id=s.step_id AND p.phase='work'
-  JOIN digital_production_task_access a ON a.task_id=p.task_id AND a.source_id=s.source_id
-  WHERE s.source_id=$1 AND p.task_id=$2 AND p.route_version=$3`,[sourceId,taskId,round])).rows[0];
- if(!step)return {managed:false,approval:null};
+ const position=await fixedTaskPosition(db,taskId);
+ if(position?.phase!=='work'||!position.step_id)return {managed:false,approval:null};
+ const step=await originalDevelopmentCraftStep(db,sourceId,taskId,position.step_id);
+ if(!step||step.round_number!==round)return {managed:true,approval:null};
  const quote=(await db.query<AssembledQuotation>('SELECT * FROM digital_quotation_documents WHERE source_id=$1 FOR UPDATE',[sourceId])).rows[0];
- const key=step.craft_kind==='special'?`craft:special:${step.special_craft_id}`:`craft:${step.craft_kind}`;
- const refs=quote?.assembly?.roundNumber===round?Object.entries(quote.assembly.rows).filter(([,ref])=>ref.kind==='craft'&&ref.stage==='development'&&ref.sourceRef===key&&
-  (step.craft_kind!=='special'||ref.craftRef?.stepId===step.step_id&&ref.craftRef?.libraryVersion===step.special_craft_version)):[];
- const approval=quote&&refs.length===1?(await approvedSecondaryCraftRows(db,quote,true)).confirmed.get(refs[0]![0])??null:null;
+ const row=quote?await nativeCraftQuotationRow(db,sourceId,quote,step):null;
+ const approval=quote&&row?(await approvedSecondaryCraftRows(db,quote,true)).confirmed.get(row)??null:null;
  return {managed:true,approval};
+}
+
+export async function nativeCraftQuotationRow(db:Pick<PoolClient,'query'>,sourceId:string,quote:AssembledQuotation,step:OriginalCraftStep){
+ const assembly=quote.assembly;
+ if(!assembly||quote.source_id!==sourceId)return null;
+ const current=assembly.roundNumber===step.round_number;
+ if(!current&&!await boardOnlyContinuity(db,sourceId,step.round_number,assembly.roundNumber))return null;
+ const original=originalCraftQuotationRef(step);
+ const matches=Object.entries(assembly.rows).filter(([id,ref])=>{
+  if(ref.kind!=='craft'||ref.stage!=='development'||ref.sourceRef!==original.sourceRef||
+   step.kind==='special'&&(ref.craftRef?.libraryId!==step.special_craft_id||ref.craftRef?.libraryVersion!==step.special_craft_version))return false;
+  if(current)return step.kind!=='special'||ref.craftRef?.stepId===step.step_id;
+  const origin=inheritedCraftPriceOrigin(quote,id);
+  return origin?.kind==='board'&&origin.scopeId===sourceId&&origin.round===step.round_number&&origin.stepId===step.step_id&&origin.quoteId===quote.quote_id;
+ });
+ return matches.length===1?matches[0]![0]:null;
 }
 
 export async function nativeCraftReviewHandover(db:PoolClient,database:Pool,actor:TrustedActorContext,review:NativeCraftReview){

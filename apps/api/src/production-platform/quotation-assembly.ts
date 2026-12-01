@@ -1,3 +1,4 @@
+import {isBoardRevisionRound} from './development-board-revision-route.js';
 import {developmentSourceLifecycle} from './development-source-lifecycle.js';
 import {wholeSourceActive} from './whole-order-visibility.js';
 import {quotationMaterialConsumptionBasis,quotationMaterialPriceBasis,quotationMaterialPricingUnit} from './quotation-material-unit.js';
@@ -112,8 +113,11 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
   const approvedPrice=kind==='craft'&&old&&old.assembly?.roundNumber===round&&existingPrice?.secondaryCraftDecisionId&&!existingPrice.craftPriceOrigin
    &&old.assignments.find(value=>value.rowId===id)?.priceAssigneeId===worker;
   const preserve=(same||approvedPrice)&&existingPrice&&!existingPrice.craftPriceOrigin;
-  const unitPrice=preserve?prior?.unitPrice??'':inheritedPrice?.amount??(same&&!existingPrice?prior?.unitPrice??'':'');
-  if(unitPrice!==''){if(preserve)prices[id]=existingPrice;else if(inheritedPrice)prices[id]=inheritedPrice.priceSource;}
+  // Even an unchanged commercial fingerprint must bind the actual old
+  // approval to its original board/step when entering the new round.
+  const carryInherited=Boolean(inheritedPrice&&(!preserve||old?.assembly?.roundNumber!==round));
+  const unitPrice=carryInherited?inheritedPrice!.amount:preserve?prior?.unitPrice??'':same&&!existingPrice?prior?.unitPrice??'':'';
+  if(unitPrice!==''){if(carryInherited)prices[id]=inheritedPrice!.priceSource;else if(preserve)prices[id]=existingPrice;}
   add({rowId:id,section:'外发工序',category:kind==='ie'?'IE加工':'工艺',name,specification:'',unit:'件',supplier:'',consumption:'1',unitPrice},
    {rowId:id,technicalAssigneeId:null,priceAssigneeId:worker,priceRole},{kind,sourceRef:key,basis,dependencyVersion:2,...(stage==='bulk'?{assignmentVersion:same?old?.assembly?.rows[id]?.assignmentVersion??old?.version??nextVersion:nextVersion}:{}),stage,...(craftRef?{craftRef}:{})});
  };
@@ -130,6 +134,7 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
  const hasBoardCarry=saved.status==='published'&&steps.length>0&&!useBulkSpecial;
  const parent=hasBoardCarry?await readCraftBoardParent(db,sourceId,round):null;
  const parentQuote=parent?(parent.scopeId===sourceId&&old?.assembly?.roundNumber===parent.round?old:await craftQuoteForBoardParent(db,parent)):null;
+ const sameSourceBoard=Boolean(parent?.scopeId===sourceId&&old?.assembly&&await isBoardRevisionRound(db,sourceId,round));
  const parentDecisions=parent&&parentQuote?await readOriginalDevelopmentCraftDecisions(db,parentQuote.quote_id,parent.scopeId,parent.round):new Map<string,never>();
 
  for(const step of steps.filter(step=>!useBulkSpecial||step.craftKind!=='special')){
@@ -137,7 +142,15 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
   const worker=step.craftKind==='special'?own?.assignee_id??(own?plan[`development_printing:${own.step_id}`]??null:null):recipient(`development_${step.craftKind}`);
   const key=`craft:${craftStepIdentity(step)}`,craftRef=step.specialCraft?{libraryId:step.specialCraft.id,libraryVersion:step.specialCraft.version,stepId:own?.step_id??null}:undefined;
   const id=rowId(sourceId,key),rowRef:QuotationAssembly['rows'][string]={kind:'craft',stage:'development',sourceRef:key,basis:'',...(craftRef?{craftRef}:{})};
-  let inheritedPrice:{priceSource:PriceSource;amount:string}|undefined;
+  let inheritedPrice:{priceSource:PriceSource;amount:string}|undefined,continuingAuthor:string|null=null;
+  const previous=old?.assembly?.rows[id];
+  if(sameSourceBoard&&old?.assembly&&previous?.kind==='craft'&&previous.stage==='development'&&previous.sourceRef===rowRef.sourceRef&&
+   previous.craftRef?.libraryId===rowRef.craftRef?.libraryId&&previous.craftRef?.libraryVersion===rowRef.craftRef?.libraryVersion&&
+   (old.assembly.roundNumber===round||await matchedCraftApprovalRequirements(db,{sourceId,round,version:saved.version,document,ref:rowRef},
+    {sourceId,round:old.assembly.roundNumber,version:old.assembly.sourceVersion,ref:previous}))){
+    // A new board does not enroll fresh craft work or assign a new quote owner.
+    continuingAuthor=old.assignments.find(assignment=>assignment.rowId===id)?.priceAssigneeId??null;
+  }
   if(parent){
    const previousId=rowId(parent.scopeId,key),before=parentQuote?.assembly?.rows[previousId],beforePrice=parentQuote?.price_sources[previousId];
    const reused=old?.price_sources[id],carried=reused?.craftPriceOrigin?.kind==='board'?reused.craftPriceOrigin:null;
@@ -150,10 +163,12 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
    if(oldSource&&priorPrice?.secondaryCraftDecisionId&&await matchedBoardCraftApprovalBasis(db,{sourceId,round,version:saved.version,document,ref:rowRef},
      {sourceId:oldSource.scopeId,round:oldSource.round,version:oldSource.sourceVersion,ref:before??rowRef,stepId:oldSource.stepId})){
     const approved=(await readOriginalDevelopmentCraftDecisions(db,oldSource.quoteId,oldSource.scopeId,oldSource.round)).get(priorPrice.secondaryCraftDecisionId);
-    if(approved?.rowId===oldSource.rowId&&approved.sourceVersion===oldSource.sourceVersion&&approved.unit==='件')inheritedPrice={amount:approved.unitPrice,priceSource:{...priorPrice,craftPriceOrigin:oldSource}};
+    if(approved?.rowId===oldSource.rowId&&approved.sourceVersion===oldSource.sourceVersion&&approved.unit==='件'){
+     inheritedPrice={amount:approved.unitPrice,priceSource:{...priorPrice,craftPriceOrigin:oldSource}};
+    }
    }
   }
-  component(key,craftStepLabel(step),'craft',worker,'pattern_room_worker',craftRef,'development',inheritedPrice);
+  component(key,craftStepLabel(step),'craft',worker??continuingAuthor,'pattern_room_worker',craftRef,'development',inheritedPrice);
  }
  const bulkAdopted=bulkSpecial.length?(await db.query(`SELECT s.special_craft_id,s.special_craft_version,s.step_id FROM digital_bulk_preparations p JOIN digital_timeline_craft_steps s ON s.route_ref=p.preparation_id OR s.route_ref IN (SELECT canonical_route_ref FROM digital_timeline_order_routes WHERE route_ref=p.preparation_id) WHERE p.production_order_id=$1 AND p.instruction_version=$2 AND p.source_round=$3 AND s.craft_kind='special'`,[source.production_order_id,instruction.version,round])).rows:[];
  const lineage=old&&instruction&&source.production_order_id&&bulkSpecial.length

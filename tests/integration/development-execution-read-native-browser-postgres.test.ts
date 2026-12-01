@@ -48,7 +48,7 @@ import {OrderTimeRequestService} from '../../apps/api/src/production-platform/or
 import {configureTimelineAdoption} from '../../apps/api/src/production-platform/fixed-timeline-mode.js';
 import {orderTimeNativeExecutor} from '../../apps/api/src/production-platform/order-time-native-commands.js';
 import {ProductionReadinessService} from '../../apps/api/src/production-platform/production-readiness-service.js';
-import {DevelopmentDocumentSchema,type DevelopmentSheet} from "@dx-rework/contracts/digital-development";
+import {DevelopmentDocumentSchema,type DevelopmentDocument,type DevelopmentSheet} from "@dx-rework/contracts/digital-development";
 import {DigitalOrderCreateSchema} from '@dx-rework/contracts/digital-production';
 import {DESIGNER_QUOTATION_STATUS_DISPLAY,type DesignerQuotationStatusCode,QuotationConfirmationSchema} from '@dx-rework/contracts/digital-quotation';
 import {CreateSupplierSchema,type PackingTimeInput} from '@dx-rework/contracts';
@@ -72,7 +72,7 @@ vi.setConfig({testTimeout:testExecutionConfig.correctnessTimeoutMs,hookTimeout:t
 const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATABASE_URL;
 (url?describe.sequential:describe.skip)("S1 development read through original App and native signed identity",()=>{
  let f:Awaited<ReturnType<typeof businessAnchorFixture>>,app:ReturnType<typeof buildApp>,browser:Browser,server:Server,output:string,base:string;
- let prepareDevelopment:(published?:boolean,accessoryId?:string,completeHandover?:boolean,nativeDraft?:boolean,stylePrefix?:string)=>Promise<{id:string;materialId:string}>;
+ let prepareDevelopment:(published?:boolean,accessoryId?:string,completeHandover?:boolean,nativeDraft?:boolean,stylePrefix?:string,shape?:(document:DevelopmentDocument)=>void)=>Promise<{id:string;materialId:string}>;
  let execution:DevelopmentExecutionService,employeeAccess:EmployeeAccessService,sourceId:string,paperId:string,foreignSourceId:string,foreignTaskId:string,draftId:string,commentSourceId:string,commentShippingId:string,uploadSourceId:string,uploadPaperId:string;
  let externalSourceId:string,externalTaskId:string,externalRequestId:string;
  const tokens=new Map<string,string>(),evidence=join(process.env.M01_SETTINGS_NATIVE_EVIDENCE??tmpdir(),"development-read");
@@ -100,7 +100,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const prices=new PatternRoomPriceService(f.db),option=(await prices.options(f.root))[0]!,quote=await prices.quote(f.root,'category',option.priceId);
   const category=await prices.change(f.root,'category',option.priceId,{version:quote.version,amount:'10.000',enabled:true,reason:'TEST isolated S1 sample'},randomUUID());
   const designer=f.people['sample-designer']!,worker=f.people['pattern-room-worker']!;
-  const prepare=prepareDevelopment=async(published=true,accessoryId?:string,completeHandover=false,nativeDraft=false,stylePrefix='TEST-S1-')=>{
+  const prepare=prepareDevelopment=async(published=true,accessoryId?:string,completeHandover=false,nativeDraft=false,stylePrefix='TEST-S1-',shape?:(document:DevelopmentDocument)=>void)=>{
    const source=await identity.createSource(designer,{developmentType:'头版',designStyleNo:stylePrefix+randomUUID(),temporaryStyleNo:null,customerCode:'PD'},randomUUID(),nativeDraft);
    const materialId=randomUUID(),photo=await f.image(designer);
    const document=DevelopmentDocumentSchema.parse({documentFormatVersion:2,sizeQuantities:[],template:'上衣',quantity:1,sampleSize:'',orderDate:null,returnDate:null,unit:'cm',sizes:[],measurements:[],interlining:'',placketInterlining:'',sewingThread:'',buttonholeThread:'',stitchDensity:'',washingIroning:'',packaging:'',formalSizes:'',casualSizes:'',mainLabel:false,mainLabelMethod:'',sizeLabel:false,careLabel:false,instructions:'TEST S1 原制作说明',craft:'无',washing:'免洗',materials:[{materialId,category:'主布',label:'主布',supplier:'TEST',name:'TEST棉布',width:'150',weight:'200',composition:'棉',consumption:'',color:'黑',specification:'TEST40支',quantity:'1',requiredThisRound:true,available:true,expectedDate:null}],files:[{attachmentId:photo,kind:'款图'}]});
@@ -113,6 +113,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      expectedDate:beijingCalendarDate(new Date(businessNow().getTime()+86400000))};
    }
    if(accessoryId)document.materials.push({...document.materials[0]!,materialId:accessoryId,category:'辅料',label:'TEST 必需纽扣',name:'TEST 必需纽扣',available:false,expectedDate:'2027-01-01'});
+   shape?.(document);
    const saved=await forms.save(designer,source.sourceId,{expectedVersion:0,document},randomUUID());
    if(published)await forms.publish(designer,source.sourceId,saved.version,randomUUID(),{categoryId:category.priceId,priceVersion:category.version});
    return {id:source.sourceId,materialId};
@@ -308,6 +309,85 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    throw error;
   }finally{await author.close();}
  },30_000);
+
+ it.each([false,true])('PR2 publishes the exact original board from feedback with frozen library disabled=%s',async(disabled)=>{
+  const designer=f.people['sample-designer']!,forms=new DigitalDevelopmentService(f.db,true),image=await f.image(designer);
+  const {SpecialCraftLibraryService}=await import('../../apps/api/src/production-platform/special-craft-library.js');
+  const library=new SpecialCraftLibraryService(f.db),specials=[];
+  for(const baseName of ['TEST PR2 激光','TEST PR2 烫钻']){
+   const name=baseName+(disabled?' frozen':'');
+   specials.push(await library.save(f.root,{id:null,expectedVersion:0,definition:{name,enabled:true,
+    development:{minutes:30,calendar:'continuous',reminder:{enabled:false,percent:70}},
+    bulk:{minutes:30,calendar:'continuous',reminder:{enabled:false,percent:70}}}},randomUUID()));
+  }
+  const own=await prepareDevelopment(false,undefined,false,false,'TEST-PR2-BOARD-',document=>{
+   document.workbenchSheet={version:1,styleName:'TEST PR2 款式',brand:'TEST PR2',referenceNote:'',gender:'男装',
+    boardType:'头版',processingSelected:true,sewingRows:[{rowId:randomUUID(),color:'黑',size:'M',quantity:1}]};
+   document.craft='特殊工艺';
+   document.craftSteps=[{craftKind:'printing',sequence:1},{craftKind:'embroidery',sequence:2},
+    ...specials.map((specialCraft,index)=>({craftKind:'special' as const,sequence:index+3,specialCraft}))];
+   document.templateConfirmed=true;
+   document.materials[0]!.available=false;
+  });
+  // Seed the old stored publication in this isolated schema without disabling
+  // immutability or claiming the old shape passes today's first-publication rules.
+  const source={kind:'source' as const,id:own.id};
+  const seed=await f.db.connect();
+  try{
+   await seed.query('BEGIN');
+   const task=await new DigitalProductionTaskService(f.db).createWithClient(seed,f.root,{resource:source,kind:'development_materials',
+    routeId:randomUUID(),routeVersion:1,occurrence:1,assigneeId:f.people['development-clerk']!.actorId});
+   await seed.query("UPDATE digital_development_documents SET status='published',version=version+1,published_at=CURRENT_TIMESTAMP,task_id=$2 WHERE source_id=$1 AND status='draft'",[own.id,task.taskId]);
+   await seed.query('COMMIT');
+  }catch(error){await seed.query('ROLLBACK');throw error;}finally{seed.release();}
+  const original=await forms.read(designer,own.id);
+  expect(original.document).toMatchObject({sizes:[],sizeQuantities:[],quantity:1});
+  expect(original.document?.craftOrderConfirmed).not.toBe(true);
+  if(disabled){
+   const frozen=specials[0]!;
+   await library.save(f.root,{id:frozen.id,expectedVersion:frozen.version,definition:{...frozen.definition,enabled:false}},randomUUID());
+   await expect(prepareDevelopment(false,undefined,false,false,'TEST-PR2-NEW-INVALID-',document=>{
+    document.craft='特殊工艺';document.craftSteps=[{craftKind:'special',sequence:1,specialCraft:frozen}];
+   })).rejects.toMatchObject({statusCode:409});
+  }
+  await execution.recordUploadPurpose(designer,own.id,image,'客户评语依据');
+  const created=await execution.technicalEvidenceService().recordComment(designer,own.id,{
+   roundNumber:1,scopeRef:'整款',expectedVersion:0,isFinal:false,decision:'changes_required',
+   text:'TEST PR2 客户要求只复板房',evidenceRefs:[image],evidenceNote:'TEST PR2 客户意见',occurredAt:null},randomUUID());
+  const author=await browser.newContext({viewport:{width:1366,height:800}});
+  await author.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);
+  const editor=await author.newPage();
+  try{
+   let receipt='';
+   await editor.route(url=>url.origin===base&&url.pathname.endsWith('/development/round-publish'),async route=>{
+    const real=await route.fetch();receipt=await real.text();await route.fulfill({response:real});
+   });
+   await editor.goto(base+`/ui/digital-production?workspace=designer&section=workspace&area=customer&development=${own.id}`);
+   await editor.getByText('TEST PR2 客户要求只复板房',{exact:false}).first().waitFor();
+   await editor.getByRole('button',{name:'发起复版',exact:true}).click();
+   const response=editor.waitForResponse(value=>value.url().endsWith('/development/round-publish')&&value.request().method()==='POST',{timeout:10000});
+   await editor.getByRole('button',{name:'建立独立复版单',exact:true}).click();
+   const actual=await response,body=receipt;
+   expect(actual.status(),body).toBe(200);
+   const result=JSON.parse(body);
+   expect(result).toMatchObject({roundNumber:1,status:'published'});
+   expect(result.sourceId).not.toBe(own.id);
+   expect(actual.request().postDataJSON()).toMatchObject({publishCurrent:true,expectedDraftVersion:0,expectedBasisVersion:original.version});
+   expect((await forms.read(designer,result.sourceId)).document).toMatchObject({sizes:['M'],sizeQuantities:[1],quantity:1,craftSteps:original.document!.craftSteps});
+   expect((await forms.read(designer,own.id)).document).toEqual(original.document);
+   expect((await f.db.query("SELECT comment_id FROM digital_development_revision_comment_adoptions WHERE source_id=$1",[result.sourceId])).rows)
+    .toEqual([{comment_id:created.commentId}]);
+   expect((await f.db.query("SELECT task_kind FROM digital_production_task_access WHERE source_id=$1 AND task_kind LIKE 'development_craft%'",[result.sourceId])).rows).toEqual([]);
+   expect((await f.db.query("SELECT count(*)::int AS count FROM digital_development_round_drafts WHERE source_id=$1",[own.id])).rows)
+    .toEqual([{count:0}]);
+   if(process.env.M01_SETTINGS_NATIVE_EVIDENCE){
+    await editor.waitForURL(url=>url.searchParams.get('development')===result.sourceId);
+    await editor.getByText('打板信息',{exact:true}).first().waitFor();
+    await editor.screenshot({path:join(evidence,`pr2-board-published-${disabled?'frozen':'legacy'}.png`)});
+   }
+  }catch(error){await writeFile(join(evidence,'pr2-board-failure.txt'),await editor.locator('body').innerText());throw error;}
+  finally{await author.close();}
+ },90_000);
 
  it('submits current revision inputs without a prior draft save and prints only the adopted original opinion as the signed pattern role',async()=>{
   const own=await prepareDevelopment(),designer=f.people['sample-designer']!,forms=new DigitalDevelopmentService(f.db,true);
