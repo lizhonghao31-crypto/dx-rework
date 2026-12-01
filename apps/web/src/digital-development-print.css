@@ -93,3 +93,32 @@ body[data-development-pdf] .development-print { display: block; width: 281mm; }
 @media print {
   body[data-development-pdf] .development-print-page { break-inside: avoid; }
 }
+
+.development-print-selected-heading { display: flex; justify-content: space-between; }
+.development-print-selected-heading small { font-weight: normal; }
+.development-print-image-area {
+  height: var(--print-area-height);
+  box-sizing: border-box;
+  padding: var(--print-photo-padding);
+  display: grid;
+  gap: var(--print-photo-gap);
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.development-print-image-area[data-count="2"] { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.development-print-image-area[data-count="3"] {
+  grid-template-rows: repeat(2,minmax(0,1fr));
+  grid-template-columns: minmax(0,1fr) minmax(0,calc((100% - var(--print-photo-gap))*var(--print-right-ratio)));
+}
+.development-print-image-area[data-count="3"] > :nth-child(2) { grid-area: 1 / 2 / 3 / 3; }
+.development-print-image-area[data-count="4"] { grid-template: repeat(2,minmax(0,1fr)) / repeat(2,minmax(0,1fr)); }
+.development-print-image-tile { position: relative; container-type: size; display: grid; place-items: center; min-width: 0; min-height: 0; }
+.development-print-original-image {
+  position: relative;
+  width: min(100%,calc(100cqh * var(--print-image-ratio)));
+  height: min(100%,calc(100cqw / var(--print-image-ratio)));
+}
+.development-print-original-image img,
+.development-print-arrows { display: block; width: 100%; height: 100%; object-fit: contain; }
+.development-print-arrows { position: absolute; inset: 0; overflow: visible; }
+.development-print-image-text { position: absolute; color: #A61928; white-space: pre; line-height: 1.2; }
+.development-paper-entered-value { color: #A61928; }

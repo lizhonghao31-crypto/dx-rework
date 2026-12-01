@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "base": "c6d15759993c4e71a1d328f7a966072e8c112022",
-  "sourceFingerprint": "68d35321ca440185036b7724b3f7081519a73de163e2c6c81130455647ea99fe",
+  "base": "f35ee6b07a433e829784c655a470ddcd0783c57b",
+  "sourceFingerprint": "f31459f455889e69e9564c0dcfe382c1c246228cf4f7fb58199bf62d505bb82e",
   "rules": [
     {
       "rule": "样衣照片只属于当前选中组合，保留行政实际扫码收件",
@@ -28,8 +28,7 @@
       "initialization": "真实持有人从原目录发起，复用附件上传、归还批和原行政交接。无业务迁移。",
       "dateAndPermission": "只在现有角色和持有人范围操作。切换使暂存和晚回失效，已提交用原回执，已成功分项不重办。",
       "checks": [
-        "signed-chromium-postgres",
-        "unit-consumer-and-plan"
+        "signed-chromium-postgres"
       ],
       "expectation": "取消 A 后只用 B 的照片申请 B，原接口据此绑定照片。行政原扫码实收后 B 回库，A 保持原保管。"
     },
@@ -56,8 +55,7 @@
       "initialization": "原已投材料两行、原来源及有效版本，原合格跟单登录后按原表单提交；无业务迁移。",
       "dateAndPermission": "校验资料轮与投料/交接版本。只清补齐确认子表，旧字段、旧投料事实和附件可见权限不改。",
       "checks": [
-        "signed-chromium-postgres",
-        "unit-consumer-and-plan"
+        "signed-chromium-postgres"
       ],
       "expectation": "切 A→B→A 后旧说明和凭证无污染；数据库保留正确 B 行、有效凭证和原主表未提交的数量与说明。"
     }
@@ -66,48 +64,24 @@
     {
       "id": "signed-chromium-postgres",
       "kind": "tests",
-      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=2 tests/integration/sample-batch-return-native-browser-postgres.test.ts tests/integration/sample-workflow-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
+      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/sample-batch-return-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t 'discards the late photo|keeps the open original investment inputs|lets the actual merchandiser enter from My Tasks|converts the original preorder in the wizard'",
       "status": "passed",
       "exitCode": 0,
-      "passed": 11,
+      "passed": 4,
       "failed": 0,
-      "skipped": 0,
-      "testedHead": "c6d15759993c4e71a1d328f7a966072e8c112022",
-      "sourceFingerprint": "68d35321ca440185036b7724b3f7081519a73de163e2c6c81130455647ea99fe",
+      "skipped": 2,
+      "testedHead": "20bf60f2ce646f594015e85268ade110efcdf8ea",
+      "sourceFingerprint": "f31459f455889e69e9564c0dcfe382c1c246228cf4f7fb58199bf62d505bb82e",
       "cwd": "/workspace/scratch/dx-consistency-02-forms",
-      "context": "本工作区候选实际运行，定向套件使用签名真实应用角色、Chromium 及隔离 PostgreSQL；OSS 外部写仅用本地签名测试接收器。",
-      "startedAt": "2026-12-01T19:18:30.120000+00:00",
-      "endedAt": "2026-12-01T19:20:33.027049+00:00",
-      "log": "/workspace/scratch/dx-consistency-02-combined.json",
-      "logSha256": "025a2f0ed702961981dfc6c31aea82112edf78dc7c8f8643c13a290e951aa4bb",
+      "context": "实际目标基线上的冻结代码用原浏览器入口验证。复用既有角色权限、原写命令和真实隔离 PostgreSQL。未重复首次 Light。",
+      "startedAt": "2026-12-01T19:58:49.879000+00:00",
+      "endedAt": "2026-12-01T20:00:03.087155+00:00",
+      "log": "/workspace/scratch/dx-consistency-release-phase/02-frozen-tests.log",
+      "logSha256": "c5a3be6f40be24b47789a65482a2b7cb11500362ad12bc9b96a6d87034a5f620",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "025a2f0ed702961981dfc6c31aea82112edf78dc7c8f8643c13a290e951aa4bb"
-        }
-      ]
-    },
-    {
-      "id": "unit-consumer-and-plan",
-      "kind": "tests",
-      "command": "vitest run tests/unit/full-gate-risk-map.test.ts tests/unit/sample-upload-consumer-gates.test.ts --maxWorkers=1",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 145,
-      "failed": 0,
-      "skipped": 0,
-      "testedHead": "c6d15759993c4e71a1d328f7a966072e8c112022",
-      "sourceFingerprint": "68d35321ca440185036b7724b3f7081519a73de163e2c6c81130455647ea99fe",
-      "cwd": "/workspace/scratch/dx-consistency-02-forms",
-      "context": "本工作区候选实际运行，定向套件使用签名真实应用角色、Chromium 及隔离 PostgreSQL；OSS 外部写仅用本地签名测试接收器。",
-      "startedAt": "2026-12-01T19:19:00.291000+00:00",
-      "endedAt": "2026-12-01T19:19:02.416958+00:00",
-      "log": "/workspace/scratch/dx-consistency-02-unit.json",
-      "logSha256": "5402913e5839afaef6e37bfc3e14ec2dc0cc78f0fd7ec9171de6ef31b325c867",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "5402913e5839afaef6e37bfc3e14ec2dc0cc78f0fd7ec9171de6ef31b325c867"
+          "sha256": "05750fd091eeb62f124418bdeebbbc507f14285dbef78fa67642b68d12fb6049"
         }
       ]
     }

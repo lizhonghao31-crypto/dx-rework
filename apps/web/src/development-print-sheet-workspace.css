@@ -1,0 +1,9 @@
+.development-print-editor { max-width: min(95vw, 1320px); max-height: 96dvh; overflow: auto; }
+.development-print-editor > header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; position: sticky; top: 0; background: #fff; z-index: 2; }
+.development-print-editor > header h2 { margin-right: auto; }
+.development-print-editor section button { margin: 4px; }
+.development-print-editor fieldset label { display: inline-block; margin: 4px 12px 4px 0; }
+.development-print-editor ol { display: flex; flex-wrap: wrap; gap: 4px 24px; }
+.development-print-normal { max-width: 100%; overflow: auto; }
+.development-print-fit { height: 628px; min-width: 0; overflow: auto; }
+.development-print-fit iframe { transform: scale(.79); transform-origin: top left; }

@@ -43,10 +43,13 @@ import {captureDeferredDevelopmentRoute} from './development-native-route.js';
 import {digitalSlaDefaults} from '@dx-rework/contracts/digital-sla';
 import {OrderNumberRepository} from './order-number-repository.js';
 
+import {DevelopmentPrintSheetService} from './development-print-sheet-service.js';
+
 type Database = Pick<Pool | PoolClient, "query">;
 const conflict = (message: string): never => { throw new ApplicationError("DEVELOPMENT_CONFLICT", message, 409); };
 export class DigitalDevelopmentService {
   constructor(private readonly database: Pool, private readonly creationEnabled: boolean, private readonly patternOrders?:PatternRoomOrderService, private readonly now:()=>Date=()=>new Date(), private readonly businessClock?:BusinessClock,private readonly transactionClient?:PoolClient) {}
+  printSheets(){return new DevelopmentPrintSheetService(this.database,this);}
   inTransaction(client:PoolClient){return new DigitalDevelopmentService(this.database,this.creationEnabled,this.patternOrders,this.now,this.businessClock,client);}
   private async source(db: Database, actor: TrustedActorContext, sourceId: string, write = false) {
     const source = (await db.query("SELECT s.*,u.display_name AS designer_name FROM digital_production_sources s JOIN app_users u ON u.id=s.created_by WHERE s.source_id=$1", [sourceId])).rows[0] ?? digitalNotFound();
@@ -95,10 +98,18 @@ export class DigitalDevelopmentService {
     }
     return details;
   }
-  async publishedVersion(actor:TrustedActorContext,sourceId:string,roundNumber:number,documentVersion:number):Promise<DevelopmentPublishedVersion>{
+  private async readSnapshot<T>(read:(db:PoolClient)=>Promise<T>,existing?:PoolClient):Promise<T>{
+    if(existing)return read(existing);
     const db=await this.database.connect();
     try{
       await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const result=await read(db);
+      await db.query('COMMIT');
+      return result;
+    }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
+  }
+  async publishedVersion(actor:TrustedActorContext,sourceId:string,roundNumber:number,documentVersion:number,client?:PoolClient):Promise<DevelopmentPublishedVersion>{
+    return this.readSnapshot(async db=>{
       const source=await this.source(db,actor,sourceId);
       const snapshot=await developmentDocumentSnapshot(db,sourceId,roundNumber,documentVersion,Boolean(source.workbench_generated_number&&await workbenchPreorderPublication(db,sourceId)))??digitalNotFound();
       let document=withoutDevelopmentAlternateSizeDraft(snapshot.document);
@@ -110,8 +121,8 @@ export class DigitalDevelopmentService {
       const result={sourceId,designStyleNo:source.design_style_no,temporaryStyleNo:source.temporary_style_no,customerCode:source.customer_code,
         developmentType:source.development_type,designerName:source.designer_name,roundNumber,documentVersion,document,publishedAt:metadata.published.at,metadata,...details,
         ...(source.workbench_generated_number?{numberedIdentity:{orderNumber:source.design_style_no??null}}:{})};
-      await db.query('COMMIT');return result;
-    }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
+      return result;
+    },client);
   }
   async publishedVersions(actor:TrustedActorContext,sourceId:string,page=1,q=''){
     if(!Number.isSafeInteger(page)||page<1||page>1_000_000||q.length>100)throw new ApplicationError('VALIDATION_ERROR','请核对资料记录页码和查询条件',400);
@@ -122,17 +133,15 @@ export class DigitalDevelopmentService {
       await db.query('COMMIT');return result;
     }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
   }
-  async canDownloadVersion(actor:TrustedActorContext,sourceId:string,roundNumber:number,documentVersion:number,attachmentId:string){
-    const db=await this.database.connect();
-    try{
-      await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  async canDownloadVersion(actor:TrustedActorContext,sourceId:string,roundNumber:number,documentVersion:number,attachmentId:string,client?:PoolClient){
+    return this.readSnapshot(async db=>{
       const source=await this.source(db,actor,sourceId);
       const snapshot=await developmentDocumentSnapshot(db,sourceId,roundNumber,documentVersion,Boolean(source.workbench_generated_number&&await workbenchPreorderPublication(db,sourceId)))??digitalNotFound();
       const ownFile=developmentSnapshotContainsFile(snapshot,attachmentId)&&await this.canDownload(actor,sourceId,attachmentId,db);
       const allowed=ownFile||(await this.originalRevisionPrintDetails(db,actor,{sourceId,round:roundNumber,documentVersion,designerId:source.created_by,
         asOf:observedBusinessTime(this.now).now},await developmentRevisionSource(db,sourceId))).printFeedback?.images?.some(image=>image.attachmentId===attachmentId)===true;
-      await db.query('COMMIT');return allowed;
-    }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
+      return allowed;
+    },client);
   }
   private async draftDocumentOrigin(db:Database,sourceId:string,source:{created_at:Date|string;draft_reserved?:boolean|null}){
     if(!acceptanceBusinessContext())return source.created_at;
@@ -234,10 +243,8 @@ export class DigitalDevelopmentService {
       if(!root&&(owner!==actor.actorId||!await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,'sample_designer')))digitalForbidden();
     });
   }
-  async readDocument(actor:TrustedActorContext,sourceId:string,roundNumber?:number,enableWorkbenchBasics=false):Promise<DevelopmentSheet>{
-    const db=await this.database.connect();
-    try{
-      await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  async readDocument(actor:TrustedActorContext,sourceId:string,roundNumber?:number,enableWorkbenchBasics=false,client?:PoolClient):Promise<DevelopmentSheet>{
+    return this.readSnapshot(async db=>{
       const result=await this.read(actor,sourceId,db,roundNumber,true);
       const orderRush=(result.status==='published'||result.preorderPublication)
         &&(await readDevelopmentOrderRush(db,[{sourceId,orderId:null}])).has(`source:${sourceId}`);
@@ -251,11 +258,11 @@ export class DigitalDevelopmentService {
       const designerCorrectionEditable=canEditCurrent&&result.status==='published';
       const sales=result.numberedIdentity?.orderNumber
         ?await new OrderNumberRepository(db).boundSales(sourceId,result.numberedIdentity.orderNumber):undefined;
-      await db.query('COMMIT');return {...result,...(orderRush?{orderRush:true as const}:{}),
+      return {...result,...(orderRush?{orderRush:true as const}:{}),
         ...(basics?{workbenchBasics:basics}:{}),...(basicsEditable?{workbenchBasicsEditable:true as const}:{}),
         ...(designerCorrectionEditable?{designerCorrectionEditable:true as const}:{}),
         ...(sales?{numberedSales:sales}:{})};
-    }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
+    },client);
   }
   async read(actor: TrustedActorContext, sourceId: string, db: Database = this.database, roundNumber?: number, includePrintDetails=false): Promise<DevelopmentSheet> {
     const source = await this.source(db, actor, sourceId);

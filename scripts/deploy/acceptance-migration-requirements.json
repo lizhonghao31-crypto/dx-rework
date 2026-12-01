@@ -3018,5 +3018,23 @@
     "creates": [],
     "execute": [],
     "sequences": []
+  },
+  "0326_development_print_sheets": {
+    "checksum": "364af3ca877e12ecc6ffbfbe08ffaa838c698a9989c006811132779dd1494438",
+    "tables": [],
+    "functions": [],
+    "references": [
+      "app_users",
+      "attachments",
+      "digital_production_sources"
+    ],
+    "insert": [],
+    "update": [],
+    "creates": [
+      "digital_development_print_sheet_files",
+      "digital_development_print_sheets"
+    ],
+    "execute": [],
+    "sequences": []
   }
 }
