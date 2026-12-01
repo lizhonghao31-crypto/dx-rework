@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 
 import type { OrganizationMember } from "./provider.js";
+import { lockDingTalkDirectoryIdentity } from "./directory-identity-lock.js";
 import {
   AuthDeniedError,
   stableEqual,
@@ -100,7 +101,9 @@ export class PostgresAuthStore implements AuthStore {
     return user;
   }
 
-  async upsertDirectoryIdentity(client: PoolClient, member: OrganizationMember): Promise<AuthUser> {
+  async upsertDirectoryIdentity(client: PoolClient, member: OrganizationMember,
+    beforeApply?: (binding: {id: string; user_id: string}) => Promise<void>,
+  ): Promise<AuthUser> {
     if (!stableEqual(member.corpId, this.corporationId)) {
       throw new Error("DingTalk identity belongs to a different corporation");
     }
@@ -111,17 +114,15 @@ export class PostgresAuthStore implements AuthStore {
       `dingtalk:${member.corpId}:${member.unionId}`,
     ]);
     const isRootIdentity = member.userId === this.rootDingtalkUserId;
-    const existing = await client.query<{ user_id: string }>(
-      "SELECT user_id FROM identity_mappings WHERE provider='dingtalk' AND corp_id=$1 AND (provider_user_id=$2 OR union_id=$3) FOR UPDATE",
-      [member.corpId, member.userId, member.unionId],
-    );
-    const userId = existing.rows[0]?.user_id ?? randomUUID();
-    if (!existing.rows[0]) {
+    const existing = await lockDingTalkDirectoryIdentity(client, member.corpId, member.userId, member.unionId);
+    const userId = existing?.user_id ?? randomUUID();
+    if (!existing) {
       await client.query(
         "INSERT INTO app_users(id,display_name,enabled,manual_access_disabled) VALUES($1,$2,$3,false)",
         [userId, member.displayName, isRootIdentity],
       );
     } else {
+      await beforeApply?.(existing);
       await client.query(
         `UPDATE app_users
          SET display_name=$2,
@@ -132,7 +133,7 @@ export class PostgresAuthStore implements AuthStore {
         [userId, member.displayName, isRootIdentity],
       );
     }
-    if (existing.rows[0]) {
+    if (existing) {
       await client.query(
         "UPDATE identity_mappings SET active=$2,employed=$3,last_verified_at=CURRENT_TIMESTAMP WHERE provider='dingtalk' AND corp_id=$1 AND user_id=$4",
         [member.corpId, member.active, member.employed, userId],
