@@ -60,10 +60,10 @@ function summary(row:Row):DevelopmentPrintSheetRow{
 export class DevelopmentPrintSheetService{
  constructor(private readonly db:Pool,private readonly development:DigitalDevelopmentService){}
 
- private async sourceAuthority(actor:TrustedActorContext,sourceId:string,write=false){
-  const result=await this.development.read(actor,sourceId);
-  const owner=(await this.db.query('SELECT created_by FROM digital_production_sources WHERE source_id=$1',[sourceId])).rows[0]?.created_by;
-  if(!isRootActor(actor)&&(!result.canEdit||owner!==actor.actorId||!await new DigitalProductionAccessPolicy(this.db).activeRole(actor.actorId,'sample_designer')))
+ private async sourceAuthority(actor:TrustedActorContext,sourceId:string,write=false,db:Pool|PoolClient=this.db){
+  const result=await this.development.read(actor,sourceId,db);
+  const owner=(await db.query('SELECT created_by FROM digital_production_sources WHERE source_id=$1',[sourceId])).rows[0]?.created_by;
+  if(!isRootActor(actor)&&(!result.canEdit||owner!==actor.actorId||!await new DigitalProductionAccessPolicy(db).activeRole(actor.actorId,'sample_designer')))
    return write?digitalForbidden():digitalNotFound();
  }
  private async taskScope(actor:TrustedActorContext,taskId:string){
@@ -75,8 +75,8 @@ export class DevelopmentPrintSheetService{
    return {sourceId:pointer.id,round:pointer.version};
   }finally{client.release();}
  }
- private async resolveBasis(actor:TrustedActorContext,sourceId:string,round:number,version:number):Promise<DevelopmentPrintBasis>{
-  const exact=await this.development.publishedVersion(actor,sourceId,round,version),current=await this.development.readDocument(actor,sourceId,round,true);
+ private async resolveBasis(actor:TrustedActorContext,sourceId:string,round:number,version:number,client?:PoolClient):Promise<DevelopmentPrintBasis>{
+  const exact=await this.development.publishedVersion(actor,sourceId,round,version,client),current=await this.development.readDocument(actor,sourceId,round,true,client);
   const snapshot=printableSnapshot(exact,current.version===version?current:null);
   return {snapshot,basisToken:digest({snapshot,observedVersion:current.version,observedRound:current.latestRoundNumber})};
  }
@@ -96,20 +96,20 @@ export class DevelopmentPrintSheetService{
   return (await db.query<Row>(`SELECT s.*, u.display_name saved_by_name FROM digital_development_print_sheets s JOIN app_users u ON u.id=s.saved_by
    WHERE s.source_id=$1 AND s.sheet_id=$2 AND ($3::integer IS NULL OR s.source_round=$3)`,[sourceId,sheetId,round])).rows[0]??digitalNotFound();
  }
- private async original(actor:TrustedActorContext,snapshot:DevelopmentPrintSnapshot,id:string){
-  return this.development.canDownloadVersion(actor,snapshot.sourceId,snapshot.roundNumber,snapshot.documentVersion,id);
+ private async original(actor:TrustedActorContext,snapshot:DevelopmentPrintSnapshot,id:string,client?:PoolClient){
+  return this.development.canDownloadVersion(actor,snapshot.sourceId,snapshot.roundNumber,snapshot.documentVersion,id,client);
  }
- private async validateFrozen(actor:TrustedActorContext,row:Row){
-  const visible=await this.development.publishedVersion(actor,row.source_id,row.source_round,row.source_document_version);
+ private async validateFrozen(actor:TrustedActorContext,row:Row,client?:PoolClient){
+  const visible=await this.development.publishedVersion(actor,row.source_id,row.source_round,row.source_document_version,client);
   if(row.print_snapshot.printRevision?.motherOrderNumber&&
    !visible.printRevision?.motherOrderNumber)return digitalNotFound();
-  const pins=(await this.db.query<{attachment_id:string;sha256:string;current_sha:string|null}>(`SELECT p.attachment_id,p.sha256,
+  const pins=(await (client??this.db).query<{attachment_id:string;sha256:string;current_sha:string|null}>(`SELECT p.attachment_id,p.sha256,
    CASE WHEN a.status='ready' THEN a.sha256 ELSE NULL END current_sha FROM digital_development_print_sheet_files p
    JOIN attachments a USING(attachment_id) WHERE p.sheet_id=$1`,[row.sheet_id])).rows;
   const expected=[...new Set([...row.editable_layers.images.map(image=>image.attachmentId),...(row.print_snapshot.printFeedback?.images??[]).map(image=>image.attachmentId)])];
   if(expected.length!==pins.length)return digitalNotFound();
   for(const pin of pins){
-   if(!expected.includes(pin.attachment_id)||pin.sha256!==pin.current_sha||!await this.original(actor,row.print_snapshot,pin.attachment_id))
+   if(!expected.includes(pin.attachment_id)||pin.sha256!==pin.current_sha||!await this.original(actor,row.print_snapshot,pin.attachment_id,client))
     return digitalNotFound();
   }
  }
@@ -129,7 +129,7 @@ export class DevelopmentPrintSheetService{
    await db.query('BEGIN');
    await db.query("SELECT pg_advisory_xact_lock(hashtextextended('digital-production-task-lifecycle-v1',0))");
    await assertWholeOrderActive(db,'source',sourceId);
-   await this.sourceAuthority(actor,sourceId,true);
+   await this.sourceAuthority(actor,sourceId,true,db);
    if(!isRootActor(actor)&&!await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,'sample_designer'))digitalForbidden();
    const hash=digest(input);
    const prior=(await db.query('SELECT payload_hash,response FROM digital_production_commands WHERE actor_id=$1 AND command=$2 AND key=$3',[actor.actorId,command,key])).rows[0];
@@ -139,9 +139,9 @@ export class DevelopmentPrintSheetService{
     return prior.response as DevelopmentPrintSheetRow&{basisToken:string};
    }
    const parent=input.parentSheetId?await this.stored(db,sourceId,input.round,input.parentSheetId):null;
-   if(parent)await this.validateFrozen(actor,parent);
+   if(parent)await this.validateFrozen(actor,parent,db);
    const {snapshot,basisToken}=parent?{snapshot:parent.print_snapshot,basisToken:digest(parent.print_snapshot)}:
-    await this.resolveBasis(actor,sourceId,input.round,input.documentVersion);
+    await this.resolveBasis(actor,sourceId,input.round,input.documentVersion,db);
    if(snapshot.documentVersion!==input.documentVersion||basisToken!==input.basisToken)conflict('版单打印依据已变化，请重新读取并核对标注。');
    if(parent&&digest(parent.editable_layers)===digest(input.layers)){
     await db.query('COMMIT');return {...summary(parent),basisToken:digest(parent.print_snapshot)};
@@ -152,7 +152,7 @@ export class DevelopmentPrintSheetService{
    const originals=(await db.query<FileIdentity>("SELECT attachment_id,sha256,mime_type FROM attachments WHERE status='ready' AND attachment_id=ANY($1) FOR SHARE",[pinned])).rows;
    if(originals.length!==pinned.length)return digitalNotFound();
    for(const original of originals){
-    if(!original.sha256||(images.includes(original.attachment_id)&&!imageType.test(original.mime_type))||!await this.original(actor,snapshot,original.attachment_id))
+    if(!original.sha256||(images.includes(original.attachment_id)&&!imageType.test(original.mime_type))||!await this.original(actor,snapshot,original.attachment_id,db))
      return digitalNotFound();
    }
    const sheetId=randomUUID(),savedAt=businessNow();

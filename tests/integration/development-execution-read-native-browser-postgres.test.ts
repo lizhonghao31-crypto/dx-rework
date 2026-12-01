@@ -2,6 +2,7 @@ import {afterAll,beforeAll,describe,expect,it,vi} from "vitest";
 import {randomUUID,createHash} from "node:crypto";
 import sharp from 'sharp';
 import PDFDocument from 'pdfkit';
+import pg from 'pg';
 import {createServer,type Server} from "node:http";
 import {mkdtemp,mkdir,readFile,rm,writeFile} from "node:fs/promises";
 import {join,resolve,extname} from "node:path";
@@ -38,6 +39,7 @@ import {readDesignerBusinessRoots} from '../../apps/api/src/production-platform/
 import {DevelopmentWorkspaceFilterSchema} from '@dx-rework/contracts/digital-development-workspace';
 import {DigitalProductionIdentityService} from "../../apps/api/src/production-platform/identity-service.js";
 import {DigitalDevelopmentService} from "../../apps/api/src/production-platform/development-service.js";
+import {DevelopmentPrintSheetService} from "../../apps/api/src/production-platform/development-print-sheet-service.js";
 import {DigitalProductionTaskService} from "../../apps/api/src/production-platform/task-service.js";
 import {DigitalProductionAccessService} from "../../apps/api/src/production-platform/access-service.js";
 import {DigitalProductionNotificationService} from "../../apps/api/src/production-platform/notification-service.js";
@@ -678,6 +680,31 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await execution.configureFixedCutting(f.root,own.id,{expectedVersion:previous?.version??0,assigneeId:f.people['pattern-room-worker']!.actorId,reason:'TEST restore original shared fixed cutter'},randomUUID());
   }
  },150_000);
+
+ it('saves and forks authorized print sheets on one original PostgreSQL connection without a lock or pool starvation',async()=>{
+  const own=await prepareDevelopment(),designer=f.people['sample-designer']!;
+  const known=await new DigitalDevelopmentService(f.db,true).read(designer,own.id);
+  const constrained=new pg.Pool({...f.db.options,max:1,connectionTimeoutMillis:1500});
+  try{
+   expect((await constrained.query('SELECT current_schema() AS name')).rows[0]!.name)
+    .toBe((await f.db.query('SELECT current_schema() AS name')).rows[0]!.name);
+   const service=new DevelopmentPrintSheetService(constrained,new DigitalDevelopmentService(constrained,true));
+   const basis=await service.basis(designer,own.id,1,known.version),image=basis.snapshot.document.files[0]!;
+   const layers=(text:string)=>({areaHeight:208,images:[{attachmentId:image.attachmentId,width:1,height:1,
+    marks:[{id:randomUUID(),kind:'text' as const,anchor:'image' as const,at:{x:.2,y:.3},text,size:11 as const}]}]});
+   const input={round:1,documentVersion:known.version,basisToken:basis.basisToken,layers:layers('TEST 首份并发保存')},key=randomUUID();
+   const [first,second]=await Promise.all([
+    service.save(designer,own.id,input,key),
+    service.save(designer,own.id,{...input,layers:layers('TEST 另一份并发保存')},randomUUID()),
+   ]);
+   expect(new Set([first.fileName.split('-').at(-1),second.fileName.split('-').at(-1)])).toEqual(new Set(['v1','v2']));
+   expect(await service.save(designer,own.id,input,key)).toEqual(first);
+   const previous=await service.read(designer,{sourceId:own.id},first.sheetId);
+   const copied=await service.save(designer,own.id,{...input,parentSheetId:first.sheetId,basisToken:previous.basisToken,layers:layers('TEST 从已冻结原稿另存')},randomUUID());
+   expect(copied.fileName).toMatch(/-v3$/);
+   expect((await service.read(designer,{sourceId:own.id},first.sheetId)).layers).toEqual(previous.layers);
+  }finally{await constrained.end();}
+ });
 
  it('submits current revision inputs without a prior draft save and prints only the adopted original opinion as the signed pattern role',async()=>{
   const own=await prepareDevelopment(),designer=f.people['sample-designer']!,forms=new DigitalDevelopmentService(f.db,true);

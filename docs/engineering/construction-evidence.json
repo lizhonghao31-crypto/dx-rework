@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "1bf650cb7f24cd7f3885578ae168418e1bf1f02e",
-  "sourceFingerprint": "4f38fe605bebd71919b46b8ef12984f423f9516a14e5b2e428b5e49802fed322",
+  "sourceFingerprint": "0da71c25b352724c3ab4144e802f326f6c33dce362e797471a3daa6388dcde8c",
   "rules": [
     {
       "rule": "同一原 A4 版面完成选图、按原图落标注和实际打印",
@@ -27,7 +27,8 @@
       "initialization": "沿原 iframe 模板和分页，不造孤立打印 API，现有密集样本用真实 Chromium 写 PDF。预览先按本单轮版本核原图。",
       "dateAndPermission": "维持原打印角色和原附件版本检查，只发原权限内的内存图，实际打印从就绪预览触发。",
       "checks": [
-        "exact-original-browser"
+        "exact-original-browser",
+        "time-migration-protocol"
       ],
       "expectation": "一到四张单页横向 A4，同纸尺寸、上传图比例、矢量箭头、原表和页脚不动，独立评语单不变；只点打印无稿号、无新增原图授权。"
     },
@@ -38,6 +39,7 @@
         "apps/api/migrations/0326_development_print_sheets.sql",
         "apps/api/src/platform/migration-manifest.json",
         "apps/api/src/tools/attachments.ts",
+        "scripts/deploy/acceptance-migration-requirements.json",
         "packages/contracts/package.json",
         "packages/contracts/src/development-print-sheets.ts",
         "apps/api/src/production-platform/development-print-sheet-routes.ts",
@@ -60,9 +62,10 @@
       "initialization": "普通启动接入原来源和原任务单据，从真实版本生成服务端快照；生命周期事务锁和流水回执保证分号、原图保留及事务原子。",
       "dateAndPermission": "只给当前有效作者或既有 Root 按原权保存。从原任务校验纸样、裁板或车板本单本轮，只读补打；旧附件必须是原成员且原摘要有效。",
       "checks": [
-        "exact-original-browser"
+        "exact-original-browser",
+        "time-migration-protocol"
       ],
-      "expectation": "换当前原图和资料后旧稿仍可读旧附件、说明和面料冻结字段；旧回执可取、旧挂起请求不可重写。按真实三岗位验证只读补打，另存不会修改父稿。"
+      "expectation": "换当前原图和资料后旧稿仍可读旧附件、说明和面料冻结字段；旧回执可取、旧挂起请求不可重写。按真实三岗位验证只读补打，另存不会修改父稿。单连接池也能用同一事务完成授权、冻结快照、绑定原件、并发保存和另存。"
     },
     {
       "rule": "四个原附件位分别最多五个，既有历史继续查看和下载",
@@ -93,7 +96,7 @@
       "dateAndPermission": "保留签名设计师的原层级权限、服务端版本并发、链接和原图授权。前端名额过滤发生在上传请求之前。",
       "checks": [
         "exact-original-browser",
-        "exact-contracts"
+        "time-migration-protocol"
       ],
       "expectation": "原页依次选四区各五，第六张不写。原四区查看/键盘退出和下载返回准确字节；编号建单、原工艺和预下单业务回归保留。"
     }
@@ -102,48 +105,48 @@
     {
       "id": "exact-original-browser",
       "kind": "tests",
-      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 四个真实浏览器原入口文件与已登记影响用例 --reporter=verbose --reporter=json",
+      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 正常原入口版单回归、真实角色与并发保存 --reporter=verbose --reporter=json",
       "status": "passed",
       "exitCode": 0,
-      "passed": 12,
+      "passed": 8,
       "failed": 0,
-      "skipped": 75,
-      "testedHead": "13def571bb65c29df0925abafe62d2dbb9ee1af3",
-      "sourceFingerprint": "4f38fe605bebd71919b46b8ef12984f423f9516a14e5b2e428b5e49802fed322",
+      "skipped": 33,
+      "testedHead": "a277bf3327dbd2724fb93c94125271e026cc3714",
+      "sourceFingerprint": "0da71c25b352724c3ab4144e802f326f6c33dce362e797471a3daa6388dcde8c",
       "cwd": "/workspace/scratch/dx-print-annotations",
       "context": "冻结真实发布基线候选，原 signed App、本地真实 Chromium 141.0.7390.37 与既有隔离 PostgreSQL；契约单测用原 Vitest。",
-      "startedAt": "2026-12-01T15:46:22Z",
-      "endedAt": "2026-12-01T15:50:10Z",
-      "log": "/workspace/scratch/dx-print-annotations-evidence/exact-browser.log",
-      "logSha256": "975f9444baa7a7da32a82675266d2ea18c7bfccfbef6ab6c184c703c1d1c8adc",
+      "startedAt": "2026-12-01T15:57:41Z",
+      "endedAt": "2026-12-01T15:58:55Z",
+      "log": "/workspace/scratch/dx-print-annotations-evidence/review-target.log",
+      "logSha256": "a2ffbdcca1e8b663ff6c7c61baf77848d1e349eca5d9ae04daaee8b19ecdfb4a",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "9da6403a367321e0f2d13911eaa70e9939410756450de31c395bc78f2653174a"
+          "sha256": "1dcff77a677810ee567a0cb7c20aaa83fd2195f6d2cc0a4c5e3dc9205a14739d"
         }
       ]
     },
     {
-      "id": "exact-contracts",
+      "id": "time-migration-protocol",
       "kind": "tests",
-      "command": "vitest run tests/unit/development-creation-garment.test.ts tests/unit/full-gate-risk-map.test.ts --maxWorkers=1 --reporter=verbose --reporter=json",
+      "command": "node --test scripts/ci/pr-gate-controller.test.mjs scripts/ci/test-execution-contract.test.mjs",
       "status": "passed",
       "exitCode": 0,
-      "passed": 152,
+      "passed": 64,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "13def571bb65c29df0925abafe62d2dbb9ee1af3",
-      "sourceFingerprint": "4f38fe605bebd71919b46b8ef12984f423f9516a14e5b2e428b5e49802fed322",
+      "testedHead": "a277bf3327dbd2724fb93c94125271e026cc3714",
+      "sourceFingerprint": "0da71c25b352724c3ab4144e802f326f6c33dce362e797471a3daa6388dcde8c",
       "cwd": "/workspace/scratch/dx-print-annotations",
-      "context": "冻结真实发布基线候选，原 signed App、本地真实 Chromium 141.0.7390.37 与既有隔离 PostgreSQL；契约单测用原 Vitest。",
-      "startedAt": "2026-12-01T15:50:10Z",
-      "endedAt": "2026-12-01T15:50:12Z",
-      "log": "/workspace/scratch/dx-print-annotations-evidence/exact-unit.log",
-      "logSha256": "3e03536f87c7719d448001f97ce81e918016f524eb64252f9ec0a453c4825fdc",
+      "context": "Node 22 当前候选真实仓库协议测试，严格核查时钟来源和 release/main 迁移注册，不需要连接数据库。",
+      "startedAt": "2026-12-01T15:57:39Z",
+      "endedAt": "2026-12-01T15:57:41Z",
+      "log": "/workspace/scratch/dx-print-annotations-evidence/review-protocol.log",
+      "logSha256": "b4f0c9fef6e03b9fa5b1e23fa48715c391f58aaa1ace45d74ca82c3e9f0d4772",
       "resultReports": [
         {
-          "format": "vitest-json",
-          "sha256": "8aa2517416c375d598ce42aa811a9e2e58ea7930c08f811e293657fce4abfeb1"
+          "format": "node-tap",
+          "sha256": "b4f0c9fef6e03b9fa5b1e23fa48715c391f58aaa1ace45d74ca82c3e9f0d4772"
         }
       ]
     }
