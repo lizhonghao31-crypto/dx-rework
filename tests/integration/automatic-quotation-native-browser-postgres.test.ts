@@ -36,9 +36,10 @@ import {approveFixtureCraftPrice,bindFixtureCraftApprover} from '../helpers/seco
 import type {BudgetSourcingPreparation} from '@dx-rework/contracts/digital-budget';
 
 const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATABASE_URL;
+const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirectory:true,sourcingFullDetail:true} as const;
 (url?describe:describe.skip)('PR03 automatic quotation through original authenticated App and real PG',()=>{
  let h:Awaited<ReturnType<typeof supplychainSettingsBrowser>>;
- beforeAll(async()=>{h=await supplychainSettingsBrowser(url!,join(process.env.RUNNER_TEMP??tmpdir(),'automatic-quotation-ui-'+randomUUID()),{fullApp:true,orderTimeFlow:true,unifiedIeDirectory:true,sourcingFullDetail:true});});
+ beforeAll(async()=>{h=await supplychainSettingsBrowser(url!,join(process.env.RUNNER_TEMP??tmpdir(),'automatic-quotation-ui-'+randomUUID()),quotationBrowserOptions);});
  afterAll(async()=>{await h?.writeEvidence();await h?.dispose();});
  async function createBasisSample(){
   const designer=h.f.people['sample-designer']!,ie=h.f.people.ie!,forms=new DigitalDevelopmentService(h.db,true),quotes=new DigitalQuotationService(h.db,true);
@@ -1409,6 +1410,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
 
 
  async function exerciseB3FrozenSourcing(scenario:'independent-requote'|'unadopted-draft'){
+  // Earlier quote tests intentionally revoke the shared designer and IE.
+  // These two B3 scenarios start with separately authenticated real roles.
+  const h=await supplychainSettingsBrowser(url!,join(process.env.RUNNER_TEMP??tmpdir(),'budget-sourcing-b3-'+randomUUID()),
+   quotationBrowserOptions);
   const {f,db}=h,designer=f.people['sample-designer']!,worker=f.people['pattern-room-worker']!,clerk=f.people['development-clerk']!;
   const merch=f.people.merchandiser!,ie=f.people.ie!,root=f.root;
   configureTimelineAdoption(db,'fixed_v2');
@@ -1506,7 +1511,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect(await count('digital_production_child_links')).toBe(1);
     expect((await budgets.read(merch,id)).document).toEqual(frozen.document);
    }finally{await Promise.all([tab.close(),rootTab.close()]);}
-  }finally{configureTimelineAdoption(db,'legacy');}
+  }finally{configureTimelineAdoption(db,'legacy');await h.writeEvidence();await h.dispose();}
  }
  it('B3 uses the same frozen craft basis in the original budget page, prefill and actual sourcing create',()=>exerciseB3FrozenSourcing('independent-requote'),180000);
  it('B3 still creates one sourcing from the exact frozen approval when an unapplied standalone quote is only a draft',()=>exerciseB3FrozenSourcing('unadopted-draft'),180000);
