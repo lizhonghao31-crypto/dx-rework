@@ -55,10 +55,11 @@ export async function boardOnlyContinuity(db:DB,sourceId:string,originalRound:nu
  return verified===currentRound-originalRound;
 }
 
-/** Only unfinished exact original craft work and its physically bound receipt
- * survives. The caller chooses whether it is reading or applying a board cut. */
+/** Preserve only exact, unfinished original craft work, its actual receipt,
+ * and a positioning prerequisite directly bound to an open dispatch. */
 export async function continuingNativeCraftTasks(db:DB,sourceId:string,throughRound:number){
- const {rows}=await db.query<{task_id:string;route_version:number}>(`SELECT DISTINCT t.task_id,t.route_version
+ const {rows}=await db.query<{task_id:string;route_version:number}>(`WITH continuing AS (
+  SELECT DISTINCT t.task_id,t.route_version,t.route_instance_id,access.task_kind
   FROM digital_production_task_access access JOIN digital_production_tasks t USING(task_id)
   LEFT JOIN digital_development_route_facts h ON h.source_id=access.source_id AND h.task_id=t.task_id
    AND h.route_version=t.route_version AND access.task_kind='development_craft_clerk_receipt' AND h.kind='工艺转交文员'
@@ -73,7 +74,17 @@ export async function continuingNativeCraftTasks(db:DB,sourceId:string,throughRo
   WHERE access.source_id=$1 AND t.route_version<=$2 AND t.state IN ('pending','ready','blocked')
    AND (h.fact_id IS NULL OR NOT EXISTS (SELECT 1 FROM digital_development_route_facts outcome
     WHERE outcome.source_id=access.source_id AND outcome.task_id=t.task_id
-     AND outcome.kind IN ('工艺文员实收','工艺接收前退回') AND outcome.payload->>'handoverFactId'=h.fact_id::text))`,[sourceId,throughRound]);
+     AND outcome.kind IN ('工艺文员实收','工艺接收前退回') AND outcome.payload->>'handoverFactId'=h.fact_id::text))
+  )
+  SELECT task_id,route_version FROM continuing
+  UNION
+  SELECT position.task_id,position.route_version
+  FROM continuing dispatch JOIN digital_production_task_dependencies dependency ON dependency.task_id=dispatch.task_id
+  JOIN digital_production_tasks position ON position.task_id=dependency.predecessor_id
+   AND position.route_version=dispatch.route_version AND position.route_instance_id=dispatch.route_instance_id
+  JOIN digital_production_task_access access ON access.task_id=position.task_id AND access.source_id=$1
+  WHERE dispatch.task_kind='development_craft_dispatch' AND access.task_kind='development_positioning'
+   AND position.state IN ('pending','ready','blocked')`,[sourceId,throughRound]);
  return rows;
 }
 

@@ -1,3 +1,4 @@
+import {continuingNativeCraftTasks} from '../../apps/api/src/production-platform/development-board-craft-continuity.js';
 import {nativeCraftWorkApproval} from '../../apps/api/src/production-platform/development-native-craft-handover.js';
 import {taskResult} from '../helpers/development-task-result-fixture.js';
 import {numberedDevelopmentSheetFixture} from '../helpers/numbered-development-document-fixture.js';
@@ -330,6 +331,55 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  }
  it.each(['工艺先办','板房先发','重报送审后复板'] as const)('PR2 keeps the exact original craft on the numbered preorder same-source route: %s',verifyBoardCraftOrder,120_000);
  it('PR2 keeps the pending first native approval tied to its original task through a board revision',()=>verifyBoardCraftOrder('原首报待批先复板'),120_000);
+
+ it('PR2 retains the exact unfinished positioning dependency of the original craft dispatch after a board revision',async()=>{
+  const p=await prepare('印花',{numberedPreorder:true,automatic:true,useClerk:true}),designer=p.designer,worker=p.worker;
+  const published=await artifact(p);
+  await execution.complete(worker,p.sourceId,{taskId:p.paper.taskId,attachmentIds:[],
+   artifactRef:{id:published.artifactSetId,version:published.version,scopeRef:'整款'},note:'TEST PR2 原轮纸样'},randomUUID());
+  const cutting=(await execution.read(worker,p.sourceId)).tasks.find(t=>t.taskKind==='development_cutting')!;
+  await execution.complete(worker,p.sourceId,{taskId:cutting.taskId,attachmentIds:[],note:'TEST PR2 原轮裁板'},randomUUID());
+  const before=await execution.read(designer,p.sourceId);
+  const positioning=before.tasks.find(t=>t.taskKind==='development_positioning')!;
+  const dispatch=before.tasks.find(t=>t.taskKind==='development_craft_dispatch')!;
+  expect(positioning).toMatchObject({state:'ready',canExecute:true,routeVersion:1});
+  expect(dispatch).toMatchObject({state:'pending',canExecute:true,routeVersion:1});
+  const originalLink=await f.db.query('SELECT 1 FROM digital_production_task_dependencies WHERE task_id=$1 AND predecessor_id=$2',[dispatch.taskId,positioning.taskId]);
+  expect(originalLink.rowCount).toBe(1);
+  const quoteService=new DigitalQuotationService(f.db,true),resource={kind:'source' as const,id:p.sourceId};
+  const quoteRow=(await quoteService.read(worker,resource)).rows.find(row=>row.name==='印花')!;
+  await approveFixtureCraftPrice(quoteService,worker,await bindFixtureCraftApprover(f),resource,quoteRow.rowId,'3');
+  const comment=await technical.recordComment(designer,p.sourceId,{roundNumber:1,scopeRef:'整款',expectedVersion:0,isFinal:false,
+   decision:'changes_required',text:'TEST PR2 只改板房，原定位继续办理',evidenceRefs:[],evidenceNote:'TEST 原意见',occurredAt:null},randomUUID());
+  expect(await new DevelopmentRoundService(f.db,true,native).publish(designer,p.sourceId,{
+   basedOnRound:1,expectedDraftVersion:0,publishCurrent:true,expectedBasisVersion:before.sheet.version,revision:{
+    basedOnRound:1,origin:'未达原要求',customerComment:'TEST PR2 只改板房，原定位继续办理',internalProblem:'',explanation:'TEST 正式直发',
+    categories:['其他'],affectedNodes:['纸样','裁板','车板'],outputKind:'整件样板',document:before.sheet.document!,
+    customerCommentRef:{sourceId:p.sourceId,roundNumber:1,scopeRef:'整款',commentId:comment.commentId,version:comment.version}},
+  },randomUUID())).toMatchObject({sourceId:p.sourceId,roundNumber:2});
+  const after=await execution.read(designer,p.sourceId);
+  expect(after.tasks.find(t=>t.taskId===positioning.taskId)).toMatchObject({state:'ready',routeVersion:1});
+  expect(after.activeCraftTaskIds).toEqual(expect.arrayContaining([positioning.taskId,dispatch.taskId]));
+  expect(after.tasks.filter(t=>t.taskKind==='development_positioning')).toHaveLength(1);
+  const db=await f.db.connect();
+  try{expect((await continuingNativeCraftTasks(db,p.sourceId,1)).map(t=>t.task_id)).toEqual(expect.arrayContaining([positioning.taskId,dispatch.taskId]));}
+  finally{db.release();}
+  const submit={taskId:dispatch.taskId,note:'TEST 本道实际发工艺',result:'通过' as const,craftExecution:'内部' as const,nextAssigneeId:null,sentDate:null,trackingNo:null};
+  await expect(execution.route(designer,p.sourceId,submit,randomUUID())).rejects.toMatchObject({statusCode:409});
+  const locationId=await taskResult(f.db,execution,designer,p.sourceId,positioning.taskId,'定位图');
+  await technical.completePosition(designer,p.sourceId,{taskId:positioning.taskId,artifactSetId:published.artifactSetId,artifactVersion:published.version,
+   attachmentIds:[locationId],note:'TEST 原轮真实定位'},randomUUID());
+  expect((await tasks.read(designer,dispatch.taskId)).state).toBe('ready');
+  await execution.route(designer,p.sourceId,submit,randomUUID());
+  const handling=await execution.read(worker,p.sourceId),print=handling.tasks.find(t=>t.taskKind==='development_printing')!;
+  expect(print).toMatchObject({routeVersion:1,state:'ready',canExecute:true});
+  expect(handling.tasks.filter(t=>t.routeVersion===2&&['development_positioning','development_craft_dispatch','development_printing'].includes(t.taskKind))).toEqual([]);
+  const photo=await taskResult(f.db,execution,worker,p.sourceId,print.taskId,'工艺回样照片');
+  await execution.route(worker,p.sourceId,{...submit,taskId:print.taskId,craftExecution:null,attachmentIds:[photo]},randomUUID());
+  const facts=(await execution.read(designer,p.sourceId)).routeFacts;
+  expect(facts.filter(row=>['定位图确认','发工艺','工艺完成'].includes(row.kind)).map(row=>[row.kind,row.routeVersion]))
+   .toEqual([['定位图确认',1],['发工艺',1],['工艺完成',1]]);
+ },120_000);
 
  it('corrects only the commercial unit after real technical completion, preserving original work and frozen financial versions',async()=>{
   const p=await prepare('印花',{automatic:true,missingPricingUnit:true}),resource={kind:'source' as const,id:p.sourceId},quotes=new DigitalQuotationService(f.db,true),published=await artifact(p);
