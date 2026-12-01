@@ -28,6 +28,12 @@ import {TodoService} from '../../apps/api/src/todos/service.js';
 import {TodoProjectionService} from '../../apps/api/src/todos/projection-service.js';
 import {decideSeenSourcingOwner} from '../helpers/sourcing-owner-approval-fixture.js';
 import {createIndependentDevelopmentRevision} from '../../apps/api/src/production-platform/development-revision-source.js';
+import {configureTimelineAdoption} from '../../apps/api/src/production-platform/fixed-timeline-mode.js';
+import {SpecialCraftLibraryService} from '../../apps/api/src/production-platform/special-craft-library.js';
+import {DevelopmentExecutionService} from '../../apps/api/src/production-platform/development-execution-service.js';
+import {acceptNativeCraftSample,exerciseDevelopmentSlaNative} from '../helpers/development-sla-native-fixture.js';
+import {approveFixtureCraftPrice,bindFixtureCraftApprover} from '../helpers/secondary-craft-approval-fixture.js';
+import type {BudgetSourcingPreparation} from '@dx-rework/contracts/digital-budget';
 
 const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATABASE_URL;
 (url?describe:describe.skip)('PR03 automatic quotation through original authenticated App and real PG',()=>{
@@ -1401,4 +1407,90 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   }finally{await d.context.close();}
  });
 
+
+ it('B3 uses the same frozen craft basis in the original budget page, prefill and actual sourcing create',async()=>{
+  const {f,db}=h,designer=f.people['sample-designer']!,worker=f.people['pattern-room-worker']!,clerk=f.people['development-clerk']!;
+  const merch=f.people.merchandiser!,ie=f.people.ie!,root=f.root;
+  configureTimelineAdoption(db,'fixed_v2');
+  try{
+   const standard={minutes:60,calendar:'continuous' as const,reminder:{enabled:false,percent:70}};
+   const craft=await new SpecialCraftLibraryService(db).save(root,{id:null,expectedVersion:0,definition:{name:'TEST B3 烫钻',enabled:true,development:standard,bulk:standard}},randomUUID());
+   const quotes=new DigitalQuotationService(db,true),budgets=new DigitalBudgetService(db,true),execution=new DevelopmentExecutionService(db,true);
+   const todobooks=new TodoProjectionService(new TodoService(db)),approver=await bindFixtureCraftApprover(f);
+   const accept=acceptNativeCraftSample(execution,designer,clerk);
+   const [{sourceId}]=await exerciseDevelopmentSlaNative(db,todobooks,root,worker.actorId,undefined,[['特殊工艺','免洗']],{
+    fixedCraftSteps:[{craftKind:'special',sequence:1,specialCraft:craft}],automaticQuotation:true,quotationAuthor:designer,publishedConsumption:'1.5',
+    async submitRoute(event){
+     if(event.kind==='development_printing'){
+      const resource={kind:'source' as const,id:event.sourceId},offered=await quotes.read(worker,resource);
+      const row=offered.rows.find(item=>item.name===craft.definition.name)!;
+      await approveFixtureCraftPrice(quotes,worker,approver,resource,row.rowId,'3');
+     }
+     return accept(event);
+    },
+   });
+   const source={kind:'source' as const,id:sourceId!};
+   const full=await quotes.read(root,source),ieRow=full.rows.find(row=>row.name==='IE加工单价')!;
+   const assigned=await quotes.save(root,source,{expectedVersion:full.version,document:full.document!,
+    assignments:full.assignments.map(row=>row.rowId===ieRow.rowId?{...row,priceAssigneeId:ie.actorId}:row)},randomUUID());
+   const priced=await quotes.fillRow(ie,source,ieRow.rowId,{expectedVersion:assigned.version,unitPrice:'5'},randomUUID());
+   await quotes.confirm(designer,source,{expectedVersion:priced.version,customerCode:'PD',customerConfirmedTotal:'50',
+    amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'excludes_tax',sourceKind:'explicit_customer_confirmation',
+    sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',evidenceNote:'TEST B3 customer and adopted craft basis',
+    workbenchPricing:{field:'customerUnitPrice',value:'50'},confirmedAt:new Date(Date.now()-1000).toISOString()},randomUUID());
+   const design=await new DigitalDevelopmentService(db,true).read(designer,source.id),today=beijingCalendarDate(new Date()),delivery=minimumInitialCustomerDate();
+   const order=await new DigitalProductionIdentityService(db,true).createOrder(root,DigitalOrderCreateSchema.parse({customerCode:'PD',
+    designStyleNo:design.designStyleNo,productGroup:'男装',orderDate:today,primaryMerchandiserId:merch.actorId,
+    lines:[{formalPoNo:design.designStyleNo+'-B3',color:'黑',customerWarehouseArrivalDate:delivery,sizes:[{size:'M',quantity:6}]}]}),randomUUID(),source.id);
+   const id=order.productionOrderId,original=await budgets.read(merch,id);
+   expect(original.outsourcingIeBasis?.unitPrice).toBe('5');
+   expect(original.document?.rows.some(row=>row.name===craft.definition.name&&row.unitPrice==='3')).toBe(true);
+   const filled=await budgets.save(merch,id,{expectedVersion:original.version,document:{...original.document!,fabricType:'针织',
+    productCategory:'上衣',date:today,outsourcingScope:'成衣加工',imageAttachmentIds:[await f.image(merch)]}},randomUUID());
+   const frozen=await budgets.publish(merch,id,filled.version,randomUUID(),priced.version);
+   const budgetPath='/ui/digital-production?budget='+id,tab=await h.open(merch.actorId,1165,{},budgetPath),rootTab=await h.open(root.actorId,1165,{},budgetPath);
+   try{
+    const page=tab.page,linkName='核实预算并进入外发申请',budgetUrl=h.base+`/api/digital-production/orders/${id}/budget`,prepUrl=budgetUrl+'/prepare-sourcing';
+    const action=()=>page.getByRole('link',{name:linkName,exact:true});
+    const [prefilled]=await Promise.all([page.waitForResponse(r=>r.url()===prepUrl&&r.request().method()==='POST'),action().click()]);
+    expect(prefilled.status(),await prefilled.text()).toBe(200);
+    const data=await prefilled.json() as BudgetSourcingPreparation;
+    const payload=CreateSourcingCaseSchema.parse({gender:data.gender,styleName:data.styleName,deliveryDate:delivery,
+     estimatedCutPieceSendDate:today,daxingUnitPrice:data.daxingUnitPrice,attachmentIds:data.images.map(image=>image.attachmentId),
+     lineItems:data.lineItems.map(({lineId,styleNo,alternateStyleNo,color,quantity})=>({lineId,...(styleNo?{styleNo}:{}),alternateStyleNo,color,quantity,factoryDeliveryDate:delivery})),
+     digitalBudget:{productionOrderId:id,budgetVersion:data.budgetVersion,orderVersion:data.orderVersion}});
+    const count=async(table:'digital_budget_image_copies'|'digital_production_child_links')=>(await db.query(`SELECT count(*)::int AS count FROM ${table} WHERE production_order_id=$1`,[id])).rows[0]!.count;
+    expect(await count('digital_budget_image_copies')).toBe(1);expect(await count('digital_production_child_links')).toBe(0);
+    const snap=await execution.read(designer,source.id),sample=snap.craftHandling?.find(item=>item.state==='received');
+    expect(sample).toBeDefined();
+    const hold=await execution.startCraftRework(designer,source.id,{stepId:sample!.stepId,sampleFactId:sample!.sampleFactId,
+     expectedDocumentVersion:snap.sheet.version,action:'start',problem:'TEST B3 本道有待重新报价',priceChoice:'requote'},randomUUID()) as {reworkId:string;version:number};
+    await page.goto(h.base+budgetPath);
+    const blockedSheet=await (await page.request.get(budgetUrl)).json();
+    expect(blockedSheet).toMatchObject({status:'published',version:frozen.version,document:frozen.document,canSubmitSourcing:false,
+     sourcingBlockedReason:expect.stringContaining(craft.definition.name)});
+    await page.getByText(blockedSheet.sourcingBlockedReason,{exact:true}).waitFor();
+    expect(await action().count()).toBe(0);
+    const deniedPrep=await rootTab.page.request.post(prepUrl,{data:{expectedVersion:frozen.version}});
+    expect(deniedPrep.status(),await deniedPrep.text()).toBe(409);
+    expect(await deniedPrep.json()).toMatchObject({error:{code:'BUDGET_QUOTE_BASIS_CONFLICT'}});
+    expect(await count('digital_budget_image_copies')).toBe(1);
+    const createUrl=h.base+'/api/sourcing/cases';
+    const denied=await tab.page.request.post(createUrl,{data:payload,headers:{'idempotency-key':randomUUID()}});
+    expect(denied.status(),await denied.text()).toBe(409);
+    expect(await denied.json()).toMatchObject({error:{code:'BUDGET_QUOTE_BASIS_CONFLICT'}});
+    expect(await count('digital_production_child_links')).toBe(0);
+    await execution.keepCraftPrice(designer,source.id,hold.reworkId,hold.version,randomUUID());
+    await page.reload();await action().waitFor();
+    const key=randomUUID(),created=await tab.page.request.post(createUrl,{data:payload,headers:{'idempotency-key':key}});
+    expect(created.status(),await created.text()).toBe(201);
+    const native=await created.json();
+    expect(native).toMatchObject({sourcingCaseId:expect.any(String),status:'pending_management_decision',ieQuote:{adoptedFromBudget:{orderId:id,budgetVersion:frozen.version,quotationRowId:ieRow.rowId}}});
+    const replay=await tab.page.request.post(createUrl,{data:payload,headers:{'idempotency-key':key}});
+    expect(await replay.json()).toMatchObject({sourcingCaseId:native.sourcingCaseId});
+    expect(await count('digital_production_child_links')).toBe(1);
+    expect((await budgets.read(merch,id)).document).toEqual(frozen.document);
+   }finally{await Promise.all([tab.close(),rootTab.close()]);}
+  }finally{configureTimelineAdoption(db,'legacy');}
+ },180000);
 });

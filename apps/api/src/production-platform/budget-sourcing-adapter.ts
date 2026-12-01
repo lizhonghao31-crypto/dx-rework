@@ -12,7 +12,7 @@ import {assertBudgetCraftBasis,readBudgetIeAdoption,readBudgetQuoteComparison} f
 import {quotationExact} from '@dx-rework/contracts/digital-quotation';
 
 const conflict = (message: string): never => { throw new ApplicationError("BUDGET_CONFLICT", message, 409); };
-export async function readBudgetSourcing(db: Pick<PoolClient, "query">, actor: TrustedActorContext, orderId: string, correctionCaseId?:string) {
+export async function readBudgetSourcing(db: Pick<PoolClient, "query">, actor: TrustedActorContext, orderId: string, correctionCaseId?:string,lockCraftBasis=false) {
   await new DigitalProductionAccessPolicy(db).assert(actor, "order", orderId, "budget");
   const order = (await db.query("SELECT *,contract_delivery_date::text AS delivery FROM digital_production_orders WHERE production_order_id=$1", [orderId])).rows[0];
   if (!isRootActor(actor) && (!actor.actorRoles.includes("order_merchandiser") || order.primary_merchandiser_id !== actor.actorId || !await new DigitalProductionAccessPolicy(db).activeRole(actor.actorId, "order_merchandiser"))) digitalForbidden();
@@ -29,6 +29,7 @@ export async function readBudgetSourcing(db: Pick<PoolClient, "query">, actor: T
   if(ie.required&&(!ie.basis||!document.outsourcingUnitPrice||
     quotationExact(document.outsourcingUnitPrice)!==quotationExact(ie.basis.unitPrice)))
     conflict(ie.reason??'已发布预算的外发价与采用的IE原价不一致，请按原预算版本核对');
+  if(!correctionCaseId&&ie.basis)await assertBudgetCraftBasis(db,orderId,comparison.policy,lockCraftBasis);
   const lines = (await db.query(`SELECT l.line_id,l.position,l.formal_style_no,l.temporary_style_no,l.color,l.customer_warehouse_arrival_date::text AS customer,
     (SELECT sum(s.quantity)::integer FROM digital_production_po_sizes s WHERE s.line_id=l.line_id) AS quantity
     FROM digital_production_po_lines l WHERE l.production_order_id=$1 ORDER BY l.position`, [orderId])).rows;
@@ -39,8 +40,7 @@ export async function validateBudgetSourcing(db: PoolClient, actor: TrustedActor
   if (!ref) return null;
   await db.query("SELECT pg_advisory_xact_lock(hashtextextended('digital-production-task-lifecycle-v1',0))");
   await db.query("SELECT production_order_id FROM digital_production_orders WHERE production_order_id=$1 FOR UPDATE", [ref.productionOrderId]);
-  const source = await readBudgetSourcing(db, actor, ref.productionOrderId);
-  if(source.ieBasis)await assertBudgetCraftBasis(db,ref.productionOrderId,'quote_v1');
+  const source = await readBudgetSourcing(db, actor, ref.productionOrderId,undefined,true);
   if (source.budgetVersion !== ref.budgetVersion || source.order.version !== ref.orderVersion) conflict("母单或预算已更新，请重新从预算进入外发发起");
   const gender = ["男装", "男童"].includes(source.order.product_group) ? "男装" : "女装";
   const numericPrice = (value: string) => { const [whole, fraction = ""] = value.split("."); return BigInt(whole!) * 1_000_000n + BigInt(fraction.padEnd(6, "0")); };
