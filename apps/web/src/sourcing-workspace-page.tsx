@@ -530,7 +530,7 @@ function CreateOrderPage({ user, correction }: { user: AuthorizedUser | null; co
     let live = true;
     void (async()=>{
       const current=await digitalRequest<BudgetSheet>(`orders/${budgetOrderId}/budget`);
-      if(current.status!=="published"||!current.canSubmitSourcing)throw Error(current.sourcingCaseId?"该母单已关联外发订单，请打开原订单":"请先发布当前有效预算，并由本单主跟单发起外发");
+      if(current.status!=="published"||!current.canSubmitSourcing)throw Error(current.sourcingCaseId?"该母单已关联外发订单，请打开原订单":current.sourcingBlockedReason??"请先发布当前有效预算，并由本单主跟单发起外发");
       const prepared=await digitalRequest<BudgetSourcingPreparation>(`orders/${budgetOrderId}/budget/prepare-sourcing`, "POST", { expectedVersion: current.version });
       if (!live) return;
       let previous:BudgetSourcingDraft|null=null;try{previous=readBudgetSourcingDraft(window.localStorage,{userId:user.id,productionOrderId:budgetOrderId,budgetVersion:prepared.budgetVersion});}catch{setBudgetDraftStatus("本机存储不可用，当前表单仍可填写与正式提交。");}

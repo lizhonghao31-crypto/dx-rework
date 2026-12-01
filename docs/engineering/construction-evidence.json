@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "base": "da21b39c6e6b8c1cd03c0706d4cab8812b7affb8",
-  "sourceFingerprint": "956bb1df2884a5dae849d6e4e799057b3ad81b5c5ee202fd15839d0e95180ae9",
+  "base": "7392ccbc78612b2e7c7110c11d1fc349f851f32d",
+  "sourceFingerprint": "ac70461a07641aeada712dd069260f40d6dfd7b24a0af052ab3c77ff5f6f8579",
   "rules": [
     {
       "rule": "原师傅本道完工在原报价与任务入口共用真正批准的办理依据。",
@@ -68,18 +68,18 @@
       "passed": 2,
       "failed": 0,
       "skipped": 3,
-      "testedHead": "da21b39c6e6b8c1cd03c0706d4cab8812b7affb8",
-      "sourceFingerprint": "956bb1df2884a5dae849d6e4e799057b3ad81b5c5ee202fd15839d0e95180ae9",
+      "testedHead": "6c5edd01228dc97d6c70570ac0304667321ffd07",
+      "sourceFingerprint": "ac70461a07641aeada712dd069260f40d6dfd7b24a0af052ab3c77ff5f6f8579",
       "cwd": "/workspace/scratch/dx-consistency-03-craft-completion-and-quote-todo",
       "context": "真实隔离 PostgreSQL、Chromium 和原角色，首轮/重做已采用批准、完工、设计确认和实收，客户新确认不放宽。",
-      "startedAt": "2026-12-01T22:10:53.445000+00:00",
-      "endedAt": "2026-12-01T22:12:59.840799+00:00",
+      "startedAt": "2026-12-01T23:15:58.782000+00:00",
+      "endedAt": "2026-12-01T23:17:28.690795+00:00",
       "log": "/workspace/scratch/dx-consistency-03-frozen-execution.log",
-      "logSha256": "320da39e9c4d10f86c28beb8e9bf8e09495a6c93a87866385dd76cc027b8ed86",
+      "logSha256": "9feb0d2cb7257de4179a0423ee92734cf3a50c6380c6ae06cdace143a842b4a5",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "322fe8802819bcd6728c1134a4fa0e855850a820a8e40484051a0906059a5ada"
+          "sha256": "fce753dadbb4bda1627ab7c817a0af8e03b55883220a672d00c46aaead472518"
         }
       ]
     },
@@ -92,18 +92,18 @@
       "passed": 1,
       "failed": 0,
       "skipped": 9,
-      "testedHead": "da21b39c6e6b8c1cd03c0706d4cab8812b7affb8",
-      "sourceFingerprint": "956bb1df2884a5dae849d6e4e799057b3ad81b5c5ee202fd15839d0e95180ae9",
+      "testedHead": "6c5edd01228dc97d6c70570ac0304667321ffd07",
+      "sourceFingerprint": "ac70461a07641aeada712dd069260f40d6dfd7b24a0af052ab3c77ff5f6f8579",
       "cwd": "/workspace/scratch/dx-consistency-03-craft-completion-and-quote-todo",
       "context": "真实 Chromium、岗位签名原报价和待办路由、隔离 PostgreSQL，计数与批准事实逐项回读。",
-      "startedAt": "2026-12-01T22:09:27.821000+00:00",
-      "endedAt": "2026-12-01T22:10:09.113409+00:00",
+      "startedAt": "2026-12-01T23:15:58.788000+00:00",
+      "endedAt": "2026-12-01T23:16:46.078362+00:00",
       "log": "/workspace/scratch/dx-consistency-03-bulk-owner.log",
-      "logSha256": "704ed8e6ff50f1b0323d0775839932d034b1c07dfc846fb1b47c8475a76decc0",
+      "logSha256": "e0c9eec597d3e9497b7e1f72f662a2a599cc7188a34afb0f9d362ee3d5d7a78a",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "10e814921dd344b48e23cc40d23c786932b831dd601f3369d07eb5c4805dada5"
+          "sha256": "18d1ae6afd1500ed7b3d837dd4506c0c1782b28af75bc710d4f08d385d1ac2da"
         }
       ]
     }
