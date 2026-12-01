@@ -1,3 +1,4 @@
+import {developmentCraftCompletionBasis,pricedCraftWorkAtStep} from './development-craft-completion-basis.js';
 import {secondaryCraftExecutionStep,secondaryCraftReworkExecutionStep} from './secondary-craft-order-history.js';
 import {assertWholeOrderActive,wholeOrderActiveSql,wholeSourceActive} from './whole-order-visibility.js';
 import {DigitalBudgetService} from './budget-service.js';
@@ -134,11 +135,13 @@ export class DigitalQuotationService{
     const canLink=active&&context.sourceId&&target.scopeId===context.sourceId&&target.stage==='development'&&ref?.stage==='development'&&!result.historical;
     const rework=canLink?await secondaryCraftReworkExecutionStep(db,{sourceId:context.sourceId!,quoteId:quote.quote_id,rowId}):null;
     const executionStepId=rework?.stepId??(canLink?await secondaryCraftExecutionStep(db,{sourceId:context.sourceId!,round:target.round,sourceRef:ref.sourceRef,stepId:ref.craftRef?.stepId??null}):null);
-    const completionPriceBlocked=Boolean(rework?.awaitsWork&&!(await approvedSecondaryCraftRows(db,quote,false)).confirmed.has(rowId));
+    const possible=executionStepId&&context.sourceId?await pricedCraftWorkAtStep(db,context.sourceId,executionStepId,rework?.round??target.round,rework?.taskId):null;
+    const work=possible&&(!rework||rework.taskId===possible.taskId)&&await new DigitalProductionAccessPolicy(db).allowed(actor,'task',possible.taskId,'execute')?possible:null;
+    const completionPriceReason=work&&context.sourceId?(await developmentCraftCompletionBasis(db,context.sourceId,work,false)).blockedReason:null;
     await db.query('COMMIT');
     return {originalOwners,detail:{...result,...(!active?{canEdit:false,canDecide:false}:{}),display:{orderNumber:context.row.design_style_no??context.row.temporary_style_no??'',customerCode:context.customerCode,
      styleImage:snapshot?quotationStyleImage(snapshot.sourceId,snapshot.documentVersion,snapshot.document):null,positioning,craftFiles,...(executionStepId?{executionStepId}:{})
-      ,...(rework?{executionRound:rework.round,executionTaskId:rework.taskId,completionPriceBlocked}:{})}}};
+      ,...(rework?{executionRound:rework.round,executionTaskId:rework.taskId}:{}),...(work||rework?{completionPriceBlocked:Boolean(completionPriceReason)}:{}),...(completionPriceReason?{completionPriceReason}:{})}}};
    }
    await db.query('COMMIT');
    return {detail:result};

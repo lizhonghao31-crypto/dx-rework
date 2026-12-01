@@ -216,6 +216,22 @@ async function adoptedDecisions(db:Pick<PoolClient,'query'>,quote:AssembledQuota
 const current=(target:Target,row:Revision|undefined):row is Revision=>Boolean(row&&row.basis===target.basis
  &&row.round_number===target.round&&row.stage===target.stage&&row.scope_id===target.scopeId&&row.author_id===target.authorId);
 
+/** The owner queue follows the same applicable saved draft, submission and
+ * decision as the original quotation detail. A submission is not a price. */
+export async function bulkCraftQuoteOwnerStates(db:Pick<PoolClient,'query'>,quote:AssembledQuotation,rowIds:ReadonlySet<string>){
+ const states=new Map<string,{version:number;state:'draft'|'submitted'|'returned'|'approved'}>();
+ if(!rowIds.size||!await secondaryCraftReady(db))return states;
+ const revisions=await latest(db,quote.quote_id);
+ if(![...rowIds].some(id=>revisions.has(id)))return states;
+ for(const target of await targets(db,quote)){
+  if(target.stage!=='bulk'||!rowIds.has(target.rowId))continue;
+  const revision=revisions.get(target.rowId);
+  if(!current(target,revision))continue;
+  states.set(target.rowId,{version:revision.revision,state:revision.decision??(revision.submitted?'submitted':'draft')});
+ }
+ return states;
+}
+
 async function approvalAuthority(db:Pick<PoolClient,'query'>,actor:TrustedActorContext,roles:ReadonlySet<string>,lock=false){
  if(isRootActor(actor))return await readSecondaryCraftRoot(db,lock)===actor.actorId?'root':null;
  return roles.has('owner_group')&&await (lock?lockSecondaryCraftApprover(db):readSecondaryCraftApprover(db))===actor.actorId?'wu':null;

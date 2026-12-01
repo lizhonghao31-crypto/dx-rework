@@ -1,3 +1,4 @@
+import {developmentCraftCompletionBasis,developmentPricedCraftKind} from './development-craft-completion-basis.js';
 import {boardOnlyContinuity,continuingNativeCraftTasks} from './development-board-craft-continuity.js';
 import type {PoolClient} from "pg";
 import type {TrustedActorContext} from "../tools/repositories.js";
@@ -56,6 +57,7 @@ export interface DevelopmentExecutionSnapshot{
   routeFacts:DevelopmentExecutionRouteFact[];
   craftHandling?:Awaited<ReturnType<typeof readCraftHandling>>;
   activeCraftTaskIds?:string[];
+  craftCompletionBlocks?:Array<{taskId:string;reason:string}>;
   shippingDisplay?:DevelopmentShippingDisplay;
   patternOrder:{orderId:string}|null;
   patternPreparation:DevelopmentPatternPreparation|null;
@@ -135,6 +137,11 @@ export async function readDevelopmentExecutionSnapshot(
       for(const round of new Set(old.map(task=>task.route_version)))if(await boardOnlyContinuity(db,sourceId,round,currentRound))intact.add(round);
       for(const task of old)if(intact.has(task.route_version))activeCraft.add(task.task_id);
     }
+    const craftCompletionBlocks:Array<{taskId:string;reason:string}>=[];
+    for(const task of tasks)if(task.canExecute&&task.state==='ready'&&developmentPricedCraftKind(task.taskKind)){
+      const {blockedReason}=await developmentCraftCompletionBasis(db,sourceId,{...task,round:task.routeVersion},false);
+      if(blockedReason)craftCompletionBlocks.push({taskId:task.taskId,reason:blockedReason});
+    }
     const activeCraftTaskIds=tasks.filter(task=>activeCraft.has(task.taskId)).map(task=>task.taskId);
     return {
       ...(shippingDisplay?{shippingDisplay}:{}),
@@ -159,6 +166,7 @@ export async function readDevelopmentExecutionSnapshot(
       routeFacts,
       ...(boardRevisionTail?{boardRevisionTail:true as const}:{}),
       ...(craftHandling.length?{craftHandling}:{}),
+      ...(craftCompletionBlocks.length?{craftCompletionBlocks}:{}),
       ...(activeCraftTaskIds.length?{activeCraftTaskIds}:{}),
       patternOrder,
       patternPreparation,

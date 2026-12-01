@@ -1,61 +1,109 @@
 {
   "version": 1,
-  "base": "da21b39c6e6b8c1cd03c0706d4cab8812b7affb8",
-  "sourceFingerprint": "74b92e8c6e472a39fbe4e0be3a66b95c30b68c79a4032de4b22e0100c598f514",
+  "base": "7392ccbc78612b2e7c7110c11d1fc349f851f32d",
+  "sourceFingerprint": "ac70461a07641aeada712dd069260f40d6dfd7b24a0af052ab3c77ff5f6f8579",
   "rules": [
     {
-      "rule": "冻结预算、外发预填和实际创建按同一个原工艺批准判断，保留已冻结事实与原外发权限。",
-      "source": "已复审批准《达兴全系统办理一致性整改-三批六PR施工方案》版本1，第二批 PR04 B3。",
+      "rule": "原师傅本道完工在原报价与任务入口共用真正批准的办理依据。",
+      "source": "已复审《达兴全系统办理一致性整改-三批六PR施工方案》版本1 第二批03 B1。",
       "writes": [
-        "apps/api/src/production-platform/secondary-craft-quotation.ts",
-        "apps/api/src/production-platform/budget-service.ts",
-        "apps/api/src/production-platform/budget-sourcing-adapter.ts",
-        "apps/api/src/production-platform/quotation-budget-basis.ts",
-        "apps/web/src/digital-budget-panel.tsx",
-        "apps/web/src/sourcing-workspace-page.tsx",
-        "packages/contracts/src/digital-budget.ts",
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts"
+        "apps/api/src/production-platform/development-craft-completion-basis.ts",
+        "apps/api/src/production-platform/development-execution-read.ts",
+        "apps/api/src/production-platform/development-independent-craft-handover.ts",
+        "apps/api/src/production-platform/development-native-craft-handover.ts",
+        "apps/api/src/production-platform/development-route-service.ts",
+        "apps/api/src/production-platform/quotation-service.ts",
+        "apps/web/src/secondary-craft-completion-region.tsx",
+        "apps/web/src/digital-development-execution-panel.tsx",
+        "packages/contracts/src/secondary-craft-quotation.ts",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts"
       ],
       "reads": [
-        "apps/api/src/production-platform/quotation-service.ts",
-        "apps/api/src/sourcing/sourcing-service.ts",
-        "apps/api/src/tools/attachments.ts"
+        "apps/api/src/production-platform/secondary-craft-quotation.ts",
+        "apps/api/src/production-platform/development-execution-service.ts",
+        "apps/web/src/secondary-craft-quotation-page.tsx"
       ],
       "oldTests": [
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
-        "tests/integration/digital-budget-shared-postgres.test.ts",
-        "tests/unit/budget-image-copy-safety.test.ts"
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+        "tests/integration/special-craft-native-postgres.test.ts"
       ],
-      "initialization": "在发布基线重现仍显示可外发，用隔离真实数据库构建 IE、客户确认、冻结预算和同批重报。原同文件两个撤权用例已执行，B3 使用原授权但独立数据库的业务身份；复用既有业务写入，无迁移。",
-      "dateAndPermission": "保持既有跟单／Root 条件和时点；在创建原订单锁内重复核对，不改变采购、选厂权限、原合同与冻结记录。",
+      "initialization": "使用实际原路线和原报价审批，以真实首轮待报价、已批和独立重报试件，不回填历史或增设调用策略。",
+      "dateAndPermission": "实际工序与任务执行权限继续由原生命周期和商业批准逐笔判断，允许先上传并保留输入，报价审批和客户新确认不改。",
       "checks": [
-        "signed-budget-to-sourcing-browser"
+        "original-craft-approval-handover"
       ],
-      "expectation": "本道有未闭合重报时，原预算原因一致、预填不复制图、旧预填不能创建子单；普通未送审草稿仍使用精确冻结批准，合法既有批准恢复后也只实际创建一笔；原客户确认使用严格判定。"
+      "expectation": "未经批准可存照片不可报完工，批准后同页真正提交、设计确认和文员实收；保留旧价格时完工事实采旧决策ID与修订。"
+    },
+    {
+      "rule": "同一个原报价行的草稿、送审和被退回状态将待填写项交给实际有权岗位。",
+      "source": "已复审《达兴全系统办理一致性整改-三批六PR施工方案》版本1 第二批03 B2。",
+      "writes": [
+        "apps/api/src/production-platform/secondary-craft-quotation.ts",
+        "apps/api/src/production-platform/special-craft-quotation-todos.ts",
+        "tests/integration/special-craft-browser-postgres.test.ts"
+      ],
+      "reads": [
+        "apps/api/src/production-platform/secondary-craft-approval-todos.ts",
+        "apps/api/src/production-platform/notification-service.ts",
+        "apps/api/src/todos/service.ts"
+      ],
+      "oldTests": [
+        "tests/integration/special-craft-browser-postgres.test.ts"
+      ],
+      "initialization": "两道大货工艺由原制单、既有报价人和审批人建立，原待办和单项读回从真实启动原路由查询。",
+      "dateAndPermission": "继续核原 assignee、basis、real scope、stage、round 及决定版本。原审核角色、去重、审批任务记录保留。没有新通知机制。",
+      "checks": [
+        "original-bulk-quote-owner-switch"
+      ],
+      "expectation": "仅送审A时原报价人看不到A待填但B不动，原审批人读到实际修订。退回交还A、重新送审和批准后只更新A，不补发报价事件。"
     }
   ],
   "checks": [
     {
-      "id": "signed-budget-to-sourcing-browser",
+      "id": "original-craft-approval-handover",
       "kind": "tests",
-      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/automatic-quotation-native-browser-postgres.test.ts",
+      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts -t \"shows the original exact craft task|enforces the joint R4/R6\"",
       "status": "passed",
       "exitCode": 0,
-      "passed": 16,
+      "passed": 2,
       "failed": 0,
-      "skipped": 0,
-      "testedHead": "bc4e0d311bdba2adbc512d3e7f2898cdec81a27d",
-      "sourceFingerprint": "74b92e8c6e472a39fbe4e0be3a66b95c30b68c79a4032de4b22e0100c598f514",
-      "cwd": "/workspace/scratch/dx-consistency-04-budget-sourcing-eligibility",
-      "context": "冻结候选完整原报价 Browser PostgreSQL 文件。真实撤权正例先发生，B3 后续按各自独立真实角色及原预填与外发创建检查。",
-      "startedAt": "2026-12-01T22:45:38.037000+00:00",
-      "endedAt": "2026-12-01T22:48:34.036577+00:00",
-      "log": "/workspace/scratch/dx-consistency-04-fixture-final-whole.log",
-      "logSha256": "979cc83977fd93f9763f309d54f8941a92024cf3889ee8adfa7424dcd17324b6",
+      "skipped": 3,
+      "testedHead": "6c5edd01228dc97d6c70570ac0304667321ffd07",
+      "sourceFingerprint": "ac70461a07641aeada712dd069260f40d6dfd7b24a0af052ab3c77ff5f6f8579",
+      "cwd": "/workspace/scratch/dx-consistency-03-craft-completion-and-quote-todo",
+      "context": "真实隔离 PostgreSQL、Chromium 和原角色，首轮/重做已采用批准、完工、设计确认和实收，客户新确认不放宽。",
+      "startedAt": "2026-12-01T23:15:58.782000+00:00",
+      "endedAt": "2026-12-01T23:17:28.690795+00:00",
+      "log": "/workspace/scratch/dx-consistency-03-frozen-execution.log",
+      "logSha256": "9feb0d2cb7257de4179a0423ee92734cf3a50c6380c6ae06cdace143a842b4a5",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "42970a6ab008063e538bb64430bede0841d8cd7d46e2c92299df832225eeb273"
+          "sha256": "fce753dadbb4bda1627ab7c817a0af8e03b55883220a672d00c46aaead472518"
+        }
+      ]
+    },
+    {
+      "id": "original-bulk-quote-owner-switch",
+      "kind": "tests",
+      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/special-craft-browser-postgres.test.ts -t \"assigns a bulk-only craft\"",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 9,
+      "testedHead": "6c5edd01228dc97d6c70570ac0304667321ffd07",
+      "sourceFingerprint": "ac70461a07641aeada712dd069260f40d6dfd7b24a0af052ab3c77ff5f6f8579",
+      "cwd": "/workspace/scratch/dx-consistency-03-craft-completion-and-quote-todo",
+      "context": "真实 Chromium、岗位签名原报价和待办路由、隔离 PostgreSQL，计数与批准事实逐项回读。",
+      "startedAt": "2026-12-01T23:15:58.788000+00:00",
+      "endedAt": "2026-12-01T23:16:46.078362+00:00",
+      "log": "/workspace/scratch/dx-consistency-03-bulk-owner.log",
+      "logSha256": "e0c9eec597d3e9497b7e1f72f662a2a599cc7188a34afb0f9d362ee3d5d7a78a",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "18d1ae6afd1500ed7b3d837dd4506c0c1782b28af75bc710d4f08d385d1ac2da"
         }
       ]
     }
