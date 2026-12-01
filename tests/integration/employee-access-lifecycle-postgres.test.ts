@@ -1,6 +1,7 @@
 import { ownedPostgresSchema, createOwnedPostgresSchema, dropOwnedPostgresSchema } from "../helpers/owned-postgres-schema.js";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { setTimeout as wait } from "node:timers/promises";
 
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
@@ -13,6 +14,7 @@ import {
   type OrganizationMember,
 } from "../../apps/api/src/auth/provider.js";
 import { PostgresAuthStore } from "../../apps/api/src/auth/postgres-store.js";
+import { DigitalProductionAccessPolicy } from "../../apps/api/src/production-platform/access-policy.js";
 import type { TrustedActorContext } from "../../apps/api/src/tools/repositories.js";
 
 const { Pool } = pg;
@@ -322,10 +324,34 @@ runWithPostgres("employee access role lifecycle", () => {
       { enabled: false, dingtalkUserId: undefined, secret: undefined },
       rootDingtalkUserId,
     );
-    const synced = await employeeAccess.syncDirectory({
-      ...rootActor,
-      requestId: randomUUID(),
-    });
+    const authorizing = await database.connect();
+    let pendingSync: ReturnType<EmployeeAccessService['syncDirectory']> | undefined;
+    try {
+      await authorizing.query("BEGIN");
+      await authorizing.query("SET LOCAL statement_timeout='12s'");
+      const rolePid = (await authorizing.query("SELECT pg_backend_pid() AS pid")).rows[0].pid;
+      await authorizing.query("SELECT id FROM app_users WHERE id=$1 FOR SHARE", [roleHolderId]);
+      pendingSync = employeeAccess.syncDirectory({...rootActor,requestId:randomUUID()});
+      // Capture the rejection even if the existing lock-order assertion fails.
+      void pendingSync.catch(()=>{});
+      const deadline = Date.now()+5_000;
+      let waitsForAccount = false;
+      while (Date.now()<deadline) {
+        const waiting = await database.query<{blocked:boolean}>(`SELECT EXISTS (
+          SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND $1=ANY(pg_blocking_pids(pid))
+        ) AS blocked`, [rolePid]);
+        if (waiting.rows[0]?.blocked) { waitsForAccount = true; break; }
+        await wait(15);
+      }
+      expect(waitsForAccount).toBe(true);
+      expect(await new DigitalProductionAccessPolicy(authorizing).lockActiveRole(roleHolderId, "worker")).toBe(true);
+      await authorizing.query("COMMIT");
+    } finally {
+      await authorizing.query("ROLLBACK");
+      authorizing.release();
+      await pendingSync?.catch(()=>{});
+    }
+    const synced = await pendingSync!;
     expect(synced.scanned).toBe(2);
     expect(provider.lastDepartureRange).not.toBeNull();
     expect(provider.lastDepartureRange!.startAt.getTime()).toBeLessThan(provider.lastDepartureRange!.endAt.getTime());

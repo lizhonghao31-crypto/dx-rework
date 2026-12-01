@@ -1,57 +1,229 @@
 {
   "version": 1,
-  "base": "96fdba5ca6785e44e9a9f166458e5e5e4ef90ed3",
-  "sourceFingerprint": "38b90ad0518e3abd080f7d3b11c46ac8eb1130ccf2a3f9a45a123c0f1e0ead8b",
+  "base": "1bf650cb7f24cd7f3885578ae168418e1bf1f02e",
+  "sourceFingerprint": "967046cd10c35e608867624d79b96516234af7097977dd4e8fb3ccc623b1f740",
   "risk": "full",
   "rules": [
     {
-      "rule": "版单摘要按原 A4 横向单页排版并保留原资料、图片、材料及页尾",
-      "source": "已批准模块体验02第8项 T17 与 96fdba5c 真实取证。原版单尺寸表继承模板字号与行高，去掉末尾提示上方1.1mm空隙。",
+      "rule": "在线身份复核与已有原岗位办理以同一顺序取锁",
+      "source": "Eric 独立批准的现有身份与账号加锁顺序修复，不混入 #1153/#1154；原并发锁图和 40P01 在真实发布基线复现。",
       "writes": [
-        "apps/web/src/digital-development-print.css",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
+        "apps/api/src/auth/directory-identity-lock.ts",
+        "apps/api/src/auth/postgres-store.ts",
+        "tests/integration/auth-session-revocation-postgres.test.ts"
       ],
       "reads": [
-        "apps/web/src/development-print-preview.ts#prepareDevelopmentPrint",
-        "apps/web/src/development-print-pages.ts#paginateDevelopmentPrint",
-        "apps/web/src/digital-development-print.tsx#DevelopmentPrint",
-        "apps/web/src/development-published-document.tsx#DevelopmentPublishedDocument"
+        "apps/api/src/auth/service.ts",
+        "apps/api/src/production-platform/access-policy.ts",
+        "apps/api/src/production-platform/development-service.ts"
       ],
       "oldTests": [
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
+        "tests/integration/auth-session-revocation-postgres.test.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
       ],
-      "initialization": "本地低权限全量现行结构与原角色初始化，按原按钮打印密集上衣及裤装和常规单。历史两个脱敏版面单独验证，用替代图片保持原固定尺寸。",
-      "dateAndPermission": "固定原始来源、轮次、版次及已有附件读权，复版配套客户评语继续独立打印。没有新增写入口或部署操作。",
-      "expectation": "两份旧版密集场景复现超高，修后同类密度与普通样例可出一页 A4 横向实 PDF，含原图、尺寸表、材料与末尾提示。原采用评语另开页并保留原图，历史原单不回落最新数据。",
+      "initialization": "保留原迁移、企业租户、身份绑定及权限设置；用原角色在测试数据库建立真实锁等待，不改变应用开关或生产记录。",
+      "dateAndPermission": "原事务、原生命周期锁、原幂等及在职/角色/会话校验不变；只在账号和身份两者均需写时按相同顺序取得锁。",
+      "expectation": "原实库两个事务重现 40P01；候选两者正常提交。同 union 不新建账号，原角色授权保持，离岗及旧会话撤销仍生效。真实浏览器原编号建单和正式单基础资料兼容保存通过。",
       "checks": [
-        "t17-native-pdf"
+        "identity-directory-concurrency",
+        "original-numbered-creation",
+        "authorization-unit",
+        "craft-approval-lock-races",
+        "craft-approval-original-entry",
+        "api-type-check"
+      ]
+    },
+    {
+      "rule": "目录同步与确证离职使用同一账号与原身份，保留原审计",
+      "source": "Eric 独立批准的现有身份与账号加锁顺序修复，不混入 #1153/#1154；原并发锁图和 40P01 在真实发布基线复现。",
+      "writes": [
+        "apps/api/src/access/employee-access-service.ts",
+        "tests/integration/employee-access-lifecycle-postgres.test.ts"
+      ],
+      "reads": [
+        "apps/api/src/auth/postgres-store.ts",
+        "apps/api/src/access/service.ts"
+      ],
+      "oldTests": [
+        "tests/integration/employee-access-lifecycle-postgres.test.ts",
+        "tests/integration/acceptance-session-retention-postgres.test.ts"
+      ],
+      "initialization": "保留原迁移、企业租户、身份绑定及权限设置；用原角色在测试数据库建立真实锁等待，不改变应用开关或生产记录。",
+      "dateAndPermission": "原事务、原生命周期锁、原幂等及在职/角色/会话校验不变；只在账号和身份两者均需写时按相同顺序取得锁。",
+      "expectation": "原离职回收事务同样触发旧锁冲突。修后允许已授权的在途办理完成，再原子注销会话、禁用离职身份，最后一位所有者及前后审计守卫维持。",
+      "checks": [
+        "identity-directory-concurrency",
+        "original-numbered-creation",
+        "authorization-unit",
+        "craft-approval-lock-races",
+        "craft-approval-original-entry",
+        "api-type-check"
+      ]
+    },
+    {
+      "rule": "二次工艺报价的原普通审批人及 Root 写入均先锁账号",
+      "source": "Eric 独立批准的现有身份与账号加锁顺序修复，不混入 #1153/#1154；原并发锁图和 40P01 在真实发布基线复现。",
+      "writes": [
+        "apps/api/src/production-platform/secondary-craft-approval-authority.ts",
+        "apps/api/src/auth/directory-identity-lock.ts",
+        "tests/integration/auth-session-revocation-postgres.test.ts"
+      ],
+      "reads": [
+        "apps/api/src/production-platform/secondary-craft-quotation.ts",
+        "apps/api/src/auth/directory-identity-lock.ts"
+      ],
+      "oldTests": [
+        "tests/integration/full-business-chain-postgres.test.ts",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts"
+      ],
+      "initialization": "保留原迁移、企业租户、身份绑定及权限设置；用原角色在测试数据库建立真实锁等待，不改变应用开关或生产记录。",
+      "dateAndPermission": "原事务、原生命周期锁、原幂等及在职/角色/会话校验不变；只在账号和身份两者均需写时按相同顺序取得锁。",
+      "expectation": "现场惯用原业务授权不变；普通绑定审批人与 Root 的两个反序窗口在 Review 版均复现 40P01，修后两个并发均提交。原签名浏览器实际送审、审批、冲突和历史版本回读不变。",
+      "checks": [
+        "identity-directory-concurrency",
+        "original-numbered-creation",
+        "authorization-unit",
+        "craft-approval-lock-races",
+        "craft-approval-original-entry",
+        "api-type-check"
       ]
     }
   ],
   "checks": [
     {
-      "id": "t17-native-pdf",
-      "kind": "tests",
-      "command": "vitest run --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t 'prints a complete single landscape A4 board|prints only the adopted original opinion|reads an exact original development revision' --maxWorkers=1 --reporter=verbose --reporter=json",
+      "id": "identity-directory-concurrency",
+      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=2 auth-session-revocation-postgres employee-access-lifecycle-postgres acceptance-session-retention-postgres",
       "status": "passed",
       "exitCode": 0,
-      "passed": 5,
+      "testedHead": "1bf650cb7f24cd7f3885578ae168418e1bf1f02e",
+      "sourceFingerprint": "967046cd10c35e608867624d79b96516234af7097977dd4e8fb3ccc623b1f740",
+      "cwd": "/workspace/scratch/dx-auth-actor-lock-order",
+      "context": "Node 22.22.2，候选产品源码，原迁移与隔离 PostgreSQL 16.14。身份与编号组不依赖二次工艺审批写锁；Review 对该锁的变化用独立精确 PostgreSQL 与真实 Chromium 原角色复测。",
+      "startedAt": "2026-12-01T17:24:01Z",
+      "endedAt": "2026-12-01T17:24:20Z",
+      "log": "/workspace/scratch/dx-auth-lock-evidence/pg.log",
+      "logSha256": "72bdd058c8e1b972aa7edf2cc164eb3bf06ae624c04fd68cff2ecdd7c74e799e",
+      "kind": "tests",
+      "passed": 15,
       "failed": 0,
-      "skipped": 34,
-      "testedHead": "96fdba5ca6785e44e9a9f166458e5e5e4ef90ed3",
-      "sourceFingerprint": "38b90ad0518e3abd080f7d3b11c46ac8eb1130ccf2a3f9a45a123c0f1e0ead8b",
-      "context": "Local candidate files above release HEAD, Chromium 141.0.7390.37, Node 22.22.2, owned Acceptance-clock PostgreSQL fixture, one worker. Local evidence dx-t17-a4-evidence/final.log, results.json and development-read/*.pdf. The real signed browser original button prepared the print iframe and Chromium rendered its paper into PDF.",
-      "startedAt": "2026-12-01T14:58:05Z",
-      "endedAt": "2026-12-01T14:58:57Z",
-      "logSha256": "908f59d06143509e23275d2363f335d7c0d96310013d064809c075cf554e715e",
+      "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ee33215907c618756cb61c4191d6c2246c4b07555949e5e3017e111f20d4bd3c"
+          "sha256": "40ebb2d8a456fcf6e28cc820ad3a36e18c63502e638a775c7b046d6a0adaa1d4"
         }
-      ],
-      "log": "/workspace/scratch/dx-t17-a4-evidence/final.log",
-      "cwd": "/workspace/scratch/dx-t17-a4"
+      ]
+    },
+    {
+      "id": "original-numbered-creation",
+      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 development-creation-draft-native-browser-postgres -t \"numbers new pure and confirmed orders in their own X1 contexts|resumes an unnumbered draft\"",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "1bf650cb7f24cd7f3885578ae168418e1bf1f02e",
+      "sourceFingerprint": "967046cd10c35e608867624d79b96516234af7097977dd4e8fb3ccc623b1f740",
+      "cwd": "/workspace/scratch/dx-auth-actor-lock-order",
+      "context": "Node 22.22.2，候选产品源码，原迁移与隔离 PostgreSQL 16.14。身份与编号组不依赖二次工艺审批写锁；Review 对该锁的变化用独立精确 PostgreSQL 与真实 Chromium 原角色复测。",
+      "startedAt": "2026-12-01T17:08:45Z",
+      "endedAt": "2026-12-01T17:10:22Z",
+      "log": "/workspace/scratch/dx-auth-lock-evidence/browser.log",
+      "logSha256": "b0ba70f7e4465e27e72c196c6fdd79bb4a748559bad2df8962c0117afcde32a6",
+      "kind": "tests",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 37,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "76a4b539bc10910e89b2c7807064c2405dc1aa068b7ce36587845c5e82c0b099"
+        }
+      ]
+    },
+    {
+      "id": "authorization-unit",
+      "command": "vitest run auth.test.ts auth-embedded-qr.test.ts auth-session-entry.test.ts authorization-policy-closure.test.ts employee-access.test.ts employee-access-active-role-filter.test.ts --maxWorkers=1",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "1bf650cb7f24cd7f3885578ae168418e1bf1f02e",
+      "sourceFingerprint": "967046cd10c35e608867624d79b96516234af7097977dd4e8fb3ccc623b1f740",
+      "cwd": "/workspace/scratch/dx-auth-actor-lock-order",
+      "context": "Node 22.22.2，候选产品源码；单线程，现有原授权及入口单测，无生产数据。",
+      "startedAt": "2026-12-01T17:09:08Z",
+      "endedAt": "2026-12-01T17:09:21Z",
+      "log": "/workspace/scratch/dx-auth-lock-evidence/auth-unit.log",
+      "logSha256": "5adfc014c0198eab8ccc112fddbb1ae52106236cf680562825dd13fdf368b2c0",
+      "kind": "tests",
+      "passed": 77,
+      "failed": 0,
+      "skipped": 0,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "85f4e2aaf2a6ee3d58873a89a534fa8a5013caa972aada255da7dc33cc79594c"
+        }
+      ]
+    },
+    {
+      "id": "craft-approval-lock-races",
+      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 full-business-chain-postgres -t \"atomically binds three verified IDs|enforces both modules against forged owner snapshots|restricts revision approvals through owner membership\"",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "1bf650cb7f24cd7f3885578ae168418e1bf1f02e",
+      "sourceFingerprint": "967046cd10c35e608867624d79b96516234af7097977dd4e8fb3ccc623b1f740",
+      "cwd": "/workspace/scratch/dx-auth-actor-lock-order",
+      "context": "Node 22.22.2，候选产品源码，原迁移与隔离 PostgreSQL 16.14。身份与编号组不依赖二次工艺审批写锁；Review 对该锁的变化用独立精确 PostgreSQL 与真实 Chromium 原角色复测。",
+      "startedAt": "2026-12-01T17:23:10Z",
+      "endedAt": "2026-12-01T17:23:24Z",
+      "log": "/workspace/scratch/dx-auth-lock-evidence/review-sql.log",
+      "logSha256": "1b087e350c127043f3423370c90e179cbce967db5379ae4c23bdfadc188ff03e",
+      "kind": "tests",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 58,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "d0b5d3a3a371723fa79532d977be8c01b348da98b35fe828d9fdefddeae26a39"
+        }
+      ]
+    },
+    {
+      "id": "craft-approval-original-entry",
+      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 secondary-craft-quotation-native-browser-postgres -t \"enforces the joint R4/R6 workflow on actual signed roles\"",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "1bf650cb7f24cd7f3885578ae168418e1bf1f02e",
+      "sourceFingerprint": "967046cd10c35e608867624d79b96516234af7097977dd4e8fb3ccc623b1f740",
+      "cwd": "/workspace/scratch/dx-auth-actor-lock-order",
+      "context": "Node 22.22.2，候选产品源码，原迁移与隔离 PostgreSQL 16.14。身份与编号组不依赖二次工艺审批写锁；Review 对该锁的变化用独立精确 PostgreSQL 与真实 Chromium 原角色复测。",
+      "startedAt": "2026-12-01T17:21:59Z",
+      "endedAt": "2026-12-01T17:23:03Z",
+      "log": "/workspace/scratch/dx-auth-lock-evidence/review-native.log",
+      "logSha256": "be5bf41590b245c3640edc5828cc1ccaaaabbc7eb98d38274f301ef4e40b5fc8",
+      "kind": "tests",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 4,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "bf0227031b2f50bf5659c13a988273e061c08076c69eecfd7d71716c331f6840"
+        }
+      ]
+    },
+    {
+      "id": "api-type-check",
+      "command": "npm run typecheck --workspace @dx-rework/api",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "1bf650cb7f24cd7f3885578ae168418e1bf1f02e",
+      "sourceFingerprint": "967046cd10c35e608867624d79b96516234af7097977dd4e8fb3ccc623b1f740",
+      "cwd": "/workspace/scratch/dx-auth-actor-lock-order",
+      "context": "候选 API 工作区原 TypeScript 检查，同产品源码及已锁定依赖。",
+      "startedAt": "2026-12-01T17:21:59Z",
+      "endedAt": "2026-12-01T17:22:47Z",
+      "log": "/workspace/scratch/dx-auth-lock-evidence/types.log",
+      "logSha256": "a60952951e358fe1fe89d47449fa248d2b71109f571c5d99ef89fd7fdb92f795",
+      "kind": "command"
     }
   ]
 }

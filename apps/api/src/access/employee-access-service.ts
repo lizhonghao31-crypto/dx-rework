@@ -7,6 +7,7 @@ import type {
 } from "@dx-rework/contracts/employee-access";
 import type { Pool, PoolClient } from "pg";
 
+import { lockDingTalkDirectoryIdentity } from "../auth/directory-identity-lock.js";
 import type { OfficialDingTalkProvider } from "../auth/provider.js";
 import type { PostgresAuthStore } from "../auth/postgres-store.js";
 import type { AuthUser } from "../auth/service.js";
@@ -355,8 +356,10 @@ export class EmployeeAccessService {
       for (const member of members) {
         const normalizedDepartments = [...new Set(member.departmentNames)].sort((left, right) =>
           left.localeCompare(right, "zh-CN"));
-        const beforeResult = await client.query<DirectoryAuditRow>(
-          `SELECT
+        let before: DirectoryAuditRow | undefined;
+        const user = await this.authStore.upsertDirectoryIdentity(client, member, async binding => {
+          before = (await client.query<DirectoryAuditRow>(
+            `SELECT
              u.id user_id,
              i.provider_user_id,
              i.union_id,
@@ -369,13 +372,10 @@ export class EmployeeAccessService {
            FROM identity_mappings i
            JOIN app_users u ON u.id=i.user_id
            LEFT JOIN employee_directory_profiles p ON p.user_id=u.id
-           WHERE i.provider='dingtalk' AND i.corp_id=$1
-             AND (i.provider_user_id=$2 OR i.union_id=$3)
-           FOR UPDATE OF i,u`,
-          [this.corporationId, member.userId, member.unionId],
-        );
-        const before = beforeResult.rows[0];
-        const user = await this.authStore.upsertDirectoryIdentity(client, member);
+           WHERE i.id=$1 AND i.user_id=$2`,
+            [binding.id, binding.user_id],
+          )).rows[0];
+        });
         await client.query(
           `INSERT INTO employee_directory_profiles(user_id,department_names,last_directory_synced_at)
            VALUES($1,$2,$3)
@@ -424,6 +424,8 @@ export class EmployeeAccessService {
         await client.query("SELECT pg_advisory_xact_lock(hashtext('dx_rework:owner_group_guard'))");
       }
       for (const providerUserId of confirmedDepartures) {
+        const binding = await lockDingTalkDirectoryIdentity(client, this.corporationId, providerUserId);
+        if (!binding) continue;
         const beforeResult = await client.query<DirectoryAuditRow>(
           `SELECT
              u.id user_id,
@@ -438,9 +440,8 @@ export class EmployeeAccessService {
            FROM identity_mappings i
            JOIN app_users u ON u.id=i.user_id
            LEFT JOIN employee_directory_profiles p ON p.user_id=u.id
-           WHERE i.provider='dingtalk' AND i.corp_id=$1 AND i.provider_user_id=$2
-           FOR UPDATE OF i,u`,
-          [this.corporationId, providerUserId],
+           WHERE i.id=$1 AND i.user_id=$2`,
+          [binding.id, binding.user_id],
         );
         const before = beforeResult.rows[0];
         if (!before) continue;
