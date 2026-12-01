@@ -27,7 +27,8 @@
       "initialization": "沿原 iframe 模板和分页，不造孤立打印 API，现有密集样本用真实 Chromium 写 PDF。预览先按本单轮版本核原图。",
       "dateAndPermission": "维持原打印角色和原附件版本检查，只发原权限内的内存图，实际打印从就绪预览触发。",
       "checks": [
-        "exact-original-browser"
+        "exact-original-browser",
+        "merged-revision-race"
       ],
       "expectation": "一到四张单页横向 A4，同纸尺寸、上传图比例、矢量箭头、原表和页脚不动，独立评语单不变；只点打印无稿号、无新增原图授权。"
     },
@@ -110,7 +111,7 @@
       "passed": 18,
       "failed": 0,
       "skipped": 78,
-      "testedHead": "be5958f04d3540651287ca1b023be3191991bf31",
+      "testedHead": "a83383c3237d9d039007f372f17e0bcabd99a415",
       "sourceFingerprint": "d0e6cea9b493641d54b46057227997e29e78397aafeb65d5bfa58793b5d9181a",
       "cwd": "/workspace/scratch/dx-print-annotations",
       "context": "冻结真实发布基线候选，原 signed App、本地真实 Chromium 141.0.7390.37 与既有隔离 PostgreSQL；契约单测用原 Vitest。",
@@ -134,7 +135,7 @@
       "passed": 152,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "be5958f04d3540651287ca1b023be3191991bf31",
+      "testedHead": "a83383c3237d9d039007f372f17e0bcabd99a415",
       "sourceFingerprint": "d0e6cea9b493641d54b46057227997e29e78397aafeb65d5bfa58793b5d9181a",
       "cwd": "/workspace/scratch/dx-print-annotations",
       "context": "冻结真实发布基线候选，原 signed App、本地真实 Chromium 141.0.7390.37 与既有隔离 PostgreSQL；契约单测用原 Vitest。",
@@ -150,6 +151,30 @@
       ]
     },
     {
+      "id": "merged-revision-race",
+      "kind": "tests",
+      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 development-execution-read-native-browser-postgres -t \"allows two signed users racing one original comment to create only one revision\" --reporter=verbose --reporter=json",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 42,
+      "testedHead": "a83383c3237d9d039007f372f17e0bcabd99a415",
+      "sourceFingerprint": "d0e6cea9b493641d54b46057227997e29e78397aafeb65d5bfa58793b5d9181a",
+      "cwd": "/workspace/scratch/dx-print-annotations",
+      "context": "冻结真实发布基线候选，原 signed App、本地真实 Chromium 141.0.7390.37 与既有隔离 PostgreSQL；契约单测用原 Vitest。",
+      "startedAt": "2026-12-01T18:32:25Z",
+      "endedAt": "2026-12-01T18:32:48Z",
+      "log": "/workspace/scratch/dx-print-annotations-evidence/revision-race.log",
+      "logSha256": "dbffc369f5075048ccb2e69225f20a99ae3298920370e0d4f5fc534171d56269",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "f2793a65c8479ffba1797896cbc7706eba5470b1f2be56c5854c453f11776701"
+        }
+      ]
+    },
+    {
       "id": "time-migration-protocol",
       "kind": "tests",
       "command": "node --test scripts/ci/pr-gate-controller.test.mjs scripts/ci/test-execution-contract.test.mjs",
@@ -158,7 +183,7 @@
       "passed": 64,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "be5958f04d3540651287ca1b023be3191991bf31",
+      "testedHead": "a83383c3237d9d039007f372f17e0bcabd99a415",
       "sourceFingerprint": "d0e6cea9b493641d54b46057227997e29e78397aafeb65d5bfa58793b5d9181a",
       "cwd": "/workspace/scratch/dx-print-annotations",
       "context": "Node 22 当前候选真实仓库协议测试，严格核查时钟来源和 release/main 迁移注册，不需要连接数据库。",
