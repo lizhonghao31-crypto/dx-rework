@@ -10,6 +10,7 @@ import {digitalDetailReturnUrl} from './digital-detail-route.js';
 import {feedbackFetch,feedbackJson} from './request-response-feedback.js';
 import {useDigitalDetailNavigationGuard} from './use-digital-detail-navigation-guard.js';
 import {DigitalRequestError,digitalRequest} from './digital-production-api.js';
+import {factoryQcPhotoKey,FactoryQcPhotoFields,type FactoryQcPhotoControls} from './factory-qc-photo-fields.js';
 import {FactoryBatchPanel} from './factory-batch-panel.js';
 import type {qualityRecordTarget} from './quality-workbench-route.js';
 
@@ -18,9 +19,8 @@ type Remedy={reworkId:string;execution:'factory'|'internal';status:string;quanti
  remainingExternalQuantity?:number;priorReworks?:Array<{reworkId:string;quantity:number}>};
 const urls=createWebUrls(import.meta.env.BASE_URL);
 type Props={sheet:FactoryFlowSheet;target:Target;busy:boolean;paused:boolean;parentWriting:RefObject<boolean>;save:(path:string,body:Record<string,unknown>)=>Promise<void>;
- upload:(key:string,files:File[])=>Promise<void>;images:Record<string,string[]>;previews:Record<string,Array<{attachmentId:string;url:string}>>;
- failedUploads:Record<string,File[]>;removePendingPhoto:(key:string,id:string)=>void;clearFailed:(key:string)=>void};
-export function CraftOriginalQuality({sheet,target,busy,paused,parentWriting,save,upload,images,previews,failedUploads,removePendingPhoto,clearFailed}:Props){
+ photos:FactoryQcPhotoControls};
+export function CraftOriginalQuality({sheet,target,busy,paused,parentWriting,save,photos}:Props){
  const task=sheet.tasks.find(row=>row.taskKind==='bulk_qc'&&row.taskId===target.taskId&&(row.stepRef??null)===target.stepRef);
  const batch=sheet.batches?.find(row=>row.factId===target.returnFactId&&(row.stepRef??null)===target.stepRef);
  const line=sheet.lines.find(row=>row.lineId===target.lineId),actual=batch?.rows.find(row=>row.lineId===target.lineId);
@@ -39,8 +39,9 @@ export function CraftOriginalQuality({sheet,target,busy,paused,parentWriting,sav
  const reworkId=created&&created.checkId===latest?.checkId?created.reworkId:null;
  const draftAttempt=useRef<{body:string;key:string}|null>(null),writing=useRef(false);
  const pendingWrite=useMemo(()=>({get current(){return writing.current||parentWriting.current;}}),[parentWriting]);
- const photoKey=`quality:${target.returnFactId}:${target.lineId}`;
- const failed=failedUploads[photoKey]??[];
+ const scope=sheet.preparationId?{preparationId:sheet.preparationId,stepRef:target.stepRef,returnFactId:target.returnFactId,lineId:target.lineId}:null;
+ const photoKey=scope?factoryQcPhotoKey(scope):'';
+ const failed=photos.failedUploads[photoKey]??[],photoBusy=Boolean(photos.uploading[photoKey]);
  const proofPath=task?.canExecute&&target.stepRef&&sheet.preparationId&&latest?.quantityScope?.problemQuantity?
   `orders/${sheet.orderId}/factory-flow/craft-remediation?`+new URLSearchParams({preparationId:sheet.preparationId,stepRef:target.stepRef,
    returnFactId:target.returnFactId,lineId:target.lineId,checkId:latest.checkId}):null;
@@ -58,7 +59,7 @@ export function CraftOriginalQuality({sheet,target,busy,paused,parentWriting,sav
   return()=>abort.abort();
  },[proofPath,proofKey,refresh]);
  const remaining=actual?.uninspectedQuantity??(!history.length?actual?.returned??0:0);
- useDigitalDetailNavigationGuard(unknown||!canCount&&Boolean(images[target.lineId]?.length)||(remaining>0||Boolean(remedy?.canConfirmReinspection))&&Boolean(images[photoKey]?.length||failed.length),posting,pendingWrite,'本次检查的图片或原返工草稿回执尚未确认，仍要离开？');
+ useDigitalDetailNavigationGuard(unknown||!canCount&&Boolean(photos.images[photoKey]?.length)||(remaining>0||Boolean(remedy?.canConfirmReinspection))&&Boolean(photos.images[photoKey]?.length||failed.length),posting,pendingWrite,'本次检查的图片或原返工草稿回执尚未确认，仍要离开？');
  if(!task||!batch||!line||!actual||!original)return <p role="alert">原工艺检查的任务、回仓或 PO 范围已变化，请返回质量中心重新读取。</p>;
  const canWrite=task.canExecute&&task.state==='ready'&&!task.paused&&!sheet.dispatched&&!paused;
  const continuation=remedy?.execution==='factory'&&(remedy.remainingExternalQuantity??0)>0?remedy.reworkId:null;
@@ -97,24 +98,19 @@ export function CraftOriginalQuality({sheet,target,busy,paused,parentWriting,sav
    options={problems.map(row=>({value:row.checkId,label:`第 ${history.indexOf(row)+1} 次检查 · ${row.quantityScope!.problemQuantity} 片问题`}))}
    onChange={value=>{setSelectedCheckId(value);setAmount('');setLocalError('');}}/>}
   {canWrite&&canCount&&remaining>0&&target.stepRef&&<form onSubmit={event=>{
-   event.preventDefault();if(failed.length)return;setLocalError('');const total=Number(inspected),passed=Number(qualified);
+   event.preventDefault();if(failed.length||photoBusy)return;setLocalError('');const total=Number(inspected),passed=Number(qualified);
    if(!inspected||!qualified||!Number.isInteger(total)||!Number.isInteger(passed)||total<=0||total>remaining||passed<0||passed>total||total>passed&&!problem.trim()){
     setLocalError('请填写实际检查片数、合格片数及问题说明，不能超过本批未检查的实际片数。');return;
    }
    void save('/qc',{stepRef:target.stepRef,returnFactId:batch.factId,checks:[{lineId:line.lineId,result:total>passed?'需处理':'合格',problem,
-    treatment:'',attachmentIds:images[photoKey]??[],quantityScope:{inspectedQuantity:total,qualifiedQuantity:passed,problemQuantity:total-passed,unit:'片'}}]});
+    treatment:'',attachmentIds:photos.images[photoKey]??[],quantityScope:{inspectedQuantity:total,qualifiedQuantity:passed,problemQuantity:total-passed,unit:'片'}}]});
   }}><fieldset disabled={busy}><legend>登记实际工艺检查</legend><p>本批还有 {remaining} 片未检查</p>
    <TextInput label="本次实际检查片数" value={inspected} onChange={setInspected}/><TextInput label="本次实际合格片数" value={qualified} onChange={setQualified}/>
    <TextInput label="质量问题" value={problem} onChange={setProblem}/>
-   <label>上传质检报告图片<input type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={event=>void upload(photoKey,Array.from(event.target.files??[]))}/></label>
-   {previews[photoKey]?.map((photo,index)=><div key={photo.attachmentId}><img className="qc-upload-preview" alt={`待提交质检报告 ${index+1}`} src={photo.url}/>
-    <Button type="button" label={`移除本次图片 ${index+1}`} variant="secondary" onClick={()=>removePendingPhoto(photoKey,photo.attachmentId)}/></div>)}
-   {failed.length>0&&<div role="alert">尚有 {failed.length} 张图片未上传
-    <Button type="button" label="重试未上传图片" onClick={()=>void upload(photoKey,failed)}/>
-    <Button type="button" label="移除失败图片" variant="secondary" onClick={()=>clearFailed(photoKey)}/></div>}
-   <Button type="submit" label="保存本批检查" isDisabled={failed.length>0}/>
+   {scope&&<FactoryQcPhotoFields scope={scope} controls={photos} label="上传质检报告图片" previewAlt={index=>`待提交质检报告 ${index+1}`}/>}
+   <Button type="submit" label="保存本批检查" isDisabled={photoBusy||failed.length>0}/>
   </fieldset></form>}
-  {canWrite&&!canCount&&<FactoryBatchPanel sheet={sheet} busy={busy} paused={paused} action="qc" save={save} upload={upload} images={images} previews={previews}
+  {canWrite&&!canCount&&<FactoryBatchPanel sheet={sheet} busy={busy} paused={paused} action="qc" save={save} photos={photos}
    qcSource={{stepRef:target.stepRef,returnFactId:target.returnFactId,lineId:target.lineId}}/>}
   {eligible&&!reworkId&&<form onSubmit={event=>{event.preventDefault();void create();}}><fieldset disabled={posting}>
    <legend>{continuation?'续办本批剩余外厂返修':'按本次已核实问题发起原返工'}</legend>
@@ -123,11 +119,12 @@ export function CraftOriginalQuality({sheet,target,busy,paused,parentWriting,sav
    <TextInput label="本次实际返工片数" value={amount} isDisabled={unknown} onChange={setAmount}/><Button type="submit" label={unknown?'核对原返工草稿回执':'打开原返工草稿'}/>
   </fieldset></form>}
   {remedy?.canConfirmReinspection&&canWrite&&<form onSubmit={event=>{
-   event.preventDefault();if(failed.length)return;
+   event.preventDefault();if(failed.length||photoBusy)return;
    void save('/qc',{internalReworkId:remedy.reworkId,stepRef:target.stepRef,returnFactId:target.returnFactId,checks:[{lineId:target.lineId,result:'合格',
-    attachmentIds:images[photoKey]??[],quantityScope:{inspectedQuantity:remedy.quantity,qualifiedQuantity:remedy.quantity,problemQuantity:0,unit:'片'}}]});
+    attachmentIds:photos.images[photoKey]??[],quantityScope:{inspectedQuantity:remedy.quantity,qualifiedQuantity:remedy.quantity,problemQuantity:0,unit:'片'}}]});
   }}><fieldset disabled={busy}><legend>本厂返工已完成，待复检</legend><p>本次原返工实际数量 {remedy.quantity} 片，其他未检或未返工范围不受影响。</p>
-    <Button type="submit" label="确认本批原返工复检合格"/>
+    {scope&&<FactoryQcPhotoFields scope={scope} controls={photos} label="上传本次复检照片"/>}
+    <Button type="submit" label="确认本批原返工复检合格" isDisabled={photoBusy||failed.length>0}/>
   </fieldset></form>}
   {(reworkId??remedy?.reworkId)&&<a href={urls.pageUrl(`ui/tasks/${reworkId??remedy!.reworkId}`)+(back?'?'+new URLSearchParams({returnTo:back}):'')}>查看原返工单</a>}
   {remedy?.priorReworks?.map(row=><a key={row.reworkId} href={urls.pageUrl(`ui/tasks/${row.reworkId}`)+(back?'?'+new URLSearchParams({returnTo:back}):'')}>查看此前返工（{row.quantity} 片）</a>)}
