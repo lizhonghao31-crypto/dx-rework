@@ -1,156 +1,150 @@
 {
   "version": 1,
-  "base": "75c59dcba7bdfa7bd6ac69413b3465dd3941b670",
-  "sourceFingerprint": "e5fcfeed4fbacc418594edf41e0334e98f903693b0521da5a405dab7bc988324",
+  "base": "da21b39c6e6b8c1cd03c0706d4cab8812b7affb8",
+  "sourceFingerprint": "0b9c9236f5d61ec5cf98a51dfb6c96e5bea2fc1aedd7f188a1e63e1fa7e439bd",
   "rules": [
     {
-      "rule": "上传、完成和原检查保存对照同次回仓、实际工序和真实原 PO",
-      "source": "已复审批准《达兴全系统办理一致性整改-三批六PR施工方案》版本1，第一批 PR01 A1。保持原权限、QC事实及原下载，不动生产和现场。",
+      "rule": "C1 用选中的末道真实回仓批次及各PO已放行余量办理实际发厂。",
+      "source": "已复审批准《达兴全系统办理一致性整改-三批六PR施工方案》版本1 第二批 PR05，接原批照片 0327。",
       "writes": [
-        "apps/api/migrations/0327_factory_return_qc_photo_scope.sql",
-        "apps/api/src/platform/migration-manifest.json",
-        "scripts/deploy/acceptance-migration-requirements.json",
-        "apps/api/src/production-platform/factory-flow-routes.ts",
         "apps/api/src/production-platform/factory-flow-service.ts",
-        "apps/api/src/production-platform/factory-return-qc-photos.ts",
-        "apps/api/src/server.ts",
-        "apps/api/src/tools/attachments.ts",
-        "packages/config/src/index.ts",
+        "apps/api/src/production-platform/quality-warehouse-craft-occupation.ts",
+        "apps/api/src/production-platform/warehouse-craft-movement.ts",
+        "apps/web/src/factory-batch-panel.tsx",
         "packages/contracts/src/factory-flow.ts",
-        "tests/acceptance/supplychain-settings-browser.ts",
-        "tests/integration/original-quality-rework-startup-browser-postgres.test.ts"
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
       ],
       "reads": [
         "apps/api/src/production-platform/factory-step-ledger.ts",
         "apps/api/src/production-platform/factory-batch-ledger.ts",
-        "apps/api/src/production-platform/internal-craft-quality-reinspection.ts"
+        "apps/api/src/production-platform/warehouse-factory-dispatch-evidence.ts"
       ],
       "oldTests": [
-        "tests/integration/original-quality-rework-startup-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
+        "tests/unit/factory-flow-read.test.ts",
+        "tests/unit/factory-batch-ledger.test.ts",
+        "tests/unit/factory-flow-navigation.test.ts",
+        "tests/unit/warehouse-craft-movement.test.ts",
+        "tests/unit/warehouse-craft-rework-return.test.ts"
       ],
-      "initialization": "真实隔离 PostgreSQL 执行 0326 后的 0327。先兼容服务端再前端，只有明确启用时拒绝无来源旧暂存。保持既有已绑定图片读取。",
-      "dateAndPermission": "原批次任务执行权限、归属、版本、锁和幂等仍从服务端实际核对。准备单、工序、回仓事实、PO、上传人不由客户端认定。",
+      "initialization": "沿原合同、仓库任务和原工艺批证，按现实同PO不同批和直发场景准备隔离数据。",
+      "dateAndPermission": "原发生时间保留其精度和北京时间，原业务时间、原写事务及单据版本不变。只允许实际仓库原授权读和提交准备单批准厂的范围。",
+      "expectation": "选0批不能保存并有原因，选8批须填正数，两次并发实际只登记一次，同批和PO读回；旧整款与无工艺直发不变。",
       "checks": [
-        "signed-original-return-qc-browser"
-      ],
-      "expectation": "A 的迟回照片绝不能写入 B；错范围及无来源在准确条件下被拒。B 指定图片和原字段提交一次，已处理历史不重绑。旧整款保留 null 工序。"
+        "original-scoped-factory-browser",
+        "existing-factory-ledger-entry"
+      ]
     },
     {
-      "rule": "所有回仓 QC 原界面贯通实际附件、核对反馈和返工复检",
-      "source": "已复审批准《达兴全系统办理一致性整改-三批六PR施工方案》版本1，第一批 PR01 A1。保持原权限、QC事实及原下载，不动生产和现场。",
+      "rule": "C2 原收发与质检只允许当前实际派工的准确工序及任务。",
+      "source": "已复审批准《达兴全系统办理一致性整改-三批六PR施工方案》版本1 第二批 PR05，接原批照片 0327。",
       "writes": [
-        "apps/web/src/factory-flow-panel.tsx",
+        "apps/api/src/production-platform/factory-flow-service.ts",
+        "apps/web/src/digital-production-tasks-panel.tsx",
         "apps/web/src/factory-batch-panel.tsx",
-        "apps/web/src/factory-qc-photo-fields.tsx",
-        "apps/web/src/craft-original-quality.tsx",
-        "apps/web/src/digital-production-api.ts",
-        "apps/web/src/request-response-feedback.ts",
+        "apps/web/src/factory-flow-panel.tsx",
+        "apps/web/src/factory-task-target.ts",
+        "packages/contracts/src/factory-flow.ts",
         "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
       ],
       "reads": [
-        "apps/web/src/quality-workbench-route.ts",
-        "apps/web/src/factory-production-qc-panel.tsx",
-        "apps/web/src/use-digital-detail-navigation-guard.ts"
+        "apps/api/src/production-platform/access-policy.ts",
+        "apps/api/src/production-platform/factory-flow-routes.ts",
+        "apps/api/src/production-platform/task-access-repository.ts"
       ],
       "oldTests": [
-        "tests/integration/original-quality-rework-startup-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
+        "tests/unit/factory-flow-read.test.ts",
+        "tests/unit/factory-batch-ledger.test.ts",
+        "tests/unit/factory-flow-navigation.test.ts",
+        "tests/unit/warehouse-craft-movement.test.ts",
+        "tests/unit/warehouse-craft-rework-return.test.ts"
       ],
-      "initialization": "真实角色用原总览、固定详情及旧工单资料页面提交，验证复检从原质量中心进入。文件字节走隔离签名接收器。",
-      "dateAndPermission": "批内切换允许，整页导航不丢在途上传。只移除需重选的原行照片，返工和原检查指针保留，独立生产 QC 的规则不受变更。",
+      "initialization": "两道实际工序、两位可同时在岗的QC，物流严格采用既有单一在岗角色并通过原人员调派完成两步。",
+      "dateAndPermission": "原岗位、授权和事务依旧，未授权可只读以原访问为准，不能通过错步、无步或撤权旧页写入，Root原授权不改。",
+      "expectation": "两道角色各自到下游，固定任务链接无工序退回，撤权旧页不得修改其它工序或绕开。",
       "checks": [
-        "signed-original-return-qc-browser"
-      ],
-      "expectation": "原整款、逐批、分量、原返工复检图片逐一写当前事实及原附件归属，既有跨范围负例仍走原服务拒绝。"
+        "original-scoped-factory-browser",
+        "existing-factory-ledger-entry"
+      ]
     },
     {
-      "rule": "兼容期仅显式启用工艺回仓照片来源强制校验，原生产开关和其它默认值不受影响",
-      "source": "已复审批准《达兴全系统办理一致性整改-三批六PR施工方案》版本1，第一批 PR01 A1。保持原权限、QC事实及原下载，不动生产和现场。",
+      "rule": "C3 以原回仓和PO行的实检事实续办，原专用复检及照片归属不改。",
+      "source": "已复审批准《达兴全系统办理一致性整改-三批六PR施工方案》版本1 第二批 PR05，接原批照片 0327。",
       "writes": [
-        "tests/unit/config.test.ts"
+        "apps/web/src/factory-batch-panel.tsx",
+        "apps/web/src/craft-original-quality.tsx",
+        "apps/web/src/craft-counted-quality-fields.tsx",
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
       ],
       "reads": [
-        "packages/config/src/index.ts",
-        "apps/api/src/server.ts"
+        "apps/api/src/production-platform/factory-batch-ledger.ts",
+        "apps/api/src/production-platform/internal-craft-quality-reinspection.ts",
+        "apps/api/src/production-platform/factory-return-qc-photos.ts"
       ],
       "oldTests": [
-        "tests/unit/config.test.ts"
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
+        "tests/unit/factory-flow-read.test.ts",
+        "tests/unit/factory-batch-ledger.test.ts",
+        "tests/unit/factory-flow-navigation.test.ts",
+        "tests/unit/warehouse-craft-movement.test.ts",
+        "tests/unit/warehouse-craft-rework-return.test.ts"
       ],
-      "initialization": "同一个配置文件单测先复现旧候选的整体等值断言，再核补充关闭、开启及非法输入后的实际结果。",
-      "dateAndPermission": "不改变产品的环境字段、实际启动权限、业务时效或线上配置；在本地验证配置解析及原默认值。",
-      "expectation": "所有原配置断言删除零项；新增显式分阶段保护的正反例。",
+      "initialization": "从真实原批办理，原质检入口检查5，原总览继续7，使用原量字段并且展示已检数字。",
+      "dateAndPermission": "真实检查在原账只追加当前批次 PO 的实际合格/问题数量，不手工补时，保留现有角色、原批照片及返工引用。",
+      "expectation": "实际回仓12，先检5再续7，8或整批请求失败，重复键只认同一结果；另一PO和原复检不动，仓库只得到真实放行片数。",
       "checks": [
-        "factory-qc-rollout-config-contract"
+        "original-scoped-factory-browser",
+        "existing-factory-ledger-entry"
       ]
     }
   ],
   "checks": [
     {
-      "id": "signed-original-return-qc-browser",
+      "id": "original-scoped-factory-browser",
       "kind": "tests",
-      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/original-quality-rework-startup-browser-postgres.test.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t 'keeps the historical whole-order QC photo|opens original craft rework and keeps the exact|posts two exact warehouse craft stages'",
+      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/factory-supervision-instances-browser-postgres.test.ts -t \"enforces zero versus eight|scopes original logistics and QC|posts a real partial dispatch|posts two exact warehouse craft stages|opens and records only the assigned original craft communication\"",
       "status": "passed",
       "exitCode": 0,
-      "passed": 3,
+      "passed": 5,
       "failed": 0,
-      "skipped": 9,
-      "testedHead": "4335394a58388694a8a5455334acac38eda055dc",
-      "sourceFingerprint": "ff8d0bd340a52c3677e77179823a9bfe6ffb343c78533818adb7f2378f5f24c4",
-      "cwd": "/workspace/scratch/dx-consistency-01-qc",
-      "context": "冻结候选工作树，Chromium 走原入口、签名 QC 角色、隔离 PostgreSQL，并核实际原附件数据库记录。",
-      "startedAt": "2026-12-01T20:22:14.844000+00:00",
-      "endedAt": "2026-12-01T20:23:39.857953+00:00",
-      "log": "/workspace/scratch/dx-consistency-release-phase/01-frozen-tests.log",
-      "logSha256": "090de8f10a009e853fe195e9a9c04ff56329278e8bbfdd7a02415363ab568d3c",
+      "skipped": 5,
+      "testedHead": "da21b39c6e6b8c1cd03c0706d4cab8812b7affb8",
+      "sourceFingerprint": "0b9c9236f5d61ec5cf98a51dfb6c96e5bea2fc1aedd7f188a1e63e1fa7e439bd",
+      "cwd": "/workspace/scratch/dx-consistency-05-factory-action-scope",
+      "context": "实际 PostgreSQL 和 Chromium 从原仓库、工艺任务、原质量页和总览办理。按真实登录的原角色检验步骤、PO、批次、分量、交易版本、一次过账及反例。",
+      "startedAt": "2026-12-01T22:15:31.128000+00:00",
+      "endedAt": "2026-12-01T22:17:25.754473+00:00",
+      "log": "/workspace/scratch/dx-consistency-05-frozen-browser.log",
+      "logSha256": "aeee8dc008ab1ab9bfc1c11215590a0cdcafc7bb40444b180ae4e2af1bdb5ccd",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "6f4b7d2f5fcccb5bd097cd8335c01a9b3373b45c07b4f5c3bb8b4589ef6e15bc"
+          "sha256": "a7e1f3385bac569d6a87a93244c8bd6e712f2f0ab3504eaa66af8445d9416831"
         }
-      ],
-      "inputPaths": [
-        "apps",
-        "packages",
-        "scripts",
-        "tests/acceptance",
-        "tests/helpers",
-        "tests/integration",
-        "package.json",
-        "package-lock.json",
-        "vitest.business-chain.config.ts"
-      ],
-      "inputFingerprint": "5ac2764087adcfd23eb8c56dba729215638ab93560ca9318db5b68c9a63084b8"
+      ]
     },
     {
-      "id": "factory-qc-rollout-config-contract",
+      "id": "existing-factory-ledger-entry",
       "kind": "tests",
-      "command": "vitest run --config vitest.config.ts tests/unit/config.test.ts",
+      "command": "vitest run --config vitest.config.ts --maxWorkers=1 tests/unit/factory-flow-read.test.ts tests/unit/factory-batch-ledger.test.ts tests/unit/factory-flow-navigation.test.ts tests/unit/warehouse-craft-movement.test.ts tests/unit/warehouse-craft-rework-return.test.ts",
       "status": "passed",
       "exitCode": 0,
+      "passed": 18,
       "failed": 0,
-      "passed": 28,
       "skipped": 0,
-      "testedHead": "ffe1fc82cd253dcc756dc3c1f8161c98018f76c4",
-      "sourceFingerprint": "e5fcfeed4fbacc418594edf41e0334e98f903693b0521da5a405dab7bc988324",
-      "inputPaths": [
-        "packages/config",
-        "tests/unit/config.test.ts",
-        "vitest.config.ts",
-        "package.json",
-        "package-lock.json"
-      ],
-      "inputFingerprint": "680a2aded81c5ebd4cccfdb63289eb582cc9148a4f3bd3f5f4841c1e32a1ff44",
-      "cwd": "/workspace/scratch/dx-consistency-01-qc",
-      "context": "原 Full 非数据库仅配置契约测试漏列兼容期默认关闭字段；同一旧断言本地复现后保留整个配置比较并验证显示开启、关闭和非法输入。产品及原浏览器运行输入与上次候选相同。",
-      "startedAt": "2026-12-01T20:36:36.665Z",
-      "endedAt": "2026-12-01T20:36:37.150Z",
-      "log": "/workspace/scratch/dx-consistency-release-phase/01-config-tests.log",
-      "logSha256": "ce84c4865280cfcc200c3e33fd05896364ad4c95b6519e03f7b5a97bd4ea0fd8",
+      "testedHead": "da21b39c6e6b8c1cd03c0706d4cab8812b7affb8",
+      "sourceFingerprint": "0b9c9236f5d61ec5cf98a51dfb6c96e5bea2fc1aedd7f188a1e63e1fa7e439bd",
+      "cwd": "/workspace/scratch/dx-consistency-05-factory-action-scope",
+      "context": "冻结候选原批量账、工艺绑定、返修返厂入口与原导航的非数据库回归。",
+      "startedAt": "2026-12-01T22:15:31.278000+00:00",
+      "endedAt": "2026-12-01T22:15:35.386276+00:00",
+      "log": "/workspace/scratch/dx-consistency-05-frozen-unit.log",
+      "logSha256": "42eefcaf7bd9e23afaf9a0dfd545bdf60b0507cad8f5dbc5f512a00568edd048",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "319a91a87bd594cb115253640c5dbb5e3528f6f87c8cff5559c57816b806946e"
+          "sha256": "d653669442266d4d8e463045ae278294f23d96e5e1bbbe50bc7265aca7350c1d"
         }
       ]
     }
