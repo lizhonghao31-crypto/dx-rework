@@ -1,3 +1,4 @@
+import {MemberModuleBindingService} from '../../apps/api/src/access/member-module-binding-service.js';
 import {chooseDevelopmentCreation} from "./development-creation-browser-steps.js";
 import type {CraftStepChoice} from '@dx-rework/contracts/digital-craft';
 import type {JourneyNode} from '@dx-rework/contracts/digital-production-journey';
@@ -338,6 +339,9 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
  });
 
  it('assigns a bulk-only craft and fills only that price through the original authenticated quotation page',async()=>{
+  const h=await supplychainSettingsBrowser(url!,join(process.env.RUNNER_TEMP??tmpdir(),'special-craft-original-todos-'+randomUUID()),
+   {fullApp:true,orderTimeModel:true,orderTimeFlow:true});
+  try{
   configureTimelineAdoption(h.db,'fixed_v2');
   const f=h.f,worker=f.people['pattern-room-worker']!,quotes=new DigitalQuotationService(h.db,true);
   const created=await exerciseDevelopmentSlaNative(h.db,new TodoProjectionService(new TodoService(h.db)),f.root,worker.actorId,undefined,[['无','免洗']],{fixedCraftSteps:[],automaticQuotation:true,quotationAuthor:f.people['sample-designer']!,publishedConsumption:'1.5'});
@@ -354,8 +358,9 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
   const order=await new DigitalProductionIdentityService(h.db,true).createOrder(f.root,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:source.design_style_no,orderDate:'2026-11-13',primaryMerchandiserId:f.people.merchandiser!.actorId,lines:[{color:'黑',customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:100}]}]}),randomUUID(),resource.id);
   const standard={minutes:120,calendar:'continuous' as const,reminder:{enabled:true,percent:70}};
   const craft=await new SpecialCraftLibraryService(h.db).save(f.root,{id:null,expectedVersion:0,definition:{name:'TEST 仅大货压花',enabled:true,development:standard,bulk:standard}},randomUUID());
+  const sibling=await new SpecialCraftLibraryService(h.db).save(f.root,{id:null,expectedVersion:0,definition:{name:'TEST 并列大货烫钻',enabled:true,development:standard,bulk:standard}},randomUUID());
   const instructions=new ProductionInstructionService(h.db,true),seed=await instructions.read(f.root,order.productionOrderId);
-  const saved=await instructions.save(f.root,order.productionOrderId,{expectedVersion:0,orderVersion:seed.currentOrderVersion,sourceRound:1,document:{...seed.document,secondaryCraft:'特殊工艺',craftSteps:[{craftKind:'special',sequence:1,specialCraft:craft}],styleName:'TEST bulk only UI',category:'上衣',preshrink:'不需预缩',date:'2026-11-13'}},randomUUID());
+  const saved=await instructions.save(f.root,order.productionOrderId,{expectedVersion:0,orderVersion:seed.currentOrderVersion,sourceRound:1,document:{...seed.document,secondaryCraft:'特殊工艺',craftSteps:[{craftKind:'special',sequence:1,specialCraft:craft},{craftKind:'special',sequence:2,specialCraft:sibling}],styleName:'TEST bulk only UI',category:'上衣',preshrink:'不需预缩',date:'2026-11-13'}},randomUUID());
   const ready=await productionReadinessFixture(h.db,f.root,order.productionOrderId,worker.actorId,f.people.warehouse!);
   await instructions.publish(f.root,order.productionOrderId,{expectedVersion:saved.version,orderVersion:saved.currentOrderVersion,expectedReadinessRevision:ready.revision},randomUUID());
   const bulk={kind:'order' as const,id:order.productionOrderId},path='/ui/digital-quotation?kind=order&id='+order.productionOrderId;
@@ -363,6 +368,7 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
   const admin=await h.open(f.root.actorId,1165,{},path);
   try{
    await admin.page.getByLabel('TEST 仅大货压花价格负责人',{exact:true}).selectOption('pattern_room_worker:'+worker.actorId);
+   await admin.page.getByLabel('TEST 并列大货烫钻价格负责人',{exact:true}).selectOption('pattern_room_worker:'+worker.actorId);
    const assigned=await quotationWriteReceipt(admin.page,api,'PUT',()=>admin.page.getByRole('button',{name:'保存报价',exact:true}).click());
    expect(assigned.result.commandReceipt).toMatchObject({action:'save',appliedVersion:assigned.body.expectedVersion+1});
    const stored=await quotes.read(f.root,bulk),row=stored.rows.find(value=>value.name==='TEST 仅大货压花');
@@ -372,11 +378,58 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
    const own=await h.open(worker.actorId,1165,{},path);
    try{
     expect(await own.page.getByLabel('IE加工单价负责单价',{exact:true}).count()).toBe(0);
-    const priced=await submitCraftFromOriginalQuote(own.page,'TEST 仅大货压花','8',`${api}/secondary-craft/${rowId}/submit`);
-    expect(priced.body).toMatchObject({expectedVersion:0,mode:'in_house',unitPrice:'8',unit:'件'});
-    expect(priced.result).toMatchObject({target:{rowId,stage:'bulk',scopeId:bulk.id,sourceVersion:saved.version},state:'submitted',receipt:{action:'submit',appliedVersion:1}});
-    await quotes.writeSecondaryCraft(await bindFixtureCraftApprover(f),bulk,rowId,'decision',{expectedVersion:1,decision:'approved'},randomUUID());
-    expect((await quotes.read(f.root,bulk)).rows.find(value=>value.rowId===rowId)?.unitPrice).toBe('8');
+    const other=stored.rows.find(value=>value.name===sibling.definition.name)!;
+    const task=async(id:string)=>{
+     const response=await own.page.request.get(h.base+'/api/todos/mine/'+id);
+     return {status:response.status(),body:response.ok()?await response.json():null};
+    };
+    expect((await task(rowId)).status).toBe(200);
+    expect((await task(other.rowId)).status).toBe(200);
+    const action=`${api}/secondary-craft/${rowId}`;
+    await own.page.getByRole('link',{name:'TEST 仅大货压花报价与选厂',exact:true}).click();
+    const price=own.page.getByRole('textbox',{name:'工艺单价',exact:true});
+    await price.fill('8');
+    const draft=await quotationWriteReceipt(own.page,action+'/draft','PUT',()=>own.page.getByRole('button',{name:'保存工艺报价草稿',exact:true}).click());
+    expect(draft.result).toMatchObject({state:'draft',receipt:{action:'draft',appliedVersion:1}});
+    expect((await task(rowId)).status).toBe(200);
+    const approverIdentity=await h.dedicated('owner_group','TEST exact first bulk craft approval');
+    await new MemberModuleBindingService(h.db).run(f.root.actorId,{li_zhonghao:f.people.owner!.actorId,wu_yunfeng:approverIdentity.id,li_junyue:f.root.actorId},true);
+    const approval={actorId:approverIdentity.id};
+    const priced=await quotationWriteReceipt(own.page,action+'/submit','POST',()=>own.page.getByRole('button',{name:'提交工艺报价审批',exact:true}).click());
+    expect(priced.body).toMatchObject({expectedVersion:1,mode:'in_house',unitPrice:'8',unit:'件'});
+    expect(priced.result).toMatchObject({target:{rowId,stage:'bulk',scopeId:bulk.id,sourceVersion:saved.version},state:'submitted',receipt:{action:'submit',appliedVersion:2}});
+    const approvalPage=await h.open(approval.actorId,1165,{},`/ui/secondary-craft-quotation?kind=order&id=${bulk.id}&craft=${rowId}`);
+    try{
+     const revision=async(number:number)=>(await h.db.query(`SELECT revision_id,approver_id FROM digital_secondary_craft_quote_revisions
+      WHERE scope_id=$1 AND stage='bulk' AND row_id=$2 AND revision=$3`,[bulk.id,rowId,number])).rows[0];
+     const first=await revision(2);expect(first.approver_id).toBe(approval.actorId);
+     expect((await task(rowId)).status).toBe(404);
+     expect((await task(other.rowId)).status).toBe(200);
+     const approvalTodo=await approvalPage.page.request.get(h.base+'/api/todos/mine/'+first.revision_id);
+     expect(approvalTodo.status(),await approvalTodo.text()).toBe(200);
+     expect(JSON.stringify(await approvalTodo.json())).toContain('审批TEST 仅大货压花报价 v2');
+     await approvalPage.page.getByRole('textbox',{name:'退回原因',exact:true}).fill('TEST 请复核部分工艺成本');
+     const returned=await quotationWriteReceipt(approvalPage.page,action+'/decision','POST',()=>approvalPage.page.getByRole('button',{name:'退回本版工艺报价',exact:true}).click());
+     expect(returned.body).toMatchObject({expectedVersion:2,decision:'returned'});
+     expect((await task(rowId)).body?.orderContext?.status).toBe('工艺报价已退回，待原报价人修改');
+     expect((await task(other.rowId)).status).toBe(200);
+     await own.page.reload();
+     await price.fill('9');
+     const resubmitted=await quotationWriteReceipt(own.page,action+'/submit','POST',()=>own.page.getByRole('button',{name:'提交工艺报价审批',exact:true}).click());
+     expect(resubmitted.result).toMatchObject({state:'submitted',receipt:{action:'submit',appliedVersion:3}});
+     expect((await task(rowId)).status).toBe(404);
+     expect((await revision(3)).approver_id).toBe(approval.actorId);
+     const stale=await approvalPage.page.request.post(h.base+action+'/decision',{headers:{'idempotency-key':randomUUID()},
+      data:{expectedVersion:2,decision:'approved'}});
+     expect(stale.status()).toBe(409);
+     await approvalPage.page.reload();
+     await quotationWriteReceipt(approvalPage.page,action+'/decision','POST',()=>approvalPage.page.getByRole('button',{name:'批准本版工艺报价',exact:true}).click());
+     const final=await quotes.read(f.root,bulk);
+     expect(final.rows.find(value=>value.rowId===rowId)?.unitPrice).toBe('9');
+     expect(final.rows.find(value=>value.rowId===other.rowId)?.unitPrice).toBe('');
+     const events=(await h.db.query("SELECT count(*)::int AS count FROM digital_production_notification_events WHERE todo_id=$1 AND event_kind='special_craft_quotation'",[rowId])).rows;
+     expect(events).toEqual([{count:1}]);
+    }finally{await approvalPage.close();}
     await own.page.screenshot({path:join(h.evidence,'special-craft-bulk-price-1165.png'),fullPage:true});
     const assignment=(await h.db.query("SELECT assignment_id FROM user_role_assignments WHERE user_id=$1 AND role_code='pattern_room_worker' AND revoked_at IS NULL",[worker.actorId])).rows[0];
     await f.access.assignRole(h.admin,{userId:worker.actorId,roleCode:'finance_read',reason:'TEST keep same session after craft role withdrawal'});
@@ -388,6 +441,7 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
    }finally{await own.context.close();}
    expect(h.errors).toEqual([]);
   }finally{await admin.context.close();}
+  }finally{configureTimelineAdoption(h.db,'legacy');await h.writeEvidence();await h.dispose();}
  });
 
  it('keeps new managed drafts on the independent craft editor before plan adoption, after save and reopen',async()=>{
