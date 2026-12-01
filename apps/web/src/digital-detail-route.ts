@@ -108,6 +108,8 @@ export function digitalDetailReturnUrl(value: string | null, base: string,depth=
   const query=url.searchParams,present=domains.filter(kind=>query.has(kind)),active=digitalDetailRoute(url.search);
   if(active.kind==='landing'||active.kind==='invalid'||present.some(kind=>!DigitalIdSchema.safeParse(query.get(kind)).success))return null;
   const kind=active.kind,hasTask=present.includes('task');
+  const factoryLocation=query.has('factoryStep')||query.has('factoryTask');
+  if(factoryLocation&&(kind!=='factory'||present.length!==1||factoryTaskTarget(url.search).error))return null;
   const originalTechnical=kind==='development'?readTechnicalOriginalSearch(url.search):undefined;
   if(originalTechnical===null||originalTechnical&&(present.length!==1||active.documentVersion!==undefined))return null;
   const identity=`${kind}:${active.id}:${active.version??(kind==='task'?query.get('taskView')??'handle':'current')}${active.documentVersion===undefined?'':':document:'+active.documentVersion}${originalTechnical?':technical:'+originalTechnical.id+':'+originalTechnical.version:''}`;
@@ -118,7 +120,7 @@ export function digitalDetailReturnUrl(value: string | null, base: string,depth=
   const quality=qualityRecordTarget(query);
   const qualityKeys=quality?.kind==='garment'?['qualityReceipt','qualityQuantityVersion']:quality?.kind==='factory'?['qualityProduction','qualityDecision']:
     quality?.kind==='craft'?['qualityReturn','qualityStep','qualityTask']:[];
-  if(![...query.keys()].every(key=>[...present,...presentVersionKeys,...qualityKeys,...(warehouseCraftTarget(query)?['warehouseCraft']:[]),...(documentContext?Object.values(documentVersionKeys):[]),...(kind==='development'?['developmentDocumentVersion']:[]),...(originalTechnical?technicalOriginalKeys:[]),...(['budget','instruction'].includes(kind)?['originalDocument']:[]),...(['quotationSource','quotationOrder'].includes(kind)?['quoteId']:[]),'taskView','todo','returnTo','workbench','taskTab','documentCategory','documentChapter','documentKind','line','factoryAction','washingWindow'].includes(key)))return null;
+  if(![...query.keys()].every(key=>[...present,...presentVersionKeys,...qualityKeys,...(factoryLocation?['factoryStep','factoryTask']:[]),...(warehouseCraftTarget(query)?['warehouseCraft']:[]),...(documentContext?Object.values(documentVersionKeys):[]),...(kind==='development'?['developmentDocumentVersion']:[]),...(originalTechnical?technicalOriginalKeys:[]),...(['budget','instruction'].includes(kind)?['originalDocument']:[]),...(['quotationSource','quotationOrder'].includes(kind)?['quoteId']:[]),'taskView','todo','returnTo','workbench','taskTab','documentCategory','documentChapter','documentKind','line','factoryAction','washingWindow'].includes(key)))return null;
   if(documentContext&&Object.entries(documentVersionKeys).some(([document,key])=>query.has(key)&&readDocumentVersion(document as keyof typeof documentVersionKeys,url.search)===undefined&&!isCurrentDocumentVersion(document as keyof typeof documentVersionKeys,url.search)))return null;
   if(query.has('documentKind')&&!readDocumentKind(url.search))return null;
   if (query.has("taskView") && (!hasTask || !["read", "handle", "correct"].includes(query.get("taskView")!))) return null;
@@ -177,6 +179,7 @@ export function digitalDetailClosePath(search: string, base: string): string | n
   if(['quotationSource','quotationOrder'].includes(route.kind))query.delete('quoteId');
   if(['budget','instruction'].includes(route.kind))query.delete('originalDocument');
   if (route.kind === "task") { query.delete("taskView"); query.delete("todo"); }
+  if(route.kind==='factory'){query.delete('factoryStep');query.delete('factoryTask');}
   query.delete("returnTo");
   const remaining = digitalDetailRoute(query.toString());
   return remaining.kind !== "landing" && remaining.kind !== "invalid" ? createWebUrls(base).pageUrl("ui/digital-production") + "?" + query : null;

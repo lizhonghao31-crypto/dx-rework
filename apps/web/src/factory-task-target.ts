@@ -22,3 +22,18 @@ export function factoryTaskTarget(search:string):FactoryTaskTarget{
 export function factoryTaskAction(kind:string):FactoryTaskTarget['action']{
  return kind==='factory_production_qc'?'productionProgress':kind==='process_logistics'?'logistics':kind==='bulk_qc'?'qc':kind==='warehouse_dispatch'?'dispatch':kind==='bulk_ship_sample'?'followup':'overview';
 }
+
+
+// Use the same accepted identity at the originating task and at every return.
+export function factoryTaskHref(path:string,task:{orderId:string|null;taskId:string;taskKind:string;stepRef?:string|null},returnTo:string|null){
+ const action=factoryTaskAction(task.taskKind);
+ if(!task.orderId||action==='overview'||!DigitalIdSchema.safeParse(task.orderId).success)return null;
+ const params=new URLSearchParams({factory:task.orderId,factoryAction:action});
+ if(task.stepRef&&(action==='logistics'||action==='qc')){
+  params.set('factoryStep',task.stepRef);
+  params.set('factoryTask',task.taskId);
+ }
+ if(factoryTaskTarget(params.toString()).error)return null;
+ if(returnTo)params.set('returnTo',returnTo);
+ return path+'?'+params;
+}

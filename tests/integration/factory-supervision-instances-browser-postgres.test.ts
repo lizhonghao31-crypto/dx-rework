@@ -1200,6 +1200,15 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    await a.page.getByRole('group',{name:'工艺收发',exact:true}).waitFor();
    expect(new URL(a.page.url()).searchParams.get('factoryStep')).toBe(first!.stepId);
    expect(await selector(a).count()).toBe(0);
+   await a.page.getByRole('link',{name:'查看原实裁与产前事实',exact:true}).click();
+   await expect.poll(()=>new URL(a.page.url()).searchParams.get('bulk')).toBe(ready.id);
+   const back=new URL(new URL(a.page.url()).searchParams.get('returnTo')!,a.page.url());
+   expect(back.searchParams.get('factoryStep')).toBe(first!.stepId);
+   expect(back.searchParams.get('factoryTask')).toBe(logA.taskId);
+   await a.page.getByRole('button',{name:'返回',exact:true}).click();
+   await expect.poll(()=>new URL(a.page.url()).searchParams.get('factoryTask')).toBe(logA.taskId);
+   expect(new URL(a.page.url()).searchParams.get('factoryStep')).toBe(first!.stepId);
+   expect(await selector(a).count()).toBe(0);
    await saveMovement(a,first!.stepId,'工艺发出');
    const returnedA=await saveMovement(a,first!.stepId,'工艺回仓');
    await qa.page.reload();

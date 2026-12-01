@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "da21b39c6e6b8c1cd03c0706d4cab8812b7affb8",
-  "sourceFingerprint": "0b9c9236f5d61ec5cf98a51dfb6c96e5bea2fc1aedd7f188a1e63e1fa7e439bd",
+  "sourceFingerprint": "c030b6afeb8b1bd2e53e2c1d0c5161fb60376829cdc3c7814ceb3b5bcc0ac594",
   "rules": [
     {
       "rule": "C1 用选中的末道真实回仓批次及各PO已放行余量办理实际发厂。",
@@ -44,8 +44,10 @@
         "apps/web/src/factory-batch-panel.tsx",
         "apps/web/src/factory-flow-panel.tsx",
         "apps/web/src/factory-task-target.ts",
+        "apps/web/src/digital-detail-route.ts",
         "packages/contracts/src/factory-flow.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
+        "tests/unit/factory-flow-navigation.test.ts"
       ],
       "reads": [
         "apps/api/src/production-platform/access-policy.ts",
@@ -62,7 +64,7 @@
       ],
       "initialization": "两道实际工序、两位可同时在岗的QC，物流严格采用既有单一在岗角色并通过原人员调派完成两步。",
       "dateAndPermission": "原岗位、授权和事务依旧，未授权可只读以原访问为准，不能通过错步、无步或撤权旧页写入，Root原授权不改。",
-      "expectation": "两道角色各自到下游，固定任务链接无工序退回，撤权旧页不得修改其它工序或绕开。",
+      "expectation": "两道角色各自到下游，原任务、产前子页及返回均保持准确工序和原 task，错工序或撤权旧页不得修改其它工序。",
       "checks": [
         "original-scoped-factory-browser",
         "existing-factory-ledger-entry"
@@ -109,18 +111,18 @@
       "passed": 5,
       "failed": 0,
       "skipped": 5,
-      "testedHead": "da21b39c6e6b8c1cd03c0706d4cab8812b7affb8",
-      "sourceFingerprint": "0b9c9236f5d61ec5cf98a51dfb6c96e5bea2fc1aedd7f188a1e63e1fa7e439bd",
+      "testedHead": "baadae629999a0498df475a735e2c5e8e03b97b4",
+      "sourceFingerprint": "c030b6afeb8b1bd2e53e2c1d0c5161fb60376829cdc3c7814ceb3b5bcc0ac594",
       "cwd": "/workspace/scratch/dx-consistency-05-factory-action-scope",
       "context": "实际 PostgreSQL 和 Chromium 从原仓库、工艺任务、原质量页和总览办理。按真实登录的原角色检验步骤、PO、批次、分量、交易版本、一次过账及反例。",
-      "startedAt": "2026-12-01T22:15:31.128000+00:00",
-      "endedAt": "2026-12-01T22:17:25.754473+00:00",
-      "log": "/workspace/scratch/dx-consistency-05-frozen-browser.log",
-      "logSha256": "aeee8dc008ab1ab9bfc1c11215590a0cdcafc7bb40444b180ae4e2af1bdb5ccd",
+      "startedAt": "2026-12-01T22:23:37.925000+00:00",
+      "endedAt": "2026-12-01T22:25:16.870394+00:00",
+      "log": "/workspace/scratch/dx-consistency-05-exact-review-browser.log",
+      "logSha256": "e65d5faf59b1580dfca2943586eacd20545d322cb074d0aacbb14485340ad831",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "a7e1f3385bac569d6a87a93244c8bd6e712f2f0ab3504eaa66af8445d9416831"
+          "sha256": "a88ee28710b7fb2060b031ae61f0dab50c873e3c43ad06bafddf8714c340d0df"
         }
       ]
     },
@@ -130,21 +132,21 @@
       "command": "vitest run --config vitest.config.ts --maxWorkers=1 tests/unit/factory-flow-read.test.ts tests/unit/factory-batch-ledger.test.ts tests/unit/factory-flow-navigation.test.ts tests/unit/warehouse-craft-movement.test.ts tests/unit/warehouse-craft-rework-return.test.ts",
       "status": "passed",
       "exitCode": 0,
-      "passed": 18,
+      "passed": 19,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "da21b39c6e6b8c1cd03c0706d4cab8812b7affb8",
-      "sourceFingerprint": "0b9c9236f5d61ec5cf98a51dfb6c96e5bea2fc1aedd7f188a1e63e1fa7e439bd",
+      "testedHead": "baadae629999a0498df475a735e2c5e8e03b97b4",
+      "sourceFingerprint": "c030b6afeb8b1bd2e53e2c1d0c5161fb60376829cdc3c7814ceb3b5bcc0ac594",
       "cwd": "/workspace/scratch/dx-consistency-05-factory-action-scope",
       "context": "冻结候选原批量账、工艺绑定、返修返厂入口与原导航的非数据库回归。",
-      "startedAt": "2026-12-01T22:15:31.278000+00:00",
-      "endedAt": "2026-12-01T22:15:35.386276+00:00",
-      "log": "/workspace/scratch/dx-consistency-05-frozen-unit.log",
-      "logSha256": "42eefcaf7bd9e23afaf9a0dfd545bdf60b0507cad8f5dbc5f512a00568edd048",
+      "startedAt": "2026-12-01T22:22:33.574000+00:00",
+      "endedAt": "2026-12-01T22:22:38.687703+00:00",
+      "log": "/workspace/scratch/dx-consistency-05-review-unit.log",
+      "logSha256": "22559b9adeab8a453be81a4cd3a18c5fadefa8dd7dfbaa2d938fc42842f624d1",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "d653669442266d4d8e463045ae278294f23d96e5e1bbbe50bc7265aca7350c1d"
+          "sha256": "c291f422d93ca1bec307846aed1a7281532bbf27ac0effca5e151c6886692ffe"
         }
       ]
     }
