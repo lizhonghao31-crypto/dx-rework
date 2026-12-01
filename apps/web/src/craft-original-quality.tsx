@@ -107,7 +107,7 @@ export function CraftOriginalQuality({sheet,target,busy,paused,parentWriting,sav
   }}><fieldset disabled={busy}><legend>登记实际工艺检查</legend><p>本批还有 {remaining} 片未检查</p>
    <TextInput label="本次实际检查片数" value={inspected} onChange={setInspected}/><TextInput label="本次实际合格片数" value={qualified} onChange={setQualified}/>
    <TextInput label="质量问题" value={problem} onChange={setProblem}/>
-   {scope&&<FactoryQcPhotoFields scope={scope} controls={photos} label="上传质检报告图片"/>}
+   {scope&&<FactoryQcPhotoFields scope={scope} controls={photos} label="上传质检报告图片" previewAlt={index=>`待提交质检报告 ${index+1}`}/>}
    <Button type="submit" label="保存本批检查" isDisabled={photoBusy||failed.length>0}/>
   </fieldset></form>}
   {canWrite&&!canCount&&<FactoryBatchPanel sheet={sheet} busy={busy} paused={paused} action="qc" save={save} photos={photos}

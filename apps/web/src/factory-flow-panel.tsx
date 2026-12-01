@@ -37,7 +37,7 @@ function CurrentFactoryFlowPanel({orderId,onClose,warehouseDispatchTask}:Props){
  const base=`orders/${orderId}/factory-flow`,[error,setError]=useState(''),[working,setBusy]=useState(false);
  const inheritedGuards=useContext(DocumentGuardContext),ownGuards=useRef(new Set<()=>Promise<boolean>>()),guards=inheritedGuards??ownGuards.current;
  const [readEpoch,setReadEpoch]=useState(0);
- const guarded=async(action:()=>void|Promise<void>)=>{if(writing.current)return;for(const guard of guards)if(!await guard())return;if(!writing.current)await action();};
+ const guarded=async(action:()=>void|Promise<void>)=>{if(navigationWriting.current)return;for(const guard of guards)if(!await guard())return;if(!navigationWriting.current)await action();};
  const eventTime=useRef<{signature:string;value:string}|null>(null);
  const previewUrls=useRef(new Set<string>());
  const [failedUploads,setFailedUploads]=useState<Record<string,File[]>>({}),[uploading,setUploading]=useState<Record<string,boolean>>({}),[uploadErrors,setUploadErrors]=useState<Record<string,string>>({}),[invalidPhotos,setInvalidPhotos]=useState<Record<string,string>>({});
@@ -48,6 +48,9 @@ function CurrentFactoryFlowPanel({orderId,onClose,warehouseDispatchTask}:Props){
  const {sheet,people,loading,readError,peopleError,reload,accept:setSheet}=useFactoryFlowRead(orderId,target.action!=='washing'&&!target.error);
  const busy=working||loading;
  const [images,setImages]=useState<Record<string,string[]>>({}),writing=useRef(false),pending=useRef<{payload:string;key:string}|null>(null);
+ // A selection change may leave an upload running in its original batch. The
+ // existing page-leave guard still protects that write without disabling batch switching.
+ const navigationWriting=useMemo(()=>({get current(){return writing.current||currentUploads.current.size>0;}}),[]);
  const save=async(path:string,body:Record<string,unknown>,outside=false)=>{if(writing.current||loading||!sheet)return;writing.current=true;setBusy(true);setError('');const data=outside?body:{...body,expectedRevision:sheet.revision};const payload=JSON.stringify([path,data]);if(pending.current?.payload!==payload)pending.current={payload,key:createClientRequestId()};try{const response=await digitalRequest<FactoryFlowSheet>(outside?path:base+path,'POST',data,pending.current.key);if(outside)await reload();else setSheet(response);pending.current=null;eventTime.current=null;if(path==='/qc'){
  const acknowledged=new Set((body.checks as Array<{attachmentIds?:string[]}>).flatMap(check=>check.attachmentIds??[]));
  setImages(current=>Object.fromEntries(Object.entries(current).map(([scope,ids])=>[scope,ids.filter(id=>!acknowledged.has(id))])));
@@ -113,13 +116,13 @@ function CurrentFactoryFlowPanel({orderId,onClose,warehouseDispatchTask}:Props){
  const qualityTarget=qualityRecordTarget(new URLSearchParams(search));
  // Close delegates to the internal router, which already calls the registered
  // photo guard. Only the in-place refresh uses the local guard directly.
- const closeQuality=()=>{if(!writing.current)onClose();};
+ const closeQuality=()=>{if(!navigationWriting.current)onClose();};
  if(qualityTarget?.kind==='craft')return <DocumentGuardContext.Provider value={guards}><Surface className="factory-flow">
   <div className="pattern-actions"><Button disabled={working} onClick={closeQuality}>返回来源</Button>
    <Button disabled={busy} onClick={()=>void guarded(reload).catch(()=>undefined)}>刷新原检查</Button></div>
   <h2>二次工艺回仓检查</h2>{error&&<p role="alert">{error}</p>}{readError&&<p role="alert">{readError}</p>}
   {loading&&<p role="status">正在读取原工艺检查…</p>}
-  {sheet&&<CraftOriginalQuality key={`${qualityTarget.returnFactId}:${qualityTarget.lineId}`} sheet={sheet} target={qualityTarget} busy={busy} paused={paused} parentWriting={writing}
+  {sheet&&<CraftOriginalQuality key={`${qualityTarget.returnFactId}:${qualityTarget.lineId}`} sheet={sheet} target={qualityTarget} busy={busy} paused={paused} parentWriting={navigationWriting}
    save={save} photos={photos}/>}
  </Surface></DocumentGuardContext.Provider>;
  if(qualityTarget?.kind==='factory')return <DocumentGuardContext.Provider value={guards}><Surface className="factory-flow">

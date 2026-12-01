@@ -9,7 +9,7 @@ export type FactoryQcPhotoControls={
  uploading:Record<string,boolean>;uploadErrors:Record<string,string>;invalidPhotos:Record<string,string>;
  removePendingPhoto(key:string,id:string):void;clearFailed(key:string):void;
 };
-export function FactoryQcPhotoFields({scope,controls,label='检查照片（可选）',disabled=false}:{scope:FactoryReturnQcPhotoScope;controls:FactoryQcPhotoControls;label?:string;disabled?:boolean}){
+export function FactoryQcPhotoFields({scope,controls,label='检查照片（可选）',disabled=false,previewAlt}:{scope:FactoryReturnQcPhotoScope;controls:FactoryQcPhotoControls;label?:string;disabled?:boolean;previewAlt?:(index:number)=>string}){
  const key=factoryQcPhotoKey(scope),busy=disabled||Boolean(controls.uploading[key]),failed=controls.failedUploads[key]??[];
  return <div>
   <label>{label}<input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={event=>{
@@ -22,7 +22,7 @@ export function FactoryQcPhotoFields({scope,controls,label='检查照片（可�
    <Button type="button" disabled={busy} onClick={()=>controls.clearFailed(key)}>移除失败图片</Button>
   </div>}
   <div className="factory-qc-images">{controls.previews[key]?.map((photo,index)=><div key={photo.attachmentId}>
-   <a href={photo.url} target="_blank" rel="noreferrer"><img src={photo.url} alt="待提交的检查照片"/></a>
+   <a href={photo.url} target="_blank" rel="noreferrer"><img src={photo.url} alt={previewAlt?.(index)??'待提交的检查照片'}/></a>
    {controls.invalidPhotos[photo.attachmentId]&&<p role="alert">{controls.invalidPhotos[photo.attachmentId]}</p>}
    <Button type="button" disabled={busy} variant="secondary" onClick={()=>controls.removePendingPhoto(key,photo.attachmentId)}>{`移除本次图片 ${index+1}`}</Button>
   </div>)}</div>

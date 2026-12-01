@@ -969,13 +969,27 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   try{
    const row=internalUi.page.getByRole('row').filter({hasText:'40 片 /'});
    await row.getByRole('link',{name:'查看原检查',exact:true}).click();
+   const reinspection=internalUi.page.getByRole('group',{name:'本厂返工已完成，待复检',exact:true});
+   const intent=internalUi.page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith(`/orders/${ready.id}/factory-flow/upload-intents`));
+   await reinspection.getByLabel('上传本次复检照片',{exact:true}).setInputFiles(await routeIsolatedQualityPhotos(internalUi.context,f.storage));
+   const granted=await intent;expect(granted.status(),await granted.text()).toBe(200);
+   const {attachmentId}=await granted.json();
+   expect(granted.request().postDataJSON()).toMatchObject({qcScope:{preparationId:ready.preparationId,stepRef:first!.stepId,returnFactId:in2.factId,lineId}});
+   await reinspection.getByRole('img',{name:'待提交的检查照片',exact:true}).waitFor();
    const confirmed=internalUi.page.waitForResponse(response=>new URL(response.url()).pathname.endsWith(`/orders/${ready.id}/factory-flow/qc`)&&response.request().method()==='POST');
-   await internalUi.page.getByRole('button',{name:'确认本批原返工复检合格',exact:true}).click();
+   await reinspection.getByRole('button',{name:'确认本批原返工复检合格',exact:true}).click();
    const response=await confirmed;
    expect(response.status(),await response.text()).toBe(200);
    expect(response.request().postDataJSON()).toMatchObject({internalReworkId:internalId,returnFactId:in2.factId,stepRef:first!.stepId,
-    checks:[{lineId,quantityScope:{inspectedQuantity:3,qualifiedQuantity:3,problemQuantity:0,unit:'片'}}]});
+    checks:[{lineId,attachmentIds:[attachmentId],quantityScope:{inspectedQuantity:3,qualifiedQuantity:3,problemQuantity:0,unit:'片'}}]});
    afterInternal=await response.json();
+   const saved=afterInternal.checks.find(check=>check.supersedesCheckId===originalCheck.checkId)!;
+   expect(saved.attachmentIds).toEqual([attachmentId]);
+   expect((await f.db.query(`SELECT attachment.entity_type,attachment.entity_id,scope.preparation_id,scope.step_ref,scope.return_fact_id,scope.line_id,scope.uploader_id
+    FROM attachments attachment JOIN digital_factory_qc_upload_scopes scope USING(attachment_id) WHERE attachment.attachment_id=$1`,[attachmentId])).rows).toEqual([{
+    entity_type:'digital_factory_qc',entity_id:saved.checkId,preparation_id:ready.preparationId,step_ref:first!.stepId,
+    return_fact_id:in2.factId,line_id:lineId,uploader_id:qc.actorId,
+   }]);
    await expect.poll(()=>internalUi.page.getByText('实际已检 20 片 · 合格 20 片 · 问题 0 片',{exact:true}).count()).toBe(2);
   }finally{await internalUi.close();}
   expect(afterInternal.batches?.find(batch=>batch.factId===in2.factId)?.rows).toMatchObject([{releasedAvailable:40}]);
