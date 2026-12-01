@@ -65,6 +65,9 @@ body[data-development-pdf] .development-print { display: block; width: 281mm; }
 .development-print thead th { background: #f3f3f3; print-color-adjust: exact; }
 .development-paper-sizes :is(th, td):not(:first-child) { text-align: center; }
 .development-paper-sizes th:first-child { width: 54%; }
+/* The print iframe can apply its default table font independently of the page font. */
+.development-print-page[data-print-document="版单"] .development-paper-sizes { font: inherit; }
+.development-print-page[data-print-document="版单"] > .development-print-page__content > .development-paper-online { margin-top: 0; }
 .development-paper-supplement-image { padding: 1mm; }
 .development-paper-supplement-image img { display: block; width: 100%; height: 125mm; object-fit: contain; }
 .development-print [data-print-split-text] p { white-space: pre-wrap; padding: 1mm 1.2mm; }
