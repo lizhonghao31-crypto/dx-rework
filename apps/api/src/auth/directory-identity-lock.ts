@@ -1,7 +1,16 @@
-import type { PoolClient } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { AuthDeniedError } from "./service.js";
 
 type DirectoryBinding = { id: string; user_id: string };
+
+/** Approval writes share the account row before locking its organization identity. */
+export async function lockEnabledDirectoryAccount(db: Pick<Pool | PoolClient, "query">, userId: string): Promise<boolean> {
+  return (await db.query(
+    `SELECT person.id FROM app_users person
+     WHERE person.id=$1 AND person.enabled AND NOT person.manual_access_disabled
+     FOR SHARE OF person`, [userId],
+  )).rowCount === 1;
+}
 
 /** The same order as the production role check: account first, identity second. */
 export async function lockDingTalkDirectoryIdentity(

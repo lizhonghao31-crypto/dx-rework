@@ -2,6 +2,7 @@ import type {Pool,PoolClient} from 'pg';
 import type {TrustedActorContext} from '../tools/repositories.js';
 import {acceptanceBusinessContext} from '../acceptance-clock/business-time.js';
 import {isRootActor} from '../access/business-authority.js';
+import {lockEnabledDirectoryAccount} from '../auth/directory-identity-lock.js';
 
 type Queryable=Pick<Pool|PoolClient,'query'>;
 
@@ -23,13 +24,14 @@ export async function readSecondaryCraftRoot(db:Queryable,lock=false):Promise<st
  if(!id||await acceptanceBusinessContext()?.acceptsActor(id)===false)return null;
  if(!lock)return id;
  await db.query("SELECT pg_advisory_xact_lock_shared(hashtext('dx_rework:owner_group_guard'))");
+ // Keep the account before the identity, as in the directory refresh.
+ if(!await lockEnabledDirectoryAccount(db,id))return null;
  const identity=await db.query(`SELECT identity.id FROM identity_mappings identity JOIN owner_bootstrap_consumptions root
   ON root.singleton AND root.user_id=identity.user_id AND root.corp_id=identity.corp_id AND root.provider_user_id=identity.provider_user_id
   JOIN access_security_policy organization ON organization.policy_key='primary' AND organization.dingtalk_corp_id=root.corp_id
   WHERE identity.user_id=$1 AND identity.provider='dingtalk' AND identity.active AND identity.employed
   FOR SHARE OF identity,organization`,[id]);
- if(identity.rowCount!==1)return null;
- return (await db.query<{id:string}>(`${sql} FOR SHARE OF person`)).rows[0]?.id===id?id:null;
+ return identity.rowCount===1?id:null;
 }
 
 /** Read the existing verified binding for the secondary-craft approval queue. */
@@ -60,18 +62,19 @@ export async function lockSecondaryCraftApprover(db:Queryable):Promise<string|nu
  const candidate=await readSecondaryCraftApprover(db);
  if(!candidate)return null;
  await db.query("SELECT pg_advisory_xact_lock_shared(hashtext('dx_rework:owner_group_guard'))");
- // Directory synchronization locks the identity before the account.
- const identity=await db.query(`SELECT identity.id FROM identity_mappings identity
-  JOIN access_security_policy organization ON organization.policy_key='primary'
-   AND organization.dingtalk_corp_id=identity.corp_id
-  WHERE identity.user_id=$1 AND identity.provider='dingtalk' AND identity.active AND identity.employed
-  FOR SHARE OF identity,organization`,[candidate]);
- if(identity.rowCount!==1)return null;
+ // Share the account-first order with directory refresh and original task writes.
+ if(!await lockEnabledDirectoryAccount(db,candidate))return null;
  const eligible=await db.query(`SELECT person.id FROM app_users person
   JOIN user_role_assignments assignment ON assignment.user_id=person.id
    AND assignment.role_code='owner_group' AND assignment.revoked_at IS NULL
   JOIN business_roles role ON role.role_code=assignment.role_code AND role.enabled
   WHERE person.id=$1 AND person.enabled AND NOT person.manual_access_disabled
-  FOR SHARE OF person,assignment,role`,[candidate]);
- return eligible.rowCount===1&&await readSecondaryCraftApprover(db)===candidate?candidate:null;
+  FOR SHARE OF assignment,role`,[candidate]);
+ if(eligible.rowCount!==1)return null;
+ const identity=await db.query(`SELECT identity.id FROM identity_mappings identity
+  JOIN access_security_policy organization ON organization.policy_key='primary'
+   AND organization.dingtalk_corp_id=identity.corp_id
+  WHERE identity.user_id=$1 AND identity.provider='dingtalk' AND identity.active AND identity.employed
+  FOR SHARE OF identity,organization`,[candidate]);
+ return identity.rowCount===1&&await readSecondaryCraftApprover(db)===candidate?candidate:null;
 }
