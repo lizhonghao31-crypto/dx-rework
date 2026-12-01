@@ -1,3 +1,5 @@
+import {DevelopmentNewPrintSheet} from './development-print-sheet-workspace.js';
+import {developmentAttachmentSlots,developmentAttachmentLimitMessage} from '@dx-rework/contracts/digital-development';
 import {RevisionCommentIntentContext,type RevisionCommentIntent} from './development-revision-comment-intent.js';
 import {DevelopmentAccessoryForecastForm,DevelopmentMaterialEventForm} from './development-material-event-form.js';
 import {ProductionReadinessPanel} from './production-readiness-panel.js';
@@ -213,12 +215,18 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
   useEffect(()=>{uploadContext.current++;if(uploadWriter.current){uploadWriter.current=false;writing.current=false;setBusy(false);}previews.reset();successfulUploads.current.clear();return()=>{uploadContext.current++;};},[sourceId,selectedRound]);
   const upload=async(files:File[],kind=fileKind,stepKey?:string)=>{
     if(!files?.length||writing.current)return;
-    previews.start(files,kind,selected=>upload(selected,kind,stepKey));
+    const slots=developmentAttachmentSlots(document.files,kind);
+    const permitted=slots?files:files.filter(file=>Array.from(successfulUploads.current.keys()).some(key=>{
+      const [storedKind,name,size]=JSON.parse(key) as [string,string,number,string];
+      return storedKind===kind&&name===file.name&&size===file.size;
+    }));
+    if(!permitted.length){setError(developmentAttachmentLimitMessage(kind));return;}
+    previews.start(permitted,kind,selected=>upload(selected,kind,stepKey));
     const currentUploadContext=uploadContext.current;uploadWriter.current=true;writing.current=true;setBusy(true);setError("");
     try{
-      let fileCount=document.files.length;
+      let remaining=slots;
       const limits=await digitalRequest<{maxUploadBytes:number}>(`${base}/upload-limits`);
-      for(const file of Array.from(files)){try{
+      for(const file of permitted){try{
         if(file.size>limits.maxUploadBytes)throw Error(`${file.name}超过上传大小限制`);
         const hash=await sha256Hex(file),fingerprint=JSON.stringify([kind,file.name,file.size,hash]);
         const existing=successfulUploads.current.get(fingerprint);
@@ -227,9 +235,9 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
           if(stepKey){setDocument(current=>({...current,craftRequirements:attachDevelopmentCraftFile(current,stepKey,existing)}));setDirty(true);}
           continue;
         }
-        if(fileCount>=30)throw Error("开发单最多30个附件");
+        if(!remaining)throw Error(developmentAttachmentLimitMessage(kind));
         const attachmentId=await uploadDevelopmentMaterial(base,file,kind,limits.maxUploadBytes);
-        if(currentUploadContext!==uploadContext.current)return;previews.uploaded(file,attachmentId);successfulUploads.current.set(fingerprint,attachmentId);fileCount++;
+        if(currentUploadContext!==uploadContext.current)return;previews.uploaded(file,attachmentId);successfulUploads.current.set(fingerprint,attachmentId);remaining--;
         setDocument(current=>({...current,files:[...current.files,{attachmentId,kind}],
           ...(stepKey?{craftRequirements:attachDevelopmentCraftFile(current,stepKey,attachmentId)}:{})}));setDirty(true);
       }catch(reason){if(currentUploadContext!==uploadContext.current)return;const message=reason instanceof Error?reason.message:"上传失败";previews.failed(file,message);setError(message);}}
@@ -261,7 +269,9 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
       {directRevision&&!correcting&&<Button disabled={busy} title={rounds.draft?'继续修订草稿':undefined} onClick={beginRevision}>{rounds.draft?'编辑版单':'发起实际修改 / 复版'}</Button>}
       {!readonly&&<><Button disabled={busy} onClick={save}>保存草稿</Button><Button variant="primary" disabled={busy||(!revision&&sheet?.revisionSource?.outputKind!=="工艺布片"&&!patternChoice)||Boolean(publishCurrent&&sheet?.independentRevisions&&revision?.outputKind==="整件样板"&&!patternChoice)} onClick={publish}>{revision?(sheet?.independentRevisions&&revision.origin!=="内部发现"?"建立独立复版单":"正式发布本轮修改"):"发布开发单"}</Button></>}
       {pendingRevision&&!busy&&<Button onClick={()=>void submitAdoptedRevision()}>使用原内容核对复版提交</Button>}
-      {correcting&&editorAvailable?<span className="development-correction-actions" ref={setCorrectionActions}/>:<Button disabled={!savedPrint||dirty||busy||print.busy} onClick={()=>void print.preview(printMime)}>{print.busy?"正在准备打印…":"打印 / 保存 PDF"}</Button>}
+      {correcting&&editorAvailable?<span className="development-correction-actions" ref={setCorrectionActions}/>:(sheet?.canEdit&&printVersion?<DevelopmentNewPrintSheet key={`${sourceId}:${printVersion.round}:${sheet.version}`}
+       sourceId={sourceId} round={printVersion.round} version={sheet.version} disabled={!savedPrint||dirty||busy||print.busy}
+       onUnavailable={()=>void print.preview(printMime)}/>:<Button disabled={!savedPrint||dirty||busy||print.busy} onClick={()=>void print.preview(printMime)}>{print.busy?"正在准备打印…":"打印 / 保存 PDF"}</Button>)}
     </DocumentToolbar>
     {sheet?.canEdit&&!embedded&&!directEdit&&<a className="dx-button dx-button--secondary" href={quotationHref({kind:'source',id:sourceId},window.location.pathname+window.location.search)}>客户报价协作</a>}{previews.view}<DocumentErrors issues={issues} error={error}/>{error&&!pendingRevision&&<Button disabled={busy} onClick={()=>void reload()}>重新载入</Button>}{revisionReceipt&&<p role="status">{revisionReceipt}</p>}{timeApplication.dialog}
     {print.error&&<p role="alert">{print.error}</p>}

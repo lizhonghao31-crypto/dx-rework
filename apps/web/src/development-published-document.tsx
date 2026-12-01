@@ -1,3 +1,4 @@
+import {DevelopmentNewPrintSheet} from './development-print-sheet-workspace.js';
 import {useRef,useState} from 'react';
 import type {DevelopmentDocument,DevelopmentPublishedVersion,DevelopmentSheet} from '@dx-rework/contracts/digital-development';
 import {Button} from '@dx-rework/ui';
@@ -39,7 +40,8 @@ function SnapshotForm({value,blocked,onSwitch}:{value:DevelopmentPublishedVersio
  return <section className="development-editor dx-doc-development" aria-label="开发原单精确版本">
   <DocumentToolbar title={`开发单 · ${value.designStyleNo}`} status={`只读 · 第${value.roundNumber}轮 · 资料版本 ${value.documentVersion}`}>
    {onSwitch&&<Button type="button" onClick={onSwitch}>切换单据</Button>}
-   <Button type="button" disabled={blocked||print.busy} onClick={()=>void print.preview(developmentPrintAttachmentMime(id=>`${base}/attachments/${id}/metadata?round=${value.roundNumber}`))}>{print.busy?'正在准备打印…':'打印 / 保存 PDF'}</Button>
+   <DevelopmentNewPrintSheet sourceId={value.sourceId} round={value.roundNumber} version={value.documentVersion} disabled={blocked||print.busy}
+    onUnavailable={()=>void print.preview(developmentPrintAttachmentMime(id=>`${base}/attachments/${id}/metadata?round=${value.roundNumber}`))}/>
   </DocumentToolbar>
   {print.error&&<p role="alert">{print.error}</p>}
   <div inert={blocked}>

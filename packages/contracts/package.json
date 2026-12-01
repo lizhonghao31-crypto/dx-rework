@@ -128,6 +128,10 @@
       "types": "./src/digital-production-notifications.ts",
       "import": "./dist/digital-production-notifications.js"
     },
+    "./development-print-sheets": {
+      "types": "./dist/development-print-sheets.d.ts",
+      "default": "./dist/development-print-sheets.js"
+    },
     "./digital-development": {
       "types": "./src/digital-development.ts",
       "import": "./dist/digital-development.js"
