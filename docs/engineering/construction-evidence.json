@@ -49,7 +49,9 @@
           "format": "vitest-json",
           "sha256": "ee33215907c618756cb61c4191d6c2246c4b07555949e5e3017e111f20d4bd3c"
         }
-      ]
+      ],
+      "log": "/workspace/scratch/dx-t17-a4-evidence/final.log",
+      "cwd": "/workspace/scratch/dx-t17-a4"
     }
   ]
 }
