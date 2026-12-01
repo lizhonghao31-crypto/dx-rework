@@ -306,7 +306,16 @@ export function developmentPublishErrors(document: DevelopmentDocument, options:
   if(document.workbenchSheet)errors.push(...developmentWorkbenchPublishIssues(document.workbenchSheet,{styleNameOptional:document.templateConfirmed===true}).map(issue=>issue.message));
   else if (!document.files.some(file => file.kind === "款图")) errors.push("请上传款图");
   errors.push(...developmentMaterialPublishIssues(document).map(issue=>issue.message));
-  if (document.craft === "无" && document.files.some(file => file.kind === "工艺开发板")) errors.push("工艺开发板仅适用于印花或绣花");
+  const boards=document.files.filter(file=>file.kind==='工艺开发板');
+  if(boards.length&&!developmentCraftOptions(document).length){
+    const requirements=developmentCraftRequirementOptions(document);
+    if(!requirements.some(step=>step.key==='外洗')) errors.push('工艺开发板仅适用于印花或绣花');
+    else{
+      const wash=document.craftRequirements?.filter(row=>row.stepKey==='外洗')??[];
+      if(wash.length!==1||boards.some(file=>!wash[0]!.attachmentIds.includes(file.attachmentId)))
+        errors.push('工艺开发板须明确绑定到本版外洗要求');
+    }
+  }
   return errors;
 }
 /** The server must supply the real frozen basis; never accept this eligibility from a request. */

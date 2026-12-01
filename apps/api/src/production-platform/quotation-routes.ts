@@ -99,13 +99,11 @@ export function registerQuotationRoutes(app:FastifyInstance,deps:DigitalIdentity
  if(attachments)app.get(`${craftBase}/positioning-file/:attachmentId`,async(request,reply)=>{
   const trusted=await actor(request),attachmentId=parse(z.uuid(),(request.params as {attachmentId:string}).attachmentId);
   const {version,expectedVersion,mode,documentVersion}=parse(z.object({...attachmentVersion,documentVersion:exactDocumentVersion}).strict(),request.query);
-  const detail=await service.readSecondaryCraft(trusted,resource(request),craftRow(request),{version});
-  if('target' in detail&&detail.target)assertAttachmentRevision(detail.version,expectedVersion);
-  const positioning='display' in detail?detail.display?.positioning:null;
-  const item=positioning?.documentVersion===documentVersion?positioning.files.find(file=>file.attachmentId===attachmentId):undefined;
-  if(!item||!positioning)throw new ApplicationError('NOT_FOUND','本工艺资料版本没有此定位图',404);
+  const fileBasis=await service.secondaryCraftPositioningGrant(trusted,resource(request),craftRow(request),attachmentId,version);
+  if(!fileBasis||fileBasis.documentVersion!==documentVersion)throw new ApplicationError('NOT_FOUND','本工艺资料版本没有此定位图',404);
+  assertAttachmentRevision(fileBasis.version,expectedVersion);
   const grant=await attachments.createDownloadIntent(trusted,attachmentId,async file=>
-   file.entityType==='digital_development'&&file.entityId===positioning.sourceId&&positioningFileKind(file.mimeType)===item.kind,mode==='download'?'attachment':'inline');
+   file.entityType==='digital_development'&&file.entityId===fileBasis.sourceId&&positioningFileKind(file.mimeType)===fileBasis.kind,mode==='download'?'attachment':'inline');
   return reply.header('cache-control','private, no-store').redirect(grant.downloadUrl);
  });
  app.put(`${craftBase}/draft`,async request=>service.writeSecondaryCraft(await actor(request),resource(request),craftRow(request),

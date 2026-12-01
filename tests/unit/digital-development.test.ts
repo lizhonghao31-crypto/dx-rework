@@ -13,6 +13,24 @@ describe("P05 fixed development form contract",()=>{
     expect(DevelopmentDocumentSchema.safeParse({...document,sizes:["M"]}).success).toBe(false);
     expect(DevelopmentDocumentSchema.safeParse({...document,createdBy:"another-person"}).success).toBe(false);
   });
+  it('requires explicit assignment of every outside-wash-only positioning board, without requiring a board',()=>{
+    const base={...document,washing:'外洗'};
+    const board={attachmentId:'22222222-2222-4222-8222-222222222222',kind:'工艺开发板'};
+    const need={stepKey:'外洗',part:'',specification:'TEST',instructions:'',attachmentIds:[board.attachmentId]};
+    const withBoard={...base,files:[...base.files,board]};
+    const plain=DevelopmentDocumentSchema.parse(base),explicit=DevelopmentDocumentSchema.parse({...withBoard,craftRequirements:[need]});
+    expect(developmentPublishErrors(plain)).toEqual([]);
+    expect(developmentPublishErrors(explicit)).toEqual([]);
+    expect(developmentPublishErrors(DevelopmentDocumentSchema.parse(withBoard))).toContain('工艺开发板须明确绑定到本版外洗要求');
+    expect(developmentPublishErrors(DevelopmentDocumentSchema.parse({...withBoard,craftRequirements:[need],files:[...withBoard.files,
+     {...board,attachmentId:'33333333-3333-4333-8333-333333333333'}]}))).toContain('工艺开发板须明确绑定到本版外洗要求');
+    for(const washing of ['内洗','免洗']){
+     expect(developmentPublishErrors(DevelopmentDocumentSchema.parse({...base,washing}))).toEqual([]);
+     expect(DevelopmentDocumentSchema.safeParse({...explicit,washing}).success).toBe(false);
+     expect(developmentPublishErrors(DevelopmentDocumentSchema.parse({...withBoard,washing}))).not.toEqual([]);
+    }
+    expect(developmentPublishErrors(DevelopmentDocumentSchema.parse({...explicit,craft:'印花'}))).toEqual([]);
+  });
   it("opens the actual development sheet under the acceptance prefix and refuses external delivery",()=>{
     const route={routeName:"digital_development" as const,entityId:"11111111-1111-4111-8111-111111111111",todoId:"22222222-2222-4222-8222-222222222222"};
     expect(buildTodoDeepLink("/acceptance/",route)).toContain("/acceptance/ui/digital-production?todo=");

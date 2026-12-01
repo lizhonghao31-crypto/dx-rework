@@ -101,6 +101,19 @@ export class DigitalQuotationService{
 
  async readSecondaryCraft(actor:TrustedActorContext,resource:QuotationResource,rowId:string,
   query:{supplierSearch?:string|undefined;version?:number|undefined}={}){
+  return (await this.readSecondaryCraftEvidence(actor,resource,rowId,query)).detail;
+ }
+
+ async secondaryCraftPositioningGrant(actor:TrustedActorContext,resource:QuotationResource,rowId:string,attachmentId:string,version:number|undefined){
+  const {detail,originalOwners}=await this.readSecondaryCraftEvidence(actor,resource,rowId,{version});
+  if(!('target' in detail&&detail.target&&detail.display?.positioning))return null;
+  const positioning=detail.display.positioning,sourceId=originalOwners?.get(attachmentId);
+  const file=positioning.files.find(item=>item.attachmentId===attachmentId);
+  return sourceId&&file?{sourceId,kind:file.kind,documentVersion:positioning.documentVersion,version:detail.version}:null;
+ }
+
+ private async readSecondaryCraftEvidence(actor:TrustedActorContext,resource:QuotationResource,rowId:string,
+  query:{supplierSearch?:string|undefined;version?:number|undefined}){
   const db=await this.database.connect();
   try{
    await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
@@ -113,7 +126,7 @@ export class DigitalQuotationService{
    if('target' in result&&result.target){
     const target=result.target;
     const ref=quote.assembly?.rows[rowId]??quote.assembly?.priorCraftRows?.[rowId]?.ref;
-    const {snapshot,positioning}=await readSecondaryCraftPositioning(db,target,context.sourceId,context.orderId,ref);
+    const {snapshot,positioning,originalOwners}=await readSecondaryCraftPositioning(db,target,context.sourceId,context.orderId,ref);
     const remaining=target.stage==='development'?target.attachmentIds.filter(id=>!positioning?.files.some(file=>file.attachmentId===id)):[];
     const craftFiles=remaining.length?(await db.query<{attachment_id:string;original_filename:string;mime_type:string}>(
      "SELECT attachment_id,original_filename,mime_type FROM attachments WHERE attachment_id=ANY($1::uuid[]) AND status='ready' AND entity_type='digital_development' AND entity_id=$2",
@@ -123,12 +136,12 @@ export class DigitalQuotationService{
     const executionStepId=rework?.stepId??(canLink?await secondaryCraftExecutionStep(db,{sourceId:context.sourceId!,round:target.round,sourceRef:ref.sourceRef,stepId:ref.craftRef?.stepId??null}):null);
     const completionPriceBlocked=Boolean(rework?.awaitsWork&&!(await approvedSecondaryCraftRows(db,quote,false)).confirmed.has(rowId));
     await db.query('COMMIT');
-    return {...result,...(!active?{canEdit:false,canDecide:false}:{}),display:{orderNumber:context.row.design_style_no??context.row.temporary_style_no??'',customerCode:context.customerCode,
+    return {originalOwners,detail:{...result,...(!active?{canEdit:false,canDecide:false}:{}),display:{orderNumber:context.row.design_style_no??context.row.temporary_style_no??'',customerCode:context.customerCode,
      styleImage:snapshot?quotationStyleImage(snapshot.sourceId,snapshot.documentVersion,snapshot.document):null,positioning,craftFiles,...(executionStepId?{executionStepId}:{})
-      ,...(rework?{executionRound:rework.round,executionTaskId:rework.taskId,completionPriceBlocked}:{})}};
+      ,...(rework?{executionRound:rework.round,executionTaskId:rework.taskId,completionPriceBlocked}:{})}}};
    }
    await db.query('COMMIT');
-   return result;
+   return {detail:result};
   }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
  }
  async secondaryCraftDirectory(actor:TrustedActorContext){
