@@ -27,10 +27,23 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ ...validEnvironment, SESSION_TTL_SECONDS: "86401" })).toThrow(ConfigurationError);
   });
   it("keeps digital production disabled by default and separates new creation from existing work", () => {
-    expect(loadConfig(validEnvironment).digitalProduction).toEqual({ enabled: false, creationEnabled: false, workbenchNumberedCreation: false,listReadMode:"indexed",timelineAdoptionMode:'legacy' });
+    const defaultDigital = {
+      enabled: false, creationEnabled: false, workbenchNumberedCreation: false,
+      factoryReturnQcPhotoScopeEnforced: false, listReadMode: "indexed", timelineAdoptionMode: "legacy",
+    };
+    expect(loadConfig(validEnvironment).digitalProduction).toEqual(defaultDigital);
     expect(loadConfig({ ...validEnvironment, DIGITAL_PRODUCTION_ENABLED: "true" }).digitalProduction)
-      .toEqual({ enabled: true, creationEnabled: false, workbenchNumberedCreation: false,listReadMode:"indexed",timelineAdoptionMode:'legacy' });
+      .toEqual({ ...defaultDigital, enabled: true });
     expect(() => loadConfig({ ...validEnvironment, DIGITAL_PRODUCTION_ENABLED: "yes" })).toThrow(ConfigurationError);
+  });
+
+  it("enforces factory return QC photo scope only when explicitly enabled", () => {
+    const enabled = { ...validEnvironment, DIGITAL_PRODUCTION_ENABLED: "true" };
+    expect(loadConfig({ ...enabled, DIGITAL_FACTORY_RETURN_QC_PHOTO_SCOPE_ENFORCED: "false" }).digitalProduction)
+      .toMatchObject({ enabled: true, creationEnabled: false, factoryReturnQcPhotoScopeEnforced: false });
+    expect(loadConfig({ ...enabled, DIGITAL_FACTORY_RETURN_QC_PHOTO_SCOPE_ENFORCED: "true" }).digitalProduction)
+      .toMatchObject({ enabled: true, creationEnabled: false, factoryReturnQcPhotoScopeEnforced: true });
+    expect(() => loadConfig({ ...enabled, DIGITAL_FACTORY_RETURN_QC_PHOTO_SCOPE_ENFORCED: "yes" })).toThrow(ConfigurationError);
   });
 
   it("opens numbered workbench only with both existing digital production flags", () => {

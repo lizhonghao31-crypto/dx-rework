@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "75c59dcba7bdfa7bd6ac69413b3465dd3941b670",
-  "sourceFingerprint": "ff8d0bd340a52c3677e77179823a9bfe6ffb343c78533818adb7f2378f5f24c4",
+  "sourceFingerprint": "e5fcfeed4fbacc418594edf41e0334e98f903693b0521da5a405dab7bc988324",
   "rules": [
     {
       "rule": "上传、完成和原检查保存对照同次回仓、实际工序和真实原 PO",
@@ -63,6 +63,26 @@
         "signed-original-return-qc-browser"
       ],
       "expectation": "原整款、逐批、分量、原返工复检图片逐一写当前事实及原附件归属，既有跨范围负例仍走原服务拒绝。"
+    },
+    {
+      "rule": "兼容期仅显式启用工艺回仓照片来源强制校验，原生产开关和其它默认值不受影响",
+      "source": "已复审批准《达兴全系统办理一致性整改-三批六PR施工方案》版本1，第一批 PR01 A1。保持原权限、QC事实及原下载，不动生产和现场。",
+      "writes": [
+        "tests/unit/config.test.ts"
+      ],
+      "reads": [
+        "packages/config/src/index.ts",
+        "apps/api/src/server.ts"
+      ],
+      "oldTests": [
+        "tests/unit/config.test.ts"
+      ],
+      "initialization": "同一个配置文件单测先复现旧候选的整体等值断言，再核补充关闭、开启及非法输入后的实际结果。",
+      "dateAndPermission": "不改变产品的环境字段、实际启动权限、业务时效或线上配置；在本地验证配置解析及原默认值。",
+      "expectation": "所有原配置断言删除零项；新增显式分阶段保护的正反例。",
+      "checks": [
+        "factory-qc-rollout-config-contract"
+      ]
     }
   ],
   "checks": [
@@ -87,6 +107,50 @@
         {
           "format": "vitest-json",
           "sha256": "6f4b7d2f5fcccb5bd097cd8335c01a9b3373b45c07b4f5c3bb8b4589ef6e15bc"
+        }
+      ],
+      "inputPaths": [
+        "apps",
+        "packages",
+        "scripts",
+        "tests/acceptance",
+        "tests/helpers",
+        "tests/integration",
+        "package.json",
+        "package-lock.json",
+        "vitest.business-chain.config.ts"
+      ],
+      "inputFingerprint": "5ac2764087adcfd23eb8c56dba729215638ab93560ca9318db5b68c9a63084b8"
+    },
+    {
+      "id": "factory-qc-rollout-config-contract",
+      "kind": "tests",
+      "command": "vitest run --config vitest.config.ts tests/unit/config.test.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "failed": 0,
+      "passed": 28,
+      "skipped": 0,
+      "testedHead": "ffe1fc82cd253dcc756dc3c1f8161c98018f76c4",
+      "sourceFingerprint": "e5fcfeed4fbacc418594edf41e0334e98f903693b0521da5a405dab7bc988324",
+      "inputPaths": [
+        "packages/config",
+        "tests/unit/config.test.ts",
+        "vitest.config.ts",
+        "package.json",
+        "package-lock.json"
+      ],
+      "inputFingerprint": "680a2aded81c5ebd4cccfdb63289eb582cc9148a4f3bd3f5f4841c1e32a1ff44",
+      "cwd": "/workspace/scratch/dx-consistency-01-qc",
+      "context": "原 Full 非数据库仅配置契约测试漏列兼容期默认关闭字段；同一旧断言本地复现后保留整个配置比较并验证显示开启、关闭和非法输入。产品及原浏览器运行输入与上次候选相同。",
+      "startedAt": "2026-12-01T20:36:36.665Z",
+      "endedAt": "2026-12-01T20:36:37.150Z",
+      "log": "/workspace/scratch/dx-consistency-release-phase/01-config-tests.log",
+      "logSha256": "ce84c4865280cfcc200c3e33fd05896364ad4c95b6519e03f7b5a97bd4ea0fd8",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "319a91a87bd594cb115253640c5dbb5e3528f6f87c8cff5559c57816b806946e"
         }
       ]
     }
