@@ -1408,7 +1408,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  });
 
 
- it('B3 uses the same frozen craft basis in the original budget page, prefill and actual sourcing create',async()=>{
+ async function exerciseB3FrozenSourcing(scenario:'independent-requote'|'unadopted-draft'){
   const {f,db}=h,designer=f.people['sample-designer']!,worker=f.people['pattern-room-worker']!,clerk=f.people['development-clerk']!;
   const merch=f.people.merchandiser!,ie=f.people.ie!,root=f.root;
   configureTimelineAdoption(db,'fixed_v2');
@@ -1452,6 +1452,19 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    try{
     const page=tab.page,linkName='核实预算并进入外发申请',budgetUrl=h.base+`/api/digital-production/orders/${id}/budget`,prepUrl=budgetUrl+'/prepare-sourcing';
     const action=()=>page.getByRole('link',{name:linkName,exact:true});
+    if(scenario==='unadopted-draft'){
+     const craftRow=(await quotes.read(worker,source)).rows.find(row=>row.name===craft.definition.name)!;
+     const detail=await quotes.readSecondaryCraft(worker,source,craftRow.rowId);
+     const draft=await quotes.writeSecondaryCraft(worker,source,craftRow.rowId,'draft',{expectedVersion:detail.version,
+      mode:'in_house',supplierId:null,unitPrice:'4',unit:'件',applicableQuantity:null,note:'TEST draft is never adopted',attachmentIds:[]},randomUUID());
+     expect(draft).toMatchObject({state:'draft',version:detail.version+1});
+     expect((await db.query('SELECT count(*)::int AS count FROM digital_development_craft_reworks WHERE source_id=$1',[source.id])).rows[0]?.count).toBe(0);
+     await page.reload();
+     expect(await (await page.request.get(budgetUrl)).json()).toMatchObject({document:frozen.document,canSubmitSourcing:true});
+     const fresh=await quotes.read(designer,source);
+     expect(fresh.craftApprovalState).toBe('waiting');
+     expect(fresh.confirmedVersion).toBe(priced.version);
+    }
     const [prefilled]=await Promise.all([page.waitForResponse(r=>r.url()===prepUrl&&r.request().method()==='POST'),action().click()]);
     expect(prefilled.status(),await prefilled.text()).toBe(200);
     const data=await prefilled.json() as BudgetSourcingPreparation;
@@ -1461,6 +1474,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      digitalBudget:{productionOrderId:id,budgetVersion:data.budgetVersion,orderVersion:data.orderVersion}});
     const count=async(table:'digital_budget_image_copies'|'digital_production_child_links')=>(await db.query(`SELECT count(*)::int AS count FROM ${table} WHERE production_order_id=$1`,[id])).rows[0]!.count;
     expect(await count('digital_budget_image_copies')).toBe(1);expect(await count('digital_production_child_links')).toBe(0);
+    const createUrl=h.base+'/api/sourcing/cases';
+    if(scenario==='independent-requote'){
     const snap=await execution.read(designer,source.id),sample=snap.craftHandling?.find(item=>item.state==='received');
     expect(sample).toBeDefined();
     const hold=await execution.startCraftRework(designer,source.id,{stepId:sample!.stepId,sampleFactId:sample!.sampleFactId,
@@ -1475,13 +1490,13 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect(deniedPrep.status(),await deniedPrep.text()).toBe(409);
     expect(await deniedPrep.json()).toMatchObject({error:{code:'BUDGET_QUOTE_BASIS_CONFLICT'}});
     expect(await count('digital_budget_image_copies')).toBe(1);
-    const createUrl=h.base+'/api/sourcing/cases';
     const denied=await tab.page.request.post(createUrl,{data:payload,headers:{'idempotency-key':randomUUID()}});
     expect(denied.status(),await denied.text()).toBe(409);
     expect(await denied.json()).toMatchObject({error:{code:'BUDGET_QUOTE_BASIS_CONFLICT'}});
     expect(await count('digital_production_child_links')).toBe(0);
     await execution.keepCraftPrice(designer,source.id,hold.reworkId,hold.version,randomUUID());
     await page.reload();await action().waitFor();
+    }
     const key=randomUUID(),created=await tab.page.request.post(createUrl,{data:payload,headers:{'idempotency-key':key}});
     expect(created.status(),await created.text()).toBe(201);
     const native=await created.json();
@@ -1492,5 +1507,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect((await budgets.read(merch,id)).document).toEqual(frozen.document);
    }finally{await Promise.all([tab.close(),rootTab.close()]);}
   }finally{configureTimelineAdoption(db,'legacy');}
- },180000);
+ }
+ it('B3 uses the same frozen craft basis in the original budget page, prefill and actual sourcing create',()=>exerciseB3FrozenSourcing('independent-requote'),180000);
+ it('B3 still creates one sourcing from the exact frozen approval when an unapplied standalone quote is only a draft',()=>exerciseB3FrozenSourcing('unadopted-draft'),180000);
 });

@@ -2,7 +2,7 @@ import type {Pool,PoolClient} from 'pg';
 import {compareQuotationBudget,type BudgetQuoteComparison,type QuotationConfirmation} from '@dx-rework/contracts/digital-quotation';
 import type {BudgetDocument} from '@dx-rework/contracts/digital-budget';
 import {ApplicationError} from '../platform/errors.js';
-import {approvedSecondaryCraftRows,hasPublishedSecondaryCraft,hasUnmappedSecondaryCraft,requiredCraftRows,secondaryCraftReady,type SecondaryCraftApprovalRef} from './secondary-craft-quotation.js';
+import {approvedSecondaryCraftRows,approvedSecondaryCraftRowsForFrozenSourcing,hasPublishedSecondaryCraft,hasUnmappedSecondaryCraft,requiredCraftRows,secondaryCraftReady,type SecondaryCraftApprovalRef} from './secondary-craft-quotation.js';
 import type {AssembledQuotation} from './quotation-assembly.js';
 import {confirmedIeBudgetBasis,type ConfirmedIeQuote} from './quotation-ie-budget-basis.js';
 type Database=Pick<Pool|PoolClient,'query'>;
@@ -68,12 +68,12 @@ function budgetCraftBasisReason(names:readonly string[]=[]){
 }
 /** Read the same currently applicable original decisions for preview and for
  * the real command. Only the latter requests locks under the lifecycle lock. */
-async function currentBudgetCraftBasisIssue(db:Database,quote:AssembledQuotation,stored:SecondaryCraftApprovalRef[]|null,lock:boolean):Promise<string|null>{
+async function currentBudgetCraftBasisIssue(db:Database,quote:AssembledQuotation,stored:SecondaryCraftApprovalRef[]|null,lock:boolean,frozenSourcing=false):Promise<string|null>{
  if(await hasUnmappedSecondaryCraft(db,quote))return budgetCraftBasisReason();
  const rows=requiredCraftRows(quote);
  if(!rows.length)return null;
  if(!Array.isArray(stored)||!await secondaryCraftReady(db))return budgetCraftBasisReason();
- const {required,confirmed}=await approvedSecondaryCraftRows(db,quote,lock);
+ const {required,confirmed}=await (frozenSourcing?approvedSecondaryCraftRowsForFrozenSourcing:approvedSecondaryCraftRows)(db,quote,lock);
  const isMatching=(item:SecondaryCraftApprovalRef)=>{
   const actual=confirmed.get(item.rowId);
   return actual?.revision===item.revision&&actual.decisionId===item.decisionId&&actual.actorId===item.actorId;
@@ -87,15 +87,22 @@ async function currentBudgetCraftBasisIssue(db:Database,quote:AssembledQuotation
 export async function hasCurrentBudgetCraftBasis(db:Database,quote:AssembledQuotation,stored:SecondaryCraftApprovalRef[]|null,lock:boolean){
  return !(await currentBudgetCraftBasisIssue(db,quote,stored,lock));
 }
-export async function budgetCraftBasisIssue(db:Database,orderId:string,policy:BudgetQuoteComparison['policy'],lock=false):Promise<string|null>{
+async function budgetCraftBasisIssue(db:Database,orderId:string,policy:BudgetQuoteComparison['policy'],lock=false,frozenSourcing=false):Promise<string|null>{
  if(policy==='legacy'||!await hasQuotationSchema(db))return null; // No new gate for original commercial enrollment.
  const result=(await db.query<AssembledQuotation&{approvals:SecondaryCraftApprovalRef[]|null}>(`SELECT q.*,
   to_jsonb(v)->'secondary_craft_approvals' approvals FROM digital_quotation_documents q
   LEFT JOIN digital_quotation_versions v ON v.quote_id=q.quote_id AND v.version=q.confirmed_version
   WHERE q.production_order_id=$1`,[orderId])).rows[0];
- if(result)return currentBudgetCraftBasisIssue(db,result,result.approvals,lock);
+ if(result)return currentBudgetCraftBasisIssue(db,result,result.approvals,lock,frozenSourcing);
  const source=(await db.query('SELECT source_id FROM digital_production_orders WHERE production_order_id=$1',[orderId])).rows[0];
  return await hasPublishedSecondaryCraft(db,source?.source_id??null)?budgetCraftBasisReason():null;
+}
+export function frozenBudgetSourcingCraftIssue(db:Database,orderId:string,policy:BudgetQuoteComparison['policy'],lock=false){
+ return budgetCraftBasisIssue(db,orderId,policy,lock,true);
+}
+export async function assertFrozenBudgetSourcingCraftBasis(db:Database,orderId:string,policy:BudgetQuoteComparison['policy'],lock:boolean){
+ const reason=await frozenBudgetSourcingCraftIssue(db,orderId,policy,lock);
+ if(reason)throw new ApplicationError('BUDGET_QUOTE_BASIS_CONFLICT',reason,409);
 }
 export async function budgetCraftBasisIsCurrent(db:Database,orderId:string,policy:BudgetQuoteComparison['policy'],lock=false){
  return !(await budgetCraftBasisIssue(db,orderId,policy,lock));

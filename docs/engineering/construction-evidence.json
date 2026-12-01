@@ -1,12 +1,13 @@
 {
   "version": 1,
   "base": "da21b39c6e6b8c1cd03c0706d4cab8812b7affb8",
-  "sourceFingerprint": "f97da1728a6cd353869e4d3fbaee3356d6892c7ec16cba118b1981d8645ae10f",
+  "sourceFingerprint": "53b3209f5240b661aa494994155785bfff585b83d8739fa024b951d16259aa8f",
   "rules": [
     {
       "rule": "冻结预算、外发预填和实际创建按同一个原工艺批准判断，保留已冻结事实与原外发权限。",
       "source": "已复审批准《达兴全系统办理一致性整改-三批六PR施工方案》版本1，第二批 PR04 B3。",
       "writes": [
+        "apps/api/src/production-platform/secondary-craft-quotation.ts",
         "apps/api/src/production-platform/budget-service.ts",
         "apps/api/src/production-platform/budget-sourcing-adapter.ts",
         "apps/api/src/production-platform/quotation-budget-basis.ts",
@@ -16,7 +17,7 @@
         "tests/integration/automatic-quotation-native-browser-postgres.test.ts"
       ],
       "reads": [
-        "apps/api/src/production-platform/secondary-craft-quotation.ts",
+        "apps/api/src/production-platform/quotation-service.ts",
         "apps/api/src/sourcing/sourcing-service.ts",
         "apps/api/src/tools/attachments.ts"
       ],
@@ -32,31 +33,31 @@
         "signed-shared-budget-postgres",
         "budget-copy-regressions"
       ],
-      "expectation": "本道有未闭合重报时，原预算原因一致、预填不复制图、旧预填不能创建子单；合法旧批准重新可用时，原入口只创建一笔。"
+      "expectation": "本道有未闭合重报时，原预算原因一致、预填不复制图、旧预填不能创建子单；普通未送审草稿仍使用精确冻结批准，合法既有批准恢复后也只实际创建一笔；原客户确认使用严格判定。"
     }
   ],
   "checks": [
     {
       "id": "signed-budget-to-sourcing-browser",
       "kind": "tests",
-      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/automatic-quotation-native-browser-postgres.test.ts -t \"keeps the frozen budget|R6\"",
+      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/automatic-quotation-native-browser-postgres.test.ts tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts -t \"B3 |Acceptance R6|enforces the joint R4/R6\"",
       "status": "passed",
       "exitCode": 0,
-      "passed": 2,
+      "passed": 4,
       "failed": 0,
-      "skipped": 19,
-      "testedHead": "da21b39c6e6b8c1cd03c0706d4cab8812b7affb8",
-      "sourceFingerprint": "f97da1728a6cd353869e4d3fbaee3356d6892c7ec16cba118b1981d8645ae10f",
+      "skipped": 17,
+      "testedHead": "bd85757fb5649b310b91446487a364edee9a292d",
+      "sourceFingerprint": "53b3209f5240b661aa494994155785bfff585b83d8739fa024b951d16259aa8f",
       "cwd": "/workspace/scratch/dx-consistency-04-budget-sourcing-eligibility",
       "context": "冻结候选 Chromium 和 PostgreSQL 实际预算入口，签名精确预填和创建回执，真实工艺重报及恢复。",
-      "startedAt": "2026-12-01T21:49:37.044000+00:00",
-      "endedAt": "2026-12-01T21:50:41.571271+00:00",
-      "log": "/workspace/scratch/dx-consistency-04-targeted.log",
-      "logSha256": "1e59a1f62eaf76a97e8518422da5c58c6bb5d1ad7974aefa4a782475fc69a1c8",
+      "startedAt": "2026-12-01T22:11:59.158000+00:00",
+      "endedAt": "2026-12-01T22:13:55.689874+00:00",
+      "log": "/workspace/scratch/dx-consistency-04-frozen-repair.log",
+      "logSha256": "5561028b16fdacb61cb3306771ab83aef632621ddd1c6d1b9b9e72f588663d18",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "80ade13766bbb7c41a9c4a03dfa1cfeac1fc826b945e545078e706ba17fa7c8e"
+          "sha256": "6dcbcb5aa5bd90fc6e9e597d63911e0bc657195a2ce9597fa152b0cfb954058c"
         }
       ]
     },
@@ -69,18 +70,18 @@
       "passed": 6,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "da21b39c6e6b8c1cd03c0706d4cab8812b7affb8",
-      "sourceFingerprint": "f97da1728a6cd353869e4d3fbaee3356d6892c7ec16cba118b1981d8645ae10f",
+      "testedHead": "bd85757fb5649b310b91446487a364edee9a292d",
+      "sourceFingerprint": "53b3209f5240b661aa494994155785bfff585b83d8739fa024b951d16259aa8f",
       "cwd": "/workspace/scratch/dx-consistency-04-budget-sourcing-eligibility",
       "context": "冻结候选真实 PostgreSQL，原预算发布、并发及图片复制来源／权限覆盖。",
-      "startedAt": "2026-12-01T21:51:37.997000+00:00",
-      "endedAt": "2026-12-01T21:51:44.256660+00:00",
-      "log": "/workspace/scratch/dx-consistency-04-shared.log",
-      "logSha256": "67b7c306a0d6ce067b8cad9306af83253b29e6ab3c7121fda9ccb98050b94712",
+      "startedAt": "2026-12-01T22:12:54.103000+00:00",
+      "endedAt": "2026-12-01T22:13:04.133634+00:00",
+      "log": "/workspace/scratch/dx-consistency-04-repair-shared.log",
+      "logSha256": "2d40c1a84c52325482535d2c6aff91eccabc2dd375195acd9a2c9aad36032b46",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "b0f7ed42465e0d7fc76fecf0d82081bd86bae7b2ca40426607c60c50f2ce2237"
+          "sha256": "74bfcc863462991c022ec3ccc2bd9741acb68b5ba6b322c25947c2f89c831e57"
         }
       ]
     },
@@ -93,18 +94,18 @@
       "passed": 19,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "da21b39c6e6b8c1cd03c0706d4cab8812b7affb8",
-      "sourceFingerprint": "f97da1728a6cd353869e4d3fbaee3356d6892c7ec16cba118b1981d8645ae10f",
+      "testedHead": "bd85757fb5649b310b91446487a364edee9a292d",
+      "sourceFingerprint": "53b3209f5240b661aa494994155785bfff585b83d8739fa024b951d16259aa8f",
       "cwd": "/workspace/scratch/dx-consistency-04-budget-sourcing-eligibility",
       "context": "冻结候选原图片复制安全测试，核事务更新、鉴权、提交及重试边界。",
-      "startedAt": "2026-12-01T21:51:37.997000+00:00",
-      "endedAt": "2026-12-01T21:51:40.162075+00:00",
-      "log": "/workspace/scratch/dx-consistency-04-image-safety.log",
-      "logSha256": "2e4f0d2c25e859a6810db858cc23809baa14d37c42f43b1ffe7ce3686e417081",
+      "startedAt": "2026-12-01T22:12:54.416000+00:00",
+      "endedAt": "2026-12-01T22:12:58.636744+00:00",
+      "log": "/workspace/scratch/dx-consistency-04-repair-image-safety.log",
+      "logSha256": "2439bc52c8f35b4112aa662b7897a51ad248d8786dda7a3e83c9a0e57c5d6dd7",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "e05acaebd152c2be36a4d0439bb533a1eb99bae660bd7be739a09e3aa6101aab"
+          "sha256": "e10aa11469719d526584728b47723f49d116a6b3f8cb224aa10076ad93fad8eb"
         }
       ]
     }

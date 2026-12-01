@@ -8,7 +8,7 @@ import { ApplicationError } from "../platform/errors.js";
 import type { TrustedActorContext } from "../tools/repositories.js";
 import { DigitalProductionAccessPolicy, digitalForbidden } from "./access-policy.js";
 import { linkNewDigitalChild } from "./child-link-repository.js";
-import {assertBudgetCraftBasis,readBudgetIeAdoption,readBudgetQuoteComparison} from './quotation-budget-basis.js';
+import {assertFrozenBudgetSourcingCraftBasis,readBudgetIeAdoption,readBudgetQuoteComparison} from './quotation-budget-basis.js';
 import {quotationExact} from '@dx-rework/contracts/digital-quotation';
 
 const conflict = (message: string): never => { throw new ApplicationError("BUDGET_CONFLICT", message, 409); };
@@ -29,7 +29,7 @@ export async function readBudgetSourcing(db: Pick<PoolClient, "query">, actor: T
   if(ie.required&&(!ie.basis||!document.outsourcingUnitPrice||
     quotationExact(document.outsourcingUnitPrice)!==quotationExact(ie.basis.unitPrice)))
     conflict(ie.reason??'已发布预算的外发价与采用的IE原价不一致，请按原预算版本核对');
-  if(!correctionCaseId&&ie.basis)await assertBudgetCraftBasis(db,orderId,comparison.policy,lockCraftBasis);
+  if(!correctionCaseId&&ie.basis)await assertFrozenBudgetSourcingCraftBasis(db,orderId,comparison.policy,lockCraftBasis);
   const lines = (await db.query(`SELECT l.line_id,l.position,l.formal_style_no,l.temporary_style_no,l.color,l.customer_warehouse_arrival_date::text AS customer,
     (SELECT sum(s.quantity)::integer FROM digital_production_po_sizes s WHERE s.line_id=l.line_id) AS quantity
     FROM digital_production_po_lines l WHERE l.production_order_id=$1 ORDER BY l.position`, [orderId])).rows;
