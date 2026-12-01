@@ -35,6 +35,7 @@ function SnapshotForm({value,blocked,onSwitch}:{value:DevelopmentPublishedVersio
  const measurementIds=useRef(value.document.measurements.map((_,index)=>`published-measurement-${index}`));
  const base=`sources/${value.sourceId}/development/versions/${value.documentVersion}`;
  const imageUrl=(id:string)=>urls.apiUrl(`digital-production/${base}/attachments/${id}?round=${value.roundNumber}`);
+ const downloadFile=(id:string)=>urls.apiUrl(`digital-production/${base}/attachments/${id}/download?round=${value.roundNumber}`);
  const sheet=publishedDevelopmentPrintSheet(value);
  return <section className="development-editor dx-doc-development" aria-label="开发原单精确版本">
   <DocumentToolbar title={`开发单 · ${value.designStyleNo}`} status={`只读 · 第${value.roundNumber}轮 · 资料版本 ${value.documentVersion}`}>
@@ -44,10 +45,10 @@ function SnapshotForm({value,blocked,onSwitch}:{value:DevelopmentPublishedVersio
   {print.error&&<p role="alert">{print.error}</p>}
   <div inert={blocked}>
   <DevelopmentPrint sheet={sheet} document={value.document} imageUrl={imageUrl} printRef={print.ref}/>
-  <DevelopmentDocumentFields document={value.document} readonly materialFactsReadonly busy={false} fixedCraft={Boolean(value.document.craftSteps)}
+  <DevelopmentDocumentFields document={value.document} readonly materialFactsReadonly legacyFileLabels busy={false} fixedCraft={Boolean(value.document.craftSteps)}
    edit={ignore} writing={writing} quantityInput={value.document.quantity===null?'':String(value.document.quantity)} setQuantityInput={ignore}
    sizeQuantityInputs={developmentSizeQuantityInputs(value.document)} setSizeQuantityInputs={ignore} measurementIds={measurementIds}
-   successfulUploads={successfulUploads} fileKind={fileKind} setFileKind={setFileKind} imageUrl={imageUrl}
+   successfulUploads={successfulUploads} fileKind={fileKind} setFileKind={setFileKind} imageUrl={imageUrl} downloadFile={downloadFile}
    metadataPath={id=>`${base}/attachments/${id}/metadata?round=${value.roundNumber}`} upload={noUpload} issue={noIssue}
    templateResetKey={`${value.roundNumber}:${value.documentVersion}`} attachmentPageSize={6}/>
   </div>
