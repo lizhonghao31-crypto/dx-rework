@@ -1,57 +1,151 @@
 {
   "version": 1,
-  "base": "96fdba5ca6785e44e9a9f166458e5e5e4ef90ed3",
-  "sourceFingerprint": "38b90ad0518e3abd080f7d3b11c46ac8eb1130ccf2a3f9a45a123c0f1e0ead8b",
-  "risk": "full",
+  "base": "1bf650cb7f24cd7f3885578ae168418e1bf1f02e",
+  "sourceFingerprint": "4f38fe605bebd71919b46b8ef12984f423f9516a14e5b2e428b5e49802fed322",
   "rules": [
     {
-      "rule": "版单摘要按原 A4 横向单页排版并保留原资料、图片、材料及页尾",
-      "source": "已批准模块体验02第8项 T17 与 96fdba5c 真实取证。原版单尺寸表继承模板字号与行高，去掉末尾提示上方1.1mm空隙。",
+      "rule": "同一原 A4 版面完成选图、按原图落标注和实际打印",
+      "source": "已批准 Library《开发版单款图打印标注-评审方案.md》定稿及 T17 已合紧凑基线。只加原单打印标注、原四类附件和保存稿。",
       "writes": [
+        "apps/web/src/development-print-sheet-workspace.tsx",
+        "apps/web/src/development-print-picture-layout.tsx",
+        "apps/web/src/development-print-preview.ts",
+        "apps/web/src/development-published-document.tsx",
+        "apps/web/src/digital-development-panel.tsx",
+        "apps/web/src/digital-development-print.tsx",
+        "apps/web/src/development-print-sheet-workspace.css",
         "apps/web/src/digital-development-print.css",
         "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
       "reads": [
-        "apps/web/src/development-print-preview.ts#prepareDevelopmentPrint",
-        "apps/web/src/development-print-pages.ts#paginateDevelopmentPrint",
-        "apps/web/src/digital-development-print.tsx#DevelopmentPrint",
-        "apps/web/src/development-published-document.tsx#DevelopmentPublishedDocument"
+        "apps/web/src/development-print-pages.ts",
+        "apps/api/src/production-platform/development-document-snapshot.ts"
       ],
       "oldTests": [
         "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
-      "initialization": "本地低权限全量现行结构与原角色初始化，按原按钮打印密集上衣及裤装和常规单。历史两个脱敏版面单独验证，用替代图片保持原固定尺寸。",
-      "dateAndPermission": "固定原始来源、轮次、版次及已有附件读权，复版配套客户评语继续独立打印。没有新增写入口或部署操作。",
-      "expectation": "两份旧版密集场景复现超高，修后同类密度与普通样例可出一页 A4 横向实 PDF，含原图、尺寸表、材料与末尾提示。原采用评语另开页并保留原图，历史原单不回落最新数据。",
+      "initialization": "沿原 iframe 模板和分页，不造孤立打印 API，现有密集样本用真实 Chromium 写 PDF。预览先按本单轮版本核原图。",
+      "dateAndPermission": "维持原打印角色和原附件版本检查，只发原权限内的内存图，实际打印从就绪预览触发。",
       "checks": [
-        "t17-native-pdf"
-      ]
+        "exact-original-browser"
+      ],
+      "expectation": "一到四张单页横向 A4，同纸尺寸、上传图比例、矢量箭头、原表和页脚不动，独立评语单不变；只点打印无稿号、无新增原图授权。"
+    },
+    {
+      "rule": "显式保存冻结可信纸面数据、准确原件和原岗位只读补打",
+      "source": "已批准 Library《开发版单款图打印标注-评审方案.md》定稿及 T17 已合紧凑基线。只加原单打印标注、原四类附件和保存稿。",
+      "writes": [
+        "apps/api/migrations/0326_development_print_sheets.sql",
+        "apps/api/src/platform/migration-manifest.json",
+        "apps/api/src/tools/attachments.ts",
+        "packages/contracts/package.json",
+        "packages/contracts/src/development-print-sheets.ts",
+        "apps/api/src/production-platform/development-print-sheet-routes.ts",
+        "apps/api/src/production-platform/development-print-sheet-service.ts",
+        "apps/api/src/production-platform/development-routes.ts",
+        "apps/api/src/production-platform/development-service.ts",
+        "apps/web/src/designer-order-workbench.tsx",
+        "apps/web/src/task-workbench-sample.tsx",
+        "apps/web/src/order-document-container.tsx"
+      ],
+      "reads": [
+        "apps/api/src/production-platform/task-documents.ts",
+        "apps/api/src/production-platform/development-document-snapshot.ts",
+        "apps/api/src/production-platform/access-policy.ts",
+        "apps/api/src/production-platform/whole-order-visibility.ts"
+      ],
+      "oldTests": [
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
+      ],
+      "initialization": "普通启动接入原来源和原任务单据，从真实版本生成服务端快照；生命周期事务锁和流水回执保证分号、原图保留及事务原子。",
+      "dateAndPermission": "只给当前有效作者或既有 Root 按原权保存。从原任务校验纸样、裁板或车板本单本轮，只读补打；旧附件必须是原成员且原摘要有效。",
+      "checks": [
+        "exact-original-browser"
+      ],
+      "expectation": "换当前原图和资料后旧稿仍可读旧附件、说明和面料冻结字段；旧回执可取、旧挂起请求不可重写。按真实三岗位验证只读补打，另存不会修改父稿。"
+    },
+    {
+      "rule": "四个原附件位分别最多五个，既有历史继续查看和下载",
+      "source": "已批准 Library《开发版单款图打印标注-评审方案.md》定稿及 T17 已合紧凑基线。只加原单打印标注、原四类附件和保存稿。",
+      "writes": [
+        "apps/web/src/development-amendment-panel.tsx",
+        "apps/web/src/development-document-fields.tsx",
+        "apps/web/src/digital-development-create-form.tsx",
+        "apps/web/src/digital-development.css",
+        "apps/api/src/production-platform/development-amendment-service.ts",
+        "apps/api/src/production-platform/development-document-format.ts",
+        "packages/contracts/src/digital-development.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/unit/development-creation-garment.test.ts"
+      ],
+      "reads": [
+        "apps/api/src/production-platform/development-routes.ts",
+        "apps/web/src/development-craft-requirements.tsx"
+      ],
+      "oldTests": [
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/unit/development-creation-garment.test.ts",
+        "tests/integration/fixed-timeline-native-browser-postgres.test.ts",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts"
+      ],
+      "initialization": "前后台按同四分类和当前版共同规则。历史超限只保留已绑定的精确原件，工序引用沿自身入口，不新增或复制附件。",
+      "dateAndPermission": "保留签名设计师的原层级权限、服务端版本并发、链接和原图授权。前端名额过滤发生在上传请求之前。",
+      "checks": [
+        "exact-original-browser",
+        "exact-contracts"
+      ],
+      "expectation": "原页依次选四区各五，第六张不写。原四区查看/键盘退出和下载返回准确字节；编号建单、原工艺和预下单业务回归保留。"
     }
   ],
   "checks": [
     {
-      "id": "t17-native-pdf",
+      "id": "exact-original-browser",
       "kind": "tests",
-      "command": "vitest run --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t 'prints a complete single landscape A4 board|prints only the adopted original opinion|reads an exact original development revision' --maxWorkers=1 --reporter=verbose --reporter=json",
+      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 四个真实浏览器原入口文件与已登记影响用例 --reporter=verbose --reporter=json",
       "status": "passed",
       "exitCode": 0,
-      "passed": 5,
+      "passed": 12,
       "failed": 0,
-      "skipped": 34,
-      "testedHead": "96fdba5ca6785e44e9a9f166458e5e5e4ef90ed3",
-      "sourceFingerprint": "38b90ad0518e3abd080f7d3b11c46ac8eb1130ccf2a3f9a45a123c0f1e0ead8b",
-      "context": "Local candidate files above release HEAD, Chromium 141.0.7390.37, Node 22.22.2, owned Acceptance-clock PostgreSQL fixture, one worker. Local evidence dx-t17-a4-evidence/final.log, results.json and development-read/*.pdf. The real signed browser original button prepared the print iframe and Chromium rendered its paper into PDF.",
-      "startedAt": "2026-12-01T14:58:05Z",
-      "endedAt": "2026-12-01T14:58:57Z",
-      "logSha256": "908f59d06143509e23275d2363f335d7c0d96310013d064809c075cf554e715e",
+      "skipped": 75,
+      "testedHead": "13def571bb65c29df0925abafe62d2dbb9ee1af3",
+      "sourceFingerprint": "4f38fe605bebd71919b46b8ef12984f423f9516a14e5b2e428b5e49802fed322",
+      "cwd": "/workspace/scratch/dx-print-annotations",
+      "context": "冻结真实发布基线候选，原 signed App、本地真实 Chromium 141.0.7390.37 与既有隔离 PostgreSQL；契约单测用原 Vitest。",
+      "startedAt": "2026-12-01T15:46:22Z",
+      "endedAt": "2026-12-01T15:50:10Z",
+      "log": "/workspace/scratch/dx-print-annotations-evidence/exact-browser.log",
+      "logSha256": "975f9444baa7a7da32a82675266d2ea18c7bfccfbef6ab6c184c703c1d1c8adc",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ee33215907c618756cb61c4191d6c2246c4b07555949e5e3017e111f20d4bd3c"
+          "sha256": "9da6403a367321e0f2d13911eaa70e9939410756450de31c395bc78f2653174a"
         }
-      ],
-      "log": "/workspace/scratch/dx-t17-a4-evidence/final.log",
-      "cwd": "/workspace/scratch/dx-t17-a4"
+      ]
+    },
+    {
+      "id": "exact-contracts",
+      "kind": "tests",
+      "command": "vitest run tests/unit/development-creation-garment.test.ts tests/unit/full-gate-risk-map.test.ts --maxWorkers=1 --reporter=verbose --reporter=json",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 152,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "13def571bb65c29df0925abafe62d2dbb9ee1af3",
+      "sourceFingerprint": "4f38fe605bebd71919b46b8ef12984f423f9516a14e5b2e428b5e49802fed322",
+      "cwd": "/workspace/scratch/dx-print-annotations",
+      "context": "冻结真实发布基线候选，原 signed App、本地真实 Chromium 141.0.7390.37 与既有隔离 PostgreSQL；契约单测用原 Vitest。",
+      "startedAt": "2026-12-01T15:50:10Z",
+      "endedAt": "2026-12-01T15:50:12Z",
+      "log": "/workspace/scratch/dx-print-annotations-evidence/exact-unit.log",
+      "logSha256": "3e03536f87c7719d448001f97ce81e918016f524eb64252f9ec0a453c4825fdc",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "8aa2517416c375d598ce42aa811a9e2e58ea7930c08f811e293657fce4abfeb1"
+        }
+      ]
     }
   ]
 }
