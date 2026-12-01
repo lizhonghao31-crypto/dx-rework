@@ -111,11 +111,18 @@ export type WarehouseReceiptReconciliationProjection={
  nativeNeedsReview:boolean;activeBatches:ReconciledWarehouseBatch[];firstArrival:ReconciledWarehouseBatch|null;
  procurementRemaining:string|null;eligibleForInspection:boolean;
 };
-export type WarehouseReceiptContinuation={resource:PreparationResource;key:string;input:PreparationMaterialRecord;remainingRows:number[]};
+export type WarehouseReceiptContinuation={resource:PreparationResource;key:string;rowIndex:number;quantityCount:number;
+ row:PreparationMaterialRecord['quantities'][number]|null;
+ occurredAt:PreparationMaterialRecord['occurredAt'];note:string;evidenceIds:string[]};
+export const WarehouseReceiptContinuationQuerySchema=z.object({
+ materialId:z.uuid(),scopeRef:z.string().trim().min(1).max(150),lineId:z.union([z.uuid(),z.literal('shared')]),
+ cursor:z.string().regex(/^[A-Za-z0-9_-]+$/).max(1200).optional(),
+}).strict();
+export type WarehouseReceiptContinuationQuery=z.infer<typeof WarehouseReceiptContinuationQuerySchema>;
+export type WarehouseReceiptContinuationPage={items:WarehouseReceiptContinuation[];nextCursor:string|null};
 export type WarehouseReceiptMode={generation:number;mode:'active'|'safe_read'};
 export type WarehouseReceiptWorkItem={
  cutover?:WarehouseReceiptMode;
- pendingReceipts?:WarehouseReceiptContinuation[];
  kind:WarehouseReceiptBatch['kind'];materialId:string;name:string;scopeRef:string;lineId:string|null;supplier:string|null;
  basis:{resource:PreparationResource;kind:WarehouseReceiptBatch['kind'];scopeRef:string;materialId:string;lineId:string|null;adoptedRef:string;supplierId:string|null;unit:string};
  purchase:{invested:WarehouseQuantity;investedAt:string;original:WarehouseReceiptRef;handover:WarehouseReceiptRef};

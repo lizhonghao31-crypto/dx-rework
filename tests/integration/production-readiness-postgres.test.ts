@@ -1,6 +1,6 @@
 import {originalMaterialIssueHistory} from '../../apps/api/src/production-platform/warehouse-material-issue.js';
 import type {BulkPreparationSheet} from '@dx-rework/contracts/bulk-preparation';
-import type {WarehouseReceiptWorkItem} from '@dx-rework/contracts/production-readiness';
+import type {WarehouseReceiptContinuationPage,WarehouseReceiptWorkItem} from '@dx-rework/contracts/production-readiness';
 import {warehouseReceiptCutover} from '../../apps/api/src/production-platform/warehouse-receipt-cutover-service.js';
 import {readWarehouseReceiptReconciliations} from '../../apps/api/src/production-platform/warehouse-receipt-reconciliation-repository.js';
 import {numberedDevelopmentSheetFixture} from '../helpers/numbered-development-document-fixture.js';
@@ -1988,6 +1988,10 @@ async function originalWarehouseReadiness(db:Pool){
    WHERE production_order_id=$1 AND kind='draft' ORDER BY epoch`,[orderId])).rows;
   const sheet=()=>get<BulkPreparationSheet>(bp);
   const work=async()=> (await get<WarehouseReceiptWorkItem[]>(rd+'/warehouse-receipt-work'))[0]!;
+  const pending=async()=>{
+   const item=await work(),query=new URLSearchParams({materialId:item.materialId,lineId:item.lineId??'shared',scopeRef:item.scopeRef});
+   return (await get<WarehouseReceiptContinuationPage>(rd+'/warehouse-receipt-work?'+query)).items;
+  };
   const take=async(quantity:string,occurredAt:string,extra:object={},key=randomUUID())=>{
    const item=await work(),basis=item.basis;
    return post(rd+'/warehouse-receipts',{kind:'fabric_receipt',scopeRef:item.scopeRef,materialId,lineId:item.lineId,
@@ -2060,9 +2064,10 @@ async function originalWarehouseReadiness(db:Pool){
     const oldRequest={kind:'fabric_receipt',scopeRef:'whole',expectedVersion:0,state:'partial',occurredAt:second,note:'TEST pending, not real receipt',
      quantities:[],evidenceIds:[],sourceDocumentVersion:null,recipientId:null};
     const oldKey=randomUUID();
-    const pending=await post(rd+'/materials',oldRequest,'warehouse',oldKey);
-    expect(pending.statusCode).toBe(409);expect(pending.body).toContain('未登记');
-    expect((await work()).pendingReceipts).toMatchObject([{key:oldKey,input:{note:oldRequest.note}}]);
+    const originalPending=await post(rd+'/materials',oldRequest,'warehouse',oldKey);
+    expect(originalPending.statusCode).toBe(409);expect(originalPending.body).toContain('未登记');
+    expect(await pending()).toMatchObject([{key:oldKey,rowIndex:0,row:null,note:oldRequest.note}]);
+    expect(await work()).not.toHaveProperty('pendingReceipts');
     expect((await work()).received).toEqual({quantity:'93.6',unit:'米'});
     expect((await transition('safe-read')).mode).toBe('safe_read');
     expect(await work()).toMatchObject({cutover:{mode:'safe_read'},received:{quantity:'93.6'}});
@@ -2079,7 +2084,7 @@ async function originalWarehouseReadiness(db:Pool){
     expect((await work()).received).toEqual({quantity:'94.6',unit:'米'});
     const recovered=await post(rd+'/materials',oldRequest,'warehouse',oldKey);
     expect(recovered.statusCode,recovered.body).toBe(200);
-    expect((await work()).pendingReceipts).toEqual([]);
+    expect(await pending()).toEqual([]);
     const copied=await take('1',second,{receiptEvidenceLine:proof,evidenceIds:[attachmentId]});
     expect(copied.statusCode).toBe(409);
     expect((await work()).received).toEqual({quantity:'94.6',unit:'米'});
@@ -2110,7 +2115,7 @@ async function originalWarehouseReadiness(db:Pool){
     ]};
     const multipartKey=randomUUID(),continuedLine={resource,key:multipartKey};
     const oldSubmit=()=>post(rd+'/materials',multipart,'warehouse',multipartKey);
-    const postedRows=async()=> (await work()).pendingReceipts?.find(row=>row.key===multipartKey)?.remainingRows;
+    const postedRows=async()=>{const rows=(await pending()).filter(row=>row.key===multipartKey);return rows.length?rows.map(row=>row.rowIndex):undefined;};
     const doLine=(quantity:string,rowIndex:number|undefined,evidenceLine:string,key=randomUUID(),expectedReceiptVersion?:number)=>take(quantity,second,{
      ...(expectedReceiptVersion===undefined?{}:{expectedReceiptVersion}),
      continuesReceipt:{...continuedLine,...(rowIndex===undefined?{}:{rowIndex})},
@@ -2135,6 +2140,73 @@ async function originalWarehouseReadiness(db:Pool){
     expect((await work()).received).toEqual({quantity:'105.6',unit:'米'});
    });
   }finally{await app.close();}
+ });
+ it('D1 reads the same source continuation after formal adoption and keeps tied-time pages stable',async()=>{
+  const h=await businessAnchorFixture(url!);
+  const key=randomUUID(),sha='f'.repeat(40);
+  let original:PreparationResource|undefined;
+  try{
+   const active=async(resource:PreparationResource)=>{
+    const prior=await warehouseReceiptCutover(h.db,'status',sha,'test-operator',{resource});
+    return warehouseReceiptCutover(h.db,'activate',sha,'test-operator',{resource,sourceId:prior.sourceId,
+     expectedGeneration:prior.generation,requestId:randomUUID(),reason:'TEST D1 original and adopted warehouse scope',
+     scopes:prior.scopes.map(({key:scopeKey,investment,basisRevision})=>({key:scopeKey,investment,basisRevision}))});
+   };
+   const fixture=await warehouseOriginalIssueFixture(h,{fabricPurchase:true,beforeFormalization:async({source,preparation,warehouse,item,now})=>{
+    original=source;
+    await active(source);
+    const submit=await preparation.record(warehouse,source,{kind:'fabric_receipt',scopeRef:item.scopeRef,expectedVersion:0,
+     state:'partial',occurredAt:now,quantities:[],note:'TEST D1 original source with no quantity row',sourceDocumentVersion:null,recipientId:null,evidenceIds:[]},key);
+    expect(submit.warehouseReceiptPending).toEqual({resource:source,key});
+    expect(await preparation.warehouseReceiptContinuationPage(warehouse,source,{materialId:item.materialId,lineId:'shared',scopeRef:item.scopeRef}))
+     .toMatchObject({items:[{resource:source,key,rowIndex:0,row:null}],nextCursor:null});
+   }});
+   expect(original?.kind).toBe('source');
+   const {warehouse,preparation,resource,scene,now}=fixture;
+   await h.runtime.run(scene,h.root,async()=>{
+    const before=await warehouseReceiptCutover(h.db,'status',sha,'test-operator',{resource});
+    if(before.mode!=='active')await active(resource);
+    const material=(await preparation.warehouseReceiptWork(warehouse,resource)).find(row=>row.kind==='fabric_receipt')!;
+    const selection={materialId:material.materialId,lineId:material.lineId??'shared',scopeRef:material.scopeRef};
+    const initial=await preparation.warehouseReceiptContinuationPage(warehouse,resource,selection);
+    expect(initial).toMatchObject({items:[{resource:original,key,rowIndex:0,row:null}],nextCursor:null});
+    // Read-order counterexample from the same actor's legacy commands; no stock is written.
+    // A precise committed timestamp tie includes microseconds, not only a JS millisecond.
+    const {stamp,newer}=(await h.db.query<{stamp:string;newer:string}>(`SELECT
+     to_char((created_at+interval '1 microsecond') AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS stamp,
+     to_char((created_at+interval '2 microseconds') AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS newer
+     FROM digital_production_commands WHERE actor_id=$1 AND key=$2 AND command=$3`,
+     [warehouse.actorId,key,`preparation:source:${original!.id}:fabric-receipt-pending`])).rows[0]!;
+    const command=`preparation:order:${resource.id}:fabric-receipt-pending`;
+    const input={kind:'fabric_receipt',state:'partial',scopeRef:material.scopeRef,occurredAt:now,
+     quantities:[{materialId:material.materialId,lineId:material.lineId,name:material.name,quantity:1,unit:material.basis.unit}],note:'TEST pending tied-time row',evidenceIds:[]};
+    const tiedKeys=Array.from({length:26},(_,i)=>'TEST-tied-row-'+String(i).padStart(2,'0')+'-'+key);
+    for(const k of tiedKeys)await h.db.query('INSERT INTO digital_production_commands(actor_id,command,key,payload_hash,response,created_at) VALUES($1,$2,$3,$4,$5,$6)',
+     [warehouse.actorId,command,k,'TEST-D1-tied-time',JSON.stringify({resource,input}),stamp]);
+    const first=await preparation.warehouseReceiptContinuationPage(warehouse,resource,selection);
+    expect(first.items.map(row=>row.key)).toEqual(tiedKeys.slice(0,25));
+    expect(first.nextCursor).toBeTruthy();
+    // A newer entry must not shift the existing cursor's page window.
+    await h.db.query('INSERT INTO digital_production_commands(actor_id,command,key,payload_hash,response,created_at) VALUES($1,$2,$3,$4,$5,$6)',
+     [warehouse.actorId,command,'TEST-newer-outside-current-cursor-'+key,'TEST-D1-next-time',JSON.stringify({resource,input}),newer]);
+    const next=await preparation.warehouseReceiptContinuationPage(warehouse,resource,{...selection,cursor:first.nextCursor!});
+    expect(next.items.map(row=>row.key)).toEqual([tiedKeys[25],key]);
+    expect(next.items[1]).toMatchObject({resource:original,rowIndex:0,row:null});
+    expect(next.nextCursor).toBeNull();
+    const attachmentId=await h.image(warehouse),replayKey=randomUUID();
+    const data={kind:'fabric_receipt' as const,scopeRef:material.scopeRef,materialId:material.materialId,lineId:material.lineId,
+     unit:material.basis.unit,supplierId:material.basis.supplierId,investment:material.purchase.original,
+     materialFingerprint:material.basis.adoptedRef,expectedReceiptVersion:material.receiptVersion,
+     quantity:'1',occurredAt:now,note:'TEST actual source resumed through adopted formal receipt',evidenceIds:[attachmentId],
+     receiptEvidenceLine:{attachmentId,documentNumber:'TEST-D1-SOURCE',line:'1'},continuesReceipt:{resource:original!,key,rowIndex:0}};
+    const accepted=await preparation.recordWarehouseReceiptBatch(warehouse,resource,data,replayKey);
+    expect(await preparation.recordWarehouseReceiptBatch(warehouse,resource,data,replayKey)).toEqual(accepted);
+    const after=await preparation.warehouseReceiptContinuationPage(warehouse,resource,{...selection,cursor:first.nextCursor!});
+    expect(after.items.map(row=>row.key)).toEqual([tiedKeys[25]]);
+    expect((await preparation.warehouseReceiptWork(warehouse,resource)).find(row=>row.materialId===material.materialId)).toMatchObject({
+     received:{quantity:'501'},receiptVersion:material.receiptVersion+1});
+   });
+  }finally{await h.dispose();}
  });
  it('WH-02 dispatches a PO-specific receipt referenced by an older inspection without field lineId',async()=>{
   const own=await businessAnchorFixture(url!),app=Fastify();

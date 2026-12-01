@@ -1,4 +1,5 @@
-import type {PreparationMaterialRecord,PreparationResource,WarehouseReceiptContinuation} from '@dx-rework/contracts/production-readiness';
+import {createHash} from 'node:crypto';
+import type {PreparationMaterialRecord,PreparationResource,WarehouseReceiptContinuationPage,WarehouseReceiptWorkItem} from '@dx-rework/contracts/production-readiness';
 import type {PreparationDB} from './preparation-material-repository.js';
 import {ApplicationError} from '../platform/errors.js';
 
@@ -20,16 +21,52 @@ export async function preserveLegacyWarehouseReceipt(db:PreparationDB,actorId:st
  return {resource,key};
 }
 
-export async function pendingLegacyWarehouseReceipts(db:PreparationDB,actorId:string,resources:PreparationResource[]):Promise<WarehouseReceiptContinuation[]>{
- return (await db.query<{key:string;response:PendingRow['response'];posted:number[]}>(`SELECT p.key,p.response,
-  ARRAY(SELECT (r.response->>'rowIndex')::int FROM digital_production_commands r WHERE r.actor_id=p.actor_id AND r.key=p.key
-   AND r.command LIKE replace(p.command,':fabric-receipt-pending',':fabric-receipt-resumed-row:')||'%') AS posted
+const continuationPageSize=25;
+type Cursor={scope:string;at:string;command:string;key:string;rowIndex:number};
+const invalidCursor=():never=>{throw new ApplicationError('VALIDATION_ERROR','原收布续办页已变化，请回到第一页重读。',400);};
+function readCursor(value:string|undefined,scope:string,commands:readonly string[]):Cursor|null{
+ if(!value)return null;
+ try{
+  const result=JSON.parse(Buffer.from(value,'base64url').toString()) as Cursor;
+  if(result?.scope!==scope||typeof result.at!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(result.at)||
+     !Number.isFinite(Date.parse(result.at))||!commands.includes(result.command)||typeof result.key!=='string'||!result.key||result.key.length>128||
+     !Number.isInteger(result.rowIndex)||result.rowIndex<0||result.rowIndex>=400)return invalidCursor();
+  return result;
+ }catch{return invalidCursor();}
+}
+/** One row is one original quantity. Filter by the authorized material before
+ * pagination; ordinality and the unchanged command identity remain the write key. */
+export async function pendingLegacyWarehouseReceiptPage(db:PreparationDB,actorId:string,resources:PreparationResource[],
+ item:Pick<WarehouseReceiptWorkItem,'materialId'|'lineId'|'scopeRef'|'basis'>,cursor?:string):Promise<WarehouseReceiptContinuationPage>{
+ const commands=resources.map(pendingName);
+ const scope=createHash('sha256').update(JSON.stringify([actorId,commands,item.materialId,item.lineId,item.scopeRef,item.basis.unit])).digest('hex');
+ const after=readCursor(cursor,scope,commands);
+ const {rows}=await db.query<{key:string;command:string;at:string;response:PendingRow['response'];row_index:number}>(`WITH matching AS (
+  SELECT p.key,p.command,p.created_at,p.response,(q.ordinality-1)::int AS row_index
   FROM digital_production_commands p
-  WHERE p.actor_id=$1 AND p.command=ANY($2::text[]) AND NOT EXISTS(
-   SELECT 1 FROM digital_production_commands done WHERE done.actor_id=p.actor_id AND done.key=p.key
+  CROSS JOIN LATERAL jsonb_array_elements(CASE
+   WHEN jsonb_typeof(p.response->'input'->'quantities')='array' THEN
+    CASE WHEN jsonb_array_length(p.response->'input'->'quantities')=0 THEN '[null]'::jsonb ELSE p.response->'input'->'quantities' END
+   WHEN COALESCE(jsonb_typeof(p.response->'input'->'quantities'),'null')='null' THEN '[null]'::jsonb ELSE '[]'::jsonb END) WITH ORDINALITY q(value,ordinality)
+  WHERE p.actor_id=$1 AND p.command=ANY($2::text[])
+   AND p.response->'input'->>'kind'='fabric_receipt' AND p.response->'input'->>'state' IN ('ready','partial')
+   AND p.response->'input'->>'scopeRef'=$3
+   AND (q.value='null'::jsonb OR (q.value->>'unit'=$4
+    AND (q.value->>'materialId' IS NULL OR q.value->>'materialId'=$5)
+    AND (q.value->>'lineId' IS NULL OR q.value->>'lineId'=$6)))
+   AND NOT EXISTS(SELECT 1 FROM digital_production_commands done WHERE done.actor_id=p.actor_id AND done.key=p.key
     AND done.command=replace(p.command,':fabric-receipt-pending',':record'))
-  ORDER BY p.created_at DESC,p.key LIMIT 25`,[actorId,resources.map(pendingName)])).rows
-  .map(row=>({...row.response,key:row.key,remainingRows:remaining(row.response.input,row.posted)}));
+   AND NOT EXISTS(SELECT 1 FROM digital_production_commands posted WHERE posted.actor_id=p.actor_id AND posted.key=p.key
+    AND posted.command=replace(p.command,':fabric-receipt-pending',':fabric-receipt-resumed-row:')||(q.ordinality-1)::text)
+ ) SELECT key,command,response,row_index,to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS at
+ FROM matching WHERE $7::timestamptz IS NULL OR created_at<$7 OR (created_at=$7 AND (command,key,row_index)>($8::text,$9::text,$10::int))
+ ORDER BY created_at DESC,command,key,row_index LIMIT $11`,[actorId,commands,item.scopeRef,item.basis.unit,item.materialId,item.lineId,
+  after?.at??null,after?.command??null,after?.key??null,after?.rowIndex??null,continuationPageSize+1]);
+ const visible=rows.slice(0,continuationPageSize),last=visible.at(-1);
+ return {items:visible.map(({response,key,row_index:rowIndex})=>({resource:response.resource,key,rowIndex,
+  row:response.input.quantities?.[rowIndex]??null,quantityCount:response.input.quantities?.length??0,
+  occurredAt:response.input.occurredAt,note:response.input.note,evidenceIds:response.input.evidenceIds??[]})),
+  nextCursor:last&&rows.length>continuationPageSize?Buffer.from(JSON.stringify({scope,at:last.at,command:last.command,key:last.key,rowIndex:last.row_index} satisfies Cursor)).toString('base64url'):null};
 }
 
 export async function pendingWarehouseReceiptOrigin(db:PreparationDB,actorId:string,resource:PreparationResource,key:string){
@@ -42,8 +79,8 @@ export async function pendingWarehouseReceiptOrigin(db:PreparationDB,actorId:str
  const posted=(await db.query<{row_index:number}>(
   `SELECT (response->>'rowIndex')::int AS row_index FROM digital_production_commands
     WHERE actor_id=$1 AND key=$2 AND command LIKE $3`,[actorId,key,resumedPrefix(resource)+'%'])).rows;
- return {resource,key,hash:origin.payload_hash,original:origin.response.input,
-  remainingRows:remaining(origin.response.input,posted.map(row=>row.row_index))};
+ const original={...origin.response.input,quantities:origin.response.input.quantities??[]};
+ return {resource,key,hash:origin.payload_hash,original,remainingRows:remaining(original,posted.map(row=>row.row_index))};
 }
 
 export async function recordWarehouseContinuationRow(db:PreparationDB,actorId:string,origin:{

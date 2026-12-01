@@ -2,7 +2,7 @@ import {wholeSourceActive} from './whole-order-visibility.js';
 import {readWarehouseFabricReceiptBasis} from './warehouse-fabric-report-lots.js';
 import {readWarehouseCutover,warehouseCutoverPaused,warehouseCutoverResources,warehouseCutoverScopeKey,warehouseCutoverScopesCurrent} from './warehouse-receipt-cutover-repository.js';
 import {originalReceiptCommand,pendingWarehouseReceiptOrigin,preserveLegacyWarehouseReceipt,recordWarehouseContinuationRow} from './warehouse-receipt-continuation.js';
-import {WarehouseReceiptAttestationSchema,WarehouseReceiptReconciliationSchema,WarehouseReceiptBatchSchema,type WarehouseReceiptBatchEvidence,type WarehouseReceiptPageQuery} from '@dx-rework/contracts/production-readiness';
+import {WarehouseReceiptAttestationSchema,WarehouseReceiptReconciliationSchema,WarehouseReceiptBatchSchema,type WarehouseReceiptBatchEvidence,type WarehouseReceiptPageQuery,type WarehouseReceiptContinuationQuery} from '@dx-rework/contracts/production-readiness';
 import {appendWarehouseReceiptReconciliation,readWarehouseReceiptReconciliations,reconciliationResourceKey,warehouseReceiptReconciliationAvailable} from './warehouse-receipt-reconciliation-repository.js';
 import {createWarehouseOperatorAttestation,findWarehouseReceiptReconciliationItem,originalWarehouseReconciliationPair,
  sameReceiptRef,verifyWarehouseReconciliationProof} from './warehouse-receipt-reconciliation-command.js';
@@ -364,6 +364,9 @@ export class ProductionReadinessService{
  }
  warehouseReceiptWork(actor:TrustedActorContext,resource:PreparationResource,reconciliation=false){
   return readWarehouseReceiptWork(this.database,actor,resource,db=>this.read(actor,resource,db),reconciliation);
+ }
+ warehouseReceiptContinuationPage(actor:TrustedActorContext,resource:PreparationResource,input:WarehouseReceiptContinuationQuery){
+  return readWarehouseReceiptWork(this.database,actor,resource,db=>this.read(actor,resource,db),false,input);
  }
  /** Shares the original lifecycle lock, role and idempotency boundary, but
   * a WH-01 link cannot bridge facts, refresh SLA, or register a receipt. */

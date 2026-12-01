@@ -2772,3 +2772,116 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
   }finally{await h.writeEvidence();await h.dispose();}
  });
 });
+
+(url?describe:describe.skip)('D1 original pending cloth receipt with filtered lines',()=>{
+ it('finds the 26th matching receipt after newer wrong material and PO envelopes, then posts the original third line once',async()=>{
+  const h=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-warehouse-d1-native-')),
+   {fullApp:true,workbenchNumberedCreation:true,orderTimeFlow:true,orderTimeModel:true});
+  const when='2026-11-26T17:05:01.000Z';
+  try{
+   await prepareRewashSettings(h.f);
+   const {warehouse,merchandiser:merch,'sample-designer':designer}=h.f.people;
+   const root=h.f.root,scene=await h.f.scene(when),materialId=randomUUID(),otherMaterialId=randomUUID();
+   const style='TEST-D1-'+randomUUID(),po=style+'-PO-A',otherPo=style+'-PO-B';
+   const originalName='TEST D1 原选中面料',otherName='TEST D1 其他面料';
+   const requests=h.orderTimeRequests!,readiness=new ProductionReadinessService(h.db),instructions=new ProductionInstructionService(h.db,true);
+   const operation={kind:'direct_order' as const,route:{craftSteps:[],preshrink:false},input:DigitalOrderCreateSchema.parse({
+    customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:beijingCalendarDate(new Date(when)),
+    salesYear:2027,salesSeries:'P03',requiresColorMatching:false,primaryMerchandiserId:merch!.actorId,
+    lines:[po,otherPo].map((formalPoNo,index)=>({formalPoNo,color:index?'白':'黑',customerWarehouseArrivalDate:'2027-06-21',sizes:[{size:'M',quantity:12}]})),
+   })};
+   const submitted=await h.f.runtime.run(scene,designer!,async()=>{
+    const check=await requests.check(designer!,operation);
+    return requests.submit(designer!,{operation,fingerprint:check.fingerprint,reason:'TEST approved original D1 formal order'},randomUUID());
+   });
+   const orderId=await h.f.runtime.run(scene,root,async()=>{
+    const request=await requests.read(root,submitted.requestId);
+    const accepted=await requests.apply(root,request.requestId,{expectedVersion:request.version,fingerprint:request.check.fingerprint,acceptLate:true,overrides:{}},randomUUID());
+    expect(accepted.state).toBe('applied');return accepted.result!.orderId!;
+   });
+   const targetKey=randomUUID(),resource={kind:'order' as const,id:orderId};
+   const material=(id:string,name:string)=>({id,name,part:'本身',colors:{},remarks:''});
+   const {attachmentId,targetNote,initialReceiptVersions,scope}=await h.f.runtime.run(scene,root,async()=>{
+    const initial=await instructions.read(merch!,orderId);
+    const saved=await instructions.save(merch!,orderId,{expectedVersion:initial.version,orderVersion:initial.currentOrderVersion,
+     document:{...initialInstruction(),secondaryCraft:'无',preshrink:'无需预缩',fabrics:[material(materialId,originalName),material(otherMaterialId,otherName)]}},randomUUID());
+    const common={scopeRef:'whole',expectedVersion:0,state:'ready' as const,occurredAt:when,sourceDocumentVersion:null,recipientId:null,evidenceIds:[]};
+    const handover=await readiness.record(root,resource,{...common,kind:'design_handover',orderInstructionVersion:saved.version,
+     recipientId:merch!.actorId,quantities:[],note:'TEST D1 original design handover'},randomUUID());
+    const lineId=handover.lines.find(line=>line.color==='黑')!.lineId;
+    const otherLine=handover.lines.find(line=>line.color==='白')!.lineId;
+    const row=(mid:string,line:string,name:string,quantity:number)=>({materialId:mid,lineId:line,name,quantity,unit:'米' as const});
+    const original=(n:number)=>row(materialId,lineId,originalName,n);
+    const wrongMaterial=row(otherMaterialId,lineId,otherName,1),wrongPo=row(materialId,otherLine,originalName,1);
+    await readiness.record(merch!,resource,{...common,kind:'material_investment',note:'TEST D1 three actual purchase items',
+     quantities:[original(104),{...wrongMaterial,quantity:104},{...wrongPo,quantity:104}]},randomUUID());
+    await readiness.assign(root,resource,{expectedVersion:0,warehouseWorkerId:warehouse!.actorId,colorConfirmationWorkerId:null,
+     colorConfirmationRole:null,reason:'TEST original assigned warehouse identity to resume D1'},randomUUID());
+    const sha='a'.repeat(40),prior=await warehouseReceiptCutover(h.db,'status',sha,'test-operator',{resource});
+    await warehouseReceiptCutover(h.db,'activate',sha,'test-operator',{resource,sourceId:prior.sourceId,expectedGeneration:prior.generation,
+     requestId:randomUUID(),reason:'TEST D1 active original physical receipt scope',scopes:prior.scopes.map(({key,investment,basisRevision})=>({key,investment,basisRevision}))});
+    const scope=(await readiness.warehouseReceiptWork(warehouse!,resource)).find(item=>item.materialId===materialId&&item.lineId===lineId)!;
+    expect(scope.scopeRef).toBe('whole');
+    const attachmentId=await h.f.image(warehouse!),targetNote='TEST-D1-oldest-exact-envelope';
+    const old=async(quantities:ReturnType<typeof row>[],note:string,legacyKey:string,scopeRef='whole',owner=warehouse!)=>{
+     const accepted=await readiness.record(owner,resource,{...common,kind:'fabric_receipt',state:'partial',scopeRef,
+      quantities,note,evidenceIds:[attachmentId]},legacyKey);
+     expect(accepted.warehouseReceiptPending).toEqual({resource,key:legacyKey});
+    };
+    await old([wrongMaterial,{...original(2),name:'TEST 原凭证起初的第二行'},original(3)],targetNote,targetKey);
+    await readiness.recordWarehouseReceiptBatch(warehouse!,resource,{kind:'fabric_receipt',scopeRef:scope.scopeRef,
+     materialId,lineId,supplierId:scope.basis.supplierId,unit:'米',investment:scope.purchase.original,materialFingerprint:scope.basis.adoptedRef,
+     expectedReceiptVersion:scope.receiptVersion,continuesReceipt:{resource,key:targetKey,rowIndex:1},
+     receiptEvidenceLine:{attachmentId,documentNumber:'TEST-D1-ORIGINAL',line:'2'},
+     quantity:'2',occurredAt:when,note:'TEST D1 original second quantity was posted',evidenceIds:[attachmentId]},randomUUID());
+    expect((await readiness.warehouseReceiptWork(warehouse!,resource)).find(item=>item.materialId===materialId&&item.lineId===lineId))
+     .toMatchObject({receiptVersion:scope.receiptVersion+1,received:{quantity:'2',unit:'米'}});
+    for(let i=1;i<=25;i++)await old([original(1)],`TEST-D1-matching-${i}`,randomUUID());
+    for(let i=1;i<=9;i++)await old(i<=3?[wrongMaterial]:i<=6?[wrongPo]:[original(1)],`TEST-D1-outside-${i}`,randomUUID(),i>6?'fixture-other-supplied-scope':'whole');
+    await old([original(1)],'TEST-D1-other-actor',randomUUID(),'whole',root);
+    const initialReceiptVersions=(await h.db.query("SELECT count(*)::int AS n FROM digital_preparation_material_versions WHERE resource_id=$1 AND kind='fabric_receipt'",[orderId])).rows[0]!.n;
+    return {attachmentId,targetNote,initialReceiptVersions,scope};
+   });
+   h.setCollectionScene(scene);
+   const tab=await h.open(warehouse!.actorId,1165,{},'/ui/digital-production?workspace=warehouse');
+   try{
+    const page=tab.page,queue=page.getByRole('region',{name:'待收料',exact:true});
+    await queue.getByRole('textbox',{name:'搜索订单ID、PO 或物料'}).fill(po);
+    const [found]=await Promise.all([page.waitForResponse(response=>response.url().includes('/warehouse/receipts?')&&response.url().includes(po)),
+     queue.getByRole('button',{name:'搜索',exact:true}).click()]);
+    expect(found.status(),await found.text()).toBe(200);
+    await queue.getByRole('row').filter({hasText:originalName}).getByRole('link',{name:'实际收料',exact:true}).click();
+    const work=page.getByRole('region',{name:'仓库实际收料',exact:true}),pending=work.getByRole('region',{name:'原未过账收布',exact:true});
+    const single=pending.getByRole('button',{name:'继续这笔原提交',exact:true});
+    await single.first().waitFor();
+    expect(await single.count()).toBe(25);
+    expect(await pending.getByText(/TEST-D1-(outside|other-actor)/).count()).toBe(0);
+    expect(await pending.getByText(targetNote,{exact:false}).count()).toBe(0);
+    await pending.getByRole('button',{name:'下一页待续办',exact:true}).click();
+    await pending.getByText(targetNote,{exact:false}).waitFor();
+    expect(await pending.getByRole('button',{name:/继续原第/}).count()).toBe(1);
+    await pending.getByRole('button',{name:'继续原第 3 行',exact:true}).click();
+    expect(await work.getByRole('textbox',{name:'本次收料说明 / 订正原因'}).inputValue()).toBe(targetNote);
+    expect(await work.getByRole('textbox',{name:'本次数量（米）',exact:true}).inputValue()).toBe('3');
+    await work.getByRole('textbox',{name:'原收货凭证号',exact:true}).fill('TEST-D1-ORIGINAL');
+    await work.getByRole('textbox',{name:'原收货凭证明细行',exact:true}).fill('3');
+    const [written]=await Promise.all([page.waitForResponse(response=>response.request().method()==='POST'&&response.url().endsWith('/warehouse-receipts')),
+     work.getByRole('button',{name:'保存实际收料',exact:true}).click()]);
+    expect(written.status(),await written.text()).toBe(200);
+    const request=written.request(),payload=request.postDataJSON();
+    expect(payload).toMatchObject({continuesReceipt:{resource,key:targetKey,rowIndex:2},quantity:'3',scopeRef:scope.scopeRef,
+     materialId,lineId:scope.lineId,receiptEvidenceLine:{attachmentId,documentNumber:'TEST-D1-ORIGINAL',line:'3'}});
+    const key=(await request.allHeaders())['idempotency-key'];expect(key).toBeTruthy();
+    const replay=await page.request.post(request.url(),{headers:{'idempotency-key':key!},data:payload});
+    expect(replay.status(),await replay.text()).toBe(200);
+    expect(await replay.json()).toEqual(await written.json());
+    const repeatWithNewKey=await page.request.post(request.url(),{headers:{'idempotency-key':randomUUID()},data:payload});
+    expect(repeatWithNewKey.status()).toBe(409);
+    const quantities=await h.db.query("SELECT command, response->>'rowIndex' AS ordinal FROM digital_production_commands WHERE actor_id=$1 AND key=$2 AND command LIKE '%:fabric-receipt-resumed-row:%' ORDER BY ordinal",[warehouse!.actorId,targetKey]);
+    expect(quantities.rows.map(row=>row.ordinal)).toEqual(['1','2']);
+    expect((await h.db.query("SELECT count(*)::int AS n FROM digital_preparation_material_versions WHERE resource_id=$1 AND kind='fabric_receipt'",[orderId])).rows[0]!.n).toBe(initialReceiptVersions+1);
+    await work.getByText(/已实收：5 米/).waitFor();
+   }finally{await tab.close();}
+  }finally{await h.writeEvidence();await h.dispose();}
+ },180_000);
+});
