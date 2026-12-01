@@ -222,10 +222,26 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const compatible=await flow.qc(qc,order.id,{expectedRevision:state.revision,stepRef:step.stepId,returnFactId:a.factId,note:'兼容旧暂存图',
     checks:[{lineId,result:'合格',problem:'',treatment:'',attachmentIds:[photoA,legacy]}]},randomUUID());
    expect(compatible.checks.find(item=>item.returnFactId===a.factId)?.attachmentIds).toEqual([photoA,legacy]);
+   const exactRoute='/ui/digital-production?'+new URLSearchParams({factory:order.id,factoryAction:'qc',line:lineId,
+    qualityReturn:returnedFact.factId,qualityStep:step.stepId,qualityTask:quality.taskId});
+   await page.goto(h.base+exactRoute);
+   const fixed=page.getByRole('region',{name:'本批原工艺检查',exact:true});
+   await fixed.getByLabel('本次实际检查片数',{exact:true}).fill('20');
+   await fixed.getByLabel('本次实际合格片数',{exact:true}).fill('0');
+   await fixed.getByLabel('质量问题',{exact:true}).fill('TEST twenty affected pieces');
+   const fixedIntent=response('/upload-intents');
+   await fixed.getByLabel('上传质检报告图片',{exact:true}).setInputFiles({name:'TEST-QC-C-fixed.png',mimeType:'image/png',buffer:png});
+   const fixedGrant=await fixedIntent;expect(fixedGrant.status(),await fixedGrant.text()).toBe(200);
+   expect(fixedGrant.request().postDataJSON().qcScope).toEqual({preparationId:order.preparationId,stepRef:step.stepId,returnFactId:returnedFact.factId,lineId});
+   const fixedPhoto=(await fixedGrant.json()).attachmentId;await fixed.getByAltText('待提交的检查照片').waitFor();
+   const exactSaved=response('/qc');await fixed.getByRole('button',{name:'保存本批检查',exact:true}).click();
+   const checkedReply=await exactSaved;expect(checkedReply.status(),await checkedReply.text()).toBe(200);
+   expect((await checkedReply.json()).checks.find((item:{returnFactId:string})=>item.returnFactId===returnedFact.factId))
+    .toMatchObject({lineId,attachmentIds:[fixedPhoto],quantityScope:{inspectedQuantity:20,qualifiedQuantity:0,problemQuantity:20}});
+
 
   }finally{allowUpload();await qcTab.close();}
-  const checked=await flow.qc(qc,order.id,{expectedRevision:(await flow.read(f.root,order.id)).revision,stepRef:step.stepId,returnFactId:returnedFact.factId,note:'TEST original partial failure',
-   checks:[{lineId,result:'需处理',problem:'TEST twenty affected pieces',treatment:'',attachmentIds:[],quantityScope:{inspectedQuantity:20,qualifiedQuantity:0,problemQuantity:20,unit:'片'}}]},randomUUID());
+  const checked=await flow.read(f.root,order.id);
   const proof=checked.checks.find(row=>row.returnFactId===returnedFact.factId)!;
   const snapshot=async()=>{
    const detail=await flow.read(f.root,order.id);
