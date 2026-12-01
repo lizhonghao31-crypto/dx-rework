@@ -69,6 +69,7 @@ import {createHistoricalPatternFixture} from '../helpers/historical-pattern-fixt
 import {physicalCuttingLabelsFixture} from '../helpers/production-readiness-fixture.js';
 import {completeInspectionReport} from '../inspection-report-fixture.js';
 import {initialDevelopmentDocument} from '../../apps/web/src/digital-development-editing.js';
+import {DEVELOPMENT_PRINT_BASIS_CHANGED} from '../../apps/web/src/development-print-sheet-workspace.js';
 import {testExecutionConfig} from "../../scripts/test-execution-config.mjs";
 vi.setConfig({testTimeout:testExecutionConfig.correctnessTimeoutMs,hookTimeout:testExecutionConfig.correctnessTimeoutMs});
 const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATABASE_URL;
@@ -680,6 +681,63 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await execution.configureFixedCutting(f.root,own.id,{expectedVersion:previous?.version??0,assigneeId:f.people['pattern-room-worker']!.actorId,reason:'TEST restore original shared fixed cutter'},randomUUID());
   }
  },150_000);
+
+ it('blocks an open original print preview after same-session mother source access is revoked',async()=>{
+  const designer=f.people['sample-designer']!,forms=new DigitalDevelopmentService(f.db,true);
+  const motherName='TEST-PRINT-MOTHER-'+randomUUID();
+  const source=await new DigitalProductionIdentityService(f.db,true).createSource(f.root,{
+   developmentType:'头版',designStyleNo:motherName,temporaryStyleNo:null,customerCode:'PD',
+  },randomUUID());
+  const mother=await forms.save(f.root,source.sourceId,{expectedVersion:0,document:DevelopmentDocumentSchema.parse({
+   ...initialDevelopmentDocument(),documentFormatVersion:2,sizeQuantities:[],quantity:1,unit:'cm',sizes:[],measurements:[],
+   craft:'无',washing:'免洗',materials:[],instructions:'TEST 原母单',files:[{attachmentId:await f.image(f.root),kind:'款图'}],
+  })},randomUUID());
+  await forms.publish(f.root,source.sourceId,mother.version,randomUUID());
+  const child=await prepareDevelopment(),current=await forms.read(designer,child.id);
+  // Create the published independent-order lineage fixture. The permission
+  // changes below use the same signed App and original access service.
+  await f.db.query(`INSERT INTO digital_development_revision_sources
+   (source_id,parent_source_id,root_source_id,revision_number,parent_round,origin,customer_comment,explanation,categories,affected_nodes,output_kind,created_by)
+   VALUES($1,$2,$2,1,1,'客户新增要求','TEST 已采用原制造意见','TEST 原复版出处',ARRAY['其他'],ARRAY['纸样','裁板','车板'],'整件样板',$3)`,[child.id,source.sourceId,designer.actorId]);
+  const membership=await f.access.assignRole(f.root,{userId:designer.actorId,roleCode:'pmc',reason:'TEST temporary original mother reader'});
+  let revoked=false;
+  const browserSession=await browser.newContext({viewport:{width:1165,height:850}});
+  try{
+   await browserSession.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);
+   const page=await browserSession.newPage();
+   await page.addInitScript(()=>{
+    const watcher=new MutationObserver(entries=>{for(const entry of entries)for(const node of entry.addedNodes){
+     if(!(node instanceof HTMLIFrameElement)||node.title!=='版单 A4 打印预览'||!node.contentWindow)continue;
+     node.contentWindow.print=()=>{document.body.dataset.t1154Printed='yes';};
+    }});watcher.observe(document,{subtree:true,childList:true});
+   });
+   await page.goto(base+`/ui/digital-production?development=${child.id}&round=1&developmentDocumentVersion=${current.version}`);
+   const opener=page.getByRole('button',{name:'打印 / 保存 PDF',exact:true}),modal=page.getByRole('dialog',{name:'版单打印标注'});
+   await opener.click();
+   const paper=modal.frameLocator('iframe').last().locator('body');
+   await expect.poll(()=>paper.textContent()).toContain(motherName);
+   await f.access.revokeRole(f.root,membership.assignmentId,'TEST revoke only the mother source reader');
+   revoked=true;
+   const refreshed=page.waitForResponse(response=>response.url().includes(`/sources/${child.id}/development/print-sheets/basis?`)&&response.request().method()==='GET');
+   const print=modal.getByRole('button',{name:'打印 / 保存 PDF',exact:true});
+   await print.click();
+   const permittedChild=await refreshed;expect(permittedChild.status()).toBe(200);
+   expect((await permittedChild.json()).snapshot.printRevision?.motherOrderNumber).toBeUndefined();
+   await expect.poll(async()=>({printed:await page.locator('body').getAttribute('data-t1154-printed'),
+    blocked:await modal.getByRole('alert').filter({hasText:DEVELOPMENT_PRINT_BASIS_CHANGED}).count()}),{timeout:4000})
+    .toEqual({printed:null,blocked:1});
+   await modal.getByRole('button',{name:'关闭',exact:true}).click();
+   await opener.click();
+   await paper.locator('[data-print-picture] img').waitFor();
+   expect(await paper.textContent()).not.toContain(motherName);
+   await modal.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+   await expect.poll(()=>page.locator('body').getAttribute('data-t1154-printed')).toBe('yes');
+   expect((await f.db.query('SELECT count(*)::integer AS count FROM digital_development_print_sheets WHERE source_id=$1',[child.id])).rows[0]!.count).toBe(0);
+  }finally{
+   await browserSession.close();
+   if(!revoked)await f.access.revokeRole(f.root,membership.assignmentId,'TEST restore original mother reader ACL');
+  }
+ });
 
  it('saves and forks authorized print sheets on one original PostgreSQL connection without a lock or pool starvation',async()=>{
   const own=await prepareDevelopment(),designer=f.people['sample-designer']!;

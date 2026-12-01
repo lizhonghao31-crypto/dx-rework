@@ -14,6 +14,7 @@ import {useDigitalDetailNavigationGuard} from './use-digital-detail-navigation-g
 import './development-print-sheet-workspace.css';
 
 const {apiUrl}=createWebUrls(import.meta.env.BASE_URL);
+export const DEVELOPMENT_PRINT_BASIS_CHANGED='原版单依据或权限已变化，请关闭后重新打开当前版单。';
 const noCraftMimes=async()=>{throw Error('未能核对本版工艺原附件。');};
 type ImageResource={url:string;width:number;height:number};
 type ArchiveBase={sourceId:string;taskId?:string};
@@ -264,7 +265,10 @@ function DevelopmentPrintSheetEditor({basis,parent,path,readonly=false,onClose,o
   try{
    if(identity.current!==sessionCacheVersion())throw Error('登录身份已变化，请重新打开打印稿。');
    if(archive)await digitalRequest<DevelopmentPrintSheet>(path+'/'+archive.sheetId);
-   else await digitalRequest<DevelopmentPrintBasis>(`${path}/basis?round=${snapshot.roundNumber}&documentVersion=${snapshot.documentVersion}`);
+   else{
+    const refreshed=await digitalRequest<DevelopmentPrintBasis>(`${path}/basis?round=${snapshot.roundNumber}&documentVersion=${snapshot.documentVersion}`);
+    if(refreshed.basisToken!==basis.basisToken)throw Error(DEVELOPMENT_PRINT_BASIS_CHANGED);
+   }
    const needed=[...new Set([...layers?.images.map(image=>image.attachmentId)??[],...feedback?.images?.map(image=>image.attachmentId)??[]])];
    await Promise.all(needed.map(id=>digitalRequest(accessor(id,true))));
    const frame=target.iframe.contentWindow;

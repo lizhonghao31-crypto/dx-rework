@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "1bf650cb7f24cd7f3885578ae168418e1bf1f02e",
-  "sourceFingerprint": "0da71c25b352724c3ab4144e802f326f6c33dce362e797471a3daa6388dcde8c",
+  "sourceFingerprint": "8f0a27f56f40261202f7d7f76c13d57915b6b58f49fa32e67d74337f2c039fea",
   "rules": [
     {
       "rule": "同一原 A4 版面完成选图、按原图落标注和实际打印",
@@ -108,21 +108,21 @@
       "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 正常原入口版单回归、真实角色与并发保存 --reporter=verbose --reporter=json",
       "status": "passed",
       "exitCode": 0,
-      "passed": 8,
+      "passed": 9,
       "failed": 0,
       "skipped": 33,
-      "testedHead": "a277bf3327dbd2724fb93c94125271e026cc3714",
-      "sourceFingerprint": "0da71c25b352724c3ab4144e802f326f6c33dce362e797471a3daa6388dcde8c",
+      "testedHead": "a718a2429c075488585a34ab2c80cfd649644a51",
+      "sourceFingerprint": "8f0a27f56f40261202f7d7f76c13d57915b6b58f49fa32e67d74337f2c039fea",
       "cwd": "/workspace/scratch/dx-print-annotations",
       "context": "冻结真实发布基线候选，原 signed App、本地真实 Chromium 141.0.7390.37 与既有隔离 PostgreSQL；契约单测用原 Vitest。",
-      "startedAt": "2026-12-01T15:57:41Z",
-      "endedAt": "2026-12-01T15:58:55Z",
+      "startedAt": "2026-12-01T16:07:29Z",
+      "endedAt": "2026-12-01T16:08:46Z",
       "log": "/workspace/scratch/dx-print-annotations-evidence/review-target.log",
-      "logSha256": "a2ffbdcca1e8b663ff6c7c61baf77848d1e349eca5d9ae04daaee8b19ecdfb4a",
+      "logSha256": "24418ea24aedc5c894f4091f904ebd4bc48c8fecf31dcd489742ec3456c3bb4c",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "1dcff77a677810ee567a0cb7c20aaa83fd2195f6d2cc0a4c5e3dc9205a14739d"
+          "sha256": "caacf8c4a7b013ab94fb6c04015d2b9b31ea5b891ebf69e0dcc1c1b1ce902350"
         }
       ]
     },
@@ -135,18 +135,18 @@
       "passed": 64,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "a277bf3327dbd2724fb93c94125271e026cc3714",
-      "sourceFingerprint": "0da71c25b352724c3ab4144e802f326f6c33dce362e797471a3daa6388dcde8c",
+      "testedHead": "a718a2429c075488585a34ab2c80cfd649644a51",
+      "sourceFingerprint": "8f0a27f56f40261202f7d7f76c13d57915b6b58f49fa32e67d74337f2c039fea",
       "cwd": "/workspace/scratch/dx-print-annotations",
       "context": "Node 22 当前候选真实仓库协议测试，严格核查时钟来源和 release/main 迁移注册，不需要连接数据库。",
-      "startedAt": "2026-12-01T15:57:39Z",
-      "endedAt": "2026-12-01T15:57:41Z",
+      "startedAt": "2026-12-01T16:07:27Z",
+      "endedAt": "2026-12-01T16:07:29Z",
       "log": "/workspace/scratch/dx-print-annotations-evidence/review-protocol.log",
-      "logSha256": "b4f0c9fef6e03b9fa5b1e23fa48715c391f58aaa1ace45d74ca82c3e9f0d4772",
+      "logSha256": "a74709f3b630206238496ed218b0f4ffdeb3e5ec484bb2d378b9c2f82322c455",
       "resultReports": [
         {
           "format": "node-tap",
-          "sha256": "b4f0c9fef6e03b9fa5b1e23fa48715c391f58aaa1ace45d74ca82c3e9f0d4772"
+          "sha256": "a74709f3b630206238496ed218b0f4ffdeb3e5ec484bb2d378b9c2f82322c455"
         }
       ]
     }
