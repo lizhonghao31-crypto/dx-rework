@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "base": "96fdba5ca6785e44e9a9f166458e5e5e4ef90ed3",
-  "sourceFingerprint": "d31eee0dcf34cfb585cb9d2a09a4c6ebb810af82e0f13c2fb7189a4a0b2147d3",
+  "base": "1bf650cb7f24cd7f3885578ae168418e1bf1f02e",
+  "sourceFingerprint": "f8e87a02272736470cbea8c97490cbcc54c08174445ba2eb47ce58fd1c0e40c3",
   "risk": "full",
   "rules": [
     {
@@ -77,24 +77,24 @@
     {
       "id": "original-verified",
       "kind": "tests",
-      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 development-execution-read-native-browser-postgres auxiliary-catalog-native-browser-postgres development-creation-draft-native-browser-postgres fixed-timeline-native-browser-postgres preorder-material-investment-native-browser-postgres -t \"reads an exact original development revision|prints only the adopted original opinion|saves the numbered C2 draft with an exact C3 reference|two signed users racing|numbered draft|fixed development|investment|preorder\" --reporter=verbose --reporter=json",
+      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 development-execution-read-native-browser-postgres development-creation-draft-native-browser-postgres preorder-material-investment-native-browser-postgres -t \"reads an exact original development revision|prints only the adopted original opinion|two signed users racing|prints a complete single landscape A4 board|resumes an unnumbered draft|lets the actual merchandiser enter from My Tasks|converts the original preorder in the wizard\" --reporter=verbose --reporter=json",
       "status": "passed",
       "exitCode": 0,
-      "passed": 14,
+      "passed": 9,
       "failed": 0,
       "skipped": 75,
       "testedHead": "fbe0c3ba4b7d7ff5f48ac563d47738cf07af3789",
-      "sourceFingerprint": "d31eee0dcf34cfb585cb9d2a09a4c6ebb810af82e0f13c2fb7189a4a0b2147d3",
+      "sourceFingerprint": "f8e87a02272736470cbea8c97490cbcc54c08174445ba2eb47ce58fd1c0e40c3",
       "cwd": "/workspace/scratch/dx-t18-20",
       "context": "实际候选源码、真实 Chromium 141.0.7390.37、Node 22.22.2 与现有隔离 PostgreSQL。原角色与真实 App，单 Vitest 工作线程。",
-      "startedAt": "2026-12-01T15:22:22Z",
-      "endedAt": "2026-12-01T15:27:27Z",
-      "log": "/workspace/scratch/dx-t18-20-evidence/final-review.log",
-      "logSha256": "0722d11d45574dde03d62ad2e25648d6f00b188bf63fc9d73038c7f6b1e18800",
+      "startedAt": "2026-12-01T15:46:43Z",
+      "endedAt": "2026-12-01T15:49:37Z",
+      "log": "/workspace/scratch/dx-t18-20-evidence/aligned-review.log",
+      "logSha256": "750bc75fc93a43d64ce5ee3e6198b1db9a98a26d72cc2a17fa38a2d4f6039938",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "9e7d5fe76a252c3984b5c3727e0527f08e8712c282bd3ece9685edcf0b9db858"
+          "sha256": "1a4586efe39e20beb7567a2377b82f88548650cf5e217f0ed224abd2dc2b21fb"
         }
       ]
     },
@@ -108,17 +108,17 @@
       "failed": 0,
       "skipped": 6,
       "testedHead": "fbe0c3ba4b7d7ff5f48ac563d47738cf07af3789",
-      "sourceFingerprint": "d31eee0dcf34cfb585cb9d2a09a4c6ebb810af82e0f13c2fb7189a4a0b2147d3",
+      "sourceFingerprint": "f8e87a02272736470cbea8c97490cbcc54c08174445ba2eb47ce58fd1c0e40c3",
       "cwd": "/workspace/scratch/dx-t18-20",
       "context": "实际候选源码、真实 Chromium 141.0.7390.37、Node 22.22.2 与现有隔离 PostgreSQL。原角色与真实 App，单 Vitest 工作线程。",
-      "startedAt": "2026-12-01T15:27:04Z",
-      "endedAt": "2026-12-01T15:28:07Z",
-      "log": "/workspace/scratch/dx-t18-20-evidence/final-pickers.log",
-      "logSha256": "e5fdabb0c1f25b847d659220a05375aeba07013e780c171d1f82909442cd9f8e",
+      "startedAt": "2026-12-01T15:49:37Z",
+      "endedAt": "2026-12-01T15:50:39Z",
+      "log": "/workspace/scratch/dx-t18-20-evidence/aligned-pickers.log",
+      "logSha256": "65c601c21fbfe5e7a0d35680940f2134a4034654fdb89e99a31e71aacae97523",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "a7480b3a538114185a0a47fe7d2f86fa8e994a048c00987e4ca3ddd5ae2db729"
+          "sha256": "dbd1058480a0451d7f002e6819556363715747bcc135206da1794fa3040ae85b"
         }
       ]
     }

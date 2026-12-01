@@ -73,7 +73,7 @@ vi.setConfig({testTimeout:testExecutionConfig.correctnessTimeoutMs,hookTimeout:t
 const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATABASE_URL;
 (url?describe.sequential:describe.skip)("S1 development read through original App and native signed identity",()=>{
  let f:Awaited<ReturnType<typeof businessAnchorFixture>>,app:ReturnType<typeof buildApp>,browser:Browser,server:Server,output:string,base:string;
- let prepareDevelopment:(published?:boolean,accessoryId?:string,completeHandover?:boolean,nativeDraft?:boolean,stylePrefix?:string,shape?:(document:DevelopmentDocument)=>void)=>Promise<{id:string;materialId:string}>;
+ let prepareDevelopment:(published?:boolean,accessoryId?:string,completeHandover?:boolean,nativeDraft?:boolean,stylePrefix?:string,shape?:(document:DevelopmentDocument)=>void,styleNo?:string)=>Promise<{id:string;materialId:string}>;
  let execution:DevelopmentExecutionService,employeeAccess:EmployeeAccessService,sourceId:string,paperId:string,foreignSourceId:string,foreignTaskId:string,draftId:string,commentSourceId:string,commentShippingId:string,uploadSourceId:string,uploadPaperId:string;
  let externalSourceId:string,externalTaskId:string,externalRequestId:string;
  const tokens=new Map<string,string>(),evidence=join(process.env.M01_SETTINGS_NATIVE_EVIDENCE??tmpdir(),"development-read");
@@ -101,8 +101,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const prices=new PatternRoomPriceService(f.db),option=(await prices.options(f.root))[0]!,quote=await prices.quote(f.root,'category',option.priceId);
   const category=await prices.change(f.root,'category',option.priceId,{version:quote.version,amount:'10.000',enabled:true,reason:'TEST isolated S1 sample'},randomUUID());
   const designer=f.people['sample-designer']!,worker=f.people['pattern-room-worker']!;
-  const prepare=prepareDevelopment=async(published=true,accessoryId?:string,completeHandover=false,nativeDraft=false,stylePrefix='TEST-S1-',shape?:(document:DevelopmentDocument)=>void)=>{
-   const source=await identity.createSource(designer,{developmentType:'头版',designStyleNo:stylePrefix+randomUUID(),temporaryStyleNo:null,customerCode:'PD'},randomUUID(),nativeDraft);
+  const prepare=prepareDevelopment=async(published=true,accessoryId?:string,completeHandover=false,nativeDraft=false,stylePrefix='TEST-S1-',shape?:(document:DevelopmentDocument)=>void,styleNo?:string)=>{
+   const source=await identity.createSource(designer,{developmentType:'头版',designStyleNo:styleNo??stylePrefix+randomUUID(),temporaryStyleNo:null,customerCode:'PD'},randomUUID(),nativeDraft);
    const materialId=randomUUID(),photo=await f.image(designer);
    const document=DevelopmentDocumentSchema.parse({documentFormatVersion:2,sizeQuantities:[],template:'上衣',quantity:1,sampleSize:'',orderDate:null,returnDate:null,unit:'cm',sizes:[],measurements:[],interlining:'',placketInterlining:'',sewingThread:'',buttonholeThread:'',stitchDensity:'',washingIroning:'',packaging:'',formalSizes:'',casualSizes:'',mainLabel:false,mainLabelMethod:'',sizeLabel:false,careLabel:false,instructions:'TEST S1 原制作说明',craft:'无',washing:'免洗',materials:[{materialId,category:'主布',label:'主布',supplier:'TEST',name:'TEST棉布',width:'150',weight:'200',composition:'棉',consumption:'',color:'黑',specification:'TEST40支',quantity:'1',requiredThisRound:true,available:true,expectedDate:null}],files:[{attachmentId:photo,kind:'款图'}]});
    document.patternCategoryId=category.priceId;
@@ -394,6 +394,78 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   }catch(error){await writeFile(join(evidence,'pr2-board-failure.txt'),await editor.locator('body').innerText());throw error;}
   finally{await author.close();}
  },90_000);
+
+ it.each(['上衣','裤子','简版'] as const)('prints a complete single landscape A4 board from the original button: %s',async garment=>{
+  const {DEVELOPMENT_MEASUREMENTS}=await import('@dx-rework/contracts/digital-development');
+  const {getDocument,OPS}=await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const own=await prepareDevelopment(true,undefined,false,false,'TEST-T17-',document=>{
+   document.instructions='T17 紧凑版单制作说明';
+   document.materials[0]!.name='T17 原主布';
+   if(garment==='简版')return;
+   document.template=garment;
+   document.sizes=garment==='裤子'?['M','L']:[];
+   document.sizeQuantities=garment==='裤子'?[1,0]:[];
+   document.measurements=DEVELOPMENT_MEASUREMENTS[garment].map(name=>({name,values:document.sizes.map(()=> '')}));
+   document.workbenchSheet={version:1,styleName:'T17 开发版单',brand:'试验',gender:'男装',boardType:'头版',processingSelected:true,
+    referenceNote:'',sewingRows:[{rowId:randomUUID(),color:'蓝',size:'M',quantity:1}]};
+  },'T17-'+randomUUID().slice(0,8));
+  const snapshots=new DigitalDevelopmentService(f.db,true);
+  const sheet=await snapshots.read(f.people['sample-designer']!,own.id);
+  const graph=await browser.newContext({viewport:{width:1165,height:840}});
+  await graph.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);
+  const page=await graph.newPage();
+  try{
+   await page.addInitScript(()=>{
+    const observer=new MutationObserver(records=>{for(const record of records)for(const node of record.addedNodes){
+     if(!(node instanceof HTMLIFrameElement)||node.title!=='版单 A4 打印预览'||!node.contentWindow)continue;
+     node.contentWindow.print=()=>{
+      const paper=node.contentDocument!;
+      const image=paper.querySelector<HTMLImageElement>('.development-paper-pictures img')!;
+      const body=paper.body.cloneNode(true) as HTMLBodyElement;
+      const canvas=paper.createElement('canvas');
+      canvas.width=image.naturalWidth;
+      canvas.height=image.naturalHeight;
+      canvas.getContext('2d')!.drawImage(image,0,0);
+      body.querySelector('img')!.src=canvas.toDataURL();
+      document.body.dataset.originalA4=JSON.stringify({source:image.src,body:body.outerHTML,head:paper.head.innerHTML,
+       fits:[...paper.querySelectorAll('.development-print-page__content')].every(flow=>flow.scrollHeight<=flow.clientHeight+1)});
+      node.contentWindow?.dispatchEvent(new Event('afterprint'));
+     };
+    }});
+    observer.observe(document,{childList:true,subtree:true});
+   });
+   await page.goto(base+`/ui/digital-production?development=${own.id}&round=1&developmentDocumentVersion=${sheet.version}`);
+   await page.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+   await page.waitForFunction(()=>document.body.dataset.originalA4||document.body.textContent?.includes('版单摘要超出原 A4'),{},{timeout:15000});
+   const handoff=await page.locator('body').getAttribute('data-original-a4');
+   expect(handoff,await page.getByRole('alert').allTextContents()).toBeTruthy();
+   const paper=JSON.parse(handoff!) as {source:string;head:string;body:string;fits:boolean};
+   expect(paper.fits).toBe(true);
+   expect(paper.source).toContain(`/versions/${sheet.version}/attachments/${sheet.document!.files[0]!.attachmentId}?round=1`);
+   // Headless Chromium uses its PDF engine on the exact prepared document.
+   // Retain the original iframe's document mode and use its already-decoded pixels.
+   const printPage=await graph.newPage();
+   try{
+    await printPage.setContent(`<html lang="zh-CN"><head>${paper.head}</head>${paper.body}</html>`);
+    await printPage.evaluate(async()=>{await document.fonts.ready;await Promise.all([...document.images].map(image=>image.decode()));});
+    const bytes=await printPage.pdf({preferCSSPageSize:true,printBackground:true});
+    if(process.env.M01_SETTINGS_NATIVE_EVIDENCE)await writeFile(join(evidence,`t17-${garment}.pdf`),bytes);
+    const loadingPdf=getDocument({data:new Uint8Array(bytes)});
+    try{
+     const pdf=await loadingPdf.promise;
+     expect(pdf.numPages).toBe(1);
+     const leaf=await pdf.getPage(1),width=leaf.view[2]-leaf.view[0],height=leaf.view[3]-leaf.view[1];
+     expect(Math.abs(width-841.9)).toBeLessThan(2);
+     expect(Math.abs(height-595.3)).toBeLessThan(2);
+     const content=(await leaf.getTextContent()).items.map(item=>'str' in item?item.str:'').join('').normalize('NFKC');
+     for(const field of ['尺寸项目','T17原主布','完整尺码、工艺、用料与原附件'])
+      expect(content.replace(/\s/g,''),content).toContain(field);
+     expect(content.replace(/\s/g,'')).toMatch(/第1\/1[页⻚]/);
+     expect((await leaf.getOperatorList()).fnArray.filter(op=>op===OPS.paintImageXObject||op===OPS.paintInlineImageXObject)).toHaveLength(1);
+    }finally{await loadingPdf.destroy();}
+   }finally{await printPage.close();}
+  }finally{await graph.close();}
+ },120_000);
 
  it('submits current revision inputs without a prior draft save and prints only the adopted original opinion as the signed pattern role',async()=>{
   const own=await prepareDevelopment(),designer=f.people['sample-designer']!,forms=new DigitalDevelopmentService(f.db,true);
