@@ -114,6 +114,30 @@
           "sha256": "93ebe1c59e5ce249ba372ce121ae8dd4b2feced0f98e6f82adb7270e230c6895"
         }
       ]
+    },
+    {
+      "id": "protocol",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 307,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "dd035fc06d61356d9f50401c32598e9eb7cb71f4",
+      "sourceFingerprint": "d40e8eedb841b7157f83ed0f6dad4035fc64bb26cc99d7cca097e6f957dbeaf8",
+      "cwd": "/workspace/scratch/dx-development-pdf-a4",
+      "command": "node --test scripts/ci/*.test.mjs",
+      "context": "初次托管 Light 指出删除客户评语输出后原候选清单仍保留两处已移除的时点与排版匹配。仅刷新原生成清单，无业务时点改变。",
+      "startedAt": "2026-12-02T08:05:52.037215+00:00",
+      "endedAt": "2026-12-02T08:06:01.215655+00:00",
+      "log": "/workspace/scratch/dx-devpdf-a4-protocol-fixed.log",
+      "logSha256": "ecd99257bdaaf6e9e09e733989f41df1a891f6f1592c45429d3a000689f9c0d9",
+      "resultReports": [
+        {
+          "format": "node-tap",
+          "sha256": "ecd99257bdaaf6e9e09e733989f41df1a891f6f1592c45429d3a000689f9c0d9"
+        }
+      ]
     }
   ]
 }
