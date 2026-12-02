@@ -341,16 +341,8 @@ export type DevelopmentPrintTiming = {
   returnedOn?: string;
   dispatchedDocumentVersion?: number;
 };
-export type DevelopmentPrintFeedback = {
-  text: string;
-  sourceRound: number;
-  version?: number;
-  recordedOn?: string;
-  images?: readonly {attachmentId:string;label?:string;url?:string}[];
-};
 export type DevelopmentPrintDetails = {
   printTiming?: DevelopmentPrintTiming;
-  printFeedback?: DevelopmentPrintFeedback;
   printRevision?: {sourceRound:number;revisionNumber?:number;motherOrderNumber?:string};
 };
 export type DevelopmentSheet = DevelopmentPrintDetails & {

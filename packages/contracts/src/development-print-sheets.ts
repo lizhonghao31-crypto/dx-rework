@@ -27,7 +27,7 @@ export type DevelopmentPrintImage=z.infer<typeof DevelopmentPrintImageSchema>;
 export type DevelopmentPrintLayers=z.infer<typeof DevelopmentPrintLayersSchema>;
 export type SaveDevelopmentPrintSheet=z.infer<typeof SaveDevelopmentPrintSheetSchema>;
 export type DevelopmentPrintSnapshot=Pick<DevelopmentPublishedVersion,
- 'sourceId'|'roundNumber'|'documentVersion'|'designStyleNo'|'customerCode'|'developmentType'|'designerName'|'numberedIdentity'|'printTiming'|'printRevision'|'printFeedback'> & {
+ 'sourceId'|'roundNumber'|'documentVersion'|'designStyleNo'|'customerCode'|'developmentType'|'designerName'|'numberedIdentity'|'printTiming'|'printRevision'> & {
   document:DevelopmentDocument;
   workbenchBasics?:Pick<DevelopmentWorkbenchBasics,'brand'>;
   enteredMaterialFields:Record<string,readonly string[]>;

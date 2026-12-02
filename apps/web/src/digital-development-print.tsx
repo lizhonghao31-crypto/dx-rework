@@ -3,7 +3,6 @@ import type {DevelopmentDocument,DevelopmentSheet} from "@dx-rework/contracts/di
 import type {ReactNode,Ref} from "react";
 import type {DevelopmentPrintLayers} from '@dx-rework/contracts/development-print-sheets';
 import {DevelopmentPrintPictures} from './development-print-picture-layout.js';
-import {DevelopmentCustomerFeedbackPrint} from "./development-customer-feedback-print.js";
 import {washingChoiceLabel} from "./digital-workspace-copy.js";
 import "./digital-development-print.css";
 
@@ -18,7 +17,7 @@ function PrintFields({fields,summary=false,className="development-paper-fields",
 }){
   return <dl className={className}>{Object.entries(fields).map(([label,value])=><div key={label}><dt>{label}</dt><dd className={value&&entered.includes(label)?"development-paper-entered-value":undefined}>{overrides[label]??(summary?summaryText(value):valueText(value))}</dd></div>)}</dl>;
 }
-type BoardHeader=Pick<DevelopmentSheet,'sourceId'|'status'|'version'|'roundNumber'|'designStyleNo'|'customerCode'|'designerName'|'developmentType'|'numberedIdentity'|'printRevision'|'printTiming'|'printFeedback'> & {workbenchBasics?:{brand:string}};
+type BoardHeader=Pick<DevelopmentSheet,'sourceId'|'status'|'version'|'roundNumber'|'designStyleNo'|'customerCode'|'designerName'|'developmentType'|'numberedIdentity'|'printRevision'|'printTiming'> & {workbenchBasics?:{brand:string}};
 export function DevelopmentPrint({sheet,document,imageUrl,printRef,layers,enteredMaterialFields={}}:{
  sheet:BoardHeader;document:DevelopmentDocument;imageUrl:(id:string)=>string;printRef?:Ref<HTMLDivElement>|undefined;layers?:DevelopmentPrintLayers;enteredMaterialFields?:Record<string,readonly string[]>;
 }) {
@@ -26,7 +25,6 @@ export function DevelopmentPrint({sheet,document,imageUrl,printRef,layers,entere
   const garment=document.templateConfirmed?document.template:null;
   const roundNumber=sheet.roundNumber??1;
   const selectedRevision=sheet.status==="published"?sheet.printRevision:undefined;
-  const feedback=sheet.status==="published"?sheet.printFeedback:undefined;
   const timing=sheet.status==="published"?sheet.printTiming:undefined;
   const round=selectedRevision?.revisionNumber? `复版${selectedRevision.revisionNumber} · 本单第${roundNumber}轮`:`本单第${roundNumber}轮`;
   const issued=sheet.numberedIdentity?.orderNumber;
@@ -74,8 +72,8 @@ export function DevelopmentPrint({sheet,document,imageUrl,printRef,layers,entere
     <article className="development-print-document development-board-document" aria-label="款式设计与制作说明单" data-print-document="版单" data-print-single-page="true" data-garment-layout={garmentLayout}>
       <div data-print-cover>
         <header className="development-paper-title"><strong>广州市达兴制衣有限公司</strong><h2>款式设计与制作说明单{garment&&<small>{garment}</small>}{sheet.status==="published"&&document.rush&&<small className="development-paper-rush">急单</small>}</h2></header>
-        <PrintFields className="development-paper-fields development-paper-basics" entered={layers?["款式（品名）","品牌"]:[]} fields={{"款式（品名）":summaryText(document.workbenchSheet?.styleName,52),"品牌":summaryText(sheet.workbenchBasics?.brand??document.workbenchSheet?.brand,28)}}/>
-        <PrintFields entered={layers?[...(sheet.customerCode?["客户"]:[]),"版型（原系统）",...(document.workbenchSheet?.boardType===sheet.developmentType?["原打板类型"]:[])]:[]} fields={{"订单ID":identity.orderNumber||"待生成","款号":identity.styleNo,"客户":summaryText(identity.customer),"设计师":summaryText(identity.designer),"版型（原系统）":document.workbenchSheet?.boardType,"原打板类型":sheet.developmentType}}/>
+        <PrintFields className="development-paper-fields development-paper-basics" entered={layers?["款式（品名）","品牌"]:[]} fields={{"款式（品名）":document.workbenchSheet?.styleName,"品牌":sheet.workbenchBasics?.brand??document.workbenchSheet?.brand}}/>
+        <PrintFields entered={layers?[...(sheet.customerCode?["客户"]:[]),"版型（原系统）",...(document.workbenchSheet?.boardType===sheet.developmentType?["原打板类型"]:[])]:[]} fields={{"订单ID":identity.orderNumber||"待生成","款号":identity.styleNo,"客户":identity.customer,"设计师":identity.designer,"版型（原系统）":document.workbenchSheet?.boardType,"原打板类型":sheet.developmentType}}/>
         <PrintFields className="development-paper-fields development-paper-dates" entered={layers?["预计样板完成"]:[]}
          overrides={layers&&document.quantity!==null?{"版本 / 数量":<>{identity.version} · {entered(document.quantity.toLocaleString())} 件（{summaryText(developmentMakingSizes(document),46)}）</>}:{}}
          fields={{"来源":selectedRevision?[selectedRevision.motherOrderNumber,`原开发单第${selectedRevision.sourceRound}轮`,round].filter(Boolean).join(" · "):round,
@@ -87,7 +85,7 @@ export function DevelopmentPrint({sheet,document,imageUrl,printRef,layers,entere
           {layers?<DevelopmentPrintPictures layers={layers} imageUrl={imageUrl} files={new Map(document.files.map(file=>[file.attachmentId,file.kind]))}/>
           :<><h3 className="development-paper-bar">款式图</h3>
           <div className="development-paper-pictures">{pictures.length===0?<p>未登记款图</p>:pictures.slice(0,2).map(file=><figure key={file.attachmentId}><img src={imageUrl(file.attachmentId)} alt={file.kind}/><figcaption>{file.kind}</figcaption></figure>)}</div></>}
-          <section className="development-paper-instructions"><h3>工艺及制作说明</h3><p>{document.instructions?entered(summaryText(document.instructions,72)):"—"}</p><p>工艺：{entered(summaryText(document.craft,33))}{feedback?" · 本轮原评语见配套《客户评语单》":""}</p>
+          <section className="development-paper-instructions"><h3>工艺及制作说明</h3><p>{document.instructions?entered(document.instructions):"—"}</p><p>工艺：{entered(summaryText(document.craft,33))}</p>
             {displayedCrafts.map(step=>{
               const row=craftRequirements.get(step.key)!;
               return <section key={step.key} aria-label={step.label} className="development-paper-craft-summary"><strong>工艺要求 · {summaryText(step.label,15)}</strong>
@@ -108,14 +106,13 @@ export function DevelopmentPrint({sheet,document,imageUrl,printRef,layers,entere
       <section className="development-paper-materials">
         <h3 className="development-paper-bar">面辅料资料</h3>
         <div className="development-paper-material-summary">
-          {materialSummary.map((item,index)=><section key={index}><h3>{item?.label&&item.label!==item.category?entered(summaryText(item.label)):summaryText(item?.label||["主布 A","配布 B","配布 C"][index])}</h3>
-            <PrintFields summary className="development-paper-inline-fields" entered={layers&&item?enteredMaterialFields[item.materialId]??[]:[]} fields={{"布行":item?.supplier,"品名":item?.name,"幅宽":item?.width,"克重":item?.weight,"成分":item?.composition,"用量":item?.consumption}}/>
+          {materialSummary.map((item,index)=><section key={index}><h3>{item?.label&&item.label!==item.category?entered(item.label):item?.label||["主布 A","配布 B","配布 C"][index]}</h3>
+            <PrintFields className="development-paper-inline-fields" entered={layers&&item?enteredMaterialFields[item.materialId]??[]:[]} fields={{"布行":item?.supplier,"品名":item?.name,"幅宽":item?.width,"克重":item?.weight,"成分":item?.composition,"用量":item?.consumption}}/>
           </section>)}
-          <section><h3>辅料</h3>{auxiliaries.slice(0,3).map(item=><p key={item.materialId}>{([["品名",item.name],["规格",item.specification],["用量",item.consumption]] as const).map(([label,value],index)=><span key={label}>{index>0?" / ":""}{value&&enteredMaterialFields[item.materialId]?.includes(label)?entered(summaryText(value)):summaryText(value)}</span>)}</p>)}</section>
+          <section><h3>辅料</h3>{auxiliaries.map(item=><p className="development-paper-auxiliary-row" data-print-auxiliary-row key={item.materialId}>{([["品名",item.name],["规格",item.specification],["用量",item.consumption]] as const).map(([label,value],index)=><span key={label}>{index>0?" / ":""}{value&&enteredMaterialFields[item.materialId]?.includes(label)?entered(value):valueText(value)}</span>)}</p>)}</section>
         </div>
       </section>
       <p className="development-paper-online">此页为版单摘要。完整尺码、工艺、用料与原附件请查阅本版本在线资料。</p>
     </article>
-    {feedback&&<DevelopmentCustomerFeedbackPrint identity={identity} feedback={feedback} imageUrl={imageUrl}/>}
   </div>;
 }

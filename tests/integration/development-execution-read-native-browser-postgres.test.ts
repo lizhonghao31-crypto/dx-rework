@@ -128,8 +128,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const fixed=await execution.read(f.root,id);
    await execution.configureFixedCutting(f.root,id,{expectedVersion:fixed.fixedCutting?.version??0,assigneeId:roles?.cutter??worker.actorId,reason:'TEST native fixed cutter'},randomUUID());
    const before=await execution.read(f.root,id),check=before.tasks.find(t=>t.taskKind==='development_materials')!;
-   const verified=await execution.saveMaterials(f.root,id,{taskId:check.taskId,expectedVersion:before.materialVerification!.version,expectedDocumentVersion:before.sheet.version,entries:[{materialId:own.materialId,usage:'use',physical:true,quantity:true,color:true,specification:true,note:'TEST actual clerk verification',confirmedWith:''}],note:'TEST S1 material verification',result:'通过'},randomUUID());
-   await execution.check(f.root,id,{taskId:check.taskId,result:'通过',note:'TEST native material check',expectedVerificationVersion:verified.version,items:[{materialId:own.materialId,physical:true,quantity:true,color:true,specification:true}]},randomUUID());
+   const observed=before.materialVerification!;
+   const checks=observed.entries.map(({materialId})=>({materialId,physical:true,quantity:true,color:true,specification:true}));
+   const verified=await execution.saveMaterials(f.root,id,{taskId:check.taskId,expectedVersion:observed.version,expectedDocumentVersion:before.sheet.version,
+    entries:checks.map(row=>({...row,usage:'use',note:'TEST actual clerk verification',confirmedWith:''})),note:'TEST S1 material verification',result:'通过'},randomUUID());
+   await execution.check(f.root,id,{taskId:check.taskId,result:'通过',note:'TEST native material check',expectedVerificationVersion:verified.version,items:checks},randomUUID());
    if(roles){
     const plan=await arrangementInput(f.db,execution,f.root,id,worker.actorId);
     const assignment=plan.entries.find(entry=>entry.kind==='development_sewing')!;
@@ -201,8 +204,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    text:'TEST R3 真实回版依据',evidenceRefs:[image],evidenceNote:'TEST 客户已经提出具体调整',occurredAt:null});
   expect(a.statusCode,a.body).toBe(200);
   const originalComments=await execution.technicalEvidenceService().read(designer,own.id,1,'整款');
-  const comment=originalComments.comments.find(item=>item.commentId===a.json().commentId)!;
-  const recordedOn=beijingCalendarDate(new Date(comment.recordedAt));
+  expect(originalComments.comments.find(item=>item.commentId===a.json().commentId)).toMatchObject({text:'TEST R3 真实回版依据'});
   expect(original.document?.files.find(row=>row.attachmentId===image)).toBeUndefined();
   const author=await browser.newContext({viewport:{width:1165,height:747}});
   await author.addCookies([{name:'dx_rework_session',value:authorToken,url:base}]);
@@ -291,9 +293,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      const watch=new MutationObserver(entries=>{for(const entry of entries)for(const node of entry.addedNodes){
       if(!(node instanceof HTMLIFrameElement)||node.title!=='版单 A4 打印预览'||!node.contentWindow)continue;
       node.contentWindow.print=()=>{
-       const feedback=node.contentDocument!.querySelector('[data-print-document="客户评语单"]')!;
-       document.body.dataset.testRepeatedFeedback=JSON.stringify({text:feedback.textContent,
-        images:[...feedback.querySelectorAll('img')].map(item=>({url:item.src,decoded:item.naturalWidth>0}))});
+       const paper=node.contentDocument!;
+       document.body.dataset.testRepeatedFeedback=JSON.stringify({text:paper.body.textContent,
+        pages:[...paper.querySelectorAll<HTMLElement>('[data-print-document]')].map(item=>item.dataset.printDocument),
+        images:[...paper.images].map(item=>({url:item.src,decoded:item.naturalWidth>0}))});
        node.contentWindow?.dispatchEvent(new Event('afterprint'));
       };
      }});
@@ -301,15 +304,16 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     });
     const exact=await printed.request.get(base+versionPath+roundQuery);
     expect(exact.status(),await exact.text()).toBe(200);
-    expect((await exact.json()).printFeedback).toEqual({text:'TEST R3 真实回版依据',sourceRound:1,version:comment.version,recordedOn,images:[{attachmentId:image}]});
+    expect(await exact.json()).not.toHaveProperty('printFeedback');
+    const printRequests:string[]=[];printed.on('request',request=>printRequests.push(request.url()));
     await printed.goto(base+`/ui/digital-production?development=${second.sourceId}&round=${second.roundNumber}&developmentDocumentVersion=${secondSheet.version}`);
     await printed.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
     await expect.poll(()=>printed.locator('body').getAttribute('data-test-repeated-feedback')).toBeTruthy();
     const feedback=JSON.parse((await printed.locator('body').getAttribute('data-test-repeated-feedback'))!);
-    expect(feedback.text).toContain('TEST R3 真实回版依据');
-    expect(feedback.text).toContain(`评语版本v${comment.version}`);
-    expect(feedback.text).toContain(`评语登记日${recordedOn}`);
-    expect(feedback.images).toEqual([{url:base+versionPath+`/attachments/${image}`+roundQuery,decoded:true}]);
+    expect(feedback.pages).toEqual(['版单']);
+    expect(feedback.text).not.toMatch(/TEST R3 真实回版依据|客户评语单/);
+    expect(feedback.images.some((file:{url:string})=>file.url.includes(image))).toBe(false);
+    expect(printRequests.some(url=>url.includes(image))).toBe(false);
    }finally{await printContext.close();}
    const replay=await post(`/digital-production/sources/${submission.sourceId}/development/round-publish`,againResult.request().postDataJSON());
    expect(replay.statusCode,replay.body).toBe(200);
@@ -448,7 +452,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await page.goto(base+`/ui/digital-production?development=${own.id}&round=1&developmentDocumentVersion=${sheet.version}`);
    await page.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
    await page.getByRole('dialog',{name:'版单打印标注'}).getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
-   await page.waitForFunction(()=>document.body.dataset.originalA4||document.body.textContent?.includes('版单摘要超出原 A4'),{},{timeout:15000});
+   await page.waitForFunction(()=>document.body.dataset.originalA4||document.body.textContent?.includes('放不下一张横向 A4'),{},{timeout:15000});
    const handoff=await page.locator('body').getAttribute('data-original-a4');
    expect(handoff,await page.getByRole('alert').allTextContents()).toBeTruthy();
    const paper=JSON.parse(handoff!) as {source:string;head:string;body:string;fits:boolean};
@@ -481,6 +485,41 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   }finally{await graph.close();}
  },120_000);
 
+ const longAccessorySpecification='聚酯纤维百分之九十八及氨纶百分之二，浅色衬布内侧采用防滑处理保留完整说明';
+ const auxiliaryFixture=(document:DevelopmentDocument,count=5)=>{
+  const base=document.materials[0]!;
+  for(let index=0;index<count;index++)document.materials.push({...base,materialId:randomUUID(),category:'辅料',label:'辅料',requiredThisRound:false,
+   name:index===4?'末行识别唛':index<2?'同名车缝辅料':'原辅料'+index,specification:index===3||count>5?longAccessorySpecification:'原规格'+index,consumption:`${index+1}件`});
+ };
+ it.each(['auxiliaries','other'] as const)('does not pass a partial landscape PDF to print if the complete board overflows: %s',async kind=>{
+  const own=await prepareDevelopment(true,undefined,false,false,'TEST-A4-OVERFLOW-',document=>{
+   auxiliaryFixture(document,kind==='auxiliaries'?36:5);
+   if(kind==='other')document.instructions='制作要求保留原行\n'.repeat(85).trimEnd();
+  });
+  const forms=new DigitalDevelopmentService(f.db,true);
+  const sheet=await forms.read(f.people['sample-designer']!,own.id);
+  const context=await browser.newContext({viewport:{width:1165,height:840}});
+  await context.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);
+  const page=await context.newPage();
+  try{
+   await page.addInitScript(()=>{
+    const watcher=new MutationObserver(entries=>{for(const entry of entries)for(const node of entry.addedNodes){
+     if(!(node instanceof HTMLIFrameElement)||node.title!=='版单 A4 打印预览'||!node.contentWindow)continue;
+     node.contentWindow.print=()=>{document.body.dataset.testOverflowPrint='yes';};
+    }});watcher.observe(document,{subtree:true,childList:true});
+   });
+   await page.goto(base+`/ui/digital-production?development=${own.id}&round=1&developmentDocumentVersion=${sheet.version}`);
+   await page.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+   const dialog=page.getByRole('dialog',{name:'版单打印标注'});
+   const cause=kind==='auxiliaries'?'辅料明细放不下一张横向 A4':'版单内容放不下一张横向 A4';
+   await expect.poll(()=>dialog.getByRole('alert').filter({hasText:cause}).count()).toBe(1);
+   expect(await dialog.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).isEnabled()).toBe(false);
+   expect(await dialog.locator('iframe').count()).toBe(0);
+   expect(await page.locator('body').getAttribute('data-test-overflow-print')).toBeNull();
+   expect((await f.db.query('SELECT count(*)::integer AS count FROM digital_development_print_sheets WHERE source_id=$1',[own.id])).rows[0]!.count).toBe(0);
+  }finally{await context.close();}
+ },120_000);
+
  it('prints one to four original images in one A4 board and only creates a separately editable saved print sheet on Save',async()=>{
   const {getDocument,OPS}=await import('pdfjs-dist/legacy/build/pdf.mjs');
   const designer=f.people['sample-designer']!,files=[];
@@ -496,6 +535,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    document.files=files;document.instructions='TEST 保存稿的原制作说明';document.materials[0]!.name='TEST 原主布';
    document.template='裤子';document.sizes=['M','L'];document.sizeQuantities=[1,0];
    document.measurements=[{name:'脚口',values:['23','']}];
+   auxiliaryFixture(document);
   });
   const forms=new DigitalDevelopmentService(f.db,true),sheet=await forms.read(designer,own.id);
   const count=async()=>Number((await f.db.query('SELECT count(*) FROM digital_development_print_sheets WHERE source_id=$1',[own.id])).rows[0]!.count);
@@ -580,6 +620,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
       expect((await leaf.getOperatorList()).fnArray.filter(op=>op===OPS.paintImageXObject||op===OPS.paintInlineImageXObject)).toHaveLength(index+1);
       const extracted=(await leaf.getTextContent()).items.map(item=>'str' in item?item.str:'').join('').normalize('NFKC');
       expect(extracted).toContain('原标注');expect(extracted).toContain('原主布');
+      const compact=extracted.replace(/\s/g,'');
+      expect(compact.match(/同名[车⻋]缝辅料/g)??[]).toHaveLength(2);
+      expect(compact).toContain(longAccessorySpecification.normalize('NFKC'));
+      expect(compact).toContain('末行识别唛/原规格4/5件');
+      expect(compact.indexOf(longAccessorySpecification.normalize('NFKC'))).toBeLessThan(compact.indexOf('末行识别唛'));
      }finally{await loader.destroy();}
     }finally{await pdfPage.close();}
    }
@@ -609,6 +654,30 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await directory.getByRole('button',{name:archived.fileName,exact:true}).click();
    await modal.frameLocator('iframe').last().locator('[data-print-mark]').waitFor();
    expect(await modal.frameLocator('iframe').last().locator(`[data-print-picture="${files[3]!.attachmentId}"]`).count()).toBe(0);
+   await page.evaluate(()=>delete document.body.dataset.t17SavedPrint);
+   await print.click();
+   await page.waitForFunction(()=>Boolean(document.body.dataset.t17SavedPrint));
+   const oldPaper=JSON.parse((await page.locator('body').getAttribute('data-t17-saved-print'))!);
+   expect(oldPaper.ids).toEqual(files.slice(0,3).map(file=>file.attachmentId));
+   const savedPage=await context.newPage();
+   try{
+    await savedPage.setContent(`<html lang="zh-CN"><head>${oldPaper.head}</head>${oldPaper.body}</html>`);
+    await savedPage.evaluate(async()=>{await document.fonts.ready;await Promise.all([...document.images].map(image=>image.decode()));});
+    const bytes=await savedPage.pdf({preferCSSPageSize:true,printBackground:true});
+    if(process.env.M01_SETTINGS_NATIVE_EVIDENCE)await writeFile(join(evidence,'print-archived-exact.pdf'),bytes);
+    const loader=getDocument({data:new Uint8Array(bytes)});
+    try{
+     const pdf=await loader.promise;expect(pdf.numPages).toBe(1);
+     const leaf=await pdf.getPage(1);
+     expect(leaf.view[2]-leaf.view[0]).toBeGreaterThan(840);
+     expect((await leaf.getOperatorList()).fnArray.filter(op=>op===OPS.paintImageXObject||op===OPS.paintInlineImageXObject)).toHaveLength(3);
+     const content=(await leaf.getTextContent()).items.map(item=>'str' in item?item.str:'').join('').normalize('NFKC').replace(/\s/g,'');
+     expect(content).toContain('TEST原标注');
+     expect(content).toContain(longAccessorySpecification.normalize('NFKC'));
+     expect(content).toContain('末行识别唛/原规格4/5件');
+    }finally{await loader.destroy();}
+   }finally{await savedPage.close();}
+   expect(await count()).toBe(1);
    await modal.getByRole('button',{name:'添加图片'}).click();
    const originalFourth=modal.getByRole('checkbox',{name:/yellow/});
    await originalFourth.click();await expect.poll(()=>originalFourth.isChecked()).toBe(true);
@@ -673,6 +742,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      expect(await workerPrint.getByRole('button',{name:'保存',exact:true}).count()).toBe(0);
      await workerPrint.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
      await expect.poll(()=>view.locator('body').getAttribute('data-t17-worker-print')).toContain('TEST 原标注');
+     expect(await view.locator('body').getAttribute('data-t17-worker-print')).toContain(longAccessorySpecification);
     }finally{await workerBrowser.close();}
    }
   }finally{
@@ -765,7 +835,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   }finally{await constrained.end();}
  });
 
- it('submits current revision inputs without a prior draft save and prints only the adopted original opinion as the signed pattern role',async()=>{
+ it('submits current revision inputs without a prior draft save and prints the original board without adopted feedback as the signed pattern role',async()=>{
   const own=await prepareDevelopment(),designer=f.people['sample-designer']!,forms=new DigitalDevelopmentService(f.db,true);
   const original=await forms.read(designer,own.id),technical=execution.technicalEvidenceService();
   const imageA=await f.image(designer),imageA2=await f.image(designer),imageB=await f.image(designer);
@@ -884,7 +954,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const snapshot=await page.request.get(base+version+`?round=${roundNumber}`);expect(snapshot.status(),await snapshot.text()).toBe(200);
    const exact=await snapshot.json();
    expect(exact.document.files.some((row:{attachmentId:string})=>[imageA,imageA2,imageB].includes(row.attachmentId))).toBe(false);
-   expect(exact.printFeedback).toMatchObject({text:'TEST 确认采用原评语 A',version:ref.version,images:[{attachmentId:imageA},{attachmentId:imageA2}]});
+   expect(exact).not.toHaveProperty('printFeedback');
+   const printRequests:string[]=[];page.on('request',request=>printRequests.push(request.url()));
    const wrongAttachment=await page.request.get(base+version+`/attachments/${imageB}?round=${roundNumber}`,{maxRedirects:0});
    expect(wrongAttachment.status()).toBe(404);
    const finance=await loginRole('factory-payables');
@@ -894,13 +965,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await page.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
    await expect.poll(()=>page.locator('body').getAttribute('data-test-exact-revision-print')).toBeTruthy();
    const printed=JSON.parse((await page.locator('body').getAttribute('data-test-exact-revision-print'))!) as Array<{document:string;text:string;images:Array<{url:string;decoded:boolean}>}>;
-   const feedback=printed.filter(row=>row.document==='客户评语单'),main=printed.filter(row=>row.document!=='客户评语单');
-   expect(main).toHaveLength(1);expect(printed[0]?.document).toBe('版单');
-   expect(main.every(row=>!row.text.includes('TEST 确认采用原评语 A'))).toBe(true);
-   expect(feedback.map(row=>row.text).join(' ')).toContain('TEST 确认采用原评语 A');
-   expect(feedback.length).toBeGreaterThan(1);
-   expect(feedback.flatMap(row=>row.images)).toEqual([imageA,imageA2].map(id=>({url:base+version+`/attachments/${id}?round=${roundNumber}`,decoded:true})));
-   expect(JSON.stringify(printed)).not.toContain(imageB);
+   expect(printed.map(row=>row.document)).toEqual(['版单']);
+   expect(printed[0]?.text).not.toMatch(/TEST 确认采用原评语 A|TEST 后录不能混入的评语 B|客户评语单/);
+   for(const image of [imageA,imageA2,imageB]){
+    expect(JSON.stringify(printed)).not.toContain(image);
+    expect(printRequests.some(url=>url.includes(image))).toBe(false);
+   }
   }finally{await context.close();}
   // Searching only the published independent descendant must still count the
   // original authorized order, not relabel the revision as a new pure order.
@@ -980,10 +1050,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const attachment=(path:string,imageId:string,round:number)=>`${path}/attachments/${imageId}?round=${round}`;
   const allowed=await get(`${exact}?round=${roundNumber}`,pattern);
   expect(allowed.statusCode,allowed.body).toBe(200);
-  expect(allowed.json().printFeedback).toMatchObject({text:'TEST 本单真实评语',images:[{attachmentId:a.imageId}]});
+  expect(allowed.json()).not.toHaveProperty('printFeedback');
   expect((await get(`${foreignVersion}?round=1`,pattern)).statusCode).toBe(200);
-  const ownDownload=await get(attachment(exact,a.imageId,roundNumber),pattern);
-  expect(ownDownload.statusCode).toBe(302);expect(ownDownload.headers.location).toBeTruthy();
+  const originalDownload=await get(`/digital-production/sources/${own.id}/development/attachments/${a.imageId}`,await loginRole('sample-designer'));
+  expect(originalDownload.statusCode).toBe(302);expect(originalDownload.headers.location).toBeTruthy();
+  const obsoletePrintDownload=await get(attachment(exact,a.imageId,roundNumber),pattern);
+  expect(obsoletePrintDownload.statusCode).toBe(404);expect(obsoletePrintDownload.headers.location).toBeUndefined();
   for(const [path,token] of [[attachment(exact,b.imageId,roundNumber),pattern],[attachment(foreignVersion,a.imageId,1),pattern],
    [attachment(exact,a.imageId,roundNumber),finance],[`${exact}?round=${roundNumber}`,finance]] as const){
    const denied=await get(path,token);expect(denied.statusCode).toBe(404);expect(denied.headers.location).toBeUndefined();

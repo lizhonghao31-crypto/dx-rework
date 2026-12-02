@@ -12,7 +12,6 @@ import {effectiveVerificationDocument} from "./development-material-verification
 import {documentMetadata} from "./document-metadata.js";
 import {developmentDocumentSnapshot,developmentSnapshotContainsFile,developmentPublishedVersions} from './development-document-snapshot.js';
 import {developmentPrintDetails} from './development-print-details.js';
-import {readAdoptedDevelopmentRevisionComment,revisionCommentImages} from './development-revision-comment-basis.js';
 import {readDevelopmentOrderRush} from './development-order-rush.js';
 import {readDevelopmentMaterialSuppliers,validateDevelopmentMaterialSuppliers} from './development-material-suppliers.js';
 import {materialReadiness} from "./development-material-readiness.js";
@@ -81,17 +80,6 @@ export class DigitalDevelopmentService {
   }
   private async originalRevisionPrintDetails(db:Database,actor:TrustedActorContext,selection:Parameters<typeof developmentPrintDetails>[1],revision:DevelopmentSheet['revisionSource']){
     const details=await developmentPrintDetails(db,selection,revision);
-    if(details.printFeedback){
-      const original=await readAdoptedDevelopmentRevisionComment(db,selection.sourceId,selection.round);
-      const parentSourceId=selection.round===1?revision?.parentSourceId:selection.sourceId;
-      const sourceRound=details.printFeedback.sourceRound;
-      const exactBasis=original?.sequence===1?original.ref.sourceId===parentSourceId&&original.ref.roundNumber===sourceRound:
-        original&&original.previousSourceId===parentSourceId&&original.previousRoundNumber!==null&&original.previousRoundNumber<=sourceRound;
-      if(original&&exactBasis&&original.text===details.printFeedback.text){
-        details.printFeedback={text:original.text,sourceRound:original.ref.roundNumber,version:original.ref.version,
-          recordedOn:beijingCalendarDate(new Date(original.recordedAt)),images:await revisionCommentImages(db,original)};
-      }
-    }
     if(details.printRevision&&revision&&await new DigitalProductionAccessPolicy(db).allowed(actor,'source',revision.rootSourceId,'technical')){
       const number=(await db.query<{design_style_no:string|null}>('SELECT design_style_no FROM digital_production_sources WHERE source_id=$1',[revision.rootSourceId])).rows[0]?.design_style_no;
       if(number)details.printRevision.motherOrderNumber=number;
@@ -137,10 +125,7 @@ export class DigitalDevelopmentService {
     return this.readSnapshot(async db=>{
       const source=await this.source(db,actor,sourceId);
       const snapshot=await developmentDocumentSnapshot(db,sourceId,roundNumber,documentVersion,Boolean(source.workbench_generated_number&&await workbenchPreorderPublication(db,sourceId)))??digitalNotFound();
-      const ownFile=developmentSnapshotContainsFile(snapshot,attachmentId)&&await this.canDownload(actor,sourceId,attachmentId,db);
-      const allowed=ownFile||(await this.originalRevisionPrintDetails(db,actor,{sourceId,round:roundNumber,documentVersion,designerId:source.created_by,
-        asOf:observedBusinessTime(this.now).now},await developmentRevisionSource(db,sourceId))).printFeedback?.images?.some(image=>image.attachmentId===attachmentId)===true;
-      return allowed;
+      return developmentSnapshotContainsFile(snapshot,attachmentId)&&await this.canDownload(actor,sourceId,attachmentId,db);
     },client);
   }
   private async draftDocumentOrigin(db:Database,sourceId:string,source:{created_at:Date|string;draft_reserved?:boolean|null}){

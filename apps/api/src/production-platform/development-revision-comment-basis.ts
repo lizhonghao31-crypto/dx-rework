@@ -17,36 +17,6 @@ export async function developmentRevisionCommentAdoptionReady(db:Pick<PoolClient
  return Boolean((await db.query("SELECT to_regclass('digital_development_revision_comment_adoptions') AS relation")).rows[0]?.relation);
 }
 
-export async function readAdoptedDevelopmentRevisionComment(db:Pick<PoolClient,'query'>,sourceId:string,roundNumber:number){
- if(!await developmentRevisionCommentAdoptionReady(db))return null;
- // Old databases have just the first adoption. A repeated print additionally
- // needs the exact preceding adoption of the same immutable comment.
- const {rows:[selected]}=await db.query<DevelopmentRevisionCommentRef&{sequence:number;previousSourceId:string|null;previousRoundNumber:number|null}>(`SELECT
-  a.based_on_source_id AS "sourceId",a.based_on_round AS "roundNumber",a.based_on_scope AS "scopeRef",a.comment_id AS "commentId",a.comment_version AS version,
-  COALESCE((to_jsonb(a)->>'adoption_number')::int,1) AS sequence,p.source_id AS "previousSourceId",p.round_number AS "previousRoundNumber"
-  FROM digital_development_revision_comment_adoptions a LEFT JOIN digital_development_revision_comment_adoptions p
-    ON p.source_id=(to_jsonb(a)->>'previous_source_id')::uuid AND p.round_number=(to_jsonb(a)->>'previous_round_number')::int
-    AND p.based_on_source_id=a.based_on_source_id AND p.based_on_round=a.based_on_round AND p.based_on_scope=a.based_on_scope
-    AND p.comment_id=a.comment_id AND p.comment_version=a.comment_version
-    AND (to_jsonb(p)->>'adoption_number')::int=(to_jsonb(a)->>'adoption_number')::int-1
-  WHERE a.source_id=$1 AND a.round_number=$2`,[sourceId,roundNumber]);
- if(!selected)return null;
- const {sequence,previousSourceId,previousRoundNumber,...ref}=selected;
- const original=await readDevelopmentRevisionCommentBasis(db,ref);
- return original?{...original,sequence,previousSourceId,previousRoundNumber}:null;
-}
-
-export async function revisionCommentImages(db:Pick<PoolClient,'query'>,original:NonNullable<Awaited<ReturnType<typeof readDevelopmentRevisionCommentBasis>>>){
- if(!original.evidenceRefs.length)return [];
- return (await db.query<{attachmentId:string}>(`SELECT a.attachment_id AS "attachmentId"
-  FROM unnest($2::uuid[]) WITH ORDINALITY selected(id,position) JOIN attachments a ON a.attachment_id=selected.id
-  WHERE a.entity_type='digital_development' AND a.status='ready' AND a.mime_type IN ('image/jpeg','image/png','image/webp')
-  AND (a.entity_id=$1::uuid::text AND EXISTS (SELECT 1 FROM digital_development_attachment_bindings b
-   WHERE b.source_id=$1::uuid AND b.attachment_id=a.attachment_id) OR EXISTS (SELECT 1 FROM digital_development_inherited_files f
-   WHERE f.source_id=$1::uuid AND f.original_source_id::text=a.entity_id AND f.attachment_id=a.attachment_id))
-  ORDER BY selected.position`,[original.ref.sourceId,original.evidenceRefs])).rows;
-}
-
 /** The original comment's owning designer can recover the same current target.
  * Adoptions never grant access to other comments, sources or documents. */
 export async function developmentCommentRevisionLinks(db:Pick<PoolClient,'query'>,sourceId:string,round:number,scope:string){
