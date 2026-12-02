@@ -9,7 +9,9 @@ export type WarehouseCraftOccupationSnapshot=WarehouseCraftIdentity&{sourceFactI
 export type WarehouseCraftMotion={kind:'send'|'return';scope:WarehouseCraftIdentity;sourceFactId:string|null;factoryId:string;occurredAt:string;lines:readonly FactoryScope[]};
 /** X5 supplies its authoritative occupancy reader under the same write lock.
  * A missing integration or unknown snapshot cannot enable physical writes. */
-export type WarehouseCraftOccupationReader=(client:PoolClient,scope:WarehouseCraftIdentity&{sourceFactId:string|null})=>Promise<WarehouseCraftOccupationSnapshot|null>;
+export type WarehouseCraftOccupationReader=((client:Pick<PoolClient,'query'>,scope:WarehouseCraftIdentity&{sourceFactId:string|null})=>Promise<WarehouseCraftOccupationSnapshot|null>)&{
+ readReturns?:(client:Pick<PoolClient,'query'>,scope:WarehouseCraftIdentity,factIds:readonly string[])=>Promise<Map<string,WarehouseCraftOccupationSnapshot>>;
+};
 
 /** Only an authoritative, exact-scope snapshot can confirm that no held
  * pieces exist. Share the same bound with the final factory dispatch. */

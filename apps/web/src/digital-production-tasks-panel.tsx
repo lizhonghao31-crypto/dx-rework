@@ -6,7 +6,7 @@ import {useTodoContentRead} from './todo-content-read.js';
 import {roleLabel} from "./components.js";
 import { SearchableSelect } from "./search-select.js";
 import { hasRequiredWarehouseRole } from "@dx-rework/contracts";
-import {factoryTaskAction} from "./factory-task-target.js";
+import {factoryTaskHref} from "./factory-task-target.js";
 import { useEffect, useRef, useState } from "react";
 import { digitalTaskDisplayStatus, pendingTaskTimingLabel, unsavedInputLabel } from "./digital-workspace-copy.js";
 import { Button, Surface } from "@dx-rework/ui";
@@ -115,6 +115,7 @@ export function DigitalTasksPanel({options, taskId, compact = false, view = "han
   const readBody=useTodoContentRead({routeName:"digital_production_task",entityId:selected?.taskId??"",developmentRound:selected?.routeVersion},Boolean(selected&&history&&!developmentBusinessTask&&!embeddedBusiness&&!feedbackOnly));
   const returnTo = cockpitReturnPath(window.location.search) ?? (compact ? window.location.pathname + window.location.search : null);
   const returnSuffix = returnTo ? `&returnTo=${encodeURIComponent(returnTo)}` : "";
+  const factoryHref=selected&&view==="handle"?factoryTaskHref(createWebUrls(import.meta.env.BASE_URL).pageUrl("ui/digital-production"),selected,returnTo??null):null;
   const correctionUrl = new URL(window.location.href);
   correctionUrl.searchParams.set("taskView", "correct");
   if (selected) correctionUrl.searchParams.set("task", selected.taskId);
@@ -123,7 +124,7 @@ export function DigitalTasksPanel({options, taskId, compact = false, view = "han
     {items.map(task=><div key={task.taskId}><Button onClick={()=>void open(task.taskId)}>{task.label} · 第{task.routeVersion}轮 · {digitalTaskDisplayStatus(task,view === "read")}</Button><span>{task.paused?"已暂停 · ":""}{timing(task)}</span></div>)}
     {!items.length&&total!==null&&<p>暂无任务</p>}<ListPagination page={page} total={pageTotal} totalPages={pageTotal===null?null:Math.max(1,Math.ceil(pageTotal/15))} busy={busy||loadingList} onPageChange={setPage} ariaLabel="任务列表分页"/></>}
     {selected&&<section ref={readBody}>{!feedbackOnly&&compact && <header className="digital-task-identity" aria-label="任务所属订单">{selected.identity ? <><h2>{selected.identity.designStyleNo}<OrderRushBadge value={selected.orderRush}/></h2><p>客户：{selected.identity.customerCode ?? "未登记"} · 第 {selected.routeVersion} 轮</p></> : <p>当前无可见订单资料</p>}<p>{view === "read" ? "原任务记录 · 只读" : view === "correct" ? "时间核实 · 审计更正" : "原任务办理"}</p></header>}<h3>{selected.label} · 第{selected.routeVersion}轮</h3>{!embeddedBusiness && view === "handle" && selected.sourceId && <a href={`${createWebUrls(import.meta.env.BASE_URL).pageUrl("ui/digital-production")}?development=${encodeURIComponent(selected.sourceId)}&round=${selected.routeVersion}&task=${selected.taskId}${returnSuffix}`}>{view === "handle" && developmentBusinessTask && selected.canExecute && !["completed", "cancelled"].includes(selected.state) ? "打开开发办理" : "查看开发单"}</a>}<p>{digitalTaskDisplayStatus(selected,view === "read")} · {timing(selected)}</p><p>进入：{date(selected.enteredAt)} · 截止：{taskDeadline(selected)}</p><TaskPlanTargets task={selected}/><p>本轮已完成 {selected.routeProgress.completed} / {selected.routeProgress.applicable} 项</p><p>主办：{selected.assigneeName??"待指派"}</p><p>时间依据：{selected.timeQuality}</p>{selected.blockedReason&&selected.blockedReason!=="前置条件未满足"&&<p>{selected.blockedReason}</p>}<ul aria-label="本轮前置条件">{selected.unmetConditions?.map((item,index)=><li key={`${item.condition}:${index}`}><strong>{item.name}</strong>：{item.missing}；负责岗位：{roleLabel(item.responsibleRole)}{item.action?`；${item.action}`:""}</li>)}</ul>
-      {view === "handle"&&selected.orderId&&['process_logistics','bulk_qc','factory_production_qc','warehouse_dispatch','bulk_ship_sample'].includes(selected.taskKind)&&<a href={`${createWebUrls(import.meta.env.BASE_URL).pageUrl("ui/digital-production")}?factory=${selected.orderId}&factoryAction=${factoryTaskAction(selected.taskKind)}${returnSuffix}`}>打开裁后工艺、QC与发厂办理</a>}
+      {factoryHref&&<a href={factoryHref}>打开裁后工艺、QC与发厂办理</a>}
       {view === "handle"&&selected.orderId&&['bulk_pattern','warehouse_preshrink','bulk_cutting','bulk_cutting_external'].includes(selected.taskKind)&&<a href={`${createWebUrls(import.meta.env.BASE_URL).pageUrl(selected.taskKind==="bulk_pattern"?"ui/digital-pattern-room":"ui/digital-production")}?${selected.taskKind==="bulk_pattern"?"section=bulk&bulkOrder":"bulk"}=${selected.orderId}${returnSuffix}`}>{selected.taskKind==="bulk_pattern"?"办理大货纸样与唛架":"打开大货产前办理"}</a>}
       {view === "handle" && selected.taskKind === "sourcing_preparation" && selected.orderId && <a href={`${createWebUrls(import.meta.env.BASE_URL).pageUrl("ui/digital-production")}?budget=${selected.orderId}${returnSuffix}`}>打开预算与外发办理</a>}
       {!embeddedBusiness && view === "handle" && developmentBusinessTask && selected.canExecute && !["completed", "cancelled"].includes(selected.state) && <p>请在开发办理中完成本工序并交出。</p>}

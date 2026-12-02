@@ -1,3 +1,5 @@
+import {factoryTaskHref} from '../../apps/web/src/factory-task-target.js';
+import {digitalDetailClosePath,digitalDetailReturnUrl,productionWorkspaceDomainHref} from '../../apps/web/src/digital-detail-route.js';
 import {it,expect} from 'vitest';
 import {factoryFlowProductionHref} from '../../apps/web/src/factory-flow-navigation.js';
 const id='00000000-0000-4000-8000-000000000001',decision='00000000-0000-4000-8000-000000000002',line='00000000-0000-4000-8000-000000000003';
@@ -15,4 +17,18 @@ it('retains the native original execution and an older compatible response witho
  for(const sheet of [{productionId:id,currentProduction:{productionId:id,factoryDecisionId:null}},{productionId:id}]){
   const url=new URL(factoryFlowProductionHref(sheet,'')!,'https://test.invalid');expect(url.pathname).toBe('/ui/production-dashboard/'+id);expect(url.searchParams.has('factoryDecisionId')).toBe(false);
  }
+});
+
+it('returns from the child preparation page to the complete factory step and task locator',()=>{
+ const scoped=`/ui/digital-production?factory=${id}&factoryAction=logistics&factoryStep=${line}&factoryTask=${decision}`;
+ expect(factoryTaskHref('/ui/digital-production',{orderId:id,taskKind:'process_logistics',stepRef:line,taskId:decision},null)).toBe(scoped);
+ expect(factoryTaskHref('/ui/digital-production',{orderId:id,taskKind:'process_logistics',stepRef:'invalid',taskId:decision},null)).toBeNull();
+ const nested=digitalDetailReturnUrl(scoped,'/');
+ expect(nested).toBe(scoped);
+ const href=productionWorkspaceDomainHref(`/ui/digital-production?bulk=${id}`,new URL(scoped,'https://test.invalid').search,'/','/ui/digital-production');
+ expect(digitalDetailClosePath(new URL(href,'https://test.invalid').search,'/')).toBe(scoped);
+ expect(digitalDetailReturnUrl(scoped.replace(`&factoryTask=${decision}`,''),'/')).toBeNull();
+ expect(digitalDetailReturnUrl(scoped.replace(decision,'wrong'),'/')).toBeNull();
+ expect(digitalDetailReturnUrl(scoped.replace('factoryAction=logistics','factoryAction=dispatch'),'/')).toBeNull();
+ expect(digitalDetailReturnUrl(scoped.replace('factory=','bulk='),'/')).toBeNull();
 });
