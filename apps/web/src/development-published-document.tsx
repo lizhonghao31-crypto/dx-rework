@@ -1,3 +1,4 @@
+import {DevelopmentPdfActions,DevelopmentPdfOverflowDownload,developmentPdfPrintIdentity} from './development-pdf-actions.js';
 import {DevelopmentNewPrintSheet} from './development-print-sheet-workspace.js';
 import {useRef,useState} from 'react';
 import type {DevelopmentDocument,DevelopmentPublishedVersion,DevelopmentSheet} from '@dx-rework/contracts/digital-development';
@@ -38,13 +39,17 @@ function SnapshotForm({value,blocked,onSwitch}:{value:DevelopmentPublishedVersio
  const imageUrl=(id:string)=>urls.apiUrl(`digital-production/${base}/attachments/${id}?round=${value.roundNumber}`);
  const downloadFile=(id:string)=>urls.apiUrl(`digital-production/${base}/attachments/${id}/download?round=${value.roundNumber}`);
  const sheet=publishedDevelopmentPrintSheet(value);
+ const pdfVersion={sourceId:value.sourceId,round:value.roundNumber,version:value.documentVersion};
  return <section className="development-editor dx-doc-development" aria-label="开发原单精确版本">
   <DocumentToolbar title={`开发单 · ${value.designStyleNo}`} status={`只读 · 第${value.roundNumber}轮 · 资料版本 ${value.documentVersion}`}>
    {onSwitch&&<Button type="button" onClick={onSwitch}>切换单据</Button>}
-   <DevelopmentNewPrintSheet sourceId={value.sourceId} round={value.roundNumber} version={value.documentVersion} disabled={blocked||print.busy}
-    onUnavailable={()=>void print.preview(developmentPrintAttachmentMime(id=>`${base}/attachments/${id}/metadata?round=${value.roundNumber}`))}/>
+   <DevelopmentPdfActions version={pdfVersion} disabled={blocked||print.busy} print={
+    <DevelopmentNewPrintSheet {...pdfVersion} disabled={blocked||print.busy}
+     onUnavailable={()=>void print.preview(developmentPrintAttachmentMime(id=>`${base}/attachments/${id}/metadata?round=${value.roundNumber}`))}/>
+   }/>
   </DocumentToolbar>
   {print.error&&<p role="alert">{print.error}</p>}
+  {!blocked&&print.overflowIdentity===developmentPdfPrintIdentity(pdfVersion)&&<DevelopmentPdfOverflowDownload version={pdfVersion}/>}
   <div inert={blocked}>
   <DevelopmentPrint sheet={sheet} document={value.document} imageUrl={imageUrl} printRef={print.ref}/>
   <DevelopmentDocumentFields document={value.document} readonly materialFactsReadonly legacyFileLabels busy={false} fixedCraft={Boolean(value.document.craftSteps)}

@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import printStyles from './digital-development-print.css?inline';
-import {paginateDevelopmentPrint} from './development-print-pages.js';
+import {DevelopmentPrintOverflow,paginateDevelopmentPrint} from './development-print-pages.js';
 import {digitalRequest} from './digital-production-api.js';
 
 type AttachmentMime=(id:string)=>Promise<string>;
@@ -65,12 +65,12 @@ export async function prepareDevelopmentPrint(source:HTMLElement,attachmentMime:
 
 export function useDevelopmentPrint(){
  const ref=useRef<HTMLDivElement|null>(null),active=useRef<{iframe:HTMLIFrameElement;dispose:()=>void}|null>(null);
- const inFlight=useRef(false),live=useRef(true),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const inFlight=useRef(false),live=useRef(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[overflowIdentity,setOverflowIdentity]=useState<string>();
  useEffect(()=>{live.current=true;return()=>{live.current=false;active.current?.dispose();};},[]);
  const preview=async(attachmentMime:AttachmentMime)=>{
   const source=ref.current,selected=source?.dataset.printIdentity;
   if(!source||inFlight.current)return;
-  inFlight.current=true;setBusy(true);setError('');
+  inFlight.current=true;setBusy(true);setError('');setOverflowIdentity(undefined);
   active.current?.dispose();
   try{
    const prepared=await prepareDevelopmentPrint(source,attachmentMime);
@@ -82,8 +82,11 @@ export function useDevelopmentPrint(){
    target.focus();target.print();
   }catch(reason){
    active.current?.dispose();active.current=null;
-   if(live.current&&ref.current===source)setError(reason instanceof Error?reason.message:'版单打印失败，请重试。');
+   if(live.current&&ref.current===source&&source.dataset.printIdentity===selected){
+    setError(reason instanceof Error?reason.message:'版单打印失败，请重试。');
+    if(reason instanceof DevelopmentPrintOverflow)setOverflowIdentity(selected);
+   }
   }finally{inFlight.current=false;if(live.current)setBusy(false);}
  };
- return {ref,busy,error,preview};
+ return {ref,busy,error,overflowIdentity,preview};
 }

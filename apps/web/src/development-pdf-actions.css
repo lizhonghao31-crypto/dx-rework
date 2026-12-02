@@ -1,0 +1,7 @@
+.development-pdf-actions {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--dx-space-2, 8px);
+}
+.development-pdf-actions small { display: block; margin-top: var(--dx-space-1, 4px); }

@@ -48,7 +48,7 @@ try {
   const sourceId = new URL(designerPage.url()).searchParams.get("development"); assert(sourceId); created.push(sourceId);
   await designerPage.getByLabel("数量", {exact: true}).first().fill("1"); await designerPage.getByLabel("样板尺码", {exact: true}).fill("M"); await designerPage.getByLabel("制作说明", {exact: true}).fill("TEST PR2-GOLDEN 保留已有开发资料");
   const saved = designerPage.waitForResponse(response => response.url().endsWith(`/sources/${sourceId}/development`) && response.request().method() === "PUT"); await designerPage.getByRole("button", {name: "保存草稿", exact: true}).click(); assert.equal((await saved).status(), 200);
-  await designerPage.getByRole("button", {name: "打印 / 保存 PDF", exact: true}).waitFor(); await designerPage.waitForFunction(() => !document.querySelector(".development-editor")?.innerText.includes("保存中"));
+  await designerPage.getByRole("button", {name: "打印/保存开发版 PDF", exact: true}).waitFor(); await designerPage.waitForFunction(() => !document.querySelector(".development-editor")?.innerText.includes("保存中"));
   const sheetBefore = await api(designerPage, `sources/${sourceId}/development`);
   assert.equal(sheetBefore.developmentType, "开发板"); assert.equal(sheetBefore.document.instructions, "TEST PR2-GOLDEN 保留已有开发资料");
   await shot(designerPage, "designer-full-original-development"); await designerPage.getByRole("button", {name: "返回", exact: true}).click(); await designerPage.locator(".development-workspace table tbody tr").waitFor();
