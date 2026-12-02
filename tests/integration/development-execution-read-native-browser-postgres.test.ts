@@ -314,6 +314,19 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect(feedback.text).not.toMatch(/TEST R3 真实回版依据|客户评语单/);
     expect(feedback.images.some((file:{url:string})=>file.url.includes(image))).toBe(false);
     expect(printRequests.some(url=>url.includes(image))).toBe(false);
+    const {getDocument}=await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const result=await printed.request.get(base+versionPath+'/pdf'+roundQuery);
+    expect(result.status()).toBe(200);
+    const versionBytes=await result.body();
+    if(process.env.M01_SETTINGS_NATIVE_EVIDENCE)await writeFile(join(evidence,'development-full-revision-two.pdf'),versionBytes);
+    const parsed=getDocument({data:new Uint8Array(versionBytes)});
+    try{
+     const pdf=await parsed.promise,first=await pdf.getPage(1);
+     const firstText=(await first.getTextContent()).items.map(item=>'str' in item?item.str:'').join('').replace(/\s/g,'');
+     expect(firstText).toContain('复版2·本单第1轮');
+     expect(firstText).toContain('原开发轮次第1轮');
+     expect(firstText).not.toContain('TESTR3真实回版依据');
+    }finally{await parsed.destroy();}
    }finally{await printContext.close();}
    const replay=await post(`/digital-production/sources/${submission.sourceId}/development/round-publish`,againResult.request().postDataJSON());
    expect(replay.statusCode,replay.body).toBe(200);
@@ -922,8 +935,25 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await opener.click();
    const paper=modal.frameLocator('iframe').last().locator('body');
    await expect.poll(()=>paper.textContent()).toContain(motherName);
+   const printableText=async()=>{
+    const {getDocument}=await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const result=await page.request.get(base+`/api/digital-production/sources/${child.id}/development/versions/${current.version}/pdf?round=1`);
+    expect(result.status()).toBe(200);
+    const parsed=getDocument({data:new Uint8Array(await result.body())});
+    try{
+     const pdf=await parsed.promise;
+     let text='';
+     for(let i=1;i<=pdf.numPages;i++)text+=(await (await pdf.getPage(i)).getTextContent()).items.map(item=>'str' in item?item.str:'').join('');
+     return text.replace(/\s/g,'');
+    }finally{await parsed.destroy();}
+   };
+   expect(await printableText()).toContain('母单号'+motherName);
    await f.access.revokeRole(f.root,membership.assignmentId,'TEST revoke only the mother source reader');
    revoked=true;
+   const noMother=await printableText();
+   expect(noMother).not.toContain(motherName);
+   expect(noMother).toContain('复版1·本单第1轮');
+   expect(noMother).toContain('原开发轮次第1轮');
    const refreshed=page.waitForResponse(response=>response.url().includes(`/sources/${child.id}/development/print-sheets/basis?`)&&response.request().method()==='GET');
    const print=modal.getByRole('button',{name:'打印/保存开发版 PDF',exact:true});
    await print.click();

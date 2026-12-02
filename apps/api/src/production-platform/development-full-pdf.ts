@@ -142,7 +142,10 @@ class DevelopmentPdfLayout{
 export async function renderDevelopmentFullPdf(exact:DevelopmentPublishedVersion,assets:ReadonlyMap<string,DevelopmentPdfAsset>,signal:AbortSignal){
  const d=exact.document,workbench=d.workbenchSheet;
  const number=exact.numberedIdentity?.orderNumber||exact.designStyleNo||exact.temporaryStyleNo||exact.sourceId;
- const identity=`${number} · 第 ${exact.roundNumber} 轮 · 资料 v${exact.documentVersion} · 开发单完整版`;
+ const revision=exact.printRevision;
+ const identity=[number,revision?.revisionNumber?`复版${revision.revisionNumber}`:null,`本单第 ${exact.roundNumber} 轮`,
+  `资料 v${exact.documentVersion}`,revision?`原开发轮次 第 ${revision.sourceRound} 轮`:null,
+  revision?.motherOrderNumber?`母单号 ${revision.motherOrderNumber}`:null,'开发单完整版'].filter(Boolean).join(' · ');
  const pdf=new PDFDocument({size:'A4',margin:0,bufferPages:true,info:{Title:identity}});
  const chunks:Buffer[]=[];
  const result=new Promise<Buffer>((resolve,reject)=>{
