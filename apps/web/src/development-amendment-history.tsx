@@ -3,6 +3,7 @@ import {Button} from "@dx-rework/ui";
 import type {DevelopmentPublishedVersion,DevelopmentSheet} from "@dx-rework/contracts/digital-development";
 import {digitalRequest} from "./digital-production-api.js";
 import {DevelopmentPrint} from "./digital-development-print.js";
+import {DEVELOPMENT_A4_PDF,DevelopmentPdfActions,DevelopmentPdfOverflowDownload,developmentPdfPrintIdentity} from './development-pdf-actions.js';
 import {developmentPrintAttachmentMime,useDevelopmentPrint} from "./development-print-preview.js";
 import {publishedDevelopmentPrintSheet} from "./development-published-document.js";
 import {createWebUrls} from "../url-contract.js";
@@ -56,11 +57,14 @@ function SelectedVersion({sourceId,round,version}:{sourceId:string;round:number;
  return <>
   {!value&&!error&&<p role="status">正在读取所选原版…</p>}
   {error&&<><p role="alert">{error}</p><Button type="button" onClick={()=>{setError("");setAttempt(count=>count+1);}}>重读所选版本</Button></>}
-  <Button type="button" disabled={!value||print.busy}
-   onClick={()=>void print.preview(developmentPrintAttachmentMime(id=>`${attachmentPath(id)}/metadata?round=${round}`))}>
-   {print.busy?"正在准备打印…":"打印所选版本 / 保存 PDF"}
-  </Button>
+  <DevelopmentPdfActions version={value?{sourceId,round,version}:null} disabled={!value||print.busy} print={
+   <Button type="button" disabled={!value||print.busy}
+    onClick={()=>void print.preview(developmentPrintAttachmentMime(id=>`${attachmentPath(id)}/metadata?round=${round}`))}>
+    {print.busy?"正在准备打印…":DEVELOPMENT_A4_PDF}
+   </Button>
+  }/>
   {print.error&&<p role="alert">{print.error}</p>}
+  {value&&print.overflowIdentity===developmentPdfPrintIdentity({sourceId,round,version})&&<DevelopmentPdfOverflowDownload version={{sourceId,round,version}}/>}
   {value&&<DevelopmentPrint printRef={print.ref} sheet={publishedDevelopmentPrintSheet(value)} document={value.document}
    imageUrl={id=>urls.apiUrl(`digital-production/${attachmentPath(id)}?round=${round}`)}/>}
  </>;

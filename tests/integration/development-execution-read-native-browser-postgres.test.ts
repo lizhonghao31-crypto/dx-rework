@@ -307,7 +307,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect(await exact.json()).not.toHaveProperty('printFeedback');
     const printRequests:string[]=[];printed.on('request',request=>printRequests.push(request.url()));
     await printed.goto(base+`/ui/digital-production?development=${second.sourceId}&round=${second.roundNumber}&developmentDocumentVersion=${secondSheet.version}`);
-    await printed.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+    await printed.getByRole('button',{name:'打印/保存开发版 PDF',exact:true}).click();
     await expect.poll(()=>printed.locator('body').getAttribute('data-test-repeated-feedback')).toBeTruthy();
     const feedback=JSON.parse((await printed.locator('body').getAttribute('data-test-repeated-feedback'))!);
     expect(feedback.pages).toEqual(['版单']);
@@ -450,8 +450,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const requested:string[]=[];
    page.on('request',request=>requested.push(request.url()));
    await page.goto(base+`/ui/digital-production?development=${own.id}&round=1&developmentDocumentVersion=${sheet.version}`);
-   await page.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
-   await page.getByRole('dialog',{name:'版单打印标注'}).getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+   await page.getByRole('button',{name:'打印/保存开发版 PDF',exact:true}).click();
+   await page.getByRole('dialog',{name:'版单打印标注'}).getByRole('button',{name:'打印/保存开发版 PDF',exact:true}).click();
    await page.waitForFunction(()=>document.body.dataset.originalA4||document.body.textContent?.includes('放不下一张横向 A4'),{},{timeout:15000});
    const handoff=await page.locator('body').getAttribute('data-original-a4');
    expect(handoff,await page.getByRole('alert').allTextContents()).toBeTruthy();
@@ -509,16 +509,124 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     }});watcher.observe(document,{subtree:true,childList:true});
    });
    await page.goto(base+`/ui/digital-production?development=${own.id}&round=1&developmentDocumentVersion=${sheet.version}`);
-   await page.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+   await page.getByRole('button',{name:'打印/保存开发版 PDF',exact:true}).click();
    const dialog=page.getByRole('dialog',{name:'版单打印标注'});
    const cause=kind==='auxiliaries'?'辅料明细放不下一张横向 A4':'版单内容放不下一张横向 A4';
    await expect.poll(()=>dialog.getByRole('alert').filter({hasText:cause}).count()).toBe(1);
-   expect(await dialog.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).isEnabled()).toBe(false);
+   expect(await dialog.getByRole('button',{name:'打印/保存开发版 PDF',exact:true}).isEnabled()).toBe(false);
    expect(await dialog.locator('iframe').count()).toBe(0);
    expect(await page.locator('body').getAttribute('data-test-overflow-print')).toBeNull();
    expect((await f.db.query('SELECT count(*)::integer AS count FROM digital_development_print_sheets WHERE source_id=$1',[own.id])).rows[0]!.count).toBe(0);
   }finally{await context.close();}
  },120_000);
+
+ it('downloads the exact full PDF from the original toolbar and overflow without modifying data or hiding too many rows',async()=>{
+  const {getDocument,OPS}=await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const own=await prepareDevelopment(true,undefined,false,false,'TEST-FULL-DEVELOPMENT-',document=>{
+   auxiliaryFixture(document,36);
+   document.instructions='完整版原制作说明，仍需按发布资料操作。';
+   document.sizes=['XS','S','M','L','XL','XXL','XXXL'];
+   document.sizeQuantities=[0,0,1,0,0,0,0];
+   document.measurements=[{name:'尺寸原末行',values:['17','18','19','20','21','22','23']}];
+  });
+  const forms=new DigitalDevelopmentService(f.db,true),designer=f.people['sample-designer']!,sheet=await forms.read(designer,own.id);
+  const target=`/api/digital-production/sources/${own.id}/development/versions/${sheet.version}/pdf?round=1`;
+  const file=sheet.document!.files[0]!.attachmentId;
+  const object=(await f.db.query('SELECT object_key,mime_type,sha256 FROM attachments WHERE attachment_id=$1',[file])).rows[0]!;
+  const sourceImage=await f.storage.readBytes(object.object_key,1024*1024);
+  const record=async()=>(await f.db.query(`SELECT
+     (SELECT to_jsonb(d) FROM digital_development_documents d WHERE d.source_id=$1) AS document,
+     (SELECT count(*) FROM digital_development_print_sheets WHERE source_id=$1) AS sheets,
+     (SELECT to_jsonb(a) FROM attachments a WHERE attachment_id=$2) AS original,
+     (SELECT count(*) FROM digital_production_task_access WHERE source_id=$1) AS task_access,
+     (SELECT count(*) FROM operation_events WHERE entity_id=$2::text AND action='attachment.download_grant_issued') AS grants`,[own.id,file])).rows[0]!;
+  const context=await browser.newContext({viewport:{width:1165,height:840}});
+  await context.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);
+  const page=await context.newPage();
+  const normalize=(text:string)=>text.normalize('NFKC').replace(/\s/g,'');
+  const inspect=async(bytes:Buffer)=>{
+   const loading=getDocument({data:new Uint8Array(bytes)});
+   try{
+    const pdf=await loading.promise;
+    expect(pdf.numPages).toBeGreaterThan(2);
+    const pages=[];
+    let images=0;
+    for(let i=1;i<=pdf.numPages;i++){
+     const leaf=await pdf.getPage(i);
+     expect(leaf.view[3]-leaf.view[1]).toBeGreaterThan(840);
+     expect(leaf.view[2]-leaf.view[0]).toBeLessThan(597);
+     const text=normalize((await leaf.getTextContent()).items.map(item=>'str' in item?item.str:'').join(''));
+     expect(text).toContain(normalize(sheet.designStyleNo));
+     expect(text).toContain('第'+i+'/'+pdf.numPages);
+     expect(text).toContain('以系统发布版为准');
+     images+=(await leaf.getOperatorList()).fnArray.filter(op=>op===OPS.paintImageXObject||op===OPS.paintInlineImageXObject).length;
+     pages.push(text);
+    }
+    expect(images).toBe(1);
+    const content=pages.join('');
+    for(const phrase of ['完整版原制作说明','尺寸原末行','XXXL','原辅料35','36件',normalize(longAccessorySpecification)])expect(content).toContain(phrase);
+    expect(pages.filter(text=>text.includes('品名/规格')).length).toBeGreaterThan(1);
+    expect(content).not.toMatch(/客户评语单|原标注|续#\d+/);
+   }finally{await loading.destroy();}
+  };
+  let changedFixture=false;
+  try{
+   await page.goto(base+`/ui/digital-production?development=${own.id}&round=1&developmentDocumentVersion=${sheet.version}`);
+   const toolbar=page.locator('.development-pdf-actions');
+   await toolbar.getByRole('button',{name:'下载完整版 PDF',exact:true}).waitFor();
+   expect(await toolbar.getByRole('button').allTextContents()).toEqual(['打印/保存开发版 PDF','下载完整版 PDF']);
+   await expect.poll(()=>toolbar.textContent()).toContain('单页横向 A4 · 板房做样');
+   expect(await toolbar.textContent()).toContain('全部明细 · 可多页');
+   // Opening the original screen can issue legitimate original image grants.
+   // Record no-write proof after that screen is ready, before file download.
+   await page.waitForFunction(()=>[...document.querySelectorAll<HTMLImageElement>('img')].every(img=>img.complete));
+   const before=await record(),download=page.waitForEvent('download');
+   const response=page.waitForResponse(res=>new URL(res.url()).pathname+new URL(res.url()).search===target&&res.request().method()==='GET');
+   await toolbar.getByRole('button',{name:'下载完整版 PDF',exact:true}).click();
+   const result=await response;
+   expect(result.headers()['content-type']).toContain('application/pdf');
+   expect(result.headers()['cache-control']).toBe('private, no-store');
+   const receipt=await download;
+   expect(receipt.suggestedFilename()).toBe(`${sheet.designStyleNo}-第1轮-v${sheet.version}-完整版.pdf`);
+   const bytes=await readFile((await receipt.path())!);
+   if(process.env.M01_SETTINGS_NATIVE_EVIDENCE)await writeFile(join(evidence,'development-full-multipage.pdf'),bytes);
+   await inspect(bytes);
+   expect(await record()).toEqual(before);
+
+   await toolbar.getByRole('button',{name:'打印/保存开发版 PDF',exact:true}).click();
+   const dialog=page.getByRole('dialog',{name:'版单打印标注'});
+   await dialog.getByRole('alert').filter({hasText:'辅料明细放不下一张横向 A4'}).waitFor();
+   const fallback=dialog.getByRole('button',{name:'下载完整版 PDF',exact:true});
+   await fallback.waitFor();
+   const viaAlert=page.waitForEvent('download');
+   await fallback.click();
+   expect((await viaAlert).suggestedFilename()).toBe(receipt.suggestedFilename());
+   await dialog.getByRole('button',{name:'关闭',exact:true}).click();
+
+   const unrelated=await loginRole('factory-payables');
+   for(const method of ['HEAD','GET'] as const){
+    const refused=await app.inject({method,url:target.slice(4),headers:{cookie:`dx_rework_session=${unrelated}`}});
+    expect(refused.statusCode).toBe(404);
+    expect(refused.headers['content-type']).not.toBe('application/pdf');
+   }
+   const noVersion=await context.request.get(base+target.replace(`/${sheet.version}/pdf`,'/99999/pdf'));
+   expect(noVersion.status()).toBe(404);
+   await f.storage.deleteObject(object.object_key);changedFixture=true;
+   const bad=page.waitForResponse(res=>new URL(res.url()).pathname+new URL(res.url()).search===target&&res.request().method()==='GET');
+   await toolbar.getByRole('button',{name:'下载完整版 PDF',exact:true}).click();
+   const failed=await bad;
+   expect(failed.status()).toBe(422);
+   expect(failed.headers()['content-type']).not.toBe('application/pdf');
+   await toolbar.getByRole('alert').filter({hasText:`第 1 轮 v${sheet.version} 的款图`}).waitFor();
+   await f.storage.writeImmutable(object.object_key,sourceImage,{mimeType:object.mime_type,sha256:object.sha256});changedFixture=false;
+   const recovered=page.waitForEvent('download');
+   await toolbar.getByRole('button',{name:'下载完整版 PDF',exact:true}).click();
+   expect((await recovered).suggestedFilename()).toBe(receipt.suggestedFilename());
+  }finally{
+   if(changedFixture)await f.storage.writeImmutable(object.object_key,sourceImage,{mimeType:object.mime_type,sha256:object.sha256});
+   await context.close();
+  }
+ },180_000);
 
  it('prints one to four original images in one A4 board and only creates a separately editable saved print sheet on Save',async()=>{
   const {getDocument,OPS}=await import('pdfjs-dist/legacy/build/pdf.mjs');
@@ -533,6 +641,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   }
   const own=await prepareDevelopment(true,undefined,false,false,'T-BOARD-',document=>{
    document.files=files;document.instructions='TEST 保存稿的原制作说明';document.materials[0]!.name='TEST 原主布';
+   document.materials[0]!.unitPrice='91.234567';document.materials[0]!.pricingUnit='米';
    document.template='裤子';document.sizes=['M','L'];document.sizeQuantities=[1,0];
    document.measurements=[{name:'脚口',values:['23','']}];
    auxiliaryFixture(document);
@@ -562,8 +671,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     }});watch.observe(document,{subtree:true,childList:true});
    });
    await page.goto(base+`/ui/digital-production?workspace=designer&section=workspace&development=${own.id}&round=1`);
-   await page.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
-   const modal=page.getByRole('dialog',{name:'版单打印标注'}),print=modal.getByRole('button',{name:'打印 / 保存 PDF',exact:true});
+   await page.getByRole('button',{name:'打印/保存开发版 PDF',exact:true}).click();
+   const modal=page.getByRole('dialog',{name:'版单打印标注'}),print=modal.getByRole('button',{name:'打印/保存开发版 PDF',exact:true});
    await modal.waitFor();
    const frame=modal.frameLocator('iframe[title="版单 A4 打印预览"]').last();
    const tile=frame.locator('[data-print-picture]').first();
@@ -634,7 +743,23 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await modal.getByRole('heading',{name:/^\d{8}-v1$/}).waitFor();
    expect(await count()).toBe(1);expect((await forms.read(designer,own.id)).version).toBe(sheet.version);
    await modal.getByRole('button',{name:'关闭',exact:true}).click();
-   await page.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+   const designerDownload=page.waitForEvent('download');
+   await page.getByRole('button',{name:'下载完整版 PDF',exact:true}).click();
+   const fullBytes=await readFile((await (await designerDownload).path())!);
+   if(process.env.M01_SETTINGS_NATIVE_EVIDENCE)await writeFile(join(evidence,'development-full-all-four.pdf'),fullBytes);
+   const full=getDocument({data:new Uint8Array(fullBytes)});
+   try{
+    const pdf=await full.promise;
+    let images=0,text='';
+    for(let index=1;index<=pdf.numPages;index++){
+     const leaf=await pdf.getPage(index);
+     text+=(await leaf.getTextContent()).items.map(item=>'str' in item?item.str:'').join('');
+     images+=(await leaf.getOperatorList()).fnArray.filter(op=>op===OPS.paintImageXObject||op===OPS.paintInlineImageXObject).length;
+    }
+    expect(images).toBe(4);expect(text).toContain('91.234567');expect(text).not.toContain('原标注');
+   }finally{await full.destroy();}
+   expect(await count()).toBe(1);
+   await page.getByRole('button',{name:'打印/保存开发版 PDF',exact:true}).click();
    await modal.waitFor();
    await modal.frameLocator('iframe').last().locator('[data-print-picture]').first().waitFor();
    expect(await modal.frameLocator('iframe').last().locator('[data-print-mark]').count()).toBe(0);
@@ -740,9 +865,19 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      await view.getByRole('region',{name:'已保存的开发单'}).getByRole('button',{name:archived.fileName,exact:true}).click();
      const workerPrint=view.getByRole('dialog',{name:'版单打印标注'});
      expect(await workerPrint.getByRole('button',{name:'保存',exact:true}).count()).toBe(0);
-     await workerPrint.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+     await workerPrint.getByRole('button',{name:'打印/保存开发版 PDF',exact:true}).click();
      await expect.poll(()=>view.locator('body').getAttribute('data-t17-worker-print')).toContain('TEST 原标注');
      expect(await view.locator('body').getAttribute('data-t17-worker-print')).toContain(longAccessorySpecification);
+     if(role==='pattern-room-worker'){
+      const authorizedVersion=await view.request.get(base+`/api/digital-production/sources/${own.id}/development/versions/${sheet.version}/pdf?round=1`);
+      expect(authorizedVersion.status()).toBe(200);
+      const workerPdf=getDocument({data:new Uint8Array(await authorizedVersion.body())});
+      try{
+       const pdf=await workerPdf.promise;let text='';
+       for(let i=1;i<=pdf.numPages;i++)text+=(await (await pdf.getPage(i)).getTextContent()).items.map(item=>'str' in item?item.str:'').join('');
+       expect(text).toContain('末行识别唛');expect(text).not.toMatch(/91\.234567|目录参考价|原标注/);
+      }finally{await workerPdf.destroy();}
+     }
     }finally{await workerBrowser.close();}
    }
   }finally{
@@ -783,14 +918,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     }});watcher.observe(document,{subtree:true,childList:true});
    });
    await page.goto(base+`/ui/digital-production?development=${child.id}&round=1&developmentDocumentVersion=${current.version}`);
-   const opener=page.getByRole('button',{name:'打印 / 保存 PDF',exact:true}),modal=page.getByRole('dialog',{name:'版单打印标注'});
+   const opener=page.getByRole('button',{name:'打印/保存开发版 PDF',exact:true}),modal=page.getByRole('dialog',{name:'版单打印标注'});
    await opener.click();
    const paper=modal.frameLocator('iframe').last().locator('body');
    await expect.poll(()=>paper.textContent()).toContain(motherName);
    await f.access.revokeRole(f.root,membership.assignmentId,'TEST revoke only the mother source reader');
    revoked=true;
    const refreshed=page.waitForResponse(response=>response.url().includes(`/sources/${child.id}/development/print-sheets/basis?`)&&response.request().method()==='GET');
-   const print=modal.getByRole('button',{name:'打印 / 保存 PDF',exact:true});
+   const print=modal.getByRole('button',{name:'打印/保存开发版 PDF',exact:true});
    await print.click();
    const permittedChild=await refreshed;expect(permittedChild.status()).toBe(200);
    expect((await permittedChild.json()).snapshot.printRevision?.motherOrderNumber).toBeUndefined();
@@ -801,7 +936,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await opener.click();
    await paper.locator('[data-print-picture] img').waitFor();
    expect(await paper.textContent()).not.toContain(motherName);
-   await modal.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+   await modal.getByRole('button',{name:'打印/保存开发版 PDF',exact:true}).click();
    await expect.poll(()=>page.locator('body').getAttribute('data-t1154-printed')).toBe('yes');
    expect((await f.db.query('SELECT count(*)::integer AS count FROM digital_development_print_sheets WHERE source_id=$1',[child.id])).rows[0]!.count).toBe(0);
   }finally{
@@ -962,7 +1097,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect((await app.inject({method:'GET',url:version.slice(4)+`/attachments/${imageA}?round=${roundNumber}`,
     headers:{cookie:`dx_rework_session=${finance}`}})).statusCode).toBe(404);
    await page.goto(base+`/ui/digital-production?development=${revisionId}&round=${roundNumber}&developmentDocumentVersion=${saved.version}`);
-   await page.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+   await page.getByRole('button',{name:'打印/保存开发版 PDF',exact:true}).click();
    await expect.poll(()=>page.locator('body').getAttribute('data-test-exact-revision-print')).toBeTruthy();
    const printed=JSON.parse((await page.locator('body').getAttribute('data-test-exact-revision-print'))!) as Array<{document:string;text:string;images:Array<{url:string;decoded:boolean}>}>;
    expect(printed.map(row=>row.document)).toEqual(['版单']);
@@ -1122,6 +1257,24 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const foreign=(await prepareDevelopment()).id,foreignFile=(await forms.read(designer,foreign)).document!.files[0]!.attachmentId;
    const blocked=`${base}/api/digital-production/sources/${sourceId}/development/versions/${sheet.version}/attachments/${foreignFile}/download?round=1`;
    expect((await context.request.get(blocked,{maxRedirects:0})).status()).toBe(404);
+   const {getDocument,OPS}=await import('pdfjs-dist/legacy/build/pdf.mjs');
+   const fullDownload=page.waitForEvent('download');
+   await page.getByRole('region',{name:'开发原单精确版本',exact:true}).getByRole('button',{name:'下载完整版 PDF',exact:true}).click();
+   const fullBytes=await readFile((await (await fullDownload).path())!);
+   const loading=getDocument({data:new Uint8Array(fullBytes)});
+   try{
+    const document=await loading.promise;
+    const pages=await Promise.all(Array.from({length:document.numPages},(_,i)=>document.getPage(i+1)));
+    const operators=(await Promise.all(pages.map(leaf=>leaf.getOperatorList()))).flatMap(list=>list.fnArray);
+    expect(operators.filter(op=>op===OPS.paintImageXObject||op===OPS.paintInlineImageXObject)).toHaveLength(3);
+    const originalPdf=saved[3]!;
+    const annotations=(await Promise.all(pages.map(leaf=>leaf.getAnnotations()))).flat();
+    const link=annotations.map(item=>item.url).find(url=>typeof url==='string'&&url.includes(`/versions/${sheet.version}/attachments/${originalPdf.attachmentId}/download?round=1`));
+    expect(link).toBeTruthy();
+    const samePath=new URL(link!);
+    const originalAgain=await context.request.get(base+samePath.pathname+samePath.search);
+    expect(await originalAgain.body()).toEqual(originalPdf.bytes);
+   }finally{await loading.destroy();}
    await page.screenshot({path:join(evidence,'ui03-native-download-original.png'),fullPage:true});
   }finally{await context.close();}
  });
@@ -1299,7 +1452,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await archiveContext.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);
    const maker=await archiveContext.newPage();
    await maker.goto(base+`/ui/digital-production?workspace=designer&section=workspace&development=${own.id}&round=1`);
-   await maker.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+   await maker.getByRole('button',{name:'打印/保存开发版 PDF',exact:true}).click();
    const modal=maker.getByRole('dialog',{name:'版单打印标注'});
    const save=maker.waitForResponse(response=>response.url().endsWith(`/sources/${own.id}/development/print-sheets`)&&response.request().method()==='POST');
    await modal.getByRole('button',{name:'保存',exact:true}).click();
@@ -1343,6 +1496,29 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await context.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);const page=await context.newPage();page.setDefaultTimeout(12000);
   const writes:string[]=[],reads:string[]=[];page.on('request',request=>{const url=new URL(request.url());if(url.pathname.startsWith('/api/')){if(!['GET','HEAD','OPTIONS'].includes(request.method()))writes.push(request.method()+' '+url.pathname);else reads.push(url.pathname+url.search);}});
   const open=async(version:number)=>page.goto(base+`/ui/digital-production?development=${own.id}&round=1&developmentDocumentVersion=${version}`);
+  const openFullPdf=async(scope:ReturnType<typeof page.locator>,version:number,include:string,exclude:string,outputName:string)=>{
+   const {getDocument,OPS}=await import('pdfjs-dist/legacy/build/pdf.mjs');
+   const downloaded=page.waitForEvent('download');
+   const path=`/api/digital-production/sources/${own.id}/development/versions/${version}/pdf`;
+   const response=page.waitForResponse(res=>new URL(res.url()).pathname===path&&new URL(res.url()).search==='?round=1'&&res.request().method()==='GET');
+   await scope.getByRole('button',{name:'下载完整版 PDF',exact:true}).click();
+   expect((await response).status()).toBe(200);
+   const file=await downloaded;
+   expect(file.suggestedFilename()).toBe(`${current.designStyleNo}-第1轮-v${version}-完整版.pdf`);
+   const bytes=await readFile((await file.path())!);
+   if(process.env.M01_SETTINGS_NATIVE_EVIDENCE)await writeFile(join(evidence,outputName),bytes);
+   const load=getDocument({data:new Uint8Array(bytes)});
+   try{
+    const pdf=await load.promise;
+    const pages=await Promise.all(Array.from({length:pdf.numPages},(_,index)=>pdf.getPage(index+1)));
+    const text=(await Promise.all(pages.map(leaf=>leaf.getTextContent()))).flatMap(content=>content.items.map(item=>'str' in item?item.str:'')).join('').normalize('NFKC').replace(/\s/g,'');
+    expect(text).toContain(include);
+    expect(text).not.toContain(exclude);
+    const ops=(await Promise.all(pages.map(leaf=>leaf.getOperatorList()))).flatMap(value=>value.fnArray);
+    expect(ops.filter(op=>op===OPS.paintImageXObject||op===OPS.paintInlineImageXObject)).toHaveLength(1);
+    return bytes;
+   }finally{await load.destroy();}
+  };
   try{
    const workspace=base+`/ui/digital-production?${new URLSearchParams({workspace:'designer',section:'workspace',development:own.id,round:'1',area:'records',selected:own.id,page:'1'})}`;
    await page.goto(workspace);const firstOriginal=page.getByRole('region',{name:'开发资料原版本',exact:true}).getByRole('button',{name:`开发单 · 第1轮 · 资料版本 ${prior.documentVersion} · 已发布`,exact:true});await firstOriginal.waitFor();await firstOriginal.scrollIntoViewIfNeeded();
@@ -1374,9 +1550,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     });
     watcher.observe(document.body,{childList:true,subtree:true});
    });
-   await original.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+   await original.getByRole('button',{name:'打印/保存开发版 PDF',exact:true}).click();
    const historicPrint=page.getByRole('dialog',{name:'版单打印标注'});
-   await historicPrint.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+   await historicPrint.getByRole('button',{name:'打印/保存开发版 PDF',exact:true}).click();
    await page.waitForFunction(()=>document.body.hasAttribute('data-test-original-print'));
    const printed=JSON.parse((await page.locator('body').getAttribute('data-test-original-print'))!) as {pages:string[];images:{url:string;id?:string;decoded:boolean}[];text:string};
    expect(printed.pages).toEqual(['版单']);
@@ -1395,6 +1571,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect((await sharp(originalBytes).metadata()).format).toBe('png');
    const valid=await page.request.get(base+'/api/digital-production'+oldFile+'?round=1');
    expect(await valid.body()).toEqual(originalBytes);
+   const oldPdf=await openFullPdf(original,prior.documentVersion,'TEST40支','TEST42支','development-full-original.pdf');
 
    expect(await page.locator('.order-document-layout > nav').count()).toBe(0);expect(await page.locator('input[type="file"]').count()).toBe(0);
    for(const name of ['保存草稿','发布开发单','发起实际修改 / 复版'])expect(await page.getByRole('button',{name,exact:true}).count()).toBe(0);
@@ -1474,10 +1651,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await expect.poll(()=>page.locator(`#development-${own.materialId}-specification`).textContent()).toBe('TEST42支');
    expect(await page.locator('.dx-doc-status').textContent()).toContain('资料版本 '+current.version);
    expect(await original.locator(`img[src*="/versions/${current.version}/attachments/${newImage}"]`).count()).toBeGreaterThan(0);expect(await original.locator(`img[src*="${originalImage}"]`).count()).toBe(0);
-   await original.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+   await original.getByRole('button',{name:'打印/保存开发版 PDF',exact:true}).click();
    await historicPrint.frameLocator('iframe').last().locator(`[data-print-picture="${newImage}"] img`).waitFor();
    expect(await historicPrint.frameLocator('iframe').last().locator('[data-print-mark]').count()).toBe(0);
    await historicPrint.getByRole('button',{name:'关闭',exact:true}).click();
+   const correctedPdf=await openFullPdf(original,current.version,'TEST42支','TEST40支','development-full-amendment.pdf');
+   expect(correctedPdf.equals(oldPdf)).toBe(false);
    await page.goBack();await expect.poll(()=>page.locator(`#development-${own.materialId}-specification`).textContent()).toBe('TEST40支');
    expect((await native.get(designer,link.order_id)).note).toBe(adopted.note);expect((await native.get(designer,link.order_id)).attachments).toEqual(adopted.attachments);
    const currentUrl=new URL(page.url()),returnTo=currentUrl.pathname+currentUrl.search;

@@ -212,7 +212,10 @@ export function buildApp(dependencies: AppDependencies): FastifyInstance {
       } : {}),
     });
   }
-  if (dependencies.digitalIdentity) registerDigitalIdentityRoutes(app, dependencies.digitalIdentity);
+  if (dependencies.digitalIdentity) {
+    const publicOrigin=new URL(config.todoRuntime.publicBaseUrl??config.dingtalk.qrRedirectUri).origin;
+    registerDigitalIdentityRoutes(app,dependencies.digitalIdentity,new URL(`${config.appBasePath}api`,publicOrigin).href);
+  }
   if (dependencies.tools) registerToolsRoutes(app, dependencies.tools);
   if (dependencies.access) {
     registerAccessRoutes(app, dependencies.access);

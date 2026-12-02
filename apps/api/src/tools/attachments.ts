@@ -197,6 +197,29 @@ export class AttachmentService {
     return {...await this.readVerifiedSourcingImage(row),filename:row.original_filename};
   }
 
+  /** Internal exact development PDF input. No download grant, audit write,
+   * cross-order fallback or caller-provided object key. */
+  async readDevelopmentPdfAttachment(
+    attachmentId:string,
+    authorizeVersion:(row:Readonly<{entityId:string;attachmentId:string;filename:string}>)=>Promise<boolean>,
+    signal:AbortSignal,
+  ):Promise<{filename:string;mimeType:string;bytes?:Buffer}> {
+    signal.throwIfAborted();
+    const row=(await this.pool.query<AttachmentRow>(`SELECT * FROM attachments WHERE attachment_id=$1
+      AND entity_type='digital_development' AND entity_id IS NOT NULL AND status='ready'`,[attachmentId])).rows[0];
+    if(!row||!await authorizeVersion({entityId:row.entity_id!,attachmentId:row.attachment_id,filename:row.original_filename}))
+      throw new ApplicationError('NOT_FOUND','找不到所选版本的原件',404);
+    signal.throwIfAborted();
+    const meta={filename:row.original_filename,mimeType:row.mime_type.toLowerCase()};
+    if(!/^image\/(?:jpeg|png|webp|gif)$/.test(meta.mimeType)&&meta.mimeType!=='application/pdf')
+      throw new ApplicationError('DEVELOPMENT_PDF_FILE_TYPE','所选版本包含不能排入完整版的文件。',422);
+    const bytes=Buffer.from(await this.storageCall(()=>this.storage.readBytes(row.object_key,this.options.maxUploadBytes,signal)));
+    signal.throwIfAborted();
+    if(bytes.byteLength!==Number(row.size_bytes)||createHash('sha256').update(bytes).digest('hex')!==row.sha256)
+      throw new ApplicationError('ATTACHMENT_METADATA_MISMATCH','所选版本的原件校验失败。',422);
+    return {...meta,...(meta.mimeType==='application/pdf'?{}:{bytes})};
+  }
+
   private async readVerifiedSourcingImage(row: AttachmentRow, signal?: AbortSignal): Promise<{ bytes: Buffer; sha256: string }> {
     signal?.throwIfAborted();
     const bytes = Buffer.from(await this.storageCall(() => this.storage.readBytes(row.object_key,this.options.maxUploadBytes,signal)));

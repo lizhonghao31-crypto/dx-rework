@@ -1,3 +1,4 @@
+import {DEVELOPMENT_A4_PDF,DevelopmentPdfActions,DevelopmentPdfOverflowDownload,developmentPdfPrintIdentity} from './development-pdf-actions.js';
 import {DevelopmentNewPrintSheet} from './development-print-sheet-workspace.js';
 import {developmentAttachmentSlots,developmentAttachmentLimitMessage} from '@dx-rework/contracts/digital-development';
 import {RevisionCommentIntentContext,type RevisionCommentIntent} from './development-revision-comment-intent.js';
@@ -255,7 +256,11 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
   const reload=async()=>{if(writing.current||dirty&&!await confirmInApp("重新载入将丢弃未保存修改，确定继续？"))return;setBusy(true);try{const value=await digitalRequest<DevelopmentSheet>(`${base}${selectedRound?`?round=${selectedRound}`:""}`);applySheet(value);installDocument(value.document??initial());setRevision(null);setDirty(false);setError("");if(value.status==="published")setRounds(await digitalRequest<Rounds>(`${base}/rounds`));}catch(reason){setError(reason instanceof Error?reason.message:"读取失败");}finally{setBusy(false);}};
   const readRef=useTodoContentRead({routeName:'digital_development',entityId:sourceId,developmentRound:sheet?.roundNumber??1},Boolean(sheet?.document));
   const savedPrint=revision?rounds.draft?.payload.document:sheet?.document;
-  const printVersion=!revision&&sheet?.status==="published"?{base:`${base}/versions/${sheet.version}`,round:sheet.roundNumber??1}:null;
+  const printContextLoaded=sheet?.sourceId===sourceId&&(selectedRound===undefined||selectedRound===(sheet.roundNumber??1));
+  const printVersion=printContextLoaded&&!revision&&sheet?.status==="published"?{base:`${base}/versions/${sheet.version}`,round:sheet.roundNumber??1}:null;
+  const pdfVersion=printContextLoaded&&!revision&&sheet?.document&&(printVersion||sheet.preorderPublication?.documentVersion===sheet.version)
+    ?{sourceId,round:sheet.roundNumber??1,version:sheet.version}:null;
+  const printBlocked=!printContextLoaded||!savedPrint||dirty||busy||print.busy;
   const printImage=(id:string)=>printVersion?urls.apiUrl(`digital-production/${printVersion.base}/attachments/${id}?round=${printVersion.round}`):imageUrl(id);
   const printMime=developmentPrintAttachmentMime(id=>printVersion?`${printVersion.base}/attachments/${id}/metadata?round=${printVersion.round}`:`${base}/attachments/${id}/metadata`);
   const attachmentPath=(id:string,suffix='')=>`${printVersion?.base??base}/attachments/${id}${suffix}${printVersion?`?round=${printVersion.round}`:''}`;
@@ -271,12 +276,15 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
       {directRevision&&!correcting&&<Button disabled={busy} title={rounds.draft?'继续修订草稿':undefined} onClick={beginRevision}>{rounds.draft?'编辑版单':'发起实际修改 / 复版'}</Button>}
       {!readonly&&<><Button disabled={busy||Boolean(revision&&existingCommentRevision)} onClick={save}>保存草稿</Button><Button variant="primary" disabled={busy||Boolean(revision&&existingCommentRevision)||(!revision&&sheet?.revisionSource?.outputKind!=="工艺布片"&&!patternChoice)||Boolean(publishCurrent&&sheet?.independentRevisions&&revision?.outputKind==="整件样板"&&!patternChoice)} onClick={publish}>{revision?(sheet?.independentRevisions&&revision.origin!=="内部发现"?"建立独立复版单":"正式发布本轮修改"):"发布开发单"}</Button></>}
       {pendingRevision&&!busy&&<Button onClick={()=>void submitAdoptedRevision()}>使用原内容核对复版提交</Button>}
-      {correcting&&editorAvailable?<span className="development-correction-actions" ref={setCorrectionActions}/>:(sheet?.canEdit&&printVersion?<DevelopmentNewPrintSheet key={`${sourceId}:${printVersion.round}:${sheet.version}`}
-       sourceId={sourceId} round={printVersion.round} version={sheet.version} disabled={!savedPrint||dirty||busy||print.busy}
-       onUnavailable={()=>void print.preview(printMime)}/>:<Button disabled={!savedPrint||dirty||busy||print.busy} onClick={()=>void print.preview(printMime)}>{print.busy?"正在准备打印…":"打印 / 保存 PDF"}</Button>)}
+      {correcting&&editorAvailable?<span className="development-correction-actions" ref={setCorrectionActions}/>:
+       <DevelopmentPdfActions version={pdfVersion} disabled={printBlocked} print={sheet?.canEdit&&printVersion&&pdfVersion?
+        <DevelopmentNewPrintSheet key={developmentPdfPrintIdentity(pdfVersion)} {...pdfVersion} disabled={printBlocked} onUnavailable={()=>void print.preview(printMime)}/>:
+        <Button disabled={printBlocked} onClick={()=>void print.preview(printMime)}>{print.busy?"正在准备打印…":DEVELOPMENT_A4_PDF}</Button>
+       }/>}
     </DocumentToolbar>
     {sheet?.canEdit&&!embedded&&!directEdit&&<a className="dx-button dx-button--secondary" href={quotationHref({kind:'source',id:sourceId},window.location.pathname+window.location.search)}>客户报价协作</a>}{previews.view}<DocumentErrors issues={issues} error={error}/>{error&&!pendingRevision&&<Button disabled={busy} onClick={()=>void reload()}>重新载入</Button>}{revisionReceipt&&<p role="status">{revisionReceipt}</p>}{timeApplication.dialog}
     {print.error&&<p role="alert">{print.error}</p>}
+    {pdfVersion&&!printBlocked&&!correcting&&print.overflowIdentity===developmentPdfPrintIdentity(pdfVersion)&&<DevelopmentPdfOverflowDownload version={pdfVersion}/>}
     {!sheet&&<p>正在读取开发单</p>}
     {sheet&&<>
       {correcting&&editorAvailable&&sheet.document&&<>

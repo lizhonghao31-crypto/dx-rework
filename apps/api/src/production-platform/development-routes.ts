@@ -9,9 +9,10 @@ import type { AttachmentService } from "../tools/attachments.js";
 import type { DigitalIdentityDependencies } from "./identity-routes.js";
 import type { DigitalDevelopmentService } from "./development-service.js";
 
+import {DevelopmentFullPdfService} from './development-full-pdf-service.js';
 import {registerDevelopmentPrintSheetRoutes} from "./development-print-sheet-routes.js";
 
-export function registerDevelopmentRoutes(app: FastifyInstance, dependencies: DigitalIdentityDependencies, service: DigitalDevelopmentService, attachments: AttachmentService) {
+export function registerDevelopmentRoutes(app: FastifyInstance, dependencies: DigitalIdentityDependencies, service: DigitalDevelopmentService, attachments: AttachmentService, publicApiBase?:string) {
   registerDevelopmentPrintSheetRoutes(app,dependencies,service.printSheets());
   const parse = <T>(schema: z.ZodType<T>, input: unknown): T => {
     const result = schema.safeParse(input);
@@ -44,6 +45,24 @@ export function registerDevelopmentRoutes(app: FastifyInstance, dependencies: Di
     const ref=versionReference(request);reply.header('cache-control','private, no-store');
     return service.publishedVersion(await actor(request),ref.sourceId,ref.round,ref.documentVersion);
   });
+  if(publicApiBase){
+    const exportPdf=new DevelopmentFullPdfService(service,attachments,publicApiBase);
+    app.head(`${versionBase}/pdf`,async(request,reply)=>{
+      await exportPdf.basis(await actor(request),versionReference(request));
+      return reply.header('cache-control','private, no-store').code(204).send();
+    });
+    app.get(`${versionBase}/pdf`,{exposeHeadRoute:false},async(request,reply)=>{
+      const reference=versionReference(request),trusted=await actor(request),controller=new AbortController();
+      const disconnected=()=>{if(!reply.raw.writableEnded)controller.abort();};
+      reply.raw.once('close',disconnected);
+      try{
+        const result=await exportPdf.create(trusted,reference,controller.signal);
+        return reply.header('cache-control','private, no-store').header('x-content-type-options','nosniff')
+          .header('content-disposition',`attachment; filename*=UTF-8''${encodeURIComponent(result.filename)}`)
+          .type('application/pdf').send(result.bytes);
+      }finally{reply.raw.removeListener('close',disconnected);}
+    });
+  }
   const versionFile=async(request:FastifyRequest)=>{
     const ref=versionReference(request),attachmentId=id(request,'attachmentId'),trusted=await actor(request);
     if(!await service.canDownloadVersion(trusted,ref.sourceId,ref.round,ref.documentVersion,attachmentId))throw new ApplicationError('NOT_FOUND','找不到所选版本的附件',404);

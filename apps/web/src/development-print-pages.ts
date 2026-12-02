@@ -1,3 +1,5 @@
+export class DevelopmentPrintOverflow extends Error {}
+
 /** Lay out the exact board in its final single-page print geometry. */
 export function paginateDevelopmentPrint(root:HTMLElement){
  const document=root.ownerDocument;
@@ -26,5 +28,5 @@ export function paginateDevelopmentPrint(root:HTMLElement){
  const auxiliaryOverflow=auxiliaries.length>0&&fits();
  for(const row of auxiliaries)row.hidden=false;
  const detail=auxiliaryOverflow?'辅料明细放不下一张横向 A4':'版单内容放不下一张横向 A4';
- throw Error(`${detail}，未生成不完整打印。请查看本版本在线资料。`);
+ throw new DevelopmentPrintOverflow(`${detail}，未生成不完整打印。请查看本版本在线资料。`);
 }

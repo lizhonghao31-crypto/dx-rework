@@ -92,7 +92,7 @@ const parse = <T>(schema: z.ZodType<T>, value: unknown): T => {
   }
   return result.data;
 };
-export function registerDigitalIdentityRoutes(app: FastifyInstance, dependencies: DigitalIdentityDependencies): void {
+export function registerDigitalIdentityRoutes(app: FastifyInstance, dependencies: DigitalIdentityDependencies,publicApiBase?:string): void {
   if(dependencies.bulkWashing)registerBulkWashingRoutes(app,dependencies,dependencies.bulkWashing);
   if(dependencies.orderTimeRequests)registerOrderTimeRequestRoutes(app,dependencies,dependencies.orderTimeRequests);
   if(dependencies.qcProgress&&dependencies.developmentAttachments)registerQcProductionProgressRoutes(app,dependencies,dependencies.qcProgress,dependencies.developmentAttachments);
@@ -109,7 +109,7 @@ export function registerDigitalIdentityRoutes(app: FastifyInstance, dependencies
   if (dependencies.budgetService && dependencies.developmentAttachments) registerBudgetRoutes(app, dependencies, dependencies.budgetService, dependencies.developmentAttachments);
   if(dependencies.developmentRounds)registerDevelopmentRoundRoutes(app,dependencies,dependencies.developmentRounds);
   if (dependencies.developmentExecution && dependencies.developmentAttachments) registerDevelopmentExecutionRoutes(app, dependencies, dependencies.developmentExecution, dependencies.developmentAttachments);
-  if (dependencies.developmentService && dependencies.developmentAttachments) registerDevelopmentRoutes(app, dependencies, dependencies.developmentService, dependencies.developmentAttachments);
+  if (dependencies.developmentService && dependencies.developmentAttachments) registerDevelopmentRoutes(app, dependencies, dependencies.developmentService, dependencies.developmentAttachments,publicApiBase);
   if (dependencies.notificationService) registerDigitalNotificationRoutes(app, dependencies, dependencies.notificationService);
   if (dependencies.taskService) registerDigitalTaskRoutes(app, dependencies, dependencies.taskService);
   if (dependencies.accessService) registerDigitalAccessRoutes(app, dependencies, dependencies.accessService);
@@ -122,7 +122,12 @@ export function registerDigitalIdentityRoutes(app: FastifyInstance, dependencies
   const key = (request: FastifyRequest) => typeof request.headers["idempotency-key"] === "string" ? request.headers["idempotency-key"] : "";
   const id = (request: FastifyRequest, name: string) => parse(DigitalIdSchema, (request.params as Record<string, unknown>)[name]);
   app.addHook("onSend", async (request, reply) => {
-    if (request.routeOptions.url?.startsWith("/digital-production/")) reply.header("cache-control", "no-store");
+    const route=request.routeOptions.url;
+    if (route?.startsWith("/digital-production/")) {
+      const privatePdf=route==='/digital-production/sources/:sourceId/development/versions/:documentVersion/pdf'
+        &&reply.getHeader('cache-control')==='private, no-store';
+      if(!privatePdf)reply.header("cache-control", "no-store");
+    }
   });
   app.post('/digital-production/whole-orders/delete-preview',async request=>dependencies.service.deletions().preview(await actor(request),parse(WholeOrderSelectionSchema,request.body)));
   app.post('/digital-production/whole-orders/delete',async request=>dependencies.service.deletions().remove(await actor(request),parse(WholeOrderDeletionInputSchema,request.body),key(request)));

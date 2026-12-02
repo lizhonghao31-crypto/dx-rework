@@ -3,6 +3,8 @@ import type {DevelopmentPrintBasis,DevelopmentPrintImage,DevelopmentPrintLayers,
 import {Button} from '@dx-rework/ui';
 import {createWebUrls} from '../url-contract.js';
 import {DevelopmentPrint} from './digital-development-print.js';
+import {DevelopmentPrintOverflow} from './development-print-pages.js';
+import {DEVELOPMENT_A4_PDF,DevelopmentPdfOverflowDownload} from './development-pdf-actions.js';
 import {prepareDevelopmentPrint} from './development-print-preview.js';
 import {defaultPrintPictureHeight,measuredDevelopmentPictureHeight} from './development-print-picture-layout.js';
 import {digitalRequest} from './digital-production-api.js';
@@ -67,7 +69,7 @@ export function DevelopmentNewPrintSheet({sourceId,round,version,disabled,onUnav
   }finally{setLoading(false);}
  };
  return <>
-  <Button disabled={disabled||loading} onClick={()=>void open()}>{loading?'正在准备打印…':'打印 / 保存 PDF'}</Button>
+  <Button disabled={disabled||loading} onClick={()=>void open()}>{loading?'正在准备打印…':DEVELOPMENT_A4_PDF}</Button>
   {error&&<p role="alert">{error}</p>}
   {basis&&<DevelopmentPrintSheetEditor basis={basis} path={path} onClose={()=>setBasis(null)}/>}
  </>;
@@ -85,6 +87,7 @@ function DevelopmentPrintSheetEditor({basis,parent,path,readonly=false,onClose,o
  const [archive,setArchive]=useState<DevelopmentPrintSheetRow|undefined>(parent),[saveBasis,setSaveBasis]=useState(basis.basisToken);
  const [initial,setInitial]=useState(parent?JSON.stringify(parent.layers):'');
  const [ready,setReady]=useState(false),[prepared,setPrepared]=useState(false),[error,setError]=useState(''),[working,setWorking]=useState(false);
+ const [previewOverflow,setPreviewOverflow]=useState(false);
  const [needsMeasure,setNeedsMeasure]=useState(!parent),[invalidMarks,setInvalidMarks]=useState(false),[pickerOpen,setPickerOpen]=useState(false);
  const [candidates,setCandidates]=useState<{id:string;label:string}[]>([]);
  const [selected,setSelected]=useState<string|null>(parent?.layers.images[0]?.attachmentId??null),[mode,setMode]=useState<'select'|'text'|'arrow'|'arrow-from'|'arrow-to'>('select');
@@ -159,7 +162,7 @@ function DevelopmentPrintSheetEditor({basis,parent,path,readonly=false,onClose,o
  useEffect(()=>{
   if(!ready||!layers||!source.current||!previewHost.current)return;
   let live=true,result:Awaited<ReturnType<typeof prepareDevelopmentPrint>>|null=null;
-  setPrepared(false);setInvalidMarks(false);
+  setPrepared(false);setInvalidMarks(false);setPreviewOverflow(false);
   void prepareDevelopmentPrint(source.current,noCraftMimes,previewHost.current).then(value=>{
    result=value;
    if(!live){value.dispose();return;}
@@ -210,7 +213,10 @@ function DevelopmentPrintSheetEditor({basis,parent,path,readonly=false,onClose,o
     });
    }
    setPrepared(true);
-  }).catch(reason=>{if(live)setError(reason instanceof Error?reason.message:'未能排好本版打印稿。');});
+  }).catch(reason=>{if(live){
+   setError(reason instanceof Error?reason.message:'未能排好本版打印稿。');
+   setPreviewOverflow(reason instanceof DevelopmentPrintOverflow);
+  }});
   return()=>{live=false;result?.dispose();if(paper.current===result)paper.current=null;};
  },[editMarks,layers,needsMeasure,readonly,ready]);
 
@@ -282,11 +288,12 @@ function DevelopmentPrintSheetEditor({basis,parent,path,readonly=false,onClose,o
  return <dialog className="development-print-editor" ref={dialog} onCancel={event=>{event.preventDefault();void close();}} aria-label="版单打印标注">
   <header><h2>{archive?.fileName??'开发版单打印'}</h2>
    <Button onClick={()=>setWhole(value=>!value)}>{whole?'实际大小':'整页'}</Button>
-   <Button disabled={!prepared||invalidMarks||working||Boolean(!layers?.images.length&&(hasOriginalPictures||candidates.length))} onClick={()=>void print()}>打印 / 保存 PDF</Button>
+   <Button disabled={!prepared||invalidMarks||working||Boolean(!layers?.images.length&&(hasOriginalPictures||candidates.length))} onClick={()=>void print()}>{DEVELOPMENT_A4_PDF}</Button>
    {!readonly&&<Button disabled={working||!prepared||invalidMarks||Boolean(archive&&!dirty)||Boolean(!layers?.images.length&&(hasOriginalPictures||candidates.length))} onClick={()=>void save()}>保存</Button>}
    <Button disabled={working} onClick={()=>void close()}>关闭</Button>
   </header>
   {error&&<p role="alert">{error}</p>}
+  {error&&previewOverflow&&<DevelopmentPdfOverflowDownload version={{sourceId:snapshot.sourceId,round:snapshot.roundNumber,version:snapshot.documentVersion}}/>}
   {invalidMarks&&<p role="alert">有图上文字超出图格，请移动文字或调整字号。</p>}
   {!readonly&&layers&&<section aria-label="款图与标注">
    <Button onClick={()=>void openPicker()}>添加图片</Button>
