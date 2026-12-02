@@ -4,32 +4,19 @@ import type {AcceptanceClockView} from '@dx-rework/contracts/acceptance-clock';
 import {ApplicationError} from '../platform/errors.js';
 import {SlaConfigurationRepository} from '../production-platform/sla-configuration-repository.js';
 
+import {withScenarioLock} from './scenario-lock.js';
+export {acceptanceClockLockKey} from './scenario-lock.js';
+
 export const clockConflict=(message:string):never=>{throw new ApplicationError('ACCEPTANCE_CLOCK_CONFLICT',message,409);};
 export const clockHash=(input:unknown)=>createHash('sha256').update(JSON.stringify(input)).digest('hex');
-export const acceptanceClockLockKey=(scenarioId:string)=>`acceptance-sla-clock:${scenarioId}`;
 export type ClockRow={scenario_id:string;name:string;corporation_id:string;initial_time:Date;business_now:Date;version:number;business_revision:string;configuration_id:string;created_by:string;request_key:string;copied_from:string|null;created_at:Date};
-const lockBudgets=new WeakMap<Pool,{active:number;queue:(()=>void)[]}>();
-async function reserveLock(database:Pool){
- // Waiting requests must not exhaust the same pool that business transactions need.
- // Existing server pool is 10; reserve at least two action connections per held lock.
- if((database.options.max??10)<3)throw new Error('Acceptance clock requires a pool of at least three connections');
- let state=lockBudgets.get(database);if(!state){state={active:0,queue:[]};lockBudgets.set(database,state);}
- const budget=state,limit=Math.max(1,Math.floor((database.options.max??10)/3));
- if(budget.active>=limit)await new Promise<void>(resolve=>budget.queue.push(resolve));else budget.active++;
- return ()=>{const next=budget.queue.shift();if(next)next();else budget.active--;};
-}
 export class AcceptanceClockRepository{
  constructor(readonly pool:Pool){}
  async transaction<T>(action:(db:PoolClient)=>Promise<T>):Promise<T>{
   const db=await this.pool.connect();try{await db.query('BEGIN');const result=await action(db);await db.query('COMMIT');return result;}catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
  }
- async withLock<T>(id:string,action:()=>Promise<T>):Promise<T>{
-  const releaseBudget=await reserveLock(this.pool),key=acceptanceClockLockKey(id);
-  try{
-   const db=await this.pool.connect();
-   try{await db.query('SELECT pg_advisory_lock(hashtextextended($1,0))',[key]);return await action();}
-   finally{try{await db.query('SELECT pg_advisory_unlock(hashtextextended($1,0))',[key]);}finally{db.release();}}
-  }finally{releaseBudget();}
+ withLock<T>(id:string,action:()=>Promise<T>,signal?:AbortSignal):Promise<T>{
+  return withScenarioLock(this.pool,id,action,signal);
  }
  async row(id:string,db:Pick<Pool|PoolClient,'query'>=this.pool,lock=false):Promise<ClockRow>{
   const value=(await db.query(`SELECT * FROM acceptance_sla_clock_scenarios WHERE scenario_id=$1 ${lock?'FOR UPDATE':''}`,[id])).rows[0];
