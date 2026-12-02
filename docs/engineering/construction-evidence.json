@@ -1,62 +1,169 @@
 {
   "version": 1,
-  "base": "bf00357823950c3d4dc770e96d90590fedf5bc24",
-  "sourceFingerprint": "79427d5106d4eb708c5c7af54b3fed855e8c3c2bf8c40439b92ea48ca8da6fd8",
+  "base": "c0c63212c77d4d9c216b3877298263d56d22fa3b",
+  "sourceFingerprint": "d40e8eedb841b7157f83ed0f6dad4035fc64bb26cc99d7cca097e6f957dbeaf8",
   "rules": [
     {
-      "rule": "先按有权的物料、PO、范围和单位取未续办的原数量行，再按原行序号稳定逐页读取。",
-      "source": "已复审通过《达兴全系统办理一致性整改-三批六PR施工方案》版本1 第三批06 D1，工程实现不改变原收布写入口和时点规则。",
+      "rule": "版单单页 A4 按原序列出全部辅料，保持原字级及图比例，超高明确拦截不打印残页。",
+      "source": "2026-12-02批准《开发单完整版 PDF 导出方案》修订版第一张及最新明确决定，原客户评语业务不改，开发单输出不带评语页或评语图。",
       "writes": [
-        "apps/api/src/production-platform/production-readiness-routes.ts",
-        "apps/api/src/production-platform/production-readiness-service.ts",
-        "apps/api/src/production-platform/warehouse-receipt-continuation.ts",
-        "apps/api/src/production-platform/warehouse-receipt-work.ts",
-        "apps/web/src/warehouse-receipt-batch-panel.tsx",
-        "apps/web/src/warehouse-receipt-continuation-section.tsx",
-        "packages/contracts/src/production-readiness.ts",
-        "tests/helpers/warehouse-original-issue-fixture.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/integration/production-readiness-postgres.test.ts"
+        "apps/web/src/development-print-pages.ts",
+        "apps/web/src/digital-development-print.css",
+        "apps/web/src/digital-development-print.tsx",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/unit/development-print-pair.test.ts"
       ],
       "reads": [
-        "apps/api/src/production-platform/warehouse-receipt-projection.ts",
-        "apps/api/src/production-platform/preparation-material-repository.ts",
-        "apps/api/src/production-platform/warehouse-receipt-cutover-repository.ts"
+        "apps/web/src/development-print-picture-layout.tsx",
+        "apps/web/src/development-print-preview.ts",
+        "apps/web/src/development-amendment-history.tsx"
       ],
       "oldTests": [
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/integration/production-readiness-postgres.test.ts"
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/unit/development-print-pair.test.ts",
+        "tests/unit/development-size-quantities.test.ts",
+        "tests/unit/special-craft-steps.test.ts"
       ],
-      "initialization": "同人、同物料26个未办信封、较新的其它料号与PO干扰以及已续办行。旧无数量原命令、源单转正式及同一时间并列单独核验。",
-      "dateAndPermission": "原请求人、原派工与切换模式保持不变；实际写入沿用精确原范围、凭证及事务，查询按原创建时间使用数据库微秒作游标，不改业务时钟。",
+      "initialization": "实际发布上衣、裤子、简版、四张不同宽高的文件、五条重复名及长规格辅料及两种真实超高。",
+      "dateAndPermission": "原版真实时间、任务及原图权限均保留，打印不写业务。保存旧稿仍是原独立动作。",
+      "expectation": "实际生成并以 PDF.js 读取各纸面的页数、尺寸、最后辅料、原图数量、标注。两种真实超高均不启用打印。",
       "checks": [
-        "warehouse-original-continuation-native"
+        "native",
+        "unit"
+      ]
+    },
+    {
+      "rule": "去掉开发单输出随附客户评语的专用取值、加载和核对，不改原评语业务或原图保护。",
+      "source": "2026-12-02批准《开发单完整版 PDF 导出方案》修订版第一张及最新明确决定，原客户评语业务不改，开发单输出不带评语页或评语图。",
+      "writes": [
+        "apps/api/src/production-platform/development-print-details.ts",
+        "apps/api/src/production-platform/development-print-sheet-service.ts",
+        "apps/api/src/production-platform/development-revision-comment-basis.ts",
+        "apps/api/src/production-platform/development-service.ts",
+        "apps/web/src/development-customer-feedback-print.tsx",
+        "apps/web/src/development-print-sheet-workspace.tsx",
+        "apps/web/src/development-published-document.tsx",
+        "packages/contracts/src/digital-development.ts",
+        "packages/contracts/src/development-print-sheets.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/integration/digital-development-postgres.test.ts"
       ],
-      "expectation": "从仓管原页面翻到第26个匹配原信封，用原第三行只增加物理实收一次。新插入和同刻游标不重漏，原源单回执和可用权限不变。"
+      "reads": [
+        "apps/api/src/production-platform/development-routes.ts",
+        "apps/api/src/production-platform/development-print-sheet-routes.ts",
+        "apps/api/src/production-platform/development-document-snapshot.ts",
+        "apps/web/src/digital-development-panel.tsx"
+      ],
+      "oldTests": [
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/integration/digital-development-postgres.test.ts",
+        "tests/integration/fixed-timeline-native-browser-postgres.test.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts"
+      ],
+      "initialization": "复用已存在的真实发起与再次发起复版、精确资料/附件、设计师与板房各真实岗位及撤权用例，不新造独立评语单。",
+      "dateAndPermission": "原开发/板房读取边界、精准版本和所有选中原图 pin/hash/授权保持，旧保存稿和历史评语 pin 记录不更新。",
+      "expectation": "开发单及原岗位补打无评语加载/随附；原客户采用与再次复版、原附件、跨单/撤权反例及实际保存边界不回归。",
+      "checks": [
+        "native",
+        "affected"
+      ]
     }
   ],
   "checks": [
     {
-      "id": "warehouse-original-continuation-native",
+      "id": "native",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 7,
+      "passed": 14,
       "failed": 0,
-      "skipped": 105,
-      "testedHead": "28b3f8fe1fae599823423decc7bd4507d6cc8100",
-      "sourceFingerprint": "79427d5106d4eb708c5c7af54b3fed855e8c3c2bf8c40439b92ea48ca8da6fd8",
-      "cwd": "/workspace/scratch/dx-consistency-06-prepare",
-      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/production-readiness-postgres.test.ts -t \"26th matching receipt|reads the same source continuation|uses the real 104m|C2 G2 numbered preorder native entry\"",
-      "context": "真实隔离 PostgreSQL、Chromium、通过原入口身份和原请求回执，原收布及编号转正、旧时点流程定向。",
-      "startedAt": "2026-12-02T00:22:45.089000+00:00",
-      "endedAt": "2026-12-02T00:25:13.622296+00:00",
-      "log": "/workspace/scratch/dx-consistency-06-registered-base.log",
-      "logSha256": "348ba4202017d389309e89a3dadef0f431560560ca098311bc5e94f5575cdfd1",
+      "skipped": 51,
+      "testedHead": "c0c63212c77d4d9c216b3877298263d56d22fa3b",
+      "sourceFingerprint": "d40e8eedb841b7157f83ed0f6dad4035fc64bb26cc99d7cca097e6f957dbeaf8",
+      "cwd": "/workspace/scratch/dx-development-pdf-a4",
+      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/digital-development-postgres.test.ts -t \"original comment, publishes|prints a complete single landscape|does not pass a partial landscape|prints one to four original|open original print preview|forks authorized print sheets|prints the original board without|C5 rejects cross-order|latest published round image and route|exact original development revision|long original filenames\"",
+      "context": "与完整 App 签名角色一致的真实 Chromium 和隔离 PostgreSQL，原按钮及原任务保存、打印、补打。无现场数据。",
+      "startedAt": "2026-12-02T08:01:11.156000+00:00",
+      "endedAt": "2026-12-02T08:03:18.418757+00:00",
+      "log": "/workspace/scratch/dx-devpdf-a4-final-native.log",
+      "logSha256": "b5c78ff2e52b26233aa699c7e41b796f5d811e3a95249f0700dc44edbedf4f8a",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "eb99991019192aa745d9378cb5760482e9c9aa13ccb221e62f53fa19bc2928ec"
+          "sha256": "9fda30ad137d001a4011ee67ea96fcbb53f12b076d918f2b8d92f3021a18c916"
+        }
+      ]
+    },
+    {
+      "id": "unit",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 24,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "c0c63212c77d4d9c216b3877298263d56d22fa3b",
+      "sourceFingerprint": "d40e8eedb841b7157f83ed0f6dad4035fc64bb26cc99d7cca097e6f957dbeaf8",
+      "cwd": "/workspace/scratch/dx-development-pdf-a4",
+      "command": "vitest run --config vitest.config.ts --maxWorkers=1 tests/unit/development-print-pair.test.ts tests/unit/development-size-quantities.test.ts tests/unit/special-craft-steps.test.ts",
+      "context": "原 A4 版单渲染调用、原尺寸和工艺图引用。旧版早期回归证实两条红灯，候选测试通过。",
+      "startedAt": "2026-12-02T08:01:22.297000+00:00",
+      "endedAt": "2026-12-02T08:01:27.787182+00:00",
+      "log": "/workspace/scratch/dx-devpdf-a4-final-unit.log",
+      "logSha256": "7b00f21a24e83d7a1c5485aef2b4806608fefc8911739d40217f34917eac1692",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "93ebe1c59e5ce249ba372ce121ae8dd4b2feced0f98e6f82adb7270e230c6895"
+        }
+      ]
+    },
+    {
+      "id": "protocol",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 307,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "dd035fc06d61356d9f50401c32598e9eb7cb71f4",
+      "sourceFingerprint": "d40e8eedb841b7157f83ed0f6dad4035fc64bb26cc99d7cca097e6f957dbeaf8",
+      "cwd": "/workspace/scratch/dx-development-pdf-a4",
+      "command": "node --test scripts/ci/*.test.mjs",
+      "context": "初次托管 Light 指出删除客户评语输出后原候选清单仍保留两处已移除的时点与排版匹配。仅刷新原生成清单，无业务时点改变。",
+      "startedAt": "2026-12-02T08:05:52.037215+00:00",
+      "endedAt": "2026-12-02T08:06:01.215655+00:00",
+      "log": "/workspace/scratch/dx-devpdf-a4-protocol-fixed.log",
+      "logSha256": "ecd99257bdaaf6e9e09e733989f41df1a891f6f1592c45429d3a000689f9c0d9",
+      "resultReports": [
+        {
+          "format": "node-tap",
+          "sha256": "ecd99257bdaaf6e9e09e733989f41df1a891f6f1592c45429d3a000689f9c0d9"
+        }
+      ]
+    },
+    {
+      "id": "affected",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 44,
+      "testedHead": "f9a0e5c8f039a3af087a14016af34432d5ed2430",
+      "sourceFingerprint": "d40e8eedb841b7157f83ed0f6dad4035fc64bb26cc99d7cca097e6f957dbeaf8",
+      "cwd": "/workspace/scratch/dx-development-pdf-a4",
+      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t \"saves the actual chosen craft order as a native draft|resumes an unnumbered draft, recovers preorder publication|lets the actual merchandiser enter from My Tasks, save real procurement|converts the original preorder in the wizard\"",
+      "context": "按仓库受影响映射通过原 Chromium 与 PostgreSQL 入口，实办固定时效建单、编号预下单、待办投料和原转正确认。",
+      "startedAt": "2026-12-02T08:08:28.201000+00:00",
+      "endedAt": "2026-12-02T08:10:30.006737+00:00",
+      "log": "/workspace/scratch/dx-devpdf-a4-affected.log",
+      "logSha256": "5219885ca18c7c78b40f72e87d3181b8fca5b3dd6c4996ff2a9f58949e1f244a",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "dd7c972a9446f05ba49263c18d3e2ab24f8c7c5adf3ed455fa13d0e3747b175a"
         }
       ]
     }

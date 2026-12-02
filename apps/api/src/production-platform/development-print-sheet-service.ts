@@ -12,9 +12,15 @@ import type {DigitalDevelopmentService} from './development-service.js';
 import {taskDocuments} from './task-documents.js';
 import {assertWholeOrderActive} from './whole-order-visibility.js';
 
+type StoredSnapshot=DevelopmentPrintSnapshot&{printFeedback?:unknown};
+function withoutFormerFeedback(stored:StoredSnapshot):DevelopmentPrintSnapshot{
+ const snapshot={...stored};
+ delete snapshot.printFeedback;
+ return snapshot;
+}
 type Row={
  sheet_id:string;source_id:string;source_round:number;source_document_version:number;sheet_number:number;
- saved_at:Date;saved_by_name:string;print_snapshot:DevelopmentPrintSnapshot;editable_layers:DevelopmentPrintLayers;layout_version:1;
+ saved_at:Date;saved_by_name:string;print_snapshot:StoredSnapshot;editable_layers:DevelopmentPrintLayers;layout_version:1;
 };
 type FileIdentity={attachment_id:string;sha256:string;mime_type:string};
 const printRoles=['development_pattern','development_cutting','development_sewing'];
@@ -28,7 +34,7 @@ function stable(value:unknown):string{
 }
 const digest=(value:unknown)=>createHash('sha256').update(stable(value)).digest('hex');
 function printableSnapshot(exact:DevelopmentPublishedVersion,current:DevelopmentSheet|null):DevelopmentPrintSnapshot{
- const {sourceId,roundNumber,documentVersion,designStyleNo,customerCode,developmentType,designerName,numberedIdentity,printTiming,printRevision,printFeedback}=exact;
+ const {sourceId,roundNumber,documentVersion,designStyleNo,customerCode,developmentType,designerName,numberedIdentity,printTiming,printRevision}=exact;
  const {
   workbenchSheet,documentFormatVersion,sizeQuantities,template,templateConfirmed,quantity,sampleSize,returnDate,unit,sizes,measurements,interlining,
   placketInterlining,sewingThread,buttonholeThread,stitchDensity,washingIroning,washingMethod,ironing,packaging,formalSizes,casualSizes,
@@ -42,8 +48,7 @@ function printableSnapshot(exact:DevelopmentPublishedVersion,current:Development
  }));
  return {
   sourceId,roundNumber,documentVersion,designStyleNo,customerCode,developmentType,designerName,enteredMaterialFields,
-  ...(numberedIdentity?{numberedIdentity}:{}),...(printTiming?{printTiming}:{}),...(printRevision?{printRevision}:{}),...(printFeedback?{printFeedback:{...printFeedback,
-   ...(printFeedback.images?{images:printFeedback.images.map(({attachmentId})=>({attachmentId}))}:{})}}:{}),
+  ...(numberedIdentity?{numberedIdentity}:{}),...(printTiming?{printTiming}:{}),...(printRevision?{printRevision}:{}),
   ...(current?.workbenchBasics?{workbenchBasics:{brand:current.workbenchBasics.brand}}:{}),
   document:{workbenchSheet,documentFormatVersion,sizeQuantities,template,templateConfirmed,quantity,sampleSize,orderDate:null,returnDate,unit,
    sizes:sizes.slice(0,4),measurements:measurements.map(row=>({...row,values:row.values.slice(0,4)})),interlining,placketInterlining,sewingThread,
@@ -106,10 +111,14 @@ export class DevelopmentPrintSheetService{
   const pins=(await (client??this.db).query<{attachment_id:string;sha256:string;current_sha:string|null}>(`SELECT p.attachment_id,p.sha256,
    CASE WHEN a.status='ready' THEN a.sha256 ELSE NULL END current_sha FROM digital_development_print_sheet_files p
    JOIN attachments a USING(attachment_id) WHERE p.sheet_id=$1`,[row.sheet_id])).rows;
-  const expected=[...new Set([...row.editable_layers.images.map(image=>image.attachmentId),...(row.print_snapshot.printFeedback?.images??[]).map(image=>image.attachmentId)])];
-  if(expected.length!==pins.length)return digitalNotFound();
-  for(const pin of pins){
-   if(!expected.includes(pin.attachment_id)||pin.sha256!==pin.current_sha||!await this.original(actor,row.print_snapshot,pin.attachment_id,client))
+  // Older rows can have additional, inert feedback pins. Keep those
+  // records intact but require every selected paper image's own frozen pin.
+  const selected=new Set(row.editable_layers.images.map(image=>image.attachmentId));
+  const selectedPins=pins.filter(pin=>selected.has(pin.attachment_id));
+  if(selectedPins.length!==selected.size)return digitalNotFound();
+  for(const pin of selectedPins){
+   if(!row.print_snapshot.document.files.some(file=>file.attachmentId===pin.attachment_id)
+    ||pin.sha256!==pin.current_sha||!await this.original(actor,row.print_snapshot,pin.attachment_id,client))
     return digitalNotFound();
   }
  }
@@ -118,7 +127,7 @@ export class DevelopmentPrintSheetService{
   if('sourceId' in ref)await this.sourceAuthority(actor,ref.sourceId);
   const row=await this.stored(this.db,scope.sourceId,scope.round,sheetId);
   await this.validateFrozen(actor,row);
-  return {...summary(row),snapshot:row.print_snapshot,basisToken:digest(row.print_snapshot),layers:row.editable_layers,layoutVersion:row.layout_version};
+  return {...summary(row),snapshot:withoutFormerFeedback(row.print_snapshot),basisToken:digest(row.print_snapshot),layers:row.editable_layers,layoutVersion:row.layout_version};
  }
  async save(actor:TrustedActorContext,sourceId:string,input:SaveDevelopmentPrintSheet,key:string){
   if(!/^[A-Za-z0-9._:-]{1,100}$/.test(key))throw new ApplicationError('VALIDATION_ERROR','缺少有效操作标识',400);
@@ -140,7 +149,7 @@ export class DevelopmentPrintSheetService{
    }
    const parent=input.parentSheetId?await this.stored(db,sourceId,input.round,input.parentSheetId):null;
    if(parent)await this.validateFrozen(actor,parent,db);
-   const {snapshot,basisToken}=parent?{snapshot:parent.print_snapshot,basisToken:digest(parent.print_snapshot)}:
+   const {snapshot,basisToken}=parent?{snapshot:withoutFormerFeedback(parent.print_snapshot),basisToken:digest(parent.print_snapshot)}:
     await this.resolveBasis(actor,sourceId,input.round,input.documentVersion,db);
    if(snapshot.documentVersion!==input.documentVersion||basisToken!==input.basisToken)conflict('版单打印依据已变化，请重新读取并核对标注。');
    if(parent&&digest(parent.editable_layers)===digest(input.layers)){
@@ -148,11 +157,11 @@ export class DevelopmentPrintSheetService{
    }
    const images=input.layers.images.map(image=>image.attachmentId);
    if(images.some(id=>!snapshot.document.files.some(entry=>entry.attachmentId===id)))return digitalNotFound();
-   const pinned=[...new Set([...images,...(snapshot.printFeedback?.images??[]).map(image=>image.attachmentId)])];
+   const pinned=[...new Set(images)];
    const originals=(await db.query<FileIdentity>("SELECT attachment_id,sha256,mime_type FROM attachments WHERE status='ready' AND attachment_id=ANY($1) FOR SHARE",[pinned])).rows;
    if(originals.length!==pinned.length)return digitalNotFound();
    for(const original of originals){
-    if(!original.sha256||(images.includes(original.attachment_id)&&!imageType.test(original.mime_type))||!await this.original(actor,snapshot,original.attachment_id,db))
+    if(!original.sha256||!imageType.test(original.mime_type)||!await this.original(actor,snapshot,original.attachment_id,db))
      return digitalNotFound();
    }
    const sheetId=randomUUID(),savedAt=businessNow();

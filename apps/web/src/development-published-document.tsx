@@ -20,7 +20,7 @@ export function publishedDevelopmentPrintSheet(value:DevelopmentPublishedVersion
   customerCode:value.customerCode,developmentType:value.developmentType,designerName:value.designerName,version:value.documentVersion,
   roundNumber:value.roundNumber,status:'published',document:value.document,publishedAt:value.publishedAt,taskId:null,canEdit:false,canRevise:false,materialEvents:[],metadata:value.metadata,
   ...(value.printTiming?{printTiming:value.printTiming}:{}),...(value.printRevision?{printRevision:value.printRevision}:{}),
-  ...(value.printFeedback?{printFeedback:value.printFeedback}:{}),...(value.numberedIdentity?{numberedIdentity:value.numberedIdentity}:{})};
+  ...(value.numberedIdentity?{numberedIdentity:value.numberedIdentity}:{})};
 }
 
 /** Original complete form and print component, with an exact immutable input.

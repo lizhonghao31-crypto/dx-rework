@@ -1,6 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import type {DevelopmentPrintBasis,DevelopmentPrintImage,DevelopmentPrintLayers,DevelopmentPrintSheet,DevelopmentPrintSheetRow} from '@dx-rework/contracts/development-print-sheets';
-import type {DevelopmentTechnicalState} from '@dx-rework/contracts/digital-development-technical';
 import {Button} from '@dx-rework/ui';
 import {createWebUrls} from '../url-contract.js';
 import {DevelopmentPrint} from './digital-development-print.js';
@@ -87,7 +86,6 @@ function DevelopmentPrintSheetEditor({basis,parent,path,readonly=false,onClose,o
  const [initial,setInitial]=useState(parent?JSON.stringify(parent.layers):'');
  const [ready,setReady]=useState(false),[prepared,setPrepared]=useState(false),[error,setError]=useState(''),[working,setWorking]=useState(false);
  const [needsMeasure,setNeedsMeasure]=useState(!parent),[invalidMarks,setInvalidMarks]=useState(false),[pickerOpen,setPickerOpen]=useState(false);
- const [commentChoices,setCommentChoices]=useState<{key:string;label:string;text:string}[]|null>(null),[commentKey,setCommentKey]=useState('');
  const [candidates,setCandidates]=useState<{id:string;label:string}[]>([]);
  const [selected,setSelected]=useState<string|null>(parent?.layers.images[0]?.attachmentId??null),[mode,setMode]=useState<'select'|'text'|'arrow'|'arrow-from'|'arrow-to'>('select');
  const [activeMark,setActiveMark]=useState<string|null>(null),[whole,setWhole]=useState(false);
@@ -119,7 +117,6 @@ function DevelopmentPrintSheetEditor({basis,parent,path,readonly=false,onClose,o
   pendingResources.current.set(id,work);
   try{return await work;}finally{pendingResources.current.delete(id);}
  },[filePath,snapshot.roundNumber]);
- const feedback=snapshot.printFeedback;
  const close=async()=>{
   if(writing.current)return;
   if(dirty&&!await confirmInApp('本次打印标注未保存，确定关闭？'))return;
@@ -137,7 +134,7 @@ function DevelopmentPrintSheetEditor({basis,parent,path,readonly=false,onClose,o
    const defaults=snapshot.document.files.filter(file=>file.kind==='款图'||file.kind==='局部图');
    const first=defaults.find(file=>file.kind==='款图')??defaults[0];
    const ids=parent?.layers.images.map(image=>image.attachmentId)??(first?[first.attachmentId]:[]);
-   await Promise.all([...new Set([...ids,...feedback?.images?.map(image=>image.attachmentId)??[]])].map(acquire));
+   await Promise.all(ids.map(acquire));
    if(!live)return;
    for(const image of parent?.layers.images??[]){
     const resource=resources.current.get(image.attachmentId);
@@ -151,7 +148,7 @@ function DevelopmentPrintSheetEditor({basis,parent,path,readonly=false,onClose,o
   };
   void initialize().catch(reason=>{if(live)setError(reason instanceof Error?reason.message:'本版原图未就绪。');});
   return()=>{live=false;};
- },[acquire,feedback,parent,snapshot.document.files]);
+ },[acquire,parent,snapshot.document.files]);
  const editMarks=useCallback((id:string,fn:(marks:Mark[])=>Mark[])=>{
   setLayers(current=>current?{...current,images:current.images.map(image=>{
    if(image.attachmentId!==id)return image;
@@ -269,25 +266,13 @@ function DevelopmentPrintSheetEditor({basis,parent,path,readonly=false,onClose,o
     const refreshed=await digitalRequest<DevelopmentPrintBasis>(`${path}/basis?round=${snapshot.roundNumber}&documentVersion=${snapshot.documentVersion}`);
     if(refreshed.basisToken!==basis.basisToken)throw Error(DEVELOPMENT_PRINT_BASIS_CHANGED);
    }
-   const needed=[...new Set([...layers?.images.map(image=>image.attachmentId)??[],...feedback?.images?.map(image=>image.attachmentId)??[]])];
+   const needed=layers?.images.map(image=>image.attachmentId)??[];
    await Promise.all(needed.map(id=>digitalRequest(accessor(id,true))));
    const frame=target.iframe.contentWindow;
    if(!frame||target!==paper.current||identity.current!==sessionCacheVersion())throw Error('打印稿已变化，请核对当前预览后重新打印。');
    frame.focus();frame.print();
   }catch(reason){setError(reason instanceof Error?reason.message:'未能打印本版。');}
   finally{setWorking(false);}
- };
- const readCommentChoices=async()=>{
-  const originals=feedback?.text?[{key:'adopted',label:'本复版采用的原评语',text:feedback.text}]:[];
-  try{
-   const value=await digitalRequest<DevelopmentTechnicalState>(`sources/${snapshot.sourceId}/execution/technical?roundNumber=${snapshot.roundNumber}`);
-   const relevant=value.roundNumber===snapshot.roundNumber?value.comments.filter(row=>row.roundNumber===snapshot.roundNumber&&row.scopeRef===value.scopeRef&&row.text.trim()):[];
-   const available=[...originals,...relevant.map(row=>({key:row.commentId,label:`v${row.version} · ${row.text.slice(0,36)}`,text:row.text}))];
-   setCommentChoices(available);setCommentKey(available[0]?.key??'');
-  }catch(reason){
-   setCommentChoices(originals);setCommentKey(originals[0]?.key??'');
-   setError(reason instanceof Error?reason.message:'原评语读取失败，可直接输入制作提示。');
-  }
  };
  const hasOriginalPictures=snapshot.document.files.some(file=>file.kind==='款图'||file.kind==='局部图');
  const chosen=layers?.images.find(image=>image.attachmentId===selected),mark=chosen?.marks.find(item=>item.id===activeMark);
@@ -323,13 +308,7 @@ function DevelopmentPrintSheetEditor({basis,parent,path,readonly=false,onClose,o
    {mark?.kind==='text'&&<>
     <label>图上制作提示<textarea aria-label="图上制作提示" value={mark.text} maxLength={300} onChange={event=>patchText({text:event.target.value})}/></label>
     <label>字号<select aria-label="字号" value={mark.size} onChange={event=>patchText({size:Number(event.target.value) as 9|11|14|18})}>{[9,11,14,18].map(size=><option key={size}>{size}</option>)}</select></label>
-    {commentChoices===null?<Button onClick={()=>void readCommentChoices()}>选择原评语</Button>:commentChoices.length?
-     <><label>原评语<select aria-label="原评语" value={commentKey} onChange={event=>setCommentKey(event.target.value)}>
-      {commentChoices.map(option=><option key={option.key} value={option.key}>{option.label}</option>)}
-     </select></label><Button disabled={!commentKey} onClick={()=>{
-      const choice=commentChoices.find(item=>item.key===commentKey);
-      if(choice)patchText({text:choice.text.slice(0,300)});
-     }}>摘入所选评语</Button></>:<p>本版没有可引用的原评语。</p>}
+
    </>}
    {mark?.kind==='arrow'&&<><Button onClick={()=>setMode('arrow-from')}>移箭尾</Button><Button onClick={()=>setMode('arrow-to')}>移箭尖</Button></>}
    {mark&&chosen&&<Button onClick={()=>{editMarks(chosen.attachmentId,marks=>marks.filter(item=>item.id!==mark.id));setActiveMark(null);}}>删除标注</Button>}
@@ -340,7 +319,6 @@ function DevelopmentPrintSheetEditor({basis,parent,path,readonly=false,onClose,o
    sheet={{sourceId:snapshot.sourceId,roundNumber:snapshot.roundNumber,status:'published',version:snapshot.documentVersion,
     designStyleNo:snapshot.designStyleNo,developmentType:snapshot.developmentType,designerName:snapshot.designerName,customerCode:snapshot.customerCode,
     ...(snapshot.numberedIdentity?{numberedIdentity:snapshot.numberedIdentity}:{}),...(snapshot.workbenchBasics?{workbenchBasics:snapshot.workbenchBasics}:{}),
-    ...(snapshot.printTiming?{printTiming:snapshot.printTiming}:{}),...(snapshot.printRevision?{printRevision:snapshot.printRevision}:{}),
-    ...(feedback?{printFeedback:{...feedback,images:feedback.images?.map(image=>({...image,url:resources.current.get(image.attachmentId)?.url??'#'}))??[]}}:{})}}/>}</div>
+    ...(snapshot.printTiming?{printTiming:snapshot.printTiming}:{}),...(snapshot.printRevision?{printRevision:snapshot.printRevision}:{})}}/>}</div>
  </dialog>;
 }

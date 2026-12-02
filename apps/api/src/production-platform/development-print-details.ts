@@ -6,14 +6,14 @@ import {developmentRecordedTime} from './development-occurrence.js';
 type DB=Pick<PoolClient,'query'>;
 type PrintSelection={sourceId:string;round:number;documentVersion:number;designerId:string;asOf:string};
 type RoundBasis={
- document_version:number;based_on_round?:number;origin?:string;customer_comment?:string;output_kind?:string;
+ document_version:number;based_on_round?:number;output_kind?:string;
 };
 type NativeRound={round_id:string;order_id:string;dispatched_at:Date|string|null;document_version_confirmed:boolean};
 
 async function originalRoundBasis(db:DB,{sourceId,round}:PrintSelection){
  if(round===1)return (await db.query<RoundBasis>(`SELECT version AS document_version
   FROM digital_development_documents WHERE source_id=$1 AND status='published'`,[sourceId])).rows[0];
- return (await db.query<RoundBasis>(`SELECT document_version,based_on_round,origin,customer_comment,output_kind
+ return (await db.query<RoundBasis>(`SELECT document_version,based_on_round,output_kind
   FROM digital_development_rounds WHERE source_id=$1 AND round_number=$2`,[sourceId,round])).rows[0];
 }
 
@@ -109,18 +109,13 @@ async function actualReturn(db:DB,{sourceId,round,designerId,asOf}:PrintSelectio
 
 /** Call only after authorizing the source and selecting its exact saved version. */
 export async function developmentPrintDetails(db:DB,selection:PrintSelection,revision?:DevelopmentSheet['revisionSource']):Promise<DevelopmentPrintDetails>{
- const {round,sourceId,documentVersion,asOf}=selection;
+ const {round,documentVersion,asOf}=selection;
  const details:DevelopmentPrintDetails={};
  if(revision)details.printRevision={sourceRound:revision.parentRound,revisionNumber:revision.revisionNumber};
  const basis=await originalRoundBasis(db,selection);
  // An early preorder snapshot is not the later manufacturing publication.
  if(!basis||basis.document_version>documentVersion)return details;
- if(round===1&&revision&&revision.sourceId===sourceId&&revision.origin!=='内部发现'&&revision.customerComment.trim()){
-  details.printFeedback={sourceRound:revision.parentRound,text:revision.customerComment};
- }else if(round>1&&basis.based_on_round){
-  if(!revision)details.printRevision={sourceRound:basis.based_on_round};
-  if(basis.origin!=='内部发现'&&basis.customer_comment?.trim())details.printFeedback={sourceRound:basis.based_on_round,text:basis.customer_comment};
- }
+ if(round>1&&basis.based_on_round&&!revision)details.printRevision={sourceRound:basis.based_on_round};
  if((round===1?revision?.outputKind:basis.output_kind)==='工艺布片')return details;
  const supported=(await db.query("SELECT to_regclass('digital_development_pattern_links') AS relation")).rows[0]?.relation;
  if(!supported)return details;

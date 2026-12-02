@@ -14,7 +14,7 @@ const sheet=(garment:'上衣'|'裤子'):DevelopmentSheet=>{
 };
 const html=(value:DevelopmentSheet)=>renderToStaticMarkup(createElement(DevelopmentPrint,{sheet:value,document:value.document!,imageUrl:id=>`/original/${id}`}));
 
-describe('C2 A4 original and adopted feedback are separate documents',()=>{
+describe('single A4 development board',()=>{
  it('retains the original style and saved measurements, with distinct trustworthy dates',()=>{
   for(const garment of ['上衣','裤子'] as const){
    const value=sheet(garment);
@@ -26,32 +26,33 @@ describe('C2 A4 original and adopted feedback are separate documents',()=>{
    expect(markup).not.toMatch(/2026-11-02|2026-11-20|data-print-document="客户评语单"/);
   }
  });
- it('prints only the exact adopted image IDs on the independent feedback sheet, in source order',()=>{
+ it('does not render the former adopted feedback in a development board',()=>{
   const value=sheet('裤子');
-  value.printRevision={sourceRound:3,revisionNumber:1};
-  value.printFeedback={text:'第一行\n第二行',sourceRound:3,version:2,images:[
-   {attachmentId:'exact-first',url:'/original/exact-first.png',label:'领口标注'},
-   {attachmentId:'exact-second',url:'/original/exact-second.png',label:'袖线标注'},
-  ]};
-  const markup=html(value);
-  const cut=markup.indexOf('data-print-document="客户评语单"');
-  expect(cut).toBeGreaterThan(markup.indexOf('data-print-document="版单"'));
-  const board=markup.slice(markup.indexOf('data-print-document="版单"'),cut),feedback=markup.slice(cut);
-  expect(board).not.toMatch(/第一行|第二行|exact-first|exact-second/);
-  expect(feedback).toContain('第一行\n第二行');
-  expect(feedback).toContain('原开发单第3轮');
-  expect(feedback).toContain('复版1 · 本单第1轮');
-  expect(feedback.indexOf('exact-first')).toBeLessThan(feedback.indexOf('exact-second'));
+  const markup=html(Object.assign(value,{printFeedback:{text:'原评语不随版单打印',sourceRound:3,version:2,images:[
+   {attachmentId:'legacy-feedback',url:'/original/legacy-feedback.png'},
+  ]}}));
+  expect(markup).not.toMatch(/原评语不随版单打印|legacy-feedback|客户评语单/);
+  expect(markup.match(/data-print-document=/g)).toHaveLength(1);
  });
- it('prints identified legacy text as a separate sheet, but no text or dates on unpublished versions',()=>{
+ it('prints every original auxiliary row including duplicate names and long specifications',()=>{
+  const value=sheet('上衣');
+  const base={category:'辅料' as const,supplier:'',label:'',width:'',weight:'',composition:'',color:'',quantity:'',requiredThisRound:false,available:false,expectedDate:null};
+  const specification='聚酯纤维百分之九十八及氨纶百分之二，浅色衬布内侧采用防滑处理保留完整说明';
+  value.document!.materials=Array.from({length:5},(_,index)=>({...base,materialId:'row-'+index,
+   name:index===4?'末行辅料':'重复车缝辅料',specification:index===3?specification:'原规格'+index,consumption:index+1+'件'}));
+  const markup=html(value);
+  expect(markup.match(/重复车缝辅料/g)).toHaveLength(4);
+  expect(markup).toContain(specification);
+  expect(markup).toContain('末行辅料');
+  expect(markup.indexOf(specification)).toBeLessThan(markup.indexOf('末行辅料'));
+  expect(markup).toContain('5件');
+ });
+ it('does not print execution dates or an urgent marker on unpublished versions',()=>{
   const value=sheet('上衣');
   value.document!.rush=true;
-  value.printFeedback={text:'原记录独有意见',sourceRound:1};
-  expect(html(value)).toContain('原记录未关联评语版本');
-  expect(html(value)).toContain('原记录独有意见');
   expect(html(value)).toContain('development-paper-rush');
   value.status='draft';value.printTiming={executionRoundId:'not-this-draft',dispatchedOn:'2026-11-26'};
-  expect(html(value)).not.toMatch(/原记录独有意见|2026-11-26|development-paper-rush|data-print-document="客户评语单"/);
+  expect(html(value)).not.toMatch(/2026-11-26|development-paper-rush|data-print-document="客户评语单"/);
  });
  it('does not pass a generated identity through as a separately recorded style',()=>{
   const value=sheet('上衣');
