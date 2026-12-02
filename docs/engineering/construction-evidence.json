@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "base": "da21b39c6e6b8c1cd03c0706d4cab8812b7affb8",
-  "sourceFingerprint": "7cfd9401bea1903358623b1ba52b24962e638aa2e618aad90f5e1bfe6e89f361",
+  "base": "bf00357823950c3d4dc770e96d90590fedf5bc24",
+  "sourceFingerprint": "79427d5106d4eb708c5c7af54b3fed855e8c3c2bf8c40439b92ea48ca8da6fd8",
   "rules": [
     {
       "rule": "先按有权的物料、PO、范围和单位取未续办的原数量行，再按原行序号稳定逐页读取。",
@@ -44,19 +44,19 @@
       "passed": 7,
       "failed": 0,
       "skipped": 105,
-      "testedHead": "da21b39c6e6b8c1cd03c0706d4cab8812b7affb8",
-      "sourceFingerprint": "7cfd9401bea1903358623b1ba52b24962e638aa2e618aad90f5e1bfe6e89f361",
+      "testedHead": "28b3f8fe1fae599823423decc7bd4507d6cc8100",
+      "sourceFingerprint": "79427d5106d4eb708c5c7af54b3fed855e8c3c2bf8c40439b92ea48ca8da6fd8",
       "cwd": "/workspace/scratch/dx-consistency-06-prepare",
       "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/production-readiness-postgres.test.ts -t \"26th matching receipt|reads the same source continuation|uses the real 104m|C2 G2 numbered preorder native entry\"",
       "context": "真实隔离 PostgreSQL、Chromium、通过原入口身份和原请求回执，原收布及编号转正、旧时点流程定向。",
-      "startedAt": "2026-12-01T22:19:03.523000+00:00",
-      "endedAt": "2026-12-01T22:21:39.682596+00:00",
+      "startedAt": "2026-12-02T00:22:45.089000+00:00",
+      "endedAt": "2026-12-02T00:25:13.622296+00:00",
       "log": "/workspace/scratch/dx-consistency-06-registered-base.log",
-      "logSha256": "48375dfe97476b4798912247d3d5bb270ef7fd0f327d63d814e32c752d5228e5",
+      "logSha256": "348ba4202017d389309e89a3dadef0f431560560ca098311bc5e94f5575cdfd1",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "996589201feda35773cc04dc32ad6c96c9d9f257f73d70d3bf1d3c2c8d920a0b"
+          "sha256": "eb99991019192aa745d9378cb5760482e9c9aa13ccb221e62f53fa19bc2928ec"
         }
       ]
     }

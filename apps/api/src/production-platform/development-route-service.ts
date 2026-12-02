@@ -1,6 +1,7 @@
+import {developmentCraftCompletionBasis} from './development-craft-completion-basis.js';
 import {boardOnlyContinuity,originalBoardReplaced} from './development-board-craft-continuity.js';
-import {afterIndependentCraftReview,afterIndependentCraftWork,independentCraftCompletionBasis,independentCraftReviewSample,independentCraftTask,type ExactIndependentCraft} from './development-independent-craft-handover.js';
-import {afterReceiptOnly,assertActualCraftClerk,nativeCraftReviewHandover,nativeCraftWorkApproval,originalCraftReview,pendingNativeCraftContinuation} from './development-native-craft-handover.js';
+import {afterIndependentCraftReview,afterIndependentCraftWork,independentCraftReviewSample,independentCraftTask,type ExactIndependentCraft} from './development-independent-craft-handover.js';
+import {afterReceiptOnly,assertActualCraftClerk,nativeCraftReviewHandover,originalCraftReview,pendingNativeCraftContinuation} from './development-native-craft-handover.js';
 import {craftHandoverForSample} from './development-craft-handover-repository.js';
 import {developmentTailPredecessor,isBoardRevisionRound} from './development-board-revision-route.js';
 import {BulkPreparationService} from './bulk-preparation-service.js';
@@ -221,10 +222,9 @@ export class DevelopmentRouteService {
    }else if(nativeReview){
      if(!reviewSample||reviewSample.stepId!==nativeReview.stepId||reviewSample.sampleFactId!==nativeReview.sampleFactId)fail('请从本单当前待办理重新核对并确认本道回样');
    }else if(reviewSample)fail('当前任务没有可核对的本道回样');
-   const nativeWork=!scoped&&['development_printing','development_embroidery'].includes(task.task_kind)
-    ?await nativeCraftWorkApproval(db,sourceId,task.task_id,task.route_version):null;
-   const usedApproval=scoped?.phase==='work'?await independentCraftCompletionBasis(db,scoped):nativeWork?.approval??null;
-   if((scoped?.phase==='work'||nativeWork?.managed)&&!usedApproval)fail('本道报价尚未获批或原批准已无法采用，照片可先保存，尚不能报完工');
+   const {approval:usedApproval,blockedReason,nativeManaged}=await developmentCraftCompletionBasis(db,sourceId,
+    {taskId:task.task_id,taskKind:task.task_kind,round:task.route_version},true,scoped);
+   if(blockedReason)fail(blockedReason);
    const kinds:Partial<Record<DigitalTaskKind,string>>={development_craft_dispatch:'发工艺',development_printing:'工艺完成',development_embroidery:'工艺完成',development_print_embroidery:'工艺完成',development_craft_confirmation:'工艺确认',development_sewing_transfer:'转交车板',development_sewing:'车板完成',development_washing:'洗水完成',development_pre_wash_check:'洗前检查',development_tail_check:input.result==='退回'?'尾查退回':'尾查通过',development_confirmation:'最终设计确认',development_shipping:'寄出'};
    const kind=kinds[task.task_kind as DigitalTaskKind];if(!kind||task.state!=='ready')fail('当前节点尚不可办理');
    if(input.result==='退回'&&task.task_kind!=='development_tail_check')fail('实际修改请使用复版入口，不能直接覆盖本轮');
@@ -307,7 +307,7 @@ export class DevelopmentRouteService {
    if(task.task_kind==='development_tail_check')await new BulkPreparationService(this.database).syncSource(db,actor,sourceId);
    if(input.result!=='退回'){
      const next=await this.advance(db,actor,sourceId,input.taskId,input.nextAssigneeId);
-     if(nativeWork?.managed&&next){
+     if(nativeManaged&&next){
        const recipient=(await db.query<{display_name:string|null}>(`SELECT u.display_name FROM digital_production_task_access a
         LEFT JOIN app_users u ON u.id=a.assignee_id WHERE a.task_id=$1 AND a.task_kind='development_craft_confirmation'`,[next.taskId])).rows[0];
        return {taskId:input.taskId,result:input.result,reviewTaskId:next.taskId,receiverName:recipient?.display_name??null};

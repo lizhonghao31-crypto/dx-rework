@@ -8,6 +8,7 @@ import {todoContentToken} from '../todos/content-reads.js';
 import {acceptanceIncludesNative,businessNow} from '../acceptance-clock/business-time.js';
 import {DigitalProductionAccessPolicy} from './access-policy.js';
 import type {AssembledQuotation} from './quotation-assembly.js';
+import {bulkCraftQuoteOwnerStates} from './secondary-craft-quotation.js';
 type DB=Pick<Pool|PoolClient,'query'>;
 const key=(q:AssembledQuotation,id:string)=>`special-craft-quote:${q.quote_id}:${id}:${q.assembly!.rows[id]!.assignmentVersion??q.version}`;
 const requoteKey=(id:string)=>`development-craft-requote:${id}`;
@@ -68,10 +69,16 @@ export async function specialCraftQuotationTodos(db:DB,actor:TrustedActorContext
  await developmentCraftRequoteTodos(db,actor,projection,result);
  for(const q of quotes){
   if(!q.assembly||!await acceptanceIncludesNative(db,q.production_order_id!))continue;
-  for(const row of q.document.rows){
-   const ref=q.assembly.rows[row.rowId],assignment=q.assignments.find(a=>a.rowId===row.rowId);
-   if(ref?.stage!=='bulk'||!ref.craftRef||row.unitPrice!==''||assignment?.priceAssigneeId!==actor.actorId||assignment.priceRole!=='pattern_room_worker'||projection?.todoId&&projection.todoId!==row.rowId)continue;
-   const at=new Date(q.updated_at).toISOString(),selection:TodoSelectionKey={todoId:row.rowId,contentToken:todoContentToken([key(q,row.rowId)]),taskTitle:`大货${row.name}报价`,todoType:'business_action',category:'digital_special_craft_quotation',sourceAction:'special_craft_quotation',recipientUserId:actor.actorId,route:{routeName:'digital_order_quotation',entityId:q.production_order_id!,todoId:row.rowId},dueAt:null,status:'pending',orderContext:{reworkNo:null,orderNo:null,styleNo:q.design_style_no,supplierName:null,status:'待填写本工艺单价',updatedAt:at},unread:true,createdAt:at};
+  const candidates=q.document.rows.filter(row=>{
+   const ref=q.assembly!.rows[row.rowId],assignment=q.assignments.find(a=>a.rowId===row.rowId);
+   return ref?.stage==='bulk'&&Boolean(ref.craftRef)&&assignment?.priceAssigneeId===actor.actorId&&assignment.priceRole==='pattern_room_worker'
+    &&(!projection?.todoId||projection.todoId===row.rowId);
+  });
+  const states=await bulkCraftQuoteOwnerStates(db,q,new Set(candidates.map(row=>row.rowId)));
+  for(const row of candidates){
+   const current=states.get(row.rowId);
+   if(current?.state==='submitted'||current?.state==='approved'||row.unitPrice!==''&&current?.state!=='returned')continue;
+   const at=new Date(q.updated_at).toISOString(),selection:TodoSelectionKey={todoId:row.rowId,contentToken:todoContentToken([key(q,row.rowId)]),taskTitle:`大货${row.name}报价`,todoType:'business_action',category:'digital_special_craft_quotation',sourceAction:'special_craft_quotation',recipientUserId:actor.actorId,route:{routeName:'digital_order_quotation',entityId:q.production_order_id!,todoId:row.rowId},dueAt:null,status:'pending',orderContext:{reworkNo:null,orderNo:null,styleNo:q.design_style_no,supplierName:null,status:current?.state==='returned'?'工艺报价已退回，待原报价人修改':'待填写本工艺单价',updatedAt:at},unread:true,createdAt:at};
    appendSelectedTodo(result,projection,selection,()=>({...selection,sourceEventId:row.rowId,entityType:'customer_quotation',entityId:q.quote_id,requiredRole:'pattern_room_worker',requiredCapability:null,policyKey:null,reminderCount:0,blockedReason:null,version:q.version,updatedAt:at}),{sourceId:q.source_id,orderId:q.production_order_id});
   }
  }

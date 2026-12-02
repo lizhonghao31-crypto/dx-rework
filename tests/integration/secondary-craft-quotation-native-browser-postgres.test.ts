@@ -1,3 +1,4 @@
+import {businessNow} from '../../apps/api/src/acceptance-clock/business-time.js';
 import {createHash,randomUUID} from 'node:crypto';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
@@ -743,6 +744,15 @@ check('shows the original exact craft task alongside the authorized quote and lo
    await side.getByText(/待设计确认/).waitFor();
    return saved;
   };
+  const assertCompletionApproval=async(sourceId:string,taskId:string,rowId:string)=>{
+   const decision=(await db.query(`SELECT d.decision_id AS "approvalId",d.revision AS "approvalRevision"
+    FROM digital_secondary_craft_quote_decisions d JOIN digital_quotation_documents q USING(quote_id)
+    WHERE q.source_id=$1 AND d.row_id=$2 AND d.decision='approved' ORDER BY d.revision DESC LIMIT 1`,[sourceId,rowId])).rows[0];
+   expect(decision).toMatchObject({approvalId:expect.any(String),approvalRevision:expect.any(Number)});
+   const facts=(await db.query(`SELECT payload->>'approvalId' AS "approvalId",(payload->>'approvalRevision')::int AS "approvalRevision"
+    FROM digital_development_route_facts WHERE task_id=$1 AND payload ? 'approvalId'`,[taskId])).rows;
+   expect(facts).toEqual([decision]);
+  };
   const approver=await bindFixtureCraftApprover(f);
   const timing={minutes:60,calendar:'continuous' as const,reminder:{enabled:false,percent:70}};
   const stone=await new SpecialCraftLibraryService(db).save(f.root,{id:null,expectedVersion:0,definition:{name:'TEST workspace stones',enabled:true,development:timing,bulk:timing}},key());
@@ -753,8 +763,29 @@ check('shows the original exact craft task alongside the authorized quote and lo
     const resource={kind:'source' as const,id:sourceId};
     if(kind==='development_printing'){
      const row=(await quotes.read(worker,resource)).rows.find(item=>item.name===(workChecks===1?'印花':stone.definition.name))!;
+     const side=maker.page.getByRole('region',{name:'完工提交',exact:true});
+     const finish=side.getByRole('button',{name:'完成并交出',exact:true});
+     const blocked='本道报价尚未获批或原批准已无法采用，照片可先保存，尚不能报完工';
+     await expect.poll(()=>finish.isDisabled()).toBe(true);
+     await side.getByText(blocked,{exact:true}).waitFor();
+     expect((await execution.read(worker,sourceId)).craftCompletionBlocks).toContainEqual({taskId:task.taskId,reason:blocked});
+     expect(await quotes.readSecondaryCraft(worker,resource,row.rowId)).toMatchObject({display:{completionPriceBlocked:true,completionPriceReason:blocked}});
+     await uploadCraftPhoto();
+     await expect(submitOriginal()).rejects.toMatchObject({statusCode:409});
+     const commercial=await quotes.read(designer,resource);
+     const confirmation=await design.context.request.post(`${h.base}/api/digital-production/sources/${sourceId}/quotation/confirm`,{
+      headers:{'idempotency-key':key()},data:{expectedVersion:commercial.version,customerCode:'PD',customerConfirmedTotal:'50',
+       amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'excludes_tax',
+       sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',
+       evidenceNote:'TEST 当前采用工艺版本尚未获批不能登记客户确认',workbenchPricing:{field:'customerUnitPrice',value:'50'},confirmedAt:businessNow().toISOString()}});
+     expect(confirmation.status(),await confirmation.text()).toBe(409);
+     expect((await confirmation.json()).error.message).toContain('本报价采用的全部工艺版本审批');
      await approveFixtureCraftPrice(quotes,worker,approver,resource,row.rowId,workChecks===1?'2':'3');
-     return completeCraft(task.taskId);
+     await side.getByRole('button',{name:'重新核对批准价',exact:true}).click();
+     await expect.poll(()=>finish.isEnabled()).toBe(true);
+     const done=await completeCraft(task.taskId,true);
+     await assertCompletionApproval(sourceId,task.taskId,row.rowId);
+     return done;
     }
     if(kind!=='development_craft_confirmation')return submitOriginal();
     const current=await execution.read(designer,sourceId),sample=current.craftHandling?.find(item=>item.reviewTaskId===task.taskId);
@@ -855,6 +886,10 @@ check('shows the original exact craft task alongside the authorized quote and lo
   expect(readBack.tasks.find(task=>task.taskId===completed.reviewTaskId)?.state).toBe('cancelled');
   expect(await quotes.readSecondaryCraft(worker,resource,stoneRow.rowId)).toMatchObject({state:'approved',keptOriginalPrice:true,draft:{unitPrice:'4'}});
   await maker.page.reload();await maker.page.getByText('沿用原价',{exact:true}).waitFor();
+  await side.getByRole('button',{name:'完成并交出',exact:true}).waitFor();
+  expect(await finish.isEnabled()).toBe(true);
+  await completeCraft(next.taskId);
+  await assertCompletionApproval(sourceId,next.taskId,stoneRow.rowId);
   expect((await db.query('SELECT kind FROM digital_development_route_facts WHERE payload->>\'sampleFactId\'=$1 ORDER BY kind',[sample.sampleFactId])).rows)
    .toEqual([{kind:'工艺文员实收'},{kind:'工艺转交文员'}]);
  }finally{configureTimelineAdoption(h.db,'legacy');await Promise.all(tabs.map(tab=>tab.close()));await h.writeEvidence();await h.dispose();}

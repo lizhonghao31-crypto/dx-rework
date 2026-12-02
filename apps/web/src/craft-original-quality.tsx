@@ -1,3 +1,4 @@
+import {CountedFactoryCheckInputs,readCountedFactoryCheck} from './craft-counted-quality-fields.js';
 import {useEffect,useMemo,useRef,useState,type RefObject} from 'react';
 import {Button} from '@astryxdesign/core/Button';
 import {TextInput} from '@astryxdesign/core/TextInput';
@@ -98,14 +99,13 @@ export function CraftOriginalQuality({sheet,target,busy,paused,parentWriting,sav
    options={problems.map(row=>({value:row.checkId,label:`第 ${history.indexOf(row)+1} 次检查 · ${row.quantityScope!.problemQuantity} 片问题`}))}
    onChange={value=>{setSelectedCheckId(value);setAmount('');setLocalError('');}}/>}
   {canWrite&&canCount&&remaining>0&&target.stepRef&&<form onSubmit={event=>{
-   event.preventDefault();if(failed.length||photoBusy)return;setLocalError('');const total=Number(inspected),passed=Number(qualified);
-   if(!inspected||!qualified||!Number.isInteger(total)||!Number.isInteger(passed)||total<=0||total>remaining||passed<0||passed>total||total>passed&&!problem.trim()){
-    setLocalError('请填写实际检查片数、合格片数及问题说明，不能超过本批未检查的实际片数。');return;
-   }
-   void save('/qc',{stepRef:target.stepRef,returnFactId:batch.factId,checks:[{lineId:line.lineId,result:total>passed?'需处理':'合格',problem,
-    treatment:'',attachmentIds:photos.images[photoKey]??[],quantityScope:{inspectedQuantity:total,qualifiedQuantity:passed,problemQuantity:total-passed,unit:'片'}}]});
+   event.preventDefault();if(failed.length||photoBusy)return;setLocalError('');
+   const quantityScope=readCountedFactoryCheck(inspected,qualified,problem,remaining);
+   if(!quantityScope){setLocalError('请填写实际检查片数、合格片数及问题说明，不能超过本批未检查的实际片数。');return;}
+   void save('/qc',{stepRef:target.stepRef,returnFactId:batch.factId,checks:[{lineId:line.lineId,result:quantityScope.problemQuantity?'需处理':'合格',problem,
+    treatment:'',attachmentIds:photos.images[photoKey]??[],quantityScope}]});
   }}><fieldset disabled={busy}><legend>登记实际工艺检查</legend><p>本批还有 {remaining} 片未检查</p>
-   <TextInput label="本次实际检查片数" value={inspected} onChange={setInspected}/><TextInput label="本次实际合格片数" value={qualified} onChange={setQualified}/>
+   <CountedFactoryCheckInputs remaining={remaining} fields={{inspected,qualified,setInspected,setQualified}}/>
    <TextInput label="质量问题" value={problem} onChange={setProblem}/>
    {scope&&<FactoryQcPhotoFields scope={scope} controls={photos} label="上传质检报告图片" previewAlt={index=>`待提交质检报告 ${index+1}`}/>}
    <Button type="submit" label="保存本批检查" isDisabled={photoBusy||failed.length>0}/>

@@ -199,13 +199,15 @@ async function latest(db:Pick<PoolClient,'query'>,quoteId:string){
 async function adoptedDecisions(db:Pick<PoolClient,'query'>,quote:AssembledQuotation){
  const selected=Object.entries(quote.price_sources).flatMap(([row,price])=>price.secondaryCraftDecisionId
   ?[{row,origin:price.craftPriceOrigin?.rowId??row,quote:price.craftPriceOrigin?.quoteId??quote.quote_id,decision:price.secondaryCraftDecisionId}]:[]);
- type Adopted=Revision&{target_row:string;target_latest_revision:number|null;target_latest_round:number|null;target_latest_scope:string|null;target_latest_stage:Target['stage']|null};
+ type Adopted=Revision&{target_row:string;target_latest_revision:number|null;target_latest_round:number|null;target_latest_scope:string|null;
+  target_latest_stage:Target['stage']|null;target_latest_submitted:boolean|null;target_latest_basis:string|null;target_latest_author_id:string|null};
  if(!selected.length)return new Map<string,Adopted>();
  const {rows}=await db.query<Adopted>(`SELECT chosen.target_row,latest.revision AS target_latest_revision,latest.round_number AS target_latest_round,
-  latest.scope_id AS target_latest_scope,latest.stage AS target_latest_stage,${revisionFields}
+  latest.scope_id AS target_latest_scope,latest.stage AS target_latest_stage,latest.submitted AS target_latest_submitted,
+  latest.basis AS target_latest_basis,latest.author_id AS target_latest_author_id,${revisionFields}
   JOIN unnest($1::uuid[],$2::uuid[],$3::uuid[],$4::uuid[]) AS chosen(target_row,original_row,decision_id,quote_id)
     ON chosen.original_row=r.row_id AND chosen.decision_id=d.decision_id AND chosen.quote_id=r.quote_id
-  LEFT JOIN LATERAL (SELECT v.revision,v.round_number,v.scope_id,v.stage FROM digital_secondary_craft_quote_revisions v
+  LEFT JOIN LATERAL (SELECT v.revision,v.round_number,v.scope_id,v.stage,v.submitted,v.basis,v.author_id FROM digital_secondary_craft_quote_revisions v
     WHERE v.quote_id=$5 AND v.row_id=chosen.target_row ORDER BY v.revision DESC LIMIT 1) latest ON true
   WHERE d.decision='approved'`,[selected.map(x=>x.row),selected.map(x=>x.origin),selected.map(x=>x.decision),selected.map(x=>x.quote),quote.quote_id]);
  return new Map(rows.map(row=>[row.target_row,row]));
@@ -213,6 +215,22 @@ async function adoptedDecisions(db:Pick<PoolClient,'query'>,quote:AssembledQuota
 
 const current=(target:Target,row:Revision|undefined):row is Revision=>Boolean(row&&row.basis===target.basis
  &&row.round_number===target.round&&row.stage===target.stage&&row.scope_id===target.scopeId&&row.author_id===target.authorId);
+
+/** The owner queue follows the same applicable saved draft, submission and
+ * decision as the original quotation detail. A submission is not a price. */
+export async function bulkCraftQuoteOwnerStates(db:Pick<PoolClient,'query'>,quote:AssembledQuotation,rowIds:ReadonlySet<string>){
+ const states=new Map<string,{version:number;state:'draft'|'submitted'|'returned'|'approved'}>();
+ if(!rowIds.size||!await secondaryCraftReady(db))return states;
+ const revisions=await latest(db,quote.quote_id);
+ if(![...rowIds].some(id=>revisions.has(id)))return states;
+ for(const target of await targets(db,quote)){
+  if(target.stage!=='bulk'||!rowIds.has(target.rowId))continue;
+  const revision=revisions.get(target.rowId);
+  if(!current(target,revision))continue;
+  states.set(target.rowId,{version:revision.revision,state:revision.decision??(revision.submitted?'submitted':'draft')});
+ }
+ return states;
+}
 
 async function approvalAuthority(db:Pick<PoolClient,'query'>,actor:TrustedActorContext,roles:ReadonlySet<string>,lock=false){
  if(isRootActor(actor))return await readSecondaryCraftRoot(db,lock)===actor.actorId?'root':null;
@@ -438,7 +456,15 @@ export async function decideSecondaryCraft(db:PoolClient,actor:TrustedActorConte
  return row.revision;
 }
 
-export async function approvedSecondaryCraftRows(db:Pick<PoolClient,'query'>,quote:AssembledQuotation,lock:boolean){
+export function approvedSecondaryCraftRows(db:Pick<PoolClient,'query'>,quote:AssembledQuotation,lock:boolean){
+ return resolveSecondaryCraftApprovals(db,quote,lock,false);
+}
+// Confirming a new customer quote is deliberately stricter. Only the already
+// frozen sourcing action may ignore a standalone, never-submitted candidate.
+export function approvedSecondaryCraftRowsForFrozenSourcing(db:Pick<PoolClient,'query'>,quote:AssembledQuotation,lock:boolean){
+ return resolveSecondaryCraftApprovals(db,quote,lock,true);
+}
+async function resolveSecondaryCraftApprovals(db:Pick<PoolClient,'query'>,quote:AssembledQuotation,lock:boolean,frozenSourcing:boolean){
  const required=requiredCraftRows(quote);
  const confirmed=new Map<string,SecondaryCraftApprovalRef>();
  const inherited=new Map<string,Revision>();
@@ -466,7 +492,9 @@ export async function approvedSecondaryCraftRows(db:Pick<PoolClient,'query'>,quo
   const localCandidate=row.target_latest_round===target.round&&row.target_latest_scope===target.scopeId&&row.target_latest_stage===target.stage;
   const originalBound=origin?.kind==='board'&&origin.scopeId===target.scopeId&&origin.round===target.round&&origin.quoteId===quote.quote_id&&
     origin.rowId===target.rowId&&origin.stepId===target.originalStepId;
-  if(!work&&localCandidate&&(origin&&!originalBound||row.target_latest_revision!==row.revision))continue;
+  const unappliedDraft=frozenSourcing&&row.target_latest_submitted===false&&row.target_latest_basis===target.basis&&
+   row.target_latest_author_id===target.authorId;
+  if(!work&&localCandidate&&(origin&&!originalBound||row.target_latest_revision!==row.revision&&!unappliedDraft))continue;
   if(origin?.kind==='instruction'){
    const step=quote.assembly?.rows[target.rowId]?.craftRef;
    if(!adopted||!step||target.stage!=='bulk'||row.stage!=='development'||origin.designSourceId!==quote.source_id||

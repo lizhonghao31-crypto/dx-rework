@@ -1035,6 +1035,217 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const journey=await new DigitalJourneyQuery(f.db).read(f.root,ready.id),node=journey.stages.flatMap(stage=>stage.nodes).find(node=>node.current&&node.key==='warehouse_preshrink')!;
   expect(node.timing).toMatchObject({id:own[0]!.id,actualEnd:result.facts.warehouse_preshrink!.completedAt});expect(journey.supervision!.nodes.filter(node=>node.id.startsWith('warehouse_preshrink'))).toHaveLength(1);
  });
+ it('enforces zero versus eight on the selected return and continues five plus seven counted pieces from the original overview',async()=>{
+  const f=h.f,warehouse=f.people.warehouse!,qc=f.people.qc!,owner=f.people.owner!,maker=f.people['pattern-room-worker']!;
+  await f.access.ensureOrganizationPolicy();
+  const binding=(await f.db.query("SELECT user_id FROM business_module_owner_bindings WHERE member_key='wu_yunfeng'")).rows[0];
+  const approver=binding?{id:binding.user_id as string}:await h.dedicated('owner_group','TEST scoped release approvals');
+  if(!binding)await new MemberModuleBindingService(f.db).run(f.root.actorId,{li_zhonghao:owner.actorId,wu_yunfeng:approver.id,li_junyue:f.root.actorId},true);
+  const standard={minutes:120,calendar:'continuous' as const,reminder:{enabled:false,percent:70}};
+  const specialCraft=await new SpecialCraftLibraryService(f.db).save(f.root,{id:null,expectedVersion:0,
+   definition:{name:'TEST same PO separate releases',enabled:true,development:standard,bulk:standard}},randomUUID());
+  const step={craftKind:'special' as const,sequence:1,specialCraft},ready=await f.bulkReady('特殊工艺',undefined,1,f.sourcing,{quantity:20,craftSteps:[step]});
+  const quotes=new DigitalQuotationService(f.db,true),resource={kind:'order' as const,id:ready.id},rowId=randomUUID();
+  const quote=(await f.db.query('SELECT document,assignments FROM digital_quotation_documents WHERE production_order_id=$1',[ready.id])).rows[0];
+  const prior=Object.fromEntries(quote.document.rows.map((row:{rowId:string})=>[row.rowId,{kind:'material',stage:'development',sourceRef:row.rowId}]));
+  await f.db.query('UPDATE digital_quotation_documents SET assembly=$2,document=$3,assignments=$4 WHERE production_order_id=$1',[ready.id,
+   JSON.stringify({schemaVersion:1,sourceVersion:1,roundNumber:1,fingerprint:'TEST exact bulk row',rows:{...prior,[rowId]:{kind:'craft',stage:'bulk',sourceRef:'craft:bulk:'+craftStepIdentity(step),craftRef:{libraryId:specialCraft.id,libraryVersion:specialCraft.version}}}}),
+   JSON.stringify({...quote.document,rows:[...quote.document.rows,{rowId,section:'外发工序',category:'工艺',name:specialCraft.definition.name,specification:'TEST',unit:'件',supplier:'',consumption:'1',unitPrice:null}]}),
+   JSON.stringify([...quote.assignments,{rowId,technicalAssigneeId:null,priceAssigneeId:maker.actorId,priceRole:'pattern_room_worker'}])]);
+  await quotes.writeSecondaryCraft(maker,resource,rowId,'submit',{mode:'outsourced',supplierId:f.supplierId,expectedVersion:0,applicableQuantity:'20',unit:'件',unitPrice:'2',attachmentIds:[],note:'TEST approved factory'},randomUUID());
+  await quotes.writeSecondaryCraft({...owner,actorId:approver.id},resource,rowId,'decision',{expectedVersion:1,decision:'approved'},randomUUID());
+  const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
+  const cutting=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0]!;
+  await ready.cutting.record(cutter,cutting.cutting_order_id,{pieceCount:1,actualCutCount:20,attachmentIds:[await f.image(cutter)]},randomUUID());
+  const flow=new FactoryFlowService(f.db,readQualityWarehouseCraftOccupation),tasks=new DigitalProductionTaskService(f.db);
+  const initial=await flow.read(f.root,ready.id),lineId=initial.lines[0]!.lineId,stepRef=initial.craftSteps![0]!.stepId;
+  const movement=initial.tasks.find(task=>task.stepRef===stepRef&&task.taskKind==='process_logistics')!,
+   check=initial.tasks.find(task=>task.stepRef===stepRef&&task.taskKind==='bulk_qc')!;
+  await tasks.reassign(f.root,check.taskId,qc.actorId,randomUUID());
+  const hand=async(kind:'send'|'return',previous:string|null,quantity:number)=>{
+   const current=await flow.read(f.root,ready.id);
+   const saved=await flow.warehouseCraftMotion(warehouse,ready.id,{expectedRevision:current.revision,preparationId:ready.preparationId,taskId:movement.taskId,
+    stepRef,factoryId:f.supplierId,kind,sourceFactId:previous,lines:[{lineId,quantity}],occurredAt:businessNow().toISOString(),note:'TEST true exact physical handoff'},randomUUID());
+   return saved.facts.filter(row=>row.kind===(kind==='send'?'工艺发出':'工艺回仓')).at(-1)!.factId;
+  };
+  const issued=await hand('send',null,20),eight=await hand('return',issued,8),twelve=await hand('return',issued,12);
+  const whole={expectedRevision:(await flow.read(qc,ready.id)).revision,stepRef,returnFactId:eight,checks:[{lineId,result:'合格' as const,problem:'',treatment:'',attachmentIds:[]}],note:'TEST whole eight retain legacy behavior'};
+  await flow.qc(qc,ready.id,whole,randomUUID());
+  const path=(action:string)=>`/ui/digital-production?factory=${ready.id}&factoryAction=${action}`;
+  const api=`${h.base}/api/digital-production/orders/${ready.id}/factory-flow`;
+  const send=await h.open(warehouse.actorId,1165,{},path('dispatch')),other=await h.open(warehouse.actorId,1165,{},path('dispatch'));
+  const quality=await h.open(qc.actorId,1165,{},'/ui/digital-production?workspace=quality&kind=craft');
+  const dispatch=(tab:typeof send,key:string,data:Record<string,unknown>)=>tab.context.request.post(api+'/dispatch',{headers:{'idempotency-key':key},data});
+  const counts=async()=>(await flow.read(f.root,ready.id)).facts.filter(row=>row.kind==='仓库实际发厂');
+  try{
+   const select=send.page.locator('#factory-dispatch select').filter({has:send.page.locator(`option[value="${twelve}"]`)}),group=send.page.getByRole('group',{name:'仓库实际发厂',exact:true});
+   const input=group.locator(`input[name="quantity:${lineId}"]`),confirm=group.getByRole('button',{name:'保存本批实际发厂',exact:true});
+   await select.selectOption(twelve);
+   await group.getByText('本批尚无经质检放行的可发片数',{exact:true}).waitFor();
+   expect(await confirm.isDisabled()).toBe(true);
+   const state=await flow.read(warehouse,ready.id),payload={expectedRevision:state.revision,supplierId:f.supplierId,note:'TEST zero cannot send'};
+   expect((await dispatch(other,randomUUID(),{...payload,returnFactId:twelve,lines:[{lineId,quantity:1}]})).status()).toBe(409);
+   expect(await counts()).toHaveLength(0);
+   await select.selectOption(eight);
+   await group.getByText(/可办 8$/).waitFor();
+   expect(await confirm.isDisabled()).toBe(true);
+   await input.fill('9');expect(await confirm.isDisabled()).toBe(true);
+   await input.fill('8');expect(await confirm.isEnabled()).toBe(true);
+   let racingResult:number|undefined;
+   await send.page.route(api+'/dispatch',async route=>{
+    const [real,racing]=await Promise.all([route.fetch(),dispatch(other,randomUUID(),route.request().postDataJSON())]);
+    racingResult=racing.status();
+    await route.fulfill({response:real});
+   },{times:1});
+   const [browser]=await Promise.all([send.page.waitForResponse(r=>r.url()===api+'/dispatch'&&r.request().method()==='POST'),confirm.click()]);
+   expect([browser.status(),racingResult].sort()).toEqual([200,409]);
+   expect(await counts()).toEqual([expect.objectContaining({payload:expect.objectContaining({returnFactId:eight,supplierId:f.supplierId,lines:[{lineId,quantity:8}]})})]);
+   await quality.page.locator(`a[href*="qualityReturn=${twelve}"]`).filter({hasText:'办理本批检查'}).click();
+   const q=quality.page.getByRole('region',{name:'本批原工艺检查',exact:true});
+   await q.getByRole('textbox',{name:'本次实际检查片数',exact:true}).fill('5');
+   await q.getByRole('textbox',{name:'本次实际合格片数',exact:true}).fill('5');
+   const [first]=await Promise.all([quality.page.waitForResponse(r=>r.url()===api+'/qc'&&r.request().method()==='POST'),q.getByRole('button',{name:'保存本批检查',exact:true}).click()]);
+   expect(first.status(),await first.text()).toBe(200);
+   const partial=await first.json();
+   await quality.page.goto(h.base+path('qc'));
+   const qcGroup=quality.page.getByRole('group',{name:'本批检查与放行',exact:true});
+   await quality.page.locator('#factory-qc select').filter({has:quality.page.locator(`option[value="${twelve}"]`)}).selectOption(twelve);
+   await qcGroup.getByText('本批已检 5 片 · 本次最多可检 7 片',{exact:true}).waitFor();
+   expect(await qcGroup.getByRole('combobox',{name:'检查结论',exact:true}).count()).toBe(0);
+   const direct=(data:Record<string,unknown>)=>quality.context.request.post(api+'/qc',{headers:{'idempotency-key':randomUUID()},data});
+   const countedCheck={lineId,result:'合格',problem:'',treatment:'',attachmentIds:[]};
+   const checkRequest={expectedRevision:partial.revision,stepRef,returnFactId:twelve,note:''};
+   expect((await direct({...checkRequest,checks:[countedCheck]})).status()).toBe(409);
+   expect((await direct({...checkRequest,checks:[{...countedCheck,quantityScope:{inspectedQuantity:8,qualifiedQuantity:8,problemQuantity:0,unit:'片'}}]})).status()).toBe(409);
+   const total=qcGroup.getByRole('textbox',{name:'本次实际检查片数',exact:true}),qualified=qcGroup.getByRole('textbox',{name:'本次实际合格片数',exact:true});
+   await total.fill('8');await qualified.fill('8');
+   const button=qcGroup.getByRole('button',{name:'保存本批检查',exact:true});
+   await button.click();await qcGroup.getByRole('alert').getByText(/按本批实际可检片数/).waitFor();
+   await total.fill('7');await qualified.fill('7');
+   const [approved]=await Promise.all([quality.page.waitForResponse(r=>r.url()===api+'/qc'&&r.request().method()==='POST'),button.click()]);
+   expect(approved.status(),await approved.text()).toBe(200);
+   expect(approved.request().postDataJSON()).toMatchObject({stepRef,returnFactId:twelve,checks:[{lineId,quantityScope:{inspectedQuantity:7,qualifiedQuantity:7,problemQuantity:0}}]});
+   const repeated=await quality.context.request.post(api+'/qc',{headers:{'idempotency-key':approved.request().headers()['idempotency-key']!},data:approved.request().postDataJSON()});
+   expect(repeated.status()).toBe(200);
+   const read=await flow.read(qc,ready.id);
+   expect(read.checks.filter(row=>row.returnFactId===twelve).map(row=>row.quantityScope?.inspectedQuantity)).toEqual([5,7]);
+   await qcGroup.getByText('本批已检 12 片 · 已检完',{exact:true}).waitFor();
+   await send.page.reload();await select.selectOption(twelve);await group.getByText(/可办 12$/).waitFor();
+   await input.fill('12');
+   const [last]=await Promise.all([send.page.waitForResponse(r=>r.url()===api+'/dispatch'&&r.request().method()==='POST'),confirm.click()]);
+   expect(last.status(),await last.text()).toBe(200);
+   expect((await counts()).map(row=>row.payload)).toEqual([eight,twelve].map((returnFactId,index)=>expect.objectContaining({returnFactId,stepRef,supplierId:f.supplierId,lines:[{lineId,quantity:index?12:8}]})));
+  }finally{await Promise.all([send.close(),other.close(),quality.close()]);}
+ });
+
+ it('scopes original logistics and QC to the selected step and rejects a foreign or stale assignee',async()=>{
+  const f=h.f,cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
+  const ready=await f.bulkReady('印绣花',undefined,1,f.sourcing,{quantity:12,craftSteps:[{craftKind:'printing',sequence:1},{craftKind:'embroidery',sequence:2}]});
+  const cutting=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0]!;
+  await ready.cutting.record(cutter,cutting.cutting_order_id,{pieceCount:1,actualCutCount:12,attachmentIds:[await f.image(cutter)]},randomUUID());
+  const flow=new FactoryFlowService(f.db,readQualityWarehouseCraftOccupation),taskService=new DigitalProductionTaskService(f.db);
+  const state=await flow.read(f.root,ready.id),[first,second]=state.craftSteps!,lineId=state.lines[0]!.lineId;
+  const logisticsA=f.people['embroidery-washing-merchandiser']!;
+  const logisticsRole='embroidery_washing_merchandiser',originalRole=(await f.db.query('SELECT assignment_id FROM user_role_assignments WHERE user_id=$1 AND role_code=$2 AND revoked_at IS NULL',[logisticsA.actorId,logisticsRole])).rows[0]!.assignment_id as string;
+  // This established policy allows just one active logistics role. Use
+  // the actual personnel transfer, never disable the singleton protection.
+  let logisticsB:Awaited<ReturnType<typeof h.dedicated>>|undefined;
+  const qcA=f.people.qc!,qcB=await h.dedicated('quality_control');
+  const stepTask=(stepRef:string,kind:string)=>state.tasks.find(task=>task.stepRef===stepRef&&task.taskKind===kind)!;
+  const logA=stepTask(first!.stepId,'process_logistics'),logB=stepTask(second!.stepId,'process_logistics');
+  const checkA=stepTask(first!.stepId,'bulk_qc'),checkB=stepTask(second!.stepId,'bulk_qc');
+  for(const [task,assigned] of [[logA.taskId,logisticsA.actorId],[checkA.taskId,qcA.actorId],[checkB.taskId,qcB.id]] as const)
+   await taskService.reassign(f.root,task,assigned,randomUUID());
+  const path=(action:string)=>`/ui/digital-production?factory=${ready.id}&factoryAction=${action}`;
+  const api=`${h.base}/api/digital-production/orders/${ready.id}/factory-flow`;
+  const a=await h.open(logisticsA.actorId,1165,{},path('logistics'));
+  let nextTab:typeof a|undefined;
+  const qa=await h.open(qcA.actorId,1165,{},path('qc')),qb=await h.open(qcB.id,1165,{},path('qc'));
+  const post=(tab:typeof a,suffix:string,data:Record<string,unknown>)=>tab.context.request.post(api+suffix,{headers:{'idempotency-key':randomUUID()},data});
+  const selector=(tab:typeof a)=>tab.page.getByRole('combobox',{name:'办理工艺',exact:true});
+  const saveMovement=async(tab:typeof a,stepRef:string,kind:'工艺发出'|'工艺回仓',prior?:string)=>{
+   const region=tab.page.getByRole('group',{name:'工艺收发',exact:true});
+   await region.locator('select').filter({has:tab.page.getByRole('option',{name:'工艺沟通',exact:true})}).selectOption(kind);
+   if(prior)await region.locator('select').filter({has:tab.page.locator(`option[value="${prior}"]`)}).selectOption(prior);
+   await region.locator(`input[name="quantity:${lineId}"]`).fill('12');
+   await region.getByLabel('工艺供应厂',{exact:true}).fill('TEST original craft factory');
+   const occurrence=region.getByLabel('实际时间（北京时间）',{exact:true});
+   const local=new Date(businessNow().getTime()+8*3600000).toISOString().slice(0,23);
+   const normalized=await occurrence.evaluate((input,value)=>{const clone=input.cloneNode(false) as HTMLInputElement;clone.value=value;return clone.value;},local);
+   await occurrence.fill(normalized);
+   const response=tab.page.waitForResponse(r=>r.url()===api+'/logistics'&&r.request().method()==='POST');
+   await region.getByRole('button',{name:'保存工艺记录',exact:true}).click();
+   const saved=await response;expect(saved.status(),await saved.text()).toBe(200);
+   expect(saved.request().postDataJSON()).toMatchObject({stepRef,kind,lines:[{lineId,quantity:12}]});
+   return (await saved.json()).facts.filter((fact:{kind:string})=>fact.kind===kind).at(-1);
+  };
+  const saveCheck=async(tab:typeof qa,stepRef:string,returned:string)=>{
+   const panel=tab.page.getByRole('group',{name:'本批检查与放行',exact:true});
+   await panel.getByRole('combobox',{name:/^检查结论/}).selectOption('合格');
+   const response=tab.page.waitForResponse(r=>r.url()===api+'/qc'&&r.request().method()==='POST');
+   await panel.getByRole('button',{name:'保存本批检查',exact:true}).click();
+   const saved=await response;expect(saved.status(),await saved.text()).toBe(200);
+   expect(saved.request().postDataJSON()).toMatchObject({stepRef,returnFactId:returned,checks:[{lineId,result:'合格'}]});
+  };
+  try{
+   await selector(a).selectOption(second!.stepId);
+   await a.page.getByText('当前派工不允许办理本道工艺收发，可查看原记录。',{exact:true}).waitFor();
+   expect(await a.page.getByRole('button',{name:'保存工艺记录',exact:true}).count()).toBe(0);
+   const movement={expectedRevision:state.revision,kind:'工艺沟通',occurredAt:businessNow().toISOString(),supplier:'',note:'TEST wrong fixed step'};
+   expect((await post(a,'/logistics',{...movement,stepRef:second!.stepId})).status()).toBe(403);
+   expect((await post(a,'/logistics',movement)).status()).toBe(409);
+   expect((await flow.read(f.root,ready.id)).facts).toHaveLength(0);
+   await a.page.goto(h.base+`/ui/digital-production?task=${logA.taskId}`);
+   await a.page.getByRole('link',{name:'打开裁后工艺、QC与发厂办理'}).click();
+   await a.page.getByRole('group',{name:'工艺收发',exact:true}).waitFor();
+   expect(new URL(a.page.url()).searchParams.get('factoryStep')).toBe(first!.stepId);
+   expect(await selector(a).count()).toBe(0);
+   await a.page.getByRole('link',{name:'查看原实裁与产前事实',exact:true}).click();
+   await expect.poll(()=>new URL(a.page.url()).searchParams.get('bulk')).toBe(ready.id);
+   const back=new URL(new URL(a.page.url()).searchParams.get('returnTo')!,a.page.url());
+   expect(back.searchParams.get('factoryStep')).toBe(first!.stepId);
+   expect(back.searchParams.get('factoryTask')).toBe(logA.taskId);
+   await a.page.getByRole('button',{name:'返回',exact:true}).click();
+   await expect.poll(()=>new URL(a.page.url()).searchParams.get('factoryTask')).toBe(logA.taskId);
+   expect(new URL(a.page.url()).searchParams.get('factoryStep')).toBe(first!.stepId);
+   expect(await selector(a).count()).toBe(0);
+   await saveMovement(a,first!.stepId,'工艺发出');
+   const returnedA=await saveMovement(a,first!.stepId,'工艺回仓');
+   await qa.page.reload();
+   await selector(qa).selectOption(second!.stepId);
+   await qa.page.getByText('当前派工不允许办理本道工艺检查，可查看原记录。',{exact:true}).waitFor();
+   expect(await qa.page.getByRole('button',{name:'保存本批检查',exact:true}).count()).toBe(0);
+   const present=await flow.read(f.root,ready.id);
+   expect((await post(qa,'/qc',{expectedRevision:present.revision,stepRef:second!.stepId,returnFactId:returnedA.factId,checks:[{lineId,result:'合格'}]})).status()).toBe(403);
+   await selector(qa).selectOption(first!.stepId);
+   await saveCheck(qa,first!.stepId,returnedA.factId);
+   await taskService.reassign(f.root,logB.taskId,logisticsA.actorId,randomUUID());
+   const oldRevision=(await flow.read(f.root,ready.id)).revision;
+   await f.access.revokeRole(h.admin,originalRole,'TEST original user transferred away from logistics');
+   logisticsB=await h.dedicated(logisticsRole,'TEST next authorized craft merchandiser');
+   await taskService.reassign(f.root,logB.taskId,logisticsB.id,randomUUID());
+   expect([401,403,404]).toContain((await post(a,'/logistics',{...movement,expectedRevision:oldRevision,stepRef:second!.stepId})).status());
+   expect((await flow.read(f.root,ready.id)).facts.filter(row=>row.payload.stepRef===second!.stepId)).toHaveLength(0);
+   const b=nextTab=await h.open(logisticsB.id,1165,{},path('logistics'));
+   await selector(b).selectOption(second!.stepId);
+   await saveMovement(b,second!.stepId,'工艺发出',returnedA.factId);
+   const returnedB=await saveMovement(b,second!.stepId,'工艺回仓');
+   await qb.page.reload();
+   await selector(qb).selectOption(second!.stepId);
+   await saveCheck(qb,second!.stepId,returnedB.factId);
+   expect((await flow.read(f.root,ready.id)).checks.map(row=>row.returnFactId)).toEqual([returnedA.factId,returnedB.factId]);
+   const wrong=await qa.context.request.get(api);
+   const snapshot=await wrong.json();
+   expect(snapshot.craftPermissions).toEqual([{stepRef:first!.stepId,canLogistics:false,canQc:true},{stepRef:second!.stepId,canLogistics:false,canQc:false}]);
+  }finally{
+   await Promise.all([a.close(),nextTab?.close(),qa.close(),qb.close()]);
+   if(logisticsB){
+    await f.access.revokeRole(h.admin,logisticsB.assignmentId,'TEST restore fixture logistics role');
+    await f.access.assignRole(h.admin,{userId:logisticsA.actorId,roleCode:logisticsRole,reason:'TEST restore fixture logistics role'});
+   }
+  }
+ });
+
  it('posts a real partial dispatch from the assigned warehouse task and reads the same fact from the original factory page',async()=>{
   const f=h.f,warehouse=f.people.warehouse!,ready=await f.bulkReady('无',undefined,1,f.sourcing,{quantity:10});
   const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0];
