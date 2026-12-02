@@ -4,6 +4,8 @@ import {CreateSupplierSchema} from '@dx-rework/contracts';
 import {DevelopmentDocumentSchema} from '@dx-rework/contracts/digital-development';
 import {beijingCalendarDate,DigitalOrderCreateSchema,InitialCustomerOrderDraftSchema} from '@dx-rework/contracts/digital-production';
 import {businessNow} from '../../apps/api/src/acceptance-clock/business-time.js';
+import type {TrustedActorContext} from '../../apps/api/src/tools/repositories.js';
+import type {PreparationResource,WarehouseReceiptWorkItem} from '@dx-rework/contracts/production-readiness';
 import {PatternRoomOrderService} from '../../apps/api/src/pattern-room/order-service.js';
 import {PatternRoomPriceService} from '../../apps/api/src/pattern-room/price-service.js';
 import {BulkPreparationService} from '../../apps/api/src/production-platform/bulk-preparation-service.js';
@@ -20,7 +22,9 @@ import type {NativeTestFabricFixture} from './production-readiness-fixture.js';
 /** Actual publishes, assignment, approval and original investment. Caller
  * chooses when to exercise the warehouse's first real incoming batch. */
 export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof businessAnchorFixture>>,options?:{fabricPurchase?:boolean;receiptBeforeFormal?:boolean;
- fabricPurchaseQuantity?:number;exerciseFabric?:NativeTestFabricFixture}){
+ fabricPurchaseQuantity?:number;exerciseFabric?:NativeTestFabricFixture;
+ beforeFormalization?:(fixture:{source:PreparationResource;preparation:ProductionReadinessService;
+  warehouse:TrustedActorContext;item:WarehouseReceiptWorkItem;now:string})=>Promise<void>}){
  await prepareRewashSettings(f);
  const root=f.root,warehouse=f.people.warehouse!,primary=f.people.merchandiser!;
  const capabilities=(await f.db.query<{capability:string}>("SELECT capability FROM role_capabilities WHERE role_code='sample_designer'")).rows.map(row=>row.capability);
@@ -63,8 +67,12 @@ export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof 
    investment:task.purchase.original,materialFingerprint:task.basis.adoptedRef,expectedReceiptVersion:0,quantity:'500',occurredAt:now,
    note:'TEST original physical batch',evidenceIds:[]});
   let preorderReceipt:null|{recordId:string;version:number}=null;
+  if(options?.receiptBeforeFormal||options?.beforeFormalization)await preparation.assign(root,source,{expectedVersion:0,warehouseWorkerId:warehouse.actorId,colorConfirmationWorkerId:null,colorConfirmationRole:null,reason:'TEST source warehouse assignment before formalization'},randomUUID());
+  if(options?.beforeFormalization){
+   const item=(await preparation.warehouseReceiptWork(warehouse,source)).find(row=>row.materialId===material.materialId)!;
+   await options.beforeFormalization({source,preparation,warehouse,item,now});
+  }
   if(options?.receiptBeforeFormal){
-   await preparation.assign(root,source,{expectedVersion:0,warehouseWorkerId:warehouse.actorId,colorConfirmationWorkerId:null,colorConfirmationRole:null,reason:'TEST source warehouse assignment before formalization'},randomUUID());
    const work=(await preparation.warehouseReceiptWork(warehouse,source)).find(row=>row.materialId===accessory.materialId)!;
    const saved=await preparation.recordWarehouseReceiptBatch(warehouse,source,originalBatch(work),randomUUID());
    const fact=saved.history.find(row=>row.warehouseReceipt?.materialId===accessory.materialId);
@@ -81,7 +89,8 @@ export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof 
     const work=(await service.warehouseReceiptWork(warehouse,resource)).find(row=>row.materialId===material.materialId)!;
     const state=await service.recordWarehouseReceiptBatch(warehouse,resource,originalBatch(work),randomUUID());
     const lot=state.history.find(row=>row.warehouseReceipt?.materialId===material.materialId)!;
-    await bulk.reportFabric(warehouse,orderId,{expectedReportId:null,expectedReceiptVersion:0,material:material.name,
+    const activeBasis=options?.beforeFormalization?(await bulk.read(warehouse,orderId)).fabric?.warehouseInspection?.basisRevision:undefined;
+    await bulk.reportFabric(warehouse,orderId,{expectedReportId:null,expectedReceiptVersion:0,...(activeBasis?{expectedWarehouseBasisRevision:activeBasis}:{}),material:material.name,
      arrivedAt:lot.occurredAt,inspectedAt:businessNow().toISOString(),result:'合格',note:'TEST real scoped lot inspection',
      receiptBatches:[{materialId:material.materialId,receipt:{recordId:lot.recordId,version:lot.version}}]},randomUUID());
    })}});
