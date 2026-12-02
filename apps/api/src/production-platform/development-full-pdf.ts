@@ -111,21 +111,39 @@ class DevelopmentPdfLayout{
   }
   this.y+=12;
  }
+ private assetCaption(lines:readonly string[],href?:string){
+  for(let start=0;start<lines.length;){
+   this.signal.throwIfAborted();
+   this.ensure(this.line+10);
+   const available=Math.floor((this.bottom-this.y-10)/this.line);
+   if(available<1)throw new ApplicationError('DEVELOPMENT_PDF_LIMIT','该版本图注无法放入 PDF 页面，未生成文件。',422);
+   const part=lines.slice(start,start+available);
+   this.pdf.fillColor(href?'#204e80':'#17243c');
+   this.drawLines(part,this.margin,this.y,this.width,href);
+   this.y+=part.length*this.line+10;
+   start+=part.length;
+  }
+ }
  asset(title:string,asset:DevelopmentPdfAsset){
   const lines=this.wrap(title+' · '+asset.filename,this.width);
   if('href' in asset){
-   this.ensure(this.line*lines.length+10);
-   this.pdf.fillColor('#204e80');
-   this.drawLines(lines,this.margin,this.y,this.width,asset.href);
-   this.y+=this.line*lines.length+10;
+   this.assetCaption(lines,asset.href);
    return;
   }
-  const extent=Math.min(this.width/asset.width,530/asset.height);
+  // Keep the full original at its usual size where possible. Paginate the
+  // surplus caption first and keep its last lines with the uncut image.
+  const freshHeight=this.bottom-this.pageContentTop;
+  const imageHeight=Math.min(530,Math.floor(freshHeight-this.line-12));
+  if(imageHeight<=0)throw new ApplicationError('DEVELOPMENT_PDF_LIMIT','该版本图片无法放入 PDF 页面，未生成文件。',422);
+  const extent=Math.min(this.width/asset.width,imageHeight/asset.height);
   const width=asset.width*extent,height=asset.height*extent;
-  this.ensure(lines.length*this.line+height+12);
+  const extra=Math.max(0,lines.length-Math.floor((freshHeight-height-12)/this.line));
+  if(extra)this.assetCaption(lines.slice(0,extra));
+  const last=lines.slice(extra);
+  this.ensure(last.length*this.line+height+12);
   this.pdf.fillColor('#17243c');
-  this.drawLines(lines,this.margin,this.y,this.width);
-  this.y+=lines.length*this.line+2;
+  this.drawLines(last,this.margin,this.y,this.width);
+  this.y+=last.length*this.line+2;
   this.pdf.image(asset.bytes,this.margin,this.y,{width,height});
   this.y+=height+10;
  }

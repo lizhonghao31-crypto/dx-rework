@@ -40,6 +40,7 @@ import {readDesignerBusinessRoots} from '../../apps/api/src/production-platform/
 import {DevelopmentWorkspaceFilterSchema} from '@dx-rework/contracts/digital-development-workspace';
 import {DigitalProductionIdentityService} from "../../apps/api/src/production-platform/identity-service.js";
 import {DigitalDevelopmentService} from "../../apps/api/src/production-platform/development-service.js";
+import {developmentFullPdfName} from '../../apps/api/src/production-platform/development-full-pdf.js';
 import {DevelopmentPrintSheetService} from "../../apps/api/src/production-platform/development-print-sheet-service.js";
 import {DigitalProductionTaskService} from "../../apps/api/src/production-platform/task-service.js";
 import {DigitalProductionAccessService} from "../../apps/api/src/production-platform/access-service.js";
@@ -639,6 +640,80 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    if(changedFixture)await f.storage.writeImmutable(object.object_key,sourceImage,{mimeType:object.mime_type,sha256:object.sha256});
    await context.close();
   }
+ },180_000);
+
+ it('downloads the complete portrait positioning image after its long shared craft caption',async()=>{
+  const {getDocument,OPS,Util}=await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const {SpecialCraftLibraryService}=await import('../../apps/api/src/production-platform/special-craft-library.js');
+  const designer=f.people['sample-designer']!,library=new SpecialCraftLibraryService(f.db),specials=[];
+  const stage={minutes:30,calendar:'continuous' as const,reminder:{enabled:false,percent:70}};
+  for(let i=1;i<=16;i++){
+   const name=`第${i}道定位专用工序`+'原设计同版定位坐标与缝线边缘保留'.repeat(5).slice(0,65);
+   specials.push(await library.save(f.root,{id:null,expectedVersion:0,definition:{name,enabled:true,development:stage,bulk:stage}},randomUUID()));
+  }
+  const attachmentId=randomUUID(),objectKey='test-full-pdf/'+attachmentId,filename='原竖幅定位样.png';
+  const width=160,height=480;
+  const data=await sharp({create:{width,height,channels:3,background:'#137bac'}}).png().toBuffer();
+  const sha256=createHash('sha256').update(data).digest('hex');
+  await f.storage.writeImmutable(objectKey,data,{mimeType:'image/png',sha256});
+  await f.db.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,$3,'image/png',$4,$5,$6,'ready',CURRENT_TIMESTAMP)",
+   [attachmentId,objectKey,filename,data.length,sha256,designer.actorId]);
+  configureTimelineAdoption(f.db,'fixed_v2');
+  const own=await prepareDevelopment(true,undefined,false,false,'TEST-FULL-CAPTION-',document=>{
+   document.craft='特殊工艺';
+   document.craftOrderConfirmed=true;
+   document.craftSteps=specials.map((specialCraft,index)=>({craftKind:'special',sequence:index+1,specialCraft}));
+   document.craftRequirements=specials.map(special=>({stepKey:`special:${special.id}:${special.version}`,part:'同幅定位样',specification:'',instructions:'',attachmentIds:[attachmentId]}));
+   document.files.push({attachmentId,kind:'工艺开发板'});
+  }).finally(()=>configureTimelineAdoption(f.db,'legacy'));
+  const forms=new DigitalDevelopmentService(f.db,true),sheet=await forms.read(designer,own.id);
+  const exact=await forms.publishedVersion(designer,own.id,1,sheet.version);
+  const context=await browser.newContext({viewport:{width:1165,height:840}});
+  await context.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);
+  const page=await context.newPage();
+  try{
+   await page.goto(base+`/ui/digital-production?development=${own.id}&round=1&developmentDocumentVersion=${sheet.version}`);
+   const download=page.waitForEvent('download');
+   await page.locator('.development-pdf-actions').getByRole('button',{name:'下载完整版 PDF',exact:true}).click();
+   const receipt=await download;
+   expect(receipt.suggestedFilename()).toBe(developmentFullPdfName(exact));
+   const bytes=await readFile((await receipt.path())!);
+   if(process.env.M01_SETTINGS_NATIVE_EVIDENCE)await writeFile(join(evidence,'development-full-portrait-caption.pdf'),bytes);
+   const loading=getDocument({data:new Uint8Array(bytes)});
+   try{
+    const pdf=await loading.promise;
+    let portraits=0,caption='';
+    for(let i=1;i<=pdf.numPages;i++){
+     const leaf=await pdf.getPage(i);
+     const [, ,pageWidth,pageHeight]=leaf.view as [number,number,number,number];
+     if(!caption.includes(filename))caption+=(await leaf.getTextContent()).items.map(item=>
+      'str' in item&&item.transform[5]>49&&item.transform[5]<pageHeight-50?item.str:'').join('');
+     const operators=await leaf.getOperatorList();
+     const stack:number[][]=[];
+     let matrix=[1,0,0,1,0,0];
+     for(const [index,op] of operators.fnArray.entries()){
+      const args=operators.argsArray[index]!;
+      if(op===OPS.save)stack.push(matrix);
+      if(op===OPS.restore)matrix=stack.pop()!;
+      if(op===OPS.transform)matrix=Util.transform(matrix,args);
+      if(op===OPS.paintImageXObject&&args[1]===width&&args[2]===height){
+       portraits++;
+       const [a,b,c,d,x,y]=matrix as [number,number,number,number,number,number];
+       const xs=[x,x+a,x+c,x+a+c],ys=[y,y+b,y+d,y+b+d];
+       expect(Math.min(...xs)).toBeGreaterThanOrEqual(31);
+       expect(Math.max(...xs)).toBeLessThanOrEqual(pageWidth-31);
+       expect(Math.min(...ys),'portrait bottom must stay above the footer').toBeGreaterThanOrEqual(49);
+       expect(Math.max(...ys)).toBeLessThanOrEqual(pageHeight-31);
+       expect(Math.max(...ys)-Math.min(...ys)).toBeGreaterThan(500);
+       expect((Math.max(...xs)-Math.min(...xs))/(Math.max(...ys)-Math.min(...ys))).toBeCloseTo(width/height,4);
+      }
+     }
+    }
+    expect(portraits).toBe(1);
+    const imageCaption=caption.split('二次工艺定位图')[1]!.split(filename)[0]!.replace(/\s/g,'');
+    for(const special of specials)expect(imageCaption).toContain(special.definition.name);
+   }finally{await loading.destroy();}
+  }finally{await context.close();}
  },180_000);
 
  it('prints one to four original images in one A4 board and only creates a separately editable saved print sheet on Save',async()=>{

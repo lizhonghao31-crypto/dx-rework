@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "9b5faa7ddec6d08fb8bb9644eb5179d18119e700",
-  "sourceFingerprint": "d30b45ee53f9e890741709e54cec24245117bcf0eaacc37fa7393daf02a726d8",
+  "sourceFingerprint": "4827e72db26dba48c2e13d0c38f55710fbc27cb8df9162876544e5546b480072",
   "rules": [
     {
       "rule": "完整 PDF 只读原精确发布版和可下载同版原件，按原可见字段自然分页。",
@@ -76,22 +76,22 @@
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 16,
+      "passed": 17,
       "failed": 0,
       "skipped": 78,
-      "testedHead": "72b7bf343758618aa537f1be80a1242d7614c10f",
-      "sourceFingerprint": "d30b45ee53f9e890741709e54cec24245117bcf0eaacc37fa7393daf02a726d8",
+      "testedHead": "4464580d8b0c4ab2027bd4bb509f00161480db3f",
+      "sourceFingerprint": "4827e72db26dba48c2e13d0c38f55710fbc27cb8df9162876544e5546b480072",
       "cwd": "/workspace/scratch/dx-development-pdf-full",
-      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t \"downloads the exact full PDF|prints one to four original|reads an exact original development revision|prints a complete single landscape|does not pass a partial landscape|open original print preview|original comment, publishes|prints the original board without|long original filenames|saves the actual chosen craft order as a native draft|resumes an unnumbered draft, recovers preorder publication|lets the actual merchandiser enter from My Tasks, save real procurement|converts the original preorder in the wizard\"",
+      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t \"downloads the exact full PDF|prints one to four original|reads an exact original development revision|prints a complete single landscape|does not pass a partial landscape|open original print preview|original comment, publishes|prints the original board without|long original filenames|saves the actual chosen craft order as a native draft|resumes an unnumbered draft, recovers preorder publication|lets the actual merchandiser enter from My Tasks, save real procurement|converts the original preorder in the wizard|downloads the complete portrait positioning image\"",
       "context": "实际合入版 A4 为基线，以原设计、纸样、裁板、车板和无权账号真浏览器、签名 App 与隔离 PostgreSQL 实办和读回。",
-      "startedAt": "2026-12-02T09:02:03.656000+00:00",
-      "endedAt": "2026-12-02T09:05:37.264433+00:00",
-      "log": "/workspace/scratch/dx-devpdf-full-review-final-native.log",
-      "logSha256": "b7c251066a9a79c9ff3b96de59613279ae791da798c83505b51ac3fe96d9cd88",
+      "startedAt": "2026-12-02T09:14:42.911000+00:00",
+      "endedAt": "2026-12-02T09:18:15.377689+00:00",
+      "log": "/workspace/scratch/dx-devpdf-full-caption-final.log",
+      "logSha256": "c74096954c021a454264fa21f31a5e2f8866ea0f7ec83cece899e4a65a8d54b5",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "fb25d37afbb49c804c798f3cea4ad54ac9cb626bc90997b999432cada897e8df"
+          "sha256": "e9752e70316c4e9a343cc49b89e445d9fe475c950ca9fb870d67883e2d406a3b"
         }
       ]
     }
