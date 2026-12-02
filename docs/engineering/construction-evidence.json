@@ -56,13 +56,17 @@
       ],
       "oldTests": [
         "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/integration/digital-development-postgres.test.ts"
+        "tests/integration/digital-development-postgres.test.ts",
+        "tests/integration/fixed-timeline-native-browser-postgres.test.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts"
       ],
       "initialization": "复用已存在的真实发起与再次发起复版、精确资料/附件、设计师与板房各真实岗位及撤权用例，不新造独立评语单。",
       "dateAndPermission": "原开发/板房读取边界、精准版本和所有选中原图 pin/hash/授权保持，旧保存稿和历史评语 pin 记录不更新。",
       "expectation": "开发单及原岗位补打无评语加载/随附；原客户采用与再次复版、原附件、跨单/撤权反例及实际保存边界不回归。",
       "checks": [
-        "native"
+        "native",
+        "affected"
       ]
     }
   ],
@@ -136,6 +140,30 @@
         {
           "format": "node-tap",
           "sha256": "ecd99257bdaaf6e9e09e733989f41df1a891f6f1592c45429d3a000689f9c0d9"
+        }
+      ]
+    },
+    {
+      "id": "affected",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 44,
+      "testedHead": "f9a0e5c8f039a3af087a14016af34432d5ed2430",
+      "sourceFingerprint": "d40e8eedb841b7157f83ed0f6dad4035fc64bb26cc99d7cca097e6f957dbeaf8",
+      "cwd": "/workspace/scratch/dx-development-pdf-a4",
+      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t \"saves the actual chosen craft order as a native draft|resumes an unnumbered draft, recovers preorder publication|lets the actual merchandiser enter from My Tasks, save real procurement|converts the original preorder in the wizard\"",
+      "context": "按仓库受影响映射通过原 Chromium 与 PostgreSQL 入口，实办固定时效建单、编号预下单、待办投料和原转正确认。",
+      "startedAt": "2026-12-02T08:08:28.201000+00:00",
+      "endedAt": "2026-12-02T08:10:30.006737+00:00",
+      "log": "/workspace/scratch/dx-devpdf-a4-affected.log",
+      "logSha256": "5219885ca18c7c78b40f72e87d3181b8fca5b3dd6c4996ff2a9f58949e1f244a",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "dd7c972a9446f05ba49263c18d3e2ab24f8c7c5adf3ed455fa13d0e3747b175a"
         }
       ]
     }
