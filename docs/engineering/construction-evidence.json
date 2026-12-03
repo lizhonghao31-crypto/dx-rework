@@ -42,7 +42,8 @@
       "context": "镜像 sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d，PG 16.16；读取原工作流参数，使用原镜像 entrypoint 和非超级用户，Docker 存储不足时以临时 rootfs 的非特权路径映射执行；真实 cleanupResources，非托管 Full。",
       "startedAt": "2026-12-03T18:49:50Z",
       "endedAt": "2026-12-03T18:52:54Z",
-      "logSha256": "8651daf5acf716a877be7f5d51811ba6eadb9be3f651cd2d2675dcb89767043b"
+      "logSha256": "8651daf5acf716a877be7f5d51811ba6eadb9be3f651cd2d2675dcb89767043b",
+      "log": "/tmp/dx-full-pg-lock-ci.fO7up7NV/pg-proof.log"
     },
     {
       "id": "full-actions-shape",
@@ -55,23 +56,25 @@
       "context": "准确 release 到工作树比对，除临时 PG 启动参数外整份工作流 YAML 等同；原 Actions 规则校验。",
       "startedAt": "2026-12-03T18:50:15Z",
       "endedAt": "2026-12-03T18:50:15Z",
-      "logSha256": "6e4705b5ced0407037472ae614951b37a079cc3e5a10bd7d15d36525037407fb"
+      "logSha256": "6e4705b5ced0407037472ae614951b37a079cc3e5a10bd7d15d36525037407fb",
+      "log": "/tmp/dx-full-pg-lock-ci.fO7up7NV/policy.log"
     },
     {
       "id": "full-protocol-tests",
-      "command": "node --test scripts/ci/verify-actions-policy.test.mjs scripts/ci/full-gate-lanes.test.mjs scripts/ci/test-execution-contract.test.mjs",
+      "command": "node --test --test-reporter=tap scripts/ci/verify-actions-policy.test.mjs scripts/ci/full-gate-lanes.test.mjs scripts/ci/test-execution-contract.test.mjs",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "75329ccf8bb688df6401b0d17631c6f57e2df9d7",
+      "testedHead": "3150d23ce24b502b87af100002d680129ba74ac7",
       "sourceFingerprint": "eaf767c85a09520fc28d8d7538b2a92846d860187bae2c2e4b73d5407391dd33",
       "context": "本地 Node 真实门禁协议用例，无线上数据库或 CI 写入。",
-      "startedAt": "2026-12-03T18:50:15Z",
-      "endedAt": "2026-12-03T18:50:18Z",
-      "logSha256": "61fad695e6a9ee5ea8a5e4ba917f10ca0ad902266172ae0ccffc5634bdd63f4d",
+      "startedAt": "2026-12-03T18:55:08Z",
+      "endedAt": "2026-12-03T18:55:11Z",
+      "logSha256": "1adf3d5044915dd3c0116030c1789da8a969b4296e14fc3c4f6fa0ce89eb76ad",
       "passed": 73,
       "failed": 0,
-      "skipped": 0
+      "skipped": 0,
+      "log": "/tmp/dx-full-pg-lock-ci.fO7up7NV/protocol-tap.log"
     }
   ]
 }
