@@ -14,7 +14,7 @@ describe("warehouse supervisor inherits receiving while adding cutting read", ()
   it("exposes receiving and cutting without granting finance or exports", () => {
     const user = { id: "TEST", displayName: "TEST仓库主管", isRoot: false,
       businessRoles: ["warehouse_supervisor"],
-      capabilities: ["receiving:create", "receiving:packing_manage", "tools:user", "cutting:orders:view"] };
+      capabilities: ["receiving:create", "tools:user", "cutting:orders:view"] };
     expect(accessiblePlatformModules(user).map(module => module.id)).toEqual(["cutting", "rework"]);
     expect(accessiblePlatformModules({ ...user, businessRoles: ["warehouse_receiver"] }).map(module => module.id)).toEqual(["rework"]);
     expect(() => assertBusinessExportAllowed(user.businessRoles, "receiving:export")).toThrow();

@@ -1,4 +1,5 @@
 import type { AuthorizedUser } from "./auth.js";
+import { hasReceivingPackingRole } from "@dx-rework/contracts";
 import { accessiblePlatformModules } from "./platform-modules.js";
 
 export type AcceptanceModuleId = "rework" | "sourcing" | "suppliers" | "production" | "samples" | "finance" | "pattern_room";
@@ -624,11 +625,13 @@ export const ACCEPTANCE_ROLE_MATRIX: readonly AcceptanceRoleExpectation[] = EXIS
     ]) },
   };
  }).map(entry => {
-  const allowed = {"receiving:resolve_difference": entry.expectedRole === "order_merchandiser", "receiving:packing_manage": entry.expectedRole === "warehouse_receiver"};
+  const allowed = {"receiving:resolve_difference": entry.expectedRole === "order_merchandiser", "receiving:packing_manage": hasReceivingPackingRole([entry.expectedRole])};
   const required = entry.expectedRoot ? [] : Object.entries(allowed).filter(([,value])=>value).map(([cap])=>cap);
   const forbidden = entry.expectedRoot ? [] : Object.entries(allowed).filter(([,value])=>!value).map(([cap])=>cap);
   return {...entry,requiredCapabilities:[...(entry.requiredCapabilities??[]),...required],forbiddenCapabilities:[...(entry.forbiddenCapabilities??[]),...forbidden],
-    ruleRefs:{...entry.ruleRefs,...approvedKeys("PERM-RECEIVING-DIFFERENCE-20260916",[...required.map(cap=>`cap:${cap}:allow`),...forbidden.map(cap=>`cap:${cap}:deny`)])}};
+    ruleRefs:{...entry.ruleRefs,...Object.fromEntries([...required.map(cap=>[cap,"allow"]),...forbidden.map(cap=>[cap,"deny"])]
+      .map(([cap, effect]) => [`cap:${cap}:${effect}`, approved(cap === "receiving:packing_manage"
+        ? "PERM-RECEIVING-PACKING-ROLE-20261203" : "PERM-RECEIVING-DIFFERENCE-20260916")]))}};
 });
 
 

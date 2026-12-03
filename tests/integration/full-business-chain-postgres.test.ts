@@ -400,8 +400,8 @@ runWithPostgres("current-schema N01-N11 business chain", () => {
     await adminPool.end();
   });
 
-  it("separates all merchandisers' discrepancy handling from warehouse facts and Root-only corrections", async () => {
-    await exerciseReceivingDifferenceAuthority({database,rootId:ids.patternRoot,warehouseId:ids.receivingWarehouse,
+  it("separates merchandiser discrepancy handling, warehouse receipts, tail packing and Root-only corrections", async () => {
+    await exerciseReceivingDifferenceAuthority({database,rootId:ids.patternRoot,warehouseId:ids.receivingWarehouse,tailId:ids.tail,
       merchants:[ids.merchandiser,ids.secondOrderMerchant],deniedIds:[ids.tail,ids.financeRead,ids.embroideryMerchandiser,ids.worker]});
   });
 

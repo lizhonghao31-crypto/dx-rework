@@ -133,6 +133,7 @@ const ROLE_LABELS: Readonly<Record<string, string>> = {
   pmc: "PMC",
   quality_control: "质检",
   tail_supervisor: "尾部主管",
+  packing_worker: "包装人员",
   tail_inspector: "整查",
   ie_reviewer: "IE 审核",
   order_merchandiser: "订单跟单",

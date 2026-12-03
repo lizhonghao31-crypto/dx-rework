@@ -14,12 +14,13 @@ const user = (
 ) => ({ id, displayName: role, businessRoles: [role], capabilities, isRoot });
 
 describe("acceptance authorization matrix", () => {
-  it("separates discrepancy handling from warehouse packing entry", () => {
+  it("keeps discrepancy handling with merchandisers and packing with tail or packing roles", () => {
     for(const entry of ACCEPTANCE_ROLE_MATRIX.filter(item=>!item.expectedRoot)) {
       expect(entry.requiredCapabilities?.includes("receiving:resolve_difference")??false).toBe(entry.expectedRole==="order_merchandiser");
       expect(entry.forbiddenCapabilities?.includes("receiving:resolve_difference")??false).toBe(entry.expectedRole!=="order_merchandiser");
-      expect(entry.requiredCapabilities?.includes("receiving:packing_manage")??false).toBe(entry.expectedRole==="warehouse_receiver");
-      expect(entry.forbiddenCapabilities?.includes("receiving:packing_manage")??false).toBe(entry.expectedRole!=="warehouse_receiver");
+      const packs = ["tail_supervisor", "packing_worker"].includes(entry.expectedRole);
+      expect(entry.requiredCapabilities?.includes("receiving:packing_manage")??false).toBe(packs);
+      expect(entry.forbiddenCapabilities?.includes("receiving:packing_manage")??false).toBe(!packs);
     }
   });
   it("accepts finance pattern-order reads while denying creation and price writes", () => {

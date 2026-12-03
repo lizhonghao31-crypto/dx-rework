@@ -1,4 +1,4 @@
-import { hasWarehouseReceivingRole } from "@dx-rework/contracts";
+import { hasReceivingPackingRole, hasWarehouseReceivingRole } from "@dx-rework/contracts";
 import { canAccessFinance } from "./finance-access.js";
 import type { AuthorizedUser } from "./auth.js";
 
@@ -80,6 +80,7 @@ export function landingTarget(user: AuthorizedUser): string | null {
   if (canAccessFinance(user)) return "ui/finance";
   if (has(user, "master_data:manage")) return "ui/master-data";
   if (has(user, "report:view")) return "ui/reports";
+  if (hasReceivingPackingRole(user.businessRoles ?? []) && has(user, "receiving:packing_manage")) return "ui/orders";
 
   return null;
 }

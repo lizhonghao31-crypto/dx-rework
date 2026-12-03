@@ -373,7 +373,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     const role = (await craftService.listRoles()).find(item => item.roleCode === "warehouse_supervisor");
     expect(role).toMatchObject({ displayName: "仓库主管" });
     const receiverGrants = (await craftService.listRoles()).find(item => item.roleCode === "warehouse_receiver")!.capabilities;
-    expect(receiverGrants).toEqual(["receiving:create", "receiving:packing_manage", "tools:user"]);
+    expect(receiverGrants).toEqual(["receiving:create", "tools:user"]);
     expect(role!.capabilities).toEqual([...receiverGrants, "cutting:orders:view"].sort());
     expect((await database.query("SELECT 1 FROM user_role_assignments WHERE role_code='warehouse_supervisor'")).rowCount).toBe(0);
     for (const name of ["business_roles_no_insert", "role_capabilities_no_insert"]) {
@@ -5155,16 +5155,16 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
       active: true, employed: true, displayName: "TEST仓库角色" });
     const supervisor = await user(supervisorId), mixed = await user(mixedId), receiver = await user(receiverId);
     expect(supervisor.businessRoles).toEqual(["warehouse_supervisor"]);
-    expect(supervisor.capabilities).toEqual(["cutting:orders:view", "receiving:create", "receiving:packing_manage", "tools:user"]);
+    expect(supervisor.capabilities).toEqual(["cutting:orders:view", "receiving:create", "tools:user"]);
     const actor = (capability: string): TrustedActorContext => ({ actorId: supervisorId, actorRoles: supervisor.businessRoles!,
       authorizationCapability: capability, authorizationCapabilities: supervisor.capabilities, requestId: randomUUID() });
     expect((await database.query("SELECT cutting_authorized_roles($1,'cutting:orders:view') roles", [supervisorId])).rows[0].roles).toEqual(["warehouse_supervisor"]);
-    expect((await database.query("SELECT receiving_authorized_board_operator($1,'receiving:packing_manage') roles", [supervisorId])).rows[0].roles).toEqual(["warehouse_supervisor"]);
     for (const [functionName, capability, id] of [
       ["cutting_authorized_roles", "cutting:records:create", supervisorId],
       ["cutting_authorized_roles", "cutting:records:correct", supervisorId],
       ["cutting_authorized_roles", "cutting:orders:view", receiverId],
       ["receiving_authorized_board_operator", "receiving:resolve_difference", supervisorId],
+      ["receiving_authorized_board_operator", "receiving:packing_manage", supervisorId],
     ]) await expect(database.query(`SELECT ${functionName}($1,$2)`, [id, capability])).rejects.toMatchObject({ code: "42501" });
     const detail = await cutting.get(actor("cutting:orders:view"), order.cuttingOrderId);
     expect(detail).toMatchObject({ canRecord: false, canCorrect: false, record: null });
@@ -5216,17 +5216,15 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
       const row = board.rows.find(item => item.receivingBatchId === receiptData.receivingBatchId)!;
       const packing = await app.inject({ method: "POST", url: `/receiving/batches/${row.receivingBatchId}/packing-revisions`, headers: { "idempotency-key": randomUUID() },
         payload: { expectedVersion: row.version, expectedPackingRevisionId: null, packingQuantity: 19 } });
-      expect(packing.statusCode, packing.body).toBe(201);
-      expect((await app.inject({ method: "POST", url: `/receiving/batches/${row.receivingBatchId}/packing-revisions`, headers: { "idempotency-key": randomUUID() },
-        payload: { expectedVersion: row.version, expectedPackingRevisionId: packing.json().packingRevisionId, packingQuantity: 20 } })).statusCode).toBe(403);
+      expect(packing.statusCode, packing.body).toBe(403);
+      expect((await receiving.board(today, today, "TEST-WAREHOUSE-SUPERVISOR")).rows[0]).toMatchObject({ packingQuantity: null });
       expect((await app.inject({ method: "POST", url: `/receiving/batches/${row.receivingBatchId}/difference-resolutions`, payload: {
         expectedVersion: row.version, expectedDocumentQuantity: 20, expectedActualQuantity: 19,
         differenceType: "receiving", result: "TEST forged", attachmentIds: [],
       } })).statusCode).toBe(403);
       expect((await database.query("SELECT 1 FROM cutting_record_corrections WHERE cutting_record_id=$1", [recorded.record.cuttingRecordId])).rowCount).toBe(0);
       await database.query("UPDATE identity_mappings SET active=false WHERE user_id=$1", [supervisorId]);
-      for (const [functionName, capability] of [["cutting_authorized_roles", "cutting:orders:view"], ["receiving_authorized_board_operator", "receiving:packing_manage"]])
-        await expect(database.query(`SELECT ${functionName}($1,$2)`, [supervisorId, capability])).rejects.toMatchObject({ code: "42501" });
+      await expect(database.query("SELECT cutting_authorized_roles($1,'cutting:orders:view')", [supervisorId])).rejects.toMatchObject({ code: "42501" });
     } finally { await app.close(); upload.mockRestore(); }
   });
   it("summarizes all filtered sourcing orders across pages, multi-colors, transfer history and read permissions", async () => {
