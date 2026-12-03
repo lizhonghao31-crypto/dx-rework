@@ -33,9 +33,9 @@ function originalMaterialCopyMatches(document:InstructionDocument,inherited:Inst
 /** Called inside the existing instruction publish transaction. Capture only
  * demand with a stable identity and exact whole-order technical evidence.
  * PO-specific materials without an explicit allocation remain unknown. */
-export function captureWarehouseInstructionDemand({order,round,document,inherited,materials,artifact,previousTracked=[]}:{
+export function captureWarehouseInstructionDemand({order,round,document,inherited,materials,artifact,adoptedTarget,previousTracked=[]}:{
  order:DigitalOrder;round:number;document:InstructionDocument;inherited:InstructionDocument;
- materials:readonly DevelopmentMaterial[];artifact:TechnicalArtifact;previousTracked?:readonly string[];
+ materials:readonly DevelopmentMaterial[];artifact:TechnicalArtifact;adoptedTarget?:{sourceId:string;round:number};previousTracked?:readonly string[];
 }){
  if(!order.sourceId)return null;
  const lines=scopeLines(order.lines);
@@ -46,13 +46,17 @@ export function captureWarehouseInstructionDemand({order,round,document,inherite
  const tracked=[...new Set([...previousTracked,...materials.map(material=>sourcedInstructionMaterialId(order.productionOrderId,order.sourceId!,material.materialId))])]
   .filter(id=>present.has(id));
  if(!tracked.length)return null;
- if(artifact.sourceId!==order.sourceId||artifact.roundNumber!==round||artifact.scopeRef!=='整款'||artifact.status!=='published')return {sourceId:order.sourceId,lines,tracked,rows:[]};
+ const direct=artifact.sourceId===order.sourceId&&artifact.roundNumber===round;
+ const inheritedArtifact=artifact.inheritedFrom&&adoptedTarget?.sourceId===order.sourceId&&adoptedTarget?.round===round;
+ if(!(direct||inheritedArtifact)||artifact.scopeRef!=='整款'||artifact.status!=='published')return {sourceId:order.sourceId,lines,tracked,rows:[]};
  const rows=preparationInvestmentScope(materials).rows.flatMap(row=>{
   const matches=uniqueByMaterial(materials,row[0]);
   if(matches.length!==1||matches[0]!.garmentColor?.trim())return [];
   const use=artifact.body.consumptionRows.filter(item=>item.materialId===row[0]);
   if(use.length!==1||!use[0]!.unit||Number(use[0]!.consumption)<=0)return [];
   const instructionMaterialId=sourcedInstructionMaterialId(order.productionOrderId,order.sourceId!,row[0]);
+  const linked=inherited.accessories.find(accessory=>accessory.id===instructionMaterialId);
+  if(linked?.patternRevision!==undefined&&(linked.patternRevision!==`${artifact.artifactSetId}:${artifact.version}`||linked.consumption!==use[0]!.consumption))return [];
   if(!originalMaterialCopyMatches(document,inherited,instructionMaterialId,row[1]==='辅料'))return [];
   return [{instructionMaterialId,sourceMaterialId:row[0],supplierId:matches[0]!.supplierReference?.supplierId??null,
    fingerprint:preparationHash(row),unit:use[0]!.unit,perPiece:use[0]!.consumption}];

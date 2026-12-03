@@ -1,3 +1,4 @@
+import {publishedTechnicalFixture} from '../helpers/development-technical-fixture.js';
 import {DigitalQuotationService} from '../../apps/api/src/production-platform/quotation-service.js';
 import {OrderTimeRequestRepository} from '../../apps/api/src/production-platform/order-time-request-repository.js';
 import {observedBusinessTime} from '../../apps/api/src/acceptance-clock/business-time.js';
@@ -90,12 +91,19 @@ async function changeGarment(page:Page,garment:'上衣'|'裤子',confirm?:boolea
 }
 async function fillRequiredWorkbenchSheet(page:Page){
  const styleName=page.getByRole('textbox',{name:/款式（品名）|款名（必填）/});
- const gender=page.getByRole('combobox',{name:/^性别/}),board=page.getByRole('combobox',{name:/^板类/});
- if(!await gender.isVisible())return;
+ const board=page.getByRole('combobox',{name:/^板类/});
+ if(!await board.isVisible())return;
  if(await styleName.isVisible()&&!await styleName.inputValue())await styleName.fill('TEST 款名');
  const brand=page.getByRole('textbox',{name:/^品牌/});
  if(await brand.isVisible()&&!await brand.inputValue())await brand.fill('TEST 品牌');
- for(const [field,option] of [[gender,'男装'],[board,'头版']] as const){
+ for(const [prefix,prompt,option] of [[/^销售年份/,/请选择年份/,/^\d{4}/],[/^销售系列/,/请选择系列/,/^P/],[/^辅料是否需要对色/,/尚未确定/,/无需对色/]] as const){
+  const select=page.getByRole('combobox',{name:prefix});
+  if(await select.isVisible()&&prompt.test(await select.innerText())){
+   await select.click();await page.getByRole('option',{name:option}).first().click();
+  }
+ }
+ for(const [field,option] of [[board,'头版']] as const){
+  if(!await field.isVisible())continue;
   if(await field.evaluate(el=>el instanceof HTMLSelectElement)){
    if(!await field.inputValue())await field.selectOption(option);
   }else if((await field.innerText()).trim()==='请选择'){
@@ -237,7 +245,12 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await page.getByRole('listbox',{name:'客户',exact:true}).getByRole('option',{name:/^PD ·/}).click();
     await page.getByRole('combobox',{name:/^销售年份/}).click();await page.getByRole('option',{name:/^\d{4}(?:\s|$)/}).first().click();
     await page.getByRole('combobox',{name:/^销售系列/}).click();await page.getByRole('option',{name:/^P02 ·/}).click();
-    await page.getByRole('textbox',{name:/^主布(?: A)? 品名/,exact:true}).fill('TEST G2 真实面料');
+    expect(await page.getByRole('textbox',{name:/单件用量|材料标记/}).count()).toBe(0);
+    await page.getByRole('combobox',{name:/^辅料是否需要对色/}).click();
+    await page.getByRole('option',{name:'无需对色（B路线）',exact:true}).click();
+    const fabric=page.locator('.development-material-inline-row').first();
+    await fabric.locator('input[id$="-color"]').fill('黑');
+    await fabric.locator('input[id$="-name"]').fill('TEST G2 真实面料');
     await page.getByRole('textbox',{name:/^主布(?: A)? 规格/}).fill('TEST G2 原规格');
     await page.locator('.development-material-inline-row').first().locator('input[id$="-quantity"]').fill('500 米');
     const forbiddenSelection=await page.evaluate(async({id,reference})=>{
@@ -255,6 +268,14 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect(supplierCodes).not.toContain('TEST-C2-OTHER');
     expect(supplierCodes).not.toContain('TEST-C2-STOPPED');
     await page.getByRole('button',{name:'TEST G2 供应商 · TEST-C2-FABRIC',exact:true}).click();
+    await fabric.locator('input[id$="-quantity"]').fill('100');
+    await fabric.locator('input[id$="-unitPrice"]').fill('11');
+    const total=fabric.locator('[data-material-total]');
+    await total.filter({hasText:'1100 元'}).waitFor();
+    const style=await total.evaluate(el=>({color:getComputedStyle(el).color,weight:getComputedStyle(el).fontWeight}));
+    const rgb=style.color.match(/\d+/g)!.map(Number);
+    expect(rgb[1]).toBeGreaterThan(rgb[0]!);expect(Number(style.weight)).toBeGreaterThanOrEqual(700);
+    await fabric.locator('input[id$="-quantity"]').fill('500 米');
     await page.getByRole('textbox',{name:/^主布(?: A)? 单价/}).fill('0.35');
     await page.locator('[data-material-total]').filter({hasText:'175 元'}).waitFor();
     const aux=page.locator('#development-preorder-auxiliary');
@@ -263,10 +284,13 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await aux.getByRole('combobox',{name:/^辅料 已有实物/}).click();
     await page.getByRole('option',{name:'否',exact:true}).click();
     await aux.locator('input[id$="-quantity"]').fill('2');
-    await aux.getByRole('combobox',{name:/^辅料 数量单位/}).click();
+    expect(await aux.getByRole('textbox',{name:/款式颜色/}).count()).toBe(0);
+    await aux.locator('input[id$="-color"]').fill('银色');
+    await aux.getByRole('combobox',{name:/单位/}).click();
     await page.getByRole('option',{name:'个',exact:true}).click();
     await aux.getByRole('button',{name:'辅料 供应商',exact:true}).click();
     await page.getByRole('button',{name:'TEST G2 供应商 · TEST-C2-FABRIC',exact:true}).click();
+    await aux.locator('input[id$="-unitPrice"]').fill('0.8');
     const planned=page.waitForResponse(r=>r.request().method()==='PUT'&&new URL(r.url()).pathname.endsWith(`/sources/${sourceId}/development`));
     await page.getByRole('button',{name:'保存预下单备料资料',exact:true}).click();
     const planResponse=await planned;expect(planResponse.status(),await planResponse.text()).toBe(200);
@@ -551,15 +575,22 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const orderId=page.getByRole('textbox',{name:'订单ID',exact:true});
     expect(await orderId.inputValue()).toBe('待生成');
     expect(await page.getByRole('textbox',{name:'设计款号',exact:true}).count()).toBe(0);
+    const group=page.getByRole('combobox',{name:/^产品分组/});
+    await group.click();await page.getByRole('option',{name:'女童',exact:true}).click();
+    await page.getByRole('textbox',{name:/^品牌/}).fill('TEST 童装独立品牌');
     const reserved=page.waitForResponse(isReservation),draft=page.waitForResponse(sourceWrite);
     await page.getByRole('button',{name:'保存开发资料草稿',exact:true}).click();
     const opened=await reserved;
     expect(opened.request().postDataJSON()).toMatchObject({numbering:{kind:'development',customerCode:null,salesSeries:null}});
     const {sourceId,orderNumber}=await opened.json();
     expect(orderNumber).toBeNull();
-    expect((await draft).status()).toBe(200);
+    const firstSave=await draft;
+    expect(firstSave.status()).toBe(200);
+    expect((await firstSave.json()).document).toMatchObject({workbenchSheet:{brand:'TEST 童装独立品牌',gender:'女装'},customerOrderDraft:{order:{productGroup:'女童'}}});
     await page.getByText(/^开发资料与订购草稿已保存/).waitFor();
     await page.reload();await orderId.waitFor();expect(await orderId.inputValue()).toBe('待生成');
+    expect(await page.getByRole('textbox',{name:/^品牌/}).inputValue()).toBe('TEST 童装独立品牌');
+    await group.click();await page.getByRole('option',{name:'男装',exact:true}).click();
     await chooseYear(page);
     const bind=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith(`/sources/${sourceId}/draft-number`));
     const saved=page.waitForResponse(sourceWrite);
@@ -582,7 +613,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await page.getByRole('listbox',{name:'客户',exact:true}).getByRole('option',{name:/^PD ·/}).click();
     await chooseYear(page);
     await page.getByRole('combobox',{name:/^销售系列/}).click();await page.getByRole('option',{name:/^P02 ·/}).click();
-    await page.getByRole('combobox',{name:'辅料是否需要对色',exact:true}).click();
+    await page.getByRole('combobox',{name:/^辅料是否需要对色/}).click();
     await page.getByRole('option',{name:'无需对色（B路线）',exact:true}).click();
     await formal.context.route('https://private.example.test/**',async route=>{
      const request=route.request();
@@ -600,6 +631,19 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64'),
     });
     await page.getByRole('button',{name:'主款图（1）',exact:true}).waitFor();
+    await page.getByRole('button',{name:/添加辅料$/}).click();
+    const zipper=page.getByRole('region',{name:/^辅料 \d+/}).last();
+    await h.f.access.createSupplier(h.f.root,CreateSupplierSchema.parse({supplierCode:'TEST-ZIP',supplierName:'TEST 拉链供应商',supplierType:'fabric',changeReason:'原采购入口核验'}));
+    await zipper.getByRole('button',{name:'辅料 供应商',exact:true}).click();
+    await page.getByRole('button',{name:'TEST 拉链供应商 · TEST-ZIP',exact:true}).click();
+    await zipper.locator('input[id$="-name"]').fill('银色拉链');
+    await zipper.locator('input[id$="-color"]').fill('银色');
+    await zipper.locator('input[id$="-quantity"]').fill('100');
+    await zipper.getByRole('combobox',{name:/单位/}).click();
+    await page.getByRole('option',{name:'条',exact:true}).click();
+    await zipper.locator('input[id$="-unitPrice"]').fill('0.8');
+    await zipper.getByRole('combobox',{name:/已有实物/}).click();
+    await page.getByRole('option',{name:'是',exact:true}).click();
     await wizardNext(page);
     await page.getByLabel('建单步骤').getByRole('heading',{name:'开发需求',exact:true}).waitFor();
     const sewing=page.getByRole('table',{name:'颜色尺码与制作件数',exact:true});
@@ -646,6 +690,37 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect(response.request().postDataJSON()).toMatchObject({designStyleNo:orderNumber,lines:[{formalPoNo:'TEST-G2-FORMAL-PO'}]});
     expect(response.status(),await response.text()).toBe(200);
     const {productionOrderId}=await response.json();
+    const forms=new DigitalDevelopmentService(h.db,true),design=await forms.read(actor,sourceId);
+    const accessory=design.document!.materials.find(item=>item.name==='银色拉链')!;
+    const worker=h.f.people['pattern-room-worker']!;
+    const artifact=await publishedTechnicalFixture(h.db,h.f.root,sourceId,design.document!,design.version,worker.actorId,
+      undefined,undefined,1,[{materialId:accessory.materialId,unit:'条',consumption:''}],'save');
+    const paperTask=(await h.db.query('SELECT task_id FROM digital_development_artifact_versions WHERE artifact_set_id=$1 AND version=$2',[artifact!.artifactSetId,artifact!.version])).rows[0].task_id;
+    const paper=await h.open(worker.actorId,1165,{},`/ui/digital-production?task=${paperTask}&taskView=handle`);
+    try{
+      await paper.page.getByLabel('第1项单件用量').fill('2');
+      await paper.page.getByLabel('尺码列（逗号或顿号分隔）').fill('M');
+      await paper.page.getByLabel('基码',{exact:true}).selectOption('M');
+      const table=paper.page.getByRole('region',{name:'技术基码尺寸表，可横向查看'});
+      if(!await table.getByRole('row').nth(1).isVisible())await paper.page.getByRole('button',{name:/添加测量部位|添加部位/}).click();
+      const measurements=table.locator('tbody tr');
+      for(let i=0;i<await measurements.count();i++){
+        const row=measurements.nth(i);
+        if(!await row.getByLabel(`第${i+1}部位名称`).inputValue())await row.getByLabel(`第${i+1}部位名称`).fill('测量部位'+(i+1));
+        await row.getByRole('textbox',{name:/ M$/}).fill('48');
+      }
+      const response=paper.page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/technical/artifacts'));
+      await paper.page.getByRole('button',{name:'发布技术成果',exact:true}).click();
+      const issued=await response;expect(issued.status(),await issued.text()).toBe(200);
+    }finally{await paper.context.close();}
+    const owner=(await identity.read(actor,productionOrderId)).primaryMerchandiserId!;
+    const instruction=await h.open(owner,1165,{},`/ui/digital-production?instruction=${productionOrderId}`);
+    try{
+      await instruction.page.getByRole('button',{name:/^车缝辅料/}).first().click();
+      const value=instruction.page.getByLabel('纸样单件用量');
+      await value.waitFor();expect(await value.textContent()).toBe('2');
+    }finally{await instruction.context.close();}
+
     expect((await h.db.query('SELECT production_order_id,design_style_no FROM digital_production_orders WHERE source_id=$1',[sourceId])).rows)
       .toEqual([{production_order_id:productionOrderId,design_style_no:orderNumber}]);
     const prints=await page.evaluate(async sourceId=>{
@@ -1337,7 +1412,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect(await page.getByLabel('PO 1 颜色',{exact:true}).count()).toBe(0);
     await page.locator('#development-materials .development-material-inline-row').first().locator('input[id$="-quantity"]').fill('7.5米');
    }else{
-    expect(await step.innerText()).toContain('版单');
+    expect((await step.innerText()).trim()).toBe('开发单资料');
     expect(await page.locator('#development-sizes').count()).toBe(0);
     await wizardNext(page);
     expect(await step.innerText()).toContain('开发需求');
@@ -1530,7 +1605,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const page=start.page;
    await openNewWizard(page,'已确认订单','裤子',true);
    const rail=page.getByRole('list',{name:'建单进度',exact:true});
-   const firstStep=rail.getByRole('button',{name:/版单资料/}),orderStep=rail.getByRole('button',{name:/客户与交货/});
+   const firstStep=rail.getByRole('button',{name:/开发单资料/}),orderStep=rail.getByRole('button',{name:/客户与交货/});
    expect(await orderStep.isDisabled()).toBe(true);
    const styleField=page.getByRole('textbox',{name:'设计款号',exact:true});
    await styleField.fill(style);
@@ -1542,7 +1617,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    await orderStep.click();
    const missing=page.getByRole('dialog',{name:'下一步',exact:true});
    await missing.getByText('缺项 · 请填写设计款号',{exact:true}).waitFor();
-   expect(await rail.locator('[aria-current="step"]').innerText()).toContain('版单资料');
+   expect(await rail.locator('[aria-current="step"]').innerText()).toContain('开发单资料');
    await missing.getByRole('button',{name:'关闭',exact:true}).click();
    await styleField.fill(style);
    await orderStep.click();
@@ -1609,7 +1684,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    attachmentId:await h.f.image(actor),kind:index===0?'款图' as const:'局部图' as const,
   })));
   const order=InitialCustomerOrderDraftSchema.parse({
-   customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:'2026-11-19',temporaryStyleNo:null,contractDeliveryDate:null,
+   customerCode:'PD',productGroup:'男装',salesYear:2026,salesSeries:'P01',requiresColorMatching:false,
+   designStyleNo:style,orderDate:'2026-11-19',temporaryStyleNo:null,contractDeliveryDate:null,
    lines:[{formalPoNo:style+'-1',color:'藏青',deliveryDate:null,customerWarehouseArrivalDate:'2027-03-16',sizes:[{size:'M',quantity:'2'}]},
     {formalPoNo:style+'-2',color:'米白',deliveryDate:null,customerWarehouseArrivalDate:'2027-03-22',sizes:[{size:'XL',quantity:'3'}]}],
   });
@@ -1627,7 +1703,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
   try{
    const page=tab.page;
    await page.getByRole('button',{name:style,exact:true}).click();
-   const docs=page.getByRole('heading',{name:'版单资料',exact:true});
+   const docs=page.getByRole('heading',{name:'开发单资料',exact:true});
    await docs.waitFor();
    expect(await page.getByRole('searchbox',{name:'查找字段'}).count()).toBe(0);
    await changeGarment(page,template,true);

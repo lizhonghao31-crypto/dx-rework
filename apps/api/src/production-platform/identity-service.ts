@@ -1,4 +1,4 @@
-import {developmentCreationBasicsIssues,developmentPreparationQuantityIssues} from '@dx-rework/contracts/digital-development';
+import {creationOrderIssues,developmentCreationBasicsIssues,developmentPreparationQuantityIssues} from '@dx-rework/contracts/digital-development';
 import {developmentSourceLifecycle,effectiveDevelopmentSourceSql,workbenchPreorderPublication} from './development-source-lifecycle.js';
 import {assertWholeOrderActive,wholeOrderActiveSql} from './whole-order-visibility.js';
 import {WholeOrderDeletionService} from './whole-order-deletion-service.js';
@@ -376,6 +376,10 @@ export class DigitalProductionIdentityService {
         preorder=Boolean(source.workbench_generated_number&&await workbenchPreorderPublication(client,sourceId));
         if(published?.status!=="published"&&!preorder)fail("请先发布开发单，再正式确认客户订单");
         const selected=published?.document;
+        if(selected?.materialUsageSource){
+          const issues=[...creationOrderIssues(input),...developmentPreparationQuantityIssues(selected,true)];
+          if(issues.length)fail(issues.map(issue=>issue.message).join('；'),400);
+        }
         if(workbenchNumberedCreation&&selected&&(source.workbench_generated_number||selected.templateConfirmed&&selected.workbenchSheet)){
           const notes=selected.workbenchSheet?await readDevelopmentWorkbenchBasics(client,sourceId,published.round_number??1,published.version):undefined;
           const issues=[...developmentCreationBasicsIssues(selected,notes),...developmentPreparationQuantityIssues(selected,true)];

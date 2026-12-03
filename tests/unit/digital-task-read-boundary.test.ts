@@ -274,7 +274,8 @@ describe("task metadata is authorized independently from necessary order documen
       else if (sql.startsWith("SELECT * FROM digital_instruction_versions")) rows = args[0] === f.orderId && args[1] === 2 ? [version] : [];
       else if (sql.startsWith("SELECT version,primary_merchandiser_id FROM digital_production_orders")) rows = [f.order];
       else if (sql.startsWith("SELECT to_regclass('digital_production_resource_lifecycle')") || sql.startsWith("SELECT to_regclass('digital_order_closures')") || sql.startsWith("SELECT to_regclass($1)")) rows = [{ relation: null }];
-      else if (sql.startsWith("SELECT * FROM digital_development_documents") || sql.startsWith("SELECT a.after_state,a.created_at,u.display_name")) rows = [];
+      else if (sql.startsWith("SELECT * FROM digital_development_documents")) rows = [];
+      else if (sql.startsWith("WITH decisions AS (") && sql.includes("action='instruction_source_decisions'")) { expect(args).toEqual([f.orderId,2]); rows = []; }
       else if (sql.startsWith("SELECT version FROM digital_instruction_versions")) rows = [{ version: 2 }];
       else if (sql.startsWith("SELECT 1 FROM digital_instruction_versions v CROSS JOIN LATERAL")) rows = args[0] === f.orderId && args[1] === imageId ? [{}] : [];
       else return originalQuery(sql, args);

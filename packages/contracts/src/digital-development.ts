@@ -1,4 +1,4 @@
-import { InitialCustomerOrderDraftSchema } from "./digital-production.js";
+import { InitialCustomerOrderDraftSchema,type InitialCustomerOrderDraft } from "./digital-production.js";
 import {CraftStepChoicesSchema,ProductionRoutePlanSchema,craftLegacyLabel,craftStepIdentity,craftStepLabel,type CraftStepChoice} from './digital-craft.js';
 import type {JourneyDocumentMetadata} from "./digital-production-journey.js";
 import { z } from "zod";
@@ -118,6 +118,7 @@ export function developmentCraftRequirementOptions(document:Parameters<typeof de
 }
 
 export const DevelopmentDocumentSchema = z.object({
+  materialUsageSource:z.literal('published_pattern').optional(),
   materialSupplierCatalog:z.literal(true).optional(),
   quotationMode: z.literal('automatic_v1').optional(),
   workbenchSheet: WorkbenchDevelopmentSheetSchema.optional(),
@@ -441,17 +442,31 @@ export function projectDevelopmentSewingRows(document:DevelopmentDocument):Sewin
  return {issues,document:{...document,documentFormatVersion:2,sizes,measurements,quantity:total,sizeQuantities:sizes.map(size=>bySize.get(size)??0)}};
 }
 
-type PreparationMaterialField='name'|'quantity'|'quantityUnit';
+export const creationOrderFieldLabels={productGroup:'产品分组',salesYear:'销售年份',salesSeries:'销售系列',requiresColorMatching:'辅料是否需要对色'} as const;
+type OrderField=keyof typeof creationOrderFieldLabels;
+export function creationOrderIssues(order:Partial<Pick<InitialCustomerOrderDraft,OrderField>>|undefined){
+ return (Object.keys(creationOrderFieldLabels) as OrderField[]).filter(field=>order?.[field]==null)
+  .map(field=>({id:'development-create-'+field,label:creationOrderFieldLabels[field],message:'请选择'+creationOrderFieldLabels[field]}));
+}
+type PreparationMaterialField='name'|'quantity'|'quantityUnit'|'unitPrice'|'color';
 /** A physical procurement quantity is not a usage-per-piece or warehouse receipt. */
-export function developmentPreparationQuantityIssues(document:Pick<DevelopmentDocument,'materials'>,required:boolean){
+export function developmentPreparationQuantityIssues(document:Pick<DevelopmentDocument,'materials'|'materialUsageSource'>,required:boolean){
  const issues:Array<{materialId:string;field:PreparationMaterialField;message:string}>=[];
  for(const row of document.materials){
   if(isDevelopmentMaterialPlaceholder(row)&&!hasDevelopmentMaterialPricing(row)&&!row.auxiliaryCatalog)continue;
   const label=row.label||row.name||row.category;
   const add=(field:PreparationMaterialField,message:string)=>issues.push({materialId:row.materialId,field,message:`${label}${message}`});
+  const pattern=document.materialUsageSource==='published_pattern';
+  if(pattern){
+   if(!row.color.trim())add('color','须填写材料颜色');
+   if(!row.unitPrice?.trim())add('unitPrice','须填写单价');
+   if(row.category!=='辅料'&&!row.name.trim())add('name','须填写品名');
+   const unit=row.category==='辅料'?row.quantityUnit?.trim():'米';
+   if(!unit||row.pricingUnit&&row.pricingUnit!==unit)add('quantityUnit','请核对数量单位与计价单位');
+  }
   if(row.category==='辅料'&&!row.name.trim())add('name','须填写辅料品名');
   const quantity=row.quantity.trim(),unit=row.quantityUnit?.trim()??'';
-  if(!quantity){if(required)add('quantity','须填写本次备料数量');continue;}
+  if(!quantity){if(required||pattern)add('quantity','须填写本次备料数量');continue;}
   // Older inputs may contain an explicitly written physical unit, such as “520 米”.
   // Do not take a numeric prefix or infer a unit from the material or supplier name.
   const parts=/^([0-9]+(?:\.[0-9]+)?)\s*([^0-9.\s]*)$/.exec(quantity);

@@ -29,12 +29,26 @@ export async function publishedTechnicalArtifact(db:TechnicalDB,sourceId:string,
   ON v.artifact_set_id=i.artifact_set_id AND v.version=i.artifact_version WHERE i.source_id=$1 AND i.round_number=$2 AND i.scope_ref=$3`,[sourceId,round,scope])).rows[0];
  return inherited?{row:{...inherited,document_fingerprint:inherited.adopted_document_fingerprint},artifact:{...technicalArtifactDto(inherited),inheritedFrom:{sourceId:inherited.source_id,roundNumber:inherited.round_number}}}:null;
 }
+export type PublishedPattern = Awaited<ReturnType<typeof publishedTechnicalArtifact>>;
+export function publishedMaterialUsages(pattern:PublishedPattern){
+ const uses=new Map<string,TechnicalArtifact['body']['consumptionRows'][number]|null>();
+ if(pattern?.artifact.status==='published'){
+  for(const row of pattern.artifact.body.consumptionRows){
+   uses.set(row.materialId,uses.has(row.materialId)?null:row);
+  }
+ }
+ return (materialId:string,unit:string)=>{
+  const row=uses.get(materialId);
+  return unit&&row?.unit===unit&&row.consumption!==''?row:undefined;
+ };
+}
+
 /** Measurement actions use the technical table, while the original design document remains immutable. */
 export async function technicalMeasurementDocument(db:TechnicalDB,sourceId:string,round:number,document:DevelopmentDocument){
- if(!await technicalEnrollment(db,sourceId))return {document,artifactRef:null};
+ if(!await technicalEnrollment(db,sourceId))return {document,artifactRef:null,pattern:null};
  const current=await publishedTechnicalArtifact(db,sourceId,round);if(!current)return null;
  const table=current.artifact.body.baseSizeTable;
- return {document:technicalMakingDocument(document,table),artifactRef:{id:current.artifact.artifactSetId,version:current.artifact.version}};
+ return {document:technicalMakingDocument(document,table),pattern:current,artifactRef:{id:current.artifact.artifactSetId,version:current.artifact.version}};
 }
 
 /** Canonical technical validity. Consumers may add their own material/action gates, never replace this decision. */

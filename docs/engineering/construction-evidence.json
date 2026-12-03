@@ -1,52 +1,269 @@
 {
   "version": 1,
-  "base": "ab2c1128aff68a8aff63b3a78e0497a25411482b",
-  "sourceFingerprint": "c9a9dfb923da514b516ec52a4f568c9e88f0cadb2fc5e8fcf5d7b4a211c9a6be",
+  "base": "634654bfdebd281e0db80853477cd02c36391e56",
+  "sourceFingerprint": "b2385cfdadc237422db8f1cc361cea4919600dad327f2bb07b9a7301c22db2b5",
   "rules": [
     {
-      "rule": "已确认和纯开发建单首步只渲染一次原唛类；预下单及原四项数据和PDF用值照旧。",
-      "source": "2026-12-03 Eric 批准去除第一步重复的「唛头资料」折叠区，保留原唛类和下游取值。",
+      "rule": "新版三条创建入口使用同一资料：必填、草稿保留、核价与转正。",
+      "source": "2026-12-03 Eric 审定创建订单面辅料与基本资料，限新版新建三个原入口、续填及预下单转正。",
       "writes": [
-        "apps/web/src/development-document-fields.tsx#DevelopmentDocumentFields"
+        "apps/api/src/production-platform/development-service.ts",
+        "apps/api/src/production-platform/identity-service.ts",
+        "apps/web/src/development-creation-wizard.ts",
+        "apps/web/src/development-document-fields.tsx",
+        "apps/web/src/digital-development-create-form.tsx",
+        "apps/web/src/digital-development.css",
+        "apps/web/src/instruction-recovery-state.ts",
+        "apps/web/src/production-instruction-panel.tsx",
+        "apps/web/src/workbench-development-sheet-fields.tsx",
+        "packages/contracts/src/digital-development.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/fixed-timeline-native-browser-postgres.test.ts",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
+        "tests/unit/workbench-creation-data.test.ts"
       ],
       "reads": [
-        "apps/web/src/digital-development-create-form.tsx#DevelopmentCreateForm",
-        "apps/web/src/digital-development-print.tsx",
-        "apps/api/src/production-platform/development-full-pdf.ts"
+        "apps/web/src/digital-development-create-form.tsx"
       ],
       "oldTests": [
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
       ],
-      "initialization": "沿用原浏览器与低权限隔离 PostgreSQL、原样衣设计师登录；临时拓展夹具启用现行 /api PDF 路由，签名存储读取用真实授权的本地测试对象。",
-      "dateAndPermission": "原设计师权限和发布版依据；只验新单。",
-      "expectation": "两种建单各一个直填章节，保存重开四项一致。实际发布快照的同轮同版本横向单页 A4 与完整版读取相同唛类；预下单原办理未增加该区域。",
+      "initialization": "隔离 PostgreSQL 与现行原生登录及业务测试夹具；使用原材料标识、轮次和发布依据。",
+      "dateAndPermission": "沿用本单角色、现有发布权限与按版读取及事务锁。",
+      "expectation": "新预下单草稿可恢复、可发布和转正；新正式单纸样任务可处理。",
       "checks": [
-        "label-native"
+        "draftall",
+        "unit",
+        "related",
+        "preorderall",
+        "labelmerge"
+      ]
+    },
+    {
+      "rule": "新版正式制单采用原发布纸样，报价、制单快照、仓库实需数量一致。",
+      "source": "2026-12-03 Eric 审定创建订单面辅料与基本资料，限新版新建三个原入口、续填及预下单转正。",
+      "writes": [
+        "apps/api/src/production-platform/development-technical-repository.ts",
+        "apps/api/src/production-platform/production-instruction-service.ts",
+        "apps/api/src/production-platform/quotation-assembly.ts",
+        "apps/api/src/production-platform/warehouse-instruction-demand.ts",
+        "docs/engineering/acceptance-time-sites-20261027.json",
+        "docs/requirements/development-technical-evidence-20261101.md",
+        "packages/contracts/src/production-instruction.ts",
+        "tests/helpers/development-technical-fixture.ts",
+        "tests/helpers/warehouse-original-issue-fixture.ts",
+        "tests/integration/development-technical-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/unit/digital-task-read-boundary.test.ts"
+      ],
+      "reads": [
+        "apps/api/src/production-platform/warehouse-instruction-demand.ts"
+      ],
+      "oldTests": [
+        "tests/integration/production-readiness-postgres.test.ts"
+      ],
+      "initialization": "隔离 PostgreSQL 与现行原生登录及业务测试夹具；使用原材料标识、轮次和发布依据。",
+      "dateAndPermission": "沿用本单角色、现有发布权限与按版读取及事务锁。",
+      "expectation": "10件×2条需用20条；备料100条不变；发布原件保持原版用量。跨轮逐项核对后，保留旧用量2、采用新用量3，读取和再次保存都尊重原选择。",
+      "checks": [
+        "readinessall",
+        "draftall",
+        "unit",
+        "tech",
+        "attachment"
       ]
     }
   ],
   "checks": [
     {
-      "id": "label-native",
+      "id": "unit",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 7,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "4af68add6e84f2f2caeabed83916f9ff50852324",
+      "sourceFingerprint": "b2385cfdadc237422db8f1cc361cea4919600dad327f2bb07b9a7301c22db2b5",
+      "cwd": "/workspace/scratch/create-material-pgfix",
+      "command": "node_modules/.bin/vitest run --config vitest.config.ts --maxWorkers 1 tests/unit/workbench-creation-data.test.ts tests/unit/warehouse-adopted-demand.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-material-aligned-unit.json",
+      "context": "开发表单校验及仓库正式需用的原领域边界。",
+      "startedAt": "2026-12-03T09:04:07.235000+00:00",
+      "endedAt": "2026-12-03T09:04:14.974528+00:00",
+      "log": "/tmp/dx-material-aligned-unit.log",
+      "logSha256": "dca6675f9d872f0290803bc50aa4d9ecc038dd0a2c47abcfea37f544c7b0014e",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "01f1691402dc922dc96dca81a63c49464ed5bed9acbfcc3cde1ff7419aad1287"
+        }
+      ]
+    },
+    {
+      "id": "draftall",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 41,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "4af68add6e84f2f2caeabed83916f9ff50852324",
+      "sourceFingerprint": "b2385cfdadc237422db8f1cc361cea4919600dad327f2bb07b9a7301c22db2b5",
+      "cwd": "/workspace/scratch/create-material-pgfix",
+      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 360000 --testTimeout 360000 tests/integration/development-creation-draft-native-browser-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-material-aligned-draftall.json",
+      "context": "完整运行原开发表单、草稿与恢复 Chromium/PostgreSQL 文件，覆盖已确认订单、纯开发、预下单、长表与原写入边界。",
+      "startedAt": "2026-12-03T09:07:43.930000+00:00",
+      "endedAt": "2026-12-03T09:18:20.115511+00:00",
+      "log": "/tmp/dx-material-aligned-draftall.log",
+      "logSha256": "ea0b6cdbaf21ad5075ec2ac16303a560cd33bc7ccf48065075df7d4ed95f65a8",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "f1ee28aa755c008f2b83c92f203422398721b072d6d49e387e7a2443461faebd"
+        }
+      ]
+    },
+    {
+      "id": "readinessall",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 74,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "4af68add6e84f2f2caeabed83916f9ff50852324",
+      "sourceFingerprint": "b2385cfdadc237422db8f1cc361cea4919600dad327f2bb07b9a7301c22db2b5",
+      "cwd": "/workspace/scratch/create-material-pgfix",
+      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 360000 --testTimeout 360000 tests/integration/production-readiness-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-material-aligned-readinessall.json",
+      "context": "完整运行原真实 PostgreSQL 生产准备文件；含纸样与制单、真实仓库、原生命周期、PO 和已发布历史断言。",
+      "startedAt": "2026-12-03T09:07:43.882000+00:00",
+      "endedAt": "2026-12-03T09:15:53.000386+00:00",
+      "log": "/tmp/dx-material-aligned-readinessall.log",
+      "logSha256": "c111675f91169f103ba81f9c69f24b697651dad9fbfe8e7242cfc660f59a4bbb",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "8e83df6118fe0787bb668ac9fb45217928417795232a784b059bc6716cc2dfec"
+        }
+      ]
+    },
+    {
+      "id": "tech",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
-      "skipped": 39,
-      "testedHead": "ab2c1128aff68a8aff63b3a78e0497a25411482b",
-      "sourceFingerprint": "c9a9dfb923da514b516ec52a4f568c9e88f0cadb2fc5e8fcf5d7b4a211c9a6be",
-      "cwd": "/workspace/scratch/create-label-section-dedup",
-      "command": "bash /tmp/dx-label-native-run.sh exact 'retains one label chapter|resumes an unnumbered draft'",
-      "context": "业务操作走真实 Chromium、原 App/AuthService 和隔离 PostgreSQL。临时夹具与命令本地留证；摘要：96e836c00bb5d5886faec13a3654cee8a87451059a71a903cffa7931be9b51f6",
-      "startedAt": "2026-12-03T08:26:25.160000+00:00",
-      "endedAt": "2026-12-03T08:28:25.262597+00:00",
-      "log": "/tmp/dx-label-exact.log",
-      "logSha256": "cd42c8e3bc0a4f4d266a63375db1a159b95ce16a09d85d9cc9f1c44fd682d0f6",
+      "skipped": 48,
+      "testedHead": "4af68add6e84f2f2caeabed83916f9ff50852324",
+      "sourceFingerprint": "b2385cfdadc237422db8f1cc361cea4919600dad327f2bb07b9a7301c22db2b5",
+      "cwd": "/workspace/scratch/create-material-pgfix",
+      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 360000 --testTimeout 360000 tests/integration/development-technical-postgres.test.ts -t 'keeps the original technical artifact and pre-wash route|PR03 assembles exact native materials' --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-material-aligned-tech.json",
+      "context": "原报价组装与冻结、编号预下单采用真实发布纸样和原洗水路线。",
+      "startedAt": "2026-12-03T09:04:07.280000+00:00",
+      "endedAt": "2026-12-03T09:05:32.997233+00:00",
+      "log": "/tmp/dx-material-aligned-tech.log",
+      "logSha256": "ab91f0882f0e4a063499ffde3f480a250fbe477908cdcdd7d509e4f3cbbc3ebf",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "e92cbf828c0c498611ce3c3ec0c0c26a3ff89c22a540f04916728928a1e9b869"
+          "sha256": "dc31e99212aaa469db25340c44624b517d7375c53cf6dce53def6ef0d7f20eb3"
+        }
+      ]
+    },
+    {
+      "id": "related",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 3,
+      "failed": 0,
+      "skipped": 4,
+      "testedHead": "4af68add6e84f2f2caeabed83916f9ff50852324",
+      "sourceFingerprint": "b2385cfdadc237422db8f1cc361cea4919600dad327f2bb07b9a7301c22db2b5",
+      "cwd": "/workspace/scratch/create-material-pgfix",
+      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 2 --hookTimeout 360000 --testTimeout 360000 tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t 'saves the actual chosen craft order|lets the actual merchandiser enter from My Tasks|converts the original preorder in the wizard' --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-material-aligned-related.json",
+      "context": "真实 Chromium 与 PostgreSQL；原时效建单和原预下单投料办理、转正。",
+      "startedAt": "2026-12-03T09:04:07.128000+00:00",
+      "endedAt": "2026-12-03T09:06:06.988543+00:00",
+      "log": "/tmp/dx-material-aligned-related.log",
+      "logSha256": "04412de7a38ca703d2f2f36d247ac10b878e9c6b129845466f670ad550c798ac",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "ce417d2dfb8dae946888973763f0be603155037cda6b84c5bf35748e04d012bf"
+        }
+      ]
+    },
+    {
+      "id": "attachment",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 26,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "4af68add6e84f2f2caeabed83916f9ff50852324",
+      "sourceFingerprint": "b2385cfdadc237422db8f1cc361cea4919600dad327f2bb07b9a7301c22db2b5",
+      "cwd": "/workspace/scratch/create-material-pgfix",
+      "command": "node_modules/.bin/vitest run --config vitest.config.ts --maxWorkers 1 tests/unit/digital-task-read-boundary.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-material-aligned-attachment.json",
+      "context": "制单原件的真实路由和原角色、当前发布版、未发布附件与跨单拒绝；仅适配原授权测试的数据库夹具。",
+      "startedAt": "2026-12-03T09:04:07.598000+00:00",
+      "endedAt": "2026-12-03T09:04:27.798435+00:00",
+      "log": "/tmp/dx-material-aligned-attachment.log",
+      "logSha256": "b85de98b776ad97844566ea42810dad9143f1c0250de2a292a17524382bc8bbc",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "fc7cd21412f5851573a7d2fb814ccd6a75f8a556bbf78679d5991f480334537c"
+        }
+      ]
+    },
+    {
+      "id": "preorderall",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "4af68add6e84f2f2caeabed83916f9ff50852324",
+      "sourceFingerprint": "b2385cfdadc237422db8f1cc361cea4919600dad327f2bb07b9a7301c22db2b5",
+      "cwd": "/workspace/scratch/create-material-pgfix",
+      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 360000 --testTimeout 360000 tests/integration/preorder-material-investment-native-browser-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-material-aligned-preorderall.json",
+      "context": "完整运行原实投和预下单转正式浏览器文件，涵盖原待办、采购记录、附件、原交期与处理权限。",
+      "startedAt": "2026-12-03T09:07:43.751000+00:00",
+      "endedAt": "2026-12-03T09:09:47.183271+00:00",
+      "log": "/tmp/dx-material-aligned-preorderall.log",
+      "logSha256": "a03739441f93194f90559ebb20dc12b71b76ca15172d4ae57d9278a421f0ab6a",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "a7c5be088533d6fe0ebf86c1ac185420affe34c96c3761dd2be5a64a176925a2"
+        }
+      ]
+    },
+    {
+      "id": "labelmerge",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "4af68add6e84f2f2caeabed83916f9ff50852324",
+      "sourceFingerprint": "b2385cfdadc237422db8f1cc361cea4919600dad327f2bb07b9a7301c22db2b5",
+      "cwd": "/workspace/scratch/create-material-pgfix",
+      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 360000 --testTimeout 360000 tests/integration/zz-local-material-label-merge.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-material-aligned-labelmerge.json",
+      "context": "同一合并候选的真实 Chromium 双入口验证，独立本地夹具只核查旧唛类组件是否渲染一次。",
+      "startedAt": "2026-12-03T09:07:43.741000+00:00",
+      "endedAt": "2026-12-03T09:08:25.342453+00:00",
+      "log": "/tmp/dx-material-aligned-labelmerge.log",
+      "logSha256": "404755a5cea836d3f9d7f82fc25fd8dfe5550a06c96e6d7ee68135433f5043c9",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "aa6ca30d177bec757c780d56f3864a632f236f964cc28522796b8775dd802efc"
         }
       ]
     }

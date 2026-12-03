@@ -32,9 +32,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await chooseDevelopmentCreation(page,'纯开发');
    await page.getByRole('textbox',{name:'设计款号',exact:true}).fill('TEST-FIXED-UI-'+randomUUID());
    expect(await page.getByRole('textbox',{name:/^款式（品名）/}).inputValue()).toBe('');
-   for(const [field,option] of [[/^性别/,'男装'],[/^板类/,'头版']] as const){
+   expect(await page.getByRole('combobox',{name:/^性别/}).count()).toBe(0);
+   await page.getByRole('textbox',{name:/^品牌/}).fill('TEST 时效品牌');
+   for(const [field,option] of [[/^板类/,/^头版$/],[/^销售年份/,/^\d{4}/],[/^销售系列/,/^P/],[/^辅料是否需要对色/,/无需对色/]] as const){
     await page.getByRole('combobox',{name:field}).click();
-    await page.getByRole('option',{name:option,exact:true}).click();
+    await page.getByRole('option',{name:option}).first().click();
    }
    const choices=page.getByRole('group',{name:'工艺',exact:true});expect(await choices.count()).toBe(0);
    await page.getByRole('button',{name:'下一步',exact:true}).click();await choices.waitFor();

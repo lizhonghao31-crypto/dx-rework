@@ -1,5 +1,5 @@
 import {instructionSaveReceipt} from './instruction-command-receipts.js';
-import {assembleQuotation} from './quotation-assembly.js';
+import {assembleQuotation,instructionPatternUsages} from './quotation-assembly.js';
 import {validateSpecialCraftChoices} from './special-craft-library.js';
 import {readInitialTimelineInput} from './fixed-timeline-initial-input.js';
 import {technicalMeasurementDocument,publishedTechnicalArtifact} from './development-technical-repository.js';
@@ -45,11 +45,29 @@ export class ProductionInstructionService {
     return Boolean((await db.query(`SELECT 1 FROM digital_production_child_links l JOIN cutting_orders c ON c.sourcing_case_id=l.child_id
       JOIN cutting_records r ON r.cutting_order_id=c.cutting_order_id WHERE l.module='sourcing' AND l.production_order_id=$1 LIMIT 1`, [id])).rowCount);
   }
-  private async seed(db: Database, order: DigitalOrder, roundNumber?:number) {
+  private applyPatternUsage(document:InstructionDocument,seed:InstructionDocument,persisted:InstructionDocument|undefined){
+    const patternRows=new Map(seed.accessories.map(row=>[row.id,row]));
+    const storedRows=new Map(persisted?.accessories.map(row=>[row.id,row]));
+    return {...document,accessories:document.accessories.map(input=>{
+      const row={...input};
+      delete row.patternRevision;
+      const source=patternRows.get(row.id),stored=storedRows.get(row.id);
+      if(source?.patternRevision!==undefined&&stored?.consumption&&stored.patternRevision===undefined)return {...row,consumption:row.consumption||stored.consumption};
+      if(source?.patternRevision===undefined)return row;
+      return {...row,consumption:source.consumption,patternRevision:source.patternRevision};
+    })};
+  }
+  private async seed(db: Database, order: DigitalOrder, roundNumber?:number):Promise<{document:InstructionDocument;sourceRound:number|null;sourceVersion?:number;patternRevision?:string|null}> {
     const document = initialInstruction(); document.sizes = [...new Set(order.lines.flatMap(line => line.sizes.map(size => size.size)))];
     const row = order.sourceId ? await developmentDocumentRow(db, order.sourceId, roundNumber) : null;
     if (!row || row.status !== "published") return { document, sourceRound: null };
-    const source = (await technicalMeasurementDocument(db,order.sourceId!,row.round_number,row.document as DevelopmentDocument))?.document??row.document as DevelopmentDocument;
+    const design=row.document as DevelopmentDocument;
+    const usePattern=design.materialUsageSource==='published_pattern';
+    const technical=await technicalMeasurementDocument(db,order.sourceId!,row.round_number,design);
+    const pattern=technical?.pattern;
+    const materialUsage=usePattern?await instructionPatternUsages(db,order.sourceId!,row.round_number,design,pattern??null):undefined;
+    const patternRevision=pattern?`${pattern.artifact.artifactSetId}:${pattern.artifact.version}`:null;
+    const source=technical?.document??design;
     document.secondaryCraft=source.craft;if(source.craftSteps)document.craftSteps=source.craftSteps; document.unit = source.unit; document.process = [source.craft === "无" ? "" : source.craft, source.washing === "免洗" ? "" : source.washing].filter(Boolean).join("／");
     document.comments = source.instructions;
     document.measurements = source.measurements.map(item => ({ id: randomUUID(), name: item.name, tolerance: "", method: "", values: document.sizes.map(size => item.values[source.sizes.indexOf(size)] ?? "") }));
@@ -58,9 +76,16 @@ export class ProductionInstructionService {
     for(const material of source.materials)count.set(material.materialId,(count.get(material.materialId)??0)+1);
     const materialRef=(id:string)=>count.get(id)===1?sourcedInstructionMaterialId(order.productionOrderId,order.sourceId!,id):randomUUID();
     document.fabrics = source.materials.filter(item => item.category !== "辅料").map(item => ({ id: materialRef(item.materialId), name: item.name, part: item.label, colors: Object.fromEntries(order.lines.map(line => [line.lineId, item.color])), remarks: [item.width, item.weight, item.composition].filter(Boolean).join("／") }));
-    document.accessories = source.materials.filter(item => item.category === "辅料").map(item => ({ id: materialRef(item.materialId), group: "车缝", garmentColors: order.lines.map(line => line.color).join("、"), materialColor: item.color, name: item.name, category: "", part: item.label, specification: item.specification, consumption: item.consumption, remarks: "" }));
+    document.accessories=source.materials.filter(item=>item.category==='辅料').map(item=>{
+      const linked=usePattern&&count.get(item.materialId)===1;
+      const usage=linked&&item.quantityUnit===item.pricingUnit?materialUsage?.(item.materialId,item.quantityUnit??''):undefined;
+      return {id:materialRef(item.materialId),group:"车缝",garmentColors:[...new Set(order.lines.map(line=>line.color))].join("、"),
+        materialColor:item.color,name:item.name,category:"",part:item.label,specification:item.specification,
+        consumption:usePattern?usage?.consumption??'':item.consumption,remarks:"",
+        ...(linked?{patternRevision:usage?patternRevision:null}:{})};
+    });
     document.composition = source.materials.filter(item => item.category === "主布").map(item => item.composition).filter(Boolean).join("／");
-    return { document, sourceRound: row.round_number ?? 1, sourceVersion:row.version as number };
+    return { document, sourceRound: row.round_number ?? 1, sourceVersion:row.version as number,...(usePattern?{patternRevision}:{}) };
   }
   async read(actor: TrustedActorContext, id: string, db: Database = this.database, version?: number,original=false): Promise<InstructionSheet> {
     const { order, editable } = await this.order(db, actor, id);
@@ -70,20 +95,32 @@ export class ProductionInstructionService {
     const selectedVersion=version??(!draftAccess?published:null);
     const row = !draftAccess&&!selectedVersion?undefined:(await db.query(selectedVersion ? "SELECT * FROM digital_instruction_versions WHERE production_order_id=$1 AND version=$2" : "SELECT * FROM digital_instruction_documents WHERE production_order_id=$1", selectedVersion ? [id, selectedVersion] : [id])).rows[0];
     if (version && !row) digitalNotFound();
-    const seeded = row ? { document: row.document, sourceRound: row.source_round } : draftAccess?await this.seed(db, order):{document:initialInstruction(),sourceRound:null};
+    const latestSource=order.sourceId?await developmentDocumentRow(db,order.sourceId):null;
+    const review=(await db.query(`WITH decisions AS (
+      SELECT after_state,created_at,actor_id,(after_state->>'version')::int AS version FROM audit_events
+      WHERE entity_type='digital_instruction' AND entity_id=$1 AND action='instruction_source_decisions'
+        AND (after_state->>'version')::int<=$2
+    ) SELECT latest.after_state,latest.created_at,u.display_name,
+      (SELECT after_state->'decisions' @> '[{"group":"accessories","action":"retain"}]'::jsonb
+       FROM decisions WHERE after_state->'decisions' @> '[{"group":"accessories"}]'::jsonb
+       ORDER BY version DESC LIMIT 1) AS retained_accessories
+      FROM decisions latest LEFT JOIN app_users u ON u.id=latest.actor_id ORDER BY latest.version DESC LIMIT 1`,[id,row?.version??0])).rows[0];
+    const draftSeed=!review?.retained_accessories&&latestSource?.document?.materialUsageSource==='published_pattern'&&row&&!selectedVersion&&row.source_round&&draftAccess&&row.published_version!==row.version
+      ?await this.seed(db,order,row.source_round):undefined;
+    const seeded = row ? { document: draftSeed?.patternRevision!==undefined?this.applyPatternUsage(row.document,draftSeed.document,row.document):row.document,
+      sourceRound: row.source_round,patternRevision:draftSeed?.patternRevision } : draftAccess?await this.seed(db, order):{document:initialInstruction(),sourceRound:null,patternRevision:undefined};
     const name = order.primaryMerchandiserId ? (await db.query("SELECT display_name FROM app_users WHERE id=$1", [order.primaryMerchandiserId])).rows[0]?.display_name ?? null : null;
     const dates = await new PoCustomerDateService(this.database).read(actor, id, db);
-    const latestSourceRound=order.sourceId?(await developmentDocumentRow(db,order.sourceId))?.round_number??null:null;
+    const latestSourceRound=latestSource?.round_number??null;
     let sourceComparison:InstructionSheet["sourceComparison"];
     if(draftAccess&&!selectedVersion&&latestSourceRound&&seeded.sourceRound!==latestSourceRound){
       const before=seeded.sourceRound?await this.seed(db,order,seeded.sourceRound):{document:initialInstruction()};
       const proposed=await this.seed(db,order,latestSourceRound);
       if(proposed.sourceRound&&proposed.sourceVersion)sourceComparison={sourceRound:proposed.sourceRound,sourceVersion:proposed.sourceVersion,before:before.document,proposed:proposed.document,groups:changedInstructionSourceGroups(before.document,proposed.document)};
     }
-    const review=(await db.query("SELECT a.after_state,a.created_at,u.display_name FROM audit_events a LEFT JOIN app_users u ON u.id=a.actor_id WHERE a.entity_type='digital_instruction' AND a.entity_id=$1 AND a.action='instruction_source_decisions' AND (a.after_state->>'version')::int<=$2 ORDER BY a.created_at DESC LIMIT 1",[id,row?.version??0])).rows[0];
     const sourceReview:InstructionSheet["sourceReview"]=review?{sourceRound:review.after_state.sourceRound,...(typeof review.after_state.sourceVersion==='number'?{sourceVersion:review.after_state.sourceVersion}:{}),instructionVersion:review.after_state.version,decisions:review.after_state.decisions,reviewedAt:new Date(review.created_at).toISOString(),reviewedBy:review.display_name??"",...(review.after_state.priorMeasurements?{priorMeasurements:review.after_state.priorMeasurements}:{})}:undefined;
     const technicalTable=!original&&order.sourceId&&latestSourceRound?(await publishedTechnicalArtifact(db,order.sourceId,latestSourceRound))?.artifact.body.baseSizeTable:null;
-    return { orderTimeEnabled:await acceptsNewOrderTime(db),...(await readInitialTimelineInput(db,{kind:'order',id})?{timelineSchemaVersion:2 as const}:{}),...(technicalTable?{technicalSizeTable:technicalTable}:{}),...(!original&&await preparationAdoption(db,{kind:'order',id})?{readiness:await new ProductionReadinessService(this.database).read(actor,{kind:'order',id},db)}:{}), metadata:await documentMetadata(db,row), order: original&&selectedVersion?row.order_snapshot:selectedVersion ? {...row.order_snapshot,lines:(row.order_snapshot as DigitalOrder).lines.map(line=>{const current=order.lines.find(l=>l.lineId===line.lineId);return current?{...line,poNumber:current.poNumber,formalStyleNo:current.formalStyleNo,temporaryStyleNo:current.temporaryStyleNo}:line;})} : order, currentOrderVersion:order.version,currentDeliveryDate:order.contractDeliveryDate, document: seeded.document, version: row?.version ?? 0,
+    return { orderTimeEnabled:await acceptsNewOrderTime(db),...(await readInitialTimelineInput(db,{kind:'order',id})?{timelineSchemaVersion:2 as const}:{}),...(technicalTable?{technicalSizeTable:technicalTable}:{}),...(!original&&await preparationAdoption(db,{kind:'order',id})?{readiness:await new ProductionReadinessService(this.database).read(actor,{kind:'order',id},db)}:{}), metadata:await documentMetadata(db,row), order: original&&selectedVersion?row.order_snapshot:selectedVersion ? {...row.order_snapshot,lines:(row.order_snapshot as DigitalOrder).lines.map(line=>{const current=order.lines.find(l=>l.lineId===line.lineId);return current?{...line,poNumber:current.poNumber,formalStyleNo:current.formalStyleNo,temporaryStyleNo:current.temporaryStyleNo}:line;})} : order, currentOrderVersion:order.version,currentDeliveryDate:order.contractDeliveryDate, document: seeded.document,...(seeded.patternRevision!==undefined?{patternRevision:seeded.patternRevision}:{}), version: row?.version ?? 0,
       publishedVersion: selectedVersion ?? published, isPublishedSnapshot:Boolean(selectedVersion), sourceRound: seeded.sourceRound, latestSourceRound, ...(sourceComparison?{sourceComparison}:{}),...(sourceReview?{sourceReview}:{}),
       versions: (await db.query("SELECT version FROM digital_instruction_versions WHERE production_order_id=$1 ORDER BY version DESC", [id])).rows.map(r => r.version),
       canEdit: draftAccess && !version && (Boolean(row) || this.creationEnabled), cutStarted, merchandiserName: name,
@@ -133,16 +170,18 @@ export class ProductionInstructionService {
     const bind=await this.lockImageBindings(db,actor,order,document);
     await bind();
   }
-  async save(actor: TrustedActorContext, id: string, input: { expectedVersion: number; orderVersion: number; document: InstructionDocument;sourceRound?:number|null|undefined }, key: string) {
+  async save(actor: TrustedActorContext, id: string, input: { expectedVersion: number; orderVersion: number; document: InstructionDocument;sourceRound?:number|null|undefined;expectedPatternRevision?:string|null|undefined }, key: string) {
     return this.command(actor,id,"save",key,input,async(db,order) => {
       const current = await this.read(actor,id,db);
       if (!current.canEdit || current.version !== input.expectedVersion || order.version !== input.orderVersion) fail("母单或制单已更新，请重新打开");
       if(current.version===0&&order.sourceId&&input.sourceRound===undefined)fail("首次保存请确认采用的开发轮次");
       if(current.version===0&&input.sourceRound!==undefined&&input.sourceRound!==current.sourceRound)fail("开发资料已更新，请重新读取初始制单后核对");
+      if(input.expectedPatternRevision!==undefined&&input.expectedPatternRevision!==current.patternRevision)fail('纸样成果已更新，请重新读取制单后核对');
+      const document=this.applyPatternUsage(input.document,current.document,current.document);
       await validateSpecialCraftChoices(db,input.document.craftSteps??[],current.document.craftSteps??[],'bulk');
-      await this.bindImages(db,actor,order,input.document);
+      await this.bindImages(db,actor,order,document);
       await db.query(`INSERT INTO digital_instruction_documents(production_order_id,version,order_version,document,source_round,updated_by) VALUES($1,1,$2,$3,$4,$5)
-        ON CONFLICT(production_order_id) DO UPDATE SET version=digital_instruction_documents.version+1,order_version=EXCLUDED.order_version,document=EXCLUDED.document,source_round=EXCLUDED.source_round,updated_by=EXCLUDED.updated_by,updated_at=CURRENT_TIMESTAMP`, [id,order.version,JSON.stringify(input.document),current.sourceRound,actor.actorId]);
+        ON CONFLICT(production_order_id) DO UPDATE SET version=digital_instruction_documents.version+1,order_version=EXCLUDED.order_version,document=EXCLUDED.document,source_round=EXCLUDED.source_round,updated_by=EXCLUDED.updated_by,updated_at=CURRENT_TIMESTAMP`, [id,order.version,JSON.stringify(document),current.sourceRound,actor.actorId]);
       await recordInstructionWork(db,actor.actorId,id,'draft_saved',current.version+1);
       return this.read(actor,id,db);
     });
@@ -155,7 +194,7 @@ export class ProductionInstructionService {
       if(comparison.sourceRound!==input.sourceRound||comparison.sourceVersion!==input.sourceVersion)fail("开发资料已变化，请重新核对最新资料");
       if(input.decisions.length!==comparison.groups.length||new Set(input.decisions.map(item=>item.group)).size!==input.decisions.length||input.decisions.some(item=>!comparison.groups.includes(item.group)))fail("请逐项选择采用新值或保留本单原值");
       let document:InstructionDocument;
-      try{document=applyInstructionSourceReview(input.document,comparison.proposed,input.decisions,comparison.before);}catch{return fail("核对后的资料超出制单限制或尺码不一致，请调整后重试");}
+      try{document=applyInstructionSourceReview(this.applyPatternUsage(input.document,current.document,current.document),comparison.proposed,input.decisions,comparison.before);}catch{return fail("核对后的资料超出制单限制或尺码不一致，请调整后重试");}
       await validateSpecialCraftChoices(db,document.craftSteps??[],current.document.craftSteps??[],'bulk');
       await this.bindImages(db,actor,order,document);
       await db.query(`INSERT INTO digital_instruction_documents(production_order_id,version,order_version,document,source_round,updated_by) VALUES($1,1,$2,$3,$4,$5)
@@ -165,11 +204,12 @@ export class ProductionInstructionService {
       return this.read(actor,id,db);
     });
   }
-  async publish(actor: TrustedActorContext,id:string,input:{expectedVersion:number;orderVersion:number;expectedReadinessRevision?:string|undefined},key:string) {
+  async publish(actor: TrustedActorContext,id:string,input:{expectedVersion:number;orderVersion:number;expectedPatternRevision?:string|null|undefined;expectedReadinessRevision?:string|undefined},key:string) {
     return this.command(actor,id,"publish",key,input,async(db,order) => {
       const current=await this.read(actor,id,db);
       if (!current.canEdit || !current.version || current.version!==input.expectedVersion || order.version!==input.orderVersion) fail("母单或制单已更新，请重新打开");
       if(current.publishedVersion===current.version)return current;
+      if(input.expectedPatternRevision!==undefined&&input.expectedPatternRevision!==current.patternRevision)fail('纸样成果已更新，请重新读取制单后核对');
       const previous=current.publishedVersion?(await db.query('SELECT document FROM digital_instruction_versions WHERE production_order_id=$1 AND version=$2',[id,current.publishedVersion])).rows[0]?.document as InstructionDocument|undefined:undefined;
       const originalCraftSource=current.document.craftSteps?.some(step=>step.craftKind==='special')?await this.seed(db,order,current.sourceRound??undefined):null;
       if(originalCraftSource)await validateSpecialCraftChoices(db,current.document.craftSteps??[],[...(previous?.craftSteps??[]),...(originalCraftSource.document.craftSteps??[])],'bulk');
@@ -183,17 +223,18 @@ export class ProductionInstructionService {
         const inherited=await this.seed(db,order,current.sourceRound!);
         const previousTracked=current.publishedVersion?(await readWarehouseInstructionDemands(db,[id])).get(id)?.demand.tracked:undefined;
         warehouseDemand=captureWarehouseInstructionDemand({order,round:current.sourceRound!,document:current.document,inherited:inherited.document,
-         materials:(readiness.document.document as DevelopmentDocument).materials,artifact:technical,...(previousTracked?{previousTracked}:{})});
+         materials:(readiness.document.document as DevelopmentDocument).materials,artifact:technical,adoptedTarget:{sourceId:order.sourceId!,round:current.sourceRound!},...(previousTracked?{previousTracked}:{})});
        }
       }
       const issues=instructionErrors(current.document,order);if(issues.length)fail(issues.join("；"));
       const bind=await this.lockImageBindings(db,actor,order,current.document);
       const operation={kind:'instruction_publish' as const,orderId:id,input:{expectedVersion:input.expectedVersion,orderVersion:input.orderVersion,
+        ...(input.expectedPatternRevision!==undefined?{expectedPatternRevision:input.expectedPatternRevision}:{}),
         ...(input.expectedReadinessRevision!==undefined?{expectedReadinessRevision:input.expectedReadinessRevision}:{})}};
       return automaticOrderTime(this.database,db,actor,operation,async()=>{
         await bind();
         await db.query("INSERT INTO digital_instruction_versions(production_order_id,version,order_version,document,order_snapshot,source_round,published_by,published_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",[id,current.version,order.version,JSON.stringify(current.document),JSON.stringify(order),current.sourceRound,actor.actorId,businessNow().toISOString()]);
-        await db.query("UPDATE digital_instruction_documents SET published_version=version WHERE production_order_id=$1",[id]);
+        await db.query("UPDATE digital_instruction_documents SET published_version=version,document=$2 WHERE production_order_id=$1",[id,JSON.stringify(current.document)]);
         if(order.sourceId&&originalCraftSource?.sourceRound&&originalCraftSource.sourceVersion&&originalCraftSource.sourceRound===current.sourceRound)
          await captureInstructionCraftPriceLineage(db,actor,id,order.sourceId,originalCraftSource.sourceRound,originalCraftSource.sourceVersion,current.version,current.document,originalCraftSource.document);
         if(readiness.adoption)await db.query('INSERT INTO digital_instruction_preparation_bases(production_order_id,instruction_version,readiness_revision,technical_revision,basis_json) VALUES($1,$2,$3,$4,$5)',[id,current.version,readiness.revision,readiness.technical!.revision,JSON.stringify({artifact:readiness.technical!.artifactRef,review:readiness.technical!.reviewRef,comment:readiness.technical!.finalCommentRef,...(warehouseDemand?{warehouseDemand}:{})})]);

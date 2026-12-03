@@ -21,7 +21,7 @@ import {DevelopmentRouteService} from "./development-route-service.js";
 import type {PatternRoomOrderService} from "../pattern-room/order-service.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
-import { SaveDevelopmentDesignerCorrectionSchema,type SaveDevelopmentDesignerCorrection,SaveDevelopmentWorkbenchBasicsSchema,type SaveDevelopmentWorkbenchBasics,DevelopmentSubmissionReceiptQuerySchema,DevelopmentSubmissionReceiptSchema,developmentAuxiliaryPlanningPublishIssues,developmentCreationBasicsIssues,developmentPreparationQuantityIssues,projectDevelopmentSewingRows,developmentPublishErrors,usesDevelopmentMaterialPlanning,withoutDevelopmentAlternateSizeDraft, type DevelopmentDocument, type DevelopmentMaterialEvent, type DevelopmentSheet, type DevelopmentPublishedVersion, type DevelopmentSubmissionOperation } from "@dx-rework/contracts/digital-development";
+import { SaveDevelopmentDesignerCorrectionSchema,type SaveDevelopmentDesignerCorrection,SaveDevelopmentWorkbenchBasicsSchema,type SaveDevelopmentWorkbenchBasics,DevelopmentSubmissionReceiptQuerySchema,DevelopmentSubmissionReceiptSchema,developmentAuxiliaryPlanningPublishIssues,creationOrderIssues,developmentCreationBasicsIssues,developmentPreparationQuantityIssues,projectDevelopmentSewingRows,developmentPublishErrors,usesDevelopmentMaterialPlanning,withoutDevelopmentAlternateSizeDraft, type DevelopmentDocument, type DevelopmentMaterialEvent, type DevelopmentSheet, type DevelopmentPublishedVersion, type DevelopmentSubmissionOperation } from "@dx-rework/contracts/digital-development";
 import { isRootActor } from "../access/business-authority.js";
 import { ApplicationError } from "../platform/errors.js";
 import type { TrustedActorContext } from "../tools/repositories.js";
@@ -366,7 +366,9 @@ export class DigitalDevelopmentService {
       if (row?.status === "published") conflict("已发布开发单不可覆盖，请通过复版记录实际修改");
       const source=(await db.query("SELECT created_at,(to_jsonb(s)->>'draft_reserved')::boolean AS draft_reserved,(to_jsonb(s)->>'workbench_generated_number')::boolean AS workbench_generated_number FROM digital_production_sources s WHERE source_id=$1",[sourceId])).rows[0];
       const catalog=Boolean(enableMaterialSuppliers&&input.document.templateConfirmed||source.workbench_generated_number||row?.document?.materialSupplierCatalog);
-      const document=developmentDraftForSave({...input.document,materialSupplierCatalog:catalog?true:undefined},row?.document,await this.draftDocumentOrigin(db,sourceId,source),Boolean(source.workbench_generated_number));
+      const materialUsageSource=row ? row.document.materialUsageSource
+        : (source.workbench_generated_number || input.document.materialUsageSource) ? 'published_pattern' : undefined;
+      const document=developmentDraftForSave({...input.document,materialUsageSource,materialSupplierCatalog:catalog?true:undefined},row?.document,await this.draftDocumentOrigin(db,sourceId,source),Boolean(source.workbench_generated_number));
       if(preorderDraftOrder(row?.document)&&!preorderDraftOrder(document)){
         const identity=await this.source(db,actor,sourceId,true);
         if(identity.workbench_generated_number&&await workbenchPreorderPublication(db,sourceId))conflict('已发布的预下单须沿本单补资料或确认正式订单');
@@ -408,7 +410,7 @@ export class DigitalDevelopmentService {
         return conflict('请指定有效订单跟单接收资料');
       await assertAcceptanceAssignee(recipientId);
       const document=row.document as DevelopmentDocument;
-      const planningErrors=[...developmentCreationBasicsIssues(document),
+      const planningErrors=[...(document.materialUsageSource?creationOrderIssues(order):[]),...developmentCreationBasicsIssues(document),
         ...developmentPreparationQuantityIssues(document,true),...developmentAuxiliaryPlanningPublishIssues(document)];
       if(planningErrors.length)throw new ApplicationError('VALIDATION_ERROR',planningErrors.map(issue=>issue.message).join('；'),400);
       await validateDevelopmentMaterialSuppliers(db,document,document,{catalog:true,publish:true});
@@ -449,9 +451,15 @@ export class DigitalDevelopmentService {
       await validateSpecialCraftChoices(db,document.craftSteps??[],prepared?.retainedCrafts??[],'development');
       const errors=developmentPublishErrors(numberedPreorder?{...document,customerOrderDraft:undefined}:document);
       const currentIdentity=actorSource??await this.source(db,actor,sourceId,true);
-      if(currentIdentity.workbench_generated_number||document.templateConfirmed&&document.workbenchSheet){
-        errors.push(...developmentCreationBasicsIssues(document).map(issue=>issue.message),
-          ...developmentPreparationQuantityIssues(document,Boolean(document.customerOrderDraft?.withOrder)).map(issue=>issue.message));
+      if(document.materialUsageSource&&!independentBoard&&!preorder){
+        errors.push(...creationOrderIssues(document.customerOrderDraft?.order).map(issue=>issue.message));
+      }
+      const workbenchCreation=currentIdentity.workbench_generated_number||document.templateConfirmed&&document.workbenchSheet;
+      if(workbenchCreation||document.materialUsageSource){
+        errors.push(...developmentPreparationQuantityIssues(document,Boolean(document.customerOrderDraft?.withOrder)).map(issue=>issue.message));
+      }
+      if(workbenchCreation){
+        errors.push(...developmentCreationBasicsIssues(document).map(issue=>issue.message));
         if((await developmentRevisionSource(db,sourceId))?.outputKind!=='工艺布片'){
           if((document.craftSteps?.length??(document.craft==='印绣花'?2:0))>=2&&document.craftOrderConfirmed!==true&&!prepared?.retainedCrafts)
             errors.push('请选择并确认每一站的实际工艺顺序');
