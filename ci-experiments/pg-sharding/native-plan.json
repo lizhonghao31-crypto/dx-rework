@@ -1,0 +1,655 @@
+{
+  "sample": {
+    "head": "cd6e4e9e69600e6bbbc2c1a7d446908f4dce0e78",
+    "base": "7392ccbc78612b2e7c7110c11d1fc349f851f32d",
+    "experimentBase": "609ba6f19304f3a89160253e12206ac0a8577b00",
+    "historyRun": 46768442177
+  },
+  "delta": [
+    "apps/api/src/production-platform/development-craft-completion-basis.ts",
+    "apps/api/src/production-platform/development-execution-read.ts",
+    "apps/api/src/production-platform/development-independent-craft-handover.ts",
+    "apps/api/src/production-platform/development-native-craft-handover.ts",
+    "apps/api/src/production-platform/development-route-service.ts",
+    "apps/api/src/production-platform/quotation-service.ts",
+    "apps/api/src/production-platform/secondary-craft-quotation.ts",
+    "apps/api/src/production-platform/special-craft-quotation-todos.ts",
+    "apps/web/src/digital-development-execution-panel.tsx",
+    "apps/web/src/secondary-craft-completion-region.tsx",
+    "docs/engineering/construction-evidence.json",
+    "packages/contracts/src/secondary-craft-quotation.ts",
+    "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+    "tests/integration/special-craft-browser-postgres.test.ts"
+  ],
+  "risk": {
+    "migrationSensitive": false,
+    "receivingSensitive": false,
+    "businessChainSensitive": true,
+    "chainProfile": "full",
+    "deploymentSensitive": false,
+    "journeyPg13Compat": false,
+    "maintenanceSensitive": false,
+    "activationSensitive": false,
+    "transferSensitive": false,
+    "dbRequired": true,
+    "highRisk": true,
+    "domains": [
+      "backend",
+      "development-amendment",
+      "postgres-test"
+    ],
+    "mappedPostgresTests": [
+      "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
+      "tests/integration/customer-quotation-postgres.test.ts",
+      "tests/integration/development-amendment-postgres.test.ts",
+      "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+      "tests/integration/development-sla-enrollment-postgres.test.ts",
+      "tests/integration/development-technical-postgres.test.ts",
+      "tests/integration/digital-development-execution-postgres.test.ts",
+      "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+      "tests/integration/special-craft-browser-postgres.test.ts",
+      "tests/integration/special-craft-library-postgres.test.ts",
+      "tests/integration/special-craft-native-postgres.test.ts"
+    ]
+  },
+  "environment": {
+    "BASE_SHA": "7392ccbc78612b2e7c7110c11d1fc349f851f32d",
+    "DB_REQUIRED": "true",
+    "BUSINESS_CHAIN_SENSITIVE": "true",
+    "MIGRATION_SENSITIVE": "false",
+    "DEPLOYMENT_SENSITIVE": "false",
+    "MAPPED_POSTGRES_TESTS": "tests/integration/automatic-quotation-native-browser-postgres.test.ts,tests/integration/customer-quotation-postgres.test.ts,tests/integration/development-amendment-postgres.test.ts,tests/integration/development-execution-read-native-browser-postgres.test.ts,tests/integration/development-sla-enrollment-postgres.test.ts,tests/integration/development-technical-postgres.test.ts,tests/integration/digital-development-execution-postgres.test.ts,tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts,tests/integration/special-craft-browser-postgres.test.ts,tests/integration/special-craft-library-postgres.test.ts,tests/integration/special-craft-native-postgres.test.ts",
+    "CHAIN_PROFILE": "full"
+  },
+  "complete": {
+    "status": "required",
+    "mapped": [
+      "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
+      "tests/integration/customer-quotation-postgres.test.ts",
+      "tests/integration/development-amendment-postgres.test.ts",
+      "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+      "tests/integration/development-sla-enrollment-postgres.test.ts",
+      "tests/integration/development-technical-postgres.test.ts",
+      "tests/integration/digital-development-execution-postgres.test.ts",
+      "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+      "tests/integration/special-craft-browser-postgres.test.ts",
+      "tests/integration/special-craft-library-postgres.test.ts",
+      "tests/integration/special-craft-native-postgres.test.ts"
+    ],
+    "chain": true,
+    "plan": [
+      {
+        "path": "tests/integration/acceptance-role-session-postgres.test.ts",
+        "config": "vitest.business-chain.config.ts",
+        "memberships": [
+          "chain"
+        ]
+      },
+      {
+        "path": "tests/integration/acceptance-worker-people-postgres.test.ts",
+        "config": "vitest.business-chain.config.ts",
+        "memberships": [
+          "chain"
+        ]
+      },
+      {
+        "path": "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
+        "config": "vitest.business-chain.config.ts",
+        "memberships": [
+          "mapped"
+        ]
+      },
+      {
+        "path": "tests/integration/customer-quotation-postgres.test.ts",
+        "config": "vitest.business-chain.config.ts",
+        "memberships": [
+          "mapped",
+          "chain"
+        ]
+      },
+      {
+        "path": "tests/integration/development-amendment-postgres.test.ts",
+        "config": "vitest.config.ts",
+        "memberships": [
+          "mapped"
+        ]
+      },
+      {
+        "path": "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "config": "vitest.business-chain.config.ts",
+        "memberships": [
+          "mapped"
+        ]
+      },
+      {
+        "path": "tests/integration/development-sla-enrollment-postgres.test.ts",
+        "config": "vitest.config.ts",
+        "memberships": [
+          "mapped"
+        ]
+      },
+      {
+        "path": "tests/integration/development-technical-postgres.test.ts",
+        "config": "vitest.business-chain.config.ts",
+        "memberships": [
+          "mapped",
+          "chain"
+        ]
+      },
+      {
+        "path": "tests/integration/digital-development-execution-postgres.test.ts",
+        "config": "vitest.config.ts",
+        "memberships": [
+          "mapped"
+        ]
+      },
+      {
+        "path": "tests/integration/full-business-chain-postgres.test.ts",
+        "config": "vitest.postgres-immediate.config.ts",
+        "memberships": [
+          "chain"
+        ]
+      },
+      {
+        "path": "tests/integration/own-tail-responsibility-history-postgres.test.ts",
+        "config": "vitest.business-chain.config.ts",
+        "memberships": [
+          "chain"
+        ]
+      },
+      {
+        "path": "tests/integration/production-closure-postgres.test.ts",
+        "config": "vitest.business-chain.config.ts",
+        "memberships": [
+          "chain"
+        ]
+      },
+      {
+        "path": "tests/integration/production-readiness-postgres.test.ts",
+        "config": "vitest.business-chain.config.ts",
+        "memberships": [
+          "chain"
+        ]
+      },
+      {
+        "path": "tests/integration/qc-progress-retirement-postgres.test.ts",
+        "config": "vitest.business-chain.config.ts",
+        "memberships": [
+          "chain"
+        ]
+      },
+      {
+        "path": "tests/integration/receiving-postgres.test.ts",
+        "config": "vitest.business-chain.config.ts",
+        "memberships": [
+          "chain"
+        ]
+      },
+      {
+        "path": "tests/integration/rework-v2-n01-postgres.test.ts",
+        "config": "vitest.business-chain.config.ts",
+        "memberships": [
+          "chain"
+        ]
+      },
+      {
+        "path": "tests/integration/rework-v2-process-worker-preassignment-postgres.test.ts",
+        "config": "vitest.business-chain.config.ts",
+        "memberships": [
+          "chain"
+        ]
+      },
+      {
+        "path": "tests/integration/root-single-account-two-pass-postgres.test.ts",
+        "config": "vitest.business-chain.config.ts",
+        "memberships": [
+          "chain"
+        ]
+      },
+      {
+        "path": "tests/integration/sample-create-postgres.test.ts",
+        "config": "vitest.business-chain.config.ts",
+        "memberships": [
+          "chain"
+        ]
+      },
+      {
+        "path": "tests/integration/sample-disposal-postgres.test.ts",
+        "config": "vitest.business-chain.config.ts",
+        "memberships": [
+          "chain"
+        ]
+      },
+      {
+        "path": "tests/integration/sample-foundation-postgres.test.ts",
+        "config": "vitest.business-chain.config.ts",
+        "memberships": [
+          "chain"
+        ]
+      },
+      {
+        "path": "tests/integration/sample-import-postgres.test.ts",
+        "config": "vitest.business-chain.config.ts",
+        "memberships": [
+          "chain"
+        ]
+      },
+      {
+        "path": "tests/integration/sample-read-postgres.test.ts",
+        "config": "vitest.business-chain.config.ts",
+        "memberships": [
+          "chain"
+        ]
+      },
+      {
+        "path": "tests/integration/sample-workflow-postgres.test.ts",
+        "config": "vitest.business-chain.config.ts",
+        "memberships": [
+          "chain"
+        ]
+      },
+      {
+        "path": "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+        "config": "vitest.business-chain.config.ts",
+        "memberships": [
+          "mapped"
+        ]
+      },
+      {
+        "path": "tests/integration/series-plan-postgres.test.ts",
+        "config": "vitest.business-chain.config.ts",
+        "memberships": [
+          "chain"
+        ]
+      },
+      {
+        "path": "tests/integration/sourcing-pr03-postgres.test.ts",
+        "config": "vitest.business-chain.config.ts",
+        "memberships": [
+          "chain"
+        ]
+      },
+      {
+        "path": "tests/integration/special-craft-browser-postgres.test.ts",
+        "config": "vitest.business-chain.config.ts",
+        "memberships": [
+          "mapped"
+        ]
+      },
+      {
+        "path": "tests/integration/special-craft-library-postgres.test.ts",
+        "config": "vitest.business-chain.config.ts",
+        "memberships": [
+          "mapped"
+        ]
+      },
+      {
+        "path": "tests/integration/special-craft-native-postgres.test.ts",
+        "config": "vitest.business-chain.config.ts",
+        "memberships": [
+          "mapped"
+        ]
+      }
+    ]
+  },
+  "history": {
+    "tests/integration/development-amendment-postgres.test.ts": {
+      "tests": 28,
+      "durationMs": 30878
+    },
+    "tests/integration/development-sla-enrollment-postgres.test.ts": {
+      "tests": 17,
+      "durationMs": 4755
+    },
+    "tests/integration/digital-development-execution-postgres.test.ts": {
+      "tests": 24,
+      "durationMs": 7238
+    },
+    "tests/integration/full-business-chain-postgres.test.ts": {
+      "tests": 61,
+      "durationMs": 133378
+    },
+    "tests/integration/production-readiness-postgres.test.ts": {
+      "tests": 70,
+      "durationMs": 338063
+    },
+    "tests/integration/sourcing-pr03-postgres.test.ts": {
+      "tests": 142,
+      "durationMs": 457492
+    },
+    "tests/integration/development-technical-postgres.test.ts": {
+      "tests": 50,
+      "durationMs": 149619
+    },
+    "tests/integration/automatic-quotation-native-browser-postgres.test.ts": {
+      "tests": 16,
+      "durationMs": 190671
+    },
+    "tests/integration/development-execution-read-native-browser-postgres.test.ts": {
+      "tests": 43,
+      "durationMs": 466104
+    },
+    "tests/integration/receiving-postgres.test.ts": {
+      "tests": 43,
+      "durationMs": 14760
+    },
+    "tests/integration/special-craft-native-postgres.test.ts": {
+      "tests": 7,
+      "durationMs": 83472
+    },
+    "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts": {
+      "tests": 5,
+      "durationMs": 142477
+    },
+    "tests/integration/special-craft-browser-postgres.test.ts": {
+      "tests": 10,
+      "durationMs": 112632
+    },
+    "tests/integration/qc-progress-retirement-postgres.test.ts": {
+      "tests": 10,
+      "durationMs": 86267
+    },
+    "tests/integration/production-closure-postgres.test.ts": {
+      "tests": 22,
+      "durationMs": 37944
+    },
+    "tests/integration/series-plan-postgres.test.ts": {
+      "tests": 25,
+      "durationMs": 19919
+    },
+    "tests/integration/customer-quotation-postgres.test.ts": {
+      "tests": 17,
+      "durationMs": 3196
+    },
+    "tests/integration/acceptance-role-session-postgres.test.ts": {
+      "tests": 8,
+      "durationMs": 13379
+    },
+    "tests/integration/root-single-account-two-pass-postgres.test.ts": {
+      "tests": 1,
+      "durationMs": 13768
+    },
+    "tests/integration/rework-v2-process-worker-preassignment-postgres.test.ts": {
+      "tests": 3,
+      "durationMs": 6948
+    },
+    "tests/integration/rework-v2-n01-postgres.test.ts": {
+      "tests": 9,
+      "durationMs": 6423
+    },
+    "tests/integration/sample-disposal-postgres.test.ts": {
+      "tests": 8,
+      "durationMs": 6846
+    },
+    "tests/integration/sample-workflow-postgres.test.ts": {
+      "tests": 5,
+      "durationMs": 6475
+    },
+    "tests/integration/sample-read-postgres.test.ts": {
+      "tests": 20,
+      "durationMs": 2097
+    },
+    "tests/integration/sample-create-postgres.test.ts": {
+      "tests": 6,
+      "durationMs": 651
+    },
+    "tests/integration/sample-foundation-postgres.test.ts": {
+      "tests": 5,
+      "durationMs": 649
+    },
+    "tests/integration/sample-import-postgres.test.ts": {
+      "tests": 1,
+      "durationMs": 5804
+    },
+    "tests/integration/special-craft-library-postgres.test.ts": {
+      "tests": 5,
+      "durationMs": 6549
+    },
+    "tests/integration/acceptance-worker-people-postgres.test.ts": {
+      "tests": 1,
+      "durationMs": 5803
+    },
+    "tests/integration/own-tail-responsibility-history-postgres.test.ts": {
+      "tests": 1,
+      "durationMs": 3103
+    }
+  },
+  "shards": [
+    {
+      "id": "shard-1",
+      "predictedMs": 466104,
+      "plan": [
+        {
+          "path": "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+          "config": "vitest.business-chain.config.ts",
+          "memberships": [
+            "mapped"
+          ]
+        },
+        {
+          "path": "tests/integration/rework-v2-process-worker-preassignment-postgres.test.ts",
+          "config": "vitest.business-chain.config.ts",
+          "memberships": [
+            "chain"
+          ]
+        },
+        {
+          "path": "tests/integration/sourcing-pr03-postgres.test.ts",
+          "config": "vitest.business-chain.config.ts",
+          "memberships": [
+            "chain"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shard-2",
+      "predictedMs": 340290,
+      "plan": [
+        {
+          "path": "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
+          "config": "vitest.business-chain.config.ts",
+          "memberships": [
+            "mapped"
+          ]
+        },
+        {
+          "path": "tests/integration/development-technical-postgres.test.ts",
+          "config": "vitest.business-chain.config.ts",
+          "memberships": [
+            "mapped",
+            "chain"
+          ]
+        },
+        {
+          "path": "tests/integration/production-readiness-postgres.test.ts",
+          "config": "vitest.business-chain.config.ts",
+          "memberships": [
+            "chain"
+          ]
+        },
+        {
+          "path": "tests/integration/sample-read-postgres.test.ts",
+          "config": "vitest.business-chain.config.ts",
+          "memberships": [
+            "chain"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shard-3",
+      "predictedMs": 266482,
+      "plan": [
+        {
+          "path": "tests/integration/acceptance-role-session-postgres.test.ts",
+          "config": "vitest.business-chain.config.ts",
+          "memberships": [
+            "chain"
+          ]
+        },
+        {
+          "path": "tests/integration/production-closure-postgres.test.ts",
+          "config": "vitest.business-chain.config.ts",
+          "memberships": [
+            "chain"
+          ]
+        },
+        {
+          "path": "tests/integration/qc-progress-retirement-postgres.test.ts",
+          "config": "vitest.business-chain.config.ts",
+          "memberships": [
+            "chain"
+          ]
+        },
+        {
+          "path": "tests/integration/receiving-postgres.test.ts",
+          "config": "vitest.business-chain.config.ts",
+          "memberships": [
+            "chain"
+          ]
+        },
+        {
+          "path": "tests/integration/root-single-account-two-pass-postgres.test.ts",
+          "config": "vitest.business-chain.config.ts",
+          "memberships": [
+            "chain"
+          ]
+        },
+        {
+          "path": "tests/integration/sample-disposal-postgres.test.ts",
+          "config": "vitest.business-chain.config.ts",
+          "memberships": [
+            "chain"
+          ]
+        },
+        {
+          "path": "tests/integration/sample-foundation-postgres.test.ts",
+          "config": "vitest.business-chain.config.ts",
+          "memberships": [
+            "chain"
+          ]
+        },
+        {
+          "path": "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+          "config": "vitest.business-chain.config.ts",
+          "memberships": [
+            "mapped"
+          ]
+        },
+        {
+          "path": "tests/integration/series-plan-postgres.test.ts",
+          "config": "vitest.business-chain.config.ts",
+          "memberships": [
+            "chain"
+          ]
+        },
+        {
+          "path": "tests/integration/special-craft-browser-postgres.test.ts",
+          "config": "vitest.business-chain.config.ts",
+          "memberships": [
+            "mapped"
+          ]
+        },
+        {
+          "path": "tests/integration/special-craft-native-postgres.test.ts",
+          "config": "vitest.business-chain.config.ts",
+          "memberships": [
+            "mapped"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shard-4",
+      "predictedMs": 195446,
+      "plan": [
+        {
+          "path": "tests/integration/acceptance-worker-people-postgres.test.ts",
+          "config": "vitest.business-chain.config.ts",
+          "memberships": [
+            "chain"
+          ]
+        },
+        {
+          "path": "tests/integration/customer-quotation-postgres.test.ts",
+          "config": "vitest.business-chain.config.ts",
+          "memberships": [
+            "mapped",
+            "chain"
+          ]
+        },
+        {
+          "path": "tests/integration/development-amendment-postgres.test.ts",
+          "config": "vitest.config.ts",
+          "memberships": [
+            "mapped"
+          ]
+        },
+        {
+          "path": "tests/integration/development-sla-enrollment-postgres.test.ts",
+          "config": "vitest.config.ts",
+          "memberships": [
+            "mapped"
+          ]
+        },
+        {
+          "path": "tests/integration/digital-development-execution-postgres.test.ts",
+          "config": "vitest.config.ts",
+          "memberships": [
+            "mapped"
+          ]
+        },
+        {
+          "path": "tests/integration/full-business-chain-postgres.test.ts",
+          "config": "vitest.postgres-immediate.config.ts",
+          "memberships": [
+            "chain"
+          ]
+        },
+        {
+          "path": "tests/integration/own-tail-responsibility-history-postgres.test.ts",
+          "config": "vitest.business-chain.config.ts",
+          "memberships": [
+            "chain"
+          ]
+        },
+        {
+          "path": "tests/integration/rework-v2-n01-postgres.test.ts",
+          "config": "vitest.business-chain.config.ts",
+          "memberships": [
+            "chain"
+          ]
+        },
+        {
+          "path": "tests/integration/sample-create-postgres.test.ts",
+          "config": "vitest.business-chain.config.ts",
+          "memberships": [
+            "chain"
+          ]
+        },
+        {
+          "path": "tests/integration/sample-import-postgres.test.ts",
+          "config": "vitest.business-chain.config.ts",
+          "memberships": [
+            "chain"
+          ]
+        },
+        {
+          "path": "tests/integration/sample-workflow-postgres.test.ts",
+          "config": "vitest.business-chain.config.ts",
+          "memberships": [
+            "chain"
+          ]
+        },
+        {
+          "path": "tests/integration/special-craft-library-postgres.test.ts",
+          "config": "vitest.business-chain.config.ts",
+          "memberships": [
+            "mapped"
+          ]
+        }
+      ]
+    }
+  ]
+}

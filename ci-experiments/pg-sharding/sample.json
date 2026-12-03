@@ -1,0 +1,143 @@
+{
+  "experimentBase": "609ba6f19304f3a89160253e12206ac0a8577b00",
+  "head": "cd6e4e9e69600e6bbbc2c1a7d446908f4dce0e78",
+  "base": "7392ccbc78612b2e7c7110c11d1fc349f851f32d",
+  "historyRun": 46768442177,
+  "historyPostgresJob": 143077375470,
+  "settingsVersion": 1,
+  "mapped": [
+    "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
+    "tests/integration/customer-quotation-postgres.test.ts",
+    "tests/integration/development-amendment-postgres.test.ts",
+    "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+    "tests/integration/development-sla-enrollment-postgres.test.ts",
+    "tests/integration/development-technical-postgres.test.ts",
+    "tests/integration/digital-development-execution-postgres.test.ts",
+    "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+    "tests/integration/special-craft-browser-postgres.test.ts",
+    "tests/integration/special-craft-library-postgres.test.ts",
+    "tests/integration/special-craft-native-postgres.test.ts"
+  ],
+  "history": {
+    "tests/integration/development-amendment-postgres.test.ts": {
+      "tests": 28,
+      "durationMs": 30878
+    },
+    "tests/integration/development-sla-enrollment-postgres.test.ts": {
+      "tests": 17,
+      "durationMs": 4755
+    },
+    "tests/integration/digital-development-execution-postgres.test.ts": {
+      "tests": 24,
+      "durationMs": 7238
+    },
+    "tests/integration/full-business-chain-postgres.test.ts": {
+      "tests": 61,
+      "durationMs": 133378
+    },
+    "tests/integration/production-readiness-postgres.test.ts": {
+      "tests": 70,
+      "durationMs": 338063
+    },
+    "tests/integration/sourcing-pr03-postgres.test.ts": {
+      "tests": 142,
+      "durationMs": 457492
+    },
+    "tests/integration/development-technical-postgres.test.ts": {
+      "tests": 50,
+      "durationMs": 149619
+    },
+    "tests/integration/automatic-quotation-native-browser-postgres.test.ts": {
+      "tests": 16,
+      "durationMs": 190671
+    },
+    "tests/integration/development-execution-read-native-browser-postgres.test.ts": {
+      "tests": 43,
+      "durationMs": 466104
+    },
+    "tests/integration/receiving-postgres.test.ts": {
+      "tests": 43,
+      "durationMs": 14760
+    },
+    "tests/integration/special-craft-native-postgres.test.ts": {
+      "tests": 7,
+      "durationMs": 83472
+    },
+    "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts": {
+      "tests": 5,
+      "durationMs": 142477
+    },
+    "tests/integration/special-craft-browser-postgres.test.ts": {
+      "tests": 10,
+      "durationMs": 112632
+    },
+    "tests/integration/qc-progress-retirement-postgres.test.ts": {
+      "tests": 10,
+      "durationMs": 86267
+    },
+    "tests/integration/production-closure-postgres.test.ts": {
+      "tests": 22,
+      "durationMs": 37944
+    },
+    "tests/integration/series-plan-postgres.test.ts": {
+      "tests": 25,
+      "durationMs": 19919
+    },
+    "tests/integration/customer-quotation-postgres.test.ts": {
+      "tests": 17,
+      "durationMs": 3196
+    },
+    "tests/integration/acceptance-role-session-postgres.test.ts": {
+      "tests": 8,
+      "durationMs": 13379
+    },
+    "tests/integration/root-single-account-two-pass-postgres.test.ts": {
+      "tests": 1,
+      "durationMs": 13768
+    },
+    "tests/integration/rework-v2-process-worker-preassignment-postgres.test.ts": {
+      "tests": 3,
+      "durationMs": 6948
+    },
+    "tests/integration/rework-v2-n01-postgres.test.ts": {
+      "tests": 9,
+      "durationMs": 6423
+    },
+    "tests/integration/sample-disposal-postgres.test.ts": {
+      "tests": 8,
+      "durationMs": 6846
+    },
+    "tests/integration/sample-workflow-postgres.test.ts": {
+      "tests": 5,
+      "durationMs": 6475
+    },
+    "tests/integration/sample-read-postgres.test.ts": {
+      "tests": 20,
+      "durationMs": 2097
+    },
+    "tests/integration/sample-create-postgres.test.ts": {
+      "tests": 6,
+      "durationMs": 651
+    },
+    "tests/integration/sample-foundation-postgres.test.ts": {
+      "tests": 5,
+      "durationMs": 649
+    },
+    "tests/integration/sample-import-postgres.test.ts": {
+      "tests": 1,
+      "durationMs": 5804
+    },
+    "tests/integration/special-craft-library-postgres.test.ts": {
+      "tests": 5,
+      "durationMs": 6549
+    },
+    "tests/integration/acceptance-worker-people-postgres.test.ts": {
+      "tests": 1,
+      "durationMs": 5803
+    },
+    "tests/integration/own-tail-responsibility-history-postgres.test.ts": {
+      "tests": 1,
+      "durationMs": 3103
+    }
+  }
+}
