@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {ProductionRoutePlanSchema} from './digital-craft.js';
-import {addCalendarDays} from "./series-calendar.js";
+import {addCalendarDays,isCalendarDate} from "./series-calendar.js";
 
 const text = z.string().trim().min(1).max(100);
 const optionalText = z.string().trim().max(100).nullable().default(null);
@@ -69,6 +69,7 @@ export const DigitalOrderCreateSchema = z.object({
   if (new Set(value.lines.map(line => line.color.trim().toLowerCase())).size !== value.lines.length)
     context.addIssue({ code: "custom", path: ["lines"], message: "同一母单颜色不能重复" });
 });
+export const UnnumberedOrderValidation=DigitalOrderCreateSchema.safeExtend({designStyleNo:z.literal("")});
 export const DigitalNumberCorrectionSchema = z.object({
   expectedVersion: z.number().int().positive(),
   poNumber: optionalText,
@@ -157,15 +158,25 @@ export type FormalCommitmentFacts=ReturnType<typeof formalCommitmentFacts>;
 export type ApprovedShortLeadCalendar={requestId:string;facts:FormalCommitmentFacts;commitmentDay:string};
 export type CustomerOrderCalendar={serverToday:string;minimumInitialCustomerDate:string;orderTimeEnabled?:boolean;approvedShortLead?:ApprovedShortLeadCalendar|null};
 
+/** Reading a legacy PO and finalizing a new PO use the same alias priority. */
+export function formalPoDateIssues(lines:ReadonlyArray<{formalPoNo?:string|null|undefined;formalStyleNo?:string|null|undefined;poNumber?:string|null|undefined;
+  customerWarehouseArrivalDate?:string|null|undefined;deliveryDate?:string|null|undefined}>){
+  return lines.flatMap((line,index)=>{
+    const value=line.customerWarehouseArrivalDate===undefined?line.deliveryDate:line.customerWarehouseArrivalDate;
+    return value&&isCalendarDate(value)?[]:[{index,message:`PO ${index+1}${digitalFormalPoNo(line)?`（${digitalFormalPoNo(line)}）`:''}：请填写有效的客户要求交货日期`}];
+  });
+}
+
 /** A published development may retain incomplete ordering details; formal confirmation stays strict. */
-export function initialCustomerOrderIsReady(draft: InitialCustomerOrderDraft,calendar:CustomerOrderCalendar|undefined): boolean {
+export function initialCustomerOrderIsReady(draft: InitialCustomerOrderDraft,calendar:CustomerOrderCalendar|undefined,firstPublishWithoutNumber=false): boolean {
   try {
     if(!calendar)return false;
-    const parsed=DigitalOrderCreateSchema.safeParse(initialCustomerOrderInput(draft));
+    const schema=firstPublishWithoutNumber&&calendar.orderTimeEnabled===true?UnnumberedOrderValidation:DigitalOrderCreateSchema;
+    const parsed=schema.safeParse(initialCustomerOrderInput(draft));
     // Schema dates are nullable for drafts/legacy reads. Missing customer promises
     // must not freeze the ordering fields before the strict confirmation command.
     return parsed.success && !customerOrderDateError(parsed.data.orderDate,calendar.serverToday)
-      && parsed.data.lines.every(line=>(line.customerWarehouseArrivalDate===undefined?line.deliveryDate:line.customerWarehouseArrivalDate)!==null)
+      && !formalPoDateIssues(parsed.data.lines).length
       && (calendar.orderTimeEnabled===true||initialCustomerDateErrors(parsed.data.lines,calendar.minimumInitialCustomerDate).length===0
         || Boolean(calendar.approvedShortLead&&JSON.stringify(formalCommitmentFacts(parsed.data))===JSON.stringify(calendar.approvedShortLead.facts)));
   }

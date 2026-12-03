@@ -136,7 +136,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    }));
    document.materials=document.materials.map(material=>({...material,supplier,supplierReference,unitPrice:material.unitPrice||'1',pricingUnit:material.pricingUnit||'米',quantityUnit:material.quantityUnit||'米'}));
    document.customerOrderDraft={withOrder:true,stage:'preorder',order:InitialCustomerOrderDraftSchema.parse({
-    customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P04',requiresColorMatching:false,designStyleNo:created.orderNumber,temporaryStyleNo:null,primaryMerchandiserId:person('merchandiser').actorId,
+    customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P04',requiresColorMatching:false,designStyleNo:created.orderNumber??'',temporaryStyleNo:null,primaryMerchandiserId:person('merchandiser').actorId,
     orderDate:'',contractDeliveryDate:null,lines:[{color:'',deliveryDate:null,sizes:[{size:'',quantity:''}]}]})};
   }
   const saved=await forms.save(designer,sourceId,{expectedVersion:0,document},randomUUID());

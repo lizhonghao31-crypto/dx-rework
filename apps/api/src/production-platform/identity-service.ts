@@ -16,7 +16,7 @@ import type { BusinessClock } from "@dx-rework/domain/business-clock";
 import {acceptanceBusinessContext,observedBusinessTime,registerAcceptanceCreated,ContextBusinessClock,acceptanceClockReaderEnabled} from '../acceptance-clock/business-time.js';
 import { createHash, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
-import { DigitalOrderCreateSchema, formalCommitmentFacts, beijingCalendarDate, customerOrderDateError, initialCustomerOrderInput, initialCustomerOrderIsReady, digitalFormalPoNo, digitalPoKey, minimumInitialCustomerDate } from "@dx-rework/contracts/digital-production";
+import { DigitalOrderCreateSchema, formalCommitmentFacts, formalPoDateIssues, beijingCalendarDate, customerOrderDateError, initialCustomerOrderInput, initialCustomerOrderIsReady, digitalFormalPoNo, digitalPoKey, minimumInitialCustomerDate } from "@dx-rework/contracts/digital-production";
 import {developmentDocumentRow,readDevelopmentWorkbenchBasics} from "./development-round-repository.js";
 import { DigitalPoDateRepository } from "./po-date-repository.js";
 import type { DigitalCustomer, DigitalOrder, DigitalOrderInput, DigitalSource, DigitalSourceInput, DigitalNumberCorrection, InitialCustomerOrderDraft } from "@dx-rework/contracts/digital-production";
@@ -173,12 +173,12 @@ export class DigitalProductionIdentityService {
     // Never return another designer's source ID, customer, files or ownership.
     return {code:value,available:!result.rowCount};
   }
-  private async insertSource(client: PoolClient, actor: TrustedActorContext, input: Omit<DigitalSourceInput, 'designStyleNo'> & {designStyleNo: string | null}, draft: boolean, generated = false) {
+  private async insertSource(client: PoolClient, actor: TrustedActorContext, input: Omit<DigitalSourceInput, 'designStyleNo'> & {designStyleNo: string | null}, draft: boolean, generated = false, deferred = false) {
     const id = randomUUID(), managed = await acceptsNewOrderTime(client);
     // All variants use the original identity row, creation audit and test-clock registration.
     await client.query(`INSERT INTO digital_production_sources
-      (source_id,created_by,development_type,design_style_no,temporary_style_no,customer_code${managed?',order_time_managed':''}${draft?',draft_reserved':''}${generated?',workbench_generated_number':''})
-      VALUES($1,$2,$3,$4,$5,$6${managed?',true':''}${draft?',true':''}${generated?',true':''})`,
+      (source_id,created_by,development_type,design_style_no,temporary_style_no,customer_code${managed?',order_time_managed':''}${draft?',draft_reserved':''}${generated?',workbench_generated_number':''}${deferred?',workbench_numbering_deferred':''})
+      VALUES($1,$2,$3,$4,$5,$6${managed?',true':''}${draft?',true':''}${generated?',true':''}${deferred?',true':''})`,
     [id, actor.actorId, input.developmentType, input.designStyleNo, input.temporaryStyleNo, input.customerCode]);
     if (input.designStyleNo && (await client.query("SELECT to_regclass('digital_design_code_registry') AS relation")).rows[0]?.relation)
       await client.query("INSERT INTO digital_design_code_registry(code_key,source_id,code,created_by) VALUES($1,$2,$3,$4)",
@@ -215,11 +215,13 @@ export class DigitalProductionIdentityService {
     return this.command(actor,'reserve-numbered-draft',key,input,async client=>{
       const {numbering}=input;
       if(numbering.customerCode)await this.customer(client,numbering.customerCode,numbering.productGroup??undefined);
+      const deferred=Boolean((await client.query(`SELECT 1 FROM pg_attribute WHERE attrelid='digital_production_sources'::regclass
+        AND attname='workbench_numbering_deferred' AND NOT attisdropped`)).rowCount);
       const {id}=await this.insertSource(client,actor,{
         developmentType:input.developmentType,temporaryStyleNo:input.temporaryStyleNo,
-        customerCode:numbering.customerCode,designStyleNo:null,
-      },true,true);
-      const orderNumber=await new OrderNumberRepository(client).bind(id,{...numbering,designerId:actor.actorId});
+        customerCode:deferred?null:numbering.customerCode,designStyleNo:null,
+      },true,true,deferred);
+      const orderNumber=deferred?null:await new OrderNumberRepository(client).bind(id,{...numbering,designerId:actor.actorId});
       return {sourceId:id,orderNumber};
     },client=>this.assertNumberedDraftActor(client,actor));
   }
@@ -232,6 +234,7 @@ export class DigitalProductionIdentityService {
       await assertWholeOrderActive(client,'source',sourceId);
       if(!source.workbench_generated_number)orderNumberConflict('原开发档案已使用原编号');
       if(source.design_style_no)return {sourceId,orderNumber:String(source.design_style_no)};
+      if(source.workbench_numbering_deferred)orderNumberConflict('新草稿的订单ID由正式发布生成');
       if(!(await developmentSourceLifecycle(client,sourceId))?.is_draft)orderNumberConflict('仅未编号草稿可绑定订单ID');
       if(source.customer_code&&source.customer_code!==input.customerCode)orderNumberConflict('发号客户须对应原开发档案');
       const orderNumber=await new OrderNumberRepository(client).bind(sourceId,{...input,designerId:source.created_by});
@@ -355,7 +358,12 @@ export class DigitalProductionIdentityService {
       fail("正式款号（PO）只能有一个有效值",400);
     for (const line of input.lines) if (line.customerWarehouseArrivalDate!==undefined && line.deliveryDate!==undefined && line.deliveryDate!==null
       && line.customerWarehouseArrivalDate!==line.deliveryDate) fail("出货日期不能互相矛盾",400);
-    return this.command(actor, sourceId ? `confirm-source:${sourceId}` : "direct-order", key, input, async client => automaticOrderTime(this.database,client,actor,sourceId?{kind:'confirm_order',sourceId,input}:{kind:'direct_order',input,route:input.productionPlanning??{craftSteps:null,preshrink:null}},async()=>{
+    return this.command(actor, sourceId ? `confirm-source:${sourceId}` : "direct-order", key, input, async client => {
+      if(sourceId&&formalPoDateIssues(input.lines).length){
+        const source=await this.visibleSource(client,actor,sourceId,true);
+        if(source.workbench_numbering_deferred)fail(formalPoDateIssues(input.lines).map(issue=>issue.message).join('；'),400);
+      }
+      return automaticOrderTime(this.database,client,actor,sourceId?{kind:'confirm_order',sourceId,input}:{kind:'direct_order',input,route:input.productionPlanning??{craftSteps:null,preshrink:null}},async()=>{
       await this.customer(client, input.customerCode, input.productGroup);
       let createdBy = approved?orderTimeAdmission(client)!.designerId:actor.actorId;
       let frozenOrdering:InitialCustomerOrderDraft|undefined;
@@ -450,7 +458,8 @@ export class DigitalProductionIdentityService {
       await ensureQuotationBudget(client,root.productionOrderId,actor.actorId);
       if(sourceId)await shareApprovedDesignVersions(client,actor,sourceId,usingOrderTime?{orderId:root.productionOrderId,eventId:creationEventId}:undefined);
       return this.readWith(client, actor, root.productionOrderId);
-    },result=>({kind:'order',id:result.productionOrderId})));
+    },result=>({kind:'order',id:result.productionOrderId}));
+    });
   }
   async attachSource(actor: TrustedActorContext, id: string, sourceId: string, key: string): Promise<DigitalOrder> {
     return this.command(actor, `attach-source:${id}`, key, { sourceId }, async client => {

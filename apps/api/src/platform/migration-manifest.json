@@ -1367,6 +1367,10 @@
     {
       "version": "0327_factory_return_qc_photo_scope",
       "checksum": "6b3d86132e26c742c5b0131884922fb65c27d98df2a906496770c7fbe9bc5e93"
+    },
+    {
+      "version": "0328_development_first_publish_numbering",
+      "checksum": "50f98cf2d9ea8748bae2d25e69e9ebc83d14a6ebbc565496eea585d8ef735a6c"
     }
   ]
 }

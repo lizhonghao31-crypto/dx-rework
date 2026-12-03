@@ -1,80 +1,190 @@
 {
   "version": 1,
-  "base": "75329ccf8bb688df6401b0d17631c6f57e2df9d7",
-  "sourceFingerprint": "eaf767c85a09520fc28d8d7538b2a92846d860187bae2c2e4b73d5407391dd33",
-  "risk": "full",
+  "base": "b6391afb1af7df7a165c8b86f90feb695a55aea7",
+  "sourceFingerprint": "0a5452c8a730c7dfb4322ad3bb8e06df7bccd7faabc4fbd72011eda4e8b8daa6",
   "rules": [
     {
-      "rule": "四个 Full PostgreSQL 分片只提升一次性测试容器的共享锁表容量；现有迁移、测试、权限与清理证据执行不变。",
-      "source": "Eric 允许独立 CI 修复 Sentinel_adfc2c3710848191b2c3b150fa1c45d6；Full #1173 run 47170489320 / job 144487722439 的清理 SQLSTATE 53200。",
+      "rule": "新开发建单只选一次品牌并于原发布事务发号，空正式 PO 日期和已填写面料缺幅宽均不送审或发布，历史保持原样。",
+      "source": "已审《开发工作区与建单优化施工方案》v1 第二部分，最新批准 Sentinel_e3d7c4621c8c81918993bda517378e31；目标 release/digital-production-v1。",
       "writes": [
-        ".github/workflows/full-gate.yml#Start isolated PostgreSQL only for DB-sensitive changes"
+        "apps/api/migrations/0328_development_first_publish_numbering.sql#guard_digital_source_number_binding",
+        "apps/api/migrations/0328_development_first_publish_numbering.sql#require_deferred_number_first_publication",
+        "apps/api/src/platform/migration-manifest.json#0328_development_first_publish_numbering",
+        "apps/api/src/production-platform/identity-service.ts#reserveNumberedDraft",
+        "apps/api/src/production-platform/identity-service.ts#bindDraftNumber",
+        "apps/api/src/production-platform/identity-service.ts#createOrder",
+        "apps/api/src/production-platform/development-service.ts#save",
+        "apps/api/src/production-platform/development-service.ts#publishPreorder",
+        "apps/api/src/production-platform/development-service.ts#async publish(",
+        "apps/api/src/production-platform/development-first-publish-number.ts#bindFirstDevelopmentNumber",
+        "apps/api/src/production-platform/order-number-repository.ts#async bind",
+        "apps/api/src/production-platform/order-time-request-service.ts#apply(",
+        "apps/api/src/production-platform/order-time-operation-state.ts",
+        "apps/api/src/production-platform/order-time-publication-intent.ts",
+        "apps/web/src/designer-order-workbench.tsx",
+        "apps/web/src/development-document-fields.tsx",
+        "apps/web/src/digital-designer-workspace.tsx",
+        "apps/web/src/digital-development-create-form.tsx",
+        "apps/web/src/digital-development.css",
+        "packages/contracts/src/digital-development.ts",
+        "packages/contracts/src/digital-production.ts",
+        "scripts/deploy/acceptance-migration-requirements.json",
+        "tests/acceptance/supplychain-settings-browser.ts",
+        "tests/helpers/warehouse-original-issue-fixture.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/development-technical-postgres.test.ts",
+        "tests/integration/digital-order-number-postgres.test.ts",
+        "tests/integration/order-time-requests-postgres.test.ts",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/integration/workspace-page-native-browser-postgres.test.ts"
       ],
       "reads": [
-        "scripts/ci/full-gate-lanes.mjs#pg-platform",
-        "scripts/test-resource-lifecycle.mjs#cleanupResources",
-        "scripts/run-business-chain-gate.mjs#cleanupResources"
+        "apps/api/src/production-platform/quotation-assembly.ts#assembleQuotation",
+        "apps/api/src/production-platform/quotation-service.ts#async list",
+        "apps/api/src/production-platform/development-full-pdf.ts#renderDevelopmentFullPdf",
+        "apps/api/src/production-platform/preparation-todos.ts#materialInvestmentTodos",
+        "apps/api/src/production-platform/production-instruction-service.ts",
+        "apps/web/src/digital-development-print.tsx"
       ],
       "oldTests": [
-        "scripts/ci/verify-actions-policy.test.mjs",
-        "scripts/ci/full-gate-lanes.test.mjs",
-        "scripts/ci/test-execution-contract.test.mjs"
+        "tests/acceptance/supplychain-settings-browser.ts",
+        "tests/helpers/warehouse-original-issue-fixture.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/development-technical-postgres.test.ts",
+        "tests/integration/digital-order-number-postgres.test.ts",
+        "tests/integration/order-time-requests-postgres.test.ts",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/integration/workspace-page-native-browser-postgres.test.ts"
       ],
-      "initialization": "仍使用冻结 PG16 镜像和原镜像入口，保留现有数据库、非超级用户与迁移验证；只增加 postgres 启动参数，未改变其他步骤或配置。",
-      "dateAndPermission": "仅 GitHub Full 的四个临时容器使用该启动参数，正式库、Acceptance、角色授权、定时、DB 身份 guard 都不适用此变更。",
-      "expectation": "从固定镜像的原始启动脚本实读 64 和 128。同样的 2048 把独立关系锁压力下，前者复现 53200 并回滚，后者由原清理器确认 schema 已删除。",
+      "initialization": "隔离低权限 PostgreSQL、真实 Chromium、原登录和业务角色，只造新测试数据。旧源兼容用例与新发布用例分开。 Full 失败后更正夹具，精确选测独立准备设计师编号，浏览器退出前等待实际附件请求；不变更产品、CI 选择和业务断言。 此次仅对齐包含 #1174 的 release 基线；业务与测试 blob 不变，按新基线重验原七条和发号整组，两座隔离本地测试库均无遗留 schema。",
+      "dateAndPermission": "保留原客户代码、角色、审批、行日期别名和原报价、PDF 版本与已冻结记录；未占号首发前不自动降级成纯开发。",
+      "expectation": "本轮新单品牌 A 到 B 同一草稿与输入保留，旧版本拒绝；两次保存无有效号，并发原生首发两个不同号、重试相同；B 跟单和同一品牌及订单编号到报价、开发原档，缺正式 PO 日期和面料幅宽在发布前定位。",
       "checks": [
-        "full-pg-lock-pressure",
-        "full-actions-shape",
-        "full-protocol-tests"
+        "hosted-selected",
+        "number-suite"
       ]
     }
   ],
   "checks": [
     {
-      "id": "full-pg-lock-pressure",
-      "command": "bash verify-lock-capacity.sh from private exact-image validation directory",
-      "kind": "command",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "75329ccf8bb688df6401b0d17631c6f57e2df9d7",
-      "sourceFingerprint": "eaf767c85a09520fc28d8d7538b2a92846d860187bae2c2e4b73d5407391dd33",
-      "context": "镜像 sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d，PG 16.16；读取原工作流参数，使用原镜像 entrypoint 和非超级用户，Docker 存储不足时以临时 rootfs 的非特权路径映射执行；真实 cleanupResources，非托管 Full。",
-      "startedAt": "2026-12-03T18:49:50Z",
-      "endedAt": "2026-12-03T18:52:54Z",
-      "logSha256": "8651daf5acf716a877be7f5d51811ba6eadb9be3f651cd2d2675dcb89767043b",
-      "log": "/tmp/dx-full-pg-lock-ci.fO7up7NV/pg-proof.log"
-    },
-    {
-      "id": "full-actions-shape",
-      "command": "node scripts/ci/verify-actions-policy.mjs; compare parsed workflow with release and bash -n the original launch step",
-      "kind": "command",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "75329ccf8bb688df6401b0d17631c6f57e2df9d7",
-      "sourceFingerprint": "eaf767c85a09520fc28d8d7538b2a92846d860187bae2c2e4b73d5407391dd33",
-      "context": "准确 release 到工作树比对，除临时 PG 启动参数外整份工作流 YAML 等同；原 Actions 规则校验。",
-      "startedAt": "2026-12-03T18:50:15Z",
-      "endedAt": "2026-12-03T18:50:15Z",
-      "logSha256": "6e4705b5ced0407037472ae614951b37a079cc3e5a10bd7d15d36525037407fb",
-      "log": "/tmp/dx-full-pg-lock-ci.fO7up7NV/policy.log"
-    },
-    {
-      "id": "full-protocol-tests",
-      "command": "node --test --test-reporter=tap scripts/ci/verify-actions-policy.test.mjs scripts/ci/full-gate-lanes.test.mjs scripts/ci/test-execution-contract.test.mjs",
+      "id": "hosted-selected",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "3150d23ce24b502b87af100002d680129ba74ac7",
-      "sourceFingerprint": "eaf767c85a09520fc28d8d7538b2a92846d860187bae2c2e4b73d5407391dd33",
-      "context": "本地 Node 真实门禁协议用例，无线上数据库或 CI 写入。",
-      "startedAt": "2026-12-03T18:55:08Z",
-      "endedAt": "2026-12-03T18:55:11Z",
-      "logSha256": "1adf3d5044915dd3c0116030c1789da8a969b4296e14fc3c4f6fa0ce89eb76ad",
-      "passed": 73,
+      "passed": 7,
+      "failed": 0,
+      "skipped": 47,
+      "testedHead": "39c6b7ca6decfdc618110e56fc0a3c7d4e47ddb4",
+      "sourceFingerprint": "0a5452c8a730c7dfb4322ad3bb8e06df7bccd7faabc4fbd72011eda4e8b8daa6",
+      "cwd": "/tmp/dx-1173-aligned.yvOJfVUZ/repo",
+      "command": "bash run-exact.sh (repository runSelectedCases using the seven cases pinned to the real hosted selector and resolved Review)",
+      "context": "新 release 固定筛法及祖先 Review 实际筛出原七案例，Node 22.22.2、真实 Chromium 151、隔离低权 PostgreSQL 16.14，本地 128 锁配额；完成 PDF 原附件代理再退出。",
+      "startedAt": "2026-12-03T19:18:43.401Z",
+      "endedAt": "2026-12-03T19:21:50.700Z",
+      "log": "/tmp/dx-1173-aligned.yvOJfVUZ/selected.json",
+      "logSha256": "f8596abe1d54114b1479148dd2faa01679a79316fd24e6324fe23195f2e36b11",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "f8596abe1d54114b1479148dd2faa01679a79316fd24e6324fe23195f2e36b11"
+        }
+      ]
+    },
+    {
+      "id": "number-suite",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 6,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx-full-pg-lock-ci.fO7up7NV/protocol-tap.log"
+      "testedHead": "39c6b7ca6decfdc618110e56fc0a3c7d4e47ddb4",
+      "sourceFingerprint": "0a5452c8a730c7dfb4322ad3bb8e06df7bccd7faabc4fbd72011eda4e8b8daa6",
+      "cwd": "/tmp/dx-1173-aligned.yvOJfVUZ/repo",
+      "command": "bash run-exact.sh (original digital-order-number-postgres.test.ts, business-chain config and one Vitest worker)",
+      "context": "同一候选实际发号整文件，原角色、日期、并发、重试及原审批断言不变；两库确认无遗留 test schema。",
+      "startedAt": "2026-12-03T19:21:52.626Z",
+      "endedAt": "2026-12-03T19:22:05.038Z",
+      "log": "/tmp/dx-1173-aligned.yvOJfVUZ/number-suite.json",
+      "logSha256": "d5de9d7d11b272b6b6c424f7129e6ca9380e558d5ef7ac82c17dc7d230446c8c",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "d5de9d7d11b272b6b6c424f7129e6ca9380e558d5ef7ac82c17dc7d230446c8c"
+        }
+      ]
+    }
+  ],
+  "authorizationScope": [
+    {
+      "path": "apps/api/migrations/0328_development_first_publish_numbering.sql",
+      "action": "added",
+      "kind": "migration",
+      "symbols": [
+        "guard_digital_source_number_binding",
+        "require_deferred_number_first_publication"
+      ],
+      "behavior": "仅新编号草稿的首次原生发布，按受锁草稿和原 claims/registry 绑定客户及订单ID，约束不允许单独提交绑定。"
+    },
+    {
+      "path": "apps/api/src/platform/migration-manifest.json",
+      "action": "modified",
+      "kind": "migration",
+      "symbols": [
+        "0328_development_first_publish_numbering"
+      ],
+      "behavior": "只登记新迁移的实际 SHA256，不修改既有迁移。"
+    },
+    {
+      "path": "apps/api/src/production-platform/identity-service.ts",
+      "action": "modified",
+      "kind": "core-write",
+      "symbols": [
+        "reserveNumberedDraft",
+        "bindDraftNumber",
+        "createOrder"
+      ],
+      "behavior": "新草稿原预留创建只保留来源、拒绝提前发号，母单正式确认沿旧命令并核本轮 PO 有效日期。"
+    },
+    {
+      "path": "apps/api/src/production-platform/development-service.ts",
+      "action": "modified",
+      "kind": "core-write",
+      "symbols": [
+        "save",
+        "publishPreorder",
+        "async publish("
+      ],
+      "behavior": "原版本锁内改品牌并取B默认跟单；未发布预下单和开发发布实际写入阶段才一次发号；验证幅宽和正式日期。"
+    },
+    {
+      "path": "apps/api/src/production-platform/development-first-publish-number.ts",
+      "action": "added",
+      "kind": "core-write",
+      "symbols": [
+        "bindFirstDevelopmentNumber"
+      ],
+      "behavior": "由已受生命周期和来源锁的原发布事务调用，按当前草稿客户、产品、年、系列及原设计师绑定。"
+    },
+    {
+      "path": "apps/api/src/production-platform/order-number-repository.ts",
+      "action": "modified",
+      "kind": "core-write",
+      "symbols": [
+        "async bind"
+      ],
+      "behavior": "使用原流水与唯一占用，只为新策略原发布允许空号转绑定，并对齐客户代码。"
+    },
+    {
+      "path": "apps/api/src/production-platform/order-time-request-service.ts",
+      "action": "modified",
+      "kind": "core-write",
+      "symbols": [
+        "apply("
+      ],
+      "behavior": "审批执行前拒绝新策略草稿上过期版本的原申请；保留原审批记录和原锁。"
     }
   ]
 }

@@ -171,7 +171,6 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
     <h2>{sheet?.document?.workbenchSheet?.styleName?.trim()||'款式（品名）未登记'} <OrderRushBadge value={sheet?sheet.orderRush:item?.orderRush}/></h2>
     <p>款号 {journey?.designStyleNo??sheet?.designStyleNo??'待核对'}{sheet?.temporaryStyleNo?` · 代用款号 ${sheet.temporaryStyleNo}`:''}</p>
     <dl><div><dt>订单ID</dt><dd>{sheet?.numberedIdentity?.orderNumber??journey?.identity?.businessNumber??'—'}</dd></div>
-     <div><dt>客户</dt><dd>{journey?.customer??sheet?.customerCode??'—'}</dd></div>
      <div><dt>设计师</dt><dd>{journey?.designer??sheet?.designerName??'—'}</dd></div>
      <div><dt>跟单</dt><dd>{journey?.merchandisers.map(person=>person.name??'姓名未登记').join('、')||'—'}</dd></div>
      <div><dt>下单日期</dt><dd>{orderDate?beijingCalendarDate(new Date(orderDate)):'—'}</dd></div>
@@ -181,7 +180,7 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
      <div><dt>服装模板</dt><dd>{sheet?.document?.template??'—'}</dd></div>
      <div><dt>销售年份</dt><dd>{sheet?.numberedSales?.year??'—'}</dd></div>
      <div><dt>销售系列</dt><dd>{sheet?.numberedSales?.series??'—'}</dd></div>
-     <div><dt>品牌</dt><dd>{basicFields?.brand||'—'}</dd></div>
+     <div><dt>品牌</dt><dd>{basicFields?.brand||journey?.customer||sheet?.customerCode||'—'}</dd></div>
      <div><dt>参考款 / 版型说明</dt><dd>{basicFields?.referenceNote||'—'}</dd></div>
      <div><dt>开发资料</dt><dd>{sheet?`第 ${sheet.roundNumber??1} 轮 · v${sheet.version}`:'—'}</dd></div>
      <div><dt>采用资料</dt><dd>{journey?.adoptedRound?`开发第 ${journey.adoptedRound} 轮`:'—'}{journey?.instructionVersion?` · 制单 v${journey.instructionVersion}`:''}</dd></div>

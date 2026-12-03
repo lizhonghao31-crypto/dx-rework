@@ -233,7 +233,7 @@ export class OrderNumberRepository {
   }
 
   /** The caller holds the original source lock and its creation transaction. */
-  async bind(sourceId: string, input: NumberContext) {
+  async bind(sourceId: string, input: NumberContext, firstPublication=false) {
     await this.lockSettings();
     const resolved = await this.prefix(input);
     if ('missing' in resolved) return null;
@@ -250,7 +250,9 @@ export class OrderNumberRepository {
       if (!claim.rowCount) continue;
       await this.db.query(`INSERT INTO digital_design_code_registry(code_key,source_id,code,created_by,workbench_generated_number)
         VALUES($1,$2,$3,$4,true)`, [key, sourceId, code, input.designerId]);
-      const bound = await this.db.query('UPDATE digital_production_sources SET design_style_no=$2 WHERE source_id=$1 AND design_style_no IS NULL', [sourceId, code]);
+      const bound = firstPublication
+        ?await this.db.query('UPDATE digital_production_sources SET design_style_no=$2,customer_code=$3 WHERE source_id=$1 AND design_style_no IS NULL AND workbench_numbering_deferred', [sourceId, code, input.customerCode])
+        :await this.db.query('UPDATE digital_production_sources SET design_style_no=$2 WHERE source_id=$1 AND design_style_no IS NULL', [sourceId, code]);
       if (!bound.rowCount) orderNumberConflict('开发档案已经发号，请重新读取原档案');
       return code;
     }
