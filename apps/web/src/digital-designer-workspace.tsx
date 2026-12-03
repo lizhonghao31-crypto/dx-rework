@@ -556,6 +556,12 @@ function DigitalDesignerWorkspaceContent() {
        onClick={()=>update({view:'all',businessView:filter.businessView===view.key?undefined:view.key})}/>)}</div>
       <div className="development-table-scroll development-list-viewport" role="region" aria-label="开发工作区列表，可横向查看全部列" tabIndex={0}>
         <BusinessTable className="development-directory-table">
+          <colgroup>
+            <col className="development-directory-sequence"/><col className="development-directory-identity"/>
+            <col/><col className="development-directory-customer"/><col className="development-directory-designer"/>
+            <col className="development-directory-order-type"/><col className="development-directory-round"/>
+            <col/><col className="development-directory-shipped"/><col className="development-directory-due"/><col className="development-directory-created"/>
+          </colgroup>
           <thead><tr>
             <th scope="col">序号</th><th scope="col">款图 / 订单ID</th><th scope="col">款式（品名）</th><th scope="col">客户</th><th scope="col">设计师</th>
             <th scope="col">订单类型</th><th scope="col">当前轮次</th><th scope="col">当前待办理 / 状态</th><th scope="col">样衣寄出</th><th scope="col">要求完成</th><th scope="col">创建日期</th>
