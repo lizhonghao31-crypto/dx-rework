@@ -336,7 +336,7 @@ jobs:
             -e POSTGRES_USER=postgres \
             -e POSTGRES_PASSWORD=postgres_ci \
             -e POSTGRES_DB=postgres \
-            -p 127.0.0.1:5432:5432 "$PG_FROZEN_IMAGE"
+            -p 127.0.0.1:5432:5432 "$PG_FROZEN_IMAGE" -c max_locks_per_transaction=128
           ready_streak=0
           for _ in $(seq 1 60); do
             if docker exec dx-rework-full-gate-postgres pg_isready -U postgres -d postgres >/dev/null 2>&1; then
