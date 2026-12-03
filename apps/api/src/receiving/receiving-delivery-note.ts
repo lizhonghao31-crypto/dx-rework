@@ -35,6 +35,7 @@ export const loadDeliveryNotes = async (
              batch.delivery_note_quantity::text AS batch_quantity,
              ${deliveryNoteBasisSql("receipt", "event")} AS basis,
              event.after_state->>'deliveryNoteReceiptId' AS reuse_id,
+             receipt.receiving_source AS original_source,
              COALESCE(correction.receiving_source,receipt.receiving_source) AS source,
              row_number() OVER (PARTITION BY receipt.receiving_batch_id ORDER BY receipt.received_at,receipt.receipt_id) AS position,
              receipt.received_at
@@ -48,7 +49,8 @@ export const loadDeliveryNotes = async (
       ) correction ON true
       WHERE receipt.receiving_batch_id=ANY($1::uuid[]) AND batch.deleted_at IS NULL
     )
-    SELECT * FROM receipts WHERE reuse_id IS NULL AND (position=1 OR source='other_factory')
+    SELECT * FROM receipts WHERE reuse_id IS NULL AND
+      (position=1 OR original_source IN ('initial','backfill') OR source='other_factory' OR basis IS NOT NULL)
     ORDER BY received_at,receipt_id`,
     [batchIds],
   );
@@ -71,6 +73,7 @@ type ComparisonFact = Readonly<{
   deliveryNoteBasis: DeliveryNoteBasis | null;
   actualQuantity: number;
   defectiveQuantity: number;
+  receiptDocumentQuantity: number;
 }>;
 
 export const compareDeliveryNotes = (
@@ -80,10 +83,14 @@ export const compareDeliveryNotes = (
   actualQuantity: number,
   goodQuantity: number,
 ) => {
-  const notes = new Map(history.flatMap((receipt) => receipt.deliveryNoteBasis === null
-    ? [] : [[receipt.receiptId, receipt.deliveryNoteBasis] as const]));
+  const declared = history.filter(receipt => receipt.deliveryNoteBasis !== null);
+  const notes = new Map(declared.map(receipt => [receipt.receiptId, receipt.deliveryNoteBasis!]));
   const bases = new Set(notes.values());
-  if (batchCount !== 1 || bases.size === 0 || bases.has("unknown")) return { basis: "unknown" as const, difference: null };
+  const unresolved = { basis: "unknown" as const, difference: null };
+  // A legacy consolidation can retain only one batch's document total.
+  // Compare several notes only when those exact notes explain that total.
+  if (batchCount !== 1 || bases.size === 0 || bases.has("unknown")
+    || (declared.length > 1 && declared.reduce((sum, receipt) => sum + receipt.receiptDocumentQuantity, 0) !== documentQuantity)) return unresolved;
   if (bases.size === 1) {
     const basis = bases.has("including_defects") ? "including_defects" : "excluding_defects";
     return { basis, difference: (basis === "including_defects" ? actualQuantity : goodQuantity) - documentQuantity };
@@ -96,12 +103,12 @@ export const compareDeliveryNotes = (
   let excluded = 0;
   for (const receipt of history) {
     const basis = notes.get(receipt.deliveryNoteReceiptId ?? receipt.receiptId);
-    if (!basis) return { basis: "unknown" as const, difference: null };
+    if (!basis) return unresolved;
     actual += receipt.actualQuantity;
     defective += receipt.defectiveQuantity;
     if (basis === "excluding_defects") excluded += receipt.defectiveQuantity;
   }
   return actual === actualQuantity && actual - defective === goodQuantity
     ? { basis: "mixed" as const, difference: actual - excluded - documentQuantity }
-    : { basis: "unknown" as const, difference: null };
+    : unresolved;
 };

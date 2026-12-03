@@ -1015,7 +1015,7 @@ export function OrderBoardPage() {
           <option value="other_factory">其他工厂收货</option>
         </select></label>
         <div className="order-board-dialog__quantity-grid">
-          <label>本次送货单数量<input type="number" min="1" max="10000000" step="1" inputMode="numeric" value={receiptDocumentQuantity} disabled={mutationBusy} onChange={(event) => setReceiptDocumentQuantity(event.target.value)} /></label>
+          <label>本次送货单数量<input type="number" min="1" max="10000000" step="1" inputMode="numeric" value={receiptDocumentQuantity} disabled={mutationBusy || Boolean(correctingReceipt.deliveryNoteReceiptId)} onChange={(event) => setReceiptDocumentQuantity(event.target.value)} /></label>
           <label className="order-board-receipt-actual">本次实收正品数量<input type="number" min="0" max="10000000" step="1" inputMode="numeric" value={receiptGoodQuantity} disabled={mutationBusy} onChange={(event) => setReceiptGoodQuantity(event.target.value)} /></label>
           <label>本次次品数量<input type="number" min="0" max="10000000" step="1" inputMode="numeric" value={receiptDefectiveQuantity} disabled={mutationBusy} onChange={(event) => setReceiptDefectiveQuantity(event.target.value)} /></label>
         </div>

@@ -2249,6 +2249,9 @@ export class ReceivingService {
           defectiveQuantity: Number(batch.defective_quantity), differenceQuantity: actualQuantity - documentQuantity, version: batch.version };
       }
       const source = normalizeRepeatedReceivingSource(normalized.source);
+      if (fact.reused_document && normalized.documentQuantity !== beforeReceipt.documentQuantity) {
+        fail("该次收货沿用原送货单，请在原送货单记录修改数量");
+      }
       const rawTotals = await client.query<{
         document_quantity: string;
         actual_quantity: string;
@@ -2888,7 +2891,8 @@ export class ReceivingService {
                     'receivingSource',history.receiving_source,
                     'deliveryNoteReceiptId',history.delivery_note_receipt_id,
                     'deliveryNoteBasis',CASE WHEN history.delivery_note_receipt_id IS NULL
-                      AND (history.batch_sequence=1 OR history.receiving_source='other_factory')
+                      AND (history.batch_sequence=1 OR history.original_receiving_source IN ('initial','backfill')
+                        OR history.receiving_source='other_factory' OR history.delivery_note_basis IS NOT NULL)
                       THEN COALESCE(history.delivery_note_basis,'unknown') END,
                     'registeredBasis',history.delivery_note_basis IS NOT NULL OR history.delivery_note_receipt_id IS NOT NULL,
                     'actualQuantity',history.actual_quantity,
@@ -2904,6 +2908,7 @@ export class ReceivingService {
            SELECT receipt.receipt_id,receipt.receiving_batch_id,
                   history_batch.version AS batch_version,
                   COALESCE(correction.document_quantity,receipt.document_quantity)::bigint AS document_quantity,
+                  receipt.receiving_source AS original_receiving_source,
                   COALESCE(correction.receiving_source,receipt.receiving_source) AS receiving_source,
                   receipt_event.after_state->>'deliveryNoteReceiptId' AS delivery_note_receipt_id,
                   ${deliveryNoteBasisSql("receipt", "receipt_event", "$3::text<>'' OR revision.created_at<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai')")} AS delivery_note_basis,

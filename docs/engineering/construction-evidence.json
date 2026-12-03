@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "982f304e8d162410a9ef3ffeee5eb49325cb2666",
-  "sourceFingerprint": "da3f1b475391fb35c01958cfac5f903122318cb2f78a3cf6e38e89545888a27b",
+  "sourceFingerprint": "470a553b08c48ddc53d367c378e1b967cadc303634f906af2dd2e60dd30dfcfa",
   "rules": [
     {
       "rule": "成衣首收、续收、补录和两类原更正表单分录正品和次品，实收到库事实为两数之和。",
@@ -98,13 +98,13 @@
       "command": "/tmp/receiving-evidence/static.sh",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "982f304e8d162410a9ef3ffeee5eb49325cb2666",
-      "sourceFingerprint": "da3f1b475391fb35c01958cfac5f903122318cb2f78a3cf6e38e89545888a27b",
+      "testedHead": "691acd7e7f4e35efe21914abbe20b644ebb18d79",
+      "sourceFingerprint": "470a553b08c48ddc53d367c378e1b967cadc303634f906af2dd2e60dd30dfcfa",
       "context": "Node 22 与 npm 10，隔离工作树，仓库入口 preflight、lint、build、typecheck 和 secret scan。候选源码指纹单独固定。",
-      "startedAt": "2026-12-03T08:40:27Z",
-      "endedAt": "2026-12-03T08:41:14Z",
+      "startedAt": "2026-12-03T08:45:32Z",
+      "endedAt": "2026-12-03T08:46:19Z",
       "log": "/tmp/receiving-evidence/static.log",
-      "logSha256": "ef97894fdf1a2d8da91a8012267122d5ae89cab87eb7a40ca61731f5cda782b7"
+      "logSha256": "98e6f579f6652b08031323dd024e3614fc70150ecebac31d8c320d8fe1d9f02d"
     },
     {
       "id": "unit",
@@ -112,20 +112,20 @@
       "command": "node node_modules/vitest/vitest.mjs run tests/unit/receiving-analysis.test.ts tests/unit/receiving-board-operations-contract.test.ts tests/unit/receiving-board-pagination.test.ts tests/unit/receiving-defective-quantity.test.ts tests/unit/receiving-dialog.test.ts tests/unit/receiving-image-upload.test.ts tests/unit/receiving-pr01-contract.test.ts tests/unit/receiving-quantity-ceiling.test.ts tests/unit/order-board-cutting-facts.test.ts tests/unit/order-board-global-style-search.test.ts tests/unit/order-board-good-quantity.test.ts tests/unit/order-board-receiving-attachments.test.ts tests/unit/order-board-root-actions-layout.test.ts tests/unit/v1-prelaunch-receiving-batch-propagation.test.ts tests/unit/v1-prelaunch-receiving-rework-contract.test.ts tests/unit/factory-payables-receiving-read.test.ts --reporter=default --reporter=json --outputFile=/tmp/receiving-evidence/unit.json",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "982f304e8d162410a9ef3ffeee5eb49325cb2666",
-      "sourceFingerprint": "da3f1b475391fb35c01958cfac5f903122318cb2f78a3cf6e38e89545888a27b",
+      "testedHead": "691acd7e7f4e35efe21914abbe20b644ebb18d79",
+      "sourceFingerprint": "470a553b08c48ddc53d367c378e1b967cadc303634f906af2dd2e60dd30dfcfa",
       "context": "Node 22，Vitest 4.1.10，默认单 worker，测试原入口、数量、版式、权限渲染及分析读法。",
-      "startedAt": "2026-12-03T08:40:27Z",
-      "endedAt": "2026-12-03T08:40:35Z",
+      "startedAt": "2026-12-03T08:45:32Z",
+      "endedAt": "2026-12-03T08:45:41Z",
       "log": "/tmp/receiving-evidence/unit.log",
-      "logSha256": "badb50f9b492bfcdd4d1a46a918d966ca88fe604dfc8d40c5a7cc094105650c4",
+      "logSha256": "160e6bb0a5aad5e86609fd561dfb93edd7d454c1c07ebe5207d660d0fced433a",
       "passed": 55,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "55839aae3240165150a6ea641a77ef88f1723e652bdd448dc94b098f60b9eae5"
+          "sha256": "b52317794b21207bf94d38090783ea6da371d43fce533dc965285f4939444ac3"
         }
       ]
     },
@@ -135,20 +135,20 @@
       "command": "node node_modules/vitest/vitest.mjs run --config vitest.business-chain.config.ts tests/integration/receiving-postgres.test.ts --reporter=default --reporter=json --outputFile=/tmp/receiving-evidence/pg.json",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "982f304e8d162410a9ef3ffeee5eb49325cb2666",
-      "sourceFingerprint": "da3f1b475391fb35c01958cfac5f903122318cb2f78a3cf6e38e89545888a27b",
+      "testedHead": "691acd7e7f4e35efe21914abbe20b644ebb18d79",
+      "sourceFingerprint": "470a553b08c48ddc53d367c378e1b967cadc303634f906af2dd2e60dd30dfcfa",
       "context": "Node 22，PostgreSQL 16.14 loopback，dx_rework_ci 隔离标记与低权限 dx_rework_test，canonical business-chain config 两 worker 上限，单套件。资源按拥有者规则释放。",
-      "startedAt": "2026-12-03T08:40:27Z",
-      "endedAt": "2026-12-03T08:40:34Z",
+      "startedAt": "2026-12-03T08:45:32Z",
+      "endedAt": "2026-12-03T08:45:38Z",
       "log": "/tmp/receiving-evidence/pg.log",
-      "logSha256": "51577e3a920dc85472af36263e63419d41721e23724bc57132eb3b37792910ad",
-      "passed": 37,
+      "logSha256": "ab5ecc0b8276e1d00e485532f2bf508a821965bd53faf8666567548fc6d6b4d4",
+      "passed": 38,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "0557f3bb4533b2eaff4b4dbb4afd4e03d72e19ff4d5a27ea09130ab2b1e3064b"
+          "sha256": "3fe0b3683dd96cde85d50e23f3ad1a05eb240ca470f3ebc6ab5b25f1454ee316"
         }
       ]
     },
@@ -158,13 +158,13 @@
       "command": "python3 /tmp/receiving-browser.py",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "982f304e8d162410a9ef3ffeee5eb49325cb2666",
-      "sourceFingerprint": "da3f1b475391fb35c01958cfac5f903122318cb2f78a3cf6e38e89545888a27b",
+      "testedHead": "691acd7e7f4e35efe21914abbe20b644ebb18d79",
+      "sourceFingerprint": "470a553b08c48ddc53d367c378e1b967cadc303634f906af2dd2e60dd30dfcfa",
       "context": "真实 Chromium 及 PostgreSQL 16.14。完整 main 迁移清单的本地隔离 schema，仓管首收、续收、补录，Root 原修改。外部身份和对象存储使用本地替身，业务页面、权限、API、数据库均实际执行。",
-      "startedAt": "2026-12-03T08:40:27Z",
-      "endedAt": "2026-12-03T08:40:43Z",
+      "startedAt": "2026-12-03T08:45:32Z",
+      "endedAt": "2026-12-03T08:45:45Z",
       "log": "/tmp/receiving-evidence/browser.log",
-      "logSha256": "16c1b6ce8d4dbc5768cf3c938bd99605dd047b13e073f3355a43ad1c95385bce"
+      "logSha256": "2058094853da95c298df5bff92e40fa27104e4449bccda099a281d69838a168f"
     }
   ]
 }

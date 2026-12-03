@@ -549,8 +549,11 @@ runWithPostgres("receiving fact PostgreSQL contracts", () => {
     const key = randomUUID();
     await expect(service.createRepeated(receiver(), { ...second, deliveryNoteReceiptId: randomUUID() }, randomUUID()))
       .rejects.toMatchObject({ code: "CONFLICT" });
-    await service.createRepeated(receiver(), second, key);
+    const secondReceipt = await service.createRepeated(receiver(), second, key);
     expect((await service.createRepeated(receiver(), second, key)).reused).toBe(true);
+    await expect(service.correctReceipt(rootCorrector(), secondReceipt.value.receiptId, {
+      expectedVersion: 1, source: "other_factory", documentQuantity: 758, actualQuantity: 357, defectiveQuantity: 0,
+    })).rejects.toThrow("在原送货单记录修改数量");
     expect(await row()).toMatchObject({
       documentQuantity: 757, cumulativeActualQuantity: 757, receiptCount: 2,
       deliveryNoteComparison: { basis: "including_defects", difference: 0 },
@@ -578,6 +581,22 @@ runWithPostgres("receiving fact PostgreSQL contracts", () => {
     });
     expect((await service.listRepeatOptionsWithDeliveryNotes("0773"))[0]?.deliveryNotes)
       .toEqual([{ receiptId: first.receiptId, documentQuantity: 757, basis: "unknown" }]);
+  });
+
+  it("keeps note comparison pending when a legacy merge cannot reconcile both declared sheets", async () => {
+    const styleNo = "BASIS-MERGE-TARGET";
+    const initial = { documentQuantity: 757, actualQuantity: 757, deliveryNoteBasis: "including_defects" } as const;
+    await service.create(receiver(), { ...initial, styleNo, attachmentIds: [await readyImage()] }, randomUUID());
+    const { value: source } = await service.create(receiver(), {
+      styleNo: "BASIS-MERGE-SOURCE", documentQuantity: 200, actualQuantity: 200, deliveryNoteBasis: "including_defects",
+      attachmentIds: [await readyImage()],
+    }, randomUUID());
+    await service.correctBatch(rootCorrector(), source.receivingBatchId, {
+      expectedVersion: 1, styleNo, documentQuantity: 200, actualQuantity: 200,
+    });
+    const row = (await service.board(businessDate(), styleNo)).rows[0]!;
+    expect(row).toMatchObject({ cumulativeActualQuantity: 957, deliveryNoteComparison: { basis: "unknown", difference: null } });
+    expect(row.receivingHistory.filter(item => item.deliveryNoteBasis !== null)).toHaveLength(2);
   });
 
   it("lets Root correct one historical receipt without rewriting receipt facts", async () => {
@@ -1356,7 +1375,7 @@ runWithPostgres("receiving fact PostgreSQL contracts", () => {
     );
     expect(firstLink.rows[0]?.source_receiving_batch_id).toBe(receipt.value.receivingBatchId);
 
-    let board = await service.board(businessDate());
+    let board = await service.board(businessDate(), "STYLE-REWORK-LINK-01");
     expect(board.rows.find((item) => item.receivingBatchId === receipt.value.receivingBatchId)).toMatchObject({
       reworkOrderId: firstDraftId,
       reworkStatus: "draft",
