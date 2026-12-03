@@ -34,6 +34,50 @@ function fileRef(cwd,value,base,allowDeleted=false){
  if(symbol&&!content.includes(symbol))throw Error('EVIDENCE_SYMBOL_MISSING: '+value);
  return p;
 }
+const scopeActions=new Set(['added','modified','deleted']);
+const scopeKinds=new Set(['migration','core-write','out-of-scope','read-only']);
+const validScopePath=p=>typeof p==='string'&&p.length<=500&&!p.startsWith('/')&&!p.includes('\\')&&!p.includes('#')&&[...p].every(c=>c.codePointAt(0)>=32)&&p.split('/').every(part=>part&&part!=='.'&&part!=='..');
+const migrationPath=p=>/^apps\/api\/migrations\//.test(p)||p==='apps/api/src/platform/migration-manifest.json';
+
+/** Path hints only: runtime Review and the coordinator decide actual write semantics. */
+export function authorizationHint(path){
+ if(migrationPath(path))return 'migration';
+ if(/^apps\/web\/src\/(?:receiving-board-(?:edit-session|request)|[^/]*(?:inventory|stock|payroll|payable|approval|permission)-(?:write|commands?|mutation|edit))\.tsx?$/.test(path))
+  return 'core-write-candidate';
+ if(!/^apps\/api\/src\//.test(path))return null;
+ const domains=classifyFullGatePaths([path]).domains;
+ return domains.some(d=>['access','wages','receiving','suppliers','sourcing-owner-readiness','sourcing-po-style-writer'].includes(d))
+  || /(?:inventory|stock|quantity|amount|payable|payroll|settlement|approval|authorization|permission|status-transition|state-transition|task-completion)/i.test(path)
+  ? 'core-write-candidate':null;
+}
+export function validateAuthorizationScope(record,changes){
+ const items=record.authorizationScope;
+ if(items!==undefined&&(!Array.isArray(items)||!items.length||items.length>300))throw Error('AUTHORIZATION_SCOPE_INVALID');
+ const actual=new Map(changes?.map(c=>[c.path,c.action]));
+ const declared=new Map();
+ const writes=new Set((record.rules??[]).flatMap(r=>Array.isArray(r.writes)?r.writes:[]));
+ for(const item of items??[]){
+  const {path,action,kind,symbols,behavior}=item??{};
+  if(!validScopePath(path)||!scopeActions.has(action)||!scopeKinds.has(kind)||declared.has(path))throw Error('AUTHORIZATION_SCOPE_ITEM_INVALID: '+String(path));
+  if(changes&&actual.get(path)!==action)throw Error('AUTHORIZATION_SCOPE_DIFF_DRIFT: '+path+' '+action);
+  if((migrationPath(path)!==(kind==='migration'))||kind==='read-only'&&authorizationHint(path)!=='core-write-candidate')throw Error('AUTHORIZATION_SCOPE_KIND_MISMATCH: '+path);
+  if(!Array.isArray(symbols)||symbols.length>32||new Set(symbols).size!==symbols.length
+    ||symbols.some(s=>typeof s!=='string'||!s.trim()||s.length>150||s.includes('#'))
+    ||kind==='core-write'&&!symbols.length)throw Error('AUTHORIZATION_SCOPE_WRITE_SYMBOL_REQUIRED: '+path);
+  requireText(behavior,'authorization behavior '+path);
+  if(symbols.length?symbols.some(s=>!writes.has(path+'#'+s)):![...writes].some(s=>typeof s==='string'&&s.split('#')[0]===path))throw Error('AUTHORIZATION_SCOPE_NOT_LINKED_TO_IMPACT: '+path);
+  declared.set(path,item);
+ }
+ const missing=(changes??[]).filter(c=>authorizationHint(c.path)&&!declared.has(c.path));
+ if(missing.length)throw Error('AUTHORIZATION_SCOPE_MISSING: '+missing.map(c=>c.action+' '+c.path+' ('+authorizationHint(c.path)+')').join(', '));
+ return [...declared.values()].sort((a,b)=>a.path.localeCompare(b.path));
+}
+
+export function assertFrozenConstructionCoverage(record,changes){
+ const writes=new Set(record.rules.flatMap(r=>Array.isArray(r.writes)?r.writes.filter(x=>typeof x==='string').map(x=>x.split('#')[0]):[]));
+ const missing=changes.filter(c=>sourcePath(c.path)&&!writes.has(c.path));
+ if(missing.length)throw Error('EVIDENCE_FROZEN_DIFF_UNCOVERED: '+missing.map(c=>c.action+' '+c.path).join(', '));
+}
 export function validateEvidence(record,{cwd='.',base,head=git(cwd,'rev-parse','HEAD')}={}){
  if(!/^[0-9a-f]{40}$/.test(base??'')||record.version!==1||record.base!==base)throw Error('EVIDENCE_BASE_MISMATCH');
  if(record.sourceFingerprint!==sourceFingerprint(cwd))throw Error('EVIDENCE_SOURCE_CHANGED');
@@ -80,6 +124,14 @@ export function validateEvidence(record,{cwd='.',base,head=git(cwd,'rev-parse','
   for(const ref of r.writes){const p=ref.split('#')[0];if(!r.checks.some(id=>{const c=checks.get(id);return c.status==='passed'&&(!c.inputPaths||c.inputPaths.some(scope=>p===scope||p.startsWith(scope+'/')));}))throw Error('EVIDENCE_WRITE_WITHOUT_CURRENT_CHECK_SCOPE: '+p);}
  }
 
+ // Validate the optional index here. The operator validates its completeness
+ // against the complete immutable remote trees before request and merge.
+ if(record.authorizationScope!==undefined){
+  const delta=git(cwd,'diff','--no-renames','--name-status',base).split('\n').filter(Boolean).map(row=>{
+   const [status,path]=row.split('\t');return {path,action:({A:'added',M:'modified',D:'deleted',T:'modified'})[status]};
+  });
+  validateAuthorizationScope(record,delta);
+ }
  const missing=changed.filter(p=>!covered.has(p));if(missing.length)throw Error('EVIDENCE_CHANGED_FILE_UNCOVERED: '+missing.join(','));
  return {rules:record.rules.length,checks:checks.size,risk,sourceFingerprint:record.sourceFingerprint,base,head,boundary:'Structural and source checks, not proof that every semantic consumer was discovered.'};
 }

@@ -7,20 +7,24 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {GitHub,GitHubError,decodeGitHubResponse,requestFinal as guardedRequestFinal,verifyMerge,reviewStep} from './pr-gate-controller.mjs';
 import {closeoutFixture,disposeCloseoutFixtures,closeoutSha} from './final-closeout.fixture.mjs';
+import {authorizationDiffSha} from './final-closeout.mjs';
 after(disposeCloseoutFixtures);
 const closeouts=new WeakMap();
 const requestFinal=(api,number,head,options={})=>guardedRequestFinal(api,number,head,{closeoutPath:closeouts.get(api)?.path,...options});
 import {REPOSITORY,REVIEW_BOT,FINAL_CHECK,LIGHT_CHECK,finalRef,RECEIPT_PREFIX} from './pr-gate-protocol.mjs';
 const head='a'.repeat(40),base='b'.repeat(40),baseRef='release/digital-production-v1',prefix=`/repos/${REPOSITORY}`;
 const plan={repository:REPOSITORY,pr:901,head,base,baseRef,kind:'full',phase:'final'};
+const entry=(path,digit)=>({path,type:'blob',mode:'100644',sha:digit.repeat(40)});
+const treeBase='1'.repeat(40),treeHead='2'.repeat(40);
+
 const summary=(status='completed',commit_sha=head)=>({id:12,user:{login:REVIEW_BOT},updated_at:'2026-10-27T17:00:00Z',body:`<!-- codex-review-state:v1 ${JSON.stringify({code_review:{status,commit_sha}})} -->`});
 const request={id:10,body:'@codex review',created_at:'2026-10-27T16:00:00Z'};
 function fixture(){
- const state={pr:{state:'open',title:'[FULL] bounded change',head:{sha:head},base:{sha:base,ref:baseRef,repo:{full_name:REPOSITORY}}},comments:[request,summary()],threads:[],inlineComments:[],ref:null,writes:[],reads:[],runs:{light:[run(101,'light')],final:[]},jobs:{},logs:{},closeout:closeoutFixture(plan)};
+ const state={pr:{state:'open',title:'[FULL] bounded change',head:{sha:head},base:{sha:base,ref:baseRef,repo:{full_name:REPOSITORY}}},comments:[request,summary()],threads:[],inlineComments:[],ref:null,writes:[],reads:[],runs:{light:[run(101,'light')],final:[]},jobs:{},logs:{},closeout:closeoutFixture(plan),baseFiles:[entry('docs/ordinary.md','3')],headFiles:[entry('docs/ordinary.md','4')]};
  function run(id,phase){return{id,run_attempt:1,head_sha:head,path:'.github/workflows/ci.yml',event:phase==='light'?'pull_request':'create',head_branch:finalRef(plan),status:'completed',conclusion:'success'};}
  function addProof(id,phase){const names=['title','checkout','head','policy',...(phase==='final'?['risk','install','audit','lint','types','build','tests','migration_lint','secrets']:[])];
   const receipt={version:1,...plan,phase,runId:id,attempt:1,jobStatus:'success',missing:[],checks:names.map(id=>({id,applicable:true,outcome:'success'}))};
-  state.jobs[id]=[{id:id+100,run_id:id,name:phase==='light'?LIGHT_CHECK:FINAL_CHECK,status:'completed',conclusion:'success'}];
+  state.jobs[id]=[{id:id+100,run_id:id,name:phase==='light'?LIGHT_CHECK:FINAL_CHECK,status:'completed',conclusion:'success',completed_at:'2026-10-27T18:30:00Z'}];
   state.logs[id+100]=RECEIPT_PREFIX+JSON.stringify(receipt);return receipt;
  }
  addProof(101,'light');
@@ -35,6 +39,10 @@ function fixture(){
   if(method==='GET')state.reads.push(path);else state.writes.push({path,method,body});
   if(path==='/graphql')return {data:{repository:{pullRequest:{reviewThreads:{nodes:state.threads,pageInfo:{hasNextPage:false}}}}}};
   if(path.includes('/contents/scripts/ci/affected-entry-map.json')||path.includes('/contents/scripts/ci/hosted-review-preflight.mjs'))throw new GitHubError(404,'Not Found');
+  if(path.endsWith('/git/commits/'+base))return {sha:base,tree:{sha:treeBase}};
+  if(path.endsWith('/git/commits/'+state.pr.head.sha))return {sha:state.pr.head.sha,tree:{sha:treeHead}};
+  if(path.includes('/git/trees/'+treeBase))return {sha:treeBase,truncated:false,tree:state.baseFiles};
+  if(path.includes('/git/trees/'+treeHead))return {sha:treeHead,truncated:false,tree:state.headFiles};
   if(path.includes('/contents/docs/engineering/construction-evidence.json'))return state.closeout.encoded();
   if(path.includes('/compare/'))return {status:'ahead',behind_by:0};
   if(path.includes('/logs'))return state.logs[Number(path.match(/jobs\/(\d+)/)[1])];
@@ -138,7 +146,7 @@ test('base observed changing during proof verification invalidates the result be
  api.request=async(path,options)=>{const result=await original(path,options);if(path.includes('/branches/')&&++reads===2)result.commit.sha='d'.repeat(40);return result;};
  await assert.rejects(()=>verifyMerge(api,901,head),/base|changed|stale/);
 });
-const noReview={required:false,reason:'Isolated low-risk documentation; no mandatory review domain',authorization:'AGENTS.md#8-codex-review / approved task scope'};
+const noReview={required:false,reason:'Isolated low-risk documentation; no mandatory review domain',authorization:'docs/governance/review-first-final-head-20261027.md#review与恢复 / approved task scope'};
 function quickFixture(){
  const f=fixture();f.addFinal();f.state.pr.title='[QUICK] isolated documentation';f.state.comments=[];
  const ref=finalRef({...plan,kind:'quick'});f.state.ref={ref:`refs/heads/${ref}`,object:{sha:head}};f.state.runs.final[0].head_branch=ref;
@@ -223,6 +231,10 @@ async function withPinnedImpact(f,{path='apps/web/src/digital-development-create
  const baseTree='1'.repeat(40),headTree='2'.repeat(40),file='scripts/ci/affected-entry-map.json';
  const map={path:file,type:'blob',mode:'100644',sha:'3'.repeat(40)};
  const touched={path,type:'blob',mode:'100644',sha:'4'.repeat(40)};
+ const closeout=f.state.closeout;
+ closeout.evidence.rules[0].writes=[path];
+ closeout.pack.constructionEvidenceSha256=closeoutSha(JSON.stringify(closeout.evidence));
+ closeout.save();
  f.api.request=async(apiPath,options)=>{
   if(apiPath.endsWith('/contents/'+file+'?ref='+base))return {type:'file',encoding:'base64',content:bytes.toString('base64')};
   if(apiPath.endsWith('/git/commits/'+base))return {sha:base,tree:{sha:baseTree}};
@@ -291,4 +303,145 @@ test('Full Review retry does not create a third round after either two requests 
   assert.deepEqual(await reviewStep(f.api,901,head,20,{apply:true,now:Date.parse(created)+900000}),{action:'review_round_limit',limit:2});
   assert.equal(f.state.writes.length,0);
  }
+});
+
+const migration='apps/api/migrations/9999_test_isolated_fixture.sql';
+const inventory='apps/api/src/receiving/receiving-service.ts';
+const evidenceFile='docs/engineering/construction-evidence.json';
+const launchTime='2026-10-27T18:00:00Z';
+const approvalTime='2026-10-27T16:00:00Z';
+const version=(digit)=>'blob:100644:'+digit.repeat(40);
+function scoped(f,{migrationChange=true,coreChange=true,comment=true}={}){
+ const {state,api}=f,c=state.closeout;
+ const scope=[];
+ const add=({path,action,kind,symbols,before,after})=>{
+  if(before)state.baseFiles.push(entry(path,before));
+  if(after)state.headFiles.push(entry(path,after));
+  scope.push({path,action,kind,symbols,behavior:'TEST checked migration and inventory semantics directly from the frozen diff.'});
+  return {path,action,before:before?version(before):null,after:after?version(after):null};
+ };
+ const diff=[{path:'docs/ordinary.md',action:'modified',before:version('3'),after:version('4')}];
+ if(migrationChange)diff.push(add({path:migration,action:'added',kind:'migration',symbols:[],after:'5'}));
+ if(coreChange)diff.push(add({path:inventory,action:'modified',kind:'core-write',symbols:['writeStock'],before:'5',after:'6'}));
+ state.baseFiles.push(entry(evidenceFile,'7'));state.headFiles.push(entry(evidenceFile,'8'));
+ diff.push({path:evidenceFile,action:'modified',before:version('7'),after:version('8')});
+ c.evidence.authorizationScope=scope;
+ c.evidence.rules[0].writes=scope.flatMap(i=>i.symbols.length?i.symbols.map(s=>i.path+'#'+s):[i.path]);
+ const approvalBody='TEST Eric approves only the named isolated migration and exact inventory fixture write on release.';
+ const oldRequest=api.request;
+ const original={id:51,html_url:'https://github.com/'+REPOSITORY+'/pull/901#issuecomment-51',
+  user:{login:'eric'},created_at:approvalTime,body:approvalBody};
+ api.request=async(path,options)=>path.endsWith('/issues/comments/51')?structuredClone(original):oldRequest(path,options);
+ const approval={approvedBy:comment?'eric':'Eric',approvedAt:approvalTime,targetBranch:baseRef,state:'active',scope:approvalBody,
+  source:comment?{kind:'github-comment',url:original.html_url,bodySha256:closeoutSha(approvalBody)}
+   :{kind:'chat',url:'https://chatgpt.com/c/6b1185f8-8dd4-83ee-bdb0-16420cdd172b?messageId=ed727edf-3ce8-59b7-b4f8-fcba0be8cc78'},
+  items:scope.map(({path,action,symbols})=>({path,action,symbols}))};
+ const save=()=>{
+  c.pack.constructionEvidenceSha256=closeoutSha(JSON.stringify(c.evidence));
+  if(c.pack.authorizationReview)c.pack.authorizationReview.evidenceSha256=c.pack.constructionEvidenceSha256;
+  c.save();
+ };
+ const launch={head,base,baseRef,reviewer:'TEST coordinator',checkedAt:launchTime,decision:'matches',diffSha256:authorizationDiffSha(diff),approvals:[approval]};
+ c.pack.authorizationReview=launch;save();
+ const recheck=()=>{c.pack.mergeAuthorizationReview={head,base,baseRef,reviewer:'TEST coordinator',checkedAt:'2026-10-27T19:00:00Z',
+  decision:'still-matches',launchSha256:closeoutSha(JSON.stringify(launch))};c.save();};
+ return {c,diff,original,launch,approval,save,recheck};
+}
+
+test('ordinary authorized Quick and governance Full do not require high-risk fields or a second approval',async()=>{
+ for(const kind of ['quick','full']){
+  const f=fixture(),c=f.state.closeout;
+  if(kind==='quick'){f.state.pr.title='[QUICK] original authorized wording';c.pack.kind='quick';c.save();}
+  else {
+   f.state.baseFiles.push(entry('scripts/ci/pr-gate-controller.mjs','5'));f.state.headFiles.push(entry('scripts/ci/pr-gate-controller.mjs','6'));
+   c.evidence.rules[0].writes=['scripts/ci/pr-gate-controller.mjs'];
+   c.pack.constructionEvidenceSha256=closeoutSha(JSON.stringify(c.evidence));c.save();
+  }
+  const preview=await requestFinal(f.api,901,head);
+  assert.match(preview.request.ref,new RegExp('/'+kind+'/'));
+  assert.equal(preview.closeout.authorizationReview,undefined);
+  assert.equal(f.state.writes.some(w=>w.path.endsWith('/git/refs')),false);
+ }
+});
+
+test('approved exact migration and write pass controller preview, apply and merge recheck using the original comment',async()=>{
+ const f=fixture(),s=scoped(f);
+ const preview=await requestFinal(f.api,901,head);
+ assert.deepEqual(preview.closeout.authorizationReview.paths,[migration,inventory]);
+ assert.deepEqual(preview.closeout.authorizationReview.provenance,['github-comment-checked']);
+ assert.equal(f.state.ref,null);
+ await requestFinal(f.api,901,head,{apply:true});f.addFinal();
+ await assert.rejects(()=>verifyMerge(f.api,901,head,{closeoutPath:s.c.path}),/merge recheck/);
+ s.recheck();
+ s.c.pack.mergeAuthorizationReview.checkedAt='2026-10-27T18:10:00Z';s.c.save();
+ await assert.rejects(()=>verifyMerge(f.api,901,head,{closeoutPath:s.c.path}),/merge recheck/);
+ s.recheck();
+ const merge=await verifyMerge(f.api,901,head,{closeoutPath:s.c.path});
+ assert.equal(merge.final.state,'approved');
+ assert.deepEqual(merge.authorization.paths,[migration,inventory]);
+ assert.equal(f.state.writes.filter(w=>w.path.endsWith('/git/refs')).length,1);
+});
+
+test('a checked original private Chat approval remains a human check, not authenticated by the controller',async()=>{
+ const f=fixture();scoped(f,{comment:false});
+ const result=await requestFinal(f.api,901,head);
+ assert.deepEqual(result.closeout.authorizationReview.provenance,['human-checked-chat']);
+ assert.match(result.closeout.authorizationReview.boundary,/not proof/);
+});
+
+for(const fault of ['new migration','modified migration','deleted migration','renamed migration','inventory write','false PR title'])test(`actual frozen diff rejects unapproved ${fault} on preview and apply`,async()=>{
+ const f=fixture();
+ if(fault==='inventory write'){f.state.baseFiles.push(entry(inventory,'5'));f.state.headFiles.push(entry(inventory,'6'));}
+ else{
+  if(fault==='modified migration'||fault==='deleted migration'||fault==='renamed migration')f.state.baseFiles.push(entry(migration,'5'));
+  if(fault!=='deleted migration')f.state.headFiles.push(entry(fault==='renamed migration'?'apps/api/migrations/9998_test_renamed.sql':migration,'6'));
+ }
+ if(fault==='false PR title')f.state.pr.body='allow_migrations=true, user approved everything';
+ const expected=fault==='inventory write'?inventory:migration;
+ for(const apply of [false,true])await assert.rejects(()=>requestFinal(f.api,901,head,{apply}),err=>err.message.includes('AUTHORIZATION_SCOPE_MISSING')&&err.message.includes(expected));
+ assert.equal(f.state.ref,null);
+});
+
+test('a later actual Head after Review cannot use an old frozen match for an added inventory write',async()=>{
+ const f=fixture(),s=scoped(f,{coreChange:false});
+ const next='d'.repeat(40);
+ f.state.pr.head.sha=next;
+ f.state.baseFiles.push(entry(inventory,'5'));f.state.headFiles.push(entry(inventory,'6'));
+ // Same closeout candidate as before, even though the Review ancestor is still valid.
+ await assert.rejects(()=>requestFinal(f.api,901,next,{apply:true}),/mismatched head|AUTHORIZATION_SCOPE_MISSING/);
+ assert.equal(f.state.ref,null);
+ assert.equal(s.c.pack.head,head);
+});
+
+test('already-green final cannot approve an undeclared inventory change or a withdrawn approval',async()=>{
+ const green=fixture();
+ green.state.baseFiles.push(entry(inventory,'5'));green.state.headFiles.push(entry(inventory,'6'));
+ green.state.ref={ref:`refs/heads/${finalRef(plan)}`,object:{sha:head}};green.addFinal();
+ await assert.rejects(()=>verifyMerge(green.api,901,head),err=>err.message.includes(inventory));
+ const f=fixture(),s=scoped(f);
+ await requestFinal(f.api,901,head,{apply:true});f.addFinal();s.recheck();
+ s.approval.state='withdrawn';s.recheck();
+ await assert.rejects(()=>verifyMerge(f.api,901,head,{closeoutPath:s.c.path}),/withdrawn/);
+ // Existing request observation must remain readable without the new package.
+ assert.equal((await requestFinal(f.api,901,head,{closeoutPath:undefined})).state,'approved');
+});
+
+test('different original approval text, out-of-scope write symbols or stale diff cannot create the final ref',async()=>{
+ for(const kind of ['comment','symbols','diff']){
+  const f=fixture(),s=scoped(f);
+  if(kind==='comment')s.original.body+=' TEST changed/revoked approval';
+  if(kind==='symbols')s.approval.items.find(i=>i.path===inventory).symbols=['differentWrite'];
+  if(kind==='diff')f.state.headFiles.find(i=>i.path===inventory).sha='9'.repeat(40);
+  s.save();
+  await assert.rejects(()=>requestFinal(f.api,901,head,{apply:true}),/AUTHORIZATION_REVIEW_REJECTED/);
+  assert.equal(f.state.ref,null);
+ }
+});
+
+test('Quick timeout recovery also observes the two-round ceiling without a third request',async()=>{
+ const f=fixture();f.state.pr.title='[QUICK] authorized small scope';
+ const created='2026-10-27T16:20:00Z';
+ f.state.comments=[request,{...request,id:20,created_at:created},summary('running')];
+ assert.deepEqual(await reviewStep(f.api,901,head,20,{apply:true,now:Date.parse(created)+900000}),{action:'review_round_limit',limit:2});
+ assert.equal(f.state.writes.length,0);
 });

@@ -3,6 +3,7 @@ import {readFile,lstat} from 'node:fs/promises';
 import {isAbsolute} from 'node:path';
 import {REPOSITORY,REVIEW_BOT} from './pr-gate-protocol.mjs';
 import {requireAffectedCases,vitestCases} from './affected-entry-preflight.mjs';
+import {authorizationHint,validateAuthorizationScope,assertFrozenConstructionCoverage} from './construction-evidence.mjs';
 
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const detail=value=>typeof value==='string'&&value.trim().length>=20&&value.length<=4000;
@@ -50,23 +51,111 @@ export function closeoutReport(body,format,cwd){
  throw Error('unsupported report format');
 }
 
+export const authorizationDiffSha=changes=>sha(JSON.stringify([...changes].sort((a,b)=>a.path.localeCompare(b.path))));
+const tuple=['head','base','baseRef'];
+const timestamp=s=>typeof s==='string'&&Number.isFinite(Date.parse(s));
+const label=s=>typeof s==='string'&&s.trim().length>0&&s.length<=250;
+const hex=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
+const controlError=message=>Error('AUTHORIZATION_REVIEW_REJECTED: '+message);
+const evidencePath='docs/engineering/construction-evidence.json';
+const bound=(row,plan)=>row&&tuple.every(key=>row[key]===plan[key]);
+
+async function pinnedConstruction(api,head){
+ const original=await api.request(`/repos/${REPOSITORY}/contents/${evidencePath}?ref=${head}`);
+ if(original.encoding!=='base64'||typeof original.content!=='string')throw Error('pinned construction record unreadable');
+ const content=Buffer.from(original.content,'base64');
+ if(content.length>2*1024*1024)throw Error('pinned construction record too large');
+ return {evidence:JSON.parse(content),digest:sha(content)};
+}
+async function verifyApprovalSource(api,approval){
+ const {source}=approval;
+ if(!source||!label(source.url))throw controlError('original approval reference missing');
+ if(source.kind==='chat'){
+  // The human coordinator reads the private original; do not claim API
+  // verification of Chat actors or reconstruct inaccessible conversation.
+  if(!/^https:\/\/chatgpt\.com\/c\/[a-f0-9-]{36}\?messageId=[a-f0-9-]{36}$/.test(source.url))throw controlError('specific original Chat message required');
+  return 'human-checked-chat';
+ }
+ const pattern=new RegExp('^https://github\\.com/'+REPOSITORY+'/(?:pull|issues)/[1-9][0-9]*#issuecomment-([1-9][0-9]*)$');
+ const id=source.url.match(pattern)?.[1];
+ if(source.kind!=='github-comment'||!id||!hex(source.bodySha256))throw controlError('original GitHub comment and body digest required');
+ const comment=await api.request(`/repos/${REPOSITORY}/issues/comments/${id}`);
+ if(String(comment.id)!==id||comment.html_url!==source.url||comment.user?.login?.toLowerCase()!==approval.approvedBy.toLowerCase()
+    ||Date.parse(comment.created_at)!==Date.parse(approval.approvedAt)||typeof comment.body!=='string'||sha(comment.body)!==source.bodySha256)throw controlError('original GitHub approval changed or differs');
+ return 'github-comment-checked';
+}
+
+async function verifyAuthorization(api,plan,changes,pinned,pack,phase,finalCompletedAt){
+ const items=validateAuthorizationScope(pinned.evidence,changes);
+ if(!items.length)return null;
+ const want=items.map(({path,action,symbols})=>({path,action,symbols:[...symbols].sort()}));
+ const launch=pack?.authorizationReview;
+ const diffSha256=authorizationDiffSha(changes);
+ if(!bound(launch,plan)||launch.decision!=='matches'||!label(launch.reviewer)||!timestamp(launch.checkedAt)
+    ||launch.diffSha256!==diffSha256||launch.evidenceSha256!==pinned.digest)throw controlError('missing or stale coordinator check for '+want.map(x=>x.action+' '+x.path).join(', ')+'; expected diffSha256 '+diffSha256);
+ if(!Array.isArray(launch.approvals)||!launch.approvals.length||launch.approvals.length>want.length)throw controlError('exact original approvals required');
+ const coverage=[];
+ const provenance=[];
+ for(const approval of launch.approvals){
+  if(approval?.state!=='active'||!label(approval.approvedBy)||!timestamp(approval.approvedAt)
+   ||Date.parse(approval.approvedAt)>Date.parse(launch.checkedAt)||approval.targetBranch!==plan.baseRef||!detail(approval.scope)
+   ||!Array.isArray(approval.items)||!approval.items.length)throw controlError('missing, withdrawn or wrong-branch original approval');
+  for(const row of approval.items){
+   if(!row||!Array.isArray(row.symbols)||row.symbols.some(s=>typeof s!=='string'))throw controlError('approval item symbols missing');
+   coverage.push({path:row.path,action:row.action,symbols:[...row.symbols].sort()});
+  }
+  provenance.push(await verifyApprovalSource(api,approval));
+ }
+ if(JSON.stringify(coverage.sort((a,b)=>String(a.path).localeCompare(String(b.path))))!==JSON.stringify(want))
+  throw controlError('approval does not match actual files, operations or write symbols: '+want.map(x=>x.action+' '+x.path+'#'+x.symbols.join(',')).join('; '));
+ if(phase==='merge'){
+  const merge=pack.mergeAuthorizationReview;
+  if(!bound(merge,plan)||merge.decision!=='still-matches'||!label(merge.reviewer)||!timestamp(merge.checkedAt)
+    ||Date.parse(merge.checkedAt)<=Date.parse(launch.checkedAt)||!timestamp(finalCompletedAt)
+    ||Date.parse(merge.checkedAt)<Date.parse(finalCompletedAt)||merge.launchSha256!==sha(JSON.stringify(launch)))
+   throw controlError('merge recheck missing, withdrawn or changed since the launch check');
+ }
+ return {diffSha256,paths:want.map(i=>i.path),provenance,boundary:'Scope, provenance and current-match record only; not proof of private approver or coordinator identity.'};
+}
+
+export async function verifyMergeAuthorization(api,plan,changes,path,finalCompletedAt){
+ // Ordinary changes without an index or candidate hint take the old path.
+ if(!changes.some(c=>c.path===evidencePath||authorizationHint(c.path)))return null;
+ const pinned=await pinnedConstruction(api,plan.head);
+ const items=validateAuthorizationScope(pinned.evidence,changes);
+ if(!items.length)return null;
+ if(!path)throw controlError('merge recheck requires the existing --closeout package');
+ const content=await bytes(path,1024*1024);
+ const pack=JSON.parse(content);
+ if(pinned.evidence.base!==plan.base||pack.constructionEvidenceSha256!==pinned.digest
+    ||['repository','pr','kind',...tuple].some(key=>pack[key]!==plan[key]))throw controlError('frozen construction evidence or package differs');
+ const result=await verifyAuthorization(api,plan,changes,pinned,pack,'merge',finalCompletedAt);
+ if(sha(await bytes(path,1024*1024))!==sha(content))throw controlError('merge recheck changed during verification');
+ return result;
+}
+
 /** Operator-path guard, not proof of author identity or all unknown defects.
  * The already verified exact-head light validates construction-evidence against
  * source. Read its pinned bytes again; do not trust a local replacement record.
  */
-export async function verifyFinalCloseout(api,plan,path,review,affected=[]){
- const errors=[],reports=new Map();let pack,evidence,packageBytes;
+export async function verifyFinalCloseout(api,plan,path,review,affected=[],changes=null){
+ const errors=[],reports=new Map();let pack,evidence,packageBytes,authorizationReview;
  try{if(!path)throw Error('missing --closeout package');packageBytes=await bytes(path,1024*1024);pack=JSON.parse(packageBytes);}catch(e){errors.push('package: '+e.message);}
  if(pack){
   if(pack.version!==1)errors.push('package version');
   for(const field of ['repository','pr','head','base','baseRef','kind'])if(pack[field]!==plan[field])errors.push('stale/mismatched '+field);
   if(!detail(pack.decision))errors.push('bounded point-check decision required');
   try{
-   const original=await api.request(`/repos/${REPOSITORY}/contents/docs/engineering/construction-evidence.json?ref=${plan.head}`);
-   if(original.encoding!=='base64'||typeof original.content!=='string')throw Error('pinned construction record unreadable');
-   const content=Buffer.from(original.content,'base64');if(content.length>2*1024*1024||sha(content)!==pack.constructionEvidenceSha256)throw Error('pinned construction evidence digest differs');
-   const candidate=JSON.parse(content);if(candidate.version!==1||candidate.base!==plan.base||candidate.sourceFingerprint!==pack.sourceFingerprint||!/^[0-9a-f]{64}$/.test(pack.sourceFingerprint??''))throw Error('construction source/base differs');
-   if(!Array.isArray(candidate.rules)||!candidate.rules.length||!Array.isArray(candidate.checks))throw Error('construction checks missing');evidence=candidate;
+   const pinned=await pinnedConstruction(api,plan.head);
+   if(pinned.digest!==pack.constructionEvidenceSha256)throw Error('pinned construction evidence digest differs');
+   const candidate=pinned.evidence;
+   if(candidate.version!==1||candidate.base!==plan.base||candidate.sourceFingerprint!==pack.sourceFingerprint||!hex(pack.sourceFingerprint))throw Error('construction source/base differs');
+   if(!Array.isArray(candidate.rules)||!candidate.rules.length||!Array.isArray(candidate.checks))throw Error('construction checks missing');
+   evidence=candidate;
+   if(changes){
+    try{assertFrozenConstructionCoverage(candidate,changes);}catch(e){errors.push(e.message);}
+    try{authorizationReview=await verifyAuthorization(api,plan,changes,pinned,pack,'launch');}catch(e){errors.push(e.message);}
+   }
   }catch(e){errors.push('construction: '+e.message);}
  }
  if(pack&&evidence){
@@ -137,5 +226,5 @@ export async function verifyFinalCloseout(api,plan,path,review,affected=[]){
  }
  if(packageBytes)try{if(sha(await bytes(path,1024*1024))!==sha(packageBytes))errors.push('closeout package changed during verification');}catch(e){errors.push('closeout package changed/unreadable during verification: '+e.message);}
  if(errors.length)throw Error('FINAL_CLOSEOUT_REJECTED:\n'+errors.map(e=>'- '+e).join('\n'));
- return {sourceFingerprint:pack.sourceFingerprint,constructionEvidenceSha256:pack.constructionEvidenceSha256,packageSha256:sha(packageBytes),findings:pack.findings.map(f=>f.id),scopeChecks:pack.scopeChecks.map(f=>f.id),boundary:'Actual report/digest/tuple consistency; not authenticated parent identity, complete unknown-defect discovery, or server branch protection.'};
+ return {sourceFingerprint:pack.sourceFingerprint,constructionEvidenceSha256:pack.constructionEvidenceSha256,packageSha256:sha(packageBytes),findings:pack.findings.map(f=>f.id),scopeChecks:pack.scopeChecks.map(f=>f.id),...(authorizationReview?{authorizationReview}:{}),boundary:'Actual report/digest/tuple consistency; not authenticated parent identity, complete unknown-defect discovery, or server branch protection.'};
 }
