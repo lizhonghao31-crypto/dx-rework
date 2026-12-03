@@ -42,9 +42,8 @@ export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof 
  return f.runtime.run(scene,root,async()=>{
   const photo=await f.image(designer),suffix=randomUUID().slice(0,8).toUpperCase(),supplierName=`TEST 定量供应商 ${suffix}`;
   const supplier=await f.access.createSupplier(root,CreateSupplierSchema.parse({supplierCode:`TEST-X3-ISSUE-${suffix}`,supplierName,supplierType:'fabric',changeReason:'TEST original material source'}));
-  const {sourceId,orderNumber}=await identity.reserveNumberedDraft(designer,{developmentType:'头版',temporaryStyleNo:null,
+  const {sourceId}=await identity.reserveNumberedDraft(designer,{developmentType:'头版',temporaryStyleNo:null,
    numbering:{kind:'preorder',customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P02'}},randomUUID());
-  const style=orderNumber!;
   const source={kind:'source' as const,id:sourceId},category=(await f.db.query("SELECT price_id FROM pattern_room_prices WHERE kind='category' AND enabled ORDER BY price_id LIMIT 1")).rows[0]!;
   const price=await new PatternRoomPriceService(f.db).quote(root,'category',category.price_id);
   const doc=DevelopmentDocumentSchema.parse({documentFormatVersion:2,sizeQuantities:[1],template:'上衣',quantity:1,sampleSize:'M',orderDate:null,returnDate:null,
@@ -55,9 +54,9 @@ export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof 
   const accessory={...material,materialId:randomUUID(),category:'辅料' as const,label:'腰部用绳',name:'TEST 腰绳',quantity:'520',quantityUnit:'米',expectedDate:'2026-11-20',requiredThisRound:true};
   const draft=await design.save(designer,sourceId,{expectedVersion:0,document:{...doc,workbenchSheet:numberedDevelopmentSheetFixture('TEST 真实批次版单',true),patternCategoryId:category.price_id,materials:[material,accessory],
    productionPlanning:{craftSteps:[],preshrink:false},customerOrderDraft:{withOrder:true,stage:'preorder',order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',
-    salesYear:2027,salesSeries:'P02',requiresColorMatching:false,designStyleNo:style,temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,primaryMerchandiserId:primary.actorId,lines:[{color:'',deliveryDate:null,sizes:[{size:'',quantity:''}]}]})}}},randomUUID());
+    salesYear:2027,salesSeries:'P02',requiresColorMatching:false,designStyleNo:'',temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,primaryMerchandiserId:primary.actorId,lines:[{color:'',deliveryDate:null,sizes:[{size:'',quantity:''}]}]})}}},randomUUID());
   await design.publishPreorder(designer,sourceId,draft.version,randomUUID());
-  await design.publish(designer,sourceId,draft.version,randomUUID(),{categoryId:category.price_id,priceVersion:price.version});
+  const style=(await design.publish(designer,sourceId,draft.version,randomUUID(),{categoryId:category.price_id,priceVersion:price.version})).designStyleNo;
   const now=businessNow().toISOString();
   await preparation.record(primary,source,{kind:'material_investment',scopeRef:'whole',expectedVersion:0,state:'partial',occurredAt:now,
    note:'TEST procurement is not available stock',quantities:[{lineId:null,materialId:accessory.materialId,name:accessory.name,quantity:520,unit:'米'},

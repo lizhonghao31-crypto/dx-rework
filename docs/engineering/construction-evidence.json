@@ -1,55 +1,265 @@
 {
   "version": 1,
-  "base": "31a54c114e14f091a210f98ed3b570e00043be9b",
-  "sourceFingerprint": "73bb3e1b82760fc8ef099efe9599978419ec01b704130e02029e7fe00b899efe",
+  "base": "75329ccf8bb688df6401b0d17631c6f57e2df9d7",
+  "sourceFingerprint": "a78c49e26a99de00caa7afcde1a308029bab73456a21e8bfad5d68e595fdcc8d",
   "rules": [
     {
-      "rule": "款图订单ID列按内容留宽，余宽平分给款式与状态；列表只拦横向越界，纵向交给页面。",
-      "source": "已批准《开发工作区与建单优化施工方案》v1 第一部分，消息 d852f0c9-74ac-592c-bb7f-9061c2010a98。",
+      "rule": "新开发建单只选一次品牌并于原发布事务发号，空正式 PO 日期和已填写面料缺幅宽均不送审或发布，历史保持原样。",
+      "source": "已审《开发工作区与建单优化施工方案》v1 第二部分，最新批准 Sentinel_e3d7c4621c8c81918993bda517378e31；目标 release/digital-production-v1。",
       "writes": [
-        "apps/web/src/digital-designer-workspace.tsx#development-directory-identity",
-        "apps/web/src/digital-development-workspace.css#development-directory-identity",
+        "apps/api/migrations/0328_development_first_publish_numbering.sql#guard_digital_source_number_binding",
+        "apps/api/migrations/0328_development_first_publish_numbering.sql#require_deferred_number_first_publication",
+        "apps/api/src/platform/migration-manifest.json#0328_development_first_publish_numbering",
+        "apps/api/src/production-platform/identity-service.ts#reserveNumberedDraft",
+        "apps/api/src/production-platform/identity-service.ts#bindDraftNumber",
+        "apps/api/src/production-platform/identity-service.ts#createOrder",
+        "apps/api/src/production-platform/development-service.ts#save",
+        "apps/api/src/production-platform/development-service.ts#publishPreorder",
+        "apps/api/src/production-platform/development-service.ts#async publish(",
+        "apps/api/src/production-platform/development-first-publish-number.ts#bindFirstDevelopmentNumber",
+        "apps/api/src/production-platform/order-number-repository.ts#async bind",
+        "apps/api/src/production-platform/order-time-request-service.ts#apply(",
+        "apps/api/src/production-platform/order-time-operation-state.ts",
+        "apps/api/src/production-platform/order-time-publication-intent.ts",
+        "apps/web/src/designer-order-workbench.tsx",
+        "apps/web/src/development-document-fields.tsx",
+        "apps/web/src/digital-designer-workspace.tsx",
+        "apps/web/src/digital-development-create-form.tsx",
+        "apps/web/src/digital-development.css",
+        "packages/contracts/src/digital-development.ts",
+        "packages/contracts/src/digital-production.ts",
+        "scripts/deploy/acceptance-migration-requirements.json",
+        "tests/acceptance/supplychain-settings-browser.ts",
+        "tests/helpers/warehouse-original-issue-fixture.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/development-technical-postgres.test.ts",
+        "tests/integration/digital-order-number-postgres.test.ts",
+        "tests/integration/order-time-requests-postgres.test.ts",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
         "tests/integration/workspace-page-native-browser-postgres.test.ts"
       ],
       "reads": [
-        "apps/web/src/digital-designer-workspace.tsx#development-directory-table",
-        "packages/ui/src/production.tsx#BusinessTable",
-        "apps/web/src/use-internal-return-scroll.ts#useInternalReturnScroll"
+        "apps/api/src/production-platform/quotation-assembly.ts#assembleQuotation",
+        "apps/api/src/production-platform/quotation-service.ts#async list",
+        "apps/api/src/production-platform/development-full-pdf.ts#renderDevelopmentFullPdf",
+        "apps/api/src/production-platform/preparation-todos.ts#materialInvestmentTodos",
+        "apps/api/src/production-platform/production-instruction-service.ts",
+        "apps/web/src/digital-development-print.tsx"
       ],
       "oldTests": [
+        "tests/acceptance/supplychain-settings-browser.ts",
+        "tests/helpers/warehouse-original-issue-fixture.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/development-technical-postgres.test.ts",
+        "tests/integration/digital-order-number-postgres.test.ts",
+        "tests/integration/order-time-requests-postgres.test.ts",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
         "tests/integration/workspace-page-native-browser-postgres.test.ts"
       ],
-      "initialization": "原 indexed 环境以真实隔离库和本地 Chromium 启动；不访问线上或 Acceptance。",
-      "dateAndPermission": "不改变日期格式、订单权限、页码、业务查询、路由或其他列表。",
-      "expectation": "宽屏伸展时身份列占用不变，订单ID和急单完全可见；上下滚外层，左右到末列，原筛选和进单返回均保留。",
+      "initialization": "隔离低权限 PostgreSQL、真实 Chromium、原登录和业务角色，只造新测试数据。旧源兼容用例与新发布用例分开。",
+      "dateAndPermission": "保留原客户代码、角色、审批、行日期别名和原报价、PDF 版本与已冻结记录；未占号首发前不自动降级成纯开发。",
+      "expectation": "本轮新单品牌 A 到 B 同一草稿与输入保留，旧版本拒绝；两次保存无有效号，并发原生首发两个不同号、重试相同；B 跟单和同一品牌及订单编号到报价、开发原档，缺正式 PO 日期和面料幅宽在发布前定位。",
       "checks": [
-        "native-designer-workspace"
+        "pg",
+        "original-browser",
+        "native",
+        "queue-browser",
+        "fixed-browser"
       ]
     }
   ],
   "checks": [
     {
-      "id": "native-designer-workspace",
+      "id": "pg",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 4,
+      "passed": 5,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "31a54c114e14f091a210f98ed3b570e00043be9b",
-      "sourceFingerprint": "73bb3e1b82760fc8ef099efe9599978419ec01b704130e02029e7fe00b899efe",
-      "context": "原开发工作区、真实 Chromium、签名应用与隔离 PostgreSQL。31 张测试单；图片异常/相同和不同的订单ID为前端显示测试数据。三处原单元格上实打滚轮，窄屏横滚到原创建日期列；同用例验证筛选、款号和 PO、回链及异常行。",
-      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 360000 --testTimeout 360000 tests/integration/workspace-page-native-browser-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-workspace-width-after.json",
-      "startedAt": "2026-12-03T16:56:33.339000+00:00",
-      "endedAt": "2026-12-03T16:57:43.144050+00:00",
-      "log": "/tmp/dx-workspace-width-after.log",
-      "logSha256": "170a19400b0d50fd71fd1b35edaeb49330cd729f4aed7c98f694ca8f707e5f73",
+      "testedHead": "75329ccf8bb688df6401b0d17631c6f57e2df9d7",
+      "sourceFingerprint": "a78c49e26a99de00caa7afcde1a308029bab73456a21e8bfad5d68e595fdcc8d",
+      "cwd": "/workspace/scratch/development-first-publish-brand",
+      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 360000 --testTimeout 360000 tests/integration/digital-order-number-postgres.test.ts  --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-first-number-freeze-pg.json",
+      "context": "原业务服务和真实隔离 PostgreSQL；保存不占流水、同前缀并发发号、同键重试、首发事务约束回滚、400/409 和旧权限与编号消费。",
+      "startedAt": "2026-12-03T17:29:40.285000+00:00",
+      "endedAt": "2026-12-03T17:30:23.281426+00:00",
+      "log": "/tmp/dx-first-number-freeze-pg.log",
+      "logSha256": "24c99260ac764f7c0b145b69d5a66d2ed905933e137634ab49bd2f28bb2c1d0f",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "6d8a4b08e928bae20bc60f788621b31d9b69736be1c8f24d10addd3b6800a6aa"
+          "sha256": "d5005cd7eff6466fed5f8145edbde1f931dbf39eb6f9ea9d5d89683fa9949fff"
         }
       ]
+    },
+    {
+      "id": "original-browser",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 6,
+      "failed": 0,
+      "skipped": 3,
+      "testedHead": "75329ccf8bb688df6401b0d17631c6f57e2df9d7",
+      "sourceFingerprint": "a78c49e26a99de00caa7afcde1a308029bab73456a21e8bfad5d68e595fdcc8d",
+      "cwd": "/workspace/scratch/development-first-publish-brand",
+      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 360000 --testTimeout 360000 tests/integration/workspace-page-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t 'PERF07|lets the actual merchandiser|converts the original preorder' --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-first-number-freeze-original-browser.json",
+      "context": "原 Chromium 和隔离 PostgreSQL，品牌列保持原筛选键、完整应用搜索翻页回链、原跟单投料和预下单转正。",
+      "startedAt": "2026-12-03T17:29:40.593000+00:00",
+      "endedAt": "2026-12-03T17:32:42.413658+00:00",
+      "log": "/tmp/dx-first-number-freeze-original-browser.log",
+      "logSha256": "c72618227fd90f65ed7e33fcadf3c6a17d37b0736cce46e71bb055eee41ea555",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "7787e1f1eb3a9e0295aa6d5c23b0118149035a435db2ea653c43cb8224b1714b"
+        }
+      ]
+    },
+    {
+      "id": "native",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 40,
+      "testedHead": "75329ccf8bb688df6401b0d17631c6f57e2df9d7",
+      "sourceFingerprint": "a78c49e26a99de00caa7afcde1a308029bab73456a21e8bfad5d68e595fdcc8d",
+      "cwd": "/workspace/scratch/development-first-publish-brand",
+      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 360000 --testTimeout 360000 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'numbers new pure and confirmed' --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-first-number-freeze-native.json",
+      "context": "实际 Chromium、签名设计师／跟单和隔离 PostgreSQL；新纯开发草稿、两次保存同一来源、预下单缺幅宽/补齐、实际投料及转正式、正式多 PO、品牌改选、报价和 A4 预览/下载完整 PDF。用现有原入口的浏览器夹具。",
+      "startedAt": "2026-12-03T17:29:39.969000+00:00",
+      "endedAt": "2026-12-03T17:31:39.475802+00:00",
+      "log": "/tmp/dx-first-number-freeze-native.log",
+      "logSha256": "2dab402b9f5cc7c6eb313deaff3e340fa693c38e8c26b400b5e83eb313f6cbc4",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "930725244b5e9829278effb9432938084936ebeed9b14c389c2e81bf8986dac0"
+        }
+      ]
+    },
+    {
+      "id": "queue-browser",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 39,
+      "testedHead": "75329ccf8bb688df6401b0d17631c6f57e2df9d7",
+      "sourceFingerprint": "a78c49e26a99de00caa7afcde1a308029bab73456a21e8bfad5d68e595fdcc8d",
+      "cwd": "/workspace/scratch/development-first-publish-brand",
+      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 360000 --testTimeout 360000 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'resumes an unnumbered draft|lost numbered reservation' --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-first-number-freeze-queue-browser.json",
+      "context": "真实 Chromium 与隔离 PostgreSQL，原回执丢失恢复、同来源品牌改选、预下单发布和原跟单办理。",
+      "startedAt": "2026-12-03T17:29:40.082000+00:00",
+      "endedAt": "2026-12-03T17:31:49.339769+00:00",
+      "log": "/tmp/dx-first-number-freeze-queue-browser.log",
+      "logSha256": "507bd700659e2ee761f11cf3725b2bd78fc423c7a51f116623fceb6cb3e8d4c3",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "8bc5cb666c3f306563e954b2618d2eb5afe9982ab26e10e2dfc47581c9732540"
+        }
+      ]
+    },
+    {
+      "id": "fixed-browser",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 1,
+      "testedHead": "75329ccf8bb688df6401b0d17631c6f57e2df9d7",
+      "sourceFingerprint": "a78c49e26a99de00caa7afcde1a308029bab73456a21e8bfad5d68e595fdcc8d",
+      "cwd": "/workspace/scratch/development-first-publish-brand",
+      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 360000 --testTimeout 360000 tests/integration/fixed-timeline-native-browser-postgres.test.ts -t 'saves the actual chosen craft order as a native draft' --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-first-number-freeze-fixed-browser.json",
+      "context": "真实 Chromium 原固定时效页面，保存并重开已选择的原工艺顺序，保留原草稿办理和筛选入口。",
+      "startedAt": "2026-12-03T17:29:40.500000+00:00",
+      "endedAt": "2026-12-03T17:30:41.843361+00:00",
+      "log": "/tmp/dx-first-number-freeze-fixed-browser.log",
+      "logSha256": "136621419f13737123260a5f6908029f448df6114129826d306674e55bf0d933",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "e97987074552d12dec77b65fca38c86d744409b2813a0efa59fed92af4a2ef5a"
+        }
+      ]
+    }
+  ],
+  "authorizationScope": [
+    {
+      "path": "apps/api/migrations/0328_development_first_publish_numbering.sql",
+      "action": "added",
+      "kind": "migration",
+      "symbols": [
+        "guard_digital_source_number_binding",
+        "require_deferred_number_first_publication"
+      ],
+      "behavior": "仅新编号草稿的首次原生发布，按受锁草稿和原 claims/registry 绑定客户及订单ID，约束不允许单独提交绑定。"
+    },
+    {
+      "path": "apps/api/src/platform/migration-manifest.json",
+      "action": "modified",
+      "kind": "migration",
+      "symbols": [
+        "0328_development_first_publish_numbering"
+      ],
+      "behavior": "只登记新迁移的实际 SHA256，不修改既有迁移。"
+    },
+    {
+      "path": "apps/api/src/production-platform/identity-service.ts",
+      "action": "modified",
+      "kind": "core-write",
+      "symbols": [
+        "reserveNumberedDraft",
+        "bindDraftNumber",
+        "createOrder"
+      ],
+      "behavior": "新草稿原预留创建只保留来源、拒绝提前发号，母单正式确认沿旧命令并核本轮 PO 有效日期。"
+    },
+    {
+      "path": "apps/api/src/production-platform/development-service.ts",
+      "action": "modified",
+      "kind": "core-write",
+      "symbols": [
+        "save",
+        "publishPreorder",
+        "async publish("
+      ],
+      "behavior": "原版本锁内改品牌并取B默认跟单；未发布预下单和开发发布实际写入阶段才一次发号；验证幅宽和正式日期。"
+    },
+    {
+      "path": "apps/api/src/production-platform/development-first-publish-number.ts",
+      "action": "added",
+      "kind": "core-write",
+      "symbols": [
+        "bindFirstDevelopmentNumber"
+      ],
+      "behavior": "由已受生命周期和来源锁的原发布事务调用，按当前草稿客户、产品、年、系列及原设计师绑定。"
+    },
+    {
+      "path": "apps/api/src/production-platform/order-number-repository.ts",
+      "action": "modified",
+      "kind": "core-write",
+      "symbols": [
+        "async bind"
+      ],
+      "behavior": "使用原流水与唯一占用，只为新策略原发布允许空号转绑定，并对齐客户代码。"
+    },
+    {
+      "path": "apps/api/src/production-platform/order-time-request-service.ts",
+      "action": "modified",
+      "kind": "core-write",
+      "symbols": [
+        "apply("
+      ],
+      "behavior": "审批执行前拒绝新策略草稿上过期版本的原申请；保留原审批记录和原锁。"
     }
   ]
 }

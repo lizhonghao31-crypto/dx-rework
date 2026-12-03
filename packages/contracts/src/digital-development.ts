@@ -355,6 +355,7 @@ export type DevelopmentSheet = DevelopmentPrintDetails & {
   preorderPublication?:{at:string;documentVersion:number};
   canConfirmPublishedPreorder?:true;
   numberedIdentity?:{orderNumber:string|null};
+  firstPublishNumbering?:true;
   orderTimeEnabled?:boolean;
   timelineSchemaVersion?:2;
   independentRevisions?:boolean;
@@ -479,6 +480,10 @@ export function developmentPreparationQuantityIssues(document:Pick<DevelopmentDo
 }
 
 type DevelopmentMaterialPublishField = "name"|"specification"|"expectedDate"|"composition"|"width"|"supplier";
+export function developmentFabricWidthIssues(document:DevelopmentDocument){
+ return document.materials.filter(row=>row.category!=="辅料"&&(!isDevelopmentMaterialPlaceholder(row)||hasDevelopmentMaterialPricing(row))&&!row.width.trim())
+  .map(row=>({materialId:row.materialId,field:"width" as const,message:`${row.label||row.name||row.category}缺少幅宽`}));
+}
 export function developmentAuxiliaryPlanningPublishIssues(document:DevelopmentDocument):Array<{materialId:string;field:"expectedDate";message:string}> {
  return document.materials.filter(row=>row.category==="辅料"&&row.requiredThisRound&&row.designerHasMaterial===false&&!row.expectedDate)
   .map(row=>({materialId:row.materialId,field:"expectedDate",message:`${row.label||row.name||row.category}选择了没有实物，请填写预计日期`}));

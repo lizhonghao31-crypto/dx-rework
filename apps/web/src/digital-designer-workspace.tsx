@@ -537,12 +537,13 @@ function DigitalDesignerWorkspaceContent() {
     {accessError&&<p role="alert">{accessError}</p>}
     {access&&(!access.create||options?.creationEnabled===false)&&<p role="status">当前身份或环境未开放开发单创建。</p>}
   </div>;
+  const brandName=(code:string|null|undefined)=>options?.customers.find(brand=>brand.code===code)?.name??code??"通用开发";
   return <div className="development-workspace development-golden dx-production-refined dx-designer-astryx">
     <style data-designer-style="astryx-v0.7.16">{workspaceAstryxCss}</style>
     <div className="development-breadcrumb">设计开发工作台 › <strong>开发工作区</strong></div>
     <section className="dx-production-panel development-list-panel">
 
-      <FilterBar as="div"><label className="development-search-field">款号 / PO<input value={search} maxLength={100} onCompositionStart={liveSearch.onCompositionStart} onCompositionEnd={liveSearch.onCompositionEnd} placeholder="款号、款名或 PO" onChange={event => setSearch(event.target.value)} onKeyDown={event => {if (event.key === "Enter"&&!event.nativeEvent.isComposing) update({search});}}/></label><label>客户<SearchableSelect value={filter.customer ?? ""} onChange={event => update({customer:event.target.value || undefined})}><option value="">全部客户</option>{result?.customers.map(customer => <option key={customer}>{customer}</option>)}</SearchableSelect></label><label>设计师<SearchableSelect value={filter.designer ?? ""} onChange={event => update({designer:event.target.value || undefined})}><option value="">全部设计师</option>{result?.designers?.map(designer => <option key={designer}>{designer}</option>)}</SearchableSelect></label><label>订单状态<select value={filter.businessView??''} onChange={event=>update({view:'all',
+      <FilterBar as="div"><label className="development-search-field">款号 / PO<input value={search} maxLength={100} onCompositionStart={liveSearch.onCompositionStart} onCompositionEnd={liveSearch.onCompositionEnd} placeholder="款号、款名或 PO" onChange={event => setSearch(event.target.value)} onKeyDown={event => {if (event.key === "Enter"&&!event.nativeEvent.isComposing) update({search});}}/></label><label>品牌<SearchableSelect value={filter.customer ?? ""} onChange={event => update({customer:event.target.value || undefined})}><option value="">全部品牌</option>{result?.customers.map(customer => <option key={customer} value={customer}>{brandName(customer)}</option>)}</SearchableSelect></label><label>设计师<SearchableSelect value={filter.designer ?? ""} onChange={event => update({designer:event.target.value || undefined})}><option value="">全部设计师</option>{result?.designers?.map(designer => <option key={designer}>{designer}</option>)}</SearchableSelect></label><label>订单状态<select value={filter.businessView??''} onChange={event=>update({view:'all',
           businessView:(event.target.value||undefined) as DevelopmentWorkspaceFilter['businessView']})}>
           <option value="">全部订单</option>{DESIGNER_BUSINESS_VIEWS.map(view=><option key={view.key} value={view.key}>{view.label}</option>)}</select></label><label className="development-date-field">创建日期<span className="development-date-input"><input aria-label="创建开始日期" type="date" value={filter.startDate ?? ""} onChange={event => update({startDate:event.target.value || undefined})}/><span aria-hidden="true">{filter.startDate ?? "开始日期"}</span></span><span className="development-date-separator">至</span><span className="development-date-input"><input aria-label="创建结束日期" type="date" value={filter.endDate ?? ""} onChange={event => update({endDate:event.target.value || undefined})}/><span aria-hidden="true">{filter.endDate ?? "结束日期"}</span></span></label></FilterBar>
       {(error||accessError) && <p role="alert">{error||accessError}</p>}{result?.freshness&&<p role="status">当前筛选结果不完整，数量待核对。 <Button onClick={retryList}>重新读取</Button></p>}{result?.detailFailures?.length? <p role="status">{result.detailFailures.map(item=>item.designStyleNo).join("、")} 的详情读取失败。<Button onClick={retryList}>重新读取本页</Button></p>:null}
@@ -563,7 +564,7 @@ function DigitalDesignerWorkspaceContent() {
             <col/><col className="development-directory-shipped"/><col className="development-directory-due"/><col className="development-directory-created"/>
           </colgroup>
           <thead><tr>
-            <th scope="col">序号</th><th scope="col">款图 / 订单ID</th><th scope="col">款式（品名）</th><th scope="col">客户</th><th scope="col">设计师</th>
+            <th scope="col">序号</th><th scope="col">款图 / 订单ID</th><th scope="col">款式（品名）</th><th scope="col">品牌</th><th scope="col">设计师</th>
             <th scope="col">订单类型</th><th scope="col">当前轮次</th><th scope="col">当前待办理 / 状态</th><th scope="col">样衣寄出</th><th scope="col">要求完成</th><th scope="col">创建日期</th>
           </tr></thead>
           <tbody>{(()=>{
@@ -579,7 +580,7 @@ function DigitalDesignerWorkspaceContent() {
               const title=<WorkspaceOrderIdentity styleNumber={unavailable.designStyleNo}/>;
               return <tr key={unavailable.journeyId}>
                 <td>{position}</td><td>{href?<Link type="inherit" className="development-row-select" id={`development-open-${unavailable.journeyId}`} href={href}>{title}</Link>:title}</td>
-                <td>{unavailable.styleName??'未登记'}</td><td>{unavailable.customer??'通用开发'}</td><td>{unavailable.designer??'未登记'}</td>
+                <td>{unavailable.styleName??'未登记'}</td><td>{brandName(unavailable.customer)}</td><td>{unavailable.designer??'未登记'}</td>
                 <td>{type??'待核对'}</td><td>—</td><td>明细读取失败</td><td>—</td><td>—</td><td>{date(unavailable.createdAt)}</td>
               </tr>;
             }
@@ -599,7 +600,7 @@ function DigitalDesignerWorkspaceContent() {
               <td>{position}</td>
               <td>{href?<Link type="inherit" className="development-row-select" id={`development-open-${item.journey.id}`} href={href}>{title}</Link>
                 :<button className="development-row-select development-text-action" type="button" onClick={()=>select(item.journey.id)}>{title}</button>}</td>
-              <td>{item.journey.styleName??"未登记"}</td><td>{item.journey.customer??"通用开发"}</td>
+              <td>{item.journey.styleName??"未登记"}</td><td>{brandName(item.journey.customer)}</td>
               <td>{item.journey.designer??'未登记'}</td>
               <td>{item.business?DESIGNER_BUSINESS_VIEWS.find(view=>view.key===item.business!.kind)?.label:'待核对'}
                {item.journey.developmentType&&<small>{item.journey.developmentType}</small>}</td>
@@ -620,7 +621,7 @@ function DigitalDesignerWorkspaceContent() {
     </section>
     {!intent && selected && <section className="dx-production-panel development-selected" aria-label="选中开发档案">
       {!selected ? <p className="development-empty">从上方列表选择档案，查看开发资料与订购信息。</p> : <>
-        <header className="development-selected-heading"><StyleImage key={`${selected.journey.id}:${selected.journey.sourceVersion}:${selected.journey.styleImageUrl}`} item={selected}/><div><h2>{selected.journey.designStyleNo} <StatusBadge tone="info">{viewLabel(selected)}</StatusBadge></h2><p>款名：{selected.journey.styleName ?? "未登记"} · 客户：{selected.journey.customer ?? "通用开发"} · 开发类型：{sheet?.developmentType ?? "未读取"} · 设计师：{selected.journey.designer ?? "未登记"} · 创建日期：{date(selected.journey.createdAt)}</p></div><button className="development-text-action" aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)}>{collapsed ? "展开" : "收起"}</button></header>
+        <header className="development-selected-heading"><StyleImage key={`${selected.journey.id}:${selected.journey.sourceVersion}:${selected.journey.styleImageUrl}`} item={selected}/><div><h2>{selected.journey.designStyleNo} <StatusBadge tone="info">{viewLabel(selected)}</StatusBadge></h2><p>款名：{selected.journey.styleName ?? "未登记"} · 品牌：{sheet?.workbenchBasics?.brand||sheet?.document?.workbenchSheet?.brand||brandName(selected.journey.customer)} · 开发类型：{sheet?.developmentType ?? "未读取"} · 设计师：{selected.journey.designer ?? "未登记"} · 创建日期：{date(selected.journey.createdAt)}</p></div><button className="development-text-action" aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)}>{collapsed ? "展开" : "收起"}</button></header>
         {!collapsed&&<DevelopmentOrderArchive item={selected} sheet={sheet} order={orders[selected.journey.id]} sheetError={sheetErrors[selected.journey.id]} orderError={orderErrors[selected.journey.id]} sourceUrl={selected.journey.sourceId?openUrl(selected):null}/> }
       </>}
     </section>}

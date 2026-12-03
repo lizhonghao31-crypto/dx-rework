@@ -55,7 +55,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  const make=async(date:string|null,withMaterial=false,washing:'免洗'|'内洗'|'外洗'='免洗',numbered=false,temporaryStyleNo:string|null=null)=>{
   const original=f.people['sample-designer']!,actor={...original,authorizationCapabilities:[...original.authorizationCapabilities!,'pattern_room:orders:view']};
   const source=numbered?await identity.reserveNumberedDraft(actor,{developmentType:'头版',temporaryStyleNo,
-   numbering:{kind:'development',customerCode:null,productGroup:'男装',salesYear:2027,salesSeries:null}},randomUUID()):
+   numbering:{kind:'development',customerCode:null,productGroup:'男装',salesYear:2027,salesSeries:'P03'}},randomUUID()):
    await identity.createSource(actor,{developmentType:'头版',designStyleNo:'TEST-R507-'+randomUUID(),temporaryStyleNo:null,customerCode:null},randomUUID());
   const supplierName=numbered?'TEST 编号原材料 '+randomUUID().slice(0,8):'TEST';
   const supplier=numbered?await f.access.createSupplier(f.root,CreateSupplierSchema.parse({
@@ -63,9 +63,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    supplierType:'fabric',changeReason:'TEST 原供应商档案',
   })):null;
   const material=withMaterial?{materialId:randomUUID(),category:'主布',label:'TEST主布',supplier:supplierName,
-   ...(supplier?{supplierReference:supplier}:{}),name:'TEST 主布',width:'150',weight:'200',composition:'棉',consumption:'1',color:'黑',specification:'TEST',quantity:'1',requiredThisRound:true,available:!numbered,expectedDate:null}:null;
+   ...(supplier?{supplierReference:supplier,unitPrice:'1',pricingUnit:'米',quantityUnit:'米'}:{}),name:'TEST 主布',width:'150',weight:'200',composition:'棉',consumption:'1',color:'黑',specification:'TEST',quantity:'1',requiredThisRound:true,available:!numbered,expectedDate:null}:null;
   const photo=await f.image(actor),document=DevelopmentDocumentSchema.parse({documentFormatVersion:2,sizeQuantities:[1],template:'上衣',quantity:1,sampleSize:'M',orderDate:null,returnDate:date,unit:'cm',sizes:['M'],measurements:[{name:'胸围',values:['50']}],interlining:'',placketInterlining:'',sewingThread:'',buttonholeThread:'',stitchDensity:'',washingIroning:'',packaging:'',formalSizes:'',casualSizes:'',mainLabel:false,mainLabelMethod:'',sizeLabel:false,careLabel:false,instructions:'TEST original business source',craft:'无',washing,materials:material?[material]:[],files:[{attachmentId:photo,kind:'款图'}]});
-  if(numbered)document.workbenchSheet=numberedDevelopmentSheetFixture('TEST 时效原编号开发',true);
+  if(numbered){
+   document.workbenchSheet=numberedDevelopmentSheetFixture('TEST 时效原编号开发',true);
+   document.customerOrderDraft={withOrder:false,stage:'formal',order:InitialCustomerOrderDraftSchema.parse({
+    customerCode:'',productGroup:'男装',designStyleNo:'',temporaryStyleNo,orderDate:'',contractDeliveryDate:null,salesYear:2027,salesSeries:'P03',requiresColorMatching:false,
+    lines:[{color:'',deliveryDate:null,sizes:[{size:'',quantity:''}]}]})};
+  }
   const sheet=await forms.save(actor,source.sourceId,{expectedVersion:0,document},randomUUID()),price=(await f.db.query("SELECT price_id,version FROM pattern_room_prices WHERE kind='category' AND enabled ORDER BY price_id LIMIT 1")).rows[0];
   const operation:OrderTimeOperation={kind:'development_publish',sourceId:source.sourceId,input:{expectedVersion:sheet.version,patternOrder:{categoryId:price.price_id,priceVersion:price.version}}};
   return {sourceId:source.sourceId,photo,operation,actor,material};
@@ -160,7 +165,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const draft=await make(null,true,'免洗',true),sheet=await forms.read(draft.actor,draft.sourceId);
    if(draft.operation.kind!=='development_publish'||!sheet.document)throw Error('TEST expects a real numbered draft');
    const fabric=sheet.document.materials[0]!;
-   const accessory={...fabric,materialId:randomUUID(),category:'辅料' as const,label:'钮扣',name:'TEST 需用钮扣',quantityUnit:'个',
+   const accessory={...fabric,materialId:randomUUID(),category:'辅料' as const,label:'钮扣',name:'TEST 需用钮扣',quantityUnit:'个',pricingUnit:'个',
     designerHasMaterial:false,expectedDate:null};
    const optional={...accessory,materialId:randomUUID(),name:'TEST 可选衬布',requiredThisRound:false};
    const save=async(version:number,expectedDate:string|null,returnDate:string|null)=>{
@@ -207,7 +212,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await f.runtime.run(scene,f.root,async()=>{
    const draft=await make(null,true,'免洗',true),sheet=await forms.read(draft.actor,draft.sourceId),fabric=sheet.document!.materials[0]!;
    if(draft.operation.kind!=='development_publish')throw Error('TEST original publication required');
-   const accessory={...fabric,materialId:randomUUID(),category:'辅料' as const,label:'钮扣',name:'TEST 设计已持有的钮扣',quantityUnit:'个',
+   const accessory={...fabric,materialId:randomUUID(),category:'辅料' as const,label:'钮扣',name:'TEST 设计已持有的钮扣',quantityUnit:'个',pricingUnit:'个',
     designerHasMaterial:true,expectedDate:'2027-02-20',available:false};
    const saved=await forms.save(draft.actor,draft.sourceId,{expectedVersion:sheet.version,document:{...sheet.document!,materials:[fabric,accessory]}},randomUUID());
    expect(saved.document?.materials[1]).toMatchObject({designerHasMaterial:true,expectedDate:'2027-02-20',available:false});
@@ -227,11 +232,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const draft=await make(knownLate?'2027-01-08':null,true,'免洗',true),before=await forms.read(draft.actor,draft.sourceId);
    if(draft.operation.kind!=='development_publish')throw Error('TEST original publication required');
    const formalDue=knownLate?'2027-01-08':'2027-04-30';
-   const ordering=InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:before.designStyleNo,
+   const ordering=InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:before.designStyleNo,salesYear:2027,salesSeries:'P03',
     orderDate:'2027-01-08',contractDeliveryDate:null,requiresColorMatching:false,
     lines:[{formalPoNo:'TEST-R2-formal-'+randomUUID(),color:'黑',deliveryDate:null,customerWarehouseArrivalDate:formalDue,sizes:[{size:'M',quantity:'2'}]}]});
    const original=before.document!,fabric=original.materials[0]!;
-   const materials=knownLate?[fabric,{...fabric,materialId:randomUUID(),category:'辅料' as const,label:'钮扣',name:'TEST 合并转正所需钮扣',
+   const materials=knownLate?[fabric,{...fabric,materialId:randomUUID(),category:'辅料' as const,label:'钮扣',name:'TEST 合并转正所需钮扣',quantityUnit:'个',pricingUnit:'个',
     designerHasMaterial:false,expectedDate:'2027-01-20'}]:[fabric];
    const saved=await forms.save(draft.actor,draft.sourceId,{expectedVersion:before.version,document:{...original,materials,
     productionPlanning:{craftSteps:[],preshrink:false},customerOrderDraft:{withOrder:true,stage:'formal',order:ordering}}},randomUUID());

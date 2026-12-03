@@ -318,15 +318,15 @@ async function originalWarehouseReadiness(db:Pool){
   const current=await identity.orderNumberSettings(f.root);
   await identity.saveOrderNumberSettings(f.root,{expectedVersion:current.version,...current.values,
    designers:[{userId:designer.actorId,code:'LH'}]},randomUUID());
-  const {sourceId,orderNumber}=await identity.reserveNumberedDraft(designer,{developmentType:'头版',temporaryStyleNo:null,
+  const {sourceId}=await identity.reserveNumberedDraft(designer,{developmentType:'头版',temporaryStyleNo:null,
    numbering:{kind:'preorder',customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P01'}},randomUUID());
-  expect(orderNumber).toBe('PDMLH2027P01-001');
+  expect((await forms.read(designer,sourceId)).numberedIdentity?.orderNumber).toBeNull();
   const resource={kind:'source' as const,id:sourceId},photo=await f.image(designer);
   const document=documentFixture(photo,{available:false}),supplier=await preorderFabricSupplier('TEST-PO-DRAFT-FABRIC');
   const draft=await forms.save(designer,sourceId,{expectedVersion:0,document:{...document,workbenchSheet:numberedDevelopmentSheetFixture('TEST 未发布原预下单'),
    materials:document.materials.map(material=>({...material,...supplier,unitPrice:'1',pricingUnit:'米',quantityUnit:'米'})),
    quantity:null,sampleSize:'',sizes:[],sizeQuantities:[],measurements:[],customerOrderDraft:{withOrder:true,stage:'preorder',
-    order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P01',requiresColorMatching:false,designStyleNo:orderNumber,
+    order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P01',requiresColorMatching:false,designStyleNo:'',
      primaryMerchandiserId:primary.actorId,temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,
      lines:[{color:'',poNumber:null,formalStyleNo:null,temporaryStyleNo:null,colorForeign:null,deliveryDate:null,
       sizes:[{size:'',quantity:''}]}]})}}},randomUUID());
@@ -369,18 +369,19 @@ async function originalWarehouseReadiness(db:Pool){
   const settings=await identity.orderNumberSettings(f.root);
   await identity.saveOrderNumberSettings(f.root,{expectedVersion:settings.version,...settings.values,
    designers:[{userId:designer.actorId,code:'LH'}]},randomUUID());
-  const {sourceId,orderNumber}=await identity.reserveNumberedDraft(designer,{developmentType:'头版',temporaryStyleNo:null,
+  const {sourceId}=await identity.reserveNumberedDraft(designer,{developmentType:'头版',temporaryStyleNo:null,
    numbering:{kind:'preorder',customerCode:'PD',productGroup:'男装',salesYear:2028,salesSeries:'P05'}},randomUUID());
   const resource={kind:'source' as const,id:sourceId},photo=await f.image(designer);
   const document=documentFixture(photo,{available:false}),supplier=await preorderFabricSupplier('TEST-X3-PREORDER-FABRIC');
   const material={...document.materials[0]!,...supplier,unitPrice:'1',pricingUnit:'米',quantityUnit:'米'};
   const saved=await forms.save(designer,sourceId,{expectedVersion:0,document:{...document,workbenchSheet:numberedDevelopmentSheetFixture('TEST 实投原预下单'),materials:[material],
     quantity:null,sampleSize:'',sizes:[],sizeQuantities:[],measurements:[],customerOrderDraft:{withOrder:true,stage:'preorder',
-     order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:2028,salesSeries:'P05',requiresColorMatching:false,designStyleNo:orderNumber,primaryMerchandiserId:primary.actorId,
+     order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:2028,salesSeries:'P05',requiresColorMatching:false,designStyleNo:'',primaryMerchandiserId:primary.actorId,
       temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,lines:[{color:'',poNumber:null,formalStyleNo:null,temporaryStyleNo:null,
        colorForeign:null,deliveryDate:null,sizes:[{size:'',quantity:''}]}]})}}},randomUUID());
   await expect(service.warehouseReceiptWork(warehouse,resource)).rejects.toMatchObject({statusCode:403});
   const published=await forms.publishPreorder(designer,sourceId,saved.version,randomUUID());
+  const orderNumber=(await forms.read(designer,sourceId)).designStyleNo;
   expect(await orderTimeCreated(f.db,resource)).toBeNull();
   expect((await f.db.query('SELECT 1 FROM digital_production_orders WHERE source_id=$1',[sourceId])).rowCount).toBe(0);
   await service.assign(f.root,resource,{expectedVersion:0,warehouseWorkerId:warehouse.actorId,colorConfirmationWorkerId:null,colorConfirmationRole:null,
@@ -1588,14 +1589,14 @@ async function originalWarehouseReadiness(db:Pool){
   await identity.saveOrderNumberSettings(root,{...settings.values,expectedVersion:settings.version,designers:[{userId:designer.actorId,code:'LH'}]},randomUUID());
   const supplier=await preorderFabricSupplier(fill?(requiresColorMatching?'TEST-R4-FILL-A-FABRIC':'TEST-R4-FILL-B-FABRIC'):requiresColorMatching?'TEST-PO-T0-A-FABRIC':'TEST-PO-T0-B-FABRIC');
   const original=await f.runtime.run(scene,designer,async()=>{
-   const {sourceId,orderNumber}=await identity.reserveNumberedDraft(designer,{developmentType:'头版',temporaryStyleNo:null,
+   const {sourceId}=await identity.reserveNumberedDraft(designer,{developmentType:'头版',temporaryStyleNo:null,
     numbering:{kind:'preorder',customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P02'}},randomUUID());
    const resource={kind:'source' as const,id:sourceId},base=initialDevelopmentDocument(),photo=await f.image(designer);
    const material={...base.materials[0]!,...supplier,color:'黑',quantityUnit:'米',pricingUnit:'米',unitPrice:'1',name:'TEST 预下单主布',composition:'棉',width:'150',quantity:fill?'520米':'75米',specification:fill?'':'TEST 已知原布规格'};
    const accessory={...material,materialId:randomUUID(),category:'辅料' as const,label:'辅料',name:'TEST 后续辅料',quantity:'12',quantityUnit:'个',pricingUnit:'个',expectedDate:'2026-11-24'};
    const document=DevelopmentDocumentSchema.parse({...base,workbenchSheet:numberedDevelopmentSheetFixture('TEST R4 预下单与转正'),materials:[material,accessory],files:[{attachmentId:photo,kind:'款图'}],
     productionPlanning:{craftSteps:[],preshrink:false},customerOrderDraft:{withOrder:true,stage:'preorder',
-     order:{customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P02',requiresColorMatching,designStyleNo:orderNumber,temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,
+     order:{customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P02',requiresColorMatching,designStyleNo:'',temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,
       primaryMerchandiserId:merch.actorId,lines:[{color:'',deliveryDate:null,sizes:[{size:'',quantity:''}]}]}}});
    const saved=await forms.save(designer,sourceId,{expectedVersion:0,document},randomUUID()),key=randomUUID();
    await expect(forms.publish(designer,sourceId,saved.version,randomUUID())).rejects.toMatchObject({statusCode:409});
@@ -1607,10 +1608,13 @@ async function originalWarehouseReadiness(db:Pool){
    expect(await forms.submissionReceipt(designer,sourceId,'publish_preorder',key)).toEqual({status:'completed',operation:'publish_preorder',sourceId,documentVersion:saved.version,publishedAt:started});
    expect(await forms.submissionReceipt(designer,sourceId,'publish',key)).toEqual({status:'unconfirmed'});
    await expect(forms.submissionReceipt(merch,sourceId,'publish_preorder',key)).rejects.toMatchObject({statusCode:404});
-   expect(await forms.read(designer,sourceId)).toMatchObject({preorderPublication:{at:started,documentVersion:saved.version},productionOrderId:null,taskId:null});
+   const effective=await forms.read(designer,sourceId),orderNumber=effective.designStyleNo;
+   expect(effective).toMatchObject({preorderPublication:{at:started,documentVersion:saved.version},productionOrderId:null,taskId:null});
+   const expectedDocument={...saved.document!,customerOrderDraft:{...saved.document!.customerOrderDraft!,
+    order:{...saved.document!.customerOrderDraft!.order,designStyleNo:orderNumber}}};
    const archived=(await f.db.query(`SELECT document_version,document FROM digital_development_preorder_publications WHERE source_id=$1`,[sourceId])).rows;
-   expect(archived).toEqual([{document_version:saved.version,document:saved.document}]);
-   expect(await forms.publishedVersion(designer,sourceId,1,saved.version)).toMatchObject({document:saved.document,publishedAt:started});
+   expect(archived).toEqual([{document_version:saved.version,document:expectedDocument}]);
+   expect(await forms.publishedVersion(designer,sourceId,1,saved.version)).toMatchObject({document:expectedDocument,publishedAt:started});
    const listed=(await forms.publishedVersions(designer,sourceId,1)).items;
    expect(listed).toMatchObject([{documentVersion:saved.version,reason:'预下单发布'}]);
    expect(new Date(listed[0]!.publishedAt).toISOString()).toBe(started);
@@ -1629,7 +1633,7 @@ async function originalWarehouseReadiness(db:Pool){
     const current=await forms.read(designer,sourceId);
     const technical=await forms.save(designer,sourceId,{expectedVersion:current.version,document:{...current.document!,
      quantity:1,sizes:['M'],sizeQuantities:[1],sampleSize:'M',measurements:[{name:'胸围',values:['48']}],
-     workbenchSheet:numberedDevelopmentSheetFixture('TEST R4 预下单与转正',true),patternCategoryId:category.price_id}},randomUUID());
+     workbenchSheet:{...numberedDevelopmentSheetFixture('TEST R4 预下单与转正',true),brand:current.document!.workbenchSheet!.brand},patternCategoryId:category.price_id}},randomUUID());
     const released=await forms.publish(designer,sourceId,technical.version,randomUUID(),{categoryId:category.price_id,priceVersion:price.version});
     developmentTaskId=released.taskId;
     expect(developmentTaskId).toBeTruthy();
@@ -1679,7 +1683,7 @@ async function originalWarehouseReadiness(db:Pool){
     const pattern=requiresColorMatching?(await f.db.query("SELECT price_id FROM pattern_room_prices WHERE kind='category' AND enabled ORDER BY price_id LIMIT 1")).rows[0]:null;
     await forms.save(designer,original.sourceId,{expectedVersion:current.version,document:{...current.document!,
      ...(pattern?{quantity:1,sizes:['M'],sizeQuantities:[1],sampleSize:'M',measurements:[{name:'胸围',values:['48']}],
-      workbenchSheet:numberedDevelopmentSheetFixture('TEST R4 预下单与转正',true),patternCategoryId:pattern.price_id}:{}),
+      workbenchSheet:{...numberedDevelopmentSheetFixture('TEST R4 预下单与转正',true),brand:current.document!.workbenchSheet!.brand},patternCategoryId:pattern.price_id}:{}),
      materials:current.document!.materials.map(material=>
       material.materialId===original.material.materialId?{...material,specification:'TEST 按原采购凭证补原规格'}:material)}},randomUUID());
    });
@@ -1782,18 +1786,18 @@ async function originalWarehouseReadiness(db:Pool){
   await identity.saveOrderNumberSettings(root,{...settings.values,expectedVersion:settings.version,designers:[{userId:designer.actorId,code:'LH'}]},randomUUID());
   const supplier=await preorderFabricSupplier('TEST-R4-NATIVE-'+change.toUpperCase()),nextSupplier=change==='supplier'?await preorderFabricSupplier('TEST-R4-NEW-SUPPLIER'):null;
   const initial=await f.runtime.run(scene,designer,async()=>{
-   const {sourceId,orderNumber}=await identity.reserveNumberedDraft(designer,{developmentType:'头版',temporaryStyleNo:null,
+   const {sourceId}=await identity.reserveNumberedDraft(designer,{developmentType:'头版',temporaryStyleNo:null,
     numbering:{kind:'preorder',customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P04'}},randomUUID());
    const base=initialDevelopmentDocument(),photo=await f.image(designer);
-   const fabric={...base.materials[0]!,...supplier,color:'黑',quantityUnit:'米',pricingUnit:'米',unitPrice:'1',name:'TEST 原实购主布',quantity:'520米',specification:'TEST 原规格'};
+   const fabric={...base.materials[0]!,...supplier,color:'黑',quantityUnit:'米',pricingUnit:'米',unitPrice:'1',name:'TEST 原实购主布',width:'150',quantity:'520米',specification:'TEST 原规格'};
    const stable={...fabric,materialId:randomUUID(),category:'配布' as const,name:'TEST 不变配布',quantity:'120米'};
    const document=DevelopmentDocumentSchema.parse({...base,workbenchSheet:numberedDevelopmentSheetFixture('TEST R4 部分物料更正'),materials:[fabric,stable],files:[{attachmentId:photo,kind:'款图'}],
     productionPlanning:{craftSteps:[],preshrink:false},customerOrderDraft:{withOrder:true,stage:'preorder',
-     order:{customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P04',requiresColorMatching:false,designStyleNo:orderNumber,temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,
+     order:{customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P04',requiresColorMatching:false,designStyleNo:'',temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,
       primaryMerchandiserId:merch.actorId,lines:[{color:'',deliveryDate:null,sizes:[{size:'',quantity:''}]}]}}});
    const saved=await forms.save(designer,sourceId,{expectedVersion:0,document},randomUUID());
    await forms.publishPreorder(designer,sourceId,saved.version,randomUUID());
-   return {resource:{kind:'source' as const,id:sourceId},fabric,stable,orderNumber};
+   return {resource:{kind:'source' as const,id:sourceId},fabric,stable,orderNumber:(await forms.read(designer,sourceId)).designStyleNo};
   });
   const {resource,fabric,stable,orderNumber}=initial;
   const quantities=[{materialId:fabric.materialId,lineId:null,name:fabric.name,quantity:520,unit:'米'},

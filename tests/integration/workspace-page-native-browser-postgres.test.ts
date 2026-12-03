@@ -125,7 +125,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await page.goto(h.base+'/ui/digital-production?'+new URLSearchParams({workspace:'designer',section:'workspace',search:h.prefix}));
    expect((await initial).ok()).toBe(true);
    await row(equal).getByText('急单',{exact:true}).waitFor();
-   expect(await list.getByRole('columnheader').allTextContents()).toEqual(['序号','款图 / 订单ID','款式（品名）','客户','设计师','订单类型','当前轮次','当前待办理 / 状态','样衣寄出','要求完成','创建日期']);
+   expect(await list.getByRole('columnheader').allTextContents()).toEqual(['序号','款图 / 订单ID','款式（品名）','品牌','设计师','订单类型','当前轮次','当前待办理 / 状态','样衣寄出','要求完成','创建日期']);
    expect(await row(equal).getByText(equal,{exact:true}).count()).toBe(1);
    expect(await row(equal).locator('.development-list-style-number').count()).toBe(0);
    expect(await row(different).locator('.development-list-style-number').innerText()).toBe('款号：'+alternateStyle);

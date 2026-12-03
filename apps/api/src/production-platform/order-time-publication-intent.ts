@@ -11,3 +11,11 @@ export function publicationFormalInput(document:DevelopmentDocument|null|undefin
  if(framework&&(typeof draft.order.requiresColorMatching!=='boolean'||!route||route.craftSteps===null||route.preshrink===null))return null;
  return {...initialCustomerOrderInput(draft.order),...(route?{productionPlanning:structuredClone(route)}:{})};
 }
+
+/** Preview and approval planning may read the formal facts before any number
+ * exists. Actual confirmation still requires the original numbered schema. */
+export function deferredPublicationFormalReady(document:DevelopmentDocument,calendar:CustomerOrderCalendar,framework:boolean){
+ const draft=document.customerOrderDraft,route=document.productionPlanning;
+ return Boolean(draft?.withOrder&&draft.stage!=='preorder'&&initialCustomerOrderIsReady(draft.order,calendar,true)
+  &&(!framework||typeof draft.order.requiresColorMatching==='boolean'&&route&&route.craftSteps!==null&&route.preshrink!==null));
+}

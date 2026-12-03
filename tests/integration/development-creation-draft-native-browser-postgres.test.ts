@@ -18,6 +18,7 @@ import {join} from 'node:path';
 import {beforeAll,afterAll,describe,it,expect,vi} from 'vitest';
 import {supplychainSettingsBrowser,type SettingsBrowserFault} from '../acceptance/supplychain-settings-browser.js';
 import {businessAnchorFixture} from '../helpers/business-anchor-fixture.js';
+import {r5RoleFixture} from '../helpers/r5-role-fixture.js';
 import {prepareRewashSettings} from '../helpers/order-time-rewash-fixture.js';
 import {DigitalProductionIdentityService} from '../../apps/api/src/production-platform/identity-service.js';
 import {DigitalDevelopmentService} from '../../apps/api/src/production-platform/development-service.js';
@@ -94,7 +95,7 @@ async function fillRequiredWorkbenchSheet(page:Page){
  const board=page.getByRole('combobox',{name:/^板类/});
  if(!await board.isVisible())return;
  if(await styleName.isVisible()&&!await styleName.inputValue())await styleName.fill('TEST 款名');
- const brand=page.getByRole('textbox',{name:/^品牌/});
+ const brand=page.locator('input:not([type="hidden"])').and(page.getByLabel(/^品牌/));
  if(await brand.isVisible()&&!await brand.inputValue())await brand.fill('TEST 品牌');
  for(const [prefix,prompt,option] of [[/^销售年份/,/请选择年份/,/^\d{4}/],[/^销售系列/,/请选择系列/,/^P/],[/^辅料是否需要对色/,/尚未确定/,/无需对色/]] as const){
   const select=page.getByRole('combobox',{name:prefix});
@@ -207,6 +208,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
   try{
    await prepareRewashSettings(h.f);
    const actor=h.f.people['sample-designer']!,identity=new DigitalProductionIdentityService(h.db,true);
+   await h.db.query("INSERT INTO digital_production_customers(code,name,product_groups) VALUES('DRAFTBRANDA','TEST 原品牌 A',ARRAY['男装','女装','男童','女童'])");
    const supplier=await h.f.access.createSupplier(h.f.root,CreateSupplierSchema.parse({supplierCode:'TEST-C2-FABRIC',supplierName:'TEST G2 供应商',supplierType:'fabric',changeReason:'TEST C2 原目录取值'}));
    const otherSupplier=await h.f.access.createSupplier(h.f.root,CreateSupplierSchema.parse({supplierCode:'TEST-C2-OTHER',supplierName:'TEST G2 供应商其他类别',supplierType:'other',changeReason:'TEST C2 不得跨目录'}));
    await h.f.access.createSupplier(h.f.root,CreateSupplierSchema.parse({supplierCode:'TEST-C2-STOPPED',supplierName:'TEST G2 供应商已停用',supplierType:'fabric',active:false,changeReason:'TEST C2 不得新选停用档案'}));
@@ -220,7 +222,9 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await code.waitFor();expect(await code.inputValue()).toBe('待生成');
     expect(await code.evaluate(node=>(node as HTMLInputElement).readOnly)).toBe(true);
     await page.getByRole('textbox',{name:/^款式（品名）/}).fill('TEST 预下单品名');
-    await page.getByRole('textbox',{name:/^品牌/}).fill('TEST 预下单品牌');
+    await page.locator('#development-create-customer').getByRole('button',{name:/^品牌/}).click();
+    await page.getByRole('listbox',{name:'品牌',exact:true}).getByRole('option',{name:/^DRAFTBRANDA ·/}).click();
+    expect(await page.getByRole('textbox',{name:/^品牌/}).count()).toBe(0);
     expect(await page.getByRole('combobox',{name:/^板类/}).count()).toBe(0);
     const reservedResponse=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/sources/numbered-drafts'));
     const savedResponse=page.waitForResponse(r=>r.request().method()==='PUT'&&/\/sources\/[a-f0-9-]+\/development$/.test(new URL(r.url()).pathname));
@@ -232,6 +236,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      const response=await page.request.get(url.href);expect(response.status(),await response.text()).toBe(200);return response.json();
     };
     const saved=await savedResponse;expect(saved.status(),await saved.text()).toBe(200);
+    const originalDraft=await saved.json();
+    expect(originalDraft).toMatchObject({sourceId,firstPublishNumbering:true,customerCode:null,document:{workbenchSheet:{brand:'TEST 原品牌 A'},customerOrderDraft:{order:{customerCode:'DRAFTBRANDA'}}}});
     await page.getByText(/^开发资料与订购草稿已保存/).waitFor();
     expect((await identity.developmentDrafts(actor,1,'')).items).toEqual(expect.arrayContaining([
      expect.objectContaining({sourceId,kind:'preorder',canDiscard:true}),
@@ -241,8 +247,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect(await orderTimeCreated(h.db,{kind:'source',id:sourceId})).toBeNull();
     expect((await h.db.query('SELECT 1 FROM digital_development_preorder_publications WHERE source_id=$1',[sourceId])).rowCount).toBe(0);
     await page.reload();await code.waitFor();expect(await code.inputValue()).toBe('待生成');
-    await page.locator('#development-create-customer').getByRole('button',{name:/^客户/}).click();
-    await page.getByRole('listbox',{name:'客户',exact:true}).getByRole('option',{name:/^PD ·/}).click();
+    await page.locator('#development-create-customer').getByRole('button',{name:/^品牌/}).click();
+    await page.getByRole('listbox',{name:'品牌',exact:true}).getByRole('option',{name:/^PD ·/}).click();
     await page.getByRole('combobox',{name:/^销售年份/}).click();await page.getByRole('option',{name:/^\d{4}(?:\s|$)/}).first().click();
     await page.getByRole('combobox',{name:/^销售系列/}).click();await page.getByRole('option',{name:/^P02 ·/}).click();
     expect(await page.getByRole('textbox',{name:/单件用量|材料标记/}).count()).toBe(0);
@@ -295,6 +301,15 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await page.getByRole('button',{name:'保存预下单备料资料',exact:true}).click();
     const planResponse=await planned;expect(planResponse.status(),await planResponse.text()).toBe(200);
     const {version:planVersion,document:planDocument}=await planResponse.json();
+    const finalBrand=(await h.db.query("SELECT name FROM digital_production_customers WHERE code='PD'")).rows[0]!.name;
+    expect(planVersion).toBeGreaterThan(originalDraft.version);
+    expect(planDocument).toMatchObject({workbenchSheet:{brand:finalBrand,styleName:'TEST 预下单品名'},customerOrderDraft:{order:{customerCode:'PD',designStyleNo:'',primaryMerchandiserId:h.f.people.merchandiser!.actorId}}});
+    expect(await code.inputValue()).toBe('待生成');
+    const older=await page.request.put(h.base+`/api/digital-production/sources/${sourceId}/development`,{headers:{'idempotency-key':'test-c2-old-a-version'},data:{expectedVersion:originalDraft.version,document:originalDraft.document}});
+    expect(older.status()).toBe(409);
+    expect((await h.db.query('SELECT design_style_no,customer_code FROM digital_production_sources WHERE source_id=$1',[sourceId])).rows)
+      .toEqual([{design_style_no:null,customer_code:null}]);
+    expect((await h.db.query('SELECT 1 FROM digital_order_number_claims WHERE source_id=$1',[sourceId])).rowCount).toBe(0);
     const auxPlan=planDocument.materials.find((item:{category:string})=>item.category==='辅料');
     expect(auxPlan).toMatchObject({designerHasMaterial:false,available:false,expectedDate:null});
     const route=`/api/digital-production/sources/${sourceId}/development/publish-preorder`,attempts:string[]=[];
@@ -303,11 +318,13 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      return {status:response.status,text:await response.text()};
     },{url:route,version:planVersion});
     expect(incomplete.status).toBe(400);
-    expect(JSON.parse(incomplete.text)).toMatchObject({error:{code:'VALIDATION_ERROR',message:'辅料选择了没有实物，请填写预计日期'}});
+    expect(JSON.parse(incomplete.text)).toMatchObject({error:{code:'VALIDATION_ERROR',message:expect.stringContaining('辅料选择了没有实物，请填写预计日期')}});
+    expect(JSON.parse(incomplete.text).error.message).toContain('幅宽');
     expect((await h.db.query('SELECT 1 FROM digital_development_preorder_publications WHERE source_id=$1',[sourceId])).rowCount).toBe(0);
     // This is the ordinary formal-confirmation success fixture. Keep the real
     // early arrival premise so the normal time review does not need an exception.
     await aux.locator(`#development-${auxPlan.materialId}-expectedDate`).fill('2027-01-06');
+    await fabric.locator('input[id$="-width"]').fill('150');
     await page.route('**'+route,async intercepted=>{
      attempts.push(intercepted.request().headers()['idempotency-key']??'');
      const response=await intercepted.fetch();
@@ -328,6 +345,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const published=(await h.db.query('SELECT source_id,document_version,recipient_id,document FROM digital_development_preorder_publications WHERE source_id=$1',[sourceId])).rows;
     expect(published).toMatchObject([{source_id:sourceId,recipient_id:h.f.people.merchandiser!.actorId}]);
     const issuedAtPublication=(await h.db.query('SELECT design_style_no FROM digital_production_sources WHERE source_id=$1',[sourceId])).rows[0]?.design_style_no;
+    expect(published[0]!.document).toMatchObject({workbenchSheet:{brand:finalBrand},customerOrderDraft:{order:{designStyleNo:issuedAtPublication,customerCode:'PD'}}});
     await expect.poll(model,{timeout:30_000}).toMatchObject({version:'journey-selection-v2',valid:true,applied:true,frames:expect.any(Number),dirty:false,retry:null});
     const derived=await model(),visible=await businessList('preorder',issuedAtPublication);
     expect(derived.frames).toBeGreaterThan(0);
@@ -558,11 +576,13 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
  });
  it('numbers new pure and confirmed orders in their own X1 contexts, and submits the formal order with the issued identity',async()=>{
   const evidence=await mkdtemp(join(tmpdir(),'dx-c2-numbered-creation-'));
-  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,orderTimeModel:true,workbenchNumberedCreation:true});
+  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,developmentPdf:true,orderTimeFlow:true,orderTimeModel:true,workbenchNumberedCreation:true});
   const entry='/ui/digital-production?workspace=designer&section=create';
   try{
    await prepareRewashSettings(h.f);
    const actor=h.f.people['sample-designer']!,identity=new DigitalProductionIdentityService(h.db,true);
+   const {actor:previousMerchandiser}=await r5RoleFixture(h.db,h.f.access,h.f.root,'order_merchandiser');
+   await h.db.query("INSERT INTO digital_production_customers(code,name,product_groups,default_merchandiser_id) VALUES('FORMALBRANDA','TEST 原正式品牌 A',ARRAY['男装'],$1)",[previousMerchandiser.actorId]);
    const settings=await identity.orderNumberSettings(h.f.root);
    await identity.saveOrderNumberSettings(h.f.root,{...settings.values,expectedVersion:settings.version,designers:[{userId:actor.actorId,code:'LH'}]},randomUUID());
    const isReservation=(r:Response)=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/sources/numbered-drafts');
@@ -577,7 +597,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect(await page.getByRole('textbox',{name:'设计款号',exact:true}).count()).toBe(0);
     const group=page.getByRole('combobox',{name:/^产品分组/});
     await group.click();await page.getByRole('option',{name:'女童',exact:true}).click();
-    await page.getByRole('textbox',{name:/^品牌/}).fill('TEST 童装独立品牌');
+    await page.getByLabel('品牌',{exact:true}).fill('TEST 童装独立品牌');
     const reserved=page.waitForResponse(isReservation),draft=page.waitForResponse(sourceWrite);
     await page.getByRole('button',{name:'保存开发资料草稿',exact:true}).click();
     const opened=await reserved;
@@ -589,18 +609,16 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect((await firstSave.json()).document).toMatchObject({workbenchSheet:{brand:'TEST 童装独立品牌',gender:'女装'},customerOrderDraft:{order:{productGroup:'女童'}}});
     await page.getByText(/^开发资料与订购草稿已保存/).waitFor();
     await page.reload();await orderId.waitFor();expect(await orderId.inputValue()).toBe('待生成');
-    expect(await page.getByRole('textbox',{name:/^品牌/}).inputValue()).toBe('TEST 童装独立品牌');
+    expect(await page.getByLabel('品牌',{exact:true}).inputValue()).toBe('TEST 童装独立品牌');
     await group.click();await page.getByRole('option',{name:'男装',exact:true}).click();
     await chooseYear(page);
-    const bind=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith(`/sources/${sourceId}/draft-number`));
     const saved=page.waitForResponse(sourceWrite);
     await page.getByRole('button',{name:'保存开发资料草稿',exact:true}).click();
-    const issued=await bind;
-    expect(issued.request().postDataJSON()).toMatchObject({kind:'development',customerCode:null,salesSeries:null});
-    const issuedModel=await issued.json();
-    expect(issuedModel).toMatchObject({sourceId,orderNumber:expect.stringMatching(/^DEVMLH\d{4}P00-\d+$/)});
     const stored=await saved;expect(stored.status(),await stored.text()).toBe(200);
-    expect(await stored.json()).toMatchObject({sourceId,status:'draft',document:{customerOrderDraft:{withOrder:false,order:{designStyleNo:issuedModel.orderNumber}}}});
+    expect(await stored.json()).toMatchObject({sourceId,status:'draft',numberedIdentity:{orderNumber:null},document:{customerOrderDraft:{withOrder:false,order:{designStyleNo:''}}}});
+    expect(await orderId.inputValue()).toBe('待生成');
+    expect((await h.db.query('SELECT 1 FROM digital_order_number_claims WHERE source_id=$1',[sourceId])).rowCount).toBe(0);
+    expect(h.requests.filter(request=>request.session===pure.session&&request.method==='POST'&&request.path.endsWith('/draft-number'))).toHaveLength(0);
     expect(await orderTimeCreated(h.db,{kind:'source',id:sourceId})).toBeNull();
     expect(h.requests.filter(request=>request.session===pure.session&&request.method==='POST'&&request.path.endsWith('/sources/numbered-drafts'))).toHaveLength(1);
    }finally{await pure.context.close();}
@@ -609,8 +627,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const {page}=formal;
     await openNewWizard(page,'已确认订单');
     expect(await page.getByRole('textbox',{name:'订单ID',exact:true}).inputValue()).toBe('待生成');
-    await page.locator('#development-create-customer').getByRole('button',{name:/^客户/}).click();
-    await page.getByRole('listbox',{name:'客户',exact:true}).getByRole('option',{name:/^PD ·/}).click();
+    await page.locator('#development-create-customer').getByRole('button',{name:/^品牌/}).click();
+    await page.getByRole('listbox',{name:'品牌',exact:true}).getByRole('option',{name:/^FORMALBRANDA ·/}).click();
     await chooseYear(page);
     await page.getByRole('combobox',{name:/^销售系列/}).click();await page.getByRole('option',{name:/^P02 ·/}).click();
     await page.getByRole('combobox',{name:/^辅料是否需要对色/}).click();
@@ -626,9 +644,23 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      await h.f.storage.writeImmutable(key,bytes,{mimeType:file.type,sha256});
      await route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});
     });
+    // Exercise the app's exact-version attachment authorization before substituting
+    // the fixture-only object transport. The in-memory bucket has no HTTP endpoint.
+    await formal.context.route(/\/api\/digital-production\/sources\/[^/]+\/development\/(?:versions\/[^/]+\/)?attachments\/[^/?]+(?:\?[^#]*)?$/,async route=>{
+     if(route.request().method()!=='GET')return route.continue();
+     const reply=await route.fetch({maxRedirects:0});
+     if(reply.status()!==302)return route.fulfill({response:reply});
+     const location=new URL(reply.headers()['location']!);
+     expect(location.origin).toBe('https://private.example.test');
+     const objectKey=decodeURIComponent(location.pathname.slice(1));
+     expect(h.f.storage.signed.some(grant=>grant.method==='GET'&&grant.objectKey===objectKey)).toBe(true);
+     const asset=await h.f.storage.head(objectKey);
+     return route.fulfill({status:200,body:Buffer.from(await h.f.storage.readBytes(objectKey,asset.sizeBytes)),contentType:asset.mimeType});
+    });
+    const {default:sharp}=await import('sharp');
     await page.locator('#development-images input[type="file"]').setInputFiles({
      name:'TEST-G2-formal-style.png',mimeType:'image/png',
-     buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64'),
+     buffer:await sharp({create:{width:48,height:40,channels:3,background:'#475969'}}).png().toBuffer(),
     });
     await page.getByRole('button',{name:'主款图（1）',exact:true}).waitFor();
     await page.getByRole('button',{name:/添加辅料$/}).click();
@@ -673,24 +705,70 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await page.locator('#development-po-date-1').fill('2027-04-30');
     await page.getByRole('combobox',{name:'大货工艺是否确定',exact:true}).selectOption('known');
     await page.getByRole('combobox',{name:'大货是否预缩',exact:true}).selectOption('no');
+    await page.getByRole('button',{name:'添加款色 / PO',exact:true}).click();
+    await page.getByRole('textbox',{name:'PO 2 正式款号 / PO',exact:true}).fill('TEST-G2-FORMAL-PO-2');
+    await page.getByRole('textbox',{name:'PO 2 颜色',exact:true}).fill('白');
+    await page.getByRole('textbox',{name:'PO 2 订购数量 1',exact:true}).fill('3');
+    const po2=page.locator('#development-po-date-2');
+    await po2.fill('');
+    await page.getByRole('button',{name:'提交并确认订单',exact:true}).click();
+    const dates=page.getByRole('dialog').filter({hasText:'请填写有效的客户要求交货日期'});
+    await dates.getByText(/PO 2.*客户要求交货日期/).first().waitFor();
+    expect(h.requests.some(request=>request.session===formal.session&&request.method==='POST'&&request.path.endsWith('/sources/numbered-drafts'))).toBe(false);
+    await dates.getByRole('button',{name:/去填写 PO 2/}).click();
+    await expect.poll(()=>po2.evaluate(node=>node===document.activeElement)).toBe(true);
+    await po2.fill('2027-05-02');
     const reserve=page.waitForResponse(isReservation);
-    const saved=page.waitForResponse(sourceWrite);
+    const firstSave=page.waitForResponse(sourceWrite);
+    await page.getByRole('button',{name:'保存开发资料草稿',exact:true}).click();
+    const opened=await reserve;
+    expect(opened.request().postDataJSON()).toMatchObject({numbering:{kind:'formal',customerCode:'FORMALBRANDA',salesSeries:'P02'}});
+    const {sourceId,orderNumber:reservedNumber}=await opened.json();
+    expect(reservedNumber).toBeNull();
+    const savedA=await firstSave,modelA=await savedA.json();
+    expect(savedA.status(),JSON.stringify(modelA)).toBe(200);
+    expect(modelA).toMatchObject({sourceId,document:{workbenchSheet:{brand:'TEST 原正式品牌 A'},files:[{kind:'款图',attachmentId:expect.stringMatching(/^[a-f0-9-]{36}$/)}],customerOrderDraft:{order:{customerCode:'FORMALBRANDA',designStyleNo:'',primaryMerchandiserId:previousMerchandiser.actorId}}}});
+    await page.locator('#development-create-customer').getByRole('button',{name:/^品牌/}).click();
+    await page.getByRole('listbox',{name:'品牌',exact:true}).getByRole('option',{name:/^PD ·/}).click();
+    const nextSave=page.waitForResponse(sourceWrite);
+    await page.getByRole('button',{name:'保存开发资料草稿',exact:true}).click();
+    const savedB=await nextSave,modelB=await savedB.json();
+    expect(savedB.status(),JSON.stringify(modelB)).toBe(200);
+    expect(modelB).toMatchObject({sourceId,version:modelA.version+1,document:{
+     files:modelA.document.files,materials:modelA.document.materials,measurements:modelA.document.measurements,
+     workbenchSheet:{sewingRows:modelA.document.workbenchSheet.sewingRows},
+     customerOrderDraft:{order:{customerCode:'PD',designStyleNo:'',primaryMerchandiserId:h.f.people.merchandiser!.actorId,lines:modelA.document.customerOrderDraft.order.lines}},
+    }});
+    expect((await h.db.query('SELECT 1 FROM digital_order_number_claims WHERE source_id=$1',[sourceId])).rowCount).toBe(0);
+    await page.getByText(/^开发资料与订购草稿已保存/).waitFor();
+    await page.reload();
+    const brand=page.locator('#development-create-customer').getByRole('button',{name:/^品牌/});
+    await brand.waitFor();
+    expect(await brand.innerText()).toContain('PD');
+    expect(await po2.inputValue()).toBe('2027-05-02');
+    await page.screenshot({path:join(evidence,'formal-brand-b-reopened.png'),fullPage:true});
     const publish=page.waitForResponse(r=>r.request().method()==='POST'&&/\/sources\/[a-f0-9-]+\/development\/publish$/.test(new URL(r.url()).pathname));
     const confirm=page.waitForResponse(r=>r.request().method()==='POST'&&/\/sources\/[a-f0-9-]+\/confirm$/.test(new URL(r.url()).pathname));
     await page.getByRole('button',{name:'提交并确认订单',exact:true}).click();
-    const opened=await reserve;
-    expect(opened.request().postDataJSON()).toMatchObject({numbering:{kind:'formal',customerCode:'PD',salesSeries:'P02'}});
-    const {sourceId,orderNumber}=await opened.json();
-    expect(orderNumber).toMatch(/^PDMLH\d{4}P02-\d+$/);
-    const draft=await saved;expect(draft.status(),await draft.text()).toBe(200);
-    expect(await draft.json()).toMatchObject({sourceId,document:{files:[{kind:'款图',attachmentId:expect.stringMatching(/^[a-f0-9-]{36}$/)}],customerOrderDraft:{withOrder:true,stage:'formal',order:{designStyleNo:orderNumber}}}});
     const publication=await publish;expect(publication.status(),await publication.text()).toBe(200);
+    const {designStyleNo:orderNumber}=await publication.json();
+    expect(orderNumber).toMatch(/^PDMLH\d{4}P02-\d+$/);
     const response=await confirm;
     expect(response.url()).toContain(`/sources/${sourceId}/confirm`);
-    expect(response.request().postDataJSON()).toMatchObject({designStyleNo:orderNumber,lines:[{formalPoNo:'TEST-G2-FORMAL-PO'}]});
+    expect(response.request().postDataJSON()).toMatchObject({designStyleNo:orderNumber,lines:[
+     {formalPoNo:'TEST-G2-FORMAL-PO',customerWarehouseArrivalDate:'2027-04-30'},
+     {formalPoNo:'TEST-G2-FORMAL-PO-2',customerWarehouseArrivalDate:'2027-05-02'},
+    ]});
     expect(response.status(),await response.text()).toBe(200);
     const {productionOrderId}=await response.json();
     const forms=new DigitalDevelopmentService(h.db,true),design=await forms.read(actor,sourceId);
+    const brandB=modelB.document.workbenchSheet.brand;
+    const quote=await page.request.get(h.base+`/api/digital-production/orders/${productionOrderId}/quotation`);
+    expect(quote.status(),await quote.text()).toBe(200);
+    expect(await quote.json()).toMatchObject({customerCode:'PD',designStyleNo:orderNumber,sourceId,productionOrderId,quoteId:expect.any(String)});
+    const directory=await page.request.get(h.base+'/api/digital-production/quotations');
+    expect(directory.status(),await directory.text()).toBe(200);
+    expect((await directory.json()).items).toContainEqual(expect.objectContaining({customerCode:'PD',designStyleNo:orderNumber}));
     const accessory=design.document!.materials.find(item=>item.name==='银色拉链')!;
     const worker=h.f.people['pattern-room-worker']!;
     const artifact=await publishedTechnicalFixture(h.db,h.f.root,sourceId,design.document!,design.version,worker.actorId,
@@ -749,6 +827,28 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const poTable=summary.getByRole('region',{name:'逐 PO 数量与交期',exact:true});
     await poTable.getByRole('cell',{name:'TEST-G2-FORMAL-PO',exact:true}).waitFor({state:'visible'});
     expect(await summary.getByRole('button',{name:'编辑基础信息',exact:true}).count()).toBe(0);
+    await summary.getByText(brandB,{exact:true}).waitFor();
+    const printActions=page.locator('.development-pdf-actions').first();
+    await printActions.getByRole('button',{name:'打印/保存开发版 PDF',exact:true}).click();
+    const preview=page.getByRole('dialog',{name:'版单打印标注'});
+    const sheetPreview=preview.frameLocator('iframe[title="版单 A4 打印预览"]').last();
+    await sheetPreview.getByText(brandB,{exact:true}).first().waitFor();
+    expect(await sheetPreview.getByText('TEST 原正式品牌 A',{exact:true}).count()).toBe(0);
+    await page.screenshot({path:join(evidence,'formal-brand-b-a4.png')});
+    await preview.getByRole('button',{name:'关闭',exact:true}).click();
+    const download=page.waitForEvent('download');
+    await printActions.getByRole('button',{name:'下载完整版 PDF',exact:true}).click();
+    const receipt=await download;
+    expect(receipt.suggestedFilename()).toContain(orderNumber);
+    const bytes=await readFile((await receipt.path())!);
+    await writeFile(join(evidence,'formal-brand-b-full.pdf'),bytes);
+    const {getDocument}=await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const loader=getDocument({data:new Uint8Array(bytes)});
+    try{
+     const pdf=await loader.promise,text=(await (await pdf.getPage(1)).getTextContent()).items.map(item=>'str'in item?item.str:'').join('');
+     expect(text).toContain(brandB);
+     expect(text).not.toContain('TEST 原正式品牌 A');
+    }finally{await loader.destroy();}
     // The former popup is intentionally removed. Its original current-version
     // API remains the compatibility source for already-saved notes; this check
     // retains the old API's version, idempotency, permission and history proof.

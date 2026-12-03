@@ -1,7 +1,7 @@
 import {developmentSourceLifecycle,preorderDraftOrder,workbenchPreorderPublication} from './development-source-lifecycle.js';
 import {orderTimeFactoryCommitments,outstandingFactoryCommitments} from './order-time-factory-commitments.js';
-import {publicationFormalInput} from './order-time-publication-intent.js';
-import {beijingCalendarDate,minimumInitialCustomerDate} from '@dx-rework/contracts/digital-production';
+import {deferredPublicationFormalReady,publicationFormalInput} from './order-time-publication-intent.js';
+import {beijingCalendarDate,formalPoDateIssues,minimumInitialCustomerDate} from '@dx-rework/contracts/digital-production';
 import {SERIES_MILESTONES,type SeriesRoute} from '@dx-rework/contracts/digital-series-plan';
 import {orderTimeCreated} from './order-time-created.js';
 import {fixedTimelineIdentity} from './fixed-timeline-identity.js';
@@ -114,7 +114,20 @@ export async function loadOrderTimeOperation(database:Pool,db:DB,actor:TrustedAc
  // display label. Preserve the original target identity and allocate this
  // round's work its own keys; inherited completed work is not scheduled again.
  const dev=built&&round>1?{...built,previous:built.previous?built.previous+':round:'+round:null,route:built.route.map(node=>({...node,nodeId:node.nodeId+':round:'+round})),work:built.work.map(work=>({...work,id:work.id+':round:'+round,dependsOn:work.dependsOn.map(id=>id+':round:'+round),...(work.includedIn?{includedIn:work.includedIn+':round:'+round}:{})}))}:built;
- const publicationOrder=publicationFormalInput(development,{serverToday:beijingCalendarDate(new Date(time.now)),minimumInitialCustomerDate:minimumInitialCustomerDate(new Date(time.now)),orderTimeEnabled:true},Boolean(plan.company.framework));
+ const publicationCalendar={serverToday:beijingCalendarDate(new Date(time.now)),minimumInitialCustomerDate:minimumInitialCustomerDate(new Date(time.now)),orderTimeEnabled:true};
+ const framework=Boolean(plan.company.framework);
+ const firstNumber=operation.kind==='development_publish'&&source?.workbench_numbering_deferred&&!source.design_style_no;
+ const firstFormal=firstNumber&&development?.customerOrderDraft?.withOrder;
+ if(firstNumber&&operation.input.expectedVersion!==document?.version)conflict('开发单已更新，请重新打开后核算时效');
+ const formalLines=firstFormal?development!.customerOrderDraft!.order.lines
+  :operation.kind==='confirm_order'&&source?.workbench_numbering_deferred?operation.input.lines:null;
+ if(formalLines){
+  const issues=formalPoDateIssues(formalLines);
+  if(issues.length)throw new ApplicationError('VALIDATION_ERROR',issues.map(issue=>issue.message).join('；'),400);
+ }
+ if(firstFormal&&!deferredPublicationFormalReady(development!,publicationCalendar,framework))
+  throw new ApplicationError('VALIDATION_ERROR','请核齐本单品牌、分组、PO、尺码及大货工艺与预缩，再进行时效核算',400);
+ const publicationOrder=firstFormal||publicationFormalInput(development,publicationCalendar,framework);
  const includesProduction=resource?.kind==='order'||operation.kind==='confirm_order'||operation.kind==='direct_order'||Boolean(publicationOrder);
  let materialInvestmentScope:OrderTimeInput['materialInvestmentScope'];
  let materialInvestmentResolutionRef:string|undefined;

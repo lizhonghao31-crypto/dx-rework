@@ -3057,5 +3057,20 @@
     ],
     "execute": [],
     "sequences": []
+  },
+  "0328_development_first_publish_numbering": {
+    "checksum": "50f98cf2d9ea8748bae2d25e69e9ebc83d14a6ebbc565496eea585d8ef735a6c",
+    "tables": [
+      "digital_production_sources"
+    ],
+    "functions": [
+      "guard_digital_source_number_binding"
+    ],
+    "references": [],
+    "insert": [],
+    "update": [],
+    "creates": [],
+    "execute": [],
+    "sequences": []
   }
 }

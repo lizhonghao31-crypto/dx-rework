@@ -126,6 +126,9 @@ export class OrderTimeRequestService{
   return repo.receipt(actor.actorId,'apply:'+id,key,input,async()=>{
    if(row.version!==input.expectedVersion||row.state!=='pending')conflict('ORDER_TIME_STALE','申请已由其他人处理或更新，请刷新查看结果');
    const operation=await currentOrderTimeOperation(db,row.operation_json),time=await this.time(db,operation),state=await loadOrderTimeOperation(this.database,db,actor,operation,time,input.overrides,input.washing,input.rewashing);
+   if(operation.kind==='development_publish'&&row.operation_json.kind==='development_publish'&&operation.input.expectedVersion!==row.operation_json.input.expectedVersion&&
+     (await db.query("SELECT 1 FROM digital_production_sources s WHERE source_id=$1 AND to_jsonb(s)->>'workbench_numbering_deferred'='true' AND design_style_no IS NULL",[operation.sourceId])).rowCount)
+    conflict('ORDER_TIME_STALE','原草稿版本已更新，请由设计师沿原入口重新提交本单时效申请');
    if(input.fingerprint!==state.check.fingerprint)conflict('ORDER_TIME_STALE','原单资料已更新，本次调整已保留，请重新核对后提交');
    if(state.check.feasibility==='unknown'&&!state.check.publicationMayProceedWithUnconfirmedFabric)
     conflict('ORDER_TIME_INPUT_REQUIRED',state.check.coverage.join('；')||'请先补齐本单适用流程及必要时间');

@@ -614,20 +614,20 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const scene=await f.scene(at),settings=await identity.orderNumberSettings(root);
    await identity.saveOrderNumberSettings(root,{...settings.values,expectedVersion:settings.version,designers:[{userId:designer.actorId,code:'LH'}]},randomUUID());
    const basis=await f.runtime.run(scene,designer,async()=>{
-    const {sourceId,orderNumber}=await identity.reserveNumberedDraft(designer,{developmentType:'头版',temporaryStyleNo:null,
+    const {sourceId}=await identity.reserveNumberedDraft(designer,{developmentType:'头版',temporaryStyleNo:null,
      numbering:{kind:'preorder',customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P02'}},randomUUID());
     const supplierName='TEST 原厂原布供应商';
     const supplier=await f.access.createSupplier(root,CreateSupplierSchema.parse({supplierCode:'TEST-R4-BROWSER-PROOF',supplierName,
      supplierType:'fabric',changeReason:'TEST exact original signed receipt proof'}));
     const base=initialDevelopmentDocument(),materialId=base.materials[0]!.materialId,alternateMaterialId=randomUUID();
-    const document={...base,workbenchSheet:numberedDevelopmentSheetFixture('TEST 正式原投料办理'),materials:[{...base.materials[0]!,color:'黑',unitPrice:'1',pricingUnit:'米',name:'TEST 原布补规格',quantity:'520米',specification:'',supplier:supplierName,supplierReference:supplier},{...base.materials[0]!,materialId:alternateMaterialId,color:'白',unitPrice:'1',pricingUnit:'米',name:'TEST 第二原布补规格',quantity:'120米',specification:'',supplier:supplierName,supplierReference:supplier}],
+    const document={...base,workbenchSheet:numberedDevelopmentSheetFixture('TEST 正式原投料办理'),materials:[{...base.materials[0]!,color:'黑',unitPrice:'1',pricingUnit:'米',name:'TEST 原布补规格',width:'150',quantity:'520米',specification:'',supplier:supplierName,supplierReference:supplier},{...base.materials[0]!,materialId:alternateMaterialId,color:'白',unitPrice:'1',pricingUnit:'米',name:'TEST 第二原布补规格',width:'150',quantity:'120米',specification:'',supplier:supplierName,supplierReference:supplier}],
      files:[{attachmentId:await f.image(designer),kind:'款图' as const}],productionPlanning:{craftSteps:[],preshrink:false},
      customerOrderDraft:{withOrder:true as const,stage:'preorder' as const,order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',
-       salesYear:2027,salesSeries:'P02',requiresColorMatching:false,designStyleNo:orderNumber!,temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,primaryMerchandiserId:merch.actorId,
+       salesYear:2027,salesSeries:'P02',requiresColorMatching:false,designStyleNo:'',temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,primaryMerchandiserId:merch.actorId,
        lines:[{color:'',deliveryDate:null,sizes:[{size:'',quantity:''}]}]})}};
     const saved=await forms.save(designer,sourceId,{expectedVersion:0,document},randomUUID());
     await forms.publishPreorder(designer,sourceId,saved.version,randomUUID());
-    return {sourceId,orderNumber:orderNumber!,materialId,alternateMaterialId};
+    return {sourceId,orderNumber:(await forms.read(designer,sourceId)).designStyleNo,materialId,alternateMaterialId};
    });
    const purchase=await f.runtime.run(scene,merch,async()=>{
     const saved=await readiness.record(merch,{kind:'source',id:basis.sourceId},{kind:'material_investment',scopeRef:'whole',state:'ready',expectedVersion:0,

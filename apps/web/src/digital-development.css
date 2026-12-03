@@ -385,10 +385,10 @@
 .development-picture-dialog img,.development-picture-dialog object { display: block; width: min(80vw,1000px); height: 68dvh; object-fit: contain; }
 
 .development-create .development-material-inline-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
-.development-create-required{color:var(--dx-v2-danger,#ab2222)}
+.development-create .development-create-required{color:var(--dx-v2-danger,#ab2222);font-size:16px;font-weight:700;line-height:1;vertical-align:baseline}
 .development-create-material-total{color:var(--dx-v2-success,#22633a);font-weight:700}
 @media(max-width:840px){.development-create .development-material-inline-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.development-create .development-material-inline-grid{grid-template-columns:minmax(0,1fr)}}
 /* The creation form uses one required marker beside its label. */
 .development-create .astryx-field-label > span > span[aria-hidden="true"]:only-child{display:none}
-.development-create :is(.astryx-field,.astryx-selector):has([aria-required="true"],:required) .astryx-field-label > span:has(>span[aria-hidden="true"]){color:var(--dx-v2-danger,#ab2222);margin-inline-start:.25em}
+.development-create :is(.astryx-field,.astryx-selector):has([aria-required="true"],:required) .astryx-field-label > span:has(>span[aria-hidden="true"]){color:var(--dx-v2-danger,#ab2222);margin-inline-start:.25em;font-size:16px;font-weight:700;line-height:1;vertical-align:baseline}
