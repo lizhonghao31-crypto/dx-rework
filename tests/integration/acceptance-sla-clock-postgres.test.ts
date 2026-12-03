@@ -34,6 +34,7 @@ import {registerDigitalIdentityRoutes} from '../../apps/api/src/production-platf
 import {DevelopmentDocumentSchema} from '@dx-rework/contracts/digital-development';
 import {DigitalDevelopmentService} from '../../apps/api/src/production-platform/development-service.js';
 import {AcceptanceClockControlService} from '../../apps/api/src/acceptance-clock/control-service.js';
+import {acceptanceClockLockKey,withScenarioLock} from '../../apps/api/src/acceptance-clock/scenario-lock.js';
 import {clockRoots} from '../../apps/api/src/acceptance-clock/scope.js';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
@@ -75,6 +76,61 @@ const databaseUrl=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TE
   runtime=new AcceptanceClockRuntime(db,await verifyAcceptanceClockServer(db,databaseUrl!,environment),secret,true);
  },120000);
  afterAll(async()=>{await db.end();await releaseOwnedPostgresSchema(admin,schema);await admin.end();});
+ it('admits a different scene ahead of same-scene followers and removes a cancelled follower',async()=>{
+  const a=randomUUID(),b=randomUUID(),entered=Promise.withResolvers<void>(),finish=Promise.withResolvers<void>();
+  const hold=runtime.repository.withLock(a,async()=>{entered.resolve();await finish.promise;});
+  await entered.promise;
+  const abort=new AbortController();
+  let cancelledRan=false;
+  const followers=Array.from({length:4},(_,i)=>runtime.repository.withLock(a,async()=>{if(i===0)cancelledRan=true;},i===0?abort.signal:undefined).then(()=>'ran',()=>'cancelled'));
+  const other=runtime.repository.withLock(b,async()=>'other');
+  abort.abort();
+  try{
+   await expect(Promise.race([other,new Promise(resolve=>setTimeout(()=>resolve('blocked'),500))])).resolves.toBe('other');
+   await expect(followers[0]).resolves.toBe('cancelled');
+  }finally{finish.resolve();await Promise.all([hold,other,...followers]);}
+  expect(cancelledRan).toBe(false);
+ });
+ it('bounds the database wait, cancels a waiter on another process lock and reuses the scene',async()=>{
+  const id=randomUUID(),key=acceptanceClockLockKey(id),blocker=await db.connect(),ran=vi.fn(async()=>true);
+  try{
+   await blocker.query('SELECT pg_advisory_lock(hashtextextended($1,0))',[key]);
+   await expect(withScenarioLock(db,id,ran,undefined,120)).rejects.toMatchObject({statusCode:503});
+   const controller=new AbortController(),waiting=withScenarioLock(db,id,ran,controller.signal);
+   controller.abort();
+   await expect(waiting).rejects.toThrow();
+   expect(ran).not.toHaveBeenCalled();
+  }finally{await blocker.query('SELECT pg_advisory_unlock(hashtextextended($1,0))',[key]);blocker.release();}
+  await expect(runtime.repository.withLock(id,ran)).resolves.toBe(true);
+  expect(ran).toHaveBeenCalledTimes(1);
+ });
+ it('never enters business if the database grants the lock as the acquisition deadline expires',async()=>{
+  const id=randomUUID(),key=acceptanceClockLockKey(id),ran=vi.fn(async()=>true);
+  // Move only the monotonic admission clock, immediately after PostgreSQL has
+  // returned the acquisition result. The real backend lock must be released.
+  const now=performance.now.bind(performance);
+  let reads=0;
+  const clock=vi.spyOn(performance,'now').mockImplementation(()=>now()+(++reads>=3?20000:0));
+  try{await expect(runtime.repository.withLock(id,ran)).rejects.toMatchObject({statusCode:503});}
+  finally{clock.mockRestore();}
+  expect(ran).not.toHaveBeenCalled();
+  const probe=await admin.query('SELECT pg_try_advisory_xact_lock(hashtextextended($1,0)) AS free',[key]);
+  expect(probe.rows[0].free).toBe(true);
+ });
+ it('retires the dedicated PostgreSQL connection when release cannot confirm ownership',async()=>{
+  const pool=new pg.Pool({connectionString:databaseUrl,max:3}),id=randomUUID();
+  let owner:pg.PoolClient|undefined;
+  pool.once('acquire',client=>{owner=client;});
+  try{
+   await expect(withScenarioLock(pool,id,async()=>{
+    const result=await owner!.query('SELECT pg_advisory_unlock(hashtextextended($1,0)) AS released',[acceptanceClockLockKey(id)]);
+    expect(result.rows[0].released).toBe(true);
+   })).rejects.toThrow('release was not confirmed');
+   const next=await pool.connect();
+   try{expect(next).not.toBe(owner);}finally{next.release();}
+   await expect(withScenarioLock(pool,id,async()=>true)).resolves.toBe(true);
+  }finally{await pool.end();}
+ });
  it('refuses disabled/production runtime and forged runtime proofs without querying business data',async()=>{
   await expect(verifyAcceptanceClockServer(db,databaseUrl!,{...environment,NODE_ENV:'production'})).rejects.toThrow(/refuses/);
   expect(()=>new AcceptanceClockRuntime(db,{} as never,secret,true)).toThrow(/verified/);
@@ -475,6 +531,101 @@ const databaseUrl=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TE
    const current=await runtime.repository.row(scene.scenarioId);await runtime.run(scene.scenarioId,actor(),()=>runtime.repository.change(scene.scenarioId,rootId,{expectedVersion:current.version,requestKey:randomUUID(),at:'2035-04-06T16:00:00.123Z'}));
    expect((await db.query("SELECT event_id,occurred_at FROM digital_production_task_events WHERE resource_kind=$1 AND resource_id=$2 AND event_kind IN('pause','resume','cancel') ORDER BY event_id",[kind,resourceId])).rows).toEqual(events);
   }finally{await app.close();}
+ });
+
+ it.each(['local queue','external lock'] as const)('disconnect cancels the original clock advance in the %s before releasing its predecessor',async mode=>{
+  const scene=await runtime.create(actor(),{name:'TEST-cancel-control',requestKey:randomUUID()});
+  const auth=new AuthService(new AcceptanceDingTalkProvider(db,corp,secret),new PostgresAuthStore(db,corp,'uat-root'),corp,3600000,secret);
+  const control=await auth.beginAcceptanceControl(mintAcceptanceControlCode(secret)),login=await auth.switchAcceptanceIdentity(control,'root');
+  const app=Fastify({logger:false});
+  registerAcceptanceClockRoutes(app,runtime,auth,new RootAuthority(db,corp,'uat-root'));
+  const address=await app.listen({port:0,host:'127.0.0.1'}),blocker=await db.connect(),key=acceptanceClockLockKey(scene.scenarioId);
+  const ready=Promise.withResolvers<void>(),release=Promise.withResolvers<void>();
+  const hold=mode==='local queue'?runtime.repository.withLock(scene.scenarioId,async()=>{ready.resolve();await release.promise;}):
+    blocker.query('SELECT pg_advisory_lock(hashtextextended($1,0))',[key]).then(()=>ready.resolve());
+  await ready.promise;
+  const entered=Promise.withResolvers<void>(),settled=Promise.withResolvers<void>();
+  const original=runtime.repository.withLock.bind(runtime.repository);
+  const spy=vi.spyOn(runtime.repository,'withLock').mockImplementation((id,action,signal)=>{
+   const result=original(id,action,signal);
+   entered.resolve();
+   return result.finally(settled.resolve);
+  });
+  const requestKey=randomUUID(),controller=new AbortController();
+  const payload={requestKey,expectedVersion:scene.version,at:new Date(Date.parse(scene.now)+60000).toISOString()};
+  try{
+   const request=fetch(address+'/acceptance/clock/scenarios/'+scene.scenarioId+'/advance',{
+    method:'POST',headers:{cookie:`dx_acceptance_control=${control}; dx_rework_session=${login.token}`,'content-type':'application/json'},
+    body:JSON.stringify(payload),signal:controller.signal,
+   }).catch(error=>error);
+   await entered.promise;
+   controller.abort();
+   await request;
+   const outcome=await Promise.race([settled.promise.then(()=>true),new Promise(resolve=>setTimeout(()=>resolve(false),1500))]);
+   expect(outcome).toBe(true);
+  }finally{
+   spy.mockRestore();controller.abort();release.resolve();await hold;
+   if(mode==='external lock')await blocker.query('SELECT pg_advisory_unlock(hashtextextended($1,0))',[key]);
+   blocker.release();await app.close();
+  }
+  const after=await runtime.repository.view(scene.scenarioId);
+  expect([after.version,after.now]).toEqual([scene.version,scene.now]);
+  expect((await db.query('SELECT 1 FROM acceptance_sla_clock_events WHERE request_key=$1',[requestKey])).rowCount).toBe(0);
+ });
+ it.each(['reading','commit','rollback'] as const)('disconnect on the original lifecycle route during %s cleans up at the transaction boundary',async phase=>{
+  const scene=await runtime.create(actor(),{name:'TEST-HTTP-close-'+phase,requestKey:randomUUID()});
+  const id=scene.sourceIds[0]!,key=randomUUID();
+  const auth=new AuthService(new AcceptanceDingTalkProvider(db,corp,secret),new PostgresAuthStore(db,corp,'uat-root'),corp,3600000,secret);
+  const control=await auth.beginAcceptanceControl(mintAcceptanceControlCode(secret)),login=await auth.switchAcceptanceIdentity(control,'root');
+  const headers={cookie:`dx_acceptance_control=${control}; dx_rework_session=${login.token}`,'idempotency-key':key,'content-type':'application/json'};
+  const app=Fastify({logger:false});
+  const closed=Promise.withResolvers<void>(),reading=Promise.withResolvers<void>(),resume=Promise.withResolvers<void>();
+  app.addHook('onRequest',(req,reply,done)=>{reply.raw.once('close',closed.resolve);done();});
+  registerAcceptanceClockRoutes(app,runtime,auth,new RootAuthority(db,corp,'uat-root'));
+  const tasks=new DigitalProductionTaskService(db);
+  registerDigitalIdentityRoutes(app,{service:new DigitalProductionIdentityService(db,true),creationEnabled:true,authenticate:token=>auth.authenticate(token),root:new RootAuthority(db,corp,'uat-root'),taskService:tasks});
+  const address=await app.listen({port:0,host:'127.0.0.1'}),client=await db.connect();
+  const context=runtime.context.bind(runtime),method=vi.spyOn(tasks,'controlResource');
+  if(phase==='reading')vi.spyOn(runtime,'context').mockImplementationOnce(async row=>{
+   reading.resolve();await resume.promise;return context(row);
+  });
+  const before=Number((await runtime.repository.row(scene.scenarioId)).business_revision);
+  const controller=new AbortController(),url='/digital-production/lifecycle/source/'+id;
+  const payload={action:phase==='rollback'?'resume':'pause',reason:'TEST socket disconnect during original action'};
+  const sceneAvailable=async()=>Boolean((await db.query('SELECT pg_try_advisory_xact_lock(hashtextextended($1,0)) AS free',['acceptance-sla-clock:'+scene.scenarioId])).rows[0].free);
+  try{
+   await client.query('BEGIN');
+   await client.query('SELECT source_id FROM digital_production_sources WHERE source_id=$1 FOR UPDATE',[id]);
+   const pid=(await client.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
+   const call=fetch(address+url,{method:'POST',headers,body:JSON.stringify(payload),signal:controller.signal}).catch(error=>error);
+   if(phase==='reading')await reading.promise;
+   else await vi.waitFor(async()=>expect((await db.query('SELECT 1 FROM pg_stat_activity WHERE $1::int=ANY(pg_blocking_pids(pid))',[pid])).rowCount).toBeGreaterThan(0),{timeout:5000});
+   controller.abort();
+   await Promise.all([closed.promise,call]);
+   if(phase==='reading'){
+    // No writes have begun. Dropping the socket while the context read is paused
+    // must make this slot reusable without ever invoking the detached handler.
+    await vi.waitFor(async()=>expect(await sceneAvailable()).toBe(true));
+    resume.resolve();
+   }else{
+    expect(await sceneAvailable()).toBe(false);
+   }
+   await client.query('ROLLBACK');
+   const after=await runtime.repository.withLock(scene.scenarioId,()=>runtime.repository.row(scene.scenarioId));
+   expect(Number(after.business_revision)-before).toBe(phase==='commit'?1:0);
+   expect(method).toHaveBeenCalledTimes(phase==='reading'?0:1);
+   const events=()=>db.query("SELECT event_id FROM digital_production_task_events WHERE resource_id=$1 AND event_kind='pause'",[id]);
+   const saved=(await events()).rows;
+   expect(saved).toHaveLength(phase==='commit'?1:0);
+   if(phase==='commit'){
+    const replay=await app.inject({method:'POST',url,headers,payload});
+    expect(replay.statusCode,replay.body).toBe(200);
+    expect((await events()).rows).toEqual(saved);
+   }
+  }finally{
+   resume.resolve();controller.abort();await client.query('ROLLBACK');client.release();
+   vi.restoreAllMocks();await app.close();
+  }
  });
 
  it.each([true,false])('keeps an ordinary lifecycle on real time, guarded server=%s',async guarded=>{

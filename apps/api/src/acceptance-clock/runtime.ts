@@ -9,6 +9,7 @@ import {DigitalDevelopmentService} from '../production-platform/development-serv
 import {acceptanceBusinessContext,businessScopeKey,installAcceptanceClockReader,withAcceptanceBusinessTime,type AcceptanceBusinessContext} from './business-time.js';
 import {clockRoots} from './scope.js';
 import {AcceptanceClockRepository,clockConflict,type ClockRow} from './repository.js';
+import {clockRequest,afterClockRead} from './request-lifetime.js';
 
 type DB=Pick<Pool|PoolClient,'query'>;
 export class AcceptanceClockRuntime{
@@ -58,7 +59,13 @@ export class AcceptanceClockRuntime{
  async run<T>(id:string,actor:TrustedActorContext,action:()=>Promise<T>):Promise<T>{
   await this.assertActor(actor);const current=acceptanceBusinessContext();
   if(current){if(current.scenarioId!==id)clockConflict('不能跨测试场景办理');return action();}
-  return this.repository.withLock(id,async()=>withAcceptanceBusinessTime(await this.context(await this.repository.row(id)),action));
+  return this.withScenarioLock(id,action);
+ }
+ withScenarioLock<T>(id:string,action:()=>Promise<T>):Promise<T>{
+  return this.repository.withLock(id,()=>afterClockRead(
+   this.repository.row(id).then(row=>this.context(row)),
+   context=>withAcceptanceBusinessTime(context,action),
+  ),clockRequest.getStore());
  }
  async withObservation<T>(id:string,action:()=>Promise<T>):Promise<T>{
   const current=acceptanceBusinessContext();if(current?.scenarioId!==id)clockConflict('测试时钟操作缺少已验证场景锁');
@@ -75,20 +82,23 @@ export class AcceptanceClockRuntime{
    if(!root)clockConflict('原测试场景没有可复制的开发输入');
    original=await this.run(input.copyScenarioId,actor,()=>new DigitalDevelopmentService(this.database,this.creationEnabled).read(actor,root.resource_id));
   }
-  const row=await this.repository.create(actor.actorId,this.proof.corporationId,input);
-  await this.run(row.scenario_id,actor,async()=>{
-   const existing=(await this.repository.view(row.scenario_id)).sourceIds[0];
-   const style=`TEST-SLA-${row.scenario_id.slice(0,8)}`;
-   const source=existing?{sourceId:existing}:await identity.createSource(actor,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:original?.customerCode??null},row.scenario_id);
-   const forms=new DigitalDevelopmentService(this.database,this.creationEnabled);
-   // Source creation and native document save commit separately. Resume a missing
-   // document after interruption; a saved/edited document must never be recopied.
-   if(original?.document&&!(await forms.read(actor,source.sourceId)).document){
-    const document=structuredClone(original.document);document.files=[];delete document.customerOrderDraft;
-    document.materials=document.materials.map(m=>({...m,materialId:randomUUID(),available:false,expectedDate:null}));
-    await forms.save(actor,source.sourceId,{expectedVersion:0,document},row.scenario_id);
-   }
+  clockRequest.getStore()?.throwIfAborted();
+  return clockRequest.exit(async()=>{
+   const row=await this.repository.create(actor.actorId,this.proof.corporationId,input);
+   await this.run(row.scenario_id,actor,async()=>{
+    const existing=(await this.repository.view(row.scenario_id)).sourceIds[0];
+    const style=`TEST-SLA-${row.scenario_id.slice(0,8)}`;
+    const source=existing?{sourceId:existing}:await identity.createSource(actor,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:original?.customerCode??null},row.scenario_id);
+    const forms=new DigitalDevelopmentService(this.database,this.creationEnabled);
+    // Source creation and native document save commit separately. Resume a missing
+    // document after interruption; a saved/edited document must never be recopied.
+    if(original?.document&&!(await forms.read(actor,source.sourceId)).document){
+     const document=structuredClone(original.document);document.files=[];delete document.customerOrderDraft;
+     document.materials=document.materials.map(m=>({...m,materialId:randomUUID(),available:false,expectedDate:null}));
+     await forms.save(actor,source.sourceId,{expectedVersion:0,document},row.scenario_id);
+    }
+   });
+   return this.repository.view(row.scenario_id);
   });
-  return this.repository.view(row.scenario_id);
  }
 }

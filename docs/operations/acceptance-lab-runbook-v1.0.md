@@ -396,3 +396,22 @@ Acceptance 更新仍通过固定 root launcher、生产只读健康/锁、实际
 安装获准的固定工具 SHA 并用原 `dx-acceptance update <SHA>` 安装同一候选后，发布运维人用 `dx-acceptance warehouse-receipt status <SHA> <scope-file>` 查看原采购及批次。只读预览文件可为 `{"resource":{"kind":"order","id":"<母单 UUID>"}}`。输出含原来源、代次、准确采购组键、投料原版及依据摘要、已核/待核和原草稿行。不要把款号或物料名当范围。
 
 取得批准后，以完整原组填写 `resource`、`sourceId`（没有来源则为 null）、`expectedGeneration`、唯一 `requestId`、`reason` 和 `scopes`。每条 scope 仅填预览的 `key`、`investment`（原记录 ID 及版）和 `basisRevision`。文件须为 root 拥有且非链接、非组或其他用户可写。用同入口的 `activate` 在原锁下原子切换，或用 `safe-read` 切回同 SHA 的安全读。成功后核新代次；过期批准须刷新原范围重核，不能重录原实收。重复的相同请求 ID 不再执行。安全读不回旧二进制或数据库，不重启服务；若原范围实质变化，按最新预览重新审批后再启用。H1 未核证据不计为零，也不能作为别的采购组的阻挡条件。
+
+### 测试时钟锁的部署前后取证
+
+由 Acceptance 运维人在部署前和新版健康后各记录一次采集时间、发布 SHA、3202 的监听进程、进程启动时间及当前发布目录。用 dxacceptance 的既有 PM2 入口和 `ss -lntp` 核对监听者；对当次查到的 PID，用 `ps -o pid,ppid,user,lstart,comm -p <本次PID>` 核对。按进程与已建立数据库连接的本机端口关联 PostgreSQL 的 client_port。PID 和端口均可重用，比较时应同时核进程启动时间与 backend_start。
+
+用原 Acceptance 只读查询权限确认库和角色后，保存以下结果。已知场景可将其 `acceptance-sla-clock:<小写场景 UUID>` 的 `hashtextextended(...,0)` 与会话级 bigint advisory 锁的高低 32 位对应。其它业务也会持有 advisory 锁，只归因到能匹配的键与连接。
+
+```sql
+SELECT current_database(), current_user;
+SELECT a.pid, a.backend_start, a.usename, a.application_name, a.client_addr,
+       a.client_port, a.state, a.wait_event_type, a.wait_event,
+       l.classid, l.objid, l.objsubid, l.granted, pg_blocking_pids(a.pid) AS blockers
+FROM pg_stat_activity a
+LEFT JOIN pg_locks l ON l.pid = a.pid AND l.locktype = 'advisory'
+WHERE a.datname = 'dx_rework_acceptance' AND a.usename = 'dx_rework_acceptance_app'
+ORDER BY a.backend_start, a.pid, l.classid, l.objid;
+```
+
+新版健康后，对照旧进程及其数据库连接身份，确认旧监听者、对应旧连接、旧持锁和等待链均已消失，记录新进程身份及场景请求的实际回执。若仍有残留，保留这两次原始结果并交运维核查。板房和仓库分别从原岗位入口复验；仓库是否同因待现场确认。分检 5+7、原行续收 2+3 各留下一岗读回；原分检单缺合格工艺或工厂时由现场选用具备前置的验收测试单。

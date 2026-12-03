@@ -1,97 +1,133 @@
 {
   "version": 1,
-  "base": "9b5faa7ddec6d08fb8bb9644eb5179d18119e700",
-  "sourceFingerprint": "4827e72db26dba48c2e13d0c38f55710fbc27cb8df9162876544e5546b480072",
+  "base": "e18aff4cd7546708e6b22f3de631c6ae05b99282",
+  "sourceFingerprint": "acc9638827c8894e44811ee4acb93340eb1534b1486f7ef38bd67100c7d9c75d",
   "rules": [
     {
-      "rule": "完整 PDF 只读原精确发布版和可下载同版原件，按原可见字段自然分页。",
-      "source": "最新审核通过的《开发单完整版 PDF 导出方案》修订版第二张，开发单任何输出均不随附或读取评语单和评语图。",
+      "rule": "每场景一个队首进入共享名额，数据库锁和锁结果都有界；不确定的锁连接退出池。",
+      "source": "Eric 批准的 Acceptance 测试时钟锁施工定稿，2026-12-02；现场旧锁链和仓库恢复由部署后分别复验。",
       "writes": [
-        "apps/api/src/production-platform/development-routes.ts",
-        "apps/api/src/production-platform/identity-routes.ts",
-        "apps/api/src/production-platform/development-full-pdf.ts",
-        "apps/api/src/production-platform/development-full-pdf-service.ts",
-        "apps/api/src/app.ts",
-        "apps/api/src/tools/attachments.ts",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
+        "apps/api/src/acceptance-clock/scenario-lock.ts",
+        "apps/api/src/acceptance-clock/repository.ts",
+        "tests/integration/acceptance-sla-clock-postgres.test.ts",
+        "docs/engineering/acceptance-time-sites-20261027.json"
       ],
       "reads": [
-        "apps/api/src/production-platform/development-service.ts",
-        "apps/api/src/production-platform/development-document-snapshot.ts",
-        "apps/api/src/production-platform/development-revision-source.ts",
-        "apps/api/src/production-platform/development-commercial-fields.ts",
-        "apps/api/src/sourcing/sourcing-contract-pdf.ts"
+        "apps/api/src/acceptance-clock/control-service.ts",
+        "apps/api/src/sourcing/sourcing-contract-service.ts"
       ],
       "oldTests": [
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/integration/fixed-timeline-native-browser-postgres.test.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts"
+        "tests/integration/acceptance-sla-clock-postgres.test.ts"
       ],
-      "initialization": "真实原版/补正快照、多页尺寸、多辅料和带原件链接、私有原图检验。坏图用隔离存储移除真实对象再恢复。",
-      "dateAndPermission": "原精确版本读取判定和原图成员/归属与继承授权不改；原价格范围保留，板房不读内部成本，不写入原订单、历史稿、附件或审批。",
-      "expectation": "真实文件能打开，分页表头完整，原编号尺寸和末行都在。原工艺附件 PDF 仅作为有权原件链接，图片准确，不带 A4 标注或评语页。",
+      "initialization": "真实发布基线、临时场景和真实独占 PostgreSQL 会话；未改 schema。",
+      "dateAndPermission": "单调时钟只用于限定准入等待；同一个原 advisory key，所有业务时间、权限与回执仍走原入口。",
+      "expectation": "其它场景可前进；超时撞获锁不进业务，无法确认解锁时下一次使用新连接。",
       "checks": [
-        "native"
+        "main"
       ]
     },
     {
-      "rule": "两个 PDF 按钮仅使用所选当前或历史版，A4 超高仍保持完整性硬边界。",
-      "source": "最新审核通过的《开发单完整版 PDF 导出方案》修订版第二张，开发单任何输出均不随附或读取评语单和评语图。",
+      "rule": "业务与时钟控制入口提前登记断线；开始办理后由原事务和变更登记决定何时交还锁。",
+      "source": "Eric 批准的 Acceptance 测试时钟锁施工定稿，2026-12-02；现场旧锁链和仓库恢复由部署后分别复验。",
       "writes": [
-        "apps/web/src/development-amendment-history.tsx",
-        "apps/web/src/development-pdf-actions.tsx",
-        "apps/web/src/development-print-sheet-workspace.tsx",
-        "apps/web/src/development-published-document.tsx",
-        "apps/web/src/digital-development-panel.tsx",
-        "apps/web/src/development-pdf-actions.css",
-        "apps/web/src/development-print-pages.ts",
-        "apps/web/src/development-print-preview.ts",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/acceptance/v2-pr2-development-golden.mjs"
+        "apps/api/src/acceptance-clock/request-lifetime.ts",
+        "apps/api/src/acceptance-clock/runtime.ts",
+        "apps/api/src/acceptance-clock/hooks.ts",
+        "tests/integration/acceptance-sla-clock-postgres.test.ts",
+        "docs/operations/acceptance-lab-runbook-v1.0.md"
       ],
       "reads": [
-        "apps/web/src/digital-development-print.tsx",
-        "apps/web/src/auth-session.ts",
-        "apps/web/src/request-response-feedback.ts",
-        "apps/web/src/development-original-versions.tsx"
+        "apps/api/src/acceptance-clock/routes.ts",
+        "apps/api/src/acceptance-clock/business-time.ts",
+        "apps/api/src/production-platform/task-routes.ts",
+        "apps/api/src/app.ts"
       ],
       "oldTests": [
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/integration/fixed-timeline-native-browser-postgres.test.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts"
+        "tests/integration/acceptance-sla-clock-postgres.test.ts",
+        "tests/integration/journey-diagnostic-postgres.test.ts",
+        "tests/unit/acceptance-sla-clock.test.ts",
+        "tests/integration/special-craft-browser-postgres.test.ts"
       ],
-      "initialization": "先真实读当前或精确历史页；已存档补打仍从原保存稿和原任务，超高依据由原 A4 产生，原版本/身份变化时丢弃旧下载。",
-      "dateAndPermission": "按原同版 GET/HEAD 下载，非现有发布版权限不显示超高入口且请求拒绝；补正历史保持普通 A4，旧保存稿不变。",
-      "expectation": "直接下载打开正确版并可重试，没图时不造文件。A4 还是单页原预览，已存选图和标注不变，A4 之外不带标注。",
+      "initialization": "同步附加断线监听；沿用原角色、资源归属解析、根场景和内部重入。真实请求与行锁控制提交顺序。",
+      "dateAndPermission": "保留已注册场景与原授权，同场景互斥，关闭测试时钟时普通单继续原流程。",
+      "expectation": "排队、读场景断开不调用业务；办理中断开只记原命令一次，待提交或回滚后再放行下一笔。",
       "checks": [
-        "native"
+        "main",
+        "ordinary",
+        "unit"
       ]
     }
   ],
   "checks": [
     {
-      "id": "native",
+      "id": "main",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 17,
+      "passed": 44,
       "failed": 0,
-      "skipped": 78,
-      "testedHead": "4464580d8b0c4ab2027bd4bb509f00161480db3f",
-      "sourceFingerprint": "4827e72db26dba48c2e13d0c38f55710fbc27cb8df9162876544e5546b480072",
-      "cwd": "/workspace/scratch/dx-development-pdf-full",
-      "command": "vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t \"downloads the exact full PDF|prints one to four original|reads an exact original development revision|prints a complete single landscape|does not pass a partial landscape|open original print preview|original comment, publishes|prints the original board without|long original filenames|saves the actual chosen craft order as a native draft|resumes an unnumbered draft, recovers preorder publication|lets the actual merchandiser enter from My Tasks, save real procurement|converts the original preorder in the wizard|downloads the complete portrait positioning image\"",
-      "context": "实际合入版 A4 为基线，以原设计、纸样、裁板、车板和无权账号真浏览器、签名 App 与隔离 PostgreSQL 实办和读回。",
-      "startedAt": "2026-12-02T09:14:42.911000+00:00",
-      "endedAt": "2026-12-02T09:18:15.377689+00:00",
-      "log": "/workspace/scratch/dx-devpdf-full-caption-final.log",
-      "logSha256": "c74096954c021a454264fa21f31a5e2f8866ea0f7ec83cece899e4a65a8d54b5",
+      "skipped": 0,
+      "testedHead": "e18aff4cd7546708e6b22f3de631c6ae05b99282",
+      "sourceFingerprint": "acc9638827c8894e44811ee4acb93340eb1534b1486f7ef38bd67100c7d9c75d",
+      "cwd": "/workspace/scratch/dx-clock-lock",
+      "command": "node_modules/.bin/vitest run --config vitest.postgres-immediate.config.ts tests/integration/acceptance-sla-clock-postgres.test.ts tests/integration/journey-diagnostic-postgres.test.ts --maxWorkers=1 --reporter=verbose --reporter=json --outputFile.json=/workspace/scratch/dx-clock-final-main.json",
+      "context": "UAT 原身份、Fastify 与临时 PostgreSQL 场景；真实 HTTP 断线及数据库锁；Chromium 开发详情的原测试时间控件推进并刷新。",
+      "startedAt": "2026-12-02T16:48:03.244000+00:00",
+      "endedAt": "2026-12-02T16:50:18.777230+00:00",
+      "log": "/workspace/scratch/dx-clock-final-main.log",
+      "logSha256": "9a79a25e07f46a45e1bdf26fd6cdfba95d624a12bec94213683a711bb081e0bc",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "e9752e70316c4e9a343cc49b89e445d9fe475c950ca9fb870d67883e2d406a3b"
+          "sha256": "839ad074c68f067e2b5bcb8d95d083635c6741254db50a8930829c3c7b8418a9"
+        }
+      ]
+    },
+    {
+      "id": "ordinary",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 9,
+      "testedHead": "e18aff4cd7546708e6b22f3de631c6ae05b99282",
+      "sourceFingerprint": "acc9638827c8894e44811ee4acb93340eb1534b1486f7ef38bd67100c7d9c75d",
+      "cwd": "/workspace/scratch/dx-clock-lock",
+      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts tests/integration/special-craft-browser-postgres.test.ts -t 'keeps an outside-wash-only sample' --reporter=verbose --reporter=json --outputFile.json=/workspace/scratch/dx-clock-final-ordinary.json",
+      "context": "未安装测试场景时钟钩子的原应用，真实 Chromium 办理洗前检查、文员送洗与回收，核尾查前置及后继。",
+      "startedAt": "2026-12-02T16:48:03.265000+00:00",
+      "endedAt": "2026-12-02T16:48:51.678883+00:00",
+      "log": "/workspace/scratch/dx-clock-final-ordinary.log",
+      "logSha256": "15db497f68dc607e25e8e332511f8f709ee39660c33132d6f202e5782ef5e445",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "a60feac3a699f153613b98c06496a1545e05beafef78930388497ec9b0281eaf"
+        }
+      ]
+    },
+    {
+      "id": "unit",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 7,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "e18aff4cd7546708e6b22f3de631c6ae05b99282",
+      "sourceFingerprint": "acc9638827c8894e44811ee4acb93340eb1534b1486f7ef38bd67100c7d9c75d",
+      "cwd": "/workspace/scratch/dx-clock-lock",
+      "command": "node_modules/.bin/vitest run --config vitest.config.ts tests/unit/acceptance-sla-clock.test.ts --reporter=verbose --reporter=json --outputFile.json=/workspace/scratch/dx-clock-final-unit.json",
+      "context": "时钟契约、原有业务时间边界与普通客户端日期单元回归。",
+      "startedAt": "2026-12-02T16:48:03.252000+00:00",
+      "endedAt": "2026-12-02T16:48:14.370893+00:00",
+      "log": "/workspace/scratch/dx-clock-final-unit.log",
+      "logSha256": "74ef61ec2c3512e41e178930a398d3f44ef8903c0fe7f3a24a2f1df11e597e97",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "80b637685de543140e1fcdead2c596a53d5d8b5977e371a225b9e891af681415"
         }
       ]
     }
