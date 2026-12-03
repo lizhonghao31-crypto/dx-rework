@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "006130701dbb340bc4f5e299af560472de85e92b",
-  "sourceFingerprint": "be9643cb0b525ab61caed6585a757335aee76edf978072c19289de3ec77a4f76",
+  "sourceFingerprint": "ccf35d5b8a93d9b64d9c4b76b81ec656680080f4eb27e2bb3cd40fdf650cdde0",
   "rules": [
     {
       "rule": "包装人员从原员工权限入口分派，单角色通过正常登录进入订单回货看板；菜单和按钮与岗位规则一致。",
@@ -75,6 +75,8 @@
         "apps/api/src/receiving/receiving-routes.ts",
         "apps/api/src/receiving/receiving-service.ts",
         "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/integration/full-business-chain-postgres.test.ts",
+        "tests/integration/helpers/receiving-difference-authority-scenario.ts",
         "tests/fixtures/warehouse-supervisor.tsx",
         "tests/unit/warehouse-supervisor-access.test.ts",
         "docs/requirements/platform-permission-golden-source-v1.0.md"
@@ -87,6 +89,7 @@
       "oldTests": [
         "tests/integration/receiving-postgres.test.ts",
         "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/integration/full-business-chain-postgres.test.ts",
         "tests/unit/warehouse-supervisor-access.test.ts"
       ],
       "initialization": "不改收货/对账/差异/历史表和函数，不向任何生产人员分派角色。",
@@ -106,13 +109,13 @@
       "command": "bash /tmp/packing-evidence/static.sh",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "006130701dbb340bc4f5e299af560472de85e92b",
-      "sourceFingerprint": "be9643cb0b525ab61caed6585a757335aee76edf978072c19289de3ec77a4f76",
+      "testedHead": "afc9677bda36be283dc54a3b80e0e01a58eb3428",
+      "sourceFingerprint": "ccf35d5b8a93d9b64d9c4b76b81ec656680080f4eb27e2bb3cd40fdf650cdde0",
       "context": "Node 22 与 npm 10，仓库原 preflight、lint、build、typecheck 和 secret scan。",
-      "startedAt": "2026-12-03T09:33:41Z",
-      "endedAt": "2026-12-03T09:34:31Z",
+      "startedAt": "2026-12-03T09:47:32Z",
+      "endedAt": "2026-12-03T09:48:29Z",
       "log": "/tmp/packing-evidence/static.log",
-      "logSha256": "1a9de2052463814f92652a836488aaccf5015103a81a1b99f1b697e6e04406e2"
+      "logSha256": "f9bade2dd31e4b25b9367a60f29875d57c0a7a1309313a88911ac2ea6935195b"
     },
     {
       "id": "unit",
@@ -120,43 +123,43 @@
       "command": "node node_modules/vitest/vitest.mjs run tests/unit/acceptance-matrix.test.ts tests/unit/landing-target.test.ts tests/unit/warehouse-supervisor-access.test.ts tests/unit/receiving-board-operations-contract.test.ts tests/unit/current-migration-manifest-checksum.test.ts tests/unit/main-maintenance-plan.test.ts --reporter=default --reporter=json --outputFile=/tmp/packing-evidence/unit.json",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "006130701dbb340bc4f5e299af560472de85e92b",
-      "sourceFingerprint": "be9643cb0b525ab61caed6585a757335aee76edf978072c19289de3ec77a4f76",
+      "testedHead": "afc9677bda36be283dc54a3b80e0e01a58eb3428",
+      "sourceFingerprint": "ccf35d5b8a93d9b64d9c4b76b81ec656680080f4eb27e2bb3cd40fdf650cdde0",
       "context": "Node 22，Vitest 4.1.10，默认配置，验证登录入口、权限矩阵、仓库主管、原看板和精确迁移清单。",
-      "startedAt": "2026-12-03T09:33:41Z",
-      "endedAt": "2026-12-03T09:33:49Z",
+      "startedAt": "2026-12-03T09:47:32Z",
+      "endedAt": "2026-12-03T09:47:39Z",
       "log": "/tmp/packing-evidence/unit.log",
-      "logSha256": "9921a409181dd2fb2d0b4697e36fb5a1f1bf0c5de694952f690bba3891c3efeb",
+      "logSha256": "7ec67c222feae2dbc5e0c5a6a4cc19fc4bbfd8da1ce85ff40ccaa3cde7b78cab",
       "passed": 160,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "c189caad31f720f55c97749aa725761987960f0475a306be264dd2ebce969a9f"
+          "sha256": "1d59c3bbb688acb72aac433fa83560c46cf82cdee081498fddb9d7fd104a3126"
         }
       ]
     },
     {
       "id": "pg",
       "kind": "tests",
-      "command": "env DX_REWORK_TEST_SUITE_KIND=postgres node node_modules/vitest/vitest.mjs run --config vitest.business-chain.config.ts tests/integration/receiving-postgres.test.ts tests/integration/sourcing-pr03-postgres.test.ts tests/integration/acceptance-role-session-postgres.test.ts --reporter=default --reporter=json --outputFile=/tmp/packing-evidence/pg.json",
+      "command": "node node_modules/.cache/packing-canonical.mjs",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "006130701dbb340bc4f5e299af560472de85e92b",
-      "sourceFingerprint": "be9643cb0b525ab61caed6585a757335aee76edf978072c19289de3ec77a4f76",
-      "context": "Node 22，PostgreSQL 16 loopback，dx_rework_ci 隔离标记与低权限 dx_rework_test，canonical business-chain config，收货、订单开裁及角色会话三个套件。资源按拥有者规则释放。",
-      "startedAt": "2026-12-03T09:33:41Z",
-      "endedAt": "2026-12-03T09:34:36Z",
+      "testedHead": "afc9677bda36be283dc54a3b80e0e01a58eb3428",
+      "sourceFingerprint": "ccf35d5b8a93d9b64d9c4b76b81ec656680080f4eb27e2bb3cd40fdf650cdde0",
+      "context": "Node 22，PostgreSQL 16 loopback，dx_rework_ci 隔离标记与低权限 dx_rework_test，与 Full 相同的 canonical PostgreSQL 执行器，映射、Root audit 与业务链套件取并集；修正旧仓管首录断言后重新执行，资源按拥有者规则释放。",
+      "startedAt": "2026-12-03T09:47:32Z",
+      "endedAt": "2026-12-03T09:49:31Z",
       "log": "/tmp/packing-evidence/pg.log",
-      "logSha256": "cedde6473c3ba44a89cf1f466f34e9a34c3086919a4ce8065426a09090a38b05",
-      "passed": 142,
+      "logSha256": "0e05d4224647f20ee453c829f5c753c07c8cf2c5fe002e9e09788a967b4f587c",
+      "passed": 266,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "1c297d3615dd7a290d3dee51484777dd48178605247b8e80fb6b192dc528c191"
+          "sha256": "f399bd339d974c96c3f28e8d5c3da88819c2161aefd204b32c45ce3bfce52950"
         }
       ]
     },
@@ -166,13 +169,13 @@
       "command": "python /tmp/packing-evidence/browser.py",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "006130701dbb340bc4f5e299af560472de85e92b",
-      "sourceFingerprint": "be9643cb0b525ab61caed6585a757335aee76edf978072c19289de3ec77a4f76",
+      "testedHead": "afc9677bda36be283dc54a3b80e0e01a58eb3428",
+      "sourceFingerprint": "ccf35d5b8a93d9b64d9c4b76b81ec656680080f4eb27e2bb3cd40fdf650cdde0",
       "context": "真实 Chromium 和 PostgreSQL 16 测试 schema。以 #1167 合并树和 0239 ledger 从原页面造在途及旧装箱，经原地 0240 切换到本 PR；仅钉钉身份和对象存储使用本地替身，原页面/API/事务/SQL 实际执行。",
-      "startedAt": "2026-12-03T09:35:36Z",
-      "endedAt": "2026-12-03T09:36:04Z",
+      "startedAt": "2026-12-03T09:47:50Z",
+      "endedAt": "2026-12-03T09:48:28Z",
       "log": "/tmp/packing-evidence/browser.log",
-      "logSha256": "ae1ac71b4384ada216dccc01795aab98858b1558663f77951b98049bd676ae20"
+      "logSha256": "fae3cc15774b7ca1f7155acf2ae3e118bef9886481c6d4549d07a3dcaee6611f"
     }
   ]
 }
