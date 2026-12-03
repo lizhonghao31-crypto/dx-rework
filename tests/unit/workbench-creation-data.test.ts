@@ -1,6 +1,6 @@
 import {describe,expect,it} from 'vitest';
 import {randomUUID} from 'node:crypto';
-import {developmentCreationBasicsIssues,developmentPreparationQuantityIssues,projectDevelopmentSewingRows} from '@dx-rework/contracts/digital-development';
+import {creationOrderIssues,developmentCreationBasicsIssues,developmentPreparationQuantityIssues,projectDevelopmentSewingRows} from '@dx-rework/contracts/digital-development';
 import {initialDevelopmentDocument} from '../../apps/web/src/digital-development-editing.js';
 import {emptyWorkbenchDevelopmentSheet} from '../../apps/web/src/workbench-development-sheet-fields.js';
 
@@ -21,6 +21,20 @@ describe('workbench creation data rules',()=>{
   const auxiliary={...chosen,category:'辅料' as const,label:'辅料',quantity:'12',quantityUnit:'',pricingUnit:''};
   expect(developmentPreparationQuantityIssues({materials:[auxiliary]},true).map(issue=>issue.field)).toEqual(['quantityUnit']);
   expect(developmentPreparationQuantityIssues({materials:[{...auxiliary,quantityUnit:'个'}]},true)).toEqual([]);
+ });
+ it('requires each chosen material and all four sales fields at release while accepting a genuine zero price and false color decision',()=>{
+  const seed=initialDevelopmentDocument().materials[0]!;
+  const order={productGroup:'女童' as const,salesYear:2027,salesSeries:'P09' as const,requiresColorMatching:false};
+  expect(creationOrderIssues(order)).toEqual([]);
+  for(const field of Object.keys(order))expect(creationOrderIssues({...order,[field]:undefined}).map(issue=>issue.id)).toEqual(['development-create-'+field]);
+  for(const category of ['主布','配布','辅料'] as const){
+   const row={...seed,category,name:'TEST',quantity:'100',color:'银色',quantityUnit:category==='辅料'?'条':'米',unitPrice:'0',pricingUnit:category==='辅料'?'条':'米'};
+   const issues=(patch:Partial<typeof row>)=>developmentPreparationQuantityIssues({materialUsageSource:'published_pattern',materials:[{...row,...patch}]},false);
+   expect(issues({})).toEqual([]);
+   for(const field of ['name','quantity','color','unitPrice'] as const)expect(issues({[field]:''}).map(issue=>issue.field)).toContain(field);
+   expect(issues({pricingUnit:'箱'}).map(issue=>issue.field)).toContain('quantityUnit');
+  }
+  expect(developmentPreparationQuantityIssues({materialUsageSource:'published_pattern',materials:[seed]},true)).toEqual([]);
  });
  it('derives total and each size exactly once across colors and keeps existing technical data',()=>{
   const document=initialDevelopmentDocument();

@@ -51,11 +51,11 @@ export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof 
    interlining:'',placketInterlining:'',sewingThread:'',buttonholeThread:'',stitchDensity:'',washingIroning:'',packaging:'',formalSizes:'',casualSizes:'',mainLabel:false,
    mainLabelMethod:'',sizeLabel:false,careLabel:false,instructions:'',sizes:['M'],measurements:[{name:'胸围',values:['48']}],unit:'cm',craft:'无',washing:'免洗',materials:[],files:[{attachmentId:photo,kind:'款图'}]});
   const material={materialId:randomUUID(),category:'主布' as const,label:'主布',name:'TEST棉布',supplier:supplierName,supplierReference:supplier,
-   specification:'TEST',quantity:'1',width:'150',weight:'200',composition:'棉',color:'黑',consumption:'1',requiredThisRound:false,available:false,expectedDate:null};
+   unitPrice:'1',quantityUnit:'米',pricingUnit:'米',specification:'TEST',quantity:'1',width:'150',weight:'200',composition:'棉',color:'黑',consumption:'1',requiredThisRound:false,available:false,expectedDate:null};
   const accessory={...material,materialId:randomUUID(),category:'辅料' as const,label:'腰部用绳',name:'TEST 腰绳',quantity:'520',quantityUnit:'米',expectedDate:'2026-11-20',requiredThisRound:true};
   const draft=await design.save(designer,sourceId,{expectedVersion:0,document:{...doc,workbenchSheet:numberedDevelopmentSheetFixture('TEST 真实批次版单',true),patternCategoryId:category.price_id,materials:[material,accessory],
    productionPlanning:{craftSteps:[],preshrink:false},customerOrderDraft:{withOrder:true,stage:'preorder',order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',
-    designStyleNo:style,temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,primaryMerchandiserId:primary.actorId,lines:[{color:'',deliveryDate:null,sizes:[{size:'',quantity:''}]}]})}}},randomUUID());
+    salesYear:2027,salesSeries:'P02',requiresColorMatching:false,designStyleNo:style,temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,primaryMerchandiserId:primary.actorId,lines:[{color:'',deliveryDate:null,sizes:[{size:'',quantity:''}]}]})}}},randomUUID());
   await design.publishPreorder(designer,sourceId,draft.version,randomUUID());
   await design.publish(designer,sourceId,draft.version,randomUUID(),{categoryId:category.price_id,priceVersion:price.version});
   const now=businessNow().toISOString();
@@ -79,7 +79,7 @@ export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof 
    if(!fact?.valid)throw Error('TEST source receipt must be valid before the formal instruction');
    preorderReceipt={recordId:fact.recordId,version:fact.version};
   }
-  const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:beijingCalendarDate(businessNow()),
+  const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P02',designStyleNo:style,orderDate:beijingCalendarDate(businessNow()),
    requiresColorMatching:false,productionPlanning:{craftSteps:[],preshrink:false},primaryMerchandiserId:primary.actorId,
    lines:[{formalPoNo:style+'-PO1',color:'黑',customerWarehouseArrivalDate:'2027-04-30',sizes:[{size:'M',quantity:300}]},
     {formalPoNo:style+'-PO2',color:'白',customerWarehouseArrivalDate:'2027-04-30',sizes:[{size:'M',quantity:200}]}]}),randomUUID(),sourceId);

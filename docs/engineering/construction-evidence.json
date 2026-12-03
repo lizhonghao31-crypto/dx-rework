@@ -1,112 +1,75 @@
 {
   "version": 1,
-  "base": "e18aff4cd7546708e6b22f3de631c6ae05b99282",
-  "sourceFingerprint": "acc9638827c8894e44811ee4acb93340eb1534b1486f7ef38bd67100c7d9c75d",
+  "base": "ab2c1128aff68a8aff63b3a78e0497a25411482b",
+  "sourceFingerprint": "7463fa4d0536f5976217b11ad8f55473d25dcc246fd7028eaf93922960cb8f62",
   "rules": [
     {
-      "rule": "每场景一个队首进入共享名额，数据库锁和锁结果都有界；不确定的锁连接退出池。",
-      "source": "Eric 批准的 Acceptance 测试时钟锁施工定稿，2026-12-02；现场旧锁链和仓库恢复由部署后分别复验。",
+      "rule": "新版三条创建入口使用同一资料：必填、草稿保留、核价与转正。",
+      "source": "2026-12-03 Eric 审定创建订单面辅料与基本资料，限新版新建三个原入口、续填及预下单转正。",
       "writes": [
-        "apps/api/src/acceptance-clock/scenario-lock.ts",
-        "apps/api/src/acceptance-clock/repository.ts",
-        "tests/integration/acceptance-sla-clock-postgres.test.ts",
-        "docs/engineering/acceptance-time-sites-20261027.json"
+        "apps/api/src/production-platform/development-service.ts",
+        "apps/api/src/production-platform/identity-service.ts",
+        "apps/web/src/development-creation-wizard.ts",
+        "apps/web/src/development-document-fields.tsx",
+        "apps/web/src/digital-development-create-form.tsx",
+        "apps/web/src/digital-development.css",
+        "apps/web/src/instruction-recovery-state.ts",
+        "apps/web/src/production-instruction-panel.tsx",
+        "apps/web/src/workbench-development-sheet-fields.tsx",
+        "packages/contracts/src/digital-development.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/fixed-timeline-native-browser-postgres.test.ts",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
+        "tests/unit/workbench-creation-data.test.ts"
       ],
       "reads": [
-        "apps/api/src/acceptance-clock/control-service.ts",
-        "apps/api/src/sourcing/sourcing-contract-service.ts"
+        "apps/web/src/digital-development-create-form.tsx"
       ],
       "oldTests": [
-        "tests/integration/acceptance-sla-clock-postgres.test.ts"
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
       ],
-      "initialization": "真实发布基线、临时场景和真实独占 PostgreSQL 会话；未改 schema。",
-      "dateAndPermission": "单调时钟只用于限定准入等待；同一个原 advisory key，所有业务时间、权限与回执仍走原入口。",
-      "expectation": "其它场景可前进；超时撞获锁不进业务，无法确认解锁时下一次使用新连接。",
+      "initialization": "隔离 PostgreSQL 与现行原生登录及业务测试夹具；使用原材料标识、轮次和发布依据。",
+      "dateAndPermission": "沿用本单角色、现有发布权限与按版读取及事务锁。",
+      "expectation": "新预下单草稿可恢复、可发布和转正；新正式单纸样任务可处理。",
       "checks": [
-        "main"
+        "browser",
+        "unit",
+        "related"
       ]
     },
     {
-      "rule": "业务与时钟控制入口提前登记断线；开始办理后由原事务和变更登记决定何时交还锁。",
-      "source": "Eric 批准的 Acceptance 测试时钟锁施工定稿，2026-12-02；现场旧锁链和仓库恢复由部署后分别复验。",
+      "rule": "新版正式制单采用原发布纸样，报价、制单快照、仓库实需数量一致。",
+      "source": "2026-12-03 Eric 审定创建订单面辅料与基本资料，限新版新建三个原入口、续填及预下单转正。",
       "writes": [
-        "apps/api/src/acceptance-clock/request-lifetime.ts",
-        "apps/api/src/acceptance-clock/runtime.ts",
-        "apps/api/src/acceptance-clock/hooks.ts",
-        "tests/integration/acceptance-sla-clock-postgres.test.ts",
-        "docs/operations/acceptance-lab-runbook-v1.0.md"
+        "apps/api/src/production-platform/development-technical-repository.ts",
+        "apps/api/src/production-platform/production-instruction-service.ts",
+        "apps/api/src/production-platform/quotation-assembly.ts",
+        "apps/api/src/production-platform/warehouse-instruction-demand.ts",
+        "docs/requirements/development-technical-evidence-20261101.md",
+        "packages/contracts/src/production-instruction.ts",
+        "tests/helpers/development-technical-fixture.ts",
+        "tests/helpers/warehouse-original-issue-fixture.ts",
+        "tests/integration/development-technical-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts"
       ],
       "reads": [
-        "apps/api/src/acceptance-clock/routes.ts",
-        "apps/api/src/acceptance-clock/business-time.ts",
-        "apps/api/src/production-platform/task-routes.ts",
-        "apps/api/src/app.ts"
+        "apps/api/src/production-platform/warehouse-instruction-demand.ts"
       ],
       "oldTests": [
-        "tests/integration/acceptance-sla-clock-postgres.test.ts",
-        "tests/integration/journey-diagnostic-postgres.test.ts",
-        "tests/unit/acceptance-sla-clock.test.ts",
-        "tests/integration/special-craft-browser-postgres.test.ts"
+        "tests/integration/production-readiness-postgres.test.ts"
       ],
-      "initialization": "同步附加断线监听；沿用原角色、资源归属解析、根场景和内部重入。真实请求与行锁控制提交顺序。",
-      "dateAndPermission": "保留已注册场景与原授权，同场景互斥，关闭测试时钟时普通单继续原流程。",
-      "expectation": "排队、读场景断开不调用业务；办理中断开只记原命令一次，待提交或回滚后再放行下一笔。",
+      "initialization": "隔离 PostgreSQL 与现行原生登录及业务测试夹具；使用原材料标识、轮次和发布依据。",
+      "dateAndPermission": "沿用本单角色、现有发布权限与按版读取及事务锁。",
+      "expectation": "10件×2条需用20条；备料100条不变；发布原件保持原版用量。",
       "checks": [
-        "main",
-        "ordinary",
-        "unit"
+        "pg",
+        "browser",
+        "unit",
+        "tech"
       ]
     }
   ],
   "checks": [
-    {
-      "id": "main",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 44,
-      "failed": 0,
-      "skipped": 0,
-      "testedHead": "e18aff4cd7546708e6b22f3de631c6ae05b99282",
-      "sourceFingerprint": "acc9638827c8894e44811ee4acb93340eb1534b1486f7ef38bd67100c7d9c75d",
-      "cwd": "/workspace/scratch/dx-clock-lock",
-      "command": "node_modules/.bin/vitest run --config vitest.postgres-immediate.config.ts tests/integration/acceptance-sla-clock-postgres.test.ts tests/integration/journey-diagnostic-postgres.test.ts --maxWorkers=1 --reporter=verbose --reporter=json --outputFile.json=/workspace/scratch/dx-clock-final-main.json",
-      "context": "UAT 原身份、Fastify 与临时 PostgreSQL 场景；真实 HTTP 断线及数据库锁；Chromium 开发详情的原测试时间控件推进并刷新。",
-      "startedAt": "2026-12-02T16:48:03.244000+00:00",
-      "endedAt": "2026-12-02T16:50:18.777230+00:00",
-      "log": "/workspace/scratch/dx-clock-final-main.log",
-      "logSha256": "9a79a25e07f46a45e1bdf26fd6cdfba95d624a12bec94213683a711bb081e0bc",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "839ad074c68f067e2b5bcb8d95d083635c6741254db50a8930829c3c7b8418a9"
-        }
-      ]
-    },
-    {
-      "id": "ordinary",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 1,
-      "failed": 0,
-      "skipped": 9,
-      "testedHead": "e18aff4cd7546708e6b22f3de631c6ae05b99282",
-      "sourceFingerprint": "acc9638827c8894e44811ee4acb93340eb1534b1486f7ef38bd67100c7d9c75d",
-      "cwd": "/workspace/scratch/dx-clock-lock",
-      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts tests/integration/special-craft-browser-postgres.test.ts -t 'keeps an outside-wash-only sample' --reporter=verbose --reporter=json --outputFile.json=/workspace/scratch/dx-clock-final-ordinary.json",
-      "context": "未安装测试场景时钟钩子的原应用，真实 Chromium 办理洗前检查、文员送洗与回收，核尾查前置及后继。",
-      "startedAt": "2026-12-02T16:48:03.265000+00:00",
-      "endedAt": "2026-12-02T16:48:51.678883+00:00",
-      "log": "/workspace/scratch/dx-clock-final-ordinary.log",
-      "logSha256": "15db497f68dc607e25e8e332511f8f709ee39660c33132d6f202e5782ef5e445",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "a60feac3a699f153613b98c06496a1545e05beafef78930388497ec9b0281eaf"
-        }
-      ]
-    },
     {
       "id": "unit",
       "kind": "tests",
@@ -115,19 +78,115 @@
       "passed": 7,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "e18aff4cd7546708e6b22f3de631c6ae05b99282",
-      "sourceFingerprint": "acc9638827c8894e44811ee4acb93340eb1534b1486f7ef38bd67100c7d9c75d",
-      "cwd": "/workspace/scratch/dx-clock-lock",
-      "command": "node_modules/.bin/vitest run --config vitest.config.ts tests/unit/acceptance-sla-clock.test.ts --reporter=verbose --reporter=json --outputFile.json=/workspace/scratch/dx-clock-final-unit.json",
-      "context": "时钟契约、原有业务时间边界与普通客户端日期单元回归。",
-      "startedAt": "2026-12-02T16:48:03.252000+00:00",
-      "endedAt": "2026-12-02T16:48:14.370893+00:00",
-      "log": "/workspace/scratch/dx-clock-final-unit.log",
-      "logSha256": "74ef61ec2c3512e41e178930a398d3f44ef8903c0fe7f3a24a2f1df11e597e97",
+      "testedHead": "ab2c1128aff68a8aff63b3a78e0497a25411482b",
+      "sourceFingerprint": "7463fa4d0536f5976217b11ad8f55473d25dcc246fd7028eaf93922960cb8f62",
+      "cwd": "/workspace/scratch/create-material-usage",
+      "command": "node_modules/.bin/vitest run --config vitest.config.ts --maxWorkers 1 tests/unit/workbench-creation-data.test.ts tests/unit/warehouse-adopted-demand.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-material-unit.json",
+      "context": "开发表单校验及仓库正式需用的原领域边界。",
+      "startedAt": "2026-12-03T07:48:42.174000+00:00",
+      "endedAt": "2026-12-03T07:48:46.505863+00:00",
+      "log": "/tmp/dx-material-unit.log",
+      "logSha256": "7f115ed836bd139f615f2edb02dd65418d2fbcc88bbd173d06644c2fb0ba8177",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "80b637685de543140e1fcdead2c596a53d5d8b5977e371a225b9e891af681415"
+          "sha256": "f633689fb14c9c73359de46512c6d0a4c80431f65ef39aabcdbbd3c1618c2945"
+        }
+      ]
+    },
+    {
+      "id": "pg",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 3,
+      "failed": 0,
+      "skipped": 70,
+      "testedHead": "ab2c1128aff68a8aff63b3a78e0497a25411482b",
+      "sourceFingerprint": "7463fa4d0536f5976217b11ad8f55473d25dcc246fd7028eaf93922960cb8f62",
+      "cwd": "/workspace/scratch/create-material-usage",
+      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 240000 --testTimeout 120000 tests/integration/production-readiness-postgres.test.ts -t 'published zipper consumption|X3 reads work|R4 keeps|R4 adopts' --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-material-pg.json",
+      "context": "真实 PostgreSQL，发布本轮纸样、首次取数及草稿续填、签发制单及下游仓库需用。",
+      "startedAt": "2026-12-03T07:48:41.913000+00:00",
+      "endedAt": "2026-12-03T07:49:30.593923+00:00",
+      "log": "/tmp/dx-material-pg.log",
+      "logSha256": "686b84f7981e001e0a478d16fb01421f5f165745887c066a6596e8d5cbf2a1b7",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "f1f3d8da902896b76f07a2e901fffbd42a32bdbd10c749f0a2d739afba1fd6f0"
+        }
+      ]
+    },
+    {
+      "id": "tech",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 48,
+      "testedHead": "ab2c1128aff68a8aff63b3a78e0497a25411482b",
+      "sourceFingerprint": "7463fa4d0536f5976217b11ad8f55473d25dcc246fd7028eaf93922960cb8f62",
+      "cwd": "/workspace/scratch/create-material-usage",
+      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 240000 --testTimeout 180000 tests/integration/development-technical-postgres.test.ts -t 'keeps the original technical artifact and pre-wash route|PR03 assembles exact native materials' --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-material-tech.json",
+      "context": "原报价组装与冻结、编号预下单采用真实发布纸样和原洗水路线。",
+      "startedAt": "2026-12-03T07:48:42.023000+00:00",
+      "endedAt": "2026-12-03T07:49:30.664700+00:00",
+      "log": "/tmp/dx-material-tech.log",
+      "logSha256": "fa111e50d78597469e26a2f13a9b73384bb7e62fdc32a0b8a8e8118bfad33380",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "6db6915f6295a5e06013cff4077c8e3006071b95c04082a9fb7fe74f97cecb11"
+        }
+      ]
+    },
+    {
+      "id": "browser",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 39,
+      "testedHead": "ab2c1128aff68a8aff63b3a78e0497a25411482b",
+      "sourceFingerprint": "7463fa4d0536f5976217b11ad8f55473d25dcc246fd7028eaf93922960cb8f62",
+      "cwd": "/workspace/scratch/create-material-usage",
+      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 240000 --testTimeout 240000 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'resumes an unnumbered draft|numbers new pure and confirmed orders' --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-material-browser.json",
+      "context": "真实 Chromium 与 PostgreSQL；设计师、纸样工、跟单从原入口发布、读回。",
+      "startedAt": "2026-12-03T07:48:42.037000+00:00",
+      "endedAt": "2026-12-03T07:51:10.440570+00:00",
+      "log": "/tmp/dx-material-browser.log",
+      "logSha256": "4e87a3576362af0feeaeef7e966864aa5fbf70ed26736c7cd2406272c83b125a",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "b1a9a2bd001b432f3cbe41bbbad7e86d748d495a2d2209146bf8e3f4477a3b2b"
+        }
+      ]
+    },
+    {
+      "id": "related",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 7,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "ab2c1128aff68a8aff63b3a78e0497a25411482b",
+      "sourceFingerprint": "7463fa4d0536f5976217b11ad8f55473d25dcc246fd7028eaf93922960cb8f62",
+      "cwd": "/workspace/scratch/create-material-usage",
+      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 240000 --testTimeout 240000 tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-material-related.json",
+      "context": "真实 Chromium 与 PostgreSQL；原时效建单和原预下单投料办理、转正。",
+      "startedAt": "2026-12-03T07:48:42.237000+00:00",
+      "endedAt": "2026-12-03T07:51:46.091272+00:00",
+      "log": "/tmp/dx-material-related.log",
+      "logSha256": "2d971fa32ac1d504e63145e7d2166c8468817dfecc0152f5d24f63f3d1284c3d",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "cb74189cae46cb2639fd0992e269a5340975d77c10e63fbb55a4dc9adcdb7595"
         }
       ]
     }

@@ -122,7 +122,7 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
     setValidationMode("save");
     const issues = instructionIssues(doc, sheet.order);
     if (issues.length) { setError("请核对以下内容，修改尚未保存"); return; }
-    void act("", "PUT", { expectedVersion: sheet.version, orderVersion: sheet.order.version, sourceRound:sheet.sourceRound, document: doc },false,manual);
+    void act("", "PUT", { expectedVersion: sheet.version, orderVersion: sheet.order.version, sourceRound:sheet.sourceRound, expectedPatternRevision:sheet.patternRevision, document: doc },false,manual);
   };
   useEffect(() => {
     if (embedded || !dirty || busy || error || saveBlocked || confirming || sourceReviewOpen || !sheet?.canEdit || sheet.cutStarted || !doc||uncertain||readRequired||recovery.restored||recovery.blocked||recovery.conflict||!recovery.ready) return;
@@ -195,7 +195,7 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
     const validation = instructionIssues(doc, order, true);
     if (dirty) { setError("请先保存当前修改"); if (validation[0]) focus(validation[0].tab, validation[0].id); return; }
     if (validation.length) { setError("请核对发布所需资料"); focus(validation[0]!.tab, validation[0]!.id); return; }
-    const input={ expectedVersion: sheet.version, orderVersion: order.version,...(sheet.readiness?{expectedReadinessRevision:sheet.readiness.revision}:{}) };
+    const input={ expectedVersion: sheet.version, orderVersion: order.version,expectedPatternRevision:sheet.patternRevision,...(sheet.readiness?{expectedReadinessRevision:sheet.readiness.revision}:{}) };
     const proposal={kind:'instruction_publish' as const,orderId,input},turn=Symbol(),context=contextVersion.current,edit=generation.current;
     checkingPublication.current=turn;setBusy(true);setError('');setPublicationForecast('');
     const current=()=>checkingPublication.current===turn&&contextVersion.current===context&&generation.current===edit;
@@ -228,7 +228,9 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
   const accessory = (group: "车缝" | "包装") => {
     const key = group === "车缝" ? "sewing" : "packaging";
     return <DocumentSection id={`instruction-${key}`} title={`${group}辅料`} detail={`两类辅料合计 ${doc.accessories.length} / 400 行`}>
-      <DocumentTableScroll><table className="instruction-accessory-table"><thead><tr>{Object.values(instructionAccessoryLabels).map(label => <th key={label}>{label}</th>)}{!readonly && <th>操作</th>}</tr></thead><tbody>{doc.accessories.filter(row => row.group === group).map(row => <tr key={row.id} data-doc-row>{(Object.keys(instructionAccessoryLabels) as Array<keyof typeof instructionAccessoryLabels>).map(field => <td key={field}>{cell(`instruction-accessory-${row.id}-${field}`, `${group} · ${row.name || "辅料"} · ${instructionAccessoryLabels[field]}`, row[field], sheet.document.accessories.find(item => item.id === row.id)?.[field] ?? "", value => change({ accessories: doc.accessories.map(item => item.id === row.id ? { ...item, [field]: value } : item) }), field, field === "remarks")}</td>)}{!readonly && <td><Button type="button" disabled={busy} onClick={() => void remove(`删除${row.name || group + "辅料"}？`, Object.values(instructionAccessoryLabels).some((_, index) => Boolean(row[(Object.keys(instructionAccessoryLabels) as Array<keyof typeof instructionAccessoryLabels>)[index]!])), () => change({ accessories: doc.accessories.filter(item => item.id !== row.id) }))}>删除</Button></td>}</tr>)}</tbody></table></DocumentTableScroll>
+      <DocumentTableScroll><table className="instruction-accessory-table"><thead><tr>{Object.values(instructionAccessoryLabels).map(label => <th key={label}>{label}</th>)}{!readonly && <th>操作</th>}</tr></thead><tbody>{doc.accessories.filter(row => row.group === group).map(row => <tr key={row.id} data-doc-row>{(Object.keys(instructionAccessoryLabels) as Array<keyof typeof instructionAccessoryLabels>).map(field => <td key={field}>{field==='consumption'&&row.patternRevision!==undefined
+      ?<output id={`instruction-accessory-${row.id}-consumption`} aria-label="纸样单件用量">{row.consumption||'待纸样发布'}</output>
+      :cell(`instruction-accessory-${row.id}-${field}`, `${group} · ${row.name || "辅料"} · ${instructionAccessoryLabels[field]}`, row[field], sheet.document.accessories.find(item => item.id === row.id)?.[field] ?? "", value => change({ accessories: doc.accessories.map(item => item.id === row.id ? { ...item, [field]: value } : item) }), field, field === "remarks")}</td>)}{!readonly && <td><Button type="button" disabled={busy} onClick={() => void remove(`删除${row.name || group + "辅料"}？`, Object.values(instructionAccessoryLabels).some((_, index) => Boolean(row[(Object.keys(instructionAccessoryLabels) as Array<keyof typeof instructionAccessoryLabels>)[index]!])), () => change({ accessories: doc.accessories.filter(item => item.id !== row.id) }))}>删除</Button></td>}</tr>)}</tbody></table></DocumentTableScroll>
       {!doc.accessories.some(row => row.group === group) && <p className="instruction-empty">暂无明细</p>}
       {!readonly && <DocumentAddRow label={`添加${group}辅料`} disabled={inputDisabled || doc.accessories.length >= 400} onClick={() => { const id = createClientRequestId(); change({ accessories: [...doc.accessories, { id, group, garmentColors: order.lines.map(line => line.color).join("、"), materialColor: "", name: "", category: "", part: "", specification: "", consumption: "", remarks: "" }] }); setFocusId(`instruction-accessory-${id}-garmentColors`); }} />}
       {group === "包装" && <p className="instruction-note">{MATERIAL_COUNT_TERM}</p>}

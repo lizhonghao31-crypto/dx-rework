@@ -21,7 +21,7 @@ export const instructionRecoveryCommandIdentity=(envelope:InstructionRecoveryEnv
 const rawText=z.string(),rawRow=z.object({id:rawText});
 const rawDocument=z.object({styleName:rawText,category:rawText,season:rawText,fabricType:rawText,composition:rawText,date:rawText.nullable(),process:rawText,secondaryCraft:rawText,remarks:rawText,patternMaker:rawText,preshrink:rawText,shipSample:rawText,sewingRequirements:rawText,comments:rawText,
  fabrics:z.array(rawRow.extend({name:rawText,part:rawText,colors:z.record(z.string(),rawText),remarks:rawText}).strict()),
- accessories:z.array(rawRow.extend({group:rawText,garmentColors:rawText,materialColor:rawText,name:rawText,category:rawText,part:rawText,specification:rawText,consumption:rawText,remarks:rawText}).strict()),
+ accessories:z.array(rawRow.extend({group:rawText,garmentColors:rawText,materialColor:rawText,name:rawText,category:rawText,part:rawText,specification:rawText,consumption:rawText,patternRevision:rawText.nullable().optional(),remarks:rawText}).strict()),
  images:z.array(z.object({attachmentId:rawText,kind:rawText,description:rawText}).strict()),unit:rawText,sizes:z.array(rawText),
  measurements:z.array(rawRow.extend({name:rawText,tolerance:rawText,method:rawText,values:z.array(rawText)}).strict()),craftSteps:z.array(z.record(z.string(),z.unknown())).optional(),
 }).strict();

@@ -281,10 +281,10 @@ export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonl
       const id=(name:string)=>`development-${item.materialId}-${name}`;
       const rawUnit=item.quantityUnit?.trim()||'',unit=auxiliary?rawUnit:'米';
       const amount=workbenchMaterialAmount(item);
-      const priceIdentityIssue=readonly?null:developmentMaterialPriceIdentityIssue(item);
+      const priceIdentityIssue=readonly||creationView?null:developmentMaterialPriceIdentityIssue(item);
       const input=(key:'name'|'specification'|'quantity'|'width'|'weight'|'composition'|'color'|'garmentColor'|'part'|'consumption'|'label'|'unitPrice',name:string,marker='（选填）')=>{
         const message=issue(id(key));
-        return <DevelopmentEntryText id={id(key)} label={`${label} ${name}`} visibleLabel
+        return <DevelopmentEntryText id={id(key)} label={creationView?name:`${label} ${name}`} aria-label={`${label} ${name}`} visibleLabel
           value={item[key]??''} isDisabled={busy||readonly} isRequired={marker===' *'} maxLength={100}
           {...(key==='quantity'||key==='unitPrice'?{inputMode:'decimal' as const}:{})}
           {...(message?{status:{type:'error' as const,message}}:{})}
@@ -292,7 +292,7 @@ export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonl
            ...(key==='quantity'&&!auxiliary&&!rawUnit?{quantityUnit:'米'}:{})})}/>;
       };
       return <section key={item.materialId} className="development-material-inline-row" aria-label={`${label} ${index+1}`}>
-        <header><h3>{item.category} · {item.name||index+1}</h3>{!readonly&&<DevelopmentEntryAction type="button" disabled={busy} onClick={async()=>{
+        <header><h3>{creationView?[label,item.name].filter(Boolean).join(' '):`${item.category} · ${item.name||index+1}`}</h3>{!readonly&&<DevelopmentEntryAction type="button" disabled={busy} onClick={async()=>{
           if(await confirmInApp(`删除${item.name||label}？`)&&!writing.current)edit({materials:document.materials.filter(row=>row.materialId!==item.materialId)});
         }}>删除</DevelopmentEntryAction>}</header>
         {auxiliary&&!readonly&&<div className="development-auxiliary-selection">
@@ -302,25 +302,27 @@ export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonl
         <div className="development-material-inline-grid">
           <div {...materialNameFocus(item)}>{input('name','品名',' *')}</div>
           {input('specification','规格')}
-          <div><span>{auxiliary?'供应商':'供应商 *'}</span>{supplierField(item,index,`${label} 供应商`)}</div>
-          {!light&&input('label','材料标记')}
-          {input('quantity','数量',light?' *':'（选填）')}
-          <div>{auxiliary?<Selector id={id('quantityUnit')} label={`${label} 数量单位`} placeholder="请选择" size="sm" isDisabled={busy||readonly}
+          <div><span>供应商{!auxiliary&&<span className="development-create-required"> *</span>}</span>{supplierField(item,index,`${label} 供应商`)}</div>
+          {creationView&&input('color','材料颜色',' *')}
+          {!creationView&&!light&&input('label','材料标记')}
+          {input('quantity','数量',creationView||light?' *':'（选填）')}
+          <div>{auxiliary?<Selector id={id('quantityUnit')} label={creationView?'单位':`${label} 数量单位`} isRequired={Boolean(creationView)} placeholder="请选择" size="sm" isDisabled={busy||readonly}
             value={rawUnit} options={['个','米','条','箱',...(rawUnit&&!['个','米','条','箱'].includes(rawUnit)?[rawUnit]:[])]}
             onChange={value=>{if(!['个','米','条','箱'].includes(value))return;
-              changeMaterial(index,{quantityUnit:value,...(!item.unitPrice||item.pricingUnit===value?{pricingUnit:value}:{})});
-            }}/> :<><span>数量单位</span><output id={id('quantityUnit')}>米</output></>}
+              changeMaterial(index,{quantityUnit:value,...(!item.pricingUnit||!item.unitPrice||item.pricingUnit===value?{pricingUnit:value}:{})});
+            }}/> :<><span>{creationView?'单位':'数量单位'}{creationView&&<span className="development-create-required"> *</span>}</span><output id={id('quantityUnit')}>米</output></>}
             {issue(id('quantityUnit'))&&<small role="alert">{issue(id('quantityUnit'))}</small>}</div>
-          <div>{input('unitPrice',`单价（元${unit?'/'+unit:''}）`)}
+          <div>{input('unitPrice',`单价（元${unit?'/'+unit:''}）`,creationView?' *':'（选填）')}
             {priceIdentityIssue&&<small role="status">{priceIdentityIssue}</small>}
             {(item.pricingUnit&&unit&&item.pricingUnit!==unit||!auxiliary&&rawUnit&&rawUnit!=='米')&&<small role="status">原单位与当前物理单位不同，请核对后明确采用。
               {!readonly&&<DevelopmentEntryAction type="button" disabled={busy} onClick={async()=>{
                 if(await confirmInApp(`确认本行数量与价格使用${unit}？不换算原数值。`)&&!writing.current)
                   changeMaterial(index,{quantityUnit:unit,pricingUnit:unit});
               }}>{`确认按${unit}计量`}</DevelopmentEntryAction>}</small>}</div>
-          <div><span>总价</span><output data-material-total={item.materialId} title={amount?.exact}>{amount?`${amount.label} 元`:'待核'}</output></div>
+          <div className={creationView?"development-create-material-total":undefined}><span>总价</span><output data-material-total={item.materialId} title={amount?.exact}>{amount?`${amount.label} 元`:'待核'}</output></div>
+          {creationView&&light&&!auxiliary&&input('garmentColor','款式颜色')}
           {(!light||auxiliary)&&<>{!auxiliary&&input('width','幅宽',' *')}{!auxiliary&&input('weight','克重')}{!auxiliary&&input('composition','成分',' *')}
-            {input('color','物料颜色')}{input('garmentColor','款式颜色')}{input('part','使用部位')}{input('consumption','单件用量')}</>}
+            {!creationView&&input('color','物料颜色')}{(!creationView||!auxiliary)&&input('garmentColor','款式颜色')}{input('part','使用部位')}{!creationView&&input('consumption','单件用量')}</>}
           {!light&&!creationView&&<Selector id={id('sampleAttachmentId')} label={`${label} 实样图片`} size="sm" value={item.sampleAttachmentId??''} isDisabled={busy||readonly}
             options={[{value:'',label:'不引用图片'},...document.files.filter(file=>file.kind==='局部图').map((file,ordinal)=>({value:file.attachmentId,
               label:[`局部图 ${ordinal+1}`,fileIdentity?.(file.attachmentId)?.filename].filter(Boolean).join(' · ')}))]}
@@ -332,9 +334,9 @@ export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonl
             value={item.expectedDate??''} isDisabled={busy||readonly} onChange={value=>changeMaterial(index,{expectedDate:value??null})}
             {...(issue(id('expectedDate'))?{status:{type:'error' as const,message:issue(id('expectedDate'))!}}:{})}/>}
         </div>
-        <p>{auxiliary?'实际到料由文员核验':'面料由跟单跟进，实际核料由文员确认'}
+        {(!creationView||item.sampleAttachmentId||item.auxiliaryCatalog?.referencePricing)&&<p>{!creationView&&(auxiliary?'实际到料由文员核验':'面料由跟单跟进，实际核料由文员确认')}
           {item.sampleAttachmentId&&<> · <a href={imageUrl(item.sampleAttachmentId)} target="_blank" rel="noreferrer">查看原实样</a></>}
-          {item.auxiliaryCatalog?.referencePricing&&` · 目录参考价：${item.auxiliaryCatalog.referencePricing.amount} 元 / ${item.auxiliaryCatalog.referencePricing.unit}`}</p>
+          {item.auxiliaryCatalog?.referencePricing&&` · 目录参考价：${item.auxiliaryCatalog.referencePricing.amount} 元 / ${item.auxiliaryCatalog.referencePricing.unit}`}</p>}
       </section>;
     })}
     {!readonly&&<div className="development-actions">
