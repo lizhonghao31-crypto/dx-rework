@@ -81,10 +81,23 @@ if(mode==='plan'){
   validateBuildFiles(files);output(file,{context,files});
  }else{
   const shared=read(file);
-  assert.deepEqual(context,shared.context,'Different hosted image revision or runtime; do not mix benchmark groups');
+  const {imageVersion:sourceImage,...original}=shared.context;
+  const {imageVersion:runnerImage,...current}=context;
+  assert.deepEqual(current,original,'Incompatible OS label or runtime');
+  assert(sourceImage&&runnerImage);
   assert.equal(hash(readFileSync(file)),process.env.EXPERIMENT_BUILD_HASH);
   validateBuildFiles(shared.files);
-  for(const f of shared.files){mkdirSync(dirname(f.path),{recursive:true});writeFileSync(f.path,Buffer.from(f.content,'base64'),{mode:f.mode,flag:'wx'});}
+  const mode=sourceImage===runnerImage?'restored':'rebuilt';
+  if(mode==='restored'){
+   for(const f of shared.files){mkdirSync(dirname(f.path),{recursive:true});writeFileSync(f.path,Buffer.from(f.content,'base64'),{mode:f.mode,flag:'wx'});}
+  }else{
+   // Mirror the supported Full behavior for an OS image revision rollover:
+   // validate the source but do not restore any bytes across revisions.
+   execFileSync('npm',['run','build','--workspaces','--if-present'],{stdio:'inherit'});
+  }
+  const record={mode,sourceImage,runnerImage,buildHash:process.env.EXPERIMENT_BUILD_HASH,buildTime:process.env.BUILD_TIME};
+  output(join(process.env.RUNNER_TEMP,'experiment-build-mode.json'),record);
+  console.log('EXPERIMENT_BUILD_MODE '+JSON.stringify(record));
  }
 }else if(mode==='collect'){
  const [planFile,directory,dest]=args;

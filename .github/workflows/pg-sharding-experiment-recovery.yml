@@ -1,0 +1,168 @@
+name: Isolated PG shard-1 preparation recovery
+on:
+  push:
+    branches: [experiment/pg-sharding-20261203]
+    paths: [.github/workflows/pg-sharding-experiment-recovery.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  SAMPLE_HEAD: cd6e4e9e69600e6bbbc2c1a7d446908f4dce0e78
+  SAMPLE_BASE: 7392ccbc78612b2e7c7110c11d1fc349f851f32d
+  GIT_SHA: cd6e4e9e69600e6bbbc2c1a7d446908f4dce0e78
+  NODE_ENV: test
+  SERVICE_NAME: dx-rework-api
+
+jobs:
+  only-missing-shard:
+    if: github.repository == 'lizhonghao31-crypto/dx-rework' && github.ref == 'refs/heads/experiment/pg-sharding-20261203' && github.event.before == '849ad04771693d16279f3571ef928d5aa3d89cd5' && github.run_attempt == 1
+    name: Experiment PG shard-1 recovery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      EXPERIMENT_LANE: shard-1
+      EXPERIMENT_BUILD_HASH: a27ff12bf55879dcb5bd431ce2973c6bd1234df4e31be4f179965d54d60c4274
+      BUILD_TIME: '2026-12-03T14:27:59Z'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: kit
+          persist-credentials: false
+      - name: Verify the only recovery scope
+        working-directory: kit
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/experiment/pg-sharding-20261203
+          test "$GITHUB_SHA" != 849ad04771693d16279f3571ef928d5aa3d89cd5
+      - uses: actions/checkout@v4
+        with:
+          ref: cd6e4e9e69600e6bbbc2c1a7d446908f4dce0e78
+          path: app
+          fetch-depth: 1
+      - name: Fetch exact sample base, verify identities
+        working-directory: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$SAMPLE_BASE"
+          test "$(git rev-parse HEAD)" = "$SAMPLE_HEAD"
+          git cat-file -e "$SAMPLE_BASE^{commit}"
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: app/.node-version
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Pin npm and lock dependencies
+        working-directory: app
+        run: |
+          npm install --global "$(node -p "require('./package.json').packageManager")" --no-audit --no-fund --prefer-offline
+          npm ci --no-audit --no-fund --prefer-offline
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: 15733416162
+          run-id: 47126876824
+          github-token: ${{ github.token }}
+          merge-multiple: true
+          path: ${{ runner.temp }}
+      - name: Verify common build and native full-plan flags
+        working-directory: app
+        run: |
+          node ../kit/ci-experiments/pg-sharding/bench.mjs restore "$RUNNER_TEMP/build.json"
+          node ../kit/ci-experiments/pg-sharding/bench.mjs env "$RUNNER_TEMP/plan.json" >> "$GITHUB_ENV"
+          {
+            echo "EXPERIMENT_PLAN=$RUNNER_TEMP/plan.json"
+            echo "DX_REWORK_POSTGRES_RECEIPT=$RUNNER_TEMP/postgres-execution.json"
+            echo "M01_SETTINGS_NATIVE_EVIDENCE=$RUNNER_TEMP/m01-settings-native"
+            echo "DX_REWORK_ENV_FILE=$RUNNER_TEMP/intentionally-absent-experiment-runtime-env"
+          } >> "$GITHUB_ENV"
+      - name: Start isolated PG and record runtime
+        working-directory: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -d --name dx-rework-full-gate-postgres \
+            -e POSTGRES_USER=postgres \
+            -e POSTGRES_PASSWORD=postgres_ci \
+            -e POSTGRES_DB=postgres \
+            -p 5432:5432 postgres:16-alpine
+          ready_streak=0
+          for _ in $(seq 1 60); do
+            if docker exec dx-rework-full-gate-postgres pg_isready -U postgres -d postgres >/dev/null 2>&1; then
+              ready_streak=$((ready_streak + 1))
+              if [[ "$ready_streak" -ge 3 ]]; then break; fi
+            else
+              ready_streak=0
+            fi
+            sleep 1
+          done
+          if [[ "$ready_streak" -lt 3 ]]; then docker logs dx-rework-full-gate-postgres; exit 1; fi
+          docker exec dx-rework-full-gate-postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE dx_rework_test LOGIN PASSWORD 'dx_rework_ci' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+          docker exec dx-rework-full-gate-postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c "CREATE DATABASE dx_rework_ci OWNER dx_rework_test"
+          docker exec dx-rework-full-gate-postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c "CREATE DATABASE dx_rework_acceptance_clock_test OWNER dx_rework_test" \
+            -c "COMMENT ON DATABASE dx_rework_acceptance_clock_test IS 'dx-rework-isolated-test-v1'"
+          docker exec dx-rework-full-gate-postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c "COMMENT ON DATABASE dx_rework_ci IS 'dx-rework-isolated-test-v1'"
+          docker exec dx-rework-full-gate-postgres psql -U postgres -d dx_rework_ci -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE dx_rework_acceptance NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE" \
+            -c "CREATE ROLE dx_rework_acceptance_app NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE" \
+            -c "GRANT dx_rework_acceptance, dx_rework_acceptance_app TO dx_rework_test"
+          test_url='postgresql://dx_rework_test:dx_rework_ci@127.0.0.1:5432/dx_rework_ci'
+          NODE_ENV=test TEST_DATABASE_URL="$test_url" node scripts/test-database-safety.mjs
+          { echo "DATABASE_URL=$test_url"; echo "TEST_DATABASE_URL=$test_url"; } >> "$GITHUB_ENV"
+          echo 'ACCEPTANCE_CLOCK_TEST_DATABASE_URL=postgresql://dx_rework_test:dx_rework_ci@127.0.0.1:5432/dx_rework_acceptance_clock_test' >> "$GITHUB_ENV"
+
+          export EXPERIMENT_PG_IMAGE="$(docker inspect --format '{{.Image}}' dx-rework-full-gate-postgres)"
+          export EXPERIMENT_PG_VERSION="$(docker exec dx-rework-full-gate-postgres postgres --version)"
+          node -e 'const cp=require("node:child_process");const fs=require("node:fs");const e=process.env;fs.writeFileSync(e.RUNNER_TEMP+"/runtime.json",JSON.stringify({node:process.versions.node,npm:cp.execSync("npm --version",{encoding:"utf8"}).trim(),arch:process.arch,os:e.ImageOS,image:e.ImageVersion,pg:e.EXPERIMENT_PG_VERSION,pgImage:e.EXPERIMENT_PG_IMAGE}))'
+      - name: Seed base migration history
+        working-directory: app
+        run: bash scripts/seed-base-migrations.sh
+      - name: Apply and verify real base-to-Head migrations
+        working-directory: app
+        run: npm run db:migrate:check
+      - name: Validate isolated resource lifecycle
+        working-directory: app
+        run: node scripts/test-preflight.mjs --database
+      - name: Prepare native browser for selected original suites
+        working-directory: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$EXPERIMENT_LANE" == "control" ]]; then
+            node scripts/ci/prepare-settings-browser.mjs
+          else
+            node --import ../kit/ci-experiments/pg-sharding/shard-hook.mjs scripts/ci/prepare-settings-browser.mjs
+          fi
+      - name: Execute original PG runner and test configurations
+        working-directory: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          extra=()
+          if [[ "$EXPERIMENT_LANE" != "control" ]]; then extra=(--import ../kit/ci-experiments/pg-sharding/shard-hook.mjs); fi
+          node "${extra[@]}" scripts/run-business-chain-gate.mjs --full-gate
+          node "${extra[@]}" scripts/run-business-chain-gate.mjs --full-gate --verify-receipt
+      - name: Stop isolated PG
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if docker inspect dx-rework-full-gate-postgres >/dev/null 2>&1; then
+            docker rm -f dx-rework-full-gate-postgres >/dev/null
+          fi
+          ! docker inspect dx-rework-full-gate-postgres >/dev/null 2>&1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pg-expt-shard-1
+          path: |
+            ${{ runner.temp }}/postgres-execution.json
+            ${{ runner.temp }}/runtime.json
+            ${{ runner.temp }}/experiment-build-mode.json
+          if-no-files-found: error
+          retention-days: 7
