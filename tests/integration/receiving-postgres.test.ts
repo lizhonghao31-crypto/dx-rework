@@ -502,6 +502,84 @@ runWithPostgres("receiving fact PostgreSQL contracts", () => {
     )).rejects.toThrow();
   });
 
+  it("compares the same 757-piece note by the selected basis without rewriting counted pieces", async () => {
+    const styleNo = "BASIS-COUNT-0757";
+    const { value: first } = await service.create(receiver(), {
+      styleNo, documentQuantity: 757, actualQuantity: 757, defectiveQuantity: 16,
+      deliveryNoteBasis: "including_defects", attachmentIds: [await readyImage()],
+    }, randomUUID());
+    const row = async () => (await service.board(businessDate(), styleNo)).rows[0]!;
+    const including = await row();
+    expect(including).toMatchObject({
+      documentQuantity: 757, cumulativeActualQuantity: 757, cumulativeGoodQuantity: 741,
+      currentDefectiveQuantity: 16, deliveryNoteComparison: { basis: "including_defects", difference: 0 },
+    });
+    const stored = async () => (await database.query(
+      "SELECT * FROM receiving_batches WHERE receiving_batch_id=$1", [first.receivingBatchId],
+    )).rows[0];
+    const before = await stored();
+    const change = {
+      expectedVersion: including.version, styleNo, documentQuantity: 757, actualQuantity: 757, defectiveQuantity: 16,
+      deliveryNoteBasisChange: { receiptId: first.receiptId, expectedBasis: "including_defects", basis: "excluding_defects" } as const,
+    };
+    await expect(service.correctBatch(receiver(), first.receivingBatchId, change)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await service.correctBatch(rootCorrector(), first.receivingBatchId, change);
+    expect(await row()).toMatchObject({
+      cumulativeActualQuantity: 757, cumulativeGoodQuantity: 741,
+      deliveryNoteComparison: { basis: "excluding_defects", difference: -16 },
+    });
+    expect(await stored()).toEqual(before);
+    expect((await database.query("SELECT before_state,after_state FROM operation_events WHERE action='receiving.delivery_note.basis_correct' AND entity_id=$1", [first.receiptId])).rows)
+      .toEqual([{ before_state: { receivingBatchId: first.receivingBatchId, deliveryNoteBasis: "including_defects" },
+        after_state: { receivingBatchId: first.receivingBatchId, deliveryNoteBasis: "excluding_defects" } }]);
+    await expect(service.correctBatch(rootCorrector(), first.receivingBatchId, change)).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+
+  it("reuses one note for 400 plus 357 and only increments the document for an explicitly new note", async () => {
+    const styleNo = "BASIS-REPEAT-0757";
+    const { value: first } = await service.create(receiver(), {
+      styleNo, documentQuantity: 757, actualQuantity: 400, deliveryNoteBasis: "including_defects", attachmentIds: [await readyImage()],
+    }, randomUUID());
+    const row = async () => (await service.board(businessDate(), styleNo)).rows[0]!;
+    expect((await row()).deliveryNoteComparison).toEqual({ basis: "including_defects", difference: -357 });
+    const second = {
+      receivingBatchId: first.receivingBatchId, source: "other_factory" as const,
+      deliveryNoteReceiptId: first.receiptId, actualQuantity: 357,
+    };
+    const key = randomUUID();
+    await expect(service.createRepeated(receiver(), { ...second, deliveryNoteReceiptId: randomUUID() }, randomUUID()))
+      .rejects.toMatchObject({ code: "CONFLICT" });
+    await service.createRepeated(receiver(), second, key);
+    expect((await service.createRepeated(receiver(), second, key)).reused).toBe(true);
+    expect(await row()).toMatchObject({
+      documentQuantity: 757, cumulativeActualQuantity: 757, receiptCount: 2,
+      deliveryNoteComparison: { basis: "including_defects", difference: 0 },
+    });
+    await service.createRepeated(receiver(), {
+      receivingBatchId: first.receivingBatchId, source: "other_factory",
+      documentQuantity: 35, actualQuantity: 40, defectiveQuantity: 5, deliveryNoteBasis: "excluding_defects",
+    }, randomUUID());
+    expect(await row()).toMatchObject({
+      documentQuantity: 792, cumulativeActualQuantity: 797, cumulativeGoodQuantity: 792,
+      deliveryNoteComparison: { basis: "mixed", difference: 0 },
+    });
+  });
+
+  it("keeps legacy and unspecified notes unconfirmed while preserving the physical total", async () => {
+    const styleNo = "BASIS-UNCONFIRMED-0773";
+    const { value: first } = await service.create(receiver(), {
+      styleNo, documentQuantity: 757, actualQuantity: 773, defectiveQuantity: 16,
+      attachmentIds: [await readyImage()],
+    }, randomUUID());
+    const row = (await service.board(businessDate(), styleNo)).rows[0]!;
+    expect(row).toMatchObject({
+      cumulativeActualQuantity: 773, cumulativeGoodQuantity: 757, currentDefectiveQuantity: 16,
+      deliveryNoteComparison: { basis: "unknown", difference: null },
+    });
+    expect((await service.listRepeatOptionsWithDeliveryNotes("0773"))[0]?.deliveryNotes)
+      .toEqual([{ receiptId: first.receiptId, documentQuantity: 757, basis: "unknown" }]);
+  });
+
   it("lets Root correct one historical receipt without rewriting receipt facts", async () => {
     const initial = await service.create(receiver(), {
       styleNo: "STYLE-RECEIPT-CORRECTION-01",

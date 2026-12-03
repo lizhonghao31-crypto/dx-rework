@@ -34,3 +34,14 @@
   .receiving-governed .receiving-field input { min-height: 48px; }
   .receiving-governed .receiving-form-actions > button { min-height: 48px!important; }
 }
+
+.receiving-governed .receiving-field select {
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  border: 1px solid #c9ced6;
+  border-radius: 10px;
+  background: #fff;
+  padding: 8px 10px;
+  font: inherit;
+}

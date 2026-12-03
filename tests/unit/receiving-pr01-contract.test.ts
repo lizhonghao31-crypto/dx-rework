@@ -19,7 +19,7 @@ describe("PR-01 receiving fact layer", () => {
     expect(page).not.toContain("ProductionExpectedPicker");
     expect(page).not.toContain("productionOrderId");
     expect(page).toContain("送货单数量");
-    expect(page).toContain("实际收货数量");
+    expect(page).toContain("实收正品数量");
     expect(page).toContain("提交收货");
     expect(page).not.toContain("订单跟单");
     expect(page).not.toContain("供应商");
@@ -48,7 +48,8 @@ describe("PR-01 receiving fact layer", () => {
     expect(page).toContain("其他工厂收货");
     expect(page).toContain('source: repeatSource');
     const repeatSubmit = page.slice(page.indexOf("const submitRepeated"), page.indexOf("const submit ="));
-    expect(repeatSubmit).toContain('repeatSource === "other_factory"');
+    expect(repeatSubmit).toContain("deliveryNoteReceiptId: selectedNote.receiptId");
+    expect(repeatSubmit).toContain("addsDeliveryNote ?");
     expect(repeatSubmit).toContain("documentQuantity: addedDocumentCount");
     expect(repeatSubmit).not.toContain("attachmentIds");
     expect(css).toContain(".receiving-repeat-start,.receiving-backfill-start");
@@ -98,7 +99,7 @@ describe("PR-01 receiving fact layer", () => {
     expect(navigation).toContain('name: "返工单看板"');
     expect(board).toContain("少收订单默认置顶");
     expect(board).toContain("收货订单");
-    expect(board).toContain("实际收货");
+    expect(board).toContain("实收正品数量");
     expect(board).toContain("差异率");
     expect(boardCss).toContain(".order-board-row.is-short");
     expect(boardCss).toContain(".order-board-row.is-extra");

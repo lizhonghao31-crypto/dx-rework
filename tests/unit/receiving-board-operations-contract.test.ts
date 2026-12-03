@@ -63,7 +63,7 @@ describe("receiving board operations", () => {
     expect(page).not.toContain("alertInApp(text, { title: \"提交失败\" })");
     const main = page.slice(page.indexOf('<div className="order-board-row__main">'), page.indexOf('<div className="order-board-row__facts">'));
     const facts = page.slice(page.indexOf('<div className="order-board-row__facts">'), page.indexOf("</Surface>", page.indexOf('<div className="order-board-row__facts">')));
-    const fieldOrder = ["实裁数", "送货单数量", "实收", "次品", "收货差异", "装箱数量", "装箱差异"];
+    const fieldOrder = ["实裁数", "送货单数量", "实收", "次品", "累计对账", "装箱数量", "装箱差异"];
     fieldOrder.slice(1).forEach((label, index) => {
       expect(facts.indexOf(fieldOrder[index]!)).toBeLessThan(facts.indexOf(label));
     });
@@ -92,7 +92,8 @@ describe("receiving board operations", () => {
     expect(css).not.toContain("font:800 7px/1 inherit");
     expect(css).toContain(".order-board-history__entry>button{justify-self:end;width:max-content;min-width:max-content;white-space:nowrap");
     expect(page).toContain('>{row.packingQuantity === null ? "录入" : "修改"}</button>');
-    expect(page).toContain("<span>本次送货单 <strong>{quantity(item.receiptDocumentQuantity)}件</strong></span>");
+    expect(page).toContain('item.deliveryNoteReceiptId ? "沿用送货单" : "本次送货单"');
+    expect(page).toContain("<strong>{quantity(item.receiptDocumentQuantity)}件</strong>");
     expect(page).toContain("const liveOperationSnapshot = searchMode || endDate >= localDate()");
     expect(page).toContain("canManagePacking && liveOperationSnapshot");
     expect(page).toContain("canHandle && !liveOperationSnapshot ? <small>历史只读</small>");
