@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "base": "75329ccf8bb688df6401b0d17631c6f57e2df9d7",
-  "sourceFingerprint": "02e6d2ed3c2797f001fbf81a86b84ab2c0596990b1a2c3c8fc42bd937e62e3fc",
+  "base": "b6391afb1af7df7a165c8b86f90feb695a55aea7",
+  "sourceFingerprint": "0a5452c8a730c7dfb4322ad3bb8e06df7bccd7faabc4fbd72011eda4e8b8daa6",
   "rules": [
     {
       "rule": "新开发建单只选一次品牌并于原发布事务发号，空正式 PO 日期和已填写面料缺幅宽均不送审或发布，历史保持原样。",
@@ -58,7 +58,7 @@
         "tests/integration/production-readiness-postgres.test.ts",
         "tests/integration/workspace-page-native-browser-postgres.test.ts"
       ],
-      "initialization": "隔离低权限 PostgreSQL、真实 Chromium、原登录和业务角色，只造新测试数据。旧源兼容用例与新发布用例分开。 Full 失败后更正夹具，精确选测独立准备设计师编号，浏览器退出前等待实际附件请求；不变更产品、CI 选择和业务断言。",
+      "initialization": "隔离低权限 PostgreSQL、真实 Chromium、原登录和业务角色，只造新测试数据。旧源兼容用例与新发布用例分开。 Full 失败后更正夹具，精确选测独立准备设计师编号，浏览器退出前等待实际附件请求；不变更产品、CI 选择和业务断言。 此次仅对齐包含 #1174 的 release 基线；业务与测试 blob 不变，按新基线重验原七条和发号整组，两座隔离本地测试库均无遗留 schema。",
       "dateAndPermission": "保留原客户代码、角色、审批、行日期别名和原报价、PDF 版本与已冻结记录；未占号首发前不自动降级成纯开发。",
       "expectation": "本轮新单品牌 A 到 B 同一草稿与输入保留，旧版本拒绝；两次保存无有效号，并发原生首发两个不同号、重试相同；B 跟单和同一品牌及订单编号到报价、开发原档，缺正式 PO 日期和面料幅宽在发布前定位。",
       "checks": [
@@ -76,19 +76,19 @@
       "passed": 7,
       "failed": 0,
       "skipped": 47,
-      "testedHead": "03a101ea9f1bf26fc901809145222792e0c01532",
-      "sourceFingerprint": "02e6d2ed3c2797f001fbf81a86b84ab2c0596990b1a2c3c8fc42bd937e62e3fc",
-      "cwd": "/workspace/scratch/development-first-publish-brand",
-      "command": "node /tmp/dx-1173-exact-selection.mjs verify",
-      "context": "固定已审实际基础选择及 Review 衍生选测顺序，沿 Vitest 官方托管入口在隔离 PostgreSQL 和真实 Chromium 执行同组七条；发号数据由两用例各自准备，PDF 关闭前等待实际附件代理完成。",
-      "startedAt": "2026-12-03T18:03:51.578000+00:00",
-      "endedAt": "2026-12-03T18:06:54.717192+00:00",
-      "log": "/tmp/dx-1173-selected-fixed.json",
-      "logSha256": "9f98bf2c84594ffeb05de4dd45ab04516b7becf42cf188997de7b1f5c3353a65",
+      "testedHead": "39c6b7ca6decfdc618110e56fc0a3c7d4e47ddb4",
+      "sourceFingerprint": "0a5452c8a730c7dfb4322ad3bb8e06df7bccd7faabc4fbd72011eda4e8b8daa6",
+      "cwd": "/tmp/dx-1173-aligned.yvOJfVUZ/repo",
+      "command": "bash run-exact.sh (repository runSelectedCases using the seven cases pinned to the real hosted selector and resolved Review)",
+      "context": "新 release 固定筛法及祖先 Review 实际筛出原七案例，Node 22.22.2、真实 Chromium 151、隔离低权 PostgreSQL 16.14，本地 128 锁配额；完成 PDF 原附件代理再退出。",
+      "startedAt": "2026-12-03T19:18:43.401Z",
+      "endedAt": "2026-12-03T19:21:50.700Z",
+      "log": "/tmp/dx-1173-aligned.yvOJfVUZ/selected.json",
+      "logSha256": "f8596abe1d54114b1479148dd2faa01679a79316fd24e6324fe23195f2e36b11",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "9f98bf2c84594ffeb05de4dd45ab04516b7becf42cf188997de7b1f5c3353a65"
+          "sha256": "f8596abe1d54114b1479148dd2faa01679a79316fd24e6324fe23195f2e36b11"
         }
       ]
     },
@@ -100,19 +100,19 @@
       "passed": 6,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "03a101ea9f1bf26fc901809145222792e0c01532",
-      "sourceFingerprint": "02e6d2ed3c2797f001fbf81a86b84ab2c0596990b1a2c3c8fc42bd937e62e3fc",
-      "cwd": "/workspace/scratch/development-first-publish-brand",
-      "command": "NODE_ENV=test DX_REWORK_TEST_SUITE_KIND=postgres node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-1173-number-all-fixed.json tests/integration/digital-order-number-postgres.test.ts",
-      "context": "同一隔离数据库运行发号文件整组，确认用例独立准备不会改写现有编号设置、审核权限、并发、幂等和 PO 校验断言。",
-      "startedAt": "2026-12-03T18:04:06.520000+00:00",
-      "endedAt": "2026-12-03T18:04:24.131014+00:00",
-      "log": "/tmp/dx-1173-number-all-fixed.log",
-      "logSha256": "9cb49b6b1a227445f3d0dfa8da73d08c83bad84e2c48bbea37a775bb0e506118",
+      "testedHead": "39c6b7ca6decfdc618110e56fc0a3c7d4e47ddb4",
+      "sourceFingerprint": "0a5452c8a730c7dfb4322ad3bb8e06df7bccd7faabc4fbd72011eda4e8b8daa6",
+      "cwd": "/tmp/dx-1173-aligned.yvOJfVUZ/repo",
+      "command": "bash run-exact.sh (original digital-order-number-postgres.test.ts, business-chain config and one Vitest worker)",
+      "context": "同一候选实际发号整文件，原角色、日期、并发、重试及原审批断言不变；两库确认无遗留 test schema。",
+      "startedAt": "2026-12-03T19:21:52.626Z",
+      "endedAt": "2026-12-03T19:22:05.038Z",
+      "log": "/tmp/dx-1173-aligned.yvOJfVUZ/number-suite.json",
+      "logSha256": "d5de9d7d11b272b6b6c424f7129e6ca9380e558d5ef7ac82c17dc7d230446c8c",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "d9a0515979e1c77c500b43cf05cf9ae3aa8006f9abba17940fa22ff38f6977b4"
+          "sha256": "d5de9d7d11b272b6b6c424f7129e6ca9380e558d5ef7ac82c17dc7d230446c8c"
         }
       ]
     }
