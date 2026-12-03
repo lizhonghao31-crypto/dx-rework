@@ -65,15 +65,15 @@
 .development-golden .development-list-viewport{height:auto;overflow:auto;overscroll-behavior:contain}
 .development-golden .dx-production-table{table-layout:fixed}
 .dx-production-ui .development-golden .dx-production-table th{position:sticky;top:0;z-index:1;font-weight:600;font-size:13px;height:33px;padding:6px 7px}
-.development-golden .dx-production-table th:nth-child(1){width:5%}
-.development-golden .dx-production-table th:nth-child(2){width:22%}
-.development-golden .dx-production-table th:nth-child(3){width:9%}
-.development-golden .dx-production-table th:nth-child(4){width:7%}
-.development-golden .dx-production-table th:nth-child(5){width:9%}
-.development-golden .dx-production-table th:nth-child(6){width:8%}
-.development-golden .dx-production-table th:nth-child(7){width:9%}
-.development-golden .dx-production-table th:nth-child(8),.development-golden .dx-production-table th:nth-child(9){width:12%}
-.development-golden .dx-production-table th:nth-child(10){width:7%}
+.development-golden .dx-production-table:not(:where(.development-directory-table)) th:nth-child(1){width:5%}
+.development-golden .dx-production-table:not(:where(.development-directory-table)) th:nth-child(2){width:22%}
+.development-golden .dx-production-table:not(:where(.development-directory-table)) th:nth-child(3){width:9%}
+.development-golden .dx-production-table:not(:where(.development-directory-table)) th:nth-child(4){width:7%}
+.development-golden .dx-production-table:not(:where(.development-directory-table)) th:nth-child(5){width:9%}
+.development-golden .dx-production-table:not(:where(.development-directory-table)) th:nth-child(6){width:8%}
+.development-golden .dx-production-table:not(:where(.development-directory-table)) th:nth-child(7){width:9%}
+.development-golden .dx-production-table:not(:where(.development-directory-table)) :is(th:nth-child(8),th:nth-child(9)){width:12%}
+.development-golden .dx-production-table:not(:where(.development-directory-table)) th:nth-child(10){width:7%}
 .dx-production-ui .development-golden .dx-production-table td{height:43px;padding:5px 7px;font-size:13px;overflow-wrap:anywhere;vertical-align:middle}
 .development-golden .dx-production-table tr.is-selected{background:#e5f1ff}
 .development-golden .development-row-select{display:flex;align-items:center;gap:8px;width:100%;padding:0;border:0;background:transparent;text-align:left;color:inherit;cursor:pointer;font:inherit}
@@ -658,16 +658,36 @@
 .designer-order-area-status[data-tone=success]{color:var(--dx-status-success,#187347)}
 .designer-order-area-status[data-tone=warning]{color:var(--dx-status-warning,#945b12)}
 .designer-order-area-status[data-tone=danger]{color:var(--dx-status-danger,#a83232)}
-.development-golden .development-list-viewport .dx-production-table{min-inline-size:60rem}
+.development-golden .development-list-viewport .development-directory-table{min-inline-size:max(60rem,1040px)}
 .development-golden .development-list-viewport th:nth-child(1){width:4%}
-.development-golden .development-list-viewport th:nth-child(2){width:16%}
+.development-golden .development-list-viewport th:nth-child(2){width:25%}
 .development-golden .development-list-viewport th:nth-child(3){width:12%}
-.development-golden .development-list-viewport th:nth-child(4),.development-golden .development-list-viewport th:nth-child(11),.development-golden .development-list-viewport th:nth-child(12){width:6%}
+.development-golden .development-list-viewport :is(th:nth-child(4),th:nth-child(10),th:nth-child(11)){width:6%}
 .development-golden .development-list-viewport th:nth-child(5){width:8%}
-.development-golden .development-list-viewport th:nth-child(6){width:9%}
-.development-golden .development-list-viewport th:nth-child(7),.development-golden .development-list-viewport th:nth-child(8),.development-golden .development-list-viewport th:nth-child(10){width:7%}
-.development-golden .development-list-viewport th:nth-child(9){width:12%}
-.development-golden .development-list-viewport td:nth-child(10) small>span{display:block}
+.development-golden .development-list-viewport :is(th:nth-child(6),th:nth-child(7),th:nth-child(9)){width:7%}
+.development-golden .development-list-viewport th:nth-child(8){width:12%}
+.development-golden .development-list-viewport .development-list-shipping small>span{display:block}
+.development-golden .development-list-viewport a.development-row-select>*{flex:1;min-inline-size:0}
+.development-golden .development-list-viewport .development-list-identity{
+  display:flex;align-items:center;inline-size:100%;min-inline-size:0;
+  gap:calc(var(--spacing-3,.75rem) + .75 * (16px - 1rem));
+}
+.development-golden .development-list-viewport .development-list-thumbnail{flex:0 0 36px}
+.development-golden .development-list-viewport .development-list-thumbnail :is(.development-style-image,.development-style-placeholder){
+  inline-size:36px;block-size:36px;vertical-align:middle;
+}
+.development-golden .development-list-viewport .development-list-identifiers{flex:1;min-inline-size:0}
+.development-golden .development-list-viewport .development-list-primary-number{display:flex;align-items:center;gap:4px}
+.development-golden .development-list-viewport .development-list-primary-number>.dx-badge{flex:none}
+.development-golden .development-list-viewport :is(.development-list-primary-number>strong,.development-list-style-number){
+  display:block;min-inline-size:0;overflow-wrap:anywhere;white-space:normal;
+}
+.development-golden .development-list-viewport .development-list-primary-number>.development-list-order-number{white-space:nowrap}
+@media(max-width:800px){
+ .development-golden .development-list-viewport a.development-row-select .development-list-legacy-number{
+   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+ }
+}
 
 .designer-order-area .development-designer-correction{min-inline-size:0;border:1px solid var(--production-border,#dce3eb);border-radius:8px;padding:12px;margin:12px 0;background:#fff}
 .designer-order-area .development-correction-actions{display:flex;flex-wrap:wrap;gap:8px}
