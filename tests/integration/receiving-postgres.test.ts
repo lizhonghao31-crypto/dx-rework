@@ -558,14 +558,24 @@ runWithPostgres("receiving fact PostgreSQL contracts", () => {
       documentQuantity: 757, cumulativeActualQuantity: 757, receiptCount: 2,
       deliveryNoteComparison: { basis: "including_defects", difference: 0 },
     });
-    await service.createRepeated(receiver(), {
+    const { value: addedNote } = await service.createRepeated(receiver(), {
       receivingBatchId: first.receivingBatchId, source: "other_factory",
       documentQuantity: 35, actualQuantity: 40, defectiveQuantity: 5, deliveryNoteBasis: "excluding_defects",
     }, randomUUID());
-    expect(await row()).toMatchObject({
+    const before = await row();
+    expect(before).toMatchObject({
       documentQuantity: 792, cumulativeActualQuantity: 797, cumulativeGoodQuantity: 792,
       deliveryNoteComparison: { basis: "mixed", difference: 0 },
     });
+    const basisChange = { receiptId: addedNote.receiptId, expectedBasis: "excluding_defects", basis: "including_defects" } as const;
+    const correction = { expectedVersion: before.version, documentQuantity: 35, actualQuantity: 40, defectiveQuantity: 5,
+      deliveryNoteBasisChange: basisChange };
+    await expect(service.correctReceipt(rootCorrector(), addedNote.receiptId, { ...correction, source: "jiashun" }))
+      .rejects.toThrow("请单独保存送货单口径");
+    expect(await row()).toEqual(before);
+    await service.correctReceipt(rootCorrector(), addedNote.receiptId, { ...correction, source: "other_factory" });
+    expect(await row()).toMatchObject({ documentQuantity: 792, cumulativeActualQuantity: 797,
+      deliveryNoteComparison: { basis: "including_defects", difference: 5 } });
   });
 
   it("keeps legacy and unspecified notes unconfirmed while preserving the physical total", async () => {

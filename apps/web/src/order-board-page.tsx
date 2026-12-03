@@ -634,7 +634,8 @@ export function OrderBoardPage() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           expectedVersion: correctingReceipt.batchVersion,
-          ...(basisChange ? { deliveryNoteBasisChange: basisChange } : { source: receiptSource }),
+          ...(receiptSource ? { source: receiptSource } : {}),
+          ...(basisChange ? { deliveryNoteBasisChange: basisChange } : {}),
           documentQuantity: Number(receiptDocumentQuantity),
           goodQuantity: Number(receiptGoodQuantity),
           defectiveQuantity: Number(receiptDefectiveQuantity),
