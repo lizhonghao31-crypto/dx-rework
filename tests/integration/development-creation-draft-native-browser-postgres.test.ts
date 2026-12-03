@@ -1166,7 +1166,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    await page.goto(h.base+'/ui/digital-production?workspace=designer');
    const list=page.locator('.development-list-panel');
    await list.waitFor();
-   expect(await list.locator('thead th').allTextContents()).toContain('款图 / 款号');
+   expect(await list.getByRole('columnheader',{name:'款图 / 订单ID',exact:true}).count()).toBe(1);
+   expect(await list.getByRole('columnheader',{name:'订单ID',exact:true}).count()).toBe(0);
    expect(await page.getByRole('heading',{name:'开发草稿箱',exact:true}).count()).toBe(0);
    expect(await page.getByRole('button',{name:'新建开发订单',exact:true}).count()).toBe(0);
    expect(await page.getByRole('columnheader',{name:'操作',exact:true}).count()).toBe(0);

@@ -21,7 +21,7 @@ import { SearchableSelect } from "./search-select.js";
 import {DevelopmentOrderArchive} from "./development-order-archive.js";
 import "./digital-kpi-density.css";
 import { NavigationIcon } from "./navigation-icons.js";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button,Surface } from "@dx-rework/ui";
 import { BusinessTable, FilterBar, KpiCard, Pagination, StatusBadge } from "@dx-rework/ui/production";
 import { DESIGNER_BUSINESS_VIEWS, DEVELOPMENT_VIEWS, DevelopmentWorkspaceFilterSchema, type DevelopmentWorkspaceFilter, type DevelopmentWorkspaceItem, type DevelopmentWorkspaceResult } from "@dx-rework/contracts/digital-development-workspace";
@@ -57,6 +57,22 @@ function StyleImage({item}: {item: DevelopmentWorkspaceItem}) {
   const [failed, setFailed] = useState(false);
   const image = item.journey.styleImageUrl;
   return image && !failed ? <img loading="lazy" decoding="async" className="development-style-image" alt={`${item.journey.designStyleNo} 款图`} src={urls.apiUrl(image.replace(/^\/api\//,''))} onError={() => setFailed(true)}/> : <span className="development-style-placeholder">{failed ? "款图不可用" : "暂无款图"}</span>;
+}
+function WorkspaceOrderIdentity({styleNumber,orderNumber,thumbnail,rush}:{
+  styleNumber:string;orderNumber?:string|null|undefined;thumbnail?:ReactNode;rush?:boolean|undefined;
+}) {
+  return <span className="development-list-identity">
+    <span className="development-list-thumbnail" aria-hidden="true">
+      {thumbnail??<span className="development-style-placeholder">暂无款图</span>}
+    </span>
+    <span className="development-list-identifiers">
+      <span className="development-list-primary-number">
+        <strong>{orderNumber||styleNumber}</strong>
+        <OrderRushBadge value={rush}/>
+      </span>
+      {orderNumber&&styleNumber!==orderNumber&&<small className="development-list-style-number">款号：{styleNumber}</small>}
+    </span>
+  </span>;
 }
 export function DigitalDesignerWorkspace(){
  return <DevelopmentEntryLanguage><DigitalDesignerWorkspaceContent/></DevelopmentEntryLanguage>;
@@ -539,8 +555,11 @@ function DigitalDesignerWorkspaceContent() {
        selected={filter.businessView===view.key}
        onClick={()=>update({view:'all',businessView:filter.businessView===view.key?undefined:view.key})}/>)}</div>
       <div className="development-table-scroll development-list-viewport" role="region" aria-label="开发工作区列表，可横向查看全部列" tabIndex={0}>
-        <BusinessTable>
-          <thead><tr><th>序号</th><th>款图 / 款号</th><th>款式（品名）</th><th>客户</th><th>设计师</th><th>订单ID</th><th>订单类型</th><th>当前轮次</th><th>当前待办理 / 状态</th><th>样衣寄出</th><th>要求完成</th><th>创建日期</th></tr></thead>
+        <BusinessTable className="development-directory-table">
+          <thead><tr>
+            <th scope="col">序号</th><th scope="col">款图 / 订单ID</th><th scope="col">款式（品名）</th><th scope="col">客户</th><th scope="col">设计师</th>
+            <th scope="col">订单类型</th><th scope="col">当前轮次</th><th scope="col">当前待办理 / 状态</th><th scope="col">样衣寄出</th><th scope="col">要求完成</th><th scope="col">创建日期</th>
+          </tr></thead>
           <tbody>{(()=>{
             const slots=new Map(result?.unavailableRows?.map(row=>[row.position,row]));
             const details=result?.items??[];let next=0;
@@ -551,16 +570,18 @@ function DigitalDesignerWorkspaceContent() {
               const href=unavailable.orderId?`${urls.pageUrl("ui/digital-production")}?order=${unavailable.orderId}&returnTo=${encodeURIComponent(contextUrl())}`:
                 unavailable.sourceId?contextUrl({development:unavailable.sourceId},filter,unavailable.journeyId):null;
               const type=DESIGNER_BUSINESS_VIEWS.find(view=>view.key===unavailable.businessKind)?.label;
+              const title=<WorkspaceOrderIdentity styleNumber={unavailable.designStyleNo}/>;
               return <tr key={unavailable.journeyId}>
-                <td>{position}</td><td>{href?<Link type="inherit" className="development-row-select" id={`development-open-${unavailable.journeyId}`} href={href}>{unavailable.designStyleNo}</Link>:unavailable.designStyleNo}</td>
+                <td>{position}</td><td>{href?<Link type="inherit" className="development-row-select" id={`development-open-${unavailable.journeyId}`} href={href}>{title}</Link>:title}</td>
                 <td>{unavailable.styleName??'未登记'}</td><td>{unavailable.customer??'通用开发'}</td><td>{unavailable.designer??'未登记'}</td>
-                <td>—</td><td>{type??'待核对'}</td><td>—</td><td>明细读取失败</td><td>—</td><td>—</td><td>{date(unavailable.createdAt)}</td>
+                <td>{type??'待核对'}</td><td>—</td><td>明细读取失败</td><td>—</td><td>—</td><td>{date(unavailable.createdAt)}</td>
               </tr>;
             }
             if(!item)return null;
             const href=item.journey.sourceId?openUrl(item):null;
             const shipping=item.business?.shipping;
-            const title=<><StyleImage key={`${item.journey.id}:${item.journey.sourceVersion}:${item.journey.selectedRound}:${item.journey.styleImageUrl}`} item={item}/><strong>{item.journey.designStyleNo}</strong><OrderRushBadge value={item.orderRush}/></>;
+            const title=<WorkspaceOrderIdentity styleNumber={item.journey.designStyleNo} orderNumber={item.journey.identity?.businessNumber}
+              thumbnail={<StyleImage key={`${item.journey.id}:${item.journey.sourceVersion}:${item.journey.selectedRound}:${item.journey.styleImageUrl}`} item={item}/>} rush={item.orderRush}/>;
             return <tr key={item.journey.id} className={selectedId===item.journey.id?'is-selected':''} onClick={event=>{
               const target=event.target;
               if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey
@@ -573,7 +594,7 @@ function DigitalDesignerWorkspaceContent() {
               <td>{href?<Link type="inherit" className="development-row-select" id={`development-open-${item.journey.id}`} href={href}>{title}</Link>
                 :<button className="development-row-select development-text-action" type="button" onClick={()=>select(item.journey.id)}>{title}</button>}</td>
               <td>{item.journey.styleName??"未登记"}</td><td>{item.journey.customer??"通用开发"}</td>
-              <td>{item.journey.designer??'未登记'}</td><td>{item.journey.identity?.businessNumber??'未登记'}</td>
+              <td>{item.journey.designer??'未登记'}</td>
               <td>{item.business?DESIGNER_BUSINESS_VIEWS.find(view=>view.key===item.business!.kind)?.label:'待核对'}
                {item.journey.developmentType&&<small>{item.journey.developmentType}</small>}</td>
               <td>{item.journey.sourceVersion?`第 ${item.journey.selectedRound??1} 轮`:"待填写"}</td>
@@ -581,7 +602,7 @@ function DigitalDesignerWorkspaceContent() {
                 {Boolean(item.handling?.items.length)&&<DesignerHandlingItems key={`${item.journey.id}:${appliedListQuery}`} handling={item.handling!} limit={1}
                   hrefFor={target=>digitalChildDetailHref(target,contextUrl({},filter,item.journey.id),urls.base)}/>}
               </td>
-              <td><StatusBadge tone={developmentShippingTone(shipping?.state??'unknown')}>{developmentShippingLabel[shipping?.state??'unknown']}</StatusBadge>
+              <td className="development-list-shipping"><StatusBadge tone={developmentShippingTone(shipping?.state??'unknown')}>{developmentShippingLabel[shipping?.state??'unknown']}</StatusBadge>
                {shipping?.state==='sent'&&<small><time dateTime={shipping.sentDate}>{date(shipping.sentDate)}</time><span>{shipping.trackingNo}</span></small>}</td>
               <td>{date(item.journey.requiredCompletionDate)}</td><td>{date(item.journey.createdAt)}</td>
             </tr>;
