@@ -56,6 +56,13 @@ const draft=(changes:Partial<OrderNumberContext>={}):NumberedDraftInput=>({
   },60_000);
   afterAll(async()=>{await f?.dispose();});
 
+  const prepareDesignerNumbering=async()=>{
+    const settings=await service.orderNumberSettings(f.root);
+    if(settings.values.designers.some(entry=>entry.userId===designer.actorId&&entry.code==='LH'))return;
+    await service.saveOrderNumberSettings(f.root,{...settings.values,expectedVersion:settings.version,
+      designers:[...settings.values.designers.filter(entry=>entry.userId!==designer.actorId),{userId:designer.actorId,code:'LH'}]},randomUUID());
+  };
+
   it('authorizes only current settings administrators and validates normalized, unambiguous code maps',async()=>{
     const root=f.root,manager=f.people['production-management']!;
     const read=await service.orderNumberSettings(root);
@@ -143,6 +150,7 @@ const draft=(changes:Partial<OrderNumberContext>={}):NumberedDraftInput=>({
   });
 
   it('retains the pure development identity and formal PO identity under real publication and confirmation',async()=>{
+    await prepareDesignerNumbering();
     const input=draft({customerCode:null,salesSeries:'P07'}),key=randomUUID();
     const saved=await service.reserveNumberedDraft(designer,input,key);
     expect(saved.orderNumber).toBeNull();
@@ -265,6 +273,7 @@ const draft=(changes:Partial<OrderNumberContext>={}):NumberedDraftInput=>({
   });
 
   it('uses the published time standard to preview and approve an unnumbered formal draft through both native writes',async()=>{
+    await prepareDesignerNumbering();
     await prepareRewashSettings(f);
     const scene=await f.scene('2026-11-19T01:30:00.000Z'),manager=f.root;
     const native=new PatternRoomOrderService(f.db,new TodoProjectionService(new TodoService(f.db)),{ordersEnabled:true});

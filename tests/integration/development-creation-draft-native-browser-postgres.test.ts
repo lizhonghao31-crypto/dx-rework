@@ -901,7 +901,12 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await page.screenshot({path:join(evidence,'c5-workbench-basics.png'),fullPage:true});
     expect(h.requests.filter(request=>request.session===formal.session&&request.method==='POST'&&request.path.endsWith('/sources/numbered-drafts'))).toHaveLength(1);
    }catch(error){await writeFile(join(evidence,'formal-numbering-failure.txt'),await formal.page.locator('body').innerText());throw error;}
-   finally{await formal.context.close();}
+   finally{
+    // The download is complete above, but reloading the workbench can still
+    // issue original image requests. Drain the real route handlers before close.
+    try{await formal.context.unrouteAll({behavior:'wait'});}
+    finally{await formal.context.close();}
+   }
   }finally{await h.writeEvidence();await h.dispose();}
  });
 });

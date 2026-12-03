@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "75329ccf8bb688df6401b0d17631c6f57e2df9d7",
-  "sourceFingerprint": "664461f9729a77e0b272df3891e051cccfe405e88a584ed848f161b70f5296b8",
+  "sourceFingerprint": "02e6d2ed3c2797f001fbf81a86b84ab2c0596990b1a2c3c8fc42bd937e62e3fc",
   "rules": [
     {
       "rule": "新开发建单只选一次品牌并于原发布事务发号，空正式 PO 日期和已填写面料缺幅宽均不送审或发布，历史保持原样。",
@@ -58,161 +58,61 @@
         "tests/integration/production-readiness-postgres.test.ts",
         "tests/integration/workspace-page-native-browser-postgres.test.ts"
       ],
-      "initialization": "隔离低权限 PostgreSQL、真实 Chromium、原登录和业务角色，只造新测试数据。旧源兼容用例与新发布用例分开。",
+      "initialization": "隔离低权限 PostgreSQL、真实 Chromium、原登录和业务角色，只造新测试数据。旧源兼容用例与新发布用例分开。 Full 失败后更正夹具，精确选测独立准备设计师编号，浏览器退出前等待实际附件请求；不变更产品、CI 选择和业务断言。",
       "dateAndPermission": "保留原客户代码、角色、审批、行日期别名和原报价、PDF 版本与已冻结记录；未占号首发前不自动降级成纯开发。",
       "expectation": "本轮新单品牌 A 到 B 同一草稿与输入保留，旧版本拒绝；两次保存无有效号，并发原生首发两个不同号、重试相同；B 跟单和同一品牌及订单编号到报价、开发原档，缺正式 PO 日期和面料幅宽在发布前定位。",
       "checks": [
-        "pg",
-        "original-browser",
-        "native",
-        "queue-browser",
-        "fixed-browser",
-        "time"
+        "hosted-selected",
+        "number-suite"
       ]
     }
   ],
   "checks": [
     {
-      "id": "pg",
+      "id": "hosted-selected",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 7,
+      "failed": 0,
+      "skipped": 47,
+      "testedHead": "03a101ea9f1bf26fc901809145222792e0c01532",
+      "sourceFingerprint": "02e6d2ed3c2797f001fbf81a86b84ab2c0596990b1a2c3c8fc42bd937e62e3fc",
+      "cwd": "/workspace/scratch/development-first-publish-brand",
+      "command": "node /tmp/dx-1173-exact-selection.mjs verify",
+      "context": "固定已审实际基础选择及 Review 衍生选测顺序，沿 Vitest 官方托管入口在隔离 PostgreSQL 和真实 Chromium 执行同组七条；发号数据由两用例各自准备，PDF 关闭前等待实际附件代理完成。",
+      "startedAt": "2026-12-03T18:03:51.578000+00:00",
+      "endedAt": "2026-12-03T18:06:54.717192+00:00",
+      "log": "/tmp/dx-1173-selected-fixed.json",
+      "logSha256": "9f98bf2c84594ffeb05de4dd45ab04516b7becf42cf188997de7b1f5c3353a65",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "9f98bf2c84594ffeb05de4dd45ab04516b7becf42cf188997de7b1f5c3353a65"
+        }
+      ]
+    },
+    {
+      "id": "number-suite",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
       "passed": 6,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "8a0c47b4cd33dbdbc78e8c1ff937da13df631304",
-      "sourceFingerprint": "664461f9729a77e0b272df3891e051cccfe405e88a584ed848f161b70f5296b8",
+      "testedHead": "03a101ea9f1bf26fc901809145222792e0c01532",
+      "sourceFingerprint": "02e6d2ed3c2797f001fbf81a86b84ab2c0596990b1a2c3c8fc42bd937e62e3fc",
       "cwd": "/workspace/scratch/development-first-publish-brand",
-      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 360000 --testTimeout 360000 tests/integration/digital-order-number-postgres.test.ts  --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-first-number-closeout-pg.json",
-      "context": "原业务服务和真实隔离 PostgreSQL；保存不占流水、同前缀并发发号、同键重试、首发事务约束回滚、逐 PO 日期、旧权限与编号消费；启用公司时效后原审批在同一事务真实发布确认。",
-      "startedAt": "2026-12-03T17:44:53.269000+00:00",
-      "endedAt": "2026-12-03T17:45:43.278417+00:00",
-      "log": "/tmp/dx-first-number-closeout-pg.log",
-      "logSha256": "ad4cd5b6c23a971469f74262095a4955b1055533960b0ceaa88bd147da55b6f7",
+      "command": "NODE_ENV=test DX_REWORK_TEST_SUITE_KIND=postgres node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-1173-number-all-fixed.json tests/integration/digital-order-number-postgres.test.ts",
+      "context": "同一隔离数据库运行发号文件整组，确认用例独立准备不会改写现有编号设置、审核权限、并发、幂等和 PO 校验断言。",
+      "startedAt": "2026-12-03T18:04:06.520000+00:00",
+      "endedAt": "2026-12-03T18:04:24.131014+00:00",
+      "log": "/tmp/dx-1173-number-all-fixed.log",
+      "logSha256": "9cb49b6b1a227445f3d0dfa8da73d08c83bad84e2c48bbea37a775bb0e506118",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "32e7c84dd244ea257868701ff6ebe835d8e8b4c09b113c0bcb44dfcf570f7fdb"
-        }
-      ]
-    },
-    {
-      "id": "original-browser",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 2,
-      "failed": 0,
-      "skipped": 7,
-      "testedHead": "8a0c47b4cd33dbdbc78e8c1ff937da13df631304",
-      "sourceFingerprint": "664461f9729a77e0b272df3891e051cccfe405e88a584ed848f161b70f5296b8",
-      "cwd": "/workspace/scratch/development-first-publish-brand",
-      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 360000 --testTimeout 360000 tests/integration/workspace-page-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t 'lets the actual merchandiser|converts the original preorder' --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-first-number-closeout-original-browser.json",
-      "context": "原 Chromium 和隔离 PostgreSQL，品牌列保持原筛选键、完整应用搜索翻页回链、原跟单投料和预下单转正。",
-      "startedAt": "2026-12-03T17:44:52.952000+00:00",
-      "endedAt": "2026-12-03T17:46:36.960588+00:00",
-      "log": "/tmp/dx-first-number-closeout-original-browser.log",
-      "logSha256": "1460729965335e4fc209d548f4c3b566d3c8f4d3b94a801fd98392a97fbdad91",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "407315ff65af15fa4846fa7c27a8441387168af3ab22d2621af6ad408cf6f5a6"
-        }
-      ]
-    },
-    {
-      "id": "native",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 1,
-      "failed": 0,
-      "skipped": 40,
-      "testedHead": "8a0c47b4cd33dbdbc78e8c1ff937da13df631304",
-      "sourceFingerprint": "664461f9729a77e0b272df3891e051cccfe405e88a584ed848f161b70f5296b8",
-      "cwd": "/workspace/scratch/development-first-publish-brand",
-      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 360000 --testTimeout 360000 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'numbers new pure and confirmed' --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-first-number-closeout-native.json",
-      "context": "实际 Chromium、签名设计师／跟单和隔离 PostgreSQL；新纯开发草稿、两次保存同一来源、预下单缺幅宽/补齐、实际投料及转正式、正式多 PO、品牌改选和跟单主档并发变更、报价和 A4 预览/下载完整 PDF。用现有原入口的浏览器夹具。",
-      "startedAt": "2026-12-03T17:44:53.497000+00:00",
-      "endedAt": "2026-12-03T17:46:53.053406+00:00",
-      "log": "/tmp/dx-first-number-closeout-native.log",
-      "logSha256": "7f69f61e3a145db8ad526fde44caed6986b91c66af457dc4790d1748c2feacd9",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "ab0df894d4cb55da0956b7214da8af29a8e7cad997b66731007a39932aeb3a72"
-        }
-      ]
-    },
-    {
-      "id": "queue-browser",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 2,
-      "failed": 0,
-      "skipped": 39,
-      "testedHead": "8a0c47b4cd33dbdbc78e8c1ff937da13df631304",
-      "sourceFingerprint": "664461f9729a77e0b272df3891e051cccfe405e88a584ed848f161b70f5296b8",
-      "cwd": "/workspace/scratch/development-first-publish-brand",
-      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 360000 --testTimeout 360000 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'resumes an unnumbered draft|lost numbered reservation' --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-first-number-closeout-queue-browser.json",
-      "context": "真实 Chromium 与隔离 PostgreSQL，原回执丢失恢复、同来源品牌改选、预下单发布和原跟单办理。",
-      "startedAt": "2026-12-03T17:44:53.774000+00:00",
-      "endedAt": "2026-12-03T17:47:02.820390+00:00",
-      "log": "/tmp/dx-first-number-closeout-queue-browser.log",
-      "logSha256": "9828489f54ca60c556b90b8f8cd1d43644ca3fab0a656ad452b9543173cb359e",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "dd6c27a83078e1e1acd8c8d34412f69005269ea1596df967a80f6990a8cb413e"
-        }
-      ]
-    },
-    {
-      "id": "fixed-browser",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 1,
-      "failed": 0,
-      "skipped": 1,
-      "testedHead": "8a0c47b4cd33dbdbc78e8c1ff937da13df631304",
-      "sourceFingerprint": "664461f9729a77e0b272df3891e051cccfe405e88a584ed848f161b70f5296b8",
-      "cwd": "/workspace/scratch/development-first-publish-brand",
-      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 360000 --testTimeout 360000 tests/integration/fixed-timeline-native-browser-postgres.test.ts -t 'saves the actual chosen craft order as a native draft' --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-first-number-closeout-fixed-browser.json",
-      "context": "真实 Chromium 原固定时效页面，保存并重开已选择的原工艺顺序，保留原草稿办理和筛选入口。",
-      "startedAt": "2026-12-03T17:44:53.089000+00:00",
-      "endedAt": "2026-12-03T17:45:57.349878+00:00",
-      "log": "/tmp/dx-first-number-closeout-fixed-browser.log",
-      "logSha256": "4340454a90299964889bc65948e9b2ae010bd5f0fdc578327f198e34a8072335",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "69dc1c081f337fe66318d4501b8f0ab50d03607c6349fb1255e5e4307004c72b"
-        }
-      ]
-    },
-    {
-      "id": "time",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 4,
-      "failed": 0,
-      "skipped": 40,
-      "testedHead": "8a0c47b4cd33dbdbc78e8c1ff937da13df631304",
-      "sourceFingerprint": "664461f9729a77e0b272df3891e051cccfe405e88a584ed848f161b70f5296b8",
-      "cwd": "/workspace/scratch/development-first-publish-brand",
-      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 360000 --testTimeout 360000 tests/integration/order-time-requests-postgres.test.ts -t 'Acceptance R2' --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-first-number-closeout-time.json",
-      "context": "隔离 PostgreSQL，原时效适用性与审批执行，无号预览不跳过正式订单时效。",
-      "startedAt": "2026-12-03T17:44:53.936000+00:00",
-      "endedAt": "2026-12-03T17:45:43.177791+00:00",
-      "log": "/tmp/dx-first-number-closeout-time.log",
-      "logSha256": "46ef0f7d4549f04af445f52a67e269aa22fe171162819d6cd174cc23f6b2870d",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "e63d7939e43f5d920a764611db67ef059ef2f573520e89fbaa07bfa2f885febd"
+          "sha256": "d9a0515979e1c77c500b43cf05cf9ae3aa8006f9abba17940fa22ff38f6977b4"
         }
       ]
     }
