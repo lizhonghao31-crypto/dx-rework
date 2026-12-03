@@ -371,6 +371,7 @@ export class DigitalDevelopmentService {
       const materialUsageSource=row ? row.document.materialUsageSource
         : (source.workbench_generated_number || input.document.materialUsageSource) ? 'published_pattern' : undefined;
       let incoming=input.document;
+      let draftBrandNormalized=false;
       if(source.workbench_numbering_deferred){
         const draft=incoming.customerOrderDraft,order=draft?.order;
         if(!draft||!order)conflict('新建草稿须保留本单基本资料');
@@ -391,6 +392,8 @@ export class DigitalDevelopmentService {
               'SELECT name,default_merchandiser_id FROM digital_production_customers WHERE code=$1 AND enabled AND $2=ANY(product_groups) FOR SHARE',
               [selected.customerCode,selected.productGroup])).rows[0]??conflict('品牌或产品分组不可用');
             const primaryMerchandiserId=customer.default_merchandiser_id;
+            draftBrandNormalized=selected.primaryMerchandiserId!==primaryMerchandiserId||
+              Boolean(incoming.workbenchSheet&&incoming.workbenchSheet.brand!==customer.name);
             incoming={...incoming,customerOrderDraft:{...draft!,order:{...selected,primaryMerchandiserId}},
               ...(incoming.workbenchSheet?{workbenchSheet:{...incoming.workbenchSheet,brand:customer.name}}:{})};
           }
@@ -409,7 +412,8 @@ export class DigitalDevelopmentService {
       await this.bindFiles(db, actor, sourceId, document);
       await db.query(`INSERT INTO digital_development_documents(source_id,version,status,document,updated_by) VALUES($1,$4,'draft',$2,$3)
         ON CONFLICT(source_id) DO UPDATE SET version=EXCLUDED.version,document=EXCLUDED.document,updated_by=EXCLUDED.updated_by,updated_at=CURRENT_TIMESTAMP`, [sourceId, JSON.stringify(document), actor.actorId,(row?.version??0)+1]);
-      return this.read(actor, sourceId, db);
+      const receipt=await this.read(actor, sourceId, db);
+      return draftBrandNormalized?{...receipt,draftBrandNormalized:true as const}:receipt;
     });
   }
   /** X2 server contract. The new creation UI exposes it only after G2. */

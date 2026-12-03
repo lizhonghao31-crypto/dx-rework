@@ -17,6 +17,14 @@ import {initialDevelopmentDocument} from '../../apps/web/src/digital-development
 import {businessAnchorFixture} from '../helpers/business-anchor-fixture.js';
 import {r5RoleFixture} from '../helpers/r5-role-fixture.js';
 import {numberedDevelopmentSheetFixture} from '../helpers/numbered-development-document-fixture.js';
+import {prepareRewashSettings} from '../helpers/order-time-rewash-fixture.js';
+import {OrderTimeRequestService} from '../../apps/api/src/production-platform/order-time-request-service.js';
+import {orderTimeNativeExecutor} from '../../apps/api/src/production-platform/order-time-native-commands.js';
+import {orderTimeCreated} from '../../apps/api/src/production-platform/order-time-created.js';
+import {PatternRoomOrderService} from '../../apps/api/src/pattern-room/order-service.js';
+import {PatternRoomPriceService} from '../../apps/api/src/pattern-room/price-service.js';
+import {TodoProjectionService} from '../../apps/api/src/todos/projection-service.js';
+import {TodoService} from '../../apps/api/src/todos/service.js';
 
 const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATABASE_URL;
 const day=new Date('2026-11-24T08:00:00Z');
@@ -150,6 +158,9 @@ const draft=(changes:Partial<OrderNumberContext>={}):NumberedDraftInput=>({
         {formalPoNo:'TEST-X1-BLACK',color:'黑',customerWarehouseArrivalDate:'2027-03-02',sizes:[{size:'M',quantity:4}]},
       ]});
     await expect(service.createOrder(designer,orderInput,randomUUID())).rejects.toMatchObject({code:'23505'});
+    const missingLastDate={...orderInput,lines:[orderInput.lines[0]!,{...orderInput.lines[1]!,customerWarehouseArrivalDate:null}]};
+    await expect(service.createOrder(designer,missingLastDate,randomUUID(),saved.sourceId)).rejects.toMatchObject({statusCode:400,message:expect.stringContaining('PO 2')});
+    expect((await f.db.query('SELECT 1 FROM digital_production_orders WHERE source_id=$1',[saved.sourceId])).rowCount).toBe(0);
     const order=await service.createOrder(designer,orderInput,randomUUID(),saved.sourceId);
     expect(order).toMatchObject({sourceId:saved.sourceId,customerCode:'PD',designStyleNo:orderNumber,salesYear:2028,salesSeries:'P03'});
     expect(order.lines.map(line=>line.formalPoNo)).toEqual(['TEST-X1-WHITE','TEST-X1-BLACK']);
@@ -251,5 +262,48 @@ const draft=(changes:Partial<OrderNumberContext>={}):NumberedDraftInput=>({
     await expect(service.saveOrderNumberSettings(f.root,{
       expectedVersion:before.version,...before.values,designers:[{userId:alternate.actorId,code:'LH'}],
     },randomUUID())).rejects.toThrow('已用于其他资料组合');
+  });
+
+  it('uses the published time standard to preview and approve an unnumbered formal draft through both native writes',async()=>{
+    await prepareRewashSettings(f);
+    const scene=await f.scene('2026-11-19T01:30:00.000Z'),manager=f.root;
+    const native=new PatternRoomOrderService(f.db,new TodoProjectionService(new TodoService(f.db)),{ordersEnabled:true});
+    const forms=new DigitalDevelopmentService(f.db,true,native),requests=new OrderTimeRequestService(f.db,orderTimeNativeExecutor(f.db,true,native,undefined,true));
+    const {sourceId,pending}=await f.runtime.run(scene,designer,async()=>{
+      const reservation=draft({kind:'formal',customerCode:'PD',productGroup:'男装',salesSeries:'P03'});
+      const {sourceId,orderNumber}=await service.reserveNumberedDraft(designer,reservation,randomUUID());
+      expect(orderNumber).toBeNull();
+      const category=(await f.db.query('SELECT price_id FROM pattern_room_prices WHERE kind=$1 AND enabled ORDER BY price_id LIMIT 1',['category'])).rows[0]!.price_id;
+      const price=await new PatternRoomPriceService(f.db).quote(manager,'category',category);
+      const document=await draftDocument(reservation.numbering);
+      const order={...document.customerOrderDraft.order,orderDate:'2026-11-19',
+        lines:[{formalPoNo:'TEST-DEFERRED-APPROVAL-PO',color:'黑',customerWarehouseArrivalDate:'2026-11-20',sizes:[{size:'M',quantity:'2'}]}]};
+      const sheet=await forms.save(designer,sourceId,{expectedVersion:0,document:{...document,patternCategoryId:category,
+        customerOrderDraft:{withOrder:true,stage:'formal',order},productionPlanning:{craftSteps:[],preshrink:false}}},randomUUID());
+      expect(sheet).toMatchObject({firstPublishNumbering:true,orderTimeEnabled:true,numberedIdentity:{orderNumber:null}});
+      const operation={kind:'development_publish' as const,sourceId,input:{expectedVersion:sheet.version,patternOrder:{categoryId:category,priceVersion:price.version}}};
+      const preview=await requests.check(designer,operation);
+      expect(preview.fingerprint).toHaveLength(64);
+      const pending=await requests.submit(designer,{operation,fingerprint:preview.fingerprint,reason:'TEST 短交期原申请后发号'},randomUUID());
+      expect(pending.state).toBe('pending');
+      expect(await orderTimeCreated(f.db,{kind:'source',id:sourceId})).toBeNull();
+      expect((await f.db.query('SELECT 1 FROM digital_order_number_claims WHERE source_id=$1',[sourceId])).rowCount).toBe(0);
+      return {sourceId,pending};
+    });
+    const approvedAt='2026-11-19T04:15:25.555Z';
+    await f.advance(scene,approvedAt);
+    await f.runtime.run(scene,manager,async()=>{
+      const request=await requests.read(manager,pending.requestId),key=randomUUID();
+      const input={expectedVersion:request.version,fingerprint:request.check.fingerprint,overrides:{},acceptLate:true};
+      const applied=await requests.apply(manager,pending.requestId,input,key);
+      expect(applied).toMatchObject({state:'applied',result:{orderId:expect.any(String)}});
+      expect(await requests.apply(manager,pending.requestId,input,key)).toEqual(applied);
+      const order=await service.read(manager,applied.result!.orderId!);
+      expect(order).toMatchObject({sourceId,customerCode:'PD',designStyleNo:expect.stringMatching(/^PDMLH2027P03-\d+$/),lines:[{formalPoNo:'TEST-DEFERRED-APPROVAL-PO',customerWarehouseArrivalDate:'2026-11-20'}]});
+      expect(await forms.read(manager,sourceId)).toMatchObject({status:'published',numberedIdentity:{orderNumber:order.designStyleNo}});
+      expect(await orderTimeCreated(f.db,{kind:'source',id:sourceId})).toMatchObject({at:approvedAt});
+      expect(await orderTimeCreated(f.db,{kind:'order',id:order.productionOrderId})).toMatchObject({at:approvedAt});
+      expect((await f.db.query('SELECT 1 FROM digital_order_number_claims WHERE source_id=$1',[sourceId])).rowCount).toBe(1);
+    });
   });
 });

@@ -56,6 +56,17 @@ export type ExistingDevelopmentConfirmation=Pick<OrderJourney,'sourceId'|'custom
 
 type SubmissionPhase='preparing'|'publish_check'|'publish'|'confirm_check'|'confirm';
 export const developmentOrderOptionsPath=(sourceId:string|null)=>sourceId?`options?sourceId=${encodeURIComponent(sourceId)}`:'options';
+function matchesDevelopmentDraftSave(receipt:DevelopmentSheet,submitted:DevelopmentDocument){
+  if(sameDevelopmentDocument(receipt.document,submitted))return true;
+  const saved=receipt.document,draft=submitted.customerOrderDraft,order=saved?.customerOrderDraft?.order;
+  if(receipt.draftBrandNormalized!==true||receipt.firstPublishNumbering!==true||receipt.status!=='draft'||
+    receipt.numberedIdentity?.orderNumber!==null||!draft?.order.customerCode||order?.customerCode!==draft.order.customerCode)return false;
+  // The original command may normalize only these two fields under its master lock.
+  return sameDevelopmentDocument(saved,{
+    ...submitted,customerOrderDraft:{...draft,order:{...draft.order,primaryMerchandiserId:order.primaryMerchandiserId}},
+    ...(submitted.workbenchSheet&&saved?.workbenchSheet?{workbenchSheet:{...submitted.workbenchSheet,brand:saved.workbenchSheet.brand}}:{}),
+  });
+}
 const newLine = (): DevelopmentOrderDraft["lines"][number] => ({formalPoNo:null, customerWarehouseArrivalDate:null, poNumber: null, formalStyleNo: null, temporaryStyleNo: null, color: "", colorForeign: null, deliveryDate: null, sizes: [{size: "", quantity: ""}]});
 export function initialDevelopmentOrder(customers: DigitalCustomer[], source?: ExistingDevelopmentConfirmation): DevelopmentOrderDraft {
   return {customerCode: source?.customer ?? "", designStyleNo: source?.designStyleNo ?? "", temporaryStyleNo: source?.temporaryStyleNo ?? null,
@@ -345,7 +356,8 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
         const missingDates=formalPoDateIssues(form.lines);
         if(missingDates.length){
           const matters=missingDates.map(({index,message})=>({type:'missing' as const,message,field:{id:`development-po-date-${index+1}`,label:`PO ${index+1} ${customerPoDateLabel}`}}));
-          showBusinessError(action,matters);setErrorField(matters[0]!.field.id);return false;
+          if(guided)showBusinessError(action,matters);else setError(missingDates.map(issue=>issue.message).join('；'));
+          setErrorField(matters[0]!.field.id);return false;
         }
       }
       const sourceInput = numberedCreation?null:DigitalSourceCreateSchema.parse({developmentType,designStyleNo:form.designStyleNo,temporaryStyleNo:form.temporaryStyleNo,customerCode:form.customerCode||null});
@@ -429,11 +441,12 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
         id = next.sourceId; setCreatedSource(id); setFixedCustomer(form.customerCode||null);
       }
       let persistedDocument=document,confirmedNumber=existingDraft?.numberedIdentity?.orderNumber??null;
+      let savedFormalMerchandiser=orderCandidate?.primaryMerchandiserId;
       const formalOrderInput=()=>{
         if(!orderCandidate)return null;
         if(!numberedCreation)return orderCandidate;
         if(!confirmedNumber)throw new Error('订单ID尚未生成，请补准发号资料；原草稿仍保留');
-        return DigitalOrderCreateSchema.parse({...orderCandidate,designStyleNo:confirmedNumber});
+        return DigitalOrderCreateSchema.parse({...orderCandidate,designStyleNo:confirmedNumber,primaryMerchandiserId:savedFormalMerchandiser});
       };
       let orderInput=source?formalOrderInput():null;
       if (!source) {
@@ -484,13 +497,15 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
             const body={expectedVersion:sheet.version,document:persistedDocument},payload=JSON.stringify(body);
             if(draftSaveKey.current?.payload!==payload)draftSaveKey.current={payload,key:createClientRequestId()};
             sheet=await requestCreation<DevelopmentSheet>(base,"PUT",body,draftSaveKey.current.key,id!,sheet.version,value=>{
-              if(value.sourceId!==id||value.version!==body.expectedVersion+1||!sameDevelopmentDocument(value.document,persistedDocument))throw Error('DEVELOPMENT_SAVE_RESPONSE_MISMATCH');return {sourceId:id!,version:value.version};
+              if(value.sourceId!==id||value.version!==body.expectedVersion+1||!matchesDevelopmentDraftSave(value,persistedDocument))throw Error('DEVELOPMENT_SAVE_RESPONSE_MISMATCH');return {sourceId:id!,version:value.version};
             });
           }
           loadedVersion.current=sheet.version;
           if(sheet.document){
             persistedDocument=sheet.document;
             const savedOrder=sheet.document.customerOrderDraft?.order??form;
+            if(sheet.firstPublishNumbering&&confirmedNumber===null&&savedOrder.customerCode===orderCandidate?.customerCode)
+              savedFormalMerchandiser=savedOrder.primaryMerchandiserId;
             const savedQuantity=sheet.document.quantity===null?"":String(sheet.document.quantity);
             setDocument(sheet.document);setSizeQuantityInputs(developmentSizeQuantityInputs(sheet.document));setForm(savedOrder);setQuantityInput(savedQuantity);
             const snapshot=draftSnapshot(picturesRef.current,sheet.document,savedOrder,savedQuantity);

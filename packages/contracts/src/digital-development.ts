@@ -356,6 +356,8 @@ export type DevelopmentSheet = DevelopmentPrintDetails & {
   canConfirmPublishedPreorder?:true;
   numberedIdentity?:{orderNumber:string|null};
   firstPublishNumbering?:true;
+  /** Only on the original save receipt when the locked brand master supplied newer values. */
+  draftBrandNormalized?:true;
   orderTimeEnabled?:boolean;
   timelineSchemaVersion?:2;
   independentRevisions?:boolean;

@@ -483,10 +483,18 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await formalForm.getByRole('textbox',{name:'PO 1 颜色',exact:true}).fill('黑');
     await formalForm.getByRole('textbox',{name:'尺码列 1',exact:true}).fill('M');
     await formalForm.getByRole('textbox',{name:'PO 1 订购数量 1',exact:true}).fill('2');
-    await formalForm.locator('#development-po-date-1').fill('2027-04-30');
     await formalForm.getByRole('combobox',{name:'大货工艺是否确定',exact:true}).selectOption('known');
     await formalForm.getByRole('combobox',{name:'大货是否预缩',exact:true}).selectOption('no');
     await formalForm.getByLabel('辅料是否需要对色',{exact:true}).selectOption('no');
+    const originalPoDate=formalForm.locator('#development-po-date-1');
+    await originalPoDate.fill('');
+    await formalForm.getByRole('button',{name:'确认下单',exact:true}).click();
+    const dateMissing=formalForm.getByRole('alert').filter({hasText:/PO 1.*请填写有效的客户要求交货日期/});
+    await dateMissing.waitFor();
+    expect(h.requests.some(request=>request.session===tab.session&&request.method==='POST'&&request.path.endsWith(`/sources/${sourceId}/confirm`))).toBe(false);
+    await dateMissing.getByRole('button',{name:/定位需核实字段/}).click();
+    await expect.poll(()=>originalPoDate.evaluate(node=>node===document.activeElement)).toBe(true);
+    await originalPoDate.fill('2027-04-30');
     const confirmation=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith(`/sources/${sourceId}/confirm`));
     await formalForm.getByRole('button',{name:'确认下单',exact:true}).click();
     const formal=await confirmation;expect(formal.status(),await formal.text()).toBe(200);
@@ -730,14 +738,20 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect(modelA).toMatchObject({sourceId,document:{workbenchSheet:{brand:'TEST 原正式品牌 A'},files:[{kind:'款图',attachmentId:expect.stringMatching(/^[a-f0-9-]{36}$/)}],customerOrderDraft:{order:{customerCode:'FORMALBRANDA',designStyleNo:'',primaryMerchandiserId:previousMerchandiser.actorId}}}});
     await page.locator('#development-create-customer').getByRole('button',{name:/^品牌/}).click();
     await page.getByRole('listbox',{name:'品牌',exact:true}).getByRole('option',{name:/^PD ·/}).click();
+    // Change only the isolated TEST customer master after the original page
+    // selected its now-stale default. The actual designer saves via the app.
+    const normalMerchandiser=h.f.people.merchandiser!.actorId;
+    const setPdDefault=(id:string)=>h.db.query("UPDATE digital_production_customers SET default_merchandiser_id=$1,default_merchandiser_version=default_merchandiser_version+1 WHERE code='PD'",[id]);
+    await setPdDefault(previousMerchandiser.actorId);
     const nextSave=page.waitForResponse(sourceWrite);
     await page.getByRole('button',{name:'保存开发资料草稿',exact:true}).click();
     const savedB=await nextSave,modelB=await savedB.json();
     expect(savedB.status(),JSON.stringify(modelB)).toBe(200);
+    expect(savedB.request().postDataJSON().document.customerOrderDraft.order.primaryMerchandiserId).toBe(normalMerchandiser);
     expect(modelB).toMatchObject({sourceId,version:modelA.version+1,document:{
      files:modelA.document.files,materials:modelA.document.materials,measurements:modelA.document.measurements,
      workbenchSheet:{sewingRows:modelA.document.workbenchSheet.sewingRows},
-     customerOrderDraft:{order:{customerCode:'PD',designStyleNo:'',primaryMerchandiserId:h.f.people.merchandiser!.actorId,lines:modelA.document.customerOrderDraft.order.lines}},
+     customerOrderDraft:{order:{customerCode:'PD',designStyleNo:'',primaryMerchandiserId:previousMerchandiser.actorId,lines:modelA.document.customerOrderDraft.order.lines}},
     }});
     expect((await h.db.query('SELECT 1 FROM digital_order_number_claims WHERE source_id=$1',[sourceId])).rowCount).toBe(0);
     await page.getByText(/^开发资料与订购草稿已保存/).waitFor();
@@ -747,17 +761,23 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect(await brand.innerText()).toContain('PD');
     expect(await po2.inputValue()).toBe('2027-05-02');
     await page.screenshot({path:join(evidence,'formal-brand-b-reopened.png'),fullPage:true});
+    await setPdDefault(normalMerchandiser);
+    await po2.fill('2027-05-03');
+    const savedBeforePublish=page.waitForResponse(sourceWrite);
     const publish=page.waitForResponse(r=>r.request().method()==='POST'&&/\/sources\/[a-f0-9-]+\/development\/publish$/.test(new URL(r.url()).pathname));
     const confirm=page.waitForResponse(r=>r.request().method()==='POST'&&/\/sources\/[a-f0-9-]+\/confirm$/.test(new URL(r.url()).pathname));
     await page.getByRole('button',{name:'提交并确认订单',exact:true}).click();
+    const outgoing=await savedBeforePublish;
+    expect(outgoing.request().postDataJSON().document.customerOrderDraft.order.primaryMerchandiserId).toBe(previousMerchandiser.actorId);
+    expect(await outgoing.json()).toMatchObject({version:modelB.version+1,document:{customerOrderDraft:{order:{primaryMerchandiserId:normalMerchandiser}}}});
     const publication=await publish;expect(publication.status(),await publication.text()).toBe(200);
     const {designStyleNo:orderNumber}=await publication.json();
     expect(orderNumber).toMatch(/^PDMLH\d{4}P02-\d+$/);
     const response=await confirm;
     expect(response.url()).toContain(`/sources/${sourceId}/confirm`);
-    expect(response.request().postDataJSON()).toMatchObject({designStyleNo:orderNumber,lines:[
+    expect(response.request().postDataJSON()).toMatchObject({designStyleNo:orderNumber,primaryMerchandiserId:normalMerchandiser,lines:[
      {formalPoNo:'TEST-G2-FORMAL-PO',customerWarehouseArrivalDate:'2027-04-30'},
-     {formalPoNo:'TEST-G2-FORMAL-PO-2',customerWarehouseArrivalDate:'2027-05-02'},
+     {formalPoNo:'TEST-G2-FORMAL-PO-2',customerWarehouseArrivalDate:'2027-05-03'},
     ]});
     expect(response.status(),await response.text()).toBe(200);
     const {productionOrderId}=await response.json();
@@ -792,6 +812,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
       const issued=await response;expect(issued.status(),await issued.text()).toBe(200);
     }finally{await paper.context.close();}
     const owner=(await identity.read(actor,productionOrderId)).primaryMerchandiserId!;
+    expect(owner).toBe(normalMerchandiser);
     const instruction=await h.open(owner,1165,{},`/ui/digital-production?instruction=${productionOrderId}`);
     try{
       await instruction.page.getByRole('button',{name:/^车缝辅料/}).first().click();
