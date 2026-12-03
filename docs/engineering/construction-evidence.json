@@ -1,134 +1,117 @@
 {
   "version": 1,
-  "base": "609ba6f19304f3a89160253e12206ac0a8577b00",
-  "sourceFingerprint": "6d61776f7358d88ae699c65832b9e6e8c5c0602a6c4a9e90bdfbbe4c0449f966",
+  "base": "cd6e9028a8d560ad68d1e552d020697335c1e634",
+  "sourceFingerprint": "ac3f783a7febb1205d93147dab80fb5db4a210c0ef163e171d568f9c85cc1a2f",
   "risk": "full",
   "rules": [
     {
-      "rule": "根文件只保留日用入口，专题逐条保留原有效条款和相应语义。",
-      "source": "Eric 授权的两张 PR 审核稿第 1 版之 PR1 段，Library libfile_fde3_f-33772a7f5b748191a270a5d409f354f5_c8d3bf5d609c8191bce6411a30e94d44；不含 PR2。",
+      "rule": "按原生风险和回归计划确定完整文件清单，只改变执行者和单次检查归属。",
+      "source": "Eric 已授权治理审核稿第 1 版 PR2，Library libfile_fde3_f-33772a7f5b748191a270a5d409f354f5_c8d3bf5d609c8191bce6411a30e94d44；后续明确只走正常 Quick。",
       "writes": [
-        "AGENTS.md",
-        ".github/pull_request_template.md",
-        "docs/governance/chatgpt-codex-construction-workflow-v1.0.md",
-        "docs/governance/construction-evidence-v1.md",
-        "docs/governance/final-closeout-v1.md",
-        "docs/governance/github-actions-usage-policy-v1.0.md",
-        "docs/governance/review-first-final-head-20261027.md",
-        "docs/governance/runtime-compatibility-and-safety.md",
-        "docs/engineering/m01-browser-canonical-checklist.md",
-        "scripts/ci/governance-policy.test.mjs"
-      ],
-      "reads": [
-        "docs/architecture/business-module-boundaries.md",
-        "docs/requirements/platform-permission-golden-source-v1.0.md",
-        "docs/operations/acceptance-lab-runbook-v1.0.md",
-        "docs/engineering/ci-sla-journey-selection-20261117.md"
-      ],
-      "oldTests": [
-        "scripts/ci/governance-policy.test.mjs"
-      ],
-      "initialization": "实际远端 release 旧根规则逐行范围 3–143；逐项保留触发、动作、禁止和例外；链接实际路径、标题及治理消费者。",
-      "dateAndPermission": "不恢复历史暂停或豁免，不开部署、真实数据或权限操作。人工合并路径仍受平台保护。",
-      "expectation": "根入口可达，六个领域链接不缺；迁移后真正的断言读取新真源而不是删除。",
-      "checks": [
-        "focused",
-        "preflight"
-      ]
-    },
-    {
-      "rule": "高风险候选对现有施工索引、真实 Git 树差异和原批准记录进行结构化核对。",
-      "source": "Eric 授权的两张 PR 审核稿第 1 版之 PR1 段，Library libfile_fde3_f-33772a7f5b748191a270a5d409f354f5_c8d3bf5d609c8191bce6411a30e94d44；不含 PR2。",
-      "writes": [
-        "scripts/ci/pr-gate-controller.mjs#frozenChanges",
-        "scripts/ci/final-closeout.mjs#verifyAuthorization",
-        "scripts/ci/construction-evidence.mjs#validateAuthorizationScope",
-        "scripts/ci/construction-evidence.test.mjs",
-        "scripts/ci/final-closeout.test.mjs",
-        "scripts/ci/pr-gate-controller.test.mjs"
-      ],
-      "reads": [
-        "scripts/ci/full-gate-risk-map.mjs#classifyFullGatePaths",
-        "scripts/ci/affected-entry-preflight.mjs#affectedEntryPlan",
-        "scripts/ci/final-closeout.fixture.mjs",
-        "scripts/ci/pr-gate-protocol.mjs#assertRunBinding"
-      ],
-      "oldTests": [
-        "scripts/ci/construction-evidence.test.mjs",
-        "scripts/ci/final-closeout.test.mjs",
-        "scripts/ci/pr-gate-controller.test.mjs"
-      ],
-      "initialization": "使用控制器原 request-final preview/apply 和 verify-merge；API 与迁移和库存写入都仅测试 fixture，真实产品零差异。",
-      "dateAndPermission": "不替代原授权或认定聊天身份，不新建审批表或权限。按真实 Head/base 与原评论出处或人核聊天绑定，复核撤回和原范围。",
-      "expectation": "普通 Quick/治理 Full 不新增授权字段；批准的高风险允许，未批准迁移或库存、正文自填与旧 Head 不能启动，绿 CI 也不能代替；旧引用查询仍可读。",
-      "checks": [
-        "focused",
-        "preflight"
-      ]
-    },
-    {
-      "rule": "已有原入口、首次 Light、独立 Review 以及冻结后唯一单路 Full 的路径保持。",
-      "source": "Eric 授权的两张 PR 审核稿第 1 版之 PR1 段，Library libfile_fde3_f-33772a7f5b748191a270a5d409f354f5_c8d3bf5d609c8191bce6411a30e94d44；不含 PR2。",
-      "writes": [
-        "scripts/ci/pr-gate-controller.mjs#reviewStep",
-        "scripts/ci/pr-gate-controller.mjs#requestFinal",
-        "scripts/ci/pr-gate-controller.mjs#verifyMerge",
-        "scripts/ci/pr-gate-controller.test.mjs"
+        ".github/workflows/full-gate.yml",
+        "scripts/ci/postgres-shard-plan.mjs#splitPostgres",
+        "scripts/ci/postgres-shard-timings.json",
+        "scripts/ci/full-gate-risk-map.mjs#SHARED_GATE_INPUTS",
+        "tests/unit/full-gate-risk-map.test.ts",
+        "scripts/ci/verify-actions-policy.mjs",
+        "scripts/ci/gate-maintenance.test.mjs"
       ],
       "reads": [
         ".github/workflows/ci.yml#affected_entries",
-        "scripts/ci/hosted-review-preflight.mjs#readHostedReview",
-        "scripts/ci/affected-entry-map.json",
-        "scripts/test-preflight.mjs",
-        "scripts/test-suite-plan.mjs#fullGatePostgresPlan"
+        "scripts/test-suite-plan.mjs#fullGatePostgresPlan",
+        "scripts/test-execution-config.mjs",
+        "vitest.postgres-immediate.config.ts"
       ],
       "oldTests": [
-        "scripts/ci/pr-gate-controller.test.mjs",
-        "scripts/ci/final-closeout.test.mjs"
+        "scripts/ci/verify-actions-policy.test.mjs",
+        "tests/unit/full-gate-risk-map.test.ts"
       ],
-      "initialization": "按实际差异风险分 FULL；本次仅治理入口，没有命中业务受影响原入口，原生业务不适用另记。保持原 workflow、one PG lane、选测与真实生命周期。",
-      "dateAndPermission": "原两轮上限、未决 Review 拦截、真实受影响用例缺失不请求、禁止新 nonce，点点进 Full 前另核本批授权。",
-      "expectation": "原有公开控制器测试和真实治理预检通过。修复第二轮无需第三轮；已存在的引用不因增加本地核证要求而重触。",
+      "newTests": [
+        "scripts/ci/postgres-shard-plan.test.mjs"
+      ],
+      "initialization": "原 diff 风险选测保留，历史耗时仅分配负载，配置和 mapped、chain、Root 成员去重，单次检查按原旗标分配。",
+      "dateAndPermission": "业务规则、时间、权限与部署不变。现有正常 Quick 不能替代 Full；不改风险映射放行，不启用托管 Full。",
+      "expectation": "四片分配确定性、旧受影响选择保持、无库和预定空片无执行，单次检查不重复。",
       "checks": [
-        "focused",
-        "preflight"
+        "protocol",
+        "risk"
+      ]
+    },
+    {
+      "rule": "四片在同一运行及 attempt 内以实际 job、用例、角色与安全清理证明覆盖。",
+      "source": "Eric 已授权治理审核稿第 1 版 PR2，Library libfile_fde3_f-33772a7f5b748191a270a5d409f354f5_c8d3bf5d609c8191bce6411a30e94d44；后续明确只走正常 Quick。",
+      "writes": [
+        "scripts/ci/full-gate-lanes.mjs#verifyShardRecords",
+        "scripts/ci/full-gate-lanes.test.mjs",
+        "scripts/ci/postgres-shard-plan.mjs#provePostgresShards",
+        "scripts/ci/postgres-shard-plan.test.mjs",
+        "scripts/run-business-chain-gate.mjs",
+        "scripts/ci/prepare-settings-browser.mjs",
+        "scripts/ci/test-execution-contract.test.mjs",
+        "docs/governance/github-actions-usage-policy-v1.0.md"
+      ],
+      "reads": [
+        "scripts/ci/ci-gate-runtime.mjs#scopeRequired",
+        "scripts/test-resource-lifecycle.mjs",
+        "scripts/owned-command.mjs",
+        "scripts/test-database-safety.mjs",
+        "scripts/seed-base-migrations.sh"
+      ],
+      "oldTests": [
+        "scripts/ci/full-gate-lanes.test.mjs",
+        "scripts/ci/test-execution-contract.test.mjs"
+      ],
+      "newTests": [
+        "scripts/ci/postgres-shard-plan.test.mjs"
+      ],
+      "initialization": "先独立收集 Vitest 原生名称，按原入口做浏览器和合成隔离 PostgreSQL 的定点反例，再核 schema、worker 和容器证据。",
+      "dateAndPermission": "测试资源沿用可核的低权限逻辑身份；不碰真实数据或 Acceptance 库。镜像周版只记，工具链漂移拒绝。GitHub 托管四片与整套耗时未验。",
+      "expectation": "正常同 run/attempt 四片可合成原结果，错 attempt、缺片或用例、重复、失败、新增跳过、错误工具链、未安全清理和错逻辑库一律阻断。",
+      "checks": [
+        "protocol"
       ]
     }
   ],
   "checks": [
     {
-      "id": "focused",
+      "id": "protocol",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "command": "node --test --test-reporter=tap scripts/ci/governance-policy.test.mjs scripts/ci/construction-evidence.test.mjs scripts/ci/final-closeout.test.mjs scripts/ci/pr-gate-controller.test.mjs",
-      "passed": 86,
+      "command": "node --test scripts/ci/*.test.mjs",
+      "passed": 358,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "0fd290207b5a0e270870399b7d1ef0c0b86910fa",
-      "sourceFingerprint": "6d61776f7358d88ae699c65832b9e6e8c5c0602a6c4a9e90bdfbbe4c0449f966",
-      "context": "Node 22.22.2/npm 10.9.9；实际暂存候选的原治理脚本、真实 Git 临时 fixture 与不联网的 controller API 样本；未执行现场操作或正式门禁。",
-      "startedAt": "2026-12-03T15:58:04Z",
-      "endedAt": "2026-12-03T15:58:06Z",
-      "log": "/workspace/scratch/dx-gov-pr1/focused-final.log",
-      "logSha256": "c0142e31f338ac4eff35dfbbc25d5ce4eb073a83a4c640ef3db6b8897f61bce0"
+      "testedHead": "cd6e9028a8d560ad68d1e552d020697335c1e634",
+      "sourceFingerprint": "ac3f783a7febb1205d93147dab80fb5db4a210c0ef163e171d568f9c85cc1a2f",
+      "context": "锁定 Node 22.22.2、npm 10.9.9；现行调度和聚合的协议回归，以及实际原守卫、构建产物与 Git 封装测试。",
+      "cwd": "/workspace/dx-gov-pr2",
+      "log": "/workspace/scratch/dx-gov-pr2/protocol.log",
+      "logSha256": "c0f1b3247b67c24b0417e0b04f7312ed4fbdaca61e588922491a14c6b3ce42de",
+      "startedAt": "2026-12-03T16:30:45Z",
+      "endedAt": "2026-12-03T16:30:49Z"
     },
     {
-      "id": "preflight",
+      "id": "risk",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "command": "node scripts/test-preflight.mjs",
-      "passed": 322,
+      "command": "node node_modules/vitest/vitest.mjs run tests/unit/full-gate-risk-map.test.ts --reporter=default --reporter=json",
+      "passed": 143,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "0fd290207b5a0e270870399b7d1ef0c0b86910fa",
-      "sourceFingerprint": "6d61776f7358d88ae699c65832b9e6e8c5c0602a6c4a9e90bdfbbe4c0449f966",
-      "context": "Node 22.22.2/npm 10.9.9；实际暂存候选的原治理脚本、真实 Git 临时 fixture 与不联网的 controller API 样本；未执行现场操作或正式门禁。",
-      "startedAt": "2026-12-03T15:58:04Z",
-      "endedAt": "2026-12-03T15:58:09Z",
-      "log": "/workspace/scratch/dx-gov-pr1/preflight-final.log",
-      "logSha256": "d38b2f7a4b451d5ed55db38c93b92483757df79a12107b5b09d5650afe76522f"
+      "testedHead": "cd6e9028a8d560ad68d1e552d020697335c1e634",
+      "sourceFingerprint": "ac3f783a7febb1205d93147dab80fb5db4a210c0ef163e171d568f9c85cc1a2f",
+      "context": "锁定 Node 22.22.2、Vitest 4.1.10；实际原风险映射和范围保持，无云端 Full。",
+      "cwd": "/workspace/dx-gov-pr2",
+      "log": "/workspace/scratch/dx-gov-pr2/risk.log",
+      "logSha256": "734f940ddc02d26c6b8db3171eb84f49da45faf8d79d53fc4970c053d93cb98f",
+      "startedAt": "2026-12-03T16:31:06Z",
+      "endedAt": "2026-12-03T16:31:06Z"
     }
-  ]
+  ],
+  "observation": {
+    "localPostgres": "隔离 Base→Head 迁移检查通过。分片原入口中 pg-2、pg-3 各 28、17 项通过并逐例核对。工艺浏览器在分片与原不分片入口各 9 通过、1 失败；同一原 App 流程等待性别下拉框超时。原报告保留，资源安全清理。未改断言。",
+    "hosted": "未实际运行四片托管 Full、不提供整套时长与同等覆盖承诺。"
+  }
 }

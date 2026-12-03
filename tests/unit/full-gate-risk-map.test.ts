@@ -205,7 +205,7 @@ it("requires Full and the real DB chain without operational drills for shared la
   expect(result.highRisk).toBe(true);
   expect(result.dbRequired).toBe(true);
   expect(result.deploymentSensitive).toBe(true);
-  expect(result).toEqual(classifyFullGatePaths(["scripts/ci/ci-gate-runtime.mjs"]));
+  for(const path of ["scripts/ci/ci-gate-runtime.mjs","scripts/ci/postgres-shard-plan.mjs","scripts/ci/postgres-shard-timings.json"])expect(classifyFullGatePaths([path])).toEqual(result);
   expect(result.maintenanceSensitive).toBe(false);
   expect(result.activationSensitive).toBe(false);
   expect(result.transferSensitive).toBe(false);

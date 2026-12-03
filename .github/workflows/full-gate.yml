@@ -34,7 +34,6 @@ jobs:
     timeout-minutes: 30
     outputs:
       bundle_hash: ${{ steps.bundle.outputs.bundle_hash }}
-      record: ${{ steps.lane.outputs.record }}
     env:
       BASE_SHA: ${{ inputs.base_sha }}
       NODE_ENV: test
@@ -185,6 +184,12 @@ jobs:
 
       - name: Freeze shared build and exact plans
         id: bundle
+        env:
+          DATABASE_URL: ''
+          TEST_DATABASE_URL: postgresql://dx_rework_test:dx_rework_ci@127.0.0.1:5432/dx_rework_ci
+          ACCEPTANCE_CLOCK_TEST_DATABASE_URL: postgresql://dx_rework_test:dx_rework_ci@127.0.0.1:5432/dx_rework_acceptance_clock_test
+          DX_REWORK_TEST_SUITE_KIND: postgres
+          M01_SETTINGS_NATIVE_EVIDENCE: ${{ runner.temp }}/m01-settings-native
         run: node scripts/ci/full-gate-lanes.mjs bundle
 
       - name: Upload immutable shared inputs
@@ -218,7 +223,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     outputs:
-      record: ${{ steps.lane.outputs.record }}
     env:
       BASE_SHA: ${{ inputs.base_sha }}
       NODE_ENV: test
@@ -280,18 +284,22 @@ jobs:
           retention-days: 7
 
   postgres:
-    name: Full Gate postgres
+    name: Full Gate postgres (${{ matrix.shard }})
     needs: prepare
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        shard: [pg-1, pg-2, pg-3, pg-4]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    outputs:
-      record: ${{ steps.lane.outputs.record }}
     env:
       BASE_SHA: ${{ inputs.base_sha }}
       NODE_ENV: test
       GIT_SHA: ${{ inputs.head_sha }}
       SERVICE_NAME: dx-rework-api
-      FULL_GATE_LANE: postgres
+      FULL_GATE_PG_SHARD: ${{ matrix.shard }}
+      DX_REWORK_TEST_EXECUTION_ID: ${{ github.run_id }}/${{ github.run_attempt }}/${{ matrix.shard }}
       FULL_GATE_BUNDLE_HASH: ${{ needs.prepare.outputs.bundle_hash }}
     steps:
       - name: Checkout isolated lane
@@ -315,9 +323,13 @@ jobs:
           path: ${{ runner.temp }}
       - name: Verify and restore shared inputs
         run: node scripts/ci/full-gate-lanes.mjs restore
+      - name: Resolve actual same-attempt PostgreSQL job ID
+        env:
+          PG_ACTIONS_READ_TOKEN: ${{ github.token }}
+        run: node scripts/ci/full-gate-lanes.mjs pg-job
       - name: Start isolated PostgreSQL only for DB-sensitive changes
         id: db_start
-        if: env.DB_REQUIRED == 'true'
+        if: env.DB_REQUIRED == 'true' && env.PG_SHARD_REQUIRED == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -325,7 +337,7 @@ jobs:
             -e POSTGRES_USER=postgres \
             -e POSTGRES_PASSWORD=postgres_ci \
             -e POSTGRES_DB=postgres \
-            -p 5432:5432 postgres:16-alpine
+            -p 127.0.0.1:5432:5432 "$PG_FROZEN_IMAGE"
           ready_streak=0
           for _ in $(seq 1 60); do
             if docker exec dx-rework-full-gate-postgres pg_isready -U postgres -d postgres >/dev/null 2>&1; then
@@ -355,9 +367,13 @@ jobs:
           { echo "DATABASE_URL=$test_url"; echo "TEST_DATABASE_URL=$test_url"; } >> "$GITHUB_ENV"
           echo 'ACCEPTANCE_CLOCK_TEST_DATABASE_URL=postgresql://dx_rework_test:dx_rework_ci@127.0.0.1:5432/dx_rework_acceptance_clock_test' >> "$GITHUB_ENV"
 
+      - name: Verify actual PostgreSQL image, version and isolated role
+        if: env.DB_REQUIRED == 'true' && env.PG_SHARD_REQUIRED == 'true'
+        run: node scripts/ci/full-gate-lanes.mjs pg-platform
+
       - name: Seed database with base-revision migration history
         id: db_seed
-        if: env.DB_REQUIRED == 'true'
+        if: env.DB_REQUIRED == 'true' && env.PG_SHARD_REQUIRED == 'true'
         shell: bash
         env:
           BASE_SHA: ${{ inputs.base_sha }}
@@ -365,55 +381,38 @@ jobs:
 
       - name: Apply and validate exact Head migration history against PostgreSQL
         id: db_migrate
-        if: env.DB_REQUIRED == 'true'
+        if: env.DB_REQUIRED == 'true' && env.PG_SHARD_REQUIRED == 'true'
         run: npm run db:migrate:check
 
       - name: Validate database resource lifecycle before expensive suites
         id: resource_smoke
-        if: env.DB_REQUIRED == 'true'
+        if: env.DB_REQUIRED == 'true' && env.PG_SHARD_REQUIRED == 'true'
         run: node scripts/test-preflight.mjs --database
 
       - name: Prepare native settings browser for exact plan
         id: settings_browser
-        if: env.DB_REQUIRED == 'true'
+        if: env.DB_REQUIRED == 'true' && env.PG_SHARD_REQUIRED == 'true'
         run: node scripts/ci/prepare-settings-browser.mjs
 
       - name: Run mapped PostgreSQL sensitive-domain regressions
         id: db_tests
-        if: env.DB_REQUIRED == 'true'
+        if: env.DB_REQUIRED == 'true' && env.PG_SHARD_REQUIRED == 'true'
         env:
           BASE_SHA: ${{ inputs.base_sha }}
           DX_REWORK_POSTGRES_RECEIPT: ${{ runner.temp }}/postgres-execution.json
+          DX_REWORK_POSTGRES_RAW_REPORTS: ${{ runner.temp }}/pg-shard-reports
           M01_SETTINGS_NATIVE_EVIDENCE: ${{ runner.temp }}/m01-settings-native
         run: node scripts/run-business-chain-gate.mjs --full-gate
         # Mapped PostgreSQL suite executed no passing tests is a hard error in the shared runner.
 
       - name: Run PostgreSQL 13 Journey read compatibility
         id: journey
-        if: env.JOURNEY_PG13_COMPAT == 'true'
+        if: env.PG_SINGLE_OWNER == 'true' && env.JOURNEY_PG13_COMPAT == 'true'
         run: node scripts/ci/journey-pg13-regression.mjs
-
-      - name: Run PostgreSQL Root audit control-boundary regressions for migration changes
-        id: root_audit
-        if: env.MIGRATION_SENSITIVE == 'true'
-        env:
-          BASE_SHA: ${{ inputs.base_sha }}
-          DX_REWORK_POSTGRES_RECEIPT: ${{ runner.temp }}/postgres-execution.json
-          M01_SETTINGS_NATIVE_EVIDENCE: ${{ runner.temp }}/m01-settings-native
-        run: node scripts/run-business-chain-gate.mjs --full-gate --verify-receipt
-
-      - name: Run PostgreSQL business chain for business, migration or deployment-sensitive changes
-        id: business_chain
-        if: env.BUSINESS_CHAIN_SENSITIVE == 'true' || env.MIGRATION_SENSITIVE == 'true' || env.DEPLOYMENT_SENSITIVE == 'true'
-        env:
-          BASE_SHA: ${{ inputs.base_sha }}
-          DX_REWORK_POSTGRES_RECEIPT: ${{ runner.temp }}/postgres-execution.json
-          M01_SETTINGS_NATIVE_EVIDENCE: ${{ runner.temp }}/m01-settings-native
-        run: node scripts/run-business-chain-gate.mjs --full-gate --verify-receipt
 
       - name: PostgreSQL backup and isolated restore drill
         id: backup
-        if: env.MAINTENANCE_SENSITIVE == 'true'
+        if: env.PG_SINGLE_OWNER == 'true' && env.MAINTENANCE_SENSITIVE == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -454,7 +453,7 @@ jobs:
 
       - name: Acceptance low-privilege migration and backup recovery
         id: acceptance_recovery
-        if: env.MAINTENANCE_SENSITIVE == 'true'
+        if: env.PG_SINGLE_OWNER == 'true' && env.MAINTENANCE_SENSITIVE == 'true'
         run: |
           node scripts/ci/acceptance-maintenance-drill.mjs 13
           node scripts/ci/acceptance-maintenance-drill.mjs 15
@@ -462,14 +461,14 @@ jobs:
 
       - name: Main and existing release histories through low-privilege Acceptance maintenance
         id: release_history
-        if: inputs.base_ref == 'release/digital-production-v1' && env.MAINTENANCE_SENSITIVE == 'true'
+        if: inputs.base_ref == 'release/digital-production-v1' && env.PG_SINGLE_OWNER == 'true' && env.MAINTENANCE_SENSITIVE == 'true'
         run: |
           node scripts/ci/main-release-history-drill.mjs 13 "$RUNNER_TEMP/main-release-compat.json"
           node scripts/ci/main-release-history-drill.mjs 16 "$RUNNER_TEMP/main-release-compat.json"
 
       - name: PR-17 exact-head acceptance and lifecycle
         id: release_acceptance
-        if: env.ACTIVATION_SENSITIVE == 'true'
+        if: env.PG_SINGLE_OWNER == 'true' && env.ACTIVATION_SENSITIVE == 'true'
         shell: bash
         run: |
           TARGET_SHA="$(git rev-parse HEAD)" npm run pr17:acceptance
@@ -483,7 +482,7 @@ jobs:
 
       - name: PR-17 package, runtime and relocation-safe transfer
         id: package
-        if: env.TRANSFER_SENSITIVE == 'true'
+        if: env.PG_SINGLE_OWNER == 'true' && env.TRANSFER_SENSITIVE == 'true'
         shell: bash
         env:
           DX_REWORK_BUILD_ROOT: ${{ runner.temp }}/pr17-build
@@ -498,29 +497,35 @@ jobs:
 
       - name: Stop isolated PostgreSQL
         id: db_stop
-        if: always() && env.DB_REQUIRED == 'true'
-        run: docker rm -f dx-rework-full-gate-postgres >/dev/null 2>&1 || true
+        if: always() && env.DB_REQUIRED == 'true' && env.PG_SHARD_REQUIRED == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          filter='name=^/dx-rework-full-gate-postgres$'
+          container="$(docker ps -aq --filter "$filter")"
+          if [[ -n "$container" ]]; then docker rm -f "$container"; fi
+          remaining="$(docker ps -aq --filter "$filter")"
+          test -z "$remaining"
 
-
-      - name: Record lane outcomes
+      - name: Record shard outcomes
         id: lane
         if: always()
         env:
           LANE_STEPS: ${{ toJSON(steps) }}
           LANE_STATUS: ${{ job.status }}
-        run: node scripts/ci/full-gate-lanes.mjs record
+        run: node scripts/ci/full-gate-lanes.mjs pg-record
       - name: Retain lane record and original evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: full-record-${{ env.FULL_GATE_LANE }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: full-record-postgres-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
-            ${{ runner.temp }}/non-db-results.json
             ${{ runner.temp }}/postgres-execution.json
             ${{ runner.temp }}/m01-settings-native/
-            ${{ runner.temp }}/full-lane-record.json
+            ${{ runner.temp }}/full-pg-shard.json
+            ${{ runner.temp }}/full-pg-platform.json
             ${{ runner.temp }}/full-lane-build.json
-            ${{ runner.temp }}/impact-shadow-plan.json
+            ${{ runner.temp }}/pg-shard-reports/
           if-no-files-found: error
           retention-days: 7
 
@@ -555,6 +560,7 @@ jobs:
       - name: Verify complete lane results
         id: aggregate
         env:
+          PG_ACTIONS_READ_TOKEN: ${{ github.token }}
           FULL_GATE_RECORD_DIRECTORY: ${{ runner.temp }}/full-lane-evidence
           FULL_GATE_PREPARE_RESULT: ${{ needs.prepare.result }}
           FULL_GATE_NON_DB_RESULT: ${{ needs.non-db.result }}

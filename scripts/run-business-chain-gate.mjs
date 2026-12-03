@@ -1,10 +1,12 @@
 import {runOwnedCommand,ownedInterruptionGuard} from './owned-command.mjs';
 import {assertFixturePrerequisites} from './test-fixture-prerequisites.mjs';
-import {existsSync,readFileSync,writeFileSync} from 'node:fs';
+import {existsSync,readFileSync,writeFileSync,mkdirSync,copyFileSync} from 'node:fs';
+import {join} from 'node:path';
 import {rm,readFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {STATIC_CHAIN_TESTS,postgresPlan,fullGatePostgresPlan,assertSuiteResults,executionFingerprint,assertExecutionReceipt} from './test-suite-plan.mjs';
+import {selectedPostgres} from './ci/postgres-shard-plan.mjs';
 import {resourceContext,resourceEnvironment,cleanupResources,resourceSmoke} from './test-resource-lifecycle.mjs';
 
 const DEFAULT_ECS_ENV_FILE='/opt/dx-rework/shared/.env';
@@ -19,6 +21,8 @@ const databaseUrl=process.env.TEST_DATABASE_URL?.trim(),hasDatabase=Boolean(data
 const full=process.argv.includes('--full-gate'),verify=process.argv.includes('--verify-receipt');
 const receiptPath=process.env.DX_REWORK_POSTGRES_RECEIPT;
 const declared=full?fullGatePostgresPlan(process.env):null;
+const shard=full?selectedPostgres(process.env,declared):null;
+if(shard&&(!shard.suites.length||verify||!process.env.DX_REWORK_POSTGRES_RAW_REPORTS))throw Error('POSTGRES_ACTIVE_SHARD_EXECUTION_REQUIRED');
 if(declared?.status==='not-applicable'){
  if(receiptPath)writeFileSync(receiptPath,JSON.stringify({status:'not-applicable',reason:'no database-sensitive scope'}));
  console.log('POSTGRES_NOT_APPLICABLE: no PostgreSQL pass signed');process.exit(0);
@@ -127,7 +131,13 @@ async function runVitest(files,config,environment,output){
  interruption.assertActive();
  const metadata=await runOwnedCommand(process.execPath,['scripts/ci/test-runtime-metadata.mjs','--config',config],{stateFile:environment.DX_REWORK_TEST_EXECUTION_STATE,env:{...process.env,...environment,NODE_ENV:'test',DATABASE_URL:'',DX_REWORK_TEST_SUITE_KIND:'postgres'}});
  interruption.assertActive();if(metadata.code!==0)throw Error('TEST_RUNTIME_CONTEXT_REJECTED');
- const {code}=await runOwnedCommand(process.execPath,['node_modules/vitest/vitest.mjs','run','--config',config,'--reporter=default','--reporter=json','--outputFile='+output,...files],{stateFile:environment.DX_REWORK_TEST_EXECUTION_STATE,env:{...process.env,...environment,NODE_ENV:'test',DATABASE_URL:'',DX_REWORK_TEST_SUITE_KIND:'postgres'}});
+ let code;
+ try{
+  ({code}=await runOwnedCommand(process.execPath,['node_modules/vitest/vitest.mjs','run','--config',config,'--reporter=default','--reporter=json','--outputFile='+output,...files],{stateFile:environment.DX_REWORK_TEST_EXECUTION_STATE,env:{...process.env,...environment,NODE_ENV:'test',DATABASE_URL:'',DX_REWORK_TEST_SUITE_KIND:'postgres'}}));
+ }finally{
+  const raw=process.env.DX_REWORK_POSTGRES_RAW_REPORTS;
+  if(shard&&existsSync(output)){mkdirSync(raw,{recursive:true});copyFileSync(output,join(raw,config+'.json'));}
+ }
  interruption.assertActive();
  if(code!==0)throw Error('BUSINESS_CHAIN_GATE_FAILED: vitest exited '+code);
  const report=JSON.parse(readFileSync(output,'utf8'));assertSuiteResults(report,files);return report;
@@ -139,7 +149,7 @@ if(!hasDatabase&&process.argv.includes('--static-already-validated')){
  await runVitest(STATIC_CHAIN_TESTS,'vitest.config.ts',{TEST_DATABASE_URL:'',ACCEPTANCE_CLOCK_TEST_DATABASE_URL:''},'/tmp/dx-static-chain-'+randomUUID()+'.json');
  await verifyOssRuntime();console.log('BUSINESS_CHAIN_STATIC_GATES_PASSED');
 }else{
- const plan=declared?.plan??postgresPlan({mapped,chain});
+ const plan=shard?.suites??declared?.plan??postgresPlan({mapped,chain});
  await assertFixturePrerequisites(databaseUrl,plan);
  const resources=await resourceContext({default:databaseUrl,...(process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL?{'acceptance-clock':process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL}:{})});
  let cleanupPassed=false;
@@ -162,7 +172,7 @@ if(!hasDatabase&&process.argv.includes('--static-already-validated')){
    finally{if(safeToClean){await cleanupResources(resources);cleanupPassed=true;}else console.error('TEST_RESOURCE_WORKERS_NOT_STOPPED: retaining '+resources.dir);}
    const results={success:true,numFailedTests:0,numFailedTestSuites:0,testResults:reports.flatMap(r=>r.testResults)};
    assertSuiteResults(results,plan.map(s=>s.path));
-   if(chain)await verifyOssRuntime();
+   if(chain&&(!shard||shard.owner))await verifyOssRuntime();
    interruption.assertActive();
    if(receiptPath)writeFileSync(receiptPath,JSON.stringify({version:1,status:'passed',cleanup:'passed',context,plan,results,fingerprint:executionFingerprint(context,plan)}));
    console.log('BUSINESS_CHAIN_GATE_PASSED: '+plan.length+' unique PostgreSQL suites');
