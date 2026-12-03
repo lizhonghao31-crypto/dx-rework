@@ -36,7 +36,7 @@ function fileRef(cwd,value,base,allowDeleted=false){
 }
 const scopeActions=new Set(['added','modified','deleted']);
 const scopeKinds=new Set(['migration','core-write','out-of-scope','read-only']);
-const validScopePath=p=>typeof p==='string'&&p.length<=500&&!p.startsWith('/')&&!/[\\#\x00-\x1f]/.test(p)&&p.split('/').every(part=>part&&part!=='.'&&part!=='..');
+const validScopePath=p=>typeof p==='string'&&p.length<=500&&!p.startsWith('/')&&!p.includes('\\')&&!p.includes('#')&&[...p].every(c=>c.codePointAt(0)>=32)&&p.split('/').every(part=>part&&part!=='.'&&part!=='..');
 const migrationPath=p=>/^apps\/api\/migrations\//.test(p)||p==='apps/api/src/platform/migration-manifest.json';
 
 /** Path hints only: runtime Review and the coordinator decide actual write semantics. */

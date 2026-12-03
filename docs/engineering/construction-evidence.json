@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "609ba6f19304f3a89160253e12206ac0a8577b00",
-  "sourceFingerprint": "0d58e4cc67aa3e23640316da2c222498634036cb12781f5cdd46d5e461b2edc3",
+  "sourceFingerprint": "6d61776f7358d88ae699c65832b9e6e8c5c0602a6c4a9e90bdfbbe4c0449f966",
   "risk": "full",
   "rules": [
     {
@@ -105,13 +105,13 @@
       "passed": 86,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "609ba6f19304f3a89160253e12206ac0a8577b00",
-      "sourceFingerprint": "0d58e4cc67aa3e23640316da2c222498634036cb12781f5cdd46d5e461b2edc3",
+      "testedHead": "0fd290207b5a0e270870399b7d1ef0c0b86910fa",
+      "sourceFingerprint": "6d61776f7358d88ae699c65832b9e6e8c5c0602a6c4a9e90bdfbbe4c0449f966",
       "context": "Node 22.22.2/npm 10.9.9；实际暂存候选的原治理脚本、真实 Git 临时 fixture 与不联网的 controller API 样本；未执行现场操作或正式门禁。",
-      "startedAt": "2026-12-03T15:52:33Z",
-      "endedAt": "2026-12-03T15:52:34Z",
-      "log": "/workspace/scratch/dx-gov-pr1/focused.log",
-      "logSha256": "45d5e438f1bd78d8377fd1f07f3ab2c3a609e4b8215338b55fcfa24addcb64a2"
+      "startedAt": "2026-12-03T15:58:04Z",
+      "endedAt": "2026-12-03T15:58:06Z",
+      "log": "/workspace/scratch/dx-gov-pr1/focused-final.log",
+      "logSha256": "c0142e31f338ac4eff35dfbbc25d5ce4eb073a83a4c640ef3db6b8897f61bce0"
     },
     {
       "id": "preflight",
@@ -122,13 +122,13 @@
       "passed": 322,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "609ba6f19304f3a89160253e12206ac0a8577b00",
-      "sourceFingerprint": "0d58e4cc67aa3e23640316da2c222498634036cb12781f5cdd46d5e461b2edc3",
+      "testedHead": "0fd290207b5a0e270870399b7d1ef0c0b86910fa",
+      "sourceFingerprint": "6d61776f7358d88ae699c65832b9e6e8c5c0602a6c4a9e90bdfbbe4c0449f966",
       "context": "Node 22.22.2/npm 10.9.9；实际暂存候选的原治理脚本、真实 Git 临时 fixture 与不联网的 controller API 样本；未执行现场操作或正式门禁。",
-      "startedAt": "2026-12-03T15:52:15Z",
-      "endedAt": "2026-12-03T15:52:21Z",
-      "log": "/workspace/scratch/dx-gov-pr1/preflight.log",
-      "logSha256": "7e33a1e437b252ecb805d1c7206b35b5cbc0dee1406710ecc97bd11757ee84de"
+      "startedAt": "2026-12-03T15:58:04Z",
+      "endedAt": "2026-12-03T15:58:09Z",
+      "log": "/workspace/scratch/dx-gov-pr1/preflight-final.log",
+      "logSha256": "d38b2f7a4b451d5ed55db38c93b92483757df79a12107b5b09d5650afe76522f"
     }
   ]
 }
