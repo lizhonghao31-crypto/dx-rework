@@ -1,55 +1,77 @@
 {
   "version": 1,
-  "base": "31a54c114e14f091a210f98ed3b570e00043be9b",
-  "sourceFingerprint": "73bb3e1b82760fc8ef099efe9599978419ec01b704130e02029e7fe00b899efe",
+  "base": "75329ccf8bb688df6401b0d17631c6f57e2df9d7",
+  "sourceFingerprint": "eaf767c85a09520fc28d8d7538b2a92846d860187bae2c2e4b73d5407391dd33",
+  "risk": "full",
   "rules": [
     {
-      "rule": "款图订单ID列按内容留宽，余宽平分给款式与状态；列表只拦横向越界，纵向交给页面。",
-      "source": "已批准《开发工作区与建单优化施工方案》v1 第一部分，消息 d852f0c9-74ac-592c-bb7f-9061c2010a98。",
+      "rule": "四个 Full PostgreSQL 分片只提升一次性测试容器的共享锁表容量；现有迁移、测试、权限与清理证据执行不变。",
+      "source": "Eric 允许独立 CI 修复 Sentinel_adfc2c3710848191b2c3b150fa1c45d6；Full #1173 run 47170489320 / job 144487722439 的清理 SQLSTATE 53200。",
       "writes": [
-        "apps/web/src/digital-designer-workspace.tsx#development-directory-identity",
-        "apps/web/src/digital-development-workspace.css#development-directory-identity",
-        "tests/integration/workspace-page-native-browser-postgres.test.ts"
+        ".github/workflows/full-gate.yml#Start isolated PostgreSQL only for DB-sensitive changes"
       ],
       "reads": [
-        "apps/web/src/digital-designer-workspace.tsx#development-directory-table",
-        "packages/ui/src/production.tsx#BusinessTable",
-        "apps/web/src/use-internal-return-scroll.ts#useInternalReturnScroll"
+        "scripts/ci/full-gate-lanes.mjs#pg-platform",
+        "scripts/test-resource-lifecycle.mjs#cleanupResources",
+        "scripts/run-business-chain-gate.mjs#cleanupResources"
       ],
       "oldTests": [
-        "tests/integration/workspace-page-native-browser-postgres.test.ts"
+        "scripts/ci/verify-actions-policy.test.mjs",
+        "scripts/ci/full-gate-lanes.test.mjs",
+        "scripts/ci/test-execution-contract.test.mjs"
       ],
-      "initialization": "原 indexed 环境以真实隔离库和本地 Chromium 启动；不访问线上或 Acceptance。",
-      "dateAndPermission": "不改变日期格式、订单权限、页码、业务查询、路由或其他列表。",
-      "expectation": "宽屏伸展时身份列占用不变，订单ID和急单完全可见；上下滚外层，左右到末列，原筛选和进单返回均保留。",
+      "initialization": "仍使用冻结 PG16 镜像和原镜像入口，保留现有数据库、非超级用户与迁移验证；只增加 postgres 启动参数，未改变其他步骤或配置。",
+      "dateAndPermission": "仅 GitHub Full 的四个临时容器使用该启动参数，正式库、Acceptance、角色授权、定时、DB 身份 guard 都不适用此变更。",
+      "expectation": "从固定镜像的原始启动脚本实读 64 和 128。同样的 2048 把独立关系锁压力下，前者复现 53200 并回滚，后者由原清理器确认 schema 已删除。",
       "checks": [
-        "native-designer-workspace"
+        "full-pg-lock-pressure",
+        "full-actions-shape",
+        "full-protocol-tests"
       ]
     }
   ],
   "checks": [
     {
-      "id": "native-designer-workspace",
+      "id": "full-pg-lock-pressure",
+      "command": "bash verify-lock-capacity.sh from private exact-image validation directory",
+      "kind": "command",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "75329ccf8bb688df6401b0d17631c6f57e2df9d7",
+      "sourceFingerprint": "eaf767c85a09520fc28d8d7538b2a92846d860187bae2c2e4b73d5407391dd33",
+      "context": "镜像 sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d，PG 16.16；读取原工作流参数，使用原镜像 entrypoint 和非超级用户，Docker 存储不足时以临时 rootfs 的非特权路径映射执行；真实 cleanupResources，非托管 Full。",
+      "startedAt": "2026-12-03T18:49:50Z",
+      "endedAt": "2026-12-03T18:52:54Z",
+      "logSha256": "8651daf5acf716a877be7f5d51811ba6eadb9be3f651cd2d2675dcb89767043b"
+    },
+    {
+      "id": "full-actions-shape",
+      "command": "node scripts/ci/verify-actions-policy.mjs; compare parsed workflow with release and bash -n the original launch step",
+      "kind": "command",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "75329ccf8bb688df6401b0d17631c6f57e2df9d7",
+      "sourceFingerprint": "eaf767c85a09520fc28d8d7538b2a92846d860187bae2c2e4b73d5407391dd33",
+      "context": "准确 release 到工作树比对，除临时 PG 启动参数外整份工作流 YAML 等同；原 Actions 规则校验。",
+      "startedAt": "2026-12-03T18:50:15Z",
+      "endedAt": "2026-12-03T18:50:15Z",
+      "logSha256": "6e4705b5ced0407037472ae614951b37a079cc3e5a10bd7d15d36525037407fb"
+    },
+    {
+      "id": "full-protocol-tests",
+      "command": "node --test scripts/ci/verify-actions-policy.test.mjs scripts/ci/full-gate-lanes.test.mjs scripts/ci/test-execution-contract.test.mjs",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 4,
+      "testedHead": "75329ccf8bb688df6401b0d17631c6f57e2df9d7",
+      "sourceFingerprint": "eaf767c85a09520fc28d8d7538b2a92846d860187bae2c2e4b73d5407391dd33",
+      "context": "本地 Node 真实门禁协议用例，无线上数据库或 CI 写入。",
+      "startedAt": "2026-12-03T18:50:15Z",
+      "endedAt": "2026-12-03T18:50:18Z",
+      "logSha256": "61fad695e6a9ee5ea8a5e4ba917f10ca0ad902266172ae0ccffc5634bdd63f4d",
+      "passed": 73,
       "failed": 0,
-      "skipped": 0,
-      "testedHead": "31a54c114e14f091a210f98ed3b570e00043be9b",
-      "sourceFingerprint": "73bb3e1b82760fc8ef099efe9599978419ec01b704130e02029e7fe00b899efe",
-      "context": "原开发工作区、真实 Chromium、签名应用与隔离 PostgreSQL。31 张测试单；图片异常/相同和不同的订单ID为前端显示测试数据。三处原单元格上实打滚轮，窄屏横滚到原创建日期列；同用例验证筛选、款号和 PO、回链及异常行。",
-      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 360000 --testTimeout 360000 tests/integration/workspace-page-native-browser-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-workspace-width-after.json",
-      "startedAt": "2026-12-03T16:56:33.339000+00:00",
-      "endedAt": "2026-12-03T16:57:43.144050+00:00",
-      "log": "/tmp/dx-workspace-width-after.log",
-      "logSha256": "170a19400b0d50fd71fd1b35edaeb49330cd729f4aed7c98f694ca8f707e5f73",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "6d8a4b08e928bae20bc60f788621b31d9b69736be1c8f24d10addd3b6800a6aa"
-        }
-      ]
+      "skipped": 0
     }
   ]
 }
