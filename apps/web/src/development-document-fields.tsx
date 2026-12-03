@@ -418,7 +418,6 @@ export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonl
               </Dialog>:materialTable(compact?materialPreviewCount:document.materials.length)}
           </DocumentSection>
 </DocumentSectionGroup>}
-{compact&&compactSection("唛头资料",`已填 ${[document.mainLabel,document.mainLabelMethod,document.sizeLabel,document.careLabel].filter(Boolean).length} 项`,labelSection)}
 {workbench&&!creationView&&labelSection}
 {light&&<DocumentSection id="development-materials" title="备料面料">{inlineMaterials?inlineMaterialFields(false,true):<>
   <DocumentTableScroll scrollLabel="备料面料">

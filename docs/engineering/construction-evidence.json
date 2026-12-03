@@ -1,133 +1,52 @@
 {
   "version": 1,
-  "base": "e18aff4cd7546708e6b22f3de631c6ae05b99282",
-  "sourceFingerprint": "acc9638827c8894e44811ee4acb93340eb1534b1486f7ef38bd67100c7d9c75d",
+  "base": "ab2c1128aff68a8aff63b3a78e0497a25411482b",
+  "sourceFingerprint": "c9a9dfb923da514b516ec52a4f568c9e88f0cadb2fc5e8fcf5d7b4a211c9a6be",
   "rules": [
     {
-      "rule": "每场景一个队首进入共享名额，数据库锁和锁结果都有界；不确定的锁连接退出池。",
-      "source": "Eric 批准的 Acceptance 测试时钟锁施工定稿，2026-12-02；现场旧锁链和仓库恢复由部署后分别复验。",
+      "rule": "已确认和纯开发建单首步只渲染一次原唛类；预下单及原四项数据和PDF用值照旧。",
+      "source": "2026-12-03 Eric 批准去除第一步重复的「唛头资料」折叠区，保留原唛类和下游取值。",
       "writes": [
-        "apps/api/src/acceptance-clock/scenario-lock.ts",
-        "apps/api/src/acceptance-clock/repository.ts",
-        "tests/integration/acceptance-sla-clock-postgres.test.ts",
-        "docs/engineering/acceptance-time-sites-20261027.json"
+        "apps/web/src/development-document-fields.tsx#DevelopmentDocumentFields"
       ],
       "reads": [
-        "apps/api/src/acceptance-clock/control-service.ts",
-        "apps/api/src/sourcing/sourcing-contract-service.ts"
+        "apps/web/src/digital-development-create-form.tsx#DevelopmentCreateForm",
+        "apps/web/src/digital-development-print.tsx",
+        "apps/api/src/production-platform/development-full-pdf.ts"
       ],
       "oldTests": [
-        "tests/integration/acceptance-sla-clock-postgres.test.ts"
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
       ],
-      "initialization": "真实发布基线、临时场景和真实独占 PostgreSQL 会话；未改 schema。",
-      "dateAndPermission": "单调时钟只用于限定准入等待；同一个原 advisory key，所有业务时间、权限与回执仍走原入口。",
-      "expectation": "其它场景可前进；超时撞获锁不进业务，无法确认解锁时下一次使用新连接。",
+      "initialization": "沿用原浏览器与低权限隔离 PostgreSQL、原样衣设计师登录；临时拓展夹具启用现行 /api PDF 路由，签名存储读取用真实授权的本地测试对象。",
+      "dateAndPermission": "原设计师权限和发布版依据；只验新单。",
+      "expectation": "两种建单各一个直填章节，保存重开四项一致。实际发布快照的同轮同版本横向单页 A4 与完整版读取相同唛类；预下单原办理未增加该区域。",
       "checks": [
-        "main"
-      ]
-    },
-    {
-      "rule": "业务与时钟控制入口提前登记断线；开始办理后由原事务和变更登记决定何时交还锁。",
-      "source": "Eric 批准的 Acceptance 测试时钟锁施工定稿，2026-12-02；现场旧锁链和仓库恢复由部署后分别复验。",
-      "writes": [
-        "apps/api/src/acceptance-clock/request-lifetime.ts",
-        "apps/api/src/acceptance-clock/runtime.ts",
-        "apps/api/src/acceptance-clock/hooks.ts",
-        "tests/integration/acceptance-sla-clock-postgres.test.ts",
-        "docs/operations/acceptance-lab-runbook-v1.0.md"
-      ],
-      "reads": [
-        "apps/api/src/acceptance-clock/routes.ts",
-        "apps/api/src/acceptance-clock/business-time.ts",
-        "apps/api/src/production-platform/task-routes.ts",
-        "apps/api/src/app.ts"
-      ],
-      "oldTests": [
-        "tests/integration/acceptance-sla-clock-postgres.test.ts",
-        "tests/integration/journey-diagnostic-postgres.test.ts",
-        "tests/unit/acceptance-sla-clock.test.ts",
-        "tests/integration/special-craft-browser-postgres.test.ts"
-      ],
-      "initialization": "同步附加断线监听；沿用原角色、资源归属解析、根场景和内部重入。真实请求与行锁控制提交顺序。",
-      "dateAndPermission": "保留已注册场景与原授权，同场景互斥，关闭测试时钟时普通单继续原流程。",
-      "expectation": "排队、读场景断开不调用业务；办理中断开只记原命令一次，待提交或回滚后再放行下一笔。",
-      "checks": [
-        "main",
-        "ordinary",
-        "unit"
+        "label-native"
       ]
     }
   ],
   "checks": [
     {
-      "id": "main",
+      "id": "label-native",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 44,
+      "passed": 2,
       "failed": 0,
-      "skipped": 0,
-      "testedHead": "e18aff4cd7546708e6b22f3de631c6ae05b99282",
-      "sourceFingerprint": "acc9638827c8894e44811ee4acb93340eb1534b1486f7ef38bd67100c7d9c75d",
-      "cwd": "/workspace/scratch/dx-clock-lock",
-      "command": "node_modules/.bin/vitest run --config vitest.postgres-immediate.config.ts tests/integration/acceptance-sla-clock-postgres.test.ts tests/integration/journey-diagnostic-postgres.test.ts --maxWorkers=1 --reporter=verbose --reporter=json --outputFile.json=/workspace/scratch/dx-clock-final-main.json",
-      "context": "UAT 原身份、Fastify 与临时 PostgreSQL 场景；真实 HTTP 断线及数据库锁；Chromium 开发详情的原测试时间控件推进并刷新。",
-      "startedAt": "2026-12-02T16:48:03.244000+00:00",
-      "endedAt": "2026-12-02T16:50:18.777230+00:00",
-      "log": "/workspace/scratch/dx-clock-final-main.log",
-      "logSha256": "9a79a25e07f46a45e1bdf26fd6cdfba95d624a12bec94213683a711bb081e0bc",
+      "skipped": 39,
+      "testedHead": "ab2c1128aff68a8aff63b3a78e0497a25411482b",
+      "sourceFingerprint": "c9a9dfb923da514b516ec52a4f568c9e88f0cadb2fc5e8fcf5d7b4a211c9a6be",
+      "cwd": "/workspace/scratch/create-label-section-dedup",
+      "command": "bash /tmp/dx-label-native-run.sh exact 'retains one label chapter|resumes an unnumbered draft'",
+      "context": "业务操作走真实 Chromium、原 App/AuthService 和隔离 PostgreSQL。临时夹具与命令本地留证；摘要：96e836c00bb5d5886faec13a3654cee8a87451059a71a903cffa7931be9b51f6",
+      "startedAt": "2026-12-03T08:26:25.160000+00:00",
+      "endedAt": "2026-12-03T08:28:25.262597+00:00",
+      "log": "/tmp/dx-label-exact.log",
+      "logSha256": "cd42c8e3bc0a4f4d266a63375db1a159b95ce16a09d85d9cc9f1c44fd682d0f6",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "839ad074c68f067e2b5bcb8d95d083635c6741254db50a8930829c3c7b8418a9"
-        }
-      ]
-    },
-    {
-      "id": "ordinary",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 1,
-      "failed": 0,
-      "skipped": 9,
-      "testedHead": "e18aff4cd7546708e6b22f3de631c6ae05b99282",
-      "sourceFingerprint": "acc9638827c8894e44811ee4acb93340eb1534b1486f7ef38bd67100c7d9c75d",
-      "cwd": "/workspace/scratch/dx-clock-lock",
-      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts tests/integration/special-craft-browser-postgres.test.ts -t 'keeps an outside-wash-only sample' --reporter=verbose --reporter=json --outputFile.json=/workspace/scratch/dx-clock-final-ordinary.json",
-      "context": "未安装测试场景时钟钩子的原应用，真实 Chromium 办理洗前检查、文员送洗与回收，核尾查前置及后继。",
-      "startedAt": "2026-12-02T16:48:03.265000+00:00",
-      "endedAt": "2026-12-02T16:48:51.678883+00:00",
-      "log": "/workspace/scratch/dx-clock-final-ordinary.log",
-      "logSha256": "15db497f68dc607e25e8e332511f8f709ee39660c33132d6f202e5782ef5e445",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "a60feac3a699f153613b98c06496a1545e05beafef78930388497ec9b0281eaf"
-        }
-      ]
-    },
-    {
-      "id": "unit",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 7,
-      "failed": 0,
-      "skipped": 0,
-      "testedHead": "e18aff4cd7546708e6b22f3de631c6ae05b99282",
-      "sourceFingerprint": "acc9638827c8894e44811ee4acb93340eb1534b1486f7ef38bd67100c7d9c75d",
-      "cwd": "/workspace/scratch/dx-clock-lock",
-      "command": "node_modules/.bin/vitest run --config vitest.config.ts tests/unit/acceptance-sla-clock.test.ts --reporter=verbose --reporter=json --outputFile.json=/workspace/scratch/dx-clock-final-unit.json",
-      "context": "时钟契约、原有业务时间边界与普通客户端日期单元回归。",
-      "startedAt": "2026-12-02T16:48:03.252000+00:00",
-      "endedAt": "2026-12-02T16:48:14.370893+00:00",
-      "log": "/workspace/scratch/dx-clock-final-unit.log",
-      "logSha256": "74ef61ec2c3512e41e178930a398d3f44ef8903c0fe7f3a24a2f1df11e597e97",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "80b637685de543140e1fcdead2c596a53d5d8b5977e371a225b9e891af681415"
+          "sha256": "e92cbf828c0c498611ce3c3ec0c0c26a3ff89c22a540f04916728928a1e9b869"
         }
       ]
     }
