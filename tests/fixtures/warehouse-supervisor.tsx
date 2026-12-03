@@ -16,7 +16,7 @@ sessionStorage.setItem('testRole',role);
 const recorded = params.get('recorded') === '1', now = '2026-10-13T00:00:00.000Z';
 const roles = role === 'pm' ? ['production_management'] : role === 'pmc' ? ['pmc'] : role === 'root' ? ['root_superuser'] : role === 'mixed' ? ['warehouse_supervisor', 'cutting_worker']
   : role === 'receiver' ? ['warehouse_receiver'] : ['warehouse_supervisor'];
-const capabilities = role === 'pm' ? [...PMC_READ_CAPABILITIES,'supplier_onboarding:approve','supplier_profile:write','tools:user'] : role === 'pmc' ? [...PMC_READ_CAPABILITIES] : ['receiving:create', 'receiving:packing_manage', 'tools:user',
+const capabilities = role === 'pm' ? [...PMC_READ_CAPABILITIES,'supplier_onboarding:approve','supplier_profile:write','tools:user'] : role === 'pmc' ? [...PMC_READ_CAPABILITIES] : ['receiving:create', 'tools:user',
   ...(role === 'receiver' ? [] : ['cutting:orders:view']), ...(role === 'mixed' ? ['cutting:records:create'] : [])];
 const record = { cuttingRecordId: id(8), version: 1, pieceCount: 100, actualCutCount: 2020,
   initialPieceCount: 100, initialActualCutCount: 2020, recordedBy: id(2), recordedByName: 'TEST裁床工人',

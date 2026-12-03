@@ -1,5 +1,5 @@
 import { ReceivingDeliveryNoteField } from "./receiving-delivery-note-field.js";
-import { hasWarehouseReceivingRole, deliveryNoteBasisLabels, type DeliveryNoteBasis, type ReceivingDeliveryNote } from "@dx-rework/contracts";
+import { hasReceivingPackingRole, hasWarehouseReceivingRole, deliveryNoteBasisLabels, type DeliveryNoteBasis, type ReceivingDeliveryNote } from "@dx-rework/contracts";
 import { moduleCanWrite } from "./member-module-policy.js";
 import { NavigationIcon } from "./navigation-icons.js";
 import { formatBusinessDecimal } from "@dx-rework/contracts/business-display";
@@ -316,7 +316,7 @@ export function OrderBoardPage() {
           roles.includes("order_merchandiser") && capabilities.includes("receiving:resolve_difference")
         ));
         setCanManagePacking(isRoot || (
-          hasWarehouseReceivingRole(roles) && capabilities.includes("receiving:packing_manage")
+          hasReceivingPackingRole(roles) && capabilities.includes("receiving:packing_manage")
         ));
         setIsRoot(isRoot);
       })

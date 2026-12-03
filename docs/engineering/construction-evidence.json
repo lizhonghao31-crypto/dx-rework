@@ -1,62 +1,36 @@
 {
   "version": 1,
-  "base": "982f304e8d162410a9ef3ffeee5eb49325cb2666",
-  "sourceFingerprint": "900b3dbae17731f998680dcdea0ecd3ea096f444531c4e7130d51379ddfff26c",
+  "base": "006130701dbb340bc4f5e299af560472de85e92b",
+  "sourceFingerprint": "be9643cb0b525ab61caed6585a757335aee76edf978072c19289de3ec77a4f76",
   "rules": [
     {
-      "rule": "成衣首收、续收、补录和两类原更正表单分录正品和次品，实收到库事实为两数之和。",
-      "source": "Eric 2026-12-03 最新授权及缩范围决定，方案讨论见 https://chatgpt.com/c/6b104563-73ac-83ec-8b5d-52dcb9d9a98a?messageId=a77931b9-fcc7-5642-8d1b-c019ccfb6d18",
+      "rule": "包装人员从原员工权限入口分派，单角色通过正常登录进入订单回货看板；菜单和按钮与岗位规则一致。",
+      "source": "Eric 2026-12-03 定稿 https://chatgpt.com/c/6b104563-73ac-83ec-8b5d-52dcb9d9a98a?messageId=b08a6489-a54d-57c8-8bee-b09cd6ec1405",
       "writes": [
-        "apps/api/src/receiving/receiving-routes.ts",
-        "apps/api/src/receiving/receiving-service.ts",
-        "apps/web/src/receiving-page.tsx",
-        "apps/web/src/receiving-page.css",
-        "apps/web/src/order-board-page.tsx",
-        "tests/unit/receiving-defective-quantity.test.ts",
-        "tests/unit/receiving-pr01-contract.test.ts"
-      ],
-      "reads": [
-        "apps/api/src/receiving/receiving-service.ts#bindReceivingImages",
-        "apps/api/src/rework/receiving-quantity-ceiling.ts"
-      ],
-      "oldTests": [
-        "tests/integration/receiving-postgres.test.ts",
-        "tests/unit/receiving-defective-quantity.test.ts"
-      ],
-      "initialization": "基线照原 UI 写入 757 总量及 16 次品并读到 741 正品。候选仍沿实际数量列保存总量，兼容旧 API 原值。",
-      "dateAndPermission": "仓管原注册能力、Root 原授权、补录日期和附件限制保留。",
-      "expectation": "候选按原入口录 757 正品和 16 次品，数据库实到 773，重开显示正品 757。",
-      "checks": [
-        "unit",
-        "pg",
-        "browser"
-      ]
-    },
-    {
-      "rule": "同一送货单累计核对按声明口径选实到或正品，续收复用原送货单身份，未确认时只显示事实。",
-      "source": "Eric 2026-12-03 最新授权及缩范围决定，方案讨论见 https://chatgpt.com/c/6b104563-73ac-83ec-8b5d-52dcb9d9a98a?messageId=a77931b9-fcc7-5642-8d1b-c019ccfb6d18",
-      "writes": [
-        "apps/api/src/receiving/receiving-delivery-note.ts",
-        "apps/api/src/receiving/receiving-service.ts",
-        "apps/web/src/receiving-delivery-note-field.tsx",
-        "apps/web/src/order-board-page.tsx",
-        "packages/contracts/src/receiving-delivery-note.ts",
+        "packages/contracts/src/receiving-access.ts",
         "packages/contracts/src/index.ts",
-        "tests/integration/receiving-postgres.test.ts",
-        "tests/unit/receiving-board-operations-contract.test.ts"
+        "packages/contracts/src/business-display.ts",
+        "apps/web/src/landing-target.ts",
+        "apps/web/src/components.tsx",
+        "apps/web/src/order-board-page.tsx",
+        "apps/web/src/acceptance-matrix.ts",
+        "tests/unit/landing-target.test.ts",
+        "tests/unit/acceptance-matrix.test.ts"
       ],
       "reads": [
-        "apps/api/src/receiving/receiving-board-filters.ts",
-        "apps/api/src/receiving/receiving-analysis.ts",
-        "apps/web/src/receiving-page.tsx"
+        "apps/api/src/access/employee-access-routes.ts",
+        "apps/web/src/employee-access-page.tsx",
+        "apps/web/src/platform-modules.ts",
+        "apps/web/src/App.tsx"
       ],
       "oldTests": [
-        "tests/integration/receiving-postgres.test.ts",
-        "tests/unit/receiving-board-operations-contract.test.ts"
+        "tests/unit/landing-target.test.ts",
+        "tests/unit/acceptance-matrix.test.ts",
+        "tests/integration/acceptance-role-session-postgres.test.ts"
       ],
-      "initialization": "原操作事件保存单据口径和沿用关系，无 DDL 迁移，无历史回填。原总量和装箱差异仍读原事实。",
-      "dateAndPermission": "续收锁定原批次并校验单据真实归属，幂等键绑定请求数据。历史截止时间沿原回货区间。",
-      "expectation": "含次品 741+16=757 相符，不含次品少 16。400+357 累计相符，首次部分到货不挂新的处理动作。",
+      "initialization": "0240 仅注册角色及能力；由原员工权限入口分派。上线在维护窗口内先分派包装人员，再对业务启用新版。",
+      "dateAndPermission": "只授予 receiving:packing_manage，兼岗按实际有效角色授予。原菜单、仅授予权限的浏览器登录及 Root 分派。",
+      "expectation": "真实包装角色仅一个能力，从登录与菜单进入原看板首录；无收货、导出或差异权限。",
       "checks": [
         "unit",
         "pg",
@@ -64,30 +38,64 @@
       ]
     },
     {
-      "rule": "Root 仅改口径追加单据审计，原处理存储和状态机沿用现有实到总数快照。",
-      "source": "Eric 2026-12-03 最新授权及缩范围决定，方案讨论见 https://chatgpt.com/c/6b104563-73ac-83ec-8b5d-52dcb9d9a98a?messageId=a77931b9-fcc7-5642-8d1b-c019ccfb6d18",
+      "rule": "尾部主管或包装人员首录，Root 首录和更正，两个仓库角色及旧页面拒写；原装箱版本与审计不变。",
+      "source": "Eric 2026-12-03 定稿 https://chatgpt.com/c/6b104563-73ac-83ec-8b5d-52dcb9d9a98a?messageId=b08a6489-a54d-57c8-8bee-b09cd6ec1405",
       "writes": [
-        "apps/api/src/receiving/receiving-service.ts",
         "apps/api/src/receiving/receiving-routes.ts",
-        "apps/web/src/order-board-page.tsx",
-        "tests/integration/receiving-analysis-postgres.cases.ts"
+        "apps/api/src/receiving/receiving-service.ts",
+        "apps/api/migrations/0240_receiving_packing_roles.sql",
+        "apps/api/src/platform/migration-manifest.json",
+        "scripts/deploy/main-maintenance-plans.json",
+        "tests/integration/receiving-postgres.test.ts"
       ],
       "reads": [
-        "apps/api/src/receiving/receiving-analysis.ts",
-        "apps/api/src/receiving/receiving-service.ts#resolveDifference",
-        "apps/api/migrations/0139_receiving_packing_difference_resolution.sql"
+        "apps/api/migrations/0190_receiving_difference_authority.sql",
+        "apps/api/migrations/0225_warehouse_supervisor_cutting_read.sql",
+        "apps/web/src/order-board-page.tsx",
+        "scripts/deploy/check-main-maintenance-plan.mjs"
       ],
       "oldTests": [
         "tests/integration/receiving-postgres.test.ts",
-        "tests/integration/receiving-analysis-postgres.cases.ts"
+        "tests/unit/main-maintenance-plan.test.ts"
       ],
-      "initialization": "旧批次未知口径。对账只读，口径更正走原接口，合成历史查不到依据保持待确认。",
-      "dateAndPermission": "仅现有 Root 角色且校验原批次和原口径。原点数与批次版本不因口径单改变化。",
-      "expectation": "验证同一原始实收事实前后保持 757 总量、741 正品、16 次品，旧处理审计与装箱测试通过。",
+      "initialization": "从 0239 的原仓库已录与未录单实际升级测试；不更新任何事实或历史账。",
+      "dateAndPermission": "HTTP 和服务检查角色能力；事务重新查真实授权，沿原 SQL trigger、版本和锁。Root 只有原固定身份。",
+      "expectation": "真实 Chromium 中旧仓库页两次拒绝，尾部和包装两人抢录只写一条，旧装箱可回查且只有 Root 更正；SQL 正反例通过。",
       "checks": [
+        "unit",
         "pg",
         "browser",
-        "unit"
+        "static"
+      ]
+    },
+    {
+      "rule": "仓管、仓库主管原收货和查看不变，订单跟单原差异处理不变；数量、对账与统计维持原算法。",
+      "source": "Eric 2026-12-03 定稿 https://chatgpt.com/c/6b104563-73ac-83ec-8b5d-52dcb9d9a98a?messageId=b08a6489-a54d-57c8-8bee-b09cd6ec1405",
+      "writes": [
+        "apps/api/src/receiving/receiving-routes.ts",
+        "apps/api/src/receiving/receiving-service.ts",
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/fixtures/warehouse-supervisor.tsx",
+        "tests/unit/warehouse-supervisor-access.test.ts",
+        "docs/requirements/platform-permission-golden-source-v1.0.md"
+      ],
+      "reads": [
+        "apps/web/src/receiving-page.tsx",
+        "apps/api/src/receiving/receiving-analysis.ts",
+        "apps/api/src/receiving/receiving-delivery-note.ts"
+      ],
+      "oldTests": [
+        "tests/integration/receiving-postgres.test.ts",
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/unit/warehouse-supervisor-access.test.ts"
+      ],
+      "initialization": "不改收货/对账/差异/历史表和函数，不向任何生产人员分派角色。",
+      "dateAndPermission": "跟单沿原 role/capability 与快照处理；仓库原首收、补录、续收和只读沿旧路径。",
+      "expectation": "浏览器中两个仓库角色均可继续收货，跟单原入口处理装箱差异且未改数量；PostgreSQL 回归两类差异和仓库主管开裁只读。",
+      "checks": [
+        "unit",
+        "pg",
+        "browser"
       ]
     }
   ],
@@ -95,76 +103,76 @@
     {
       "id": "static",
       "kind": "command",
-      "command": "/tmp/receiving-evidence/static.sh",
+      "command": "bash /tmp/packing-evidence/static.sh",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "6fe4197259315a884a0f79d29a287189ccc852e5",
-      "sourceFingerprint": "900b3dbae17731f998680dcdea0ecd3ea096f444531c4e7130d51379ddfff26c",
-      "context": "Node 22 与 npm 10，隔离工作树，仓库入口 preflight、lint、build、typecheck 和 secret scan。候选源码指纹单独固定。",
-      "startedAt": "2026-12-03T08:52:21Z",
-      "endedAt": "2026-12-03T08:53:07Z",
-      "log": "/tmp/receiving-evidence/static.log",
-      "logSha256": "7958644aac9232e95bc336180c02142689f1369f03021fb25a82645c1302ac30"
+      "testedHead": "006130701dbb340bc4f5e299af560472de85e92b",
+      "sourceFingerprint": "be9643cb0b525ab61caed6585a757335aee76edf978072c19289de3ec77a4f76",
+      "context": "Node 22 与 npm 10，仓库原 preflight、lint、build、typecheck 和 secret scan。",
+      "startedAt": "2026-12-03T09:33:41Z",
+      "endedAt": "2026-12-03T09:34:31Z",
+      "log": "/tmp/packing-evidence/static.log",
+      "logSha256": "1a9de2052463814f92652a836488aaccf5015103a81a1b99f1b697e6e04406e2"
     },
     {
       "id": "unit",
       "kind": "tests",
-      "command": "node node_modules/vitest/vitest.mjs run tests/unit/receiving-analysis.test.ts tests/unit/receiving-board-operations-contract.test.ts tests/unit/receiving-board-pagination.test.ts tests/unit/receiving-defective-quantity.test.ts tests/unit/receiving-dialog.test.ts tests/unit/receiving-image-upload.test.ts tests/unit/receiving-pr01-contract.test.ts tests/unit/receiving-quantity-ceiling.test.ts tests/unit/order-board-cutting-facts.test.ts tests/unit/order-board-global-style-search.test.ts tests/unit/order-board-good-quantity.test.ts tests/unit/order-board-receiving-attachments.test.ts tests/unit/order-board-root-actions-layout.test.ts tests/unit/v1-prelaunch-receiving-batch-propagation.test.ts tests/unit/v1-prelaunch-receiving-rework-contract.test.ts tests/unit/factory-payables-receiving-read.test.ts --reporter=default --reporter=json --outputFile=/tmp/receiving-evidence/unit.json",
+      "command": "node node_modules/vitest/vitest.mjs run tests/unit/acceptance-matrix.test.ts tests/unit/landing-target.test.ts tests/unit/warehouse-supervisor-access.test.ts tests/unit/receiving-board-operations-contract.test.ts tests/unit/current-migration-manifest-checksum.test.ts tests/unit/main-maintenance-plan.test.ts --reporter=default --reporter=json --outputFile=/tmp/packing-evidence/unit.json",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "6fe4197259315a884a0f79d29a287189ccc852e5",
-      "sourceFingerprint": "900b3dbae17731f998680dcdea0ecd3ea096f444531c4e7130d51379ddfff26c",
-      "context": "Node 22，Vitest 4.1.10，默认单 worker，测试原入口、数量、版式、权限渲染及分析读法。",
-      "startedAt": "2026-12-03T08:52:21Z",
-      "endedAt": "2026-12-03T08:52:29Z",
-      "log": "/tmp/receiving-evidence/unit.log",
-      "logSha256": "e1f21551830533e7e3cab3aa91143ed06b888f872113bcad7d76c6982e5fe9df",
-      "passed": 55,
+      "testedHead": "006130701dbb340bc4f5e299af560472de85e92b",
+      "sourceFingerprint": "be9643cb0b525ab61caed6585a757335aee76edf978072c19289de3ec77a4f76",
+      "context": "Node 22，Vitest 4.1.10，默认配置，验证登录入口、权限矩阵、仓库主管、原看板和精确迁移清单。",
+      "startedAt": "2026-12-03T09:33:41Z",
+      "endedAt": "2026-12-03T09:33:49Z",
+      "log": "/tmp/packing-evidence/unit.log",
+      "logSha256": "9921a409181dd2fb2d0b4697e36fb5a1f1bf0c5de694952f690bba3891c3efeb",
+      "passed": 160,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "68d612bb9557046ce2fea2a9106878c621d1b6d4e090ed1644dd9c92eec692d9"
+          "sha256": "c189caad31f720f55c97749aa725761987960f0475a306be264dd2ebce969a9f"
         }
       ]
     },
     {
       "id": "pg",
       "kind": "tests",
-      "command": "node node_modules/vitest/vitest.mjs run --config vitest.business-chain.config.ts tests/integration/receiving-postgres.test.ts --reporter=default --reporter=json --outputFile=/tmp/receiving-evidence/pg.json",
+      "command": "env DX_REWORK_TEST_SUITE_KIND=postgres node node_modules/vitest/vitest.mjs run --config vitest.business-chain.config.ts tests/integration/receiving-postgres.test.ts tests/integration/sourcing-pr03-postgres.test.ts tests/integration/acceptance-role-session-postgres.test.ts --reporter=default --reporter=json --outputFile=/tmp/packing-evidence/pg.json",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "6fe4197259315a884a0f79d29a287189ccc852e5",
-      "sourceFingerprint": "900b3dbae17731f998680dcdea0ecd3ea096f444531c4e7130d51379ddfff26c",
-      "context": "Node 22，PostgreSQL 16.14 loopback，dx_rework_ci 隔离标记与低权限 dx_rework_test，canonical business-chain config 两 worker 上限，单套件。资源按拥有者规则释放。",
-      "startedAt": "2026-12-03T08:52:21Z",
-      "endedAt": "2026-12-03T08:52:28Z",
-      "log": "/tmp/receiving-evidence/pg.log",
-      "logSha256": "3f63118b56a31b4347b14dafbdb53089887104a4d5f4e85b5abd7ffdb1c4386d",
-      "passed": 38,
+      "testedHead": "006130701dbb340bc4f5e299af560472de85e92b",
+      "sourceFingerprint": "be9643cb0b525ab61caed6585a757335aee76edf978072c19289de3ec77a4f76",
+      "context": "Node 22，PostgreSQL 16 loopback，dx_rework_ci 隔离标记与低权限 dx_rework_test，canonical business-chain config，收货、订单开裁及角色会话三个套件。资源按拥有者规则释放。",
+      "startedAt": "2026-12-03T09:33:41Z",
+      "endedAt": "2026-12-03T09:34:36Z",
+      "log": "/tmp/packing-evidence/pg.log",
+      "logSha256": "cedde6473c3ba44a89cf1f466f34e9a34c3086919a4ce8065426a09090a38b05",
+      "passed": 142,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "3b9efc21e63ccbfe08dedd4c7bb2f03ee663d096f9a58bd82d19d166f5931743"
+          "sha256": "1c297d3615dd7a290d3dee51484777dd48178605247b8e80fb6b192dc528c191"
         }
       ]
     },
     {
       "id": "browser",
       "kind": "command",
-      "command": "python3 /tmp/receiving-browser.py",
+      "command": "python /tmp/packing-evidence/browser.py",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "6fe4197259315a884a0f79d29a287189ccc852e5",
-      "sourceFingerprint": "900b3dbae17731f998680dcdea0ecd3ea096f444531c4e7130d51379ddfff26c",
-      "context": "真实 Chromium 及 PostgreSQL 16.14。完整 main 迁移清单的本地隔离 schema，仓管首收、续收、补录，Root 原修改。外部身份和对象存储使用本地替身，业务页面、权限、API、数据库均实际执行。",
-      "startedAt": "2026-12-03T08:52:21Z",
-      "endedAt": "2026-12-03T08:52:36Z",
-      "log": "/tmp/receiving-evidence/browser.log",
-      "logSha256": "fc99b14c74243ed940ecbb169d75dd5d95f62bdc25abe4c64b4f1cc3fcbf8251"
+      "testedHead": "006130701dbb340bc4f5e299af560472de85e92b",
+      "sourceFingerprint": "be9643cb0b525ab61caed6585a757335aee76edf978072c19289de3ec77a4f76",
+      "context": "真实 Chromium 和 PostgreSQL 16 测试 schema。以 #1167 合并树和 0239 ledger 从原页面造在途及旧装箱，经原地 0240 切换到本 PR；仅钉钉身份和对象存储使用本地替身，原页面/API/事务/SQL 实际执行。",
+      "startedAt": "2026-12-03T09:35:36Z",
+      "endedAt": "2026-12-03T09:36:04Z",
+      "log": "/tmp/packing-evidence/browser.log",
+      "logSha256": "ae1ac71b4384ada216dccc01795aab98858b1558663f77951b98049bd676ae20"
     }
   ]
 }

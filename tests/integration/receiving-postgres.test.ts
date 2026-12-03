@@ -33,6 +33,10 @@ runWithPostgres("receiving fact PostgreSQL contracts", () => {
   const service = new ReceivingService(database, undefined, undefined, undefined, { allowLegacyStyleInput: true });
   const reworkService = new ReworkInitiationService(database, "corp");
   const receiverId = randomUUID();
+  const packerId = randomUUID();
+  const tailId = randomUUID();
+  const supervisorId = randomUUID();
+  const mixedId = randomUUID();
 
   const receiver = (): TrustedActorContext => ({
     actorId: receiverId,
@@ -58,9 +62,9 @@ runWithPostgres("receiving fact PostgreSQL contracts", () => {
     requestId: randomUUID(),
   });
 
-  const packingRecorder = (): TrustedActorContext => ({
-    actorId: receiverId,
-    actorRoles: ["warehouse_receiver"],
+  const packingRecorder = (actorId = packerId, actorRoles = ["packing_worker"]): TrustedActorContext => ({
+    actorId,
+    actorRoles,
     authorizationCapability: "receiving:packing_manage",
     authorizationCapabilities: ["receiving:packing_manage"],
     requestId: randomUUID(),
@@ -309,6 +313,13 @@ runWithPostgres("receiving fact PostgreSQL contracts", () => {
     await migration("0140_receiving_packing_difference_direction.sql");
     await migration("0169_receiving_difference_evidence.sql");
     await migration("0190_receiving_difference_authority.sql");
+    // 0225 also grants cutting read. This partial fixture mirrors its catalog
+    // prerequisite without constructing the unrelated cutting workflow.
+    await database.query(`ALTER TABLE capability_catalog DISABLE TRIGGER capability_catalog_no_insert;
+      INSERT INTO capability_catalog(capability,display_name,description) VALUES('cutting:orders:view','查看裁床实裁','Partial receiving fixture');
+      ALTER TABLE capability_catalog ENABLE TRIGGER capability_catalog_no_insert`);
+    await migration("0225_warehouse_supervisor_cutting_read.sql");
+    await migration("0240_receiving_packing_roles.sql");
     // This deliberately partial fixture tests receiving, not the QC state
     // machine. Match the additive write columns used by the current initiator;
     // the dedicated other-craft suite exercises all real 0227 guards.
@@ -324,6 +335,12 @@ runWithPostgres("receiving fact PostgreSQL contracts", () => {
     )`);
     await database.query("INSERT INTO identity_mappings(id,user_id,provider,corp_id,provider_user_id,union_id,active,employed,last_verified_at) VALUES($1,$2,'dingtalk','corp',$3,$3,true,true,CURRENT_TIMESTAMP)",[randomUUID(),receiverId,`test-${receiverId}`]);
     for(const role of ["warehouse_receiver","order_merchandiser"]) await database.query("INSERT INTO user_role_assignments(assignment_id,user_id,role_code,granted_by,grant_reason) VALUES($1,$2,$3,$2,'receiving fixture')",[randomUUID(),receiverId,role]);
+    for (const [id, roles] of [[packerId, ["packing_worker"]], [tailId, ["tail_supervisor"]],
+      [supervisorId, ["warehouse_supervisor"]], [mixedId, ["packing_worker", "warehouse_receiver"]]] as const) {
+      await database.query("INSERT INTO app_users(id,display_name,enabled) VALUES($1,$2,true)", [id, `TEST ${roles.join("+")}`]);
+      await database.query("INSERT INTO identity_mappings(id,user_id,provider,corp_id,provider_user_id,union_id,active,employed,last_verified_at) VALUES($1,$2,'dingtalk','corp',$3,$3,true,true,CURRENT_TIMESTAMP)", [randomUUID(), id, `test-${id}`]);
+      for (const role of roles) await database.query("INSERT INTO user_role_assignments(assignment_id,user_id,role_code,granted_by,grant_reason) VALUES($1,$2,$3,$4,'receiving fixture')", [randomUUID(), id, role, receiverId]);
+    }
     await database.query("INSERT INTO access_security_policy(policy_key,dingtalk_corp_id) VALUES('primary','corp')");
   });
 
@@ -1079,6 +1096,47 @@ runWithPostgres("receiving fact PostgreSQL contracts", () => {
     expect((await database.query("SELECT count(*)::int AS count FROM receiving_difference_resolutions WHERE receiving_batch_id=$1", [row.receivingBatchId])).rows[0]!.count).toBe(0);
   });
 
+  it("hands packing to tail and packing staff while rejecting stale warehouse writes and preserving the audit", async () => {
+    const grants = await database.query("SELECT role_code FROM role_capabilities WHERE capability='receiving:packing_manage' ORDER BY role_code");
+    expect(grants.rows.map(row => row.role_code)).toEqual(["packing_worker", "tail_supervisor"]);
+    const packingGrants = await database.query("SELECT capability FROM role_capabilities WHERE role_code='packing_worker'");
+    expect(packingGrants.rows.map(row => row.capability)).toEqual(["receiving:packing_manage"]);
+    const received = await service.create(receiver(), {
+      styleNo: "STYLE-PACKING-ROLE-HANDOFF",
+      documentQuantity: 20, actualQuantity: 18, defectiveQuantity: 1, attachmentIds: [await readyImage()],
+    }, randomUUID());
+    const row = (await service.board(businessDate(), received.value.styleNo)).rows[0]!;
+    const input = { receivingBatchId: row.receivingBatchId, expectedVersion: row.version, expectedPackingRevisionId: null, packingQuantity: 17 };
+    for (const [id, role] of [[receiverId, "warehouse_receiver"], [supervisorId, "warehouse_supervisor"]]) {
+      await expect(service.recordPacking(packingRecorder(id, [role!]), input, randomUUID())).rejects.toMatchObject({ statusCode: 403 });
+      // Even a stale allowed-role snapshot cannot bypass the live transaction check.
+      await expect(service.recordPacking(packingRecorder(id, [role!, "packing_worker"]), input, randomUUID())).rejects.toMatchObject({ statusCode: 403 });
+      // The unchanged packing trigger uses the new authority even outside the service.
+      await expect(database.query(`INSERT INTO receiving_packing_revisions(
+        packing_revision_id,receiving_batch_id,packing_quantity,recorded_by,operation_event_id,request_id
+      ) VALUES($1,$2,$3,$4,$5,$6)`, [randomUUID(), row.receivingBatchId, 17, id, randomUUID(), randomUUID()])).rejects.toMatchObject({ code: "42501" });
+    }
+    expect((await database.query("SELECT receiving_authorized_board_operator($1,'receiving:packing_manage') AS roles", [mixedId])).rows[0]!.roles)
+      .toEqual(["packing_worker", "warehouse_receiver"]);
+    const competing = await Promise.allSettled([
+      service.recordPacking(packingRecorder(), input, randomUUID()),
+      service.recordPacking(packingRecorder(tailId, ["tail_supervisor"]), { ...input, packingQuantity: 16 }, randomUUID()),
+    ]);
+    expect(competing.filter(item => item.status === "fulfilled")).toHaveLength(1);
+    expect(competing.find(item => item.status === "rejected")).toMatchObject({ reason: { statusCode: 403 } });
+    const history = await database.query(`SELECT revision.packing_quantity,revision.recorded_by,event.actor_roles,
+      event.authorization_capability,event.after_state
+      FROM receiving_packing_revisions revision JOIN operation_events event ON event.event_id=revision.operation_event_id
+      WHERE revision.receiving_batch_id=$1`, [row.receivingBatchId]);
+    expect(history.rows).toHaveLength(1);
+    const onlyRevision = history.rows[0]!;
+    expect(onlyRevision).toMatchObject({ authorization_capability: "receiving:packing_manage",
+      ...(onlyRevision.recorded_by === packerId ? { actor_roles: ["packing_worker"], packing_quantity: "17" }
+        : { recorded_by: tailId, actor_roles: ["tail_supervisor"], packing_quantity: "16" }) });
+    expect(onlyRevision.after_state.packingQuantity).toBe(Number(onlyRevision.packing_quantity));
+    expect((await service.board(businessDate(), row.styleNo)).rows[0]).toMatchObject({ cumulativeActualQuantity: 18, packingQuantity: Number(onlyRevision.packing_quantity) });
+  });
+
   it("records cumulative packing and resolves both live differences with immutable audit", async () => {
     const created = await service.create(receiver(), {
       styleNo: "STYLE-BOARD-OPERATIONS-01",
@@ -1251,7 +1309,8 @@ runWithPostgres("receiving fact PostgreSQL contracts", () => {
       defectiveQuantity: 4,
       attachmentIds: [await readyImage()],
     }, randomUUID());
-    const before = (await service.board(today)).rows.find(
+    // Keep the date-range projection, but include all rows in this shared fixture.
+    const before = (await service.board(today, today, "", "all", 1, 50)).rows.find(
       (row) => row.receivingBatchId === receipt.value.receivingBatchId,
     )!;
 
@@ -1263,7 +1322,7 @@ runWithPostgres("receiving fact PostgreSQL contracts", () => {
       defectiveQuantity: 2,
     });
 
-    const corrected = (await service.board(today)).rows.find(
+    const corrected = (await service.board(today, today, "", "all", 1, 50)).rows.find(
       (row) => row.receivingBatchId === receipt.value.receivingBatchId,
     );
     expect(corrected).toMatchObject({

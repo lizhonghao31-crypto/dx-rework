@@ -40,6 +40,13 @@ describe("business landing target", () => {
     expect(landingTarget(user(["todo:view"], ["warehouse_receiver"]))).toBe("ui/my-tasks");
   });
 
+  it("opens the order board with only the packing role and grant, without shifting warehouse landing", () => {
+    expect(landingTarget(user(["receiving:packing_manage"], ["packing_worker"]))).toBe("ui/orders");
+    expect(landingTarget(user([], ["packing_worker"]))).toBeNull();
+    expect(landingTarget(user(["receiving:packing_manage"], ["warehouse_receiver"]))).toBeNull();
+    expect(landingTarget(user(["receiving:create", "receiving:packing_manage"], ["warehouse_receiver", "packing_worker"]))).toBe("ui/receiving");
+  });
+
   it("routes Root and management users to their actionable todo landing", () => {
     expect(landingTarget({
       ...user(["receiving:create", "todo:view"], ["warehouse_receiver"]),

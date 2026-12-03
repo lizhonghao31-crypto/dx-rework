@@ -301,5 +301,17 @@
     ],
     "onlineCompatible": false,
     "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0240_receiving_packing_roles",
+    "checksum": "e6480ff14564db9e378c9c777ef19ad4f0a9225c37c2721b11a4b871c119c000",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "tables": ["public.business_roles", "public.role_capabilities", "public.capability_catalog"],
+    "triggerTables": ["public.business_roles", "public.role_capabilities", "public.capability_catalog"],
+    "schema": "public",
+    "functions": ["public.receiving_authorized_board_operator(uuid,text)"],
+    "languages": ["plpgsql"],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
   }
 ]
