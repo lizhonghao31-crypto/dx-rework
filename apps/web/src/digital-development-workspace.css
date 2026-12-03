@@ -677,10 +677,16 @@
   inline-size:36px;block-size:36px;vertical-align:middle;
 }
 .development-golden .development-list-viewport .development-list-identifiers{flex:1;min-inline-size:0}
-.development-golden .development-list-viewport .development-list-primary-number{display:flex;align-items:center;gap:4px;white-space:nowrap}
+.development-golden .development-list-viewport .development-list-primary-number{display:flex;align-items:center;gap:4px}
 .development-golden .development-list-viewport .development-list-primary-number>.dx-badge{flex:none}
 .development-golden .development-list-viewport :is(.development-list-primary-number>strong,.development-list-style-number){
-  display:block;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  display:block;min-inline-size:0;overflow-wrap:anywhere;white-space:normal;
+}
+.development-golden .development-list-viewport .development-list-primary-number>.development-list-order-number{white-space:nowrap}
+@media(max-width:800px){
+ .development-golden .development-list-viewport a.development-row-select .development-list-legacy-number{
+   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+ }
 }
 
 .designer-order-area .development-designer-correction{min-inline-size:0;border:1px solid var(--production-border,#dce3eb);border-radius:8px;padding:12px;margin:12px 0;background:#fff}

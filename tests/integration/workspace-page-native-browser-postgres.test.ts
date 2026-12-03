@@ -151,6 +151,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      expect(dimensions.whiteSpace).toBe('nowrap');
      expect(dimensions.available,`viewport ${width}, order ${number}`).toBeGreaterThanOrEqual(dimensions.needed);
     }
+    for(const longStyle of [long.locator('.development-list-legacy-number'),row(different).locator('.development-list-style-number')]){
+     const fits=await longStyle.evaluate(node=>node.scrollWidth<=node.clientWidth&&getComputedStyle(node).whiteSpace==='normal');
+     if(width>800)expect(fits,`full style number at ${width}px`).toBe(true);
+    }
    }
    const longNumber=await long.locator('.development-list-primary-number strong').evaluate(node=>({
     length:node.textContent?.length,overflow:getComputedStyle(node).textOverflow,
@@ -168,12 +172,15 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await search.fill(legacy!.style);
    expect((await queried).ok()).toBe(true);
    const link=list.getByRole('link',{name:legacy!.style,exact:true});
-   await link.click();
+   await page.setViewportSize({width:390,height:900});
+   await link.focus();
+   await page.keyboard.press('Enter');
    await expect.poll(()=>new URL(page.url()).searchParams.get('development')).toBe(legacy!.id);
    await page.locator('.designer-order-identity').getByText('款号 '+legacy!.style,{exact:true}).waitFor();
    await page.getByRole('button',{name:'返回来源',exact:true}).click();
    await link.waitFor();
    expect(await search.inputValue()).toBe(legacy!.style);
+   await page.setViewportSize({width:1366,height:900});
    const po='TEST-PO-1-2';
    const poSearch=searchResponse(po);
    await search.fill(po);

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "4e5f5c5703d5ce0a8565ac81040165712728e7c3",
-  "sourceFingerprint": "4af9f49ca8c349a140273ab0c257ea67ddd83f5bfa5ce235ecd6ea276dd78381",
+  "sourceFingerprint": "269ed1abc8df0d717dbac96af0d3519e6f64b1c28a1aabda6831fd397b32c607",
   "rules": [
     {
       "rule": "开发工作区把款图和现有订单ID、款号合到一列；统一正常和明细失败行；以业务字段定位寄样。",
@@ -43,19 +43,19 @@
       "passed": 4,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "4e5f5c5703d5ce0a8565ac81040165712728e7c3",
-      "sourceFingerprint": "4af9f49ca8c349a140273ab0c257ea67ddd83f5bfa5ce235ecd6ea276dd78381",
+      "testedHead": "e52068834b2603a9788fd14a56ba820e59491610",
+      "sourceFingerprint": "269ed1abc8df0d717dbac96af0d3519e6f64b1c28a1aabda6831fd397b32c607",
       "cwd": "/workspace/scratch/designer-directory-order-id",
       "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 360000 --testTimeout 360000 tests/integration/workspace-page-native-browser-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-directory-order-workspace.json",
       "context": "真实 Chromium、原签名应用和隔离 PostgreSQL。真实分页、款号/PO 搜索、原入口和回链；图片故障及编号组合使用页面测试数据，异常行沿现有只读回执夹具。实测 1366、1165、390 CSS px。",
-      "startedAt": "2026-12-03T12:00:15.429000+00:00",
-      "endedAt": "2026-12-03T12:02:23.972468+00:00",
+      "startedAt": "2026-12-03T12:06:06.520000+00:00",
+      "endedAt": "2026-12-03T12:07:52.658466+00:00",
       "log": "/tmp/dx-directory-order-workspace.log",
-      "logSha256": "298fb5f0c9dc8fa3b98cddb236df4574abd6f0c859c2010ae0fe2552c7e46ec4",
+      "logSha256": "b4f058d33e48ecf198e674ebce414bf6d2cd1d86f00edb9d63383a5875b5b257",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "8d0aca7da644b343c023739dcf5418ca6225f3fc7082a4daa2b569388df9d156"
+          "sha256": "d8a25ff2e8ace578aeb4aec601630d10cc8570217dc673dac326d610cc8541ac"
         }
       ]
     },
@@ -67,19 +67,19 @@
       "passed": 2,
       "failed": 0,
       "skipped": 39,
-      "testedHead": "4e5f5c5703d5ce0a8565ac81040165712728e7c3",
-      "sourceFingerprint": "4af9f49ca8c349a140273ab0c257ea67ddd83f5bfa5ce235ecd6ea276dd78381",
+      "testedHead": "e52068834b2603a9788fd14a56ba820e59491610",
+      "sourceFingerprint": "269ed1abc8df0d717dbac96af0d3519e6f64b1c28a1aabda6831fd397b32c607",
       "cwd": "/workspace/scratch/designer-directory-order-id",
       "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 360000 --testTimeout 360000 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'resumes an unnumbered draft|old designer URL opens the work list' --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-directory-order-creation.json",
       "context": "原签名设计师的创建入口、草稿箱与旧 URL；编号预下单恢复、发布并正式确认原来源。",
-      "startedAt": "2026-12-03T12:00:31.541000+00:00",
-      "endedAt": "2026-12-03T12:02:28.963202+00:00",
+      "startedAt": "2026-12-03T12:06:06.488000+00:00",
+      "endedAt": "2026-12-03T12:07:45.255747+00:00",
       "log": "/tmp/dx-directory-order-creation.log",
-      "logSha256": "475f52f92c3415c3d063859a13dd170b60bf9394924877b83af694e40122ee63",
+      "logSha256": "dbad64de9e456749defb8f10b176e6949a213deb904f54f0e5381d4e7d273f27",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "25df574bb73bf5e15bb8db3150ee111c553a9891abaa87ace1903ed4199e995a"
+          "sha256": "a087731fa68c19967c732de7bd03dd0cd5573a3ef36424ad57876a5da40c63de"
         }
       ]
     },
@@ -91,19 +91,19 @@
       "passed": 2,
       "failed": 0,
       "skipped": 3,
-      "testedHead": "4e5f5c5703d5ce0a8565ac81040165712728e7c3",
-      "sourceFingerprint": "4af9f49ca8c349a140273ab0c257ea67ddd83f5bfa5ce235ecd6ea276dd78381",
+      "testedHead": "e52068834b2603a9788fd14a56ba820e59491610",
+      "sourceFingerprint": "269ed1abc8df0d717dbac96af0d3519e6f64b1c28a1aabda6831fd397b32c607",
       "cwd": "/workspace/scratch/designer-directory-order-id",
       "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 360000 --testTimeout 360000 tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t 'lets the actual merchandiser enter from My Tasks|converts the original preorder in the wizard' --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-directory-order-preorder.json",
       "context": "原签名设计师及订单跟单使用原待办、真实 PostgreSQL，原预下单实投及转正式保留原权限、凭证及日期。",
-      "startedAt": "2026-12-03T12:00:31.559000+00:00",
-      "endedAt": "2026-12-03T12:02:04.936915+00:00",
+      "startedAt": "2026-12-03T12:06:06.345000+00:00",
+      "endedAt": "2026-12-03T12:07:26.080014+00:00",
       "log": "/tmp/dx-directory-order-preorder.log",
-      "logSha256": "f659dbdb6502a105c30b5185d9f7593810dd2d386788b1d46be3365a998707cf",
+      "logSha256": "d3ae7381f85c97dcd24859f253634d522e7ce1c112ba72713208f900981c1adc",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "65b01ab6c19a1d97844cf669254464fef5f87c425ebdd0e2faa4f5f651de54b2"
+          "sha256": "8106ea6ccd16d954d51197c939296752de2ed84d8f0f202f0a4d0e022c4970c4"
         }
       ]
     },
@@ -115,19 +115,19 @@
       "passed": 1,
       "failed": 0,
       "skipped": 46,
-      "testedHead": "4e5f5c5703d5ce0a8565ac81040165712728e7c3",
-      "sourceFingerprint": "4af9f49ca8c349a140273ab0c257ea67ddd83f5bfa5ce235ecd6ea276dd78381",
+      "testedHead": "e52068834b2603a9788fd14a56ba820e59491610",
+      "sourceFingerprint": "269ed1abc8df0d717dbac96af0d3519e6f64b1c28a1aabda6831fd397b32c607",
       "cwd": "/workspace/scratch/designer-directory-order-id",
       "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 360000 --testTimeout 360000 tests/integration/zz-local-development-list-shipping.test.ts -t 'records the real sample dispatch from the designer detail' --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-directory-order-shipping.json",
       "context": "原业务角色在详情实际记录样衣寄出，再从原列表核对日期与快递号所在列。临时测试夹具沿用真实执行轨迹，仅增加列位置与计算样式断言；源摘要 0269bfa6b0d3ea33053bea9ba3d0c03e293283ce6fe3d5c48dd64e9c3abd0d94",
-      "startedAt": "2026-12-03T12:00:31.154000+00:00",
-      "endedAt": "2026-12-03T12:01:52.633675+00:00",
+      "startedAt": "2026-12-03T12:06:06.607000+00:00",
+      "endedAt": "2026-12-03T12:07:07.237831+00:00",
       "log": "/tmp/dx-directory-order-shipping.log",
-      "logSha256": "0a826d79ea8123a777fde91914066f01d28e9c29df7450e5012e82727f609621",
+      "logSha256": "ea81b31a8ddc2b3539a210c02f28fd7638b1f7e7fdb6596e9cab7542f284b024",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "5e12720d34e43f9ef641ca8be713c02322e34e003972a927f18ec129065a54bf"
+          "sha256": "6723612e54d334d23afc23854d1f017bfc8c01be056e76bc6b2e51e19bb71436"
         }
       ]
     }

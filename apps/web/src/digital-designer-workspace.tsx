@@ -67,7 +67,7 @@ function WorkspaceOrderIdentity({styleNumber,orderNumber,thumbnail,rush}:{
     </span>
     <span className="development-list-identifiers">
       <span className="development-list-primary-number">
-        <strong>{orderNumber||styleNumber}</strong>
+        <strong className={orderNumber?'development-list-order-number':'development-list-legacy-number'}>{orderNumber||styleNumber}</strong>
         <OrderRushBadge value={rush}/>
       </span>
       {orderNumber&&styleNumber!==orderNumber&&<small className="development-list-style-number">款号：{styleNumber}</small>}
