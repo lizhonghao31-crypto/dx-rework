@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {parseArgs} from 'node:util';
 import {pathToFileURL} from 'node:url';
-import {verifyFinalCloseout} from './final-closeout.mjs';
+import {verifyFinalCloseout,verifyMergeAuthorization} from './final-closeout.mjs';
 import {AFFECTED_MAP_PATH, affectedEntryPlan} from './full-gate-risk-map.mjs';
 import {AFFECTED_JOB, parseAffectedReceipt} from './affected-entry-preflight.mjs';
 import {HOSTED_REVIEW_POLICY, affectedCasesWithReview, readHostedReview, reviewDigest} from './hosted-review-preflight.mjs';
@@ -150,13 +150,27 @@ async function commitTree(api, sha) {
   if (result.sha !== ref || result.truncated !== false || !Array.isArray(result.tree)) {
     throw Error('Cannot obtain complete pinned GitHub tree for affected entries');
   }
-  return new Map(result.tree.filter(entry=>entry.type!=='tree')
-    .map(entry=>[entry.path,entry.type+':'+entry.mode+':'+entry.sha]));
+  const tree=new Map();
+  for(const entry of result.tree){
+    if(entry.type==='tree')continue;
+    if(!['blob','commit'].includes(entry.type)||typeof entry.path!=='string'||!entry.path
+       ||!['100644','100755','120000','160000'].includes(entry.mode)||tree.has(entry.path))throw Error('Invalid or duplicate pinned tree entry');
+    tree.set(entry.path,entry.type+':'+entry.mode+':'+requireSha(entry.sha));
+  }
+  return tree;
 }
 
 const changedTreePaths=(base,head)=>[...new Set([...base.keys(),...head.keys()])].filter(path=>base.get(path)!==head.get(path));
+async function frozenChanges(api,plan){
+  const [base,head]=await Promise.all([commitTree(api,plan.base),commitTree(api,plan.head)]);
+  const changes=changedTreePaths(base,head).sort().map(path=>({
+    path,action:!base.has(path)?'added':!head.has(path)?'deleted':'modified',
+    before:base.get(path)??null,after:head.get(path)??null,
+  }));
+  return {base,changes};
+}
 
-export async function affectedEntriesFor(api, plan) {
+export async function affectedEntriesFor(api, plan, frozen) {
   if (plan.kind !== 'full') return {active:false, selected:[], registry:null, paths:[]};
   let pinned;
   try { pinned = await api.request(`${prefix}/contents/${AFFECTED_MAP_PATH}?ref=${plan.base}`); }
@@ -167,9 +181,9 @@ export async function affectedEntriesFor(api, plan) {
   if (pinned.type!=='file' || pinned.encoding!=='base64' || typeof pinned.content!=='string'
     || pinned.content.length>131072) throw Error('Cannot read pinned affected-entry risk map');
   const registry = JSON.parse(Buffer.from(pinned.content,'base64').toString('utf8'));
-  const [base,head] = await Promise.all([commitTree(api,plan.base),commitTree(api,plan.head)]);
+  const {base,changes}=frozen??await frozenChanges(api,plan);
   if (!base.has(AFFECTED_MAP_PATH)) throw Error('Pinned affected-entry map is missing from its commit tree');
-  const paths=changedTreePaths(base,head);
+  const paths=changes.map(c=>c.path);
   return {active:true, registry, paths, selected:affectedEntryPlan(registry,paths)};
 }
 
@@ -239,7 +253,7 @@ export async function proofForRun(api, run, plan, phase) {
   const receipt = parseReceipt(log);
   const expected = {...plan, phase};
   assertRunBinding(run, job, receipt, expected);
-  return {runId: run.id, jobId: job.id, receipt};
+  return {runId: run.id, jobId: job.id, receipt, ...(job.completed_at?{completedAt:job.completed_at}:{})};
 }
 
 export async function lightProof(api, plan) {
@@ -281,10 +295,11 @@ export async function requestFinal(api, number, head, {apply = false, reviewPoli
     if ((await inspect(api, number, head)).ref !== snapshot.ref) throw new Error('PR base/mode changed while inspecting the existing final request');
     return {...status, reviewDecision: review};
   }
-  const affected = await affectedEntriesFor(api,snapshot.plan);
+  const frozen=await frozenChanges(api,snapshot.plan);
+  const affected = await affectedEntriesFor(api,snapshot.plan,frozen);
   const hosted = await hostedReviewFor(api,snapshot.plan,affected);
   if(hosted&&hosted.reviewedHead!==review.commit_sha)throw Error('Hosted Review and operator Review differ');
-  const closeout = await verifyFinalCloseout(api,snapshot.plan,closeoutPath,review,affectedCasesWithReview(affected.selected,hosted));
+  const closeout = await verifyFinalCloseout(api,snapshot.plan,closeoutPath,review,affectedCasesWithReview(affected.selected,hosted),frozen.changes);
   const request = {ref: `refs/heads/${snapshot.ref}`, sha: head};
   const fresh = await inspect(api, number, head);
   if (fresh.ref !== snapshot.ref) throw new Error('PR base/mode changed before the final request');
@@ -299,7 +314,7 @@ export async function requestFinal(api, number, head, {apply = false, reviewPoli
   return {state: 'requested', ref: snapshot.ref, head, closeout, review: review.commentId ?? null, reviewDecision: review};
 }
 
-export async function verifyMerge(api, number, head, {reviewPolicy} = {}) {
+export async function verifyMerge(api, number, head, {reviewPolicy,closeoutPath} = {}) {
   const snapshot = await inspect(api, number, head);
   const review = await reviewFor(api, snapshot, reviewPolicy);
   if (!await existingRef(api, snapshot.ref, head)) throw new Error('No explicit final request for this Head/base/mode');
@@ -310,21 +325,23 @@ export async function verifyMerge(api, number, head, {reviewPolicy} = {}) {
   const light = final.receipt.checks.some(check => check.execution === 'verified_reuse')
     ? await lightProof(api, snapshot.plan) : null;
   assertReuseLineage(final.receipt,light);
+  const {changes}=await frozenChanges(api,snapshot.plan);
+  const authorization=await verifyMergeAuthorization(api,snapshot.plan,changes,closeoutPath,final.completedAt);
   const fresh = await inspect(api, number, head);
   if (fresh.ref !== snapshot.ref) throw new Error('PR Head/base/mode changed during merge verification');
   const {branch} = fresh;
   return {head, base: snapshot.plan.base, review: review.commentId ?? null, reviewedHead: review.commit_sha ?? null, reviewDecision: review,
-    lightRun: light?.runId ?? null, final, platform: {protected: branch.protected,
+    lightRun: light?.runId ?? null, final, ...(authorization?{authorization}:{}), platform: {protected: branch.protected,
       visibleRequiredChecks: branch.protection?.required_status_checks ?? null,
       boundary: 'Read-only evidence permits the governed merge operation; this command does not merge or change server protection.'}};
 }
 
 export async function reviewStep(api, number, head, requestId, {now = Date.now(), apply = false, stateDir = tmpdir()} = {}) {
-  const {plan}=await inspect(api, number, head);
+  await inspect(api, number, head);
   const decide = async () => {
     const comments=await api.comments(number);
     const decision=reviewDecision({comments,requestId,now,expectedHead:head});
-    if (plan.kind!=='full'||decision.action!=='reopen') return decision;
+    if (decision.action!=='reopen') return decision;
     const manual=comments.filter(comment=>comment.body?.trim()==='@codex review');
     if(manual.length>=2)return {action:'review_round_limit',limit:2};
     const reviews=await api.pages(`${prefix}/pulls/${number}/reviews`);
@@ -377,7 +394,7 @@ async function main() {
   const api = new GitHub(), number = Number(values.pr), head = requireSha(values.head);
   const reviewPolicy = values['review-not-required'] ? {required: false, reason: values['review-reason'], authorization: values['review-authorization']} : undefined;
   if (positionals[0] === 'request-final') console.log(JSON.stringify(await requestFinal(api, number, head, {apply: values.apply, reviewPolicy, closeoutPath:values.closeout}), null, 2));
-  else if (positionals[0] === 'verify-merge') console.log(JSON.stringify(await verifyMerge(api, number, head, {reviewPolicy}), null, 2));
+  else if (positionals[0] === 'verify-merge') console.log(JSON.stringify(await verifyMerge(api, number, head, {reviewPolicy,closeoutPath:values.closeout}), null, 2));
   else if (positionals[0] === 'watch-review') {
     if (values.apply && !values['review-retry-authorized']) throw new Error('Review retry requires the explicit standing authorization flag');
     let requestId = Number(values['request-id']);

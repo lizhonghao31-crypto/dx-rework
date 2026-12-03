@@ -1,135 +1,134 @@
 {
   "version": 1,
-  "base": "4e5f5c5703d5ce0a8565ac81040165712728e7c3",
-  "sourceFingerprint": "269ed1abc8df0d717dbac96af0d3519e6f64b1c28a1aabda6831fd397b32c607",
+  "base": "609ba6f19304f3a89160253e12206ac0a8577b00",
+  "sourceFingerprint": "0d58e4cc67aa3e23640316da2c222498634036cb12781f5cdd46d5e461b2edc3",
+  "risk": "full",
   "rules": [
     {
-      "rule": "开发工作区把款图和现有订单ID、款号合到一列；统一正常和明细失败行；以业务字段定位寄样。",
-      "source": "Eric 批准的模块02开发工作区单列排版，施工回执 6ab77ff5-2698-5942-960c-5f16b0d90f3a。",
+      "rule": "根文件只保留日用入口，专题逐条保留原有效条款和相应语义。",
+      "source": "Eric 授权的两张 PR 审核稿第 1 版之 PR1 段，Library libfile_fde3_f-33772a7f5b748191a270a5d409f354f5_c8d3bf5d609c8191bce6411a30e94d44；不含 PR2。",
       "writes": [
-        "apps/web/src/digital-designer-workspace.tsx#WorkspaceOrderIdentity",
-        "apps/web/src/digital-development-workspace.css#development-list-identity",
-        "tests/integration/workspace-page-native-browser-postgres.test.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
+        "AGENTS.md",
+        ".github/pull_request_template.md",
+        "docs/governance/chatgpt-codex-construction-workflow-v1.0.md",
+        "docs/governance/construction-evidence-v1.md",
+        "docs/governance/final-closeout-v1.md",
+        "docs/governance/github-actions-usage-policy-v1.0.md",
+        "docs/governance/review-first-final-head-20261027.md",
+        "docs/governance/runtime-compatibility-and-safety.md",
+        "docs/engineering/m01-browser-canonical-checklist.md",
+        "scripts/ci/governance-policy.test.mjs"
       ],
       "reads": [
-        "apps/api/src/production-platform/journey-query.ts#issuedOrderNumber",
-        "apps/web/src/designer-order-workbench.tsx#DesignerOrderWorkbench",
-        "packages/contracts/src/digital-development-workspace.ts#DevelopmentUnavailableRow"
+        "docs/architecture/business-module-boundaries.md",
+        "docs/requirements/platform-permission-golden-source-v1.0.md",
+        "docs/operations/acceptance-lab-runbook-v1.0.md",
+        "docs/engineering/ci-sla-journey-selection-20261117.md"
       ],
       "oldTests": [
-        "tests/integration/workspace-page-native-browser-postgres.test.ts",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
+        "scripts/ci/governance-policy.test.mjs"
       ],
-      "initialization": "原浏览器启动、原 App 认证、隔离低权限 PostgreSQL。渲染异常和图片失败用有明示边界的本地测试夹具。",
-      "dateAndPermission": "原角色、分页、访问权限、有效编号来源与业务寄样日期不变；无业务号时显示已有款号。",
-      "expectation": "表头/正常/异常共11列；36×36缩略图与12px间距；普通编号不换行；原寄样、进入返回和翻页均通过。",
+      "initialization": "实际远端 release 旧根规则逐行范围 3–143；逐项保留触发、动作、禁止和例外；链接实际路径、标题及治理消费者。",
+      "dateAndPermission": "不恢复历史暂停或豁免，不开部署、真实数据或权限操作。人工合并路径仍受平台保护。",
+      "expectation": "根入口可达，六个领域链接不缺；迁移后真正的断言读取新真源而不是删除。",
       "checks": [
-        "workspace",
-        "creation",
-        "preorder",
-        "shipping"
+        "focused",
+        "preflight"
+      ]
+    },
+    {
+      "rule": "高风险候选对现有施工索引、真实 Git 树差异和原批准记录进行结构化核对。",
+      "source": "Eric 授权的两张 PR 审核稿第 1 版之 PR1 段，Library libfile_fde3_f-33772a7f5b748191a270a5d409f354f5_c8d3bf5d609c8191bce6411a30e94d44；不含 PR2。",
+      "writes": [
+        "scripts/ci/pr-gate-controller.mjs#frozenChanges",
+        "scripts/ci/final-closeout.mjs#verifyAuthorization",
+        "scripts/ci/construction-evidence.mjs#validateAuthorizationScope",
+        "scripts/ci/construction-evidence.test.mjs",
+        "scripts/ci/final-closeout.test.mjs",
+        "scripts/ci/pr-gate-controller.test.mjs"
+      ],
+      "reads": [
+        "scripts/ci/full-gate-risk-map.mjs#classifyFullGatePaths",
+        "scripts/ci/affected-entry-preflight.mjs#affectedEntryPlan",
+        "scripts/ci/final-closeout.fixture.mjs",
+        "scripts/ci/pr-gate-protocol.mjs#assertRunBinding"
+      ],
+      "oldTests": [
+        "scripts/ci/construction-evidence.test.mjs",
+        "scripts/ci/final-closeout.test.mjs",
+        "scripts/ci/pr-gate-controller.test.mjs"
+      ],
+      "initialization": "使用控制器原 request-final preview/apply 和 verify-merge；API 与迁移和库存写入都仅测试 fixture，真实产品零差异。",
+      "dateAndPermission": "不替代原授权或认定聊天身份，不新建审批表或权限。按真实 Head/base 与原评论出处或人核聊天绑定，复核撤回和原范围。",
+      "expectation": "普通 Quick/治理 Full 不新增授权字段；批准的高风险允许，未批准迁移或库存、正文自填与旧 Head 不能启动，绿 CI 也不能代替；旧引用查询仍可读。",
+      "checks": [
+        "focused",
+        "preflight"
+      ]
+    },
+    {
+      "rule": "已有原入口、首次 Light、独立 Review 以及冻结后唯一单路 Full 的路径保持。",
+      "source": "Eric 授权的两张 PR 审核稿第 1 版之 PR1 段，Library libfile_fde3_f-33772a7f5b748191a270a5d409f354f5_c8d3bf5d609c8191bce6411a30e94d44；不含 PR2。",
+      "writes": [
+        "scripts/ci/pr-gate-controller.mjs#reviewStep",
+        "scripts/ci/pr-gate-controller.mjs#requestFinal",
+        "scripts/ci/pr-gate-controller.mjs#verifyMerge",
+        "scripts/ci/pr-gate-controller.test.mjs"
+      ],
+      "reads": [
+        ".github/workflows/ci.yml#affected_entries",
+        "scripts/ci/hosted-review-preflight.mjs#readHostedReview",
+        "scripts/ci/affected-entry-map.json",
+        "scripts/test-preflight.mjs",
+        "scripts/test-suite-plan.mjs#fullGatePostgresPlan"
+      ],
+      "oldTests": [
+        "scripts/ci/pr-gate-controller.test.mjs",
+        "scripts/ci/final-closeout.test.mjs"
+      ],
+      "initialization": "按实际差异风险分 FULL；本次仅治理入口，没有命中业务受影响原入口，原生业务不适用另记。保持原 workflow、one PG lane、选测与真实生命周期。",
+      "dateAndPermission": "原两轮上限、未决 Review 拦截、真实受影响用例缺失不请求、禁止新 nonce，点点进 Full 前另核本批授权。",
+      "expectation": "原有公开控制器测试和真实治理预检通过。修复第二轮无需第三轮；已存在的引用不因增加本地核证要求而重触。",
+      "checks": [
+        "focused",
+        "preflight"
       ]
     }
   ],
   "checks": [
     {
-      "id": "workspace",
+      "id": "focused",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 4,
+      "command": "node --test --test-reporter=tap scripts/ci/governance-policy.test.mjs scripts/ci/construction-evidence.test.mjs scripts/ci/final-closeout.test.mjs scripts/ci/pr-gate-controller.test.mjs",
+      "passed": 86,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "e52068834b2603a9788fd14a56ba820e59491610",
-      "sourceFingerprint": "269ed1abc8df0d717dbac96af0d3519e6f64b1c28a1aabda6831fd397b32c607",
-      "cwd": "/workspace/scratch/designer-directory-order-id",
-      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 360000 --testTimeout 360000 tests/integration/workspace-page-native-browser-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-directory-order-workspace.json",
-      "context": "真实 Chromium、原签名应用和隔离 PostgreSQL。真实分页、款号/PO 搜索、原入口和回链；图片故障及编号组合使用页面测试数据，异常行沿现有只读回执夹具。实测 1366、1165、390 CSS px。",
-      "startedAt": "2026-12-03T12:06:06.520000+00:00",
-      "endedAt": "2026-12-03T12:07:52.658466+00:00",
-      "log": "/tmp/dx-directory-order-workspace.log",
-      "logSha256": "b4f058d33e48ecf198e674ebce414bf6d2cd1d86f00edb9d63383a5875b5b257",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "d8a25ff2e8ace578aeb4aec601630d10cc8570217dc673dac326d610cc8541ac"
-        }
-      ]
+      "testedHead": "609ba6f19304f3a89160253e12206ac0a8577b00",
+      "sourceFingerprint": "0d58e4cc67aa3e23640316da2c222498634036cb12781f5cdd46d5e461b2edc3",
+      "context": "Node 22.22.2/npm 10.9.9；实际暂存候选的原治理脚本、真实 Git 临时 fixture 与不联网的 controller API 样本；未执行现场操作或正式门禁。",
+      "startedAt": "2026-12-03T15:52:33Z",
+      "endedAt": "2026-12-03T15:52:34Z",
+      "log": "/workspace/scratch/dx-gov-pr1/focused.log",
+      "logSha256": "45d5e438f1bd78d8377fd1f07f3ab2c3a609e4b8215338b55fcfa24addcb64a2"
     },
     {
-      "id": "creation",
+      "id": "preflight",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 2,
+      "command": "node scripts/test-preflight.mjs",
+      "passed": 322,
       "failed": 0,
-      "skipped": 39,
-      "testedHead": "e52068834b2603a9788fd14a56ba820e59491610",
-      "sourceFingerprint": "269ed1abc8df0d717dbac96af0d3519e6f64b1c28a1aabda6831fd397b32c607",
-      "cwd": "/workspace/scratch/designer-directory-order-id",
-      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 360000 --testTimeout 360000 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'resumes an unnumbered draft|old designer URL opens the work list' --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-directory-order-creation.json",
-      "context": "原签名设计师的创建入口、草稿箱与旧 URL；编号预下单恢复、发布并正式确认原来源。",
-      "startedAt": "2026-12-03T12:06:06.488000+00:00",
-      "endedAt": "2026-12-03T12:07:45.255747+00:00",
-      "log": "/tmp/dx-directory-order-creation.log",
-      "logSha256": "dbad64de9e456749defb8f10b176e6949a213deb904f54f0e5381d4e7d273f27",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "a087731fa68c19967c732de7bd03dd0cd5573a3ef36424ad57876a5da40c63de"
-        }
-      ]
-    },
-    {
-      "id": "preorder",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 2,
-      "failed": 0,
-      "skipped": 3,
-      "testedHead": "e52068834b2603a9788fd14a56ba820e59491610",
-      "sourceFingerprint": "269ed1abc8df0d717dbac96af0d3519e6f64b1c28a1aabda6831fd397b32c607",
-      "cwd": "/workspace/scratch/designer-directory-order-id",
-      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 360000 --testTimeout 360000 tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t 'lets the actual merchandiser enter from My Tasks|converts the original preorder in the wizard' --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-directory-order-preorder.json",
-      "context": "原签名设计师及订单跟单使用原待办、真实 PostgreSQL，原预下单实投及转正式保留原权限、凭证及日期。",
-      "startedAt": "2026-12-03T12:06:06.345000+00:00",
-      "endedAt": "2026-12-03T12:07:26.080014+00:00",
-      "log": "/tmp/dx-directory-order-preorder.log",
-      "logSha256": "d3ae7381f85c97dcd24859f253634d522e7ce1c112ba72713208f900981c1adc",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "8106ea6ccd16d954d51197c939296752de2ed84d8f0f202f0a4d0e022c4970c4"
-        }
-      ]
-    },
-    {
-      "id": "shipping",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 1,
-      "failed": 0,
-      "skipped": 46,
-      "testedHead": "e52068834b2603a9788fd14a56ba820e59491610",
-      "sourceFingerprint": "269ed1abc8df0d717dbac96af0d3519e6f64b1c28a1aabda6831fd397b32c607",
-      "cwd": "/workspace/scratch/designer-directory-order-id",
-      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 360000 --testTimeout 360000 tests/integration/zz-local-development-list-shipping.test.ts -t 'records the real sample dispatch from the designer detail' --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-directory-order-shipping.json",
-      "context": "原业务角色在详情实际记录样衣寄出，再从原列表核对日期与快递号所在列。临时测试夹具沿用真实执行轨迹，仅增加列位置与计算样式断言；源摘要 0269bfa6b0d3ea33053bea9ba3d0c03e293283ce6fe3d5c48dd64e9c3abd0d94",
-      "startedAt": "2026-12-03T12:06:06.607000+00:00",
-      "endedAt": "2026-12-03T12:07:07.237831+00:00",
-      "log": "/tmp/dx-directory-order-shipping.log",
-      "logSha256": "ea81b31a8ddc2b3539a210c02f28fd7638b1f7e7fdb6596e9cab7542f284b024",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "6723612e54d334d23afc23854d1f017bfc8c01be056e76bc6b2e51e19bb71436"
-        }
-      ]
+      "skipped": 0,
+      "testedHead": "609ba6f19304f3a89160253e12206ac0a8577b00",
+      "sourceFingerprint": "0d58e4cc67aa3e23640316da2c222498634036cb12781f5cdd46d5e461b2edc3",
+      "context": "Node 22.22.2/npm 10.9.9；实际暂存候选的原治理脚本、真实 Git 临时 fixture 与不联网的 controller API 样本；未执行现场操作或正式门禁。",
+      "startedAt": "2026-12-03T15:52:15Z",
+      "endedAt": "2026-12-03T15:52:21Z",
+      "log": "/workspace/scratch/dx-gov-pr1/preflight.log",
+      "logSha256": "7e33a1e437b252ecb805d1c7206b35b5cbc0dee1406710ecc97bd11757ee84de"
     }
   ]
 }

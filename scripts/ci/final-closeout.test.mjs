@@ -15,6 +15,12 @@ function setup(){
    if(path==='/graphql')return {data:{repository:{pullRequest:{reviewThreads:{nodes:[],pageInfo:{hasNextPage:false}}}}}};
    if(path.includes('/branches/'))return {commit:{sha:base}};
    if(path.includes('/contents/scripts/ci/affected-entry-map.json')||path.includes('/contents/scripts/ci/hosted-review-preflight.mjs'))throw new GitHubError(404,'Not Found');
+   if(path.endsWith('/git/commits/'+base))return {sha:base,tree:{sha:'1'.repeat(40)}};
+   if(path.endsWith('/git/commits/'+head))return {sha:head,tree:{sha:'2'.repeat(40)}};
+   if(path.includes('/git/trees/')){
+    const tree=path.split('/').at(-1).split('?')[0];
+    return {sha:tree,truncated:false,tree:[{path:'docs/ordinary.md',mode:'100644',type:'blob',sha:tree}]};
+   }
    if(path.includes('/contents/'))return closeout.encoded();
    if(path.includes('/logs'))return RECEIPT_PREFIX+JSON.stringify({version:1,...plan,phase:'light',runId:101,attempt:1,jobStatus:'success',missing:[],checks:['title','checkout','head','policy'].map(id=>({id,applicable:true,outcome:'success'}))});
    if(path.includes('/git/ref/heads/')){if(!state.ref)throw new GitHubError(404,'not found');return state.ref;}

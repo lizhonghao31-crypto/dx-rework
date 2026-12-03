@@ -1,6 +1,6 @@
 # 最终启动前的本批收口包
 
-长期入口为根AGENTS V3.1；复用原`pr-gate-controller.mjs request-final`；仅 Full 增加下述托管原入口前置，不改权限或分支保护。已有引用的观察不要求补包。新引用的preview和apply均在POST之前验证；失败合并输出具体问题，禁止创建引用。
+长期入口为[根 AGENTS](../../AGENTS.md)；复用原`pr-gate-controller.mjs request-final`；仅 Full 增加下述托管原入口前置，不改权限或分支保护。已有引用的观察不要求补包。新引用的preview和apply均在POST之前验证；失败合并输出具体问题，禁止创建引用。
 
 冻结候选、保留首次 Light 的真实结果、一到两轮必要 Review 及集中修复后，由任务确定的收口负责人完成具体结论，执行者准备外置JSON并运行：
 
@@ -51,3 +51,23 @@ GitHub 的 resolved 只证明线程已解决，不证明修改及实际测试已
 run/attempt/Head/Base、Review 核验内容及报告摘要，Full 必须等这一 job 成功。
 合并核证使用 GitHub 同次实际成功 job、留存步骤和回执，并独立复核冻结范围、
 Review、真实修复差异和同次用例回执。目标 Base 继续固定选测程序和原入口规则，候选不能为自己登记免测。缺可信证据时补回归，不开重复 Full 或第三轮 Review。
+
+
+## 高风险授权核对
+
+这是现有外置收口包与只读合并核对的一部分，不是第二份批准或分支保护。实际 diff 由完整固定 Git 树比对得到，改名不折叠。风险映射只给现有敏感域线索，Actions 等要求 Full 的路径不因此变成核心写入。
+
+- 提交内 `authorizationScope` 是可选索引，列出需核文件、操作、写入符号和行为。普通无敏感命中的变更不增加字段。迁移、候选核心写入以及人工识别的越界项逐项对照真实差异和原批准。实际只是读取的敏感路径须明确标注，由既有核对者确认该事实，不能让 Work 自签为安全。
+- 外置包 `authorizationReview` 绑定实际 Head/base/baseRef、提交内证据摘要和每项匹配。原批准记录批准人、服务端时间、原消息或评论、目标分支、具体范围，记录核对人、时点、结论。GitHub 评论可读时核原作者、时间和正文摘要。仅 Chat 可见的批准由协调者对照原文，脚本只能核记录完整性，不认证作者或是否充分授权。
+- `request-final --closeout` 对新引用的 preview/apply 用同一份真实冻结差异和记录核对，漂移或缺批准不 POST。`verify-merge --closeout` 对需要核对的变更再验证实际差异、原记录和合并复核结论。原批准状态撤回或未能确认不自动放行，CI 全绿不是授权。普通项不会被要求额外填写授权包。
+
+外置证据不提交，避免自引用。已有引用的状态观察仍沿旧路径，不改在途。主控须通知旧窗口重新 fetch 规则，不假定本地自动更新。底层人工入口、平台权限及真实环境边界不由本协议改变。
+
+
+### 外置包字段
+
+`authorizationScope[]` 的项目为 `{path, action, kind, symbols, behavior}`。`action` 分为 `added / modified / deleted`，`kind` 分为 `migration / core-write / out-of-scope / read-only`。写入符号与 `rules[].writes` 的 `path#symbol` 对应。改名用删除与新增分别列。没有候选项不写空索引。
+
+`authorizationReview` 含 `head/base/baseRef, reviewer, checkedAt, decision: "matches", diffSha256, evidenceSha256, approvals[]`。批准项含 `approvedBy, approvedAt, targetBranch, state: "active", scope, source, items[]`，匹配项写 `path/action/symbols`。原出处为 `{kind: "github-comment", url, bodySha256}` 或 `{kind: "chat", url}`，后者须指向具体原消息。缺出处、正文改变、撤回或匹配不符不得继续。树差异摘要使用按路径排序的 JSON 行 `{path, action, before, after}`，条目值为 `type:mode:sha`，不存在为 `null`。收口工具缺启动核对时会报告预期 diff 摘要。
+
+`mergeAuthorizationReview` 复用同一个外置包，含 `head/base/baseRef, reviewer, checkedAt, decision: "still-matches", launchSha256`，其中 `launchSha256` 为原 `authorizationReview` 的 JSON SHA-256。合并核对时点不能早于正式 Final job 完成。协调者须核批准未撤回或在另一消息中改动。即使旧 GitHub 评论内容没变，也不能据此推断没有后续撤回。
