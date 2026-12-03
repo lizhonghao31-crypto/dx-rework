@@ -162,11 +162,37 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    }));
    expect(longNumber.overflow).toBe('ellipsis');
    expect(longNumber.needed,JSON.stringify(longNumber)).toBeGreaterThan(longNumber.available);
-   expect(await list.evaluate(node=>{node.scrollLeft=node.scrollWidth;return node.scrollLeft>0;})).toBe(true);
-   await list.evaluate(node=>{node.scrollLeft=0;});
-   await page.screenshot({path:join(h.evidence,'designer-order-id-narrow.png'),fullPage:true});
-   await page.setViewportSize({width:1366,height:900});
-   await page.screenshot({path:join(h.evidence,'designer-order-id-wide.png'),fullPage:true});
+   await row(equal).locator('.development-list-order-number').hover();
+   await page.mouse.wheel(1600,0);
+   await expect.poll(()=>list.evaluate(node=>node.scrollLeft+node.clientWidth)).toBeGreaterThanOrEqual(await list.evaluate(node=>node.scrollWidth-1));
+   const lastHeader=(await list.getByRole('columnheader',{name:'创建日期',exact:true}).boundingBox())!;
+   const viewport=(await list.boundingBox())!;
+   expect(lastHeader.x+lastHeader.width).toBeLessThanOrEqual(viewport.x+viewport.width+1);
+   await page.mouse.wheel(-1600,0);
+   await expect.poll(()=>list.evaluate(node=>node.scrollLeft)).toBe(0);
+   await page.screenshot({path:join(h.evidence,'designer-order-id-narrow.png')});
+   const columnWidth=async(width:number)=>{
+    await page.setViewportSize({width,height:720});
+    return (await list.getByRole('columnheader',{name:'款图 / 订单ID',exact:true}).boundingBox())!.width;
+   };
+   const compact=await columnWidth(1366);
+   await page.screenshot({path:join(h.evidence,'designer-order-id-wide.png')});
+   const expanded=await columnWidth(1800);
+   expect.soft(expanded,'identity width does not grow with empty window space').toBeCloseTo(compact,0);
+   await page.setViewportSize({width:1366,height:720});
+   const pageScroll=()=>list.evaluate(node=>{
+    let total=window.scrollY;
+    for(let parent=node.parentElement;parent&&parent!==document.scrollingElement;parent=parent.parentElement)total+=parent.scrollTop;
+    return total;
+   });
+   for(const index of [1,7,3]){
+    await row(equal).getByRole('cell').nth(index).hover();
+    const before=await pageScroll();
+    await page.mouse.wheel(0,160);
+    await expect.poll(pageScroll,{timeout:3000}).toBeGreaterThan(before);
+    await page.mouse.wheel(0,-160);
+    await expect.poll(pageScroll,{timeout:3000}).toBeLessThanOrEqual(before);
+   }
    const search=page.getByRole('textbox',{name:'款号 / PO',exact:true});
    const queried=searchResponse(legacy!.style);
    await search.fill(legacy!.style);

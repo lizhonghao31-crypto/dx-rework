@@ -62,7 +62,7 @@
 .development-golden .development-kpi-2 .dx-production-kpi-icon{color:#8b39ff;background:#f1e8ff}
 .development-golden .development-kpi-3 .dx-production-kpi-icon{color:#ff8b00;background:#fff2e5}
 .dx-production-ui .development-golden .development-kpi strong{font-size:25px;font-weight:650;line-height:1.2}
-.development-golden .development-list-viewport{height:auto;overflow:auto;overscroll-behavior:contain}
+.development-golden .development-list-viewport{height:auto;overflow-x:auto;overscroll-behavior-x:contain}
 .development-golden .dx-production-table{table-layout:fixed}
 .dx-production-ui .development-golden .dx-production-table th{position:sticky;top:0;z-index:1;font-weight:600;font-size:13px;height:33px;padding:6px 7px}
 .development-golden .dx-production-table:not(:where(.development-directory-table)) th:nth-child(1){width:5%}
@@ -659,13 +659,13 @@
 .designer-order-area-status[data-tone=warning]{color:var(--dx-status-warning,#945b12)}
 .designer-order-area-status[data-tone=danger]{color:var(--dx-status-danger,#a83232)}
 .development-golden .development-list-viewport .development-directory-table{min-inline-size:max(60rem,1040px)}
-.development-golden .development-list-viewport th:nth-child(1){width:4%}
-.development-golden .development-list-viewport th:nth-child(2){width:25%}
-.development-golden .development-list-viewport th:nth-child(3){width:12%}
-.development-golden .development-list-viewport :is(th:nth-child(4),th:nth-child(10),th:nth-child(11)){width:6%}
-.development-golden .development-list-viewport th:nth-child(5){width:8%}
-.development-golden .development-list-viewport :is(th:nth-child(6),th:nth-child(7),th:nth-child(9)){width:7%}
-.development-golden .development-list-viewport th:nth-child(8){width:12%}
+.development-directory-table .development-directory-sequence{width:3em}
+/* Keep the full ID and badge beside the 36px thumbnail; leave spare width to style and status. */
+.development-directory-table .development-directory-identity{width:calc(18ch + 2em + 76px)}
+.development-directory-table :is(.development-directory-customer,.development-directory-round){width:5em}
+.development-directory-table :is(.development-directory-designer,.development-directory-order-type){width:6em}
+.development-directory-table .development-directory-shipped{width:8em}
+.development-directory-table :is(.development-directory-due,.development-directory-created){width:7em}
 .development-golden .development-list-viewport .development-list-shipping small>span{display:block}
 .development-golden .development-list-viewport a.development-row-select>*{flex:1;min-inline-size:0}
 .development-golden .development-list-viewport .development-list-identity{

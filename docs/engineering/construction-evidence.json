@@ -1,117 +1,55 @@
 {
   "version": 1,
-  "base": "cd6e9028a8d560ad68d1e552d020697335c1e634",
-  "sourceFingerprint": "7108fc88ab89718f34c3e8e24761fe68d5e0b11bd80886f5001f994ef078a55a",
-  "risk": "full",
+  "base": "31a54c114e14f091a210f98ed3b570e00043be9b",
+  "sourceFingerprint": "73bb3e1b82760fc8ef099efe9599978419ec01b704130e02029e7fe00b899efe",
   "rules": [
     {
-      "rule": "按原生风险和回归计划确定完整文件清单，只改变执行者和单次检查归属。",
-      "source": "Eric 已授权治理审核稿第 1 版 PR2，Library libfile_fde3_f-33772a7f5b748191a270a5d409f354f5_c8d3bf5d609c8191bce6411a30e94d44；后续明确只走正常 Quick。",
+      "rule": "款图订单ID列按内容留宽，余宽平分给款式与状态；列表只拦横向越界，纵向交给页面。",
+      "source": "已批准《开发工作区与建单优化施工方案》v1 第一部分，消息 d852f0c9-74ac-592c-bb7f-9061c2010a98。",
       "writes": [
-        ".github/workflows/full-gate.yml",
-        "scripts/ci/postgres-shard-plan.mjs#splitPostgres",
-        "scripts/ci/postgres-shard-timings.json",
-        "scripts/ci/full-gate-risk-map.mjs#SHARED_GATE_INPUTS",
-        "tests/unit/full-gate-risk-map.test.ts",
-        "scripts/ci/verify-actions-policy.mjs",
-        "scripts/ci/gate-maintenance.test.mjs"
+        "apps/web/src/digital-designer-workspace.tsx#development-directory-identity",
+        "apps/web/src/digital-development-workspace.css#development-directory-identity",
+        "tests/integration/workspace-page-native-browser-postgres.test.ts"
       ],
       "reads": [
-        ".github/workflows/ci.yml#affected_entries",
-        "scripts/test-suite-plan.mjs#fullGatePostgresPlan",
-        "scripts/test-execution-config.mjs",
-        "vitest.postgres-immediate.config.ts"
+        "apps/web/src/digital-designer-workspace.tsx#development-directory-table",
+        "packages/ui/src/production.tsx#BusinessTable",
+        "apps/web/src/use-internal-return-scroll.ts#useInternalReturnScroll"
       ],
       "oldTests": [
-        "scripts/ci/verify-actions-policy.test.mjs",
-        "tests/unit/full-gate-risk-map.test.ts"
+        "tests/integration/workspace-page-native-browser-postgres.test.ts"
       ],
-      "newTests": [
-        "scripts/ci/postgres-shard-plan.test.mjs"
-      ],
-      "initialization": "原 diff 风险选测保留，历史耗时仅分配负载，配置和 mapped、chain、Root 成员去重，单次检查按原旗标分配。",
-      "dateAndPermission": "业务规则、时间、权限与部署不变。现有正常 Quick 不能替代 Full；不改风险映射放行，不启用托管 Full。",
-      "expectation": "四片分配确定性、旧受影响选择保持、无库和预定空片无执行，单次检查不重复。",
+      "initialization": "原 indexed 环境以真实隔离库和本地 Chromium 启动；不访问线上或 Acceptance。",
+      "dateAndPermission": "不改变日期格式、订单权限、页码、业务查询、路由或其他列表。",
+      "expectation": "宽屏伸展时身份列占用不变，订单ID和急单完全可见；上下滚外层，左右到末列，原筛选和进单返回均保留。",
       "checks": [
-        "protocol",
-        "risk"
-      ]
-    },
-    {
-      "rule": "四片在同一运行及 attempt 内以实际 job、用例、角色与安全清理证明覆盖。",
-      "source": "Eric 已授权治理审核稿第 1 版 PR2，Library libfile_fde3_f-33772a7f5b748191a270a5d409f354f5_c8d3bf5d609c8191bce6411a30e94d44；后续明确只走正常 Quick。",
-      "writes": [
-        "scripts/ci/full-gate-lanes.mjs#verifyShardRecords",
-        "scripts/ci/full-gate-lanes.test.mjs",
-        "scripts/ci/postgres-shard-plan.mjs#provePostgresShards",
-        "scripts/ci/postgres-shard-plan.test.mjs",
-        "scripts/run-business-chain-gate.mjs",
-        "scripts/ci/prepare-settings-browser.mjs",
-        "scripts/ci/test-execution-contract.test.mjs",
-        "docs/governance/github-actions-usage-policy-v1.0.md"
-      ],
-      "reads": [
-        "scripts/ci/ci-gate-runtime.mjs#scopeRequired",
-        "scripts/test-resource-lifecycle.mjs",
-        "scripts/owned-command.mjs",
-        "scripts/test-database-safety.mjs",
-        "scripts/seed-base-migrations.sh"
-      ],
-      "oldTests": [
-        "scripts/ci/full-gate-lanes.test.mjs",
-        "scripts/ci/test-execution-contract.test.mjs"
-      ],
-      "newTests": [
-        "scripts/ci/postgres-shard-plan.test.mjs"
-      ],
-      "initialization": "先独立收集 Vitest 原生名称，按原入口做浏览器和合成隔离 PostgreSQL 的定点反例，再核 schema、worker 和容器证据。",
-      "dateAndPermission": "测试资源沿用可核的低权限逻辑身份；不碰真实数据或 Acceptance 库。镜像周版只记，工具链漂移拒绝。GitHub 托管四片与整套耗时未验。",
-      "expectation": "正常同 run/attempt 四片可合成原结果，错 attempt、缺片或用例、重复、失败、新增跳过、错误工具链、未安全清理和错逻辑库一律阻断。",
-      "checks": [
-        "protocol"
+        "native-designer-workspace"
       ]
     }
   ],
   "checks": [
     {
-      "id": "protocol",
+      "id": "native-designer-workspace",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "command": "node --test scripts/ci/*.test.mjs",
-      "passed": 358,
+      "passed": 4,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "1ebf0e50ccad942829d6e1bf76945284836fd482",
-      "sourceFingerprint": "7108fc88ab89718f34c3e8e24761fe68d5e0b11bd80886f5001f994ef078a55a",
-      "context": "锁定 Node 22.22.2、npm 10.9.9；现行调度和聚合的协议回归，以及实际原守卫、构建产物与 Git 封装测试。",
-      "cwd": "/workspace/dx-gov-pr2",
-      "log": "/workspace/scratch/dx-gov-pr2/protocol.log",
-      "logSha256": "22dcfc77c5d1de9d51429e75d31d92fedb86d89c26dbe74c1bf611cb6e0859da",
-      "startedAt": "2026-12-03T16:33:38Z",
-      "endedAt": "2026-12-03T16:33:42Z"
-    },
-    {
-      "id": "risk",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "command": "node node_modules/vitest/vitest.mjs run tests/unit/full-gate-risk-map.test.ts --reporter=default --reporter=json",
-      "passed": 143,
-      "failed": 0,
-      "skipped": 0,
-      "testedHead": "1ebf0e50ccad942829d6e1bf76945284836fd482",
-      "sourceFingerprint": "7108fc88ab89718f34c3e8e24761fe68d5e0b11bd80886f5001f994ef078a55a",
-      "context": "锁定 Node 22.22.2、Vitest 4.1.10；实际原风险映射和范围保持，无云端 Full。",
-      "cwd": "/workspace/dx-gov-pr2",
-      "log": "/workspace/scratch/dx-gov-pr2/risk.log",
-      "logSha256": "f03a710b09bd81f5df7df65d1a891ad96a0427bd956b28be6eb3eba9547b255f",
-      "startedAt": "2026-12-03T16:33:42Z",
-      "endedAt": "2026-12-03T16:33:42Z"
+      "testedHead": "31a54c114e14f091a210f98ed3b570e00043be9b",
+      "sourceFingerprint": "73bb3e1b82760fc8ef099efe9599978419ec01b704130e02029e7fe00b899efe",
+      "context": "原开发工作区、真实 Chromium、签名应用与隔离 PostgreSQL。31 张测试单；图片异常/相同和不同的订单ID为前端显示测试数据。三处原单元格上实打滚轮，窄屏横滚到原创建日期列；同用例验证筛选、款号和 PO、回链及异常行。",
+      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers 1 --hookTimeout 360000 --testTimeout 360000 tests/integration/workspace-page-native-browser-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-workspace-width-after.json",
+      "startedAt": "2026-12-03T16:56:33.339000+00:00",
+      "endedAt": "2026-12-03T16:57:43.144050+00:00",
+      "log": "/tmp/dx-workspace-width-after.log",
+      "logSha256": "170a19400b0d50fd71fd1b35edaeb49330cd729f4aed7c98f694ca8f707e5f73",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "6d8a4b08e928bae20bc60f788621b31d9b69736be1c8f24d10addd3b6800a6aa"
+        }
+      ]
     }
-  ],
-  "observation": {
-    "localPostgres": "隔离 Base→Head 迁移检查通过。分片原入口中 pg-2、pg-3 各 28、17 项通过并逐例核对。工艺浏览器在分片与原不分片入口各 9 通过、1 失败；同一原 App 流程等待性别下拉框超时。原报告保留，资源安全清理。未改断言。",
-    "hosted": "未实际运行四片托管 Full、不提供整套时长与同等覆盖承诺。"
-  }
+  ]
 }
