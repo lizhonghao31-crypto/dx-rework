@@ -181,6 +181,36 @@ async function originalWarehouseReadiness(db:Pool){
   const original=await instruction.read(p.primary,id,f.db,published.publishedVersion!,true);
   expect(original.document.accessories[0]).toMatchObject({consumption:'2',patternRevision:current.patternRevision});
  });
+ it('applies the explicit accessories source decision on reread and save',async()=>{
+  for(const action of ['retain','adopt'] as const){
+   const p=await setup(true),created=await order(p),id=created.productionOrderId;
+   const worker=f.people['pattern-room-worker']!.actorId;
+   const original=await forms.read(p.designer,p.sourceId);
+   const publishUsage=async(sheet:typeof original,round:number,consumption:string)=>{
+    await publishedTechnicalFixture(f.db,f.root,p.sourceId,sheet.document!,sheet.version,worker,undefined,undefined,round,
+     sheet.document!.materials.map(row=>({materialId:row.materialId,unit:row.quantityUnit!,consumption})));
+   };
+   await publishUsage(original,1,'2');
+   const first=await instruction.read(p.primary,id);
+   await instruction.save(p.primary,id,{expectedVersion:first.version,orderVersion:created.version,sourceRound:first.sourceRound,document:first.document},randomUUID());
+   const rounds=new DevelopmentRoundService(f.db,true);
+   const next=structuredClone(original.document!);next.materials[1]!.specification='第二轮规格';
+   const draft=await rounds.save(p.designer,p.sourceId,{expectedDraftVersion:0,revision:{basedOnRound:1,document:next,
+    origin:'内部发现',customerComment:'',internalProblem:'TEST 第二轮辅料规格',explanation:'TEST 纸样重新发布',categories:['版型'],affectedNodes:['纸样','裁板','车板'],outputKind:'整件样板'}},randomUUID());
+   await rounds.publish(p.designer,p.sourceId,{expectedDraftVersion:draft.draftVersion,basedOnRound:1},randomUUID());
+   await publishUsage(await forms.read(p.designer,p.sourceId),2,'3');
+   const current=await instruction.read(p.primary,id),comparison=current.sourceComparison!;
+   expect(comparison.before.accessories[0]!.consumption).toBe('2');
+   expect(comparison.proposed.accessories[0]!.consumption).toBe('3');
+   expect(comparison.groups).toContain('accessories');
+   const result=await instruction.reviewSource(p.primary,id,{expectedVersion:current.version,orderVersion:created.version,sourceRound:comparison.sourceRound,
+    sourceVersion:comparison.sourceVersion,document:current.document,decisions:comparison.groups.map(group=>({group,action:group==='accessories'?action:'adopt'}))},randomUUID());
+   const expected=action==='retain'?comparison.before.accessories[0]!:comparison.proposed.accessories[0]!;
+   expect(result.document.accessories[0]).toMatchObject({consumption:expected.consumption,patternRevision:expected.patternRevision});
+   const after=await instruction.save(p.primary,id,{expectedVersion:result.version,orderVersion:created.version,document:{...result.document,remarks:'跟单补记'}},randomUUID());
+   expect(after.document.accessories[0]).toMatchObject({consumption:expected.consumption,patternRevision:expected.patternRevision});
+  }
+ });
  it('G4 reads the same authorized and fingerprinted receipt scopes in one batch at 1, 15 and 50 resources',async()=>{
   // The 50 assigned orders must never enter other cases' warehouse scopes.
   const f=await businessAnchorFixture(url!),started='2027-04-25T04:00:00.000Z';

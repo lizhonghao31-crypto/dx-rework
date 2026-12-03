@@ -96,7 +96,16 @@ export class ProductionInstructionService {
     const row = !draftAccess&&!selectedVersion?undefined:(await db.query(selectedVersion ? "SELECT * FROM digital_instruction_versions WHERE production_order_id=$1 AND version=$2" : "SELECT * FROM digital_instruction_documents WHERE production_order_id=$1", selectedVersion ? [id, selectedVersion] : [id])).rows[0];
     if (version && !row) digitalNotFound();
     const latestSource=order.sourceId?await developmentDocumentRow(db,order.sourceId):null;
-    const draftSeed=latestSource?.document?.materialUsageSource==='published_pattern'&&row&&!selectedVersion&&row.source_round&&draftAccess&&row.published_version!==row.version
+    const review=(await db.query(`WITH decisions AS (
+      SELECT after_state,created_at,actor_id,(after_state->>'version')::int AS version FROM audit_events
+      WHERE entity_type='digital_instruction' AND entity_id=$1 AND action='instruction_source_decisions'
+        AND (after_state->>'version')::int<=$2
+    ) SELECT latest.after_state,latest.created_at,u.display_name,
+      (SELECT after_state->'decisions' @> '[{"group":"accessories","action":"retain"}]'::jsonb
+       FROM decisions WHERE after_state->'decisions' @> '[{"group":"accessories"}]'::jsonb
+       ORDER BY version DESC LIMIT 1) AS retained_accessories
+      FROM decisions latest LEFT JOIN app_users u ON u.id=latest.actor_id ORDER BY latest.version DESC LIMIT 1`,[id,row?.version??0])).rows[0];
+    const draftSeed=!review?.retained_accessories&&latestSource?.document?.materialUsageSource==='published_pattern'&&row&&!selectedVersion&&row.source_round&&draftAccess&&row.published_version!==row.version
       ?await this.seed(db,order,row.source_round):undefined;
     const seeded = row ? { document: draftSeed?.patternRevision!==undefined?this.applyPatternUsage(row.document,draftSeed.document,row.document):row.document,
       sourceRound: row.source_round,patternRevision:draftSeed?.patternRevision } : draftAccess?await this.seed(db, order):{document:initialInstruction(),sourceRound:null,patternRevision:undefined};
@@ -109,7 +118,6 @@ export class ProductionInstructionService {
       const proposed=await this.seed(db,order,latestSourceRound);
       if(proposed.sourceRound&&proposed.sourceVersion)sourceComparison={sourceRound:proposed.sourceRound,sourceVersion:proposed.sourceVersion,before:before.document,proposed:proposed.document,groups:changedInstructionSourceGroups(before.document,proposed.document)};
     }
-    const review=(await db.query("SELECT a.after_state,a.created_at,u.display_name FROM audit_events a LEFT JOIN app_users u ON u.id=a.actor_id WHERE a.entity_type='digital_instruction' AND a.entity_id=$1 AND a.action='instruction_source_decisions' AND (a.after_state->>'version')::int<=$2 ORDER BY a.created_at DESC LIMIT 1",[id,row?.version??0])).rows[0];
     const sourceReview:InstructionSheet["sourceReview"]=review?{sourceRound:review.after_state.sourceRound,...(typeof review.after_state.sourceVersion==='number'?{sourceVersion:review.after_state.sourceVersion}:{}),instructionVersion:review.after_state.version,decisions:review.after_state.decisions,reviewedAt:new Date(review.created_at).toISOString(),reviewedBy:review.display_name??"",...(review.after_state.priorMeasurements?{priorMeasurements:review.after_state.priorMeasurements}:{})}:undefined;
     const technicalTable=!original&&order.sourceId&&latestSourceRound?(await publishedTechnicalArtifact(db,order.sourceId,latestSourceRound))?.artifact.body.baseSizeTable:null;
     return { orderTimeEnabled:await acceptsNewOrderTime(db),...(await readInitialTimelineInput(db,{kind:'order',id})?{timelineSchemaVersion:2 as const}:{}),...(technicalTable?{technicalSizeTable:technicalTable}:{}),...(!original&&await preparationAdoption(db,{kind:'order',id})?{readiness:await new ProductionReadinessService(this.database).read(actor,{kind:'order',id},db)}:{}), metadata:await documentMetadata(db,row), order: original&&selectedVersion?row.order_snapshot:selectedVersion ? {...row.order_snapshot,lines:(row.order_snapshot as DigitalOrder).lines.map(line=>{const current=order.lines.find(l=>l.lineId===line.lineId);return current?{...line,poNumber:current.poNumber,formalStyleNo:current.formalStyleNo,temporaryStyleNo:current.temporaryStyleNo}:line;})} : order, currentOrderVersion:order.version,currentDeliveryDate:order.contractDeliveryDate, document: seeded.document,...(seeded.patternRevision!==undefined?{patternRevision:seeded.patternRevision}:{}), version: row?.version ?? 0,
