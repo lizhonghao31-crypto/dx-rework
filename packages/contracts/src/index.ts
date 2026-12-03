@@ -1403,3 +1403,5 @@ export * from "./production-analysis.js";
 
 export * from "./work-analysis.js";
 export * from './order-responsibility-revision.js';
+
+export * from "./receiving-delivery-note.js";

@@ -39,12 +39,12 @@ describe("receiving defective quantity", () => {
     expect(migration).toContain("defective_quantity integer NOT NULL DEFAULT 0");
     expect(migration).toContain("defective_quantity<=actual_quantity");
     expect(migration).toContain("defective_quantity_adjustment");
-    expect(routes).toContain("body.defectiveQuantity === undefined ? 0");
+    expect(routes).toContain("actualQuantity: good + defective");
     expect(service).toContain("defectiveQuantity: input.defectiveQuantity");
     expect(service).toContain("sum(r.defective_quantity)+batch.defective_quantity_adjustment");
-    const actualQuantityInput = receivingPage.indexOf("value={actualQuantity}");
-    expect(actualQuantityInput).toBeGreaterThan(-1);
-    expect(receivingPage.indexOf("<span>次品数量</span>")).toBeGreaterThan(actualQuantityInput);
+    const goodQuantityInput = receivingPage.indexOf("value={goodQuantity}");
+    expect(goodQuantityInput).toBeGreaterThan(-1);
+    expect(receivingPage.indexOf("<span>次品数量</span>")).toBeGreaterThan(goodQuantityInput);
     expect(receivingPage.indexOf("<span>次品数量</span>")).toBeLessThan(
       receivingPage.indexOf("<span>送货单图片</span>"),
     );

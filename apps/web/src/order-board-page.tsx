@@ -1,4 +1,5 @@
-import { hasWarehouseReceivingRole } from "@dx-rework/contracts";
+import { ReceivingDeliveryNoteField } from "./receiving-delivery-note-field.js";
+import { hasWarehouseReceivingRole, deliveryNoteBasisLabels, type DeliveryNoteBasis, type ReceivingDeliveryNote } from "@dx-rework/contracts";
 import { moduleCanWrite } from "./member-module-policy.js";
 import { NavigationIcon } from "./navigation-icons.js";
 import { formatBusinessDecimal } from "@dx-rework/contracts/business-display";
@@ -29,6 +30,8 @@ type ReworkStatus = "draft" | "active" | "completed" | null;
 type BoardStatus = "all" | "normal" | "extra" | "short" | "multiple" | "receiving_difference" | "packing_difference" | "missing_packing" | "pending" | "handled" | "stale";
 
 type ReceivingHistoryItem = Readonly<{
+  deliveryNoteReceiptId?: string | null;
+  deliveryNoteBasis?: DeliveryNoteBasis | null;
   receiptId: string;
   receivingBatchId: string;
   batchVersion: number;
@@ -58,6 +61,9 @@ type UploadIntent = Readonly<{
 }>;
 type FinalizedAttachment = Readonly<{ attachmentId: string }>;
 type BoardRow = Readonly<{
+  deliveryNoteComparison?: Readonly<{ basis: DeliveryNoteBasis | "mixed"; difference: number | null }>;
+  deliveryNoteBasisEditable?: ReceivingDeliveryNote | null;
+  hasDeliveryNoteRegistration?: boolean;
   receivingBatchId: string;
   styleNo: string;
   documentQuantity: number;
@@ -226,12 +232,13 @@ export function OrderBoardPage() {
   const [deleting, setDeleting] = useState<BoardRow | null>(null);
   const [editStyleNo, setEditStyleNo] = useState("");
   const [editDocumentQuantity, setEditDocumentQuantity] = useState("");
-  const [editActualQuantity, setEditActualQuantity] = useState("");
+  const [editGoodQuantity, setEditGoodQuantity] = useState("");
+  const [noteBasis, setNoteBasis] = useState<DeliveryNoteBasis>("unknown");
   const [editDefectiveQuantity, setEditDefectiveQuantity] = useState("");
   const [editImages, setEditImages] = useState<readonly File[]>([]);
   const [receiptSource, setReceiptSource] = useState<"" | "jiashun" | "other_factory">("");
   const [receiptDocumentQuantity, setReceiptDocumentQuantity] = useState("");
-  const [receiptActualQuantity, setReceiptActualQuantity] = useState("");
+  const [receiptGoodQuantity, setReceiptGoodQuantity] = useState("");
   const [receiptDefectiveQuantity, setReceiptDefectiveQuantity] = useState("");
   const [mutationBusy, setMutationBusy] = useState(false);
   const [mutationMessage, setMutationMessage] = useState("");
@@ -521,7 +528,8 @@ export function OrderBoardPage() {
     setEditing(row);
     setEditStyleNo(row.styleNo);
     setEditDocumentQuantity(String(row.documentQuantity));
-    setEditActualQuantity(String(row.currentActualQuantity));
+    setEditGoodQuantity(String(row.currentActualQuantity - row.currentDefectiveQuantity));
+    setNoteBasis(row.deliveryNoteBasisEditable?.basis ?? "unknown");
     setEditDefectiveQuantity(String(row.currentDefectiveQuantity));
     setEditImages([]);
     setMutationMessage("");
@@ -543,7 +551,7 @@ export function OrderBoardPage() {
     </div>;
   };
 
-  const differenceControl = (row: BoardRow, type: "receiving" | "packing") => {
+  const differenceControl = (row: BoardRow, type: "receiving" | "packing", showAmount = true) => {
     const value = type === "receiving" ? row.differenceQuantity : row.packingDifferenceQuantity;
     const resolution = type === "receiving"
       ? row.receivingDifferenceResolution
@@ -551,7 +559,7 @@ export function OrderBoardPage() {
     const canHandle = canResolveDifferences;
     if (value === null) return <strong>-</strong>;
     return <>
-      <strong>{value === 0 ? "无差异" : signedQuantity(value)}</strong>
+      {showAmount ? <strong>{value === 0 ? "无差异" : signedQuantity(value)}</strong> : null}
       {value !== 0 && resolution ? <button
         type="button"
         className="order-board-operation-button is-resolved"
@@ -564,6 +572,25 @@ export function OrderBoardPage() {
       >去处理</button> : null}
       {value !== 0 && !resolution && !canHandle ? <small>未处理</small> : null}
       {value !== 0 && !resolution && canHandle && !liveOperationSnapshot ? <small>历史只读</small> : null}
+    </>;
+  };
+
+  const receivingComparison = (row: BoardRow) => {
+    const comparison = row.deliveryNoteComparison;
+    if (!comparison) return differenceControl(row, "receiving");
+    const basisLabel = comparison.basis === "mixed" ? "按各送货单口径" : deliveryNoteBasisLabels[comparison.basis];
+    const difference = comparison.difference;
+    const matchesExistingDifference = difference === row.differenceQuantity;
+    const showMatchingAction = matchesExistingDifference
+      && ((difference ?? 0) > 0 || row.receivingDifferenceResolution !== null);
+    return <>
+      <strong>{difference === null ? basisLabel : difference === 0 ? "相符" : signedQuantity(difference)}</strong>
+      {difference !== null ? <small>{basisLabel}</small> : null}
+      {showMatchingAction ? differenceControl(row, "receiving", false) : null}
+      {!showMatchingAction && !row.hasDeliveryNoteRegistration && row.differenceQuantity !== 0 ? <>
+        <small>原收货差异</small>
+        {differenceControl(row, "receiving")}
+      </> : null}
     </>;
   };
 
@@ -586,17 +613,18 @@ export function OrderBoardPage() {
         : "",
     );
     setReceiptDocumentQuantity(String(item.receiptDocumentQuantity));
-    setReceiptActualQuantity(String(item.actualQuantity));
+    setReceiptGoodQuantity(String(item.actualQuantity - item.defectiveQuantity));
+    setNoteBasis(item.deliveryNoteBasis ?? "unknown");
     setReceiptDefectiveQuantity(String(item.defectiveQuantity));
     setMutationMessage("");
   };
 
   const submitReceiptCorrection = async () => {
     if (!correctingReceipt || mutationBusy) return;
-    if (Number(receiptDefectiveQuantity) > Number(receiptActualQuantity)) {
-      setMutationMessage("次品数量不能超过实际收货数量");
-      return;
-    }
+    const savedBasis = correctingReceipt.deliveryNoteBasis;
+    const basisChange = savedBasis != null && noteBasis !== savedBasis
+      ? { receiptId: correctingReceipt.receiptId, expectedBasis: savedBasis, basis: noteBasis }
+      : undefined;
     setMutationBusy(true);
     setMutationMessage("");
     try {
@@ -606,9 +634,10 @@ export function OrderBoardPage() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           expectedVersion: correctingReceipt.batchVersion,
-          source: receiptSource,
+          ...(receiptSource ? { source: receiptSource } : {}),
+          ...(basisChange ? { deliveryNoteBasisChange: basisChange } : {}),
           documentQuantity: Number(receiptDocumentQuantity),
-          actualQuantity: Number(receiptActualQuantity),
+          goodQuantity: Number(receiptGoodQuantity),
           defectiveQuantity: Number(receiptDefectiveQuantity),
         }),
       });
@@ -625,10 +654,10 @@ export function OrderBoardPage() {
 
   const submitCorrection = async () => {
     if (!editing || mutationBusy) return;
-    if (Number(editDefectiveQuantity) > Number(editActualQuantity)) {
-      setMutationMessage("次品数量不能超过实际收货数量");
-      return;
-    }
+    const note = editing.deliveryNoteBasisEditable;
+    const basisChange = note && noteBasis !== note.basis
+      ? { receiptId: note.receiptId, expectedBasis: note.basis, basis: noteBasis }
+      : undefined;
     if (editImages.some((file) => !isReceivingImageCandidate(file))) {
       setMutationMessage("请选择手机相册中的图片文件");
       return;
@@ -647,8 +676,9 @@ export function OrderBoardPage() {
           expectedVersion: editing.version,
           styleNo: editStyleNo,
           documentQuantity: Number(editDocumentQuantity),
-          actualQuantity: Number(editActualQuantity),
+          goodQuantity: Number(editGoodQuantity),
           defectiveQuantity: Number(editDefectiveQuantity),
+          ...(basisChange ? { deliveryNoteBasisChange: basisChange } : {}),
           ...(attachmentIds ? { attachmentIds } : {}),
         }),
       });
@@ -759,7 +789,9 @@ export function OrderBoardPage() {
 
     <div className="order-board-list">
       {data?.rows.map((row) => {
-        const tone = row.differenceQuantity < 0 ? "short" : row.differenceQuantity > 0 ? "extra" : "even";
+        const comparison = row.deliveryNoteComparison;
+        const countDifference = comparison ? comparison.difference : row.differenceQuantity;
+        const tone = countDifference === null ? "unknown" : countDifference < 0 ? "short" : countDifference > 0 ? "extra" : "even";
         const historyExpanded = expandedRows.has(row.receivingBatchId);
         return <div className="order-board-item" key={row.receivingBatchId}>
         <Surface className={`order-board-row is-${tone}`}>
@@ -768,8 +800,8 @@ export function OrderBoardPage() {
               <div className="order-board-row__style-heading"><span>款号</span>{reworkControl(row)}</div>
               <div className="order-board-row__style-line">
                 <strong>{row.styleNo}</strong>
-                <StatusBadge tone={tone === "short" ? "danger" : tone === "extra" ? "info" : "success"}>
-                  {tone === "short" ? "少收" : tone === "extra" ? "多收" : "正常"}
+                <StatusBadge tone={tone === "short" ? "danger" : tone === "extra" || tone === "unknown" ? "info" : "success"}>
+                  {tone === "short" ? "累计少收" : tone === "extra" ? "累计多收" : tone === "unknown" ? "口径待确认" : "相符"}
                 </StatusBadge>
               </div>
               {row.receiptCount > 1 ? <button
@@ -814,8 +846,8 @@ export function OrderBoardPage() {
             <div className="order-board-row__actual"><span className="received-quantity-label"><span>实收</span><small className="received-quantity-note">正品数量</small></span><strong>{row.cumulativeGoodQuantity == null ? "—" : `${quantity(row.cumulativeGoodQuantity)}件`}</strong></div>
             <div className="order-board-row__defective"><span>次品</span><strong>{quantity(row.defectiveQuantity)}件</strong></div>
             <div className="order-board-operation order-board-row__difference">
-              <span>收货差异</span>
-              <div>{differenceControl(row, "receiving")}</div>
+              <span>累计对账</span>
+              <div>{receivingComparison(row)}</div>
             </div>
             <div className="order-board-operation order-board-row__packing">
               <span>装箱数量</span>
@@ -848,17 +880,19 @@ export function OrderBoardPage() {
               : item.differenceQuantity > 0
                 ? `多收${quantity(item.differenceQuantity)}件`
                 : "正常";
-            return <article className={`order-board-history__entry is-${historyTone}`} key={item.receiptId}>
+            return <article className={`order-board-history__entry${row.hasDeliveryNoteRegistration ? "" : ` is-${historyTone}`}`} key={item.receiptId}>
               <strong>第{item.sequence}次收货</strong>
               <span className="order-board-history__source">{item.receivingSource === "other_factory"
                 ? "其他工厂"
                 : item.receivingSource === "jiashun"
                   ? "嘉顺"
                   : "来源待确认"}</span>
-              <span>本次送货单 <strong>{quantity(item.receiptDocumentQuantity)}件</strong></span>
+              <span>{item.deliveryNoteReceiptId ? "沿用送货单" : "本次送货单"} <strong>{quantity(item.receiptDocumentQuantity)}件</strong>
+                {item.deliveryNoteBasis ? ` · ${deliveryNoteBasisLabels[item.deliveryNoteBasis]}` : ""}
+              </span>
               <span><ReceivedQuantityLabel>本次实收</ReceivedQuantityLabel> <strong>{quantity(item.actualQuantity)}件</strong></span>
               <span><ReceivedQuantityLabel>累计实收</ReceivedQuantityLabel> <span className="received-quantity-value">{quantity(item.cumulativeActualQuantity)}件</span></span>
-              <span className="order-board-history__status">{historyStatus}</span>
+              {!row.hasDeliveryNoteRegistration ? <span className="order-board-history__status">{historyStatus}</span> : null}
               <span>收货人 {item.receiverName}</span>
               <time dateTime={item.receivedAt}>{historyDateTime(item.receivedAt)}</time>
               {isRoot ? <button type="button" onClick={() => openReceiptCorrection(item)}>修正本次</button> : null}
@@ -982,14 +1016,15 @@ export function OrderBoardPage() {
           <option value="other_factory">其他工厂收货</option>
         </select></label>
         <div className="order-board-dialog__quantity-grid">
-          <label>本次送货单数量<input type="number" min="1" max="10000000" step="1" inputMode="numeric" value={receiptDocumentQuantity} disabled={mutationBusy} onChange={(event) => setReceiptDocumentQuantity(event.target.value)} /></label>
-          <label className="order-board-receipt-actual"><ReceivedQuantityLabel>本次实际收货数量</ReceivedQuantityLabel><input type="number" min="0" max="10000000" step="1" inputMode="numeric" value={receiptActualQuantity} disabled={mutationBusy} onChange={(event) => setReceiptActualQuantity(event.target.value)} /></label>
+          <label>本次送货单数量<input type="number" min="1" max="10000000" step="1" inputMode="numeric" value={receiptDocumentQuantity} disabled={mutationBusy || Boolean(correctingReceipt.deliveryNoteReceiptId)} onChange={(event) => setReceiptDocumentQuantity(event.target.value)} /></label>
+          <label className="order-board-receipt-actual">本次实收正品数量<input type="number" min="0" max="10000000" step="1" inputMode="numeric" value={receiptGoodQuantity} disabled={mutationBusy} onChange={(event) => setReceiptGoodQuantity(event.target.value)} /></label>
           <label>本次次品数量<input type="number" min="0" max="10000000" step="1" inputMode="numeric" value={receiptDefectiveQuantity} disabled={mutationBusy} onChange={(event) => setReceiptDefectiveQuantity(event.target.value)} /></label>
         </div>
+        {correctingReceipt.deliveryNoteBasis != null ? <ReceivingDeliveryNoteField value={noteBasis} disabled={mutationBusy} onChange={setNoteBasis} /> : null}
         {mutationMessage ? <p className="order-board-dialog__error" role="alert">{mutationMessage}</p> : null}
         <div className="order-board-dialog__actions">
           <button type="button" disabled={mutationBusy} onClick={() => setCorrectingReceipt(null)}>取消</button>
-          <button type="submit" className="is-primary" disabled={mutationBusy || !receiptSource || !receiptDocumentQuantity || receiptActualQuantity === "" || receiptDefectiveQuantity === ""}>{mutationBusy ? "保存中…" : "保存修正"}</button>
+          <button type="submit" className="is-primary" disabled={mutationBusy || (!receiptSource && (correctingReceipt.deliveryNoteBasis == null || noteBasis === correctingReceipt.deliveryNoteBasis)) || !receiptDocumentQuantity || receiptGoodQuantity === "" || receiptDefectiveQuantity === ""}>{mutationBusy ? "保存中…" : "保存修正"}</button>
         </div>
       </form>
     </ReceivingDialog> : null}
@@ -1003,9 +1038,10 @@ export function OrderBoardPage() {
         <label>款号<input value={editStyleNo} maxLength={100} disabled={mutationBusy} onChange={(event) => setEditStyleNo(event.target.value.toUpperCase())} /></label>
         <div className="order-board-dialog__quantity-grid">
           <label>送货单数量<input type="number" min="1" max="10000000" step="1" inputMode="numeric" value={editDocumentQuantity} disabled={mutationBusy} onChange={(event) => setEditDocumentQuantity(event.target.value)} /></label>
-          <label><ReceivedQuantityLabel>实际收货数量</ReceivedQuantityLabel><input type="number" min="0" max="10000000" step="1" inputMode="numeric" value={editActualQuantity} disabled={mutationBusy} onChange={(event) => setEditActualQuantity(event.target.value)} /></label>
+          <label>实收正品数量<input type="number" min="0" max="10000000" step="1" inputMode="numeric" value={editGoodQuantity} disabled={mutationBusy} onChange={(event) => setEditGoodQuantity(event.target.value)} /></label>
           <label>次品数量<input type="number" min="0" max="10000000" step="1" inputMode="numeric" value={editDefectiveQuantity} disabled={mutationBusy} onChange={(event) => setEditDefectiveQuantity(event.target.value)} /></label>
         </div>
+        {editing.deliveryNoteBasisEditable ? <ReceivingDeliveryNoteField value={noteBasis} disabled={mutationBusy} onChange={setNoteBasis} /> : null}
         {editing.rootDeletable ? <label>替换送货单图片（可选，1–3张）
           <input
             type="file"
@@ -1032,7 +1068,7 @@ export function OrderBoardPage() {
         {mutationMessage ? <p className="order-board-dialog__error" role="alert">{mutationMessage}</p> : null}
         <div className="order-board-dialog__actions">
           <button type="button" disabled={mutationBusy} onClick={() => setEditing(null)}>取消</button>
-          <button type="submit" className="is-primary" disabled={mutationBusy || !editStyleNo.trim() || !editDocumentQuantity || editActualQuantity === "" || editDefectiveQuantity === ""}>{mutationBusy ? "保存中…" : "保存修改"}</button>
+          <button type="submit" className="is-primary" disabled={mutationBusy || !editStyleNo.trim() || !editDocumentQuantity || editGoodQuantity === "" || editDefectiveQuantity === ""}>{mutationBusy ? "保存中…" : "保存修改"}</button>
         </div>
       </form>
     </ReceivingDialog> : null}

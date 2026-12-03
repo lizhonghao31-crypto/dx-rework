@@ -1,3 +1,5 @@
+import { deliveryNoteBasisLabels, type DeliveryNoteBasis, type ReceivingDeliveryNote } from "@dx-rework/contracts";
+import { ReceivingDeliveryNoteField } from "./receiving-delivery-note-field.js";
 import { formatBusinessDecimal } from "@dx-rework/contracts/business-display";
 import { Button, Surface } from "@dx-rework/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -41,6 +43,7 @@ type CuttingOption = Readonly<{
 type CuttingOptions = Readonly<{ orders: readonly CuttingOption[] }>;
 type RepeatOrder = Readonly<{
   receivingBatchId: string;
+  deliveryNotes?: readonly ReceivingDeliveryNote[];
   documentQuantity: number;
   styleNo: string;
   cuttingOrderId?: string;
@@ -156,8 +159,16 @@ export function ReceivingPage() {
   const [selectedCutting, setSelectedCutting] = useState<CuttingOption | null>(null);
   const [cuttingSearching, setCuttingSearching] = useState(false);
   const [documentQuantity, setDocumentQuantity] = useState("");
-  const [actualQuantity, setActualQuantity] = useState("");
+  const [goodQuantity, setGoodQuantity] = useState("");
   const [defectiveQuantity, setDefectiveQuantity] = useState("0");
+  const [deliveryNoteBasis, setDeliveryNoteBasis] = useState<DeliveryNoteBasis>("unknown");
+  const [noteReceiptId, setNoteReceiptId] = useState("");
+  const selectedNote = selectedRepeatOrder?.deliveryNotes?.find((note) => note.receiptId === noteReceiptId);
+  const addsDeliveryNote = repeatSource === "other_factory" && !selectedNote;
+  const changeDeliveryNoteBasis = (basis: DeliveryNoteBasis) => {
+    setDeliveryNoteBasis(basis);
+    pendingKey.current = null;
+  };
   const [images, setImages] = useState<readonly SelectedImage[]>([]);
   const [styleMenuOpen, setStyleMenuOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -176,7 +187,7 @@ export function ReceivingPage() {
       return;
     }
     const controller = new AbortController();
-    const params = new URLSearchParams({ q: needle });
+    const params = new URLSearchParams({ q: needle, deliveryNotes: "true" });
     setRepeatSearching(true);
     void requestJson<RepeatOptions>(`receiving/repeat-options?${params.toString()}`, {
       method: "GET",
@@ -262,7 +273,9 @@ export function ReceivingPage() {
     setCuttingOptionsQuery("");
     setSelectedCutting(null);
     setDocumentQuantity("");
-    setActualQuantity("");
+    setGoodQuantity("");
+    setDeliveryNoteBasis("unknown");
+    setNoteReceiptId("");
     setDefectiveQuantity("0");
     clearImages();
     setStyleMenuOpen(false);
@@ -303,15 +316,14 @@ export function ReceivingPage() {
   };
 
   const submitRepeated = async () => {
-    const actualCount = Number(actualQuantity);
+    const goodCount = Number(goodQuantity);
     const defectiveCount = Number(defectiveQuantity);
     const addedDocumentCount = Number(documentQuantity);
     if (!repeatSource) { setMessage("请先选择嘉顺收货或其他工厂收货"); return; }
     if (!selectedRepeatOrder) { setMessage("请先搜索并选择要追加收货的订单"); return; }
-    if (repeatSource === "other_factory" && (!/^\d+$/.test(documentQuantity) || addedDocumentCount <= 0)) { setMessage("本次送货单数量请输入大于0的整数"); return; }
-    if (!/^\d+$/.test(actualQuantity) || actualCount < 0) { setMessage("实际收货数量请输入大于等于0的整数"); return; }
+    if (addsDeliveryNote && (!/^\d+$/.test(documentQuantity) || addedDocumentCount <= 0)) { setMessage("本次送货单数量请输入大于0的整数"); return; }
+    if (!/^\d+$/.test(goodQuantity) || goodCount < 0) { setMessage("实收正品数量请输入大于等于0的整数"); return; }
     if (!/^\d+$/.test(defectiveQuantity) || defectiveCount < 0) { setMessage("次品数量请输入大于等于0的整数"); return; }
-    if (defectiveCount > actualCount) { setMessage("次品数量不能超过实际收货数量"); return; }
 
     setBusy(true);
     setMessage("正在提交多次收货…");
@@ -327,8 +339,9 @@ export function ReceivingPage() {
             : {}),
           receivingBatchId: selectedRepeatOrder.receivingBatchId,
           source: repeatSource,
-          ...(repeatSource === "other_factory" ? { documentQuantity: addedDocumentCount } : {}),
-          actualQuantity: actualCount,
+          ...(selectedNote ? { deliveryNoteReceiptId: selectedNote.receiptId } : {}),
+          ...(addsDeliveryNote ? { documentQuantity: addedDocumentCount, deliveryNoteBasis } : {}),
+          goodQuantity: goodCount,
           defectiveQuantity: defectiveCount,
         }),
       });
@@ -354,13 +367,12 @@ export function ReceivingPage() {
   const submit = async () => {
     const trimmedStyle = (selectedCutting?.styleNo ?? styleNo).trim();
     const documentCount = Number(documentQuantity);
-    const actualCount = Number(actualQuantity);
+    const goodCount = Number(goodQuantity);
     const defectiveCount = Number(defectiveQuantity);
     if (!trimmedStyle) { setMessage("款号不能为空"); return; }
     if (!/^\d+$/.test(documentQuantity) || documentCount <= 0) { setMessage("送货单数量请输入大于0的整数"); return; }
-    if (!/^\d+$/.test(actualQuantity) || actualCount < 0) { setMessage("实际收货数量请输入大于等于0的整数"); return; }
+    if (!/^\d+$/.test(goodQuantity) || goodCount < 0) { setMessage("实收正品数量请输入大于等于0的整数"); return; }
     if (!/^\d+$/.test(defectiveQuantity) || defectiveCount < 0) { setMessage("次品数量请输入大于等于0的整数"); return; }
-    if (defectiveCount > actualCount) { setMessage("次品数量不能超过实际收货数量"); return; }
     if (backfill && receivedDate !== businessDateDaysAgo(1) && receivedDate !== businessDateDaysAgo(2)) {
       setMessage("补录仅支持昨天和前天");
       return;
@@ -414,8 +426,9 @@ export function ReceivingPage() {
             ? { cuttingOrderId: selectedCutting.cuttingOrderId }
             : { styleNo: trimmedStyle }),
           documentQuantity: documentCount,
-          actualQuantity: actualCount,
+          goodQuantity: goodCount,
           defectiveQuantity: defectiveCount,
+          deliveryNoteBasis,
           attachmentIds,
           ...(backfill ? { receivedDate } : {}),
         }),
@@ -424,14 +437,13 @@ export function ReceivingPage() {
       const receipt = await response.json() as Receipt;
       
       pendingKey.current = null;
-      const sign = receipt.differenceQuantity > 0 ? "+" : "";
-      setMessage(`${backfill ? "补录" : "收货"}成功 · 次品 ${formatBusinessDecimal(receipt.defectiveQuantity)} 件 · 差异 ${sign}${formatBusinessDecimal(receipt.differenceQuantity)} 件`);
+      setMessage(`${backfill ? "补录" : "收货"}成功 · 实收正品 ${formatBusinessDecimal(receipt.actualQuantity - receipt.defectiveQuantity)} 件 · 次品 ${formatBusinessDecimal(receipt.defectiveQuantity)} 件`);
       setStyleNo("");
       setCuttingOptions([]);
       setCuttingOptionsQuery("");
       setSelectedCutting(null);
       setDocumentQuantity("");
-      setActualQuantity("");
+      setGoodQuantity("");
       setDefectiveQuantity("0");
       clearImages();
       setStyleMenuOpen(false);
@@ -471,7 +483,7 @@ export function ReceivingPage() {
             setRepeatQuery("");
             setRepeatOrders([]);
             setSelectedRepeatOrder(null);
-            setActualQuantity("");
+            setGoodQuantity("");
             setDefectiveQuantity("0");
             setOpen(true);
             setMessage("");
@@ -528,6 +540,7 @@ export function ReceivingPage() {
                   onClick={() => {
                     setRepeatQuery(order.styleNo);
                     setSelectedRepeatOrder(order);
+                    setNoteReceiptId(order.deliveryNotes?.[0]?.receiptId ?? "");
                     setRepeatMenuOpen(false);
                     pendingKey.current = null;
                   }}
@@ -542,13 +555,23 @@ export function ReceivingPage() {
             : ""} · 原送货单 {formatBusinessDecimal(selectedRepeatOrder.documentQuantity)} 件</p> : repeatSearching ? (
             <p className="receiving-repeat-hint">正在搜索…</p>
           ) : null}
-          {repeatSource === "other_factory" ? <label className="receiving-field">
+          {selectedRepeatOrder?.deliveryNotes?.length ? <label className="receiving-field">
+            <span>本次使用的送货单</span>
+            <select value={noteReceiptId} disabled={busy} onChange={(event) => { setNoteReceiptId(event.target.value); pendingKey.current = null; }}>
+              {selectedRepeatOrder.deliveryNotes.map((note, index) => <option key={note.receiptId} value={note.receiptId}>
+                {index === 0 ? "原送货单" : `第 ${index + 1} 张送货单`} · {formatBusinessDecimal(note.documentQuantity)} 件 · {deliveryNoteBasisLabels[note.basis]}
+              </option>)}
+              {repeatSource === "other_factory" ? <option value="new">本次另有送货单</option> : null}
+            </select>
+          </label> : null}
+          {addsDeliveryNote ? <label className="receiving-field">
             <span>本次送货单数量</span>
             <input type="number" min="1" step="1" inputMode="numeric" placeholder="0" value={documentQuantity} disabled={busy} onChange={(event) => { setDocumentQuantity(event.target.value); pendingKey.current = null; }} />
           </label> : null}
+          {addsDeliveryNote ? <ReceivingDeliveryNoteField value={deliveryNoteBasis} disabled={busy} onChange={changeDeliveryNoteBasis} /> : null}
           <label className="receiving-field">
-            <span><ReceivedQuantityLabel>实际收货数量</ReceivedQuantityLabel></span>
-            <input type="number" min="0" step="1" inputMode="numeric" placeholder="0" value={actualQuantity} disabled={busy} onChange={(event) => { setActualQuantity(event.target.value); pendingKey.current = null; }} />
+            <span>实收正品数量</span>
+            <input type="number" min="0" step="1" inputMode="numeric" placeholder="0" value={goodQuantity} disabled={busy} onChange={(event) => { setGoodQuantity(event.target.value); pendingKey.current = null; }} />
           </label>
           <label className="receiving-field">
             <span>次品数量</span>
@@ -624,9 +647,10 @@ export function ReceivingPage() {
             <span>送货单数量</span>
             <input type="number" min="1" step="1" inputMode="numeric" placeholder="0" value={documentQuantity} disabled={busy} onChange={(event) => { setDocumentQuantity(event.target.value); pendingKey.current = null; }} />
           </label>
+          <ReceivingDeliveryNoteField value={deliveryNoteBasis} disabled={busy} onChange={changeDeliveryNoteBasis} />
           <label className="receiving-field">
-            <span><ReceivedQuantityLabel>实际收货数量</ReceivedQuantityLabel></span>
-            <input type="number" min="0" step="1" inputMode="numeric" placeholder="0" value={actualQuantity} disabled={busy} onChange={(event) => { setActualQuantity(event.target.value); pendingKey.current = null; }} />
+            <span>实收正品数量</span>
+            <input type="number" min="0" step="1" inputMode="numeric" placeholder="0" value={goodQuantity} disabled={busy} onChange={(event) => { setGoodQuantity(event.target.value); pendingKey.current = null; }} />
           </label>
           <label className="receiving-field">
             <span>次品数量</span>

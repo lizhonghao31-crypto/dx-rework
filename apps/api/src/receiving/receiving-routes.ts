@@ -1,5 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { hasWarehouseReceivingRole } from "@dx-rework/contracts";
+import type { DeliveryNoteBasis, DeliveryNoteBasisChange } from "@dx-rework/contracts";
+import { isDeliveryNoteBasis } from "./receiving-delivery-note.js";
 
 import { businessActor, isRootUser } from "../access/business-authority.js";
 import { assertDataExportPolicy } from "../access/data-export-policy.js";
@@ -23,13 +25,46 @@ const idempotencyKey = (request: FastifyRequest): string => {
   return value;
 };
 
+const readQuantities = (body: Record<string, unknown>) => {
+  if (body.goodQuantity === undefined) {
+    return {
+      actualQuantity: Number(body.actualQuantity),
+      ...(body.defectiveQuantity === undefined ? {} : { defectiveQuantity: Number(body.defectiveQuantity) }),
+    };
+  }
+  const good = body.goodQuantity;
+  const defective = body.defectiveQuantity;
+  if (body.actualQuantity !== undefined || typeof good !== "number" || typeof defective !== "number"
+      || !Number.isInteger(good) || !Number.isInteger(defective) || good < 0 || defective < 0) {
+    throw new ApplicationError("VALIDATION_ERROR", "请分别填写有效的正品和次品数量", 400);
+  }
+  return { actualQuantity: good + defective, defectiveQuantity: defective };
+};
+
+const basisField = (value: unknown): { deliveryNoteBasis?: DeliveryNoteBasis } => {
+  if (value === undefined) return {};
+  if (!isDeliveryNoteBasis(value)) throw new ApplicationError("VALIDATION_ERROR", "送货单口径无效", 400);
+  return { deliveryNoteBasis: value };
+};
+
+const basisChangeField = (value: unknown): { deliveryNoteBasisChange?: DeliveryNoteBasisChange } => {
+  if (value === undefined) return {};
+  if (!value || typeof value !== "object") throw new ApplicationError("VALIDATION_ERROR", "送货单口径无效", 400);
+  const { receiptId, expectedBasis, basis } = value as Record<string, unknown>;
+  if (typeof receiptId !== "string" || !isDeliveryNoteBasis(expectedBasis) || !isDeliveryNoteBasis(basis)) {
+    throw new ApplicationError("VALIDATION_ERROR", "送货单口径无效", 400);
+  }
+  return { deliveryNoteBasisChange: { receiptId: batchId(receiptId), expectedBasis, basis } };
+};
+
 const createBody = (input: unknown): {
   cuttingOrderId?: string;
   styleNo?: string;
   documentQuantity: number;
   actualQuantity: number;
-  defectiveQuantity: number;
+  defectiveQuantity?: number;
   attachmentIds: readonly string[];
+  deliveryNoteBasis?: DeliveryNoteBasis;
   receivedDate?: string;
 } => {
   if (!input || typeof input !== "object") {
@@ -54,8 +89,8 @@ const createBody = (input: unknown): {
     ...(hasCuttingOrder ? { cuttingOrderId: batchId(body.cuttingOrderId as string) } : {}),
     ...(hasStyleNo ? { styleNo: (body.styleNo as string).trim() } : {}),
     documentQuantity: Number(body.documentQuantity),
-    actualQuantity: Number(body.actualQuantity),
-    defectiveQuantity: body.defectiveQuantity === undefined ? 0 : Number(body.defectiveQuantity),
+    ...readQuantities(body),
+    ...basisField(body.deliveryNoteBasis),
     attachmentIds: (body.attachmentIds as string[] | undefined) ?? [],
     ...(typeof body.receivedDate === "string" ? { receivedDate: body.receivedDate } : {}),
   };
@@ -68,6 +103,7 @@ const mutationBody = (input: unknown): {
   actualQuantity: number;
   defectiveQuantity?: number;
   attachmentIds?: readonly string[];
+  deliveryNoteBasisChange?: DeliveryNoteBasisChange;
 } => {
   if (!input || typeof input !== "object") {
     throw new ApplicationError("VALIDATION_ERROR", "收货订单修改信息不完整", 400);
@@ -86,10 +122,8 @@ const mutationBody = (input: unknown): {
     expectedVersion: Number(body.expectedVersion),
     styleNo: body.styleNo,
     documentQuantity: Number(body.documentQuantity),
-    actualQuantity: Number(body.actualQuantity),
-    ...(body.defectiveQuantity === undefined
-      ? {}
-      : { defectiveQuantity: Number(body.defectiveQuantity) }),
+    ...readQuantities(body),
+    ...basisChangeField(body.deliveryNoteBasisChange),
     ...(body.attachmentIds === undefined
       ? {}
       : { attachmentIds: body.attachmentIds as string[] }),
@@ -98,24 +132,27 @@ const mutationBody = (input: unknown): {
 
 const receiptCorrectionBody = (input: unknown): {
   expectedVersion: number;
-  source: "jiashun" | "other_factory";
+  source?: "jiashun" | "other_factory";
   documentQuantity: number;
   actualQuantity: number;
   defectiveQuantity: number;
+  deliveryNoteBasisChange?: DeliveryNoteBasisChange;
 } => {
   if (!input || typeof input !== "object") {
     throw new ApplicationError("VALIDATION_ERROR", "收货记录修正信息不完整", 400);
   }
   const body = input as Record<string, unknown>;
-  if (body.source !== "jiashun" && body.source !== "other_factory") {
+  const change = basisChangeField(body.deliveryNoteBasisChange);
+  if (body.source !== "jiashun" && body.source !== "other_factory" && !(change.deliveryNoteBasisChange && body.source === undefined)) {
     throw new ApplicationError("VALIDATION_ERROR", "请选择嘉顺收货或其他工厂收货", 400);
   }
   return {
     expectedVersion: Number(body.expectedVersion),
-    source: body.source,
+    ...change,
+    ...(body.source === "jiashun" || body.source === "other_factory" ? { source: body.source } : {}),
     documentQuantity: Number(body.documentQuantity),
-    actualQuantity: Number(body.actualQuantity),
-    defectiveQuantity: Number(body.defectiveQuantity),
+    defectiveQuantity: Number.NaN,
+    ...readQuantities(body),
   };
 };
 
@@ -193,7 +230,9 @@ const repeatBody = (input: unknown): {
   source: "jiashun" | "other_factory";
   documentQuantity?: number;
   actualQuantity: number;
-  defectiveQuantity: number;
+  defectiveQuantity?: number;
+  deliveryNoteBasis?: DeliveryNoteBasis;
+  deliveryNoteReceiptId?: string;
 } => {
   if (!input || typeof input !== "object") {
     throw new ApplicationError("VALIDATION_ERROR", "多次收货信息不完整", 400);
@@ -209,7 +248,10 @@ const repeatBody = (input: unknown): {
   if (body.source !== "jiashun" && body.source !== "other_factory") {
     throw new ApplicationError("VALIDATION_ERROR", "请选择嘉顺收货或其他工厂收货", 400);
   }
-  if (body.source === "other_factory" && body.documentQuantity === undefined) {
+  if (body.deliveryNoteReceiptId !== undefined && typeof body.deliveryNoteReceiptId !== "string") {
+    throw new ApplicationError("VALIDATION_ERROR", "原送货单标识无效", 400);
+  }
+  if (body.source === "other_factory" && body.documentQuantity === undefined && body.deliveryNoteReceiptId === undefined) {
     throw new ApplicationError("VALIDATION_ERROR", "请填写本次送货单数量", 400);
   }
   return {
@@ -218,9 +260,11 @@ const repeatBody = (input: unknown): {
       : {}),
     receivingBatchId: batchId(body.receivingBatchId),
     source: body.source,
-    ...(body.source === "other_factory" ? { documentQuantity: Number(body.documentQuantity) } : {}),
-    actualQuantity: Number(body.actualQuantity),
-    defectiveQuantity: body.defectiveQuantity === undefined ? 0 : Number(body.defectiveQuantity),
+    ...(body.documentQuantity === undefined || (body.source !== "other_factory" && body.deliveryNoteReceiptId === undefined)
+      ? {} : { documentQuantity: Number(body.documentQuantity) }),
+    ...(typeof body.deliveryNoteReceiptId === "string" ? { deliveryNoteReceiptId: batchId(body.deliveryNoteReceiptId) } : {}),
+    ...basisField(body.deliveryNoteBasis),
+    ...readQuantities(body),
   };
 };
 
@@ -300,9 +344,12 @@ export function registerReceivingRoutes(app: FastifyInstance, dependencies: Rece
     return { orders: await dependencies.service.listCuttingOptions(request.query.q ?? "") };
   });
 
-  app.get<{ Querystring: { q?: string } }>("/receiving/repeat-options", async (request) => {
+  app.get<{ Querystring: { q?: string; deliveryNotes?: string } }>("/receiving/repeat-options", async (request) => {
     await creator(request);
-    return { orders: await dependencies.service.listRepeatOptions(request.query.q ?? "") };
+    const query = request.query.q ?? "";
+    return { orders: request.query.deliveryNotes === "true"
+      ? await dependencies.service.listRepeatOptionsWithDeliveryNotes(query)
+      : await dependencies.service.listRepeatOptions(query) };
   });
 
   app.get<{ Querystring: { q?: string } }>("/receiving/style-options", async (request) => {

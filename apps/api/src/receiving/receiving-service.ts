@@ -1,4 +1,6 @@
 import { RECEIVING_BOARD_FILTERS_SQL } from "./receiving-board-filters.js";
+import { compareDeliveryNotes, deliveryNoteBasisSql, isDeliveryNoteBasis, loadDeliveryNotes, readDeliveryNoteBasis } from "./receiving-delivery-note.js";
+import type { DeliveryNoteBasis, DeliveryNoteBasisChange, ReceivingDeliveryNote } from "@dx-rework/contracts";
 import { hasWarehouseReceivingRole } from "@dx-rework/contracts";
 import { readReceivingAnalysis } from "./receiving-analysis.js";
 import type { ProductionClosureService } from "../sourcing/production-closure-service.js";
@@ -48,6 +50,8 @@ type DifferenceResolution = Readonly<{
 }>;
 
 type CreateRepeatedReceivingInput = Readonly<{
+  deliveryNoteBasis?: DeliveryNoteBasis;
+  deliveryNoteReceiptId?: string;
   cuttingOrderId?: string;
   productionOrderId?: string;
   receivingBatchId: string;
@@ -58,6 +62,7 @@ type CreateRepeatedReceivingInput = Readonly<{
 }>;
 
 type CreateReceivingInput = Readonly<{
+  deliveryNoteBasis?: DeliveryNoteBasis;
   cuttingOrderId?: string;
   productionOrderId?: string;
   styleNo?: string;
@@ -69,6 +74,8 @@ type CreateReceivingInput = Readonly<{
 }>;
 
 type NormalizedCreateReceivingInput = Readonly<{
+  deliveryNoteBasis?: DeliveryNoteBasis;
+  deliveryNoteReceiptId?: string;
   cuttingOrderId?: string;
   productionOrderId?: string;
   styleNo: string;
@@ -81,6 +88,7 @@ type NormalizedCreateReceivingInput = Readonly<{
 }>;
 
 type CorrectReceivingBatchInput = Readonly<{
+  deliveryNoteBasisChange?: DeliveryNoteBasisChange;
   expectedVersion: number;
   styleNo: string;
   documentQuantity: number;
@@ -90,8 +98,9 @@ type CorrectReceivingBatchInput = Readonly<{
 }>;
 
 type CorrectReceivingReceiptInput = Readonly<{
+  deliveryNoteBasisChange?: DeliveryNoteBasisChange;
   expectedVersion: number;
-  source: RepeatedReceivingSource;
+  source?: RepeatedReceivingSource;
   documentQuantity: number;
   actualQuantity: number;
   defectiveQuantity: number;
@@ -107,6 +116,7 @@ type CuttingReceivingOption = Readonly<{
 }>;
 
 type RepeatReceivingOption = Readonly<{
+  deliveryNotes?: readonly ReceivingDeliveryNote[];
   receivingBatchId: string;
   styleNo: string;
   documentQuantity: number;
@@ -132,6 +142,9 @@ type ReceivingReceipt = Readonly<{
 type ReworkStatus = "draft" | "active" | "completed" | null;
 
 type ReceivingHistoryItem = Readonly<{
+  deliveryNoteReceiptId: string | null;
+  deliveryNoteBasis: DeliveryNoteBasis | null;
+  registeredBasis: boolean;
   receiptId: string;
   receivingBatchId: string;
   batchVersion: number;
@@ -149,6 +162,9 @@ type ReceivingHistoryItem = Readonly<{
 type BoardStatus = "all" | "normal" | "extra" | "short" | "multiple" | "receiving_difference" | "packing_difference" | "missing_packing" | "pending" | "handled" | "stale";
 
 type BoardRow = Readonly<{
+  deliveryNoteComparison: ReturnType<typeof compareDeliveryNotes>;
+  deliveryNoteBasisEditable: ReceivingDeliveryNote | null;
+  hasDeliveryNoteRegistration: boolean;
   receivingBatchId: string;
   styleNo: string;
   documentQuantity: number;
@@ -402,6 +418,7 @@ const RECEIVING_BOARD_BASE_SQL = `WITH scoped_groups AS (
                   END
                   -COALESCE(sum(COALESCE(receipt_correction.document_quantity,r.document_quantity)) FILTER (
                     WHERE COALESCE(receipt_correction.receiving_source,r.receiving_source)='other_factory'
+                      AND receipt_event.after_state->>'deliveryNoteReceiptId' IS NULL
                       AND r.receipt_id<>(SELECT base.receipt_id
                         FROM receiving_receipts base
                         WHERE base.receiving_batch_id=r.receiving_batch_id
@@ -411,6 +428,7 @@ const RECEIVING_BOARD_BASE_SQL = `WITH scoped_groups AS (
                 )::bigint AS base_document_quantity,
                 COALESCE(sum(COALESCE(receipt_correction.document_quantity,r.document_quantity)) FILTER (
                   WHERE COALESCE(receipt_correction.receiving_source,r.receiving_source)='other_factory'
+                      AND receipt_event.after_state->>'deliveryNoteReceiptId' IS NULL
                     AND r.receipt_id<>(SELECT base.receipt_id
                       FROM receiving_receipts base
                       WHERE base.receiving_batch_id=r.receiving_batch_id
@@ -490,6 +508,7 @@ const RECEIVING_BOARD_BASE_SQL = `WITH scoped_groups AS (
          JOIN receiving_batches batch
            ON batch.receiving_batch_id=r.receiving_batch_id
           AND batch.deleted_at IS NULL
+         LEFT JOIN operation_events receipt_event ON receipt_event.event_id=r.operation_event_id
          LEFT JOIN LATERAL (
            SELECT correction.receiving_source,correction.document_quantity
            FROM receiving_receipt_corrections correction
@@ -662,6 +681,7 @@ export class ReceivingService {
       documentQuantity: validateQuantity(input.documentQuantity, "送货单数量", false),
       actualQuantity,
       defectiveQuantity,
+      ...(input.deliveryNoteBasis === undefined ? {} : { deliveryNoteBasis: input.deliveryNoteBasis }),
       attachmentIds: normalizeAttachmentIds(input.attachmentIds),
       receivedDate: normalizeReceivingBackfillDate(input.receivedDate),
       receivingSource,
@@ -714,7 +734,13 @@ export class ReceivingService {
     const actualQuantity = validateQuantity(input.actualQuantity, "实际收货数量", true);
     const defectiveQuantity = validateQuantity(input.defectiveQuantity ?? 0, "次品数量", true);
     const source = normalizeRepeatedReceivingSource(input.source);
-    const documentQuantity = source === "other_factory"
+    const noteId = input.deliveryNoteReceiptId;
+    if (noteId !== undefined && !UUID_PATTERN.test(noteId)) fail("原送货单标识无效");
+    if (noteId !== undefined && (input.documentQuantity !== undefined || input.deliveryNoteBasis !== undefined)) {
+      fail("沿用送货单时请使用原数量和口径");
+    }
+    if (source === "jiashun" && input.deliveryNoteBasis !== undefined) fail("请沿用原送货单口径");
+    const documentQuantity = source === "other_factory" && noteId === undefined
       ? validateQuantity(input.documentQuantity ?? Number.NaN, "本次送货单数量", false)
       : undefined;
     if (defectiveQuantity > actualQuantity) fail("次品数量不能超过实际收货数量");
@@ -732,6 +758,8 @@ export class ReceivingService {
           receivingBatchId: input.receivingBatchId,
           source,
           ...(documentQuantity === undefined ? {} : { documentQuantity }),
+          ...(input.deliveryNoteBasis === undefined ? {} : { deliveryNoteBasis: input.deliveryNoteBasis }),
+          ...(noteId === undefined ? {} : { deliveryNoteReceiptId: noteId }),
           actualQuantity,
           defectiveQuantity,
         }),
@@ -772,13 +800,19 @@ export class ReceivingService {
             fail("该收货订单已关联另一条裁床任务，请重新搜索选择", 409, "CONFLICT");
           }
         }
+        const note = noteId === undefined ? undefined
+          : (await loadDeliveryNotes(client, [target.receivingBatchId])).get(target.receivingBatchId)
+            ?.find((entry) => entry.receiptId === noteId);
+        if (noteId !== undefined && !note) fail("原送货单不属于此收货订单，请刷新重选", 409, "CONFLICT");
         return {
           statusCode: 201,
           response: await this.createInTransaction(client, actor, {
             ...(cutting ? { cuttingOrderId: cutting.cuttingOrderId } : {}),
             ...(input.productionOrderId ? { productionOrderId: input.productionOrderId } : {}),
             styleNo: cutting?.styleNo ?? target.styleNo,
-            documentQuantity: documentQuantity ?? target.documentQuantity,
+            documentQuantity: note?.documentQuantity ?? documentQuantity ?? target.documentQuantity,
+            ...(input.deliveryNoteBasis === undefined ? {} : { deliveryNoteBasis: input.deliveryNoteBasis }),
+            ...(noteId === undefined ? {} : { deliveryNoteReceiptId: noteId }),
             actualQuantity,
             defectiveQuantity,
             attachmentIds: [],
@@ -1095,6 +1129,31 @@ export class ReceivingService {
     }
   }
 
+  private async correctDeliveryNoteBasis(
+    client: PoolClient,
+    actor: TrustedActorContext,
+    receivingBatchId: string,
+    change: DeliveryNoteBasisChange,
+    onlyDocument = false,
+  ): Promise<void> {
+    if (!isDeliveryNoteBasis(change.basis) || !isDeliveryNoteBasis(change.expectedBasis)) fail("送货单口径无效");
+    const notes = (await loadDeliveryNotes(client, [receivingBatchId])).get(receivingBatchId) ?? [];
+    const note = notes.find((item) => item.receiptId === change.receiptId);
+    if (!note || (onlyDocument && notes.length !== 1)) {
+      return fail("无法确认原送货单，请刷新或在收货记录中选择对应送货单", 409, "CONFLICT");
+    }
+    if (note.basis !== change.expectedBasis) fail("送货单口径已修改，请刷新后重试", 409, "CONFLICT");
+    if (note.basis !== change.basis) {
+      await this.events.append(client, actor, {
+        action: "receiving.delivery_note.basis_correct",
+        entityType: "receiving_receipt",
+        entityId: note.receiptId,
+        before: { receivingBatchId, deliveryNoteBasis: note.basis },
+        after: { receivingBatchId, deliveryNoteBasis: change.basis },
+      });
+    }
+  }
+
   async correctBatch(
     actor: TrustedActorContext,
     receivingBatchId: string,
@@ -1140,6 +1199,16 @@ export class ReceivingService {
         differenceQuantity: Number(current.actual_quantity) - Number(current.document_quantity),
         version: current.version,
       };
+
+      if (input.deliveryNoteBasisChange) {
+        await this.correctDeliveryNoteBasis(client, actor, receivingBatchId, input.deliveryNoteBasisChange, true);
+        if (normalizeStyleNo(before.styleNo) === normalized.styleNo && before.documentQuantity === normalized.documentQuantity
+          && before.actualQuantity === normalized.actualQuantity && before.defectiveQuantity === defectiveQuantity
+          && normalized.attachmentIds === undefined) {
+          await client.query("COMMIT");
+          return before;
+        }
+      }
 
       const targetResult = current.has_rework_history ? { rows: [] } : await client.query<{
         receiving_batch_id: string;
@@ -1730,6 +1799,7 @@ export class ReceivingService {
       input.cuttingOrderId,
     )).receivingBatchId;
     const receiptId = randomUUID();
+    const addsDocument = input.receivingSource === "other_factory" && input.deliveryNoteReceiptId === undefined;
     const eventId = await this.events.append(client, actor, {
       action: "receiving.receipt.create",
       entityType: "receiving_receipt",
@@ -1745,7 +1815,9 @@ export class ReceivingService {
         defectiveQuantity: input.defectiveQuantity,
         differenceQuantity: input.actualQuantity - input.documentQuantity,
         receivingSource: input.receivingSource,
-        deliveryNoteIncrement: input.receivingSource === "other_factory" ? input.documentQuantity : 0,
+        deliveryNoteIncrement: addsDocument ? input.documentQuantity : 0,
+        ...(input.deliveryNoteBasis === undefined ? {} : { deliveryNoteBasis: input.deliveryNoteBasis }),
+        ...(input.deliveryNoteReceiptId === undefined ? {} : { deliveryNoteReceiptId: input.deliveryNoteReceiptId }),
         attachmentIds: input.attachmentIds,
         ...(input.receivedDate ? { receivedDate: input.receivedDate, backfilled: true } : {}),
       },
@@ -1808,7 +1880,7 @@ export class ReceivingService {
             input.defectiveQuantity,input.receivingSource,actor.actorId,eventId,actor.requestId,input.receivedDate,
           ],
         );
-    if (input.receivingSource === "other_factory") {
+    if (addsDocument) {
       await client.query("SELECT set_config('dx_rework.receiving_root_action','append_other_factory',true)");
       const updated = await client.query(
         `UPDATE receiving_batches
@@ -1870,6 +1942,12 @@ export class ReceivingService {
       actualCutCount: Number(row.actual_cut_count),
       styleConflictCount: Number(row.style_conflict_count),
     }));
+  }
+
+  async listRepeatOptionsWithDeliveryNotes(query: string): Promise<readonly RepeatReceivingOption[]> {
+    const targets = await this.listRepeatOptions(query);
+    const notes = await loadDeliveryNotes(this.database, targets.map((target) => target.receivingBatchId));
+    return targets.map((target) => ({ ...target, deliveryNotes: notes.get(target.receivingBatchId) ?? [] }));
   }
 
   async listRepeatOptions(query = ""): Promise<readonly RepeatReceivingOption[]> {
@@ -2091,7 +2169,7 @@ export class ReceivingService {
     if (!UUID_PATTERN.test(receiptId)) fail("收货记录标识无效");
     const normalized = {
       expectedVersion: this.validateExpectedVersion(input.expectedVersion),
-      source: normalizeRepeatedReceivingSource(input.source),
+      source: input.source,
       documentQuantity: validateQuantity(input.documentQuantity, "本次送货单数量", false),
       actualQuantity: validateQuantity(input.actualQuantity, "本次实际收货数量", true),
       defectiveQuantity: validateQuantity(input.defectiveQuantity, "本次次品数量", true),
@@ -2113,6 +2191,7 @@ export class ReceivingService {
         corrected_defective_quantity: string | null;
         corrected_receiving_source: RepeatedReceivingSource | null;
         is_base_receipt: boolean;
+        reused_document: boolean;
       }>(
         `SELECT receipt.receiving_batch_id,receipt.style_no,
                 receipt.document_quantity::bigint,receipt.actual_quantity::bigint,
@@ -2121,6 +2200,7 @@ export class ReceivingService {
                 correction.actual_quantity::bigint AS corrected_actual_quantity,
                 correction.defective_quantity::bigint AS corrected_defective_quantity,
                 correction.receiving_source AS corrected_receiving_source,
+                event.after_state->>'deliveryNoteReceiptId' IS NOT NULL AS reused_document,
                 receipt.receipt_id=(
                   SELECT base.receipt_id
                   FROM receiving_receipts base
@@ -2129,6 +2209,7 @@ export class ReceivingService {
                   LIMIT 1
                 ) AS is_base_receipt
          FROM receiving_receipts receipt
+         JOIN operation_events event ON event.event_id=receipt.operation_event_id
          LEFT JOIN LATERAL (
            SELECT item.document_quantity,item.actual_quantity,item.defective_quantity,item.receiving_source
            FROM receiving_receipt_corrections item
@@ -2154,6 +2235,23 @@ export class ReceivingService {
         actualQuantity: Number(fact.corrected_actual_quantity ?? fact.actual_quantity),
         defectiveQuantity: Number(fact.corrected_defective_quantity ?? fact.defective_quantity),
       };
+      if (input.deliveryNoteBasisChange) {
+        if (input.deliveryNoteBasisChange.receiptId !== receiptId || normalized.documentQuantity !== beforeReceipt.documentQuantity
+          || normalized.actualQuantity !== beforeReceipt.actualQuantity || normalized.defectiveQuantity !== beforeReceipt.defectiveQuantity
+          || (normalized.source !== undefined && normalized.source !== beforeReceipt.source)) {
+          fail("请单独保存送货单口径，再修正收货记录");
+        }
+        await this.correctDeliveryNoteBasis(client, actor, fact.receiving_batch_id, input.deliveryNoteBasisChange);
+        await client.query("COMMIT");
+        const actualQuantity = Number(batch.actual_quantity);
+        const documentQuantity = Number(batch.document_quantity);
+        return { receivingBatchId: fact.receiving_batch_id, styleNo: batch.style_no, documentQuantity, actualQuantity,
+          defectiveQuantity: Number(batch.defective_quantity), differenceQuantity: actualQuantity - documentQuantity, version: batch.version };
+      }
+      const source = normalizeRepeatedReceivingSource(normalized.source);
+      if (fact.reused_document && normalized.documentQuantity !== beforeReceipt.documentQuantity) {
+        fail("该次收货沿用原送货单，请在原送货单记录修改数量");
+      }
       const rawTotals = await client.query<{
         document_quantity: string;
         actual_quantity: string;
@@ -2168,10 +2266,10 @@ export class ReceivingService {
       const raw = rawTotals.rows[0]!;
       const oldDeliveryContribution = fact.is_base_receipt
         ? beforeReceipt.documentQuantity
-        : beforeReceipt.source === "other_factory" ? beforeReceipt.documentQuantity : 0;
+        : beforeReceipt.source === "other_factory" && !fact.reused_document ? beforeReceipt.documentQuantity : 0;
       const nextDeliveryContribution = fact.is_base_receipt
         ? normalized.documentQuantity
-        : normalized.source === "other_factory" ? normalized.documentQuantity : 0;
+        : source === "other_factory" && !fact.reused_document ? normalized.documentQuantity : 0;
       const documentQuantity = Number(batch.document_quantity)
         + nextDeliveryContribution - oldDeliveryContribution;
       const actualQuantity = Number(batch.actual_quantity) + normalized.actualQuantity - beforeReceipt.actualQuantity;
@@ -2204,7 +2302,7 @@ export class ReceivingService {
           receiptId,
           receiptBefore: beforeReceipt,
           receiptAfter: {
-            source: normalized.source,
+            source: source,
             documentQuantity: normalized.documentQuantity,
             actualQuantity: normalized.actualQuantity,
             defectiveQuantity: normalized.defectiveQuantity,
@@ -2221,7 +2319,7 @@ export class ReceivingService {
            document_quantity,actual_quantity,defective_quantity,
            corrected_by,operation_event_id,request_id
          ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-        [randomUUID(), receiptId, fact.receiving_batch_id, normalized.source,
+        [randomUUID(), receiptId, fact.receiving_batch_id, source,
           normalized.documentQuantity, normalized.actualQuantity, normalized.defectiveQuantity,
           actor.actorId, eventId, actor.requestId],
       );
@@ -2791,6 +2889,12 @@ export class ReceivingService {
                     'documentQuantity',totals.document_quantity,
                     'receiptDocumentQuantity',history.document_quantity,
                     'receivingSource',history.receiving_source,
+                    'deliveryNoteReceiptId',history.delivery_note_receipt_id,
+                    'deliveryNoteBasis',CASE WHEN history.delivery_note_receipt_id IS NULL
+                      AND (history.batch_sequence=1 OR history.original_receiving_source IN ('initial','backfill')
+                        OR history.receiving_source='other_factory' OR history.delivery_note_basis IS NOT NULL)
+                      THEN COALESCE(history.delivery_note_basis,'unknown') END,
+                    'registeredBasis',history.delivery_note_basis IS NOT NULL OR history.delivery_note_receipt_id IS NOT NULL,
                     'actualQuantity',history.actual_quantity,
                     'defectiveQuantity',history.defective_quantity,
                     'cumulativeActualQuantity',history.cumulative_actual_quantity,
@@ -2804,7 +2908,11 @@ export class ReceivingService {
            SELECT receipt.receipt_id,receipt.receiving_batch_id,
                   history_batch.version AS batch_version,
                   COALESCE(correction.document_quantity,receipt.document_quantity)::bigint AS document_quantity,
+                  receipt.receiving_source AS original_receiving_source,
                   COALESCE(correction.receiving_source,receipt.receiving_source) AS receiving_source,
+                  receipt_event.after_state->>'deliveryNoteReceiptId' AS delivery_note_receipt_id,
+                  ${deliveryNoteBasisSql("receipt", "receipt_event", "$3::text<>'' OR revision.created_at<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai')")} AS delivery_note_basis,
+                  row_number() OVER (PARTITION BY receipt.receiving_batch_id ORDER BY receipt.received_at,receipt.receipt_id) AS batch_sequence,
                   COALESCE(correction.actual_quantity,receipt.actual_quantity)::bigint AS actual_quantity,
                   COALESCE(correction.defective_quantity,receipt.defective_quantity)::bigint AS defective_quantity,
                   receipt.received_at,
@@ -2817,6 +2925,7 @@ export class ReceivingService {
                     ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
                   )::bigint AS cumulative_actual_quantity
            FROM receiving_receipts receipt
+           JOIN operation_events receipt_event ON receipt_event.event_id=receipt.operation_event_id
            JOIN receiving_batches history_batch
              ON history_batch.receiving_batch_id=receipt.receiving_batch_id
             AND history_batch.deleted_at IS NULL
@@ -2860,6 +2969,15 @@ export class ReceivingService {
       cumulativeActualQuantity: Number(row.cumulative_actual_quantity),
       cumulativeGoodQuantity: Number(row.cumulative_good_quantity),
       differenceQuantity: Number(row.difference_quantity),
+      deliveryNoteComparison: compareDeliveryNotes(row.receiving_history, Number(row.batch_count), Number(row.document_quantity),
+        Number(row.cumulative_actual_quantity), Number(row.cumulative_good_quantity)),
+      deliveryNoteBasisEditable: (() => {
+        const notes = row.receiving_history.filter(item => item.deliveryNoteBasis !== null);
+        return Number(row.batch_count) === 1 && notes.length === 1 ? {
+          receiptId: notes[0]!.receiptId, basis: readDeliveryNoteBasis(notes[0]!.deliveryNoteBasis), documentQuantity: Number(row.document_quantity),
+        } : null;
+      })(),
+      hasDeliveryNoteRegistration: row.receiving_history.some(item => item.registeredBasis),
       packingRevisionId: row.packing_revision_id,
       packingQuantity: row.packing_quantity === null ? null : Number(row.packing_quantity),
       packingDifferenceQuantity: row.packing_quantity === null
