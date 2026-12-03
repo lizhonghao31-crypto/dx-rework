@@ -323,9 +323,10 @@ async function originalWarehouseReadiness(db:Pool){
   expect(orderNumber).toBe('PDMLH2027P01-001');
   const resource={kind:'source' as const,id:sourceId},photo=await f.image(designer);
   const document=documentFixture(photo,{available:false}),supplier=await preorderFabricSupplier('TEST-PO-DRAFT-FABRIC');
-  const draft=await forms.save(designer,sourceId,{expectedVersion:0,document:{...document,workbenchSheet:numberedDevelopmentSheetFixture('TEST 未发布原预下单'),materials:document.materials.map(material=>({...material,...supplier})),
+  const draft=await forms.save(designer,sourceId,{expectedVersion:0,document:{...document,workbenchSheet:numberedDevelopmentSheetFixture('TEST 未发布原预下单'),
+   materials:document.materials.map(material=>({...material,...supplier,unitPrice:'1',pricingUnit:'米',quantityUnit:'米'})),
    quantity:null,sampleSize:'',sizes:[],sizeQuantities:[],measurements:[],customerOrderDraft:{withOrder:true,stage:'preorder',
-    order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:orderNumber,
+    order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P01',requiresColorMatching:false,designStyleNo:orderNumber,
      primaryMerchandiserId:primary.actorId,temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,
      lines:[{color:'',poNumber:null,formalStyleNo:null,temporaryStyleNo:null,colorForeign:null,deliveryDate:null,
       sizes:[{size:'',quantity:''}]}]})}}},randomUUID());

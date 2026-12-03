@@ -1412,7 +1412,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect(await page.getByLabel('PO 1 颜色',{exact:true}).count()).toBe(0);
     await page.locator('#development-materials .development-material-inline-row').first().locator('input[id$="-quantity"]').fill('7.5米');
    }else{
-    expect(await step.innerText()).toContain('版单');
+    expect((await step.innerText()).trim()).toBe('开发单资料');
     expect(await page.locator('#development-sizes').count()).toBe(0);
     await wizardNext(page);
     expect(await step.innerText()).toContain('开发需求');
@@ -1684,7 +1684,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    attachmentId:await h.f.image(actor),kind:index===0?'款图' as const:'局部图' as const,
   })));
   const order=InitialCustomerOrderDraftSchema.parse({
-   customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:'2026-11-19',temporaryStyleNo:null,contractDeliveryDate:null,
+   customerCode:'PD',productGroup:'男装',salesYear:2026,salesSeries:'P01',requiresColorMatching:false,
+   designStyleNo:style,orderDate:'2026-11-19',temporaryStyleNo:null,contractDeliveryDate:null,
    lines:[{formalPoNo:style+'-1',color:'藏青',deliveryDate:null,customerWarehouseArrivalDate:'2027-03-16',sizes:[{size:'M',quantity:'2'}]},
     {formalPoNo:style+'-2',color:'米白',deliveryDate:null,customerWarehouseArrivalDate:'2027-03-22',sizes:[{size:'XL',quantity:'3'}]}],
   });
