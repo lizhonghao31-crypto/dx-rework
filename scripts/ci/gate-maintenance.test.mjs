@@ -26,13 +26,19 @@ function summary(mode, steps, state='success', flags=scope(mode)) {
 }
 test('both workflows use the same actual-outcome renderer and every step is catalogued once',()=>{
   assert.equal(renderer('quick'),renderer('full'));
+  const derived=['root_audit','business_chain'];
   for(const mode of ['quick','full']) {
     const source=mode==='full'?['prepare','non-db','postgres'].map(id=>worker(sources.full,id)).join('\n'):workflow[mode];
     const ids=[...source.matchAll(/^ {8}id: (\w+)$/gm)].map(match=>match[1]).filter(id=>!['summary','lane','bundle','bundle_upload'].includes(id));
-    assert.deepEqual(catalog(mode).map(row=>row[0]).sort(),ids.sort());
-    if(mode==='full')for(const [id]of catalog(mode))assert.match(worker(sources.full,owner(id)),new RegExp('id: '+id+'\\n'));
+    assert.deepEqual(catalog(mode).map(row=>row[0]).sort(),[...ids,...(mode==='full'?derived:[])].sort());
+    if(mode==='full'){
+      assert.match(readFileSync('scripts/ci/full-gate-lanes.mjs','utf8'),/const results=provePostgresShards\(frozen/);
+      assert.match(readFileSync('scripts/ci/postgres-shard-plan.mjs','utf8'),/for\(const key of \['root_audit','business_chain'\]\)if\(required\(key\)\)/);
+      for(const id of derived)assert.equal(owner(id),'postgres');
+    }
+    if(mode==='full')for(const [id]of catalog(mode).filter(([id])=>!derived.includes(id)))assert.match(worker(sources.full,owner(id)),new RegExp('id: '+id+'\\n'));
     assert.equal(new Set(ids).size,ids.length);
-    for(const [id,label] of catalog(mode)) assert.ok(source.includes(`      - name: ${label}\n        id: ${id}`));
+    for(const [id,label] of catalog(mode).filter(([id])=>mode!=='full'||!derived.includes(id))) assert.ok(source.includes(`      - name: ${label}\n        id: ${id}`));
   }
 });
 for(const mode of ['quick','full']) {

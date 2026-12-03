@@ -269,6 +269,8 @@ const SHARED_GATE_INPUTS = new Set([
   "scripts/ci/full-gate-risk-map.mjs",
   "scripts/ci/ci-gate-runtime.mjs",
   "scripts/ci/full-gate-lanes.mjs",
+  "scripts/ci/postgres-shard-plan.mjs",
+  "scripts/ci/postgres-shard-timings.json",
   "scripts/ci/impact-shadow.mjs",
   "scripts/ci/impact-shadow-graph.mjs",
   "scripts/ci/impact-shadow-binding.mjs",
