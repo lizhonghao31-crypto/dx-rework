@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "cd6e9028a8d560ad68d1e552d020697335c1e634",
-  "sourceFingerprint": "ac3f783a7febb1205d93147dab80fb5db4a210c0ef163e171d568f9c85cc1a2f",
+  "sourceFingerprint": "7108fc88ab89718f34c3e8e24761fe68d5e0b11bd80886f5001f994ef078a55a",
   "risk": "full",
   "rules": [
     {
@@ -82,14 +82,14 @@
       "passed": 358,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "cd6e9028a8d560ad68d1e552d020697335c1e634",
-      "sourceFingerprint": "ac3f783a7febb1205d93147dab80fb5db4a210c0ef163e171d568f9c85cc1a2f",
+      "testedHead": "1ebf0e50ccad942829d6e1bf76945284836fd482",
+      "sourceFingerprint": "7108fc88ab89718f34c3e8e24761fe68d5e0b11bd80886f5001f994ef078a55a",
       "context": "锁定 Node 22.22.2、npm 10.9.9；现行调度和聚合的协议回归，以及实际原守卫、构建产物与 Git 封装测试。",
       "cwd": "/workspace/dx-gov-pr2",
       "log": "/workspace/scratch/dx-gov-pr2/protocol.log",
-      "logSha256": "c0f1b3247b67c24b0417e0b04f7312ed4fbdaca61e588922491a14c6b3ce42de",
-      "startedAt": "2026-12-03T16:30:45Z",
-      "endedAt": "2026-12-03T16:30:49Z"
+      "logSha256": "22dcfc77c5d1de9d51429e75d31d92fedb86d89c26dbe74c1bf611cb6e0859da",
+      "startedAt": "2026-12-03T16:33:38Z",
+      "endedAt": "2026-12-03T16:33:42Z"
     },
     {
       "id": "risk",
@@ -100,14 +100,14 @@
       "passed": 143,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "cd6e9028a8d560ad68d1e552d020697335c1e634",
-      "sourceFingerprint": "ac3f783a7febb1205d93147dab80fb5db4a210c0ef163e171d568f9c85cc1a2f",
+      "testedHead": "1ebf0e50ccad942829d6e1bf76945284836fd482",
+      "sourceFingerprint": "7108fc88ab89718f34c3e8e24761fe68d5e0b11bd80886f5001f994ef078a55a",
       "context": "锁定 Node 22.22.2、Vitest 4.1.10；实际原风险映射和范围保持，无云端 Full。",
       "cwd": "/workspace/dx-gov-pr2",
       "log": "/workspace/scratch/dx-gov-pr2/risk.log",
-      "logSha256": "734f940ddc02d26c6b8db3171eb84f49da45faf8d79d53fc4970c053d93cb98f",
-      "startedAt": "2026-12-03T16:31:06Z",
-      "endedAt": "2026-12-03T16:31:06Z"
+      "logSha256": "f03a710b09bd81f5df7df65d1a891ad96a0427bd956b28be6eb3eba9547b255f",
+      "startedAt": "2026-12-03T16:33:42Z",
+      "endedAt": "2026-12-03T16:33:42Z"
     }
   ],
   "observation": {

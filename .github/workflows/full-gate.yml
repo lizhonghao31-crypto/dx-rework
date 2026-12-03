@@ -222,7 +222,6 @@ jobs:
     needs: prepare
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    outputs:
     env:
       BASE_SHA: ${{ inputs.base_sha }}
       NODE_ENV: test
