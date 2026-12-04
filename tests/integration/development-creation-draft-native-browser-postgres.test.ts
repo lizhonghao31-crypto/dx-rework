@@ -12,6 +12,7 @@ import {chooseDevelopmentCreation} from "./development-creation-browser-steps.js
 import {DEVELOPMENT_MEASUREMENTS} from '@dx-rework/contracts/digital-development';
 import {mkdtemp,readdir,readFile,writeFile} from 'node:fs/promises';
 import type {Page,Response} from 'playwright-core';
+import type {CreationDraftRecord} from '../../apps/web/src/development-creation-draft.js';
 import {createHash,randomUUID} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -76,6 +77,27 @@ async function inspectCreationControl(page:Page,selector:string){
   expect(native.astryx).toBe(true);
   return {matched,computed,native};
  }finally{await session.detach();}
+}
+async function readLocalCreation(page:Page){
+ return page.evaluate(()=>{
+  const id=new URL(location.href).searchParams.get('creationDraft');
+  for(const [key,value] of Object.entries(sessionStorage)){
+   if(!key.startsWith('dx:development-creation:v1:'))continue;
+   const wire=JSON.parse(value),active=wire.collectionVersion===1?wire.active:wire;
+   if(active?.viewId===id)return active as CreationDraftRecord;
+  }
+  return null;
+ });
+}
+async function expectDraftRows(page:Page,measurements:number,poColumns=1){
+ expect(await page.getByText(/本页原草稿行身份不完整|本页草稿结构尚不能安全恢复/).count()).toBe(0);
+ const snapshot=(await readLocalCreation(page))?.snapshot;
+ expect(snapshot?.document.measurements).toHaveLength(measurements);
+ expect(snapshot?.measurementIds).toHaveLength(measurements);
+ expect(new Set(snapshot?.measurementIds).size).toBe(measurements);
+ expect(snapshot?.poSizeIds).toHaveLength(poColumns);
+ expect(new Set(snapshot?.poSizeIds).size).toBe(poColumns);
+ return snapshot!;
 }
 async function openNewWizard(page:Page,label:'纯开发'|'已确认订单'|'预下单'='纯开发',garment:'上衣'|'裤子'='上衣',rush=false){
  await page.getByRole('button',{name:'新建开发订单',exact:true}).click();
@@ -590,7 +612,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    await prepareRewashSettings(h.f);
    const actor=h.f.people['sample-designer']!,identity=new DigitalProductionIdentityService(h.db,true);
    const {actor:previousMerchandiser}=await r5RoleFixture(h.db,h.f.access,h.f.root,'order_merchandiser');
-   await h.db.query("INSERT INTO digital_production_customers(code,name,product_groups,default_merchandiser_id) VALUES('FORMALBRANDA','TEST 原正式品牌 A',ARRAY['男装'],$1)",[previousMerchandiser.actorId]);
+   expect((await h.db.query("UPDATE digital_production_customers SET name='TEST 原正式品牌 A',product_groups=ARRAY['男装'],default_merchandiser_id=$1 WHERE code='PA'",[previousMerchandiser.actorId])).rowCount).toBe(1);
    const settings=await identity.orderNumberSettings(h.f.root);
    await identity.saveOrderNumberSettings(h.f.root,{...settings.values,expectedVersion:settings.version,designers:[{userId:actor.actorId,code:'LH'}]},randomUUID());
    const isReservation=(r:Response)=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/sources/numbered-drafts');
@@ -636,7 +658,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await openNewWizard(page,'已确认订单');
     expect(await page.getByRole('textbox',{name:'订单ID',exact:true}).inputValue()).toBe('待生成');
     await page.locator('#development-create-customer').getByRole('button',{name:/^品牌/}).click();
-    await page.getByRole('listbox',{name:'品牌',exact:true}).getByRole('option',{name:/^FORMALBRANDA ·/}).click();
+    await page.getByRole('listbox',{name:'品牌',exact:true}).getByRole('option',{name:/^PA ·/}).click();
     await chooseYear(page);
     await page.getByRole('combobox',{name:/^销售系列/}).click();await page.getByRole('option',{name:/^P02 ·/}).click();
     await page.getByRole('combobox',{name:/^辅料是否需要对色/}).click();
@@ -686,6 +708,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await page.getByRole('option',{name:'是',exact:true}).click();
     await wizardNext(page);
     await page.getByLabel('建单步骤').getByRole('heading',{name:'开发需求',exact:true}).waitFor();
+    expect((await expectDraftRows(page,DEVELOPMENT_MEASUREMENTS.上衣.length)).document.sizeTableInitialized).toBe(true);
     const sewing=page.getByRole('table',{name:'颜色尺码与制作件数',exact:true});
     if(await sewing.isVisible()){
      await page.getByRole('button',{name:'添加颜色尺码行',exact:true}).click();
@@ -698,6 +721,16 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await page.getByRole('listbox').getByRole('option').first().click();
     await page.getByText(/^执行单价：/).waitFor();
     await wizardNext(page);
+    const originalPoIds=(await expectDraftRows(page,DEVELOPMENT_MEASUREMENTS.上衣.length)).poSizeIds;
+    await page.getByRole('button',{name:'添加尺码列',exact:true}).click();
+    await page.getByRole('textbox',{name:'尺码列 2',exact:true}).fill('L');
+    await page.getByRole('textbox',{name:'PO 1 订购数量 2',exact:true}).fill('10');
+    const expandedPo=await expectDraftRows(page,DEVELOPMENT_MEASUREMENTS.上衣.length,2);
+    expect(expandedPo.poSizeIds[0]).toBe(originalPoIds[0]);
+    expect(expandedPo.form.lines[0]?.sizes[1]).toEqual({size:'L',quantity:'10'});
+    await page.getByRole('button',{name:/^删除尺码列 2$/}).click();
+    await page.getByRole('dialog').getByRole('button',{name:'确认',exact:true}).click();
+    expect((await expectDraftRows(page,DEVELOPMENT_MEASUREMENTS.上衣.length)).poSizeIds).toEqual(originalPoIds);
     await page.getByRole('textbox',{name:'PO 1 正式款号 / PO',exact:true}).fill('TEST-G2-FORMAL-PO');
     await page.getByRole('textbox',{name:'PO 1 颜色',exact:true}).fill('黑');
     await page.getByRole('textbox',{name:'尺码列 1',exact:true}).fill('M');
@@ -730,12 +763,12 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const firstSave=page.waitForResponse(sourceWrite);
     await page.getByRole('button',{name:'保存开发资料草稿',exact:true}).click();
     const opened=await reserve;
-    expect(opened.request().postDataJSON()).toMatchObject({numbering:{kind:'formal',customerCode:'FORMALBRANDA',salesSeries:'P02'}});
+    expect(opened.request().postDataJSON()).toMatchObject({numbering:{kind:'formal',customerCode:'PA',salesSeries:'P02'}});
     const {sourceId,orderNumber:reservedNumber}=await opened.json();
     expect(reservedNumber).toBeNull();
     const savedA=await firstSave,modelA=await savedA.json();
     expect(savedA.status(),JSON.stringify(modelA)).toBe(200);
-    expect(modelA).toMatchObject({sourceId,document:{workbenchSheet:{brand:'TEST 原正式品牌 A'},files:[{kind:'款图',attachmentId:expect.stringMatching(/^[a-f0-9-]{36}$/)}],customerOrderDraft:{order:{customerCode:'FORMALBRANDA',designStyleNo:'',primaryMerchandiserId:previousMerchandiser.actorId}}}});
+    expect(modelA).toMatchObject({sourceId,document:{workbenchSheet:{brand:'TEST 原正式品牌 A'},files:[{kind:'款图',attachmentId:expect.stringMatching(/^[a-f0-9-]{36}$/)}],customerOrderDraft:{order:{customerCode:'PA',designStyleNo:'',primaryMerchandiserId:previousMerchandiser.actorId}}}});
     await page.locator('#development-create-customer').getByRole('button',{name:/^品牌/}).click();
     await page.getByRole('listbox',{name:'品牌',exact:true}).getByRole('option',{name:/^PD ·/}).click();
     // Change only the isolated TEST customer master after the original page
@@ -760,6 +793,10 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await brand.waitFor();
     expect(await brand.innerText()).toContain('PD');
     expect(await po2.inputValue()).toBe('2027-05-02');
+    const reopened=await expectDraftRows(page,DEVELOPMENT_MEASUREMENTS.上衣.length);
+    expect(reopened.poSizeIds).toEqual(originalPoIds);
+    expect(reopened.form.lines).toEqual(modelB.document.customerOrderDraft.order.lines);
+    expect(await readLocalCreation(page)).toMatchObject({phase:'bound',sourceId,version:modelB.version});
     await page.screenshot({path:join(evidence,'formal-brand-b-reopened.png'),fullPage:true});
     await setPdDefault(normalMerchandiser);
     await po2.fill('2027-05-03');
@@ -822,6 +859,12 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
 
     expect((await h.db.query('SELECT production_order_id,design_style_no FROM digital_production_orders WHERE source_id=$1',[sourceId])).rows)
       .toEqual([{production_order_id:productionOrderId,design_style_no:orderNumber}]);
+    expect((await h.db.query('SELECT source_id FROM digital_order_number_claims WHERE source_id=$1',[sourceId])).rows).toEqual([{source_id:sourceId}]);
+    expect(design.document?.measurements).toEqual(modelB.document.measurements);
+    const formalLines=(await identity.read(actor,productionOrderId)).lines;
+    expect(formalLines.map(line=>({date:line.customerWarehouseArrivalDate,sizes:line.sizes}))).toEqual([
+     {date:'2027-04-30',sizes:[{size:'M',quantity:2}]},{date:'2027-05-03',sizes:[{size:'M',quantity:3}]},
+    ]);
     const prints=await page.evaluate(async sourceId=>{
      const path='/api/digital-production/sources/'+sourceId+'/development';
      const live=await fetch(path),current=await live.json();
@@ -1390,6 +1433,62 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    expect(h.requests.filter(row=>row.session===tab.session&&['POST','PUT'].includes(row.method)&&row.path.startsWith('/api/digital-production/sources'))).toEqual([]);
   }finally{await tab.context.close();}
  });
+ it('initializes a new trouser draft and keeps a genuine browser storage failure actionable',async()=>{
+  const actor=h.f.people['sample-designer']!,entry='/ui/digital-production?workspace=designer&section=create';
+  const tab=await h.open(actor.actorId,1165,{},entry),page=tab.page;
+  try{
+   await openNewWizard(page,'纯开发','裤子');
+   await page.getByRole('textbox',{name:'设计款号',exact:true}).fill('TEST-PANTS-CACHE-'+randomUUID());
+   await wizardNext(page);
+   await page.getByLabel('建单步骤').getByRole('heading',{name:'开发需求',exact:true}).waitFor();
+   const initialized=await expectDraftRows(page,DEVELOPMENT_MEASUREMENTS.裤子.length);
+   expect(initialized.document.measurements.map(row=>row.name)).toEqual(DEVELOPMENT_MEASUREMENTS.裤子);
+   await page.evaluate(()=>{
+    const write=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(key,value){
+     if(this===sessionStorage&&key.startsWith('dx:development-creation:v1:'))throw new DOMException('TEST session store unavailable','QuotaExceededError');
+     return write.call(this,key,value);
+    };
+    Object.defineProperty(window,'restoreDraftStorage',{value:()=>{Storage.prototype.setItem=write;}});
+   });
+   const section=page.locator('#development-sizes');
+   if(!await section.isVisible())await page.locator('summary').filter({hasText:/^尺寸资料/}).click();
+   const add=section.getByRole('button',{name:/^(?:＋\s*)?添加尺寸行$/});
+   await add.click();
+   const error=page.getByRole('alert').filter({hasText:'本页草稿未能保留'});
+   await error.waitFor();
+   const rows=section.getByRole('textbox',{name:/^尺寸项目 /});
+   await rows.last().fill('测试保留的裤口');
+   expect((await readLocalCreation(page))?.snapshot.measurementIds).toEqual(initialized.measurementIds);
+   expect(h.requests.some(req=>req.session===tab.session&&['POST','PUT'].includes(req.method)&&req.path.includes('/sources'))).toBe(false);
+   const retry=error.getByRole('button',{name:'重试保留本页资料',exact:true});
+   await retry.click();
+   expect(await error.isVisible()).toBe(true);
+   await page.evaluate(()=>{const restore=Reflect.get(window,'restoreDraftStorage') as ()=>void;restore();});
+   await retry.click();
+   await error.waitFor({state:'hidden'});
+   expect(await page.getByText('TEST session store unavailable',{exact:true}).count()).toBe(0);
+   const retried=await expectDraftRows(page,initialized.measurementIds.length+1);
+   expect(retried.measurementIds.slice(0,-1)).toEqual(initialized.measurementIds);
+   expect(retried.document.measurements.at(-1)?.name).toBe('测试保留的裤口');
+   // Older local drafts may have real rows but predate the initialization flag.
+   // Restore that format from the same tab and keep the user's existing row IDs.
+   await page.evaluate(()=>{
+    const key=Object.keys(sessionStorage).find(key=>key.startsWith('dx:development-creation:v1:'))!;
+    const stored=JSON.parse(sessionStorage.getItem(key)!);
+    const current=stored.collectionVersion===1?stored.active:stored;
+    delete current.snapshot.document.sizeTableInitialized;
+    sessionStorage.setItem(key,JSON.stringify(stored));
+   });
+   await page.reload();
+   await page.getByLabel('建单步骤').getByRole('heading',{name:'开发需求',exact:true}).waitFor();
+   const restored=await expectDraftRows(page,initialized.measurementIds.length+1);
+   expect(restored.measurementIds).toEqual(retried.measurementIds);
+   expect(restored.document.measurements).toEqual(retried.document.measurements);
+   expect(restored.document.sizeTableInitialized).toBe(true);
+   expect(h.requests.some(req=>req.session===tab.session&&['POST','PUT'].includes(req.method)&&req.path.includes('/sources'))).toBe(false);
+  }finally{await tab.context.close();}
+ });
  it('restores both garments after a real designer server save, including original values and an intentional deletion',async()=>{
   const actor=h.f.people['sample-designer']!,style='TEST-GARMENT-DRAFT-'+randomUUID(),entry='/ui/digital-production?workspace=designer&section=create';
   const first=await h.open(actor.actorId,1165,{},entry);
@@ -1409,12 +1508,14 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    let table=await openSizes(page);
    const rows=table.getByRole('textbox',{name:/^尺寸项目 /});
    expect(await rows.evaluateAll(elements=>elements.map(element=>(element as HTMLInputElement).value))).toEqual(DEVELOPMENT_MEASUREMENTS.上衣);
+   const originalIds=(await expectDraftRows(page,DEVELOPMENT_MEASUREMENTS.上衣.length)).measurementIds;
    await table.getByRole('button',{name:/^(?:＋\s*)?添加尺码列$/}).click();
    await table.getByRole('textbox',{name:'制作尺码列 1',exact:true}).fill('MT');
    await table.getByRole('textbox',{name:'衫长 MT',exact:true}).fill('62.5');
    await table.getByRole('button',{name:/^(?:＋\s*)?添加尺寸行$/}).click();
    await rows.last().fill('自定义袖口');
    await table.getByRole('textbox',{name:'自定义袖口 MT',exact:true}).fill('17.3');
+   expect((await expectDraftRows(page,originalIds.length+1)).measurementIds.slice(0,-1)).toEqual(originalIds);
    await page.getByRole('button',{name:'上一步',exact:true}).click();
    await changeGarment(page,'裤子',false);
    expect(await page.getByRole('combobox',{name:/^衣类/}).innerText()).toContain('上装');
@@ -1423,8 +1524,10 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    table=await openSizes(page);
    const pantsRows=table.getByRole('textbox',{name:/^尺寸项目 /});
    expect(await pantsRows.evaluateAll(elements=>elements.map(element=>(element as HTMLInputElement).value))).toEqual(DEVELOPMENT_MEASUREMENTS.裤子);
+   const pantsIds=(await expectDraftRows(page,DEVELOPMENT_MEASUREMENTS.裤子.length)).measurementIds;
    await table.getByRole('button',{name:'删除尺寸行 1',exact:true}).click();
    await page.getByRole('dialog').getByRole('button',{name:'确认',exact:true}).click();
+   expect((await expectDraftRows(page,pantsIds.length-1)).measurementIds).toEqual(pantsIds.slice(1));
    const put=page.waitForResponse(response=>response.request().method()==='PUT'&&
     /\/sources\/[^/]+\/development$/.test(new URL(response.url()).pathname));
    await page.getByRole('button',{name:'保存开发资料草稿',exact:true}).click();

@@ -106,12 +106,21 @@ export function useDevelopmentCreationDraft(){
   refreshLocalDrafts(identity);
   return opened;
  };
+ const persistSnapshot=(next:CreationDraftRecord)=>{
+  try{persist(next);setProblem('');}catch(error){
+   current.current=next;blocked.current=true;
+   setProblem(error instanceof Error&&!(error instanceof DOMException)?error.message:'本页草稿未能保留，当前输入仍在。请留在本页重试。');
+  }
+ };
  const snapshot=(id:string,value:CreationDraftSnapshot)=>{
-  if(id!==view.current||!owner.current)throw Error('当前创建视图或身份已变化，原资料保留');
+  const identity=owner.current;
+  if(id!==view.current||!identity){
+   blocked.current=true;setProblem('当前创建视图或身份已变化，原资料保留。请核对当前页面和账号。');return;
+  }
   const previous=current.current,sheet=openedSource.current;
-  const common={schemaVersion:1 as const,viewId:id,identity:owner.current,open:true,snapshot:value};
+  const common={schemaVersion:1 as const,viewId:id,identity,open:true,snapshot:value};
   const next:CreationDraftRecord=previous?{...previous,snapshot:value}:sheet?{...common,phase:'bound',sourceId:sheet.sourceId,version:sheet.version}:{...common,phase:'draft'};
-  try{persist(next);setProblem('');}catch(error){current.current=next;blocked.current=true;setProblem(error instanceof Error?error.message:'本页草稿未能保留，未发送');throw error;}
+  persistSnapshot(next);
  };
  const started=(id:string,outgoing:CreationOutgoing)=>{
   const record=current.current;if(blocked.current||id!==view.current||!record)throw Error('本页草稿尚未安全保留，未发送');
@@ -139,7 +148,11 @@ export function useDevelopmentCreationDraft(){
   }
   const next={...record,open:false};persist(next);resetView();blocked.current=false;refreshLocalDrafts(record.identity);
  };
- const retry=()=>{if(current.current){persist(current.current);setProblem('');}};
+ const retry=()=>{
+  const record=current.current,identity=owner.current;
+  if(record&&record.viewId===view.current&&identity?.actorId===record.identity.actorId&&identity.environment===record.identity.environment)
+   persistSnapshot(record);
+ };
  const discardListSnapshot=(record:CreationDraftRecord)=>{
   const identity=owner.current;
   if(!identity||!canCreateLocal.current||record.phase==='pending'||current.current?.viewId===record.viewId)return false;
