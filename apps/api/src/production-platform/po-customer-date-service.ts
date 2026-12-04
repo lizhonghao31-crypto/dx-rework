@@ -9,9 +9,10 @@ import { DigitalProductionAccessPolicy, digitalForbidden, digitalNotFound } from
 import { DigitalProductionIdentityService } from "./identity-service.js";
 import { DigitalPoDateRepository } from "./po-date-repository.js";
 import { instructionNotice } from "./instruction-notice.js";
+import {developmentOrderBasicsLocked} from './development-final-customer-lock.js';
 
 type DB = Pick<Pool | PoolClient,"query">;
-type DateOrder={version:number;primary_merchandiser_id:string|null;created_by:string;source_designer_id:string|null};
+type DateOrder={version:number;source_id:string|null;primary_merchandiser_id:string|null;created_by:string;source_designer_id:string|null};
 type Line = {line_id:string;po_number:string|null;color:string;registered:string|null;effective:string|null;factory:string|null;customer_date_version:number;customer_date_source:string|null};
 type Request = {request_id:string;order_version:number;requested_by:string;reason:string;date:string;old_date:string|null;source:"po"|"instruction"|"delivery";approved:boolean|null};
 const fail:(message:string)=>never=(message)=>{throw new ApplicationError("INSTRUCTION_CONFLICT",message,409);};
@@ -35,7 +36,7 @@ export class PoCustomerDateService {
     return false;
   }
   private async dateOrder(db:DB,id:string,write=false):Promise<DateOrder|undefined>{
-    return (await db.query<DateOrder>(`SELECT o.version,o.primary_merchandiser_id,o.created_by,s.created_by AS source_designer_id
+    return (await db.query<DateOrder>(`SELECT o.version,o.source_id,o.primary_merchandiser_id,o.created_by,s.created_by AS source_designer_id
       FROM digital_production_orders o LEFT JOIN digital_production_sources s ON s.source_id=o.source_id
       WHERE o.production_order_id=$1${write?' FOR UPDATE OF o':''}`,[id])).rows[0];
   }
@@ -44,7 +45,7 @@ export class PoCustomerDateService {
     const policy=new DigitalProductionAccessPolicy(db);
     const eligible=(role:string)=>actor.actorRoles.includes(role)&&(write?policy.lockActiveRole(actor.actorId,role):policy.activeRole(actor.actorId,role));
     return (order.primary_merchandiser_id===actor.actorId&&await eligible('order_merchandiser'))||
-      ((order.source_designer_id??order.created_by)===actor.actorId&&await eligible('sample_designer'));
+      Boolean(order.source_id&&order.source_designer_id===actor.actorId&&await eligible('sample_designer')&&await developmentOrderBasicsLocked(db,order.source_id));
   }
   async canRequestForOrder(actor:TrustedActorContext,id:string,db:DB=this.database){
     if(!await new DigitalProductionAccessPolicy(db).allowed(actor,'order',id,'technical'))return false;

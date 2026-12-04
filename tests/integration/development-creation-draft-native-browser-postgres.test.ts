@@ -1477,6 +1477,10 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const tab=await h.open(designer.actorId,1440,{},parent),rootTab=await h.open(root.actorId,1165),other=await h.open((await h.dedicated('sample_designer')).id,1165);
    try{
     const path=h.base+`/api/digital-production/sources/${sourceId}`,key=()=>({'idempotency-key':randomUUID()});
+    const base=h.base+`/api/digital-production/orders/${order.productionOrderId}/instruction`;
+    const datePermission=async()=>{
+     const read=await tab.page.request.get(base);expect(read.status(),await read.text()).toBe(200);return read.json();
+    };
     const save=async(revision:number,brand:string)=>tab.page.request.put(`${path}/development/workbench-basics`,{headers:key(),data:{roundNumber:1,documentVersion:published.version,expectedRevision:revision,brand,referenceNote:'TEST 原表单审定版型'}});
     const feedback=async(expectedVersion:number,isFinal:boolean,decision:string)=>{
      const actual=await tab.page.request.post(`${path}/execution/technical/comments`,{headers:key(),data:{roundNumber:1,scopeRef:'整款',expectedVersion,isFinal,decision,text:'TEST 原入口客户反馈',evidenceRefs:[],evidenceNote:'TEST 客户邮件',occurredAt:null}});
@@ -1484,8 +1488,14 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     };
     expect(await feedback(0,false,'noted')).toMatchObject({version:1,reviewTaskId:null});
     const before=await save(0,'TEST 普通评语后仍可修改');expect(before.status(),await before.text()).toBe(200);
+    expect((await datePermission()).canRequestDate).toBe(false);
     await feedback(1,true,'changes_required');
     const change=await save(1,'TEST 要求修改后仍可改品牌');expect(change.status(),await change.text()).toBe(200);
+    const notApproved=await datePermission(),po=notApproved.customerPoDates[0];
+    expect(notApproved.canRequestDate).toBe(false);
+    const early=await tab.page.request.post(base+'/date-requests',{headers:key(),data:{orderVersion:notApproved.currentOrderVersion,reason:'TEST 未经客户认可',changes:[{lineId:po.lineId,date:newDate,expectedVersion:po.version}]}});
+    expect(early.status(),await early.text()).toBe(403);
+    expect((await (await rootTab.page.request.get(base)).json()).canRequestDate).toBe(true);
     expect(await feedback(2,true,'approved')).toMatchObject({version:3,reviewTaskId:expect.any(String)});
     const stale=await save(2,'TEST 不得覆盖旧页面');expect(stale.status(),await stale.text()).toBe(409);
     const direct=await rootTab.page.request.put(`${path}/development/designer-correction`,{headers:key(),data:{roundNumber:1,expectedDocumentVersion:published.version,styleName:'TEST Root 不得绕过',materialQuantities:[],reason:'TEST 旧入口'}});
@@ -1504,9 +1514,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await tab.page.getByText('客户已最终确认，订单基本资料不可修改',{exact:true}).waitFor();
     expect(await tab.page.getByRole('button',{name:'修改基本资料',exact:true}).count()).toBe(0);
     await tab.page.screenshot({path:join(evidence,'basic-order-info-locked.png'),fullPage:true});
-    const base=h.base+`/api/digital-production/orders/${order.productionOrderId}/instruction`,read=await tab.page.request.get(base);
-    expect(read.status(),await read.text()).toBe(200);
-    const sheet=await read.json();expect(sheet).toMatchObject({canRequestDate:true,canApproveDate:false,canEdit:false});
+    const sheet=await datePermission();expect(sheet).toMatchObject({canRequestDate:true,canApproveDate:false,canEdit:false});
     const [poA,poB]=sheet.customerPoDates;
     const data={orderVersion:sheet.currentOrderVersion,reason:'TEST 只申请 PO A',changes:[{lineId:poA.lineId,date:newDate,expectedVersion:poA.version}]};
     expect([403,404]).toContain((await other.page.request.post(base+'/date-requests',{data,headers:key()})).status());

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "fbb46d9639d87e86ddb1d202db4f9c6df34e7a7e",
-  "sourceFingerprint": "25322932dfedde56e9fc4eb6f676ca4d16b56e6e5888ef1159de0c9454debc41",
+  "sourceFingerprint": "9158092a0bcee1f2b9e4b9f2d7272e03b3f6385cd0510eb6e019840b61ac1883",
   "risk": "full",
   "rules": [
     {
@@ -57,7 +57,7 @@
       ],
       "initialization": "隔离 PostgreSQL 16.14 实际用原签名 API 新建带两个 PO 的测试单并登录三个角色，两个测试数据库清理均无 schema 残留。",
       "dateAndPermission": "主跟单、Root 申请和审批规则不变；设计师只新增本单申请，未分派他人不得申请，设计师不能决定。",
-      "expectation": "真实浏览器点本单链接进入原 PO 表，选一行送审；生产管理从签名原决定接口批准，主跟单读回仅该行变更，另一 PO 和工厂交期逐字段一致。未部署及尚未与复版 PR 串验。",
+      "expectation": "真实浏览器点本单链接进入原 PO 表，选一行送审；生产管理从签名原决定接口批准，主跟单读回仅该行变更，另一 PO 和工厂交期逐字段一致。未部署及尚未与复版 PR 串验。 首轮独立 Review 发现仅有待处理反馈时设计师也能申请。现从同一真实认可凭据取资格，原浏览器已验普通评语、最终要求修改时不开放，签名请求 403；Root 原申请仍有，客户认可后原设计师实际发起并由生产管理决定。",
       "checks": [
         "native-final-info-and-po-date"
       ]
@@ -72,17 +72,17 @@
       "passed": 2,
       "failed": 0,
       "skipped": 43,
-      "testedHead": "fbb46d9639d87e86ddb1d202db4f9c6df34e7a7e",
-      "sourceFingerprint": "25322932dfedde56e9fc4eb6f676ca4d16b56e6e5888ef1159de0c9454debc41",
+      "testedHead": "7271cfd713a66c249c811c812d5776b6b2df4545",
+      "sourceFingerprint": "9158092a0bcee1f2b9e4b9f2d7272e03b3f6385cd0510eb6e019840b61ac1883",
       "context": "隔离 Chromium 和 PostgreSQL 16.14，真实角色登录与原 Fastify 路由，未涉及 Acceptance；结果 JSON 和现场记录在 Work 私有目录。",
-      "command": "DX_DRAFT_PORT=56737 bash /tmp/dx-final-basics-native/run-native.sh review-candidate \"locks basic writes only after customer approval|uses the signed original development routes for precise same-round correction\"",
-      "startedAt": "2026-12-04T13:17:36Z",
-      "endedAt": "2026-12-04T13:18:23Z",
-      "logSha256": "e8cfd7c84408dcd4936b5ce49eeca03cafc3215657186645e20fcf588cf71282",
+      "command": "DX_DRAFT_PORT=56743 bash /tmp/dx-final-basics-native/run-native.sh review-repair \"locks basic writes only after customer approval|uses the signed original development routes for precise same-round correction\"",
+      "startedAt": "2026-12-04T13:27:44Z",
+      "endedAt": "2026-12-04T13:28:30Z",
+      "logSha256": "dab42706b2f754ae456480ed8699af804b213a3c21c1ce31a275dd2894db2636",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "7443c73c88886f0032ea63c95c9d7472990fd42f52e508d464ca7f5442a0d32f"
+          "sha256": "8292bcb36da1a97df37a7e53b25274c7df52d7ac183ca17ce124159cc45b174b"
         }
       ]
     }
@@ -115,7 +115,7 @@
       "symbols": [
         "applicant"
       ],
-      "behavior": "只给本单有效设计师申请所选 PO 客户日期，不改变原审批权限或决策写入。"
+      "behavior": "只给本单真实最终认可后的有效设计师申请所选 PO 客户日期，不改变原申请人、审批权限或决策写入。"
     }
   ]
 }
