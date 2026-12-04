@@ -301,6 +301,7 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
   const attachmentPath=(id:string,suffix='')=>`${printVersion?.base??base}/attachments/${id}${suffix}${printVersion?`?round=${printVersion.round}`:''}`;
   const directRevision=directEdit&&!embedded&&!revision&&roundsRead&&sheet?.status==='published'
     &&sheet.canEdit&&sheet.canRevise&&Boolean(sheet.document)&&(selectedRound===undefined||selectedRound===(sheet.roundNumber??1));
+  const legacyRevision=Boolean(rounds.draft&&!rounds.draft.payload.boardBrief);
   const editorAvailable=directEdit&&!embedded&&!revision&&sheet?.status==='published'&&sheet.designerCorrectionEditable===true&&Boolean(sheet.document)
    &&(sheet.roundNumber??1)===(sheet.latestRoundNumber??1);
   if(directEdit&&sheet?.preorderPublication&&!sheet.preorderPublication.converted&&sheet.status==='draft'&&!sheet.productionOrderId){
@@ -316,7 +317,7 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
     <DocumentToolbar title={sheet?`开发单 · ${sheet.designStyleNo}`:"开发单"} status={busy?"保存中":correcting&&editorAvailable?`第 ${sheet.roundNumber??1} 轮 · v${sheet.version} · 编辑中`:pendingRevision?'复版提交结果待确认':error&&dirty?"没有保存成功，修改还在":dirty?"未保存修改":`${revision?`第${revision.basedOnRound+1}轮复版草稿`:sheet?.status==="published"?`已发布 · 第${sheet.roundNumber??1}轮${(sheet.roundNumber??1)===(sheet.latestRoundNumber??1)?" · 当前有效轮次":" · 历史轮次"}`:"草稿"} · ${revision?"复版草稿版本":"资料版本"} ${revision?draftVersion:sheet?.version??0}`}>
       {!embedded&&!contained&&<Button disabled={busy} onClick={onClose}>返回</Button>}
       {editorAvailable&&!correcting&&<Button variant="primary" disabled={busy} onClick={()=>{setCorrectionChapter('sheet');setCorrecting(true);}}>修改基本资料</Button>}
-      {directRevision&&!correcting&&<Button disabled={busy||Boolean(boardDraft)} onClick={()=>void beginBoardRevision()}>{rounds.draft?'继续复版':'发起复版'}</Button>}
+      {directRevision&&!correcting&&<Button disabled={busy||Boolean(boardDraft)} title={legacyRevision?'继续修订草稿':undefined} onClick={()=>void beginBoardRevision()}>{legacyRevision?'编辑版单':rounds.draft?'继续复版':'发起复版'}</Button>}
       {!readonly&&<><Button disabled={busy||Boolean(revision&&existingCommentRevision)} onClick={save}>保存草稿</Button><Button variant="primary" disabled={busy||Boolean(revision&&existingCommentRevision)||(!revision&&sheet?.revisionSource?.outputKind!=="工艺布片"&&!patternChoice)||Boolean(publishCurrent&&sheet?.independentRevisions&&revision?.outputKind==="整件样板"&&!patternChoice)} onClick={publish}>{revision?(sheet?.independentRevisions&&revision.origin!=="内部发现"?"建立独立复版单":"正式发布本轮修改"):"发布开发单"}</Button></>}
       {pendingRevision&&!busy&&<Button onClick={()=>void submitAdoptedRevision()}>使用原内容核对复版提交</Button>}
       {correcting&&editorAvailable?<span className="development-correction-actions" ref={setCorrectionActions}/>:

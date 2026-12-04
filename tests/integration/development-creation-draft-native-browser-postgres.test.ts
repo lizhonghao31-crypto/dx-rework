@@ -1584,14 +1584,14 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const prepare=await write('',{expectedVersion:0,orderVersion:initial.currentOrderVersion,sourceRound:initial.sourceRound,
      document:{...initial.document,styleName:'TEST 原制单人工款名',category:'上衣',date:day,preshrink:'无需预缩'}},'PUT');
     const worker=h.f.people['pattern-room-worker']!,warehouse=h.f.people.warehouse!;
-    const ready=await productionReadinessFixture(h.db,h.f.root,order.productionOrderId,worker.actorId,warehouse);
-    const first=await write('/publish',{expectedVersion:prepare.version,orderVersion:prepare.currentOrderVersion,expectedReadinessRevision:ready.revision});
-    expect((await downstream()).instruction.document.measurements[0].values).toEqual(['60']);
     const page=tab.page,dialog=page.getByRole('dialog',{name:'复版编辑',exact:true});
     const sourceUrl=h.base+`/api/digital-production/sources/${sourceId}`;
     const approved=await page.request.post(sourceUrl+'/execution/technical/comments',{headers:key(),data:{roundNumber:1,scopeRef:'整款',expectedVersion:0,isFinal:true,
      decision:'approved',text:'TEST 客户最终认可原轮样板',evidenceRefs:[],evidenceNote:'TEST 原客户认可记录',occurredAt:null}});
     expect(approved.status(),await approved.text()).toBe(200);
+    const ready=await productionReadinessFixture(h.db,h.f.root,order.productionOrderId,worker.actorId,warehouse);
+    const first=await write('/publish',{expectedVersion:prepare.version,orderVersion:prepare.currentOrderVersion,expectedReadinessRevision:ready.revision});
+    expect((await downstream()).instruction.document.measurements[0].values).toEqual(['60']);
     await page.reload();
     await page.getByText('客户已最终确认，订单基本资料不可修改',{exact:true}).waitFor();
     expect(await page.getByRole('button',{name:'修改基本资料',exact:true}).count()).toBe(0);
@@ -3423,14 +3423,10 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    await link.waitFor();
    expect(new URL(page.url()).searchParams.get('search')).toBe(designStyleNo);
    await expect.poll(()=>link.evaluate(element=>document.activeElement===element)).toBe(true);
+   const beforeOpen=h.requests.length;
    await link.click();
-   const edit=page.getByRole('button',{name:'发起实际修改 / 复版',exact:true});
-   await edit.waitFor();
-   const beforeEdit=h.requests.length;
-   await edit.click();
-   await page.locator('#development-revision').waitFor();
-   await page.getByRole('button',{name:'保存草稿',exact:true}).waitFor();
-   expect(h.requests.slice(beforeEdit).filter(call=>call.session===workList.session&&['POST','PUT','PATCH'].includes(call.method)
+   await page.getByRole('button',{name:'发起复版',exact:true}).waitFor();
+   expect(h.requests.slice(beforeOpen).filter(call=>call.session===workList.session&&['POST','PUT','PATCH'].includes(call.method)
     &&call.path.startsWith(`/api/digital-production/sources/${sourceId}/development`))).toEqual([]);
   }finally{await workList.context.close();}
   const rounds=new DevelopmentRoundService(h.db,true,h.patternOrders),originalSheet=await forms.read(actor,sourceId);
