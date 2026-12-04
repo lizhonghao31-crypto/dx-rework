@@ -1116,7 +1116,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const {sourceId,published,retained,removed}=await h.f.runtime.run(scene,designer,async()=>{
     const {sourceId}=await identity.createSource(designer,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID(),true);
     const document=initialDevelopmentDocument();
-    const retained={...document.materials[0]!,materialId:randomUUID(),name:'TEST 保留面料',quantity:'100',supplier:'TEST 布行',specification:'40支',composition:'棉',color:'黑',width:''};
+    const retained={...document.materials[0]!,materialId:randomUUID(),name:'TEST 保留面料',quantity:'100',quantityUnit:'',supplier:'TEST 布行',specification:'40支',composition:'棉',color:'黑',width:''};
     const removed={...retained,materialId:randomUUID(),label:'配布 B',category:'配布' as const,name:'TEST 移除面料'};
     const category=(await h.db.query("SELECT price_id FROM pattern_room_prices WHERE kind='category' AND enabled ORDER BY price_id LIMIT 1")).rows[0]!;
     const price=await new PatternRoomPriceService(h.db).quote(root,'category',category.price_id);
@@ -1168,6 +1168,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const pending=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/convert-to-preorder'));
     await panel.getByRole('button',{name:'确认转预下单',exact:true}).click();
     const response=await pending;expect(response.status(),await response.text()).toBe(200);
+    expect(response.request().postDataJSON().materials).toMatchObject([{materialId:retained.materialId,quantity:'96',quantityUnit:'米'}]);
     const original=await response.json();
     expect(original).toMatchObject({sourceId,version:published.version});
     const key=response.request().headers()['idempotency-key']!;
@@ -1176,7 +1177,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const stale=await tab.context.request.post(response.url(),{headers:{'idempotency-key':randomUUID()},data:response.request().postDataJSON()});
     expect(stale.status()).toBe(409);
     await page.getByText('当前状态 · 预下单',{exact:true}).waitFor();
-    expect((await forms.read(designer,sourceId)).document!.materials).toMatchObject([{materialId:retained.materialId,quantity:'96'}]);
+    expect((await forms.read(designer,sourceId)).document!.materials).toMatchObject([{materialId:retained.materialId,quantity:'96',quantityUnit:''}]);
     expect((await forms.publishedVersion(designer,sourceId,1,published.version)).document).toEqual(published.document);
     expect(await orderTimeCreated(h.db,{kind:'source',id:sourceId})).toEqual(originalClock);
     expect((await h.db.query("SELECT route_version,a.task_kind,t.task_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1 ORDER BY t.task_id",[sourceId])).rows).toEqual(originalTasks);

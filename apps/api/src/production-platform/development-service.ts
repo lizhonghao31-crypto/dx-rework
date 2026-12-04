@@ -454,7 +454,7 @@ export class DigitalDevelopmentService {
       const byId=new Map(original.materials.map(material=>[material.materialId,material]));
       const identity=(material:DevelopmentDocument['materials'][number])=>JSON.stringify([
         material.category,material.name,material.supplier,material.supplierReference?.supplierId??null,
-        material.color,material.specification,material.composition,material.width,material.weight,material.quantityUnit??'米',
+        material.color,material.specification,material.composition,material.width,material.weight,material.quantityUnit?.trim()||'米',
       ]);
       const ids=new Set<string>();
       const materials=input.materials.map(material=>{
