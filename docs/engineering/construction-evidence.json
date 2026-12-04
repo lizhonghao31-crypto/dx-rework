@@ -129,7 +129,8 @@
       "dateAndPermission": "来源锁、原审核、同原单版本、活跃账号和实际跟单不变。保留技术发布、原始任务及原计时。正式时点随原确认；不改主分支、Acceptance 或生产。",
       "expectation": "退出不写、删除无关面料后正确转预下单、重放后仍同一单。96 米由原跟单保存，转正式后本单配码与交期、制单和仓库读回，不复活原配布，原技术发布快照不改。",
       "checks": [
-        "original-order-conversion"
+        "original-order-conversion",
+        "hosted-original-entry-selection"
       ]
     }
   ],
@@ -142,7 +143,7 @@
       "passed": 3,
       "failed": 0,
       "skipped": 41,
-      "testedHead": "85b8841cb771d03180d000c2543005087582ff52",
+      "testedHead": "694ee957f86f1e0436ed1693a2617ee943aaea34",
       "sourceFingerprint": "c27b19a59aaaacd403b107b70a678ab22c951d202e12a22ba9294143ccbfb2a5",
       "cwd": "/tmp/dx-order-conversion.wKiHb0tP/repo",
       "command": "bash ../run-native.sh roundtrip-final 'resumes an unnumbered draft|fills missing procurement quantity|keeps the same pure development source'",
@@ -155,6 +156,30 @@
         {
           "format": "vitest-json",
           "sha256": "f7b977c494157a0bae907a1d99792e7da4466c0b950415acd8c3285a050b5f43"
+        }
+      ]
+    },
+    {
+      "id": "hosted-original-entry-selection",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 47,
+      "testedHead": "694ee957f86f1e0436ed1693a2617ee943aaea34",
+      "sourceFingerprint": "c27b19a59aaaacd403b107b70a678ab22c951d202e12a22ba9294143ccbfb2a5",
+      "cwd": "/tmp/dx-order-conversion.wKiHb0tP/repo",
+      "command": "bash ../run-native.sh hosted-entry-final --pinned",
+      "context": "基于真实发布基线的 CI 选例规则。本地在相同 Chromium 和隔离 PostgreSQL 验了编号预下单、原跟单待办、旧预下单续办转正式和原工艺草稿入口。不是实际 GitHub Full。",
+      "startedAt": "2026-12-04T07:54:25.985Z",
+      "endedAt": "2026-12-04T07:56:48.794Z",
+      "log": "/tmp/dx-order-conversion.wKiHb0tP/hosted-entry-final.json",
+      "logSha256": "aa1fa8038cb33bbde3ff737df951d9c600785f570cf09efa11f05aa90f63f615",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "aa1fa8038cb33bbde3ff737df951d9c600785f570cf09efa11f05aa90f63f615"
         }
       ]
     }
