@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "d8023564dc5cab95602c815c66f3ca604a7999b3",
-  "sourceFingerprint": "704c4a1faae4c027b6ed15160029d873e6757aa7c303c74d9a44c184408efb68",
+  "sourceFingerprint": "eeb867e41a45f8c47d37933e94e4356a117d9f2f2fb62237048af82d76da65bd",
   "risk": "full",
   "rules": [
     {
@@ -36,6 +36,7 @@
       "expectation": "1440、1024 和 390 实测工艺卡满宽、桌面列对齐、窄屏换行与键盘操作。取消一道仅去掉相应当前本版引用，实际原附件和其他工艺原样。保存重开后实际发布只含最终工艺、各自图片和顺序。",
       "checks": [
         "original-native",
+        "managed-craft-file-native",
         "creation-guards-unit"
       ]
     }
@@ -49,19 +50,43 @@
       "passed": 10,
       "failed": 0,
       "skipped": 50,
-      "testedHead": "d8023564dc5cab95602c815c66f3ca604a7999b3",
-      "sourceFingerprint": "704c4a1faae4c027b6ed15160029d873e6757aa7c303c74d9a44c184408efb68",
+      "testedHead": "1e322c5474db497145abffafc4d0a747b8587494",
+      "sourceFingerprint": "eeb867e41a45f8c47d37933e94e4356a117d9f2f2fb62237048af82d76da65bd",
       "cwd": "/tmp/dx-craft-zone.jZuD6GHN/repo",
-      "command": "bash run-native.sh final-candidate --combined (repository runSelectedCases, release-pinned entries and scoped original user cases)",
-      "context": "真实 Chromium 和隔离低权 PostgreSQL 16.14。设计师从原建单发布、确认及已有预下单原链往下游。输入实际文件，用测试对象传输代替 fixture 对象存储 HTTP，签名、上传校验、元数据与保存仍走原服务和数据库。",
-      "startedAt": "2026-12-04T04:26:36.038Z",
-      "endedAt": "2026-12-04T04:31:05.153Z",
-      "log": "/tmp/dx-craft-zone.jZuD6GHN/final-candidate.json",
-      "logSha256": "cc3766329203e8d9ee612ca8ee59db5afd8d4d0c7c1e9dd8814baa4b7832db2f",
+      "command": "bash run-native.sh patched-native --combined (repository runSelectedCases, release-pinned entries and scoped original user cases)",
+      "context": "使用同正式门禁 Playwright 的 Chromium 141.0.7390.37 和隔离低权 PostgreSQL 16.14。设计师从原建单发布、确认及已有预下单原链往下游。输入实际文件，用测试对象传输代替 fixture 对象存储 HTTP，签名、上传校验、元数据与保存仍走原服务和数据库。",
+      "startedAt": "2026-12-04T05:00:53.712Z",
+      "endedAt": "2026-12-04T05:05:26.079Z",
+      "log": "/tmp/dx-craft-zone.jZuD6GHN/patched-native.json",
+      "logSha256": "1865d38c5cb03e724a52f42a810613f369af5f49ab6e2b302c60e8a543c6551f",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "cc3766329203e8d9ee612ca8ee59db5afd8d4d0c7c1e9dd8814baa4b7832db2f"
+          "sha256": "1865d38c5cb03e724a52f42a810613f369af5f49ab6e2b302c60e8a543c6551f"
+        }
+      ]
+    },
+    {
+      "id": "managed-craft-file-native",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "1e322c5474db497145abffafc4d0a747b8587494",
+      "sourceFingerprint": "eeb867e41a45f8c47d37933e94e4356a117d9f2f2fb62237048af82d76da65bd",
+      "cwd": "/tmp/dx-craft-zone.jZuD6GHN/repo",
+      "command": "bash run-native.sh patched-special-hosted special-craft-browser-postgres (complete original file)",
+      "context": "CI Chromium 141.0.7390.37。首轮 PG3 在重开后 ArrowDown 未展开；定向重放键盘事件实际落到 BODY。用例先确认当前控件焦点，再真实键盘打开、还原顺序和提交，保留所有原数据断言。只改测试和本证据。",
+      "startedAt": "2026-12-04T05:00:53.461Z",
+      "endedAt": "2026-12-04T05:03:13.933Z",
+      "log": "/tmp/dx-craft-zone.jZuD6GHN/patched-special-hosted.json",
+      "logSha256": "e2f7f13ce3a5891b98c0c98b45507a9e68bf79bb861d7c36e7cb92eb4cb777de",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "e2f7f13ce3a5891b98c0c98b45507a9e68bf79bb861d7c36e7cb92eb4cb777de"
         }
       ]
     },
@@ -73,19 +98,19 @@
       "passed": 19,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "d8023564dc5cab95602c815c66f3ca604a7999b3",
-      "sourceFingerprint": "704c4a1faae4c027b6ed15160029d873e6757aa7c303c74d9a44c184408efb68",
+      "testedHead": "1e322c5474db497145abffafc4d0a747b8587494",
+      "sourceFingerprint": "eeb867e41a45f8c47d37933e94e4356a117d9f2f2fb62237048af82d76da65bd",
       "cwd": "/tmp/dx-craft-zone.jZuD6GHN/repo",
       "command": "node node_modules/vitest/vitest.mjs run --maxWorkers 1 tests/unit/development-creation-draft.test.ts tests/unit/development-create-size-optional.test.ts",
       "context": "Node 22.22.2；原草稿结构身份、回执、损坏留存及尺寸表提交规则回归。",
-      "startedAt": "2026-12-04T04:26:15.326Z",
-      "endedAt": "2026-12-04T04:26:16.512Z",
-      "log": "/tmp/dx-craft-zone.jZuD6GHN/unit.json",
-      "logSha256": "ffd6faefb81fb790d392570bf1a2a2364a6763978af80fa4b5959b405af02804",
+      "startedAt": "2026-12-04T05:00:52.029Z",
+      "endedAt": "2026-12-04T05:00:53.594Z",
+      "log": "/tmp/dx-craft-zone.jZuD6GHN/unit-patched.json",
+      "logSha256": "f7ec752df2d4047b868b4d9cbda70e0432d59aa7bbf6b19eb4ea4e93c80e3286",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ffd6faefb81fb790d392570bf1a2a2364a6763978af80fa4b5959b405af02804"
+          "sha256": "f7ec752df2d4047b868b4d9cbda70e0432d59aa7bbf6b19eb4ea4e93c80e3286"
         }
       ]
     }
