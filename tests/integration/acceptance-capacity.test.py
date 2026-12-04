@@ -238,6 +238,12 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(any(row['name'].startswith('new consistent backup') for row in rows), phase == 'backup')
             self.assertFalse(any('data/index/temp' in row['name'] for row in rows))
             self.assertEqual(next(row for row in rows if 'WAL' in row['name'])['bytesPerFilesystem'], 256 * capacity.MIB)
+            def split_disk(path):
+                return {'device': path, 'probe': path, 'available': 0 if path == '/data' else 10*capacity.GIB,
+                        'total': 20*capacity.GIB}
+            volumes = {row['device']: row for row in capacity.plan(rows, split_disk)}
+            self.assertEqual(volumes['/data']['shortfallBytes'], capacity.GIB)
+            self.assertFalse(any(row['shortfallBytes'] for dev, row in volumes.items() if dev != '/data'))
 
     def test_light_scan_retains_conservative_wal_unknown_heavy_and_cross_volume(self):
         data = dict(self.data(), databaseBytes=159931447)
@@ -477,6 +483,11 @@ class StorageTests(unittest.TestCase):
         self.assertNotIn('text', kwargs)
         self.assertEqual(result['dataPaths'], ['/TEST/pgdata/base/42', '/TEST/pgdata/pg_tblspc/123/PG_13/42'])
         self.assertEqual(result['walPath'], '/TEST/pgdata/pg_wal')
+        with_history = dict(self.result(), migrations=[], tablespacePaths=['/TEST/available-to-other-dbs'])
+        advanced = storage.collect(self.identity(), '/TEST/psql', lambda *args, **kwargs:
+                                   SimpleNamespace(returncode=0, stdout=json.dumps(with_history)), with_history=True)
+        self.assertEqual(advanced['dataPaths'], result['dataPaths'])
+        self.assertIn('/TEST/available-to-other-dbs', advanced['tempPaths'])
 
     def test_wrong_database_port_oid_host_role_and_owner_session_are_rejected_before_query(self):
         for key, value in [('database', 'dx_rework'), ('port', True), ('port', 0), ('oid', '42'),

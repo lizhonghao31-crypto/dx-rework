@@ -293,6 +293,9 @@ def components(phase, source, tool, storage=None, tree_file=None, target_sha=Non
             or migration_plan.get('identity') != {k: storage.get(k) for k in ('database', 'oid', 'port', 'serverVersion')}):
         raise ValueError('Validated pending migration plan is required')
     pending = migration_plan['pending']
+    # Backup and activation still need operating space on the actual data
+    # volume, even when no migration will allocate a new relation.
+    add('database data filesystem operating headroom', data, 0, 'pinned current database relation paths')
     wal, observation = wal_reserve(storage, pending, previous)
     if phase == 'backup':
         add('new consistent backup temporary set', root / 'backups/postgres', 2 * size + 256 * MIB)

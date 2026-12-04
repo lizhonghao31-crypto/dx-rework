@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "d07d0c6884944dc2be1bad080963a4ef3bc143f3",
-  "sourceFingerprint": "00d674d9c13e8284743fa441c95d5e180725e876387debf8cb1d8da0f14ffd0b",
+  "sourceFingerprint": "e339df89a1d12632cdd2de2a29f251cda6284d1e23a6c438c63ef3d3b8da82f8",
   "risk": "full",
   "rules": [
     {
@@ -41,7 +41,7 @@
       ],
       "initialization": "两次现场给定数字作为回放夹具，不假定当时真实 pending。真实隔离 PostgreSQL 13.23 由 342 项原迁移准备，2048 条代表旧记录，经过原只读采集、同一容量计划和原生成迁移 SQL。应用入口使用真实 controller、worker、flow，外部进程与容量限制为定向夹具。测试库和备份还原均不连 ECS。",
       "dateAndPermission": "原锁、root/运维角色、非业务读探针及停服务前顺序不变，校验和绑定只在源代码、服务端版本和执行分支一致时允许较轻类型。工具不向应用加权限，不变共享生产 helper、不扫历史包和备份或现场。",
-      "expectation": "7,221,485,568 B 和 8,816,828,416 B 两次旧误拦回放，在构建不把未来数据库峰值作为门槛；真正空间不足、跨卷及构建后空余下降均拦在相应操作前。未分类用旧保守下限，已观测 WAL 压力或增长取更高。真实 0328/0329 旧表和索引 relfilenode 不变，台账 342→344，锁超时和错 pending 回滚且不写台账；挥发默认值真实重写反例，备份隔离还原和同 SHA 复跑成功。Python 3.6 29 项摘要 f9df88bf45ee7f36d21000e3255f4e7438a776ea6eeb803028964626c76c0124；原更新和恢复脚本链 23 项（5 分 22.491 秒）摘要 951bc0ee6fa5aa45c8b1e7ef369e5ed1aecbb7436e4e37b74875a7f3f87f9ff6；真实 PG 观察摘要 6a46ea4015a13da77f59d5e02cc7955f145bec7e21f83128c2ee3cea8be3e679。真实事故的待执行台账和 ECS 更新仍不可核，未部署。",
+      "expectation": "7,221,485,568 B 和 8,816,828,416 B 两次旧误拦回放，在构建不把未来数据库峰值作为门槛；真正空间不足、跨卷及构建后空余下降均拦在相应操作前。未分类用旧保守下限，已观测 WAL 压力或增长取更高。真实 0328/0329 旧表和索引 relfilenode 不变，台账 342→344，锁超时和错 pending 回滚且不写台账；挥发默认值真实重写反例，备份隔离还原和同 SHA 复跑成功。Python 3.6 29 项摘要 f9df88bf45ee7f36d21000e3255f4e7438a776ea6eeb803028964626c76c0124；原更新和恢复脚本链 23 项（5 分 22.491 秒）摘要 951bc0ee6fa5aa45c8b1e7ef369e5ed1aecbb7436e4e37b74875a7f3f87f9ff6；真实 PG 观察摘要 6a46ea4015a13da77f59d5e02cc7955f145bec7e21f83128c2ee3cea8be3e679。真实事故的待执行台账和 ECS 更新仍不可核，未部署。 独立 Review 4799403518 实测空 pending 时单独数据卷漏检；同用例旧版未探测数据卷（4d41bbdd58de361456bd5fb0e334a38b999c46185dc38d9a85bde5745ece4b12），修复后备份及停前都保留原逐卷安全余量。其它库表空间仅作未知写入的可能目标，不当成本库已占卷。真实已达 344 项的隔离库仍明确列出数据卷（a539c5887793cccd2545f18c3573aa67376e3d3ddf0f68a71236fc9b327e2a86）。修后 29 Python 3.6、2 原流程用例摘要 f54d4994d0d96df591756d770cada02708673ef7489b8f60728551f23a31d137 / 61caec1f8cc0843872f9ea5c1ef34fc2e2de2b8c79671642746adb00d10e773f。",
       "checks": [
         "original-acceptance-capacity"
       ]
@@ -56,19 +56,19 @@
       "passed": 23,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "d07d0c6884944dc2be1bad080963a4ef3bc143f3",
-      "sourceFingerprint": "00d674d9c13e8284743fa441c95d5e180725e876387debf8cb1d8da0f14ffd0b",
+      "testedHead": "cf2486f348a2ae7b004fa023b5368f55177393ce",
+      "sourceFingerprint": "e339df89a1d12632cdd2de2a29f251cda6284d1e23a6c438c63ef3d3b8da82f8",
       "cwd": "/tmp/dx-acceptance-capacity.L3yXxARM/repo",
-      "command": "node node_modules/vitest/vitest.mjs run tests/unit/acceptance-capacity.test.ts tests/unit/acceptance-update-policy.test.ts tests/integration/acceptance-deployment-contract.test.ts --maxWorkers 1 --reporter=default --reporter=json --outputFile.json=../resume-capacity-policy-final.json",
+      "command": "node node_modules/vitest/vitest.mjs run tests/unit/acceptance-capacity.test.ts tests/unit/acceptance-update-policy.test.ts tests/integration/acceptance-deployment-contract.test.ts --maxWorkers 1 --reporter=default --reporter=json --outputFile.json=../resume-capacity-review-final.json",
       "context": "Node 22.22.2，原部署契约、分阶段容量 CLI、固定维护政策与原 update flow。磁盘及 PM2 效果在测试中受控。",
-      "startedAt": "2026-12-04T11:43:55.806Z",
-      "endedAt": "2026-12-04T11:43:58.398Z",
-      "log": "/tmp/dx-acceptance-capacity.L3yXxARM/resume-capacity-policy-final.json",
-      "logSha256": "b3034a14a9e818724002fe9d9c9bb52c5c42631c632c1a466c262425010a04ec",
+      "startedAt": "2026-12-04T11:52:35.280Z",
+      "endedAt": "2026-12-04T11:52:37.837Z",
+      "log": "/tmp/dx-acceptance-capacity.L3yXxARM/resume-capacity-review-final.json",
+      "logSha256": "6f990a5f562d4055c4910257f76f0c1cb4f43877b08fe3650be563dc1b673c1e",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "b3034a14a9e818724002fe9d9c9bb52c5c42631c632c1a466c262425010a04ec"
+          "sha256": "6f990a5f562d4055c4910257f76f0c1cb4f43877b08fe3650be563dc1b673c1e"
         }
       ]
     }

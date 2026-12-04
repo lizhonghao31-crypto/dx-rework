@@ -112,9 +112,9 @@ def collect(identity, psql, run=subprocess.run, with_history=False):
         tablespaces = value.get('tablespacePaths')
         if not isinstance(tablespaces, list) or any(not isinstance(p, str) or not os.path.isabs(p) for p in tablespaces):
             raise ValueError('Invalid PostgreSQL tablespace paths')
-        # Existing storage and any rule-selected temp tablespace may share or
-        # split devices. Include all potential temp targets conservatively.
-        value['dataPaths'] = sorted(set(value['dataPaths'] + tablespaces))
+        # Keep dataPaths tied to relations in this database. Unclassified
+        # migrations may allocate on other configured tablespaces, so include
+        # those as potential destinations without charging unrelated idle data.
         value['tempPaths'] = sorted(set([str(Path(base) / 'base')] + tablespaces))
         relation = value.get('scanRelation')
         if relation and relation.get('path'):
