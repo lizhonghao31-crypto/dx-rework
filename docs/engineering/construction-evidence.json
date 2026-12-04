@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "base": "fbb46d9639d87e86ddb1d202db4f9c6df34e7a7e",
-  "sourceFingerprint": "43b0462e1928d54142301aa95f3f9acf1d85046adc2528e8da0a3e260ab6a642",
+  "base": "3906fddceb64ce56152c4ca060197d7fd34e3350",
+  "sourceFingerprint": "3b28b4ef25fcbe7aabdc010a40ae4184473c0163b82ab4e0b6bb7d66919b1ca7",
   "risk": "full",
   "rules": [
     {
@@ -29,7 +29,8 @@
         "apps/web/src/development-craft-requirements.tsx",
         "apps/web/src/workbench-development-sheet-fields.tsx",
         "packages/contracts/src/digital-development-rounds.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
       "reads": [
         "apps/api/src/production-platform/development-document-snapshot.ts#developmentDocumentSnapshot",
@@ -39,19 +40,22 @@
       ],
       "oldTests": [
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts#uses the signed original development routes for precise same-round correction",
-        "tests/integration/development-technical-postgres.test.ts#R5 creates a separate native whole remake"
+        "tests/integration/development-technical-postgres.test.ts#R5 creates a separate native whole remake",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#locks basic writes only after customer approval",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts#Acceptance R3 continues existing independent revision drafts"
       ],
       "newTests": [
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts#keeps selected board reference originals on the exact task"
       ],
       "initialization": "现有轮表旧 check 强制模拟客户评语，已在实际 PostgreSQL 重现；0330 加一个只读历史的可空结构列，保留历史约束分支、原不可变触发器，无回填和新增表。真实浏览器发布前后分别核同一个档案、轮次和冻结原图。",
       "dateAndPermission": "设计师保留原归属和活跃岗位，原技术/材料/操作标识不扩，说明图原件带独立用途，与正式款图和客户评语原资料分离。",
-      "expectation": "只写本次说明也可发布。浏览器同窗选择 A、保留 C 未选，上传 B。原正式资料订正后，旧草稿发布拒绝；通过原弹窗按同轮新依据续办，说明和选图保留；本人工作台及 PDF 取原版资料，未选图片和异单拒绝，不在开发正式 PDF 输出。无现场变更、未做历史补打专项。",
+      "expectation": "只写本次说明也可发布。浏览器同窗选择 A、保留 C 未选，上传 B。原正式资料订正后，旧草稿发布拒绝；通过原弹窗按同轮新依据续办，说明和选图保留；本人工作台及 PDF 取原版资料，未选图片和异单拒绝，不在开发正式 PDF 输出。无现场变更、未做历史补打专项。 对齐已合入的客户最终确认锁，旧入口和实际复版草稿均拒绝夹带订单基本字段，技术复版仍可保存与发布。",
       "checks": [
-        "board-browser-delivery",
-        "board-types-and-migrations",
-        "board-original-entry-pinned",
-        "board-ci-protocol-index"
+        "aligned-native",
+        "aligned-native-other",
+        "aligned-legacy-browser",
+        "aligned-types",
+        "aligned-protocol"
       ]
     },
     {
@@ -90,8 +94,10 @@
       "dateAndPermission": "沿原岗位和轮次，实际完成才存；待主管原定价步骤未改，旧资料和工资保持。旧任务仍具资格才可提交，已取消任务不恢复。",
       "expectation": "旧纸样在新轮发布后实际提交，新轮状态独立；旧裁板、车板和最终确认完成一次，随后同一打板订单建立新执行轮，沿原批准金额及新纸样、裁板、车板实际完工；无额外工艺、洗水或寄样待办。",
       "checks": [
-        "old-board-delivery",
-        "board-browser-delivery"
+        "aligned-native",
+        "aligned-native-other",
+        "aligned-old-board",
+        "aligned-types"
       ]
     },
     {
@@ -126,105 +132,168 @@
       ],
       "initialization": "同一正式订单及唯一制单，现有技术确认和产前夹具走原发布条件。无开发草稿投到制单或原有下游。",
       "dateAndPermission": "只由原制单岗位保存、核对与发布；原已开裁、产前依据、已发布任务和角色范围不放宽。休眠中的旧指针仅跨明确同单板房复版连续保留。",
-      "expectation": "初始 60→复版草稿输入 58 但下游保持 60→新开发版后原核对 58、保留跟单人工款名→制单实际发布才读到 58，母单与制单唯一不变，原签名旧页面写入被拒。",
+      "expectation": "初始 60→复版草稿输入 58 但下游保持 60→新开发版后原核对 58、保留跟单人工款名→制单实际发布才读到 58，母单与制单唯一不变，原签名旧页面写入被拒。 本轮以真实已确认的原单运行同一用例，基本资料锁在复版前后持续有效。",
       "checks": [
-        "board-browser-delivery"
+        "aligned-native",
+        "aligned-types"
       ]
     }
   ],
   "checks": [
     {
-      "id": "board-browser-delivery",
-      "kind": "tests",
+      "id": "aligned-native",
       "status": "passed",
       "exitCode": 0,
-      "passed": 3,
+      "testedHead": "eb6a10ddde523798c3b9767abe33defc7a14e8c7",
+      "sourceFingerprint": "3b28b4ef25fcbe7aabdc010a40ae4184473c0163b82ab4e0b6bb7d66919b1ca7",
+      "cwd": "/tmp/dx-board-revision-on-1182",
+      "context": "本次发布分支选择的建单原入口和 Review、真实 Chromium、隔离 PostgreSQL、同单实际客户确认、基本资料锁与制单 60→58、原计时及旧稿续办，两个库已清理。",
+      "command": "DX_DRAFT_PORT=56863 bash /tmp/dx-board-revision-aligned-evidence/run-v6-pinned.sh aligned-native --alignment-order",
+      "startedAt": "2026-12-04T15:55:38Z",
+      "endedAt": "2026-12-04T15:59:22Z",
+      "logSha256": "231bfe2fa06b09484ff21006d906b055b58ea1ddfb60f25d8450a025ad3cfd51",
+      "kind": "tests",
+      "passed": 6,
       "failed": 0,
-      "skipped": 43,
-      "testedHead": "fbb46d9639d87e86ddb1d202db4f9c6df34e7a7e",
-      "sourceFingerprint": "43b0462e1928d54142301aa95f3f9acf1d85046adc2528e8da0a3e260ab6a642",
-      "context": "隔离本地 PostgreSQL 16.14、原 Fastify 及已签名用户，浏览器项为真实 Chromium。既有测试场景和明确的物理前置夹具，不涉及 Acceptance。两个库均校验空的 schema 清理。",
-      "command": "DX_DRAFT_PORT=56751 bash /tmp/dx-board-revision-native/run-native.sh board-browser-delivery \"publishes a board revision on the original source|keeps selected board reference originals on the exact task|uses the signed original development routes for precise same-round correction\"",
-      "startedAt": "2026-12-04T14:06:50Z",
-      "endedAt": "2026-12-04T14:09:03Z",
-      "logSha256": "65c31be84e3ed3ef97b340f3b33ca77c7e9a75e8a3c45ee7008b3ef4d940c8fa",
+      "skipped": 41,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "89c56ab0500c42a74099d9368fb0281563fb21ca963aa144adf70d8dbabc25d1"
+          "sha256": "955c6266ffcab5320ebc9d7eb575362d66c333afa9aba360e206c542189a896b"
         }
       ]
     },
     {
-      "id": "old-board-delivery",
-      "kind": "tests",
+      "id": "aligned-native-other",
       "status": "passed",
       "exitCode": 0,
+      "testedHead": "eb6a10ddde523798c3b9767abe33defc7a14e8c7",
+      "sourceFingerprint": "3b28b4ef25fcbe7aabdc010a40ae4184473c0163b82ab4e0b6bb7d66919b1ca7",
+      "cwd": "/tmp/dx-board-revision-on-1182",
+      "context": "同一候选，实际发布基线其余原入口、普通复版旧任务，隔离 PostgreSQL、真实 Chromium，两个库已清理。",
+      "command": "DX_DRAFT_PORT=56864 bash /tmp/dx-board-revision-aligned-evidence/run-v6-pinned.sh aligned-native-other --alignment-other",
+      "startedAt": "2026-12-04T15:55:38Z",
+      "endedAt": "2026-12-04T15:57:43Z",
+      "logSha256": "e89bd42b52851f1bd260c18ce55a892a65fc4cc98c57b29d94c6c5dad4630f0b",
+      "kind": "tests",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 54,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "4317e98e279dace8a710c73b8b8c1a69ae9a8f64e3061fecda557856a0c6512c"
+        }
+      ]
+    },
+    {
+      "id": "aligned-old-board",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "1a5ee52cc3749cea479bd08983de02681908e73b",
+      "sourceFingerprint": "cda4ec12650f6ed6520734688f34d2629885b85301af23724bf51f72e5825e49",
+      "cwd": "/tmp/dx-board-revision-on-1182",
+      "context": "隔离 PostgreSQL 原角色，真实旧原生任务与原生执行交接、纸样与车板，兼容旧独立重做；两库无测试残留。",
+      "command": "DX_DRAFT_PORT=56859 bash /tmp/dx-board-revision-aligned-evidence/run-v6-pinned.sh aligned-old-board \"finishes a still-current original paper|R5 creates a separate native whole remake\" tests/integration/development-technical-postgres.test.ts",
+      "startedAt": "2026-12-04T15:48:54Z",
+      "endedAt": "2026-12-04T15:50:06Z",
+      "logSha256": "21e5ee472655f325e0a1cd202a09062559f31074be0aefa7e5143f47d4f3d8ff",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "scripts",
+        "package.json",
+        "package-lock.json",
+        "vitest.business-chain.config.ts",
+        "tsconfig.base.json",
+        "tests/helpers",
+        "tests/inspection-report-fixture.ts",
+        "tests/integration/development-technical-postgres.test.ts"
+      ],
+      "inputFingerprint": "bf434616b8964f3d4ef57e7f637387f37310cb366c04595cac14cf487ee87c85",
+      "kind": "tests",
       "passed": 4,
       "failed": 0,
       "skipped": 47,
-      "testedHead": "fbb46d9639d87e86ddb1d202db4f9c6df34e7a7e",
-      "sourceFingerprint": "43b0462e1928d54142301aa95f3f9acf1d85046adc2528e8da0a3e260ab6a642",
-      "context": "隔离本地 PostgreSQL 16.14、原 Fastify 及已签名用户，浏览器项为真实 Chromium。既有测试场景和明确的物理前置夹具，不涉及 Acceptance。两个库均校验空的 schema 清理。",
-      "command": "DX_DRAFT_PORT=56752 bash /tmp/dx-board-revision-native/run-native.sh old-board-delivery \"finishes a still-current original paper|R5 creates a separate native whole remake\" tests/integration/development-technical-postgres.test.ts",
-      "startedAt": "2026-12-04T14:02:22Z",
-      "endedAt": "2026-12-04T14:02:57Z",
-      "logSha256": "b7bc05dbf24e597e6eae5dc285ef5ca07acbb184ef909f2c2d7c62af3830a14a",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "c495edae285e5eee6a0a2dee0521c6793171b48902342b5388ca8f3f4468db34"
+          "sha256": "7220f22b455e9d643ca811c519ac106c182e584802b1b11c1cb83fe49ee3640b"
         }
       ]
     },
     {
-      "id": "board-types-and-migrations",
-      "kind": "command",
+      "id": "aligned-legacy-browser",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "fbb46d9639d87e86ddb1d202db4f9c6df34e7a7e",
-      "sourceFingerprint": "43b0462e1928d54142301aa95f3f9acf1d85046adc2528e8da0a3e260ab6a642",
-      "context": "发布候选工作树中已构建 contracts，分别运行 API/Web TypeScript 及原迁移清单校验。",
-      "command": "tsc -p apps/api/tsconfig.json --noEmit && tsc -p apps/web/tsconfig.json --noEmit && node scripts/check-migrations.mjs",
-      "startedAt": "2026-12-04T14:06:50Z",
-      "endedAt": "2026-12-04T14:09:08Z",
-      "logSha256": "8ef687d0c793dfb127b540bd18d0a8db75ffa3e4df6c135569f447e901d4f5ec"
-    },
-    {
-      "id": "board-original-entry-pinned",
+      "testedHead": "1a5ee52cc3749cea479bd08983de02681908e73b",
+      "sourceFingerprint": "cda4ec12650f6ed6520734688f34d2629885b85301af23724bf51f72e5825e49",
+      "cwd": "/tmp/dx-board-revision-on-1182",
+      "context": "真实浏览器旧草稿续办、评语历史只读、原附件和打印、旧未确认基本资料原入口与历史轮只读。",
+      "command": "DX_DRAFT_PORT=56862 bash /tmp/dx-board-revision-aligned-evidence/run-v6-pinned.sh aligned-legacy-browser \"continues existing independent revision drafts|publishes the exact original board from feedback|submits current edits to a retained revision draft|keeps the current designer correction in place|inherits the original verified material occurrence\" tests/integration/development-execution-read-native-browser-postgres.test.ts",
+      "startedAt": "2026-12-04T15:50:47Z",
+      "endedAt": "2026-12-04T15:52:43Z",
+      "logSha256": "57432cbc7c5421571de02bc3f42201b0e678fd1f6fd90bbc11843746d38abd69",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "scripts",
+        "package.json",
+        "package-lock.json",
+        "vitest.business-chain.config.ts",
+        "tsconfig.base.json",
+        "tests/helpers",
+        "tests/inspection-report-fixture.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
+      ],
+      "inputFingerprint": "999279425577272d0e02d17c6798ec20a0b444b63fad5d0880c8db1f98d23beb",
       "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 4,
+      "passed": 6,
       "failed": 0,
-      "skipped": 49,
-      "testedHead": "fbb46d9639d87e86ddb1d202db4f9c6df34e7a7e",
-      "sourceFingerprint": "43b0462e1928d54142301aa95f3f9acf1d85046adc2528e8da0a3e260ab6a642",
-      "cwd": "/tmp/dx-board-revision-workbench",
-      "context": "发布基线锁定的四条原入口，同等选择和真实 Chromium/PostgreSQL，两个测试库均检查清理。",
-      "command": "DX_DRAFT_PORT=56754 bash /tmp/dx-board-revision-native/run-v6-pinned.sh v6-pinned-frozen --pinned",
-      "startedAt": "2026-12-04T14:08:23Z",
-      "endedAt": "2026-12-04T14:10:58Z",
-      "logSha256": "8a23b0bb53c81a0737fa4394bd25e3be94753a6d3e9d9ef585ef95ee4fc185ea",
+      "skipped": 41,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "6e540ffbb760757b9a6f46726efd8ac9473bb51229184680de9c70a3476f36e5"
+          "sha256": "38c4869590ab8e1b8cc095826fbcba9c8ea6ded23e221414884a7f78eed24082"
         }
       ]
     },
     {
-      "id": "board-ci-protocol-index",
-      "kind": "command",
+      "id": "aligned-types",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "fbb46d9639d87e86ddb1d202db4f9c6df34e7a7e",
-      "sourceFingerprint": "43b0462e1928d54142301aa95f3f9acf1d85046adc2528e8da0a3e260ab6a642",
-      "context": "修复首轮 Light 的时钟源索引报告。不改匹配代码、工作流、断言或调用时钟，只有复版接口和现有业务时钟语句索引更新。",
+      "testedHead": "1a5ee52cc3749cea479bd08983de02681908e73b",
+      "sourceFingerprint": "cda4ec12650f6ed6520734688f34d2629885b85301af23724bf51f72e5825e49",
+      "cwd": "/tmp/dx-board-revision-on-1182",
+      "context": "实际对齐候选的 API/Web 类型检查及原迁移序列。",
+      "command": "node_modules/.bin/tsc -p apps/api/tsconfig.json --noEmit && node_modules/.bin/tsc -p apps/web/tsconfig.json --noEmit && node scripts/check-migrations.mjs",
+      "startedAt": "2026-12-04T15:53:21Z",
+      "endedAt": "2026-12-04T15:54:48Z",
+      "logSha256": "8ef687d0c793dfb127b540bd18d0a8db75ffa3e4df6c135569f447e901d4f5ec",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "scripts",
+        "package.json",
+        "package-lock.json",
+        "tsconfig.base.json"
+      ],
+      "inputFingerprint": "d993fb3bf576b0f044ba905a3f7ab43c0f17f3f2a80e53924147ba66f533a57c",
+      "kind": "command"
+    },
+    {
+      "id": "aligned-protocol",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "eb6a10ddde523798c3b9767abe33defc7a14e8c7",
+      "sourceFingerprint": "3b28b4ef25fcbe7aabdc010a40ae4184473c0163b82ab4e0b6bb7d66919b1ca7",
+      "cwd": "/tmp/dx-board-revision-on-1182",
+      "context": "对齐后的原 CI 协议、时钟调用索引和风险分类，未修改现有流程。",
       "command": "node --test scripts/ci/*.test.mjs",
-      "startedAt": "2026-12-04T13:58:50Z",
-      "endedAt": "2026-12-04T13:59:01Z",
-      "logSha256": "7e6e9df8ebbebb0ea9d2c31be86fb34187698ced211779bbea48e4102907a19c"
+      "startedAt": "2026-12-04T15:55:38Z",
+      "endedAt": "2026-12-04T15:55:49Z",
+      "logSha256": "de58b5c11b5b18721facb203175133a37ab524999b9d1c5c516f513e87e6a81b",
+      "kind": "command"
     }
   ],
   "authorizationScope": [
