@@ -1634,8 +1634,13 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const publish=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/round-publish'));
     await dialog.getByRole('button',{name:'发布复版',exact:true}).click();
     const response=await publish;expect(response.status(),await response.text()).toBe(200);expect(await response.json()).toMatchObject({sourceId,roundNumber:2});
-    const next=await forms.read(designer,sourceId);expect(next).toMatchObject({version:originals.version+1,roundNumber:2,workbenchBasicsLocked:true,
+    const next=await forms.read(designer,sourceId);expect(next).toMatchObject({version:originals.version+1,roundNumber:2,
      document:{files:doc.files,measurements:[{name:'袖长',values:['58']}],workbenchSheet:{styleName:'TEST 同单复版'}}});
+    const currentDocument=await page.request.get(sourceUrl+'/development?round=2');
+    expect(currentDocument.status(),await currentDocument.text()).toBe(200);
+    const displayed=await currentDocument.json();
+    expect(displayed).toMatchObject({roundNumber:2,version:next.version,workbenchBasicsLocked:true});
+    expect(displayed.workbenchBasicsEditable).not.toBe(true);
     expect((await downstream()).instruction.document.measurements[0].values).toEqual(['60']);
     const stale=await instructionTab.page.request.put(instructionUrl,{headers:key(),data:{expectedVersion:kept.version,orderVersion:kept.currentOrderVersion,sourceRound:kept.sourceRound,document:kept.document}});
     expect(stale.status(),await stale.text()).toBe(409);
