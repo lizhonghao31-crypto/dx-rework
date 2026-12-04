@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "d30c4586032fd868eaedbe59f20d390147cefebd",
-  "sourceFingerprint": "03d392e8f99ae613c54fde6669ea8cd772ecdcaf7fa004e58a4fabd8720b8deb",
+  "sourceFingerprint": "d4a22819d9d6f8f0abf302d08f61e959451e29bb8f5a4d0b554d37be5bb64998",
   "risk": "full",
   "rules": [
     {
@@ -12,7 +12,8 @@
         "scripts/dx-acceptance.sh#worker()",
         "tests/integration/acceptance-active-slot-chain.test.py",
         "tests/integration/acceptance-capacity-permissions.test.py",
-        "tests/unit/acceptance-capacity.test.ts"
+        "tests/unit/acceptance-capacity.test.ts",
+        "tests/integration/acceptance-active-slot-chain.test.ts"
       ],
       "reads": [
         "scripts/deploy/update-acceptance-local.sh#workspace_capacity",
@@ -23,14 +24,15 @@
       "oldTests": [
         "tests/integration/acceptance-active-slot-chain.test.py",
         "tests/integration/acceptance-capacity.test.py",
-        "tests/integration/acceptance-deployment-contract.test.ts"
+        "tests/integration/acceptance-deployment-contract.test.ts",
+        "tests/integration/acceptance-active-slot-chain.test.ts"
       ],
       "newTests": [
         "tests/integration/acceptance-capacity-permissions.test.py"
       ],
       "initialization": "原版本实际以低权限触发 EACCES，root 同一目录读成功。本地用网络隔离 Python 3.6 容器的两个实际 UID、独立挂载、真实已分配文件和原 phase 进入。",
       "dateAndPermission": "原角色、锁、数据库及目录权限未变。父侧只从 Root 所有且不可被 worker 写的存储元数据选日志位置，当前请求只承载指定阶段；子侧不发送文件名或容量。",
-      "expectation": "四阶段全部可达。独立卷从 838860800 B 降到 788529152 B，安装前真实不足 16777216 B，拒绝后续流程；同卷一个余量，现成候选只进入安装重测，无通道拒绝。原控制器三个流程回归通过（67.471s）：阶段不足先于副作用、成功凭据和同 SHA 激活恢复。控制器流程测试对数据库/PM2 使用本地双工夹具，未验证 ECS、未部署。",
+      "expectation": "四阶段全部可达。独立卷从 838860800 B 降到 788529152 B，安装前真实不足 16777216 B，拒绝后续流程；同卷一个余量，现成候选只进入安装重测，无通道拒绝。原控制器三个流程回归通过（67.471s）：阶段不足先于副作用、成功凭据和同 SHA 激活恢复。控制器流程测试对数据库/PM2 使用本地双工夹具，未验证 ECS、未部署。 首次 Full 47332681113 四个数据库分片通过，非数据库只失败 1 条。目标基线已有 test_actual_update_rechecks_drop_at_stop_and_does_not_require_unknown_migration_approval，外层仍要求 22 个。旧同用例本地复现 23 对 22。修复只登记 23，按 12/3/8 校验无遗漏或重复并全部执行，不改产品代码、CI 工作流或 Python 条件。真实 PG16 另用原控制器探针验证空间下降后仍能执行 SQL，实例启动时间和日志目录权限不变。",
       "checks": [
         "acceptance-capacity-original-contracts",
         "acceptance-capacity-real-runuser"
@@ -43,22 +45,22 @@
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 23,
+      "passed": 26,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "d30c4586032fd868eaedbe59f20d390147cefebd",
-      "sourceFingerprint": "03d392e8f99ae613c54fde6669ea8cd772ecdcaf7fa004e58a4fabd8720b8deb",
+      "testedHead": "d4fab58651904df6e314f96ee927fb6797650c84",
+      "sourceFingerprint": "d4a22819d9d6f8f0abf302d08f61e959451e29bb8f5a4d0b554d37be5bb64998",
       "cwd": "/tmp/dx-acceptance-private-volume",
-      "command": "node node_modules/vitest/vitest.mjs run tests/unit/acceptance-capacity.test.ts tests/unit/acceptance-update-policy.test.ts tests/integration/acceptance-deployment-contract.test.ts --maxWorkers 1 --reporter=default --reporter=json --outputFile.json=/tmp/dx-acceptance-private-volume-vitest.json",
-      "context": "Node 22。原部署契约、容量 CLI、固定维护政策和原更新流，外部阶段副作用用定向夹具。",
-      "startedAt": "2026-12-04T12:07:44.373Z",
-      "endedAt": "2026-12-04T12:07:46.872Z",
-      "log": "/tmp/dx-acceptance-private-volume-vitest.json",
-      "logSha256": "336587884feeb10e9237089c7829e19e861751ac1c7295de174e52c431eaf224",
+      "command": "node node_modules/vitest/vitest.mjs run tests/integration/acceptance-active-slot-chain.test.ts tests/unit/acceptance-capacity.test.ts tests/unit/acceptance-update-policy.test.ts tests/integration/acceptance-deployment-contract.test.ts --maxWorkers 2 --reporter=default --reporter=json --outputFile.json=/tmp/dx-1181-shell-suite-fixed.json",
+      "context": "Node 22。全量原 Acceptance 活跃槽位脚本链按 12/3/8 分组执行全部 23 个 Python 实例，原业务断言及每组 180 秒退出上限未改。连同容量 CLI、固定维护政策及部署契约，共 26 Vitest 检查。",
+      "startedAt": "2026-12-04T12:31:51.958Z",
+      "endedAt": "2026-12-04T12:37:24.223Z",
+      "log": "/tmp/dx-1181-shell-suite-fixed.json",
+      "logSha256": "1c65e8e5c46a9f8a4aab5c90080176ffd2f7ef25d3910088d53eda2c3ce9fcf3",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "336587884feeb10e9237089c7829e19e861751ac1c7295de174e52c431eaf224"
+          "sha256": "1c65e8e5c46a9f8a4aab5c90080176ffd2f7ef25d3910088d53eda2c3ce9fcf3"
         }
       ]
     },
@@ -70,15 +72,15 @@
       "passed": 4,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "d30c4586032fd868eaedbe59f20d390147cefebd",
-      "sourceFingerprint": "03d392e8f99ae613c54fde6669ea8cd772ecdcaf7fa004e58a4fabd8720b8deb",
+      "testedHead": "d4fab58651904df6e314f96ee927fb6797650c84",
+      "sourceFingerprint": "d4a22819d9d6f8f0abf302d08f61e959451e29bb8f5a4d0b554d37be5bb64998",
       "cwd": "/tmp/dx-acceptance-private-volume",
       "command": "docker run --rm --network none --mount type=bind,src=/tmp/dx-acceptance-private-volume,dst=/repo,readonly --tmpfs /work-cap:rw,size=4g,mode=0755 --tmpfs /log-cap:rw,size=800m,mode=0755 -w /repo python:3.6.15-slim bash -ec 'useradd -M dxacceptance; useradd -M postgres; python -B tests/integration/acceptance-capacity-permissions.test.py -v'",
       "context": "网络关闭的本地容器，Python 3.6，真实 runuser、独立 UID、0700 目录与 tmpfs 文件系统；使用原控制器探针及原 worker 容量入口，部署、迁移和真实业务数据库没有启动。",
-      "startedAt": "2026-12-04T12:09:23.721Z",
-      "endedAt": "2026-12-04T12:09:29.995Z",
-      "log": "/tmp/dx-acceptance-private-volume-native.txt",
-      "logSha256": "850f158563b94465fd6d13ca3b4b56a3e605ba231c6c0ad754f76fbf889f6227"
+      "startedAt": "2026-12-04T12:31:51.276Z",
+      "endedAt": "2026-12-04T12:31:57.210Z",
+      "log": "/tmp/dx-1181-fix-native.txt",
+      "logSha256": "4725faf6865b48db6d6c2a0987a351c6ff9d1864c20959631db52286b8cf3a71"
     }
   ]
 }
