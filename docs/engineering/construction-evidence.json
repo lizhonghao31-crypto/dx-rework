@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "fbb46d9639d87e86ddb1d202db4f9c6df34e7a7e",
-  "sourceFingerprint": "9158092a0bcee1f2b9e4b9f2d7272e03b3f6385cd0510eb6e019840b61ac1883",
+  "sourceFingerprint": "188a0969522b66e9d588d2c8da6194697b888b1f084b93586c6b27ba08b90e71",
   "risk": "full",
   "rules": [
     {
@@ -73,19 +73,20 @@
       "passed": 2,
       "failed": 0,
       "skipped": 43,
-      "testedHead": "7271cfd713a66c249c811c812d5776b6b2df4545",
-      "sourceFingerprint": "9158092a0bcee1f2b9e4b9f2d7272e03b3f6385cd0510eb6e019840b61ac1883",
+      "testedHead": "0f757747adbc0b00374c93948c711807486678d9",
+      "sourceFingerprint": "188a0969522b66e9d588d2c8da6194697b888b1f084b93586c6b27ba08b90e71",
       "context": "隔离 Chromium 和 PostgreSQL 16.14，真实角色登录与原 Fastify 路由，未涉及 Acceptance；结果 JSON 和现场记录在 Work 私有目录。",
-      "command": "DX_DRAFT_PORT=56743 bash /tmp/dx-final-basics-native/run-native.sh review-repair \"locks basic writes only after customer approval|uses the signed original development routes for precise same-round correction\"",
-      "startedAt": "2026-12-04T13:27:44Z",
-      "endedAt": "2026-12-04T13:28:30Z",
-      "logSha256": "dab42706b2f754ae456480ed8699af804b213a3c21c1ce31a275dd2894db2636",
+      "command": "DX_DRAFT_PORT=56755 bash /tmp/dx-final-basics-native/run-native.sh review-link \"locks basic writes only after customer approval|uses the signed original development routes for precise same-round correction\"",
+      "startedAt": "2026-12-04T14:11:32Z",
+      "endedAt": "2026-12-04T14:12:32Z",
+      "logSha256": "e2b5df0181992b9c0b176a97f77bf7ba9eb10a3b1dfa50967b0a6e86d842e69a",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "8292bcb36da1a97df37a7e53b25274c7df52d7ac183ca17ce124159cc45b174b"
+          "sha256": "e22096d85179ddb3689a9f37c44dd04017bedfb0c745d5449ae8201a581dabb8"
         }
-      ]
+      ],
+      "cwd": "/tmp/dx-final-basics-po-date"
     },
     {
       "id": "original-entry-pinned",
@@ -95,18 +96,18 @@
       "passed": 4,
       "failed": 0,
       "skipped": 48,
-      "testedHead": "cf78cf9f6235998398d2c8b3ca069ab815dd2f5e",
-      "sourceFingerprint": "9158092a0bcee1f2b9e4b9f2d7272e03b3f6385cd0510eb6e019840b61ac1883",
+      "testedHead": "0f757747adbc0b00374c93948c711807486678d9",
+      "sourceFingerprint": "188a0969522b66e9d588d2c8da6194697b888b1f084b93586c6b27ba08b90e71",
       "cwd": "/tmp/dx-final-basics-po-date",
       "context": "从固定发布基线按实际差异选择的四条原入口。使用真实 Chromium 和两个隔离 PostgreSQL 16.14 测试库，原脚本核两个 schema 均无残留。",
-      "command": "DX_DRAFT_PORT=56755 bash /tmp/dx-final-basics-native/run-v6-pinned.sh v6-pinned-entry --pinned",
-      "startedAt": "2026-12-04T13:53:04Z",
-      "endedAt": "2026-12-04T13:56:14Z",
-      "logSha256": "12a47a6aab0fe8fc91e5969e2e92145edd38283ff772082bafbbdc7a4f4a2735",
+      "command": "DX_DRAFT_PORT=56756 bash /tmp/dx-final-basics-native/run-v6-pinned.sh v6-pinned-link --pinned",
+      "startedAt": "2026-12-04T14:11:32Z",
+      "endedAt": "2026-12-04T14:13:59Z",
+      "logSha256": "b09c4cead1efad27ac00809bc9cccb7d62e63ac651c7d617a7441ba9fb696c7f",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "94618c665dd30a100475f987d2a18aef30c46d574dba85b28a11817314affc63"
+          "sha256": "35d8bba6b93a24ca282e441bceb44ed2bc674ac29da663de7441b0e51e2386de"
         }
       ]
     }

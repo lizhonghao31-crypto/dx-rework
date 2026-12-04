@@ -25,6 +25,7 @@ import {DigitalProductionIdentityService} from '../../apps/api/src/production-pl
 import {DigitalDevelopmentService} from '../../apps/api/src/production-platform/development-service.js';
 import {ProductionReadinessService} from '../../apps/api/src/production-platform/production-readiness-service.js';
 import {DevelopmentRoundService} from '../../apps/api/src/production-platform/development-round-service.js';
+import {PoCustomerDateService} from '../../apps/api/src/production-platform/po-customer-date-service.js';
 import {captureTechnicalEnrollment} from '../../apps/api/src/production-platform/development-cycle-evidence.js';
 import {SpecialCraftLibraryService} from '../../apps/api/src/production-platform/special-craft-library.js';
 import {PatternRoomPriceService} from '../../apps/api/src/pattern-room/price-service.js';
@@ -1481,6 +1482,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const datePermission=async()=>{
      const read=await tab.page.request.get(base);expect(read.status(),await read.text()).toBe(200);return read.json();
     };
+    const applicantPermission=()=>new PoCustomerDateService(h.db).read(designer,order.productionOrderId);
     const save=async(revision:number,brand:string)=>tab.page.request.put(`${path}/development/workbench-basics`,{headers:key(),data:{roundNumber:1,documentVersion:published.version,expectedRevision:revision,brand,referenceNote:'TEST 原表单审定版型'}});
     const feedback=async(expectedVersion:number,isFinal:boolean,decision:string)=>{
      const actual=await tab.page.request.post(`${path}/execution/technical/comments`,{headers:key(),data:{roundNumber:1,scopeRef:'整款',expectedVersion,isFinal,decision,text:'TEST 原入口客户反馈',evidenceRefs:[],evidenceNote:'TEST 客户邮件',occurredAt:null}});
@@ -1493,6 +1495,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const change=await save(1,'TEST 要求修改后仍可改品牌');expect(change.status(),await change.text()).toBe(200);
     const notApproved=await datePermission(),po=notApproved.customerPoDates[0];
     expect(notApproved.canRequestDate).toBe(false);
+    expect(await applicantPermission()).toMatchObject({canRequestDate:false,canApproveDate:false});
     const early=await tab.page.request.post(base+'/date-requests',{headers:key(),data:{orderVersion:notApproved.currentOrderVersion,reason:'TEST 未经客户认可',changes:[{lineId:po.lineId,date:newDate,expectedVersion:po.version}]}});
     expect(early.status(),await early.text()).toBe(403);
     expect((await (await rootTab.page.request.get(base)).json()).canRequestDate).toBe(true);
@@ -1515,6 +1518,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect(await tab.page.getByRole('button',{name:'修改基本资料',exact:true}).count()).toBe(0);
     await tab.page.screenshot({path:join(evidence,'basic-order-info-locked.png'),fullPage:true});
     const sheet=await datePermission();expect(sheet).toMatchObject({canRequestDate:true,canApproveDate:false,canEdit:false});
+    expect(await applicantPermission()).toMatchObject({canRequestDate:true,canApproveDate:false});
     const [poA,poB]=sheet.customerPoDates;
     const data={orderVersion:sheet.currentOrderVersion,reason:'TEST 只申请 PO A',changes:[{lineId:poA.lineId,date:newDate,expectedVersion:poA.version}]};
     expect([403,404]).toContain((await other.page.request.post(base+'/date-requests',{data,headers:key()})).status());
