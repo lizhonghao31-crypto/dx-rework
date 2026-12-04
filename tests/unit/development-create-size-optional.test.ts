@@ -87,6 +87,21 @@ describe('versioned workbench sheets preserve the legacy document contract',()=>
       '请填写或选择款名','请填写或选择加工类型',
     ]);
   });
+  it('omits only missing fabric width in original creation validation, keeping the submitted width value',()=>{
+    const sheet=draft();
+    const main={...sheet.materials[0]!,name:'斜纹布',composition:'棉',supplier:'TEST 布行',width:''};
+    const contrast={...main,materialId:randomUUID(),category:'配布' as const,label:'配布 B',name:'罗纹',width:'130 cm'};
+    const placeholder={...sheet.materials[0]!,materialId:randomUUID(),category:'配布' as const,label:'配布 C'};
+    sheet.materials=[main,contrast,placeholder];
+    expect(developmentMaterialPublishIssues(sheet)).toMatchObject([{materialId:main.materialId,field:'width'}]);
+    expect(developmentPublishErrors(sheet,{allowMissingFabricWidth:true})).toEqual([]);
+    expect(developmentIssues(sheet,'2',[],false,null,[],false,{workbenchStep:true,allowMissingFabricWidth:true})).toEqual([]);
+    expect(developmentIssues(sheet,'2',[],true,null,[],false,{allowMissingFabricWidth:true})).toEqual([]);
+    expect(developmentDraftForSave(sheet,undefined,'2026-11-01T00:00:00Z').materials.map(item=>item.width)).toEqual(['','130 cm','']);
+    const invalid={...sheet,materials:[{...main,composition:''},contrast,placeholder]};
+    expect(developmentMaterialPublishIssues(invalid,{allowMissingFabricWidth:true})).toMatchObject([{materialId:main.materialId,field:'composition'}]);
+    expect(developmentIssues(invalid,'2',[],false,null,[],false,{workbenchStep:true,allowMissingFabricWidth:true})).toMatchObject([{id:`development-${main.materialId}-composition`}]);
+  });
   it('requires identity for a new priced material, preserving empty and historical physical placeholders',()=>{
     const sheet=draft(),empty=sheet.materials[0]!;
     const legacy={...sheet,materials:[{...empty,unitPrice:'0'}]};
