@@ -149,15 +149,6 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
     setDocument(complete);
   };
 
-  // Only the first visit to the chosen garment's editor initializes the original
-  // template; an emptied but saved table is already initialized.
-  useLayoutEffect(()=>{
-    if(!guided||preorder||published||wizardStep!==2||!document.templateConfirmed||document.sizeTableInitialized)return;
-    const initialized=initializeGuidedDevelopmentSizes(document);
-    measurementIds.current=initialized.measurements.map(()=>createClientRequestId());
-    setSizeQuantityInputs(developmentSizeQuantityInputs(initialized));
-    setDocument(initialized);
-  },[guided,preorder,published,wizardStep,document]);
   const validationDocument:DevelopmentDocument=document.customerOrderDraft&&validationMode==="publish"&&!preorder
     ?{...document,customerOrderDraft:{withOrder,stage:"formal",order:form}}
     :document;
@@ -232,10 +223,21 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
   const unavailableDraftAttachments=(existingDraft?.unavailableDraftAttachments??[]).filter(id=>document.files.some(file=>file.attachmentId===id));
   const lostLocalFiles=useRef(creation?.snapshot?.localFiles??[]).current.filter(file=>document.files.some(row=>row.attachmentId===file.id));
   useLayoutEffect(()=>{
+    // Initialize only on the first visit. This commit still has the old rows:
+    // write the draft on the next commit, when the rows and new IDs match.
+    if(guided&&!preorder&&!published&&wizardStep===2&&document.templateConfirmed&&!document.sizeTableInitialized){
+      const initialized=initializeGuidedDevelopmentSizes(document);
+      if(initialized.measurements!==document.measurements){
+        measurementIds.current=initialized.measurements.map(()=>createClientRequestId());
+        setSizeQuantityInputs(developmentSizeQuantityInputs(initialized));
+      }
+      setDocument(initialized);
+      return;
+    }
     const bridge=creationRef.current;if(!bridge||intent==='confirm_order')return;
-    const snapshot:CreationDraftSnapshot={intent,form,document,quantityInput,sizeQuantityInputs,developmentType,preorder,...(guided?{wizardStep,numbered:numberedCreation}:{}),fixedCraft,measurementIds:measurementIds.current,poSizeIds:poSizeIds.current,sharedPoColumns,dateOverrides:[...customerDateOverrides.current],fileKind,patternChoice,baseline:initial.current,localFiles:[...lostLocalFiles,...picturesRef.current.filter(file=>!file.attachmentId&&document.files.some(row=>row.attachmentId===file.id)).map(file=>({id:file.id,name:file.file.name,type:file.file.type,size:file.file.size,kind:file.kind}))]};
-    try{bridge.onSnapshot(bridge.viewId,snapshot);}catch(reason){setError(reason instanceof Error?reason.message:'本页草稿未能保留，当前输入仍在，尚未提交');}
-  },[creation?.viewId,currentSnapshot,patternChoice,fileKind,fixedCraft,guided,wizardStep,sharedPoColumns,numberedCreation]);
+    const snapshot:CreationDraftSnapshot={intent,form,document,quantityInput,sizeQuantityInputs,developmentType,preorder,...(guided?{wizardStep,numbered:numberedCreation}:{}),fixedCraft,measurementIds:[...measurementIds.current],poSizeIds:[...poSizeIds.current],sharedPoColumns,dateOverrides:[...customerDateOverrides.current],fileKind,patternChoice,baseline:initial.current,localFiles:[...lostLocalFiles,...picturesRef.current.filter(file=>!file.attachmentId&&document.files.some(row=>row.attachmentId===file.id)).map(file=>({id:file.id,name:file.file.name,type:file.file.type,size:file.file.size,kind:file.kind}))]};
+    bridge.onSnapshot(bridge.viewId,snapshot);
+  },[creation?.viewId,currentSnapshot,patternChoice,fileKind,fixedCraft,guided,wizardStep,sharedPoColumns,numberedCreation,published]);
   const timeApplication=useOrderTimeApplication(()=>{completed.current=true;dirty.current=false;});
   type Calendar={sourceId:string|null;serverToday:string;minimumInitialCustomerDate:string;orderTimeEnabled?:boolean};
   const preloadedCalendar=Boolean(serverToday&&minimumDate&&(createdSource===null||calendarSourceId===createdSource));
