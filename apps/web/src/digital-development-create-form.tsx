@@ -5,16 +5,15 @@ import {DEVELOPMENT_GARMENTS,developmentAttachmentSlots,developmentAttachmentLim
 import {FormLayout} from '@astryxdesign/core/FormLayout';
 import {Button as AstryxButton} from '@astryxdesign/core/Button';
 import {Selector} from '@astryxdesign/core/Selector';
-import {CheckboxInput} from '@astryxdesign/core/CheckboxInput';
 import {DevelopmentEntryAction,DevelopmentEntryDate,DevelopmentEntryText} from './development-entry-controls.js';
 import {WorkbenchDevelopmentSheetFields,emptyWorkbenchDevelopmentSheet} from './workbench-development-sheet-fields.js';
 import {DEVELOPMENT_WIZARD_STEPS,type DevelopmentWizardStep} from './development-creation-wizard.js';
 import {developmentSubmissionResult,recoverDevelopmentSubmission,type PendingDevelopmentSubmission} from './development-submit-recovery.js';
 import {developmentSubmissionPath,NUMBERED_DRAFT_PATH} from './development-creation-command-path.js';
 import {NumberedDraftIdentitySchema,NumberedDraftInputSchema} from '@dx-rework/contracts/digital-order-number';
-import type {CreationDraftSnapshot} from './development-creation-draft.js';
+import type {CreationDraftSnapshot,PendingCreationCraft} from './development-creation-draft.js';
 import type {CreationOutgoing} from './use-development-creation-draft.js';
-import {IndependentCraftField} from './independent-craft-field.js';
+import {craftFieldSteps,DevelopmentCreationCraftField,IndependentCraftField} from './independent-craft-field.js';
 import {useOrderTimeApplication} from './order-time-application.js';
 import {OrderTimeProductionRoute} from './order-time-production-route.js';
 import {ProductionReadinessPanel} from './production-readiness-panel.js';
@@ -40,12 +39,13 @@ import { registerInternalNavigationGuard } from "./internal-navigation.js";
 import { businessErrorInApp, confirmInApp, type BusinessDialogIssue } from "./system-dialog.js";
 import { changePoDate, inheritPoDate, removePoDateOverride } from "./po-date-input-defaults.js";
 import type { DevelopmentSheet, DevelopmentDocument } from "@dx-rework/contracts/digital-development";
-import { sameDevelopmentDocument, editableDevelopmentDocument, developmentSizeQuantityInputs, developmentOrderInput, developmentQuantityError, developmentQuantityTotal, initialDevelopmentDocument, attachDevelopmentCraftFile, changeDevelopmentCreationGarment, hasCustomizedDevelopmentSizes, initializeGuidedDevelopmentSizes, initialGuidedDevelopmentDocument, type DevelopmentCreationChoices, type DevelopmentOrderDraft } from "./digital-development-editing.js";
+import { sameDevelopmentDocument, editableDevelopmentDocument, developmentSizeQuantityInputs, developmentOrderInput, developmentQuantityError, developmentQuantityTotal, initialDevelopmentDocument, attachDevelopmentCraftFile, changeDevelopmentCreationGarment, hasCustomizedDevelopmentSizes, developmentCreationCraftPatch, initializeGuidedDevelopmentSizes, initialGuidedDevelopmentDocument, type DevelopmentCreationChoices, type DevelopmentOrderDraft } from "./digital-development-editing.js";
 import { preparePatternMaterial } from "./pattern-material-upload.js";
 import { uploadDevelopmentMaterial } from "./digital-development-upload.js";
 import { verifySession } from "./auth.js";
 import { DocumentGuardContext } from "./use-digital-detail-navigation-guard.js";
 
+import type {CraftStepChoice} from '@dx-rework/contracts/digital-craft';
 import {customerPoDateLabel} from "./digital-workspace-copy.js";
 
 type CreatePicture = {id: string; file: File; preview: string; kind: DevelopmentDocument["files"][number]["kind"]; attachmentId?: string; error?: string | undefined};
@@ -152,7 +152,14 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
   const validationDocument:DevelopmentDocument=document.customerOrderDraft&&validationMode==="publish"&&!preorder
     ?{...document,customerOrderDraft:{withOrder,stage:"formal",order:form}}
     :document;
-  const workbenchCraftControl=guided&&document.workbenchSheet?"development-workbench-processingSelected":undefined;
+  const creationCraft=guided&&!preorder&&!published;
+  const [pendingCraft,setPendingCraft]=useState<PendingCreationCraft|undefined>(creation?.snapshot?.pendingCraft);
+  const selectedCraft=craftFieldSteps(document.craft,document.craftSteps);
+  const needsCraft=selectedCraft.length||pendingCraft?true:document.workbenchSheet?.processingSelected?false:null;
+  const craftMessage=creationCraft&&needsCraft===true
+    ?pendingCraft==='special-required'?'请选择具体特殊工艺':!selectedCraft.length?'请选择至少一道加工工艺':undefined:undefined;
+  const craftIssue=craftMessage?{id:pendingCraft==='special-required'?'development-craft-special':'development-workbench-processingSelected',label:'加工工艺',message:craftMessage}:null;
+  const workbenchCraftControl=guided?"development-workbench-processingSelected":undefined;
   const resolveIssueField=(issue:DocumentIssue):DocumentIssue=>
     workbenchCraftControl&&(issue.id==="development-craft"||issue.id==="development-craftSteps")
       ?{...issue,id:workbenchCraftControl}:issue.id==='development-craftRequirements'?{...issue,id:'development-craft-requirements',label:'工艺要求'}:issue;
@@ -217,7 +224,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
     }catch(reason){setError(reason instanceof Error?reason.message:'尚未取得原提交结果，输入和原操作标识仍保留。');}
     finally{writing.current=false;setBusy(false);}
   };
-  const draftSnapshot = (items: CreatePicture[], value=document, order=form, quantity=quantityInput) => JSON.stringify({intent, preorder, form:order, developmentType, document:value, quantityInput:quantity, sizeQuantityInputs, pictures: items.map(item => [item.id, item.attachmentId ?? null])});
+  const draftSnapshot = (items: CreatePicture[], value=document, order=form, quantity=quantityInput) => JSON.stringify({intent, preorder, form:order, developmentType, document:value, ...(pendingCraft?{pendingCraft}:{}), quantityInput:quantity, sizeQuantityInputs, pictures: items.map(item => [item.id, item.attachmentId ?? null])});
   const currentSnapshot = draftSnapshot(pictures);
   const initial = useRef(creation?.snapshot?.baseline??currentSnapshot), dirty = useRef(false), completed = useRef(false);
   const unavailableDraftAttachments=(existingDraft?.unavailableDraftAttachments??[]).filter(id=>document.files.some(file=>file.attachmentId===id));
@@ -235,7 +242,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
       return;
     }
     const bridge=creationRef.current;if(!bridge||intent==='confirm_order')return;
-    const snapshot:CreationDraftSnapshot={intent,form,document,quantityInput,sizeQuantityInputs,developmentType,preorder,...(guided?{wizardStep,numbered:numberedCreation}:{}),fixedCraft,measurementIds:[...measurementIds.current],poSizeIds:[...poSizeIds.current],sharedPoColumns,dateOverrides:[...customerDateOverrides.current],fileKind,patternChoice,baseline:initial.current,localFiles:[...lostLocalFiles,...picturesRef.current.filter(file=>!file.attachmentId&&document.files.some(row=>row.attachmentId===file.id)).map(file=>({id:file.id,name:file.file.name,type:file.file.type,size:file.file.size,kind:file.kind}))]};
+    const snapshot:CreationDraftSnapshot={intent,form,document,quantityInput,sizeQuantityInputs,developmentType,preorder,...(guided?{wizardStep,numbered:numberedCreation}:{}),fixedCraft,...(pendingCraft?{pendingCraft}:{}),measurementIds:[...measurementIds.current],poSizeIds:[...poSizeIds.current],sharedPoColumns,dateOverrides:[...customerDateOverrides.current],fileKind,patternChoice,baseline:initial.current,localFiles:[...lostLocalFiles,...picturesRef.current.filter(file=>!file.attachmentId&&document.files.some(row=>row.attachmentId===file.id)).map(file=>({id:file.id,name:file.file.name,type:file.file.type,size:file.file.size,kind:file.kind}))]};
     bridge.onSnapshot(bridge.viewId,snapshot);
   },[creation?.viewId,currentSnapshot,patternChoice,fileKind,fixedCraft,guided,wizardStep,sharedPoColumns,numberedCreation,published]);
   const timeApplication=useOrderTimeApplication(()=>{completed.current=true;dirty.current=false;});
@@ -346,6 +353,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
     writing.current = true; setBusy(true); setError("");setErrorField(null);
     let phase:SubmissionPhase='preparing';
     try {
+      if(!draftOnly&&craftIssue){showBusinessError(action,documentIssuesForDialog([craftIssue]));return false;}
       if(guided&&!draftOnly&&!document.templateConfirmed){
         const message="请在基本资料明确选择衣类";
         showBusinessError(action,[{type:"missing",message,field:{id:"development-create-garment",label:"衣类"}}]);
@@ -634,6 +642,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
       const missing=[...creationOrderIssues(form),...developmentPreparationQuantityIssues(document,true).map(({materialId,field,message})=>({id:`development-${materialId}-${field}`,label:'面辅料',message}))];
       if(missing.length){showBusinessError("下一步",documentIssuesForDialog(missing));return false;}
     }
+    if(step===2&&craftIssue){showBusinessError("下一步",documentIssuesForDialog([craftIssue]));return false;}
     if(document.workbenchSheet){
       const invalid=developmentIssues(validationDocument,quantityInput,measurementIds.current,false,null,sizeQuantityInputs,false,true)
         .map(resolveIssueField).filter(issue=>wizardFieldStep(issue.id)===step);
@@ -689,7 +698,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
   const totalQuantity = rowTotals.some(total => total === null) ? null : rowTotals.reduce<number>((sum, total) => sum + (total ?? 0), 0);
   const returnToList = async () => {
     if(pendingSubmission.current){if(!writing.current&&await confirmInApp('原提交结果尚未确定；离开会丢失本页原命令核对入口，仍要离开？'))onCancel();return;}
-    if ((!dirty.current || await confirmInApp("有未保存开发资料或订购信息，确定离开？")) && !writing.current) onCancel(!dirty.current&&loadedVersion.current!==null);
+    if ((!dirty.current || await confirmInApp("有未保存开发资料或订购信息，确定离开？")) && !writing.current) onCancel(!dirty.current&&loadedVersion.current!==null&&!pendingCraft);
   };
   const changeCraft=(craft:DevelopmentDocument["craft"],craftSteps?:DevelopmentDocument["craftSteps"],orderConfirmed=false)=>{
     const keys=new Set(developmentCraftRequirementOptions({craft,craftSteps,washing:document.washing}).map(step=>step.key));
@@ -702,14 +711,49 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
     setForm(current=>({...current,designStyleNo}));
   };
   const developmentDate=<label>开发下单日期（固定）<input className="development-create-readonly-input" id="development-orderDate" aria-label="开发下单日期" readOnly value={document.orderDate??(published?"历史未登记":"保存后由服务器确定")}/></label>;
-  const craftControl=<>{fixedCraft?<IndependentCraftField label="工艺" entryControls={guided} explicitOrder={guided} orderConfirmed={document.craftOrderConfirmed===true} firstControlId={workbenchCraftControl} value={document.craft} steps={document.craftSteps} readonly={published} disabled={busy} onChange={changeCraft}/>:guided?<Selector id={workbenchCraftControl} label="工艺" size="sm" isDisabled={busy||published}
+  const applyCreationCraft=async(steps:CraftStepChoice[],confirmed:boolean,pending:PendingCreationCraft|undefined)=>{
+    const patch=developmentCreationCraftPatch(document,steps,confirmed,!pending||steps.length>0);
+    const removed=document.craftRequirements?.some(row=>!patch.craftRequirements?.includes(row)
+      &&(row.part.trim()||row.specification.trim()||row.instructions.trim()||row.attachmentIds.length));
+    if(removed&&!await confirmInApp("取消所选工艺会解除该工艺的要求和挂图，原附件、其它工艺及洗水资料保留。继续？",{presentation:"astryx",title:"取消工艺",confirmLabel:"确认取消工艺"}))return false;
+    if(writing.current)return false;
+    edit(patch);
+    setPendingCraft(pending);
+    return true;
+  };
+  const craftControl=creationCraft?<DevelopmentCreationCraftField
+    firstControlId={workbenchCraftControl} required={Boolean(document.workbenchSheet)} libraryEnabled={fixedCraft}
+    value={document.craft} steps={document.craftSteps} orderConfirmed={document.craftOrderConfirmed===true} disabled={busy}
+    needing={needsCraft} specialPending={pendingCraft==='special-required'} message={craftMessage}
+    onNeeds={need=>{
+      if(writing.current)return;
+      if(need===needsCraft){
+        if(need&&selectedCraft.length>0&&document.workbenchSheet&&!document.workbenchSheet.processingSelected)
+          edit({workbenchSheet:{...document.workbenchSheet,processingSelected:true}});
+        return;
+      }
+      void applyCreationCraft([],false,need?'required':undefined);
+    }}
+    onSpecial={special=>{
+      if(writing.current)return;
+      if(special){
+        if(!selectedCraft.some(step=>step.craftKind==='special'))setPendingCraft('special-required');
+      }else{
+        const next=selectedCraft.filter(step=>step.craftKind!=='special').map((step,index)=>({...step,sequence:index+1}));
+        if(next.length===selectedCraft.length){setPendingCraft(next.length?undefined:'required');return;}
+        void applyCreationCraft(next,next.length===1,next.length?undefined:'required');
+      }
+    }}
+    onChange={(steps,confirmed)=>{
+      const pending=steps.some(step=>step.craftKind==='special')?undefined:pendingCraft==='special-required'?'special-required':steps.length?undefined:'required';
+      return applyCreationCraft(steps,confirmed,pending);
+    }}/>
+   :<>{fixedCraft?<IndependentCraftField label="工艺" entryControls={guided} explicitOrder={guided} orderConfirmed={document.craftOrderConfirmed===true} firstControlId={workbenchCraftControl} value={document.craft} steps={document.craftSteps} readonly={published} disabled={busy} onChange={changeCraft}/>:guided?<Selector id={workbenchCraftControl} label="工艺" size="sm" isDisabled={busy||published}
       value={document.workbenchSheet&&!document.workbenchSheet.processingSelected?"":document.craft}
       placeholder="选择加工类型" options={["无","印花","绣花","印绣花"]} onChange={value=>changeCraft(value as DevelopmentDocument["craft"])}/>
       :<label>工艺<select id={workbenchCraftControl} aria-label="工艺" disabled={published} value={document.workbenchSheet&&!document.workbenchSheet.processingSelected?"":document.craft} onChange={event=>changeCraft(event.target.value as DevelopmentDocument["craft"])}>{document.workbenchSheet&&<option value="" disabled>选择加工类型</option>}{["无","印花","绣花","印绣花"].map(value=><option key={value}>{value}</option>)}</select></label>}
     {fixedCraft&&document.workbenchSheet&&document.craft==="无"&&!published&&
-      (guided?<CheckboxInput label="无加工工艺" value={document.workbenchSheet.processingSelected} isDisabled={busy||published}
-       onChange={checked=>edit({workbenchSheet:{...document.workbenchSheet!,processingSelected:checked===true}})}/>
-       :<label><input type="checkbox" checked={document.workbenchSheet.processingSelected} onChange={event=>edit({workbenchSheet:{...document.workbenchSheet!,processingSelected:event.target.checked}})}/>无加工工艺</label>)}
+      <label><input type="checkbox" checked={document.workbenchSheet.processingSelected} onChange={event=>edit({workbenchSheet:{...document.workbenchSheet!,processingSelected:event.target.checked}})}/>无加工工艺</label>}
   </>;
   const changeGroup=(group:DigitalOrderInput['productGroup'])=>{
     if(document.workbenchSheet)edit({workbenchSheet:{...document.workbenchSheet,gender:group==='男装'||group==='男童'?'男装':'女装'}});
@@ -908,7 +952,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
     {guided&&(document.workbenchSheet||numberedCreation)&&(preorder||wizardStep===1)&&
         <WorkbenchDevelopmentSheetFields creation part={preorder?'light':'primary'} sheet={document.workbenchSheet??emptyWorkbenchDevelopmentSheet()} readonly={busy||published} issue={id=>issues.find(value=>value.id===id)?.message}
           onChange={workbenchSheet=>edit({workbenchSheet})}/>}
-      <div hidden={guided&&wizardStep===3}><DevelopmentDocumentFields requireNewFabricWidth={firstPublishNumbering&&!preorderAlreadyPublished} materialSupplierCatalog={guided&&workbenchNumberedCreation} craftControls={guided?craftControl:undefined} locatingField={locatingField} creationView={guided?(preorder?"preorder":wizardStep===1?"sheet":"requirements"):undefined} fixedCraft={fixedCraft} materialFactsReadonly={Boolean(creation||existingDraft?.draftDocumentDate||existingDraft?.materialForecastOnly)} sectionStart={withOrder?3:2} basicDetailsExternal uploadHelp="选择后可预览，保存草稿或发布时上传；失败资料仍保留。" document={document} edit={edit} readonly={published} busy={busy} writing={writing} sizeQuantityInputs={sizeQuantityInputs} setSizeQuantityInputs={setSizeQuantityInputs} quantityInput={quantityInput} setQuantityInput={setQuantityInput} measurementIds={measurementIds} successfulUploads={successfulUploads} fileIdentity={id=>{const picture=picturesRef.current.find(picture=>picture.id===id||picture.attachmentId===id);const missing=lostLocalFiles.find(file=>file.id===id);return picture?{filename:picture.file.name,mimeType:picture.file.type,sizeBytes:picture.file.size}:missing?{filename:missing.name,mimeType:missing.type,sizeBytes:missing.size}:undefined;}} metadataPath={id=>createdSource&&!lostLocalFiles.some(file=>file.id===id)&&!picturesRef.current.some(picture=>picture.id===id&&!picture.attachmentId)?`sources/${createdSource}/development/attachments/${id}/metadata`:undefined} imageUrl={id=>lostLocalFiles.some(file=>file.id===id)?'':picturesRef.current.find(picture=>picture.id===id||picture.attachmentId===id)?.preview??createWebUrls(import.meta.env.BASE_URL).apiUrl(`digital-production/sources/${createdSource}/development/attachments/${id}`)} upload={selectPictures} fileKind={fileKind} setFileKind={setFileKind} issue={id=>issues.find(value=>value.id===id)?.message} patternSection={!published&&existingDraft?.revisionSource?.outputKind!=='工艺布片'?<div id="development-pattern-preparation"><DevelopmentPatternLink busy={busy} preparing selectedCategoryId={document.patternCategoryId??""} onCategoryChange={categoryId=>edit({patternCategoryId:categoryId||null})} onSelection={setPatternChoice}/>
+      <div hidden={guided&&wizardStep===3}><DevelopmentDocumentFields requireNewFabricWidth={firstPublishNumbering&&!preorderAlreadyPublished} materialSupplierCatalog={guided&&workbenchNumberedCreation} craftControls={guided?craftControl:undefined} separateCraftBoards={creationCraft} locatingField={locatingField} creationView={guided?(preorder?"preorder":wizardStep===1?"sheet":"requirements"):undefined} fixedCraft={fixedCraft} materialFactsReadonly={Boolean(creation||existingDraft?.draftDocumentDate||existingDraft?.materialForecastOnly)} sectionStart={withOrder?3:2} basicDetailsExternal uploadHelp="选择后可预览，保存草稿或发布时上传；失败资料仍保留。" document={document} edit={edit} readonly={published} busy={busy} writing={writing} sizeQuantityInputs={sizeQuantityInputs} setSizeQuantityInputs={setSizeQuantityInputs} quantityInput={quantityInput} setQuantityInput={setQuantityInput} measurementIds={measurementIds} successfulUploads={successfulUploads} fileIdentity={id=>{const picture=picturesRef.current.find(picture=>picture.id===id||picture.attachmentId===id);const missing=lostLocalFiles.find(file=>file.id===id);return picture?{filename:picture.file.name,mimeType:picture.file.type,sizeBytes:picture.file.size}:missing?{filename:missing.name,mimeType:missing.type,sizeBytes:missing.size}:undefined;}} metadataPath={id=>createdSource&&!lostLocalFiles.some(file=>file.id===id)&&!picturesRef.current.some(picture=>picture.id===id&&!picture.attachmentId)?`sources/${createdSource}/development/attachments/${id}/metadata`:undefined} imageUrl={id=>lostLocalFiles.some(file=>file.id===id)?'':picturesRef.current.find(picture=>picture.id===id||picture.attachmentId===id)?.preview??createWebUrls(import.meta.env.BASE_URL).apiUrl(`digital-production/sources/${createdSource}/development/attachments/${id}`)} upload={selectPictures} fileKind={fileKind} setFileKind={setFileKind} issue={id=>issues.find(value=>value.id===id)?.message} patternSection={!published&&existingDraft?.revisionSource?.outputKind!=='工艺布片'?<div id="development-pattern-preparation"><DevelopmentPatternLink busy={busy} preparing selectedCategoryId={document.patternCategoryId??""} onCategoryChange={categoryId=>edit({patternCategoryId:categoryId||null})} onSelection={setPatternChoice}/>
        {guided&&!preorder&&wizardStep===2&&document.workbenchSheet&&<WorkbenchDevelopmentSheetFields creation part="sewing"
          sheet={document.workbenchSheet} readonly={busy||published} issue={id=>issues.find(value=>value.id===id)?.message} onChange={editSewing}/>}
       </div>:null}/></div>

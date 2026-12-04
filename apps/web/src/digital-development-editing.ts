@@ -1,4 +1,5 @@
-import { DEVELOPMENT_MEASUREMENTS, type DevelopmentAlternateSizeDraft, type DevelopmentDocument, type DevelopmentMaterial } from "@dx-rework/contracts/digital-development";
+import {craftLegacyLabel,type CraftStepChoice} from '@dx-rework/contracts/digital-craft';
+import { DEVELOPMENT_MEASUREMENTS, developmentCraftRequirementOptions, type DevelopmentAlternateSizeDraft, type DevelopmentDocument, type DevelopmentMaterial } from "@dx-rework/contracts/digital-development";
 import type { DigitalOrderInput, InitialCustomerOrderDraft } from "@dx-rework/contracts/digital-production";
 import { createClientRequestId } from "./client-request-id.js";
 
@@ -75,6 +76,18 @@ export function changeDevelopmentCreationGarment(document:DevelopmentDocument,te
     return {document:{...rest,...alternate,...emptyDevelopmentSizeTable(),template},rawQuantities:[]};
   const {rawQuantities:restored,...table}=prior;
   return {document:{...rest,...alternate,...table,sizeTableInitialized:true as const},rawQuantities:restored};
+}
+/** Remove only current document associations, never the stored attachment itself. */
+export function developmentCreationCraftPatch(document:DevelopmentDocument,steps:CraftStepChoice[],confirmed:boolean,processingSelected:boolean):Partial<DevelopmentDocument>{
+ const craft=craftLegacyLabel(steps);
+ const keys=new Set(developmentCraftRequirementOptions({craft,craftSteps:steps,washing:document.washing}).map(step=>step.key));
+ const requirements=document.craftRequirements?.filter(row=>keys.has(row.stepKey));
+ const detached=new Set(document.craftRequirements?.filter(row=>!keys.has(row.stepKey)).flatMap(row=>row.attachmentIds));
+ const retained=new Set([...requirements?.flatMap(row=>row.attachmentIds)??[],...document.materials.flatMap(row=>row.sampleAttachmentId?[row.sampleAttachmentId]:[])]);
+ return {craft,craftSteps:steps,craftOrderConfirmed:confirmed?true:undefined,
+  ...(requirements?{craftRequirements:requirements}:{}),
+  ...(detached.size?{files:document.files.filter(file=>file.kind!=='工艺开发板'||!detached.has(file.attachmentId)||retained.has(file.attachmentId))}:{}),
+  ...(document.workbenchSheet?{workbenchSheet:{...document.workbenchSheet,processingSelected}}:{})};
 }
 export function attachDevelopmentCraftFile(document:DevelopmentDocument,stepKey:string,attachmentId:string){
   const existing=document.craftRequirements??[];

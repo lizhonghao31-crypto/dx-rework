@@ -13,8 +13,8 @@ import {DocumentSection} from './document-editor.js';
 export const DEVELOPMENT_CRAFT_FILE_TYPES='image/jpeg,image/png,image/webp,application/pdf';
 
 export function DevelopmentCraftRequirements({
-  document, edit, controls, readonly, disabled, draftsOnly, upload, viewFile, fileIdentity, metadataPath,downloadFile,
-}:{document:DevelopmentDocument;edit:(patch:Partial<DevelopmentDocument>)=>void;controls?:ReactNode;
+  document, edit, controls, separateCraftBoards=false, readonly, disabled, draftsOnly, upload, viewFile, fileIdentity, metadataPath,downloadFile,
+}:{document:DevelopmentDocument;edit:(patch:Partial<DevelopmentDocument>)=>void;controls?:ReactNode;separateCraftBoards?:boolean;
   readonly:boolean;disabled:boolean;draftsOnly:boolean;
   upload:(files:File[],kind:'工艺开发板',stepKey:string)=>Promise<void>;viewFile:(id:string)=>string;
   fileIdentity?:((id:string)=>AttachmentIdentityData|undefined)|undefined;
@@ -33,7 +33,10 @@ export function DevelopmentCraftRequirements({
         const requirements=document.craftRequirements??[];
         edit({craftRequirements:saved?requirements.map(item=>item===saved?next:item):[...requirements,next]});
       };
-      const availableBoards=boards.filter(file=>!row.attachmentIds.includes(file.attachmentId));
+      // Only new associations are constrained; frozen associations and washing edits are retained.
+      const otherBoards=separateCraftBoards&&key!=='外洗'
+        ?new Set(document.craftRequirements?.filter(item=>item.stepKey!==key).flatMap(item=>item.attachmentIds)):null;
+      const availableBoards=boards.filter(file=>!row.attachmentIds.includes(file.attachmentId)&&!otherBoards?.has(file.attachmentId));
       return <fieldset key={key} className="development-craft-requirement">
         <legend>{label}</legend>
         {draftsOnly&&key!=='外洗'&&<p>对应师傅：待分派</p>}

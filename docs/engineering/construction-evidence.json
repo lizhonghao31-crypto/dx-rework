@@ -1,82 +1,91 @@
 {
   "version": 1,
-  "base": "d7ed9cd7e7b9ec59ec811b6d3ec6cfcc5ccafaa2",
-  "sourceFingerprint": "fcbf0474eb34c0a85a406c6a319badf2df377435f8d9690908c5279920e14b1d",
+  "base": "d8023564dc5cab95602c815c66f3ca604a7999b3",
+  "sourceFingerprint": "704c4a1faae4c027b6ed15160029d873e6757aa7c303c74d9a44c184408efb68",
   "risk": "full",
   "rules": [
     {
-      "rule": "原建单第二步首次初始化时，尺寸行、对应临时行标识在同一次已提交的 React 状态可读后才写本页草稿；真正的失败仍沿原提示与重试。",
-      "source": "Eric 授权 Sentinel_f34170c6d29c8191bdf883d479c6fb02，https://chatgpt.com/c/6b0a66e2-a2f0-83e8-83cb-6a2aaef8a605?messageId=4a6ec27d-d7dc-5ab6-85f7-9127d56eccad",
+      "rule": "只在原建单向导替换开发工艺选择区，以明确未选择、无加工和需实际工艺的状态驱动一张响应式卡；新增或取消仅更新具体工艺、顺序和关联资料。",
+      "source": "Eric 批准《开发单工艺区交互与排版施工方案》，https://chatgpt.com/library?file_id=libfile_fde3_f-cca34f9ca4bc8191a1664557a7dab383_c8d3bf5d609c8191bce6411a30e94d44&account_id=personal",
       "writes": [
+        "apps/web/src/development-craft-requirements.tsx",
+        "apps/web/src/development-creation-draft.ts",
+        "apps/web/src/development-document-fields.tsx",
         "apps/web/src/digital-development-create-form.tsx",
-        "apps/web/src/use-development-creation-draft.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
+        "apps/web/src/digital-development-editing.ts",
+        "apps/web/src/independent-craft-field.css",
+        "apps/web/src/independent-craft-field.tsx",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/fixed-timeline-native-browser-postgres.test.ts",
+        "tests/integration/special-craft-browser-postgres.test.ts"
       ],
       "reads": [
-        "apps/web/src/development-creation-draft.ts#function validate",
-        "apps/web/src/digital-designer-workspace.tsx#重试保留本页资料",
-        "apps/web/src/digital-development-editing.ts#initializeGuidedDevelopmentSizes"
+        "packages/contracts/src/digital-development.ts#developmentCraftRequirementOptions",
+        "apps/api/src/production-platform/development-service.ts#validateSpecialCraftChoices",
+        "apps/api/src/production-platform/development-native-route.ts#developmentNativeRoute",
+        "apps/web/src/use-development-creation-draft.ts#readCreationSource"
       ],
       "oldTests": [
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/unit/development-creation-draft.test.ts",
-        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts"
+        "tests/integration/fixed-timeline-native-browser-postgres.test.ts",
+        "tests/integration/special-craft-browser-postgres.test.ts",
+        "tests/unit/development-creation-draft.test.ts"
       ],
-      "initialization": "旧发布版在真实 Chromium 与隔离 PostgreSQL 的原入口两次复现首次进第二步后的行身份误报（带品牌与不换品牌）。同一表单原只允许初始化一次，已经保存的空表不重新填默认行。故障注入仅在浏览器测试，原快照校验不降级。",
-      "dateAndPermission": "没有改变 API、SQL、发布、发号资料校验或后端权限。不改变原草稿的账号/环境、陈旧版本、原回执和附件保护。草稿真实暂存失败继续显示原重试入口和保护。",
-      "expectation": "上装及下装首进第二步无误报，尺寸行与 PO 尺码增删保留各自原身份；PA 到 PD、保存与重开同一来源；原预下单和转正式仍能办理，正常发布/确认后核尺寸、款图、PO 数量/交期、只发一次号。缓存故障保留页面，恢复时不留误报；损坏及旧版本仍不覆盖。",
+      "initialization": "隔离 Chromium 真实界面读取发布基线工艺能力，沿现有原生保存和发布，新的特殊工艺只用同库合法版本。尺寸、资料与待选操作保持原本页草稿的版本及身份边界。",
+      "dateAndPermission": "没有改 API、SQL、权限、审批、报价派工、洗水、预缩或发号；预下单未增加工艺区，历史只读使用原视图，选择的待补状态只在本页草稿，不造空工艺。",
+      "expectation": "1440、1024 和 390 实测工艺卡满宽、桌面列对齐、窄屏换行与键盘操作。取消一道仅去掉相应当前本版引用，实际原附件和其他工艺原样。保存重开后实际发布只含最终工艺、各自图片和顺序。",
       "checks": [
-        "native-browser-postgres",
-        "draft-identity-unit"
+        "original-native",
+        "creation-guards-unit"
       ]
     }
   ],
   "checks": [
     {
-      "id": "native-browser-postgres",
+      "id": "original-native",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 8,
+      "passed": 10,
       "failed": 0,
-      "skipped": 41,
-      "testedHead": "d7ed9cd7e7b9ec59ec811b6d3ec6cfcc5ccafaa2",
-      "sourceFingerprint": "fcbf0474eb34c0a85a406c6a319badf2df377435f8d9690908c5279920e14b1d",
-      "cwd": "/tmp/dx-draft-cache.haTCWc7A/repo",
-      "command": "bash run-native.sh frozen-native --combined (repository runSelectedCases, release-pinned affected cases plus explicit bug and guard regressions)",
-      "context": "Node 22.22.2，headless Chromium，真实原角色与业务入口；隔离低权 PostgreSQL 16.14，以原基线受影响入口映射加本次定向用例，两个数据库均确认无遗留测试 schema。",
-      "startedAt": "2026-12-04T03:17:04.791Z",
-      "endedAt": "2026-12-04T03:22:13.281Z",
-      "log": "/tmp/dx-draft-cache.haTCWc7A/frozen-native.json",
-      "logSha256": "7fe4de7cfa592e531cf743abb270b1d1b84294326054d06ae8d556e12e83997c",
+      "skipped": 50,
+      "testedHead": "d8023564dc5cab95602c815c66f3ca604a7999b3",
+      "sourceFingerprint": "704c4a1faae4c027b6ed15160029d873e6757aa7c303c74d9a44c184408efb68",
+      "cwd": "/tmp/dx-craft-zone.jZuD6GHN/repo",
+      "command": "bash run-native.sh final-candidate --combined (repository runSelectedCases, release-pinned entries and scoped original user cases)",
+      "context": "真实 Chromium 和隔离低权 PostgreSQL 16.14。设计师从原建单发布、确认及已有预下单原链往下游。输入实际文件，用测试对象传输代替 fixture 对象存储 HTTP，签名、上传校验、元数据与保存仍走原服务和数据库。",
+      "startedAt": "2026-12-04T04:26:36.038Z",
+      "endedAt": "2026-12-04T04:31:05.153Z",
+      "log": "/tmp/dx-craft-zone.jZuD6GHN/final-candidate.json",
+      "logSha256": "cc3766329203e8d9ee612ca8ee59db5afd8d4d0c7c1e9dd8814baa4b7832db2f",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "7fe4de7cfa592e531cf743abb270b1d1b84294326054d06ae8d556e12e83997c"
+          "sha256": "cc3766329203e8d9ee612ca8ee59db5afd8d4d0c7c1e9dd8814baa4b7832db2f"
         }
       ]
     },
     {
-      "id": "draft-identity-unit",
+      "id": "creation-guards-unit",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 9,
+      "passed": 19,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "d7ed9cd7e7b9ec59ec811b6d3ec6cfcc5ccafaa2",
-      "sourceFingerprint": "fcbf0474eb34c0a85a406c6a319badf2df377435f8d9690908c5279920e14b1d",
-      "cwd": "/tmp/dx-draft-cache.haTCWc7A/repo",
-      "command": "node node_modules/vitest/vitest.mjs run --maxWorkers 1 --reporter=default --reporter=json tests/unit/development-creation-draft.test.ts",
-      "context": "本地真实草稿存储契约回归，坏记录、身份环境、旧回执与保留保护。",
-      "startedAt": "2026-12-04T03:19:02.596Z",
-      "endedAt": "2026-12-04T03:19:04.235Z",
-      "log": "/tmp/dx-draft-cache.haTCWc7A/unit-frozen.json",
-      "logSha256": "00ac575808ee6efecaede350d6ce6cb3625134eaaedf0d77e92370930169ba16",
+      "testedHead": "d8023564dc5cab95602c815c66f3ca604a7999b3",
+      "sourceFingerprint": "704c4a1faae4c027b6ed15160029d873e6757aa7c303c74d9a44c184408efb68",
+      "cwd": "/tmp/dx-craft-zone.jZuD6GHN/repo",
+      "command": "node node_modules/vitest/vitest.mjs run --maxWorkers 1 tests/unit/development-creation-draft.test.ts tests/unit/development-create-size-optional.test.ts",
+      "context": "Node 22.22.2；原草稿结构身份、回执、损坏留存及尺寸表提交规则回归。",
+      "startedAt": "2026-12-04T04:26:15.326Z",
+      "endedAt": "2026-12-04T04:26:16.512Z",
+      "log": "/tmp/dx-craft-zone.jZuD6GHN/unit.json",
+      "logSha256": "ffd6faefb81fb790d392570bf1a2a2364a6763978af80fa4b5959b405af02804",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "00ac575808ee6efecaede350d6ce6cb3625134eaaedf0d77e92370930169ba16"
+          "sha256": "ffd6faefb81fb790d392570bf1a2a2364a6763978af80fa4b5959b405af02804"
         }
       ]
     }
