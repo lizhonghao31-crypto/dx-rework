@@ -272,7 +272,10 @@ describe("task metadata is authorized independently from necessary order documen
       else if (sql.startsWith("SELECT l.line_id") || sql.startsWith("SELECT line_id,po_number,color") || sql.startsWith("SELECT 1 FROM digital_production_child_links l JOIN cutting_orders")) rows = [];
       else if (sql.startsWith("SELECT published_version FROM digital_instruction_documents")) rows = [{ published_version: 2 }];
       else if (sql.startsWith("SELECT * FROM digital_instruction_versions")) rows = args[0] === f.orderId && args[1] === 2 ? [version] : [];
-      else if (sql.startsWith("SELECT version,primary_merchandiser_id FROM digital_production_orders")) rows = [f.order];
+      else if (sql.replace(/\s+/g, " ").trim() === "SELECT o.version,o.source_id,o.primary_merchandiser_id,o.created_by,s.created_by AS source_designer_id FROM digital_production_orders o LEFT JOIN digital_production_sources s ON s.source_id=o.source_id WHERE o.production_order_id=$1") {
+        expect(args).toEqual([f.orderId]);
+        rows = [{ ...f.order, source_designer_id: f.source.created_by }];
+      }
       else if (sql.startsWith("SELECT to_regclass('digital_production_resource_lifecycle')") || sql.startsWith("SELECT to_regclass('digital_order_closures')") || sql.startsWith("SELECT to_regclass($1)")) rows = [{ relation: null }];
       else if (sql.startsWith("SELECT * FROM digital_development_documents")) rows = [];
       else if (sql.startsWith("WITH decisions AS (") && sql.includes("action='instruction_source_decisions'")) { expect(args).toEqual([f.orderId,2]); rows = []; }

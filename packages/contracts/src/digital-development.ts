@@ -356,6 +356,8 @@ export type DevelopmentSheet = DevelopmentPrintDetails & {
   orderRush?:true;
   workbenchBasics?:DevelopmentWorkbenchBasics;
   workbenchBasicsEditable?:true;
+  workbenchBasicsLocked?:true;
+  canRequestCustomerDate?:true;
   designerCorrectionEditable?:true;
   numberedSales?:{year:number;series:string|null};
   preorderPublication?:{at:string;documentVersion:number;converted?:true};

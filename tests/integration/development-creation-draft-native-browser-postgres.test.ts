@@ -25,6 +25,8 @@ import {DigitalProductionIdentityService} from '../../apps/api/src/production-pl
 import {DigitalDevelopmentService} from '../../apps/api/src/production-platform/development-service.js';
 import {ProductionReadinessService} from '../../apps/api/src/production-platform/production-readiness-service.js';
 import {DevelopmentRoundService} from '../../apps/api/src/production-platform/development-round-service.js';
+import {PoCustomerDateService} from '../../apps/api/src/production-platform/po-customer-date-service.js';
+import {captureTechnicalEnrollment} from '../../apps/api/src/production-platform/development-cycle-evidence.js';
 import {SpecialCraftLibraryService} from '../../apps/api/src/production-platform/special-craft-library.js';
 import {PatternRoomPriceService} from '../../apps/api/src/pattern-room/price-service.js';
 import {initialDevelopmentDocument} from '../../apps/web/src/digital-development-editing.js';
@@ -1449,6 +1451,98 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect((await forms.publishedVersion(designer,sourceId,1,original.version)).document).toEqual(original.document);
    }catch(error){await writeFile(join(h.evidence,'original-resume-confirmation-failure.txt'),await tab.page.locator('body').innerText());throw error;}
    finally{await tab.close();}
+  }finally{await h.writeEvidence();await h.dispose();}
+ });
+ it('locks basic writes only after customer approval and lets the original designer request just one PO date',async()=>{
+  const evidence=await mkdtemp(join(tmpdir(),'dx-final-customer-browser-'));
+  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,workbenchNumberedCreation:true,orderTimeFlow:true});
+  try{
+   const designer=h.f.people['sample-designer']!,merch=h.f.people.merchandiser!,root=h.f.root;
+   const identity=new DigitalProductionIdentityService(h.db,true),forms=new DigitalDevelopmentService(h.db,true);
+   const style='TEST-CUSTOMER-LOCK-'+randomUUID(),{sourceId}=await identity.createSource(designer,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
+   const doc=initialDevelopmentDocument();Object.assign(doc,{templateConfirmed:true,sizeTableInitialized:true,quantity:2,sizes:['M'],sizeQuantities:[2],measurements:[],materials:[],
+    workbenchSheet:{version:1,styleName:'TEST 原品名',brand:'TEST 原品牌',gender:'男装',boardType:'头版',processingSelected:true,referenceNote:'原版型',sewingRows:[{rowId:randomUUID(),color:'黑',size:'M',quantity:2}]},
+    files:[{attachmentId:await h.f.image(designer),kind:'款图'}]});
+   const saved=await forms.save(designer,sourceId,{expectedVersion:0,document:doc},randomUUID());
+   const published=await forms.publish(designer,sourceId,saved.version,randomUUID());
+   // Attach the existing technical policy to the real source-creation event, without fabricating feedback or approval.
+   const db=await h.db.connect();try{
+    const event=(await db.query("SELECT id FROM audit_events WHERE entity_id=$1 AND action='digital_source_created'",[sourceId])).rows[0]!;
+    await captureTechnicalEnrollment(db,designer.actorId,sourceId,event.id);
+   }finally{db.release();}
+   const now=new Date().toISOString(),day=beijingCalendarDate(new Date(now)),delivery=beijingCalendarDate(new Date(Date.now()+180*86400000)),newDate=beijingCalendarDate(new Date(Date.now()+183*86400000));
+   const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:Number(day.slice(0,4)),salesSeries:'P03',
+    requiresColorMatching:false,designStyleNo:style,orderDate:day,primaryMerchandiserId:merch.actorId,lines:['黑','白'].map((color,i)=>({formalPoNo:`${style}-PO${i+1}`,color,
+     customerWarehouseArrivalDate:delivery,sizes:[{size:'M',quantity:1}]}))}),randomUUID(),sourceId);
+   const parent=`/ui/digital-production?workspace=designer&section=workspace&development=${sourceId}`;
+   const tab=await h.open(designer.actorId,1440,{},parent),rootTab=await h.open(root.actorId,1165),other=await h.open((await h.dedicated('sample_designer')).id,1165);
+   try{
+    const path=h.base+`/api/digital-production/sources/${sourceId}`,key=()=>({'idempotency-key':randomUUID()});
+    const base=h.base+`/api/digital-production/orders/${order.productionOrderId}/instruction`;
+    const datePermission=async()=>{
+     const read=await tab.page.request.get(base);expect(read.status(),await read.text()).toBe(200);return read.json();
+    };
+    const applicantPermission=()=>new PoCustomerDateService(h.db).read(designer,order.productionOrderId);
+    const save=async(revision:number,brand:string)=>tab.page.request.put(`${path}/development/workbench-basics`,{headers:key(),data:{roundNumber:1,documentVersion:published.version,expectedRevision:revision,brand,referenceNote:'TEST 原表单审定版型'}});
+    const feedback=async(expectedVersion:number,isFinal:boolean,decision:string)=>{
+     const actual=await tab.page.request.post(`${path}/execution/technical/comments`,{headers:key(),data:{roundNumber:1,scopeRef:'整款',expectedVersion,isFinal,decision,text:'TEST 原入口客户反馈',evidenceRefs:[],evidenceNote:'TEST 客户邮件',occurredAt:null}});
+     expect(actual.status(),await actual.text()).toBe(200);return actual.json();
+    };
+    expect(await feedback(0,false,'noted')).toMatchObject({version:1,reviewTaskId:null});
+    const before=await save(0,'TEST 普通评语后仍可修改');expect(before.status(),await before.text()).toBe(200);
+    expect((await datePermission()).canRequestDate).toBe(false);
+    await feedback(1,true,'changes_required');
+    const change=await save(1,'TEST 要求修改后仍可改品牌');expect(change.status(),await change.text()).toBe(200);
+    const notApproved=await datePermission(),po=notApproved.customerPoDates[0];
+    expect(notApproved.canRequestDate).toBe(false);
+    expect(await applicantPermission()).toMatchObject({canRequestDate:false,canApproveDate:false});
+    const early=await tab.page.request.post(base+'/date-requests',{headers:key(),data:{orderVersion:notApproved.currentOrderVersion,reason:'TEST 未经客户认可',changes:[{lineId:po.lineId,date:newDate,expectedVersion:po.version}]}});
+    expect(early.status(),await early.text()).toBe(403);
+    expect((await (await rootTab.page.request.get(base)).json()).canRequestDate).toBe(true);
+    expect(await feedback(2,true,'approved')).toMatchObject({version:3,reviewTaskId:expect.any(String)});
+    const stale=await save(2,'TEST 不得覆盖旧页面');expect(stale.status(),await stale.text()).toBe(409);
+    const direct=await rootTab.page.request.put(`${path}/development/designer-correction`,{headers:key(),data:{roundNumber:1,expectedDocumentVersion:published.version,styleName:'TEST Root 不得绕过',materialQuantities:[],reason:'TEST 旧入口'}});
+    expect(direct.status(),await direct.text()).toBe(409);
+    const revision={basedOnRound:1,document:{...published.document,measurements:[{name:'袖长',values:['58']}],
+     workbenchSheet:{...published.document!.workbenchSheet!,styleName:'TEST 不得藏改品名'}},origin:'客户新增要求',customerComment:'TEST 技术复版',internalProblem:'',explanation:'',categories:['尺寸'],affectedNodes:['纸样','裁板','车板'],outputKind:'整件样板'};
+    const hidden=await tab.page.request.put(`${path}/development/round-draft`,{headers:key(),data:{expectedDraftVersion:0,revision}});
+    expect(hidden.status(),await hidden.text()).toBe(409);
+    expect((await hidden.json()).error.message).toContain('订单基本资料不可修改');
+    const legitimate=await tab.page.request.put(`${path}/development/round-draft`,{headers:key(),data:{expectedDraftVersion:0,revision:{...revision,document:{...revision.document,workbenchSheet:published.document!.workbenchSheet}}}});
+    expect(legitimate.status(),await legitimate.text()).toBe(200);
+    const revisionDraft=(await h.db.query('SELECT payload FROM digital_development_round_drafts WHERE source_id=$1',[sourceId])).rows[0]?.payload;
+    expect(revisionDraft.document).toMatchObject({measurements:[{name:'袖长',values:['58']}],workbenchSheet:{styleName:'TEST 原品名',brand:'TEST 要求修改后仍可改品牌'}});
+    expect((await h.db.query("SELECT count(*)::int AS n FROM audit_events WHERE entity_id=$1 AND action='development_workbench_basics_saved'",[sourceId])).rows[0]?.n).toBe(2);
+    await tab.page.reload();
+    await tab.page.getByText('客户已最终确认，订单基本资料不可修改',{exact:true}).waitFor();
+    expect(await tab.page.getByRole('button',{name:'修改基本资料',exact:true}).count()).toBe(0);
+    await tab.page.screenshot({path:join(evidence,'basic-order-info-locked.png'),fullPage:true});
+    const sheet=await datePermission();expect(sheet).toMatchObject({canRequestDate:true,canApproveDate:false,canEdit:false});
+    expect(await applicantPermission()).toMatchObject({canRequestDate:true,canApproveDate:false});
+    const [poA,poB]=sheet.customerPoDates;
+    const data={orderVersion:sheet.currentOrderVersion,reason:'TEST 只申请 PO A',changes:[{lineId:poA.lineId,date:newDate,expectedVersion:poA.version}]};
+    expect([403,404]).toContain((await other.page.request.post(base+'/date-requests',{data,headers:key()})).status());
+    await tab.page.getByRole('link',{name:'申请变更客户交期',exact:true}).click();
+    await tab.page.getByRole('checkbox',{name:`选择 ${poA.poNumber} ${poA.color}`,exact:true}).check();
+    await tab.page.getByLabel(/^新.*日期$/).fill(newDate);
+    await tab.page.getByLabel('交期变更原因',{exact:true}).fill(data.reason);
+    const submitting=tab.page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/date-requests'));
+    await tab.page.getByRole('button',{name:'申请所选 PO 变更',exact:true}).click();
+    const request=await submitting;expect(request.status(),await request.text()).toBe(200);
+    const pending=await request.json();expect(pending.customerPoDates).toEqual([poA,poB]);
+    await tab.page.screenshot({path:join(evidence,'customer-po-date-pending.png'),fullPage:true});
+    const item=pending.dateRequests.find((row:{status:string})=>row.status==='待批准');expect(item).toBeDefined();
+    const decision=base+`/date-requests/${item.requestId}/decision`;
+    expect((await tab.page.request.post(decision,{data:{approved:true},headers:key()})).status()).toBe(403);
+    const manager=await h.open(h.f.people['production-management']!.actorId,1165);
+    try{const approved=await manager.page.request.post(decision,{data:{approved:true},headers:key()});expect(approved.status(),await approved.text()).toBe(200);}
+    finally{await manager.close();}
+    const downstream=await identity.read(merch,order.productionOrderId);
+    expect(downstream.lines.find(line=>line.lineId===poA.lineId)?.customerWarehouseArrivalDate).toBe(newDate);
+    expect(downstream.lines.find(line=>line.lineId===poB.lineId)?.customerWarehouseArrivalDate).toBe(delivery);
+    const dates=await (await tab.page.request.get(base)).json();
+    expect(dates.customerPoDates).toEqual([{...poA,date:newDate,registeredDate:newDate,version:poA.version+1,source:'approved_customer_change'},poB]);
+   }finally{await Promise.all([tab.close(),rootTab.close(),other.close()]);}
   }finally{await h.writeEvidence();await h.dispose();}
  });
  it('uses the signed original development routes for precise same-round correction and retained old versions',async()=>{

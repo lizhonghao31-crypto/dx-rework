@@ -3,6 +3,7 @@ import {developmentDocumentSnapshot} from './development-document-snapshot.js';
 import {validateSpecialCraftChoices} from './special-craft-library.js';
 import {sameDevelopmentMaterialBasis} from './development-commercial-fields.js';
 import {developmentDocumentRow} from './development-round-repository.js';
+import {retainLockedRevisionOrderBasics} from './development-final-customer-lock.js';
 import {assembleQuotation} from './quotation-assembly.js';
 import {captureTechnicalRound} from './development-cycle-evidence.js';
 import {technicalEnrollment,inheritTechnicalArtifact,publishedTechnicalArtifact} from './development-technical-repository.js';
@@ -66,7 +67,8 @@ export class DevelopmentRoundService {
   return this.command(actor,sourceId,'save',key,input,async db=>{
    const sheet=await this.forms().read(actor,sourceId,db);if((sheet.roundNumber??1)!==input.revision.basedOnRound)fail('已有新轮次，请重新读取当前资料');
    const before=(await db.query('SELECT version,payload FROM digital_development_round_drafts WHERE source_id=$1 FOR UPDATE',[sourceId])).rows[0];if((before?.version??0)!==input.expectedDraftVersion)fail('复版草稿已更新，请刷新');
-   const revision={...input.revision,document:developmentRevisionForSave(input.revision.document,sheet.document!)};
+   const normalized=developmentRevisionForSave(input.revision.document,sheet.document!);
+   const revision={...input.revision,document:await retainLockedRevisionOrderBasics(db,sourceId,sheet.roundNumber??1,sheet.version,sheet.document!,normalized)};
    if(sheet.materialForecastOnly||!isRootActor(actor)&&(usesDevelopmentMaterialPlanning(revision.document)||usesDevelopmentMaterialPlanning(sheet.document)))
     validateDevelopmentMaterialPlan(revision.document,sheet.document!);
    await validateAuxiliaryReferences(db,revision.document,before?.payload?.document??sheet.document!);
@@ -173,6 +175,7 @@ export class DevelopmentRoundService {
    }
   }
   if(input.document.orderDate!==sheet.document!.orderDate)fail('实际复版不能改写首次开发下单日期');
+  input={...input,document:await retainLockedRevisionOrderBasics(db,sourceId,sheet.roundNumber??1,sheet.version,sheet.document!,input.document)};
   if(patternReworkRoundId){
    const lifecycle=(await db.query("SELECT state FROM digital_production_resource_lifecycle WHERE resource_kind='source' AND resource_id=$1",[sourceId])).rows[0];
    if(lifecycle&&lifecycle.state!=='active')fail('开发单已暂停或取消');
