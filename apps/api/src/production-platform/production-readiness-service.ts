@@ -28,6 +28,7 @@ import {businessNow,acceptanceBusinessContext,observedBusinessTime} from '../acc
 import {ApplicationError} from '../platform/errors.js';
 import {developmentSourceLifecycle,preorderDraftOrder,workbenchPreorderPublication} from './development-source-lifecycle.js';
 import {DigitalProductionAccessPolicy,digitalForbidden} from './access-policy.js';
+import {currentDevelopmentMaterialRow} from './development-current-materials.js';
 import {developmentDocumentRow} from './development-round-repository.js';
 import {DEVELOPMENT_HANDOVER_ENTITY,SAMPLE_HANDOVER_EVENT,designElectronicBases,designSampleHandoverHistory,readDesignElectronicHandover,readFormalDesignHandover,recordFormalDesignHandover,shareApprovedDesignVersions} from './development-electronic-handover.js';
 import {formalDevelopmentHandoverEvidence} from './development-formal-handover-evidence.js';
@@ -90,7 +91,8 @@ export class ProductionReadinessService{
   const history=await preparationMaterialHistory(db,context),facts=currentPreparationMaterials(history,context.orderId);
   const handover=facts.find(f=>f.kind==='design_handover'&&f.scopeRef==='whole');
   const merch=Boolean((context.order?.primary_merchandiser_id===actor.actorId||!context.order&&handover?.state==='ready'&&handover.valid&&handover.recipientId===actor.actorId)&&await role('order_merchandiser'));
-  const originalPreorderMerch=Boolean((context.order||context.source?.workbench_generated_number===true)&&
+  const matchedPreorder=handover?.investmentScopeBasis?.preorder&&context.sourceId?await workbenchPreorderPublication(db,context.sourceId):null;
+  const originalPreorderMerch=Boolean((context.order||context.source?.workbench_generated_number===true||matchedPreorder?.converted)&&
    handover?.state==='ready'&&handover.investmentScopeBasis?.preorder&&handover.recipientId===actor.actorId&&
    (!context.order||context.order.primary_merchandiser_id===actor.actorId)&&await role('order_merchandiser'));
   const warehouse=responsibility.warehouseWorkerId===actor.actorId&&await role('warehouse_receiver')||responsibility.warehouseWorkerId===actor.actorId&&await role('warehouse_supervisor');
@@ -101,16 +103,19 @@ export class ProductionReadinessService{
   // A draft recipient sees the effective handover and can continue the original
   // investment, with only currently shared evidence or their own uploaded receipts.
   const recipientOnly=!context.order&&(merch||originalPreorderMerch)&&!leader&&!designer&&!warehouse&&!color;
-  const sourceDocument=recipientOnly&&context.sourceId?await developmentDocumentRow(db,context.sourceId):null;
-  const numberedPreorder=sourceDocument&&context.source?.workbench_generated_number&&context.sourceId
-    ?await workbenchPreorderPublication(db,context.sourceId):null;
+  const sourceDocument=recipientOnly&&context.sourceId?await currentDevelopmentMaterialRow(db,context.sourceId):null;
+  const numberedPreorder=sourceDocument&&(context.source?.workbench_generated_number||matchedPreorder?.converted)?matchedPreorder:null;
   const preorderRecipient=handover&&preorderDraftOrder(sourceDocument?.document)&&(sourceDocument?.status==='draft'||numberedPreorder)
     ?await preorderRecipientScope(db,actor.actorId,handover,history):null;
   if(recipientOnly&&originalPreorderMerch&&!merch&&(!numberedPreorder||!preorderRecipient))digitalForbidden();
   const scoped=(rows:PreparationMaterialFact[])=>scopedApplicabilityConfirmations(rows,actor.actorId,leader,originalPreorderMerch);
   return {context,policy,responsibility,preorderRecipient,
    history:preorderRecipient?preorderRecipientRows(scoped(history),preorderRecipient,true):scoped(history),
-   facts:preorderRecipient?preorderRecipientRows(scoped(facts),preorderRecipient):scoped(facts),
+   facts:(preorderRecipient?preorderRecipientRows(scoped(facts),preorderRecipient):scoped(facts)).map(fact=>{
+    if(fact.kind!=='material_investment'||!matchedPreorder?.converted||!matchedPreorder.document)return fact;
+    const retained=new Set(matchedPreorder.document.materials.map(material=>material.materialId));
+    return {...fact,quantities:fact.quantities.filter(row=>row.materialId&&retained.has(row.materialId))};
+   }),
    leader,designer,merch,originalPreorderMerch,warehouse,color};
  }
  async authorize(actor:TrustedActorContext,resource:PreparationResource){await this.access(this.database,actor,resource);}
@@ -153,7 +158,7 @@ export class ProductionReadinessService{
  }
  private async sampleHandoverView(db:PreparationDB,actor:TrustedActorContext,sourceId:string,access:Awaited<ReturnType<ProductionReadinessService['access']>>):Promise<DevelopmentSampleHandover>{
   if(!access.designer&&!access.leader&&!access.merch)digitalForbidden();
-  const document=await developmentDocumentRow(db,sourceId);
+  const document=await currentDevelopmentMaterialRow(db,sourceId);
   if(!document||document.status!=='published')return digitalForbidden();
   const round=Number(document.round_number),documentVersion=Number(document.version);
   const original=access.facts.find(fact=>fact.kind==='design_handover'&&fact.scopeRef==='whole');
@@ -244,7 +249,7 @@ export class ProductionReadinessService{
   const acknowledged=orderId&&await preparationAvailable(db)?Boolean((await db.query('SELECT 1 FROM digital_preparation_adoption_acknowledgements WHERE production_order_id=$1 AND basis_revision=$2',[orderId,revision])).rowCount):false;
   const deliveries=orderId&&await preparationAvailable(db)?(await db.query('SELECT * FROM digital_instruction_deliveries WHERE production_order_id=$1 ORDER BY recorded_at,event_id',[orderId])).rows:[];
   const ranges=orderId&&await preparationAvailable(db)?(await db.query('SELECT r.* FROM digital_bulk_work_ranges r JOIN digital_bulk_preparations p USING(preparation_id) WHERE p.production_order_id=$1 ORDER BY r.preparation_id,r.kind,r.version,r.range_id',[orderId])).rows:[];
-  const sourceDocument=a.context.sourceId?await developmentDocumentRow(db,a.context.sourceId):null;
+  const sourceDocument=a.context.sourceId?await currentDevelopmentMaterialRow(db,a.context.sourceId):null;
   const candidates:PreorderMaterialApplicabilityCandidate[]=[];
   const originalInvestment=a.facts.find(row=>row.kind==='material_investment'&&row.scopeRef==='whole');
   if(writable&&a.originalPreorderMerch&&a.context.sourceId&&sourceDocument&&originalHandover&&originalInvestment){
@@ -342,7 +347,7 @@ export class ProductionReadinessService{
  }
  async bindFiles(db:PreparationDB,actor:TrustedActorContext,resource:PreparationResource,ids:string[]){
   const a=await this.access(db,actor,resource);
-  const source=a.context.sourceId?await developmentDocumentRow(db,a.context.sourceId):null;
+  const source=a.context.sourceId?await currentDevelopmentMaterialRow(db,a.context.sourceId):null;
   const handover=a.merch?a.facts.find(f=>f.kind==='design_handover'&&f.state==='ready'&&f.valid):undefined;
   const sourceFiles=source&&(source.status==='published'||a.designer||isRootActor(actor))
    ?source.document.files.map((f:{attachmentId:string})=>f.attachmentId):handover?.evidenceIds??[];
@@ -578,7 +583,7 @@ export class ProductionReadinessService{
       if(input.sourceDocumentVersion!==null||input.orderInstructionVersion!==instruction?.version||a.context.sourceId&&!instruction)
        conflict('设计交接须引用当前已保存的本单制单版本；资料变更后请重新读取');
      }else if(a.context.sourceId){
-      const d=await developmentDocumentRow(db,a.context.sourceId);
+      const d=await currentDevelopmentMaterialRow(db,a.context.sourceId);
       const preorder=d?.status==='draft'&&d.document.customerOrderDraft?.withOrder===true&&d.document.customerOrderDraft.stage==='preorder';
       if(!d||d.status!=='published'&&!preorder||d.version!==input.sourceDocumentVersion)
        conflict('设计交接须引用当前已保存投料草稿或有效发布资料版本');
@@ -590,7 +595,9 @@ export class ProductionReadinessService{
    if(input.kind==='color_confirmation'&&a.context.order?.requires_color_matching===false)conflict('设计已选择无需对色，不重复建立确认步骤');
    for(const q of input.quantities){
     if(q.lineId&&!a.context.lines.some(l=>l.line_id===q.lineId))conflict('物料款色不属于本单');
-    if(q.materialId){const d=a.context.sourceId?await developmentDocumentRow(db,a.context.sourceId):null;const instruction=a.context.orderId?(await db.query('SELECT document FROM digital_instruction_documents WHERE production_order_id=$1',[a.context.orderId])).rows[0]:null;
+    if(q.materialId){const d=a.context.sourceId?await currentDevelopmentMaterialRow(db,a.context.sourceId):null;const instruction=a.context.orderId?(await db.query('SELECT document FROM digital_instruction_documents WHERE production_order_id=$1',[a.context.orderId])).rows[0]:null;
+     if(d?.convertedPreorder&&input.kind==='material_investment'&&!d.document.materials.some((m:{materialId:string})=>m.materialId===q.materialId))
+      conflict('该物料不在本单当前投料清单，请刷新');
      const retained=input.kind==='material_investment'&&prior?.investmentScopeBasis&&prior.quantities.some(row=>
       row.materialId===q.materialId&&row.lineId===q.lineId&&row.unit===q.unit&&row.name===q.name&&row.quantity===q.quantity);
      if(!d?.document.materials.some((m:{materialId:string})=>m.materialId===q.materialId)&&!instruction?.document.accessories.some((m:{id:string})=>m.id===q.materialId)
@@ -628,7 +635,7 @@ export class ProductionReadinessService{
   return this.command(actor,resource,'confirm_preorder_material',input,key,async db=>{
    const a=await this.access(db,actor,resource),sourceId=a.context.sourceId;
    if(!a.originalPreorderMerch||!sourceId||!await a.policy.lockActiveRole(actor.actorId,'order_merchandiser'))return digitalForbidden();
-   const document=await developmentDocumentRow(db,sourceId);
+   const document=await currentDevelopmentMaterialRow(db,sourceId);
    const handover=a.facts.find(fact=>fact.kind==='design_handover'&&fact.scopeRef==='whole');
    const investment=a.facts.find(fact=>fact.kind==='material_investment'&&fact.scopeRef==='whole');
    const same=(value:PreparationMaterialFact|undefined,ref:{recordId:string;version:number})=>value?.recordId===ref.recordId&&value.version===ref.version;

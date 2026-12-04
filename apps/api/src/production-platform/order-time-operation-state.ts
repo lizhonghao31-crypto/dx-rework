@@ -57,7 +57,9 @@ export async function loadOrderTimeOperation(database:Pool,db:DB,actor:TrustedAc
  const sourceId=resource?.kind==='source'?resource.id:resource?.kind==='order'?(await db.query('SELECT source_id FROM digital_production_orders WHERE production_order_id=$1',[resource.id])).rows[0]?.source_id??null:null;
  const source=sourceId?(await db.query('SELECT * FROM digital_production_sources WHERE source_id=$1',[sourceId])).rows[0]??digitalNotFound():null;
  const lifecycle=sourceId?await developmentSourceLifecycle(db,sourceId):null;
- const preorderPublication=sourceId&&source?.workbench_generated_number&&!lifecycle?.is_draft?await workbenchPreorderPublication(db,sourceId):null;
+ const procurement=sourceId&&!lifecycle?.is_draft?await workbenchPreorderPublication(db,sourceId):null;
+ // Only native procurement-only sources defer development and their clocks.
+ const preorderPublication=source?.workbench_generated_number&&!procurement?.converted?procurement:null;
  if(resource?.kind==='source'&&lifecycle?.is_draft&&operation.kind!=='development_publish')
   return conflict('开发草稿尚未有效发布，请先沿原流程发布');
  if(resource?.kind==='source'&&preorderPublication&&operation.kind!=='confirm_order')
@@ -89,7 +91,7 @@ export async function loadOrderTimeOperation(database:Pool,db:DB,actor:TrustedAc
  let document=sourceId?(await developmentDocumentRow(db,sourceId,sourceRound))??null:null;
  if(operation.kind==='development_publish'&&source?.workbench_generated_number&&preorderDraftOrder(document?.document))
   return conflict('编号预下单须沿预下单发布及正式确认入口办理');
- if(preorderPublication)sourceVersion.preorderPublication=preorderPublication.event_id;
+ if(procurement)sourceVersion.preorderPublication=procurement.event_id;
  if(order)sourceVersion.instructionVersion=selectedInstruction?.version??null;
  if(operation.kind==='development_revision'){
   if(operation.input.revision)conflict('客户复版须沿原版单入口建立，之后按原审批发布');
@@ -291,7 +293,7 @@ export async function loadOrderTimeOperation(database:Pool,db:DB,actor:TrustedAc
     unresolvedOverrun:open.some(window=>window.deadline&&Date.parse(window.deadline)<=Date.parse(time.now))});
   }
  }
- if(preorderPublication&&operation.kind==='confirm_order'&&sourceId){
+ if(procurement&&operation.kind==='confirm_order'&&sourceId){
   const context=await preparationContext(db,{kind:'source',id:sourceId});
   const facts=currentPreparationMaterials(await preparationMaterialHistory(db,context),null);
   const formalHandover=await formalDevelopmentHandoverAvailable(db);

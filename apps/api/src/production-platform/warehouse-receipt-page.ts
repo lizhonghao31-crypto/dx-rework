@@ -1,3 +1,4 @@
+import {convertedPreorderJoinSql,currentDevelopmentMaterialsSql} from './development-current-materials.js';
 import type {Pool} from 'pg';
 import type {DevelopmentDocument} from '@dx-rework/contracts/digital-development';
 import type {InstructionDocument} from '@dx-rework/contracts/production-instruction';
@@ -18,7 +19,7 @@ import {issuedOrderNumbers} from './order-number-repository.js';
 
 type Source={kind:'source'|'order';id:string;order_id:string|null;source_id:string|null;order_number:string|null;customer_code:string|null;
  source_style_no:string|null;workbench_generated_number:boolean|null;workbench_number_root_id:string|null;
- assignee_name:string|null;development_version:number|null;development_round:number;development:DevelopmentDocument|null;instruction_version:number|null;instruction:InstructionDocument|null;
+ assignee_name:string|null;development_version:number|null;development_round:number;converted_preorder:boolean;development:DevelopmentDocument|null;instruction_version:number|null;instruction:InstructionDocument|null;
  lines:{lineId:string;color:string;orderQuantity:number;poNumber:string|null;formalStyleNo:string|null;temporaryStyleNo:string|null}[]};
 type Raw={record_id:string;version:number;resource_kind:PreparationResource['kind'];resource_id:string;kind:PreparationMaterialFact['kind'];
  scope_ref:string;state:PreparationMaterialFact['state'];occurred_at:Date|null;recorded_at:Date;actor_id:string;evidence_valid:boolean;
@@ -55,14 +56,16 @@ export async function warehouseReceiptPage(pool:Pool,actor:TrustedActorContext,i
   await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
   const keys=await assignedWarehousePreparationResources(db,actor),out:WarehouseReceiptListItem[]=[];
   if(keys.length){
-   const views=await developmentReadTables(db);
+   const views=await developmentReadTables(db),conversionJoin=await convertedPreorderJoinSql(db,'s.source_id','p_conversion');
    const context=(await db.query<Source>(`WITH requested AS(SELECT * FROM jsonb_to_recordset($1::jsonb) AS x(kind text,id uuid))
     SELECT k.kind,k.id,o.production_order_id AS order_id,s.source_id,COALESCE(o.design_style_no,s.design_style_no) AS order_number,
      s.design_style_no AS source_style_no,(to_jsonb(s)->>'workbench_generated_number')::boolean AS workbench_generated_number,
      to_jsonb(s)->>'workbench_number_root_id' AS workbench_number_root_id,
-     COALESCE(o.customer_code,s.customer_code) AS customer_code,worker.display_name AS assignee_name,
-     COALESCE(round.document_version,d.version) AS development_version,COALESCE(round.document,d.document) AS development,
-     COALESCE(round.round_number,1) AS development_round,
+     COALESCE(o.customer_code,p_conversion.document#>>'{customerOrderDraft,order,customerCode}',s.customer_code) AS customer_code,worker.display_name AS assignee_name,
+     COALESCE(round.document_version,d.version) AS development_version,
+     jsonb_set(COALESCE(round.document,d.document),'{materials}',
+      ${currentDevelopmentMaterialsSql('COALESCE(round.document,d.document)','p_conversion.document')}) AS development,
+     COALESCE(round.round_number,1) AS development_round,p_conversion.document IS NOT NULL AS converted_preorder,
      instruction.version AS instruction_version,instruction.document AS instruction,
      COALESCE((SELECT jsonb_agg(jsonb_build_object('lineId',p.line_id,'color',p.color,'poNumber',COALESCE(p.po_number,p.formal_style_no),
       'formalStyleNo',p.formal_style_no,'temporaryStyleNo',p.temporary_style_no,
@@ -73,6 +76,7 @@ export async function warehouseReceiptPage(pool:Pool,actor:TrustedActorContext,i
     LEFT JOIN digital_production_sources s ON s.source_id=CASE WHEN k.kind='source' THEN k.id ELSE o.source_id END
     LEFT JOIN ${views.documents} d ON d.source_id=s.source_id
     LEFT JOIN LATERAL(SELECT r.round_number,r.document_version,r.document FROM ${views.rounds} r WHERE r.source_id=s.source_id ORDER BY r.round_number DESC LIMIT 1) round ON true
+    ${conversionJoin}
     LEFT JOIN digital_instruction_documents instruction ON instruction.production_order_id=o.production_order_id
     JOIN app_users worker ON worker.id=$2
     WHERE o.production_order_id IS NOT NULL OR d.status='published' OR
@@ -119,7 +123,7 @@ export async function warehouseReceiptPage(pool:Pool,actor:TrustedActorContext,i
       sourceDocumentVersion:row.body.sourceDocumentVersion??null};
     }) as PreparationMaterialFact[];
     const materialHistory=await attachCurrentPreorderApplicability(db,rawHistory,scope.source_id,scope.development&&scope.development_version!==null?
-     {document:scope.development,version:scope.development_version,round_number:scope.development_round}:null,preorderProofs);
+     {document:scope.development,version:scope.development_version,round_number:scope.development_round,convertedPreorder:scope.converted_preorder}:null,preorderProofs);
     const facts=currentPreparationMaterials(materialHistory,scope.order_id);
     const work=deriveWarehouseReceiptWork({history:materialHistory,facts,lines:scope.lines},asOf,scope.order_id?demands.get(scope.order_id):undefined,
      bindings?[...(bindings.get(reconciliationResourceKey(scope))??[]),

@@ -537,7 +537,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await page.goto(h.base+'/ui/digital-production?workspace=designer&section=workspace&development='+sourceId);
     await expect.poll(()=>failedList).toBe(true);
     const summary=page.locator('header.designer-order-identity');
-    await summary.getByText('预下单已发布 · 待正式确认',{exact:true}).waitFor();
+    await summary.getByText('当前状态 · 预下单',{exact:true}).waitFor();
     await summary.getByRole('button',{name:'客户确认下单',exact:true}).click();
     const formalForm=page.getByRole('region',{name:'客户评语',exact:true});
     await formalForm.getByRole('button',{name:'确认下单',exact:true}).waitFor();
@@ -1101,6 +1101,186 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await page.screenshot({path:join(h.evidence,'ui02-actual-craft-and-sewing.png'),fullPage:true});
    }catch(error){await writeFile(join(h.evidence,'ui02-craft-stations-failure.txt'),await tab.page.locator('body').innerText());throw error;}
    finally{await tab.close();}
+  }finally{await h.writeEvidence();await h.dispose();}
+ });
+ it('keeps the same pure development source through original preorder investment and formal conversion',async()=>{
+  const evidence=await mkdtemp(join(tmpdir(),'dx-order-type-conversion-'));
+  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,orderTimeModel:true,workbenchNumberedCreation:true,merchandiserWorkbench:true});
+  try{
+   await prepareRewashSettings(h.f);
+   const designer=h.f.people['sample-designer']!,merch=h.f.people.merchandiser!,root=h.f.root;
+   const forms=new DigitalDevelopmentService(h.db,true,h.patternOrders),identity=new DigitalProductionIdentityService(h.db,true);
+   const readiness=new ProductionReadinessService(h.db),instructions=new ProductionInstructionService(h.db,true),requests=h.orderTimeRequests!;
+   const style='TEST-ORDER-TYPES-'+randomUUID(),scene=await h.f.scene('2026-11-19T04:00:00.000Z');
+   await h.db.query("UPDATE digital_production_customers SET default_merchandiser_id=$1 WHERE code='PD'",[merch.actorId]);
+   const {sourceId,published,retained,removed}=await h.f.runtime.run(scene,designer,async()=>{
+    const {sourceId}=await identity.createSource(designer,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID(),true);
+    const document=initialDevelopmentDocument();
+    const retained={...document.materials[0]!,materialId:randomUUID(),name:'TEST 保留面料',quantity:'100',supplier:'TEST 布行',specification:'40支',composition:'棉',color:'黑',width:''};
+    const removed={...retained,materialId:randomUUID(),label:'配布 B',category:'配布' as const,name:'TEST 移除面料'};
+    const category=(await h.db.query("SELECT price_id FROM pattern_room_prices WHERE kind='category' AND enabled ORDER BY price_id LIMIT 1")).rows[0]!;
+    const price=await new PatternRoomPriceService(h.db).quote(root,'category',category.price_id);
+    const saved=await forms.save(designer,sourceId,{expectedVersion:0,document:{
+     ...document,quantity:1,materials:[retained,removed],files:[{attachmentId:await h.f.image(designer),kind:'款图'}],
+     patternCategoryId:category.price_id,customerOrderDraft:{withOrder:false,order:InitialCustomerOrderDraftSchema.parse({
+      customerCode:'PD',productGroup:'男装',designStyleNo:style,temporaryStyleNo:null,orderDate:'2026-11-19',contractDeliveryDate:null,
+      lines:[{color:'',deliveryDate:null,sizes:[{size:'',quantity:''}]}],
+     })},
+    }},randomUUID());
+    const operation={kind:'development_publish' as const,sourceId,input:{expectedVersion:saved.version,patternOrder:{categoryId:category.price_id,priceVersion:price.version}}};
+    const check=await requests.check(designer,operation);
+    if(check.feasibility==='sufficient')await forms.publish(designer,sourceId,saved.version,randomUUID(),operation.input.patternOrder);
+    else{
+     const pending=await requests.submit(designer,{operation,fingerprint:check.fingerprint,reason:'TEST pure development publication'},randomUUID());
+     const approved=await h.f.runtime.run(scene,root,()=>requests.apply(root,pending.requestId,{expectedVersion:pending.version,fingerprint:pending.check.fingerprint,acceptLate:true,overrides:{}},randomUUID()));
+     expect(approved.state).toBe('applied');
+    }
+    return {sourceId,published:await forms.read(designer,sourceId),retained,removed};
+   });
+   const originalClock=await orderTimeCreated(h.db,{kind:'source',id:sourceId});
+   const originalTasks=(await h.db.query("SELECT route_version,a.task_kind,t.task_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1 ORDER BY t.task_id",[sourceId])).rows;
+   expect(originalClock).not.toBeNull();
+   expect(originalTasks.length).toBeGreaterThan(0);
+   await h.f.advance(scene,'2026-11-19T04:01:00.000Z');
+   h.setCollectionScene(scene);
+   const path=`/ui/digital-production?workspace=designer&section=workspace&development=${sourceId}`;
+   const tab=await h.open(designer.actorId,1440,{},path);
+   try{
+    const page=tab.page;
+    await page.getByText('当前状态 · 纯开发',{exact:true}).waitFor();
+    const open=page.getByRole('button',{name:'先投料，转预下单',exact:true});
+    const panel=page.getByRole('region',{name:'先投料，转预下单',exact:true});
+    const remove=async()=>{
+     await panel.locator('section.development-material-inline-row').filter({hasText:removed.name}).getByRole('button',{name:'删除',exact:true}).click();
+     await page.getByRole('dialog').getByRole('button',{name:'确认',exact:true}).click();
+    };
+    await open.click();await remove();
+    await panel.getByRole('button',{name:'取消',exact:true}).click();
+    expect((await h.db.query('SELECT 1 FROM digital_development_preorder_publications WHERE source_id=$1',[sourceId])).rowCount).toBe(0);
+    expect((await forms.read(designer,sourceId)).document!.materials.map(m=>m.materialId)).toEqual([retained.materialId,removed.materialId]);
+    await open.click();await remove();
+    await panel.getByRole('textbox',{name:/投料数量/}).fill('96');
+    await page.screenshot({path:join(evidence,'order-conversion-1440.png'),fullPage:true});
+    await page.setViewportSize({width:390,height:900});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+    await page.screenshot({path:join(evidence,'order-conversion-390.png'),fullPage:true});
+    await page.setViewportSize({width:1440,height:950});
+    const pending=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/convert-to-preorder'));
+    await panel.getByRole('button',{name:'确认转预下单',exact:true}).click();
+    const response=await pending;expect(response.status(),await response.text()).toBe(200);
+    const original=await response.json();
+    expect(original).toMatchObject({sourceId,version:published.version});
+    const key=response.request().headers()['idempotency-key']!;
+    const replay=await tab.context.request.post(response.url(),{headers:{'idempotency-key':key},data:response.request().postDataJSON()});
+    expect(replay.status(),await replay.text()).toBe(200);expect(await replay.json()).toEqual(original);
+    const stale=await tab.context.request.post(response.url(),{headers:{'idempotency-key':randomUUID()},data:response.request().postDataJSON()});
+    expect(stale.status()).toBe(409);
+    await page.getByText('当前状态 · 预下单',{exact:true}).waitFor();
+    expect((await forms.read(designer,sourceId)).document!.materials).toMatchObject([{materialId:retained.materialId,quantity:'96'}]);
+    expect((await forms.publishedVersion(designer,sourceId,1,published.version)).document).toEqual(published.document);
+    expect(await orderTimeCreated(h.db,{kind:'source',id:sourceId})).toEqual(originalClock);
+    expect((await h.db.query("SELECT route_version,a.task_kind,t.task_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1 ORDER BY t.task_id",[sourceId])).rows).toEqual(originalTasks);
+    expect((await h.db.query('SELECT 1 FROM digital_production_orders WHERE source_id=$1',[sourceId])).rowCount).toBe(0);
+   }catch(error){await writeFile(join(evidence,'conversion-failure.txt'),await tab.page.locator('body').innerText());throw error;}
+   finally{await tab.close();}
+   await h.f.advance(scene,'2026-11-19T04:03:00.000Z');
+   const work=await h.open(merch.actorId,1165,{},`/ui/digital-production?workspace=merchandiser&kind=preparation&search=${encodeURIComponent(style)}`);
+   try{
+    await work.page.getByRole('row').filter({hasText:style}).getByRole('button',{name:'办理本单投面辅料',exact:true}).click();
+    const form=work.page.getByRole('region',{name:'本单投面辅料',exact:true}).getByRole('group',{name:'投面辅料',exact:true});
+    const materials=form.getByLabel('本次交接物料');
+    await materials.selectOption(retained.materialId);
+    expect(await materials.locator('option').allTextContents()).not.toContain(removed.name);
+    await form.getByRole('combobox',{name:/^办理状态/}).selectOption('partial');
+    await form.getByLabel('实际发生时间（北京时间）').fill('2026-11-19T12:02');
+    await form.getByLabel('实际数量').fill('96');
+    await form.getByLabel('单位',{exact:true}).fill('米');
+    await form.getByLabel('本次情况 / 订正原因').fill('TEST 按确认清单实际投料');
+    const saved=work.page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/production-readiness/materials'));
+    await form.getByRole('button',{name:'保存本项记录',exact:true}).click();
+    const result=await saved;expect(result.status(),await result.text()).toBe(200);
+    expect(await result.json()).toMatchObject({facts:expect.arrayContaining([expect.objectContaining({kind:'material_investment',
+     quantities:[expect.objectContaining({materialId:retained.materialId,quantity:96})]})])});
+   }catch(error){await writeFile(join(evidence,'investment-failure.txt'),await work.page.locator('body').innerText());throw error;}
+   finally{await work.close();}
+   await h.f.advance(scene,'2026-11-19T04:04:00.000Z');
+   const formalTab=await h.open(designer.actorId,1165,{},path);
+   try{
+    const page=formalTab.page;
+    await page.getByRole('button',{name:'客户确认下单',exact:true}).click();
+    const form=page.getByRole('region',{name:'客户评语',exact:true});
+    await form.getByRole('textbox',{name:'PO 1 正式款号 / PO',exact:true}).fill(style+'-PO');
+    await form.getByRole('textbox',{name:'PO 1 颜色',exact:true}).fill('黑');
+    await form.getByRole('textbox',{name:'尺码列 1',exact:true}).fill('M');
+    await form.getByRole('textbox',{name:'PO 1 订购数量 1',exact:true}).fill('10');
+    await form.locator('#development-po-date-1').fill('2027-04-30');
+    await form.getByLabel('销售年份',{exact:true}).selectOption('2027');
+    await form.getByLabel('销售系列',{exact:true}).selectOption('P03');
+    await form.getByLabel('辅料是否需要对色',{exact:true}).selectOption('no');
+    if(await form.getByRole('combobox',{name:'大货工艺是否确定',exact:true}).isVisible()){
+     await form.getByRole('combobox',{name:'大货工艺是否确定',exact:true}).selectOption('known');
+     await form.getByRole('combobox',{name:'大货是否预缩',exact:true}).selectOption('no');
+    }
+    expect(await form.getByRole('button',{name:'保存开发资料草稿',exact:true}).count()).toBe(0);
+    const check=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/order-time/check')&&r.request().postDataJSON().operation.kind==='confirm_order');
+    const confirmed=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith(`/sources/${sourceId}/confirm`)).catch(()=>null);
+    await form.getByRole('button',{name:'确认下单',exact:true}).click();
+    const checked=await check;expect(checked.status(),await checked.text()).toBe(200);
+    const outcome=await checked.json();
+    expect(['sufficient','insufficient','not_applicable'],JSON.stringify(outcome.coverage)).toContain(outcome.feasibility);
+    if(outcome.feasibility==='insufficient'){
+     await page.getByLabel('本单时效申请说明').fill('TEST 同一原单确认正式订单');
+     const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/order-time/requests'));
+     await page.getByRole('button',{name:'提交时效调整申请',exact:true}).click();
+     const submitted=await waiting;expect(submitted.status(),await submitted.text()).toBe(200);
+     const pending=await submitted.json();
+     expect((await h.db.query('SELECT 1 FROM digital_production_orders WHERE source_id=$1',[sourceId])).rowCount).toBe(0);
+     const approved=await h.f.runtime.run(scene,root,async()=>{
+      const request=await requests.read(root,pending.requestId);
+      return requests.apply(root,pending.requestId,{expectedVersion:request.version,fingerprint:request.check.fingerprint,acceptLate:true,overrides:{}},randomUUID());
+     });
+     expect(approved.state).toBe('applied');
+    }else{
+     const response=await confirmed;
+     expect(response?.status(),await response?.text()).toBe(200);
+    }
+   }catch(error){await writeFile(join(evidence,'formal-conversion-failure.txt'),await formalTab.page.locator('body').innerText());throw error;}
+   finally{await formalTab.close();}
+   const rendered=await h.open(designer.actorId,1165,{},path);
+   try{
+    await rendered.page.getByText('当前状态 · 正式订单',{exact:true}).waitFor();
+    const po=rendered.page.getByRole('region',{name:'逐 PO 数量与交期',exact:true});
+    await po.getByText(style+'-PO',{exact:true}).waitFor();
+    await po.getByText('M × 10',{exact:true}).waitFor();
+    await po.getByText('2027-04-30',{exact:true}).waitFor();
+    await rendered.page.screenshot({path:join(evidence,'order-conversion-formal.png'),fullPage:true});
+   }finally{await rendered.close();}
+   const confirmedOrders=(await h.db.query<{production_order_id:string;design_style_no:string}>('SELECT production_order_id,design_style_no FROM digital_production_orders WHERE source_id=$1',[sourceId])).rows;
+   expect(confirmedOrders).toMatchObject([{design_style_no:style}]);
+   const confirm=confirmedOrders[0]!.production_order_id;
+   expect(await orderTimeCreated(h.db,{kind:'source',id:sourceId})).toEqual(originalClock);
+   expect(await orderTimeCreated(h.db,{kind:'order',id:confirm})).toMatchObject({at:'2026-11-19T04:04:00.000Z'});
+   expect((await instructions.read(merch,confirm)).document.fabrics.map(row=>row.name)).toEqual([retained.name]);
+   const current=await readiness.read(root,{kind:'order',id:confirm});
+   expect(current.facts.find(fact=>fact.kind==='design_handover')?.handoverMaterials?.map(row=>row.materialId)).toEqual([retained.materialId]);
+   expect(current.facts.find(fact=>fact.kind==='material_investment')?.quantities.map(row=>row.materialId)).toEqual([retained.materialId]);
+   const warehouse=h.f.people.warehouse!;
+   await h.f.runtime.run(scene,root,()=>readiness.assign(root,{kind:'order',id:confirm},{
+    expectedVersion:0,warehouseWorkerId:warehouse.actorId,colorConfirmationWorkerId:null,colorConfirmationRole:null,reason:'TEST 原收料入口',
+   },randomUUID()));
+   const warehouseTab=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?workspace=warehouse');
+   try{
+    const page=warehouseTab.page,queue=page.getByRole('region',{name:'待收料',exact:true});
+    await queue.getByRole('textbox',{name:'搜索订单ID、PO 或物料'}).fill(style);
+    const [receipt]=await Promise.all([page.waitForResponse(response=>response.url().includes('/warehouse/receipts?')&&response.url().includes(style)),
+     queue.getByRole('button',{name:'搜索',exact:true}).click()]);
+    expect(receipt.status(),await receipt.text()).toBe(200);
+    expect((await receipt.json()).items).toMatchObject([{materialId:retained.materialId}]);
+    expect(await queue.getByText(removed.name).count()).toBe(0);
+    await queue.getByRole('link',{name:'实际收料',exact:true}).click();
+    await page.getByRole('region',{name:'仓库实际收料',exact:true}).getByText(retained.name,{exact:false}).first().waitFor();
+   }finally{await warehouseTab.close();}
+   expect((await h.db.query('SELECT 1 FROM digital_production_orders WHERE source_id=$1',[sourceId])).rowCount).toBe(1);
   }finally{await h.writeEvidence();await h.dispose();}
  });
  it('fills missing procurement quantity from the original customer-order confirmation before submitting',async()=>{

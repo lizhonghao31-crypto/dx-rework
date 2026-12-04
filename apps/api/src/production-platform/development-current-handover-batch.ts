@@ -1,3 +1,4 @@
+import {convertedPreorderJoinSql,currentDevelopmentMaterialsSql} from './development-current-materials.js';
 import type {PoolClient} from 'pg';
 import type {DevelopmentDocument} from '@dx-rework/contracts/digital-development';
 import type {DevelopmentSampleHandoverReceipt} from '@dx-rework/contracts/digital-development-workspace';
@@ -17,7 +18,7 @@ import {DEVELOPMENT_HANDOVER_ENTITY,ELECTRONIC_HANDOVER_EVENT,SAMPLE_HANDOVER_EV
 
 type Pair={sourceId:string;orderId:string};
 type MaterialDocument=Pick<DevelopmentDocument,'materials'>;
-type State=Pair&{recipientId:string;version:number;round_number:number;document:MaterialDocument;orderVersion:number;
+type State=Pair&{recipientId:string;version:number;round_number:number;document:MaterialDocument;orderVersion:number;convertedPreorder:boolean;
  sample:{id:string;payload:Omit<DevelopmentSampleHandoverReceipt,'eventId'|'confirmedByName'|'confirmedBy'>;actorId:string};
  createdBusinessTime:BusinessTime;creationEventRef:string|null};
 
@@ -40,18 +41,20 @@ export async function readCurrentFormalHandovers(db:PoolClient,actor:TrustedActo
  const role=(name:string)=>actor.actorRoles.includes(name)&&access.liveRoles.has(name);
  const leader=isRootActor(actor)||role('owner_group')||role('production_management');
  const tables=await developmentReadTables(db),rounds=await developmentRoundsAvailable(db);
+ const conversion=await convertedPreorderJoinSql(db,'s.source_id','pre');
  const rows=(await db.query<State>(`WITH selected AS (
   SELECT * FROM jsonb_to_recordset($1::jsonb) AS pair("orderId" uuid,"sourceId" uuid)
  ), current_documents AS (
   SELECT pair.*,o.primary_merchandiser_id AS "recipientId",o.version AS "orderVersion",
    ${rounds?'coalesce(r.round_number,1)':'1'} AS round_number,
    ${rounds?'coalesce(r.document_version,d.version)':'d.version'} AS version,
-   jsonb_build_object('materials',${rounds?'coalesce(r.document,d.document)':'d.document'}->'materials') AS document
+   jsonb_build_object('materials',${currentDevelopmentMaterialsSql(rounds?'coalesce(r.document,d.document)':'d.document','pre.document')}) AS document,pre.document IS NOT NULL AS "convertedPreorder"
   FROM selected pair JOIN digital_production_orders o ON o.production_order_id=pair."orderId" AND o.source_id=pair."sourceId"
   JOIN digital_production_sources s ON s.source_id=pair."sourceId"
   JOIN ${tables.documents} d ON d.source_id=s.source_id AND d.status='published'
   ${rounds?`LEFT JOIN LATERAL(SELECT rr.round_number,rr.document_version,rr.document FROM ${tables.rounds} rr
    WHERE rr.source_id=s.source_id ORDER BY rr.round_number DESC LIMIT 1) r ON true`:''}
+  ${conversion}
   WHERE ($2::boolean OR ($3::boolean AND s.created_by=$4) OR ($5::boolean AND o.primary_merchandiser_id=$4))
    AND EXISTS(SELECT 1 FROM app_users recipient JOIN user_role_assignments a ON a.user_id=recipient.id AND a.revoked_at IS NULL
     JOIN business_roles role ON role.role_code=a.role_code AND role.enabled

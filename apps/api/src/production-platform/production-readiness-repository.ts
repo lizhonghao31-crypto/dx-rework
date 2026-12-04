@@ -3,7 +3,7 @@ import {readStyleLabelReadiness} from './style-label-readiness.js';
 import type {PreparationWindow} from '@dx-rework/contracts/production-readiness';
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {bulkFabricFacts} from './bulk-fabric-facts.js';
-import {developmentDocumentRow} from './development-round-repository.js';
+import {currentDevelopmentMaterialRow} from './development-current-materials.js';
 import {effectiveTechnicalEvidence} from './development-technical-repository.js';
 import {preparationAdoption,preparationAvailable,preparationContext,preparationHash,preparationIso,currentPreparationMaterials,preparationMaterialHistory,type PreparationDB} from './preparation-material-repository.js';
 import {orderTimePolicyAt} from './order-time-native-timing.js';
@@ -14,7 +14,7 @@ import {shiftFixedTimeline} from './fixed-timeline-targets.js';
 export async function productionReadiness(db:PreparationDB,orderId:string){
  const context=await preparationContext(db,{kind:'order',id:orderId});
  const adoption=await preparationAdoption(db,{kind:'order',id:orderId});
- const document=context.sourceId?await developmentDocumentRow(db,context.sourceId):null;
+ const document=context.sourceId?await currentDevelopmentMaterialRow(db,context.sourceId):null;
  const technical=context.sourceId&&document?await effectiveTechnicalEvidence(db,context.sourceId,document.round_number,'整款',context.order.customer_code):null;
  const materialHistory=await preparationMaterialHistory(db,context),materials=currentPreparationMaterials(materialHistory,orderId);
  const receipt=materials.find(f=>f.kind==='fabric_receipt'&&f.scopeRef==='whole')??null;
@@ -109,7 +109,7 @@ export async function styleLabelCuttingReason(db:PreparationDB,orderId:string,li
 /** Technical department owns the existing report; warehouse completion does not stand in for technical confirmation. */
 export async function preparationTestReasons(db:PreparationDB,orderId:string,preshrink=false){
  if(!await preparationAdoption(db,{kind:'order',id:orderId}))return [] as string[];
- const context=await preparationContext(db,{kind:'order',id:orderId}),document=context.sourceId?await developmentDocumentRow(db,context.sourceId):null;
+ const context=await preparationContext(db,{kind:'order',id:orderId}),document=context.sourceId?await currentDevelopmentMaterialRow(db,context.sourceId):null;
  if(!document)return ['当前物料技术依据尚未形成'];
  const budget=(await db.query('SELECT document FROM digital_budget_documents WHERE production_order_id=$1',[orderId])).rows[0];
  const knit=budget?.document.fabricType==='针织';

@@ -21,8 +21,16 @@ export async function workbenchPreorderPublication(db:DB,sourceId:string){
   if(!(await db.query("SELECT to_regclass('digital_development_preorder_publications') AS relation")).rows[0]?.relation)return null;
   preorderInstalled.add(db);
  }
- return (await db.query<{event_id:string;business_time:BusinessTime;document_version:number;recipient_id:string}>(
-  'SELECT event_id,business_time,document_version,recipient_id FROM digital_development_preorder_publications WHERE source_id=$1',[sourceId])).rows[0]??null;
+ return (await db.query<{event_id:string;business_time:BusinessTime;document_version:number;recipient_id:string;converted:boolean;document:DevelopmentDocument|null}>(
+  `SELECT p.event_id,p.business_time,p.document_version,p.recipient_id,
+    a.action='digital_development_preorder_converted' AS converted,
+    CASE WHEN a.action='digital_development_preorder_converted' THEN p.document END AS document
+    FROM digital_development_preorder_publications p JOIN audit_events a ON a.id=p.event_id WHERE p.source_id=$1`,[sourceId])).rows[0]??null;
+}
+
+export async function nativeWorkbenchPreorderPublication(db:DB,sourceId:string){
+ const publication=await workbenchPreorderPublication(db,sourceId);
+ return publication?.converted?null:publication;
 }
 
 export async function developmentLifecycleAvailable(db:DB){

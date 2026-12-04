@@ -29,6 +29,7 @@ import { DigitalIdSchema,type DigitalCustomer,type DigitalOrder } from "@dx-rewo
 import {DEVELOPMENT_GARMENTS,type DevelopmentDocument,type DevelopmentSheet} from "@dx-rework/contracts/digital-development";
 import { DigitalRequestError,digitalRequest } from "./digital-production-api.js";
 import {OrderDocumentContainer} from "./order-document-container.js";
+import {DevelopmentPreorderConversion} from './development-preorder-conversion.js';
 import {DesignerHandlingItems,DesignerOrderWorkbench} from './designer-order-workbench.js';
 import {OrderRushBadge} from './order-rush-badge.js';
 import {digitalChildDetailHref} from './digital-detail-route.js';
@@ -246,6 +247,9 @@ function DigitalDesignerWorkspaceContent() {
       (!workbench||sheet.canEdit&&(sheet.roundNumber??1)===(sheet.latestRoundNumber??1)))&&
     options?.creationEnabled&&access?.create&&!confirmedOrderId);
   const canConfirm=canConfirmSheet(editorSheet);
+  const [conversionPanel,setConversionPanel]=useState<{sourceId:string;sheet:DevelopmentSheet&{document:DevelopmentDocument}}|null>(null);
+  const canConvert=Boolean(editorSheet?.document&&editorSheet.canConvertToPreorder&&canConfirm&&workbench&&options?.workbenchNumberedCreation);
+  const conversion=conversionPanel?.sourceId===editor?conversionPanel:null;
   const openCreation=async(action:()=>ReturnType<typeof creation.open>,selectedView?:string)=>{
     if(openingCreation.current)return;
     openingCreation.current=true;setCreationBusy(true);setCreationMessage('');
@@ -393,7 +397,7 @@ function DigitalDesignerWorkspaceContent() {
     <DevelopmentCreateForm key={confirm?.sourceId ?? creation.viewId??"new-development"} intent={displayedIntent} guidedCreation={creatingPage&&!confirm} initialPreorder={creation.visibleView?.preorder??false} initialChoices={creation.visibleView?.choices} {...(confirm ? {source: confirm,...(confirmSheet?{existingDraft:confirmSheet}:{}),cancelLabel:"返回开发单"} : {...(creation.sourceSheet?{existingDraft:creation.sourceSheet}:{}),...(creation.viewId&&access?{creation:{viewId:creation.viewId,actorId:access.actorId,snapshot:creation.restored?.snapshot,onSnapshot:creation.snapshot,started:creation.started,acknowledged:creation.acknowledged,refused:creation.refused}}:{})})} contained={workbench} customers={options.customers} independentCraftsEnabled={options.independentCraftsEnabled} orderTimeEnabled={options.orderTimeEnabled} workbenchNumberedCreation={options.workbenchNumberedCreation===true} minimumDate={options.minimumInitialCustomerDate} serverToday={options.serverToday} onIntentChange={setIntent} onChooseCreationType={creatingPage&&!confirm?openCreationChoices:undefined} onCancel={canReturnToServer => {if(!confirm)try{creation.close(canReturnToServer);setDraftLocation();}catch(reason){setCreationMessage(reason instanceof Error?reason.message:'原资料尚未保留');return;}setIntent(null); setConfirm(null); setConfirmSheet(undefined);if(!editor)setRefresh(value => value + 1);}} onCreated={(sourceId,orderId) => {
       if(!confirm)try{if(!creation.completed(sourceId,creation.viewId))return;}catch(reason){setCreationMessage('原办理已完成；本页恢复记录尚未清理。'+(reason instanceof Error?reason.message:''));return;}
       if(confirm&&editor===sourceId){setConfirmedOrderId(orderId);setIntent(null);setConfirm(null);setConfirmSheet(undefined);quietListRefresh.current=true;
-        if(workbench)updateEditorFacts();else setRefresh(value=>value+1);}
+        if(workbench){setRefresh(value=>value+1);updateEditorFacts();}else setRefresh(value=>value+1);}
       else void navigateInternalPage(contextUrl({development:sourceId,section:"workspace"}));
     }}/>
   </div>:null;
@@ -401,6 +405,12 @@ function DigitalDesignerWorkspaceContent() {
   if (editor) {
    const close=()=>{void navigateInternalPage(contextUrl()).then(navigated=>{if(navigated&&!workbench)setRefresh(value=>value+1);});};
    const confirmButton=canConfirm?<Button variant="primary" disabled={preparingConfirm} onClick={()=>void beginConfirmation()}>{preparingConfirm?"正在读取订购资料…":workbench?"客户确认下单":"客户确定订单"}</Button>:null;
+   const actionGroup=!confirm&&!conversion&&(canConvert||editorSheet?.preorderPublication)?<div className="designer-order-actions">
+     {canConvert&&<Button onClick={()=>{if(editorSheet?.document)setConversionPanel({sourceId:editor,sheet:{...editorSheet,document:editorSheet.document}});}}>先投料，转预下单</Button>}
+     {confirmButton}
+   </div>:null;
+   const openConversion=conversion&&<DevelopmentPreorderConversion key={conversion.sourceId} sheet={conversion.sheet}
+    customers={options?.customers??[]} onCancel={()=>setConversionPanel(null)} onDone={()=>{setConversionPanel(null);quietListRefresh.current=true;setRefresh(value=>value+1);updateEditorFacts();}}/>;
    const document=<OrderDocumentContainer key={`${editor}:${round}:${refresh}`} initial={{kind:"development",id:editor,version:round}} onLeaveCheck={rememberLeaveCheck} onDevelopmentRead={rememberOpenedSheet}
     directDevelopmentEdit={workbench} developmentOnly={workbench} headerless={workbench} headerActions={confirmButton} onClose={close}/>;
    return <div className={`development-workspace pattern-orders digital-production${workbench?' dx-designer-astryx':''}`}>
@@ -410,8 +420,9 @@ function DigitalDesignerWorkspaceContent() {
     {confirmError&&<p role="alert">{confirmError}</p>}
     {workbench?<DesignerOrderWorkbench key={`${editor}:${round??'current'}:${editorSession}`} sourceId={editor} round={round} actorId={access?.actorId} item={editorItem} sheet={editorSheet}
       image={editorItem&&<StyleImage item={editorItem}/>} document={document}
-      confirmationAction={editorSheet?.preorderPublication&&!confirm?confirmButton:null}
-      confirmation={confirm?creationForm:editorSheet?.preorderPublication?null:confirmButton} confirming={Boolean(confirm)} onClose={close} onChanged={updateEditorFacts}/>:document}
+      confirmationAction={actionGroup}
+      conversionAction={openConversion} formalOrder={confirmedOrder??undefined}
+      confirmation={confirm?creationForm:editorSheet?.preorderPublication||canConvert?null:confirmButton} confirming={Boolean(confirm)} onClose={close} onChanged={updateEditorFacts}/>:document}
    </div>;
   }
   const unresolved=pendingDevelopmentCommands(ownLocal);

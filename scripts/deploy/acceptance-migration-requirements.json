@@ -3072,5 +3072,19 @@
     "creates": [],
     "execute": [],
     "sequences": []
+  },
+  "0329_development_preorder_conversion": {
+    "checksum": "07749718a32f113b680eee337e663ec2a4624dba358c0a72c036c4afdae57cf4",
+    "tables": [],
+    "functions": [
+      "guard_workbench_preorder_publication",
+      "guard_workbench_preorder_publication_handover"
+    ],
+    "references": [],
+    "insert": [],
+    "update": [],
+    "creates": [],
+    "execute": [],
+    "sequences": []
   }
 }

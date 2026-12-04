@@ -1,88 +1,160 @@
 {
   "version": 1,
-  "base": "838c135610adf73ef387a42273a081d9f1208205",
-  "sourceFingerprint": "456f526ea0c37a7ef5288199534bf5913b6517315db4cb7c89600b8947322857",
+  "base": "85b8841cb771d03180d000c2543005087582ff52",
+  "sourceFingerprint": "c27b19a59aaaacd403b107b70a678ab22c951d202e12a22ba9294143ccbfb2a5",
   "risk": "full",
+  "authorizationScope": [
+    {
+      "path": "apps/api/migrations/0329_development_preorder_conversion.sql",
+      "action": "added",
+      "kind": "migration",
+      "symbols": [
+        "guard_workbench_preorder_publication",
+        "guard_workbench_preorder_publication_handover"
+      ],
+      "behavior": "只扩充原预下单不可变证据的触发器分支。同事务确认原已发布来源、实际轮次和版本，材料交接须与确认清单一致。不加表、权限、迁移回填或正式业务数据改写。"
+    },
+    {
+      "path": "apps/api/src/platform/migration-manifest.json",
+      "action": "modified",
+      "kind": "migration",
+      "symbols": [
+        "0329_development_preorder_conversion"
+      ],
+      "behavior": "只登记新 0329 文件校验和，不改前序迁移。"
+    },
+    {
+      "path": "apps/api/src/production-platform/development-service.ts",
+      "action": "modified",
+      "kind": "core-write",
+      "symbols": [
+        "convertToPreorder"
+      ],
+      "behavior": "原权限、生命周期锁和版本下，新增同一已发布纯开发单转预下单。追加不可变投料清单，沿原交接，不发号或改原技术资料。"
+    },
+    {
+      "path": "apps/api/src/production-platform/identity-service.ts",
+      "action": "modified",
+      "kind": "core-write",
+      "symbols": [
+        "createOrder"
+      ],
+      "behavior": "正式确认沿原订单入口和写入，校验当前预下单的客户、投料清单和原单号，不在保存或送审时改类型。"
+    },
+    {
+      "path": "apps/api/src/production-platform/preparation-material-repository.ts",
+      "action": "modified",
+      "kind": "core-write",
+      "symbols": [
+        "appendPreparationMaterial"
+      ],
+      "behavior": "仅转换来源的同单交接与新的实际投料引用当前材料，历史记录保留。原有效明细按其确切材料证据接续。"
+    },
+    {
+      "path": "apps/api/src/production-platform/production-readiness-service.ts",
+      "action": "modified",
+      "kind": "core-write",
+      "symbols": [
+        "record"
+      ],
+      "behavior": "原跟单投料权限和版本不变，转换后拒绝使用旧页面提交已排除的面料。"
+    },
+    {
+      "path": "apps/api/src/production-platform/development-electronic-handover.ts",
+      "action": "modified",
+      "kind": "core-write",
+      "symbols": [
+        "shareApprovedDesignVersions"
+      ],
+      "behavior": "原电子交接按同单当前面料范围计算材料引用。原权限、已发布技术版本以及实体接收动作不变。"
+    },
+    {
+      "path": "apps/api/src/production-platform/production-instruction-service.ts",
+      "action": "modified",
+      "kind": "core-write",
+      "symbols": [
+        "assertConvertedFabricScope"
+      ],
+      "behavior": "原制单初始化沿转换后的面料范围，保存与采用轮次不接收经稳定 ID 识别的已排除原行。"
+    }
+  ],
   "rules": [
     {
-      "rule": "主布、配布幅宽在纯开发、预下单及已确认订单的原建单链路为选填。保留实际输入和原字段，别处及其它必填不动。",
-      "source": "Eric 批准 Work 接手原 Chat 7ee45288-df28-5ff9-868f-75e7112e8a2a。用户实际传入 acceptance-fabric-width-fix.patch，SHA-256 685d4472d3794c873cf441e64c6a772e55b14ad899fec442b06dd1bfbcb12eaf，原产品差异在实际 release base 核对后采用，旧测试回执未复用。",
+      "rule": "纯开发在客户实际下单后可以沿原单转预下单或直接转正式。实际确认前只记投料，不重复发号、派单和开启正式计时。",
+      "source": "Eric 批准开发单类型与转换方案；模块 02 审定消息 8ad21105-f8f5-55c6-a4e6-da6c9c9a3b6d；最新实施口径覆盖原稿的正式中途保存。",
       "writes": [
-        "apps/api/src/production-platform/development-service.ts",
+        "apps/api/migrations/0329_development_preorder_conversion.sql#guard_workbench_preorder_publication",
+        "apps/api/migrations/0329_development_preorder_conversion.sql#guard_workbench_preorder_publication_handover",
+        "apps/api/src/platform/migration-manifest.json#0329_development_preorder_conversion",
+        "apps/api/src/production-platform/bulk-preparation-service.ts",
+        "apps/api/src/production-platform/development-current-handover-batch.ts",
+        "apps/api/src/production-platform/development-current-materials.ts",
+        "apps/api/src/production-platform/development-electronic-handover.ts#shareApprovedDesignVersions",
+        "apps/api/src/production-platform/development-routes.ts",
+        "apps/api/src/production-platform/development-service.ts#convertToPreorder",
+        "apps/api/src/production-platform/development-source-lifecycle.ts",
+        "apps/api/src/production-platform/identity-service.ts#createOrder",
+        "apps/api/src/production-platform/journey-selection-query.ts",
+        "apps/api/src/production-platform/order-time-native-timing.ts",
+        "apps/api/src/production-platform/order-time-operation-state.ts",
+        "apps/api/src/production-platform/preparation-material-repository.ts#appendPreparationMaterial",
+        "apps/api/src/production-platform/preparation-todos.ts",
+        "apps/api/src/production-platform/production-instruction-service.ts#assertConvertedFabricScope",
+        "apps/api/src/production-platform/production-readiness-repository.ts",
+        "apps/api/src/production-platform/production-readiness-service.ts#record",
+        "apps/api/src/production-platform/warehouse-fabric-report-lots.ts",
+        "apps/api/src/production-platform/warehouse-receipt-page.ts",
+        "apps/web/src/designer-order-workbench.css",
+        "apps/web/src/designer-order-workbench.tsx",
         "apps/web/src/development-document-fields.tsx",
+        "apps/web/src/development-preorder-conversion.tsx",
+        "apps/web/src/digital-designer-workspace.tsx",
         "apps/web/src/digital-development-create-form.tsx",
-        "apps/web/src/digital-development-validation.ts",
+        "apps/web/src/digital-development-panel.tsx",
         "packages/contracts/src/digital-development.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/unit/development-create-size-optional.test.ts"
+        "scripts/deploy/acceptance-migration-requirements.json",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
       ],
       "reads": [
-        "apps/api/src/production-platform/development-document-format.ts#developmentDraftForSave",
-        "apps/api/src/production-platform/development-round-service.ts#developmentPublishErrors",
-        "apps/api/src/production-platform/development-amendment-service.ts#developmentPublishErrors",
-        "apps/api/src/production-platform/identity-service.ts#confirm",
-        "apps/api/src/production-platform/quotation-assembly.ts#assembleQuotation"
+        "apps/api/src/production-platform/development-workbench-business-roots.ts#readDesignerBusinessRoots",
+        "apps/api/src/production-platform/development-document-snapshot.ts#developmentDocumentSnapshot",
+        "apps/api/src/production-platform/order-time-automatic.ts#automaticOrderTime",
+        "apps/api/src/production-platform/warehouse-receipt-work.ts#readWarehouseReceiptWork"
       ],
       "oldTests": [
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
         "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
-        "tests/unit/development-create-size-optional.test.ts"
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
       ],
-      "initialization": "按原设计师入口实办既有隔离样本。实际建单中同单双面料留空及填入，保存恢复与发布快照，不改变复版既有验证、不手工改正式数据。",
-      "dateAndPermission": "只限原建单前后端校验。不改数据格式、数据库、发号、日期口径、权限、转单、大货、磁盘或部署。",
-      "expectation": "纯开发主布有值配布留空，步骤换页保存和发布后原值不变；已确认订单主布留空配布有值，原稿、已发布和下游按原流程；预下单主布留空仍实际发布，辅料没实物而缺日期继续被服务端拒绝。",
+      "initialization": "通过隔离库原发布入口准备纯开发事实和原任务，浏览器从开发工作区、原跟单和仓库原入口读写；无需手改已发布资料。0329 演进既有函数，无新表或历史回填。",
+      "dateAndPermission": "来源锁、原审核、同原单版本、活跃账号和实际跟单不变。保留技术发布、原始任务及原计时。正式时点随原确认；不改主分支、Acceptance 或生产。",
+      "expectation": "退出不写、删除无关面料后正确转预下单、重放后仍同一单。96 米由原跟单保存，转正式后本单配码与交期、制单和仓库读回，不复活原配布，原技术发布快照不改。",
       "checks": [
-        "fabric-width-original-native",
-        "fabric-width-bounded-unit"
+        "original-order-conversion"
       ]
     }
   ],
   "checks": [
     {
-      "id": "fabric-width-original-native",
+      "id": "original-order-conversion",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 6,
+      "passed": 3,
       "failed": 0,
-      "skipped": 44,
-      "testedHead": "838c135610adf73ef387a42273a081d9f1208205",
-      "sourceFingerprint": "456f526ea0c37a7ef5288199534bf5913b6517315db4cb7c89600b8947322857",
-      "cwd": "/tmp/dx-fabric-width.Gv0dOp2E/repo",
-      "command": "bash run-native.sh width-frozen-native --combined (production pinned entry selection and focused original flows)",
-      "context": "CI lock-pinned Playwright Chromium 141.0.7390.37, PostgreSQL 16.14 isolated low-privilege roles, Node 22, serial test file workers. Old pre-order response reproduced a missing-width error. Candidate real original UI and PostgreSQL cover pure development and formal creation with real primary/contrast fabrics and preorder with original procurement handover, original pattern, quotation and confirmed order reads.",
-      "startedAt": "2026-12-04T06:41:06.604Z",
-      "endedAt": "2026-12-04T06:44:58.480Z",
-      "log": "/tmp/dx-fabric-width.Gv0dOp2E/width-frozen-native.json",
-      "logSha256": "652507580470d91f720fadb93ced8194c7998ea3a7fad508a842d27df138bf8d",
+      "skipped": 41,
+      "testedHead": "85b8841cb771d03180d000c2543005087582ff52",
+      "sourceFingerprint": "c27b19a59aaaacd403b107b70a678ab22c951d202e12a22ba9294143ccbfb2a5",
+      "cwd": "/tmp/dx-order-conversion.wKiHb0tP/repo",
+      "command": "bash ../run-native.sh roundtrip-final 'resumes an unnumbered draft|fills missing procurement quantity|keeps the same pure development source'",
+      "context": "CI 锁定版本 Chromium、真实隔离 PostgreSQL 16.14 与 Node 22。直接建预下单、纯开发直接转正式、同一张单删除与取消、转换后的原跟单、正式确认、原制单及仓库均通过。",
+      "startedAt": "2026-12-04T07:53:56.579Z",
+      "endedAt": "2026-12-04T07:55:52.231Z",
+      "log": "/tmp/dx-order-conversion.wKiHb0tP/roundtrip-final.json",
+      "logSha256": "f7b977c494157a0bae907a1d99792e7da4466c0b950415acd8c3285a050b5f43",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "652507580470d91f720fadb93ced8194c7998ea3a7fad508a842d27df138bf8d"
-        }
-      ]
-    },
-    {
-      "id": "fabric-width-bounded-unit",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 43,
-      "failed": 0,
-      "skipped": 0,
-      "testedHead": "838c135610adf73ef387a42273a081d9f1208205",
-      "sourceFingerprint": "456f526ea0c37a7ef5288199534bf5913b6517315db4cb7c89600b8947322857",
-      "cwd": "/tmp/dx-fabric-width.Gv0dOp2E/repo",
-      "command": "vitest run --maxWorkers 1 tests/unit/development-create-size-optional.test.ts tests/unit/development-creation-draft.test.ts tests/unit/workbench-creation-data.test.ts tests/unit/workbench-material-amount.test.ts tests/unit/preorder-investment-applicability.test.ts tests/unit/quotation-material-unit.test.ts",
-      "context": "Node 22, isolated browser-free unit scope. Width omission is allowed only with the original creation option. Composition, supplier, order date, draft version, original unit and material identity rules remain; populated widths survive the unchanged schema and persistence path.",
-      "startedAt": "2026-12-04T06:41:26.350Z",
-      "endedAt": "2026-12-04T06:41:33.174Z",
-      "log": "/tmp/dx-fabric-width.Gv0dOp2E/width-unit.json",
-      "logSha256": "0b4ee18c3e1c376b86059f99bbdbaa65b778e58fb80d623d6a00d899d4310b85",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "0b4ee18c3e1c376b86059f99bbdbaa65b778e58fb80d623d6a00d899d4310b85"
+          "sha256": "f7b977c494157a0bae907a1d99792e7da4466c0b950415acd8c3285a050b5f43"
         }
       ]
     }

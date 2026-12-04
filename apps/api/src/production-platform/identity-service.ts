@@ -1,5 +1,6 @@
+import {convertedPreorderMaterials} from './development-current-materials.js';
 import {creationOrderIssues,developmentCreationBasicsIssues,developmentPreparationQuantityIssues} from '@dx-rework/contracts/digital-development';
-import {developmentSourceLifecycle,effectiveDevelopmentSourceSql,workbenchPreorderPublication} from './development-source-lifecycle.js';
+import {developmentSourceLifecycle,effectiveDevelopmentSourceSql,preorderDraftOrder,workbenchPreorderPublication} from './development-source-lifecycle.js';
 import {assertWholeOrderActive,wholeOrderActiveSql} from './whole-order-visibility.js';
 import {WholeOrderDeletionService} from './whole-order-deletion-service.js';
 import {bridgePreparationMaterials} from './preparation-series-bridge.js';
@@ -374,6 +375,9 @@ export class DigitalProductionIdentityService {
         if(await developmentRevisionSource(client,sourceId))fail('复版沿原开发档案的客户订单，不重复建立大货数量');
         if (!isRootActor(actor) && source.created_by !== actor.actorId && !approved) digitalForbidden();
         createdBy = source.created_by;
+        const preorderPublication=await workbenchPreorderPublication(client,sourceId);
+        const preorderCustomer=preorderDraftOrder(preorderPublication?.document)?.customerCode;
+        if (preorderCustomer&&preorderCustomer!==input.customerCode)fail('客户与当前预下单不一致');
         if (source.design_style_no !== input.designStyleNo || (source.temporary_style_no ?? "") !== (input.temporaryStyleNo ?? "") || (source.customer_code && source.customer_code !== input.customerCode)) fail("下单资料与开发来源不一致");
         const existing = await client.query("SELECT production_order_id,creation_hash FROM digital_production_orders WHERE source_id=$1", [sourceId]);
         if (existing.rows[0]) {
@@ -381,9 +385,9 @@ export class DigitalProductionIdentityService {
           return this.readWith(client, actor, existing.rows[0].production_order_id);
         }
         const published=await developmentDocumentRow(client,sourceId);
-        preorder=Boolean(source.workbench_generated_number&&await workbenchPreorderPublication(client,sourceId));
+        preorder=Boolean(preorderPublication&&(source.workbench_generated_number||preorderPublication.converted));
         if(published?.status!=="published"&&!preorder)fail("请先发布开发单，再正式确认客户订单");
-        const selected=published?.document;
+        const selected=published?convertedPreorderMaterials(published.document,preorderPublication):undefined;
         if(selected?.materialUsageSource){
           const issues=[...creationOrderIssues(input),...developmentPreparationQuantityIssues(selected,true)];
           if(issues.length)fail(issues.map(issue=>issue.message).join('；'),400);
@@ -466,7 +470,7 @@ export class DigitalProductionIdentityService {
       const context=acceptanceBusinessContext();if(context){await context.assertScope({kind:'order',id});await context.assertScope({kind:'source',id:sourceId});}
       const source = await this.visibleSource(client, actor, sourceId, true);
       if((await developmentSourceLifecycle(client,sourceId))?.is_draft)fail("请先发布开发草稿");
-      if(source.workbench_generated_number&&await workbenchPreorderPublication(client,sourceId))fail('已发布预下单须沿原来源确认正式订单');
+      if(await workbenchPreorderPublication(client,sourceId))fail('已发布预下单须沿原来源确认正式订单');
       const order = await this.visibleOrder(client, actor, id, true);
       if (!isDigitalLeader(actor) && !(actor.actorRoles.includes("sample_designer") && order.created_by === actor.actorId && source.created_by === actor.actorId)) digitalForbidden();
       if (order.source_id === sourceId) return this.readWith(client, actor, id);

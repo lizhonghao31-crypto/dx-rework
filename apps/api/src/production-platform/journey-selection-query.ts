@@ -56,6 +56,7 @@ export async function readJourneySelections(database:Pool,db:PoolClient,actor:Tr
  const preorderTable=Boolean((await db.query("SELECT to_regclass('digital_development_preorder_publications') AS relation")).rows[0]?.relation);
  const preorderPublished=preorderTable?`r."sourceAccess" AND EXISTS (
   SELECT 1 FROM digital_development_preorder_publications pre
+  JOIN audit_events pa ON pa.id=pre.event_id AND pa.action='digital_development_preorder_published'
   WHERE pre.source_id=s.source_id AND (pre.business_time->>'now')::timestamptz<=r.now)`:'false';
 
  type Row={creationKind:'source'|'order'|null;cockpitRangeComplete:boolean;sourceAccess:boolean;sourcePublished:boolean;sourceReserved:boolean;sourceCreationId:string|null;orderCreationId:string|null;legacyPublishedAt:string|null;legacyOrderAt:string|null;kind:'source'|'order';resource_id:string;status:JourneySelectionRead['status'];id:string;sourceId:string|null;orderId:string|null;designStyleNo:string;temporaryStyleNo:string|null;customer:string|null;category:string|null;designer:string|null;styleName:string|null;
