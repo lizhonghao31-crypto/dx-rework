@@ -50,6 +50,7 @@
       "checks": [
         "board-browser-delivery",
         "board-types-and-migrations",
+        "board-original-entry-pinned",
         "board-ci-protocol-index"
       ]
     },
@@ -188,6 +189,29 @@
       "startedAt": "2026-12-04T14:06:50Z",
       "endedAt": "2026-12-04T14:09:08Z",
       "logSha256": "8ef687d0c793dfb127b540bd18d0a8db75ffa3e4df6c135569f447e901d4f5ec"
+    },
+    {
+      "id": "board-original-entry-pinned",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 49,
+      "testedHead": "fbb46d9639d87e86ddb1d202db4f9c6df34e7a7e",
+      "sourceFingerprint": "43b0462e1928d54142301aa95f3f9acf1d85046adc2528e8da0a3e260ab6a642",
+      "cwd": "/tmp/dx-board-revision-workbench",
+      "context": "发布基线锁定的四条原入口，同等选择和真实 Chromium/PostgreSQL，两个测试库均检查清理。",
+      "command": "DX_DRAFT_PORT=56754 bash /tmp/dx-board-revision-native/run-v6-pinned.sh v6-pinned-frozen --pinned",
+      "startedAt": "2026-12-04T14:08:23Z",
+      "endedAt": "2026-12-04T14:10:58Z",
+      "logSha256": "8a23b0bb53c81a0737fa4394bd25e3be94753a6d3e9d9ef585ef95ee4fc185ea",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "6e540ffbb760757b9a6f46726efd8ac9473bb51229184680de9c70a3476f36e5"
+        }
+      ]
     },
     {
       "id": "board-ci-protocol-index",
