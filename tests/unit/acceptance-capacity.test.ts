@@ -24,6 +24,9 @@ describe('official staged capacity and fixed storage metadata',()=>{
 capacity_check() { python3 -B "$TEST_PROBE" "$1"; }
 runuser() { printf 'EFFECT:%s\\n' "\${@: -2:1}"; }
 sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+python3() {
+  if [[ "\${2:-}" == prepare-worker ]]; then printf 'EFFECT:prepare\\n'; else command python3 "$@"; fi
+}
 snapshot=/TEST/snapshot
 root=/TEST/fixture-root
 tool_root=/TEST/tool

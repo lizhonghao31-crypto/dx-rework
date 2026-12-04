@@ -268,8 +268,12 @@ worker() {
     backup) capacity_check backup "$sha" || return $?;;
     stop) capacity_check stop "$sha" || return $?;;
   esac
-  runuser -u dxacceptance -- env -i HOME=/home/dxacceptance USER=dxacceptance PATH="$PATH" DX_REWORK_LOCK_FD=9 \
-    bash "$tool_root/scripts/deploy/update-acceptance-local.sh" "$sha" "$snapshot" "$1" "$tool_root" 7<&- || rc=$?
+  if [[ "$1" == prepare ]]; then
+    python3 "$tool_root/scripts/deploy/acceptance-capacity.py" prepare-worker "$snapshot" "$tool_root" "$sha" 7<&- || rc=$?
+  else
+    runuser -u dxacceptance -- env -i HOME=/home/dxacceptance USER=dxacceptance PATH="$PATH" DX_REWORK_LOCK_FD=9 \
+      bash "$tool_root/scripts/deploy/update-acceptance-local.sh" "$sha" "$snapshot" "$1" "$tool_root" 7<&- || rc=$?
+  fi
   # At prepare return the real worker has left the workspace, verified the
   # candidate and installed its copies. No historical workspace is eligible.
   if [[ "$1" == prepare && "$rc" == 0 && "$new_build" == true && -d "$path" ]]; then

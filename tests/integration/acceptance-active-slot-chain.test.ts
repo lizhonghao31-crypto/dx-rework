@@ -14,7 +14,12 @@ const activationCases = [
   'test_missing_registration_with_wrong_sha_is_rejected',
   'test_missing_registration_with_wrong_dump_is_rejected',
 ];
-const originalCases = allCases.filter(name => !activationCases.includes(name));
+const capacityCases = [
+  'test_each_capacity_failure_precedes_its_heavy_action_and_preserves_old_data',
+  'test_success_records_stage_capacity_and_persists_immutable_restart_generation',
+  'test_actual_update_rechecks_drop_at_stop_and_does_not_require_unknown_migration_approval',
+];
+const originalCases = allCases.filter(name => ![...activationCases, ...capacityCases].includes(name));
 function runCases(cases: string[], count: number) {
   const result = spawnSync('python3', [script, ...cases.map(name => `ActiveSlotChainTests.${name}`)], {
     encoding: 'utf8', timeout: 180000,
@@ -26,12 +31,16 @@ function runCases(cases: string[], count: number) {
 
 describe('offline Acceptance active-slot script chain', () => {
   it('runs real controllers, worker, verifier, explicit tool installation and rollback', () => {
-    expect(allCases).toHaveLength(22);
-    expect(new Set(allCases).size).toBe(22);
-    expect(originalCases).toHaveLength(14);
+    expect(allCases).toHaveLength(23);
+    expect(new Set(allCases).size).toBe(23);
+    expect(originalCases).toHaveLength(12);
     expect(activationCases).toHaveLength(8);
-    expect(activationCases.every(name => allCases.includes(name))).toBe(true);
-    runCases(originalCases, 14);
+    expect(capacityCases).toHaveLength(3);
+    expect([...originalCases, ...activationCases, ...capacityCases].sort()).toEqual([...allCases].sort());
+    runCases(originalCases, 12);
+  }, 190000);
+  it('runs stage capacity rechecks and refusal through the original update controller', () => {
+    runCases(capacityCases, 3);
   }, 190000);
   it('runs every added PM2 interruption and persistence case within the same bounded timeout', () => {
     runCases(activationCases, 8);
