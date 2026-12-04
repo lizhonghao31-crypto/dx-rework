@@ -22,7 +22,7 @@ import type { TrustedActorContext } from "../tools/repositories.js";
 import { ApplicationError } from "../platform/errors.js";
 import { DigitalProductionAccessPolicy, digitalForbidden, digitalNotFound, isDigitalLeader, isDigitalManagementReader, isDigitalTechnicalManager } from "./access-policy.js";
 import { DigitalProductionTaskService } from "./task-service.js";
-import { developmentDocumentRow } from "./development-round-repository.js";
+import { currentDevelopmentMaterialRow } from "./development-current-materials.js";
 import { resolveDigitalChild } from "./child-link-repository.js";
 import { isRootActor } from "../access/business-authority.js";
 import {journeyTaskSummaries} from './journey-task-summary.js';
@@ -42,7 +42,7 @@ export class BulkPreparationService {
  private tasks(){return new DigitalProductionTaskService(this.database);}
  async gates(db:DB,id:string){
   const order=(await db.query("SELECT * FROM digital_production_orders WHERE production_order_id=$1",[id])).rows[0]??digitalNotFound();
-  const source=order.source_id?await developmentDocumentRow(db,order.source_id):null;
+  const source=order.source_id?await currentDevelopmentMaterialRow(db,order.source_id):null;
   const instruction=(await db.query(`SELECT v.* FROM digital_instruction_documents d JOIN digital_instruction_versions v ON v.production_order_id=d.production_order_id AND v.version=d.published_version WHERE d.production_order_id=$1`,[id])).rows[0];
   const technical=source&&await technicalEnrollment(db,order.source_id)?await effectiveTechnicalEvidence(db,order.source_id,source.round_number,'整款',order.customer_code):null;
   const customerSampleFact=!technical&&source?.status==='published'?(await db.query("SELECT fact_id,payload,actor_id FROM digital_development_route_facts WHERE source_id=$1 AND route_version=$2 AND kind='客户样板确认'",[order.source_id,source.round_number])).rows[0]??null:null;

@@ -1,3 +1,5 @@
+import type {DigitalOrder} from '@dx-rework/contracts/digital-production';
+import './designer-order-workbench.css';
 import {DevelopmentPrintSheetDirectory} from './development-print-sheet-workspace.js';
 import {DevelopmentCraftSamplePanel} from './development-craft-sample-panel.js';
 import {DevelopmentFeedbackHistory} from './development-technical-workspace.js';
@@ -91,7 +93,7 @@ export function DesignerHandlingItems({handling,hrefFor,limit=Infinity,showRetur
  </div>;
 }
 
-export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,document,confirmationAction,confirmation,confirming,onClose,onChanged}:{sourceId:string;round?:number|undefined;actorId?:string|undefined;item?:DevelopmentWorkspaceItem|undefined;sheet?:DevelopmentSheet|undefined;image?:ReactNode;document:ReactNode;confirmationAction?:ReactNode;confirmation:ReactNode;confirming?:boolean;onClose:()=>void;onChanged:()=>void}){
+export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,document,confirmationAction,conversionAction,formalOrder,confirmation,confirming,onClose,onChanged}:{sourceId:string;round?:number|undefined;actorId?:string|undefined;item?:DevelopmentWorkspaceItem|undefined;sheet?:DevelopmentSheet|undefined;image?:ReactNode;document:ReactNode;confirmationAction?:ReactNode;conversionAction?:ReactNode;formalOrder?:DigitalOrder|undefined;confirmation:ReactNode;confirming?:boolean;onClose:()=>void;onChanged:()=>void}){
  const [focus,setFocus]=useState<VisibleArea|null>(()=>{
   const area=new URLSearchParams(window.location.search).get('area');
   const prior=DESIGNER_ORDER_AREAS.find(key=>key===area);
@@ -161,6 +163,25 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
   ?<DigitalReadFailure error={recordError} onRetry={reloadRecords} retryLabel="重试读取原记录"/>
   :exactRecords?render(exactRecords):<p role="status">正在读取本单授权记录…</p>;
 
+ const orderId=sheet?.productionOrderId??journey?.orderId;
+ const [originalOrder,setOriginalOrder]=useState<DigitalOrder|null>(null);
+ const [orderReadError,setOrderReadError]=useState('');
+ const [orderReadRetry,setOrderReadRetry]=useState(0);
+ const order=formalOrder?.productionOrderId===orderId?formalOrder:originalOrder?.productionOrderId===orderId?originalOrder:null;
+ useEffect(()=>{
+  if(!orderId||formalOrder?.productionOrderId===orderId)return;
+  const controller=new AbortController();setOrderReadError('');
+  void digitalRequest<DigitalOrder>(`orders/${orderId}`,'GET',undefined,undefined,{signal:controller.signal})
+   .then(value=>{if(!controller.signal.aborted&&value.productionOrderId===orderId&&value.sourceId===sourceId)setOriginalOrder(value);})
+   .catch(reason=>{if(!controller.signal.aborted){setOriginalOrder(null);setOrderReadError(reason instanceof Error?reason.message:'正式订单资料读取未完成');}});
+  return()=>controller.abort();
+ },[orderId,sourceId,formalOrder,orderReadRetry]);
+ const procurementOnly=Boolean(sheet?.preorderPublication&&!sheet.preorderPublication.converted
+  &&sheet.status==='draft'&&!sheet.productionOrderId&&!journey?.orderId);
+ const orderNumber=sheet?.numberedIdentity?.orderNumber??journey?.identity?.businessNumber;
+ const styleNumber=journey?.designStyleNo??sheet?.designStyleNo;
+ const orderType=sheet?.productionOrderId||journey?.orderId?'正式订单':sheet?.preorderPublication?'预下单':sheet?.status==='published'?'纯开发':sheet?'开发草稿':null;
+
  return <RevisionCommentIntentContext.Provider value={{target:commentIntent,start:setCommentIntent,
   clear:intent=>setCommentIntent(current=>current===intent?null:current)}}>
   <div className="designer-order-workbench">
@@ -169,36 +190,43 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
    <h1>本单资料</h1>
    <div className="designer-order-summary">{image}<div>
     <h2>{sheet?.document?.workbenchSheet?.styleName?.trim()||'款式（品名）未登记'} <OrderRushBadge value={sheet?sheet.orderRush:item?.orderRush}/></h2>
-    <p>款号 {journey?.designStyleNo??sheet?.designStyleNo??'待核对'}{sheet?.temporaryStyleNo?` · 代用款号 ${sheet.temporaryStyleNo}`:''}</p>
-    <dl><div><dt>订单ID</dt><dd>{sheet?.numberedIdentity?.orderNumber??journey?.identity?.businessNumber??'—'}</dd></div>
+    {styleNumber&&styleNumber!==orderNumber&&<p>款号 {styleNumber}</p>}
+    {sheet?.temporaryStyleNo&&<p>代用款号 {sheet.temporaryStyleNo}</p>}
+    {orderType&&<p className="designer-order-type">当前状态 · {orderType}</p>}
+    <dl><div><dt>订单ID</dt><dd>{orderNumber||'—'}</dd></div>
      <div><dt>设计师</dt><dd>{journey?.designer??sheet?.designerName??'—'}</dd></div>
      <div><dt>跟单</dt><dd>{journey?.merchandisers.map(person=>person.name??'姓名未登记').join('、')||'—'}</dd></div>
      <div><dt>下单日期</dt><dd>{orderDate?beijingCalendarDate(new Date(orderDate)):'—'}</dd></div>
-     <div><dt>性别</dt><dd>{sheet?.document?.workbenchSheet?.gender??'—'}</dd></div>
+     {!procurementOnly&&<><div><dt>性别</dt><dd>{sheet?.document?.workbenchSheet?.gender??'—'}</dd></div>
      <div><dt>板类</dt><dd>{sheet?.document?.workbenchSheet?.boardType??'—'}</dd></div>
      <div><dt>打板类型</dt><dd>{sheet?.developmentType??journey?.developmentType??'—'}</dd></div>
      <div><dt>服装模板</dt><dd>{sheet?.document?.template??'—'}</dd></div>
-     <div><dt>销售年份</dt><dd>{sheet?.numberedSales?.year??'—'}</dd></div>
+     </>}<div><dt>销售年份</dt><dd>{sheet?.numberedSales?.year??'—'}</dd></div>
      <div><dt>销售系列</dt><dd>{sheet?.numberedSales?.series??'—'}</dd></div>
      <div><dt>品牌</dt><dd>{basicFields?.brand||journey?.customer||sheet?.customerCode||'—'}</dd></div>
      <div><dt>参考款 / 版型说明</dt><dd>{basicFields?.referenceNote||'—'}</dd></div>
      <div><dt>开发资料</dt><dd>{sheet?`第 ${sheet.roundNumber??1} 轮 · v${sheet.version}`:'—'}</dd></div>
-     <div><dt>采用资料</dt><dd>{journey?.adoptedRound?`开发第 ${journey.adoptedRound} 轮`:'—'}{journey?.instructionVersion?` · 制单 v${journey.instructionVersion}`:''}</dd></div>
-     <div><dt>正式订单</dt><dd>{sheet?.productionOrderId||journey?.orderId?journey?.orderNumbers.join('、')||'已确认下单':
-       sheet?.preorderPublication?'预下单已发布 · 待正式确认':sheet?.status==='published'?'尚未确认下单':sheet?'开发草稿':'待核对'}</dd></div>
+     {!procurementOnly&&<div><dt>采用资料</dt><dd>{journey?.adoptedRound?`开发第 ${journey.adoptedRound} 轮`:'—'}{journey?.instructionVersion?` · 制单 v${journey.instructionVersion}`:''}</dd></div>}
     </dl>
     {confirmationAction}
+    {conversionAction}
    </div></div>
-   {journey?.orderId&&journey.lines.length>0&&<div className="development-table-scroll" role="region" aria-label="逐 PO 数量与交期" tabIndex={0}>
-    <Table data={journey.lines} idKey="id" density="balanced" columns={[
+   {orderId&&orderReadError&&<p role="alert">{orderReadError} <Button label="重试读取正式订单" size="sm" onClick={()=>setOrderReadRetry(value=>value+1)}/></p>}
+   {orderId&&(order?.lines.length||journey?.lines.length)?<div className="development-table-scroll" role="region" aria-label="逐 PO 数量与交期" tabIndex={0}>
+    {order?<Table data={order.lines} idKey="lineId" density="balanced" columns={[
+     {key:'po',header:'PO',renderCell:line=>line.formalPoNo??line.poNumber??line.formalStyleNo??'未登记'},
+     {key:'color',header:'颜色'},
+     {key:'sizes',header:'配码',renderCell:line=>line.sizes.map(size=>`${size.size} × ${size.quantity}`).join(' / ')||'—'},
+     {key:'deliveryDate',header:'客户交期',renderCell:line=>line.customerWarehouseArrivalDate??line.deliveryDate??'未登记'},
+    ]}/>:<Table data={journey?.lines??[]} idKey="id" density="balanced" columns={[
      {key:'po',header:'PO',renderCell:line=>line.po??'未登记'},
      {key:'color',header:'颜色'},
      {key:'orderedQuantity',header:'数量',renderCell:line=>line.orderedQuantity.toLocaleString()},
-     {key:'deliveryDate',header:'客户交期',renderCell:line=>journey.poDeliveryDates?.find(date=>date.lineId===line.id)?.customerWarehouseArrivalDate??'未登记'},
-    ]}/>
-   </div>}
+     {key:'deliveryDate',header:'客户交期',renderCell:line=>journey?.poDeliveryDates?.find(date=>date.lineId===line.id)?.customerWarehouseArrivalDate??'未登记'},
+    ]}/>}
+   </div>:null}
   </header>
-  {current?<CurrentDevelopmentAreas key={`${sourceId}:${sheet.roundNumber??1}`} sourceId={sourceId} actorId={actorId} revision={sheet.materialEvents.length} changed={changed}
+  {procurementOnly?<>{region('document',document)}{confirming&&region('customer',confirmation)}</>:current?<CurrentDevelopmentAreas key={`${sourceId}:${sheet.roundNumber??1}`} sourceId={sourceId} actorId={actorId} revision={sheet.materialEvents.length} changed={changed}
     region={region} sheet={sheet} confirmation={confirmation} leading={tasks=><>
      <DesignerCurrentHandling sourceId={sourceId} round={sheet.roundNumber??1} tasks={tasks} documentVersion={sheet.version} changed={changed} asOf={exactRecords?.asOf??(journey?.sourceId===sourceId?journey.asOf:undefined)}
       existing={item?.handling?.items.length?<DesignerHandlingItems handling={item.handling} showReturnDetails hrefFor={href=>digitalChildDetailHref(href,sourceQuery('document'),urls.base)}/>:null}/>
@@ -215,7 +243,7 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
      <p>请切换到当前已发布轮次办理客户评语。</p>)}
      {region('quotation',<p>请从当前有权报价或订单单据查看原版本。</p>)}
      {region('shipping',<p>请从当前轮次查看原寄样记录。</p>)}</>}
-  {region('records',readResult(journey=>{
+  {!procurementOnly&&region('records',readResult(journey=>{
    const openOriginal=(ref:OriginalDocumentRef)=>{
     const href=originalDocumentHref(ref,sourceQuery('records'),urls.base);if(href)void navigateInternalPage(href);
    };
@@ -223,7 +251,7 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
     returnTo={sourceQuery('records')} onOriginal={openOriginal} onReady={setOriginalVersionsReady}
     relatedOriginals={(stage,returnTo)=><RelatedWorkbenchDocuments journey={journey} stage={stage} returnTo={returnTo}/>}/></>;
   }))}
-  {region('history',readResult(journey=><CockpitOperationLog order={journey} embedded/>))}
+  {!procurementOnly&&region('history',readResult(journey=><CockpitOperationLog order={journey} embedded/>))}
  </div></RevisionCommentIntentContext.Provider>;
 }
 

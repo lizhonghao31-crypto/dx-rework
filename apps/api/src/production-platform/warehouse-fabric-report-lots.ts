@@ -2,7 +2,7 @@ import type {BulkFabricBatchRef,BulkPreparationSheet} from '@dx-rework/contracts
 import type {PreparationResource} from '@dx-rework/contracts/production-readiness';
 import {currentPreparationMaterials,preparationContext,preparationHash,preparationMaterialHistory,type PreparationDB} from './preparation-material-repository.js';
 import {deriveWarehouseReceiptWork,warehouseReceiptCommonView} from './warehouse-receipt-projection.js';
-import {developmentDocumentRow} from './development-round-repository.js';
+import {currentDevelopmentMaterialRow} from './development-current-materials.js';
 import {warehouseFabricInspectionEligibility} from './warehouse-fabric-inspection-eligibility.js';
 import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
 import {readWarehouseReceiptReconciliations,reconciliationResourceKey} from './warehouse-receipt-reconciliation-repository.js';
@@ -32,7 +32,7 @@ export async function readWarehouseFabricInspection(db:PreparationDB,orderId:str
  const {ctx,lines,facts,work,cutover,scopesCurrent}=await readWarehouseFabricReceiptBasis(db,{kind:'order',id:orderId},asOf,false,point);
  const handover=facts.find(fact=>fact.kind==='design_handover'&&fact.scopeRef==='whole');
  if(!cutover&&!ctx.source?.workbench_generated_number&&!handover?.investmentScopeBasis?.preorder)return null;
- const document=ctx.sourceId?await developmentDocumentRow(db,ctx.sourceId):null;
+ const document=ctx.sourceId?await currentDevelopmentMaterialRow(db,ctx.sourceId):null;
  const sourceMaterials=(document?.document.materials??[]) as DevelopmentMaterial[];
  const materials=cutover&&(!sourceMaterials.length||handover?.orderInstructionVersion!=null)
   ?(handover?.handoverMaterials??[]):sourceMaterials;

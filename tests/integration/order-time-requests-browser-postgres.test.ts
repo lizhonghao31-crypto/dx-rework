@@ -258,7 +258,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await tab.page.locator('.dx-doc-toolbar .dx-doc-status').filter({hasText:/结果待核对/}).waitFor();
    expect(await tab.page.getByRole('button',{name:'发布开发单',exact:true}).isDisabled()).toBe(true);
    expect(await tab.page.getByRole('button',{name:'保存开发资料草稿',exact:true}).isDisabled()).toBe(true);
-   expect(await tab.page.getByRole('button',{name:'有确定客户订单',exact:true}).isDisabled()).toBe(true);
+   expect(await tab.page.locator('.development-order-intent').count()).toBe(0);
    expect((await h.db.query('SELECT status FROM digital_development_documents WHERE source_id=$1',[original.sourceId])).rows[0].status).toBe(committed?'published':'draft');
    await tab.page.screenshot({path:join(h.evidence,`development-publish-unknown-${committed}-1165.png`),fullPage:true});
    const lookup=tab.page.waitForResponse(response=>response.request().method()==='GET'&&response.url().includes('/development/submission-receipt?'));

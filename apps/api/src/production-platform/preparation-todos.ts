@@ -1,3 +1,4 @@
+import {convertedPreorderJoinSql,currentDevelopmentMaterialsSql} from './development-current-materials.js';
 import {wholeOrderActiveSql} from './whole-order-visibility.js';
 import {appendSelectedTodo,type TodoSelectionKey,type TodoProjection} from '../todos/selection.js';
 import type {Pool,PoolClient} from 'pg';
@@ -67,6 +68,7 @@ export async function materialInvestmentTodos(db:DB,actor:TrustedActorContext,pr
  const workbench=projection?.merchandiserSelection===true;
  type Candidate={sourceId:string|null;orderId:string|null;styleNo:string;sourceCustomer:string|null;preorder:unknown;handoverId:string;handoverVersion:number;occurredAt:Date;handover:PreparationMaterialFact;
   documentVersion:number|null;roundNumber:number;materials:DevelopmentMaterial[]|null;instruction:InstructionDocument|null;instructionVersion:number|null;orderHandover:boolean;investment:PreparationMaterialFact|null};
+ const preorderJoin=await convertedPreorderJoinSql(db,'res.source_id','pre');
  const rows=(await db.query<Candidate>(`WITH resources AS (
   SELECT s.source_id,o.production_order_id,o.primary_merchandiser_id,s.design_style_no,s.customer_code
   FROM digital_production_sources s LEFT JOIN digital_production_orders o ON o.source_id=s.source_id
@@ -75,21 +77,22 @@ export async function materialInvestmentTodos(db:DB,actor:TrustedActorContext,pr
   SELECT NULL,o.production_order_id,o.primary_merchandiser_id,o.design_style_no,NULL
   FROM digital_production_orders o WHERE o.source_id IS NULL AND o.primary_merchandiser_id=$1
  )
- SELECT res.source_id AS "sourceId",res.production_order_id AS "orderId",res.design_style_no AS "styleNo",res.customer_code AS "sourceCustomer",
-  CASE WHEN $3 AND res.production_order_id IS NULL AND d.document->'customerOrderDraft'->>'stage'='preorder'
-   AND d.document->'customerOrderDraft'->>'withOrder'='true' THEN d.document->'customerOrderDraft'->'order' END AS preorder,
+ SELECT res.source_id AS "sourceId",res.production_order_id AS "orderId",res.design_style_no AS "styleNo",coalesce(pre.document#>>'{customerOrderDraft,order,customerCode}',res.customer_code) AS "sourceCustomer",
+  CASE WHEN $3 AND res.production_order_id IS NULL AND coalesce(pre.document,d.document)->'customerOrderDraft'->>'stage'='preorder'
+   AND coalesce(pre.document,d.document)->'customerOrderDraft'->>'withOrder'='true' THEN coalesce(pre.document,d.document)->'customerOrderDraft'->'order' END AS preorder,
   h.record_id AS "handoverId",h.version AS "handoverVersion",h.occurred_at AS "occurredAt",
   h.body||jsonb_build_object('recordId',h.record_id,'version',h.version,'state',h.state,'scopeRef',h.scope_ref,
    'resource',jsonb_build_object('kind',h.resource_kind,'id',h.resource_id),'valid',true) AS handover,
   coalesce(r.document_version,d.version) AS "documentVersion",coalesce(r.round_number,1) AS "roundNumber",j.version AS "instructionVersion",
   (h.resource_kind='order' AND h.body->>'sourceDocumentVersion' IS NULL) AS "orderHandover",
-  coalesce(r.document,d.document)->'materials' AS materials,j.document AS instruction,
+  ${currentDevelopmentMaterialsSql('coalesce(r.document,d.document)','pre.document')} AS materials,j.document AS instruction,
   CASE WHEN i.record_id IS NOT NULL THEN i.body||jsonb_build_object('state',i.state,'recordId',i.record_id,'version',i.version,'scopeRef',i.scope_ref,
    'resource',jsonb_build_object('kind',i.resource_kind,'id',i.resource_id),'quantities',coalesce(i.body->'quantities','[]'::jsonb),
    'valid',NOT EXISTS(SELECT 1 FROM jsonb_array_elements_text(coalesce(i.body->'evidenceIds','[]'::jsonb)) f(id)
     WHERE NOT EXISTS(SELECT 1 FROM attachments a WHERE a.attachment_id::text=f.id AND a.status='ready'))) END AS investment
   FROM resources res
   LEFT JOIN ${tables.documents} d ON d.source_id=res.source_id
+  ${preorderJoin}
   LEFT JOIN digital_instruction_documents j ON j.production_order_id=res.production_order_id AND j.version>0
   LEFT JOIN LATERAL (SELECT round.document,round.round_number,round.document_version FROM ${tables.rounds} round
    WHERE round.source_id=res.source_id ORDER BY round.round_number DESC LIMIT 1) r ON true

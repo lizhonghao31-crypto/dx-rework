@@ -2,7 +2,7 @@ import {SaveDevelopmentAmendmentSchema,SubmitDevelopmentAmendmentSchema} from "@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { CreateUploadIntentSchema } from "@dx-rework/contracts";
-import { SaveDevelopmentDesignerCorrectionSchema,DevelopmentSubmissionReceiptQuerySchema,SaveDevelopmentSchema, PublishDevelopmentSchema, PublishDevelopmentPreorderSchema, SaveDevelopmentWorkbenchBasicsSchema, DevelopmentMaterialEventSchema } from "@dx-rework/contracts/digital-development";
+import { SaveDevelopmentDesignerCorrectionSchema,DevelopmentSubmissionReceiptQuerySchema,SaveDevelopmentSchema, PublishDevelopmentSchema, PublishDevelopmentPreorderSchema, ConvertDevelopmentPreorderSchema, SaveDevelopmentWorkbenchBasicsSchema, DevelopmentMaterialEventSchema } from "@dx-rework/contracts/digital-development";
 import { businessActor } from "../access/business-authority.js";
 import { ApplicationError } from "../platform/errors.js";
 import type { AttachmentService } from "../tools/attachments.js";
@@ -100,6 +100,8 @@ export function registerDevelopmentRoutes(app: FastifyInstance, dependencies: Di
       reply.header('cache-control','private, no-store');
       return {items:await service.materialSuppliers(trusted,query.q)};
     });
+    app.post(`${base}/convert-to-preorder`,async request=>service.convertToPreorder(
+      await actor(request),id(request,'sourceId'),parse(ConvertDevelopmentPreorderSchema,request.body),key(request)));
     app.post(`${base}/publish-preorder`,async request=>{
       const input=parse(PublishDevelopmentPreorderSchema,request.body);
       return service.publishPreorder(await actor(request),id(request,'sourceId'),input.expectedVersion,key(request));

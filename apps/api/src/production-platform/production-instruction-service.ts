@@ -23,6 +23,8 @@ import { isRootActor } from "../access/business-authority.js";
 import { ApplicationError } from "../platform/errors.js";
 import { DigitalProductionAccessPolicy, digitalForbidden, digitalNotFound } from "./access-policy.js";
 import { DigitalProductionIdentityService } from "./identity-service.js";
+import {convertedPreorderMaterials} from "./development-current-materials.js";
+import {workbenchPreorderPublication} from "./development-source-lifecycle.js";
 import { developmentDocumentRow } from "./development-round-repository.js";
 import {approvedOrderTimeOrder} from './order-time-admission.js';
 import {automaticOrderTime} from './order-time-automatic.js';
@@ -67,7 +69,7 @@ export class ProductionInstructionService {
     const pattern=technical?.pattern;
     const materialUsage=usePattern?await instructionPatternUsages(db,order.sourceId!,row.round_number,design,pattern??null):undefined;
     const patternRevision=pattern?`${pattern.artifact.artifactSetId}:${pattern.artifact.version}`:null;
-    const source=technical?.document??design;
+    const source=convertedPreorderMaterials(technical?.document??design,await workbenchPreorderPublication(db,order.sourceId!));
     document.secondaryCraft=source.craft;if(source.craftSteps)document.craftSteps=source.craftSteps; document.unit = source.unit; document.process = [source.craft === "无" ? "" : source.craft, source.washing === "免洗" ? "" : source.washing].filter(Boolean).join("／");
     document.comments = source.instructions;
     document.measurements = source.measurements.map(item => ({ id: randomUUID(), name: item.name, tolerance: "", method: "", values: document.sizes.map(size => item.values[source.sizes.indexOf(size)] ?? "") }));
@@ -170,6 +172,16 @@ export class ProductionInstructionService {
     const bind=await this.lockImageBindings(db,actor,order,document);
     await bind();
   }
+  private async assertConvertedFabricScope(db:Database,order:DigitalOrder,document:InstructionDocument,round?:number|null){
+    if(!order.sourceId)return;
+    const publication=await workbenchPreorderPublication(db,order.sourceId);
+    if(!publication?.converted||!publication.document)return;
+    const original=await developmentDocumentRow(db,order.sourceId,round??undefined);
+    const active=new Set(publication.document.materials.map(material=>material.materialId));
+    const removed=new Set((original?.document.materials as DevelopmentDocument['materials']|undefined)?.flatMap(material=>
+     material.category!=='辅料'&&!active.has(material.materialId)?[sourcedInstructionMaterialId(order.productionOrderId,order.sourceId!,material.materialId)]:[])??[]);
+    if(document.fabrics.some(material=>removed.has(material.id)))fail('本单已调整投料范围，请重新读取当前面料后继续制单');
+  }
   async save(actor: TrustedActorContext, id: string, input: { expectedVersion: number; orderVersion: number; document: InstructionDocument;sourceRound?:number|null|undefined;expectedPatternRevision?:string|null|undefined }, key: string) {
     return this.command(actor,id,"save",key,input,async(db,order) => {
       const current = await this.read(actor,id,db);
@@ -178,6 +190,7 @@ export class ProductionInstructionService {
       if(current.version===0&&input.sourceRound!==undefined&&input.sourceRound!==current.sourceRound)fail("开发资料已更新，请重新读取初始制单后核对");
       if(input.expectedPatternRevision!==undefined&&input.expectedPatternRevision!==current.patternRevision)fail('纸样成果已更新，请重新读取制单后核对');
       const document=this.applyPatternUsage(input.document,current.document,current.document);
+      await this.assertConvertedFabricScope(db,order,document,current.sourceRound);
       await validateSpecialCraftChoices(db,input.document.craftSteps??[],current.document.craftSteps??[],'bulk');
       await this.bindImages(db,actor,order,document);
       await db.query(`INSERT INTO digital_instruction_documents(production_order_id,version,order_version,document,source_round,updated_by) VALUES($1,1,$2,$3,$4,$5)
@@ -195,6 +208,7 @@ export class ProductionInstructionService {
       if(input.decisions.length!==comparison.groups.length||new Set(input.decisions.map(item=>item.group)).size!==input.decisions.length||input.decisions.some(item=>!comparison.groups.includes(item.group)))fail("请逐项选择采用新值或保留本单原值");
       let document:InstructionDocument;
       try{document=applyInstructionSourceReview(this.applyPatternUsage(input.document,current.document,current.document),comparison.proposed,input.decisions,comparison.before);}catch{return fail("核对后的资料超出制单限制或尺码不一致，请调整后重试");}
+      await this.assertConvertedFabricScope(db,order,document,comparison.sourceRound);
       await validateSpecialCraftChoices(db,document.craftSteps??[],current.document.craftSteps??[],'bulk');
       await this.bindImages(db,actor,order,document);
       await db.query(`INSERT INTO digital_instruction_documents(production_order_id,version,order_version,document,source_round,updated_by) VALUES($1,1,$2,$3,$4,$5)

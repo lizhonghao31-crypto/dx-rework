@@ -202,7 +202,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await link.focus();
    await page.keyboard.press('Enter');
    await expect.poll(()=>new URL(page.url()).searchParams.get('development')).toBe(legacy!.id);
-   await page.locator('.designer-order-identity').getByText('款号 '+legacy!.style,{exact:true}).waitFor();
+   const identity=page.locator('.designer-order-identity');
+   await identity.getByText('款号 '+legacy!.style,{exact:true}).waitFor();
+   const orderNumber=identity.locator('dl > div').filter({has:page.getByText('订单ID',{exact:true})}).locator('dd');
+   expect(await orderNumber.textContent()).toBe('—');
    await page.getByRole('button',{name:'返回来源',exact:true}).click();
    await link.waitFor();
    expect(await search.inputValue()).toBe(legacy!.style);

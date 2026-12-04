@@ -7,7 +7,7 @@ import type {InstructionDocument} from '@dx-rework/contracts/production-instruct
 import {PREPARATION_RULE_VERSION,preparationInvestmentRowKey as investmentRowKey} from '@dx-rework/contracts/production-readiness';
 import {businessNow,acceptanceBusinessContext} from '../acceptance-clock/business-time.js';
 import {digitalNotFound} from './access-policy.js';
-import {developmentDocumentRow} from './development-round-repository.js';
+import {currentDevelopmentMaterialRow} from './development-current-materials.js';
 import {deriveStyleLabelOccurrences} from './style-label-evidence.js';
 import {originalPreorderDemandBalance,PREORDER_APPLICABILITY_EVENT,projectPreorderInvestmentApplicability,readPreorderApplicabilityProofs} from './preorder-investment-evidence.js';
 import type {DevelopmentDocument} from '@dx-rework/contracts/digital-development';
@@ -123,7 +123,7 @@ function designHandoverVersionReasons(body:PreparationMaterialRecord,resourceKin
 }
 
 export async function attachCurrentPreorderApplicability(db:PreparationDB,history:PreparationMaterialFact[],
- sourceId:string|null,document:{document:Pick<DevelopmentDocument,'materials'>;version:number;round_number:number}|null|undefined,
+ sourceId:string|null,document:{document:Pick<DevelopmentDocument,'materials'>;version:number;round_number:number;convertedPreorder?:boolean}|null|undefined,
  preloadedProofs?:Awaited<ReturnType<typeof readPreorderApplicabilityProofs>>){
  if(!sourceId||!document)return history;
  const investment=history.find(fact=>fact.kind==='material_investment'&&fact.scopeRef==='whole'&&fact.resource.kind==='source'&&fact.resource.id===sourceId);
@@ -131,12 +131,15 @@ export async function attachCurrentPreorderApplicability(db:PreparationDB,histor
  const initial=handovers[0],purchaseBasis=investment?.investmentScopeBasis;
  const origin=purchaseBasis&&handovers.find(fact=>fact.recordId===purchaseBasis.handoverRecordId&&fact.version===purchaseBasis.handoverVersion);
  const choices=[...new Set([initial,origin])].filter((handover):handover is PreparationMaterialFact=>
-  Boolean(handover?.investmentScopeBasis?.preorder&&handover.sourceDocumentVersion!==document.version&&handover.state==='ready'&&
+  Boolean(handover?.investmentScopeBasis&&(handover.investmentScopeBasis.preorder&&handover.sourceDocumentVersion!==document.version||
+   document.convertedPreorder&&handover===origin&&origin!==initial)&&handover.state==='ready'&&
    !handover.invalidReasons.some(reason=>reason!==sourceHandoverChanged)));
  if(!choices.length)return history;
  const proofs=preloadedProofs??await readPreorderApplicabilityProofs(db,[sourceId]);
  const projections=new Map(choices.flatMap(handover=>{
-  const projected=projectPreorderInvestmentApplicability(handover,investment,{version:document.version,roundNumber:document.round_number,
+  const originalBasis=document.convertedPreorder&&handover===origin&&origin!==initial&&handover.investmentScopeBasis
+   ?{...handover,investmentScopeBasis:{...handover.investmentScopeBasis,preorder:true as const}}:handover;
+  const projected=projectPreorderInvestmentApplicability(originalBasis,investment,{version:document.version,roundNumber:document.round_number,
    materials:document.document.materials},proofs);
   return projected?[[handover,projected] as const]:[];
  }));
@@ -172,7 +175,7 @@ export async function preparationMaterialHistory(db:PreparationDB,context:Awaite
  const result:PreparationMaterialFact[]=[];
  const orderInstruction=context.orderId&&rows.some(row=>row.kind==='design_handover'&&row.body.orderInstructionVersion!==undefined||row.resource_kind==='order'&&row.body.warehouseReceipt)
   ?await directInvestmentInstruction(db,context.orderId):null;
- const receiptSource=context.sourceId&&rows.some(row=>row.resource_kind==='source'&&(row.body.warehouseReceipt||row.kind==='design_handover'))?await developmentDocumentRow(db,context.sourceId):null;
+ const receiptSource=context.sourceId&&rows.some(row=>row.resource_kind==='source'&&(row.body.warehouseReceipt||row.kind==='design_handover'))?await currentDevelopmentMaterialRow(db,context.sourceId):null;
  const instructionBasis=orderInstruction?{version:orderInstruction.version,materials:instructionInvestmentMaterials(orderInstruction.document)}:null;
  for(const row of rows){
   const missing: string[]=[];
@@ -181,7 +184,7 @@ export async function preparationMaterialHistory(db:PreparationDB,context:Awaite
    :row.body.materialBasis&&row.body.materialBasis!==await preparationMaterialBasis(db,context,row.kind))missing.push(materialBasisChanged);
   if(row.kind==='design_handover'){
    const document=!(row.body.orderInstructionVersion!==undefined&&context.orderId)&&context.sourceId&&
-    (row.resource_kind==='source'||row.body.sourceDocumentVersion!=null)?receiptSource??await developmentDocumentRow(db,context.sourceId):null;
+    (row.resource_kind==='source'||row.body.sourceDocumentVersion!=null)?receiptSource??await currentDevelopmentMaterialRow(db,context.sourceId):null;
    missing.push(...designHandoverVersionReasons(row.body,row.resource_kind,context.orderId,context.sourceId,
     document?{version:document.version,materials:document.document.materials}:null,instructionBasis));
   }
@@ -193,7 +196,7 @@ export async function preparationMaterialHistory(db:PreparationDB,context:Awaite
  return attachCurrentPreorderApplicability(db,result,context.sourceId,receiptSource);
 }
 
-type FormalPreparationPair={orderId:string;sourceId:string;version:number;round_number:number;document:Pick<DevelopmentDocument,'materials'>};
+type FormalPreparationPair={orderId:string;sourceId:string;version:number;round_number:number;document:Pick<DevelopmentDocument,'materials'>;convertedPreorder?:boolean};
 
 /** Only evidence consumed by the current formal-design receipt. Restrict
  * order streams to the original order and source, not every prep activity. */
@@ -344,7 +347,7 @@ export async function appendPreparationMaterial(db:PreparationDB,context:Awaited
   f.resource.kind===warehouse.target.kind&&f.resource.id===warehouse.target.id).sort((a,b)=>b.version-a.version)[0]:
   current.find(f=>f.kind===input.kind&&f.scopeRef===input.scopeRef);
  if((prior?.version??0)!==input.expectedVersion)throw new ApplicationError('PREPARATION_CONFLICT','物料原记录已变化，请重新读取',409);
- const handedDocument=input.kind==='design_handover'&&context.sourceId?await developmentDocumentRow(db,context.sourceId):null;
+ const handedDocument=input.kind==='design_handover'&&context.sourceId?await currentDevelopmentMaterialRow(db,context.sourceId):null;
  const directInstruction=input.kind==='design_handover'&&input.orderInstructionVersion!==undefined&&context.orderId
   ?await directInvestmentInstruction(db,context.orderId):null;
  const materialInputs:readonly InvestmentMaterial[]|undefined=directInstruction?instructionInvestmentMaterials(directInstruction.document):handedDocument?.document.materials;
@@ -360,7 +363,7 @@ export async function appendPreparationMaterial(db:PreparationDB,context:Awaited
  let investmentMaterialOccurrences:PreparationMaterialFact['investmentMaterialOccurrences'];
  let investmentQuantityOccurrences:PreparationMaterialFact['investmentQuantityOccurrences'];
  let preorderApplicabilityAnchorVersion:number|undefined;
- const preorder=handedDocument?.status==='draft'&&handedDocument.document.customerOrderDraft?.withOrder===true
+ const preorder=handedDocument?.convertedPreorder||handedDocument?.status==='draft'&&handedDocument.document.customerOrderDraft?.withOrder===true
   &&handedDocument.document.customerOrderDraft.stage==='preorder';
  if(materialInputs&&input.state==='ready'&&input.scopeRef==='whole'
   &&(directInstruction||preorder||prior?.investmentScopeBasis||context.source?.order_time_managed===true)){
@@ -374,7 +377,9 @@ export async function appendPreparationMaterial(db:PreparationDB,context:Awaited
   scopeBasis=investmentHandover?.investmentScopeBasis;
   if(scopeBasis?.preorder&&prior?.investmentScopeBasis?.handoverRecordId===scopeBasis.handoverRecordId&&
    prior.investmentScopeBasis.handoverVersion===scopeBasis.handoverVersion)preorderApplicabilityAnchorVersion=prior.preorderApplicabilityAnchorVersion;
-  const original=prior?.quantities??[],correction=input.investmentQuantityCorrection;
+  const activeScope=context.sourceId?await currentDevelopmentMaterialRow(db,context.sourceId):null;
+  const original=(prior?.quantities??[]).filter(row=>!activeScope?.convertedPreorder||activeScope.document.materials.some(
+   (material:DevelopmentMaterial)=>material.materialId===row.materialId)),correction=input.investmentQuantityCorrection;
   const corrected=correction?correctedInvestmentQuantities(original,correction,input.quantities[0]!):null;
   if(scopeBasis&&(input.state==='ready'||input.state==='partial')){
    const quantities=corrected??[...new Map([...original,...input.quantities].map(row=>[investmentRowKey(row),row])).values()];
@@ -407,7 +412,7 @@ export async function appendPreparationMaterial(db:PreparationDB,context:Awaited
 export async function preparationMaterialBasis(db:PreparationDB,context:Awaited<ReturnType<typeof preparationContext>>,kind:PreparationMaterialKind){
  if(kind==='style_label_ready')return preparationHash({style:context.source?.design_style_no??context.order?.design_style_no,lines:context.lines.map(l=>[l.line_id,l.color])});
  if(kind!=='fabric_receipt'&&kind!=='accessories_ready')return null;
- const document=context.sourceId?await developmentDocumentRow(db,context.sourceId):null;
+ const document=context.sourceId?await currentDevelopmentMaterialRow(db,context.sourceId):null;
  const instruction=context.orderId&&kind==='accessories_ready'?(await db.query('SELECT document FROM digital_instruction_documents WHERE production_order_id=$1',[context.orderId])).rows[0]:null;
  return legacyPreparationMaterialFingerprint(kind,document?.document.materials,instruction?.document.accessories);
 }

@@ -6,7 +6,7 @@ import type {TrustedActorContext} from '../tools/repositories.js';
 import {businessNow,observedBusinessTime} from '../acceptance-clock/business-time.js';
 import {DigitalProductionAccessPolicy} from './access-policy.js';
 import {developmentDocumentSnapshot} from './development-document-snapshot.js';
-import {developmentDocumentRow} from './development-round-repository.js';
+import {currentDevelopmentMaterialRow} from './development-current-materials.js';
 import {currentPreparationMaterials,preparationAvailable,preparationContext,preparationHash,preparationMaterialHistory,type PreparationDB} from './preparation-material-repository.js';
 import {hasQuotationSchema} from './quotation-budget-basis.js';
 import {formalDevelopmentHandoverEnrollment,formalDevelopmentHandoverEvidence} from './development-formal-handover-evidence.js';
@@ -165,7 +165,7 @@ export async function shareApprovedDesignVersions(db:PreparationDB,actor:Trusted
  const policy=new DigitalProductionAccessPolicy(db);
  if((!nativeCreation&&!await policy.lockActiveRole(actor.actorId,'sample_designer'))||!await policy.lockActiveRole(recipientId,'order_merchandiser')
   ||!await policy.allowed(actor,'order',context.orderId,'technical'))return;
- const document=await developmentDocumentRow(db,sourceId);
+ const document=await currentDevelopmentMaterialRow(db,sourceId);
  if(document?.status!=='published')return;
  const order={id:context.orderId,version:Number(context.order.version),customer:String(context.order.customer_code)};
  const bases=await designElectronicBases(db,sourceId,document,order);

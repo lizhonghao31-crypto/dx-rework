@@ -1,5 +1,7 @@
 import {independentBoardPublicationBasis,prepareBoardPublication} from './development-board-publication.js';
-import {activateDevelopmentDraft,developmentSourceLifecycle,preorderDraftOrder,workbenchPreorderPublication} from './development-source-lifecycle.js';
+import {activateDevelopmentDraft,developmentSourceLifecycle,preorderDraftOrder,nativeWorkbenchPreorderPublication,workbenchPreorderPublication} from './development-source-lifecycle.js';
+import {convertedPreorderMaterials} from './development-current-materials.js';
+import {currentPreparationMaterials,preparationContext,preparationMaterialHistory} from './preparation-material-repository.js';
 import {validateSpecialCraftChoices} from './special-craft-library.js';
 import {developmentRevisionSource,inheritedDevelopmentFile} from './development-revision-source.js';
 import {boardRevisionRoute,isBoardRevisionRound} from './development-board-revision-route.js';
@@ -15,13 +17,13 @@ import {developmentPrintDetails} from './development-print-details.js';
 import {readDevelopmentOrderRush} from './development-order-rush.js';
 import {readDevelopmentMaterialSuppliers,validateDevelopmentMaterialSuppliers} from './development-material-suppliers.js';
 import {materialReadiness} from "./development-material-readiness.js";
-import { beijingCalendarDate,formalPoDateIssues,initialCustomerDateErrors,minimumInitialCustomerDate } from "@dx-rework/contracts/digital-production";
+import { InitialCustomerOrderDraftSchema,beijingCalendarDate,formalPoDateIssues,initialCustomerDateErrors,minimumInitialCustomerDate } from "@dx-rework/contracts/digital-production";
 import {developmentDocumentRow,developmentRoundsAvailable,readDevelopmentWorkbenchBasics} from "./development-round-repository.js";
 import {DevelopmentRouteService} from "./development-route-service.js";
 import type {PatternRoomOrderService} from "../pattern-room/order-service.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
-import { SaveDevelopmentDesignerCorrectionSchema,type SaveDevelopmentDesignerCorrection,SaveDevelopmentWorkbenchBasicsSchema,type SaveDevelopmentWorkbenchBasics,DevelopmentSubmissionReceiptQuerySchema,DevelopmentSubmissionReceiptSchema,developmentAuxiliaryPlanningPublishIssues,creationOrderIssues,developmentCreationBasicsIssues,developmentPreparationQuantityIssues,projectDevelopmentSewingRows,developmentPublishErrors,usesDevelopmentMaterialPlanning,withoutDevelopmentAlternateSizeDraft, type DevelopmentDocument, type DevelopmentMaterialEvent, type DevelopmentSheet, type DevelopmentPublishedVersion, type DevelopmentSubmissionOperation } from "@dx-rework/contracts/digital-development";
+import { ConvertDevelopmentPreorderSchema,type ConvertDevelopmentPreorder,isDevelopmentMaterialPlaceholder,hasDevelopmentMaterialPricing,SaveDevelopmentDesignerCorrectionSchema,type SaveDevelopmentDesignerCorrection,SaveDevelopmentWorkbenchBasicsSchema,type SaveDevelopmentWorkbenchBasics,DevelopmentSubmissionReceiptQuerySchema,DevelopmentSubmissionReceiptSchema,developmentAuxiliaryPlanningPublishIssues,creationOrderIssues,developmentCreationBasicsIssues,developmentPreparationQuantityIssues,projectDevelopmentSewingRows,developmentPublishErrors,usesDevelopmentMaterialPlanning,withoutDevelopmentAlternateSizeDraft, type DevelopmentDocument, type DevelopmentMaterialEvent, type DevelopmentSheet, type DevelopmentPublishedVersion, type DevelopmentSubmissionOperation } from "@dx-rework/contracts/digital-development";
 import { isRootActor } from "../access/business-authority.js";
 import { ApplicationError } from "../platform/errors.js";
 import type { TrustedActorContext } from "../tools/repositories.js";
@@ -100,7 +102,7 @@ export class DigitalDevelopmentService {
   async publishedVersion(actor:TrustedActorContext,sourceId:string,roundNumber:number,documentVersion:number,client?:PoolClient):Promise<DevelopmentPublishedVersion>{
     return this.readSnapshot(async db=>{
       const source=await this.source(db,actor,sourceId);
-      const snapshot=await developmentDocumentSnapshot(db,sourceId,roundNumber,documentVersion,Boolean(source.workbench_generated_number&&await workbenchPreorderPublication(db,sourceId)))??digitalNotFound();
+      const snapshot=await developmentDocumentSnapshot(db,sourceId,roundNumber,documentVersion,Boolean(source.workbench_generated_number&&await nativeWorkbenchPreorderPublication(db,sourceId)))??digitalNotFound();
       let document=withoutDevelopmentAlternateSizeDraft(snapshot.document);
       if(!source.can_view_order_draft){document={...document};delete document.customerOrderDraft;document=withoutDevelopmentPrices(document);}
       const metadata=await documentMetadata(db,snapshot.metadataRecord);
@@ -118,14 +120,14 @@ export class DigitalDevelopmentService {
     const db=await this.database.connect();
     try{
       await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');const source=await this.source(db,actor,sourceId);
-      const result=await developmentPublishedVersions(db,sourceId,page,q.trim(),Boolean(source.workbench_generated_number&&await workbenchPreorderPublication(db,sourceId)));
+      const result=await developmentPublishedVersions(db,sourceId,page,q.trim(),Boolean(source.workbench_generated_number&&await nativeWorkbenchPreorderPublication(db,sourceId)));
       await db.query('COMMIT');return result;
     }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
   }
   async canDownloadVersion(actor:TrustedActorContext,sourceId:string,roundNumber:number,documentVersion:number,attachmentId:string,client?:PoolClient){
     return this.readSnapshot(async db=>{
       const source=await this.source(db,actor,sourceId);
-      const snapshot=await developmentDocumentSnapshot(db,sourceId,roundNumber,documentVersion,Boolean(source.workbench_generated_number&&await workbenchPreorderPublication(db,sourceId)))??digitalNotFound();
+      const snapshot=await developmentDocumentSnapshot(db,sourceId,roundNumber,documentVersion,Boolean(source.workbench_generated_number&&await nativeWorkbenchPreorderPublication(db,sourceId)))??digitalNotFound();
       return developmentSnapshotContainsFile(snapshot,attachmentId)&&await this.canDownload(actor,sourceId,attachmentId,db);
     },client);
   }
@@ -165,7 +167,7 @@ export class DigitalDevelopmentService {
       const scope=(await db.query(`SELECT state FROM digital_production_resource_lifecycle WHERE resource_kind='source' AND resource_id=$1`,[sourceId])).rows[0];
       if(scope&&scope.state!=='active')conflict('本单暂停或取消，不能订正资料');
       const basis=await developmentDocumentRow(db,sourceId);
-      const preorder=await workbenchPreorderPublication(db,sourceId);
+      const preorder=await nativeWorkbenchPreorderPublication(db,sourceId);
       if(!basis?.document||!(basis.status==='published'||preorder)
         ||basis.round_number!==input.roundNumber||basis.latest_round_number!==input.roundNumber||basis.version!==input.expectedDocumentVersion)
         conflict('当前资料版本或轮次已变化，请核对实际原版后再订正');
@@ -254,8 +256,8 @@ export class DigitalDevelopmentService {
     const source = await this.source(db, actor, sourceId);
     const adoptedPlan=await developmentSlaPlan(db,sourceId);
     const row = await developmentDocumentRow(db,sourceId,roundNumber);
-    const preorder=source.workbench_generated_number&&!source.lifecycle?.is_draft
-      ?await workbenchPreorderPublication(db,sourceId):null;
+    const latest=!row||(row.round_number??1)===(row.latest_round_number??1);
+    const preorder=latest&&!source.lifecycle?.is_draft?await workbenchPreorderPublication(db,sourceId):null;
     const rounds=await developmentRoundsAvailable(db);
     if(roundNumber&&!row)digitalNotFound();
     const materialEvents = (await db.query(`SELECT m.event_id AS "eventId",m.material_id AS "materialId",m.action,m.expected_date::text AS "expectedDate",m.note,m.created_at AS "createdAt",
@@ -267,9 +269,15 @@ export class DigitalDevelopmentService {
     const revisionSource=await developmentRevisionSource(db,sourceId);
     const canConfirmPublishedPreorder=Boolean(preorder&&source.can_edit&&!productionOrderId&&!revisionSource&&row?.document&&
       (row.round_number??1)===(row.latest_round_number??1));
-    const confirmable=canConfirmPublishedPreorder&&await wholeSourceActive(db,sourceId)&&!(await db.query(`SELECT 1 FROM digital_production_resource_lifecycle
+    const conversionCandidate=Boolean(!preorder&&!productionOrderId&&!revisionSource&&latest&&source.can_edit&&source.design_style_no&&
+      !source.lifecycle?.is_draft&&row?.status==='published'&&!row.document.customerOrderDraft?.withOrder);
+    const active=(canConfirmPublishedPreorder||conversionCandidate)&&await wholeSourceActive(db,sourceId)&&!(await db.query(`SELECT 1 FROM digital_production_resource_lifecycle
       WHERE resource_kind='source' AND resource_id=$1 AND state<>'active'`,[sourceId])).rowCount;
+    const confirmable=canConfirmPublishedPreorder&&active;
     let document:DevelopmentDocument|null=row?.document??null;
+    if(document&&preorder?.converted&&preorder.document){
+      document={...convertedPreorderMaterials(document,preorder),customerOrderDraft:preorder.document.customerOrderDraft};
+    }
     if(document?.customerOrderDraft&&!source.can_view_order_draft){document={...document};delete document.customerOrderDraft;}
     if(document&&!source.can_view_order_draft)document=withoutDevelopmentPrices(withoutDevelopmentAlternateSizeDraft(document));
     const unavailableDraftAttachments=source.lifecycle?.is_draft&&document?.files.length
@@ -277,7 +285,7 @@ export class DigitalDevelopmentService {
         SELECT 1 FROM digital_development_attachment_bindings b JOIN attachments a USING(attachment_id)
         WHERE b.source_id=$1 AND b.attachment_id=requested.id AND a.status='ready'
       )`,[sourceId,document.files.map(file=>file.attachmentId)])).rows.map(item=>item.id):[];
-    const effectiveMaterials=row?.status==="published"&&(await db.query("SELECT to_regclass('digital_development_execution_facts') AS relation")).rows[0]?.relation?(await materialReadiness(db,sourceId,row.round_number??1)).materials:[];
+    const effectiveMaterials=row?.status==="published"&&(await db.query("SELECT to_regclass('digital_development_execution_facts') AS relation")).rows[0]?.relation?(await materialReadiness(db,sourceId,row.round_number??1)).materials.filter(material=>!preorder?.converted||document?.materials.some(m=>m.materialId===material.materialId)):[];
     const draftDocumentDate=source.lifecycle?.is_draft
       ?document?.orderDate??beijingCalendarDate(new Date(await this.draftDocumentOrigin(db,sourceId,source)))
       :null;
@@ -292,10 +300,10 @@ export class DigitalDevelopmentService {
     const details=includePrintDetails&&row?.status==='published'?await this.originalRevisionPrintDetails(db,actor,{
       sourceId,round:row.round_number??1,documentVersion:row.version,designerId:source.created_by,asOf:observedBusinessTime(this.now).now,
     },revisionSource):{};
-    return { ...details,...(confirmable?{canConfirmPublishedPreorder:true as const}:{}),...(preorder?{preorderPublication:{at:preorder.business_time.now,documentVersion:preorder.document_version}}:{}),...(source.workbench_generated_number?{numberedIdentity:{orderNumber:source.design_style_no??null}}:{}),...(source.workbench_numbering_deferred?{firstPublishNumbering:true as const}:{}),...(unavailableDraftAttachments.length?{unavailableDraftAttachments}:{}),orderTimeEnabled:Boolean(source.order_time_managed)||await acceptsNewOrderTime(db),...(timelineSchemaVersion===2?{timelineSchemaVersion:2 as const}:{}),revisionSource,independentRevisions:Boolean(adoptedPlan),...(draftDocumentDate?{draftDocumentDate}:{developmentCreatedDate:beijingCalendarDate(new Date(createdTime??source.created_at))}), metadata:await documentMetadata(db,row?.revision??row), materialReadiness:effectiveMaterials, sourceId, productionOrderId, designStyleNo: source.design_style_no??'', temporaryStyleNo: source.temporary_style_no, customerCode: source.customer_code,
+    return { ...details,...(confirmable?{canConfirmPublishedPreorder:true as const}:{}),...(conversionCandidate&&active?{canConvertToPreorder:true as const}:{}),...(preorder?{preorderPublication:{at:preorder.business_time.now,documentVersion:preorder.document_version,...(preorder.converted?{converted:true as const}:{})}}:{}),...(source.workbench_generated_number?{numberedIdentity:{orderNumber:source.design_style_no??null}}:{}),...(source.workbench_numbering_deferred?{firstPublishNumbering:true as const}:{}),...(unavailableDraftAttachments.length?{unavailableDraftAttachments}:{}),orderTimeEnabled:Boolean(source.order_time_managed)||await acceptsNewOrderTime(db),...(timelineSchemaVersion===2?{timelineSchemaVersion:2 as const}:{}),revisionSource,independentRevisions:Boolean(adoptedPlan),...(draftDocumentDate?{draftDocumentDate}:{developmentCreatedDate:beijingCalendarDate(new Date(createdTime??source.created_at))}), metadata:await documentMetadata(db,row?.revision??row), materialReadiness:effectiveMaterials, sourceId, productionOrderId, designStyleNo: source.design_style_no??'', temporaryStyleNo: source.temporary_style_no, customerCode: preorderDraftOrder(preorder?.document)?.customerCode??source.customer_code,
       developmentType: source.development_type, designerName: source.designer_name, version: row?.version ?? 0, status: row?.status ?? "draft",
       document, publishedAt: row?.published_at ? new Date(row.published_at).toISOString() : null, taskId: row?.task_id ?? null,
-      canRevise:source.can_edit,roundNumber:row?.round_number??1,latestRoundNumber:row?.latest_round_number??1,canEdit: source.can_edit && (!row || row.round_number===row.latest_round_number), materialEvents,
+      canRevise:source.can_edit,roundNumber:row?.round_number??1,latestRoundNumber:row?.latest_round_number??1,canEdit: source.can_edit && (!row || row.round_number===row.latest_round_number), materialEvents:preorder?.converted?materialEvents.filter(event=>document?.materials.some(m=>m.materialId===event.materialId)):materialEvents,
       ...(forecastOnly?{materialForecastOnly:true}:{}),...(forecastState&&forecastState!=='active'?{materialForecastBlocked:'开发单已暂停或取消'}:{}) };
   }
   async submissionReceipt(actor:TrustedActorContext,sourceId:string,operation:DevelopmentSubmissionOperation,key:string){
@@ -416,6 +424,79 @@ export class DigitalDevelopmentService {
     });
   }
   /** X2 server contract. The new creation UI exposes it only after G2. */
+  async convertToPreorder(actor:TrustedActorContext,sourceId:string,raw:ConvertDevelopmentPreorder,key:string){
+    const input=ConvertDevelopmentPreorderSchema.parse(raw);
+    return this.command(actor,sourceId,'convert_to_preorder',key,input,async db=>{
+      await assertWholeOrderActive(db,'source',sourceId);
+      const source=await this.source(db,actor,sourceId,true);
+      const policy=new DigitalProductionAccessPolicy(db);
+      if(!isRootActor(actor)&&(source.created_by!==actor.actorId||!await policy.lockActiveRole(actor.actorId,'sample_designer')))digitalForbidden();
+      const row=await developmentDocumentRow(db,sourceId);
+      if(!source.design_style_no||source.lifecycle?.is_draft||row?.status!=='published'||
+        row.round_number!==input.expectedRound||row.version!==input.expectedVersion||row.document.customerOrderDraft?.withOrder||
+        await developmentRevisionSource(db,sourceId)||await workbenchPreorderPublication(db,sourceId)||
+        (await db.query("SELECT 1 FROM digital_production_orders WHERE source_id=$1 UNION ALL SELECT 1 FROM digital_production_resource_lifecycle WHERE resource_kind='source' AND resource_id=$1 AND state<>'active'",[sourceId])).rowCount)
+        return conflict('本单的类型或版本已变化，请刷新后从原单继续');
+      const original=row.document as DevelopmentDocument;
+      const originalOrder=original.customerOrderDraft?.order;
+      const code=source.customer_code||originalOrder?.customerCode;
+      if(code&&code!==input.customerCode)conflict('客户与本单已发布资料不一致');
+      const customer=(await db.query<{default_merchandiser_id:string|null;product_groups:string[]}>(
+        'SELECT default_merchandiser_id,product_groups FROM digital_production_customers WHERE code=$1 AND enabled FOR SHARE',[input.customerCode])).rows[0];
+      const group=originalOrder?.productGroup??(customer?.product_groups.length===1?customer.product_groups[0]:null);
+      if(!customer||!group||!customer.product_groups.includes(group))return conflict('本单的客户或产品分组不可用，请核对原档');
+      const context=await preparationContext(db,{kind:'source',id:sourceId});
+      const current=currentPreparationMaterials(await preparationMaterialHistory(db,context),null);
+      const handover=current.find(fact=>fact.kind==='design_handover'&&fact.scopeRef==='whole');
+      const recipientId=handover?.valid&&handover.state==='ready'?handover.recipientId:originalOrder?.primaryMerchandiserId??customer.default_merchandiser_id;
+      if(!recipientId||!await policy.lockActiveRole(recipientId,'order_merchandiser'))return conflict('请先核对该客户的有效订单跟单');
+      await assertAcceptanceAssignee(recipientId);
+      const byId=new Map(original.materials.map(material=>[material.materialId,material]));
+      const identity=(material:DevelopmentDocument['materials'][number])=>JSON.stringify([
+        material.category,material.name,material.supplier,material.supplierReference?.supplierId??null,
+        material.color,material.specification,material.composition,material.width,material.weight,material.quantityUnit?.trim()||'米',
+      ]);
+      const ids=new Set<string>();
+      const materials=input.materials.map(material=>{
+        const previous=byId.get(material.materialId);
+        if(material.category==='辅料'||ids.has(material.materialId)||previous?.category==='辅料'||
+          previous&&!isDevelopmentMaterialPlaceholder(previous)&&identity(previous)!==identity(material)||
+          (material.sampleAttachmentId??null)!==(previous?.sampleAttachmentId??null))
+          return conflict('请保留原物料身份，换料时删去旧行再新增');
+        ids.add(material.materialId);
+        // Keep approved technical fields and original sample bindings. Only the
+        // current investment quantity of an existing material is editable here.
+        return previous&&!isDevelopmentMaterialPlaceholder(previous)?{...previous,quantity:material.quantity}:material;
+      }).filter(material=>!isDevelopmentMaterialPlaceholder(material)||hasDevelopmentMaterialPricing(material));
+      if(!materials.length||materials.some(m=>!m.name.trim()||!m.supplier.trim()||!m.quantity.trim()))return conflict('请填写实际要投的面料、投料数量及供应商');
+      const time=await (this.businessClock??new ContextBusinessClock(this.database,db)).read({kind:'source',id:sourceId});
+      const order=InitialCustomerOrderDraftSchema.parse({
+        ...originalOrder,customerCode:input.customerCode,productGroup:group,designStyleNo:source.design_style_no,
+        temporaryStyleNo:source.temporary_style_no??'',orderDate:beijingCalendarDate(new Date(time.now)),contractDeliveryDate:null,
+        primaryMerchandiserId:recipientId,lines:[{poNumber:'',formalStyleNo:'',temporaryStyleNo:'',color:'',colorForeign:'',deliveryDate:null,sizes:[{size:'',quantity:''}]}],
+      });
+      const planned=withDevelopmentMaterialLineTotals({...original,materials}).materials;
+      const snapshot=withoutDevelopmentAlternateSizeDraft({...original,
+        materials:[...planned,...original.materials.filter(material=>material.category==='辅料')],
+        customerOrderDraft:{withOrder:true,stage:'preorder',order}});
+      const issues=developmentPreparationQuantityIssues({...snapshot,materials},true);
+      if(issues.length)throw new ApplicationError('VALIDATION_ERROR',issues.map(issue=>issue.message).join('；'),400);
+      validateDevelopmentMaterialPlan(snapshot,original);
+      await validateDevelopmentMaterialSuppliers(db,snapshot,original,{catalog:true,publish:true});
+      const eventId=randomUUID();
+      await db.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state)
+        VALUES($1,$2,$3,'digital_development_preorder_converted','digital_production',$4,$5)`,
+        [eventId,actor.requestId,actor.actorId,sourceId,JSON.stringify({businessTime:time,roundNumber:row.round_number,documentVersion:row.version,recipientId})]);
+      await db.query(`INSERT INTO digital_development_preorder_publications(source_id,event_id,business_time,document_version,document,recipient_id)
+        VALUES($1,$2,$3,$4,$5,$6)`,[sourceId,eventId,JSON.stringify(time),row.version,JSON.stringify(snapshot),recipientId]);
+      await new ProductionReadinessService(this.database).inTransaction(db).record(actor,{kind:'source',id:sourceId},{
+        kind:'design_handover',scopeRef:'whole',expectedVersion:handover?.version??0,state:'ready',occurredAt:time.now,
+        note:'同一开发单转为预下单，按本次确认的面料清单投料',quantities:[],
+        evidenceIds:snapshot.files.filter(file=>file.kind==='款图').map(file=>file.attachmentId),sourceDocumentVersion:row.version,recipientId,
+      },eventId);
+      return {sourceId,version:row.version,publishedAt:time.now};
+    });
+  }
   async publishPreorder(actor:TrustedActorContext,sourceId:string,expectedVersion:number,key:string){
     return this.command(actor,sourceId,'publish_preorder',key,{expectedVersion},async db=>{
       await assertWholeOrderActive(db,'source',sourceId);

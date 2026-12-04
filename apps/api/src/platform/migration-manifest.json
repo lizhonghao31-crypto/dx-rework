@@ -1371,6 +1371,10 @@
     {
       "version": "0328_development_first_publish_numbering",
       "checksum": "50f98cf2d9ea8748bae2d25e69e9ebc83d14a6ebbc565496eea585d8ef735a6c"
+    },
+    {
+      "version": "0329_development_preorder_conversion",
+      "checksum": "07749718a32f113b680eee337e663ec2a4624dba358c0a72c036c4afdae57cf4"
     }
   ]
 }

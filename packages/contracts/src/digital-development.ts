@@ -192,6 +192,12 @@ export const DevelopmentDocumentSchema = z.object({
 export const SaveDevelopmentSchema = z.object({ expectedVersion: z.number().int().nonnegative(), document: DevelopmentDocumentSchema }).strict();
 export const PublishDevelopmentSchema = z.object({ expectedVersion: z.number().int().positive(), patternOrder:z.object({categoryId:z.string().uuid(),priceVersion:z.number().int().positive()}).strict().optional() }).strict();
 export const PublishDevelopmentPreorderSchema=PublishDevelopmentSchema.pick({expectedVersion:true});
+export const ConvertDevelopmentPreorderSchema=z.object({
+  expectedVersion:z.number().int().positive(),expectedRound:z.number().int().positive(),
+  customerCode:z.string().trim().min(1).max(100),
+  materials:z.array(DevelopmentMaterialSchema).min(1).max(100),
+}).strict();
+export type ConvertDevelopmentPreorder=z.infer<typeof ConvertDevelopmentPreorderSchema>;
 export const DevelopmentSubmissionReceiptQuerySchema=z.object({operation:z.enum(['publish','publish_preorder','confirm']),key:z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/)}).strict();
 /** Absence of a committed receipt is not proof that a request failed. */
 export const DevelopmentSubmissionReceiptSchema=z.union([
@@ -352,7 +358,8 @@ export type DevelopmentSheet = DevelopmentPrintDetails & {
   workbenchBasicsEditable?:true;
   designerCorrectionEditable?:true;
   numberedSales?:{year:number;series:string|null};
-  preorderPublication?:{at:string;documentVersion:number};
+  preorderPublication?:{at:string;documentVersion:number;converted?:true};
+  canConvertToPreorder?:true;
   canConfirmPublishedPreorder?:true;
   numberedIdentity?:{orderNumber:string|null};
   firstPublishNumbering?:true;

@@ -7,7 +7,7 @@ import {assertOrderTimeRewashInput,OrderTimePlanRepository,type StoredOrderTimeP
 import {fixedTimelineIdentity} from './fixed-timeline-identity.js';
 import type {FixedTimelineCalendar} from './fixed-timeline-targets.js';
 import {validateDigitalSlaSnapshot,type DigitalSlaSnapshot} from '@dx-rework/contracts/digital-sla';
-import {workbenchPreorderPublication} from './development-source-lifecycle.js';
+import {nativeWorkbenchPreorderPublication} from './development-source-lifecycle.js';
 import {orderTimeCreated} from './order-time-created.js';
 
 type DB=Pick<PoolClient,'query'>;
@@ -53,7 +53,7 @@ export async function orderTimeNativeTiming(db:DB,task:{task_id:string;task_kind
  if(task.source_id&&base&&correctedReady)base={...base,enteredAt:correctedReady.at,timeQuality:correctedReady.at?'已核实':'缺失',basis:[...base.basis,`ready-correction:${correctedReady.eventId}`]};
  let resource=task.production_order_id?{kind:'order' as const,id:task.production_order_id}:task.source_id?{kind:'source' as const,id:task.source_id}:null;if(!resource)return base;
  let formalStart:string|null=null;
- const preorder=resource.kind==='source'&&task.workbench_generated_number?await workbenchPreorderPublication(db,resource.id):null;
+ const preorder=resource.kind==='source'&&task.workbench_generated_number?await nativeWorkbenchPreorderPublication(db,resource.id):null;
  if(preorder){
   const orderId=(await db.query<{production_order_id:string}>('SELECT production_order_id FROM digital_production_orders WHERE source_id=$1',[resource.id])).rows[0]?.production_order_id;
   const order=orderId?{kind:'order' as const,id:orderId}:null;

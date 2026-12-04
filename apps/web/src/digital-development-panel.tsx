@@ -268,6 +268,14 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
     &&sheet.canEdit&&sheet.canRevise&&Boolean(sheet.document)&&(selectedRound===undefined||selectedRound===(sheet.roundNumber??1));
   const editorAvailable=directEdit&&!embedded&&!revision&&sheet?.status==='published'&&sheet.designerCorrectionEditable===true&&Boolean(sheet.document)
    &&(sheet.roundNumber??1)===(sheet.latestRoundNumber??1);
+  if(directEdit&&sheet?.preorderPublication&&!sheet.preorderPublication.converted&&sheet.status==='draft'&&!sheet.productionOrderId){
+    const materials=sheet.document?.materials.filter(material=>material.category!=='辅料'&&material.name.trim())??[];
+    return <section aria-label="投料清单">
+      <h3>投料清单</h3><ul>{materials.map(material=><li key={material.materialId}>
+        {material.name} · {material.quantity}{material.quantityUnit||''}{material.supplier&&` · ${material.supplier}`}
+      </li>)}</ul>
+    </section>;
+  }
   if(!embedded&&sheet?.canEdit&&!revision&&(sheet.status==="draft"||(!directEdit&&!showPublishedDocument&&sheet.document?.customerOrderDraft?.withOrder&&!sheet.productionOrderId)))return <ResumeDevelopmentCreateForm contained={contained} key={`${sheet.sourceId}:${sheet.version}`} sheet={sheet} onClose={onClose} onCreated={()=>void reload()} onViewPublished={()=>setShowPublishedDocument(true)}/>;
   return <Surface><section ref={readRef} className="development-editor dx-doc-development">
     <DocumentToolbar title={sheet?`开发单 · ${sheet.designStyleNo}`:"开发单"} status={busy?"保存中":correcting&&editorAvailable?`第 ${sheet.roundNumber??1} 轮 · v${sheet.version} · 编辑中`:pendingRevision?'复版提交结果待确认':error&&dirty?"没有保存成功，修改还在":dirty?"未保存修改":`${revision?`第${revision.basedOnRound+1}轮复版草稿`:sheet?.status==="published"?`已发布 · 第${sheet.roundNumber??1}轮${(sheet.roundNumber??1)===(sheet.latestRoundNumber??1)?" · 当前有效轮次":" · 历史轮次"}`:"草稿"} · ${revision?"复版草稿版本":"资料版本"} ${revision?draftVersion:sheet?.version??0}`}>
