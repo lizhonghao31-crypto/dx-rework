@@ -15,7 +15,9 @@ GIB = 1024 * MIB
 ROOT = '/opt/dx-rework-acceptance'
 REPOSITORY = '/opt/dx-rework/source'
 TOOLS = '/opt/dx-rework-acceptance-tools'
-PHASES = ('install', 'download', 'diagnose-download', 'archive', 'diagnose-archive', 'build', 'backup', 'stop')
+PHASES = ('install', 'download', 'diagnose-download', 'fetch', 'diagnose-fetch',
+          'archive', 'diagnose-archive', 'refresh', 'build', 'compile', 'compile-reused',
+          'package', 'release-install', 'backup', 'stop')
 
 
 def tree_bytes(directory, excluded=()):
@@ -150,139 +152,176 @@ def filesystem(path):
             'available': space.f_bavail * space.f_frsize, 'total': space.f_blocks * space.f_frsize}
 
 
-def schema_unchanged(source, storage):
-    # Missing evidence is deliberately the conservative migration branch. Equal
-    # version numbers alone are insufficient: every applied checksum must match.
-    file = Path(source) / 'apps/api/src/platform/migration-manifest.json'
-    history = storage.get('migrations')
-    if not file.is_file() or not isinstance(history, list) or not history:
-        return False
-    target = json.loads(file.read_text()).get('migrations')
-    if not isinstance(target, list) or not target:
-        return False
-    def normalize(rows):
-        result = {}
-        for row in rows:
-            version, checksum = row.get('version'), row.get('checksum')
-            if not isinstance(version, str) or not re.fullmatch(r'[0-9a-f]{64}', checksum or '') or version in result:
-                raise ValueError('Invalid migration sizing evidence')
-            result[version] = checksum
-        return result
-    return normalize(target) == normalize(history)
+def storage_paths(storage, key):
+    paths = storage.get(key)
+    if not isinstance(paths, list) or not paths or any(not isinstance(p, str) or not os.path.isabs(p) for p in paths):
+        raise ValueError('Invalid PostgreSQL storage paths: ' + key)
+    return paths
 
 
-def components(phase, source, tool, storage=None, tree_file=None, target_sha=None):
+def measurements(source):
+    lock = Path(source) / 'package-lock.json'
+    roots = (Path(REPOSITORY), Path(ROOT) / 'current')
+    sizes = [tree_bytes(root / 'node_modules') for root in roots]
+    matches = [size for root, size in zip(roots, sizes) if size and lock.is_file()
+               and (root / 'package-lock.json').is_file()
+               and lock.read_bytes() == (root / 'package-lock.json').read_bytes()]
+    size = max(matches or sizes)
+    return max(512 * MIB if matches else 2 * GIB, (3 * size + 1) // 2)
+
+
+def copy_bytes(directory, outside):
+    """Peak for package-release's cp -aL of node_modules, not its on-disk size."""
+    def walk(path, ancestors):
+        p = path.resolve(strict=True)
+        p.relative_to(outside)
+        info = p.stat()
+        if not p.is_dir():
+            return max(info.st_size, info.st_blocks * 512, 4096)
+        key = (info.st_dev, info.st_ino)
+        if key in ancestors:
+            raise ValueError('Cyclic dependency during package sizing')
+        return sum(walk(child, ancestors | {key}) for child in p.iterdir())
+    return walk(directory, set())
+
+
+def wal_reserve(storage, pending, previous=None):
+    default = 2 * max(integer(storage.get('databaseBytes'), 'databaseBytes'),
+                      integer(storage.get('maxWalBytes'), 'maxWalBytes')) + GIB if pending else 256 * MIB
+    # Current files already reduce available space. Their unsettled backlog
+    # is a signal to raise the forward reserve, never a second occupancy line.
+    observations = {}
+    for key in ('archiveReadyBytes', 'slotRetainedBytes', 'walDirectoryBytes'):
+        if storage.get(key) is not None:
+            observations[key] = integer(storage[key], key)
+    pressure = max(observations.get('archiveReadyBytes', 0), observations.get('slotRetainedBytes', 0))
+    growth = 0
+    if previous is not None:
+        for key in ('archiveReadyBytes', 'slotRetainedBytes', 'walDirectoryBytes'):
+            if key in observations and previous.get(key) is not None:
+                growth = max(growth, observations[key] - integer(previous[key], key))
+    return max(default, pressure, growth), dict(observations, conservativeFloorBytes=default, observedGrowthBytes=growth)
+
+
+def components(phase, source, tool, storage=None, tree_file=None, target_sha=None,
+               migration_plan=None, previous=None):
+    """Only allocations between this checkpoint and the next one."""
     if phase not in PHASES:
         raise ValueError('Unknown capacity phase')
-    source_size = max(128 * MIB, 2 * (exact_tree_bytes(tree_file) if tree_file else
-                      max(tree_bytes(source, ('.git', 'node_modules', 'dist', '.acceptance-preflight')),
-                          tree_bytes(tool, ('.git', 'node_modules', 'dist')))))
-    dependency_roots = (Path(REPOSITORY), Path(ROOT) / 'current')
-    dependency_sizes = [tree_bytes(root / 'node_modules') for root in dependency_roots]
-    # Build from the pinned source, not the possibly older installed tool.
-    target = Path(source if phase == 'build' else tool) / 'package-lock.json'
-    matched_sizes = []
-    if target.is_file():
-        target_lock = target.read_bytes()
-        for root, measured in zip(dependency_roots, dependency_sizes):
-            baseline = root / 'package-lock.json'
-            if measured > 0 and baseline.is_file() and baseline.read_bytes() == target_lock:
-                matched_sizes.append(measured)
-    # A matching installed Acceptance lock is sizing evidence even when the
-    # production checkout is older. This does not authorize dependency reuse:
-    # the worker still performs its own locked install/validation.
-    measured = max(matched_sizes or dependency_sizes)
-    dependency_size = max(512 * MIB if matched_sizes else 2 * GIB,
-                          (3 * measured + 1) // 2)
-    api_output = max(128 * MIB, 2 * (tree_bytes(Path(ROOT) / 'current/apps/api/dist') +
-                                         tree_bytes(Path(ROOT) / 'current/packages')))
-    web_output = max(128 * MIB, 2 * tree_bytes(Path(ROOT) / 'frontend/current'))
-    output_size = api_output + web_output
+    root, source, tool = Path(ROOT), Path(source), Path(tool)
+    build = root / 'build' / ('update-' + target_sha) if target_sha else root / 'build'
+    candidate = root / 'candidates' / target_sha if target_sha else root / 'candidates'
+    release = root / 'releases' / target_sha if target_sha else root / 'releases'
+    frontend = root / 'frontend/releases' / target_sha if target_sha else root / 'frontend/releases'
     items = []
-    build = Path(ROOT) / 'build' / ('update-' + target_sha) if target_sha else Path(ROOT) / 'build'
-    candidate = Path(ROOT) / 'candidates' / target_sha if target_sha else Path(ROOT) / 'candidates'
-    release = Path(ROOT) / 'releases' / target_sha if target_sha else Path(ROOT) / 'releases'
-    frontend = Path(ROOT) / 'frontend/releases' / target_sha if target_sha else Path(ROOT) / 'frontend/releases'
 
-    def add(name, path, size, stages=None):
-        item = {'name': name, 'paths': [str(path)], 'bytesPerFilesystem': size}
-        if stages is not None:
-            item['stages'] = stages
-        items.append(item)
+    def add(name, path, size, evidence='conservative estimate'):
+        paths = path if isinstance(path, list) else [path]
+        items.append({'name': name, 'paths': [str(p) for p in paths], 'bytesPerFilesystem': size,
+                      'evidence': evidence})
+
+    def source_size():
+        return max(128 * MIB, 2 * (exact_tree_bytes(tree_file) if tree_file else
+                   tree_bytes(source, ('.git', 'node_modules', 'dist', '.acceptance-preflight'))))
 
     if phase == 'install':
-        add('immutable tool staging and entry backup', TOOLS, 2 * source_size + 32 * MIB)
+        add('immutable tool staging and entry backup', TOOLS, 2 * source_size() + 32 * MIB)
+        add('tool launcher replacement and rollback staging', '/usr/local/bin', MIB)
         return items
     if phase in ('download', 'diagnose-download'):
-        add('independent full Git object store', '/tmp', max(2 * GIB, 2 * git_bytes(REPOSITORY)))
         add('authenticated source Git fetch metadata', Path(REPOSITORY) / '.git', max(GIB, 2 * git_bytes(REPOSITORY)))
-    if phase in ('download', 'diagnose-download', 'archive', 'diagnose-archive'):
-        add('exact source archive and metadata', '/tmp', source_size + 32 * MIB)
-    if phase.startswith('diagnose-'):
         return items
-    if phase in ('download', 'archive'):
-        marker = Path(tool) / 'TOOL_SHA'
-        # The controller skips refresh altogether for this exact tool version.
-        if not target_sha or not marker.is_file() or marker.read_text().strip() != target_sha:
-            add('possible immutable data-only tool staging', TOOLS, 2 * source_size)
-    candidate_reused = False
+    if phase in ('fetch', 'diagnose-fetch'):
+        add('independent full Git object store', '/tmp', max(2 * GIB, 2 * git_bytes(REPOSITORY)))
+        return items
+    if phase in ('archive', 'diagnose-archive'):
+        add('exact source archive and metadata', source, source_size() + 32 * MIB, 'pinned Git tree')
+        return items
+    if phase == 'refresh':
+        if not (Path(TOOLS) / target_sha).exists():
+            add('immutable data-only tool staging', TOOLS, 2 * source_size())
+        add('tool launcher replacement', '/usr/local/bin', MIB)
+        return items
+    def reserve_logs():
+        if not storage or storage.get('database') != 'dx_rework_acceptance':
+            raise ValueError('Pinned Acceptance storage metadata is required')
+        size = integer(storage.get('databaseBytes'), 'databaseBytes')
+        for key in ('walPath', 'logPath'):
+            if not isinstance(storage.get(key), str) or not os.path.isabs(storage[key]):
+                raise ValueError('Invalid PostgreSQL storage path: ' + key)
+        add('PostgreSQL logs', storage['logPath'], max(256 * MIB, size // 4))
+        add('Acceptance update/runtime logs', root / 'logs', 128 * MIB)
+        return size
+
+    if phase == 'package':
+        reserve_logs()
+        # Source, compiled output and dependencies are present in the build and
+        # already reduce free space. Only the not-yet-copied candidate is new.
+        add('candidate bundle staging', candidate,
+            tree_bytes(build, ('.git', 'node_modules', '.acceptance-preflight')) +
+            copy_bytes(build / 'node_modules', build.resolve()),
+            'measured prepared build inputs including dereferenced dependencies')
+        return items
+    if phase == 'release-install':
+        reserve_logs()
+        if not target_sha or not verified_candidate(candidate, target_sha, source):
+            raise ValueError('Verified candidate is required before installation')
+        for label, part, destination in [('API', 'api', release), ('frontend', 'frontend', frontend)]:
+            add('installed ' + label + ' release with old generation retained', destination,
+                installed_allocation(candidate / part, destination), 'measured candidate and identical-tree check')
+        return items
+    if phase in ('compile', 'compile-reused'):
+        reserve_logs()
+        if phase == 'compile':
+            dependency = measurements(source)
+            add('locked dependency installation', build, dependency)
+            add('npm locked-package cache growth', root / 'build/npm-cache', dependency)
+            add('npm/build extraction temporary set', root / 'build/tmp', dependency)
+        add('build output', build, max(128 * MIB, 2 * (
+            tree_bytes(root / 'current/apps/api/dist') + tree_bytes(root / 'current/packages'))) +
+            max(128 * MIB, 2 * tree_bytes(root / 'frontend/current')))
+        return items
+
+    size = reserve_logs()
+    data = storage_paths(storage, 'dataPaths')
     if phase == 'build':
-        candidate_reused = bool(target_sha and verified_candidate(candidate, target_sha, source))
-        if candidate_reused:
-            # Existing bytes already reduce statvfs.available. Only missing
-            # installed copies allocate space; existing copies must be identical.
-            add('installed API release with old generation retained', release,
-                installed_allocation(candidate / 'api', release), ['install', 'database'])
-            add('installed frontend release with old generation retained', frontend,
-                installed_allocation(candidate / 'frontend', frontend), ['install', 'database'])
-        else:
-            add('build source/dependencies/output', build, source_size + dependency_size + output_size)
-            add('candidate bundle staging', candidate, source_size + dependency_size + output_size)
-            add('installed API release with old generation retained', release, source_size + dependency_size + api_output, ['install', 'database'])
-            add('installed frontend release with old generation retained', frontend, web_output, ['install', 'database'])
-            add('npm locked-package cache', Path(ROOT) / 'build/npm-cache', dependency_size)
-            add('npm/build extraction temporary set', Path(ROOT) / 'build/tmp', dependency_size, ['build'])
-    if not storage or storage.get('database') != 'dx_rework_acceptance':
-        raise ValueError('Pinned Acceptance storage metadata is required')
-    size = integer(storage.get('databaseBytes'), 'databaseBytes')
-    wal = integer(storage.get('maxWalBytes'), 'maxWalBytes')
-    paths = storage.get('dataPaths')
-    if not isinstance(paths, list) or not paths or any(not isinstance(path, str) or not os.path.isabs(path) for path in paths):
-        raise ValueError('Invalid database storage paths')
-    # The fetch subprocess removes its Git store before returning. A fresh
-    # build check measures free space before allocating builds or touching DB.
-    # Archive covers extraction/tool refresh until that next check; allocations
-    # already present on disk are accounted for by the live available probe.
-    if phase in ('download', 'archive'):
-        for key in ('walPath', 'logPath'):
-            if not isinstance(storage.get(key), str) or not os.path.isabs(storage[key]):
-                raise ValueError('Invalid PostgreSQL storage path: ' + key)
+        if not target_sha or not verified_candidate(candidate, target_sha, source):
+            add('source snapshot copy into build workspace', build, source_size(), 'measured pinned source')
         return items
-    unchanged = schema_unchanged(source, storage)
-    verification_only = (phase == 'build' and candidate_reused and unchanged and
-                         (Path(ROOT) / 'current').resolve() == release.resolve() and
-                         (Path(ROOT) / 'frontend/current').resolve() == frontend.resolve())
-    if verification_only:
-        # The worker's existing same-SHA/current-schema policy can only verify
-        # or reactivate (or reject an invalid PM2 state), never run a backup or
-        # migration. Keep filesystem headroom checks, not imaginary copies.
-        items.append({'name': 'unchanged database operating headroom', 'paths': paths, 'bytesPerFilesystem': 0})
-        for key in ('walPath', 'logPath'):
-            if not isinstance(storage.get(key), str) or not os.path.isabs(storage[key]):
-                raise ValueError('Invalid PostgreSQL storage path: ' + key)
-            add('unchanged ' + key + ' operating headroom', storage[key], 0)
-        add('Acceptance update/runtime logs', Path(ROOT) / 'logs', 128 * MIB)
-        return items
-    if phase != 'stop':
-        add('new consistent backup temporary set', Path(ROOT) / 'backups/postgres', 2 * size + 256 * MIB, ['database'] if phase == 'build' else None)
-    items.append({'name': 'database rewrite per data filesystem', 'paths': paths, 'bytesPerFilesystem': 0 if unchanged else 2 * size + 256 * MIB,
-                  **({'stages': ['database']} if phase == 'build' else {})})
-    for key in ('walPath', 'logPath'):
-        if not isinstance(storage.get(key), str) or not os.path.isabs(storage[key]):
-            raise ValueError('Invalid PostgreSQL storage path: ' + key)
-    add('WAL growth and retained segments', storage['walPath'], 256 * MIB if unchanged else 2 * max(size, wal) + GIB, ['database'] if phase == 'build' else None)
-    add('PostgreSQL logs', storage['logPath'], max(256 * MIB, size // 4))
-    add('Acceptance update/runtime logs', Path(ROOT) / 'logs', 128 * MIB)
+
+    if (not isinstance(migration_plan, dict) or not isinstance(migration_plan.get('pending'), list)
+            or migration_plan.get('identity') != {k: storage.get(k) for k in ('database', 'oid', 'port', 'serverVersion')}):
+        raise ValueError('Validated pending migration plan is required')
+    pending = migration_plan['pending']
+    # Backup and activation still need operating space on the actual data
+    # volume, even when no migration will allocate a new relation.
+    add('database data filesystem operating headroom', data, 0, 'pinned current database relation paths')
+    wal, observation = wal_reserve(storage, pending, previous)
+    if phase == 'backup':
+        add('new consistent backup temporary set', root / 'backups/postgres', 2 * size + 256 * MIB)
+    elif phase == 'stop':
+        # Unknown operations keep at least the previous whole-DB allowance per
+        # operation: subsequent copies can coexist with earlier growth.
+        possible = data + storage_paths(storage, 'tempPaths')
+        for row in pending:
+            label = row['version']
+            if row['mode'] == 'catalog-scan':
+                add(label + ' validated scan (no relation rewrite)', row['paths'], 0,
+                    {'executionChecksum': row['executionChecksum'], 'scanBytes': row['scanBytes'],
+                     'lock': 'ACCESS EXCLUSIVE'})
+            elif row['mode'] == 'catalog-only':
+                # Catalog data and ledger traffic keep WAL and per-volume
+                # headroom. Installing these definitions does not write old rows.
+                add(label + ' catalog definitions (no relation rewrite)', data, 0,
+                    {'executionChecksum': row['executionChecksum']})
+            elif row['mode'] == 'conservative':
+                add(label + ' unclassified data/index/temp growth', possible, 2 * size + 256 * MIB,
+                    {'executionChecksum': row['executionChecksum'], 'sizing': 'legacy whole database floor'})
+            else:
+                raise ValueError('Unknown migration sizing classification')
+    else:
+        raise ValueError('Unknown data capacity phase')
+    add('WAL growth and retained segments', storage['walPath'], wal, observation)
     return items
 
 
@@ -305,6 +344,8 @@ def plan(items, probe=filesystem):
             volume['paths'].append({'path': path, 'probe': measured['probe']})
             if key not in seen:
                 component = {'name': item['name'], 'bytes': amount}
+                if 'evidence' in item:
+                    component['evidence'] = item['evidence']
                 if 'stages' in item:
                     if not item['stages'] or any(stage not in ('build', 'install', 'database') for stage in item['stages']):
                         raise ValueError('Invalid capacity lifecycle stage')
@@ -334,6 +375,8 @@ def main(argv, probe=filesystem):
     parser.add_argument('target_sha')
     parser.add_argument('--storage')
     parser.add_argument('--tree')
+    parser.add_argument('--migration-plan')
+    parser.add_argument('--previous-storage')
     args = parser.parse_args(argv)
     if args.target_sha != '-' and not re.fullmatch('[0-9a-f]{40}', args.target_sha):
         raise ValueError('Invalid pinned candidate SHA')
@@ -342,11 +385,13 @@ def main(argv, probe=filesystem):
     if not re.fullmatch('[0-9a-f]{40}', tool_sha):
         raise ValueError('Invalid immutable tool SHA')
     storage = json.loads(Path(args.storage).read_text()) if args.storage else None
+    migration_plan = json.loads(Path(args.migration_plan).read_text()) if args.migration_plan else None
+    previous = json.loads(Path(args.previous_storage).read_text()) if args.previous_storage else None
     volumes = plan(components(args.phase, args.source, args.tool, storage, args.tree,
-                              args.target_sha if args.target_sha != '-' else None), probe)
+                              args.target_sha if args.target_sha != '-' else None, migration_plan, previous), probe)
     ok = all(volume['shortfallBytes'] == 0 for volume in volumes)
     print(json.dumps({'status': 'capacity_sufficient' if ok else 'capacity_insufficient',
-                      'phase': args.phase, 'toolSha': tool_sha, 'targetSha': args.target_sha,
+                      'phase': args.phase, 'stopInvokedByUpdate': False, 'toolSha': tool_sha, 'targetSha': args.target_sha,
                       'observedAt': datetime.datetime.utcnow().isoformat() + 'Z', 'filesystems': volumes,
                       'limits': 'Estimate with stage rechecks, not a reservation; no files/backups removed.'}, sort_keys=True))
     return 0 if ok else 1

@@ -105,10 +105,12 @@ def grant_sql(checks):
     return result
 
 
-def history_validation_sql(command, mode):
+def history_validation_sql(command, mode, budget=None):
     # Backtick substitution works in psql13. Reset first, then require the exact
     # success signal from the validator; failure/empty/missing output is fatal.
     signal_command = command + ' ' + mode + ' --psql-signal'
+    if budget is not None:
+        signal_command += ' ' + shlex.quote(str(budget))
     if any(char in signal_command for char in ('`', '\n', '\r')):
         raise ValueError('Invalid history validation command')
     controlled = "if acceptance_history_result=$(" + signal_command + "); then printf '%s' \"$acceptance_history_result\"; else printf DX_ACCEPTANCE_HISTORY_FAILED; fi"
@@ -131,7 +133,7 @@ def compatibility_sql(source, tool_root, row):
     return adapted
 
 
-def generate(source, identity, node, history_file, mode='apply', tool_root=None):
+def generate(source, identity, node, history_file, mode='apply', tool_root=None, budget=None):
     source = Path(source).resolve()
     tool_root = Path(tool_root or Path(__file__).resolve().parents[2])
     if mode not in ('preflight', 'apply'):
@@ -188,6 +190,18 @@ def generate(source, identity, node, history_file, mode='apply', tool_root=None)
            *history_validation_sql(command, 'prefix')]
     sql += permission_sql(entries, requirements) + ['COMMIT;']
     if mode == 'apply':
+        if budget is not None:
+            pinned = json.loads(Path(budget).read_text())
+            observed = pinned['identity']
+            if {k: observed[k] for k in ('database', 'oid', 'port')} != {k: identity[k] for k in ('database', 'oid', 'port')}:
+                raise ValueError('Migration capacity identity differs before apply')
+            version = observed['serverVersion']
+            if type(version) is not int or version < 130000:
+                raise ValueError('Invalid budgeted PostgreSQL version')
+            # Recheck the exact pending ledger while the existing advisory
+            # lock is held and before any transaction can execute DDL.
+            sql += ["SELECT 1 / CASE WHEN current_setting('server_version_num')::integer={} THEN 1 ELSE 0 END;".format(version),
+                    *history_validation_sql(command, 'budget', budget)]
         for row in entries:
             version, checksum = row['version'], row['checksum']
             file = source / 'apps/api/migrations' / (version + '.sql')
@@ -214,5 +228,7 @@ def generate(source, identity, node, history_file, mode='apply', tool_root=None)
 
 
 if __name__ == '__main__':
-    source, identity, node, history, output, mode, tool_root = sys.argv[1:]
-    Path(output).write_text(generate(source, json.loads(Path(identity).read_text()), node, history, mode, tool_root))
+    source, identity, node, history, output, mode, tool_root, *extra = sys.argv[1:]
+    if len(extra) > 1:
+        raise ValueError('Expected only the original stop-phase capacity plan')
+    Path(output).write_text(generate(source, json.loads(Path(identity).read_text()), node, history, mode, tool_root, *extra))

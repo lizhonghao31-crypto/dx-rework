@@ -71,27 +71,37 @@ def referenced(directory, root, proc):
     return False
 
 
-def collect(root, proc, owner):
+def contains_mount(directory, mounts):
+    for line in mounts.read_text().splitlines():
+        value = line.split()[4]
+        value = re.sub(r'\\([0-7]{3})', lambda m: chr(int(m.group(1), 8)), value)
+        if beneath(value, directory):
+            return True
+    return False
+
+
+def collect(root, proc, owner, sha, mounts=Path('/proc/self/mountinfo')):
     root, proc = Path(root), Path(proc)
     build_root = root / 'build'
     if root.is_symlink() or build_root.is_symlink() or not build_root.is_dir():
         raise ValueError('Unsafe build root')
     if not shutil.rmtree.avoids_symlink_attacks:
         raise ValueError('Descriptor-safe removal unavailable')
+    if not re.fullmatch(r'[0-9a-f]{40}', sha):
+        raise ValueError('Exact invocation build SHA required')
     results = []
-    for directory in sorted(build_root.iterdir()):
-        if not re.fullmatch(r'update-[0-9a-f]{40}', directory.name):
-            continue
+    for directory in [build_root / ('update-' + sha)]:
         result = {'path': str(directory), 'status': 'retained'}
         results.append(result)
         try:
             if directory.is_symlink() or not directory.is_dir() or directory.stat().st_uid != owner:
                 raise ValueError('Unsafe build ownership/type')
+            if contains_mount(directory, mounts):
+                raise ValueError('Build contains a mounted path')
             device = directory.stat().st_dev
             for parent, dirs, files in os.walk(str(directory), followlinks=False):
                 if os.stat(parent).st_dev != device:
                     raise ValueError('Build contains another mounted filesystem')
-            sha = directory.name[7:]
             if not capacity.verified_candidate(root / 'candidates' / sha, sha, directory):
                 raise ValueError('No verified candidate; keep retry workspace')
             if referenced(directory, root, proc):
@@ -106,13 +116,13 @@ def collect(root, proc, owner):
 
 def main():
     root = Path('/opt/dx-rework-acceptance')
-    if os.getuid() != 0:
+    if os.getuid() != 0 or len(sys.argv) != 2:
         raise ValueError('Root update controller required')
     for fd, path in [(8, '/run/lock/dx-acceptance-update.lock'), (9, str(root / 'locks/release.lock'))]:
         if Path(os.readlink('/proc/self/fd/' + str(fd))).resolve() != Path(path).resolve():
             raise ValueError('Expected inherited update lock')
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    print(json.dumps({'buildCollection': collect(root, Path('/proc'), pwd.getpwnam('dxacceptance').pw_uid)}))
+    print(json.dumps({'buildCollection': collect(root, Path('/proc'), pwd.getpwnam('dxacceptance').pw_uid, sys.argv[1])}))
 
 
 if __name__ == '__main__':

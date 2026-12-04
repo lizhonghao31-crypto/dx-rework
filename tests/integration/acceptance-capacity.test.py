@@ -98,16 +98,25 @@ class CapacityTests(unittest.TestCase):
                     capacity.exact_tree_bytes(file)
 
     def test_each_stage_charges_only_remaining_heavy_work(self):
-        data = {'database': 'dx_rework_acceptance', 'databaseBytes': 100, 'maxWalBytes': 200,
-                'dataPaths': ['/data'], 'walPath': '/wal', 'logPath': '/logs'}
+        data = {'database': 'dx_rework_acceptance', 'databaseBytes': 1024, 'maxWalBytes': 2048,
+                'dataPaths': ['/data'], 'tempPaths': ['/tmp_data'], 'walPath': '/wal', 'logPath': '/logs'}
+        migration_plan = {'identity': {key: data.get(key) for key in ('database', 'oid', 'port', 'serverVersion')},
+                          'pending': [{'version': '9999_fixture', 'mode': 'conservative', 'executionChecksum': 'a'*64}]}
         with patch.object(capacity, 'tree_bytes', return_value=0), patch.object(capacity, 'git_bytes', return_value=0):
-            for phase in capacity.PHASES:
-                rows = capacity.components(phase, '/missing-source', '/missing-tool', data)
-                names = [row['name'] for row in rows]
-                self.assertEqual('independent full Git object store' in names, phase in ('download', 'diagnose-download'))
-                self.assertEqual('authenticated source Git fetch metadata' in names, phase in ('download', 'diagnose-download'))
-                self.assertEqual('build source/dependencies/output' in names, phase == 'build')
-                self.assertEqual('new consistent backup temporary set' in names, phase in ('build', 'backup'))
+            names = {}
+            for phase in ('download', 'fetch', 'archive', 'build', 'compile', 'compile-reused', 'backup', 'stop'):
+                rows = capacity.components(phase, '/missing-source', '/missing-tool', data, migration_plan=migration_plan)
+                names[phase] = {row['name'] for row in rows}
+            self.assertEqual(names['download'], {'authenticated source Git fetch metadata'})
+            self.assertEqual(names['fetch'], {'independent full Git object store'})
+            self.assertEqual(names['archive'], {'exact source archive and metadata'})
+            self.assertIn('source snapshot copy into build workspace', names['build'])
+            self.assertIn('npm/build extraction temporary set', names['compile'])
+            self.assertNotIn('npm/build extraction temporary set', names['compile-reused'])
+            self.assertIn('new consistent backup temporary set', names['backup'])
+            self.assertNotIn('9999_fixture unclassified data/index/temp growth', names['backup'])
+            self.assertIn('9999_fixture unclassified data/index/temp growth', names['stop'])
+            self.assertNotIn('new consistent backup temporary set', names['stop'])
             with self.assertRaises(ValueError):
                 capacity.components('build', '/missing-source', '/missing-tool')
 
@@ -125,54 +134,80 @@ class CapacityTests(unittest.TestCase):
             def size(path, excluded=()):
                 return 400 * capacity.MIB if str(path).endswith('/node_modules') else 0
             with patch.object(capacity, 'ROOT', str(acceptance)), patch.object(capacity, 'REPOSITORY', str(repository)), patch.object(capacity, 'tree_bytes', side_effect=size):
-                rows = capacity.components('build', str(tool), str(tool), data)
-                cache = next(row for row in rows if row['name'] == 'npm locked-package cache')
+                rows = capacity.components('compile', str(tool), str(tool), data)
+                cache = next(row for row in rows if row['name'] == 'npm locked-package cache growth')
                 self.assertEqual(cache['bytesPerFilesystem'], 600 * capacity.MIB)
                 (tool / 'package-lock.json').write_text('new unknown lock')
-                rows = capacity.components('build', str(tool), str(tool), data)
-                cache = next(row for row in rows if row['name'] == 'npm locked-package cache')
+                rows = capacity.components('compile', str(tool), str(tool), data)
+                cache = next(row for row in rows if row['name'] == 'npm locked-package cache growth')
                 self.assertEqual(cache['bytesPerFilesystem'], 2 * capacity.GIB)
                 (tool / 'package-lock.json').unlink()
-                rows = capacity.components('build', str(tool), str(tool), data)
-                cache = next(row for row in rows if row['name'] == 'npm locked-package cache')
+                rows = capacity.components('compile', str(tool), str(tool), data)
+                cache = next(row for row in rows if row['name'] == 'npm locked-package cache growth')
                 self.assertEqual(cache['bytesPerFilesystem'], 2 * capacity.GIB)
 
-    def test_download_does_not_add_expired_git_store_to_build_and_database_budget(self):
-        data = {'database': 'dx_rework_acceptance', 'databaseBytes': 100, 'maxWalBytes': 200,
-                'dataPaths': ['/data'], 'walPath': '/wal', 'logPath': '/logs'}
-        with patch.object(capacity, 'tree_bytes', return_value=0), patch.object(capacity, 'git_bytes', return_value=0):
-            download = capacity.components('download', '/missing', '/missing', data)
-            archive = capacity.components('archive', '/missing', '/missing', data)
-            build = capacity.components('build', '/missing', '/missing', data)
-        names = lambda rows: {row['name'] for row in rows}
-        self.assertNotIn('database rewrite per data filesystem', names(download))
-        self.assertNotIn('database rewrite per data filesystem', names(archive))
-        self.assertNotIn('independent full Git object store', names(build))
-        for name in ('database rewrite per data filesystem', 'WAL growth and retained segments', 'new consistent backup temporary set'):
-            self.assertIn(name, names(build))
-        available = 6 * capacity.GIB
-        probe = lambda path: dict(self.probe(path), available=available)
-        self.assertEqual(capacity.plan(download, probe)[0]['shortfallBytes'], 0)
-        self.assertGreater(capacity.plan(build, probe)[0]['shortfallBytes'], 0)
-        for phase in ('download', 'archive'):
-            for key, value in (('database', 'dx_rework'), ('databaseBytes', None), ('dataPaths', []), ('walPath', 'relative'), ('logPath', None)):
-                with self.assertRaises(ValueError):
-                    capacity.components(phase, '/missing', '/missing', dict(data, **{key: value}))
-
-    def test_frontend_and_exact_target_paths_have_their_own_filesystem_charge(self):
-        data = {'database': 'dx_rework_acceptance', 'databaseBytes': 100, 'maxWalBytes': 200,
-                'dataPaths': ['/data'], 'walPath': '/wal', 'logPath': '/logs'}
+    def test_incident_numbers_reproduce_old_merged_budget_without_charging_it_in_build(self):
+        mib = capacity.MIB
+        free = 7221485568
+        def item(name, size, stages=None):
+            row = {'name': name, 'bytesPerFilesystem': size, 'paths': ['/same-volume']}
+            if stages: row['stages'] = stages
+            return row
+        actual_old = [
+            item('work tree', 1228685312), item('candidate', 1228685312),
+            item('API install', 1094467584, ['install', 'database']),
+            item('frontend install', 134217728, ['install', 'database']),
+            item('npm cache', 821084160), item('temp', 821084160, ['build']),
+            item('backup', 588298350, ['database']), item('rewrite', 588298350, ['database']),
+            item('WAL', 3221225472, ['database']), item('pg log', 256*mib), item('runtime log', 128*mib)]
+        probe = lambda path: dict(self.probe(path), available=free)
+        old = capacity.plan(actual_old, probe)[0]
+        self.assertEqual(old['stageAdditionalBytes'], dict(build=6649675776, install=7057276928, database=11455099100))
+        self.assertEqual(old['shortfallBytes'], 4233613532)
+        self.assertEqual(11455099100 - 588298350 - 3221225472 + 256*mib, 7914010734)
         with patch.object(capacity, 'tree_bytes', return_value=0):
-            rows = capacity.components('build', '/missing', '/missing', data, target_sha='a' * 40)
-        frontend = next(row for row in rows if row['name'].startswith('installed frontend'))
-        self.assertEqual(frontend['paths'], ['/opt/dx-rework-acceptance/frontend/releases/' + 'a' * 40])
-        self.assertTrue(any('/build/update-' in row['paths'][0] for row in rows))
+            storage = {'database': 'dx_rework_acceptance', 'databaseBytes': 159931447,
+                       'maxWalBytes': capacity.GIB, 'dataPaths': ['/data'], 'walPath': '/wal', 'logPath': '/logs'}
+            new = capacity.plan(capacity.components('build', '/source', '/tool', storage), probe)[0]
+        self.assertEqual(new['shortfallBytes'], 0)
+        self.assertFalse(any(row['name'] in ('backup', 'WAL', 'candidate') for row in new['components']))
+
+
+    def test_second_incident_only_declares_known_build_sample_and_rechecks_new_space(self):
+        free = 8816828416
+        stages = {'build': 6650937344, 'install': 7058751488, 'database': 11458998492}
+        margin = 2 * capacity.GIB
+        old_projection = capacity.plan([
+            {'name': name, 'paths': ['/same-volume'], 'bytesPerFilesystem': size-margin, 'stages': [name]}
+            for name, size in stages.items()
+        ], lambda path: dict(self.probe(path), available=free))[0]
+        self.assertEqual(old_projection['stageAdditionalBytes'], stages)
+        self.assertEqual(old_projection['shortfallBytes'], 2642170076)
+        self.assertEqual(free - stages['build'], 2165891072)
+        storage = {'database': 'dx_rework_acceptance', 'databaseBytes': 159931447, 'maxWalBytes': capacity.GIB,
+                   'dataPaths': ['/data'], 'tempPaths': ['/temp'], 'walPath': '/wal', 'logPath': '/logs'}
+        identity = {key: storage.get(key) for key in ('database', 'port', 'oid', 'serverVersion')}
+        row = {'version': '0329_development_preorder_conversion', 'mode': 'catalog-only', 'executionChecksum': 'a'*64}
+        plan = {'identity': identity, 'pending': [row]}
+        with patch.object(capacity, 'tree_bytes', return_value=0):
+            build = capacity.components('build', '/source', '/tool', storage)
+            self.assertEqual(capacity.plan(build, lambda p: dict(self.probe(p), available=free))[0]['shortfallBytes'], 0)
+        # Conditional single-pending fixture, not the missing live ledger.
+        # No rewrite charge, but real new free measurements and full WAL reserve.
+        stop = capacity.components('stop', '/source', '/tool', storage, migration_plan=plan)
+        minimum = capacity.plan(stop, self.probe)[0]['requiredAdditionalBytes']
+        self.assertEqual(minimum, 5771362304)
+        for remaining, shortfall in [(minimum, 0), (minimum-1, 1)]:
+            self.assertEqual(capacity.plan(stop, lambda p: dict(self.probe(p), available=remaining))[0]['shortfallBytes'], shortfall)
 
 
 class LifecycleTests(unittest.TestCase):
     def data(self):
         return {'database': 'dx_rework_acceptance', 'databaseBytes': capacity.GIB, 'maxWalBytes': capacity.GIB,
-                'dataPaths': ['/data'], 'walPath': '/wal', 'logPath': '/logs'}
+                'dataPaths': ['/data'], 'tempPaths': ['/tempdata'], 'walPath': '/wal', 'logPath': '/logs'}
+
+    def migration_plan(self, storage, pending):
+        return {'identity': {key: storage.get(key) for key in ('database', 'oid', 'port', 'serverVersion')}, 'pending': pending}
 
     def test_peak_is_maximum_simultaneous_allocations_not_sum_of_every_stage(self):
         rows = capacity.plan([
@@ -187,24 +222,62 @@ class LifecycleTests(unittest.TestCase):
     def test_same_tool_sha_has_no_refresh_allocation_unknown_or_different_still_does(self):
         with tempfile.TemporaryDirectory() as directory:
             tool = Path(directory)
-            (tool / 'TOOL_SHA').write_text('a' * 40)
-            for sha, refresh in [('a' * 40, False), ('b' * 40, True), (None, True)]:
-                rows = capacity.components('archive', str(tool), str(tool), self.data(), target_sha=sha)
-                self.assertEqual(any('tool staging' in row['name'] for row in rows), refresh)
+            (tool / ('a' * 40)).mkdir()
+            with patch.object(capacity, 'TOOLS', directory):
+                for sha, refresh in [('a' * 40, False), ('b' * 40, True)]:
+                    rows = capacity.components('refresh', directory, directory, target_sha=sha)
+                    self.assertEqual(any('tool staging' in row['name'] for row in rows), refresh)
+                self.assertFalse(any('tool staging' in row['name'] for row in
+                                     capacity.components('archive', directory, directory, target_sha='b' * 40)))
 
-    def test_no_schema_change_requires_every_checksum_and_keeps_new_backup_and_margin(self):
+    def test_no_schema_change_keeps_new_backup_and_margin_and_does_not_charge_it_again_at_stop(self):
+        data = self.data()
+        plan = self.migration_plan(data, [])
+        for phase in ('backup', 'stop'):
+            rows = capacity.components(phase, '/source', '/tool', data, migration_plan=plan)
+            self.assertEqual(any(row['name'].startswith('new consistent backup') for row in rows), phase == 'backup')
+            self.assertFalse(any('data/index/temp' in row['name'] for row in rows))
+            self.assertEqual(next(row for row in rows if 'WAL' in row['name'])['bytesPerFilesystem'], 256 * capacity.MIB)
+            def split_disk(path):
+                return {'device': path, 'probe': path, 'available': 0 if path == '/data' else 10*capacity.GIB,
+                        'total': 20*capacity.GIB}
+            volumes = {row['device']: row for row in capacity.plan(rows, split_disk)}
+            self.assertEqual(volumes['/data']['shortfallBytes'], capacity.GIB)
+            self.assertFalse(any(row['shortfallBytes'] for dev, row in volumes.items() if dev != '/data'))
+
+    def test_light_scan_retains_conservative_wal_unknown_heavy_and_cross_volume(self):
+        data = dict(self.data(), databaseBytes=159931447)
+        reviewed = {'version':'0328_original','mode':'catalog-scan','executionChecksum':'a'*64,
+                    'paths':['/data'],'scanBytes':3987654}
+        unknown = dict(reviewed, version='0329_unknown', mode='conservative')
+        light = capacity.components('stop','/source','/tool',data,migration_plan=self.migration_plan(data,[reviewed]))
+        heavy = capacity.components('stop','/source','/tool',data,migration_plan=self.migration_plan(data,[reviewed,unknown]))
+        probe = lambda path: {'device':'same','probe':path,'available':5900000000,'total':200*capacity.GIB}
+        a,b = [capacity.plan(rows,probe)[0] for rows in (light,heavy)]
+        self.assertEqual(a['requiredAdditionalBytes'], 5771362304)
+        self.assertEqual(a['shortfallBytes'],0)
+        self.assertEqual(b['requiredAdditionalBytes']-a['requiredAdditionalBytes'], 588298350)
+        self.assertGreater(b['shortfallBytes'],0)
+        self.assertEqual(capacity.plan(heavy,lambda path:dict(probe(path),available=8*capacity.GIB))[0]['shortfallBytes'],0)
+        separate = capacity.plan(heavy,lambda path:dict(probe(path),device=path,available=4*capacity.GIB if path=='/wal' else 512*capacity.MIB))
+        self.assertEqual(next(volume['shortfallBytes'] for volume in separate if volume['device']=='/wal'), capacity.GIB)
+        self.assertTrue(any(volume['device']=='/tempdata' and volume['shortfallBytes'] for volume in separate))
+        wal, evidence = capacity.wal_reserve(dict(data, archiveReadyBytes=5*capacity.GIB), [reviewed])
+        self.assertEqual(wal, 5*capacity.GIB)
+        self.assertEqual(evidence['conservativeFloorBytes'], 3*capacity.GIB)
+
+    def test_package_takes_only_measured_new_copy_and_dereferences_workspace_links(self):
         with tempfile.TemporaryDirectory() as directory:
-            source = Path(directory)
-            file = source / 'apps/api/src/platform/migration-manifest.json'
-            file.parent.mkdir(parents=True)
-            migrations = [{'version': '0001', 'checksum': 'a' * 64}]
-            file.write_text(json.dumps({'migrations': migrations}))
-            for history, unchanged in [(migrations, True), ([], False), ([{'version': '0001', 'checksum': 'b' * 64}], False)]:
-                rows = capacity.components('backup', str(source), str(source), dict(self.data(), migrations=history))
-                rewrite = next(row for row in rows if row['name'].startswith('database rewrite'))
-                self.assertEqual(rewrite['bytesPerFilesystem'] == 0, unchanged)
-                self.assertTrue(any(row['name'].startswith('new consistent backup') and row['bytesPerFilesystem'] > 0 for row in rows))
-                self.assertGreater(capacity.plan(rows)[0]['requiredAdditionalBytes'], 0)
+            root, sha = Path(directory), 'a'*40
+            build = root / 'build' / ('update-'+sha)
+            (build/'node_modules').mkdir(parents=True)
+            (build/'dependency-source').write_bytes(b'a'*6000)
+            (build/'node_modules/workspace-link').symlink_to(build/'dependency-source')
+            with patch.object(capacity,'ROOT',str(root)):
+                rows = capacity.components('package',str(root),str(root),self.data(),target_sha=sha)
+            copy = next(row for row in rows if 'candidate bundle' in row['name'])
+            self.assertGreaterEqual(copy['bytesPerFilesystem'],12000)
+            self.assertFalse(any('npm' in row['name'] or 'source snapshot copy' in row['name'] for row in rows))
 
     def bundle(self, root, source, sha):
         for part in ('api', 'frontend'):
@@ -229,14 +302,15 @@ class LifecycleTests(unittest.TestCase):
             with patch.object(capacity, 'ROOT', str(root)):
                 rows = capacity.components('build', str(source), str(source), self.data(), target_sha=sha)
                 self.assertFalse(any(row['name'].startswith(('build source', 'candidate bundle', 'npm')) for row in rows))
+                rows = capacity.components('release-install', str(source), str(source), self.data(), target_sha=sha)
                 api = next(row for row in rows if row['name'].startswith('installed API'))
                 self.assertEqual(api['bytesPerFilesystem'], capacity.tree_bytes(candidate / 'api'))
                 shutil.copytree(str(candidate / 'api'), str(root / 'releases' / sha))
-                rows = capacity.components('build', str(source), str(source), self.data(), target_sha=sha)
+                rows = capacity.components('release-install', str(source), str(source), self.data(), target_sha=sha)
                 self.assertEqual(next(row for row in rows if row['name'].startswith('installed API'))['bytesPerFilesystem'], 0)
                 (root / 'releases' / sha / 'unexpected').write_text('different')
                 with self.assertRaisesRegex(ValueError, 'differs'):
-                    capacity.components('build', str(source), str(source), self.data(), target_sha=sha)
+                    capacity.components('release-install', str(source), str(source), self.data(), target_sha=sha)
 
     def test_invalid_candidate_is_never_credited_and_symlinks_are_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -282,9 +356,9 @@ class LifecycleTests(unittest.TestCase):
             for name in ('build/npm-cache', 'backups/postgres', 'releases/old', 'build/update-' + 'b' * 40):
                 (root / name).mkdir(parents=True)
                 (root / name / 'keep').write_text('retain')
-            result = cleanup.collect(root, proc, os.getuid())
+            result = cleanup.collect(root, proc, os.getuid(), sha)
             self.assertEqual(result[0]['status'], 'removed')
-            self.assertEqual(result[1]['status'], 'retained')
+            self.assertEqual(len(result), 1)
             self.assertFalse(build.exists())
             self.assertTrue(candidate.exists())
             for name in ('build/npm-cache', 'backups/postgres', 'releases/old', 'build/update-' + 'b' * 40):
@@ -298,16 +372,16 @@ class LifecycleTests(unittest.TestCase):
             build = root / 'build' / ('update-' + sha)
             self.bundle(root / 'candidates' / sha, build, sha)
             (proc / '123/cwd').symlink_to(build)
-            self.assertEqual(cleanup.collect(root, proc, os.getuid())[0]['status'], 'retained')
+            self.assertEqual(cleanup.collect(root, proc, os.getuid(), sha)[0]['status'], 'retained')
             (proc / '123/cwd').unlink()
             (root / 'generations/old').mkdir(parents=True)
             (root / 'generations/old/api').symlink_to(build)
-            self.assertEqual(cleanup.collect(root, proc, os.getuid())[0]['status'], 'retained')
+            self.assertEqual(cleanup.collect(root, proc, os.getuid(), sha)[0]['status'], 'retained')
             (root / 'generations/old/api').unlink()
             (proc / '123/cmdline').write_bytes(str(build / 'script.py').encode() + b'\0')
-            self.assertEqual(cleanup.collect(root, proc, os.getuid())[0]['status'], 'retained')
+            self.assertEqual(cleanup.collect(root, proc, os.getuid(), sha)[0]['status'], 'retained')
             (root / 'build' / ('update-' + 'b' * 40)).symlink_to(build)
-            result = cleanup.collect(root, proc, os.getuid())
+            result = cleanup.collect(root, proc, os.getuid(), sha)
             self.assertTrue(all(row['status'] == 'retained' for row in result))
 
 
@@ -351,9 +425,8 @@ class LifecycleTests(unittest.TestCase):
             with patch.object(capacity, 'ROOT', str(root)):
                 rows = capacity.components('build', str(source), str(source), dict(self.data(), migrations=migrations), target_sha=sha)
                 self.assertFalse(any(row['name'].startswith(('new consistent backup', 'database rewrite', 'WAL growth')) for row in rows))
-                self.assertTrue(all(row['bytesPerFilesystem'] == 0 for row in rows if row['name'].startswith('installed')))
-                rows = capacity.components('build', str(source), str(source), self.data(), target_sha=sha)
-                self.assertTrue(any(row['name'].startswith('new consistent backup') for row in rows))
+                installed = capacity.components('release-install', str(source), str(source), self.data(), target_sha=sha)
+                self.assertTrue(all(row['bytesPerFilesystem'] == 0 for row in installed if row['name'].startswith('installed')))
 
 
     def test_both_remote_extractors_reject_real_shortage_before_writing_then_extract(self):
@@ -410,6 +483,11 @@ class StorageTests(unittest.TestCase):
         self.assertNotIn('text', kwargs)
         self.assertEqual(result['dataPaths'], ['/TEST/pgdata/base/42', '/TEST/pgdata/pg_tblspc/123/PG_13/42'])
         self.assertEqual(result['walPath'], '/TEST/pgdata/pg_wal')
+        with_history = dict(self.result(), migrations=[], tablespacePaths=['/TEST/available-to-other-dbs'])
+        advanced = storage.collect(self.identity(), '/TEST/psql', lambda *args, **kwargs:
+                                   SimpleNamespace(returncode=0, stdout=json.dumps(with_history)), with_history=True)
+        self.assertEqual(advanced['dataPaths'], result['dataPaths'])
+        self.assertIn('/TEST/available-to-other-dbs', advanced['tempPaths'])
 
     def test_wrong_database_port_oid_host_role_and_owner_session_are_rejected_before_query(self):
         for key, value in [('database', 'dx_rework'), ('port', True), ('port', 0), ('oid', '42'),

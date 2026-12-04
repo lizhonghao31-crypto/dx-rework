@@ -45,6 +45,18 @@ def storage_query(identity, with_history=False):
     port, oid = identity_values(identity)
     # No caller SQL, identifiers, URLs, GUC proof or role changes. Search path is
     # pinned to pg_catalog by the command. Runtime receives no extra privilege.
+    history = """'migrations',(SELECT coalesce(json_agg(json_build_object('version',version,'checksum',btrim(checksum)) ORDER BY version),'[]'::json) FROM public.schema_migrations),
+      'tablespacePaths',(SELECT coalesce(json_agg(pg_tablespace_location(oid) ORDER BY oid),'[]'::json)
+        FROM pg_tablespace WHERE spcname NOT IN ('pg_default','pg_global')),
+      'archiveReadyBytes',(SELECT count(*) * pg_size_bytes(current_setting('wal_segment_size'))
+        FROM pg_ls_archive_statusdir() WHERE name LIKE '%.ready'),
+      'slotRetainedBytes',(SELECT coalesce(max(greatest(0,pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn))),0)::bigint
+        FROM pg_replication_slots WHERE restart_lsn IS NOT NULL),
+      'walDirectoryBytes',(SELECT coalesce(sum(size),0)::bigint FROM pg_ls_waldir()),
+      'scanRelation',(SELECT json_build_object('relation','public.digital_production_sources',
+        'kind',r.relkind,'hasChildren',r.relhassubclass,'bytes',pg_total_relation_size(r.oid),
+        'path',pg_relation_filepath(r.oid)) FROM pg_class r
+        WHERE r.oid=to_regclass('public.digital_production_sources')),""" if with_history else ''
     return """SELECT json_build_object(
       'database',current_database(),'port',current_setting('port')::integer,
       'oid',d.oid::bigint,'storageRole',current_user,
@@ -59,7 +71,7 @@ def storage_query(identity, with_history=False):
         FROM pg_class c WHERE pg_relation_filepath(c.oid) IS NOT NULL) paths))
       FROM pg_database d WHERE d.datname=current_database()
       AND current_database()='dx_rework_acceptance' AND current_user='postgres'
-      AND d.oid::bigint=%d AND current_setting('port')::integer=%d""" % ("'migrations',(SELECT coalesce(json_agg(json_build_object('version',version,'checksum',btrim(checksum)) ORDER BY version),'[]'::json) FROM public.schema_migrations)," if with_history else '', oid, port)
+      AND d.oid::bigint=%d AND current_setting('port')::integer=%d""" % (history, oid, port)
 
 
 def collect(identity, psql, run=subprocess.run, with_history=False):
@@ -96,6 +108,20 @@ def collect(identity, psql, run=subprocess.run, with_history=False):
         raise ValueError('Invalid PostgreSQL log directory')
     value.update(dataPaths=sorted(set(data_paths)), walPath=str(Path(base) / 'pg_wal'),
                  logPath=log if os.path.isabs(log) else str(Path(base) / log))
+    if with_history:
+        tablespaces = value.get('tablespacePaths')
+        if not isinstance(tablespaces, list) or any(not isinstance(p, str) or not os.path.isabs(p) for p in tablespaces):
+            raise ValueError('Invalid PostgreSQL tablespace paths')
+        # Keep dataPaths tied to relations in this database. Unclassified
+        # migrations may allocate on other configured tablespaces, so include
+        # those as potential destinations without charging unrelated idle data.
+        value['tempPaths'] = sorted(set([str(Path(base) / 'base')] + tablespaces))
+        relation = value.get('scanRelation')
+        if relation and relation.get('path'):
+            path = Path(relation['path'])
+            if path.is_absolute() or '..' in path.parts:
+                raise ValueError('Invalid scanned relation directory')
+            relation['paths'] = [str(Path(base) / path.parent)]
     return value
 
 

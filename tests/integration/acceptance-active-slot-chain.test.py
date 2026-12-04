@@ -71,7 +71,8 @@ def fingerprint(root):
 
 
 class Fixture:
-    def __init__(self):
+    def __init__(self, pending=False):
+        self.pending = pending
         self.directory = Path(tempfile.mkdtemp(prefix="dx-slot-chain-"))
         self.repo = self.directory / "repo"
         self.runtime = self.directory / "production"
@@ -127,6 +128,9 @@ class Fixture:
                     "scripts/deploy/lib.sh", "scripts/deploy/update-acceptance-local.sh",
                     "scripts/deploy/acceptance-update-flow.sh",
                     "scripts/deploy/acceptance-update-policy.mjs",
+                    "scripts/deploy/acceptance-migration-capacity.json",
+                    "scripts/deploy/migration-execution-compatibility.mjs",
+                    "scripts/deploy/migration-execution-compatibility.json",
                     "scripts/deploy/verify-acceptance-update.mjs",
                     "scripts/deploy/verify-tool-refresh.py",
                     "scripts/deploy/production-runtime-health.py",
@@ -152,6 +156,12 @@ class Fixture:
         self.history = {"database": "dx_rework", "migrations": self.manifest["migrations"]}
         self.acceptance_ledger = self.directory/'acceptance-ledger.json'
         write(self.acceptance_ledger,json.dumps({'database':'dx_rework_acceptance','migrations':self.manifest['migrations']}))
+        if self.pending:
+            extra = "ALTER TABLE fixture_rows ADD COLUMN volatile_marker double precision DEFAULT random();\n"
+            version = "0002_unknown_rewrite"
+            write(self.repo / "apps/api/migrations" / (version + ".sql"), extra)
+            self.manifest["migrations"].append({"version": version, "checksum": hashlib.sha256(extra.encode()).hexdigest()})
+
         write(self.repo / "apps/api/migrations" / (SCHEMA + ".sql"), sql)
         write(self.repo / "apps/api/src/platform/migration-manifest.json", json.dumps(self.manifest) + "\n")
         write(self.repo / "scripts/migration-main-extensions.json", "[]\n")
@@ -166,8 +176,14 @@ class Fixture:
         write(self.repo / "scripts/deploy/run-acceptance-maintenance.sh", """
             #!/usr/bin/env bash
             set -euo pipefail
+            policy="$(dirname "$0")/acceptance-update-policy.mjs"
+            metadata="$1/.acceptance-preflight"
+            case "$2" in
+              capacity-plan) exec '%s' "$policy" capacity-plan "$metadata/storage-$3.json" "$1";;
+              same-capacity-basis) exec '%s' "$policy" same-capacity-basis "$metadata/migration-backup.json" "$metadata/migration-stop.json";;
+            esac
             printf '{"kind":"maintenance","action":"%%s"}\\n' "$2" >> '%s'
-        """ % self.trace, 0o755)
+        """ % (REAL_NODE, REAL_NODE, self.trace), 0o755)
 
     def make_commands(self):
         # All wrappers use embedded fixture paths, so clearing env is harmless.
@@ -281,13 +297,18 @@ class Fixture:
                 readonly='default_transaction_read_only=on' in os.environ.get('PGOPTIONS','')
                 metadata=readonly and ("'storageRole',current_user" in args or "'sessionRole',session_user" in args or args.endswith('select current_database()'))
                 with open(%r,'a') as f:f.write(json.dumps({'kind':'capacity-metadata' if metadata else 'database','args':sys.argv[1:],'readonly':readonly})+'\\n')
-                if "'storageRole',current_user" in args:print(%r)
+                if "'storageRole',current_user" in args:
+                    payload=json.loads(%r)
+                    if "'migrations'" in args:
+                        payload['migrations']=json.load(open(%r))['migrations']
+                        payload.update(tablespacePaths=[], archiveReadyBytes=0, slotRetainedBytes=0, walDirectoryBytes=0, scanRelation=None)
+                    print(json.dumps(payload))
                 elif 'pg_database_size' in args:print('1024')
                 elif 'current_database()' in args and 'json_build_object' not in args:print('dx_rework_acceptance')
                 elif 'json_build_object' in args and "'migrations'" in args:print(open(%r).read())
                 elif 'json_build_object' in args and "'oid'" in args:print('{"database":"dx_rework_acceptance","port":5432,"oid":42,"address":"127.0.0.1","role":"dx_rework_acceptance_app","sessionRole":"dx_rework_acceptance_app"}')
                 elif '--version' in args:print('PostgreSQL 16.0')
-            """ % (str(self.trace), json.dumps({'database':'dx_rework_acceptance','port':5432,'oid':42,'storageRole':'postgres','serverVersion':130023,'databaseBytes':1024,'maxWalBytes':1048576,'dataDirectory':str(self.directory/'pgdata'),'directoryPaths':['base/42'],'logDirectory':'log'}), str(self.acceptance_ledger)), 0o755)
+            """ % (str(self.trace), json.dumps({'database':'dx_rework_acceptance','port':5432,'oid':42,'storageRole':'postgres','serverVersion':130023,'databaseBytes':1024,'maxWalBytes':1048576,'dataDirectory':str(self.directory/'pgdata'),'directoryPaths':['base/42'],'logDirectory':'log'}), str(self.acceptance_ledger), str(self.acceptance_ledger)), 0o755)
 
     def make_http_commands(self):
         # Shared response model: refusal, readiness/version mismatch and assets.
@@ -368,7 +389,7 @@ class Fixture:
                     phase=sys.argv[1]
                     with open(root+'/trace.jsonl','a') as f:f.write(json.dumps({'kind':'capacity','phase':phase})+'\\n')
                     state=pathlib.Path(root)/'capacity-state.json';model=json.loads(state.read_text()) if state.exists() else {}
-                    def probe(path):return {'device':'fixture-volume','probe':str(path),'available':0 if model.get('failPhase')==phase else 100*1024**3,'total':200*1024**3}
+                    def probe(path):return {'device':'fixture-volume','probe':str(path),'available':0 if model.get('failPhase')==phase else model.get('available',{}).get(phase,100*1024**3),'total':200*1024**3}
                     sys.exit(module.main(sys.argv[1:],probe=probe))
                 else:module.main(sys.argv[1:],owner_uid=os.getuid(),psql=root+'/bin/psql')
             else:runpy.run_path(file,run_name='__main__')
@@ -823,7 +844,7 @@ class ActiveSlotChainTests(unittest.TestCase):
         f=self.fixture;f.install();before=f.production_fingerprint()
         write(f.acceptance/'backups/postgres/retained-backup','retained')
         write(f.acceptance/'logs/retained-evidence','retained')
-        for phase in ('download','archive','build','backup','stop'):
+        for phase in ('download','fetch','archive','build','release-install','backup','stop'):
             with self.subTest(phase=phase):
                 write(f.trace,'');write(f.directory/'capacity-state.json',json.dumps({'failPhase':phase}))
                 result=f.update(check=False);calls=f.calls()
@@ -835,15 +856,15 @@ class ActiveSlotChainTests(unittest.TestCase):
                 self.assertFalse(any(x['kind']=='pm2' and x['args'][0] in ('stop','startOrReload') for x in calls))
                 self.assertFalse(any(x['kind']=='maintenance' and x['action']=='apply' for x in calls))
                 if phase=='download':self.assertFalse(any(x['kind']=='git' and 'fetch' in x['args'] for x in calls))
-                if phase=='archive':self.assertFalse(any(x['kind']=='git' and 'archive' in x['args'] for x in calls))
-                if phase in ('download','archive','build'):self.assertNotIn('[1/5]',result.stdout)
+                if phase in ('fetch','archive'):self.assertFalse(any(x['kind']=='git' and 'archive' in x['args'] for x in calls))
+                if phase in ('download','fetch','archive','build'):self.assertNotIn('[1/5]',result.stdout)
                 if phase!='stop':self.assertFalse(any(x['kind']=='backup' for x in calls))
                 else:self.assertTrue(any(x['kind']=='backup' for x in calls))
 
     def test_success_records_stage_capacity_and_persists_immutable_restart_generation(self):
         f=self.fixture;f.install();write(f.trace,'');result=f.update();calls=f.calls()
         self.assertIn('ACCEPTANCE_UPDATE_FINISHED',result.stdout)
-        self.assertEqual(['download','archive','build','backup','stop'],[x['phase'] for x in calls if x['kind']=='capacity'])
+        self.assertEqual(['download','fetch','archive','build','release-install','backup','stop'],[x['phase'] for x in calls if x['kind']=='capacity'])
         saved=json.loads((f.directory/'acceptance-home/.pm2/dump.pm2').read_text())[0]['pm2_env']
         self.assertEqual(str(f.acceptance/'releases'/f.sha),saved['pm_cwd'])
         self.assertEqual(str(f.acceptance/'releases'/f.sha/'scripts/deploy/start-acceptance-api.sh'),saved['pm_exec_path'])
@@ -851,9 +872,29 @@ class ActiveSlotChainTests(unittest.TestCase):
         self.assertEqual('verified',(evidence/'phase').read_text().strip())
         self.assertEqual(f.sha,json.loads((evidence/'saved-runtime.json').read_text())['sha'])
         self.assertTrue((evidence/'preflight/tree-sha').is_file())
-        for phase in ('download','archive','build','backup','stop'):
+        for phase in ('download','fetch','archive','build','release-install','backup','stop'):
             self.assertEqual('capacity_sufficient',json.loads((evidence/'preflight'/('capacity-'+phase+'.json')).read_text())['status'])
 
+    def test_actual_update_rechecks_drop_at_stop_and_does_not_require_unknown_migration_approval(self):
+        for ample in (False, True):
+            f = type(self.fixture)(pending=True)
+            with self.subTest(ample=ample):
+                f.install()
+                write(f.directory/'capacity-state.json', json.dumps({'available':{
+                    'build':7221485568, 'release-install':7221485568,
+                    'backup':7221485568, 'stop':9000000000 if ample else 3054732434}}))
+                result=f.update(check=False);calls=f.calls()
+                self.assertIn('0002_unknown_rewrite unclassified data/index/temp growth',result.stdout)
+                self.assertTrue(any(x['kind']=='backup' for x in calls))
+                stopped=any(x['kind']=='pm2' and x['args'][0]=='stop' for x in calls)
+                applied=any(x['kind']=='maintenance' and x['action']=='apply' for x in calls)
+                self.assertEqual(stopped,ample,result.stdout+result.stderr)
+                self.assertEqual(applied,ample,result.stdout+result.stderr)
+                if ample:self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+                else:
+                    self.assertNotEqual(result.returncode,0)
+                    self.assertIn('"phase": "stop"',result.stdout)
+                    self.assertIn('"stopInvokedByUpdate": false',result.stdout)
     def test_start_failure_keeps_stopped_registration_and_same_sha_retry_skips_migration(self):
         f=self.fixture;f.install();before=f.production_fingerprint();write(f.trace,'')
         write(f.directory/'fail-pm2-start-once','fail')
