@@ -599,7 +599,7 @@ export function Shell({
     />
   ) : null;
 
-  if (standalone) return <div className="frontline-navigation-shell ui-polish">{children}{bottomNavigation}</div>;
+  if (standalone) return <div className="frontline-navigation-shell">{children}{bottomNavigation}</div>;
 
   return (
     <div className="app-shell ui-polish">
