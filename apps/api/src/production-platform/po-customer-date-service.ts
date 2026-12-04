@@ -11,6 +11,7 @@ import { DigitalPoDateRepository } from "./po-date-repository.js";
 import { instructionNotice } from "./instruction-notice.js";
 
 type DB = Pick<Pool | PoolClient,"query">;
+type DateOrder={version:number;primary_merchandiser_id:string|null;created_by:string;source_designer_id:string|null};
 type Line = {line_id:string;po_number:string|null;color:string;registered:string|null;effective:string|null;factory:string|null;customer_date_version:number;customer_date_source:string|null};
 type Request = {request_id:string;order_version:number;requested_by:string;reason:string;date:string;old_date:string|null;source:"po"|"instruction"|"delivery";approved:boolean|null};
 const fail:(message:string)=>never=(message)=>{throw new ApplicationError("INSTRUCTION_CONFLICT",message,409);};
@@ -32,6 +33,23 @@ export class PoCustomerDateService {
     const access=new DigitalProductionAccessPolicy(db);
     for(const role of ["production_management","owner_group"])if(actor.actorRoles.includes(role)&&await access.activeRole(actor.actorId,role))return true;
     return false;
+  }
+  private async dateOrder(db:DB,id:string,write=false):Promise<DateOrder|undefined>{
+    return (await db.query<DateOrder>(`SELECT o.version,o.primary_merchandiser_id,o.created_by,s.created_by AS source_designer_id
+      FROM digital_production_orders o LEFT JOIN digital_production_sources s ON s.source_id=o.source_id
+      WHERE o.production_order_id=$1${write?' FOR UPDATE OF o':''}`,[id])).rows[0];
+  }
+  private async applicant(db:DB,actor:TrustedActorContext,order:DateOrder,write=false){
+    if(isRootActor(actor))return true;
+    const policy=new DigitalProductionAccessPolicy(db);
+    const eligible=(role:string)=>actor.actorRoles.includes(role)&&(write?policy.lockActiveRole(actor.actorId,role):policy.activeRole(actor.actorId,role));
+    return (order.primary_merchandiser_id===actor.actorId&&await eligible('order_merchandiser'))||
+      ((order.source_designer_id??order.created_by)===actor.actorId&&await eligible('sample_designer'));
+  }
+  async canRequestForOrder(actor:TrustedActorContext,id:string,db:DB=this.database){
+    if(!await new DigitalProductionAccessPolicy(db).allowed(actor,'order',id,'technical'))return false;
+    const order=await this.dateOrder(db,id);
+    return Boolean(order&&await this.active(db,id)&&await this.applicant(db,actor,order));
   }
   private async requestRow(db:DB,id:string,requestId:string):Promise<Request>{
     const po=(await db.query(`SELECT r.*,NULL::text AS date,NULL::text AS old_date,'po' AS source,d.approved
@@ -69,9 +87,9 @@ export class PoCustomerDateService {
   }
   async read(actor:TrustedActorContext,id:string,db:DB=this.database){
     await new DigitalProductionAccessPolicy(db).assert(actor,"order",id,"technical");
-    const order=(await db.query("SELECT version,primary_merchandiser_id FROM digital_production_orders WHERE production_order_id=$1",[id])).rows[0]??digitalNotFound();
+    const order=await this.dateOrder(db,id)??digitalNotFound();
     const active=await this.active(db,id),canApproveDate=await this.manager(db,actor);
-    const canRequestDate=active&&(isRootActor(actor)||actor.actorRoles.includes("order_merchandiser")&&order.primary_merchandiser_id===actor.actorId&&await new DigitalProductionAccessPolicy(db).activeRole(actor.actorId,"order_merchandiser"));
+    const canRequestDate=active&&await this.applicant(db,actor,order);
     const lines=await this.lines(db,id);
     const dateRequests:CustomerDateHistory[]=[];
     for(const source of ["po","instruction","delivery"] as const){
@@ -107,9 +125,9 @@ export class PoCustomerDateService {
     try{
       await db.query("BEGIN");await db.query("SELECT pg_advisory_xact_lock(hashtextextended('digital-production-task-lifecycle-v1',0))");
       await new DigitalProductionAccessPolicy(db).assert(actor,"order",id,"technical");
-      const order=(await db.query("SELECT version,primary_merchandiser_id FROM digital_production_orders WHERE production_order_id=$1 FOR UPDATE",[id])).rows[0]??digitalNotFound();
+      const order=await this.dateOrder(db,id,true)??digitalNotFound();
       if(approve!==null){if(!await this.manager(db,actor))digitalForbidden();const request=await this.requestRow(db,id,(input as {requestId:string}).requestId);if(!isRootActor(actor)&&request.requested_by===actor.actorId)digitalForbidden();}
-      else if(!isRootActor(actor)&&(!actor.actorRoles.includes("order_merchandiser")||order.primary_merchandiser_id!==actor.actorId||!await new DigitalProductionAccessPolicy(db).activeRole(actor.actorId,"order_merchandiser")))digitalForbidden();
+      else if(!await this.applicant(db,actor,order,true))digitalForbidden();
       const command=`po-customer:${id}:${action}`,hash=createHash("sha256").update(JSON.stringify(input)).digest("hex");
       const prior=(await db.query("SELECT payload_hash,response FROM digital_production_commands WHERE actor_id=$1 AND command=$2 AND key=$3",[actor.actorId,command,key])).rows[0];
       if(prior){if(prior.payload_hash!==hash)fail("操作标识已用于不同内容");await db.query("COMMIT");return prior.response;}

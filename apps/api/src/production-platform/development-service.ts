@@ -44,6 +44,8 @@ import {captureDeferredDevelopmentRoute} from './development-native-route.js';
 import {digitalSlaDefaults} from '@dx-rework/contracts/digital-sla';
 import {OrderNumberRepository} from './order-number-repository.js';
 import {bindFirstDevelopmentNumber} from './development-first-publish-number.js';
+import {assertDevelopmentOrderBasicsEditable,developmentOrderBasicsFields,developmentOrderBasicsLocked} from './development-final-customer-lock.js';
+import {PoCustomerDateService} from './po-customer-date-service.js';
 
 import {DevelopmentPrintSheetService} from './development-print-sheet-service.js';
 
@@ -140,6 +142,7 @@ export class DigitalDevelopmentService {
     const input=SaveDevelopmentWorkbenchBasicsSchema.parse(raw);
     return this.command(actor,sourceId,'workbench_basics',key,input,async db=>{
       await assertWholeOrderActive(db,'source',sourceId);
+      await assertDevelopmentOrderBasicsEditable(db,sourceId);
       const sheet=await this.read(actor,sourceId,db);
       if(!sheet.canEdit)digitalForbidden();
       if(!sheet.document?.workbenchSheet||!(sheet.status==='published'||sheet.preorderPublication)||
@@ -177,12 +180,13 @@ export class DigitalDevelopmentService {
       const changes:Array<{field:string;materialId?:string;before:string;after:string}>=[];
       const notes=await readDevelopmentWorkbenchBasics(db,sourceId,input.roundNumber,input.expectedDocumentVersion);
       const fields=original.workbenchSheet??{version:1 as const,styleName:'',brand:'',referenceNote:'',gender:null,boardType:null,processingSelected:false,sewingRows:[]};
-      for(const field of ['styleName','brand','referenceNote'] as const){
+      for(const field of developmentOrderBasicsFields){
         const from=(field==='brand'||field==='referenceNote')?notes?.[field]??fields[field]:fields[field],value=input[field];
         if(value===undefined||value===from)continue;
         if(field!=='referenceNote'&&!value.trim())conflict('已登记的款式（品名）和品牌不能清空');
         changes.push({field,before:from,after:value});
       }
+      if(changes.length)await assertDevelopmentOrderBasicsEditable(db,sourceId);
       if(changes.length||notes)document.workbenchSheet={...fields,...(notes?{brand:notes.brand,referenceNote:notes.referenceNote}:{}),
         ...Object.fromEntries(changes.map(({field,after})=>[field,after]))};
       for(const selected of input.materialQuantities??[]){
@@ -242,12 +246,17 @@ export class DigitalDevelopmentService {
         (result.status==='published'||Boolean(result.preorderPublication))&&(isRootActor(actor)||actor.actorRoles.includes('sample_designer')&&
         (await db.query("SELECT 1 FROM digital_production_sources WHERE source_id=$1 AND created_by=$2",[sourceId,actor.actorId])).rowCount&&
         await new DigitalProductionAccessPolicy(db).activeRole(actor.actorId,'sample_designer'));
-      const basicsEditable=canEditCurrent&&result.document?.workbenchSheet;
-      const designerCorrectionEditable=canEditCurrent&&result.status==='published';
+      const basicsLocked=Boolean(enableWorkbenchBasics&&result.status==='published'&&await developmentOrderBasicsLocked(db,sourceId));
+      const basicsEditable=canEditCurrent&&!basicsLocked&&result.document?.workbenchSheet;
+      const designerCorrectionEditable=canEditCurrent&&!basicsLocked&&result.status==='published';
+      const canRequestCustomerDate=Boolean(enableWorkbenchBasics&&result.productionOrderId&&
+        await new PoCustomerDateService(this.database).canRequestForOrder(actor,result.productionOrderId,db));
       const sales=result.numberedIdentity?.orderNumber
         ?await new OrderNumberRepository(db).boundSales(sourceId,result.numberedIdentity.orderNumber):undefined;
       return {...result,...(orderRush?{orderRush:true as const}:{}),
         ...(basics?{workbenchBasics:basics}:{}),...(basicsEditable?{workbenchBasicsEditable:true as const}:{}),
+        ...(basicsLocked?{workbenchBasicsLocked:true as const}:{}),
+        ...(canRequestCustomerDate?{canRequestCustomerDate:true as const}:{}),
         ...(designerCorrectionEditable?{designerCorrectionEditable:true as const}:{}),
         ...(sales?{numberedSales:sales}:{})};
     },client);

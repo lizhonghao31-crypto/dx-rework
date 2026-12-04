@@ -280,7 +280,7 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
   return <Surface><section ref={readRef} className="development-editor dx-doc-development">
     <DocumentToolbar title={sheet?`开发单 · ${sheet.designStyleNo}`:"开发单"} status={busy?"保存中":correcting&&editorAvailable?`第 ${sheet.roundNumber??1} 轮 · v${sheet.version} · 编辑中`:pendingRevision?'复版提交结果待确认':error&&dirty?"没有保存成功，修改还在":dirty?"未保存修改":`${revision?`第${revision.basedOnRound+1}轮复版草稿`:sheet?.status==="published"?`已发布 · 第${sheet.roundNumber??1}轮${(sheet.roundNumber??1)===(sheet.latestRoundNumber??1)?" · 当前有效轮次":" · 历史轮次"}`:"草稿"} · ${revision?"复版草稿版本":"资料版本"} ${revision?draftVersion:sheet?.version??0}`}>
       {!embedded&&!contained&&<Button disabled={busy} onClick={onClose}>返回</Button>}
-      {editorAvailable&&!correcting&&<Button variant="primary" disabled={busy} onClick={()=>{setCorrectionChapter('sheet');setCorrecting(true);}}>编辑开发单</Button>}
+      {editorAvailable&&!correcting&&<Button variant="primary" disabled={busy} onClick={()=>{setCorrectionChapter('sheet');setCorrecting(true);}}>修改基本资料</Button>}
       {directRevision&&!correcting&&<Button disabled={busy} title={rounds.draft?'继续修订草稿':undefined} onClick={beginRevision}>{rounds.draft?'编辑版单':'发起实际修改 / 复版'}</Button>}
       {!readonly&&<><Button disabled={busy||Boolean(revision&&existingCommentRevision)} onClick={save}>保存草稿</Button><Button variant="primary" disabled={busy||Boolean(revision&&existingCommentRevision)||(!revision&&sheet?.revisionSource?.outputKind!=="工艺布片"&&!patternChoice)||Boolean(publishCurrent&&sheet?.independentRevisions&&revision?.outputKind==="整件样板"&&!patternChoice)} onClick={publish}>{revision?(sheet?.independentRevisions&&revision.origin!=="内部发现"?"建立独立复版单":"正式发布本轮修改"):"发布开发单"}</Button></>}
       {pendingRevision&&!busy&&<Button onClick={()=>void submitAdoptedRevision()}>使用原内容核对复版提交</Button>}
@@ -290,6 +290,7 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
         <Button disabled={printBlocked} onClick={()=>void print.preview(printMime)}>{print.busy?"正在准备打印…":DEVELOPMENT_A4_PDF}</Button>
        }/>}
     </DocumentToolbar>
+    {sheet?.workbenchBasicsLocked&&directEdit&&!embedded&&<p role="status">客户已最终确认，订单基本资料不可修改</p>}
     {sheet?.canEdit&&!embedded&&!directEdit&&<a className="dx-button dx-button--secondary" href={quotationHref({kind:'source',id:sourceId},window.location.pathname+window.location.search)}>客户报价协作</a>}{previews.view}<DocumentErrors issues={issues} error={error}/>{error&&!pendingRevision&&<Button disabled={busy} onClick={()=>void reload()}>重新载入</Button>}{revisionReceipt&&<p role="status">{revisionReceipt}</p>}{timeApplication.dialog}
     {print.error&&<p role="alert">{print.error}</p>}
     {pdfVersion&&!printBlocked&&!correcting&&print.overflowIdentity===developmentPdfPrintIdentity(pdfVersion)&&<DevelopmentPdfOverflowDownload version={pdfVersion}/>}
