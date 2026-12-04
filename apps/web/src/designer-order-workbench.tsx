@@ -213,6 +213,7 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
    </div></div>
    {orderId&&orderReadError&&<p role="alert">{orderReadError} <Button label="重试读取正式订单" size="sm" onClick={()=>setOrderReadRetry(value=>value+1)}/></p>}
    {orderId&&(order?.lines.length||journey?.lines.length)?<div className="development-table-scroll" role="region" aria-label="逐 PO 数量与交期" tabIndex={0}>
+    {sheet?.canRequestCustomerDate&&<a className="dx-button dx-button--secondary" href={`${urls.pageUrl('ui/digital-production')}?instruction=${encodeURIComponent(orderId)}&returnTo=${encodeURIComponent(window.location.pathname+window.location.search)}#instruction-delivery`}>申请变更客户交期</a>}
     {order?<Table data={order.lines} idKey="lineId" density="balanced" columns={[
      {key:'po',header:'PO',renderCell:line=>line.formalPoNo??line.poNumber??line.formalStyleNo??'未登记'},
      {key:'color',header:'颜色'},

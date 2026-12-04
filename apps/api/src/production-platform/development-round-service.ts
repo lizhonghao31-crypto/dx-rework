@@ -3,6 +3,7 @@ import {developmentDocumentSnapshot} from './development-document-snapshot.js';
 import {validateSpecialCraftChoices} from './special-craft-library.js';
 import {sameDevelopmentMaterialBasis} from './development-commercial-fields.js';
 import {developmentDocumentRow} from './development-round-repository.js';
+import {retainLockedRevisionOrderBasics} from './development-final-customer-lock.js';
 import {assembleQuotation} from './quotation-assembly.js';
 import {captureTechnicalRound} from './development-cycle-evidence.js';
 import {technicalEnrollment,inheritTechnicalArtifact,publishedTechnicalArtifact} from './development-technical-repository.js';
@@ -23,7 +24,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import {DevelopmentRevisionSchema,PublishDevelopmentRevisionSchema,type DevelopmentRevision} from '@dx-rework/contracts/digital-development-rounds';
 import type {z} from 'zod';
-import {developmentPublishErrors,usesDevelopmentMaterialPlanning} from '@dx-rework/contracts/digital-development';
+import {developmentPublishErrors,usesDevelopmentMaterialPlanning,type DevelopmentDocument} from '@dx-rework/contracts/digital-development';
 import type {TrustedActorContext} from '../tools/repositories.js';
 import {ApplicationError} from '../platform/errors.js';
 import {digitalForbidden} from './access-policy.js';
@@ -102,8 +103,12 @@ export class DevelopmentRoundService {
     if(!isRootActor(actor)&&!await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,'sample_designer'))digitalForbidden();
     await verifyBoardBrief(db,actor,sourceId,board,before?.payload.boardBrief);
    }
-   const submitted=board?await boardRevisionDocument(db,sourceId,sheet.roundNumber??1,sheet.version,sheet.document!,input.revision.document):input.revision.document;
-   const revision={...input.revision,document:developmentRevisionForSave(submitted,sheet.document!)};
+   const basis=sheet.document!,round=sheet.roundNumber??1;
+   const lockBasics=(document:DevelopmentDocument)=>retainLockedRevisionOrderBasics(db,sourceId,round,sheet.version,basis,document);
+   const document=board
+    ? developmentRevisionForSave(await boardRevisionDocument(db,sourceId,round,sheet.version,basis,await lockBasics(input.revision.document)),basis)
+    : await lockBasics(developmentRevisionForSave(input.revision.document,basis));
+   const revision={...input.revision,document};
    if(sheet.materialForecastOnly||!isRootActor(actor)&&(usesDevelopmentMaterialPlanning(revision.document)||usesDevelopmentMaterialPlanning(sheet.document)))
     validateDevelopmentMaterialPlan(revision.document,sheet.document!);
    await validateAuxiliaryReferences(db,revision.document,before?.payload?.document??sheet.document!);
@@ -244,7 +249,8 @@ export class DevelopmentRoundService {
   const sheet=await this.forms().read(actor,sourceId,db);
   if(input.boardBrief){
    if(input.boardBrief.basisVersion!==sheet.version||input.basedOnRound!==(sheet.roundNumber??1))fail('复版所用的正式资料已更新');
-   input={...input,document:await boardRevisionDocument(db,sourceId,input.basedOnRound,sheet.version,sheet.document!,input.document)};
+   const locked=await retainLockedRevisionOrderBasics(db,sourceId,input.basedOnRound,sheet.version,sheet.document!,input.document);
+   input={...input,document:await boardRevisionDocument(db,sourceId,input.basedOnRound,sheet.version,sheet.document!,locked)};
   }
   // A technical return carries the commercial basis forward without granting
   // its assignee the designer's price-writing authority.
@@ -255,6 +261,7 @@ export class DevelopmentRoundService {
    }
   }
   if(input.document.orderDate!==sheet.document!.orderDate)fail('实际复版不能改写首次开发下单日期');
+  if(!workbenchBoard)input={...input,document:await retainLockedRevisionOrderBasics(db,sourceId,sheet.roundNumber??1,sheet.version,sheet.document!,input.document)};
   if(patternReworkRoundId){
    const lifecycle=(await db.query("SELECT state FROM digital_production_resource_lifecycle WHERE resource_kind='source' AND resource_id=$1",[sourceId])).rows[0];
    if(lifecycle&&lifecycle.state!=='active')fail('开发单已暂停或取消');
