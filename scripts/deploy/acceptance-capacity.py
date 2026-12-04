@@ -8,6 +8,9 @@ import json
 import os
 from pathlib import Path
 import re
+import select
+import socket
+import stat
 import sys
 
 MIB = 1024 * 1024
@@ -18,6 +21,83 @@ TOOLS = '/opt/dx-rework-acceptance-tools'
 PHASES = ('install', 'download', 'diagnose-download', 'fetch', 'diagnose-fetch',
           'archive', 'diagnose-archive', 'refresh', 'build', 'compile', 'compile-reused',
           'package', 'release-install', 'backup', 'stop')
+WORKER_PHASES = ('compile', 'compile-reused', 'package', 'release-install')
+CAPACITY_FD = 'DX_REWORK_CAPACITY_FD'
+PACKET_LIMIT = 16384
+
+
+def protected_log_path(storage):
+    if not storage or storage.get('database') != 'dx_rework_acceptance':
+        raise ValueError('Pinned Acceptance storage metadata is required')
+    path = storage.get('logPath')
+    if not isinstance(path, str) or not os.path.isabs(path):
+        raise ValueError('Invalid PostgreSQL storage path: logPath')
+    return path
+
+
+def prepare_worker(source, tool, target, owner_uid=0, probe=None):
+    """Relay only the pinned log-volume reading, not worker-supplied paths."""
+    if os.geteuid() != owner_uid or not re.fullmatch('[0-9a-f]{40}', target):
+        raise ValueError('Prepare capacity requires the trusted controller and pinned SHA')
+    storage_file = Path(source) / '.acceptance-preflight/storage-build.json'
+    for path in (storage_file.parent.parent, storage_file.parent, storage_file):
+        info = path.lstat()
+        kind = stat.S_ISREG if path == storage_file else stat.S_ISDIR
+        if not kind(info.st_mode) or info.st_uid != owner_uid or info.st_mode & 0o022:
+            raise ValueError('Prepare storage metadata is not controller-owned')
+    log = protected_log_path(json.loads(storage_file.read_text()))
+    measure = filesystem if probe is None else probe
+    controller, worker = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+    with controller, worker:
+        command = ['runuser', '-u', 'dxacceptance', '--', 'env', '-i',
+                   'HOME=/home/dxacceptance', 'USER=dxacceptance', 'PATH=' + os.environ['PATH'],
+                   'DX_REWORK_LOCK_FD=9', CAPACITY_FD + '=' + str(worker.fileno()),
+                   'bash', str(Path(tool) / 'scripts/deploy/update-acceptance-local.sh'),
+                   target, source, 'prepare', tool]
+        # Retain the controller's original update and release locks, not fd 7.
+        child = subprocess.Popen(command, pass_fds=(8, 9, worker.fileno()))
+        worker.close()
+        try:
+            allowed = ('compile', 'compile-reused', 'release-install')
+            while child.poll() is None:
+                if not select.select([controller], [], [], 1)[0]:
+                    continue
+                packet = controller.recv(32)
+                if not packet:
+                    break
+                phase = next((phase for phase in allowed if packet == phase.encode('ascii')), None)
+                if phase is None:
+                    raise ValueError('Unexpected prepare capacity checkpoint')
+                reading = measure(log)
+                proof = {'phase': phase, 'targetSha': target, 'path': log, 'filesystem': reading,
+                         'observedAt': datetime.datetime.utcnow().isoformat() + 'Z'}
+                payload = json.dumps(proof).encode('utf-8')
+                if len(payload) >= PACKET_LIMIT:
+                    raise ValueError('Oversized prepare capacity evidence')
+                controller.sendall(payload)
+                allowed = (('package',) if phase in ('compile', 'compile-reused')
+                           else ('release-install',) if phase == 'package' else ())
+        finally:
+            controller.close()
+            status = child.wait()
+    return status if status >= 0 else 128 - status
+
+
+def read_controller_probe(phase, target, path):
+    fd = os.environ.get(CAPACITY_FD, '')
+    if not fd.isdigit() or int(fd) < 3:
+        raise ValueError('Fresh controller capacity channel is required for ' + phase)
+    with socket.fromfd(int(fd), socket.AF_UNIX, socket.SOCK_SEQPACKET) as channel:
+        channel.settimeout(15)
+        channel.sendall(phase.encode('ascii'))
+        payload = channel.recv(PACKET_LIMIT)
+    if not payload or len(payload) >= PACKET_LIMIT:
+        raise ValueError('Missing or oversized controller capacity evidence')
+    receipt = json.loads(payload.decode('utf-8'))
+    if (receipt['phase'], receipt['targetSha'], receipt['path']) != (phase, target, path):
+        raise ValueError('Controller capacity evidence does not match checkpoint')
+    result = receipt['filesystem']
+    return dict(result, authority='acceptance-controller', observedAt=receipt['observedAt'])
 
 
 def tree_bytes(directory, excluded=()):
@@ -342,6 +422,8 @@ def plan(items, probe=filesystem):
             volume['availableBytes'] = min(volume['availableBytes'], available)
             volume['totalBytes'] = min(volume['totalBytes'], total)
             volume['paths'].append({'path': path, 'probe': measured['probe']})
+            if 'authority' in measured:
+                volume['paths'][-1].update(authority=measured['authority'], observedAt=measured['observedAt'])
             if key not in seen:
                 component = {'name': item['name'], 'bytes': amount}
                 if 'evidence' in item:
@@ -387,8 +469,16 @@ def main(argv, probe=filesystem):
     storage = json.loads(Path(args.storage).read_text()) if args.storage else None
     migration_plan = json.loads(Path(args.migration_plan).read_text()) if args.migration_plan else None
     previous = json.loads(Path(args.previous_storage).read_text()) if args.previous_storage else None
-    volumes = plan(components(args.phase, args.source, args.tool, storage, args.tree,
-                              args.target_sha if args.target_sha != '-' else None, migration_plan, previous), probe)
+    items = components(args.phase, args.source, args.tool, storage, args.tree,
+                       args.target_sha if args.target_sha != '-' else None, migration_plan, previous)
+    if args.phase in WORKER_PHASES:
+        log = protected_log_path(storage)
+        # Ask only after the worker's sizes have been collected. Any workspace
+        # path (even on the same device) still uses the ordinary live probe.
+        measured_log = read_controller_probe(args.phase, args.target_sha, log)
+        workspace_probe = probe
+        probe = lambda path: measured_log if path == log else workspace_probe(path)
+    volumes = plan(items, probe)
     ok = all(volume['shortfallBytes'] == 0 for volume in volumes)
     print(json.dumps({'status': 'capacity_sufficient' if ok else 'capacity_insufficient',
                       'phase': args.phase, 'stopInvokedByUpdate': False, 'toolSha': tool_sha, 'targetSha': args.target_sha,
@@ -399,6 +489,10 @@ def main(argv, probe=filesystem):
 
 if __name__ == '__main__':
     try:
+        if sys.argv[1:2] == ['prepare-worker']:
+            if len(sys.argv) != 5:
+                raise ValueError('Expected pinned source, tool and target for prepare')
+            sys.exit(prepare_worker(*sys.argv[2:]))
         sys.exit(main(sys.argv[1:]))
     except (ValueError, OSError, KeyError, TypeError) as error:
         print(json.dumps({'status': 'capacity_unavailable', 'reason': str(error)}), file=sys.stderr)

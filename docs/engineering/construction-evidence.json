@@ -1,76 +1,84 @@
 {
   "version": 1,
-  "base": "d07d0c6884944dc2be1bad080963a4ef3bc143f3",
-  "sourceFingerprint": "e339df89a1d12632cdd2de2a29f251cda6284d1e23a6c438c63ef3d3b8da82f8",
+  "base": "d30c4586032fd868eaedbe59f20d390147cefebd",
+  "sourceFingerprint": "03d392e8f99ae613c54fde6669ea8cd772ecdcaf7fa004e58a4fabd8720b8deb",
   "risk": "full",
   "rules": [
     {
-      "rule": "Acceptance 更新只按当时实际文件系统的下一步新增开销拦截，备份与停服前按真实待迁移和保守 WAL 核验。",
-      "source": "Eric 在原窗口批准 Acceptance 磁盘预检修正并明确恢复（Sentinel_188e3f19b1bc819194fcb31f42a55940）。Library《Acceptance 更新脚本磁盘预检修正方案》及 d07d0c68 第 2 次现场回执数字。",
+      "rule": "Acceptance 仍低权限准备候选。受保护 PostgreSQL 日志卷由原 Root 控制侧针对编译、打包、安装的当前检查点重测，正常按实际设备计算。",
+      "source": "Eric 经协调方继续授权修复 Acceptance 容量预检现场回归。基线 #1180 实机在 [2/5] 对 /var/lib/pgsql/data/log 拒绝；不连接 ECS、不合并、不部署。",
       "writes": [
-        "scripts/deploy/acceptance-capacity.py",
-        "scripts/deploy/acceptance-migration-capacity.json",
-        "scripts/deploy/acceptance-update-policy.mjs",
-        "scripts/deploy/cleanup-acceptance-builds.py",
-        "scripts/deploy/fetch-update-source.sh",
-        "scripts/deploy/inspect-acceptance-storage.py",
-        "scripts/deploy/prepare-acceptance-migration.py",
-        "scripts/deploy/run-acceptance-maintenance.sh",
-        "scripts/deploy/update-acceptance-local.sh",
-        "scripts/dx-acceptance.sh",
+        "scripts/deploy/acceptance-capacity.py#prepare_worker",
+        "scripts/dx-acceptance.sh#worker()",
         "tests/integration/acceptance-active-slot-chain.test.py",
-        "tests/integration/acceptance-capacity.test.py",
-        "tests/unit/acceptance-capacity.test.ts",
-        "tests/unit/acceptance-update-policy.test.ts"
+        "tests/integration/acceptance-capacity-permissions.test.py",
+        "tests/unit/acceptance-capacity.test.ts"
       ],
       "reads": [
+        "scripts/deploy/update-acceptance-local.sh#workspace_capacity",
+        "scripts/deploy/inspect-acceptance-storage.py#logPath",
         "scripts/deploy/acceptance-update-flow.sh#acceptance_update_flow",
-        "scripts/deploy/release-capacity.py#allocations",
-        "scripts/deploy/install-release.sh#install_one",
-        "scripts/deploy/migration-execution-compatibility.mjs#migrationExecutionSql",
-        "scripts/migration-history-policy.mjs#assertAppliedMigrationHistory",
-        "scripts/backup-postgres.sh",
-        "apps/api/migrations/0328_development_first_publish_numbering.sql",
-        "apps/api/migrations/0329_development_preorder_conversion.sql"
+        "scripts/deploy/install-release.sh#release-capacity.py"
       ],
       "oldTests": [
-        "tests/integration/acceptance-deployment-contract.test.ts",
         "tests/integration/acceptance-active-slot-chain.test.py",
         "tests/integration/acceptance-capacity.test.py",
-        "tests/unit/acceptance-update-policy.test.ts"
+        "tests/integration/acceptance-deployment-contract.test.ts"
       ],
-      "initialization": "两次现场给定数字作为回放夹具，不假定当时真实 pending。真实隔离 PostgreSQL 13.23 由 342 项原迁移准备，2048 条代表旧记录，经过原只读采集、同一容量计划和原生成迁移 SQL。应用入口使用真实 controller、worker、flow，外部进程与容量限制为定向夹具。测试库和备份还原均不连 ECS。",
-      "dateAndPermission": "原锁、root/运维角色、非业务读探针及停服务前顺序不变，校验和绑定只在源代码、服务端版本和执行分支一致时允许较轻类型。工具不向应用加权限，不变共享生产 helper、不扫历史包和备份或现场。",
-      "expectation": "7,221,485,568 B 和 8,816,828,416 B 两次旧误拦回放，在构建不把未来数据库峰值作为门槛；真正空间不足、跨卷及构建后空余下降均拦在相应操作前。未分类用旧保守下限，已观测 WAL 压力或增长取更高。真实 0328/0329 旧表和索引 relfilenode 不变，台账 342→344，锁超时和错 pending 回滚且不写台账；挥发默认值真实重写反例，备份隔离还原和同 SHA 复跑成功。Python 3.6 29 项摘要 f9df88bf45ee7f36d21000e3255f4e7438a776ea6eeb803028964626c76c0124；原更新和恢复脚本链 23 项（5 分 22.491 秒）摘要 951bc0ee6fa5aa45c8b1e7ef369e5ed1aecbb7436e4e37b74875a7f3f87f9ff6；真实 PG 观察摘要 6a46ea4015a13da77f59d5e02cc7955f145bec7e21f83128c2ee3cea8be3e679。真实事故的待执行台账和 ECS 更新仍不可核，未部署。 独立 Review 4799403518 实测空 pending 时单独数据卷漏检；同用例旧版未探测数据卷（4d41bbdd58de361456bd5fb0e334a38b999c46185dc38d9a85bde5745ece4b12），修复后备份及停前都保留原逐卷安全余量。其它库表空间仅作未知写入的可能目标，不当成本库已占卷。真实已达 344 项的隔离库仍明确列出数据卷（a539c5887793cccd2545f18c3573aa67376e3d3ddf0f68a71236fc9b327e2a86）。修后 29 Python 3.6、2 原流程用例摘要 f54d4994d0d96df591756d770cada02708673ef7489b8f60728551f23a31d137 / 61caec1f8cc0843872f9ea5c1ef34fc2e2de2b8c79671642746adb00d10e773f。",
+      "newTests": [
+        "tests/integration/acceptance-capacity-permissions.test.py"
+      ],
+      "initialization": "原版本实际以低权限触发 EACCES，root 同一目录读成功。本地用网络隔离 Python 3.6 容器的两个实际 UID、独立挂载、真实已分配文件和原 phase 进入。",
+      "dateAndPermission": "原角色、锁、数据库及目录权限未变。父侧只从 Root 所有且不可被 worker 写的存储元数据选日志位置，当前请求只承载指定阶段；子侧不发送文件名或容量。",
+      "expectation": "四阶段全部可达。独立卷从 838860800 B 降到 788529152 B，安装前真实不足 16777216 B，拒绝后续流程；同卷一个余量，现成候选只进入安装重测，无通道拒绝。原控制器三个流程回归通过（67.471s）：阶段不足先于副作用、成功凭据和同 SHA 激活恢复。控制器流程测试对数据库/PM2 使用本地双工夹具，未验证 ECS、未部署。",
       "checks": [
-        "original-acceptance-capacity"
+        "acceptance-capacity-original-contracts",
+        "acceptance-capacity-real-runuser"
       ]
     }
   ],
   "checks": [
     {
-      "id": "original-acceptance-capacity",
+      "id": "acceptance-capacity-original-contracts",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
       "passed": 23,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "cf2486f348a2ae7b004fa023b5368f55177393ce",
-      "sourceFingerprint": "e339df89a1d12632cdd2de2a29f251cda6284d1e23a6c438c63ef3d3b8da82f8",
-      "cwd": "/tmp/dx-acceptance-capacity.L3yXxARM/repo",
-      "command": "node node_modules/vitest/vitest.mjs run tests/unit/acceptance-capacity.test.ts tests/unit/acceptance-update-policy.test.ts tests/integration/acceptance-deployment-contract.test.ts --maxWorkers 1 --reporter=default --reporter=json --outputFile.json=../resume-capacity-review-final.json",
-      "context": "Node 22.22.2，原部署契约、分阶段容量 CLI、固定维护政策与原 update flow。磁盘及 PM2 效果在测试中受控。",
-      "startedAt": "2026-12-04T11:52:35.280Z",
-      "endedAt": "2026-12-04T11:52:37.837Z",
-      "log": "/tmp/dx-acceptance-capacity.L3yXxARM/resume-capacity-review-final.json",
-      "logSha256": "6f990a5f562d4055c4910257f76f0c1cb4f43877b08fe3650be563dc1b673c1e",
+      "testedHead": "d30c4586032fd868eaedbe59f20d390147cefebd",
+      "sourceFingerprint": "03d392e8f99ae613c54fde6669ea8cd772ecdcaf7fa004e58a4fabd8720b8deb",
+      "cwd": "/tmp/dx-acceptance-private-volume",
+      "command": "node node_modules/vitest/vitest.mjs run tests/unit/acceptance-capacity.test.ts tests/unit/acceptance-update-policy.test.ts tests/integration/acceptance-deployment-contract.test.ts --maxWorkers 1 --reporter=default --reporter=json --outputFile.json=/tmp/dx-acceptance-private-volume-vitest.json",
+      "context": "Node 22。原部署契约、容量 CLI、固定维护政策和原更新流，外部阶段副作用用定向夹具。",
+      "startedAt": "2026-12-04T12:07:44.373Z",
+      "endedAt": "2026-12-04T12:07:46.872Z",
+      "log": "/tmp/dx-acceptance-private-volume-vitest.json",
+      "logSha256": "336587884feeb10e9237089c7829e19e861751ac1c7295de174e52c431eaf224",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "6f990a5f562d4055c4910257f76f0c1cb4f43877b08fe3650be563dc1b673c1e"
+          "sha256": "336587884feeb10e9237089c7829e19e861751ac1c7295de174e52c431eaf224"
         }
       ]
+    },
+    {
+      "id": "acceptance-capacity-real-runuser",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "d30c4586032fd868eaedbe59f20d390147cefebd",
+      "sourceFingerprint": "03d392e8f99ae613c54fde6669ea8cd772ecdcaf7fa004e58a4fabd8720b8deb",
+      "cwd": "/tmp/dx-acceptance-private-volume",
+      "command": "docker run --rm --network none --mount type=bind,src=/tmp/dx-acceptance-private-volume,dst=/repo,readonly --tmpfs /work-cap:rw,size=4g,mode=0755 --tmpfs /log-cap:rw,size=800m,mode=0755 -w /repo python:3.6.15-slim bash -ec 'useradd -M dxacceptance; useradd -M postgres; python -B tests/integration/acceptance-capacity-permissions.test.py -v'",
+      "context": "网络关闭的本地容器，Python 3.6，真实 runuser、独立 UID、0700 目录与 tmpfs 文件系统；使用原控制器探针及原 worker 容量入口，部署、迁移和真实业务数据库没有启动。",
+      "startedAt": "2026-12-04T12:09:23.721Z",
+      "endedAt": "2026-12-04T12:09:29.995Z",
+      "log": "/tmp/dx-acceptance-private-volume-native.txt",
+      "logSha256": "850f158563b94465fd6d13ca3b4b56a3e605ba231c6c0ad754f76fbf889f6227"
     }
   ]
 }

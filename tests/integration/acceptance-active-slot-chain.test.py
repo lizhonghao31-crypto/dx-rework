@@ -387,6 +387,10 @@ class Fixture:
                 spec=importlib.util.spec_from_file_location('capacity_fixture',file);module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
                 if file.endswith('/acceptance-capacity.py'):
                     phase=sys.argv[1]
+                    if phase=='prepare-worker':
+                        def protected_probe(path):
+                            return {'device':'fixture-volume','probe':str(path),'available':100*1024**3,'total':200*1024**3}
+                        sys.exit(module.prepare_worker(*sys.argv[2:],owner_uid=os.getuid(),probe=protected_probe))
                     with open(root+'/trace.jsonl','a') as f:f.write(json.dumps({'kind':'capacity','phase':phase})+'\\n')
                     state=pathlib.Path(root)/'capacity-state.json';model=json.loads(state.read_text()) if state.exists() else {}
                     def probe(path):return {'device':'fixture-volume','probe':str(path),'available':0 if model.get('failPhase')==phase else model.get('available',{}).get(phase,100*1024**3),'total':200*1024**3}
@@ -874,6 +878,10 @@ class ActiveSlotChainTests(unittest.TestCase):
         self.assertTrue((evidence/'preflight/tree-sha').is_file())
         for phase in ('download','fetch','archive','build','release-install','backup','stop'):
             self.assertEqual('capacity_sufficient',json.loads((evidence/'preflight'/('capacity-'+phase+'.json')).read_text())['status'])
+        result=json.loads((evidence/'preflight/capacity-release-install.json').read_text())
+        protected=[p for volume in result['filesystems'] for p in volume['paths'] if p.get('authority')=='acceptance-controller']
+        self.assertEqual(1,len(protected))
+        self.assertTrue(protected[0]['observedAt'].endswith('Z'))
 
     def test_actual_update_rechecks_drop_at_stop_and_does_not_require_unknown_migration_approval(self):
         for ample in (False, True):
