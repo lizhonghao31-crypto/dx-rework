@@ -1,188 +1,74 @@
 {
   "version": 1,
-  "base": "85b8841cb771d03180d000c2543005087582ff52",
-  "sourceFingerprint": "269e8e1760302fb9098fb9676c6b5673ff3977d6cfa82b9da2807d9f919ca61e",
+  "base": "d07d0c6884944dc2be1bad080963a4ef3bc143f3",
+  "sourceFingerprint": "00d674d9c13e8284743fa441c95d5e180725e876387debf8cb1d8da0f14ffd0b",
   "risk": "full",
-  "authorizationScope": [
-    {
-      "path": "apps/api/migrations/0329_development_preorder_conversion.sql",
-      "action": "added",
-      "kind": "migration",
-      "symbols": [
-        "guard_workbench_preorder_publication",
-        "guard_workbench_preorder_publication_handover"
-      ],
-      "behavior": "只扩充原预下单不可变证据的触发器分支。同事务确认原已发布来源、实际轮次和版本，材料交接须与确认清单一致。不加表、权限、迁移回填或正式业务数据改写。"
-    },
-    {
-      "path": "apps/api/src/platform/migration-manifest.json",
-      "action": "modified",
-      "kind": "migration",
-      "symbols": [
-        "0329_development_preorder_conversion"
-      ],
-      "behavior": "只登记新 0329 文件校验和，不改前序迁移。"
-    },
-    {
-      "path": "apps/api/src/production-platform/development-service.ts",
-      "action": "modified",
-      "kind": "core-write",
-      "symbols": [
-        "convertToPreorder"
-      ],
-      "behavior": "原权限、生命周期锁和版本下，新增同一已发布纯开发单转预下单。追加不可变投料清单，沿原交接，不发号或改原技术资料。"
-    },
-    {
-      "path": "apps/api/src/production-platform/identity-service.ts",
-      "action": "modified",
-      "kind": "core-write",
-      "symbols": [
-        "createOrder"
-      ],
-      "behavior": "正式确认沿原订单入口和写入，校验当前预下单的客户、投料清单和原单号，不在保存或送审时改类型。"
-    },
-    {
-      "path": "apps/api/src/production-platform/preparation-material-repository.ts",
-      "action": "modified",
-      "kind": "core-write",
-      "symbols": [
-        "appendPreparationMaterial"
-      ],
-      "behavior": "仅转换来源的同单交接与新的实际投料引用当前材料，历史记录保留。原有效明细按其确切材料证据接续。"
-    },
-    {
-      "path": "apps/api/src/production-platform/production-readiness-service.ts",
-      "action": "modified",
-      "kind": "core-write",
-      "symbols": [
-        "record"
-      ],
-      "behavior": "原跟单投料权限和版本不变，转换后拒绝使用旧页面提交已排除的面料。"
-    },
-    {
-      "path": "apps/api/src/production-platform/development-electronic-handover.ts",
-      "action": "modified",
-      "kind": "core-write",
-      "symbols": [
-        "shareApprovedDesignVersions"
-      ],
-      "behavior": "原电子交接按同单当前面料范围计算材料引用。原权限、已发布技术版本以及实体接收动作不变。"
-    },
-    {
-      "path": "apps/api/src/production-platform/production-instruction-service.ts",
-      "action": "modified",
-      "kind": "core-write",
-      "symbols": [
-        "assertConvertedFabricScope"
-      ],
-      "behavior": "原制单初始化沿转换后的面料范围，保存与采用轮次不接收经稳定 ID 识别的已排除原行。"
-    }
-  ],
   "rules": [
     {
-      "rule": "纯开发在客户实际下单后可以沿原单转预下单或直接转正式。实际确认前只记投料，不重复发号、派单和开启正式计时。",
-      "source": "Eric 批准开发单类型与转换方案；模块 02 审定消息 8ad21105-f8f5-55c6-a4e6-da6c9c9a3b6d；最新实施口径覆盖原稿的正式中途保存。",
+      "rule": "Acceptance 更新只按当时实际文件系统的下一步新增开销拦截，备份与停服前按真实待迁移和保守 WAL 核验。",
+      "source": "Eric 在原窗口批准 Acceptance 磁盘预检修正并明确恢复（Sentinel_188e3f19b1bc819194fcb31f42a55940）。Library《Acceptance 更新脚本磁盘预检修正方案》及 d07d0c68 第 2 次现场回执数字。",
       "writes": [
-        "apps/api/migrations/0329_development_preorder_conversion.sql#guard_workbench_preorder_publication",
-        "apps/api/migrations/0329_development_preorder_conversion.sql#guard_workbench_preorder_publication_handover",
-        "apps/api/src/platform/migration-manifest.json#0329_development_preorder_conversion",
-        "apps/api/src/production-platform/bulk-preparation-service.ts",
-        "apps/api/src/production-platform/development-current-handover-batch.ts",
-        "apps/api/src/production-platform/development-current-materials.ts",
-        "apps/api/src/production-platform/development-electronic-handover.ts#shareApprovedDesignVersions",
-        "apps/api/src/production-platform/development-routes.ts",
-        "apps/api/src/production-platform/development-service.ts#convertToPreorder",
-        "apps/api/src/production-platform/development-source-lifecycle.ts",
-        "apps/api/src/production-platform/identity-service.ts#createOrder",
-        "apps/api/src/production-platform/journey-selection-query.ts",
-        "apps/api/src/production-platform/order-time-native-timing.ts",
-        "apps/api/src/production-platform/order-time-operation-state.ts",
-        "apps/api/src/production-platform/preparation-material-repository.ts#appendPreparationMaterial",
-        "apps/api/src/production-platform/preparation-todos.ts",
-        "apps/api/src/production-platform/production-instruction-service.ts#assertConvertedFabricScope",
-        "apps/api/src/production-platform/production-readiness-repository.ts",
-        "apps/api/src/production-platform/production-readiness-service.ts#record",
-        "apps/api/src/production-platform/warehouse-fabric-report-lots.ts",
-        "apps/api/src/production-platform/warehouse-receipt-page.ts",
-        "apps/web/src/designer-order-workbench.css",
-        "apps/web/src/designer-order-workbench.tsx",
-        "apps/web/src/development-document-fields.tsx",
-        "apps/web/src/development-preorder-conversion.tsx",
-        "apps/web/src/digital-designer-workspace.tsx",
-        "apps/web/src/digital-development-create-form.tsx",
-        "apps/web/src/digital-development-panel.tsx",
-        "packages/contracts/src/digital-development.ts",
-        "scripts/deploy/acceptance-migration-requirements.json",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/integration/digital-journey-postgres.test.ts",
-        "tests/integration/order-time-requests-browser-postgres.test.ts",
-        "tests/integration/workspace-page-native-browser-postgres.test.ts"
+        "scripts/deploy/acceptance-capacity.py",
+        "scripts/deploy/acceptance-migration-capacity.json",
+        "scripts/deploy/acceptance-update-policy.mjs",
+        "scripts/deploy/cleanup-acceptance-builds.py",
+        "scripts/deploy/fetch-update-source.sh",
+        "scripts/deploy/inspect-acceptance-storage.py",
+        "scripts/deploy/prepare-acceptance-migration.py",
+        "scripts/deploy/run-acceptance-maintenance.sh",
+        "scripts/deploy/update-acceptance-local.sh",
+        "scripts/dx-acceptance.sh",
+        "tests/integration/acceptance-active-slot-chain.test.py",
+        "tests/integration/acceptance-capacity.test.py",
+        "tests/unit/acceptance-capacity.test.ts",
+        "tests/unit/acceptance-update-policy.test.ts"
       ],
       "reads": [
-        "apps/api/src/production-platform/development-workbench-business-roots.ts#readDesignerBusinessRoots",
-        "apps/api/src/production-platform/development-document-snapshot.ts#developmentDocumentSnapshot",
-        "apps/api/src/production-platform/order-time-automatic.ts#automaticOrderTime",
-        "apps/api/src/production-platform/warehouse-receipt-work.ts#readWarehouseReceiptWork"
+        "scripts/deploy/acceptance-update-flow.sh#acceptance_update_flow",
+        "scripts/deploy/release-capacity.py#allocations",
+        "scripts/deploy/install-release.sh#install_one",
+        "scripts/deploy/migration-execution-compatibility.mjs#migrationExecutionSql",
+        "scripts/migration-history-policy.mjs#assertAppliedMigrationHistory",
+        "scripts/backup-postgres.sh",
+        "apps/api/migrations/0328_development_first_publish_numbering.sql",
+        "apps/api/migrations/0329_development_preorder_conversion.sql"
       ],
       "oldTests": [
-        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
+        "tests/integration/acceptance-deployment-contract.test.ts",
+        "tests/integration/acceptance-active-slot-chain.test.py",
+        "tests/integration/acceptance-capacity.test.py",
+        "tests/unit/acceptance-update-policy.test.ts"
       ],
-      "initialization": "通过隔离库原发布入口准备纯开发事实和原任务，浏览器从开发工作区、原跟单和仓库原入口读写；无需手改已发布资料。0329 演进既有函数，无新表或历史回填。",
-      "dateAndPermission": "来源锁、原审核、同原单版本、活跃账号和实际跟单不变。保留技术发布、原始任务及原计时。正式时点随原确认；不改主分支、Acceptance 或生产。",
-      "expectation": "退出不写、删除无关面料后正确转预下单、重放后仍同一单。96 米由原跟单保存，转正式后本单配码与交期、制单和仓库读回，不复活原配布，原技术发布快照不改。审查 4797050347 的空单位反例在原受审代码实际返回 409，修后使用同一用例保留原单位空值及物料 ID，正确投料。时钟索引只同步两个受影响原文件。Full 47296001291 的旧单款号缺失修复为显示原款号且无号不造号；已存草稿不再显示建单类型按钮，旧回执用例更新该项断言，继续检查同键重试、单次提交和审计。四条原失败分支已在托管 Full 47300869552 通过；该运行的 PG-3 185 条实际全过，但两个旧用例用随机 UUID 生成标题，无法匹配冻结记录。只换测试名称生成所用参数顺序，保留角色、随机 ID、权限和全部断言。真实 Journey 38 条回执通过原核验；四片两次收集目录一致，除这两个标题外与失败运行冻结目录相同。",
+      "initialization": "两次现场给定数字作为回放夹具，不假定当时真实 pending。真实隔离 PostgreSQL 13.23 由 342 项原迁移准备，2048 条代表旧记录，经过原只读采集、同一容量计划和原生成迁移 SQL。应用入口使用真实 controller、worker、flow，外部进程与容量限制为定向夹具。测试库和备份还原均不连 ECS。",
+      "dateAndPermission": "原锁、root/运维角色、非业务读探针及停服务前顺序不变，校验和绑定只在源代码、服务端版本和执行分支一致时允许较轻类型。工具不向应用加权限，不变共享生产 helper、不扫历史包和备份或现场。",
+      "expectation": "7,221,485,568 B 和 8,816,828,416 B 两次旧误拦回放，在构建不把未来数据库峰值作为门槛；真正空间不足、跨卷及构建后空余下降均拦在相应操作前。未分类用旧保守下限，已观测 WAL 压力或增长取更高。真实 0328/0329 旧表和索引 relfilenode 不变，台账 342→344，锁超时和错 pending 回滚且不写台账；挥发默认值真实重写反例，备份隔离还原和同 SHA 复跑成功。Python 3.6 29 项摘要 f9df88bf45ee7f36d21000e3255f4e7438a776ea6eeb803028964626c76c0124；原更新和恢复脚本链 23 项（5 分 22.491 秒）摘要 951bc0ee6fa5aa45c8b1e7ef369e5ed1aecbb7436e4e37b74875a7f3f87f9ff6；真实 PG 观察摘要 6a46ea4015a13da77f59d5e02cc7955f145bec7e21f83128c2ee3cea8be3e679。真实事故的待执行台账和 ECS 更新仍不可核，未部署。",
       "checks": [
-        "original-order-conversion",
-        "stable-pg-receipt"
+        "original-acceptance-capacity"
       ]
     }
   ],
   "checks": [
     {
-      "id": "original-order-conversion",
+      "id": "original-acceptance-capacity",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 5,
-      "failed": 0,
-      "skipped": 46,
-      "testedHead": "81d6c90fa5962d8eebf01a53fdf7605ffcad24c3",
-      "sourceFingerprint": "269e8e1760302fb9098fb9676c6b5673ff3977d6cfa82b9da2807d9f919ca61e",
-      "cwd": "/tmp/dx-order-conversion.wKiHb0tP/repo",
-      "command": "bash ../run-receipt-native.sh pg-receipt-hosted --combined",
-      "context": "锁定 Chromium、真实隔离 PostgreSQL 16.14、Node 22。按原托管筛法验证原工艺草稿、编号预下单、原跟单投料、转正式，以及首轮审查的旧面料空单位同单转换。非 GitHub Full。",
-      "startedAt": "2026-12-04T09:18:48.486Z",
-      "endedAt": "2026-12-04T09:22:13.228Z",
-      "log": "/tmp/dx-order-conversion.wKiHb0tP/pg-receipt-hosted.json",
-      "logSha256": "e2040a4cdd08a830fade6067121863251df28d5e7d33631ae6769e164f075e70",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "e2040a4cdd08a830fade6067121863251df28d5e7d33631ae6769e164f075e70"
-        }
-      ]
-    },
-    {
-      "id": "stable-pg-receipt",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 38,
+      "passed": 23,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "81d6c90fa5962d8eebf01a53fdf7605ffcad24c3",
-      "sourceFingerprint": "269e8e1760302fb9098fb9676c6b5673ff3977d6cfa82b9da2807d9f919ca61e",
-      "cwd": "/tmp/dx-order-conversion.wKiHb0tP/repo",
-      "command": "bash ../run-pg-receipt.sh pg-receipt-journey && node ../verify-pg-1179-receipt-dryrun.mjs",
-      "context": "原 vitest.config.ts、真实 PostgreSQL 16.14、完整 Journey 38 条。两次独立采集四片全部 927 条名称和配置完全相同；同一未改造门禁核对 38 个实际结果。缺失、跳过和改名仍拒绝。隔离清理无残留。验证摘要 SHA-256 8342f210d39bd6ee0baf7b9db711680a76430d39ba883a1e622fe0ec0fe636ff",
-      "startedAt": "2026-12-04T09:18:21.726Z",
-      "endedAt": "2026-12-04T09:21:16.065Z",
-      "log": "/tmp/dx-order-conversion.wKiHb0tP/pg-receipt-journey.json",
-      "logSha256": "bad63d3d7686fc1d32c968cb1ea5078504638df793dc1beef7e6b62a20edd621",
+      "testedHead": "d07d0c6884944dc2be1bad080963a4ef3bc143f3",
+      "sourceFingerprint": "00d674d9c13e8284743fa441c95d5e180725e876387debf8cb1d8da0f14ffd0b",
+      "cwd": "/tmp/dx-acceptance-capacity.L3yXxARM/repo",
+      "command": "node node_modules/vitest/vitest.mjs run tests/unit/acceptance-capacity.test.ts tests/unit/acceptance-update-policy.test.ts tests/integration/acceptance-deployment-contract.test.ts --maxWorkers 1 --reporter=default --reporter=json --outputFile.json=../resume-capacity-policy-final.json",
+      "context": "Node 22.22.2，原部署契约、分阶段容量 CLI、固定维护政策与原 update flow。磁盘及 PM2 效果在测试中受控。",
+      "startedAt": "2026-12-04T11:43:55.806Z",
+      "endedAt": "2026-12-04T11:43:58.398Z",
+      "log": "/tmp/dx-acceptance-capacity.L3yXxARM/resume-capacity-policy-final.json",
+      "logSha256": "b3034a14a9e818724002fe9d9c9bb52c5c42631c632c1a466c262425010a04ec",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "bad63d3d7686fc1d32c968cb1ea5078504638df793dc1beef7e6b62a20edd621"
+          "sha256": "b3034a14a9e818724002fe9d9c9bb52c5c42631c632c1a466c262425010a04ec"
         }
       ]
     }

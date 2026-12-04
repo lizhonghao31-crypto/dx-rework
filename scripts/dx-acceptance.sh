@@ -143,7 +143,7 @@ trap cleanup_update EXIT
 metadata="$snapshot/.acceptance-preflight"
 mkdir -m 0755 "$metadata"
 capacity_check() {
-  local phase="$1" target_sha="$2" identity="$metadata/identity-$1.json" input="$metadata/identity-$1-input.json" source_dir="$snapshot" storage=() ledger=()
+  local phase="$1" target_sha="$2" identity="$metadata/identity-$1.json" input="$metadata/identity-$1-input.json" source_dir="$snapshot" storage=() ledger=() budget=()
   [[ "$phase" == *download ]] && source_dir="$src"
   install -o dxacceptance -g dxacceptance -m 0600 /dev/null "$input"
   runuser -u dxacceptance -- env -i HOME=/home/dxacceptance USER=dxacceptance PATH="$PATH" \
@@ -151,7 +151,7 @@ capacity_check() {
   install -o root -g root -m 0444 "$input" "$identity"
   rm -f -- "$input"
   if [[ "$command" == update ]]; then
-    case "$phase" in build|backup|stop) ledger=(--with-history);; esac
+    case "$phase" in backup|stop) ledger=(--with-history);; esac
     python3 "$tool_root/scripts/deploy/inspect-acceptance-storage.py" "$identity" "$metadata/storage-$phase.json" "${ledger[@]}" || return $?
     storage=(--storage "$metadata/storage-$phase.json")
   else
@@ -162,7 +162,16 @@ capacity_check() {
   else
     cp "$identity" "$metadata/identity-first.json"
   fi
-  python3 "$tool_root/scripts/deploy/acceptance-capacity.py" "$phase" "$source_dir" "$tool_root" "$target_sha" "${storage[@]}" | tee "$metadata/capacity-$phase.json"
+  if [[ "$phase" == backup || "$phase" == stop ]]; then
+    bash "$tool_root/scripts/deploy/run-acceptance-maintenance.sh" "$snapshot" capacity-plan "$phase" \
+      > "$metadata/migration-$phase.json" || return $?
+    if [[ "$phase" == stop ]]; then
+      bash "$tool_root/scripts/deploy/run-acceptance-maintenance.sh" "$snapshot" same-capacity-basis || return $?
+    fi
+    budget=(--migration-plan "$metadata/migration-$phase.json")
+    if [[ "$phase" == stop ]]; then budget+=(--previous-storage "$metadata/storage-backup.json"); fi
+  fi
+  python3 "$tool_root/scripts/deploy/acceptance-capacity.py" "$phase" "$source_dir" "$tool_root" "$target_sha" "${storage[@]}" "${budget[@]}" | tee "$metadata/capacity-$phase.json"
 }
 if [[ "$command" == update ]]; then capacity_check download "${requested:--}"; else capacity_check diagnose-download "${requested:--}"; fi
 git_source fetch --quiet origin refs/heads/release/digital-production-v1:refs/remotes/origin/release/digital-production-v1
@@ -178,6 +187,7 @@ if [[ "$command" == update && "$sha" != "$(cat "$tool_root/TOOL_SHA")" ]]; then
   # A different executable policy fails before build, backup or service stop.
   tools=/opt/dx-rework-acceptance-tools
   target="$tools/$sha"
+  python3 "$tool_root/scripts/deploy/acceptance-capacity.py" refresh "$snapshot" "$tool_root" "$sha" | tee "$metadata/capacity-refresh.json"
   if [[ ! -e "$target" ]]; then
     staging="$(mktemp -d "$tools/.refresh.XXXXXX")"
     cp -a "$snapshot/." "$staging/"
@@ -249,27 +259,31 @@ install -o dxacceptance -g dxacceptance -m 0600 /dev/null "$snapshot/worker-evid
 exec 9>"$root/locks/release.lock"
 flock -n 9 || { echo 'Acceptance release lock is held.' >&2; exit 1; }
 worker() {
+  local rc=0 new_build=false path="$root/build/update-$sha"
   case "$1" in
-    prepare) capacity_check build "$sha" || return $?;;
+    prepare)
+      capacity_check build "$sha" || return $?
+      if [[ ! -e "$path" && ! -L "$path" ]]; then new_build=true; fi
+      ;;
     backup) capacity_check backup "$sha" || return $?;;
     stop) capacity_check stop "$sha" || return $?;;
   esac
   runuser -u dxacceptance -- env -i HOME=/home/dxacceptance USER=dxacceptance PATH="$PATH" DX_REWORK_LOCK_FD=9 \
-    bash "$tool_root/scripts/deploy/update-acceptance-local.sh" "$sha" "$snapshot" "$1" "$tool_root" 7<&-
+    bash "$tool_root/scripts/deploy/update-acceptance-local.sh" "$sha" "$snapshot" "$1" "$tool_root" 7<&- || rc=$?
+  # At prepare return the real worker has left the workspace, verified the
+  # candidate and installed its copies. No historical workspace is eligible.
+  if [[ "$1" == prepare && "$rc" == 0 && "$new_build" == true && -d "$path" ]]; then
+    if ! python3 "$tool_root/scripts/deploy/cleanup-acceptance-builds.py" "$sha" | tee "$metadata/build-collection.json"; then
+      echo 'Build collection incomplete; capacity check uses actual remaining free space.' >&2
+    fi
+  fi
+  return "$rc"
 }
 maintenance() {
   bash "$tool_root/scripts/deploy/run-acceptance-maintenance.sh" "$snapshot" "$1" 7<&-
 }
 source "$tool_root/scripts/deploy/acceptance-update-flow.sh"
-# Both update and release locks are held. Collection never credits hypothetical
-# free space: the following capacity probe measures only actual reclaimed bytes.
-if ! python3 "$tool_root/scripts/deploy/cleanup-acceptance-builds.py" | tee "$metadata/build-collection-before.json"; then
-  echo 'Build collection incomplete; capacity check uses actual remaining free space.' >&2
-fi
 acceptance_update_flow
-if ! python3 "$tool_root/scripts/deploy/cleanup-acceptance-builds.py" | tee "$metadata/build-collection-after.json"; then
-  echo 'Build collection incomplete; installed runtime and backup retention are unchanged.' >&2
-fi
 production_after="$(python3 "$tool_root/scripts/deploy/production-runtime-health.py" check)"
 [[ "$production_after" == "$production_guard" ]] || { echo 'Production identity changed; Acceptance update verification failed.' >&2; exit 1; }
 echo "ACCEPTANCE_UPDATE_FINISHED sha=$sha production_ready=$production_after"

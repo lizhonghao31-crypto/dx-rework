@@ -144,6 +144,15 @@ cleanup_build_tmp() {
   if [[ -n "$build_tmp" ]]; then rm -rf -- "$build_tmp"; fi
 }
 trap cleanup_build_tmp EXIT
+evidence="$DX_ROOT/logs/update-$sha-$(date -u +%Y%m%dT%H%M%SZ)-$$"
+mkdir -m 0700 "$evidence"
+mkdir -p "$evidence/preflight"
+cp -rn "$source_dir/.acceptance-preflight/." "$evidence/preflight/"
+printf '%s\n' "$evidence" > "$source_dir/worker-evidence"
+workspace_capacity() {
+  python3 "$tool_root/scripts/deploy/acceptance-capacity.py" "$1" "$source_dir" "$tool_root" "$sha" \
+    --storage "$source_dir/.acceptance-preflight/storage-build.json" | tee "$evidence/preflight/capacity-$1.json"
+}
 echo '[2/5] Prepare immutable candidate'
 if [[ ! -d "$candidate" ]]; then
   mkdir -p "$build"
@@ -159,6 +168,7 @@ if [[ ! -d "$candidate" ]]; then
     node_exec "$tool_root/scripts/deploy/prepare-acceptance-dependencies.mjs" && npm ls --depth=0 >/dev/null 2>&1; then
     dependencies_ready=true
   fi
+  if [[ "$dependencies_ready" == true ]]; then workspace_capacity compile-reused; else workspace_capacity compile; fi
   if [[ "$dependencies_ready" != true ]]; then
     rm -rf -- "$build/node_modules"
     if cmp -s package-lock.json /opt/dx-rework/source/package-lock.json && \
@@ -181,6 +191,10 @@ if [[ ! -d "$candidate" ]]; then
   npm run build:packages
   npm run build --workspace @dx-rework/api
   npm run build --workspace @dx-rework/web
+  cleanup_build_tmp
+  build_tmp=
+  unset TMPDIR
+  workspace_capacity package
   DX_REWORK_BUILD_ROOT="$DX_ROOT/candidates" bash scripts/deploy/package-release.sh "$sha" "$(date -u +%FT%TZ)" "$candidate"
   node_exec - "$candidate/build-provenance.json" "$sha" "$(cat "$tool_root/TOOL_SHA")" <<'JS'
 const fs=require('fs');const [file,sha,toolSha]=process.argv.slice(2);
@@ -207,10 +221,6 @@ load_app_config
 for key in TODO_RUNTIME_ENABLED TODO_DELIVERY_ENABLED TODO_TIMING_ENABLED; do [[ "${!key:-false}" != true ]] || die "External side effect enabled: $key"; done
 for key in OSS_REGION OSS_ENDPOINT OSS_BUCKET OSS_ACCESS_KEY_ID OSS_ACCESS_KEY_SECRET OPENAI_API_KEY; do [[ -z "${!key:-}" ]] || die "External credential forbidden in Acceptance: $key"; done
 [[ "$(pg_exec psql "$DATABASE_URL" -XAtqc 'select current_database()')" == dx_rework_acceptance ]] || die 'Acceptance database name mismatch'
-evidence="$DX_ROOT/logs/update-$sha-$(date -u +%Y%m%dT%H%M%SZ)-$$"
-mkdir -m 0700 "$evidence"
-mkdir -p "$evidence/preflight"
-cp -rn "$source_dir/.acceptance-preflight/." "$evidence/preflight/"
 export_history() {
   (umask 077; PGOPTIONS='-c default_transaction_read_only=on' pg_exec psql "$DATABASE_URL" -XqAt -v ON_ERROR_STOP=1 -c "BEGIN READ ONLY" -c "SELECT json_build_object('database',current_database(),'migrations',coalesce(json_agg(json_build_object('version',version,'checksum',btrim(checksum)) ORDER BY version),'[]'::json)) FROM schema_migrations" -c COMMIT > "$evidence/acceptance-history.json")
   node_exec "$policy" "$evidence/acceptance-history.json" "$manifest" acceptance
@@ -244,7 +254,6 @@ if [[ "$status" == online ]]; then
   version="$(curl --max-time 15 -fsS http://127.0.0.1:3202/version)"
   node_exec -e 'const v=JSON.parse(process.argv[1]),m=require(process.argv[2]);if(v.gitSha!==m.gitSha||v.schemaVersion!==m.schemaVersion)process.exit(1)' "$version" "$DX_ROOT/current/release-manifest.json"
 fi
-printf '%s\n' "$evidence" > "$source_dir/worker-evidence"
 echo prepared > "$evidence/phase"
 next_action="$(node_exec "$policy" next-action "$previous" "$sha" "$schema_current" "$status")"
 if [[ "$next_action" == verify ]]; then
@@ -275,5 +284,6 @@ if [[ "$next_action" == activate ]]; then
   echo activation-retry > "$evidence/phase"
   exit 11
 fi
+workspace_capacity release-install
 bash scripts/deploy/install-release.sh "$sha" "$candidate"
 echo 'Candidate prepared; API has not been stopped. Owner-role preflight is next.'
