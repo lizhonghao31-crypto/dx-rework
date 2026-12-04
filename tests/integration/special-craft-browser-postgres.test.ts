@@ -1,3 +1,4 @@
+import {writeFile} from 'node:fs/promises';
 import {MemberModuleBindingService} from '../../apps/api/src/access/member-module-binding-service.js';
 import {chooseDevelopmentCreation} from "./development-creation-browser-steps.js";
 import type {CraftStepChoice} from '@dx-rework/contracts/digital-craft';
@@ -460,16 +461,19 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
    await page.getByRole('button',{name:'新建开发订单',exact:true}).click();
    await chooseDevelopmentCreation(page,'纯开发');
    await page.getByLabel('设计款号',{exact:true}).fill(style);
-   for(const [field,option] of [[/^性别/,'男装'],[/^板类/,'头版']] as const){
+   await page.locator('#development-workbench-brand').fill('TEST 工艺开发品牌');
+   for(const [field,option] of [[/^板类/,/^头版$/],[/^销售年份/,/^\d{4}/],[/^销售系列/,/^P/],[/^辅料是否需要对色/,/无需对色/]] as const){
     await page.getByRole('combobox',{name:field}).click();
-    await page.getByRole('option',{name:option,exact:true}).click();
+    await page.getByRole('option',{name:option}).first().click();
    }
    const craftGroup=page.getByRole('group',{name:'工艺',exact:true});
    expect(await craftGroup.count()).toBe(0);
    await page.getByRole('button',{name:'下一步',exact:true}).click();
    await craftGroup.waitFor();
-   await page.getByRole('group',{name:'工艺',exact:true}).getByLabel('印花',{exact:true}).check();
-   await craftGroup.getByRole('combobox',{name:'特殊工艺',exact:true}).press('Enter');
+   await craftGroup.getByRole('button',{name:'需要',exact:true}).click();
+   await craftGroup.getByLabel('印花',{exact:true}).check();
+   await craftGroup.getByRole('group',{name:'特殊工艺',exact:true}).getByRole('button',{name:'有',exact:true}).click();
+   await craftGroup.getByRole('combobox',{name:'选择具体特殊工艺',exact:true}).press('Enter');
    await page.getByRole('option',{name:craft.definition.name,exact:true}).click();
    for(const [index,name] of [ '印花',craft.definition.name ].entries()){
     await craftGroup.getByRole('combobox',{name:new RegExp('^第 '+(index+1)+' 站工艺')}).press('Enter');
@@ -484,7 +488,7 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
    expect(first.document!.craftOrderConfirmed).toBe(true);
    expect(first.document!.craftSteps!.map(s=>s.craftKind)).toEqual(['printing','special']);
    expect((await h.db.query('SELECT 1 FROM digital_development_sla_plans WHERE source_id=$1',[id])).rowCount).toBe(0);
-   await expect.poll(()=>page.getByRole('combobox',{name:/^(工艺)?特殊工艺$/}).count()).toBe(1);
+   await expect.poll(()=>craftGroup.getByRole('combobox',{name:'选择具体特殊工艺',exact:true}).count()).toBe(1);
    expect(await page.getByRole('group',{name:'工艺',exact:true}).getByLabel('印花',{exact:true}).isChecked()).toBe(true);
    // Reopen the same saved draft through the designer's actual draft box.
    await page.getByRole('button',{name:'返回列表',exact:true}).click();
@@ -497,15 +501,26 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
    const secondStation=reopenedCraft.getByRole('combobox',{name:/^第 2 站工艺/});
    await expect.poll(()=>firstStation.innerText()).toContain('印花');
    await expect.poll(()=>secondStation.innerText()).toContain(craft.definition.name);
-   // The restored step can be below the viewport. Open its own listbox
-   // with the keyboard's non-toggling open action before selecting by name.
+   // Reopening can replace the station while the restored page settles. A
+   // locator press here sent ArrowDown to BODY in the real Chromium trace.
+   // Establish focus on the live control, then use the actual keyboard.
    await firstStation.scrollIntoViewIfNeeded();
-   await firstStation.press('ArrowDown');
+   await expect.poll(()=>firstStation.evaluate(async(el:HTMLElement)=>{
+    el.focus({preventScroll:true});
+    await new Promise<void>(ready=>requestAnimationFrame(()=>requestAnimationFrame(()=>ready())));
+    return el.isConnected&&document.activeElement===el;
+   })).toBe(true);
+   await page.keyboard.press('ArrowDown');
    await firstStation.and(page.locator('[aria-expanded="true"]')).waitFor();
    const listboxId=await firstStation.getAttribute('aria-controls');
    expect(listboxId).toBeTruthy();
-   await page.getByRole('listbox').and(page.locator(`[id=${JSON.stringify(listboxId)}]`))
-    .getByRole('option',{name:craft.definition.name,exact:true}).click();
+   const nextOption=page.getByRole('listbox').and(page.locator(`[id=${JSON.stringify(listboxId)}]`))
+    .getByRole('option',{name:craft.definition.name,exact:true});
+   const optionId=await nextOption.getAttribute('id');
+   expect(optionId).toBeTruthy();
+   await page.keyboard.press('ArrowDown');
+   await expect.poll(()=>firstStation.getAttribute('aria-activedescendant')).toBe(optionId);
+   await page.keyboard.press('Enter');
    await expect.poll(()=>secondStation.innerText()).toContain('印花');
    await saveDraftAndReadReceipt(page,id,1);
    const reopened=await forms.read(designer,id);
@@ -525,7 +540,7 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
    expect((await forms.read(designer,old.sourceId)).timelineSchemaVersion).toBeUndefined();
    await page.screenshot({path:join(h.evidence,'managed-draft-reopened.png'),fullPage:true});
    expect(h.errors).toEqual([]);
-  }finally{await tab.context.close();}
+  }catch(error){await writeFile(join(h.evidence,'managed-draft-failure.txt'),await tab.page.locator('body').innerText());throw error;}finally{await tab.context.close();}
  });
 
 });

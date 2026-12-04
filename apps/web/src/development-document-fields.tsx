@@ -28,7 +28,7 @@ type Props = {
  creationView?:"sheet"|"requirements"|"preorder"|undefined;
  requireNewFabricWidth?:boolean|undefined;
  materialSupplierCatalog?:boolean;
- designerInput?:boolean;craftControls?:ReactNode;
+ designerInput?:boolean;craftControls?:ReactNode;separateCraftBoards?:boolean;
  writing:{current:boolean};quantityInput:string;setQuantityInput:(value:string)=>void;
  measurementIds:{current:string[]};successfulUploads:{current:Map<string,string>};
  imageUrl:(id:string)=>string;upload:(files:File[],kind?:FileKind,stepKey?:string)=>Promise<void>;fileKind:FileKind;setFileKind:(value:FileKind)=>void;
@@ -39,7 +39,7 @@ const material = (category: DevelopmentMaterial["category"], label: string): Dev
 const fileKinds=["款图","局部图","菲林","工艺开发板"] as const;
 const originalFileLabels:Record<FileKind,string>={款图:"主款图",局部图:"局部图",菲林:"菲林图",工艺开发板:"工艺开发板"};
 const labels = {interlining:"朴号",placketInterlining:"门筒朴",sewingThread:"车缝线",buttonholeThread:"纽门线",stitchDensity:"针距",washingMethod:"洗水方法",ironing:"整烫方法",packaging:"包装方法",formalSizes:"正装尺码",casualSizes:"休闲尺码",mainLabelMethod:"主唛车法",instructions:"制作说明"} as const;
-export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonly=false,document,edit,readonly,busy,writing,quantityInput,setQuantityInput,measurementIds,successfulUploads,imageUrl,upload,fileKind:storedFileKind,setFileKind,issue,patternSection,uploadHelp,templateResetKey,attachmentPageSize,fileIdentity,metadataPath,downloadFile,legacyFileLabels=false,sizeQuantityInputs,setSizeQuantityInputs,sectionStart=1,basicDetailsExternal=false,creationView,requireNewFabricWidth=false,materialSupplierCatalog=false,designerInput=false,craftControls,locatingField}:Props){
+export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonly=false,document,edit,readonly,busy,writing,quantityInput,setQuantityInput,measurementIds,successfulUploads,imageUrl,upload,fileKind:storedFileKind,setFileKind,issue,patternSection,uploadHelp,templateResetKey,attachmentPageSize,fileIdentity,metadataPath,downloadFile,legacyFileLabels=false,sizeQuantityInputs,setSizeQuantityInputs,sectionStart=1,basicDetailsExternal=false,creationView,requireNewFabricWidth=false,materialSupplierCatalog=false,designerInput=false,craftControls,separateCraftBoards=false,locatingField}:Props){
   const [materialDialog,setMaterialDialog]=useState(false),[showAllPictures,setShowAllPictures]=useState(false);
   const [largePicture,setLargePicture]=useState<string|null>(null);
   const [requestedFocus,setRequestedFocus]=useState<{id:string}|null>(null);
@@ -455,7 +455,7 @@ export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonl
   {inlineMaterials?inlineMaterialFields(true):materialTable(document.materials.length,true)}
 </DocumentSection>}
 {!light&&(requirements||!creationView&&(designerInput&&!readonly||readonly&&Boolean(document.craftRequirements?.length)))&&
-  <DevelopmentCraftRequirements document={document} edit={edit} controls={craftControls} readonly={readonly} disabled={busy} downloadFile={downloadFile}
+  <DevelopmentCraftRequirements document={document} edit={edit} controls={craftControls} separateCraftBoards={separateCraftBoards} readonly={readonly} disabled={busy} downloadFile={downloadFile}
     draftsOnly={requirements&&!readonly} upload={upload} viewFile={imageUrl} fileIdentity={fileIdentity} metadataPath={metadataPath}/>}
 {requirements&&dimensions}
 {(!creationView||requirements)&&compactSection("制作要求",`已填 ${Object.keys(labels).filter(key=>Boolean(document[key as keyof typeof labels])).length} 项`,<DocumentSection id="development-craft" title={currentInput?"制作要求":`${sectionStart+2} · 工艺要求`}><div className="development-craft-groups">

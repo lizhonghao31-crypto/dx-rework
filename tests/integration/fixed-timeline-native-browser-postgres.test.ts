@@ -40,6 +40,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    }
    const choices=page.getByRole('group',{name:'工艺',exact:true});expect(await choices.count()).toBe(0);
    await page.getByRole('button',{name:'下一步',exact:true}).click();await choices.waitFor();
+   await choices.getByRole('button',{name:'需要',exact:true}).click();
    await choices.getByRole('checkbox',{name:'印花',exact:true}).check();await choices.getByRole('checkbox',{name:'绣花',exact:true}).check();
    const first=choices.getByRole('combobox',{name:/^第 1 站工艺/}),second=choices.getByRole('combobox',{name:/^第 2 站工艺/});
    expect(await first.innerText()).toContain('请选择');expect(await second.innerText()).toContain('请选择');

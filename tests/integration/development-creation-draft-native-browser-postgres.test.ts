@@ -10,7 +10,7 @@ import {initialInstruction} from '@dx-rework/contracts/production-instruction';
 import {DigitalProductionTaskService} from '../../apps/api/src/production-platform/task-service.js';
 import {chooseDevelopmentCreation} from "./development-creation-browser-steps.js";
 import {DEVELOPMENT_MEASUREMENTS} from '@dx-rework/contracts/digital-development';
-import {mkdtemp,readdir,readFile,writeFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,readdir,readFile,writeFile} from 'node:fs/promises';
 import type {Page,Response} from 'playwright-core';
 import type {CreationDraftRecord} from '../../apps/web/src/development-creation-draft.js';
 import {createHash,randomUUID} from 'node:crypto';
@@ -25,6 +25,7 @@ import {DigitalProductionIdentityService} from '../../apps/api/src/production-pl
 import {DigitalDevelopmentService} from '../../apps/api/src/production-platform/development-service.js';
 import {ProductionReadinessService} from '../../apps/api/src/production-platform/production-readiness-service.js';
 import {DevelopmentRoundService} from '../../apps/api/src/production-platform/development-round-service.js';
+import {SpecialCraftLibraryService} from '../../apps/api/src/production-platform/special-craft-library.js';
 import {PatternRoomPriceService} from '../../apps/api/src/pattern-room/price-service.js';
 import {initialDevelopmentDocument} from '../../apps/web/src/digital-development-editing.js';
 import {DigitalOrderCreateSchema,InitialCustomerOrderDraftSchema,beijingCalendarDate} from '@dx-rework/contracts/digital-production';
@@ -136,6 +137,11 @@ async function fillRequiredWorkbenchSheet(page:Page){
  }
 }
 async function fillRequiredCraft(page:Page){
+ const needs=page.getByRole('group',{name:/^是否需要加工工艺/});
+ if(await needs.isVisible()){
+  if(!await needs.getByRole('button',{pressed:true}).count())await needs.getByRole('button',{name:'不需要',exact:true}).click();
+  return;
+ }
  const noCraft=page.getByRole('checkbox',{name:'无加工工艺'});
  if(await noCraft.isVisible())await noCraft.check();
  else {
@@ -240,6 +246,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    try{
     const page=tab.page;
     await openNewWizard(page,'预下单','上衣',true);
+    expect(await page.getByRole('group',{name:/^是否需要加工工艺/}).count()).toBe(0);
     const code=page.getByRole('textbox',{name:'订单ID',exact:true});
     await code.waitFor();expect(await code.inputValue()).toBe('待生成');
     expect(await code.evaluate(node=>(node as HTMLInputElement).readOnly)).toBe(true);
@@ -709,6 +716,11 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await wizardNext(page);
     await page.getByLabel('建单步骤').getByRole('heading',{name:'开发需求',exact:true}).waitFor();
     expect((await expectDraftRows(page,DEVELOPMENT_MEASUREMENTS.上衣.length)).document.sizeTableInitialized).toBe(true);
+    const processing=page.getByRole('group',{name:/^是否需要加工工艺/});
+    expect(await processing.count()).toBe(1);
+    await processing.getByRole('button',{name:'需要',exact:true}).click();
+    await processing.getByRole('button',{name:'不需要',exact:true}).click();
+    expect(await processing.getByRole('button',{name:'不需要',exact:true}).getAttribute('aria-pressed')).toBe('true');
     const sewing=page.getByRole('table',{name:'颜色尺码与制作件数',exact:true});
     if(await sewing.isVisible()){
      await page.getByRole('button',{name:'添加颜色尺码行',exact:true}).click();
@@ -951,7 +963,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     finally{await formal.context.close();}
    }
   }finally{await h.writeEvidence();await h.dispose();}
- });
+ },150000);
 });
 
 (url?describe:describe.skip)('UI-01 upgrade of the exact legacy empty creation shell',()=>{
@@ -1019,6 +1031,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await page.getByRole('option',{name:'头版',exact:true}).click();
     await wizardNext(page);
     await page.getByLabel('建单步骤').getByRole('heading',{name:'开发需求',exact:true}).waitFor();
+    await page.getByRole('button',{name:'需要',exact:true}).click();
     await page.getByRole('checkbox',{name:'印花',exact:true}).check();
     await page.getByRole('checkbox',{name:'绣花',exact:true}).check();
     const station1=page.getByRole('combobox',{name:/^第 1 站工艺/}),station2=page.getByRole('combobox',{name:/^第 2 站工艺/});
@@ -1988,6 +2001,212 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    expect(await orderTimeCreated(h.db,{kind:'source',id:sourceId})).toBeNull();
   }finally{await tab.context.close();}
  });
+ it('uses one responsive creation craft card and publishes only the selected stations and their original boards',async()=>{
+  const actor=h.f.people['sample-designer']!,style='TEST-CRAFT-ONE-CARD-'+randomUUID();
+  const standard={minutes:60,calendar:'continuous' as const,reminder:{enabled:true,percent:70}};
+  const special=await new SpecialCraftLibraryService(h.db).save(h.f.root,{id:null,expectedVersion:0,definition:{
+   name:'TEST 长名称定位激光特殊工艺',enabled:true,development:standard,bulk:standard,
+  }},randomUUID());
+  const tab=await h.open(actor.actorId,1440,{},'/ui/digital-production?workspace=designer&section=create');
+  const page=tab.page,card=page.getByRole('group',{name:'工艺',exact:true});
+  const needs=card.getByRole('group',{name:/^是否需要加工工艺/});
+  const specialToggle=card.getByRole('group',{name:'特殊工艺',exact:true});
+  const specialPicker=card.getByRole('combobox',{name:'选择具体特殊工艺',exact:true});
+  const printing=card.getByRole('checkbox',{name:'印花',exact:true}),embroidery=card.getByRole('checkbox',{name:'绣花',exact:true});
+  const order=card.getByRole('group',{name:'工艺顺序',exact:true}),mainSubmit=page.getByRole('button',{name:'提交开发单',exact:true});
+  const forms=new DigitalDevelopmentService(h.db,true,h.patternOrders);
+  let sourceId='';
+  const save=async()=>{
+   const reply=page.waitForResponse(r=>r.request().method()==='PUT'&&/\/sources\/[^/]+\/development$/.test(new URL(r.url()).pathname));
+   await page.getByRole('button',{name:'保存开发资料草稿',exact:true}).click();
+   const response=await reply;expect(response.status(),await response.text()).toBe(200);
+   const saved=await response.json() as Awaited<ReturnType<DigitalDevelopmentService['read']>>;
+   expect(saved.sourceId).toBe(sourceId||saved.sourceId);
+   sourceId=saved.sourceId;
+   await page.getByText(/^开发资料与订购草稿已保存/).waitFor();
+   return saved.document!;
+  };
+  const snap=async(state:string)=>{
+   for(const width of [1440,1024,390]){
+    await page.setViewportSize({width,height:width===390?1180:900});
+    const measurements=await card.evaluate(el=>{
+     const box=(node:Element)=>{const r=node.getBoundingClientRect();return {x:r.left,end:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};};
+     const css=getComputedStyle(el),p=el.parentElement!,pcss=getComputedStyle(p),pb=box(p),inner=box(el);
+     const n=(item:string)=>parseFloat(item);
+     const pairs=[...el.querySelectorAll('.development-creation-craft-row')].flatMap(row=>{
+      const pair=row.querySelector('.development-craft-pair');return pair?[{row:box(row),label:box(row.firstElementChild!),pair:box(pair),items:[...pair.children].map(box)}]:[];
+     });
+     const station=[...el.querySelectorAll('.development-creation-craft-station')].map(box);
+     const special=el.querySelector('.development-craft-library-row .development-craft-selector');
+     const indicators=[...el.querySelectorAll('.astryx-checkbox-indicator')].map(box);
+     return {special:special?box(special):null,indicators,inner,parent:{left:pb.x+n(pcss.borderLeftWidth)+n(pcss.paddingLeft),right:pb.end-n(pcss.borderRightWidth)-n(pcss.paddingRight)},
+      available:el.clientWidth-n(css.paddingLeft)-n(css.paddingRight),overflows:el.scrollWidth>el.clientWidth+1,wholePage:document.documentElement.scrollWidth<=innerWidth+1,pairs,station};
+    });
+    const near=(a:number,b:number)=>expect(Math.abs(a-b)).toBeLessThanOrEqual(2);
+    near(measurements.inner.x,measurements.parent.left);near(measurements.inner.end,measurements.parent.right);
+    expect(measurements.overflows).toBe(false);expect(measurements.wholePage).toBe(true);
+    expect(measurements.pairs).toHaveLength(state==='default'||state==='none'?1:3);
+    for(const {row,label,pair,items} of measurements.pairs){
+     expect(items).toHaveLength(2);
+     near(items[0]!.width,items[1]!.width);near(items[0]!.height,items[1]!.height);
+     near(items[1]!.x-items[0]!.end,12);
+     expect(items.every(item=>item.height>=40)).toBe(true);
+     near(pair.end,row.end);near(pair.x,measurements.pairs[0]!.pair.x);
+     if(measurements.available>=640){near(label.width,160);near(pair.x-label.end,12);}
+     else {near(label.x,pair.x);near(pair.top-label.bottom,12);}
+    }
+    for(const glyph of measurements.indicators){near(glyph.width,18);near(glyph.height,18);}
+    if(measurements.special){
+     near(measurements.special.height,measurements.pairs[0]!.items[0]!.height);
+     near(measurements.special.x,measurements.pairs[0]!.pair.x);
+    }
+    const [a,b]=measurements.station;
+    if(a&&b){near(a.width,b.width);if(measurements.available>=640){near(a.top,b.top);near(b.x-a.end,12);}else{near(a.x,b.x);near(b.top-a.bottom,12);}}
+    const evidenceDir=join(process.env.M01_SETTINGS_NATIVE_EVIDENCE??h.evidence,'craft-card');
+    await mkdir(evidenceDir,{recursive:true});
+    await writeFile(join(evidenceDir,`craft-${state}-${width}.json`),JSON.stringify(measurements,null,2));
+    await card.screenshot({path:join(evidenceDir,`craft-${state}-${width}.png`),animations:'disabled'});
+   }
+   await page.setViewportSize({width:1440,height:900});
+  };
+  try{
+   await openNewWizard(page,'纯开发');
+   await page.getByRole('textbox',{name:'设计款号',exact:true}).fill(style);
+   await wizardNext(page);
+   await card.waitFor();
+   expect(await needs.getByRole('button',{pressed:true}).count()).toBe(0);
+   expect(await printing.count()).toBe(0);
+   await snap('default');
+   await needs.getByRole('button',{name:'不需要',exact:true}).focus();
+   await page.keyboard.press('Tab');
+   await expect.poll(()=>needs.getByRole('button',{name:'需要',exact:true}).evaluate(el=>document.activeElement===el&&el.matches(':focus-visible'))).toBe(true);
+   await page.keyboard.press('Enter');
+   const required='请选择至少一道加工工艺';
+   await card.getByText(required,{exact:true}).waitFor();
+   const before=h.requests.length;
+   await mainSubmit.click();
+   const modal=page.getByRole('dialog',{name:'提交开发单',exact:true});
+   await modal.getByText(new RegExp(required)).waitFor();
+   expect(h.requests.slice(before).some(r=>r.method==='POST'&&r.path.endsWith('/development/publish'))).toBe(false);
+   await page.keyboard.press('Escape');await modal.waitFor({state:'hidden'});
+   const incomplete=await save();
+   expect(incomplete).toMatchObject({craft:'无',workbenchSheet:{processingSelected:false}});
+   expect(incomplete.craftSteps??[]).toEqual([]);
+   await page.getByRole('button',{name:'返回列表',exact:true}).click();
+   await page.getByRole('region',{name:'开发草稿箱',exact:true}).getByRole('button',{name:style,exact:true}).click();
+   await card.getByText(required,{exact:true}).waitFor();
+   expect(await needs.getByRole('button',{name:'不需要',exact:true}).getAttribute('aria-pressed')).toBe('false');
+   await needs.getByRole('button',{name:'不需要',exact:true}).click();
+   await snap('none');
+   expect(await save()).toMatchObject({craft:'无',craftSteps:[],workbenchSheet:{processingSelected:true}});
+
+   await needs.getByRole('button',{name:'需要',exact:true}).click();
+   await specialToggle.getByRole('button',{name:'有',exact:true}).click();
+   await card.getByText('请选择具体特殊工艺',{exact:true}).waitFor();
+   const addSpecial=async()=>{await specialPicker.press('Enter');await page.getByRole('option',{name:special.definition.name,exact:true}).click();};
+   await addSpecial();
+   expect(await order.count()).toBe(0);
+   expect(await save()).toMatchObject({craft:'特殊工艺',craftSteps:[{craftKind:'special',sequence:1,specialCraft:{id:special.id,version:special.version}}]});
+   await specialToggle.getByRole('button',{name:'无',exact:true}).click();
+   await printing.check();
+   expect(await specialPicker.count()).toBe(0);expect(await order.count()).toBe(0);
+   await snap('printing');
+
+   await specialToggle.getByRole('button',{name:'有',exact:true}).click();
+   await addSpecial();
+   const setStation=async(index:number,name:string)=>{
+    await card.getByRole('combobox',{name:new RegExp('^第 '+index+' 站工艺')}).press('Enter');
+    await page.getByRole('option',{name,exact:true}).click();
+   };
+   await setStation(1,special.definition.name);await setStation(2,'印花');
+   await snap('ordered');
+
+   // Upload different files from each original task selector. Only the TEST
+   // bucket transport is substituted, not authentication, finalization or DB.
+   await tab.context.route('https://private.example.test/**',async route=>{
+    if(route.request().method()!=='POST')return route.abort();
+    const req=route.request(),form=await new Response(req.postDataBuffer(),{headers:{'content-type':req.headers()['content-type']!}}).formData();
+    const key=String(form.get('key')),file=form.get('file') as File,bytes=new Uint8Array(await file.arrayBuffer());
+    const sha256=createHash('sha256').update(bytes).digest('hex');
+    expect(h.f.storage.signed.some(item=>item.method==='POST'&&item.objectKey===key)).toBe(true);
+    expect(sha256).toBe(form.get('x-oss-meta-sha256'));
+    await h.f.storage.writeImmutable(key,bytes,{mimeType:file.type,sha256});
+    await route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});
+   });
+   const {default:sharp}=await import('sharp');
+   const attach=async(name:string,file:string,color:string)=>{
+    const group=page.getByRole('group',{name,exact:true});
+    await group.getByRole('textbox',{name:name+'制作说明',exact:true}).fill('TEST '+name+'要求');
+    await group.locator('input[type="file"]').setInputFiles({name:file,mimeType:'image/png',buffer:await sharp({create:{width:20,height:22,channels:3,background:color}}).png().toBuffer()});
+    await group.getByText(file,{exact:true}).first().waitFor();
+   };
+   await attach('印花','TEST-craft-printing.png','#122a40');
+   await embroidery.check();
+   expect(await page.getByRole('group',{name:'绣花',exact:true}).getByRole('combobox',{name:/引用已有工艺开发板/}).count()).toBe(0);
+   await attach('绣花','TEST-craft-embroidery.png','#563a12');
+   await attach(special.definition.name,'TEST-craft-special.png','#438a56');
+   await setStation(1,'绣花');await setStation(2,special.definition.name);await setStation(3,'印花');
+   await page.setViewportSize({width:390,height:900});
+   const narrowStations=await card.locator('.development-creation-craft-station').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().toJSON()));
+   expect(narrowStations).toHaveLength(3);
+   expect(narrowStations[1]!.y).toBeGreaterThan(narrowStations[0]!.y+narrowStations[0]!.height);
+   expect(narrowStations[2]!.y).toBeGreaterThan(narrowStations[1]!.y+narrowStations[1]!.height);
+   expect(narrowStations.map(row=>row.width)).toEqual([narrowStations[0]!.width,narrowStations[0]!.width,narrowStations[0]!.width]);
+   await page.setViewportSize({width:1440,height:900});
+
+   const three=await save();
+   const byStep=(key:string)=>three.craftRequirements!.find(row=>row.stepKey===key)!;
+   const printImage=byStep('printing').attachmentIds[0]!,embroideredImage=byStep('embroidery').attachmentIds[0]!;
+   const specialRequirement=three.craftRequirements!.find(row=>row.stepKey.startsWith('special:'))!;
+   expect(new Set([printImage,embroideredImage,...specialRequirement.attachmentIds]).size).toBe(3);
+   expect(three.craftSteps!.map(step=>step.craftKind)).toEqual(['embroidery','special','printing']);
+   await page.reload();await embroidery.waitFor();
+   const confirmRemove=page.getByRole('alertdialog',{name:'取消工艺',exact:true});
+   await embroidery.click();await confirmRemove.getByRole('button',{name:'取消',exact:true}).click();
+   expect(await embroidery.isChecked()).toBe(true);
+   expect(await page.getByRole('textbox',{name:'绣花制作说明',exact:true}).inputValue()).toBe('TEST 绣花要求');
+   await embroidery.click();await confirmRemove.getByRole('button',{name:'确认取消工艺',exact:true}).click();
+   await expect.poll(()=>embroidery.isChecked()).toBe(false);
+   expect(await page.getByRole('group',{name:'绣花',exact:true}).count()).toBe(0);
+   expect(await card.getByRole('combobox',{name:/^第 1 站工艺/}).innerText()).toContain('请选择');
+   await setStation(1,'印花');await setStation(2,special.definition.name);
+   const making=page.getByRole('table',{name:'颜色尺码与制作件数',exact:true});
+   await page.getByRole('button',{name:'添加颜色尺码行',exact:true}).click();
+   await making.getByRole('textbox',{name:'第 1 行 颜色',exact:true}).fill('黑');
+   await making.getByRole('textbox',{name:'第 1 行 尺码',exact:true}).fill('M');
+   await making.getByRole('spinbutton',{name:'第 1 行 件数',exact:true}).fill('1');
+   await page.locator('.development-pattern-preparation [aria-haspopup="listbox"]').filter({visible:true}).click();
+   await page.getByRole('listbox').getByRole('option').filter({hasNotText:/^请选择$/}).first().click();
+   await page.getByText(/^执行单价：/).waitFor();
+   const after=await save();
+   expect(after.craftRequirements).toEqual([byStep('printing'),specialRequirement]);
+   expect(after.files.map(file=>file.attachmentId)).not.toContain(embroideredImage);
+   expect(after.files.map(file=>file.attachmentId)).toEqual([printImage,...specialRequirement.attachmentIds]);
+   const detached=(await h.db.query('SELECT attachment_id,object_key,status FROM attachments WHERE attachment_id=$1',[embroideredImage])).rows[0];
+   expect(detached).toMatchObject({attachment_id:embroideredImage,status:'ready'});
+   expect((await h.f.storage.head(detached.object_key)).sizeBytes).toBeGreaterThan(0);
+   await page.reload();
+   await expect.poll(()=>card.getByRole('combobox',{name:/^第 1 站工艺/}).innerText()).toContain('印花');
+   await expect.poll(()=>card.getByRole('combobox',{name:/^第 2 站工艺/}).innerText()).toContain(special.definition.name);
+   await page.getByText(/^执行单价：/).waitFor();
+   const publishResponse=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith(`/sources/${sourceId}/development/publish`));
+   await mainSubmit.click();
+   const result=await Promise.race([publishResponse,page.getByRole('dialog',{name:'提交开发单',exact:true}).waitFor().then(async()=>{throw Error('原发布入口拒绝 '+await page.getByRole('dialog',{name:'提交开发单',exact:true}).innerText());})]);
+   expect(result.status(),await result.text()).toBe(200);
+   const published=await forms.read(actor,sourceId);
+   expect(published).toMatchObject({status:'published',document:{craftOrderConfirmed:true,craftRequirements:after.craftRequirements}});
+   expect(published.document!.craftSteps!.map(step=>step.craftKind)).toEqual(['printing','special']);
+   const steps=(await h.db.query('SELECT sequence,craft_kind,special_craft FROM digital_timeline_craft_steps WHERE source_id=$1 ORDER BY sequence',[sourceId])).rows;
+   expect(steps).toMatchObject([{sequence:1,craft_kind:'printing',special_craft:null},{sequence:2,craft_kind:'special',special_craft:{id:special.id,version:special.version}}]);
+   const historical=await page.request.get(h.base+`/api/digital-production/sources/${sourceId}/development/versions/${published.version}?round=${published.roundNumber}`);
+   expect(historical.status(),await historical.text()).toBe(200);
+   expect(await historical.json()).toMatchObject({document:{craftRequirements:after.craftRequirements}});
+   await page.goto(h.base+`/ui/digital-production?workspace=designer&section=workspace&development=${sourceId}&round=${published.roundNumber}`);
+   await page.locator('.designer-order-identity').waitFor();
+   expect(await needs.count()).toBe(0);
+  }catch(error){await writeFile(join(h.evidence,'craft-card-failure.txt'),await page.locator('body').innerText());throw error;}
+  finally{await tab.close();}
+ },160000);
  it('publishes outside washing alone from the designer wizard with its explicitly bound positioning board',async()=>{
   const actor=h.f.people['sample-designer']!,style='TEST-W1-WASH-'+randomUUID();
   const identity=new DigitalProductionIdentityService(h.db,true),forms=new DigitalDevelopmentService(h.db,true,h.patternOrders);
@@ -2014,6 +2233,10 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const washing=page.getByRole('group',{name:'外洗',exact:true});
    await washing.getByRole('combobox',{name:'外洗引用已有工艺开发板',exact:true}).click();
    await page.getByRole('option',{name:/^(?:TEST\.png|工艺开发板 1)$/}).click();
+   const craftChoice=page.getByRole('group',{name:/^是否需要加工工艺/});
+   await craftChoice.getByRole('button',{name:'需要',exact:true}).click();
+   await craftChoice.getByRole('button',{name:'不需要',exact:true}).click();
+   expect(await washing.getByRole('link',{name:'查看外洗附件 1原件',exact:true}).count()).toBe(1);
    const response=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith(publishPath),{timeout:12000});
    const denied=page.getByRole('dialog',{name:'提交开发单',exact:true}).waitFor({timeout:12000})
     .then(async()=>{throw Error('原设计师发布被页面拒绝：'+await page.getByRole('dialog',{name:'提交开发单',exact:true}).innerText());});
@@ -2069,11 +2292,10 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    await validation.getByRole('button',{name:'去填写 工艺',exact:true}).click();
    const issue=page.getByRole('button',{name:'工艺：工艺开发板仅适用于印花或绣花',exact:true});
    await steps.getByRole('heading',{name:'开发需求',exact:true}).waitFor();
-   const checkbox=page.getByRole('checkbox',{name:'绣花',exact:true}),native=await checkbox.isVisible();
-   const craft=native?checkbox:page.getByRole('combobox',{name:'工艺',exact:true});
-   await expect.poll(()=>craft.evaluate(el=>document.activeElement===el)).toBe(true);
-   if(native)await craft.check();else if(await craft.evaluate(element=>element.tagName==='SELECT'))await craft.selectOption('绣花');
-   else {await craft.press('Enter');await page.getByRole('option',{name:'绣花',exact:true}).click();}
+   const noCraft=page.getByRole('button',{name:'不需要',exact:true});
+   await expect.poll(()=>noCraft.evaluate(el=>document.activeElement===el)).toBe(true);
+   await page.getByRole('button',{name:'需要',exact:true}).click();
+   await page.getByRole('checkbox',{name:'绣花',exact:true}).check();
    await issue.waitFor({state:'hidden'});
    const embroidery=page.getByRole('group',{name:'绣花',exact:true});
    await embroidery.getByRole('textbox',{name:'绣花部位',exact:true}).fill('左胸');

@@ -39,3 +39,68 @@
 .development-craft-choice[data-explicit-order=true]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:var(--dx-v2-space-3,12px)}
 .development-craft-choice[data-explicit-order=true] .development-craft-choice-main,.development-craft-stations{display:grid;gap:var(--dx-v2-space-2,8px);min-width:0}
 @media(max-width:640px){.development-craft-choice[data-explicit-order=true]{grid-template-columns:minmax(0,1fr)}}
+
+/* Scoped to the editable creation wizard, never archive or bulk. */
+.development-creation-craft {
+  container: development-craft / inline-size;
+  grid-column: 1 / -1;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--color-border-secondary, #dce5f0);
+  border-radius: var(--radius-md, 6px);
+}
+.development-creation-craft legend { font-weight: 600; }
+.development-creation-craft-grid,
+.development-creation-craft-row,
+.development-creation-craft .development-craft-pair,
+.development-craft-library-row,
+.development-creation-craft-order { display: grid; gap: 12px; min-inline-size: 0; }
+.development-creation-craft-row { grid-template-columns: 160px minmax(0, 1fr); align-items: center; }
+.development-creation-craft .development-craft-pair,
+.development-craft-library-row[data-split=true] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.development-craft-library-row { grid-column: 2; }
+.development-creation-craft :is(.development-craft-pair > button, .development-craft-selected-chip button, .development-craft-selector) {
+  min-inline-size: 0;
+  min-block-size: 40px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.development-creation-craft .development-craft-selector {
+  box-sizing: border-box;
+  min-height: 40px;
+  padding-block: 8px;
+}
+.development-creation-craft .development-craft-pair > button:focus-visible,
+.development-creation-craft-checkbox:focus-within { outline: 2px solid var(--color-border-focus, #0065ff); outline-offset: 2px; }
+.development-creation-craft-checkbox { display: grid; min-inline-size: 0; min-block-size: 40px; }
+.dx-doc-development.development-editor .dx-doc-card .development-creation-craft-checkbox label {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  gap: 8px;
+  padding-inline: 8px;
+  min-block-size: 40px;
+  overflow-wrap: anywhere;
+}
+.development-creation-craft .astryx-checkbox-indicator { inline-size: 18px; block-size: 18px; }
+.development-craft-selected-specials { display: flex; flex-wrap: wrap; gap: 8px; min-inline-size: 0; }
+.development-craft-selected-chip { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; max-inline-size: 100%; }
+.development-craft-option-label, .development-craft-selected-chip > span { white-space: normal; overflow-wrap: anywhere; }
+.development-creation-craft-order { border-top: 1px solid var(--color-border-secondary, #dce5f0); padding-block-start: 12px; }
+.development-creation-craft-stations { display: flex; flex-wrap: wrap; gap: 12px; min-inline-size: 0; }
+.development-creation-craft-station { position: relative; min-inline-size: min(160px, 100%); flex: 1 1 160px; }
+.development-creation-craft-stations[data-pair=true] .development-creation-craft-station { min-inline-size: 0; flex-basis: 0; }
+.development-creation-craft-arrow { position: absolute; inset-inline-end: -12px; inset-block-end: 12px; width: 12px; text-align: center; font-size: 10px; pointer-events: none; }
+.development-craft-message { margin: 0; overflow-wrap: anywhere; }
+@container development-craft (width < 640px) {
+  .development-creation-craft-row, .development-craft-library-row[data-split=true] { grid-template-columns: minmax(0, 1fr); }
+  .development-craft-library-row { grid-column: 1; }
+  .development-creation-craft-stations, .development-creation-craft-stations[data-pair=true] { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .development-creation-craft-arrow { display: none; }
+}
+.development-craft-common-control { display: grid; min-block-size: 40px; min-inline-size: 0; }
+.development-craft-common-control > div { align-self: stretch; min-inline-size: 0; }
+.development-craft-common-control > div > div:nth-child(2) { flex: 1 1 auto; align-self: stretch; }
