@@ -86,7 +86,8 @@
           "sha256": "e22096d85179ddb3689a9f37c44dd04017bedfb0c745d5449ae8201a581dabb8"
         }
       ],
-      "cwd": "/tmp/dx-final-basics-po-date"
+      "cwd": "/tmp/dx-final-basics-po-date",
+      "log": "/tmp/dx-final-basics-native/review-link.log"
     },
     {
       "id": "original-entry-pinned",
@@ -109,7 +110,8 @@
           "format": "vitest-json",
           "sha256": "35d8bba6b93a24ca282e441bceb44ed2bc674ac29da663de7441b0e51e2386de"
         }
-      ]
+      ],
+      "log": "/tmp/dx-final-basics-native/v6-pinned-link.log"
     }
   ],
   "authorizationScope": [
