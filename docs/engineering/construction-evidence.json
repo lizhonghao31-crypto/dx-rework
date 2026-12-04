@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "fbb46d9639d87e86ddb1d202db4f9c6df34e7a7e",
-  "sourceFingerprint": "188a0969522b66e9d588d2c8da6194697b888b1f084b93586c6b27ba08b90e71",
+  "sourceFingerprint": "7686cbf7dd5b045ed7c4346b667b79188cf0415ca7bf7a28389e95ba204d6b77",
   "risk": "full",
   "rules": [
     {
@@ -43,7 +43,8 @@
         "apps/api/src/production-platform/po-customer-date-service.ts#applicant",
         "apps/web/src/designer-order-workbench.tsx",
         "apps/web/src/po-customer-dates.tsx",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/unit/digital-task-read-boundary.test.ts"
       ],
       "reads": [
         "apps/api/src/production-platform/production-instruction-routes.ts#date-requests",
@@ -51,16 +52,20 @@
         "apps/api/src/production-platform/identity-service.ts#readWithClient"
       ],
       "oldTests": [
-        "tests/integration/instruction-recovery-native-browser-postgres.test.ts"
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
+        "tests/unit/digital-task-read-boundary.test.ts#keeps the native instruction attachment route scoped for %s",
+        "tests/integration/attachment-image-preview-postgres.test.ts#keeps actual inherited source images and published instruction versions behind their original binding policies"
       ],
       "newTests": [
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts#locks basic writes only after customer approval"
       ],
       "initialization": "隔离 PostgreSQL 16.14 实际用原签名 API 新建带两个 PO 的测试单并登录三个角色，两个测试数据库清理均无 schema 残留。",
       "dateAndPermission": "主跟单、Root 申请和审批规则不变；设计师只新增本单申请，未分派他人不得申请，设计师不能决定。",
-      "expectation": "真实浏览器点本单链接进入原 PO 表，选一行送审；生产管理从签名原决定接口批准，主跟单读回仅该行变更，另一 PO 和工厂交期逐字段一致。未部署及尚未与复版 PR 串验。 首轮独立 Review 发现仅有待处理反馈时设计师也能申请。现从同一真实认可凭据取资格，原浏览器已验普通评语、最终要求修改时不开放，签名请求 403；Root 原申请仍有，客户认可后原设计师实际发起并由生产管理决定。",
+      "expectation": "真实浏览器点本单链接进入原 PO 表，选一行送审；生产管理从签名原决定接口批准，主跟单读回仅该行变更，另一 PO 和工厂交期逐字段一致。未部署及尚未与复版 PR 串验。 首轮独立 Review 发现仅有待处理反馈时设计师也能申请。现从同一真实认可凭据取资格，原浏览器已验普通评语、最终要求修改时不开放，签名请求 403；Root 原申请仍有，客户认可后原设计师实际发起并由生产管理决定。 Full 47354087833 第一次非数据库组的两条附件权限测试在原断言前因 SQL 夹具未返回新增归属字段失败。此次只替换夹具中的旧查询，精确断言同单参数，原成功下载、跨单和未发布拒绝保持；再次在签名 PostgreSQL 原附件入口验证绑定。",
       "checks": [
-        "native-final-info-and-po-date"
+        "native-final-info-and-po-date",
+        "native-instruction-attachment-role-fixture",
+        "published-attachment-signed-postgres"
       ]
     }
   ],
@@ -73,21 +78,21 @@
       "passed": 2,
       "failed": 0,
       "skipped": 43,
-      "testedHead": "0f757747adbc0b00374c93948c711807486678d9",
-      "sourceFingerprint": "188a0969522b66e9d588d2c8da6194697b888b1f084b93586c6b27ba08b90e71",
+      "testedHead": "5f8aa29bcc7b35408402be828de29d4a2e0a0fef",
+      "sourceFingerprint": "7686cbf7dd5b045ed7c4346b667b79188cf0415ca7bf7a28389e95ba204d6b77",
       "context": "隔离 Chromium 和 PostgreSQL 16.14，真实角色登录与原 Fastify 路由，未涉及 Acceptance；结果 JSON 和现场记录在 Work 私有目录。",
-      "command": "DX_DRAFT_PORT=56755 bash /tmp/dx-final-basics-native/run-native.sh review-link \"locks basic writes only after customer approval|uses the signed original development routes for precise same-round correction\"",
-      "startedAt": "2026-12-04T14:11:32Z",
-      "endedAt": "2026-12-04T14:12:32Z",
-      "logSha256": "e2b5df0181992b9c0b176a97f77bf7ba9eb10a3b1dfa50967b0a6e86d842e69a",
+      "command": "DX_DRAFT_PORT=56755 bash /tmp/dx-final-basics-native/run-native.sh review-after-full \"locks basic writes only after customer approval|uses the signed original development routes for precise same-round correction\"",
+      "startedAt": "2026-12-04T14:47:53Z",
+      "endedAt": "2026-12-04T14:48:59Z",
+      "logSha256": "78429ba3a4659260ca2b6155a302c18dbbf692a60ece16569d032961ce895a56",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "e22096d85179ddb3689a9f37c44dd04017bedfb0c745d5449ae8201a581dabb8"
+          "sha256": "4a81f4aaf77a5bf8b1e54baf216d604afdeb7b457daacbaea68775ae39bce8e2"
         }
       ],
       "cwd": "/tmp/dx-final-basics-po-date",
-      "log": "/tmp/dx-final-basics-native/review-link.log"
+      "log": "/tmp/dx-final-basics-native/review-after-full.log"
     },
     {
       "id": "original-entry-pinned",
@@ -97,21 +102,69 @@
       "passed": 4,
       "failed": 0,
       "skipped": 48,
-      "testedHead": "0f757747adbc0b00374c93948c711807486678d9",
-      "sourceFingerprint": "188a0969522b66e9d588d2c8da6194697b888b1f084b93586c6b27ba08b90e71",
+      "testedHead": "5f8aa29bcc7b35408402be828de29d4a2e0a0fef",
+      "sourceFingerprint": "7686cbf7dd5b045ed7c4346b667b79188cf0415ca7bf7a28389e95ba204d6b77",
       "cwd": "/tmp/dx-final-basics-po-date",
       "context": "从固定发布基线按实际差异选择的四条原入口。使用真实 Chromium 和两个隔离 PostgreSQL 16.14 测试库，原脚本核两个 schema 均无残留。",
-      "command": "DX_DRAFT_PORT=56756 bash /tmp/dx-final-basics-native/run-v6-pinned.sh v6-pinned-link --pinned",
-      "startedAt": "2026-12-04T14:11:32Z",
-      "endedAt": "2026-12-04T14:13:59Z",
-      "logSha256": "b09c4cead1efad27ac00809bc9cccb7d62e63ac651c7d617a7441ba9fb696c7f",
+      "command": "DX_DRAFT_PORT=56756 bash /tmp/dx-final-basics-native/run-v6-pinned.sh pinned-after-full --pinned",
+      "startedAt": "2026-12-04T14:47:53Z",
+      "endedAt": "2026-12-04T14:50:35Z",
+      "logSha256": "b38ec06c0cc256b5acb98972986bc0bd74b79f6bf703f0401b48749796bed94b",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "35d8bba6b93a24ca282e441bceb44ed2bc674ac29da663de7441b0e51e2386de"
+          "sha256": "09750865b87b6ab0cce2624a846cea82160e340a61d4bb405c064dfcc402becb"
         }
       ],
-      "log": "/tmp/dx-final-basics-native/v6-pinned-link.log"
+      "log": "/tmp/dx-final-basics-native/pinned-after-full.log"
+    },
+    {
+      "id": "native-instruction-attachment-role-fixture",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 26,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "5f8aa29bcc7b35408402be828de29d4a2e0a0fef",
+      "sourceFingerprint": "7686cbf7dd5b045ed7c4346b667b79188cf0415ca7bf7a28389e95ba204d6b77",
+      "cwd": "/tmp/dx-final-basics-po-date",
+      "command": "node node_modules/vitest/vitest.mjs run tests/unit/digital-task-read-boundary.test.ts --reporter=default --reporter=json --outputFile.json=/tmp/dx-final-basics-native/non-db-fixture.json",
+      "startedAt": "2026-12-04T14:47:11Z",
+      "endedAt": "2026-12-04T14:47:16Z",
+      "log": "/tmp/dx-final-basics-native/non-db-fixture.log",
+      "logSha256": "be03ed4a75cdec01ecd922e23e525ef8a2006843481f92291317df6e608a00f3",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "be97fbe4cc7c8e4f6f2a5d74d891bce29635e4a7568bd81a7203d6f148bc418d"
+        }
+      ],
+      "context": "原限权测试使用严格 SQL 夹具，从同一原附件入口验证板房、仓库本人可读已发布图，跨单和未发布图拒绝。先在原 Full 候选复现 2 条错误，再用同一文件验证 26 条通过。"
+    },
+    {
+      "id": "published-attachment-signed-postgres",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 5,
+      "testedHead": "5f8aa29bcc7b35408402be828de29d4a2e0a0fef",
+      "sourceFingerprint": "7686cbf7dd5b045ed7c4346b667b79188cf0415ca7bf7a28389e95ba204d6b77",
+      "cwd": "/tmp/dx-final-basics-po-date",
+      "command": "DX_DRAFT_PORT=56757 bash /tmp/dx-final-basics-native/run-native.sh attachment-real \"keeps actual inherited source images and published instruction versions behind their original binding policies\" tests/integration/attachment-image-preview-postgres.test.ts",
+      "startedAt": "2026-12-04T14:48:21Z",
+      "endedAt": "2026-12-04T14:48:59Z",
+      "log": "/tmp/dx-final-basics-native/attachment-real.log",
+      "logSha256": "97701949999b205a4431f97ffdd74d993fe76ce789a4af35d28abc3f0c182798",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "23f5457f845867e121ce2365bd6998e66b0ff4a4c76582a55dd2edd229e4b66f"
+        }
+      ],
+      "context": "隔离 PostgreSQL 的签名原接口，保留开发附件继承和原发布制单版本访问边界，实际代理返回预览及原图。"
     }
   ],
   "authorizationScope": [
