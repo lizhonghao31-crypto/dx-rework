@@ -1,3 +1,4 @@
+import {publishedInstructionRoundSql} from './development-board-published-basis.js';
 import {readJourneyCandidateCohort} from './journey-snapshot-reads.js';
 import type {Pool,PoolClient} from 'pg';
 import type {CockpitActionableTodo} from '@dx-rework/contracts/digital-production-journey';
@@ -216,7 +217,7 @@ export async function readCockpitMaterialSupplements(db:PoolClient,candidates:re
   JOIN digital_production_tasks t ON t.route_instance_id=p.preparation_id
   JOIN digital_production_task_access a USING(task_id)
   WHERE a.task_kind='bulk_pattern' AND t.state NOT IN ('completed','cancelled')
-   AND p.source_round=coalesce((SELECT max(round_number) FROM digital_development_rounds WHERE source_id=p.source_id),1)
+   AND ${publishedInstructionRoundSql('p')}
    AND EXISTS(SELECT 1 FROM digital_bulk_work_ranges range WHERE range.task_id=t.task_id AND NOT range.complete)
    AND NOT EXISTS(SELECT 1 FROM digital_production_resource_lifecycle state
     WHERE ((state.resource_kind='order' AND state.resource_id=o.production_order_id) OR (state.resource_kind='source' AND state.resource_id=o.source_id)) AND state.state<>'active')

@@ -1,3 +1,4 @@
+import {publishedInstructionRoundSql} from './development-board-published-basis.js';
 import {orderDocumentHistory} from './order-document-history.js';
 import type {RootAuthority} from '../access/root-authority.js';
 import {BulkPreshrinkCorrectionService} from './bulk-preshrink-correction-service.js';
@@ -23,6 +24,7 @@ import { ApplicationError } from "../platform/errors.js";
 import { DigitalProductionAccessPolicy, digitalForbidden, digitalNotFound, isDigitalLeader, isDigitalManagementReader, isDigitalTechnicalManager } from "./access-policy.js";
 import { DigitalProductionTaskService } from "./task-service.js";
 import { currentDevelopmentMaterialRow } from "./development-current-materials.js";
+import { isWorkbenchBoardContinuation } from './development-workbench-board-brief.js';
 import { resolveDigitalChild } from "./child-link-repository.js";
 import { isRootActor } from "../access/business-authority.js";
 import {journeyTaskSummaries} from './journey-task-summary.js';
@@ -42,8 +44,11 @@ export class BulkPreparationService {
  private tasks(){return new DigitalProductionTaskService(this.database);}
  async gates(db:DB,id:string){
   const order=(await db.query("SELECT * FROM digital_production_orders WHERE production_order_id=$1",[id])).rows[0]??digitalNotFound();
-  const source=order.source_id?await currentDevelopmentMaterialRow(db,order.source_id):null;
+  const currentSource=order.source_id?await currentDevelopmentMaterialRow(db,order.source_id):null;
   const instruction=(await db.query(`SELECT v.* FROM digital_instruction_documents d JOIN digital_instruction_versions v ON v.production_order_id=d.production_order_id AND v.version=d.published_version WHERE d.production_order_id=$1`,[id])).rows[0];
+  // An unpublished instruction must not move the already published production basis.
+  const source=currentSource&&instruction?.source_round&&await isWorkbenchBoardContinuation(db,order.source_id,instruction.source_round,currentSource.round_number)
+   ?await currentDevelopmentMaterialRow(db,order.source_id,instruction.source_round):currentSource;
   const technical=source&&await technicalEnrollment(db,order.source_id)?await effectiveTechnicalEvidence(db,order.source_id,source.round_number,'整款',order.customer_code):null;
   const customerSampleFact=!technical&&source?.status==='published'?(await db.query("SELECT fact_id,payload,actor_id FROM digital_development_route_facts WHERE source_id=$1 AND route_version=$2 AND kind='客户样板确认'",[order.source_id,source.round_number])).rows[0]??null:null;
   const customerConfirmed=technical?technical.state==='effective':Boolean(customerSampleFact);
@@ -233,8 +238,8 @@ export class BulkPreparationService {
   for(const role of managementRoles)if(actor.actorRoles.includes(role)&&await policy.activeRole(actor.actorId,role))manager=true;
   if(actor.actorRoles.includes('pattern_room_worker'))worker=await policy.activeRole(actor.actorId,'pattern_room_worker');
   if(!manager&&!worker||filter.scope==='all'&&!manager)digitalForbidden();
-  const where=`o.source_id IS NOT NULL AND (EXISTS(SELECT 1 FROM digital_bulk_preparations recorded WHERE recorded.production_order_id=o.production_order_id) OR EXISTS(SELECT 1 FROM digital_bulk_dispatch arranged WHERE arranged.production_order_id=o.production_order_id)) AND ($2='' OR strpos(lower(s.design_style_no),lower($2))>0 OR strpos(lower(coalesce(o.customer_code,s.customer_code,'')),lower($2))>0 OR EXISTS(SELECT 1 FROM digital_production_po_lines po WHERE po.production_order_id=o.production_order_id AND (strpos(lower(coalesce(po.po_number,'')),lower($2))>0 OR strpos(lower(coalesce(po.formal_style_no,'')),lower($2))>0 OR strpos(lower(coalesce(po.temporary_style_no,'')),lower($2))>0)) OR EXISTS(SELECT 1 FROM digital_bulk_preparations p JOIN digital_instruction_documents d ON d.production_order_id=p.production_order_id AND d.published_version=p.instruction_version JOIN digital_production_tasks t ON t.route_instance_id=p.preparation_id JOIN digital_production_task_access a USING(task_id) JOIN app_users u ON u.id=a.assignee_id WHERE p.production_order_id=o.production_order_id AND a.task_kind='bulk_pattern' AND t.state<>'cancelled' AND p.source_round=coalesce((SELECT max(round_number) FROM digital_development_rounds WHERE source_id=p.source_id),1) AND strpos(lower(u.display_name),lower($2))>0))
-   AND ($3::boolean OR EXISTS(SELECT 1 FROM digital_production_task_access a JOIN digital_production_tasks t USING(task_id) JOIN digital_bulk_preparations p ON p.preparation_id=t.route_instance_id JOIN digital_instruction_documents d ON d.production_order_id=p.production_order_id AND d.published_version=p.instruction_version WHERE a.production_order_id=o.production_order_id AND a.task_kind='bulk_pattern' AND a.assignee_id=$1 AND t.state<>'cancelled' AND p.source_round=coalesce((SELECT max(round_number) FROM digital_development_rounds WHERE source_id=p.source_id),1)))`;
+  const where=`o.source_id IS NOT NULL AND (EXISTS(SELECT 1 FROM digital_bulk_preparations recorded WHERE recorded.production_order_id=o.production_order_id) OR EXISTS(SELECT 1 FROM digital_bulk_dispatch arranged WHERE arranged.production_order_id=o.production_order_id)) AND ($2='' OR strpos(lower(s.design_style_no),lower($2))>0 OR strpos(lower(coalesce(o.customer_code,s.customer_code,'')),lower($2))>0 OR EXISTS(SELECT 1 FROM digital_production_po_lines po WHERE po.production_order_id=o.production_order_id AND (strpos(lower(coalesce(po.po_number,'')),lower($2))>0 OR strpos(lower(coalesce(po.formal_style_no,'')),lower($2))>0 OR strpos(lower(coalesce(po.temporary_style_no,'')),lower($2))>0)) OR EXISTS(SELECT 1 FROM digital_bulk_preparations p JOIN digital_instruction_documents d ON d.production_order_id=p.production_order_id AND d.published_version=p.instruction_version JOIN digital_production_tasks t ON t.route_instance_id=p.preparation_id JOIN digital_production_task_access a USING(task_id) JOIN app_users u ON u.id=a.assignee_id WHERE p.production_order_id=o.production_order_id AND a.task_kind='bulk_pattern' AND t.state<>'cancelled' AND ${publishedInstructionRoundSql('p')} AND strpos(lower(u.display_name),lower($2))>0))
+   AND ($3::boolean OR EXISTS(SELECT 1 FROM digital_production_task_access a JOIN digital_production_tasks t USING(task_id) JOIN digital_bulk_preparations p ON p.preparation_id=t.route_instance_id JOIN digital_instruction_documents d ON d.production_order_id=p.production_order_id AND d.published_version=p.instruction_version WHERE a.production_order_id=o.production_order_id AND a.task_kind='bulk_pattern' AND a.assignee_id=$1 AND t.state<>'cancelled' AND ${publishedInstructionRoundSql('p')}))`;
   const args=[actor.actorId,filter.search,filter.scope==='all'];
   const from='FROM digital_production_orders o JOIN digital_production_sources s ON s.source_id=o.source_id';
   const total=Number((await db.query(`SELECT count(*) AS total ${from} WHERE ${where}`,args)).rows[0].total);

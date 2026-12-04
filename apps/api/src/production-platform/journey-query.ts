@@ -1,3 +1,4 @@
+import {publishedInstructionRoundSql} from './development-board-published-basis.js';
 import {readCockpitDevelopmentSupply,readCockpitMaterialActions,readCockpitMaterialSupplements,readCockpitOwnerApprovals,readCockpitInstructionActions} from './cockpit-actionable.js';
 import {cockpitHomeFacts,readCockpitFactoryScopes} from './cockpit-home-facts.js';
 import {effectiveDevelopmentSourceSql,workbenchPreorderPublication} from './development-source-lifecycle.js';
@@ -583,7 +584,7 @@ export class DigitalJourneyQuery {
     const inherited=currentDocument?.inherited??{};
     const currentPrep=oid?(await db.query(`SELECT p.preparation_id FROM digital_bulk_preparations p
       JOIN digital_instruction_documents d ON d.production_order_id=p.production_order_id AND d.published_version=p.instruction_version
-      WHERE p.production_order_id=$1 AND p.source_round=coalesce((SELECT max(round_number) FROM digital_development_rounds WHERE source_id=p.source_id),1)
+      WHERE p.production_order_id=$1 AND ${publishedInstructionRoundSql('p')}
       ORDER BY p.created_at DESC LIMIT 1`,[oid])).rows[0]?.preparation_id:null;
     const instruction=oid&&fullOrder?(await db.query(`SELECT v.version,v.source_round,v.published_at,v.published_by FROM digital_instruction_documents d
       JOIN digital_instruction_versions v ON v.production_order_id=d.production_order_id AND v.version=d.published_version WHERE d.production_order_id=$1`,[oid])).rows[0]:null;

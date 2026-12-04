@@ -1064,6 +1064,57 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const input={taskId:confirmation.taskId,note:'TEST设计师实际确认本轮',result:'通过' as const,craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null},key=randomUUID();
   await execution.route(p.designer,p.sourceId,input,key);await execution.route(p.designer,p.sourceId,input,key);
  };
+ it('finishes a still-current original paper and native sewing before the published board revision acquires its own execution',async()=>{
+  const p=await prepare('无',{useClerk:true}),initial=await forms.read(p.designer,p.sourceId);
+  const orderId=(await f.db.query('SELECT order_id FROM digital_development_pattern_links WHERE source_id=$1',[p.sourceId])).rows[0].order_id;
+  const oldNative=await native.get(f.root,orderId),rounds=new DevelopmentRoundService(f.db,true,native);
+  const revision={basedOnRound:1,document:{...initial.document!,instructions:'TEST 本轮独立修改说明'},origin:'客户新增要求' as const,customerComment:'',internalProblem:'',explanation:'',
+   categories:['尺寸' as const],affectedNodes:['纸样' as const,'裁板' as const,'车板' as const],outputKind:'整件样板' as const,
+   boardBrief:{basisVersion:initial.version,note:'TEST 仍用原单独立办理',references:[],uploads:[]}};
+  const {draftVersion}=await rounds.save(p.designer,p.sourceId,{expectedDraftVersion:0,revision},randomUUID());
+  expect(await rounds.publish(p.designer,p.sourceId,{basedOnRound:1,expectedDraftVersion:draftVersion},randomUUID())).toMatchObject({sourceId:p.sourceId,roundNumber:2});
+  const latest=await forms.read(p.designer,p.sourceId);
+  expect(await developmentNativeRound(f.db,p.sourceId,2)).toBeNull();
+  expect((await native.get(f.root,orderId)).currentRoundId).toBe(oldNative.currentRoundId);
+  const readTask=async(kind:string,round:number)=>(await execution.read(f.root,p.sourceId)).tasks.find(task=>task.taskKind===kind&&task.routeVersion===round)!;
+  const taskInput={note:'TEST 原工序本人提交',result:'通过' as const,craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null};
+  const finishPaper=async(paper:Awaited<ReturnType<typeof readTask>>,documentVersion:number)=>{
+   const own=await artifact({...p,paper,documentVersion});
+   const load={taskId:paper.taskId,attachmentIds:[],artifactRef:{id:own.artifactSetId,version:own.version,scopeRef:'整款'},note:'TEST 按任务原版实际完工'};
+   const key=randomUUID();await execution.complete(p.worker,p.sourceId,load,key);await execution.complete(p.worker,p.sourceId,load,key);
+   return own;
+  };
+  const nextPaper=await readTask('development_pattern',2);
+  const prior=await finishPaper(p.paper,initial.version);
+  expect((await readTask('development_pattern',2)).state).toBe(nextPaper.state);
+  await execution.complete(p.worker,p.sourceId,{taskId:(await readTask('development_cutting',1)).taskId,attachmentIds:[],note:'TEST 原裁板完成'},randomUUID());
+  const sewOld=await readTask('development_sewing',1),oldPhoto=await f.image(p.worker);
+  await execution.recordUploadPurpose(p.worker,p.sourceId,oldPhoto,'车板成果',sewOld.taskId);
+  await execution.route(p.worker,p.sourceId,{...taskInput,taskId:sewOld.taskId,attachmentIds:[oldPhoto]},randomUUID());
+  expect((await native.get(f.root,orderId)).status).toBe('pending_confirmation');
+  expect(await developmentNativeRound(f.db,p.sourceId,2)).toBeNull();
+  const tail=await readTask('development_tail_check',1),tailPhoto=await f.image(f.root);
+  await execution.recordUploadPurpose(f.root,p.sourceId,tailPhoto,'尾查照片',tail.taskId);
+  await execution.route(f.root,p.sourceId,{...taskInput,taskId:tail.taskId,attachmentIds:[tailPhoto],measurements:[{name:'胸围',values:['48']}]},randomUUID());
+  await execution.route(p.designer,p.sourceId,{...taskInput,taskId:(await readTask('development_confirmation',1)).taskId},randomUUID());
+  const activated=await native.get(f.root,orderId);
+  expect(activated.currentRoundId).not.toBe(oldNative.currentRoundId);expect(activated.status).toBe('pending_assignment');
+  expect(await developmentNativeRound(f.db,p.sourceId,2)).toBe(activated.currentRoundId);
+  expect((await native.get(f.root,orderId)).orderId).toBe(orderId);
+  const personId=(await f.db.query('SELECT person_id FROM business_people WHERE app_user_id=$1',[p.worker.actorId])).rows[0].person_id;
+  await native.assign(f.root,orderId,{roundId:activated.currentRoundId,version:activated.version,personId,amount:'5'},randomUUID());
+  await arrangeTestRound(f.db,execution,f.root,p.sourceId,p.worker.actorId);
+  const made=await finishPaper(await readTask('development_pattern',2),latest.version);
+  expect(made.artifactSetId).not.toBe(prior.artifactSetId);
+  await execution.complete(p.worker,p.sourceId,{taskId:(await readTask('development_cutting',2)).taskId,attachmentIds:[],note:'TEST 新轮裁板完成'},randomUUID());
+  const sewn=await readTask('development_sewing',2),photo=await f.image(p.worker);
+  await execution.recordUploadPurpose(p.worker,p.sourceId,photo,'车板成果',sewn.taskId);
+  await execution.route(p.worker,p.sourceId,{...taskInput,taskId:sewn.taskId,attachmentIds:[photo]},randomUUID());
+  expect((await readTask('development_sewing',2)).state).toBe('completed');
+  const links=(await f.db.query("SELECT route_version,payload->>'nativeRoundId' AS native FROM digital_development_route_facts WHERE source_id=$1 AND kind='车板完成' ORDER BY route_version",[p.sourceId])).rows;
+  expect(links).toEqual([{route_version:1,native:oldNative.currentRoundId},{route_version:2,native:activated.currentRoundId}]);
+  expect((await f.db.query("SELECT a.task_kind FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1 AND t.route_version=2 AND a.task_kind IN ('development_shipping','development_craft_dispatch','development_washing')",[p.sourceId])).rowCount).toBe(0);
+ },120_000);
  it('C2 print uses the original board dispatch and the designer’s trusted return on different business dates',async()=>{
   const scene=await f.scene('2026-11-14T15:30:00.000Z');
   const run=<T>(fn:()=>Promise<T>)=>f.runtime.run(scene,f.root,fn);

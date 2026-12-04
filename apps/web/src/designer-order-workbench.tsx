@@ -227,16 +227,15 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
    </div>:null}
   </header>
   {procurementOnly?<>{region('document',document)}{confirming&&region('customer',confirmation)}</>:current?<CurrentDevelopmentAreas key={`${sourceId}:${sheet.roundNumber??1}`} sourceId={sourceId} actorId={actorId} revision={sheet.materialEvents.length} changed={changed}
-    region={region} sheet={sheet} confirmation={confirmation} leading={tasks=><>
+    region={region} sheet={sheet} confirmation={confirmation} documentPanel={region('document',document)} leading={tasks=><>
      <DesignerCurrentHandling sourceId={sourceId} round={sheet.roundNumber??1} tasks={tasks} documentVersion={sheet.version} changed={changed} asOf={exactRecords?.asOf??(journey?.sourceId===sourceId?journey.asOf:undefined)}
       existing={item?.handling?.items.length?<DesignerHandlingItems handling={item.handling} showReturnDetails hrefFor={href=>digitalChildDetailHref(href,sourceQuery('document'),urls.base)}/>:null}/>
-     {region('document',document)}
-     {region('handover',<><DevelopmentSampleHandoverPanel sourceId={sourceId} round={sheet.roundNumber??1} documentVersion={sheet.version}
+    </>} following={region('handover',<><DevelopmentSampleHandoverPanel sourceId={sourceId} round={sheet.roundNumber??1} documentVersion={sheet.version}
       refreshRevision={recordRefresh} onReady={setHandoverReady} onProgress={setHandoverProgress}/>
       <ProductionReadinessPanel resource={{kind:'source',id:sourceId}} sourceDocumentVersion={sheet.version} designHandoverOnly embeddedDesignHandover
        handoverSubmitLabel="保存原交接记录" onChanged={changed}/></>,{label:({complete:'完成',pending:'未完成',unknown:'待核对',failed:'读取失败'})[handoverProgress],
        tone:handoverProgress==='complete'?'success':handoverProgress==='pending'?'warning':'neutral'})}
-    </>}/>
+    />
    :<>{region('document',document)}{region('handover',<p>请从当前有效资料查看原交接方式。</p>,{label:({complete:'完成',pending:'未完成',unknown:'待核对',failed:'读取失败'})[handoverProgress],tone:handoverProgress==='complete'?'success':handoverProgress==='pending'?'warning':'neutral'})}{region('customer',sheet?.preorderPublication&&confirmation?confirmation:sheet?.status==='published'?
      <><p>历史轮次只读。办理客户评语请切换到当前已发布轮次。</p>
       <DevelopmentFeedbackHistory key={`${sourceId}:${sheet.roundNumber??1}`} sourceId={sourceId} roundNumber={sheet.roundNumber??1}/></>:
@@ -293,9 +292,9 @@ function DesignerCurrentHandling({sourceId,round,tasks,existing,asOf,documentVer
  </section>;
 }
 
-function CurrentDevelopmentAreas({sourceId,actorId,revision,changed,region,sheet,confirmation,leading}:{
+function CurrentDevelopmentAreas({sourceId,actorId,revision,changed,region,sheet,confirmation,leading,documentPanel,following}:{
  sourceId:string;actorId:string|undefined;revision:number;changed:()=>void;region:(area:VisibleArea,content:ReactNode,status?:{label:string;tone?:string})=>ReactNode;
- sheet:DevelopmentSheet;confirmation:ReactNode;leading:(tasks:readonly DigitalTask[])=>ReactNode;
+ sheet:DevelopmentSheet;confirmation:ReactNode;leading:(tasks:readonly DigitalTask[])=>ReactNode;documentPanel:ReactNode;following:ReactNode;
 }){
  const controller=useDevelopmentExecution({sourceId,materialRevision:revision,onChanged:changed});
  const state=controller.state;
@@ -317,11 +316,11 @@ function CurrentDevelopmentAreas({sourceId,actorId,revision,changed,region,sheet
   !finalComment?{label:'待最终批复'}:finalComment.decision==='changes_required'?{label:'客户要求修改',tone:'danger'}:
   technical.effective?.state==='effective'?{label:'已认可 · 已复核',tone:'success'}:technical.effective?.state==='pending_review'?
    {label:'已认可 · 待尺寸复核',tone:'warning'}:{label:'最终批复已登记 · 技术依据待核'};
- return <>{leading(currentExecution?.tasks??[])}{region('customer',<>{confirmation}
+ return <>{leading(currentExecution?.tasks??[])}<div className="designer-document-feedback-layout">{documentPanel}{region('customer',<>{confirmation}
    {controller.readError?<DigitalReadFailure error={controller.readError} onRetry={()=>void controller.recheck()} retryLabel="重试读取客户意见"/>:null}
    {state?.sheet.sourceId===sourceId?<DevelopmentCustomerConfirmation controller={controller} direct/>
     :!controller.readError?<p role="status">正在核对办理资格…</p>:null}
-   {controller.writeError&&<p role="alert">{controller.writeError}</p>}</>,customerStatus)}
+   {controller.writeError&&<p role="alert">{controller.writeError}</p>}</>,customerStatus)}</div>{following}
   {region('quotation',<DigitalQuotationPanel resource={{kind:'source',id:sourceId}} designerWorkbench={{actorId,roundNumber:round,onHeadline:setQuoteHeadline}} onChanged={changed}/>,DESIGNER_QUOTATION_STATUS_DISPLAY[selectedQuoteHeadline])}
   {region('shipping',controller.readError?
     <DigitalReadFailure error={controller.readError} onRetry={()=>void controller.recheck()} retryLabel="重试读取寄样任务"/>:

@@ -21,6 +21,7 @@ import {deferredDevelopmentRoute} from './development-native-route.js';
 import {readCraftHandling} from './development-craft-handover-repository.js';
 import {activeIndependentCraftTasks} from './development-independent-craft-tasks.js';
 import {boardRevisionAvailable,isBoardRevisionRound} from './development-board-revision-route.js';
+import {workbenchBoardBrief} from './development-workbench-board-brief.js';
 
 export type DevelopmentExecutionFact={
   factId:string;taskId:string|null;kind:string;payload:Record<string,unknown>;actorId:string;recordedAt:Date;
@@ -57,6 +58,7 @@ export interface DevelopmentExecutionSnapshot{
   routeFacts:DevelopmentExecutionRouteFact[];
   craftHandling?:Awaited<ReturnType<typeof readCraftHandling>>;
   activeCraftTaskIds?:string[];
+  activeBoardTaskIds?:string[];
   craftCompletionBlocks?:Array<{taskId:string;reason:string}>;
   shippingDisplay?:DevelopmentShippingDisplay;
   patternOrder:{orderId:string}|null;
@@ -143,6 +145,9 @@ export async function readDevelopmentExecutionSnapshot(
       if(blockedReason)craftCompletionBlocks.push({taskId:task.taskId,reason:blockedReason});
     }
     const activeCraftTaskIds=tasks.filter(task=>activeCraft.has(task.taskId)).map(task=>task.taskId);
+    const activeBoardTaskIds=currentRound>1&&await workbenchBoardBrief(db,sourceId,currentRound)?
+      tasks.filter(task=>task.routeVersion<currentRound&&['development_pattern','development_cutting','development_sewing'].includes(task.taskKind)&&
+       !['completed','cancelled'].includes(task.state)&&task.canExecute).map(task=>task.taskId):[];
     return {
       ...(shippingDisplay?{shippingDisplay}:{}),
       technical:await readers.readTechnical(actor,sourceId,currentRound,'整款',db),
@@ -168,6 +173,7 @@ export async function readDevelopmentExecutionSnapshot(
       ...(craftHandling.length?{craftHandling}:{}),
       ...(craftCompletionBlocks.length?{craftCompletionBlocks}:{}),
       ...(activeCraftTaskIds.length?{activeCraftTaskIds}:{}),
+      ...(activeBoardTaskIds.length?{activeBoardTaskIds}:{}),
       patternOrder,
       patternPreparation,
       facts:await readers.readFacts(db,sourceId),

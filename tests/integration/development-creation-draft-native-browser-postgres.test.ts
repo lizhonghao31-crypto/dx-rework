@@ -1,4 +1,4 @@
-import {publishedTechnicalFixture} from '../helpers/development-technical-fixture.js';
+import {confirmedTechnicalFixture,publishedTechnicalFixture} from '../helpers/development-technical-fixture.js';
 import {DigitalQuotationService} from '../../apps/api/src/production-platform/quotation-service.js';
 import {OrderTimeRequestRepository} from '../../apps/api/src/production-platform/order-time-request-repository.js';
 import {observedBusinessTime} from '../../apps/api/src/acceptance-clock/business-time.js';
@@ -6,10 +6,14 @@ import {appendPreparationMaterial,preparationContext} from '../../apps/api/src/p
 import {materialInvestmentTodos} from '../../apps/api/src/production-platform/preparation-todos.js';
 import {warehouseReceiptCutover} from '../../apps/api/src/production-platform/warehouse-receipt-cutover-service.js';
 import {ProductionInstructionService} from '../../apps/api/src/production-platform/production-instruction-service.js';
+import {BulkPreparationService} from '../../apps/api/src/production-platform/bulk-preparation-service.js';
+import {productionReadinessFixture} from '../helpers/production-readiness-fixture.js';
+import {captureTechnicalEnrollment} from '../../apps/api/src/production-platform/development-cycle-evidence.js';
 import {initialInstruction} from '@dx-rework/contracts/production-instruction';
 import {DigitalProductionTaskService} from '../../apps/api/src/production-platform/task-service.js';
 import {chooseDevelopmentCreation} from "./development-creation-browser-steps.js";
 import {DEVELOPMENT_MEASUREMENTS} from '@dx-rework/contracts/digital-development';
+import {DEVELOPMENT_ARRANGEABLE_KINDS,type DevelopmentArrangementInput} from '@dx-rework/contracts/development-arrangement';
 import {mkdir,mkdtemp,readdir,readFile,writeFile} from 'node:fs/promises';
 import type {Page,Response} from 'playwright-core';
 import type {CreationDraftRecord} from '../../apps/web/src/development-creation-draft.js';
@@ -25,6 +29,7 @@ import {DigitalProductionIdentityService} from '../../apps/api/src/production-pl
 import {DigitalDevelopmentService} from '../../apps/api/src/production-platform/development-service.js';
 import {ProductionReadinessService} from '../../apps/api/src/production-platform/production-readiness-service.js';
 import {DevelopmentRoundService} from '../../apps/api/src/production-platform/development-round-service.js';
+import {DevelopmentExecutionService} from '../../apps/api/src/production-platform/development-execution-service.js';
 import {SpecialCraftLibraryService} from '../../apps/api/src/production-platform/special-craft-library.js';
 import {PatternRoomPriceService} from '../../apps/api/src/pattern-room/price-service.js';
 import {initialDevelopmentDocument} from '../../apps/web/src/digital-development-editing.js';
@@ -1448,6 +1453,265 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect((await h.db.query('SELECT count(*)::int AS n FROM digital_production_orders WHERE source_id=$1',[sourceId])).rows[0]?.n).toBe(1);
     expect((await forms.publishedVersion(designer,sourceId,1,original.version)).document).toEqual(original.document);
    }catch(error){await writeFile(join(h.evidence,'original-resume-confirmation-failure.txt'),await tab.page.locator('body').innerText());throw error;}
+   finally{await tab.close();}
+  }finally{await h.writeEvidence();await h.dispose();}
+ });
+ it('publishes a board revision on the original source and a separate original instruction version',async()=>{
+  const evidence=await mkdtemp(join(tmpdir(),'dx-board-revision-original-'));
+  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,workbenchNumberedCreation:true,orderTimeFlow:true});
+  try{
+   const designer=h.f.people['sample-designer']!,merch=h.f.people.merchandiser!;
+   const identity=new DigitalProductionIdentityService(h.db,true),forms=new DigitalDevelopmentService(h.db,true),instructions=new ProductionInstructionService(h.db,true);
+   const style='TEST-BOARD-REVISION-'+randomUUID(),{sourceId}=await identity.createSource(designer,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
+   const doc=initialDevelopmentDocument();Object.assign(doc,{templateConfirmed:true,sizeTableInitialized:true,quantity:2,sampleSize:'M',sizes:['M'],sizeQuantities:[2],measurements:[{name:'袖长',values:['60']}],
+    workbenchSheet:{version:1,styleName:'TEST 同单复版',brand:'TEST 原品牌',gender:'男装',boardType:'头版',processingSelected:true,referenceNote:'原版型',sewingRows:[{rowId:randomUUID(),color:'黑',size:'M',quantity:2}]},
+    files:[{attachmentId:await h.f.image(designer),kind:'款图'}]});
+   doc.materials=[{...doc.materials[0]!,name:'TEST 原主布',supplier:'TEST 来源布行',quantity:'100',quantityUnit:'米',width:'150',color:'黑',specification:'40支',composition:'棉'}];
+   const saved=await forms.save(designer,sourceId,{expectedVersion:0,document:doc},randomUUID());
+   const originals=await forms.publish(designer,sourceId,saved.version,randomUUID());
+   const policy=await h.db.connect();try{
+    const event=(await policy.query("SELECT id FROM audit_events WHERE entity_id=$1 AND action='digital_source_created'",[sourceId])).rows[0]!;
+    await captureTechnicalEnrollment(policy,designer.actorId,sourceId,event.id);
+   }finally{policy.release();}
+   const day=beijingCalendarDate(new Date()),delivery=beijingCalendarDate(new Date(Date.now()+180*86400000));
+   const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:Number(day.slice(0,4)),salesSeries:'P03',
+    requiresColorMatching:false,designStyleNo:style,orderDate:day,primaryMerchandiserId:merch.actorId,lines:[{formalPoNo:`${style}-01`,color:'黑',customerWarehouseArrivalDate:delivery,sizes:[{size:'M',quantity:2}]}]}),randomUUID(),sourceId);
+   const initial=await instructions.read(merch,order.productionOrderId);
+   const key=()=>({'idempotency-key':randomUUID()});
+   const tab=await h.open(designer.actorId,1440,{},`/ui/digital-production?workspace=designer&section=workspace&development=${sourceId}`);
+   const instructionTab=await h.open(merch.actorId,1165,{},`/ui/digital-production?instruction=${order.productionOrderId}`);
+   try{
+    const instructionUrl=h.base+`/api/digital-production/orders/${order.productionOrderId}/instruction`;
+    const write=async(route:string,data:unknown,method='POST')=>{
+     const update=await instructionTab.page.request.fetch(instructionUrl+route,{method,data,headers:key()});
+     expect(update.status(),await update.text()).toBe(200);return update.json();
+    };
+    const current=async()=>{const read=await instructionTab.page.request.get(instructionUrl);expect(read.status(),await read.text()).toBe(200);return read.json();};
+    const downstream=()=>new BulkPreparationService(h.db).gates(h.db,order.productionOrderId);
+    const prepare=await write('',{expectedVersion:0,orderVersion:initial.currentOrderVersion,sourceRound:initial.sourceRound,
+     document:{...initial.document,styleName:'TEST 原制单人工款名',category:'上衣',date:day,preshrink:'无需预缩'}},'PUT');
+    const worker=h.f.people['pattern-room-worker']!,warehouse=h.f.people.warehouse!;
+    const ready=await productionReadinessFixture(h.db,h.f.root,order.productionOrderId,worker.actorId,warehouse);
+    const first=await write('/publish',{expectedVersion:prepare.version,orderVersion:prepare.currentOrderVersion,expectedReadinessRevision:ready.revision});
+    expect((await downstream()).instruction.document.measurements[0].values).toEqual(['60']);
+    const page=tab.page,dialog=page.getByRole('dialog',{name:'复版编辑',exact:true});
+    await page.getByRole('button',{name:'发起复版',exact:true}).click();await dialog.waitFor();
+    await page.screenshot({path:join(evidence,'board-revision-editor-1440.png')});
+    expect(await dialog.getByText('款图与制作说明',{exact:true}).count()).toBe(0);
+    await dialog.getByRole('button',{name:'引用评语图片',exact:true}).click();
+    await dialog.getByText('本单还没有已保存的评语图，可以返回上传新说明图。',{exact:true}).waitFor();
+    await page.screenshot({path:join(evidence,'board-revision-image-picker-1440.png')});
+    await dialog.getByRole('button',{name:'返回复版编辑',exact:true}).click();
+    await dialog.getByLabel('本次修改说明',{exact:true}).fill('TEST 本轮袖长改短两厘米');
+    await dialog.getByRole('textbox',{name:'袖长 M',exact:true}).fill('58');
+    const draft=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith('/round-draft'));
+    await dialog.getByRole('button',{name:'保存草稿',exact:true}).click();
+    const draftResponse=await draft;expect(draftResponse.status(),await draftResponse.text()).toBe(200);
+    await dialog.getByText('本轮复版草稿已保存',{exact:true}).waitFor();
+    await dialog.getByRole('textbox',{name:'袖长 M',exact:true}).scrollIntoViewIfNeeded();
+    await page.screenshot({path:join(evidence,'board-revision-fields-1440.png')});
+    expect((await current()).document.measurements[0].values).toEqual(['60']);
+    expect((await h.db.query('SELECT 1 FROM digital_development_rounds WHERE source_id=$1',[sourceId])).rowCount).toBe(0);
+    await dialog.getByRole('button',{name:'返回本单资料',exact:true}).click();await dialog.waitFor({state:'hidden'});
+    const manual=await current();
+    const kept=await write('',{expectedVersion:manual.version,orderVersion:manual.currentOrderVersion,sourceRound:manual.sourceRound,
+     document:{...manual.document,styleName:'TEST 草稿期间改的人工款名'}},'PUT');
+    expect(kept.publishedVersion).toBe(first.publishedVersion);
+    await page.setViewportSize({width:390,height:900});
+    await page.getByRole('button',{name:'继续复版',exact:true}).click();await dialog.waitFor();
+    expect(await dialog.getByRole('textbox',{name:'袖长 M',exact:true}).inputValue()).toBe('58');
+    await expect.poll(()=>dialog.evaluate(node=>Math.round(node.getBoundingClientRect().width))).toBe(390);
+    await page.screenshot({path:join(evidence,'board-revision-editor-390.png'),animations:'disabled'});
+    await page.setViewportSize({width:1440,height:900});
+    const publish=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/round-publish'));
+    await dialog.getByRole('button',{name:'发布复版',exact:true}).click();
+    const response=await publish;expect(response.status(),await response.text()).toBe(200);expect(await response.json()).toMatchObject({sourceId,roundNumber:2});
+    const next=await forms.read(designer,sourceId);expect(next).toMatchObject({version:originals.version+1,roundNumber:2,document:{files:doc.files,measurements:[{name:'袖长',values:['58']}]}});
+    expect((await downstream()).instruction.document.measurements[0].values).toEqual(['60']);
+    const stale=await instructionTab.page.request.put(instructionUrl,{headers:key(),data:{expectedVersion:kept.version,orderVersion:kept.currentOrderVersion,sourceRound:kept.sourceRound,document:kept.document}});
+    expect(stale.status(),await stale.text()).toBe(409);
+    const compared=await current();expect(compared.sourceComparison.proposed.measurements[0].values).toEqual(['58']);
+    const reviewed=await write('/source-review',{expectedVersion:compared.version,orderVersion:compared.currentOrderVersion,sourceRound:2,sourceVersion:next.version,
+     document:compared.document,decisions:compared.sourceComparison.groups.map((group:string)=>({group,action:'adopt'}))});
+    expect(reviewed.document).toMatchObject({styleName:'TEST 草稿期间改的人工款名',measurements:[{name:'袖长',values:['58']}]});
+    expect((await downstream()).instruction.document.measurements[0].values).toEqual(['60']);
+    await confirmedTechnicalFixture(h.db,h.f.root,sourceId,next.document!,next.version,worker.actorId,undefined,undefined,2);
+    const nextReady=await productionReadinessFixture(h.db,h.f.root,order.productionOrderId,worker.actorId,warehouse,{nativeFabric:async()=>{}});
+    await write('/publish',{expectedVersion:reviewed.version,orderVersion:reviewed.currentOrderVersion,expectedDevelopmentBasis:reviewed.developmentBasis,expectedReadinessRevision:nextReady.revision});
+    expect((await downstream()).instruction.document.measurements[0].values).toEqual(['58']);
+    expect((await h.db.query('SELECT count(*)::int AS n FROM digital_instruction_documents WHERE production_order_id=$1',[order.productionOrderId])).rows[0]?.n).toBe(1);
+    expect((await h.db.query("SELECT after_state FROM audit_events WHERE entity_id=$1 AND action='instruction_board_basis_published'",[order.productionOrderId])).rows[0]?.after_state)
+     .toMatchObject({sourceId,sourceRound:2,sourceVersion:next.version,instructionVersion:reviewed.version});
+   }catch(error){await writeFile(join(evidence,'board-revision-failure.txt'),await tab.page.locator('body').innerText());throw error;}
+   finally{await Promise.all([tab.close(),instructionTab.close()]);}
+  }finally{await h.writeEvidence();await h.dispose();}
+ });
+ it('keeps selected board reference originals on the exact task rather than in PDF or unselected feedback',async()=>{
+  const evidence=await mkdtemp(join(tmpdir(),'dx-board-revision-references-'));
+  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,workbenchNumberedCreation:true,orderTimeFlow:true,developmentPdf:true});
+  try{
+   const designer=h.f.people['sample-designer']!,worker=h.f.people['pattern-room-worker']!,root=h.f.root;
+   const identity=new DigitalProductionIdentityService(h.db,true),forms=new DigitalDevelopmentService(h.db,true),tasks=new DigitalProductionTaskService(h.db);
+   const style='TEST-BOARD-REF-'+randomUUID(),{sourceId}=await identity.createSource(designer,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
+   const doc=initialDevelopmentDocument(),materialId=doc.materials[0]!.materialId;
+   Object.assign(doc,{quantity:1,sampleSize:'M',sizes:['M'],sizeQuantities:[1],measurements:[{name:'袖长',values:['60']}],
+    materials:[{...doc.materials[0]!,name:'TEST 原主料',supplier:'TEST 原布行',quantity:'5',quantityUnit:'米',color:'黑',specification:'原样 40支',requiredThisRound:true}],
+    files:[{attachmentId:await h.f.image(designer),kind:'款图'}]});
+   const saved=await forms.save(designer,sourceId,{expectedVersion:0,document:doc},randomUUID());
+   const published=await forms.publish(designer,sourceId,saved.version,randomUUID());
+   const policy=await h.db.connect();try{
+    const event=(await policy.query("SELECT id FROM audit_events WHERE entity_id=$1 AND action='digital_source_created'",[sourceId])).rows[0]!;
+    await captureTechnicalEnrollment(policy,designer.actorId,sourceId,event.id);
+   }finally{policy.release();}
+   const clerk=h.f.people['development-clerk']!,execution=new DevelopmentExecutionService(h.db,true);
+   const beforeCheck=await execution.read(root,sourceId),check=beforeCheck.tasks.find(task=>task.taskKind==='development_materials')!;
+   if(check.assigneeId!==clerk.actorId)await tasks.reassign(root,check.taskId,clerk.actorId,randomUUID());
+   const originalFacts=[{materialId,physical:true,quantity:true,color:true,specification:true}];
+   const verified=await execution.saveMaterials(clerk,sourceId,{taskId:check.taskId,expectedVersion:beforeCheck.materialVerification!.version,expectedDocumentVersion:published.version,
+    entries:originalFacts.map(item=>({...item,usage:'use',note:'TEST 核配原料',confirmedWith:''})),note:'TEST 原核料通过',result:'通过'},randomUUID());
+   await execution.check(clerk,sourceId,{taskId:check.taskId,expectedVerificationVersion:verified.version,result:'通过',note:'TEST 原核料通过',items:originalFacts},randomUUID());
+   const {default:sharp}=await import('sharp');
+   const mockImage=(background:string)=>sharp({create:{width:48,height:36,channels:3,background}}).png().toBuffer();
+   const A=await mockImage('#6a9bce'), B=await mockImage('#543e52'), C=await mockImage('#80b959');
+   const key=()=>({'idempotency-key':randomUUID()});
+   const source=h.base+`/api/digital-production/sources/${sourceId}`,directory=source+'/development';
+   const tab=await h.open(designer.actorId,1440,{},`/ui/digital-production?workspace=designer&section=workspace&development=${sourceId}`);
+   const client=tab.page.request;
+   try{
+    const issueImage=async(filename:string,bytes:Buffer)=>{
+     const sha256=createHash('sha256').update(bytes).digest('hex');
+     const intent=await client.post(source+'/execution/upload-intents',{headers:key(),data:{filename,mimeType:'image/png',sizeBytes:bytes.length,sha256,purpose:'客户评语依据'}});
+     expect(intent.status(),await intent.text()).toBe(200);
+     const {attachmentId,objectKey}=await intent.json();
+     await h.f.storage.writeImmutable(objectKey,bytes,{mimeType:'image/png',sha256});
+     const final=await client.post(source+`/execution/attachments/${attachmentId}/finalize`,{headers:key(),data:{}});
+     expect(final.status(),await final.text()).toBe(200);return attachmentId as string;
+    };
+    const a=await issueImage('REFERENCE-A.png',A),c=await issueImage('UNSELECTED-C.png',C);
+    const comment=await client.post(source+'/execution/technical/comments',{headers:key(),data:{roundNumber:1,scopeRef:'整款',expectedVersion:0,isFinal:false,decision:'noted',
+     text:'TEST 全部客户评语不转给板房',evidenceRefs:[a,c],evidenceNote:'TEST 两张原件只选 A',occurredAt:null}});
+    expect(comment.status(),await comment.text()).toBe(200);
+    const interceptDownload=(context:typeof tab.context)=>context.route(/\/api\/digital-production\/sources\/[^/]+\/development\/(?:board-brief\/uploads|rounds\/\d+\/board-basis\/attachments|attachments|versions\/\d+\/attachments)\/[^/?]+(?:\?[^#]*)?$/,async route=>{
+     if(route.request().method()!=='GET')return route.continue();
+     const reply=await route.fetch({maxRedirects:0});
+     if(reply.status()!==302)return route.fulfill({response:reply});
+     const location=new URL(reply.headers()['location']!);expect(location.origin).toBe('https://private.example.test');
+     const objectKey=decodeURIComponent(location.pathname.slice(1)),asset=await h.f.storage.head(objectKey);
+     expect(h.f.storage.signed.some(grant=>grant.method==='GET'&&grant.objectKey===objectKey)).toBe(true);
+     await route.fulfill({status:200,body:Buffer.from(await h.f.storage.readBytes(objectKey,asset.sizeBytes)),contentType:asset.mimeType});
+    });
+    await tab.context.route('https://private.example.test/**',async route=>{
+     const request=route.request();if(request.method()!=='POST')return route.abort();
+     const payload=await new Response(request.postDataBuffer(),{headers:{'content-type':request.headers()['content-type']!}}).formData();
+     const objectKey=String(payload.get('key')),file=payload.get('file') as File,bytes=new Uint8Array(await file.arrayBuffer());
+     const sha256=createHash('sha256').update(bytes).digest('hex');
+     expect(h.f.storage.signed.some(grant=>grant.method==='POST'&&grant.objectKey===objectKey)).toBe(true);
+     expect(sha256).toBe(payload.get('x-oss-meta-sha256'));
+     await h.f.storage.writeImmutable(objectKey,bytes,{mimeType:file.type,sha256});
+     await route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});
+    });
+    await interceptDownload(tab.context);
+    const page=tab.page,modal=page.getByRole('dialog',{name:'复版编辑',exact:true});
+    await page.getByRole('button',{name:'发起复版',exact:true}).click();
+    await modal.getByRole('button',{name:'引用评语图片',exact:true}).click();
+    await modal.getByRole('checkbox',{name:'REFERENCE-A.png',exact:true}).check();
+    expect(await modal.getByRole('checkbox',{name:'UNSELECTED-C.png',exact:true}).isChecked()).toBe(false);
+    await page.screenshot({path:join(evidence,'board-reference-picker-A-C.png')});
+    await modal.getByRole('button',{name:'引用所选图片',exact:true}).click();
+    await modal.getByLabel('本次修改说明',{exact:true}).fill('TEST 仅板房修改依据');
+    const bUpload=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/board-brief/uploads'));
+    await modal.getByLabel('上传新图',{exact:true}).setInputFiles({name:'BOARD-B.png',mimeType:'image/png',buffer:B});
+    const uploaded=await bUpload;expect(uploaded.status(),await uploaded.text()).toBe(200);const {attachmentId:b}=await uploaded.json();
+    await modal.getByText('本轮上传 · BOARD-B.png',{exact:true}).waitFor();
+    const staged=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith('/round-draft'));
+    await modal.getByRole('button',{name:'保存草稿',exact:true}).click();
+    const draft=await staged;expect(draft.status(),await draft.text()).toBe(200);
+    await modal.getByText('本轮复版草稿已保存',{exact:true}).waitFor();
+    expect((await client.get(directory+`/attachments/${b}`,{maxRedirects:0})).status()).toBe(403);
+    await modal.getByRole('button',{name:'返回本单资料',exact:true}).click();
+    await page.getByRole('button',{name:'继续复版',exact:true}).click();
+    await modal.getByText('评语引用 · REFERENCE-A.png',{exact:true}).waitFor();
+    expect(await modal.getByText(/UNSELECTED-C/).count()).toBe(0);
+    await page.screenshot({path:join(evidence,'board-reference-selected-A-B.png')});
+    const publishing=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/round-publish'));
+    await modal.getByRole('button',{name:'发布复版',exact:true}).click();
+    const committed=await publishing;expect(committed.status(),await committed.text()).toBe(200);
+    const next=await forms.read(designer,sourceId);
+    expect(next).toMatchObject({roundNumber:2,version:published.version+1,document:{files:doc.files}});
+    expect((await h.db.query('SELECT board_brief FROM digital_development_rounds WHERE source_id=$1 AND round_number=2',[sourceId])).rows[0]?.board_brief)
+     .toMatchObject({references:[{attachmentIds:[a]}],uploads:[b]});
+    const active=await h.db.query(`SELECT t.task_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id)
+     WHERE a.source_id=$1 AND t.route_version=2 AND a.task_kind='development_pattern'`,[sourceId]);
+    expect(active.rows).toHaveLength(1);const taskId=active.rows[0]!.task_id;
+    const cutter=(await h.dedicated('pattern_room_worker','TEST 复版裁板账号')).id,sewer=(await h.dedicated('pattern_room_worker','TEST 复版车板账号')).id;
+    const beforePlanning=await execution.read(root,sourceId);
+    if(beforePlanning.arrangement?.rows.some(line=>line.kind==='development_cutting'&&line.fixed))
+     await execution.configureFixedCutting(root,sourceId,{expectedVersion:beforePlanning.fixedCutting?.version??0,assigneeId:cutter,reason:'TEST 原固定裁板岗位'},randomUUID());
+    const state=await execution.read(root,sourceId),plan=state.arrangement!;
+    const entries=plan.rows.filter(line=>(DEVELOPMENT_ARRANGEABLE_KINDS as readonly string[]).includes(line.kind)).map(line=>({
+     kind:line.kind as DevelopmentArrangementInput['entries'][number]['kind'],assigneeId:line.kind==='development_pattern'?worker.actorId:line.kind==='development_cutting'&&!line.fixed?cutter:line.kind==='development_sewing'?sewer:line.assigneeId,
+     expectedTask:line.taskId?{taskId:line.taskId,state:line.state!,assigneeId:line.assigneeId}:null,reason:'TEST 原总委派指定复版纸样'}));
+    await execution.arrange(root,sourceId,{roundNumber:2,expectedDocumentVersion:next.version,expectedVersion:plan.version,management:'keep',managementReason:'',entries},randomUUID());
+    const paper=await h.open(worker.actorId,1165,{},`/ui/digital-production?task=${taskId}&taskView=handle`);
+    const outsider=await h.open((await h.dedicated('sample_designer')).id,1165);
+    try{
+     await interceptDownload(paper.context);
+     await paper.page.reload();
+     const task=directory+`/rounds/2/board-basis`,basis=await paper.page.request.get(task+`?taskId=${taskId}`);
+     expect(basis.status(),await basis.text()).toBe(200);
+     expect(await basis.json()).toEqual({basis:{documentVersion:next.version,note:'TEST 仅板房修改依据',images:[
+      {attachmentId:a,source:'评语引用',name:'REFERENCE-A.png',ready:true},{attachmentId:b,source:'本轮上传',name:'BOARD-B.png',ready:true}]}});
+     const files=task+'/attachments/';
+     for(const id of [a,b])expect((await paper.page.request.get(files+id+`?taskId=${taskId}`,{maxRedirects:0})).status()).toBe(302);
+     expect((await paper.page.request.get(files+c+`?taskId=${taskId}`,{maxRedirects:0})).status()).toBe(404);
+     expect((await paper.page.request.get(directory+`/attachments/${c}`,{maxRedirects:0})).status()).toBe(403);
+     const oldTechnical=await paper.page.request.get(source+'/execution/technical?roundNumber=1');
+     expect(oldTechnical.status(),await oldTechnical.text()).toBe(200);
+     expect((await oldTechnical.json()).comments).toEqual([]);
+     expect((await paper.page.request.get(source+'/execution/technical/history?roundNumber=1&scopeRef=%E6%95%B4%E6%AC%BE&kind=comments')).status()).toBe(404);
+     expect((await outsider.page.request.get(files+a+`?taskId=${taskId}`,{maxRedirects:0})).status()).toBe(404);
+     await paper.page.getByRole('link',{name:'打开原图 REFERENCE-A.png',exact:true}).waitFor();
+     await paper.page.getByRole('link',{name:'打开原图 BOARD-B.png',exact:true}).waitFor();
+     await paper.page.screenshot({path:join(evidence,'actual-pattern-task-reference-images.png'),fullPage:true});
+     const plt=Buffer.from('IN;SP1;PU0,0;PD25,25;SP0;'),sha256=createHash('sha256').update(plt).digest('hex');
+     const plot=await paper.page.request.post(source+'/execution/upload-intents',{headers:key(),data:{filename:'TEST-board.plt',mimeType:'application/octet-stream',sizeBytes:plt.length,sha256,purpose:'纸样成果',taskId}});
+     expect(plot.status(),await plot.text()).toBe(200);const intent=await plot.json();
+     await h.f.storage.writeImmutable(intent.objectKey,plt,{mimeType:'application/octet-stream',sha256});
+     const confirmed=await paper.page.request.post(source+`/execution/attachments/${intent.attachmentId}/finalize`,{headers:key(),data:{}});
+     expect(confirmed.status(),await confirmed.text()).toBe(200);
+     const artifact=await paper.page.request.post(source+'/execution/technical/artifacts',{headers:key(),data:{taskId,expectedDocumentVersion:next.version,expectedVersion:0,scopeRef:'整款',action:'publish',
+      body:{pltAttachmentIds:[intent.attachmentId],consumptionRows:[{materialId,unit:'米',consumption:'1'}],baseSizeTable:{unit:'cm',baseSize:'M',sizes:['M'],measurements:[{pointId:randomUUID(),name:'袖长',values:['60'],tolerance:'',method:''}],gradingNote:'TEST 原纸样技术成果',templateRef:null},note:'TEST 真实签名纸样成果',basedOnFinalComment:null}}});
+     expect(artifact.status(),await artifact.text()).toBe(200);const {artifactSetId,version}=await artifact.json();
+     const work=await paper.page.request.post(source+'/execution/complete',{headers:key(),data:{taskId,note:'TEST 纸样实际完成',attachmentIds:[],artifactRef:{id:artifactSetId,version,scopeRef:'整款'}}});
+     expect(work.status(),await work.text()).toBe(200);
+    }catch(error){await writeFile(join(evidence,'pattern-reference-read-failure.txt'),await paper.page.locator('body').innerText());throw error;}
+    finally{await Promise.all([paper.close(),outsider.close()]);}
+    const openNext=async(kind:string,actorId:string)=>{
+     const current=(await execution.read(root,sourceId)).tasks.find(task=>task.taskKind===kind&&task.routeVersion===2)!;
+     expect(current.assigneeId).toBe(actorId);
+     const tab=await h.open(actorId,1165,{},`/ui/digital-production?task=${current.taskId}&taskView=handle`);
+     await interceptDownload(tab.context);await tab.page.reload();
+     await tab.page.getByRole('link',{name:'打开原图 REFERENCE-A.png',exact:true}).waitFor();
+     await tab.page.getByRole('link',{name:'打开原图 BOARD-B.png',exact:true}).waitFor();
+     await tab.page.screenshot({path:join(evidence,`${kind}-reference-images.png`),fullPage:true});
+     return {taskId:current.taskId,tab};
+    };
+    const cut=await openNext('development_cutting',cutter);
+    try{const done=await cut.tab.page.request.post(source+'/execution/complete',{headers:key(),data:{taskId:cut.taskId,note:'TEST 裁板实际完工',attachmentIds:[]}});expect(done.status(),await done.text()).toBe(200);}
+    finally{await cut.tab.close();}
+    const sewing=await openNext('development_sewing',sewer);
+    await sewing.tab.close(); // This legacy browser fixture has no native execution price; the native PG case actually completes sewing.
+    await page.getByRole('button',{name:'打印/保存开发版 PDF',exact:true}).click();
+    const preview=page.getByRole('dialog',{name:'版单打印标注'}),print=preview.frameLocator('iframe[title="版单 A4 打印预览"]').last();
+    await print.getByText('袖长',{exact:true}).first().waitFor();
+    expect(await print.getByText(/REFERENCE-A|BOARD-B|UNSELECTED-C|仅板房修改依据/).count()).toBe(0);
+    await page.screenshot({path:join(evidence,'board-a4-original-preview.png')});
+    await preview.getByRole('button',{name:'关闭',exact:true}).click();
+    const pdf=await client.get(directory+`/versions/${next.version}/pdf?round=2`);
+    expect(pdf.status(),pdf.status()===200?undefined:await pdf.text()).toBe(200);
+    const bytes=await pdf.body();expect(bytes.subarray(0,4).toString()).toBe('%PDF');
+    await writeFile(join(evidence,'board-official-release-v2.pdf'),bytes);
+   }catch(error){await writeFile(join(evidence,'board-reference-failure.txt'),await tab.page.locator('body').innerText());throw error;}
    finally{await tab.close();}
   }finally{await h.writeEvidence();await h.dispose();}
  });

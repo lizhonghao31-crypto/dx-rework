@@ -28,7 +28,7 @@ export function useInstructionRecovery(orderId:string){
   state.current=emptyInstructionRecovery(scope);
   try{
    const saved=await readInstructionRecovery(window.sessionStorage,scope);if(current!==sequence.current)throw Error('读取身份已变化，请重新读取');state.current=saved;
-   const draft=saved.draft,changed=Boolean(draft&&(draft.expectedVersion!==sheet.version||draft.orderVersion!==sheet.order.version||draft.sourceRound!==sheet.sourceRound));
+   const draft=saved.draft,changed=Boolean(draft&&(draft.expectedVersion!==sheet.version||draft.orderVersion!==sheet.order.version||draft.sourceRound!==sheet.sourceRound||draft.developmentBasis!==sheet.developmentBasis));
    setConflict(changed);setRestored(Boolean(draft));setReady(true);setBlocked(false);setMessage(changed?'本页恢复稿的原版本或开发轮次已变化；请对照最新原资料，恢复稿尚未提交。':draft?'已恢复本页未提交修改；不会自动保存，请继续编辑或明确保存。':'');publish();
    return {document:draft?.document??(saved.save?JSON.parse(saved.save.body).document as InstructionDocument:sheet.document),dirty:Boolean(draft||saved.save),pending:Boolean(saved.save||saved.decision),generation:Math.max(draft?.generation??0,saved.save?.generation??0,saved.decision?.generation??0),receipt:confirmationNotice(saved)};
   }catch(error){
@@ -47,7 +47,8 @@ export function useInstructionRecovery(orderId:string){
  const edit=(document:InstructionDocument,sheet:InstructionSheet,generation:number)=>{
   if(!ready||!state.current)throw Error('恢复身份尚未核实，修改保留在当前页面');
   const previous=state.current.draft;
-  store({...state.current,draft:{document,generation,expectedVersion:previous?.expectedVersion??sheet.version,orderVersion:previous?.orderVersion??sheet.order.version,sourceRound:previous?previous.sourceRound:sheet.sourceRound}});
+  const developmentBasis=previous?previous.developmentBasis:sheet.developmentBasis;
+  store({...state.current,draft:{document,generation,expectedVersion:previous?.expectedVersion??sheet.version,orderVersion:previous?.orderVersion??sheet.order.version,sourceRound:previous?previous.sourceRound:sheet.sourceRound,...(developmentBasis?{developmentBasis}:{})}});
   if(!conflict){setRestored(false);if(!blocked)setMessage('');}
  };
  const begin=async(path:string,method:string,body:unknown,generation:number,key:string,before:InstructionSheet,manualSave=false)=>{
@@ -94,6 +95,6 @@ export function useInstructionRecovery(orderId:string){
  const discardDraft=()=>{if(state.current){const next={...state.current};delete next.draft;store(next);}setRestored(false);setConflict(false);setMessage('');};
  const clearSavedDraft=(generation:number)=>{if(state.current?.draft?.generation===generation){const next={...state.current};delete next.draft;store(next);}};
  const unresolved=(kind:'save'|'decision')=>Boolean(state.current?.[kind]&&!known.current.has(instructionRecoveryCommandIdentity(state.current[kind]!)));
- const observe=(sheet:InstructionSheet)=>{const draft=state.current?.draft,changed=Boolean(draft&&(draft.expectedVersion!==sheet.version||draft.orderVersion!==sheet.order.version||draft.sourceRound!==sheet.sourceRound)),readable=!blocked||needsSheet.current;if(needsSheet.current){needsSheet.current=false;setBlocked(false);}setConflict(changed);if(changed)setMessage('恢复稿对应的原资料已变化，请先核对；未自动保存。');else if(readable)setMessage(draft&&restored?'较新恢复稿仍保留，未自动保存。':'');};
+ const observe=(sheet:InstructionSheet)=>{const draft=state.current?.draft,changed=Boolean(draft&&(draft.expectedVersion!==sheet.version||draft.orderVersion!==sheet.order.version||draft.sourceRound!==sheet.sourceRound||draft.developmentBasis!==sheet.developmentBasis)),readable=!blocked||needsSheet.current;if(needsSheet.current){needsSheet.current=false;setBlocked(false);}setConflict(changed);if(changed)setMessage('恢复稿对应的原资料已变化，请先核对；未自动保存。');else if(readable)setMessage(draft&&restored?'较新恢复稿仍保留，未自动保存。':'');};
  return {mask,load,loadUnavailable,edit,begin,confirmed,rejected,check,discardDraft,clearSavedDraft,observe,ready,blocked,restored,conflict,message,get savePending(){return unresolved('save');},get decisionPending(){return unresolved('decision');},get hasDraft(){return Boolean(state.current?.draft);},get hasUnresolved(){return unresolved('save')||unresolved('decision');}};
 }

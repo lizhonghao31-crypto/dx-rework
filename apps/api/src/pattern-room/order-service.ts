@@ -26,6 +26,8 @@ import { PatternOrderReader, scopedPatternOrder, type PatternOrderRow, type Patt
 import { PATTERN_HOURLY_PRICE_ID } from "./price-service.js";
 import { patternReworkCutBlocked, PATTERN_REWORK_CUT_BLOCK } from "./order-rework-boundary.js";
 import {approvedOrderTimeSource,approvedOrderTimeRevision} from '../production-platform/order-time-admission.js';
+import {developmentNativeRound,workbenchNativeArrangementRound} from '../production-platform/development-native-round.js';
+import {isWorkbenchBoardContinuation,workbenchBoardBrief} from '../production-platform/development-workbench-board-brief.js';
 
 const parse = <T>(schema: z.ZodType<T>, input: unknown): T => {
   const value = schema.safeParse(input);
@@ -231,15 +233,19 @@ export class PatternRoomOrderService {
       if (this.enabled&&!integratedAssignment) await this.todos.actionableForRecipient(client, effective, { ...this.projection(orderId, round.round_id, eventId, action, `execution:${segmentId}`), category: "pattern_room_execution",
         recipientUserId: person.app_user_id, requiredRole: "pattern_room_worker", requiredCapability: "pattern_room:orders:complete" });
       if((await client.query("SELECT to_regclass('digital_development_pattern_links') AS relation")).rows[0]?.relation){
-        const waiting=(await client.query(`SELECT t.task_id FROM digital_development_pattern_links l
+        const waiting=(await client.query(`SELECT t.task_id,t.route_version,l.source_id,(SELECT max(route_version) FROM digital_production_tasks p
+          JOIN digital_production_task_access pa USING(task_id) WHERE pa.source_id=l.source_id) AS latest FROM digital_development_pattern_links l
           JOIN digital_production_task_access a ON a.source_id=l.source_id
           JOIN digital_production_tasks t USING(task_id) JOIN digital_production_task_conditions c USING(task_id)
           WHERE l.order_id=$1 AND a.task_kind='development_sewing' AND t.state IN ('pending','blocked')
             AND c.condition_key='pattern_assignment_ready' AND NOT c.satisfied
-            AND t.route_version=(SELECT max(route_version) FROM digital_production_tasks p JOIN digital_production_task_access pa USING(task_id) WHERE pa.source_id=l.source_id)
           ORDER BY t.task_id`,[orderId])).rows;
         const tasks=new DigitalProductionTaskService(this.db);
-        for(const task of waiting)await tasks.setConditionWithClient(client,effective,task.task_id,'pattern_assignment_ready',true,undefined,'主管确认原打板执行归属');
+        for(const task of waiting){
+          const exact=await workbenchNativeArrangementRound(client,task.source_id,round.round_id);
+          if(task.route_version===(exact===undefined?task.latest:exact))
+            await tasks.setConditionWithClient(client,effective,task.task_id,'pattern_assignment_ready',true,undefined,'主管确认原打板执行归属');
+        }
       }
       return orderId;
     },true);
@@ -319,9 +325,14 @@ export class PatternRoomOrderService {
       if (kind === "pattern") {
         if((await client.query("SELECT to_regclass('digital_development_pattern_links') AS relation")).rows[0]?.relation){
           const linked=(await client.query("SELECT source_id FROM digital_development_pattern_links WHERE order_id=$1",[orderId])).rows[0];
-          if(linked&&!(await client.query(`SELECT 1 FROM digital_development_route_facts f
-            WHERE f.source_id=$1 AND f.kind='最终设计确认' AND f.payload->>'nativeRoundId'=$2::text
-              AND f.route_version=COALESCE((SELECT max(t.route_version) FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1),1)`,[linked.source_id,round.round_id])).rowCount)throw new ApplicationError("CONFLICT","请在开发单当前轮次尾查通过后完成本打板轮次的最终设计确认",409);
+          if(linked){
+            const proof=(await client.query(`SELECT f.route_version,COALESCE((SELECT max(t.route_version) FROM digital_production_tasks t
+              JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1),1) AS latest
+              FROM digital_development_route_facts f WHERE f.source_id=$1 AND f.kind='最终设计确认' AND f.payload->>'nativeRoundId'=$2::text`,[linked.source_id,round.round_id])).rows;
+            const accepted=proof.length===1&&(proof[0]!.route_version===proof[0]!.latest||
+              await isWorkbenchBoardContinuation(client,linked.source_id,proof[0]!.route_version,proof[0]!.latest));
+            if(!accepted)throw new ApplicationError("CONFLICT","请在本打板任务对应的开发轮次尾查通过后完成最终设计确认",409);
+          }
         }
         const pending = (await client.query<PatternRoundRow>("SELECT * FROM pattern_room_rounds WHERE order_id=$1 AND completed_at IS NOT NULL AND handed_over_at IS NULL AND cancelled_at IS NULL ORDER BY requested_at,round_id FOR UPDATE", [orderId])).rows;
         for (const historical of pending) {
@@ -435,7 +446,25 @@ export class PatternRoomOrderService {
     }, true);
   }
 
-  private async reworkWithClient(client:PoolClient,effective:TrustedActorContext,orderId:string,parsed:z.infer<typeof RequestPatternReworkSchema>,patchIssueId?:string,revisionContext?:DevelopmentRevisionContext,authorizedReturn=false){
+  /** Continue previously published board work only after the actual prior
+   * native execution was closed. No second development publication or order. */
+  async activateNextPublishedBoardRound(actor:TrustedActorContext,sourceId:string,previousRound:number,orderId:string){
+    const client=this.options.transactionClient;
+    if(!client)throw new ApplicationError('CONFLICT','延续板房制作必须使用原交接事务',409);
+    const nextRound=previousRound+1,next=await workbenchBoardBrief(client,sourceId,nextRound);
+    if(!next||await developmentNativeRound(client,sourceId,nextRound)||await patternReworkCutBlocked(client,orderId))return;
+    const order=(await client.query(`SELECT o.* FROM pattern_room_orders o JOIN digital_development_pattern_links l USING(order_id)
+      WHERE o.order_id=$1 AND l.source_id=$2 AND o.deleted_at IS NULL AND o.status='completed' FOR UPDATE OF o`,[orderId,sourceId])).rows[0];
+    if(!order||await developmentNativeRound(client,sourceId,previousRound)!==order.current_round_id)return;
+    const lifecycle=(await client.query("SELECT state FROM digital_production_resource_lifecycle WHERE resource_kind='source' AND resource_id=$1",[sourceId])).rows[0]?.state;
+    if(lifecycle&&lifecycle!=='active')return;
+    const input=parse(RequestPatternReworkSchema,{roundId:order.current_round_id,version:order.version,
+      reason:(next.brief.note||'本轮有已发布的修改说明图').slice(0,2000),reasonCategory:'customer_change',attachmentIds:[],
+      developmentNodes:['纸样','裁板','车板'],developmentProblems:['其他']});
+    await this.reworkWithClient(client,actor,orderId,input,undefined,undefined,false,{sourceId,roundNumber:nextRound});
+  }
+
+  private async reworkWithClient(client:PoolClient,effective:TrustedActorContext,orderId:string,parsed:z.infer<typeof RequestPatternReworkSchema>,patchIssueId?:string,revisionContext?:DevelopmentRevisionContext,authorizedReturn=false,publishedBoard?:{sourceId:string;roundNumber:number}){
     const action='pattern_room.order.rework_requested';
       const { order, round } = await this.target(client, effective, orderId, parsed, ["pending_confirmation", "completed"],authorizedReturn?revisionContext!.sourceId:undefined);
       if (order.kind !== "pattern" || round.completed_at === null) throw new ApplicationError("INVALID_STATE_TRANSITION", "打板当前轮次完工后才能发起原单返工", 409);
@@ -464,7 +493,13 @@ export class PatternRoomOrderService {
       await client.query("INSERT INTO pattern_room_node_times(node_id,round_id,stage,entered_at) VALUES($1,$2,'pending_assignment',$3)", [randomUUID(), roundId,businessNow().toISOString()]);
       await client.query("UPDATE pattern_room_orders SET current_round_id=$2,status='pending_assignment',completed_at=NULL,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE order_id=$1", [orderId, roundId]);
       if(patchIssueId)await client.query('INSERT INTO digital_development_patch_native_rounds(issue_id,native_round_id) VALUES($1,$2)',[patchIssueId,roundId]);
-      if(linked&&!patchIssueId){
+      if(publishedBoard){
+        if(!linked||linked.source_id!==publishedBoard.sourceId||!await workbenchBoardBrief(client,linked.source_id,publishedBoard.roundNumber))
+          throw new ApplicationError('FORBIDDEN','已发布的板房复版不属于本原制作单',403);
+        await client.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state)
+          VALUES($1,$2,$3,'development_board_native_round_activated','digital_development',$4,$5)`,[randomUUID(),effective.requestId,effective.actorId,
+          linked.source_id,JSON.stringify({roundNumber:publishedBoard.roundNumber,nativeRoundId:roundId})]);
+      }else if(linked&&!patchIssueId){
         const sheet=await new DigitalDevelopmentService(this.db,true).read(effective,linked.source_id,client);
         const technical=await technicalMeasurementDocument(client,linked.source_id,sheet.roundNumber??1,sheet.document!);
         await new DevelopmentRoundService(this.db,true,this).publishWithClient(client,effective,linked.source_id,revisionContext?.revision??{

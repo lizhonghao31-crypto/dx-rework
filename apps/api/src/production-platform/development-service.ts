@@ -19,6 +19,7 @@ import {readDevelopmentMaterialSuppliers,validateDevelopmentMaterialSuppliers} f
 import {materialReadiness} from "./development-material-readiness.js";
 import { InitialCustomerOrderDraftSchema,beijingCalendarDate,formalPoDateIssues,initialCustomerDateErrors,minimumInitialCustomerDate } from "@dx-rework/contracts/digital-production";
 import {developmentDocumentRow,developmentRoundsAvailable,readDevelopmentWorkbenchBasics} from "./development-round-repository.js";
+import {isCustomerFeedbackEvidence,onlyNewBoardTaskAccess} from './development-workbench-board-brief.js';
 import {DevelopmentRouteService} from "./development-route-service.js";
 import type {PatternRoomOrderService} from "../pattern-room/order-service.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -79,6 +80,7 @@ export class DigitalDevelopmentService {
   async authorizeAttachmentRead(actor:TrustedActorContext,sourceId:string){await this.source(this.database,actor,sourceId);}
   async canDownload(actor: TrustedActorContext, sourceId: string, attachmentId: string,db:Database=this.database): Promise<boolean> {
     await this.source(db, actor, sourceId);
+    if(await onlyNewBoardTaskAccess(db,actor,sourceId)&&await isCustomerFeedbackEvidence(db,sourceId,attachmentId))return false;
     return Boolean((await db.query("SELECT 1 FROM digital_development_attachment_bindings WHERE source_id=$1 AND attachment_id=$2", [sourceId, attachmentId])).rowCount)||await inheritedDevelopmentFile(db,sourceId,attachmentId);
   }
   private async originalRevisionPrintDetails(db:Database,actor:TrustedActorContext,selection:Parameters<typeof developmentPrintDetails>[1],revision:DevelopmentSheet['revisionSource']){

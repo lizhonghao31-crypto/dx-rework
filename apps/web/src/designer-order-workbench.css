@@ -11,3 +11,14 @@
 .designer-preorder-conversion .development-material-inline-grid {
  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
 }
+
+.designer-document-feedback-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+.designer-document-feedback-layout > * { min-width: 0; }
+@media (max-width: 900px) {
+  .designer-document-feedback-layout { grid-template-columns: minmax(0, 1fr); }
+}

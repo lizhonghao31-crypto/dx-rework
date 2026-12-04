@@ -3086,5 +3086,18 @@
     "creates": [],
     "execute": [],
     "sequences": []
+  },
+  "0330_development_same_order_board_brief": {
+    "checksum": "79836b89ea476baed6e4cd33950154794ce5663ac92ac75415a713c5b097c35e",
+    "tables": [
+      "digital_development_rounds"
+    ],
+    "functions": [],
+    "references": [],
+    "insert": [],
+    "update": [],
+    "creates": [],
+    "execute": [],
+    "sequences": []
   }
 }

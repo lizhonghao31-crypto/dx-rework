@@ -1,0 +1,23 @@
+.development-board-dialog { max-height: min(750px, calc(100dvh - 64px)); padding: 0; }
+.development-board-dialog-shell { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; max-height: min(750px, calc(100dvh - 64px)); }
+.development-board-dialog-shell > header, .development-board-dialog-shell > footer { padding: 12px 24px; }
+.development-board-dialog-shell > header p { margin: 4px 0; }
+.development-board-dialog-shell > footer { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px; border-top: 1px solid var(--dx-line, #d6e1ee); }
+.development-board-dialog-body { overflow: auto; overscroll-behavior: contain; min-width: 0; padding: 12px 24px; }
+.development-board-dialog-body .dx-doc-table-scroll thead, .development-board-dialog-body table thead th { position: static; }
+.development-board-brief-heading, .development-board-brief-heading > div { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+.development-board-note { display: grid; gap: 6px; }
+.development-board-note textarea { width: 100%; min-height: 80px; }
+.development-board-upload { position: relative; padding: 8px 12px; border: 1px solid var(--dx-line, #d6e1ee); border-radius: 6px; }
+.development-board-upload input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.development-board-upload:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
+.development-board-images { display: flex; gap: 12px; flex-wrap: wrap; margin-block: 12px; }
+.development-board-images article { min-width: 0; width: 160px; display: grid; gap: 6px; padding: 8px; border: 1px solid var(--dx-line, #d6e1ee); border-radius: 8px; overflow-wrap: anywhere; }
+.development-board-picture { border: 0; background: transparent; text-align: left; padding: 0; cursor: pointer; }
+.development-board-picture img { display: block; width: 100%; height: 100px; object-fit: contain; }
+.development-board-zoom { display: block; width: 100%; max-height: 55dvh; object-fit: contain; }
+@media (max-width: 720px) {
+ .development-board-dialog { width: 100vw; max-height: 100dvh; height: 100dvh; border-radius: 0; }
+ .development-board-dialog-shell { height: 100%; max-height: 100dvh; }
+ .development-board-dialog-shell > header, .development-board-dialog-shell > footer, .development-board-dialog-body { padding-inline: 12px; }
+}

@@ -25,12 +25,12 @@ const rawDocument=z.object({styleName:rawText,category:rawText,season:rawText,fa
  images:z.array(z.object({attachmentId:rawText,kind:rawText,description:rawText}).strict()),unit:rawText,sizes:z.array(rawText),
  measurements:z.array(rawRow.extend({name:rawText,tolerance:rawText,method:rawText,values:z.array(rawText)}).strict()),craftSteps:z.array(z.record(z.string(),z.unknown())).optional(),
 }).strict();
-const draftSchema=z.object({document:rawDocument,generation,expectedVersion:generation,orderVersion:z.number().int().positive(),sourceRound:z.number().int().positive().nullable()}).strict();
+const draftSchema=z.object({document:rawDocument,generation,expectedVersion:generation,orderVersion:z.number().int().positive(),sourceRound:z.number().int().positive().nullable(),developmentBasis:z.string().min(1).max(200).optional()}).strict();
 const storedSchema=z.object({version:z.literal(1),identity:identitySchema,draft:draftSchema.optional(),save:saveEnvelopeSchema.optional(),decision:decisionEnvelopeSchema.optional(),
  confirmedSave:z.object({receipt:InstructionSaveReceiptSchema.options[1],confirmedAt:z.number().finite().nonnegative()}).strict().optional(),
  confirmedDecision:z.object({receipt:PoCustomerDecisionReceiptSchema.options[1],confirmedAt:z.number().finite().nonnegative()}).strict().optional(),
 }).strict();
-export type InstructionRecoveryState=Omit<z.infer<typeof storedSchema>,'draft'>&{draft?:{document:InstructionDocument;generation:number;expectedVersion:number;orderVersion:number;sourceRound:number|null}};
+export type InstructionRecoveryState=Omit<z.infer<typeof storedSchema>,'draft'>&{draft?:{document:InstructionDocument;generation:number;expectedVersion:number;orderVersion:number;sourceRound:number|null;developmentBasis?:string}};
 type RecoveryStorage=Pick<Storage,'getItem'|'setItem'|'removeItem'>;
 const maximumBytes=4*1024*1024;
 const checkedIdentity=(identity:InstructionRecoveryIdentity)=>identitySchema.parse(identity);

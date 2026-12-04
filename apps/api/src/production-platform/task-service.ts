@@ -1,3 +1,4 @@
+import {workbenchBoardLabel} from './development-workbench-board-brief.js';
 import {continuingNativeCraftTasks,craftDisplayKinds,visibleDevelopmentCraftSteps} from './development-board-craft-continuity.js';
 import {activeIndependentCraftTasks,prepareIndependentCraftPosition,type CraftAttemptPosition} from './development-independent-craft-tasks.js';
 import type {QualityDirectoryItem,QualityDirectoryQuery,WarehouseNativeTaskQuery} from '@dx-rework/contracts/production-readiness';
@@ -903,7 +904,8 @@ export class DigitalProductionTaskService {
     const frozenStep=!positioned&&stepRef?(await db.query(`SELECT to_jsonb(step)->'special_craft'->'definition'->>'name' AS name,step.sequence,step.craft_kind AS kind,
       (SELECT count(*)::int FROM digital_timeline_craft_steps own WHERE own.route_ref=step.route_ref) AS count
       FROM digital_timeline_craft_steps step WHERE step.step_id=$1 AND (step.source_id=$2 AND step.round_number=$3 AND step.route_ref=$4 OR step.production_order_id=$5)`,[stepRef,task.source_id,task.route_version,task.route_instance_id,task.production_order_id])).rows[0]:null;
-    const craftDisplay=taskCraftDisplay(task.task_kind,currentPolicy.label as string,effective?.sla_basis,positioned??frozenStep,positioned?.step_id);
+    const boardLabel=await workbenchBoardLabel(db,task.source_id,task.route_version,task.task_kind);
+    const craftDisplay=taskCraftDisplay(task.task_kind,boardLabel??currentPolicy.label as string,effective?.sla_basis,positioned??frozenStep,positioned?.step_id);
     let planBinding:FixedTaskWorkBinding|undefined;
     const plannedTargets=await fixedTaskTargets(db,{taskId:id,resource,round:task.route_version,routeRef:task.route_instance_id,kind:task.task_kind},binding=>{planBinding=binding;},prepared?{position:prepared.positions.get(id)??null}:undefined);
     const currentPlanTargets=await currentTaskPlanTargets(db,{taskId:id,kind:task.task_kind,routeRef:task.route_instance_id,stepRef:craftDisplay.stepRef??null,resource,round:task.route_version,state:task.state,retired},observed,planBinding);

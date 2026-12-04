@@ -1375,6 +1375,10 @@
     {
       "version": "0329_development_preorder_conversion",
       "checksum": "07749718a32f113b680eee337e663ec2a4624dba358c0a72c036c4afdae57cf4"
+    },
+    {
+      "version": "0330_development_same_order_board_brief",
+      "checksum": "79836b89ea476baed6e4cd33950154794ce5663ac92ac75415a713c5b097c35e"
     }
   ]
 }

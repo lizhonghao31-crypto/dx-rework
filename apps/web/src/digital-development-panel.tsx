@@ -12,6 +12,7 @@ import {developmentInheritedLabels as inheritedLabels} from './development-round
 import {useDocumentUploadPreviews} from "./document-upload-previews.js";
 import { ResumeDevelopmentCreateForm } from "./digital-development-create-form.js";
 import {DevelopmentDesignerCorrection} from './development-designer-correction.js';
+import {DevelopmentBoardRevisionDialog,initialBoardRevision,type BoardCommentImage,type BoardRevisionDraft} from './development-board-revision-dialog.js';
 import { DevelopmentDocumentFields } from "./development-document-fields.js";
 import { useDigitalDetailNavigationGuard } from "./use-digital-detail-navigation-guard.js";
 import {BOARD_REVISION_STEPS,DevelopmentRevisionFields,type RevisionFields} from "./development-revision-fields.js";
@@ -41,7 +42,7 @@ import {sessionCacheVersion} from './auth-session.js';
 const urls = createWebUrls(import.meta.env.BASE_URL);
 const initial = initialDevelopmentDocument;
 type RoundHistory={roundNumber:number;origin:string;customerComment:string;internalProblem:string;explanation:string;affectedNodes:string[];inherited:Record<string,{taskId:string;roundNumber:number}>};
-type Rounds={rounds:RoundHistory[];draft:{version:number;payload:DevelopmentRevision}|null};
+type Rounds={rounds:RoundHistory[];draft:BoardRevisionDraft|null;boardCommentImages?:BoardCommentImage[]};
 const sameOriginalComment=(a:RevisionCommentIntent['ref'],b:RevisionCommentIntent['ref'])=>a.commentId===b.commentId
   &&a.version===b.version&&a.sourceId===b.sourceId&&a.roundNumber===b.roundNumber&&a.scopeRef===b.scopeRef;
 export type DevelopmentSheetRead=(sheet:DevelopmentSheet,requestedRound:number|undefined)=>void;
@@ -66,6 +67,8 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
   const [error,setError]=useState(""),[busy,setBusy]=useState(false),[dirty,setDirty]=useState(false);
   const [revision,setRevision]=useState<RevisionFields|null>(null),[draftVersion,setDraftVersion]=useState(0),[rounds,setRounds]=useState<Rounds>({rounds:[],draft:null}),[selectedRound,setSelectedRound]=useState<number|undefined>(initialRound);
   const [roundsRead,setRoundsRead]=useState(false);
+  const [boardDraft,setBoardDraft]=useState<BoardRevisionDraft|null>(null);
+  const boardStart=useRef<{revision:DevelopmentRevision;key:string}|null>(null);
   const [revisionReceipt,setRevisionReceipt]=useState('');
   const [existingCommentRevision,setExistingCommentRevision]=useState(false);
   const [correcting,setCorrecting]=useState(false),[correctionChapter,setCorrectionChapter]=useState<'sheet'|'requirements'>('sheet');
@@ -115,6 +118,36 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
     const draft=rounds.draft;installDocument(editableDevelopmentDocument(draft?.payload.document??sheet!.document!));
     setRevision(draft?{...draft.payload,...(draft.payload.customerCommentRef?{affectedNodes:BOARD_REVISION_STEPS,outputKind:'整件样板' as const}:{})}:{basedOnRound:sheet!.latestRoundNumber??1,origin:"客户新增要求",customerComment:"",internalProblem:"",explanation:`参考第${sheet!.roundNumber??1}轮资料`,categories:["其他"],affectedNodes:["车板"],outputKind:"整件样板"});
     setDraftVersion(draft?.version??0);setDirty(false);
+  };
+  const beginBoardRevision=async()=>{
+    if(!sheet?.document||writing.current||boardDraft)return;
+    writing.current=true;setBusy(true);setError('');
+    try{
+      const fresh=await digitalRequest<Rounds>(base+'/rounds');
+      setRounds(fresh);
+      if(fresh.draft){
+        if(fresh.draft.payload.boardBrief)setBoardDraft(fresh.draft);
+        else{
+          installDocument(editableDevelopmentDocument(fresh.draft.payload.document));
+          setRevision(fresh.draft.payload);setDraftVersion(fresh.draft.version);setDirty(false);
+        }
+        boardStart.current=null;return;
+      }
+      const revision=initialBoardRevision(sheet);
+      const prior=boardStart.current;
+      const pending=prior?.revision.boardBrief?.basisVersion===sheet.version?prior:{revision,key:createClientRequestId()};
+      boardStart.current=pending;
+      const response=await digitalRequest<{draftVersion:number}>(base+'/round-draft','PUT',{expectedDraftVersion:0,revision:pending.revision},pending.key);
+      if(response.draftVersion!==1)throw Error('发起复版的原草稿回执未核对');
+      const initiated={version:1,payload:pending.revision};setRounds({...fresh,draft:initiated});setBoardDraft(initiated);boardStart.current=null;
+    }catch(reason){setError(reason instanceof Error?reason.message:'未能确认本单复版草稿');}
+    finally{writing.current=false;setBusy(false);}
+  };
+  const boardPublished=(round:number)=>{
+    setBoardDraft(null);setRevisionReceipt('本轮复版已发布，正在读取原单资料。');
+    setSelectedRound(round);
+    const url=new URL(window.location.href);url.searchParams.set('round',String(round));window.history.replaceState(window.history.state,'',url);
+    onVersionChange?.(round);
   };
   useEffect(()=>{
     if(linkedComment||!commentRef||repeatBase?.sourceId!==sourceId||!revisionRound)return;
@@ -281,7 +314,7 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
     <DocumentToolbar title={sheet?`开发单 · ${sheet.designStyleNo}`:"开发单"} status={busy?"保存中":correcting&&editorAvailable?`第 ${sheet.roundNumber??1} 轮 · v${sheet.version} · 编辑中`:pendingRevision?'复版提交结果待确认':error&&dirty?"没有保存成功，修改还在":dirty?"未保存修改":`${revision?`第${revision.basedOnRound+1}轮复版草稿`:sheet?.status==="published"?`已发布 · 第${sheet.roundNumber??1}轮${(sheet.roundNumber??1)===(sheet.latestRoundNumber??1)?" · 当前有效轮次":" · 历史轮次"}`:"草稿"} · ${revision?"复版草稿版本":"资料版本"} ${revision?draftVersion:sheet?.version??0}`}>
       {!embedded&&!contained&&<Button disabled={busy} onClick={onClose}>返回</Button>}
       {editorAvailable&&!correcting&&<Button variant="primary" disabled={busy} onClick={()=>{setCorrectionChapter('sheet');setCorrecting(true);}}>编辑开发单</Button>}
-      {directRevision&&!correcting&&<Button disabled={busy} title={rounds.draft?'继续修订草稿':undefined} onClick={beginRevision}>{rounds.draft?'编辑版单':'发起实际修改 / 复版'}</Button>}
+      {directRevision&&!correcting&&<Button disabled={busy||Boolean(boardDraft)} onClick={()=>void beginBoardRevision()}>{rounds.draft?'继续复版':'发起复版'}</Button>}
       {!readonly&&<><Button disabled={busy||Boolean(revision&&existingCommentRevision)} onClick={save}>保存草稿</Button><Button variant="primary" disabled={busy||Boolean(revision&&existingCommentRevision)||(!revision&&sheet?.revisionSource?.outputKind!=="工艺布片"&&!patternChoice)||Boolean(publishCurrent&&sheet?.independentRevisions&&revision?.outputKind==="整件样板"&&!patternChoice)} onClick={publish}>{revision?(sheet?.independentRevisions&&revision.origin!=="内部发现"?"建立独立复版单":"正式发布本轮修改"):"发布开发单"}</Button></>}
       {pendingRevision&&!busy&&<Button onClick={()=>void submitAdoptedRevision()}>使用原内容核对复版提交</Button>}
       {correcting&&editorAvailable?<span className="development-correction-actions" ref={setCorrectionActions}/>:
@@ -290,6 +323,9 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
         <Button disabled={printBlocked} onClick={()=>void print.preview(printMime)}>{print.busy?"正在准备打印…":DEVELOPMENT_A4_PDF}</Button>
        }/>}
     </DocumentToolbar>
+    {boardDraft&&sheet&&<DevelopmentBoardRevisionDialog key={`${sourceId}:${boardDraft.payload.basedOnRound}`}
+     sheet={sheet} draft={boardDraft} choices={rounds.boardCommentImages??[]} onClose={()=>setBoardDraft(null)}
+     onSaved={saved=>setRounds(previous=>({...previous,draft:saved}))} onPublished={boardPublished}/>}
     {sheet?.canEdit&&!embedded&&!directEdit&&<a className="dx-button dx-button--secondary" href={quotationHref({kind:'source',id:sourceId},window.location.pathname+window.location.search)}>客户报价协作</a>}{previews.view}<DocumentErrors issues={issues} error={error}/>{error&&!pendingRevision&&<Button disabled={busy} onClick={()=>void reload()}>重新载入</Button>}{revisionReceipt&&<p role="status">{revisionReceipt}</p>}{timeApplication.dialog}
     {print.error&&<p role="alert">{print.error}</p>}
     {pdfVersion&&!printBlocked&&!correcting&&print.overflowIdentity===developmentPdfPrintIdentity(pdfVersion)&&<DevelopmentPdfOverflowDownload version={pdfVersion}/>}

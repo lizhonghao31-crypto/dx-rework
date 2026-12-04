@@ -76,9 +76,11 @@ export class DevelopmentRouteService {
      await service.setConditionWithClient(db,actor,next.taskId,'materials_ready',kind==='development_sewing'?materialState.sewingReady:materialState.earlyReady,undefined,'依据本轮逐项核验、到料和问题决定');
    }
    if(kind==='development_sewing'){
-     const native=(await db.query(`SELECT to_jsonb(o)->>'status' AS status FROM digital_development_pattern_links l
+     const native=(await db.query(`SELECT to_jsonb(o)->>'status' AS status,o.current_round_id FROM digital_development_pattern_links l
        JOIN pattern_room_orders o USING(order_id) WHERE l.source_id=$1 AND to_jsonb(o)->>'deleted_at' IS NULL`,[sourceId])).rows[0];
-     if(native&&['in_progress','pending_confirmation','completed'].includes(native.status))await service.setConditionWithClient(db,actor,next.taskId,'pattern_assignment_ready',true,undefined,'原打板执行归属已确认');
+     if(native&&['in_progress','pending_confirmation','completed'].includes(native.status)&&
+        await developmentNativeRound(db,sourceId,roundNumber)===native.current_round_id)
+      await service.setConditionWithClient(db,actor,next.taskId,'pattern_assignment_ready',true,undefined,'原打板执行归属已确认');
    }
    if(kind==='development_tail_check'){
      const boardOnly=await isBoardRevisionRound(db,sourceId,roundNumber);
@@ -284,6 +286,7 @@ export class DevelopmentRouteService {
      }else{
        if(native.status==='pending_confirmation')await original.handoff(actor,native.order_id,{roundId:native.current_round_id,version:native.version},`development-final:${key}`);
        else if(native.status!=='completed')fail('请先完成原打板执行再最终确认');
+       await original.activateNextPublishedBoardRound(actor,sourceId,task.route_version,native.order_id);
      }
    }
    const service=new DigitalProductionTaskService(this.database);

@@ -122,7 +122,7 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
     setValidationMode("save");
     const issues = instructionIssues(doc, sheet.order);
     if (issues.length) { setError("请核对以下内容，修改尚未保存"); return; }
-    void act("", "PUT", { expectedVersion: sheet.version, orderVersion: sheet.order.version, sourceRound:sheet.sourceRound, expectedPatternRevision:sheet.patternRevision, document: doc },false,manual);
+    void act("", "PUT", { expectedVersion: sheet.version, orderVersion: sheet.order.version, sourceRound:sheet.sourceRound, expectedPatternRevision:sheet.patternRevision,expectedDevelopmentBasis:sheet.developmentBasis, document: doc },false,manual);
   };
   useEffect(() => {
     if (embedded || !dirty || busy || error || saveBlocked || confirming || sourceReviewOpen || !sheet?.canEdit || sheet.cutStarted || !doc||uncertain||readRequired||recovery.restored||recovery.blocked||recovery.conflict||!recovery.ready) return;
@@ -195,7 +195,7 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
     const validation = instructionIssues(doc, order, true);
     if (dirty) { setError("请先保存当前修改"); if (validation[0]) focus(validation[0].tab, validation[0].id); return; }
     if (validation.length) { setError("请核对发布所需资料"); focus(validation[0]!.tab, validation[0]!.id); return; }
-    const input={ expectedVersion: sheet.version, orderVersion: order.version,expectedPatternRevision:sheet.patternRevision,...(sheet.readiness?{expectedReadinessRevision:sheet.readiness.revision}:{}) };
+    const input={ expectedVersion: sheet.version, orderVersion: order.version,expectedPatternRevision:sheet.patternRevision,...(sheet.developmentBasis?{expectedDevelopmentBasis:sheet.developmentBasis}:{}),...(sheet.readiness?{expectedReadinessRevision:sheet.readiness.revision}:{}) };
     const proposal={kind:'instruction_publish' as const,orderId,input},turn=Symbol(),context=contextVersion.current,edit=generation.current;
     checkingPublication.current=turn;setBusy(true);setError('');setPublicationForecast('');
     const current=()=>checkingPublication.current===turn&&contextVersion.current===context&&generation.current===edit;
@@ -253,7 +253,7 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
       {sheet.readiness&&!version&&!embedded&&<><PreparationWindows state={sheet.readiness}/>{sheet.readiness.finalReasons.length>0&&<p className="instruction-notice">正式发布前：{sheet.readiness.finalReasons.join("；")}。可先保存草稿。</p>}</>}{receipt&&!busy&&<p role="status">{receipt}</p>}
       {sheet.cutStarted && <p className="instruction-notice">已开裁，制单内容只读；编号补齐请使用原母单入口。</p>}
       {!readonly&&sheet.technicalSizeTable&&<Button type="button" variant="secondary" disabled={busy||inputDisabled} onClick={()=>{const table=sheet.technicalSizeTable!;change({unit:table.unit,sizes:table.sizes,measurements:table.measurements.map(row=>({id:createClientRequestId(),name:row.name,tolerance:row.tolerance,method:row.method,values:row.values}))});}}>采用当前技术尺寸表</Button>}
-      {sheet.sourceRound !== sheet.latestSourceRound && <div className="instruction-notice">开发单有新资料，请核对（第 {sheet.latestSourceRound ?? "—"} 轮）。保存正文不会更新采用记录。{!readonly&&sheet.sourceComparison&&<Button type="button" disabled={busy} onClick={()=>setSourceReviewOpen(true)}>查看改变并核对</Button>}</div>}
+      {(sheet.sourceRound !== sheet.latestSourceRound||sheet.sourceComparison) && <div className="instruction-notice">开发单有新资料，请核对（第 {sheet.latestSourceRound ?? "—"} 轮）。保存正文不会更新采用记录。{!readonly&&sheet.sourceComparison&&<Button type="button" disabled={busy} onClick={()=>setSourceReviewOpen(true)}>查看改变并核对</Button>}</div>}
       {sourceReviewOpen&&<InstructionSourceReviewPanel key={`${sheet.sourceComparison?.sourceRound}:${sheet.sourceComparison?.sourceVersion}`} sheet={sheet} document={doc} busy={busy} imageUrl={imageUrl} onClose={()=>setSourceReviewOpen(false)} onReview={decisions=>{const comparison=sheet.sourceComparison;if(comparison)void act("/source-review","POST",{expectedVersion:sheet.version,orderVersion:sheet.order.version,sourceRound:comparison.sourceRound,sourceVersion:comparison.sourceVersion,document:doc,decisions}).then(success=>{if(success)setSourceReviewOpen(false);});}}/>}
       {sheet.sourceReview&&<p className="instruction-note">制单版本 {sheet.sourceReview.instructionVersion} 由 {sheet.sourceReview.reviewedBy||"跟单"} 于 {new Date(sheet.sourceReview.reviewedAt).toLocaleString()} 核对开发第 {sheet.sourceReview.sourceRound} 轮：{sheet.sourceReview.decisions.map(item=>`${instructionSourceLabels[item.group]}${item.action==="retain"?"保留本单原值":"采用新开发值"}`).join("；")||"技术资料未变化"}。</p>}
       {sheet.sourceReview?.priorMeasurements&&<details className="instruction-note"><summary>单位变更前尺寸参考（{sheet.sourceReview.priorMeasurements.unit==='inch'?'英寸':'厘米'}）</summary><p>保留变更前人工尺寸和公差，供按新单位重新核对填写；本次发布使用当前尺寸表。</p>{sheet.sourceReview.priorMeasurements.measurements.map(row=><p key={row.id}>{row.name}：{row.values.map((value,index)=>`${sheet.sourceReview!.priorMeasurements!.sizes[index]??''} ${value||'空'}`).join('；')} · 公差 {row.tolerance||'未填写'} · {row.method}</p>)}</details>}

@@ -1,5 +1,6 @@
 import {developmentDocumentRow} from './development-round-repository.js';
 import {craftDocumentForCommand} from './development-board-craft-continuity.js';
+import {canContinueBoardWork,workbenchBoardBrief} from './development-workbench-board-brief.js';
 import {keepIndependentCraftPrice,startIndependentCraftRework} from './development-independent-craft-start.js';
 import {independentCraftTask,receiveIndependentCraftSample} from './development-independent-craft-handover.js';
 import type {ConfirmDevelopmentCraftSample,ReceiveDevelopmentCraftSample,StartDevelopmentCraftRework,StartDevelopmentCraftReworkBatch} from '@dx-rework/contracts/digital-development-execution';
@@ -79,7 +80,8 @@ export class DevelopmentExecutionService {
       const prior=(await db.query("SELECT payload_hash,response FROM digital_production_commands WHERE actor_id=$1 AND command=$2 AND key=$3",[actor.actorId,command,key])).rows[0];
       if(prior&&prior.payload_hash!==hash)fail("同一操作标识不能用于不同内容");
       const response=prior?prior.response:await action(db);
-      if(!prior)await assembleQuotation(db,sourceId,actor.actorId);
+      const boardAction=!prior&&['complete','route'].includes(kind)&&Boolean(await workbenchBoardBrief(db,sourceId,sheet.latestRoundNumber??1));
+      if(!prior&&!boardAction)await assembleQuotation(db,sourceId,actor.actorId);
       if(!prior)await db.query("INSERT INTO digital_production_commands(actor_id,command,key,payload_hash,response) VALUES($1,$2,$3,$4,$5)",[actor.actorId,command,key,hash,JSON.stringify(response)]);
       await db.query("COMMIT");return response;
     }catch(error){await db.query("ROLLBACK");throw error;}finally{db.release();}
@@ -314,7 +316,10 @@ export class DevelopmentExecutionService {
     return this.command(actor,sourceId,"complete",key,input,async db=>{
       await new DigitalProductionAccessPolicy(db).assert(actor,"task",input.taskId,"execute");const task=await this.task(db,sourceId,input.taskId);
       if(!["development_pattern","development_cutting"].includes(task.task_kind)||task.state!=="ready")fail("当前任务不具备完工条件");await this.fabricReady(db,sourceId);
-      const sheet=await this.forms().read(actor,sourceId,db);
+      const current=await this.forms().read(actor,sourceId,db);
+      const latest=current.latestRoundNumber??current.roundNumber??1;
+      const sheet=task.route_version!==latest&&await canContinueBoardWork(db,sourceId,task.route_version,latest,task.task_kind)?
+       await this.forms().read(actor,sourceId,db,task.route_version):current;
       const readiness=await materialReadiness(db,sourceId,task.route_version);if(!readiness.earlyReady)fail(readiness.earlyMissing.map(item=>`${item.name}：${item.missing.join("、")}`).join("；")||"问题面料待处理");
       if(task.task_kind==='development_pattern'){
         if(await technicalEnrollment(db,sourceId)){

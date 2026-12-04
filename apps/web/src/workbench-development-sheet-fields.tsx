@@ -14,7 +14,7 @@ export const emptyWorkbenchDevelopmentSheet=():WorkbenchDevelopmentSheet=>({
 
 export function WorkbenchDevelopmentSheetFields({sheet,readonly,issue,onChange,creation=false,originalFields=true,part='complete'}:{
   sheet:WorkbenchDevelopmentSheet;readonly:boolean;issue:(id:string)=>string|undefined;
-  onChange:(sheet:WorkbenchDevelopmentSheet)=>void;creation?:boolean;originalFields?:boolean;part?:'complete'|'primary'|'light'|'sewing';
+  onChange:(sheet:WorkbenchDevelopmentSheet)=>void;creation?:boolean;originalFields?:boolean;part?:'complete'|'primary'|'light'|'sewing'|'board-revision';
 }){
   const text=(key:'styleName'|'brand'|'referenceNote',label:string)=>{
     const id=`development-workbench-${key}`;
@@ -43,7 +43,7 @@ export function WorkbenchDevelopmentSheetFields({sheet,readonly,issue,onChange,c
   };
   const editRow=(rowId:string,patch:Partial<WorkbenchDevelopmentSheet['sewingRows'][number]>)=>
     onChange({...sheet,sewingRows:sheet.sewingRows.map(row=>row.rowId===rowId?{...row,...patch}:row)});
-  const sewingOnly=part==='sewing',light=part==='light',onlyBasics=part==='primary'||light;
+  const revision=part==='board-revision',sewingOnly=part==='sewing'||revision,light=part==='light',onlyBasics=part==='primary'||light;
   const number=sheet.sewingRows.reduce((sum,row)=>sum+(row.quantity??0),0);
   const fields=creation?<>
     {text('styleName','款式（品名）')}
@@ -56,6 +56,7 @@ export function WorkbenchDevelopmentSheetFields({sheet,readonly,issue,onChange,c
   </>;
   return <DocumentSection id={sewingOnly?'development-workbench-sewing':'development-workbench'} title={sewingOnly?'打板制作件数':creation?'开发单基本资料':'版单基本资料'}>
     {!sewingOnly&&<div className="development-basic-grid">{fields}</div>}
+    {revision&&<div className="development-basic-grid">{choice('boardType','板类',DEVELOPMENT_SAMPLE_BOARD_TYPES)}</div>}
     {!onlyBasics&&<><DocumentTableScroll><table aria-label="颜色尺码与制作件数"><thead>
       <tr><th>{creation?<>样板颜色<span className="development-create-required"> *</span></>:'颜色'}</th><th>{creation?<>开发尺码<span className="development-create-required"> *</span></>:'尺码'}</th><th>{creation?<>制作件数<span className="development-create-required"> *</span></>:'件数'}</th>{!readonly&&<th>操作</th>}</tr>
     </thead><tbody>
@@ -81,7 +82,7 @@ export function WorkbenchDevelopmentSheetFields({sheet,readonly,issue,onChange,c
       ...sheet.sewingRows,{rowId:createClientRequestId(),color:'',size:'',quantity:null},
     ]})}>添加颜色尺码行</Button>}
     {sewingOnly&&<p>本轮打板总数量 <output aria-label="本轮打板总数量">{number}</output> 件</p>}</>}
-    {!creation&&<details><summary>{originalFields?"其他信息（品牌与参考":"其他信息（参考款"}，已填 {(originalFields?[sheet.brand,sheet.referenceNote]:[sheet.referenceNote]).filter(Boolean).length} 项）</summary>
+    {!creation&&!revision&&<details><summary>{originalFields?"其他信息（品牌与参考":"其他信息（参考款"}，已填 {(originalFields?[sheet.brand,sheet.referenceNote]:[sheet.referenceNote]).filter(Boolean).length} 项）</summary>
       {originalFields&&text('brand','品牌')}{text('referenceNote','参考款 / 版型说明')}
     </details>}
   </DocumentSection>;
