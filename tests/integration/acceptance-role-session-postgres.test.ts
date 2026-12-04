@@ -17,6 +17,7 @@ import {
 import { PostgresAuthStore } from "../../apps/api/src/auth/postgres-store.js";
 import { AuthService } from "../../apps/api/src/auth/service.js";
 import { ReceivingService } from "../../apps/api/src/receiving/receiving-service.js";
+import { WorkReportingService } from "../../apps/api/src/rework/work-reporting-service.js";
 import { AttachmentService } from "../../apps/api/src/tools/attachments.js";
 import { ExportJobService } from "../../apps/api/src/tools/exports.js";
 import type { ObjectStorage } from "../../apps/api/src/tools/storage.js";
@@ -84,6 +85,7 @@ runWithPostgres("acceptance role sessions", () => {
       root: rootAuthority,
     },
     receiving: { authenticate: token => auth.authenticate(token), service: receiving, root: rootAuthority },
+    workReporting: { authenticate: token => auth.authenticate(token), service: new WorkReportingService(database), root: rootAuthority },
     tools: {
       authenticate: token => auth.authenticate(token), attachments, exports: new ExportJobService(database),
       isRootUser: id => rootAuthority.isRootUser(id),
@@ -169,6 +171,37 @@ runWithPostgres("acceptance role sessions", () => {
     expect(raw).toContain("dx_rework_session=");
     return raw!.split(";", 1)[0]!;
   };
+
+  it("keeps the same worker session and original task entry through independent packing grants and revocation", async () => {
+    const cookie = await login("worker-a");
+    const bothTasks = async () => Promise.all(["worker", "tail_inspection"].map(async kind => {
+      const response = await app.inject({ url: `/frontline/work-tasks?kind=${kind}`, headers: { cookie } });
+      expect(response.statusCode, response.body).toBe(200);
+      return response.json();
+    }));
+    const me = async () => (await app.inject({ url: "/auth/me", headers: { cookie } })).json().user;
+    const before = await me();
+    expect(before).toMatchObject({ id: ids.worker, businessRoles: ["worker"] });
+    expect(before.capabilities).not.toContain("receiving:packing_manage");
+    const tasksBefore = await bothTasks();
+    const root = () => ({ actorId: ids.root, actorRoles: ["root_superuser"], authorizationCapability: "access:admin", requestId: randomUUID() });
+    const assigned = await access.assignRole(root(), { userId: ids.worker, roleCode: "packing_worker", reason: "隔离测试兼岗" });
+    try {
+      const mixed = await me();
+      expect(mixed).toMatchObject({ id: ids.worker, businessRoles: ["packing_worker", "worker"] });
+      expect(new Set(mixed.capabilities)).toEqual(new Set([...before.capabilities, "receiving:packing_manage"]));
+      expect(await bothTasks()).toEqual(tasksBefore);
+      expect((await app.inject({ url: "/receiving/cutting-options", headers: { cookie } })).statusCode).toBe(403);
+      expect((await app.inject({ url: "/receiving/board/export", headers: { cookie } })).statusCode).toBe(403);
+    } finally {
+      await access.revokeRole(root(), assigned.assignmentId, "隔离测试撤销兼岗");
+    }
+    expect(await me()).toMatchObject({ id: ids.worker, businessRoles: before.businessRoles, capabilities: before.capabilities });
+    expect(await bothTasks()).toEqual(tasksBefore);
+    const denied = await app.inject({ method: "POST", url: `/receiving/batches/${randomUUID()}/packing-revisions`,
+      headers: { cookie, "idempotency-key": randomUUID() }, payload: { expectedVersion: 1, expectedPackingRevisionId: null, packingQuantity: 8 } });
+    expect(denied.statusCode, denied.body).toBe(403);
+  });
 
   it("reads receipt quantities, history and bound evidence in a real factory-payables session without receiving writes or export", async () => {
     const warehouseCookie = await login("warehouse");

@@ -110,7 +110,8 @@
   white-space: nowrap;
 }
 
-.app-shell > .mobile-primary-navigation {
+.app-shell > .mobile-primary-navigation,
+.frontline-navigation-shell > .mobile-primary-navigation {
   display: none;
 }
 
@@ -192,7 +193,8 @@
     display: none;
   }
 
-  .app-shell > .mobile-primary-navigation {
+  .app-shell > .mobile-primary-navigation,
+  .frontline-navigation-shell > .mobile-primary-navigation {
     position: fixed;
     right: 0;
     bottom: 0;
@@ -279,6 +281,13 @@
 
   .mobile-primary-navigation__more {
     position: static;
+  }
+
+  .mobile-primary-navigation__entry > a[href*="/ui/frontline/tasks?kind="] .mobile-primary-navigation__label {
+    overflow-wrap: anywhere;
+    white-space: normal;
+    text-align: center;
+    line-height: 14px;
   }
 
   .mobile-primary-navigation__more summary {

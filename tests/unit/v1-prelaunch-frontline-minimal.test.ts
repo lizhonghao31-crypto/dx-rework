@@ -58,16 +58,19 @@ describe("v1 prelaunch frontline minimal tasks and mobile density", () => {
   });
 
   it("uses separate worker and tail entries, auto-opens one order and keeps multiple orders minimal", async () => {
-    const [landing, page, app, form, routes] = await Promise.all([
+    const [landing, page, app, form, routes, targets] = await Promise.all([
       readFile("apps/web/src/frontline-landing-page.tsx", "utf8"),
       readFile("apps/web/src/frontline-task-page.tsx", "utf8"),
       readFile("apps/web/src/App.tsx", "utf8"),
       readFile("apps/web/src/work-reporting-form.tsx", "utf8"),
       readFile("apps/api/src/rework/work-reporting-routes.ts", "utf8"),
+      readFile("apps/web/src/landing-target.ts", "utf8"),
     ]);
-    expect(landing).toContain("ui/frontline/tasks?kind=worker");
-    expect(landing).toContain("ui/frontline/tasks?kind=tail_inspection");
+    expect(landing).toContain("frontlineTaskEntries(user)");
+    expect(targets).toContain("ui/frontline/tasks?kind=worker");
+    expect(targets).toContain("ui/frontline/tasks?kind=tail_inspection");
     expect(app).toContain('path === "/ui/frontline/tasks"');
+    expect(app).toContain('<FrontlineTaskPage key={kind ?? "invalid"} kind={kind} />');
     expect(page).toContain("items.length === 1 ? items[0] : null");
     expect(page).toContain("只显示分配给本人且尚未报数的当前任务");
     expect(page).toContain("款号");

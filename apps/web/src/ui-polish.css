@@ -111,7 +111,8 @@
     min-height: 44px;
   }
 
-  .ui-polish .mobile-primary-navigation :is(.dx-nav-item, .mobile-primary-navigation__more-trigger) {
+  .ui-polish .mobile-primary-navigation :is(.dx-nav-item, .mobile-primary-navigation__more-trigger),
+  .frontline-navigation-shell > .mobile-primary-navigation :is(.dx-nav-item, .mobile-primary-navigation__more-trigger) {
     flex-direction: column;
     gap: 3px;
     padding: 4px;

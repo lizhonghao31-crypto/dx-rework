@@ -14,6 +14,7 @@ import { SampleWorkspacePage } from "./sample-workspace-page.js";
 import { SampleHandoffPage } from "./sample-workflow-page.js";
 import { SampleCreatePage } from "./sample-create-page.js";
 import { ProductionReportingPage } from "./production-reporting-page.js";
+import { frontlinePageRequirements, frontlineTaskKind, frontlineTaskRequirements, receivingPageRequirements } from "./landing-target.js";
 import { StatusBadge, Surface } from "@dx-rework/ui";
 import { useEffect, useRef, useState } from "react";
 
@@ -325,7 +326,10 @@ function AppRoutes() {
   }
   else if (path === "/ui/people") page = <WorkforceMasterDataPage />;
   else if (path === "/ui/frontline") page = <FrontlineLandingPage />;
-  else if (path === "/ui/frontline/tasks") page = <FrontlineTaskPage />;
+  else if (path === "/ui/frontline/tasks") {
+    const kind = frontlineTaskKind(search);
+    page = <FrontlineTaskPage key={kind ?? "invalid"} kind={kind} />;
+  }
   else if (path === "/ui/my-tasks") page = <MyTodosPage />;
   else if (path.startsWith("/ui/my-tasks/")) page = <ResponsibilityTaskPage />;
   else if (path === "/ui/receiving") page = <ReceivingPage />;
@@ -380,19 +384,10 @@ function AppRoutes() {
     return <AuthGate requiredAnyOf={cuttingPageRequirements}>{page}</AuthGate>;
   }
 
-  if (path === "/ui/frontline" || path === "/ui/frontline/tasks") {
-    return <AuthGate requiredAnyOf={[
-      { requiredRole: "warehouse_receiver", requiredCapability: "receiving:create" },
-      { requiredRole: "warehouse_supervisor", requiredCapability: "receiving:create" },
-      { requiredRole: "worker", requiredCapability: "work:report" },
-      { requiredRole: "worker", requiredCapability: "tail_inspection:report" },
-    ]}>{page}</AuthGate>;
-  }
+  if (path === "/ui/frontline") return <AuthGate requiredAnyOf={frontlinePageRequirements}>{page}</AuthGate>;
+  if (path === "/ui/frontline/tasks") return <AuthGate requiredAnyOf={frontlineTaskRequirements(frontlineTaskKind(search))}>{page}</AuthGate>;
   if (path === "/ui/receiving") {
-    return <AuthGate requiredAnyOf={[
-      { requiredRole: "warehouse_receiver", requiredCapability: "receiving:create" },
-      { requiredRole: "warehouse_supervisor", requiredCapability: "receiving:create" },
-    ]}>{page}</AuthGate>;
+    return <AuthGate requiredAnyOf={receivingPageRequirements}>{page}</AuthGate>;
   }
   if (path === "/ui/qc/new") {
     const finishing = new URLSearchParams(search).get("kind") === "inhouse_finishing";

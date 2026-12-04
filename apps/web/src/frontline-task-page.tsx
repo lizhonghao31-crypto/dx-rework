@@ -4,9 +4,10 @@ import {
   type FrontlineTaskKind,
 } from "@dx-rework/contracts";
 import { StatusBadge, Surface } from "@dx-rework/ui";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { createWebUrls } from "../url-contract.js";
+import { Shell } from "./components.js";
 import { ListPagination, usePaginatedItems } from "./list-pagination.js";
 import { WorkReportingForm } from "./work-reporting-form.js";
 import "./frontline-task-page.css";
@@ -20,13 +21,7 @@ type State =
   | Readonly<{ kind: "ready"; items: readonly FrontlineTaskItem[] }>
   | Readonly<{ kind: "error"; message: string }>;
 
-const requestedKind = (): FrontlineTaskKind | null => {
-  const value = new URLSearchParams(window.location.search).get("kind");
-  return value === "worker" || value === "tail_inspection" ? value : null;
-};
-
-export function FrontlineTaskPage() {
-  const kind = useMemo(requestedKind, []);
+export function FrontlineTaskPage({ kind }: { kind: FrontlineTaskKind | null }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [selectedId, setSelectedId] = useState<string | null>(
     () => new URLSearchParams(window.location.search).get("rework"),
@@ -105,9 +100,10 @@ export function FrontlineTaskPage() {
     </main>;
   }
 
-  return <main className="frontline-task-page">
+  const active = kind === "tail_inspection" ? "本人整查任务" : "本人返工任务";
+  return <Shell active={active} standalone><main className="frontline-task-page">
     <header>
-      <StatusBadge tone="info">{kind === "tail_inspection" ? "本人整查任务" : "本人返工任务"}</StatusBadge>
+      <StatusBadge tone="info">{active}</StatusBadge>
       <h1>{kind === "tail_inspection" ? "待整查报数" : "待完工上数"}</h1>
       <p>只显示分配给本人且尚未报数的当前任务。</p>
     </header>
@@ -125,5 +121,5 @@ export function FrontlineTaskPage() {
     </div> : null}
     {state.kind === "ready" && items.length > 1 ? <ListPagination page={page.page} totalPages={page.totalPages} onPageChange={page.setPage} ariaLabel="本人任务分页" /> : null}
     <a className="frontline-task-back" href={pageUrl("ui/frontline")}>返回一线工作台</a>
-  </main>;
+  </main></Shell>;
 }

@@ -1,9 +1,10 @@
-import { hasWarehouseReceivingRole } from "@dx-rework/contracts";
 import { StatusBadge, Surface } from "@dx-rework/ui";
 import { useEffect, useState } from "react";
 
 import { createWebUrls } from "../url-contract.js";
 import type { AuthorizedUser } from "./auth.js";
+import { Shell } from "./components.js";
+import { frontlineTaskEntries, hasWarehouseReceiptEntry } from "./landing-target.js";
 import "./frontline-landing-page.css";
 
 const { apiUrl, pageUrl } = createWebUrls(import.meta.env.BASE_URL);
@@ -18,24 +19,14 @@ type State =
   | Readonly<{ kind: "ready"; user: AuthorizedUser }>
   | Readonly<{ kind: "error"; message: string }>;
 
-const has = (user: AuthorizedUser, capability: string): boolean =>
-  user.capabilities.includes(capability);
-const hasRole = (user: AuthorizedUser, role: string): boolean =>
-  user.businessRoles?.includes(role) === true;
-
 export function frontlineEntries(user: AuthorizedUser): readonly Entry[] {
   const entries: Entry[] = [];
 
-  if (hasWarehouseReceivingRole(user.businessRoles ?? []) && has(user, "receiving:create")) {
+  if (hasWarehouseReceiptEntry(user)) {
     entries.push({ label: "仓库收货", description: "登记返工订单的到货信息", href: pageUrl("ui/receiving") });
   }
-  if (hasRole(user, "worker") && has(user, "work:report")) {
-    entries.push({ label: "本人返工任务", description: "查看本人任务并登记完成数量", href: pageUrl("ui/frontline/tasks?kind=worker") });
-  }
-  if ((hasRole(user, "worker") || hasRole(user, "tail_inspector")) && has(user, "tail_inspection:report")) {
-    entries.push({ label: "本人整查任务", description: "进入统一任务工作台登记本人整查结果", href: pageUrl("ui/frontline/tasks?kind=tail_inspection") });
-  }
-  if (has(user, "todo:view")) {
+  entries.push(...frontlineTaskEntries(user).map(({ label, description, href }) => ({ label, description, href: pageUrl(href) })));
+  if (user.capabilities.includes("todo:view")) {
     entries.push({ label: "我的待办", description: "处理分配给本人的待办事项", href: pageUrl("ui/my-tasks") });
   }
 
@@ -62,6 +53,7 @@ export function FrontlineLandingPage() {
 
   const entries = state.kind === "ready" ? frontlineEntries(state.user) : [];
   return (
+    <Shell active="一线工作台" standalone>
     <main className="frontline-landing">
       <Surface className="frontline-landing__surface">
         <div className="frontline-landing__heading">
@@ -77,5 +69,6 @@ export function FrontlineLandingPage() {
         </nav> : null}
       </Surface>
     </main>
+    </Shell>
   );
 }

@@ -1,36 +1,33 @@
 {
   "version": 1,
-  "base": "006130701dbb340bc4f5e299af560472de85e92b",
-  "sourceFingerprint": "ccf35d5b8a93d9b64d9c4b76b81ec656680080f4eb27e2bb3cd40fdf650cdde0",
+  "base": "8401557a4c251914798c540699263e954aa91693",
+  "sourceFingerprint": "652c3b931bd30a7f198209654b7d0880dc6f3cd8f6b7721e0af25d1fb4803583",
   "rules": [
     {
-      "rule": "包装人员从原员工权限入口分派，单角色通过正常登录进入订单回货看板；菜单和按钮与岗位规则一致。",
-      "source": "Eric 2026-12-03 定稿 https://chatgpt.com/c/6b104563-73ac-83ec-8b5d-52dcb9d9a98a?messageId=b08a6489-a54d-57c8-8bee-b09cd6ec1405",
+      "rule": "包装兼岗不再挤掉原一线落点，管理岗及两项一线能力的原选择规则保持不变。",
+      "source": "Eric 2026-12-04 开工及最新范围 Sentinel_bbea108af3f08191bb0fe2b34a1d0647，覆盖 Library 方案 libfile_fde3_f-f041297735948191a3852c2eb03aa518_c8d3bf5d609c8191bce6411a30e94d44",
       "writes": [
-        "packages/contracts/src/receiving-access.ts",
-        "packages/contracts/src/index.ts",
-        "packages/contracts/src/business-display.ts",
         "apps/web/src/landing-target.ts",
-        "apps/web/src/components.tsx",
-        "apps/web/src/order-board-page.tsx",
-        "apps/web/src/acceptance-matrix.ts",
+        "apps/web/src/App.tsx",
+        "apps/web/src/frontline-landing-page.tsx",
+        "apps/web/src/frontline-task-page.tsx",
         "tests/unit/landing-target.test.ts",
-        "tests/unit/acceptance-matrix.test.ts"
+        "tests/unit/v1-prelaunch-frontline-minimal.test.ts"
       ],
       "reads": [
-        "apps/api/src/access/employee-access-routes.ts",
-        "apps/web/src/employee-access-page.tsx",
         "apps/web/src/platform-modules.ts",
-        "apps/web/src/App.tsx"
+        "apps/web/src/auth.tsx",
+        "apps/web/src/internal-navigation.ts",
+        "apps/api/src/rework/work-reporting-routes.ts"
       ],
       "oldTests": [
-        "tests/unit/landing-target.test.ts",
-        "tests/unit/acceptance-matrix.test.ts",
-        "tests/integration/acceptance-role-session-postgres.test.ts"
+        "tests/unit/platform-modules.test.ts",
+        "tests/unit/v1-prelaunch-default-candidates-frontline.test.ts",
+        "tests/unit/v1-prelaunch-frontline-minimal.test.ts"
       ],
-      "initialization": "0240 仅注册角色及能力；由原员工权限入口分派。上线在维护窗口内先分派包装人员，再对业务启用新版。",
-      "dateAndPermission": "只授予 receiving:packing_manage，兼岗按实际有效角色授予。原菜单、仅授予权限的浏览器登录及 Root 分派。",
-      "expectation": "真实包装角色仅一个能力，从登录与菜单进入原看板首录；无收货、导出或差异权限。",
+      "initialization": "同一合成身份两笔原派工在 main 和候选上复验，切换网页源码而不重建 PostgreSQL 或业务任务。",
+      "dateAndPermission": "权限按具体 worker/tail_inspection kind，保留 Root 原特例及现行身份。旧单独整查授权以快照覆盖，不修改已退役数据库角色。",
+      "expectation": "基线工人加包装跳我的待办，候选仍回到原一线入口。仅整查快照从原链接进整查，被拒进入返工；真实当前整查使用现行工人角色。",
       "checks": [
         "unit",
         "pg",
@@ -38,65 +35,59 @@
       ]
     },
     {
-      "rule": "尾部主管或包装人员首录，Root 首录和更正，两个仓库角色及旧页面拒写；原装箱版本与审计不变。",
-      "source": "Eric 2026-12-03 定稿 https://chatgpt.com/c/6b104563-73ac-83ec-8b5d-52dcb9d9a98a?messageId=b08a6489-a54d-57c8-8bee-b09cd6ec1405",
+      "rule": "手机底栏只显示相关既有有效入口，保留单一收货模块不新增或拆分装箱入口。",
+      "source": "Eric 2026-12-04 开工及最新范围 Sentinel_bbea108af3f08191bb0fe2b34a1d0647，覆盖 Library 方案 libfile_fde3_f-f041297735948191a3852c2eb03aa518_c8d3bf5d609c8191bce6411a30e94d44",
       "writes": [
-        "apps/api/src/receiving/receiving-routes.ts",
-        "apps/api/src/receiving/receiving-service.ts",
-        "apps/api/migrations/0240_receiving_packing_roles.sql",
-        "apps/api/src/platform/migration-manifest.json",
-        "scripts/deploy/main-maintenance-plans.json",
-        "tests/integration/receiving-postgres.test.ts"
+        "apps/web/src/components.tsx",
+        "apps/web/src/workflow-shell.css",
+        "apps/web/src/ui-polish.css",
+        "apps/web/src/navigation-icons.tsx",
+        "tests/unit/mobile-bottom-navigation.test.ts",
+        "tests/unit/platform-permission-navigation-hub.test.ts",
+        "docs/requirements/rework-ui-golden-source-v1.0.md"
       ],
       "reads": [
-        "apps/api/migrations/0190_receiving_difference_authority.sql",
-        "apps/api/migrations/0225_warehouse_supervisor_cutting_read.sql",
+        "apps/web/src/frontline-task-page.tsx",
         "apps/web/src/order-board-page.tsx",
-        "scripts/deploy/check-main-maintenance-plan.mjs"
+        "apps/web/src/receiving-page.tsx",
+        "apps/web/src/work-reporting-form.tsx"
       ],
       "oldTests": [
-        "tests/integration/receiving-postgres.test.ts",
-        "tests/unit/main-maintenance-plan.test.ts"
+        "tests/unit/mobile-bottom-navigation.test.ts",
+        "tests/unit/platform-permission-navigation-hub.test.ts",
+        "tests/unit/v1-prelaunch-frontline-minimal.test.ts"
       ],
-      "initialization": "从 0239 的原仓库已录与未录单实际升级测试；不更新任何事实或历史账。",
-      "dateAndPermission": "HTTP 和服务检查角色能力；事务重新查真实授权，沿原 SQL trigger、版本和锁。Root 只有原固定身份。",
-      "expectation": "真实 Chromium 中旧仓库页两次拒绝，尾部和包装两人抢录只写一条，旧装箱可回查且只有 Root 更正；SQL 正反例通过。",
+      "initialization": "沿用原工作台和菜单，入口指向原页面，已有办理表单不加底栏遮挡。",
+      "dateAndPermission": "只有有效一线角色和能力显示个人任务。纯一线账户仅有既有收货或包装工作权限时显示原收货模块；保留现有管理查看。",
+      "expectation": "390px 实际从手机底栏切换两种原任务页面，从原收货路径录入一次；仅包装不获得工人或仓库写入。",
       "checks": [
         "unit",
-        "pg",
         "browser",
         "static"
       ]
     },
     {
-      "rule": "仓管、仓库主管原收货和查看不变，订单跟单原差异处理不变；数量、对账与统计维持原算法。",
-      "source": "Eric 2026-12-03 定稿 https://chatgpt.com/c/6b104563-73ac-83ec-8b5d-52dcb9d9a98a?messageId=b08a6489-a54d-57c8-8bee-b09cd6ec1405",
+      "rule": "角色增撤仅影响相应办理权限，不改派工、报数或装箱的现有服务规则。",
+      "source": "Eric 2026-12-04 开工及最新范围 Sentinel_bbea108af3f08191bb0fe2b34a1d0647，覆盖 Library 方案 libfile_fde3_f-f041297735948191a3852c2eb03aa518_c8d3bf5d609c8191bce6411a30e94d44",
       "writes": [
-        "apps/api/src/receiving/receiving-routes.ts",
-        "apps/api/src/receiving/receiving-service.ts",
-        "tests/integration/sourcing-pr03-postgres.test.ts",
-        "tests/integration/full-business-chain-postgres.test.ts",
-        "tests/integration/helpers/receiving-difference-authority-scenario.ts",
-        "tests/fixtures/warehouse-supervisor.tsx",
-        "tests/unit/warehouse-supervisor-access.test.ts",
-        "docs/requirements/platform-permission-golden-source-v1.0.md"
+        "tests/integration/acceptance-role-session-postgres.test.ts"
       ],
       "reads": [
-        "apps/web/src/receiving-page.tsx",
-        "apps/api/src/receiving/receiving-analysis.ts",
-        "apps/api/src/receiving/receiving-delivery-note.ts"
+        "apps/api/src/access/employee-access-routes.ts",
+        "apps/api/src/auth/postgres-store.ts",
+        "apps/api/src/rework/work-reporting-service.ts",
+        "apps/api/src/receiving/receiving-service.ts",
+        "apps/api/migrations/0240_receiving_packing_roles.sql"
       ],
       "oldTests": [
+        "tests/integration/rework-v2-process-worker-preassignment-postgres.test.ts",
         "tests/integration/receiving-postgres.test.ts",
-        "tests/integration/sourcing-pr03-postgres.test.ts",
-        "tests/integration/full-business-chain-postgres.test.ts",
-        "tests/unit/warehouse-supervisor-access.test.ts"
+        "tests/integration/acceptance-role-session-postgres.test.ts"
       ],
-      "initialization": "不改收货/对账/差异/历史表和函数，不向任何生产人员分派角色。",
-      "dateAndPermission": "跟单沿原 role/capability 与快照处理；仓库原首收、补录、续收和只读沿旧路径。",
-      "expectation": "浏览器中两个仓库角色均可继续收货，跟单原入口处理装箱差异且未改数量；PostgreSQL 回归两类差异和仓库主管开裁只读。",
+      "initialization": "PostgreSQL 原 0240 ledger，原角色页面给同一低权限模拟账户授予并撤销包装，无 DDL 和生产操作。",
+      "dateAndPermission": "本人原始派工与真实角色并集并行，旧会话写入由服务端重核，两项不相互替代。",
+      "expectation": "同一账号两笔任务 ID 不变，上数、装箱写回经 SQL 查验，撤包装后旧页提交 403，余下任务仍能上数，无额外装箱版本。",
       "checks": [
-        "unit",
         "pg",
         "browser"
       ]
@@ -106,76 +97,76 @@
     {
       "id": "static",
       "kind": "command",
-      "command": "bash /tmp/packing-evidence/static.sh",
+      "command": "bash /tmp/mixed-evidence/static.sh",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "afc9677bda36be283dc54a3b80e0e01a58eb3428",
-      "sourceFingerprint": "ccf35d5b8a93d9b64d9c4b76b81ec656680080f4eb27e2bb3cd40fdf650cdde0",
-      "context": "Node 22 与 npm 10，仓库原 preflight、lint、build、typecheck 和 secret scan。",
-      "startedAt": "2026-12-03T09:47:32Z",
-      "endedAt": "2026-12-03T09:48:29Z",
-      "log": "/tmp/packing-evidence/static.log",
-      "logSha256": "f9bade2dd31e4b25b9367a60f29875d57c0a7a1309313a88911ac2ea6935195b"
+      "testedHead": "b7107abcfd7b5ed19f7e0f5a6ab8e528cfc263dd",
+      "sourceFingerprint": "652c3b931bd30a7f198209654b7d0880dc6f3cd8f6b7721e0af25d1fb4803583",
+      "context": "Node 22、npm 10，仓库原生预检、lint、类型、各工作区构建及密钥扫描。",
+      "startedAt": "2026-12-04T03:42:01Z",
+      "endedAt": "2026-12-04T03:42:43Z",
+      "log": "/tmp/mixed-evidence/static.log",
+      "logSha256": "bc0aa2c630cc00d5a668688802086e387917d1c0739b06996fb159998f3dbe0d"
     },
     {
       "id": "unit",
       "kind": "tests",
-      "command": "node node_modules/vitest/vitest.mjs run tests/unit/acceptance-matrix.test.ts tests/unit/landing-target.test.ts tests/unit/warehouse-supervisor-access.test.ts tests/unit/receiving-board-operations-contract.test.ts tests/unit/current-migration-manifest-checksum.test.ts tests/unit/main-maintenance-plan.test.ts --reporter=default --reporter=json --outputFile=/tmp/packing-evidence/unit.json",
+      "command": "node node_modules/vitest/vitest.mjs run tests/unit/landing-target.test.ts tests/unit/mobile-bottom-navigation.test.ts tests/unit/navigation-icons.test.ts tests/unit/platform-modules.test.ts tests/unit/v1-prelaunch-default-candidates-frontline.test.ts tests/unit/v1-prelaunch-frontline-minimal.test.ts tests/unit/platform-permission-navigation-hub.test.ts --reporter=default --reporter=json --outputFile=/tmp/mixed-evidence/unit.json",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "afc9677bda36be283dc54a3b80e0e01a58eb3428",
-      "sourceFingerprint": "ccf35d5b8a93d9b64d9c4b76b81ec656680080f4eb27e2bb3cd40fdf650cdde0",
-      "context": "Node 22，Vitest 4.1.10，默认配置，验证登录入口、权限矩阵、仓库主管、原看板和精确迁移清单。",
-      "startedAt": "2026-12-03T09:47:32Z",
-      "endedAt": "2026-12-03T09:47:39Z",
-      "log": "/tmp/packing-evidence/unit.log",
-      "logSha256": "7ec67c222feae2dbc5e0c5a6a4cc19fc4bbfd8da1ce85ff40ccaa3cde7b78cab",
-      "passed": 160,
+      "testedHead": "b7107abcfd7b5ed19f7e0f5a6ab8e528cfc263dd",
+      "sourceFingerprint": "652c3b931bd30a7f198209654b7d0880dc6f3cd8f6b7721e0af25d1fb4803583",
+      "context": "Node 22，Vitest 4.1.10 单 worker。复核原入口、兼岗优先级、精确 kind、手机导航与现有工作表显示。",
+      "startedAt": "2026-12-04T03:42:01Z",
+      "endedAt": "2026-12-04T03:42:04Z",
+      "log": "/tmp/mixed-evidence/unit.log",
+      "logSha256": "f1a06c2d65c7f5d0639e623628c7bc52d8e232fbca0f256da16f7d9b50b5862e",
+      "passed": 36,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "1d59c3bbb688acb72aac433fa83560c46cf82cdee081498fddb9d7fd104a3126"
+          "sha256": "9fb79bfe679c2e6e8dcf6a49c38819485bc5545a49da9404d8c91a7d154bace2"
         }
       ]
     },
     {
       "id": "pg",
       "kind": "tests",
-      "command": "node node_modules/.cache/packing-canonical.mjs",
+      "command": "env DX_REWORK_TEST_SUITE_KIND=postgres node node_modules/vitest/vitest.mjs run --config vitest.business-chain.config.ts tests/integration/acceptance-role-session-postgres.test.ts tests/integration/receiving-postgres.test.ts tests/integration/rework-v2-process-worker-preassignment-postgres.test.ts --reporter=default --reporter=json --outputFile=/tmp/mixed-evidence/pg.json",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "afc9677bda36be283dc54a3b80e0e01a58eb3428",
-      "sourceFingerprint": "ccf35d5b8a93d9b64d9c4b76b81ec656680080f4eb27e2bb3cd40fdf650cdde0",
-      "context": "Node 22，PostgreSQL 16 loopback，dx_rework_ci 隔离标记与低权限 dx_rework_test，与 Full 相同的 canonical PostgreSQL 执行器，映射、Root audit 与业务链套件取并集；修正旧仓管首录断言后重新执行，资源按拥有者规则释放。",
-      "startedAt": "2026-12-03T09:47:32Z",
-      "endedAt": "2026-12-03T09:49:31Z",
-      "log": "/tmp/packing-evidence/pg.log",
-      "logSha256": "0e05d4224647f20ee453c829f5c753c07c8cf2c5fe002e9e09788a967b4f587c",
-      "passed": 266,
+      "testedHead": "b7107abcfd7b5ed19f7e0f5a6ab8e528cfc263dd",
+      "sourceFingerprint": "652c3b931bd30a7f198209654b7d0880dc6f3cd8f6b7721e0af25d1fb4803583",
+      "context": "Node 22，PostgreSQL 16 loopback 低权限 dx_rework_test，有标记隔离库。标准 business-chain config 测真实会话授权及撤销、收货、统一执行前置任务。",
+      "startedAt": "2026-12-04T03:42:01Z",
+      "endedAt": "2026-12-04T03:42:08Z",
+      "log": "/tmp/mixed-evidence/pg.log",
+      "logSha256": "df6bebbab878e38ea0e215e165e750c4d43a29208994f90f491430ed3b9a22d0",
+      "passed": 48,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "f399bd339d974c96c3f28e8d5c3da88819c2161aefd204b32c45ce3bfce52950"
+          "sha256": "64eabdbd12ee05950c5a8bb0f24be1aa42d5040e0cc3a5f1a9bdd81620dee1c3"
         }
       ]
     },
     {
       "id": "browser",
       "kind": "command",
-      "command": "python /tmp/packing-evidence/browser.py",
+      "command": "python /tmp/mixed-evidence/browser.py",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "afc9677bda36be283dc54a3b80e0e01a58eb3428",
-      "sourceFingerprint": "ccf35d5b8a93d9b64d9c4b76b81ec656680080f4eb27e2bb3cd40fdf650cdde0",
-      "context": "真实 Chromium 和 PostgreSQL 16 测试 schema。以 #1167 合并树和 0239 ledger 从原页面造在途及旧装箱，经原地 0240 切换到本 PR；仅钉钉身份和对象存储使用本地替身，原页面/API/事务/SQL 实际执行。",
-      "startedAt": "2026-12-03T09:47:50Z",
-      "endedAt": "2026-12-03T09:48:28Z",
-      "log": "/tmp/packing-evidence/browser.log",
-      "logSha256": "fae3cc15774b7ca1f7155acf2ae3e118bef9886481c6d4549d07a3dcaee6611f"
+      "testedHead": "b7107abcfd7b5ed19f7e0f5a6ab8e528cfc263dd",
+      "sourceFingerprint": "652c3b931bd30a7f198209654b7d0880dc6f3cd8f6b7721e0af25d1fb4803583",
+      "context": "390 × 844 真实 Chromium 手机视口，本地原 Fastify 路由、PostgreSQL 16 完整 0240 ledger、登录测试身份，原角色分派入口与原真实写入。独立旧整查角色已退役，只用额外旧授权快照验证前端兼容，不打开 SQL 角色。",
+      "startedAt": "2026-12-04T03:42:55Z",
+      "endedAt": "2026-12-04T03:43:07Z",
+      "log": "/tmp/mixed-evidence/browser.log",
+      "logSha256": "9d3543542b1fa0667c91f7bfd4e0a3d2db7941de324b147499565cfc95519d0a"
     }
   ]
 }

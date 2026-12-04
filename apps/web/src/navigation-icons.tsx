@@ -9,6 +9,7 @@ export const NAVIGATION_ROUTE_ICONS: Readonly<Record<string, IconName>> = {
   "/ui/production-reporting": "ClipboardPen",
   "/ui/orders": "PackageCheck",
   "/ui/tasks": "Wrench",
+  "/ui/frontline/tasks": "Wrench",
   "/ui/reports": "ChartColumn",
   "/ui/wages": "Wallet",
   "/ui/finance": "Wallet",
