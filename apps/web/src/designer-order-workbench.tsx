@@ -178,7 +178,7 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
  },[orderId,sourceId,formalOrder,orderReadRetry]);
  const procurementOnly=Boolean(sheet?.preorderPublication&&!sheet.preorderPublication.converted
   &&sheet.status==='draft'&&!sheet.productionOrderId&&!journey?.orderId);
- const orderNumber=sheet?.numberedIdentity?.orderNumber??journey?.identity?.businessNumber??sheet?.designStyleNo;
+ const orderNumber=sheet?.numberedIdentity?.orderNumber??journey?.identity?.businessNumber;
  const styleNumber=journey?.designStyleNo??sheet?.designStyleNo;
  const orderType=sheet?.productionOrderId||journey?.orderId?'正式订单':sheet?.preorderPublication?'预下单':sheet?.status==='published'?'纯开发':sheet?'开发草稿':null;
 
