@@ -19,6 +19,7 @@ import type { Task } from "./types.js";
 import "./shell-navigation.css";
 import { canAccessSupplierMaintenance } from "./supplier-onboarding-model.js";
 import { canAccessSourcing, canAccessSupplierCenter, canAccessProduction, canAccessProductionReporting, canAccessSamples } from "./platform-modules.js";
+import { mobileFrontlineTaskEntries, showMobileReceivingModule } from "./landing-target.js";
 import { installTodoIndicatorRefresh } from "./todo-indicator-refresh.js";
 import { formatTodoBadgeCount } from "./todo-new-indicator.js";
 
@@ -76,8 +77,15 @@ const ROLE_LABELS: Record<string, string> = {
 
 const roleLabel = (role: string): string => ROLE_LABELS[role] ?? role;
 
-function loadShellMe() {
-  return verifySession().then((session) => session === "denied" ? null : session);
+async function loadShellMe() {
+  // My Todos can refresh the session while the Shell is mounting. Follow the
+  // current verification instead of treating a superseded request as a denial.
+  while (true) {
+    const verification = verifySession();
+    const version = sessionCacheVersion();
+    const session = await verification;
+    if (version === sessionCacheVersion()) return session === "denied" ? null : session;
+  }
 }
 
 let employeeAccessPermission: Promise<boolean> | undefined;
@@ -182,7 +190,7 @@ function DesktopNavigation({
   );
 }
 
-const MOBILE_PRIMARY_NAVIGATION_NAMES = ["我的待办", "订单回货", "返工单看板", "外发定价&选厂", "订单开裁", "供应商中心"] as const;
+const MOBILE_PRIMARY_NAVIGATION_NAMES = ["我的待办", "订单回货", "本人返工任务", "本人整查任务", "返工单看板", "外发定价&选厂", "订单开裁", "供应商中心"] as const;
 
 const MOBILE_NAVIGATION_META: Record<string, Readonly<{ label: string; glyph: string }>> = {
   "我的待办": { label: "待办", glyph: "待" },
@@ -284,10 +292,12 @@ export function Shell({
   active,
   children,
   mobileNavigation = "primary",
+  standalone = false,
 }: {
   active: string;
   children: ReactNode;
   mobileNavigation?: "primary" | "transaction";
+  standalone?: boolean;
 }) {
   const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
   const [canManageEmployeeAccess, setCanManageEmployeeAccess] = useState(false);
@@ -537,7 +547,8 @@ export function Shell({
       ]
     : [];
   const navigation: NavigationEntry[] = [
-    ...globalNavigation,
+    ...globalNavigation.filter(entry => entry.name !== "订单回货" || (currentUser && showMobileReceivingModule(currentUser))),
+    ...(currentUser ? mobileFrontlineTaskEntries(currentUser).map(({ label, description, href }) => ({ name: label, description, href: `/${href}` })) : []),
     ...reworkNavigation,
     ...mobileSourcingNavigation,
     ...(cuttingNavigation.length ? [{ name: "订单开裁", description: "裁床实裁登记", href: "/ui/cutting", activeKey: "cutting" }] : []),
@@ -578,6 +589,18 @@ export function Shell({
       ? "供应商中心"
       : activeEntry?.name ?? active;
 
+  const bottomNavigation = mobileNavigation === "primary" ? (
+    <MobilePrimaryNavigation
+      navigation={navigation}
+      financeGroup={financeGroup}
+      active={mobileActive}
+      basePath={basePath}
+      pendingTodoCount={pendingTodoCount}
+    />
+  ) : null;
+
+  if (standalone) return <div className="frontline-navigation-shell ui-polish">{children}{bottomNavigation}</div>;
+
   return (
     <div className="app-shell ui-polish">
       {pullDistance > 0 ? (
@@ -610,15 +633,7 @@ export function Shell({
         </div>
       </aside>
 
-      {mobileNavigation === "primary" ? (
-        <MobilePrimaryNavigation
-          navigation={navigation}
-          financeGroup={financeGroup}
-          active={mobileActive}
-          basePath={basePath}
-          pendingTodoCount={pendingTodoCount}
-        />
-      ) : null}
+      {bottomNavigation}
 
       <main>{children}</main>
     </div>
