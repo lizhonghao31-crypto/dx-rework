@@ -32,7 +32,8 @@
       "dateAndPermission": "复用同一生命周期事务锁，正常出厂及正式基本字段权限不扩大，说明、Root 和历史确认规则均不新增业务状态。",
       "expectation": "两笔合法保存；认可后拒绝旧基础资料请求和 Root 订正，拒绝复版藏改品名，合法的技术草稿可保存且保留最后批准前品牌。旧精确同轮订正、幂等、历史只读回归通过。",
       "checks": [
-        "native-final-info-and-po-date"
+        "native-final-info-and-po-date",
+        "original-entry-pinned"
       ]
     },
     {
@@ -83,6 +84,29 @@
         {
           "format": "vitest-json",
           "sha256": "8292bcb36da1a97df37a7e53b25274c7df52d7ac183ca17ce124159cc45b174b"
+        }
+      ]
+    },
+    {
+      "id": "original-entry-pinned",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 48,
+      "testedHead": "cf78cf9f6235998398d2c8b3ca069ab815dd2f5e",
+      "sourceFingerprint": "9158092a0bcee1f2b9e4b9f2d7272e03b3f6385cd0510eb6e019840b61ac1883",
+      "cwd": "/tmp/dx-final-basics-po-date",
+      "context": "从固定发布基线按实际差异选择的四条原入口。使用真实 Chromium 和两个隔离 PostgreSQL 16.14 测试库，原脚本核两个 schema 均无残留。",
+      "command": "DX_DRAFT_PORT=56755 bash /tmp/dx-final-basics-native/run-v6-pinned.sh v6-pinned-entry --pinned",
+      "startedAt": "2026-12-04T13:53:04Z",
+      "endedAt": "2026-12-04T13:56:14Z",
+      "logSha256": "12a47a6aab0fe8fc91e5969e2e92145edd38283ff772082bafbbdc7a4f4a2735",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "94618c665dd30a100475f987d2a18aef30c46d574dba85b28a11817314affc63"
         }
       ]
     }
