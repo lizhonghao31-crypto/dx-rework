@@ -5,6 +5,7 @@ import {ApplicationError} from '../platform/errors.js';
 import type {TrustedActorContext} from '../tools/repositories.js';
 import {DigitalProductionAccessPolicy,digitalNotFound,isDigitalManagementReader,isDigitalTechnicalManager} from './access-policy.js';
 import {readDevelopmentWorkbenchBasics} from './development-round-repository.js';
+import {isDeepStrictEqual} from 'node:util';
 
 type DB=Pick<PoolClient,'query'>;
 const images=['image/jpeg','image/png','image/webp'];
@@ -12,6 +13,26 @@ export const boardBriefAttachmentEntity='digital_development_board_brief';
 const conflict=(message:string):never=>{throw new ApplicationError('DEVELOPMENT_REVISION_CONFLICT',message,409);};
 const sameTaskKinds=['development_pattern','development_cutting','development_sewing'];
 const labels:Record<string,string>={development_pattern:'复版纸样',development_cutting:'复版裁板',development_sewing:'复版车板'};
+
+/** Carry saved edits across a same-round correction. A field changed in the
+ * formal version wins; independent draft edits stay in the same draft. */
+export function rebaseBoardRevisionDocument(previous:DevelopmentDocument,current:DevelopmentDocument,draft:DevelopmentDocument):DevelopmentDocument{
+ const keep=(prior:unknown,latest:unknown,value:unknown)=>isDeepStrictEqual(prior,latest)?value:latest;
+ const merge=<T extends object>(prior:T,latest:T,value:T):T=>Object.fromEntries(
+  [...new Set([...Object.keys(prior),...Object.keys(latest),...Object.keys(value)])].map(name=>{
+   const key=name as keyof T;
+   return [key,keep(prior[key],latest[key],value[key])];
+  })) as T;
+ const baseline=new Map(previous.materials.map(row=>[row.materialId,row])),official=new Map(current.materials.map(row=>[row.materialId,row]));
+ const materials=draft.materials.flatMap(row=>{
+  const prior=baseline.get(row.materialId),latest=official.get(row.materialId);
+  return prior?(latest?[merge(prior,latest,row)]:[]):[latest??row];
+ });
+ const retained=new Set(materials.map(row=>row.materialId));
+ for(const row of current.materials)if(!retained.has(row.materialId)&&!isDeepStrictEqual(baseline.get(row.materialId),row))materials.push(row);
+ const before=previous.workbenchSheet,latest=current.workbenchSheet,edited=draft.workbenchSheet;
+ return {...merge(previous,current,draft),materials,...(before&&latest&&edited?{workbenchSheet:merge(before,latest,edited)}:{})};
+}
 
 /** Project only fields the same-order board editor is allowed to submit. */
 export async function boardRevisionDocument(db:DB,sourceId:string,round:number,version:number,basis:DevelopmentDocument,incoming:DevelopmentDocument):Promise<DevelopmentDocument>{
@@ -62,9 +83,9 @@ export async function verifyBoardBrief(db:PoolClient,actor:TrustedActorContext,s
  for(const id of [...brief.uploads].sort()){
   const file=(await db.query(`SELECT a.entity_type,a.entity_id,a.uploaded_by,a.status,a.mime_type
    FROM attachments a WHERE a.attachment_id=$1 AND EXISTS(SELECT 1 FROM audit_events e
-    WHERE e.action='development_board_brief_upload' AND e.entity_type='digital_development' AND e.entity_id=$2::text
-     AND e.actor_id=a.uploaded_by AND e.after_state->>'attachmentId'=a.attachment_id::text
-     AND e.after_state->>'basisVersion'=$3::text) FOR UPDATE OF a`,[id,sourceId,brief.basisVersion])).rows[0];
+    WHERE e.entity_type='digital_development' AND e.entity_id=$2::text AND e.after_state->>'basisVersion'=$3::text
+     AND ((e.action='development_board_brief_upload' AND e.actor_id=a.uploaded_by AND e.after_state->>'attachmentId'=a.attachment_id::text)
+      OR (e.action='development_board_brief_rebased' AND (e.after_state->'uploads') ? a.attachment_id::text))) FOR UPDATE OF a`,[id,sourceId,brief.basisVersion])).rows[0];
   if(!file||file.status!=='ready'||!images.includes(file.mime_type)||file.entity_type!==boardBriefAttachmentEntity||file.entity_id!==sourceId||
    (file.uploaded_by!==actor.actorId&&!previous?.uploads.includes(id)))
    conflict('本次上传的复版说明图不属于当前操作，或原件尚不就绪');

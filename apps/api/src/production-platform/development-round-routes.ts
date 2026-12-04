@@ -1,7 +1,7 @@
 import type {FastifyInstance,FastifyRequest} from 'fastify';
 import {z} from 'zod';
 import {CreateUploadIntentSchema} from '@dx-rework/contracts';
-import {SaveDevelopmentRevisionSchema,PublishDevelopmentRevisionSchema} from '@dx-rework/contracts/digital-development-rounds';
+import {SaveDevelopmentRevisionSchema,RebaseDevelopmentBoardRevisionSchema,PublishDevelopmentRevisionSchema} from '@dx-rework/contracts/digital-development-rounds';
 import {businessActor} from '../access/business-authority.js';
 import {ApplicationError} from '../platform/errors.js';
 import type {DigitalIdentityDependencies} from './identity-routes.js';
@@ -14,7 +14,10 @@ export function registerDevelopmentRoundRoutes(app:FastifyInstance,dependencies:
  const key=(request:FastifyRequest)=>typeof request.headers['idempotency-key']==='string'?request.headers['idempotency-key']:'';
  const base='/digital-production/sources/:sourceId/development';
  app.get(`${base}/rounds`,async request=>service.read(await actor(request),id(request)));
- app.put(`${base}/round-draft`,async request=>service.save(await actor(request),id(request),parse(SaveDevelopmentRevisionSchema,request.body),key(request)));
+ app.put(`${base}/round-draft`,async request=>{
+  const input=parse(z.union([SaveDevelopmentRevisionSchema,RebaseDevelopmentBoardRevisionSchema]),request.body),trusted=await actor(request),sourceId=id(request);
+  return 'revision' in input?service.save(trusted,sourceId,input,key(request)):service.rebaseBoardDraft(trusted,sourceId,input,key(request));
+ });
  app.post(`${base}/round-publish`,async request=>service.publish(await actor(request),id(request),parse(PublishDevelopmentRevisionSchema,request.body),key(request)));
  const taskQuery=z.object({taskId:z.string().uuid()}).strict();
  const round=(request:FastifyRequest)=>parse(z.coerce.number().int().positive().max(2147483647),(request.params as {round:string}).round);

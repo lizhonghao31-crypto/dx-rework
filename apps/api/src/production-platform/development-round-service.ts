@@ -37,7 +37,8 @@ import {authorizeDevelopmentReturn,linkedDevelopmentOrder} from './development-n
 import {approvedOrderTimeRevision} from './order-time-admission.js';
 import {automaticOrderTime} from './order-time-automatic.js';
 import {boardRevisionAvailable,BOARD_REVISION_NODES} from './development-board-revision-route.js';
-import {availableBoardCommentImages,boardBriefAttachmentEntity,boardRevisionDocument,taskBoardBrief,verifyBoardBrief,workbenchBoardBriefAvailable} from './development-workbench-board-brief.js';
+import {availableBoardCommentImages,boardBriefAttachmentEntity,boardRevisionDocument,rebaseBoardRevisionDocument,taskBoardBrief,verifyBoardBrief,workbenchBoardBriefAvailable} from './development-workbench-board-brief.js';
+import type {RebaseDevelopmentBoardRevisionSchema} from '@dx-rework/contracts/digital-development-rounds';
 import {patternReworkCutBlocked,PATTERN_REWORK_CUT_BLOCK} from '../pattern-room/order-rework-boundary.js';
 const fail=(message:string):never=>{throw new ApplicationError('DEVELOPMENT_REVISION_CONFLICT',message,409);};
 export class DevelopmentRoundService {
@@ -110,6 +111,36 @@ export class DevelopmentRoundService {
    await this.forms().bindFiles(db,actor,sourceId,revision.document);
    await db.query('INSERT INTO digital_development_round_drafts(source_id,version,based_on_round,payload,updated_by) VALUES($1,1,$2,$3,$4) ON CONFLICT(source_id) DO UPDATE SET version=digital_development_round_drafts.version+1,based_on_round=$2,payload=$3,updated_by=$4,updated_at=CURRENT_TIMESTAMP',[sourceId,input.revision.basedOnRound,JSON.stringify(revision),actor.actorId]);
    return {draftVersion:input.expectedDraftVersion+1};
+  });
+ }
+ async rebaseBoardDraft(actor:TrustedActorContext,sourceId:string,input:z.infer<typeof RebaseDevelopmentBoardRevisionSchema>,key:string){
+  return this.command(actor,sourceId,'rebase-board-draft',key,input,async db=>{
+   if(!isRootActor(actor)&&!await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,'sample_designer'))digitalForbidden();
+   const sheet=await this.forms().read(actor,sourceId,db);
+   const row=(await db.query('SELECT version,payload,based_on_round FROM digital_development_round_drafts WHERE source_id=$1 FOR UPDATE',[sourceId])).rows[0];
+   if(row?.version!==input.expectedDraftVersion||row.based_on_round!==input.basedOnRound||
+     sheet.roundNumber!==input.basedOnRound||sheet.version!==input.expectedBasisVersion||!sheet.document)
+    return fail('原草稿或正式资料已更新，请重新打开复版核对');
+   const saved=DevelopmentRevisionSchema.parse(row.payload),brief=saved.boardBrief;
+   if(!brief||brief.basisVersion!==input.expectedPreviousBasisVersion||brief.basisVersion>=sheet.version)
+    return fail('本次只续办同轮正式资料已更新的复版草稿');
+   const previous=await developmentDocumentSnapshot(db,sourceId,input.basedOnRound,brief.basisVersion,true);
+   if(!previous)return fail('无法核对草稿使用的原正式资料，原草稿未改动');
+   await verifyBoardBrief(db,actor,sourceId,brief,brief);
+   const rebased=rebaseBoardRevisionDocument(previous.document,sheet.document,saved.document);
+   const projected=await boardRevisionDocument(db,sourceId,input.basedOnRound,sheet.version,sheet.document,rebased);
+   const document=developmentRevisionForSave(projected,sheet.document);
+   if(sheet.materialForecastOnly||!isRootActor(actor)&&(usesDevelopmentMaterialPlanning(document)||usesDevelopmentMaterialPlanning(sheet.document)))
+    validateDevelopmentMaterialPlan(document,sheet.document);
+   await validateAuxiliaryReferences(db,document,saved.document);
+   await validateDevelopmentMaterialSuppliers(db,document,saved.document,{catalog:Boolean(sheet.document.materialSupplierCatalog)});
+   await this.forms().bindFiles(db,actor,sourceId,document);
+   const revision=DevelopmentRevisionSchema.parse({...saved,document,boardBrief:{...brief,basisVersion:sheet.version}});
+   await db.query('UPDATE digital_development_round_drafts SET version=version+1,payload=$2,updated_by=$3,updated_at=CURRENT_TIMESTAMP WHERE source_id=$1',[sourceId,JSON.stringify(revision),actor.actorId]);
+   await db.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state)
+    VALUES($1,$2,$3,'development_board_brief_rebased','digital_development',$4,$5)`,
+   [randomUUID(),actor.requestId,actor.actorId,sourceId,JSON.stringify({roundNumber:input.basedOnRound,previousBasisVersion:brief.basisVersion,basisVersion:sheet.version,uploads:brief.uploads})]);
+   return {version:input.expectedDraftVersion+1,payload:revision};
   });
  }
  async publish(actor:TrustedActorContext,sourceId:string,raw:z.input<typeof PublishDevelopmentRevisionSchema>,key:string){

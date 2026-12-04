@@ -1555,7 +1555,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const style='TEST-BOARD-REF-'+randomUUID(),{sourceId}=await identity.createSource(designer,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
    const doc=initialDevelopmentDocument(),materialId=doc.materials[0]!.materialId;
    Object.assign(doc,{quantity:1,sampleSize:'M',sizes:['M'],sizeQuantities:[1],measurements:[{name:'袖长',values:['60']}],
-    materials:[{...doc.materials[0]!,name:'TEST 原主料',supplier:'TEST 原布行',quantity:'5',quantityUnit:'米',color:'黑',specification:'原样 40支',requiredThisRound:true}],
+    workbenchSheet:{version:1,styleName:'TEST 原款名',gender:'男装',boardType:'头版',brand:'TEST 原品牌',processingSelected:true,referenceNote:'',sewingRows:[{rowId:randomUUID(),color:'黑',size:'M',quantity:1}]},
+    materials:[{...doc.materials[0]!,name:'TEST 原主料',supplier:'TEST 原布行',quantity:'5',quantityUnit:'米',color:'黑',composition:'棉',specification:'原样 40支',requiredThisRound:true}],
     files:[{attachmentId:await h.f.image(designer),kind:'款图'}]});
    const saved=await forms.save(designer,sourceId,{expectedVersion:0,document:doc},randomUUID());
    const published=await forms.publish(designer,sourceId,saved.version,randomUUID());
@@ -1629,7 +1630,25 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await modal.getByText('本轮复版草稿已保存',{exact:true}).waitFor();
     expect((await client.get(directory+`/attachments/${b}`,{maxRedirects:0})).status()).toBe(403);
     await modal.getByRole('button',{name:'返回本单资料',exact:true}).click();
+    const savedDraft=await draft.json();
+    const correction=await client.put(directory+'/designer-correction',{headers:key(),data:{roundNumber:1,expectedDocumentVersion:published.version,brand:'TEST 后到的正式品牌',referenceNote:'TEST 已落账的原资料订正',reason:'TEST 草稿关闭后订正原正式资料'}});
+    expect(correction.status(),await correction.text()).toBe(200);
+    const amended=await correction.json();
+    const stalePublication=await client.post(directory+'/round-publish',{headers:key(),data:{basedOnRound:1,expectedDraftVersion:savedDraft.draftVersion}});
+    expect(stalePublication.status(),await stalePublication.text()).toBe(409);
+    const rebaseBody={expectedDraftVersion:savedDraft.draftVersion,basedOnRound:1,expectedPreviousBasisVersion:published.version,expectedBasisVersion:amended.version};
+    const wrong=await client.put(directory+'/round-draft',{headers:key(),data:{...rebaseBody,expectedBasisVersion:published.version}});
+    expect(wrong.status(),await wrong.text()).toBe(409);
     await page.getByRole('button',{name:'继续复版',exact:true}).click();
+    await modal.getByText(/同轮正式资料已更新至/).waitFor();
+    const rebase=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith('/round-draft'));
+    await modal.getByRole('button',{name:'按最新正式资料续办',exact:true}).click();
+    const rebased=await rebase;expect(rebased.status(),await rebased.text()).toBe(200);
+    expect(await rebased.json()).toMatchObject({version:savedDraft.draftVersion+1,payload:{boardBrief:{basisVersion:amended.version,note:'TEST 仅板房修改依据',uploads:[b]},document:{files:doc.files,workbenchSheet:{brand:'TEST 后到的正式品牌'}}}});
+    const retried=await client.put(directory+'/round-draft',{headers:{'idempotency-key':rebased.request().headers()['idempotency-key']!},data:rebaseBody});
+    expect(await retried.json()).toEqual(await rebased.json());
+    expect((await h.db.query('SELECT 1 FROM digital_development_rounds WHERE source_id=$1',[sourceId])).rowCount).toBe(0);
+    expect((await forms.read(designer,sourceId)).version).toBe(amended.version);
     await modal.getByText('评语引用 · REFERENCE-A.png',{exact:true}).waitFor();
     expect(await modal.getByText(/UNSELECTED-C/).count()).toBe(0);
     await page.screenshot({path:join(evidence,'board-reference-selected-A-B.png')});
@@ -1637,9 +1656,9 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await modal.getByRole('button',{name:'发布复版',exact:true}).click();
     const committed=await publishing;expect(committed.status(),await committed.text()).toBe(200);
     const next=await forms.read(designer,sourceId);
-    expect(next).toMatchObject({roundNumber:2,version:published.version+1,document:{files:doc.files}});
+    expect(next).toMatchObject({roundNumber:2,version:amended.version+1,document:{files:doc.files,workbenchSheet:{brand:'TEST 后到的正式品牌'}}});
     expect((await h.db.query('SELECT board_brief FROM digital_development_rounds WHERE source_id=$1 AND round_number=2',[sourceId])).rows[0]?.board_brief)
-     .toMatchObject({references:[{attachmentIds:[a]}],uploads:[b]});
+     .toMatchObject({basisVersion:amended.version,references:[{attachmentIds:[a]}],uploads:[b]});
     const active=await h.db.query(`SELECT t.task_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id)
      WHERE a.source_id=$1 AND t.route_version=2 AND a.task_kind='development_pattern'`,[sourceId]);
     expect(active.rows).toHaveLength(1);const taskId=active.rows[0]!.task_id;

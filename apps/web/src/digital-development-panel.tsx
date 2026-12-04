@@ -123,7 +123,9 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
     if(!sheet?.document||writing.current||boardDraft)return;
     writing.current=true;setBusy(true);setError('');
     try{
-      const fresh=await digitalRequest<Rounds>(base+'/rounds');
+      const [fresh,current]=await Promise.all([digitalRequest<Rounds>(base+'/rounds'),digitalRequest<DevelopmentSheet>(base)]);
+      if(current.status!=='published'||!current.document||current.roundNumber!==sheet.roundNumber)throw Error('原单正式轮次已变化，请重新读取后发起复版');
+      applySheet(current);
       setRounds(fresh);
       if(fresh.draft){
         if(fresh.draft.payload.boardBrief)setBoardDraft(fresh.draft);
@@ -133,9 +135,9 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
         }
         boardStart.current=null;return;
       }
-      const revision=initialBoardRevision(sheet);
+      const revision=initialBoardRevision(current);
       const prior=boardStart.current;
-      const pending=prior?.revision.boardBrief?.basisVersion===sheet.version?prior:{revision,key:createClientRequestId()};
+      const pending=prior?.revision.boardBrief?.basisVersion===current.version?prior:{revision,key:createClientRequestId()};
       boardStart.current=pending;
       const response=await digitalRequest<{draftVersion:number}>(base+'/round-draft','PUT',{expectedDraftVersion:0,revision:pending.revision},pending.key);
       if(response.draftVersion!==1)throw Error('发起复版的原草稿回执未核对');

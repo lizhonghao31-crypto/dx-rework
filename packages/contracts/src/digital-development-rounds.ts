@@ -33,6 +33,9 @@ export const DevelopmentRevisionSchema=z.object({
  if(value.outputKind==='工艺布片'&&(value.document.craft==='无'||value.affectedNodes.some(node=>['车板','洗水'].includes(node))))ctx.addIssue({code:'custom',message:'工艺布片须有印绣花，且不包含整件车板或洗水'});
 });
 export const SaveDevelopmentRevisionSchema=z.object({expectedDraftVersion:z.number().int().nonnegative(),revision:DevelopmentRevisionSchema}).strict();
+export const RebaseDevelopmentBoardRevisionSchema=z.object({expectedDraftVersion:z.number().int().positive(),
+ basedOnRound:z.number().int().positive(),expectedPreviousBasisVersion:z.number().int().positive(),expectedBasisVersion:z.number().int().positive(),
+}).strict();
 export const PublishDevelopmentRevisionSchema=z.object({expectedDraftVersion:z.number().int().nonnegative(),basedOnRound:z.number().int().positive(),
  revision:DevelopmentRevisionSchema.optional(),publishCurrent:z.literal(true).optional(),expectedBasisVersion:z.number().int().positive().optional(),patternOrder:PublishDevelopmentSchema.shape.patternOrder,
 }).strict().superRefine((value,ctx)=>{

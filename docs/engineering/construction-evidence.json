@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "fbb46d9639d87e86ddb1d202db4f9c6df34e7a7e",
-  "sourceFingerprint": "80aebe2de983478b5cce292156efdb9bd5ddfc23111fa9305aa96ea5071ae135",
+  "sourceFingerprint": "43b0462e1928d54142301aa95f3f9acf1d85046adc2528e8da0a3e260ab6a642",
   "risk": "full",
   "rules": [
     {
@@ -14,8 +14,10 @@
         "apps/api/src/production-platform/development-round-service.ts#async save(",
         "apps/api/src/production-platform/development-round-service.ts#async publish(",
         "apps/api/src/production-platform/development-round-service.ts#publishWithClient",
+        "apps/api/src/production-platform/development-round-service.ts#rebaseBoardDraft",
         "apps/api/src/production-platform/development-round-routes.ts#board-basis",
         "apps/api/src/production-platform/development-workbench-board-brief.ts#verifyBoardBrief",
+        "docs/engineering/acceptance-time-sites-20261027.json",
         "apps/api/src/production-platform/development-service.ts#canDownload",
         "apps/web/src/development-board-revision-dialog.tsx",
         "apps/web/src/development-board-revision-dialog.css",
@@ -44,10 +46,11 @@
       ],
       "initialization": "现有轮表旧 check 强制模拟客户评语，已在实际 PostgreSQL 重现；0330 加一个只读历史的可空结构列，保留历史约束分支、原不可变触发器，无回填和新增表。真实浏览器发布前后分别核同一个档案、轮次和冻结原图。",
       "dateAndPermission": "设计师保留原归属和活跃岗位，原技术/材料/操作标识不扩，说明图原件带独立用途，与正式款图和客户评语原资料分离。",
-      "expectation": "只写本次说明也可发布。浏览器同窗选择 A、保留 C 未选，上传 B，草稿重开后回读；本人工作台及 PDF 取原版资料，未选图片和异单拒绝，不在开发正式 PDF 输出。无现场变更、未做历史补打专项。",
+      "expectation": "只写本次说明也可发布。浏览器同窗选择 A、保留 C 未选，上传 B。原正式资料订正后，旧草稿发布拒绝；通过原弹窗按同轮新依据续办，说明和选图保留；本人工作台及 PDF 取原版资料，未选图片和异单拒绝，不在开发正式 PDF 输出。无现场变更、未做历史补打专项。",
       "checks": [
         "board-browser-delivery",
-        "board-types-and-migrations"
+        "board-types-and-migrations",
+        "board-ci-protocol-index"
       ]
     },
     {
@@ -138,16 +141,16 @@
       "failed": 0,
       "skipped": 43,
       "testedHead": "fbb46d9639d87e86ddb1d202db4f9c6df34e7a7e",
-      "sourceFingerprint": "80aebe2de983478b5cce292156efdb9bd5ddfc23111fa9305aa96ea5071ae135",
+      "sourceFingerprint": "43b0462e1928d54142301aa95f3f9acf1d85046adc2528e8da0a3e260ab6a642",
       "context": "隔离本地 PostgreSQL 16.14、原 Fastify 及已签名用户，浏览器项为真实 Chromium。既有测试场景和明确的物理前置夹具，不涉及 Acceptance。两个库均校验空的 schema 清理。",
       "command": "DX_DRAFT_PORT=56751 bash /tmp/dx-board-revision-native/run-native.sh board-browser-delivery \"publishes a board revision on the original source|keeps selected board reference originals on the exact task|uses the signed original development routes for precise same-round correction\"",
-      "startedAt": "2026-12-04T13:46:46Z",
-      "endedAt": "2026-12-04T13:48:36Z",
-      "logSha256": "df50f3b518b9a55ca4a426e235c6ca0a2f0d641065e3cf949ffcfe2770598143",
+      "startedAt": "2026-12-04T14:06:50Z",
+      "endedAt": "2026-12-04T14:09:03Z",
+      "logSha256": "65c31be84e3ed3ef97b340f3b33ca77c7e9a75e8a3c45ee7008b3ef4d940c8fa",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "db0ee05e058ceff81847c6269137a55d1182923cad36555c0f031b079fe0f3c0"
+          "sha256": "89c56ab0500c42a74099d9368fb0281563fb21ca963aa144adf70d8dbabc25d1"
         }
       ]
     },
@@ -160,16 +163,16 @@
       "failed": 0,
       "skipped": 47,
       "testedHead": "fbb46d9639d87e86ddb1d202db4f9c6df34e7a7e",
-      "sourceFingerprint": "80aebe2de983478b5cce292156efdb9bd5ddfc23111fa9305aa96ea5071ae135",
+      "sourceFingerprint": "43b0462e1928d54142301aa95f3f9acf1d85046adc2528e8da0a3e260ab6a642",
       "context": "隔离本地 PostgreSQL 16.14、原 Fastify 及已签名用户，浏览器项为真实 Chromium。既有测试场景和明确的物理前置夹具，不涉及 Acceptance。两个库均校验空的 schema 清理。",
       "command": "DX_DRAFT_PORT=56752 bash /tmp/dx-board-revision-native/run-native.sh old-board-delivery \"finishes a still-current original paper|R5 creates a separate native whole remake\" tests/integration/development-technical-postgres.test.ts",
-      "startedAt": "2026-12-04T13:46:46Z",
-      "endedAt": "2026-12-04T13:47:47Z",
-      "logSha256": "554dc01a0ebc7a5ed9a7bab706be54c59e305957cea3a373e66509815fa84354",
+      "startedAt": "2026-12-04T14:02:22Z",
+      "endedAt": "2026-12-04T14:02:57Z",
+      "logSha256": "b7bc05dbf24e597e6eae5dc285ef5ca07acbb184ef909f2c2d7c62af3830a14a",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "66a0b9c9655fe17267aa0c6ef8181c8a070bfac8260a35a22697d8b30a4f049b"
+          "sha256": "c495edae285e5eee6a0a2dee0521c6793171b48902342b5388ca8f3f4468db34"
         }
       ]
     },
@@ -179,12 +182,25 @@
       "status": "passed",
       "exitCode": 0,
       "testedHead": "fbb46d9639d87e86ddb1d202db4f9c6df34e7a7e",
-      "sourceFingerprint": "80aebe2de983478b5cce292156efdb9bd5ddfc23111fa9305aa96ea5071ae135",
+      "sourceFingerprint": "43b0462e1928d54142301aa95f3f9acf1d85046adc2528e8da0a3e260ab6a642",
       "context": "发布候选工作树中已构建 contracts，分别运行 API/Web TypeScript 及原迁移清单校验。",
       "command": "tsc -p apps/api/tsconfig.json --noEmit && tsc -p apps/web/tsconfig.json --noEmit && node scripts/check-migrations.mjs",
-      "startedAt": "2026-12-04T13:46:46Z",
-      "endedAt": "2026-12-04T13:48:39Z",
+      "startedAt": "2026-12-04T14:06:50Z",
+      "endedAt": "2026-12-04T14:09:08Z",
       "logSha256": "8ef687d0c793dfb127b540bd18d0a8db75ffa3e4df6c135569f447e901d4f5ec"
+    },
+    {
+      "id": "board-ci-protocol-index",
+      "kind": "command",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "fbb46d9639d87e86ddb1d202db4f9c6df34e7a7e",
+      "sourceFingerprint": "43b0462e1928d54142301aa95f3f9acf1d85046adc2528e8da0a3e260ab6a642",
+      "context": "修复首轮 Light 的时钟源索引报告。不改匹配代码、工作流、断言或调用时钟，只有复版接口和现有业务时钟语句索引更新。",
+      "command": "node --test scripts/ci/*.test.mjs",
+      "startedAt": "2026-12-04T13:58:50Z",
+      "endedAt": "2026-12-04T13:59:01Z",
+      "logSha256": "7e6e9df8ebbebb0ea9d2c31be86fb34187698ced211779bbea48e4102907a19c"
     }
   ],
   "authorizationScope": [
@@ -209,9 +225,10 @@
       "symbols": [
         "async save(",
         "async publish(",
-        "publishWithClient"
+        "publishWithClient",
+        "rebaseBoardDraft"
       ],
-      "behavior": "原设计权限与事务上创建、发布同单板房复版，不建新档案、业务订单或单号。"
+      "behavior": "原设计权限与事务上创建、同轮订正后续办、发布同单板房复版，不建新档案、业务订单或单号。"
     },
     {
       "path": "apps/api/src/production-platform/development-round-routes.ts",

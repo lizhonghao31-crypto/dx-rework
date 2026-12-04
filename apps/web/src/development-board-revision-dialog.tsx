@@ -39,10 +39,12 @@ export function DevelopmentBoardRevisionDialog({sheet,draft,choices,onClose,onPu
  const [quantity,setQuantity]=useState(document.quantity==null?'':String(document.quantity));
  const [sizeQuantities,setSizeQuantities]=useState(developmentSizeQuantityInputs(document));
  const [fileNames,setFileNames]=useState<Record<string,string>>({});
+ const staleBasis=brief.basisVersion!==sheet.version;
  const [fullscreen,setFullscreen]=useState(()=>window.matchMedia('(max-width: 720px)').matches);
  const previewUrls=useRef(new Map<string,string>()),successfulUploads=useRef(new Map<string,string>());
  const measurements=useRef<string[]>([]),writing=useRef(false);
  const attempt=useRef<{stage:'save'|'publish';body:unknown;key:string}|null>(null);
+ const rebaseRequest=useRef<{body:{expectedDraftVersion:number;basedOnRound:number;expectedPreviousBasisVersion:number;expectedBasisVersion:number};key:string}|null>(null);
  if(measurements.current.length!==document.measurements.length)
   measurements.current=document.measurements.map((_,i)=>measurements.current[i]??createClientRequestId());
  useDigitalDetailNavigationGuard(dirty||unknown,busy,writing,'有未保存或待确认的复版资料。');
@@ -91,7 +93,7 @@ export function DevelopmentBoardRevisionDialog({sheet,draft,choices,onClose,onPu
   return digitalRequest<{draftVersion:number;sourceId:string;roundNumber:number}>(base+(stage==='save'?'/round-draft':'/round-publish'),stage==='save'?'PUT':'POST',body,key);
  };
  const act=async(publish:boolean)=>{
-  if(writing.current)return;
+  if(writing.current||staleBasis)return;
   if(publish&&!unknown&&!brief.note.trim()&&!selected.length){setError('请填写本次修改要求，或引用／上传能说明要求的图片');return;}
   if(publish&&!unknown){
    const issues=developmentIssues(working.document,hasSewingRows?String(working.document.quantity??''):quantity,measurements.current,true,working,
@@ -118,13 +120,34 @@ export function DevelopmentBoardRevisionDialog({sheet,draft,choices,onClose,onPu
   }catch(reason){setUnknown(reason instanceof DigitalRequestError?reason.resultUnknown:true);setError(reason instanceof Error?reason.message:'复版操作尚未确认');}
   finally{writing.current=false;setBusy(false);}
  };
+ const rebase=async()=>{
+  if(!staleBasis||writing.current||dirty)return;
+  const request=rebaseRequest.current??{body:{expectedDraftVersion:version,basedOnRound:working.basedOnRound,
+    expectedPreviousBasisVersion:brief.basisVersion,expectedBasisVersion:sheet.version},key:createClientRequestId()};
+  rebaseRequest.current=request;writing.current=true;setBusy(true);setError('');
+  try{
+   const updated=await digitalRequest<BoardRevisionDraft>(base+'/round-draft','PUT',request.body,request.key);
+   if(updated.version!==version+1||updated.payload.basedOnRound!==working.basedOnRound||updated.payload.boardBrief?.basisVersion!==sheet.version)
+    throw Error('续办回执仍未确认，请重试核对');
+   setDocument(updated.payload.document);setBrief(updated.payload.boardBrief);setVersion(updated.version);
+   setQuantity(updated.payload.document.quantity==null?'':String(updated.payload.document.quantity));
+   setSizeQuantities(developmentSizeQuantityInputs(updated.payload.document));
+   onSaved(updated);setReceipt('已按最新正式资料续办，请核对本轮修改后再发布');setUnknown(false);rebaseRequest.current=null;
+  }catch(reason){
+   const uncertain=!(reason instanceof DigitalRequestError)||reason.resultUnknown;
+   setUnknown(uncertain);if(!uncertain)rebaseRequest.current=null;
+   setError(reason instanceof Error?reason.message:'续办尚未确认');
+  }finally{writing.current=false;setBusy(false);}
+ };
  return <Dialog isOpen purpose="form" variant={fullscreen?'fullscreen':'standard'} padding={0} aria-label="复版编辑" width="min(1100px, calc(100vw - 64px))" maxHeight="min(750px, calc(100dvh - 64px))" className="dx-designer-astryx development-board-dialog" onOpenChange={open=>{if(!open)close();}}>
   <div className="development-board-dialog-shell">
    <header><DialogHeader title={screen==='images'?'引用评语图片':'复版编辑'} onOpenChange={open=>{if(!open)close();}}/>
     <p>{sheet.document?.workbenchSheet?.styleName||sheet.designStyleNo} · {sheet.numberedIdentity?.orderNumber||sheet.designStyleNo} · 第 {working.basedOnRound+1} 轮草稿</p>
    </header>
    <div className="development-board-dialog-body">
-    {confirmClose?<section aria-label="关闭前确认"><p>本次修改还没保存。关闭并丢弃未保存内容吗？</p><Button onClick={()=>setConfirmClose(false)}>继续编辑</Button><Button onClick={onClose}>放弃未保存修改</Button></section>:
+    {staleBasis?<section aria-label="核对最新正式资料"><p>本轮草稿依据 v{brief.basisVersion}，同轮正式资料已更新至 v{sheet.version}。</p>
+     <p>续办会保留已保存的本轮修改说明、图片和未冲突的编辑。同一字段已有正式订正时以新正式值为准。续办不发布、不派工。</p></section>:
+     confirmClose?<section aria-label="关闭前确认"><p>本次修改还没保存。关闭并丢弃未保存内容吗？</p><Button onClick={()=>setConfirmClose(false)}>继续编辑</Button><Button onClick={onClose}>放弃未保存修改</Button></section>:
      zoom?<section aria-label="说明图原件"><Button onClick={()=>setZoom(null)}>返回{screen==='images'?'选择图片':'复版编辑'}</Button><img className="development-board-zoom" src={zoom.src} alt={zoom.name}/><p>{zoom.name}</p></section>:
      screen==='images'?<section aria-label="本单已保存的评语图片">
       {!choices.length&&<p>本单还没有已保存的评语图，可以返回上传新说明图。</p>}
@@ -153,7 +176,8 @@ export function DevelopmentBoardRevisionDialog({sheet,draft,choices,onClose,onPu
       upload={async()=>{}} fileKind={fileKind} setFileKind={setFileKind} issue={()=>undefined}/></DocumentChapterScope></>}
     {error&&<p role="alert">{error}</p>}{receipt&&<p role="status">{receipt}</p>}
    </div>
-   {!confirmClose&&!zoom&&<footer>{screen==='images'?<><Button onClick={()=>setScreen('edit')}>返回复版编辑</Button><span>已选 {selection.length} 张</span><Button variant="primary" onClick={applySelection}>引用所选图片</Button></>:
+   {!confirmClose&&!zoom&&<footer>{staleBasis?<><Button disabled={busy||unknown} onClick={close}>返回本单资料</Button><Button disabled={busy} variant="primary" onClick={()=>void rebase()}>{unknown?'核对原续办回执':'按最新正式资料续办'}</Button></>:
+    screen==='images'?<><Button onClick={()=>setScreen('edit')}>返回复版编辑</Button><span>已选 {selection.length} 张</span><Button variant="primary" onClick={applySelection}>引用所选图片</Button></>:
     <><Button disabled={busy||unknown} onClick={close}>返回本单资料</Button>{unknown?<Button disabled={busy} onClick={()=>void act(attempt.current?.stage==='publish')}>核对原复版提交</Button>:
      <><Button disabled={busy} onClick={()=>void act(false)}>保存草稿</Button><Button variant="primary" disabled={busy} onClick={()=>void act(true)}>发布复版</Button></>}</>}</footer>}
   </div>
