@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "85b8841cb771d03180d000c2543005087582ff52",
-  "sourceFingerprint": "c7c861c9c37d48b145c57be2714b718a20c217e4d53693407d4b3038f479c8fa",
+  "sourceFingerprint": "269e8e1760302fb9098fb9676c6b5673ff3977d6cfa82b9da2807d9f919ca61e",
   "risk": "full",
   "authorizationScope": [
     {
@@ -114,6 +114,7 @@
         "packages/contracts/src/digital-development.ts",
         "scripts/deploy/acceptance-migration-requirements.json",
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/digital-journey-postgres.test.ts",
         "tests/integration/order-time-requests-browser-postgres.test.ts",
         "tests/integration/workspace-page-native-browser-postgres.test.ts"
       ],
@@ -129,13 +130,10 @@
       ],
       "initialization": "通过隔离库原发布入口准备纯开发事实和原任务，浏览器从开发工作区、原跟单和仓库原入口读写；无需手改已发布资料。0329 演进既有函数，无新表或历史回填。",
       "dateAndPermission": "来源锁、原审核、同原单版本、活跃账号和实际跟单不变。保留技术发布、原始任务及原计时。正式时点随原确认；不改主分支、Acceptance 或生产。",
-      "expectation": "退出不写、删除无关面料后正确转预下单、重放后仍同一单。96 米由原跟单保存，转正式后本单配码与交期、制单和仓库读回，不复活原配布，原技术发布快照不改。审查 4797050347 的空单位反例在原受审代码实际返回 409，修后使用同一用例保留原单位空值及物料 ID，正确投料。时钟索引只同步两个受影响原文件。Full 47296001291 的旧单款号缺失修复为显示原款号且无号不造号；已存草稿不再显示建单类型按钮，旧回执用例更新该项断言，继续检查同键重试、单次提交和审计。四条原失败分支按原入口复验。",
+      "expectation": "退出不写、删除无关面料后正确转预下单、重放后仍同一单。96 米由原跟单保存，转正式后本单配码与交期、制单和仓库读回，不复活原配布，原技术发布快照不改。审查 4797050347 的空单位反例在原受审代码实际返回 409，修后使用同一用例保留原单位空值及物料 ID，正确投料。时钟索引只同步两个受影响原文件。Full 47296001291 的旧单款号缺失修复为显示原款号且无号不造号；已存草稿不再显示建单类型按钮，旧回执用例更新该项断言，继续检查同键重试、单次提交和审计。四条原失败分支已在托管 Full 47300869552 通过；该运行的 PG-3 185 条实际全过，但两个旧用例用随机 UUID 生成标题，无法匹配冻结记录。只换测试名称生成所用参数顺序，保留角色、随机 ID、权限和全部断言。真实 Journey 38 条回执通过原核验；四片两次收集目录一致，除这两个标题外与失败运行冻结目录相同。",
       "checks": [
         "original-order-conversion",
-        "hosted-original-entry-selection",
-        "failed-pg1-workbench",
-        "failed-pg2-receipt",
-        "failed-pg3-workspace"
+        "stable-pg-receipt"
       ]
     }
   ],
@@ -145,118 +143,46 @@
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 3,
-      "failed": 0,
-      "skipped": 41,
-      "testedHead": "fcb2518f4c2caafc5fa7a6b6341c991dfdad0bb5",
-      "sourceFingerprint": "c7c861c9c37d48b145c57be2714b718a20c217e4d53693407d4b3038f479c8fa",
-      "cwd": "/tmp/dx-order-conversion.wKiHb0tP/repo",
-      "command": "bash ../run-native.sh roundtrip-followup 'resumes an unnumbered draft|fills missing procurement quantity|keeps the same pure development source'",
-      "context": "CI 锁定版本 Chromium、真实隔离 PostgreSQL 16.14 与 Node 22。直接建预下单、纯开发直接转正式、同一张单删除与取消、旧面料空单位编辑数量、转换后的原跟单、正式确认、原制单及仓库。",
-      "startedAt": "2026-12-04T08:40:14.564Z",
-      "endedAt": "2026-12-04T08:42:19.253Z",
-      "log": "/tmp/dx-order-conversion.wKiHb0tP/roundtrip-followup.json",
-      "logSha256": "6e0d6ce3a8d6999ada9b25c0ef8a08af2aea17cd6f1033aebc24b3cf02264942",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "6e0d6ce3a8d6999ada9b25c0ef8a08af2aea17cd6f1033aebc24b3cf02264942"
-        }
-      ]
-    },
-    {
-      "id": "hosted-original-entry-selection",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 4,
-      "failed": 0,
-      "skipped": 47,
-      "testedHead": "fcb2518f4c2caafc5fa7a6b6341c991dfdad0bb5",
-      "sourceFingerprint": "c7c861c9c37d48b145c57be2714b718a20c217e4d53693407d4b3038f479c8fa",
-      "cwd": "/tmp/dx-order-conversion.wKiHb0tP/repo",
-      "command": "bash ../run-native.sh hosted-entry-followup --pinned",
-      "context": "基于真实发布基线的 CI 选例规则。本地在相同 Chromium 和隔离 PostgreSQL 验了编号预下单、原跟单待办、旧预下单续办转正式和原工艺草稿入口。不是实际 GitHub Full。",
-      "startedAt": "2026-12-04T08:40:14.106Z",
-      "endedAt": "2026-12-04T08:42:47.593Z",
-      "log": "/tmp/dx-order-conversion.wKiHb0tP/hosted-entry-followup.json",
-      "logSha256": "8e166bf3dcdad8336b21d79a727e4249abecb41f1d2bfe5de3689b2e75dd7570",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "8e166bf3dcdad8336b21d79a727e4249abecb41f1d2bfe5de3689b2e75dd7570"
-        }
-      ]
-    },
-    {
-      "id": "failed-pg1-workbench",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 1,
+      "passed": 5,
       "failed": 0,
       "skipped": 46,
-      "testedHead": "fcb2518f4c2caafc5fa7a6b6341c991dfdad0bb5",
-      "sourceFingerprint": "c7c861c9c37d48b145c57be2714b718a20c217e4d53693407d4b3038f479c8fa",
+      "testedHead": "81d6c90fa5962d8eebf01a53fdf7605ffcad24c3",
+      "sourceFingerprint": "269e8e1760302fb9098fb9676c6b5673ff3977d6cfa82b9da2807d9f919ca61e",
       "cwd": "/tmp/dx-order-conversion.wKiHb0tP/repo",
-      "command": "bash ../run-native.sh failed-pg1-workbench 'opens the seven approved workbench regions and returns' tests/integration/development-execution-read-native-browser-postgres.test.ts",
-      "context": "真实 Chromium 151、隔离 PostgreSQL 16.14 与 Node 22。复验 Full 47296001291 PG-1 的原待办到本单七区以及原单返回，保留原款号断言。",
-      "startedAt": "2026-12-04T08:39:26.791Z",
-      "endedAt": "2026-12-04T08:40:13.397Z",
-      "log": "/tmp/dx-order-conversion.wKiHb0tP/failed-pg1-workbench.json",
-      "logSha256": "d5b8b2998710667df2bd86fa1c92edb91850b2f776e70b178e561e2decb2d3b6",
+      "command": "bash ../run-receipt-native.sh pg-receipt-hosted --combined",
+      "context": "锁定 Chromium、真实隔离 PostgreSQL 16.14、Node 22。按原托管筛法验证原工艺草稿、编号预下单、原跟单投料、转正式，以及首轮审查的旧面料空单位同单转换。非 GitHub Full。",
+      "startedAt": "2026-12-04T09:18:48.486Z",
+      "endedAt": "2026-12-04T09:22:13.228Z",
+      "log": "/tmp/dx-order-conversion.wKiHb0tP/pg-receipt-hosted.json",
+      "logSha256": "e2040a4cdd08a830fade6067121863251df28d5e7d33631ae6769e164f075e70",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "d5b8b2998710667df2bd86fa1c92edb91850b2f776e70b178e561e2decb2d3b6"
+          "sha256": "e2040a4cdd08a830fade6067121863251df28d5e7d33631ae6769e164f075e70"
         }
       ]
     },
     {
-      "id": "failed-pg2-receipt",
+      "id": "stable-pg-receipt",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 2,
+      "passed": 38,
       "failed": 0,
-      "skipped": 15,
-      "testedHead": "fcb2518f4c2caafc5fa7a6b6341c991dfdad0bb5",
-      "sourceFingerprint": "c7c861c9c37d48b145c57be2714b718a20c217e4d53693407d4b3038f479c8fa",
+      "skipped": 0,
+      "testedHead": "81d6c90fa5962d8eebf01a53fdf7605ffcad24c3",
+      "sourceFingerprint": "269e8e1760302fb9098fb9676c6b5673ff3977d6cfa82b9da2807d9f919ca61e",
       "cwd": "/tmp/dx-order-conversion.wKiHb0tP/repo",
-      "command": "bash ../run-native.sh failed-pg2-receipt 'recovers original development publication after an unknown response' tests/integration/order-time-requests-browser-postgres.test.ts",
-      "context": "真实 Chromium 151、隔离 PostgreSQL 16.14 与 Node 22。复验 Full 47296001291 PG-2 在已提交和未提交两种未知回执下均无改类型入口，原命令、回执、幂等键和单次写入断言仍通过。",
-      "startedAt": "2026-12-04T08:39:26.769Z",
-      "endedAt": "2026-12-04T08:40:11.251Z",
-      "log": "/tmp/dx-order-conversion.wKiHb0tP/failed-pg2-receipt.json",
-      "logSha256": "f7bcc3dde9e509e26e9ddad64972ae752c20319eb2724289308577215faf875a",
+      "command": "bash ../run-pg-receipt.sh pg-receipt-journey && node ../verify-pg-1179-receipt-dryrun.mjs",
+      "context": "原 vitest.config.ts、真实 PostgreSQL 16.14、完整 Journey 38 条。两次独立采集四片全部 927 条名称和配置完全相同；同一未改造门禁核对 38 个实际结果。缺失、跳过和改名仍拒绝。隔离清理无残留。验证摘要 SHA-256 8342f210d39bd6ee0baf7b9db711680a76430d39ba883a1e622fe0ec0fe636ff",
+      "startedAt": "2026-12-04T09:18:21.726Z",
+      "endedAt": "2026-12-04T09:21:16.065Z",
+      "log": "/tmp/dx-order-conversion.wKiHb0tP/pg-receipt-journey.json",
+      "logSha256": "bad63d3d7686fc1d32c968cb1ea5078504638df793dc1beef7e6b62a20edd621",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "f7bcc3dde9e509e26e9ddad64972ae752c20319eb2724289308577215faf875a"
-        }
-      ]
-    },
-    {
-      "id": "failed-pg3-workspace",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 1,
-      "failed": 0,
-      "skipped": 3,
-      "testedHead": "fcb2518f4c2caafc5fa7a6b6341c991dfdad0bb5",
-      "sourceFingerprint": "c7c861c9c37d48b145c57be2714b718a20c217e4d53693407d4b3038f479c8fa",
-      "cwd": "/tmp/dx-order-conversion.wKiHb0tP/repo",
-      "command": "bash ../run-native.sh failed-pg3-workspace 'lays out original workspace identities and retains style and PO search' tests/integration/workspace-page-native-browser-postgres.test.ts",
-      "context": "真实 Chromium 151、隔离 PostgreSQL 16.14 与 Node 22。复验 Full 47296001291 PG-3 在原列表按款号查旧单、进单显示原款号且无虚假订单ID，返回并按 PO 查询。",
-      "startedAt": "2026-12-04T08:39:27.028Z",
-      "endedAt": "2026-12-04T08:40:55.058Z",
-      "log": "/tmp/dx-order-conversion.wKiHb0tP/failed-pg3-workspace.json",
-      "logSha256": "522c177d896da2816ea564e35ba57b9591072ad7764b17ed7fa8551ef25e87bb",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "522c177d896da2816ea564e35ba57b9591072ad7764b17ed7fa8551ef25e87bb"
+          "sha256": "bad63d3d7686fc1d32c968cb1ea5078504638df793dc1beef7e6b62a20edd621"
         }
       ]
     }

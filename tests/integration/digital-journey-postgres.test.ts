@@ -544,7 +544,7 @@ const databaseUrl=process.env.TEST_DATABASE_URL;
     expect(filtered.total).toBe(1);expect(filtered.summary.all).toBe(1);expect(filtered.items[0]?.lines[0]?.id).toBe(corrected.lines[0]?.lineId);
     expect(await count()).toEqual(afterCorrection);expect(afterCorrection.tasks).toBe(before.tasks);expect(afterCorrection.wages).toBe(before.wages);
   });
-  it.each([[clerk,'development_clerk','development_materials'],[tail,'pattern_room_tail_inspector','development_tail_check']] as const)('shows basic source identity for authorized %s task without widening source access',async(id,role,kind)=>{
+  it.each([['development_clerk',clerk,'development_materials'],['pattern_room_tail_inspector',tail,'development_tail_check']] as const)('shows basic source identity for authorized %s task without widening source access',async(role,id,kind)=>{
     const source=await identity.createSource(actor(),{developmentType:'头版',designStyleNo:`TEST-SUMMARY-${role}`,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
     const assigned=await createTask({resource:{kind:'source',id:source.sourceId},kind,routeId:randomUUID(),routeVersion:1,occurrence:1,assigneeId:id});
     const viewer=actor(id,[role]),policy=new DigitalProductionAccessPolicy(db);
