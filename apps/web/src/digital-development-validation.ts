@@ -5,7 +5,7 @@ import type { DocumentIssue } from "./document-editor.js";
 
 const labels:Record<string,string>={quantity:"本轮打板数量",sampleSize:"本轮打样尺码",orderDate:"开发下单日期",returnDate:"预计样板完成日期",instructions:"制作说明",sizes:"尺码列",measurements:"尺寸表",materials:"面辅料",files:"附件",name:"品名",expectedDate:"预计到料日期",width:"幅宽",weight:"克重",composition:"成分",color:"颜色",consumption:"用量",specification:"规格",supplier:"供应方",label:"名称",craft:"工艺"};
 /** Validate the raw integer buffer before it can become null in JSON; all business rules remain the original schemas. */
-export function developmentIssues(document:DevelopmentDocument,quantityInput:string,measurementIds:string[],publish=false,revision?:Omit<DevelopmentRevision,"document">|null,sizeQuantityInputs?:string[],allowMissingOrderDate=false,workbenchStep=false):DocumentIssue[]{
+export function developmentIssues(document:DevelopmentDocument,quantityInput:string,measurementIds:string[],publish=false,revision?:Omit<DevelopmentRevision,"document">|null,sizeQuantityInputs?:string[],allowMissingOrderDate=false,{workbenchStep=false,allowMissingFabricWidth=false}={}):DocumentIssue[]{
  const issues:DocumentIssue[]=[];
  sizeQuantityInputs?.forEach((value,index)=>{const message=developmentMakingQuantityError(value);if(message)issues.push({id:`development-size-quantity-${index}`,label:`尺寸表 · ${document.sizes[index]||`第${index+1}列`}制作数量`,message});});
  if(quantityInput!==""&&(!/^\d+$/.test(quantityInput)||Number(quantityInput)<1||Number(quantityInput)>100000))issues.push({id:"development-quantity",label:"基本资料 · 数量",message:"数量须为1—100000整数或留空"});
@@ -27,7 +27,7 @@ export function developmentIssues(document:DevelopmentDocument,quantityInput:str
  if(!parsed.success||issues.length||!publish&&!workbenchStep)return issues;
  const workbenchIssues=parsed.data.workbenchSheet?developmentWorkbenchPublishIssues(parsed.data.workbenchSheet,{styleNameOptional:parsed.data.templateConfirmed===true}):[];
  for(const entry of workbenchIssues)issues.push({id:`development-workbench-${entry.field}`,label:entry.label,message:entry.message});
- const materialIssues=developmentMaterialPublishIssues(parsed.data);
+ const materialIssues=developmentMaterialPublishIssues(parsed.data,{allowMissingFabricWidth});
  for(const issue of materialIssues){
   const row=parsed.data.materials.find(row=>row.materialId===issue.materialId)!;
   issues.push({id:`development-${row.materialId}-${issue.field}`,label:`面辅料 · ${row.label||row.category} · ${labels[issue.field]}`,message:issue.message});
@@ -37,7 +37,7 @@ export function developmentIssues(document:DevelopmentDocument,quantityInput:str
   if(unnamed>=0)issues.push({id:`development-size-${unnamed}`,label:"尺码列",message:"请填写尺码列名称，或删除不用的列"});
   return issues;
  }
- for(const message of developmentPublishErrors(parsed.data,{allowMissingOrderDate})){
+ for(const message of developmentPublishErrors(parsed.data,{allowMissingOrderDate,allowMissingFabricWidth})){
   if(developmentPublicationSizeIssues(parsed.data).some(issue=>issue.message===message))continue;
   if(materialIssues.some(issue=>issue.message===message)||workbenchIssues.some(issue=>issue.message===message))continue;
   if(message.includes('本版外洗要求')){issues.push({id:'development-craft-requirements',label:'外洗要求',message});continue;}

@@ -136,6 +136,27 @@ async function fillRequiredWorkbenchSheet(page:Page){
   }
  }
 }
+const fabricWidthField=(page:Page,category:'主布'|'配布')=>page.getByRole('region',{name:new RegExp(`^${category}(?: [A-Z])? \\d+$`)}).first();
+async function fillOriginalFabricWidthSample(page:Page,category:'主布'|'配布',width:string,supplierOption?:string){
+ const fabric=fabricWidthField(page,category);
+ const input=(field:string)=>fabric.locator(`input[id$="-${field}"]`);
+ await input('name').fill(`TEST 幅宽 ${category}`);
+ await input('specification').fill('40支');
+ await input('color').fill('黑');
+ await input('quantity').fill('100');
+ await input('composition').fill('棉');
+ if(supplierOption){
+  await fabric.getByRole('button',{name:/供应商$/}).click();
+  await page.getByRole('button',{name:supplierOption,exact:true}).click();
+ }else await input('supplier').fill('TEST 幅宽布行');
+ const field=input('width');
+ expect(await field.evaluate((el:HTMLInputElement)=>el.required||el.getAttribute('aria-required')==='true')).toBe(false);
+ if(width)await field.fill(width);
+ expect(await field.inputValue()).toBe(width);
+ // Setting the supplier or material identity above clears the old price by design.
+ await input('unitPrice').fill('1');
+ return fabric;
+}
 async function fillRequiredCraft(page:Page){
  const needs=page.getByRole('group',{name:/^是否需要加工工艺/});
  if(await needs.isVisible()){
@@ -348,12 +369,25 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     },{url:route,version:planVersion});
     expect(incomplete.status).toBe(400);
     expect(JSON.parse(incomplete.text)).toMatchObject({error:{code:'VALIDATION_ERROR',message:expect.stringContaining('辅料选择了没有实物，请填写预计日期')}});
-    expect(JSON.parse(incomplete.text).error.message).toContain('幅宽');
+    expect(JSON.parse(incomplete.text).error.message).not.toContain('幅宽');
     expect((await h.db.query('SELECT 1 FROM digital_development_preorder_publications WHERE source_id=$1',[sourceId])).rowCount).toBe(0);
-    // This is the ordinary formal-confirmation success fixture. Keep the real
-    // early arrival premise so the normal time review does not need an exception.
+    const width=fabric.locator('input[id$="-width"]');
+    expect(await width.inputValue()).toBe('');
+    expect(await width.evaluate((el:HTMLInputElement)=>el.required||el.getAttribute('aria-required')==='true')).toBe(false);
+    await width.fill('150 cm');
+    const widthSaved=page.waitForResponse(r=>r.request().method()==='PUT'&&new URL(r.url()).pathname.endsWith(`/sources/${sourceId}/development`));
+    await page.getByRole('button',{name:'保存预下单备料资料',exact:true}).click();
+    const withWidth=await widthSaved;
+    expect(withWidth.status(),await withWidth.text()).toBe(200);
+    const persistedWidth=await withWidth.json();
+    expect(persistedWidth.document.materials[0].width).toBe('150 cm');
+    await expect.poll(async()=>(await readLocalCreation(page))?.version).toBe(persistedWidth.version);
+    await page.reload();
+    await width.waitFor();
+    expect(await width.inputValue()).toBe('150 cm');
+    await width.clear();
+    // Keep the real early arrival premise so publication does not need a time exception.
     await aux.locator(`#development-${auxPlan.materialId}-expectedDate`).fill('2027-01-06');
-    await fabric.locator('input[id$="-width"]').fill('150');
     await page.route('**'+route,async intercepted=>{
      attempts.push(intercepted.request().headers()['idempotency-key']??'');
      const response=await intercepted.fetch();
@@ -381,7 +415,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await writeFile(join(evidence,'indexed-preorder-first-publication.json'),JSON.stringify({sourceId,issued:issuedAtPublication,mode:'indexed',derived,visible},null,2));
     expect(visible).toMatchObject({total:1,businessCounts:{pure:0,preorder:1,ordered:0,handover:0},items:[{journey:{sourceId},business:{kind:'preorder'}}]});
     expect(visible.freshness).toBeUndefined();
-    expect(published[0]!.document.materials[0]).toMatchObject({supplier:'TEST G2 供应商',supplierReference:supplier,lineTotal:'175'});
+    expect(published[0]!.document.materials[0]).toMatchObject({width:'',supplier:'TEST G2 供应商',supplierReference:supplier,lineTotal:'175'});
     expect(published[0]!.document.materials.find((item:{category:string})=>item.category==='辅料')).toMatchObject({designerHasMaterial:false,available:false,expectedDate:'2027-01-06'});
     await page.reload();await page.getByRole('heading',{name:'原创建提交结果待核对',exact:true}).waitFor();
     const receipt=page.waitForResponse(r=>r.ok()&&r.url().includes('/submission-receipt?operation=publish_preorder'));
@@ -703,6 +737,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await page.getByRole('button',{name:/添加辅料$/}).click();
     const zipper=page.getByRole('region',{name:/^辅料 \d+/}).last();
     await h.f.access.createSupplier(h.f.root,CreateSupplierSchema.parse({supplierCode:'TEST-ZIP',supplierName:'TEST 拉链供应商',supplierType:'fabric',changeReason:'原采购入口核验'}));
+    await fillOriginalFabricWidthSample(page,'主布','','TEST 拉链供应商 · TEST-ZIP');
+    await fillOriginalFabricWidthSample(page,'配布','130 cm','TEST 拉链供应商 · TEST-ZIP');
     await zipper.getByRole('button',{name:'辅料 供应商',exact:true}).click();
     await page.getByRole('button',{name:'TEST 拉链供应商 · TEST-ZIP',exact:true}).click();
     await zipper.locator('input[id$="-name"]').fill('银色拉链');
@@ -781,6 +817,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const savedA=await firstSave,modelA=await savedA.json();
     expect(savedA.status(),JSON.stringify(modelA)).toBe(200);
     expect(modelA).toMatchObject({sourceId,document:{workbenchSheet:{brand:'TEST 原正式品牌 A'},files:[{kind:'款图',attachmentId:expect.stringMatching(/^[a-f0-9-]{36}$/)}],customerOrderDraft:{order:{customerCode:'PA',designStyleNo:'',primaryMerchandiserId:previousMerchandiser.actorId}}}});
+    expect(modelA.document.materials.filter((item:{name:string})=>item.name.startsWith('TEST 幅宽')).map((item:{width:string})=>item.width)).toEqual(['','130 cm']);
     await page.locator('#development-create-customer').getByRole('button',{name:/^品牌/}).click();
     await page.getByRole('listbox',{name:'品牌',exact:true}).getByRole('option',{name:/^PD ·/}).click();
     // Change only the isolated TEST customer master after the original page
@@ -808,6 +845,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const reopened=await expectDraftRows(page,DEVELOPMENT_MEASUREMENTS.上衣.length);
     expect(reopened.poSizeIds).toEqual(originalPoIds);
     expect(reopened.form.lines).toEqual(modelB.document.customerOrderDraft.order.lines);
+    expect(reopened.document.materials.filter(item=>item.name.startsWith('TEST 幅宽')).map(item=>item.width)).toEqual(['','130 cm']);
     expect(await readLocalCreation(page)).toMatchObject({phase:'bound',sourceId,version:modelB.version});
     await page.screenshot({path:join(evidence,'formal-brand-b-reopened.png'),fullPage:true});
     await setPdDefault(normalMerchandiser);
@@ -887,6 +925,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect(prints.current).toMatchObject({sourceId,designStyleNo:orderNumber,numberedIdentity:{orderNumber}});
     expect(prints.history).toMatchObject({sourceId,roundNumber:prints.current.roundNumber,documentVersion:prints.current.version,
      designStyleNo:orderNumber,numberedIdentity:prints.current.numberedIdentity});
+    expect(prints.history.document.materials.filter((item:{name:string})=>item.name.startsWith('TEST 幅宽')).map((item:{width:string})=>item.width)).toEqual(['','130 cm']);
     const workbench=`/ui/digital-production?workspace=designer&section=workspace&development=${sourceId}`;
     const basicsPath=`/api/digital-production/sources/${sourceId}/development/workbench-basics`;
     const loadOriginal=()=>page.request.get(`${h.base}/api/digital-production/sources/${sourceId}/development/versions/${prints.current.version}?round=${prints.current.roundNumber}`);
@@ -2072,6 +2111,18 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
   try{
    await openNewWizard(page,'纯开发');
    await page.getByRole('textbox',{name:'设计款号',exact:true}).fill(style);
+   await fillOriginalFabricWidthSample(page,'主布','150 cm');
+   const contrast=await fillOriginalFabricWidthSample(page,'配布','');
+   const composition=contrast.locator('input[id$="-composition"]');
+   await composition.clear();
+   await fillRequiredWorkbenchSheet(page);
+   await page.getByRole('button',{name:'下一步',exact:true}).click();
+   const missingComposition=page.getByRole('dialog',{name:'下一步',exact:true});
+   await missingComposition.getByText(/缺少成分/).first().waitFor();
+   expect(await missingComposition.getByText(/缺少幅宽/).count()).toBe(0);
+   await page.keyboard.press('Escape');
+   await missingComposition.waitFor({state:'hidden'});
+   await composition.fill('棉');
    await wizardNext(page);
    await card.waitFor();
    expect(await needs.getByRole('button',{pressed:true}).count()).toBe(0);
@@ -2091,6 +2142,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    await page.keyboard.press('Escape');await modal.waitFor({state:'hidden'});
    const incomplete=await save();
    expect(incomplete).toMatchObject({craft:'无',workbenchSheet:{processingSelected:false}});
+   expect(incomplete.materials.filter(item=>item.name.startsWith('TEST 幅宽')).map(item=>item.width)).toEqual(['150 cm','']);
    expect(incomplete.craftSteps??[]).toEqual([]);
    await page.getByRole('button',{name:'返回列表',exact:true}).click();
    await page.getByRole('region',{name:'开发草稿箱',exact:true}).getByRole('button',{name:style,exact:true}).click();
@@ -2195,6 +2247,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    expect(result.status(),await result.text()).toBe(200);
    const published=await forms.read(actor,sourceId);
    expect(published).toMatchObject({status:'published',document:{craftOrderConfirmed:true,craftRequirements:after.craftRequirements}});
+   expect(published.document!.materials.filter(item=>item.name.startsWith('TEST 幅宽')).map(item=>item.width)).toEqual(['150 cm','']);
    expect(published.document!.craftSteps!.map(step=>step.craftKind)).toEqual(['printing','special']);
    const steps=(await h.db.query('SELECT sequence,craft_kind,special_craft FROM digital_timeline_craft_steps WHERE source_id=$1 ORDER BY sequence',[sourceId])).rows;
    expect(steps).toMatchObject([{sequence:1,craft_kind:'printing',special_craft:null},{sequence:2,craft_kind:'special',special_craft:{id:special.id,version:special.version}}]);

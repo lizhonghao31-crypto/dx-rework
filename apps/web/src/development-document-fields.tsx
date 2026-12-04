@@ -26,7 +26,7 @@ type Props = {
  sizeQuantityInputs:string[];setSizeQuantityInputs:(values:string[])=>void;sectionStart?:number;basicDetailsExternal?:boolean;
  locatingField?:{id:string}|null;
  creationView?:"sheet"|"requirements"|"preorder"|undefined;
- requireNewFabricWidth?:boolean|undefined;
+ showPreorderFabricWidth?:boolean|undefined; allowMissingFabricWidth?:boolean|undefined;
  materialSupplierCatalog?:boolean;
  designerInput?:boolean;craftControls?:ReactNode;separateCraftBoards?:boolean;
  writing:{current:boolean};quantityInput:string;setQuantityInput:(value:string)=>void;
@@ -39,7 +39,7 @@ const material = (category: DevelopmentMaterial["category"], label: string): Dev
 const fileKinds=["款图","局部图","菲林","工艺开发板"] as const;
 const originalFileLabels:Record<FileKind,string>={款图:"主款图",局部图:"局部图",菲林:"菲林图",工艺开发板:"工艺开发板"};
 const labels = {interlining:"朴号",placketInterlining:"门筒朴",sewingThread:"车缝线",buttonholeThread:"纽门线",stitchDensity:"针距",washingMethod:"洗水方法",ironing:"整烫方法",packaging:"包装方法",formalSizes:"正装尺码",casualSizes:"休闲尺码",mainLabelMethod:"主唛车法",instructions:"制作说明"} as const;
-export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonly=false,document,edit,readonly,busy,writing,quantityInput,setQuantityInput,measurementIds,successfulUploads,imageUrl,upload,fileKind:storedFileKind,setFileKind,issue,patternSection,uploadHelp,templateResetKey,attachmentPageSize,fileIdentity,metadataPath,downloadFile,legacyFileLabels=false,sizeQuantityInputs,setSizeQuantityInputs,sectionStart=1,basicDetailsExternal=false,creationView,requireNewFabricWidth=false,materialSupplierCatalog=false,designerInput=false,craftControls,separateCraftBoards=false,locatingField}:Props){
+export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonly=false,document,edit,readonly,busy,writing,quantityInput,setQuantityInput,measurementIds,successfulUploads,imageUrl,upload,fileKind:storedFileKind,setFileKind,issue,patternSection,uploadHelp,templateResetKey,attachmentPageSize,fileIdentity,metadataPath,downloadFile,legacyFileLabels=false,sizeQuantityInputs,setSizeQuantityInputs,sectionStart=1,basicDetailsExternal=false,creationView,showPreorderFabricWidth=false,allowMissingFabricWidth=false,materialSupplierCatalog=false,designerInput=false,craftControls,separateCraftBoards=false,locatingField}:Props){
   const [materialDialog,setMaterialDialog]=useState(false),[showAllPictures,setShowAllPictures]=useState(false);
   const [largePicture,setLargePicture]=useState<string|null>(null);
   const [requestedFocus,setRequestedFocus]=useState<{id:string}|null>(null);
@@ -285,7 +285,8 @@ export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonl
       const priceIdentityIssue=readonly||creationView?null:developmentMaterialPriceIdentityIssue(item);
       const input=(key:'name'|'specification'|'quantity'|'width'|'weight'|'composition'|'color'|'garmentColor'|'part'|'consumption'|'label'|'unitPrice',name:string,marker='（选填）')=>{
         const message=issue(id(key));
-        return <DevelopmentEntryText id={id(key)} label={creationView?name:`${label} ${name}`} aria-label={`${label} ${name}`} visibleLabel
+        const displayName=key==='width'&&allowMissingFabricWidth?`${name}（选填）`:name;
+        return <DevelopmentEntryText id={id(key)} label={creationView?displayName:`${label} ${displayName}`} aria-label={`${label} ${name}`} visibleLabel
           value={item[key]??''} isDisabled={busy||readonly} isRequired={marker===' *'} maxLength={100}
           {...(key==='quantity'||key==='unitPrice'?{inputMode:'decimal' as const}:{})}
           {...(message?{status:{type:'error' as const,message}}:{})}
@@ -321,8 +322,8 @@ export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonl
                   changeMaterial(index,{quantityUnit:unit,pricingUnit:unit});
               }}>{`确认按${unit}计量`}</DevelopmentEntryAction>}</small>}</div>
           <div className={creationView?"development-create-material-total":undefined}><span>总价</span><output data-material-total={item.materialId} title={amount?.exact}>{amount?`${amount.label} 元`:'待核'}</output></div>
-          {creationView&&light&&!auxiliary&&<>{requireNewFabricWidth&&input('width','幅宽',' *')}{input('garmentColor','款式颜色')}</>}
-          {(!light||auxiliary)&&<>{!auxiliary&&input('width','幅宽',' *')}{!auxiliary&&input('weight','克重')}{!auxiliary&&input('composition','成分',' *')}
+          {creationView&&light&&!auxiliary&&<>{showPreorderFabricWidth&&input('width','幅宽',allowMissingFabricWidth?'（选填）':' *')}{input('garmentColor','款式颜色')}</>}
+          {(!light||auxiliary)&&<>{!auxiliary&&input('width','幅宽',allowMissingFabricWidth?'（选填）':' *')}{!auxiliary&&input('weight','克重')}{!auxiliary&&input('composition','成分',' *')}
             {!creationView&&input('color','物料颜色')}{(!creationView||!auxiliary)&&input('garmentColor','款式颜色')}{input('part','使用部位')}{!creationView&&input('consumption','单件用量')}</>}
           {!light&&!creationView&&<Selector id={id('sampleAttachmentId')} label={`${label} 实样图片`} size="sm" value={item.sampleAttachmentId??''} isDisabled={busy||readonly}
             options={[{value:'',label:'不引用图片'},...document.files.filter(file=>file.kind==='局部图').map((file,ordinal)=>({value:file.attachmentId,

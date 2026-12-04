@@ -42,7 +42,6 @@ import {captureDeferredDevelopmentRoute} from './development-native-route.js';
 import {digitalSlaDefaults} from '@dx-rework/contracts/digital-sla';
 import {OrderNumberRepository} from './order-number-repository.js';
 import {bindFirstDevelopmentNumber} from './development-first-publish-number.js';
-import {developmentFabricWidthIssues} from '@dx-rework/contracts/digital-development';
 
 import {DevelopmentPrintSheetService} from './development-print-sheet-service.js';
 
@@ -444,8 +443,7 @@ export class DigitalDevelopmentService {
       await assertAcceptanceAssignee(recipientId);
       let document=row.document as DevelopmentDocument;
       const planningErrors=[...(document.materialUsageSource?creationOrderIssues(order):[]),...developmentCreationBasicsIssues(document),
-        ...developmentPreparationQuantityIssues(document,true),...developmentAuxiliaryPlanningPublishIssues(document),
-        ...(firstNumber?developmentFabricWidthIssues(document):[])];
+        ...developmentPreparationQuantityIssues(document,true),...developmentAuxiliaryPlanningPublishIssues(document)];
       if(planningErrors.length)throw new ApplicationError('VALIDATION_ERROR',planningErrors.map(issue=>issue.message).join('；'),400);
       await validateDevelopmentMaterialSuppliers(db,document,document,{catalog:true,publish:true});
       const fabrics=document.materials.filter(material=>material.category!=='辅料'&&(material.name.trim()||material.quantity.trim()||material.supplier.trim()));
@@ -488,14 +486,12 @@ export class DigitalDevelopmentService {
       const prepared=basis?await prepareBoardPublication(db,basis,row.document):null;
       const document:DevelopmentDocument=prepared?.document??row.document;
       await validateSpecialCraftChoices(db,document.craftSteps??[],prepared?.retainedCrafts??[],'development');
-      const errors=developmentPublishErrors(numberedPreorder?{...document,customerOrderDraft:undefined}:document);
+      const revisionSource=await developmentRevisionSource(db,sourceId);
+      const errors=developmentPublishErrors(numberedPreorder?{...document,customerOrderDraft:undefined}:document,{allowMissingFabricWidth:!revisionSource});
       const currentIdentity=actorSource??await this.source(db,actor,sourceId,true);
       const firstNumber=currentIdentity.workbench_numbering_deferred&&!currentIdentity.design_style_no;
       const formalDraft=firstNumber&&document.customerOrderDraft?.withOrder?document.customerOrderDraft.order:null;
       if(formalDraft)errors.push(...formalPoDateIssues(formalDraft.lines).map(issue=>issue.message));
-      if(firstNumber)for(const issue of developmentFabricWidthIssues(document)){
-        if(!errors.includes(issue.message))errors.push(issue.message);
-      }
       if(document.materialUsageSource&&!independentBoard&&!preorder){
         errors.push(...creationOrderIssues(document.customerOrderDraft?.order).map(issue=>issue.message));
       }
@@ -505,7 +501,7 @@ export class DigitalDevelopmentService {
       }
       if(workbenchCreation){
         errors.push(...developmentCreationBasicsIssues(document).map(issue=>issue.message));
-        if((await developmentRevisionSource(db,sourceId))?.outputKind!=='工艺布片'){
+        if(revisionSource?.outputKind!=='工艺布片'){
           if((document.craftSteps?.length??(document.craft==='印绣花'?2:0))>=2&&document.craftOrderConfirmed!==true&&!prepared?.retainedCrafts)
             errors.push('请选择并确认每一站的实际工艺顺序');
           const projection=projectDevelopmentSewingRows(document);
@@ -526,7 +522,7 @@ export class DigitalDevelopmentService {
         if((source.design_style_no??(firstNumber?'':null))!==draft.designStyleNo||(source.temporary_style_no??"")!==(draft.temporaryStyleNo??"")||(source.customer_code&&source.customer_code!==draft.customerCode))
           throw new ApplicationError("VALIDATION_ERROR","订购草稿的款号、代用款号及客户须与当前开发来源一致",400);
       }
-      const craftPiece=(await developmentRevisionSource(db,sourceId))?.outputKind==='工艺布片';
+      const craftPiece=revisionSource?.outputKind==='工艺布片';
       if(this.patternOrders&&!patternOrder&&!craftPiece)conflict("请先选择有效打板品类与执行价，再正式提交开发单");
       if(patternOrder&&craftPiece)conflict('工艺布片不建立整件车板执行，请刷新本单');
       if(patternOrder&&!this.patternOrders)conflict("打板执行衔接服务未配置");

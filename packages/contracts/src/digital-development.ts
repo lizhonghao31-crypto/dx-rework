@@ -307,7 +307,7 @@ export function developmentUnlabelledSizeIndex(document:DevelopmentDocument):num
   ));
 }
 /** Only server-proven frozen same-round corrections may opt into historical reading rules. */
-export function developmentPublishErrors(document: DevelopmentDocument, options:{allowLegacySizeQuantities?:boolean;allowMissingOrderDate?:boolean}={}): string[] {
+export function developmentPublishErrors(document: DevelopmentDocument, options:{allowLegacySizeQuantities?:boolean;allowMissingOrderDate?:boolean;allowMissingFabricWidth?:boolean}={}): string[] {
   const errors: string[] = [];
   if(document.customerOrderDraft?.stage==='preorder')errors.push('预下单备料资料仅可保存草稿，请先明确切换为开发单后再发布');
   if (!document.quantity) errors.push("请填写本轮打板数量");
@@ -316,7 +316,7 @@ export function developmentPublishErrors(document: DevelopmentDocument, options:
   if (!document.orderDate&&!options.allowMissingOrderDate) errors.push("缺少服务器开发下单日期，请重新读取本单资料；不要填写客户下单日期替代");
   if(document.workbenchSheet)errors.push(...developmentWorkbenchPublishIssues(document.workbenchSheet,{styleNameOptional:document.templateConfirmed===true}).map(issue=>issue.message));
   else if (!document.files.some(file => file.kind === "款图")) errors.push("请上传款图");
-  errors.push(...developmentMaterialPublishIssues(document).map(issue=>issue.message));
+  errors.push(...developmentMaterialPublishIssues(document,options).map(issue=>issue.message));
   const boards=document.files.filter(file=>file.kind==='工艺开发板');
   if(boards.length&&!developmentCraftOptions(document).length){
     const requirements=developmentCraftRequirementOptions(document);
@@ -482,15 +482,11 @@ export function developmentPreparationQuantityIssues(document:Pick<DevelopmentDo
 }
 
 type DevelopmentMaterialPublishField = "name"|"specification"|"expectedDate"|"composition"|"width"|"supplier";
-export function developmentFabricWidthIssues(document:DevelopmentDocument){
- return document.materials.filter(row=>row.category!=="辅料"&&(!isDevelopmentMaterialPlaceholder(row)||hasDevelopmentMaterialPricing(row))&&!row.width.trim())
-  .map(row=>({materialId:row.materialId,field:"width" as const,message:`${row.label||row.name||row.category}缺少幅宽`}));
-}
 export function developmentAuxiliaryPlanningPublishIssues(document:DevelopmentDocument):Array<{materialId:string;field:"expectedDate";message:string}> {
  return document.materials.filter(row=>row.category==="辅料"&&row.requiredThisRound&&row.designerHasMaterial===false&&!row.expectedDate)
   .map(row=>({materialId:row.materialId,field:"expectedDate",message:`${row.label||row.name||row.category}选择了没有实物，请填写预计日期`}));
 }
-export function developmentMaterialPublishIssues(document:DevelopmentDocument):Array<{materialId:string;field:DevelopmentMaterialPublishField;message:string}>{
+export function developmentMaterialPublishIssues(document:DevelopmentDocument,{allowMissingFabricWidth=false}:{allowMissingFabricWidth?:boolean}={}):Array<{materialId:string;field:DevelopmentMaterialPublishField;message:string}>{
  const issues:Array<{materialId:string;field:DevelopmentMaterialPublishField;message:string}>=developmentAuxiliaryPlanningPublishIssues(document);
  const explicitPlanning=Boolean(document.templateConfirmed||document.materialSupplierCatalog);
  for(const row of document.materials){
@@ -501,7 +497,7 @@ export function developmentMaterialPublishIssues(document:DevelopmentDocument):A
   if(document.workbenchSheet){
    if(row.category==="辅料")continue;
    for(const field of ["name","composition","width","supplier"] as const){
-    if(!row[field].trim())issues.push({materialId:row.materialId,field,message:`${label}缺少${{name:"面料名称",composition:"成分",width:"幅宽",supplier:"供应商"}[field]}`});
+    if((field!=='width'||!allowMissingFabricWidth)&&!row[field].trim())issues.push({materialId:row.materialId,field,message:`${label}缺少${{name:"面料名称",composition:"成分",width:"幅宽",supplier:"供应商"}[field]}`});
    }
    continue;
   }

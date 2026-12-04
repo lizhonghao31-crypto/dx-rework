@@ -1,116 +1,88 @@
 {
   "version": 1,
-  "base": "d8023564dc5cab95602c815c66f3ca604a7999b3",
-  "sourceFingerprint": "eeb867e41a45f8c47d37933e94e4356a117d9f2f2fb62237048af82d76da65bd",
+  "base": "838c135610adf73ef387a42273a081d9f1208205",
+  "sourceFingerprint": "456f526ea0c37a7ef5288199534bf5913b6517315db4cb7c89600b8947322857",
   "risk": "full",
   "rules": [
     {
-      "rule": "只在原建单向导替换开发工艺选择区，以明确未选择、无加工和需实际工艺的状态驱动一张响应式卡；新增或取消仅更新具体工艺、顺序和关联资料。",
-      "source": "Eric 批准《开发单工艺区交互与排版施工方案》，https://chatgpt.com/library?file_id=libfile_fde3_f-cca34f9ca4bc8191a1664557a7dab383_c8d3bf5d609c8191bce6411a30e94d44&account_id=personal",
+      "rule": "主布、配布幅宽在纯开发、预下单及已确认订单的原建单链路为选填。保留实际输入和原字段，别处及其它必填不动。",
+      "source": "Eric 批准 Work 接手原 Chat 7ee45288-df28-5ff9-868f-75e7112e8a2a。用户实际传入 acceptance-fabric-width-fix.patch，SHA-256 685d4472d3794c873cf441e64c6a772e55b14ad899fec442b06dd1bfbcb12eaf，原产品差异在实际 release base 核对后采用，旧测试回执未复用。",
       "writes": [
-        "apps/web/src/development-craft-requirements.tsx",
-        "apps/web/src/development-creation-draft.ts",
+        "apps/api/src/production-platform/development-service.ts",
         "apps/web/src/development-document-fields.tsx",
         "apps/web/src/digital-development-create-form.tsx",
-        "apps/web/src/digital-development-editing.ts",
-        "apps/web/src/independent-craft-field.css",
-        "apps/web/src/independent-craft-field.tsx",
+        "apps/web/src/digital-development-validation.ts",
+        "packages/contracts/src/digital-development.ts",
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/integration/fixed-timeline-native-browser-postgres.test.ts",
-        "tests/integration/special-craft-browser-postgres.test.ts"
+        "tests/unit/development-create-size-optional.test.ts"
       ],
       "reads": [
-        "packages/contracts/src/digital-development.ts#developmentCraftRequirementOptions",
-        "apps/api/src/production-platform/development-service.ts#validateSpecialCraftChoices",
-        "apps/api/src/production-platform/development-native-route.ts#developmentNativeRoute",
-        "apps/web/src/use-development-creation-draft.ts#readCreationSource"
+        "apps/api/src/production-platform/development-document-format.ts#developmentDraftForSave",
+        "apps/api/src/production-platform/development-round-service.ts#developmentPublishErrors",
+        "apps/api/src/production-platform/development-amendment-service.ts#developmentPublishErrors",
+        "apps/api/src/production-platform/identity-service.ts#confirm",
+        "apps/api/src/production-platform/quotation-assembly.ts#assembleQuotation"
       ],
       "oldTests": [
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/integration/fixed-timeline-native-browser-postgres.test.ts",
-        "tests/integration/special-craft-browser-postgres.test.ts",
-        "tests/unit/development-creation-draft.test.ts"
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
+        "tests/unit/development-create-size-optional.test.ts"
       ],
-      "initialization": "隔离 Chromium 真实界面读取发布基线工艺能力，沿现有原生保存和发布，新的特殊工艺只用同库合法版本。尺寸、资料与待选操作保持原本页草稿的版本及身份边界。",
-      "dateAndPermission": "没有改 API、SQL、权限、审批、报价派工、洗水、预缩或发号；预下单未增加工艺区，历史只读使用原视图，选择的待补状态只在本页草稿，不造空工艺。",
-      "expectation": "1440、1024 和 390 实测工艺卡满宽、桌面列对齐、窄屏换行与键盘操作。取消一道仅去掉相应当前本版引用，实际原附件和其他工艺原样。保存重开后实际发布只含最终工艺、各自图片和顺序。",
+      "initialization": "按原设计师入口实办既有隔离样本。实际建单中同单双面料留空及填入，保存恢复与发布快照，不改变复版既有验证、不手工改正式数据。",
+      "dateAndPermission": "只限原建单前后端校验。不改数据格式、数据库、发号、日期口径、权限、转单、大货、磁盘或部署。",
+      "expectation": "纯开发主布有值配布留空，步骤换页保存和发布后原值不变；已确认订单主布留空配布有值，原稿、已发布和下游按原流程；预下单主布留空仍实际发布，辅料没实物而缺日期继续被服务端拒绝。",
       "checks": [
-        "original-native",
-        "managed-craft-file-native",
-        "creation-guards-unit"
+        "fabric-width-original-native",
+        "fabric-width-bounded-unit"
       ]
     }
   ],
   "checks": [
     {
-      "id": "original-native",
+      "id": "fabric-width-original-native",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 10,
+      "passed": 6,
       "failed": 0,
-      "skipped": 50,
-      "testedHead": "1e322c5474db497145abffafc4d0a747b8587494",
-      "sourceFingerprint": "eeb867e41a45f8c47d37933e94e4356a117d9f2f2fb62237048af82d76da65bd",
-      "cwd": "/tmp/dx-craft-zone.jZuD6GHN/repo",
-      "command": "bash run-native.sh patched-native --combined (repository runSelectedCases, release-pinned entries and scoped original user cases)",
-      "context": "使用同正式门禁 Playwright 的 Chromium 141.0.7390.37 和隔离低权 PostgreSQL 16.14。设计师从原建单发布、确认及已有预下单原链往下游。输入实际文件，用测试对象传输代替 fixture 对象存储 HTTP，签名、上传校验、元数据与保存仍走原服务和数据库。",
-      "startedAt": "2026-12-04T05:00:53.712Z",
-      "endedAt": "2026-12-04T05:05:26.079Z",
-      "log": "/tmp/dx-craft-zone.jZuD6GHN/patched-native.json",
-      "logSha256": "1865d38c5cb03e724a52f42a810613f369af5f49ab6e2b302c60e8a543c6551f",
+      "skipped": 44,
+      "testedHead": "838c135610adf73ef387a42273a081d9f1208205",
+      "sourceFingerprint": "456f526ea0c37a7ef5288199534bf5913b6517315db4cb7c89600b8947322857",
+      "cwd": "/tmp/dx-fabric-width.Gv0dOp2E/repo",
+      "command": "bash run-native.sh width-frozen-native --combined (production pinned entry selection and focused original flows)",
+      "context": "CI lock-pinned Playwright Chromium 141.0.7390.37, PostgreSQL 16.14 isolated low-privilege roles, Node 22, serial test file workers. Old pre-order response reproduced a missing-width error. Candidate real original UI and PostgreSQL cover pure development and formal creation with real primary/contrast fabrics and preorder with original procurement handover, original pattern, quotation and confirmed order reads.",
+      "startedAt": "2026-12-04T06:41:06.604Z",
+      "endedAt": "2026-12-04T06:44:58.480Z",
+      "log": "/tmp/dx-fabric-width.Gv0dOp2E/width-frozen-native.json",
+      "logSha256": "652507580470d91f720fadb93ced8194c7998ea3a7fad508a842d27df138bf8d",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "1865d38c5cb03e724a52f42a810613f369af5f49ab6e2b302c60e8a543c6551f"
+          "sha256": "652507580470d91f720fadb93ced8194c7998ea3a7fad508a842d27df138bf8d"
         }
       ]
     },
     {
-      "id": "managed-craft-file-native",
+      "id": "fabric-width-bounded-unit",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 10,
+      "passed": 43,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "1e322c5474db497145abffafc4d0a747b8587494",
-      "sourceFingerprint": "eeb867e41a45f8c47d37933e94e4356a117d9f2f2fb62237048af82d76da65bd",
-      "cwd": "/tmp/dx-craft-zone.jZuD6GHN/repo",
-      "command": "bash run-native.sh patched-special-hosted special-craft-browser-postgres (complete original file)",
-      "context": "CI Chromium 141.0.7390.37。首轮 PG3 在重开后 ArrowDown 未展开；定向重放键盘事件实际落到 BODY。用例先确认当前控件焦点，再真实键盘打开、还原顺序和提交，保留所有原数据断言。只改测试和本证据。",
-      "startedAt": "2026-12-04T05:00:53.461Z",
-      "endedAt": "2026-12-04T05:03:13.933Z",
-      "log": "/tmp/dx-craft-zone.jZuD6GHN/patched-special-hosted.json",
-      "logSha256": "e2f7f13ce3a5891b98c0c98b45507a9e68bf79bb861d7c36e7cb92eb4cb777de",
+      "testedHead": "838c135610adf73ef387a42273a081d9f1208205",
+      "sourceFingerprint": "456f526ea0c37a7ef5288199534bf5913b6517315db4cb7c89600b8947322857",
+      "cwd": "/tmp/dx-fabric-width.Gv0dOp2E/repo",
+      "command": "vitest run --maxWorkers 1 tests/unit/development-create-size-optional.test.ts tests/unit/development-creation-draft.test.ts tests/unit/workbench-creation-data.test.ts tests/unit/workbench-material-amount.test.ts tests/unit/preorder-investment-applicability.test.ts tests/unit/quotation-material-unit.test.ts",
+      "context": "Node 22, isolated browser-free unit scope. Width omission is allowed only with the original creation option. Composition, supplier, order date, draft version, original unit and material identity rules remain; populated widths survive the unchanged schema and persistence path.",
+      "startedAt": "2026-12-04T06:41:26.350Z",
+      "endedAt": "2026-12-04T06:41:33.174Z",
+      "log": "/tmp/dx-fabric-width.Gv0dOp2E/width-unit.json",
+      "logSha256": "0b4ee18c3e1c376b86059f99bbdbaa65b778e58fb80d623d6a00d899d4310b85",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "e2f7f13ce3a5891b98c0c98b45507a9e68bf79bb861d7c36e7cb92eb4cb777de"
-        }
-      ]
-    },
-    {
-      "id": "creation-guards-unit",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 19,
-      "failed": 0,
-      "skipped": 0,
-      "testedHead": "1e322c5474db497145abffafc4d0a747b8587494",
-      "sourceFingerprint": "eeb867e41a45f8c47d37933e94e4356a117d9f2f2fb62237048af82d76da65bd",
-      "cwd": "/tmp/dx-craft-zone.jZuD6GHN/repo",
-      "command": "node node_modules/vitest/vitest.mjs run --maxWorkers 1 tests/unit/development-creation-draft.test.ts tests/unit/development-create-size-optional.test.ts",
-      "context": "Node 22.22.2；原草稿结构身份、回执、损坏留存及尺寸表提交规则回归。",
-      "startedAt": "2026-12-04T05:00:52.029Z",
-      "endedAt": "2026-12-04T05:00:53.594Z",
-      "log": "/tmp/dx-craft-zone.jZuD6GHN/unit-patched.json",
-      "logSha256": "f7ec752df2d4047b868b4d9cbda70e0432d59aa7bbf6b19eb4ea4e93c80e3286",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "f7ec752df2d4047b868b4d9cbda70e0432d59aa7bbf6b19eb4ea4e93c80e3286"
+          "sha256": "0b4ee18c3e1c376b86059f99bbdbaa65b778e58fb80d623d6a00d899d4310b85"
         }
       ]
     }
