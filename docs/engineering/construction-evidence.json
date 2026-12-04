@@ -151,6 +151,7 @@
       "command": "DX_DRAFT_PORT=56863 bash /tmp/dx-board-revision-aligned-evidence/run-v6-pinned.sh aligned-native --alignment-order",
       "startedAt": "2026-12-04T15:55:38Z",
       "endedAt": "2026-12-04T15:59:22Z",
+      "log": "/tmp/dx-board-revision-aligned-evidence/aligned-native.log",
       "logSha256": "231bfe2fa06b09484ff21006d906b055b58ea1ddfb60f25d8450a025ad3cfd51",
       "kind": "tests",
       "passed": 6,
@@ -174,6 +175,7 @@
       "command": "DX_DRAFT_PORT=56864 bash /tmp/dx-board-revision-aligned-evidence/run-v6-pinned.sh aligned-native-other --alignment-other",
       "startedAt": "2026-12-04T15:55:38Z",
       "endedAt": "2026-12-04T15:57:43Z",
+      "log": "/tmp/dx-board-revision-aligned-evidence/aligned-native-other.log",
       "logSha256": "e89bd42b52851f1bd260c18ce55a892a65fc4cc98c57b29d94c6c5dad4630f0b",
       "kind": "tests",
       "passed": 4,
@@ -197,6 +199,7 @@
       "command": "DX_DRAFT_PORT=56859 bash /tmp/dx-board-revision-aligned-evidence/run-v6-pinned.sh aligned-old-board \"finishes a still-current original paper|R5 creates a separate native whole remake\" tests/integration/development-technical-postgres.test.ts",
       "startedAt": "2026-12-04T15:48:54Z",
       "endedAt": "2026-12-04T15:50:06Z",
+      "log": "/tmp/dx-board-revision-aligned-evidence/aligned-old-board.log",
       "logSha256": "21e5ee472655f325e0a1cd202a09062559f31074be0aefa7e5143f47d4f3d8ff",
       "inputPaths": [
         "apps",
@@ -226,27 +229,15 @@
       "id": "aligned-legacy-browser",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "1a5ee52cc3749cea479bd08983de02681908e73b",
-      "sourceFingerprint": "cda4ec12650f6ed6520734688f34d2629885b85301af23724bf51f72e5825e49",
+      "testedHead": "85029490e1edb26d3df5767729aa327df16c65fd",
+      "sourceFingerprint": "3b28b4ef25fcbe7aabdc010a40ae4184473c0163b82ab4e0b6bb7d66919b1ca7",
       "cwd": "/tmp/dx-board-revision-on-1182",
       "context": "真实浏览器旧草稿续办、评语历史只读、原附件和打印、旧未确认基本资料原入口与历史轮只读。",
-      "command": "DX_DRAFT_PORT=56862 bash /tmp/dx-board-revision-aligned-evidence/run-v6-pinned.sh aligned-legacy-browser \"continues existing independent revision drafts|publishes the exact original board from feedback|submits current edits to a retained revision draft|keeps the current designer correction in place|inherits the original verified material occurrence\" tests/integration/development-execution-read-native-browser-postgres.test.ts",
-      "startedAt": "2026-12-04T15:50:47Z",
-      "endedAt": "2026-12-04T15:52:43Z",
-      "logSha256": "57432cbc7c5421571de02bc3f42201b0e678fd1f6fd90bbc11843746d38abd69",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "scripts",
-        "package.json",
-        "package-lock.json",
-        "vitest.business-chain.config.ts",
-        "tsconfig.base.json",
-        "tests/helpers",
-        "tests/inspection-report-fixture.ts",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
-      ],
-      "inputFingerprint": "999279425577272d0e02d17c6798ec20a0b444b63fad5d0880c8db1f98d23beb",
+      "command": "DX_DRAFT_PORT=56865 bash /tmp/dx-board-revision-aligned-evidence/run-v6-pinned.sh aligned-legacy-browser \"continues existing independent revision drafts|publishes the exact original board from feedback|submits current edits to a retained revision draft|keeps the current designer correction in place|inherits the original verified material occurrence\" tests/integration/development-execution-read-native-browser-postgres.test.ts",
+      "startedAt": "2026-12-04T16:01:00Z",
+      "endedAt": "2026-12-04T16:02:21Z",
+      "log": "/tmp/dx-board-revision-aligned-evidence/aligned-legacy-browser.log",
+      "logSha256": "2f7aed5314c7c957af77c905aa5d54040e409126bbf51fe6407d27e7544ca762",
       "kind": "tests",
       "passed": 6,
       "failed": 0,
@@ -254,7 +245,7 @@
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "38c4869590ab8e1b8cc095826fbcba9c8ea6ded23e221414884a7f78eed24082"
+          "sha256": "219f0dd62269d970ba4b76772aaafa780ccdb35ac67ffa796867159760fd3b2e"
         }
       ]
     },
@@ -269,6 +260,7 @@
       "command": "node_modules/.bin/tsc -p apps/api/tsconfig.json --noEmit && node_modules/.bin/tsc -p apps/web/tsconfig.json --noEmit && node scripts/check-migrations.mjs",
       "startedAt": "2026-12-04T15:53:21Z",
       "endedAt": "2026-12-04T15:54:48Z",
+      "log": "/tmp/dx-board-revision-aligned-evidence/aligned-types.log",
       "logSha256": "8ef687d0c793dfb127b540bd18d0a8db75ffa3e4df6c135569f447e901d4f5ec",
       "inputPaths": [
         "apps",
@@ -292,6 +284,7 @@
       "command": "node --test scripts/ci/*.test.mjs",
       "startedAt": "2026-12-04T15:55:38Z",
       "endedAt": "2026-12-04T15:55:49Z",
+      "log": "/tmp/dx-board-revision-aligned-evidence/aligned-protocol.log",
       "logSha256": "de58b5c11b5b18721facb203175133a37ab524999b9d1c5c516f513e87e6a81b",
       "kind": "command"
     }
