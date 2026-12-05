@@ -38,6 +38,7 @@
       ],
       "checks": [
         "board-readback-real-proven",
+        "board-readback-pinned-frozen",
         "board-readback-unit-final"
       ]
     }
@@ -52,7 +53,7 @@
       "failed": 0,
       "skipped": 50,
       "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh board-readback-real-proven 17811 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'opens the original board revision with the latest saved ordinary feedback|blocks the next board round until the exact previous sample'",
-      "testedHead": "6651c0016cabddad3d229cae4f75dfd4f7a669c7",
+      "testedHead": "f35b2828b88000b71166d716fbb9f489a25c878f",
       "sourceFingerprint": "09540dbc67d3ec90763c141a1dde1859291d2d209ad55f21649d8983c61914fa",
       "cwd": "/tmp/dx-designer-draft-readback",
       "log": "/tmp/dx-module02-craft-evidence/board-readback-real-proven.log",
@@ -68,6 +69,30 @@
       "context": "真实 Chromium、隔离 PostgreSQL 16.16。用同一原入口控制三笔读取及第二次保存，核原说明、原图、成功回包、第三次普通写后实际读错可见；原出样门槛另测。"
     },
     {
+      "id": "board-readback-pinned-frozen",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 3,
+      "failed": 0,
+      "skipped": 54,
+      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh board-readback-pinned-frozen 17812 tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts --maxWorkers 1 -t '^(?:C2 G2 numbered preorder native entry resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source|preorder material investment on the original signed App converts the original preorder in the wizard and keeps its handover, procurement, attachments and time|preorder material investment on the original signed App lets the actual merchandiser enter from My Tasks, save real procurement and keep the draft unpublished and untimed)$'",
+      "testedHead": "f35b2828b88000b71166d716fbb9f489a25c878f",
+      "sourceFingerprint": "09540dbc67d3ec90763c141a1dde1859291d2d209ad55f21649d8983c61914fa",
+      "cwd": "/tmp/dx-designer-draft-readback",
+      "log": "/tmp/dx-module02-craft-evidence/board-readback-pinned-frozen.log",
+      "startedAt": "2026-12-05T13:16:26Z",
+      "endedAt": "2026-12-05T13:18:29Z",
+      "logSha256": "6ccc9a06665d870c9434b1d205bcbcbf99075b0d817b4a2e6f5cf7aab692efe5",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "f9d29c3672ae70d689f199059e9565c3c1d2926e9d2fd6f59d263534eeaf834c"
+        }
+      ],
+      "context": "按实际 Base 所选用例，同一真实 Chromium 和 PostgreSQL、单 worker 完成编号、预下单原投料主页到原转正式，不变更原断言。"
+    },
+    {
       "id": "board-readback-unit-final",
       "kind": "tests",
       "status": "passed",
@@ -76,7 +101,7 @@
       "failed": 0,
       "skipped": 0,
       "command": "node node_modules/vitest/vitest.mjs run --reporter=default --reporter=json --outputFile.json=/tmp/dx-module02-craft-evidence/board-readback-unit-final.json tests/unit/designer-board-draft-readback.test.ts tests/unit/digital-request-reuse.test.ts tests/unit/development-board-feedback-sync.test.ts tests/unit/foreground-read.test.ts tests/unit/digital-read-recovery.test.ts",
-      "testedHead": "6651c0016cabddad3d229cae4f75dfd4f7a669c7",
+      "testedHead": "f35b2828b88000b71166d716fbb9f489a25c878f",
       "sourceFingerprint": "09540dbc67d3ec90763c141a1dde1859291d2d209ad55f21649d8983c61914fa",
       "cwd": "/tmp/dx-designer-draft-readback",
       "log": "/tmp/dx-module02-craft-evidence/board-readback-unit-final.log",
