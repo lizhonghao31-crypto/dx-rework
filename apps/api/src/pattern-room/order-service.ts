@@ -1,3 +1,5 @@
+import {requireBoardSample} from '../production-platform/development-board-sample-gate.js';
+import {developmentDocumentRow} from '../production-platform/development-round-repository.js';
 import {technicalMeasurementDocument} from '../production-platform/development-technical-repository.js';
 import {syncDevelopmentPatchAssignment} from '../production-platform/development-patch-assignment.js';
 import {businessNow,assertAcceptanceAssignee} from '../acceptance-clock/business-time.js';
@@ -439,10 +441,14 @@ export class PatternRoomOrderService {
       requestHash:createHash('sha256').update(JSON.stringify({orderId,...parsed,developmentRevision:context})).digest('hex'),expiresAt:new Date('9999-12-31T00:00:00Z')},
       async()=>({statusCode:200,response:{orderId:await this.reworkWithClient(client,actor,orderId,parsed,undefined,context,true)}}))).response;
   }
-  private async requestReworkBound(actor: TrustedActorContext, orderId: string, input: unknown, key: string,patchIssueId?:string,revisionContext?:DevelopmentRevisionContext) {
+  /** Only the persisted original technical decision can request this kind of successor. */
+  requestDevelopmentNewRoundAfterPatchDecision(actor:TrustedActorContext,orderId:string,input:unknown,key:string,issueId:string){
+    return this.requestReworkBound(actor,orderId,input,key,undefined,undefined,issueId);
+  }
+  private async requestReworkBound(actor: TrustedActorContext, orderId: string, input: unknown, key: string,patchIssueId?:string,revisionContext?:DevelopmentRevisionContext,newRoundIssueId?:string) {
     const parsed = parse(RequestPatternReworkSchema, input), action = "pattern_room.order.rework_requested";
-    return this.mutate(actor, "pattern_room:orders:rework", action, key, { orderId, ...parsed,...(revisionContext?{developmentRevision:revisionContext}:{}) }, async (client, effective) => {
-      return this.reworkWithClient(client,effective,orderId,parsed,patchIssueId,revisionContext);
+    return this.mutate(actor, "pattern_room:orders:rework", action, key, { orderId, ...parsed,...(revisionContext?{developmentRevision:revisionContext}:{}),...(newRoundIssueId?{newRoundIssueId}:{}) }, async (client, effective) => {
+      return this.reworkWithClient(client,effective,orderId,parsed,patchIssueId,revisionContext,false,undefined,newRoundIssueId);
     }, true);
   }
 
@@ -464,7 +470,7 @@ export class PatternRoomOrderService {
     await this.reworkWithClient(client,actor,orderId,input,undefined,undefined,false,{sourceId,roundNumber:nextRound});
   }
 
-  private async reworkWithClient(client:PoolClient,effective:TrustedActorContext,orderId:string,parsed:z.infer<typeof RequestPatternReworkSchema>,patchIssueId?:string,revisionContext?:DevelopmentRevisionContext,authorizedReturn=false,publishedBoard?:{sourceId:string;roundNumber:number}){
+  private async reworkWithClient(client:PoolClient,effective:TrustedActorContext,orderId:string,parsed:z.infer<typeof RequestPatternReworkSchema>,patchIssueId?:string,revisionContext?:DevelopmentRevisionContext,authorizedReturn=false,publishedBoard?:{sourceId:string;roundNumber:number},newRoundIssueId?:string){
     const action='pattern_room.order.rework_requested';
       const { order, round } = await this.target(client, effective, orderId, parsed, ["pending_confirmation", "completed"],authorizedReturn?revisionContext!.sourceId:undefined);
       if (order.kind !== "pattern" || round.completed_at === null) throw new ApplicationError("INVALID_STATE_TRANSITION", "打板当前轮次完工后才能发起原单返工", 409);
@@ -479,6 +485,21 @@ export class PatternRoomOrderService {
         if(!this.options.transactionClient||!linked||!(await client.query(`SELECT 1 FROM digital_development_patch_issues i JOIN digital_development_patch_decisions d USING(issue_id)
           WHERE i.issue_id=$1 AND i.source_id=$2 AND d.decision='patch' AND d.reusable_artifacts
           AND d.decided_by=$3 AND i.round_number=(SELECT coalesce(max(route_version),1) FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=i.source_id)`,[patchIssueId,linked.source_id,effective.actorId])).rowCount)throw new ApplicationError('FORBIDDEN','补做须依据本单当前技术主管判定',403);
+      }
+      if(newRoundIssueId){
+        const proof=this.options.transactionClient&&linked&&(await client.query(`SELECT 1 FROM digital_development_patch_issues i
+          JOIN digital_development_patch_decisions d USING(issue_id) JOIN digital_production_tasks t ON t.task_id=i.tail_task_id
+          JOIN digital_production_task_access a ON a.task_id=t.task_id AND a.source_id=i.source_id AND a.task_kind='development_tail_check'
+          JOIN digital_development_route_facts f ON f.task_id=t.task_id AND f.source_id=i.source_id AND f.route_version=i.round_number
+          WHERE i.issue_id=$1 AND i.source_id=$2 AND d.decision='new_round' AND d.decided_by=$3
+           AND t.route_version=i.round_number AND t.state='completed' AND f.kind='尾查退回'
+           AND i.round_number=(SELECT coalesce(max(round_number),1) FROM digital_development_rounds WHERE source_id=i.source_id)`,
+          [newRoundIssueId,linked.source_id,effective.actorId])).rowCount;
+        if(!proof)throw new ApplicationError('FORBIDDEN','重做须依据本单当前有效尾查退回和原技术判定',403);
+      }else if(linked&&!patchIssueId&&!publishedBoard&&!revisionContext?.returnTaskId){
+        const basis=await developmentDocumentRow(client,linked.source_id);
+        if(!basis)throw new ApplicationError('CONFLICT','原开发单发布轮次无法核对，未建立新打板轮',409);
+        await requireBoardSample(client,linked.source_id,basis.round_number);
       }
       const roundId = randomUUID();
       await client.query(`INSERT INTO pattern_room_rounds(round_id,order_id,round_type,round_index,status,category_id,price_version,category_name,unit,unit_price,quantity,agreed_amount,requested_by,request_reason,reason_category)

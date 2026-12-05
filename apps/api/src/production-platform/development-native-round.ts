@@ -27,7 +27,7 @@ export async function linkedDevelopmentOrder(db:DB,sourceId:string,lock=false):P
 }
 
 /** A development round never inherits whichever native round happens to be current. */
-export async function developmentNativeRound(db:DB,sourceId:string,roundNumber:number):Promise<string|null>{
+export async function developmentNativeRound(db:DB,sourceId:string,roundNumber:number,options:{exact?:boolean}={}):Promise<string|null>{
  if(!await linkedDevelopmentOrder(db,sourceId))return null;
  const creation=(await db.query(`SELECT r.round_id,e.after_state->'value'->>'developmentRound' AS development_round
   FROM digital_development_pattern_links l JOIN pattern_room_rounds r USING(order_id)
@@ -44,6 +44,7 @@ export async function developmentNativeRound(db:DB,sourceId:string,roundNumber:n
    WHERE e.entity_type='digital_development' AND e.entity_id=$1::text
     AND e.action IN ('development_round_published','development_board_native_round_activated') AND e.after_state->>'roundNumber'=$2::text`,[sourceId,round])).rows;
   if(rows.length)return rows.length===1?rows[0]!.round_id:null;
+  if(options.exact)return null;
   const inherited=(await db.query(`SELECT t.route_version FROM digital_development_rounds d
    JOIN digital_production_tasks t ON t.task_id::text=d.inherited->'development_sewing'->>'taskId'
    JOIN digital_production_task_access a USING(task_id)

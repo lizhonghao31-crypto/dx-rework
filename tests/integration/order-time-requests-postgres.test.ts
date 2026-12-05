@@ -76,6 +76,34 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   return {sourceId:source.sourceId,photo,operation,actor,material};
  };
  const submit=async(row:Awaited<ReturnType<typeof make>>)=>{const check=await requests.check(row.actor,row.operation);return requests.submit(row.actor,{operation:row.operation,fingerprint:check.fingerprint,reason:'TEST 按实际工艺申请本单调整'},randomUUID());};
+ const finishBoardBeforeRevision=async(row:Awaited<ReturnType<typeof make>>,beforeInspection?:()=>Promise<void>)=>{
+  const {sourceId}=row,execution=new DevelopmentExecutionService(f.db,true,native),worker=f.people['pattern-room-worker']!,clerk=f.people['development-clerk']!;
+  const state=()=>execution.read(f.root,sourceId),task=async(kind:string)=>(await state()).tasks.find(item=>item.taskKind===kind&&item.routeVersion===1)!;
+  const start=await state(),materials=await task('development_materials');
+  if(!start.fixedCutting?.valid||start.fixedCutting.assigneeId!==worker.actorId)
+   await execution.configureFixedCutting(f.root,sourceId,{expectedVersion:start.fixedCutting?.version??0,assigneeId:worker.actorId,reason:'TEST 原固定裁板岗位'},randomUUID());
+  if(materials&&materials.state!=='completed'){
+   const items=row.material?[{materialId:row.material.materialId,physical:true,quantity:true,color:true,specification:true}]:[];
+   const verification=(await state()).materialVerification!;
+   const checked=await execution.saveMaterials(clerk,sourceId,{taskId:materials.taskId,expectedDocumentVersion:verification.documentVersion,expectedVersion:verification.version,
+    entries:items.map(item=>({...item,usage:'use',note:'',confirmedWith:''})),note:'TEST 原轮核料',result:'通过'},randomUUID());
+   await execution.check(clerk,sourceId,{taskId:materials.taskId,expectedVerificationVersion:checked.version,result:'通过',note:'TEST 原轮核料',items},randomUUID());
+  }
+  await execution.arrange(clerk,sourceId,await arrangementInput(f.db,execution,clerk,sourceId,worker.actorId),randomUUID());
+  const sheet=(await state()).sheet,artifact=await publishedTechnicalFixture(f.db,f.root,sourceId,sheet.document!,sheet.version,worker.actorId,f.attachments,f.storage);
+  await execution.complete(f.root,sourceId,{taskId:(await task('development_pattern')).taskId,note:'TEST 原轮纸样',attachmentIds:[],artifactRef:{id:artifact.artifactSetId,version:artifact.version,scopeRef:'整款'}},randomUUID());
+  await execution.complete(f.root,sourceId,{taskId:(await task('development_cutting')).taskId,note:'TEST 原轮裁板',attachmentIds:[]},randomUUID());
+  const route={result:'通过' as const,note:'TEST 原轮实际完成',craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null};
+  const sewing=await task('development_sewing');
+  await execution.route(f.root,sourceId,{...route,taskId:sewing.taskId,attachmentIds:[await taskResult(f.db,execution,f.root,sourceId,sewing.taskId,'车板成果')]},randomUUID());
+  await beforeInspection?.();
+  const tail=await task('development_tail_check');
+  await execution.route(f.root,sourceId,{...route,taskId:tail.taskId,attachmentIds:[await taskResult(f.db,execution,f.root,sourceId,tail.taskId,'尾查照片')],
+   measurements:sheet.document!.measurements},randomUUID());
+  const capabilities=(await f.db.query<{capability:string}>(`SELECT DISTINCT c.capability FROM user_role_assignments a
+   JOIN role_capabilities c USING(role_code) WHERE a.user_id=$1 AND a.revoked_at IS NULL`,[row.actor.actorId])).rows.map(item=>item.capability);
+  await execution.route({...row.actor,authorizationCapabilities:capabilities},sourceId,{...route,taskId:(await task('development_confirmation')).taskId},randomUUID());
+ };
  const compress=(state:Awaited<ReturnType<typeof submit>>)=>Object.fromEntries(state.check.rows.flatMap(row=>row.rule&&['work','included','forecast'].includes(row.rule.kind)?[[row.parameterKey,{...row.rule,minutes:row.rule.kind==='included'?2:10} as OrderTimeRule]]:[]));
  beforeAll(async()=>{
   f=await businessAnchorFixture(url!);identity=new DigitalProductionIdentityService(f.db,true);
@@ -530,10 +558,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  it.each(['owner','production-management'] as const)('lets the actual %s apply an internal sewing revision after native work completion without gaining general remake permission',async(role)=>{
   const scene=await f.scene('2027-07-01T00:00:00.000Z');let row:Awaited<ReturnType<typeof make>>,order:Awaited<ReturnType<PatternRoomOrderService['get']>>;
   await f.runtime.run(scene,f.root,async()=>{
-   row=await make('2027-07-01');if(row.operation.kind!=='development_publish')throw Error('TEST source operation');await forms.publish(row.actor,row.sourceId,1,randomUUID(),row.operation.input.patternOrder);
-   const link=(await f.db.query('SELECT order_id FROM digital_development_pattern_links WHERE source_id=$1',[row.sourceId])).rows[0],person=(await f.db.query('SELECT person_id FROM business_people WHERE app_user_id=$1 AND active',[f.people['pattern-room-worker']!.actorId])).rows[0];
-   order=await native.get(f.root,link.order_id);order=await native.assign(f.root,order.orderId,{version:order.version,roundId:order.currentRoundId,personId:person.person_id},randomUUID());order=await native.complete(f.root,order.orderId,{version:order.version,roundId:order.currentRoundId},randomUUID());
-   expect(order.status).toBe('pending_confirmation');
+   row=await make('2027-07-01',true);if(row.operation.kind!=='development_publish')throw Error('TEST source operation');await forms.publish(row.actor,row.sourceId,1,randomUUID(),row.operation.input.patternOrder);
+   const link=(await f.db.query('SELECT order_id FROM digital_development_pattern_links WHERE source_id=$1',[row.sourceId])).rows[0];
+   await finishBoardBeforeRevision(row,async()=>{expect((await native.get(f.root,link.order_id)).status).toBe('pending_confirmation');});
+   order=await native.get(f.root,link.order_id);expect(order.status).toBe('completed');
   });
   await f.advance(scene,'2027-07-02T00:00:00.000Z');await f.runtime.run(scene,f.root,async()=>{
    const sheet=await forms.read(row!.actor,row!.sourceId),rounds=new DevelopmentRoundService(f.db,true,native),revision={basedOnRound:1,document:sheet.document!,origin:'内部发现' as const,customerComment:'',internalProblem:'TEST 已完工后须重新车缝',explanation:'TEST 原单保留计价及历史',categories:['其他' as const],affectedNodes:['车板' as const],outputKind:'整件样板' as const};
@@ -650,11 +678,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await execute.check(clerk,row!.sourceId,{taskId:material.taskId,expectedVerificationVersion:verification.version+1,result:'通过',note:'TEST 实物通过',items},randomUUID());
    oldPattern=(await f.db.query("SELECT task_id FROM digital_production_task_access WHERE source_id=$1 AND task_kind='development_pattern'",[row!.sourceId])).rows[0].task_id;
    oldDeadline=(await f.db.query('SELECT entered_at,due_at FROM digital_production_deadline_revisions WHERE task_id=$1 AND entered_at IS NOT NULL ORDER BY revision_id LIMIT 1',[oldPattern])).rows[0];
+   await finishBoardBeforeRevision(row!);
   });
-  await f.advance(scene,'2027-05-01T13:00:00.000Z');await f.runtime.run(scene,f.root,async()=>{
-   const sheet=await forms.read(row!.actor,row!.sourceId),rounds=new DevelopmentRoundService(f.db,true,native),revision={basedOnRound:1,document:{...sheet.document!,craft:'印花' as const,craftSteps:[{craftKind:'printing' as const,sequence:1}]},origin:'内部发现' as const,customerComment:'',internalProblem:'TEST 新增印花',explanation:'TEST 保留已完成核配',categories:['工艺' as const],affectedNodes:['工艺' as const],outputKind:'整件样板' as const};
+  await f.advance(scene,'2027-05-01T15:00:00.000Z');await f.runtime.run(scene,f.root,async()=>{
+   const sheet=await forms.read(row!.actor,row!.sourceId),rounds=new DevelopmentRoundService(f.db,true,native),revision={basedOnRound:1,document:{...sheet.document!,craft:'印花' as const,craftSteps:[{craftKind:'printing' as const,sequence:1}]},origin:'内部发现' as const,customerComment:'',internalProblem:'TEST 新增印花',explanation:'TEST 保留已完成核配；工艺变化重新核纸样',categories:['工艺' as const],affectedNodes:['纸样' as const,'工艺' as const],outputKind:'整件样板' as const};
    const saved=await rounds.save(row!.actor,row!.sourceId,{expectedDraftVersion:0,revision},randomUUID());operation={kind:'development_revision',sourceId:row!.sourceId,input:{expectedDraftVersion:saved.draftVersion,basedOnRound:1}};
-   const checked=await requests.check(row!.actor,operation);expect(checked.feasibility).toBe('insufficient');expect(checked.rows.some(node=>node.parameterKey==='development_materials')).toBe(false);expect(checked.rows.some(node=>node.parameterKey==='development_printing')).toBe(true);
+   const checked=await requests.check(row!.actor,operation);expect(checked.feasibility,JSON.stringify({available:checked.availableMinutes,required:checked.requiredMinutes})).toBe('insufficient');expect(checked.rows.some(node=>node.parameterKey==='development_materials')).toBe(false);expect(checked.rows.some(node=>node.parameterKey==='development_printing')).toBe(true);
    await expect(rounds.publish(row!.actor,row!.sourceId,operation.input,randomUUID())).rejects.toMatchObject({code:'ORDER_TIME_REQUEST_REQUIRED'});
    expect((await forms.read(row!.actor,row!.sourceId)).latestRoundNumber).toBe(1);
    const requested=await requests.submit(row!.actor,{operation,fingerprint:checked.fingerprint,reason:'TEST 本单新增工艺需调时效'},randomUUID()),manager=f.people['production-management']!,overrides=compress(requested),preview=await requests.read(manager,requested.requestId,overrides);

@@ -4,14 +4,17 @@ import {testExecutionConfig} from '../../scripts/test-execution-config.mjs';
 correctnessBudget.setConfig({testTimeout:testExecutionConfig.correctnessTimeoutMs,hookTimeout:testExecutionConfig.correctnessTimeoutMs});
 import {randomUUID} from 'node:crypto';
 import {afterAll,beforeAll,describe,expect,it} from 'vitest';
-import {DevelopmentDocumentSchema} from '@dx-rework/contracts/digital-development';
 import type {DevelopmentRevision} from '@dx-rework/contracts/digital-development-rounds';
 import {businessAnchorFixture} from '../helpers/business-anchor-fixture.js';
 import {createHistoricalPatternFixture} from '../helpers/historical-pattern-fixture.js';
-import {DigitalProductionIdentityService} from '../../apps/api/src/production-platform/identity-service.js';
+import {exerciseDevelopmentSlaNative} from '../helpers/development-sla-native-fixture.js';
+import {taskResult} from '../helpers/development-task-result-fixture.js';
+import {arrangeTestRound} from '../helpers/development-arrangement-fixture.js';
+import {ContextBusinessClock} from '../../apps/api/src/acceptance-clock/business-time.js';
 import {DigitalDevelopmentService} from '../../apps/api/src/production-platform/development-service.js';
 import {DevelopmentRoundService} from '../../apps/api/src/production-platform/development-round-service.js';
 import {DevelopmentExecutionService} from '../../apps/api/src/production-platform/development-execution-service.js';
+import {DigitalProductionTaskService} from '../../apps/api/src/production-platform/task-service.js';
 import {PatternRoomOrderService} from '../../apps/api/src/pattern-room/order-service.js';
 import {TodoProjectionService} from '../../apps/api/src/todos/projection-service.js';
 import {TodoService} from '../../apps/api/src/todos/service.js';
@@ -26,13 +29,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const run=<T>(action:()=>Promise<T>)=>scene?f.runtime.run(scene,f.root,action):action();return {at,scene,run};
  };
  const source=async()=>{
-  const forms=new DigitalDevelopmentService(f.db,true),identity=new DigitalProductionIdentityService(f.db,true);
-  const {sourceId}=await identity.createSource(f.root,{developmentType:'头版',designStyleNo:`TEST-ROUND-${randomUUID()}`,temporaryStyleNo:null,customerCode:null},randomUUID());
-  const document=DevelopmentDocumentSchema.parse({documentFormatVersion:2,sizeQuantities:[1],template:'上衣',quantity:1,sampleSize:'M',orderDate:null,returnDate:null,unit:'inch',sizes:['M'],measurements:[{name:'袖长',values:['6']}],interlining:'',placketInterlining:'',sewingThread:'',buttonholeThread:'',stitchDensity:'',washingIroning:'',packaging:'',formalSizes:'',casualSizes:'',mainLabel:false,mainLabelMethod:'',sizeLabel:false,careLabel:false,instructions:'TEST unchanged making basis',craft:'无',washing:'免洗',materials:[],files:[{attachmentId:await f.image(f.root),kind:'款图'}]});
-  const saved=await forms.save(f.root,sourceId,{expectedVersion:0,document},randomUUID());await forms.publish(f.root,sourceId,saved.version,randomUUID());return {sourceId,forms};
+  const todos=new TodoProjectionService(new TodoService(f.db)),native=new PatternRoomOrderService(f.db,todos,{ordersEnabled:true});
+  const worker=f.people['pattern-room-worker']!,forms=new DigitalDevelopmentService(f.db,true,native);
+  const [sample]=await exerciseDevelopmentSlaNative(f.db,todos,f.root,worker.actorId,new ContextBusinessClock(f.db),[['无','免洗']]);
+  return {...sample!,forms,native,worker};
  };
  for(const mode of ['past','current','future','ordinary'] as const)it(`${mode}: original plus two revisions keep publication/entry/deadline in the same trusted domain`,async()=>{
-  const {at,scene,run}=await context(mode),p=await run(source),rounds=new DevelopmentRoundService(f.db,true);
+  const {at,scene,run}=await context(mode),p=await run(source),rounds=new DevelopmentRoundService(f.db,true,p.native);
+  const execution=new DevelopmentExecutionService(f.db,true,p.native);
   const original=(await f.db.query('SELECT to_jsonb(d) AS value FROM digital_development_documents d WHERE source_id=$1',[p.sourceId])).rows[0].value;
   for(const basedOnRound of [1,2]){
    const sheet=await p.forms.read(f.root,p.sourceId),revision:DevelopmentRevision={basedOnRound,document:sheet.document!,origin:'内部发现',customerComment:'',internalProblem:'TEST本轮车缝',explanation:'TEST unchanged source quantity',categories:['车缝'],affectedNodes:['车板'],outputKind:'整件样板'};
@@ -46,6 +50,21 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const audit=(await f.db.query("SELECT created_at FROM audit_events WHERE entity_id=$1 AND action='development_round_published' AND after_state->>'roundNumber'=$2",[p.sourceId,String(basedOnRound+1)])).rows[0];
    if(scene)expect(row.published_at.toISOString()).toBe(at);else {expect(row.published_at.getTime()).toBeGreaterThanOrEqual(before);expect(row.published_at.getTime()).toBeLessThanOrEqual(after);}
    expect(audit.created_at.getTime()).toBeGreaterThanOrEqual(before-1000);expect(audit.created_at.getTime()).toBeLessThanOrEqual(after+1000);expect(row.document.quantity).toBe(1);
+   await run(async()=>{
+    const order=await p.native.get(f.root,p.orderId);
+    await p.native.assign(f.root,p.orderId,{version:order.version,roundId:order.currentRoundId,personId:workerPerson,amount:'0'},randomUUID());
+    await arrangeTestRound(f.db,execution,f.root,p.sourceId,p.worker.actorId);
+   });
+   const current=async(kind:string)=>(await execution.read(f.root,p.sourceId)).tasks.find(t=>t.routeVersion===basedOnRound+1&&t.taskKind===kind)!;
+   const route=async(kind:string)=>{
+    const task=await current(kind),photo=kind==='development_sewing'?'车板成果':kind==='development_tail_check'?'尾查照片':null;
+    await execution.route(f.root,p.sourceId,{taskId:task.taskId,result:'通过',note:'TEST 原轮实际入岗',craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null,
+     ...(photo?{attachmentIds:[await taskResult(f.db,execution,f.root,p.sourceId,task.taskId,photo)]}:{}),
+     ...(kind==='development_tail_check'?{measurements:row.document.measurements}:{})},randomUUID());
+   };
+   await run(async()=>{if((await current('development_sewing_transfer'))?.state==='ready')await route('development_sewing_transfer');
+    const sewing=await current('development_sewing');
+    if(sewing.state==='pending')await new DigitalProductionTaskService(f.db).handover(p.worker,sewing.taskId,{note:'TEST 原车板实际接收'},randomUUID());});
    const tasks=(await run(()=>new DevelopmentExecutionService(f.db,true).read(f.root,p.sourceId))).tasks.filter(task=>task.routeVersion===basedOnRound+1&&task.state==='ready');
    expect(tasks.length).toBeGreaterThan(0);for(const task of tasks){
     if(scene&&task.enteredAt)expect(task.enteredAt).toBe(row.published_at.toISOString());
@@ -53,6 +72,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     else if(task.dueAt&&task.slaHours!==null)expect(task.dueAt).toBe(new Date(Date.parse(task.enteredAt)+task.slaHours*3600000).toISOString());
    }
    await run(()=>rounds.publish(f.root,p.sourceId,input,key));expect((await f.db.query('SELECT count(*)::int n FROM digital_development_rounds WHERE source_id=$1 AND round_number=$2',[p.sourceId,basedOnRound+1])).rows[0].n).toBe(1);
+   if(basedOnRound===1)await run(async()=>{await route('development_sewing');await route('development_tail_check');await route('development_confirmation');});
   }
   expect((await f.db.query('SELECT to_jsonb(d) AS value FROM digital_development_documents d WHERE source_id=$1',[p.sourceId])).rows[0].value).toEqual(original);
   expect(await p.forms.publishedVersions(f.root,p.sourceId)).toMatchObject({total:3,items:[{roundNumber:3},{roundNumber:2},{roundNumber:1}]});

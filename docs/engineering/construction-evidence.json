@@ -1,197 +1,201 @@
 {
   "version": 1,
-  "base": "9a09889d3ab9607b26074e8c5090a27bb5b20043",
+  "base": "54521c498bde5c2c39dc4133d485b84740e6c8b5",
+  "sourceFingerprint": "800d5b69552129e4dc304393699ca685d289ea9640c2722d3c6832bdd79f6ef7",
   "risk": "full",
-  "sourceFingerprint": "7aa850083e635aa2c90db21aae8d5b4c0016c04209496fe8410082526b7e9757",
   "rules": [
     {
-      "rule": "开发建单和实际旧表单在一个满宽工艺卡内走原选项、顺序及旧写入。原非向导草稿继续按原章节办理；未选保持未选，不自动当成明确不加工。",
-      "source": "批准的《模块02｜工艺区与必填红星补漏施工方案》v0 https://chatgpt.com/c/6b0a66e2-a2f0-83e8-83cb-6a2aaef8a605?messageId=38a9c29e-018f-5999-905b-7a87d61e7ffb",
+      "rule": "当前自然业务顺序先产生本轮有效尾查通过和原打板内部交接，再发下一轮同单板房复版；没有客户确认、寄样或大货前置。",
+      "source": "用户已授权的《复版四项修复施工方案》v1，只施工 PR1；https://chatgpt.com/library?file_id=libfile_fde3_f-8efade6e56f88191afc7959fcc575ef7_c8d3bf5d609c8191bce6411a30e94d44",
+      "initialization": "原发布基线从设计师原入口复现过早发布返回 200，开发变第 2 轮，原打板仍仅 1 轮。候选从同一原入口两次走纸样、裁板、车板、尾查和设计内部收件，再分别发布 2、3；已有早期草稿为历史夹具不代表正常写入。",
+      "dateAndPermission": "原设计师实名模拟签名会话、既有 Root 及本轮板房角色。以待办任务权限及真实同档案、来源轮、制作轮锁和原业务时间为准；前轮或旧页不顶替。",
       "writes": [
-        "apps/web/src/development-craft-entry.tsx#DevelopmentLegacyCraftField",
-        "apps/web/src/independent-craft-field.tsx#DevelopmentCreationCraftField",
-        "apps/web/src/independent-craft-field.css",
-        "apps/web/src/digital-development-create-form.tsx#DevelopmentCreateForm",
-        "apps/web/src/development-document-fields.tsx#DevelopmentDocumentFields",
-        "apps/web/src/document-editor.tsx#DocumentSection",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
+        "apps/web/src/digital-development-panel.tsx#beginBoardRevision",
+        "apps/web/src/development-board-revision-dialog.tsx#publicationBlock",
+        "apps/api/src/production-platform/development-round-service.ts#proactiveSampleRevision",
+        "apps/api/src/production-platform/development-round-service.ts#requireBoardSample",
+        "apps/api/src/production-platform/development-round-service.ts#publishWithClient",
+        "apps/api/src/production-platform/development-board-sample-gate.ts#boardSampleGate",
+        "apps/api/src/production-platform/development-native-round.ts#developmentNativeRound",
+        "apps/api/src/pattern-room/order-service.ts#reworkWithClient",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#blocks the next board round"
       ],
       "reads": [
-        "apps/web/src/order-document-container.tsx#documentChapters",
-        "apps/web/src/development-creation-draft.ts",
-        "apps/api/src/production-platform/development-service.ts#save",
-        "packages/contracts/src/digital-development.ts#developmentCraftRequirementOptions"
+        "apps/api/src/production-platform/development-round-routes.ts",
+        "apps/api/src/production-platform/development-route-service.ts",
+        "apps/api/src/production-platform/development-round-repository.ts",
+        "apps/api/src/production-platform/development-board-publication.ts"
       ],
       "oldTests": [
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#uses one responsive creation craft card",
-        "tests/integration/fixed-timeline-native-browser-postgres.test.ts#saves the actual chosen craft order"
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#publishes a board revision on the original",
+        "tests/integration/native-rework-round-clock-postgres.test.ts"
       ],
       "newTests": [
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#keeps the actual old non-wizard draft",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#blocks a legacy publish while a newer craft choice"
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#blocks the next board round"
       ],
-      "initialization": "用真实开发来源准备齐全的旧非向导草稿，两个已保存步骤、未确认顺序及绑定原图。另准备没有做出加工决定的旧草稿。新建原向导和外洗夹具不改初始化。 独立夹具已保存明确不加工，再从原入口改点需要或特殊工艺，未选择时故意点击原发布。",
-      "dateAndPermission": "使用原样衣设计师认证及原草稿写权限，未改变日期、发号、老单、独立洗水或大货适用工艺。",
-      "expectation": "原章节保存、返回和重开同一草稿，原图、顺序与未确认标志不变。未选先保存还是未选，明确按不需要再保存才读出不加工。新建原校验报错和焦点恢复保持。 旧候选曾把未完成意图按上一次不加工发布成功，复验必须核未发出原发布请求、原草稿仍能按原记录保存。",
+      "expectation": "首轮及次轮均先拒绝，不写新草稿、制作轮或派工；存量草稿保留、未交接拒发。出样后允许发下轮但只创建一次，同键回原回执、过期新键拒绝。无客户最终认可仍能办，独立工艺、洗水、仓库和寄样不被派新任务。",
       "checks": [
-        "craft-review-final-native",
-        "craft-review-final-pinned"
+        "revision-gate-browser-final",
+        "revision-gate-pg-final",
+        "revision-gate-older-final"
       ]
     },
     {
-      "rule": "两类原转正式显示已登记的开发工艺和同版附件，只读，确认命令仍只传原订购资料，不改变单据身份。备料不增加工艺卡。",
-      "source": "批准的《模块02｜工艺区与必填红星补漏施工方案》v0 https://chatgpt.com/c/6b0a66e2-a2f0-83e8-83cb-6a2aaef8a605?messageId=38a9c29e-018f-5999-905b-7a87d61e7ffb",
+      "rule": "已误发的真旧待办、独立工艺和可信内部尾查处置保留原入口，不通过客户端文字豁免。",
+      "source": "用户已授权的《复版四项修复施工方案》v1，只施工 PR1；https://chatgpt.com/library?file_id=libfile_fde3_f-8efade6e56f88191afc7959fcc575ef7_c8d3bf5d609c8191bce6411a30e94d44",
+      "initialization": "使用历史夹具还原发布前已有的新轮及其原旧待办，实际操作旧纸样、工艺、文员、裁车尾设计与原制单。另验真实尾查退回后，主管原判定的补做及新整轮。",
+      "dateAndPermission": "原权限继续：原任务真实尾查监督、岗位执行、合法技术决定及实际核定计价；只用同单同轮真实已经记账的尾查任务与决定，不对角色或客户端加权。",
       "writes": [
-        "apps/web/src/development-craft-requirements.tsx#DevelopmentReadOnlyCraft",
-        "apps/web/src/digital-development-create-form.tsx#confirmationCraftAttachment",
-        "apps/web/src/development-craft-entry.tsx#DevelopmentCraftReadout",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
+        "apps/api/src/pattern-room/order-service.ts#requestDevelopmentNewRoundAfterPatchDecision",
+        "apps/api/src/production-platform/development-technical-service.ts#decidePatch",
+        "tests/integration/development-technical-postgres.test.ts",
+        "tests/helpers/historical-board-publication-fixture.ts",
+        "apps/api/src/production-platform/development-board-sample-gate.ts#development_patch_tail_check"
       ],
       "reads": [
-        "apps/web/src/digital-designer-workspace.tsx#beginConfirmation",
-        "apps/api/src/production-platform/identity-routes.ts",
-        "apps/api/src/production-platform/development-round-routes.ts",
-        "apps/web/src/order-time-production-route.tsx"
+        "apps/api/src/production-platform/development-board-craft-continuity.ts",
+        "apps/api/src/production-platform/development-execution-read.ts",
+        "apps/api/src/production-platform/production-readiness-repository.ts"
       ],
       "oldTests": [
-        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts#converts the original preorder in the wizard",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#keeps the same pure development source"
+        "tests/integration/development-technical-postgres.test.ts#finishes a still-current original paper",
+        "tests/integration/development-technical-postgres.test.ts#keeps local patch",
+        "tests/integration/development-technical-postgres.test.ts#opens a new development round"
       ],
-      "initialization": "分别保留正式开发与投料转换用的原发布资料、原工艺和订购条件，继续使用已有真实设计师、跟单及仓库测试账号。",
-      "dateAndPermission": "只使用本单精确发布轮次的既有签名附件路径和原权限，未改原指派、校验、交期、发布或审批时钟。",
-      "expectation": "两个原入口的确认 POST 均成功，数据库同源仅一份正式记录。原工艺、顺序、说明附图不变，浏览器可经原权限读取精确版本挂图。",
+      "newTests": [
+        "tests/integration/development-technical-postgres.test.ts#PR03 retains completed material verification"
+      ],
+      "expectation": "已发但未有制作轮的历史记录用原内部交接续接，不再发布；旧工艺原审批和待办保持，真补做过尾查后仍须完成自己的内部交接。",
       "checks": [
-        "craft-review-final-native",
-        "craft-review-final-pinned"
+        "revision-gate-browser-final",
+        "revision-gate-pg-final",
+        "revision-gate-older-final"
       ]
     },
     {
-      "rule": "同单板房复版只显示冻结的工艺及顺序，可修改原非外洗说明。原旧复版继续使用其既有章节及权限。",
-      "source": "批准的《模块02｜工艺区与必填红星补漏施工方案》v0 https://chatgpt.com/c/6b0a66e2-a2f0-83e8-83cb-6a2aaef8a605?messageId=38a9c29e-018f-5999-905b-7a87d61e7ffb",
+      "rule": "原制单与版本、客户交期时效及下游按原边界生效，不由复版草稿修改。",
+      "source": "用户已授权的《复版四项修复施工方案》v1，只施工 PR1；https://chatgpt.com/library?file_id=libfile_fde3_f-8efade6e56f88191afc7959fcc575ef7_c8d3bf5d609c8191bce6411a30e94d44",
+      "initialization": "制单单独测试真实角色先完成第 1 轮出样、初始正式依据 60；发起草稿 58 继续编辑原制单，正式发布复版后核对来源并走原制单发布。另以实际出样完成替代旧时效夹具中仅车板完成。",
+      "dateAndPermission": "主跟单、原板房设计及原时效审批用户保持原权限，不新增审批、岗位、数据库迁移。旧制单历史和不相关全系统权限未动。",
       "writes": [
-        "apps/web/src/digital-development-panel.tsx#legacyRevisionCraft",
-        "apps/web/src/development-document-fields.tsx#legacyRevisionEditor",
-        "apps/web/src/development-craft-requirements.tsx#fixedAttachments",
-        "apps/web/src/document-editor.tsx#chapterId"
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#publishes a board revision on the original",
+        "tests/integration/order-time-requests-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/integration/development-round-history-clock-postgres.test.ts"
       ],
       "reads": [
-        "apps/web/src/development-board-revision-dialog.tsx#DevelopmentBoardRevisionDialog",
-        "apps/api/src/production-platform/development-round-routes.ts",
-        "apps/api/src/production-platform/development-workbench-board-brief.ts"
+        "apps/api/src/production-platform/production-instruction-service.ts",
+        "apps/api/src/production-platform/bulk-preparation-service.ts",
+        "apps/api/src/production-platform/order-time-native-commands.ts"
       ],
       "oldTests": [
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#keeps selected board reference originals",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts#submits current edits to a retained revision draft"
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#publishes a board revision on the original",
+        "tests/integration/order-time-requests-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/integration/development-round-history-clock-postgres.test.ts"
       ],
-      "initialization": "按正式开发单、原作业任务、真实工艺挂图及两个原评语附件准备，保存后重新读取原轮次、订正后重开并发布。",
-      "dateAndPermission": "按原设计师办理复版和原纸样角色读回，冻结历史、他人附件和已锁权限均未更改，不改迁移或后端。",
-      "expectation": "新轮只改变编辑过的非外洗说明；发布后的原工艺标签、顺序、附件和报价工艺任务不变，历史打印仍不包含本轮参考图。",
+      "expectation": "同一制单主键，草稿和来源核对不提前生效，仅原制单新版本发布使下游由 60 读到 58；本地读回测试，不代替现场验收。",
       "checks": [
-        "craft-review-final-native",
-        "craft-review-final-retained"
-      ]
-    },
-    {
-      "rule": "开发页面必填红星留在原标签旁边并保留原输入校验；原选填幅宽仍是选填，业务错误仍从原入口处理。",
-      "source": "批准的《模块02｜工艺区与必填红星补漏施工方案》v0 https://chatgpt.com/c/6b0a66e2-a2f0-83e8-83cb-6a2aaef8a605?messageId=38a9c29e-018f-5999-905b-7a87d61e7ffb",
-      "writes": [
-        "apps/web/src/development-required-label.tsx",
-        "apps/web/src/development-required-label.css",
-        "apps/web/src/workbench-development-sheet-fields.tsx",
-        "apps/web/src/development-document-fields.tsx",
-        "apps/web/src/digital-development-create-form.tsx",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
-      ],
-      "reads": [
-        "apps/web/src/development-entry-controls.tsx",
-        "apps/web/src/development-designer-correction.tsx",
-        "apps/web/src/digital-development-validation.ts"
-      ],
-      "oldTests": [
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#returns to the actual craft control when a workbench craft attachment blocks publication",
-        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts#lets the actual merchandiser enter"
-      ],
-      "initialization": "旧表单、现代工艺路径、原转单及真实发布夹具；1440、1024、390 CSS 像素原页面，现有表格局部滚动不改。",
-      "dateAndPermission": "保留本来存在的 required 语义和原校验，不改变谁可操作，也不重写历史或推广到大货共享控件。",
-      "expectation": "一个标签只有一个星号且不独立一行，卡片占可用宽度并按容器换行；原缺项依然定位拦截、补齐照常发布。",
-      "checks": [
-        "craft-review-final-native",
-        "craft-review-final-pinned"
+        "revision-gate-browser-final",
+        "revision-gate-pg-final",
+        "revision-gate-older-final"
       ]
     }
   ],
   "checks": [
     {
-      "id": "craft-review-final-native",
+      "id": "revision-gate-browser-final",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
-      "skipped": 45,
-      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh craft-review-final-native 56901 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'blocks a legacy publish while|keeps the actual old non-wizard draft|keeps selected board reference originals|fills missing procurement quantity'",
-      "testedHead": "2f61226360305668d3982a3f388c527f857bc5d7",
-      "sourceFingerprint": "7aa850083e635aa2c90db21aae8d5b4c0016c04209496fe8410082526b7e9757",
-      "context": "Real signed original App, Chromium 141.0.7390.37, PostgreSQL 16.16 isolated app role, verified cleanup in both databases. Candidate diff in /tmp/dx-module02-craft-remote-verification. Raw log and Vitest JSON in /tmp/dx-module02-craft-evidence/craft-review-final-native.{log,json}.",
-      "log": "/tmp/dx-module02-craft-evidence/craft-review-final-native.log",
-      "cwd": "/tmp/dx-module02-craft-remote-verification",
-      "startedAt": "2026-12-05T02:40:51Z",
-      "endedAt": "2026-12-05T02:43:03Z",
-      "logSha256": "4339966c74bab9c7637fe7e5090f1a8e1be4ecdb1fbe4e34e62a21d203af13c3",
+      "skipped": 46,
+      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh revision-gate-browser-final 17657 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'blocks the next board round|publishes a board revision on the original|keeps selected board reference|starts one effective clock'",
+      "testedHead": "54521c498bde5c2c39dc4133d485b84740e6c8b5",
+      "sourceFingerprint": "800d5b69552129e4dc304393699ca685d289ea9640c2722d3c6832bdd79f6ef7",
+      "cwd": "/tmp/dx-revision-output-gate",
+      "log": "/tmp/dx-module02-craft-evidence/revision-gate-browser-final.log",
+      "startedAt": "2026-12-05T04:44:29Z",
+      "endedAt": "2026-12-05T04:48:13Z",
+      "logSha256": "f2e435282c6365c8698261381631486027a67f7200a052ff4a22188413f81c6b",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "9f428a73a72c9cde44424a5ee22c857369d6fcfa9ac2a9f0001574ef1868de0e"
+          "sha256": "a0e3bdba02b87c7052ec9c07af8e27d331d86655a210ac2aa6a10ca4fb15d388"
         }
-      ]
+      ],
+      "context": "发布基线 54521c49 加本 PR 工作树。隔离 PostgreSQL 16.16、无超权应用角色，真实原服务和迁移；浏览器组用实际 Chromium 141.0.7390.37 与签名会话。清理回执两库无测试 schema，非 Acceptance 现场。"
     },
     {
-      "id": "craft-review-final-pinned",
+      "id": "revision-gate-pg-final",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 4,
+      "passed": 25,
       "failed": 0,
-      "skipped": 52,
-      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh craft-review-final-pinned 56902 tests/integration/preorder-material-investment-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'resumes an unnumbered draft, recovers preorder publication|saves the actual chosen craft order as a native draft and restores it at1165px|converts the original preorder in the wizard|lets the actual merchandiser enter'",
-      "testedHead": "2f61226360305668d3982a3f388c527f857bc5d7",
-      "sourceFingerprint": "7aa850083e635aa2c90db21aae8d5b4c0016c04209496fe8410082526b7e9757",
-      "context": "Real signed original App, Chromium 141.0.7390.37, PostgreSQL 16.16 isolated app role, verified cleanup in both databases. Candidate diff in /tmp/dx-module02-craft-remote-verification. Raw log and Vitest JSON in /tmp/dx-module02-craft-evidence/craft-review-final-pinned.{log,json}.",
-      "log": "/tmp/dx-module02-craft-evidence/craft-review-final-pinned.log",
-      "cwd": "/tmp/dx-module02-craft-remote-verification",
-      "startedAt": "2026-12-05T02:41:07Z",
-      "endedAt": "2026-12-05T02:43:11Z",
-      "logSha256": "ab229e4074d5e9a1a476ecd7337defb163ec4b2abe43039a5b9688792f599a04",
+      "skipped": 154,
+      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh revision-gate-pg-final 17659 tests/integration/development-technical-postgres.test.ts tests/integration/production-readiness-postgres.test.ts tests/integration/order-time-requests-postgres.test.ts tests/integration/development-round-history-clock-postgres.test.ts -t 'PR2|PR03 retains completed|R5 binds a newly|R5 creates a separate native whole remake|finishes a still-current|local patch|technical basis and no paper|whole/key-result|proven inherited artifact|uses current native bulk prerequisites|applies the explicit accessories source decision|without gaining general remake permission|applies a saved internal craft change|original plus two revisions'",
+      "testedHead": "54521c498bde5c2c39dc4133d485b84740e6c8b5",
+      "sourceFingerprint": "800d5b69552129e4dc304393699ca685d289ea9640c2722d3c6832bdd79f6ef7",
+      "cwd": "/tmp/dx-revision-output-gate",
+      "log": "/tmp/dx-module02-craft-evidence/revision-gate-pg-final.log",
+      "startedAt": "2026-12-05T04:45:41Z",
+      "endedAt": "2026-12-05T04:48:19Z",
+      "logSha256": "7ff6d258c7ea176f174f25fd400cc7b18a03769db87793197d0b56d447cf1278",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "03bc421b7644e114032db3bc08bd431738c59014e7fdebc96970deef9d5c5492"
+          "sha256": "42116fed05118843c86ceda95b554c59a1e44c7e323123af06857488db5c7509"
         }
-      ]
+      ],
+      "context": "发布基线 54521c49 加本 PR 工作树。隔离 PostgreSQL 16.16、无超权应用角色，真实原服务和迁移；浏览器组用实际 Chromium 141.0.7390.37 与签名会话。清理回执两库无测试 schema，非 Acceptance 现场。"
     },
     {
-      "id": "craft-review-final-retained",
+      "id": "revision-gate-older-final",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 2,
+      "passed": 6,
       "failed": 0,
       "skipped": 45,
-      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh craft-review-final-retained 56903 tests/integration/development-execution-read-native-browser-postgres.test.ts -t 'submits current edits to a retained revision draft|Acceptance R3 continues existing independent revision drafts'",
-      "testedHead": "2f61226360305668d3982a3f388c527f857bc5d7",
-      "sourceFingerprint": "7aa850083e635aa2c90db21aae8d5b4c0016c04209496fe8410082526b7e9757",
-      "context": "Real signed original App, Chromium 141.0.7390.37, PostgreSQL 16.16 isolated app role, verified cleanup in both databases. Candidate diff in /tmp/dx-module02-craft-remote-verification. Raw log and Vitest JSON in /tmp/dx-module02-craft-evidence/craft-review-final-retained.{log,json}.",
-      "log": "/tmp/dx-module02-craft-evidence/craft-review-final-retained.log",
-      "cwd": "/tmp/dx-module02-craft-remote-verification",
-      "startedAt": "2026-12-05T02:41:07Z",
-      "endedAt": "2026-12-05T02:42:37Z",
-      "logSha256": "1cb4a96c2321b926c53e8d2289829aceaab81dc28d33b16f893a27e5bd4d0c86",
+      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh revision-gate-older-final 17661 tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/native-rework-round-clock-postgres.test.ts -t 'Acceptance R3 continues existing independent|submits current edits to a retained revision|original plus two native reworks'",
+      "testedHead": "54521c498bde5c2c39dc4133d485b84740e6c8b5",
+      "sourceFingerprint": "800d5b69552129e4dc304393699ca685d289ea9640c2722d3c6832bdd79f6ef7",
+      "cwd": "/tmp/dx-revision-output-gate",
+      "log": "/tmp/dx-module02-craft-evidence/revision-gate-older-final.log",
+      "startedAt": "2026-12-05T04:45:41Z",
+      "endedAt": "2026-12-05T04:47:15Z",
+      "logSha256": "becfd395f9cdcccea9a3cb8bab2bdd90876aea859dd479850c5e46797be9ddec",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "8b878b49959981b9115b7447d786db0679c251ed49e90d0ab939e32d3a68edfe"
+          "sha256": "2cc21be6acb2af0856301a09b06cd474e2d2b139aa4a23feab494cb827c572cf"
         }
-      ]
+      ],
+      "context": "发布基线 54521c49 加本 PR 工作树。隔离 PostgreSQL 16.16、无超权应用角色，真实原服务和迁移；浏览器组用实际 Chromium 141.0.7390.37 与签名会话。清理回执两库无测试 schema，非 Acceptance 现场。"
+    }
+  ],
+  "authorizationScope": [
+    {
+      "path": "apps/api/src/production-platform/development-round-service.ts",
+      "action": "modified",
+      "kind": "core-write",
+      "symbols": [
+        "requireBoardSample",
+        "publishWithClient"
+      ],
+      "behavior": "只在原事务对同源整件样板复版首次草稿及发布作精确上一轮出样前置，保留既有幂等/权限。"
+    },
+    {
+      "path": "apps/api/src/pattern-room/order-service.ts",
+      "action": "modified",
+      "kind": "core-write",
+      "symbols": [
+        "reworkWithClient",
+        "requestDevelopmentNewRoundAfterPatchDecision"
+      ],
+      "behavior": "只在原制作轮写入前同步重读同轮前置，并保留已发历史续接、仅由真实主管技术处置可进入的原事务。"
     }
   ]
 }

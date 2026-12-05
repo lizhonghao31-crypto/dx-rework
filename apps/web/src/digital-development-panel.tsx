@@ -43,7 +43,7 @@ import {sessionCacheVersion} from './auth-session.js';
 const urls = createWebUrls(import.meta.env.BASE_URL);
 const initial = initialDevelopmentDocument;
 type RoundHistory={roundNumber:number;origin:string;customerComment:string;internalProblem:string;explanation:string;affectedNodes:string[];inherited:Record<string,{taskId:string;roundNumber:number}>};
-type Rounds={rounds:RoundHistory[];draft:BoardRevisionDraft|null;boardCommentImages?:BoardCommentImage[]};
+type Rounds={rounds:RoundHistory[];draft:BoardRevisionDraft|null;boardCommentImages?:BoardCommentImage[];boardSample?:{roundNumber:number;ready:boolean;message:string|null};draftNeedsBoardSample?:boolean};
 const sameOriginalComment=(a:RevisionCommentIntent['ref'],b:RevisionCommentIntent['ref'])=>a.commentId===b.commentId
   &&a.version===b.version&&a.sourceId===b.sourceId&&a.roundNumber===b.roundNumber&&a.scopeRef===b.scopeRef;
 export type DevelopmentSheetRead=(sheet:DevelopmentSheet,requestedRound:number|undefined)=>void;
@@ -130,6 +130,7 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
       if(current.status!=='published'||!current.document||current.roundNumber!==sheet.roundNumber)throw Error('原单正式轮次已变化，请重新读取后发起复版');
       applySheet(current);
       setRounds(fresh);
+      if(!fresh.draft&&!fresh.boardSample?.ready)throw Error(fresh.boardSample?.message??'请重新读取本轮出样记录');
       if(fresh.draft){
         if(fresh.draft.payload.boardBrief)setBoardDraft(fresh.draft);
         else{
@@ -290,7 +291,8 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
   const issue=(id:string)=>issues.find(value=>value.id===id)?.message;
   const validate=(publish=false)=>{setValidationMode(publish?"publish":"save");return developmentIssues(document,quantityInput,measurementIds.current,publish,revision,sizeQuantityInputs,Boolean(revision&&sheet?.document?.orderDate===null)).length===0;};
   const save=()=>{if(!validate())return;if(revision)void revisionAction(false);else void run(base,{expectedVersion:sheet!.version,document},"PUT");};
-  const publish=()=>{const prompt=revision&&legacyCraftPrompt(legacyPending);if(prompt){setError(prompt);return;}if(!validate(true))return;if(dirty&&!revision){setError("请先保存当前修改");return;}if(revision)void revisionAction(true);else{if(!patternChoice&&sheet?.revisionSource?.outputKind!=='工艺布片'){setError("请先选择有效打板品类与执行价，再正式提交开发单");window.document.getElementById("development-pattern-preparation")?.scrollIntoView({block:"center"});return;}void run(`${base}/publish`,{expectedVersion:sheet!.version,...(sheet?.revisionSource?.outputKind==='工艺布片'?{}:{patternOrder:patternChoice})});}};
+  const storedRevisionBlock=rounds.draftNeedsBoardSample&&!rounds.boardSample?.ready?rounds.boardSample?.message??'请重新读取本轮出样记录':undefined;
+  const publish=()=>{if(revision&&storedRevisionBlock){setError(storedRevisionBlock);return;}const prompt=revision&&legacyCraftPrompt(legacyPending);if(prompt){setError(prompt);return;}if(!validate(true))return;if(dirty&&!revision){setError("请先保存当前修改");return;}if(revision)void revisionAction(true);else{if(!patternChoice&&sheet?.revisionSource?.outputKind!=='工艺布片'){setError("请先选择有效打板品类与执行价，再正式提交开发单");window.document.getElementById("development-pattern-preparation")?.scrollIntoView({block:"center"});return;}void run(`${base}/publish`,{expectedVersion:sheet!.version,...(sheet?.revisionSource?.outputKind==='工艺布片'?{}:{patternOrder:patternChoice})});}};
   const reload=async()=>{if(writing.current||dirty&&!await confirmInApp("重新载入将丢弃未保存修改，确定继续？"))return;setBusy(true);try{const value=await digitalRequest<DevelopmentSheet>(`${base}${selectedRound?`?round=${selectedRound}`:""}`);applySheet(value);installDocument(value.document??initial());setRevision(null);setDirty(false);setError("");if(value.status==="published")setRounds(await digitalRequest<Rounds>(`${base}/rounds`));}catch(reason){setError(reason instanceof Error?reason.message:"读取失败");}finally{setBusy(false);}};
   const readRef=useTodoContentRead({routeName:'digital_development',entityId:sourceId,developmentRound:sheet?.roundNumber??1},Boolean(sheet?.document));
   const savedPrint=revision?rounds.draft?.payload.document:sheet?.document;
@@ -305,6 +307,7 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
   const directRevision=directEdit&&!embedded&&!revision&&roundsRead&&sheet?.status==='published'
     &&sheet.canEdit&&sheet.canRevise&&Boolean(sheet.document)&&(selectedRound===undefined||selectedRound===(sheet.roundNumber??1));
   const legacyRevision=Boolean(rounds.draft&&!rounds.draft.payload.boardBrief);
+  const newBoardBlocked=!rounds.draft&&!rounds.boardSample?.ready;
   const editorAvailable=directEdit&&!embedded&&!revision&&sheet?.status==='published'&&sheet.designerCorrectionEditable===true&&Boolean(sheet.document)
    &&(sheet.roundNumber??1)===(sheet.latestRoundNumber??1);
   if(directEdit&&sheet?.preorderPublication&&!sheet.preorderPublication.converted&&sheet.status==='draft'&&!sheet.productionOrderId){
@@ -320,8 +323,8 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
     <DocumentToolbar title={sheet?`开发单 · ${sheet.designStyleNo}`:"开发单"} status={busy?"保存中":correcting&&editorAvailable?`第 ${sheet.roundNumber??1} 轮 · v${sheet.version} · 编辑中`:pendingRevision?'复版提交结果待确认':error&&dirty?"没有保存成功，修改还在":dirty?"未保存修改":`${revision?`第${revision.basedOnRound+1}轮复版草稿`:sheet?.status==="published"?`已发布 · 第${sheet.roundNumber??1}轮${(sheet.roundNumber??1)===(sheet.latestRoundNumber??1)?" · 当前有效轮次":" · 历史轮次"}`:"草稿"} · ${revision?"复版草稿版本":"资料版本"} ${revision?draftVersion:sheet?.version??0}`}>
       {!embedded&&!contained&&<Button disabled={busy} onClick={onClose}>返回</Button>}
       {editorAvailable&&!correcting&&<Button variant="primary" disabled={busy} onClick={()=>{setCorrectionChapter('sheet');setCorrecting(true);}}>修改基本资料</Button>}
-      {directRevision&&!correcting&&<Button disabled={busy||Boolean(boardDraft)} title={legacyRevision?'继续修订草稿':undefined} onClick={()=>void beginBoardRevision()}>{legacyRevision?'编辑版单':rounds.draft?'继续复版':'发起复版'}</Button>}
-      {!readonly&&<><Button disabled={busy||Boolean(revision&&existingCommentRevision)} onClick={save}>保存草稿</Button><Button variant="primary" disabled={busy||Boolean(revision&&existingCommentRevision)||(!revision&&sheet?.revisionSource?.outputKind!=="工艺布片"&&!patternChoice)||Boolean(publishCurrent&&sheet?.independentRevisions&&revision?.outputKind==="整件样板"&&!patternChoice)} onClick={publish}>{revision?(sheet?.independentRevisions&&revision.origin!=="内部发现"?"建立独立复版单":"正式发布本轮修改"):"发布开发单"}</Button></>}
+      {directRevision&&!correcting&&<Button disabled={busy||Boolean(boardDraft)||newBoardBlocked} title={legacyRevision?'继续修订草稿':undefined} onClick={()=>void beginBoardRevision()}>{legacyRevision?'编辑版单':rounds.draft?'继续复版':'发起复版'}</Button>}
+      {!readonly&&<><Button disabled={busy||Boolean(revision&&existingCommentRevision)} onClick={save}>保存草稿</Button><Button variant="primary" disabled={busy||Boolean(revision&&(existingCommentRevision||storedRevisionBlock))||(!revision&&sheet?.revisionSource?.outputKind!=="工艺布片"&&!patternChoice)||Boolean(publishCurrent&&sheet?.independentRevisions&&revision?.outputKind==="整件样板"&&!patternChoice)} onClick={publish}>{revision?(sheet?.independentRevisions&&revision.origin!=="内部发现"?"建立独立复版单":"正式发布本轮修改"):"发布开发单"}</Button></>}
       {pendingRevision&&!busy&&<Button onClick={()=>void submitAdoptedRevision()}>使用原内容核对复版提交</Button>}
       {correcting&&editorAvailable?<span className="development-correction-actions" ref={setCorrectionActions}/>:
        <DevelopmentPdfActions version={pdfVersion} disabled={printBlocked} print={sheet?.canEdit&&printVersion&&pdfVersion?
@@ -329,9 +332,10 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
         <Button disabled={printBlocked} onClick={()=>void print.preview(printMime)}>{print.busy?"正在准备打印…":DEVELOPMENT_A4_PDF}</Button>
        }/>}
     </DocumentToolbar>
+    {((directRevision&&(newBoardBlocked||storedRevisionBlock))||(revision&&storedRevisionBlock))&&<p role="status">{rounds.boardSample?.message??'请重新读取本轮出样记录'}</p>}
     {sheet?.workbenchBasicsLocked&&directEdit&&!embedded&&<p role="status">客户已最终确认，订单基本资料不可修改</p>}
     {boardDraft&&sheet&&<DevelopmentBoardRevisionDialog key={`${sourceId}:${boardDraft.payload.basedOnRound}`}
-     sheet={sheet} draft={boardDraft} choices={rounds.boardCommentImages??[]} onClose={()=>setBoardDraft(null)}
+     sheet={sheet} draft={boardDraft} publicationBlock={storedRevisionBlock} choices={rounds.boardCommentImages??[]} onClose={()=>setBoardDraft(null)}
      onSaved={saved=>setRounds(previous=>({...previous,draft:saved}))} onPublished={boardPublished}/>}
     {sheet?.canEdit&&!embedded&&!directEdit&&<a className="dx-button dx-button--secondary" href={quotationHref({kind:'source',id:sourceId},window.location.pathname+window.location.search)}>客户报价协作</a>}{previews.view}<DocumentErrors issues={issues} error={error}/>{error&&!pendingRevision&&<Button disabled={busy} onClick={()=>void reload()}>重新载入</Button>}{revisionReceipt&&<p role="status">{revisionReceipt}</p>}{timeApplication.dialog}
     {print.error&&<p role="alert">{print.error}</p>}

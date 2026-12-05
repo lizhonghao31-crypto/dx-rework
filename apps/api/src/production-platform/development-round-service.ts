@@ -1,3 +1,4 @@
+import {boardSampleGate,requireBoardSample} from './development-board-sample-gate.js';
 import {prepareBoardPublication} from './development-board-publication.js';
 import {developmentDocumentSnapshot} from './development-document-snapshot.js';
 import {validateSpecialCraftChoices} from './special-craft-library.js';
@@ -46,11 +47,17 @@ export class DevelopmentRoundService {
  constructor(private readonly database:Pool,private readonly enabled:boolean,private readonly patternOrders?:PatternRoomOrderService,private readonly transactionClient?:PoolClient){}
  inTransaction(client:PoolClient){return new DevelopmentRoundService(this.database,this.enabled,this.patternOrders,client);}
  private forms(){return new DigitalDevelopmentService(this.database,this.enabled);}
+ private async proactiveSampleRevision(db:Pick<PoolClient,'query'>,sourceId:string,input:Pick<DevelopmentRevision,'boardBrief'|'outputKind'|'origin'>){
+  return Boolean(input.boardBrief)||input.outputKind==='整件样板'&&
+   (input.origin==='内部发现'||!await developmentSlaPlan(db,sourceId));
+ }
  async read(actor:TrustedActorContext,sourceId:string){
   const sheet=await this.forms().read(actor,sourceId);
   const rounds=(await this.database.query('SELECT round_number AS "roundNumber",based_on_round AS "basedOnRound",origin,customer_comment AS "customerComment",internal_problem AS "internalProblem",explanation,categories,affected_nodes AS "affectedNodes",output_kind AS "outputKind",route_nodes AS "routeNodes",inherited,published_at AS "publishedAt" FROM digital_development_rounds WHERE source_id=$1 ORDER BY round_number',[sourceId])).rows;
   const draft=sheet.canEdit?(await this.database.query('SELECT version,payload FROM digital_development_round_drafts WHERE source_id=$1',[sourceId])).rows[0]??null:null;
-  return {rounds,draft,...(sheet.canEdit?{boardCommentImages:await availableBoardCommentImages(this.database,sourceId)}:{})};
+  return {rounds,draft,...(sheet.canEdit?{boardCommentImages:await availableBoardCommentImages(this.database,sourceId),
+   ...(sheet.status==='published'?{boardSample:await boardSampleGate(this.database,sourceId,sheet.roundNumber??1),
+    draftNeedsBoardSample:draft?.payload?await this.proactiveSampleRevision(this.database,sourceId,draft.payload):false}:{})}:{})};
  }
  async boardTask(actor:TrustedActorContext,sourceId:string,round:number,taskId:string){
   return {basis:await taskBoardBrief(this.database,actor,sourceId,round,taskId)};
@@ -104,6 +111,7 @@ export class DevelopmentRoundService {
     await verifyBoardBrief(db,actor,sourceId,board,before?.payload.boardBrief);
    }
    const basis=sheet.document!,round=sheet.roundNumber??1;
+   if(!before&&await this.proactiveSampleRevision(db,sourceId,input.revision))await requireBoardSample(db,sourceId,round);
    const lockBasics=(document:DevelopmentDocument)=>retainLockedRevisionOrderBasics(db,sourceId,round,sheet.version,basis,document);
    const document=board
     ? developmentRevisionForSave(await boardRevisionDocument(db,sourceId,round,sheet.version,basis,await lockBasics(input.revision.document)),basis)
@@ -172,6 +180,8 @@ export class DevelopmentRoundService {
     if(!isRootActor(actor)&&!await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,'sample_designer'))digitalForbidden();
     await verifyBoardBrief(db,actor,sourceId,brief,brief);
    }
+   if(revision.basedOnRound!==input.basedOnRound||input.basedOnRound!==(sheet.roundNumber??1))fail('已有新轮次，不能从旧版重复发布');
+   if(await this.proactiveSampleRevision(db,sourceId,revision))await requireBoardSample(db,sourceId,input.basedOnRound);
    const ref=revision.customerCommentRef,repeat=revision.repeatOriginalComment;
    let adoptionNumber=1;
    if(ref){
@@ -278,6 +288,8 @@ export class DevelopmentRoundService {
     (!isRootActor(actor)&&(usesDevelopmentMaterialPlanning(input.document)||usesDevelopmentMaterialPlanning(sheet.document))))
    validateDevelopmentMaterialPlan(input.document,sheet.document!);
   if(input.basedOnRound!==(sheet.roundNumber??1))fail('已有新轮次，不能从旧版重复发布');
+  if(!returnTaskId&&!patternReworkRoundId&&await this.proactiveSampleRevision(db,sourceId,input))await requireBoardSample(db,sourceId,input.basedOnRound);
+  if(returnTaskId&&!patternReworkRoundId)await authorizeDevelopmentReturn(db,actor,sourceId,returnTaskId,input.basedOnRound);
   if(returnTaskId){const task=(await db.query("SELECT t.route_version,a.task_kind,a.source_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE t.task_id=$1",[returnTaskId])).rows[0];if(!task||task.source_id!==sourceId||task.task_kind!=='development_tail_check'||task.route_version!==input.basedOnRound||input.origin!=='内部发现')digitalForbidden();}
   await validateAuxiliaryReferences(db,input.document,sheet.document!);
   await validateDevelopmentMaterialSuppliers(db,input.document,sheet.document!,{catalog:Boolean(sheet.document!.materialSupplierCatalog),publish:true});
@@ -301,6 +313,8 @@ export class DevelopmentRoundService {
   for(const material of document.materials){const old=sheet.document!.materials.find(item=>item.materialId===material.materialId);if(old&&!sameDevelopmentMaterialBasis(old,material))material.materialId=randomUUID();}
   const roundNumber=input.basedOnRound+1,routeId=randomUUID();
   const native=await linkedDevelopmentOrder(db,sourceId,true);
+  if(workbenchBoard&&!patternReworkRoundId&&(!route.includes('development_sewing')||native?.status!=='completed'))
+   fail('本轮原打板未能衔接，未建立新的开发轮次');
   if(workbenchBoard&&native&&await patternReworkCutBlocked(db,native.order_id))fail(PATTERN_REWORK_CUT_BLOCK);
   if(!patternReworkRoundId&&input.outputKind==='整件样板'&&route.includes('development_sewing')
     &&native&&(workbenchBoard?native.status==='completed':['pending_confirmation','completed'].includes(native.status))){
