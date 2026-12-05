@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "c87ca046e0f9a62d2d90eac14bed8520102f123e",
-  "sourceFingerprint": "30b211f4a77842b597a32978c9399c5fa9aafe99dfaf1f15dfcd8f72a5431347",
+  "sourceFingerprint": "2dc9d0b0a78b9f0b26844f645c5cc7e726b94daefeee8081fd87e1f8cf81ceb8",
   "risk": "full",
   "rules": [
     {
@@ -29,72 +29,73 @@
         "tests/integration/development-execution-read-native-browser-postgres.test.ts#opens exact native cutting, receiving, ship-sample",
         "tests/integration/development-execution-read-native-browser-postgres.test.ts#keeps reserved draft facts and published revision edits separate",
         "tests/integration/development-execution-read-native-browser-postgres.test.ts#inherits the original verified material occurrence",
-        "tests/unit/development-material-refresh.test.ts"
+        "tests/unit/development-material-refresh.test.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts#opens the seven approved workbench regions"
       ],
       "newTests": [
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts#opens the original board revision with the latest saved ordinary feedback",
         "tests/unit/development-board-feedback-sync.test.ts"
       ],
-      "expectation": "两笔用户实际点击分别发两条普通评语，共一次草稿登记与一次手动保存，无第三次写入、无过早派工；新版按钮总从同单同轮读取，旧方案的真实行为保留。 首轮 Full 的材料刷新和已出样前置以原同例复验，未改业务断言、现有权限、任务门槛或 CI 范围。",
+      "expectation": "两笔用户实际点击分别发两条普通评语，共一次草稿登记与一次手动保存，无第三次写入、无过早派工；新版按钮总从同单同轮读取，旧方案的真实行为保留。 首轮 Full 的材料刷新和已出样前置以原同例复验，未改业务断言、现有权限、任务门槛或 CI 范围。 第二轮 PG1 的 99px 来自两个独立浏览器读数隔着真实进度区挂载。改为分别在其挂载前后同帧测两卡和标题，仍要求 2px；390px 顺序、回原任务和表单一致。产品代码、CSS、业务规则不变。",
       "source": "《复版四项修复施工方案》v1 / 第3张，https://chatgpt.com/library?file_id=libfile_fde3_f-8efade6e56f88191afc7959fcc575ef7_c8d3bf5d609c8191bce6411a30e94d44",
       "checks": [
-        "board-comment-pr3-final-2",
-        "board-comment-pr3-pg1-all",
-        "board-comment-pr3-related-final"
+        "board-comment-pr3-final-3",
+        "board-comment-pr3-pg1-stable",
+        "board-comment-pr3-related-stable"
       ]
     }
   ],
   "checks": [
     {
-      "id": "board-comment-pr3-final-2",
+      "id": "board-comment-pr3-final-3",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
       "passed": 3,
       "failed": 0,
       "skipped": 48,
-      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh board-comment-pr3-final-2 17725 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'opens the original board revision with the latest saved ordinary feedback|resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source|blocks the next board round until the exact previous sample'",
-      "testedHead": "c19d007e27f38ecd4157624db906a1258184118a",
-      "sourceFingerprint": "30b211f4a77842b597a32978c9399c5fa9aafe99dfaf1f15dfcd8f72a5431347",
+      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh board-comment-pr3-final-3 17728 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'opens the original board revision with the latest saved ordinary feedback|resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source|blocks the next board round until the exact previous sample'",
+      "testedHead": "38d0e8b13c852c252a707efd8c903f58c4df2752",
+      "sourceFingerprint": "2dc9d0b0a78b9f0b26844f645c5cc7e726b94daefeee8081fd87e1f8cf81ceb8",
       "cwd": "/tmp/dx-board-comment-pr3",
-      "log": "/tmp/dx-module02-craft-evidence/board-comment-pr3-final-2.log",
-      "startedAt": "2026-12-05T07:48:59Z",
-      "endedAt": "2026-12-05T07:51:21Z",
-      "logSha256": "39ed2300b32236c2619a2078be00929f8e0fbaf17eba0716d5998408125547ca",
+      "log": "/tmp/dx-module02-craft-evidence/board-comment-pr3-final-3.log",
+      "startedAt": "2026-12-05T08:15:06Z",
+      "endedAt": "2026-12-05T08:17:16Z",
+      "logSha256": "6011ddc47f224606ef726e5e35d889ddfd0561208cfe0daed3e67d7134d352e2",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ae00eb0686d5e431d2114995161455bd090cfe1f35c604d3b4edc130bd21e05d"
+          "sha256": "6bebd6bd7e6154da42a591f997263ab1ab9fc6e8cb8dd3c96092de8ee23f1136"
         }
       ],
       "context": "隔离真实 PostgreSQL 16.16 与 141.0.7390.37。浏览器原评语附件上传和两次保存、真实草稿登记及续办、重开读取原图；另包括原预下单正式确认与上一轮出样拦截。 两库无残留，并非现场 Acceptance 验收。"
     },
     {
-      "id": "board-comment-pr3-pg1-all",
+      "id": "board-comment-pr3-pg1-stable",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
       "passed": 47,
       "failed": 0,
       "skipped": 0,
-      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh board-comment-pr3-pg1-all 17724 tests/integration/development-execution-read-native-browser-postgres.test.ts",
-      "testedHead": "c19d007e27f38ecd4157624db906a1258184118a",
-      "sourceFingerprint": "30b211f4a77842b597a32978c9399c5fa9aafe99dfaf1f15dfcd8f72a5431347",
+      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh board-comment-pr3-pg1-stable 17727 tests/integration/development-execution-read-native-browser-postgres.test.ts",
+      "testedHead": "38d0e8b13c852c252a707efd8c903f58c4df2752",
+      "sourceFingerprint": "2dc9d0b0a78b9f0b26844f645c5cc7e726b94daefeee8081fd87e1f8cf81ceb8",
       "cwd": "/tmp/dx-board-comment-pr3",
-      "log": "/tmp/dx-module02-craft-evidence/board-comment-pr3-pg1-all.log",
-      "startedAt": "2026-12-05T07:48:59Z",
-      "endedAt": "2026-12-05T07:57:00Z",
-      "logSha256": "54c8217a7232173945413a68393d909694ba9481afc6b0163aa81e4accebaf83",
+      "log": "/tmp/dx-module02-craft-evidence/board-comment-pr3-pg1-stable.log",
+      "startedAt": "2026-12-05T08:15:06Z",
+      "endedAt": "2026-12-05T08:22:38Z",
+      "logSha256": "7929e23b0ac109a85c4bf4e7932b3c623e5ba28c4ba6d09b42ce4ca2f47edb1b",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "aad061bc3173c46e00a9b2b8a1a2504b02a15e9924b9fb5d994540a2ac8c6561"
+          "sha256": "41088a83c503961fe096b772f1dc2d0c15ae251c3da80c1b3a2fc10c622909b7"
         }
       ],
       "context": "隔离 Chromium＋PostgreSQL 16.16 原完整 47 项，含首轮原失败 3 项。使用经过真实纸样、裁板、车板、尾查和内部交接的首轮样板，保留关联记录、日期、原材料拒绝及历史制单断言。"
     },
     {
-      "id": "board-comment-pr3-related-final",
+      "id": "board-comment-pr3-related-stable",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
@@ -102,17 +103,17 @@
       "failed": 0,
       "skipped": 0,
       "command": "node node_modules/vitest/vitest.mjs run $(rg -l 'designer-order-workbench|digital-development-execution-panel|digital-production-api' tests/unit | sort)",
-      "testedHead": "c19d007e27f38ecd4157624db906a1258184118a",
-      "sourceFingerprint": "30b211f4a77842b597a32978c9399c5fa9aafe99dfaf1f15dfcd8f72a5431347",
+      "testedHead": "38d0e8b13c852c252a707efd8c903f58c4df2752",
+      "sourceFingerprint": "2dc9d0b0a78b9f0b26844f645c5cc7e726b94daefeee8081fd87e1f8cf81ceb8",
       "cwd": "/tmp/dx-board-comment-pr3",
-      "log": "/tmp/dx-module02-craft-evidence/board-comment-pr3-related-final.log",
-      "startedAt": "2026-12-05T07:49:11Z",
-      "endedAt": "2026-12-05T07:49:39Z",
-      "logSha256": "c3b622c89eb47e9c2f0f7b5ba5f24c059ad76fb68edd2968a49cd0c98e627d97",
+      "log": "/tmp/dx-module02-craft-evidence/board-comment-pr3-related-stable.log",
+      "startedAt": "2026-12-05T08:15:06Z",
+      "endedAt": "2026-12-05T08:15:32Z",
+      "logSha256": "df63badc6f5c997c5ccb1056062e921461db9f7e09347bf7d30a0f649b2ede49",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "c55c36a18195b85bc08c9916b995dbf4566e89edb2819d292be38fd52ef3142a"
+          "sha256": "8add206ee69e1aa13daac4b6ba3dd26eff275c05a5e923d63dd7becfbb6eed97"
         }
       ],
       "context": "14 个定向文件，包含原非数据库失败材料刷新整文件及本 PR 的同单普通评语并发。共享执行 hook 不再直接依赖 React Context；所有原断言照旧。"

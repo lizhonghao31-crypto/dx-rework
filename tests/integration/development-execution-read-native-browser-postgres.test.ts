@@ -2163,7 +2163,26 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await context.addCookies([{name:'dx_rework_session',value:token,url:base}]);
   const page=await context.newPage(),requests:{method:string;path:string}[]=[];
   page.on('request',request=>requests.push({method:request.method(),path:new URL(request.url()).pathname}));
+  const measureLayout=()=>page.evaluate(()=>{
+   const box=(node:Element)=>{const {top,right,bottom,left}=node.getBoundingClientRect();return {top,right,bottom,left};};
+   const area=(name:string)=>{
+    const summary=document.getElementById('designer-order-'+name),card=summary?.parentElement,title=summary?.querySelector('h2');
+    if(!card||!title)throw new Error('Missing designer workbench area: '+name);
+    return {card:box(card),title:box(title)};
+   };
+   // A single browser evaluation samples all areas in the same layout. The
+   // board progress request can move the whole grid between awaited calls.
+   return {width:innerWidth,height:innerHeight,scrollY,document:area('document'),customer:area('customer'),handover:area('handover')};
+  });
+  let releaseExecution=()=>{};
+  const executionRead=new Promise<void>(resolve=>{releaseExecution=resolve;});
   try {
+   // Keep the actual production read in flight so both the initial layout
+   // and the layout after original progress arrives are exercised every run.
+   await page.route(`**/api/digital-production/sources/${sourceId}/execution`,async route=>{
+    if(route.request().method()==='GET')await executionRead;
+    await route.continue();
+   });
    const source=(await f.db.query('SELECT design_style_no FROM digital_production_sources WHERE source_id=$1',[sourceId])).rows[0]!.design_style_no;
    const filters=new URLSearchParams({workspace:'designer',section:'workspace',search:source});
    const list=await app.inject({method:'GET',url:`/digital-production/workspaces/designer?layout=workbench&search=${source}&handling=waiting`,headers:{cookie:`dx_rework_session=${token}`}});
@@ -2187,23 +2206,39 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await page.getByRole('region',{name:'当前办理',exact:true}).count()).toBe(0);
    expect(await page.getByRole('region',{name:'开发进度',exact:true}).count()).toBe(0);
    const headings=page.locator('.designer-order-area > summary > h2');
-   const documentHeading=page.getByRole('heading',{name:'开发单资料',exact:true});
-   const handoverHeading=page.getByRole('heading',{name:'交资料',exact:true});
-   const customerHeading=page.getByRole('heading',{name:'客户评语',exact:true});
    const later=['对客户报价表','样衣寄出','订单单据','操作记录'];
    expect(await headings.allTextContents()).toEqual(['开发单资料','客户评语','交资料',...later]);
    expect(await page.locator('.designer-order-area[open] > summary > h2').allTextContents()).toEqual(['开发单资料']);
-   const wideDocument=(await documentHeading.boundingBox())!,wideCustomer=(await customerHeading.boundingBox())!;
-   expect(wideCustomer.x).toBeGreaterThan(wideDocument.x+wideDocument.width);
-   expect(Math.abs(wideDocument.y-wideCustomer.y)).toBeLessThanOrEqual(2);
+   const assertDesktop=({width,height,document,customer,handover}:Awaited<ReturnType<typeof measureLayout>>)=>{
+    expect([width,height]).toEqual([1165,747]);
+    expect(customer.card.left).toBeGreaterThan(document.card.right);
+    expect(customer.title.left).toBeGreaterThan(document.title.right);
+    expect(Math.abs(customer.card.top-document.card.top)).toBeLessThanOrEqual(2);
+    expect(Math.abs(customer.title.top-document.title.top)).toBeLessThanOrEqual(2);
+    expect(handover.card.top).toBeGreaterThan(Math.max(document.card.bottom,customer.card.bottom));
+   };
+   const progress=page.getByRole('region',{name:'板房与工艺进度',exact:true});
+   expect(await progress.count()).toBe(0);
+   const beforeProgress=await measureLayout();
+   assertDesktop(beforeProgress);
+   releaseExecution();
+   await progress.waitFor();
+   const afterProgress=await measureLayout();
+   assertDesktop(afterProgress);
    await page.screenshot({path:join(evidence,'s1-designer-seven-regions-1165.png')});
    await page.setViewportSize({width:390,height:747});
    await expect.poll(()=>headings.allTextContents()).toEqual(['开发单资料','交资料','客户评语',...later]);
-   const narrowDocument=(await documentHeading.boundingBox())!,narrowHandover=(await handoverHeading.boundingBox())!,narrowCustomer=(await customerHeading.boundingBox())!;
-   expect(Math.abs(narrowDocument.x-narrowHandover.x)).toBeLessThanOrEqual(2);
-   expect(Math.abs(narrowHandover.x-narrowCustomer.x)).toBeLessThanOrEqual(2);
-   expect(narrowDocument.y).toBeLessThan(narrowHandover.y);
-   expect(narrowHandover.y).toBeLessThan(narrowCustomer.y);
+   const mobile=await measureLayout();
+   expect([mobile.width,mobile.height]).toEqual([390,747]);
+   expect(Math.abs(mobile.document.card.left-mobile.handover.card.left)).toBeLessThanOrEqual(2);
+   expect(Math.abs(mobile.document.card.left-mobile.customer.card.left)).toBeLessThanOrEqual(2);
+   expect(mobile.document.card.bottom).toBeLessThan(mobile.handover.card.top);
+   expect(mobile.handover.card.bottom).toBeLessThan(mobile.customer.card.top);
+   expect(Math.abs(mobile.document.title.left-mobile.handover.title.left)).toBeLessThanOrEqual(2);
+   expect(Math.abs(mobile.document.title.left-mobile.customer.title.left)).toBeLessThanOrEqual(2);
+   expect(mobile.document.title.top).toBeLessThan(mobile.handover.title.top);
+   expect(mobile.handover.title.top).toBeLessThan(mobile.customer.title.top);
+   await writeFile(join(evidence,'s1-designer-layout-boxes.json'),JSON.stringify({beforeProgress,afterProgress,mobile},null,2));
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
    const quotation=page.locator('details.designer-order-area:has(> #designer-order-quotation)');
    await quotation.locator(':scope > summary').click();
@@ -2260,7 +2295,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await handover.getByRole('button',{name:'保存原交接记录',exact:true}).waitFor();
    expect(await handover.getByText(/原设计资料交接/).count()).toBe(0);
    expect(requests.filter(request=>request.method!=='GET'&&request.path.startsWith(`/api/digital-production/sources/${sourceId}`))).toEqual([]);
-  } finally {await context.close();}
+  } catch(error){
+   await page.screenshot({path:join(evidence,'s1-designer-layout-failure.png')}).catch(()=>undefined);
+   const layout=await measureLayout().catch(()=>null);
+   await writeFile(join(evidence,'s1-designer-layout-failure.json'),JSON.stringify(layout,null,2));
+   throw error;
+  } finally {releaseExecution();await context.close();}
  });
  // These three regressions need a genuinely handed-over first sample before testing
  // their separate material/technical read concerns. Use the same native route.
