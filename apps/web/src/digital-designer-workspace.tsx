@@ -21,7 +21,7 @@ import { SearchableSelect } from "./search-select.js";
 import {DevelopmentOrderArchive} from "./development-order-archive.js";
 import "./digital-kpi-density.css";
 import { NavigationIcon } from "./navigation-icons.js";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button,Surface } from "@dx-rework/ui";
 import { BusinessTable, FilterBar, KpiCard, Pagination, StatusBadge } from "@dx-rework/ui/production";
 import { DESIGNER_BUSINESS_VIEWS, DEVELOPMENT_VIEWS, DevelopmentWorkspaceFilterSchema, type DevelopmentWorkspaceFilter, type DevelopmentWorkspaceItem, type DevelopmentWorkspaceResult } from "@dx-rework/contracts/digital-development-workspace";
@@ -31,6 +31,7 @@ import { DigitalRequestError,digitalRequest } from "./digital-production-api.js"
 import {OrderDocumentContainer} from "./order-document-container.js";
 import {DevelopmentPreorderConversion} from './development-preorder-conversion.js';
 import {DesignerHandlingItems,DesignerOrderWorkbench} from './designer-order-workbench.js';
+import {createDesignerBoardDraftReadback,DesignerBoardDraftReadbackContext} from './designer-board-draft-readback.js';
 import {OrderRushBadge} from './order-rush-badge.js';
 import {digitalChildDetailHref} from './digital-detail-route.js';
 import { DevelopmentCreateForm, type DevelopmentCreateIntent } from "./digital-development-create-form.js";
@@ -143,6 +144,9 @@ function DigitalDesignerWorkspaceContent() {
   // the user has already opened. Actual session invalidation resets the view.
   const [editorSession,setEditorSession]=useState(0);
   const [openedSheet,setOpenedSheet]=useState<{sheet:DevelopmentSheet;requestedRound:number|undefined;refresh:number}|null>(null);
+  const editorSheet=openedSheet?.refresh===refresh&&openedSheet.sheet.sourceId===editor&&openedSheet.requestedRound===round?openedSheet.sheet:undefined;
+  const detailRound=editorSheet?.roundNumber??round;
+  const draftReadback=useMemo(()=>workbench&&editor&&detailRound?createDesignerBoardDraftReadback(editor,detailRound):null,[editor,workbench,detailRound,editorSession]);
   const lastOpenedSheet=useRef<DevelopmentSheet|null>(null);
   const rememberOpenedSheet=useCallback((sheet:DevelopmentSheet,requestedRound:number|undefined)=>{
     const prior=lastOpenedSheet.current;lastOpenedSheet.current=sheet;
@@ -189,7 +193,8 @@ function DigitalDesignerWorkspaceContent() {
     const scope=editor??"workspace";
     if(latestListScope.current!==scope){latestListScope.current=scope;setResult(null);}
     setError("");
-    void digitalRequest<DevelopmentWorkspaceResult>(`workspaces/designer?${listQuery}`,"GET",undefined,undefined,{signal:abort.signal})
+    const load=()=>digitalRequest<DevelopmentWorkspaceResult>(`workspaces/designer?${listQuery}`,"GET",undefined,undefined,{signal:abort.signal});
+    void (draftReadback?draftReadback.read(load,abort.signal):load())
       .then(data=>{if(!abort.signal.aborted){setResult(data);setAppliedListQuery(listQuery);}}).catch(error=>{
         if(abort.signal.aborted)return;
         if(error instanceof DigitalRequestError&&[401,403,404].includes(error.status??0))setResult(null);
@@ -199,7 +204,7 @@ function DigitalDesignerWorkspaceContent() {
         if(!abort.signal.aborted)listReading.current=false;
       });
     return()=>{abort.abort();finish();listReading.current=false;};
-  },[creatingPage,editor,listQuery,refresh,listVersion,liveSearch.pending]);
+  },[creatingPage,editor,listQuery,refresh,listVersion,liveSearch.pending,draftReadback]);
   useEffect(()=>{
     let live=true;const abort=new AbortController(),read={signal:abort.signal};setAccessError('');
     void Promise.all([digitalRequest<typeof options>('options','GET',undefined,undefined,read),digitalRequest<DigitalAccessOptions>('access/options','GET',undefined,undefined,read)])
@@ -240,7 +245,7 @@ function DigitalDesignerWorkspaceContent() {
   const select = (id: string) => {setSelectedId(id); setCollapsed(false); window.history.replaceState(window.history.state, "", contextUrl({}, filter, id));};
   const selected = result?.items.find(item => item.journey.id === selectedId), sheet = selected ? sheets[selected.journey.id] : undefined;
   const openUrl = (item: DevelopmentWorkspaceItem) => contextUrl({development:item.journey.sourceId!, ...(item.journey.selectedRound && item.journey.sourceVersion ? {round:String(item.journey.selectedRound)} : {})}, filter, item.journey.id);
-  const editorItem=result?.items.find(item=>item.journey.sourceId===editor),editorSheet=openedSheet?.refresh===refresh&&openedSheet.sheet.sourceId===editor&&openedSheet.requestedRound===round?openedSheet.sheet:undefined;
+  const editorItem=result?.items.find(item=>item.journey.sourceId===editor);
   const canConfirmSheet=(sheet:DevelopmentSheet|undefined)=>Boolean(sheet&&!sheet.productionOrderId&&
     (sheet.preorderPublication?options?.workbenchNumberedCreation&&sheet.canConfirmPublishedPreorder:
       editorItem&&!editorItem.journey.orderId&&editorItem.canConfirm&&sheet.status==='published'&&
@@ -413,7 +418,7 @@ function DigitalDesignerWorkspaceContent() {
     customers={options?.customers??[]} onCancel={()=>setConversionPanel(null)} onDone={()=>{setConversionPanel(null);quietListRefresh.current=true;setRefresh(value=>value+1);updateEditorFacts();}}/>;
    const document=<OrderDocumentContainer key={`${editor}:${round}:${refresh}`} initial={{kind:"development",id:editor,version:round}} onLeaveCheck={rememberLeaveCheck} onDevelopmentRead={rememberOpenedSheet}
     directDevelopmentEdit={workbench} developmentOnly={workbench} headerless={workbench} headerActions={confirmButton} onClose={close}/>;
-   return <div className={`development-workspace pattern-orders digital-production${workbench?' dx-designer-astryx':''}`}>
+   return <DesignerBoardDraftReadbackContext.Provider value={draftReadback}><div className={`development-workspace pattern-orders digital-production${workbench?' dx-designer-astryx':''}`}>
     {workbench&&<style data-designer-style="astryx-v0.7.16">{workspaceAstryxCss}</style>}
     {(error||accessError)&&<p role="alert">开发档案读取失败：{error||accessError} <Button onClick={retryList}>重试读取开发档案</Button></p>}
     {confirmedOrderId&&<><p role="status">客户订单已确认。{confirmedOrder?`已读取关联订单：${confirmedOrder.designStyleNo}。`:!confirmedOrderError?"正在读取关联客户订单…":""} <a href={`${urls.pageUrl("ui/digital-production")}?order=${confirmedOrderId}&returnTo=${encodeURIComponent(window.location.pathname+window.location.search)}`}>查看关联客户订单</a></p>{confirmedOrderError&&<p role="alert">订单确认已成功，关联订单读取失败：{confirmedOrderError} <Button onClick={()=>setOrderRetry(value=>value+1)}>重试读取关联订单</Button></p>}</>}
@@ -423,7 +428,7 @@ function DigitalDesignerWorkspaceContent() {
       confirmationAction={actionGroup}
       conversionAction={openConversion} formalOrder={confirmedOrder??undefined}
       confirmation={confirm?creationForm:editorSheet?.preorderPublication||canConvert?null:confirmButton} confirming={Boolean(confirm)} onClose={close} onChanged={updateEditorFacts}/>:document}
-   </div>;
+   </div></DesignerBoardDraftReadbackContext.Provider>;
   }
   const unresolved=pendingDevelopmentCommands(ownLocal);
   const discardDraft=async(row:DevelopmentDraftRow)=>{

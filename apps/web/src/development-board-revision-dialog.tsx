@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react';
+import {useContext,useEffect,useRef,useState} from 'react';
 import {Dialog,DialogHeader} from '@astryxdesign/core/Dialog';
 import {Button} from '@dx-rework/ui';
 import type {DevelopmentBoardBrief,DevelopmentRevision} from '@dx-rework/contracts/digital-development-rounds';
@@ -9,6 +9,7 @@ import {developmentSizeQuantityInputs,editableDevelopmentDocument} from './digit
 import {DevelopmentDocumentFields} from './development-document-fields.js';
 import {DocumentChapterScope} from './document-editor.js';
 import {digitalRequest,DigitalRequestError} from './digital-production-api.js';
+import {DesignerBoardDraftReadbackContext} from './designer-board-draft-readback.js';
 import {uploadAttachmentWithRecovery} from './attachment-upload-recovery.js';
 import {uploadPatternMaterial} from './pattern-material-upload.js';
 import {useDigitalDetailNavigationGuard} from './use-digital-detail-navigation-guard.js';
@@ -31,6 +32,7 @@ export function DevelopmentBoardRevisionDialog({sheet,draft,choices,onClose,onPu
  onSaved:(draft:BoardRevisionDraft)=>void;publicationBlock?:string|undefined;onPublished:(round:number)=>void;
 }){
  const sourceId=sheet.sourceId,base=`sources/${sourceId}/development`;
+ const draftReadback=useContext(DesignerBoardDraftReadbackContext);
  const [document,setDocument]=useState(draft.payload.document),[brief,setBrief]=useState(draft.payload.boardBrief!);
  const [version,setVersion]=useState(draft.version),[dirty,setDirty]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[receipt,setReceipt]=useState('');
  const [screen,setScreen]=useState<'edit'|'images'>('edit'),[selection,setSelection]=useState<string[]>([]),[zoom,setZoom]=useState<{src:string;name:string}|null>(null);
@@ -90,6 +92,7 @@ export function DevelopmentBoardRevisionDialog({sheet,draft,choices,onClose,onPu
   const prior=attempt.current;
   const key=prior?.stage===stage&&JSON.stringify(prior.body)===JSON.stringify(body)?prior.key:createClientRequestId();
   attempt.current={stage,body,key};
+  if(stage==='save'&&draftReadback)return draftReadback.write<{draftVersion:number;sourceId:string;roundNumber:number}>(sourceId,working.basedOnRound,body,key);
   return digitalRequest<{draftVersion:number;sourceId:string;roundNumber:number}>(base+(stage==='save'?'/round-draft':'/round-publish'),stage==='save'?'PUT':'POST',body,key);
  };
  const act=async(publish:boolean)=>{
