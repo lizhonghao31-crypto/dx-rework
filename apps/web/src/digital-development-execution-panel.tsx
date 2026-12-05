@@ -34,7 +34,8 @@ import { digitalTaskDisplayStatus } from "./digital-workspace-copy.js";
 import {DEVELOPMENT_REVISION_NODES,DEVELOPMENT_PROBLEM_CATEGORIES} from "@dx-rework/contracts/digital-development-rounds";
 import {DevelopmentExternalPattern} from "./development-external-pattern.js";
 import {DevelopmentPatternLink} from "./development-pattern-link.js";
-import {useEffect,useRef,useState,type ReactNode} from "react";
+import {useContext,useEffect,useRef,useState,type ReactNode} from "react";
+import {BoardFeedbackSyncContext} from "./development-board-feedback-sync.js";
 import {Button} from "@dx-rework/ui";
 import type {DigitalTask} from "@dx-rework/contracts/digital-production-tasks";
 import {type DevelopmentSheet} from "@dx-rework/contracts/digital-development";
@@ -48,6 +49,7 @@ type State={boardRevisionTail?:true;craftHandling?:DevelopmentCraftHandling[];ac
 export function useDevelopmentExecution({sourceId,materialRevision=0,taskId,onChanged,workspace=false,onPatternOrderLoaded,onPreassignedSewingLoaded}:{sourceId:string;materialRevision?:number;taskId?:string|undefined;onChanged?:((notice?:string)=>void)|undefined;workspace?:boolean;prioritizeMaterialCheck?:boolean;onPatternOrderLoaded?:((id:string|null)=>void)|undefined;onPreassignedSewingLoaded?:((person:{id:string;name:string}|null)=>void)|undefined}){
   const previews=useDocumentUploadPreviews({onFailureRemoved:message=>setError(current=>current===message?'':current)});
   const [state,setState]=useState<State|null>(null),[people,setPeople]=useState<{id:string;displayName:string;roles:string[]}[]>([]),[peopleFor,setPeopleFor]=useState<string|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+  const boardFeedback=useContext(BoardFeedbackSyncContext);
   const [technicalUploads,setTechnicalUploads]=useState<Partial<Record<DevelopmentUploadPurpose,string[]>>>({});
   // Compatibility fields are views of the same pending-reference state.
   const craftFiles=[...new Set([...(technicalUploads['工艺开发板']??[]),...(technicalUploads['纸样成果']??[])])],reportFiles=technicalUploads['面料报告']??[],sewingFiles=technicalUploads['车板成果']??[],tailFiles=technicalUploads['尾查照片']??[],externalFiles=technicalUploads['外部纸样']??[];
@@ -116,8 +118,18 @@ export function useDevelopmentExecution({sourceId,materialRevision=0,taskId,onCh
     const uploadTaskId=input?.taskId??(path==='external-pattern'&&input?.action==='receive'?state?.externalPatterns?.find(record=>record.requestId===input.requestId)?.taskId:undefined);
     if(operation.current?.payload!==payload)operation.current={payload,key:createClientRequestId(),path,body,method,uploadSource:sourceId,uploadEpoch:uploadEpoch.current,uploadTaskId,uploadFailures:previews.failedSnapshot(submittedUploads.purposes,uploadTaskId)};
     const submittedOperation=operation.current;
+    let finishFeedbackRead:(()=>void)|undefined;
     try{
-      const receipt=await digitalRequest(`${base}/${path}`,method,body,operation.current.key);
+      const request=digitalRequest(`${base}/${path}`,method,body,operation.current.key);
+      if(path==='technical/comments'){
+        const feedback=body as {roundNumber:number;isFinal:boolean;decision:string};
+        if(boardFeedback&&feedback.isFinal===false&&feedback.decision==='noted'){
+          // An immediate first-draft PUT must not invalidate the existing feedback readback.
+          const readback=new Promise<void>(resolve=>{finishFeedbackRead=resolve;});
+          boardFeedback.track(sourceId,feedback.roundNumber,request.then(()=>readback));
+        }
+      }
+      const receipt=await request;
       if(path==='reopen-materials'){
         const parsed=DevelopmentMaterialReopenReceiptSchema.safeParse(receipt),input=body as {taskId:string;roundNumber:number};
         if(!parsed.success||parsed.data.roundNumber!==input.roundNumber||parsed.data.taskId===input.taskId)throw new DigitalRequestError('未收到可核对的重核回执，请核对原提交，不要重复建立任务',null);
@@ -147,7 +159,7 @@ export function useDevelopmentExecution({sourceId,materialRevision=0,taskId,onCh
     }catch(reason){
       if(!(reason instanceof DigitalRequestError)||reason.resultUnknown||(path==="reopen-materials"&&hadUnknown)){setWriteOutcome({path,phase:"unknown"});unresolvedWrite.current=true;setUncertainWrite(true);setError(`${reason instanceof Error?reason.message+"；":""}尚未确认本次提交是否成功。请核对并重试原提交，系统沿用同一操作标识，避免重复保存。`);}
       else{setWriteOutcome({path,phase:"rejected"});unresolvedWrite.current=false;setUncertainWrite(false);operation.current=null;setError(reason.message);}
-    }finally{writing.current=false;setBusy(false);}
+    }finally{writing.current=false;setBusy(false);finishFeedbackRead?.();}
   };
   const upload=async(selected:File[],purpose:DevelopmentUploadPurpose,forTaskId=taskId)=>{
     if(!selected.length||writing.current)return;const context=uploadEpoch.current;activeUpload.current=true;previews.start(selected,purpose,files=>upload(files,purpose,forTaskId),forTaskId);writing.current=true;setBusy(true);setError('');
