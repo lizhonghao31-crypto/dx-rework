@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "70f488fc54861aa8c2fe2c0515903c0acf6ce2f5",
-  "sourceFingerprint": "d7d5642551343b90d209dfcb6b122c7f80c54df2b518f08a55bcdf8635242bff",
+  "sourceFingerprint": "a093366e17e37dfd4a916f85192aba4f6b3d20431b267ea5fb37f0868cb59c1b",
   "risk": "full",
   "rules": [
     {
@@ -17,7 +17,8 @@
         "packages/contracts/src/digital-production-tasks.ts#DigitalTaskDocuments",
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
         "tests/helpers/current-task-plan-fixture.ts#republishedCurrentTaskPlanFixture",
-        "tests/integration/sourcing-pr03-postgres.test.ts#R2 task document directory preserves independent budget rights and exact development round"
+        "tests/integration/sourcing-pr03-postgres.test.ts#R2 task document directory preserves independent budget rights and exact development round",
+        "tests/integration/special-craft-browser-postgres.test.ts"
       ],
       "reads": [
         "apps/api/src/production-platform/production-readiness-routes.ts",
@@ -28,92 +29,118 @@
       "oldTests": [
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts#resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source",
         "tests/integration/current-task-plan-browser-postgres.test.ts#opens a genuinely new second-round paper P",
-        "tests/integration/current-task-plan-postgres.test.ts#uses a genuinely republished second-round paper plan"
+        "tests/integration/current-task-plan-postgres.test.ts#uses a genuinely republished second-round paper plan",
+        "tests/integration/special-craft-browser-postgres.test.ts#selects several special crafts with printing and retains their explicit order in the original source editor"
       ],
       "newTests": [
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts#shows the assigned revision paper task documents without requesting unavailable production readiness"
       ],
-      "expectation": "开发期资料、样稿目录及同轮快照按原授权可见，纸样真办到下一岗并完成第2轮。授权信息仅复用原权限派生显示，不增加生产端点、角色、权限或写入；原预下单确认通过。 第一次 Full 找到既有第二轮纸样计划夹具只有纸样，没有真正出样；修夹具按原任务完成本轮并明确重新制作。原 R2 用例分开核对相同资料指针与新增角色可见项。保留原断言，不改产品代码、工序门槛、当前计划时钟。",
+      "expectation": "开发期资料、样稿目录及同轮快照按原授权可见，纸样真办到下一岗并完成第2轮。授权信息仅复用原权限派生显示，不增加生产端点、角色、权限或写入；原预下单确认通过。 第一次 Full 找到既有第二轮纸样计划夹具只有纸样，没有真正出样；修夹具按原任务完成本轮并明确重新制作。原 R2 用例分开核对相同资料指针与新增角色可见项。保留原断言，不改产品代码、工序门槛、当前计划时钟。 第二次 Full 只修旧测试的章节和控件定位，保留原入口、保存回执、持久化工艺顺序及实际读回，未改产品。",
       "source": "《复版四项修复施工方案》v1 / 第4张，https://chatgpt.com/library?file_id=libfile_fde3_f-8efade6e56f88191afc7959fcc575ef7_c8d3bf5d609c8191bce6411a30e94d44",
       "checks": [
-        "board-task-pr4-original-stable",
-        "board-task-pr4-plan-stable",
-        "board-task-pr4-sourcing-scope"
+        "board-task-pr4-cross-final",
+        "board-task-pr4-plan-recheck",
+        "board-task-pr4-sourcing-recheck",
+        "board-task-pr4-craft-full"
       ]
     }
   ],
   "checks": [
     {
-      "id": "board-task-pr4-original-stable",
+      "id": "board-task-pr4-cross-final",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
       "skipped": 48,
-      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh board-task-pr4-original-stable 17745 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'shows the assigned revision paper task documents without requesting unavailable production readiness|resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source|keeps selected board reference originals on the exact task rather than in PDF or unselected feedback|opens the original board revision with the latest saved ordinary feedback'",
-      "testedHead": "56143a05bf564d3a43c42dc53bb7c0ebbf8145b3",
-      "sourceFingerprint": "d7d5642551343b90d209dfcb6b122c7f80c54df2b518f08a55bcdf8635242bff",
+      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh board-task-pr4-cross-final 17756 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'shows the assigned revision paper task documents without requesting unavailable production readiness|resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source|keeps selected board reference originals on the exact task rather than in PDF or unselected feedback|opens the original board revision with the latest saved ordinary feedback'",
+      "testedHead": "5c96d28a850bd7785eab99d72207eb4f511b7048",
+      "sourceFingerprint": "a093366e17e37dfd4a916f85192aba4f6b3d20431b267ea5fb37f0868cb59c1b",
       "cwd": "/tmp/dx-board-task-docs-pr4",
-      "log": "/tmp/dx-module02-craft-evidence/board-task-pr4-original-stable.log",
-      "startedAt": "2026-12-05T09:07:35Z",
-      "endedAt": "2026-12-05T09:10:33Z",
-      "logSha256": "46320557e8a7169b39d98a1d286b348684c7a8f42bc9bd91ed2d5461ad06e06e",
+      "log": "/tmp/dx-module02-craft-evidence/board-task-pr4-cross-final.log",
+      "startedAt": "2026-12-05T09:39:17Z",
+      "endedAt": "2026-12-05T09:42:55Z",
+      "logSha256": "bc71f445b8f63d821cfd6b674408509ac84fcfeaff339fdfb2e92a3d81411312",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "192da2b0d6e416694b8a9d49b3778f65e8a2bf2792d7309db9f1534815f1da73"
+          "sha256": "641e07323fbc55afc752341cbcada2c7b3bc44b93d96b14597fc1f93aee26442"
         }
       ],
       "context": "隔离真实 PostgreSQL 16.16 与 141.0.7390.37。实际纸样由我的待办进入，检查原请求与技术字段，设计师真实原栏 200、不相关角色 404，纸样成果和板房下一岗办理到第2轮交接。 两库无残留，并非现场 Acceptance 验收。"
     },
     {
-      "id": "board-task-pr4-plan-stable",
+      "id": "board-task-pr4-plan-recheck",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
       "passed": 15,
       "failed": 0,
       "skipped": 0,
-      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh board-task-pr4-plan-stable 17743 tests/integration/current-task-plan-browser-postgres.test.ts tests/integration/current-task-plan-postgres.test.ts",
-      "testedHead": "56143a05bf564d3a43c42dc53bb7c0ebbf8145b3",
-      "sourceFingerprint": "d7d5642551343b90d209dfcb6b122c7f80c54df2b518f08a55bcdf8635242bff",
+      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh board-task-pr4-plan-recheck 17754 tests/integration/current-task-plan-browser-postgres.test.ts tests/integration/current-task-plan-postgres.test.ts",
+      "testedHead": "5c96d28a850bd7785eab99d72207eb4f511b7048",
+      "sourceFingerprint": "a093366e17e37dfd4a916f85192aba4f6b3d20431b267ea5fb37f0868cb59c1b",
       "cwd": "/tmp/dx-board-task-docs-pr4",
-      "log": "/tmp/dx-module02-craft-evidence/board-task-pr4-plan-stable.log",
-      "startedAt": "2026-12-05T09:07:34Z",
-      "endedAt": "2026-12-05T09:10:24Z",
-      "logSha256": "1bccadde232501920e4bdc1ea95d463c2a8ec9f7ab3fb0ff8052896eaf7c5f98",
+      "log": "/tmp/dx-module02-craft-evidence/board-task-pr4-plan-recheck.log",
+      "startedAt": "2026-12-05T09:39:17Z",
+      "endedAt": "2026-12-05T09:42:51Z",
+      "logSha256": "03fd0daac10491ea710cf0354ada66efd231873ba41dae4e98bba002ce2018d0",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "9c7dffd332c0d1c64de1a940d150b6e293e2208d22cc778d6f5a69513a870748"
+          "sha256": "ca2aeb7211ad5924315cdd40c5846754ca712296bba29e410d177fca30a3bba8"
         }
       ],
       "context": "原第二轮纸样任务计划的共享夹具现在先真实完成上一轮裁板、车板、尾查及内部交接，再明确本轮纸样至车板全部重做，保留原四段工序、计划时间、原角色页面及旧任务原先完成事实。Chromium 和 PostgreSQL 完整两套 15 项通过。"
     },
     {
-      "id": "board-task-pr4-sourcing-scope",
+      "id": "board-task-pr4-sourcing-recheck",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
       "skipped": 141,
-      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh board-task-pr4-sourcing-scope 17744 tests/integration/sourcing-pr03-postgres.test.ts -t 'R2 task document directory preserves independent budget rights and exact development round'",
-      "testedHead": "56143a05bf564d3a43c42dc53bb7c0ebbf8145b3",
-      "sourceFingerprint": "d7d5642551343b90d209dfcb6b122c7f80c54df2b518f08a55bcdf8635242bff",
+      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh board-task-pr4-sourcing-recheck 17755 tests/integration/sourcing-pr03-postgres.test.ts -t 'R2 task document directory preserves independent budget rights and exact development round'",
+      "testedHead": "5c96d28a850bd7785eab99d72207eb4f511b7048",
+      "sourceFingerprint": "a093366e17e37dfd4a916f85192aba4f6b3d20431b267ea5fb37f0868cb59c1b",
       "cwd": "/tmp/dx-board-task-docs-pr4",
-      "log": "/tmp/dx-module02-craft-evidence/board-task-pr4-sourcing-scope.log",
-      "startedAt": "2026-12-05T09:07:35Z",
-      "endedAt": "2026-12-05T09:08:07Z",
-      "logSha256": "9d0b2c938b53430e6aae54eea0911fdcd1389db0a0d0f6ff57cb513fea6d62ce",
+      "log": "/tmp/dx-module02-craft-evidence/board-task-pr4-sourcing-recheck.log",
+      "startedAt": "2026-12-05T09:39:17Z",
+      "endedAt": "2026-12-05T09:39:57Z",
+      "logSha256": "8a8b572706306c9d106763f62a7958e4548cfc3304c8fa505dfda41b62e876cc",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "22a1b3de8266a306152e59e4d5d22d602b174530b8c69694f213ff7e302768a1"
+          "sha256": "b8fa82154e9ab2c02d027d45032a18bef9358e78ecde4ca72ffbeb3657f3fc09"
         }
       ],
       "context": "原 R2 真库回归将角色专属新增产前可见项与原开发资料指针分开核对：有权为 true，纸样不存在该项，其余资料指针完全相同，保留预算、异单及版本反例。"
+    },
+    {
+      "id": "board-task-pr4-craft-full",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0,
+      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh board-task-pr4-craft-full 17753 tests/integration/special-craft-browser-postgres.test.ts",
+      "testedHead": "5c96d28a850bd7785eab99d72207eb4f511b7048",
+      "sourceFingerprint": "a093366e17e37dfd4a916f85192aba4f6b3d20431b267ea5fb37f0868cb59c1b",
+      "cwd": "/tmp/dx-board-task-docs-pr4",
+      "log": "/tmp/dx-module02-craft-evidence/board-task-pr4-craft-full.log",
+      "startedAt": "2026-12-05T09:39:17Z",
+      "endedAt": "2026-12-05T09:42:21Z",
+      "logSha256": "0dbdc418c263630a9a3336f22468bd37e4930fa064e11973402064fb64335324",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "c634558f49f2742f0109e4cbeab7c9cb35185dddc104a5584716e05cb711b209"
+        }
+      ],
+      "context": "第二次 Full 唯一红项先在同原入口复现：旧测试从默认款图页找已不存在的原生下拉。改用原工艺要求章节的实际工艺控件选择激光、烫钻、印花，真正移动顺序并保存、原页重开，精确次序和数据库序号不变。完整特殊工艺文件真实 Chromium + PostgreSQL 通过，无产品改动。"
     }
   ]
 }
