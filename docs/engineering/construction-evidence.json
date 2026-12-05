@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "c87ca046e0f9a62d2d90eac14bed8520102f123e",
-  "sourceFingerprint": "c72bb5f1e59cdb8ac714d55ae1bf489aa12c5cb95055c017b657e2a1198b09ef",
+  "sourceFingerprint": "30b211f4a77842b597a32978c9399c5fa9aafe99dfaf1f15dfcd8f72a5431347",
   "risk": "full",
   "rules": [
     {
@@ -15,7 +15,8 @@
         "apps/web/src/digital-production-api.ts#DigitalReadContextChanged",
         "apps/web/src/development-board-feedback-sync.ts",
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/unit/development-board-feedback-sync.test.ts"
+        "tests/unit/development-board-feedback-sync.test.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
       "reads": [
         "apps/web/src/development-technical-workspace.tsx",
@@ -24,43 +25,97 @@
       ],
       "oldTests": [
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts#blocks the next board round until the exact previous sample",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source"
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts#opens exact native cutting, receiving, ship-sample",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts#keeps reserved draft facts and published revision edits separate",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts#inherits the original verified material occurrence",
+        "tests/unit/development-material-refresh.test.ts"
       ],
       "newTests": [
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts#opens the original board revision with the latest saved ordinary feedback",
         "tests/unit/development-board-feedback-sync.test.ts"
       ],
-      "expectation": "两笔用户实际点击分别发两条普通评语，共一次草稿登记与一次手动保存，无第三次写入、无过早派工；新版按钮总从同单同轮读取，旧方案的真实行为保留。",
+      "expectation": "两笔用户实际点击分别发两条普通评语，共一次草稿登记与一次手动保存，无第三次写入、无过早派工；新版按钮总从同单同轮读取，旧方案的真实行为保留。 首轮 Full 的材料刷新和已出样前置以原同例复验，未改业务断言、现有权限、任务门槛或 CI 范围。",
       "source": "《复版四项修复施工方案》v1 / 第3张，https://chatgpt.com/library?file_id=libfile_fde3_f-8efade6e56f88191afc7959fcc575ef7_c8d3bf5d609c8191bce6411a30e94d44",
       "checks": [
-        "board-comment-pr3-aligned"
+        "board-comment-pr3-final-2",
+        "board-comment-pr3-pg1-all",
+        "board-comment-pr3-related-final"
       ]
     }
   ],
   "checks": [
     {
-      "id": "board-comment-pr3-aligned",
+      "id": "board-comment-pr3-final-2",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
       "passed": 3,
       "failed": 0,
       "skipped": 48,
-      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh board-comment-pr3-aligned 17720 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'opens the original board revision with the latest saved ordinary feedback|resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source|blocks the next board round until the exact previous sample'",
-      "testedHead": "4e8a6beaa6afa9b60efd6745b86efa22a04bf446",
-      "sourceFingerprint": "c72bb5f1e59cdb8ac714d55ae1bf489aa12c5cb95055c017b657e2a1198b09ef",
+      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh board-comment-pr3-final-2 17725 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'opens the original board revision with the latest saved ordinary feedback|resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source|blocks the next board round until the exact previous sample'",
+      "testedHead": "c19d007e27f38ecd4157624db906a1258184118a",
+      "sourceFingerprint": "30b211f4a77842b597a32978c9399c5fa9aafe99dfaf1f15dfcd8f72a5431347",
       "cwd": "/tmp/dx-board-comment-pr3",
-      "log": "/tmp/dx-module02-craft-evidence/board-comment-pr3-aligned.log",
-      "startedAt": "2026-12-05T07:28:30Z",
-      "endedAt": "2026-12-05T07:30:19Z",
-      "logSha256": "1e531a184701709a2d78796a5c0d3655e32075b1f36e833e3dc58162442e2ce7",
+      "log": "/tmp/dx-module02-craft-evidence/board-comment-pr3-final-2.log",
+      "startedAt": "2026-12-05T07:48:59Z",
+      "endedAt": "2026-12-05T07:51:21Z",
+      "logSha256": "39ed2300b32236c2619a2078be00929f8e0fbaf17eba0716d5998408125547ca",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "e1c767a54a2690a1c37e2c5e9a48b7589ae21653583da88a696a1999224ec913"
+          "sha256": "ae00eb0686d5e431d2114995161455bd090cfe1f35c604d3b4edc130bd21e05d"
         }
       ],
       "context": "隔离真实 PostgreSQL 16.16 与 141.0.7390.37。浏览器原评语附件上传和两次保存、真实草稿登记及续办、重开读取原图；另包括原预下单正式确认与上一轮出样拦截。 两库无残留，并非现场 Acceptance 验收。"
+    },
+    {
+      "id": "board-comment-pr3-pg1-all",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 47,
+      "failed": 0,
+      "skipped": 0,
+      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh board-comment-pr3-pg1-all 17724 tests/integration/development-execution-read-native-browser-postgres.test.ts",
+      "testedHead": "c19d007e27f38ecd4157624db906a1258184118a",
+      "sourceFingerprint": "30b211f4a77842b597a32978c9399c5fa9aafe99dfaf1f15dfcd8f72a5431347",
+      "cwd": "/tmp/dx-board-comment-pr3",
+      "log": "/tmp/dx-module02-craft-evidence/board-comment-pr3-pg1-all.log",
+      "startedAt": "2026-12-05T07:48:59Z",
+      "endedAt": "2026-12-05T07:57:00Z",
+      "logSha256": "54c8217a7232173945413a68393d909694ba9481afc6b0163aa81e4accebaf83",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "aad061bc3173c46e00a9b2b8a1a2504b02a15e9924b9fb5d994540a2ac8c6561"
+        }
+      ],
+      "context": "隔离 Chromium＋PostgreSQL 16.16 原完整 47 项，含首轮原失败 3 项。使用经过真实纸样、裁板、车板、尾查和内部交接的首轮样板，保留关联记录、日期、原材料拒绝及历史制单断言。"
+    },
+    {
+      "id": "board-comment-pr3-related-final",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 249,
+      "failed": 0,
+      "skipped": 0,
+      "command": "node node_modules/vitest/vitest.mjs run $(rg -l 'designer-order-workbench|digital-development-execution-panel|digital-production-api' tests/unit | sort)",
+      "testedHead": "c19d007e27f38ecd4157624db906a1258184118a",
+      "sourceFingerprint": "30b211f4a77842b597a32978c9399c5fa9aafe99dfaf1f15dfcd8f72a5431347",
+      "cwd": "/tmp/dx-board-comment-pr3",
+      "log": "/tmp/dx-module02-craft-evidence/board-comment-pr3-related-final.log",
+      "startedAt": "2026-12-05T07:49:11Z",
+      "endedAt": "2026-12-05T07:49:39Z",
+      "logSha256": "c3b622c89eb47e9c2f0f7b5ba5f24c059ad76fb68edd2968a49cd0c98e627d97",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "c55c36a18195b85bc08c9916b995dbf4566e89edb2819d292be38fd52ef3142a"
+        }
+      ],
+      "context": "14 个定向文件，包含原非数据库失败材料刷新整文件及本 PR 的同单普通评语并发。共享执行 hook 不再直接依赖 React Context；所有原断言照旧。"
     }
   ]
 }

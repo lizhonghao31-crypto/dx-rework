@@ -7,7 +7,7 @@ import {DevelopmentEntryAction,DevelopmentEntryDate,DevelopmentEntryText} from '
 import {useDigitalDetailNavigationGuard} from './use-digital-detail-navigation-guard.js';
 import {RevisionCommentIntentContext,type RevisionCommentIntent} from './development-revision-comment-intent.js';
 import {Link} from '@astryxdesign/core/Link';
-import {useEffect,useMemo,useState,useSyncExternalStore,type ReactNode} from 'react';
+import {useContext,useEffect,useMemo,useState,useSyncExternalStore,type ReactNode} from 'react';
 import {BoardFeedbackSyncContext,createBoardFeedbackSync} from './development-board-feedback-sync.js';
 import {Button} from '@astryxdesign/core/Button';
 import {Table} from '@astryxdesign/core/Table';
@@ -308,7 +308,8 @@ function CurrentDevelopmentAreas({sourceId,actorId,revision,changed,region,sheet
  sourceId:string;actorId:string|undefined;revision:number;changed:()=>void;region:(area:VisibleArea,content:ReactNode,status?:{label:string;tone?:string})=>ReactNode;
  sheet:DevelopmentSheet;confirmation:ReactNode;leading:(tasks:readonly DigitalTask[])=>ReactNode;documentPanel:ReactNode;handoverPanel:ReactNode;
 }){
- const controller=useDevelopmentExecution({sourceId,materialRevision:revision,onChanged:changed});
+ const boardFeedback=useContext(BoardFeedbackSyncContext);
+ const controller=useDevelopmentExecution({sourceId,materialRevision:revision,onChanged:changed,boardFeedback});
  const stacked=useSyncExternalStore(subscribeStackedWorkbench,isStackedWorkbench,serverStackedWorkbench);
  const state=controller.state;
  const round=sheet.roundNumber??1;

@@ -20,9 +20,10 @@ export function createBoardFeedbackSync(sourceId:string){
   subscribe(notify:(round:number)=>void){listeners.add(notify);return ()=>{listeners.delete(notify);};}
  };
 }
-export const BoardFeedbackSyncContext=createContext<ReturnType<typeof createBoardFeedbackSync>|null>(null);
+export type BoardFeedbackSync=ReturnType<typeof createBoardFeedbackSync>;
+export const BoardFeedbackSyncContext=createContext<BoardFeedbackSync|null>(null);
 
-export async function readAfterBoardFeedback<T>(sync:ReturnType<typeof createBoardFeedbackSync>|null,round:number,current:()=>boolean,read:()=>Promise<T>):Promise<T>{
+export async function readAfterBoardFeedback<T>(sync:BoardFeedbackSync|null,round:number,current:()=>boolean,read:()=>Promise<T>):Promise<T>{
  const assertCurrent=()=>{if(!current())throw new DOMException('本单资料的读取范围已切换','AbortError');};
  for(let attempt=0;attempt<2;attempt++){
   const waited=sync?.current(round);
