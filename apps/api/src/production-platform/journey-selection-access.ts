@@ -1,3 +1,4 @@
+import {publishedInstructionRoundSql} from './development-board-published-basis.js';
 import type {WarehouseNativeTaskQuery} from '@dx-rework/contracts/production-readiness';
 import {digitalForbidden} from './access-policy.js';
 import type {PoolClient} from 'pg';
@@ -47,7 +48,7 @@ export async function readJourneySelectionAccess(db:PoolClient,actor:TrustedActo
    JOIN digital_bulk_preparations p ON p.preparation_id=t.route_instance_id AND p.production_order_id=a.production_order_id
    JOIN digital_instruction_documents effective ON effective.production_order_id=p.production_order_id AND effective.published_version=p.instruction_version
    WHERE r.kind='order' AND a.production_order_id=r.id AND t.state<>'cancelled' AND a.assignee_id=$3
-   AND p.source_round=coalesce((SELECT max(round_number) FROM digital_development_rounds WHERE source_id=p.source_id),1)
+   AND ${publishedInstructionRoundSql('p')}
    AND a.task_kind IN ('bulk_pattern','warehouse_preshrink','bulk_cutting','bulk_cutting_external','process_logistics','bulk_qc','factory_production_qc','warehouse_dispatch','bulk_ship_sample'))`:'ARRAY[]::text[]'} AS bulk_roles
   FROM resources r
   ${relations.preparation?`LEFT JOIN digital_bulk_dispatch dispatch ON r.kind='order' AND dispatch.production_order_id=r.id

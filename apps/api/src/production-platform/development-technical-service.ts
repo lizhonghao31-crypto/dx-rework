@@ -10,6 +10,7 @@ import {externalPatternRecords} from './development-external-pattern-facts.js';
 import {ExternalPaperIntervalSchema} from '@dx-rework/contracts/digital-development-technical';
 import {createHash,randomUUID} from 'node:crypto';
 import {isBoardRevisionRound} from './development-board-revision-route.js';
+import {canContinueBoardWork,onlyNewBoardTaskAccess,workbenchBoardBrief} from './development-workbench-board-brief.js';
 import type {Pool,PoolClient} from 'pg';
 import {
  CompletePositionSchema,CompleteSizeReviewSchema,RecordFinalCommentSchema,SupplementCommentTimeSchema,type SupplementCommentTime,SaveTechnicalArtifactSchema,DevelopmentUrgentRequestSchema,SaveTechnicalMaterialDecisionSchema,SavePreparationBasisSchema,
@@ -64,8 +65,9 @@ export class DevelopmentTechnicalService {
    const prior=(await db.query('SELECT payload_hash,response FROM digital_production_commands WHERE actor_id=$1 AND command=$2 AND key=$3',[actor.actorId,command,key])).rows[0];
    if(prior&&prior.payload_hash!==hash)conflict('原操作标识不能用于不同内容');
    const result=prior?prior.response as T:await work(db);
-   if(!prior&&kind==='artifact')await assembleQuotation(db,sourceId,actor.actorId);
-   if(!prior&&['artifact','comment','review','preparation-basis'].includes(kind))await new BulkPreparationService(this.database).syncSource(db,actor,sourceId);
+   const boardArtifact=!prior&&kind==='artifact'&&Boolean(await workbenchBoardBrief(db,sourceId,(await this.forms().read(actor,sourceId,db)).latestRoundNumber??1));
+   if(!prior&&kind==='artifact'&&!boardArtifact)await assembleQuotation(db,sourceId,actor.actorId);
+   if(!prior&&!boardArtifact&&['artifact','comment','review','preparation-basis'].includes(kind))await new BulkPreparationService(this.database).syncSource(db,actor,sourceId);
    if(!prior&&kind==='material-decision')await new BulkPreparationService(this.database).refreshSourceCuttingReadiness(db,actor,sourceId);
    if(!prior)await db.query('INSERT INTO digital_production_commands(actor_id,command,key,payload_hash,response) VALUES($1,$2,$3,$4,$5)',[actor.actorId,command,key,hash,JSON.stringify(result)]);
    await db.query('COMMIT');return result;
@@ -97,7 +99,8 @@ export class DevelopmentTechnicalService {
    const task=await this.task(db,actor,sourceId,input.taskId,['development_pattern','development_size_review'],true);
    await this.scope(db,sourceId,input.scopeRef);
    const sheet=await this.forms().read(actor,sourceId,db,task.route_version);
-   if(sheet.version!==input.expectedDocumentVersion||sheet.latestRoundNumber!==undefined&&sheet.latestRoundNumber!==task.route_version)conflict('开发资料或轮次已更新，请先核对当前制作依据');
+   if(sheet.version!==input.expectedDocumentVersion||sheet.latestRoundNumber!==undefined&&sheet.latestRoundNumber!==task.route_version&&
+    !await canContinueBoardWork(db,sourceId,task.route_version,sheet.latestRoundNumber,task.task_kind))conflict('开发资料或轮次已更新，请先核对当前制作依据');
    const head=(await db.query('SELECT * FROM digital_development_artifact_heads WHERE source_id=$1 AND round_number=$2 AND scope_ref=$3 FOR UPDATE',[sourceId,task.route_version,input.scopeRef])).rows[0];
    if((head?.current_version??0)!==input.expectedVersion)conflict('技术成果已有新版本，请核对后再提交');
    for(const row of input.body.consumptionRows)if(!sheet.document!.materials.some(m=>m.materialId===row.materialId))conflict('结构用量引用了其它来源或已替换的物料');
@@ -386,6 +389,7 @@ export class DevelopmentTechnicalService {
  }
  async history(actor:TrustedActorContext,sourceId:string,input:{roundNumber:number;scopeRef:string;kind:'artifacts'|'comments';beforeVersion?:number|undefined;version?:number|undefined;view?:'directory'|undefined;adoptedArtifactId?:string|undefined}){
   const db=await this.database.connect();try{await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');const sheet=await this.forms().read(actor,sourceId,db,input.roundNumber);await this.scope(db,sourceId,input.scopeRef);
+   if(input.kind==='comments'&&await onlyNewBoardTaskAccess(db,actor,sourceId))digitalNotFound();
    if(!await technicalEnrollment(db,sourceId)){
     // Only authorized directory discovery identifies the old native source;
     // exact version/original reads stay strict and do not invent new records.
@@ -472,6 +476,7 @@ export class DevelopmentTechnicalService {
   const basis=(await db.query('SELECT * FROM digital_development_preparation_basis WHERE source_id=$1 AND round_number=$2 ORDER BY version DESC LIMIT 1',[sourceId,selected])).rows[0];
   empty.preparationBasis=basis?{version:basis.version,basis:basis.basis,finalFabric:basis.final_fabric,finalCraft:basis.final_craft,sampleEvidenceIds:basis.sample_evidence_ids,customerFabricEvidenceIds:basis.customer_fabric_evidence_ids,note:basis.note}:null;
   empty.materialDecisions=(await db.query(`SELECT DISTINCT ON(material_id) * FROM digital_development_technical_material_decisions WHERE source_id=$1 AND round_number=$2 ORDER BY material_id,version DESC`,[sourceId,selected])).rows.map(r=>({materialId:r.material_id,version:r.version,preshrinkMethod:r.preshrink_method??null,highTemperatureRequired:r.high_temperature_required,basis:r.basis,supplierEvidenceIds:r.supplier_evidence_ids,warpShrinkPercent:r.warp_shrink_percent,weftShrinkPercent:r.weft_shrink_percent}));
+  if(empty.comments.length&&await onlyNewBoardTaskAccess(db,actor,sourceId))empty.comments=[];
   return empty;
  }
 }

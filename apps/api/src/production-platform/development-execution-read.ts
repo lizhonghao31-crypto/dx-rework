@@ -21,6 +21,21 @@ import {deferredDevelopmentRoute} from './development-native-route.js';
 import {readCraftHandling} from './development-craft-handover-repository.js';
 import {activeIndependentCraftTasks} from './development-independent-craft-tasks.js';
 import {boardRevisionAvailable,isBoardRevisionRound} from './development-board-revision-route.js';
+import {isWorkbenchBoardContinuation} from './development-workbench-board-brief.js';
+
+export async function activeOriginalBoardTasks(db:Pick<PoolClient,'query'>,sourceId:string,currentRound:number,tasks:DigitalTask[]){
+ const prior=tasks.filter(task=>task.routeVersion<currentRound&&task.canExecute&&
+  !['completed','cancelled'].includes(task.state)&&['development_pattern','development_cutting','development_sewing','development_tail_check','development_confirmation'].includes(task.taskKind));
+ const activeBoardTaskIds:string[]=[],activeBoardTailTaskIds:string[]=[];
+ for(const round of new Set(prior.map(task=>task.routeVersion))){
+  if(!await isWorkbenchBoardContinuation(db,sourceId,round,currentRound))continue;
+  const continuing=prior.filter(task=>task.routeVersion===round);
+  activeBoardTaskIds.push(...continuing.map(task=>task.taskId));
+  const tail=continuing.find(task=>task.taskKind==='development_tail_check');
+  if(tail&&await isBoardRevisionRound(db,sourceId,round))activeBoardTailTaskIds.push(tail.taskId);
+ }
+ return {activeBoardTaskIds,activeBoardTailTaskIds};
+}
 
 export type DevelopmentExecutionFact={
   factId:string;taskId:string|null;kind:string;payload:Record<string,unknown>;actorId:string;recordedAt:Date;
@@ -57,6 +72,8 @@ export interface DevelopmentExecutionSnapshot{
   routeFacts:DevelopmentExecutionRouteFact[];
   craftHandling?:Awaited<ReturnType<typeof readCraftHandling>>;
   activeCraftTaskIds?:string[];
+  activeBoardTaskIds?:string[];
+  activeBoardTailTaskIds?:string[];
   craftCompletionBlocks?:Array<{taskId:string;reason:string}>;
   shippingDisplay?:DevelopmentShippingDisplay;
   patternOrder:{orderId:string}|null;
@@ -143,6 +160,7 @@ export async function readDevelopmentExecutionSnapshot(
       if(blockedReason)craftCompletionBlocks.push({taskId:task.taskId,reason:blockedReason});
     }
     const activeCraftTaskIds=tasks.filter(task=>activeCraft.has(task.taskId)).map(task=>task.taskId);
+    const {activeBoardTaskIds,activeBoardTailTaskIds}=await activeOriginalBoardTasks(db,sourceId,currentRound,tasks);
     return {
       ...(shippingDisplay?{shippingDisplay}:{}),
       technical:await readers.readTechnical(actor,sourceId,currentRound,'整款',db),
@@ -168,6 +186,8 @@ export async function readDevelopmentExecutionSnapshot(
       ...(craftHandling.length?{craftHandling}:{}),
       ...(craftCompletionBlocks.length?{craftCompletionBlocks}:{}),
       ...(activeCraftTaskIds.length?{activeCraftTaskIds}:{}),
+      ...(activeBoardTaskIds.length?{activeBoardTaskIds}:{}),
+      ...(activeBoardTailTaskIds.length?{activeBoardTailTaskIds}:{}),
       patternOrder,
       patternPreparation,
       facts:await readers.readFacts(db,sourceId),

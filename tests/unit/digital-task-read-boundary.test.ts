@@ -29,6 +29,7 @@ function fixture(sla: "absent" | "unenrolled" | "frozen" = "absent") {
   const eligibility={managed:false,effective:true,state:'active',closed:false};
   const rows = [own, foreign];
   const materialItems:Record<string,unknown>[]=[];
+  const boardBriefs:{sourceId:string;round:number;body:{basisVersion:number;note:string;references:[];uploads:[]};document_version:number}[]=[];
   const query = vi.fn(async (sql: string, params: unknown[] = []) => {
     let found: object[] = [];
     if (['BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY','COMMIT','ROLLBACK'].includes(sql)) found=[];
@@ -64,6 +65,10 @@ function fixture(sla: "absent" | "unenrolled" | "frozen" = "absent") {
     else if (sql.includes("SELECT 1 FROM app_users u JOIN user_role_assignments")) found = activeRoles.get(String(params[0]))?.includes(String(params[1])) ? [{}] : [];
     else if (sql.startsWith("SELECT * FROM digital_production_orders")) found = params[0] === orderId ? [order] : [];
     else if (sql.startsWith("SELECT * FROM digital_production_sources")) found = params[0] === sourceId ? [source] : [];
+    else if (sql.replace(/\s+/g,' ') === "SELECT to_jsonb(r)->'board_brief' AS body,r.document_version FROM digital_development_rounds r WHERE r.source_id=$1 AND r.round_number=$2 AND to_jsonb(r)->>'board_only'='true'") {
+      expect(params).toEqual([own.source_id,own.route_version]);
+      found=boardBriefs.filter(row=>row.sourceId===params[0]&&row.round===params[1]);
+    }
     else if(sql==="SELECT to_jsonb(p)->>'order_time_managed' AS managed FROM digital_production_orders p WHERE production_order_id=$1"){expect(params).toEqual([orderId]);found=[{managed:String(eligibility.managed)}];}
     else if(sql==="SELECT to_jsonb(p)->>'order_time_managed' AS managed FROM digital_production_sources p WHERE source_id=$1"){expect(params).toEqual([sourceId]);found=[{managed:String(eligibility.managed)}];}
     else if(sql==="SELECT effective FROM digital_order_time_subjects WHERE resource_kind=$1 AND production_order_id=$2"){expect(params).toEqual(['order',orderId]);found=[{effective:eligibility.effective}];}
@@ -104,7 +109,7 @@ function fixture(sla: "absent" | "unenrolled" | "frozen" = "absent") {
     return { rows: found, rowCount: found.length };
   });
   const pool = { query,connect:async()=>({query,release:vi.fn()}) } as unknown as Pool, policy = new DigitalProductionAccessPolicy(pool), service = new DigitalProductionTaskService(pool);
-  return { orderId, sourceId, preparationId, workerId, warehouseId, designerId, primaryId, own, foreign, rows, actor, activeRoles, order, source, pool, query, policy, service,eligibility,materialItems };
+  return { orderId, sourceId, preparationId, workerId, warehouseId, designerId, primaryId, own, foreign, rows, actor, activeRoles, order, source, pool, query, policy, service,eligibility,materialItems,boardBriefs };
 }
 
 describe("task metadata is authorized independently from necessary order documents", () => {
@@ -179,9 +184,22 @@ describe("task metadata is authorized independently from necessary order documen
   it("keeps a source task's owner-readable identity without granting source-wide or sibling-task access", async () => {
     const f = fixture(); Object.assign(f.own, { production_order_id: null, source_id: f.sourceId, task_kind: "development_pattern" });
     Object.assign(f.foreign, { production_order_id: null, source_id: f.sourceId, task_kind: "development_cutting" });
+    const anotherSource=randomUUID(),anotherTask={...f.foreign,source_id:anotherSource,task_id:randomUUID()};
+    f.rows.push(anotherTask);
+    const brief=(sourceId:string,round:number):(typeof f.boardBriefs)[number]=>({sourceId,round,body:{basisVersion:round,note:'TEST 原修改依据',references:[],uploads:[]},document_version:round+1});
+    f.boardBriefs.push(brief(f.sourceId,3),brief(anotherSource,2));
     expect(await f.policy.allowed(f.actor(), "source", f.sourceId, "technical")).toBe(false);
-    expect((await f.service.read(f.actor(), f.own.task_id)).identity).toEqual({ designStyleNo: "TEST-scope", customerCode: "PD" });
-    await expect(f.service.read(f.actor(), f.foreign.task_id)).rejects.toMatchObject({ statusCode: 404 });
+    const original=await f.service.read(f.actor(),f.own.task_id);
+    expect(original.identity).toEqual({ designStyleNo: "TEST-scope", customerCode: "PD" });
+    expect(original.label).not.toBe('复版纸样');
+    f.boardBriefs.push(brief(f.sourceId,2));
+    expect(await f.service.read(f.actor(),f.own.task_id)).toMatchObject({routeVersion:2,label:'复版纸样',identity:original.identity});
+    f.query.mockClear();
+    for(const id of [f.foreign.task_id,anotherTask.task_id]){
+      await expect(f.service.read(f.actor(),id)).rejects.toMatchObject({statusCode:404});
+      await expect(f.service.history(f.actor(),id)).rejects.toMatchObject({statusCode:404});
+    }
+    expect(f.query.mock.calls.some(([sql])=>sql.includes("->'board_brief'"))).toBe(false);
   });
 
   it("keeps the worker's preparation sheet and prerequisite facts while returning only authorized tasks and dispatch identities", async () => {

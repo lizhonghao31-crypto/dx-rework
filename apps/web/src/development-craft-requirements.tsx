@@ -13,9 +13,9 @@ import {DocumentSection} from './document-editor.js';
 export const DEVELOPMENT_CRAFT_FILE_TYPES='image/jpeg,image/png,image/webp,application/pdf';
 
 export function DevelopmentCraftRequirements({
-  document, edit, controls, separateCraftBoards=false, readonly, disabled, draftsOnly, upload, viewFile, fileIdentity, metadataPath,downloadFile,
+  document, edit, controls, separateCraftBoards=false, readonly, fixedAttachments=false, disabled, draftsOnly, upload, viewFile, fileIdentity, metadataPath,downloadFile,
 }:{document:DevelopmentDocument;edit:(patch:Partial<DevelopmentDocument>)=>void;controls?:ReactNode;separateCraftBoards?:boolean;
-  readonly:boolean;disabled:boolean;draftsOnly:boolean;
+  readonly:boolean;fixedAttachments?:boolean;disabled:boolean;draftsOnly:boolean;
   upload:(files:File[],kind:'工艺开发板',stepKey:string)=>Promise<void>;viewFile:(id:string)=>string;
   fileIdentity?:((id:string)=>AttachmentIdentityData|undefined)|undefined;
   metadataPath?:((id:string)=>string|undefined)|undefined;
@@ -58,11 +58,11 @@ export function DevelopmentCraftRequirements({
             </a>}
             <AttachmentIdentity label={labelText} local={file} metadataPath={metadataPath?.(id)} directName={Boolean(downloadFile)}/>
             {downloadFile&&<a href={downloadFile(id)}>下载原附件</a>}
-            {!readonly&&<Button label="解除本项引用" variant="ghost" size="sm" type="button" isDisabled={disabled}
+            {!readonly&&!fixedAttachments&&<Button label="解除本项引用" variant="ghost" size="sm" type="button" isDisabled={disabled}
               onClick={()=>change({attachmentIds:row.attachmentIds.filter(other=>other!==id)})}/>}
           </li>;
         })}</ul>}
-        {!readonly&&<div className="development-craft-attachment-actions">
+        {!readonly&&!fixedAttachments&&<div className="development-craft-attachment-actions">
           <FileInput label={`添加${label}图片或文件`} value={null} isMultiple accept={DEVELOPMENT_CRAFT_FILE_TYPES}
             isDisabled={disabled||document.files.length>=30} onChange={files=>{if(files)void upload(Array.isArray(files)?files:[files],'工艺开发板',key);}}/>
           {availableBoards.length>0&&<Selector label={`${label}引用已有工艺开发板`} placeholder="选择本版附件"

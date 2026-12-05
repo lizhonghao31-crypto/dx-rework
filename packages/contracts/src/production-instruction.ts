@@ -33,7 +33,7 @@ export const InstructionDocumentSchema = z.object({
   if (new Set(doc.images.map(row => row.attachmentId)).size !== doc.images.length) ctx.addIssue({ code: "custom", message: "图片不能重复", path: ["images"] });
 });
 export type InstructionDocument = z.infer<typeof InstructionDocumentSchema>;
-export const SaveInstructionSchema = z.object({ expectedPatternRevision:short.nullable().optional(), expectedVersion: z.number().int().nonnegative(), orderVersion: z.number().int().positive(), sourceRound:z.number().int().positive().nullable().optional(), document: InstructionDocumentSchema }).strict();
+export const SaveInstructionSchema = z.object({ expectedDevelopmentBasis:short.optional(), expectedPatternRevision:short.nullable().optional(), expectedVersion: z.number().int().nonnegative(), orderVersion: z.number().int().positive(), sourceRound:z.number().int().positive().nullable().optional(), document: InstructionDocumentSchema }).strict();
 export const INSTRUCTION_SOURCE_GROUPS = ["craft", "comments", "measurements", "images", "fabrics", "accessories", "composition"] as const;
 export type InstructionSourceGroup = typeof INSTRUCTION_SOURCE_GROUPS[number];
 export const instructionSourceLabels:Record<InstructionSourceGroup,string> = {craft:"工艺路线",comments:"技术说明",measurements:"尺码与尺寸",images:"开发附图",fabrics:"面料",accessories:"辅料",composition:"成分"};
@@ -67,7 +67,7 @@ export function applyInstructionSourceReview(current:InstructionDocument,propose
  }
  return InstructionDocumentSchema.parse(result);
 }
-export const PublishInstructionSchema = z.object({expectedPatternRevision:short.nullable().optional(), expectedReadinessRevision:z.string().min(1).optional(), expectedVersion: z.number().int().positive(), orderVersion: z.number().int().positive() }).strict();
+export const PublishInstructionSchema = z.object({expectedDevelopmentBasis:short.optional(),expectedPatternRevision:short.nullable().optional(), expectedReadinessRevision:z.string().min(1).optional(), expectedVersion: z.number().int().positive(), orderVersion: z.number().int().positive() }).strict();
 export const InstructionDateRequestSchema = z.object({
   orderVersion: z.number().int().positive(), reason: z.string().trim().min(1).max(500),
   changes: z.array(z.object({lineId:z.string().uuid(),expectedVersion:z.number().int().nonnegative(),date:z.iso.date()}).strict()).min(1).max(50),
@@ -110,7 +110,7 @@ export type InstructionSheet = {
   metadata?:JourneyDocumentMetadata;
   order: DigitalOrder; currentOrderVersion: number; currentDeliveryDate: string | null; document: InstructionDocument; version: number; publishedVersion: number | null;
   versions: number[]; isPublishedSnapshot: boolean; canEdit: boolean; cutStarted: boolean; merchandiserName: string | null;
-  sourceRound: number | null; latestSourceRound: number | null; canApproveDate: boolean; printedBy: string;
+  sourceRound: number | null; latestSourceRound: number | null; developmentBasis?:string; canApproveDate: boolean; printedBy: string;
   patternRevision?:string|null;
   sourceComparison?:{sourceRound:number;sourceVersion:number;before:InstructionDocument;proposed:InstructionDocument;groups:InstructionSourceGroup[]};
   sourceReview?:{sourceRound:number;sourceVersion?:number;instructionVersion:number;decisions:InstructionSourceReview["decisions"];reviewedAt:string;reviewedBy:string;priorMeasurements?:Pick<InstructionDocument,"unit"|"sizes"|"measurements">};

@@ -193,7 +193,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  });
  afterAll(async()=>{await browser?.close();if(server){server.closeAllConnections();await new Promise<void>(done=>server.close(()=>done()));}await app?.close();await f?.dispose();if(output)await rm(output,{recursive:true,force:true});});
 
- it('Acceptance R3 opens the original comment, publishes the actual independently revised form, and recovers the same result',async()=>{
+ it('Acceptance R3 continues existing independent revision drafts with their original comment and recovers the same result',async()=>{
   const own=await prepareDevelopment(),designer=f.people['sample-designer']!,forms=new DigitalDevelopmentService(f.db,true);
   const original=await forms.read(designer,own.id),image=await f.image(designer);
   await execution.recordUploadPurpose(designer,own.id,image,'客户评语依据');
@@ -207,6 +207,15 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const originalComments=await execution.technicalEvidenceService().read(designer,own.id,1,'整款');
   expect(originalComments.comments.find(item=>item.commentId===a.json().commentId)).toMatchObject({text:'TEST R3 真实回版依据'});
   expect(original.document?.files.find(row=>row.attachmentId===image)).toBeUndefined();
+  const historicalRevision={basedOnRound:1,origin:'客户新增要求',customerComment:'TEST R3 真实回版依据',internalProblem:'',explanation:'',categories:['其他'],
+   affectedNodes:['纸样','裁板','车板'],outputKind:'整件样板',document:original.document!,
+   customerCommentRef:{sourceId:own.id,roundNumber:1,scopeRef:'整款',commentId:a.json().commentId,version:a.json().version}};
+  const stageLegacy=async(sourceId:string,revision:object)=>{
+   const stored=await app.inject({method:'PUT',url:`/digital-production/sources/${sourceId}/development/round-draft`,
+    headers:{cookie:`dx_rework_session=${authorToken}`,'idempotency-key':randomUUID()},payload:{expectedDraftVersion:0,revision}});
+   expect(stored.statusCode,stored.body).toBe(200);
+  };
+  await stageLegacy(own.id,historicalRevision);
   const author=await browser.newContext({viewport:{width:1165,height:747}});
   await author.addCookies([{name:'dx_rework_session',value:authorToken,url:base}]);
   const editor=await author.newPage(),outcome:string[]=[];
@@ -230,7 +239,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    });
    await editor.goto(base+`/ui/digital-production?workspace=designer&section=workspace&area=customer&development=${own.id}`);
    await editor.getByText('TEST R3 真实回版依据',{exact:false}).first().waitFor();
-   await editor.getByRole('button',{name:'发起复版',exact:true}).click();
+   await editor.getByRole('button',{name:'编辑版单',exact:true}).click();
    await editor.getByLabel('制作说明（选填）',{exact:true}).fill('TEST R3 尚未保存的最终版本 B');
    const reply=editor.waitForResponse(response=>response.request().method()==='POST'&&response.url().endsWith('/development/round-publish'));
    await editor.getByRole('button',{name:/正式发布本轮修改|发布复版|建立独立复版单/}).click();
@@ -251,8 +260,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     FROM digital_development_revision_comment_adoptions WHERE comment_id=$1 ORDER BY adoption_number`,[a.json().commentId])).rows;
    expect(await adoptions()).toEqual([{source_id:submission.sourceId,round_number:submission.roundNumber,
     adoption_number:1,previous_source_id:null,previous_round_number:null}]);
+   const adopted=await forms.read(designer,submission.sourceId,undefined,submission.roundNumber);
+   await stageLegacy(submission.sourceId,{...historicalRevision,basedOnRound:submission.roundNumber,document:adopted.document!,
+    repeatOriginalComment:{sourceId:submission.sourceId,roundNumber:submission.roundNumber}});
    await editor.goto(base+`/ui/digital-production?workspace=designer&section=workspace&area=customer&development=${submission.sourceId}&round=${submission.roundNumber}`);
-   await editor.getByRole('button',{name:'再次发起',exact:true}).click({timeout:6000});
+   const customer=editor.getByRole('region',{name:'客户意见',exact:true});
+   await customer.getByRole('link',{name:'查看最新复版结果',exact:true}).waitFor();
+   expect(await customer.getByRole('button',{name:'再次发起',exact:true}).count()).toBe(0);
+   await editor.getByRole('button',{name:'编辑版单',exact:true}).click();
    const attachment=editor.getByRole('link',{name:'原意见附件 1',exact:true});
    const originalAttachment=`/api/digital-production/sources/${own.id}/development/attachments/${image}`;
    const childAttachment=originalAttachment.replace(own.id,submission.sourceId);
@@ -388,16 +403,23 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    roundNumber:1,scopeRef:'整款',expectedVersion:0,isFinal:false,decision:'changes_required',
    text:'TEST PR2 客户要求只复板房',evidenceRefs:[image],evidenceNote:'TEST PR2 客户意见',occurredAt:null},randomUUID());
   const author=await browser.newContext({viewport:{width:1366,height:800}});
-  await author.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);
+  const token=await loginRole('sample-designer');
+  await author.addCookies([{name:'dx_rework_session',value:token,url:base}]);
   const editor=await author.newPage();
   try{
+   const draft=await app.inject({method:'PUT',url:`/digital-production/sources/${own.id}/development/round-draft`,
+    headers:{cookie:`dx_rework_session=${token}`,'idempotency-key':randomUUID()},payload:{expectedDraftVersion:0,revision:{
+     basedOnRound:1,origin:'客户新增要求',customerComment:'TEST PR2 客户要求只复板房',internalProblem:'',explanation:'',categories:['其他'],
+     affectedNodes:['纸样','裁板','车板'],outputKind:'整件样板',document:original.document!,
+     customerCommentRef:{sourceId:own.id,roundNumber:1,scopeRef:'整款',commentId:created.commentId,version:created.version}}}});
+   expect(draft.statusCode,draft.body).toBe(200);
    let receipt='';
    await editor.route(url=>url.origin===base&&url.pathname.endsWith('/development/round-publish'),async route=>{
     const real=await route.fetch();receipt=await real.text();await route.fulfill({response:real});
    });
    await editor.goto(base+`/ui/digital-production?workspace=designer&section=workspace&area=customer&development=${own.id}`);
    await editor.getByText('TEST PR2 客户要求只复板房',{exact:false}).first().waitFor();
-   await editor.getByRole('button',{name:'发起复版',exact:true}).click();
+   await editor.getByRole('button',{name:'编辑版单',exact:true}).click();
    const response=editor.waitForResponse(value=>value.url().endsWith('/development/round-publish')&&value.request().method()==='POST',{timeout:10000});
    await editor.getByRole('button',{name:'建立独立复版单',exact:true}).click();
    const actual=await response,body=receipt;
@@ -405,7 +427,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const result=JSON.parse(body);
    expect(result).toMatchObject({roundNumber:1,status:'published'});
    expect(result.sourceId).not.toBe(own.id);
-   expect(actual.request().postDataJSON()).toMatchObject({publishCurrent:true,expectedDraftVersion:0,expectedBasisVersion:original.version});
+   expect(actual.request().postDataJSON()).toMatchObject({publishCurrent:true,expectedDraftVersion:1,expectedBasisVersion:original.version});
    expect((await forms.read(designer,result.sourceId)).document).toMatchObject({sizes:['M'],sizeQuantities:[1],quantity:1,craftSteps:original.document!.craftSteps});
    expect((await forms.read(designer,own.id)).document).toEqual(original.document);
    expect((await f.db.query("SELECT comment_id FROM digital_development_revision_comment_adoptions WHERE source_id=$1",[result.sourceId])).rows)
@@ -1075,7 +1097,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   }finally{await constrained.end();}
  });
 
- it('submits current revision inputs without a prior draft save and prints the original board without adopted feedback as the signed pattern role',async()=>{
+ it('submits current edits to a retained revision draft and prints the original board without adopted feedback as the signed pattern role',async()=>{
   const own=await prepareDevelopment(),designer=f.people['sample-designer']!,forms=new DigitalDevelopmentService(f.db,true);
   const original=await forms.read(designer,own.id),technical=execution.technicalEvidenceService();
   const imageA=await f.image(designer),imageA2=await f.image(designer),imageB=await f.image(designer);
@@ -1095,6 +1117,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const submitPath=`/digital-production/sources/${own.id}/development/round-publish`;
   const wrong=await post(submitPath,{...current,revision:{...current.revision,customerCommentRef:{...ref,scopeRef:'另一范围'}}});
   expect([400,409]).toContain(wrong.statusCode);
+  const legacyDraft=await app.inject({method:'PUT',url:submitPath.replace('round-publish','round-draft'),
+   headers:{cookie:`dx_rework_session=${authorToken}`,'idempotency-key':randomUUID()},payload:{expectedDraftVersion:0,
+    revision:{...current.revision,document:original.document!}}});
+  expect(legacyDraft.statusCode,legacyDraft.body).toBe(200);
   const author=await browser.newContext({viewport:{width:1165,height:840}});
   await author.addCookies([{name:'dx_rework_session',value:authorToken,url:base}]);
   const editor=await author.newPage(),writes:string[]=[];
@@ -1102,9 +1128,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   let submitted:{sourceId:string;roundNumber:number;status?:string};
   try{
    await editor.goto(base+`/ui/digital-production?workspace=designer&section=workspace&area=development&development=${own.id}`);
-   await editor.getByRole('button',{name:'发起实际修改 / 复版',exact:true}).click();
-   await editor.getByRole('combobox',{name:'采用本轮原客户评语',exact:true}).click();
-   await editor.getByRole('option',{name:/TEST 确认采用原评语 A/}).click();
+   await editor.getByRole('button',{name:'编辑版单',exact:true}).click();
    await editor.getByLabel('制作说明（选填）',{exact:true}).fill(current.revision.document.instructions);
    const requests:Array<{key:string|undefined;body:string|null}>=[];
    let storedStatus:number|undefined;
@@ -1132,7 +1156,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    submitted=recoveredBody;
    expect(writes).not.toContain('/api'+submitPath.replace('round-publish','round-draft'));
    const payload=result.request().postDataJSON(),idem=result.request().headers()['idempotency-key']!;
-   expect(payload).toMatchObject({expectedDraftVersion:0,publishCurrent:true,expectedBasisVersion:original.version,
+   expect(payload).toMatchObject({expectedDraftVersion:1,publishCurrent:true,expectedBasisVersion:original.version,
     revision:{customerCommentRef:ref,document:{instructions:current.revision.document.instructions}}});
    expect(submitted.status).toBe('published');
    expect(idem).toBeTruthy();
@@ -1149,24 +1173,17 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   try{
    await old.addCookies([{name:'dx_rework_session',value:authorToken,url:base}]);
    const editor=await old.newPage();
-   await editor.goto(base+`/ui/digital-production?workspace=designer&section=workspace&area=development&development=${own.id}`);
-   await editor.getByRole('button',{name:'发起实际修改 / 复版',exact:true}).click();
-   await editor.getByRole('combobox',{name:'采用本轮原客户评语',exact:true}).click();
-   await editor.getByRole('option',{name:/TEST 确认采用原评语 A/}).click();
-   const existing=editor.locator('#development-revision').getByRole('link',{name:'查看复版结果',exact:true});
+   const historicalWrites:string[]=[];
+   editor.on('request',request=>{if(['POST','PUT','PATCH'].includes(request.method())&&new URL(request.url()).pathname.endsWith('/development/round-draft'))historicalWrites.push(request.url());});
+   await editor.goto(base+`/ui/digital-production?workspace=designer&section=workspace&area=customer&development=${own.id}`);
+   const customer=editor.getByRole('region',{name:'客户意见',exact:true});
+   const existing=customer.getByRole('link',{name:'查看复版结果',exact:true});
    await existing.waitFor({timeout:5000});
    expect(await existing.getAttribute('href')).toContain(`development=${revisionId}&round=${roundNumber}`);
-   expect(await editor.getByRole('button',{name:/^(正式发布本轮修改|建立独立复版单)$/}).isEnabled()).toBe(false);
-   await editor.locator('#development-revision label').filter({hasText:/^修改来源/}).locator('select').selectOption('未达原要求');
-   await existing.waitFor({state:'hidden'});
-   expect(await editor.getByLabel('客户原评语 *',{exact:true}).inputValue()).toBe('');
-   const choice=editor.getByRole('combobox',{name:'采用本轮原客户评语',exact:true});
-   await choice.click();
-   await editor.getByRole('option',{name:/TEST 确认采用原评语 A/}).click();
+   expect(await customer.getByRole('button',{name:/发起复版|再次发起/}).count()).toBe(0);
    await existing.click();
-   const leave=editor.getByRole('dialog').filter({hasText:'有未保存修改，确定离开？'});
-   await leave.getByRole('button',{name:'确认',exact:true}).click();
    await editor.waitForURL(url=>url.searchParams.get('development')===revisionId);
+   expect(historicalWrites).toEqual([]);
   }finally{await old.close();}
   const b=await post(commentPath,comment('TEST 后录不能混入的评语 B',imageB,ref.version));
   expect(b.statusCode,b.body).toBe(200);
@@ -1485,7 +1502,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const location=`${base}/ui/digital-production?workspace=designer&section=workspace&development=${sourceId}&round=1`;
    const api=`${base}/api/digital-production/sources/${sourceId}/development`;
    const open=async(target:typeof page)=>{
-    await target.getByRole('button',{name:'编辑开发单',exact:true}).click();
+    await target.getByRole('button',{name:'修改基本资料',exact:true}).click();
     const editor=target.getByRole('group',{name:'编辑开发单',exact:true});
     await editor.getByText(`第 1 轮 · v${saved.version} · 编辑中`,{exact:true}).waitFor();
     await target.locator('.dx-doc-toolbar').getByRole('button',{name:'保存修改',exact:true}).waitFor();return editor;
@@ -1495,7 +1512,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await canceled.getByRole('textbox',{name:'款式（品名）'}).inputValue()).toBe('原品名');
    expect(await canceled.getByRole('textbox',{name:'品牌'}).inputValue()).toBe('原品牌');
    await page.getByRole('button',{name:'取消编辑',exact:true}).click();
-   await page.getByRole('button',{name:'编辑开发单',exact:true}).waitFor();
+   await page.getByRole('button',{name:'修改基本资料',exact:true}).waitFor();
    expect((await forms.read(designer,sourceId)).version).toBe(saved.version);
    await stale.goto(location);const old=await open(stale);
    const editor=await open(page);
@@ -2023,7 +2040,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect((await f.db.query('SELECT * FROM digital_development_size_review_requests WHERE source_id=$1',[commentSourceId])).rows).toEqual(before);
    const facts=(await f.db.query('SELECT precision,occurred_at,occurred_date::text AS date FROM digital_development_comment_times WHERE source_id=$1',[commentSourceId])).rows;expect(facts).toEqual([{precision:'date',occurred_at:null,date:'2026-11-09'}]);
    await page.screenshot({path:join(evidence,'customer-approval-time-1165.png'),fullPage:true});
-   const designer=await browser.newContext({viewport:{width:1165,height:747}});
+   const designer=await browser.newContext({viewport:{width:390,height:747}});
    try{
     await designer.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);
     const workbench=await designer.newPage(),writes:string[]=[];
@@ -2105,7 +2122,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect(await history.getByText(/实际发生：2026-11-09/).isVisible()).toBe(true);
     expect((await f.db.query('SELECT * FROM digital_development_size_review_requests WHERE source_id=$1 ORDER BY final_comment_version',[commentSourceId])).rows).toEqual(reviewsBefore);
     expect(await feedback.locator(':scope > article').first().getByText(finalText,{exact:true}).isVisible()).toBe(true);
-    await workbench.screenshot({path:join(evidence,'c5-customer-feedback-two-actions-1165.png'),fullPage:true});
+    await workbench.screenshot({path:join(evidence,'c5-customer-feedback-two-actions-390.png'),fullPage:true});
    }finally{await designer.close();}
   }catch(error){await page.screenshot({path:join(evidence,'customer-approval-time-failure.png'),fullPage:true});await writeFile(join(evidence,'customer-approval-time-failure-body.txt'),await page.locator('body').innerText());throw error;}finally{await context.close();}
  });
@@ -2165,11 +2182,24 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await page.getByRole('region',{name:'当前办理',exact:true}).count()).toBe(0);
    expect(await page.getByRole('region',{name:'开发进度',exact:true}).count()).toBe(0);
    const headings=page.locator('.designer-order-area > summary > h2');
-   expect(await headings.allTextContents()).toEqual(['开发单资料','交资料','客户评语','对客户报价表','样衣寄出','订单单据','操作记录']);
+   const documentHeading=page.getByRole('heading',{name:'开发单资料',exact:true});
+   const handoverHeading=page.getByRole('heading',{name:'交资料',exact:true});
+   const customerHeading=page.getByRole('heading',{name:'客户评语',exact:true});
+   const later=['对客户报价表','样衣寄出','订单单据','操作记录'];
+   expect(await headings.allTextContents()).toEqual(['开发单资料','客户评语','交资料',...later]);
    expect(await page.locator('.designer-order-area[open] > summary > h2').allTextContents()).toEqual(['开发单资料']);
+   const wideDocument=(await documentHeading.boundingBox())!,wideCustomer=(await customerHeading.boundingBox())!;
+   expect(wideCustomer.x).toBeGreaterThan(wideDocument.x+wideDocument.width);
+   expect(Math.abs(wideDocument.y-wideCustomer.y)).toBeLessThanOrEqual(2);
+   await page.screenshot({path:join(evidence,'s1-designer-seven-regions-1165.png')});
    await page.setViewportSize({width:390,height:747});
+   await expect.poll(()=>headings.allTextContents()).toEqual(['开发单资料','交资料','客户评语',...later]);
+   const narrowDocument=(await documentHeading.boundingBox())!,narrowHandover=(await handoverHeading.boundingBox())!,narrowCustomer=(await customerHeading.boundingBox())!;
+   expect(Math.abs(narrowDocument.x-narrowHandover.x)).toBeLessThanOrEqual(2);
+   expect(Math.abs(narrowHandover.x-narrowCustomer.x)).toBeLessThanOrEqual(2);
+   expect(narrowDocument.y).toBeLessThan(narrowHandover.y);
+   expect(narrowHandover.y).toBeLessThan(narrowCustomer.y);
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
-   await page.setViewportSize({width:1165,height:747});
    const quotation=page.locator('details.designer-order-area:has(> #designer-order-quotation)');
    await quotation.locator(':scope > summary').click();
    await quotation.getByText('客户当前确认版：',{exact:false}).waitFor();
@@ -2206,6 +2236,13 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(new URL(page.url()).searchParams.get('originalSearch')).toBe('资料版本');
    expect(new URL(page.url()).searchParams.get('development')).toBe(sourceId);
    expect(new URL(page.url()).searchParams.get('search')).toBe(source);
+   // The explicit return opens and focuses the requested chapter. Other open
+   // accordions are not part of that URL, so their height must not offset it.
+   await expect.poll(()=>records.locator(':scope > summary').evaluate(heading=>{
+    const box=heading.getBoundingClientRect();
+    return document.activeElement===heading&&window.scrollY>0&&box.top>=0&&box.bottom<=window.innerHeight;
+   })).toBe(true);
+   await page.screenshot({path:join(evidence,'s1-designer-return-to-records-390.png')});
    // Old routed bookmarks stay valid, but land at the original document
    // instead of reconstructing a second general process/todo surface.
    const alias=new URL(page.url());alias.searchParams.set('area','development');
@@ -2931,9 +2968,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await (await historical).json()).toMatchObject({sourceId,roundNumber:1,latestRoundNumber:2,version:old.version,canEdit:false,document:old.document});
    await page.getByRole('button',{name:'轮次与记录',exact:true}).click();
    expect(await page.getByLabel('查看轮次').inputValue()).toBe('1');
-   expect(await page.getByRole('button',{name:/编辑版单|发起实际修改|继续复版草稿|保存草稿/}).count()).toBe(0);
+   expect(await page.getByRole('button',{name:/编辑版单|发起复版|继续复版|保存草稿/}).count()).toBe(0);
    await page.getByLabel('查看轮次').selectOption('2');
-   await page.getByRole('button',{name:'发起实际修改 / 复版',exact:true}).waitFor();
+   await page.getByRole('button',{name:'发起复版',exact:true}).waitFor();
    expect(new URL(page.url()).searchParams.get('round')).toBe('2');
    expect(writes).toEqual([]);
   } finally {await context.close();}
@@ -3269,7 +3306,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const record=async()=> (await f.db.query(`SELECT e.id,e.after_state,p.event_id,p.occurred_at FROM audit_events e
    JOIN digital_series_source_events p ON p.source_record_id=e.id WHERE e.action='design_formal_handover_completed' AND e.entity_id=$1`,[id])).rows;
   await body(await send('POST',`${path}/production-readiness/materials`,material(first.actorId,0)));
-  const sampleKey=randomUUID();
+  let sampleKey=randomUUID();
   const early=last==='quotation-last'?await body(await send('POST',sample,receipt(first.actorId),token,sampleKey)):null;
   expect((await view()).formal).toBeUndefined();expect(await record()).toEqual([]);
   await new DigitalProductionAccessService(f.db).setCustomerDefault(f.root,'PD',first.actorId);
@@ -3314,7 +3351,25 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   if(last==='sample-last'){
    expect((await view()).formal).toEqual({currentComplete:false,historicalCompletion:null});expect(await record()).toEqual([]);
   }
-  const originalSample=early??await body(await send('POST',sample,receipt(first.actorId),token,sampleKey));
+  const originalSample=early??await (async()=>{
+   const mobile=await browser.newContext({viewport:{width:390,height:747}});
+   try{
+    await mobile.addCookies([{name:'dx_rework_session',value:token,url:base}]);
+    const page=await mobile.newPage();
+    await page.goto(`${base}/ui/digital-production?workspace=designer&section=workspace&development=${id}&area=handover`);
+    const section=page.getByRole('region',{name:'交资料',exact:true});
+    const save=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname===`/api${sample}`);
+    await section.getByRole('button',{name:'确认已交样衣',exact:true}).click();
+    const response=await save;
+    expect(response.status(),await response.text()).toBe(200);
+    expect(response.request().postDataJSON()).toEqual(receipt(first.actorId));
+    sampleKey=response.request().headers()['idempotency-key']!;
+    expect(sampleKey).toBeTruthy();
+    await section.getByText('交资料—完成',{exact:true}).waitFor();
+    await page.screenshot({path:join(evidence,'c5-formal-four-sample-last-390.png'),fullPage:true});
+    return response.json();
+   }finally{await mobile.close();}
+  })();
   const after=await view(),original=(await record())[0]!;
   expect(after.formal).toMatchObject({currentComplete:true,historicalCompletion:{eventId:original.event_id}});
   const afterKpis=await body(await send('GET',designerList+'&businessView=handover'));

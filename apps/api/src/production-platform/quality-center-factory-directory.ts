@@ -1,3 +1,4 @@
+import {publishedInstructionRoundSql} from './development-board-published-basis.js';
 import type {Pool,PoolClient} from 'pg';
 import {isRootActor} from '../access/business-authority.js';
 import type {TrustedActorContext} from '../tools/repositories.js';
@@ -52,7 +53,7 @@ async function factoryInspectionCandidates(db:PoolClient,assignee:string|null){
   LEFT JOIN app_users u ON u.id=a.assignee_id
   WHERE a.task_kind='factory_production_qc' AND t.state IN ('ready','completed')
    AND ($1::uuid IS NULL OR a.assignee_id=$1)
-   AND p.source_round=coalesce((SELECT max(round_number) FROM digital_development_rounds WHERE source_id=p.source_id),1)
+   AND ${publishedInstructionRoundSql('p')}
    AND EXISTS(SELECT 1 FROM digital_production_child_links l WHERE l.production_order_id=o.production_order_id AND l.module='production')`,[assignee]);
  return rows;
 }

@@ -22,7 +22,7 @@ import {workbenchMaterialAmount} from './workbench-material-amount.js';
 import { DocumentTableScroll, DocumentField, DocumentSection, DocumentSectionGroup, DocumentAddRow, focusDocumentField } from "./document-editor.js";
 type FileKind = DevelopmentDocument["files"][number]["kind"];
 type Props = {
- fixedCraft?:boolean;materialFactsReadonly?:boolean;document:DevelopmentDocument;edit:(patch:Partial<DevelopmentDocument>)=>void;readonly:boolean;busy:boolean;
+ fixedCraft?:boolean;materialFactsReadonly?:boolean;boardRevision?:boolean;boardMakingFromRows?:boolean;document:DevelopmentDocument;edit:(patch:Partial<DevelopmentDocument>)=>void;readonly:boolean;busy:boolean;
  sizeQuantityInputs:string[];setSizeQuantityInputs:(values:string[])=>void;sectionStart?:number;basicDetailsExternal?:boolean;
  locatingField?:{id:string}|null;
  creationView?:"sheet"|"requirements"|"preorder"|undefined;
@@ -40,7 +40,7 @@ const material = (category: DevelopmentMaterial["category"], label: string): Dev
 const fileKinds=["款图","局部图","菲林","工艺开发板"] as const;
 const originalFileLabels:Record<FileKind,string>={款图:"主款图",局部图:"局部图",菲林:"菲林图",工艺开发板:"工艺开发板"};
 const labels = {interlining:"朴号",placketInterlining:"门筒朴",sewingThread:"车缝线",buttonholeThread:"纽门线",stitchDensity:"针距",washingMethod:"洗水方法",ironing:"整烫方法",packaging:"包装方法",formalSizes:"正装尺码",casualSizes:"休闲尺码",mainLabelMethod:"主唛车法",instructions:"制作说明"} as const;
-export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonly=false,document,edit,readonly,busy,writing,quantityInput,setQuantityInput,measurementIds,successfulUploads,imageUrl,upload,fileKind:storedFileKind,setFileKind,issue,patternSection,uploadHelp,templateResetKey,attachmentPageSize,fileIdentity,metadataPath,downloadFile,legacyFileLabels=false,sizeQuantityInputs,setSizeQuantityInputs,sectionStart=1,basicDetailsExternal=false,creationView,investmentOnly,showPreorderFabricWidth=false,allowMissingFabricWidth=false,materialSupplierCatalog=false,designerInput=false,craftControls,separateCraftBoards=false,locatingField}:Props){
+export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonly=false,boardRevision=false,boardMakingFromRows=false,document,edit,readonly,busy,writing,quantityInput,setQuantityInput,measurementIds,successfulUploads,imageUrl,upload,fileKind:storedFileKind,setFileKind,issue,patternSection,uploadHelp,templateResetKey,attachmentPageSize,fileIdentity,metadataPath,downloadFile,legacyFileLabels=false,sizeQuantityInputs,setSizeQuantityInputs,sectionStart=1,basicDetailsExternal=false,creationView,investmentOnly,showPreorderFabricWidth=false,allowMissingFabricWidth=false,materialSupplierCatalog=false,designerInput=false,craftControls,separateCraftBoards=false,locatingField}:Props){
   const [materialDialog,setMaterialDialog]=useState(false),[showAllPictures,setShowAllPictures]=useState(false);
   const [largePicture,setLargePicture]=useState<string|null>(null);
   const [requestedFocus,setRequestedFocus]=useState<{id:string}|null>(null);
@@ -236,7 +236,7 @@ export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonl
   const pageSize=compact&&!showAllPictures?6:attachmentPageSize??Math.max(pictures.length,1),currentPage=Math.min(picturePage,Math.max(1,Math.ceil(pictures.length/pageSize))),visiblePictures=pictures.slice((currentPage-1)*pageSize,currentPage*pageSize);
   const heroPicture=pictures.find(file=>file.attachmentId===activePicture)??pictures[0];
   const light=creationView==="preorder",requirements=creationView==="requirements";
-  const separateMakingRows=Boolean(requirements&&document.workbenchSheet);
+  const separateMakingRows=boardMakingFromRows||Boolean(requirements&&document.workbenchSheet);
   const preorderFabricFields=[['name','面料名称'],['specification','规格'],['quantity','数量与单位'],['supplier','供应商']] as const;
   const templateControl=<>{select("template","尺寸模板",["上衣","裤子"],value=>void replaceTemplate(value))}
     {previousTemplate&&!readonly&&<Button type="button" disabled={busy} onClick={()=>void undoTemplate()}>撤回模板替换</Button>}</>;
@@ -365,8 +365,9 @@ export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonl
   return <div className={`development-document-layout development-document-layout--grouped${creationView?" development-document-layout--creation":""}`}>
     {supplierMaterialId&&!readonly&&<DevelopmentMaterialSupplierPicker key={supplierMaterialId} disabled={busy} onChoose={pickSupplier} onClose={()=>setSupplierMaterialId(null)}/>}
     {auxiliaryMaterialId&&!readonly&&<AuxiliaryCatalogDialog disabled={busy} presentation={inlineMaterials?'page':'dialog'} embeddedPage={inlineMaterials} onClose={()=>setAuxiliaryMaterialId(null)} onSelect={chooseAuxiliary}/>}
-<DocumentSectionGroup chapters={["development-images","development-basic","development-labels"]} title={requirements?"开发需求":currentInput?"款图与制作说明":`${sectionStart} · 款图与制作说明`}>
-{!requirements&&<DocumentSection id="development-images" title="款图与制作说明" {...((light||workbench)?{detail:`共 ${document.files.length} 个附件`}:{detail:"主款图发布必填；其它附件与说明选填"})}>
+<DocumentSectionGroup chapters={boardRevision?["development-revision-making","development-basic","development-labels"]:["development-images","development-basic","development-labels"]} title={boardRevision?"本轮开发资料":requirements?"开发需求":currentInput?"款图与制作说明":`${sectionStart} · 款图与制作说明`}>
+{boardRevision&&<DocumentSection id="development-revision-making" title="制作说明">{field("instructions","制作说明（选填）",1000,true)}</DocumentSection>}
+{!boardRevision&&!requirements&&<DocumentSection id="development-images" title="款图与制作说明" {...((light||workbench)?{detail:`共 ${document.files.length} 个附件`}:{detail:"主款图发布必填；其它附件与说明选填"})}>
             <div className="development-file-tabs" role="group" aria-label="附件分类">{visibleFileKinds.map(kind=>currentInput
               ?<AstryxButton key={kind} type="button" label={`${fileLabels[kind]}（${document.files.filter(file=>file.kind===kind).length}）`}
                 size="sm" variant={fileKind===kind?"secondary":"ghost"} aria-pressed={fileKind===kind} onClick={()=>setFileKind(kind)}/>
@@ -409,10 +410,10 @@ export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonl
             {!separateMakingRows&&<label>本轮打板数量（发布必填）<DocumentField id="development-quantity" label="本轮打板数量" value={quantityInput} numeric readonly={readonly} disabled={busy} issue={issue("development-quantity")} onValue={value=>{setQuantityInput(value);edit({quantity:/^\d+$/.test(value)&&Number(value)>=1&&Number(value)<=100000?Number(value):null});}}/></label>}
             {<label>预计样板完成日期（选填）<DocumentField id="development-returnDate" label="预计样板完成日期" type="date" value={document.returnDate??""} readonly={readonly} disabled={busy} issue={issue("development-returnDate")} onValue={value=>edit({returnDate:value||null})}/></label>}
           </div></DocumentSection>
-{!workbench&&labelSection}</>}
+{(!workbench||boardRevision)&&labelSection}</>}
 {creationView==="sheet"&&workbench&&labelSection}
 </DocumentSectionGroup>
-{workbench&&!creationView&&document.workbenchSheet&&<WorkbenchDevelopmentSheetFields sheet={document.workbenchSheet} readonly={busy||readonly} issue={issue} onChange={workbenchSheet=>edit({workbenchSheet})}/>}
+{workbench&&!creationView&&document.workbenchSheet&&<WorkbenchDevelopmentSheetFields sheet={document.workbenchSheet} part={boardRevision?'board-revision':'complete'} readonly={busy||readonly} issue={issue} onChange={workbenchSheet=>edit({workbenchSheet})}/>}
 {!requirements&&!light&&<DocumentSectionGroup chapters={creationView==="sheet"?["development-materials"]:["development-sizes","development-materials"]} title={creationView==="sheet"?"面辅料":currentInput?"面辅料与尺寸表":`${sectionStart+1} · 面辅料与尺寸表`}>
 {!creationView&&dimensions}
 <DocumentSection id="development-materials" title="面辅料" detail={`技术材料 · 共 ${document.materials.length} 行`}>
@@ -462,14 +463,14 @@ export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonl
   {inlineMaterials?inlineMaterialFields(true):materialTable(document.materials.length,true)}
 </DocumentSection>}
 {!light&&(requirements||!creationView&&(designerInput&&!readonly||readonly&&Boolean(document.craftRequirements?.length)))&&
-  <DevelopmentCraftRequirements document={document} edit={edit} controls={craftControls} separateCraftBoards={separateCraftBoards} readonly={readonly} disabled={busy} downloadFile={downloadFile}
+  <DevelopmentCraftRequirements document={document} edit={edit} controls={craftControls} separateCraftBoards={separateCraftBoards} readonly={readonly} fixedAttachments={boardRevision} disabled={busy} downloadFile={downloadFile}
     draftsOnly={requirements&&!readonly} upload={upload} viewFile={imageUrl} fileIdentity={fileIdentity} metadataPath={metadataPath}/>}
 {requirements&&dimensions}
 {(!creationView||requirements)&&compactSection("制作要求",`已填 ${Object.keys(labels).filter(key=>Boolean(document[key as keyof typeof labels])).length} 项`,<DocumentSection id="development-craft" title={currentInput?"制作要求":`${sectionStart+2} · 工艺要求`}><div className="development-craft-groups">
             {currentInput&&!readonly?<div className="development-making-grid">
               <section><h3>朴料</h3><div>{field('interlining','朴号（选填）')}{field('placketInterlining','门筒朴（选填）')}</div>
-                <h3>洗水要求</h3><div>{select('washing','洗水',['免洗','内洗','外洗'],changeWashing)}
-                {document.washing!=='免洗'&&field('washingMethod','洗水方法',1000,true)}</div></section>
+                <h3>洗水要求</h3><div>{boardRevision?<p>{document.washing}{document.washingMethod?` · ${document.washingMethod}`:''}</p>:<>{select('washing','洗水',['免洗','内洗','外洗'],changeWashing)}
+                {document.washing!=='免洗'&&field('washingMethod','洗水方法',1000,true)}</>}</div></section>
               <section><h3>车缝</h3><div>{field('sewingThread','车缝线（选填）')}{field('buttonholeThread','纽门线（选填）')}{field('stitchDensity','针距（选填）')}</div></section>
               <section><h3>整烫与包装</h3><div>{field('ironing','整烫方法（选填）',1000,true)}{field('packaging','包装方法（选填）',1000,true)}</div></section>
               <section><h3>尺码标识</h3><div>{field('formalSizes','正装尺码（选填）')}{field('casualSizes','休闲尺码（选填）')}</div></section>

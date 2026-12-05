@@ -1,6 +1,7 @@
 import type {PoolClient} from 'pg';
 import type {TrustedActorContext} from '../tools/repositories.js';
 import {DigitalProductionAccessPolicy,digitalForbidden} from './access-policy.js';
+import {workbenchBoardBrief} from './development-workbench-board-brief.js';
 
 type DB=Pick<PoolClient,'query'>;
 export type LinkedDevelopmentOrder={order_id:string;current_round_id:string;version:number;status:string};
@@ -41,7 +42,7 @@ export async function developmentNativeRound(db:DB,sourceId:string,roundNumber:n
    JOIN digital_development_pattern_links l ON l.source_id=$1
    JOIN pattern_room_rounds r ON r.order_id=l.order_id AND r.round_id::text=e.after_state->>'nativeRoundId'
    WHERE e.entity_type='digital_development' AND e.entity_id=$1::text
-    AND e.action='development_round_published' AND e.after_state->>'roundNumber'=$2::text`,[sourceId,round])).rows;
+    AND e.action IN ('development_round_published','development_board_native_round_activated') AND e.after_state->>'roundNumber'=$2::text`,[sourceId,round])).rows;
   if(rows.length)return rows.length===1?rows[0]!.round_id:null;
   const inherited=(await db.query(`SELECT t.route_version FROM digital_development_rounds d
    JOIN digital_production_tasks t ON t.task_id::text=d.inherited->'development_sewing'->>'taskId'
@@ -52,4 +53,12 @@ export async function developmentNativeRound(db:DB,sourceId:string,roundNumber:n
   round=inherited[0]!.route_version;
  }
  return creation.length===1&&(!creation[0]!.development_round||creation[0]!.development_round==='1')?creation[0]!.round_id:null;
+}
+
+/** Older execution can still be native-current while a board revision exists. */
+export async function workbenchNativeArrangementRound(db:DB,sourceId:string,nativeRoundId:string):Promise<number|null|undefined>{
+ const latest=(await db.query<{round:number}>('SELECT coalesce(max(round_number),1)::int AS round FROM digital_development_rounds WHERE source_id=$1',[sourceId])).rows[0]!.round;
+ if(!await workbenchBoardBrief(db,sourceId,latest))return undefined;
+ for(let candidate=latest;candidate>0;candidate--)if(await developmentNativeRound(db,sourceId,candidate)===nativeRoundId)return candidate;
+ return null;
 }

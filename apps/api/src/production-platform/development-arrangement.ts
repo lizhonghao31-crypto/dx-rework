@@ -1,4 +1,6 @@
 import {developmentNativeRoute} from './development-native-route.js';
+import {developmentNativeRound} from './development-native-round.js';
+import {workbenchBoardBrief} from './development-workbench-board-brief.js';
 import {type CraftStepChoice,craftStepLabel} from '@dx-rework/contracts/digital-craft';
 import {assembleQuotation} from './quotation-assembly.js';
 import {isNativeRootSewingRecipient} from './development-native-recipient.js';
@@ -32,9 +34,9 @@ export async function plannedRecipient(db:DB,sourceId:string,round:number,kind:s
   const row=(await db.query("SELECT entries FROM digital_development_round_arrangements WHERE source_id=$1 AND round_number=$2",[sourceId,round])).rows[0];
   return {planned:Boolean(row&&Object.hasOwn(row.entries,key)),id:row?.entries[key]??null};
 }
-export async function readArrangement(db:DB,actor:TrustedActorContext,sourceId:string):Promise<DevelopmentArrangement|null>{
+export async function readArrangement(db:DB,actor:TrustedActorContext,sourceId:string,roundNumber?:number):Promise<DevelopmentArrangement|null>{
   if(!await arrangementsAvailable(db)||!await canArrange(db,actor))return null;
-  const document=await developmentDocumentRow(db,sourceId)??digitalNotFound();
+  const document=await developmentDocumentRow(db,sourceId,roundNumber)??digitalNotFound();
   const round=document.round_number??1;
   const route:string[]=round===1?(document.document?await savedDevelopmentRoute(db,sourceId,document.document):[]):document.revision.route_nodes;
   const plan=(await db.query("SELECT * FROM digital_development_round_arrangements WHERE source_id=$1 AND round_number=$2",[sourceId,round])).rows[0];
@@ -104,9 +106,10 @@ export async function saveArrangement(db:PoolClient,database:Pool,actor:TrustedA
     if(row.taskId&&row.state!=="pending"&&inputRow.assigneeId===null&&row.assigneeId)
       conflict(`${row.label}已进入办理，不能清空负责人，请明确改派。`);
     if(row.kind==="development_sewing"&&row.editable&&inputRow.assigneeId!==row.assigneeId){
-      const worker=(await db.query(`SELECT s.worker_user_id FROM digital_development_pattern_links l JOIN pattern_room_orders o USING(order_id)
+      const worker=(await db.query(`SELECT s.worker_user_id,o.current_round_id FROM digital_development_pattern_links l JOIN pattern_room_orders o USING(order_id)
         JOIN pattern_room_segments s ON s.round_id=o.current_round_id WHERE l.source_id=$1 AND s.ended_at IS NULL FOR UPDATE OF o,s`,[sourceId])).rows[0];
-      if(worker&&worker.worker_user_id!==inputRow.assigneeId)conflict("车板已建立实际执行归属。请技术主管先在原执行单办理换人分段，再更新安排。");
+      if(worker&&worker.worker_user_id!==inputRow.assigneeId&&(!await workbenchBoardBrief(db,sourceId,input.roundNumber)||
+         await developmentNativeRound(db,sourceId,input.roundNumber)===worker.current_round_id))conflict("车板已建立实际执行归属。请技术主管先在原执行单办理换人分段，再更新安排。");
     }
     entries[arrangementEntryKey(row)]=inputRow.assigneeId;
   }
@@ -124,6 +127,6 @@ export async function saveArrangement(db:PoolClient,database:Pool,actor:TrustedA
   }
   await db.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,before_state,after_state)
     VALUES($1,$2,$3,'development_round_arranged','digital_development',$4,$5,$6)`,[randomUUID(),actor.requestId,actor.actorId,sourceId,JSON.stringify(before),JSON.stringify({...input,version:before.version+1,managerId:manager})]);
-  await assembleQuotation(db,sourceId,actor.actorId);
+  if(!await workbenchBoardBrief(db,sourceId,input.roundNumber))await assembleQuotation(db,sourceId,actor.actorId);
   return {roundNumber:input.roundNumber,version:before.version+1};
 }

@@ -1,11 +1,10 @@
-import {RevisionCommentIntentContext} from './development-revision-comment-intent.js';
 import {CustomerCommentTimeFields,customerCommentTimeFromForm} from './customer-comment-time-fields.js';
 import {DevelopmentMakingUpgradeFields,makingUpgradeFromForm} from './development-making-upgrade.js';
 import {developmentMakingBasis} from '@dx-rework/contracts/digital-development';
 import {createClientRequestId} from './client-request-id.js';
 import {DevelopmentSizeTemplateTools} from './development-size-template-tools.js';
 import {DevelopmentTechnicalBasis} from './development-technical-basis.js';
-import {useContext,useEffect,useId,useRef,useState} from 'react';
+import {useEffect,useId,useRef,useState} from 'react';
 import {digitalRequest} from './digital-production-api.js';
 import {createWebUrls} from '../url-contract.js';
 import {registerSessionInvalidator} from './auth-session.js';
@@ -90,7 +89,7 @@ function WorkbenchFinalFeedback({controller,technical}:{controller:Controller;te
  const [text,setText]=useState(''),[confirm,setConfirm]=useState(false),[notice,setNotice]=useState('');
  const [supplementing,setSupplementing]=useState(false);
  const pending=useRef<{input:string;version:number;final:boolean}|null>(null);
- const titleId=useId(),revisionIntent=useContext(RevisionCommentIntentContext);
+ const titleId=useId();
  const {state,busy,uncertainWrite,run,readError,writeOutcome}=controller;
  const comments=technical.comments.filter(item=>item.roundNumber===technical.roundNumber&&item.scopeRef===technical.scopeRef);
  const latest=comments[0],lastFinal=comments.find(item=>item.isFinal);
@@ -115,18 +114,14 @@ function WorkbenchFinalFeedback({controller,technical}:{controller:Controller;te
   setConfirm(false);setNotice('');void run('technical/comments',input);
  };
  return <section className="development-technical-feedback" aria-label="客户意见">
-  <h3>客户意见</h3>
+  <h3>客户评语</h3>
   {technical.inheritedRevisionComment&&(()=>{
-   const original=technical.inheritedRevisionComment,sourceId=state?.sheet.sourceId;
+   const original=technical.inheritedRevisionComment;
    return <article><h4>本单采用的原客户评语</h4><p>{original.text}</p>
-    {sourceId===original.latest.sourceId&&original.latest.status==='published'&&revisionIntent&&state?.sheet.canRevise?
-     <AstryxButton type="button" variant="secondary" label="再次发起" isDisabled={locked}
-      onClick={()=>revisionIntent.start({ref:original.ref,text:original.text,evidenceRefs:original.evidenceRefs,
-       repeatBase:{sourceId,roundNumber:original.previousRoundNumber}})}/>:
      <a href={controller.urls.pageUrl(original.latest.timeRequestId?
        `ui/digital-production?timeRequest=${original.latest.timeRequestId}`:
        `ui/digital-production?workspace=designer&section=workspace&area=development&development=${original.latest.sourceId}&round=${original.latest.roundNumber}`)}>
-       {original.latest.status==='published'?'查看最新复版结果':'继续最新复版'}</a>}
+       {original.latest.status==='published'?'查看最新复版结果':'继续最新复版'}</a>
    </article>;
   })()}
   {shown.length?shown.map(item=>{const linked=technical.revisionCommentLinks?.find(value=>value.commentId===item.commentId);return <article key={item.commentId}>
@@ -140,11 +135,6 @@ function WorkbenchFinalFeedback({controller,technical}:{controller:Controller;te
     `ui/digital-production?timeRequest=${linked.timeRequestId}`:
     `ui/digital-production?workspace=designer&section=workspace&area=development&development=${linked.sourceId}&round=${linked.roundNumber}`)}>
     {linked.status==='published'?'查看复版结果':linked.timeRequestId?'查看复版时效审批':'继续原复版单'}</a>}
-   {!linked&&revisionIntent&&state?.sheet.canRevise&&eligible.includes(item)&&<AstryxButton type="button" variant="secondary"
-    label="发起复版" isDisabled={locked} onClick={()=>revisionIntent.start({
-     ref:{sourceId:state.sheet.sourceId,roundNumber:item.roundNumber,scopeRef:item.scopeRef,commentId:item.commentId,version:item.version},
-     text:item.text,evidenceRefs:item.evidenceRefs,
-    })}/>}
   </article>;}):<p>本轮暂无已登记的客户意见。</p>}
   {state?.sheet.sourceId&&<DevelopmentFeedbackHistory sourceId={state.sheet.sourceId} roundNumber={technical.roundNumber} scopeRef={technical.scopeRef} technical={technical}/>}
   {technical.canRecordComment&&lastFinal&&<AstryxButton type="button" variant="secondary" label={supplementing?'取消补充评价':'补充评价'}
