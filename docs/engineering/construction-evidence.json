@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "base": "6651c0016cabddad3d229cae4f75dfd4f7a669c7",
-  "sourceFingerprint": "dabca47c31f17592ecbf38b4fa7ad12e686ecec6fb6e033029ec409740d8f9c7",
+  "base": "14de409ce155d376dde37ee17cf551740fd3a329",
+  "sourceFingerprint": "7f297637dda0601472d7db3863b9bd9f333b170a32f65011eb96175228ae2873",
   "risk": "full",
   "rules": [
     {
@@ -26,31 +26,31 @@
       ],
       "newTests": [],
       "checks": [
-        "designer-single-column-frozen-initial"
+        "designer-single-column-aligned"
       ]
     }
   ],
   "checks": [
     {
-      "id": "designer-single-column-frozen-initial",
+      "id": "designer-single-column-aligned",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
       "skipped": 95,
-      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh designer-single-column-frozen-initial 17813 tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'opens the seven approved workbench regions|opens the original board revision with the latest saved ordinary feedback|captures and supplements the original customer approval date|fills missing procurement quantity from the original customer-order confirmation'",
-      "testedHead": "6651c0016cabddad3d229cae4f75dfd4f7a669c7",
-      "sourceFingerprint": "dabca47c31f17592ecbf38b4fa7ad12e686ecec6fb6e033029ec409740d8f9c7",
+      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh designer-single-column-aligned 17814 tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'opens the seven approved workbench regions|opens the original board revision with the latest saved ordinary feedback|captures and supplements the original customer approval date|fills missing procurement quantity from the original customer-order confirmation'",
+      "testedHead": "44926ec99ee4f43eadca334cd181b6f99b40061f",
+      "sourceFingerprint": "7f297637dda0601472d7db3863b9bd9f333b170a32f65011eb96175228ae2873",
       "cwd": "/tmp/dx-designer-order-single-column",
-      "log": "/tmp/dx-module02-craft-evidence/designer-single-column-frozen-initial.log",
-      "startedAt": "2026-12-05T13:17:19Z",
-      "endedAt": "2026-12-05T13:18:27Z",
-      "logSha256": "635d37912d1dce72b4386b5154c948b964ce0e7516521a94d0db4883a01bdc08",
+      "log": "/tmp/dx-module02-craft-evidence/designer-single-column-aligned.log",
+      "startedAt": "2026-12-05T13:41:16Z",
+      "endedAt": "2026-12-05T13:42:10Z",
+      "logSha256": "07edbf388f6f60b6f4e5563ec20a6a6def3740eef4065cb7efeefa83f0c2b379",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ce4da111eb9ff717de4dd962416e0b64a4fd78dd41600833b7848e6932df1be1"
+          "sha256": "e371451466324569b238c3b5e2d1617e7e5b6d7fdb269bac8e620ddc8622a99f"
         }
       ],
       "context": "实际版本经同一真实 Chromium 和隔离 PostgreSQL。原订单页宽/窄、返回、客户普通评语附件保存和引用、最终批复与补评价、原确认入口。"

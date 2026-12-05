@@ -9,6 +9,7 @@ import {RevisionCommentIntentContext,type RevisionCommentIntent} from './develop
 import {Link} from '@astryxdesign/core/Link';
 import {useContext,useEffect,useMemo,useState,type ReactNode} from 'react';
 import {BoardFeedbackSyncContext,createBoardFeedbackSync} from './development-board-feedback-sync.js';
+import {DesignerBoardDraftReadbackContext} from './designer-board-draft-readback.js';
 import {Button} from '@astryxdesign/core/Button';
 import {Table} from '@astryxdesign/core/Table';
 import type {DevelopmentSheet} from '@dx-rework/contracts/digital-development';
@@ -108,6 +109,7 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
  useEffect(()=>{if(confirming){setAreaOpen('customer',true);setFocus('customer');}},[confirming]);
  const [commentIntent,setCommentIntent]=useState<RevisionCommentIntent|null>(null);
  const boardFeedback=useMemo(()=>createBoardFeedbackSync(sourceId),[sourceId,round,actorId]);
+ const draftReadback=useContext(DesignerBoardDraftReadbackContext);
  const [recordRefresh,setRecordRefresh]=useState(0);
  const [records,setRecords]=useState<OrderJourney|null>(null),[recordError,setRecordError]=useState<Error|null>(null);
  const [originalVersionsReady,setOriginalVersionsReady]=useState(false);
@@ -119,11 +121,12 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
  useEffect(()=>{
   if(sheet?.sourceId!==sourceId)return;
   const controller=new AbortController();setRecordError(null);
-  void digitalRequest<OrderJourney>(`journeys/${sourceId}${round?`?round=${round}`:''}`,'GET',undefined,undefined,{signal:controller.signal})
+  const load=()=>digitalRequest<OrderJourney>(`journeys/${sourceId}${round?`?round=${round}`:''}`,'GET',undefined,undefined,{signal:controller.signal});
+  void (draftReadback?draftReadback.read(load,controller.signal):load())
    .then(value=>{if(!controller.signal.aborted)setRecords(value);})
    .catch(reason=>{if(!controller.signal.aborted){setRecords(null);setRecordError(reason);}});
   return()=>controller.abort();
- },[sourceId,round,recordRefresh,sheet?.sourceId,sheet?.version]);
+ },[sourceId,round,recordRefresh,sheet?.sourceId,sheet?.version,draftReadback]);
  useEffect(()=>{
   if(!focus)return;
   if(!sheet||focus==='history'&&!records&&!recordError||focus==='records'&&!recordError&&(!records||!originalVersionsReady))return;

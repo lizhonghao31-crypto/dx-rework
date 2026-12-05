@@ -26,6 +26,7 @@ import { DevelopmentPrint } from "./digital-development-print.js";
 import {developmentPrintAttachmentMime,useDevelopmentPrint} from "./development-print-preview.js";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {BoardFeedbackSyncContext,readAfterBoardFeedback} from "./development-board-feedback-sync.js";
+import {DesignerBoardDraftReadbackContext} from './designer-board-draft-readback.js';
 import { Button, Surface } from "@dx-rework/ui";
 import type { DevelopmentDocument, DevelopmentMaterialEvent, DevelopmentSheet } from "@dx-rework/contracts/digital-development";
 import { initialDevelopmentDocument, editableDevelopmentDocument, developmentSizeQuantityInputs, attachDevelopmentCraftFile } from "./digital-development-editing.js";
@@ -85,6 +86,7 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
     commentRef.sourceId===sourceId&&commentRef.roundNumber===revisionRound));
   const applyingComment=useRef<RevisionCommentIntent|null>(null);
   const boardFeedback=useContext(BoardFeedbackSyncContext);
+  const draftReadback=useContext(DesignerBoardDraftReadbackContext);
   const boardReadScope=useRef<AbortController|null>(null);
   useLayoutEffect(()=>{
     const scope=new AbortController();boardReadScope.current=scope;
@@ -172,7 +174,9 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
       const prior=boardStart.current;
       const pending=prior?.revision.boardBrief?.basisVersion===current.version?prior:{revision,key:createClientRequestId()};
       boardStart.current=pending;
-      const response=await digitalRequest<{draftVersion:number}>(base+'/round-draft','PUT',{expectedDraftVersion:0,revision:pending.revision},pending.key);
+      const body={expectedDraftVersion:0,revision:pending.revision};
+      const response=await (draftReadback?draftReadback.write<{draftVersion:number}>(sourceId,round,body,pending.key):
+       digitalRequest<{draftVersion:number}>(base+'/round-draft','PUT',body,pending.key));
       if(!active())return;
       if(response.draftVersion!==1)throw Error('发起复版的原草稿回执未核对');
       const initiated={version:1,payload:pending.revision};setRounds({...fresh,draft:initiated});setBoardDraft(initiated);boardStart.current=null;
