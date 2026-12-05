@@ -7,7 +7,7 @@ import {DevelopmentEntryAction,DevelopmentEntryDate,DevelopmentEntryText} from '
 import {useDigitalDetailNavigationGuard} from './use-digital-detail-navigation-guard.js';
 import {RevisionCommentIntentContext,type RevisionCommentIntent} from './development-revision-comment-intent.js';
 import {Link} from '@astryxdesign/core/Link';
-import {useContext,useEffect,useMemo,useState,useSyncExternalStore,type ReactNode} from 'react';
+import {useContext,useEffect,useMemo,useState,type ReactNode} from 'react';
 import {BoardFeedbackSyncContext,createBoardFeedbackSync} from './development-board-feedback-sync.js';
 import {Button} from '@astryxdesign/core/Button';
 import {Table} from '@astryxdesign/core/Table';
@@ -42,15 +42,6 @@ type VisibleArea=Exclude<DesignerOrderArea,'development'>|'quotation'|'shipping'
 const labels:Record<VisibleArea,string>={document:'开发单资料',handover:'交资料',customer:'客户评语',quotation:'对客户报价表',shipping:'样衣寄出',records:'订单单据',history:'操作记录'};
 const labelsId=(area:VisibleArea)=>`designer-order-${area}`;
 const urls=createWebUrls(import.meta.env.BASE_URL);
-// Keep the reading and focus order aligned with the layout at both widths.
-const stackedWorkbench='(max-width: 900px)';
-const isStackedWorkbench=()=>window.matchMedia(stackedWorkbench).matches;
-const subscribeStackedWorkbench=(notify:()=>void)=>{
- const media=window.matchMedia(stackedWorkbench);
- media.addEventListener('change',notify);
- return ()=>media.removeEventListener('change',notify);
-};
-const serverStackedWorkbench=()=>false;
 function designerCanExecute(task:DigitalTask,actorId:string|undefined){
  return Boolean(actorId&&task.assigneeId===actorId&&task.requiredRole==='sample_designer'&&
   DESIGNER_WORKBENCH_TASK_KINDS.has(task.taskKind)&&task.canExecute&&task.state==='ready'&&!task.paused);
@@ -310,7 +301,6 @@ function CurrentDevelopmentAreas({sourceId,actorId,revision,changed,region,sheet
 }){
  const boardFeedback=useContext(BoardFeedbackSyncContext);
  const controller=useDevelopmentExecution({sourceId,materialRevision:revision,onChanged:changed,boardFeedback});
- const stacked=useSyncExternalStore(subscribeStackedWorkbench,isStackedWorkbench,serverStackedWorkbench);
  const state=controller.state;
  const round=sheet.roundNumber??1;
  const [quoteHeadline,setQuoteHeadline]=useState<QuotationWorkbenchHeadline|null>(null);
@@ -335,9 +325,7 @@ function CurrentDevelopmentAreas({sourceId,actorId,revision,changed,region,sheet
    {state?.sheet.sourceId===sourceId?<DevelopmentCustomerConfirmation controller={controller} direct/>
     :!controller.readError?<p role="status">正在核对办理资格…</p>:null}
    {controller.writeError&&<p role="alert">{controller.writeError}</p>}</>,customerStatus);
- // Each area already has a stable key from region(), preserving in-progress forms on resize.
- const panels=stacked?[documentPanel,handoverPanel,customerPanel]:[documentPanel,customerPanel,handoverPanel];
- return <>{leading(currentExecution?.tasks??[])}<div className="designer-document-feedback-layout">{panels}</div>
+ return <>{leading(currentExecution?.tasks??[])}{documentPanel}{handoverPanel}{customerPanel}
   {region('quotation',<DigitalQuotationPanel resource={{kind:'source',id:sourceId}} designerWorkbench={{actorId,roundNumber:round,onHeadline:setQuoteHeadline}} onChanged={changed}/>,DESIGNER_QUOTATION_STATUS_DISPLAY[selectedQuoteHeadline])}
   {region('shipping',controller.readError?
     <DigitalReadFailure error={controller.readError} onRetry={()=>void controller.recheck()} retryLabel="重试读取寄样任务"/>:

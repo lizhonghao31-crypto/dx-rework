@@ -2170,8 +2170,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     if(!card||!title)throw new Error('Missing designer workbench area: '+name);
     return {card:box(card),title:box(title)};
    };
-   // A single browser evaluation samples all areas in the same layout. The
-   // board progress request can move the whole grid between awaited calls.
+   // Board progress can move all areas. Sample them in the same browser frame.
    return {width:innerWidth,height:innerHeight,scrollY,document:area('document'),customer:area('customer'),handover:area('handover')};
   });
   let releaseExecution=()=>{};
@@ -2207,37 +2206,34 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await page.getByRole('region',{name:'开发进度',exact:true}).count()).toBe(0);
    const headings=page.locator('.designer-order-area > summary > h2');
    const later=['对客户报价表','样衣寄出','订单单据','操作记录'];
-   expect(await headings.allTextContents()).toEqual(['开发单资料','客户评语','交资料',...later]);
+   const ordered=['开发单资料','交资料','客户评语',...later];
+   expect(await headings.allTextContents()).toEqual(ordered);
    expect(await page.locator('.designer-order-area[open] > summary > h2').allTextContents()).toEqual(['开发单资料']);
-   const assertDesktop=({width,height,document,customer,handover}:Awaited<ReturnType<typeof measureLayout>>)=>{
-    expect([width,height]).toEqual([1165,747]);
-    expect(customer.card.left).toBeGreaterThan(document.card.right);
-    expect(customer.title.left).toBeGreaterThan(document.title.right);
-    expect(Math.abs(customer.card.top-document.card.top)).toBeLessThanOrEqual(2);
-    expect(Math.abs(customer.title.top-document.title.top)).toBeLessThanOrEqual(2);
-    expect(handover.card.top).toBeGreaterThan(Math.max(document.card.bottom,customer.card.bottom));
+   const assertStack=({width,height,document,customer,handover}:Awaited<ReturnType<typeof measureLayout>>,expectedWidth:number)=>{
+    expect([width,height]).toEqual([expectedWidth,747]);
+    for(const area of [handover,customer]){
+     expect(Math.abs(area.card.left-document.card.left)).toBeLessThanOrEqual(2);
+     expect(Math.abs(area.card.right-document.card.right)).toBeLessThanOrEqual(2);
+     expect(Math.abs(area.title.left-document.title.left)).toBeLessThanOrEqual(2);
+    }
+    expect(document.card.bottom).toBeLessThan(handover.card.top);
+    expect(handover.card.bottom).toBeLessThan(customer.card.top);
+    expect(document.title.top).toBeLessThan(handover.title.top);
+    expect(handover.title.top).toBeLessThan(customer.title.top);
    };
    const progress=page.getByRole('region',{name:'板房与工艺进度',exact:true});
    expect(await progress.count()).toBe(0);
    const beforeProgress=await measureLayout();
-   assertDesktop(beforeProgress);
+   assertStack(beforeProgress,1165);
    releaseExecution();
    await progress.waitFor();
    const afterProgress=await measureLayout();
-   assertDesktop(afterProgress);
+   assertStack(afterProgress,1165);
    await page.screenshot({path:join(evidence,'s1-designer-seven-regions-1165.png')});
    await page.setViewportSize({width:390,height:747});
-   await expect.poll(()=>headings.allTextContents()).toEqual(['开发单资料','交资料','客户评语',...later]);
+   await expect.poll(()=>headings.allTextContents()).toEqual(ordered);
    const mobile=await measureLayout();
-   expect([mobile.width,mobile.height]).toEqual([390,747]);
-   expect(Math.abs(mobile.document.card.left-mobile.handover.card.left)).toBeLessThanOrEqual(2);
-   expect(Math.abs(mobile.document.card.left-mobile.customer.card.left)).toBeLessThanOrEqual(2);
-   expect(mobile.document.card.bottom).toBeLessThan(mobile.handover.card.top);
-   expect(mobile.handover.card.bottom).toBeLessThan(mobile.customer.card.top);
-   expect(Math.abs(mobile.document.title.left-mobile.handover.title.left)).toBeLessThanOrEqual(2);
-   expect(Math.abs(mobile.document.title.left-mobile.customer.title.left)).toBeLessThanOrEqual(2);
-   expect(mobile.document.title.top).toBeLessThan(mobile.handover.title.top);
-   expect(mobile.handover.title.top).toBeLessThan(mobile.customer.title.top);
+   assertStack(mobile,390);
    await writeFile(join(evidence,'s1-designer-layout-boxes.json'),JSON.stringify({beforeProgress,afterProgress,mobile},null,2));
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
    const quotation=page.locator('details.designer-order-area:has(> #designer-order-quotation)');
