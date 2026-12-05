@@ -2,6 +2,15 @@ import {decideSeenSourcingOwner} from "./sourcing-owner-approval-fixture.js";
 import {productionReadinessFixture,completeBulkRangeFixture} from './production-readiness-fixture.js';
 import {ProductionReadinessService} from '../../apps/api/src/production-platform/production-readiness-service.js';
 import {confirmedTechnicalFixture} from './development-technical-fixture.js';
+import {arrangeTestRound} from './development-arrangement-fixture.js';
+import {taskResult} from './development-task-result-fixture.js';
+import {AccessMasterDataService} from '../../apps/api/src/access/service.js';
+import {PatternRoomOrderService} from '../../apps/api/src/pattern-room/order-service.js';
+import {TodoProjectionService} from '../../apps/api/src/todos/projection-service.js';
+import {TodoService} from '../../apps/api/src/todos/service.js';
+import {DevelopmentExecutionService} from '../../apps/api/src/production-platform/development-execution-service.js';
+import {boardSampleGate} from '../../apps/api/src/production-platform/development-board-sample-gate.js';
+import type { DevelopmentDocument } from '@dx-rework/contracts/digital-development';
 import {DigitalJourneyQuery} from "../../apps/api/src/production-platform/journey-query.js";
 import {DigitalCockpitQuery} from "../../apps/api/src/production-platform/cockpit-query.js";
 import { DevelopmentRoundService } from "../../apps/api/src/production-platform/development-round-service.js";
@@ -25,6 +34,65 @@ import {nativeTaskReadiness,nativeCuttingReadiness} from '../../apps/api/src/pro
 import { DigitalProductionTaskService } from "../../apps/api/src/production-platform/task-service.js";
 import { CuttingService } from "../../apps/api/src/cutting/cutting-source-service.js";
 import { developmentRoute } from "../../apps/api/src/production-platform/development-route.js";
+// Complete the two legacy same-source revision fixtures through their actual
+// round-one production commands; a synthetic final-design fact cannot open a new round.
+async function completeLegacyBoard(db:Pool,designer:TrustedActorContext,clerk:TrustedActorContext,worker:TrustedActorContext,
+ sourceId:string,published:{taskId:string|null;document:DevelopmentDocument|null},rootActor:TrustedActorContext){
+ const native=new PatternRoomOrderService(db,new TodoProjectionService(new TodoService(db)),{ordersEnabled:true});
+ const execution=new DevelopmentExecutionService(db,true,native);
+ let rootId=(await db.query('SELECT user_id FROM owner_bootstrap_consumptions WHERE singleton')).rows[0]?.user_id as string|undefined;
+ if(!rootId){
+  rootId=rootActor.actorId;
+  // Bootstrap the same isolated Root used by the surrounding sourcing tests.
+  await db.query("INSERT INTO identity_mappings(id,user_id,provider,corp_id,provider_user_id,union_id,active,employed,last_verified_at) SELECT $1,$2::uuid,'dingtalk','corp',$2::text,$2::text,true,true,CURRENT_TIMESTAMP WHERE NOT EXISTS(SELECT 1 FROM identity_mappings WHERE user_id=$2)",[randomUUID(),rootId]);
+  const bootstrapped=await db.query("INSERT INTO owner_bootstrap_consumptions(singleton,user_id,provider_user_id,corp_id) SELECT true,$1,i.provider_user_id,i.corp_id FROM identity_mappings i WHERE i.user_id=$1 AND i.active LIMIT 1",[rootId]);
+  expect(bootstrapped.rowCount).toBe(1);
+ }
+ const {roles}=(await db.query<{roles:string[]}>("SELECT access_authorized_actor_roles($1,'master_data:manage') AS roles",[rootId])).rows[0]!;
+ const root={actorId:rootId,actorRoles:roles,authorizationCapability:'master_data:manage',requestId:randomUUID()};
+ const access=new AccessMasterDataService(db,'corp');
+ if(!(await db.query("SELECT 1 FROM user_role_assignments WHERE role_code='pattern_room_supervisor' AND revoked_at IS NULL")).rowCount){
+  const supervisor=randomUUID();
+  await db.query("INSERT INTO app_users(id,display_name,enabled) VALUES($1,'TEST old round board supervisor',true)",[supervisor]);
+  await db.query("INSERT INTO identity_mappings(id,user_id,provider,corp_id,provider_user_id,union_id,active,employed,last_verified_at) VALUES($1,$2,'dingtalk','corp',$3,$3,true,true,CURRENT_TIMESTAMP)",[randomUUID(),supervisor,`ding-${supervisor}`]);
+  await access.assignRole(root,{userId:supervisor,roleCode:'pattern_room_supervisor',reason:'TEST 原板房安排'});
+ }
+ const {personId}=await access.createPerson(root,{personType:'internal',appUserId:worker.actorId,displayName:'TEST old round board worker',aliases:[],reason:'TEST 同轮实际出样'});
+ const price=(await db.query("SELECT price_id,version FROM pattern_room_prices WHERE kind='category' AND enabled ORDER BY price_id LIMIT 1")).rows[0];
+ const author={...designer,authorizationCapabilities:[...(designer.authorizationCapabilities??[]),'pattern_room:orders:view']};
+ const {orderId}=await execution.patternOrder(author,sourceId,{categoryId:price.price_id,priceVersion:price.version},randomUUID());
+ const order=await native.get(root,orderId);
+ await native.assign(root,orderId,{roundId:order.currentRoundId,version:order.version,personId},randomUUID());
+ const materials=(await execution.read(root,sourceId)).tasks.find(t=>t.taskId===published.taskId);
+ expect(materials).toMatchObject({routeVersion:1,taskKind:'development_materials'});
+ if(materials!.assigneeId!==clerk.actorId)await new DigitalProductionTaskService(db).reassign(root,materials!.taskId,clerk.actorId,randomUUID());
+ const verification=(await execution.read(root,sourceId)).materialVerification!;
+ const checks=published.document!.materials.map(({materialId})=>({materialId,physical:true,quantity:true,color:true,specification:true}));
+ await execution.saveMaterials(clerk,sourceId,{taskId:published.taskId!,expectedDocumentVersion:verification.documentVersion,expectedVersion:verification.version,note:'TEST 同轮核料',result:'通过',entries:checks.map(row=>({...row,usage:'use',note:'',confirmedWith:''}))},randomUUID());
+ await execution.check(clerk,sourceId,{taskId:published.taskId!,expectedVerificationVersion:verification.version+1,result:'通过',note:'TEST 同轮材料齐备',items:checks},randomUUID());
+ await arrangeTestRound(db,execution,root,sourceId,worker.actorId);
+ const current=async(kind:string)=>{
+  const task=(await execution.read(root,sourceId)).tasks.find(t=>t.routeVersion===1&&t.taskKind===kind);
+  expect(task,`TEST original round task: ${kind}`).toMatchObject({routeVersion:1,state:'ready'});
+  return task!;
+ };
+ for(const kind of ['development_pattern','development_cutting']){
+  const {taskId}=await current(kind);
+  const attachmentIds=kind==='development_pattern'?[await taskResult(db,execution,root,sourceId,taskId,'纸样成果')]:[];
+  await execution.complete(root,sourceId,{taskId,note:'TEST 同轮实际完成',attachmentIds},randomUUID());
+ }
+ for(const kind of ['development_sewing','development_tail_check','development_confirmation']){
+  const {taskId}=await current(kind);
+  // This historical route predates the separate tail-photo upload requirement.
+  const attachmentIds=kind==='development_sewing'?[await taskResult(db,execution,root,sourceId,taskId,'车板成果')]:[];
+  await execution.route(root,sourceId,{taskId,result:'通过',note:'TEST 同轮实际出样',craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null,
+   attachmentIds,
+   ...(kind==='development_tail_check'?{measurements:published.document!.measurements}:{})},randomUUID());
+  if(kind==='development_tail_check')expect(await boardSampleGate(db,sourceId,1)).toMatchObject({roundNumber:1,ready:false,message:expect.stringContaining('内部交接')});
+ }
+ expect(await boardSampleGate(db,sourceId,1)).toEqual({roundNumber:1,ready:true,message:null});
+ return native;
+}
 async function confirmTechnicalSample(db:Pool,root:TrustedActorContext,sourceId:string,workerId:string,roundNumber:number){
  const sheet=await new DigitalDevelopmentService(db,true).read(root,sourceId,db,roundNumber);
  await confirmedTechnicalFixture(db,root,sourceId,sheet.document!,sheet.version,workerId,undefined,undefined,roundNumber);
@@ -68,8 +136,9 @@ export async function exerciseBulkPreparation(db:Pool,fixture:{order:DigitalOrde
  const publishedDevelopment=await forms.publish(designer,source.sourceId,savedDevelopment.version,randomUUID());
  expect((await db.query('SELECT count(*)::int AS n FROM digital_development_sla_plans WHERE source_id=$1',[source.sourceId])).rows[0].n).toBe(options?.legacyDevelopment?0:2);
  expect(publishedDevelopment.document!.orderDate).toBe(publishedDevelopment.developmentCreatedDate);
- // Isolate bulk release from the independently tested development route; seed its final-design fact, then use the real customer confirmation command.
- await db.query("INSERT INTO digital_development_route_facts(fact_id,source_id,route_version,kind,payload,actor_id) VALUES($1,$2,1,'最终设计确认','{}',$3)",[randomUUID(),source.sourceId,designer.actorId]);
+ const native=options?.legacyDevelopment?await completeLegacyBoard(db,designer,clerk,worker,source.sourceId,publishedDevelopment,actors.root):undefined;
+ // Cases unrelated to revision still isolate bulk release; use the real customer confirmation command below.
+ if(!native)await db.query("INSERT INTO digital_development_route_facts(fact_id,source_id,route_version,kind,payload,actor_id) VALUES($1,$2,1,'最终设计确认','{}',$3)",[randomUUID(),source.sourceId,designer.actorId]);
  let order=await identity.read(primary,id);
  const doc={...initialInstruction(),...(options?.accessory?{accessories:[{id:randomUUID(),group:'车缝' as const,garmentColors:'黑白',materialColor:'黑',name:'TEST拉链',category:'拉链',part:'门襟',specification:'20cm',consumption:'1',remarks:''}]}:{}),styleName:'TEST产前',secondaryCraft:options?.secondaryCraft??'沿用开发',category:'上衣',date:'2026-10-01',preshrink:mode==='none'?'无需预缩' as const:'需要预缩' as const,sizes:['M'],measurements:[{id:randomUUID(),name:'袖长',tolerance:'±1/4',method:'平量',values:['6 1/8']}],images:[{attachmentId:image,kind:'款图' as const,description:'TEST'}]};
  await expect(instruction.save(primary,id,{expectedVersion:0,orderVersion:order.version,document:doc},randomUUID())).rejects.toMatchObject({statusCode:409});
@@ -205,7 +274,7 @@ export async function exerciseBulkPreparation(db:Pool,fixture:{order:DigitalOrde
  expect((await cutting.get(actors.root,cuttingId)).canRecord).toBe(true);
  expect((await db.query('SELECT 1 FROM sourcing_finance_reconciliations WHERE sourcing_case_id=$1',[caseId])).rowCount).toBe(0);
  expect((await db.query('SELECT sum(quantity)::int n FROM digital_production_po_sizes WHERE line_id IN (SELECT line_id FROM digital_production_po_lines WHERE production_order_id=$1)',[id])).rows[0].n).toBe(200);
- if(options?.stopAtReady)return {id,caseId,cuttingId,people,sourceId:source.sourceId,preparationId:sheet.preparationId!,cutting,bulk,instruction};
+ if(options?.stopAtReady)return {id,caseId,cuttingId,people,sourceId:source.sourceId,preparationId:sheet.preparationId!,cutting,bulk,instruction,native};
  if(mode==='concurrent'){
   const recorder={...actors.root,authorizationCapability:'cutting:records:create'};
   await expect(cutting.record(recorder,cuttingId,{pieceCount:1,actualCutCount:137,attachmentIds:[]},randomUUID())).rejects.toMatchObject({statusCode:400});
@@ -223,10 +292,10 @@ export async function exerciseBulkPreparation(db:Pool,fixture:{order:DigitalOrde
  await expect(done('纸样完成')).rejects.toMatchObject({statusCode:409});expect((await cutting.get(actors.root,cuttingId)).canRecord).toBe(false);
  if(mode==='none'){
   if(options?.legacyDevelopment){
-  const rounds=new DevelopmentRoundService(db,true);
+  const rounds=new DevelopmentRoundService(db,true,native);
   const revision={basedOnRound:1,document:{...publishedDevelopment.document!,unit:'cm' as const,measurements:[{name:'袖长',values:['15.5575']},{name:'袖长',values:['16']}],instructions:'TEST客户新技术要求'},origin:'客户新增要求' as const,customerComment:'TEST改版',internalProblem:'',explanation:'',categories:['尺寸' as const],affectedNodes:['纸样' as const],outputKind:'整件样板' as const};
   // The initial request had no development date. Later revisions must use the server's saved basis, never erase it with that stale request.
-  await expect(rounds.save(designer,source.sourceId,{expectedDraftVersion:0,revision:{...revision,document:{...revision.document,orderDate:development.orderDate}}},randomUUID())).rejects.toMatchObject({statusCode:400});
+  await expect(rounds.save(designer,source.sourceId,{expectedDraftVersion:0,revision:{...revision,document:{...revision.document,orderDate:development.orderDate}}},randomUUID())).rejects.toMatchObject({statusCode:400,message:expect.stringContaining('实际复版不能改写首次开发下单日期')});
   expect((await db.query('SELECT count(*)::int n FROM digital_development_round_drafts WHERE source_id=$1',[source.sourceId])).rows[0].n).toBe(0);
   await rounds.save(designer,source.sourceId,{expectedDraftVersion:0,revision},randomUUID());
   const publishedRound=await rounds.publish(designer,source.sourceId,{expectedDraftVersion:1,basedOnRound:1},randomUUID());

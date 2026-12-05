@@ -98,12 +98,13 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await expect(native.get(f.people['worker-b']!,order.orderId,{round:expected[0]!.id,node:'completed'})).rejects.toMatchObject({statusCode:403});
  },testExecutionConfig.correctnessTimeoutMs);
  for(const sameKey of [true,false])it(`${sameKey?'same':'distinct'}-key concurrent publication appends once; later clock observation never restarts the saved anchor`,async()=>{
-  const {at,scene,run}=await context('past'),p=await run(source),service=new DevelopmentRoundService(f.db,true),sheet=await p.forms.read(f.root,p.sourceId);
+  const {at,scene,run}=await context('past'),p=await run(source),service=new DevelopmentRoundService(f.db,true,p.native),sheet=await p.forms.read(f.root,p.sourceId);
   const revision:DevelopmentRevision={basedOnRound:1,document:sheet.document!,origin:'内部发现',customerComment:'',internalProblem:'TEST concurrent seam',explanation:'TEST serialized original command',categories:['车缝'],affectedNodes:['车板'],outputKind:'整件样板'};
   const saved=await run(()=>service.save(f.root,p.sourceId,{expectedDraftVersion:0,revision},randomUUID())),input={basedOnRound:1,expectedDraftVersion:saved.draftVersion},first=randomUUID(),keys=[first,sameKey?first:randomUUID()];
   const outcomes=await Promise.allSettled(keys.map(key=>run(()=>service.publish(f.root,p.sourceId,input,key))));
-  expect(outcomes.filter(x=>x.status==='fulfilled')).toHaveLength(sameKey?2:1);for(const result of outcomes)if(result.status==='rejected')expect(result.reason).toMatchObject({statusCode:409});
+  expect(outcomes.filter(x=>x.status==='fulfilled'),outcomes.flatMap(result=>result.status==='rejected'?[String(result.reason)]:[]).join('\n')).toHaveLength(sameKey?2:1);for(const result of outcomes)if(result.status==='rejected')expect(result.reason).toMatchObject({statusCode:409});
   const rows=(await f.db.query('SELECT published_at FROM digital_development_rounds WHERE source_id=$1',[p.sourceId])).rows;expect(rows).toHaveLength(1);expect(rows[0].published_at.toISOString()).toBe(at);
+  expect((await p.native.get(f.root,p.orderId)).rounds).toHaveLength(2);
   const snapshot=async()=>JSON.stringify((await f.db.query('SELECT to_jsonb(t) AS snapshot,(SELECT jsonb_agg(to_jsonb(r) ORDER BY revision_id) FROM digital_production_deadline_revisions r WHERE r.task_id=t.task_id) AS revisions FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1 ORDER BY t.task_id',[p.sourceId])).rows);
   const before=await snapshot();await f.advance(scene!,new Date(Date.parse(at)+1000).toISOString());const winner=outcomes.findIndex(result=>result.status==='fulfilled');await run(()=>service.publish(f.root,p.sourceId,input,keys[winner]!));expect(await snapshot()).toBe(before);
  },testExecutionConfig.correctnessTimeoutMs);

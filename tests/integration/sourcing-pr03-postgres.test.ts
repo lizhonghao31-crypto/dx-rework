@@ -3843,7 +3843,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
       await instruction.save(primary, id, { expectedVersion: sheet.version, orderVersion: sheet.order.version, document: { ...sheet.document!, comments: `TEST制单版本${version}` } }, randomUUID());
       await instruction.publish(primary, id, { expectedVersion: version, orderVersion: sheet.order.version }, randomUUID());
     }
-    const forms = new DigitalDevelopmentService(database, true), rounds = new DevelopmentRoundService(database, true);
+    const forms = new DigitalDevelopmentService(database, true), rounds = new DevelopmentRoundService(database, true, ready.native);
     const development = await forms.read(fixture.designer, sourceId);
     const draft = await rounds.save(fixture.designer, sourceId, { expectedDraftVersion: 0, revision: {
       basedOnRound: 1, document: { ...development.document!, instructions: 'TEST原开发第2轮' },
@@ -4479,11 +4479,14 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
       ready=(await exerciseBulkPreparation(database,await budgetFixture(false,"TEST-C05"),service,attachments,{primary:merchandiserActor(),manager:managerActor(),owner:ownerActor(),ie:ieActor(),root:rootActor()},factoryId,craftId("净色车缝"),'none',{cuttingProcess:'in_house',stopAtReady:true}))!;
       clerk=ready.people.development_clerk!;
       await database.query("INSERT INTO digital_production_resource_lifecycle(resource_kind,resource_id,state,changed_by,reason) VALUES('order',$1,'active',$2,'TEST isolated initial active lifecycle') ON CONFLICT(resource_kind,resource_id) DO NOTHING",[ready.id,managerId]);
-      // Independent synthetic identity initialization; tested runtime guards remain enabled.
-      const id=randomUUID();await database.query("INSERT INTO app_users(id,display_name,enabled) VALUES($1,'TEST C05 supervisor',true)",[id]);
-      await database.query("INSERT INTO identity_mappings(id,user_id,provider,corp_id,provider_user_id,union_id,active,employed,last_verified_at) VALUES($1,$2,'dingtalk','corp',$2::uuid::text,$2::uuid::text,true,true,CURRENT_TIMESTAMP)",[randomUUID(),id]);
-      await database.query("ALTER TABLE user_role_assignments DISABLE TRIGGER user_role_assignments_guard_creation");
-      try{await database.query("INSERT INTO user_role_assignments(assignment_id,user_id,role_code,granted_by,grant_reason) VALUES($1,$2,'pattern_room_supervisor',$3,'isolated C05 initial identity')",[randomUUID(),id,ownerId]);}finally{await database.query("ALTER TABLE user_role_assignments ENABLE TRIGGER user_role_assignments_guard_creation");}
+      // Keep the unique supervisor if an earlier native board case prepared it.
+      let id=(await database.query("SELECT user_id FROM user_role_assignments WHERE role_code='pattern_room_supervisor' AND revoked_at IS NULL")).rows[0]?.user_id;
+      if(!id){
+        id=randomUUID();await database.query("INSERT INTO app_users(id,display_name,enabled) VALUES($1,'TEST C05 supervisor',true)",[id]);
+        await database.query("INSERT INTO identity_mappings(id,user_id,provider,corp_id,provider_user_id,union_id,active,employed,last_verified_at) VALUES($1,$2,'dingtalk','corp',$2::uuid::text,$2::uuid::text,true,true,CURRENT_TIMESTAMP)",[randomUUID(),id]);
+        await database.query("ALTER TABLE user_role_assignments DISABLE TRIGGER user_role_assignments_guard_creation");
+        try{await database.query("INSERT INTO user_role_assignments(assignment_id,user_id,role_code,granted_by,grant_reason) VALUES($1,$2,'pattern_room_supervisor',$3,'isolated C05 initial identity')",[randomUUID(),id,ownerId]);}finally{await database.query("ALTER TABLE user_role_assignments ENABLE TRIGGER user_role_assignments_guard_creation");}
+      }
       tech={actorId:id,actorRoles:['pattern_room_supervisor'],authorizationCapability:'digital_production:view',authorizationCapabilities:['digital_production:view'],requestId:randomUUID()};
       expect((await ready.bulk.gates(database,ready.id)).reasons).toEqual([]);
       app.setErrorHandler((error,_req,reply)=>{const known=error as ApplicationError;reply.code(known.statusCode??500).send({error:{code:known.code,message:known.message}});});
