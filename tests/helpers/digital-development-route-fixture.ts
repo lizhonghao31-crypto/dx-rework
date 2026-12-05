@@ -26,14 +26,14 @@ import type {TodoProjectionService} from '../../apps/api/src/todos/projection-se
 export async function exerciseDevelopmentRoute(db:Pool,todos:TodoProjectionService,root:TrustedActorContext,workerId:string,workerPersonId:string,qc:TrustedActorContext,replacementWorkerId:string,legacyMaking?:"tail"|"native",transferOnly:false|true|"authority"=false){
  const native=new PatternRoomOrderService(db,todos,{ordersEnabled:true}),execution=new DevelopmentExecutionService(db,true,native),forms=new DigitalDevelopmentService(db,true,native);
  const checkHistory=!legacyMaking&&!transferOnly;
- const routes=legacyMaking||transferOnly?([['无','免洗']] as const):([['无','免洗'],['印花','内洗'],['绣花','外洗'],['印绣花','免洗']] as const);
+ const routes=legacyMaking||transferOnly?([['无','免洗']] as const):([['无','免洗','fabric'],['无','免洗','board'],['印花','内洗'],['绣花','外洗'],['印绣花','免洗']] as const);
  const legacyNodes=[...new Set(['development_materials','development_material_supply','development_material_recheck',...routes.flatMap(([craft,washing])=>developmentRoute({craft,washing}))])];
  const legacyStandard=(await db.query(`SELECT max(changed_at)::text AS created_at,count(*)::int AS nodes
    FROM digital_production_deadline_policies WHERE version=1 AND node_key=ANY($1::text[])`,[legacyNodes])).rows[0];
  expect(legacyStandard.nodes).toBe(legacyNodes.length);
  expect((await db.query(`SELECT count(*)::int AS n FROM digital_production_deadline_policies
    WHERE node_key=ANY($1::text[]) AND version>1 AND changed_at<=$2::timestamptz`,[legacyNodes,legacyStandard.created_at])).rows[0].n).toBe(0);
- for(const [craft,washing]of routes){
+ for(const [craft,washing,revisionScenario]of routes){
   const sourceStyle=`P07-${randomUUID()}`;
   // Pre-SLA sources retain the historical route and all its wage/revision regressions.
   // New-source enrollment is exercised separately through the real creation API.
@@ -194,10 +194,17 @@ export async function exerciseDevelopmentRoute(db:Pool,todos:TodoProjectionServi
     WHERE task_id=$1 AND policy_node_key='development_tail_check'`,[tail.taskId])).rows).toEqual([{policy_version:1}]);
   await expect(execution.route(qc,sourceId,{craftExecution:null,taskId:tail.taskId,result:'通过',note:'QC不能办理板房尾查',nextAssigneeId:null,sentDate:null,trackingNo:null},randomUUID())).rejects.toMatchObject({statusCode:404});
   if(legacyMaking){
-   if(legacyMaking==='native')await route('development_tail_check');
    const basis=await forms.read(root,sourceId),making={expectedDocumentVersion:basis.version,quantities:[1]};
+   if(legacyMaking==='native'){
+    await route('development_tail_check');
+    const awaiting=await native.get(root,order.orderId);
+    expect(awaiting.status).toBe('pending_confirmation');
+    expect((await native.get(root,order.orderId,{round:order.currentRoundId,node:'pending_confirmation'})).developmentMakingBasis).toMatchObject({needsUpgrade:true});
+    expect((await native.get(root,order.orderId,{round:order.currentRoundId,node:'pending_assignment'})).developmentMakingBasis).toBeUndefined();
+    await route('development_confirmation');
+   }
    const nativeBefore=await native.get(root,order.orderId),nativeRoundCount=nativeBefore.rounds.length;
-   if(legacyMaking==='native'){expect(nativeBefore.developmentMakingBasis).toMatchObject({needsUpgrade:true,documentVersion:basis.version,sizes:['M']});expect((await native.get(root,order.orderId,{round:order.currentRoundId,node:'pending_confirmation'})).developmentMakingBasis).toMatchObject({needsUpgrade:true});expect((await native.get(root,order.orderId,{round:order.currentRoundId,node:'pending_assignment'})).developmentMakingBasis).toBeUndefined();}
+   if(legacyMaking==='native')expect(nativeBefore).toMatchObject({status:'completed',developmentMakingBasis:{needsUpgrade:true,documentVersion:basis.version,sizes:['M']}});
    const tailInput={craftExecution:null,taskId:tail.taskId,result:'退回' as const,note:'TEST历史单尾查需车板修改',nextAssigneeId:null,sentDate:null,trackingNo:null,returnNodes:['车板' as const],problemCategories:['尺寸' as const]};
    const nativeInput={roundId:nativeBefore.currentRoundId,version:nativeBefore.version,reason:'TEST历史单原执行返工',reasonCategory:'workmanship',developmentNodes:['车板'],developmentProblems:['尺寸'],retainedAttachmentIds:nativeBefore.attachments.filter(file=>file.active&&file.roundId===nativeBefore.currentRoundId).map(file=>file.attachmentId),attachmentIds:[]};
    const submit=(counts?:typeof making,actor=root,key=randomUUID())=>legacyMaking==='tail'?execution.route(actor,sourceId,{...tailInput,...(counts?{making:counts}:{})},key):native.requestRework(actor,order.orderId,{...nativeInput,...(counts?{developmentMaking:counts}:{})},key);
@@ -264,7 +271,7 @@ export async function exerciseDevelopmentRoute(db:Pool,todos:TodoProjectionServi
    await execution.decideFabric(director,sourceId,{reportId:report.reportId,expectedDecisionId:null,decision:'停止使用',note:'TEST完工后仍须明确决定'},randomUUID());
    expect((await fabricDecisionTodos(db,director)).filter(t=>t.todoId===report.reportId)).toHaveLength(0);
   }
-  if(craft==='无')await exerciseDevelopmentRounds(db,execution,root,sourceId,workerId,order.currentRoundId,qc,native,async()=>{const result=await history();expect(result.totalCount).toBe(1);expect(result.items[0]).toMatchObject({nativeRoundId:order.currentRoundId,developmentRounds:[1]});});
+  if(craft==='无')await exerciseDevelopmentRounds(db,execution,root,sourceId,workerId,order.currentRoundId,qc,native,revisionScenario==='fabric'?async()=>{const result=await history();expect(result.totalCount).toBe(1);expect(result.items[0]).toMatchObject({nativeRoundId:order.currentRoundId,developmentRounds:[1]});}:undefined);
   if(craft==='印花')await exerciseGarmentCraftRevision(db,execution,root,sourceId,workerId,order.currentRoundId,qc);
   if(checkHistory&&craft==='印花'){const result=await history();expect(result.totalCount).toBe(1);expect(result.items[0]).toMatchObject({nativeRoundId:order.currentRoundId,developmentRounds:[1,2]});}
   if(craft==='印绣花'){

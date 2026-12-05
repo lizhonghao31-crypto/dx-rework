@@ -315,7 +315,7 @@ export class DevelopmentTechnicalService {
    await db.query(`INSERT INTO digital_development_patch_decisions(issue_id,decision,reusable_artifacts,reason,decided_by,decided_at) VALUES($1,$2,$3,$4,$5,$6)`,[input.issueId,input.decision,input.reusableArtifacts,input.reason,actor.actorId,businessNow().toISOString()]);
    const payload=issue.payload,request={roundId:native.current_round_id,version:native.version,reason:input.reason,reasonCategory:'workmanship',attachmentIds:[],developmentNodes:payload.returnNodes,developmentProblems:payload.problemCategories?.length?payload.problemCategories:['其他'],...((input.making??payload.making)?{developmentMaking:input.making??payload.making}:{})};
    const original=this.patternOrders!.inTransaction(db),nativeKey=`development-patch:${createHash('sha256').update(JSON.stringify([sourceId,key])).digest('hex')}`;
-   if(input.decision==='new_round')await original.requestRework(actor,native.order_id,request,nativeKey);
+   if(input.decision==='new_round')await original.requestDevelopmentNewRoundAfterPatchDecision(actor,native.order_id,request,nativeKey,input.issueId);
    else {
     await original.requestDevelopmentPatch(actor,native.order_id,request,nativeKey,input.issueId);
     const tail=(await db.query('SELECT * FROM digital_production_tasks WHERE task_id=$1',[issue.tail_task_id])).rows[0];

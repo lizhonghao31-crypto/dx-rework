@@ -1,3 +1,5 @@
+import {historicalBoardPublicationFixture} from '../helpers/historical-board-publication-fixture.js';
+import {boardSampleGate} from '../../apps/api/src/production-platform/development-board-sample-gate.js';
 import {continuingNativeCraftTasks} from '../../apps/api/src/production-platform/development-board-craft-continuity.js';
 import {nativeCraftWorkApproval} from '../../apps/api/src/production-platform/development-native-craft-handover.js';
 import {taskResult} from '../helpers/development-task-result-fixture.js';
@@ -263,11 +265,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const originalBefore=await forms.read(designer,p.sourceId);
   const feedback=await technical.recordComment(designer,p.sourceId,{roundNumber:1,scopeRef:'整款',expectedVersion:0,isFinal:false,
    decision:'changes_required',text:'TEST PR2 原客户评语仅复板房',evidenceRefs:[],evidenceNote:'TEST 客户实际要求',occurredAt:null},randomUUID());
-  const board=await new DevelopmentRoundService(f.db,true,native).publish(designer,p.sourceId,{basedOnRound:1,expectedDraftVersion:0,
-   publishCurrent:true,expectedBasisVersion:originalBefore.version,revision:{basedOnRound:1,origin:'未达原要求',customerComment:'TEST PR2 原客户评语仅复板房',
+  const board=await historicalBoardPublicationFixture(f.db,designer,p.sourceId,{basedOnRound:1,origin:'未达原要求',customerComment:'TEST PR2 原客户评语仅复板房',
     internalProblem:'',explanation:'TEST PR2 当前正式直发',categories:['其他'],affectedNodes:['纸样','裁板','车板'],outputKind:'整件样板',
-    document:originalBefore.document!,customerCommentRef:{sourceId:p.sourceId,roundNumber:1,scopeRef:'整款',commentId:feedback.commentId,version:feedback.version}}},
-   randomUUID());
+    document:originalBefore.document!,customerCommentRef:{sourceId:p.sourceId,roundNumber:1,scopeRef:'整款',commentId:feedback.commentId,version:feedback.version}});
   expect(board).toMatchObject({sourceId:p.sourceId,roundNumber:2});
   const newBoard=await developmentNativeRoute(f.db,p.sourceId,2),current=await forms.read(designer,p.sourceId);
   expect(newBoard?.input.route?.map(position=>position.kind)).toEqual(['development_pattern','development_cutting','development_sewing','development_tail_check','development_confirmation']);
@@ -330,10 +330,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(finalQuote.rows.find(row=>row.name==='绣花')?.unitPrice).toBe(order==='板房先发'?'4':'3');
   expect(finalQuote.rows.find(row=>row.name==='印花')?.unitPrice).toBe(submittedBeforeBoard?'4':'3');
  }
- it.each(['工艺先办','板房先发','重报送审后复板'] as const)('PR2 keeps the exact original craft on the numbered preorder same-source route: %s',verifyBoardCraftOrder,120_000);
- it('PR2 keeps the pending first native approval tied to its original task through a board revision',()=>verifyBoardCraftOrder('原首报待批先复板'),120_000);
+ it.each(['工艺先办','板房先发','重报送审后复板'] as const)('PR2 keeps the exact original craft after a previously published same-source board on a numbered preorder: %s',verifyBoardCraftOrder,120_000);
+ it('PR2 keeps the pending first native approval tied to its original task through a historically published board revision',()=>verifyBoardCraftOrder('原首报待批先复板'),120_000);
 
- it('PR2 retains the exact unfinished positioning dependency of the original craft dispatch after a board revision',async()=>{
+ it('PR2 retains the exact unfinished positioning dependency of the original craft dispatch after a historically published board revision',async()=>{
   const p=await prepare('印花',{numberedPreorder:true,automatic:true,useClerk:true}),designer=p.designer,worker=p.worker;
   const published=await artifact(p);
   await execution.complete(worker,p.sourceId,{taskId:p.paper.taskId,attachmentIds:[],
@@ -352,12 +352,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await approveFixtureCraftPrice(quoteService,worker,await bindFixtureCraftApprover(f),resource,quoteRow.rowId,'3');
   const comment=await technical.recordComment(designer,p.sourceId,{roundNumber:1,scopeRef:'整款',expectedVersion:0,isFinal:false,
    decision:'changes_required',text:'TEST PR2 只改板房，原定位继续办理',evidenceRefs:[],evidenceNote:'TEST 原意见',occurredAt:null},randomUUID());
-  expect(await new DevelopmentRoundService(f.db,true,native).publish(designer,p.sourceId,{
-   basedOnRound:1,expectedDraftVersion:0,publishCurrent:true,expectedBasisVersion:before.sheet.version,revision:{
+  expect(await historicalBoardPublicationFixture(f.db,designer,p.sourceId,{
     basedOnRound:1,origin:'未达原要求',customerComment:'TEST PR2 只改板房，原定位继续办理',internalProblem:'',explanation:'TEST 正式直发',
     categories:['其他'],affectedNodes:['纸样','裁板','车板'],outputKind:'整件样板',document:before.sheet.document!,
-    customerCommentRef:{sourceId:p.sourceId,roundNumber:1,scopeRef:'整款',commentId:comment.commentId,version:comment.version}},
-  },randomUUID())).toMatchObject({sourceId:p.sourceId,roundNumber:2});
+    customerCommentRef:{sourceId:p.sourceId,roundNumber:1,scopeRef:'整款',commentId:comment.commentId,version:comment.version},
+  })).toMatchObject({sourceId:p.sourceId,roundNumber:2});
   const after=await execution.read(designer,p.sourceId);
   expect(after.tasks.find(t=>t.taskId===positioning.taskId)).toMatchObject({state:'ready',routeVersion:1});
   expect(after.activeCraftTaskIds).toEqual(expect.arrayContaining([positioning.taskId,dispatch.taskId]));
@@ -1030,6 +1029,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const changed=structuredClone(revision);changed.document.materials[0]!.width='155';
   expect((await readDevelopmentRevisionPlan(f.db,p.sourceId,changed,before.document!)).route).toContain('development_materials');
   const orderId=(await f.db.query('SELECT order_id FROM digital_development_pattern_links WHERE source_id=$1',[p.sourceId])).rows[0].order_id;
+  const pending=await native.get(supervisor,orderId);
+  await expect(native.requestRework(supervisor,orderId,{version:pending.version,roundId:pending.currentRoundId,
+   reason:'TEST 不得绕过原尾查',reasonCategory:'other',attachmentIds:[],developmentNodes:['车板'],developmentProblems:['车缝'],
+   developmentMaking:{expectedDocumentVersion:p.documentVersion,quantities:[1]}},randomUUID())).rejects.toMatchObject({statusCode:409});
+  await confirmSample(p);
   const order=await native.get(supervisor,orderId),key=randomUUID(),input={version:order.version,roundId:order.currentRoundId,reason:'TEST仅车缝返工',reasonCategory:'other',attachmentIds:[],developmentNodes:['车板'],developmentProblems:['车缝'],developmentMaking:{expectedDocumentVersion:p.documentVersion,quantities:[1]}};
   await native.requestRework(supervisor,orderId,input,key);await native.requestRework(supervisor,orderId,input,key);
   const recorded=(await f.db.query('SELECT document,route_nodes,inherited,affected_nodes FROM digital_development_rounds WHERE source_id=$1 AND round_number=2',[p.sourceId])).rows[0];
@@ -1041,10 +1045,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect((await f.db.query("SELECT count(*)::int n FROM digital_production_task_access a JOIN digital_production_tasks t USING(task_id) WHERE a.source_id=$1 AND t.route_version=2 AND a.task_kind IN ('development_materials','development_material_recheck')",[p.sourceId])).rows[0].n).toBe(0);
  });
  it('R5 binds a newly submitted first native order to the actual later development round, without inventing a historical link',async()=>{
-  const p=await prepare('无',{withoutNative:true}),old=await forms.read(p.designer,p.sourceId),rounds=new DevelopmentRoundService(f.db,true,native);
+  const p=await prepare('无',{withoutNative:true}),old=await forms.read(p.designer,p.sourceId);
   expect((await forms.readDocument(p.designer,p.sourceId)).printTiming).toBeUndefined();
-  const saved=await rounds.save(p.designer,p.sourceId,{expectedDraftVersion:0,revision:{basedOnRound:1,document:old.document!,origin:'内部发现',customerComment:'',internalProblem:'TEST首个原执行尚未生成前的资料复版',explanation:'TEST真实首次衔接',categories:['版型'],affectedNodes:['纸样'],outputKind:'整件样板'}},randomUUID());
-  await rounds.publish(p.designer,p.sourceId,{expectedDraftVersion:saved.draftVersion,basedOnRound:1},randomUUID());
+  await historicalBoardPublicationFixture(f.db,p.designer,p.sourceId,{basedOnRound:1,document:old.document!,origin:'内部发现',customerComment:'',internalProblem:'TEST首个原执行尚未生成前的历史复版',explanation:'TEST真实首次衔接',categories:['版型'],affectedNodes:['纸样'],outputKind:'整件样板'},false);
   const created=await execution.patternOrder(p.designer,p.sourceId,category,randomUUID()),order=await native.get(p.designer,created.orderId);
   const client=await f.db.connect();try{
    expect(await developmentNativeRound(client,p.sourceId,2)).toBe(order.currentRoundId);
@@ -1068,12 +1071,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  it('finishes a still-current original paper and native sewing before the published board revision acquires its own execution',async()=>{
   const p=await prepare('无',{useClerk:true}),initial=await forms.read(p.designer,p.sourceId);
   const orderId=(await f.db.query('SELECT order_id FROM digital_development_pattern_links WHERE source_id=$1',[p.sourceId])).rows[0].order_id;
-  const oldNative=await native.get(f.root,orderId),rounds=new DevelopmentRoundService(f.db,true,native);
+  const oldNative=await native.get(f.root,orderId);
   const revision={basedOnRound:1,document:{...initial.document!,instructions:'TEST 本轮独立修改说明'},origin:'客户新增要求' as const,customerComment:'',internalProblem:'',explanation:'',
    categories:['尺寸' as const],affectedNodes:['纸样' as const,'裁板' as const,'车板' as const],outputKind:'整件样板' as const,
    boardBrief:{basisVersion:initial.version,note:'TEST 仍用原单独立办理',references:[],uploads:[]}};
-  const {draftVersion}=await rounds.save(p.designer,p.sourceId,{expectedDraftVersion:0,revision},randomUUID());
-  expect(await rounds.publish(p.designer,p.sourceId,{basedOnRound:1,expectedDraftVersion:draftVersion},randomUUID())).toMatchObject({sourceId:p.sourceId,roundNumber:2});
+  expect(await historicalBoardPublicationFixture(f.db,p.designer,p.sourceId,revision)).toMatchObject({sourceId:p.sourceId,roundNumber:2});
   const latest=await forms.read(p.designer,p.sourceId);
   expect(await developmentNativeRound(f.db,p.sourceId,2)).toBeNull();
   expect((await native.get(f.root,orderId)).currentRoundId).toBe(oldNative.currentRoundId);
@@ -1153,6 +1155,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const initial=(await native.get(f.root,orderId)).currentRoundId;
   const rounds=new DevelopmentRoundService(f.db,true,native),old=await forms.read(p.designer,p.sourceId);
   const revision={basedOnRound:1,document:{...old.document!,instructions:'TEST第二轮实际制作说明，保留完整修订资料'},origin:'内部发现' as const,customerComment:'',internalProblem:'改'.repeat(reasonLength),explanation:'TEST独立制作，不借旧工资',categories:['车缝' as const],affectedNodes:['裁板' as const,'车板' as const],outputKind:'整件样板' as const};
+  if(!confirmFirst){
+   await expect(rounds.save(p.designer,p.sourceId,{expectedDraftVersion:0,revision},randomUUID())).rejects.toMatchObject({statusCode:409});
+   expect((await native.get(f.root,orderId)).currentRoundId).toBe(initial);
+   await confirmSample(p);
+  }
   const saved=await rounds.save(p.designer,p.sourceId,{expectedDraftVersion:0,revision},randomUUID()),key=randomUUID(),input={expectedDraftVersion:saved.draftVersion,basedOnRound:1};
   await rounds.publish(p.designer,p.sourceId,input,key);await rounds.publish(p.designer,p.sourceId,input,key);
   let order=await native.get(f.root,orderId);expect(order.currentRoundId).not.toBe(initial);const remake=order.currentRoundId;
@@ -1182,11 +1189,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect((await forms.publishedVersion(p.designer,p.sourceId,2,newPrint.version)).printTiming).toMatchObject({
    executionRoundId:remake,dispatchedDocumentVersion:newPrint.version,returnedOn:beijingCalendarDate(),
   });
-  // The second confirmation fills the first round's native wages timestamp
-  // even when no first-round receipt actually occurred.
+  // The original release no longer relies on the second confirmation to fill
+  // first-round native timing: both rounds record their own actual receipt.
   const first=(await forms.publishedVersion(p.designer,p.sourceId,1,old.version)).printTiming;
   expect(first?.executionRoundId).toBe(initial);
-  expect(Boolean(first?.returnedOn)).toBe(confirmFirst);
+  expect(first?.returnedOn).toBe(beijingCalendarDate());
   const facts=(await f.db.query("SELECT route_version,kind,payload->>'nativeRoundId' native_id FROM digital_development_route_facts WHERE source_id=$1 AND route_version=2 AND kind IN ('车板完成','最终设计确认')",[p.sourceId])).rows;
   expect(facts).toHaveLength(2);expect(facts.every(row=>row.native_id===remake)).toBe(true);
   const reporting=new ManagementReportingService(f.db),query=ReportQuerySchema.parse({from:'2026-01-01',to:'2026-12-31',q:old.designStyleNo,limit:100});
@@ -1214,20 +1221,23 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const tail=(await execution.read(f.root,p.sourceId)).tasks.find(t=>t.taskKind==='development_patch_tail_check')!,tailPhoto=await f.image(f.root);await execution.recordUploadPurpose(f.root,p.sourceId,tailPhoto,'尾查照片',tail.taskId);
   const tailCalculation=await new SlaCalculationService(f.db).preview(f.root,{selection:{mode:'instance',kind:'source',id:p.sourceId,range:'development'}});expect(tailCalculation.current.rows.find(row=>row.id===`patch-task:${tail.taskId}`)).toMatchObject({kind:'duration',minutes:30});
   await technical.completePatch(f.root,p.sourceId,{taskId:tail.taskId,note:'TEST补做尾查合格',attachmentIds:[tailPhoto],measurements:[{name:'胸围',values:['48']}]},randomUUID());
+  expect(await boardSampleGate(f.db,p.sourceId,1)).toMatchObject({ready:false,message:expect.stringContaining('内部交接')});
   expect((await f.db.query('SELECT count(*)::int n FROM pattern_room_segments WHERE round_id=$1 AND wage_eligible_at IS NOT NULL',[order.currentRoundId])).rows[0].n).toBe(0);
   const confirmation=(await execution.read(p.designer,p.sourceId)).tasks.find(t=>t.taskKind==='development_patch_confirmation')!;
   const confirmInput={taskId:confirmation.taskId,note:'TEST设计实际收到本次补做',attachmentIds:[]},confirmKey=randomUUID();await technical.completePatch(p.designer,p.sourceId,confirmInput,confirmKey);await technical.completePatch(p.designer,p.sourceId,confirmInput,confirmKey);
+  expect(await boardSampleGate(f.db,p.sourceId,1)).toMatchObject({ready:true});
   expect((await forms.read(f.root,p.sourceId)).roundNumber).toBe(1);
   const wages=(await f.db.query('SELECT amount::text,wage_eligible_at FROM pattern_room_segments WHERE round_id=$1',[order.currentRoundId])).rows;expect(wages).toHaveLength(1);expect(Number(wages[0].amount)).toBe(3);expect(wages[0].wage_eligible_at).not.toBeNull();
   expect((await technical.read(f.root,p.sourceId)).cycle?.completedAt).not.toBeNull();
  });
  it('rejects an internal revision with changed technical basis and no paper path before cancelling the old round',async()=>{
   const p=await sampleToTail({automatic:true}),rounds=new DevelopmentRoundService(f.db,true,native),old=await forms.read(p.designer,p.sourceId),document=structuredClone(old.document!);
+  await confirmSample(p);
   document.materials[0]!.width='155';
   const revision={basedOnRound:1,document,origin:'内部发现' as const,customerComment:'',internalProblem:'TEST主料规格改变须重核技术成果',explanation:'TEST preserve old work on rejection',categories:['面料' as const],affectedNodes:['车板' as const],outputKind:'整件样板' as const};
   const draft=await rounds.save(p.designer,p.sourceId,{expectedDraftVersion:0,revision},randomUUID());
   await expect(rounds.publish(p.designer,p.sourceId,{expectedDraftVersion:draft.draftVersion,basedOnRound:1},randomUUID())).rejects.toMatchObject({statusCode:409});
-  expect((await forms.read(p.designer,p.sourceId)).roundNumber).toBe(1);expect((await tasks.read(f.root,p.tail.taskId)).state).toBe('ready');
+  expect((await forms.read(p.designer,p.sourceId)).roundNumber).toBe(1);expect((await tasks.read(f.root,p.tail.taskId)).state).toBe('completed');
   expect((await rounds.read(p.designer,p.sourceId)).draft?.version).toBe(draft.draftVersion);
   expect((await f.db.query('SELECT count(*)::int n FROM digital_development_rounds WHERE source_id=$1',[p.sourceId])).rows[0].n).toBe(0);
   const next=await rounds.save(p.designer,p.sourceId,{expectedDraftVersion:draft.draftVersion,revision:{...revision,affectedNodes:['纸样','裁板','车板']}},randomUUID());
@@ -1452,6 +1462,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  });
  it('reads only the proven inherited artifact from the selected child round and rejects arbitrary artifact IDs',async()=>{
   const p=await sampleToTail(),rounds=new DevelopmentRoundService(f.db,true,native),old=await forms.read(p.designer,p.sourceId);
+  await confirmSample(p);
   const draft=await rounds.save(p.designer,p.sourceId,{expectedDraftVersion:0,revision:{basedOnRound:1,document:old.document!,origin:'内部发现',customerComment:'',internalProblem:'TEST仅重做车缝，技术成果仍可复用',explanation:'TEST原生复版继承',categories:['车缝'],affectedNodes:['车板'],outputKind:'整件样板'}},randomUUID());
   await rounds.publish(p.designer,p.sourceId,{expectedDraftVersion:draft.draftVersion,basedOnRound:1},randomUUID());
   const published=(await f.db.query('SELECT published_at FROM digital_development_rounds WHERE source_id=$1 AND round_number=2',[p.sourceId])).rows[0];

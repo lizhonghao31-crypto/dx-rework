@@ -26,9 +26,9 @@ export function initialBoardRevision(sheet:DevelopmentSheet):DevelopmentRevision
   boardBrief:{basisVersion:sheet.version,note:'',references:[],uploads:[]}};
 }
 
-export function DevelopmentBoardRevisionDialog({sheet,draft,choices,onClose,onPublished,onSaved}:{
+export function DevelopmentBoardRevisionDialog({sheet,draft,choices,onClose,onPublished,onSaved,publicationBlock}:{
  sheet:DevelopmentSheet;draft:BoardRevisionDraft;choices:BoardCommentImage[];onClose:()=>void;
- onSaved:(draft:BoardRevisionDraft)=>void;onPublished:(round:number)=>void;
+ onSaved:(draft:BoardRevisionDraft)=>void;publicationBlock?:string|undefined;onPublished:(round:number)=>void;
 }){
  const sourceId=sheet.sourceId,base=`sources/${sourceId}/development`;
  const [document,setDocument]=useState(draft.payload.document),[brief,setBrief]=useState(draft.payload.boardBrief!);
@@ -93,7 +93,7 @@ export function DevelopmentBoardRevisionDialog({sheet,draft,choices,onClose,onPu
   return digitalRequest<{draftVersion:number;sourceId:string;roundNumber:number}>(base+(stage==='save'?'/round-draft':'/round-publish'),stage==='save'?'PUT':'POST',body,key);
  };
  const act=async(publish:boolean)=>{
-  if(writing.current||staleBasis)return;
+  if(writing.current||staleBasis||publish&&publicationBlock&&!unknown)return;
   if(publish&&!unknown&&!brief.note.trim()&&!selected.length){setError('请填写本次修改要求，或引用／上传能说明要求的图片');return;}
   if(publish&&!unknown){
    const issues=developmentIssues(working.document,hasSewingRows?String(working.document.quantity??''):quantity,measurements.current,true,working,
@@ -174,12 +174,12 @@ export function DevelopmentBoardRevisionDialog({sheet,draft,choices,onClose,onPu
       quantityInput={quantity} setQuantityInput={setQuantity} measurementIds={measurements} successfulUploads={successfulUploads}
       imageUrl={id=>urlFor(`${base}/versions/${brief.basisVersion}/attachments/${id}?round=${working.basedOnRound}`)}
       upload={async()=>{}} fileKind={fileKind} setFileKind={setFileKind} issue={()=>undefined}/></DocumentChapterScope></>}
-    {error&&<p role="alert">{error}</p>}{receipt&&<p role="status">{receipt}</p>}
+    {publicationBlock&&<p role="status">{publicationBlock}</p>}{error&&<p role="alert">{error}</p>}{receipt&&<p role="status">{receipt}</p>}
    </div>
    {!confirmClose&&!zoom&&<footer>{staleBasis?<><Button disabled={busy||unknown} onClick={close}>返回本单资料</Button><Button disabled={busy} variant="primary" onClick={()=>void rebase()}>{unknown?'核对原续办回执':'按最新正式资料续办'}</Button></>:
     screen==='images'?<><Button onClick={()=>setScreen('edit')}>返回复版编辑</Button><span>已选 {selection.length} 张</span><Button variant="primary" onClick={applySelection}>引用所选图片</Button></>:
     <><Button disabled={busy||unknown} onClick={close}>返回本单资料</Button>{unknown?<Button disabled={busy} onClick={()=>void act(attempt.current?.stage==='publish')}>核对原复版提交</Button>:
-     <><Button disabled={busy} onClick={()=>void act(false)}>保存草稿</Button><Button variant="primary" disabled={busy} onClick={()=>void act(true)}>发布复版</Button></>}</>}</footer>}
+     <><Button disabled={busy} onClick={()=>void act(false)}>保存草稿</Button><Button variant="primary" disabled={busy||Boolean(publicationBlock)} onClick={()=>void act(true)}>发布复版</Button></>}</>}</footer>}
   </div>
  </Dialog>;
 }

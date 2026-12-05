@@ -22,7 +22,7 @@ import {PatternRoomOrderService} from '../../apps/api/src/pattern-room/order-ser
 import {prepareRewashSettings} from '../helpers/order-time-rewash-fixture.js';
 import {DigitalProductionAccessPolicy} from '../../apps/api/src/production-platform/access-policy.js';
 import {FactoryFlowService} from '../../apps/api/src/production-platform/factory-flow-service.js';
-import {DevelopmentRoundService} from '../../apps/api/src/production-platform/development-round-service.js';
+import {historicalBoardPublicationFixture} from '../helpers/historical-board-publication-fixture.js';
 import {DigitalJourneyQuery} from '../../apps/api/src/production-platform/journey-query.js';
 import {DevelopmentWorkspaceQuery} from '../../apps/api/src/production-platform/development-workspace-query.js';
 import {ReceivingService} from '../../apps/api/src/receiving/receiving-service.js';
@@ -193,11 +193,10 @@ async function originalWarehouseReadiness(db:Pool){
    await publishUsage(original,1,'2');
    const first=await instruction.read(p.primary,id);
    await instruction.save(p.primary,id,{expectedVersion:first.version,orderVersion:created.version,sourceRound:first.sourceRound,document:first.document},randomUUID());
-   const rounds=new DevelopmentRoundService(f.db,true);
    const next=structuredClone(original.document!);next.materials[1]!.specification='第二轮规格';
-   const draft=await rounds.save(p.designer,p.sourceId,{expectedDraftVersion:0,revision:{basedOnRound:1,document:next,
-    origin:'内部发现',customerComment:'',internalProblem:'TEST 第二轮辅料规格',explanation:'TEST 纸样重新发布',categories:['版型'],affectedNodes:['纸样','裁板','车板'],outputKind:'整件样板'}},randomUUID());
-   await rounds.publish(p.designer,p.sourceId,{expectedDraftVersion:draft.draftVersion,basedOnRound:1},randomUUID());
+   next.materials[1]!.materialId=randomUUID();
+   await historicalBoardPublicationFixture(f.db,p.designer,p.sourceId,{basedOnRound:1,document:next,
+    origin:'内部发现',customerComment:'',internalProblem:'TEST 第二轮辅料规格',explanation:'TEST 纸样重新发布',categories:['版型'],affectedNodes:['纸样','裁板','车板'],outputKind:'整件样板'},false);
    await publishUsage(await forms.read(p.designer,p.sourceId),2,'3');
    const current=await instruction.read(p.primary,id),comparison=current.sourceComparison!;
    expect(comparison.before.accessories[0]!.consumption).toBe('2');
@@ -733,11 +732,10 @@ async function originalWarehouseReadiness(db:Pool){
   });
  });
  it('uses current native bulk prerequisites when the last instruction and selected developer history still point to round1',async()=>{
-  const ready=await f.bulkReady('无',undefined,1,f.sourcing,{stopBeforeCompletion:true}),rounds=new DevelopmentRoundService(f.db,true),old=await forms.read(f.root,ready.sourceId);
+  const ready=await f.bulkReady('无',undefined,1,f.sourcing,{stopBeforeCompletion:true}),old=await forms.read(f.root,ready.sourceId);
   const designer=f.people['sample-designer']!,before=await bulk.read(designer,ready.id);
   expect(before.publishedBasis).toMatchObject({instructionVersion:1,sourceId:ready.sourceId,sourceRound:1,technicalBasisState:'recorded',technicalArtifact:{sourceId:ready.sourceId,roundNumber:1,version:1}});
-  const draft=await rounds.save(f.root,ready.sourceId,{expectedDraftVersion:0,revision:{basedOnRound:1,document:old.document!,origin:'内部发现',customerComment:'',internalProblem:'TEST新纸样待做，旧制单不能证明当前依据有效',explanation:'TEST当前大货资料与查看历史分离',categories:['版型'],affectedNodes:['纸样','裁板','车板'],outputKind:'整件样板'}},randomUUID());
-  await rounds.publish(f.root,ready.sourceId,{expectedDraftVersion:draft.draftVersion,basedOnRound:1},randomUUID());
+  await historicalBoardPublicationFixture(f.db,f.root,ready.sourceId,{basedOnRound:1,document:old.document!,origin:'内部发现',customerComment:'',internalProblem:'TEST新纸样待做，旧制单不能证明当前依据有效',explanation:'TEST当前大货资料与查看历史分离',categories:['版型'],affectedNodes:['纸样','裁板','车板'],outputKind:'整件样板'},false);
   const query=new DigitalJourneyQuery(f.db),history=await query.read(f.root,ready.id,1),node=history.stages.flatMap(s=>s.nodes).find(n=>n.key==='production_instruction'&&n.current)!;expect(history.selectedRound).toBe(1);expect(history.adoptedRound).toBe(1);
   const native=await productionReadiness(f.db,ready.id);expect(native.document?.round_number).toBe(2);expect(native.finalReasons.length).toBeGreaterThan(0);
   const projected=await query.nodeMaterials(f.root,history.id,node.instanceId,1),basis=projected.rows.find(r=>r.id==='technical-basis')!;
