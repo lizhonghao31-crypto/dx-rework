@@ -4,7 +4,7 @@ import {DevelopmentBoardBriefSchema,type DevelopmentBoardBrief} from '@dx-rework
 import {ApplicationError} from '../platform/errors.js';
 import type {TrustedActorContext} from '../tools/repositories.js';
 import {DigitalProductionAccessPolicy,digitalNotFound,isDigitalManagementReader,isDigitalTechnicalManager} from './access-policy.js';
-import {readDevelopmentWorkbenchBasics} from './development-round-repository.js';
+import {developmentDocumentRow,readDevelopmentWorkbenchBasics} from './development-round-repository.js';
 import {isDeepStrictEqual} from 'node:util';
 
 type DB=Pick<PoolClient,'query'>;
@@ -143,12 +143,16 @@ export async function taskBoardBrief(db:DB,actor:TrustedActorContext,sourceId:st
  if(!task||!sameTaskKinds.includes(task.task_kind)||!await new DigitalProductionAccessPolicy(db).allowed(actor,'task',taskId,'technical'))return digitalNotFound();
  const published=await workbenchBoardBrief(db,sourceId,round);
  if(!published)return null;
+ // Keep the publication's selected originals immutable; the task compares
+ // against the effective technical document of its own round.
+ const effective=await developmentDocumentRow(db,sourceId,round);
+ if(!effective||effective.round_number!==round||effective.status!=='published')return digitalNotFound();
  const selected=[...published.brief.references.flatMap(item=>item.attachmentIds.map(attachmentId=>({attachmentId,source:'评语引用' as const}))),
   ...published.brief.uploads.map(attachmentId=>({attachmentId,source:'本轮上传' as const}))];
  const rows=selected.length?(await db.query<{attachment_id:string;original_filename:string;entity_type:string}>(`SELECT attachment_id,original_filename,entity_type FROM attachments
    WHERE attachment_id=ANY($1::uuid[]) AND entity_id=$2 AND entity_type IN ('digital_development',$3) AND status='ready'`,
   [selected.map(row=>row.attachmentId),sourceId,boardBriefAttachmentEntity])).rows:[];
- return {documentVersion:published.documentVersion,note:published.brief.note,images:selected.map(file=>{
+ return {documentVersion:effective.version as number,note:published.brief.note,images:selected.map(file=>{
   const row=rows.find(item=>item.attachment_id===file.attachmentId&&item.entity_type===(file.source==='本轮上传'?boardBriefAttachmentEntity:'digital_development'));
   return {...file,name:row?.original_filename??file.attachmentId,ready:Boolean(row)};
  })};
