@@ -54,7 +54,9 @@
         "green-browser",
         "green-published-basis",
         "green-board-refs",
-        "green-static"
+        "green-static",
+        "second-full-pinned-originals",
+        "second-full-review-clock"
       ]
     },
     {
@@ -341,6 +343,54 @@
       "log": "/tmp/dx-1183-full-results/green-static.log",
       "logSha256": "8ef687d0c793dfb127b540bd18d0a8db75ffa3e4df6c135569f447e901d4f5ec",
       "kind": "command"
+    },
+    {
+      "id": "second-full-pinned-originals",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "88c71438a6319cb687afe9618fca19dc3f78f2fc",
+      "sourceFingerprint": "fbb0504a6d885fc35e09944c2d026f50c53e6193e8a7faf63c7ec4db0bed7c59",
+      "cwd": "/tmp/dx-1183-full-fix",
+      "context": "Base 固定的四条真实 Chromium 与隔离 PostgreSQL 原入口。固定工艺时效草稿、编号预下单、跟单投料及转正式。",
+      "command": "bash /tmp/dx-1183-full-cases.sh second-full-pinned-originals 56879 tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t 'numbered preorder native entry resumes an unnumbered draft|saves the actual chosen craft order as a native draft|lets the actual merchandiser enter from My Tasks|converts the original preorder in the wizard'",
+      "startedAt": "2026-12-05T01:09:52Z",
+      "endedAt": "2026-12-05T01:12:06Z",
+      "log": "/tmp/dx-1183-full-results/second-full-pinned-originals.log",
+      "logSha256": "09fefc5c115208760e1bef6ad473206ac146b465fabc1816b6b4bc6349dfc1c3",
+      "kind": "tests",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 50,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "75ede28161ee019c2b0369aeb29c43e55f3c36f41b8c48cf809600be7042c325"
+        }
+      ]
+    },
+    {
+      "id": "second-full-review-clock",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "88c71438a6319cb687afe9618fca19dc3f78f2fc",
+      "sourceFingerprint": "fbb0504a6d885fc35e09944c2d026f50c53e6193e8a7faf63c7ec4db0bed7c59",
+      "cwd": "/tmp/dx-1183-full-fix",
+      "context": "托管 Review 点名的真实原入口。失败的原生写入确实回滚，成功发布只启动一次有效时钟，转正式保留。",
+      "command": "bash /tmp/dx-1183-full-cases.sh second-full-review-clock 56880 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'starts one effective clock at successful publication, rolls back a failed native pattern write'",
+      "startedAt": "2026-12-05T01:12:05Z",
+      "endedAt": "2026-12-05T01:12:48Z",
+      "log": "/tmp/dx-1183-full-results/second-full-review-clock.log",
+      "logSha256": "6561b9c0f7ea03fe3c0f2bb59665695ca3d87e63fa1966cfb8e3366c291183fc",
+      "kind": "tests",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 46,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "c7cf7f660c4166dac6ebffb88111ce4c67a09411d9e0a1777fbb4ecaa59c57f3"
+        }
+      ]
     }
   ],
   "authorizationScope": [
