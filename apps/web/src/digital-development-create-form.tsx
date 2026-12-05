@@ -13,7 +13,10 @@ import {developmentSubmissionPath,NUMBERED_DRAFT_PATH} from './development-creat
 import {NumberedDraftIdentitySchema,NumberedDraftInputSchema} from '@dx-rework/contracts/digital-order-number';
 import type {CreationDraftSnapshot,PendingCreationCraft} from './development-creation-draft.js';
 import type {CreationOutgoing} from './use-development-creation-draft.js';
-import {craftFieldSteps,DevelopmentCreationCraftField,IndependentCraftField} from './independent-craft-field.js';
+import {craftFieldSteps,DevelopmentCreationCraftField} from './independent-craft-field.js';
+import {DevelopmentLegacyCraftField,legacyCraftPrompt,type LegacyCraftPending} from './development-craft-entry.js';
+import {DevelopmentReadOnlyCraft} from './development-craft-requirements.js';
+import {DevelopmentRequiredLabel} from './development-required-label.js';
 import {useOrderTimeApplication} from './order-time-application.js';
 import {OrderTimeProductionRoute} from './order-time-production-route.js';
 import {ProductionReadinessPanel} from './production-readiness-panel.js';
@@ -153,12 +156,15 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
   const validationDocument:DevelopmentDocument=document.customerOrderDraft&&validationMode==="publish"&&!preorder
     ?{...document,customerOrderDraft:{withOrder,stage:"formal",order:form}}
     :document;
-  const creationCraft=guided&&!preorder&&!published;
+  const craftReadOnly=!preorder&&Boolean(source||published||intent==='confirm_order'||document.customerOrderDraft?.stage==='preorder');
+  const creationCraft=guided&&!preorder&&!craftReadOnly;
+  const legacyCraft=!guided&&!preorder&&!craftReadOnly;
+  const [legacyPending,setLegacyPending]=useState<LegacyCraftPending>(null);
   const [pendingCraft,setPendingCraft]=useState<PendingCreationCraft|undefined>(creation?.snapshot?.pendingCraft);
   const selectedCraft=craftFieldSteps(document.craft,document.craftSteps);
   const needsCraft=selectedCraft.length||pendingCraft?true:document.workbenchSheet?.processingSelected?false:null;
   const craftMessage=creationCraft&&needsCraft===true
-    ?pendingCraft==='special-required'?'请选择具体特殊工艺':!selectedCraft.length?'请选择至少一道加工工艺':undefined:undefined;
+    ?pendingCraft==='special-required'?'请选择具体特殊工艺':!selectedCraft.length?'请选择至少一道加工工艺':undefined:legacyCraft?legacyCraftPrompt(legacyPending):undefined;
   const craftIssue=craftMessage?{id:pendingCraft==='special-required'?'development-craft-special':'development-workbench-processingSelected',label:'加工工艺',message:craftMessage}:null;
   const workbenchCraftControl=guided?"development-workbench-processingSelected":undefined;
   const resolveIssueField=(issue:DocumentIssue):DocumentIssue=>
@@ -354,7 +360,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
     writing.current = true; setBusy(true); setError("");setErrorField(null);
     let phase:SubmissionPhase='preparing';
     try {
-      if(!draftOnly&&craftIssue){showBusinessError(action,documentIssuesForDialog([craftIssue]));return false;}
+      if(!draftOnly&&craftIssue){if(guided)showBusinessError(action,documentIssuesForDialog([craftIssue]));else setError(craftIssue.message);return false;}
       if(guided&&!draftOnly&&!document.templateConfirmed){
         const message="请在基本资料明确选择衣类";
         showBusinessError(action,[{type:"missing",message,field:{id:"development-create-garment",label:"衣类"}}]);
@@ -748,13 +754,9 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
       const pending=steps.some(step=>step.craftKind==='special')?undefined:pendingCraft==='special-required'?'special-required':steps.length?undefined:'required';
       return applyCreationCraft(steps,confirmed,pending);
     }}/>
-   :<>{fixedCraft?<IndependentCraftField label="工艺" entryControls={guided} explicitOrder={guided} orderConfirmed={document.craftOrderConfirmed===true} firstControlId={workbenchCraftControl} value={document.craft} steps={document.craftSteps} readonly={published} disabled={busy} onChange={changeCraft}/>:guided?<Selector id={workbenchCraftControl} label="工艺" size="sm" isDisabled={busy||published}
-      value={document.workbenchSheet&&!document.workbenchSheet.processingSelected?"":document.craft}
-      placeholder="选择加工类型" options={["无","印花","绣花","印绣花"]} onChange={value=>changeCraft(value as DevelopmentDocument["craft"])}/>
-      :<label>工艺<select id={workbenchCraftControl} aria-label="工艺" disabled={published} value={document.workbenchSheet&&!document.workbenchSheet.processingSelected?"":document.craft} onChange={event=>changeCraft(event.target.value as DevelopmentDocument["craft"])}>{document.workbenchSheet&&<option value="" disabled>选择加工类型</option>}{["无","印花","绣花","印绣花"].map(value=><option key={value}>{value}</option>)}</select></label>}
-    {fixedCraft&&document.workbenchSheet&&document.craft==="无"&&!published&&
-      <label><input type="checkbox" checked={document.workbenchSheet.processingSelected} onChange={event=>edit({workbenchSheet:{...document.workbenchSheet!,processingSelected:event.target.checked}})}/>无加工工艺</label>}
-  </>;
+   :legacyCraft?<DevelopmentLegacyCraftField document={document} fixedCraft={fixedCraft} disabled={busy} pending={legacyPending} onPending={next=>{
+      if(error===legacyCraftPrompt(legacyPending))setError('');setLegacyPending(next);
+    }} onChange={changeCraft}/>:undefined;
   const changeGroup=(group:DigitalOrderInput['productGroup'])=>{
     if(document.workbenchSheet)edit({workbenchSheet:{...document.workbenchSheet,gender:group==='男装'||group==='男童'?'男装':'女装'}});
   };
@@ -770,11 +772,18 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
     const field=Object.entries(creationOrderFieldLabels).find(([,name])=>name===label)?.[0];
     const id='development-create-'+(field??label);
     return guided?<Selector id={id} label={label} isRequired={Boolean(field)} value={value} options={items} onChange={change} isDisabled={busy||disabled} size="sm"/>
-      :<label>{label}{field&&<span className="development-create-required"> *</span>}<select id={id} aria-label={label} required={Boolean(field)} value={value} disabled={disabled} onChange={event=>change(event.currentTarget.value)}>
+      :<label><DevelopmentRequiredLabel label={label} required={Boolean(field)}/><select id={id} aria-label={label} required={Boolean(field)} value={value} disabled={disabled} onChange={event=>change(event.currentTarget.value)}>
         {items.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}
       </select></label>;
   };
   const FormAction=guided?DevelopmentEntryAction:Button;
+  const confirmationCraftAttachment=(id:string,action='')=>{
+    const basePath=`sources/${createdSource}/development`;
+    return published&&conversionVersion>0
+      ?`${basePath}/versions/${conversionVersion}/attachments/${id}${action}?round=${existingDraft?.roundNumber??source?.selectedRound??1}`
+      :`${basePath}/attachments/${id}${action}`;
+  };
+  const confirmationCraftUrl=(id:string,action='')=>createWebUrls(import.meta.env.BASE_URL).apiUrl('digital-production/'+confirmationCraftAttachment(id,action));
   return <Surface className={`development-create development-create-reference dx-doc-development${guided?" development-create-wizard":""}`}><form id={formId} noValidate onKeyDown={event=>{if(event.key==="Enter"&&event.nativeEvent.isComposing)event.preventDefault();}} onSubmit={event => {event.preventDefault(); if(guided&&wizardStep<stepCount)advance();else void save(preorder&&!published&&(!numberedCreation||preorderAlreadyPublished));}}>
     {creation?.snapshot&&<p role="status">已恢复本页开发资料和订购草稿；未创建新档案、未自动提交。</p>}
     {unavailableDraftAttachments.length>0&&<p role="alert">此草稿有 {unavailableDraftAttachments.length} 份已保存附件已失效，请在附件列表移除原附件并重新上传。</p>}
@@ -833,8 +842,8 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
       {!guided&&intent!=="confirm_order"&&formSelect("开发类型",developmentType,[{value:"头版",label:"头版"},{value:"开发板",label:"开发板"}],
         value=>setDevelopmentType(value as "头版"|"开发板"),Boolean(createdSource))}
       {numberedCreation?<DevelopmentEntryText label="订单ID" visibleLabel isReadOnly value={form.designStyleNo||existingDraft?.numberedIdentity?.orderNumber||'待生成'}/>:<div className="development-code-field">
-        {guided?<span className="development-code-label">设计款号 / 业务ID（必填）</span>
-          :<label htmlFor="development-create-style">设计款号 / 业务ID（必填）</label>}
+        {guided?<span className="development-code-label"><DevelopmentRequiredLabel label="设计款号 / 业务ID"/></span>
+          :<label htmlFor="development-create-style"><DevelopmentRequiredLabel label="设计款号 / 业务ID"/></label>}
         <div className="development-code-check">
           {guided?<DevelopmentEntryText label="设计款号" id="development-create-style" aria-describedby={!createdSource?"development-code-result":undefined}
             aria-required="true" maxLength={100} value={form.designStyleNo} isReadOnly={Boolean(createdSource)}
@@ -860,7 +869,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
         {withOrder?<Selector label="品牌" isRequired size="sm" hasSearch searchPlaceholder="搜索品牌或编号"
           isDisabled={busy||preorderAlreadyPublished||published&&Boolean(existingDraft?.customerCode||!source)}
           options={brandChoices} value={form.customerCode} onChange={value=>selectBrand(value)}/>
-        :<label>品牌<span className="development-create-required"> *</span>
+        :<label><DevelopmentRequiredLabel label="品牌"/>
           <input aria-label="品牌" aria-required="true" list={formId+'-brand-options'} placeholder="选择品牌或填写通用开发品牌"
             value={brandChoices.find(choice=>choice.value===form.customerCode)?.label??document.workbenchSheet?.brand??''}
             disabled={busy||published} maxLength={220} onChange={event=>{
@@ -875,7 +884,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
           options={[{value:"",label:"通用开发 / 请选择"},...customers.map(customer=>({value:customer.code,label:`${customer.code} · ${customer.name}`}))]}
           value={form.customerCode} onChange={value=>{changeGroup(initialDigitalProductGroup(customers,value));setForm(current=>({...current,customerCode:value,
             primaryMerchandiserId:customers.find(customer=>customer.code===value)?.defaultMerchandiserId??null,productGroup:initialDigitalProductGroup(customers,value)}));}}/>
-      </div>:<label>客户{withOrder&&!preorder ? "（必填）" : "（选填）"}<SearchableSelect id="development-create-customer" aria-label="客户" required={withOrder&&!preorder} disabled={Boolean(createdSource && (fixedCustomer || !withOrder))} value={form.customerCode} onChange={event => {const customer = customers.find(customer => customer.code === event.target.value); setForm({...form, customerCode: event.target.value, primaryMerchandiserId: customer?.defaultMerchandiserId ?? null, productGroup: initialDigitalProductGroup(customers, event.target.value)});}}><option value="">通用开发 / 请选择</option>{customers.map(customer => <option key={customer.code} value={customer.code}>{customer.code} · {customer.name}</option>)}</SearchableSelect></label>}
+      </div>:<label><DevelopmentRequiredLabel label={withOrder&&!preorder?"客户":"客户（选填）"} required={withOrder&&!preorder}/><SearchableSelect id="development-create-customer" aria-label="客户" required={withOrder&&!preorder} disabled={Boolean(createdSource && (fixedCustomer || !withOrder))} value={form.customerCode} onChange={event => {const customer = customers.find(customer => customer.code === event.target.value); setForm({...form, customerCode: event.target.value, primaryMerchandiserId: customer?.defaultMerchandiserId ?? null, productGroup: initialDigitalProductGroup(customers, event.target.value)});}}><option value="">通用开发 / 请选择</option>{customers.map(customer => <option key={customer.code} value={customer.code}>{customer.code} · {customer.name}</option>)}</SearchableSelect></label>}
 {!firstPublishNumbering&&guided&&document.workbenchSheet&&<DevelopmentEntryText id="development-workbench-brand" label="品牌" visibleLabel isRequired
         value={document.workbenchSheet.brand} isDisabled={busy||published} maxLength={100}
         onChange={brand=>edit({workbenchSheet:{...document.workbenchSheet!,brand}})}/>}
@@ -888,18 +897,18 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
         {formSelect("辅料是否需要对色",form.requiresColorMatching===true?"yes":form.requiresColorMatching===false?"no":"",
           [{value:"",label:"尚未确定"},{value:"yes",label:"需要对色（A路线）"},{value:"no",label:"无需对色（B路线）"}],
           value=>setForm(current=>({...current,requiresColorMatching:value===""?null:value==="yes"})))}
-        {withOrder&&(guided?<div><span>客户下单日期<span className="development-create-required"> *</span></span><DevelopmentEntryDate label="客户下单日期" aria-required="true" id="development-customer-order-date"
+        {withOrder&&(guided?<div><DevelopmentRequiredLabel label="客户下单日期"/><DevelopmentEntryDate label="客户下单日期" aria-required="true" id="development-customer-order-date"
           max={calendarToday} value={form.orderDate} onChange={value=>setForm({...form,orderDate:value??''})}/></div>
-         :<label>客户下单日期（必填）<input id="development-customer-order-date" aria-label="客户下单日期" required max={calendarToday} type="date" value={form.orderDate} onChange={event => setForm({...form, orderDate: event.target.value})}/></label>)}
-</>}{!guided&&<>{developmentDate}{craftControl}</>}</div></BasicLayout></section>
+         :<label><DevelopmentRequiredLabel label="客户下单日期"/><input id="development-customer-order-date" aria-label="客户下单日期" required max={calendarToday} type="date" value={form.orderDate} onChange={event => setForm({...form, orderDate: event.target.value})}/></label>)}
+</>}{!guided&&developmentDate}</div></BasicLayout></section>
     {withOrder&&(!guided||!preorder&&wizardStep===3) && <section className="development-create-card development-create-details"><h3>{guided?"客户订单明细":"2 · 客户订单明细"} <small>默认主跟单：{customers.find(customer=>customer.code===form.customerCode)?.defaultMerchandiserName??"未配置，待主管指派"}</small></h3>
       {guided&&sharedPoColumns&&form.lines.length>1&&!boundOrder&&<FormAction type="button" onClick={()=>setSharedPoColumns(false)}>分别编辑各 PO 尺码</FormAction>}
       {!sharedPoColumns&&<p className="development-legacy-po-note">各 PO 尺码按原行保留；修改尺码只影响该 PO，订购数量不会并入其它尺码。</p>}
       <div className="development-table-scroll" role="region" aria-label="PO 明细，可左右滑动查看全部列" tabIndex={0}>
         <table className="development-create-po-table" style={{minWidth:600+maxPoSizeCount*240+(form.lines.length>1?90:0)}}><thead><tr>
-          <th className="development-po-index">PO</th><th className="development-po-number">正式款号 / PO</th><th className="development-po-color">颜色<span className="development-create-required"> *</span></th>
+          <th className="development-po-index">PO</th><th className="development-po-number">正式款号 / PO</th><th className="development-po-color"><DevelopmentRequiredLabel label="颜色"/></th>
           {Array.from({length:maxPoSizeCount},(_,sizeIndex)=><th className="development-size-column" key={poSizeIds.current[sizeIndex]}><span className="development-size-label">尺码与订购数量 · {sizeIndex+1}</span>{sharedPoColumns&&form.lines[0]!.sizes.length>1&&<FormAction type="button" aria-label={`删除尺码列 ${sizeIndex+1}`} onClick={async()=>{if(await confirmInApp("删除这个尺码列及所有 PO 对应订购数量？")&&!writing.current){poSizeIds.current.splice(sizeIndex,1);setForm(current=>({...current,lines:current.lines.map(row=>({...row,sizes:row.sizes.filter((_,i)=>i!==sizeIndex)}))}));}}}>×</FormAction>}</th>)}
-          <th className="development-row-total">合计（件）</th><th className="development-po-date">{customerPoDateLabel}{firstPublishNumbering&&<span className="development-create-required" aria-hidden="true"> *</span>}</th>{form.lines.length > 1 && <th className="development-po-actions">删除 PO</th>}
+          <th className="development-row-total">合计（件）</th><th className="development-po-date"><DevelopmentRequiredLabel label={customerPoDateLabel} required={firstPublishNumbering}/></th>{form.lines.length > 1 && <th className="development-po-actions">删除 PO</th>}
         </tr></thead><tbody>{form.lines.map((value, index) => <tr key={index}>
           <th className="development-po-index">{index + 1}</th>
           <td className="development-po-number">{guided?<DevelopmentEntryText label={`PO ${index+1} 正式款号 / PO`} placeholder="选填，可后补"
@@ -946,13 +955,15 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
         <strong className="development-total-quantity" role="status">总订购数量：{totalQuantity === null ? <span className="development-quantity-error">请修正数量</span> : `${totalQuantity.toLocaleString()} 件`}</strong>
       </div></section>}
     </div></div></fieldset>
+    {source&&craftReadOnly&&createdSource&&<DevelopmentReadOnlyCraft document={document}
+      viewFile={confirmationCraftUrl} metadataPath={id=>confirmationCraftAttachment(id,'/metadata')} downloadFile={id=>confirmationCraftUrl(id,'/download')}/>}
     {!source&&<div className="development-editor dx-doc-development">
       <DocumentErrors issues={issues} onLocateField={locateStep}/>
       {pictures.filter(picture=>picture.error).map(picture=><p key={picture.id} role="alert">{picture.file.name}：{picture.error}</p>)}
     {guided&&(document.workbenchSheet||numberedCreation)&&(preorder||wizardStep===1)&&
         <WorkbenchDevelopmentSheetFields creation part={preorder?'light':'primary'} sheet={document.workbenchSheet??emptyWorkbenchDevelopmentSheet()} readonly={busy||published} issue={id=>issues.find(value=>value.id===id)?.message}
           onChange={workbenchSheet=>edit({workbenchSheet})}/>}
-      <div hidden={guided&&wizardStep===3}><DevelopmentDocumentFields showPreorderFabricWidth={firstPublishNumbering&&!preorderAlreadyPublished} allowMissingFabricWidth={allowMissingFabricWidth} materialSupplierCatalog={guided&&workbenchNumberedCreation} craftControls={guided?craftControl:undefined} separateCraftBoards={creationCraft} locatingField={locatingField} creationView={guided?(preorder?"preorder":wizardStep===1?"sheet":"requirements"):undefined} fixedCraft={fixedCraft} materialFactsReadonly={Boolean(creation||existingDraft?.draftDocumentDate||existingDraft?.materialForecastOnly)} sectionStart={withOrder?3:2} basicDetailsExternal uploadHelp="选择后可预览，保存草稿或发布时上传；失败资料仍保留。" document={document} edit={edit} readonly={published} busy={busy} writing={writing} sizeQuantityInputs={sizeQuantityInputs} setSizeQuantityInputs={setSizeQuantityInputs} quantityInput={quantityInput} setQuantityInput={setQuantityInput} measurementIds={measurementIds} successfulUploads={successfulUploads} fileIdentity={id=>{const picture=picturesRef.current.find(picture=>picture.id===id||picture.attachmentId===id);const missing=lostLocalFiles.find(file=>file.id===id);return picture?{filename:picture.file.name,mimeType:picture.file.type,sizeBytes:picture.file.size}:missing?{filename:missing.name,mimeType:missing.type,sizeBytes:missing.size}:undefined;}} metadataPath={id=>createdSource&&!lostLocalFiles.some(file=>file.id===id)&&!picturesRef.current.some(picture=>picture.id===id&&!picture.attachmentId)?`sources/${createdSource}/development/attachments/${id}/metadata`:undefined} imageUrl={id=>lostLocalFiles.some(file=>file.id===id)?'':picturesRef.current.find(picture=>picture.id===id||picture.attachmentId===id)?.preview??createWebUrls(import.meta.env.BASE_URL).apiUrl(`digital-production/sources/${createdSource}/development/attachments/${id}`)} upload={selectPictures} fileKind={fileKind} setFileKind={setFileKind} issue={id=>issues.find(value=>value.id===id)?.message} patternSection={!published&&existingDraft?.revisionSource?.outputKind!=='工艺布片'?<div id="development-pattern-preparation"><DevelopmentPatternLink busy={busy} preparing selectedCategoryId={document.patternCategoryId??""} onCategoryChange={categoryId=>edit({patternCategoryId:categoryId||null})} onSelection={setPatternChoice}/>
+      <div hidden={guided&&wizardStep===3}><DevelopmentDocumentFields showPreorderFabricWidth={firstPublishNumbering&&!preorderAlreadyPublished} allowMissingFabricWidth={allowMissingFabricWidth} materialSupplierCatalog={guided&&workbenchNumberedCreation} craftControls={craftControl} craftReadOnly={craftReadOnly} separateCraftBoards={creationCraft} locatingField={locatingField} creationView={guided?(preorder?"preorder":wizardStep===1?"sheet":"requirements"):undefined} fixedCraft={fixedCraft} materialFactsReadonly={Boolean(creation||existingDraft?.draftDocumentDate||existingDraft?.materialForecastOnly)} sectionStart={withOrder?3:2} basicDetailsExternal uploadHelp="选择后可预览，保存草稿或发布时上传；失败资料仍保留。" document={document} edit={edit} readonly={published} busy={busy} writing={writing} sizeQuantityInputs={sizeQuantityInputs} setSizeQuantityInputs={setSizeQuantityInputs} quantityInput={quantityInput} setQuantityInput={setQuantityInput} measurementIds={measurementIds} successfulUploads={successfulUploads} fileIdentity={id=>{const picture=picturesRef.current.find(picture=>picture.id===id||picture.attachmentId===id);const missing=lostLocalFiles.find(file=>file.id===id);return picture?{filename:picture.file.name,mimeType:picture.file.type,sizeBytes:picture.file.size}:missing?{filename:missing.name,mimeType:missing.type,sizeBytes:missing.size}:undefined;}} metadataPath={id=>createdSource&&!lostLocalFiles.some(file=>file.id===id)&&!picturesRef.current.some(picture=>picture.id===id&&!picture.attachmentId)?`sources/${createdSource}/development/attachments/${id}/metadata`:undefined} imageUrl={id=>lostLocalFiles.some(file=>file.id===id)?'':picturesRef.current.find(picture=>picture.id===id||picture.attachmentId===id)?.preview??createWebUrls(import.meta.env.BASE_URL).apiUrl(`digital-production/sources/${createdSource}/development/attachments/${id}`)} upload={selectPictures} fileKind={fileKind} setFileKind={setFileKind} issue={id=>issues.find(value=>value.id===id)?.message} patternSection={!published&&existingDraft?.revisionSource?.outputKind!=='工艺布片'?<div id="development-pattern-preparation"><DevelopmentPatternLink busy={busy} preparing selectedCategoryId={document.patternCategoryId??""} onCategoryChange={categoryId=>edit({patternCategoryId:categoryId||null})} onSelection={setPatternChoice}/>
        {guided&&!preorder&&wizardStep===2&&document.workbenchSheet&&<WorkbenchDevelopmentSheetFields creation part="sewing"
          sheet={document.workbenchSheet} readonly={busy||published} issue={id=>issues.find(value=>value.id===id)?.message} onChange={editSewing}/>}
       </div>:null}/></div>

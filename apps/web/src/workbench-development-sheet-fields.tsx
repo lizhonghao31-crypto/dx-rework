@@ -7,6 +7,7 @@ import {createClientRequestId} from './client-request-id.js';
 import {DocumentField, DocumentSection, DocumentTableScroll} from './document-editor.js';
 import {confirmInApp} from './system-dialog.js';
 import {DevelopmentEntryText} from './development-entry-controls.js';
+import {DevelopmentRequiredLabel} from './development-required-label.js';
 
 export const emptyWorkbenchDevelopmentSheet=():WorkbenchDevelopmentSheet=>({
   version:1,styleName:'',brand:'',gender:null,boardType:null,processingSelected:false,referenceNote:'',sewingRows:[],
@@ -58,7 +59,7 @@ export function WorkbenchDevelopmentSheetFields({sheet,readonly,issue,onChange,c
     {!sewingOnly&&<div className="development-basic-grid">{fields}</div>}
     {revision&&<div className="development-basic-grid">{choice('boardType','板类',DEVELOPMENT_SAMPLE_BOARD_TYPES)}</div>}
     {!onlyBasics&&<><DocumentTableScroll><table aria-label="颜色尺码与制作件数"><thead>
-      <tr><th>{creation?<>样板颜色<span className="development-create-required"> *</span></>:'颜色'}</th><th>{creation?<>开发尺码<span className="development-create-required"> *</span></>:'尺码'}</th><th>{creation?<>制作件数<span className="development-create-required"> *</span></>:'件数'}</th>{!readonly&&<th>操作</th>}</tr>
+      <tr><th>{creation?<DevelopmentRequiredLabel label="样板颜色"/>:'颜色'}</th><th>{creation?<DevelopmentRequiredLabel label="开发尺码"/>:'尺码'}</th><th>{creation?<DevelopmentRequiredLabel label="制作件数"/>:'件数'}</th>{!readonly&&<th>操作</th>}</tr>
     </thead><tbody>
       {sheet.sewingRows.map((row,index)=>{
         const prefix=`development-workbench-${row.rowId}`,quantityId=`${prefix}-quantity`,message=issue(quantityId);

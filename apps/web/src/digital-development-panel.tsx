@@ -1,3 +1,4 @@
+import {legacyCraftPrompt,type LegacyCraftPending} from './development-craft-entry.js';
 import {DEVELOPMENT_A4_PDF,DevelopmentPdfActions,DevelopmentPdfOverflowDownload,developmentPdfPrintIdentity} from './development-pdf-actions.js';
 import {DevelopmentNewPrintSheet} from './development-print-sheet-workspace.js';
 import {developmentAttachmentSlots,developmentAttachmentLimitMessage} from '@dx-rework/contracts/digital-development';
@@ -65,6 +66,7 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
   const installDocument=(value:DevelopmentDocument)=>{setDocument(value);setSizeQuantityInputs(developmentSizeQuantityInputs(value));setQuantityInput(value.quantity===null?"":String(value.quantity));measurementIds.current=value.measurements.map(()=>createClientRequestId());setValidationMode(null);};
   if(measurementIds.current.length!==document.measurements.length)measurementIds.current=document.measurements.map((_,index)=>measurementIds.current[index]??createClientRequestId());
   const [error,setError]=useState(""),[busy,setBusy]=useState(false),[dirty,setDirty]=useState(false);
+  const [legacyPending,setLegacyPending]=useState<LegacyCraftPending>(null);
   const [revision,setRevision]=useState<RevisionFields|null>(null),[draftVersion,setDraftVersion]=useState(0),[rounds,setRounds]=useState<Rounds>({rounds:[],draft:null}),[selectedRound,setSelectedRound]=useState<number|undefined>(initialRound);
   const [roundsRead,setRoundsRead]=useState(false);
   const [boardDraft,setBoardDraft]=useState<BoardRevisionDraft|null>(null);
@@ -73,6 +75,7 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
   const [existingCommentRevision,setExistingCommentRevision]=useState(false);
   const [correcting,setCorrecting]=useState(false),[correctionChapter,setCorrectionChapter]=useState<'sheet'|'requirements'>('sheet');
   const [correctionActions,setCorrectionActions]=useState<HTMLSpanElement|null>(null);
+  useEffect(()=>setLegacyPending(null),[sourceId,revision?.basedOnRound]);
   const commentIntent=useContext(RevisionCommentIntentContext);
   const [revisionComment,setRevisionComment]=useState<RevisionCommentIntent|null>(null);
   const commentRef=revision?.customerCommentRef,repeatBase=revision?.repeatOriginalComment,revisionRound=revision?.basedOnRound;
@@ -287,7 +290,7 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
   const issue=(id:string)=>issues.find(value=>value.id===id)?.message;
   const validate=(publish=false)=>{setValidationMode(publish?"publish":"save");return developmentIssues(document,quantityInput,measurementIds.current,publish,revision,sizeQuantityInputs,Boolean(revision&&sheet?.document?.orderDate===null)).length===0;};
   const save=()=>{if(!validate())return;if(revision)void revisionAction(false);else void run(base,{expectedVersion:sheet!.version,document},"PUT");};
-  const publish=()=>{if(!validate(true))return;if(dirty&&!revision){setError("请先保存当前修改");return;}if(revision)void revisionAction(true);else{if(!patternChoice&&sheet?.revisionSource?.outputKind!=='工艺布片'){setError("请先选择有效打板品类与执行价，再正式提交开发单");window.document.getElementById("development-pattern-preparation")?.scrollIntoView({block:"center"});return;}void run(`${base}/publish`,{expectedVersion:sheet!.version,...(sheet?.revisionSource?.outputKind==='工艺布片'?{}:{patternOrder:patternChoice})});}};
+  const publish=()=>{const prompt=revision&&legacyCraftPrompt(legacyPending);if(prompt){setError(prompt);return;}if(!validate(true))return;if(dirty&&!revision){setError("请先保存当前修改");return;}if(revision)void revisionAction(true);else{if(!patternChoice&&sheet?.revisionSource?.outputKind!=='工艺布片'){setError("请先选择有效打板品类与执行价，再正式提交开发单");window.document.getElementById("development-pattern-preparation")?.scrollIntoView({block:"center"});return;}void run(`${base}/publish`,{expectedVersion:sheet!.version,...(sheet?.revisionSource?.outputKind==='工艺布片'?{}:{patternOrder:patternChoice})});}};
   const reload=async()=>{if(writing.current||dirty&&!await confirmInApp("重新载入将丢弃未保存修改，确定继续？"))return;setBusy(true);try{const value=await digitalRequest<DevelopmentSheet>(`${base}${selectedRound?`?round=${selectedRound}`:""}`);applySheet(value);installDocument(value.document??initial());setRevision(null);setDirty(false);setError("");if(value.status==="published")setRounds(await digitalRequest<Rounds>(`${base}/rounds`));}catch(reason){setError(reason instanceof Error?reason.message:"读取失败");}finally{setBusy(false);}};
   const readRef=useTodoContentRead({routeName:'digital_development',entityId:sourceId,developmentRound:sheet?.roundNumber??1},Boolean(sheet?.document));
   const savedPrint=revision?rounds.draft?.payload.document:sheet?.document;
@@ -360,7 +363,7 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
             <DevelopmentPatternLink busy={busy||pendingRevision} preparing selectedCategoryId={document.patternCategoryId??''}
               onCategoryChange={categoryId=>edit({patternCategoryId:categoryId||null})} onSelection={setPatternChoice}/>}
          </section>}
-        <DevelopmentDocumentFields designerInput={directEdit&&!readonly} creationView={correcting&&editorAvailable?correctionChapter:undefined} fixedCraft={sheet.timelineSchemaVersion===2} materialFactsReadonly={directEdit||Boolean(sheet.materialForecastOnly)} {...((embedded||contained)?{attachmentPageSize:6}:{})} key={`${sourceId}:${revision?`revision-${revision.basedOnRound}`:"initial"}`} templateResetKey={revision?draftVersion:sheet.version} document={document} edit={edit} readonly={readonly} busy={busy} writing={writing} sizeQuantityInputs={sizeQuantityInputs} setSizeQuantityInputs={setSizeQuantityInputs} quantityInput={quantityInput} setQuantityInput={setQuantityInput} measurementIds={measurementIds} successfulUploads={successfulUploads} fileIdentity={previews.identity}
+        <DevelopmentDocumentFields legacyRevisionCraft={revision?{pending:legacyPending,onPending:next=>{if(error===legacyCraftPrompt(legacyPending))setError('');setLegacyPending(next);}}:undefined} designerInput={directEdit&&!readonly} creationView={correcting&&editorAvailable?correctionChapter:undefined} fixedCraft={sheet.timelineSchemaVersion===2} materialFactsReadonly={directEdit||Boolean(sheet.materialForecastOnly)} {...((embedded||contained)?{attachmentPageSize:6}:{})} key={`${sourceId}:${revision?`revision-${revision.basedOnRound}`:"initial"}`} templateResetKey={revision?draftVersion:sheet.version} document={document} edit={edit} readonly={readonly} busy={busy} writing={writing} sizeQuantityInputs={sizeQuantityInputs} setSizeQuantityInputs={setSizeQuantityInputs} quantityInput={quantityInput} setQuantityInput={setQuantityInput} measurementIds={measurementIds} successfulUploads={successfulUploads} fileIdentity={previews.identity}
           {...(directEdit?{downloadFile:(id:string)=>urls.apiUrl(`digital-production/${attachmentPath(id,'/download')}`),metadataPath:(id:string)=>attachmentPath(id,'/metadata'),imageUrl:printImage}:{metadataPath:(id:string)=>`${base}/attachments/${id}/metadata`,imageUrl})}
           upload={upload} fileKind={fileKind} setFileKind={setFileKind} issue={issue} patternSection={sheet.status==="draft"&&!revision&&sheet.canEdit?<div id="development-pattern-preparation"><DevelopmentPatternLink busy={busy} preparing onSelection={setPatternChoice}/></div>:null}/>
       </form>
