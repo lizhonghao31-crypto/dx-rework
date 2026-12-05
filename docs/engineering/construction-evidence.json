@@ -1,120 +1,59 @@
 {
   "version": 1,
-  "base": "6651c0016cabddad3d229cae4f75dfd4f7a669c7",
-  "sourceFingerprint": "09540dbc67d3ec90763c141a1dde1859291d2d209ad55f21649d8983c61914fa",
+  "base": "14de409ce155d376dde37ee17cf551740fd3a329",
+  "sourceFingerprint": "7f297637dda0601472d7db3863b9bd9f333b170a32f65011eb96175228ae2873",
   "risk": "full",
   "rules": [
     {
-      "rule": "保存本单普通评语后直接发起复版，原作用域内档案、样衣交接和原记录安全恢复读取。连续保存只追加原一次写入，不重复发起。",
-      "source": "两张独立 PR 最终方案，第一张。https://chatgpt.com/c/6b0a66e2-a2f0-83e8-83cb-6a2aaef8a605?messageId=f3534d99-c14b-5d64-aa60-e97e8b9c3659",
-      "initialization": "原发布树在真实登录的设计师、已完成尾查与内部交接的同源测试单中，三笔读取都回 HTTP 200，首笔复版 PUT 后三个原区域仍错误。受控测试保留三笔真实响应并连续截住第一批补读。",
-      "dateAndPermission": "仅设计工作台本详情、当前会话和原来源/轮次，保持原任务完整出样门槛、会话失效、示例无权、真实网络错误与服务失败，不改后台权限。",
-      "expectation": "真实请求按预期草稿版本 0→1，库中 v2 只有一份草稿，无新轮次或任务；三个原 GET 各自得到 v0/v1/v2 的真实响应，最后实时读回。已有草稿续办无写，说明和图片保留。发生真实错误按原区域展示；离开范围无后续补读。",
+      "rule": "订单详情恢复开发单资料、交资料、客户评语依次独占整行的原排版，默认折叠客户评语；保持原评语和复版写入、授权及折叠定位行为。",
+      "source": "两张独立 PR 最终方案，第二张，旧版 3906fddc。https://chatgpt.com/c/6b0a66e2-a2f0-83e8-83cb-6a2aaef8a605?messageId=f3534d99-c14b-5d64-aa60-e97e8b9c3659",
+      "initialization": "以旧版、出错时期并排版和当前候选的真实 Chromium 同一测试单同轮比较，保留默认折叠和三处布局尺寸。",
+      "dateAndPermission": "原角色、原下单条件、已发布轮和历史页面读写不变；原返回及深链行为仍使用现有区块。",
+      "expectation": "桌面与窄屏开发单资料、交资料、客户评语顺序一致且外框同宽，已有普通评语与图片经实际写入可读并由同单复版引用。只调整排版加上同条件布局断言。",
       "writes": [
-        "apps/web/src/designer-board-draft-readback.ts",
+        "apps/web/src/designer-order-workbench.css",
         "apps/web/src/designer-order-workbench.tsx",
-        "apps/web/src/development-board-revision-dialog.tsx",
-        "apps/web/src/development-sample-handover.tsx",
-        "apps/web/src/digital-designer-workspace.tsx",
-        "apps/web/src/digital-development-panel.tsx",
-        "apps/web/src/digital-production-api.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/unit/designer-board-draft-readback.test.ts"
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
       "reads": [
-        "apps/web/src/development-board-feedback-sync.ts",
-        "apps/web/src/use-foreground-read.ts",
-        "apps/web/src/order-document-container.tsx",
-        "apps/api/src/production-platform/development-round-service.ts",
-        "apps/api/src/production-platform/production-readiness-service.ts"
+        "apps/web/src/digital-designer-workspace.tsx",
+        "apps/web/src/digital-development-execution-panel.tsx",
+        "apps/web/src/development-technical-workspace.tsx"
       ],
       "oldTests": [
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#opens the original board revision with the latest saved ordinary feedback",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#blocks the next board round until the exact previous sample",
-        "tests/unit/digital-request-reuse.test.ts"
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts#opens the seven approved workbench regions",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#opens the original board revision with the latest saved ordinary feedback"
       ],
-      "newTests": [
-        "tests/unit/designer-board-draft-readback.test.ts"
-      ],
+      "newTests": [],
       "checks": [
-        "board-readback-real-proven",
-        "board-readback-pinned-frozen",
-        "board-readback-unit-final"
+        "designer-single-column-aligned"
       ]
     }
   ],
   "checks": [
     {
-      "id": "board-readback-real-proven",
+      "id": "designer-single-column-aligned",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 2,
+      "passed": 4,
       "failed": 0,
-      "skipped": 50,
-      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh board-readback-real-proven 17811 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'opens the original board revision with the latest saved ordinary feedback|blocks the next board round until the exact previous sample'",
-      "testedHead": "f35b2828b88000b71166d716fbb9f489a25c878f",
-      "sourceFingerprint": "09540dbc67d3ec90763c141a1dde1859291d2d209ad55f21649d8983c61914fa",
-      "cwd": "/tmp/dx-designer-draft-readback",
-      "log": "/tmp/dx-module02-craft-evidence/board-readback-real-proven.log",
-      "startedAt": "2026-12-05T13:14:51Z",
-      "endedAt": "2026-12-05T13:16:06Z",
-      "logSha256": "4815fec27a4f62aeb01c9c2c01f840f02a07270b4fb7588f2df0eaa108e7f2b9",
+      "skipped": 95,
+      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh designer-single-column-aligned 17814 tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'opens the seven approved workbench regions|opens the original board revision with the latest saved ordinary feedback|captures and supplements the original customer approval date|fills missing procurement quantity from the original customer-order confirmation'",
+      "testedHead": "44926ec99ee4f43eadca334cd181b6f99b40061f",
+      "sourceFingerprint": "7f297637dda0601472d7db3863b9bd9f333b170a32f65011eb96175228ae2873",
+      "cwd": "/tmp/dx-designer-order-single-column",
+      "log": "/tmp/dx-module02-craft-evidence/designer-single-column-aligned.log",
+      "startedAt": "2026-12-05T13:41:16Z",
+      "endedAt": "2026-12-05T13:42:10Z",
+      "logSha256": "07edbf388f6f60b6f4e5563ec20a6a6def3740eef4065cb7efeefa83f0c2b379",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "13deee7d7610533d8b8287de00864ddd153d9a3b2ae719190211ba6026bb6583"
+          "sha256": "e371451466324569b238c3b5e2d1617e7e5b6d7fdb269bac8e620ddc8622a99f"
         }
       ],
-      "context": "真实 Chromium、隔离 PostgreSQL 16.16。用同一原入口控制三笔读取及第二次保存，核原说明、原图、成功回包、第三次普通写后实际读错可见；原出样门槛另测。"
-    },
-    {
-      "id": "board-readback-pinned-frozen",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 3,
-      "failed": 0,
-      "skipped": 54,
-      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh board-readback-pinned-frozen 17812 tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts --maxWorkers 1 -t '^(?:C2 G2 numbered preorder native entry resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source|preorder material investment on the original signed App converts the original preorder in the wizard and keeps its handover, procurement, attachments and time|preorder material investment on the original signed App lets the actual merchandiser enter from My Tasks, save real procurement and keep the draft unpublished and untimed)$'",
-      "testedHead": "f35b2828b88000b71166d716fbb9f489a25c878f",
-      "sourceFingerprint": "09540dbc67d3ec90763c141a1dde1859291d2d209ad55f21649d8983c61914fa",
-      "cwd": "/tmp/dx-designer-draft-readback",
-      "log": "/tmp/dx-module02-craft-evidence/board-readback-pinned-frozen.log",
-      "startedAt": "2026-12-05T13:16:26Z",
-      "endedAt": "2026-12-05T13:18:29Z",
-      "logSha256": "6ccc9a06665d870c9434b1d205bcbcbf99075b0d817b4a2e6f5cf7aab692efe5",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "f9d29c3672ae70d689f199059e9565c3c1d2926e9d2fd6f59d263534eeaf834c"
-        }
-      ],
-      "context": "按实际 Base 所选用例，同一真实 Chromium 和 PostgreSQL、单 worker 完成编号、预下单原投料主页到原转正式，不变更原断言。"
-    },
-    {
-      "id": "board-readback-unit-final",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 35,
-      "failed": 0,
-      "skipped": 0,
-      "command": "node node_modules/vitest/vitest.mjs run --reporter=default --reporter=json --outputFile.json=/tmp/dx-module02-craft-evidence/board-readback-unit-final.json tests/unit/designer-board-draft-readback.test.ts tests/unit/digital-request-reuse.test.ts tests/unit/development-board-feedback-sync.test.ts tests/unit/foreground-read.test.ts tests/unit/digital-read-recovery.test.ts",
-      "testedHead": "f35b2828b88000b71166d716fbb9f489a25c878f",
-      "sourceFingerprint": "09540dbc67d3ec90763c141a1dde1859291d2d209ad55f21649d8983c61914fa",
-      "cwd": "/tmp/dx-designer-draft-readback",
-      "log": "/tmp/dx-module02-craft-evidence/board-readback-unit-final.log",
-      "startedAt": "2026-12-05T13:10:34Z",
-      "endedAt": "2026-12-05T13:10:38Z",
-      "logSha256": "debcb09208b390dfd7ec208fd1cd20363aa9e797a677387b394514aed3c03591",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "13195decd988458b19e3201c0a7ff96283e4a85f30772cb66674780dc3b50025"
-        }
-      ],
-      "context": "覆盖真实客户端隔离、响应版本及归因，混杂外部写入、换单、换轮、会话、导航、权限与读错误，保留原全局缓存和读写规则。"
+      "context": "实际版本经同一真实 Chromium 和隔离 PostgreSQL。原订单页宽/窄、返回、客户普通评语附件保存和引用、最终批复与补评价、原确认入口。"
     }
   ]
 }
