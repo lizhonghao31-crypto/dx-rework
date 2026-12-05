@@ -7,6 +7,9 @@ export class DigitalRequestError extends Error {
   readonly resultUnknown:boolean;
   constructor(message:string,readonly status:number|null,readonly code?:string,readonly operation:'read'|'write'='write',readonly details?:unknown){super(message);this.name='DigitalRequestError';this.resultUnknown=operation==='write'&&(status===null||status>=500||status===408||code==='INVALID_RESPONSE'||code==='IDEMPOTENCY_IN_PROGRESS'||code==='IDEMPOTENCY_CONFLICT');}
 }
+export class DigitalReadContextChanged extends Error {
+  constructor(){super('读取条件已变化，请重试刷新');this.name='DigitalReadContextChanged';}
+}
 const urls = createWebUrls(import.meta.env.BASE_URL);
 const reads=new Map<string,Promise<unknown>>();
 let generation=0;
@@ -31,7 +34,7 @@ export async function digitalRequest<T>(path: string, method = "GET", body?: unk
       const text=reading&&status>=500&&code==='INTERNAL_ERROR'?'资料读取未完成，请重新读取；仍失败时请管理员按请求编号核查':message;
       return new DigitalRequestError(id&&/^[\w.:-]{1,128}$/.test(id)?`${text}（请求编号：${id}）`:text,status,code,operation,details);});
     if(!reading)invalidate();
-    if(reading&&(identity!==sessionCacheVersion()||revision!==generation))throw new Error('读取条件已变化，请重试刷新');
+    if(reading&&(identity!==sessionCacheVersion()||revision!==generation))throw new DigitalReadContextChanged();
     return value;
   })();
   if(share&&reads.size<128)reads.set(cacheKey,request);

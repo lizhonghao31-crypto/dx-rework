@@ -62,6 +62,9 @@ import {PATTERN_HOURLY_PRICE_ID,PatternRoomPriceService} from "../../apps/api/sr
 import {RootAwareTodoProjectionService} from "../../apps/api/src/todos/root-aware-projection-service.js";
 import {TodoService} from "../../apps/api/src/todos/service.js";
 import {exerciseDevelopmentSlaNative} from '../helpers/development-sla-native-fixture.js';
+import {boardSampleGate} from '../../apps/api/src/production-platform/development-board-sample-gate.js';
+import {captureTechnicalEnrollment} from '../../apps/api/src/production-platform/development-cycle-evidence.js';
+import {publishedTechnicalFixture} from '../helpers/development-technical-fixture.js';
 import {businessNow} from '../../apps/api/src/acceptance-clock/business-time.js';
 import {beijingCalendarDate} from '@dx-rework/contracts/digital-production';
 import {arrangementInput,arrangeTestRound} from "../helpers/development-arrangement-fixture.js";
@@ -79,6 +82,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  let f:Awaited<ReturnType<typeof businessAnchorFixture>>,app:ReturnType<typeof buildApp>,browser:Browser,server:Server,output:string,base:string;
  let prepareDevelopment:(published?:boolean,accessoryId?:string,completeHandover?:boolean,nativeDraft?:boolean,stylePrefix?:string,shape?:(document:DevelopmentDocument)=>void,styleNo?:string)=>Promise<{id:string;materialId:string}>;
  let prepareHandling:(own?:{id:string;materialId:string},roles?:{cutter:string;sewer:string})=>Promise<{id:string;paperId:string;shippingId:string}>;
+ let boardRounds:DevelopmentRoundService;
  let execution:DevelopmentExecutionService,employeeAccess:EmployeeAccessService,sourceId:string,paperId:string,foreignSourceId:string,foreignTaskId:string,draftId:string,commentSourceId:string,commentShippingId:string,uploadSourceId:string,uploadPaperId:string;
  let externalSourceId:string,externalTaskId:string,externalRequestId:string;
  const tokens=new Map<string,string>(),evidence=join(process.env.M01_SETTINGS_NATIVE_EVIDENCE??tmpdir(),"development-read");
@@ -103,6 +107,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const native=new PatternRoomOrderService(f.db,new RootAwareTodoProjectionService(new TodoService(f.db)),{ordersEnabled:true});
   const identity=new DigitalProductionIdentityService(f.db,true),forms=new DigitalDevelopmentService(f.db,true,native),tasks=new DigitalProductionTaskService(f.db);
   execution=new DevelopmentExecutionService(f.db,true,native,"TEST S1 preview secret not live");
+  boardRounds=new DevelopmentRoundService(f.db,true,native);
   const prices=new PatternRoomPriceService(f.db),option=(await prices.options(f.root))[0]!,quote=await prices.quote(f.root,'category',option.priceId);
   const category=await prices.change(f.root,'category',option.priceId,{version:quote.version,amount:'10.000',enabled:true,reason:'TEST isolated S1 sample'},randomUUID());
   const designer=f.people['sample-designer']!,worker=f.people['pattern-room-worker']!;
@@ -160,7 +165,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      return f.sourcing.canDownloadBoundAttachment({actorId:actor.actorId,actorRoles:actor.actorRoles,
       authorizationCapability:'sourcing:view',authorizationCapabilities:actor.capabilities,requestId:randomUUID()},binding);
     }},
-   digitalIdentity:{authenticate,root,service:identity,creationEnabled:true,workbenchNumberedCreation:true,developmentQrBase:'https://architecture.invalid/',developmentService:forms,developmentRounds:new DevelopmentRoundService(f.db,true,native),developmentExecution:execution,developmentAttachments:f.attachments,readinessService:new ProductionReadinessService(f.db),bulkPreparationService:new BulkPreparationService(f.db),closureService:new OrderClosureService(f.db),factoryFlowService:new FactoryFlowService(f.db),bulkWashing:new BulkWashingService(f.db),qcProgress:new QcProductionProgressService(f.db),journeys:new DigitalJourneyQuery(f.db),quotationService:new DigitalQuotationService(f.db,true),budgetService:new DigitalBudgetService(f.db,true),taskService:tasks,accessService:new DigitalProductionAccessService(f.db),notificationService:new DigitalProductionNotificationService(f.db)}});await app.ready();
+   digitalIdentity:{authenticate,root,service:identity,creationEnabled:true,workbenchNumberedCreation:true,developmentQrBase:'https://architecture.invalid/',developmentService:forms,developmentRounds:boardRounds,developmentExecution:execution,developmentAttachments:f.attachments,readinessService:new ProductionReadinessService(f.db),bulkPreparationService:new BulkPreparationService(f.db),closureService:new OrderClosureService(f.db),factoryFlowService:new FactoryFlowService(f.db),bulkWashing:new BulkWashingService(f.db),qcProgress:new QcProductionProgressService(f.db),journeys:new DigitalJourneyQuery(f.db),quotationService:new DigitalQuotationService(f.db,true),budgetService:new DigitalBudgetService(f.db,true),taskService:tasks,accessService:new DigitalProductionAccessService(f.db),notificationService:new DigitalProductionNotificationService(f.db)}});await app.ready();
   for(const role of ['root','pattern-room-worker','worker-a','worker-b','pattern-room-supervisor','development-clerk'])tokens.set(role,(await auth.loginMobile(mintAcceptanceLoginCode(role,secret))).token);
   output=await mkdtemp(join(tmpdir(),"dx-development-read-native-"));const previous=process.env.NODE_ENV;
   try{process.env.NODE_ENV="production";await build({root:resolve("apps/web"),configFile:resolve("apps/web/vite.config.ts"),mode:"production",base:"/",build:{outDir:output,emptyOutDir:true}});}finally{if(previous===undefined)delete process.env.NODE_ENV;else process.env.NODE_ENV=previous;}
@@ -2158,7 +2163,26 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await context.addCookies([{name:'dx_rework_session',value:token,url:base}]);
   const page=await context.newPage(),requests:{method:string;path:string}[]=[];
   page.on('request',request=>requests.push({method:request.method(),path:new URL(request.url()).pathname}));
+  const measureLayout=()=>page.evaluate(()=>{
+   const box=(node:Element)=>{const {top,right,bottom,left}=node.getBoundingClientRect();return {top,right,bottom,left};};
+   const area=(name:string)=>{
+    const summary=document.getElementById('designer-order-'+name),card=summary?.parentElement,title=summary?.querySelector('h2');
+    if(!card||!title)throw new Error('Missing designer workbench area: '+name);
+    return {card:box(card),title:box(title)};
+   };
+   // A single browser evaluation samples all areas in the same layout. The
+   // board progress request can move the whole grid between awaited calls.
+   return {width:innerWidth,height:innerHeight,scrollY,document:area('document'),customer:area('customer'),handover:area('handover')};
+  });
+  let releaseExecution=()=>{};
+  const executionRead=new Promise<void>(resolve=>{releaseExecution=resolve;});
   try {
+   // Keep the actual production read in flight so both the initial layout
+   // and the layout after original progress arrives are exercised every run.
+   await page.route(`**/api/digital-production/sources/${sourceId}/execution`,async route=>{
+    if(route.request().method()==='GET')await executionRead;
+    await route.continue();
+   });
    const source=(await f.db.query('SELECT design_style_no FROM digital_production_sources WHERE source_id=$1',[sourceId])).rows[0]!.design_style_no;
    const filters=new URLSearchParams({workspace:'designer',section:'workspace',search:source});
    const list=await app.inject({method:'GET',url:`/digital-production/workspaces/designer?layout=workbench&search=${source}&handling=waiting`,headers:{cookie:`dx_rework_session=${token}`}});
@@ -2182,23 +2206,39 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await page.getByRole('region',{name:'当前办理',exact:true}).count()).toBe(0);
    expect(await page.getByRole('region',{name:'开发进度',exact:true}).count()).toBe(0);
    const headings=page.locator('.designer-order-area > summary > h2');
-   const documentHeading=page.getByRole('heading',{name:'开发单资料',exact:true});
-   const handoverHeading=page.getByRole('heading',{name:'交资料',exact:true});
-   const customerHeading=page.getByRole('heading',{name:'客户评语',exact:true});
    const later=['对客户报价表','样衣寄出','订单单据','操作记录'];
    expect(await headings.allTextContents()).toEqual(['开发单资料','客户评语','交资料',...later]);
    expect(await page.locator('.designer-order-area[open] > summary > h2').allTextContents()).toEqual(['开发单资料']);
-   const wideDocument=(await documentHeading.boundingBox())!,wideCustomer=(await customerHeading.boundingBox())!;
-   expect(wideCustomer.x).toBeGreaterThan(wideDocument.x+wideDocument.width);
-   expect(Math.abs(wideDocument.y-wideCustomer.y)).toBeLessThanOrEqual(2);
+   const assertDesktop=({width,height,document,customer,handover}:Awaited<ReturnType<typeof measureLayout>>)=>{
+    expect([width,height]).toEqual([1165,747]);
+    expect(customer.card.left).toBeGreaterThan(document.card.right);
+    expect(customer.title.left).toBeGreaterThan(document.title.right);
+    expect(Math.abs(customer.card.top-document.card.top)).toBeLessThanOrEqual(2);
+    expect(Math.abs(customer.title.top-document.title.top)).toBeLessThanOrEqual(2);
+    expect(handover.card.top).toBeGreaterThan(Math.max(document.card.bottom,customer.card.bottom));
+   };
+   const progress=page.getByRole('region',{name:'板房与工艺进度',exact:true});
+   expect(await progress.count()).toBe(0);
+   const beforeProgress=await measureLayout();
+   assertDesktop(beforeProgress);
+   releaseExecution();
+   await progress.waitFor();
+   const afterProgress=await measureLayout();
+   assertDesktop(afterProgress);
    await page.screenshot({path:join(evidence,'s1-designer-seven-regions-1165.png')});
    await page.setViewportSize({width:390,height:747});
    await expect.poll(()=>headings.allTextContents()).toEqual(['开发单资料','交资料','客户评语',...later]);
-   const narrowDocument=(await documentHeading.boundingBox())!,narrowHandover=(await handoverHeading.boundingBox())!,narrowCustomer=(await customerHeading.boundingBox())!;
-   expect(Math.abs(narrowDocument.x-narrowHandover.x)).toBeLessThanOrEqual(2);
-   expect(Math.abs(narrowHandover.x-narrowCustomer.x)).toBeLessThanOrEqual(2);
-   expect(narrowDocument.y).toBeLessThan(narrowHandover.y);
-   expect(narrowHandover.y).toBeLessThan(narrowCustomer.y);
+   const mobile=await measureLayout();
+   expect([mobile.width,mobile.height]).toEqual([390,747]);
+   expect(Math.abs(mobile.document.card.left-mobile.handover.card.left)).toBeLessThanOrEqual(2);
+   expect(Math.abs(mobile.document.card.left-mobile.customer.card.left)).toBeLessThanOrEqual(2);
+   expect(mobile.document.card.bottom).toBeLessThan(mobile.handover.card.top);
+   expect(mobile.handover.card.bottom).toBeLessThan(mobile.customer.card.top);
+   expect(Math.abs(mobile.document.title.left-mobile.handover.title.left)).toBeLessThanOrEqual(2);
+   expect(Math.abs(mobile.document.title.left-mobile.customer.title.left)).toBeLessThanOrEqual(2);
+   expect(mobile.document.title.top).toBeLessThan(mobile.handover.title.top);
+   expect(mobile.handover.title.top).toBeLessThan(mobile.customer.title.top);
+   await writeFile(join(evidence,'s1-designer-layout-boxes.json'),JSON.stringify({beforeProgress,afterProgress,mobile},null,2));
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
    const quotation=page.locator('details.designer-order-area:has(> #designer-order-quotation)');
    await quotation.locator(':scope > summary').click();
@@ -2255,8 +2295,49 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await handover.getByRole('button',{name:'保存原交接记录',exact:true}).waitFor();
    expect(await handover.getByText(/原设计资料交接/).count()).toBe(0);
    expect(requests.filter(request=>request.method!=='GET'&&request.path.startsWith(`/api/digital-production/sources/${sourceId}`))).toEqual([]);
-  } finally {await context.close();}
+  } catch(error){
+   await page.screenshot({path:join(evidence,'s1-designer-layout-failure.png')}).catch(()=>undefined);
+   const layout=await measureLayout().catch(()=>null);
+   await writeFile(join(evidence,'s1-designer-layout-failure.json'),JSON.stringify(layout,null,2));
+   throw error;
+  } finally {releaseExecution();await context.close();}
  });
+ // These three regressions need a genuinely handed-over first sample before testing
+ // their separate material/technical read concerns. Use the same native route.
+ const preparedBoardOutput=async(accessoryId?:string)=>{
+  const designer=f.people['sample-designer']!,worker=f.people['pattern-room-worker']!;
+  const prepared=await prepareDevelopment(true,accessoryId,true,false,'TEST-S1-PUBLISHED-BOARD-',document=>{
+   Object.assign(document,{sampleSize:'M',sizes:['M'],sizeQuantities:[1],measurements:[{name:'袖长',values:['6']}]});
+  });
+  const {id}=prepared;
+  const client=await f.db.connect();try{
+   const event=(await client.query("SELECT id FROM audit_events WHERE entity_id=$1 AND action='digital_source_created'",[id])).rows[0]!;
+   await captureTechnicalEnrollment(client,designer.actorId,id,event.id);
+  }finally{client.release();}
+  await prepareHandling(prepared);
+  const initial=await execution.read(f.root,id),document=initial.sheet.document!;
+  const task=async(kind:string)=>{
+   const found=(await execution.read(f.root,id)).tasks.find(t=>t.routeVersion===1&&t.taskKind===kind);
+   expect(found,kind).toMatchObject({routeVersion:1,state:'ready'});return found!;
+  };
+  const paper=await task('development_pattern');
+  const artifact=await publishedTechnicalFixture(f.db,f.root,id,document,initial.sheet.version,worker.actorId,f.attachments,f.storage);
+  if(!artifact)throw Error('TEST original paper requires a published artifact');
+  await execution.complete(f.root,id,{taskId:paper.taskId,note:'TEST 原轮纸样',attachmentIds:[],artifactRef:{id:artifact.artifactSetId,version:artifact.version,scopeRef:'整款'}},randomUUID());
+  await execution.complete(f.root,id,{taskId:(await task('development_cutting')).taskId,note:'TEST 原轮裁板',attachmentIds:[]},randomUUID());
+  for(const kind of ['development_sewing','development_tail_check','development_confirmation']){
+   const current=await task(kind),attachmentIds=[];
+   if(kind!=='development_confirmation'){
+    const idPhoto=await f.image(f.root);
+    await execution.recordUploadPurpose(f.root,id,idPhoto,kind==='development_sewing'?'车板成果':'尾查照片',current.taskId);
+    attachmentIds.push(idPhoto);
+   }
+   await execution.route(f.root,id,{taskId:current.taskId,result:'通过',note:'TEST 原轮实际完成与交接',craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null,attachmentIds,
+    ...(kind==='development_tail_check'?{measurements:document.measurements}:{})},randomUUID());
+  }
+  expect(await boardSampleGate(f.db,id,1)).toEqual({roundNumber:1,ready:true,message:null});
+  return {id,sheet:initial.sheet};
+ };
  it('opens exact native cutting, receiving, ship-sample, QC and production-report originals from the authorized workbench',async()=>{
   const ready=await f.bulkReady('无',undefined,1,f.sourcing,{accessory:true}),cutting=new CuttingSourceService(f.db);
   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
@@ -2561,12 +2642,16 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await page.getByRole('button',{name:'Root 修正',exact:true}).count()).toBe(0);
    await page.getByRole('button',{name:'返回来源',exact:true}).click();
    await readEntry('本厂单原生产填报').waitFor();
-   const adoptionReady=await f.bulkReady('无',undefined,1,f.sourcing,{stopBeforeCompletion:true});
+   const adopted=await preparedBoardOutput(),designer=f.people['sample-designer']!,primary=f.people.merchandiser!;
+   const originalOrder=await new DigitalProductionIdentityService(f.db,true).createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',
+    designStyleNo:adopted.sheet.designStyleNo,orderDate:beijingCalendarDate(businessNow()),primaryMerchandiserId:primary.actorId,
+    lines:[{formalPoNo:adopted.sheet.designStyleNo,color:'黑',customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}]}),randomUUID(),adopted.id);
+   const adoptionReady=await f.bulkReady('无',undefined,1,f.sourcing,{stopBeforeCompletion:true,existingOrder:{orderId:originalOrder.productionOrderId,sourceId:adopted.id}});
    const beforeBasis=await new BulkPreparationService(f.db).read(f.root,adoptionReady.id);
    const frozen=beforeBasis.publishedBasis?.technicalArtifact;
    if(!frozen||frozen.roundNumber!==1)throw Error('TEST original instruction must have adopted a real round-one technical artifact');
    const historical=await new DigitalDevelopmentService(f.db,true).read(f.root,adoptionReady.sourceId);
-   const rounds=new DevelopmentRoundService(f.db,true);
+   const rounds=boardRounds;
    const draft=await rounds.save(f.root,adoptionReady.sourceId,{expectedDraftVersion:0,revision:{basedOnRound:1,document:historical.document!,origin:'内部发现',
     customerComment:'',internalProblem:'TEST 第二轮修改纸样',explanation:'TEST 已发布制单只能打开原采用成果',categories:['版型'],
     affectedNodes:['纸样','裁板','车板'],outputKind:'整件样板'}},randomUUID());
@@ -2937,7 +3022,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const tally=await app.inject({method:'GET',url:'/digital-production/sources/drafts?view=count&search=TEST-DRAFT-',headers:{cookie:`dx_rework_session=${token}`}});
   expect(tally.statusCode).toBe(200);
   expect(tally.json()).toEqual({items:[],page:1,total:1,hasNext:false});
-  const prepared=await prepareDevelopment(true,randomUUID());
+  const prepared=await preparedBoardOutput(randomUUID());
   const original=await new DigitalDevelopmentService(f.db,true).read(actor,prepared.id);
   const materials=original.document!.materials.map(material=>material.category==='辅料'?{...material,available:true}:material);
   const revise=await command(`${prepared.id}/development/round-draft`,{expectedDraftVersion:0,revision:{basedOnRound:1,document:{...original.document,materials},origin:'内部发现',customerComment:'',internalProblem:'TEST actual material stays with clerk',explanation:'TEST intact receipt',categories:['版型'],affectedNodes:['纸样'],outputKind:'整件样板'}});
@@ -2946,10 +3031,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect((await new DevelopmentRoundService(f.db,true).read(actor,prepared.id)).draft).toBeNull();
  });
  it("inherits the original verified material occurrence when a new round explicitly retains the completed check",async()=>{
+  const {id:sourceId}=await preparedBoardOutput();
   const old=await new DigitalDevelopmentService(f.db,true).read(f.root,sourceId);
   const check=(await f.db.query("SELECT t.task_id,t.completed_at FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1 AND a.task_kind='development_materials' AND t.route_version=1 AND t.state='completed'",[sourceId])).rows[0]!;
   expect(check).toBeDefined();expect(check.completed_at).not.toBeNull();
-  const rounds=new DevelopmentRoundService(f.db,true);
+  const rounds=boardRounds;
   const draft=await rounds.save(f.root,sourceId,{expectedDraftVersion:0,revision:{basedOnRound:1,document:old.document!,origin:'内部发现',customerComment:'',internalProblem:'TEST only pattern changes; verified material check retained',explanation:'TEST preserve actual occurrence of inherited material',categories:['版型'],affectedNodes:['纸样'],outputKind:'整件样板'}},randomUUID());
   await rounds.publish(f.root,sourceId,{expectedDraftVersion:draft.draftVersion,basedOnRound:1},randomUUID());
   expect((await rounds.read(f.root,sourceId)).rounds[0]!.inherited.development_materials.taskId).toBe(check.task_id);

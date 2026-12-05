@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "base": "af99d4f8df72a0f12922ebc222ae3c6cd7ac8d71",
-  "sourceFingerprint": "42e75a4a12a1d226ab41a9289e53259745110b5d68b1f4c4758526e93b427b13",
+  "base": "70f488fc54861aa8c2fe2c0515903c0acf6ce2f5",
+  "sourceFingerprint": "5f9d8a4d3fa7d4cd6f94164df946282de4b6777451e48ce00a29128b058bc713",
   "risk": "full",
   "rules": [
     {
@@ -32,31 +32,31 @@
       "expectation": "开发期资料、样稿目录及同轮快照按原授权可见，纸样真办到下一岗并完成第2轮。授权信息仅复用原权限派生显示，不增加生产端点、角色、权限或写入；原预下单确认通过。",
       "source": "《复版四项修复施工方案》v1 / 第4张，https://chatgpt.com/library?file_id=libfile_fde3_f-8efade6e56f88191afc7959fcc575ef7_c8d3bf5d609c8191bce6411a30e94d44",
       "checks": [
-        "board-task-pr4-final"
+        "board-task-pr4-aligned"
       ]
     }
   ],
   "checks": [
     {
-      "id": "board-task-pr4-final",
+      "id": "board-task-pr4-aligned",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 2,
+      "passed": 4,
       "failed": 0,
-      "skipped": 49,
-      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh board-task-pr4-final 17734 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'shows the assigned revision paper task documents without requesting unavailable production readiness|resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source'",
-      "testedHead": "af99d4f8df72a0f12922ebc222ae3c6cd7ac8d71",
-      "sourceFingerprint": "42e75a4a12a1d226ab41a9289e53259745110b5d68b1f4c4758526e93b427b13",
+      "skipped": 48,
+      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh board-task-pr4-aligned 17738 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'shows the assigned revision paper task documents without requesting unavailable production readiness|resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source|keeps selected board reference originals on the exact task rather than in PDF or unselected feedback|opens the original board revision with the latest saved ordinary feedback'",
+      "testedHead": "3afb564e07ac8c62f22c3cab10411a757d883e33",
+      "sourceFingerprint": "5f9d8a4d3fa7d4cd6f94164df946282de4b6777451e48ce00a29128b058bc713",
       "cwd": "/tmp/dx-board-task-docs-pr4",
-      "log": "/tmp/dx-module02-craft-evidence/board-task-pr4-final.log",
-      "startedAt": "2026-12-05T07:15:51Z",
-      "endedAt": "2026-12-05T07:17:11Z",
-      "logSha256": "f2bf56fc4fab3b394ddbdc6ec198399c23de36f2c0cded4e60d0176a60b88290",
+      "log": "/tmp/dx-module02-craft-evidence/board-task-pr4-aligned.log",
+      "startedAt": "2026-12-05T08:45:31Z",
+      "endedAt": "2026-12-05T08:47:59Z",
+      "logSha256": "9e2fa468b4e6927d95972fc7c70ee5c6e473f680f22d6cacecc7d9d0c9876e70",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "0e394851ce9fd3fc39e073b8e361a4bd315cc03da7c190093bdc8c6eccbcfbbb"
+          "sha256": "73995220c940cfc8c6490620650f8d733b56a31086ac70c49e66a09f308616ae"
         }
       ],
       "context": "隔离真实 PostgreSQL 16.16 与 141.0.7390.37。实际纸样由我的待办进入，检查原请求与技术字段，设计师真实原栏 200、不相关角色 404，纸样成果和板房下一岗办理到第2轮交接。 两库无残留，并非现场 Acceptance 验收。"

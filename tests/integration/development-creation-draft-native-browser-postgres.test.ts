@@ -1785,6 +1785,107 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    }finally{await tab.close();}
   }finally{await h.writeEvidence();await h.dispose();}
  },180_000);
+ it('opens the original board revision with the latest saved ordinary feedback from the same order',async()=>{
+  const evidence=await mkdtemp(join(tmpdir(),'dx-board-ordinary-feedback-'));
+  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,workbenchNumberedCreation:true,orderTimeFlow:true});
+  try{
+   await boardOutputActors(h);
+   const designer=h.f.people['sample-designer']!;
+   const identity=new DigitalProductionIdentityService(h.db,true),forms=new DigitalDevelopmentService(h.db,true,h.patternOrders);
+   const {sourceId}=await identity.createSource(designer,{developmentType:'头版',designStyleNo:'TEST-FEEDBACK-'+randomUUID(),temporaryStyleNo:null,customerCode:'PD'},randomUUID());
+   const doc=initialDevelopmentDocument();Object.assign(doc,{templateConfirmed:true,sizeTableInitialized:true,quantity:1,sampleSize:'M',sizes:['M'],sizeQuantities:[1],measurements:[{name:'袖长',values:['60']}],
+    workbenchSheet:{version:1,styleName:'TEST 评语后直接复版',brand:'TEST 原品牌',gender:'男装',boardType:'头版',processingSelected:true,referenceNote:'',sewingRows:[{rowId:randomUUID(),color:'黑',size:'M',quantity:1}]},files:[{attachmentId:await h.f.image(designer),kind:'款图'}]});
+   doc.materials=[{...doc.materials[0]!,name:'TEST 原主布',supplier:'TEST 来源布行',quantity:'100',quantityUnit:'米',width:'150',color:'黑',specification:'40支',composition:'棉'}];
+   const saved=await forms.save(designer,sourceId,{expectedVersion:0,document:doc},randomUUID());
+   const category=(await h.db.query("SELECT price_id AS id,version FROM pattern_room_prices WHERE kind='category' AND enabled ORDER BY price_id LIMIT 1")).rows[0]!;
+   await forms.publish(designer,sourceId,saved.version,randomUUID(),{categoryId:category.id,priceVersion:category.version});
+   const policy=await h.db.connect();try{
+    const event=(await policy.query("SELECT id FROM audit_events WHERE entity_id=$1 AND action='digital_source_created'",[sourceId])).rows[0]!;
+    await captureTechnicalEnrollment(policy,designer.actorId,sourceId,event.id);
+   }finally{policy.release();}
+   const tab=await h.open(designer.actorId,1440,{},`/ui/digital-production?workspace=designer&section=workspace&area=customer&development=${sourceId}`);
+   try{
+    const page=tab.page,source=h.base+`/api/digital-production/sources/${sourceId}`;
+    const output=await boardOutputSteps(h,sourceId,1,tab);await output.tail();await output.handover();
+    await page.reload();
+    await tab.context.route('https://private.example.test/**',async route=>{
+     const request=route.request();if(request.method()!=='POST')return route.abort();
+     const payload=await new Response(request.postDataBuffer(),{headers:{'content-type':request.headers()['content-type']!}}).formData();
+     const objectKey=String(payload.get('key')),file=payload.get('file') as File,bytes=new Uint8Array(await file.arrayBuffer());
+     const sha256=createHash('sha256').update(bytes).digest('hex');
+     expect(h.f.storage.signed.some(grant=>grant.method==='POST'&&grant.objectKey===objectKey)).toBe(true);
+     await h.f.storage.writeImmutable(objectKey,bytes,{mimeType:file.type,sha256});
+     await route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});
+    });
+    const bytes=Buffer.from(await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=24;canvas.height=24;const ctx=canvas.getContext('2d')!;ctx.fillStyle='#6a9bce';ctx.fillRect(0,0,24,24);return canvas.toDataURL('image/png').split(',')[1]!;}),'base64');
+    const dialog=page.getByRole('dialog',{name:'复版编辑',exact:true});
+    const events:{round:number;name:string}[]=[];
+    let stages=0;
+    const run=async(index:number)=>{
+     const title=`TEST 同单普通意见 ${index}`,name=`FEEDBACK-${index}.png`;
+     const open=page.getByRole('button',{name:index===1?'发起复版':'继续复版',exact:true});
+     await open.waitFor();
+     const finalize=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/finalize'));
+     await page.getByLabel('补充依据',{exact:true}).setInputFiles({name,mimeType:'image/png',buffer:bytes});
+     const finalized=await finalize;expect(finalized.status(),await finalized.text()).toBe(200);
+     await page.getByText(name,{exact:true}).first().waitFor({state:'attached'});
+     await page.getByRole('textbox',{name:'评语原意',exact:true}).fill(title);
+     let release!:()=>void,started!:()=>void,observeRead!:(value:string)=>void,completed!:()=>void;
+     const held=new Promise<void>(resolve=>{release=resolve;}),received=new Promise<void>(resolve=>{started=resolve;});
+     const firstRead=new Promise<string>(resolve=>{observeRead=resolve;});
+     const receiptForwarded=new Promise<void>(resolve=>{completed=resolve;});
+     const onRequest=(r:{url():string;method():string})=>{
+      if(r.method()==='GET'&&r.url()===source+'/development/rounds'){events.push({round:index,name:'read rounds'});observeRead('read');}
+      if(r.method()==='PUT'&&r.url()===source+'/development/round-draft'){stages++;events.push({round:index,name:'stage draft'});}
+     };
+     page.on('request',onRequest);
+     await page.route(source+'/execution/technical/comments',async route=>{
+      if(route.request().method()!=='POST')return route.continue();
+      expect(route.request().postDataJSON().evidenceRefs).toHaveLength(1);events.push({round:index,name:'ordinary feedback sent'});started();await held;
+      const feedback=await route.fetch();expect(feedback.status(),await feedback.text()).toBe(200);
+      events.push({round:index,name:'ordinary feedback committed'});await route.fulfill({response:feedback});completed();
+     });
+     let priorRead='';
+     try{
+      await page.getByRole('button',{name:'保存意见',exact:true}).click();await received;
+      await open.click();
+      priorRead=await Promise.race([firstRead,new Promise<string>(resolve=>setTimeout(()=>resolve('waiting'),400))]);
+     }finally{release();}
+     try{
+      await receiptForwarded;
+      await writeFile(join(evidence,`ordinary-feedback-${index}.json`),JSON.stringify({sourceId,priorRead,events,stages},null,2));
+      await dialog.waitFor();
+      await dialog.getByRole('button',{name:'引用评语图片',exact:true}).click();
+      const choices=await dialog.getByRole('checkbox').evaluateAll(nodes=>nodes.map(node=>node.parentElement!.textContent!.trim()));
+      await writeFile(join(evidence,`ordinary-feedback-${index}.json`),JSON.stringify({sourceId,priorRead,events,choices,stages},null,2));
+      expect(priorRead).toBe('waiting');
+      await dialog.getByRole('checkbox',{name,exact:true}).waitFor();
+      await dialog.getByRole('checkbox',{name,exact:true}).check();
+      await dialog.getByRole('button',{name:'引用所选图片',exact:true}).click();
+      if(index===1){
+       await dialog.getByLabel('本次修改说明',{exact:true}).fill('TEST 评语刷新保留已存复版说明');
+       const edited=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url()===source+'/development/round-draft');
+       await dialog.getByRole('button',{name:'保存草稿',exact:true}).click();
+       const draft=await edited;expect(draft.status(),await draft.text()).toBe(200);
+       await dialog.getByRole('button',{name:'返回本单资料',exact:true}).click();await dialog.waitFor({state:'hidden'});
+       await open.waitFor({state:'hidden'});
+       await page.getByRole('button',{name:'继续复版',exact:true}).waitFor();
+      }else{
+       await dialog.getByText('评语引用 · FEEDBACK-1.png',{exact:true}).waitFor();
+       expect(await dialog.locator('.development-board-note textarea').inputValue()).toBe('TEST 评语刷新保留已存复版说明');
+       expect(stages).toBe(2); // first initiation and deliberate save, no second initiation
+       await page.screenshot({path:join(evidence,'ordinary-feedback-resumed.png')});
+      }
+     }finally{page.off('request',onRequest);await page.unroute(source+'/execution/technical/comments');}
+    };
+    await run(1);await run(2);
+    const current=await tab.page.request.get(source+'/execution/technical?roundNumber=1');
+    expect(current.status(),await current.text()).toBe(200);
+    expect((await current.json()).comments.map((c:{version:number;isFinal:boolean})=>[c.version,c.isFinal])).toEqual([[2,false],[1,false]]);
+    expect((await h.db.query('SELECT count(*)::int AS n FROM digital_development_rounds WHERE source_id=$1 AND round_number>1',[sourceId])).rows[0].n).toBe(0);
+   }finally{await tab.close();}
+  }finally{await h.writeEvidence();await h.dispose();}
+ },180_000);
  it('publishes a board revision on the original source and a separate original instruction version',async()=>{
   const evidence=await mkdtemp(join(tmpdir(),'dx-board-revision-original-'));
   const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,workbenchNumberedCreation:true,orderTimeFlow:true});
@@ -2127,7 +2228,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const active=await h.db.query(`SELECT t.task_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id)
      WHERE a.source_id=$1 AND t.route_version=2 AND a.task_kind='development_pattern'`,[sourceId]);
     expect(active.rows).toHaveLength(1);const taskId=active.rows[0]!.task_id;
-    const reader=(await h.dedicated('pattern_room_worker','TEST 复版纸样账号')).id,cutter=(await h.dedicated('pattern_room_worker','TEST 复版裁板账号')).id,
+    const paperActor=await h.dedicated('pattern_room_worker','TEST 复版纸样账号'),reader=paperActor.id,cutter=(await h.dedicated('pattern_room_worker','TEST 复版裁板账号')).id,
      sewer=(await h.dedicated('pattern_room_worker','TEST 复版车板账号')).id;
     const nativeId=(await h.db.query('SELECT order_id FROM digital_development_pattern_links WHERE source_id=$1',[sourceId])).rows[0]!.order_id;
     const activeOrder=await h.patternOrders!.get(root,nativeId);
@@ -2143,14 +2244,74 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      expectedTask:line.taskId?{taskId:line.taskId,state:line.state!,assigneeId:line.assigneeId}:null,reason:'TEST 原总委派指定复版纸样'}));
     await execution.arrange(root,sourceId,{roundNumber:2,expectedDocumentVersion:next.version,expectedVersion:plan.version,management:'keep',managementReason:'',entries},randomUUID());
     const paper=await h.open(reader,1165,{},`/ui/digital-production?task=${taskId}&taskView=handle`);
-    const outsider=await h.open((await h.dedicated('sample_designer')).id,1165);
+    const outsider=await h.open((await h.dedicated('pattern_room_worker','TEST 未分派板房账号')).id,1165);
+    const effectiveBrand='TEST 第 2 轮订正品牌';
+    let effectiveVersion=next.version;
     try{
      await interceptDownload(paper.context);
      await paper.page.reload();
-     const task=directory+`/rounds/2/board-basis`,basis=await paper.page.request.get(task+`?taskId=${taskId}`);
+     const task=directory+`/rounds/2/board-basis`,basisUrl=task+`?taskId=${taskId}`;
+     const basis=await paper.page.request.get(basisUrl);
      expect(basis.status(),await basis.text()).toBe(200);
-     expect(await basis.json()).toEqual({basis:{documentVersion:next.version,note:'TEST 仅板房修改依据',images:[
+     const originalBasis=await basis.json();
+     expect(originalBasis).toEqual({basis:{documentVersion:next.version,note:'TEST 仅板房修改依据',images:[
       {attachmentId:a,source:'评语引用',name:'REFERENCE-A.png',ready:true},{attachmentId:b,source:'本轮上传',name:'BOARD-B.png',ready:true}]}});
+     await paper.page.getByRole('link',{name:'打开原图 REFERENCE-A.png',exact:true}).waitFor();
+
+     // Correct the published second round via its original editor, not the draft
+     // or a database update. The original selected images and task stay put.
+     await page.getByRole('button',{name:'修改基本资料',exact:true}).click();
+     const editor=page.getByRole('group',{name:'编辑开发单',exact:true});
+     await editor.getByRole('textbox',{name:/^品牌/}).fill(effectiveBrand);
+     await editor.getByRole('textbox',{name:/本次订正理由/}).fill('TEST 同轮正式资料订正，不重发已派纸样');
+     const correctRound=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith('/designer-correction'));
+     await page.getByRole('button',{name:'保存修改',exact:true}).click();
+     const receipt=await correctRound;expect(receipt.status(),await receipt.text()).toBe(200);
+     expect(receipt.request().postDataJSON()).toMatchObject({roundNumber:2,expectedDocumentVersion:next.version,brand:effectiveBrand});
+     const corrected=await receipt.json();
+     expect(corrected).toEqual({sourceId,roundNumber:2,version:next.version+1});
+     effectiveVersion=corrected.version;
+     await editor.waitFor({state:'hidden'});
+     await page.reload();
+     await page.getByText(effectiveBrand,{exact:true}).first().waitFor();
+     expect((await forms.publishedVersion(designer,sourceId,2,next.version)).document).toEqual(next.document);
+     expect((await forms.publishedVersion(designer,sourceId,2,effectiveVersion)).document).toMatchObject({files:doc.files,
+      craftRequirements:[{attachmentIds:[craftBoard]}],workbenchSheet:{brand:effectiveBrand}});
+     expect((await h.db.query('SELECT document_version,board_brief FROM digital_development_rounds WHERE source_id=$1 AND round_number=2',[sourceId])).rows[0])
+      .toMatchObject({document_version:next.version,board_brief:{basisVersion:amended.version,references:[{attachmentIds:[a]}],uploads:[b]}});
+     expect((await execution.read(root,sourceId)).tasks.filter(t=>t.taskKind==='development_pattern'&&t.routeVersion===2).map(t=>t.taskId)).toEqual([taskId]);
+
+     await paper.page.reload();
+     await paper.page.getByText(`开发第 2 轮 · 资料版本 ${effectiveVersion}`,{exact:true}).waitFor();
+     const refreshed=await paper.page.request.get(basisUrl);
+     expect(refreshed.status(),await refreshed.text()).toBe(200);
+     const currentBasis=await refreshed.json();
+     await writeFile(join(evidence,'same-round-reference-versions.json'),JSON.stringify({sourceId,taskId,round:2,
+      correction:{status:receipt.status(),prior:next.version,effective:effectiveVersion},basis:{status:refreshed.status(),version:currentBasis.basis.documentVersion},
+      shown:await paper.page.locator('.task-workbench-handle aside').innerText()},null,2));
+     expect(currentBasis).toEqual({basis:{...originalBasis.basis,documentVersion:effectiveVersion}});
+     await paper.page.getByRole('link',{name:'打开原图 REFERENCE-A.png',exact:true}).waitFor();
+
+     // Deliver the actual older response once, after the task now sees v5.
+     let injected=0;
+     await paper.page.route(basisUrl,async route=>{
+      if(injected++===0)await route.fulfill({json:originalBasis});
+      else await route.continue();
+     });
+     await paper.page.reload();
+     await paper.page.getByText(`开发第 2 轮 · 资料版本 ${effectiveVersion}`,{exact:true}).waitFor();
+     await paper.page.getByRole('link',{name:'打开原图 BOARD-B.png',exact:true}).waitFor();
+     expect(injected).toBe(2);
+     await paper.page.unroute(basisUrl);
+
+     await paper.page.route(basisUrl,route=>route.fulfill({json:originalBasis}));
+     await paper.page.reload();
+     const mismatch=paper.page.getByRole('alert').filter({hasText:'当前制作资料与本轮已发布版本不符'});
+     await mismatch.waitFor();
+     expect(await paper.page.getByRole('link',{name:/打开原图 (REFERENCE-A|BOARD-B)/}).count()).toBe(0);
+     await paper.page.unroute(basisUrl);
+     await mismatch.getByRole('button',{name:'重读本轮修改依据',exact:true}).click();
+     await paper.page.getByRole('link',{name:'打开原图 BOARD-B.png',exact:true}).waitFor();
      const files=task+'/attachments/';
      for(const id of [a,b])expect((await paper.page.request.get(files+id+`?taskId=${taskId}`,{maxRedirects:0})).status()).toBe(302);
      expect((await paper.page.request.get(files+c+`?taskId=${taskId}`,{maxRedirects:0})).status()).toBe(404);
@@ -2160,8 +2321,19 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      expect((await oldTechnical.json()).comments).toEqual([]);
      expect((await paper.page.request.get(source+'/execution/technical/history?roundNumber=1&scopeRef=%E6%95%B4%E6%AC%BE&kind=comments')).status()).toBe(404);
      expect((await outsider.page.request.get(files+a+`?taskId=${taskId}`,{maxRedirects:0})).status()).toBe(404);
+     expect((await paper.page.request.get(directory+`/rounds/1/board-basis?taskId=${taskId}`)).status()).toBe(404);
+     const other=await identity.createSource(designer,{developmentType:'头版',designStyleNo:`TEST-BOARD-REF-OTHER-${randomUUID()}`,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
+     expect((await paper.page.request.get(task.replace(sourceId,other.sourceId)+`?taskId=${taskId}`)).status()).toBe(404);
      await paper.page.getByRole('link',{name:'打开原图 REFERENCE-A.png',exact:true}).waitFor();
      await paper.page.getByRole('link',{name:'打开原图 BOARD-B.png',exact:true}).waitFor();
+     for(const [name,id,original] of [['REFERENCE-A.png',a,A],['BOARD-B.png',b,B]] as const){
+      const opened=paper.page.waitForEvent('popup');
+      const download=paper.context.waitForEvent('response',{predicate:r=>r.url().includes('/board-basis/attachments/'+id)&&r.request().isNavigationRequest()});
+      await paper.page.getByRole('link',{name:`打开原图 ${name}`,exact:true}).click();
+      const popup=await opened;
+      try{const response=await download;expect(response.status()).toBe(200);expect((await response.body()).equals(original)).toBe(true);}
+      finally{await popup.close();}
+     }
      await paper.page.screenshot({path:join(evidence,'actual-pattern-task-reference-images.png'),fullPage:true});
      const plt=Buffer.from('IN;SP1;PU0,0;PD25,25;SP0;'),sha256=createHash('sha256').update(plt).digest('hex');
      const plot=await paper.page.request.post(source+'/execution/upload-intents',{headers:key(),data:{filename:'TEST-board.plt',mimeType:'application/octet-stream',sizeBytes:plt.length,sha256,purpose:'纸样成果',taskId}});
@@ -2169,11 +2341,13 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      await h.f.storage.writeImmutable(intent.objectKey,plt,{mimeType:'application/octet-stream',sha256});
      const confirmed=await paper.page.request.post(source+`/execution/attachments/${intent.attachmentId}/finalize`,{headers:key(),data:{}});
      expect(confirmed.status(),await confirmed.text()).toBe(200);
-     const artifact=await paper.page.request.post(source+'/execution/technical/artifacts',{headers:key(),data:{taskId,expectedDocumentVersion:next.version,expectedVersion:0,scopeRef:'整款',action:'publish',
+     const artifact=await paper.page.request.post(source+'/execution/technical/artifacts',{headers:key(),data:{taskId,expectedDocumentVersion:effectiveVersion,expectedVersion:0,scopeRef:'整款',action:'publish',
       body:{pltAttachmentIds:[intent.attachmentId],consumptionRows:[{materialId,unit:'米',consumption:'1'}],baseSizeTable:{unit:'cm',baseSize:'M',sizes:['M'],measurements:[{pointId:randomUUID(),name:'袖长',values:['60'],tolerance:'',method:''}],gradingNote:'TEST 原纸样技术成果',templateRef:null},note:'TEST 真实签名纸样成果',basedOnFinalComment:null}}});
      expect(artifact.status(),await artifact.text()).toBe(200);const {artifactSetId,version}=await artifact.json();
      const work=await paper.page.request.post(source+'/execution/complete',{headers:key(),data:{taskId,note:'TEST 纸样实际完成',attachmentIds:[],artifactRef:{id:artifactSetId,version,scopeRef:'整款'}}});
      expect(work.status(),await work.text()).toBe(200);
+     await h.f.access.revokeRole(root,paperActor.assignmentId,'TEST 撤回已办原纸样的板房身份');
+     expect([401,403,404]).toContain((await paper.page.request.get(files+a+`?taskId=${taskId}`,{maxRedirects:0})).status());
     }catch(error){await writeFile(join(evidence,'pattern-reference-read-failure.txt'),await paper.page.locator('body').innerText());throw error;}
     finally{await Promise.all([paper.close(),outsider.close()]);}
     const openNext=async(kind:string,actorId:string)=>{
@@ -2181,6 +2355,10 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      expect(current.assigneeId).toBe(actorId);
      const tab=await h.open(actorId,1165,{},`/ui/digital-production?task=${current.taskId}&taskView=handle`);
      await interceptDownload(tab.context);await tab.page.reload();
+     await tab.page.getByText(`开发第 2 轮 · 资料版本 ${effectiveVersion}`,{exact:true}).waitFor();
+     const ownBasis=await tab.page.request.get(directory+`/rounds/2/board-basis?taskId=${current.taskId}`);
+     expect(ownBasis.status(),await ownBasis.text()).toBe(200);
+     expect(await ownBasis.json()).toMatchObject({basis:{documentVersion:effectiveVersion,images:[{attachmentId:a},{attachmentId:b}]}});
      await tab.page.getByRole('link',{name:'打开原图 REFERENCE-A.png',exact:true}).waitFor();
      await tab.page.getByRole('link',{name:'打开原图 BOARD-B.png',exact:true}).waitFor();
      await tab.page.screenshot({path:join(evidence,`${kind}-reference-images.png`),fullPage:true});
@@ -2197,10 +2375,18 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect(await print.getByText(/REFERENCE-A|BOARD-B|UNSELECTED-C|仅板房修改依据/).count()).toBe(0);
     await page.screenshot({path:join(evidence,'board-a4-original-preview.png')});
     await preview.getByRole('button',{name:'关闭',exact:true}).click();
-    const pdf=await client.get(directory+`/versions/${next.version}/pdf?round=2`);
-    expect(pdf.status(),pdf.status()===200?undefined:await pdf.text()).toBe(200);
-    const bytes=await pdf.body();expect(bytes.subarray(0,4).toString()).toBe('%PDF');
-    await writeFile(join(evidence,'board-official-release-v2.pdf'),bytes);
+    for(const [v,brand] of [[next.version,'TEST 后到的正式品牌'],[effectiveVersion,effectiveBrand]] as const){
+     const pdf=await client.get(directory+`/versions/${v}/pdf?round=2`);
+     expect(pdf.status(),pdf.status()===200?undefined:await pdf.text()).toBe(200);
+     const bytes=await pdf.body();expect(bytes.subarray(0,4).toString()).toBe('%PDF');
+     await writeFile(join(evidence,`board-official-round2-v${v}.pdf`),bytes);
+     const {getDocument}=await import('pdfjs-dist/legacy/build/pdf.mjs'),loader=getDocument({data:new Uint8Array(bytes)});
+     try{
+      const printed=await loader.promise,first=await printed.getPage(1);
+      const content=(await first.getTextContent()).items.map(item=>'str'in item?item.str:'').join('');
+      expect(content).toContain(brand);expect(content).not.toMatch(/REFERENCE-A|BOARD-B|UNSELECTED-C|仅板房修改依据/);
+     }finally{await loader.destroy();}
+    }
    }catch(error){await writeFile(join(evidence,'board-reference-failure.txt'),await tab.page.locator('body').innerText());throw error;}
    finally{await tab.close();}
   }finally{await h.writeEvidence();await h.dispose();}

@@ -24,7 +24,8 @@ import { DevelopmentExecutionPanel } from "./digital-development-execution-panel
 import { confirmInApp } from "./system-dialog.js";
 import { DevelopmentPrint } from "./digital-development-print.js";
 import {developmentPrintAttachmentMime,useDevelopmentPrint} from "./development-print-preview.js";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {BoardFeedbackSyncContext,readAfterBoardFeedback} from "./development-board-feedback-sync.js";
 import { Button, Surface } from "@dx-rework/ui";
 import type { DevelopmentDocument, DevelopmentMaterialEvent, DevelopmentSheet } from "@dx-rework/contracts/digital-development";
 import { initialDevelopmentDocument, editableDevelopmentDocument, developmentSizeQuantityInputs, attachDevelopmentCraftFile } from "./digital-development-editing.js";
@@ -83,6 +84,12 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
   const publishCurrent=Boolean(commentRef&&(repeatBase?repeatBase.sourceId===sourceId:
     commentRef.sourceId===sourceId&&commentRef.roundNumber===revisionRound));
   const applyingComment=useRef<RevisionCommentIntent|null>(null);
+  const boardFeedback=useContext(BoardFeedbackSyncContext);
+  const boardReadScope=useRef<AbortController|null>(null);
+  useLayoutEffect(()=>{
+    const scope=new AbortController();boardReadScope.current=scope;
+    return()=>scope.abort();
+  },[sourceId,selectedRound,boardFeedback]);
   const [fileKind,setFileKind]=useState<DevelopmentDocument["files"][number]["kind"]>("款图");
   const writing=useRef(false),operation=useRef<{payload:string;key:string}|null>(null);
   const revisionAttempt=useRef(new SubmissionAttempt());
@@ -108,6 +115,24 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
     }).catch(reason=>{if(live)setError(reason.message);});
     return()=>{live=false;};
   },[sourceId,selectedRound,onRead,directEdit]);
+  const feedbackRound=sheet?.sourceId===sourceId&&sheet.status==='published'&&sheet.roundNumber===sheet.latestRoundNumber?sheet.roundNumber:undefined;
+  useEffect(()=>{
+    const scope=boardReadScope.current;
+    if(!directEdit||!boardFeedback||!feedbackRound||!scope)return;
+    const read={signal:scope.signal};
+    return boardFeedback.subscribe(round=>{
+      if(round!==feedbackRound||read.signal.aborted||writing.current)return;
+      const actor=sessionCacheVersion();
+      const marker=boardFeedback.current(round);
+      void digitalRequest<Rounds>(base+'/rounds','GET',undefined,undefined,read).then(fresh=>{
+        if(read.signal.aborted||actor!==sessionCacheVersion()||marker!==boardFeedback.current(round)||fresh.boardSample?.roundNumber!==round)return;
+        // Refresh the picker without replacing text, checked images or a concurrently saved draft.
+        setRounds(previous=>writing.current||(previous.draft?.version??0)>(fresh.draft?.version??0)
+          ?{...previous,boardCommentImages:fresh.boardCommentImages??[]}:fresh);
+        setRoundsRead(true);
+      }).catch(()=>{/* The original revision action re-reads and presents any real failure. */});
+    });
+  },[base,boardFeedback,directEdit,feedbackRound]);
   const edit=(patch:Partial<DevelopmentDocument>)=>{setDocument(current=>({...current,...patch}));setDirty(true);};
   const run=async(path:string,body:unknown,method="POST")=>{
     if(writing.current)return false;writing.current=true;setBusy(true);setError("");
@@ -123,10 +148,14 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
     setDraftVersion(draft?.version??0);setDirty(false);
   };
   const beginBoardRevision=async()=>{
-    if(!sheet?.document||writing.current||boardDraft)return;
+    const scope=boardReadScope.current,round=sheet?.roundNumber,actor=sessionCacheVersion();
+    if(!sheet?.document||sheet.sourceId!==sourceId||!round||!scope||writing.current||boardDraft)return;
+    const active=()=>!scope.signal.aborted&&actor===sessionCacheVersion();
+    const read={signal:scope.signal};
     writing.current=true;setBusy(true);setError('');
     try{
-      const [fresh,current]=await Promise.all([digitalRequest<Rounds>(base+'/rounds'),digitalRequest<DevelopmentSheet>(base)]);
+      const [fresh,current]=await readAfterBoardFeedback(boardFeedback,round,active,()=>Promise.all([
+        digitalRequest<Rounds>(base+'/rounds','GET',undefined,undefined,read),digitalRequest<DevelopmentSheet>(base,'GET',undefined,undefined,read)]));
       if(current.status!=='published'||!current.document||current.roundNumber!==sheet.roundNumber)throw Error('原单正式轮次已变化，请重新读取后发起复版');
       applySheet(current);
       setRounds(fresh);
@@ -144,9 +173,10 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
       const pending=prior?.revision.boardBrief?.basisVersion===current.version?prior:{revision,key:createClientRequestId()};
       boardStart.current=pending;
       const response=await digitalRequest<{draftVersion:number}>(base+'/round-draft','PUT',{expectedDraftVersion:0,revision:pending.revision},pending.key);
+      if(!active())return;
       if(response.draftVersion!==1)throw Error('发起复版的原草稿回执未核对');
       const initiated={version:1,payload:pending.revision};setRounds({...fresh,draft:initiated});setBoardDraft(initiated);boardStart.current=null;
-    }catch(reason){setError(reason instanceof Error?reason.message:'未能确认本单复版草稿');}
+    }catch(reason){if(active())setError(reason instanceof Error?reason.message:'未能确认本单复版草稿');}
     finally{writing.current=false;setBusy(false);}
   };
   const boardPublished=(round:number)=>{
