@@ -37,7 +37,8 @@
       "checks": [
         "revision-gate-browser-final",
         "revision-gate-pg-final",
-        "revision-gate-older-final"
+        "revision-gate-older-final",
+        "revision-gate-1185-pinned-numbered"
       ]
     },
     {
@@ -174,6 +175,30 @@
         }
       ],
       "context": "发布基线 54521c49 加本 PR 工作树。隔离 PostgreSQL 16.16、无超权应用角色，真实原服务和迁移；浏览器组用实际 Chromium 141.0.7390.37 与签名会话。清理回执两库无测试 schema，非 Acceptance 现场。"
+    },
+    {
+      "id": "revision-gate-1185-pinned-numbered",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 49,
+      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh revision-gate-1185-pinned-numbered 17663 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source'",
+      "testedHead": "c4bc03d04b5d84acc8c1800411c868b9ad6a3b08",
+      "sourceFingerprint": "800d5b69552129e4dc304393699ca685d289ea9640c2722d3c6832bdd79f6ef7",
+      "cwd": "/tmp/dx-revision-output-gate",
+      "log": "/tmp/dx-module02-craft-evidence/revision-gate-1185-pinned-numbered.log",
+      "startedAt": "2026-12-05T05:02:00Z",
+      "endedAt": "2026-12-05T05:02:54Z",
+      "logSha256": "531927eee5cff293c7c7859234b667c0f1cf46b8cd60dd620fd0d29205a93477",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "6d07918350a1c611ccb1b1ea6fc84b21092e1bc73d82644f72380d2c5e0f0157"
+        }
+      ],
+      "context": "原门禁固定的有名业务用例，实际针对 c4bc03d0 完整树运行；本地签名会话、真实 Chromium 和迁移后的隔离 PostgreSQL。续办、预下单发布回执、原单正式确认已实证，两库均无遗留测试 schema。"
     }
   ],
   "authorizationScope": [
