@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useRef,useState} from 'react';
+import {useCallback,useContext,useEffect,useRef,useState} from 'react';
 import {Button} from '@astryxdesign/core/Button';
 import type {ConfirmDevelopmentSampleHandover,ConfirmDevelopmentSampleHandoverResult,DevelopmentSampleHandover} from '@dx-rework/contracts/digital-development-workspace';
 import {createClientRequestId} from './client-request-id.js';
@@ -8,6 +8,7 @@ import {DigitalReadFailure} from './digital-read-failure.js';
 import {SubmissionAttempt} from './submission-attempt.js';
 import {SubmissionRequestError} from './submission-validation.js';
 import {useForegroundRead} from './use-foreground-read.js';
+import {DesignerBoardDraftReadbackContext} from './designer-board-draft-readback.js';
 import './development-sample-handover.css';
 
 const dateLabel=(value:string)=>new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'});
@@ -16,7 +17,11 @@ const incomplete={materials:'请在版单补齐材料、供应商、数量和单
 
 export function DevelopmentSampleHandoverPanel({sourceId,round,documentVersion,refreshRevision,onReady,onProgress}:{sourceId:string;round:number;documentVersion:number;refreshRevision:number;onReady:(ready:boolean)=>void;onProgress?:(state:'complete'|'pending'|'unknown'|'failed')=>void}){
  const path=`sources/${sourceId}/production-readiness/sample-handover`;
- const read=useCallback((signal:AbortSignal)=>digitalRequest<DevelopmentSampleHandover>(path,'GET',undefined,undefined,{signal}),[path]);
+ const draftReadback=useContext(DesignerBoardDraftReadbackContext);
+ const read=useCallback((signal:AbortSignal)=>{
+  const load=()=>digitalRequest<DevelopmentSampleHandover>(path,'GET',undefined,undefined,{signal});
+  return draftReadback?draftReadback.read(load,signal):load();
+ },[path,draftReadback]);
  const result=useForegroundRead('development-sample-handover',`${sourceId}:${round}:${documentVersion}:${refreshRevision}`,read);
  const view=result.value?.sourceId===sourceId&&result.value.round===round?result.value:null;
  const readable=view?.documentVersion===documentVersion&&!view.electronic.some(item=>item.state==='unavailable');

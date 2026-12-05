@@ -1809,7 +1809,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const output=await boardOutputSteps(h,sourceId,1,tab);await output.tail();await output.handover();
     await page.reload();
     await tab.context.route('https://private.example.test/**',async route=>{
-     const request=route.request();if(request.method()!=='POST')return route.abort();
+     const request=route.request();
+     if(request.method()!=='POST')return route.abort();
      const payload=await new Response(request.postDataBuffer(),{headers:{'content-type':request.headers()['content-type']!}}).formData();
      const objectKey=String(payload.get('key')),file=payload.get('file') as File,bytes=new Uint8Array(await file.arrayBuffer());
      const sha256=createHash('sha256').update(bytes).digest('hex');
@@ -1817,9 +1818,62 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      await h.f.storage.writeImmutable(objectKey,bytes,{mimeType:file.type,sha256});
      await route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});
     });
+    // Keep authorization on the original endpoint; serve only the object
+    // referred to by its successful signed redirect from the in-memory bucket.
+    await tab.context.route(/\/development\/attachments\/[0-9a-f-]{36}$/,async route=>{
+     if(route.request().method()!=='GET')return route.fallback();
+     const response=await route.fetch({maxRedirects:0});
+     if(response.status()!==302)return route.fulfill({response});
+     const location=new URL(response.headers()['location']!);expect(location.origin).toBe('https://private.example.test');
+     const objectKey=decodeURIComponent(location.pathname.slice(1)),asset=await h.f.storage.head(objectKey);
+     expect(h.f.storage.signed.some(grant=>grant.method==='GET'&&grant.objectKey===objectKey)).toBe(true);
+     return route.fulfill({status:200,body:Buffer.from(await h.f.storage.readBytes(objectKey,asset.sizeBytes)),contentType:asset.mimeType});
+    });
     const bytes=Buffer.from(await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=24;canvas.height=24;const ctx=canvas.getContext('2d')!;ctx.fillStyle='#6a9bce';ctx.fillRect(0,0,24,24);return canvas.toDataURL('image/png').split(',')[1]!;}),'base64');
     const dialog=page.getByRole('dialog',{name:'复版编辑',exact:true});
     const events:{round:number;name:string}[]=[];
+    const readerNames=['archive','handover','journey'] as const;
+    type Reader=typeof readerNames[number];
+    const wave=()=>{
+     let release!:()=>void,arrived!:()=>void;
+     const held=new Promise<void>(resolve=>{release=resolve;}),ready=new Promise<void>(resolve=>{arrived=resolve;});
+     return {held,ready,release,arrived,seen:new Set<Reader>()};
+    };
+    const waves=[wave(),wave(),wave()];
+    const readerCounts={archive:0,handover:0,journey:0};
+    const readerReceipts:{reader:Reader;wave:number;draftVersion:number;status:number;url:string}[]=[];
+    const draftWrites:{expectedDraftVersion:number;key:string|null;status:number}[]=[];
+    const api=h.base+'/api/digital-production/';
+    let trackReaders=false;
+    const draftRows=async()=>(await h.db.query('SELECT version FROM digital_development_round_drafts WHERE source_id=$1',[sourceId])).rows;
+    const getReader=(url:URL):Reader|undefined=>url.pathname.endsWith('/workspaces/designer')&&url.searchParams.get('search')===sourceId?'archive':
+     url.href===source+'/production-readiness/sample-handover'?'handover':url.pathname===`/api/digital-production/journeys/${sourceId}`?'journey':undefined;
+    await page.route(url=>url.href.startsWith(api),async route=>{
+     const request=route.request(),url=new URL(request.url());
+     if(request.method()==='PUT'&&url.href===source+'/development/round-draft'){
+      const response=await route.fetch();
+      draftWrites.push({expectedDraftVersion:request.postDataJSON().expectedDraftVersion,key:(await request.allHeaders())['idempotency-key']??null,status:response.status()});
+      return route.fulfill({response});
+     }
+     if(!trackReaders||request.method()!=='GET')return route.fallback();
+     // The original feedback callback starts the three reads before the draft write.
+     // Gate only the original revision's prerequisite GET, never its write or business data.
+     if(url.href===source+'/development/rounds'&&draftWrites.length===0)await waves[0]!.ready;
+     const reader=getReader(url);
+     if(!reader)return route.fallback();
+     const index=readerCounts[reader]++,batch=waves[index];
+     const response=await route.fetch();
+     readerReceipts.push({reader,wave:index,draftVersion:Number((await draftRows())[0]?.version??0),status:response.status(),url:url.pathname+url.search});
+     if(batch){batch.seen.add(reader);if(batch.seen.size===readerNames.length)batch.arrived();if(index<2)await batch.held;}
+     return route.fulfill({response});
+    });
+    const inspectReaders=async(file='board-draft-readbacks.json')=>{
+     const status=await page.evaluate(()=>({archive:Array.from(document.querySelectorAll('[role=alert]')).find(node=>node.textContent?.includes('开发档案读取失败'))?.textContent?.trim()??null,
+      handover:document.querySelector('#designer-order-handover .designer-order-area-status')?.textContent?.trim()??null,
+      recordErrors:['records','history'].map(area=>document.getElementById(`designer-order-${area}`)?.parentElement?.querySelector('[role=alert]')?.textContent?.trim()??null)}));
+     await writeFile(join(evidence,file),JSON.stringify({sourceId,readerReceipts,draftWrites,status,draftRows:await draftRows()},null,2));
+     return status;
+    };
     let stages=0;
     const run=async(index:number)=>{
      const title=`TEST 同单普通意见 ${index}`,name=`FEEDBACK-${index}.png`;
@@ -1843,7 +1897,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
       if(route.request().method()!=='POST')return route.continue();
       expect(route.request().postDataJSON().evidenceRefs).toHaveLength(1);events.push({round:index,name:'ordinary feedback sent'});started();await held;
       const feedback=await route.fetch();expect(feedback.status(),await feedback.text()).toBe(200);
-      events.push({round:index,name:'ordinary feedback committed'});await route.fulfill({response:feedback});completed();
+      events.push({round:index,name:'ordinary feedback committed'});if(index===1)trackReaders=true;await route.fulfill({response:feedback});completed();
      });
      let priorRead='';
      try{
@@ -1855,11 +1909,29 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
       await receiptForwarded;
       await writeFile(join(evidence,`ordinary-feedback-${index}.json`),JSON.stringify({sourceId,priorRead,events,stages},null,2));
       await dialog.waitFor();
+      if(index===1){
+       await waves[0]!.ready;waves[0]!.release();
+       await expect.poll(async()=>{
+        const state=await inspectReaders();
+        if(state.archive&&state.handover==='读取失败'&&state.recordErrors.every(error=>error?.includes('读取条件已变化'))){
+         await page.screenshot({path:join(evidence,'board-draft-readbacks-failed.png')});
+         return state;
+        }
+        return waves[1]!.seen.size;
+       },{timeout:6000}).toBe(3);
+      }
       await dialog.getByRole('button',{name:'引用评语图片',exact:true}).click();
       const choices=await dialog.getByRole('checkbox').evaluateAll(nodes=>nodes.map(node=>node.parentElement!.textContent!.trim()));
       await writeFile(join(evidence,`ordinary-feedback-${index}.json`),JSON.stringify({sourceId,priorRead,events,choices,stages},null,2));
       expect(priorRead).toBe('waiting');
       await dialog.getByRole('checkbox',{name,exact:true}).waitFor();
+      if(index===2){
+       await dialog.getByRole('button',{name,exact:true}).click();
+       const image=dialog.getByRole('region',{name:'说明图原件',exact:true}).getByRole('img',{name,exact:true});
+       await expect.poll(()=>image.evaluate(node=>(node as HTMLImageElement).naturalWidth)).toBe(24);
+       await page.screenshot({path:join(evidence,'ordinary-feedback-opened-original.png')});
+       await dialog.getByRole('button',{name:'返回选择图片',exact:true}).click();
+      }
       await dialog.getByRole('checkbox',{name,exact:true}).check();
       await dialog.getByRole('button',{name:'引用所选图片',exact:true}).click();
       if(index===1){
@@ -1867,22 +1939,62 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
        const edited=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url()===source+'/development/round-draft');
        await dialog.getByRole('button',{name:'保存草稿',exact:true}).click();
        const draft=await edited;expect(draft.status(),await draft.text()).toBe(200);
+       waves[1]!.release();await waves[2]!.ready;
+       trackReaders=false;
        await dialog.getByRole('button',{name:'返回本单资料',exact:true}).click();await dialog.waitFor({state:'hidden'});
        await open.waitFor({state:'hidden'});
        await page.getByRole('button',{name:'继续复版',exact:true}).waitFor();
+       const handover=page.getByRole('region',{name:'交资料',exact:true});
+       await handover.locator(':scope > summary').click();
+       await handover.getByText('样衣交接',{exact:true}).waitFor();
+       const records=page.getByRole('region',{name:'订单单据',exact:true});
+       await records.locator(':scope > summary').click();
+       await records.getByRole('region',{name:'本单原单据目录',exact:true}).waitFor();
+       await expect.poll(inspectReaders).toMatchObject({archive:null,recordErrors:[null,null]});
+       for(const reader of readerNames){
+        expect(readerReceipts.filter(item=>item.reader===reader).map(item=>[item.wave,item.draftVersion,item.status])).toEqual([[0,0,200],[1,1,200],[2,2,200]]);
+       }
+       expect(draftWrites.map(({expectedDraftVersion,status})=>[expectedDraftVersion,status])).toEqual([[0,200],[1,200]]);
+       expect(new Set(draftWrites.map(write=>write.key)).size).toBe(2);expect(draftWrites.every(write=>write.key)).toBe(true);
+       expect(await draftRows()).toEqual([{version:2}]);
+       await page.screenshot({path:join(evidence,'board-draft-readbacks-recovered.png')});
       }else{
        await dialog.getByText('评语引用 · FEEDBACK-1.png',{exact:true}).waitFor();
        expect(await dialog.locator('.development-board-note textarea').inputValue()).toBe('TEST 评语刷新保留已存复版说明');
        expect(stages).toBe(2); // first initiation and deliberate save, no second initiation
        await page.screenshot({path:join(evidence,'ordinary-feedback-resumed.png')});
       }
-     }finally{page.off('request',onRequest);await page.unroute(source+'/execution/technical/comments');}
+     }finally{waves.forEach(item=>item.release());page.off('request',onRequest);await page.unroute(source+'/execution/technical/comments');}
     };
     await run(1);await run(2);
     const current=await tab.page.request.get(source+'/execution/technical?roundNumber=1');
     expect(current.status(),await current.text()).toBe(200);
     expect((await current.json()).comments.map((c:{version:number;isFinal:boolean})=>[c.version,c.isFinal])).toEqual([[2,false],[1,false]]);
     expect((await h.db.query('SELECT count(*)::int AS n FROM digital_development_rounds WHERE source_id=$1 AND round_number>1',[sourceId])).rows[0].n).toBe(0);
+    expect((await h.db.query('SELECT count(*)::int AS n FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1 AND t.route_version>1',[sourceId])).rows[0].n).toBe(0);
+    await dialog.getByRole('button',{name:'返回本单资料',exact:true}).click();
+    await dialog.getByRole('button',{name:'放弃未保存修改',exact:true}).click();await dialog.waitFor({state:'hidden'});
+    const unauthorized=await h.open(h.f.people.warehouse!.actorId,1165,{},'/ui/home');
+    try{
+     const denied=await unauthorized.page.request.get(source+'/production-readiness/sample-handover');
+     expect(denied.status()).toBe(403);
+     const injected:Reader[]=[];
+     await page.route(url=>Boolean(getReader(url)),async route=>{
+      if(route.request().method()!=='GET')return route.fallback();
+      const reader=getReader(new URL(route.request().url()))!;injected.push(reader);
+      if(reader==='handover')return route.fulfill({status:denied.status(),body:await denied.body(),contentType:'application/json'});
+      if(reader==='archive')return route.abort('internetdisconnected');
+      return route.fulfill({status:500,json:{error:{code:'TEST_JOURNEY_READ',message:'TEST 原记录读取暂时失败'}}});
+     });
+     await page.getByRole('textbox',{name:'评语原意',exact:true}).fill('TEST 真读取失败不应消失');
+     await page.getByRole('button',{name:'保存意见',exact:true}).click();
+     await expect.poll(async()=>{
+      const state=await inspectReaders('board-draft-failed-readbacks.json');
+      return {archive:Boolean(state.archive)&&!state.archive?.includes('读取条件已变化'),handover:state.handover,recordErrors:state.recordErrors};
+     }).toEqual({archive:true,handover:'读取失败',recordErrors:['服务暂时不可用：TEST 原记录读取暂时失败','服务暂时不可用：TEST 原记录读取暂时失败']});
+     expect(injected.sort()).toEqual([...readerNames].sort());expect(draftWrites).toHaveLength(2);
+     await writeFile(join(evidence,'board-draft-original-read-errors.json'),JSON.stringify({sourceId,...await inspectReaders('board-draft-failed-readbacks.json'),injected},null,2));
+    }finally{await unauthorized.close();}
    }finally{await tab.close();}
   }finally{await h.writeEvidence();await h.dispose();}
  },180_000);
