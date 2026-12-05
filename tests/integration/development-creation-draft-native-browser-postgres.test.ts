@@ -1784,6 +1784,107 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    }finally{await tab.close();}
   }finally{await h.writeEvidence();await h.dispose();}
  },180_000);
+ it('opens the original board revision with the latest saved ordinary feedback from the same order',async()=>{
+  const evidence=await mkdtemp(join(tmpdir(),'dx-board-ordinary-feedback-'));
+  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,workbenchNumberedCreation:true,orderTimeFlow:true});
+  try{
+   await boardOutputActors(h);
+   const designer=h.f.people['sample-designer']!;
+   const identity=new DigitalProductionIdentityService(h.db,true),forms=new DigitalDevelopmentService(h.db,true,h.patternOrders);
+   const {sourceId}=await identity.createSource(designer,{developmentType:'头版',designStyleNo:'TEST-FEEDBACK-'+randomUUID(),temporaryStyleNo:null,customerCode:'PD'},randomUUID());
+   const doc=initialDevelopmentDocument();Object.assign(doc,{templateConfirmed:true,sizeTableInitialized:true,quantity:1,sampleSize:'M',sizes:['M'],sizeQuantities:[1],measurements:[{name:'袖长',values:['60']}],
+    workbenchSheet:{version:1,styleName:'TEST 评语后直接复版',brand:'TEST 原品牌',gender:'男装',boardType:'头版',processingSelected:true,referenceNote:'',sewingRows:[{rowId:randomUUID(),color:'黑',size:'M',quantity:1}]},files:[{attachmentId:await h.f.image(designer),kind:'款图'}]});
+   doc.materials=[{...doc.materials[0]!,name:'TEST 原主布',supplier:'TEST 来源布行',quantity:'100',quantityUnit:'米',width:'150',color:'黑',specification:'40支',composition:'棉'}];
+   const saved=await forms.save(designer,sourceId,{expectedVersion:0,document:doc},randomUUID());
+   const category=(await h.db.query("SELECT price_id AS id,version FROM pattern_room_prices WHERE kind='category' AND enabled ORDER BY price_id LIMIT 1")).rows[0]!;
+   await forms.publish(designer,sourceId,saved.version,randomUUID(),{categoryId:category.id,priceVersion:category.version});
+   const policy=await h.db.connect();try{
+    const event=(await policy.query("SELECT id FROM audit_events WHERE entity_id=$1 AND action='digital_source_created'",[sourceId])).rows[0]!;
+    await captureTechnicalEnrollment(policy,designer.actorId,sourceId,event.id);
+   }finally{policy.release();}
+   const tab=await h.open(designer.actorId,1440,{},`/ui/digital-production?workspace=designer&section=workspace&area=customer&development=${sourceId}`);
+   try{
+    const page=tab.page,source=h.base+`/api/digital-production/sources/${sourceId}`;
+    const output=await boardOutputSteps(h,sourceId,1,tab);await output.tail();await output.handover();
+    await page.reload();
+    await tab.context.route('https://private.example.test/**',async route=>{
+     const request=route.request();if(request.method()!=='POST')return route.abort();
+     const payload=await new Response(request.postDataBuffer(),{headers:{'content-type':request.headers()['content-type']!}}).formData();
+     const objectKey=String(payload.get('key')),file=payload.get('file') as File,bytes=new Uint8Array(await file.arrayBuffer());
+     const sha256=createHash('sha256').update(bytes).digest('hex');
+     expect(h.f.storage.signed.some(grant=>grant.method==='POST'&&grant.objectKey===objectKey)).toBe(true);
+     await h.f.storage.writeImmutable(objectKey,bytes,{mimeType:file.type,sha256});
+     await route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});
+    });
+    const bytes=Buffer.from(await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=24;canvas.height=24;const ctx=canvas.getContext('2d')!;ctx.fillStyle='#6a9bce';ctx.fillRect(0,0,24,24);return canvas.toDataURL('image/png').split(',')[1]!;}),'base64');
+    const dialog=page.getByRole('dialog',{name:'复版编辑',exact:true});
+    const events:{round:number;name:string}[]=[];
+    let stages=0;
+    const run=async(index:number)=>{
+     const title=`TEST 同单普通意见 ${index}`,name=`FEEDBACK-${index}.png`;
+     const open=page.getByRole('button',{name:index===1?'发起复版':'继续复版',exact:true});
+     await open.waitFor();
+     const finalize=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/finalize'));
+     await page.getByLabel('补充依据',{exact:true}).setInputFiles({name,mimeType:'image/png',buffer:bytes});
+     const finalized=await finalize;expect(finalized.status(),await finalized.text()).toBe(200);
+     await page.getByText(name,{exact:true}).first().waitFor({state:'attached'});
+     await page.getByRole('textbox',{name:'评语原意',exact:true}).fill(title);
+     let release!:()=>void,started!:()=>void,observeRead!:(value:string)=>void,completed!:()=>void;
+     const held=new Promise<void>(resolve=>{release=resolve;}),received=new Promise<void>(resolve=>{started=resolve;});
+     const firstRead=new Promise<string>(resolve=>{observeRead=resolve;});
+     const receiptForwarded=new Promise<void>(resolve=>{completed=resolve;});
+     const onRequest=(r:{url():string;method():string})=>{
+      if(r.method()==='GET'&&r.url()===source+'/development/rounds'){events.push({round:index,name:'read rounds'});observeRead('read');}
+      if(r.method()==='PUT'&&r.url()===source+'/development/round-draft'){stages++;events.push({round:index,name:'stage draft'});}
+     };
+     page.on('request',onRequest);
+     await page.route(source+'/execution/technical/comments',async route=>{
+      if(route.request().method()!=='POST')return route.continue();
+      expect(route.request().postDataJSON().evidenceRefs).toHaveLength(1);events.push({round:index,name:'ordinary feedback sent'});started();await held;
+      const feedback=await route.fetch();expect(feedback.status(),await feedback.text()).toBe(200);
+      events.push({round:index,name:'ordinary feedback committed'});await route.fulfill({response:feedback});completed();
+     });
+     let priorRead='';
+     try{
+      await page.getByRole('button',{name:'保存意见',exact:true}).click();await received;
+      await open.click();
+      priorRead=await Promise.race([firstRead,new Promise<string>(resolve=>setTimeout(()=>resolve('waiting'),400))]);
+     }finally{release();}
+     try{
+      await receiptForwarded;
+      await writeFile(join(evidence,`ordinary-feedback-${index}.json`),JSON.stringify({sourceId,priorRead,events,stages},null,2));
+      await dialog.waitFor();
+      await dialog.getByRole('button',{name:'引用评语图片',exact:true}).click();
+      const choices=await dialog.getByRole('checkbox').evaluateAll(nodes=>nodes.map(node=>node.parentElement!.textContent!.trim()));
+      await writeFile(join(evidence,`ordinary-feedback-${index}.json`),JSON.stringify({sourceId,priorRead,events,choices,stages},null,2));
+      expect(priorRead).toBe('waiting');
+      await dialog.getByRole('checkbox',{name,exact:true}).waitFor();
+      await dialog.getByRole('checkbox',{name,exact:true}).check();
+      await dialog.getByRole('button',{name:'引用所选图片',exact:true}).click();
+      if(index===1){
+       await dialog.getByLabel('本次修改说明',{exact:true}).fill('TEST 评语刷新保留已存复版说明');
+       const edited=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url()===source+'/development/round-draft');
+       await dialog.getByRole('button',{name:'保存草稿',exact:true}).click();
+       const draft=await edited;expect(draft.status(),await draft.text()).toBe(200);
+       await dialog.getByRole('button',{name:'返回本单资料',exact:true}).click();await dialog.waitFor({state:'hidden'});
+       await open.waitFor({state:'hidden'});
+       await page.getByRole('button',{name:'继续复版',exact:true}).waitFor();
+      }else{
+       await dialog.getByText('评语引用 · FEEDBACK-1.png',{exact:true}).waitFor();
+       expect(await dialog.locator('.development-board-note textarea').inputValue()).toBe('TEST 评语刷新保留已存复版说明');
+       expect(stages).toBe(2); // first initiation and deliberate save, no second initiation
+       await page.screenshot({path:join(evidence,'ordinary-feedback-resumed.png')});
+      }
+     }finally{page.off('request',onRequest);await page.unroute(source+'/execution/technical/comments');}
+    };
+    await run(1);await run(2);
+    const current=await tab.page.request.get(source+'/execution/technical?roundNumber=1');
+    expect(current.status(),await current.text()).toBe(200);
+    expect((await current.json()).comments.map((c:{version:number;isFinal:boolean})=>[c.version,c.isFinal])).toEqual([[2,false],[1,false]]);
+    expect((await h.db.query('SELECT count(*)::int AS n FROM digital_development_rounds WHERE source_id=$1 AND round_number>1',[sourceId])).rows[0].n).toBe(0);
+   }finally{await tab.close();}
+  }finally{await h.writeEvidence();await h.dispose();}
+ },180_000);
  it('publishes a board revision on the original source and a separate original instruction version',async()=>{
   const evidence=await mkdtemp(join(tmpdir(),'dx-board-revision-original-'));
   const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,workbenchNumberedCreation:true,orderTimeFlow:true});

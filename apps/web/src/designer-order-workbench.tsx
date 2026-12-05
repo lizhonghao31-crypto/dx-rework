@@ -7,7 +7,8 @@ import {DevelopmentEntryAction,DevelopmentEntryDate,DevelopmentEntryText} from '
 import {useDigitalDetailNavigationGuard} from './use-digital-detail-navigation-guard.js';
 import {RevisionCommentIntentContext,type RevisionCommentIntent} from './development-revision-comment-intent.js';
 import {Link} from '@astryxdesign/core/Link';
-import {useEffect,useState,useSyncExternalStore,type ReactNode} from 'react';
+import {useContext,useEffect,useMemo,useState,useSyncExternalStore,type ReactNode} from 'react';
+import {BoardFeedbackSyncContext,createBoardFeedbackSync} from './development-board-feedback-sync.js';
 import {Button} from '@astryxdesign/core/Button';
 import {Table} from '@astryxdesign/core/Table';
 import type {DevelopmentSheet} from '@dx-rework/contracts/digital-development';
@@ -115,6 +116,7 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
  });
  useEffect(()=>{if(confirming){setAreaOpen('customer',true);setFocus('customer');}},[confirming]);
  const [commentIntent,setCommentIntent]=useState<RevisionCommentIntent|null>(null);
+ const boardFeedback=useMemo(()=>createBoardFeedbackSync(sourceId),[sourceId,round,actorId]);
  const [recordRefresh,setRecordRefresh]=useState(0);
  const [records,setRecords]=useState<OrderJourney|null>(null),[recordError,setRecordError]=useState<Error|null>(null);
  const [originalVersionsReady,setOriginalVersionsReady]=useState(false);
@@ -191,7 +193,7 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
  const styleNumber=journey?.designStyleNo??sheet?.designStyleNo;
  const orderType=sheet?.productionOrderId||journey?.orderId?'正式订单':sheet?.preorderPublication?'预下单':sheet?.status==='published'?'纯开发':sheet?'开发草稿':null;
 
- return <RevisionCommentIntentContext.Provider value={{target:commentIntent,start:setCommentIntent,
+ return <BoardFeedbackSyncContext.Provider value={boardFeedback}><RevisionCommentIntentContext.Provider value={{target:commentIntent,start:setCommentIntent,
   clear:intent=>setCommentIntent(current=>current===intent?null:current)}}>
   <div className="designer-order-workbench">
   <header className="dx-production-panel designer-order-identity">
@@ -261,7 +263,7 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
     relatedOriginals={(stage,returnTo)=><RelatedWorkbenchDocuments journey={journey} stage={stage} returnTo={returnTo}/>}/></>;
   }))}
   {!procurementOnly&&region('history',readResult(journey=><CockpitOperationLog order={journey} embedded/>))}
- </div></RevisionCommentIntentContext.Provider>;
+ </div></RevisionCommentIntentContext.Provider></BoardFeedbackSyncContext.Provider>;
 }
 
 const DESIGNER_PROGRESS_TASKS=new Set(['development_pattern','development_external_pattern','development_cutting','development_sewing',
@@ -306,7 +308,8 @@ function CurrentDevelopmentAreas({sourceId,actorId,revision,changed,region,sheet
  sourceId:string;actorId:string|undefined;revision:number;changed:()=>void;region:(area:VisibleArea,content:ReactNode,status?:{label:string;tone?:string})=>ReactNode;
  sheet:DevelopmentSheet;confirmation:ReactNode;leading:(tasks:readonly DigitalTask[])=>ReactNode;documentPanel:ReactNode;handoverPanel:ReactNode;
 }){
- const controller=useDevelopmentExecution({sourceId,materialRevision:revision,onChanged:changed});
+ const boardFeedback=useContext(BoardFeedbackSyncContext);
+ const controller=useDevelopmentExecution({sourceId,materialRevision:revision,onChanged:changed,boardFeedback});
  const stacked=useSyncExternalStore(subscribeStackedWorkbench,isStackedWorkbench,serverStackedWorkbench);
  const state=controller.state;
  const round=sheet.roundNumber??1;

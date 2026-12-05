@@ -35,6 +35,7 @@ import {DEVELOPMENT_REVISION_NODES,DEVELOPMENT_PROBLEM_CATEGORIES} from "@dx-rew
 import {DevelopmentExternalPattern} from "./development-external-pattern.js";
 import {DevelopmentPatternLink} from "./development-pattern-link.js";
 import {useEffect,useRef,useState,type ReactNode} from "react";
+import type {BoardFeedbackSync} from "./development-board-feedback-sync.js";
 import {Button} from "@dx-rework/ui";
 import type {DigitalTask} from "@dx-rework/contracts/digital-production-tasks";
 import {type DevelopmentSheet} from "@dx-rework/contracts/digital-development";
@@ -45,7 +46,7 @@ import {DevelopmentOccurrenceInput,developmentTimeFromForm} from './development-
 type RouteFact={shippingActor?:string|null;factId:string;kind:string;routeVersion:number;taskId:string|null;payload:{inspection?:{phase:string;unit:string;sizes:string[];measurements:Array<{name:string;values:string[]}>};note?:string;sentDate?:string;trackingNo?:string;attachmentIds?:string[];actualCompletedAt?:string|null;actualCompletedDate?:string|null;timeQuality?:string};recordedAt:string};
 export type ExternalPatternRecord={requestId:string;roundNumber:number;actualDeparture?:string|null;intervalVersion?:number;actualDepartureQuality?:string|null;departureHistory?:Array<{version:number;departedAt:string|null;quality:string;note:string;recordedAt:string;recordedBy:string}>;requestedAt:string;requestedBy:string;receivedAt:string|null;receivedBy:string|null;note:string;receiptNote:string|null;attachmentIds:string[]|null;taskId:string};
 type State={boardRevisionTail?:true;craftHandling?:DevelopmentCraftHandling[];activeCraftTaskIds?:string[];activeBoardTaskIds?:string[];activeBoardTailTaskIds?:string[];craftCompletionBlocks?:Array<{taskId:string;reason:string}>;shippingDisplay?:DevelopmentShippingDisplay;technical?:DevelopmentTechnicalState;externalPatterns?:ExternalPatternRecord[];canRequestExternalPattern?:boolean;sewingRecipientName?:string|null;slaEnrolled?:boolean;deferredTechnicalWorkflow?:true;fixedCutting?:{version:number;assigneeId:string|null;assigneeName:string|null;valid:boolean;canConfigure:boolean}|null;reopenMaterialCheck?:{taskId:string;supplyTaskId:string;roundNumber:number;expectedDocumentVersion:number;expectedVerificationVersion:number}|null;materialVerification?:MaterialVerification|null;fabricCases?:FabricCase[];unifiedArrangement?:boolean;arrangement?:DevelopmentArrangement|null;materialReadiness?:Array<{usage?:"use"|"unused"|"pending";required?:boolean;materialId:string;available:boolean;verified:boolean;missing:string[];evidenceId:string|null}>;supplementCheckTaskId?:string|null;nextSteps?:Array<{taskId:string;label:string}>;canConfirmExecution?:boolean;patternPreparation?:{version:number;roundId:string;roundType:string;status:string;categorySaved:boolean;priceSaved:boolean;workerId:string|null;workerName:string|null}|null;patternOrder:{orderId:string}|null;routeFacts:RouteFact[];sheet:DevelopmentSheet;dispatch:{version:number;patternWorkerId:string;cuttingWorkerId:string;sewingWorkerId:string}|null;tasks:DigitalTask[];facts:{factId:string;taskId:string|null;kind:string;payload:{note?:string;recommendation?:string;decision?:string;attachmentIds?:string[];items?:Array<{materialId:string;physical:boolean;quantity:boolean;color:boolean;specification:boolean}>};recordedAt:string}[];canReportFabric:boolean;canDispatch:boolean;canDecideFabric:boolean;qrAvailable:boolean};
-export function useDevelopmentExecution({sourceId,materialRevision=0,taskId,onChanged,workspace=false,onPatternOrderLoaded,onPreassignedSewingLoaded}:{sourceId:string;materialRevision?:number;taskId?:string|undefined;onChanged?:((notice?:string)=>void)|undefined;workspace?:boolean;prioritizeMaterialCheck?:boolean;onPatternOrderLoaded?:((id:string|null)=>void)|undefined;onPreassignedSewingLoaded?:((person:{id:string;name:string}|null)=>void)|undefined}){
+export function useDevelopmentExecution({sourceId,materialRevision=0,taskId,onChanged,workspace=false,onPatternOrderLoaded,onPreassignedSewingLoaded,boardFeedback}:{boardFeedback?:BoardFeedbackSync|null;sourceId:string;materialRevision?:number;taskId?:string|undefined;onChanged?:((notice?:string)=>void)|undefined;workspace?:boolean;prioritizeMaterialCheck?:boolean;onPatternOrderLoaded?:((id:string|null)=>void)|undefined;onPreassignedSewingLoaded?:((person:{id:string;name:string}|null)=>void)|undefined}){
   const previews=useDocumentUploadPreviews({onFailureRemoved:message=>setError(current=>current===message?'':current)});
   const [state,setState]=useState<State|null>(null),[people,setPeople]=useState<{id:string;displayName:string;roles:string[]}[]>([]),[peopleFor,setPeopleFor]=useState<string|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
   const [technicalUploads,setTechnicalUploads]=useState<Partial<Record<DevelopmentUploadPurpose,string[]>>>({});
@@ -116,8 +117,18 @@ export function useDevelopmentExecution({sourceId,materialRevision=0,taskId,onCh
     const uploadTaskId=input?.taskId??(path==='external-pattern'&&input?.action==='receive'?state?.externalPatterns?.find(record=>record.requestId===input.requestId)?.taskId:undefined);
     if(operation.current?.payload!==payload)operation.current={payload,key:createClientRequestId(),path,body,method,uploadSource:sourceId,uploadEpoch:uploadEpoch.current,uploadTaskId,uploadFailures:previews.failedSnapshot(submittedUploads.purposes,uploadTaskId)};
     const submittedOperation=operation.current;
+    let finishFeedbackRead:(()=>void)|undefined;
     try{
-      const receipt=await digitalRequest(`${base}/${path}`,method,body,operation.current.key);
+      const request=digitalRequest(`${base}/${path}`,method,body,operation.current.key);
+      if(path==='technical/comments'){
+        const feedback=body as {roundNumber:number;isFinal:boolean;decision:string};
+        if(boardFeedback&&feedback.isFinal===false&&feedback.decision==='noted'){
+          // An immediate first-draft PUT must not invalidate the existing feedback readback.
+          const readback=new Promise<void>(resolve=>{finishFeedbackRead=resolve;});
+          boardFeedback.track(sourceId,feedback.roundNumber,request.then(()=>readback));
+        }
+      }
+      const receipt=await request;
       if(path==='reopen-materials'){
         const parsed=DevelopmentMaterialReopenReceiptSchema.safeParse(receipt),input=body as {taskId:string;roundNumber:number};
         if(!parsed.success||parsed.data.roundNumber!==input.roundNumber||parsed.data.taskId===input.taskId)throw new DigitalRequestError('未收到可核对的重核回执，请核对原提交，不要重复建立任务',null);
@@ -147,7 +158,7 @@ export function useDevelopmentExecution({sourceId,materialRevision=0,taskId,onCh
     }catch(reason){
       if(!(reason instanceof DigitalRequestError)||reason.resultUnknown||(path==="reopen-materials"&&hadUnknown)){setWriteOutcome({path,phase:"unknown"});unresolvedWrite.current=true;setUncertainWrite(true);setError(`${reason instanceof Error?reason.message+"；":""}尚未确认本次提交是否成功。请核对并重试原提交，系统沿用同一操作标识，避免重复保存。`);}
       else{setWriteOutcome({path,phase:"rejected"});unresolvedWrite.current=false;setUncertainWrite(false);operation.current=null;setError(reason.message);}
-    }finally{writing.current=false;setBusy(false);}
+    }finally{writing.current=false;setBusy(false);finishFeedbackRead?.();}
   };
   const upload=async(selected:File[],purpose:DevelopmentUploadPurpose,forTaskId=taskId)=>{
     if(!selected.length||writing.current)return;const context=uploadEpoch.current;activeUpload.current=true;previews.start(selected,purpose,files=>upload(files,purpose,forTaskId),forTaskId);writing.current=true;setBusy(true);setError('');
