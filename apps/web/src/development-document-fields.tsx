@@ -6,7 +6,7 @@ import {Selector} from '@astryxdesign/core/Selector';
 import {DevelopmentEntryAction,DevelopmentEntryDate,DevelopmentEntryText} from './development-entry-controls.js';
 import {DEVELOPMENT_CRAFT_FILE_TYPES,DevelopmentCraftRequirements} from './development-craft-requirements.js';
 import {WorkbenchDevelopmentSheetFields} from './workbench-development-sheet-fields.js';
-import {DevelopmentCraftReadout,DevelopmentLegacyCraftField,hasDevelopmentCraftFacts} from './development-craft-entry.js';
+import {DevelopmentCraftReadout,DevelopmentLegacyCraftField,hasDevelopmentCraftFacts,type LegacyCraftPending} from './development-craft-entry.js';
 import {DevelopmentRequiredLabel} from './development-required-label.js';
 import {IndependentCraftField} from './independent-craft-field.js';
 import {AuxiliaryCatalogDialog} from './auxiliary-catalog-dialog.js';
@@ -31,7 +31,7 @@ type Props = {
  investmentOnly?:{existingIds:ReadonlySet<string>};
  showPreorderFabricWidth?:boolean|undefined; allowMissingFabricWidth?:boolean|undefined;
  materialSupplierCatalog?:boolean;
- designerInput?:boolean;craftControls?:ReactNode;craftReadOnly?:boolean;legacyRevisionCraft?:boolean;separateCraftBoards?:boolean;
+ designerInput?:boolean;craftControls?:ReactNode;craftReadOnly?:boolean;legacyRevisionCraft?:{pending:LegacyCraftPending;onPending:(value:LegacyCraftPending)=>void}|undefined;separateCraftBoards?:boolean;
  writing:{current:boolean};quantityInput:string;setQuantityInput:(value:string)=>void;
  measurementIds:{current:string[]};successfulUploads:{current:Map<string,string>};
  imageUrl:(id:string)=>string;upload:(files:File[],kind?:FileKind,stepKey?:string)=>Promise<void>;fileKind:FileKind;setFileKind:(value:FileKind)=>void;
@@ -42,7 +42,7 @@ const material = (category: DevelopmentMaterial["category"], label: string): Dev
 const fileKinds=["款图","局部图","菲林","工艺开发板"] as const;
 const originalFileLabels:Record<FileKind,string>={款图:"主款图",局部图:"局部图",菲林:"菲林图",工艺开发板:"工艺开发板"};
 const labels = {interlining:"朴号",placketInterlining:"门筒朴",sewingThread:"车缝线",buttonholeThread:"纽门线",stitchDensity:"针距",washingMethod:"洗水方法",ironing:"整烫方法",packaging:"包装方法",formalSizes:"正装尺码",casualSizes:"休闲尺码",mainLabelMethod:"主唛车法",instructions:"制作说明"} as const;
-export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonly=false,boardRevision=false,boardMakingFromRows=false,document,edit,readonly,busy,writing,quantityInput,setQuantityInput,measurementIds,successfulUploads,imageUrl,upload,fileKind:storedFileKind,setFileKind,issue,patternSection,uploadHelp,templateResetKey,attachmentPageSize,fileIdentity,metadataPath,downloadFile,legacyFileLabels=false,sizeQuantityInputs,setSizeQuantityInputs,sectionStart=1,basicDetailsExternal=false,creationView,investmentOnly,showPreorderFabricWidth=false,allowMissingFabricWidth=false,materialSupplierCatalog=false,designerInput=false,craftControls,craftReadOnly=false,legacyRevisionCraft=false,separateCraftBoards=false,locatingField}:Props){
+export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonly=false,boardRevision=false,boardMakingFromRows=false,document,edit,readonly,busy,writing,quantityInput,setQuantityInput,measurementIds,successfulUploads,imageUrl,upload,fileKind:storedFileKind,setFileKind,issue,patternSection,uploadHelp,templateResetKey,attachmentPageSize,fileIdentity,metadataPath,downloadFile,legacyFileLabels=false,sizeQuantityInputs,setSizeQuantityInputs,sectionStart=1,basicDetailsExternal=false,creationView,investmentOnly,showPreorderFabricWidth=false,allowMissingFabricWidth=false,materialSupplierCatalog=false,designerInput=false,craftControls,craftReadOnly=false,legacyRevisionCraft,separateCraftBoards=false,locatingField}:Props){
   const [materialDialog,setMaterialDialog]=useState(false),[showAllPictures,setShowAllPictures]=useState(false);
   const [largePicture,setLargePicture]=useState<string|null>(null);
   const [requestedFocus,setRequestedFocus]=useState<{id:string}|null>(null);
@@ -50,7 +50,7 @@ export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonl
   const compact=workbench&&creationView==="sheet";
   const currentInput=Boolean(creationView)||designerInput;
   const fixedCraftFacts=boardRevision||craftReadOnly;
-  const legacyRevisionEditor=legacyRevisionCraft&&!readonly;
+  const legacyRevisionEditor=readonly?undefined:legacyRevisionCraft;
   const fileLabels=!legacyFileLabels&&(currentInput||downloadFile)?{...originalFileLabels,菲林:'二次工艺图',工艺开发板:'二次工艺定位图'}:originalFileLabels;
   const fileKind=storedFileKind;
   const visibleFileKinds=fileKinds;
@@ -470,7 +470,7 @@ export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonl
   requirements||!creationView&&(Boolean(craftControls)||legacyRevisionEditor||designerInput&&!readonly||readonly&&Boolean(document.craftRequirements?.length)))&&
   <DevelopmentCraftRequirements document={document} edit={edit}
     chapterId={legacyRevisionEditor||!creationView&&craftControls?"development-craft":undefined} controls={legacyRevisionEditor
-    ?<DevelopmentLegacyCraftField document={document} fixedCraft={fixedCraft} disabled={busy} onChange={changeCraft}/>
+    ?<DevelopmentLegacyCraftField document={document} fixedCraft={fixedCraft} disabled={busy} {...legacyRevisionEditor} onChange={changeCraft}/>
     :fixedCraftFacts&&hasDevelopmentCraftFacts(document)?<DevelopmentCraftReadout document={document}/>:craftControls}
     separateCraftBoards={separateCraftBoards} readonly={readonly||craftReadOnly} fixedAttachments={boardRevision} disabled={busy} downloadFile={downloadFile}
     draftsOnly={requirements&&!readonly} upload={upload} viewFile={imageUrl} fileIdentity={fileIdentity} metadataPath={metadataPath}/>}

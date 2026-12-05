@@ -29,32 +29,34 @@ export function DevelopmentCraftReadout({document}:{document:DevelopmentDocument
  </fieldset>;
 }
 
+export type LegacyCraftPending='common'|'special'|null;
+export const legacyCraftPrompt=(value:LegacyCraftPending)=>value==='special'?'请选择具体特殊工艺':value==='common'?'请选择至少一道加工工艺':undefined;
+
 /** Use the old writer, not the wizard's confirmation or attachment rules. */
-export function DevelopmentLegacyCraftField({document,fixedCraft,disabled,onChange}:{document:DevelopmentDocument;fixedCraft:boolean;disabled:boolean;
+export function DevelopmentLegacyCraftField({document,fixedCraft,disabled,pending,onPending,onChange}:{document:DevelopmentDocument;fixedCraft:boolean;disabled:boolean;pending:LegacyCraftPending;onPending:(value:LegacyCraftPending)=>void;
  onChange:(craft:DevelopmentDocument['craft'],steps?:CraftStepChoice[])=>void}){
- const [pending,setPending]=useState<'common'|'special'|null>(null);
  const [explicitNone,setExplicitNone]=useState(false);
  const selected=craftFieldSteps(document.craft,document.craftSteps);
  const needing=pending?true:explicitNone&&!selected.length?false:recordedCraftDecision(document);
  const apply=(steps:CraftStepChoice[])=>onChange(craftLegacyLabel(steps),fixedCraft?steps:undefined);
  return <DevelopmentCreationCraftField required={Boolean(document.workbenchSheet)} libraryEnabled={fixedCraft} disabled={disabled}
-  orderMode={fixedCraft?'legacy':'none'} needing={needing} specialPending={pending==='special'}
+  message={legacyCraftPrompt(pending)} orderMode={fixedCraft?'legacy':'none'} needing={needing} specialPending={pending==='special'}
   value={document.craft} steps={document.craftSteps} orderConfirmed={document.craftOrderConfirmed===true}
   onNeeds={value=>{
    if(value===needing)return;
    setExplicitNone(!value);
-   if(value)setPending('common');
-   else{setPending(null);apply([]);}
+   if(value)onPending('common');
+   else{onPending(null);apply([]);}
   }}
   onSpecial={value=>{
-   if(value){if(!selected.some(step=>step.craftKind==='special'))setPending('special');return;}
+   if(value){if(!selected.some(step=>step.craftKind==='special'))onPending('special');return;}
    const remaining=selected.filter(step=>step.craftKind!=='special');
-   setPending(remaining.length?null:'common');
+   onPending(remaining.length?null:'common');
    if(remaining.length!==selected.length)apply(remaining.map((step,index)=>({...step,sequence:index+1})));
   }}
   onChange={async steps=>{
    setExplicitNone(false);
-   setPending(steps.some(step=>step.craftKind==='special')?null:pending==='special'?'special':steps.length?null:'common');
+   onPending(steps.some(step=>step.craftKind==='special')?null:pending==='special'?'special':steps.length?null:'common');
    apply(steps);
    return true;
   }}/>;

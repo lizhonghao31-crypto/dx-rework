@@ -2,7 +2,7 @@
   "version": 1,
   "base": "9a09889d3ab9607b26074e8c5090a27bb5b20043",
   "risk": "full",
-  "sourceFingerprint": "0ce4e64056de7cf67e904400bf3457276f0a9a0b8c5790acb09091d9499f2f42",
+  "sourceFingerprint": "7aa850083e635aa2c90db21aae8d5b4c0016c04209496fe8410082526b7e9757",
   "rules": [
     {
       "rule": "开发建单和实际旧表单在一个满宽工艺卡内走原选项、顺序及旧写入。原非向导草稿继续按原章节办理；未选保持未选，不自动当成明确不加工。",
@@ -27,15 +27,15 @@
         "tests/integration/fixed-timeline-native-browser-postgres.test.ts#saves the actual chosen craft order"
       ],
       "newTests": [
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#keeps the actual old non-wizard draft"
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#keeps the actual old non-wizard draft",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#blocks a legacy publish while a newer craft choice"
       ],
-      "initialization": "用真实开发来源准备齐全的旧非向导草稿，两个已保存步骤、未确认顺序及绑定原图。另准备没有做出加工决定的旧草稿。新建原向导和外洗夹具不改初始化。",
+      "initialization": "用真实开发来源准备齐全的旧非向导草稿，两个已保存步骤、未确认顺序及绑定原图。另准备没有做出加工决定的旧草稿。新建原向导和外洗夹具不改初始化。 独立夹具已保存明确不加工，再从原入口改点需要或特殊工艺，未选择时故意点击原发布。",
       "dateAndPermission": "使用原样衣设计师认证及原草稿写权限，未改变日期、发号、老单、独立洗水或大货适用工艺。",
-      "expectation": "原章节保存、返回和重开同一草稿，原图、顺序与未确认标志不变。未选先保存还是未选，明确按不需要再保存才读出不加工。新建原校验报错和焦点恢复保持。",
+      "expectation": "原章节保存、返回和重开同一草稿，原图、顺序与未确认标志不变。未选先保存还是未选，明确按不需要再保存才读出不加工。新建原校验报错和焦点恢复保持。 旧候选曾把未完成意图按上一次不加工发布成功，复验必须核未发出原发布请求、原草稿仍能按原记录保存。",
       "checks": [
-        "craft-legacy-v4",
-        "craft-current-entry-final",
-        "craft-gate-pinned"
+        "craft-review-final-native",
+        "craft-review-final-pinned"
       ]
     },
     {
@@ -61,9 +61,8 @@
       "dateAndPermission": "只使用本单精确发布轮次的既有签名附件路径和原权限，未改原指派、校验、交期、发布或审批时钟。",
       "expectation": "两个原入口的确认 POST 均成功，数据库同源仅一份正式记录。原工艺、顺序、说明附图不变，浏览器可经原权限读取精确版本挂图。",
       "checks": [
-        "craft-current-entry-final",
-        "craft-preorder-pinned-v4",
-        "craft-gate-pinned"
+        "craft-review-final-native",
+        "craft-review-final-pinned"
       ]
     },
     {
@@ -88,8 +87,8 @@
       "dateAndPermission": "按原设计师办理复版和原纸样角色读回，冻结历史、他人附件和已锁权限均未更改，不改迁移或后端。",
       "expectation": "新轮只改变编辑过的非外洗说明；发布后的原工艺标签、顺序、附件和报价工艺任务不变，历史打印仍不包含本轮参考图。",
       "checks": [
-        "craft-current-entry-final",
-        "craft-retained-reader-v3"
+        "craft-review-final-native",
+        "craft-review-final-retained"
       ]
     },
     {
@@ -116,134 +115,83 @@
       "dateAndPermission": "保留本来存在的 required 语义和原校验，不改变谁可操作，也不重写历史或推广到大货共享控件。",
       "expectation": "一个标签只有一个星号且不独立一行，卡片占可用宽度并按容器换行；原缺项依然定位拦截、补齐照常发布。",
       "checks": [
-        "craft-legacy-v4",
-        "craft-current-entry-final"
+        "craft-review-final-native",
+        "craft-review-final-pinned"
       ]
     }
   ],
   "checks": [
     {
-      "id": "craft-legacy-v4",
+      "id": "craft-review-final-native",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 1,
+      "passed": 4,
       "failed": 0,
-      "skipped": 47,
-      "command": "bash /tmp/dx-craft-ui-native.sh craft-legacy-v4 56891 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'keeps the actual old non-wizard draft'",
-      "testedHead": "9a09889d3ab9607b26074e8c5090a27bb5b20043",
-      "sourceFingerprint": "0ce4e64056de7cf67e904400bf3457276f0a9a0b8c5790acb09091d9499f2f42",
-      "context": "Real Chromium 141.0.7390.37 and PostgreSQL 16.16 with isolated non-root app roles, immutable source and true original entrance. Both private databases have no leftover test schemas. Base plus candidate source diff in /tmp/dx-module02-craft-ui. Raw log and Vitest JSON: /tmp/dx-module02-craft-evidence/craft-legacy-v4.{log,json}.",
-      "startedAt": "2026-12-05T02:26:24Z",
-      "endedAt": "2026-12-05T02:27:37Z",
-      "logSha256": "985bc732dd56e9ddae3b91689c23f911f4e961a9f87c2242d14c50b66b821e36",
+      "skipped": 45,
+      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh craft-review-final-native 56901 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'blocks a legacy publish while|keeps the actual old non-wizard draft|keeps selected board reference originals|fills missing procurement quantity'",
+      "testedHead": "2f61226360305668d3982a3f388c527f857bc5d7",
+      "sourceFingerprint": "7aa850083e635aa2c90db21aae8d5b4c0016c04209496fe8410082526b7e9757",
+      "context": "Real signed original App, Chromium 141.0.7390.37, PostgreSQL 16.16 isolated app role, verified cleanup in both databases. Candidate diff in /tmp/dx-module02-craft-remote-verification. Raw log and Vitest JSON in /tmp/dx-module02-craft-evidence/craft-review-final-native.{log,json}.",
+      "log": "/tmp/dx-module02-craft-evidence/craft-review-final-native.log",
+      "cwd": "/tmp/dx-module02-craft-remote-verification",
+      "startedAt": "2026-12-05T02:40:51Z",
+      "endedAt": "2026-12-05T02:43:03Z",
+      "logSha256": "4339966c74bab9c7637fe7e5090f1a8e1be4ecdb1fbe4e34e62a21d203af13c3",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "f2dcfc2d3877c280b1dd8793ef6f2e806ee0a74ab0f1efd8435db76ec72ad8be"
+          "sha256": "9f428a73a72c9cde44424a5ee22c857369d6fcfa9ac2a9f0001574ef1868de0e"
         }
       ]
     },
     {
-      "id": "craft-current-entry-final",
+      "id": "craft-review-final-pinned",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 6,
+      "passed": 4,
       "failed": 0,
-      "skipped": 42,
-      "command": "bash /tmp/dx-craft-ui-native.sh craft-current-entry-final 56896 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'keeps the same pure development source|fills missing procurement quantity|keeps selected board reference originals|uses one responsive creation craft card|returns to the actual craft control when a workbench craft attachment blocks publication|publishes outside washing alone'",
-      "testedHead": "9a09889d3ab9607b26074e8c5090a27bb5b20043",
-      "sourceFingerprint": "0ce4e64056de7cf67e904400bf3457276f0a9a0b8c5790acb09091d9499f2f42",
-      "context": "Real Chromium 141.0.7390.37 and PostgreSQL 16.16 with isolated non-root app roles, immutable source and true original entrance. Both private databases have no leftover test schemas. Base plus candidate source diff in /tmp/dx-module02-craft-ui. Raw log and Vitest JSON: /tmp/dx-module02-craft-evidence/craft-current-entry-final.{log,json}.",
-      "startedAt": "2026-12-05T02:28:05Z",
-      "endedAt": "2026-12-05T02:31:33Z",
-      "logSha256": "c5717aaef4ab23293aa0e0e61d8e83e8620fef99c0d8369d42e784a9c4ffa0bb",
+      "skipped": 52,
+      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh craft-review-final-pinned 56902 tests/integration/preorder-material-investment-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'resumes an unnumbered draft, recovers preorder publication|saves the actual chosen craft order as a native draft and restores it at1165px|converts the original preorder in the wizard|lets the actual merchandiser enter'",
+      "testedHead": "2f61226360305668d3982a3f388c527f857bc5d7",
+      "sourceFingerprint": "7aa850083e635aa2c90db21aae8d5b4c0016c04209496fe8410082526b7e9757",
+      "context": "Real signed original App, Chromium 141.0.7390.37, PostgreSQL 16.16 isolated app role, verified cleanup in both databases. Candidate diff in /tmp/dx-module02-craft-remote-verification. Raw log and Vitest JSON in /tmp/dx-module02-craft-evidence/craft-review-final-pinned.{log,json}.",
+      "log": "/tmp/dx-module02-craft-evidence/craft-review-final-pinned.log",
+      "cwd": "/tmp/dx-module02-craft-remote-verification",
+      "startedAt": "2026-12-05T02:41:07Z",
+      "endedAt": "2026-12-05T02:43:11Z",
+      "logSha256": "ab229e4074d5e9a1a476ecd7337defb163ec4b2abe43039a5b9688792f599a04",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "2439556acf50b48956fd1d918f4a5770508624a917add7461e6762b4f0cd1598"
+          "sha256": "03bc421b7644e114032db3bc08bd431738c59014e7fdebc96970deef9d5c5492"
         }
       ]
     },
     {
-      "id": "craft-preorder-pinned-v4",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 2,
-      "failed": 0,
-      "skipped": 3,
-      "command": "bash /tmp/dx-craft-ui-native.sh craft-preorder-pinned-v4 56890 tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t 'converts the original preorder in the wizard|lets the actual merchandiser enter'",
-      "testedHead": "9a09889d3ab9607b26074e8c5090a27bb5b20043",
-      "sourceFingerprint": "0ce4e64056de7cf67e904400bf3457276f0a9a0b8c5790acb09091d9499f2f42",
-      "context": "Real Chromium 141.0.7390.37 and PostgreSQL 16.16 with isolated non-root app roles, immutable source and true original entrance. Both private databases have no leftover test schemas. Base plus candidate source diff in /tmp/dx-module02-craft-ui. Raw log and Vitest JSON: /tmp/dx-module02-craft-evidence/craft-preorder-pinned-v4.{log,json}.",
-      "startedAt": "2026-12-05T02:28:05Z",
-      "endedAt": "2026-12-05T02:29:37Z",
-      "logSha256": "45c8795509c6a5305fd9d92bf99b1afce62594f1287de70ba3a321c9627f492b",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "b1b61afa3ff9ce798bbee17f84be23612cf069c600f8f7c86e2bfa17bcf19723"
-        }
-      ]
-    },
-    {
-      "id": "craft-gate-pinned",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 2,
-      "failed": 0,
-      "skipped": 48,
-      "command": "bash /tmp/dx-craft-ui-native.sh craft-gate-pinned 56895 tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts -t 'resumes an unnumbered draft, recovers preorder publication|saves the actual chosen craft order as a native draft and restores it at1165px'",
-      "testedHead": "9a09889d3ab9607b26074e8c5090a27bb5b20043",
-      "sourceFingerprint": "0ce4e64056de7cf67e904400bf3457276f0a9a0b8c5790acb09091d9499f2f42",
-      "context": "Real Chromium 141.0.7390.37 and PostgreSQL 16.16 with isolated non-root app roles, immutable source and true original entrance. Both private databases have no leftover test schemas. Base plus candidate source diff in /tmp/dx-module02-craft-ui. Raw log and Vitest JSON: /tmp/dx-module02-craft-evidence/craft-gate-pinned.{log,json}.",
-      "startedAt": "2026-12-05T02:26:34Z",
-      "endedAt": "2026-12-05T02:28:14Z",
-      "logSha256": "ef1f362d8281ec1e2f3b18fa6fc3e6a631dce4c7c471bb71671157960771ce6f",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "07903ebbd1ee504437d7e278eaa0c971f140edb92b3d6c7f26947cbbb42a86ee"
-        }
-      ]
-    },
-    {
-      "id": "craft-retained-reader-v3",
+      "id": "craft-review-final-retained",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 45,
-      "command": "bash /tmp/dx-craft-ui-native.sh craft-retained-reader-v3 56894 tests/integration/development-execution-read-native-browser-postgres.test.ts -t 'submits current edits to a retained revision draft|Acceptance R3 continues existing independent revision drafts'",
-      "testedHead": "9a09889d3ab9607b26074e8c5090a27bb5b20043",
-      "sourceFingerprint": "0ce4e64056de7cf67e904400bf3457276f0a9a0b8c5790acb09091d9499f2f42",
-      "context": "Real Chromium 141.0.7390.37 and PostgreSQL 16.16 with isolated non-root app roles, immutable source and true original entrance. Both private databases have no leftover test schemas. Base plus candidate source diff in /tmp/dx-module02-craft-ui. Raw log and Vitest JSON: /tmp/dx-module02-craft-evidence/craft-retained-reader-v3.{log,json}.",
-      "startedAt": "2026-12-05T02:28:06Z",
-      "endedAt": "2026-12-05T02:29:31Z",
-      "logSha256": "128de4c7f6250ff9b3ccec7d5f4c5e64ee3f1bc26f59c97ca0e2877ca0e8f9fb",
+      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh craft-review-final-retained 56903 tests/integration/development-execution-read-native-browser-postgres.test.ts -t 'submits current edits to a retained revision draft|Acceptance R3 continues existing independent revision drafts'",
+      "testedHead": "2f61226360305668d3982a3f388c527f857bc5d7",
+      "sourceFingerprint": "7aa850083e635aa2c90db21aae8d5b4c0016c04209496fe8410082526b7e9757",
+      "context": "Real signed original App, Chromium 141.0.7390.37, PostgreSQL 16.16 isolated app role, verified cleanup in both databases. Candidate diff in /tmp/dx-module02-craft-remote-verification. Raw log and Vitest JSON in /tmp/dx-module02-craft-evidence/craft-review-final-retained.{log,json}.",
+      "log": "/tmp/dx-module02-craft-evidence/craft-review-final-retained.log",
+      "cwd": "/tmp/dx-module02-craft-remote-verification",
+      "startedAt": "2026-12-05T02:41:07Z",
+      "endedAt": "2026-12-05T02:42:37Z",
+      "logSha256": "1cb4a96c2321b926c53e8d2289829aceaab81dc28d33b16f893a27e5bd4d0c86",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "f20bafa5e3481772c7ecb97dc9b93b3c6db8091963d83407563a41cfec124975"
+          "sha256": "8b878b49959981b9115b7447d786db0679c251ed49e90d0ab939e32d3a68edfe"
         }
       ]
-    },
-    {
-      "id": "typecheck-final",
-      "kind": "command",
-      "status": "passed",
-      "exitCode": 0,
-      "command": "node_modules/.bin/tsc -p apps/web/tsconfig.json --noEmit",
-      "testedHead": "9a09889d3ab9607b26074e8c5090a27bb5b20043",
-      "sourceFingerprint": "0ce4e64056de7cf67e904400bf3457276f0a9a0b8c5790acb09091d9499f2f42",
-      "context": "Actual TypeScript no-emit with the pinned local Node and the candidate source plus test diff in /tmp/dx-module02-craft-ui",
-      "startedAt": "2026-12-05T02:29:11Z",
-      "endedAt": "2026-12-05T02:30:35Z",
-      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
   ]
 }

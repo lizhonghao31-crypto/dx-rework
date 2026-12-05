@@ -14,7 +14,7 @@ import {NumberedDraftIdentitySchema,NumberedDraftInputSchema} from '@dx-rework/c
 import type {CreationDraftSnapshot,PendingCreationCraft} from './development-creation-draft.js';
 import type {CreationOutgoing} from './use-development-creation-draft.js';
 import {craftFieldSteps,DevelopmentCreationCraftField} from './independent-craft-field.js';
-import {DevelopmentLegacyCraftField} from './development-craft-entry.js';
+import {DevelopmentLegacyCraftField,legacyCraftPrompt,type LegacyCraftPending} from './development-craft-entry.js';
 import {DevelopmentReadOnlyCraft} from './development-craft-requirements.js';
 import {DevelopmentRequiredLabel} from './development-required-label.js';
 import {useOrderTimeApplication} from './order-time-application.js';
@@ -158,11 +158,13 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
     :document;
   const craftReadOnly=!preorder&&Boolean(source||published||intent==='confirm_order'||document.customerOrderDraft?.stage==='preorder');
   const creationCraft=guided&&!preorder&&!craftReadOnly;
+  const legacyCraft=!guided&&!preorder&&!craftReadOnly;
+  const [legacyPending,setLegacyPending]=useState<LegacyCraftPending>(null);
   const [pendingCraft,setPendingCraft]=useState<PendingCreationCraft|undefined>(creation?.snapshot?.pendingCraft);
   const selectedCraft=craftFieldSteps(document.craft,document.craftSteps);
   const needsCraft=selectedCraft.length||pendingCraft?true:document.workbenchSheet?.processingSelected?false:null;
   const craftMessage=creationCraft&&needsCraft===true
-    ?pendingCraft==='special-required'?'请选择具体特殊工艺':!selectedCraft.length?'请选择至少一道加工工艺':undefined:undefined;
+    ?pendingCraft==='special-required'?'请选择具体特殊工艺':!selectedCraft.length?'请选择至少一道加工工艺':undefined:legacyCraft?legacyCraftPrompt(legacyPending):undefined;
   const craftIssue=craftMessage?{id:pendingCraft==='special-required'?'development-craft-special':'development-workbench-processingSelected',label:'加工工艺',message:craftMessage}:null;
   const workbenchCraftControl=guided?"development-workbench-processingSelected":undefined;
   const resolveIssueField=(issue:DocumentIssue):DocumentIssue=>
@@ -358,7 +360,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
     writing.current = true; setBusy(true); setError("");setErrorField(null);
     let phase:SubmissionPhase='preparing';
     try {
-      if(!draftOnly&&craftIssue){showBusinessError(action,documentIssuesForDialog([craftIssue]));return false;}
+      if(!draftOnly&&craftIssue){if(guided)showBusinessError(action,documentIssuesForDialog([craftIssue]));else setError(craftIssue.message);return false;}
       if(guided&&!draftOnly&&!document.templateConfirmed){
         const message="请在基本资料明确选择衣类";
         showBusinessError(action,[{type:"missing",message,field:{id:"development-create-garment",label:"衣类"}}]);
@@ -752,7 +754,9 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
       const pending=steps.some(step=>step.craftKind==='special')?undefined:pendingCraft==='special-required'?'special-required':steps.length?undefined:'required';
       return applyCreationCraft(steps,confirmed,pending);
     }}/>
-   :!preorder&&!craftReadOnly?<DevelopmentLegacyCraftField document={document} fixedCraft={fixedCraft} disabled={busy} onChange={changeCraft}/>:undefined;
+   :legacyCraft?<DevelopmentLegacyCraftField document={document} fixedCraft={fixedCraft} disabled={busy} pending={legacyPending} onPending={next=>{
+      if(error===legacyCraftPrompt(legacyPending))setError('');setLegacyPending(next);
+    }} onChange={changeCraft}/>:undefined;
   const changeGroup=(group:DigitalOrderInput['productGroup'])=>{
     if(document.workbenchSheet)edit({workbenchSheet:{...document.workbenchSheet,gender:group==='男装'||group==='男童'?'男装':'女装'}});
   };

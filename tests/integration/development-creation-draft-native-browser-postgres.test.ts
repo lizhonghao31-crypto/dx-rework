@@ -1,3 +1,4 @@
+import {legacyCraftPrompt} from '../../apps/web/src/development-craft-entry.js';
 import {confirmedTechnicalFixture,publishedTechnicalFixture} from '../helpers/development-technical-fixture.js';
 import {DigitalQuotationService} from '../../apps/api/src/production-platform/quotation-service.js';
 import {OrderTimeRequestRepository} from '../../apps/api/src/production-platform/order-time-request-repository.js';
@@ -3090,6 +3091,52 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    await page.reload();await openCraft();
    expect(await no.getAttribute('aria-pressed')).toBe('true');
   }catch(error){await writeFile(join(h.evidence,'legacy-craft-coverage-failure.txt'),await tab.page.locator('body').innerText());throw error;}
+  finally{await tab.close();}
+ });
+ it('blocks a legacy publish while a newer craft choice is incomplete without blocking its draft save',async()=>{
+  const designer=h.f.people['sample-designer']!,identity=new DigitalProductionIdentityService(h.db,true),forms=new DigitalDevelopmentService(h.db,true,h.patternOrders);
+  const style='TEST-LEGACY-PENDING-CRAFT-'+randomUUID();
+  const {sourceId}=await identity.createSource(designer,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID(),true);
+  const category=(await h.db.query("SELECT price_id FROM pattern_room_prices WHERE kind='category' AND enabled ORDER BY price_id LIMIT 1")).rows[0]!;
+  await forms.save(designer,sourceId,{expectedVersion:0,document:{...initialDevelopmentDocument(),quantity:1,sizes:['M'],sizeQuantities:[1],sampleSize:'M',
+   measurements:[{name:'胸围',values:['50']}],patternCategoryId:category.price_id,files:[{attachmentId:await h.f.image(designer),kind:'款图'}],
+   workbenchSheet:{version:1,styleName:'TEST 已登记不加工',brand:'TEST 原品牌',gender:'男装',boardType:'头版',processingSelected:true,referenceNote:'',
+    sewingRows:[{rowId:randomUUID(),color:'黑',size:'M',quantity:1}]}}},randomUUID());
+  const tab=await h.open(designer.actorId,1165,{},`/ui/digital-production?workspace=designer&section=workspace&development=${sourceId}`);
+  try{
+   const page=tab.page,nav=page.getByRole('navigation',{name:'单据章节',exact:true}),publish=page.getByRole('button',{name:'发布开发单',exact:true});
+   const craft=()=>nav.getByRole('button',{name:'工艺要求',exact:true}).click();
+   await nav.getByRole('button',{name:'打板信息',exact:true}).click();
+   await page.getByText(/^执行单价：/).waitFor();
+   await expect.poll(()=>publish.isEnabled(),{timeout:12000}).toBe(true);
+   await craft();
+   const area=page.locator('.development-create #development-craft-requirements:visible');
+   const yes=area.getByRole('button',{name:'需要',exact:true}),no=area.getByRole('button',{name:'不需要',exact:true});
+   expect(await no.getAttribute('aria-pressed')).toBe('true');
+   await yes.click();
+   // The toolbar is also reachable while another chapter is open.
+   await nav.getByRole('button',{name:'款图与制作说明',exact:true}).click();
+   const publishRequests=()=>h.requests.filter(row=>row.session===tab.session&&row.method==='POST'&&row.path.endsWith('/development/publish'));
+   const before=publishRequests().length;
+   await publish.click();
+   const commonPrompt=legacyCraftPrompt('common');expect(commonPrompt).toBe('请选择至少一道加工工艺');
+   await page.getByText(commonPrompt!,{exact:true}).waitFor();
+   expect(publishRequests()).toHaveLength(before);
+   await craft();
+   const special=area.getByRole('group',{name:'特殊工艺',exact:true}).getByRole('button',{name:'有',exact:true});
+   await special.click();
+   await publish.click();
+   const specialPrompt=legacyCraftPrompt('special');expect(specialPrompt).toBe('请选择具体特殊工艺');
+   await page.getByRole('alert').filter({hasText:specialPrompt!}).waitFor();
+   expect(publishRequests()).toHaveLength(before);
+   const save=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith(`/sources/${sourceId}/development`));
+   await page.getByRole('button',{name:'保存开发资料草稿',exact:true}).click();
+   const receipt=await save;expect(receipt.status(),await receipt.text()).toBe(200);
+   expect(await receipt.json()).toMatchObject({sourceId,status:'draft',document:{craft:'无',workbenchSheet:{processingSelected:true}}});
+   await no.click();
+   expect(await area.getByText('请选择具体特殊工艺',{exact:true}).count()).toBe(0);
+   expect(await no.getAttribute('aria-pressed')).toBe('true');
+  }catch(error){await writeFile(join(h.evidence,'legacy-craft-pending-failure.txt'),await tab.page.locator('body').innerText());throw error;}
   finally{await tab.close();}
  });
  it('opens two independent server drafts from a new authenticated browser session, retaining three PO rows and two original ready files',async()=>{
