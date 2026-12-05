@@ -3789,7 +3789,11 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     const full=await tasks.documents(root,taskId);
     expect(full).toMatchObject({development:{state:'published',id:ready.sourceId,version:1},instruction:{state:'published',id:ready.id,version:1},budget:{state:'published',id:ready.id,version:2}});
     const limited=await tasks.documents(worker,taskId);
-    expect(limited.development).toEqual(full.development);
+    const {sourceReadiness,...samePublishedDevelopment}=full.development;
+    expect(sourceReadiness).toBe(true);
+    // Both readers see the same exact technical document. The paper task itself
+    // does not grant this separate whole-source panel capability.
+    expect(limited.development).toEqual(samePublishedDevelopment);
     expect((await new DigitalDevelopmentService(database,true).read(worker,ready.sourceId)).sourceId).toBe(ready.sourceId);
     expect(limited.budget).toEqual({state:'unavailable'});expect(JSON.stringify(limited)).not.toMatch(/salePrice|unitPrice|attachmentId/);
     const stranger=await budgetDesignerFixture();await expect(tasks.documents(stranger.designer,taskId)).rejects.toMatchObject({statusCode:404});

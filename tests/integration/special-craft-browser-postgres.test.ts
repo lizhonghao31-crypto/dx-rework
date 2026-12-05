@@ -251,16 +251,29 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
   const {page,context}=await h.open(designer.actorId,1165,{},'/ui/digital-production?development='+source.sourceId);
   try{
    await page.getByRole('button',{name:'保存开发资料草稿',exact:true}).waitFor();
-   const selector=page.getByLabel('工艺特殊工艺',{exact:true});
-   await selector.selectOption(items[0]!.id);await selector.selectOption(items[1]!.id);
-   const group=page.getByRole('group',{name:'工艺',exact:true});await group.getByLabel('印花',{exact:true}).check();
-   await page.getByRole('button',{name:'TEST UI烫钻前移',exact:true}).click();
+   const craftChapter=page.getByRole('button',{name:'工艺要求',exact:true});
+   await craftChapter.click();
+   const group=page.getByRole('group',{name:'工艺',exact:true});
+   await group.getByRole('group',{name:/^是否需要加工工艺/}).getByRole('button',{name:'需要',exact:true}).click();
+   await group.getByRole('group',{name:'特殊工艺',exact:true}).getByRole('button',{name:'有',exact:true}).click();
+   const selector=group.getByRole('combobox',{name:'选择具体特殊工艺',exact:true});
+   for(const item of items){
+    await selector.click();
+    await page.getByRole('option',{name:item.definition.name,exact:true}).click();
+   }
+   await group.getByLabel('印花',{exact:true}).check();
+   const stations=group.getByRole('list',{name:'工艺实际顺序',exact:true});
+   await stations.getByRole('button',{name:'TEST UI烫钻前移',exact:true}).click();
+   await expect.poll(()=>stations.locator('li > span').allTextContents()).toEqual(['TEST UI烫钻','TEST UI激光','印花']);
    await saveDraftAndReadReceipt(page,source.sourceId,1);
    const reopened=await forms.read(designer,source.sourceId);
    expect(reopened.version).toBe(2);
    const saved=reopened.document!.craftSteps!;
    expect(saved.map(step=>step.specialCraft?.definition.name??step.craftKind)).toEqual(['TEST UI烫钻','TEST UI激光','printing']);
    expect(saved.map(step=>step.sequence)).toEqual([1,2,3]);
+   await page.reload();
+   await craftChapter.click();
+   await expect.poll(()=>stations.locator('li > span').allTextContents()).toEqual(['TEST UI烫钻','TEST UI激光','印花']);
    await page.screenshot({path:join(h.evidence,'special-craft-source-order-1165.png'),fullPage:true});
    expect(h.errors).toEqual([]);
   }finally{await context.close();}
