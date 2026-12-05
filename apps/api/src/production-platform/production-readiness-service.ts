@@ -119,6 +119,13 @@ export class ProductionReadinessService{
    leader,designer,merch,originalPreorderMerch,warehouse,color};
  }
  async authorize(actor:TrustedActorContext,resource:PreparationResource){await this.access(this.database,actor,resource);}
+ async canDisplaySourceReadiness(db:PreparationDB,actor:TrustedActorContext,sourceId:string){
+  try{await this.access(db,actor,{kind:'source',id:sourceId});return true;}
+  catch(error){
+   if(error instanceof ApplicationError&&(error.statusCode===403||error.statusCode===404))return false;
+   throw error;
+  }
+ }
  async authorizeAttachmentUpload(actor:TrustedActorContext,resource:PreparationResource,transaction?:PoolClient){
   const db=transaction??this.database;
   // Serialize the attachment write with cancellation, after any object storage I/O.

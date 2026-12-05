@@ -1,4 +1,5 @@
 import {workbenchBoardLabel} from './development-workbench-board-brief.js';
+import {ProductionReadinessService} from './production-readiness-service.js';
 import {continuingNativeCraftTasks,craftDisplayKinds,visibleDevelopmentCraftSteps} from './development-board-craft-continuity.js';
 import {activeIndependentCraftTasks,prepareIndependentCraftPosition,type CraftAttemptPosition} from './development-independent-craft-tasks.js';
 import type {QualityDirectoryItem,QualityDirectoryQuery,WarehouseNativeTaskQuery} from '@dx-rework/contracts/production-readiness';
@@ -425,7 +426,7 @@ export class DigitalProductionTaskService {
   }
   async documents(actor:TrustedActorContext,id:string){
     const db=await this.database.connect();
-    try{await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');const result=await taskDocuments(db,actor,id);await db.query('COMMIT');return result;}
+    try{await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');const readiness=new ProductionReadinessService(this.database);const result=await taskDocuments(db,actor,id,sourceId=>readiness.canDisplaySourceReadiness(db,actor,sourceId));await db.query('COMMIT');return result;}
     catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
   }
   async resourceDocuments(actor:TrustedActorContext,kind:'source'|'order',id:string){

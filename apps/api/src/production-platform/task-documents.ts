@@ -5,7 +5,7 @@ import {DigitalProductionAccessPolicy,digitalNotFound} from './access-policy.js'
 import {developmentDocumentRow} from './development-round-repository.js';
 
 /** Document references only. Every reader retains its own original authorization. */
-export async function taskDocuments(db:PoolClient,actor:TrustedActorContext,id:string):Promise<DigitalTaskDocuments>{
+export async function taskDocuments(db:PoolClient,actor:TrustedActorContext,id:string,sourceReadiness?:(sourceId:string)=>Promise<boolean>):Promise<DigitalTaskDocuments>{
  const policy=new DigitalProductionAccessPolicy(db);await policy.assert(actor,'task',id,'technical');
  const task=(await db.query('SELECT t.route_version,a.source_id,a.production_order_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE task_id=$1',[id])).rows[0]??digitalNotFound();
  const result:DigitalTaskDocuments={development:{state:'unavailable'},instruction:{state:'not_applicable'},budget:{state:'not_applicable'}};
@@ -14,6 +14,8 @@ export async function taskDocuments(db:PoolClient,actor:TrustedActorContext,id:s
  if(task.source_id){
   const row=await developmentDocumentRow(db,task.source_id,task.route_version);
   result.development=row?.status==='published'?{state:'published',id:task.source_id,version:task.route_version,label:'本次采用'}:{state:row?'draft':'missing'};
+  // An exact task grants technical documents, not the separate source readiness panel.
+  if(result.development.state==='published'&&await sourceReadiness?.(task.source_id))result.development.sourceReadiness=true;
  }
  const orderId=task.production_order_id??(task.source_id?(await db.query('SELECT production_order_id FROM digital_production_orders WHERE source_id=$1',[task.source_id])).rows[0]?.production_order_id:null);
  if(!orderId)return result;
