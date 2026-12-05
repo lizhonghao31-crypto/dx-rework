@@ -2040,7 +2040,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect((await f.db.query('SELECT * FROM digital_development_size_review_requests WHERE source_id=$1',[commentSourceId])).rows).toEqual(before);
    const facts=(await f.db.query('SELECT precision,occurred_at,occurred_date::text AS date FROM digital_development_comment_times WHERE source_id=$1',[commentSourceId])).rows;expect(facts).toEqual([{precision:'date',occurred_at:null,date:'2026-11-09'}]);
    await page.screenshot({path:join(evidence,'customer-approval-time-1165.png'),fullPage:true});
-   const designer=await browser.newContext({viewport:{width:1165,height:747}});
+   const designer=await browser.newContext({viewport:{width:390,height:747}});
    try{
     await designer.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);
     const workbench=await designer.newPage(),writes:string[]=[];
@@ -2122,7 +2122,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect(await history.getByText(/实际发生：2026-11-09/).isVisible()).toBe(true);
     expect((await f.db.query('SELECT * FROM digital_development_size_review_requests WHERE source_id=$1 ORDER BY final_comment_version',[commentSourceId])).rows).toEqual(reviewsBefore);
     expect(await feedback.locator(':scope > article').first().getByText(finalText,{exact:true}).isVisible()).toBe(true);
-    await workbench.screenshot({path:join(evidence,'c5-customer-feedback-two-actions-1165.png'),fullPage:true});
+    await workbench.screenshot({path:join(evidence,'c5-customer-feedback-two-actions-390.png'),fullPage:true});
    }finally{await designer.close();}
   }catch(error){await page.screenshot({path:join(evidence,'customer-approval-time-failure.png'),fullPage:true});await writeFile(join(evidence,'customer-approval-time-failure-body.txt'),await page.locator('body').innerText());throw error;}finally{await context.close();}
  });
@@ -2182,11 +2182,24 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await page.getByRole('region',{name:'当前办理',exact:true}).count()).toBe(0);
    expect(await page.getByRole('region',{name:'开发进度',exact:true}).count()).toBe(0);
    const headings=page.locator('.designer-order-area > summary > h2');
-   expect(await headings.allTextContents()).toEqual(['开发单资料','交资料','客户评语','对客户报价表','样衣寄出','订单单据','操作记录']);
+   const documentHeading=page.getByRole('heading',{name:'开发单资料',exact:true});
+   const handoverHeading=page.getByRole('heading',{name:'交资料',exact:true});
+   const customerHeading=page.getByRole('heading',{name:'客户评语',exact:true});
+   const later=['对客户报价表','样衣寄出','订单单据','操作记录'];
+   expect(await headings.allTextContents()).toEqual(['开发单资料','客户评语','交资料',...later]);
    expect(await page.locator('.designer-order-area[open] > summary > h2').allTextContents()).toEqual(['开发单资料']);
+   const wideDocument=(await documentHeading.boundingBox())!,wideCustomer=(await customerHeading.boundingBox())!;
+   expect(wideCustomer.x).toBeGreaterThan(wideDocument.x+wideDocument.width);
+   expect(Math.abs(wideDocument.y-wideCustomer.y)).toBeLessThanOrEqual(2);
+   await page.screenshot({path:join(evidence,'s1-designer-seven-regions-1165.png')});
    await page.setViewportSize({width:390,height:747});
+   await expect.poll(()=>headings.allTextContents()).toEqual(['开发单资料','交资料','客户评语',...later]);
+   const narrowDocument=(await documentHeading.boundingBox())!,narrowHandover=(await handoverHeading.boundingBox())!,narrowCustomer=(await customerHeading.boundingBox())!;
+   expect(Math.abs(narrowDocument.x-narrowHandover.x)).toBeLessThanOrEqual(2);
+   expect(Math.abs(narrowHandover.x-narrowCustomer.x)).toBeLessThanOrEqual(2);
+   expect(narrowDocument.y).toBeLessThan(narrowHandover.y);
+   expect(narrowHandover.y).toBeLessThan(narrowCustomer.y);
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
-   await page.setViewportSize({width:1165,height:747});
    const quotation=page.locator('details.designer-order-area:has(> #designer-order-quotation)');
    await quotation.locator(':scope > summary').click();
    await quotation.getByText('客户当前确认版：',{exact:false}).waitFor();
@@ -2223,6 +2236,13 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(new URL(page.url()).searchParams.get('originalSearch')).toBe('资料版本');
    expect(new URL(page.url()).searchParams.get('development')).toBe(sourceId);
    expect(new URL(page.url()).searchParams.get('search')).toBe(source);
+   // The explicit return opens and focuses the requested chapter. Other open
+   // accordions are not part of that URL, so their height must not offset it.
+   await expect.poll(()=>records.locator(':scope > summary').evaluate(heading=>{
+    const box=heading.getBoundingClientRect();
+    return document.activeElement===heading&&window.scrollY>0&&box.top>=0&&box.bottom<=window.innerHeight;
+   })).toBe(true);
+   await page.screenshot({path:join(evidence,'s1-designer-return-to-records-390.png')});
    // Old routed bookmarks stay valid, but land at the original document
    // instead of reconstructing a second general process/todo surface.
    const alias=new URL(page.url());alias.searchParams.set('area','development');
@@ -3286,7 +3306,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const record=async()=> (await f.db.query(`SELECT e.id,e.after_state,p.event_id,p.occurred_at FROM audit_events e
    JOIN digital_series_source_events p ON p.source_record_id=e.id WHERE e.action='design_formal_handover_completed' AND e.entity_id=$1`,[id])).rows;
   await body(await send('POST',`${path}/production-readiness/materials`,material(first.actorId,0)));
-  const sampleKey=randomUUID();
+  let sampleKey=randomUUID();
   const early=last==='quotation-last'?await body(await send('POST',sample,receipt(first.actorId),token,sampleKey)):null;
   expect((await view()).formal).toBeUndefined();expect(await record()).toEqual([]);
   await new DigitalProductionAccessService(f.db).setCustomerDefault(f.root,'PD',first.actorId);
@@ -3331,7 +3351,25 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   if(last==='sample-last'){
    expect((await view()).formal).toEqual({currentComplete:false,historicalCompletion:null});expect(await record()).toEqual([]);
   }
-  const originalSample=early??await body(await send('POST',sample,receipt(first.actorId),token,sampleKey));
+  const originalSample=early??await (async()=>{
+   const mobile=await browser.newContext({viewport:{width:390,height:747}});
+   try{
+    await mobile.addCookies([{name:'dx_rework_session',value:token,url:base}]);
+    const page=await mobile.newPage();
+    await page.goto(`${base}/ui/digital-production?workspace=designer&section=workspace&development=${id}&area=handover`);
+    const section=page.getByRole('region',{name:'交资料',exact:true});
+    const save=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname===`/api${sample}`);
+    await section.getByRole('button',{name:'确认已交样衣',exact:true}).click();
+    const response=await save;
+    expect(response.status(),await response.text()).toBe(200);
+    expect(response.request().postDataJSON()).toEqual(receipt(first.actorId));
+    sampleKey=response.request().headers()['idempotency-key']!;
+    expect(sampleKey).toBeTruthy();
+    await section.getByText('交资料—完成',{exact:true}).waitFor();
+    await page.screenshot({path:join(evidence,'c5-formal-four-sample-last-390.png'),fullPage:true});
+    return response.json();
+   }finally{await mobile.close();}
+  })();
   const after=await view(),original=(await record())[0]!;
   expect(after.formal).toMatchObject({currentComplete:true,historicalCompletion:{eventId:original.event_id}});
   const afterKpis=await body(await send('GET',designerList+'&businessView=handover'));

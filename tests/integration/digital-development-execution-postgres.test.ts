@@ -32,12 +32,14 @@ run("P06 development execution PostgreSQL", () => {
       await database.query(await readFile(new URL(`../../apps/api/migrations/${name}`, import.meta.url), "utf8"));
     // Existing-domain tables are represented only by referenced identity columns in this isolated fixture.
     // Full Gate separately replays the full real schema and original business chain.
+    // 0176_pattern_room_first_pattern.sql defines the native identity read by sewing: current_round_id is not nullable.
+    // These legacy paths have no native link; the real linked-round behavior is covered by the full-migration technical suite.
     await database.query(`CREATE TABLE sourcing_cases(sourcing_case_id uuid PRIMARY KEY);
       CREATE TABLE cutting_orders(cutting_order_id uuid PRIMARY KEY,sourcing_case_id uuid REFERENCES sourcing_cases);
       CREATE TABLE sourcing_production_orders(production_order_id uuid PRIMARY KEY,sourcing_case_id uuid REFERENCES sourcing_cases);
       CREATE TABLE receiving_receipts(receipt_id uuid PRIMARY KEY);
       CREATE TABLE rework_orders(rework_order_id uuid PRIMARY KEY);
-      CREATE TABLE pattern_room_orders(order_id uuid PRIMARY KEY);`);
+      CREATE TABLE pattern_room_orders(order_id uuid PRIMARY KEY,current_round_id uuid NOT NULL);`);
     await database.query(await readFile(new URL("../../apps/api/migrations/0218_digital_production_identity.sql", import.meta.url), "utf8"));
     await applyDigitalPoDateFixture(database);
     await database.query(`CREATE TABLE business_roles(role_code text PRIMARY KEY,display_name text,description text,enabled boolean DEFAULT true,updated_at timestamptz);

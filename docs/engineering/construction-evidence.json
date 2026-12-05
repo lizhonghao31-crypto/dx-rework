@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "3906fddceb64ce56152c4ca060197d7fd34e3350",
-  "sourceFingerprint": "3b28b4ef25fcbe7aabdc010a40ae4184473c0163b82ab4e0b6bb7d66919b1ca7",
+  "sourceFingerprint": "fbb0504a6d885fc35e09944c2d026f50c53e6193e8a7faf63c7ec4db0bed7c59",
   "risk": "full",
   "rules": [
     {
@@ -49,13 +49,12 @@
       ],
       "initialization": "现有轮表旧 check 强制模拟客户评语，已在实际 PostgreSQL 重现；0330 加一个只读历史的可空结构列，保留历史约束分支、原不可变触发器，无回填和新增表。真实浏览器发布前后分别核同一个档案、轮次和冻结原图。",
       "dateAndPermission": "设计师保留原归属和活跃岗位，原技术/材料/操作标识不扩，说明图原件带独立用途，与正式款图和客户评语原资料分离。",
-      "expectation": "只写本次说明也可发布。浏览器同窗选择 A、保留 C 未选，上传 B。原正式资料订正后，旧草稿发布拒绝；通过原弹窗按同轮新依据续办，说明和选图保留；本人工作台及 PDF 取原版资料，未选图片和异单拒绝，不在开发正式 PDF 输出。无现场变更、未做历史补打专项。 对齐已合入的客户最终确认锁，旧入口和实际复版草稿均拒绝夹带订单基本字段，技术复版仍可保存与发布。",
+      "expectation": "只写本次说明也可发布。浏览器同窗选择 A、保留 C 未选，上传 B。原正式资料订正后，旧草稿发布拒绝；通过原弹窗按同轮新依据续办，说明和选图保留；本人工作台及 PDF 取原版资料，未选图片和异单拒绝，不在开发正式 PDF 输出。无现场变更、未做历史补打专项。 对齐已合入的客户最终确认锁，旧入口和实际复版草稿均拒绝夹带订单基本字段，技术复版仍可保存与发布。 首轮 Full 的七区测试在桌面与窄屏拆开验证，保留桌面评语右栏及 390px 的原流程、返还位置，原历史仍只读。",
       "checks": [
-        "aligned-native",
-        "aligned-native-other",
-        "aligned-legacy-browser",
-        "aligned-types",
-        "aligned-protocol"
+        "green-browser",
+        "green-published-basis",
+        "green-board-refs",
+        "green-static"
       ]
     },
     {
@@ -77,7 +76,8 @@
         "apps/web/src/development-task-board-brief.tsx",
         "apps/web/src/digital-development-execution-panel.tsx",
         "apps/web/src/task-workbench-sample.tsx",
-        "tests/integration/development-technical-postgres.test.ts"
+        "tests/integration/development-technical-postgres.test.ts",
+        "tests/integration/digital-development-execution-postgres.test.ts"
       ],
       "reads": [
         "apps/api/src/production-platform/development-board-revision-route.ts#boardRevisionRoute",
@@ -85,7 +85,9 @@
         "apps/api/src/production-platform/development-workbench-board-brief.ts#taskBoardBrief"
       ],
       "oldTests": [
-        "tests/integration/development-technical-postgres.test.ts#R5 creates a separate native whole remake"
+        "tests/integration/development-technical-postgres.test.ts#R5 creates a separate native whole remake",
+        "tests/integration/digital-development-execution-postgres.test.ts#preassigns without starting clocks",
+        "tests/integration/development-technical-postgres.test.ts#finishes a still-current original paper"
       ],
       "newTests": [
         "tests/integration/development-technical-postgres.test.ts#finishes a still-current original paper"
@@ -94,10 +96,10 @@
       "dateAndPermission": "沿原岗位和轮次，实际完成才存；待主管原定价步骤未改，旧资料和工资保持。旧任务仍具资格才可提交，已取消任务不恢复。",
       "expectation": "旧纸样在新轮发布后实际提交，新轮状态独立；旧裁板、车板和最终确认完成一次，随后同一打板订单建立新执行轮，沿原批准金额及新纸样、裁板、车板实际完工；无额外工艺、洗水或寄样待办。",
       "checks": [
-        "aligned-native",
-        "aligned-native-other",
-        "aligned-old-board",
-        "aligned-types"
+        "green-pg",
+        "green-native-round",
+        "green-board-refs",
+        "green-browser"
       ]
     },
     {
@@ -134,158 +136,210 @@
       "dateAndPermission": "只由原制单岗位保存、核对与发布；原已开裁、产前依据、已发布任务和角色范围不放宽。休眠中的旧指针仅跨明确同单板房复版连续保留。",
       "expectation": "初始 60→复版草稿输入 58 但下游保持 60→新开发版后原核对 58、保留跟单人工款名→制单实际发布才读到 58，母单与制单唯一不变，原签名旧页面写入被拒。 本轮以真实已确认的原单运行同一用例，基本资料锁在复版前后持续有效。",
       "checks": [
-        "aligned-native",
-        "aligned-types"
+        "green-published-basis",
+        "green-browser",
+        "green-static"
+      ]
+    },
+    {
+      "rule": "实际新增 0330 仍按未知操作保守估算，应用前实际待执行集改变即拒绝。",
+      "source": "首轮 Full 47371749699 的 non-db 检查及既有 Acceptance 容量协议。",
+      "writes": [
+        "tests/unit/acceptance-update-policy.test.ts"
+      ],
+      "reads": [
+        "scripts/deploy/acceptance-update-policy.mjs#assertBudgetedHistory",
+        "apps/api/src/platform/migration-manifest.json"
+      ],
+      "oldTests": [
+        "tests/unit/acceptance-update-policy.test.ts#rejects changed SQL and ledger fingerprints"
+      ],
+      "initialization": "测试从实际清单按版本截取截至 0330 的历史边界，不以固定迁移条数定位。",
+      "dateAndPermission": "只修改隔离测试输入，服务端 PostgreSQL 版本和现有部署阈值均保持。",
+      "expectation": "0328 与 0329 只在既有测量条件下使用已核估算。0330 保持保守，已应用集合变化仍拒绝。",
+      "checks": [
+        "green-unit"
+      ]
+    },
+    {
+      "rule": "原任务仅按自己的来源和轮次读取复版标记，不增加兄弟任务或异单可见范围。",
+      "source": "首轮 Full 47371749699 的 non-db 检查及原任务权限边界。",
+      "writes": [
+        "tests/unit/digital-task-read-boundary.test.ts"
+      ],
+      "reads": [
+        "apps/api/src/production-platform/task-service.ts#workbenchBoardLabel",
+        "apps/api/src/production-platform/development-workbench-board-brief.ts#workbenchBoardBrief"
+      ],
+      "oldTests": [
+        "tests/unit/digital-task-read-boundary.test.ts#keeps a source task's owner-readable identity"
+      ],
+      "initialization": "隔离查询夹具同时保存本单后轮、他单同轮和本人同单同轮的原资料记录。",
+      "dateAndPermission": "保持签入身份、任务受派及技术读取范围；不增授源档案或兄弟任务读取。",
+      "expectation": "匹配原任务轮才有复版标记，越权请求不进入板房资料查询。",
+      "checks": [
+        "green-unit"
       ]
     }
   ],
   "checks": [
     {
-      "id": "aligned-native",
+      "id": "green-browser",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "eb6a10ddde523798c3b9767abe33defc7a14e8c7",
-      "sourceFingerprint": "3b28b4ef25fcbe7aabdc010a40ae4184473c0163b82ab4e0b6bb7d66919b1ca7",
-      "cwd": "/tmp/dx-board-revision-on-1182",
-      "context": "本次发布分支选择的建单原入口和 Review、真实 Chromium、隔离 PostgreSQL、同单实际客户确认、基本资料锁与制单 60→58、原计时及旧稿续办，两个库已清理。",
-      "command": "DX_DRAFT_PORT=56863 bash /tmp/dx-board-revision-aligned-evidence/run-v6-pinned.sh aligned-native --alignment-order",
-      "startedAt": "2026-12-04T15:55:38Z",
-      "endedAt": "2026-12-04T15:59:22Z",
-      "log": "/tmp/dx-board-revision-aligned-evidence/aligned-native.log",
-      "logSha256": "231bfe2fa06b09484ff21006d906b055b58ea1ddfb60f25d8450a025ad3cfd51",
+      "testedHead": "3202d8c4a202aa6fa6bb85e26577e089cc1dd177",
+      "sourceFingerprint": "fbb0504a6d885fc35e09944c2d026f50c53e6193e8a7faf63c7ec4db0bed7c59",
+      "cwd": "/tmp/dx-1183-full-fix",
+      "context": "全部用例，真实 Chromium 及隔离 PostgreSQL。宽屏校验评语在右，390px 核七区、原任务返回位置、客户评语及样衣交接实际提交，原历史详情保留。",
+      "command": "bash /tmp/dx-1183-full-cases.sh green-browser 56872 tests/integration/development-execution-read-native-browser-postgres.test.ts",
+      "startedAt": "2026-12-05T00:04:38Z",
+      "endedAt": "2026-12-05T00:14:12Z",
+      "log": "/tmp/dx-1183-full-results/green-browser.log",
+      "logSha256": "bb50664e117099510f751b2158a58caba1c926bbaabcffe3e0e89a906c687bfe",
       "kind": "tests",
-      "passed": 6,
+      "passed": 47,
       "failed": 0,
-      "skipped": 41,
+      "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "955c6266ffcab5320ebc9d7eb575362d66c333afa9aba360e206c542189a896b"
+          "sha256": "04b856ac47d5c2b3e42fbf5a02da8de244df29ddde45869eb6fc36b83585787d"
         }
       ]
     },
     {
-      "id": "aligned-native-other",
+      "id": "green-pg",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "eb6a10ddde523798c3b9767abe33defc7a14e8c7",
-      "sourceFingerprint": "3b28b4ef25fcbe7aabdc010a40ae4184473c0163b82ab4e0b6bb7d66919b1ca7",
-      "cwd": "/tmp/dx-board-revision-on-1182",
-      "context": "同一候选，实际发布基线其余原入口、普通复版旧任务，隔离 PostgreSQL、真实 Chromium，两个库已清理。",
-      "command": "DX_DRAFT_PORT=56864 bash /tmp/dx-board-revision-aligned-evidence/run-v6-pinned.sh aligned-native-other --alignment-other",
-      "startedAt": "2026-12-04T15:55:38Z",
-      "endedAt": "2026-12-04T15:57:43Z",
-      "log": "/tmp/dx-board-revision-aligned-evidence/aligned-native-other.log",
-      "logSha256": "e89bd42b52851f1bd260c18ce55a892a65fc4cc98c57b29d94c6c5dad4630f0b",
+      "testedHead": "3202d8c4a202aa6fa6bb85e26577e089cc1dd177",
+      "sourceFingerprint": "fbb0504a6d885fc35e09944c2d026f50c53e6193e8a7faf63c7ec4db0bed7c59",
+      "cwd": "/tmp/dx-1183-full-fix",
+      "context": "真实隔离 PostgreSQL 完整文件。缩小夹具只补 0176 既有原生轮列，原纸样裁板车板和辅料/机台条件未放松。",
+      "command": "bash /tmp/dx-1183-full-cases.sh green-pg 56873 tests/integration/digital-development-execution-postgres.test.ts",
+      "startedAt": "2026-12-05T00:12:10Z",
+      "endedAt": "2026-12-05T00:12:27Z",
+      "log": "/tmp/dx-1183-full-results/green-pg.log",
+      "logSha256": "869638e6c010cb5fd67b79467c2874cd34afb824998f412e79569402e563ffae",
       "kind": "tests",
-      "passed": 4,
+      "passed": 24,
       "failed": 0,
-      "skipped": 54,
+      "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "4317e98e279dace8a710c73b8b8c1a69ae9a8f64e3061fecda557856a0c6512c"
+          "sha256": "296888b3bec7800033d9f01e9add3f33ad3b725a9a169bd2d8edcfcdff9b65f8"
         }
       ]
     },
     {
-      "id": "aligned-old-board",
+      "id": "green-unit",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "1a5ee52cc3749cea479bd08983de02681908e73b",
-      "sourceFingerprint": "cda4ec12650f6ed6520734688f34d2629885b85301af23724bf51f72e5825e49",
-      "cwd": "/tmp/dx-board-revision-on-1182",
-      "context": "隔离 PostgreSQL 原角色，真实旧原生任务与原生执行交接、纸样与车板，兼容旧独立重做；两库无测试残留。",
-      "command": "DX_DRAFT_PORT=56859 bash /tmp/dx-board-revision-aligned-evidence/run-v6-pinned.sh aligned-old-board \"finishes a still-current original paper|R5 creates a separate native whole remake\" tests/integration/development-technical-postgres.test.ts",
-      "startedAt": "2026-12-04T15:48:54Z",
-      "endedAt": "2026-12-04T15:50:06Z",
-      "log": "/tmp/dx-board-revision-aligned-evidence/aligned-old-board.log",
-      "logSha256": "21e5ee472655f325e0a1cd202a09062559f31074be0aefa7e5143f47d4f3d8ff",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "scripts",
-        "package.json",
-        "package-lock.json",
-        "vitest.business-chain.config.ts",
-        "tsconfig.base.json",
-        "tests/helpers",
-        "tests/inspection-report-fixture.ts",
-        "tests/integration/development-technical-postgres.test.ts"
-      ],
-      "inputFingerprint": "bf434616b8964f3d4ef57e7f637387f37310cb366c04595cac14cf487ee87c85",
+      "testedHead": "3202d8c4a202aa6fa6bb85e26577e089cc1dd177",
+      "sourceFingerprint": "fbb0504a6d885fc35e09944c2d026f50c53e6193e8a7faf63c7ec4db0bed7c59",
+      "cwd": "/tmp/dx-1183-full-fix",
+      "context": "两个不连数据库的完整单测文件。精确迁移版本边界，0330 保持保守及 apply 前集合变更拒绝，同源不同轮和不同来源不可替用复版标记。",
+      "command": "node node_modules/vitest/vitest.mjs run --maxWorkers 1 --reporter=default --reporter=json --outputFile.json=/tmp/dx-1183-full-results/green-unit.json tests/unit/acceptance-update-policy.test.ts tests/unit/digital-task-read-boundary.test.ts",
+      "startedAt": "2026-12-05T00:12:08Z",
+      "endedAt": "2026-12-05T00:12:18Z",
+      "log": "/tmp/dx-1183-full-results/green-unit.log",
+      "logSha256": "ac1a6eb1f222f9eac4a11f8fb4f519cd868028024555dec3ac704f5d1abf5115",
       "kind": "tests",
-      "passed": 4,
+      "passed": 35,
       "failed": 0,
-      "skipped": 47,
+      "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "7220f22b455e9d643ca811c519ac106c182e584802b1b11c1cb83fe49ee3640b"
+          "sha256": "c08053c4d1ed5a22cd52e1e5d1da6a99b57b761bd3f349122ade9993801e83bc"
         }
       ]
     },
     {
-      "id": "aligned-legacy-browser",
+      "id": "green-native-round",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "85029490e1edb26d3df5767729aa327df16c65fd",
-      "sourceFingerprint": "3b28b4ef25fcbe7aabdc010a40ae4184473c0163b82ab4e0b6bb7d66919b1ca7",
-      "cwd": "/tmp/dx-board-revision-on-1182",
-      "context": "真实浏览器旧草稿续办、评语历史只读、原附件和打印、旧未确认基本资料原入口与历史轮只读。",
-      "command": "DX_DRAFT_PORT=56865 bash /tmp/dx-board-revision-aligned-evidence/run-v6-pinned.sh aligned-legacy-browser \"continues existing independent revision drafts|publishes the exact original board from feedback|submits current edits to a retained revision draft|keeps the current designer correction in place|inherits the original verified material occurrence\" tests/integration/development-execution-read-native-browser-postgres.test.ts",
-      "startedAt": "2026-12-04T16:01:00Z",
-      "endedAt": "2026-12-04T16:02:21Z",
-      "log": "/tmp/dx-board-revision-aligned-evidence/aligned-legacy-browser.log",
-      "logSha256": "2f7aed5314c7c957af77c905aa5d54040e409126bbf51fe6407d27e7544ca762",
+      "testedHead": "3202d8c4a202aa6fa6bb85e26577e089cc1dd177",
+      "sourceFingerprint": "fbb0504a6d885fc35e09944c2d026f50c53e6193e8a7faf63c7ec4db0bed7c59",
+      "cwd": "/tmp/dx-1183-full-fix",
+      "context": "完整迁移 DB 的两个原生用例。分别验证首次匹配实际后轮而不认旧轮，以及同单旧新车板各自落自己的原生轮次。",
+      "command": "bash /tmp/dx-1183-full-cases.sh green-native-round 56874 tests/integration/development-technical-postgres.test.ts -t 'binds a newly submitted first native order|finishes a still-current original paper'",
+      "startedAt": "2026-12-05T00:12:29Z",
+      "endedAt": "2026-12-05T00:12:53Z",
+      "log": "/tmp/dx-1183-full-results/green-native-round.log",
+      "logSha256": "1426801b5be1b3a7484760a8908dbf1800dc0e934e557c43e8df454fc983a55a",
       "kind": "tests",
-      "passed": 6,
+      "passed": 2,
       "failed": 0,
-      "skipped": 41,
+      "skipped": 49,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "219f0dd62269d970ba4b76772aaafa780ccdb35ac67ffa796867159760fd3b2e"
+          "sha256": "e36442514e4f8d4e880c4c753a3b51ede1c1d3060f99c41c8351538d12303629"
         }
       ]
     },
     {
-      "id": "aligned-types",
+      "id": "green-published-basis",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "1a5ee52cc3749cea479bd08983de02681908e73b",
-      "sourceFingerprint": "cda4ec12650f6ed6520734688f34d2629885b85301af23724bf51f72e5825e49",
-      "cwd": "/tmp/dx-board-revision-on-1182",
-      "context": "实际对齐候选的 API/Web 类型检查及原迁移序列。",
-      "command": "node_modules/.bin/tsc -p apps/api/tsconfig.json --noEmit && node_modules/.bin/tsc -p apps/web/tsconfig.json --noEmit && node scripts/check-migrations.mjs",
-      "startedAt": "2026-12-04T15:53:21Z",
-      "endedAt": "2026-12-04T15:54:48Z",
-      "log": "/tmp/dx-board-revision-aligned-evidence/aligned-types.log",
+      "testedHead": "3202d8c4a202aa6fa6bb85e26577e089cc1dd177",
+      "sourceFingerprint": "fbb0504a6d885fc35e09944c2d026f50c53e6193e8a7faf63c7ec4db0bed7c59",
+      "cwd": "/tmp/dx-1183-full-fix",
+      "context": "实际设计师工作区与制单原命令，基本资料锁、旧制单 60、新发布才采用 58 的隔离链路。",
+      "command": "bash /tmp/dx-1183-full-cases.sh green-published-basis 56875 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'publishes a board revision on the original source and a separate original instruction version'",
+      "startedAt": "2026-12-05T00:04:43Z",
+      "endedAt": "2026-12-05T00:05:41Z",
+      "log": "/tmp/dx-1183-full-results/green-published-basis.log",
+      "logSha256": "4c6fbb2de10e441ac660d35ba384796234ceaf1bcd473696521f80dadfeb2872",
+      "kind": "tests",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 46,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "c1de303ea2870f192a37516deaec4fecd793db93c3cdff67712a7da60fd732aa"
+        }
+      ]
+    },
+    {
+      "id": "green-board-refs",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "3202d8c4a202aa6fa6bb85e26577e089cc1dd177",
+      "sourceFingerprint": "fbb0504a6d885fc35e09944c2d026f50c53e6193e8a7faf63c7ec4db0bed7c59",
+      "cwd": "/tmp/dx-1183-full-fix",
+      "context": "真实 Chromium 和完整隔离 PG，核复版弹窗、任务版附件边界、同轮订正、最终确认锁和设计师逐 PO 日期申请。",
+      "command": "bash /tmp/dx-1183-full-cases.sh green-board-refs 56877 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'keeps selected board reference originals on the exact task|uses the signed original development routes for precise same-round correction|locks basic writes only after customer approval'",
+      "startedAt": "2026-12-05T00:05:13Z",
+      "endedAt": "2026-12-05T00:07:19Z",
+      "log": "/tmp/dx-1183-full-results/green-board-refs.log",
+      "logSha256": "f3cf5a11e7ca84d4aa31913f0dbd9aaaee05aa2713773121433110ae282bdbdb",
+      "kind": "tests",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 44,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "c5cd0989b91a0e3a9c6ebcb7a1adb1f18ea6a37363c69db4f37554ae30b8c647"
+        }
+      ]
+    },
+    {
+      "id": "green-static",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "3202d8c4a202aa6fa6bb85e26577e089cc1dd177",
+      "sourceFingerprint": "fbb0504a6d885fc35e09944c2d026f50c53e6193e8a7faf63c7ec4db0bed7c59",
+      "cwd": "/tmp/dx-1183-full-fix",
+      "context": "原前端类型检查及现有迁移静态校验，无继承或修改部署阈值。",
+      "command": "node_modules/.bin/tsc -p apps/web/tsconfig.json --noEmit && node scripts/check-migrations.mjs",
+      "startedAt": "2026-12-05T00:04:53Z",
+      "endedAt": "2026-12-05T00:06:19Z",
+      "log": "/tmp/dx-1183-full-results/green-static.log",
       "logSha256": "8ef687d0c793dfb127b540bd18d0a8db75ffa3e4df6c135569f447e901d4f5ec",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "scripts",
-        "package.json",
-        "package-lock.json",
-        "tsconfig.base.json"
-      ],
-      "inputFingerprint": "d993fb3bf576b0f044ba905a3f7ab43c0f17f3f2a80e53924147ba66f533a57c",
-      "kind": "command"
-    },
-    {
-      "id": "aligned-protocol",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "eb6a10ddde523798c3b9767abe33defc7a14e8c7",
-      "sourceFingerprint": "3b28b4ef25fcbe7aabdc010a40ae4184473c0163b82ab4e0b6bb7d66919b1ca7",
-      "cwd": "/tmp/dx-board-revision-on-1182",
-      "context": "对齐后的原 CI 协议、时钟调用索引和风险分类，未修改现有流程。",
-      "command": "node --test scripts/ci/*.test.mjs",
-      "startedAt": "2026-12-04T15:55:38Z",
-      "endedAt": "2026-12-04T15:55:49Z",
-      "log": "/tmp/dx-board-revision-aligned-evidence/aligned-protocol.log",
-      "logSha256": "de58b5c11b5b18721facb203175133a37ab524999b9d1c5c516f513e87e6a81b",
       "kind": "command"
     }
   ],

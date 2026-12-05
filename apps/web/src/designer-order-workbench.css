@@ -16,9 +16,10 @@
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   align-items: start;
-  gap: 12px;
+  gap: var(--spacing-4,1rem) 12px;
 }
 .designer-document-feedback-layout > * { min-width: 0; }
+.designer-document-feedback-layout > :last-child { grid-column: 1 / -1; }
 @media (max-width: 900px) {
   .designer-document-feedback-layout { grid-template-columns: minmax(0, 1fr); }
 }

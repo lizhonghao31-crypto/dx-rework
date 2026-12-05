@@ -7,7 +7,7 @@ import {DevelopmentEntryAction,DevelopmentEntryDate,DevelopmentEntryText} from '
 import {useDigitalDetailNavigationGuard} from './use-digital-detail-navigation-guard.js';
 import {RevisionCommentIntentContext,type RevisionCommentIntent} from './development-revision-comment-intent.js';
 import {Link} from '@astryxdesign/core/Link';
-import {useEffect,useState,type ReactNode} from 'react';
+import {useEffect,useState,useSyncExternalStore,type ReactNode} from 'react';
 import {Button} from '@astryxdesign/core/Button';
 import {Table} from '@astryxdesign/core/Table';
 import type {DevelopmentSheet} from '@dx-rework/contracts/digital-development';
@@ -41,6 +41,15 @@ type VisibleArea=Exclude<DesignerOrderArea,'development'>|'quotation'|'shipping'
 const labels:Record<VisibleArea,string>={document:'开发单资料',handover:'交资料',customer:'客户评语',quotation:'对客户报价表',shipping:'样衣寄出',records:'订单单据',history:'操作记录'};
 const labelsId=(area:VisibleArea)=>`designer-order-${area}`;
 const urls=createWebUrls(import.meta.env.BASE_URL);
+// Keep the reading and focus order aligned with the layout at both widths.
+const stackedWorkbench='(max-width: 900px)';
+const isStackedWorkbench=()=>window.matchMedia(stackedWorkbench).matches;
+const subscribeStackedWorkbench=(notify:()=>void)=>{
+ const media=window.matchMedia(stackedWorkbench);
+ media.addEventListener('change',notify);
+ return ()=>media.removeEventListener('change',notify);
+};
+const serverStackedWorkbench=()=>false;
 function designerCanExecute(task:DigitalTask,actorId:string|undefined){
  return Boolean(actorId&&task.assigneeId===actorId&&task.requiredRole==='sample_designer'&&
   DESIGNER_WORKBENCH_TASK_KINDS.has(task.taskKind)&&task.canExecute&&task.state==='ready'&&!task.paused);
@@ -231,7 +240,7 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
     region={region} sheet={sheet} confirmation={confirmation} documentPanel={region('document',document)} leading={tasks=><>
      <DesignerCurrentHandling sourceId={sourceId} round={sheet.roundNumber??1} tasks={tasks} documentVersion={sheet.version} changed={changed} asOf={exactRecords?.asOf??(journey?.sourceId===sourceId?journey.asOf:undefined)}
       existing={item?.handling?.items.length?<DesignerHandlingItems handling={item.handling} showReturnDetails hrefFor={href=>digitalChildDetailHref(href,sourceQuery('document'),urls.base)}/>:null}/>
-    </>} following={region('handover',<><DevelopmentSampleHandoverPanel sourceId={sourceId} round={sheet.roundNumber??1} documentVersion={sheet.version}
+    </>} handoverPanel={region('handover',<><DevelopmentSampleHandoverPanel sourceId={sourceId} round={sheet.roundNumber??1} documentVersion={sheet.version}
       refreshRevision={recordRefresh} onReady={setHandoverReady} onProgress={setHandoverProgress}/>
       <ProductionReadinessPanel resource={{kind:'source',id:sourceId}} sourceDocumentVersion={sheet.version} designHandoverOnly embeddedDesignHandover
        handoverSubmitLabel="保存原交接记录" onChanged={changed}/></>,{label:({complete:'完成',pending:'未完成',unknown:'待核对',failed:'读取失败'})[handoverProgress],
@@ -293,11 +302,12 @@ function DesignerCurrentHandling({sourceId,round,tasks,existing,asOf,documentVer
  </section>;
 }
 
-function CurrentDevelopmentAreas({sourceId,actorId,revision,changed,region,sheet,confirmation,leading,documentPanel,following}:{
+function CurrentDevelopmentAreas({sourceId,actorId,revision,changed,region,sheet,confirmation,leading,documentPanel,handoverPanel}:{
  sourceId:string;actorId:string|undefined;revision:number;changed:()=>void;region:(area:VisibleArea,content:ReactNode,status?:{label:string;tone?:string})=>ReactNode;
- sheet:DevelopmentSheet;confirmation:ReactNode;leading:(tasks:readonly DigitalTask[])=>ReactNode;documentPanel:ReactNode;following:ReactNode;
+ sheet:DevelopmentSheet;confirmation:ReactNode;leading:(tasks:readonly DigitalTask[])=>ReactNode;documentPanel:ReactNode;handoverPanel:ReactNode;
 }){
  const controller=useDevelopmentExecution({sourceId,materialRevision:revision,onChanged:changed});
+ const stacked=useSyncExternalStore(subscribeStackedWorkbench,isStackedWorkbench,serverStackedWorkbench);
  const state=controller.state;
  const round=sheet.roundNumber??1;
  const [quoteHeadline,setQuoteHeadline]=useState<QuotationWorkbenchHeadline|null>(null);
@@ -317,11 +327,14 @@ function CurrentDevelopmentAreas({sourceId,actorId,revision,changed,region,sheet
   !finalComment?{label:'待最终批复'}:finalComment.decision==='changes_required'?{label:'客户要求修改',tone:'danger'}:
   technical.effective?.state==='effective'?{label:'已认可 · 已复核',tone:'success'}:technical.effective?.state==='pending_review'?
    {label:'已认可 · 待尺寸复核',tone:'warning'}:{label:'最终批复已登记 · 技术依据待核'};
- return <>{leading(currentExecution?.tasks??[])}<div className="designer-document-feedback-layout">{documentPanel}{region('customer',<>{confirmation}
+ const customerPanel=region('customer',<>{confirmation}
    {controller.readError?<DigitalReadFailure error={controller.readError} onRetry={()=>void controller.recheck()} retryLabel="重试读取客户意见"/>:null}
    {state?.sheet.sourceId===sourceId?<DevelopmentCustomerConfirmation controller={controller} direct/>
     :!controller.readError?<p role="status">正在核对办理资格…</p>:null}
-   {controller.writeError&&<p role="alert">{controller.writeError}</p>}</>,customerStatus)}</div>{following}
+   {controller.writeError&&<p role="alert">{controller.writeError}</p>}</>,customerStatus);
+ // Each area already has a stable key from region(), preserving in-progress forms on resize.
+ const panels=stacked?[documentPanel,handoverPanel,customerPanel]:[documentPanel,customerPanel,handoverPanel];
+ return <>{leading(currentExecution?.tasks??[])}<div className="designer-document-feedback-layout">{panels}</div>
   {region('quotation',<DigitalQuotationPanel resource={{kind:'source',id:sourceId}} designerWorkbench={{actorId,roundNumber:round,onHeadline:setQuoteHeadline}} onChanged={changed}/>,DESIGNER_QUOTATION_STATUS_DISPLAY[selectedQuoteHeadline])}
   {region('shipping',controller.readError?
     <DigitalReadFailure error={controller.readError} onRetry={()=>void controller.recheck()} retryLabel="重试读取寄样任务"/>:
