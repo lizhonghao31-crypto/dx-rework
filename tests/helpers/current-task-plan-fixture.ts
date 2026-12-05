@@ -9,6 +9,7 @@ import {DevelopmentRoundService} from '../../apps/api/src/production-platform/de
 import {publishedTechnicalFixture} from './development-technical-fixture.js';
 import {DigitalDevelopmentService} from '../../apps/api/src/production-platform/development-service.js';
 import {DevelopmentExecutionService} from '../../apps/api/src/production-platform/development-execution-service.js';
+import {boardSampleGate} from '../../apps/api/src/production-platform/development-board-sample-gate.js';
 import {PatternRoomOrderService} from '../../apps/api/src/pattern-room/order-service.js';
 import {TodoProjectionService} from '../../apps/api/src/todos/projection-service.js';
 import {TodoService} from '../../apps/api/src/todos/service.js';
@@ -73,7 +74,7 @@ export async function currentTaskPlanFixture(f:Awaited<ReturnType<typeof busines
  });
 }
 
-/** Actual original paper completion and a separately approved new round. */
+/** Actual first-round output and internal handover before a separately approved new round. */
 export async function republishedCurrentTaskPlanFixture(f:Awaited<ReturnType<typeof businessAnchorFixture>>,options?:{withOrder?:boolean}){
   const fixture=await currentTaskPlanFixture(f,options),{scene,sourceId,paperId,native,execution,requests,worker}=fixture;
   const forms=new DigitalDevelopmentService(f.db,true,native),tasks=new DigitalProductionTaskService(f.db),rounds=new DevelopmentRoundService(f.db,true,native);
@@ -86,18 +87,39 @@ export async function republishedCurrentTaskPlanFixture(f:Awaited<ReturnType<typ
    const artifact=await publishedTechnicalFixture(f.db,f.root,sourceId,sheet.document!,sheet.version,worker.actorId,f.attachments,f.storage);
    expect((await f.db.query("SELECT count(*)::int n FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1 AND a.task_kind='development_pattern'",[sourceId])).rows[0].n).toBe(count);
    expect(artifact).toBeTruthy();await execution.complete(f.root,sourceId,{taskId:paperId,note:'TEST actual first-round paper completion',attachmentIds:[],artifactRef:{id:artifact!.artifactSetId,version:artifact!.version,scopeRef:'整款'}},randomUUID());
-   const completed=await tasks.read(f.root,paperId);expect(completed.completedAt).toBeTruthy();return completed;
+   const completed=await tasks.read(f.root,paperId);expect(completed.completedAt).toBeTruthy();
+   const ready=async(kind:string)=>{
+    const task=(await execution.read(f.root,sourceId)).tasks.find(row=>row.routeVersion===1&&row.taskKind===kind);
+    expect(task,kind).toMatchObject({routeVersion:1,state:'ready'});return task!;
+   };
+   const cutting=await ready('development_cutting');
+   await execution.complete(f.root,sourceId,{taskId:cutting.taskId,note:'TEST actual first-round cutting',attachmentIds:[]},randomUUID());
+   for(const kind of ['development_sewing','development_tail_check','development_confirmation']){
+    const task=await ready(kind),attachmentIds:string[]=[];
+    if(kind!=='development_confirmation'){
+     const photo=await f.image(f.root);
+     await execution.recordUploadPurpose(f.root,sourceId,photo,kind==='development_sewing'?'车板成果':'尾查照片',task.taskId);
+     attachmentIds.push(photo);
+    }
+    await execution.route(f.root,sourceId,{taskId:task.taskId,result:'通过',note:'TEST actual first-round sample output',craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null,attachmentIds,
+     ...(kind==='development_tail_check'?{measurements:sheet.document!.measurements}:{})},randomUUID());
+   }
+   expect(await boardSampleGate(f.db,sourceId,1)).toEqual({roundNumber:1,ready:true,message:null});
+   const prior=await tasks.read(f.root,paperId);expect(prior.actualCompletion).toEqual(completed.actualCompletion);
+   return prior;
   });
   await f.advance(scene,'2026-11-17T11:00:00.000Z');
   const next=await f.runtime.run(scene,f.root,async()=>{
-   const sheet=await forms.read(f.root,sourceId),saved=await rounds.save(f.root,sourceId,{expectedDraftVersion:0,revision:{basedOnRound:1,document:sheet.document!,origin:'内部发现',customerComment:'',internalProblem:'TEST genuine independent new paper work',explanation:'TEST retain completed original round',categories:['版型'],affectedNodes:['纸样'],outputKind:'整件样板'}},randomUUID());
+   // The finished first sample can now legitimately supply inherited work.
+   // This case still tests a full new board, with four defined works after paper.
+   const sheet=await forms.read(f.root,sourceId),saved=await rounds.save(f.root,sourceId,{expectedDraftVersion:0,revision:{basedOnRound:1,document:sheet.document!,origin:'内部发现',customerComment:'',internalProblem:'TEST genuine independent new paper work',explanation:'TEST retain completed original round',categories:['版型'],affectedNodes:['纸样','裁板','车板'],outputKind:'整件样板'}},randomUUID());
    const operation={kind:'development_revision' as const,sourceId,input:{expectedDraftVersion:saved.draftVersion,basedOnRound:1}},check=await requests.check(f.root,operation);
    const pending=await requests.submit(f.root,{operation,fingerprint:check.fingerprint,reason:'TEST actual second-round arrangement'},randomUUID()),reviewed=await requests.read(f.root,pending.requestId);
    await requests.apply(f.root,pending.requestId,{expectedVersion:reviewed.version,fingerprint:reviewed.check.fingerprint,overrides:{},acceptLate:true},randomUUID());
    const link=(await f.db.query('SELECT order_id FROM digital_development_pattern_links WHERE source_id=$1',[sourceId])).rows[0]!,pattern=await native.get(f.root,link.order_id);
    if(pattern.status==='pending_assignment'){
     const person=(await f.db.query('SELECT person_id FROM business_people WHERE app_user_id=$1 AND active',[worker.actorId])).rows[0]!;
-    await native.assign(f.root,pattern.orderId,{roundId:pattern.currentRoundId,version:pattern.version,personId:person.person_id},randomUUID());
+    await native.assign(f.root,pattern.orderId,{roundId:pattern.currentRoundId,version:pattern.version,personId:person.person_id,amount:'5'},randomUUID());
    }
    await arrangeTestRound(f.db,execution,f.root,sourceId,worker.actorId);
    const state=await execution.read(f.root,sourceId),paper=state.tasks.filter(task=>task.routeVersion===2&&task.taskKind==='development_pattern');expect(paper).toHaveLength(1);
