@@ -6,6 +6,8 @@ import {Selector} from '@astryxdesign/core/Selector';
 import {DevelopmentEntryAction,DevelopmentEntryDate,DevelopmentEntryText} from './development-entry-controls.js';
 import {DEVELOPMENT_CRAFT_FILE_TYPES,DevelopmentCraftRequirements} from './development-craft-requirements.js';
 import {WorkbenchDevelopmentSheetFields} from './workbench-development-sheet-fields.js';
+import {DevelopmentCraftReadout,DevelopmentLegacyCraftField,hasDevelopmentCraftFacts} from './development-craft-entry.js';
+import {DevelopmentRequiredLabel} from './development-required-label.js';
 import {IndependentCraftField} from './independent-craft-field.js';
 import {AuxiliaryCatalogDialog} from './auxiliary-catalog-dialog.js';
 import {DevelopmentMaterialSupplierPicker} from './development-material-supplier-picker.js';
@@ -29,7 +31,7 @@ type Props = {
  investmentOnly?:{existingIds:ReadonlySet<string>};
  showPreorderFabricWidth?:boolean|undefined; allowMissingFabricWidth?:boolean|undefined;
  materialSupplierCatalog?:boolean;
- designerInput?:boolean;craftControls?:ReactNode;separateCraftBoards?:boolean;
+ designerInput?:boolean;craftControls?:ReactNode;craftReadOnly?:boolean;legacyRevisionCraft?:boolean;separateCraftBoards?:boolean;
  writing:{current:boolean};quantityInput:string;setQuantityInput:(value:string)=>void;
  measurementIds:{current:string[]};successfulUploads:{current:Map<string,string>};
  imageUrl:(id:string)=>string;upload:(files:File[],kind?:FileKind,stepKey?:string)=>Promise<void>;fileKind:FileKind;setFileKind:(value:FileKind)=>void;
@@ -40,13 +42,15 @@ const material = (category: DevelopmentMaterial["category"], label: string): Dev
 const fileKinds=["款图","局部图","菲林","工艺开发板"] as const;
 const originalFileLabels:Record<FileKind,string>={款图:"主款图",局部图:"局部图",菲林:"菲林图",工艺开发板:"工艺开发板"};
 const labels = {interlining:"朴号",placketInterlining:"门筒朴",sewingThread:"车缝线",buttonholeThread:"纽门线",stitchDensity:"针距",washingMethod:"洗水方法",ironing:"整烫方法",packaging:"包装方法",formalSizes:"正装尺码",casualSizes:"休闲尺码",mainLabelMethod:"主唛车法",instructions:"制作说明"} as const;
-export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonly=false,boardRevision=false,boardMakingFromRows=false,document,edit,readonly,busy,writing,quantityInput,setQuantityInput,measurementIds,successfulUploads,imageUrl,upload,fileKind:storedFileKind,setFileKind,issue,patternSection,uploadHelp,templateResetKey,attachmentPageSize,fileIdentity,metadataPath,downloadFile,legacyFileLabels=false,sizeQuantityInputs,setSizeQuantityInputs,sectionStart=1,basicDetailsExternal=false,creationView,investmentOnly,showPreorderFabricWidth=false,allowMissingFabricWidth=false,materialSupplierCatalog=false,designerInput=false,craftControls,separateCraftBoards=false,locatingField}:Props){
+export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonly=false,boardRevision=false,boardMakingFromRows=false,document,edit,readonly,busy,writing,quantityInput,setQuantityInput,measurementIds,successfulUploads,imageUrl,upload,fileKind:storedFileKind,setFileKind,issue,patternSection,uploadHelp,templateResetKey,attachmentPageSize,fileIdentity,metadataPath,downloadFile,legacyFileLabels=false,sizeQuantityInputs,setSizeQuantityInputs,sectionStart=1,basicDetailsExternal=false,creationView,investmentOnly,showPreorderFabricWidth=false,allowMissingFabricWidth=false,materialSupplierCatalog=false,designerInput=false,craftControls,craftReadOnly=false,legacyRevisionCraft=false,separateCraftBoards=false,locatingField}:Props){
   const [materialDialog,setMaterialDialog]=useState(false),[showAllPictures,setShowAllPictures]=useState(false);
   const [largePicture,setLargePicture]=useState<string|null>(null);
   const [requestedFocus,setRequestedFocus]=useState<{id:string}|null>(null);
   const workbench=creationView!=="preorder"&&Boolean(document.workbenchSheet);
   const compact=workbench&&creationView==="sheet";
   const currentInput=Boolean(creationView)||designerInput;
+  const fixedCraftFacts=boardRevision||craftReadOnly;
+  const legacyRevisionEditor=legacyRevisionCraft&&!readonly;
   const fileLabels=!legacyFileLabels&&(currentInput||downloadFile)?{...originalFileLabels,菲林:'二次工艺图',工艺开发板:'二次工艺定位图'}:originalFileLabels;
   const fileKind=storedFileKind;
   const visibleFileKinds=fileKinds;
@@ -306,7 +310,7 @@ export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonl
         <div className="development-material-inline-grid">
           <div {...materialNameFocus(item)}>{input('name','品名',' *')}</div>
           {input('specification','规格')}
-          <div><span>供应商{!auxiliary&&<span className="development-create-required"> *</span>}</span>{retained?<span>{item.supplier}</span>:supplierField(item,index,`${label} 供应商`)}</div>
+          <div><DevelopmentRequiredLabel label="供应商" required={!auxiliary}/>{retained?<span>{item.supplier}</span>:supplierField(item,index,`${label} 供应商`)}</div>
           {creationView&&input('color','材料颜色',' *')}
           {!creationView&&!light&&input('label','材料标记')}
           {input('quantity',investmentOnly?'投料数量':'数量',creationView||light?' *':'（选填）')}
@@ -314,7 +318,7 @@ export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonl
             value={rawUnit} options={['个','米','条','箱',...(rawUnit&&!['个','米','条','箱'].includes(rawUnit)?[rawUnit]:[])]}
             onChange={value=>{if(!['个','米','条','箱'].includes(value))return;
               changeMaterial(index,{quantityUnit:value,...(!item.pricingUnit||!item.unitPrice||item.pricingUnit===value?{pricingUnit:value}:{})});
-            }}/> :<><span>{creationView?'单位':'数量单位'}{creationView&&<span className="development-create-required"> *</span>}</span><output id={id('quantityUnit')}>米</output></>}
+            }}/> :<><DevelopmentRequiredLabel label={creationView?'单位':'数量单位'} required={Boolean(creationView)}/><output id={id('quantityUnit')}>米</output></>}
             {issue(id('quantityUnit'))&&<small role="alert">{issue(id('quantityUnit'))}</small>}</div>
           <div>{input('unitPrice',`单价（元${unit?'/'+unit:''}）`,creationView?' *':'（选填）')}
             {priceIdentityIssue&&<small role="status">{priceIdentityIssue}</small>}
@@ -405,7 +409,7 @@ export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonl
             {field("instructions","制作说明（选填）",1000,true)}
           </DocumentSection>}
 {!light&&creationView!=="sheet"&&<><DocumentSection id="development-basic" title="打板信息"><div className="development-basic-grid">
-            {!basicDetailsExternal&&<><label>开发下单日期<DocumentField id="development-orderDate" label="开发下单日期" value={document.orderDate??"首次开发日期未登记"} readonly issue={issue("development-orderDate")}/></label>{fixedCraft?<IndependentCraftField label="工艺" value={document.craft} steps={document.craftSteps} readonly={readonly} disabled={busy} onChange={changeCraft}/>:select("craft","工艺",["无","印花","绣花","印绣花"],value=>changeCraft(value as DevelopmentDocument["craft"]))}</>}
+            {!basicDetailsExternal&&<><label>开发下单日期<DocumentField id="development-orderDate" label="开发下单日期" value={document.orderDate??"首次开发日期未登记"} readonly issue={issue("development-orderDate")}/></label>{legacyRevisionEditor?null:fixedCraft?<IndependentCraftField label="工艺" value={document.craft} steps={document.craftSteps} readonly={readonly} disabled={busy} onChange={changeCraft}/>:select("craft","工艺",["无","印花","绣花","印绣花"],value=>changeCraft(value as DevelopmentDocument["craft"]))}</>}
             {patternSection??<label>打板品类<span className="dx-doc-readonly">沿已发布打板执行单</span></label>}
             {!separateMakingRows&&<label>本轮打板数量（发布必填）<DocumentField id="development-quantity" label="本轮打板数量" value={quantityInput} numeric readonly={readonly} disabled={busy} issue={issue("development-quantity")} onValue={value=>{setQuantityInput(value);edit({quantity:/^\d+$/.test(value)&&Number(value)>=1&&Number(value)<=100000?Number(value):null});}}/></label>}
             {<label>预计样板完成日期（选填）<DocumentField id="development-returnDate" label="预计样板完成日期" type="date" value={document.returnDate??""} readonly={readonly} disabled={busy} issue={issue("development-returnDate")} onValue={value=>edit({returnDate:value||null})}/></label>}
@@ -462,8 +466,13 @@ export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonl
 {light&&auxiliaryPlanning&&<DocumentSection id="development-preorder-auxiliary" title="已知辅料（选填）">
   {inlineMaterials?inlineMaterialFields(true):materialTable(document.materials.length,true)}
 </DocumentSection>}
-{!light&&(requirements||!creationView&&(designerInput&&!readonly||readonly&&Boolean(document.craftRequirements?.length)))&&
-  <DevelopmentCraftRequirements document={document} edit={edit} controls={craftControls} separateCraftBoards={separateCraftBoards} readonly={readonly} fixedAttachments={boardRevision} disabled={busy} downloadFile={downloadFile}
+{!light&&(craftReadOnly?(!creationView||requirements)&&hasDevelopmentCraftFacts(document):
+  requirements||!creationView&&(Boolean(craftControls)||legacyRevisionEditor||designerInput&&!readonly||readonly&&Boolean(document.craftRequirements?.length)))&&
+  <DevelopmentCraftRequirements document={document} edit={edit}
+    chapterId={legacyRevisionEditor||!creationView&&craftControls?"development-craft":undefined} controls={legacyRevisionEditor
+    ?<DevelopmentLegacyCraftField document={document} fixedCraft={fixedCraft} disabled={busy} onChange={changeCraft}/>
+    :fixedCraftFacts&&hasDevelopmentCraftFacts(document)?<DevelopmentCraftReadout document={document}/>:craftControls}
+    separateCraftBoards={separateCraftBoards} readonly={readonly||craftReadOnly} fixedAttachments={boardRevision} disabled={busy} downloadFile={downloadFile}
     draftsOnly={requirements&&!readonly} upload={upload} viewFile={imageUrl} fileIdentity={fileIdentity} metadataPath={metadataPath}/>}
 {requirements&&dimensions}
 {(!creationView||requirements)&&compactSection("制作要求",`已填 ${Object.keys(labels).filter(key=>Boolean(document[key as keyof typeof labels])).length} 项`,<DocumentSection id="development-craft" title={currentInput?"制作要求":`${sectionStart+2} · 工艺要求`}><div className="development-craft-groups">

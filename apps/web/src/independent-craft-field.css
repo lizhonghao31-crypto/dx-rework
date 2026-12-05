@@ -104,3 +104,10 @@
 .development-craft-common-control { display: grid; min-block-size: 40px; min-inline-size: 0; }
 .development-craft-common-control > div { align-self: stretch; min-inline-size: 0; }
 .development-craft-common-control > div > div:nth-child(2) { flex: 1 1 auto; align-self: stretch; }
+
+.development-craft-facts { overflow-wrap: anywhere; }
+.development-craft-facts :is(dl,dd,p) { margin: 0; }
+.development-craft-facts ol { margin: 0; padding-inline-start: 1.5em; }
+.development-legacy-craft-stations { display: grid; gap: 12px; margin: 0; padding-inline-start: 1.5em; }
+.development-legacy-craft-stations li { min-inline-size: 0; overflow-wrap: anywhere; }
+.development-legacy-craft-stations li > button { margin-inline-start: 8px; }

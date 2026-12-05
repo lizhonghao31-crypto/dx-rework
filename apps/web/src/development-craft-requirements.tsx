@@ -9,12 +9,22 @@ import {
 import type {ReactNode} from 'react';
 import {AttachmentIdentity, type AttachmentIdentityData} from './attachment-identity.js';
 import {DocumentSection} from './document-editor.js';
+import {DevelopmentCraftReadout,hasDevelopmentCraftFacts} from './development-craft-entry.js';
 
 export const DEVELOPMENT_CRAFT_FILE_TYPES='image/jpeg,image/png,image/webp,application/pdf';
 
+export function DevelopmentReadOnlyCraft({document,viewFile,metadataPath,downloadFile}:{
+ document:DevelopmentDocument;viewFile:(id:string)=>string;metadataPath:(id:string)=>string;downloadFile:(id:string)=>string;
+}){
+ if(!hasDevelopmentCraftFacts(document))return null;
+ return <DevelopmentCraftRequirements document={document} controls={<DevelopmentCraftReadout document={document}/>}
+  readonly fixedAttachments disabled draftsOnly={false} edit={()=>{}} upload={async()=>{}} viewFile={viewFile}
+  metadataPath={metadataPath} downloadFile={downloadFile}/>;
+}
+
 export function DevelopmentCraftRequirements({
-  document, edit, controls, separateCraftBoards=false, readonly, fixedAttachments=false, disabled, draftsOnly, upload, viewFile, fileIdentity, metadataPath,downloadFile,
-}:{document:DevelopmentDocument;edit:(patch:Partial<DevelopmentDocument>)=>void;controls?:ReactNode;separateCraftBoards?:boolean;
+  document, edit, controls, chapterId, separateCraftBoards=false, readonly, fixedAttachments=false, disabled, draftsOnly, upload, viewFile, fileIdentity, metadataPath,downloadFile,
+}:{document:DevelopmentDocument;edit:(patch:Partial<DevelopmentDocument>)=>void;controls?:ReactNode;chapterId?:string|undefined;separateCraftBoards?:boolean;
   readonly:boolean;fixedAttachments?:boolean;disabled:boolean;draftsOnly:boolean;
   upload:(files:File[],kind:'工艺开发板',stepKey:string)=>Promise<void>;viewFile:(id:string)=>string;
   fileIdentity?:((id:string)=>AttachmentIdentityData|undefined)|undefined;
@@ -22,7 +32,7 @@ export function DevelopmentCraftRequirements({
   downloadFile?:((id:string)=>string)|undefined;
 }){
   const steps=developmentCraftRequirementOptions(document),boards=document.files.filter(file=>file.kind==='工艺开发板');
-  return <DocumentSection id="development-craft-requirements" title="工艺要求">
+  return <DocumentSection id="development-craft-requirements" chapterId={chapterId} title="工艺要求">
     {controls}
     {steps.map(({key,label})=>{
       const saved=document.craftRequirements?.find(row=>row.stepKey===key);

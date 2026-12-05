@@ -53,6 +53,26 @@ function nativeWarehouseReceiptTime(now:number){
  const local=new Date(instant+8*3600000).toISOString().slice(0,19).replace(/:00$/,'');
  return {local,occurredAt:new Date(instant).toISOString()};
 }
+const craftCoverageSteps=[{craftKind:'printing' as const,sequence:1},{craftKind:'embroidery' as const,sequence:2}];
+async function expectReadOnlyDevelopmentCraft(page:Page,folder:string,entry:string){
+ const craft=page.locator('.development-create #development-craft-requirements:visible .development-craft-facts');
+ await craft.waitFor();
+ expect(await craft.locator('ol li').allTextContents()).toEqual(['印花','绣花']);
+ const requirements=craft.locator('..');
+ expect(await requirements.locator('select,input,textarea,[role="combobox"],[aria-pressed]').count()).toBe(0);
+ for(const width of [1440,1024,390]){
+  await page.setViewportSize({width,height:860});
+  const layout=await craft.evaluate(node=>{
+   const el=node as HTMLElement,parent=el.parentElement!,row=el.querySelector('.development-creation-craft-row')!;
+   return {width:el.getBoundingClientRect().width,parent:parent.clientWidth,scroll:el.scrollWidth,client:el.clientWidth,grid:getComputedStyle(row).gridTemplateColumns.split(' ').length};
+  });
+  expect(layout.width).toBeGreaterThan(layout.parent-36);
+  expect(layout.scroll).toBeLessThanOrEqual(layout.client+1);
+  expect(layout.grid).toBe(layout.client-32<640?1:2);
+  await craft.screenshot({path:join(folder,entry+'-'+width+'.png')});
+ }
+ await page.setViewportSize({width:1165,height:860});
+}
 async function applyDraftTestMigrations(h:Awaited<ReturnType<typeof supplychainSettingsBrowser>>,from:number){
  const migrationDir=new URL('../../apps/api/migrations/',import.meta.url);
  const tail=(await readdir(migrationDir)).filter(m=>m.endsWith('.sql')&&Number(m.slice(0,4))>=from&&Number(m.slice(0,4))<=323).sort();
@@ -1127,7 +1147,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const category=(await h.db.query("SELECT price_id FROM pattern_room_prices WHERE kind='category' AND enabled ORDER BY price_id LIMIT 1")).rows[0]!;
     const price=await new PatternRoomPriceService(h.db).quote(root,'category',category.price_id);
     const saved=await forms.save(designer,sourceId,{expectedVersion:0,document:{
-     ...document,quantity:1,materials:[retained,removed],files:[{attachmentId:await h.f.image(designer),kind:'款图'}],
+     ...document,craft:'印绣花',craftSteps:craftCoverageSteps,craftOrderConfirmed:true,quantity:1,materials:[retained,removed],files:[{attachmentId:await h.f.image(designer),kind:'款图'}],
      patternCategoryId:category.price_id,customerOrderDraft:{withOrder:false,order:InitialCustomerOrderDraftSchema.parse({
       customerCode:'PD',productGroup:'男装',designStyleNo:style,temporaryStyleNo:null,orderDate:'2026-11-19',contractDeliveryDate:null,
       lines:[{color:'',deliveryDate:null,sizes:[{size:'',quantity:''}]}],
@@ -1215,6 +1235,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    try{
     const page=formalTab.page;
     await page.getByRole('button',{name:'客户确认下单',exact:true}).click();
+    await expectReadOnlyDevelopmentCraft(page,evidence,'preorder-conversion-craft');
     const form=page.getByRole('region',{name:'客户评语',exact:true});
     await form.getByRole('textbox',{name:'PO 1 正式款号 / PO',exact:true}).fill(style+'-PO');
     await form.getByRole('textbox',{name:'PO 1 颜色',exact:true}).fill('黑');
@@ -1265,6 +1286,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const confirmedOrders=(await h.db.query<{production_order_id:string;design_style_no:string}>('SELECT production_order_id,design_style_no FROM digital_production_orders WHERE source_id=$1',[sourceId])).rows;
    expect(confirmedOrders).toMatchObject([{design_style_no:style}]);
    const confirm=confirmedOrders[0]!.production_order_id;
+   expect((await forms.read(designer,sourceId)).document?.craftSteps).toEqual(craftCoverageSteps);
    expect(await orderTimeCreated(h.db,{kind:'source',id:sourceId})).toEqual(originalClock);
    expect(await orderTimeCreated(h.db,{kind:'order',id:confirm})).toMatchObject({at:'2026-11-19T04:04:00.000Z'});
    expect((await instructions.read(merch,confirm)).document.fabrics.map(row=>row.name)).toEqual([retained.name]);
@@ -1296,10 +1318,11 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const designer=h.f.people['sample-designer']!,identity=new DigitalProductionIdentityService(h.db,true),forms=new DigitalDevelopmentService(h.db,true);
    const style='TEST-UI02-CONVERT-'+randomUUID(),{sourceId}=await identity.createSource(designer,{developmentType:'头版',designStyleNo:style,
     temporaryStyleNo:null,customerCode:'PD'},randomUUID());
-   const doc=initialDevelopmentDocument(),materialId=randomUUID();
-   Object.assign(doc,{templateConfirmed:true,sizeTableInitialized:true,quantity:2,documentFormatVersion:2,sizes:['M'],sizeQuantities:[2],measurements:[],
+   const doc=initialDevelopmentDocument(),materialId=randomUUID(),craftBoard=await h.f.image(designer);
+   Object.assign(doc,{craft:'印绣花',craftSteps:craftCoverageSteps,craftOrderConfirmed:true,templateConfirmed:true,sizeTableInitialized:true,quantity:2,documentFormatVersion:2,sizes:['M'],sizeQuantities:[2],measurements:[],
+    craftRequirements:[{stepKey:'printing',part:'左幅',specification:'原规格',instructions:'转单只读原说明',attachmentIds:[craftBoard]}],
     workbenchSheet:{version:1,styleName:'TEST 开发品名',brand:'TEST 原品牌',gender:'男装',boardType:'头版',processingSelected:true,referenceNote:'',
-     sewingRows:[{rowId:randomUUID(),color:'黑',size:'M',quantity:2}]},files:[{attachmentId:await h.f.image(designer),kind:'款图'}]});
+     sewingRows:[{rowId:randomUUID(),color:'黑',size:'M',quantity:2}]},files:[{attachmentId:await h.f.image(designer),kind:'款图'},{attachmentId:craftBoard,kind:'工艺开发板'}]});
    doc.materials=[{...doc.materials[0]!,materialId,name:'TEST 原主料',specification:'40支',supplier:'原供应商',width:'150',composition:'棉'}];
    const saved=await forms.save(designer,sourceId,{expectedVersion:0,document:doc},randomUUID());
    const published=await forms.publish(designer,sourceId,saved.version,randomUUID());
@@ -1309,6 +1332,10 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const {page}=tab;
     await page.locator('details.designer-order-area:has(> #designer-order-customer) > summary').click();
     await page.getByRole('button',{name:'客户确认下单',exact:true}).click();
+    await expectReadOnlyDevelopmentCraft(page,h.evidence,'direct-conversion-craft');
+    const craftLink=await page.getByRole('link',{name:'查看印花附件 1原件',exact:true}).getAttribute('href');
+    expect(craftLink).toContain(`/sources/${sourceId}/development/versions/${published.version}/attachments/${craftBoard}?round=1`);
+    expect((await page.request.get(new URL(craftLink!,page.url()).href,{maxRedirects:0})).status()).toBe(302);
     const form=page.getByRole('region',{name:'客户评语',exact:true}),submit=form.getByRole('button',{name:'确认下单',exact:true});
     const correction=form.getByRole('group',{name:'转正前补齐原开发资料',exact:true});
     await correction.waitFor();expect(await submit.isDisabled()).toBe(true);
@@ -1332,12 +1359,15 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const confirmation=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith(`/sources/${sourceId}/confirm`));
     await submit.click();
     const confirmed=await confirmation;expect(confirmed.status(),await confirmed.text()).toBe(200);
+    expect(confirmed.request().postDataJSON()).not.toHaveProperty('craftSteps');
+    expect(confirmed.request().postDataJSON()).not.toHaveProperty('craftRequirements');
     expect((await h.db.query('SELECT count(*)::int AS n FROM digital_production_orders WHERE source_id=$1',[sourceId])).rows[0]?.n).toBe(1);
+    expect((await forms.read(designer,sourceId)).document?.craftRequirements).toEqual(published.document?.craftRequirements);
     const exact=await forms.publishedVersion(designer,sourceId,1,published.version);
     expect(exact.document).toEqual(published.document);
     const current=await forms.read(designer,sourceId);
     expect(current).toMatchObject({roundNumber:1,version:published.version+1,document:{workbenchSheet:{referenceNote:'TEST 原参考说明'},
-     materials:[{materialId,quantity:'500',quantityUnit:'米'}]}});
+     materials:[{materialId,quantity:'500',quantityUnit:'米'}],craftSteps:craftCoverageSteps,craftOrderConfirmed:true}});
    }catch(error){await writeFile(join(h.evidence,'ui02-original-conversion-failure.txt'),await tab.page.locator('body').innerText());throw error;}
    finally{await tab.close();}
   }finally{await h.writeEvidence();await h.dispose();}
@@ -1667,11 +1697,11 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const designer=h.f.people['sample-designer']!,worker=h.f.people['pattern-room-worker']!,root=h.f.root;
    const identity=new DigitalProductionIdentityService(h.db,true),forms=new DigitalDevelopmentService(h.db,true),tasks=new DigitalProductionTaskService(h.db);
    const style='TEST-BOARD-REF-'+randomUUID(),{sourceId}=await identity.createSource(designer,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
-   const doc=initialDevelopmentDocument(),materialId=doc.materials[0]!.materialId;
-   Object.assign(doc,{quantity:1,sampleSize:'M',sizes:['M'],sizeQuantities:[1],measurements:[{name:'袖长',values:['60']}],
+   const doc=initialDevelopmentDocument(),materialId=doc.materials[0]!.materialId,craftBoard=await h.f.image(designer);
+   Object.assign(doc,{craft:'印花',craftSteps:[craftCoverageSteps[0]],craftOrderConfirmed:true,craftRequirements:[{stepKey:'printing',part:'原部位',specification:'原规格',instructions:'原工艺说明',attachmentIds:[craftBoard]}],quantity:1,sampleSize:'M',sizes:['M'],sizeQuantities:[1],measurements:[{name:'袖长',values:['60']}],
     workbenchSheet:{version:1,styleName:'TEST 原款名',gender:'男装',boardType:'头版',brand:'TEST 原品牌',processingSelected:true,referenceNote:'',sewingRows:[{rowId:randomUUID(),color:'黑',size:'M',quantity:1}]},
     materials:[{...doc.materials[0]!,name:'TEST 原主料',supplier:'TEST 原布行',quantity:'5',quantityUnit:'米',color:'黑',composition:'棉',specification:'原样 40支',requiredThisRound:true}],
-    files:[{attachmentId:await h.f.image(designer),kind:'款图'}]});
+    files:[{attachmentId:await h.f.image(designer),kind:'款图'},{attachmentId:craftBoard,kind:'工艺开发板'}]});
    const saved=await forms.save(designer,sourceId,{expectedVersion:0,document:doc},randomUUID());
    const published=await forms.publish(designer,sourceId,saved.version,randomUUID());
    const policy=await h.db.connect();try{
@@ -1728,6 +1758,21 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await interceptDownload(tab.context);
     const page=tab.page,modal=page.getByRole('dialog',{name:'复版编辑',exact:true});
     await page.getByRole('button',{name:'发起复版',exact:true}).click();
+    const craftSection=modal.locator('#development-craft-requirements');
+    const summary=craftSection.locator('.development-craft-facts');
+    await summary.waitFor();
+    expect(await summary.locator('ol li').allTextContents()).toEqual(['印花']);
+    expect(await craftSection.locator('select,[role="combobox"],[aria-pressed],input[type="file"]').count()).toBe(0);
+    expect(await craftSection.getByRole('link',{name:'查看印花附件 1原件'}).getAttribute('href')).toContain(craftBoard);
+    for(const width of [1440,1024,390]){
+     await page.setViewportSize({width,height:860});
+     const box=await craftSection.evaluate(node=>({scroll:node.scrollWidth,client:node.clientWidth}));
+     expect(box.scroll).toBeLessThanOrEqual(box.client+1);
+     await craftSection.screenshot({path:join(evidence,'board-fixed-craft-'+width+'.png')});
+    }
+    await page.setViewportSize({width:1440,height:900});
+    await craftSection.getByRole('textbox',{name:'印花制作说明',exact:true}).fill('TEST 复版只改这段工艺说明');
+
     await modal.getByRole('button',{name:'引用评语图片',exact:true}).click();
     await modal.getByRole('checkbox',{name:'REFERENCE-A.png',exact:true}).check();
     expect(await modal.getByRole('checkbox',{name:'UNSELECTED-C.png',exact:true}).isChecked()).toBe(false);
@@ -1745,6 +1790,10 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect((await client.get(directory+`/attachments/${b}`,{maxRedirects:0})).status()).toBe(403);
     await modal.getByRole('button',{name:'返回本单资料',exact:true}).click();
     const savedDraft=await draft.json();
+    const storedDraft=await client.get(directory+'/rounds');
+    expect(storedDraft.status(),await storedDraft.text()).toBe(200);
+    expect((await storedDraft.json()).draft).toMatchObject({version:savedDraft.draftVersion,payload:{document:{craft:'印花',craftSteps:[craftCoverageSteps[0]],files:doc.files,
+     craftRequirements:[{stepKey:'printing',instructions:'TEST 复版只改这段工艺说明',attachmentIds:[craftBoard]}]}}});
     const correction=await client.put(directory+'/designer-correction',{headers:key(),data:{roundNumber:1,expectedDocumentVersion:published.version,brand:'TEST 后到的正式品牌',referenceNote:'TEST 已落账的原资料订正',reason:'TEST 草稿关闭后订正原正式资料'}});
     expect(correction.status(),await correction.text()).toBe(200);
     const amended=await correction.json();
@@ -1765,11 +1814,18 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect((await forms.read(designer,sourceId)).version).toBe(amended.version);
     await modal.getByText('评语引用 · REFERENCE-A.png',{exact:true}).waitFor();
     expect(await modal.getByText(/UNSELECTED-C/).count()).toBe(0);
+    expect(await craftSection.getByRole('textbox',{name:'印花制作说明',exact:true}).inputValue()).toBe('TEST 复版只改这段工艺说明');
+    const originalCraftTasks=async()=> (await h.db.query(`SELECT t.task_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id)
+      WHERE a.source_id=$1 AND a.task_kind ~ '(craft|printing|embroidery|quotation)' ORDER BY t.task_id`,[sourceId])).rows;
+    const beforeCraftTasks=await originalCraftTasks();
     await page.screenshot({path:join(evidence,'board-reference-selected-A-B.png')});
     const publishing=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/round-publish'));
     await modal.getByRole('button',{name:'发布复版',exact:true}).click();
     const committed=await publishing;expect(committed.status(),await committed.text()).toBe(200);
     const next=await forms.read(designer,sourceId);
+    expect(next.document).toMatchObject({craft:'印花',craftSteps:[craftCoverageSteps[0]],files:doc.files,
+     craftRequirements:[{stepKey:'printing',instructions:'TEST 复版只改这段工艺说明',attachmentIds:[craftBoard]}]});
+    expect(await originalCraftTasks()).toEqual(beforeCraftTasks);
     expect(next).toMatchObject({roundNumber:2,version:amended.version+1,document:{files:doc.files,workbenchSheet:{brand:'TEST 后到的正式品牌'}}});
     expect((await h.db.query('SELECT board_brief FROM digital_development_rounds WHERE source_id=$1 AND round_number=2',[sourceId])).rows[0]?.board_brief)
      .toMatchObject({basisVersion:amended.version,references:[{attachmentIds:[a]}],uploads:[b]});
@@ -2968,6 +3024,73 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    expect(await embroidery.getByRole('link',{name:'查看绣花附件 2原件'}).getAttribute('href')).toContain('/'+uploaded.attachmentId);
    expect(await orderTimeCreated(h.db,{kind:'source',id:sourceId})).toBeNull();
   }finally{await tab.context.close();}
+ });
+ it('keeps the actual old non-wizard draft and its unconfirmed craft, explanation and frozen attachment through save and reopen',async()=>{
+  const designer=h.f.people['sample-designer']!,style='TEST-CRAFT-LEGACY-'+randomUUID();
+  const identity=new DigitalProductionIdentityService(h.db,true),forms=new DigitalDevelopmentService(h.db,true,h.patternOrders);
+  const {sourceId}=await identity.createSource(designer,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID(),true);
+  const doc=initialDevelopmentDocument(),board=await h.f.image(designer);
+  const order=InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:'2026-11-19',
+   temporaryStyleNo:null,contractDeliveryDate:null,salesYear:2027,salesSeries:'P03',requiresColorMatching:false,
+   lines:[{formalPoNo:style+'-PO',color:'黑',customerWarehouseArrivalDate:'2027-04-30',deliveryDate:null,sizes:[{size:'M',quantity:'2'}]}]});
+  const first=await forms.save(designer,sourceId,{expectedVersion:0,document:{...doc,craft:'印绣花',craftSteps:craftCoverageSteps,
+   files:[{attachmentId:board,kind:'工艺开发板'}],craftRequirements:[{stepKey:'printing',part:'左幅',specification:'旧规格',instructions:'旧说明',attachmentIds:[board]}],
+   customerOrderDraft:{withOrder:true,stage:'formal',order},workbenchSheet:{version:1,styleName:'TEST 旧稿',brand:'TEST 原品牌',gender:'男装',boardType:'头版',processingSelected:false,referenceNote:'',sewingRows:[]}}},randomUUID());
+  const emptyStyle='TEST-CRAFT-UNANSWERED-'+randomUUID();
+  const {sourceId:emptyId}=await identity.createSource(designer,{developmentType:'头版',designStyleNo:emptyStyle,temporaryStyleNo:null,customerCode:'PD'},randomUUID(),true);
+  await forms.save(designer,emptyId,{expectedVersion:0,document:{...initialDevelopmentDocument(),
+   workbenchSheet:{version:1,styleName:'TEST 未选工艺',brand:'TEST 原品牌',gender:'男装',boardType:'头版',processingSelected:false,referenceNote:'',sewingRows:[]}}},randomUUID());
+  // The original dossier's resume form only uses the wizard when the saved draft already has a step.
+  const route=(id:string)=>`/ui/digital-production?workspace=designer&section=workspace&development=${id}`;
+  const tab=await h.open(designer.actorId,1440,{},route(sourceId));
+  try{
+   const page=tab.page;
+   const area=page.locator('.development-create #development-craft-requirements:visible');
+   const openCraft=async()=>{await page.getByRole('navigation',{name:'单据章节',exact:true}).getByRole('button',{name:'工艺要求',exact:true}).click();await area.waitFor();};
+   await openCraft();
+   expect(await page.getByLabel('建单步骤',{exact:true}).count()).toBe(0);
+   expect(await page.getByLabel('无加工工艺',{exact:true}).count()).toBe(0);
+   expect(await area.getByRole('button',{name:'需要',exact:true}).getAttribute('aria-pressed')).toBe('true');
+   expect(await area.getByRole('checkbox',{name:'印花',exact:true}).isChecked()).toBe(true);
+   expect(await area.getByRole('checkbox',{name:'绣花',exact:true}).isChecked()).toBe(true);
+   await area.getByRole('textbox',{name:'印花制作说明',exact:true}).fill('TEST 旧稿从原入口保存');
+   for(const width of [1440,1024,390]){
+    await page.setViewportSize({width,height:860});
+    const product=page.locator('.development-create .development-required-label').filter({hasText:'产品分组'}).first();
+    expect(await product.locator('.development-required-label-tail .development-create-required').count()).toBe(1);
+    expect(await area.evaluate(node=>node.scrollWidth<=node.clientWidth+1)).toBe(true);
+    await area.screenshot({path:join(h.evidence,'legacy-draft-craft-'+width+'.png')});
+   }
+   const save=async(id:string)=>{
+    const receipt=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith('/sources/'+id+'/development'));
+    await page.getByRole('button',{name:'保存开发资料草稿',exact:true}).click();
+    const res=await receipt;expect(res.status(),await res.text()).toBe(200);
+    await page.getByText('开发资料与订购草稿已保存，可返回列表后继续填写；发布和确认订单分别办理。',{exact:true}).waitFor();
+    return res.json();
+   };
+   const saved=await save(sourceId);
+   expect(saved).toMatchObject({sourceId,version:first.version+1,status:'draft',document:{craft:'印绣花',craftSteps:craftCoverageSteps,files:[{attachmentId:board,kind:'工艺开发板'}],
+    craftRequirements:[{stepKey:'printing',part:'左幅',specification:'旧规格',instructions:'TEST 旧稿从原入口保存',attachmentIds:[board]}],
+    workbenchSheet:{processingSelected:false}}});
+   expect(saved.document.craftOrderConfirmed).not.toBe(true);
+   expect(saved.document.customerOrderDraft.wizardStep).toBeUndefined();
+   await page.getByRole('button',{name:'返回来源',exact:true}).click();
+   await page.goto(h.base+route(sourceId));await openCraft();
+   expect(await area.getByRole('textbox',{name:'印花制作说明',exact:true}).inputValue()).toBe('TEST 旧稿从原入口保存');
+   expect(await area.getByRole('link',{name:'查看印花附件 1原件'}).getAttribute('href')).toContain(board);
+   await page.goto(h.base+route(emptyId));await openCraft();
+   const no=area.getByRole('button',{name:'不需要',exact:true}),yes=area.getByRole('button',{name:'需要',exact:true});
+   expect(await no.getAttribute('aria-pressed')).toBe('false');
+   expect(await yes.getAttribute('aria-pressed')).toBe('false');
+   expect((await save(emptyId)).document.workbenchSheet.processingSelected).toBe(false);
+   await page.reload();await openCraft();
+   expect(await no.getAttribute('aria-pressed')).toBe('false');
+   await no.click();
+   expect((await save(emptyId)).document.workbenchSheet.processingSelected).toBe(true);
+   await page.reload();await openCraft();
+   expect(await no.getAttribute('aria-pressed')).toBe('true');
+  }catch(error){await writeFile(join(h.evidence,'legacy-craft-coverage-failure.txt'),await tab.page.locator('body').innerText());throw error;}
+  finally{await tab.close();}
  });
  it('opens two independent server drafts from a new authenticated browser session, retaining three PO rows and two original ready files',async()=>{
   const actor=h.f.root,identity=new DigitalProductionIdentityService(h.db,true),forms=new DigitalDevelopmentService(h.db,true,h.patternOrders);

@@ -6,6 +6,7 @@ import {DevelopmentEntryAction} from './development-entry-controls.js';
 import {craftChoiceLabel,craftLegacyLabel,craftStepIdentity,craftStepLabel,type CraftStepChoice,type SpecialCraftVersion} from '@dx-rework/contracts/digital-craft';
 import {digitalRequest} from './digital-production-api.js';
 import './independent-craft-field.css';
+import {DevelopmentRequiredLabel} from './development-required-label.js';
 type Props={label:string;entryControls?:boolean;explicitOrder?:boolean;orderConfirmed?:boolean;firstControlId?:string|undefined;value:ReturnType<typeof craftLegacyLabel>;steps?:CraftStepChoice[]|undefined;readonly:boolean;disabled:boolean;onChange:(value:Props['value'],steps:CraftStepChoice[],orderConfirmed?:boolean)=>void};
 const LegacyAction=({children,...props}:React.ComponentPropsWithoutRef<'button'>)=><button {...props} className="dx-button dx-button--secondary">{children}</button>;
 function useCraftLibrary(enabled:boolean){
@@ -97,18 +98,19 @@ export function IndependentCraftField({label,entryControls=false,explicitOrder=f
 
 type CreationCraftProps=Pick<Props,'orderConfirmed'|'disabled'|'firstControlId'|'value'|'steps'> & {
   needing:boolean|null;specialPending:boolean;required:boolean;libraryEnabled:boolean;
+  orderMode?:'explicit'|'legacy'|'none';
   message?:string|undefined;onNeeds:(value:boolean)=>void;onSpecial:(value:boolean)=>void;
   onChange:(steps:CraftStepChoice[],confirmed:boolean)=>Promise<boolean>;
 };
 
-/** Creation-only presentation. The source editor and bulk keep their original controls. */
+/** Development forms only. The shared bulk field above keeps its existing controls. */
 export function DevelopmentCreationCraftField({needing,specialPending,required,libraryEnabled,message,onNeeds,onSpecial,onChange,
-  disabled,firstControlId,value,steps,orderConfirmed=false}:CreationCraftProps){
+  disabled,firstControlId,value,steps,orderConfirmed=false,orderMode='explicit'}:CreationCraftProps){
  const header=useId(),specialLabel=useId(),commonLabel=useId(),hint=useId();
  const {library,error}=useCraftLibrary(libraryEnabled);
  const selected=craftFieldSteps(value,steps);
  const specials=selected.filter(step=>step.craftKind==='special'),withSpecial=specials.length>0||specialPending;
- const {choices,write,chooseStation}=useCraftStations(selected,orderConfirmed,true,(_craft,next,confirmed)=>onChange(next,confirmed===true));
+ const {choices,write,chooseStation}=useCraftStations(selected,orderConfirmed,orderMode==='explicit',(_craft,next,confirmed)=>onChange(next,confirmed===true));
  const canChooseSpecial=libraryEnabled&&library?.enabled===true;
  const specialItems=library?.items.filter(item=>!specials.some(step=>step.specialCraft?.id===item.id))??[];
  const errorProps=message?{'aria-describedby':hint}: {};
@@ -116,7 +118,7 @@ export function DevelopmentCreationCraftField({needing,specialPending,required,l
   <legend>工艺</legend>
   <div className="development-creation-craft-grid">
    <div className="development-creation-craft-row">
-    <span id={header}>是否需要加工工艺{required&&<span className="development-create-required" aria-hidden="true"> *</span>}</span>
+    <span id={header}><DevelopmentRequiredLabel label="是否需要加工工艺" required={required}/></span>
     <div role="group" aria-labelledby={header} className="development-craft-pair">
      <Button id={firstControlId} type="button" label="不需要" variant={needing===false?'primary':'secondary'} size="sm" aria-pressed={needing===false} {...errorProps} onClick={()=>onNeeds(false)}/>
      <Button type="button" label="需要" variant={needing===true?'primary':'secondary'} size="sm" aria-pressed={needing===true} {...errorProps} onClick={()=>onNeeds(true)}/>
@@ -157,8 +159,8 @@ export function DevelopmentCreationCraftField({needing,specialPending,required,l
      </div>
     </div>}
     {error&&libraryEnabled&&<p role="alert" className="development-craft-message">工艺库读取失败，原选择已保留：{error}</p>}
-    {selected.length>=2&&<div className="development-creation-craft-order" aria-label="工艺顺序" role="group">
-     <strong>工艺顺序 <span className="development-create-required" aria-hidden="true">*</span></strong>
+    {orderMode==='explicit'&&selected.length>=2&&<div className="development-creation-craft-order" aria-label="工艺顺序" role="group">
+     <strong><DevelopmentRequiredLabel label="工艺顺序"/></strong>
      <div className="development-creation-craft-stations" data-pair={selected.length===2}>
       {selected.map((_,index)=><div className="development-creation-craft-station" key={index}>
        <Selector label={`第 ${index+1} 站工艺`} controlClassName="development-craft-selector" size="sm"
@@ -170,6 +172,21 @@ export function DevelopmentCreationCraftField({needing,specialPending,required,l
      </div>
      {!orderConfirmed&&<small>请按实际加工顺序选择每一站。</small>}
     </div>}
+    {orderMode==='legacy'&&selected.length===2&&!specials.length&&<div className="development-creation-craft-row">
+     <span>工艺顺序</span><Selector label="工艺先后顺序" isLabelHidden size="sm" controlClassName="development-craft-selector" placeholder="请选择实际顺序"
+      value={steps?.length===2?steps[0]!.craftKind:''} isDisabled={disabled}
+      options={[{value:'embroidery',label:'绣花 → 印花'},{value:'printing',label:'印花 → 绣花'}]}
+      onChange={first=>write([...selected].sort((a,b)=>a.craftKind===first?-1:b.craftKind===first?1:0))}/>
+    </div>}
+    {orderMode==='legacy'&&specials.length>0&&<ol className="development-legacy-craft-stations" aria-label="工艺实际顺序">
+     {selected.map((step,index)=><li key={craftStepIdentity(step)}><span>{craftStepLabel(step)}</span>
+      {([-1,1] as const).map(offset=><DevelopmentEntryAction key={offset} type="button" disabled={disabled||!selected[index+offset]}
+       aria-label={craftStepLabel(step)+(offset<0?'前移':'后移')} onClick={()=>{
+        const next=[...selected],other=next[index+offset];if(!other)return;
+        next[index+offset]=step;next[index]=other;write(next);
+       }}>{offset<0?'前移':'后移'}</DevelopmentEntryAction>)}
+     </li>)}
+    </ol>}
    </>}
    {message&&<p className="development-craft-message" id={hint}>{message}</p>}
   </div>
