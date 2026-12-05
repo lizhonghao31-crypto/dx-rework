@@ -60,7 +60,14 @@ export class DevelopmentRoundService {
     draftNeedsBoardSample:draft?.payload?await this.proactiveSampleRevision(this.database,sourceId,draft.payload):false}:{})}:{})};
  }
  async boardTask(actor:TrustedActorContext,sourceId:string,round:number,taskId:string){
-  return {basis:await taskBoardBrief(this.database,actor,sourceId,round,taskId)};
+  if(this.transactionClient)return {basis:await taskBoardBrief(this.transactionClient,actor,sourceId,round,taskId)};
+  const db=await this.database.connect();
+  try{
+   await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+   const basis=await taskBoardBrief(db,actor,sourceId,round,taskId);
+   await db.query('COMMIT');
+   return {basis};
+  }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
  }
  async canReadBoardDraftUpload(actor:TrustedActorContext,sourceId:string,attachmentId:string){
   const sheet=await this.forms().read(actor,sourceId);

@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "base": "af99d4f8df72a0f12922ebc222ae3c6cd7ac8d71",
-  "sourceFingerprint": "1792403e0671bea32e5f1083d75e71bbb353e79ba2fab66b56d05613976b4085",
+  "base": "c87ca046e0f9a62d2d90eac14bed8520102f123e",
+  "sourceFingerprint": "c72bb5f1e59cdb8ac714d55ae1bf489aa12c5cb95055c017b657e2a1198b09ef",
   "risk": "full",
   "rules": [
     {
@@ -33,31 +33,31 @@
       "expectation": "两笔用户实际点击分别发两条普通评语，共一次草稿登记与一次手动保存，无第三次写入、无过早派工；新版按钮总从同单同轮读取，旧方案的真实行为保留。",
       "source": "《复版四项修复施工方案》v1 / 第3张，https://chatgpt.com/library?file_id=libfile_fde3_f-8efade6e56f88191afc7959fcc575ef7_c8d3bf5d609c8191bce6411a30e94d44",
       "checks": [
-        "board-comment-pr3-final"
+        "board-comment-pr3-aligned"
       ]
     }
   ],
   "checks": [
     {
-      "id": "board-comment-pr3-final",
+      "id": "board-comment-pr3-aligned",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
       "passed": 3,
       "failed": 0,
       "skipped": 48,
-      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh board-comment-pr3-final 17718 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'opens the original board revision with the latest saved ordinary feedback|resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source|blocks the next board round until the exact previous sample'",
-      "testedHead": "af99d4f8df72a0f12922ebc222ae3c6cd7ac8d71",
-      "sourceFingerprint": "1792403e0671bea32e5f1083d75e71bbb353e79ba2fab66b56d05613976b4085",
+      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh board-comment-pr3-aligned 17720 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'opens the original board revision with the latest saved ordinary feedback|resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source|blocks the next board round until the exact previous sample'",
+      "testedHead": "4e8a6beaa6afa9b60efd6745b86efa22a04bf446",
+      "sourceFingerprint": "c72bb5f1e59cdb8ac714d55ae1bf489aa12c5cb95055c017b657e2a1198b09ef",
       "cwd": "/tmp/dx-board-comment-pr3",
-      "log": "/tmp/dx-module02-craft-evidence/board-comment-pr3-final.log",
-      "startedAt": "2026-12-05T07:13:51Z",
-      "endedAt": "2026-12-05T07:15:54Z",
-      "logSha256": "bf03c46975e3427c17c39ba8c5cbd65084e37b14b1bfacc954e677932baa19d6",
+      "log": "/tmp/dx-module02-craft-evidence/board-comment-pr3-aligned.log",
+      "startedAt": "2026-12-05T07:28:30Z",
+      "endedAt": "2026-12-05T07:30:19Z",
+      "logSha256": "1e531a184701709a2d78796a5c0d3655e32075b1f36e833e3dc58162442e2ce7",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "b0ffd59ddffe92c2f35ae08aefd41fc63c3e5a7561762876b3db5f1358e57083"
+          "sha256": "e1c767a54a2690a1c37e2c5e9a48b7589ae21653583da88a696a1999224ec913"
         }
       ],
       "context": "隔离真实 PostgreSQL 16.16 与 141.0.7390.37。浏览器原评语附件上传和两次保存、真实草稿登记及续办、重开读取原图；另包括原预下单正式确认与上一轮出样拦截。 两库无残留，并非现场 Acceptance 验收。"
