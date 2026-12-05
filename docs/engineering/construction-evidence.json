@@ -1,13 +1,13 @@
 {
   "version": 1,
   "base": "54521c498bde5c2c39dc4133d485b84740e6c8b5",
-  "sourceFingerprint": "e93b6ff9eaf2d3d3eb1b08f96c722b8886220292e6b6dacfb366c8648eaa29f6",
+  "sourceFingerprint": "7439644d039262188c5386cfff1cd922d616738c906dcd50de056d73737bb0bc",
   "risk": "full",
   "rules": [
     {
       "rule": "当前自然业务顺序先产生本轮有效尾查通过和原打板内部交接，再发下一轮同单板房复版；没有客户确认、寄样或大货前置。",
       "source": "用户已授权的《复版四项修复施工方案》v1，只施工 PR1；https://chatgpt.com/library?file_id=libfile_fde3_f-8efade6e56f88191afc7959fcc575ef7_c8d3bf5d609c8191bce6411a30e94d44",
-      "initialization": "原发布基线从设计师原入口复现过早发布返回 200，开发变第 2 轮，原打板仍仅 1 轮。候选从同一原入口两次走纸样、裁板、车板、尾查和设计内部收件，再分别发布 2、3；已有早期草稿为历史夹具不代表正常写入。 首轮托管失败中，PG4 原测试遗漏原打板实例。局部恢复该实例后完整 10 条实跑；同键、异键回执、实际制作轮数及旧时钟快照一并核对。 整文件原始 Vitest 报告 SHA-256 bf29f54a19ddfe41e52ca231da307672cacbd7ab1e4d2bcf7d4fae627f6b6df1，完整报告与两库清理回执保存在本地证据。",
+      "initialization": "原发布基线从设计师原入口复现过早发布返回 200，开发变第 2 轮，原打板仍仅 1 轮。候选从同一原入口两次走纸样、裁板、车板、尾查和设计内部收件，再分别发布 2、3；已有早期草稿为历史夹具不代表正常写入。 首轮托管失败中，PG4 原测试遗漏原打板实例。局部恢复该实例后完整 10 条实跑；同键、异键回执、实际制作轮数及旧时钟快照一并核对。 整文件原始 Vitest 报告 SHA-256 bf29f54a19ddfe41e52ca231da307672cacbd7ab1e4d2bcf7d4fae627f6b6df1，完整报告与两库清理回执保存在本地证据。 第二次托管 PG4 在两条全链历史用例提前进入下一轮。工艺布片完成不能代替整件的同轮尾查及实际内部交接，在独立样本验拒绝且不写草稿；整件复版和尾查返工改用实际完成出样的独立样本，继续原换手、工资、冻结历史、同轮及日期约束。P03 在发起原执行返工前完成同轮内部交接，保留原计数负例、授权、重试和既有历史断言。",
       "dateAndPermission": "原设计师实名模拟签名会话、既有 Root 及本轮板房角色。以待办任务权限及真实同档案、来源轮、制作轮锁和原业务时间为准；前轮或旧页不顶替。",
       "writes": [
         "apps/web/src/digital-development-panel.tsx#beginBoardRevision",
@@ -19,7 +19,9 @@
         "apps/api/src/production-platform/development-native-round.ts#developmentNativeRound",
         "apps/api/src/pattern-room/order-service.ts#reworkWithClient",
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts#blocks the next board round",
-        "tests/integration/development-round-history-clock-postgres.test.ts"
+        "tests/integration/development-round-history-clock-postgres.test.ts",
+        "tests/helpers/digital-development-round-fixture.ts",
+        "tests/helpers/digital-development-route-fixture.ts"
       ],
       "reads": [
         "apps/api/src/production-platform/development-round-routes.ts",
@@ -29,15 +31,20 @@
       ],
       "oldTests": [
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts#publishes a board revision on the original",
-        "tests/integration/native-rework-round-clock-postgres.test.ts"
+        "tests/integration/native-rework-round-clock-postgres.test.ts",
+        "tests/integration/full-business-chain-postgres.test.ts#P07/P08 development routes preserve wages",
+        "tests/integration/full-business-chain-postgres.test.ts#P03 legacy linked rework collects new-round counts atomically"
       ],
       "newTests": [
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts#blocks the next board round",
-        "tests/integration/development-round-history-clock-postgres.test.ts#concurrent publication appends once"
+        "tests/integration/development-round-history-clock-postgres.test.ts#concurrent publication appends once",
+        "tests/helpers/digital-development-round-fixture.ts#第 2 轮还没完成出样"
       ],
-      "expectation": "首轮及次轮均先拒绝，不写新草稿、制作轮或派工；存量草稿保留、未交接拒发。出样后允许发下轮但只创建一次，同键回原回执、过期新键拒绝。无客户最终认可仍能办，独立工艺、洗水、仓库和寄样不被派新任务。",
+      "expectation": "首轮及次轮均先拒绝，不写新草稿、制作轮或派工；存量草稿保留、未交接拒发。出样后允许发下轮但只创建一次，同键回原回执、过期新键拒绝。无客户最终认可仍能办，独立工艺、洗水、仓库和寄样不被派新任务。 PG4 的立即执行组整文件 61 项和前一轮尚未运行的四个业务文件全部实际复验，无迁移、不更改门禁或性能断言。",
       "checks": [
-        "revision-gate-1185-pinned-final-file",
+        "revision-gate-1185-third-numbered",
+        "revision-gate-1185-full-chain-complete",
+        "revision-gate-1185-pg4-unreached",
         "revision-gate-1185-pg1-final-file",
         "revision-gate-browser-final",
         "revision-gate-older-final",
@@ -71,7 +78,9 @@
       ],
       "expectation": "已发但未有制作轮的历史记录用原内部交接续接，不再发布；旧工艺原审批和待办保持，真补做过尾查后仍须完成自己的内部交接。",
       "checks": [
-        "revision-gate-1185-pinned-final-file",
+        "revision-gate-1185-third-numbered",
+        "revision-gate-1185-full-chain-complete",
+        "revision-gate-1185-pg4-unreached",
         "revision-gate-1185-pg1-final-file",
         "revision-gate-browser-final",
         "revision-gate-older-final",
@@ -106,7 +115,9 @@
       ],
       "expectation": "同一制单主键，草稿和来源核对不提前生效，仅原制单新版本发布使下游由 60 读到 58；本地读回测试，不代替现场验收。",
       "checks": [
-        "revision-gate-1185-pinned-final-file",
+        "revision-gate-1185-third-numbered",
+        "revision-gate-1185-full-chain-complete",
+        "revision-gate-1185-pg4-unreached",
         "revision-gate-1185-pg1-final-file",
         "revision-gate-browser-final",
         "revision-gate-older-final",
@@ -119,28 +130,76 @@
   ],
   "checks": [
     {
-      "id": "revision-gate-1185-pinned-final-file",
+      "id": "revision-gate-1185-third-numbered",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
       "skipped": 49,
-      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh revision-gate-1185-pinned-final-file 17688 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source'",
-      "testedHead": "042d2d42b830b6e549cfac72c64bed19570888ca",
-      "sourceFingerprint": "e93b6ff9eaf2d3d3eb1b08f96c722b8886220292e6b6dacfb366c8648eaa29f6",
+      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh revision-gate-1185-third-numbered 17695 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source'",
+      "testedHead": "c98917b606f520431b06cf4e51b074aed9d3e898",
+      "sourceFingerprint": "7439644d039262188c5386cfff1cd922d616738c906dcd50de056d73737bb0bc",
       "cwd": "/tmp/dx-revision-output-gate",
-      "log": "/tmp/dx-module02-craft-evidence/revision-gate-1185-pinned-final-file.log",
-      "startedAt": "2026-12-05T05:50:30Z",
-      "endedAt": "2026-12-05T05:51:31Z",
-      "logSha256": "594ef9e253979c2509f5cf70d58944961abc6a28f6213e39985e2f4c9684142f",
+      "log": "/tmp/dx-module02-craft-evidence/revision-gate-1185-third-numbered.log",
+      "startedAt": "2026-12-05T06:14:19Z",
+      "endedAt": "2026-12-05T06:15:19Z",
+      "logSha256": "804c321899f9afb37292702d5c02d06a81de9d07757a3e9fe7f04b626a4da941",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "c54f3f723e236717c8b57f30edf48532f4c7c545a73dd1031a30e27de7689aaa"
+          "sha256": "a3efe44d44bb3a3a83eb679d39cadb67a063ad65dd7bf401161763db9feb9eb0"
         }
       ],
-      "context": "候选业务代码与 042d2d42 不变，附本地测试修补。隔离 PostgreSQL 16.16，真实应用权限和迁移；浏览器组用实际 Chromium 141.0.7390.37 与签名会话。测试退出后两个数据库都没有遗留 schema；没有操作 Acceptance。"
+      "context": "变更到 c98917b6 为止仅两份全链测试数据文件。隔离 PostgreSQL 16.16，原应用接口与真实 Chromium 141.0.7390.37；两库均清理干净，不访问 Acceptance。"
+    },
+    {
+      "id": "revision-gate-1185-full-chain-complete",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 61,
+      "failed": 0,
+      "skipped": 0,
+      "command": "DX1183_REPLAY_CONFIG=vitest.postgres-immediate.config.ts DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh revision-gate-1185-full-chain-complete 17693 tests/integration/full-business-chain-postgres.test.ts",
+      "testedHead": "c98917b606f520431b06cf4e51b074aed9d3e898",
+      "sourceFingerprint": "7439644d039262188c5386cfff1cd922d616738c906dcd50de056d73737bb0bc",
+      "cwd": "/tmp/dx-revision-output-gate",
+      "log": "/tmp/dx-module02-craft-evidence/revision-gate-1185-full-chain-complete.log",
+      "startedAt": "2026-12-05T06:14:19Z",
+      "endedAt": "2026-12-05T06:16:44Z",
+      "logSha256": "589d1fb24ed248c887d6c609f59a97d78589d13e494a8bda941ba973c96343da",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "e4e755b2a90a75295250e790a004753c7ef029a041f5b6d07fdc3a1a4285e643"
+        }
+      ],
+      "context": "变更到 c98917b6 为止仅两份全链测试数据文件。隔离 PostgreSQL 16.16，原应用接口与真实 Chromium 141.0.7390.37；两库均清理干净，不访问 Acceptance。"
+    },
+    {
+      "id": "revision-gate-1185-pg4-unreached",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 19,
+      "failed": 0,
+      "skipped": 0,
+      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh revision-gate-1185-pg4-unreached 17694 tests/integration/acceptance-role-session-postgres.test.ts tests/integration/rework-v2-n01-postgres.test.ts tests/integration/root-single-account-two-pass-postgres.test.ts tests/integration/sample-import-postgres.test.ts",
+      "testedHead": "c98917b606f520431b06cf4e51b074aed9d3e898",
+      "sourceFingerprint": "7439644d039262188c5386cfff1cd922d616738c906dcd50de056d73737bb0bc",
+      "cwd": "/tmp/dx-revision-output-gate",
+      "log": "/tmp/dx-module02-craft-evidence/revision-gate-1185-pg4-unreached.log",
+      "startedAt": "2026-12-05T06:14:02Z",
+      "endedAt": "2026-12-05T06:14:30Z",
+      "logSha256": "70b2bc0b3546ea025e4c58998d2a46a75bbc7c7ae22b9f6729c3c5390be45204",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "988a972929f4c38f7ff73fbade7a35efeb395e10ca9b65852f03f280376e6173"
+        }
+      ],
+      "context": "变更到 c98917b6 为止仅两份全链测试数据文件。隔离 PostgreSQL 16.16，原应用接口与真实 Chromium 141.0.7390.37；两库均清理干净，不访问 Acceptance。"
     },
     {
       "id": "revision-gate-1185-pg1-final-file",
@@ -164,7 +223,58 @@
           "sha256": "7cb87d2167c4f0fb00d074c82f31bb3b1ad3f92423535c140a3ecc3a788cfa5b"
         }
       ],
-      "context": "候选业务代码与 042d2d42 不变，附本地测试修补。隔离 PostgreSQL 16.16，真实应用权限和迁移；浏览器组用实际 Chromium 141.0.7390.37 与签名会话。测试退出后两个数据库都没有遗留 schema；没有操作 Acceptance。"
+      "context": "候选业务代码与 042d2d42 不变，附本地测试修补。隔离 PostgreSQL 16.16，真实应用权限和迁移；浏览器组用实际 Chromium 141.0.7390.37 与签名会话。测试退出后两个数据库都没有遗留 schema；没有操作 Acceptance。 本次新改动只在另一全链测试的两个夹具，不是此用例输入。",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "scripts",
+        "tests/acceptance",
+        "vitest.business-chain.config.ts",
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/helpers/acceptance-sourcing-approval-fixture.ts",
+        "tests/helpers/attachment-recovery-fixture.ts",
+        "tests/helpers/bulk-preparation-fixture.ts",
+        "tests/helpers/bulk-preshrink-correction-fixture.ts",
+        "tests/helpers/business-anchor-fixture.ts",
+        "tests/helpers/current-task-plan-fixture.ts",
+        "tests/helpers/customer-quotation-fixture.ts",
+        "tests/helpers/development-arrangement-fixture.ts",
+        "tests/helpers/development-arrangement-guards.ts",
+        "tests/helpers/development-sla-native-fixture.ts",
+        "tests/helpers/development-task-result-fixture.ts",
+        "tests/helpers/development-technical-fixture.ts",
+        "tests/helpers/development-transfer-guards.ts",
+        "tests/helpers/digital-development-craft-revision-fixture.ts",
+        "tests/helpers/digital-po-date-fixture.ts",
+        "tests/helpers/g8-sourcing-style-conflicts.ts",
+        "tests/helpers/historical-board-publication-fixture.ts",
+        "tests/helpers/historical-digital-order-fixture.ts",
+        "tests/helpers/historical-pattern-fixture.ts",
+        "tests/helpers/legacy-erp-history-fixture.ts",
+        "tests/helpers/master-data-page-fixture.ts",
+        "tests/helpers/material-verification-guards.ts",
+        "tests/helpers/node-materials-fixture.ts",
+        "tests/helpers/normal-fixture-api.ts",
+        "tests/helpers/numbered-development-document-fixture.ts",
+        "tests/helpers/order-closure-fixture.ts",
+        "tests/helpers/order-merchandiser-fixture.ts",
+        "tests/helpers/order-time-rewash-fixture.ts",
+        "tests/helpers/owned-postgres-schema.ts",
+        "tests/helpers/production-instruction-fixture.ts",
+        "tests/helpers/production-readiness-fixture.ts",
+        "tests/helpers/r5-order-time-fixture.ts",
+        "tests/helpers/r5-role-fixture.ts",
+        "tests/helpers/render-authorized-quotation-images.ts",
+        "tests/helpers/responsibility-queue-fixture.ts",
+        "tests/helpers/secondary-craft-approval-fixture.ts",
+        "tests/helpers/sla-policy-fixture.ts",
+        "tests/helpers/sourcing-contract-crash-worker.ts",
+        "tests/helpers/sourcing-owner-approval-fixture.ts",
+        "tests/helpers/supplier-maintenance-fixture.ts",
+        "tests/helpers/wage-page-fixture.ts",
+        "tests/helpers/warehouse-original-issue-fixture.ts"
+      ],
+      "inputFingerprint": "f03eeb034f7fd06e97c5feee0e0620e889aa6a38c46d86327aacb02261d2edcd"
     },
     {
       "id": "revision-gate-browser-final",
@@ -188,7 +298,7 @@
           "sha256": "a0e3bdba02b87c7052ec9c07af8e27d331d86655a210ac2aa6a10ca4fb15d388"
         }
       ],
-      "context": "发布基线 54521c49 加本 PR 工作树。隔离 PostgreSQL 16.16、无超权应用角色，真实原服务和迁移；浏览器组用实际 Chromium 141.0.7390.37 与签名会话。清理回执两库无测试 schema，非 Acceptance 现场。",
+      "context": "发布基线 54521c49 加本 PR 工作树。隔离 PostgreSQL 16.16、无超权应用角色，真实原服务和迁移；浏览器组用实际 Chromium 141.0.7390.37 与签名会话。清理回执两库无测试 schema，非 Acceptance 现场。 本次新改动只在另一全链测试的两个夹具，不是此用例输入。",
       "inputPaths": [
         "apps",
         "packages",
@@ -209,8 +319,6 @@
         "tests/helpers/development-technical-fixture.ts",
         "tests/helpers/development-transfer-guards.ts",
         "tests/helpers/digital-development-craft-revision-fixture.ts",
-        "tests/helpers/digital-development-round-fixture.ts",
-        "tests/helpers/digital-development-route-fixture.ts",
         "tests/helpers/digital-po-date-fixture.ts",
         "tests/helpers/g8-sourcing-style-conflicts.ts",
         "tests/helpers/historical-board-publication-fixture.ts",
@@ -240,7 +348,7 @@
         "tests/helpers/wage-page-fixture.ts",
         "tests/helpers/warehouse-original-issue-fixture.ts"
       ],
-      "inputFingerprint": "e03a50df949e4ee1ad7131ac8b25efc53bd88baad84dc53a8ec76b57886754e4"
+      "inputFingerprint": "8add66ac3bc2fff225094c78698ba286d94829adc187bc26bb9aea37a821d355"
     },
     {
       "id": "revision-gate-older-final",
@@ -264,7 +372,7 @@
           "sha256": "2cc21be6acb2af0856301a09b06cd474e2d2b139aa4a23feab494cb827c572cf"
         }
       ],
-      "context": "发布基线 54521c49 加本 PR 工作树。隔离 PostgreSQL 16.16、无超权应用角色，真实原服务和迁移；浏览器组用实际 Chromium 141.0.7390.37 与签名会话。清理回执两库无测试 schema，非 Acceptance 现场。",
+      "context": "发布基线 54521c49 加本 PR 工作树。隔离 PostgreSQL 16.16、无超权应用角色，真实原服务和迁移；浏览器组用实际 Chromium 141.0.7390.37 与签名会话。清理回执两库无测试 schema，非 Acceptance 现场。 本次新改动只在另一全链测试的两个夹具，不是此用例输入。",
       "inputPaths": [
         "apps",
         "packages",
@@ -286,8 +394,6 @@
         "tests/helpers/development-technical-fixture.ts",
         "tests/helpers/development-transfer-guards.ts",
         "tests/helpers/digital-development-craft-revision-fixture.ts",
-        "tests/helpers/digital-development-round-fixture.ts",
-        "tests/helpers/digital-development-route-fixture.ts",
         "tests/helpers/digital-po-date-fixture.ts",
         "tests/helpers/g8-sourcing-style-conflicts.ts",
         "tests/helpers/historical-board-publication-fixture.ts",
@@ -317,7 +423,7 @@
         "tests/helpers/wage-page-fixture.ts",
         "tests/helpers/warehouse-original-issue-fixture.ts"
       ],
-      "inputFingerprint": "d2bf84ab194d278d543db0f9129e9520345e929b0664d7b1de71eaecc7a2f117"
+      "inputFingerprint": "7c5116c76e9ca22af61385c81ee8df3971ff374b52986b4e059223585a0261d2"
     },
     {
       "id": "revision-gate-1185-repair-technical",
@@ -349,8 +455,6 @@
         "tests/helpers/development-technical-fixture.ts",
         "tests/helpers/development-transfer-guards.ts",
         "tests/helpers/digital-development-craft-revision-fixture.ts",
-        "tests/helpers/digital-development-round-fixture.ts",
-        "tests/helpers/digital-development-route-fixture.ts",
         "tests/helpers/digital-po-date-fixture.ts",
         "tests/helpers/g8-sourcing-style-conflicts.ts",
         "tests/helpers/historical-board-publication-fixture.ts",
@@ -381,7 +485,7 @@
         "tests/helpers/warehouse-original-issue-fixture.ts",
         "tests/integration/development-technical-postgres.test.ts"
       ],
-      "inputFingerprint": "14df182c833d98840d61055a60b33074da93eecf20b2afea78aa2cead4a8fdc8",
+      "inputFingerprint": "9d24de0ab6d771b8924144ff066d6f6c9b38d387ecfd639a2a8ac7c22181878d",
       "cwd": "/tmp/dx-revision-output-gate",
       "log": "/tmp/dx-module02-craft-evidence/revision-gate-1185-repair-technical.log",
       "startedAt": "2026-12-05T05:39:11Z",
@@ -393,7 +497,7 @@
           "sha256": "3323141d92f976b9f3d6bd2095f6ce94f4442b6918e022054db423136a8b7d1d"
         }
       ],
-      "context": "原技术回归实际重跑；全部输入与已审候选相同，PG1 的测试夹具不被该用例使用。隔离 PostgreSQL 16.16，清理无遗留。"
+      "context": "原技术回归实际重跑；全部输入与已审候选相同，PG1 的测试夹具不被该用例使用。隔离 PostgreSQL 16.16，清理无遗留。 本次新改动只在另一全链测试的两个夹具，不是此用例输入。"
     }
   ],
   "authorizationScope": [
