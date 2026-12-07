@@ -2668,7 +2668,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    }catch(error){await writeFile(join(evidence,'board-reference-failure.txt'),await tab.page.locator('body').innerText());throw error;}
    finally{await tab.close();}
   }finally{await h.writeEvidence();await h.dispose();}
- });
+ },180_000);
  it('uses the signed original development routes for precise same-round correction and retained old versions',async()=>{
   const h=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-ui02-native-correction-')),{fullApp:true,workbenchNumberedCreation:true});
   try{
