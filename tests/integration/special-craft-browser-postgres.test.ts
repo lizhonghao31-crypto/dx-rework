@@ -265,8 +265,12 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
    async onRouteComplete(sourceId,kind){
     if(kind!=='development_craft_dispatch')return;
     const resource={kind:'source' as const,id:sourceId};
-    const row=(await quotes.read(worker,resource)).rows.find(value=>value.name===names[index++])!;
-    await approveFixtureCraftPrice(quotes,worker,approvedBy,resource,row.rowId,'3');
+    const label=names[index++];
+    const whole=await quotes.read(designer,resource);
+    const row=whole.rows.find(value=>value.name===label);
+    expect(whole.rows.map(value=>value.name)).toContain(label);
+    expect(whole.assignments.find(value=>value.rowId===row?.rowId)?.priceAssigneeId).toBe(worker.actorId);
+    await approveFixtureCraftPrice(quotes,worker,approvedBy,resource,row!.rowId,'3');
    },
   });
   const sourceId=fixture!.sourceId,resource={kind:'source' as const,id:sourceId};
