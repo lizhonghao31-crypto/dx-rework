@@ -193,15 +193,27 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
   const confirm=()=>execution.confirmCraftSample(designer,sourceId,{taskId:sample.reviewTaskId!,stepId:sample.stepId,sampleFactId:sample.sampleFactId,
    expectedDocumentVersion:pending.sheet.version},randomUUID());
   const transferred=path==='原回样'?await (async()=>{
-   const review=await h.open(designer.actorId,1165,{},'/ui/my-tasks');
+   const review=await h.open(designer.actorId,1165,{},'/ui/home');
    const destination=todoDestination({routeName:'digital_development',entityId:sourceId,todoId:sample.reviewTaskId!,craftReviewStepId:sample.stepId});
+   let releaseSample!:()=>void,reads=0;
+   const held=new Promise<void>(resolve=>{releaseSample=resolve;});
+   await review.page.route(`**/api/digital-production/sources/${sourceId}/execution`,async route=>{
+    // React mounts the nested sample read before the order execution read.
+    if(route.request().method()==='GET'&&++reads===1)await held;
+    return route.fallback();
+   });
    try{
-    await review.page.locator(`a[href^="${destination}"]`).click();
+    // This fixture installs the source and execution routes; the existing
+    // mixed-craft suite separately follows the visible link from My Tasks.
+    await review.page.goto(new URL(destination,h.base).href);
     expect(new URL(review.page.url()).searchParams.get('craftReview')).toBe(sample.stepId);
     const fixedRow=review.page.locator(`[data-designer-craft-step="${sample.stepId}"]`);
     await fixedRow.waitFor({timeout:6000});
     expect(await fixedRow.innerText()).toContain('印花');
     const card=fixedRow.locator(`#craft-sample-${sample.stepId}`);
+    expect(await card.count()).toBe(0);
+    await expect.poll(()=>fixedRow.evaluate(node=>node===document.activeElement)).toBe(true);
+    releaseSample();
     await expect.poll(()=>card.evaluate(node=>node===document.activeElement)).toBe(true);
     await review.page.screenshot({path:join(h.evidence,'designer-original-printing-row-1165.png')});
     const [receipt]=await Promise.all([review.page.waitForResponse(r=>r.url().endsWith('/craft-samples/confirm')&&r.request().method()==='POST'),
@@ -209,7 +221,7 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
     expect(receipt.status(),await receipt.text()).toBe(200);
     expect(receipt.request().postDataJSON()).toMatchObject({stepId:sample.stepId,sampleFactId:sample.sampleFactId,taskId:sample.reviewTaskId});
     return receipt.json() as ReturnType<typeof confirm>;
-   }finally{await review.close();}
+   }finally{releaseSample();await review.close();}
   })():await confirm();
   const getCustomer=async()=>(await execution.technicalEvidenceService().read(designer,sourceId,1,'整款')).comments;
   expect(await getCustomer()).toEqual([]);
