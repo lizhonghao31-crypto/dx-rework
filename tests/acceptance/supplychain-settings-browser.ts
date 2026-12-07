@@ -50,6 +50,7 @@ import {TodoService} from '../../apps/api/src/todos/service.js';
 import {registerTodoRoutes} from '../../apps/api/src/todos/routes.js';
 import {DigitalProductionNotificationService} from '../../apps/api/src/production-platform/notification-service.js';
 import {registerPatternRoomPriceRoutes} from '../../apps/api/src/pattern-room/price-routes.js';
+import {registerPatternRoomOrderRoutes} from '../../apps/api/src/pattern-room/order-routes.js';
 import {PatternRoomPriceService} from '../../apps/api/src/pattern-room/price-service.js';
 import {DevelopmentRoundService} from '../../apps/api/src/production-platform/development-round-service.js';
 import {ProductionInstructionService} from '../../apps/api/src/production-platform/production-instruction-service.js';
@@ -81,7 +82,7 @@ import {normalFixtureApi} from '../helpers/normal-fixture-api.js';
 export type SettingsBrowserFault={losePath?:string;lost?:boolean;failRead?:boolean;afterPublishRead?:boolean;readPath?:string;afterWriteRead?:string};
 /** Original full App, original auth routes/store/membership and actual native
  * services. Only DingTalk and named transport faults are TEST adapters. */
-export async function supplychainSettingsBrowser(url:string,evidence:string,options?:{fullApp?:boolean;developmentPdf?:boolean;orderTimeModel?:boolean;orderTimeFlow?:boolean;auxiliaryCatalog?:boolean;accessCatalog?:boolean;workbenchNumberedCreation?:boolean;throughVersion?:string;unifiedIeDirectory?:boolean;sourcingFullDetail?:boolean;originalCraftRework?:boolean;merchandiserWorkbench?:boolean;indexedJourneys?:true;strictFactoryQcPhotos?:boolean;sampleHandoffUrl?:(url:string)=>void}){
+export async function supplychainSettingsBrowser(url:string,evidence:string,options?:{fullApp?:boolean;developmentPdf?:boolean;orderTimeModel?:boolean;orderTimeFlow?:boolean;patternRoomMaterials?:boolean;auxiliaryCatalog?:boolean;accessCatalog?:boolean;workbenchNumberedCreation?:boolean;throughVersion?:string;unifiedIeDirectory?:boolean;sourcingFullDetail?:boolean;originalCraftRework?:boolean;merchandiserWorkbench?:boolean;indexedJourneys?:true;strictFactoryQcPhotos?:boolean;sampleHandoffUrl?:(url:string)=>void}){
  const out=await mkdtemp(join(tmpdir(),'dx-settings-set-')),app=Fastify(),f=await businessAnchorFixture(url,options?.throughVersion?{throughVersion:options.throughVersion}:undefined),db=f.db,secret='TEST paired settings native auth only '.repeat(4),root=new RootAuthority(db,'anchor-test','uat-root');
  const auth=new AuthService(new AcceptanceDingTalkProvider(db,'anchor-test',secret),new PostgresAuthStore(db,'anchor-test','uat-root'),'anchor-test',3600000,secret),errors:string[]=[],faults=new Map<string,SettingsBrowserFault>();
  const requests:Array<{session:string;path:string;method:string;key:string|null;bodyHash:string|null;status:number}>=[];
@@ -113,6 +114,8 @@ export async function supplychainSettingsBrowser(url:string,evidence:string,opti
   }
   app.setErrorHandler((error,_request,reply)=>{const e=error as ApplicationError;void reply.code(error instanceof AuthDeniedError?401:e.statusCode??500).send({error:{code:e.code,message:e.message}});});
   const notifications=(options?.orderTimeFlow||options?.merchandiserWorkbench)?new DigitalProductionNotificationService(db):undefined,todos=notifications?new TodoService(db,undefined,undefined,undefined,notifications):undefined,patternOrders=todos?new PatternRoomOrderService(db,new TodoProjectionService(todos),{ordersEnabled:true}):undefined;
+  if(options?.patternRoomMaterials&&patternOrders)registerPatternRoomOrderRoutes(app,{
+   authenticate:token=>auth.authenticate(token),root,service:patternOrders,attachments:f.attachments});
   const orderTimeRequests=options?.orderTimeFlow?new OrderTimeRequestService(db,orderTimeNativeExecutor(db,true,patternOrders,undefined,options.workbenchNumberedCreation===true)):undefined;
   let controlToken:string|undefined;
   if(options?.orderTimeFlow){registerAcceptanceClockRoutes(app,f.runtime,auth,root);controlToken=await auth.beginAcceptanceControl(mintAcceptanceControlCode(secret));registerPatternRoomPriceRoutes(app,{authenticate:token=>auth.authenticate(token),root,service:new PatternRoomPriceService(db)});}
