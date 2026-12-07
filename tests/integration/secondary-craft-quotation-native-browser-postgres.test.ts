@@ -16,6 +16,7 @@ import {editableDevelopmentOrder,initialDevelopmentDocument} from '../../apps/we
 import {supplychainSettingsBrowser} from '../acceptance/supplychain-settings-browser.js';
 import type {APIRequestContext,Page} from 'playwright-core';
 import {renderAuthorizedQuotationImages} from '../helpers/render-authorized-quotation-images.js';
+import {historicalBoardPublicationFixture} from '../helpers/historical-board-publication-fixture.js';
 import {exerciseDevelopmentSlaNative} from '../helpers/development-sla-native-fixture.js';
 import {TodoProjectionService} from '../../apps/api/src/todos/projection-service.js';
 import {TodoService} from '../../apps/api/src/todos/service.js';
@@ -892,8 +893,26 @@ check('shows the original exact craft task alongside the authorized quote and lo
   await assertCompletionApproval(sourceId,next.taskId,stoneRow.rowId);
   expect((await db.query('SELECT kind FROM digital_development_route_facts WHERE payload->>\'sampleFactId\'=$1 ORDER BY kind',[sample.sampleFactId])).rows)
    .toEqual([{kind:'工艺文员实收'},{kind:'工艺转交文员'}]);
+  const beforeBoard=await execution.read(designer,sourceId);
+  const receivedPrinting=beforeBoard.craftHandling!.find(item=>item.label==='印花'&&item.state==='received')!;
+  expect(receivedPrinting).toMatchObject({canStart:true,photoIds:[expect.any(String)]});
+  // Construct an actual saved older-release board rollover, then read it
+  // with the original authenticated browser. This does not exercise new publication.
+  await historicalBoardPublicationFixture(db,designer,sourceId,{basedOnRound:1,document:beforeBoard.sheet.document!,
+   origin:'内部发现',customerComment:'',internalProblem:'TEST 历史已发布仅复板房',explanation:'TEST 原印花实收留在本单',
+   categories:['版型'],affectedNodes:['纸样','裁板','车板'],outputKind:'整件样板'});
+  const rolled=await execution.read(designer,sourceId);
+  expect(rolled.sheet.roundNumber).toBe(2);
+  expect(rolled.activeCraftTaskIds??[]).not.toContain(receivedPrinting.workTaskId);
+  expect(rolled.craftHandling!.find(item=>item.stepId===receivedPrinting.stepId)).toMatchObject(receivedPrinting);
+  await design.page.goto(`${h.base}/ui/digital-production?workspace=designer&section=workspace&development=${sourceId}&round=2`);
+  const inheritedPrinting=design.page.locator(`[data-designer-craft-step="${receivedPrinting.stepId}"]`);
+  await inheritedPrinting.getByRole('button',{name:'发起工艺重做',exact:true}).waitFor({timeout:7000});
+  expect(await inheritedPrinting.getByText('已实际接收',{exact:true}).count()).toBe(1);
+  expect(await inheritedPrinting.getByRole('link',{name:'查看回样照片 1',exact:true}).getAttribute('href')).toContain(`/craft-samples/${receivedPrinting.sampleFactId}/photos/${receivedPrinting.photoIds[0]}`);
+  await screenshot(design.page,'原印花实收与重做入口-复版后');
  }finally{configureTimelineAdoption(h.db,'legacy');await Promise.all(tabs.map(tab=>tab.close()));await h.writeEvidence();await h.dispose();}
-},150000);
+},200000);
 
 check('keeps the new commercial writes locked with the exact pre-R6 schema',async()=>{
  const h=await supplychainSettingsBrowser(url!,join(process.env.RUNNER_TEMP??tmpdir(),'r6-staged-'+key()),{

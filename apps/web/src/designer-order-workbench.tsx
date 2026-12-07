@@ -269,9 +269,9 @@ function DesignerCurrentHandling({sheet,state,finalApproved,existing,changed}:{
 }){
  const {sourceId,document:published}=sheet,round=sheet.roundNumber??1;
  const selected=requestedDesignerCraftReview(new URLSearchParams(window.location.search),sourceId);
- const continuity=new Set(state?.activeCraftTaskIds??[]);
+ const continuity=new Set(state?.activeCraftTaskIds??[]),inheritedSamples=new Set(state?.inheritedCraftTaskIds??[]);
  const tasks=state?.tasks.filter(task=>task.sourceId===sourceId&&task.state!=='cancelled'&&
-  (task.routeVersion===round||Boolean(task.stepRef&&continuity.has(task.taskId))))??[];
+  (task.routeVersion===round||Boolean(task.stepRef&&(continuity.has(task.taskId)||inheritedSamples.has(task.taskId)))))??[];
  const crafts=tasks.filter(task=>craftTaskKinds.includes(task.taskKind));
  const originalByStep=new Map<string,DigitalTask[]>();
  for(const task of crafts)if(task.stepRef)originalByStep.set(task.stepRef,[...originalByStep.get(task.stepRef)??[],task]);
