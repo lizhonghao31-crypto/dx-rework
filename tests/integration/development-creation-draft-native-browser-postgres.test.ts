@@ -2376,6 +2376,24 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const client=tab.page.request;
    try{
     const firstSample=await boardOutputSteps(h,sourceId,1,tab,true);await firstSample.tail();await firstSample.handover();
+    const attachmentId=doc.files.find(file=>file.kind==='款图')!.attachmentId;
+    const child=await h.db.connect();
+    let childId:string;
+    try{
+     await child.query('BEGIN');
+     childId=(await createIndependentDevelopmentRevision(child,designer,sourceId,{basedOnRound:1,document:published.document!,
+      origin:'未达原要求',customerComment:'TEST 带评语复版对照子单',internalProblem:'',explanation:'TEST 合法继承本版原件',
+      categories:['版型'],affectedNodes:['纸样','裁板','车板'],outputKind:'整件样板'})).sourceId;
+     await child.query('COMMIT');
+    }catch(error){await child.query('ROLLBACK');throw error;}finally{child.release();}
+    const inherited=await forms.read(designer,childId);
+    await forms.publish(designer,childId,inherited.version,randomUUID(),{categoryId:category.id,priceVersion:category.version});
+    const originalBindings=async()=>(await h.db.query(`SELECT link.source_id, b.order_id,b.round_id
+     FROM pattern_room_attachment_bindings b JOIN digital_development_pattern_links link USING(order_id)
+     WHERE b.attachment_id=$1 AND b.active ORDER BY b.order_id,b.round_id`,[attachmentId])).rows;
+    const before=await originalBindings();
+    expect(before).toHaveLength(2);
+    expect(before.map(row=>row.source_id).sort()).toEqual([sourceId,childId].sort());
     await tab.page.reload();
     const issueImage=async(filename:string,bytes:Buffer)=>{
      const sha256=createHash('sha256').update(bytes).digest('hex');
@@ -2476,6 +2494,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const publishing=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/round-publish'));
     await modal.getByRole('button',{name:'发布复版',exact:true}).click();
     const committed=await publishing;expect(committed.status(),await committed.text()).toBe(200);
+    expect(await originalBindings()).toEqual(expect.arrayContaining(before));
+    expect((await originalBindings()).filter(row=>row.source_id===sourceId)).toHaveLength(2);
     const next=await forms.read(designer,sourceId);
     expect(next.document).toMatchObject({craft:'印花',craftSteps:[craftCoverageSteps[0]],files:doc.files,
      craftRequirements:[{stepKey:'printing',instructions:'TEST 复版只改这段工艺说明',attachmentIds:[craftBoard]}]});
