@@ -285,6 +285,7 @@ function DesignerCurrentHandling({sheet,state,finalApproved,existing,changed,rea
   if(projection.phase==='confirmation')return projection.sample?'待设计确认':`${prefix}待核对回样`;
   if(projection.phase==='logistics')return projection.sample?'待文员实收':`${prefix}待核对交接`;
   const sample=projection.sample;
+  if(finalApproved&&!projection.reworkId&&sample?.state==='received')return '已完成';
   return sample?.state==='received'?'已实际接收':sample?.state==='returned'?'退回重做':sample?'原回样记录':'待核对';
  };
  const continuity=new Set(state?.activeCraftTaskIds??[]),inheritedSamples=new Set(state?.inheritedCraftTaskIds??[]);

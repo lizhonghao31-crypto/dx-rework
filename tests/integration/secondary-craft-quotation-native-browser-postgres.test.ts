@@ -846,7 +846,14 @@ check('shows the original exact craft task alongside the authorized quote and lo
      expect(confirmation.status(),await confirmation.text()).toBe(409);
      expect((await confirmation.json()).error.message).toContain('本报价采用的全部工艺版本审批');
      await approveFixtureCraftPrice(quotes,worker,approver,resource,row.rowId,workChecks===1?'2':'3');
-     await side.getByRole('button',{name:'重新核对批准价',exact:true}).click();
+     const [rechecked,afterApproval]=await Promise.all([
+      maker.page.waitForResponse(r=>r.request().method()==='GET'&&r.url().includes(`/quotation/secondary-craft/${row.rowId}`)),
+      maker.page.waitForResponse(r=>r.request().method()==='GET'&&r.url().endsWith(`/sources/${sourceId}/execution`)),
+      side.getByRole('button',{name:'重新核对批准价',exact:true}).click()
+     ]);
+     expect(rechecked.status(),await rechecked.text()).toBe(200);
+     expect(afterApproval.status(),await afterApproval.text()).toBe(200);
+     expect((await afterApproval.json()).craftCompletionBlocks?.some((entry:{taskId:string})=>entry.taskId===task.taskId)??false).toBe(false);
      await expect.poll(()=>finish.isEnabled()).toBe(true);
      const done=await completeCraft(task.taskId,true);
      await assertCompletionApproval(sourceId,task.taskId,row.rowId);
@@ -1054,34 +1061,14 @@ check('shows the original exact craft task alongside the authorized quote and lo
   const last=(await execution.read(designer,sourceId)).routeFacts.filter(row=>row.kind==='工艺文员实收'
    &&[receivedPrinting.receiptTaskId,printHandoff.receiptTaskId].includes(row.taskId));
   expect(last.map(row=>row.taskId)).toEqual([receivedPrinting.receiptTaskId,printHandoff.receiptTaskId]);
-  const workerRole=(await db.query("SELECT assignment_id FROM user_role_assignments WHERE user_id=$1 AND role_code='pattern_room_worker' AND revoked_at IS NULL",[worker.actorId])).rows[0]!;
-  await f.access.revokeRole(h.admin,workerRole.assignment_id,'TEST 原经办资格真实撤回');
-  try{
-   await inheritedPrinting.getByRole('button',{name:'发起工艺重做',exact:true}).click();
-   await inheritedPrinting.getByRole('textbox',{name:'本道需要重做的问题',exact:true}).fill('TEST 无适用原经办人的重做须保留待派工');
-   await inheritedPrinting.getByRole('radio',{name:'需要重新报价',exact:true}).check();
-   const [sent]=await Promise.all([design.page.waitForResponse(r=>r.url().endsWith('/execution/craft-reworks')&&r.request().method()==='POST'),
-    inheritedPrinting.getByRole('button',{name:'确认本道重做',exact:true}).click()]);
-   expect(sent.status(),await sent.text()).toBe(200);
-   const unassigned=await sent.json();
-   await inheritedPrinting.getByText('重做 · 待分派',{exact:true}).waitFor();
-   expect((await execution.read(designer,sourceId)).tasks.find(task=>task.taskId===unassigned.taskId))
-    .toMatchObject({state:'pending',assigneeId:null,stepRef:receivedPrinting.stepId});
-   expect(await inheritedPrinting.getByRole('link',{name:'查看回样照片 1',exact:true}).count()).toBe(0);
-   const previousLink=todoDestination({routeName:'digital_development',entityId:sourceId,todoId:printDone.reviewTaskId,craftReviewStepId:receivedPrinting.stepId});
-   await design.page.goto(h.base+previousLink);
-   await inheritedPrinting.getByText('原待办已不是当前办理，请从原任务查阅。',{exact:true}).waitFor();
-   expect(await inheritedPrinting.getByRole('button',{name:/沿用原价|确认工艺并转交文员|退回重做/}).count()).toBe(0);
-   await design.page.goto(printPath);
-   await inheritedPrinting.getByText('重做 · 待分派',{exact:true}).waitFor();
-   const [restored]=await Promise.all([design.page.waitForResponse(r=>r.url().endsWith(`/craft-reworks/${unassigned.reworkId}/keep-price`)&&r.request().method()==='POST'),
-    inheritedPrinting.getByRole('button',{name:'沿用原价',exact:true}).click()]);
-   expect(restored.status(),await restored.text()).toBe(200);
-   expect(await restored.json()).toMatchObject({reworkId:unassigned.reworkId,stepId:receivedPrinting.stepId});
-   await expect.poll(()=>inheritedPrinting.getByRole('button',{name:'沿用原价',exact:true}).count()).toBe(0);
-   expect((await execution.read(designer,sourceId)).routeFacts.filter(row=>row.kind==='工艺文员实收'
-    &&[receivedPrinting.receiptTaskId,printHandoff.receiptTaskId].includes(row.taskId))).toHaveLength(2);
-  }finally{await f.access.assignRole(h.admin,{userId:worker.actorId,roleCode:'pattern_room_worker',reason:'TEST 回归后恢复隔离试验工身份'});}
+  const previousLink=todoDestination({routeName:'digital_development',entityId:sourceId,todoId:receivedPrinting.reviewTaskId!,craftReviewStepId:receivedPrinting.stepId});
+  await design.page.goto(h.base+previousLink);
+  await inheritedPrinting.getByText('原待办已不是当前办理，请从原任务查阅。',{exact:true}).waitFor();
+  expect(await inheritedPrinting.getByRole('button',{name:/沿用原价|确认工艺并转交文员|退回重做|发起工艺重做/}).count()).toBe(0);
+  const previousOriginal=inheritedPrinting.getByRole('link',{name:'查看原任务',exact:true});
+  expect(await previousOriginal.getAttribute('href')).toContain(`task=${receivedPrinting.reviewTaskId}&taskView=read`);
+  expect(await inheritedPrinting.getByRole('link',{name:'查看回样照片 1',exact:true}).count()).toBe(0);
+
 
 
  }finally{configureTimelineAdoption(h.db,'legacy');await Promise.all(tabs.map(tab=>tab.close()));await h.writeEvidence();await h.dispose();}

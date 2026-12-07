@@ -46,7 +46,8 @@ export function DevelopmentCraftSamplePanel({sourceId,documentVersion,mode,selec
  useDigitalDetailNavigationGuard(uncertain,busy,writing,'本次工艺办理结果尚未确认，确认离开？');
  const selectedRow=rows?.find(row=>row.stepId===selectedStep);
  const staleSelection=Boolean(selectedTaskId&&selectedStep&&view&&currentStep.get(selectedStep)?.sample?.reviewTaskId!==selectedTaskId);
- const active=selectedStep&&(!rows||selectedRow)&&!staleSelection&&itemForStep.has(selectedStep)?`craft-sample-${selectedStep}`:selectedRow?`designer-craft-${selectedRow.stepId}`:null;
+ const waitingForDestination=mode==='design'&&Boolean(selectedStep)&&!view&&!readError;
+ const active=selectedStep&&(!rows||selectedRow)&&!staleSelection&&itemForStep.has(selectedStep)?`craft-sample-${selectedStep}`:selectedRow?`designer-craft-${selectedRow.stepId}`:waitingForDestination?'designer-craft-destination-pending':null;
  useEffect(()=>{
   if(!active)return;
   const frame=requestAnimationFrame(()=>{
@@ -119,6 +120,7 @@ export function DevelopmentCraftSamplePanel({sourceId,documentVersion,mode,selec
    </>}
   </article>;};
  return <section className={rows?'designer-craft-list':undefined} aria-label={mode==='design'?'本道工艺回样办理':'文员实际接收工艺样板'}>
+  {waitingForDestination&&<p id="designer-craft-destination-pending" tabIndex={-1} role="status">正在核对原待办对应的工艺…</p>}
   {readError&&<p role="alert">本单工艺办理尚未读到。 <Button label="重读本单工艺" onClick={changed}/></p>}
   {error&&<p role="alert">{error} {uncertain&&attempt.current&&<Button label="恢复原办理结果" isDisabled={busy}
    onClick={()=>{const old=attempt.current;if(old)void send(old.item,old.kind,true,old.price);}}/>}</p>}

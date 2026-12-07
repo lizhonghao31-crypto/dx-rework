@@ -198,7 +198,7 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
    let releaseSample!:()=>void,reads=0;
    const held=new Promise<void>(resolve=>{releaseSample=resolve;});
    await review.page.route(`**/api/digital-production/sources/${sourceId}/execution`,async route=>{
-    // React mounts the nested sample read before the order execution read.
+    // Do not let the order claim a match until the shared execution snapshot arrives.
     if(route.request().method()==='GET'&&++reads===1)await held;
     return route.fallback();
    });
@@ -208,12 +208,17 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
     await review.page.goto(new URL(destination,h.base).href);
     expect(new URL(review.page.url()).searchParams.get('craftReview')).toBe(sample.stepId);
     const fixedRow=review.page.locator(`[data-designer-craft-step="${sample.stepId}"]`);
-    await fixedRow.waitFor({timeout:6000});
+    const area=review.page.getByRole('region',{name:'当前待办理',exact:true});
+    const pending=area.getByText('正在核对原待办对应的工艺…',{exact:true});
+    await pending.waitFor();
+    await expect.poll(()=>pending.evaluate(node=>node===document.activeElement)).toBe(true);
+    expect(await area.getByRole('region',{name:'印花',exact:true}).count()).toBe(1);
+    expect(await area.getByRole('button',{name:'确认工艺并转交文员',exact:true}).count()).toBe(0);
+    expect(await fixedRow.count()).toBe(0);
+    releaseSample();
+    await fixedRow.waitFor();
     expect(await fixedRow.innerText()).toContain('印花');
     const card=fixedRow.locator(`#craft-sample-${sample.stepId}`);
-    expect(await card.count()).toBe(0);
-    await expect.poll(()=>fixedRow.evaluate(node=>node===document.activeElement)).toBe(true);
-    releaseSample();
     await expect.poll(()=>card.evaluate(node=>node===document.activeElement)).toBe(true);
     await review.page.screenshot({path:join(h.evidence,'designer-original-printing-row-1165.png')});
     const [receipt]=await Promise.all([review.page.waitForResponse(r=>r.url().endsWith('/craft-samples/confirm')&&r.request().method()==='POST'),

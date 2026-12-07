@@ -11,7 +11,7 @@ const isOpen=(task:Pick<DigitalTask,'state'>)=>['pending','ready','blocked'].inc
 
 type PositionedTask={
  step_id:string;rework_id:string;document_round:number;work_id:string;
- actor_started:boolean;task_id:string|null;phase:'work'|'confirmation'|'logistics'|null;state:DigitalTask['state']|null;
+ actor_started:boolean;closed:boolean;task_id:string|null;phase:'work'|'confirmation'|'logistics'|null;state:DigitalTask['state']|null;
 };
 
 /** The execution service owns the repeatable-read transaction. Decide which
@@ -30,21 +30,25 @@ export async function readDevelopmentCraftCurrent(db:PoolClient,sourceId:string,
  // Locate every live attempt even if its new task isn't visible to this actor.
  // In that case show a neutral row, without returning a hidden task or rework ID.
  const {rows}=await db.query<PositionedTask>(`SELECT r.step_id,r.rework_id,r.document_round,r.task_id AS work_id,
-    r.created_by=$3 AS actor_started,position.task_id,position.phase,position.state
+    r.created_by=$3 AS actor_started,r.closed_at IS NOT NULL AS closed,position.task_id,position.phase,position.state
   FROM digital_development_craft_reworks r
   JOIN digital_timeline_craft_steps step ON step.step_id=r.step_id AND step.source_id=r.source_id
   LEFT JOIN LATERAL (
    SELECT t.task_id,p.phase,t.state FROM digital_timeline_task_positions p
    JOIN digital_production_tasks t ON t.task_id=p.task_id AND t.route_instance_id=p.route_ref AND t.route_version=p.route_version
    JOIN digital_production_task_access access ON access.task_id=t.task_id AND access.source_id=r.source_id
-   WHERE p.step_id=r.step_id AND p.adoption_id=step.adoption_id AND p.route_ref=r.rework_id AND p.route_version=r.document_round
+   WHERE r.closed_at IS NULL AND p.step_id=r.step_id AND p.adoption_id=step.adoption_id AND p.route_ref=r.rework_id AND p.route_version=r.document_round
     AND (p.phase='work' AND t.task_id=r.task_id AND access.task_kind IN ('development_printing','development_embroidery','development_print_embroidery')
      OR p.phase='confirmation' AND access.task_kind='development_craft_confirmation'
      OR p.phase='logistics' AND access.task_kind='development_craft_clerk_receipt')
   ) position ON true
-  WHERE r.source_id=$1 AND r.document_round<=$2 AND r.closed_at IS NULL`,[sourceId,round,actorId]);
- const live=new Map<string,PositionedTask[]>();
- for(const row of rows)if(byStep.has(row.step_id))live.set(row.step_id,[...live.get(row.step_id)??[],row]);
+  WHERE r.source_id=$1 AND r.document_round<=$2 AND (r.closed_at IS NULL OR r.task_id=ANY($4::uuid[]))`,
+  [sourceId,round,actorId,[...authorizedSamples.values()].map(sample=>sample.workTaskId)]);
+ const live=new Map<string,PositionedTask[]>(),settled=new Map<string,PositionedTask>();
+ for(const row of rows){
+  if(row.closed){settled.set(row.work_id,row);continue;}
+  if(byStep.has(row.step_id))live.set(row.step_id,[...live.get(row.step_id)??[],row]);
+ }
  const result:DevelopmentCraftCurrent[]=[];
  for(const [stepId,bound] of byStep){
   const candidates=live.get(stepId),prior=authorizedSamples.get(stepId);
@@ -70,7 +74,9 @@ export async function readDevelopmentCraftCurrent(db:PoolClient,sourceId:string,
   if(work&&bound.includes(work)&&prior){
    const phase=prior.state==='review'?'confirmation':prior.state==='handover'?'logistics':'settled';
    const taskId=phase==='confirmation'?prior.reviewTaskId:phase==='logistics'?prior.receiptTaskId:work.taskId;
-   result.push({stepId,roundNumber:work.routeVersion,reworkId:null,taskId:taskId&&byTask.has(taskId)?taskId:null,phase,sample:prior});
+   const completed=settled.get(work.taskId);
+   const reworkId=completed?.step_id===stepId&&completed.document_round===work.routeVersion?completed.rework_id:null;
+   result.push({stepId,roundNumber:work.routeVersion,reworkId,taskId:taskId&&byTask.has(taskId)?taskId:null,phase,sample:prior});
    continue;
   }
   const open=bound.filter(isOpen),task=open.length===1?open[0]:undefined;
