@@ -55,6 +55,14 @@ export type DevelopmentCraftHandling={stepId:string;sampleFactId:string;label:st
  handoverFactId:string|null;receiptTaskId:string|null;state:'review'|'handover'|'received'|'returned'|'recorded';
  occurredAt:string;recipientName:string|null;photoIds:string[];canConfirm:boolean;canReturn:boolean;canStart:boolean;canReceive:boolean;
  keepPrice?:{reworkId:string;version:number}};
+
+/** Current handling, not the latest historical sample for a step. Task and
+ * sample IDs are only exposed within the original actor's read scope. */
+export type DevelopmentCraftCurrent={
+ stepId:string;roundNumber:number;reworkId:string|null;taskId:string|null;
+ phase:'dispatch'|'work'|'confirmation'|'logistics'|'settled'|'unverified';
+ sample:DevelopmentCraftHandling|null;keepPrice?:{reworkId:string;version:number};
+};
 export const DevelopmentExternalPatternSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('request'),roundNumber:z.number().int().positive(),note:z.string().trim().max(1000)}).strict(),
  z.object({action:z.literal('receive'),requestId:z.string().uuid(),note:z.string().trim().max(1000),attachmentIds:z.array(z.string().uuid()).min(1).max(20)}).strict(),

@@ -2,6 +2,7 @@ import type {DigitalOrder} from '@dx-rework/contracts/digital-production';
 import './designer-order-workbench.css';
 import {DevelopmentPrintSheetDirectory} from './development-print-sheet-workspace.js';
 import {DevelopmentCraftSamplePanel} from './development-craft-sample-panel.js';
+import {DigitalIdSchema} from '@dx-rework/contracts/digital-production';
 import {DevelopmentFeedbackHistory} from './development-technical-workspace.js';
 import {DevelopmentEntryAction,DevelopmentEntryDate,DevelopmentEntryText} from './development-entry-controls.js';
 import {useDigitalDetailNavigationGuard} from './use-digital-detail-navigation-guard.js';
@@ -232,9 +233,9 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
     ]}/>}
    </div>:null}
   </header>
-  {procurementOnly?<>{region('document',document)}{confirming&&region('customer',confirmation)}</>:current?<CurrentDevelopmentAreas key={`${sourceId}:${sheet.roundNumber??1}`} sourceId={sourceId} actorId={actorId} revision={sheet.materialEvents.length} changed={changed}
-    region={region} sheet={sheet} confirmation={confirmation} documentPanel={region('document',document)} leading={(state,finalApproved)=><>
-     <DesignerCurrentHandling sheet={sheet} state={state} finalApproved={finalApproved} changed={changed}
+  {procurementOnly?<>{region('document',document)}{confirming&&region('customer',confirmation)}</>:current?<CurrentDevelopmentAreas key={`${actorId??''}:${sourceId}:${sheet.roundNumber??1}`} sourceId={sourceId} actorId={actorId} revision={sheet.materialEvents.length} changed={changed}
+    region={region} sheet={sheet} confirmation={confirmation} documentPanel={region('document',document)} leading={(state,finalApproved,read)=><>
+     <DesignerCurrentHandling sheet={sheet} state={state} finalApproved={finalApproved} read={read} changed={()=>{void read.load();changed();}}
       existing={item?.handling?.items.length?<DesignerHandlingItems handling={item.handling} showReturnDetails hrefFor={href=>digitalChildDetailHref(href,sourceQuery('document'),urls.base)}/>:null}/>
     </>} handoverPanel={region('handover',<><DevelopmentSampleHandoverPanel sourceId={sourceId} round={sheet.roundNumber??1} documentVersion={sheet.version}
       refreshRevision={recordRefresh} onReady={setHandoverReady} onProgress={setHandoverProgress}/>
@@ -260,15 +261,32 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
  </div></RevisionCommentIntentContext.Provider></BoardFeedbackSyncContext.Provider>;
 }
 
-type Execution=NonNullable<ReturnType<typeof useDevelopmentExecution>['state']>;
+type ExecutionController=ReturnType<typeof useDevelopmentExecution>;
+type Execution=NonNullable<ExecutionController['state']>;
+type HandlingRead=Pick<ExecutionController,'reading'|'readError'|'load'>;
 const craftTaskKinds=['development_craft_dispatch','development_printing','development_embroidery','development_print_embroidery',
  'development_craft_confirmation','development_craft_clerk_receipt'];
 const waiting=(task:DigitalTask)=>task.paused||task.state==='ready'||task.state==='blocked';
-function DesignerCurrentHandling({sheet,state,finalApproved,existing,changed}:{
- sheet:DevelopmentSheet;state:Execution|null;finalApproved:boolean;existing:ReactNode;changed:()=>void;
+function DesignerCurrentHandling({sheet,state,finalApproved,existing,changed,read}:{
+ sheet:DevelopmentSheet;state:Execution|null;finalApproved:boolean;existing:ReactNode;changed:()=>void;read:HandlingRead;
 }){
  const {sourceId,document:published}=sheet,round=sheet.roundNumber??1;
- const selected=requestedDesignerCraftReview(new URLSearchParams(window.location.search),sourceId);
+ const location=new URLSearchParams(window.location.search),selected=requestedDesignerCraftReview(location,sourceId);
+ const chosenTask=selected&&location.getAll('todo').length===1?DigitalIdSchema.safeParse(location.get('todo')):null;
+ const current=new Map(state?.craftCurrent?.map(item=>[item.stepId,item])??[]);
+ const currentStatus=(stepId:string,bound:DigitalTask[])=>{
+  const projection=current.get(stepId),task=bound.find(item=>item.taskId===projection?.taskId);
+  if(!projection||projection.phase==='unverified')return '待核对';
+  const prefix=projection.reworkId?'重做 · ':'';
+  if(task?.paused&&task.state!=='completed')return `${prefix}已暂停`;
+  if(task?.state==='blocked')return `${prefix}${digitalTaskDisplayStatus(task)}`;
+  if(projection.phase==='work')return `${prefix}${task?.assigneeId?(task.state==='ready'?'待制作':'等待前置'):'待分派'}`;
+  if(projection.phase==='dispatch')return task?.assigneeId?'待发工艺':'待分派';
+  if(projection.phase==='confirmation')return projection.sample?'待设计确认':`${prefix}待核对回样`;
+  if(projection.phase==='logistics')return projection.sample?'待文员实收':`${prefix}待核对交接`;
+  const sample=projection.sample;
+  return sample?.state==='received'?'已实际接收':sample?.state==='returned'?'退回重做':sample?'原回样记录':'待核对';
+ };
  const continuity=new Set(state?.activeCraftTaskIds??[]),inheritedSamples=new Set(state?.inheritedCraftTaskIds??[]);
  const tasks=state?.tasks.filter(task=>task.sourceId===sourceId&&task.state!=='cancelled'&&
   (task.routeVersion===round||Boolean(task.stepRef&&(continuity.has(task.taskId)||inheritedSamples.has(task.taskId)))))??[];
@@ -293,18 +311,19 @@ function DesignerCurrentHandling({sheet,state,finalApproved,existing,changed}:{
   const legacyKind=combined?'development_print_embroidery':kind==='printing'?'development_printing':kind==='embroidery'?'development_embroidery':null;
   const bound=step?.[1]??(legacyKind?crafts.filter(task=>task.routeVersion===round&&!task.stepRef&&
     (task.taskKind===legacyKind||options.length===1&&task.taskKind==='development_craft_confirmation')):[]);
-  return {key:option.key,label:option.label,stepId:step?.[0],status:statusFor(bound),useFinal:finalApproved&&!bound.some(task=>waiting(task)&&continuity.has(task.taskId))};
+  return {key:option.key,label:option.label,stepId:step?.[0],status:step?currentStatus(step[0],bound):statusFor(bound,Boolean(bound.length)&&finalApproved)};
  });
- if(published?.washing==='外洗')rows.push({key:'external-wash',label:'外洗',stepId:undefined,status:statusFor(tasks.filter(task=>task.routeVersion===round&&task.taskKind==='development_washing'),false),useFinal:false});
+ if(published?.washing==='外洗')rows.push({key:'external-wash',label:'外洗',stepId:undefined,status:statusFor(tasks.filter(task=>task.routeVersion===round&&task.taskKind==='development_washing'),false)});
  return <section className="dx-production-panel designer-order-current" aria-label="当前待办理">
   <h2>当前待办理</h2>{existing}
-  <DevelopmentCraftSamplePanel sourceId={sourceId} documentVersion={sheet.version} mode="design" selectedStep={selected} rows={rows} changed={changed}/>
+  <DevelopmentCraftSamplePanel sourceId={sourceId} documentVersion={sheet.version} mode="design" selectedStep={selected} selectedTaskId={chosenTask?.success?chosenTask.data:null}
+   snapshot={state} reading={read.reading} readError={read.readError} rows={rows} changed={changed}/>
  </section>;
 }
 
 function CurrentDevelopmentAreas({sourceId,actorId,revision,changed,region,sheet,confirmation,leading,documentPanel,handoverPanel}:{
  sourceId:string;actorId:string|undefined;revision:number;changed:()=>void;region:(area:VisibleArea,content:ReactNode,status?:{label:string;tone?:string})=>ReactNode;
- sheet:DevelopmentSheet;confirmation:ReactNode;leading:(state:Execution|null,finalApproved:boolean)=>ReactNode;documentPanel:ReactNode;handoverPanel:ReactNode;
+ sheet:DevelopmentSheet;confirmation:ReactNode;leading:(state:Execution|null,finalApproved:boolean,read:HandlingRead)=>ReactNode;documentPanel:ReactNode;handoverPanel:ReactNode;
 }){
  const boardFeedback=useContext(BoardFeedbackSyncContext);
  const controller=useDevelopmentExecution({sourceId,materialRevision:revision,onChanged:changed,boardFeedback});
@@ -332,7 +351,7 @@ function CurrentDevelopmentAreas({sourceId,actorId,revision,changed,region,sheet
    {state?.sheet.sourceId===sourceId?<DevelopmentCustomerConfirmation controller={controller} direct/>
     :!controller.readError?<p role="status">正在核对办理资格…</p>:null}
    {controller.writeError&&<p role="alert">{controller.writeError}</p>}</>,customerStatus);
- return <>{leading(currentExecution,finalComment?.decision==='approved')}{documentPanel}{handoverPanel}{customerPanel}
+ return <>{leading(currentExecution,finalComment?.decision==='approved',controller)}{documentPanel}{handoverPanel}{customerPanel}
   {region('quotation',<DigitalQuotationPanel resource={{kind:'source',id:sourceId}} designerWorkbench={{actorId,roundNumber:round,onHeadline:setQuoteHeadline}} onChanged={changed}/>,DESIGNER_QUOTATION_STATUS_DISPLAY[selectedQuoteHeadline])}
   {region('shipping',controller.readError?
     <DigitalReadFailure error={controller.readError} onRetry={()=>void controller.recheck()} retryLabel="重试读取寄样任务"/>:
