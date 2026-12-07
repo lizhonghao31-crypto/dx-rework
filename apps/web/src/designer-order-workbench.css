@@ -11,3 +11,19 @@
 .designer-preorder-conversion .development-material-inline-grid {
  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
 }
+.designer-order-workbench .designer-order-area > summary { display: grid; grid-template-columns: 12px minmax(0, 1fr) minmax(0, max-content); align-items: baseline; gap: 12px; list-style: none; }
+.designer-order-workbench .designer-order-area > summary::-webkit-details-marker { display: none; }
+.designer-order-workbench .designer-order-area > summary::before { content: ''; align-self: center; justify-self: center; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+.designer-order-workbench .designer-order-area[open] > summary::before { transform: rotate(45deg); }
+.designer-order-workbench .designer-order-area > summary h2 { min-width: 0; margin: 0; }
+.designer-order-workbench .designer-order-area-status { float: none; justify-self: end; text-align: end; max-width: min(42vw, 22rem); overflow-wrap: anywhere; }
+.designer-order-workbench .designer-order-current .designer-craft-row { padding: 8px 0; border-block-end: 1px solid var(--production-border); min-width: 0; }
+.designer-order-workbench .designer-craft-row > header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: baseline; }
+.designer-order-workbench .designer-craft-row > header h3 { margin: 0; }
+.designer-order-workbench .designer-craft-row form { display: grid; gap: 12px; }
+.designer-order-workbench .designer-craft-row article, .designer-order-workbench .designer-craft-list { min-width: 0; }
+.designer-order-workbench .designer-craft-row article p { margin: 6px 0; }
+.designer-order-workbench .designer-craft-row article > button { margin-inline-end: 12px; margin-block-end: 12px; }
+.designer-order-workbench .designer-current-feedback .development-technical-actions { gap: 12px; }
+.designer-order-workbench .designer-feedback-attachments { display: flex; flex-wrap: wrap; gap: 12px; padding: 0; list-style: none; }
+.designer-order-workbench .designer-feedback-attachments img { display: block; width: 60px; height: 60px; object-fit: contain; }
