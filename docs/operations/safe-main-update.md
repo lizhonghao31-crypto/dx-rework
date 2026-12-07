@@ -28,6 +28,33 @@ and HTTP close before releasing ownership. A crash releases the lock for the nex
 process. This provides one live executor; it does not make external effects exactly
 once after arbitrary process or provider failures.
 
+## Separately approved old-version hotfix
+
+The fixed hotfix entry accepts the complete commit SHA from an approved
+`refs/heads/hotfix/*` ref. The candidate is one reviewed commit directly on the
+serving generation. Changes are limited to API/Web application source with the
+same migration SQL and manifest. The operator approves the exact candidate
+tree through its commit SHA.
+
+Use the existing privileged release approval process to record
+`hotfix-approval.json` inside the private root-owned release state directory.
+It is a regular root-owned 0600 file with string fields `id`, `ref`, `base`,
+`candidate`, `ledger` and `database`. `base` is the independently verified
+serving SHA. `ledger` and `database` are the 64-character digests from
+`database-state.mjs hotfix-fingerprint`, run using the approved application
+connection and fixed Node as the deployment account. Compare the full ledger
+with the serving package before approval. Keep connection details in the
+existing controlled operations records.
+
+The hotfix entry requires the converted dedicated production controller and
+uses its existing lock, inactive registration, drain, health probes and automatic
+same-schema rollback. It rebuilds the exact reviewed source, verifies the
+restricted database identity and full manifest in a read-only transaction, and
+records the approval and package digests for interruption recovery. Resume
+with the same fixed entry, exact SHA and unchanged approval. The work uses the
+online state machine exclusively. If a receipt, layout or compatible previous
+generation is unavailable, stop for release-owner review.
+
 ## Schema changes and the first 0222 installation
 
 Different full migration histories are refused before switching or stopping the

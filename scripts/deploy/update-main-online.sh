@@ -1,12 +1,23 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-[[ "$(id -u)" == 0 && $# == 0 ]] || { echo 'Run the installed fixed entry as root, without arguments.' >&2; exit 64; }
+[[ "$(id -u)" == 0 ]] || { echo 'Run the installed fixed entry as root, without arguments.' >&2; exit 64; }
 export DX_REWORK_ROOT=/opt/dx-rework
-tool="$(cd "$(dirname "$0")/../.." && pwd -P)"
+tool="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
+hotfix=false
+if [[ "${BASH_SOURCE[0]}" != "$0" && "$(realpath "$0")" == "$tool/scripts/deploy/update-main-hotfix.sh" && $# == 1 ]]; then
+  hotfix=true
+else
+  [[ $# == 0 && "${BASH_SOURCE[0]}" == "$0" ]] || { echo 'Run the installed fixed entry as root, without arguments.' >&2; exit 64; }
+fi
 [[ "$tool" == /opt/dx-rework-release-tools/* && "$(stat -c %U "$tool")" == root ]]
 source "$tool/scripts/deploy/lib.sh"
 expected_sha="${DX_REWORK_EXPECTED_MAIN_SHA:-}"
-[[ -z "$expected_sha" ]] || require_sha "$expected_sha"
+if [[ "$hotfix" == true ]]; then
+  expected_sha="$1"
+  require_sha "$expected_sha"
+elif [[ -n "$expected_sha" ]]; then
+  require_sha "$expected_sha"
+fi
 state=/opt/dx-rework-release-state
 [[ -d "$state" && ! -L "$state" && "$(stat -c %U "$state")" == root && "$(stat -c %a "$state")" == 700 ]]
 DX_REWORK_NODE_BIN="$(cat "$state/node-binary")"
@@ -18,6 +29,17 @@ exec 9>"$DX_ROOT/locks/release.lock"
 flock -n 9 || die 'deployment lock is held; no release work started'
 export DX_REWORK_LOCK_FD=9
 export PATH="$(dirname "$DX_REWORK_NODE_BIN"):/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+if [[ "$hotfix" == true ]]; then
+  approval="$(node "$tool/scripts/deploy/main-hotfix-approval.mjs" "$state/hotfix-approval.json" "$expected_sha")" ||
+    die 'HOTFIX_NOT_APPROVED: no release work started'
+  mapfile -t approval_fields <<< "$approval"
+  approval_id="${approval_fields[0]}"
+  hotfix_ref="${approval_fields[1]}"
+  hotfix_base="${approval_fields[2]}"
+  hotfix_ledger="${approval_fields[3]}"
+  hotfix_database="${approval_fields[4]}"
+  approval_digest="${approval_fields[5]}"
+fi
 config="$(cat "$state/nginx-config")"
 [[ "$config" == /etc/nginx/* && "$config" != *..* ]]
 if [[ "$(cat "$state/phase")" == installed-unconverted || "$(cat "$state/phase")" == maintenance-* ]]; then
@@ -76,6 +98,16 @@ active_sha="${active[0]}"; active_port="${active[1]}"
 require_sha "$active_sha"
 [[ "$active_port" == 3201 || "$active_port" == 3203 ]]
 
+hotfix_receipt="$state/hotfix-candidate"
+if [[ "$hotfix" == true ]]; then
+  [[ "$active_sha" == "$hotfix_base" ]] || die 'HOTFIX_BASE_MISMATCH: active release differs from approved baseline'
+  if [[ "$resume" == true && ( ! -f "$hotfix_receipt" || -L "$hotfix_receipt" ) ]]; then
+    die 'HOTFIX_RESUME_REFUSED: existing transition has no hotfix receipt'
+  fi
+elif [[ "$resume" == true && -e "$hotfix_receipt" ]]; then
+  die 'HOTFIX_RESUME_REFUSED: use the approved hotfix entry to resume'
+fi
+
 # Finish the frozen candidate before fetching a newer main. All identifying
 # receipts are persisted before a candidate process can occupy the other port.
 if [[ "$resume" == true ]]; then
@@ -85,12 +117,30 @@ if [[ "$resume" == true ]]; then
   [[ "$candidate_port" == 3201 || "$candidate_port" == 3203 ]]
 else
   verify "$active_port" "$active_sha" || die 'BOOTSTRAP_REQUIRED: active runtime must support background lease and unchanged full schema'
+  if [[ "$hotfix" == true ]]; then
+    public_verify "$active_sha" || die 'HOTFIX_BASE_MISMATCH: approved old generation is not serving the public route'
+  fi
   snapshot="$(mktemp -d /tmp/dx-main-update.XXXXXX)"
   chown dxrework:dxrework "$snapshot"
   trap 'rm -rf -- "${snapshot:-}"' EXIT
-  worker prepare-online-candidate.sh "$snapshot"
+  if [[ "$hotfix" == true ]]; then
+    worker prepare-online-candidate.sh "$snapshot" hotfix "$expected_sha" "$hotfix_ref" "$hotfix_base" "$hotfix_ledger" "$hotfix_database"
+  else
+    worker prepare-online-candidate.sh "$snapshot"
+  fi
   candidate_sha="$(cat "$snapshot/CANDIDATE_SHA")"
   require_sha "$candidate_sha"
+  if [[ "$hotfix" == true ]]; then
+    [[ "$candidate_sha" == "$expected_sha" ]] || die 'HOTFIX_CANDIDATE_MISMATCH'
+    package_digest="$(worker verify-main-hotfix.sh "$candidate_sha" "$hotfix_ledger" "$hotfix_database")" ||
+      die 'HOTFIX_PACKAGE_OR_DATABASE_REFUSED'
+    [[ "$package_digest" =~ ^[0-9a-f]{64}$ ]] || die 'HOTFIX_PACKAGE_OR_DATABASE_REFUSED'
+    printf '%s %s\n' "$approval_digest" "$package_digest" > "$hotfix_receipt.tmp"
+    mv -Tf "$hotfix_receipt.tmp" "$hotfix_receipt"
+    safe_log pass "HOTFIX_PREPARED approval=$approval_id base=$active_sha sha=$candidate_sha bundle=$package_digest"
+  else
+    rm -f -- "$hotfix_receipt"
+  fi
   if [[ "$candidate_sha" == "$active_sha" ]]; then
     public_verify "$active_sha" || die 'active public generation is unhealthy'
     safe_log pass "already current: $active_sha"
@@ -102,6 +152,24 @@ else
   readlink -f "$config" > "$state/previous-config"
   cp "$state/active.json" "$state/previous-active.json"
   phase prepared
+fi
+if [[ "$hotfix" == true && "$resume" == true ]]; then
+  read -r frozen_approval frozen_package < "$hotfix_receipt"
+  [[ "$frozen_approval" == "$approval_digest" && "$frozen_package" =~ ^[0-9a-f]{64}$ ]] ||
+    die 'HOTFIX_RESUME_REFUSED: approval or receipt changed'
+  if [[ "$current_phase" != rolling-back ]]; then
+    if ! package_digest="$(worker verify-main-hotfix.sh "$candidate_sha" "$hotfix_ledger" "$hotfix_database")" ||
+        [[ "$package_digest" != "$frozen_package" ]]; then
+      [[ "$current_phase" != prepared ]] || die 'HOTFIX_PACKAGE_OR_DATABASE_REFUSED: routing unchanged'
+      safe_log fail 'hotfix candidate can no longer be verified; restoring the previous route'
+      current_phase=rolling-back
+    fi
+  fi
+  if [[ "$current_phase" == rolling-back ]]; then
+    worker verify-main-hotfix.sh "$active_sha" "$hotfix_ledger" "$hotfix_database" >/dev/null ||
+      die 'HOTFIX_DATABASE_REFUSED: previous generation or database requires inspection'
+    phase rolling-back
+  fi
 fi
 # Do not gate an interrupted rollback on the rejected candidate's readability.
 case "$(cat "$state/phase")" in
@@ -176,4 +244,5 @@ node -e 'const fs=require("fs");fs.writeFileSync(process.argv[1],JSON.stringify(
 mv -Tf "$state/active.json.tmp" "$state/active.json"
 phase completed
 worker save-online-processes.sh
+if [[ "$hotfix" == true ]]; then safe_log pass "HOTFIX_RELEASE_SUCCESS approval=$approval_id base=$active_sha sha=$candidate_sha port=$candidate_port"; fi
 safe_log pass "ONLINE_RELEASE_SUCCESS sha=$candidate_sha port=$candidate_port"
