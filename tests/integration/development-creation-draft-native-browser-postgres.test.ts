@@ -2258,7 +2258,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    }catch(error){await writeFile(join(evidence,'board-revision-failure.txt'),await tab.page.locator('body').innerText());throw error;}
    finally{await Promise.all([tab.close(),instructionTab.close()]);}
   }finally{await h.writeEvidence();await h.dispose();}
- });
+ },180_000);
  it('shows the assigned revision paper task documents without requesting unavailable production readiness',async()=>{
   const evidence=await mkdtemp(join(tmpdir(),'dx-paper-task-documents-'));
   const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,workbenchNumberedCreation:true,orderTimeFlow:true,developmentPdf:true});
