@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "a3d2195f3e04407698fc417f1c884be8726fb528",
-  "sourceFingerprint": "5492244c11616e339f38face88c2c3b56a1c70eb963c2653f24fbf4e73501459",
+  "sourceFingerprint": "66d7b7de1f9d1dc462c99c61b54f38730baa713601c2922b7cf8829f80ad0304",
   "risk": "full",
   "rules": [
     {
@@ -9,12 +9,12 @@
       "source": "Eric 已授权的模块 02 订单详情体验施工方案 v3 第一节。https://chatgpt.com/library?file_id=libfile_fde3_f-c7cdc5eba01c81919264bee11b728883_c8d3bf5d609c8191bce6411a30e94d44",
       "initialization": "在独立临时 PostgreSQL 起真实 Chromium，以相同设计师从新建预下单的原备料表格保存五张原件；另用原发布服务建立一张带图单作为只读对照。",
       "dateAndPermission": "不改任何业务时钟、附件权限、已发布文件绑定、原单据原图或打印快照；预下单仍保留现行上限。",
-      "expectation": "原版真实浏览器未能把竖图包含在主图区；修复版桌面右侧和窄屏下方轨道、三种图比例、同文件删补和草稿读回成功；注入失败不会覆盖前次已存附件，已发布原图仍可读且没有删除。",
+      "expectation": "原版真实浏览器未能把竖图包含在主图区；修复版桌面右侧和窄屏下方轨道、三种图比例、同文件删补和草稿读回成功；注入失败不会覆盖前次已存附件，已发布原图仍可读且没有删除。 已绑定局部图可取消解除，确认保存后只去掉该引用、最后一图恢复空态。浏览器回归放在仓库已登记的原建单长耗时套件，未改任何 CI 规则或超时。",
       "writes": [
         "apps/web/src/development-document-fields.tsx",
         "apps/web/src/digital-development.css",
         "tests/acceptance/acceptance-three-fixes-browser.mjs",
-        "tests/integration/development-style-gallery-native-browser-postgres.test.ts"
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
       ],
       "reads": [
         "apps/web/src/digital-development-create-form.tsx",
@@ -25,62 +25,87 @@
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
       ],
       "newTests": [
-        "tests/integration/development-style-gallery-native-browser-postgres.test.ts"
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#replaces a selected image at the real preorder draft limit"
       ],
       "checks": [
-        "gallery-green-4",
-        "gallery-affected-serial"
+        "gallery-registered",
+        "gallery-affected-registered",
+        "gallery-risk-map-registered"
       ]
     }
   ],
   "checks": [
     {
-      "id": "gallery-green-4",
+      "id": "gallery-registered",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
-      "skipped": 0,
-      "command": "bash /tmp/dx-m02-dec7/native.sh gallery-green-4 17908 tests/integration/development-style-gallery-native-browser-postgres.test.ts",
-      "testedHead": "3b70635068fb5e4e27a7dc6c319162259d6c8642",
-      "sourceFingerprint": "5492244c11616e339f38face88c2c3b56a1c70eb963c2653f24fbf4e73501459",
+      "skipped": 52,
+      "command": "bash /tmp/dx-m02-dec7/native.sh gallery-registered 17925 tests/integration/development-creation-draft-native-browser-postgres.test.ts --maxWorkers 1 -t 'original design style image gallery'",
+      "testedHead": "fadaf52978228838531a40d36614f200a4bdc447",
+      "sourceFingerprint": "66d7b7de1f9d1dc462c99c61b54f38730baa713601c2922b7cf8829f80ad0304",
       "cwd": "/tmp/dx-m02-dec7/gallery",
-      "log": "/tmp/dx-m02-dec7/evidence/gallery-green-4.log",
-      "startedAt": "2026-12-07T01:30:10Z",
-      "endedAt": "2026-12-07T01:30:54Z",
-      "logSha256": "6c7e3ec35908c3c50102a851fcc86802746c2eb6f87577cc8ae8adfa0ca6fd4b",
+      "log": "/tmp/dx-m02-dec7/evidence/gallery-registered.log",
+      "startedAt": "2026-12-07T01:58:28Z",
+      "endedAt": "2026-12-07T01:59:15Z",
+      "logSha256": "c73fcf114c32bfe08f584fa86be362d333251dd21a007071c9a0060168eeed10",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "dfb93453a483b7b1187761288e1ca20e7150874558108acaad24f12b47f39285"
+          "sha256": "cc5308739876f5438ab72b3d223cdaed127a3e09a7ec2cea0fed7edea211be7d"
         }
       ],
-      "context": "Chromium 151、隔离 PostgreSQL 16.14、设计师原预下单满额删补及只读原已发布图；唯一注入外部文件上传 503，看到原错误且无新写入，旧候选同入口在预览几何失败。"
+      "context": "Chromium 151、隔离 PostgreSQL 16.14。真实预下单入口满额换图原样保存，有关联原图先取消再确认删除，实测保留原记录；旧已发布图可读。"
     },
     {
-      "id": "gallery-affected-serial",
+      "id": "gallery-affected-registered",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
-      "skipped": 55,
-      "command": "node /tmp/dx-m02-dec7/prepare-pinned.mjs gallery-affected-serial 17914",
-      "testedHead": "3b70635068fb5e4e27a7dc6c319162259d6c8642",
-      "sourceFingerprint": "5492244c11616e339f38face88c2c3b56a1c70eb963c2653f24fbf4e73501459",
+      "skipped": 56,
+      "command": "node /tmp/dx-m02-dec7/prepare-pinned.mjs gallery-affected-registered 17926",
+      "testedHead": "fadaf52978228838531a40d36614f200a4bdc447",
+      "sourceFingerprint": "66d7b7de1f9d1dc462c99c61b54f38730baa713601c2922b7cf8829f80ad0304",
       "cwd": "/tmp/dx-m02-dec7/gallery",
-      "log": "/tmp/dx-m02-dec7/evidence/gallery-affected-serial.log",
-      "startedAt": "2026-12-07T01:38:22Z",
-      "endedAt": "2026-12-07T01:41:20Z",
-      "logSha256": "24ea8a75baad4da93aaf63f133b48e446a27d06cb26c8fb222810a17cdbaae80",
+      "log": "/tmp/dx-m02-dec7/evidence/gallery-affected-registered.log",
+      "startedAt": "2026-12-07T01:59:38Z",
+      "endedAt": "2026-12-07T02:01:52Z",
+      "logSha256": "23314d85f0ad1c4d5b136dc8fd747141a321553bb6bb397d122a9136c7d4b059",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "b534478ab6dfdb4f5eac2090a37509aa5ac73604e8aff38ccfe9c0b53be20224"
+          "sha256": "cccb4f32384ba90bd971a7d6b910109ab03957c758b7b421ddb81638406ba400"
         }
       ],
-      "context": "按当前发布分支 affected-entry-map 的四个实际原入口和托管单 worker 顺序运行，使用真实 Chromium 151、隔离 PostgreSQL 16.14；原发号与下游确认、工艺排序、从我的待办投料与转正式实际走通。"
+      "context": "按当前发布基准确定四条原入口顺序和托管一 worker，真实 Chromium 151、隔离 PostgreSQL 16.14；发号确认、工艺排序、跟单投料和转正式按原链。"
+    },
+    {
+      "id": "gallery-risk-map-registered",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 143,
+      "failed": 0,
+      "skipped": 0,
+      "command": "bash /tmp/dx-m02-dec7/local-unit-proof.sh gallery-risk-map-registered tests/unit/full-gate-risk-map.test.ts",
+      "testedHead": "fadaf52978228838531a40d36614f200a4bdc447",
+      "sourceFingerprint": "66d7b7de1f9d1dc462c99c61b54f38730baa713601c2922b7cf8829f80ad0304",
+      "cwd": "/tmp/dx-m02-dec7/gallery",
+      "log": "/tmp/dx-m02-dec7/evidence/gallery-risk-map-registered.log",
+      "startedAt": "2026-12-07T02:01:09Z",
+      "endedAt": "2026-12-07T02:01:11Z",
+      "logSha256": "587313f2a9c7ff4b48357a1367d4fc4a689f17436dec68157665a4936b246f01",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "8e4083aabd5bf5520568124c65ac85928a09f764dc331eec9d2af4025eea34ca"
+        }
+      ],
+      "context": "原仓库风险和分片单测，包括新用例所在共享鉴权浏览器套件继续运行在原长正确性配置；不改用例选择逻辑。"
     }
   ]
 }
