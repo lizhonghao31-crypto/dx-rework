@@ -26,7 +26,8 @@
       "checks": [
         "release-unit",
         "root-approval",
-        "isolated-release"
+        "isolated-release",
+        "fixed-entry-rejection"
       ]
     },
     {
@@ -77,7 +78,8 @@
       "checks": [
         "release-unit",
         "root-approval",
-        "isolated-release"
+        "isolated-release",
+        "fixed-entry-rejection"
       ]
     }
   ],
@@ -102,7 +104,8 @@
           "format": "vitest-json",
           "sha256": "6e9b1aafa47a9e69993d084b8be360f3d808bfcb3aac4e5b631610d0fbf3308c"
         }
-      ]
+      ],
+      "log": "../m0-old-hotfix-tools/unit.log"
     },
     {
       "id": "root-approval",
@@ -115,7 +118,8 @@
       "context": "Real repository approval parser, test-only root-owned regular file and exact fixture SHA. Refuses missing approval, stale SHA and unsafe file mode.",
       "startedAt": "2026-12-07T13:33:33Z",
       "endedAt": "2026-12-07T13:33:33Z",
-      "logSha256": "c0a8074a0e2370252928569687598f29f122c2786371f9e299de2c64301d6f87"
+      "logSha256": "c0a8074a0e2370252928569687598f29f122c2786371f9e299de2c64301d6f87",
+      "log": "../m0-old-hotfix-tools/approval.log"
     },
     {
       "id": "isolated-release",
@@ -128,7 +132,22 @@
       "context": "Node 22.22.2, Postgres 16.13, Nginx 1.28.0, real Web/API packages and real application paths. Synthetic DingTalk identity responses at the provider boundary. Isolated Nginx component switch/revert with app processes (production fixed controller and root/PM2 topology remain unverified).",
       "startedAt": "2026-12-07T13:35:00Z",
       "endedAt": "2026-12-07T13:35:20Z",
-      "logSha256": "2a974a5dbca1530a9a97cf8d7822a496249701d679bb18d7e4217c0f70ec3341"
+      "logSha256": "2a974a5dbca1530a9a97cf8d7822a496249701d679bb18d7e4217c0f70ec3341",
+      "log": "../m0-old-hotfix-tools/exercise-5.log"
+    },
+    {
+      "id": "fixed-entry-rejection",
+      "kind": "command",
+      "command": "Run exercise-controller.sh in a disposable root, mount, pid and network namespace",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "234614533dc26041aaa2c652c15bf165da698b46",
+      "sourceFingerprint": "7845a3a254f9752ef4a6311914c367c3ba8071e4812cc2eb13277dc8e0da9833",
+      "context": "Real fixed Bash entries and approval parser in an empty disconnected root, using synthetic receipts. Missing approval, wrong SHA, wrong serving base and both wrong continuation routes are rejected without changing the vhost link.",
+      "startedAt": "2026-12-07T13:43:06Z",
+      "endedAt": "2026-12-07T13:43:07Z",
+      "log": "../m0-old-hotfix-tools/controller.log",
+      "logSha256": "07e42fcbabaa3aa034482a94b26ac02cbe0bb33eed7fe1b1c49a6184415ec3ed"
     }
   ]
 }
