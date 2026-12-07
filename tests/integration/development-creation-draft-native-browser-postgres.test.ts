@@ -32,6 +32,7 @@ import {DigitalProductionIdentityService} from '../../apps/api/src/production-pl
 import {DigitalDevelopmentService} from '../../apps/api/src/production-platform/development-service.js';
 import {ProductionReadinessService} from '../../apps/api/src/production-platform/production-readiness-service.js';
 import {DevelopmentRoundService} from '../../apps/api/src/production-platform/development-round-service.js';
+import {createIndependentDevelopmentRevision} from '../../apps/api/src/production-platform/development-revision-source.js';
 import {PoCustomerDateService} from '../../apps/api/src/production-platform/po-customer-date-service.js';
 import {DevelopmentExecutionService} from '../../apps/api/src/production-platform/development-execution-service.js';
 import {SpecialCraftLibraryService} from '../../apps/api/src/production-platform/special-craft-library.js';
@@ -2014,7 +2015,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
  },180_000);
  it('publishes a board revision on the original source and a separate original instruction version',async()=>{
   const evidence=await mkdtemp(join(tmpdir(),'dx-board-revision-original-'));
-  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,workbenchNumberedCreation:true,orderTimeFlow:true});
+  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,workbenchNumberedCreation:true,orderTimeFlow:true,patternRoomMaterials:true});
   try{
    await boardOutputActors(h);
    const designer=h.f.people['sample-designer']!,merch=h.f.people.merchandiser!;
@@ -2052,6 +2053,123 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const page=tab.page,dialog=page.getByRole('dialog',{name:'复版编辑',exact:true});
     const sourceUrl=h.base+`/api/digital-production/sources/${sourceId}`;
     const sample=await boardOutputSteps(h,sourceId,1,tab);await sample.tail();await sample.handover();
+    const inheritedId=doc.files[0]!.attachmentId;
+    const makeChild=async(parentId:string,document:typeof doc)=>{
+     const client=await h.db.connect();
+     let childId:string;
+     try{
+      await client.query('BEGIN');
+      const independent=await createIndependentDevelopmentRevision(client,designer,parentId,{
+       basedOnRound:1,document,origin:'未达原要求',customerComment:'TEST 独立子单沿用获准款图',
+       internalProblem:'',explanation:'TEST 逐附件继承',categories:['版型'],affectedNodes:['纸样','裁板','车板'],outputKind:'整件样板'});
+      childId=independent.sourceId;
+      await client.query('COMMIT');
+     }catch(error){await client.query('ROLLBACK');throw error;}
+     finally{client.release();}
+     const child=await forms.read(designer,childId);
+     return {childId,child};
+    };
+    const publishChild=(id:string,version:number)=>forms.publish(designer,id,version,randomUUID(),{categoryId:category.id,priceVersion:category.version});
+    const {childId,child:childDraft}=await makeChild(sourceId,originals.document!);
+    const publishedChild=await publishChild(childId,childDraft.version);
+    const bindings=()=>h.db.query(`SELECT b.order_id,b.round_id,b.active,l.source_id FROM pattern_room_attachment_bindings b
+     JOIN digital_development_pattern_links l USING(order_id) WHERE b.attachment_id=$1 ORDER BY b.bound_at,b.round_id`,[inheritedId]);
+    const beforeBindings=(await bindings()).rows;
+    expect(beforeBindings).toHaveLength(2);
+    expect(new Set(beforeBindings.map(b=>b.source_id))).toEqual(new Set([sourceId,childId]));
+    expect(beforeBindings.every(b=>b.active)).toBe(true);
+    expect((await h.db.query('SELECT original_source_id FROM digital_development_inherited_files WHERE source_id=$1 AND attachment_id=$2',[childId,inheritedId])).rows)
+     .toEqual([{original_source_id:sourceId}]);
+    const native=h.patternOrders!,childNative=beforeBindings.find(row=>row.source_id===childId)!,
+     parentNative=beforeBindings.find(row=>row.source_id===sourceId)!;
+    const childWorker=await h.dedicated('pattern_room_worker','TEST 只接子单的板房师傅');
+    const person=await h.f.access.createPerson({...h.admin,authorizationCapability:'master_data:manage'},{personType:'internal',appUserId:childWorker.id,displayName:'TEST 子单板房',aliases:[],reason:'TEST 子单原派工'});
+    const assigned=await native.get(h.f.root,childNative.order_id);
+    await native.assign(h.f.root,assigned.orderId,{roundId:assigned.currentRoundId,version:assigned.version,personId:person.personId},randomUUID());
+    const boardMaterials=async(actorId:string,orderId:string,otherOrderId:string)=>{
+     const original=`/ui/pattern-room/orders/${orderId}`;
+     const session=await h.open(actorId,1165,{},original);
+     const api=`${h.base}/api/pattern-room/attachments/${inheritedId}/download`;
+     const capture=process.env.M01_SETTINGS_NATIVE_EVIDENCE;
+     try{
+      const ownRead=await session.page.request.get(`${h.base}/api/pattern-room/orders/${orderId}`);
+      expect(ownRead.status(),await ownRead.text()).toBe(200);
+      expect((await session.page.request.get(`${h.base}/api/pattern-room/orders/${otherOrderId}`)).status()).toBe(404);
+      const attachment=(await ownRead.json()).attachments.find((item:{attachmentId:string})=>item.attachmentId===inheritedId)!;
+      expect(attachment).toBeDefined();
+      const file=(await h.db.query('SELECT object_key FROM attachments WHERE attachment_id=$1',[inheritedId])).rows[0]!;
+      const bytes=h.f.storage.objectBytes.get(file.object_key)!;
+      const requests:Array<{mode:string;status:number}>=[];
+      await session.context.route(url=>url.pathname===new URL(api).pathname,async route=>{
+       const response=await route.fetch({maxRedirects:0}),mode=new URL(route.request().url()).searchParams.get('mode')!;
+       requests.push({mode,status:response.status()});
+       if(response.status()!==302){await route.fulfill({response});return;}
+       const target=new URL(response.headers().location!);
+       expect(target.origin).toBe('https://private.example.test');
+       expect(decodeURIComponent(target.pathname.slice(1))).toBe(file.object_key);
+       await route.fulfill({status:200,body:Buffer.from(bytes),contentType:attachment.mimeType,
+        ...(mode==='download'?{headers:{'content-disposition':'attachment; filename="TEST-board-original.png"'}}:{})});
+      });
+      await session.page.reload();
+      const image=session.page.getByRole('button',{name:`预览 ${attachment.filename}`,exact:true});
+      await image.scrollIntoViewIfNeeded();
+      await expect.poll(()=>requests.find(result=>result.mode==='thumbnail')?.status).toBe(302);
+      await expect.poll(()=>image.locator('img').evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+      await image.click();
+      const preview=session.page.getByRole('dialog',{name:'制作资料预览',exact:true});
+      await expect.poll(()=>requests.find(result=>result.mode==='preview')?.status).toBe(302);
+      await expect.poll(()=>preview.getByRole('img',{name:attachment.filename,exact:true}).evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+      const [download]=await Promise.all([session.page.waitForEvent('download'),preview.getByRole('link',{name:'下载',exact:true}).click()]);
+      expect(requests.find(result=>result.mode==='download')?.status).toBe(302);
+      expect(await readFile((await download.path())!)).toEqual(Buffer.from(bytes));
+     }finally{
+      if(capture)await session.page.screenshot({path:join(capture,`scope-board-${orderId}.png`)});
+      await session.close();
+     }
+    };
+    await boardMaterials(worker.actorId,parentNative.order_id,childNative.order_id);
+    await boardMaterials(childWorker.id,childNative.order_id,parentNative.order_id);
+    const grandchild=await makeChild(childId,publishedChild.document!);
+    await publishChild(grandchild.childId,grandchild.child.version);
+    expect((await h.db.query(`SELECT revision.parent_source_id,revision.parent_round,file.original_source_id
+     FROM digital_development_inherited_files file JOIN digital_development_revision_sources revision USING(source_id)
+     WHERE file.source_id=$1 AND file.attachment_id=$2`,[grandchild.childId,inheritedId])).rows)
+     .toEqual([{parent_source_id:childId,parent_round:1,original_source_id:sourceId}]);
+    expect((await bindings()).rows.map(row=>row.source_id)).toEqual(expect.arrayContaining([sourceId,childId,grandchild.childId]));
+    const ownImage=await h.f.image(designer);
+    const sibling=await makeChild(sourceId,{...originals.document!,files:[]});
+    const siblingDraft=await forms.save(designer,sibling.childId,{expectedVersion:sibling.child.version,
+     document:{...sibling.child.document!,files:[{attachmentId:ownImage,kind:'款图'}]}},randomUUID());
+    await publishChild(sibling.childId,siblingDraft.version);
+    const newOrder=await identity.createSource(designer,{developmentType:'头版',designStyleNo:style+'-UNRELATED',temporaryStyleNo:null,customerCode:'PD'},randomUUID());
+    const unrelatedOriginal=await h.f.image(designer);
+    const unrelatedDraft=await forms.save(designer,newOrder.sourceId,{expectedVersion:0,
+     document:{...doc,files:[{attachmentId:unrelatedOriginal,kind:'款图'}]}},randomUUID());
+    await publishChild(newOrder.sourceId,unrelatedDraft.version);
+    const linked=async(id:string)=>(await h.db.query('SELECT order_id FROM digital_development_pattern_links WHERE source_id=$1',[id])).rows[0]!.order_id as string;
+    const siblingOrder=await linked(sibling.childId),otherOrder=await linked(newOrder.sourceId);
+    const originalMaterials=async(orderId:string,ids:string[],status:number,treatment:'keep'|'reject',repeat=false)=>{
+     const before=await native.get(designer,orderId);
+     expect(before.actions.edit).toBe(true);
+     const body={version:before.version,roundId:before.currentRoundId,styleNo:before.styleNo,requiredDate:before.requiredDate,
+      customer:before.customer,sizeColor:before.sizeColor,referenceStyleNo:before.referenceStyleNo,variant:before.variant,note:before.note,attachmentIds:ids,reason:'TEST 原制作资料校验'};
+     const headers=key();
+     for(let i=0;i<(repeat?2:1);i++){
+      const update=await page.request.post(`${h.base}/api/pattern-room/orders/${orderId}/materials`,{headers,data:body});
+      expect(update.status(),await update.text()).toBe(status);
+     }
+     const after=await native.get(designer,orderId);
+     expect(after.version).toBe(before.version+(treatment==='keep'?1:0));
+     expect(after.currentRoundId).toBe(before.currentRoundId);
+     if(treatment==='reject')expect(after.attachments).toEqual(before.attachments);
+    };
+    await originalMaterials(childNative.order_id,[inheritedId],200,'keep');
+    await originalMaterials(siblingOrder,[ownImage,inheritedId],409,'reject',true);
+    await originalMaterials(otherOrder,[unrelatedOriginal,inheritedId],409,'reject',true);
+    expect((await h.db.query('SELECT 1 FROM digital_development_inherited_files WHERE source_id=$1 AND attachment_id=$2',[sibling.childId,inheritedId])).rowCount).toBe(0);
+
+
+
     const approved=await page.request.post(sourceUrl+'/execution/technical/comments',{headers:key(),data:{roundNumber:1,scopeRef:'整款',expectedVersion:0,isFinal:true,
      decision:'approved',text:'TEST 客户最终认可原轮样板',evidenceRefs:[],evidenceNote:'TEST 原客户认可记录',occurredAt:null}});
     expect(approved.status(),await approved.text()).toBe(200);
@@ -2099,7 +2217,15 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await page.setViewportSize({width:1440,height:900});
     const publish=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/round-publish'));
     await dialog.getByRole('button',{name:'发布复版',exact:true}).click();
-    const response=await publish;expect(response.status(),await response.text()).toBe(200);expect(await response.json()).toMatchObject({sourceId,roundNumber:2});
+    const response=await publish;
+    if(response.status()!==200){
+     if(process.env.M01_SETTINGS_NATIVE_EVIDENCE)await page.screenshot({path:join(process.env.M01_SETTINGS_NATIVE_EVIDENCE,'pattern-original-native-publish-failure.png')});
+     expect((await bindings()).rows.filter(row=>row.source_id===sourceId)).toEqual([parentNative]);
+     expect((await h.db.query('SELECT 1 FROM digital_development_rounds WHERE source_id=$1',[sourceId])).rowCount).toBe(0);
+    }
+    expect(response.status(),await response.text()).toBe(200);expect(await response.json()).toMatchObject({sourceId,roundNumber:2});
+    expect((await bindings()).rows).toEqual(expect.arrayContaining(beforeBindings));
+    expect((await bindings()).rows.filter(row=>row.source_id===sourceId&&row.active)).toHaveLength(2);
     const next=await forms.read(designer,sourceId);expect(next).toMatchObject({version:originals.version+1,roundNumber:2,
      document:{files:doc.files,measurements:[{name:'袖长',values:['58']}],workbenchSheet:{styleName:'TEST 同单复版'}}});
     const currentDocument=await page.request.get(sourceUrl+'/development?round=2');
@@ -2123,6 +2249,12 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect((await h.db.query('SELECT count(*)::int AS n FROM digital_instruction_documents WHERE production_order_id=$1',[order.productionOrderId])).rows[0]?.n).toBe(1);
     expect((await h.db.query("SELECT after_state FROM audit_events WHERE entity_id=$1 AND action='instruction_board_basis_published'",[order.productionOrderId])).rows[0]?.after_state)
      .toMatchObject({sourceId,sourceRound:2,sourceVersion:next.version,instructionVersion:reviewed.version});
+    const thirdParty=await native.get(designer,otherOrder);
+    await h.db.query(`INSERT INTO pattern_room_attachment_bindings(order_id,round_id,attachment_id,bound_by,reason,active)
+     VALUES($1,$2,$3,$4,'TEST 受控隔离库内的异常历史绑定',false)`,[otherOrder,thirdParty.currentRoundId,inheritedId,designer.actorId]);
+    await originalMaterials(childNative.order_id,[inheritedId],409,'reject');
+    expect((await bindings()).rows).toContainEqual(expect.objectContaining({order_id:otherOrder,active:false}));
+
    }catch(error){await writeFile(join(evidence,'board-revision-failure.txt'),await tab.page.locator('body').innerText());throw error;}
    finally{await Promise.all([tab.close(),instructionTab.close()]);}
   }finally{await h.writeEvidence();await h.dispose();}

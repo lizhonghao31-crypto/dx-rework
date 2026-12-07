@@ -11,6 +11,7 @@ import { ApplicationError } from "../platform/errors.js";
 import type { TrustedActorContext } from "../tools/repositories.js";
 import { authorizePatternOrder, canReadAllPatternOrders, canReadAllPatternTechnicalOrders, isPatternRoot, patternActorCapabilities, patternOrderScopeSql, patternOrderScopeValues } from "./order-authority.js";
 import { patternReworkCutBlocked, PATTERN_REWORK_CUT_BLOCK } from "./order-rework-boundary.js";
+import { patternDevelopmentAttachmentOrders } from "./order-attachment-inheritance.js";
 import {DigitalProductionAccessPolicy,digitalNotFound} from "../production-platform/access-policy.js";
 
 export type PatternOrderRow = {
@@ -28,6 +29,14 @@ export const patternIso = (value: Date | null) => value?.toISOString() ?? null;
 export const patternSummary = (row: PatternOrderRow): PatternOrderSummary => ({ orderId: row.order_id, orderNo: row.order_no, kind: row.kind, taskName: row.task_name, status: row.status,
   version: row.version, styleNo: row.style_no, creatorId: row.created_by, creatorName: row.creator_name, currentWorkerName: row.current_worker_name ?? null,
   requiredDate: row.required_date, reworkCount: row.rework_count, submittedAt: row.submitted_at.toISOString(), updatedAt: row.updated_at.toISOString() });
+// Both the order view and signed original grants apply the same historical
+// material cutoff for a worker who owns the current assignment.
+const patternMaterialWithinAssignment=(actor:string,order:string)=>`EXISTS(SELECT 1 FROM pattern_room_segments own_segment WHERE own_segment.round_id=binding.round_id
+             AND own_segment.worker_user_id=${actor} AND binding.bound_at<=COALESCE((SELECT min(ended.created_at) FROM operation_events ended
+               WHERE ended.entity_type='pattern_room_order' AND ended.entity_id=${order}::text AND ended.after_state->'acceptanceClock' IS NOT NULL
+                AND (ended.action='pattern_room.order.work_completed' AND ended.after_state->'value'->>'segmentId'=own_segment.segment_id::text
+                 OR ended.action='pattern_room.order.worker_changed' AND ended.after_state->'value'->>'previousSegmentId'=own_segment.segment_id::text
+                 OR ended.action='pattern_room.order.cancelled' AND ended.after_state->>'roundId'=own_segment.round_id::text)),own_segment.ended_at,CURRENT_TIMESTAMP))`;
 const currentWorkerSql = `(SELECT worker.worker_name FROM pattern_room_segments worker WHERE worker.round_id=orders.current_round_id ORDER BY worker.segment_index DESC LIMIT 1)`;
 export async function scopedPatternOrder(client: PoolClient, actor: TrustedActorContext, orderId: string, lock = false): Promise<PatternOrderRow> {
   const row = (await client.query<PatternOrderRow>(`SELECT orders.*,to_char(orders.required_date,'YYYY-MM-DD') required_date,${currentWorkerSql} current_worker_name FROM pattern_room_orders orders
@@ -76,6 +85,22 @@ export class PatternOrderReader {
     finally { client.release(); }
   }
 
+  canReadDevelopmentAttachment(actor:TrustedActorContext,attachmentId:string,originalSourceId:string){
+    return this.read(actor,async(client,effective)=>{
+      const {rows}=await client.query<{order_id:string}>(`SELECT DISTINCT binding.order_id
+       FROM pattern_room_attachment_bindings binding
+       JOIN pattern_room_rounds native ON native.round_id=binding.round_id AND native.order_id=binding.order_id
+       JOIN pattern_room_orders orders ON orders.order_id=binding.order_id
+       JOIN attachments file USING(attachment_id)
+       WHERE binding.attachment_id=$5 AND file.status='ready' AND ${patternOrderScopeSql}
+        AND ($6::boolean OR (orders.created_by=$1 AND 'sample_designer'=ANY($3::text[]))
+         OR ($4::boolean AND (SELECT worker.worker_user_id FROM pattern_room_segments worker WHERE worker.round_id=orders.current_round_id ORDER BY worker.segment_index DESC LIMIT 1)=$1::uuid
+          AND ${patternMaterialWithinAssignment("$1","orders.order_id")}))`,
+        [...patternOrderScopeValues(effective),attachmentId,canReadAllPatternTechnicalOrders(effective)]);
+      return (await patternDevelopmentAttachmentOrders(client,attachmentId,originalSourceId,rows.map(row=>row.order_id))).size>0;
+    });
+  }
+
   async history(actor:TrustedActorContext,input:PatternHistoryQuery){
     const parsed=PatternHistoryQuerySchema.safeParse(input);if(!parsed.success)throw new ApplicationError('VALIDATION_ERROR','历史筛选条件无效',400);
     return this.read(actor,(db,effective)=>readPatternHistory(db,effective,parsed.data));
@@ -122,12 +147,7 @@ export class PatternOrderReader {
       const files = (await client.query<{ attachment_id: string; round_id: string; original_filename: string; mime_type: string; size_bytes: string; active: boolean; bound_at: Date; audit_at:string; reason: string }>(
         `SELECT binding.*,to_char(binding.bound_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS audit_at,file.original_filename,file.mime_type,file.size_bytes FROM pattern_room_attachment_bindings binding
          JOIN attachments file USING(attachment_id) WHERE binding.order_id=$1 AND file.status='ready'
-           AND ($2::boolean OR ($4::boolean AND EXISTS(SELECT 1 FROM pattern_room_segments own_segment WHERE own_segment.round_id=binding.round_id
-             AND own_segment.worker_user_id=$3 AND binding.bound_at<=COALESCE((SELECT min(ended.created_at) FROM operation_events ended
-               WHERE ended.entity_type='pattern_room_order' AND ended.entity_id=$1::text AND ended.after_state->'acceptanceClock' IS NOT NULL
-                AND (ended.action='pattern_room.order.work_completed' AND ended.after_state->'value'->>'segmentId'=own_segment.segment_id::text
-                 OR ended.action='pattern_room.order.worker_changed' AND ended.after_state->'value'->>'previousSegmentId'=own_segment.segment_id::text
-                 OR ended.action='pattern_room.order.cancelled' AND ended.after_state->>'roundId'=own_segment.round_id::text)),own_segment.ended_at,CURRENT_TIMESTAMP))))
+           AND ($2::boolean OR ($4::boolean AND ${patternMaterialWithinAssignment("$3","$1")}))
          ORDER BY binding.bound_at,binding.attachment_id`, [orderId, allMaterials, effective.actorId, currentWorkerAccess])).rows;
       const history = (await client.query<PatternHistoryEvent>(
         `SELECT event.event_id,to_char(event.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS audit_at,event.after_state,event.action,COALESCE(person.display_name,event.actor_id::text) actor_name,event.created_at,CASE WHEN $2 THEN event.reason END reason
