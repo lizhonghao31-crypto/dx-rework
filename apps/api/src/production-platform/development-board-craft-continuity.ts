@@ -1,8 +1,8 @@
-import {isDeepStrictEqual} from 'node:util';
 import type {PoolClient} from 'pg';
 import type {QuotationAssembly} from '@dx-rework/contracts/digital-quotation';
+import {developmentDocumentSnapshot} from './development-document-snapshot.js';
 import {developmentDocumentRow} from './development-round-repository.js';
-import {secondaryCraftDevelopmentBasis} from './secondary-craft-development-basis.js';
+import {sameDevelopmentCraftRequirements,secondaryCraftDevelopmentBasis} from './secondary-craft-development-basis.js';
 
 type DB=Pick<PoolClient,'query'>;
 export type OriginalCraftStep={step_id:string;kind:string;name:string|null;sequence:number;count:number;round_number:number;special_craft_id:string|null;special_craft_version:number|null};
@@ -108,21 +108,48 @@ export function originalCraftQuotationRef(step:OriginalCraftStep):QuotationAssem
    ?{craftRef:{stepId:step.step_id,libraryId:step.special_craft_id,libraryVersion:step.special_craft_version}}:{})};
 }
 
-/** New board versions are not new craft evidence. Accept a legacy current
- * version only if the exact original step still has the same requirements. */
-export async function craftDocumentForCommand(db:DB,sourceId:string,taskId:string,stepId:string,expectedVersion:number,
+/** Read and write use the same applicable work basis when starting or
+ * returning a sample. A pinned old form is not an exemption from comparing
+ * this step against the real current publication. */
+export async function craftDocumentForRework(db:DB,sourceId:string,taskId:string,stepId:string,
+ current:NonNullable<Awaited<ReturnType<typeof developmentDocumentRow>>>){
+ const step=await originalDevelopmentCraftStep(db,sourceId,taskId,stepId);
+ if(!step)return null;
+ const round=current.round_number??1;
+ if(current.status!=='published')return null;
+ if(round!==step.round_number&&!await boardOnlyContinuity(db,sourceId,step.round_number,round))return null;
+ const pinned=(await db.query<{version:number}>(`SELECT r.document_version AS version FROM digital_development_craft_reworks r
+   WHERE r.source_id=$1 AND r.task_id=$2 AND r.step_id=$3 AND r.document_round=$4
+   UNION ALL SELECT rev.source_version FROM digital_development_route_facts f
+   JOIN digital_secondary_craft_quote_decisions decision ON decision.decision_id::text=f.payload->>'approvalId'
+   JOIN digital_secondary_craft_quote_revisions rev USING(quote_id,row_id,revision)
+   JOIN digital_quotation_documents q ON q.quote_id=decision.quote_id AND q.source_id=f.source_id
+   WHERE f.source_id=$1 AND f.task_id=$2 AND f.route_version=$4 AND f.kind='工艺完成'
+    AND NOT(f.payload ? 'reworkId') AND rev.scope_id=f.source_id AND rev.stage='development' AND rev.round_number=$4
+    AND f.payload->>'approvalRevision'=rev.revision::text AND decision.decision='approved' LIMIT 2`,
+ [sourceId,taskId,stepId,step.round_number])).rows;
+ if(pinned.length>1)return null;
+ const before=pinned[0]?await developmentDocumentSnapshot(db,sourceId,step.round_number,pinned[0].version,true):null;
+ const original=round===step.round_number?current:await developmentDocumentRow(db,sourceId,step.round_number);
+ if(original?.status!=='published'||pinned.length&&!before)return null;
+ const version=before?.documentVersion??original.version,document=before?.document??original.document;
+ const ref=originalCraftQuotationRef(step);
+ const a=secondaryCraftDevelopmentBasis({sourceId,round:step.round_number,version,document},ref);
+ const b=secondaryCraftDevelopmentBasis({sourceId,round,version:current.version,document:current.document},ref);
+ if(!sameDevelopmentCraftRequirements(a,b))return null;
+ const latestOriginal=secondaryCraftDevelopmentBasis({sourceId,round:step.round_number,version:original.version,document:original.document},ref);
+ return {step,document:{round_number:step.round_number,version:sameDevelopmentCraftRequirements(latestOriginal,b)?original.version:version}};
+}
+
+/** Confirmation is for an already recorded physical sample. Do not
+ * retroactively apply the requirements for starting another fabrication. */
+export async function craftDocumentForConfirmation(db:DB,sourceId:string,taskId:string,stepId:string,expectedVersion:number,
  current:NonNullable<Awaited<ReturnType<typeof developmentDocumentRow>>>){
  const step=await originalDevelopmentCraftStep(db,sourceId,taskId,stepId);
  if(!step)return null;
  const round=current.round_number??1;
  if(round===step.round_number)return current.version===expectedVersion?current:null;
  if(!await boardOnlyContinuity(db,sourceId,step.round_number,round))return null;
- const old=await developmentDocumentRow(db,sourceId,step.round_number);
- if(old?.status!=='published')return null;
- if(old.version===expectedVersion)return old;
- if(current.version!==expectedVersion)return null;
- const ref=originalCraftQuotationRef(step);
- const a=secondaryCraftDevelopmentBasis({sourceId,round:step.round_number,version:old.version,document:old.document},ref);
- const b=secondaryCraftDevelopmentBasis({sourceId,round,version:current.version,document:current.document},ref);
- return a&&b&&a.stepKey===b.stepKey&&isDeepStrictEqual(a.requirement,b.requirement)?old:null;
+ const before=await developmentDocumentRow(db,sourceId,step.round_number);
+ return before?.status==='published'&&(before.version===expectedVersion||current.version===expectedVersion)?before:null;
 }

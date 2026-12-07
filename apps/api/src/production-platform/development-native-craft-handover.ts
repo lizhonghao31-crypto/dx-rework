@@ -1,5 +1,6 @@
-import {boardOnlyContinuity,originalCraftQuotationRef,originalDevelopmentCraftStep,type OriginalCraftStep} from './development-board-craft-continuity.js';
-import {matchedBoardCraftApprovalBasis} from './secondary-craft-board-lineage.js';
+import {originalDevelopmentCraftStep} from './development-board-craft-continuity.js';
+import {activeCraftReworkPricing} from './secondary-craft-rework-basis.js';
+import {originalDevelopmentQuoteRow} from './development-craft-pricing-target.js';
 import {fixedTaskPosition} from './fixed-craft-steps.js';
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
@@ -13,7 +14,7 @@ import {developmentDocumentRow} from './development-round-repository.js';
 import {DigitalProductionTaskService} from './task-service.js';
 import {plannedRecipient} from './development-arrangement.js';
 import type {AssembledQuotation} from './quotation-assembly.js';
-import {approvedSecondaryCraftRowsForDevelopmentWork} from './secondary-craft-quotation.js';
+import {approvedDevelopmentCraftWork} from './secondary-craft-quotation.js';
 
 export type NativeCraftReview={sourceId:string;routeId:string;round:number;position:number;stepId:string;sampleFactId:string;reviewTaskId:string;nextKind:string|null};
 
@@ -65,28 +66,10 @@ export async function nativeCraftWorkApproval(db:PoolClient,sourceId:string,task
  const step=await originalDevelopmentCraftStep(db,sourceId,taskId,position.step_id);
  if(!step||step.round_number!==round)return {managed:true,approval:null};
  const quote=(await db.query<AssembledQuotation>(`SELECT * FROM digital_quotation_documents WHERE source_id=$1${lock?' FOR UPDATE':''}`,[sourceId])).rows[0];
- const row=quote?await nativeCraftQuotationRow(db,sourceId,quote,step):null;
- const approval=quote&&row?(await approvedSecondaryCraftRowsForDevelopmentWork(db,quote,lock)).confirmed.get(row)??null:null;
+ const row=quote?originalDevelopmentQuoteRow(quote,sourceId,step):null;
+ const active=quote&&row?(await activeCraftReworkPricing(db,quote.quote_id,lock)).get(row):null;
+ const approval=quote&&row&&!active?await approvedDevelopmentCraftWork(db,quote,sourceId,step,undefined,lock):null;
  return {managed:true,approval};
-}
-
-export async function nativeCraftQuotationRow(db:Pick<PoolClient,'query'>,sourceId:string,quote:AssembledQuotation,step:OriginalCraftStep){
- const assembly=quote.assembly;
- if(!assembly||quote.source_id!==sourceId)return null;
- const current=assembly.roundNumber===step.round_number;
- if(!current&&!await boardOnlyContinuity(db,sourceId,step.round_number,assembly.roundNumber))return null;
- const original=originalCraftQuotationRef(step);
- const matches=Object.entries(assembly.rows).filter(([,ref])=>ref.kind==='craft'&&ref.stage==='development'&&ref.sourceRef===original.sourceRef&&
-  (step.kind!=='special'||ref.craftRef?.libraryId===step.special_craft_id&&ref.craftRef?.libraryVersion===step.special_craft_version));
- if(matches.length!==1)return null;
- const [id,ref]=matches[0]!;
- if(current)return step.kind!=='special'||ref.craftRef?.stepId===step.step_id?id:null;
- // Binding is a property of the adopted original operation, not of a
- // previously approved price. Approval is validated separately by its owner.
- const before=await developmentDocumentRow(db,sourceId,step.round_number),after=await developmentDocumentRow(db,sourceId);
- if(before?.status!=='published'||after?.status!=='published'||after.round_number!==assembly.roundNumber||after.version!==assembly.sourceVersion)return null;
- return await matchedBoardCraftApprovalBasis(db,{sourceId,round:after.round_number,version:after.version,document:after.document,ref},
-  {sourceId,round:step.round_number,version:before.version,ref:original,stepId:step.step_id})?id:null;
 }
 
 export async function nativeCraftReviewHandover(db:PoolClient,database:Pool,actor:TrustedActorContext,review:NativeCraftReview){

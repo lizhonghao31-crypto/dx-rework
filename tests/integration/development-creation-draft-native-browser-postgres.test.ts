@@ -1,3 +1,10 @@
+import {MemberModuleBindingService} from '../../apps/api/src/access/member-module-binding-service.js';
+import {acceptNativeCraftSample,exerciseDevelopmentSlaNative} from '../helpers/development-sla-native-fixture.js';
+import {TodoProjectionService} from '../../apps/api/src/todos/projection-service.js';
+import {TodoService} from '../../apps/api/src/todos/service.js';
+import {configureTimelineAdoption} from '../../apps/api/src/production-platform/fixed-timeline-mode.js';
+import {assembleQuotation} from '../../apps/api/src/production-platform/quotation-assembly.js';
+import {todoDestination} from '@dx-rework/contracts/todo-destination';
 import sharp from 'sharp';
 import {legacyCraftPrompt} from '../../apps/web/src/development-craft-entry.js';
 import {confirmedTechnicalFixture,publishedTechnicalFixture} from '../helpers/development-technical-fixture.js';
@@ -2013,6 +2020,280 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    }finally{await tab.close();}
   }finally{await h.writeEvidence();await h.dispose();}
  },180_000);
+ it.each(['工艺先发','板房先发','重报后复版','草稿后复版','送审后复版','先改说明','重做后改说明'] as const)('keeps the exact original or replacement craft approval when the board advances: %s',async(ordering)=>{
+  const evidence=await mkdtemp(join(tmpdir(),'dx-craft-board-completion-'));
+  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,workbenchNumberedCreation:true,orderTimeFlow:true});
+  try{
+   await boardOutputActors(h);
+   configureTimelineAdoption(h.db,'fixed_v2');
+   const {f,db}=h,designer=f.people['sample-designer']!,worker=f.people['pattern-room-worker']!,clerk=f.people['development-clerk']!;
+   const execution=new DevelopmentExecutionService(db,true,h.patternOrders),quotes=new DigitalQuotationService(db,true);
+   const approver=f.people.owner!,otherOwner=await h.dedicated('owner_group','TEST 非本次工艺审批人');
+   await f.access.ensureOrganizationPolicy();
+   await new MemberModuleBindingService(db).run(f.root.actorId,{li_zhonghao:otherOwner.id,wu_yunfeng:approver.actorId,li_junyue:f.root.actorId},true);
+   const timing={minutes:60,calendar:'continuous' as const,reminder:{enabled:false,percent:70}};
+   const label='TEST 原B工艺';
+   const {definition,...special}=await new SpecialCraftLibraryService(db).save(f.root,{id:null,expectedVersion:0,
+    definition:{name:label,enabled:true,development:timing,bulk:timing}},randomUUID());
+   let priceStep=0;
+   const [created]=await exerciseDevelopmentSlaNative(db,new TodoProjectionService(new TodoService(db)),f.root,worker.actorId,undefined,[['特殊工艺','免洗']],{
+    automaticQuotation:true,quotationAuthor:designer,currentWorkbenchSheet:true,
+    fixedCraftSteps:[{craftKind:'special',sequence:1,specialCraft:{definition,...special}},
+     ...(ordering==='先改说明'?[{craftKind:'printing' as const,sequence:2}]:[])],
+    submitRoute:acceptNativeCraftSample(execution,designer,clerk),
+    async onRouteComplete(sourceId,kind){
+     if(kind!=='development_craft_dispatch')return;
+     const resource={kind:'source' as const,id:sourceId};
+     const expected=priceStep++===0?label:'印花';
+     const item=(await quotes.read(worker,resource)).rows.find(row=>row.name===expected)!;
+     await approveFixtureCraftPrice(quotes,worker,approver,resource,item.rowId,'3.2');
+    },
+   });
+   const sourceId=created!.sourceId,exec=h.base+`/api/digital-production/sources/${sourceId}/execution`;
+   const tab=await h.open(designer.actorId,1165,{},`/ui/digital-production?workspace=designer&section=workspace&development=${sourceId}`);
+   try{
+    const page=tab.page,sample=(await execution.read(designer,sourceId)).craftHandling?.find(row=>row.label===label);
+    expect(sample?.state).toBe('received');
+    const stepId=sample!.stepId,step=page.locator(`[data-designer-craft-step="${stepId}"]`);
+    const resource={kind:'source' as const,id:sourceId};
+    const rowId=(await quotes.read(worker,resource)).rows.find(item=>item.name===label)!.rowId;
+    const original=(await db.query(`SELECT d.decision_id,r.revision,r.payload,q.quote_id,r.row_id FROM digital_secondary_craft_quote_decisions d
+      JOIN digital_secondary_craft_quote_revisions r USING(quote_id,row_id,revision) JOIN digital_quotation_documents q USING(quote_id)
+      WHERE q.source_id=$1 AND d.row_id=$2 AND d.decision='approved'`,[sourceId,rowId])).rows[0];
+    expect(original).toMatchObject({revision:1,payload:{unitPrice:'3.2',unit:'件'}});
+    const go=async(round:number,task?:string)=>page.goto(h.base+`/ui/digital-production?workspace=designer&section=workspace&development=${sourceId}&round=${round}${task?`&todo=${task}&craftReview=${stepId}`:''}`);
+    const publish=async(round:number)=>{
+     await page.goto(h.base+`/ui/digital-production?workspace=designer&section=workspace&development=${sourceId}`);
+     const status=await page.request.get(exec.replace('/execution','/development/rounds'));
+     const available=await status.json();
+     expect(available.boardSample).toMatchObject({roundNumber:round-1,ready:true});
+     try{await page.getByRole('button',{name:'发起复版',exact:true}).click({timeout:25_000});}
+     catch(error){await writeFile(join(evidence,`board-${round}-body.txt`),await page.locator('body').innerText());throw error;}
+     const modal=page.getByRole('dialog',{name:'复版编辑',exact:true});
+     await modal.getByLabel('本次修改说明',{exact:true}).fill(`TEST 本次第 ${round} 轮`);
+     if(round===3&&(ordering==='先改说明'||ordering==='重做后改说明'))
+      await modal.getByRole('textbox',{name:label+'制作说明',exact:true}).fill('TEST 本道改制作说明，不是只换板房轮');
+     const response=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/round-publish'));
+     await modal.getByRole('button',{name:'发布复版',exact:true}).click();
+     const saved=await response;expect(saved.status(),await saved.text()).toBe(200);
+     expect(await saved.json()).toMatchObject({sourceId,roundNumber:round});
+     await go(round);
+    };
+    await publish(2);
+    const conn=await db.connect();
+    try{
+     await conn.query('BEGIN');
+     await assembleQuotation(conn,sourceId,designer.actorId);
+     await conn.query('COMMIT');
+    }catch(error){await conn.query('ROLLBACK');throw error;}finally{conn.release();}
+    const quoteRef=async()=> (await db.query('SELECT assembly,price_sources FROM digital_quotation_documents WHERE quote_id=$1',[original.quote_id])).rows[0];
+    expect((await quoteRef()).assembly).toMatchObject({roundNumber:2,rows:{[original.row_id]:{craftRef:{stepId:null}}}});
+    expect((await quoteRef()).price_sources[original.row_id].secondaryCraftDecisionId).toBe(original.decision_id);
+    const r2=await boardOutputSteps(h,sourceId,2,tab);
+    await r2.tail();await r2.handover();
+    await go(2);
+    const start=async()=>{
+     await step.getByRole('button',{name:'发起工艺重做',exact:true}).click();
+     await step.getByRole('textbox',{name:'本道需要重做的问题',exact:true}).fill('TEST 只办本道工艺');
+     if(requote)await step.getByRole('radio',{name:'需要重新报价',exact:true}).check();
+     const reply=page.waitForResponse(r=>r.url()===exec+'/craft-reworks'&&r.request().method()==='POST');
+     await step.getByRole('button',{name:'确认本道重做',exact:true}).click();
+     const saved=await reply;expect(saved.status(),await saved.text()).toBe(200);
+     return saved.json();
+    };
+    const requote=ordering==='重报后复版'||ordering==='草稿后复版'||ordering==='送审后复版';
+    let attempt=ordering==='板房先发'||ordering==='先改说明'?null:await start();
+    const quoteUrl=exec.replace('/execution',`/quotation/secondary-craft/${original.row_id}`);
+    const quotePath=`/ui/secondary-craft-quotation?kind=source&id=${sourceId}&craft=${original.row_id}`;
+    const openRequote=async(tab:typeof page)=>{
+     await tab.goto(h.base+'/ui/my-tasks');
+     const path=todoDestination({routeName:'digital_secondary_craft_source',entityId:sourceId,todoId:attempt!.reworkId,craftRowId:original.row_id});
+     await tab.locator(`a[href^="${path}"]`).click();
+    };
+    const assertBlocked=async(tab:typeof page)=>{
+     const body=await (await tab.request.get(exec)).json();
+     expect(body.craftCompletionBlocks??[]).toContainEqual(expect.objectContaining({taskId:attempt!.taskId}));
+     const detail=await tab.request.get(quoteUrl);
+     expect(detail.status(),await detail.text()).toBe(200);
+     expect(await detail.json()).toMatchObject({display:{executionTaskId:attempt!.taskId,completionPriceBlocked:true}});
+    };
+    const makerQuote=requote?await h.open(worker.actorId,1165,{},'/ui/my-tasks'):null;
+    let revision:number|null=null;
+    const price='4.6';
+    const savePrice=async(tab:typeof page,action:'draft'|'submit',fill:boolean)=>{
+     const amount=tab.getByRole('textbox',{name:'工艺单价',exact:true});
+     await amount.waitFor();
+     if(fill)await amount.fill(price);
+     else expect(await amount.inputValue()).toBe(price);
+     const response=tab.waitForResponse(r=>r.url()===quoteUrl+'/'+action&&r.request().method()===(action==='draft'?'PUT':'POST'));
+     await tab.getByRole('button',{name:action==='draft'?'保存工艺报价草稿':'提交工艺报价审批',exact:true}).click();
+     const saved=await response;expect(saved.status(),await saved.text()).toBe(200);
+     return (await saved.json()).receipt.appliedVersion as number;
+    };
+    let used=original;
+    try{
+     if(makerQuote){
+      await openRequote(makerQuote.page);
+      await assertBlocked(makerQuote.page);
+      if(ordering!=='重报后复版'){
+       await savePrice(makerQuote.page,'draft',true);
+       await assertBlocked(makerQuote.page);
+      }
+      if(ordering==='送审后复版'){
+       revision=await savePrice(makerQuote.page,'submit',false);
+       await assertBlocked(makerQuote.page);
+      }
+     }
+     await publish(3);
+     if(ordering==='工艺先发')expect((await quoteRef()).assembly.roundNumber).toBe(2);
+     if(ordering==='先改说明'){
+      const current=await execution.read(designer,sourceId);
+      expect(current.craftHandling?.find(item=>item.stepId===stepId)).toMatchObject({canStart:false,sampleFactId:sample!.sampleFactId,state:'received'});
+      await step.getByText('已实际接收',{exact:true}).waitFor();
+      expect(await step.getByRole('button',{name:'发起工艺重做',exact:true}).count()).toBe(0);
+      const other=current.craftHandling?.find(item=>item.label==='印花');
+      expect(other).toMatchObject({canStart:true,state:'received'});
+      const old=await new DigitalDevelopmentService(db,true,h.patternOrders).read(designer,sourceId,db,1);
+      for(const version of [old.version,current.sheet.version]){
+       const selection={stepId,sampleFactId:sample!.sampleFactId};
+       const common={expectedDocumentVersion:version,problem:'TEST 旧页仍不得绕开本道实变',priceChoice:'keep'};
+       for(const data of [{...selection,...common,action:'start'},{samples:[{stepId:other!.stepId,sampleFactId:other!.sampleFactId},selection],...common}]){
+        const denied=await page.request.post(exec+'/craft-reworks',{headers:{'idempotency-key':randomUUID()},data});
+        expect(denied.status(),await denied.text()).toBe(409);
+       }
+      }
+      expect((await db.query('SELECT rework_id FROM digital_development_craft_reworks WHERE source_id=$1',[sourceId])).rows).toHaveLength(0);
+      return;
+     }
+     attempt??=await start();
+     expect(attempt).toMatchObject({sourceId,stepId,taskId:expect.any(String),reworkId:expect.any(String)});
+     expect((await db.query('SELECT original_decision_id,quote_row_id,task_id,step_id FROM digital_development_craft_reworks WHERE rework_id=$1',[attempt!.reworkId])).rows)
+      .toEqual([{original_decision_id:original.decision_id,quote_row_id:original.row_id,task_id:attempt!.taskId,step_id:stepId}]);
+     if(makerQuote){
+      await assertBlocked(makerQuote.page);
+      if(revision===null){
+       await openRequote(makerQuote.page);
+       if(ordering==='重报后复版'){
+        await savePrice(makerQuote.page,'draft',true);
+        await assertBlocked(makerQuote.page);
+       }
+       revision=await savePrice(makerQuote.page,'submit',false);
+       await assertBlocked(makerQuote.page);
+      }
+      const submission=(await db.query('SELECT revision_id,round_number,source_version,craft_rework_id FROM digital_secondary_craft_quote_revisions WHERE quote_id=$1 AND row_id=$2 AND revision=$3',
+       [original.quote_id,original.row_id,revision])).rows[0]!;
+      expect(submission).toMatchObject({craft_rework_id:attempt!.reworkId,round_number:1});
+      const owner=await h.open(approver.actorId,1165,{},'/ui/my-tasks');
+      try{
+       const path=todoDestination({routeName:'digital_secondary_craft_source',entityId:sourceId,todoId:submission.revision_id,craftRowId:original.row_id});
+       await owner.page.locator(`a[href^="${path}"]`).click();
+       const stale=await owner.page.request.post(quoteUrl+'/decision',{headers:{'idempotency-key':randomUUID()},
+        data:{expectedVersion:revision-1,decision:'approved'}});
+       expect(stale.status()).toBe(409);
+       const reply=owner.page.waitForResponse(r=>r.url()===quoteUrl+'/decision'&&r.request().method()==='POST');
+       await owner.page.getByRole('button',{name:'批准本版工艺报价',exact:true}).click();
+       const settled=await reply;expect(settled.status(),await settled.text()).toBe(200);
+       expect((await settled.json()).receipt.appliedVersion).toBe(revision);
+      }finally{await owner.close();}
+      used=(await db.query(`SELECT d.decision_id,r.revision,r.payload,r.craft_rework_id FROM digital_secondary_craft_quote_decisions d
+       JOIN digital_secondary_craft_quote_revisions r USING(quote_id,row_id,revision) WHERE d.quote_id=$1 AND d.row_id=$2 AND d.revision=$3`,
+       [original.quote_id,original.row_id,revision])).rows[0]!;
+      expect(used).toMatchObject({craft_rework_id:attempt!.reworkId,payload:{unitPrice:price,unit:'件'}});
+      expect(used.decision_id).not.toBe(original.decision_id);
+      expect((await quoteRef()).price_sources[original.row_id]?.secondaryCraftDecisionId).toBe(used.decision_id);
+      const events=(await db.query(`SELECT event_kind FROM digital_production_notification_events
+       WHERE todo_id=ANY($1::uuid[]) ORDER BY event_kind`,[[attempt!.reworkId,submission.revision_id]])).rows;
+      expect(events.filter(row=>['secondary_craft_approval','special_craft_quotation'].includes(row.event_kind)))
+       .toEqual([{event_kind:'secondary_craft_approval'},{event_kind:'special_craft_quotation'}]);
+      await makerQuote.page.goto(h.base+quotePath);
+      const resumed=await makerQuote.page.request.get(quoteUrl);
+      expect(await resumed.json()).toMatchObject({display:{executionTaskId:attempt!.taskId,completionPriceBlocked:false}});
+     }
+    }finally{await makerQuote?.close();}
+    const work=await h.open(worker.actorId,1165,{},`/ui/digital-production?task=${attempt!.taskId}&taskView=handle`);
+    try{
+     const throughUI=ordering==='工艺先发';
+     let photo:string;
+     if(throughUI){
+      await work.context.route('https://private.example.test/**',async route=>{
+       const request=route.request();
+       if(request.method()!=='POST')return route.abort();
+       const form=await new Response(request.postDataBuffer(),{headers:{'content-type':request.headers()['content-type']!}}).formData();
+       const objectKey=String(form.get('key')),file=form.get('file') as File,bytes=new Uint8Array(await file.arrayBuffer());
+       const sha256=createHash('sha256').update(bytes).digest('hex');
+       expect(f.storage.signed.some(grant=>grant.method==='POST'&&grant.objectKey===objectKey)).toBe(true);
+       expect(sha256).toBe(form.get('x-oss-meta-sha256'));
+       await f.storage.writeImmutable(objectKey,bytes,{mimeType:file.type,sha256});
+       await route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});
+      });
+      const png=await sharp({create:{width:48,height:38,channels:3,background:'#7d5750'}}).png().toBuffer();
+      const finalize=work.page.waitForResponse(response=>response.request().method()==='POST'&&response.url().startsWith(exec+'/attachments/')&&response.url().endsWith('/finalize'));
+      await work.page.getByLabel('实际工艺回样照片 *',{exact:true}).setInputFiles({name:'TEST-original-craft.png',mimeType:'image/png',buffer:png});
+      const done=await finalize;
+      expect(done.status(),await done.text()).toBe(200);
+      photo=(await done.json()).attachmentId;
+      expect(photo).toEqual(expect.any(String));
+      await work.page.getByText('已上传，尚未保存引用',{exact:false}).waitFor();
+     }else{
+      photo=await f.image(worker);
+      await execution.recordUploadPurpose(worker,sourceId,photo,'工艺回样照片',attempt!.taskId);
+     }
+     const read=await work.page.request.get(exec);
+     const snapshot=await read.json();
+     if(process.env.M01_SETTINGS_NATIVE_EVIDENCE){await mkdir(process.env.M01_SETTINGS_NATIVE_EVIDENCE,{recursive:true});
+      await writeFile(join(process.env.M01_SETTINGS_NATIVE_EVIDENCE,`execution-${ordering}.json`),JSON.stringify({taskId:attempt!.taskId,reworkId:attempt!.reworkId,
+       stepId,blocks:snapshot.craftCompletionBlocks,decisionId:used.decision_id,assemblyRound:(await quoteRef()).assembly.roundNumber},null,2));}
+     const blocked=expect.objectContaining({taskId:attempt!.taskId});
+     if(ordering==='重做后改说明')expect(snapshot.craftCompletionBlocks??[]).toContainEqual(blocked);
+     else expect(snapshot.craftCompletionBlocks??[]).not.toContainEqual(blocked);
+     let key=randomUUID(),command={taskId:attempt!.taskId,result:'通过',note:'TEST 原任务用原价报完工',craftExecution:null,
+      nextAssigneeId:null,sentDate:null,trackingNo:null,attachmentIds:[photo]};
+     const send=()=>work.page.request.post(exec+'/route',{headers:{'idempotency-key':key},data:command});
+     let completed;
+     if(throughUI){
+      const foreign=await page.request.post(exec+'/route',{headers:{'idempotency-key':randomUUID()},data:command});
+      expect(foreign.status()).toBe(404);
+      const finish=work.page.getByRole('button',{name:'完成并交出',exact:true});
+      await expect.poll(()=>finish.isEnabled()).toBe(true);
+      await work.page.getByRole('textbox',{name:'办理备注',exact:true}).fill(command.note);
+      const reply=work.page.waitForResponse(r=>r.url()===exec+'/route'&&r.request().method()==='POST');
+      await finish.click();
+      const response=await reply;
+      key=(await response.request().allHeaders())['idempotency-key']!;
+      command=response.request().postDataJSON();
+      expect(command.attachmentIds).toEqual([photo]);
+      completed=response;
+     }else completed=await send();
+     if(ordering==='重做后改说明'){
+      expect(completed.status(),await completed.text()).toBe(409);
+      expect((await execution.read(designer,sourceId)).routeFacts.filter(f=>f.taskId===attempt!.taskId&&f.kind==='工艺完成')).toHaveLength(0);
+      const historical=await work.page.request.get(quoteUrl+'?version=1');
+      expect(historical.status(),await historical.text()).toBe(200);
+      expect(await historical.json()).toMatchObject({historical:true,canEdit:false,canDecide:false,draft:{unitPrice:'3.2'}});
+      return;
+     }
+     expect(completed.status(),await completed.text()).toBe(200);
+     const done=await completed.json();
+     expect(await (await send()).json()).toEqual(done);
+     await page.goto(h.base+todoDestination({routeName:'digital_development',entityId:sourceId,todoId:done.reviewTaskId,craftReviewStepId:stepId}));
+     const confirmed=page.waitForResponse(r=>r.url()===exec+'/craft-samples/confirm'&&r.request().method()==='POST');
+     await step.getByRole('button',{name:'确认工艺并转交文员',exact:true}).click();
+     const review=await confirmed;expect(review.status(),await review.text()).toBe(200);
+     const transfer=await review.json();
+     const receipt=await h.open(clerk.actorId,1165,{},`/ui/digital-production?task=${transfer.receiptTaskId}`);
+     try{
+      const response=receipt.page.waitForResponse(r=>r.url()===exec+'/craft-samples/receive'&&r.request().method()==='POST');
+      await receipt.page.getByRole('button',{name:'确认实际收到本道回样',exact:true}).click();
+      const received=await response;expect(received.status(),await received.text()).toBe(200);
+     }finally{await receipt.close();}
+     const facts=(await execution.read(designer,sourceId)).routeFacts;
+     expect(facts.filter(f=>f.taskId===attempt!.taskId&&f.kind==='工艺完成')).toEqual([expect.objectContaining({
+      routeVersion:1,payload:expect.objectContaining({approvalId:used.decision_id,approvalRevision:used.revision,stepId,reworkId:attempt!.reworkId,attachmentIds:[photo]})})]);
+     expect(facts.filter(f=>f.kind==='工艺文员实收').map(f=>f.taskId)).toEqual([sample!.receiptTaskId,transfer.receiptTaskId]);
+    }finally{await work.close();}
+   }finally{await tab.close();}
+  }finally{configureTimelineAdoption(h.db,'legacy');await h.writeEvidence();await h.dispose();}
+ },300_000);
  it('publishes a board revision on the original source and a separate original instruction version',async()=>{
   const evidence=await mkdtemp(join(tmpdir(),'dx-board-revision-original-'));
   const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,workbenchNumberedCreation:true,orderTimeFlow:true,patternRoomMaterials:true});

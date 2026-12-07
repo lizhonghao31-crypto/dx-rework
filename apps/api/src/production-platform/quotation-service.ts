@@ -1,3 +1,4 @@
+import {activeCraftReworkPricing,inCraftRequote} from './secondary-craft-rework-basis.js';
 import {developmentCraftCompletionBasis,pricedCraftWorkAtStep} from './development-craft-completion-basis.js';
 import {secondaryCraftExecutionStep,secondaryCraftReworkExecutionStep} from './secondary-craft-order-history.js';
 import {assertWholeOrderActive,wholeOrderActiveSql,wholeSourceActive} from './whole-order-visibility.js';
@@ -134,7 +135,7 @@ export class DigitalQuotationService{
      [remaining,target.scopeId])).rows.map(file=>({attachmentId:file.attachment_id,filename:file.original_filename,kind:positioningFileKind(file.mime_type)??'other' as const})):[];
     const canLink=active&&context.sourceId&&target.scopeId===context.sourceId&&target.stage==='development'&&ref?.stage==='development'&&!result.historical;
     const rework=canLink?await secondaryCraftReworkExecutionStep(db,{sourceId:context.sourceId!,quoteId:quote.quote_id,rowId}):null;
-    const executionStepId=rework?.stepId??(canLink?await secondaryCraftExecutionStep(db,{sourceId:context.sourceId!,round:target.round,sourceRef:ref.sourceRef,stepId:ref.craftRef?.stepId??null}):null);
+    const executionStepId=rework?.stepId??(canLink?await secondaryCraftExecutionStep(db,{sourceId:context.sourceId!,round:target.round,sourceRef:ref.sourceRef,stepId:ref.craftRef?.stepId??null,...(ref.craftRef?{libraryId:ref.craftRef.libraryId,libraryVersion:ref.craftRef.libraryVersion}:{})}):null);
     const possible=executionStepId&&context.sourceId?await pricedCraftWorkAtStep(db,context.sourceId,executionStepId,rework?.round??target.round,rework?.taskId):null;
     const work=possible&&(!rework||rework.taskId===possible.taskId)&&await new DigitalProductionAccessPolicy(db).allowed(actor,'task',possible.taskId,'execute')?possible:null;
     const completionPriceReason=work&&context.sourceId?(await developmentCraftCompletionBasis(db,context.sourceId,work,false)).blockedReason:null;
@@ -402,7 +403,9 @@ export class DigitalQuotationService{
    if(!prior){
     // These commands address their own row/review revision, not an incoming
     // quotation version. Keep their existing synchronization and checks.
-    if(c.quote?.assembly&&c.sourceId&&(action.startsWith('secondary-craft:')||action.startsWith('workbench-review:')))
+    const craftRow=action.startsWith('secondary-craft:')?action.split(':')[1]:undefined;
+    const pinnedRework=c.quote&&craftRow&&inCraftRequote((await activeCraftReworkPricing(db,c.quote.quote_id,true)).get(craftRow));
+    if(!pinnedRework&&c.quote?.assembly&&c.sourceId&&(craftRow||action.startsWith('workbench-review:')))
      c.quote=await assembleQuotation(db,c.sourceId,actor.actorId)??c.quote;
     applied=await work(db,c);
    }

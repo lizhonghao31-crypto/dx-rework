@@ -1,3 +1,5 @@
+import {activeDevelopmentCraftPricingTarget} from './development-craft-pricing-target.js';
+import type {CraftReworkPricing} from './secondary-craft-rework-basis.js';
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import type {TodoResponse} from '@dx-rework/contracts';
@@ -23,8 +25,9 @@ export async function notifyDevelopmentCraftRequote(db:DB,quote:AssembledQuotati
 
 async function developmentCraftRequoteTodos(db:DB,actor:TrustedActorContext,projection:TodoProjection|undefined,result:TodoResponse[]){
  if(!(await db.query(`SELECT to_regclass('digital_development_craft_reworks') IS NOT NULL AS ready`)).rows[0]?.ready)return;
- const {rows}=await db.query<{rework_id:string;source_id:string;quote_row_id:string;version:number;created_at:Date;design_style_no:string;label:string}>(`SELECT
-   r.rework_id,r.source_id,r.quote_row_id,r.version,r.created_at,s.design_style_no,commercial.value->>'name' AS label
+ const {rows}=await db.query<CraftReworkPricing&{created_at:Date;design_style_no:string;label:string;quote:AssembledQuotation}>(`SELECT
+   r.rework_id,r.source_id,r.quote_row_id,r.version,r.created_at,r.task_id,r.step_id,r.document_round,r.document_version,
+   r.original_decision_id,r.price_choice,r.price_restored_at,s.design_style_no,commercial.value->>'name' AS label,to_jsonb(q) AS quote
   FROM digital_development_craft_reworks r JOIN digital_production_sources s USING(source_id)
   JOIN digital_quotation_documents q ON q.quote_id=r.quote_id AND q.source_id=r.source_id
   JOIN LATERAL jsonb_array_elements(q.document->'rows') commercial ON commercial.value->>'rowId'=r.quote_row_id::text
@@ -35,7 +38,7 @@ async function developmentCraftRequoteTodos(db:DB,actor:TrustedActorContext,proj
    AND NOT EXISTS(SELECT 1 FROM digital_secondary_craft_quote_revisions v LEFT JOIN digital_secondary_craft_quote_decisions d USING(quote_id,row_id,revision)
     WHERE v.craft_rework_id=r.rework_id AND v.submitted AND (d.decision IS NULL OR d.decision='approved'))`,[actor.actorId,projection?.todoId??null]);
  for(const row of rows){
-  if(!await acceptanceIncludesNative(db,row.source_id))continue;
+  if(!await acceptanceIncludesNative(db,row.source_id)||!await activeDevelopmentCraftPricingTarget(db,row.quote,row))continue;
   const at=row.created_at.toISOString(),todoId=row.rework_id;
   const selected:TodoSelectionKey={todoId,contentToken:todoContentToken([requoteKey(todoId)]),taskTitle:`${row.label}重新报价`,todoType:'business_action',
    category:'digital_special_craft_quotation',sourceAction:'special_craft_quotation',recipientUserId:actor.actorId,
