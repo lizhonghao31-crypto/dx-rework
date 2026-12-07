@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "09935acdc0656755a02b3dfe476839a9f2696090",
-  "sourceFingerprint": "053dc63f0a5e7262a8465355af37db006662cabd55bc2764ed5ef09fe005c9ee",
+  "sourceFingerprint": "ff29f3e8843ba7295080f928826417490d8c4a8df7e113d1eb9d75a6c516de2b",
   "risk": "full",
   "rules": [
     {
@@ -43,34 +43,84 @@
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts#keeps the exact original or replacement craft approval"
       ],
       "checks": [
-        "craft-board-entry-exact"
+        "frozen-original-craft",
+        "frozen-submitted",
+        "frozen-numbered"
       ]
     }
   ],
   "checks": [
     {
-      "id": "craft-board-entry-exact",
+      "id": "frozen-original-craft",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
       "skipped": 59,
-      "command": "bash /tmp/dx-craft-completion-v2/native.sh craft-board-entry-exact 55526 tests/integration/development-creation-draft-native-browser-postgres.test.ts --maxWorkers 1 -t 'keeps the exact original or replacement craft approval.*工艺先发'",
-      "testedHead": "09935acdc0656755a02b3dfe476839a9f2696090",
-      "sourceFingerprint": "053dc63f0a5e7262a8465355af37db006662cabd55bc2764ed5ef09fe005c9ee",
+      "command": "bash /tmp/dx-craft-completion-v2/native.sh frozen-original-craft 55532 tests/integration/development-creation-draft-native-browser-postgres.test.ts --maxWorkers 1 -t 'keeps the exact original or replacement craft approval.*工艺先发'",
+      "testedHead": "02d60f430822562e169974090bf9af7445a3c0ed",
+      "sourceFingerprint": "ff29f3e8843ba7295080f928826417490d8c4a8df7e113d1eb9d75a6c516de2b",
       "cwd": "/tmp/dx-craft-completion-v2/work",
-      "log": "/tmp/dx-craft-completion-v2/evidence/craft-board-entry-exact.log",
-      "startedAt": "2026-12-07T10:07:47Z",
-      "endedAt": "2026-12-07T10:09:27Z",
-      "logSha256": "90c3f0ca4077595d96ef66f5c9b9189df3fbc5bf0beb82521372ec653786f9d7",
+      "log": "/tmp/dx-craft-completion-v2/evidence/frozen-original-craft.log",
+      "startedAt": "2026-12-07T10:13:00Z",
+      "endedAt": "2026-12-07T10:14:56Z",
+      "logSha256": "fc7de12ad6e9c13bda88d76632aa41701b52d6621c74f8be885b203d94da3bff",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "a18f65e25d9acf536b9786560e0faebfe9c9a0324f6b0d4c146db629cc6f190a"
+          "sha256": "c585cfb03079714e28827e09187a36035ffc5db1454cfadaf0cb40f774d7ec11"
         }
       ],
-      "context": "Original maker task in actual Chromium, signed web upload and complete, exact R2/blank stepRef quotation, R3 board, 3.2 retained approval and exact revision, wrong-role 404, operator-key replay, actual designer confirmation and clerk receipt. PG 16.14 and Chromium 151. The product/input fingerprint is the assembled candidate, not the unmodified checkout."
+      "context": "Original maker task in actual Chromium, signed web upload and complete, exact R2/blank stepRef quotation, R3 board, 3.2 retained approval and exact revision, wrong-role 404, operator-key replay, actual designer confirmation and clerk receipt. PG 16.14 and Chromium 151. The product/input fingerprint is the assembled candidate, not the unmodified checkout. Verified after deleting only the unused TypeScript alias reported by Light. Its emitted JavaScript is byte-for-byte identical to the separately reviewed implementation."
+    },
+    {
+      "id": "frozen-submitted",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 59,
+      "command": "bash /tmp/dx-craft-completion-v2/native.sh frozen-submitted 55533 tests/integration/development-creation-draft-native-browser-postgres.test.ts --maxWorkers 1 -t 'keeps the exact original or replacement craft approval.*送审后复版'",
+      "testedHead": "02d60f430822562e169974090bf9af7445a3c0ed",
+      "sourceFingerprint": "ff29f3e8843ba7295080f928826417490d8c4a8df7e113d1eb9d75a6c516de2b",
+      "cwd": "/tmp/dx-craft-completion-v2/work",
+      "log": "/tmp/dx-craft-completion-v2/evidence/frozen-submitted.log",
+      "startedAt": "2026-12-07T10:13:00Z",
+      "endedAt": "2026-12-07T10:15:03Z",
+      "logSha256": "e718df2266d467e6cfed5edd99da296e3e854b1d85e68f1132352a59d5cd3109",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "592e8cc5595cc0de5bd27862d53299271611fe934713a567991e74067e6c8583"
+        }
+      ],
+      "context": "A submitted revision survives the actual next board publication. The original signed assigned approving actor opens the original approval todo. A stale decision is rejected, the same revision is approved and read from the quote’s adopted price source, and real work uses that approval through clerk receipt. Verified after deleting only the unused TypeScript alias reported by Light. Its emitted JavaScript is byte-for-byte identical to the separately reviewed implementation."
+    },
+    {
+      "id": "frozen-numbered",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 59,
+      "command": "bash /tmp/dx-craft-completion-v2/native.sh frozen-numbered 55531 tests/integration/development-creation-draft-native-browser-postgres.test.ts --maxWorkers 1 -t 'C2 G2 numbered preorder native entry resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source'",
+      "testedHead": "02d60f430822562e169974090bf9af7445a3c0ed",
+      "sourceFingerprint": "ff29f3e8843ba7295080f928826417490d8c4a8df7e113d1eb9d75a6c516de2b",
+      "cwd": "/tmp/dx-craft-completion-v2/work",
+      "log": "/tmp/dx-craft-completion-v2/evidence/frozen-numbered.log",
+      "startedAt": "2026-12-07T10:13:00Z",
+      "endedAt": "2026-12-07T10:14:46Z",
+      "logSha256": "36c39b92de49f153cd49bbda4aff2b6aeaa6f1368100f8ebd55e3abfb0d90fe2",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "3b3c1cf01976a4817d544f877edd89f0f6029218e3e7d78772261f55849f04ed"
+        }
+      ],
+      "context": "Actual original numbered preorder browser entry selected by the immutable release-base affected-entry map. Real PostgreSQL and actual original formal confirmation. Verified after deleting only the unused TypeScript alias reported by Light. Its emitted JavaScript is byte-for-byte identical to the separately reviewed implementation."
     }
   ]
 }

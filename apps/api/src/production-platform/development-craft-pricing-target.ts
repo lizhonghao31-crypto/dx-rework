@@ -10,7 +10,6 @@ import type {CraftReworkPricing} from './secondary-craft-rework-basis.js';
 
 type DB=Pick<PoolClient,'query'>;
 type Ref=QuotationAssembly['rows'][string];
-type Basis=NonNullable<ReturnType<typeof secondaryCraftDevelopmentBasis>>;
 
 export function originalDevelopmentQuoteRow(quote:AssembledQuotation,sourceId:string,step:OriginalCraftStep){
  if(quote.source_id!==sourceId||!quote.assembly)return null;
