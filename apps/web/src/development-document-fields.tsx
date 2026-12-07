@@ -238,7 +238,26 @@ export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonl
   const [picturePage,setPicturePage]=useState(1);
   useEffect(()=>{setPicturePage(1);setActivePicture(null);},[fileKind,templateResetKey]);
   const pageSize=compact&&!showAllPictures?6:attachmentPageSize??Math.max(pictures.length,1),currentPage=Math.min(picturePage,Math.max(1,Math.ceil(pictures.length/pageSize))),visiblePictures=pictures.slice((currentPage-1)*pageSize,currentPage*pageSize);
-  const heroPicture=pictures.find(file=>file.attachmentId===activePicture)??pictures[0];
+  const heroPicture=visiblePictures.find(file=>file.attachmentId===activePicture)??visiblePictures[0];
+  const selectPicture=(id:string)=>{
+    const index=pictures.findIndex(file=>file.attachmentId===id);
+    if(index<0)return;
+    if(compact&&!showAllPictures&&index>=pageSize)setShowAllPictures(true);
+    else setPicturePage(Math.floor(index/pageSize)+1);
+    setActivePicture(id);
+  };
+  const removePicture=async(id:string)=>{
+    if(readonly||busy||writing.current)return;
+    const {linked,withoutFile}=developmentAttachmentReferences(document,id);
+    if(linked&&!await confirmInApp("移除此附件也会解除材料或工艺对它的引用，确定移除？"))return;
+    if(writing.current)return;
+    for(const [key,attachmentId]of successfulUploads.current)if(attachmentId===id)successfulUploads.current.delete(key);
+    const index=pictures.findIndex(file=>file.attachmentId===id);
+    const next=pictures[index+1]??pictures[index-1];
+    if(next){setActivePicture(next.attachmentId);setPicturePage(Math.floor(Math.min(index,pictures.length-2)/pageSize)+1);}
+    else{setActivePicture(null);setPicturePage(1);}
+    edit(withoutFile);
+  };
   const light=creationView==="preorder",requirements=creationView==="requirements";
   const separateMakingRows=boardMakingFromRows||Boolean(requirements&&document.workbenchSheet);
   const preorderFabricFields=[['name','面料名称'],['specification','规格'],['quantity','数量与单位'],['supplier','供应商']] as const;
@@ -378,18 +397,21 @@ export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonl
               :<Button key={kind} type="button" aria-pressed={fileKind===kind} onClick={()=>setFileKind(kind)}>{fileLabels[kind]}（{document.files.filter(file=>file.kind===kind).length}）</Button>)}
               {!readonly&&!currentInput&&<Button type="button" aria-label="添加开发附件" aria-controls="development-upload" disabled={busy||document.files.length>=30} onClick={()=>window.document.getElementById("development-upload")?.click()}>＋</Button>}
             </div>
-            <div className="development-picture-layout"><div>
+            <div className="development-picture-layout" data-empty={!heroPicture}><div className="development-picture-primary">
               <div className="development-main-picture">{heroPicture?
                fileKind==="款图"||fileKind==="局部图"
                 ?<button type="button" aria-label={`放大${fileLabels[fileKind]}`} onClick={()=>setLargePicture(heroPicture.attachmentId)}><img src={imageUrl(heroPicture.attachmentId)} alt={fileLabels[fileKind]}/></button>
-                :<><object data={imageUrl(heroPicture.attachmentId)} aria-label={`${fileLabels[fileKind]}预览`}><a href={imageUrl(heroPicture.attachmentId)}>打开{fileLabels[fileKind]}图片或 PDF</a></object><Button type="button" onClick={()=>setLargePicture(heroPicture.attachmentId)}>放大查看</Button></>
+                :<object data={imageUrl(heroPicture.attachmentId)} aria-label={`${fileLabels[fileKind]}预览`}><a href={imageUrl(heroPicture.attachmentId)}>打开{fileLabels[fileKind]}图片或 PDF</a></object>
                :<span>尚未上传{fileLabels[fileKind]}</span>}</div>
-              <div className="development-thumbnails">{visiblePictures.map((file,index)=><button type="button" key={file.attachmentId} aria-label={`查看${fileLabels[fileKind]} ${(currentPage-1)*pageSize+index+1}`} aria-pressed={heroPicture?.attachmentId===file.attachmentId} onClick={()=>setActivePicture(file.attachmentId)}>{fileKind==="款图"||fileKind==="局部图"?<img src={imageUrl(file.attachmentId)} alt={fileLabels[fileKind]}/>:<span>{fileLabels[fileKind]}<br/>{(currentPage-1)*pageSize+index+1}</span>}</button>)}</div>
-            </div></div>
+              {heroPicture&&(!readonly||fileKind==='菲林'||fileKind==='工艺开发板')&&<div className="development-picture-actions">
+               {(fileKind==='菲林'||fileKind==='工艺开发板')&&<Button type="button" onClick={()=>setLargePicture(heroPicture.attachmentId)}>放大查看</Button>}
+               {!readonly&&<Button type="button" disabled={busy} onClick={()=>void removePicture(heroPicture.attachmentId)}>删除此图</Button>}
+              </div>}
+            </div>{heroPicture&&<div className="development-thumbnails" role="group" aria-label="本类附件缩略图">{visiblePictures.map((file,index)=><button type="button" key={file.attachmentId} aria-label={`查看${fileLabels[fileKind]} ${(currentPage-1)*pageSize+index+1}`} aria-pressed={heroPicture.attachmentId===file.attachmentId} onClick={()=>selectPicture(file.attachmentId)}>{fileKind==="款图"||fileKind==="局部图"?<img src={imageUrl(file.attachmentId)} alt=""/>:<span>{fileLabels[fileKind]}<br/>{(currentPage-1)*pageSize+index+1}</span>}</button>)}</div>}</div>
             {largePicture&&pictures.some(file=>file.attachmentId===largePicture)&&<DevelopmentPictureDialog files={pictures} selected={largePicture} name={fileLabels[fileKind]}
              embeddedFile={fileKind==='菲林'||fileKind==='工艺开发板'} imageUrl={imageUrl} downloadFile={originalDownload}
              localName={id=>fileIdentity?.(id)?.filename}
-             onSelected={id=>{setLargePicture(id);setActivePicture(id);}} onClose={()=>setLargePicture(null)}/>}
+             onSelected={id=>{setLargePicture(id);selectPicture(id);}} onClose={()=>setLargePicture(null)}/>}
             {!readonly&&(currentInput?<div className="development-picture-upload">
               <FileInput id="development-upload" label="添加开发附件" placeholder="选择图片或文件" value={null} isMultiple
                 aria-controls="development-upload" isDisabled={busy||document.files.length>=30}
@@ -399,13 +421,7 @@ export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonl
             </div>:<><input id="development-upload" className="development-native-upload" disabled={busy||document.files.length>=30} type="file" multiple accept={fileKind==="款图"||fileKind==="局部图"?"image/jpeg,image/png,image/webp":DEVELOPMENT_CRAFT_FILE_TYPES} onChange={event=>{const files=Array.from(event.currentTarget.files??[]);event.currentTarget.value="";void upload(files);}}/><span className="development-upload-help">{uploadHelp??"选择后立即上传；成功文件显示在下方。"}菲林图及工艺开发板支持 PDF。</span></>)}
             {compact&&pictures.length>6&&<Button type="button" aria-expanded={showAllPictures} onClick={()=>setShowAllPictures(!showAllPictures)}>{showAllPictures?"收起额外图片":"查看全部图片"}</Button>}
             {!compact&&attachmentPageSize&&pictures.length>pageSize&&<nav aria-label="附件分页"><Button type="button" disabled={currentPage===1} onClick={()=>setPicturePage(currentPage-1)}>上一组附件</Button><span>第 {currentPage} / {Math.ceil(pictures.length/pageSize)} 组</span><Button type="button" disabled={currentPage*pageSize>=pictures.length} onClick={()=>setPicturePage(currentPage+1)}>下一组附件</Button></nav>}
-            <div className="development-file-list">{visiblePictures.map((file,index)=><div key={file.attachmentId}><AttachmentIdentity label={`${fileLabels[fileKind]} ${(currentPage-1)*pageSize+index+1}`} local={fileIdentity?.(file.attachmentId)} metadataPath={metadataPath?.(file.attachmentId)} directName={Boolean(downloadFile)}/><div className="development-file-actions"><a href={imageUrl(file.attachmentId)} target="_blank" rel="noreferrer">查看原附件</a>{downloadFile&&<a href={downloadFile(file.attachmentId)}>下载原附件</a>}{!readonly&&<Button type="button" disabled={busy} onClick={async()=>{
-              const {linked,withoutFile}=developmentAttachmentReferences(document,file.attachmentId);
-              if(linked&&!await confirmInApp("移除此附件也会解除材料或工艺对它的引用，确定移除？"))return;
-              if(writing.current)return;
-              for(const [key,id]of successfulUploads.current)if(id===file.attachmentId)successfulUploads.current.delete(key);
-              edit(withoutFile);
-            }}>移除</Button>}</div></div>)}</div>
+            <div className="development-file-list">{visiblePictures.map((file,index)=><div key={file.attachmentId}><AttachmentIdentity label={`${fileLabels[fileKind]} ${(currentPage-1)*pageSize+index+1}`} local={fileIdentity?.(file.attachmentId)} metadataPath={metadataPath?.(file.attachmentId)} directName={Boolean(downloadFile)}/><div className="development-file-actions"><a href={imageUrl(file.attachmentId)} target="_blank" rel="noreferrer">查看原附件</a>{downloadFile&&<a href={downloadFile(file.attachmentId)}>下载原附件</a>}</div></div>)}</div>
             {field("instructions","制作说明（选填）",1000,true)}
           </DocumentSection>}
 {!light&&creationView!=="sheet"&&<><DocumentSection id="development-basic" title="打板信息"><div className="development-basic-grid">

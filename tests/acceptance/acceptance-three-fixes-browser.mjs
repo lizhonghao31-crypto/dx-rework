@@ -61,7 +61,8 @@ try{
      const row=page.locator('.development-file-list > div').first(),link=row.getByRole('link',{name:'查看原附件',exact:true});await link.waitFor();await row.scrollIntoViewIfNeeded();
      const actions=async()=>row.locator('a,button').evaluateAll(nodes=>nodes.map(e=>{const r=e.getBoundingClientRect(),walker=document.createTreeWalker(e,NodeFilter.SHOW_TEXT);const tops=[];let text;while((text=walker.nextNode())){if(!text.textContent.trim())continue;const range=document.createRange();range.selectNodeContents(text);for(const box of range.getClientRects())tops.push(Math.round(box.top));}return {text:e.textContent,width:r.width,height:r.height,lines:new Set(tops).size,whiteSpace:getComputedStyle(e).whiteSpace};}));
      record.actions=await actions();assert.ok(record.actions.every(a=>a.lines===1),'each action stays on one text line: '+JSON.stringify(record.actions));
-     assert.equal(await row.getByRole('button',{name:'移除',exact:true}).count(),scenario.editable?1:0,'original edit/read permission branch');
+     const remove=page.getByRole('button',{name:'删除此图',exact:true});
+     assert.equal(await remove.count(),scenario.editable?1:0,'original edit/read permission for the selected image');
      if(scenario.failure){await row.getByText('未能读取附件名称，请重试或核对当前查看权限。',{exact:true}).waitFor();await row.getByRole('button',{name:'重试读取附件名称',exact:true}).click();}
      const summary=row.locator('.attachment-name summary');await summary.waitFor();assert.equal(await summary.innerText(),long);assert.equal(await summary.getAttribute('title'),long);
      assert.ok(await summary.locator('span').evaluate(e=>e.scrollWidth>e.clientWidth),'long name is ellipsized');
@@ -73,7 +74,7 @@ try{
      assert.ok(record.geometry.row.right<=scenario.width+1&&record.geometry.row.left>=-1);assert.ok(record.geometry.name.right<=record.geometry.row.right+1);
      record.checks.push('actual designer Shell internal attachment row keeps original link/removal actions on one text line','editable/readonly branch unchanged','ellipsis and keyboard full-name disclosure retained','original preview opens the same file and intrinsic dimensions remain 800x650',scenario.failure?'metadata failure and actual retry preserve action space':'loaded metadata preserves action space');
      if(directory)await page.screenshot({path:join(directory,label+'.png'),fullPage:false});
-     if(scenario.editable){await row.getByRole('button',{name:'移除',exact:true}).click();assert.equal(await page.locator('.development-file-list > div').count(),0);record.checks.push('removal changes local draft only');}
+     if(scenario.editable){await remove.click();assert.equal(await page.locator('.development-file-list > div').count(),0);record.checks.push('removal changes local draft only');}
     }
     assert.deepEqual(await page.evaluate(()=>window.sourceContextFixture.unexpected),[]);
     assert.deepEqual(await page.evaluate(()=>window.sourceContextFixture.requests.filter(r=>r.method!=='GET')),[]);
