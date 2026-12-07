@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "base": "a3d2195f3e04407698fc417f1c884be8726fb528",
-  "sourceFingerprint": "89c63fda26bc2a46934e5b552f1305b585a2655c9d5b3b059d331cb1372956b2",
+  "base": "364a73c2b18b95940f290874887bbe06270ebd0a",
+  "sourceFingerprint": "3bddf3cc9263df55818c098f866fe91d5efc15bb7851a71b6b8025ae3e55d845",
   "risk": "full",
   "rules": [
     {
@@ -39,34 +39,34 @@
       ],
       "newTests": [],
       "checks": [
-        "order-review-green"
+        "order-exact-aligned"
       ]
     }
   ],
   "checks": [
     {
-      "id": "order-review-green",
+      "id": "order-exact-aligned",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 5,
+      "passed": 10,
       "failed": 0,
-      "skipped": 51,
-      "command": "DX_CRAFT_B_SCREENSHOT_DIR=/tmp/dx-m02-dec7/evidence/inherited-craft bash /tmp/dx-m02-dec7/native.sh order-review-green 17924 tests/integration/development-technical-postgres.test.ts tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts --maxWorkers 1 -t 'same-source board on a numbered preorder|keeps the pending first native approval|shows the original exact craft task'",
-      "testedHead": "b4faf0b8ea6587cabe318d1a54cbcb89bc3e72e5",
-      "sourceFingerprint": "89c63fda26bc2a46934e5b552f1305b585a2655c9d5b3b059d331cb1372956b2",
+      "skipped": 146,
+      "command": "bash /tmp/dx-m02-dec7/check-order-aligned.sh 364a73c2b18b95940f290874887bbe06270ebd0a",
+      "testedHead": "c8fa0705ae9217a6dd40ed03e481b3450fb9c49b",
+      "sourceFingerprint": "3bddf3cc9263df55818c098f866fe91d5efc15bb7851a71b6b8025ae3e55d845",
       "cwd": "/tmp/dx-m02-dec7/order",
-      "log": "/tmp/dx-m02-dec7/evidence/order-review-green.log",
-      "startedAt": "2026-12-07T01:56:33Z",
-      "endedAt": "2026-12-07T01:58:19Z",
-      "logSha256": "f89c12bb9516ceb3943844e0d11e19e7c065835a18f9ab8f0986fde989012c24",
+      "log": "/tmp/dx-m02-dec7/evidence/order-exact-aligned.log",
+      "startedAt": "2026-12-07T02:30:18Z",
+      "endedAt": "2026-12-07T02:34:20Z",
+      "logSha256": "1ac0b42c094a46dd1fb7d1cc2be100431d46758a60a3a534ae7c0c0e936b615d",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "043cca4031cd759056266b94719912c9a23295cd64a749ae41d22c7802879ffc"
+          "sha256": "3c8a2f9b0008657b86939b7812ec06411ecd80cd2aabcdb22ca8dc0bd17382d5"
         }
       ],
-      "context": "真实 Chromium 151 和隔离 PostgreSQL 16.14，确切旧回样原照片、可用重做、四种原单复板续办；真实历史已发布快照测试夹具只用于准备原记录，不当作本次真实发布。"
+      "context": "核对 #1191 已合真实发布基线后，用 Chromium 151、隔离 PostgreSQL 16.14，跑原待办和实收、历史同源复版完成的真实读回、原评语续办与三处读失败、最终批复分页、原寄样和现有编号草稿到正式。已发表复版影像使用历史记录夹具，不冒充本次真实发布。"
     }
   ]
 }
