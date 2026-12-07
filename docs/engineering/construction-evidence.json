@@ -28,7 +28,8 @@
         "tests/integration/development-style-gallery-native-browser-postgres.test.ts"
       ],
       "checks": [
-        "gallery-green-4"
+        "gallery-green-4",
+        "gallery-affected-serial"
       ]
     }
   ],
@@ -42,7 +43,7 @@
       "failed": 0,
       "skipped": 0,
       "command": "bash /tmp/dx-m02-dec7/native.sh gallery-green-4 17908 tests/integration/development-style-gallery-native-browser-postgres.test.ts",
-      "testedHead": "b34c3e87470176cb9af8c6d28c1f07f841bf00e5",
+      "testedHead": "3b70635068fb5e4e27a7dc6c319162259d6c8642",
       "sourceFingerprint": "5492244c11616e339f38face88c2c3b56a1c70eb963c2653f24fbf4e73501459",
       "cwd": "/tmp/dx-m02-dec7/gallery",
       "log": "/tmp/dx-m02-dec7/evidence/gallery-green-4.log",
@@ -56,6 +57,30 @@
         }
       ],
       "context": "Chromium 151、隔离 PostgreSQL 16.14、设计师原预下单满额删补及只读原已发布图；唯一注入外部文件上传 503，看到原错误且无新写入，旧候选同入口在预览几何失败。"
+    },
+    {
+      "id": "gallery-affected-serial",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 55,
+      "command": "node /tmp/dx-m02-dec7/prepare-pinned.mjs gallery-affected-serial 17914",
+      "testedHead": "3b70635068fb5e4e27a7dc6c319162259d6c8642",
+      "sourceFingerprint": "5492244c11616e339f38face88c2c3b56a1c70eb963c2653f24fbf4e73501459",
+      "cwd": "/tmp/dx-m02-dec7/gallery",
+      "log": "/tmp/dx-m02-dec7/evidence/gallery-affected-serial.log",
+      "startedAt": "2026-12-07T01:38:22Z",
+      "endedAt": "2026-12-07T01:41:20Z",
+      "logSha256": "24ea8a75baad4da93aaf63f133b48e446a27d06cb26c8fb222810a17cdbaae80",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "b534478ab6dfdb4f5eac2090a37509aa5ac73604e8aff38ccfe9c0b53be20224"
+        }
+      ],
+      "context": "按当前发布分支 affected-entry-map 的四个实际原入口和托管单 worker 顺序运行，使用真实 Chromium 151、隔离 PostgreSQL 16.14；原发号与下游确认、工艺排序、从我的待办投料与转正式实际走通。"
     }
   ]
 }
