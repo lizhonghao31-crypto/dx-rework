@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "base": "5eff376af55cafea61e7e70da566ef6964f52828",
-  "sourceFingerprint": "95df73b430075fae58abd5c45b37284d880260abaf7e6f871f3c01a08b2d0586",
+  "base": "77711b5a2fd84eeab5217b075fa86a48dec08611",
+  "sourceFingerprint": "07da995073fb4c074839c9e54677c5ccbaa7e3b152a3cf4212c25bd3da189c9a",
   "risk": "full",
   "rules": [
     {
@@ -9,7 +9,7 @@
       "source": "Module 02 Acceptance follow-up v1, A1–A3 and same-source board isolation",
       "initialization": "Original App routes with authenticated designer, delegated designer, makers and receiving clerk on a newly migrated isolated PostgreSQL. Actual old and new sample tasks, prices and ordered same-role specialist steps are distinct.",
       "dateAndPermission": "Only the assigned reviewer and original task actors can handle the exact sample. The delegated designer does not obtain the maker task. A held earlier execution response cannot overwrite the new acknowledged attempt. Customer pricing retains the same applied-version approval gate.",
-      "expectation": "A printing retry after board rollover uses its exact still-approved craft price and new sample rather than a prior receipt. Pause, old reminders, signed ordinary and replacement fabric-sample confirmation, single embroidery and two named same-role special tasks retain their exact identities. New pricing is required where asked, and no other process or source is advanced.",
+      "expectation": "The two approved fixes are on the same product tree. An old original receipt and latest attempt use distinct real sample, work, confirmation and actual clerk receipt. An explicitly delegated reviewer retains the original sample without gaining read access to the maker task. Neither starting work nor board publication overwrites the adopted approval or old receipt, and ordinary commercial approval still needs the adopted revision.",
       "writes": [
         "apps/api/src/production-platform/development-craft-current.ts",
         "apps/api/src/production-platform/development-execution-read.ts",
@@ -39,59 +39,34 @@
         "tests/integration/special-craft-browser-postgres.test.ts#uses the native named step and receipt for embroidery and a two-special-craft batch"
       ],
       "checks": [
-        "craft-verified-entry",
-        "craft-delegate-after"
+        "craft-aligned-original"
       ]
     }
   ],
   "checks": [
     {
-      "id": "craft-verified-entry",
+      "id": "craft-aligned-original",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 2,
+      "passed": 3,
       "failed": 0,
-      "skipped": 3,
-      "command": "bash /tmp/dx-m02-v2/native.sh craft-verified-entry 55499 tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts -t 'shows the original exact craft task|enforces the joint R4/R6 workflow'",
-      "testedHead": "07e0ad7471d99d43bea94016bc29b0086a3ce9d4",
-      "sourceFingerprint": "95df73b430075fae58abd5c45b37284d880260abaf7e6f871f3c01a08b2d0586",
+      "skipped": 13,
+      "command": "bash /tmp/dx-m02-v2/native.sh craft-aligned-original 55506 tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts tests/integration/special-craft-browser-postgres.test.ts --maxWorkers 1 -t 'shows the original exact craft task|enforces the joint R4/R6 workflow|completes the last craft cloth receipt.*原回样'",
+      "testedHead": "04624b5b032378eb640d7a144aaf884e85fce251",
+      "sourceFingerprint": "07da995073fb4c074839c9e54677c5ccbaa7e3b152a3cf4212c25bd3da189c9a",
       "cwd": "/tmp/dx-m02-v2/craft",
-      "log": "/tmp/dx-m02-v2/evidence/craft-verified-entry.log",
-      "startedAt": "2026-12-07T07:11:40Z",
-      "endedAt": "2026-12-07T07:15:59Z",
-      "logSha256": "b4ebe30135c1ce3c6e9b5099508d4ca3186b2fcc6fc5a83b9c240fd400a42328",
+      "log": "/tmp/dx-m02-v2/evidence/craft-aligned-original.log",
+      "startedAt": "2026-12-07T07:41:51Z",
+      "endedAt": "2026-12-07T07:44:30Z",
+      "logSha256": "e59d00096fc4ac2d15aaefb7732247541695d6d35eed668b32bd3c6a70226bf5",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "c0263366a593454bb56b53f8e486038f225ce629caeee822ac137410fa088004"
+          "sha256": "e0ea97aa8b5f912c3341ac81e641f846eb94fb27405d7929c98cc6843219fcb6"
         }
       ],
-      "context": "True isolated PostgreSQL and Chromium on original shipping/design and maker quotation entries, including actual old receipt and exact previous response, production pricing and customer quote gates."
-    },
-    {
-      "id": "craft-delegate-after",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 2,
-      "failed": 0,
-      "skipped": 9,
-      "command": "bash /tmp/dx-m02-v2/native.sh craft-delegate-after 55494 tests/integration/special-craft-browser-postgres.test.ts -t 'completes the last craft cloth receipt.*原回样|uses the native named step'",
-      "testedHead": "07e0ad7471d99d43bea94016bc29b0086a3ce9d4",
-      "sourceFingerprint": "95df73b430075fae58abd5c45b37284d880260abaf7e6f871f3c01a08b2d0586",
-      "cwd": "/tmp/dx-m02-v2/craft",
-      "log": "/tmp/dx-m02-v2/evidence/craft-delegate-after.log",
-      "startedAt": "2026-12-07T07:10:24Z",
-      "endedAt": "2026-12-07T07:13:03Z",
-      "logSha256": "a19264bdac770a7dc46b02fda5ba72cfb582219a4c9c761d04169ca11cb00d8c",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "d26218b848aee30aca529715ad809df263fbb764ca0a5a70c6c07cf3e1456022"
-        }
-      ],
-      "context": "A real delegated designer's own confirmation is verified although their maker predecessor is invisible. Original clerk processes actual receipt. Embroidery and real two-special-craft batch check separate IDs/photos, read-back, and no cross-step completion."
+      "context": "Actual Chromium and PostgreSQL on the release tip containing the board fix. Original current craft quote, stale-response protection, true maker and clerk receipt, old reminder, delegated design scope, and new commercial quote gates. Independent dual-order joint tests used the identical apps and packages tree (1810 files checked)."
     }
   ]
 }
