@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "a3d2195f3e04407698fc417f1c884be8726fb528",
-  "sourceFingerprint": "8f6acb4608ace600b38c443a140547a2ba545cabd93bb7f54a246a8dcbe1a6f3",
+  "sourceFingerprint": "89c63fda26bc2a46934e5b552f1305b585a2655c9d5b3b059d331cb1372956b2",
   "risk": "full",
   "rules": [
     {
@@ -9,58 +9,64 @@
       "source": "Eric 已授权的模块 02 订单详情体验施工方案 v3 第二节。https://chatgpt.com/library?file_id=libfile_fde3_f-c7cdc5eba01c81919264bee11b728883_c8d3bf5d609c8191bce6411a30e94d44",
       "initialization": "从真实 Chromium、独立 PostgreSQL 中的原工作区、我的待办和回样写入建立同一原订单与工序，并核对评语连续写入与原发布绑定。",
       "dateAndPermission": "保留原业务日期、款图操作、原订单角色、待办写入检查、已有客户评语完整顺序的 expectedVersion，引用图仅在原有权范围增加一枚标志。",
-      "expectation": "固定行可以在回样卡加载前接住原提醒焦点，完成后仍在原位，确认写入用同一个工序、回样和原任务；原先合并工艺、纯外洗、原价重做及续办权限不变。独立标记当前最新评语，不把上一张历史图或最终批复当作最新。",
+      "expectation": "固定行可以在回样卡加载前接住原提醒焦点，完成后仍在原位，确认写入用同一个工序、回样和原任务；原先合并工艺、纯外洗、原价重做及续办权限不变。独立标记当前最新评语，不把上一张历史图或最终批复当作最新。 已实收的原工艺只在逐轮核对确为仅复板房、且原任务与回样确切步骤吻合时保留原按钮和图片，不把已完成任务带回活跃池。",
       "writes": [
+        "apps/api/src/production-platform/development-execution-read.ts",
         "apps/api/src/production-platform/development-workbench-board-brief.ts",
         "apps/web/src/designer-order-workbench.css",
         "apps/web/src/designer-order-workbench.tsx",
         "apps/web/src/development-board-revision-dialog.tsx",
         "apps/web/src/development-craft-sample-panel.tsx",
         "apps/web/src/development-technical-workspace.tsx",
+        "apps/web/src/digital-development-execution-panel.tsx",
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
         "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/integration/development-technical-postgres.test.ts",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
         "tests/integration/special-craft-browser-postgres.test.ts"
       ],
       "reads": [
         "apps/web/src/designer-craft-review-location.ts#requestedDesignerCraftReview",
         "apps/web/src/development-board-feedback-sync.ts#createBoardFeedbackSync",
-        "apps/api/src/production-platform/development-technical-service.ts#comment"
+        "apps/api/src/production-platform/development-technical-service.ts#comment",
+        "apps/api/src/production-platform/development-board-craft-continuity.ts#boardOnlyContinuity"
       ],
       "oldTests": [
         "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts#shows the original exact craft task",
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts#opens the original board revision with the latest saved ordinary feedback",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts#records the real sample dispatch from the designer detail"
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts#records the real sample dispatch from the designer detail",
+        "tests/integration/development-technical-postgres.test.ts#keeps the exact original craft"
       ],
       "newTests": [],
       "checks": [
-        "order-rows-exact"
+        "order-review-green"
       ]
     }
   ],
   "checks": [
     {
-      "id": "order-rows-exact",
+      "id": "order-review-green",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
       "passed": 5,
       "failed": 0,
-      "skipped": 10,
-      "command": "bash /tmp/dx-m02-dec7/native.sh order-rows-exact 17920 tests/integration/special-craft-browser-postgres.test.ts tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts --maxWorkers 1 -t 'last craft cloth receipt|shows the original exact craft task|legacy combined|outside-wash-only'",
-      "testedHead": "7d52614b89310d92658d5504414136311901c176",
-      "sourceFingerprint": "8f6acb4608ace600b38c443a140547a2ba545cabd93bb7f54a246a8dcbe1a6f3",
+      "skipped": 51,
+      "command": "DX_CRAFT_B_SCREENSHOT_DIR=/tmp/dx-m02-dec7/evidence/inherited-craft bash /tmp/dx-m02-dec7/native.sh order-review-green 17924 tests/integration/development-technical-postgres.test.ts tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts --maxWorkers 1 -t 'same-source board on a numbered preorder|keeps the pending first native approval|shows the original exact craft task'",
+      "testedHead": "b4faf0b8ea6587cabe318d1a54cbcb89bc3e72e5",
+      "sourceFingerprint": "89c63fda26bc2a46934e5b552f1305b585a2655c9d5b3b059d331cb1372956b2",
       "cwd": "/tmp/dx-m02-dec7/order",
-      "log": "/tmp/dx-m02-dec7/evidence/order-rows-exact.log",
-      "startedAt": "2026-12-07T01:47:15Z",
-      "endedAt": "2026-12-07T01:50:01Z",
-      "logSha256": "d94dd6c99e5800fb6ad5947bd2d7c3a58284ce9c8c5a30339a3a758b0905dbb5",
+      "log": "/tmp/dx-m02-dec7/evidence/order-review-green.log",
+      "startedAt": "2026-12-07T01:56:33Z",
+      "endedAt": "2026-12-07T01:58:19Z",
+      "logSha256": "f89c12bb9516ceb3943844e0d11e19e7c065835a18f9ab8f0986fde989012c24",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "a2e161c0a57beca5f0c074b88ce8afa630cd4be53d24ee0b1f25a12e304b7d4b"
+          "sha256": "043cca4031cd759056266b94719912c9a23295cd64a749ae41d22c7802879ffc"
         }
       ],
-      "context": "真实 Chromium 151、独立 PostgreSQL 16.14，原待办导航、页内精确聚焦、原设计师及文员实际写入、批准报价和原价回样、原纯外洗与旧合并工艺。"
+      "context": "真实 Chromium 151 和隔离 PostgreSQL 16.14，确切旧回样原照片、可用重做、四种原单复板续办；真实历史已发布快照测试夹具只用于准备原记录，不当作本次真实发布。"
     }
   ]
 }
