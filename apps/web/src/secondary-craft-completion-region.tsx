@@ -14,12 +14,15 @@ export function SecondaryCraftCompletionRegion({sourceId,round,stepId,taskId,can
  const open=tasks.filter(task=>task.state!=='completed');
  const task=open.length===1?open[0]:tasks.length===1?tasks[0]:null;
  if(!task)return <p>当前未找到可核对的本道制作任务。</p>;
- const sample=snapshot.craftHandling?.find(item=>item.workTaskId===task.taskId&&item.stepId===stepId);
+ const current=snapshot.craftCurrent?.find(item=>item.stepId===stepId);
+ const sample=current?.sample?.workTaskId===task.taskId?current.sample:task.state==='completed'
+  ?snapshot.craftHandling?.find(item=>item.workTaskId===task.taskId&&item.stepId===stepId):undefined;
+ const currentWork=!current||current.phase==='work'&&current.taskId===task.taskId;
  return <><p>{task.label} · {digitalTaskDisplayStatus(task,!task.canExecute||!canShowAction)} · {task.assigneeName??'待安排'}</p>
   {sample&&<p>{sample.state==='review'?'待设计确认':sample.state==='handover'?'待文员接收':sample.state==='received'?'已实际接收':sample.state==='returned'?'退回重做':'已记录回样'} · {sample.recipientName??'接收人待分派'} · {new Date(sample.occurredAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})}</p>}
   {controller.writeError&&<p role="alert">{controller.writeError}</p>}
   {controller.uncertainWrite&&<Button label="读取本次办理状态" onClick={()=>void controller.recheck()}/>}
-  {canShowAction&&task.canExecute&&task.state==='ready'&&<>
+  {canShowAction&&task.canExecute&&task.state==='ready'&&currentWork&&<>
    {(completionPriceBlocked||snapshot.craftCompletionBlocks?.some(block=>block.taskId===task.taskId))&&onRecheckPrice&&
     <Button label="重新核对批准价" isDisabled={compositionReadPending} onClick={()=>{onRecheckPrice();void controller.recheck();}}/>}
    <DevelopmentExecutionBody sourceId={sourceId} taskId={task.taskId} taskOnly craftOnly completionPriceBlocked={completionPriceBlocked||compositionReadPending} controller={controller}/>

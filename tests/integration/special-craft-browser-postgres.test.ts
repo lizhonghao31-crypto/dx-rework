@@ -12,6 +12,7 @@ import {DevelopmentExecutionService} from '../../apps/api/src/production-platfor
 import {acceptNativeCraftSample,exerciseDevelopmentSlaNative} from '../helpers/development-sla-native-fixture.js';
 import {TodoProjectionService} from '../../apps/api/src/todos/projection-service.js';
 import {TodoService} from '../../apps/api/src/todos/service.js';
+import {DigitalProductionTaskService} from '../../apps/api/src/production-platform/task-service.js';
 import {DigitalQuotationService} from '../../apps/api/src/production-platform/quotation-service.js';
 import {ProductionInstructionService} from '../../apps/api/src/production-platform/production-instruction-service.js';
 import {productionReadinessFixture} from '../helpers/production-readiness-fixture.js';
@@ -193,12 +194,21 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
   const confirm=()=>execution.confirmCraftSample(designer,sourceId,{taskId:sample.reviewTaskId!,stepId:sample.stepId,sampleFactId:sample.sampleFactId,
    expectedDocumentVersion:pending.sheet.version},randomUUID());
   const transferred=path==='原回样'?await (async()=>{
-   const review=await h.open(designer.actorId,1165,{},'/ui/home');
+   const delegate=await h.dedicated('sample_designer','TEST 原工艺确认实际委派设计师');
+   await new DigitalProductionTaskService(db).reassign(f.root,sample.reviewTaskId!,delegate.id,randomUUID());
+   const review=await h.open(delegate.id,1165,{},'/ui/home');
+   const response=await review.page.request.get(h.base+`/api/digital-production/sources/${sourceId}/execution`);
+   expect(response.status(),await response.text()).toBe(200);
+   const view=await response.json();
+   expect(view.tasks.find((item:{taskId:string})=>item.taskId===work.taskId)).toBeUndefined();
+   expect(view.craftHandling.find((item:{stepId:string})=>item.stepId===sample.stepId)).toMatchObject({sampleFactId:sample.sampleFactId,canConfirm:true});
+   expect(view.craftCurrent?.find((item:{stepId:string})=>item.stepId===sample.stepId)).toMatchObject({
+    taskId:sample.reviewTaskId,phase:'confirmation',sample:{sampleFactId:sample.sampleFactId,canConfirm:true}});
    const destination=todoDestination({routeName:'digital_development',entityId:sourceId,todoId:sample.reviewTaskId!,craftReviewStepId:sample.stepId});
    let releaseSample!:()=>void,reads=0;
    const held=new Promise<void>(resolve=>{releaseSample=resolve;});
    await review.page.route(`**/api/digital-production/sources/${sourceId}/execution`,async route=>{
-    // React mounts the nested sample read before the order execution read.
+    // Do not let the order claim a match until the shared execution snapshot arrives.
     if(route.request().method()==='GET'&&++reads===1)await held;
     return route.fallback();
    });
@@ -208,12 +218,17 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
     await review.page.goto(new URL(destination,h.base).href);
     expect(new URL(review.page.url()).searchParams.get('craftReview')).toBe(sample.stepId);
     const fixedRow=review.page.locator(`[data-designer-craft-step="${sample.stepId}"]`);
-    await fixedRow.waitFor({timeout:6000});
+    const area=review.page.getByRole('region',{name:'当前待办理',exact:true});
+    const pending=area.getByText('正在核对原待办对应的工艺…',{exact:true});
+    await pending.waitFor();
+    await expect.poll(()=>pending.evaluate(node=>node===document.activeElement)).toBe(true);
+    expect(await area.getByRole('region',{name:'印花',exact:true}).count()).toBe(1);
+    expect(await area.getByRole('button',{name:'确认工艺并转交文员',exact:true}).count()).toBe(0);
+    expect(await fixedRow.count()).toBe(0);
+    releaseSample();
+    await fixedRow.waitFor();
     expect(await fixedRow.innerText()).toContain('印花');
     const card=fixedRow.locator(`#craft-sample-${sample.stepId}`);
-    expect(await card.count()).toBe(0);
-    await expect.poll(()=>fixedRow.evaluate(node=>node===document.activeElement)).toBe(true);
-    releaseSample();
     await expect.poll(()=>card.evaluate(node=>node===document.activeElement)).toBe(true);
     await review.page.screenshot({path:join(h.evidence,'designer-original-printing-row-1165.png')});
     const [receipt]=await Promise.all([review.page.waitForResponse(r=>r.url().endsWith('/craft-samples/confirm')&&r.request().method()==='POST'),
@@ -589,3 +604,93 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
  });
 
 });
+
+// The production app shares a craft library within a test schema. A batch
+// that intentionally creates two library entries must not change the exact
+// library list or rank that the original settings test is proving.
+(url?it:it.skip)('uses the native named step and receipt for embroidery and a two-special-craft batch',async()=>{
+ const h=await supplychainSettingsBrowser(url!,join(process.env.RUNNER_TEMP??tmpdir(),'special-craft-isolated-batch-'+randomUUID()),{fullApp:true,orderTimeModel:true});
+ try{
+   configureTimelineAdoption(h.db,'fixed_v2');
+   const {db,f}=h,designer=f.people['sample-designer']!,worker=f.people['pattern-room-worker']!,clerk=f.people['development-clerk']!;
+   const execution=new DevelopmentExecutionService(db,true,h.patternOrders),quotes=new DigitalQuotationService(db,true);
+   const approvedBy=await bindFixtureCraftApprover(f),library=new SpecialCraftLibraryService(db);
+   const timing={minutes:60,calendar:'continuous' as const,reminder:{enabled:false,percent:70}};
+   const special=await Promise.all(['烫钻','激光'].map(name=>library.save(f.root,{id:null,expectedVersion:0,
+    definition:{name:`TEST 本次 ${name}`,enabled:true,development:timing,bulk:timing}},randomUUID())));
+   const names=['绣花',...special.map(record=>record.definition.name)];
+   let index=0;
+   const [fixture]=await exerciseDevelopmentSlaNative(db,new TodoProjectionService(new TodoService(db)),f.root,worker.actorId,undefined,[['特殊工艺','免洗']],{
+    fixedCraftSteps:[{craftKind:'embroidery',sequence:1},...special.map((snapshot,offset)=>({craftKind:'special' as const,sequence:offset+2,specialCraft:snapshot}))],
+    automaticQuotation:true,quotationAuthor:designer,submitRoute:acceptNativeCraftSample(execution,designer,clerk),
+    async onRouteComplete(sourceId,kind){
+     if(kind!=='development_craft_dispatch')return;
+     const resource={kind:'source' as const,id:sourceId};
+     const label=names[index++];
+     const whole=await quotes.read(designer,resource);
+     const row=whole.rows.find(value=>value.name===label);
+     expect(whole.rows.map(value=>value.name)).toContain(label);
+     expect(whole.assignments.find(value=>value.rowId===row?.rowId)?.priceAssigneeId).toBe(worker.actorId);
+     await approveFixtureCraftPrice(quotes,worker,approvedBy,resource,row!.rowId,'3');
+    },
+   });
+   const sourceId=fixture!.sourceId,resource={kind:'source' as const,id:sourceId};
+   const original=(await execution.read(designer,sourceId)).craftHandling!;
+   expect(original.map(item=>item.label).sort()).toEqual([...names].sort());
+   expect(new Set(original.map(item=>item.stepId)).size).toBe(3);
+   const order=`/ui/digital-production?workspace=designer&section=workspace&development=${sourceId}`,base=h.base+`/api/digital-production/sources/${sourceId}/execution`;
+   const [design,maker,receiving]=await Promise.all([h.open(designer.actorId,1165,{},order),h.open(worker.actorId,1165,{},'/ui/home'),h.open(clerk.actorId,1165,{},'/ui/home')]);
+   const row=(stepId:string)=>design.page.locator(`[data-designer-craft-step="${stepId}"]`);
+   const command=(path:string)=>design.page.waitForResponse(r=>r.url()===base+path&&r.request().method()==='POST');
+   try{
+    const embroidery=original.find(item=>item.label==='绣花')!;
+    await row(embroidery.stepId).getByRole('button',{name:'发起工艺重做',exact:true}).click();
+    await row(embroidery.stepId).getByRole('textbox',{name:'本道需要重做的问题',exact:true}).fill('TEST 只重做本道绣花');
+    const single=command('/craft-reworks');
+    await row(embroidery.stepId).getByRole('button',{name:'确认本道重做',exact:true}).click();
+    const started=await single;expect(started.status(),await started.text()).toBe(200);
+    const startedWork=await started.json();
+    expect(startedWork.stepId).toBe(embroidery.stepId);
+    await row(embroidery.stepId).getByText('重做 · 待制作',{exact:true}).waitFor();
+    await design.page.getByRole('button',{name:'选择多道工艺重做',exact:true}).click();
+    for(const name of names.slice(1))await design.page.getByRole('checkbox',{name,exact:true}).check();
+    await design.page.getByRole('textbox',{name:'重做问题',exact:true}).fill('TEST 两道同类执行岗位使用自己的工序和回样');
+    const batch=command('/craft-reworks');
+    await design.page.getByRole('button',{name:'确认所选工艺重做',exact:true}).click();
+    const submitted=await batch;expect(submitted.status(),await submitted.text()).toBe(200);
+    const {items}=await submitted.json() as {items:Array<{taskId:string;stepId:string;reworkId:string}>};
+    expect(items.map(item=>item.stepId).sort()).toEqual(original.filter(item=>item.label!=='绣花').map(item=>item.stepId).sort());
+    const receipts:string[]=[];
+    for(const work of [startedWork,...items]){
+     const was=original.find(item=>item.stepId===work.stepId)!;
+     await row(was.stepId).getByText('重做 · 待制作',{exact:true}).waitFor();
+     expect(await row(was.stepId).getByRole('link',{name:'查看回样照片 1',exact:true}).count()).toBe(0);
+     const photo=await taskResult(db,execution,worker,sourceId,work.taskId,'工艺回样照片');
+     await maker.page.goto(h.base+`/ui/digital-production?task=${work.taskId}&taskView=handle`);
+     const completed=await maker.page.request.post(base+'/route',{headers:{'idempotency-key':randomUUID()},
+      data:{taskId:work.taskId,result:'通过',note:'TEST 师傅实际完成本次回样',craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null,attachmentIds:[photo]}});
+     expect(completed.status(),await completed.text()).toBe(200);
+     const {reviewTaskId}=await completed.json();
+     await design.page.goto(h.base+todoDestination({routeName:'digital_development',entityId:sourceId,todoId:reviewTaskId,craftReviewStepId:work.stepId}));
+     await row(was.stepId).getByText('待设计确认',{exact:true}).waitFor();
+     const current=(await execution.read(designer,sourceId)).craftCurrent!.find(item=>item.stepId===was.stepId)!;
+     expect(current.sample).toMatchObject({label:was.label,workTaskId:work.taskId,reviewTaskId,photoIds:[photo]});
+     expect(current.sample?.sampleFactId).not.toBe(was.sampleFactId);
+     const confirmation=command('/craft-samples/confirm');
+     await row(was.stepId).getByRole('button',{name:'确认工艺并转交文员',exact:true}).click();
+     const moved=await confirmation;expect(moved.status(),await moved.text()).toBe(200);
+     const {receiptTaskId}=await moved.json();
+     await receiving.page.goto(h.base+`/ui/digital-production?task=${receiptTaskId}`);
+     const acceptance=receiving.page.waitForResponse(r=>r.url()===base+'/craft-samples/receive'&&r.request().method()==='POST');
+     await receiving.page.getByRole('button',{name:'确认实际收到本道回样',exact:true}).click();
+     const received=await acceptance;expect(received.status(),await received.text()).toBe(200);
+     receipts.push(receiptTaskId);
+     await design.page.goto(h.base+order);
+     await row(was.stepId).getByText('已实际接收',{exact:true}).waitFor();
+    }
+    const latest=await execution.read(designer,sourceId);
+    expect(latest.routeFacts.filter(fact=>fact.kind==='工艺文员实收'&&receipts.includes(fact.taskId!))).toHaveLength(3);
+    expect((await quotes.read(worker,resource)).rows.filter(item=>names.includes(item.name)).map(item=>item.unitPrice)).toEqual(['3','3','3']);
+   }finally{await Promise.all([design.close(),maker.close(),receiving.close()]);}
+ }finally{configureTimelineAdoption(h.db,'legacy');await h.writeEvidence();await h.dispose();}
+},240_000);

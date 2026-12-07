@@ -1,66 +1,72 @@
 {
   "version": 1,
-  "base": "5eff376af55cafea61e7e70da566ef6964f52828",
-  "sourceFingerprint": "fddc53412b62675808f64fc48f3d4849c2d3ae7b865103ca3657f127d5f7c83e",
+  "base": "77711b5a2fd84eeab5217b075fa86a48dec08611",
+  "sourceFingerprint": "6728bd8ac550976e0f5ae5612de526a93f676188dac83b427d402ba3b69b5187",
   "risk": "full",
   "rules": [
     {
-      "rule": "Keep original board material bindings and authorize the exact attachment for each board order",
-      "source": "Module 02 Acceptance follow-up v1, B1–B2",
-      "initialization": "New isolated PostgreSQL with repository schema, Chromium and signed original App actors. Prepare mother, child, further authorized grandchild, same-root sibling without this original and an unrelated order.",
-      "dateAndPermission": "Native parent-only and child-only pattern room users load the actual previews and download the same original bytes. Actors with only the opposite order cannot read it.",
-      "expectation": "A genuine native board revision adds one new round using the same exact file. Both original parent and exact descendants keep the media, and the parent and child roles load, preview and download the original. Same-root sibling without the file grant, unrelated order, and legacy invalid binding fail without a partial change. Both the no-selected-feedback and selected-feedback paths preserve all original and separate reference files. The native paper/board transfer and original instruction continue.",
+      "rule": "Read the same authorized current craft attempt, original sample, exact order and gate across the production roles",
+      "source": "Module 02 Acceptance follow-up v1, A1–A3 and same-source board isolation",
+      "initialization": "Original App routes with authenticated designer, delegated designer, makers and receiving clerk on a newly migrated isolated PostgreSQL. Actual old and new sample tasks, prices and ordered same-role specialist steps are distinct.",
+      "dateAndPermission": "Only the assigned reviewer and original task actors can handle the exact sample. The delegated designer does not obtain the maker task. A held earlier execution response cannot overwrite the new acknowledged attempt. Customer pricing retains the same applied-version approval gate.",
+      "expectation": "The two approved fixes are on the same product tree. An old original receipt and latest attempt use distinct real sample, work, confirmation and actual clerk receipt. An explicitly delegated reviewer retains the original sample without gaining read access to the maker task. Neither starting work nor board publication overwrites the adopted approval or old receipt, and ordinary commercial approval still needs the adopted revision.",
       "writes": [
-        "apps/api/src/pattern-room/order-attachment-inheritance.ts",
-        "apps/api/src/pattern-room/order-attachments.ts",
-        "apps/api/src/pattern-room/order-reader.ts",
-        "apps/api/src/pattern-room/order-service.ts",
-        "tests/acceptance/supplychain-settings-browser.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
+        "apps/api/src/production-platform/development-craft-current.ts",
+        "apps/api/src/production-platform/development-execution-read.ts",
+        "apps/api/src/production-platform/development-independent-craft-handover.ts",
+        "apps/api/src/production-platform/development-independent-craft-start.ts",
+        "apps/api/src/production-platform/development-native-craft-handover.ts",
+        "apps/api/src/production-platform/secondary-craft-quotation.ts",
+        "apps/web/src/designer-order-workbench.tsx",
+        "apps/web/src/development-craft-sample-panel.tsx",
+        "apps/web/src/digital-development-execution-panel.tsx",
+        "apps/web/src/secondary-craft-completion-region.tsx",
+        "packages/contracts/src/digital-development-execution.ts",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+        "tests/integration/special-craft-browser-postgres.test.ts"
       ],
       "reads": [
-        "apps/api/src/pattern-room/order-reader.ts",
-        "apps/api/src/pattern-room/order-attachment-inheritance.ts"
+        "apps/api/src/production-platform/development-craft-current.ts",
+        "apps/api/src/production-platform/secondary-craft-quotation.ts#approvedSecondaryCraftRowsForDevelopmentWork",
+        "apps/web/src/designer-order-workbench.tsx"
       ],
       "oldTests": [
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#publishes a board revision on the original source and a separate original instruction version",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#shows the assigned revision paper task documents without requesting unavailable production readiness",
-        "tests/integration/native-rework-round-clock-postgres.test.ts",
-        "tests/integration/misc-associations-postgres.test.ts"
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts#shows the original exact craft task",
+        "tests/integration/special-craft-browser-postgres.test.ts#completes the last craft cloth receipt",
+        "tests/integration/special-craft-native-postgres.test.ts#keeps separate signed craft samples"
       ],
       "newTests": [
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#keeps selected board reference originals on the exact task rather than in PDF or unselected feedback",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#const boardMaterials"
+        "tests/integration/special-craft-browser-postgres.test.ts#uses the native named step and receipt for embroidery and a two-special-craft batch"
       ],
       "checks": [
-        "pattern-final-isolated"
+        "craft-fixture-isolated"
       ]
     }
   ],
   "checks": [
     {
-      "id": "pattern-final-isolated",
+      "id": "craft-fixture-isolated",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 3,
+      "passed": 11,
       "failed": 0,
-      "skipped": 50,
-      "command": "bash /tmp/dx-m02-v2/native.sh pattern-final-isolated 55500 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source|publishes a board revision on the original source and a separate original instruction version|keeps selected board reference originals'",
-      "testedHead": "871b54f7c8b46b7f8c58012c9b3cced2a777a9de",
-      "sourceFingerprint": "fddc53412b62675808f64fc48f3d4849c2d3ae7b865103ca3657f127d5f7c83e",
-      "cwd": "/tmp/dx-m02-v2/pattern",
-      "log": "/tmp/dx-m02-v2/evidence/pattern-final-isolated.log",
-      "startedAt": "2026-12-07T07:16:34Z",
-      "endedAt": "2026-12-07T07:19:20Z",
-      "logSha256": "37aa842cd2638ef0aa585f06a60a8b308c0459dcdd97a10169fd39bc17a339ae",
+      "skipped": 0,
+      "command": "bash /tmp/dx-m02-v2/native.sh craft-fixture-isolated 55508 tests/integration/special-craft-browser-postgres.test.ts --maxWorkers 1",
+      "testedHead": "bad446c618c35aeeb01fe9ca75a98933c6d970f1",
+      "sourceFingerprint": "6728bd8ac550976e0f5ae5612de526a93f676188dac83b427d402ba3b69b5187",
+      "cwd": "/tmp/dx-m02-v2/craft",
+      "log": "/tmp/dx-m02-v2/evidence/craft-fixture-isolated.log",
+      "startedAt": "2026-12-07T08:04:39Z",
+      "endedAt": "2026-12-07T08:07:57Z",
+      "logSha256": "d7ea1701549c20964e71ee365a5a70fb93fd2de581e571c27c9f7157a6c56b8d",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "c0eaf6b49f9a30de6886cdea5d614d94a44a5d483d8890a56d2532ff9dd36b8d"
+          "sha256": "f33a0360f7ea4043e5dd1b4963963d460e09bf841dcc84f24a1245cf5cf19de8"
         }
       ],
-      "context": "Isolated PostgreSQL and real Chromium through the original preorder, revision and three board-task entrances. Parent/child signed requests use the native preview and download, with exact original bytes checked."
+      "context": "Actual Chromium and migrated PostgreSQL, all 11 cases including original settings and separate native batch fixture. The original setting list still proves exactly one configured row and the independent batch actually receives three distinct named steps. The two local test databases had no residual schemas. The earlier aligned original-entry and two-order joint product proofs used the identical product tree (1810 files). No product code changed in this fixture isolation repair."
     }
   ]
 }

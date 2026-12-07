@@ -19,6 +19,7 @@ import {developmentNextSteps} from "./development-route.js";
 import {fixedDevelopmentCutter,canConfigureDevelopmentCutter} from "./development-fixed-cutting.js";
 import {deferredDevelopmentRoute} from './development-native-route.js';
 import {readCraftHandling} from './development-craft-handover-repository.js';
+import {readDevelopmentCraftCurrent} from './development-craft-current.js';
 import {activeIndependentCraftTasks} from './development-independent-craft-tasks.js';
 import {boardRevisionAvailable,isBoardRevisionRound} from './development-board-revision-route.js';
 import {isWorkbenchBoardContinuation} from './development-workbench-board-brief.js';
@@ -71,6 +72,7 @@ export interface DevelopmentExecutionSnapshot{
   tasks:DigitalTask[];
   routeFacts:DevelopmentExecutionRouteFact[];
   craftHandling?:Awaited<ReturnType<typeof readCraftHandling>>;
+  craftCurrent?:Awaited<ReturnType<typeof readDevelopmentCraftCurrent>>;
   activeCraftTaskIds?:string[];
   inheritedCraftTaskIds?:string[];
   activeBoardTaskIds?:string[];
@@ -164,6 +166,7 @@ export async function readDevelopmentExecutionSnapshot(
       for(const task of old)if(intact.has(task.route_version))activeCraft.add(task.task_id);
       for(const task of sampled)if(intact.has(task.routeVersion))inheritedCraftTaskIds.push(task.taskId);
     }
+    const craftCurrent=await readDevelopmentCraftCurrent(db,sourceId,currentRound,actor.actorId,tasks,craftHandling,new Set([...activeCraft,...inheritedCraftTaskIds]));
     const craftCompletionBlocks:Array<{taskId:string;reason:string}>=[];
     for(const task of tasks)if(task.canExecute&&task.state==='ready'&&developmentPricedCraftKind(task.taskKind)){
       const {blockedReason}=await developmentCraftCompletionBasis(db,sourceId,{...task,round:task.routeVersion},false);
@@ -194,6 +197,7 @@ export async function readDevelopmentExecutionSnapshot(
       routeFacts,
       ...(boardRevisionTail?{boardRevisionTail:true as const}:{}),
       ...(craftHandling.length?{craftHandling}:{}),
+      ...(craftCurrent.length?{craftCurrent}:{}),
       ...(craftCompletionBlocks.length?{craftCompletionBlocks}:{}),
       ...(activeCraftTaskIds.length?{activeCraftTaskIds}:{}),
       ...(inheritedCraftTaskIds.length?{inheritedCraftTaskIds}:{}),

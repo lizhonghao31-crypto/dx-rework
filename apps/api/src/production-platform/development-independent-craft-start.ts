@@ -6,7 +6,7 @@ import {isRootActor} from '../access/business-authority.js';
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {ApplicationError} from '../platform/errors.js';
 import {DigitalProductionAccessPolicy,digitalForbidden} from './access-policy.js';
-import {approvedSecondaryCraftRows} from './secondary-craft-quotation.js';
+import {approvedSecondaryCraftRowsForDevelopmentWork} from './secondary-craft-quotation.js';
 import type {AssembledQuotation} from './quotation-assembly.js';
 import {DigitalProductionTaskService} from './task-service.js';
 import {developmentDocumentRow} from './development-round-repository.js';
@@ -59,7 +59,7 @@ export async function startIndependentCraftRework(db:PoolClient,database:Pool,ac
  if(!quote?.assembly)return conflict('本道没有可核对的原批准报价');
  const step=await originalDevelopmentCraftStep(db,sourceId,original.task_id,input.stepId);
  const selected=step?await nativeCraftQuotationRow(db,sourceId,quote,step):null;
- const basis=selected?(await approvedSecondaryCraftRows(db,quote,true)).confirmed.get(selected):undefined;
+ const basis=selected?(await approvedSecondaryCraftRowsForDevelopmentWork(db,quote,true)).confirmed.get(selected):undefined;
  if(!selected||!basis)return conflict('本道没有仍适用的原批准，须在原报价入口核对');
  const worker=original.assignee_id&&await policy.lockActiveRole(original.assignee_id,'pattern_room_worker')?original.assignee_id:null;
  const id=randomUUID(),now=businessNow().toISOString(),round=document.round_number??1;
@@ -105,7 +105,7 @@ export async function keepIndependentCraftPrice(db:PoolClient,actor:TrustedActor
  if(!version)return conflict('本道报价版本已变或报价仍在审批，不能沿用原价');
  // The rollback also undoes restoration if the original supplier, author or
  // approved scope is no longer valid now. The earlier saved price isn't proof.
- const current=(await approvedSecondaryCraftRows(db,quote,true)).confirmed.get(saved.quote_row_id);
+ const current=(await approvedSecondaryCraftRowsForDevelopmentWork(db,quote,true)).confirmed.get(saved.quote_row_id);
  if(current?.decisionId!==saved.original_decision_id)return conflict('原工艺批准或加工厂已经失效，不能沿用原价');
  return {sourceId,reworkId,stepId:saved.step_id,version};
 }
