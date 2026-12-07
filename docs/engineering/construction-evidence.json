@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "base": "a3d2195f3e04407698fc417f1c884be8726fb528",
-  "sourceFingerprint": "9f307305348be005f181b4930062aa6e754afb661a78a32928ee6873d0924122",
+  "base": "fae0843b00deae546d99159ed238a2418fa625c5",
+  "sourceFingerprint": "ec523fe213da83ec181f42de6375ebf68d1211a4447a6ba8c03b5f19dbb6cdb6",
   "risk": "full",
   "rules": [
     {
@@ -25,31 +25,31 @@
       ],
       "newTests": [],
       "checks": [
-        "print-final-local"
+        "print-exact-aligned"
       ]
     }
   ],
   "checks": [
     {
-      "id": "print-final-local",
+      "id": "print-exact-aligned",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
       "passed": 3,
       "failed": 0,
       "skipped": 44,
-      "command": "bash /tmp/dx-m02-dec7/native.sh print-final-local 17913 tests/integration/development-execution-read-native-browser-postgres.test.ts -t 'prints one to four original images|blocks an open original print preview|downloads the exact full PDF'",
-      "testedHead": "927857c72e0f232a8c53f571d0e94fac526a9ea4",
-      "sourceFingerprint": "9f307305348be005f181b4930062aa6e754afb661a78a32928ee6873d0924122",
+      "command": "bash /tmp/dx-m02-dec7/check-print-aligned.sh fae0843b00deae546d99159ed238a2418fa625c5",
+      "testedHead": "ebc5dfbfde10254da6c956b05cf808d6c3ee217a",
+      "sourceFingerprint": "ec523fe213da83ec181f42de6375ebf68d1211a4447a6ba8c03b5f19dbb6cdb6",
       "cwd": "/tmp/dx-m02-dec7/print",
-      "log": "/tmp/dx-m02-dec7/evidence/print-final-local.log",
-      "startedAt": "2026-12-07T01:36:16Z",
-      "endedAt": "2026-12-07T01:38:26Z",
-      "logSha256": "4f7f2f4c34337fa0c91e0ae2f565e92df011c2a0b64793e4d8635bec4aba75ab",
+      "log": "/tmp/dx-m02-dec7/evidence/print-exact-aligned.log",
+      "startedAt": "2026-12-07T03:25:28Z",
+      "endedAt": "2026-12-07T03:26:32Z",
+      "logSha256": "2d9f157df2bba42ace1ffc2b8afc5f5abb54ee00775ddef3ec6181bcac0e1641",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "684d8cdf681e4145192545556221502e2a6031824bae97e7187db86eb240a915"
+          "sha256": "a7de08b7fab1d62c46b50f6e1c8dd55508b2cc89a24c23e4b69281ed8ef4c588"
         }
       ],
       "context": "原设计师及三道板房原角色的真实 Chromium 151、隔离 PostgreSQL 16.14；打印文件实际渲染成 PDF 并 PDF.js 打开。组合用 Chromium DevTools 协议按键合成，未验用户操作系统候选面板。"
