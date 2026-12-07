@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "364a73c2b18b95940f290874887bbe06270ebd0a",
-  "sourceFingerprint": "3bddf3cc9263df55818c098f866fe91d5efc15bb7851a71b6b8025ae3e55d845",
+  "sourceFingerprint": "48473c824256bce3765501797d49fc05b0306f2f2e975f3b698e6a3519d026d9",
   "risk": "full",
   "rules": [
     {
@@ -35,11 +35,13 @@
         "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts#shows the original exact craft task",
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts#opens the original board revision with the latest saved ordinary feedback",
         "tests/integration/development-execution-read-native-browser-postgres.test.ts#records the real sample dispatch from the designer detail",
-        "tests/integration/development-technical-postgres.test.ts#keeps the exact original craft"
+        "tests/integration/development-technical-postgres.test.ts#keeps the exact original craft",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts#keeps an approved external wash quote"
       ],
       "newTests": [],
       "checks": [
-        "order-exact-aligned"
+        "order-exact-aligned",
+        "order-pg4-mapped-green"
       ]
     }
   ],
@@ -53,8 +55,8 @@
       "failed": 0,
       "skipped": 146,
       "command": "bash /tmp/dx-m02-dec7/check-order-aligned.sh 364a73c2b18b95940f290874887bbe06270ebd0a",
-      "testedHead": "c8fa0705ae9217a6dd40ed03e481b3450fb9c49b",
-      "sourceFingerprint": "3bddf3cc9263df55818c098f866fe91d5efc15bb7851a71b6b8025ae3e55d845",
+      "testedHead": "bf4e5f6a5ce1ff7a805dccde494bee43509c197c",
+      "sourceFingerprint": "48473c824256bce3765501797d49fc05b0306f2f2e975f3b698e6a3519d026d9",
       "cwd": "/tmp/dx-m02-dec7/order",
       "log": "/tmp/dx-m02-dec7/evidence/order-exact-aligned.log",
       "startedAt": "2026-12-07T02:30:18Z",
@@ -67,6 +69,30 @@
         }
       ],
       "context": "核对 #1191 已合真实发布基线后，用 Chromium 151、隔离 PostgreSQL 16.14，跑原待办和实收、历史同源复版完成的真实读回、原评语续办与三处读失败、最终批复分页、原寄样和现有编号草稿到正式。已发表复版影像使用历史记录夹具，不冒充本次真实发布。"
+    },
+    {
+      "id": "order-pg4-mapped-green",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 76,
+      "failed": 0,
+      "skipped": 0,
+      "command": "bash /tmp/dx-m02-dec7/native.sh order-pg4-mapped-green 17686 tests/integration/development-technical-postgres.test.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts tests/integration/workspace-page-native-browser-postgres.test.ts tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts --maxWorkers 2",
+      "testedHead": "bf4e5f6a5ce1ff7a805dccde494bee43509c197c",
+      "sourceFingerprint": "48473c824256bce3765501797d49fc05b0306f2f2e975f3b698e6a3519d026d9",
+      "cwd": "/tmp/dx-m02-dec7/order",
+      "log": "/tmp/dx-m02-dec7/evidence/order-pg4-mapped-green.log",
+      "startedAt": "2026-12-07T02:54:58Z",
+      "endedAt": "2026-12-07T03:02:36Z",
+      "logSha256": "554106c3cba75c8587530d9e583dfad35e9e648a99d151a8b22eb9a2ef09b9f3",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "292a42ae5ab2783b215dbf7d77b46c227c4f23de5568eaa40529d51fcccc9933"
+        }
+      ],
+      "context": "GitHub 47736596829 PG4 原组使用 Chromium 和 PostgreSQL。保留原老外洗实际授权、冻结批准、按版本下载和签名的复版保存发布。仅测试改为等待实际编辑禁用版本选择器，沿原打板、核料、印花、实际送回外洗、尾查和内部交接完成第一轮后请求新轮。不改任何产品代码。"
     }
   ]
 }
