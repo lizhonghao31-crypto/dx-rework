@@ -1,5 +1,5 @@
 import {activeDevelopmentCraftPricingTarget,developmentCraftPricingTarget,matchesDevelopmentCraftRevision,type DevelopmentCraftPricingTarget} from './development-craft-pricing-target.js';
-import {boardOnlyContinuity,continuingNativeQuoteSteps,originalCraftQuotationRef,originalDevelopmentCraftStep,type OriginalCraftStep} from './development-board-craft-continuity.js';
+import {boardOnlyContinuity,developmentCraftContinuity,continuingNativeQuoteSteps,originalCraftQuotationRef,originalDevelopmentCraftStep,type OriginalCraftStep} from './development-board-craft-continuity.js';
 import {isBoardRevisionRound} from './development-board-revision-route.js';
 import {acceptedCraftDevelopmentRounds} from './secondary-craft-order-history.js';
 import {wholeOrderActiveSql} from './whole-order-visibility.js';
@@ -160,7 +160,7 @@ async function targets(db:Pick<PoolClient,'query'>,quote:AssembledQuotation,orig
   if(revision?.craft_rework_id===work.rework_id){
    const original=await developmentDocumentSnapshot(db,sourceId,revision.round_number,revision.source_version,true);
    if(!original||revision.stage!=='development'||revision.scope_id!==sourceId||revision.author_id!==target.authorId||
-    revision.round_number!==work.document_round&&!await boardOnlyContinuity(db,sourceId,work.document_round,revision.round_number)||
+    revision.round_number!==work.document_round&&!await developmentCraftContinuity(db,sourceId,work.step_id,work.document_round,revision.round_number)||
     !matchesDevelopmentCraftRevision(exact,original.document,revision.round_number,revision.source_version,revision.basis))continue;
    activeTargets.set(rowId,{...target,basis:revision.basis,round:revision.round_number,sourceVersion:revision.source_version});
   }else activeTargets.set(rowId,target);
@@ -286,8 +286,15 @@ async function approvedDevelopmentCraftRecord(db:Pick<PoolClient,'query'>,quote:
     AND (CASE WHEN $4::uuid IS NULL THEN d.decision_id=$5::uuid ELSE to_jsonb(r)->>'craft_rework_id'=$4::uuid::text END)
   ORDER BY r.revision DESC LIMIT 1`,[quote.quote_id,rowId,sourceId,replacing?work.rework_id:null,selected??null]);
  const row=rows[0];
- if(!row?.submitted||row.decision!=='approved'||!row.decision_id||!row.decision_actor||row.payload.unit!=='件'||
-   row.author_id!==target.authorId)return null;
+ if(!row?.submitted||row.decision!=='approved'||!row.decision_id||!row.decision_actor||row.payload.unit!=='件')return null;
+ const price=quote.price_sources[rowId],origin=inheritedCraftPriceOrigin(quote,rowId);
+ // A legacy partial revision can explicitly retain the approved price
+ // without assigning a new quoter. This proves only the already approved
+ // original author's price for the task, never authority to edit a quote.
+ const adoptedAuthor=!replacing&&origin?.kind==='board'&&origin.scopeId===sourceId&&origin.stepId===step.step_id&&
+  origin.quoteId===quote.quote_id&&origin.rowId===rowId&&origin.round===row.round_number&&origin.sourceVersion===row.source_version&&
+  price?.secondaryCraftDecisionId===row.decision_id&&price.actorId===row.author_id;
+ if(row.author_id!==target.authorId&&!adoptedAuthor)return null;
  if(!work){
   const applied=quote.document.rows.find(item=>item.rowId===rowId)?.unitPrice;
   if(applied!==row.payload.unitPrice)return null;
@@ -296,7 +303,7 @@ async function approvedDevelopmentCraftRecord(db:Pick<PoolClient,'query'>,quote:
   if(candidate&&candidate.revision!==row.revision&&candidate.round_number===target.basis.round&&candidate.scope_id===sourceId&&candidate.stage==='development')return null;
  }
  const original=await developmentDocumentSnapshot(db,sourceId,row.round_number,row.source_version,true);
- if(!original||row.round_number!==step.round_number&&!await boardOnlyContinuity(db,sourceId,step.round_number,row.round_number)||
+ if(!original||row.round_number!==step.round_number&&!await developmentCraftContinuity(db,sourceId,step.step_id,step.round_number,row.round_number)||
   !matchesDevelopmentCraftRevision(target,original.document,row.round_number,row.source_version,row.basis))return null;
  const root=row.decision_authority==='root_superuser',approver=root?await readSecondaryCraftRoot(db,lock):
   await (lock?lockSecondaryCraftApprover(db):readSecondaryCraftApprover(db));

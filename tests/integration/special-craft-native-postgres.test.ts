@@ -1,3 +1,4 @@
+import {developmentCraftContinuity} from '../../apps/api/src/production-platform/development-board-craft-continuity.js';
 import {DevelopmentRoundService} from '../../apps/api/src/production-platform/development-round-service.js';
 import {DigitalDevelopmentService} from '../../apps/api/src/production-platform/development-service.js';
 import {PatternRoomOrderService} from '../../apps/api/src/pattern-room/order-service.js';
@@ -472,21 +473,25 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const view=await quotes.read(worker,resource),stonesRow=view.rows.find(row=>row.name==='TEST stones rework quote')!,printRow=view.rows.find(row=>row.name==='印花')!;
   const readQuote=async()=>(await f.db.query<AssembledQuotation>('SELECT * FROM digital_quotation_documents WHERE source_id=$1',[resource.id])).rows[0]!;
   const applied=async()=>(await approvedSecondaryCraftRows(f.db,await readQuote(),false)).confirmed;
-  const original=(await applied()).get(stonesRow.rowId)!,printApproval=(await applied()).get(printRow.rowId)!;
+  const earliest=(await applied()).get(stonesRow.rowId)!,printApproval=(await applied()).get(printRow.rowId)!;
   await submitFixtureCraftPrice(quotes,worker,resource,stonesRow.rowId,'');
   expect((await applied()).get(stonesRow.rowId)).toBeUndefined();
-  expect((await quotes.readSecondaryCraft(worker,resource,stonesRow.rowId,{version:original.revision})).draft?.unitPrice).toBe('3');
-  const step=stonesRow.craftBasis!.stepId!,sample=(await f.db.query<{fact_id:string}>(`SELECT f.fact_id FROM digital_development_route_facts f
-    JOIN digital_timeline_task_positions p USING(task_id) WHERE f.source_id=$1 AND p.step_id=$2 AND f.kind='工艺完成'`,[resource.id,step])).rows[0]!;
-  const rework=randomUUID(),stored=await readQuote();
-  // C introduces storage and the existing quote command; the design order
-  // command that produces this row is enabled by D2, not by this fixture.
-  await f.db.query(`INSERT INTO digital_development_craft_reworks(rework_id,source_id,document_round,document_version,step_id,
-   attempt,original_sample_fact_id,problem,quote_id,quote_row_id,original_decision_id,price_choice,created_by,created_at)
-   VALUES($1,$2,$3,$4,$5,1,$6,'TEST missing stones',$7,$8,$9,'requote',$10,CURRENT_TIMESTAMP)`,[rework,resource.id,stored.assembly!.roundNumber,stored.assembly!.sourceVersion,step,sample.fact_id,stored.quote_id,stonesRow.rowId,original.decisionId,designer.actorId]);
+  expect((await quotes.readSecondaryCraft(worker,resource,stonesRow.rowId,{version:earliest.revision})).draft?.unitPrice).toBe('3');
+  // Finish the standalone candidate at the same price before starting a
+  // separate physical attempt. It must have its actual original work task,
+  // not the obsolete C-phase fixture row with no task binding.
+  await approveFixtureCraftPrice(quotes,worker,approver,resource,stonesRow.rowId,'3');
+  const original=(await applied()).get(stonesRow.rowId)!;
+  expect(original.revision).toBeGreaterThan(earliest.revision);
+  const exec=new DevelopmentExecutionService(f.db,true),design=await exec.read(designer,resource.id);
+  const step=stonesRow.craftBasis!.stepId!,sample=design.craftHandling?.find(item=>item.stepId===step&&item.state==='received');
+  if(!sample)throw Error('An exact original received sample is required');
+  const {reworkId:rework,taskId,version}=await exec.startCraftRework(designer,resource.id,{stepId:step,sampleFactId:sample.sampleFactId,
+   expectedDocumentVersion:design.sheet.version,action:'start',problem:'TEST missing stones',priceChoice:'requote'},randomUUID());
+  expect((await exec.read(worker,resource.id)).tasks.find(item=>item.taskId===taskId)).toMatchObject({stepRef:step,state:'ready'});
   expect((await applied()).get(stonesRow.rowId)).toBeUndefined();
   expect((await applied()).get(printRow.rowId)).toEqual(printApproval);
-  const restore={sourceId:resource.id,reworkId:rework,expectedVersion:1,actorId:designer.actorId,decisionId:original.decisionId};
+  const restore={sourceId:resource.id,reworkId:rework,expectedVersion:version,actorId:designer.actorId,decisionId:original.decisionId};
   const v=await submitFixtureCraftPrice(quotes,worker,resource,stonesRow.rowId,'4');
   expect(await restoreOriginalCraftPrice(f.db,restore)).toBeUndefined();
   await quotes.writeSecondaryCraft(approver,resource,stonesRow.rowId,'decision',{decision:'returned',expectedVersion:v,reason:'TEST correct quotation notes'},randomUUID());
@@ -494,8 +499,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const alternate=await f.db.connect();
   try{
    await alternate.query('BEGIN');
-   expect(await restoreOriginalCraftPrice(alternate,{...restore,expectedVersion:2})).toBeUndefined();
-   expect(await restoreOriginalCraftPrice(alternate,restore)).toBe(2);
+   expect(await restoreOriginalCraftPrice(alternate,{...restore,expectedVersion:version+1})).toBeUndefined();
+   expect(await restoreOriginalCraftPrice(alternate,restore)).toBe(version+1);
    expect((await approvedSecondaryCraftRows(alternate,await readQuote(),false)).confirmed.get(stonesRow.rowId)).toEqual(original);
    expect(await restoreOriginalCraftPrice(alternate,restore)).toBeUndefined();
    // Roll back the alternate path so the same saved return also exercises re-submission below.
@@ -548,6 +553,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(latestQuote.document.rows.find(value=>value.rowId===ink.rowId)?.unitPrice).toBe('2');
   const adopted=(await f.db.query('SELECT inherited,route_nodes FROM digital_development_rounds WHERE source_id=$1 AND round_number=2',[sid])).rows[0];
   expect(adopted.route_nodes).not.toContain('development_printing');expect(adopted.inherited.development_printing).toMatchObject({taskId:expect.any(String),roundNumber:1});
+  expect(await developmentCraftContinuity(f.db,sid,oldSample.stepId,1,2)).toBe(true);
+  expect(await developmentCraftContinuity(f.db,sid,randomUUID(),1,2)).toBe(false);
+  expect(await developmentCraftContinuity(f.db,randomUUID(),oldSample.stepId,1,2)).toBe(false);
   const after=(await developmentSlaEvidence(f.db,sid,time()))!;
   for(const key of ['development_printing','development_embroidery','development_craft_return']){expect(after.facts[key]).toMatchObject({businessCompleted:true,completedAt:before.facts[key]!.completedAt});expect(after.facts[key]!.evidence).toContain('adopted:development-round:'+sid+':2');}
   for(const key of Object.keys(before.originalFacts).filter(key=>/^(development_printing|development_embroidery|development_craft_dispatch|development_craft_return)(:|$)/.test(key)))expect(after.originalFacts[key]).toEqual(before.originalFacts[key]);

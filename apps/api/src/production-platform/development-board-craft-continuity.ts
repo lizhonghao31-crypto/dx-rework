@@ -55,6 +55,25 @@ export async function boardOnlyContinuity(db:DB,sourceId:string,originalRound:nu
  return verified===currentRound-originalRound;
 }
 
+/** Legacy same-source partial revisions can explicitly adopt a completed
+ * craft. A broad "sewing only" label is not proof: follow each adjacent
+ * publication and check that its inherited fact names this exact native step. */
+export async function developmentCraftContinuity(db:DB,sourceId:string,stepId:string,originalRound:number,currentRound:number){
+ if(currentRound<=originalRound)return false;
+ const count=(await db.query<{count:number}>(`SELECT count(*)::int AS count FROM digital_development_rounds r
+  WHERE r.source_id=$1 AND r.round_number>$3 AND r.round_number<=$4 AND r.based_on_round=r.round_number-1
+   AND (r.board_only OR EXISTS(
+    SELECT 1 FROM jsonb_each(CASE WHEN jsonb_typeof(r.inherited)='object' THEN r.inherited ELSE '{}'::jsonb END) proof
+    JOIN digital_timeline_task_positions p ON p.task_id::text=proof.value->>'taskId'
+     AND p.route_version::text=proof.value->>'roundNumber' AND p.step_id=$2 AND p.phase='work'
+    JOIN digital_production_tasks task ON task.task_id=p.task_id AND task.state='completed'
+     AND task.route_version=p.route_version AND task.route_instance_id=p.route_ref
+    JOIN digital_production_task_access a ON a.task_id=p.task_id AND a.source_id=r.source_id AND a.task_kind=proof.key
+    WHERE proof.key IN ('development_printing','development_embroidery')))`,
+ [sourceId,stepId,originalRound,currentRound])).rows[0]?.count;
+ return count===currentRound-originalRound;
+}
+
 /** Preserve only exact, unfinished original craft work, its actual receipt,
  * and a positioning prerequisite directly bound to an open dispatch. */
 export async function continuingNativeCraftTasks(db:DB,sourceId:string,throughRound:number){
@@ -117,7 +136,7 @@ export async function craftDocumentForRework(db:DB,sourceId:string,taskId:string
  if(!step)return null;
  const round=current.round_number??1;
  if(current.status!=='published')return null;
- if(round!==step.round_number&&!await boardOnlyContinuity(db,sourceId,step.round_number,round))return null;
+ if(round!==step.round_number&&!await developmentCraftContinuity(db,sourceId,stepId,step.round_number,round))return null;
  const pinned=(await db.query<{version:number}>(`SELECT r.document_version AS version FROM digital_development_craft_reworks r
    WHERE r.source_id=$1 AND r.task_id=$2 AND r.step_id=$3 AND r.document_round=$4
    UNION ALL SELECT rev.source_version FROM digital_development_route_facts f
@@ -149,7 +168,7 @@ export async function craftDocumentForConfirmation(db:DB,sourceId:string,taskId:
  if(!step)return null;
  const round=current.round_number??1;
  if(round===step.round_number)return current.version===expectedVersion?current:null;
- if(!await boardOnlyContinuity(db,sourceId,step.round_number,round))return null;
+ if(!await developmentCraftContinuity(db,sourceId,stepId,step.round_number,round))return null;
  const before=await developmentDocumentRow(db,sourceId,step.round_number);
  return before?.status==='published'&&(before.version===expectedVersion||current.version===expectedVersion)?before:null;
 }

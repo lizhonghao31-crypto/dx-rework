@@ -2,7 +2,7 @@ import type {PoolClient} from 'pg';
 import type {DevelopmentDocument} from '@dx-rework/contracts/digital-development';
 import type {QuotationAssembly} from '@dx-rework/contracts/digital-quotation';
 import type {AssembledQuotation} from './quotation-assembly.js';
-import {boardOnlyContinuity,originalCraftQuotationRef,originalDevelopmentCraftStep,type OriginalCraftStep} from './development-board-craft-continuity.js';
+import {developmentCraftContinuity,originalCraftQuotationRef,originalDevelopmentCraftStep,type OriginalCraftStep} from './development-board-craft-continuity.js';
 import {developmentDocumentSnapshot} from './development-document-snapshot.js';
 import {developmentDocumentRow} from './development-round-repository.js';
 import {secondaryCraftDevelopmentBasis,sameDevelopmentCraftRequirements} from './secondary-craft-development-basis.js';
@@ -33,7 +33,7 @@ export async function developmentCraftPricingTarget(db:DB,quote:AssembledQuotati
  const after=current===undefined?await developmentDocumentRow(db,sourceId):current;
  if(after?.status!=='published')return null;
  const currentRound=after.round_number??1;
- if(currentRound!==step.round_number&&!await boardOnlyContinuity(db,sourceId,step.round_number,currentRound))return null;
+ if(currentRound!==step.round_number&&!await developmentCraftContinuity(db,sourceId,step.step_id,step.round_number,currentRound))return null;
  const frozen=work?await developmentDocumentSnapshot(db,sourceId,work.document_round,work.document_version,true):null;
  const prior=work?null:currentRound===step.round_number?after:await developmentDocumentRow(db,sourceId,step.round_number);
  if(work?!frozen:prior?.status!=='published')return null;

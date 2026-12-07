@@ -1,13 +1,13 @@
 {
   "version": 1,
   "base": "09935acdc0656755a02b3dfe476839a9f2696090",
-  "sourceFingerprint": "ff29f3e8843ba7295080f928826417490d8c4a8df7e113d1eb9d75a6c516de2b",
+  "sourceFingerprint": "1a81c5adfdab30b3c110d836b6a301f9fa0fa4d203485ad6e44088aebf4f3558",
   "risk": "full",
   "rules": [
     {
       "rule": "Use the same original authorized development craft requirement, attempt and actual applicable approval for work and in-flight quotations after board revisions",
       "source": "Eric-approved Module 02 craft completion simplification plan, Library v2, sections 3 and 4 (A–F), read in full on the release baseline",
-      "initialization": "Isolated migrated PostgreSQL 16.14 and Chromium 151 with current original application, work designer, responsible maker, real assigned approval owner and clerk. The test reproduces a real legacy missing quote step reference after R2 assembly and an independent board R3, without writing Acceptance data.",
+      "initialization": "Isolated migrated PostgreSQL 16.14 and Chromium 151 with current original application, work designer, responsible maker, real assigned approval owner and clerk. The test reproduces a real legacy missing quote step reference after R2 assembly and an independent board R3, without writing Acceptance data. Older actual sewing-only publication must contain an explicit same-source inherited task with this exact original step. The obsolete bare rework fixture now uses the normal design command, approved row and real task.",
       "dateAndPermission": "Preserve business timestamps, actor role checks, original working and approval todo, exact quote revision and idempotency. Actual requirements on the original craft step, not unrelated board metadata, decide applicability. This PR does not add roles, migrations or write commands.",
       "expectation": "Same-order same exact craft continuation uses captured original approval or this requote approval, with intact photos and one real receipt. Unapproved, wrong-role or changed craft remains refused in the same original read and write entry. Legacy washing, bundled print/embroidery, original approval and frozen commercial price behavior remain distinguishable.",
       "writes": [
@@ -24,7 +24,8 @@
         "apps/api/src/production-platform/secondary-craft-quotation.ts",
         "apps/api/src/production-platform/secondary-craft-rework-basis.ts",
         "apps/api/src/production-platform/special-craft-quotation-todos.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/special-craft-native-postgres.test.ts"
       ],
       "reads": [
         "apps/api/src/production-platform/development-craft-completion-basis.ts#developmentCraftCompletionBasis",
@@ -37,90 +38,67 @@
       "oldTests": [
         "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts#shows the original exact craft task",
         "tests/integration/development-technical-postgres.test.ts#PR2 keeps the exact original craft",
-        "tests/integration/special-craft-native-postgres.test.ts#keeps separate signed craft samples"
+        "tests/integration/special-craft-native-postgres.test.ts#keeps separate signed craft samples",
+        "tests/integration/special-craft-native-postgres.test.ts#retains explicitly adopted craft completion"
       ],
       "newTests": [
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#keeps the exact original or replacement craft approval"
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#keeps the exact original or replacement craft approval",
+        "tests/integration/special-craft-native-postgres.test.ts#binds candidate quotation revisions"
       ],
       "checks": [
-        "frozen-original-craft",
-        "frozen-submitted",
-        "frozen-numbered"
+        "legacy-all-final",
+        "legacy-mapped-entry-final"
       ]
     }
   ],
   "checks": [
     {
-      "id": "frozen-original-craft",
+      "id": "legacy-all-final",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 1,
+      "passed": 7,
       "failed": 0,
-      "skipped": 59,
-      "command": "bash /tmp/dx-craft-completion-v2/native.sh frozen-original-craft 55532 tests/integration/development-creation-draft-native-browser-postgres.test.ts --maxWorkers 1 -t 'keeps the exact original or replacement craft approval.*工艺先发'",
-      "testedHead": "02d60f430822562e169974090bf9af7445a3c0ed",
-      "sourceFingerprint": "ff29f3e8843ba7295080f928826417490d8c4a8df7e113d1eb9d75a6c516de2b",
+      "skipped": 0,
+      "command": "bash /tmp/dx-craft-completion-v2/native.sh legacy-all-final 55538 tests/integration/special-craft-native-postgres.test.ts --maxWorkers 1",
+      "testedHead": "e81897261b0da77f9092e4b216a1c8c7d3f81177",
+      "sourceFingerprint": "1a81c5adfdab30b3c110d836b6a301f9fa0fa4d203485ad6e44088aebf4f3558",
       "cwd": "/tmp/dx-craft-completion-v2/work",
-      "log": "/tmp/dx-craft-completion-v2/evidence/frozen-original-craft.log",
-      "startedAt": "2026-12-07T10:13:00Z",
-      "endedAt": "2026-12-07T10:14:56Z",
-      "logSha256": "fc7de12ad6e9c13bda88d76632aa41701b52d6621c74f8be885b203d94da3bff",
+      "log": "/tmp/dx-craft-completion-v2/evidence/legacy-all-final.log",
+      "startedAt": "2026-12-07T10:35:28Z",
+      "endedAt": "2026-12-07T10:37:28Z",
+      "logSha256": "c4fef06f27b996e73386f16abc107abddf3a2cd6ef5148d01dca5800351b58cf",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "c585cfb03079714e28827e09187a36035ffc5db1454cfadaf0cb40f774d7ec11"
+          "sha256": "e611158433fa2078ba4c9683601aa974d3f45042e236b149b901f95760a1f53b"
         }
       ],
-      "context": "Original maker task in actual Chromium, signed web upload and complete, exact R2/blank stepRef quotation, R3 board, 3.2 retained approval and exact revision, wrong-role 404, operator-key replay, actual designer confirmation and clerk receipt. PG 16.14 and Chromium 151. The product/input fingerprint is the assembled candidate, not the unmodified checkout. Verified after deleting only the unused TypeScript alias reported by Light. Its emitted JavaScript is byte-for-byte identical to the separately reviewed implementation."
+      "context": "Real PostgreSQL 16.14 complete 7-case native suite, exact regression for both observed full PG2 failures. Real origin task and price are required; old sewing-only round uses the recorded inherited completed craft and its historic active author without granting quote editing. Requote transitions, restore price, bulk and exact neighboring step remain checked."
     },
     {
-      "id": "frozen-submitted",
+      "id": "legacy-mapped-entry-final",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 1,
+      "passed": 2,
       "failed": 0,
-      "skipped": 59,
-      "command": "bash /tmp/dx-craft-completion-v2/native.sh frozen-submitted 55533 tests/integration/development-creation-draft-native-browser-postgres.test.ts --maxWorkers 1 -t 'keeps the exact original or replacement craft approval.*送审后复版'",
-      "testedHead": "02d60f430822562e169974090bf9af7445a3c0ed",
-      "sourceFingerprint": "ff29f3e8843ba7295080f928826417490d8c4a8df7e113d1eb9d75a6c516de2b",
+      "skipped": 58,
+      "command": "bash /tmp/dx-craft-completion-v2/native.sh legacy-mapped-entry-final 55539 tests/integration/development-creation-draft-native-browser-postgres.test.ts --maxWorkers 1 -t 'C2 G2 numbered preorder native entry resumes an unnumbered draft|keeps the exact original or replacement craft approval.*工艺先发'",
+      "testedHead": "e81897261b0da77f9092e4b216a1c8c7d3f81177",
+      "sourceFingerprint": "1a81c5adfdab30b3c110d836b6a301f9fa0fa4d203485ad6e44088aebf4f3558",
       "cwd": "/tmp/dx-craft-completion-v2/work",
-      "log": "/tmp/dx-craft-completion-v2/evidence/frozen-submitted.log",
-      "startedAt": "2026-12-07T10:13:00Z",
-      "endedAt": "2026-12-07T10:15:03Z",
-      "logSha256": "e718df2266d467e6cfed5edd99da296e3e854b1d85e68f1132352a59d5cd3109",
+      "log": "/tmp/dx-craft-completion-v2/evidence/legacy-mapped-entry-final.log",
+      "startedAt": "2026-12-07T10:35:28Z",
+      "endedAt": "2026-12-07T10:37:34Z",
+      "logSha256": "1576024cb6be854a7cdd5190347710d05399dd51ecd9ab42a706c6985d6edef0",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "592e8cc5595cc0de5bd27862d53299271611fe934713a567991e74067e6c8583"
+          "sha256": "1f6d1c0ad775abdbeb991b47a3409ee02ba8cdbb8b4749db1ff0308057019d5a"
         }
       ],
-      "context": "A submitted revision survives the actual next board publication. The original signed assigned approving actor opens the original approval todo. A stale decision is rejected, the same revision is approved and read from the quote’s adopted price source, and real work uses that approval through clerk receipt. Verified after deleting only the unused TypeScript alias reported by Light. Its emitted JavaScript is byte-for-byte identical to the separately reviewed implementation."
-    },
-    {
-      "id": "frozen-numbered",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 1,
-      "failed": 0,
-      "skipped": 59,
-      "command": "bash /tmp/dx-craft-completion-v2/native.sh frozen-numbered 55531 tests/integration/development-creation-draft-native-browser-postgres.test.ts --maxWorkers 1 -t 'C2 G2 numbered preorder native entry resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source'",
-      "testedHead": "02d60f430822562e169974090bf9af7445a3c0ed",
-      "sourceFingerprint": "ff29f3e8843ba7295080f928826417490d8c4a8df7e113d1eb9d75a6c516de2b",
-      "cwd": "/tmp/dx-craft-completion-v2/work",
-      "log": "/tmp/dx-craft-completion-v2/evidence/frozen-numbered.log",
-      "startedAt": "2026-12-07T10:13:00Z",
-      "endedAt": "2026-12-07T10:14:46Z",
-      "logSha256": "36c39b92de49f153cd49bbda4aff2b6aeaa6f1368100f8ebd55e3abfb0d90fe2",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "3b3c1cf01976a4817d544f877edd89f0f6029218e3e7d78772261f55849f04ed"
-        }
-      ],
-      "context": "Actual original numbered preorder browser entry selected by the immutable release-base affected-entry map. Real PostgreSQL and actual original formal confirmation. Verified after deleting only the unused TypeScript alias reported by Light. Its emitted JavaScript is byte-for-byte identical to the separately reviewed implementation."
+      "context": "Final candidate in actual Chromium 151 and PostgreSQL 16.14. Mapped original numbered preorder through formal confirmation; actual original worker uploads and completes using 3.2 after same-order board publication, repeat-key and wrong-role checks, actual designer confirmation and clerk receipt."
     }
   ]
 }
