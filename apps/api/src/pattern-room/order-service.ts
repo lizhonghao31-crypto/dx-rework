@@ -57,6 +57,10 @@ export class PatternRoomOrderService {
     if (binding.entityType !== "pattern_room_attachment" && binding.entityType !== "digital_development") return false;
     const attachmentId=binding.entityType==='digital_development'?binding.attachmentId:binding.entityId;
     if(!attachmentId)return false;
+    if(binding.entityType==='digital_development'){
+      try{return await this.reader.canReadDevelopmentAttachment(actor,attachmentId,binding.entityId);}
+      catch(error){if(error instanceof ApplicationError&&[403,404,503].includes(error.statusCode))return false;throw error;}
+    }
     const reference = (await this.db.query<{ order_id: string }>("SELECT order_id FROM pattern_room_attachment_bindings WHERE attachment_id=$1 LIMIT 1", [attachmentId])).rows[0];
     if (!reference) return false;
     try { return (await this.get(actor, reference.order_id)).attachments.some(file => file.attachmentId === attachmentId); }
