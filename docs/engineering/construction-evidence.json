@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "77711b5a2fd84eeab5217b075fa86a48dec08611",
-  "sourceFingerprint": "07da995073fb4c074839c9e54677c5ccbaa7e3b152a3cf4212c25bd3da189c9a",
+  "sourceFingerprint": "6728bd8ac550976e0f5ae5612de526a93f676188dac83b427d402ba3b69b5187",
   "risk": "full",
   "rules": [
     {
@@ -39,34 +39,34 @@
         "tests/integration/special-craft-browser-postgres.test.ts#uses the native named step and receipt for embroidery and a two-special-craft batch"
       ],
       "checks": [
-        "craft-aligned-original"
+        "craft-fixture-isolated"
       ]
     }
   ],
   "checks": [
     {
-      "id": "craft-aligned-original",
+      "id": "craft-fixture-isolated",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 3,
+      "passed": 11,
       "failed": 0,
-      "skipped": 13,
-      "command": "bash /tmp/dx-m02-v2/native.sh craft-aligned-original 55506 tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts tests/integration/special-craft-browser-postgres.test.ts --maxWorkers 1 -t 'shows the original exact craft task|enforces the joint R4/R6 workflow|completes the last craft cloth receipt.*原回样'",
-      "testedHead": "04624b5b032378eb640d7a144aaf884e85fce251",
-      "sourceFingerprint": "07da995073fb4c074839c9e54677c5ccbaa7e3b152a3cf4212c25bd3da189c9a",
+      "skipped": 0,
+      "command": "bash /tmp/dx-m02-v2/native.sh craft-fixture-isolated 55508 tests/integration/special-craft-browser-postgres.test.ts --maxWorkers 1",
+      "testedHead": "bad446c618c35aeeb01fe9ca75a98933c6d970f1",
+      "sourceFingerprint": "6728bd8ac550976e0f5ae5612de526a93f676188dac83b427d402ba3b69b5187",
       "cwd": "/tmp/dx-m02-v2/craft",
-      "log": "/tmp/dx-m02-v2/evidence/craft-aligned-original.log",
-      "startedAt": "2026-12-07T07:41:51Z",
-      "endedAt": "2026-12-07T07:44:30Z",
-      "logSha256": "e59d00096fc4ac2d15aaefb7732247541695d6d35eed668b32bd3c6a70226bf5",
+      "log": "/tmp/dx-m02-v2/evidence/craft-fixture-isolated.log",
+      "startedAt": "2026-12-07T08:04:39Z",
+      "endedAt": "2026-12-07T08:07:57Z",
+      "logSha256": "d7ea1701549c20964e71ee365a5a70fb93fd2de581e571c27c9f7157a6c56b8d",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "e0ea97aa8b5f912c3341ac81e641f846eb94fb27405d7929c98cc6843219fcb6"
+          "sha256": "f33a0360f7ea4043e5dd1b4963963d460e09bf841dcc84f24a1245cf5cf19de8"
         }
       ],
-      "context": "Actual Chromium and PostgreSQL on the release tip containing the board fix. Original current craft quote, stale-response protection, true maker and clerk receipt, old reminder, delegated design scope, and new commercial quote gates. Independent dual-order joint tests used the identical apps and packages tree (1810 files checked)."
+      "context": "Actual Chromium and migrated PostgreSQL, all 11 cases including original settings and separate native batch fixture. The original setting list still proves exactly one configured row and the independent batch actually receives three distinct named steps. The two local test databases had no residual schemas. The earlier aligned original-entry and two-order joint product proofs used the identical product tree (1810 files). No product code changed in this fixture isolation repair."
     }
   ]
 }
