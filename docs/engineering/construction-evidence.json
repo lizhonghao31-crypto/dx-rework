@@ -1,59 +1,58 @@
 {
   "version": 1,
-  "base": "14de409ce155d376dde37ee17cf551740fd3a329",
-  "sourceFingerprint": "7f297637dda0601472d7db3863b9bd9f333b170a32f65011eb96175228ae2873",
+  "base": "a3d2195f3e04407698fc417f1c884be8726fb528",
+  "sourceFingerprint": "9f307305348be005f181b4930062aa6e754afb661a78a32928ee6873d0924122",
   "risk": "full",
   "rules": [
     {
-      "rule": "订单详情恢复开发单资料、交资料、客户评语依次独占整行的原排版，默认折叠客户评语；保持原评语和复版写入、授权及折叠定位行为。",
-      "source": "两张独立 PR 最终方案，第二张，旧版 3906fddc。https://chatgpt.com/c/6b0a66e2-a2f0-83e8-83cb-6a2aaef8a605?messageId=f3534d99-c14b-5d64-aa60-e97e8b9c3659",
-      "initialization": "以旧版、出错时期并排版和当前候选的真实 Chromium 同一测试单同轮比较，保留默认折叠和三处布局尺寸。",
-      "dateAndPermission": "原角色、原下单条件、已发布轮和历史页面读写不变；原返回及深链行为仍使用现有区块。",
-      "expectation": "桌面与窄屏开发单资料、交资料、客户评语顺序一致且外框同宽，已有普通评语与图片经实际写入可读并由同单复版引用。只调整排版加上同条件布局断言。",
+      "rule": "原开发版打印弹窗就地在已选原图上编辑文字与箭头，确认文字后同一份已提交标注进入原保存和横向 A4 输出。",
+      "source": "Eric 已授权的模块 02 订单详情体验施工方案 v3 第三节。https://chatgpt.com/library?file_id=libfile_fde3_f-c7cdc5eba01c81919264bee11b728883_c8d3bf5d609c8191bce6411a30e94d44",
+      "initialization": "用同一真实 Chromium 原开发单打印入口和隔离 PostgreSQL，把固定的四个原图和历史稿走选图、书写、新旧稿及打印 PDF.js 打开流程。",
+      "dateAndPermission": "原保存稿、已发布资料、时钟、图片来源和权限复核未变；实际撤权后原打印动作仍拦截。",
+      "expectation": "旧版本缺少图上真实编辑区域，修后 Chromium 原生组合事件从拼写、候选提交到改单字保留焦点和画布；1 至 4 图、换序、缩放、字号、移箭端、重开各据保留，另存不改旧稿。真实桌面输入法待现场，不用程序拼字冒充。",
       "writes": [
-        "apps/web/src/designer-order-workbench.css",
-        "apps/web/src/designer-order-workbench.tsx",
+        "apps/web/src/development-print-sheet-workspace.css",
+        "apps/web/src/development-print-sheet-workspace.tsx",
         "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
       "reads": [
-        "apps/web/src/digital-designer-workspace.tsx",
-        "apps/web/src/digital-development-execution-panel.tsx",
-        "apps/web/src/development-technical-workspace.tsx"
+        "apps/web/src/development-print-preview.ts#prepareDevelopmentPrint",
+        "apps/web/src/development-print-picture-layout.tsx#DevelopmentPrintPictures",
+        "apps/api/src/production-platform/development-print-sheet-service.ts"
       ],
       "oldTests": [
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts#opens the seven approved workbench regions",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#opens the original board revision with the latest saved ordinary feedback"
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts#prints one to four original images"
       ],
       "newTests": [],
       "checks": [
-        "designer-single-column-aligned"
+        "print-final-local"
       ]
     }
   ],
   "checks": [
     {
-      "id": "designer-single-column-aligned",
+      "id": "print-final-local",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 4,
+      "passed": 3,
       "failed": 0,
-      "skipped": 95,
-      "command": "DX_MODULE02_CRAFT_WORKTREE=$PWD bash /tmp/dx-craft-ui-native-scoped.sh designer-single-column-aligned 17814 tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'opens the seven approved workbench regions|opens the original board revision with the latest saved ordinary feedback|captures and supplements the original customer approval date|fills missing procurement quantity from the original customer-order confirmation'",
-      "testedHead": "44926ec99ee4f43eadca334cd181b6f99b40061f",
-      "sourceFingerprint": "7f297637dda0601472d7db3863b9bd9f333b170a32f65011eb96175228ae2873",
-      "cwd": "/tmp/dx-designer-order-single-column",
-      "log": "/tmp/dx-module02-craft-evidence/designer-single-column-aligned.log",
-      "startedAt": "2026-12-05T13:41:16Z",
-      "endedAt": "2026-12-05T13:42:10Z",
-      "logSha256": "07edbf388f6f60b6f4e5563ec20a6a6def3740eef4065cb7efeefa83f0c2b379",
+      "skipped": 44,
+      "command": "bash /tmp/dx-m02-dec7/native.sh print-final-local 17913 tests/integration/development-execution-read-native-browser-postgres.test.ts -t 'prints one to four original images|blocks an open original print preview|downloads the exact full PDF'",
+      "testedHead": "927857c72e0f232a8c53f571d0e94fac526a9ea4",
+      "sourceFingerprint": "9f307305348be005f181b4930062aa6e754afb661a78a32928ee6873d0924122",
+      "cwd": "/tmp/dx-m02-dec7/print",
+      "log": "/tmp/dx-m02-dec7/evidence/print-final-local.log",
+      "startedAt": "2026-12-07T01:36:16Z",
+      "endedAt": "2026-12-07T01:38:26Z",
+      "logSha256": "4f7f2f4c34337fa0c91e0ae2f565e92df011c2a0b64793e4d8635bec4aba75ab",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "e371451466324569b238c3b5e2d1617e7e5b6d7fdb269bac8e620ddc8622a99f"
+          "sha256": "684d8cdf681e4145192545556221502e2a6031824bae97e7187db86eb240a915"
         }
       ],
-      "context": "实际版本经同一真实 Chromium 和隔离 PostgreSQL。原订单页宽/窄、返回、客户普通评语附件保存和引用、最终批复与补评价、原确认入口。"
+      "context": "原设计师及三道板房原角色的真实 Chromium 151、隔离 PostgreSQL 16.14；打印文件实际渲染成 PDF 并 PDF.js 打开。组合用 Chromium DevTools 协议按键合成，未验用户操作系统候选面板。"
     }
   ]
 }
