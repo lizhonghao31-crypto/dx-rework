@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "5eff376af55cafea61e7e70da566ef6964f52828",
-  "sourceFingerprint": "a8cb099fdea2468070e7d3f4e958f2d0dfd098449e0b8f8298712bff10949222",
+  "sourceFingerprint": "fddc53412b62675808f64fc48f3d4849c2d3ae7b865103ca3657f127d5f7c83e",
   "risk": "full",
   "rules": [
     {
@@ -9,7 +9,7 @@
       "source": "Module 02 Acceptance follow-up v1, B1–B2",
       "initialization": "New isolated PostgreSQL with repository schema, Chromium and signed original App actors. Prepare mother, child, further authorized grandchild, same-root sibling without this original and an unrelated order.",
       "dateAndPermission": "Native parent-only and child-only pattern room users load the actual previews and download the same original bytes. Actors with only the opposite order cannot read it.",
-      "expectation": "Actual board revision on the parent succeeds without removing previous bindings; exact authorized child and further inherited boards work, unrelated/sibling/invalid bindings do not; the original development and instruction continue to downstream independently. The old runner returned 409 on the same directory and the old download route could return 403 to the authorized child user.",
+      "expectation": "A genuine native board revision adds one new round using the same exact file. Both original parent and exact descendants keep the media, and the parent and child roles load, preview and download the original. Same-root sibling without the file grant, unrelated order, and legacy invalid binding fail without a partial change. Both the no-selected-feedback and selected-feedback paths preserve all original and separate reference files. The native paper/board transfer and original instruction continue.",
       "writes": [
         "apps/api/src/pattern-room/order-attachment-inheritance.ts",
         "apps/api/src/pattern-room/order-attachments.ts",
@@ -24,40 +24,43 @@
       ],
       "oldTests": [
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts#publishes a board revision on the original source and a separate original instruction version",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#shows the assigned revision paper task documents without requesting unavailable production readiness"
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#shows the assigned revision paper task documents without requesting unavailable production readiness",
+        "tests/integration/native-rework-round-clock-postgres.test.ts",
+        "tests/integration/misc-associations-postgres.test.ts"
       ],
       "newTests": [
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#separate parent and child pattern-room roles preview and download the same exact authorized original"
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#keeps selected board reference originals on the exact task rather than in PDF or unselected feedback",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#const boardMaterials"
       ],
       "checks": [
-        "pattern-business-acceptance"
+        "pattern-final-isolated"
       ]
     }
   ],
   "checks": [
     {
-      "id": "pattern-business-acceptance",
+      "id": "pattern-final-isolated",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 2,
+      "passed": 3,
       "failed": 0,
-      "skipped": 51,
-      "command": "/tmp/dx-m02-v2/native.sh pattern-business-acceptance 55461 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'publishes a board revision on the original source and a separate original instruction version|shows the assigned revision paper task documents'",
-      "testedHead": "8a851570871a10fc48d07887641a2a82d3e2cb35",
-      "sourceFingerprint": "a8cb099fdea2468070e7d3f4e958f2d0dfd098449e0b8f8298712bff10949222",
+      "skipped": 50,
+      "command": "bash /tmp/dx-m02-v2/native.sh pattern-final-isolated 55500 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source|publishes a board revision on the original source and a separate original instruction version|keeps selected board reference originals'",
+      "testedHead": "871b54f7c8b46b7f8c58012c9b3cced2a777a9de",
+      "sourceFingerprint": "fddc53412b62675808f64fc48f3d4849c2d3ae7b865103ca3657f127d5f7c83e",
       "cwd": "/tmp/dx-m02-v2/pattern",
-      "log": "/tmp/dx-m02-v2/evidence/pattern-business-acceptance.log",
-      "startedAt": "2026-12-07T06:46:41Z",
-      "endedAt": "2026-12-07T06:49:25Z",
-      "logSha256": "5ed089a7dcb1eb0955b61d0e8138502974a6cc93c0339a5280cf8945cb7aaf6e",
+      "log": "/tmp/dx-m02-v2/evidence/pattern-final-isolated.log",
+      "startedAt": "2026-12-07T07:16:34Z",
+      "endedAt": "2026-12-07T07:19:20Z",
+      "logSha256": "37aa842cd2638ef0aa585f06a60a8b308c0459dcdd97a10169fd39bc17a339ae",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "e956ba1bfd3f9c74a9a276d9283d388e808abe3c8b2b65a062bd22c9d381198d"
+          "sha256": "c0eaf6b49f9a30de6886cdea5d614d94a44a5d483d8890a56d2532ff9dd36b8d"
         }
       ],
-      "context": "Chromium plus real PostgreSQL, two original entry cases. Actual role-specific media requests, exact guard and independent instruction publication; separate original paper task remains authorized."
+      "context": "Isolated PostgreSQL and real Chromium through the original preorder, revision and three board-task entrances. Parent/child signed requests use the native preview and download, with exact original bytes checked."
     }
   ]
 }
