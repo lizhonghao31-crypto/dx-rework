@@ -793,10 +793,29 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const tile=frame.locator('[data-print-picture]').first();
    await tile.waitFor();
    await modal.getByRole('button',{name:'文字',exact:true}).click();
-   await tile.click({position:{x:65,y:40}});
-   const text=modal.getByRole('textbox',{name:'图上制作提示'});
-   await text.fill('TEST 原标注');
    const image=frame.locator('.development-print-original-image').first();
+   await image.scrollIntoViewIfNeeded();
+   const textOrigin=await image.boundingBox();
+   await page.mouse.click(textOrigin!.x+textOrigin!.width*.15,textOrigin!.y+textOrigin!.height*.17);
+   const text=modal.locator('.development-print-inline-editor').getByRole('textbox',{name:'图上制作提示'});
+   await text.waitFor({timeout:5000});
+   const originalFrame=await modal.locator('iframe').last().elementHandle(),ime=await context.newCDPSession(page);
+   await ime.send('Input.imeSetComposition',{text:'yu',selectionStart:2,selectionEnd:2});
+   await ime.send('Input.imeSetComposition',{text:'yuan',selectionStart:4,selectionEnd:4});
+   expect(await text.inputValue()).toBe('yuan');
+   expect(await text.evaluate(node=>node===document.activeElement)).toBe(true);
+   expect(await originalFrame!.evaluate(node=>node.isConnected)).toBe(true);
+   await ime.send('Input.insertText',{text:'旧'});
+   await page.keyboard.press('Shift+ArrowLeft');
+   await ime.send('Input.imeSetComposition',{text:'yuan',selectionStart:4,selectionEnd:4});
+   await ime.send('Input.insertText',{text:'原'});
+   await page.keyboard.press('Home');await page.keyboard.type('TEST ');
+   await page.keyboard.press('End');await ime.send('Input.insertText',{text:'标注'});
+   expect(await text.inputValue()).toBe('TEST 原标注');
+   if(process.env.M01_SETTINGS_NATIVE_EVIDENCE)await page.screenshot({path:join(evidence,'print-inline-composing-editor.png')});
+   await modal.getByRole('button',{name:'完成文字',exact:true}).click();
+   await ime.detach();
+   if(process.env.M01_SETTINGS_NATIVE_EVIDENCE)await page.screenshot({path:join(evidence,'print-inline-designer.png')});
    await modal.getByRole('button',{name:'箭头',exact:true}).click();
    await image.scrollIntoViewIfNeeded();
    await expect.poll(()=>tile.evaluate(node=>getComputedStyle(node).cursor)).toBe('crosshair');
@@ -806,10 +825,27 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await page.mouse.down();
    await page.mouse.move(box!.x+box!.width*.68,box!.y+box!.height*.72,{steps:4});
    await page.mouse.up();
-   await frame.locator('line[marker-end]').waitFor({timeout:5000});
+   const arrowLine=frame.locator('line[marker-end]').first();
+   await arrowLine.waitFor({timeout:5000});
+   const oldTip=await arrowLine.getAttribute('x2');
+   await modal.getByRole('button',{name:'移箭尖',exact:true}).click();
+   const target=await image.boundingBox();
+   await page.mouse.click(target!.x+target!.width*.42,target!.y+target!.height*.55);
+   await expect.poll(()=>arrowLine.getAttribute('x2')).not.toBe(oldTip);
+   const markElement=frame.locator('[data-print-mark]').first(),anchor=await markElement.evaluate(node=>{
+    const mark=node as HTMLElement;return [mark.style.left,mark.style.top];
+   });
+   await modal.getByRole('button',{name:'整页',exact:true}).click();
+   expect(await markElement.evaluate(node=>{const mark=node as HTMLElement;return [mark.style.left,mark.style.top];})).toEqual(anchor);
+   await modal.getByRole('button',{name:'实际大小',exact:true}).click();
+   await modal.getByLabel('本图标注').selectOption({label:'TEST 原标注'});
+   await modal.getByLabel('字号').selectOption('14');
+   await expect.poll(()=>markElement.evaluate(node=>(node as HTMLElement).style.fontSize)).toBe('14pt');
+   await modal.getByLabel('字号').selectOption('11');
+   await expect.poll(()=>markElement.evaluate(node=>(node as HTMLElement).style.fontSize)).toBe('11pt');
    for(let index=0;index<4;index++){
     if(index){
-     await modal.getByRole('button',{name:'添加图片'}).click();
+     await modal.getByRole('button',{name:'选图'}).click();
      const option=modal.getByRole('checkbox',{name:new RegExp(['red','green','blue','yellow'][index]!)});
      await option.click();
      await expect.poll(()=>option.isChecked()).toBe(true);
@@ -853,7 +889,13 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     }finally{await pdfPage.close();}
    }
    expect(await count()).toBe(0);
-   await modal.getByRole('button',{name:'移出',exact:true}).nth(3).click();
+   await modal.getByRole('button',{name:'前移',exact:true}).nth(3).click();
+   await expect.poll(()=>frame.locator('[data-print-picture]').evaluateAll(elements=>elements.map(node=>node.getAttribute('data-print-picture'))))
+    .toEqual([files[0]!.attachmentId,files[1]!.attachmentId,files[3]!.attachmentId,files[2]!.attachmentId]);
+   await modal.getByRole('button',{name:'后移',exact:true}).nth(2).click();
+   await expect.poll(()=>frame.locator('[data-print-picture]').evaluateAll(elements=>elements.map(node=>node.getAttribute('data-print-picture'))))
+    .toEqual(files.map(file=>file.attachmentId));
+   await modal.getByRole('button',{name:'移出本次打印',exact:true}).nth(3).click();
    await modal.getByRole('button',{name:'保存',exact:true}).click();
    await modal.getByRole('heading',{name:/^\d{8}-v1$/}).waitFor();
    expect(await count()).toBe(1);expect((await forms.read(designer,own.id)).version).toBe(sheet.version);
@@ -918,18 +960,23 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     }finally{await loader.destroy();}
    }finally{await savedPage.close();}
    expect(await count()).toBe(1);
-   await modal.getByRole('button',{name:'添加图片'}).click();
+   await modal.getByRole('button',{name:'选图'}).click();
    const originalFourth=modal.getByRole('checkbox',{name:/yellow/});
    await originalFourth.click();await expect.poll(()=>originalFourth.isChecked()).toBe(true);
    await modal.getByRole('button',{name:'完成选图'}).click();
-   await modal.getByRole('button',{name:'选择图 1',exact:true}).click();
+   await modal.getByRole('button',{name:'图 1',exact:true}).click();
    await modal.getByLabel('本图标注').selectOption({label:'TEST 原标注'});
+   await modal.getByRole('button',{name:'修改文字',exact:true}).click();
    await modal.getByRole('textbox',{name:'图上制作提示'}).fill('TEST 另存文字');
+   await page.evaluate(()=>delete document.body.dataset.t17SavedPrint);
    await print.click();
+   await expect.poll(()=>page.locator('body').getAttribute('data-t17-saved-print')).toContain('TEST 另存文字');
    expect(await count()).toBe(1);
    await modal.getByRole('button',{name:'保存',exact:true}).click();
    await modal.getByRole('heading',{name:/^\d{8}-v2$/}).waitFor();
    expect(await count()).toBe(2);
+   expect(await frame.locator('[data-print-mark]').first().innerText()).toBe('TEST 另存文字');
+   await modal.getByRole('button',{name:'修改文字',exact:true}).click();
    await modal.getByRole('textbox',{name:'图上制作提示'}).fill('TEST 同一编辑页再次另存');
    await modal.getByRole('button',{name:'保存',exact:true}).click();
    await modal.getByRole('heading',{name:/^\d{8}-v3$/}).waitFor();

@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import type {DevelopmentPrintBasis,DevelopmentPrintImage,DevelopmentPrintLayers,DevelopmentPrintSheet,DevelopmentPrintSheetRow} from '@dx-rework/contracts/development-print-sheets';
 import {Button} from '@dx-rework/ui';
 import {createWebUrls} from '../url-contract.js';
@@ -22,6 +22,13 @@ type ArchiveBase={sourceId:string;taskId?:string};
 const directoryPath=({sourceId,taskId}:ArchiveBase)=>taskId?`tasks/${taskId}/development-print-sheets`:`sources/${sourceId}/development/print-sheets`;
 type Mark=DevelopmentPrintImage['marks'][number];
 type Point={x:number;y:number};
+type TextMark=Extract<Mark,{kind:'text'}>;
+type TextDraft={imageId:string;mark:TextMark;text:string};
+type PrintIntent='save'|'print';
+const inside=(event:PointerEvent,el:HTMLElement)=>{
+ const box=el.getBoundingClientRect();
+ return box.width>0&&box.height>0&&event.clientX>=box.left&&event.clientX<=box.right&&event.clientY>=box.top&&event.clientY<=box.bottom;
+};
 const position=(event:PointerEvent,el:HTMLElement):Point=>{
  const box=el.getBoundingClientRect();
  return {x:Math.min(1,Math.max(0,(event.clientX-box.left)/box.width)),y:Math.min(1,Math.max(0,(event.clientY-box.top)/box.height))};
@@ -92,13 +99,49 @@ function DevelopmentPrintSheetEditor({basis,parent,path,readonly=false,onClose,o
  const [candidates,setCandidates]=useState<{id:string;label:string}[]>([]);
  const [selected,setSelected]=useState<string|null>(parent?.layers.images[0]?.attachmentId??null),[mode,setMode]=useState<'select'|'text'|'arrow'|'arrow-from'|'arrow-to'>('select');
  const [activeMark,setActiveMark]=useState<string|null>(null),[whole,setWhole]=useState(false);
+ const [draft,setDraft]=useState<TextDraft|null>(null);
+ const [editorBox,setEditorBox]=useState<{left:number;top:number;width:number}|null>(null);
+ const editor=useRef<HTMLTextAreaElement>(null),isComposing=useRef(false),draftRef=useRef<TextDraft|null>(null);
+ const intent=useRef<PrintIntent|null>(null),preparedLayers=useRef<DevelopmentPrintLayers|null>(null);
  const modeRef=useRef(mode),markRef=useRef(activeMark);
+ const startText=(imageId:string,mark:TextMark)=>{
+  if(draftRef.current)return;
+  const next={imageId,mark,text:mark.text};
+  draftRef.current=next;setDraft(next);setActiveMark(mark.id);setMode('select');
+ };
+ const abandonText=()=>{draftRef.current=null;isComposing.current=false;setDraft(null);setEditorBox(null);};
+ const draftId=draft?.mark.id;
+ useLayoutEffect(()=>{
+  if(!draftId)return;
+  editor.current?.focus({preventScroll:true});
+ },[draftId,Boolean(editorBox)]);
+ useLayoutEffect(()=>{
+  if(!draft||!prepared)return;
+  const host=previewHost.current,frame=paper.current?.iframe;
+  if(!host||!frame)return;
+  const locate=()=>{
+   const tile=frame.contentDocument?.querySelector<HTMLElement>(`[data-print-picture="${CSS.escape(draft.imageId)}"]`);
+   const surface=draft.mark.anchor==='tile'?tile:tile?.querySelector<HTMLElement>('.development-print-original-image');
+   if(!surface)return;
+   const field=surface.getBoundingClientRect(),viewport=host.getBoundingClientRect(),frameBox=frame.getBoundingClientRect();
+   const xScale=frameBox.width/frame.clientWidth,yScale=frameBox.height/frame.clientHeight;
+   if(!xScale||!yScale)return;
+   const width=Math.min(240,Math.max(112,field.width*xScale));
+   setEditorBox({
+    left:Math.max(0,frameBox.left-viewport.left+host.scrollLeft+Math.min((field.left+field.width*draft.mark.at.x)*xScale,field.right*xScale-width)),
+    top:Math.max(0,frameBox.top-viewport.top+host.scrollTop+(field.top+field.height*draft.mark.at.y)*yScale),width,
+   });
+  };
+  locate();
+  const resize=new ResizeObserver(locate);resize.observe(host);resize.observe(frame);
+  return()=>resize.disconnect();
+ },[draft,prepared,whole]);
  useEffect(()=>{
   modeRef.current=mode;markRef.current=activeMark;
   for(const tile of paper.current?.iframe.contentDocument?.querySelectorAll<HTMLElement>('[data-print-picture]')??[])
    tile.style.cursor=mode==='select'?'default':'crosshair';
  },[activeMark,mode]);
- const dirty=!readonly&&Boolean(layers&&initial&&JSON.stringify(layers)!==initial);
+ const dirty=!readonly&&Boolean(draft||layers&&initial&&JSON.stringify(layers)!==initial);
  const filePath=`sources/${snapshot.sourceId}/development/versions/${snapshot.documentVersion}/attachments`;
  const accessor=(id:string,metadata=false)=>`${filePath}/${id}${metadata?'/metadata':''}?round=${snapshot.roundNumber}`;
  const acquire=useCallback(async(id:string)=>{
@@ -162,7 +205,7 @@ function DevelopmentPrintSheetEditor({basis,parent,path,readonly=false,onClose,o
  useEffect(()=>{
   if(!ready||!layers||!source.current||!previewHost.current)return;
   let live=true,result:Awaited<ReturnType<typeof prepareDevelopmentPrint>>|null=null;
-  setPrepared(false);setInvalidMarks(false);setPreviewOverflow(false);
+  preparedLayers.current=null;setPrepared(false);setInvalidMarks(false);setPreviewOverflow(false);
   void prepareDevelopmentPrint(source.current,noCraftMimes,previewHost.current).then(value=>{
    result=value;
    if(!live){value.dispose();return;}
@@ -184,37 +227,45 @@ function DevelopmentPrintSheetEditor({basis,parent,path,readonly=false,onClose,o
    }));
    if(!readonly)for(const tile of tiles){
     tile.style.cursor=modeRef.current==='select'?'default':'crosshair';
+    for(const line of tile.querySelectorAll<SVGLineElement>('line[marker-end]')){line.style.pointerEvents='stroke';line.style.cursor='pointer';}
     tile.addEventListener('pointerdown',event=>{
-     if(event.button!==0)return;
+     if(event.button!==0||draftRef.current)return;
      const id=tile.dataset.printPicture!,image=tile.querySelector<HTMLElement>('.development-print-original-image')!;
-     const chosen=(event.target as Element).closest<HTMLElement>('[data-print-mark]')?.dataset.printMark;
+     const target=event.target as Element;
+     const chosen=target.closest<HTMLElement>('[data-print-mark]')?.dataset.printMark??
+      target.closest('line[marker-end]')?.getAttribute('marker-end')?.match(/^url\(#arrow-(.+)\)$/)?.[1];
      const mark=layers.images.find(item=>item.attachmentId===id)?.marks.find(item=>item.id===chosen);
-     const at=position(event,image),pointerMode=modeRef.current,selectedMark=markRef.current;
-     if(pointerMode!=='select'||mark?.kind==='text')event.preventDefault();
-     setSelected(id);
+     const pointerMode=modeRef.current,selectedMark=markRef.current;
+     if(pointerMode!=='select'&&!inside(event,image))return;
+     const at=position(event,image);
+     if(pointerMode!=='select'||mark)event.preventDefault();
+     setSelected(id);if(chosen)setActiveMark(chosen);else if(pointerMode==='select')setActiveMark(null);
      tile.setPointerCapture(event.pointerId);
-     tile.addEventListener('pointerup',end=>{
-      if(chosen)setActiveMark(chosen);
+     const finish=(end:PointerEvent)=>{
       if(pointerMode==='select'&&mark?.kind==='text'){
-       const target=position(end,mark.anchor==='tile'?tile:image);
-       editMarks(id,marks=>marks.map(item=>item.id===chosen?{...mark,at:target}:item));
-      }else if(pointerMode==='text'){
-       const box=image.getBoundingClientRect(),inImage=end.clientX>=box.left&&end.clientX<=box.right&&end.clientY>=box.top&&end.clientY<=box.bottom;
-       const fresh:Mark={id:createClientRequestId(),kind:'text',anchor:inImage?'image':'tile',at:position(end,inImage?image:tile),text:'输入制作提示',size:11};
-       editMarks(id,marks=>[...marks,fresh]);setActiveMark(fresh.id);setMode('select');
-      }else if(pointerMode==='arrow'){
+       if(Math.hypot(end.clientX-event.clientX,end.clientY-event.clientY)<4)startText(id,mark);
+       else{
+        const point=position(end,mark.anchor==='tile'?tile:image);
+        editMarks(id,marks=>marks.map(item=>item.id===chosen?{...mark,at:point}:item));
+       }
+      }else if(pointerMode==='text'&&inside(end,image)){
+       startText(id,{id:createClientRequestId(),kind:'text',anchor:'image',at:position(end,image),text:'',size:11});
+      }else if(pointerMode==='arrow'&&Math.hypot(end.clientX-event.clientX,end.clientY-event.clientY)>=4){
        const fresh:Mark={id:createClientRequestId(),kind:'arrow',from:at,to:position(end,image)};
        editMarks(id,marks=>[...marks,fresh]);setActiveMark(fresh.id);setMode('select');
       }else if(pointerMode==='arrow-from'||pointerMode==='arrow-to'){
        editMarks(id,marks=>marks.map(item=>item.id===selectedMark&&item.kind==='arrow'?
         {...item,[pointerMode==='arrow-from'?'from':'to']:position(end,image)}:item));setMode('select');
       }
-     },{once:true});
+     };
+     const release=()=>{tile.removeEventListener('pointerup',finish);};
+     tile.addEventListener('pointerup',finish,{once:true});
+     tile.addEventListener('lostpointercapture',release,{once:true});
     });
    }
-   setPrepared(true);
+   preparedLayers.current=layers;setPrepared(true);
   }).catch(reason=>{if(live){
-   setError(reason instanceof Error?reason.message:'未能排好本版打印稿。');
+   intent.current=null;setError(reason instanceof Error?reason.message:'未能排好本版打印稿。');
    setPreviewOverflow(reason instanceof DevelopmentPrintOverflow);
   }});
   return()=>{live=false;result?.dispose();if(paper.current===result)paper.current=null;};
@@ -231,9 +282,10 @@ function DevelopmentPrintSheetEditor({basis,parent,path,readonly=false,onClose,o
   setCandidates(options.filter((item):item is {id:string;label:string}=>item!==null));
  };
  const toggle=async(id:string)=>{
-  if(!layers||working)return;
+  if(!layers||working||draftRef.current)return;
   if(layers.images.some(image=>image.attachmentId===id)){
-   setLayers({...layers,images:layers.images.filter(image=>image.attachmentId!==id)});setActiveMark(null);return;
+   const images=layers.images.filter(image=>image.attachmentId!==id);
+   setLayers({...layers,images});if(selected===id)setSelected(images[0]?.attachmentId??null);setActiveMark(null);return;
   }
   if(layers.images.length>=4)return;
   setWorking(true);setError('');
@@ -250,7 +302,7 @@ function DevelopmentPrintSheetEditor({basis,parent,path,readonly=false,onClose,o
   setLayers({...layers,images});
  };
  const save=async()=>{
-  if(!layers||working||!prepared||invalidMarks||writing.current||readonly)return;
+  if(!layers||working||!prepared||preparedLayers.current!==layers||invalidMarks||writing.current||readonly)return;
   const body={round:snapshot.roundNumber,documentVersion:snapshot.documentVersion,basisToken:saveBasis,layers,...(archive?{parentSheetId:archive.sheetId}:{})};
   const payload=JSON.stringify(body);
   if(currentKey.current?.payload!==payload)currentKey.current={payload,key:createClientRequestId()};
@@ -263,7 +315,7 @@ function DevelopmentPrintSheetEditor({basis,parent,path,readonly=false,onClose,o
  };
  const print=async()=>{
   const target=paper.current;
-  if(!target||!prepared||invalidMarks||working)return;
+  if(!target||!prepared||preparedLayers.current!==layers||invalidMarks||working)return;
   setWorking(true);setError('');
   try{
    if(identity.current!==sessionCacheVersion())throw Error('登录身份已变化，请重新打开打印稿。');
@@ -282,45 +334,74 @@ function DevelopmentPrintSheetEditor({basis,parent,path,readonly=false,onClose,o
  };
  const hasOriginalPictures=snapshot.document.files.some(file=>file.kind==='款图'||file.kind==='局部图');
  const chosen=layers?.images.find(image=>image.attachmentId===selected),mark=chosen?.marks.find(item=>item.id===activeMark);
- const patchText=(patch:Partial<Extract<Mark,{kind:'text'}>>)=>{
-  if(chosen&&mark?.kind==='text')editMarks(chosen.attachmentId,marks=>marks.map(item=>item.id===mark.id?{...mark,...patch}:item));
+ const commitText=(next?:PrintIntent)=>{
+  const current=draftRef.current;
+  if(!current){if(next==='save')void save();if(next==='print')void print();return;}
+  if(isComposing.current){editor.current?.focus({preventScroll:true});return;}
+  const text=editor.current?.value.trim()??'';
+  if(!text){setError('请填写图上制作提示，或取消这条文字。');editor.current?.focus({preventScroll:true});return;}
+  const updated={...current.mark,text};
+  intent.current=next??null;
+  editMarks(current.imageId,marks=>marks.some(item=>item.id===updated.id)?marks.map(item=>item.id===updated.id?updated:item):[...marks,updated]);
+  abandonText();setError('');
+ };
+ useEffect(()=>{
+  if(!intent.current||!prepared||preparedLayers.current!==layers)return;
+  const action=intent.current;intent.current=null;
+  if(invalidMarks)return;
+  if(action==='save')void save();else void print();
+ });
+ const writeBlocked=working||!prepared||(!draft&&invalidMarks)||Boolean(!layers?.images.length&&(hasOriginalPictures||candidates.length));
+ const composingPointer=(event:{preventDefault:()=>void})=>{if(isComposing.current)event.preventDefault();};
+ const size=(value:number)=>{
+  const size=value as 9|11|14|18;
+  if(draft){const next={...draft,mark:{...draft.mark,size}};draftRef.current=next;setDraft(next);}
+  else if(chosen&&mark?.kind==='text')editMarks(chosen.attachmentId,marks=>marks.map(item=>item.id===mark.id?{...mark,size}:item));
  };
  return <dialog className="development-print-editor" ref={dialog} onCancel={event=>{event.preventDefault();void close();}} aria-label="版单打印标注">
   <header><h2>{archive?.fileName??'开发版单打印'}</h2>
    <Button onClick={()=>setWhole(value=>!value)}>{whole?'实际大小':'整页'}</Button>
-   <Button disabled={!prepared||invalidMarks||working||Boolean(!layers?.images.length&&(hasOriginalPictures||candidates.length))} onClick={()=>void print()}>{DEVELOPMENT_A4_PDF}</Button>
-   {!readonly&&<Button disabled={working||!prepared||invalidMarks||Boolean(archive&&!dirty)||Boolean(!layers?.images.length&&(hasOriginalPictures||candidates.length))} onClick={()=>void save()}>保存</Button>}
+   <Button disabled={writeBlocked} onPointerDown={composingPointer} onClick={()=>commitText('print')}>{DEVELOPMENT_A4_PDF}</Button>
+   {!readonly&&<Button disabled={writeBlocked||Boolean(archive&&!dirty)} onPointerDown={composingPointer} onClick={()=>commitText('save')}>保存</Button>}
    <Button disabled={working} onClick={()=>void close()}>关闭</Button>
   </header>
   {error&&<p role="alert">{error}</p>}
   {error&&previewOverflow&&<DevelopmentPdfOverflowDownload version={{sourceId:snapshot.sourceId,round:snapshot.roundNumber,version:snapshot.documentVersion}}/>}
   {invalidMarks&&<p role="alert">有图上文字超出图格，请移动文字或调整字号。</p>}
-  {!readonly&&layers&&<section aria-label="款图与标注">
-   <Button onClick={()=>void openPicker()}>添加图片</Button>
-   <Button disabled={!chosen} onClick={()=>setMode('text')}>文字</Button>
-   <Button disabled={!chosen} onClick={()=>setMode('arrow')}>箭头</Button>
-   {mode!=='select'&&<p role="status">{mode==='text'?'在选定图格点放文字。':mode==='arrow'?'在原图内拖出箭头。':'在原图放置选中的端点。'}</p>}
+  {!readonly&&layers&&<section className="development-print-edit-tools" aria-label="款图与标注">
+   <Button disabled={Boolean(draft)} onClick={()=>void openPicker()}>选图</Button>
+   <Button disabled={!chosen||Boolean(draft)} onClick={()=>setMode('text')}>文字</Button>
+   <Button disabled={!chosen||Boolean(draft)} onClick={()=>setMode('arrow')}>箭头</Button>
+   {mode!=='select'&&<p role="status">{mode==='text'?'在原图内点放文字。':mode==='arrow'?'在原图内拖出箭头。':'在原图放置选中的端点。'}</p>}
    {pickerOpen&&<fieldset><legend>选择本版原图</legend>{candidates.map(option=><label key={option.id}>
     <input type="checkbox" checked={layers.images.some(i=>i.attachmentId===option.id)} disabled={working||layers.images.length>=4&&!layers.images.some(i=>i.attachmentId===option.id)} onChange={()=>void toggle(option.id)}/>{option.label}
    </label>)}<Button onClick={()=>setPickerOpen(false)}>完成选图</Button></fieldset>}
    <ol>{layers.images.map((image,index)=><li key={image.attachmentId}>
-    <Button onClick={()=>{setSelected(image.attachmentId);setActiveMark(null);}}>选择图 {index+1}</Button>
-    <Button disabled={index===0} onClick={()=>reorder(image.attachmentId,-1)}>前移</Button>
-    <Button disabled={index===layers.images.length-1} onClick={()=>reorder(image.attachmentId,1)}>后移</Button>
-    <Button disabled={working} onClick={()=>void toggle(image.attachmentId)}>移出</Button>
+    <Button disabled={Boolean(draft)} aria-pressed={selected===image.attachmentId} onClick={()=>{setSelected(image.attachmentId);setActiveMark(null);}}>
+     <img className="development-print-selection-thumb" src={resources.current.get(image.attachmentId)?.url} alt=""/>图 {index+1}
+    </Button>
+    <Button disabled={Boolean(draft)||working||index===0} onClick={()=>reorder(image.attachmentId,-1)}>前移</Button>
+    <Button disabled={Boolean(draft)||working||index===layers.images.length-1} onClick={()=>reorder(image.attachmentId,1)}>后移</Button>
+    <Button disabled={Boolean(draft)||working} onClick={()=>void toggle(image.attachmentId)}>移出本次打印</Button>
    </li>)}</ol>
-   {chosen&&<label>本图标注<select aria-label="本图标注" value={mark?.id??''} onChange={event=>setActiveMark(event.target.value||null)}>
+   {chosen&&chosen.marks.length>0&&<label>本图标注<select aria-label="本图标注" disabled={Boolean(draft)} value={mark?.id??''} onChange={event=>setActiveMark(event.target.value||null)}>
     <option value="">选择标注</option>{chosen.marks.map((item,index)=><option key={item.id} value={item.id}>{item.kind==='text'?item.text:`箭头 ${index+1}`}</option>)}
    </select></label>}
-   {mark?.kind==='text'&&<>
-    <label>图上制作提示<textarea aria-label="图上制作提示" value={mark.text} maxLength={300} onChange={event=>patchText({text:event.target.value})}/></label>
-    <label>字号<select aria-label="字号" value={mark.size} onChange={event=>patchText({size:Number(event.target.value) as 9|11|14|18})}>{[9,11,14,18].map(size=><option key={size}>{size}</option>)}</select></label>
-
-   </>}
-   {mark?.kind==='arrow'&&<><Button onClick={()=>setMode('arrow-from')}>移箭尾</Button><Button onClick={()=>setMode('arrow-to')}>移箭尖</Button></>}
-   {mark&&chosen&&<Button onClick={()=>{editMarks(chosen.attachmentId,marks=>marks.filter(item=>item.id!==mark.id));setActiveMark(null);}}>删除标注</Button>}
+   {(draft||mark?.kind==='text')&&<label>字号<select aria-label="字号" value={draft?.mark.size??(mark?.kind==='text'?mark.size:11)} onChange={event=>size(Number(event.target.value))}>{[9,11,14,18].map(points=><option key={points}>{points}</option>)}</select></label>}
+   {!draft&&chosen&&mark?.kind==='text'&&<Button onClick={()=>startText(chosen.attachmentId,mark)}>修改文字</Button>}
+   {!draft&&mark?.kind==='arrow'&&<><Button onClick={()=>setMode('arrow-from')}>移箭尾</Button><Button onClick={()=>setMode('arrow-to')}>移箭尖</Button></>}
+   {!draft&&mark&&chosen&&<Button onClick={()=>{editMarks(chosen.attachmentId,marks=>marks.filter(item=>item.id!==mark.id));setActiveMark(null);}}>删除标注</Button>}
   </section>}
-  <div className={whole?'development-print-fit':'development-print-normal'} ref={previewHost}/>
+  <div className={`development-print-canvas ${whole?'development-print-fit':'development-print-normal'}`} ref={previewHost}>
+   {draft&&editorBox&&<div className="development-print-inline-editor" style={editorBox}>
+    <textarea key={draft.mark.id} ref={editor} aria-label="图上制作提示" defaultValue={draft.text} maxLength={300}
+     onCompositionStart={()=>{isComposing.current=true;}} onCompositionEnd={()=>{isComposing.current=false;}}
+     onKeyDown={event=>{if((event.ctrlKey||event.metaKey)&&event.key==='Enter'&&!event.nativeEvent.isComposing&&event.keyCode!==229){
+      event.preventDefault();commitText();
+     }}}/>
+    <div><Button onPointerDown={composingPointer} onClick={()=>commitText()}>完成文字</Button><Button onClick={abandonText}>取消文字</Button></div>
+   </div>}
+  </div>
   <div hidden>{layers&&ready&&<DevelopmentPrint printRef={source} document={snapshot.document} layers={layers} enteredMaterialFields={snapshot.enteredMaterialFields}
    imageUrl={id=>resources.current.get(id)?.url??'#'}
    sheet={{sourceId:snapshot.sourceId,roundNumber:snapshot.roundNumber,status:'published',version:snapshot.documentVersion,
