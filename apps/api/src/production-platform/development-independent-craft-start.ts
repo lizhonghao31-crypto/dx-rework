@@ -1,4 +1,4 @@
-import {craftDocumentForCommand,originalDevelopmentCraftStep} from './development-board-craft-continuity.js';
+import {craftDocumentForRework,originalDevelopmentCraftStep} from './development-board-craft-continuity.js';
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import type {TrustedActorContext} from '../tools/repositories.js';
@@ -6,16 +6,16 @@ import {isRootActor} from '../access/business-authority.js';
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {ApplicationError} from '../platform/errors.js';
 import {DigitalProductionAccessPolicy,digitalForbidden} from './access-policy.js';
-import {approvedSecondaryCraftRowsForDevelopmentWork} from './secondary-craft-quotation.js';
+import {approvedDevelopmentCraftWork} from './secondary-craft-quotation.js';
 import type {AssembledQuotation} from './quotation-assembly.js';
 import {DigitalProductionTaskService} from './task-service.js';
 import {developmentDocumentRow} from './development-round-repository.js';
 import type {StartDevelopmentCraftRework} from '@dx-rework/contracts/digital-development-execution';
 import {craftHandoverForSample} from './development-craft-handover-repository.js';
 import {boardRevisionAvailable} from './development-board-revision-route.js';
-import {restoreOriginalCraftPrice} from './secondary-craft-rework-basis.js';
+import {activeCraftReworkPricing,restoreOriginalCraftPrice} from './secondary-craft-rework-basis.js';
 import {notifyDevelopmentCraftRequote} from './special-craft-quotation-todos.js';
-import {nativeCraftQuotationRow,pendingNativeCraftContinuation} from './development-native-craft-handover.js';
+import {pendingNativeCraftContinuation} from './development-native-craft-handover.js';
 
 const conflict=(message:string):never=>{throw new ApplicationError('DEVELOPMENT_CRAFT_REWORK_CONFLICT',message,409);};
 
@@ -35,8 +35,10 @@ export async function startIndependentCraftRework(db:PoolClient,database:Pool,ac
   JOIN digital_timeline_craft_steps s ON s.source_id=f.source_id AND s.step_id=p.step_id
   WHERE f.source_id=$1 AND f.kind='工艺完成' ORDER BY f.sequence DESC LIMIT 1`,[sourceId,input.stepId])).rows[0];
  if(!original||original.fact_id!==input.sampleFactId) return conflict('原回样已更新或本道没有可核对的实际回样');
- const document=await craftDocumentForCommand(db,sourceId,original.task_id,input.stepId,input.expectedDocumentVersion,current);
- if(!document)return conflict('开发资料版已更新，请重新核对本道回样');
+ const exact=await craftDocumentForRework(db,sourceId,original.task_id,input.stepId,current);
+ if(!exact||input.expectedDocumentVersion!==current.version&&input.expectedDocumentVersion!==exact.document.version)
+  return conflict('开发资料版已更新，请重新核对本道回样');
+ const {document,step}=exact;
  const review=(await db.query<{task_id:string;state:string}>(`SELECT t.task_id,t.state FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id)
   JOIN digital_timeline_task_positions p ON p.task_id=t.task_id AND p.phase='confirmation' AND p.step_id=$2
   WHERE a.source_id=$1 AND t.route_instance_id=$3 AND t.state<>'cancelled' AND a.task_kind='development_craft_confirmation' LIMIT 2`,[sourceId,input.stepId,original.route_instance_id])).rows;
@@ -57,9 +59,10 @@ export async function startIndependentCraftRework(db:PoolClient,database:Pool,ac
  if(history.duplicate||history.active_id&&(input.action!=='return'||original.previous_rework!==history.active_id))return conflict('本道回样已有重做，请打开原办理记录');
  const quote=(await db.query<AssembledQuotation>('SELECT * FROM digital_quotation_documents WHERE source_id=$1 FOR UPDATE',[sourceId])).rows[0];
  if(!quote?.assembly)return conflict('本道没有可核对的原批准报价');
- const step=await originalDevelopmentCraftStep(db,sourceId,original.task_id,input.stepId);
- const selected=step?await nativeCraftQuotationRow(db,sourceId,quote,step):null;
- const basis=selected?(await approvedSecondaryCraftRowsForDevelopmentWork(db,quote,true)).confirmed.get(selected):undefined;
+ const active=history.active_id?[...(await activeCraftReworkPricing(db,quote.quote_id,true)).values()].find(item=>item.rework_id===history.active_id&&item.step_id===input.stepId):undefined;
+ if(history.active_id&&!active)return conflict('本道重做依据已更新，请重新读取');
+ const basis=await approvedDevelopmentCraftWork(db,quote,sourceId,step,active,true);
+ const selected=basis?.rowId;
  if(!selected||!basis)return conflict('本道没有仍适用的原批准，须在原报价入口核对');
  const worker=original.assignee_id&&await policy.lockActiveRole(original.assignee_id,'pattern_room_worker')?original.assignee_id:null;
  const id=randomUUID(),now=businessNow().toISOString(),round=document.round_number??1;
@@ -105,7 +108,9 @@ export async function keepIndependentCraftPrice(db:PoolClient,actor:TrustedActor
  if(!version)return conflict('本道报价版本已变或报价仍在审批，不能沿用原价');
  // The rollback also undoes restoration if the original supplier, author or
  // approved scope is no longer valid now. The earlier saved price isn't proof.
- const current=(await approvedSecondaryCraftRowsForDevelopmentWork(db,quote,true)).confirmed.get(saved.quote_row_id);
+ const active=(await activeCraftReworkPricing(db,quote.quote_id,true)).get(saved.quote_row_id);
+ const step=active?.rework_id===reworkId&&active.task_id?await originalDevelopmentCraftStep(db,sourceId,active.task_id,saved.step_id):null;
+ const current=step?await approvedDevelopmentCraftWork(db,quote,sourceId,step,active,true):null;
  if(current?.decisionId!==saved.original_decision_id)return conflict('原工艺批准或加工厂已经失效，不能沿用原价');
  return {sourceId,reworkId,stepId:saved.step_id,version};
 }

@@ -1,3 +1,5 @@
+import {craftDocumentForRework} from './development-board-craft-continuity.js';
+import {developmentDocumentRow} from './development-round-repository.js';
 import type {PoolClient} from 'pg';
 import type {DevelopmentCraftHandling} from '@dx-rework/contracts/digital-development-execution';
 import type {DigitalTask} from '@dx-rework/contracts/digital-production-tasks';
@@ -75,7 +77,8 @@ export async function readCraftHandling(db:PoolClient,actor:TrustedActorContext,
       LEFT JOIN digital_secondary_craft_quote_decisions d USING(quote_id,row_id,revision)
       WHERE price.craft_rework_id=r.rework_id AND price.submitted AND (d.decision IS NULL OR d.decision='approved')) LIMIT 1) restorable ON true
    WHERE f.source_id=$1 AND f.kind='工艺完成' ORDER BY p.step_id,f.sequence DESC`,[sourceId]);
- return rows.flatMap(row=>{
+ const document=design&&rows.length?await developmentDocumentRow(db,sourceId):null;
+ const results=await Promise.all(rows.map(async row=>{
   const review=row.review_task_id?scope.get(row.review_task_id):undefined,work=scope.get(row.work_task_id);
   const receipt=row.receipt_task_id?scope.get(row.receipt_task_id):undefined;
   if(!work&&!review&&!receipt)return [];
@@ -87,13 +90,17 @@ export async function readCraftHandling(db:PoolClient,actor:TrustedActorContext,
   // That does not make the designer's task executable or extend it to peers.
   const workOwner=Boolean(maker&&work?.assigneeId===actor.actorId);
   if(!(root||ownerCanEdit||reviewOwner||clerkOwner||workOwner))return [];
-  const state=row.received?'received':returned?'returned':active?'handover':reviewState?'review':'recorded';
+  const state:DevelopmentCraftHandling['state']=row.received?'received':returned?'returned':active?'handover':reviewState?'review':'recorded';
+  const mayReturn=reviewOwner&&(reviewState||active);
+  const mayStart=design&&(root||ownerCanEdit)&&!returned&&!row.live_attempt&&review?.state==='completed'&&(row.received||!row.handover_id);
+  const canRework=Boolean(document&&(mayReturn||mayStart)&&await craftDocumentForRework(db,sourceId,row.work_task_id,row.step_id,document));
   return [{stepId:row.step_id,sampleFactId:row.fact_id,label:row.kind==='printing'?'印花':row.kind==='embroidery'?'绣花':row.craft_label??'特殊工艺',
    workTaskId:row.work_task_id,reviewTaskId:row.review_task_id,handoverFactId:row.handover_id,receiptTaskId:row.receipt_task_id,
    state,occurredAt:row.recorded_at.toISOString(),recipientName:row.recipient_name,
-   photoIds:row.photo_ids,canConfirm:reviewOwner&&reviewState,canReturn:reviewOwner&&(reviewState||active),
-   canStart:Boolean(design&&(root||ownerCanEdit)&&!returned&&!row.live_attempt&&review?.state==='completed'&&(row.received||!row.handover_id)),
+   photoIds:row.photo_ids,canConfirm:reviewOwner&&reviewState,canReturn:canRework&&mayReturn,
+   canStart:canRework&&mayStart,
    canReceive:clerkOwner&&active&&receipt?.state==='ready',
    ...(design&&(root||ownerCanEdit||reviewOwner)&&row.restore_id&&row.restore_version?{keepPrice:{reworkId:row.restore_id,version:row.restore_version}}:{})}];
- });
+ }));
+ return results.flat();
 }

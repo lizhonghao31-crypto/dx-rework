@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {isDeepStrictEqual} from 'node:util';
 import {developmentCraftOptions,type DevelopmentDocument} from '@dx-rework/contracts/digital-development';
 import type {QuotationAssembly} from '@dx-rework/contracts/digital-quotation';
 
@@ -31,4 +32,8 @@ export function secondaryCraftDevelopmentBasis(snapshot:CraftSnapshot,row:RowRef
  })).digest('hex');
  return {sourceId:snapshot.sourceId,round:snapshot.round,sourceVersion:snapshot.version,
   stepKey:selected.key,label:selected.label,requirement,fingerprint};
+}
+
+export function sameDevelopmentCraftRequirements(left:ReturnType<typeof secondaryCraftDevelopmentBasis>,right:ReturnType<typeof secondaryCraftDevelopmentBasis>){
+ return Boolean(left&&right&&left.stepKey===right.stepKey&&isDeepStrictEqual(left.requirement,right.requirement));
 }

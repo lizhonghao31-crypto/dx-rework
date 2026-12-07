@@ -1,5 +1,5 @@
 import {developmentDocumentRow} from './development-round-repository.js';
-import {craftDocumentForCommand} from './development-board-craft-continuity.js';
+import {craftDocumentForConfirmation} from './development-board-craft-continuity.js';
 import {canContinueBoardWork,workbenchBoardBrief} from './development-workbench-board-brief.js';
 import {keepIndependentCraftPrice,startIndependentCraftRework} from './development-independent-craft-start.js';
 import {independentCraftTask,receiveIndependentCraftSample} from './development-independent-craft-handover.js';
@@ -108,7 +108,7 @@ export class DevelopmentExecutionService {
       // Preserve the existing exact independent attempt on non-board legacy
       // revisions. Its work/sample and open status are still checked by complete.
       const originalAttempt=independent?.phase==='confirmation'&&independent.step_id===input.stepId&&current?.version===input.expectedDocumentVersion;
-      if(current?.status!=='published'||!originalAttempt&&!await craftDocumentForCommand(db,sourceId,input.taskId,input.stepId,input.expectedDocumentVersion,current))
+      if(current?.status!=='published'||!originalAttempt&&!await craftDocumentForConfirmation(db,sourceId,input.taskId,input.stepId,input.expectedDocumentVersion,current))
        fail('资料版已更新，请重新核对本道回样');
       return new DevelopmentRouteService(this.database,this.patternOrders).complete(db,actor,sourceId,{taskId:input.taskId,
         note:'确认工艺并转交文员',craftExecution:null,result:'通过',nextAssigneeId:null,sentDate:null,trackingNo:null},key,input);

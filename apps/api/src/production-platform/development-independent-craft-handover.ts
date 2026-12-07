@@ -8,8 +8,10 @@ import {ApplicationError} from '../platform/errors.js';
 import {craftHandoverForSample} from './development-craft-handover-repository.js';
 import {DigitalProductionTaskService} from './task-service.js';
 import {plannedRecipient} from './development-arrangement.js';
+import {activeCraftReworkPricing} from './secondary-craft-rework-basis.js';
+import {originalDevelopmentCraftStep} from './development-board-craft-continuity.js';
 import type {AssembledQuotation} from './quotation-assembly.js';
-import {approvedSecondaryCraftRowsForDevelopmentWork} from './secondary-craft-quotation.js';
+import {approvedDevelopmentCraftWork} from './secondary-craft-quotation.js';
 
 export type ExactIndependentCraft={rework_id:string;source_id:string;document_round:number;step_id:string;version:number;quote_id:string;quote_row_id:string;
  original_sample_fact_id:string;continuation_review_task_id:string|null;phase:'work'|'confirmation'|'logistics';anchor_task_id:string;closed_at:Date|null};
@@ -27,7 +29,10 @@ export async function independentCraftTask(db:Pick<PoolClient,'query'>,sourceId:
 export async function independentCraftCompletionBasis(db:PoolClient,work:ExactIndependentCraft,lock=true){
  const quote=(await db.query<AssembledQuotation>(`SELECT * FROM digital_quotation_documents WHERE quote_id=$1 AND source_id=$2${lock?' FOR UPDATE':''}`,[work.quote_id,work.source_id])).rows[0];
  if(!quote)return null;
- return (await approvedSecondaryCraftRowsForDevelopmentWork(db,quote,lock)).confirmed.get(work.quote_row_id)??null;
+ const active=(await activeCraftReworkPricing(db,work.quote_id,lock)).get(work.quote_row_id);
+ if(active?.rework_id!==work.rework_id||active.task_id!==work.anchor_task_id)return null;
+ const step=await originalDevelopmentCraftStep(db,work.source_id,work.anchor_task_id,work.step_id);
+ return step?approvedDevelopmentCraftWork(db,quote,work.source_id,step,active,lock):null;
 }
 
 export async function independentCraftReviewSample(db:PoolClient,work:ExactIndependentCraft){
