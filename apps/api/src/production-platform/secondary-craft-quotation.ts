@@ -20,7 +20,7 @@ import {assembleQuotation,inheritedCraftPriceOrigin,type AssembledQuotation} fro
 import {secondaryCraftDevelopmentBasis} from './secondary-craft-development-basis.js';
 import {activeCraftReworkPricing,inCraftRequote,matchesCraftReworkApproval,type CraftReworkPricing} from './secondary-craft-rework-basis.js';
 import {readInstructionCraftPriceLineage} from './secondary-craft-instruction-lineage.js';
-import {matchedBoardCraftApprovalBasis,matchedCraftApprovalRequirements} from './secondary-craft-board-lineage.js';
+import {matchedBoardCraftApprovalBasis,matchedCraftApprovalRequirements,originalBoardCraftStep} from './secondary-craft-board-lineage.js';
 import {developmentDocumentSnapshot} from './development-document-snapshot.js';
 import {lockSecondaryCraftApprover,readSecondaryCraftApprover,readSecondaryCraftRoot} from './secondary-craft-approval-authority.js';
 import {lockSecondaryCraftSupplier,readSecondaryCraftSupplierOptions} from './secondary-craft-suppliers.js';
@@ -93,7 +93,7 @@ export async function hasPublishedSecondaryCraft(db:Pick<PoolClient,'query'>,sou
   ||document.washing&&document.washing!=='免洗'||document.craftSteps?.length));
 }
 
-async function targets(db:Pick<PoolClient,'query'>,quote:AssembledQuotation):Promise<Target[]>{
+async function targets(db:Pick<PoolClient,'query'>,quote:AssembledQuotation,originalBoardWork=false):Promise<Target[]>{
  const assembly=quote.assembly,sourceId=quote.source_id;
  const rows=requiredCraftRows(quote);
  if(!rows.length)return [];
@@ -115,6 +115,25 @@ async function targets(db:Pick<PoolClient,'query'>,quote:AssembledQuotation):Pro
  if(!sourceId)return [];
  const source=await developmentDocumentRow(db,sourceId);
  const document=source?.status==='published'&&(source.round_number??1)===assembly.roundNumber?source.document as DevelopmentDocument:null;
+ // Same-order board-only publication intentionally does not republish the
+ // quotation. The craft work can still use its exact frozen evidence; this
+ // option is never used by commercial quote or frozen-sourcing confirmation.
+ const sourceRound=source?.round_number??1;
+ const frozenBoard=originalBoardWork&&!document&&source?.status==='published'&&
+  await isBoardRevisionRound(db,sourceId,sourceRound)&&await boardOnlyContinuity(db,sourceId,assembly.roundNumber,sourceRound)
+  ?await developmentDocumentSnapshot(db,sourceId,assembly.roundNumber,assembly.sourceVersion,true):null;
+ const frozenTargets=new Map<string,{id:string;basis:NonNullable<ReturnType<typeof secondaryCraftDevelopmentBasis>>}>();
+ if(frozenBoard&&source){
+  for(const row of rows){
+   const ref=assembly.rows[row.rowId];
+   if(ref?.kind!=='craft'||ref.stage!=='development')continue;
+   const stepId=await originalBoardCraftStep(db,sourceId,assembly.roundNumber,ref);
+   const own={sourceId,round:assembly.roundNumber,version:frozenBoard.documentVersion,ref};
+   if(!stepId||!await matchedBoardCraftApprovalBasis(db,{sourceId,round:sourceRound,version:source.version,document:source.document,ref},{...own,stepId}))continue;
+   const basis=secondaryCraftDevelopmentBasis({...own,document:frozenBoard.document},ref);
+   if(basis)frozenTargets.set(row.rowId,{id:stepId,basis});
+  }
+ }
  const orderId=quote.production_order_id;
  const instruction=orderId&&rows.some(row=>assembly.rows[row.rowId]?.stage==='bulk')
   ?(await db.query<{document:InstructionDocument;version:number}>(`SELECT v.document,v.version
@@ -160,6 +179,12 @@ async function targets(db:Pick<PoolClient,'query'>,quote:AssembledQuotation):Pro
   const ref=assembly.rows[row.rowId]!,assignment=quote.assignments.find(value=>value.rowId===row.rowId);
   const common={rowId:row.rowId,label:row.name,round:assembly.roundNumber,stage:ref.stage,
    authorId:assignment?.priceAssigneeId??null,role:assignment?.priceRole??'',pricingUnit:'件'};
+  const frozen=frozenTargets.get(row.rowId);
+  if(frozen){
+   const requirement=frozen.basis.requirement;
+   return [{...common,originalStepId:frozen.id,scopeId:sourceId,sourceVersion:frozen.basis.sourceVersion,basis:frozen.basis.fingerprint,
+    attachmentIds:requirement?.attachmentIds??[],instructions:[requirement?.part,requirement?.specification,requirement?.instructions].filter(Boolean).join(' ')}];
+  }
   if(ref.stage==='development'&&source&&document){
    if(ref.sourceRef===`craft:${document.washing}`&&document.washing!=='免洗'){
     return [{...common,scopeId:sourceId,sourceVersion:source.version,attachmentIds:[],instructions:document.washingMethod??'',
@@ -273,7 +298,7 @@ function currentReworkQuotation(target:Target,active:CraftReworkPricing|undefine
 export async function secondaryCraftDetail(db:PoolClient,actor:TrustedActorContext,quote:AssembledQuotation,roles:ReadonlySet<string>,rowId:string,
  query:{supplierSearch?:string|undefined;version?:number|undefined}={},designerHistory=false){
  if(!await secondaryCraftReady(db))conflict('联合报价流程尚未就绪');
- const target=(await targets(db,quote)).find(item=>item.rowId===rowId);
+ const target=(await targets(db,quote,true)).find(item=>item.rowId===rowId);
  const maker=target?.authorId===actor.actorId&&roles.has(target.role);
  const approver=await approvalAuthority(db,actor,roles);
  if(!maker&&!approver&&!designerHistory)digitalNotFound();
@@ -285,7 +310,7 @@ export async function secondaryCraftDetail(db:PoolClient,actor:TrustedActorConte
   WHERE r.quote_id=$1 AND r.row_id=$2 ORDER BY r.revision DESC`,[quote.quote_id,rowId]);
  const readable=history.filter(row=>maker&&row.author_id===actor.actorId||row.submitted&&designerHistory||canReview(approver,actor.actorId,row));
  const original=target&&inheritedCraftPriceOrigin(quote,rowId)
-  ?(await approvedSecondaryCraftRows(db,quote,false)).inherited.get(rowId):undefined;
+  ?(await approvedSecondaryCraftRowsForDevelopmentWork(db,quote,false)).inherited.get(rowId):undefined;
  const inherited=original&&(maker||designerHistory||canReview(approver,actor.actorId,original))?original:undefined;
  const versions=[...new Set([...readable.map(row=>row.revision),...(inherited?[inherited.revision]:[])])].sort((left,right)=>right-left);
  if(query.version===undefined){
@@ -294,7 +319,7 @@ export async function secondaryCraftDetail(db:PoolClient,actor:TrustedActorConte
   if(requested)return requested;
   const localVersion=history[0]?.revision??0;
   if(target&&work&&!inCraftRequote(work)){
-   const approved=(await approvedSecondaryCraftRows(db,quote,false)).confirmed.get(rowId);
+   const approved=(await approvedSecondaryCraftRowsForDevelopmentWork(db,quote,false)).confirmed.get(rowId);
    const effective=approved?.decisionId===work.original_decision_id?readable.find(row=>row.decision_id===approved.decisionId)??inherited:undefined;
    if(effective?.decision_id===work.original_decision_id)
     return {...inheritedCraftDetail(target,effective,localVersion,versions,Boolean(maker),false),keptOriginalPrice:true as const};
@@ -365,9 +390,9 @@ export async function secondaryCraftDirectory(db:Pick<PoolClient,'query'>,actor:
   catch(error){if(error instanceof ApplicationError&&error.statusCode===404)continue;throw error;}
   const revisions=await latest(db,quote.quote_id);
   const adopted=Object.keys(quote.price_sources).some(rowId=>inheritedCraftPriceOrigin(quote,rowId))
-   ?(await approvedSecondaryCraftRows(db,quote,false)).inherited:null;
+   ?(await approvedSecondaryCraftRowsForDevelopmentWork(db,quote,false)).inherited:null;
   const reworks=await activeCraftReworkPricing(db,quote.quote_id);
-  for(const target of await targets(db,quote)){
+  for(const target of await targets(db,quote,true)){
    const revision=revisions.get(target.rowId);
    const version=revision?.revision??0;
    const inherited=adopted?.get(target.rowId),maker=target.authorId===actor.actorId&&roles.has(target.role);
@@ -396,7 +421,7 @@ export async function secondaryCraftDirectory(db:Pick<PoolClient,'query'>,actor:
 export async function saveSecondaryCraft(db:PoolClient,actor:TrustedActorContext,quote:AssembledQuotation,roles:ReadonlySet<string>,rowId:string,
  input:SecondaryCraftQuoteInput,submit:boolean){
  if(!await secondaryCraftReady(db))conflict('联合报价流程尚未就绪');
- const target=(await targets(db,quote)).find(item=>item.rowId===rowId)??digitalNotFound();
+ const target=(await targets(db,quote,true)).find(item=>item.rowId===rowId)??digitalNotFound();
  if(target.authorId!==actor.actorId||!roles.has(target.role))digitalForbidden();
  const row=(await latest(db,quote.quote_id)).get(rowId);
  if(input.expectedVersion!==(row?.revision??0))conflict('工艺报价版本已变，请重新核对');
@@ -429,7 +454,7 @@ export async function decideSecondaryCraft(db:PoolClient,actor:TrustedActorConte
  if(!await secondaryCraftReady(db))conflict('联合报价流程尚未就绪');
  const approver=await approvalAuthority(db,actor,roles,true);
  if(!approver)digitalForbidden();
- const target=(await targets(db,quote)).find(item=>item.rowId===rowId)??digitalNotFound();
+ const target=(await targets(db,quote,true)).find(item=>item.rowId===rowId)??digitalNotFound();
  const row=(await latest(db,quote.quote_id)).get(rowId);
  if(!current(target,row)||row.revision!==input.expectedVersion||row.decision||!canReview(approver,actor.actorId,row))
   return conflict('工艺报价已变或已处理，请重新核对');
@@ -459,17 +484,20 @@ export async function decideSecondaryCraft(db:PoolClient,actor:TrustedActorConte
 export function approvedSecondaryCraftRows(db:Pick<PoolClient,'query'>,quote:AssembledQuotation,lock:boolean){
  return resolveSecondaryCraftApprovals(db,quote,lock,false);
 }
+export function approvedSecondaryCraftRowsForDevelopmentWork(db:Pick<PoolClient,'query'>,quote:AssembledQuotation,lock:boolean){
+ return resolveSecondaryCraftApprovals(db,quote,lock,false,true);
+}
 // Confirming a new customer quote is deliberately stricter. Only the already
 // frozen sourcing action may ignore a standalone, never-submitted candidate.
 export function approvedSecondaryCraftRowsForFrozenSourcing(db:Pick<PoolClient,'query'>,quote:AssembledQuotation,lock:boolean){
  return resolveSecondaryCraftApprovals(db,quote,lock,true);
 }
-async function resolveSecondaryCraftApprovals(db:Pick<PoolClient,'query'>,quote:AssembledQuotation,lock:boolean,frozenSourcing:boolean){
+async function resolveSecondaryCraftApprovals(db:Pick<PoolClient,'query'>,quote:AssembledQuotation,lock:boolean,frozenSourcing:boolean,originalBoardWork=false){
  const required=requiredCraftRows(quote);
  const confirmed=new Map<string,SecondaryCraftApprovalRef>();
  const inherited=new Map<string,Revision>();
  if(!required.length)return {required,confirmed,inherited};
- const selected=await targets(db,quote),rows=await adoptedDecisions(db,quote);
+ const selected=await targets(db,quote,originalBoardWork),rows=await adoptedDecisions(db,quote);
  const reworks=await activeCraftReworkPricing(db,quote.quote_id,lock);
  const wu=[...rows.values()].some(row=>row.decision==='approved'&&row.decision_authority!=='root_superuser')
   ?await (lock?lockSecondaryCraftApprover(db):readSecondaryCraftApprover(db)):null;

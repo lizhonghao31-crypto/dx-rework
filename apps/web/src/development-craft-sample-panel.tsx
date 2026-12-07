@@ -135,7 +135,7 @@ export function DevelopmentCraftSamplePanel({sourceId,documentVersion,mode,selec
    return <section className="designer-craft-row" key={row.key} id={row.stepId?`designer-craft-${row.stepId}`:undefined} tabIndex={row.stepId?-1:undefined}
     aria-label={row.label} data-designer-craft-step={row.stepId}>
     <header><h3>{row.label}</h3><span data-state-tone={state==='已完成'?'success':item?tones[item.state]:'neutral'}>{state}</span></header>
-    {stale?<p>原待办已不是当前办理，请从原任务查阅。 {original&&<a href={urls.pageUrl(`ui/digital-production?task=${original.taskId}&taskView=read`)}>查看原任务</a>}</p>:<>{item&&sample(item,row)}
+    {stale?<p><span>原待办已不是当前办理，请从原任务查阅。</span> {original&&<a href={urls.pageUrl(`ui/digital-production?task=${original.taskId}&taskView=read`)}>查看原任务</a>}</p>:<>{item&&sample(item,row)}
      {attempt?.keepPrice&&<Button label="沿用原价" isDisabled={actionsDisabled||paused(attempt.stepId)}
       onClick={()=>void send(null,'keep',false,{stepId:attempt.stepId,...attempt.keepPrice!})}/>}</>}
    </section>;

@@ -13,7 +13,7 @@ import {developmentDocumentRow} from './development-round-repository.js';
 import {DigitalProductionTaskService} from './task-service.js';
 import {plannedRecipient} from './development-arrangement.js';
 import type {AssembledQuotation} from './quotation-assembly.js';
-import {approvedSecondaryCraftRows} from './secondary-craft-quotation.js';
+import {approvedSecondaryCraftRowsForDevelopmentWork} from './secondary-craft-quotation.js';
 
 export type NativeCraftReview={sourceId:string;routeId:string;round:number;position:number;stepId:string;sampleFactId:string;reviewTaskId:string;nextKind:string|null};
 
@@ -66,7 +66,7 @@ export async function nativeCraftWorkApproval(db:PoolClient,sourceId:string,task
  if(!step||step.round_number!==round)return {managed:true,approval:null};
  const quote=(await db.query<AssembledQuotation>(`SELECT * FROM digital_quotation_documents WHERE source_id=$1${lock?' FOR UPDATE':''}`,[sourceId])).rows[0];
  const row=quote?await nativeCraftQuotationRow(db,sourceId,quote,step):null;
- const approval=quote&&row?(await approvedSecondaryCraftRows(db,quote,lock)).confirmed.get(row)??null:null;
+ const approval=quote&&row?(await approvedSecondaryCraftRowsForDevelopmentWork(db,quote,lock)).confirmed.get(row)??null:null;
  return {managed:true,approval};
 }
 
