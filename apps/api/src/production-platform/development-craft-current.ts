@@ -70,14 +70,21 @@ export async function readDevelopmentCraftCurrent(db:PoolClient,sourceId:string,
     phase:active.phase,sample:matched,...(keepPrice?{keepPrice}:{})});
    continue;
   }
-  const work=prior?byTask.get(prior.workTaskId):undefined;
-  if(work&&bound.includes(work)&&prior){
+  if(prior){
    const phase=prior.state==='review'?'confirmation':prior.state==='handover'?'logistics':'settled';
-   const taskId=phase==='confirmation'?prior.reviewTaskId:phase==='logistics'?prior.receiptTaskId:work.taskId;
-   const completed=settled.get(work.taskId);
-   const reworkId=completed?.step_id===stepId&&completed.document_round===work.routeVersion?completed.rework_id:null;
-   result.push({stepId,roundNumber:work.routeVersion,reworkId,taskId:taskId&&byTask.has(taskId)?taskId:null,phase,sample:prior});
-   continue;
+   const sampleTaskId=phase==='confirmation'?prior.reviewTaskId:phase==='logistics'?prior.receiptTaskId:prior.workTaskId;
+   const current=bound.find(task=>task.taskId===sampleTaskId);
+   // The original sample projection grants the exact review (or receipt)
+   // independently of the predecessor. A delegated reviewer must not need
+   // access to the maker's work task to act on their authorized sample.
+   const anchor=current??bound.find(task=>task.taskId===prior.workTaskId||
+    task.taskId===prior.reviewTaskId||task.taskId===prior.receiptTaskId);
+   if(anchor){
+    const completed=settled.get(prior.workTaskId);
+    const reworkId=completed?.step_id===stepId&&completed.document_round===anchor.routeVersion?completed.rework_id:null;
+    result.push({stepId,roundNumber:anchor.routeVersion,reworkId,taskId:current?.taskId??null,phase,sample:prior});
+    continue;
+   }
   }
   const open=bound.filter(isOpen),task=open.length===1?open[0]:undefined;
   result.push({stepId,roundNumber:task?.routeVersion??round,reworkId:null,taskId:task?.taskId??null,

@@ -12,6 +12,7 @@ import {DevelopmentExecutionService} from '../../apps/api/src/production-platfor
 import {acceptNativeCraftSample,exerciseDevelopmentSlaNative} from '../helpers/development-sla-native-fixture.js';
 import {TodoProjectionService} from '../../apps/api/src/todos/projection-service.js';
 import {TodoService} from '../../apps/api/src/todos/service.js';
+import {DigitalProductionTaskService} from '../../apps/api/src/production-platform/task-service.js';
 import {DigitalQuotationService} from '../../apps/api/src/production-platform/quotation-service.js';
 import {ProductionInstructionService} from '../../apps/api/src/production-platform/production-instruction-service.js';
 import {productionReadinessFixture} from '../helpers/production-readiness-fixture.js';
@@ -193,7 +194,16 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
   const confirm=()=>execution.confirmCraftSample(designer,sourceId,{taskId:sample.reviewTaskId!,stepId:sample.stepId,sampleFactId:sample.sampleFactId,
    expectedDocumentVersion:pending.sheet.version},randomUUID());
   const transferred=path==='原回样'?await (async()=>{
-   const review=await h.open(designer.actorId,1165,{},'/ui/home');
+   const delegate=await h.dedicated('sample_designer','TEST 原工艺确认实际委派设计师');
+   await new DigitalProductionTaskService(db).reassign(f.root,sample.reviewTaskId!,delegate.id,randomUUID());
+   const review=await h.open(delegate.id,1165,{},'/ui/home');
+   const response=await review.page.request.get(h.base+`/api/digital-production/sources/${sourceId}/execution`);
+   expect(response.status(),await response.text()).toBe(200);
+   const view=await response.json();
+   expect(view.tasks.find((item:{taskId:string})=>item.taskId===work.taskId)).toBeUndefined();
+   expect(view.craftHandling.find((item:{stepId:string})=>item.stepId===sample.stepId)).toMatchObject({sampleFactId:sample.sampleFactId,canConfirm:true});
+   expect(view.craftCurrent?.find((item:{stepId:string})=>item.stepId===sample.stepId)).toMatchObject({
+    taskId:sample.reviewTaskId,phase:'confirmation',sample:{sampleFactId:sample.sampleFactId,canConfirm:true}});
    const destination=todoDestination({routeName:'digital_development',entityId:sourceId,todoId:sample.reviewTaskId!,craftReviewStepId:sample.stepId});
    let releaseSample!:()=>void,reads=0;
    const held=new Promise<void>(resolve=>{releaseSample=resolve;});
