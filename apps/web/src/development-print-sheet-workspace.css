@@ -7,3 +7,10 @@
 .development-print-normal { max-width: 100%; overflow: auto; }
 .development-print-fit { height: 628px; min-width: 0; overflow: auto; }
 .development-print-fit iframe { transform: scale(.79); transform-origin: top left; }
+
+.development-print-canvas { position: relative; }
+.development-print-edit-tools li { display: flex; flex-wrap: wrap; align-items: center; }
+.development-print-selection-thumb { width: 32px; height: 32px; object-fit: contain; vertical-align: middle; margin-right: 6px; }
+.development-print-inline-editor { position: absolute; z-index: 1; padding: 6px; border-radius: 6px; background: white; border: 1px solid #8a3039; box-sizing: border-box; }
+.development-print-inline-editor textarea { display: block; width: 100%; min-height: 50px; box-sizing: border-box; color: #a61928; }
+.development-print-inline-editor > div { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
