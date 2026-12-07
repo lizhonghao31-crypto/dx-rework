@@ -2351,7 +2351,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const doc=initialDevelopmentDocument(),materialId=doc.materials[0]!.materialId,craftBoard=await h.f.image(designer);
    Object.assign(doc,{craft:'印花',craftSteps:[craftCoverageSteps[0]],craftOrderConfirmed:true,craftRequirements:[{stepKey:'printing',part:'原部位',specification:'原规格',instructions:'原工艺说明',attachmentIds:[craftBoard]}],quantity:1,sampleSize:'M',sizes:['M'],sizeQuantities:[1],measurements:[{name:'袖长',values:['60']}],
     workbenchSheet:{version:1,styleName:'TEST 原款名',gender:'男装',boardType:'头版',brand:'TEST 原品牌',processingSelected:true,referenceNote:'',sewingRows:[{rowId:randomUUID(),color:'黑',size:'M',quantity:1}]},
-    materials:[{...doc.materials[0]!,name:'TEST 原主料',supplier:'TEST 原布行',quantity:'5',quantityUnit:'米',color:'黑',composition:'棉',specification:'原样 40支',requiredThisRound:true}],
+    materials:[{...doc.materials[0]!,name:'TEST 原主料',supplier:'TEST 原布行',quantity:'5',quantityUnit:'米',width:'150',color:'黑',composition:'棉',specification:'原样 40支',requiredThisRound:true}],
     files:[{attachmentId:await h.f.image(designer),kind:'款图'},{attachmentId:craftBoard,kind:'工艺开发板'}]});
    const saved=await forms.save(designer,sourceId,{expectedVersion:0,document:doc},randomUUID());
    const category=(await h.db.query("SELECT price_id AS id,version FROM pattern_room_prices WHERE kind='category' AND enabled ORDER BY price_id LIMIT 1")).rows[0]!;
