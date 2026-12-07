@@ -1,58 +1,63 @@
 {
   "version": 1,
-  "base": "fae0843b00deae546d99159ed238a2418fa625c5",
-  "sourceFingerprint": "ec523fe213da83ec181f42de6375ebf68d1211a4447a6ba8c03b5f19dbb6cdb6",
+  "base": "5eff376af55cafea61e7e70da566ef6964f52828",
+  "sourceFingerprint": "a8cb099fdea2468070e7d3f4e958f2d0dfd098449e0b8f8298712bff10949222",
   "risk": "full",
   "rules": [
     {
-      "rule": "原开发版打印弹窗就地在已选原图上编辑文字与箭头，确认文字后同一份已提交标注进入原保存和横向 A4 输出。",
-      "source": "Eric 已授权的模块 02 订单详情体验施工方案 v3 第三节。https://chatgpt.com/library?file_id=libfile_fde3_f-c7cdc5eba01c81919264bee11b728883_c8d3bf5d609c8191bce6411a30e94d44",
-      "initialization": "用同一真实 Chromium 原开发单打印入口和隔离 PostgreSQL，把固定的四个原图和历史稿走选图、书写、新旧稿及打印 PDF.js 打开流程。",
-      "dateAndPermission": "原保存稿、已发布资料、时钟、图片来源和权限复核未变；实际撤权后原打印动作仍拦截。",
-      "expectation": "旧版本缺少图上真实编辑区域，修后 Chromium 原生组合事件从拼写、候选提交到改单字保留焦点和画布；1 至 4 图、换序、缩放、字号、移箭端、重开各据保留，另存不改旧稿。真实桌面输入法待现场，不用程序拼字冒充。",
+      "rule": "Keep original board material bindings and authorize the exact attachment for each board order",
+      "source": "Module 02 Acceptance follow-up v1, B1–B2",
+      "initialization": "New isolated PostgreSQL with repository schema, Chromium and signed original App actors. Prepare mother, child, further authorized grandchild, same-root sibling without this original and an unrelated order.",
+      "dateAndPermission": "Native parent-only and child-only pattern room users load the actual previews and download the same original bytes. Actors with only the opposite order cannot read it.",
+      "expectation": "Actual board revision on the parent succeeds without removing previous bindings; exact authorized child and further inherited boards work, unrelated/sibling/invalid bindings do not; the original development and instruction continue to downstream independently. The old runner returned 409 on the same directory and the old download route could return 403 to the authorized child user.",
       "writes": [
-        "apps/web/src/development-print-sheet-workspace.css",
-        "apps/web/src/development-print-sheet-workspace.tsx",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
+        "apps/api/src/pattern-room/order-attachment-inheritance.ts",
+        "apps/api/src/pattern-room/order-attachments.ts",
+        "apps/api/src/pattern-room/order-reader.ts",
+        "apps/api/src/pattern-room/order-service.ts",
+        "tests/acceptance/supplychain-settings-browser.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
       ],
       "reads": [
-        "apps/web/src/development-print-preview.ts#prepareDevelopmentPrint",
-        "apps/web/src/development-print-picture-layout.tsx#DevelopmentPrintPictures",
-        "apps/api/src/production-platform/development-print-sheet-service.ts"
+        "apps/api/src/pattern-room/order-reader.ts",
+        "apps/api/src/pattern-room/order-attachment-inheritance.ts"
       ],
       "oldTests": [
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts#prints one to four original images"
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#publishes a board revision on the original source and a separate original instruction version",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#shows the assigned revision paper task documents without requesting unavailable production readiness"
       ],
-      "newTests": [],
+      "newTests": [
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#separate parent and child pattern-room roles preview and download the same exact authorized original"
+      ],
       "checks": [
-        "print-exact-aligned"
+        "pattern-business-acceptance"
       ]
     }
   ],
   "checks": [
     {
-      "id": "print-exact-aligned",
+      "id": "pattern-business-acceptance",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 3,
+      "passed": 2,
       "failed": 0,
-      "skipped": 44,
-      "command": "bash /tmp/dx-m02-dec7/check-print-aligned.sh fae0843b00deae546d99159ed238a2418fa625c5",
-      "testedHead": "ebc5dfbfde10254da6c956b05cf808d6c3ee217a",
-      "sourceFingerprint": "ec523fe213da83ec181f42de6375ebf68d1211a4447a6ba8c03b5f19dbb6cdb6",
-      "cwd": "/tmp/dx-m02-dec7/print",
-      "log": "/tmp/dx-m02-dec7/evidence/print-exact-aligned.log",
-      "startedAt": "2026-12-07T03:25:28Z",
-      "endedAt": "2026-12-07T03:26:32Z",
-      "logSha256": "2d9f157df2bba42ace1ffc2b8afc5f5abb54ee00775ddef3ec6181bcac0e1641",
+      "skipped": 51,
+      "command": "/tmp/dx-m02-v2/native.sh pattern-business-acceptance 55461 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 'publishes a board revision on the original source and a separate original instruction version|shows the assigned revision paper task documents'",
+      "testedHead": "8a851570871a10fc48d07887641a2a82d3e2cb35",
+      "sourceFingerprint": "a8cb099fdea2468070e7d3f4e958f2d0dfd098449e0b8f8298712bff10949222",
+      "cwd": "/tmp/dx-m02-v2/pattern",
+      "log": "/tmp/dx-m02-v2/evidence/pattern-business-acceptance.log",
+      "startedAt": "2026-12-07T06:46:41Z",
+      "endedAt": "2026-12-07T06:49:25Z",
+      "logSha256": "5ed089a7dcb1eb0955b61d0e8138502974a6cc93c0339a5280cf8945cb7aaf6e",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "a7de08b7fab1d62c46b50f6e1c8dd55508b2cc89a24c23e4b69281ed8ef4c588"
+          "sha256": "e956ba1bfd3f9c74a9a276d9283d388e808abe3c8b2b65a062bd22c9d381198d"
         }
       ],
-      "context": "原设计师及三道板房原角色的真实 Chromium 151、隔离 PostgreSQL 16.14；打印文件实际渲染成 PDF 并 PDF.js 打开。组合用 Chromium DevTools 协议按键合成，未验用户操作系统候选面板。"
+      "context": "Chromium plus real PostgreSQL, two original entry cases. Actual role-specific media requests, exact guard and independent instruction publication; separate original paper task remains authorized."
     }
   ]
 }
