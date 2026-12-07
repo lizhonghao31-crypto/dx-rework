@@ -16,7 +16,7 @@ import {useDigitalDetailNavigationGuard} from './use-digital-detail-navigation-g
 import {createWebUrls} from '../url-contract.js';
 import './development-board-revision-dialog.css';
 
-export type BoardCommentImage={attachmentId:string;name:string;ref:DevelopmentBoardBrief['references'][number]['ref']};
+export type BoardCommentImage={attachmentId:string;name:string;latestFeedback?:boolean;ref:DevelopmentBoardBrief['references'][number]['ref']};
 const commentImageKey=(commentId:string,attachmentId:string)=>`${commentId}:${attachmentId}`;
 export type BoardRevisionDraft={version:number;payload:DevelopmentRevision};
 const urls=createWebUrls(import.meta.env.BASE_URL);
@@ -154,7 +154,7 @@ export function DevelopmentBoardRevisionDialog({sheet,draft,choices,onClose,onPu
      zoom?<section aria-label="说明图原件"><Button onClick={()=>setZoom(null)}>返回{screen==='images'?'选择图片':'复版编辑'}</Button><img className="development-board-zoom" src={zoom.src} alt={zoom.name}/><p>{zoom.name}</p></section>:
      screen==='images'?<section aria-label="本单已保存的评语图片">
       {!choices.length&&<p>本单还没有已保存的评语图，可以返回上传新说明图。</p>}
-      {[...new Set(choices.map(row=>row.ref.commentId))].map(id=><fieldset key={id}><legend>第 {choices.find(row=>row.ref.commentId===id)!.ref.roundNumber} 轮客户评语</legend>
+      {[...new Set(choices.map(row=>row.ref.commentId))].map(id=><fieldset key={id}><legend>第 {choices.find(row=>row.ref.commentId===id)!.ref.roundNumber} 轮 · {choices.some(row=>row.ref.commentId===id&&row.ref.roundNumber===working.basedOnRound&&row.latestFeedback)?'最新评语':'评语'}</legend>
        <div className="development-board-images">{choices.filter(row=>row.ref.commentId===id).map(row=><article key={row.attachmentId}>
         <button type="button" className="development-board-picture" onClick={()=>setZoom({src:urlFor(`${base}/attachments/${row.attachmentId}`),name:row.name})}><img alt={row.name} src={urlFor(`${base}/attachments/${row.attachmentId}`)}/></button>
         <label><input type="checkbox" checked={selection.includes(commentImageKey(row.ref.commentId,row.attachmentId))} onChange={event=>{

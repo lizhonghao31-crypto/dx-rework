@@ -1,3 +1,4 @@
+import {todoDestination} from '@dx-rework/contracts/todo-destination';
 import {writeFile} from 'node:fs/promises';
 import {MemberModuleBindingService} from '../../apps/api/src/access/member-module-binding-service.js';
 import {chooseDevelopmentCreation} from "./development-creation-browser-steps.js";
@@ -189,8 +190,27 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
    expect(pending.tasks.find(item=>item.taskId===original.reviewTaskId)?.state).toBe('cancelled');
   }
   expect(sample.canConfirm).toBe(true);
-  const transferred=await execution.confirmCraftSample(designer,sourceId,{taskId:sample.reviewTaskId!,stepId:sample.stepId,sampleFactId:sample.sampleFactId,
+  const confirm=()=>execution.confirmCraftSample(designer,sourceId,{taskId:sample.reviewTaskId!,stepId:sample.stepId,sampleFactId:sample.sampleFactId,
    expectedDocumentVersion:pending.sheet.version},randomUUID());
+  const transferred=path==='原回样'?await (async()=>{
+   const review=await h.open(designer.actorId,1165,{},'/ui/my-tasks');
+   const destination=todoDestination({routeName:'digital_development',entityId:sourceId,todoId:sample.reviewTaskId!,craftReviewStepId:sample.stepId});
+   try{
+    await review.page.locator(`a[href^="${destination}"]`).click();
+    expect(new URL(review.page.url()).searchParams.get('craftReview')).toBe(sample.stepId);
+    const fixedRow=review.page.locator(`[data-designer-craft-step="${sample.stepId}"]`);
+    await fixedRow.waitFor({timeout:6000});
+    expect(await fixedRow.innerText()).toContain('印花');
+    const card=fixedRow.locator(`#craft-sample-${sample.stepId}`);
+    await expect.poll(()=>card.evaluate(node=>node===document.activeElement)).toBe(true);
+    await review.page.screenshot({path:join(h.evidence,'designer-original-printing-row-1165.png')});
+    const [receipt]=await Promise.all([review.page.waitForResponse(r=>r.url().endsWith('/craft-samples/confirm')&&r.request().method()==='POST'),
+     card.getByRole('button',{name:'确认工艺并转交文员',exact:true}).click()]);
+    expect(receipt.status(),await receipt.text()).toBe(200);
+    expect(receipt.request().postDataJSON()).toMatchObject({stepId:sample.stepId,sampleFactId:sample.sampleFactId,taskId:sample.reviewTaskId});
+    return receipt.json() as ReturnType<typeof confirm>;
+   }finally{await review.close();}
+  })():await confirm();
   const getCustomer=async()=>(await execution.technicalEvidenceService().read(designer,sourceId,1,'整款')).comments;
   expect(await getCustomer()).toEqual([]);
   expect(await task('development_confirmation')).toMatchObject({state:'ready'});

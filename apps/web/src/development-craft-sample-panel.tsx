@@ -10,13 +10,14 @@ import {useDigitalDetailNavigationGuard} from './use-digital-detail-navigation-g
 type View={sheet:{sourceId:string;version:number};craftHandling?:DevelopmentCraftHandling[]};
 const status={review:'待设计确认',handover:'待文员实收',received:'已实际接收',returned:'退回重做',recorded:'原回样记录'} as const;
 const tones={review:'pending',handover:'pending',received:'success',returned:'error',recorded:'neutral'} as const;
+export type DesignerCraftRow={key:string;label:string;stepId?:string|undefined;status:string;useFinal:boolean};
 type Action='confirm'|'receive'|'rework'|'keep'|'batch';
 type Send={path:string;payload:object;key:string;item:DevelopmentCraftHandling;kind:Action;steps?:string[]};
 const urls=createWebUrls(import.meta.env.BASE_URL);
 
 /** Mounted inside the original order summary, or on its original clerk task.
  * My Todo does not render this panel or send these commands. */
-export function DevelopmentCraftSamplePanel({sourceId,documentVersion,mode,selectedStep,taskId,changed}:{sourceId:string;documentVersion?:number;mode:'design'|'receipt';selectedStep?:string|null;taskId?:string;changed?:()=>void}){
+export function DevelopmentCraftSamplePanel({sourceId,documentVersion,mode,selectedStep,taskId,changed,rows}:{rows?:readonly DesignerCraftRow[];sourceId:string;documentVersion?:number;mode:'design'|'receipt';selectedStep?:string|null;taskId?:string;changed?:()=>void}){
  const base=`sources/${sourceId}/execution`;
  const fetchState=useCallback((signal:AbortSignal)=>digitalRequest<View>(base,'GET',undefined,undefined,{signal}),[base]);
  const read=useForegroundRead(sourceId,`${mode}:${documentVersion??taskId??'current'}`,fetchState);
@@ -24,15 +25,17 @@ export function DevelopmentCraftSamplePanel({sourceId,documentVersion,mode,selec
  const version=read.value?.sheet.version??null;
  const [form,setForm]=useState<{id:string;action:'return'|'start';problem:string;priceChoice:'keep'|'requote'}|null>(null);
  const [batch,setBatch]=useState<{selected:string[];problem:string;priceChoice:'keep'|'requote'}|null>(null);
- const eligible=mode==='design'?items.filter(item=>item.canStart&&!item.canReturn):[];
+ const itemForStep=new Map(items.map(item=>[item.stepId,item]));
+ const eligible=mode==='design'?items.filter(item=>item.canStart&&!item.canReturn&&(!rows||rows.some(row=>row.stepId===item.stepId))):[];
  const [error,setError]=useState(''),[success,setSuccess]=useState(''),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false);
  const attempt=useRef<Send|null>(null),writing=useRef(false);
  useDigitalDetailNavigationGuard(uncertain,busy,writing,'本次工艺办理结果尚未确认，确认离开？');
- const active=items.find(item=>item.stepId===selectedStep)?.stepId;
+ const selectedRow=rows?.find(row=>row.stepId===selectedStep);
+ const active=selectedStep&&(!rows||selectedRow)&&itemForStep.has(selectedStep)?`craft-sample-${selectedStep}`:selectedRow?`designer-craft-${selectedRow.stepId}`:null;
  useEffect(()=>{
   if(!active)return;
   const frame=requestAnimationFrame(()=>{
-   const target=window.document.getElementById(`craft-sample-${active}`);
+   const target=window.document.getElementById(active);
    target?.scrollIntoView({block:'nearest'});target?.focus({preventScroll:true});
   });
   return()=>cancelAnimationFrame(frame);
@@ -73,14 +76,9 @@ export function DevelopmentCraftSamplePanel({sourceId,documentVersion,mode,selec
   }finally{writing.current=false;setBusy(false);}
  };
  const actionsDisabled=busy||uncertain||read.waiting||documentVersion!==undefined&&documentVersion!==version;
- if(!items.length&&!read.error&&!error&&!success)return null;
- return <section aria-label={mode==='design'?'本道工艺回样办理':'文员实际接收工艺样板'}>
-  {read.error&&<p role="alert">本单工艺办理尚未读到。 <Button label="重读本单工艺" onClick={read.retry}/></p>}
-  {error&&<p role="alert">{error} {uncertain&&attempt.current&&<Button label="恢复原办理结果" isDisabled={busy}
-   onClick={()=>{const old=attempt.current;if(old)void send(old.item,old.kind,true);}}/>}</p>}
-  {success&&<p role="status">{success}</p>}
-  {items.map(item=><article key={item.sampleFactId} id={`craft-sample-${item.stepId}`} tabIndex={-1} aria-label={`${item.label}回样`}>
-   <h4>{item.label} · <span data-state-tone={tones[item.state]}>{status[item.state]}</span></h4>
+ if(!(rows?.length??items.length)&&!read.error&&!error&&!success)return null;
+ const sample=(item:DevelopmentCraftHandling,fixed?:DesignerCraftRow)=><article key={item.sampleFactId} id={`craft-sample-${item.stepId}`} tabIndex={-1} aria-label={`${item.label}回样`}>
+   {!fixed&&<h4>{item.label} · <span data-state-tone={tones[item.state]}>{status[item.state]}</span></h4>}
    <p>{item.recipientName??'接收人待核'} · {new Date(item.occurredAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})}</p>
    {item.photoIds.length>0?<ul aria-label="本次回样照片">{item.photoIds.map((photo,index)=><li key={photo}>
     <a href={urls.apiUrl(`digital-production/${base}/craft-samples/${item.sampleFactId}/photos/${photo}`)} target="_blank" rel="noreferrer">查看回样照片 {index+1}</a>
@@ -99,7 +97,20 @@ export function DevelopmentCraftSamplePanel({sourceId,documentVersion,mode,selec
      <Button type="submit" label="确认本道重做" isDisabled={actionsDisabled||!form.problem.trim()}/><Button label="取消" isDisabled={actionsDisabled} onClick={()=>setForm(null)}/>
     </form>}
    </>}
-  </article>)}
+  </article>;
+ return <section className={rows?'designer-craft-list':undefined} aria-label={mode==='design'?'本道工艺回样办理':'文员实际接收工艺样板'}>
+  {read.error&&<p role="alert">本单工艺办理尚未读到。 <Button label="重读本单工艺" onClick={read.retry}/></p>}
+  {error&&<p role="alert">{error} {uncertain&&attempt.current&&<Button label="恢复原办理结果" isDisabled={busy}
+   onClick={()=>{const old=attempt.current;if(old)void send(old.item,old.kind,true);}}/>}</p>}
+  {success&&<p role="status">{success}</p>}
+  {rows?rows.map(row=>{
+   const item=row.stepId?itemForStep.get(row.stepId):undefined,state=item&&!row.useFinal?status[item.state]:row.status;
+   return <section className="designer-craft-row" key={row.key} id={row.stepId?`designer-craft-${row.stepId}`:undefined} tabIndex={row.stepId?-1:undefined}
+    aria-label={row.label} data-designer-craft-step={row.stepId}>
+    <header><h3>{row.label}</h3><span data-state-tone={state==='已完成'?'success':item?tones[item.state]:'neutral'}>{state}</span></header>
+    {item&&sample(item,row)}
+   </section>;
+  }):items.map(item=>sample(item))}
   {eligible.length>1&&<div>{batch?<form onSubmit={event=>{event.preventDefault();void send(eligible[0]!,'batch');}}>
    <fieldset disabled={actionsDisabled}><legend>选择已交接、可发起重做的工艺</legend>
     <Button label={batch.selected.length===eligible.length?'取消全选':'全选'} onClick={()=>setBatch({...batch,selected:batch.selected.length===eligible.length?[]:eligible.map(item=>item.stepId)})}/>

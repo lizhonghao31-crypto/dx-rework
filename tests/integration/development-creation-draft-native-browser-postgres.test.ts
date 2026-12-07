@@ -1879,6 +1879,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      const title=`TEST 同单普通意见 ${index}`,name=`FEEDBACK-${index}.png`;
      const open=page.getByRole('button',{name:index===1?'发起复版':'继续复版',exact:true});
      await open.waitFor();
+     await page.getByRole('button',{name:'写评语…',exact:true}).click();
      const finalize=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/finalize'));
      await page.getByLabel('补充依据',{exact:true}).setInputFiles({name,mimeType:'image/png',buffer:bytes});
      const finalized=await finalize;expect(finalized.status(),await finalized.text()).toBe(200);
@@ -1901,7 +1902,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      });
      let priorRead='';
      try{
-      await page.getByRole('button',{name:'保存意见',exact:true}).click();await received;
+      await page.getByRole('button',{name:'保存评语',exact:true}).click();await received;
       await open.click();
       priorRead=await Promise.race([firstRead,new Promise<string>(resolve=>setTimeout(()=>resolve('waiting'),400))]);
      }finally{release();}
@@ -1924,8 +1925,11 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
       const choices=await dialog.getByRole('checkbox').evaluateAll(nodes=>nodes.map(node=>node.parentElement!.textContent!.trim()));
       await writeFile(join(evidence,`ordinary-feedback-${index}.json`),JSON.stringify({sourceId,priorRead,events,choices,stages},null,2));
       expect(priorRead).toBe('waiting');
-      await dialog.getByRole('checkbox',{name,exact:true}).waitFor();
+      const currentChoice=dialog.getByRole('checkbox',{name,exact:true});
+      await currentChoice.waitFor();
+      expect(await currentChoice.locator('xpath=ancestor::fieldset[1]').locator('legend').innerText()).toContain('最新评语');
       if(index===2){
+       expect(await dialog.getByRole('checkbox',{name:'FEEDBACK-1.png',exact:true}).locator('xpath=ancestor::fieldset[1]').locator('legend').innerText()).not.toContain('最新评语');
        await dialog.getByRole('button',{name,exact:true}).click();
        const image=dialog.getByRole('region',{name:'说明图原件',exact:true}).getByRole('img',{name,exact:true});
        await expect.poll(()=>image.evaluate(node=>(node as HTMLImageElement).naturalWidth)).toBe(24);
@@ -1986,12 +1990,21 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
       if(reader==='archive')return route.abort('internetdisconnected');
       return route.fulfill({status:500,json:{error:{code:'TEST_JOURNEY_READ',message:'TEST 原记录读取暂时失败'}}});
      });
+     await page.getByRole('button',{name:'写评语…',exact:true}).click();
      await page.getByRole('textbox',{name:'评语原意',exact:true}).fill('TEST 真读取失败不应消失');
-     await page.getByRole('button',{name:'保存意见',exact:true}).click();
+     const [third]=await Promise.all([page.waitForResponse(response=>response.request().method()==='POST'&&response.url()===source+'/execution/technical/comments'),
+      page.getByRole('button',{name:'保存评语',exact:true}).click()]);
+     expect(third.status(),await third.text()).toBe(200);
+     expect(third.request().postDataJSON()).toMatchObject({expectedVersion:2,isFinal:false,evidenceRefs:[]});
+     const options=await page.request.get(source+'/development/rounds');
+     expect(options.status(),await options.text()).toBe(200);
+     const priorImages=(await options.json()).boardCommentImages;
+     expect(priorImages).toHaveLength(2);
+     expect(priorImages.every((image:{latestFeedback?:boolean})=>!image.latestFeedback)).toBe(true);
      await expect.poll(async()=>{
       const state=await inspectReaders('board-draft-failed-readbacks.json');
-      return {archive:Boolean(state.archive)&&!state.archive?.includes('读取条件已变化'),handover:state.handover,recordErrors:state.recordErrors};
-     }).toEqual({archive:true,handover:'读取失败',recordErrors:['服务暂时不可用：TEST 原记录读取暂时失败','服务暂时不可用：TEST 原记录读取暂时失败']});
+      return {injected:[...injected].sort(),archive:Boolean(state.archive)&&!state.archive?.includes('读取条件已变化'),handover:state.handover,recordErrors:state.recordErrors};
+     }).toEqual({injected:[...readerNames].sort(),archive:true,handover:'读取失败',recordErrors:['服务暂时不可用：TEST 原记录读取暂时失败','服务暂时不可用：TEST 原记录读取暂时失败']});
      expect(injected.sort()).toEqual([...readerNames].sort());expect(draftWrites).toHaveLength(2);
      await writeFile(join(evidence,'board-draft-original-read-errors.json'),JSON.stringify({sourceId,...await inspectReaders('board-draft-failed-readbacks.json'),injected},null,2));
     }finally{await unauthorized.close();}
