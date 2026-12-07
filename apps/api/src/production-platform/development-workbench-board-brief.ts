@@ -61,15 +61,18 @@ export async function boardRevisionDocument(db:DB,sourceId:string,round:number,v
 
 export async function availableBoardCommentImages(db:DB,sourceId:string){
  if(!(await db.query("SELECT to_regclass('digital_development_final_comments') AS relation")).rows[0]?.relation)return [];
- const rows=(await db.query<{comment_id:string;round_number:number;scope_ref:string;version:number;attachment_id:string;original_filename:string}>(`
-  SELECT c.comment_id,c.round_number,c.scope_ref,c.version,a.attachment_id,a.original_filename
+ const rows=(await db.query<{comment_id:string;round_number:number;scope_ref:string;version:number;attachment_id:string;original_filename:string;latest_feedback:boolean}>(`
+  SELECT c.comment_id,c.round_number,c.scope_ref,c.version,a.attachment_id,a.original_filename,
+   NOT c.is_final AND NOT EXISTS(SELECT 1 FROM digital_development_final_comments latest
+    WHERE latest.source_id=c.source_id AND latest.round_number=c.round_number AND latest.scope_ref=c.scope_ref
+     AND NOT latest.is_final AND latest.version>c.version) AS latest_feedback
   FROM digital_development_final_comments c
   JOIN LATERAL jsonb_array_elements_text(to_jsonb(c.evidence_refs)) e(id) ON true
   JOIN attachments a ON a.attachment_id::text=e.id
   WHERE c.source_id=$1 AND a.entity_type='digital_development' AND a.entity_id=$1::text AND a.status='ready' AND a.mime_type=ANY($2::text[])
-  ORDER BY c.round_number DESC,c.recorded_at DESC,c.comment_id,a.original_filename,a.attachment_id`,[sourceId,images])).rows;
+  ORDER BY c.round_number DESC,c.version DESC,c.comment_id,a.original_filename,a.attachment_id`,[sourceId,images])).rows;
  return rows.map(row=>({ref:{sourceId,roundNumber:row.round_number,scopeRef:row.scope_ref,commentId:row.comment_id,version:row.version},
-  attachmentId:row.attachment_id,name:row.original_filename}));
+  attachmentId:row.attachment_id,name:row.original_filename,...(row.latest_feedback?{latestFeedback:true as const}:{})}));
 }
 
 export async function verifyBoardBrief(db:PoolClient,actor:TrustedActorContext,sourceId:string,brief:DevelopmentBoardBrief,previous?:DevelopmentBoardBrief){

@@ -12,7 +12,7 @@ import {BoardFeedbackSyncContext,createBoardFeedbackSync} from './development-bo
 import {DesignerBoardDraftReadbackContext} from './designer-board-draft-readback.js';
 import {Button} from '@astryxdesign/core/Button';
 import {Table} from '@astryxdesign/core/Table';
-import type {DevelopmentSheet} from '@dx-rework/contracts/digital-development';
+import {developmentCraftOptions,type DevelopmentSheet} from '@dx-rework/contracts/digital-development';
 import {beijingCalendarDate} from '@dx-rework/contracts/digital-production';
 import {DESIGNER_WORKBENCH_TASK_KINDS,type DevelopmentWorkspaceHandling,type DevelopmentWorkspaceItem} from '@dx-rework/contracts/digital-development-workspace';
 import type {JourneyRecord,JourneyStageKey,OrderJourney} from '@dx-rework/contracts/digital-production-journey';
@@ -233,8 +233,8 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
    </div>:null}
   </header>
   {procurementOnly?<>{region('document',document)}{confirming&&region('customer',confirmation)}</>:current?<CurrentDevelopmentAreas key={`${sourceId}:${sheet.roundNumber??1}`} sourceId={sourceId} actorId={actorId} revision={sheet.materialEvents.length} changed={changed}
-    region={region} sheet={sheet} confirmation={confirmation} documentPanel={region('document',document)} leading={tasks=><>
-     <DesignerCurrentHandling sourceId={sourceId} round={sheet.roundNumber??1} tasks={tasks} documentVersion={sheet.version} changed={changed} asOf={exactRecords?.asOf??(journey?.sourceId===sourceId?journey.asOf:undefined)}
+    region={region} sheet={sheet} confirmation={confirmation} documentPanel={region('document',document)} leading={(state,finalApproved)=><>
+     <DesignerCurrentHandling sheet={sheet} state={state} finalApproved={finalApproved} changed={changed}
       existing={item?.handling?.items.length?<DesignerHandlingItems handling={item.handling} showReturnDetails hrefFor={href=>digitalChildDetailHref(href,sourceQuery('document'),urls.base)}/>:null}/>
     </>} handoverPanel={region('handover',<><DevelopmentSampleHandoverPanel sourceId={sourceId} round={sheet.roundNumber??1} documentVersion={sheet.version}
       refreshRevision={recordRefresh} onReady={setHandoverReady} onProgress={setHandoverProgress}/>
@@ -260,47 +260,51 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
  </div></RevisionCommentIntentContext.Provider></BoardFeedbackSyncContext.Provider>;
 }
 
-const DESIGNER_PROGRESS_TASKS=new Set(['development_pattern','development_external_pattern','development_cutting','development_sewing',
- 'development_craft_dispatch','development_printing','development_embroidery','development_print_embroidery','development_craft_confirmation']);
-function DesignerCurrentHandling({sourceId,round,tasks,existing,asOf,documentVersion,changed}:{sourceId:string;round:number;tasks:readonly DigitalTask[];existing:ReactNode;asOf:string|undefined;documentVersion:number;changed:()=>void}){
+type Execution=NonNullable<ReturnType<typeof useDevelopmentExecution>['state']>;
+const craftTaskKinds=['development_craft_dispatch','development_printing','development_embroidery','development_print_embroidery',
+ 'development_craft_confirmation','development_craft_clerk_receipt'];
+const waiting=(task:DigitalTask)=>task.paused||task.state==='ready'||task.state==='blocked';
+function DesignerCurrentHandling({sheet,state,finalApproved,existing,changed}:{
+ sheet:DevelopmentSheet;state:Execution|null;finalApproved:boolean;existing:ReactNode;changed:()=>void;
+}){
+ const {sourceId,document:published}=sheet,round=sheet.roundNumber??1;
  const selected=requestedDesignerCraftReview(new URLSearchParams(window.location.search),sourceId);
- const facts=tasks.filter(task=>task.sourceId===sourceId&&task.routeVersion===round&&DESIGNER_PROGRESS_TASKS.has(task.taskKind)&&task.state!=='cancelled');
- const candidate=selected?facts.filter(task=>task.stepRef===selected&&task.taskKind==='development_craft_confirmation'):[];
- const open=candidate.filter(task=>task.state==='ready'||task.state==='blocked');
- const focus=open.length===1?open[0]:candidate.length===1?candidate[0]:undefined;
- useEffect(()=>{
-  if(!focus)return;
-  const frame=requestAnimationFrame(()=>{
-   // Once the matching sample action renders it owns the deep-link focus.
-   // Progress and execution arrive independently and must not steal it back.
-   if(selected&&document.getElementById(`craft-sample-${selected}`))return;
-   const row=document.getElementById(`designer-craft-review-${focus.taskId}`);
-   row?.scrollIntoView({block:'nearest'});row?.focus({preventScroll:true});
-  });
-  return()=>cancelAnimationFrame(frame);
- },[focus?.taskId,selected]);
+ const continuity=new Set(state?.activeCraftTaskIds??[]),inheritedSamples=new Set(state?.inheritedCraftTaskIds??[]);
+ const tasks=state?.tasks.filter(task=>task.sourceId===sourceId&&task.state!=='cancelled'&&
+  (task.routeVersion===round||Boolean(task.stepRef&&(continuity.has(task.taskId)||inheritedSamples.has(task.taskId)))))??[];
+ const crafts=tasks.filter(task=>craftTaskKinds.includes(task.taskKind));
+ const originalByStep=new Map<string,DigitalTask[]>();
+ for(const task of crafts)if(task.stepRef)originalByStep.set(task.stepRef,[...originalByStep.get(task.stepRef)??[],task]);
+ const definitions=published?developmentCraftOptions(published):[];
+ const combined=!published?.craftSteps&&published?.craft==='印绣花'&&!originalByStep.size;
+ const options=combined?[{key:'legacy-combined',label:'印绣花'}]:definitions;
+ const statusFor=(bound:DigitalTask[],displayFinal=finalApproved)=>{
+  const live=bound.find(waiting),done=bound.find(task=>task.state==='completed'&&(task.taskKind==='development_craft_clerk_receipt'||task.taskKind==='development_washing'||!task.stepRef&&task.taskKind==='development_craft_confirmation'));
+  if(displayFinal&&!bound.some(task=>waiting(task)&&continuity.has(task.taskId)))return '已完成';
+  return live?digitalTaskDisplayStatus(live):done?'已完成':bound.length?'待办理':'待核对';
+ };
+ const rows=options.map((option,index)=>{
+  const kind=option.key.startsWith('special')?'special':option.key,sequence=published?.craftSteps?.[index]?.sequence??index+1;
+  const candidates=[...originalByStep.entries()].filter(([,bound])=>bound.some(task=>task.craftKind===kind&&
+   (task.craftSequence===sequence||!task.craftSequence&&options.filter(item=>(item.key.startsWith('special')?'special':item.key)===kind).length===1)));
+  // Links and samples always use the immutable task step. Sequence only picks
+  // the display slot in the approved order; it never authorizes another step.
+  const step=candidates.length===1?candidates[0]:undefined;
+  const legacyKind=combined?'development_print_embroidery':kind==='printing'?'development_printing':kind==='embroidery'?'development_embroidery':null;
+  const bound=step?.[1]??(legacyKind?crafts.filter(task=>task.routeVersion===round&&!task.stepRef&&
+    (task.taskKind===legacyKind||options.length===1&&task.taskKind==='development_craft_confirmation')):[]);
+  return {key:option.key,label:option.label,stepId:step?.[0],status:statusFor(bound),useFinal:finalApproved&&!bound.some(task=>waiting(task)&&continuity.has(task.taskId))};
+ });
+ if(published?.washing==='外洗')rows.push({key:'external-wash',label:'外洗',stepId:undefined,status:statusFor(tasks.filter(task=>task.routeVersion===round&&task.taskKind==='development_washing'),false),useFinal:false});
  return <section className="dx-production-panel designer-order-current" aria-label="当前待办理">
   <h2>当前待办理</h2>{existing}
-  {facts.length>0&&<section aria-label="板房与工艺进度"><h3>板房与工艺进度</h3><ul>
-   {facts.map(task=>{
-    const verified=(quality:DigitalTask['timeQuality']|undefined)=>quality==='现场登记'||quality==='已核实';
-    const start=task.enteredAt&&verified(task.timeQuality)?Date.parse(task.enteredAt):NaN;
-    const observed=task.acceptanceBusinessNow??asOf;
-    const end=task.state==='completed'?(task.completedAt&&verified(task.completedTimeQuality)?Date.parse(task.completedAt):NaN)
-     :(task.state==='ready'||task.state==='blocked')&&observed?Date.parse(observed):NaN;
-    const elapsed=Number.isFinite(end-start)&&end>=start?`${Math.floor((end-start)/60000)} 分钟`:'待核';
-    return <li id={`designer-craft-review-${task.taskId}`} key={task.taskId} tabIndex={-1}>
-     {task.label} · {task.assigneeName??'待核对责任人'} · {digitalTaskDisplayStatus(task)} · 停留 {elapsed}
-    </li>;
-   })}
-  </ul></section>}
-  <DevelopmentCraftSamplePanel sourceId={sourceId} documentVersion={documentVersion} mode="design" selectedStep={selected} changed={changed}/>
+  <DevelopmentCraftSamplePanel sourceId={sourceId} documentVersion={sheet.version} mode="design" selectedStep={selected} rows={rows} changed={changed}/>
  </section>;
 }
 
 function CurrentDevelopmentAreas({sourceId,actorId,revision,changed,region,sheet,confirmation,leading,documentPanel,handoverPanel}:{
  sourceId:string;actorId:string|undefined;revision:number;changed:()=>void;region:(area:VisibleArea,content:ReactNode,status?:{label:string;tone?:string})=>ReactNode;
- sheet:DevelopmentSheet;confirmation:ReactNode;leading:(tasks:readonly DigitalTask[])=>ReactNode;documentPanel:ReactNode;handoverPanel:ReactNode;
+ sheet:DevelopmentSheet;confirmation:ReactNode;leading:(state:Execution|null,finalApproved:boolean)=>ReactNode;documentPanel:ReactNode;handoverPanel:ReactNode;
 }){
  const boardFeedback=useContext(BoardFeedbackSyncContext);
  const controller=useDevelopmentExecution({sourceId,materialRevision:revision,onChanged:changed,boardFeedback});
@@ -317,8 +321,8 @@ function CurrentDevelopmentAreas({sourceId,actorId,revision,changed,region,sheet
   &&item.payload.sentDate&&item.payload.trackingNo)??[];
  const shippingState=currentExecution?.shippingDisplay?.state??'unknown';
  const canShip=shippingState==='ready'&&Boolean(shipping&&designerCanExecute(shipping,actorId));
- const shippingStatus=controller.readError?{label:'读取失败'}:{label:developmentShippingLabel[shippingState],tone:developmentShippingTone(shippingState)};
- const technical=state?.technical,finalComment=technical?.comments.find(item=>item.isFinal);
+ const shippingStatus=controller.readError?{label:'读取失败'}:!currentExecution?{label:'正在读取'}:{label:developmentShippingLabel[shippingState],tone:developmentShippingTone(shippingState)};
+ const technical=currentExecution?.technical,finalComment=technical?.comments.find(item=>item.isFinal&&item.roundNumber===round&&item.scopeRef===technical.scopeRef);
  const customerStatus=controller.readError?{label:'读取失败'}:!technical?.enrolled?{label:'待核对'}:
   !finalComment?{label:'待最终批复'}:finalComment.decision==='changes_required'?{label:'客户要求修改',tone:'danger'}:
   technical.effective?.state==='effective'?{label:'已认可 · 已复核',tone:'success'}:technical.effective?.state==='pending_review'?
@@ -328,16 +332,17 @@ function CurrentDevelopmentAreas({sourceId,actorId,revision,changed,region,sheet
    {state?.sheet.sourceId===sourceId?<DevelopmentCustomerConfirmation controller={controller} direct/>
     :!controller.readError?<p role="status">正在核对办理资格…</p>:null}
    {controller.writeError&&<p role="alert">{controller.writeError}</p>}</>,customerStatus);
- return <>{leading(currentExecution?.tasks??[])}{documentPanel}{handoverPanel}{customerPanel}
+ return <>{leading(currentExecution,finalComment?.decision==='approved')}{documentPanel}{handoverPanel}{customerPanel}
   {region('quotation',<DigitalQuotationPanel resource={{kind:'source',id:sourceId}} designerWorkbench={{actorId,roundNumber:round,onHeadline:setQuoteHeadline}} onChanged={changed}/>,DESIGNER_QUOTATION_STATUS_DISPLAY[selectedQuoteHeadline])}
   {region('shipping',controller.readError?
     <DigitalReadFailure error={controller.readError} onRetry={()=>void controller.recheck()} retryLabel="重试读取寄样任务"/>:
-    <>{shippingState!=='sent'&&(shipping&&canShip?<DesignerShippingForm key={shipping.taskId} taskId={shipping.taskId} controller={controller}/>:
+    <>{!currentExecution?<p role="status">正在读取本轮寄样任务…</p>:<><p>第 {round} 轮{shipping?.assigneeName&&<> · 负责人：{shipping.assigneeName}</>}</p>
+    {shippingState!=='sent'&&(shipping&&canShip?<DesignerShippingForm key={shipping.taskId} taskId={shipping.taskId} controller={controller}/>:
     <p>{shippingState==='ready'?'已安排本轮寄样，当前仅可查看。':shippingState==='wait_design'?'待本轮最终设计确认完成后，再按原路线办理寄样。':
       shippingState==='wait_tail'?'待本轮尾查完成后继续。':shippingState==='not_applicable'?'按本轮原制作路线不适用寄样。':
       shippingState==='unassigned'?'寄样任务待原有权岗位分派。':shippingState==='paused'?'本轮寄样已暂停。':
       shippingState==='cancelled'?'本轮寄样已取消。':'尚未核到本轮可用的寄样记录，请沿原任务核对。'}
-      {shippingState==='ready'&&shipping?.assigneeName&&<> 负责人 · {shipping.assigneeName}</>}</p>)}
+      </p>)}</>}
     {shippingFacts.map(fact=><dl key={fact.factId} className="development-basic-grid"><div><dt>适用轮次</dt><dd>第 {round} 轮</dd></div>
       <div><dt>实际寄出日期</dt><dd>{fact.payload.sentDate}</dd></div><div><dt>快递号</dt><dd>{fact.payload.trackingNo}</dd></div>
       <div><dt>登记人</dt><dd>{fact.shippingActor||'未登记'}</dd></div></dl>)}</>,shippingStatus)}

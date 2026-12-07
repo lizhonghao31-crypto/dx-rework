@@ -290,6 +290,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   }else{
    expect(await receive(originalReceipt!)).toEqual([{route_version:1}]);
   }
+  const inherited=await execution.read(designer,p.sourceId);
+  const originalReadback=inherited.craftHandling?.find(item=>item.stepId===firstSample.stepId);
+  expect(originalReadback).toMatchObject({state:'received',canStart:true,photoIds:[expect.any(String)]});
+  expect(inherited.activeCraftTaskIds??[]).not.toContain(originalReadback!.workTaskId);
+  expect(inherited.inheritedCraftTaskIds??[]).toContain(originalReadback!.workTaskId);
   const next=await task('development_craft_dispatch');
   expect(next).toMatchObject({routeVersion:1,stepRef:oldRoute!.input.craftSteps![1]!.stepId,state:'ready'});
   await route(designer,next.taskId,'dispatch');
@@ -330,7 +335,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(finalQuote.rows.find(row=>row.name==='绣花')?.unitPrice).toBe(order==='板房先发'?'4':'3');
   expect(finalQuote.rows.find(row=>row.name==='印花')?.unitPrice).toBe(submittedBeforeBoard?'4':'3');
  }
- it.each(['工艺先办','板房先发','重报送审后复板'] as const)('PR2 keeps the exact original craft after a previously published same-source board on a numbered preorder: %s',verifyBoardCraftOrder,120_000);
+ it.each(['工艺先办','重报送审后复板'] as const)('PR2 keeps the exact original craft after a previously published same-source board on a numbered preorder: %s',verifyBoardCraftOrder,120_000);
+ it('PR2 keeps the exact original craft after a previously published same-source board on a numbered preorder: 板房先发',async()=>{
+  await verifyBoardCraftOrder('板房先发');
+ },120_000);
  it('PR2 keeps the pending first native approval tied to its original task through a historically published board revision',()=>verifyBoardCraftOrder('原首报待批先复板'),120_000);
 
  it('PR2 retains the exact unfinished positioning dependency of the original craft dispatch after a historically published board revision',async()=>{

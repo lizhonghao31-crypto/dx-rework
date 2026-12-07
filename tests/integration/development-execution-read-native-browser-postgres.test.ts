@@ -2057,7 +2057,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const feedback=workbench.getByRole('region',{name:'客户意见',exact:true});
     await feedback.getByText('TEST original customer approval without an invented time',{exact:true}).waitFor();
     expect(await feedback.getByText(/实际发生：2026-11-09/).isVisible()).toBe(true);
-    await feedback.getByRole('button',{name:'补充评价',exact:true}).click();
+    await feedback.getByRole('button',{name:'写评语…',exact:true}).click();
     expect(await feedback.getByRole('textbox',{name:'评语原意',exact:true}).isVisible()).toBe(true);
     expect(await workbench.getByText('录客户意见',{exact:true}).count()).toBe(0);
     expect(await workbench.getByText('客户评语与最终批复',{exact:true}).count()).toBe(0);
@@ -2075,7 +2075,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     });
     const ordinaryText='TEST 本轮普通意见，不触发尺寸复核';
     await feedbackInput.fill(ordinaryText);breakRead=true;
-    await feedback.getByRole('button',{name:'保存补充评价',exact:true}).click();
+    await feedback.getByRole('button',{name:'保存评语',exact:true}).click();
     const reload=workbench.getByRole('button',{name:'重试读取客户意见',exact:true});
     await reload.waitFor();expect(await feedbackInput.inputValue()).toBe(ordinaryText);expect(hasBrokenRead).toBe(true);
     expect(writes).toEqual(['POST']);
@@ -2085,7 +2085,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect(intermediate[1]).toMatchObject({version:2,is_final:false,decision:'noted',text_value:ordinaryText,occurred_at:null,recorded_at:expect.any(Date)});
     expect((await f.db.query('SELECT * FROM digital_development_size_review_requests WHERE source_id=$1',[commentSourceId])).rows).toEqual(before);
     await reload.click();await feedback.getByText(ordinaryText,{exact:true}).waitFor();
-    await feedback.getByRole('status').getByText('补充评价已保存',{exact:true}).waitFor();
+    await feedback.getByRole('status').getByText('评语已保存',{exact:true}).waitFor();
     await feedbackInput.waitFor({state:'hidden'});expect(writes).toEqual(['POST']);
 
     const finalText='TEST 本轮最终批复，客户确实要求修改';
@@ -2115,15 +2115,17 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      expect(response.statusCode,response.body).toBe(200);
     }
     await workbench.reload();
-    const history=feedback.locator('details').filter({has:workbench.getByText('查看历史评语',{exact:true})});
-    await history.locator('summary').click();
-    await history.getByText('TEST 历史评语 22',{exact:true}).waitFor();
-    expect(await history.locator('article').count()).toBe(20);
+    const history=feedback.locator('details').filter({has:workbench.getByText('历史评语',{exact:true})});
+    await history.locator('summary').first().click();
+    await history.getByText('TEST 历史评语 21',{exact:true}).waitFor();
+    expect(await feedback.getByText('TEST 历史评语 22',{exact:true}).isVisible()).toBe(true);
+    expect(await history.getByText('TEST 历史评语 22',{exact:true}).count()).toBe(0);
+    expect(await history.locator('article').count()).toBe(18);
     expect(await history.getByText('TEST original customer approval without an invented time',{exact:true}).count()).toBe(0);
     await history.getByRole('button',{name:'读取更早评语',exact:true}).click();
     await history.getByText('TEST original customer approval without an invented time',{exact:true}).waitFor();
-    expect(await history.locator('article').count()).toBe(22);
-    expect(await history.getByRole('heading',{name:/第 1 轮 · 评语 v1 · 最终批复/}).count()).toBe(1);
+    expect(await history.locator('article').count()).toBe(20);
+    expect(await history.getByRole('heading',{name:/第 1 轮 · 最终批复/}).count()).toBe(1);
     expect(await history.getByText(/实际发生：2026-11-09/).isVisible()).toBe(true);
     expect((await f.db.query('SELECT * FROM digital_development_size_review_requests WHERE source_id=$1 ORDER BY final_comment_version',[commentSourceId])).rows).toEqual(reviewsBefore);
     expect(await feedback.locator(':scope > article').first().getByText(finalText,{exact:true}).isVisible()).toBe(true);
@@ -2225,8 +2227,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await progress.count()).toBe(0);
    const beforeProgress=await measureLayout();
    assertStack(beforeProgress,1165);
+   const executionResponse=page.waitForResponse(response=>response.request().method()==='GET'&&new URL(response.url()).pathname.endsWith(`/sources/${sourceId}/execution`));
    releaseExecution();
-   await progress.waitFor();
+   expect((await executionResponse).status()).toBe(200);
+   await expect.poll(()=>page.locator('#designer-order-shipping .designer-order-area-status').innerText()).not.toBe('正在读取');
+   expect(await progress.count()).toBe(0);
    const afterProgress=await measureLayout();
    assertStack(afterProgress,1165);
    await page.screenshot({path:join(evidence,'s1-designer-seven-regions-1165.png')});

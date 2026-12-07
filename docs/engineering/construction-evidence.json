@@ -1,111 +1,98 @@
 {
   "version": 1,
-  "base": "a3d2195f3e04407698fc417f1c884be8726fb528",
-  "sourceFingerprint": "66d7b7de1f9d1dc462c99c61b54f38730baa713601c2922b7cf8829f80ad0304",
+  "base": "364a73c2b18b95940f290874887bbe06270ebd0a",
+  "sourceFingerprint": "48473c824256bce3765501797d49fc05b0306f2f2e975f3b698e6a3519d026d9",
   "risk": "full",
   "rules": [
     {
-      "rule": "开发单原款图区显示完整横竖长图，只在可编辑入口移除所选的附件引用并复用原草稿保存。",
-      "source": "Eric 已授权的模块 02 订单详情体验施工方案 v3 第一节。https://chatgpt.com/library?file_id=libfile_fde3_f-c7cdc5eba01c81919264bee11b728883_c8d3bf5d609c8191bce6411a30e94d44",
-      "initialization": "在独立临时 PostgreSQL 起真实 Chromium，以相同设计师从新建预下单的原备料表格保存五张原件；另用原发布服务建立一张带图单作为只读对照。",
-      "dateAndPermission": "不改任何业务时钟、附件权限、已发布文件绑定、原单据原图或打印快照；预下单仍保留现行上限。",
-      "expectation": "原版真实浏览器未能把竖图包含在主图区；修复版桌面右侧和窄屏下方轨道、三种图比例、同文件删补和草稿读回成功；注入失败不会覆盖前次已存附件，已发布原图仍可读且没有删除。 已绑定局部图可取消解除，确认保存后只去掉该引用、最后一图恢复空态。浏览器回归放在仓库已登记的原建单长耗时套件，未改任何 CI 规则或超时。",
+      "rule": "订单详情的工艺按实际项目与确切步骤显示，客户评语最新/历史与最终批复分开、复版图只标对应已存版本，寄样仍按原权限。",
+      "source": "Eric 已授权的模块 02 订单详情体验施工方案 v3 第二节。https://chatgpt.com/library?file_id=libfile_fde3_f-c7cdc5eba01c81919264bee11b728883_c8d3bf5d609c8191bce6411a30e94d44",
+      "initialization": "从真实 Chromium、独立 PostgreSQL 中的原工作区、我的待办和回样写入建立同一原订单与工序，并核对评语连续写入与原发布绑定。",
+      "dateAndPermission": "保留原业务日期、款图操作、原订单角色、待办写入检查、已有客户评语完整顺序的 expectedVersion，引用图仅在原有权范围增加一枚标志。",
+      "expectation": "固定行可以在回样卡加载前接住原提醒焦点，完成后仍在原位，确认写入用同一个工序、回样和原任务；原先合并工艺、纯外洗、原价重做及续办权限不变。独立标记当前最新评语，不把上一张历史图或最终批复当作最新。 已实收的原工艺只在逐轮核对确为仅复板房、且原任务与回样确切步骤吻合时保留原按钮和图片，不把已完成任务带回活跃池。",
       "writes": [
-        "apps/web/src/development-document-fields.tsx",
-        "apps/web/src/digital-development.css",
-        "tests/acceptance/acceptance-three-fixes-browser.mjs",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
+        "apps/api/src/production-platform/development-execution-read.ts",
+        "apps/api/src/production-platform/development-workbench-board-brief.ts",
+        "apps/web/src/designer-order-workbench.css",
+        "apps/web/src/designer-order-workbench.tsx",
+        "apps/web/src/development-board-revision-dialog.tsx",
+        "apps/web/src/development-craft-sample-panel.tsx",
+        "apps/web/src/development-technical-workspace.tsx",
+        "apps/web/src/digital-development-execution-panel.tsx",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/integration/development-technical-postgres.test.ts",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+        "tests/integration/special-craft-browser-postgres.test.ts"
       ],
       "reads": [
-        "apps/web/src/digital-development-create-form.tsx",
-        "apps/web/src/development-published-document.tsx"
+        "apps/web/src/designer-craft-review-location.ts#requestedDesignerCraftReview",
+        "apps/web/src/development-board-feedback-sync.ts#createBoardFeedbackSync",
+        "apps/api/src/production-platform/development-technical-service.ts#comment",
+        "apps/api/src/production-platform/development-board-craft-continuity.ts#boardOnlyContinuity"
       ],
       "oldTests": [
-        "tests/acceptance/acceptance-three-fixes-browser.mjs",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts#shows the original exact craft task",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#opens the original board revision with the latest saved ordinary feedback",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts#records the real sample dispatch from the designer detail",
+        "tests/integration/development-technical-postgres.test.ts#keeps the exact original craft",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts#keeps an approved external wash quote"
       ],
-      "newTests": [
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#replaces a selected image at the real preorder draft limit"
-      ],
+      "newTests": [],
       "checks": [
-        "gallery-registered",
-        "gallery-affected-registered",
-        "gallery-risk-map-registered"
+        "order-exact-aligned",
+        "order-pg4-mapped-green"
       ]
     }
   ],
   "checks": [
     {
-      "id": "gallery-registered",
+      "id": "order-exact-aligned",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 1,
+      "passed": 10,
       "failed": 0,
-      "skipped": 52,
-      "command": "bash /tmp/dx-m02-dec7/native.sh gallery-registered 17925 tests/integration/development-creation-draft-native-browser-postgres.test.ts --maxWorkers 1 -t 'original design style image gallery'",
-      "testedHead": "fadaf52978228838531a40d36614f200a4bdc447",
-      "sourceFingerprint": "66d7b7de1f9d1dc462c99c61b54f38730baa713601c2922b7cf8829f80ad0304",
-      "cwd": "/tmp/dx-m02-dec7/gallery",
-      "log": "/tmp/dx-m02-dec7/evidence/gallery-registered.log",
-      "startedAt": "2026-12-07T01:58:28Z",
-      "endedAt": "2026-12-07T01:59:15Z",
-      "logSha256": "c73fcf114c32bfe08f584fa86be362d333251dd21a007071c9a0060168eeed10",
+      "skipped": 146,
+      "command": "bash /tmp/dx-m02-dec7/check-order-aligned.sh 364a73c2b18b95940f290874887bbe06270ebd0a",
+      "testedHead": "bf4e5f6a5ce1ff7a805dccde494bee43509c197c",
+      "sourceFingerprint": "48473c824256bce3765501797d49fc05b0306f2f2e975f3b698e6a3519d026d9",
+      "cwd": "/tmp/dx-m02-dec7/order",
+      "log": "/tmp/dx-m02-dec7/evidence/order-exact-aligned.log",
+      "startedAt": "2026-12-07T02:30:18Z",
+      "endedAt": "2026-12-07T02:34:20Z",
+      "logSha256": "1ac0b42c094a46dd1fb7d1cc2be100431d46758a60a3a534ae7c0c0e936b615d",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "cc5308739876f5438ab72b3d223cdaed127a3e09a7ec2cea0fed7edea211be7d"
+          "sha256": "3c8a2f9b0008657b86939b7812ec06411ecd80cd2aabcdb22ca8dc0bd17382d5"
         }
       ],
-      "context": "Chromium 151、隔离 PostgreSQL 16.14。真实预下单入口满额换图原样保存，有关联原图先取消再确认删除，实测保留原记录；旧已发布图可读。"
+      "context": "核对 #1191 已合真实发布基线后，用 Chromium 151、隔离 PostgreSQL 16.14，跑原待办和实收、历史同源复版完成的真实读回、原评语续办与三处读失败、最终批复分页、原寄样和现有编号草稿到正式。已发表复版影像使用历史记录夹具，不冒充本次真实发布。"
     },
     {
-      "id": "gallery-affected-registered",
+      "id": "order-pg4-mapped-green",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 4,
-      "failed": 0,
-      "skipped": 56,
-      "command": "node /tmp/dx-m02-dec7/prepare-pinned.mjs gallery-affected-registered 17926",
-      "testedHead": "fadaf52978228838531a40d36614f200a4bdc447",
-      "sourceFingerprint": "66d7b7de1f9d1dc462c99c61b54f38730baa713601c2922b7cf8829f80ad0304",
-      "cwd": "/tmp/dx-m02-dec7/gallery",
-      "log": "/tmp/dx-m02-dec7/evidence/gallery-affected-registered.log",
-      "startedAt": "2026-12-07T01:59:38Z",
-      "endedAt": "2026-12-07T02:01:52Z",
-      "logSha256": "23314d85f0ad1c4d5b136dc8fd747141a321553bb6bb397d122a9136c7d4b059",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "cccb4f32384ba90bd971a7d6b910109ab03957c758b7b421ddb81638406ba400"
-        }
-      ],
-      "context": "按当前发布基准确定四条原入口顺序和托管一 worker，真实 Chromium 151、隔离 PostgreSQL 16.14；发号确认、工艺排序、跟单投料和转正式按原链。"
-    },
-    {
-      "id": "gallery-risk-map-registered",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 143,
+      "passed": 76,
       "failed": 0,
       "skipped": 0,
-      "command": "bash /tmp/dx-m02-dec7/local-unit-proof.sh gallery-risk-map-registered tests/unit/full-gate-risk-map.test.ts",
-      "testedHead": "fadaf52978228838531a40d36614f200a4bdc447",
-      "sourceFingerprint": "66d7b7de1f9d1dc462c99c61b54f38730baa713601c2922b7cf8829f80ad0304",
-      "cwd": "/tmp/dx-m02-dec7/gallery",
-      "log": "/tmp/dx-m02-dec7/evidence/gallery-risk-map-registered.log",
-      "startedAt": "2026-12-07T02:01:09Z",
-      "endedAt": "2026-12-07T02:01:11Z",
-      "logSha256": "587313f2a9c7ff4b48357a1367d4fc4a689f17436dec68157665a4936b246f01",
+      "command": "bash /tmp/dx-m02-dec7/native.sh order-pg4-mapped-green 17686 tests/integration/development-technical-postgres.test.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts tests/integration/workspace-page-native-browser-postgres.test.ts tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts --maxWorkers 2",
+      "testedHead": "bf4e5f6a5ce1ff7a805dccde494bee43509c197c",
+      "sourceFingerprint": "48473c824256bce3765501797d49fc05b0306f2f2e975f3b698e6a3519d026d9",
+      "cwd": "/tmp/dx-m02-dec7/order",
+      "log": "/tmp/dx-m02-dec7/evidence/order-pg4-mapped-green.log",
+      "startedAt": "2026-12-07T02:54:58Z",
+      "endedAt": "2026-12-07T03:02:36Z",
+      "logSha256": "554106c3cba75c8587530d9e583dfad35e9e648a99d151a8b22eb9a2ef09b9f3",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "8e4083aabd5bf5520568124c65ac85928a09f764dc331eec9d2af4025eea34ca"
+          "sha256": "292a42ae5ab2783b215dbf7d77b46c227c4f23de5568eaa40529d51fcccc9933"
         }
       ],
-      "context": "原仓库风险和分片单测，包括新用例所在共享鉴权浏览器套件继续运行在原长正确性配置；不改用例选择逻辑。"
+      "context": "GitHub 47736596829 PG4 原组使用 Chromium 和 PostgreSQL。保留原老外洗实际授权、冻结批准、按版本下载和签名的复版保存发布。仅测试改为等待实际编辑禁用版本选择器，沿原打板、核料、印花、实际送回外洗、尾查和内部交接完成第一轮后请求新轮。不改任何产品代码。"
     }
   ]
 }

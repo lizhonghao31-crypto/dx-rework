@@ -72,6 +72,7 @@ export interface DevelopmentExecutionSnapshot{
   routeFacts:DevelopmentExecutionRouteFact[];
   craftHandling?:Awaited<ReturnType<typeof readCraftHandling>>;
   activeCraftTaskIds?:string[];
+  inheritedCraftTaskIds?:string[];
   activeBoardTaskIds?:string[];
   activeBoardTailTaskIds?:string[];
   craftCompletionBlocks?:Array<{taskId:string;reason:string}>;
@@ -147,12 +148,21 @@ export async function readDevelopmentExecutionSnapshot(
     const externalPatterns=slaEnrolled||deferredTechnicalWorkflow?await externalPatternRecords(db,sourceId):[];
     const canRequestExternalPattern=isRootActor(actor)||actor.actorRoles.includes('pattern_room_supervisor')&&await new DigitalProductionAccessPolicy(db).activeRole(actor.actorId,'pattern_room_supervisor');
     const craftHandling=await readCraftHandling(db,actor,sourceId,sheet.canEdit,tasks);
-    const activeCraft=await activeIndependentCraftTasks(db,sourceId,currentRound);
+    const activeCraft=await activeIndependentCraftTasks(db,sourceId,currentRound),inheritedCraftTaskIds:string[]=[];
     if(currentRound>1&&(await boardRevisionAvailable(db))){
       const old=await continuingNativeCraftTasks(db,sourceId,currentRound-1);
+      const authorizedWork=new Map(craftHandling.map(item=>[item.workTaskId,item.stepId]));
+      // Completed original samples are still an exact display basis after a
+      // board-only roll. Do not promote the past task to active or infer a
+      // match from its label or the visible round's current craft typology.
+      const sampled=tasks.filter(task=>task.sourceId===sourceId&&task.routeVersion<currentRound&&task.state==='completed'&&
+        Boolean(task.stepRef&&authorizedWork.get(task.taskId)===task.stepRef));
       const intact=new Set<number>();
-      for(const round of new Set(old.map(task=>task.route_version)))if(await boardOnlyContinuity(db,sourceId,round,currentRound))intact.add(round);
+      for(const round of new Set([...old.map(task=>task.route_version),...sampled.map(task=>task.routeVersion)])){
+        if(await boardOnlyContinuity(db,sourceId,round,currentRound))intact.add(round);
+      }
       for(const task of old)if(intact.has(task.route_version))activeCraft.add(task.task_id);
+      for(const task of sampled)if(intact.has(task.routeVersion))inheritedCraftTaskIds.push(task.taskId);
     }
     const craftCompletionBlocks:Array<{taskId:string;reason:string}>=[];
     for(const task of tasks)if(task.canExecute&&task.state==='ready'&&developmentPricedCraftKind(task.taskKind)){
@@ -186,6 +196,7 @@ export async function readDevelopmentExecutionSnapshot(
       ...(craftHandling.length?{craftHandling}:{}),
       ...(craftCompletionBlocks.length?{craftCompletionBlocks}:{}),
       ...(activeCraftTaskIds.length?{activeCraftTaskIds}:{}),
+      ...(inheritedCraftTaskIds.length?{inheritedCraftTaskIds}:{}),
       ...(activeBoardTaskIds.length?{activeBoardTaskIds}:{}),
       ...(activeBoardTailTaskIds.length?{activeBoardTailTaskIds}:{}),
       patternOrder,

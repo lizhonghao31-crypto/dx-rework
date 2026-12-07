@@ -87,22 +87,22 @@ export function DevelopmentFinalFeedback({controller,direct=false}:{controller:C
 }
 function WorkbenchFinalFeedback({controller,technical}:{controller:Controller;technical:DevelopmentTechnicalState}){
  const [text,setText]=useState(''),[confirm,setConfirm]=useState(false),[notice,setNotice]=useState('');
- const [supplementing,setSupplementing]=useState(false);
+ const [editorMode,setEditorMode]=useState<'note'|'final'|null>(null);
  const pending=useRef<{input:string;version:number;final:boolean}|null>(null);
  const titleId=useId();
  const {state,busy,uncertainWrite,run,readError,writeOutcome}=controller;
  const comments=technical.comments.filter(item=>item.roundNumber===technical.roundNumber&&item.scopeRef===technical.scopeRef);
  const latest=comments[0],lastFinal=comments.find(item=>item.isFinal);
- const eligible=comments.filter(item=>item.decision==='changes_required'||!item.isFinal&&item.decision==='noted');
- const shown=[...new Map([lastFinal,latest,...eligible].flatMap(item=>item?[[item.commentId,item] as const]:[])).values()];
+ const latestNote=comments.find(item=>!item.isFinal);
+ const shown=[lastFinal,latestNote].flatMap(item=>item?[item]:[]);
  const locked=busy||uncertainWrite||Boolean(readError),canSave=!locked&&Boolean(text.trim());
  useEffect(()=>{
   const record=pending.current;
   if(!record||writeOutcome?.path!=='technical/comments'||writeOutcome.phase!=='complete')return;
   if(!comments.some(item=>item.version===record.version+1&&item.text===record.input.trim()&&item.isFinal===record.final))return;
   setText(current=>current===record.input?'':current);
-  setNotice(record.final?'本轮最终批复已登记':'补充评价已保存');
-  if(!record.final)setSupplementing(false);
+  setNotice(record.final?'本轮最终批复已登记':'评语已保存');
+  setEditorMode(null);
   pending.current=null;
  },[writeOutcome,comments]);
  const save=(decision:'noted'|'approved'|'changes_required')=>{
@@ -113,8 +113,12 @@ function WorkbenchFinalFeedback({controller,technical}:{controller:Controller;te
   pending.current={input:text,version:input.expectedVersion,final:input.isFinal};
   setConfirm(false);setNotice('');void run('technical/comments',input);
  };
- return <section className="development-technical-feedback" aria-label="客户意见">
-  <h3>客户评语</h3>
+ return <section className="development-technical-feedback designer-current-feedback" aria-label="客户意见">
+  {technical.canRecordComment&&<div className="development-technical-actions">
+   <AstryxButton type="button" variant="secondary" label="写评语…" isDisabled={locked||editorMode==='final'} onClick={()=>{setEditorMode('note');setNotice('');}}/>
+   <AstryxButton type="button" variant="secondary" label={lastFinal?'登记新的最终批复':'登记最终批复'} isDisabled={locked||editorMode==='note'} onClick={()=>{setEditorMode('final');setNotice('');}}/>
+  </div>
+  }
   {technical.inheritedRevisionComment&&(()=>{
    const original=technical.inheritedRevisionComment;
    return <article><h4>本单采用的原客户评语</h4><p>{original.text}</p>
@@ -124,32 +128,30 @@ function WorkbenchFinalFeedback({controller,technical}:{controller:Controller;te
        {original.latest.status==='published'?'查看最新复版结果':'继续最新复版'}</a>
    </article>;
   })()}
-  {shown.length?shown.map(item=>{const linked=technical.revisionCommentLinks?.find(value=>value.commentId===item.commentId);return <article key={item.commentId}>
-   <h4>{item.isFinal?`本轮最终批复 · ${item.decision==='approved'?'认可本轮样板':'需修改'}`:'普通意见'}</h4>
+  {!lastFinal&&<p>待最终批复</p>}
+  {shown.map(item=>{const linked=technical.revisionCommentLinks?.find(value=>value.commentId===item.commentId);return <article key={item.commentId}>
+   <h4>{item.isFinal?`本轮最终批复 · ${item.decision==='approved'?'认可本轮样板':'需修改'}`:'最新评语'}</h4>
    <p>{item.text}</p>
    <p>登记：{at(item.recordedAt)}{(item.occurredDate||item.occurredAt)&&<> · 实际发生：{item.occurredDate??at(item.occurredAt!)}</>}</p>
-   {item.evidenceRefs.length>0&&<ul>{item.evidenceRefs.map((id,index)=><li key={id}>
-    <a href={controller.urls.apiUrl(`digital-production/${controller.base.replace('/execution','')}/development/attachments/${id}`)}>查看意见附件 {index+1}</a>
-   </li>)}</ul>}
+   <FeedbackAttachments ids={item.evidenceRefs} base={controller.base.replace('/execution','')+'/development'} urlFor={controller.urls.apiUrl}/>
    {linked&&<a href={controller.urls.pageUrl(linked.timeRequestId?
     `ui/digital-production?timeRequest=${linked.timeRequestId}`:
     `ui/digital-production?workspace=designer&section=workspace&area=development&development=${linked.sourceId}&round=${linked.roundNumber}`)}>
     {linked.status==='published'?'查看复版结果':linked.timeRequestId?'查看复版时效审批':'继续原复版单'}</a>}
-  </article>;}):<p>本轮暂无已登记的客户意见。</p>}
-  {state?.sheet.sourceId&&<DevelopmentFeedbackHistory sourceId={state.sheet.sourceId} roundNumber={technical.roundNumber} scopeRef={technical.scopeRef} technical={technical}/>}
-  {technical.canRecordComment&&lastFinal&&<AstryxButton type="button" variant="secondary" label={supplementing?'取消补充评价':'补充评价'}
-   isDisabled={locked} onClick={()=>setSupplementing(value=>!value)}/>}
-  {technical.canRecordComment&&lastFinal&&!supplementing&&<AstryxButton type="button" variant="secondary" label="登记新的最终批复"
-   isDisabled={locked} onClick={()=>{setSupplementing(true);setNotice('');}}/>}
-  {technical.canRecordComment?<div className="development-technical-editor" hidden={Boolean(lastFinal&&!supplementing&&!text)}>
+  </article>;})}
+  {state?.sheet.sourceId&&<DevelopmentFeedbackHistory sourceId={state.sheet.sourceId} roundNumber={technical.roundNumber} scopeRef={technical.scopeRef}
+   technical={technical} currentWorkbench skipIds={shown.map(item=>item.commentId)}/>}
+  {technical.canRecordComment&&editorMode?<div className="development-technical-editor">
+   <h4>{editorMode==='note'?'填写评语':'登记本轮最终批复'}</h4>
    <TextArea label="评语原意" value={text} maxLength={4000} isDisabled={locked} onChange={value=>{setText(value);setNotice('');}}/>
    <label>补充依据<input aria-label="补充依据" type="file" disabled={locked} multiple accept="image/jpeg,image/png,image/webp,application/pdf" onChange={event=>{
     const files=Array.from(event.currentTarget.files??[]);event.currentTarget.value='';void controller.upload(files,'客户评语依据');
    }}/></label>
    {controller.previews.viewFor(['客户评语依据'])}
    <div className="development-technical-actions">
-    <AstryxButton type="button" variant="secondary" label={lastFinal?'保存补充评价':'保存意见'} isDisabled={!canSave} onClick={()=>save('noted')}/>
-    <AstryxButton type="button" variant="primary" label="确认本轮最终批复" isDisabled={!canSave} onClick={()=>setConfirm(true)}/>
+    {editorMode==='note'?<AstryxButton type="button" variant="primary" label="保存评语" isDisabled={!canSave} onClick={()=>save('noted')}/>:
+     <AstryxButton type="button" variant="primary" label="确认本轮最终批复" isDisabled={!canSave} onClick={()=>setConfirm(true)}/>}
+    <AstryxButton type="button" variant="secondary" label="收起编辑" isDisabled={locked} onClick={()=>setEditorMode(null)}/>
    </div>
    <Dialog isOpen={confirm} className="dx-designer-astryx" purpose="form" aria-labelledby={titleId}
     onOpenChange={open=>setConfirm(open)} width="min(32rem, calc(100vw - 2rem))">
@@ -162,51 +164,74 @@ function WorkbenchFinalFeedback({controller,technical}:{controller:Controller;te
      </div>
     </div>
    </Dialog>
-   {uncertainWrite&&!readError&&!busy&&<AstryxButton type="button" variant="secondary" label={writeOutcome?.phase==='unknown'?'核对并重试原提交':'重试读取客户意见'} onClick={()=>void controller.recheck()}/>}
-  </div>:<p>当前身份或本轮状态不允许登记客户意见。</p>}
+  </div>:!technical.canRecordComment?<p>当前身份或本轮状态不允许登记客户意见。</p>:null}
+  {uncertainWrite&&!readError&&!busy&&<AstryxButton type="button" variant="secondary" label={writeOutcome?.phase==='unknown'?'核对并重试原提交':'重试读取客户意见'} onClick={()=>void controller.recheck()}/>}
   {notice&&<p role="status">{notice}</p>}
  </section>;
+}
+function FeedbackAttachments({ids,base,urlFor}:{ids:readonly string[];base:string;urlFor:(path:string)=>string}){
+ return ids.length?<ul className="designer-feedback-attachments">{ids.map((id,index)=><li key={id}><FeedbackAttachment id={id} index={index} base={base} urlFor={urlFor}/></li>)}</ul>:null;
+}
+function FeedbackAttachment({id,index,base,urlFor}:{id:string;index:number;base:string;urlFor:(path:string)=>string}){
+ const [isImage,setIsImage]=useState(false);
+ useEffect(()=>{
+  const abort=new AbortController();setIsImage(false);
+  void digitalRequest<{attachmentId:string;mimeType:string}>(`${base}/attachments/${id}/metadata`,'GET',undefined,undefined,{signal:abort.signal})
+   .then(file=>{if(!abort.signal.aborted)setIsImage(file.attachmentId===id&&/^image\/(jpeg|png|webp)$/i.test(file.mimeType));}).catch(()=>undefined);
+  return()=>abort.abort();
+ },[base,id]);
+ return <a href={urlFor(`digital-production/${base}/attachments/${id}`)} target="_blank" rel="noreferrer">
+  {isImage&&<img src={urlFor(`digital-production/${base}/attachments/${id}`)} alt="" onError={()=>setIsImage(false)}/>}查看意见附件 {index+1}
+ </a>;
 }
 type HistoricalFeedback=DevelopmentTechnicalState['comments'][number]&{
  review?:{taskId:string;decision:'reuse'|'revise'|null;completed:boolean};
  revision?:NonNullable<DevelopmentTechnicalState['revisionCommentLinks']>[number];
 };
 type FeedbackPage={sourceId:string;roundNumber:number;scopeRef:string;items:HistoricalFeedback[];nextBeforeVersion:number|null};
-export function DevelopmentFeedbackHistory({sourceId,roundNumber,scopeRef='整款',technical}:{
- sourceId:string;roundNumber:number;scopeRef?:string;technical?:DevelopmentTechnicalState;
+export function DevelopmentFeedbackHistory({sourceId,roundNumber,scopeRef='整款',technical,currentWorkbench=false,skipIds=[]}:{
+ sourceId:string;roundNumber:number;scopeRef?:string;technical?:DevelopmentTechnicalState;currentWorkbench?:boolean;skipIds?:readonly string[];
 }){
  const urls=createWebUrls(import.meta.env.BASE_URL),base=`sources/${sourceId}/development`;
  const [open,setOpen]=useState(false),[cursor,setCursor]=useState<number|null>(null),[retry,setRetry]=useState(0);
  const [rows,setRows]=useState<HistoricalFeedback[]>([]),[next,setNext]=useState<number|null>(null);
  const [reading,setReading]=useState(false),[error,setError]=useState('');
  const latest=technical?.comments[0]?.version;
+ const [selectedRound,setSelectedRound]=useState(roundNumber),targetRound=currentWorkbench?selectedRound:roundNumber;
+ const visible=rows.filter(item=>item.roundNumber===targetRound&&!skipIds.includes(item.commentId));
  useEffect(()=>registerSessionInvalidator(()=>{setRows([]);setCursor(null);setNext(null);setOpen(false);setRetry(value=>value+1);}),[]);
- useEffect(()=>{setCursor(null);setRows([]);setNext(null);},[sourceId,roundNumber,scopeRef,latest]);
+ useEffect(()=>{setCursor(null);setRows([]);setNext(null);},[sourceId,targetRound,scopeRef,latest]);
  useEffect(()=>{
   if(!open||!sourceId)return;
   const abort=new AbortController();
-  const params=new URLSearchParams({kind:'comments',roundNumber:String(roundNumber),scopeRef,...(cursor?{beforeVersion:String(cursor)}:{})});
+  const params=new URLSearchParams({kind:'comments',roundNumber:String(targetRound),scopeRef,...(cursor?{beforeVersion:String(cursor)}:{})});
   setReading(true);setError('');
   void digitalRequest<FeedbackPage>(`sources/${sourceId}/execution/technical/history?${params}`,'GET',undefined,undefined,{signal:abort.signal}).then(value=>{
    if(abort.signal.aborted)return;
-   if(value.sourceId!==sourceId||value.roundNumber!==roundNumber||value.scopeRef!==scopeRef||!Array.isArray(value.items))
+   if(value.sourceId!==sourceId||value.roundNumber!==targetRound||value.scopeRef!==scopeRef||!Array.isArray(value.items))
     throw new Error('原客户评语版本未核对，不能显示其它轮次');
    setRows(previous=>[...new Map([...(cursor?previous:[]),...value.items].map(row=>[row.commentId,row])).values()]);
    setNext(value.nextBeforeVersion);
   }).catch(reason=>{if(!abort.signal.aborted)setError(reason instanceof Error?reason.message:'原客户评语未能读取');})
    .finally(()=>{if(!abort.signal.aborted)setReading(false);});
   return()=>abort.abort();
- },[open,sourceId,roundNumber,scopeRef,cursor,retry,latest]);
+ },[open,sourceId,targetRound,scopeRef,cursor,retry,latest]);
  return <details onToggle={event=>setOpen(event.currentTarget.open)}>
-  <summary>查看历史评语</summary>
+  <summary>{currentWorkbench?'历史评语':'查看历史评语'}</summary>
+  {currentWorkbench&&roundNumber>1&&<label>评语轮次<select aria-label="评语轮次" value={targetRound}
+   onChange={event=>{setRows([]);setCursor(null);setNext(null);setError('');setReading(true);setSelectedRound(Number(event.target.value));}}>
+   <option value={roundNumber}>本轮 · 第 {roundNumber} 轮</option><option value={roundNumber-1}>上一轮 · 第 {roundNumber-1} 轮</option>
+  </select></label>}
   {error&&<p role="alert">{error} <AstryxButton label="重新读取" type="button" size="sm" onClick={()=>setRetry(value=>value+1)}/></p>}
-  {!reading&&!error&&rows.length===0&&<p>本轮没有已登记的原评语。</p>}
-  {rows.map(item=><article key={item.commentId}>
-   <h4>第 {item.roundNumber} 轮 · 评语 v{item.version} · {item.isFinal?'最终批复':'普通评价'} ·
+  {!reading&&!error&&visible.length===0&&!next&&<p>{currentWorkbench?'这一轮没有其它已保存评语。':'本轮没有已登记的原评语。'}</p>}
+  {visible.map(item=><article key={item.commentId}>
+   <h4>第 {item.roundNumber} 轮 · {currentWorkbench?(item.isFinal?'最终批复':'评语'):`评语 v${item.version} · ${item.isFinal?'最终批复':'普通评价'}`} ·
     {item.decision==='approved'?'认可本轮样板':item.decision==='changes_required'?'客户要求修改':'记录意见'}</h4>
+   {currentWorkbench&&<details><summary>核对该条评语</summary><p>保存版本 v{item.version}</p></details>}
    <p>{item.text}</p>
    <p>登记：{at(item.recordedAt)} · 实际发生：{item.occurredDate??(item.occurredAt?at(item.occurredAt):'未登记')}</p>
-   {item.evidenceRefs.map((id,index)=><p key={id}><a href={urls.apiUrl(`digital-production/${base}/attachments/${id}`)}>查看原附件 {index+1}</a></p>)}
+   {currentWorkbench?<FeedbackAttachments ids={item.evidenceRefs} base={base} urlFor={urls.apiUrl}/>:
+    item.evidenceRefs.map((id,index)=><p key={id}><a href={urls.apiUrl(`digital-production/${base}/attachments/${id}`)}>查看原附件 {index+1}</a></p>)}
    {item.review?<p>原尺寸复核 · {item.review.decision==='reuse'?'已确认沿用':item.review.decision==='revise'?'已复核并采用修改':'原复核结果未登记'}</p>:
     technical?.reviews.filter(review=>review.finalCommentId===item.commentId).map(review=><p key={review.taskId}>原尺寸复核 · {review.state==='superseded'?'已被后续批复替代':'待复核'}</p>)}
    {item.revision&&<a href={urls.pageUrl(item.revision.timeRequestId?`ui/digital-production?timeRequest=${item.revision.timeRequestId}`:
