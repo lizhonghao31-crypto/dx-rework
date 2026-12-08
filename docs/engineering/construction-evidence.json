@@ -63,47 +63,49 @@
   "checks": [
     {
       "id": "m1-postgres-catalog",
-      "command": "vitest run --config vitest.business-chain.config.ts tests/integration/m1-customer-catalog-postgres.test.ts",
+      "command": "vitest run --config vitest.business-chain.config.ts tests/integration/m1-customer-catalog-postgres.test.ts --reporter=verbose --reporter=json --outputFile=../m1r-final-proof/catalog.json",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "234614533dc26041aaa2c652c15bf165da698b46",
+      "testedHead": "7799968da95b7a1b5a0508b1796e80edba257370",
       "sourceFingerprint": "83e914fad75fe7d190ca47bc20c3ccd7ede38af3c16dd3a5ee07c1a7274e867f",
       "context": "Work-only loopback with PostgreSQL 16.13, role m1_app without superuser/role/DB create or bypass RLS; Node 22.22.2/npm 10.9.9. Working source is bound by fingerprint. ",
-      "startedAt": "2026-12-08T02:34:25+00:00",
-      "endedAt": "2026-12-08T02:34:26+00:00",
-      "logSha256": "625232999ec1cebbd8a74fc8fcfaa415f326c67c4173185101872acbe7f384fe",
+      "startedAt": "2026-12-08T02:45:39Z",
+      "endedAt": "2026-12-08T02:45:41Z",
+      "logSha256": "4da72d8c90149d3c8cb6561762358da7dba59e73e9625af8d0c5857b5315bf8b",
       "passed": 2,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "b973ba97a4085fe0882996dd6a792994038c9baa36cf7c869d9cc65eb328f2a4"
+          "sha256": "49f3e3293bc6ba4154f609609f6f449bdabfd9ad0a4e51853af779c6c542aafb"
         }
-      ]
+      ],
+      "log": "../m1r-final-proof/catalog.log"
     },
     {
       "id": "m1-manifest-unit",
-      "command": "vitest run tests/unit/current-migration-manifest-checksum.test.ts tests/unit/main-maintenance-plan.test.ts",
+      "command": "vitest run tests/unit/current-migration-manifest-checksum.test.ts tests/unit/main-maintenance-plan.test.ts --reporter=verbose --reporter=json --outputFile=../m1r-final-proof/unit.json",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "234614533dc26041aaa2c652c15bf165da698b46",
+      "testedHead": "7799968da95b7a1b5a0508b1796e80edba257370",
       "sourceFingerprint": "83e914fad75fe7d190ca47bc20c3ccd7ede38af3c16dd3a5ee07c1a7274e867f",
       "context": "Work-only loopback with PostgreSQL 16.13, role m1_app without superuser/role/DB create or bypass RLS; Node 22.22.2/npm 10.9.9. Working source is bound by fingerprint. ",
-      "startedAt": "2026-12-08T02:34:26+00:00",
-      "endedAt": "2026-12-08T02:34:36+00:00",
-      "logSha256": "26c1c605b952cec2dde0e19a62b08aca442148d45870091e23552ef06ecca189",
+      "startedAt": "2026-12-08T02:45:41Z",
+      "endedAt": "2026-12-08T02:45:51Z",
+      "logSha256": "bb6d1032f438d6ff25c805f727b3f4a25083e55ba1e830389070b1c2b9630efd",
       "passed": 133,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "1841bca58b2910d9d818eeac1abe3b2fe79eb8f76b11a56349f91cc132ca2196"
+          "sha256": "6d82eed51d3b99e5cd0cf3ba03e3643fba12a1e5c0bd021c79b17b0bcbfb3faf"
         }
-      ]
+      ],
+      "log": "../m1r-final-proof/unit.log"
     },
     {
       "id": "m1-browser-upgrade",
@@ -116,7 +118,8 @@
       "context": "Work-only loopback with PostgreSQL 16.13, role m1_app without superuser/role/DB create or bypass RLS; Node 22.22.2/npm 10.9.9. Working source is bound by fingerprint. Chromium 156.0.8078.79, real compiled Web/API, same-origin official-provider stub only, same synthetic old receiving/QC fixture cloned twice. Verified 240 preserved timestamps, one forward migration, collision rollback and old role handoff.",
       "startedAt": "2026-12-08T02:33:34+00:00",
       "endedAt": "2026-12-08T02:33:47+00:00",
-      "logSha256": "285867aa2e89664acf1a84f0e63596a5a7e1296c427cc368b6af32667f1e81b7"
+      "logSha256": "285867aa2e89664acf1a84f0e63596a5a7e1296c427cc368b6af32667f1e81b7",
+      "log": "../m1-ab-run5.log"
     }
   ]
 }
