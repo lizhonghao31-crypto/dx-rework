@@ -44,6 +44,14 @@ export class FirstDevelopmentClerk {
        ${lock?"FOR UPDATE OF s,d,t,a":""}`,[source,actor.actorId,nativeFirstDevelopmentScope])).rows[0];
     return value??absent();
   }
+  async authorizeDocumentDownload(actor: TrustedActorContext, source: string, attachmentId: string) {
+    const db = await this.db.connect();
+    try {
+      const scope = await this.scope(db, actor, source);
+      if (!DevelopmentDocumentSchema.parse(scope.document).files.some(file => file.attachmentId === attachmentId)) return absent();
+    } finally { db.release(); }
+  }
+
   private async verification(db:PoolClient,scope:Clerk,document:DevelopmentDocument){
     const saved=(await db.query<{entries:Stored[];version:number;task_id:string;draft_note:string;draft_result:"通过"|"缺项退回";draft_return_issues:MaterialVerification["returnIssues"]}>(`
       SELECT entries,version,task_id,draft_note,draft_result,draft_return_issues

@@ -16,8 +16,7 @@ import { ApplicationError } from "../platform/errors.js";
 import { type FirstDevelopmentReservation, FirstDevelopmentNumberedDraftSchema } from "./first-development-reservation.js";
 
 export type FirstDevelopmentReservationDependencies = Readonly<{
-  // Production bootstrap supplies no dependency while the pilot bundle is
-  // incomplete. Keep the existing entrypoint and do not mount a placeholder.
+  mode: "accepting" | "stopped";
   authenticate(token: string | undefined): Promise<AuthUser>;
   root?: RootAuthority;
   service: FirstDevelopmentReservation;
@@ -28,10 +27,14 @@ export type FirstDevelopmentReservationDependencies = Readonly<{
 }>;
 
 export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, dependencies: FirstDevelopmentReservationDependencies) {
-  const actor = async (request: FastifyRequest, capability="pattern_room:orders:create") => {
-    const cookie = request.headers.cookie?.split(";").map(value => value.trim()).find(value => value.startsWith("dx_rework_session="));
-    return businessActor(dependencies.root, await dependencies.authenticate(cookie?.slice("dx_rework_session=".length)), request.id, capability);
-  };
+  const sessionToken = (request: FastifyRequest) => request.headers.cookie?.split(";").map(value => value.trim())
+    .find(value => value.startsWith("dx_rework_session="))?.slice("dx_rework_session=".length);
+  const actor = async (request: FastifyRequest, capability="pattern_room:orders:create") =>
+    businessActor(dependencies.root, await dependencies.authenticate(sessionToken(request)), request.id, capability);
+  app.get("/digital-production/pilot-state", async (request, reply) => {
+    await dependencies.authenticate(sessionToken(request));
+    return reply.header("cache-control", "private, no-store").send({ mode: dependencies.mode });
+  });
   const tasks=dependencies.nativeTasks;
   if(tasks)app.get("/digital-production/tasks/:taskId",async(request,reply)=>{
     const input=z.object({taskId:z.uuid()}).strict().safeParse(request.params);
@@ -191,6 +194,27 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
     };
     app.get(`${doc}/attachments/:attachmentId`,readAttachment("inline"));
     app.get(`${doc}/attachments/:attachmentId/download`,readAttachment("attachment"));
+
+    const clerk = dependencies.clerk;
+    if (clerk) app.get(`${baseExecution}/attachments/:attachmentId/download`, async (request, reply) => {
+      const trusted = await actor(request, "todo:view"), ids = identifyAttachment(request);
+      const grant = await attachments.createDownloadIntent(trusted, ids.attachmentId, async file => {
+        if (file.entityType !== "digital_development" || file.entityId !== ids.sourceId) return false;
+        await clerk.authorizeDocumentDownload(trusted, ids.sourceId, ids.attachmentId);
+        return true;
+      }, "attachment", undefined, { requireBound: true });
+      return reply.header("cache-control", "private, no-store").redirect(grant.downloadUrl);
+    });
+
+    if (paper) app.get(`${baseExecution}/technical/attachments/:attachmentId/download`, async (request, reply) => {
+      const trusted = await actor(request, "todo:view"), ids = identifyAttachment(request);
+      const grant = await attachments.createDownloadIntent(trusted, ids.attachmentId, async file => {
+        if (file.entityType !== "digital_development" || file.entityId !== ids.sourceId) return false;
+        await paper.authorizeFileDownload(trusted, ids.sourceId, ids.attachmentId, file.mimeType === "application/octet-stream");
+        return true;
+      }, "attachment", undefined, { firstDevelopmentPaper: true });
+      return reply.header("cache-control", "private, no-store").redirect(grant.downloadUrl);
+    });
   }
   const base = "/digital-production/sources/numbered-drafts";
   app.get(`${base}/receipt`, async (request, reply) => {

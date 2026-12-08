@@ -69,6 +69,24 @@ export class FirstDevelopmentPaper{
         technical:{enrolled:true,scopeRef:"整款",artifacts}};
     }finally{db.release();}
   }
+  async authorizeFileDownload(actor: TrustedActorContext, source: string, attachmentId: string, paperOriginal: boolean) {
+    const db = await this.db.connect();
+    try {
+      await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      const scope = await this.scope(db, actor, source, undefined, false);
+      if (paperOriginal) {
+        const purpose = await db.query(`SELECT 1 FROM digital_development_upload_purposes p
+          JOIN attachments a USING (attachment_id)
+          WHERE p.attachment_id=$1 AND p.source_id=$2 AND p.task_id=$3 AND p.purpose='纸样成果' AND a.uploaded_by=$4
+            AND a.entity_type='digital_development' AND a.entity_id=$2::uuid::text`, [attachmentId, source, scope.task_id, actor.actorId]);
+        if (!purpose.rowCount) return absent();
+      } else if (!DevelopmentDocumentSchema.parse(scope.document).files.some(file => file.attachmentId === attachmentId)) {
+        return absent();
+      }
+      await db.query("COMMIT");
+    } catch (error) { await db.query("ROLLBACK"); throw error; } finally { db.release(); }
+  }
+
   uploadScope(actor:TrustedActorContext,source:string,task?:string){
     return {
       authorize:async(db:PoolClient,file?:string)=>{

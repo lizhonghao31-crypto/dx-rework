@@ -1,125 +1,440 @@
 {
   "version": 1,
-  "base": "234614533dc26041aaa2c652c15bf165da698b46",
-  "sourceFingerprint": "83e914fad75fe7d190ca47bc20c3ccd7ede38af3c16dd3a5ee07c1a7274e867f",
+  "base": "68725ff3dac1add8dce709ed45942921a8129020",
+  "sourceFingerprint": "3af52b4fb2c32681a8963cd99d76f85e0d91fd432c97687619945deef67877e5",
   "risk": "full",
   "rules": [
     {
-      "rule": "Keep the entire production main prefix and only create the isolated empty M1 customer catalog.",
-      "source": "Release convergence plan v4 section 2.1 and source 0218, using only its independent CREATE TABLE.",
+      "rule": "追加所需 0242 至 0248 并保留原 241 迁移，正常启动初始关闭。",
+      "source": "Eric 确认的 Release 并入方案 v4 与 #1199 两轮产品代码独立复审。只限纯开发首发、文员和纸样至第一条裁板待办。",
       "writes": [
-        "apps/api/migrations/0241_m1_digital_customer_catalog_structure.sql",
+        ".env.example",
+        "apps/api/migrations/0242_m2b_development_source_structure.sql",
+        "apps/api/migrations/0243_m2b_development_draft_box.sql",
+        "apps/api/migrations/0244_m2b_development_time_company_standard.sql",
+        "apps/api/migrations/0245_m2b_native_development_first_publication.sql",
+        "apps/api/migrations/0246_m2b_native_first_material_check.sql",
+        "apps/api/migrations/0247_m2b_native_first_paper.sql",
+        "apps/api/migrations/0248_m2b_native_first_time_request_adoption.sql",
+        "apps/api/src/app.ts",
         "apps/api/src/platform/migration-manifest.json",
-        "scripts/deploy/main-maintenance-plans.json",
-        "tests/unit/current-migration-manifest-checksum.test.ts"
+        "apps/api/src/server.ts",
+        "packages/config/src/index.ts",
+        "scripts/deploy/lib.sh",
+        "scripts/deploy/main-maintenance-plans.json"
       ],
       "reads": [
-        "scripts/migration-lib.mjs#discoverValidatedMigrations",
-        "scripts/deploy/check-main-maintenance-plan.mjs#MIGRATION_PLAN_REQUIRED",
-        "apps/api/src/app.ts#/health/ready"
+        "apps/api/src/platform/migration-manifest.json",
+        "apps/api/src/server.ts",
+        "packages/config/src/index.ts",
+        "scripts/deploy/main-maintenance-plans.json"
       ],
       "oldTests": [
         "tests/unit/current-migration-manifest-checksum.test.ts",
-        "tests/unit/main-maintenance-plan.test.ts"
+        "tests/unit/config.test.ts"
       ],
       "newTests": [
-        "tests/integration/m1-customer-catalog-postgres.test.ts"
+        "tests/integration/m2b-first-development-postgres.test.ts",
+        "tests/acceptance/m2b-first-development/browser.py"
       ],
-      "initialization": "Replay empty 241 and upgrade the full 240 prefix; no data rows, seed values, grants or trigger on any legacy relation. An incompatible name aborts.",
-      "dateAndPermission": "Existing applied timestamps and legacy role grants are compared byte-for-byte; app role authenticated but warehouse direct access to tail action was denied.",
-      "expectation": "240 old entries stay unchanged, 0241 is appended once, old receiving-linked QC and the tail workspace work identically on A and B.",
+      "initialization": "低权限带标记的本地库按同源 241 至 248 升级，无历史回填和数据搬运。",
+      "dateAndPermission": "默认不挂业务入口，停收不撤销已发同轮操作权限，背景锁原样；安装、线上启用不授权。",
+      "expectation": "原账本不变，关闭、开启、停收在正式启动进程中按真实输入表现。",
       "checks": [
-        "m1-manifest-unit",
-        "m1-postgres-catalog",
-        "m1-browser-upgrade"
+        "receipt-audit",
+        "startup-pg",
+        "formal-browser"
+      ],
+      "receiptCases": [
+        "frozen source and append-only migration receipts agree",
+        "formal startup regression and stopped intake receipts agree"
       ]
     },
     {
-      "rule": "Use the existing owned resource registry and canonical PostgreSQL plan for the migration-specific suite.",
-      "source": "AGENTS.md section 5 and the existing test-owned resource contract, with an explicit isolated marked database.",
+      "rule": "原设计来源、未编号草稿、实发号与首轮板房关系在同一事务内有一致回执。",
+      "source": "Eric 确认的 Release 并入方案 v4 与 #1199 两轮产品代码独立复审。只限纯开发首发、文员和纸样至第一条裁板待办。",
       "writes": [
-        "scripts/test-resource-contract.mjs#SCHEMA_PREFIXES",
-        "scripts/test-suite-plan.mjs#POSTGRES_CHAIN_TESTS",
-        "tests/integration/m1-customer-catalog-postgres.test.ts"
+        "apps/api/src/pattern-room/first-development-order.ts",
+        "apps/api/src/pattern-room/order-create-repository.ts",
+        "apps/api/src/pattern-room/order-service.ts",
+        "apps/api/src/production-platform/first-development-document-format.ts",
+        "apps/api/src/production-platform/first-development-draft-repository.ts",
+        "apps/api/src/production-platform/first-development-material-rules.ts",
+        "apps/api/src/production-platform/first-development-material-suppliers.ts",
+        "apps/api/src/production-platform/first-development-reservation-routes.ts",
+        "apps/api/src/production-platform/first-development-reservation.ts",
+        "apps/api/src/production-platform/task-lifecycle-repository.ts"
       ],
       "reads": [
-        "scripts/test-database-safety.mjs#assertTestDatabaseTarget",
-        "vitest.business-chain.config.ts"
+        "apps/api/src/production-platform/first-development-reservation.ts",
+        "apps/api/src/production-platform/first-development-draft-repository.ts",
+        "apps/api/src/pattern-room/first-development-order.ts"
+      ],
+      "oldTests": [
+        "tests/integration/pattern-room-price-access.test.ts"
+      ],
+      "newTests": [
+        "tests/integration/m2b-first-development-postgres.test.ts",
+        "tests/acceptance/m2b-first-development/browser.py"
+      ],
+      "initialization": "使用合成公司规则、编号和原价格版本，草稿不生成已收单事实、不搬历史。",
+      "dateAndPermission": "校验原作者、来源、轮次、版本。新进件停售拒绝，同载荷回执不重派。",
+      "expectation": "实办首次发号、真实文档、单一刊发和唯一第一轮下游原任务。",
+      "checks": [
+        "receipt-audit",
+        "formal-browser",
+        "clean-browser"
+      ],
+      "receiptCases": [
+        "formal original publication and authorized handoffs agree with browser and PostgreSQL"
+      ]
+    },
+    {
+      "rule": "保留原报价依据与公司时效；超期采用须当前版本经授权批准。",
+      "source": "Eric 确认的 Release 并入方案 v4 与 #1199 两轮产品代码独立复审。只限纯开发首发、文员和纸样至第一条裁板待办。",
+      "writes": [
+        "apps/api/src/production-platform/first-development-order-time.ts",
+        "apps/api/src/production-platform/first-development-publication.ts",
+        "apps/api/src/production-platform/first-development-time-calendar.ts",
+        "apps/api/src/production-platform/first-development-time-identity.ts"
+      ],
+      "reads": [
+        "apps/api/src/production-platform/first-development-order-time.ts",
+        "apps/api/src/production-platform/first-development-publication.ts",
+        "packages/contracts/src/first-development/order-time.ts"
+      ],
+      "oldTests": [],
+      "noExistingTestsReason": "该纯开发首发审批在 Main 无既有同一原事务测试，采用新增原页面及 PostgreSQL 对照覆盖。",
+      "newTests": [
+        "tests/integration/m2b-first-development-postgres.test.ts",
+        "tests/acceptance/m2b-first-development/browser.py"
+      ],
+      "initialization": "原时效标准和报价依据用于本单，不开放报价页、预算或外部派发。",
+      "dateAndPermission": "预检只读；未批与审批待办阶段不能通过，只有授权批准且明确采用才发号。",
+      "expectation": "同一合成超期单从原页面申请、受权批准、采用并安全重试。",
+      "checks": [
+        "receipt-audit",
+        "clean-browser"
+      ],
+      "receiptCases": [
+        "original late request and approval receipts rule out direct release"
+      ]
+    },
+    {
+      "rule": "已发同轮原文员、纸样、裁板和私有文件按原角色及来源；旧流程后继和通知保持。",
+      "source": "Eric 确认的 Release 并入方案 v4 与 #1199 两轮产品代码独立复审。只限纯开发首发、文员和纸样至第一条裁板待办。",
+      "writes": [
+        "apps/api/src/access/service.ts",
+        "apps/api/src/access/worker-aware-access-service.ts",
+        "apps/api/src/production-platform/development-first-handoffs.ts",
+        "apps/api/src/production-platform/first-development-clerk.ts",
+        "apps/api/src/production-platform/first-development-paper.ts",
+        "apps/api/src/production-platform/first-development-todos.ts",
+        "apps/api/src/production-platform/first-development-worker-document.ts",
+        "apps/api/src/todos/deep-link.ts",
+        "apps/api/src/todos/service.ts",
+        "apps/api/src/tools/attachments.ts",
+        "apps/api/src/tools/plot-file-content.ts",
+        "apps/api/src/tools/storage.ts"
+      ],
+      "reads": [
+        "apps/api/src/access/service.ts",
+        "apps/api/src/todos/service.ts",
+        "apps/api/src/tools/attachments.ts",
+        "apps/api/src/production-platform/first-development-paper.ts"
+      ],
+      "oldTests": [
+        "tests/integration/acceptance-role-session-postgres.test.ts",
+        "tests/integration/employee-access-lifecycle-postgres.test.ts"
+      ],
+      "newTests": [
+        "tests/integration/m2b-first-development-postgres.test.ts",
+        "tests/acceptance/m2b-first-development/browser.py"
+      ],
+      "initialization": "角色定义不是给真人授权；旧角色绑定、共享附件和旧待办不迁移。",
+      "dateAndPermission": "默认不列可分配新角色并拒新授；历史及原岗原轮仍可办。无角色、非当前经办和别单不能下载。",
+      "expectation": "文员核料、纸样、唯一裁板；旧主管派工和实际完工后只有设计师能办理唯一交接，主管原信息通知保留。",
+      "checks": [
+        "receipt-audit",
+        "startup-pg",
+        "old-role-pg",
+        "formal-browser"
+      ],
+      "receiptCases": [
+        "formal original publication and authorized handoffs agree with browser and PostgreSQL",
+        "same-source attachment permissions match the formal and old-browser receipts",
+        "default-off legacy receipt keeps original roles and one actionable successor"
+      ]
+    },
+    {
+      "rule": "原页面负责显示实际配置，真实业务守卫始终由服务端决定，不增加其他业务入口。",
+      "source": "Eric 确认的 Release 并入方案 v4 与 #1199 两轮产品代码独立复审。只限纯开发首发、文员和纸样至第一条裁板待办。",
+      "writes": [
+        "apps/web/src/App.tsx",
+        "apps/web/src/attachment-identity.css",
+        "apps/web/src/attachment-identity.tsx",
+        "apps/web/src/attachment-upload-recovery.ts",
+        "apps/web/src/components.tsx",
+        "apps/web/src/designer-astryx.ts",
+        "apps/web/src/development-assignment-table.tsx",
+        "apps/web/src/development-document-fields.tsx",
+        "apps/web/src/development-entry-controls.tsx",
+        "apps/web/src/development-material-bulk.ts",
+        "apps/web/src/development-material-check.tsx",
+        "apps/web/src/development-material-supplier-picker.tsx",
+        "apps/web/src/development-material-verification.css",
+        "apps/web/src/development-material-verification.tsx",
+        "apps/web/src/development-pattern-link.tsx",
+        "apps/web/src/development-required-label.css",
+        "apps/web/src/development-required-label.tsx",
+        "apps/web/src/development-return-issues.tsx",
+        "apps/web/src/development-technical-workspace.css",
+        "apps/web/src/development-technical-workspace.tsx",
+        "apps/web/src/digital-development-create-form.tsx",
+        "apps/web/src/digital-development-editing.ts",
+        "apps/web/src/digital-development-upload.ts",
+        "apps/web/src/digital-development.css",
+        "apps/web/src/digital-workspace-copy.ts",
+        "apps/web/src/document-editor.css",
+        "apps/web/src/document-editor.tsx",
+        "apps/web/src/first-development-clerk-page.tsx",
+        "apps/web/src/first-development-execution-client.ts",
+        "apps/web/src/first-development-paper-client.tsx",
+        "apps/web/src/my-todos-page.tsx",
+        "apps/web/src/order-time-application.tsx",
+        "apps/web/src/order-time-request-page.tsx",
+        "apps/web/src/order-time-request.css",
+        "apps/web/src/request-failure-message.ts",
+        "apps/web/src/request-response-feedback.ts",
+        "apps/web/src/todo-query-state.ts",
+        "apps/web/src/use-digital-detail-navigation-guard.ts",
+        "apps/web/src/workbench-action.tsx",
+        "apps/web/src/workbench-development-sheet-fields.tsx",
+        "apps/web/src/workbench-material-amount.ts"
+      ],
+      "reads": [
+        "apps/web/src/App.tsx",
+        "apps/web/src/digital-development-create-form.tsx",
+        "apps/web/src/first-development-clerk-page.tsx",
+        "apps/web/src/my-todos-page.tsx"
+      ],
+      "oldTests": [
+        "tests/unit/business-chain-ui-contract.test.ts"
+      ],
+      "newTests": [
+        "tests/integration/m2b-first-development-postgres.test.ts",
+        "tests/acceptance/m2b-first-development/browser.py"
+      ],
+      "initialization": "用固定构建与真实浏览器在隔离环境实办，保留旧菜单与原待办。",
+      "dateAndPermission": "关闭不进新页面、停收允许已发任务，附件链接只向合法原岗。",
+      "expectation": "原设计页面到下一岗和默认全关旧板房，从第一岗用品原附件接续。",
+      "checks": [
+        "receipt-audit",
+        "clean-browser",
+        "formal-browser"
+      ],
+      "receiptCases": [
+        "formal original publication and authorized handoffs agree with browser and PostgreSQL",
+        "default-off legacy receipt keeps original roles and one actionable successor",
+        "clean snapshot source and recorded browser results match the frozen candidate"
+      ]
+    },
+    {
+      "rule": "工作区及契约准确绑定已实办源码和锁文件，保持旧消费者语义。",
+      "source": "Eric 确认的 Release 并入方案 v4 与 #1199 两轮产品代码独立复审。只限纯开发首发、文员和纸样至第一条裁板待办。",
+      "writes": [
+        "apps/web/package.json",
+        "package-lock.json",
+        "packages/contracts/package.json",
+        "packages/contracts/src/first-development/auxiliary-catalog.ts",
+        "packages/contracts/src/first-development/digital-craft.ts",
+        "packages/contracts/src/first-development/digital-development.ts",
+        "packages/contracts/src/first-development/digital-production-journey.ts",
+        "packages/contracts/src/first-development/digital-production.ts",
+        "packages/contracts/src/first-development/digital-quotation.ts",
+        "packages/contracts/src/first-development/digital-sla.ts",
+        "packages/contracts/src/first-development/material-check.ts",
+        "packages/contracts/src/first-development/order-time.ts",
+        "packages/contracts/src/first-development/paper.ts",
+        "packages/contracts/src/todos.ts"
+      ],
+      "reads": [
+        "packages/contracts/src/first-development/digital-development.ts",
+        "packages/contracts/src/first-development/paper.ts",
+        "apps/web/package.json"
+      ],
+      "oldTests": [
+        "tests/unit/business-chain-ui-contract.test.ts"
+      ],
+      "newTests": [
+        "tests/integration/m2b-first-development-postgres.test.ts",
+        "tests/acceptance/m2b-first-development/browser.py"
+      ],
+      "initialization": "同一锁文件及干净源码快照，使用已安装依赖重建，不读未批准的配置。",
+      "dateAndPermission": "新契约只支持本样板，原共享待办与访问授权输入不放宽。",
+      "expectation": "所有变动源文件与干净实办快照逐字相同，前端构建及浏览器可重跑。",
+      "checks": [
+        "receipt-audit",
+        "clean-browser"
+      ],
+      "receiptCases": [
+        "clean snapshot source and recorded browser results match the frozen candidate"
+      ]
+    },
+    {
+      "rule": "永久测试接入已有 runner，隔离资源前缀、真实身份、实办和清理可验证。",
+      "source": "Eric 确认的 Release 并入方案 v4 与 #1199 两轮产品代码独立复审。只限纯开发首发、文员和纸样至第一条裁板待办。",
+      "writes": [
+        "scripts/test-resource-contract.mjs",
+        "scripts/test-suite-plan.mjs",
+        "tests/acceptance/m2b-first-development/README.md",
+        "tests/acceptance/m2b-first-development/browser.py",
+        "tests/acceptance/m2b-first-development/first-design-loopback-storage.ts",
+        "tests/acceptance/m2b-first-development/probe.ts",
+        "tests/acceptance/m2b-first-development/run-local.sh",
+        "tests/integration/m2b-first-development-postgres.test.ts",
+        "tests/unit/config.test.ts"
+      ],
+      "reads": [
+        "scripts/test-suite-plan.mjs",
+        "scripts/test-resource-contract.mjs",
+        "scripts/test-database-safety.mjs",
+        "tests/acceptance/m2b-first-development/run-local.sh"
       ],
       "oldTests": [
         "tests/unit/business-chain-schema-cleanup.test.ts"
       ],
       "newTests": [
-        "tests/integration/m1-customer-catalog-postgres.test.ts"
+        "tests/integration/m2b-first-development-postgres.test.ts",
+        "tests/acceptance/m2b-first-development/browser.py"
       ],
-      "initialization": "One schema per case, registered creation, release from the same owner, and no default DATABASE_URL fallback.",
-      "dateAndPermission": "Only the marked Work test database and role may be used; new catalog cases neither change app role definitions nor permit a non-local database.",
-      "expectation": "Canonical test plan includes both passing positive and negative cases with no worktree-external resources.",
+      "initialization": "只使用带标记低权限回环库、合成身份与本地对象地址，全部清理。",
+      "dateAndPermission": "原用例先红后绿，账本和清洁快照有独立证据，不泄露会话、签名网址或真实文件。",
+      "expectation": "实际保留定向 Vitest、原页面 Chromium 正反以及独立可命名回执复核。",
       "checks": [
-        "m1-postgres-catalog"
+        "receipt-audit",
+        "startup-pg",
+        "old-role-pg",
+        "clean-browser"
+      ],
+      "receiptCases": [
+        "frozen source and append-only migration receipts agree",
+        "formal startup regression and stopped intake receipts agree",
+        "clean snapshot source and recorded browser results match the frozen candidate"
       ]
     }
   ],
   "checks": [
     {
-      "id": "m1-postgres-catalog",
-      "command": "vitest run --config vitest.business-chain.config.ts tests/integration/m1-customer-catalog-postgres.test.ts --reporter=verbose --reporter=json --outputFile=../m1r-final-proof/catalog.json",
+      "id": "receipt-audit",
       "kind": "tests",
+      "command": "node --test --test-reporter=tap /workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/gate-prep/receipt-audit.mjs",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "7799968da95b7a1b5a0508b1796e80edba257370",
-      "sourceFingerprint": "83e914fad75fe7d190ca47bc20c3ccd7ede38af3c16dd3a5ee07c1a7274e867f",
-      "context": "Work-only loopback with PostgreSQL 16.13, role m1_app without superuser/role/DB create or bypass RLS; Node 22.22.2/npm 10.9.9. Working source is bound by fingerprint. ",
-      "startedAt": "2026-12-08T02:45:39Z",
-      "endedAt": "2026-12-08T02:45:41Z",
-      "logSha256": "4da72d8c90149d3c8cb6561762358da7dba59e73e9625af8d0c5857b5315bf8b",
-      "passed": 2,
+      "passed": 7,
       "failed": 0,
       "skipped": 0,
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "49f3e3293bc6ba4154f609609f6f449bdabfd9ad0a4e51853af779c6c542aafb"
-        }
-      ],
-      "log": "../m1r-final-proof/catalog.log"
+      "testedHead": "3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8",
+      "sourceFingerprint": "3af52b4fb2c32681a8963cd99d76f85e0d91fd432c97687619945deef67877e5",
+      "context": "在实际检出祖先 3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8 上固定业务实办源码树 6c540a63f274d1127c61dec795850b7e5c777169。7 项具名实际回执核验。读取已完成业务结果，未重跑或冒称重跑业务。",
+      "startedAt": "2026-12-08T10:31:10.347578896+00:00",
+      "endedAt": "2026-12-08T10:31:11.946679270+00:00",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/gate-prep/receipt-audit.tap",
+      "logSha256": "05cc88af591a7f94bb076394e2163b466664c01ac65ef940e6fbb89299334e40"
     },
     {
-      "id": "m1-manifest-unit",
-      "command": "vitest run tests/unit/current-migration-manifest-checksum.test.ts tests/unit/main-maintenance-plan.test.ts --reporter=verbose --reporter=json --outputFile=../m1r-final-proof/unit.json",
+      "id": "startup-pg",
       "kind": "tests",
+      "command": "bash ../m2b-pattern-proof/review-fix/run-role-directed.sh green-expanded",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "7799968da95b7a1b5a0508b1796e80edba257370",
-      "sourceFingerprint": "83e914fad75fe7d190ca47bc20c3ccd7ede38af3c16dd3a5ee07c1a7274e867f",
-      "context": "Work-only loopback with PostgreSQL 16.13, role m1_app without superuser/role/DB create or bypass RLS; Node 22.22.2/npm 10.9.9. Working source is bound by fingerprint. ",
-      "startedAt": "2026-12-08T02:45:41Z",
-      "endedAt": "2026-12-08T02:45:51Z",
-      "logSha256": "bb6d1032f438d6ff25c805f727b3f4a25083e55ba1e830389070b1c2b9630efd",
-      "passed": 133,
+      "passed": 4,
       "failed": 0,
       "skipped": 0,
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "6d82eed51d3b99e5cd0cf3ba03e3643fba12a1e5c0bd021c79b17b0bcbfb3faf"
-        }
-      ],
-      "log": "../m1r-final-proof/unit.log"
+      "testedHead": "3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8",
+      "sourceFingerprint": "3af52b4fb2c32681a8963cd99d76f85e0d91fd432c97687619945deef67877e5",
+      "context": "在实际检出祖先 3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8 上固定业务实办源码树 6c540a63f274d1127c61dec795850b7e5c777169。正常 server.ts 与内置合成身份。汇总仅证明该次执行，无用例级记录，不代替最终 Closeout 的具名证明。",
+      "startedAt": "2026-12-08T09:59:54.064Z",
+      "endedAt": "2026-12-08T10:00:06.596Z",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/green-expanded-vitest.log",
+      "logSha256": "b1a8980d60ea7fb2e5c727caa98b970e3e0f0a33a8b78454a911011572d96197"
     },
     {
-      "id": "m1-browser-upgrade",
-      "command": "M1_RUN=5 bash run-m1-ab.sh",
+      "id": "old-role-pg",
+      "kind": "tests",
+      "command": "bash ../m2b-pattern-proof/review-fix/run-legacy-role-directed.sh legacy-roles",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 8,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8",
+      "sourceFingerprint": "3af52b4fb2c32681a8963cd99d76f85e0d91fd432c97687619945deef67877e5",
+      "context": "在实际检出祖先 3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8 上固定业务实办源码树 6c540a63f274d1127c61dec795850b7e5c777169。旧角色、任务、附件与授权生命周期。汇总没有用例级证明。",
+      "startedAt": "2026-12-08T10:07:28.966Z",
+      "endedAt": "2026-12-08T10:07:37.838Z",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/legacy-roles-vitest.log",
+      "logSha256": "4b229f9141469eb8c921c1010ec165621e7ebefb3c41a1e7b415d77a6f9f7b4e"
+    },
+    {
+      "id": "clean-browser",
       "kind": "command",
+      "command": "bash tests/acceptance/m2b-first-development/run-local.sh",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "234614533dc26041aaa2c652c15bf165da698b46",
-      "sourceFingerprint": "83e914fad75fe7d190ca47bc20c3ccd7ede38af3c16dd3a5ee07c1a7274e867f",
-      "context": "Work-only loopback with PostgreSQL 16.13, role m1_app without superuser/role/DB create or bypass RLS; Node 22.22.2/npm 10.9.9. Working source is bound by fingerprint. Chromium 156.0.8078.79, real compiled Web/API, same-origin official-provider stub only, same synthetic old receiving/QC fixture cloned twice. Verified 240 preserved timestamps, one forward migration, collision rollback and old role handoff.",
-      "startedAt": "2026-12-08T02:33:34+00:00",
-      "endedAt": "2026-12-08T02:33:47+00:00",
-      "logSha256": "285867aa2e89664acf1a84f0e63596a5a7e1296c427cc368b6af32667f1e81b7",
-      "log": "../m1-ab-run5.log"
+      "testedHead": "3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8",
+      "sourceFingerprint": "3af52b4fb2c32681a8963cd99d76f85e0d91fd432c97687619945deef67877e5",
+      "context": "在实际检出祖先 3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8 上固定业务实办源码树 6c540a63f274d1127c61dec795850b7e5c777169。固定源码树导出干净快照，重建后在 Chromium、PG16.13 与合成时钟、回环文件夹具验证两张原页面。",
+      "startedAt": "2026-12-08T10:07:31.522Z",
+      "endedAt": "2026-12-08T10:08:03.602Z",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/clean-browser/run.log",
+      "logSha256": "793552006b536e6c936d73d1ffbf99ae49e1ee01323b8030e0f8b355e5f5eb22"
+    },
+    {
+      "id": "formal-browser",
+      "kind": "command",
+      "command": "M2B_NORMAL_ONLY=true bash ../m2b-pattern-proof/review-fix/normal-server-proof/run.sh",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8",
+      "sourceFingerprint": "3af52b4fb2c32681a8963cd99d76f85e0d91fd432c97687619945deef67877e5",
+      "context": "在实际检出祖先 3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8 上固定业务实办源码树 6c540a63f274d1127c61dec795850b7e5c777169。正式 server.ts 正常启动并重启为 stopped，浏览器访问正式 App，身份协议与对象服务仅回环，未用外部 OSS 或真实身份。",
+      "startedAt": "2026-12-08T10:25:52.092Z",
+      "endedAt": "2026-12-08T10:26:19.408Z",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/normal-server-proof/run.HsZq4Nzh/run.log",
+      "logSha256": "cd63420663339ba9f4a307e8468566d685195b7f75e0c125a85bdc9426925ac8"
     }
-  ]
+  ],
+  "evidenceBoundary": {
+    "testedProductTree": "6c540a63f274d1127c61dec795850b7e5c777169",
+    "previousRemoteHead": "3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8",
+    "m1HistoryPreservedAt": "68725ff3dac1add8dce709ed45942921a8129020",
+    "caveat": "历史汇总日志不伪造用例名。旧浏览器完成交接，外部汇总断言没列基线原有主管信息通知；回执核验明确区分唯一可办理交接与只读通知。没有真实 OSS 或生产验收证明。",
+    "originals": {
+      "red": {
+        "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/red-vitest.log",
+        "sha256": "4fc87a0a97ee0ae86f1d1d5a3ec50ac3c82cf962147a88caf222dc3e9261ba9a"
+      },
+      "oldBrowser": {
+        "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/normal-server-proof/run.SrxMXc1r/browser-results.json",
+        "sha256": "d3d6909c3e935d1533e6ea691d2e89637271bc54d46922949b664474c7a09809"
+      },
+      "oldDatabase": {
+        "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/normal-server-proof/run.SrxMXc1r/run.log",
+        "sha256": "46ba585a4e1e13328bd388b86d178e030dd2068845a1d9f2587107e2cfd0bd32"
+      },
+      "formalDatabase": {
+        "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/normal-server-proof/run.HsZq4Nzh/summary.json",
+        "sha256": "28979ba8329cf21741965540d733b908cd246f6e8e4cd35f8b42f9a9b15e0b20"
+      },
+      "formalBrowser": {
+        "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/normal-server-proof/run.HsZq4Nzh/browser-evidence.json",
+        "sha256": "83612eccd0d469da1454d7e2619b225810a38415056e9e983433048c43aa8b6b"
+      },
+      "late": {
+        "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/clean-browser/browser-evidence.json",
+        "sha256": "4f3f2f40e227093ddc928cf3615114672a5dc042b5fe745353b8405e33539be8"
+      }
+    }
+  }
 }

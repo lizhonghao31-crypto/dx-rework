@@ -304,8 +304,15 @@ export class FirstDevelopmentReservation {
     try {
       await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
       await this.authorize(db,actor,false);
-      const source=await this.ownedDraft(db,actor,sourceId,false);
-      if(!source.document?.files.some(file=>file.attachmentId===attachmentId))
+      const published = (await db.query<{ document: unknown }>(`
+        SELECT d.document FROM digital_production_sources s
+        JOIN digital_development_documents d USING (source_id)
+        JOIN digital_development_first_publications p USING (source_id) JOIN audit_events e ON e.id=p.event_id
+        WHERE s.source_id=$1 AND s.created_by=$2 AND d.status='published'
+          AND e.action='digital_development_first_published' AND e.entity_id=s.source_id::text
+          AND e.after_state->>'workflowScope'=$3`, [sourceId, actor.actorId, nativeFirstDevelopmentScope])).rows[0];
+      const document = published ? DevelopmentDocumentSchema.parse(published.document) : (await this.ownedDraft(db, actor, sourceId, false)).document;
+      if(!document?.files.some(file=>file.attachmentId===attachmentId))
         throw new ApplicationError("NOT_FOUND","附件不存在或不在授权范围",404);
       const file=(await db.query<{attachment_id:string;original_filename:string;mime_type:string;size_bytes:string;status:string}>(
         `SELECT a.attachment_id,a.original_filename,a.mime_type,a.size_bytes,a.status

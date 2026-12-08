@@ -1,0 +1,359 @@
+import assert from "node:assert/strict";
+import {spawn} from "node:child_process";
+import {join} from "node:path";
+import { createHmac, randomUUID, randomBytes } from "node:crypto";
+import { writeFile } from "node:fs/promises";
+import pg from "pg";
+import {AttachmentService} from "../../../apps/api/src/tools/attachments.ts";
+import {FirstDevelopmentPaper} from "../../../apps/api/src/production-platform/first-development-paper.ts";
+import {loopbackPaperStorage} from "./first-design-loopback-storage.ts";
+import { loadConfig } from "@dx-rework/config";
+import { buildApp } from "../../../apps/api/src/app.ts";
+import { PostgresAuthStore } from "../../../apps/api/src/auth/postgres-store.ts";
+import {AcceptanceDingTalkProvider} from "../../../apps/api/src/auth/acceptance-provider.ts";
+import { AuthService } from "../../../apps/api/src/auth/service.ts";
+import { AccessMasterDataService } from "../../../apps/api/src/access/service.ts";
+import { FirstDevelopmentReservation } from "../../../apps/api/src/production-platform/first-development-reservation.ts";
+import { FirstDevelopmentDraftRepository } from "../../../apps/api/src/production-platform/first-development-draft-repository.ts";
+import {PatternRoomPriceService} from "../../../apps/api/src/pattern-room/price-service.ts";
+import {PatternRoomOrderService} from "../../../apps/api/src/pattern-room/order-service.ts";
+import {TodoProjectionService} from "../../../apps/api/src/todos/projection-service.ts";
+import {FirstDevelopmentClerk} from "../../../apps/api/src/production-platform/first-development-clerk.ts";
+import {FirstDevelopmentTodoProvider} from "../../../apps/api/src/production-platform/first-development-todos.ts";
+import {TodoService} from "../../../apps/api/src/todos/service.ts";
+import {currentFirstDevelopmentCompanyStandard} from "../../../apps/api/src/production-platform/first-development-order-time.ts";
+import type { FastifyInstance } from "fastify";
+import { CreateSupplierSchema } from "@dx-rework/contracts";
+
+const port=Number(process.env.M2B_SOURCE_PG_PORT);
+assert.ok(Number.isInteger(port)&&port>=45000&&port<59000);
+const dbName="m2b_review_browser_test";
+const dsn=process.env.TEST_DATABASE_URL??"";
+assert.equal(new URL(dsn).hostname,"127.0.0.1");
+assert.equal(new URL(dsn).port,String(port));
+const db=new pg.Pool({connectionString:dsn,max:6});
+const row=async(sql:string,args:unknown[]=[])=>(await db.query(sql,args)).rows[0];
+const corp="M2B-FORMAL-SOURCE-LOCAL-ONLY";
+const secret=randomBytes(32).toString("hex");
+const origin="http://127.0.0.1:"+process.env.M2B_LOCAL_WEB_PORT;
+const base="/digital-production/sources/numbered-drafts";
+const names=["root","designer","other","worker","clerk","supervisor","cutter","manager","noRole"] as const;
+const ids=Object.fromEntries(names.map(n=>[n,randomUUID()])) as Record<typeof names[number],string>;
+const tokens=new Map<typeof names[number],string>();
+const apps:FastifyInstance[]=[];
+let storage:Awaited<ReturnType<typeof loopbackPaperStorage>>|undefined;
+const evidence:Record<string,unknown>={};
+const code=(x:unknown,value:string)=>(x as {code?:string}).code===value;
+try{
+  const env=await row(`SELECT inet_server_addr()='127.0.0.1'::inet loopback, current_database() db,current_user,
+    current_setting('server_version') version,r.rolsuper,r.rolbypassrls,
+    shobj_description(d.oid,'pg_database') marker FROM pg_roles r,pg_database d
+    WHERE r.rolname=current_user AND d.datname=current_database()`);
+  assert.deepEqual(env,{loopback:true,db:dbName,current_user:"m2b_source_app",version:"16.13",rolsuper:false,rolbypassrls:false,marker:"dx-rework-isolated-test-v1"});
+  evidence.database=env;
+  assert.equal((await row("SELECT count(*)::int n FROM schema_migrations")).n,248);
+  assert.equal((await row("SELECT count(*)::int n FROM digital_production_sources")).n,0);
+  assert.equal((await row("SELECT count(*)::int n FROM digital_production_customers")).n,0);
+  const namesNoWrites=await db.query(`SELECT relname,
+      has_table_privilege('m2b_no_access',oid,'SELECT') public_read,
+      has_table_privilege('m2b_no_access',oid,'INSERT') public_write
+    FROM pg_class WHERE relnamespace='public'::regnamespace AND relname=ANY($1::text[])
+    ORDER BY relname`,[["digital_production_sources","digital_production_commands","digital_development_documents",
+      "digital_development_pattern_links","digital_development_attachment_bindings","digital_development_first_publications"]]);
+  assert.equal(namesNoWrites.rows.length,6);
+  assert.ok(namesNoWrites.rows.every(r=>r.public_read===false&&r.public_write===false));
+  evidence.acl=namesNoWrites.rows;
+  for (const name of names) {
+    await db.query("INSERT INTO app_users(id,display_name,enabled) VALUES($1,$2,true)",[ids[name],`合成${name}`]);
+    await db.query(`INSERT INTO identity_mappings(id,user_id,provider,corp_id,provider_user_id,union_id,active,employed,last_verified_at)
+      VALUES(gen_random_uuid(),$1,'dingtalk',$2,$3,$4,true,true,now())`,[ids[name],corp,`uat-${name}`,`uat-union-${name}`]);
+    const token=randomUUID(); tokens.set(name,token);
+    await db.query(`INSERT INTO auth_sessions(id,user_id,token_hash,expires_at)
+      VALUES(gen_random_uuid(),$1,$2,now()+interval '30 minutes')`,[ids[name],createHmac("sha256",secret).update(token).digest("hex")]);
+  }
+  await db.query("INSERT INTO access_security_policy(policy_key,dingtalk_corp_id) VALUES('primary',$1)",[corp]);
+  await db.query("INSERT INTO owner_bootstrap_consumptions(singleton,user_id,provider_user_id,corp_id) VALUES(true,$1,'uat-root',$2)",[ids.root,corp]);
+  const root={actorId:ids.root,actorRoles:["root_superuser"],authorizationCapability:"access:roles:write",requestId:randomUUID()};
+  const grants=new AccessMasterDataService(db,corp,undefined,true);
+  await grants.assignRole(root,{userId:ids.designer,roleCode:"sample_designer",reason:"isolated native role fixture"});
+  await grants.assignRole(root,{userId:ids.other,roleCode:"sample_designer",reason:"isolated native role fixture"});
+  await grants.assignRole(root,{userId:ids.worker,roleCode:"pattern_room_worker",reason:"isolated native role fixture"});
+  await grants.assignRole(root,{userId:ids.clerk,roleCode:"development_clerk",reason:"isolated first publication native clerk"});
+  await grants.assignRole(root,{userId:ids.supervisor,roleCode:"pattern_room_supervisor",reason:"isolated native board initial dispatch"});
+  await grants.assignRole(root,{userId:ids.cutter,roleCode:"pattern_room_worker",reason:"isolated original fixed first cutter"});
+  await grants.assignRole(root,{userId:ids.manager,roleCode:"production_management",reason:"isolated original approval role"});
+  await db.query("INSERT INTO digital_development_fixed_cutting(version,worker_id,changed_by,reason) VALUES(1,$1,$2,'isolated original fixed cutter')",[ids.cutter,ids.root]);
+  const labSecret=randomBytes(32).toString("hex");
+  const auth=new AuthService(new AcceptanceDingTalkProvider(db,corp,labSecret),
+    new PostgresAuthStore(db,corp,"uat-root"),corp,30*60_000,secret);
+  const config=loadConfig({NODE_ENV:"test",DATABASE_URL:dsn,DINGTALK_CORP_ID:corp,DINGTALK_H5_APP_KEY:"local",DINGTALK_H5_APP_SECRET:"local",
+   DINGTALK_WEB_CLIENT_ID:"local",DINGTALK_WEB_CLIENT_SECRET:"local",DINGTALK_QR_REDIRECT_URI:`${origin}/auth/qr/relay`,SESSION_SECRET:secret});
+  const dependencies={config,auth,checkDatabase:async()=>{await db.query("SELECT 1");},getAppliedSchemaHistory:async()=>(await db.query("SELECT version,checksum FROM schema_migrations ORDER BY version")).rows};
+  const todoService=new TodoService(db);
+  const ordinaryTodo={service:todoService,authenticate:(token:string|undefined)=>auth.authenticate(token)};
+  const off=buildApp({...dependencies,todos:ordinaryTodo});
+  const nativeTasks=new FirstDevelopmentTodoProvider(db);
+  const digitalTodo={...ordinaryTodo,service:new TodoService(db,undefined,undefined,undefined,nativeTasks)};
+  apps.push(off);
+  let mode:"accepting"|"stopped"="accepting";
+  const source=new FirstDevelopmentReservation(db,{
+    async mode(){return mode;},
+    // This test exercises the no-company-standard case only. Do not use this
+    // as evidence of new company time activation or as an application default.
+    async acceptsNewOrderTime(client){return Boolean(await currentFirstDevelopmentCompanyStandard(client));},
+  },()=>new Date("2027-01-09T15:30:00.000Z"),{patternOrders:new PatternRoomOrderService(db,new TodoProjectionService(todoService),{ordersEnabled:true})});
+  assert.match(process.env.M2B_PRIVATE_OBJECT_DIR??"",/^\/tmp\/m2bsource\.[0-9A-Za-z]+\/objects$/);
+  storage=await loopbackPaperStorage(process.env.M2B_PRIVATE_OBJECT_DIR!,origin);
+  const files=new AttachmentService(db,storage.store,{prefix:"m2b-local-only",ttlSeconds:120,maxUploadBytes:256*1024});
+  const on=buildApp({...dependencies,todos:digitalTodo,patternRoomPrices:{service:new PatternRoomPriceService(db),authenticate:ordinaryTodo.authenticate},firstDevelopmentReservation:{get mode(){return mode;},service:source,nativeTasks,attachments:files,paper:new FirstDevelopmentPaper(db,()=>new Date("2027-01-09T16:30:00.000Z")),clerk:new FirstDevelopmentClerk(db,()=>new Date("2027-01-09T16:00:00.000Z")),authenticate:(token:string|undefined)=>auth.authenticate(token)}});
+  apps.push(on);
+
+  const input={developmentType:"头版",temporaryStyleNo:"LOCAL-M2B-SOURCE",numbering:{kind:"development",customerCode:null,productGroup:"男装",salesYear:2027,salesSeries:"P02"}};
+  const http=async(app:FastifyInstance,name:typeof names[number],method:"GET"|"POST"|"PUT",url:string,key:string,body?:unknown)=>{
+    const response=await app.inject({method,url,headers:{cookie:`dx_rework_session=${tokens.get(name)}`,"idempotency-key":key,...(method!=="GET"?{origin}: {})},
+      ...(body!==undefined?{payload:body as Record<string,unknown>}: {})});
+    return {status:response.statusCode,body:response.json(),cache:response.headers["cache-control"]};
+  };
+  assert.equal((await http(off,"designer","POST",base,"source-off-key",input)).status,404);
+  assert.equal((await http(off,"designer","GET",base+"/receipt","source-off-key")).status,404);
+  assert.equal((await http(on,"worker","POST",base,"source-worker-key",input)).status,403);
+  assert.equal((await http(on,"designer","POST",base,"source-foreign-kind",{...input,numbering:{...input.numbering,kind:"formal"}})).status,403);
+  assert.equal((await http(on,"designer","POST",base,"source-invalid-key",{...input,sourceId:randomUUID()})).status,400);
+  const both=await Promise.all([http(on,"designer","POST",base,"source-repeated-key",input),http(on,"designer","POST",base,"source-repeated-key",input)]);
+  assert.equal(both[0].status,200);
+  assert.deepEqual(both[1].body,both[0].body);
+  const sourceId=both[0].body.sourceId;
+  assert.ok(sourceId);
+  assert.equal(both[0].body.orderNumber,null);
+  const own=await http(on,"designer","GET",base+"/receipt","source-repeated-key");
+  const other=await http(on,"other","GET",base+"/receipt","source-repeated-key");
+  assert.deepEqual(own.body,{sourceId,orderNumber:null});
+  assert.deepEqual(other.body,{sourceId:null,orderNumber:null});
+  assert.equal(own.cache,"private, no-store");
+  assert.equal((await http(on,"designer","POST",base,"source-repeated-key",{...input,temporaryStyleNo:"modified payload"})).status,409);
+  mode="stopped";
+  const stopped=await http(on,"designer","POST",base,"source-stopped-key",input);
+  assert.equal(stopped.status,409);
+  assert.equal(stopped.body.error.code,"DEVELOPMENT_INTAKE_STOPPED");
+  assert.deepEqual((await http(on,"designer","POST",base,"source-repeated-key",input)).body,both[0].body);
+  const before=await row(`SELECT s.created_by,s.design_style_no,l.is_draft,l.first_event_id,
+   (SELECT count(*)::int FROM digital_production_sources) sources,
+   (SELECT count(*)::int FROM digital_production_commands) receipts,
+   (SELECT count(*)::int FROM audit_events WHERE action='digital_source_draft_reserved' AND entity_id=s.source_id::text) audit,
+   (SELECT count(*)::int FROM digital_order_number_claims) claims,
+   (SELECT count(*)::int FROM digital_production_tasks) tasks,
+   (SELECT count(*)::int FROM digital_development_pattern_links) links
+   FROM digital_production_sources s JOIN digital_development_source_lifecycle l USING(source_id) WHERE s.source_id=$1`,[sourceId]);
+  assert.deepEqual(before,{created_by:ids.designer,design_style_no:null,is_draft:true,first_event_id:null,sources:1,receipts:1,audit:1,claims:0,tasks:0,links:0});
+  evidence.sourceReceipt={off:[404,404],roles:[403,403],unexpectedInput:400,bothSame:true,otherHidden:true,changedPayload:409,stoppedNew:409,replayedWhileStopped:true,...before};
+
+  // Exercise the formal migration's commit constraint with a deliberate broken
+  // SQL transaction, not an invented business publication endpoint.
+  const ownFile="90df0000-0000-4000-8000-000000000001";
+  const foreignFile="90df0000-0000-4000-8000-000000000002";
+  for (const [id,u] of [[ownFile,ids.designer],[foreignFile,ids.other]]) {
+    await db.query(`INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at)
+      VALUES($1,$2,'scope.png','image/png',1,repeat('1',64),$3,'ready',CURRENT_TIMESTAMP)`,[id,`isolated/scope/${id}`,u]);
+  }
+  const designer={actorId:ids.designer,actorRoles:["sample_designer"],authorizationCapability:"pattern_room:orders:create",requestId:randomUUID()};
+  const provided={customerOrderDraft:{order:{customerCode:"",designStyleNo:""}},files:[{attachmentId:ownFile,kind:"款图"}]};
+  const withDraft=async(actor:typeof designer,version:number,document:typeof provided)=>{
+    const c=await db.connect();
+    try {
+      await c.query("BEGIN");
+      const saved=await new FirstDevelopmentDraftRepository(c).saveValidated(actor,sourceId,version,document);
+      await c.query("COMMIT");
+      return saved;
+    } catch(error) {await c.query("ROLLBACK");throw error;}
+    finally {c.release();}
+  };
+  await assert.rejects(()=>withDraft(designer,0,{...provided,files:[...provided.files,{attachmentId:foreignFile,kind:"款图"}]}),
+    error=>code(error,"FORBIDDEN"));
+  const rejected=await row(`SELECT (SELECT count(*)::int FROM digital_development_documents) drafts,
+    (SELECT count(*)::int FROM digital_development_attachment_bindings) files,
+    (SELECT entity_type FROM attachments WHERE attachment_id=$1) first_attachment_entity`,[ownFile]);
+  assert.deepEqual(rejected,{drafts:0,files:0,first_attachment_entity:null});
+  await assert.rejects(()=>withDraft({...designer,actorId:ids.other},0,provided),error=>code(error,"NOT_FOUND"));
+  const approved=await withDraft(designer,0,provided);
+  assert.deepEqual(approved,{version:1,status:"draft",document:provided});
+  await assert.rejects(()=>withDraft(designer,0,provided),error=>code(error,"DEVELOPMENT_CONFLICT"));
+  const saved=await row(`SELECT d.version,d.status,a.entity_id,a.entity_type,b.bound_by,
+    (SELECT count(*)::int FROM digital_development_attachment_bindings) file_count
+    FROM digital_development_documents d JOIN digital_development_attachment_bindings b USING(source_id)
+    JOIN attachments a USING(attachment_id) WHERE d.source_id=$1`,[sourceId]);
+  assert.deepEqual(saved,{version:1,status:"draft",entity_id:sourceId,entity_type:"digital_development",bound_by:ids.designer,file_count:1});
+  evidence.draftStorage={saved,stale:409,crossOwner:404,foreignFile:403,noPartialRows:rejected,httpSaveMounted:false};
+  console.log("M2B_FORMAL_SOURCE_DRAFT_STORAGE_REAL_PG_PASS");
+  const client=await db.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("INSERT INTO digital_design_code_registry(code_key,source_id,code,created_by) VALUES('devmtst2027p02-001',$1,'DEVMTST2027P02-001',$2)",[sourceId,ids.designer]);
+    await client.query("INSERT INTO digital_order_number_claims(code_key,source_id) VALUES('devmtst2027p02-001',$1)",[sourceId]);
+    await client.query("UPDATE digital_production_sources SET design_style_no='DEVMTST2027P02-001' WHERE source_id=$1",[sourceId]);
+    assert.equal((await client.query("SELECT design_style_no FROM digital_production_sources WHERE source_id=$1",[sourceId])).rows[0].design_style_no,"DEVMTST2027P02-001");
+    await assert.rejects(()=>client.query("COMMIT"),error=>code(error,"23514")&&String(error).includes("original board must commit"));
+  } finally { await client.query("ROLLBACK"); client.release(); }
+  const after=await row(`SELECT design_style_no,
+    (SELECT count(*)::int FROM digital_order_number_claims) claims,
+    (SELECT count(*)::int FROM digital_design_code_registry) codes,
+    (SELECT count(*)::int FROM digital_development_first_publications) publications,
+    (SELECT count(*)::int FROM digital_development_pattern_links) links FROM digital_production_sources WHERE source_id=$1`,[sourceId]);
+  assert.deepEqual(after,{design_style_no:null,claims:0,codes:0,publications:0,links:0});
+  evidence.partialNumberCommitRejected=after;
+  const boxPath="/digital-production/sources/drafts";
+  const box=async(name:typeof names[number],kind:"drafts"|"followup",extra="")=>{
+    const response=await http(on,name,"GET",`${boxPath}?bucket=${kind}${extra}`,"native-draft-box");
+    assert.equal(response.status,200,response.body);
+    assert.equal(response.cache,"private, no-store");
+    return response.body;
+  };
+  assert.equal((await http(off,"designer","GET",boxPath,"native-draft-box-off")).status,404);
+  assert.equal((await http(on,"worker","GET",boxPath,"native-draft-box-role")).status,403);
+  const dormantBefore=await box("designer","drafts");
+  assert.equal(dormantBefore.total,1);
+  assert.equal(dormantBefore.items[0].sourceId,sourceId);
+  assert.equal(dormantBefore.items[0].approvalState,null);
+  assert.equal(dormantBefore.items[0].canDiscard,true);
+  assert.equal((await box("other","drafts")).total,0);
+  assert.equal((await box("designer","drafts","&search=%25")).total,0);
+  assert.deepEqual(await box("designer","drafts","&view=count"),{items:[],page:1,total:1,hasNext:false});
+  assert.equal((await box("designer","followup")).total,0);
+  const requestId=randomUUID(), operation={kind:"development_publish",sourceId,input:{expectedVersion:1}};
+  const requestSql=`INSERT INTO digital_order_time_requests(request_id,source_id,state,requested_by,designer_id,
+    operation_json,company_snapshot,submitted_versions,submitted_fingerprint,reason)
+    VALUES($1,$2,'pending',$3,$4,$5,'{}','{}',repeat('2',64),'local isolated approval fixture')`;
+  await assert.rejects(()=>db.query(requestSql,[requestId,sourceId,ids.designer,ids.other,JSON.stringify(operation)]),error=>code(error,"23503"));
+  await assert.rejects(()=>db.query(requestSql,[requestId,sourceId,ids.designer,ids.designer,JSON.stringify({...operation,sourceId:randomUUID()})]),
+    error=>code(error,"23514"));
+  await db.query(requestSql,[requestId,sourceId,ids.designer,ids.designer,JSON.stringify(operation)]);
+  await assert.rejects(()=>db.query(requestSql,[randomUUID(),sourceId,ids.designer,ids.designer,JSON.stringify(operation)]),
+    error=>code(error,"23505"));
+  const selectedAfter=await box("designer","followup");
+  assert.equal(selectedAfter.total,1);
+  assert.equal((await box("designer","drafts")).total,0);
+  assert.equal((await box("other","followup")).total,0);
+  assert.deepEqual({id:selectedAfter.items[0].approvalRequestId,version:selectedAfter.items[0].approvalVersion,
+    state:selectedAfter.items[0].approvalState,discard:selectedAfter.items[0].canDiscard,reason:selectedAfter.items[0].approvalReturnReason},
+    {id:requestId,version:1,state:"pending",discard:false,reason:null});
+  // These state changes are isolated fixture writes, never an enabled approval
+  // mutation endpoint. Each read must use its original approval state/token.
+  await db.query("UPDATE digital_order_time_requests SET state='needs_designer',version=2,updated_at=CURRENT_TIMESTAMP WHERE request_id=$1",[requestId]);
+  const assigned=(await box("designer","followup")).items[0];
+  assert.equal(assigned.approvalState,"needs_designer");
+  assert.equal(assigned.approvalVersion,2);
+  assert.equal(assigned.canDiscard,false);
+  await db.query("UPDATE digital_order_time_requests SET state='returned',version=3,return_reason='合成退回原因',updated_at=CURRENT_TIMESTAMP WHERE request_id=$1",[requestId]);
+  const returned=(await box("designer","followup")).items[0];
+  assert.equal(returned.approvalVersion,3);
+  assert.equal(returned.approvalReturnReason,"合成退回原因");
+  assert.equal(returned.canDiscard,true);
+  const unchanged=await row(`SELECT d.version,d.status,s.design_style_no,(SELECT count(*)::int FROM digital_production_tasks) tasks,
+     (SELECT count(*)::int FROM digital_development_pattern_links) links
+    FROM digital_development_documents d JOIN digital_production_sources s USING(source_id) WHERE d.source_id=$1`,[sourceId]);
+  assert.deepEqual(unchanged,{version:1,status:"draft",design_style_no:null,tasks:0,links:0});
+  const audit=randomUUID();
+  await db.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state)
+   VALUES($1,$2,$3,'digital_development_draft_discarded','digital_production',$4,'{"discarded":true}')`,[audit,randomUUID(),ids.designer,sourceId]);
+  await db.query("INSERT INTO digital_development_draft_discards(source_id,actor_id,draft_version,audit_event_id) VALUES($1,$2,1,$3)",[sourceId,ids.designer,audit]);
+  const hidden=await box("designer","followup");
+  assert.equal(hidden.total,0);
+  assert.equal((await box("designer","drafts")).total,0);
+  assert.equal((await http(on,"designer","GET",base+"/receipt","source-repeated-key")).body.sourceId,null);
+  assert.equal((await http(on,"designer","POST",base,"source-repeated-key",input)).status,403);
+  await assert.rejects(()=>withDraft(designer,1,provided),error=>code(error,"NOT_FOUND"));
+  assert.equal((await row("SELECT count(*)::int n FROM digital_development_documents WHERE source_id=$1",[sourceId])).n,1);
+  evidence.draftBox={off:404,wrongRole:403,normal:dormantBefore.total,wrongOwner:0,
+    pending:{state:"pending",approvalVersion:1,canDiscard:false},needsDesigner:{state:assigned.approvalState,approvalVersion:assigned.approvalVersion,canDiscard:assigned.canDiscard},
+    returned:{state:returned.approvalState,approvalVersion:returned.approvalVersion,canDiscard:returned.canDiscard,reason:returned.approvalReturnReason},
+    hiddenAfterTombstone:true,stoppedReceiptDidNotResurrect:true,unchanged};
+  console.log("M2B_FORMAL_DRAFT_BOX_NATIVE_ROUTE_PASS");
+  await grants.createSupplier(root,CreateSupplierSchema.parse({supplierCode:"M2B-DRAFT-LOCAL",
+    supplierType:"fabric",supplierName:"合成春款主布供应商",changeReason:"local-only original supplier contract"}));
+  mode="accepting";
+  const cat=randomUUID(),standardId=randomUUID();
+  await db.query(`INSERT INTO pattern_room_prices(price_id,code,kind,name,unit,amount,enabled,version,sort_order,updated_by)
+    VALUES($1,'M2B-PILOT-FIRST','category','合成首发板房品类','件',7.25,true,1,999,$2)`,[cat,ids.root]);
+  await db.query(`INSERT INTO pattern_room_price_history(price_id,version,amount,enabled,reason,changed_by)
+    VALUES($1,1,7.25,true,'仅隔离合成的原板房价版本历史',$2)`,[cat,ids.root]);
+  await db.query("INSERT INTO digital_order_number_settings(version,values_json,created_by) VALUES(1,$1,$2)",
+    [JSON.stringify({boys:null,girls:null,designers:[{userId:ids.designer,code:"TT"}]}),ids.root]);
+  const work=(minutes:number)=>({kind:"work",minutes,calendar:"beijing_sunday_excluded",reminder:{enabled:true,percent:70}});
+  const event={kind:"event",minutes:0,calendar:null,reminder:{enabled:false,percent:70}};
+  const company={version:"order-time-standard-v1",reference:"order-time-company:"+standardId,revision:1,stageBufferMinutes:30,nodes:{
+    order_creation:event,development_materials:work(60),development_pattern:work(60),development_cutting:work(60),development_sewing:work(60),
+    development_tail_check:work(60),development_confirmation:event,
+    development_sewing_transfer:{...work(30),kind:"included"},development_cycle_normal:{...work(600),kind:"supervision"},
+  }};
+  await db.query("INSERT INTO digital_order_time_standards(standard_id,version,standard_json,created_by,request_key) VALUES($1,1,$2,$3,'synthetic-m2b-first-standard')",[standardId,JSON.stringify(company),ids.root]);
+
+  await db.query("INSERT INTO digital_production_customers(code,name,product_groups,enabled) VALUES('PILOT','合成品牌',ARRAY['男装'],true)");
+  const address=await on.listen({host:"127.0.0.1",port:0});
+  const payload={apiPort:Number(new URL(address).port),clerk:tokens.get("clerk"),worker:tokens.get("worker"),
+    cutter:tokens.get("cutter"),designer:tokens.get("designer"),manager:tokens.get("manager"),noRole:tokens.get("noRole"),other:tokens.get("other"),categoryId:cat};
+  await new Promise<void>((resolve,reject)=>{
+    const browser=spawn("python3",["tests/acceptance/m2b-first-development/browser.py"],{stdio:["pipe","pipe","inherit"]});
+    browser.on("error",reject);
+    let got="";
+    browser.stdout.on("data",part=>{
+      got+=String(part);
+      const lines=got.split("\n");got=lines.pop()??"";
+      for(const line of lines){
+        if(line==="M2B_CONTROL_STOP_INTAKE")mode="stopped";
+        if(line==="M2B_CONTROL_REOPEN_ISOLATED_NEXT_CASE")mode="accepting";
+      }
+    });
+    browser.on("exit",(status)=>status===0?resolve():reject(new Error("real origin Chromium exited "+status)));
+    browser.stdin.end(JSON.stringify(payload));
+  });
+  const actual=await row(`SELECT s.source_id,s.design_style_no,d.status,d.version,d.document,
+    (SELECT count(*)::int FROM digital_development_first_publications WHERE source_id=s.source_id) publications,
+    (SELECT count(*)::int FROM digital_order_number_claims WHERE source_id=s.source_id) claims,
+    (SELECT count(*)::int FROM digital_order_time_plan_versions WHERE source_id=s.source_id) frozen,
+    (SELECT count(*)::int FROM digital_quotation_documents WHERE source_id=s.source_id) quotes,
+    (SELECT count(*)::int FROM digital_development_pattern_links WHERE source_id=s.source_id) boards,
+    (SELECT count(*)::int FROM digital_development_artifact_versions WHERE source_id=s.source_id AND status='published') artifact,
+    (SELECT count(*)::int FROM digital_development_execution_facts WHERE source_id=s.source_id AND kind='纸样完成') paper,
+    (SELECT count(*)::int FROM message_outbox) external_outbox,
+    (SELECT jsonb_agg(jsonb_build_array(a.task_kind,t.state,a.assignee_id::text) ORDER BY a.task_kind)
+       FROM digital_production_task_access a JOIN digital_production_tasks t USING(task_id) WHERE a.source_id=s.source_id) tasks,
+    (SELECT jsonb_agg(jsonb_build_object('mime',f.mime_type,'size',f.size_bytes::int,'hash',f.sha256,'state',f.status))
+       FROM digital_development_attachment_bindings b JOIN attachments f USING(attachment_id) WHERE b.source_id=s.source_id) files
+    FROM digital_production_sources s JOIN digital_development_documents d USING(source_id)
+    WHERE s.temporary_style_no='DOC-BROWSER-FIRST'`);
+  assert.equal(actual.status,"published");assert.equal(actual.version,3);assert.equal(actual.design_style_no,"PILOTMTT2027P02-001");
+  for(const f of ["publications","claims","frozen","quotes","boards","artifact","paper"])assert.equal(actual[f],1,f);
+  assert.deepEqual(actual.tasks,[["development_cutting","ready",ids.cutter],["development_materials","completed",ids.clerk],["development_pattern","completed",ids.worker]]);
+  assert.equal(actual.external_outbox,0);
+  assert.equal(actual.files.length,2);
+  assert.deepEqual(actual.files.map((f:{mime:string})=>f.mime).sort(),["application/octet-stream","image/png"]);
+  assert.ok(actual.files.every((f:{state:string;size:number;hash:string})=>f.state==="ready"&&f.size>0&&f.hash.length===64));
+  evidence.authenticDesignPublication=actual;
+  console.log("M2B_NATIVE_DESIGN_BROWSER_THROUGH_UNIQUE_CUTTER_PASS");
+  const approval=await row(`SELECT r.state,r.version,r.applied_by,r.requested_by,r.result_late_minutes,r.applied_plan_id,
+    s.design_style_no,d.version AS document_version,d.status,
+    (SELECT count(*)::int FROM digital_development_first_publications WHERE source_id=s.source_id) publications,
+    (SELECT count(*)::int FROM digital_quotation_documents WHERE source_id=s.source_id) quotes,
+    (SELECT count(*)::int FROM digital_order_time_plan_versions WHERE source_id=s.source_id) plans,
+    (SELECT count(*)::int FROM digital_production_task_access WHERE source_id=s.source_id) native_tasks,
+    (SELECT count(*)::int FROM audit_events a WHERE a.entity_id=s.source_id::text AND a.action='order_time_activated' AND a.actor_id=r.applied_by) approval_events,
+    (SELECT count(*)::int FROM message_outbox) external_outbox
+    FROM digital_order_time_requests r JOIN digital_production_sources s USING(source_id)
+    JOIN digital_development_documents d USING(source_id) WHERE s.temporary_style_no='DOC-BROWSER-LATE'`);
+  assert.equal(approval.state,"applied");assert.equal(approval.version,2);
+  assert.equal(approval.applied_by,ids.manager);assert.equal(approval.requested_by,ids.designer);
+  assert.equal(approval.design_style_no,"PILOTMTT2027P02-002");assert.equal(approval.status,"published");assert.equal(approval.document_version,3);
+  assert.ok(approval.result_late_minutes>0);assert.ok(approval.applied_plan_id);
+  for(const f of ["publications","quotes","plans","native_tasks","approval_events"])assert.equal(approval[f],1,f);
+  assert.equal(approval.external_outbox,0);
+  evidence.shortLeadOriginalApplied=approval;
+  console.log("M2B_NATIVE_ORIGINAL_APPROVAL_APPLIED_NO_DIRECT_BYPASS");
+} catch(error) {
+  evidence.failure=String(error);
+  console.error(error);
+  process.exitCode=1;
+} finally {
+  await Promise.all(apps.map(app=>app.close()));
+  await storage?.close();
+  await db.end();
+  await writeFile(join(process.env.M2B_LOCAL_EVIDENCE_DIR!, "evidence.json"),JSON.stringify(evidence,null,2)+"\n");
+}

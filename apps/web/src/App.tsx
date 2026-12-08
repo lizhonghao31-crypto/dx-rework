@@ -1,4 +1,3 @@
-import {FirstDevelopmentClerkPage} from "./first-development-clerk-page.js";
 import { PatternOrderCreatePage } from "./pattern-order-create-page.js";
 import { CuttingDetailPage, CuttingListPage } from "./cutting-page.js";
 import { cuttingPageRequirements } from "./cutting-access.js";
@@ -65,7 +64,33 @@ import {
 } from "./platform-modules.js";
 import { SourcingWorkspacePage } from "./sourcing-workspace-page.js";
 
-const { pageUrl } = createWebUrls(import.meta.env.BASE_URL);
+const { pageUrl, apiUrl } = createWebUrls(import.meta.env.BASE_URL);
+const FirstDevelopmentClerkPage = lazy(() => import("./first-development-clerk-page.js")
+  .then(module => ({ default: module.FirstDevelopmentClerkPage })));
+
+function useFirstDevelopmentPilotRoute(active: boolean) {
+  const [state, setState] = useState<"pending" | "mounted" | "off">("pending");
+  useEffect(() => {
+    if (!active) { setState("pending"); return; }
+    const controller = new AbortController();
+    setState("pending");
+    void (async () => {
+      try {
+        const response = await fetch(apiUrl("digital-production/pilot-state"), {
+          credentials: "include", cache: "no-store", signal: controller.signal,
+        });
+        const value = response.ok ? await response.json() as { mode?: unknown } : undefined;
+        if (!controller.signal.aborted) {
+          setState(value?.mode === "accepting" || value?.mode === "stopped" ? "mounted" : "off");
+        }
+      } catch {
+        if (!controller.signal.aborted) setState("off");
+      }
+    })();
+    return () => controller.abort();
+  }, [active]);
+  return state;
+}
 
 const PROCESS_QUEUE_STATUSES = [
   "pending_process_configuration",
@@ -277,6 +302,8 @@ function AppRoutes() {
   const { path: requestedPath, search } = useInternalLocation(basePath);
   const path = patternPagePath(requestedPath, search);
   const platformEntryReady = useInitialPlatformEntryCheck(path, search);
+  const pilotEntry = path === "/ui/digital-production";
+  const pilotRoute = useFirstDevelopmentPilotRoute(pilotEntry);
   const hasReworkContext = new URLSearchParams(search).has("rework");
   const receivingEntryBatchId = new URLSearchParams(search).get("receivingBatchId")?.trim() ?? "";
   if (!platformEntryReady) return <PlatformEntryChecking />;
@@ -289,7 +316,8 @@ function AppRoutes() {
   const sourcingOrderMatch = path.match(/^\/ui\/sourcing\/orders\/([0-9a-f-]{36})$/i);
   const cuttingOrderMatch = path.match(/^\/ui\/cutting\/orders\/([0-9a-f-]{36})$/i);
   let page;
-  if(path==="/ui/digital-production"&&import.meta.env.VITE_FIRST_DEVELOPMENT_CLERK_PILOT==="true") {
+  if (pilotEntry && pilotRoute === "pending") return <PlatformEntryChecking />;
+  if (pilotEntry && pilotRoute === "mounted") {
     const nativeEntry=new URLSearchParams(search);
     const timeRequest=nativeEntry.get("timeRequest");
     if(timeRequest)return <AuthGate requiredAnyOf={[
@@ -298,11 +326,11 @@ function AppRoutes() {
     ]}><Shell active="我的待办"><Suspense fallback={<p role="status">正在读取时效申请…</p>}><OrderTimeRequestPage key={timeRequest} requestId={timeRequest}/></Suspense></Shell></AuthGate>;
     if(nativeEntry.get("workspace")==="designer"&&nativeEntry.get("section")==="create")
       return <AuthGate requiredRole="sample_designer" requiredCapability="pattern_room:orders:create"><Shell active="我的待办"><Suspense fallback={<p role="status">正在进入设计工作台…</p>}><DigitalDesignerWorkspace key={search} search={search}/></Suspense></Shell></AuthGate>;
-    if(nativeEntry.has("arrangement"))return <AuthGate requiredRole="development_clerk" requiredCapability="todo:view"><FirstDevelopmentClerkPage key={search} search={search}/></AuthGate>;
+    if(nativeEntry.has("arrangement"))return <AuthGate requiredRole="development_clerk" requiredCapability="todo:view"><Suspense fallback={<PlatformEntryChecking />}><FirstDevelopmentClerkPage key={search} search={search}/></Suspense></AuthGate>;
     if(nativeEntry.has("task"))return <AuthGate requiredAnyOf={[
       {requiredRole:"development_clerk",requiredCapability:"todo:view"},
       {requiredRole:"pattern_room_worker",requiredCapability:"todo:view"},
-    ]}><FirstDevelopmentClerkPage key={search} search={search}/></AuthGate>;
+    ]}><Suspense fallback={<PlatformEntryChecking />}><FirstDevelopmentClerkPage key={search} search={search}/></Suspense></AuthGate>;
   }
   if (path === "/ui/home") page = <HomeLanding />;
   else if (path === "/ui/sourcing" || path === "/ui/sourcing/pending") page = <SourcingWorkspacePage view="pending" />;

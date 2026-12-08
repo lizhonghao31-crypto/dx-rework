@@ -31,12 +31,29 @@ function ClerkOriginalTask({taskId}:{taskId:string}){
   if(task)return <ClerkEntry sourceId={task.sourceId} task={task}/>;
   return <Shell active="我的待办"><Surface><p role={error?"alert":"status"}>{error||"正在读取原核料任务…"}</p></Surface></Shell>;
 }
+function originalFileUrl(sourceId: string, attachmentId: string, technical = false) {
+  return urls.apiUrl(`digital-production/sources/${sourceId}/execution${technical ? "/technical" : ""}/attachments/${attachmentId}/download`);
+}
+
+function OriginalFiles({ sourceId, files, technical, label = "本轮原资料" }: {
+  sourceId: string;
+  files: ReadonlyArray<{ attachmentId: string; kind: string }>;
+  technical?: boolean;
+  label?: string;
+}) {
+  if (!files.length) return null;
+  return <ul aria-label={label}>{files.map((file, index) => <li key={file.attachmentId}>
+    <a href={originalFileUrl(sourceId, file.attachmentId, technical)}>下载原{file.kind} {index + 1}</a>
+  </li>)}</ul>;
+}
+
 function ClerkEntry({sourceId,task}:{sourceId:string;task?:FirstClerkTask}){
   const controller=useDevelopmentExecution({sourceId}),{state,error,busy}=controller;
   return <Shell active="我的待办"><Header title={task?"核料办理":"安排本轮师傅"} badge={state?.sheet.designStyleNo??"开发"} />
     <Surface><a href={urls.pageUrl("ui/my-tasks")}>返回我的待办</a>
       {error&&<p role="alert">{error}</p>}
       {controller.uncertainWrite&&<Button type="button" disabled={busy} onClick={()=>void controller.recheck()}>重新核对原提交</Button>}
+      {state?.sheet.document&&<OriginalFiles sourceId={sourceId} files={state.sheet.document.files}/>}
       {task?<DevelopmentMaterialCheck controller={controller} task={task}/>
         :state?<DevelopmentAssignmentTable controller={controller} editing/>:<p role="status">正在读取本轮安排…</p>}
     </Surface>
@@ -51,6 +68,9 @@ function PaperEntry({task}:{task:FirstClerkTask}){
     {error&&<p role="alert">{error}</p>}
     {controller.uncertainWrite&&<Button type="button" disabled={busy} onClick={()=>void controller.recheck()}>重新核对原提交</Button>}
     {state?<><p>第 {state.sheet.roundNumber} 轮 · 原资料 V{state.sheet.version}</p>
+      <OriginalFiles sourceId={task.sourceId} files={state.sheet.document.files} technical/>
+      <OriginalFiles sourceId={task.sourceId} technical label="本轮已保存的纸样原件"
+        files={[...new Set(state.technical.artifacts.flatMap(item => item.body.pltAttachmentIds))].map(attachmentId => ({ attachmentId, kind: "PLT" }))}/>
       <FirstRoundOriginalPaperNode controller={controller} task={state.task}/>
       {state.task.state==="completed"&&<p role="status">本轮纸样已完成并交固定裁板</p>}</>:!error&&<p role="status">正在读取原纸样任务与制作依据…</p>}
    </Surface>

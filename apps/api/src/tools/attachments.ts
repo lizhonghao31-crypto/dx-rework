@@ -380,9 +380,13 @@ export class AttachmentService {
     authorizeBound?: (row: Readonly<{ attachmentId: string; entityType: string; entityId: string; uploadedBy: string; mimeType: string }>) => Promise<boolean>,
     disposition: "attachment" | "inline" = "attachment",
     variant?: "thumbnail",
-    options?: { requireBound?: boolean },
+    options?: { requireBound?: boolean; firstDevelopmentPaper?: boolean },
   ): Promise<DownloadIntentResponse> {
-    const row = await this.ownedOrBound(attachmentId, actor.actorId, authorizeBound, options?.requireBound === true || isJiashunClerk(actor.actorRoles));
+    const row = await this.ownedOrBound(attachmentId, actor.actorId, authorizeBound,
+      options?.requireBound === true || options?.firstDevelopmentPaper === true || isJiashunClerk(actor.actorRoles));
+    if (row.mime_type === "application/octet-stream" && !options?.firstDevelopmentPaper) {
+      throw new ApplicationError("FORBIDDEN", "纸样原件只能从本人原任务下载", 403);
+    }
     if (row.status !== "ready") throw new ApplicationError("ATTACHMENT_NOT_READY", "Attachment is not ready", 409);
     if (variant === "thumbnail" && !row.mime_type.startsWith("image/")) throw new ApplicationError("VALIDATION_ERROR", "该文件不是图片", 400);
     const grant = await this.storageCall(() => this.storage.createDownloadGrant(row.object_key, {
