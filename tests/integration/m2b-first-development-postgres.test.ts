@@ -73,9 +73,11 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
   }
 
   beforeAll(async () => {
-    expect(["127.0.0.1", "localhost"]).toContain(scopedUrl.hostname);
-    const identity = await assertTestDatabaseTarget(testUrl, admin);
-    expect(["127.0.0.1", "127.0.0.1/32", "::1", "::1/128"]).toContain(identity.address);
+    const loopbackHosts = ["127.0.0.1", "localhost"];
+    expect(loopbackHosts).toContain(scopedUrl.hostname);
+    expect(loopbackHosts).toContain(new pg.Client({ connectionString: testUrl }).host);
+    // A published port may forward the local client to a container-side listener.
+    await assertTestDatabaseTarget(testUrl, admin);
     await createOwnedPostgresSchema(admin, schema);
     schemaCreated = true;
     await db.query("CREATE TABLE schema_migrations(version text PRIMARY KEY,checksum char(64) NOT NULL,applied_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP)");
