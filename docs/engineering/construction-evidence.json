@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "68725ff3dac1add8dce709ed45942921a8129020",
-  "sourceFingerprint": "06828e412b90a06b85c1ee86be260e1e039167d3033c508d7c768f0c9e547698",
+  "sourceFingerprint": "d42cba27051b98857f38160e62669b4fb14a7e81cbdc5b673ab4ee4667f5fb1c",
   "risk": "full",
   "rules": [
     {
@@ -41,12 +41,17 @@
       "dateAndPermission": "默认不挂业务入口，停收不撤销已发同轮操作权限，背景锁原样；安装、线上启用不授权。",
       "expectation": "原账本不变，关闭、开启、停收在正式启动进程中按真实输入表现。",
       "checks": [
-        "m2b-last-review-receipts",
-        "m2b-last-review-normal",
-        "m2b-last-review-canonical",
-        "m2b-last-review-pages",
-        "m2b-last-review-directed",
-        "m2b-last-review-static"
+        "m2b-contract-cold-receipts",
+        "m2b-cold-install",
+        "m2b-cold-audit",
+        "m2b-cold-lint",
+        "m2b-cold-typecheck",
+        "m2b-cold-build",
+        "m2b-cold-normal",
+        "m2b-cold-canonical",
+        "m2b-cold-pagination",
+        "m2b-cold-directed",
+        "m2b-cold-migrate-lint"
       ],
       "receiptCases": [
         "Production manager performs the audited setup from a fresh isolated normal startup",
@@ -85,12 +90,17 @@
       "dateAndPermission": "校验原作者、来源、轮次、版本。新进件停售拒绝，同载荷回执不重派。",
       "expectation": "实办首次发号、真实文档、单一刊发和唯一第一轮下游原任务。",
       "checks": [
-        "m2b-last-review-receipts",
-        "m2b-last-review-normal",
-        "m2b-last-review-canonical",
-        "m2b-last-review-pages",
-        "m2b-last-review-directed",
-        "m2b-last-review-static"
+        "m2b-contract-cold-receipts",
+        "m2b-cold-install",
+        "m2b-cold-audit",
+        "m2b-cold-lint",
+        "m2b-cold-typecheck",
+        "m2b-cold-build",
+        "m2b-cold-normal",
+        "m2b-cold-canonical",
+        "m2b-cold-pagination",
+        "m2b-cold-directed",
+        "m2b-cold-migrate-lint"
       ],
       "receiptCases": [
         "Original blank main fabric reproduces a publication on 9140 and now blocks both entry paths before number or dispatch",
@@ -122,12 +132,17 @@
       "dateAndPermission": "预检只读；未批与审批待办阶段不能通过，只有授权批准且明确采用才发号。",
       "expectation": "同一合成超期单从原页面申请、受权批准、采用并安全重试。",
       "checks": [
-        "m2b-last-review-receipts",
-        "m2b-last-review-normal",
-        "m2b-last-review-canonical",
-        "m2b-last-review-pages",
-        "m2b-last-review-directed",
-        "m2b-last-review-static"
+        "m2b-contract-cold-receipts",
+        "m2b-cold-install",
+        "m2b-cold-audit",
+        "m2b-cold-lint",
+        "m2b-cold-typecheck",
+        "m2b-cold-build",
+        "m2b-cold-normal",
+        "m2b-cold-canonical",
+        "m2b-cold-pagination",
+        "m2b-cold-directed",
+        "m2b-cold-migrate-lint"
       ],
       "receiptCases": [
         "Original stale approval is withdrawn and the replacement adopted once with one clerk input",
@@ -169,12 +184,17 @@
       "dateAndPermission": "默认不列可分配新角色并拒新授；历史及原岗原轮仍可办。无角色、非当前经办和别单不能下载。",
       "expectation": "文员核料、纸样、唯一裁板；旧主管派工和实际完工后只有设计师能办理唯一交接，主管原信息通知保留。",
       "checks": [
-        "m2b-last-review-receipts",
-        "m2b-last-review-normal",
-        "m2b-last-review-canonical",
-        "m2b-last-review-pages",
-        "m2b-last-review-directed",
-        "m2b-last-review-static"
+        "m2b-contract-cold-receipts",
+        "m2b-cold-install",
+        "m2b-cold-audit",
+        "m2b-cold-lint",
+        "m2b-cold-typecheck",
+        "m2b-cold-build",
+        "m2b-cold-normal",
+        "m2b-cold-canonical",
+        "m2b-cold-pagination",
+        "m2b-cold-directed",
+        "m2b-cold-migrate-lint"
       ],
       "receiptCases": [
         "An invalid fixed cutter before material confirmation leaves the same clerk task ready",
@@ -246,12 +266,17 @@
       "dateAndPermission": "关闭不进新页面、停收允许已发任务，附件链接只向合法原岗。",
       "expectation": "原设计页面到下一岗和默认全关旧板房，从第一岗用品原附件接续。",
       "checks": [
-        "m2b-last-review-receipts",
-        "m2b-last-review-normal",
-        "m2b-last-review-canonical",
-        "m2b-last-review-pages",
-        "m2b-last-review-directed",
-        "m2b-last-review-static"
+        "m2b-contract-cold-receipts",
+        "m2b-cold-install",
+        "m2b-cold-audit",
+        "m2b-cold-lint",
+        "m2b-cold-typecheck",
+        "m2b-cold-build",
+        "m2b-cold-normal",
+        "m2b-cold-canonical",
+        "m2b-cold-pagination",
+        "m2b-cold-directed",
+        "m2b-cold-migrate-lint"
       ],
       "receiptCases": [
         "Production manager performs the audited setup from a fresh isolated normal startup",
@@ -295,17 +320,23 @@
       "dateAndPermission": "新契约只支持本样板，原共享待办与访问授权输入不放宽。",
       "expectation": "所有变动源文件与干净实办快照逐字相同，前端构建及浏览器可重跑。",
       "checks": [
-        "m2b-last-review-receipts",
-        "m2b-last-review-normal",
-        "m2b-last-review-canonical",
-        "m2b-last-review-pages",
-        "m2b-last-review-directed",
-        "m2b-last-review-static"
+        "m2b-contract-cold-receipts",
+        "m2b-cold-install",
+        "m2b-cold-audit",
+        "m2b-cold-lint",
+        "m2b-cold-typecheck",
+        "m2b-cold-build",
+        "m2b-cold-normal",
+        "m2b-cold-canonical",
+        "m2b-cold-pagination",
+        "m2b-cold-directed",
+        "m2b-cold-migrate-lint"
       ],
       "receiptCases": [
         "Production manager performs the audited setup from a fresh isolated normal startup",
         "Original stale approval is withdrawn and the replacement adopted once with one clerk input",
-        "Designer can navigate 17 original drafts and reopen the unnumbered row"
+        "Designer can navigate 17 original drafts and reopen the unnumbered row",
+        "A clean checkout resolves all five contract type exports before dist and preserves all five runtime imports after build"
       ]
     },
     {
@@ -339,12 +370,17 @@
       "dateAndPermission": "原用例先红后绿，账本和清洁快照有独立证据，不泄露会话、签名网址或真实文件。",
       "expectation": "实际保留定向 Vitest、原页面 Chromium 正反以及独立可命名回执复核。",
       "checks": [
-        "m2b-last-review-receipts",
-        "m2b-last-review-normal",
-        "m2b-last-review-canonical",
-        "m2b-last-review-pages",
-        "m2b-last-review-directed",
-        "m2b-last-review-static"
+        "m2b-contract-cold-receipts",
+        "m2b-cold-install",
+        "m2b-cold-audit",
+        "m2b-cold-lint",
+        "m2b-cold-typecheck",
+        "m2b-cold-build",
+        "m2b-cold-normal",
+        "m2b-cold-canonical",
+        "m2b-cold-pagination",
+        "m2b-cold-directed",
+        "m2b-cold-migrate-lint"
       ],
       "receiptCases": [
         "Production manager performs the audited setup from a fresh isolated normal startup",
@@ -381,12 +417,17 @@
       "dateAndPermission": "仅现有授权生产管理、老板组、Root；默认 OFF 不挂入口，配置本身从不启动接单；普通岗位不得读写配置。",
       "expectation": "真实配置后正式首发并从原岗位到唯一固定裁板；不扩大报告的报价、裁板办理或其他业务。",
       "checks": [
-        "m2b-last-review-receipts",
-        "m2b-last-review-normal",
-        "m2b-last-review-canonical",
-        "m2b-last-review-pages",
-        "m2b-last-review-directed",
-        "m2b-last-review-static"
+        "m2b-contract-cold-receipts",
+        "m2b-cold-install",
+        "m2b-cold-audit",
+        "m2b-cold-lint",
+        "m2b-cold-typecheck",
+        "m2b-cold-build",
+        "m2b-cold-normal",
+        "m2b-cold-canonical",
+        "m2b-cold-pagination",
+        "m2b-cold-directed",
+        "m2b-cold-migrate-lint"
       ],
       "receiptCases": [
         "Production manager performs the audited setup from a fresh isolated normal startup",
@@ -421,12 +462,17 @@
       "dateAndPermission": "遵守当前认证经办和独立审批者；只忽略非业务向导页，不能批准旧版，也不删除原历史。",
       "expectation": "原审批页显示已撤回且提交拒绝；新申请同键回执不重复，正式审批只发一个号、冻结一份计划并派一笔初始任务。",
       "checks": [
-        "m2b-last-review-receipts",
-        "m2b-last-review-normal",
-        "m2b-last-review-canonical",
-        "m2b-last-review-pages",
-        "m2b-last-review-directed",
-        "m2b-last-review-static"
+        "m2b-contract-cold-receipts",
+        "m2b-cold-install",
+        "m2b-cold-audit",
+        "m2b-cold-lint",
+        "m2b-cold-typecheck",
+        "m2b-cold-build",
+        "m2b-cold-normal",
+        "m2b-cold-canonical",
+        "m2b-cold-pagination",
+        "m2b-cold-directed",
+        "m2b-cold-migrate-lint"
       ],
       "receiptCases": [
         "Original stale approval is withdrawn and the replacement adopted once with one clerk input",
@@ -461,12 +507,17 @@
       "dateAndPermission": "仅首轮样板事务先锁已有活身份再核角色和范围，未改共享认证、其他业务的多文员权限和任务。",
       "expectation": "零与多人均无发号、计划或任务；唯一经办人出现后原文员和后继可办理；特定并发下不再死锁。",
       "checks": [
-        "m2b-last-review-receipts",
-        "m2b-last-review-normal",
-        "m2b-last-review-canonical",
-        "m2b-last-review-pages",
-        "m2b-last-review-directed",
-        "m2b-last-review-static"
+        "m2b-contract-cold-receipts",
+        "m2b-cold-install",
+        "m2b-cold-audit",
+        "m2b-cold-lint",
+        "m2b-cold-typecheck",
+        "m2b-cold-build",
+        "m2b-cold-normal",
+        "m2b-cold-canonical",
+        "m2b-cold-pagination",
+        "m2b-cold-directed",
+        "m2b-cold-migrate-lint"
       ],
       "receiptCases": [
         "An invalid fixed cutter before material confirmation leaves the same clerk task ready",
@@ -500,12 +551,17 @@
       "dateAndPermission": "复用草稿归属、分类、排序；换分类或筛选回到第一页，打开草稿再返回仍保留当前页。",
       "expectation": "第一页 15 条、第二页 2 条，成功打开第二页未编号草稿；返回原页并按筛选展示对应结果。",
       "checks": [
-        "m2b-last-review-receipts",
-        "m2b-last-review-normal",
-        "m2b-last-review-canonical",
-        "m2b-last-review-pages",
-        "m2b-last-review-directed",
-        "m2b-last-review-static"
+        "m2b-contract-cold-receipts",
+        "m2b-cold-install",
+        "m2b-cold-audit",
+        "m2b-cold-lint",
+        "m2b-cold-typecheck",
+        "m2b-cold-build",
+        "m2b-cold-normal",
+        "m2b-cold-canonical",
+        "m2b-cold-pagination",
+        "m2b-cold-directed",
+        "m2b-cold-migrate-lint"
       ],
       "receiptCases": [
         "Designer can navigate 17 original drafts and reopen the unnumbered row"
@@ -535,12 +591,17 @@
       "dateAndPermission": "校验只在现有设计原入口和锁住原草稿的真实首发事务，保留原待批授权、核料四项及既有价格重确认。",
       "expectation": "旧审查版实际发号；候选浏览器点发布和原服务端直接提交均先挡下，不发号不派工；同一草稿补齐并按原规则核价后，只派一笔文员待办。",
       "checks": [
-        "m2b-last-review-receipts",
-        "m2b-last-review-normal",
-        "m2b-last-review-canonical",
-        "m2b-last-review-pages",
-        "m2b-last-review-directed",
-        "m2b-last-review-static"
+        "m2b-contract-cold-receipts",
+        "m2b-cold-install",
+        "m2b-cold-audit",
+        "m2b-cold-lint",
+        "m2b-cold-typecheck",
+        "m2b-cold-build",
+        "m2b-cold-normal",
+        "m2b-cold-canonical",
+        "m2b-cold-pagination",
+        "m2b-cold-directed",
+        "m2b-cold-migrate-lint"
       ],
       "receiptCases": [
         "Original blank main fabric reproduces a publication on 9140 and now blocks both entry paths before number or dispatch",
@@ -575,12 +636,17 @@
       "dateAndPermission": "只处理原核料和原纸样岗位各自可办的同源首轮；接单停收不切断在途。原纸样无法指定任意裁板，只能按授权配置恢复失效的 pending 后继。",
       "expectation": "核料前失效不消耗原核料任务，不写后继；纸样交接前失效先拒，管控恢复后复用原裁板任务 ID，只写一个交接、一个恢复审计，旧业务不改。",
       "checks": [
-        "m2b-last-review-receipts",
-        "m2b-last-review-normal",
-        "m2b-last-review-canonical",
-        "m2b-last-review-pages",
-        "m2b-last-review-directed",
-        "m2b-last-review-static"
+        "m2b-contract-cold-receipts",
+        "m2b-cold-install",
+        "m2b-cold-audit",
+        "m2b-cold-lint",
+        "m2b-cold-typecheck",
+        "m2b-cold-build",
+        "m2b-cold-normal",
+        "m2b-cold-canonical",
+        "m2b-cold-pagination",
+        "m2b-cold-directed",
+        "m2b-cold-migrate-lint"
       ],
       "receiptCases": [
         "An invalid fixed cutter before material confirmation leaves the same clerk task ready",
@@ -593,99 +659,176 @@
   ],
   "checks": [
     {
-      "id": "m2b-last-review-receipts",
+      "id": "m2b-contract-cold-receipts",
       "kind": "tests",
-      "command": "node /workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/handoff-last-review/audit.mjs",
+      "command": "node /workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/evidence-08922217/verify-receipts.mjs",
       "status": "passed",
       "exitCode": 0,
-      "passed": 9,
+      "passed": 10,
       "failed": 0,
       "skipped": 0,
-      "context": "九项具名验证实际 Chromium 与低权限 PostgreSQL 16.13 红绿回执。原审查版三条失败、同一类型原页面在修复候选上通过，未用日志汇总代替业务实办。",
-      "testedHead": "3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8",
-      "sourceFingerprint": "06828e412b90a06b85c1ee86be260e1e039167d3033c508d7c768f0c9e547698",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/handoff-last-review/audit-current.tap",
-      "logSha256": "3ce02ab8fd6887b6971fe699660c132854281934ac599bd3ab5cb32c6af78b1e",
-      "startedAt": "2026-12-08T11:35:17.798Z",
-      "endedAt": "2026-12-08T11:35:17.938Z"
+      "context": "十项具名自动断言核验本轮冷检出、原页面 Chromium、低权限 PostgreSQL 16.13、旧路径和清理原始回执。红样本和上一轮 GitHub 失败仅用于归因，正式 Full 尚未运行。",
+      "testedHead": "08922217fde4319562d74daf1322b0f29a59e6ef",
+      "sourceFingerprint": "d42cba27051b98857f38160e62669b4fb14a7e81cbdc5b673ab4ee4667f5fb1c",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/evidence-08922217/verified-receipts.tap",
+      "logSha256": "95ac6ecbdafe1ae19854d2e30064c75eed264d3e2ae84c837770e19d41d98b8d",
+      "startedAt": "2026-12-08T12:14:41.388Z",
+      "endedAt": "2026-12-08T12:14:41.652Z"
     },
     {
-      "id": "m2b-last-review-normal",
+      "id": "m2b-cold-install",
       "kind": "command",
-      "command": "M2B_PROOF_TREE=d9c033bb4626996fe5b7d0b6f863671c218dc53c bash /workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/handoff-last-review/run.sh",
+      "command": "npm ci --no-audit --no-fund --prefer-offline",
       "status": "passed",
       "exitCode": 0,
-      "context": "真实 server.ts，合成身份、真实 Chromium、仅允许独立回环和本地 PostgreSQL 16.13。主布同一草稿与两次裁板资质失效均由实际管理和原任务恢复，默认关闭旧流程独立同版实办。",
-      "testedHead": "3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8",
-      "sourceFingerprint": "06828e412b90a06b85c1ee86be260e1e039167d3033c508d7c768f0c9e547698",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/handoff-last-review/run.eFwwvqfw/run.log",
-      "logSha256": "c36e6fcc76c762a99819f4e12d687a97379fde00fabcce628a2e6a1a3b7d7f47",
-      "startedAt": "2026-12-08T11:33:22.512Z",
-      "endedAt": "2026-12-08T11:34:08.095Z"
+      "context": "Node 22.22.2 与 npm 10.9.9，fresh checkout 和独立空 npm 缓存，沿用原锁定依赖。 本地独立快照与已推源码修复提交具有同一完整 Git 树，不是 GitHub 绿灯。",
+      "testedHead": "08922217fde4319562d74daf1322b0f29a59e6ef",
+      "executedOnLocalSnapshot": "66fb0065761578216b232d001c2b267aa950a892",
+      "sourceFingerprint": "d42cba27051b98857f38160e62669b4fb14a7e81cbdc5b673ab4ee4667f5fb1c",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/green-install.log",
+      "logSha256": "0a9f216a1986a5e92d6cf422d08e160640944ea1b0ebdb1747196b1a9336c151",
+      "startedAt": "2026-12-08T11:59:45.776Z",
+      "endedAt": "2026-12-08T12:00:07.064Z"
     },
     {
-      "id": "m2b-last-review-canonical",
+      "id": "m2b-cold-audit",
+      "kind": "command",
+      "command": "npm audit --omit=dev --audit-level=high",
+      "status": "passed",
+      "exitCode": 0,
+      "context": "沿用原高危失败门槛，保留原低级和中级告警，不改依赖。 本地独立快照与已推源码修复提交具有同一完整 Git 树，不是 GitHub 绿灯。",
+      "testedHead": "08922217fde4319562d74daf1322b0f29a59e6ef",
+      "executedOnLocalSnapshot": "66fb0065761578216b232d001c2b267aa950a892",
+      "sourceFingerprint": "d42cba27051b98857f38160e62669b4fb14a7e81cbdc5b673ab4ee4667f5fb1c",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/green-audit.log",
+      "logSha256": "f8918bbf0e2e010a96a4ba54d0c81e5344eab05e9e8a6c6940b9c8c6dd44724c",
+      "startedAt": "2026-12-08T12:00:07.660Z",
+      "endedAt": "2026-12-08T12:00:18.240Z"
+    },
+    {
+      "id": "m2b-cold-lint",
+      "kind": "command",
+      "command": "npm run lint",
+      "status": "passed",
+      "exitCode": 0,
+      "context": "执行原 CI 在无 Light 构建复用时的实际 lint 命令，退出零。 本地独立快照与已推源码修复提交具有同一完整 Git 树，不是 GitHub 绿灯。",
+      "testedHead": "08922217fde4319562d74daf1322b0f29a59e6ef",
+      "executedOnLocalSnapshot": "66fb0065761578216b232d001c2b267aa950a892",
+      "sourceFingerprint": "d42cba27051b98857f38160e62669b4fb14a7e81cbdc5b673ab4ee4667f5fb1c",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/green-lint-ci-command.log",
+      "logSha256": "4b4afbc654126ac8de77923d8bc9525c487b3f9c299b94b93cb5121cf7859ab5",
+      "startedAt": "2026-12-08T12:00:57.931Z",
+      "endedAt": "2026-12-08T12:00:58.479Z"
+    },
+    {
+      "id": "m2b-cold-typecheck",
+      "kind": "command",
+      "command": "npm run typecheck --workspaces --if-present",
+      "status": "passed",
+      "exitCode": 0,
+      "context": "无工作区 dist 时全工作区 Typecheck 通过；旧失败检出 282 条诊断与远端失败吻合。 本地独立快照与已推源码修复提交具有同一完整 Git 树，不是 GitHub 绿灯。",
+      "testedHead": "08922217fde4319562d74daf1322b0f29a59e6ef",
+      "executedOnLocalSnapshot": "66fb0065761578216b232d001c2b267aa950a892",
+      "sourceFingerprint": "d42cba27051b98857f38160e62669b4fb14a7e81cbdc5b673ab4ee4667f5fb1c",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/green-typecheck.log",
+      "logSha256": "33ff492b5cfc2f24da9c87088ea1ce025bfe04a7ba518a36e61a29cc59c018f2",
+      "startedAt": "2026-12-08T12:01:19.787Z",
+      "endedAt": "2026-12-08T12:01:55.790Z"
+    },
+    {
+      "id": "m2b-cold-build",
+      "kind": "command",
+      "command": "npm run build --workspaces --if-present",
+      "status": "passed",
+      "exitCode": 0,
+      "context": "类型检查后全工作区构建，随后五个运行时子入口实际 JS import 成功。 本地独立快照与已推源码修复提交具有同一完整 Git 树，不是 GitHub 绿灯。",
+      "testedHead": "08922217fde4319562d74daf1322b0f29a59e6ef",
+      "executedOnLocalSnapshot": "66fb0065761578216b232d001c2b267aa950a892",
+      "sourceFingerprint": "d42cba27051b98857f38160e62669b4fb14a7e81cbdc5b673ab4ee4667f5fb1c",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/green-build.log",
+      "logSha256": "fc4c8646205ea90217a3fee617847afcc0e872ba66a2a4124f07f751e76afac5",
+      "startedAt": "2026-12-08T12:02:28.866Z",
+      "endedAt": "2026-12-08T12:02:55.278Z"
+    },
+    {
+      "id": "m2b-cold-normal",
+      "kind": "command",
+      "command": "M2B_PROOF_TREE=a9f13185fa1b3a18c5359bbcb231a99bf3db25fd bash /workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/handoff-last-review/run.sh",
+      "status": "passed",
+      "exitCode": 0,
+      "context": "正常 server.ts 和正式 Web，从原入口测试早拦、停收、两段资格恢复、唯一裁板及默认关闭原业务和私有附件。 本地独立快照与已推源码修复提交具有同一完整 Git 树，不是 GitHub 绿灯。",
+      "testedHead": "08922217fde4319562d74daf1322b0f29a59e6ef",
+      "executedOnLocalSnapshot": "66fb0065761578216b232d001c2b267aa950a892",
+      "sourceFingerprint": "d42cba27051b98857f38160e62669b4fb14a7e81cbdc5b673ab4ee4667f5fb1c",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/green-normal-browser.log",
+      "logSha256": "ac7f237c2bc929aed79017000e2de51561781c6f55544a5e5b754ed68a1ce891",
+      "startedAt": "2026-12-08T12:03:21.221Z",
+      "endedAt": "2026-12-08T12:04:19.560Z"
+    },
+    {
+      "id": "m2b-cold-canonical",
       "kind": "command",
       "command": "bash tests/acceptance/m2b-first-development/run-local.sh",
       "status": "passed",
       "exitCode": 0,
-      "context": "本地 Chromium 两单定向原页面回归，标记低权限 PostgreSQL 16.13，保留短交期合成时钟、过期审批替代、核料、纸样和唯一裁板。",
-      "testedHead": "3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8",
-      "sourceFingerprint": "06828e412b90a06b85c1ee86be260e1e039167d3033c508d7c768f0c9e547698",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/handoff-last-review/canonical-review/run.log",
+      "context": "两张 Chromium 原页面合成单和低权限 PostgreSQL 16.13，覆盖已配置首发及审批替代后才采用。 本地独立快照与已推源码修复提交具有同一完整 Git 树，不是 GitHub 绿灯。",
+      "testedHead": "08922217fde4319562d74daf1322b0f29a59e6ef",
+      "executedOnLocalSnapshot": "66fb0065761578216b232d001c2b267aa950a892",
+      "sourceFingerprint": "d42cba27051b98857f38160e62669b4fb14a7e81cbdc5b673ab4ee4667f5fb1c",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/green-canonical-browser/run.log",
       "logSha256": "aa303393ed653c9011d1aad2fa14ca50048478a3e30e8c0cf18758e54cb44ab3",
-      "startedAt": "2026-12-08T11:32:41.932Z",
-      "endedAt": "2026-12-08T11:33:25.616Z"
+      "startedAt": "2026-12-08T12:03:26.036Z",
+      "endedAt": "2026-12-08T12:04:19.420Z"
     },
     {
-      "id": "m2b-last-review-pages",
+      "id": "m2b-cold-pagination",
       "kind": "command",
       "command": "M2B_BROWSER_CASE=pagination bash tests/acceptance/m2b-first-development/run-local.sh",
       "status": "passed",
       "exitCode": 0,
-      "context": "同版原草稿工作台 17 条真实合成资料，确认 15+2、无编号草稿再次打开、返回及筛选。",
-      "testedHead": "3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8",
-      "sourceFingerprint": "06828e412b90a06b85c1ee86be260e1e039167d3033c508d7c768f0c9e547698",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/handoff-last-review/pagination/run.log",
+      "context": "实际修复 SHA 的同一冷构建，真 Chromium 分页 15+2 和无编号草稿回开，独立数据库清理成功。",
+      "testedHead": "08922217fde4319562d74daf1322b0f29a59e6ef",
+      "sourceFingerprint": "d42cba27051b98857f38160e62669b4fb14a7e81cbdc5b673ab4ee4667f5fb1c",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/evidence-08922217/pagination/run.log",
       "logSha256": "6472389b9206fe047782e9a8d69cbd8b226ac159647dde316985deade9bf57a6",
-      "startedAt": "2026-12-08T11:34:17.723Z",
-      "endedAt": "2026-12-08T11:34:28.751Z"
+      "startedAt": "2026-12-08T12:12:49.954Z",
+      "endedAt": "2026-12-08T12:13:02.954Z"
     },
     {
-      "id": "m2b-last-review-directed",
+      "id": "m2b-cold-directed",
       "kind": "tests",
-      "command": "bash ../m2b-pattern-proof/review-fix/run-role-directed.sh review-handoff-directed",
+      "command": "bash /workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/evidence-08922217/run-directed.sh directed",
       "status": "passed",
       "exitCode": 0,
       "passed": 9,
       "failed": 0,
       "skipped": 0,
-      "context": "低权限标记回环 PostgreSQL 16.13，9项通过。覆盖新旧权限、启动、主布范围、不产生无人任务及原并发锁顺序，未改业务阈值。",
-      "testedHead": "3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8",
-      "sourceFingerprint": "06828e412b90a06b85c1ee86be260e1e039167d3033c508d7c768f0c9e547698",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/review-handoff-directed-vitest.log",
-      "logSha256": "77bb662c82da7e9aa0e4523feec3174b790613fcbbd6364d5323af5cd796ef82",
-      "startedAt": "2026-12-08T11:31:28.553Z",
-      "endedAt": "2026-12-08T11:31:48.045Z"
+      "context": "实际修复 SHA，低权限 PostgreSQL 16.13，Canonical M2B 定向套件九项通过，单独隔离并清理。",
+      "testedHead": "08922217fde4319562d74daf1322b0f29a59e6ef",
+      "sourceFingerprint": "d42cba27051b98857f38160e62669b4fb14a7e81cbdc5b673ab4ee4667f5fb1c",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/evidence-08922217/directed-vitest.log",
+      "logSha256": "1fad6c1c78eff0cea0b06eb6924061225156e79e604b9fb687f3539e814c739c",
+      "startedAt": "2026-12-08T12:13:03.962Z",
+      "endedAt": "2026-12-08T12:13:22.193Z"
     },
     {
-      "id": "m2b-last-review-static",
+      "id": "m2b-cold-migrate-lint",
       "kind": "command",
-      "command": "npm run typecheck --workspace @dx-rework/api && npm run typecheck --workspace @dx-rework/web && scoped eslint && npm run db:migrate:lint",
+      "command": "npm run db:migrate:lint",
       "status": "passed",
       "exitCode": 0,
-      "context": "本批 API、Web、共享契约及对应集成回归静态验证；应用原迁移全248项检查，不改历史或发布配置。",
-      "testedHead": "3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8",
-      "sourceFingerprint": "06828e412b90a06b85c1ee86be260e1e039167d3033c508d7c768f0c9e547698",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/handoff-last-review/static.log",
-      "logSha256": "6e708515412f4ee797825db3998c5a75f29f85d9284197208b065e0620e4d0eb",
-      "startedAt": "2026-12-08T11:31:52.141Z",
-      "endedAt": "2026-12-08T11:32:39.390Z"
+      "context": "实际修复 SHA，全部 248 条迁移静态校验，并结合本轮 Chromium 原账本检查。",
+      "testedHead": "08922217fde4319562d74daf1322b0f29a59e6ef",
+      "sourceFingerprint": "d42cba27051b98857f38160e62669b4fb14a7e81cbdc5b673ab4ee4667f5fb1c",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/evidence-08922217/migrate-lint.log",
+      "logSha256": "2dd4f6d5f94b6b4ac7ede2dcb3accd9edfebca53eff9995f161a972f347edf03",
+      "startedAt": "2026-12-08T12:13:22.197Z",
+      "endedAt": "2026-12-08T12:13:22.589Z"
     }
   ],
   "evidenceBoundary": {
-    "testedProductTree": "6c540a63f274d1127c61dec795850b7e5c777169",
-    "previousRemoteHead": "3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8",
+    "testedProductTree": "a9f13185fa1b3a18c5359bbcb231a99bf3db25fd",
+    "previousRemoteHead": "0808f12d13ee622e946e6b8bd47ce58f9ea40f6e",
     "m1HistoryPreservedAt": "68725ff3dac1add8dce709ed45942921a8129020",
     "caveat": "历史汇总日志不伪造用例名。旧浏览器完成交接，外部汇总断言没列基线原有主管信息通知；回执核验明确区分唯一可办理交接与只读通知。没有真实 OSS 或生产验收证明。",
     "originals": {
@@ -713,6 +856,18 @@
         "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/clean-browser/browser-evidence.json",
         "sha256": "4f3f2f40e227093ddc928cf3615114672a5dc042b5fe745353b8405e33539be8"
       }
-    }
+    },
+    "fixesSourceCommit": "08922217fde4319562d74daf1322b0f29a59e6ef",
+    "coldLocalSnapshot": "66fb0065761578216b232d001c2b267aa950a892",
+    "currentReprovenScope": "本轮本地无缓存冷检出、正常启动原浏览器两单、默认关闭旧流程、真实本地 PG 16.13、分页与定向回归。未演练真实 OSS、生产或现有 Acceptance。",
+    "previousGitHubFull": {
+      "run": 48052353941,
+      "head": "0808f12d13ee622e946e6b8bd47ce58f9ea40f6e",
+      "base": "68725ff3dac1add8dce709ed45942921a8129020",
+      "conclusion": "failure",
+      "job": "Typecheck",
+      "url": "https://github.com/lizhonghao31-crypto/dx-rework/actions/runs/48052353941/job/147429128522"
+    },
+    "githubBoundary": "上述冷检出和浏览器结果均为本地。旧 GitHub Full 仅作失败根因证据，本源码未借用旧 Gate 或第三轮 Review。"
   }
 }
