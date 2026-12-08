@@ -7,7 +7,7 @@ import {bindPilotFirstDevelopmentNumber,prepareFirstDevelopmentHandoff,freezeIni
   writeOriginalFirstClerk,type FirstDevelopmentPublicationDependencies} from "./first-development-publication.js";
 import { beijingCalendarDate } from "@dx-rework/contracts/first-development-calendar";
 import { DevelopmentDocumentSchema, developmentPublishErrors, developmentPreparationQuantityIssues, developmentCreationBasicsIssues,
-  developmentMakingSizes, projectDevelopmentSewingRows, creationOrderIssues, withoutDevelopmentAlternateSizeDraft, type DevelopmentDocument, type DevelopmentSheet, usesDevelopmentMaterialPlanning } from "@dx-rework/contracts/first-development-form";
+  developmentMakingSizes, projectDevelopmentSewingRows, creationOrderIssues, firstDevelopmentMainFabricSpecIssues, withoutDevelopmentAlternateSizeDraft, type DevelopmentDocument, type DevelopmentSheet, usesDevelopmentMaterialPlanning } from "@dx-rework/contracts/first-development-form";
 import { developmentDraftForSave, validateDevelopmentMaterialPlan } from "./first-development-document-format.js";
 import { readDevelopmentMaterialSuppliers, validateDevelopmentMaterialSuppliers } from "./first-development-material-suppliers.js";
 import {canManageFirstDevelopment,firstDevelopmentActiveRole,lockFirstDevelopmentIdentity} from "./first-development-settings.js";
@@ -523,6 +523,8 @@ export class FirstDevelopmentReservation {
         AND operation_json->>'kind'='development_publish'`,[id])).rowCount)
         throw new ApplicationError("ORDER_TIME_REQUEST_REQUIRED","本开发草稿已有待处理的时效申请，请沿原审批继续",409);
       const document=DevelopmentDocumentSchema.parse(source.document);
+      const mainFabricIssues=firstDevelopmentMainFabricSpecIssues(document);
+      if(mainFabricIssues.length)throw new ApplicationError("VALIDATION_ERROR",mainFabricIssues.map(issue=>issue.message).join("；"),400);
       const company=await currentFirstDevelopmentCompanyStandard(db);
       if(!company)throw new ApplicationError("ORDER_TIME_INPUT_REQUIRED","请先由授权管理人在首轮开发样板设置保存本次公司时效，再办理本单时效",409);
       const time={now:this.now().toISOString(),scenarioId:null,revision:0 as const};

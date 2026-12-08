@@ -35,6 +35,14 @@ export async function firstDevelopmentActiveRole(db:PoolClient,userId:string,rol
     ${lock?"FOR SHARE OF u,a,r":""}`,[userId,role])).rowCount);
 }
 
+// The setup writer and handoff commands share the lifecycle transaction lock.
+export async function readFirstDevelopmentFixedCutter(db:PoolClient,lock=false) {
+  const row=(await db.query<{version:number;worker_id:string;display_name:string}>(`SELECT f.version,f.worker_id,u.display_name
+    FROM digital_development_fixed_cutting f JOIN app_users u ON u.id=f.worker_id ORDER BY f.version DESC LIMIT 1`)).rows[0];
+  return {version:row?.version??0,assigneeId:row?.worker_id??null,assigneeName:row?.display_name??null,
+    valid:Boolean(row&&await firstDevelopmentActiveRole(db,row.worker_id,"pattern_room_worker",lock))};
+}
+
 const componentCode=z.string().trim().toUpperCase().regex(/^[A-Z][A-Z0-9]{0,11}$/);
 export const firstDevelopmentNumberSettings=z.object({boys:componentCode.nullable(),girls:componentCode.nullable(),
   designers:z.array(z.object({userId:z.uuid(),code:componentCode}).strict()).max(2000)}).strict();

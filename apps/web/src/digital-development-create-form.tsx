@@ -6,7 +6,7 @@ import {Button,Surface} from "@dx-rework/ui";
 import {Selector} from "@astryxdesign/core/Selector";
 import {Step,Stepper} from "@astryxdesign/core/Stepper";
 import {FormLayout} from "@astryxdesign/core/FormLayout";
-import {DevelopmentDocumentSchema,developmentCreationBasicsIssues,developmentPublishErrors,projectDevelopmentSewingRows,type DevelopmentDocument,type DevelopmentSheet} from "@dx-rework/contracts/first-development-form";
+import {DevelopmentDocumentSchema,developmentCreationBasicsIssues,developmentPublishErrors,projectDevelopmentSewingRows,firstDevelopmentMainFabricSpecIssues,type DevelopmentDocument,type DevelopmentSheet} from "@dx-rework/contracts/first-development-form";
 import {OrderTimeCheckResultSchema,type OrderTimeCheckResult,type FirstDevelopmentOrderTimeOperation} from "@dx-rework/contracts/first-development-order-time";
 import {createWebUrls} from "../url-contract.js";
 import {DevelopmentEntryLanguage,DevelopmentEntryText} from "./development-entry-controls.js";
@@ -62,6 +62,8 @@ export function DevelopmentCreateForm({options,existingDraft,onCancel,onCreated}
  const [sheet,setSheet]=useState<DevelopmentSheet|null>(existingDraft),current=useRef(existingDraft);
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[dirty,setDirty]=useState(false);
  const [uncertain,setUncertain]=useState(false),[timing,setTiming]=useState<OrderTimeCheckResult|null>(null);
+ const [showMainFabricIssues,setShowMainFabricIssues]=useState(false);
+ const mainFabricIssues=showMainFabricIssues?firstDevelopmentMainFabricSpecIssues(document):[];
  const [timeOperation,setTimeOperation]=useState<FirstDevelopmentOrderTimeOperation|null>(null);
  const [patternChoice,setPatternChoice]=useState<DevelopmentPatternChoice|null>(null);
  const selectPattern=useCallback((choice:DevelopmentPatternChoice|null)=>setPatternChoice(choice),[]);
@@ -156,6 +158,12 @@ export function DevelopmentCreateForm({options,existingDraft,onCancel,onCreated}
    if(action==="recover"){setUncertain(false);if(!latestWrite.current)return;await save();return;}
    if(!document.templateConfirmed)throw Error("请在基本资料明确选择衣类");
    if(action==="publish"){
+     const specs=firstDevelopmentMainFabricSpecIssues(document);
+     if(specs.length){
+       setShowMainFabricIssues(true);setStep(1);
+       throw Error(specs.map(issue=>issue.message).join("；"));
+     }
+     setShowMainFabricIssues(false);
      const errors=[...developmentCreationBasicsIssues(document).map(x=>x.message),
        ...projectDevelopmentSewingRows(document).issues.map(x=>x.message),
        ...developmentPublishErrors(draftDocument(document),{allowMissingFabricWidth:true})];
@@ -235,7 +243,8 @@ export function DevelopmentCreateForm({options,existingDraft,onCancel,onCreated}
     <DevelopmentDocumentFields key={step} document={document} edit={edit} readonly={false} busy={busy} writing={writing}
       sizeQuantityInputs={sizeInputs} setSizeQuantityInputs={setSizeInputs} quantityInput={quantity} setQuantityInput={setQuantity}
       measurementIds={measurementIds} successfulUploads={successfulUploads} imageUrl={imageUrl} upload={addFiles}
-      fileKind={fileKind} setFileKind={setFileKind} issue={()=>undefined} fileIdentity={fileIdentity}
+      fileKind={fileKind} setFileKind={setFileKind}
+      issue={id=>mainFabricIssues.find(x=>id===`development-${x.materialId}-${x.field}`)?.message} fileIdentity={fileIdentity}
       metadataPath={id=>pictures.some(p=>p.id===id)?undefined:pathFor(id)&&pathFor(id)+"/metadata"}
       creationView={step===1?"sheet":"requirements"} materialSupplierCatalog allowMissingFabricWidth
       uploadHelp="选择后可预览，保存草稿或发布时上传；失败资料仍保留。"

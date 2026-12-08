@@ -241,6 +241,18 @@ export function isDevelopmentMaterialPlaceholder(item:DevelopmentMaterial):boole
     ![item.name,item.supplier,item.supplierReference,item.width,item.weight,item.composition,item.consumption,item.color,item.specification,item.quantity,item.expectedDate,item.garmentColor,item.part,(item.category==='辅料'||item.quantityUnit!=='米')?item.quantityUnit:null,item.sampleAttachmentId].some(Boolean)&&!item.available;
 }
 
+/** Only the first-development pilot enforces this before freezing the
+ * document. Populated main fabrics enter clerk verification; untouched
+ * template rows and other material categories keep their existing rules. */
+export function firstDevelopmentMainFabricSpecIssues(document:Pick<DevelopmentDocument,"materials">){
+ return document.materials.filter(row=>row.category==="主布"&&!isDevelopmentMaterialPlaceholder(row)&&!row.specification.trim())
+  .map(row=>{
+   const label=row.label.trim()||"主布",name=row.name.trim();
+   return {materialId:row.materialId,field:"specification" as const,
+    message:`${name&&name!==label?label+"（"+name+"）":label}缺少规格，请补齐本轮主布规格后发布`};
+  });
+}
+
 export function hasDevelopmentMaterialPricing(item:DevelopmentMaterial):boolean {
  return Boolean(item.unitPrice?.trim()||(item.category==='辅料'||item.pricingUnit?.trim()!=='米')&&item.pricingUnit?.trim());
 }

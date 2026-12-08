@@ -5,7 +5,7 @@ import type {PatternRoomOrderService} from "../pattern-room/order-service.js";
 import {ApplicationError} from "../platform/errors.js";
 import type {TrustedActorContext} from "../tools/repositories.js";
 import {createFirstDevelopmentClerkTask,resolveFirstDevelopmentClerk} from "./development-first-handoffs.js";
-import {firstDevelopmentActiveRole,firstDevelopmentNumberSettings} from "./first-development-settings.js";
+import {firstDevelopmentActiveRole,firstDevelopmentNumberSettings,readFirstDevelopmentFixedCutter} from "./first-development-settings.js";
 import {fixedTimelineIdentity} from "./first-development-time-identity.js";
 import {fixedTimelineTargets} from "./first-development-time-calendar.js";
 import {TaskLifecycleRepository} from "./task-lifecycle-repository.js";
@@ -64,9 +64,8 @@ export async function bindPilotFirstDevelopmentNumber(db:PoolClient,sourceId:str
 const activeClerk=(db:PoolClient,id:string)=>firstDevelopmentActiveRole(db,id,"development_clerk",true);
 export async function prepareFirstDevelopmentHandoff(db:PoolClient){
   const clerk=await resolveFirstDevelopmentClerk(db,id=>activeClerk(db,id));
-  const cutter=(await db.query<{worker_id:string}>(
-    "SELECT worker_id FROM digital_development_fixed_cutting ORDER BY version DESC LIMIT 1")).rows[0];
-  if(!cutter||!await firstDevelopmentActiveRole(db,cutter.worker_id,"pattern_room_worker",true))
+  const cutter=await readFirstDevelopmentFixedCutter(db,true);
+  if(!cutter.valid||!cutter.assigneeId)
     throw new ApplicationError("DEVELOPMENT_PILOT_SETTINGS","请先由授权管理人在首轮开发样板设置保存有效的固定裁板师傅，尚未发号",409);
   return clerk;
 }

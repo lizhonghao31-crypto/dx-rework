@@ -6,7 +6,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FirstDevelopmentReservation, FirstDevelopmentNumberedDraftSchema } from "../../apps/api/src/production-platform/first-development-reservation.js";
-import { createFirstDevelopmentClerkTask } from "../../apps/api/src/production-platform/development-first-handoffs.js";
+import { firstDevelopmentMainFabricSpecIssues, type DevelopmentMaterial } from "@dx-rework/contracts/first-development-form";
+import { createFirstDevelopmentClerkTask, prepareFirstDevelopmentBoardTasks } from "../../apps/api/src/production-platform/development-first-handoffs.js";
 import { assertTestDatabaseTarget } from "../../scripts/test-database-safety.mjs";
 import { createOwnedPostgresSchema, ownedPostgresSchema, releaseOwnedPostgresSchema } from "../helpers/owned-postgres-schema.js";
 
@@ -233,6 +234,40 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       await expect(create([retainedClerk])).resolves.toHaveProperty("taskId");
       expect(assignees).toEqual([retainedClerk]);
     } finally { await client.query("ROLLBACK"); client.release(); }
+  });
+
+  it("names a populated main fabric without requiring untouched rows or other categories to supply a specification", () => {
+    const template:DevelopmentMaterial={materialId:randomUUID(),category:"主布",label:"主布 A",name:"",supplier:"",
+      specification:"",color:"",quantity:"",width:"",weight:"",composition:"",consumption:"",available:false,
+      requiredThisRound:false,expectedDate:null};
+    const main={...template,materialId:randomUUID(),name:"测试本轮主布",specification:" "};
+    const lining={...template,materialId:randomUUID(),category:"配布" as const,name:"原配布"};
+    const auxiliary={...template,materialId:randomUUID(),category:"辅料" as const,name:"原辅料"};
+    expect(firstDevelopmentMainFabricSpecIssues({materials:[template,main,lining,auxiliary]})).toEqual([
+      {materialId:main.materialId,field:"specification",message:expect.stringContaining("测试本轮主布）缺少规格")},
+    ]);
+    expect(firstDevelopmentMainFabricSpecIssues({materials:[template,{...main,specification:"40支"},lining,auxiliary]})).toEqual([]);
+  });
+
+  it("refuses an invalid fixed cutter before any first-round successor is created", async () => {
+    const client=await db.connect();
+    const actor={actorId:retainedClerk,actorRoles:["development_clerk"],requestId:randomUUID(),authorizationCapability:"todo:view"};
+    const pending:Array<{assigneeId:string|null;kind:string;predecessors?:string[]}>=[],paperId=randomUUID();
+    const task={async createWithClient(_client:typeof client,_actor:typeof actor,row:(typeof pending)[number]){
+      pending.push(row);return {taskId:paperId};
+    },async setConditionWithClient(){return true;}};
+    const input={sourceId:randomUUID(),routeId:randomUUID(),authorizingTaskId:randomUUID(),roundNumber:1,
+      dispatch:undefined,clerkReceiptRequired:true};
+    try{
+      await expect(prepareFirstDevelopmentBoardTasks(client,actor,task,async()=>false,
+        {...input,fixedCutter:{assigneeId:cutter,valid:false}})).rejects.toMatchObject({code:"DEVELOPMENT_EXECUTION_CONFLICT"});
+      expect(pending).toEqual([]);
+      await prepareFirstDevelopmentBoardTasks(client,actor,task,async()=>true,{...input,fixedCutter:{assigneeId:cutter,valid:true}});
+      expect(pending.map(({kind,assigneeId,predecessors})=>({kind,assigneeId,predecessors}))).toEqual([
+        {kind:"development_pattern",assigneeId:null,predecessors:[input.authorizingTaskId]},
+        {kind:"development_cutting",assigneeId:cutter,predecessors:[paperId]},
+      ]);
+    }finally{client.release();}
   });
 
   it("uses identity-first row lock ordering when the same design session refreshes", async () => {

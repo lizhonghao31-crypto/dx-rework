@@ -5,7 +5,7 @@ import {TechnicalArtifactBodySchema,type FirstPaperComplete,type SaveTechnicalAr
 import type {TrustedActorContext} from "../tools/repositories.js";
 import {ApplicationError} from "../platform/errors.js";
 import {nativeFirstDevelopmentScope} from "./first-development-publication.js";
-import {firstDevelopmentActiveRole} from "./first-development-settings.js";
+import {firstDevelopmentActiveRole,readFirstDevelopmentFixedCutter} from "./first-development-settings.js";
 import {releaseFirstDevelopmentCutter} from "./development-first-handoffs.js";
 import {withoutDevelopmentPrices} from "./first-development-worker-document.js";
 import {TaskLifecycleRepository} from "./task-lifecycle-repository.js";
@@ -163,10 +163,29 @@ export class FirstDevelopmentPaper{
         FROM digital_production_task_dependencies d JOIN digital_production_tasks t USING(task_id)
         JOIN digital_production_task_access a USING(task_id)
         WHERE d.predecessor_id=$1 AND a.source_id=$2 AND a.task_kind='development_cutting'
+        AND a.production_order_id IS NULL AND a.required_role='pattern_room_worker'
         AND t.route_instance_id=$3 AND t.route_version=1 AND t.occurrence=1 FOR UPDATE OF t,a`,[task.task_id,source,task.route_instance_id])).rows;
-      if(successors.length!==1||successors[0]?.state!=="pending"||!successors[0].assignee_id)return conflict("原本轮没有唯一可交接的固定裁板");
+      if(successors.length!==1||successors[0]?.state!=="pending")return conflict("原本轮没有唯一可交接的固定裁板");
       const next=successors[0],at=this.now().toISOString();
-      if(!next.assignee_id||!await this.activeWorker(db,next.assignee_id,true))return conflict("固定裁板人员已失效，尚未交接");
+      if(!next.assignee_id||!await this.activeWorker(db,next.assignee_id,true)){
+        // The paper worker cannot choose an assignee. Use only the latest
+        // authorized fixed-cutter setting to repair this pending successor.
+        const fixed=await readFirstDevelopmentFixedCutter(db,true);
+        if(!fixed.valid||!fixed.assigneeId)return conflict("固定裁板人员已失效，请授权管理人重新配置，尚未交接");
+        if(fixed.assigneeId!==next.assignee_id){
+          const changed=await db.query(`UPDATE digital_production_task_access SET assignee_id=$3
+            WHERE task_id=$1 AND source_id=$2 AND task_kind='development_cutting' AND production_order_id IS NULL
+            AND required_role='pattern_room_worker' AND assignee_id IS NOT DISTINCT FROM $4::uuid`,
+            [next.task_id,source,fixed.assigneeId,next.assignee_id]);
+          if(changed.rowCount!==1)return conflict("原固定裁板任务已变化，尚未交接");
+          const audit={taskId:next.task_id,previousAssigneeId:next.assignee_id,assigneeId:fixed.assigneeId,settingVersion:fixed.version};
+          await ledger.appendEvent({actorId:actor.actorId,taskId:next.task_id,resource:{kind:"source",id:source},
+            kind:"reassigned",occurredAt:at,quality:"现场登记",payload:audit,corrects:null});
+          await db.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state)
+            VALUES($1,$2,$3,'digital_first_development_cutter_recovered','digital_development',$4,$5)`,
+            [randomUUID(),actor.requestId,actor.actorId,source,JSON.stringify(audit)]);
+        }
+      }
 
       await db.query("INSERT INTO digital_development_execution_facts(fact_id,source_id,task_id,kind,payload,actor_id,recorded_at) VALUES($1,$2,$3,'纸样完成',$4,$5,$6)",[randomUUID(),source,task.task_id,JSON.stringify(input),actor.actorId,at]);
       await ledger.markCompleted(task.task_id,at,"现场登记");

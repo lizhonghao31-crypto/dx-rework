@@ -6,7 +6,7 @@ import {MATERIAL_CHECK_FIELDS,MATERIAL_CHECK_LABELS,type DevelopmentArrangement,
   type DevelopmentCheck,type MaterialVerification,type SaveMaterialVerification} from "@dx-rework/contracts/first-development-material";
 import {ApplicationError} from "../platform/errors.js";
 import type {TrustedActorContext} from "../tools/repositories.js";
-import {firstDevelopmentActiveRole} from "./first-development-settings.js";
+import {firstDevelopmentActiveRole,readFirstDevelopmentFixedCutter} from "./first-development-settings.js";
 import {prepareFirstDevelopmentBoardTasks} from "./development-first-handoffs.js";
 import {nativeFirstDevelopmentScope} from "./first-development-publication.js";
 import {assertMaterialChecks,materialBulkRules,verificationRows,type Stored} from "./first-development-material-rules.js";
@@ -70,12 +70,6 @@ export class FirstDevelopmentClerk {
       documentVersion:scope.version,taskId:saved?.task_id??null,note:saved?.draft_note??"",result:saved?.draft_result??"通过",entries};
     return {visible,stored:saved?.entries??[]};
   }
-  private async fixed(db:PoolClient,lock:boolean){
-    const row=(await db.query<{version:number;worker_id:string;display_name:string}>(`SELECT f.version,f.worker_id,u.display_name
-      FROM digital_development_fixed_cutting f JOIN app_users u ON u.id=f.worker_id ORDER BY f.version DESC LIMIT 1`)).rows[0];
-    return {version:row?.version??0,assigneeId:row?.worker_id??null,assigneeName:row?.display_name??null,
-      valid:Boolean(row&&await this.active(db,row.worker_id,"pattern_room_worker",lock)),canConfigure:false};
-  }
   private async arrangement(db:PoolClient,scope:Clerk):Promise<DevelopmentArrangement>{
     const plan=(await db.query<{version:number}>(`SELECT version FROM digital_development_round_arrangements
       WHERE source_id=$1 AND round_number=1`,[scope.source_id])).rows[0];
@@ -101,7 +95,7 @@ export class FirstDevelopmentClerk {
       await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
       const scope=await this.scope(db,actor,source),document=DevelopmentDocumentSchema.parse(scope.document);
       const materialVerification=(await this.verification(db,scope,document)).visible,arrangement=await this.arrangement(db,scope);
-      const fixedCutting=await this.fixed(db,false);
+      const fixedCutting={...await readFirstDevelopmentFixedCutter(db),canConfigure:false};
       const people=(await db.query<{id:string;display_name:string}>(`SELECT DISTINCT u.id,u.display_name
         FROM app_users u JOIN user_role_assignments r ON r.user_id=u.id AND r.role_code='pattern_room_worker' AND r.revoked_at IS NULL
         WHERE u.enabled ORDER BY u.display_name,u.id`)).rows;
@@ -183,7 +177,8 @@ export class FirstDevelopmentClerk {
         const missing=MATERIAL_CHECK_FIELDS.filter(key=>!row[key]||(key!=="physical"&&!material[key].trim()));
         if(!material.name.trim()||missing.length)return fail(`${material.name||material.label}须核实${missing.map(f=>MATERIAL_CHECK_LABELS[f]).join("、")||"品名"}`);
       }
-      const time=this.now().toISOString(),fixed=await this.fixed(db,true);
+      const time=this.now().toISOString(),fixed=await readFirstDevelopmentFixedCutter(db,true);
+      if(!fixed.valid||!fixed.assigneeId)return fail("固定裁板人员已失效，请授权管理人重新配置；原核料输入已保留，尚未提交核料");
       const facts=await db.query(`UPDATE digital_development_material_verifications SET applied_entries=entries
         WHERE source_id=$1 AND task_id=$2 AND round_number=1 AND applied_entries IS NULL`,[source,scope.task_id]);
       if(!facts.rowCount)return fail("核料已经采用，请核对原回执");

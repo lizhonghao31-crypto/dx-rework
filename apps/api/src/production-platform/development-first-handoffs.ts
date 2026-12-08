@@ -55,6 +55,9 @@ export async function prepareFirstDevelopmentBoardTasks(
     clerkReceiptRequired: boolean; fixedCutter: { assigneeId: string | null; valid: boolean } | null;
   }>,
 ): Promise<void> {
+  const fixedAssignee=input.fixedCutter?.valid?input.fixedCutter.assigneeId:null;
+  if(input.clerkReceiptRequired&&!fixedAssignee)
+    throw new ApplicationError("DEVELOPMENT_EXECUTION_CONFLICT","固定裁板人员无效，尚未生成首轮后继任务",409);
   const base = {
     resource: { kind: "source" as const, id: input.sourceId }, authorizingTaskId: input.authorizingTaskId,
     routeId: input.routeId, routeVersion: input.roundNumber, occurrence: input.roundNumber,
@@ -67,7 +70,7 @@ export async function prepareFirstDevelopmentBoardTasks(
   const cutterId = input.dispatch?.cutting_worker_id;
   await tasks.createWithClient(db, actor, {
     ...base, kind: "development_cutting", predecessors: [pattern.taskId],
-    assigneeId: input.clerkReceiptRequired ? (input.fixedCutter?.valid ? input.fixedCutter.assigneeId : null)
+    assigneeId: input.clerkReceiptRequired ? fixedAssignee
       : cutterId && await activeRole(cutterId, "pattern_room_worker") ? cutterId : null,
   });
   await tasks.setConditionWithClient(db, actor, pattern.taskId, "materials_ready", true);
