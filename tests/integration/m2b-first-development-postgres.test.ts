@@ -5,6 +5,8 @@ import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { FirstDevelopmentReservation, FirstDevelopmentNumberedDraftSchema } from "../../apps/api/src/production-platform/first-development-reservation.js";
+import { createFirstDevelopmentClerkTask } from "../../apps/api/src/production-platform/development-first-handoffs.js";
 import { assertTestDatabaseTarget } from "../../scripts/test-database-safety.mjs";
 import { createOwnedPostgresSchema, ownedPostgresSchema, releaseOwnedPostgresSchema } from "../helpers/owned-postgres-schema.js";
 
@@ -16,6 +18,9 @@ const acceptanceSecret = randomBytes(32).toString("hex");
 const root = randomUUID();
 const candidate = randomUUID();
 const retainedClerk = randomUUID();
+const manager = randomUUID();
+const secondClerk = randomUUID();
+const cutter = randomUUID();
 const prefix = "/digital-production/sources/numbered-drafts";
 
 async function loopbackPort() {
@@ -82,6 +87,9 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     await db.query("INSERT INTO owner_bootstrap_consumptions(singleton,user_id,provider_user_id,corp_id) VALUES(true,$1,'uat-root',$2)", [root, corp]);
     await user(candidate, "m2b-test-candidate", ["sample_designer"]);
     await user(retainedClerk, "m2b-retained-clerk", ["development_clerk"]);
+    await user(manager, "m2b-configuration-manager", ["production_management"]);
+    await user(secondClerk, "m2b-second-clerk", ["development_clerk"]);
+    await user(cutter, "m2b-cutter", ["pattern_room_worker"]);
   });
 
   afterAll(async () => {
@@ -171,6 +179,95 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       expect((await db.query("SELECT count(*)::int total FROM attachments")).rows[0].total).toBe(0);
     });
   });
+
+  it("exposes an authorized setup path with empty migrated settings, never in default OFF", async () => {
+    const route = "/digital-production/pilot-settings";
+    await withApi(undefined, async origin => {
+      expect((await request(origin, manager, route)).status).toBe(404);
+    });
+    await withApi("accepting", async origin => {
+      const setup = await request(origin, manager, route);
+      expect.soft(setup.status).toBe(200);
+      if (setup.ok) expect(await setup.json()).toMatchObject({ version: 0, values: null });
+      expect.soft((await request(origin, candidate, route)).status).toBe(403);
+      expect.soft((await request(origin, retainedClerk, route)).status).toBe(403);
+      const work={kind:"work",minutes:60,calendar:"beijing_sunday_excluded",reminder:{enabled:true,percent:70}};
+      const event={kind:"event",minutes:0,calendar:null,reminder:{enabled:false,percent:70}};
+      const body={expectedVersion:0,reason:"M2B synthetic configuration audit",values:{
+        time:{stageBufferMinutes:30,nodes:{order_creation:event,development_materials:work,development_pattern:work,development_cutting:work,
+          development_sewing:work,development_tail_check:work,development_confirmation:event,
+          development_sewing_transfer:{...work,kind:"included"},development_cycle_normal:{...work,kind:"supervision"}}},
+        numbering:{boys:null,girls:null,designers:[{userId:candidate,code:"TT"}]},cutterId:cutter,
+        newBrand:{code:"M2BT",name:"隔离合成专用品牌",productGroups:["男装"]},
+      }};
+      const key="m2b-pilot-setup-integration";
+      expect((await request(origin, candidate, route, body, key)).status).toBe(403);
+      const wrongCutter={...body,values:{...body.values,cutterId:candidate}};
+      expect((await request(origin, manager, route, wrongCutter, key)).status).toBe(409);
+      expect((await db.query("SELECT count(*)::int n FROM digital_production_customers")).rows[0].n).toBe(0);
+      const saved=await request(origin,manager,route,body,key);
+      expect(saved.status).toBe(200);
+      expect(await saved.json()).toEqual({version:1});
+      expect(await (await request(origin,manager,route,body,key)).json()).toEqual({version:1});
+      expect((await request(origin,manager,route,body,"m2b-stale-setup")).status).toBe(409);
+      expect(await (await request(origin,manager,route)).json()).toMatchObject({version:1,values:{cutterId:cutter}});
+      const receipt=(await db.query(`SELECT actor_id,audit.after_state->>'version' AS version,count(*)::int amount
+        FROM audit_events audit WHERE action='digital_first_development_setup' GROUP BY 1,2`)).rows;
+      expect(receipt).toEqual([{actor_id:manager,version:"1",amount:1}]);
+    });
+  }, 45_000);
+
+  it("never creates a material-check task if zero or several clerks can take it", async () => {
+    const client = await db.connect();
+    const actor = { actorId: candidate, actorRoles: ["sample_designer"], requestId: randomUUID(), authorizationCapability: "pattern_room:orders:create" };
+    const assignees: Array<string | null> = [];
+    const task = { async createWithClient(_client: typeof client, _actor: typeof actor, input: { assigneeId: string | null }) {
+      assignees.push(input.assigneeId); return { taskId: randomUUID() };
+    }, async setConditionWithClient() { return true; } };
+    const create = (active: string[]) => createFirstDevelopmentClerkTask(client, actor, task,
+      async id => active.includes(id), randomUUID(), randomUUID());
+    try {
+      await client.query("BEGIN");
+      await expect.soft(create([])).rejects.toMatchObject({ code: "DEVELOPMENT_CLERK_CONFIGURATION" });
+      await expect.soft(create([retainedClerk, secondClerk])).rejects.toMatchObject({ code: "DEVELOPMENT_CLERK_CONFIGURATION" });
+      await expect(create([retainedClerk])).resolves.toHaveProperty("taskId");
+      expect(assignees).toEqual([retainedClerk]);
+    } finally { await client.query("ROLLBACK"); client.release(); }
+  });
+
+  it("uses identity-first row lock ordering when the same design session refreshes", async () => {
+    const writer=await db.connect();
+    const url=new URL(scopedUrl);
+    url.searchParams.set("application_name","m2b-review-identity-lock");
+    const contender=new pg.Pool({connectionString:url.href});
+    const reservation=new FirstDevelopmentReservation(contender,{async mode(){return "accepting";},async acceptsNewOrderTime(){return false;}});
+    let pending:Promise<{sourceId:string;orderNumber:string|null}|Error>|undefined;
+    try{
+      await writer.query("BEGIN");
+      const identity=(await writer.query<{pid:number}>("SELECT pg_backend_pid() pid")).rows[0]!;
+      await writer.query("SELECT id FROM identity_mappings WHERE user_id=$1 FOR UPDATE",[candidate]);
+      const actor={actorId:candidate,actorRoles:["sample_designer"],authorizationCapability:"pattern_room:orders:create",requestId:randomUUID()};
+      const reserve=FirstDevelopmentNumberedDraftSchema.parse({developmentType:"头版",temporaryStyleNo:"M2B-IDENTITY-LOCK",
+        numbering:{kind:"development",customerCode:null,productGroup:"男装",salesYear:2027,salesSeries:"P02"}});
+      pending=reservation.reserve(actor,reserve,"m2b-identity-lock-order").catch(error=>error);
+      let blocking=false;
+      for(let attempt=0;attempt<80&&!blocking;attempt++){
+        blocking=Boolean((await db.query("SELECT 1 FROM pg_stat_activity WHERE application_name=$1 AND $2=ANY(pg_blocking_pids(pid))",
+          ["m2b-review-identity-lock",identity.pid])).rowCount);
+        if(!blocking)await delay(25);
+      }
+      expect(blocking).toBe(true);
+      // Same physical order as auth refresh: first identity, then app user.
+      await writer.query("UPDATE app_users SET updated_at=updated_at WHERE id=$1",[candidate]);
+      await writer.query("COMMIT");
+      expect(await pending).toEqual({sourceId:expect.any(String),orderNumber:null});
+    }finally{
+      await writer.query("ROLLBACK");
+      await pending;
+      writer.release();
+      await contender.end();
+    }
+  }, 15_000);
 
   it("does not mistake an unnumbered draft for an accepted case when intake stops", async () => {
     const draft = {

@@ -102,6 +102,6 @@ export const FirstDevelopmentTimeApplySchema=z.object({expectedVersion:z.number(
  fingerprint:z.string().regex(/^[a-f0-9]{64}$/),overrides:z.object({}).strict(),acceptLate:z.boolean().default(false)}).strict();
 export type FirstDevelopmentTimeRequest=z.infer<typeof FirstDevelopmentTimeRequestSchema>;
 export type FirstDevelopmentTimeApply=z.infer<typeof FirstDevelopmentTimeApplySchema>;
-export type FirstDevelopmentTimeRequestRead={requestId:string;sourceId:string;version:number;state:"pending"|"applied";
+export type FirstDevelopmentTimeRequestRead={requestId:string;sourceId:string;version:number;state:"pending"|"applied"|"withdrawn";
  operation:FirstDevelopmentOrderTimeOperation;requestedBy:{id:string;name:string};reason:string;
  check:OrderTimeCheckResult;canApply:boolean;result:{designStyleNo:string;lateMinutes:number}|null};

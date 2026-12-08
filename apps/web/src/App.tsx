@@ -155,6 +155,7 @@ function skipsInitialPlatformEntryCheck(path: string): boolean {
     || path.startsWith("/auth/");
 }
 
+const FirstDevelopmentSettingsPage=lazy(()=>import("./first-development-settings-page.js").then(m=>({default:m.FirstDevelopmentSettingsPage})));
 const DigitalDesignerWorkspace=lazy(()=>import("./digital-development-create-form.js").then(m=>({default:m.DigitalDesignerWorkspace})));
 const OrderTimeRequestPage=lazy(()=>import("./order-time-request-page.js").then(m=>({default:m.OrderTimeRequestPage})));
 
@@ -319,6 +320,10 @@ function AppRoutes() {
   if (pilotEntry && pilotRoute === "pending") return <PlatformEntryChecking />;
   if (pilotEntry && pilotRoute === "mounted") {
     const nativeEntry=new URLSearchParams(search);
+    if(nativeEntry.get("settings")==="first-development")return <AuthGate requiredAnyOf={[
+      {requiredRole:"production_management",requiredCapability:"todo:view"},
+      {requiredRole:"owner_group",requiredCapability:"todo:view"},{requiredRole:"root_superuser",requiredCapability:"todo:view"},
+    ]}><Shell active="我的待办"><Suspense fallback={<PlatformEntryChecking />}><FirstDevelopmentSettingsPage/></Suspense></Shell></AuthGate>;
     const timeRequest=nativeEntry.get("timeRequest");
     if(timeRequest)return <AuthGate requiredAnyOf={[
       {requiredRole:"sample_designer",requiredCapability:"todo:view"},{requiredRole:"production_management",requiredCapability:"todo:view"},

@@ -3,6 +3,7 @@ from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from playwright.sync_api import sync_playwright, expect
+from settings import configure_from_empty
 
 here=Path.cwd()
 
@@ -48,7 +49,7 @@ with sync_playwright() as runtime:
  browser=runtime.chromium.launch(executable_path=os.environ["M2B_LOCAL_CHROMIUM"],args=["--no-sandbox","--disable-dev-shm-usage","--disable-background-networking"])
  try:
   def session(name):
-   context=browser.new_context(viewport={"width":1440,"height":1140},service_workers="block")
+   context=browser.new_context(viewport={"width":1480,"height":1460},service_workers="block")
    context.add_cookies([{"name":"dx_rework_session","value":data[name],"url":base,"httpOnly":True,"sameSite":"Lax"}])
    context.route("**/*",lambda route: route.continue_() if urlparse(route.request.url).hostname=="127.0.0.1" else route.abort())
    page=context.new_page()
@@ -67,8 +68,25 @@ with sync_playwright() as runtime:
    def choose(page,label,option):
     trigger_id={"衣类":"#development-create-garment","品牌":"#development-create-customer"}.get(label)
     control=page.locator(trigger_id) if trigger_id else page.get_by_role("combobox",name=re.compile(label)).or_(page.get_by_role("button",name=re.compile(label))).first
-    control.click()
-    page.get_by_role("option",name=re.compile(option)).click()
+    control.focus()
+    control.press("ArrowDown")
+    target=page.get_by_role("option",name=re.compile(option))
+    expect(target).to_be_visible(timeout=12000)
+    target_id=target.get_attribute("id")
+    assert target_id
+    for _ in range(page.get_by_role("option").count()+2):
+     active=page.evaluate("""() => {
+       const focused=document.activeElement;
+       return focused?.getAttribute('aria-activedescendant') ||
+         document.querySelector('[aria-expanded="true"][aria-activedescendant]')?.getAttribute('aria-activedescendant');
+     }""")
+     if active==target_id:
+      page.keyboard.press("Enter")
+      break
+     page.keyboard.press("ArrowDown")
+    else:
+     raise AssertionError("Keyboard did not reach visible option "+option)
+    expect(target).not_to_be_visible()
    choose(designer,"衣类","上装")
    choose(designer,"品牌","合成品牌")
    choose(designer,"销售系列","P02")
@@ -114,6 +132,42 @@ with sync_playwright() as runtime:
    designer.screenshot(path=str(out/(style_code+"-before-first.png")))
    return initial
   designer=session("designer")
+  configure_from_empty(session("manager"), designer, base)
+  if os.environ.get("M2B_BROWSER_CASE")=="pagination":
+   page=designer
+   page.goto(base+"/ui/digital-production?workspace=designer&section=create",wait_until="domcontentloaded")
+   box=page.get_by_role("region",name="开发草稿箱")
+   expect(box).to_be_visible()
+   created=page.evaluate("""async () => {
+    const result=[];
+    for(let i=0;i<17;i++){
+     const r=await fetch('/api/digital-production/sources/numbered-drafts',{
+      method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':'m2b-page-'+i},
+      body:JSON.stringify({developmentType:'头版',temporaryStyleNo:i===0?null:'PAGE-'+i,
+       numbering:{kind:'development',customerCode:null,productGroup:'男装',salesYear:2027,salesSeries:'P02'}})});
+     if(!r.ok)throw Error('draft setup '+r.status);
+     result.push(await r.json());
+    } return result;
+   }""")
+   page.reload(wait_until="domcontentloaded")
+   expect(box.get_by_text("第 1 页 · 共 17 条")).to_be_visible()
+   first=box.get_by_role("button",name=re.compile("继续填写"))
+   assert first.count()==15
+   assert len(set(first.all_text_contents()))==15
+   box.get_by_role("button",name="下一页").click()
+   expect(box.get_by_text("第 2 页 · 共 17 条")).to_be_visible()
+   expect(first).to_have_count(2)
+   box.get_by_role("button",name=re.compile("头版草稿")).click()
+   expect(page.get_by_role("textbox",name="临时款号")).to_have_value("")
+   page.get_by_role("button",name="返回开发草稿箱").click()
+   expect(box.get_by_text("第 2 页 · 共 17 条")).to_be_visible()
+   box.get_by_role("textbox",name="搜索草稿款号").fill("PAGE-16")
+   expect(box.get_by_text("第 1 页 · 共 1 条")).to_be_visible()
+   expect(first).to_have_count(1)
+   assert len(created)==17
+   report.update({"phase":"pagination done","pages":[15,2],"reopenedUnnumbered":True,"filterReset":True})
+   print("M2B_DRAFT_PAGINATION_BROWSER_PASS",flush=True)
+   sys.exit(0)
   initial=fill_original_draft(designer,"DOC-BROWSER-FIRST","2027-01-15")
   original=designer.url
   report["phase"]="original designer first publication"
@@ -317,11 +371,53 @@ with sync_playwright() as runtime:
   blocked_pending=api(late,"POST",late_base+"/publish",operation["input"],"late-direct-pending")
   assert blocked_pending["status"]==409 and blocked_pending["body"]["error"]["code"]=="ORDER_TIME_REQUEST_REQUIRED"
   request_path="/api/digital-production/order-time/requests/"+request_result["requestId"]
+  same_doc={**draft_before["document"],"customerOrderDraft":{**draft_before["document"]["customerOrderDraft"],"wizardStep":1}}
+  unchanged=api(late,"PUT",late_base,{"expectedVersion":draft_before["version"],"document":same_doc},"review-resave-unchanged")
+  assert unchanged["status"]==200 and unchanged["body"]["version"]==draft_before["version"] and unchanged["body"]["draftUnchanged"] is True,(
+     "identical save advanced the pending application draft",
+     draft_before["version"],unchanged["status"],unchanged["body"].get("version"))
+  assert api(late,"GET",request_path)["body"]["state"]=="pending"
   application={"expectedVersion":request_result["version"],"fingerprint":check["fingerprint"],"overrides":{},"acceptLate":True}
+  # Changed material/description supersedes the old request, without deleting it or
+  # making the old approver accidentally commit the new version.
+  prior_approval_url=late.url
+  changed_doc={**draft_before["document"],"workbenchSheet":{**draft_before["document"]["workbenchSheet"],"styleName":"合成原稿确有修改"}}
+  changed=api(late,"PUT",late_base,{"expectedVersion":draft_before["version"],"document":changed_doc},"review-resave-changed")
+  assert changed["status"]==200 and changed["body"]["version"]==draft_before["version"]+1,changed
+  older=session("manager")
+  older.goto(prior_approval_url,wait_until="domcontentloaded")
+  expect(older.get_by_text("原草稿已修改，申请已撤回",exact=True)).to_be_visible(timeout=12000)
+  expect(older.get_by_role("button",name="提交本单时效")).to_have_count(0)
+  rejected=api(older,"POST",request_path+"/apply",application,"review-obsolete-apply")
+  assert rejected["status"]==409 and rejected["body"]["error"]["code"]=="ORDER_TIME_STALE",rejected
+  late.get_by_role("link",name="返回原开发资料").click()
+  expect(late.locator("#development-workbench-styleName")).to_have_value("合成原稿确有修改")
+  late.get_by_role("button",name="下一步").click()
+  with late.expect_response(lambda r:"/category-options/" in r.url and "/quote" in r.url,timeout=14000) as quote:
+   late.get_by_role("button",name="刷新价格").click()
+  assert quote.value.status==200
+  expect(late.get_by_role("button",name="发布开发资料")).to_be_enabled(timeout=10000)
+  with late.expect_response(lambda r:r.request.method=="POST" and r.url.endswith("/order-time/check"),timeout=18000) as again:
+   late.get_by_role("button",name="发布开发资料").click()
+  new_check=again.value.json()
+  assert again.value.status==200 and new_check["feasibility"]=="insufficient",new_check
+  late.get_by_label("本单时效申请说明").fill("原稿已更新，重新核对后仍不足")
+  with late.expect_response(lambda r:r.request.method=="POST" and r.url.endswith("/order-time/requests"),timeout=18000) as replacement:
+   late.get_by_role("button",name="提交时效调整申请").click()
+  assert replacement.value.status==200,replacement.value.status
+  expect(late.get_by_role("heading",name="本单时效调整")).to_be_visible(timeout=12000)
+  replaced_id=parse_qs(urlparse(late.url).query)["timeRequest"][0]
+  new_request=api(late,"GET","/api/digital-production/order-time/requests/"+replaced_id)["body"]
+  assert new_request["requestId"]!=request_result["requestId"] and new_request["requestedBy"]==request_result["requestedBy"]
+  retry=api(late,"POST","/api/digital-production/order-time/requests",replacement.value.request.post_data_json,replacement.value.request.headers["idempotency-key"])
+  assert retry["status"]==200 and retry["body"]==new_request
+  request_path="/api/digital-production/order-time/requests/"+new_request["requestId"]
+  application={"expectedVersion":new_request["version"],"fingerprint":new_check["fingerprint"],"overrides":{},"acceptLate":True}
   unauthorized=api(late,"POST",request_path+"/apply",application,"late-designer-self-approval")
   assert unauthorized["status"]==403
   report["phase"]="authorized original late adoption"
   approver=session("manager")
+  expect(late.get_by_text("待审批",exact=True)).to_be_visible()
   approver.goto(late.url,wait_until="domcontentloaded")
   expect(approver.get_by_role("button",name="提交本单时效")).to_be_visible(timeout=10000)
   risk_denied=api(approver,"POST",request_path+"/apply",{**application,"acceptLate":False},"late-root-no-acceptance")
@@ -339,7 +435,15 @@ with sync_playwright() as runtime:
   assert api(approver,"POST",request_path+"/apply",application,"fresh-approval-after-applied")["status"]==409
   late.get_by_role("link",name="返回原开发资料").click()
   expect(late.get_by_text(approved["result"]["designStyleNo"],exact=True)).to_be_visible(timeout=10000)
-  report["shortLead"]={"sourceId":late_draft["sourceId"],"requestId":request_result["requestId"],"insufficient":True,
+  repaired_clerk=session("clerk")
+  repaired_clerk.goto(base+"/ui/my-tasks",wait_until="domcontentloaded")
+  restored=repaired_clerk.locator(".my-todo-row").filter(has_text=approved["result"]["designStyleNo"])
+  expect(restored).to_have_count(1,timeout=12000)
+  expect(restored.get_by_role("heading",name="文员核配委派")).to_be_visible()
+  restored.click()
+  expect(repaired_clerk.get_by_role("heading",name="核对本轮材料")).to_be_visible(timeout=12000)
+  assert "task=" in repaired_clerk.url
+  report["shortLead"]={"sourceId":late_draft["sourceId"],"requestId":new_request["requestId"],"supersededApprovalRejected":rejected["status"],"replacementReceiptStable":True,"replacementOriginalClerkTodo":1,"insufficient":True,
     "beforeRequestDirectPublish":blocked["status"],"pendingDirectPublish":blocked_pending["status"],"designerSelfApprove":unauthorized["status"],
     "managerMissingAcceptance":risk_denied["status"],"actualApproval":applied.value.status,"sameApplyReceipt":repeat["status"],
     "lateMinutes":approved["result"]["lateMinutes"],"generatedOrderId":approved["result"]["designStyleNo"]}

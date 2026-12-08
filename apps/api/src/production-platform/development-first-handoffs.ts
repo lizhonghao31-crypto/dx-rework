@@ -1,3 +1,4 @@
+import {ApplicationError} from "../platform/errors.js";
 import type { PoolClient } from "pg";
 import type { TrustedActorContext } from "../tools/repositories.js";
 
@@ -24,17 +25,25 @@ type ActiveRole = (actorId: string, role: "development_clerk" | "pattern_room_wo
 
 /** Native first-round handoffs only. The originating command owns access,
  * material/attachment validation, the audit receipt and the transaction. */
-export async function createFirstDevelopmentClerkTask(
-  db: PoolClient, actor: TrustedActorContext, tasks: TaskWrites, activeRole: ActiveRole,
-  sourceId: string, routeId: string,
-): Promise<{ taskId: string }> {
+export async function resolveFirstDevelopmentClerk(db:PoolClient,activeRole:ActiveRole):Promise<string> {
   const candidates = (await db.query<{ id: string }>(`SELECT DISTINCT u.id FROM app_users u JOIN user_role_assignments r ON r.user_id=u.id AND r.revoked_at IS NULL
     WHERE u.enabled AND r.role_code='development_clerk' ORDER BY u.id`)).rows;
   const eligible: string[] = [];
   for (const user of candidates) if (await activeRole(user.id, "development_clerk")) eligible.push(user.id);
+  if(eligible.length!==1)throw new ApplicationError("DEVELOPMENT_CLERK_CONFIGURATION",eligible.length===0
+    ?"没有当前可办理本样板核料的开发文员，请由授权管理人检查分派配置，尚未发号"
+    :"当前存在多名可办理的开发文员，无法唯一确认本单经办人，请由授权管理人确认归属，尚未发号",409);
+  return eligible[0]!;
+}
+
+export async function createFirstDevelopmentClerkTask(
+  db: PoolClient, actor: TrustedActorContext, tasks: TaskWrites, activeRole: ActiveRole,
+  sourceId: string, routeId: string, verifiedAssignee?:string,
+): Promise<{ taskId: string }> {
+  const assigneeId=verifiedAssignee??await resolveFirstDevelopmentClerk(db,activeRole);
   return tasks.createWithClient(db, actor, {
     resource: { kind: "source", id: sourceId }, kind: "development_materials", routeId,
-    routeVersion: 1, occurrence: 1, assigneeId: eligible.length === 1 ? eligible[0]! : null,
+    routeVersion: 1, occurrence: 1, assigneeId,
   });
 }
 

@@ -3,13 +3,14 @@ import {FirstDevelopmentOrderTimeOperationSchema,OrderTimeCheckResultSchema,type
 import { createHash, randomUUID } from "node:crypto";
 import type {FirstDevelopmentOrderTimeOperation} from "@dx-rework/contracts/first-development-order-time";
 import {checkFirstDevelopmentOrderTime,currentFirstDevelopmentCompanyStandard,buildFirstDevelopmentOrderTime,assertFirstDevelopmentTimeCanPublish} from "./first-development-order-time.js";
-import {bindPilotFirstDevelopmentNumber,freezeInitialFirstDevelopmentTime,nativeFirstDevelopmentScope,writeInitialAutomaticQuotation,
+import {bindPilotFirstDevelopmentNumber,prepareFirstDevelopmentHandoff,freezeInitialFirstDevelopmentTime,nativeFirstDevelopmentScope,writeInitialAutomaticQuotation,
   writeOriginalFirstClerk,type FirstDevelopmentPublicationDependencies} from "./first-development-publication.js";
 import { beijingCalendarDate } from "@dx-rework/contracts/first-development-calendar";
 import { DevelopmentDocumentSchema, developmentPublishErrors, developmentPreparationQuantityIssues, developmentCreationBasicsIssues,
   developmentMakingSizes, projectDevelopmentSewingRows, creationOrderIssues, withoutDevelopmentAlternateSizeDraft, type DevelopmentDocument, type DevelopmentSheet, usesDevelopmentMaterialPlanning } from "@dx-rework/contracts/first-development-form";
 import { developmentDraftForSave, validateDevelopmentMaterialPlan } from "./first-development-document-format.js";
 import { readDevelopmentMaterialSuppliers, validateDevelopmentMaterialSuppliers } from "./first-development-material-suppliers.js";
+import {canManageFirstDevelopment,firstDevelopmentActiveRole,lockFirstDevelopmentIdentity} from "./first-development-settings.js";
 import { FirstDevelopmentDraftRepository } from "./first-development-draft-repository.js";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
@@ -47,7 +48,7 @@ const conflict = (message: string): never => { throw new ApplicationError("DIGIT
 const draftConflict = (message: string): never => { throw new ApplicationError("DEVELOPMENT_CONFLICT", message, 409); };
 const forbidden = (): never => { throw new ApplicationError("FORBIDDEN", "无权访问该开发来源", 403); };
 
-type ApprovalRow={request_id:string;source_id:string;state:"pending"|"applied";version:number;requested_by:string;
+type ApprovalRow={request_id:string;source_id:string;state:"pending"|"applied"|"withdrawn";version:number;requested_by:string;
  designer_id:string;operation_json:unknown;reason:string;requested_name:string;submitted_fingerprint:string;
  submitted_versions:Record<string,unknown>;applied_plan_id:string|null;result_late_minutes:number|null};
 type ApprovedPublication={row:ApprovalRow;timing:ReturnType<typeof buildFirstDevelopmentOrderTime>};
@@ -58,16 +59,11 @@ export class FirstDevelopmentReservation {
   private async authorize(client: PoolClient, actor: TrustedActorContext, lock: boolean) {
     const effective = await authorizePatternOrder(client, actor, "pattern_room:orders:create", true);
     if (isPatternRoot(effective)) {
+      if(lock)await lockFirstDevelopmentIdentity(client,actor.actorId);
       if (!(await client.query<{ allowed: boolean }>("SELECT access_is_root_actor($1) allowed", [actor.actorId])).rows[0]?.allowed) forbidden();
       return true;
     }
-    const current = await client.query(`SELECT 1 FROM app_users u
-      JOIN user_role_assignments a ON a.user_id=u.id AND a.role_code='sample_designer' AND a.revoked_at IS NULL
-      JOIN business_roles r ON r.role_code=a.role_code AND r.enabled
-      JOIN identity_mappings i ON i.user_id=u.id AND i.active AND i.employed
-      WHERE u.id=$1 AND u.enabled AND NOT coalesce((to_jsonb(u)->>'manual_access_disabled')::boolean,false)
-      ${lock ? "FOR SHARE OF u,a,r,i" : ""}`, [actor.actorId]);
-    if (!current.rowCount) forbidden();
+    if(!await firstDevelopmentActiveRole(client,actor.actorId,"sample_designer",lock))forbidden();
     return false;
   }
 
@@ -190,7 +186,7 @@ export class FirstDevelopmentReservation {
       if(!source.document||!source.version)draftConflict("请先保存本单开发资料");
       if(source.version!==operation.input.expectedVersion)draftConflict("开发单已更新，请重新打开后核算时效");
       const company=await currentFirstDevelopmentCompanyStandard(db);
-      if(!company)throw new ApplicationError("ORDER_TIME_INPUT_REQUIRED","请先在生产管理设置保存本次公司时效，再办理本单时效",409);
+      if(!company)throw new ApplicationError("ORDER_TIME_INPUT_REQUIRED","请先由授权管理人在首轮开发样板设置保存本次公司时效，再办理本单时效",409);
       const result=checkFirstDevelopmentOrderTime({operation,company,
         document:DevelopmentDocumentSchema.parse(source.document),observedAt:this.now().toISOString(),canApply});
       await db.query("COMMIT");
@@ -355,10 +351,6 @@ export class FirstDevelopmentReservation {
         throw new ApplicationError("DEVELOPMENT_PILOT_SCOPE","当前仅接受纯开发、无二次工艺的首轮样板",403);
       }
       if(customerDraft.order.designStyleNo)draftConflict("新草稿发布之前不能填写正式订单ID");
-      const beforeBrand=previous?.customerOrderDraft?.order.customerCode;
-      const brandChanged=beforeBrand!==customerDraft.order.customerCode||previous?.workbenchSheet?.brand!==incoming.workbenchSheet?.brand;
-      if(brandChanged&&(await db.query("SELECT 1 FROM digital_order_time_requests WHERE source_id=$1 AND state IN ('pending','needs_designer')",[id])).rowCount)
-        draftConflict("本单已有待处理的时效申请，请沿原审批处理后再改品牌");
       let draftBrandNormalized=false;
       if(customerDraft.order.customerCode){
         const brand=(await db.query<{name:string;default_merchandiser_id:string|null}>(
@@ -379,7 +371,22 @@ export class FirstDevelopmentReservation {
       if(normalized.materials.some(material=>material.auxiliaryCatalog))
         throw new ApplicationError("DEVELOPMENT_PILOT_AUXILIARY_REFERENCE","本样板尚未接入辅料库引用校验，未保存任何改动",409);
       await validateDevelopmentMaterialSuppliers(db,normalized,previous,{catalog:true});
+      if(previous&&(await db.query<{same:boolean}>("SELECT ($1::jsonb #- '{customerOrderDraft,wizardStep}')=($2::jsonb #- '{customerOrderDraft,wizardStep}') same",
+        [JSON.stringify(previous),JSON.stringify(normalized)])).rows[0]?.same){
+        const sheet=await this.draftSheet(db,actor,id);
+        const response={...sheet,draftUnchanged:true as const,...(draftBrandNormalized?{draftBrandNormalized:true as const}:{})};
+        await ledger.appendReceipt(actor.actorId,command,key,hash,response);
+        await db.query("COMMIT");return response;
+      }
       await new FirstDevelopmentDraftRepository(db).saveValidated(actor,id,input.expectedVersion,normalized);
+      // Preserve the original audit and reviewer identity. A changed draft
+      // supersedes the pending request within the same source/approval lock.
+      const obsolete=await db.query<{request_id:string;version:number}>(`UPDATE digital_order_time_requests
+        SET state='withdrawn',version=version+1,updated_at=CURRENT_TIMESTAMP,return_reason='原草稿已修改，请按新资料重新提交时效申请'
+        WHERE source_id=$1 AND state IN ('pending','needs_designer') RETURNING request_id,version`,[id]);
+      for(const row of obsolete.rows)await db.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state)
+        VALUES($1,$2,$3,'digital_first_time_request_withdrawn','digital_order_time_request',$4,$5)`,
+        [randomUUID(),actor.requestId,actor.actorId,row.request_id,JSON.stringify({sourceId:id,requestVersion:row.version,draftVersion:input.expectedVersion+1})]);
       const sheet=await this.draftSheet(db,actor,id);
       const response=draftBrandNormalized?{...sheet,draftBrandNormalized:true as const}:sheet;
       await ledger.appendReceipt(actor.actorId,command,key,hash,response);
@@ -392,24 +399,15 @@ export class FirstDevelopmentReservation {
     finally{db.release();}
   }
 
-  private async approver(db:PoolClient,actor:TrustedActorContext,lock=false){
-    if(isPatternRoot(actor))return (await db.query<{allowed:boolean}>("SELECT access_is_root_actor($1) allowed",[actor.actorId])).rows[0]?.allowed===true;
-    return Boolean((await db.query(`SELECT 1 FROM app_users u
-      JOIN user_role_assignments a ON a.user_id=u.id AND a.revoked_at IS NULL AND a.role_code=ANY($2::text[])
-      JOIN business_roles r ON a.role_code=r.role_code AND r.enabled
-      JOIN identity_mappings i ON i.user_id=u.id AND i.active AND i.employed
-      WHERE u.id=$1 AND u.enabled AND NOT coalesce((to_jsonb(u)->>'manual_access_disabled')::boolean,false)
-      ${lock?"FOR SHARE OF u,a,r,i":""}`,[actor.actorId,actor.actorRoles.filter(r=>r==="production_management"||r==="owner_group")])).rowCount);
-  }
   private async timeRequest(db:PoolClient,id:string,lock=false){
     const value=(await db.query<ApprovalRow>(`SELECT r.*,u.display_name requested_name FROM digital_order_time_requests r
-      JOIN app_users u ON u.id=r.requested_by WHERE r.request_id=$1 AND r.state IN ('pending','applied') ${lock?"FOR UPDATE OF r":""}`,[id])).rows[0];
+      JOIN app_users u ON u.id=r.requested_by WHERE r.request_id=$1 AND r.state IN ('pending','applied','withdrawn') ${lock?"FOR UPDATE OF r":""}`,[id])).rows[0];
     if(!value)throw new ApplicationError("NOT_FOUND","时效申请不存在或不在授权范围",404);
     return value;
   }
   private async describeTimeRequest(db:PoolClient,actor:TrustedActorContext,row:ApprovalRow,canApply:boolean):Promise<FirstDevelopmentTimeRequestRead>{
     const operation=FirstDevelopmentOrderTimeOperationSchema.parse(row.operation_json);
-    const check=row.state==="applied"?OrderTimeCheckResultSchema.parse(row.submitted_versions.check):(
+    const check=row.state!=="pending"?OrderTimeCheckResultSchema.parse(row.submitted_versions.check):(
       await this.requestTiming(db,actor,operation,row.designer_id,canApply)
     ).check;
     const committed=row.state==="applied"?
@@ -453,7 +451,7 @@ export class FirstDevelopmentReservation {
   async readTimeRequest(actor:TrustedActorContext,id:string){
     const db=await this.database.connect();try{
       await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-      const row=await this.timeRequest(db,id),canApply=actor.actorId!==row.designer_id&&await this.approver(db,actor);
+      const row=await this.timeRequest(db,id),canApply=actor.actorId!==row.designer_id&&await canManageFirstDevelopment(db,actor);
       if(!canApply){if(row.designer_id!==actor.actorId)forbidden();await this.authorize(db,actor,false);}
       const result=await this.describeTimeRequest(db,actor,row,canApply);
       await db.query("COMMIT");return result;
@@ -465,7 +463,7 @@ export class FirstDevelopmentReservation {
       await db.query("BEGIN");
       const ledger=new TaskLifecycleRepository(db);await ledger.holdLifecycleLock();
       const row=await this.timeRequest(db,id,true);
-      if(row.designer_id===actor.actorId||!await this.approver(db,actor,true))forbidden();
+      if(row.designer_id===actor.actorId||!await canManageFirstDevelopment(db,actor,true))forbidden();
       const command="development-order-time:apply:"+id,payload=createHash("sha256").update(JSON.stringify(input)).digest("hex");
       const prior=await ledger.readReceipt(actor.actorId,command,key);
       if(prior){if(prior.payload_hash!==payload)draftConflict("原操作标识不能用于不同审批结果");await db.query("COMMIT");return prior.response as FirstDevelopmentTimeRequestRead;}
@@ -526,7 +524,7 @@ export class FirstDevelopmentReservation {
         throw new ApplicationError("ORDER_TIME_REQUEST_REQUIRED","本开发草稿已有待处理的时效申请，请沿原审批继续",409);
       const document=DevelopmentDocumentSchema.parse(source.document);
       const company=await currentFirstDevelopmentCompanyStandard(db);
-      if(!company)throw new ApplicationError("ORDER_TIME_INPUT_REQUIRED","请先在生产管理设置保存本次公司时效，再办理本单时效",409);
+      if(!company)throw new ApplicationError("ORDER_TIME_INPUT_REQUIRED","请先由授权管理人在首轮开发样板设置保存本次公司时效，再办理本单时效",409);
       const time={now:this.now().toISOString(),scenarioId:null,revision:0 as const};
       if(approval&&approval.timing.check.plan.company.reference!==company.reference)throw new ApplicationError("ORDER_TIME_STALE","公司标准已变化，本次未采用",409);
       const timing=approval?.timing??buildFirstDevelopmentOrderTime({operation,document,company,observedAt:time.now,canApply:false});
@@ -544,6 +542,7 @@ export class FirstDevelopmentReservation {
       if(sheet.unavailableDraftAttachments?.length)errors.push("原开发资料附件未就绪");
       if(errors.length)throw new ApplicationError("VALIDATION_ERROR",errors.join("；"),400);
       await validateDevelopmentMaterialSuppliers(db,document,document,{catalog:true,publish:true});
+      const clerkId=await prepareFirstDevelopmentHandoff(db);
       const numbered=await bindPilotFirstDevelopmentNumber(db,id,designerId,document);
       const publishedDocument=withoutDevelopmentAlternateSizeDraft(numbered.document);
       const version=input.expectedVersion+1, eventId=randomUUID();
@@ -553,7 +552,7 @@ export class FirstDevelopmentReservation {
       await db.query("INSERT INTO digital_development_first_publications(source_id,event_id,business_time) VALUES($1,$2,$3)",[id,eventId,JSON.stringify(time)]);
       await db.query(`INSERT INTO digital_order_time_subjects(resource_kind,source_id,effective,created_by,created_business_time,creation_event_ref)
         VALUES('source',$1,true,$2,$3,$4)`,[id,actor.actorId,JSON.stringify(time),"audit_events:"+eventId]);
-      const {taskId}=await writeOriginalFirstClerk(db,actor,id,time.now);
+      const {taskId}=await writeOriginalFirstClerk(db,actor,id,time.now,clerkId);
       await db.query(`UPDATE digital_development_documents SET status='published',published_at=$2,task_id=$3,version=$4,updated_by=$5,
         updated_at=CURRENT_TIMESTAMP,document=$6 WHERE source_id=$1`,[id,time.now,taskId,version,actor.actorId,JSON.stringify(publishedDocument)]);
       await publication.patternOrders.linkFirstDevelopmentInPublication(db,actor,id,`development-publish:${createHash("sha256").update(`${id}:${key}`).digest("hex")}`,{

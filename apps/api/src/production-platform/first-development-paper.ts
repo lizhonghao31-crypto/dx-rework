@@ -5,6 +5,7 @@ import {TechnicalArtifactBodySchema,type FirstPaperComplete,type SaveTechnicalAr
 import type {TrustedActorContext} from "../tools/repositories.js";
 import {ApplicationError} from "../platform/errors.js";
 import {nativeFirstDevelopmentScope} from "./first-development-publication.js";
+import {firstDevelopmentActiveRole} from "./first-development-settings.js";
 import {releaseFirstDevelopmentCutter} from "./development-first-handoffs.js";
 import {withoutDevelopmentPrices} from "./first-development-worker-document.js";
 import {TaskLifecycleRepository} from "./task-lifecycle-repository.js";
@@ -45,10 +46,7 @@ export class FirstDevelopmentPaper{
   }
 
   private async activeWorker(db:PoolClient,id:string,lock:boolean){
-    return Boolean((await db.query(`SELECT 1 FROM app_users u JOIN identity_mappings i ON i.user_id=u.id AND i.active AND i.employed
-      JOIN user_role_assignments a ON a.user_id=u.id AND a.role_code='pattern_room_worker' AND a.revoked_at IS NULL
-      JOIN business_roles r ON r.role_code=a.role_code AND r.enabled WHERE u.id=$1 AND u.enabled
-      AND NOT coalesce((to_jsonb(u)->>'manual_access_disabled')::boolean,false) ${lock?"FOR SHARE OF u,i,a,r":""}`,[id])).rowCount);
+    return firstDevelopmentActiveRole(db,id,"pattern_room_worker",lock);
   }
 
   private async rows(db:PoolClient,source:string){

@@ -128,7 +128,7 @@ export function DevelopmentCreateForm({options,existingDraft,onCancel,onCreated}
    const body={expectedVersion:reserved.version,document:DevelopmentDocumentSchema.parse(next)};
    const op=tokenFor(base,"PUT",body);
    const stored=await request<DevelopmentSheet>(base,"PUT",op.body,op.key);
-   if(!matches(stored,reserved.sourceId,reserved.version+1,"draft"))throw new ExecutionResponseError("尚未取得本单草稿回执",true);
+   if(!matches(stored,reserved.sourceId,reserved.version+(stored.draftUnchanged===true?0:1),"draft"))throw new ExecutionResponseError("尚未取得本单草稿回执",true);
    setOriginal(stored);setDirty(false);latestWrite.current=null;setNotice("开发资料草稿已保存");
    for(const picture of pictures)URL.revokeObjectURL(picture.preview);
    setPictures([]);successfulUploads.current.clear();
@@ -243,7 +243,7 @@ export function DevelopmentCreateForm({options,existingDraft,onCancel,onCreated}
         onCategoryChange={id=>edit({patternCategoryId:id||null})}/>:null}/>
     <div className="dx-doc-actions"><Button type="button" disabled={busy} onClick={()=>void run("save")}>保存草稿</Button>
     {step===1?<Button type="button" variant="primary" onClick={()=>setStep(2)}>下一步</Button>:<><Button type="button" onClick={()=>setStep(1)}>返回版单</Button>
-      <Button type="submit" variant="primary" disabled={!options.creationEnabled}>发布开发资料</Button></>}</div>
+      <Button type="submit" variant="primary" disabled={!options.creationEnabled||!patternChoice}>发布开发资料</Button></>}</div>
    </fieldset>
   </form>}
   <Button type="button" disabled={busy||uncertain} onClick={async()=>{if(!dirty||await confirmInApp("这一页还有未保存的开发资料，返回草稿箱？"))onCancel();}}>返回开发草稿箱</Button>
@@ -254,15 +254,26 @@ type DraftRow={sourceId:string;temporaryStyleNo:string|null;designStyleNo:string
 export function DigitalDesignerWorkspace({search}:{search:string}){
  const params=new URLSearchParams(search),selected=params.get("source"),[options,setOptions]=useState<Options|null>(null);
  const [items,setItems]=useState<DraftRow[]>([]),[open,setOpen]=useState(false),[value,setValue]=useState<DevelopmentSheet|null>(null);
- const [error,setError]=useState(""),[refresh,setRefresh]=useState(0),[bucket,setBucket]=useState<"drafts"|"followup">("drafts"),[filter,setFilter]=useState("");
+ const [error,setError]=useState(""),[refresh,setRefresh]=useState(0);
+ const [query,setQuery]=useState<{bucket:"drafts"|"followup";filter:string;page:number}>({bucket:"drafts",filter:"",page:1});
+ const {bucket,filter,page}=query;
+ const requestToken=JSON.stringify([bucket,filter,page,refresh]);
+ const [listing,setListing]=useState<{token:string;total:number;hasNext:boolean}|null>(null);
+ const ready=listing?.token===requestToken;
  useEffect(()=>{
-  const abort=new AbortController(),query=new URLSearchParams({bucket,search:filter});
+  const abort=new AbortController(),params=new URLSearchParams({bucket,search:filter,page:String(page)});
   void Promise.all([request<Options>("options","GET",undefined,undefined,abort.signal),
-    request<{items:DraftRow[]}>("sources/drafts?"+query,"GET",undefined,undefined,abort.signal)])
-   .then(([opts,drafts])=>{if(!abort.signal.aborted){setOptions(opts);setItems(drafts.items);}})
+    request<{items:DraftRow[];page:number;total:number;hasNext:boolean}>("sources/drafts?"+params,"GET",undefined,undefined,abort.signal)])
+   .then(([opts,drafts])=>{
+    if(abort.signal.aborted)return;
+    setOptions(opts);
+    const lastPage=Math.max(1,Math.ceil(drafts.total/15));
+    if(drafts.page>lastPage){setQuery(current=>({...current,page:lastPage}));return;}
+    setItems(drafts.items);setListing({token:requestToken,total:drafts.total,hasNext:drafts.hasNext});
+   })
    .catch(e=>{if(!abort.signal.aborted)setError(e.message);});
   return()=>abort.abort();
- },[refresh,bucket,filter]);
+ },[requestToken,bucket,filter,page]);
  const resume=useCallback((id:string,signal?:AbortSignal)=>void request<DevelopmentSheet>(`sources/${id}/development`,"GET",undefined,undefined,signal)
   .then(found=>{if(!signal?.aborted){if(found.sourceId!==id||found.roundNumber!==1)throw Error("原草稿与当前轮次不匹配");setValue(found);setOpen(true);}})
   .catch(e=>{if(!signal?.aborted)setError(e.message);}),[]);
@@ -272,15 +283,20 @@ export function DigitalDesignerWorkspace({search}:{search:string}){
  return <Surface className="development-workspace dx-designer-astryx">
   <style data-designer-style="astryx-v0.7.16">{designerAstryxCss}</style><header><h1>创建开发单</h1></header>{error&&<p role="alert">{error}</p>}
   <section className="development-creation-drafts" aria-label="开发草稿箱"><h2>开发草稿箱</h2>
-   <DevelopmentEntryText label="搜索草稿款号" visibleLabel value={filter} maxLength={100} onChange={setFilter}/>
+   <DevelopmentEntryText label="搜索草稿款号" visibleLabel value={filter} maxLength={100} onChange={next=>{setError("");setQuery(current=>({...current,filter:next,page:1}));}}/>
    <div role="tablist" aria-label="草稿分类">
-    <Button role="tab" aria-selected={bucket==="drafts"} onClick={()=>setBucket("drafts")}>草稿箱</Button>
-    <Button role="tab" aria-selected={bucket==="followup"} onClick={()=>setBucket("followup")}>时效跟进</Button>
+    <Button role="tab" aria-selected={bucket==="drafts"} onClick={()=>{setError("");setQuery(current=>({...current,bucket:"drafts",page:1}));}}>草稿箱</Button>
+    <Button role="tab" aria-selected={bucket==="followup"} onClick={()=>{setError("");setQuery(current=>({...current,bucket:"followup",page:1}));}}>时效跟进</Button>
    </div>
-   {!options?<p role="status">正在读取设计工作台</p>:!items.length?<p>没有符合条件的开发草稿</p>:<ul>{items.map(item=><li key={item.sourceId}>
+   {!ready?!error&&<p role="status">正在读取开发草稿…</p>:!items.length?<p>没有符合条件的开发草稿</p>:<ul>{items.map(item=><li key={item.sourceId}>
      <Button type="button" onClick={()=>resume(item.sourceId)}>{item.temporaryStyleNo||item.designStyleNo||item.developmentType+"草稿"} · 继续填写</Button>
      {item.approvalState&&<span>{item.approvalState==="pending"?"时效申请待审批":item.approvalState}</span>}
      {item.approvalRequestId&&<a href={urls.pageUrl("ui/digital-production")+"?timeRequest="+encodeURIComponent(item.approvalRequestId)}>打开原时效申请</a>}</li>)}</ul>}
+   {ready&&<nav aria-label="草稿箱分页">
+    <Button type="button" disabled={page<=1} onClick={()=>setQuery(current=>({...current,page:current.page-1}))}>上一页</Button>
+    <span>第 {page} 页 · 共 {listing.total} 条</span>
+    <Button type="button" disabled={!listing.hasNext} onClick={()=>setQuery(current=>({...current,page:current.page+1}))}>下一页</Button>
+   </nav>}
   </section>
   {options?.creationEnabled&&<Button type="button" variant="primary" onClick={()=>{setValue(null);setOpen(true);}}>纯开发单</Button>}
   {options&&!options.creationEnabled&&<p>当前停止接收新开发单，已有办理保持原路径。</p>}

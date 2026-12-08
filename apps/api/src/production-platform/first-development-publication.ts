@@ -1,11 +1,11 @@
 import {createHash,randomUUID} from "node:crypto";
 import type {PoolClient} from "pg";
-import {z} from "zod";
 import {isDevelopmentMaterialPlaceholder,type DevelopmentDocument} from "@dx-rework/contracts/first-development-form";
 import type {PatternRoomOrderService} from "../pattern-room/order-service.js";
 import {ApplicationError} from "../platform/errors.js";
 import type {TrustedActorContext} from "../tools/repositories.js";
-import {createFirstDevelopmentClerkTask} from "./development-first-handoffs.js";
+import {createFirstDevelopmentClerkTask,resolveFirstDevelopmentClerk} from "./development-first-handoffs.js";
+import {firstDevelopmentActiveRole,firstDevelopmentNumberSettings} from "./first-development-settings.js";
 import {fixedTimelineIdentity} from "./first-development-time-identity.js";
 import {fixedTimelineTargets} from "./first-development-time-calendar.js";
 import {TaskLifecycleRepository} from "./task-lifecycle-repository.js";
@@ -15,9 +15,6 @@ export type FirstDevelopmentPublicationDependencies=Readonly<{patternOrders:Patt
 export const nativeFirstDevelopmentScope="development_through_paper_v1";
 const digest=(x:unknown)=>createHash("sha256").update(JSON.stringify(x)).digest("hex");
 const conflict=(message:string):never=>{throw new ApplicationError("DIGITAL_ORDER_NUMBER_CONFLICT",message,409);};
-const componentCode=z.string().trim().toUpperCase().regex(/^[A-Z][A-Z0-9]{0,11}$/);
-const settings=z.object({boys:componentCode.nullable(),girls:componentCode.nullable(),designers:z.array(z.object({userId:z.uuid(),code:componentCode}).strict()).max(2000)}).strict();
-
 /** Original deferred native number binding. Only source identities are
  * possible in this pilot. Existing board numbers are checked on the original
  * board identity too. The transaction owns the source lock and counter. */
@@ -27,7 +24,7 @@ export async function bindPilotFirstDevelopmentNumber(db:PoolClient,sourceId:str
   const order=draft.order;
   await db.query("SELECT pg_advisory_xact_lock_shared(hashtextextended('digital-order-number-settings',0))");
   const configured=(await db.query("SELECT values_json FROM digital_order_number_settings ORDER BY version DESC LIMIT 1")).rows[0];
-  const values=configured?settings.parse(configured.values_json):null;
+  const values=configured?firstDevelopmentNumberSettings.parse(configured.values_json):null;
   const group=order.productGroup;
   const productCode=group==="男装"?"M":group==="女装"?"W":group==="男童"?values?.boys:values?.girls;
   const designerCode=values?.designers.find(v=>v.userId===designerId)?.code;
@@ -64,14 +61,17 @@ export async function bindPilotFirstDevelopmentNumber(db:PoolClient,sourceId:str
   }
 }
 
-async function activeClerk(db:PoolClient,id:string){
-  return Boolean((await db.query(`SELECT 1 FROM app_users u JOIN user_role_assignments a ON a.user_id=u.id
-    JOIN business_roles r ON r.role_code=a.role_code AND r.enabled JOIN identity_mappings i ON i.user_id=u.id AND i.active AND i.employed
-    WHERE u.id=$1 AND u.enabled AND NOT coalesce((to_jsonb(u)->>'manual_access_disabled')::boolean,false)
-      AND a.role_code='development_clerk' AND a.revoked_at IS NULL FOR SHARE OF u,a,r,i`,[id])).rowCount);
+const activeClerk=(db:PoolClient,id:string)=>firstDevelopmentActiveRole(db,id,"development_clerk",true);
+export async function prepareFirstDevelopmentHandoff(db:PoolClient){
+  const clerk=await resolveFirstDevelopmentClerk(db,id=>activeClerk(db,id));
+  const cutter=(await db.query<{worker_id:string}>(
+    "SELECT worker_id FROM digital_development_fixed_cutting ORDER BY version DESC LIMIT 1")).rows[0];
+  if(!cutter||!await firstDevelopmentActiveRole(db,cutter.worker_id,"pattern_room_worker",true))
+    throw new ApplicationError("DEVELOPMENT_PILOT_SETTINGS","请先由授权管理人在首轮开发样板设置保存有效的固定裁板师傅，尚未发号",409);
+  return clerk;
 }
 
-export async function writeOriginalFirstClerk(db:PoolClient,actor:TrustedActorContext,sourceId:string,now:string){
+export async function writeOriginalFirstClerk(db:PoolClient,actor:TrustedActorContext,sourceId:string,now:string,clerkId:string){
   return createFirstDevelopmentClerkTask(db,actor,{
     async createWithClient(client,acting,input){
       if(client!==db||input.resource.id!==sourceId||input.kind!=="development_materials"||input.routeVersion!==1||input.occurrence!==1)
@@ -87,7 +87,7 @@ export async function writeOriginalFirstClerk(db:PoolClient,actor:TrustedActorCo
       return {taskId};
     },
     async setConditionWithClient(){throw Error("This first-publication adapter does not set an execution condition");},
-  },(userId,role)=>role==="development_clerk"?activeClerk(db,userId):Promise.resolve(false),sourceId,randomUUID());
+  },(userId,role)=>role==="development_clerk"?activeClerk(db,userId):Promise.resolve(false),sourceId,randomUUID(),clerkId);
 }
 
 /** Native automatic-v1 initial rows only. No technical result exists on

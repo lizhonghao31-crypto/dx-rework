@@ -71,6 +71,7 @@ import {
   AliyunPrivateObjectStorage,
   DisabledObjectStorage,
 } from "./tools/storage.js";
+import {FirstDevelopmentSettings} from "./production-platform/first-development-settings.js";
 import { FirstDevelopmentReservation } from "./production-platform/first-development-reservation.js";
 import { FirstDevelopmentTodoProvider } from "./production-platform/first-development-todos.js";
 import { FirstDevelopmentClerk } from "./production-platform/first-development-clerk.js";
@@ -161,6 +162,7 @@ const firstDevelopmentReservation = pilotMode === "off" || !nativeDevelopmentTod
   mode: pilotMode,
   authenticate: (token: string | undefined) => auth.authenticate(token),
   root: rootAuthority,
+  settings: new FirstDevelopmentSettings(database),
   service: new FirstDevelopmentReservation(database, {
     mode: async () => pilotMode,
     acceptsNewOrderTime: async client => Boolean(await currentFirstDevelopmentCompanyStandard(client)),

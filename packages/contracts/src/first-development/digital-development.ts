@@ -339,6 +339,7 @@ export type DevelopmentSheet = DevelopmentPrintDetails & {
   sourceId: string; designStyleNo: string; temporaryStyleNo: string | null; customerCode: string | null;
   developmentType: string; designerName: string; version: number; status: "draft" | "published";
   document: DevelopmentDocument | null; publishedAt: string | null; taskId: string | null; canEdit: boolean;
+  draftUnchanged?:true;
   canRevise?: boolean; roundNumber?: number; latestRoundNumber?: number;
   materialEvents: Array<{ eventId: string; materialId: string; action: string; expectedDate: string | null; note: string; createdAt: string;occurredAt?:string|null;occurredDate?:string|null;timeQuality?:string|null }>;
 };

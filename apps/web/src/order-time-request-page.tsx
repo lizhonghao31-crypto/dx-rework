@@ -43,8 +43,9 @@ export function OrderTimeRequestPage({requestId}:{requestId:string}){
   {error&&<p role="alert">{error}</p>}
   {!request&&!error&&<p role="status">正在读取原时效申请…</p>}
   {request&&<>
-   <p role="status">{request.state==="pending"?"待审批":"已采用"}</p>
+   <p role="status">{request.state==="pending"?"待审批":request.state==="withdrawn"?"原草稿已修改，申请已撤回":"已采用"}</p>
    <p>申请人：{request.requestedBy.name} · {request.reason}</p>
+   {request.state==="withdrawn"&&<p>原申请保留为历史记录，请按新资料重新核对并提交时效。</p>}
    <p className="r5-time-risk">原样板时效不足，预计晚交 {request.check.lateMinutes??"待核"} 分钟。</p>
    <table aria-label="原本单时效"><thead><tr><th>原节点</th><th>时效（分钟）</th></tr></thead>
     <tbody>{request.check.rows.map(r=><tr key={r.id}><th scope="row">{r.label}</th><td>{r.rule?.minutes??"待核"}</td></tr>)}</tbody>

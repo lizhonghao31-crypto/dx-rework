@@ -15,6 +15,8 @@ import type { AuthUser } from "../auth/service.js";
 import { ApplicationError } from "../platform/errors.js";
 import { type FirstDevelopmentReservation, FirstDevelopmentNumberedDraftSchema } from "./first-development-reservation.js";
 
+import {firstDevelopmentSettingsPath,firstDevelopmentSetupInput,type FirstDevelopmentSettings} from "./first-development-settings.js";
+
 export type FirstDevelopmentReservationDependencies = Readonly<{
   mode: "accepting" | "stopped";
   authenticate(token: string | undefined): Promise<AuthUser>;
@@ -24,6 +26,7 @@ export type FirstDevelopmentReservationDependencies = Readonly<{
   nativeTasks?:Pick<FirstDevelopmentTodoProvider,"readWorkItem">;
   clerk?:FirstDevelopmentClerk;
   paper?:FirstDevelopmentPaper;
+  settings?:FirstDevelopmentSettings;
 }>;
 
 export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, dependencies: FirstDevelopmentReservationDependencies) {
@@ -88,6 +91,15 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
       if(!result.success)throw new ApplicationError("VALIDATION_ERROR",result.error.issues[0]?.message??"核料资料不正确",400);
       return result.data;
   };
+  const settings=dependencies.settings;
+  if(settings){
+    app.get(firstDevelopmentSettingsPath,async(request,reply)=>{
+      reply.header("cache-control","private, no-store");
+      return settings.read(await actor(request,"todo:view"));
+    });
+    app.post(firstDevelopmentSettingsPath,async request=>
+      settings.save(await actor(request,"todo:view"),body(firstDevelopmentSetupInput,request.body),key(request)));
+  }
   const timeRequestId=(request:FastifyRequest)=>body(z.object({requestId:z.uuid()}).strict(),request.params).requestId;
   app.post("/digital-production/order-time/requests",async request=>
     dependencies.service.submitTimeRequest(await actor(request),body(FirstDevelopmentTimeRequestSchema,request.body),key(request)));

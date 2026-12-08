@@ -6,6 +6,7 @@ import {MATERIAL_CHECK_FIELDS,MATERIAL_CHECK_LABELS,type DevelopmentArrangement,
   type DevelopmentCheck,type MaterialVerification,type SaveMaterialVerification} from "@dx-rework/contracts/first-development-material";
 import {ApplicationError} from "../platform/errors.js";
 import type {TrustedActorContext} from "../tools/repositories.js";
+import {firstDevelopmentActiveRole} from "./first-development-settings.js";
 import {prepareFirstDevelopmentBoardTasks} from "./development-first-handoffs.js";
 import {nativeFirstDevelopmentScope} from "./first-development-publication.js";
 import {assertMaterialChecks,materialBulkRules,verificationRows,type Stored} from "./first-development-material-rules.js";
@@ -22,11 +23,7 @@ type BoardHandoff=Parameters<typeof prepareFirstDevelopmentBoardTasks>[2];
 export class FirstDevelopmentClerk {
   constructor(private readonly db:Pool,private readonly now:()=>Date=()=>new Date()){}
   private async active(db:PoolClient,id:string,role:string,lock=false){
-    return Boolean((await db.query(`SELECT 1 FROM app_users u JOIN identity_mappings i ON i.user_id=u.id AND i.active AND i.employed
-      JOIN user_role_assignments a ON a.user_id=u.id AND a.role_code=$2 AND a.revoked_at IS NULL
-      JOIN business_roles r ON r.role_code=a.role_code AND r.enabled
-      WHERE u.id=$1 AND u.enabled AND NOT coalesce((to_jsonb(u)->>'manual_access_disabled')::boolean,false)
-      ${lock?"FOR SHARE OF u,i,a,r":""}`,[id,role])).rowCount);
+    return firstDevelopmentActiveRole(db,id,role,lock);
   }
   private async scope(db:PoolClient,actor:TrustedActorContext,source:string,lock=false):Promise<Clerk>{
     if(!actor.actorRoles.includes("development_clerk")||!actor.authorizationCapabilities?.includes("todo:view")||

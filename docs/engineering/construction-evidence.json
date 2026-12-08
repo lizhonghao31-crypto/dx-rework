@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "68725ff3dac1add8dce709ed45942921a8129020",
-  "sourceFingerprint": "3af52b4fb2c32681a8963cd99d76f85e0d91fd432c97687619945deef67877e5",
+  "sourceFingerprint": "96f2ebffed0005d96befd1310aed0ab8a856e6cc1fe8f681c9ae1e2b9623e54f",
   "risk": "full",
   "rules": [
     {
@@ -41,13 +41,17 @@
       "dateAndPermission": "默认不挂业务入口，停收不撤销已发同轮操作权限，背景锁原样；安装、线上启用不授权。",
       "expectation": "原账本不变，关闭、开启、停收在正式启动进程中按真实输入表现。",
       "checks": [
-        "receipt-audit",
-        "startup-pg",
-        "formal-browser"
+        "review-four-receipts",
+        "review-four-runtime",
+        "review-four-original",
+        "review-four-pagination",
+        "review-four-directed",
+        "review-four-static"
       ],
       "receiptCases": [
-        "frozen source and append-only migration receipts agree",
-        "formal startup regression and stopped intake receipts agree"
+        "Official settings go from empty to one audited setup, ordinary roles denied",
+        "Normal server restart stops new intake and original assigned job reaches one cutter",
+        "241 append-only ledger, no outbound business records, directed identity ordering and cleanup"
       ]
     },
     {
@@ -81,12 +85,16 @@
       "dateAndPermission": "校验原作者、来源、轮次、版本。新进件停售拒绝，同载荷回执不重派。",
       "expectation": "实办首次发号、真实文档、单一刊发和唯一第一轮下游原任务。",
       "checks": [
-        "receipt-audit",
-        "formal-browser",
-        "clean-browser"
+        "review-four-receipts",
+        "review-four-runtime",
+        "review-four-original",
+        "review-four-pagination",
+        "review-four-directed",
+        "review-four-static"
       ],
       "receiptCases": [
-        "formal original publication and authorized handoffs agree with browser and PostgreSQL"
+        "First publication rejects zero and ambiguous clerks before claims, plan and task",
+        "Normal server restart stops new intake and original assigned job reaches one cutter"
       ]
     },
     {
@@ -113,11 +121,16 @@
       "dateAndPermission": "预检只读；未批与审批待办阶段不能通过，只有授权批准且明确采用才发号。",
       "expectation": "同一合成超期单从原页面申请、受权批准、采用并安全重试。",
       "checks": [
-        "receipt-audit",
-        "clean-browser"
+        "review-four-receipts",
+        "review-four-runtime",
+        "review-four-original",
+        "review-four-pagination",
+        "review-four-directed",
+        "review-four-static"
       ],
       "receiptCases": [
-        "original late request and approval receipts rule out direct release"
+        "Actual stale approval is withdrawn, old approval denied and replacement adopted once",
+        "241 append-only ledger, no outbound business records, directed identity ordering and cleanup"
       ]
     },
     {
@@ -155,15 +168,18 @@
       "dateAndPermission": "默认不列可分配新角色并拒新授；历史及原岗原轮仍可办。无角色、非当前经办和别单不能下载。",
       "expectation": "文员核料、纸样、唯一裁板；旧主管派工和实际完工后只有设计师能办理唯一交接，主管原信息通知保留。",
       "checks": [
-        "receipt-audit",
-        "startup-pg",
-        "old-role-pg",
-        "formal-browser"
+        "review-four-receipts",
+        "review-four-runtime",
+        "review-four-original",
+        "review-four-pagination",
+        "review-four-directed",
+        "review-four-static"
       ],
       "receiptCases": [
-        "formal original publication and authorized handoffs agree with browser and PostgreSQL",
-        "same-source attachment permissions match the formal and old-browser receipts",
-        "default-off legacy receipt keeps original roles and one actionable successor"
+        "First publication rejects zero and ambiguous clerks before claims, plan and task",
+        "Normal server restart stops new intake and original assigned job reaches one cutter",
+        "Default off preserves supervisor-to-worker-to-designer and original private file scope",
+        "241 append-only ledger, no outbound business records, directed identity ordering and cleanup"
       ]
     },
     {
@@ -229,14 +245,17 @@
       "dateAndPermission": "关闭不进新页面、停收允许已发任务，附件链接只向合法原岗。",
       "expectation": "原设计页面到下一岗和默认全关旧板房，从第一岗用品原附件接续。",
       "checks": [
-        "receipt-audit",
-        "clean-browser",
-        "formal-browser"
+        "review-four-receipts",
+        "review-four-runtime",
+        "review-four-original",
+        "review-four-pagination",
+        "review-four-directed",
+        "review-four-static"
       ],
       "receiptCases": [
-        "formal original publication and authorized handoffs agree with browser and PostgreSQL",
-        "default-off legacy receipt keeps original roles and one actionable successor",
-        "clean snapshot source and recorded browser results match the frozen candidate"
+        "Official settings go from empty to one audited setup, ordinary roles denied",
+        "Original draft browser can navigate 17 records and reopen an unnumbered draft",
+        "Default off preserves supervisor-to-worker-to-designer and original private file scope"
       ]
     },
     {
@@ -274,11 +293,17 @@
       "dateAndPermission": "新契约只支持本样板，原共享待办与访问授权输入不放宽。",
       "expectation": "所有变动源文件与干净实办快照逐字相同，前端构建及浏览器可重跑。",
       "checks": [
-        "receipt-audit",
-        "clean-browser"
+        "review-four-receipts",
+        "review-four-runtime",
+        "review-four-original",
+        "review-four-pagination",
+        "review-four-directed",
+        "review-four-static"
       ],
       "receiptCases": [
-        "clean snapshot source and recorded browser results match the frozen candidate"
+        "Official settings go from empty to one audited setup, ordinary roles denied",
+        "Actual stale approval is withdrawn, old approval denied and replacement adopted once",
+        "Original draft browser can navigate 17 records and reopen an unnumbered draft"
       ]
     },
     {
@@ -312,97 +337,282 @@
       "dateAndPermission": "原用例先红后绿，账本和清洁快照有独立证据，不泄露会话、签名网址或真实文件。",
       "expectation": "实际保留定向 Vitest、原页面 Chromium 正反以及独立可命名回执复核。",
       "checks": [
-        "receipt-audit",
-        "startup-pg",
-        "old-role-pg",
-        "clean-browser"
+        "review-four-receipts",
+        "review-four-runtime",
+        "review-four-original",
+        "review-four-pagination",
+        "review-four-directed",
+        "review-four-static"
       ],
       "receiptCases": [
-        "frozen source and append-only migration receipts agree",
-        "formal startup regression and stopped intake receipts agree",
-        "clean snapshot source and recorded browser results match the frozen candidate"
+        "Official settings go from empty to one audited setup, ordinary roles denied",
+        "Original draft browser can navigate 17 records and reopen an unnumbered draft",
+        "241 append-only ledger, no outbound business records, directed identity ordering and cleanup"
+      ]
+    },
+    {
+      "rule": "正式开关只挂载首轮样板管理，所需公司时效、编号、固定裁板、实际所需品牌由授权人从受支持入口配置。",
+      "source": "GitHub Codex Review 8fafac3 P1 discussion_r4839565370 和本批限定复验。",
+      "writes": [
+        "apps/api/src/production-platform/first-development-settings.ts",
+        "apps/api/src/production-platform/first-development-reservation-routes.ts",
+        "apps/api/src/server.ts",
+        "apps/web/src/App.tsx",
+        "apps/web/src/first-development-settings-page.tsx",
+        "apps/web/src/pattern-room-page.tsx",
+        "tests/acceptance/m2b-first-development/settings.py"
+      ],
+      "reads": [
+        "apps/api/src/production-platform/first-development-order-time.ts",
+        "apps/api/src/production-platform/first-development-publication.ts",
+        "apps/api/src/production-platform/first-development-clerk.ts"
+      ],
+      "oldTests": [
+        "tests/integration/m2b-first-development-postgres.test.ts",
+        "tests/acceptance/m2b-first-development/browser.py"
+      ],
+      "newTests": [
+        "tests/acceptance/m2b-first-development/settings.py",
+        "tests/integration/m2b-first-development-postgres.test.ts"
+      ],
+      "initialization": "低权限 PostgreSQL 16.13 全新空结构无默认业务设置，正式页面填入合成配置并核一次审计。",
+      "dateAndPermission": "仅现有授权生产管理、老板组、Root；默认 OFF 不挂入口，配置本身从不启动接单；普通岗位不得读写配置。",
+      "expectation": "真实配置后正式首发并从原岗位到唯一固定裁板；不扩大报告的报价、裁板办理或其他业务。",
+      "checks": [
+        "review-four-receipts",
+        "review-four-runtime",
+        "review-four-original",
+        "review-four-pagination",
+        "review-four-directed",
+        "review-four-static"
+      ],
+      "receiptCases": [
+        "Official settings go from empty to one audited setup, ordinary roles denied",
+        "Normal server restart stops new intake and original assigned job reaches one cutter",
+        "Default off preserves supervisor-to-worker-to-designer and original private file scope"
+      ]
+    },
+    {
+      "rule": "草稿无实质变化保持版本，确有变化在同一事务撤回旧申请、阻止旧审批并允许按新版重新提交。",
+      "source": "GitHub Codex Review 8fafac3 P2 discussion_r4839565380。",
+      "writes": [
+        "apps/api/src/production-platform/first-development-reservation.ts",
+        "apps/web/src/order-time-request-page.tsx",
+        "apps/web/src/digital-development-create-form.tsx",
+        "apps/web/src/development-pattern-link.tsx",
+        "packages/contracts/src/first-development/order-time.ts",
+        "packages/contracts/src/first-development/digital-development.ts"
+      ],
+      "reads": [
+        "apps/api/src/production-platform/first-development-draft-repository.ts",
+        "apps/api/src/production-platform/first-development-order-time.ts"
+      ],
+      "oldTests": [
+        "tests/integration/m2b-first-development-postgres.test.ts",
+        "tests/acceptance/m2b-first-development/browser.py"
+      ],
+      "newTests": [
+        "tests/acceptance/m2b-first-development/settings.py",
+        "tests/integration/m2b-first-development-postgres.test.ts"
+      ],
+      "initialization": "借用已有 withdrawn 状态和单来源开放申请约束，不新增历史对象或修改旧迁移。",
+      "dateAndPermission": "遵守当前认证经办和独立审批者；只忽略非业务向导页，不能批准旧版，也不删除原历史。",
+      "expectation": "原审批页显示已撤回且提交拒绝；新申请同键回执不重复，正式审批只发一个号、冻结一份计划并派一笔初始任务。",
+      "checks": [
+        "review-four-receipts",
+        "review-four-runtime",
+        "review-four-original",
+        "review-four-pagination",
+        "review-four-directed",
+        "review-four-static"
+      ],
+      "receiptCases": [
+        "Actual stale approval is withdrawn, old approval denied and replacement adopted once",
+        "241 append-only ledger, no outbound business records, directed identity ordering and cleanup"
+      ]
+    },
+    {
+      "rule": "文员无法唯一定位时首发在发号、写计划与派工前终止，身份行锁顺序与原身份刷新一致。",
+      "source": "GitHub Codex Review 8fafac3 P2 discussion_r4839565398；复跑同一实际命令观察到 PostgreSQL 40P01，新增具名并发复现。",
+      "writes": [
+        "apps/api/src/production-platform/development-first-handoffs.ts",
+        "apps/api/src/production-platform/first-development-publication.ts",
+        "apps/api/src/production-platform/first-development-reservation.ts",
+        "apps/api/src/production-platform/first-development-clerk.ts",
+        "apps/api/src/production-platform/first-development-paper.ts",
+        "apps/api/src/production-platform/first-development-settings.ts",
+        "tests/integration/m2b-first-development-postgres.test.ts"
+      ],
+      "reads": [
+        "apps/api/src/production-platform/first-development-todos.ts",
+        "apps/api/src/auth/postgres-store.ts"
+      ],
+      "oldTests": [
+        "tests/integration/m2b-first-development-postgres.test.ts",
+        "tests/acceptance/m2b-first-development/browser.py"
+      ],
+      "newTests": [
+        "tests/acceptance/m2b-first-development/settings.py",
+        "tests/integration/m2b-first-development-postgres.test.ts"
+      ],
+      "initialization": "不重新配置组织角色或真实人员，不为零人或多名情形猜一个人，合成授权恢复唯一后可继续。",
+      "dateAndPermission": "仅首轮样板事务先锁已有活身份再核角色和范围，未改共享认证、其他业务的多文员权限和任务。",
+      "expectation": "零与多人均无发号、计划或任务；唯一经办人出现后原文员和后继可办理；特定并发下不再死锁。",
+      "checks": [
+        "review-four-receipts",
+        "review-four-runtime",
+        "review-four-original",
+        "review-four-pagination",
+        "review-four-directed",
+        "review-four-static"
+      ],
+      "receiptCases": [
+        "First publication rejects zero and ambiguous clerks before claims, plan and task",
+        "Normal server restart stops new intake and original assigned job reaches one cutter",
+        "Default off preserves supervisor-to-worker-to-designer and original private file scope",
+        "241 append-only ledger, no outbound business records, directed identity ordering and cleanup"
+      ]
+    },
+    {
+      "rule": "原开发草稿箱使用既有 API 页码、总数和下一页返回，支持无编号草稿。",
+      "source": "GitHub Codex Review 8fafac3 P2 discussion_r4839565411。",
+      "writes": [
+        "apps/web/src/digital-development-create-form.tsx",
+        "tests/acceptance/m2b-first-development/browser.py",
+        "tests/acceptance/m2b-first-development/run-local.sh",
+        "tests/acceptance/m2b-first-development/probe.ts"
+      ],
+      "reads": [
+        "apps/api/src/production-platform/first-development-reservation.ts",
+        "apps/api/src/production-platform/first-development-reservation-routes.ts"
+      ],
+      "oldTests": [
+        "tests/integration/m2b-first-development-postgres.test.ts",
+        "tests/acceptance/m2b-first-development/browser.py"
+      ],
+      "newTests": [
+        "tests/acceptance/m2b-first-development/settings.py",
+        "tests/integration/m2b-first-development-postgres.test.ts"
+      ],
+      "initialization": "由真实 API 独立造 17 条当前设计者合成记录，不写业务 SQL。",
+      "dateAndPermission": "复用草稿归属、分类、排序；换分类或筛选回到第一页，打开草稿再返回仍保留当前页。",
+      "expectation": "第一页 15 条、第二页 2 条，成功打开第二页未编号草稿；返回原页并按筛选展示对应结果。",
+      "checks": [
+        "review-four-receipts",
+        "review-four-runtime",
+        "review-four-original",
+        "review-four-pagination",
+        "review-four-directed",
+        "review-four-static"
+      ],
+      "receiptCases": [
+        "Original draft browser can navigate 17 records and reopen an unnumbered draft"
       ]
     }
   ],
   "checks": [
     {
-      "id": "receipt-audit",
+      "id": "review-four-receipts",
       "kind": "tests",
-      "command": "node --test --test-reporter=tap /workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/gate-prep/receipt-audit.mjs",
+      "command": "node /workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/review-four-audit.mjs",
       "status": "passed",
       "exitCode": 0,
       "passed": 7,
       "failed": 0,
       "skipped": 0,
       "testedHead": "3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8",
-      "sourceFingerprint": "3af52b4fb2c32681a8963cd99d76f85e0d91fd432c97687619945deef67877e5",
-      "context": "在实际检出祖先 3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8 上固定业务实办源码树 6c540a63f274d1127c61dec795850b7e5c777169。7 项具名实际回执核验。读取已完成业务结果，未重跑或冒称重跑业务。",
-      "startedAt": "2026-12-08T10:31:10.347578896+00:00",
-      "endedAt": "2026-12-08T10:31:11.946679270+00:00",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/gate-prep/receipt-audit.tap",
-      "logSha256": "05cc88af591a7f94bb076394e2163b466664c01ac65ef940e6fbb89299334e40"
+      "sourceFingerprint": "96f2ebffed0005d96befd1310aed0ab8a856e6cc1fe8f681c9ae1e2b9623e54f",
+      "context": "七条具名回执核验。对照四条正式 Codex Review 和 PostgreSQL 40P01 原错，包含真实浏览器与真实旧流程，不以审计脚本代替实办。",
+      "startedAt": "2026-12-08T11:16:45.633Z",
+      "endedAt": "2026-12-08T11:16:45.813Z",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/review-four-audit-current.tap",
+      "logSha256": "508bfae245da28c09f5f3533a0b61e44cb4abfb3de81b7fe31b4744f8ec28946"
     },
     {
-      "id": "startup-pg",
-      "kind": "tests",
-      "command": "bash ../m2b-pattern-proof/review-fix/run-role-directed.sh green-expanded",
+      "id": "review-four-runtime",
+      "kind": "command",
+      "command": "M2B_PROOF_TREE=<exact-tree> bash ../m2b-pattern-proof/review-fix/review-four-normal/run.sh",
       "status": "passed",
       "exitCode": 0,
-      "passed": 4,
-      "failed": 0,
-      "skipped": 0,
       "testedHead": "3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8",
-      "sourceFingerprint": "3af52b4fb2c32681a8963cd99d76f85e0d91fd432c97687619945deef67877e5",
-      "context": "在实际检出祖先 3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8 上固定业务实办源码树 6c540a63f274d1127c61dec795850b7e5c777169。正常 server.ts 与内置合成身份。汇总仅证明该次执行，无用例级记录，不代替最终 Closeout 的具名证明。",
-      "startedAt": "2026-12-08T09:59:54.064Z",
-      "endedAt": "2026-12-08T10:00:06.596Z",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/green-expanded-vitest.log",
-      "logSha256": "b1a8980d60ea7fb2e5c727caa98b970e3e0f0a33a8b78454a911011572d96197"
+      "sourceFingerprint": "96f2ebffed0005d96befd1310aed0ab8a856e6cc1fe8f681c9ae1e2b9623e54f",
+      "context": "PostgreSQL 16.13、正常 server.ts、真实 Chromium 与仅回环合成身份和兼容对象接口。正式页面从空结构保存，经零人及多人拒绝后二次核对，唯一经办人实办到裁板；同版默认关闭旧流程。正常验证固定到本次最新产品树。",
+      "startedAt": "2026-12-08T11:13:52.615Z",
+      "endedAt": "2026-12-08T11:14:39.650Z",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/review-four-normal/run.zWCyrwFv/run.log",
+      "logSha256": "a79de104a9cd18e6fb20bbc8fe4952d8c61e0dec7dfa01a887c058b5ca7ec289"
     },
     {
-      "id": "old-role-pg",
-      "kind": "tests",
-      "command": "bash ../m2b-pattern-proof/review-fix/run-legacy-role-directed.sh legacy-roles",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 8,
-      "failed": 0,
-      "skipped": 0,
-      "testedHead": "3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8",
-      "sourceFingerprint": "3af52b4fb2c32681a8963cd99d76f85e0d91fd432c97687619945deef67877e5",
-      "context": "在实际检出祖先 3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8 上固定业务实办源码树 6c540a63f274d1127c61dec795850b7e5c777169。旧角色、任务、附件与授权生命周期。汇总没有用例级证明。",
-      "startedAt": "2026-12-08T10:07:28.966Z",
-      "endedAt": "2026-12-08T10:07:37.838Z",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/legacy-roles-vitest.log",
-      "logSha256": "4b229f9141469eb8c921c1010ec165621e7ebefb3c41a1e7b415d77a6f9f7b4e"
-    },
-    {
-      "id": "clean-browser",
+      "id": "review-four-original",
       "kind": "command",
       "command": "bash tests/acceptance/m2b-first-development/run-local.sh",
       "status": "passed",
       "exitCode": 0,
       "testedHead": "3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8",
-      "sourceFingerprint": "3af52b4fb2c32681a8963cd99d76f85e0d91fd432c97687619945deef67877e5",
-      "context": "在实际检出祖先 3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8 上固定业务实办源码树 6c540a63f274d1127c61dec795850b7e5c777169。固定源码树导出干净快照，重建后在 Chromium、PG16.13 与合成时钟、回环文件夹具验证两张原页面。",
-      "startedAt": "2026-12-08T10:07:31.522Z",
-      "endedAt": "2026-12-08T10:08:03.602Z",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/clean-browser/run.log",
-      "logSha256": "793552006b536e6c936d73d1ffbf99ae49e1ee01323b8030e0f8b355e5f5eb22"
+      "sourceFingerprint": "96f2ebffed0005d96befd1310aed0ab8a856e6cc1fe8f681c9ae1e2b9623e54f",
+      "context": "精确 #1198 原 241 账本、低权限 PostgreSQL 16.13 标记隔离库、正式 App 构建。真实原页面配置、足期和超期两单，超期使用合成时钟和仓库测试服务组合。具名审计记录验证实际两单和旧申请历史。",
+      "startedAt": "2026-12-08T11:15:04.218Z",
+      "endedAt": "2026-12-08T11:15:45.450Z",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/review-four-exact-final/run.log",
+      "logSha256": "aa303393ed653c9011d1aad2fa14ca50048478a3e30e8c0cf18758e54cb44ab3"
     },
     {
-      "id": "formal-browser",
+      "id": "review-four-pagination",
       "kind": "command",
-      "command": "M2B_NORMAL_ONLY=true bash ../m2b-pattern-proof/review-fix/normal-server-proof/run.sh",
+      "command": "M2B_BROWSER_CASE=pagination bash tests/acceptance/m2b-first-development/run-local.sh",
       "status": "passed",
       "exitCode": 0,
       "testedHead": "3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8",
-      "sourceFingerprint": "3af52b4fb2c32681a8963cd99d76f85e0d91fd432c97687619945deef67877e5",
-      "context": "在实际检出祖先 3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8 上固定业务实办源码树 6c540a63f274d1127c61dec795850b7e5c777169。正式 server.ts 正常启动并重启为 stopped，浏览器访问正式 App，身份协议与对象服务仅回环，未用外部 OSS 或真实身份。",
-      "startedAt": "2026-12-08T10:25:52.092Z",
-      "endedAt": "2026-12-08T10:26:19.408Z",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/normal-server-proof/run.HsZq4Nzh/run.log",
-      "logSha256": "cd63420663339ba9f4a307e8468566d685195b7f75e0c125a85bdc9426925ac8"
+      "sourceFingerprint": "96f2ebffed0005d96befd1310aed0ab8a856e6cc1fe8f681c9ae1e2b9623e54f",
+      "context": "与当前源码相同的 PostgreSQL 16.13 及 Chromium，用原页面读 17 条合成草稿、翻页、重新进入并找回无编号草稿、筛选重置。",
+      "startedAt": "2026-12-08T11:15:22.706Z",
+      "endedAt": "2026-12-08T11:15:35.702Z",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/review-four-pages-final-source/run.log",
+      "logSha256": "6472389b9206fe047782e9a8d69cbd8b226ac159647dde316985deade9bf57a6"
+    },
+    {
+      "id": "review-four-directed",
+      "kind": "tests",
+      "command": "bash ../m2b-pattern-proof/review-fix/run-role-directed.sh review-four-identity-green",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 7,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8",
+      "sourceFingerprint": "f12968a7abd6605b3eda605ce5ceb2478547245501cd8865d370139169297750",
+      "context": "正常启动与实际低权限标记 PostgreSQL 16.13 执行 7 条。配置权限、零人/多人、默认关闭及 40P01 身份锁顺序红绿同样例；之后仅原浏览器脚本更新。",
+      "startedAt": "2026-12-08T11:07:57.992Z",
+      "endedAt": "2026-12-08T11:08:17.991Z",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/review-four-identity-green-vitest.log",
+      "logSha256": "ef2fc2976fc03994fb00cd5313ede0538774c50922d2ceb3c8276e18d889a246",
+      "inputPaths": [
+        "apps/api/src",
+        "apps/api/migrations",
+        "packages",
+        "scripts",
+        "package.json",
+        "package-lock.json",
+        "tests/integration/m2b-first-development-postgres.test.ts",
+        "tests/helpers",
+        "vitest.postgres-immediate.config.ts",
+        "vitest.config.ts"
+      ],
+      "inputFingerprint": "247c8016b2a4bc376bfe49b952c2144e1248b070c0761e4a86e362aaae780715"
+    },
+    {
+      "id": "review-four-static",
+      "kind": "command",
+      "command": "npm run typecheck --workspace @dx-rework/api && npm run typecheck --workspace @dx-rework/web && scoped eslint && npm run db:migrate:lint",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "3c06fa76d71c73cfa7c41d74ea6f7c61447bdcd8",
+      "sourceFingerprint": "96f2ebffed0005d96befd1310aed0ab8a856e6cc1fe8f681c9ae1e2b9623e54f",
+      "context": "只取受影响的 API、Web、共同契约、测试 TypeScript 的作用域检查和全 248 项静态迁移清单，未运行远端 Full。",
+      "startedAt": "2026-12-08T11:08:08.327Z",
+      "endedAt": "2026-12-08T11:14:58.018Z",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/review-four-current-static.log",
+      "logSha256": "b182eb74d15b256da208d21351a37635d41fbf3ff27d3ae41eafd343ee498a71"
     }
   ],
   "evidenceBoundary": {

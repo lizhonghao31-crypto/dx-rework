@@ -13,6 +13,7 @@ import { PostgresAuthStore } from "../../../apps/api/src/auth/postgres-store.ts"
 import {AcceptanceDingTalkProvider} from "../../../apps/api/src/auth/acceptance-provider.ts";
 import { AuthService } from "../../../apps/api/src/auth/service.ts";
 import { AccessMasterDataService } from "../../../apps/api/src/access/service.ts";
+import {FirstDevelopmentSettings} from "../../../apps/api/src/production-platform/first-development-settings.ts";
 import { FirstDevelopmentReservation } from "../../../apps/api/src/production-platform/first-development-reservation.ts";
 import { FirstDevelopmentDraftRepository } from "../../../apps/api/src/production-platform/first-development-draft-repository.ts";
 import {PatternRoomPriceService} from "../../../apps/api/src/pattern-room/price-service.ts";
@@ -82,7 +83,6 @@ try{
   await grants.assignRole(root,{userId:ids.supervisor,roleCode:"pattern_room_supervisor",reason:"isolated native board initial dispatch"});
   await grants.assignRole(root,{userId:ids.cutter,roleCode:"pattern_room_worker",reason:"isolated original fixed first cutter"});
   await grants.assignRole(root,{userId:ids.manager,roleCode:"production_management",reason:"isolated original approval role"});
-  await db.query("INSERT INTO digital_development_fixed_cutting(version,worker_id,changed_by,reason) VALUES(1,$1,$2,'isolated original fixed cutter')",[ids.cutter,ids.root]);
   const labSecret=randomBytes(32).toString("hex");
   const auth=new AuthService(new AcceptanceDingTalkProvider(db,corp,labSecret),
     new PostgresAuthStore(db,corp,"uat-root"),corp,30*60_000,secret);
@@ -105,7 +105,7 @@ try{
   assert.match(process.env.M2B_PRIVATE_OBJECT_DIR??"",/^\/tmp\/m2bsource\.[0-9A-Za-z]+\/objects$/);
   storage=await loopbackPaperStorage(process.env.M2B_PRIVATE_OBJECT_DIR!,origin);
   const files=new AttachmentService(db,storage.store,{prefix:"m2b-local-only",ttlSeconds:120,maxUploadBytes:256*1024});
-  const on=buildApp({...dependencies,todos:digitalTodo,patternRoomPrices:{service:new PatternRoomPriceService(db),authenticate:ordinaryTodo.authenticate},firstDevelopmentReservation:{get mode(){return mode;},service:source,nativeTasks,attachments:files,paper:new FirstDevelopmentPaper(db,()=>new Date("2027-01-09T16:30:00.000Z")),clerk:new FirstDevelopmentClerk(db,()=>new Date("2027-01-09T16:00:00.000Z")),authenticate:(token:string|undefined)=>auth.authenticate(token)}});
+  const on=buildApp({...dependencies,todos:digitalTodo,patternRoomPrices:{service:new PatternRoomPriceService(db),authenticate:ordinaryTodo.authenticate},firstDevelopmentReservation:{get mode(){return mode;},service:source,settings:new FirstDevelopmentSettings(db),nativeTasks,attachments:files,paper:new FirstDevelopmentPaper(db,()=>new Date("2027-01-09T16:30:00.000Z")),clerk:new FirstDevelopmentClerk(db,()=>new Date("2027-01-09T16:00:00.000Z")),authenticate:(token:string|undefined)=>auth.authenticate(token)}});
   apps.push(on);
 
   const input={developmentType:"头版",temporaryStyleNo:"LOCAL-M2B-SOURCE",numbering:{kind:"development",customerCode:null,productGroup:"男装",salesYear:2027,salesSeries:"P02"}};
@@ -270,28 +270,16 @@ try{
   await grants.createSupplier(root,CreateSupplierSchema.parse({supplierCode:"M2B-DRAFT-LOCAL",
     supplierType:"fabric",supplierName:"合成春款主布供应商",changeReason:"local-only original supplier contract"}));
   mode="accepting";
-  const cat=randomUUID(),standardId=randomUUID();
+  const cat=randomUUID();
   await db.query(`INSERT INTO pattern_room_prices(price_id,code,kind,name,unit,amount,enabled,version,sort_order,updated_by)
     VALUES($1,'M2B-PILOT-FIRST','category','合成首发板房品类','件',7.25,true,1,999,$2)`,[cat,ids.root]);
   await db.query(`INSERT INTO pattern_room_price_history(price_id,version,amount,enabled,reason,changed_by)
     VALUES($1,1,7.25,true,'仅隔离合成的原板房价版本历史',$2)`,[cat,ids.root]);
-  await db.query("INSERT INTO digital_order_number_settings(version,values_json,created_by) VALUES(1,$1,$2)",
-    [JSON.stringify({boys:null,girls:null,designers:[{userId:ids.designer,code:"TT"}]}),ids.root]);
-  const work=(minutes:number)=>({kind:"work",minutes,calendar:"beijing_sunday_excluded",reminder:{enabled:true,percent:70}});
-  const event={kind:"event",minutes:0,calendar:null,reminder:{enabled:false,percent:70}};
-  const company={version:"order-time-standard-v1",reference:"order-time-company:"+standardId,revision:1,stageBufferMinutes:30,nodes:{
-    order_creation:event,development_materials:work(60),development_pattern:work(60),development_cutting:work(60),development_sewing:work(60),
-    development_tail_check:work(60),development_confirmation:event,
-    development_sewing_transfer:{...work(30),kind:"included"},development_cycle_normal:{...work(600),kind:"supervision"},
-  }};
-  await db.query("INSERT INTO digital_order_time_standards(standard_id,version,standard_json,created_by,request_key) VALUES($1,1,$2,$3,'synthetic-m2b-first-standard')",[standardId,JSON.stringify(company),ids.root]);
-
-  await db.query("INSERT INTO digital_production_customers(code,name,product_groups,enabled) VALUES('PILOT','合成品牌',ARRAY['男装'],true)");
   const address=await on.listen({host:"127.0.0.1",port:0});
   const payload={apiPort:Number(new URL(address).port),clerk:tokens.get("clerk"),worker:tokens.get("worker"),
     cutter:tokens.get("cutter"),designer:tokens.get("designer"),manager:tokens.get("manager"),noRole:tokens.get("noRole"),other:tokens.get("other"),categoryId:cat};
   await new Promise<void>((resolve,reject)=>{
-    const browser=spawn("python3",["tests/acceptance/m2b-first-development/browser.py"],{stdio:["pipe","pipe","inherit"]});
+    const browser=spawn("python3",["-B","tests/acceptance/m2b-first-development/browser.py"],{stdio:["pipe","pipe","inherit"]});
     browser.on("error",reject);
     let got="";
     browser.stdout.on("data",part=>{
@@ -300,11 +288,13 @@ try{
       for(const line of lines){
         if(line==="M2B_CONTROL_STOP_INTAKE")mode="stopped";
         if(line==="M2B_CONTROL_REOPEN_ISOLATED_NEXT_CASE")mode="accepting";
+        if(/^M2B_.*_PASS$/.test(line))console.log(line);
       }
     });
     browser.on("exit",(status)=>status===0?resolve():reject(new Error("real origin Chromium exited "+status)));
     browser.stdin.end(JSON.stringify(payload));
   });
+  if(process.env.M2B_BROWSER_CASE!=="pagination") {
   const actual=await row(`SELECT s.source_id,s.design_style_no,d.status,d.version,d.document,
     (SELECT count(*)::int FROM digital_development_first_publications WHERE source_id=s.source_id) publications,
     (SELECT count(*)::int FROM digital_order_number_claims WHERE source_id=s.source_id) claims,
@@ -338,15 +328,20 @@ try{
     (SELECT count(*)::int FROM audit_events a WHERE a.entity_id=s.source_id::text AND a.action='order_time_activated' AND a.actor_id=r.applied_by) approval_events,
     (SELECT count(*)::int FROM message_outbox) external_outbox
     FROM digital_order_time_requests r JOIN digital_production_sources s USING(source_id)
-    JOIN digital_development_documents d USING(source_id) WHERE s.temporary_style_no='DOC-BROWSER-LATE'`);
+    JOIN digital_development_documents d USING(source_id) WHERE s.temporary_style_no='DOC-BROWSER-LATE' AND r.state='applied'`);
   assert.equal(approval.state,"applied");assert.equal(approval.version,2);
   assert.equal(approval.applied_by,ids.manager);assert.equal(approval.requested_by,ids.designer);
-  assert.equal(approval.design_style_no,"PILOTMTT2027P02-002");assert.equal(approval.status,"published");assert.equal(approval.document_version,3);
+  assert.equal(approval.design_style_no,"PILOTMTT2027P02-002");assert.equal(approval.status,"published");assert.equal(approval.document_version,4);
   assert.ok(approval.result_late_minutes>0);assert.ok(approval.applied_plan_id);
   for(const f of ["publications","quotes","plans","native_tasks","approval_events"])assert.equal(approval[f],1,f);
   assert.equal(approval.external_outbox,0);
+  const history=(await db.query(`SELECT state,count(*)::int n FROM digital_order_time_requests r
+    JOIN digital_production_sources s USING(source_id) WHERE s.temporary_style_no='DOC-BROWSER-LATE' GROUP BY state ORDER BY state`)).rows;
+  assert.deepEqual(history,[{state:"applied",n:1},{state:"withdrawn",n:1}]);
   evidence.shortLeadOriginalApplied=approval;
+  evidence.shortLeadApprovalHistory=history;
   console.log("M2B_NATIVE_ORIGINAL_APPROVAL_APPLIED_NO_DIRECT_BYPASS");
+  }
 } catch(error) {
   evidence.failure=String(error);
   console.error(error);

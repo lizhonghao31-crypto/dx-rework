@@ -15,7 +15,7 @@ export function DevelopmentPatternLink({busy,onSubmit,onSelection,preparing=fals
  if(price.quote)lastQuote.current={categoryId,quote:price.quote};
  const displayedQuote=price.quote??(lastQuote.current?.categoryId===categoryId?lastQuote.current.quote:null);
  useEffect(()=>{const abort=new AbortController();void patternRequest('category-options',PatternCategoryOptionsSchema,{signal:abort.signal}).then(setCategories).catch(reason=>{if(!abort.signal.aborted)setError(reason.message);});return()=>abort.abort();},[]);
- useEffect(()=>{onSelection?.(price.quote?{categoryId,priceVersion:price.quote.version}:null);},[categoryId,price.quote?.version,onSelection]);
+ useEffect(()=>{onSelection?.(price.quote?{categoryId,priceVersion:price.quote.version}:null);},[categoryId,price.quote?.version,onSelection,revision]);
  const changeCategory=async(next:string)=>{
   if(categoryId&&next!==categoryId&&!await confirmInApp("切换打板品类将重新读取执行单价，不修改尺寸模板或历史工资。继续？"))return;
   onSelection?.(null);setCategoryId(next);onCategoryChange?.(next);
