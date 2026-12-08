@@ -20,6 +20,7 @@ export const POSTGRES_CHAIN_TESTS=Object.freeze([
   "tests/integration/own-tail-responsibility-history-postgres.test.ts",
   "tests/integration/root-single-account-two-pass-postgres.test.ts",
   "tests/integration/receiving-postgres.test.ts",
+  "tests/integration/m1-customer-catalog-postgres.test.ts",
   "tests/integration/rework-v2-n01-postgres.test.ts",
   "tests/integration/rework-v2-process-worker-preassignment-postgres.test.ts",
   "tests/integration/sourcing-pr03-postgres.test.ts",

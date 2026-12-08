@@ -1,172 +1,122 @@
 {
   "version": 1,
-  "base": "8401557a4c251914798c540699263e954aa91693",
-  "sourceFingerprint": "652c3b931bd30a7f198209654b7d0880dc6f3cd8f6b7721e0af25d1fb4803583",
+  "base": "234614533dc26041aaa2c652c15bf165da698b46",
+  "sourceFingerprint": "83e914fad75fe7d190ca47bc20c3ccd7ede38af3c16dd3a5ee07c1a7274e867f",
+  "risk": "full",
   "rules": [
     {
-      "rule": "包装兼岗不再挤掉原一线落点，管理岗及两项一线能力的原选择规则保持不变。",
-      "source": "Eric 2026-12-04 开工及最新范围 Sentinel_bbea108af3f08191bb0fe2b34a1d0647，覆盖 Library 方案 libfile_fde3_f-f041297735948191a3852c2eb03aa518_c8d3bf5d609c8191bce6411a30e94d44",
+      "rule": "Keep the entire production main prefix and only create the isolated empty M1 customer catalog.",
+      "source": "Release convergence plan v4 section 2.1 and source 0218, using only its independent CREATE TABLE.",
       "writes": [
-        "apps/web/src/landing-target.ts",
-        "apps/web/src/App.tsx",
-        "apps/web/src/frontline-landing-page.tsx",
-        "apps/web/src/frontline-task-page.tsx",
-        "tests/unit/landing-target.test.ts",
-        "tests/unit/v1-prelaunch-frontline-minimal.test.ts"
+        "apps/api/migrations/0241_m1_digital_customer_catalog_structure.sql",
+        "apps/api/src/platform/migration-manifest.json",
+        "scripts/deploy/main-maintenance-plans.json",
+        "tests/unit/current-migration-manifest-checksum.test.ts"
       ],
       "reads": [
-        "apps/web/src/platform-modules.ts",
-        "apps/web/src/auth.tsx",
-        "apps/web/src/internal-navigation.ts",
-        "apps/api/src/rework/work-reporting-routes.ts"
+        "scripts/migration-lib.mjs#discoverValidatedMigrations",
+        "scripts/deploy/check-main-maintenance-plan.mjs#MIGRATION_PLAN_REQUIRED",
+        "apps/api/src/app.ts#/health/ready"
       ],
       "oldTests": [
-        "tests/unit/platform-modules.test.ts",
-        "tests/unit/v1-prelaunch-default-candidates-frontline.test.ts",
-        "tests/unit/v1-prelaunch-frontline-minimal.test.ts"
+        "tests/unit/current-migration-manifest-checksum.test.ts",
+        "tests/unit/main-maintenance-plan.test.ts"
       ],
-      "initialization": "同一合成身份两笔原派工在 main 和候选上复验，切换网页源码而不重建 PostgreSQL 或业务任务。",
-      "dateAndPermission": "权限按具体 worker/tail_inspection kind，保留 Root 原特例及现行身份。旧单独整查授权以快照覆盖，不修改已退役数据库角色。",
-      "expectation": "基线工人加包装跳我的待办，候选仍回到原一线入口。仅整查快照从原链接进整查，被拒进入返工；真实当前整查使用现行工人角色。",
+      "newTests": [
+        "tests/integration/m1-customer-catalog-postgres.test.ts"
+      ],
+      "initialization": "Replay empty 241 and upgrade the full 240 prefix; no data rows, seed values, grants or trigger on any legacy relation. An incompatible name aborts.",
+      "dateAndPermission": "Existing applied timestamps and legacy role grants are compared byte-for-byte; app role authenticated but warehouse direct access to tail action was denied.",
+      "expectation": "240 old entries stay unchanged, 0241 is appended once, old receiving-linked QC and the tail workspace work identically on A and B.",
       "checks": [
-        "unit",
-        "pg",
-        "browser"
+        "m1-manifest-unit",
+        "m1-postgres-catalog",
+        "m1-browser-upgrade"
       ]
     },
     {
-      "rule": "手机底栏只显示相关既有有效入口，保留单一收货模块不新增或拆分装箱入口。",
-      "source": "Eric 2026-12-04 开工及最新范围 Sentinel_bbea108af3f08191bb0fe2b34a1d0647，覆盖 Library 方案 libfile_fde3_f-f041297735948191a3852c2eb03aa518_c8d3bf5d609c8191bce6411a30e94d44",
+      "rule": "Use the existing owned resource registry and canonical PostgreSQL plan for the migration-specific suite.",
+      "source": "AGENTS.md section 5 and the existing test-owned resource contract, with an explicit isolated marked database.",
       "writes": [
-        "apps/web/src/components.tsx",
-        "apps/web/src/workflow-shell.css",
-        "apps/web/src/ui-polish.css",
-        "apps/web/src/navigation-icons.tsx",
-        "tests/unit/mobile-bottom-navigation.test.ts",
-        "tests/unit/platform-permission-navigation-hub.test.ts",
-        "docs/requirements/rework-ui-golden-source-v1.0.md"
+        "scripts/test-resource-contract.mjs#SCHEMA_PREFIXES",
+        "scripts/test-suite-plan.mjs#POSTGRES_CHAIN_TESTS",
+        "tests/integration/m1-customer-catalog-postgres.test.ts"
       ],
       "reads": [
-        "apps/web/src/frontline-task-page.tsx",
-        "apps/web/src/order-board-page.tsx",
-        "apps/web/src/receiving-page.tsx",
-        "apps/web/src/work-reporting-form.tsx"
+        "scripts/test-database-safety.mjs#assertTestDatabaseTarget",
+        "vitest.business-chain.config.ts"
       ],
       "oldTests": [
-        "tests/unit/mobile-bottom-navigation.test.ts",
-        "tests/unit/platform-permission-navigation-hub.test.ts",
-        "tests/unit/v1-prelaunch-frontline-minimal.test.ts"
+        "tests/unit/business-chain-schema-cleanup.test.ts"
       ],
-      "initialization": "沿用原工作台和菜单，入口指向原页面，已有办理表单不加底栏遮挡。",
-      "dateAndPermission": "只有有效一线角色和能力显示个人任务。纯一线账户仅有既有收货或包装工作权限时显示原收货模块；保留现有管理查看。",
-      "expectation": "390px 实际从手机底栏切换两种原任务页面，从原收货路径录入一次；仅包装不获得工人或仓库写入。",
+      "newTests": [
+        "tests/integration/m1-customer-catalog-postgres.test.ts"
+      ],
+      "initialization": "One schema per case, registered creation, release from the same owner, and no default DATABASE_URL fallback.",
+      "dateAndPermission": "Only the marked Work test database and role may be used; new catalog cases neither change app role definitions nor permit a non-local database.",
+      "expectation": "Canonical test plan includes both passing positive and negative cases with no worktree-external resources.",
       "checks": [
-        "unit",
-        "browser",
-        "static"
-      ]
-    },
-    {
-      "rule": "角色增撤仅影响相应办理权限，不改派工、报数或装箱的现有服务规则。",
-      "source": "Eric 2026-12-04 开工及最新范围 Sentinel_bbea108af3f08191bb0fe2b34a1d0647，覆盖 Library 方案 libfile_fde3_f-f041297735948191a3852c2eb03aa518_c8d3bf5d609c8191bce6411a30e94d44",
-      "writes": [
-        "tests/integration/acceptance-role-session-postgres.test.ts"
-      ],
-      "reads": [
-        "apps/api/src/access/employee-access-routes.ts",
-        "apps/api/src/auth/postgres-store.ts",
-        "apps/api/src/rework/work-reporting-service.ts",
-        "apps/api/src/receiving/receiving-service.ts",
-        "apps/api/migrations/0240_receiving_packing_roles.sql"
-      ],
-      "oldTests": [
-        "tests/integration/rework-v2-process-worker-preassignment-postgres.test.ts",
-        "tests/integration/receiving-postgres.test.ts",
-        "tests/integration/acceptance-role-session-postgres.test.ts"
-      ],
-      "initialization": "PostgreSQL 原 0240 ledger，原角色页面给同一低权限模拟账户授予并撤销包装，无 DDL 和生产操作。",
-      "dateAndPermission": "本人原始派工与真实角色并集并行，旧会话写入由服务端重核，两项不相互替代。",
-      "expectation": "同一账号两笔任务 ID 不变，上数、装箱写回经 SQL 查验，撤包装后旧页提交 403，余下任务仍能上数，无额外装箱版本。",
-      "checks": [
-        "pg",
-        "browser"
+        "m1-postgres-catalog"
       ]
     }
   ],
   "checks": [
     {
-      "id": "static",
-      "kind": "command",
-      "command": "bash /tmp/mixed-evidence/static.sh",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "b7107abcfd7b5ed19f7e0f5a6ab8e528cfc263dd",
-      "sourceFingerprint": "652c3b931bd30a7f198209654b7d0880dc6f3cd8f6b7721e0af25d1fb4803583",
-      "context": "Node 22、npm 10，仓库原生预检、lint、类型、各工作区构建及密钥扫描。",
-      "startedAt": "2026-12-04T03:42:01Z",
-      "endedAt": "2026-12-04T03:42:43Z",
-      "log": "/tmp/mixed-evidence/static.log",
-      "logSha256": "bc0aa2c630cc00d5a668688802086e387917d1c0739b06996fb159998f3dbe0d"
-    },
-    {
-      "id": "unit",
+      "id": "m1-postgres-catalog",
+      "command": "vitest run --config vitest.business-chain.config.ts tests/integration/m1-customer-catalog-postgres.test.ts",
       "kind": "tests",
-      "command": "node node_modules/vitest/vitest.mjs run tests/unit/landing-target.test.ts tests/unit/mobile-bottom-navigation.test.ts tests/unit/navigation-icons.test.ts tests/unit/platform-modules.test.ts tests/unit/v1-prelaunch-default-candidates-frontline.test.ts tests/unit/v1-prelaunch-frontline-minimal.test.ts tests/unit/platform-permission-navigation-hub.test.ts --reporter=default --reporter=json --outputFile=/tmp/mixed-evidence/unit.json",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "b7107abcfd7b5ed19f7e0f5a6ab8e528cfc263dd",
-      "sourceFingerprint": "652c3b931bd30a7f198209654b7d0880dc6f3cd8f6b7721e0af25d1fb4803583",
-      "context": "Node 22，Vitest 4.1.10 单 worker。复核原入口、兼岗优先级、精确 kind、手机导航与现有工作表显示。",
-      "startedAt": "2026-12-04T03:42:01Z",
-      "endedAt": "2026-12-04T03:42:04Z",
-      "log": "/tmp/mixed-evidence/unit.log",
-      "logSha256": "f1a06c2d65c7f5d0639e623628c7bc52d8e232fbca0f256da16f7d9b50b5862e",
-      "passed": 36,
+      "testedHead": "234614533dc26041aaa2c652c15bf165da698b46",
+      "sourceFingerprint": "83e914fad75fe7d190ca47bc20c3ccd7ede38af3c16dd3a5ee07c1a7274e867f",
+      "context": "Work-only loopback with PostgreSQL 16.13, role m1_app without superuser/role/DB create or bypass RLS; Node 22.22.2/npm 10.9.9. Working source is bound by fingerprint. ",
+      "startedAt": "2026-12-08T02:34:25+00:00",
+      "endedAt": "2026-12-08T02:34:26+00:00",
+      "logSha256": "625232999ec1cebbd8a74fc8fcfaa415f326c67c4173185101872acbe7f384fe",
+      "passed": 2,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "9fb79bfe679c2e6e8dcf6a49c38819485bc5545a49da9404d8c91a7d154bace2"
+          "sha256": "b973ba97a4085fe0882996dd6a792994038c9baa36cf7c869d9cc65eb328f2a4"
         }
       ]
     },
     {
-      "id": "pg",
+      "id": "m1-manifest-unit",
+      "command": "vitest run tests/unit/current-migration-manifest-checksum.test.ts tests/unit/main-maintenance-plan.test.ts",
       "kind": "tests",
-      "command": "env DX_REWORK_TEST_SUITE_KIND=postgres node node_modules/vitest/vitest.mjs run --config vitest.business-chain.config.ts tests/integration/acceptance-role-session-postgres.test.ts tests/integration/receiving-postgres.test.ts tests/integration/rework-v2-process-worker-preassignment-postgres.test.ts --reporter=default --reporter=json --outputFile=/tmp/mixed-evidence/pg.json",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "b7107abcfd7b5ed19f7e0f5a6ab8e528cfc263dd",
-      "sourceFingerprint": "652c3b931bd30a7f198209654b7d0880dc6f3cd8f6b7721e0af25d1fb4803583",
-      "context": "Node 22，PostgreSQL 16 loopback 低权限 dx_rework_test，有标记隔离库。标准 business-chain config 测真实会话授权及撤销、收货、统一执行前置任务。",
-      "startedAt": "2026-12-04T03:42:01Z",
-      "endedAt": "2026-12-04T03:42:08Z",
-      "log": "/tmp/mixed-evidence/pg.log",
-      "logSha256": "df6bebbab878e38ea0e215e165e750c4d43a29208994f90f491430ed3b9a22d0",
-      "passed": 48,
+      "testedHead": "234614533dc26041aaa2c652c15bf165da698b46",
+      "sourceFingerprint": "83e914fad75fe7d190ca47bc20c3ccd7ede38af3c16dd3a5ee07c1a7274e867f",
+      "context": "Work-only loopback with PostgreSQL 16.13, role m1_app without superuser/role/DB create or bypass RLS; Node 22.22.2/npm 10.9.9. Working source is bound by fingerprint. ",
+      "startedAt": "2026-12-08T02:34:26+00:00",
+      "endedAt": "2026-12-08T02:34:36+00:00",
+      "logSha256": "26c1c605b952cec2dde0e19a62b08aca442148d45870091e23552ef06ecca189",
+      "passed": 133,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "64eabdbd12ee05950c5a8bb0f24be1aa42d5040e0cc3a5f1a9bdd81620dee1c3"
+          "sha256": "1841bca58b2910d9d818eeac1abe3b2fe79eb8f76b11a56349f91cc132ca2196"
         }
       ]
     },
     {
-      "id": "browser",
+      "id": "m1-browser-upgrade",
+      "command": "M1_RUN=5 bash run-m1-ab.sh",
       "kind": "command",
-      "command": "python /tmp/mixed-evidence/browser.py",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "b7107abcfd7b5ed19f7e0f5a6ab8e528cfc263dd",
-      "sourceFingerprint": "652c3b931bd30a7f198209654b7d0880dc6f3cd8f6b7721e0af25d1fb4803583",
-      "context": "390 × 844 真实 Chromium 手机视口，本地原 Fastify 路由、PostgreSQL 16 完整 0240 ledger、登录测试身份，原角色分派入口与原真实写入。独立旧整查角色已退役，只用额外旧授权快照验证前端兼容，不打开 SQL 角色。",
-      "startedAt": "2026-12-04T03:42:55Z",
-      "endedAt": "2026-12-04T03:43:07Z",
-      "log": "/tmp/mixed-evidence/browser.log",
-      "logSha256": "9d3543542b1fa0667c91f7bfd4e0a3d2db7941de324b147499565cfc95519d0a"
+      "testedHead": "234614533dc26041aaa2c652c15bf165da698b46",
+      "sourceFingerprint": "83e914fad75fe7d190ca47bc20c3ccd7ede38af3c16dd3a5ee07c1a7274e867f",
+      "context": "Work-only loopback with PostgreSQL 16.13, role m1_app without superuser/role/DB create or bypass RLS; Node 22.22.2/npm 10.9.9. Working source is bound by fingerprint. Chromium 156.0.8078.79, real compiled Web/API, same-origin official-provider stub only, same synthetic old receiving/QC fixture cloned twice. Verified 240 preserved timestamps, one forward migration, collision rollback and old role handoff.",
+      "startedAt": "2026-12-08T02:33:34+00:00",
+      "endedAt": "2026-12-08T02:33:47+00:00",
+      "logSha256": "285867aa2e89664acf1a84f0e63596a5a7e1296c427cc368b6af32667f1e81b7"
     }
   ]
 }

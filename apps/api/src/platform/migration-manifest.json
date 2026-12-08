@@ -240,6 +240,7 @@
     {"version": "0238_qc_frozen_wage_process_name", "checksum": "2e7eb41120a1e3749f1aab96677e8eb61f7bff472c4e7527ac133642d53c9a9d"},
     {"version": "0239_qc_craft_receiving_quantity_priority", "checksum": "cd89ee8ffa4855726f429c3560ea9601420d225028d89a717a1254947c74f7f7"},
     {"version": "0240_receiving_packing_roles", "checksum": "e6480ff14564db9e378c9c777ef19ad4f0a9225c37c2721b11a4b871c119c000"}
+    ,{"version": "0241_m1_digital_customer_catalog_structure", "checksum": "d0ed4101f544d715ed68405366ed2c7f4c9e0f2fc450e2d160a99a4f05bf005c"}
   ]
 }
 

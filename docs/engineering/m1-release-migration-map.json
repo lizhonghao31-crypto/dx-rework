@@ -1,0 +1,2767 @@
+{
+  "mainBase": "234614533dc26041aaa2c652c15bf165da698b46",
+  "releaseSource": "1faf2a03aea5ffec2523b7064fe8c49c4871983a",
+  "commonAncestor": "04d5c079b3cc767ffc974f24a63dcd0ab1073b6e",
+  "v4PlanRevision": 4,
+  "scope": "Code-only isolated M1; static object index for held migrations is only triage, not permission to execute.",
+  "verifiedMainHistory": {
+    "count": 240,
+    "last": "0240_receiving_packing_roles",
+    "orderedVersionTabChecksumLfSha256": "e99bca6f80da17e75809e880610cb6981af4ed6fae108eb54f4dc4e5cdab368f",
+    "matchesProductionReadOnlyReceipt": true,
+    "mainOnly": [
+      "0233_jiashun_contract_clerk",
+      "0234_finance_cutting_readonly",
+      "0235_sourcing_formal_style_uniqueness",
+      "0236_sourcing_contract_schedule_dates",
+      "0237_qc_independent_craft_quantities",
+      "0238_qc_frozen_wage_process_name",
+      "0239_qc_craft_receiving_quantity_priority",
+      "0240_receiving_packing_roles"
+    ],
+    "sameFullIdentityAndChecksum": 232,
+    "checksumConflictsByFullIdentity": 0
+  },
+  "verifiedReleaseHistory": {
+    "count": 345,
+    "last": "0330_development_same_order_board_brief",
+    "releaseOnly": 113,
+    "classCounts": {
+      "A": 68,
+      "S": 42,
+      "N": 3
+    }
+  },
+  "included": {
+    "target": "0241_m1_digital_customer_catalog_structure",
+    "sha256": "d0ed4101f544d715ed68405366ed2c7f4c9e0f2fc450e2d160a99a4f05bf005c",
+    "source": "0218_digital_production_identity",
+    "sourceSha256": "f8b0d57fea1690f35a73d1f96660f9418f3984f708a89ffa5ee0c8625bbff1e0",
+    "object": "digital_production_customers",
+    "initialRows": 0,
+    "dependencies": [],
+    "firstFutureConsumer": "identity-service.ts listCustomers; development-service.ts validates customer on draft. The later merchandiser columns, authorization, and approved production-owned records must precede ON.",
+    "existingObjectPolicy": "Any same-name relation at target schema aborts CREATE TABLE. No IF NOT EXISTS or automatic reuse.",
+    "liveLocks": "Not certified here. New relation lock and schema catalog writes only; no DDL targeting legacy relations."
+  },
+  "pending": [
+    "Source and order relations depend on existing app_users and production_order_roots; introducing internal FK triggers on those old relations needs explicit review and old-role A/B proof.",
+    "0219 and 0285 add default merchandiser fields; the FK adds old app_users constraint triggers, while defaults/permissions and source of production-only rows need separate closure. No backfill.",
+    "Hold shared functions/triggers/RLS/ACL, all role definitions/bindings, all customer data and any downstream task integration. 3.3 chain selection is not decided by this PR."
+  ],
+  "releaseOnlyMigrations": [
+    {
+      "source": "0218_digital_production_identity",
+      "sha256": "f8b0d57fea1690f35a73d1f96660f9418f3984f708a89ffa5ee0c8625bbff1e0",
+      "v4": "A",
+      "disposition": "empty-table-ddl-only",
+      "target": "0241_m1_digital_customer_catalog_structure",
+      "staticObjectIndex": {
+        "tables": [
+          "digital_production_child_lines",
+          "digital_production_child_links",
+          "digital_production_commands",
+          "digital_production_customers",
+          "digital_production_orders",
+          "digital_production_po_lines",
+          "digital_production_po_sizes",
+          "digital_production_sources"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "cutting_orders",
+          "digital_production_child_links",
+          "digital_production_customers",
+          "digital_production_orders",
+          "digital_production_po_lines",
+          "digital_production_sources",
+          "pattern_room_orders",
+          "production_order_roots",
+          "receiving_receipts",
+          "rework_orders",
+          "sourcing_cases",
+          "sourcing_production_orders"
+        ],
+        "changedTables": [
+          "digital_production_child_links",
+          "digital_production_orders"
+        ],
+        "routines": [
+          "guard_digital_child_sourcing",
+          "guard_digital_order_identity"
+        ],
+        "triggers": [
+          "digital_child_sourcing_guard",
+          "digital_order_identity_guard",
+          "digital_production_child_lines_immutable",
+          "digital_production_child_links_immutable",
+          "digital_production_commands_immutable",
+          "digital_source_identity_guard"
+        ],
+        "directWriteTargets": [
+          "digital_production_customers"
+        ]
+      }
+    },
+    {
+      "source": "0219_digital_production_access",
+      "sha256": "c658d487c51af50a685a74ee2e171c2f1f36d9441e53cda73d6b0e5cad194274",
+      "v4": "A",
+      "disposition": "hold-customer-merchandiser-shared-fk-and-permission-separately",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_production_delegations",
+          "digital_production_delivery_decisions",
+          "digital_production_delivery_requests",
+          "digital_production_task_access"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "business_roles",
+          "digital_production_delivery_requests",
+          "digital_production_orders",
+          "digital_production_sources",
+          "digital_production_task_access"
+        ],
+        "changedTables": [
+          "business_roles",
+          "capability_catalog",
+          "digital_production_customers",
+          "role_capabilities"
+        ],
+        "routines": [
+          "digital_delegation_revoke_only",
+          "digital_task_access_identity_guard"
+        ],
+        "triggers": [
+          "digital_delegation_history",
+          "digital_delivery_decision_immutable",
+          "digital_delivery_request_immutable",
+          "digital_task_access_identity"
+        ],
+        "directWriteTargets": [
+          "business_roles",
+          "capability_catalog",
+          "role_capabilities"
+        ]
+      }
+    },
+    {
+      "source": "0220_digital_production_tasks",
+      "sha256": "33c2091888b53ae3e386c448b9c10651fac59fbd047003894faa67c86db45f0c",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_production_deadline_policies",
+          "digital_production_deadline_revisions",
+          "digital_production_event_intents",
+          "digital_production_resource_lifecycle",
+          "digital_production_task_conditions",
+          "digital_production_task_dependencies",
+          "digital_production_task_events",
+          "digital_production_tasks"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_production_deadline_policies",
+          "digital_production_orders",
+          "digital_production_sources",
+          "digital_production_task_access",
+          "digital_production_task_events",
+          "digital_production_tasks",
+          "production_order_node_clocks"
+        ],
+        "changedTables": [
+          "digital_production_task_access"
+        ],
+        "triggers": [
+          "digital_deadline_policy_history",
+          "digital_deadline_revision_history",
+          "digital_event_intent_history",
+          "digital_task_event_history"
+        ],
+        "directWriteTargets": [
+          "digital_production_deadline_policies"
+        ]
+      }
+    },
+    {
+      "source": "0221_digital_production_notifications",
+      "sha256": "f97b46f3e3bd86bf764e7a2d8d2f523c2d0ef07a207c35d7bed62c9f222d1bda",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_production_notification_events",
+          "digital_production_notification_projection",
+          "digital_production_notification_receipts"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_production_deadline_revisions",
+          "digital_production_event_intents",
+          "digital_production_notification_events",
+          "digital_production_tasks"
+        ],
+        "changedTables": [
+          "digital_production_event_intents"
+        ],
+        "triggers": [
+          "digital_notification_event_history"
+        ]
+      }
+    },
+    {
+      "source": "0222_digital_development_documents",
+      "sha256": "d8f21da27b906eb9619ce651fb70cffd43dbc2be88c32bab4c5190855a248feb",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_development_attachment_bindings",
+          "digital_development_documents",
+          "digital_development_material_events",
+          "digital_development_notices"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "attachments",
+          "digital_development_documents",
+          "digital_production_notification_events",
+          "digital_production_sources",
+          "digital_production_tasks"
+        ],
+        "changedTables": [
+          "digital_development_material_events",
+          "digital_production_notification_events"
+        ],
+        "routines": [
+          "guard_digital_development_publication"
+        ],
+        "triggers": [
+          "digital_development_attachment_history",
+          "digital_development_material_history_immutable",
+          "digital_development_publication_immutable"
+        ]
+      }
+    },
+    {
+      "source": "0223_digital_development_execution",
+      "sha256": "ee3427ba4cce450d3cffc464ddd5701fd651604a450a88e64087de5be54b14b7",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_development_dispatch",
+          "digital_development_execution_facts",
+          "digital_development_upload_purposes"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "attachments",
+          "digital_production_sources",
+          "digital_production_tasks"
+        ],
+        "triggers": [
+          "digital_development_execution_history_immutable",
+          "digital_development_upload_purpose_immutable"
+        ],
+        "directWriteTargets": [
+          "digital_production_deadline_policies"
+        ]
+      }
+    },
+    {
+      "source": "0224_digital_development_route",
+      "sha256": "5f57dc1202b50b172f2db8347647dfcda4c8c76c9ed17b634cf11a2799871244",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_development_pattern_links",
+          "digital_development_route_facts"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_production_sources",
+          "digital_production_tasks",
+          "pattern_room_orders"
+        ],
+        "triggers": [
+          "digital_development_pattern_link_immutable",
+          "digital_development_route_history_immutable"
+        ],
+        "directWriteTargets": [
+          "digital_production_deadline_policies"
+        ]
+      }
+    },
+    {
+      "source": "0225_digital_development_rounds",
+      "sha256": "299ac4b17ef8a618a4b740b8ffcc30d377b4c51ca6b1880dbe1e19d49514a6f3",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_development_round_drafts",
+          "digital_development_rounds"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_production_sources",
+          "digital_production_tasks"
+        ],
+        "changedTables": [
+          "digital_development_material_events",
+          "digital_development_notices"
+        ],
+        "triggers": [
+          "digital_development_round_immutable"
+        ],
+        "viewDefinitions": [
+          "digital_development_current_documents"
+        ]
+      }
+    },
+    {
+      "source": "0226_digital_production_budgets",
+      "sha256": "83432181bd2ee6d48ce44abb854edc554d4a0213a4a2b95301243226b35bd144",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_budget_attachment_bindings",
+          "digital_budget_documents",
+          "digital_budget_image_copies",
+          "digital_budget_preparations",
+          "digital_budget_versions"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "attachments",
+          "digital_budget_versions",
+          "digital_production_orders",
+          "digital_production_tasks"
+        ],
+        "changedTables": [
+          "sourcing_cases"
+        ],
+        "routines": [
+          "guard_budget_sourcing_generation"
+        ],
+        "triggers": [
+          "budget_sourcing_generation_guard",
+          "digital_budget_attachment_bindings_immutable",
+          "digital_budget_versions_immutable"
+        ],
+        "directWriteTargets": [
+          "digital_production_deadline_policies"
+        ]
+      }
+    },
+    {
+      "source": "0227_digital_production_instructions",
+      "sha256": "bd40ce060768ee0449d9178113e4673002cdee6bf7c8ffd58cdca354ce0ca685",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_instruction_attachment_bindings",
+          "digital_instruction_date_decisions",
+          "digital_instruction_date_requests",
+          "digital_instruction_documents",
+          "digital_instruction_notices",
+          "digital_instruction_versions"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "attachments",
+          "digital_instruction_date_requests",
+          "digital_production_notification_events",
+          "digital_production_orders"
+        ],
+        "changedTables": [
+          "digital_production_notification_events"
+        ],
+        "triggers": [
+          "digital_instruction_attachments_immutable",
+          "digital_instruction_dates_immutable",
+          "digital_instruction_decisions_immutable",
+          "digital_instruction_versions_immutable"
+        ]
+      }
+    },
+    {
+      "source": "0228_digital_bulk_preparation",
+      "sha256": "c50f93ea731b5e9e2b8cab781ad870bb53a1bef8271b913720d63d6efb5e7bb6",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_bulk_dispatch",
+          "digital_bulk_preparation_facts",
+          "digital_bulk_preparations"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_bulk_preparations",
+          "digital_instruction_versions",
+          "digital_production_orders",
+          "digital_production_sources",
+          "digital_production_tasks",
+          "sourcing_approval_snapshots"
+        ],
+        "routines": [
+          "guard_cutting_record_creation"
+        ],
+        "triggers": [
+          "digital_bulk_preparation_fact_immutable",
+          "digital_bulk_preparation_immutable"
+        ]
+      }
+    },
+    {
+      "source": "0229_digital_bulk_cutting",
+      "sha256": "be60e800d1c513da9ae9e25463eba2a92d9ca69b86489f847269743d0e1672bb",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_bulk_cutting_completions"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_bulk_preparations",
+          "digital_production_orders",
+          "digital_production_tasks"
+        ],
+        "routines": [
+          "guard_cutting_record_creation",
+          "guard_sourcing_style_revision"
+        ],
+        "triggers": [
+          "digital_bulk_cutting_completion_immutable"
+        ],
+        "directWriteTargets": [
+          "digital_production_deadline_policies"
+        ]
+      }
+    },
+    {
+      "source": "0230_digital_factory_flow",
+      "sha256": "1d1fe7d53d4f84f8d0fc28b3b4bd309928f99e2df3e589f749ce5948e3b4ed18",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_factory_facts",
+          "digital_factory_qc",
+          "digital_factory_routes"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_bulk_cutting_completions",
+          "digital_factory_facts",
+          "digital_factory_routes",
+          "digital_production_orders",
+          "digital_production_po_lines"
+        ],
+        "routines": [
+          "guard_sourcing_production_creation"
+        ],
+        "triggers": [
+          "digital_factory_fact_immutable",
+          "digital_factory_qc_immutable",
+          "digital_factory_route_immutable"
+        ],
+        "directWriteTargets": [
+          "digital_production_deadline_policies"
+        ]
+      }
+    },
+    {
+      "source": "0231_digital_order_closure",
+      "sha256": "b1698097af226f2c0a2a52fe5463f54365dde375fe45e40f4b11677b778ba782",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_order_closures"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "audit_events",
+          "digital_production_orders"
+        ],
+        "routines": [
+          "guard_digital_special_closure"
+        ],
+        "triggers": [
+          "digital_order_closure_immutable",
+          "digital_special_closure_authorized"
+        ]
+      }
+    },
+    {
+      "source": "0232_reconcile_contract_and_digital_histories",
+      "sha256": "e80fa66d9ae060a43430a8bed70513ecac17ae6daed729e307921fcae66b56c3",
+      "v4": "N",
+      "disposition": "excluded",
+      "target": null,
+      "staticObjectIndex": {}
+    },
+    {
+      "source": "0233_manual_contract_template_provenance",
+      "sha256": "0e32998f7fabaf770e7a0eaaa7e9ef44063f3c5f0089f9a9672f1201407d7194",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "routines": [
+          "guard_sourcing_contract_information_refresh"
+        ]
+      }
+    },
+    {
+      "source": "0234_receiving_packing_cutting_group",
+      "sha256": "626a799a577829a078f9d1993c5141e1f988b936d7800e159d36da08516cd635",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "routines": [
+          "guard_receiving_packing_revision_insert"
+        ]
+      }
+    },
+    {
+      "source": "0235_factory_change_contract_content",
+      "sha256": "997e7ae755456834d6818d259cd8dd2f864c6404a8fb476da3e7a4dcd4e98573",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "routines": [
+          "guard_sourcing_contract_content_creation",
+          "sourcing_contract_content_for_factory_change"
+        ]
+      }
+    },
+    {
+      "source": "0236_factory_remainder_executions",
+      "sha256": "202f1392b72b22b5e011025c16b4a82d727260b8bcc27a989d768c1b241798c8",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "sourcing_production_factory_transfer_lines",
+          "sourcing_production_factory_transfers"
+        ],
+        "foreignKeyReferences": [
+          "operation_events",
+          "sourcing_decisions",
+          "sourcing_production_factory_transfers",
+          "sourcing_production_orders",
+          "sourcing_production_shipments"
+        ],
+        "changedTables": [
+          "sourcing_finance_reconciliations",
+          "sourcing_production_progress_snapshots",
+          "sourcing_production_receipt_links",
+          "sourcing_production_reports",
+          "sourcing_production_shipments",
+          "sourcing_production_transitions"
+        ],
+        "routines": [
+          "capture_sourcing_production_progress",
+          "guard_sourcing_current_contract",
+          "guard_sourcing_decision_insert",
+          "guard_sourcing_factory_allocation_complete",
+          "guard_sourcing_factory_change_request_insert",
+          "guard_sourcing_factory_execution",
+          "guard_sourcing_factory_finance_transition",
+          "guard_sourcing_factory_transfer_line",
+          "guard_sourcing_production_execution",
+          "guard_sourcing_production_progress_snapshot",
+          "guard_sourcing_production_receipt_link",
+          "guard_sourcing_production_report",
+          "guard_sourcing_production_shipment",
+          "guard_sourcing_production_transition",
+          "guard_sourcing_reconciliation_insert",
+          "sourcing_factory_delivery_date",
+          "sourcing_factory_execution_lines",
+          "sourcing_factory_order_status",
+          "sourcing_factory_remaining_lines",
+          "sourcing_production_factory_reporter_allowed"
+        ],
+        "triggers": [
+          "sourcing_factory_allocation_complete",
+          "sourcing_factory_execution_guard",
+          "sourcing_factory_finance_transition_guard",
+          "sourcing_factory_transfer_line_guard"
+        ],
+        "viewDefinitions": [
+          "effective_sourcing_production_reports",
+          "sourcing_production_factory_orders"
+        ],
+        "directWriteTargets": [
+          "sourcing_production_progress_snapshots"
+        ]
+      }
+    },
+    {
+      "source": "0237_digital_po_identity_dates",
+      "sha256": "ec37ddecdd1d903f7fdd86f1c064d5186cfe15707462bcc7c2cca1099e2e43b2",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_po_date_changes"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "audit_events",
+          "digital_production_po_lines"
+        ],
+        "changedTables": [
+          "digital_production_po_lines"
+        ],
+        "routines": [
+          "guard_digital_po_date_change",
+          "guard_digital_po_date_commit",
+          "guard_digital_po_date_effective",
+          "guard_digital_po_number_identity"
+        ],
+        "triggers": [
+          "digital_po_date_changes_commit",
+          "digital_po_date_changes_guard",
+          "digital_po_date_changes_immutable",
+          "digital_po_date_changes_no_truncate",
+          "digital_po_date_effective_guard",
+          "digital_po_number_identity_guard"
+        ]
+      }
+    },
+    {
+      "source": "0238_digital_po_customer_requests",
+      "sha256": "536b93f7228d41103d39aa612aa9171a8387633dc4acbc46c3382a7aa1ae7b7f",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_po_customer_decisions",
+          "digital_po_customer_request_lines",
+          "digital_po_customer_requests"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "audit_events",
+          "digital_po_customer_requests",
+          "digital_production_orders",
+          "digital_production_po_lines"
+        ],
+        "routines": [
+          "guard_digital_po_customer_decision_commit",
+          "guard_digital_po_customer_line_insert",
+          "guard_digital_po_customer_request_commit"
+        ],
+        "triggers": [
+          "digital_po_customer_decision_commit",
+          "digital_po_customer_decisions_immutable",
+          "digital_po_customer_decisions_no_truncate",
+          "digital_po_customer_line_insert",
+          "digital_po_customer_request_commit",
+          "digital_po_customer_request_lines_immutable",
+          "digital_po_customer_request_lines_no_truncate",
+          "digital_po_customer_requests_immutable",
+          "digital_po_customer_requests_no_truncate"
+        ]
+      }
+    },
+    {
+      "source": "0239_sourcing_po_factory_dates",
+      "sha256": "709cc28049ca610a56cc98c2a55e4791eb7b3f4f192da1599b76eae45e1ca93d",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "routines": [
+          "guard_sourcing_contract_po_dates",
+          "sourcing_contract_content_for_factory_change",
+          "sourcing_effective_delivery_date"
+        ],
+        "triggers": [
+          "sourcing_contract_po_dates_guard"
+        ]
+      }
+    },
+    {
+      "source": "0240_digital_merchandiser_handover",
+      "sha256": "ee01893516d6946d5d5c9dfeb97cb5b0458502581b1657425afa881deb9e5d3a",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "routines": [
+          "digital_merchandiser_todo_transfer",
+          "digital_sourcing_actor_can_write",
+          "digital_sourcing_current_merchandiser",
+          "guard_rework_todos_update",
+          "guard_sourcing_case_correction",
+          "guard_sourcing_style_revision",
+          "project_todo_external_lifecycle"
+        ]
+      }
+    },
+    {
+      "source": "0241_contract_version_review_transfer_delivery",
+      "sha256": "70761c9c3011af9660d2a7bac0434eb862d907404de2a68ff6386c632eb9230e",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "changedTables": [
+          "sourcing_case_transitions"
+        ],
+        "routines": [
+          "guard_digital_po_date_change",
+          "guard_sourcing_contract_content_creation",
+          "guard_sourcing_contract_information_refresh",
+          "guard_sourcing_transfer_delivery_approval",
+          "guard_sourcing_transfer_delivery_request",
+          "guard_sourcing_transition_insert",
+          "sourcing_authorized_transfer_po_snapshot",
+          "sourcing_contract_content_for_factory_change",
+          "sourcing_effective_delivery_date",
+          "sourcing_po_factory_date_locked"
+        ],
+        "triggers": [
+          "sourcing_transfer_delivery_approval",
+          "sourcing_transfer_delivery_request"
+        ]
+      }
+    },
+    {
+      "source": "0242_warehouse_supervisor_digital_dispatch",
+      "sha256": "970d9bfac3cd416b6f600890bf99c7ccc7565614db65caa6a7d7618d02845104",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "routines": [
+          "guard_sourcing_production_creation"
+        ]
+      }
+    },
+    {
+      "source": "0243_misc_order_stable_association",
+      "sha256": "da197c78527196f9dd70909433a16f3b358c00eb424d2e9bf2b7872181a615a5",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "changedTables": [
+          "pattern_room_orders"
+        ]
+      }
+    },
+    {
+      "source": "0244_development_sewing_result_attachments",
+      "sha256": "2ffcf0e87fce2365db8ddd1b5392059c49dd157e88b56d6e87041cdebdcde1b9",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "foreignKeyReferences": [
+          "digital_production_tasks"
+        ],
+        "changedTables": [
+          "digital_development_upload_purposes"
+        ]
+      }
+    },
+    {
+      "source": "0245_development_pattern_result_attachments",
+      "sha256": "0d0b85f6f13ba9962c9f4b6fad4bdb73bceafd5ced2202b32ae343a25083d695",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "changedTables": [
+          "digital_development_upload_purposes"
+        ]
+      }
+    },
+    {
+      "source": "0246_development_round_arrangements",
+      "sha256": "13abe894f8ca7ddb532565cd939a591d6e6dc7e79db802157764c486a761dfd6",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_development_round_arrangements"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_production_sources"
+        ],
+        "triggers": [
+          "digital_development_round_arrangements_no_delete"
+        ]
+      }
+    },
+    {
+      "source": "0247_development_material_verification",
+      "sha256": "2b70ce27f139d95597ca06cad847e419f56e856a7fcaf8c1fe8ed80a8a3b3577",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_development_material_verifications"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_production_sources",
+          "digital_production_tasks"
+        ],
+        "triggers": [
+          "digital_development_material_verifications_no_delete"
+        ]
+      }
+    },
+    {
+      "source": "0248_development_document_amendments",
+      "sha256": "5e7181b85079649a866a962848477997874c7b86ff9e2178db0e90cf352bdd08",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_development_amendment_drafts",
+          "digital_development_amendments"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_development_documents",
+          "digital_production_tasks"
+        ],
+        "changedTables": [
+          "digital_development_material_verifications"
+        ],
+        "triggers": [
+          "digital_development_amendment_immutable"
+        ],
+        "viewDefinitions": [
+          "digital_development_amended_current_documents",
+          "digital_development_effective_documents",
+          "digital_development_effective_rounds"
+        ],
+        "directWriteTargets": [
+          "digital_production_deadline_policies"
+        ]
+      }
+    },
+    {
+      "source": "0249_shared_auxiliary_catalog",
+      "sha256": "6644394f11095233560b233ac22472f1b8cdb321a2b8999f8c666a4abde3df17",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "auxiliary_catalog_items",
+          "auxiliary_catalog_merges",
+          "auxiliary_catalog_versions"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "auxiliary_catalog_items",
+          "auxiliary_catalog_versions",
+          "operation_events"
+        ],
+        "changedTables": [
+          "capability_catalog",
+          "role_capabilities"
+        ],
+        "triggers": [
+          "auxiliary_catalog_merge_immutable",
+          "auxiliary_catalog_version_immutable"
+        ],
+        "directWriteTargets": [
+          "capability_catalog",
+          "role_capabilities"
+        ]
+      }
+    },
+    {
+      "source": "0250_todo_content_reads",
+      "sha256": "146cc69ba897d7beafef88e3a4fd9d3e8411441fd672124db4c6c4576c79a038",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "todo_content_reads"
+        ],
+        "foreignKeyReferences": [
+          "app_users"
+        ],
+        "triggers": [
+          "todo_content_read_immutable"
+        ]
+      }
+    },
+    {
+      "source": "0251_contract_price_acceptance_bridge",
+      "sha256": "fcaddd8b378656f7ff65e994c809c6e981d093f0a27d108ed0e9877a2806ff11",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "routines": [
+          "digital_merchandiser_todo_transfer",
+          "guard_sourcing_decision_insert",
+          "guard_sourcing_factory_execution",
+          "guard_sourcing_transition_insert",
+          "sourcing_factory_execution_basis",
+          "sourcing_factory_remaining_lines"
+        ]
+      }
+    },
+    {
+      "source": "0252_digital_sla_configuration_snapshots",
+      "sha256": "2cc2dceefe7fc33ebab4e2fc5c05acf14164cbb8dd6456f45e181b2fa3ecffa7",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_sla_configurations",
+          "digital_sla_order_snapshots"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_sla_configurations",
+          "production_order_roots"
+        ],
+        "triggers": [
+          "digital_sla_configuration_history",
+          "digital_sla_order_snapshot_history"
+        ]
+      }
+    },
+    {
+      "source": "0253_digital_sla_plan_history",
+      "sha256": "cf60cfc2f2d1261550d38e14352596925bddd27c14218b08a9483ba412f1cc7c",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_sla_node_facts",
+          "digital_sla_plans"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_sla_order_snapshots",
+          "digital_sla_plans",
+          "production_order_roots"
+        ],
+        "triggers": [
+          "digital_sla_fact_history",
+          "digital_sla_plan_history"
+        ]
+      }
+    },
+    {
+      "source": "0254_digital_sla_policy_references",
+      "sha256": "791c0cb1f2d43297995560cc3716344d4907ca781738cb36a50c4165aeb3eee9",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "changedTables": [
+          "digital_sla_configurations"
+        ],
+        "routines": [
+          "guard_digital_sla_policy_publication"
+        ],
+        "triggers": [
+          "digital_sla_policy_publication_guard"
+        ]
+      }
+    },
+    {
+      "source": "0255_development_sla_enrollment",
+      "sha256": "b18621d1203982798c64ebbe88ea56c31bf7a04b09f886ceac697e1bee0aeec6",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_development_external_pattern_receipts",
+          "digital_development_external_patterns",
+          "digital_development_fixed_cutting",
+          "digital_development_inherited_files",
+          "digital_development_revision_sources",
+          "digital_development_sla_plans"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "attachments",
+          "digital_development_external_patterns",
+          "digital_development_revision_sources",
+          "digital_production_sources",
+          "digital_sla_configurations"
+        ],
+        "changedTables": [
+          "digital_development_notices",
+          "digital_development_route_facts",
+          "digital_development_upload_purposes",
+          "digital_production_deadline_revisions"
+        ],
+        "triggers": [
+          "digital_development_fixed_cutting_history",
+          "digital_development_inherited_file_history",
+          "digital_development_revision_source_history",
+          "digital_development_sla_plan_history",
+          "digital_external_pattern_receipt_history",
+          "digital_external_pattern_request_history"
+        ],
+        "directWriteTargets": [
+          "digital_production_deadline_policies"
+        ]
+      }
+    },
+    {
+      "source": "0256_bulk_parallel_preparation",
+      "sha256": "b5cce8b4e7fec581356297f66132be3294640f46dcef24242df3e352cf08d35d",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "foreignKeyReferences": [
+          "digital_sla_order_snapshots"
+        ],
+        "changedTables": [
+          "digital_bulk_preparations"
+        ]
+      }
+    },
+    {
+      "source": "0257_factory_batch_scope",
+      "sha256": "1b4757e82e72f455358a55aa1d64bea801b44cff67e8c2553f91e74f97cec45a",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "changedTables": [
+          "digital_factory_qc",
+          "digital_factory_routes"
+        ],
+        "routines": [
+          "guard_factory_batch_scope"
+        ],
+        "triggers": [
+          "factory_batch_scope"
+        ]
+      }
+    },
+    {
+      "source": "0258_ship_sample_date_target",
+      "sha256": "80981f294af226fc562c2ac55d2f025eaf1a1f39c89bd32c5453b57b393d16e7",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "changedTables": [
+          "digital_production_deadline_revisions"
+        ]
+      }
+    },
+    {
+      "source": "0259_factory_production_qc_task",
+      "sha256": "96eb14ed8575fdc96dfb20741e4a52d7abb0936e6c831fe6c67bed48ae6ce5a5",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "directWriteTargets": [
+          "digital_production_deadline_policies"
+        ]
+      }
+    },
+    {
+      "source": "0260_digital_closure_owner_authority",
+      "sha256": "e1299660700d0718eb67ac8356117841327b05c91cfa01874dfbc71e76c6b371",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "routines": [
+          "guard_digital_special_closure"
+        ]
+      }
+    },
+    {
+      "source": "0261_factory_change_guard_history_convergence",
+      "sha256": "76b674ea3650ae8a73a346df323f4fb347b4b3fb3a7eab3c7337831c905b4703",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "routines": [
+          "guard_sourcing_factory_change_request_insert"
+        ]
+      }
+    },
+    {
+      "source": "0262_acceptance_sla_clock",
+      "sha256": "3e690cf4e34bb8429692592685fe6b2d23f67d45616486ff2c8d93da8d73a98c",
+      "v4": "N",
+      "disposition": "excluded",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "acceptance_sla_clock_events",
+          "acceptance_sla_clock_receipts",
+          "acceptance_sla_clock_resources",
+          "acceptance_sla_clock_scans",
+          "acceptance_sla_clock_scenarios"
+        ],
+        "foreignKeyReferences": [
+          "acceptance_sla_clock_scenarios",
+          "app_users",
+          "audit_events",
+          "digital_sla_configurations"
+        ],
+        "routines": [
+          "acceptance_sla_clock_guard_resource",
+          "acceptance_sla_clock_guard_scenario"
+        ],
+        "triggers": [
+          "acceptance_sla_clock_event_immutable",
+          "acceptance_sla_clock_receipt_immutable",
+          "acceptance_sla_clock_resource_guard",
+          "acceptance_sla_clock_resource_immutable",
+          "acceptance_sla_clock_scenario_guard"
+        ]
+      }
+    },
+    {
+      "source": "0263_contract_business_ready_facts",
+      "sha256": "ddeacbaf10de93863201f46a3c62a85296aaee8d42d650863e4561fd7391fa96",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "sourcing_contract_business_ready_facts"
+        ],
+        "foreignKeyReferences": [
+          "attachments",
+          "operation_events",
+          "sourcing_cases",
+          "sourcing_contract_documents"
+        ],
+        "routines": [
+          "guard_sourcing_contract_business_ready"
+        ],
+        "triggers": [
+          "sourcing_contract_business_ready_guard",
+          "sourcing_contract_business_ready_immutable"
+        ]
+      }
+    },
+    {
+      "source": "0264_production_reporting_business_calendar",
+      "sha256": "f28584627d1d587ca7bc29e98602977fb4161f1f012ba4c965db9377a8cef4a5",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "routines": [
+          "guard_sourcing_production_execution",
+          "guard_sourcing_production_report",
+          "guard_sourcing_production_transition",
+          "sourcing_production_business_date",
+          "sourcing_production_clock_scope"
+        ]
+      }
+    },
+    {
+      "source": "0265_contract_return_business_time",
+      "sha256": "ea102e436b5d9c11350e72ca43ade97f976125014ad570baff5c081acd9932aa",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "sourcing_contract_return_business_facts"
+        ],
+        "foreignKeyReferences": [
+          "operation_events",
+          "sourcing_cases",
+          "sourcing_contract_return_submissions"
+        ],
+        "routines": [
+          "guard_sourcing_contract_return_business_fact",
+          "sourcing_contract_return_assert_environment",
+          "sourcing_contract_return_business_state",
+          "sourcing_contract_return_clock_evidence",
+          "sourcing_contract_return_clock_scope"
+        ],
+        "triggers": [
+          "sourcing_contract_return_business_fact_guard",
+          "sourcing_contract_return_business_fact_immutable"
+        ]
+      }
+    },
+    {
+      "source": "0266_new_flow_creation_context",
+      "sha256": "9683e62e89bcc0107d095983175e9d0e53ff07b64185429a2070bae45e27e528",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_design_code_registry"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_production_sources"
+        ],
+        "changedTables": [
+          "digital_production_orders"
+        ]
+      }
+    },
+    {
+      "source": "0267_customer_quotation_budget_basis",
+      "sha256": "a479699de440210e1ba7a5682e1f6e5d4f8e7a8d99f390b61bf7fdc9b891573f",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_budget_quote_conversions",
+          "digital_commercial_order_rules",
+          "digital_quotation_documents",
+          "digital_quotation_versions"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_budget_quote_conversions",
+          "digital_production_customers",
+          "digital_production_orders",
+          "digital_production_sources",
+          "digital_quotation_documents",
+          "digital_quotation_versions"
+        ],
+        "changedTables": [
+          "digital_budget_documents",
+          "digital_budget_versions",
+          "digital_quotation_documents"
+        ],
+        "routines": [
+          "enrol_customer_quotation_policy",
+          "guard_customer_quotation_budget_publication",
+          "guard_quotation_resource"
+        ],
+        "triggers": [
+          "customer_quotation_budget_publication",
+          "digital_budget_conversion_immutable",
+          "digital_commercial_rule_immutable",
+          "digital_customer_quotation_policy",
+          "digital_quotation_resource_guard",
+          "digital_quotation_version_immutable"
+        ],
+        "directWriteTargets": [
+          "digital_commercial_order_rules"
+        ]
+      }
+    },
+    {
+      "source": "0268_development_technical_evidence",
+      "sha256": "151ef7cbe0208d5a657f3e3e21ee5f2e8fcea0f35cc16703be4ba5c5bae7b979",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_development_artifact_heads",
+          "digital_development_artifact_inheritances",
+          "digital_development_artifact_versions",
+          "digital_development_cycle_rounds",
+          "digital_development_cycle_standards",
+          "digital_development_external_intervals",
+          "digital_development_final_comments",
+          "digital_development_patch_decisions",
+          "digital_development_patch_issues",
+          "digital_development_patch_native_rounds",
+          "digital_development_patch_tasks",
+          "digital_development_preparation_basis",
+          "digital_development_size_review_requests",
+          "digital_development_size_review_results",
+          "digital_development_technical_enrollments",
+          "digital_development_technical_material_decisions",
+          "digital_development_technical_templates",
+          "digital_development_urgent_events"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_development_artifact_heads",
+          "digital_development_artifact_versions",
+          "digital_development_cycle_rounds",
+          "digital_development_cycle_standards",
+          "digital_development_final_comments",
+          "digital_development_patch_decisions",
+          "digital_development_patch_issues",
+          "digital_development_size_review_requests",
+          "digital_development_technical_enrollments",
+          "digital_production_sources",
+          "digital_production_tasks",
+          "pattern_room_rounds"
+        ],
+        "changedTables": [
+          "attachments",
+          "digital_development_artifact_heads",
+          "digital_development_route_facts",
+          "digital_development_upload_purposes"
+        ],
+        "routines": [
+          "guard_development_artifact_head_identity",
+          "guard_development_technical_scope"
+        ],
+        "triggers": [
+          "development_artifact_head_identity",
+          "development_artifact_scope",
+          "development_review_request_scope",
+          "development_review_result_scope",
+          "immutable_history"
+        ],
+        "directWriteTargets": [
+          "digital_development_cycle_standards",
+          "digital_production_deadline_policies"
+        ]
+      }
+    },
+    {
+      "source": "0269_series_plans_short_lead",
+      "sha256": "879a472aea12a3eb1ab028ebd0615869537a6d598491c9b75877d19c5f795d5e",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_series_context_changes",
+          "digital_series_plans",
+          "digital_series_profiles",
+          "digital_series_request_decisions",
+          "digital_series_requests",
+          "digital_series_source_events",
+          "digital_short_lead_consumptions",
+          "digital_short_lead_decisions",
+          "digital_short_lead_requests"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "audit_events",
+          "digital_production_customers",
+          "digital_production_sources",
+          "digital_series_plans",
+          "digital_series_requests",
+          "digital_series_source_events",
+          "digital_short_lead_decisions",
+          "digital_short_lead_requests",
+          "production_order_roots"
+        ],
+        "routines": [
+          "forbid_series_history_change",
+          "guard_series_evidence_scope"
+        ],
+        "triggers": [
+          "series_decision_scope",
+          "series_event_scope",
+          "series_history_no_edit",
+          "series_history_no_truncate",
+          "short_lead_consumption_scope"
+        ]
+      }
+    },
+    {
+      "source": "0270_production_readiness_materials",
+      "sha256": "214566f2a63a79caa2c2fc024ee040ddd2b2a0dee05f26a617b45624f0ea2a6d",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_bulk_work_ranges",
+          "digital_instruction_deliveries",
+          "digital_instruction_preparation_bases",
+          "digital_preparation_adoption_acknowledgements",
+          "digital_preparation_instruction_events",
+          "digital_preparation_material_versions",
+          "digital_preparation_responsibilities",
+          "digital_preparation_rule_adoptions",
+          "digital_preparation_windows"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "audit_events",
+          "business_roles",
+          "digital_bulk_preparations",
+          "digital_instruction_versions",
+          "digital_preparation_rule_adoptions",
+          "digital_production_tasks",
+          "production_order_roots"
+        ],
+        "changedTables": [
+          "digital_bulk_preparations",
+          "digital_development_technical_material_decisions",
+          "digital_series_source_events"
+        ],
+        "routines": [
+          "guard_preparation_evidence_identity"
+        ],
+        "triggers": [
+          "preparation_adoption_identity",
+          "preparation_evidence_no_edit",
+          "preparation_evidence_no_truncate",
+          "preparation_material_identity",
+          "preparation_responsibility_identity"
+        ]
+      }
+    },
+    {
+      "source": "0271_qc_production_progress",
+      "sha256": "cc03c853371ccdb7727564aaf332d7035143499f17a3ef15c44732e271b9d5b3",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_factory_task_retirements",
+          "digital_qc_progress_records",
+          "digital_qc_progress_uploads",
+          "digital_qc_supervision_settings",
+          "digital_qc_tracking_starts"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "attachments",
+          "audit_events",
+          "digital_factory_facts",
+          "digital_production_orders",
+          "digital_production_tasks",
+          "digital_qc_progress_records",
+          "digital_qc_tracking_starts",
+          "sourcing_decisions",
+          "sourcing_production_orders"
+        ],
+        "changedTables": [
+          "capability_catalog",
+          "role_capabilities"
+        ],
+        "routines": [
+          "digital_qc_order_report_allowed",
+          "digital_qc_report_allowed",
+          "guard_digital_qc_progress_record",
+          "guard_sourcing_production_report",
+          "reject_retired_factory_receipt_fact",
+          "reject_retired_factory_receipt_task"
+        ],
+        "triggers": [
+          "digital_factory_receipt_fact_retired",
+          "digital_factory_receipt_task_retired",
+          "digital_factory_task_retirement_history",
+          "digital_qc_progress_guard",
+          "digital_qc_progress_history",
+          "digital_qc_progress_upload_history",
+          "digital_qc_supervision_history",
+          "digital_qc_tracking_history"
+        ],
+        "directWriteTargets": [
+          "capability_catalog",
+          "digital_factory_task_retirements",
+          "digital_production_tasks",
+          "role_capabilities"
+        ]
+      }
+    },
+    {
+      "source": "0272_bulk_preshrink_instruction_choice",
+      "sha256": "de22f11faf29ec58c877278440ace0ec6852416f4a039125e822ddce7e1bd47f",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "changedTables": [
+          "digital_bulk_preparations"
+        ]
+      }
+    },
+    {
+      "source": "0273_bulk_preshrink_scoped_correction",
+      "sha256": "2e791df368bb48660b7970f6d6061edcb7598d8efc647be939cfe223d461a67a",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_bulk_preshrink_correction_ranges",
+          "digital_bulk_preshrink_corrections"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "audit_events",
+          "digital_bulk_preparation_facts",
+          "digital_bulk_preparations",
+          "digital_bulk_preshrink_corrections",
+          "digital_bulk_work_ranges",
+          "digital_instruction_versions",
+          "digital_production_orders",
+          "digital_production_sources",
+          "digital_production_task_events",
+          "digital_production_tasks",
+          "digital_sla_order_snapshots"
+        ],
+        "routines": [
+          "guard_scoped_bulk_preshrink_correction"
+        ],
+        "triggers": [
+          "digital_bulk_preshrink_correction_guard",
+          "digital_bulk_preshrink_correction_no_truncate",
+          "digital_bulk_preshrink_correction_ranges_guard",
+          "digital_bulk_preshrink_correction_ranges_no_truncate"
+        ]
+      }
+    },
+    {
+      "source": "0274_production_analysis_results",
+      "sha256": "e1959ee9a29226808fe891b1903bb4c55facc3270abee8f21b01c58cfb1514fc",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_production_analysis_results"
+        ],
+        "foreignKeyReferences": [
+          "app_users"
+        ],
+        "routines": [
+          "guard_digital_analysis_result_update"
+        ],
+        "triggers": [
+          "digital_analysis_result_no_update"
+        ]
+      }
+    },
+    {
+      "source": "0275_acceptance_control_sessions",
+      "sha256": "ccd793e5801fcd61010eaf83f8143e0640490879d643bcd7e7625e346db7fafc",
+      "v4": "N",
+      "disposition": "excluded",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "acceptance_control_sessions"
+        ]
+      }
+    },
+    {
+      "source": "0276_sla_settings_drafts",
+      "sha256": "b7eeee181bc627aa00bed358f808888663643aee7d166908e6c9a6a85988046d",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_sla_settings_drafts"
+        ],
+        "foreignKeyReferences": [
+          "app_users"
+        ],
+        "triggers": [
+          "digital_sla_settings_draft_history"
+        ]
+      }
+    },
+    {
+      "source": "0277_sla_draft_source_version",
+      "sha256": "3e4f96e66fdf6377dc1c9478f1f4c94907d3de432af0da67ed6d14c9eec8a7e9",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "foreignKeyReferences": [
+          "digital_sla_configurations"
+        ],
+        "changedTables": [
+          "digital_sla_settings_drafts"
+        ]
+      }
+    },
+    {
+      "source": "0278_journey_fact_read_model",
+      "sha256": "4dabefff025c63876f4678009e85d3636fe955c1725c34850ca10398f527cf72",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_journey_fact_models"
+        ],
+        "foreignKeyReferences": [
+          "digital_production_orders",
+          "digital_production_sources"
+        ]
+      }
+    },
+    {
+      "source": "0279_journey_fact_incremental_updates",
+      "sha256": "199bf92cde8b5181aeef78ba1e04e9a0590cee3eb89fe8ef86fac4c46ef5bd0c",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_journey_fact_changes",
+          "digital_journey_fact_retries"
+        ],
+        "routines": [
+          "digital_journey_affected",
+          "digital_journey_register_change",
+          "digital_journey_uuid"
+        ],
+        "triggers": [
+          "journey_fact_dirty"
+        ],
+        "directWriteTargets": [
+          "digital_journey_fact_changes"
+        ]
+      }
+    },
+    {
+      "source": "0280_journey_selection_facts",
+      "sha256": "dfd64e16dec3de921b34aad2143295e8880bbde2bad6c77b5d8227e95720429e",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "changedTables": [
+          "digital_journey_fact_models"
+        ]
+      }
+    },
+    {
+      "source": "0281_fixed_timeline_adoptions",
+      "sha256": "01b13784d4df01c502051eb3c67ea1435ece301a6f9b871ec160ade40a02f4bc",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_timeline_adoptions",
+          "digital_timeline_craft_steps",
+          "digital_timeline_order_routes",
+          "digital_timeline_standard_versions",
+          "digital_timeline_target_revisions",
+          "digital_timeline_task_positions"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_bulk_preparations",
+          "digital_development_cycle_standards",
+          "digital_production_orders",
+          "digital_production_po_lines",
+          "digital_production_sources",
+          "digital_production_tasks",
+          "digital_sla_configurations",
+          "digital_timeline_adoptions",
+          "digital_timeline_craft_steps"
+        ],
+        "changedTables": [
+          "digital_development_sla_plans",
+          "digital_factory_routes",
+          "digital_sla_plans"
+        ],
+        "triggers": [
+          "digital_timeline_adoption_immutable",
+          "digital_timeline_adoptions_no_truncate",
+          "digital_timeline_craft_immutable",
+          "digital_timeline_craft_steps_no_truncate",
+          "digital_timeline_order_route_immutable",
+          "digital_timeline_order_routes_no_truncate",
+          "digital_timeline_standard_immutable",
+          "digital_timeline_standard_versions_no_truncate",
+          "digital_timeline_target_immutable",
+          "digital_timeline_target_revisions_no_truncate",
+          "digital_timeline_task_position_immutable",
+          "digital_timeline_task_positions_no_truncate",
+          "journey_fact_dirty"
+        ]
+      }
+    },
+    {
+      "source": "0282_journey_fixed_progress_selectors",
+      "sha256": "9d6029e6c8d4e1de7807ae1d0491f459ff76eedf935e4f4585ef31db4c6d9c76",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "changedTables": [
+          "digital_journey_fact_models"
+        ]
+      }
+    },
+    {
+      "source": "0283_sla_settings_sets",
+      "sha256": "e7b11b60ea8246b5676a2c5be42687344146b5e23fa15dfcfa70c59623dabf24",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "foreignKeyReferences": [
+          "digital_timeline_standard_versions"
+        ],
+        "changedTables": [
+          "digital_sla_settings_drafts",
+          "digital_timeline_standard_versions"
+        ]
+      }
+    },
+    {
+      "source": "0284_order_time_plan_versions",
+      "sha256": "6ef5d4698fc3d0de8f8fa190ea6f41ccd7b68e1317b51b51c4b72a83018a91a8",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_order_time_plan_versions"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_production_orders",
+          "digital_production_sources"
+        ],
+        "triggers": [
+          "digital_order_time_plan_immutable",
+          "digital_order_time_plan_no_truncate",
+          "journey_fact_dirty"
+        ]
+      }
+    },
+    {
+      "source": "0285_order_time_settings_and_merchandisers",
+      "sha256": "3c0377e586a2332d9699b389f8fbb491995e99a73377514715edca70de2feeab",
+      "v4": "A",
+      "disposition": "hold-customer-merchandiser-shared-fk-and-permission-separately",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_customer_secondary_merchandisers",
+          "digital_order_secondary_merchandisers",
+          "digital_order_time_history_events",
+          "digital_order_time_standards",
+          "sourcing_case_secondary_merchandisers"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_order_time_standards",
+          "digital_production_customers",
+          "digital_production_orders",
+          "sourcing_cases"
+        ],
+        "changedTables": [
+          "digital_production_customers"
+        ],
+        "routines": [
+          "sourcing_additional_merchandiser_ids"
+        ],
+        "triggers": [
+          "digital_order_time_history_immutable",
+          "digital_order_time_history_no_truncate",
+          "digital_order_time_standard_immutable",
+          "digital_order_time_standard_no_truncate",
+          "journey_fact_dirty"
+        ]
+      }
+    },
+    {
+      "source": "0286_order_time_requests",
+      "sha256": "9baea9ab2d0d44669bfeb3cb0a4dc2111594bcaa16b8bd5c8ee8272de8090d36",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_order_time_request_events",
+          "digital_order_time_requests",
+          "digital_order_time_subjects"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_order_time_plan_versions",
+          "digital_order_time_requests",
+          "digital_production_orders",
+          "digital_production_sources"
+        ],
+        "changedTables": [
+          "digital_production_orders",
+          "digital_production_sources"
+        ],
+        "triggers": [
+          "digital_order_time_request_history"
+        ]
+      }
+    },
+    {
+      "source": "0287_whole_order_deletion",
+      "sha256": "5581dcf209cb437df6aab5d3088cf18a3fc2f0572f7aa58708fc5348ed27ad4e",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_whole_order_delete_requests",
+          "digital_whole_order_deleted_objects",
+          "digital_whole_order_deletions"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_production_orders",
+          "digital_production_sources",
+          "digital_whole_order_deletions",
+          "operation_events"
+        ],
+        "routines": [
+          "digital_whole_order_active",
+          "guard_receiving_batch_root_update",
+          "guard_whole_order_deleted_object",
+          "guard_whole_order_deletion_insert"
+        ],
+        "triggers": [
+          "digital_whole_order_deleted_objects_immutable",
+          "digital_whole_order_deletions_immutable",
+          "whole_order_delete_request_immutable",
+          "whole_order_deleted_object_scope",
+          "whole_order_deletion_audit"
+        ]
+      }
+    },
+    {
+      "source": "0288_automatic_quotation_sources",
+      "sha256": "08f0097258194c19aaa42b215a5ea6dfafd7756e76d69a4bce203ebae930dce1",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "changedTables": [
+          "digital_quotation_documents",
+          "digital_quotation_versions"
+        ]
+      }
+    },
+    {
+      "source": "0289_special_craft_library",
+      "sha256": "64d112ad1624be4fd0908b19ae62601178f9f84b34e0ef4fd1d23685f020d65e",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_special_craft_heads",
+          "digital_special_craft_versions"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_special_craft_versions"
+        ],
+        "changedTables": [
+          "digital_factory_routes",
+          "digital_timeline_craft_steps"
+        ],
+        "triggers": [
+          "digital_special_craft_heads_no_delete",
+          "digital_special_craft_versions_immutable"
+        ]
+      }
+    },
+    {
+      "source": "0290_bulk_washing",
+      "sha256": "34f0bfe7ef60ddf75cfc7c70dfa073107f035690d2533eafdf2be12316fa8eee",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_bulk_washing_events",
+          "digital_bulk_washing_plans",
+          "digital_bulk_washing_receipt_coverage"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_bulk_washing_plans",
+          "digital_production_orders",
+          "digital_production_po_lines",
+          "receiving_receipts"
+        ],
+        "changedTables": [
+          "digital_production_po_lines"
+        ],
+        "triggers": [
+          "digital_bulk_washing_events_immutable",
+          "digital_bulk_washing_events_no_truncate",
+          "digital_bulk_washing_plans_immutable",
+          "digital_bulk_washing_plans_no_truncate",
+          "journey_fact_dirty"
+        ]
+      }
+    },
+    {
+      "source": "0291_receiving_without_production_pilot",
+      "sha256": "7e7df6b9501ab0d967ff6f84f1bdebe12a6a096ceca08390a2e009e26d5c36f0",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "routines": [
+          "guard_sourcing_production_receipt_link"
+        ]
+      }
+    },
+    {
+      "source": "0292_customer_comment_occurrences",
+      "sha256": "5c0098eadadbf3556f725d7c0972638e2c7ece4be8060ea141aee7a6be251a8b",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_development_comment_times"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_development_final_comments"
+        ],
+        "routines": [
+          "guard_development_comment_time"
+        ],
+        "triggers": [
+          "comment_time_scope",
+          "immutable_history",
+          "journey_fact_dirty",
+          "no_truncate"
+        ]
+      }
+    },
+    {
+      "source": "0293_budget_washing_fee_supplements",
+      "sha256": "e46efe87f57b35f394ad975964eb6a51f3c30874914c53873f1964a8e9bc82a7",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "changedTables": [
+          "digital_budget_versions"
+        ],
+        "routines": [
+          "guard_customer_quotation_budget_publication"
+        ]
+      }
+    },
+    {
+      "source": "0294_receiving_correction_provenance",
+      "sha256": "109b9cfdafdd471cf89b40129b6a96c1d501bdefd046d69983aca2d726f83168",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "changedTables": [
+          "receiving_receipt_corrections"
+        ]
+      }
+    },
+    {
+      "source": "0295_order_time_rewash_input",
+      "sha256": "ae1c5deffe295987716fd5792b0247b946f2aac4ac94a273938ec08101d0faae",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "changedTables": [
+          "digital_order_time_plan_versions"
+        ]
+      }
+    },
+    {
+      "source": "0296_development_first_publication",
+      "sha256": "c6ae660cfc41c3f8174df90f9e695c12ddee794f39600bfc765142ae18e297d5",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_development_first_publications"
+        ],
+        "foreignKeyReferences": [
+          "audit_events",
+          "digital_production_sources"
+        ],
+        "changedTables": [
+          "digital_production_sources"
+        ],
+        "routines": [
+          "acceptance_sla_clock_guard_resource",
+          "guard_preparation_evidence_identity"
+        ],
+        "triggers": [
+          "digital_development_first_publication_immutable"
+        ],
+        "viewDefinitions": [
+          "digital_development_source_lifecycle"
+        ]
+      }
+    },
+    {
+      "source": "0297_preorder_preparation_material_evidence",
+      "sha256": "f188b2cf2693f61931c82b104f83dc3453434792c11f319491b1abaab7f82a4f",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "routines": [
+          "guard_preparation_evidence_identity"
+        ]
+      }
+    },
+    {
+      "source": "0298_designer_workbench_commercial_policy",
+      "sha256": "fa5279cb377bc0e99df0eb72842188538d73b817f82b74747888ece961351896",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "changedTables": [
+          "digital_commercial_order_rules",
+          "digital_production_sources"
+        ],
+        "routines": [
+          "enrol_customer_quotation_policy"
+        ],
+        "directWriteTargets": [
+          "digital_commercial_order_rules"
+        ]
+      }
+    },
+    {
+      "source": "0299_auxiliary_catalog_reference_pricing",
+      "sha256": "755456b91d30fa6087540bab940d9da8d24c615da3619637dc28e596ea930f24",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "changedTables": [
+          "auxiliary_catalog_items",
+          "auxiliary_catalog_versions"
+        ]
+      }
+    },
+    {
+      "source": "0300_workbench_quotation_review",
+      "sha256": "db9558b3ca328b786104ce3e153a4e6bda0233bd685d9b1f31400a0631ae693a",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_quotation_line_reviews",
+          "digital_quotation_pricing_drafts"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_quotation_documents"
+        ],
+        "changedTables": [
+          "digital_quotation_versions"
+        ]
+      }
+    },
+    {
+      "source": "0301_secondary_craft_quotation_approval",
+      "sha256": "5b95f261516b20be6be19616bf3d3833a7a1a8fe8773ab18ac793ccc8ab5a60c",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_secondary_craft_quote_decisions",
+          "digital_secondary_craft_quote_revisions"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_quotation_documents",
+          "digital_secondary_craft_quote_revisions",
+          "supplier_catalog_items",
+          "supplier_catalog_versions"
+        ],
+        "changedTables": [
+          "digital_quotation_versions"
+        ],
+        "routines": [
+          "guard_secondary_craft_approval_notification",
+          "guard_secondary_craft_approver"
+        ],
+        "triggers": [
+          "digital_secondary_craft_decisions_immutable",
+          "digital_secondary_craft_revisions_immutable",
+          "secondary_craft_decision_approver",
+          "secondary_craft_notification_scope",
+          "secondary_craft_revision_approver"
+        ]
+      }
+    },
+    {
+      "source": "0302_digital_order_number_identity",
+      "sha256": "94fd8957f69a41ab8c37a098a0a3413afcb5ed08cf7270171087a0a7808f498e",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_order_number_claims",
+          "digital_order_number_series",
+          "digital_order_number_settings"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_production_sources"
+        ],
+        "changedTables": [
+          "digital_design_code_registry",
+          "digital_production_sources"
+        ],
+        "routines": [
+          "guard_digital_order_number_claim",
+          "guard_digital_order_number_history",
+          "guard_digital_source_number_binding"
+        ],
+        "triggers": [
+          "digital_formal_order_number_claim",
+          "digital_order_number_claim_guard",
+          "digital_order_number_series_guard",
+          "digital_order_number_settings_immutable",
+          "digital_source_identity_guard",
+          "digital_source_order_number_claim"
+        ]
+      }
+    },
+    {
+      "source": "0303_workbench_preorder_publication",
+      "sha256": "464cecb0116dcfad25b6b39f0ad34b5aac3465b02c73b205f7c5ac36c882528a",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_development_preorder_publications"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "audit_events",
+          "digital_production_sources"
+        ],
+        "routines": [
+          "guard_workbench_draft_task",
+          "guard_workbench_preorder_draft_evidence",
+          "guard_workbench_preorder_publication",
+          "guard_workbench_preorder_publication_handover",
+          "workbench_source_is_numbered_draft"
+        ],
+        "triggers": [
+          "digital_development_preorder_publication_immutable",
+          "workbench_draft_task",
+          "workbench_preorder_draft_evidence",
+          "workbench_preorder_publication_evidence",
+          "workbench_preorder_publication_handover"
+        ],
+        "viewDefinitions": [
+          "digital_development_source_lifecycle"
+        ]
+      }
+    },
+    {
+      "source": "0304_development_draft_discard",
+      "sha256": "a094213bd8c0d25047dd2622b1221f614d11782e3feeb7202e9418c707f1bad5",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_development_draft_discards"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "audit_events",
+          "digital_production_sources"
+        ],
+        "routines": [
+          "digital_development_draft_discardable",
+          "digital_whole_order_active",
+          "guard_development_draft_discard"
+        ],
+        "triggers": [
+          "development_draft_discard_evidence",
+          "development_draft_discard_immutable"
+        ]
+      }
+    },
+    {
+      "source": "0305_secondary_craft_decision_authority",
+      "sha256": "61b95671c30399e24607976bfd6482c89f2f4c0d054e2ceed1af06449025721d",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_secondary_craft_quote_revisions"
+        ],
+        "changedTables": [
+          "digital_secondary_craft_quote_decisions"
+        ],
+        "routines": [
+          "guard_secondary_craft_approver"
+        ]
+      }
+    },
+    {
+      "source": "0306_development_revision_comment_adoptions",
+      "sha256": "64cf8e49214db110cb14e82125dff0175b782efa6118d5ef2126db96018dbe4f",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_development_formal_handover_enrollments",
+          "digital_development_revision_comment_adoptions"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "audit_events",
+          "digital_development_final_comments",
+          "digital_production_orders",
+          "digital_production_sources"
+        ],
+        "changedTables": [
+          "digital_development_final_comments"
+        ],
+        "triggers": [
+          "digital_development_formal_handover_enrollments_immutable",
+          "digital_development_revision_comment_adoptions_immutable"
+        ]
+      }
+    },
+    {
+      "source": "0307_craft_quality_quantity_scope",
+      "sha256": "f228ff036180c738c3ba49b0492d8ec78fea3813e136afebbc6932e87fedcf92",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "changedTables": [
+          "digital_factory_qc"
+        ],
+        "routines": [
+          "guard_native_craft_quality_quantity_scope"
+        ],
+        "triggers": [
+          "digital_factory_qc_native_quantity_scope"
+        ]
+      }
+    },
+    {
+      "source": "0308_rework_original_craft_quality_source",
+      "sha256": "5bf02a80748d37b4b704f59ac4591f33c0f0a768e16f24a3a772d95f5a347fe0",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "foreignKeyReferences": [
+          "digital_factory_qc"
+        ],
+        "changedTables": [
+          "rework_orders"
+        ],
+        "routines": [
+          "craft_rework_has_original_report",
+          "guard_rework_original_craft_quality_source",
+          "guard_rework_source_receiving_quantity_ceiling",
+          "guard_rework_submission_requires_image",
+          "rework_original_quantity_bound"
+        ],
+        "triggers": [
+          "rework_original_craft_quality_source_insert",
+          "rework_original_craft_quality_source_update"
+        ]
+      }
+    },
+    {
+      "source": "0309_original_external_craft_configuration",
+      "sha256": "dec944ce2860cb8e3ab4ea1390a192a3b0c2a1c2559ba1aaf73ec7c1e8820689",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "changedTables": [
+          "rework_process_configuration_items"
+        ],
+        "routines": [
+          "guard_original_external_craft_item",
+          "guard_original_external_craft_worker_task",
+          "guard_rework_order_write",
+          "guard_rework_process_configuration_write",
+          "original_external_craft_configuration_matches"
+        ],
+        "triggers": [
+          "rework_external_craft_item_guard",
+          "rework_external_craft_worker_task_guard"
+        ]
+      }
+    },
+    {
+      "source": "0310_original_external_craft_final_quantity",
+      "sha256": "1b3318acb4c3404ef031dfccf60e9ff42ad982b511bcc1eb97c8a84d263e4949",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "routines": [
+          "guard_original_external_craft_confirmation_facts",
+          "guard_original_external_craft_finish_facts",
+          "guard_rework_order_review_insert",
+          "guard_rework_tail_completion_confirmation",
+          "original_external_craft_return_snapshot_matches",
+          "validate_responsibility_version"
+        ],
+        "triggers": [
+          "rework_external_craft_original_confirmation_guard",
+          "rework_external_craft_original_finish_guard"
+        ]
+      }
+    },
+    {
+      "source": "0311_internal_craft_quality_reinspection",
+      "sha256": "a48d22d7729b3c460ddfaa8308c5172b814bdfc979e6167d3e3a8f4a90f3a27f",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "foreignKeyReferences": [
+          "digital_factory_qc",
+          "rework_orders"
+        ],
+        "changedTables": [
+          "digital_factory_qc"
+        ],
+        "routines": [
+          "guard_internal_craft_reinspection"
+        ],
+        "triggers": [
+          "digital_factory_qc_native_internal_reinspection"
+        ]
+      }
+    },
+    {
+      "source": "0312_original_garment_quality_rework",
+      "sha256": "b9739700ff20970d5ae5a483d5f73178861a6ffe2436c036694ec09a1ceae954",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "foreignKeyReferences": [
+          "digital_production_task_events"
+        ],
+        "changedTables": [
+          "rework_orders"
+        ],
+        "routines": [
+          "garment_rework_has_original_report",
+          "guard_original_garment_quality_rework",
+          "guard_rework_submission_requires_image",
+          "original_garment_qc_problem_quantity",
+          "rework_original_quantity_bound"
+        ],
+        "triggers": [
+          "rework_original_garment_quality_insert",
+          "rework_original_garment_quality_update"
+        ]
+      }
+    },
+    {
+      "source": "0313_external_craft_repair_continuation",
+      "sha256": "dbaaacbc6a45910c2d4a6a179573f0ff44d2253990e33374936de97f74ea9587",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "foreignKeyReferences": [
+          "rework_orders"
+        ],
+        "changedTables": [
+          "rework_orders"
+        ],
+        "routines": [
+          "craft_repair_can_continue",
+          "craft_repair_unallocated",
+          "guard_rework_original_craft_quality_source"
+        ]
+      }
+    },
+    {
+      "source": "0314_sourcing_adopt_confirmed_ie_basis",
+      "sha256": "c01f37f79a1b98b9dfbe59f578c922ac083c50d36c3bf8e39541479f93867617",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "foreignKeyReferences": [
+          "digital_budget_versions"
+        ],
+        "changedTables": [
+          "sourcing_case_transitions",
+          "sourcing_ie_quotes"
+        ],
+        "routines": [
+          "guard_sourcing_budget_price_correction",
+          "guard_sourcing_decision_insert",
+          "guard_sourcing_ie_quote_insert",
+          "guard_sourcing_transition_insert",
+          "require_sourcing_case_initial_transition"
+        ]
+      }
+    },
+    {
+      "source": "0315_development_comment_revision_lineage",
+      "sha256": "d4cda855dcf22b3068205f94b0f079dfed07a910ae38be18fc643eaa2c6fe082",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "foreignKeyReferences": [
+          "digital_development_revision_comment_adoptions"
+        ],
+        "changedTables": [
+          "digital_development_revision_comment_adoptions"
+        ],
+        "routines": [
+          "guard_development_revision_comment_lineage"
+        ],
+        "triggers": [
+          "digital_development_revision_comment_lineage_guard"
+        ]
+      }
+    },
+    {
+      "source": "0316_sourcing_contract_generation_attempts",
+      "sha256": "6cb9d8181ba45e3118195d5f91d636687e35f1a530687c041ce685ef3c886d56",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "sourcing_contract_generation_staging"
+        ],
+        "changedTables": [
+          "sourcing_contract_documents"
+        ]
+      }
+    },
+    {
+      "source": "0317_development_draft_discard_ownership",
+      "sha256": "efa65d62b825972ac82f9db2c4ef4aac4c15b47f3c2ff6e29dabfb54b4730a87",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "routines": [
+          "digital_development_draft_creation_shell",
+          "digital_development_draft_discardable",
+          "guard_development_draft_discard"
+        ]
+      }
+    },
+    {
+      "source": "0318_development_designer_corrections",
+      "sha256": "2977a62217d56de4731444a16e4db32535b3e590d833fc913ee668680411e44d",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "foreignKeyReferences": [
+          "audit_events"
+        ],
+        "changedTables": [
+          "digital_development_amendments"
+        ],
+        "routines": [
+          "guard_development_designer_correction"
+        ],
+        "triggers": [
+          "development_designer_correction_evidence"
+        ],
+        "viewDefinitions": [
+          "digital_development_effective_documents"
+        ]
+      }
+    },
+    {
+      "source": "0319_warehouse_receipt_reconciliation",
+      "sha256": "ba29fc32cf8cc11f524488b0e369c2c92d0f52b1fd5d41860943ff89327eca5d",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_warehouse_receipt_reconciliations"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_preparation_material_versions"
+        ],
+        "triggers": [
+          "journey_fact_dirty",
+          "warehouse_receipt_reconciliation_no_edit",
+          "warehouse_receipt_reconciliation_no_truncate"
+        ]
+      }
+    },
+    {
+      "source": "0320_warehouse_receipt_cutover",
+      "sha256": "426a59c94a9f7a6619c5e8626330ee245b12284e83d158a093a87e8a616803f3",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_warehouse_receipt_cutovers"
+        ],
+        "triggers": [
+          "journey_fact_dirty",
+          "warehouse_receipt_cutover_no_edit",
+          "warehouse_receipt_cutover_no_truncate"
+        ]
+      }
+    },
+    {
+      "source": "0321_development_draft_review_inbox",
+      "sha256": "db5b41e1384f5772d74f25d1f705d8852f2b3229381ab2b181304c359b1e6916",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "routines": [
+          "digital_development_draft_discardable",
+          "guard_development_draft_discard"
+        ]
+      }
+    },
+    {
+      "source": "0322_development_draft_withdraw_discard",
+      "sha256": "733cdac9dd5e11ba7a7a43c5d45ea35c7030fb40e9cae659900f1f798b7ffecf",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "routines": [
+          "digital_development_draft_discardable"
+        ]
+      }
+    },
+    {
+      "source": "0323_development_draft_discard_policy",
+      "sha256": "faa4c3565140514b75eb1566b637f77b462363705d3ed8fc21b2a719778ad458",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "routines": [
+          "digital_development_draft_box_snapshot",
+          "digital_development_draft_discardable"
+        ]
+      }
+    },
+    {
+      "source": "0324_secondary_craft_rework_pricing",
+      "sha256": "16a1488c5c21b1eab369f14827908712a163eff1aa7c884525aa7ebd7a0fd30c",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_development_craft_reworks"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "digital_development_craft_reworks",
+          "digital_development_route_facts",
+          "digital_production_sources",
+          "digital_production_tasks",
+          "digital_quotation_documents",
+          "digital_secondary_craft_quote_decisions",
+          "digital_timeline_craft_steps"
+        ],
+        "changedTables": [
+          "digital_secondary_craft_quote_revisions"
+        ],
+        "routines": [
+          "guard_development_craft_rework_history"
+        ],
+        "triggers": [
+          "preserve_development_craft_rework_history"
+        ]
+      }
+    },
+    {
+      "source": "0325_development_craft_handover",
+      "sha256": "f235c1e12e2726385f882db6a2b13fa83e943563c5952eddaf9a055b34179e4e",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "foreignKeyReferences": [
+          "digital_production_tasks"
+        ],
+        "changedTables": [
+          "digital_development_craft_reworks",
+          "digital_development_revision_sources",
+          "digital_development_rounds",
+          "digital_development_route_facts"
+        ],
+        "routines": [
+          "guard_craft_rework_continuation"
+        ],
+        "triggers": [
+          "preserve_craft_rework_continuation"
+        ],
+        "directWriteTargets": [
+          "digital_production_deadline_policies"
+        ]
+      }
+    },
+    {
+      "source": "0326_development_print_sheets",
+      "sha256": "364af3ca877e12ecc6ffbfbe08ffaa838c698a9989c006811132779dd1494438",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_development_print_sheet_files",
+          "digital_development_print_sheets"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "attachments",
+          "digital_development_print_sheets",
+          "digital_production_sources"
+        ],
+        "routines": [
+          "prevent_development_print_sheet_change"
+        ],
+        "triggers": [
+          "development_print_sheet_file_immutable",
+          "development_print_sheet_immutable"
+        ]
+      }
+    },
+    {
+      "source": "0327_factory_return_qc_photo_scope",
+      "sha256": "6b3d86132e26c742c5b0131884922fb65c27d98df2a906496770c7fbe9bc5e93",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "tables": [
+          "digital_factory_qc_upload_scopes"
+        ],
+        "foreignKeyReferences": [
+          "app_users",
+          "attachments",
+          "digital_factory_facts",
+          "digital_factory_routes",
+          "digital_production_orders",
+          "digital_production_po_lines",
+          "digital_timeline_craft_steps"
+        ]
+      }
+    },
+    {
+      "source": "0328_development_first_publish_numbering",
+      "sha256": "50f98cf2d9ea8748bae2d25e69e9ebc83d14a6ebbc565496eea585d8ef735a6c",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "changedTables": [
+          "digital_production_sources"
+        ],
+        "routines": [
+          "guard_digital_source_number_binding",
+          "require_deferred_number_first_publication"
+        ],
+        "triggers": [
+          "digital_deferred_number_first_publication"
+        ]
+      }
+    },
+    {
+      "source": "0329_development_preorder_conversion",
+      "sha256": "07749718a32f113b680eee337e663ec2a4624dba358c0a72c036c4afdae57cf4",
+      "v4": "A",
+      "disposition": "held-for-specific-shared-or-data-approval",
+      "target": null,
+      "staticObjectIndex": {
+        "routines": [
+          "guard_workbench_preorder_publication",
+          "guard_workbench_preorder_publication_handover"
+        ]
+      }
+    },
+    {
+      "source": "0330_development_same_order_board_brief",
+      "sha256": "79836b89ea476baed6e4cd33950154794ce5663ac92ac75415a713c5b097c35e",
+      "v4": "S",
+      "disposition": "held-until-closed-dependency-and-review",
+      "target": null,
+      "staticObjectIndex": {
+        "changedTables": [
+          "digital_development_rounds"
+        ]
+      }
+    }
+  ]
+}
