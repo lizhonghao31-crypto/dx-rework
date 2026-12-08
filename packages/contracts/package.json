@@ -8,6 +8,26 @@
       "types": "./src/compat-index.ts",
       "import": "./dist/compat-index.js"
     },
+    "./first-development-order-time": {
+      "types": "./dist/first-development/order-time.d.ts",
+      "default": "./dist/first-development/order-time.js"
+    },
+    "./first-development-paper": {
+      "types": "./dist/first-development/paper.d.ts",
+      "import": "./dist/first-development/paper.js"
+    },
+    "./first-development-material": {
+      "types": "./dist/first-development/material-check.d.ts",
+      "default": "./dist/first-development/material-check.js"
+    },
+    "./first-development-form": {
+      "types": "./dist/first-development/digital-development.d.ts",
+      "default": "./dist/first-development/digital-development.js"
+    },
+    "./first-development-calendar": {
+      "types": "./dist/first-development/digital-production.d.ts",
+      "default": "./dist/first-development/digital-production.js"
+    },
     "./business-person-id": {
       "types": "./src/business-person-id.ts",
       "import": "./dist/business-person-id.js"

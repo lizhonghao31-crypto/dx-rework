@@ -1,0 +1,206 @@
+import {CreateUploadIntentSchema} from "@dx-rework/contracts";
+import {FirstPaperUploadSchema,FirstPaperCompleteSchema,SaveTechnicalArtifactSchema} from "@dx-rework/contracts/first-development-paper";
+import type {FirstDevelopmentPaper} from "./first-development-paper.js";
+import {DevelopmentArrangementSchema,DevelopmentCheckSchema,SaveMaterialVerificationSchema} from "@dx-rework/contracts/first-development-material";
+import type {FirstDevelopmentClerk} from "./first-development-clerk.js";
+import {FirstDevelopmentOrderTimeCheckSchema,FirstDevelopmentTimeRequestSchema,FirstDevelopmentTimeApplySchema} from "@dx-rework/contracts/first-development-order-time";
+import { SaveDevelopmentSchema, PublishDevelopmentSchema } from "@dx-rework/contracts/first-development-form";
+import { z } from "zod";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type {FirstDevelopmentTodoProvider} from "./first-development-todos.js";
+import type { AttachmentService } from "../tools/attachments.js";
+import { businessActor } from "../access/business-authority.js";
+import type { RootAuthority } from "../access/root-authority.js";
+import type { AuthUser } from "../auth/service.js";
+import { ApplicationError } from "../platform/errors.js";
+import { type FirstDevelopmentReservation, FirstDevelopmentNumberedDraftSchema } from "./first-development-reservation.js";
+
+export type FirstDevelopmentReservationDependencies = Readonly<{
+  // Production bootstrap supplies no dependency while the pilot bundle is
+  // incomplete. Keep the existing entrypoint and do not mount a placeholder.
+  authenticate(token: string | undefined): Promise<AuthUser>;
+  root?: RootAuthority;
+  service: FirstDevelopmentReservation;
+  attachments?: AttachmentService;
+  nativeTasks?:Pick<FirstDevelopmentTodoProvider,"readWorkItem">;
+  clerk?:FirstDevelopmentClerk;
+  paper?:FirstDevelopmentPaper;
+}>;
+
+export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, dependencies: FirstDevelopmentReservationDependencies) {
+  const actor = async (request: FastifyRequest, capability="pattern_room:orders:create") => {
+    const cookie = request.headers.cookie?.split(";").map(value => value.trim()).find(value => value.startsWith("dx_rework_session="));
+    return businessActor(dependencies.root, await dependencies.authenticate(cookie?.slice("dx_rework_session=".length)), request.id, capability);
+  };
+  const tasks=dependencies.nativeTasks;
+  if(tasks)app.get("/digital-production/tasks/:taskId",async(request,reply)=>{
+    const input=z.object({taskId:z.uuid()}).strict().safeParse(request.params);
+    if(!input.success)throw new ApplicationError("VALIDATION_ERROR","无效任务标识",400);
+    reply.header("cache-control","private, no-store");
+    return tasks.readWorkItem(await actor(request,"todo:view"),input.data.taskId);
+  });
+  const key = (request: FastifyRequest) => typeof request.headers["idempotency-key"] === "string" ? request.headers["idempotency-key"] : "";
+  app.get("/digital-production/options",async(request,reply)=>{
+    const trusted=await actor(request);
+    const query=z.object({sourceId:z.uuid().optional()}).strict().safeParse(request.query);
+    if(!query.success)throw new ApplicationError("VALIDATION_ERROR","开发来源不正确",400);
+    reply.header("cache-control","private, no-store");
+    return dependencies.service.options(trusted,query.data.sourceId);
+  });
+  app.get("/digital-production/development/material-suppliers",async(request,reply)=>{
+    const query=z.object({q:z.string().trim().max(100).default("")}).strict().safeParse(request.query);
+    if(!query.success)throw new ApplicationError("VALIDATION_ERROR","供应商查询不正确",400);
+    reply.header("cache-control","private, no-store");
+    return dependencies.service.materialsOptions(await actor(request),query.data.q);
+  });
+  const draftBoxQuery = z.object({
+    page: z.coerce.number().int().min(1).max(1000000).default(1),
+    search: z.string().trim().max(100).default(""),
+    view: z.literal("count").optional(),
+    bucket: z.enum(["drafts","followup"]).default("drafts"),
+  }).strict();
+  app.get("/digital-production/sources/drafts", async (request, reply) => {
+    const trusted = await actor(request);
+    const query = draftBoxQuery.safeParse(request.query);
+    if (!query.success) throw new ApplicationError("VALIDATION_ERROR", "请检查草稿箱查询", 400);
+    reply.header("cache-control", "private, no-store");
+    return dependencies.service.draftBox(trusted, query.data);
+  });
+  app.post("/digital-production/order-time/check",async (request,reply)=>{
+    const trusted=await actor(request);
+    const parsed=FirstDevelopmentOrderTimeCheckSchema.safeParse(request.body);
+    if(!parsed.success)throw new ApplicationError("VALIDATION_ERROR","请核对本单时效资料",400);
+    reply.header("cache-control","private, no-store");
+    return dependencies.service.checkOrderTime(trusted,parsed.data.operation);
+  });
+  const doc = "/digital-production/sources/:sourceId/development";
+  const sourceId = (request: FastifyRequest) => {
+    const parsed = z.object({sourceId:z.uuid()}).safeParse(request.params);
+    if(!parsed.success)throw new ApplicationError("VALIDATION_ERROR","开发来源不正确",400);
+    return parsed.data.sourceId;
+  };
+  const baseExecution="/digital-production/sources/:sourceId/execution";
+  const body=<T,>(schema:z.ZodType<T>,value:unknown):T=>{
+      const result=schema.safeParse(value);
+      if(!result.success)throw new ApplicationError("VALIDATION_ERROR",result.error.issues[0]?.message??"核料资料不正确",400);
+      return result.data;
+  };
+  const timeRequestId=(request:FastifyRequest)=>body(z.object({requestId:z.uuid()}).strict(),request.params).requestId;
+  app.post("/digital-production/order-time/requests",async request=>
+    dependencies.service.submitTimeRequest(await actor(request),body(FirstDevelopmentTimeRequestSchema,request.body),key(request)));
+  app.get("/digital-production/order-time/requests/:requestId",async(request,reply)=>{
+    reply.header("cache-control","private, no-store");
+    return dependencies.service.readTimeRequest(await actor(request,"todo:view"),timeRequestId(request));
+  });
+  app.post("/digital-production/order-time/requests/:requestId/apply",async request=>
+    dependencies.service.approveTimeRequest(await actor(request,"todo:view"),timeRequestId(request),
+      body(FirstDevelopmentTimeApplySchema,request.body),key(request)));
+  if(dependencies.clerk){
+    const clerk=dependencies.clerk, base=baseExecution;
+    app.get(base,async(request,reply)=>{
+      reply.header("cache-control","private, no-store");
+      return clerk.read(await actor(request,"todo:view"),sourceId(request));
+    });
+    app.post(`${base}/material-verification`,async request=>clerk.saveMaterials(await actor(request,"todo:view"),sourceId(request),body(SaveMaterialVerificationSchema,request.body),key(request)));
+    app.post(`${base}/check`,async request=>clerk.check(await actor(request,"todo:view"),sourceId(request),body(DevelopmentCheckSchema,request.body),key(request)));
+    app.put(`${base}/arrangement`,async request=>clerk.arrange(await actor(request,"todo:view"),sourceId(request),body(DevelopmentArrangementSchema,request.body),key(request)));
+  }
+
+  const paper=dependencies.paper, files=dependencies.attachments;
+  if(paper&&files){
+    app.get(`${baseExecution}/technical`,async(request,reply)=>{
+      reply.header("cache-control","private, no-store");
+      return paper.read(await actor(request,"todo:view"),sourceId(request));
+    });
+    app.post(`${baseExecution}/technical/artifacts`,async request=>paper.save(await actor(request,"todo:view"),sourceId(request),body(SaveTechnicalArtifactSchema,request.body),key(request)));
+    app.post(`${baseExecution}/complete`,async request=>paper.complete(await actor(request,"todo:view"),sourceId(request),body(FirstPaperCompleteSchema,request.body),key(request)));
+    app.post(`${baseExecution}/upload-intents`,async request=>{
+      const trusted=await actor(request,"todo:view"),source=sourceId(request);
+      const {taskId,...input}=body(FirstPaperUploadSchema,request.body);
+      const plot={filename:input.filename,mimeType:input.mimeType,sizeBytes:input.sizeBytes,sha256:input.sha256};
+      return files.createFirstPaperUploadIntent(trusted,plot,paper.uploadScope(trusted,source,taskId));
+    });
+    app.post(`${baseExecution}/attachments/:attachmentId/finalize`,async request=>{
+      const trusted=await actor(request,"todo:view"),source=sourceId(request);
+      const ids=z.object({sourceId:z.uuid(),attachmentId:z.uuid()}).strict().safeParse(request.params);
+      if(!ids.success)throw new ApplicationError("VALIDATION_ERROR","附件标识不正确",400);
+      return files.finalize(trusted,ids.data.attachmentId,paper.uploadScope(trusted,source));
+    });
+  }
+  app.get(doc,async (request,reply)=>{
+    const scope=z.object({round:z.coerce.number().int().positive().optional()}).strict().safeParse(request.query);
+    if(!scope.success)throw new ApplicationError("VALIDATION_ERROR","开发轮次不正确",400);
+    if(scope.data.round!==undefined&&scope.data.round!==1)throw new ApplicationError("NOT_FOUND","资料不存在或不在授权范围",404);
+    reply.header("cache-control","private, no-store");
+    return dependencies.service.readDraft(await actor(request),sourceId(request));
+  });
+  app.put(doc,async request=>{
+    const trusted=await actor(request);
+    const input=SaveDevelopmentSchema.safeParse(request.body);
+    if(!input.success)throw new ApplicationError("VALIDATION_ERROR",input.error.issues[0]?.message??"请检查开发单",400);
+    return dependencies.service.saveDraft(trusted,sourceId(request),input.data,key(request));
+  });
+  app.post(`${doc}/publish`,async (request,reply)=>{
+    const trusted=await actor(request), parsed=PublishDevelopmentSchema.safeParse(request.body);
+    if(!parsed.success)throw new ApplicationError("VALIDATION_ERROR",parsed.error.issues[0]?.message??"请检查首发资料",400);
+    reply.header("cache-control","private, no-store");
+    return dependencies.service.publish(trusted,sourceId(request),parsed.data,key(request));
+  });
+  app.get(`${doc}/submission-receipt`,async(request,reply)=>{
+    const query=body(z.object({operation:z.literal("publish"),key:z.string().min(1).max(128)}).strict(),request.query);
+    reply.header("cache-control","private, no-store");
+    return dependencies.service.publishReceipt(await actor(request),sourceId(request),query.key);
+  });
+  const identifyAttachment=(request:FastifyRequest)=>{
+    const parsed=z.object({sourceId:z.uuid(),attachmentId:z.uuid()}).safeParse(request.params);
+    if(!parsed.success)throw new ApplicationError("VALIDATION_ERROR","来源或附件不正确",400);
+    return parsed.data;
+  };
+  app.get(`${doc}/attachments/:attachmentId/metadata`,async(request,reply)=>{
+    const trusted=await actor(request),ids=identifyAttachment(request);
+    reply.header("cache-control","private, no-store");
+    return dependencies.service.draftAttachment(trusted,ids.sourceId,ids.attachmentId);
+  });
+  const attachments=dependencies.attachments;
+  if(attachments){
+    app.get(`${doc}/upload-limits`,async request=>{
+      await dependencies.service.authorizeDraftUpload(await actor(request),sourceId(request));
+      return attachments.uploadLimits();
+    });
+    app.post(`${doc}/upload-intents`,async request=>{
+      const trusted=await actor(request),source=sourceId(request);
+      await dependencies.service.authorizeDraftUpload(trusted,source);
+      const parsed=CreateUploadIntentSchema.safeParse(request.body);
+      if(!parsed.success||!parsed.data.mimeType.startsWith("image/"))throw new ApplicationError("VALIDATION_ERROR","款图和局部图请使用 JPG、PNG 或 WebP",400);
+      return attachments.createUploadIntent(trusted,parsed.data);
+    });
+    app.post(`${doc}/attachments/:attachmentId/finalize`,async request=>{
+      const trusted=await actor(request),ids=identifyAttachment(request);
+      await dependencies.service.authorizeDraftUpload(trusted,ids.sourceId);
+      return attachments.finalize(trusted,ids.attachmentId);
+    });
+    const readAttachment=(disposition:"inline"|"attachment")=>async(request:FastifyRequest,reply:FastifyReply)=>{
+      const trusted=await actor(request),ids=identifyAttachment(request);
+      await dependencies.service.draftAttachment(trusted,ids.sourceId,ids.attachmentId);
+      const grant=await attachments.createDownloadIntent(trusted,ids.attachmentId,async row=>{
+        if(row.entityType!=="digital_development"||row.entityId!==ids.sourceId)return false;
+        await dependencies.service.draftAttachment(trusted,ids.sourceId,ids.attachmentId);
+        return true;
+      },disposition,undefined,{requireBound:true});
+      return reply.header("cache-control","private, no-store").redirect(grant.downloadUrl);
+    };
+    app.get(`${doc}/attachments/:attachmentId`,readAttachment("inline"));
+    app.get(`${doc}/attachments/:attachmentId/download`,readAttachment("attachment"));
+  }
+  const base = "/digital-production/sources/numbered-drafts";
+  app.get(`${base}/receipt`, async (request, reply) => {
+    reply.header("cache-control", "private, no-store");
+    return dependencies.service.receipt(await actor(request), key(request));
+  });
+  app.post(base, async request => {
+    const trusted = await actor(request);
+    const input = FirstDevelopmentNumberedDraftSchema.safeParse(request.body);
+    if (!input.success) throw new ApplicationError("VALIDATION_ERROR", input.error.issues[0]?.message ?? "请检查开发来源资料", 400);
+    return dependencies.service.reserve(trusted, input.data, key(request));
+  });
+}

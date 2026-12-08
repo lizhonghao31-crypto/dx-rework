@@ -241,6 +241,12 @@
     {"version": "0239_qc_craft_receiving_quantity_priority", "checksum": "cd89ee8ffa4855726f429c3560ea9601420d225028d89a717a1254947c74f7f7"},
     {"version": "0240_receiving_packing_roles", "checksum": "e6480ff14564db9e378c9c777ef19ad4f0a9225c37c2721b11a4b871c119c000"}
     ,{"version": "0241_m1_digital_customer_catalog_structure", "checksum": "d0ed4101f544d715ed68405366ed2c7f4c9e0f2fc450e2d160a99a4f05bf005c"}
+    ,{"version": "0242_m2b_development_source_structure", "checksum": "098ad86760c1a7eb3e8c45908daa980e57a52b34e0066070b7a34610f82daa07"}
+    ,{"version": "0243_m2b_development_draft_box", "checksum": "0827e8da0d41420c05479912e7f564b602884fb5d5d99b9d90e911e522d5c436"}
+    ,{"version": "0244_m2b_development_time_company_standard", "checksum": "07aa207563cb39e3f25d2f150d0a6063a6e00e8b0988ef451e0ac9c06214a43e"}
+    ,{"version": "0245_m2b_native_development_first_publication", "checksum": "c649648c3ddfbbfd94dc00dffd8f8f5d1953a1265907538fef58b5aec95071b5"}
+    ,{"version": "0246_m2b_native_first_material_check", "checksum": "9c74654f85cb30ee25a6a438cb3e196b097c037d6b727f6acdd8329cd8d8dc73"}
+    ,{"version": "0247_m2b_native_first_paper", "checksum": "b12657027d01c55ffbc27544220b9ba118c5bcbb6b08597fa3a1961e41be7354"}
+    ,{"version": "0248_m2b_native_first_time_request_adoption", "checksum": "cc6842eedc012bd389447dc3d45063c6d8e3e7af05f8baa4c4bb55edcd667e60"}
   ]
 }
-

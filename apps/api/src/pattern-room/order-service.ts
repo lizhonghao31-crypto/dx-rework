@@ -10,6 +10,8 @@ import { authorizePatternOrder, isPatternRoot } from "./order-authority.js";
 import { bindPatternMaterials } from "./order-attachments.js";
 import { PatternOrderReader, scopedPatternOrder, type PatternOrderRow, type PatternRoundRow, type PatternSegmentRow } from "./order-reader.js";
 import { PATTERN_HOURLY_PRICE_ID } from "./price-service.js";
+import { writeInitialPatternOrder } from "./order-create-repository.js";
+import { linkFirstDevelopmentBoardInPublication } from "./first-development-order.js";
 
 const parse = <T>(schema: z.ZodType<T>, input: unknown): T => {
   const value = schema.safeParse(input);
@@ -112,6 +114,13 @@ export class PatternRoomOrderService {
     return result.rows[0]?.user_id ?? fallback;
   }
 
+  /** Only the server-side first-publish service may pass its owned transaction. */
+  linkFirstDevelopmentInPublication(client: PoolClient, actor: TrustedActorContext, sourceId: string, key: string,
+    publication: Parameters<typeof linkFirstDevelopmentBoardInPublication>[4]["publication"]) {
+    return linkFirstDevelopmentBoardInPublication(client, actor, sourceId, key,
+      { publication, idempotency: this.idempotency, events: this.events, ordersEnabled: this.enabled });
+  }
+
   create(actor: TrustedActorContext, input: unknown, key: string) { return this.createOrder(actor, "pattern", input, key); }
   createMisc(actor: TrustedActorContext, input: unknown, key: string) { return this.createOrder(actor, "misc", input, key); }
   private async createOrder(actor: TrustedActorContext, kind: "pattern" | "misc", input: unknown, key: string) {
@@ -119,19 +128,7 @@ export class PatternRoomOrderService {
       : { ...parse(CreateMiscOrderSchema, input), categoryId: PATTERN_HOURLY_PRICE_ID, quantity: null, customer: null, sizeColor: null, referenceStyleNo: null, variant: null };
     const action = kind === "pattern" ? "pattern_room.order.submitted" : "pattern_room.misc.submitted";
     return this.mutate(actor, kind === "pattern" ? "pattern_room:orders:create" : "pattern_room:misc:create", action, key, parsed, async (client, effective) => {
-      const price = (await client.query<{ price_id: string; version: number; name: string; unit: string; amount: string | null }>(
-        "SELECT price_id,version,name,unit,amount FROM pattern_room_prices WHERE price_id=$1 AND kind=$2 AND enabled FOR SHARE", [parsed.categoryId, kind === "pattern" ? "category" : "hourly"])).rows[0];
-      if (!price) throw new ApplicationError("PRICE_CHANGED", "品类已停用或不存在，请重新选择品类", 409);
-      if (price.amount === null) throw new ApplicationError("PRICE_NOT_CONFIGURED", "杂事小时价尚未配置，请由老板或Root配置后提交", 409);
-      if (price.version !== parsed.priceVersion) throw new ApplicationError("PRICE_CHANGED", "执行价已调整，请核对最新价格后重新提交", 409);
-      const creator = (await client.query<{ display_name: string }>("SELECT display_name FROM app_users WHERE id=$1", [effective.actorId])).rows[0]!;
-      const orderId = randomUUID(), roundId = randomUUID();
-      const creatorRole = kind === "misc" && !effective.actorRoles.includes("sample_designer") && effective.actorRoles.includes("order_merchandiser") ? "order_merchandiser" : "sample_designer";
-      await client.query(`INSERT INTO pattern_room_orders(order_id,current_round_id,status,created_by,creator_name,style_no,required_date,customer,size_color,reference_style_no,variant,note,kind,task_name,creator_role)
-        VALUES($1,$2,'pending_assignment',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, [orderId, roundId, effective.actorId, creator.display_name, parsed.styleNo, parsed.requiredDate, parsed.customer, parsed.sizeColor, parsed.referenceStyleNo, parsed.variant, parsed.note, kind, parsed.taskName, creatorRole]);
-      await client.query(`INSERT INTO pattern_room_rounds(round_id,order_id,status,category_id,price_version,category_name,unit,unit_price,quantity,agreed_amount,requested_by)
-        VALUES($1,$2,'pending_assignment',$3,$4,$5,$6,$7,$8,$7::numeric*$8::integer,$9)`, [roundId, orderId, price.price_id, price.version, price.name, price.unit, price.amount, parsed.quantity, effective.actorId]);
-      await client.query("INSERT INTO pattern_room_node_times(node_id,round_id,stage) VALUES($1,$2,'pending_assignment')", [randomUUID(), roundId]);
+      const { orderId, roundId } = await writeInitialPatternOrder(client, effective, kind, parsed);
       await bindPatternMaterials(client, effective, orderId, roundId, parsed.attachmentIds, "创建制作资料", kind === "pattern");
       const eventId = await this.event(client, effective, action, orderId, roundId, parsed);
       if (this.enabled) await this.todos.actionableForUniqueDirectRole(client, effective, { ...this.projection(orderId, roundId, eventId, action, "assignment"), requiredRole: "pattern_room_supervisor", requiredCapability: "pattern_room:orders:assign" });

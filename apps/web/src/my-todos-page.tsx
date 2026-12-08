@@ -42,6 +42,7 @@ const todoModules: readonly Readonly<{ id: TodoModule; label: string }>[] = [
   { id: "samples", label: "样衣管理" },
   { id: "pattern_room", label: "订单打板" },
   { id: "suppliers", label: "供应商中心" },
+  { id: "digital_production", label: "开发与大货" },
 ];
 
 const taskLabel: Record<TodoResponse["route"]["routeName"], string> = {
@@ -57,10 +58,11 @@ const taskLabel: Record<TodoResponse["route"]["routeName"], string> = {
   sample_detail: "处理样衣事项",
   pattern_room_order: "处理板房订单",
   supplier_onboarding: "处理供应商申请",
+  digital_production_task:"办理数字生产任务",
 };
 
 const taskTitle = (todo: TodoResponse): string =>
-  todo.category === "sourcing_schedule_contract_return" ? "改期合同待签回"
+  todo.taskTitle??(todo.category === "sourcing_schedule_contract_return" ? "改期合同待签回"
   : todo.category === "sourcing_price_contract_return" ? "调价合同待签回"
     : todo.category === "sourcing_price_owner_approve" ? "价格重新申请待审批"
     : todo.category === "sourcing_transfer_contract_return"
@@ -73,7 +75,7 @@ const taskTitle = (todo: TodoResponse): string =>
       ? "历史整查报数"
     : todo.category === "external_supplier_selection"
       ? "历史供应商选择"
-      : taskLabel[todo.route.routeName];
+      : taskLabel[todo.route.routeName]);
 
 const categoryLabel = (todo: TodoResponse): string => {
   const labels: Record<string, string> = {
@@ -123,6 +125,10 @@ export const todoHref = (todo: Pick<TodoResponse,"route"|"todoId">): string => {
   const query = new URLSearchParams({ todo: todo.todoId });
   let target: string;
   switch (route.routeName) {
+    case "digital_production_task":
+      target="ui/digital-production";
+      query.set("task",route.entityId);
+      break;
     case "supplier_onboarding":
       target = `ui/suppliers/requests/${route.entityId}`;
       break;
@@ -309,13 +315,13 @@ export function MyTodosPage() {
   const pageSize = state.kind === "ready" ? state.pageSize : 15;
   const totalPages = state.kind === "ready" ? state.totalPages : 0;
   const renderedTotalPages = Math.max(totalPages, 1);
-  const totalActionable = moduleCounts.rework + moduleCounts.sourcing + (moduleCounts.production ?? 0) + (moduleCounts.samples ?? 0) + (moduleCounts.pattern_room ?? 0) + (moduleCounts.suppliers ?? 0);
+  const totalActionable = moduleCounts.rework + moduleCounts.sourcing + (moduleCounts.production ?? 0) + (moduleCounts.samples ?? 0) + (moduleCounts.pattern_room ?? 0) + (moduleCounts.suppliers ?? 0) + (moduleCounts.digital_production ?? 0);
   const visiblePages = todoPageWindow(page, renderedTotalPages);
   const pageWindowStart = visiblePages[0] ?? 1;
   const pageWindowEnd = visiblePages.at(-1) ?? 1;
   const visibleTodoModules = accessibleTodoModules === null
     ? []
-    : todoModules.filter((module) => accessibleTodoModules.has(module.id));
+    : todoModules.filter((module) => module.id==="digital_production"?moduleCounts.digital_production!==undefined:accessibleTodoModules.has(module.id));
 
   const openModule = (module: TodoModule): void => {
     setRequestedModule(module);
@@ -388,6 +394,7 @@ export function MyTodosPage() {
               ? `款号：${order?.styleNo ?? "未填写"} · 新加工厂：${todo.route.transferContract.supplierName} · 合同 V${todo.route.transferContract.version}`
               : todo.entityType === "supplier_onboarding" ? `供应商：${order?.supplierName ?? ""}` : todo.entityType === "pattern_room_order" ? `板房订单：${order?.orderNo ?? ""} · ${order?.styleNo ?? ""}` : todo.entityType === "sample" ? `样衣：${order?.orderNo ?? ""} · ${order?.styleNo ?? ""}` : (todo.entityType === "sourcing_case" || todo.entityType === "production_order")
               ? `款号：${order?.styleNo ?? "未填写"} · 供应商：${order?.supplierName ?? "待选厂"}`
+              : todo.entityType === "digital_task" ? `款号：${order?.styleNo ?? "未登记"} · 第 ${todo.route.developmentRound??1} 轮`
               : order
                 ? `款号：${order.styleNo ?? "未填写"} · 返工单：${order.reworkNo ?? "待生成"}`
                 : todo.route.routeName === "wage_period_detail"
@@ -417,7 +424,7 @@ export function MyTodosPage() {
                     <div className="my-todo-metrics" aria-label="待办业务信息">
                       <span><small>当前节点</small>{categoryLabel(todo)}</span>
                       <span><small>{todo.entityType === "production_order" ? "风险持续" : "节点停留"}</small>{formatNodeDuration(todo.createdAt)}</span>
-                      {todo.entityType === "production_order" ? <span><small>生产进度</small>{formatBusinessDecimal(todo.productionProgress ?? 0)}%</span> : ["sample", "pattern_room_order", "supplier_onboarding"].includes(todo.entityType) ? null : <span><small>相关金额</small>待核定</span>}
+                      {todo.entityType === "production_order" ? <span><small>生产进度</small>{formatBusinessDecimal(todo.productionProgress ?? 0)}%</span> : ["sample", "pattern_room_order", "supplier_onboarding", "digital_task"].includes(todo.entityType) ? null : <span><small>相关金额</small>待核定</span>}
                       <span><small>截止</small>{(todo.category === "sourcing_contract_return" || todo.category === "sourcing_transfer_contract_return" || todo.category === "sourcing_price_contract_return" || todo.category === "sourcing_schedule_contract_return") ? "见订单回签状态" : formatDueAt(todo.dueAt)}</span>
                     </div>
                   </a>

@@ -1,0 +1,111 @@
+import type {TodoResponse} from "@dx-rework/contracts";
+import type {Pool,PoolClient} from "pg";
+import type {TrustedActorContext} from "../tools/repositories.js";
+import {shiftFixedTimeline} from "./first-development-time-calendar.js";
+import {OrderTimeRuleSchema} from "@dx-rework/contracts/first-development-order-time";
+import {ApplicationError} from "../platform/errors.js";
+import {nativeFirstDevelopmentScope} from "./first-development-publication.js";
+
+const labels={
+  development_materials:"文员核配委派",
+  development_pattern:"开发纸样",
+  development_cutting:"固定裁板",
+} as const;
+type TaskKind=keyof typeof labels;
+type AssignedTask={
+  task_id:string;
+  task_kind:TaskKind;
+  required_role:string;
+  design_style_no:string;
+  source_id:string;
+  state:"ready"|"blocked";
+  created_at:Date;
+  entered_at:Date|null;
+  entered_quality:string;
+  blocked_reason:string|null;
+  customer_code:string|null;
+  assignee_name:string;
+  policy_version:number;
+  route_progress:{applicable:number;completed:number;cancelled:number};
+  plan_rule:unknown;
+};
+
+/** Narrow native todo provider. No row is copied to the legacy queue. The
+ * assignee and active role are both rechecked in this read snapshot. This
+ * provider is independent of intake (stopping new designs cannot hide work). */
+export class FirstDevelopmentTodoProvider{
+  constructor(private readonly db:Pool){}
+  private async assigned(client:Pick<PoolClient,"query">,actor:TrustedActorContext,id?:string){
+    const applicable=actor.actorRoles.filter(role=>role==="development_clerk"||role==="pattern_room_worker");
+    if(!applicable.length||!actor.authorizationCapabilities?.includes("todo:view"))return [];
+    return (await client.query<AssignedTask>(`SELECT t.task_id,a.task_kind,a.required_role,s.design_style_no,s.source_id,
+       t.state,t.created_at,t.entered_at,t.entered_quality,t.blocked_reason,s.customer_code,
+       u.display_name AS assignee_name, (p.input_snapshot#>>'{plan,company,revision}')::integer AS policy_version,
+       p.input_snapshot#>ARRAY['plan','company','nodes',a.task_kind] AS plan_rule,
+       (SELECT jsonb_build_object('applicable',count(*)::integer,
+         'completed',count(*) FILTER (WHERE EXISTS(SELECT 1 FROM digital_production_tasks q
+           WHERE q.route_instance_id=t.route_instance_id AND q.route_version=1 AND q.node_key=(node->>'id') AND q.state='completed'))::integer,
+         'cancelled',count(*) FILTER (WHERE EXISTS(SELECT 1 FROM digital_production_tasks q
+           WHERE q.route_instance_id=t.route_instance_id AND q.route_version=1 AND q.node_key=(node->>'id') AND q.state='cancelled'))::integer)
+        FROM jsonb_array_elements(p.input_snapshot->'work') node WHERE node->>'id' IN
+         ('development_materials','development_pattern','development_cutting','development_sewing','development_tail_check','development_confirmation'))
+        AS route_progress
+       FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id)
+       JOIN digital_production_sources s ON s.source_id=a.source_id
+       JOIN digital_development_first_publications first ON first.source_id=s.source_id
+       JOIN digital_development_documents d ON d.source_id=s.source_id AND d.status='published'
+       JOIN audit_events e ON e.id=first.event_id
+       JOIN digital_order_time_plan_versions p ON p.source_id=s.source_id AND p.revision=1
+       JOIN app_users u ON u.id=a.assignee_id AND u.enabled
+       WHERE a.assignee_id=$1 AND ($2::uuid IS NULL OR t.task_id=$2) AND a.required_role=ANY($3::text[])
+         AND a.production_order_id IS NULL AND t.route_version=1 AND t.occurrence=1 AND t.state IN ('ready','blocked')
+         AND a.task_kind IN ('development_materials','development_pattern','development_cutting')
+         AND e.action='digital_development_first_published' AND e.entity_id=s.source_id::text
+         AND e.after_state->>'workflowScope'=$4
+         AND (a.task_kind<>'development_materials' OR d.task_id=t.task_id)
+         AND NOT coalesce((to_jsonb(u)->>'manual_access_disabled')::boolean,false)
+         AND EXISTS(SELECT 1 FROM identity_mappings i WHERE i.user_id=u.id AND i.active AND i.employed)
+         AND EXISTS(SELECT 1 FROM user_role_assignments r JOIN business_roles role USING(role_code)
+          WHERE r.user_id=u.id AND r.role_code=a.required_role AND r.revoked_at IS NULL AND role.enabled)
+       ORDER BY t.created_at,t.task_id`,[actor.actorId,id??null,applicable,nativeFirstDevelopmentScope])).rows;
+  }
+  private toTodo(task:AssignedTask,actor:TrustedActorContext):TodoResponse{
+    const at=task.created_at.toISOString();
+    const adopted=task.plan_rule?OrderTimeRuleSchema.parse(task.plan_rule):null;
+    const dueAt=task.entered_at&&adopted?.kind==="work"&&adopted.calendar&&adopted.minutes!==null?
+      shiftFixedTimeline(task.entered_at.toISOString(),adopted.minutes,adopted.calendar):null;
+    return {todoId:task.task_id,taskTitle:labels[task.task_kind],todoType:"business_action",category:"digital_task",
+      sourceEventId:task.task_id,sourceAction:"digital_task",entityType:"digital_task",entityId:task.task_id,
+      recipientUserId:actor.actorId,requiredRole:task.required_role,requiredCapability:null,
+      route:{routeName:"digital_production_task",entityId:task.task_id,todoId:task.task_id,developmentRound:1},
+      policyKey:null,dueAt,reminderCount:0,status:"pending",blockedReason:null,
+      orderContext:{reworkNo:null,orderNo:null,styleNo:task.design_style_no,supplierName:null,status:task.state,updatedAt:at},
+      unread:true,version:1,createdAt:at,updatedAt:at};
+  }
+  /** Native current assigned task endpoint. Never infer permissions from the
+   * URL, the task title or source ownership alone. This is the same selected
+   * task returned by the original My Tasks provider, not a second work item. */
+  async readWorkItem(actor:TrustedActorContext,id:string){
+    const [task]=await this.assigned(this.db,actor,id);
+    if(!task)throw new ApplicationError("NOT_FOUND","任务不存在或不在授权范围",404);
+    const todo=this.toTodo(task,actor),adopted=task.plan_rule?OrderTimeRuleSchema.parse(task.plan_rule):null;
+    const minutes=adopted?.kind==="work"?adopted.minutes:null;
+    const warningAt=task.entered_at&&adopted?.kind==="work"&&adopted.minutes!==null&&adopted.calendar&&adopted.reminder.enabled?
+      shiftFixedTimeline(task.entered_at.toISOString(),Math.round(adopted.minutes*60000*adopted.reminder.percent/100)/60000,adopted.calendar):null;
+    return {taskId:task.task_id,orderId:null,sourceId:task.source_id,taskKind:task.task_kind,label:labels[task.task_kind],
+      identity:{designStyleNo:task.design_style_no,customerCode:task.customer_code},assigneeId:actor.actorId,
+      state:task.state,routeVersion:1,occurrence:1,enteredAt:task.entered_at?.toISOString()??null,
+      recordedAt:task.created_at.toISOString(),completedAt:null,paused:false,
+      dueAt:todo.dueAt,warningAt,slaHours:minutes===null?null:minutes/60,policyVersion:task.policy_version,
+      routeProgress:task.route_progress,assigneeName:task.assignee_name,requiredRole:task.required_role,hasHandover:false,
+      canManage:false,canCorrect:false,canControl:false,timeQuality:task.entered_quality,
+      blockedReason:task.blocked_reason,canExecute:task.state==="ready"};
+  }
+  async todos(actor:TrustedActorContext){
+    return (await this.assigned(this.db,actor)).map(row=>this.toTodo(row,actor));
+  }
+  async todo(actor:TrustedActorContext,id:string){
+    const [row]=await this.assigned(this.db,actor,id);
+    return row?this.toTodo(row,actor):null;
+  }
+}

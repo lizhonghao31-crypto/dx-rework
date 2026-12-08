@@ -52,6 +52,7 @@ import { registerOwnFactoryApprovalRoutes, type OwnFactoryApprovalHttpDependenci
 import { registerExternalResponsibilityRoutes, type ExternalResponsibilityHttpDependencies } from "./rework/external-responsibility-routes.js";
 import { registerWageRoutes, type WageHttpDependencies } from "./wages/wage-routes.js";
 import { registerTodoRoutes, type TodoHttpDependencies } from "./todos/routes.js";
+import { registerFirstDevelopmentReservationRoutes, type FirstDevelopmentReservationDependencies } from "./production-platform/first-development-reservation-routes.js";
 import { registerManagementReportingRoutes, type ManagementReportingHttpDependencies } from "./reporting/management-reporting-routes.js";
 import { registerAdminAuditRoutes, type AdminAuditHttpDependencies } from "./admin-audit-routes.js";
 import { registerAdminConsoleRoutes, type AdminConsoleHttpDependencies } from "./admin-console-routes.js";
@@ -81,6 +82,7 @@ export type AppDependencies = Readonly<{
   ownFactoryApproval?: OwnFactoryApprovalHttpDependencies;
   externalResponsibility?: ExternalResponsibilityHttpDependencies;
   supplierOnboarding?: SupplierOnboardingDependencies;
+  firstDevelopmentReservation?: FirstDevelopmentReservationDependencies;
   patternRoomPrices?: PatternRoomPriceDependencies;
   patternRoomOrders?: PatternRoomOrderDependencies;
   wages?: WageHttpDependencies;
@@ -213,6 +215,7 @@ export function buildApp(dependencies: AppDependencies): FastifyInstance {
   if (dependencies.ownFactoryApproval) registerOwnFactoryApprovalRoutes(app, dependencies.ownFactoryApproval);
   if (dependencies.externalResponsibility) registerExternalResponsibilityRoutes(app, dependencies.externalResponsibility);
   if (dependencies.supplierOnboarding) registerSupplierOnboardingRoutes(app, dependencies.supplierOnboarding);
+  if (dependencies.firstDevelopmentReservation) registerFirstDevelopmentReservationRoutes(app, dependencies.firstDevelopmentReservation);
   if (dependencies.patternRoomPrices) registerPatternRoomPriceRoutes(app, dependencies.patternRoomPrices);
   if (dependencies.patternRoomOrders) registerPatternRoomOrderRoutes(app, dependencies.patternRoomOrders);
   if (dependencies.wages) registerWageRoutes(app, dependencies.wages);

@@ -1,0 +1,58 @@
+import {FirstRoundOriginalPaperNode} from "./development-technical-workspace.js";
+import {useFirstDevelopmentPaper} from "./first-development-paper-client.js";
+import {useEffect,useState} from "react";
+import {Button,Surface} from "@dx-rework/ui";
+import {Header,Shell} from "./components.js";
+import {DevelopmentMaterialCheck} from "./development-material-check.js";
+import {DevelopmentAssignmentTable} from "./development-assignment-table.js";
+import {firstDevelopmentExecutionRequest,useDevelopmentExecution,type FirstClerkTask} from "./first-development-execution-client.js";
+import {createWebUrls} from "../url-contract.js";
+
+const urls=createWebUrls(import.meta.env.BASE_URL);
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function FirstDevelopmentClerkPage({search}:{search:string}){
+  const q=new URLSearchParams(search),arrange=q.get("arrangement"),task=q.get("task");
+  if(arrange&&q.get("round")==="1"&&uuid.test(arrange))return <ClerkEntry sourceId={arrange}/>;
+  if(task&&uuid.test(task))return <ClerkOriginalTask taskId={task}/>;
+  return <Shell active="我的待办"><Surface><p role="alert">原任务或轮次不存在，请从本人待办重新进入。</p></Surface></Shell>;
+}
+function ClerkOriginalTask({taskId}:{taskId:string}){
+  const [task,setTask]=useState<FirstClerkTask|null>(null),[error,setError]=useState("");
+  useEffect(()=>{
+    const abort=new AbortController();
+    void firstDevelopmentExecutionRequest<FirstClerkTask>(`digital-production/tasks/${taskId}`,"GET",undefined,undefined,abort.signal)
+      .then(value=>{if(!abort.signal.aborted){
+        if(value.taskId!==taskId||value.routeVersion!==1||!["development_materials","development_pattern"].includes(value.taskKind))setError("此工作项不是本阶段的原核料任务");
+        else setTask(value);
+      }},reason=>{if(!abort.signal.aborted)setError(reason instanceof Error?reason.message:"本任务无法读取");});
+    return ()=>abort.abort();
+  },[taskId]);
+  if(task?.taskKind==="development_pattern")return <PaperEntry task={task}/>;
+  if(task)return <ClerkEntry sourceId={task.sourceId} task={task}/>;
+  return <Shell active="我的待办"><Surface><p role={error?"alert":"status"}>{error||"正在读取原核料任务…"}</p></Surface></Shell>;
+}
+function ClerkEntry({sourceId,task}:{sourceId:string;task?:FirstClerkTask}){
+  const controller=useDevelopmentExecution({sourceId}),{state,error,busy}=controller;
+  return <Shell active="我的待办"><Header title={task?"核料办理":"安排本轮师傅"} badge={state?.sheet.designStyleNo??"开发"} />
+    <Surface><a href={urls.pageUrl("ui/my-tasks")}>返回我的待办</a>
+      {error&&<p role="alert">{error}</p>}
+      {controller.uncertainWrite&&<Button type="button" disabled={busy} onClick={()=>void controller.recheck()}>重新核对原提交</Button>}
+      {task?<DevelopmentMaterialCheck controller={controller} task={task}/>
+        :state?<DevelopmentAssignmentTable controller={controller} editing/>:<p role="status">正在读取本轮安排…</p>}
+    </Surface>
+  </Shell>;
+}
+
+
+function PaperEntry({task}:{task:FirstClerkTask}){
+  const controller=useFirstDevelopmentPaper(task.sourceId,task.taskId),{state,error,busy}=controller;
+  return <Shell active="我的待办"><Header title="开发纸样" badge={state?.sheet.designStyleNo??"开发"}/>
+   <Surface><a href={urls.pageUrl("ui/my-tasks")}>返回我的待办</a>
+    {error&&<p role="alert">{error}</p>}
+    {controller.uncertainWrite&&<Button type="button" disabled={busy} onClick={()=>void controller.recheck()}>重新核对原提交</Button>}
+    {state?<><p>第 {state.sheet.roundNumber} 轮 · 原资料 V{state.sheet.version}</p>
+      <FirstRoundOriginalPaperNode controller={controller} task={state.task}/>
+      {state.task.state==="completed"&&<p role="status">本轮纸样已完成并交固定裁板</p>}</>:!error&&<p role="status">正在读取原纸样任务与制作依据…</p>}
+   </Surface>
+  </Shell>;
+}

@@ -45,6 +45,10 @@ export function buildTodoDeepLink(
     case "wage_period_detail":
       path = `/ui/wages/${route.entityId}`;
       break;
+    case "digital_production_task":
+      path = "/ui/digital-production";
+      query.set("task", route.entityId);
+      break;
     case "production_detail":
       path = `/ui/production-dashboard/${route.entityId}`;
       break;
