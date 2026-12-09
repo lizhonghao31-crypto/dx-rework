@@ -1,4 +1,7 @@
 """Real Chromium actions through the existing native design and quotation workspace."""
+from copy import deepcopy
+import sys
+
 from playwright.sync_api import expect
 
 
@@ -15,12 +18,18 @@ def formal_order_page(page, base, source_id, due, po_count=2):
     expect(page.get_by_role("button", name="客户确认下单")).to_be_visible(timeout=17000)
     page.get_by_role("button", name="客户确认下单").click()
     page.get_by_label("是否预缩").select_option("no")
-    page.get_by_label("合同交货日期").fill(due)
+    deadline=page.get_by_label("客户合同交期",exact=True)
+    if deadline.count():
+        deadline.fill(due)
+    else:  # Allows the rejection regression to run against the unfixed form.
+        page.get_by_label("合同交货日期",exact=True).fill(due)
     for i in range(1, po_count+1):
         if i>1: page.get_by_role("button",name="增加 PO",exact=True).click()
         page.get_by_label(f"PO {i} 正式款号").fill(f"FORMAL-SYNTHETIC-{i}")
         page.get_by_label(f"PO {i} 颜色").fill(["蓝色","绿色"][i-1])
-        page.get_by_label(f"PO {i} 客户要求交货日期").fill(due)
+        legacy_date=page.get_by_label(f"PO {i} 客户要求交货日期")
+        if legacy_date.count():
+            legacy_date.fill(due)
         page.get_by_label(f"PO {i} 尺码 1").fill("M")
         page.get_by_label(f"PO {i} 件数 1").fill(str(i+2))
     return act(page,"核算正式下单时效","POST","/formal-order/check")
@@ -51,8 +60,41 @@ def complete_original_formal_budget(base, out, report, data, session, designer, 
     other.goto(base+"/ui/my-tasks",wait_until="domcontentloaded")
     blocked=api(other,"POST",source+"/confirm",check.request.post_data_json,"formal-other-designer")
     assert blocked["status"]==403
+    legacy=deepcopy(check.request.post_data_json)
+    legacy["order"].pop("contractDeliveryDate")
+    assert api(designer,"POST",source+"/formal-order/check",legacy)["status"]==200
+    for conflict in ("po","contract"):
+        bad=deepcopy(check.request.post_data_json)
+        if conflict=="po":
+            # Old callers may use either same-meaning field on a line.
+            bad["order"]["lines"][1].update(deliveryDate=None,customerWarehouseArrivalDate="2027-04-22")
+        else:
+            bad["order"]["contractDeliveryDate"]="2027-04-22"
+        rejection_statuses={}
+        rejection_messages={}
+        for suffix in ("/formal-order/check","/confirm","/formal-order/time-request"):
+            payload={**bad,"fingerprint":check.json()["fingerprint"],"reason":"隔离测试矛盾的客户合同交期"} if suffix.endswith("time-request") else bad
+            rejected=api(designer,"POST",source+suffix,payload,"contract-customer-date-"+conflict+suffix.replace("/","-"))
+            rejection_statuses[suffix]=rejected["status"]
+            rejection_messages[suffix]=rejected["body"].get("error",{}).get("message","")
+        observed=api(designer,"GET",source+"/formal-order")["body"]
+        print("FORMAL_CONTRACT_CUSTOMER_DATE_CONFLICT",conflict,rejection_statuses,
+              "persistedDates",[x["customerDate"] for x in observed["order"]["lines"]] if observed["order"] else None,file=sys.stderr,flush=True)
+        assert rejection_statuses=={"/formal-order/check":400,"/confirm":400,"/formal-order/time-request":400}
+        assert all("必须共用客户合同交期" in message for message in rejection_messages.values()),rejection_messages
+        assert observed["order"] is None and observed["pending"] is None
+    expect(designer.get_by_label("客户合同交期",exact=True)).to_have_count(1)
+    expect(designer.get_by_label("PO 1 客户要求交货日期")).to_have_count(0)
     confirmed=act(designer,"确认正式下单","POST","/confirm")
     order=confirmed.json()
+    assert [x["customerDate"] for x in order["lines"]]==["2027-04-20","2027-04-20"]
+    designer.reload(wait_until="domcontentloaded")
+    designer.get_by_role("button",name="客户确认下单",exact=True).click()
+    for line in order["lines"]:
+        expect(designer.get_by_text(f'{line["poNumber"]} · {line["color"]} · {line["quantity"]} 件 · 2027-04-20',exact=True)).to_be_visible(timeout=15000)
+    assert api(designer,"GET",source+"/formal-order")["body"]["order"]==order
+    report["formalContractCustomerDate"]={"date":"2027-04-20","poDates":[x["customerDate"] for x in order["lines"]],
+      "oneInput":True,"refreshReadback":True,"distinctDatesRejected":True,"noPartialOrderOrRequest":True}
     assert [x["quantity"] for x in order["lines"]]==[3,4]
     assert len({line["lineId"] for line in order["lines"]})==2 and order["sourceId"]==source_id
     expect(designer.get_by_text("正式母单已确认",exact=True)).to_be_visible()

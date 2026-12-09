@@ -341,6 +341,17 @@ try{
     FROM digital_production_orders o JOIN digital_budget_versions b USING(production_order_id) WHERE o.source_id=$1`,[actual.source_id]);
    assert.deepEqual(result,{orders:1,numbers:1,po:2,pieces:7,plans:1,budgets:1,preparation:1,sourcing:0,notifications:0,unitPrice:"12.5",comparable:"18.125000000000"});
    evidence.formalCommercialFacts=result;
+   const dates=await row(`SELECT o.contract_delivery_date::text AS "contractDate",
+      (SELECT jsonb_agg(jsonb_build_object('position',l.position,'po',l.po_number,
+         'customerDate',l.customer_warehouse_arrival_date::text,'deliveryAlias',l.delivery_date::text) ORDER BY l.position)
+        FROM digital_production_po_lines l WHERE l.production_order_id=o.production_order_id) AS lines
+    FROM digital_production_orders o WHERE o.source_id=$1`,[actual.source_id]);
+   const expectedCustomerDate="2027-04-20";
+   assert.deepEqual(dates,{contractDate:expectedCustomerDate,lines:[1,2].map(position=>({
+     position,po:"FORMAL-SYNTHETIC-"+position,customerDate:expectedCustomerDate,deliveryAlias:expectedCustomerDate
+   }))});
+   evidence.formalContractCustomerDatePg=dates;
+   console.log("M2B_FORMAL_CONTRACT_AND_PO_CUSTOMER_DATE_PG_PASS");
    const floors=await row(`SELECT p.plan FROM digital_formal_order_time_plans p
      JOIN digital_production_orders o USING(production_order_id) WHERE o.source_id=$1`,[actual.source_id]);
    const forecast=floors.plan.plans[0].targets as {id:string;start:{at:string};end:{at:string}}[];
