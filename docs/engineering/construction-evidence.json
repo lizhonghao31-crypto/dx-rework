@@ -9,9 +9,10 @@
     "toolParent": "1167c0cb331feaf659bdd10b317c06385cd378fa",
     "appBase": "234614533dc26041aaa2c652c15bf165da698b46",
     "appHead": "68725ff3dac1add8dce709ed45942921a8129020",
-    "scope": "仅固定工具两文件。应用 SHA 仅表示演练对照，不是工具审查基线。#1197 既有记录仍留在父提交，不作为本批通过凭证。"
+    "scope": "GitHub source commit and local source commit resolve to the same verified Git tree. Local runtime checks keep their original local SHAs and do not satisfy the hosted ancestry check. The app SHAs are isolated fixture inputs, not the tool review baseline.",
+    "hostedToolHead": "448496ce628a418d1fcc11e66829d021f362e842"
   },
-  "evidenceBoundary": "既有合成隔离证据已复用。未生成、转换或冒称 TAP/Vitest 报告，未验证最终 GitHub Full 收口、真实生产 unit/装机、完整同现场发布或现有 Acceptance。",
+  "evidenceBoundary": "本轮真实 TAP 已覆盖两条规则。独立 Nginx/PM2 证据只作补充，不声称同一次端到端环境。仍未启动 GitHub 最终门槛、未验证生产安装、实机 PM2 单元、真实数据或现有 Acceptance。",
   "rules": [
     {
       "rule": "0241 只允许在已获准的精确候选上执行离线停写、备份和事务 DDL，非在线发布；原 240 项及 #1197 急修边界必须保留。",
@@ -35,8 +36,7 @@
       "dateAndPermission": "真实主机 root 发布控制边界不变；隔离库 app 非 superuser，无建库、建角色、复制或绕过 RLS 权限，备份独立校验。无业务日期语义变化，未读取生产凭据。",
       "expectation": "0241 不能走在线或旧急修，DDL 提交前可原样恢复，提交后错误 SHA 及原 240 回退均被拒，原 240 和新增对象不被重写，同候选可完成而不重复备份/DDL。",
       "checks": [
-        "m1-tool-0241-commit-gap",
-        "m1-tool-0241-recovery-matrix"
+        "m1-tool-0241-hosted-tap"
       ]
     },
     {
@@ -61,16 +61,49 @@
       "dateAndPermission": "快照检查留在原固定控制器权限；只允许正规快照且不改变原互斥、审批、停槽、迁移、恢复和路由边界。不扩大权限或改变超时。",
       "expectation": "不同文件逐字节快照，正规同 inode 复用，符号链接拒绝且不切路由。旧 worker 已接请求先完整排空，停槽不杀 daemon；整机路径中的 ExecStop 与固定停槽独立区分。",
       "checks": [
-        "m1-tool-0241-commit-gap",
-        "m1-tool-0241-recovery-matrix",
-        "m1-tool-0241-snapshot-inode",
-        "m1-tool-native-nginx-drain",
-        "m1-tool-native-pm2-slot-stop",
-        "m1-tool-native-systemd-stop"
+        "m1-tool-0241-hosted-tap"
       ]
     }
   ],
   "checks": [
+    {
+      "id": "m1-tool-0241-hosted-tap",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "command": "Node 22.22.2 --test --test-reporter=tap fixed-tool.test.mjs (external Work fixture bound to exact hosted source tree)",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "448496ce628a418d1fcc11e66829d021f362e842",
+      "sourceFingerprint": "8d7abdf234d8f4540e236f65389ff110ff75b7544b7781507b337bb13e4c908e",
+      "inputPaths": [
+        "scripts/deploy/main-maintenance-plans.json",
+        "scripts/deploy/update-main-maintenance.sh",
+        "scripts/deploy/apply-main-maintenance.sh",
+        "scripts/deploy/check-main-maintenance-plan.mjs"
+      ],
+      "inputFingerprint": "e9bc275971eb87b4908a07908aad32d35d2f413d5920c135bcf6978c93929d08",
+      "context": "Actual four Node TAP cases against detached hosted source: one real isolated PG 16.13 commit-before-journal recovery scenario using the original relocated fixed controller/apply entry points; three executions of the original Bash snapshot block on real temporary regular files and symlinks. The DB exercise uses local Nginx/PM2/fetch adapters. Real Nginx/PM2 are independently recorded as local supporting evidence, not this TAP. No production installations, data, Acceptance, or tools were contacted.",
+      "startedAt": "2026-12-09T00:45:57Z",
+      "endedAt": "2026-12-09T00:46:05Z",
+      "log": "../m1-1200-hosted-tap.cmtR9KVY/fixed-tool.tap",
+      "logSha256": "7e60253c6fa07bafbc4e2cd5a779c664b1a29b734071b7478a1c8fbc92ebd2ea",
+      "resultReports": [
+        {
+          "format": "node-tap",
+          "sha256": "7e60253c6fa07bafbc4e2cd5a779c664b1a29b734071b7478a1c8fbc92ebd2ea"
+        }
+      ],
+      "cases": [
+        "0241 real PG committed before journal write and resumed only the frozen release without duplicate DDL",
+        "fixed maintenance first pass copies the distinct old Nginx target byte for byte",
+        "fixed maintenance retry reuses the same regular Nginx snapshot inode",
+        "fixed maintenance retry rejects a same-inode symlink without changing the active Nginx pointer"
+      ]
+    }
+  ],
+  "supportingLocalChecks": [
     {
       "id": "m1-tool-0241-commit-gap",
       "kind": "tests",
