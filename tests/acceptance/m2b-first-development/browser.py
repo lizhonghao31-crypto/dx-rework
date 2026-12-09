@@ -389,7 +389,7 @@ with sync_playwright() as runtime:
     assert isinstance(port,int) and 1024<port<=65535
     server.api_port=port
    complete_original_formal_budget(base,out,report,data,session,designer,api,change_c1_backend)
-   if os.environ.get("M2B_VERIFY_C1_STOP_REPLAY")=="1" or os.environ.get("M2B_VERIFY_C1_CUTTING_GUARD")=="1":
+   if any(os.environ.get(flag)=="1" for flag in ("M2B_VERIFY_C1_STOP_REPLAY","M2B_VERIFY_C1_CUTTING_GUARD","M2B_VERIFY_C1_REVIEW_SCOPE")):
     sys.exit(0)
   report["phase"]="separate late specimen from original browser"
   print("M2B_CONTROL_REOPEN_ISOLATED_NEXT_CASE",flush=True)

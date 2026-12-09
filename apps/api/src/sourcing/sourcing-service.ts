@@ -530,7 +530,7 @@ export class SourcingService {
   }
 
   private hasC1BroadRead(actor:TrustedActorContext){
-    return actor.actorRoles.some(role=>[ROOT_ROLE,"production_management","owner_group","factory_payables","finance_director"].includes(role));
+    return actor.actorRoles.some(role=>[ROOT_ROLE,"production_management","owner_group","factory_payables","finance_director","finance_read"].includes(role));
   }
 
   private async hasC1Bindings(db:Pick<PoolClient,"query">):Promise<boolean>{
@@ -1970,12 +1970,11 @@ export class SourcingService {
   private async forbidDigitalFallback(client:PoolClient,lines:readonly {styleNo:string|null;alternateStyleNo:string|null}[]) {
     if (!(await client.query("SELECT to_regclass('digital_production_po_lines') IS NOT NULL present")).rows[0]?.present) return;
     await new TaskLifecycleRepository(client).holdLifecycleLock();
-    const formal=lines.flatMap(line=>line.styleNo?[normalizeSourcingStyleNumber(line.styleNo)]:[]);
-    const design=lines.flatMap(line=>[line.styleNo,line.alternateStyleNo].filter((v):v is string=>v!==null).map(normalizeSourcingStyleNumber));
+    const identifiers=sourcingStyleNumbers(lines);
     if ((await client.query(`SELECT 1 FROM digital_production_orders o
-      WHERE lower(btrim(o.design_style_no))=ANY($2::text[]) OR EXISTS(
+      WHERE normalize_sourcing_style_key(o.design_style_no)=ANY($1::text[]) OR EXISTS(
         SELECT 1 FROM digital_production_po_lines p WHERE p.production_order_id=o.production_order_id
-          AND lower(btrim(p.po_number))=ANY($1::text[])) LIMIT 1`,[formal,design])).rowCount)
+          AND normalize_sourcing_style_key(p.po_number)=ANY($1::text[])) LIMIT 1`,[identifiers])).rowCount)
       fail("正式母单必须从已发布预算发起，不可改用手工外发",409,"BUDGET_CONFLICT");
   }
 

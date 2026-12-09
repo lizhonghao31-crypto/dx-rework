@@ -20,3 +20,5 @@ C1 预算接缝的本地定向复验在正式前置模式另加 `M2B_VERIFY_C1_B
 
 
 C1 停收回执定向用例在原 runner 设 `M2B_BROWSER_CASE=formal-budget M2B_VERIFY_C1_STOP_REPLAY=1`。两套实际应用入口分别接单和停收，共用本轮一次性 PostgreSQL。原页面提交后只丢浏览器响应，由原「核对上次提交结果」重放同键同内容。用例验证未绑定的新请求、改内容及不同身份拒绝，由已成单的生产管理原入口选厂，止于老板可接。不会执行合同、回签、裁床或全链。
+
+C1 首轮审查的窄回归使用 `M2B_BROWSER_CASE=formal-budget M2B_VERIFY_C1_WRITE=1 M2B_VERIFY_C1_REVIEW_SCOPE=1`。原浏览器只准备一笔已批准合成合同，随后走真实服务路由及具实际岗位的隔离 PG，核财务读授权、字段/写/导出边界和手工款号归一识别。不执行裁床或停收场景。可用本地 `C1_REVIEW_BASELINE_SERVICE` 指定已审基线服务源码做同库对照，基线只运行读取和识别谓词，不提交任何业务写。

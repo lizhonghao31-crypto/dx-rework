@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
+import {pathToFileURL} from "node:url";
+import {verifyC1ReviewScope} from "./c1-review-scope.ts";
 import {join} from "node:path";
 import { createHmac, randomUUID, randomBytes } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
@@ -54,11 +56,13 @@ const c1StopReplay=process.env.M2B_VERIFY_C1_STOP_REPLAY==="1";
 const c1Write=c1StopReplay||process.env.M2B_VERIFY_C1_WRITE==="1";
 const c1Basis=process.env.M2B_VERIFY_C1_BASIS==="1";
 const c1CuttingGuard=process.env.M2B_VERIFY_C1_CUTTING_GUARD==="1";
+const c1ReviewScope=process.env.M2B_VERIFY_C1_REVIEW_SCOPE==="1";
+assert.ok(!c1ReviewScope||(c1Write&&!c1StopReplay&&!c1CuttingGuard&&!c1Basis));
 assert.ok(!c1CuttingGuard||(c1Write&&!c1StopReplay&&!c1Basis));
 assert.ok(!c1Write||!c1Basis);
 const formal=process.env.M2B_BROWSER_CASE==="formal-budget";
 assert.ok((!c1Basis&&!c1StopReplay)||formal);
-const names=["root","designer","other","worker","clerk","supervisor","cutter","manager","noRole","ie","merch","owner","bulkCutter","finance","otherMerch"] as const;
+const names=["root","designer","other","worker","clerk","supervisor","cutter","manager","noRole","ie","merch","owner","bulkCutter","finance","otherMerch",...(c1ReviewScope?["financeRead","financeDirector"] as const:[])] as const;
 const ids=Object.fromEntries(names.map(n=>[n,randomUUID()])) as Record<typeof names[number],string>;
 const tokens=new Map<typeof names[number],string>();
 const apps:FastifyInstance[]=[];
@@ -106,6 +110,10 @@ try{
   if(formal){
     await grants.assignRole(root,{userId:ids.ie,roleCode:"ie_reviewer",reason:"isolated original formal IE"});
     await grants.assignRole(root,{userId:ids.merch,roleCode:"order_merchandiser",reason:"isolated original formal primary merchandiser"});
+  }
+  if(c1ReviewScope){
+    await grants.assignRole(root,{userId:ids.financeRead,roleCode:"finance_read",reason:"isolated C1 finance read parity"});
+    await grants.assignRole(root,{userId:ids.financeDirector,roleCode:"finance_director",reason:"isolated C1 director comparison"});
   }
   if(c1Write) {
     const seed=await db.connect();
@@ -432,7 +440,25 @@ try{
       [false,403,409,"INVALID_STATE_TRANSITION","pending"]);
     console.log("C1_REAL_CUTTING_HANDOFF_READ_ONLY_AND_NO_PG_WRITE_PASS");
   }
-  if(!c1StopReplay&&!c1CuttingGuard&&process.env.M2B_BROWSER_CASE!=="pagination") {
+  if(c1ReviewScope){
+    const report=JSON.parse(await readFile(join(process.env.M2B_LOCAL_EVIDENCE_DIR!,"browser-evidence.json"),"utf8")).c1ReviewFixture;
+    const baselinePath=process.env.C1_REVIEW_BASELINE_SERVICE;
+    let original:undefined|{app:FastifyInstance;service:SourcingService};
+    if(baselinePath){
+      assert.ok(baselinePath.startsWith("/workspace/scratch/")&&baselinePath.endsWith("/apps/api/src/sourcing/sourcing-service.ts"));
+      const {SourcingService:Previous}=await import(pathToFileURL(baselinePath).href) as {SourcingService:typeof SourcingService};
+      const prior=new Previous(db,undefined,undefined,projection,contracts,undefined,true);
+      const app=buildApp({...dependencies,...c1Runtime,
+        sourcing:{...c1Runtime.sourcing!,service:prior},
+        tools:{...c1Runtime.tools!,canDownloadBoundAttachment:async(a,b)=>
+          prior.canDownloadScopedAttachment({actorId:a.actorId,actorRoles:a.actorRoles,authorizationCapability:"sourcing:view",
+            authorizationCapabilities:a.capabilities,requestId:randomUUID()},b)}});
+      apps.push(app);original={app,service:prior};
+    }
+    evidence.c1ReviewScope=await verifyC1ReviewScope({db,on,sourcing,http,report,merchId:ids.merch,original});
+    console.log("C1_REVIEW1_FINANCE_SCOPE_AND_MANUAL_IDENTITY_REAL_PG_PASS");
+  }
+  if(!c1StopReplay&&!c1CuttingGuard&&!c1ReviewScope&&process.env.M2B_BROWSER_CASE!=="pagination") {
   const actual=await row(`SELECT s.source_id,s.design_style_no,d.status,d.version,d.document,
     (SELECT count(*)::int FROM digital_development_first_publications WHERE source_id=s.source_id) publications,
     (SELECT count(*)::int FROM digital_order_number_claims WHERE source_id=s.source_id) claims,

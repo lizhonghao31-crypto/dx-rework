@@ -25,11 +25,13 @@ def complete_native_sourcing(base,out,report,merch,session,api,order):
     expect(entry).to_be_visible(timeout=14000)
     href=entry.get_attribute("href")
     assert href and "budgetOrder=" in href
-    other=session("otherMerch")
-    other.goto(base+href)
-    expect(other.get_by_role("alert")).to_be_visible(timeout=10000)
-    expect(other.get_by_role("button",name="提交并进入审批")).to_have_count(0)
-    assert api(other,"GET","/api/sourcing/digital-budgets/"+order["productionOrderId"])["status"]==404
+    review=os.environ.get("M2B_VERIFY_C1_REVIEW_SCOPE")=="1"
+    if not review:
+        other=session("otherMerch")
+        other.goto(base+href)
+        expect(other.get_by_role("alert")).to_be_visible(timeout=10000)
+        expect(other.get_by_role("button",name="提交并进入审批")).to_have_count(0)
+        assert api(other,"GET","/api/sourcing/digital-budgets/"+order["productionOrderId"])["status"]==404
     entry.click()
     expect(merch.get_by_text(re.compile("来自已发布正式预算"))).to_be_visible(timeout=12000)
     merch.get_by_label(re.compile("预计裁片发出日期")).fill("2027-04-17")
@@ -37,16 +39,17 @@ def complete_native_sourcing(base,out,report,merch,session,api,order):
     merch.get_by_label("PO 2 工厂交货日").fill("2027-04-19")
     merch.get_by_role("region",name="订单照片").locator("input[type=file]").set_input_files(photo())
     expect(merch.get_by_role("img",name="合成外发款图.png")).to_be_visible(timeout=14000)
-    fixture="/api/c1-isolated-fixture/basis"
-    edit={"orderId":order["productionOrderId"],"edit":True}
-    assert api(merch,"POST",fixture,edit,"c1-isolated-edit")["body"]=={"cases":0,"contracts":0,"cutting":0,"queued":0}
     button=merch.get_by_role("button",name="提交并进入审批")
-    stale=response_on(merch,"POST","/sourcing/cases",button.click,409)
-    assert stale.json()["error"]["code"]=="BUDGET_CONFLICT"
-    assert api(merch,"POST",fixture,{**edit,"edit":False},"c1-isolated-restore")["body"]=={"cases":0,"contracts":0,"cutting":0,"queued":0}
-    merch.get_by_role("button",name="知道了",exact=True).click()
-    report["c1StaleBrowser"]={"http":409,"cases":0,"contracts":0,"cutting":0,"roleDenied":404}
-    print("C1_ORIGINAL_BROWSER_STALE_BUDGET_NO_PARTIAL_FACTS_PASS",flush=True)
+    if not review:
+        fixture="/api/c1-isolated-fixture/basis"
+        edit={"orderId":order["productionOrderId"],"edit":True}
+        assert api(merch,"POST",fixture,edit,"c1-isolated-edit")["body"]=={"cases":0,"contracts":0,"cutting":0,"queued":0}
+        stale=response_on(merch,"POST","/sourcing/cases",button.click,409)
+        assert stale.json()["error"]["code"]=="BUDGET_CONFLICT"
+        assert api(merch,"POST",fixture,{**edit,"edit":False},"c1-isolated-restore")["body"]=={"cases":0,"contracts":0,"cutting":0,"queued":0}
+        merch.get_by_role("button",name="知道了",exact=True).click()
+        report["c1StaleBrowser"]={"http":409,"cases":0,"contracts":0,"cutting":0,"roleDenied":404}
+        print("C1_ORIGINAL_BROWSER_STALE_BUDGET_NO_PARTIAL_FACTS_PASS",flush=True)
     opened=response_on(merch,"POST","/sourcing/cases",button.click,201)
     item=opened.json()
     assert item["status"]=="pending_management_decision"
@@ -54,16 +57,17 @@ def complete_native_sourcing(base,out,report,merch,session,api,order):
     assert all(float(x["unitPrice"])==12.5 for x in item["ieQuote"]["linePrices"])
     merch.wait_for_url("**/ui/sourcing/orders/**",timeout=12000)
     merch.wait_for_load_state("domcontentloaded")
-    repeat=api(merch,"POST","/api/sourcing/cases",opened.request.post_data_json,opened.request.headers["idempotency-key"])
-    assert repeat["status"]==201 and repeat["body"]["sourcingCaseId"]==item["sourcingCaseId"]
-    repeat_new=api(merch,"POST","/api/sourcing/cases",opened.request.post_data_json,"c1-different-idempotency-key")
-    assert repeat_new["status"]==409
-    legacy={k:v for k,v in opened.request.post_data_json.items() if k!="digitalBudget"}
-    assert api(merch,"POST","/api/sourcing/cases",legacy,"c1-legacy-cannot-misclassify")["status"]==409
     cid=item["sourcingCaseId"]
-    assert api(other,"GET","/api/sourcing/cases/"+cid)["status"]==404
-    report["c1OriginalWrite"]={"caseId":cid,"po":[3,4],"route":"/sourcing/cases","repeat201":True,"newKey409":True,"legacy409":True}
-    print("C1_ORIGINAL_BROWSER_NATIVE_SOURCING_SUBMIT_AND_REPLAY_PASS",flush=True)
+    if not review:
+        repeat=api(merch,"POST","/api/sourcing/cases",opened.request.post_data_json,opened.request.headers["idempotency-key"])
+        assert repeat["status"]==201 and repeat["body"]["sourcingCaseId"]==item["sourcingCaseId"]
+        repeat_new=api(merch,"POST","/api/sourcing/cases",opened.request.post_data_json,"c1-different-idempotency-key")
+        assert repeat_new["status"]==409
+        legacy={k:v for k,v in opened.request.post_data_json.items() if k!="digitalBudget"}
+        assert api(merch,"POST","/api/sourcing/cases",legacy,"c1-legacy-cannot-misclassify")["status"]==409
+        assert api(other,"GET","/api/sourcing/cases/"+cid)["status"]==404
+        report["c1OriginalWrite"]={"caseId":cid,"po":[3,4],"route":"/sourcing/cases","repeat201":True,"newKey409":True,"legacy409":True}
+        print("C1_ORIGINAL_BROWSER_NATIVE_SOURCING_SUBMIT_AND_REPLAY_PASS",flush=True)
     report["phase"]="C1 original production management and owner approval"
     detail=base+"/ui/sourcing/orders/"+cid
     submit_native_management(base,session,cid)
@@ -84,6 +88,9 @@ def complete_native_sourcing(base,out,report,merch,session,api,order):
     files=merch.locator(".sourcing-contract-return-actions input[type=file]")
     returned=response_on(merch,"POST","/contract-return",lambda:files.set_input_files(photo()),200)
     assert returned.json()["currentContractDocumentId"]==contract["sourcingContractDocumentId"]
+    if review:
+        report["c1ReviewFixture"]={"caseId":cid,"orderId":order["productionOrderId"],"documentId":contract["sourcingContractDocumentId"]}
+        return
     cutters=session("bulkCutter")
     cutters.goto(base+"/ui/cutting?q=FORMAL-SYNTHETIC")
     expect(cutters.get_by_text("FORMAL-SYNTHETIC-1",exact=True).first).to_be_visible(timeout=14000)
