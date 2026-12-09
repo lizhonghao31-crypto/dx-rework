@@ -38,6 +38,8 @@ def site(dist, httpport, apiport):
     return s
 
 
+from formal_budget import complete_original_formal_budget, complete_original_formal_late
+
 data=json.load(sys.stdin)
 root=here.parent
 out=Path(os.environ["M2B_LOCAL_EVIDENCE_DIR"])
@@ -58,7 +60,7 @@ with sync_playwright() as runtime:
    page.on("response",lambda r:report["network"].append([name,r.request.method,urlparse(r.url).path,r.status]) if urlparse(r.url).path.startswith("/api/") else None)
    return page
   report["phase"]="original designer workspace and controls"
-  def fill_original_draft(designer,style_code,due_date):
+  def fill_original_draft(designer,style_code,due_date,expected_material=None):
    original=base+"/ui/digital-production?workspace=designer&section=create"
    designer.goto(original,wait_until="domcontentloaded")
    expect(designer.get_by_role("heading",name="开发草稿箱")).to_be_visible(timeout=10000)
@@ -108,10 +110,26 @@ with sync_playwright() as runtime:
    designer.get_by_role("button",name=re.compile("主布 A.*供应商")).first.click()
    designer.get_by_role("button",name=re.compile("合成春款主布供应商")).click()
    designer.get_by_role("textbox",name=re.compile("主布 A.*单价")).first.fill("3.5")
+   if expected_material:
+    aux=designer.locator("#development-materials")
+    aux.get_by_role("button",name=re.compile("添加辅料")).click()
+    aux.get_by_role("textbox",name="辅料 品名",exact=True).fill("原测试辅料")
+    aux.get_by_role("textbox",name="辅料 规格",exact=True).fill("19mm")
+    aux.get_by_role("button",name="辅料 供应商").click()
+    designer.get_by_role("button",name="合成春款主布供应商").click()
+    aux.get_by_role("textbox",name="辅料 材料颜色",exact=True).fill("黑")
+    aux.get_by_role("textbox",name="辅料 数量",exact=True).fill("2")
+    choose(designer,"^单位","^个$")
+    aux.get_by_role("textbox",name=re.compile("辅料 单价")).fill("2")
+    choose(designer,"辅料 已有实物","^否$")
+    aux.get_by_label("辅料 预计到料日期").fill(expected_material)
    with designer.expect_response(lambda r:r.request.method=="PUT" and r.url.endswith("/development"),timeout=18000) as design_saved:
     designer.get_by_role("button",name="保存草稿").click()
    assert design_saved.value.status==200,design_saved.value.json()
    initial=design_saved.value.json()
+   if expected_material:
+    recorded=next(x for x in initial["document"]["materials"] if x["name"]=="原测试辅料")
+    assert recorded["expectedDate"]==expected_material and recorded["requiredThisRound"] and not recorded["available"],recorded
    assert initial["status"]=="draft" and initial["version"]==1 and initial["designStyleNo"]==""
    assert initial["document"]["files"][0]["kind"]=="款图"
    designer.screenshot(path=str(out/(style_code+"-saved-draft.png")))
@@ -132,7 +150,8 @@ with sync_playwright() as runtime:
    designer.screenshot(path=str(out/(style_code+"-before-first.png")))
    return initial
   designer=session("designer")
-  configure_from_empty(session("manager"), designer, base)
+  formal_budget=os.environ.get("M2B_BROWSER_CASE")=="formal-budget"
+  configure_from_empty(session("manager"),designer,base,mixed_sewing_calendars=formal_budget)
   if os.environ.get("M2B_BROWSER_CASE")=="pagination":
    page=designer
    page.goto(base+"/ui/digital-production?workspace=designer&section=create",wait_until="domcontentloaded")
@@ -168,6 +187,21 @@ with sync_playwright() as runtime:
    report.update({"phase":"pagination done","pages":[15,2],"reopenedUnnumbered":True,"filterReset":True})
    print("M2B_DRAFT_PAGINATION_BROWSER_PASS",flush=True)
    sys.exit(0)
+  without_pricing_unit=os.environ.get("M2B_BROWSER_CASE")=="formal-budget"
+  def legacy_missing_unit(route):
+   # Reproduce an accepted older client payload through the real draft write.
+   # No DB fixture: the exact same browser uses the actual portal for all actions.
+   if route.request.method!="PUT":
+    route.continue_()
+    return
+   payload=route.request.post_data_json
+   for material_line in payload["document"]["materials"]:
+    if material_line["name"]=="原测试面料":
+     material_line.pop("pricingUnit",None)
+     material_line.pop("lineTotal",None)
+   route.continue_(post_data=json.dumps(payload,ensure_ascii=False))
+  draft_pattern="**/api/digital-production/sources/*/development"
+  if without_pricing_unit: designer.route(draft_pattern,legacy_missing_unit)
   initial=fill_original_draft(designer,"DOC-BROWSER-FIRST","2027-01-15")
   original=designer.url
   report["phase"]="original designer first publication"
@@ -177,6 +211,11 @@ with sync_playwright() as runtime:
   result=design_published.value.json()
   assert result["sourceId"]==initial["sourceId"] and result["version"]==3 and result["status"]=="published"
   assert result["designStyleNo"]=="PILOTMTT2027P02-001"
+  if without_pricing_unit:
+   designer.unroute(draft_pattern,legacy_missing_unit)
+   accepted=next(x for x in result["document"]["materials"] if x["name"]=="原测试面料")
+   assert not accepted.get("pricingUnit") and accepted.get("unitPrice")=="3.5", accepted
+   report["legacyInputPreserved"]={"pricingUnit":accepted.get("pricingUnit"),"unitPrice":accepted["unitPrice"]}
   expect(designer.get_by_text(result["designStyleNo"],exact=True)).to_be_visible()
   expect(designer.get_by_role("complementary",name="本单时效结果")).to_contain_text("本单时效充足")
   designer.screenshot(path=str(out/"designer-original-published.png"))
@@ -270,7 +309,8 @@ with sync_playwright() as runtime:
    worker.get_by_label("选择PLT文件").set_input_files({"name":"synthetic-paper-v1.plt","mimeType":"application/octet-stream","buffer":plt})
   assert uploaded.value.status==200,uploaded.value.json()
   expect(worker.get_by_text("当前引用 1 个原件",exact=False)).to_be_visible(timeout=7000)
-  worker.get_by_label("第1项用量单位").fill("米")
+  original_paper_unit="公斤" if os.environ.get("M2B_BROWSER_CASE")=="formal-budget" else "米"
+  worker.get_by_label("第1项用量单位").fill(original_paper_unit)
   worker.get_by_label("第1项单件用量").fill("1.25")
   worker.get_by_label("尺码列（逗号或顿号分隔）").fill("M")
   worker.get_by_label("基码",exact=True).select_option("M")
@@ -288,7 +328,7 @@ with sync_playwright() as runtime:
   expect(worker.get_by_text("本轮技术成果已发布",exact=False)).to_be_visible(timeout=7000)
   assert cutter_todo_count()==0
   payload=published.value.request.post_data_json
-  assert payload["body"]["consumptionRows"][0]=={"materialId":material["materialId"],"unit":"米","consumption":"1.25"}
+  assert payload["body"]["consumptionRows"][0]=={"materialId":material["materialId"],"unit":original_paper_unit,"consumption":"1.25"}
   assert payload["body"]["baseSizeTable"]["measurements"][0]["values"]==["96"]
   assert payload["taskId"]==paper_task and payload["expectedDocumentVersion"]==3
   assert api(clerk,"POST",source_url+"/technical/artifacts",payload,"clerk-no-paper-write")["status"]==404
@@ -341,6 +381,9 @@ with sync_playwright() as runtime:
   expect(next_row.get_by_role("heading",name="固定裁板")).to_be_visible()
   cutter.screenshot(path=str(out/"cutter-single-original-todo.png"))
   assert cutter_todo_count()==1
+  if os.environ.get("M2B_BROWSER_CASE")=="formal-budget":
+   report["phase"]="same source formal PO quotation and budget"
+   complete_original_formal_budget(base,out,report,data,session,designer,api)
   report["phase"]="separate late specimen from original browser"
   print("M2B_CONTROL_REOPEN_ISOLATED_NEXT_CASE",flush=True)
   designer.wait_for_function("async ()=>(await (await fetch('/api/digital-production/options')).json()).creationEnabled===true")
@@ -435,6 +478,21 @@ with sync_playwright() as runtime:
   assert api(approver,"POST",request_path+"/apply",application,"fresh-approval-after-applied")["status"]==409
   late.get_by_role("link",name="返回原开发资料").click()
   expect(late.get_by_text(approved["result"]["designStyleNo"],exact=True)).to_be_visible(timeout=10000)
+  if os.environ.get("M2B_BROWSER_CASE")=="formal-budget":
+   report["phase"]="formal late approval from same real source"
+   complete_original_formal_late(base,report,late_draft["sourceId"],late,api,session)
+   report["phase"]="original formal PO before the published material arrival"
+   waiting=session("designer")
+   arrival="2028-01-01"
+   waiting_draft=fill_original_draft(waiting,"DOC-BROWSER-FUTURE-MATERIAL","2028-01-20",arrival)
+   with waiting.expect_response(lambda r:r.request.method=="POST" and r.url.endswith("/development/publish"),timeout=18000) as published_waiting:
+    waiting.get_by_role("button",name="发布开发资料").click()
+   assert published_waiting.value.status==200,published_waiting.value.json()
+   waiting_record=published_waiting.value.json()
+   material=next(x for x in waiting_record["document"]["materials"] if x["name"]=="原测试辅料")
+   assert material["expectedDate"]==arrival and material["requiredThisRound"] and not material["available"],material
+   complete_original_formal_late(base,report,waiting_draft["sourceId"],waiting,api,session,
+     due="2027-12-15",expected_material=arrival)
   repaired_clerk=session("clerk")
   repaired_clerk.goto(base+"/ui/my-tasks",wait_until="domcontentloaded")
   restored=repaired_clerk.locator(".my-todo-row").filter(has_text=approved["result"]["designStyleNo"])

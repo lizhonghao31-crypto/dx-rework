@@ -15,6 +15,8 @@ import type { AuthUser } from "../auth/service.js";
 import { ApplicationError } from "../platform/errors.js";
 import { type FirstDevelopmentReservation, FirstDevelopmentNumberedDraftSchema } from "./first-development-reservation.js";
 
+import {registerFormalOrderRoutes} from "./formal-order-routes.js";
+
 import {firstDevelopmentSettingsPath,firstDevelopmentSetupInput,type FirstDevelopmentSettings} from "./first-development-settings.js";
 
 export type FirstDevelopmentReservationDependencies = Readonly<{
@@ -27,6 +29,7 @@ export type FirstDevelopmentReservationDependencies = Readonly<{
   clerk?:FirstDevelopmentClerk;
   paper?:FirstDevelopmentPaper;
   settings?:FirstDevelopmentSettings;
+  formal?:Parameters<typeof registerFormalOrderRoutes>[1];
 }>;
 
 export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, dependencies: FirstDevelopmentReservationDependencies) {
@@ -34,9 +37,10 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
     .find(value => value.startsWith("dx_rework_session="))?.slice("dx_rework_session=".length);
   const actor = async (request: FastifyRequest, capability="pattern_room:orders:create") =>
     businessActor(dependencies.root, await dependencies.authenticate(sessionToken(request)), request.id, capability);
+  if(dependencies.formal)registerFormalOrderRoutes(app,dependencies.formal,actor);
   app.get("/digital-production/pilot-state", async (request, reply) => {
     await dependencies.authenticate(sessionToken(request));
-    return reply.header("cache-control", "private, no-store").send({ mode: dependencies.mode });
+    return reply.header("cache-control", "private, no-store").send({ mode: dependencies.mode, ...(dependencies.formal?{formalEnabled:true}:{}) });
   });
   const tasks=dependencies.nativeTasks;
   if(tasks)app.get("/digital-production/tasks/:taskId",async(request,reply)=>{
@@ -51,7 +55,7 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
     const query=z.object({sourceId:z.uuid().optional()}).strict().safeParse(request.query);
     if(!query.success)throw new ApplicationError("VALIDATION_ERROR","开发来源不正确",400);
     reply.header("cache-control","private, no-store");
-    return dependencies.service.options(trusted,query.data.sourceId);
+    return {...await dependencies.service.options(trusted,query.data.sourceId), ...(dependencies.formal?{formalEnabled:true}:{})};
   });
   app.get("/digital-production/development/material-suppliers",async(request,reply)=>{
     const query=z.object({q:z.string().trim().max(100).default("")}).strict().safeParse(request.query);

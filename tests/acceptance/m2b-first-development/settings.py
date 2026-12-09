@@ -1,7 +1,7 @@
 """Drive the actual pilot settings UI, not a setup fixture or database writer."""
 from playwright.sync_api import expect
 
-def configure_from_empty(page, denied_page, base, settings_key="合成"):
+def configure_from_empty(page, denied_page, base, settings_key="合成", *, mixed_sewing_calendars=False):
     route="/ui/digital-production?settings=first-development"
     denied_page.goto(base+route,wait_until="domcontentloaded")
     status=denied_page.evaluate("""async () => (await fetch('/api/digital-production/pilot-settings')).status""")
@@ -19,6 +19,10 @@ def configure_from_empty(page, denied_page, base, settings_key="合成"):
         "development_sewing":60,"development_tail_check":60,"development_sewing_transfer":30,"development_cycle_normal":600,
     }.items():
         page.locator('input[name="'+node+'-minutes"]').fill(str(minutes))
+    if mixed_sewing_calendars:
+        page.locator('input[name="development_accessories-minutes"]').fill("30")
+        page.locator('select[name="development_sewing-calendar"]').select_option("beijing_sunday_excluded")
+        page.locator('select[name="development_sewing_transfer-calendar"]').select_option("continuous")
     page.get_by_role("textbox",name=settings_key+"designer 的设计师代码",exact=True).fill("TT")
     page.locator('select[name="cutter"]').select_option(label=settings_key+"cutter")
     page.get_by_role("textbox",name="新品牌编码").fill("PILOT")
