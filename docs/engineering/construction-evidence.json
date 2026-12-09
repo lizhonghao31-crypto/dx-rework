@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base": "1167c0cb331feaf659bdd10b317c06385cd378fa",
+  "base": "6b1455d4500f952b71ac9f693bf289e8d43476e9",
   "sourceFingerprint": "7d0e4a2fa283117a4b8a1d7a0d622f61e401c77e67de603419171afea66b1683",
   "risk": "full",
   "testedSource": {
@@ -12,7 +12,9 @@
     "scope": "Original tool files and exact two-file source tree remain unchanged; the new descendant adds only tracked regressions to the already registered maintenance fixture/runner and its canonical unit suite. The application SHA is fixture provenance only.",
     "hostedToolHead": "448496ce628a418d1fcc11e66829d021f362e842",
     "hostedCanonicalTestHead": "3a7fd95653ffd4f35f57e57803cbd563c5f61f05",
-    "hostedCanonicalTestTree": "c067341c876c9b9251c40b3a3d81d0ce1389b625"
+    "hostedCanonicalTestTree": "c067341c876c9b9251c40b3a3d81d0ce1389b625",
+    "mainTargetBase": "6b1455d4500f952b71ac9f693bf289e8d43476e9",
+    "mainTargetTestHead": "951d706f6a9537daa8876071d5f98478a61d537a"
   },
   "evidenceBoundary": "Official GitHub Review P1 coverage is now replayable in a clean checkout via tracked canonical tests. Prior TAP, real Nginx, and PM2 are explicitly supporting local evidence. No production host, installed unit, real business data, or existing Acceptance was used.",
   "rules": [
@@ -80,7 +82,7 @@
       "passed": 1,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "3a7fd95653ffd4f35f57e57803cbd563c5f61f05",
+      "testedHead": "951d706f6a9537daa8876071d5f98478a61d537a",
       "sourceFingerprint": "7d0e4a2fa283117a4b8a1d7a0d622f61e401c77e67de603419171afea66b1683",
       "inputPaths": [
         "scripts/deploy/main-maintenance-plans.json",
@@ -93,15 +95,15 @@
         "tests/integration/main-0232-maintenance-postgres.test.ts"
       ],
       "inputFingerprint": "2655aca2b14759a16debd9b28015d1f246656ec180e79a055c9094e9524b0596",
-      "context": "Disposable checked loopback PostgreSQL 16.13, canonical owned public-schema claim, low-privilege application plus isolated administrator. Tracked fixture retains original 0232 checks and uses exact fixture-only 0241 SQL. Actual relocated Bash controller interrupted at its phase rename after true committed 0241 and read-only check; 240-prefix and new OID/xmin stable, old/wrong target refused; resumed the frozen candidate without re-fetch/backup or another DDL. Local service stubs only; owned runner confirmed cleanup.",
-      "startedAt": "2026-12-09T00:59:42Z",
-      "endedAt": "2026-12-09T00:59:53Z",
-      "log": "../m1-1200-canonical-receipts.OUe5L4U8/exact/pg.log",
-      "logSha256": "f9e961fc5c46fc22874a1c08f34c5a8e67b88b7e13e119ed2518d9a7703f3ecc",
+      "context": "Disposable checked loopback PostgreSQL 16.13, canonical owned public-schema claim, low-privilege application plus isolated administrator. Tracked fixture retains original 0232 checks and uses exact fixture-only 0241 SQL. Actual relocated Bash controller interrupted at its phase rename after true committed 0241 and read-only check; 240-prefix and new OID/xmin stable, old/wrong target refused; resumed the frozen candidate without re-fetch/backup or another DDL. Local service stubs only; owned runner confirmed cleanup. Exact previously gated tool tree tested with the final main base in the canonical test runtime. Original external report files were unavailable in this session and the narrow reproducible reports were re-collected without changing test source.",
+      "startedAt": "2026-12-09T01:43:45Z",
+      "endedAt": "2026-12-09T01:43:56Z",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/guarded-merge-receipts/1200-validation/pg.log",
+      "logSha256": "1fbe2da3925532a095f4c3826839f3e5209424e667314ddd1648d07d0e71d4a0",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "9aec1ebbd6c3382d2411db3161e748a57ae265b08c4232f19d2ef1dcb3132227"
+          "sha256": "8739dea35fb4479b67f4ad37fc4fc3216e85855e8361c4eb115d867eb975ef92"
         }
       ],
       "cases": [
@@ -117,7 +119,7 @@
       "passed": 6,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "3a7fd95653ffd4f35f57e57803cbd563c5f61f05",
+      "testedHead": "951d706f6a9537daa8876071d5f98478a61d537a",
       "sourceFingerprint": "7d0e4a2fa283117a4b8a1d7a0d622f61e401c77e67de603419171afea66b1683",
       "inputPaths": [
         "scripts/deploy/update-main-maintenance.sh",
@@ -125,15 +127,15 @@
         "tests/unit/main-maintenance-target.test.ts"
       ],
       "inputFingerprint": "8d2093196a0431d049868cc7efd49a3351786207be70b28c9e2a82ba83401007",
-      "context": "Six real tests through the tracked unit entry. Three cases run the actual Bash snapshot hunk over temporary files: distinct target byte copy, regular same-inode reuse, and same-inode symlink rejection with routing unchanged. The original 1197 controller failed the two new retry assertions in the same fixture; its distinct case passed.",
-      "startedAt": "2026-12-09T00:59:40Z",
-      "endedAt": "2026-12-09T00:59:41Z",
-      "log": "../m1-1200-canonical-receipts.OUe5L4U8/exact/unit.log",
-      "logSha256": "f679b2ee8fdcfdb7f77d0f0cea9cb5575ad2388143ff20ba6a818c1eb0508bbf",
+      "context": "Six real tests through the tracked unit entry. Three cases run the actual Bash snapshot hunk over temporary files: distinct target byte copy, regular same-inode reuse, and same-inode symlink rejection with routing unchanged. The original 1197 controller failed the two new retry assertions in the same fixture; its distinct case passed. Exact previously gated tool tree tested with the final main base in the canonical test runtime. Original external report files were unavailable in this session and the narrow reproducible reports were re-collected without changing test source.",
+      "startedAt": "2026-12-09T01:43:43Z",
+      "endedAt": "2026-12-09T01:43:44Z",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/guarded-merge-receipts/1200-validation/unit.log",
+      "logSha256": "031f2a1fba45974376e0517d8c6860696f3755f16490c1d61c764c3c4ec83843",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "0f6dded53008f9ec37e3f794c6de10ae095de23c113a79ab98a686870237879c"
+          "sha256": "230e751b75a036ff5c4f89cdefc9b49fbbad31316551a186ca454cd0922a66aa"
         }
       ],
       "cases": [
