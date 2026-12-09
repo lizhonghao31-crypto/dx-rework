@@ -1,153 +1,219 @@
 {
   "version": 1,
-  "base": "234614533dc26041aaa2c652c15bf165da698b46",
-  "sourceFingerprint": "7845a3a254f9752ef4a6311914c367c3ba8071e4812cc2eb13277dc8e0da9833",
+  "base": "1167c0cb331feaf659bdd10b317c06385cd378fa",
+  "sourceFingerprint": "8d7abdf234d8f4540e236f65389ff110ff75b7544b7781507b337bb13e4c908e",
   "risk": "full",
+  "testedSource": {
+    "toolHead": "91376ce3230408fe5b9fb1b5afaa1780acbe6c5a",
+    "toolTree": "95160ab0fd95b7eb2a05de0e190648262dca131d",
+    "toolParent": "1167c0cb331feaf659bdd10b317c06385cd378fa",
+    "appBase": "234614533dc26041aaa2c652c15bf165da698b46",
+    "appHead": "68725ff3dac1add8dce709ed45942921a8129020",
+    "scope": "仅固定工具两文件。应用 SHA 仅表示演练对照，不是工具审查基线。#1197 既有记录仍留在父提交，不作为本批通过凭证。"
+  },
+  "evidenceBoundary": "既有合成隔离证据已复用。未生成、转换或冒称 TAP/Vitest 报告，未验证最终 GitHub Full 收口、真实生产 unit/装机、完整同现场发布或现有 Acceptance。",
   "rules": [
     {
-      "rule": "审批只允许一个确切的同账本旧树补丁，普通发布继续按已批准 main 检查。",
-      "source": "M0 用户批准独立入口，绑定活动旧版、审批候选、已审核补丁，且拒绝任何迁移文件差异。",
+      "rule": "0241 只允许在已获准的精确候选上执行离线停写、备份和事务 DDL，非在线发布；原 240 项及 #1197 急修边界必须保留。",
+      "source": "Release 收敛到 Main v4 M1；工具实际父提交 1167c0c，0241 manifest/SQL 来自独立 #1198 应用候选 68725ff。",
       "writes": [
-        "scripts/deploy/check-main-hotfix-source.sh",
-        "scripts/deploy/main-hotfix-approval.mjs",
-        "scripts/deploy/prepare-online-candidate.sh",
-        "tests/unit/main-hotfix-source.test.ts"
+        "scripts/deploy/main-maintenance-plans.json"
       ],
       "reads": [
-        "scripts/deploy/update-main-online.sh",
-        "scripts/deploy/package-release.sh"
-      ],
-      "oldTests": [
-        "tests/unit/main-maintenance-target.test.ts"
-      ],
-      "initialization": "固定入口通过私有审批文件读取候选与活动基线；抓取经过审批的急修 ref，使用新源码归档。",
-      "dateAndPermission": "用 root 管控的审批文件传递明确的完整 SHA，真实构建继续使用低权限发布账号。",
-      "expectation": "main 前进后仍可验准审批补丁，拒绝错误候选、错误活动基线、错 ref、SQL 或 manifest 改动。",
-      "checks": [
-        "release-unit",
-        "root-approval",
-        "isolated-release",
-        "fixed-entry-rejection"
-      ]
-    },
-    {
-      "rule": "只读核数据库实际身份和完整账本，包校验与拒绝发生在启动前。",
-      "source": "M0 用户批准约束要求保持生产应用账本不变，并拒绝错误环境、未审批包、带迁移包。",
-      "writes": [
-        "scripts/deploy/database-state.mjs",
-        "scripts/deploy/lib.sh",
+        "scripts/deploy/check-main-maintenance-plan.mjs",
+        "scripts/deploy/apply-main-maintenance.sh",
+        "scripts/deploy/prepare-online-candidate.sh",
+        "scripts/deploy/update-main-hotfix.sh",
         "scripts/deploy/verify-main-hotfix.sh"
-      ],
-      "reads": [
-        "scripts/deploy/prepare-online-candidate.sh",
-        "scripts/deploy/start-online-slot.sh"
       ],
       "oldTests": [
         "tests/unit/main-maintenance-plan.test.ts",
-        "tests/unit/static-release-permissions.test.ts"
+        "tests/unit/main-maintenance-target.test.ts",
+        "tests/fixtures/main-maintenance-plan-pg13.mjs"
       ],
-      "initialization": "批准目标取实际应用连接指纹；用只读事务比较数据库完整历史与包 manifest。",
-      "dateAndPermission": "限制连接角色无集群级特权，固定 PostgreSQL server/session 身份与 PG 版本参与摘要。",
-      "expectation": "相同账本的错误数据库也拒绝，隔离包切换回退前后的 checksum 和原 applied_at 一致。",
+      "initialization": "从同源合成 PG 16.13 的原 240 条真实账本初始化，以应用包的 0241 文件和 checksum 对应固定工具计划，只追加一个原生空表结构。",
+      "dateAndPermission": "真实主机 root 发布控制边界不变；隔离库 app 非 superuser，无建库、建角色、复制或绕过 RLS 权限，备份独立校验。无业务日期语义变化，未读取生产凭据。",
+      "expectation": "0241 不能走在线或旧急修，DDL 提交前可原样恢复，提交后错误 SHA 及原 240 回退均被拒，原 240 和新增对象不被重写，同候选可完成而不重复备份/DDL。",
       "checks": [
-        "release-unit",
-        "isolated-release"
+        "m1-tool-0241-commit-gap",
+        "m1-tool-0241-recovery-matrix"
       ]
     },
     {
-      "rule": "独立固定入口复用在线互斥、健康探测与恢复，续跑绑定同一审批与包。",
-      "source": "M0 用户批准范围要求普通发布/维护保持原行为，保留已存在的同 schema 回退及审计。",
+      "rule": "维护重试复用真实正规旧配置快照，拒绝同 inode 的伪快照；按原 Nginx 排空和固定活动槽顺序执行，不动急修入口或 root PM2。",
+      "source": "#1198 隔离维护演练复现回退后活动配置已指向 previous-active-nginx.conf，固定更新工具不应把正规快照复制到自身。",
       "writes": [
-        "scripts/deploy/install-online-entry.sh",
-        "scripts/deploy/update-main-hotfix.sh",
-        "scripts/deploy/update-main-online.sh"
+        "scripts/deploy/update-main-maintenance.sh#A verified pre-migration revert"
       ],
       "reads": [
-        "scripts/deploy/update-main-maintenance.sh",
-        "scripts/deploy/install-release.sh",
-        "scripts/deploy/commit-online-generation.sh"
+        "scripts/deploy/render-main-maintenance.mjs",
+        "scripts/deploy/nginx-workers.mjs",
+        "scripts/deploy/drain-nginx-workers.mjs",
+        "scripts/deploy/stop-main-runtime.sh",
+        "scripts/deploy/start-online-slot.sh"
       ],
       "oldTests": [
-        "tests/unit/main-0227-update.test.ts",
-        "tests/unit/contract-price-update.test.ts",
-        "tests/unit/static-release-permissions.test.ts"
+        "tests/unit/main-maintenance-target.test.ts",
+        "tests/unit/pr-17-deployment.test.ts",
+        "tests/fixtures/online-release-nginx-exercise.mjs"
       ],
-      "initialization": "已转换布局才受理，冻结审批和包摘要先于切流阶段，恢复拒绝与原收据不一致的候选。",
-      "dateAndPermission": "root 固定工具控制路由与私有状态，正常发布权限保持原状，隔离演练采用本机端口与自造身份。",
-      "expectation": "同一张旧单由 QC 在隔离急修版提交并由尾部查阅，切回旧版后下游事实仍可读取。",
+      "initialization": "分别构造不同文件、正规同 inode、以及同 inode 但目标是符号链接三种快照状态；Nginx 排空与 PM2 原启动停槽在已完成的两个独立离线实验中取证。",
+      "dateAndPermission": "快照检查留在原固定控制器权限；只允许正规快照且不改变原互斥、审批、停槽、迁移、恢复和路由边界。不扩大权限或改变超时。",
+      "expectation": "不同文件逐字节快照，正规同 inode 复用，符号链接拒绝且不切路由。旧 worker 已接请求先完整排空，停槽不杀 daemon；整机路径中的 ExecStop 与固定停槽独立区分。",
       "checks": [
-        "release-unit",
-        "root-approval",
-        "isolated-release",
-        "fixed-entry-rejection"
+        "m1-tool-0241-commit-gap",
+        "m1-tool-0241-recovery-matrix",
+        "m1-tool-0241-snapshot-inode",
+        "m1-tool-native-nginx-drain",
+        "m1-tool-native-pm2-slot-stop",
+        "m1-tool-native-systemd-stop"
       ]
     }
   ],
   "checks": [
     {
-      "id": "release-unit",
+      "id": "m1-tool-0241-commit-gap",
       "kind": "tests",
-      "command": "Vitest run --maxWorkers=2 tests/unit/{main-hotfix-source,main-maintenance-target,main-maintenance-plan,main-0227-update,contract-price-update,static-release-permissions}.test.ts",
+      "command": "bash run-isolated-commit-gap.sh",
       "status": "passed",
       "exitCode": 0,
-      "passed": 160,
+      "passed": 1,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "234614533dc26041aaa2c652c15bf165da698b46",
-      "sourceFingerprint": "7845a3a254f9752ef4a6311914c367c3ba8071e4812cc2eb13277dc8e0da9833",
-      "context": "Node 22.22.2/npm 10.9.9. Six suites over the candidate working tree bound by sourceFingerprint; Git HEAD remained the production-era base during execution.",
-      "startedAt": "2026-12-07T13:31:52Z",
-      "endedAt": "2026-12-07T13:32:06Z",
-      "logSha256": "12a937dd45cd71ad7cbe7331aabf0dad0cf1383b603b7e96896887939d37f37e",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "6e9b1aafa47a9e69993d084b8be360f3d808bfcb3aac4e5b631610d0fbf3308c"
-        }
+      "testedHead": "91376ce3230408fe5b9fb1b5afaa1780acbe6c5a",
+      "sourceFingerprint": "8d7abdf234d8f4540e236f65389ff110ff75b7544b7781507b337bb13e4c908e",
+      "inputPaths": [
+        "scripts/deploy/main-maintenance-plans.json",
+        "scripts/deploy/update-main-maintenance.sh",
+        "scripts/deploy/apply-main-maintenance.sh",
+        "scripts/deploy/check-main-maintenance-plan.mjs"
       ],
-      "log": "../m0-old-hotfix-tools/unit.log"
+      "inputFingerprint": "e9bc275971eb87b4908a07908aad32d35d2f413d5920c135bcf6978c93929d08",
+      "context": "One executed Node assert/strict scenario, not a TAP/Vitest run or an assertion count. It used the exact two-file 91376ce source in a relocated controller, the 2346145/68725ff API pair and fresh isolated PG 16.13 with a non-superuser app. Real DDL committed before fault injection; the wrong candidate and obsolete 240 ledger were rejected; the frozen candidate resumed without another fetch, backup or DDL. Nginx/PM2 and remote fetch were fixture adapters in this scenario.",
+      "startedAt": "2026-12-08T14:57:23.673Z",
+      "endedAt": "2026-12-08T14:57:34.621Z",
+      "timeBasis": "UTC bounds from original output-file birth to completion-file mtime; not rerun during evidence assembly.",
+      "log": "../commit-gap.JEl3AuzM/result.json",
+      "logSha256": "cb0806b233c68364a996f7e46870df9b5fd1539e20b9b9a8e7372c97b9c38a91",
+      "scenario": "COMMIT_GAP_KILL_RESUMED_SAME_FROZEN_CANDIDATE_NO_DUPLICATE_DDL",
+      "proofFormat": "original custom assertion summary; not accepted as TAP/Vitest final-closeout proof",
+      "provenanceLog": "../commit-gap.JEl3AuzM/fixed-kit-provenance.json",
+      "provenanceSha256": "a9d66884cc0322b748b012988c07241611f920e90760f06d8650a08f56179905",
+      "cleanupLog": "../commit-gap.JEl3AuzM/cleanup.txt",
+      "cleanupLogSha256": "23956a32f29c6a847b64ac321e867a40273543f4888343f1108aa9a739245bec"
     },
     {
-      "id": "root-approval",
+      "id": "m1-tool-0241-recovery-matrix",
       "kind": "command",
-      "command": "Run fixed approval parser under a dedicated root-mapped user namespace",
+      "command": "bash run-isolated-maintenance.sh",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "234614533dc26041aaa2c652c15bf165da698b46",
-      "sourceFingerprint": "7845a3a254f9752ef4a6311914c367c3ba8071e4812cc2eb13277dc8e0da9833",
-      "context": "Real repository approval parser, test-only root-owned regular file and exact fixture SHA. Refuses missing approval, stale SHA and unsafe file mode.",
-      "startedAt": "2026-12-07T13:33:33Z",
-      "endedAt": "2026-12-07T13:33:33Z",
-      "logSha256": "c0a8074a0e2370252928569687598f29f122c2786371f9e299de2c64301d6f87",
-      "log": "../m0-old-hotfix-tools/approval.log"
+      "testedHead": "91376ce3230408fe5b9fb1b5afaa1780acbe6c5a",
+      "sourceFingerprint": "8d7abdf234d8f4540e236f65389ff110ff75b7544b7781507b337bb13e4c908e",
+      "inputPaths": [
+        "scripts/deploy/main-maintenance-plans.json",
+        "scripts/deploy/update-main-maintenance.sh",
+        "scripts/deploy/apply-main-maintenance.sh",
+        "scripts/deploy/update-main-hotfix.sh",
+        "scripts/deploy/verify-main-hotfix.sh"
+      ],
+      "inputFingerprint": "b9d50f41a38670be0ba7b1f68226b89fd07535fd57012f9b8d31cb5979570073",
+      "context": "Exact two changed blobs verified by their recorded hashes even though the disposable kit was assembled from 1167c0c. Real local PG 16.13, API, DDL and an independent 240 dump restore. Before-commit rollback, same-inode retry, post-commit frozen resume and inherited acute-fix 240/missing-approval/241 refusals. Nginx/PM2, source transfer and host identity were fixture adapters; no urgent-fix activation rerun.",
+      "startedAt": "2026-12-08T14:51:05.677Z",
+      "endedAt": "2026-12-08T14:51:28.485Z",
+      "timeBasis": "UTC bounds from original output-file birth to completion-file mtime; not rerun during evidence assembly.",
+      "log": "../result.HeWg25Pk/result.json",
+      "logSha256": "f3c695992cadae799d84e4889ccb3e6e5f236ec624f7f241a20ec48303d6b227",
+      "provenanceLog": "../result.HeWg25Pk/fixed-kit-provenance.json",
+      "provenanceSha256": "b7035c3e006f95a76045a72f96704411443fe60f3a5cc24fb7fe21f7a6ec83b6",
+      "cleanupLog": "../result.HeWg25Pk/cleanup.txt",
+      "cleanupLogSha256": "23956a32f29c6a847b64ac321e867a40273543f4888343f1108aa9a739245bec"
     },
     {
-      "id": "isolated-release",
+      "id": "m1-tool-0241-snapshot-inode",
       "kind": "command",
-      "command": "Run m0-isolated-scenario.mjs in a loopback-only network namespace",
+      "command": "bash verify-offline-routing-and-slots.sh",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "234614533dc26041aaa2c652c15bf165da698b46",
-      "sourceFingerprint": "7845a3a254f9752ef4a6311914c367c3ba8071e4812cc2eb13277dc8e0da9833",
-      "context": "Node 22.22.2, Postgres 16.13, Nginx 1.28.0, real Web/API packages and real application paths. Synthetic DingTalk identity responses at the provider boundary. Isolated Nginx component switch/revert with app processes (production fixed controller and root/PM2 topology remain unverified).",
-      "startedAt": "2026-12-07T13:35:00Z",
-      "endedAt": "2026-12-07T13:35:20Z",
-      "logSha256": "2a974a5dbca1530a9a97cf8d7822a496249701d679bb18d7e4217c0f70ec3341",
-      "log": "../m0-old-hotfix-tools/exercise-5.log"
+      "testedHead": "91376ce3230408fe5b9fb1b5afaa1780acbe6c5a",
+      "sourceFingerprint": "8d7abdf234d8f4540e236f65389ff110ff75b7544b7781507b337bb13e4c908e",
+      "inputPaths": [
+        "scripts/deploy/update-main-maintenance.sh",
+        "scripts/deploy/render-main-maintenance.mjs",
+        "scripts/deploy/render-online-nginx.mjs",
+        "scripts/deploy/start-online-slot.sh",
+        "scripts/deploy/stop-main-runtime.sh",
+        "infra/nginx/dx-rework.conf.example"
+      ],
+      "inputFingerprint": "8947957234ac854c0ca5ebadbeb1643dd284fbd182732ef7899f7dcf6cf5c524",
+      "context": "Ran the exact extracted snapshot hunk and original configuration renderers. Different inode copies, verified same regular inode is reused, and a same-inode symlink is refused without changing routing. PM2 was a recorder only for this check.",
+      "startedAt": "2026-12-08T14:58:21.345Z",
+      "endedAt": "2026-12-08T14:58:22.037Z",
+      "timeBasis": "UTC bounds from original output-file birth to completion-file mtime; not rerun during evidence assembly.",
+      "log": "../offline-routing-and-slots.log",
+      "logSha256": "24bdc49ae3e1df4daef6d3c67144d5726b784c84876f9d40c5d3957d95df9f7b"
     },
     {
-      "id": "fixed-entry-rejection",
+      "id": "m1-tool-native-nginx-drain",
       "kind": "command",
-      "command": "Run exercise-controller.sh in a disposable root, mount, pid and network namespace",
+      "command": "M1_SKIP_PM2=1 bash native-assets.lVCCqorq/run-isolated-services.sh",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "234614533dc26041aaa2c652c15bf165da698b46",
-      "sourceFingerprint": "7845a3a254f9752ef4a6311914c367c3ba8071e4812cc2eb13277dc8e0da9833",
-      "context": "Real fixed Bash entries and approval parser in an empty disconnected root, using synthetic receipts. Missing approval, wrong SHA, wrong serving base and both wrong continuation routes are rejected without changing the vhost link.",
-      "startedAt": "2026-12-07T13:43:06Z",
-      "endedAt": "2026-12-07T13:43:07Z",
-      "log": "../m0-old-hotfix-tools/controller.log",
-      "logSha256": "07e42fcbabaa3aa034482a94b26ac02cbe0bb33eed7fe1b1c49a6184415ec3ed"
+      "testedHead": "91376ce3230408fe5b9fb1b5afaa1780acbe6c5a",
+      "sourceFingerprint": "8d7abdf234d8f4540e236f65389ff110ff75b7544b7781507b337bb13e4c908e",
+      "inputPaths": [
+        "scripts/deploy/render-online-nginx.mjs",
+        "scripts/deploy/nginx-workers.mjs",
+        "scripts/deploy/drain-nginx-workers.mjs"
+      ],
+      "inputFingerprint": "1921f039954df9cf0f7409e97067bbce7c9304dbaf8e1cd39889c460a8b28f63",
+      "context": "Real isolated Debian Nginx 1.26.3 with synthetic upstreams and original route/worker tools. A request accepted before reload fully finished on the old worker, while new traffic moved to the new worker. No real PM2, live ECS Nginx or existing Acceptance checked.",
+      "startedAt": "2026-12-08T15:15:26.470Z",
+      "endedAt": "2026-12-08T15:15:28.770Z",
+      "timeBasis": "UTC bounds from original output-file birth to completion-file mtime; not rerun during evidence assembly.",
+      "log": "../native-assets.lVCCqorq/native-run.aba4QI4T/probe.log",
+      "logSha256": "44e18545792c2bde6bcd303d13d7f41f071413d5b7315d285fc083a864a6df2c"
+    },
+    {
+      "id": "m1-tool-native-pm2-slot-stop",
+      "kind": "command",
+      "command": "QEMU offline original-launch-v2 guest: start-online-slot.sh start <68725ff full SHA> 3203; stop-main-runtime.sh <68725ff full SHA> 3203",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "91376ce3230408fe5b9fb1b5afaa1780acbe6c5a",
+      "sourceFingerprint": "8d7abdf234d8f4540e236f65389ff110ff75b7544b7781507b337bb13e4c908e",
+      "inputPaths": [
+        "scripts/deploy/start-online-slot.sh",
+        "scripts/deploy/stop-main-runtime.sh",
+        "scripts/deploy/lib.sh"
+      ],
+      "inputFingerprint": "9b366ee54f9599142afec257930c114cf4c863791ec8ceab4500954ba13c29ad",
+      "context": "Real #1198 compiled API and PG 16.13 on a reused offline QEMU guest, PM2 7.1.4, Node 22.22.2, dxrework uid 1001. Actual fixed launcher followed by the fixed stop-slot command. 7.232 seconds, first SIGINT only; both PM2 daemons remained, root returned 200 and slot 3203 closed. No installation or production service check.",
+      "startedAt": "2026-12-08T16:42:48.860Z",
+      "endedAt": "2026-12-08T16:43:53.776Z",
+      "timeBasis": "UTC bounds from original output-file birth to completion-file mtime; not rerun during evidence assembly.",
+      "log": "../actual-api-guest.Tl5CQ6mz/targeted-pm2-stop/original-launch-v2.serial.log",
+      "logSha256": "eba5c6b99185f7108ad47ac9c1b54c9ca988bd73f0180b7282ddcaf91ebda776"
+    },
+    {
+      "id": "m1-tool-native-systemd-stop",
+      "kind": "command",
+      "command": "QEMU offline original-active-systemd guest: fixed start on 3203; systemctl stop pm2-dxrework.service",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "91376ce3230408fe5b9fb1b5afaa1780acbe6c5a",
+      "sourceFingerprint": "8d7abdf234d8f4540e236f65389ff110ff75b7544b7781507b337bb13e4c908e",
+      "inputPaths": [
+        "scripts/deploy/start-online-slot.sh",
+        "scripts/deploy/lib.sh"
+      ],
+      "inputFingerprint": "bc052e918ec059fb5d0b7e7f78237ae4e98ec46dc65627d35a0475d08dec72ae",
+      "context": "The same candidate was still active when the guest native systemd ExecStop ran. Business PM2 and API exited on the original SIGINT in 2.935 seconds, root daemon retained service and the guest powered down. This systemd-only contrast does not replace Nginx drain or inspect the live ECS unit.",
+      "startedAt": "2026-12-08T16:44:45.949Z",
+      "endedAt": "2026-12-08T16:45:46.490Z",
+      "timeBasis": "UTC bounds from original output-file birth to completion-file mtime; not rerun during evidence assembly.",
+      "log": "../actual-api-guest.Tl5CQ6mz/targeted-pm2-stop/original-active-systemd.serial.log",
+      "logSha256": "48044d04840464b4082e352760aab39aba8c4c9635b492af012e170d20430bab"
     }
   ]
 }
