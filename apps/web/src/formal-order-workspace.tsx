@@ -58,7 +58,7 @@ export function ConfirmCustomerOrder({sheet,customers}:{sheet:DevelopmentSheet;c
   try{const command=make(values);if(!command)return;const c=await api<FormalTimingCheck>(src+"/formal-order/check","POST",command);
    setPending(command);setCheck(c);keys.current={};}catch(e){setError(message(e));}finally{setBusy(false);}
  }
- async function confirm(){
+ async function confirmFormalOrder(){
   if(!pending)return;setBusy(true);setError("");
   try{const key=keys.current.confirm??=createClientRequestId();setReceipt(await api<FormalOrderReceipt>(src+"/confirm","POST",pending,key));}
   catch(e){setError(message(e));}finally{setBusy(false);}
@@ -101,7 +101,7 @@ export function ConfirmCustomerOrder({sheet,customers}:{sheet:DevelopmentSheet;c
   {check&&!receipt&&!requestId&&<section aria-label="正式时效结果">
     <p role="status">{check.feasibility==="sufficient"?"正式逐 PO 时效充足":check.feasibility==="insufficient"?"正式逐 PO 时效不足":"正式时效依据不齐"}</p>
     {check.coverage.length>0&&<ul>{check.coverage.map(c=><li key={c}>{c}</li>)}</ul>}
-    {check.feasibility==="sufficient"&&<Button type="button" disabled={busy} variant="primary" onClick={()=>void confirm()}>确认正式下单</Button>}
+    {check.feasibility==="sufficient"&&<Button type="button" disabled={busy} variant="primary" onClick={()=>void confirmFormalOrder()}>确认正式下单</Button>}
     {check.feasibility==="insufficient"&&<form onSubmit={e=>void requestTime(e)}><fieldset disabled={busy}>
      <label>正式时效申请原因<input name="reason" required maxLength={1000}/></label><Button type="submit">提交正式时效申请</Button></fieldset></form>}
   </section>}
