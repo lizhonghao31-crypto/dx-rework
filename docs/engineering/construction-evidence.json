@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "1167c0cb331feaf659bdd10b317c06385cd378fa",
-  "sourceFingerprint": "8d7abdf234d8f4540e236f65389ff110ff75b7544b7781507b337bb13e4c908e",
+  "sourceFingerprint": "7d0e4a2fa283117a4b8a1d7a0d622f61e401c77e67de603419171afea66b1683",
   "risk": "full",
   "testedSource": {
     "toolHead": "91376ce3230408fe5b9fb1b5afaa1780acbe6c5a",
@@ -9,16 +9,20 @@
     "toolParent": "1167c0cb331feaf659bdd10b317c06385cd378fa",
     "appBase": "234614533dc26041aaa2c652c15bf165da698b46",
     "appHead": "68725ff3dac1add8dce709ed45942921a8129020",
-    "scope": "GitHub source commit and local source commit resolve to the same verified Git tree. Local runtime checks keep their original local SHAs and do not satisfy the hosted ancestry check. The app SHAs are isolated fixture inputs, not the tool review baseline.",
-    "hostedToolHead": "448496ce628a418d1fcc11e66829d021f362e842"
+    "scope": "Original tool files and exact two-file source tree remain unchanged; the new descendant adds only tracked regressions to the already registered maintenance fixture/runner and its canonical unit suite. The application SHA is fixture provenance only.",
+    "hostedToolHead": "448496ce628a418d1fcc11e66829d021f362e842",
+    "hostedCanonicalTestHead": "3a7fd95653ffd4f35f57e57803cbd563c5f61f05",
+    "hostedCanonicalTestTree": "c067341c876c9b9251c40b3a3d81d0ce1389b625"
   },
-  "evidenceBoundary": "本轮真实 TAP 已覆盖两条规则。独立 Nginx/PM2 证据只作补充，不声称同一次端到端环境。仍未启动 GitHub 最终门槛、未验证生产安装、实机 PM2 单元、真实数据或现有 Acceptance。",
+  "evidenceBoundary": "Official GitHub Review P1 coverage is now replayable in a clean checkout via tracked canonical tests. Prior TAP, real Nginx, and PM2 are explicitly supporting local evidence. No production host, installed unit, real business data, or existing Acceptance was used.",
   "rules": [
     {
       "rule": "0241 只允许在已获准的精确候选上执行离线停写、备份和事务 DDL，非在线发布；原 240 项及 #1197 急修边界必须保留。",
       "source": "Release 收敛到 Main v4 M1；工具实际父提交 1167c0c，0241 manifest/SQL 来自独立 #1198 应用候选 68725ff。",
       "writes": [
-        "scripts/deploy/main-maintenance-plans.json"
+        "scripts/deploy/main-maintenance-plans.json",
+        "tests/fixtures/main-0232-maintenance.mjs",
+        "tests/integration/main-0232-maintenance-postgres.test.ts"
       ],
       "reads": [
         "scripts/deploy/check-main-maintenance-plan.mjs",
@@ -36,14 +40,15 @@
       "dateAndPermission": "真实主机 root 发布控制边界不变；隔离库 app 非 superuser，无建库、建角色、复制或绕过 RLS 权限，备份独立校验。无业务日期语义变化，未读取生产凭据。",
       "expectation": "0241 不能走在线或旧急修，DDL 提交前可原样恢复，提交后错误 SHA 及原 240 回退均被拒，原 240 和新增对象不被重写，同候选可完成而不重复备份/DDL。",
       "checks": [
-        "m1-tool-0241-hosted-tap"
+        "m1-tool-canonical-pg"
       ]
     },
     {
       "rule": "维护重试复用真实正规旧配置快照，拒绝同 inode 的伪快照；按原 Nginx 排空和固定活动槽顺序执行，不动急修入口或 root PM2。",
       "source": "#1198 隔离维护演练复现回退后活动配置已指向 previous-active-nginx.conf，固定更新工具不应把正规快照复制到自身。",
       "writes": [
-        "scripts/deploy/update-main-maintenance.sh#A verified pre-migration revert"
+        "scripts/deploy/update-main-maintenance.sh#A verified pre-migration revert",
+        "tests/unit/main-maintenance-target.test.ts"
       ],
       "reads": [
         "scripts/deploy/render-main-maintenance.mjs",
@@ -61,45 +66,83 @@
       "dateAndPermission": "快照检查留在原固定控制器权限；只允许正规快照且不改变原互斥、审批、停槽、迁移、恢复和路由边界。不扩大权限或改变超时。",
       "expectation": "不同文件逐字节快照，正规同 inode 复用，符号链接拒绝且不切路由。旧 worker 已接请求先完整排空，停槽不杀 daemon；整机路径中的 ExecStop 与固定停槽独立区分。",
       "checks": [
-        "m1-tool-0241-hosted-tap"
+        "m1-tool-canonical-snapshot"
       ]
     }
   ],
   "checks": [
     {
-      "id": "m1-tool-0241-hosted-tap",
+      "id": "m1-tool-canonical-pg",
       "kind": "tests",
+      "command": "Canonical run-business-chain-gate.mjs --full-gate with only mapped main-0232-maintenance-postgres.test.ts",
       "status": "passed",
       "exitCode": 0,
-      "command": "Node 22.22.2 --test --test-reporter=tap fixed-tool.test.mjs (external Work fixture bound to exact hosted source tree)",
-      "passed": 4,
+      "passed": 1,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "448496ce628a418d1fcc11e66829d021f362e842",
-      "sourceFingerprint": "8d7abdf234d8f4540e236f65389ff110ff75b7544b7781507b337bb13e4c908e",
+      "testedHead": "3a7fd95653ffd4f35f57e57803cbd563c5f61f05",
+      "sourceFingerprint": "7d0e4a2fa283117a4b8a1d7a0d622f61e401c77e67de603419171afea66b1683",
       "inputPaths": [
         "scripts/deploy/main-maintenance-plans.json",
         "scripts/deploy/update-main-maintenance.sh",
-        "scripts/deploy/apply-main-maintenance.sh",
-        "scripts/deploy/check-main-maintenance-plan.mjs"
+        "scripts/deploy/check-main-maintenance-plan.mjs",
+        "scripts/deploy/database-state.mjs",
+        "scripts/test-resource-contract.mjs",
+        "scripts/test-suite-plan.mjs",
+        "tests/fixtures/main-0232-maintenance.mjs",
+        "tests/integration/main-0232-maintenance-postgres.test.ts"
       ],
-      "inputFingerprint": "e9bc275971eb87b4908a07908aad32d35d2f413d5920c135bcf6978c93929d08",
-      "context": "Actual four Node TAP cases against detached hosted source: one real isolated PG 16.13 commit-before-journal recovery scenario using the original relocated fixed controller/apply entry points; three executions of the original Bash snapshot block on real temporary regular files and symlinks. The DB exercise uses local Nginx/PM2/fetch adapters. Real Nginx/PM2 are independently recorded as local supporting evidence, not this TAP. No production installations, data, Acceptance, or tools were contacted.",
-      "startedAt": "2026-12-09T00:45:57Z",
-      "endedAt": "2026-12-09T00:46:05Z",
-      "log": "../m1-1200-hosted-tap.cmtR9KVY/fixed-tool.tap",
-      "logSha256": "7e60253c6fa07bafbc4e2cd5a779c664b1a29b734071b7478a1c8fbc92ebd2ea",
+      "inputFingerprint": "2655aca2b14759a16debd9b28015d1f246656ec180e79a055c9094e9524b0596",
+      "context": "Disposable checked loopback PostgreSQL 16.13, canonical owned public-schema claim, low-privilege application plus isolated administrator. Tracked fixture retains original 0232 checks and uses exact fixture-only 0241 SQL. Actual relocated Bash controller interrupted at its phase rename after true committed 0241 and read-only check; 240-prefix and new OID/xmin stable, old/wrong target refused; resumed the frozen candidate without re-fetch/backup or another DDL. Local service stubs only; owned runner confirmed cleanup.",
+      "startedAt": "2026-12-09T00:59:42Z",
+      "endedAt": "2026-12-09T00:59:53Z",
+      "log": "../m1-1200-canonical-receipts.OUe5L4U8/exact/pg.log",
+      "logSha256": "f9e961fc5c46fc22874a1c08f34c5a8e67b88b7e13e119ed2518d9a7703f3ecc",
       "resultReports": [
         {
-          "format": "node-tap",
-          "sha256": "7e60253c6fa07bafbc4e2cd5a779c664b1a29b734071b7478a1c8fbc92ebd2ea"
+          "format": "vitest-json",
+          "sha256": "9aec1ebbd6c3382d2411db3161e748a57ae265b08c4232f19d2ef1dcb3132227"
         }
       ],
       "cases": [
-        "0241 real PG committed before journal write and resumed only the frozen release without duplicate DDL",
-        "fixed maintenance first pass copies the distinct old Nginx target byte for byte",
-        "fixed maintenance retry reuses the same regular Nginx snapshot inode",
-        "fixed maintenance retry rejects a same-inode symlink without changing the active Nginx pointer"
+        "original 0231 to 0232 controlled maintenance on a dedicated real database proves original 0232 admission and recovery, then resumes exact 0241 committed before its maintenance journal"
+      ]
+    },
+    {
+      "id": "m1-tool-canonical-snapshot",
+      "kind": "tests",
+      "command": "Vitest run tests/unit/main-maintenance-target.test.ts (canonical vitest.config.ts)",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "3a7fd95653ffd4f35f57e57803cbd563c5f61f05",
+      "sourceFingerprint": "7d0e4a2fa283117a4b8a1d7a0d622f61e401c77e67de603419171afea66b1683",
+      "inputPaths": [
+        "scripts/deploy/update-main-maintenance.sh",
+        "scripts/deploy/prepare-online-candidate.sh",
+        "tests/unit/main-maintenance-target.test.ts"
+      ],
+      "inputFingerprint": "8d2093196a0431d049868cc7efd49a3351786207be70b28c9e2a82ba83401007",
+      "context": "Six real tests through the tracked unit entry. Three cases run the actual Bash snapshot hunk over temporary files: distinct target byte copy, regular same-inode reuse, and same-inode symlink rejection with routing unchanged. The original 1197 controller failed the two new retry assertions in the same fixture; its distinct case passed.",
+      "startedAt": "2026-12-09T00:59:40Z",
+      "endedAt": "2026-12-09T00:59:41Z",
+      "log": "../m1-1200-canonical-receipts.OUe5L4U8/exact/unit.log",
+      "logSha256": "f679b2ee8fdcfdb7f77d0f0cea9cb5575ad2388143ff20ba6a818c1eb0508bbf",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "0f6dded53008f9ec37e3f794c6de10ae095de23c113a79ab98a686870237879c"
+        }
+      ],
+      "cases": [
+        "maintenance exact approved target freezes the fetched tree and reverifies it before Root code execution",
+        "maintenance exact approved target checks the fetched revision before archive, build, DDL or routing",
+        "maintenance exact approved target retains default entry compatibility and exact old-artifact recovery",
+        "fixed maintenance snapshot retry 'copies a distinct Nginx target byte f…'",
+        "fixed maintenance snapshot retry 'reuses a regular snapshot on the same…'",
+        "fixed maintenance snapshot retry 'rejects a same-inode symlink without …'"
       ]
     }
   ],
@@ -247,6 +290,42 @@
       "timeBasis": "UTC bounds from original output-file birth to completion-file mtime; not rerun during evidence assembly.",
       "log": "../actual-api-guest.Tl5CQ6mz/targeted-pm2-stop/original-active-systemd.serial.log",
       "logSha256": "48044d04840464b4082e352760aab39aba8c4c9635b492af012e170d20430bab"
+    },
+    {
+      "id": "m1-tool-0241-hosted-tap",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "command": "Node 22.22.2 --test --test-reporter=tap fixed-tool.test.mjs (external Work fixture bound to exact hosted source tree)",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "448496ce628a418d1fcc11e66829d021f362e842",
+      "sourceFingerprint": "8d7abdf234d8f4540e236f65389ff110ff75b7544b7781507b337bb13e4c908e",
+      "inputPaths": [
+        "scripts/deploy/main-maintenance-plans.json",
+        "scripts/deploy/update-main-maintenance.sh",
+        "scripts/deploy/apply-main-maintenance.sh",
+        "scripts/deploy/check-main-maintenance-plan.mjs"
+      ],
+      "inputFingerprint": "e9bc275971eb87b4908a07908aad32d35d2f413d5920c135bcf6978c93929d08",
+      "context": "Actual four Node TAP cases against detached hosted source: one real isolated PG 16.13 commit-before-journal recovery scenario using the original relocated fixed controller/apply entry points; three executions of the original Bash snapshot block on real temporary regular files and symlinks. The DB exercise uses local Nginx/PM2/fetch adapters. Real Nginx/PM2 are independently recorded as local supporting evidence, not this TAP. No production installations, data, Acceptance, or tools were contacted.",
+      "startedAt": "2026-12-09T00:45:57Z",
+      "endedAt": "2026-12-09T00:46:05Z",
+      "log": "../m1-1200-hosted-tap.cmtR9KVY/fixed-tool.tap",
+      "logSha256": "7e60253c6fa07bafbc4e2cd5a779c664b1a29b734071b7478a1c8fbc92ebd2ea",
+      "resultReports": [
+        {
+          "format": "node-tap",
+          "sha256": "7e60253c6fa07bafbc4e2cd5a779c664b1a29b734071b7478a1c8fbc92ebd2ea"
+        }
+      ],
+      "cases": [
+        "0241 real PG committed before journal write and resumed only the frozen release without duplicate DDL",
+        "fixed maintenance first pass copies the distinct old Nginx target byte for byte",
+        "fixed maintenance retry reuses the same regular Nginx snapshot inode",
+        "fixed maintenance retry rejects a same-inode symlink without changing the active Nginx pointer"
+      ]
     }
   ]
 }
