@@ -21,7 +21,15 @@ describe("loadConfig", () => {
     expect(config.host).toBe("127.0.0.1");
     expect(config.databaseUrl).toBe(validEnvironment.DATABASE_URL);
     expect(config.acceptanceLab).toEqual({ enabled: false, secret: undefined });
+    expect(config.firstDevelopmentPilotMode).toBe("off");
     expect(Object.isFrozen(config)).toBe(true);
+  });
+
+  it("distinguishes intake from continued development work", () => {
+    for (const mode of ["off", "accepting", "stopped"] as const) {
+      expect(loadConfig({ ...validEnvironment, FIRST_DEVELOPMENT_PILOT_MODE: mode }).firstDevelopmentPilotMode).toBe(mode);
+    }
+    expect(() => loadConfig({ ...validEnvironment, FIRST_DEVELOPMENT_PILOT_MODE: "true" })).toThrow(/FIRST_DEVELOPMENT_PILOT_MODE/);
   });
 
   it("allows the acceptance lab only in test mode with its dedicated secret and Root", () => {

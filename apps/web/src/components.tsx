@@ -75,7 +75,7 @@ const ROLE_LABELS: Record<string, string> = {
   worker: "员工",
 };
 
-const roleLabel = (role: string): string => ROLE_LABELS[role] ?? role;
+export const roleLabel = (role: string): string => ROLE_LABELS[role] ?? role;
 
 async function loadShellMe() {
   // My Todos can refresh the session while the Shell is mounting. Follow the

@@ -3,8 +3,9 @@ import {mkdirSync,writeFileSync,readFileSync,readdirSync,lstatSync} from 'node:f
 import {join} from 'node:path';
 
 // Creation and cleanup consume this one registry. Unknown prefixes fail before CREATE.
-export const SCHEMA_PREFIXES = Object.freeze(["access", "employee_access", "finance_access", "tools", "acceptance_roles", "business_anchors", "full_chain", "m1_customer_catalog", "own_tail", "pattern_backfill", "pmc_role", "qc_other_craft", "quality_basic", "receiving", "release_lock", "resource_smoke", "rework", "rework_v2", "root_http_1", "root_http_2", "root_self_admin", "sample", "sourcing", "supplier", "temporary_proxy", "wage_marker"]);
+export const SCHEMA_PREFIXES = Object.freeze(["access", "employee_access", "finance_access", "tools", "acceptance_roles", "business_anchors", "full_chain", "m1_customer_catalog", "m2b_first_development", "own_tail", "pattern_backfill", "pmc_role", "qc_other_craft", "quality_basic", "receiving", "release_lock", "resource_smoke", "rework", "rework_v2", "root_http_1", "root_http_2", "root_self_admin", "sample", "sourcing", "supplier", "temporary_proxy", "wage_marker"]);
 const suffix=/^[0-9a-f]{32}$/;
+const acceptanceClockPrefixes = Object.freeze(['business_anchors','m2b_first_development']);
 const generated=new Map();
 // The maintenance checker deliberately targets public. It must never borrow a
 // business fixture database; this one provisioned, marked target starts empty.
@@ -39,7 +40,7 @@ export function assertRegisteredSchema(schema) {
 }
 export function ownedPostgresSchema(prefix,databaseTarget='default',environment=process.env) {
  if(!SCHEMA_PREFIXES.includes(prefix))throw Error('TEST_RESOURCE_UNREGISTERED: '+prefix);
- if(!['default','acceptance-clock'].includes(databaseTarget)||databaseTarget==='acceptance-clock'&&prefix!=='business_anchors')throw Error('TEST_RESOURCE_TARGET_REJECTED');
+ if(!['default','acceptance-clock'].includes(databaseTarget)||databaseTarget==='acceptance-clock'&&!acceptanceClockPrefixes.includes(prefix))throw Error('TEST_RESOURCE_TARGET_REJECTED');
  const runId=environment.DX_REWORK_TEST_RUN_ID,dir=environment.DX_REWORK_TEST_RESOURCE_MANIFEST_DIR;
  if(Boolean(runId)!==Boolean(dir)||runId&&!/^[0-9a-f]{8}$/.test(runId))throw Error('TEST_RESOURCE_RUN_REJECTED');
  const schema=prefix+'_'+(runId?runId+randomUUID().replaceAll('-','').slice(8):randomUUID().replaceAll('-',''));
@@ -64,7 +65,7 @@ export function readOwnedResource(dir,name,runId,identities) {
   }
   assertRegisteredSchema(r.schema??'');
   if(r.version!==1||r.kind!=='postgres-schema'||!['default','acceptance-clock'].includes(r.databaseTarget)||r.runId!==runId||!r.schema.slice(-32).startsWith(runId)||name!==r.schema+'.json'||!identities[r.databaseTarget]||JSON.stringify(r.identity)!==JSON.stringify(identities[r.databaseTarget]))throw Error('TEST_RESOURCE_MANIFEST_REJECTED: '+name);
-  if(r.databaseTarget==='acceptance-clock'&&!r.schema.startsWith('business_anchors_'))throw Error('TEST_RESOURCE_TARGET_REJECTED');
+  if(r.databaseTarget==='acceptance-clock'&&!acceptanceClockPrefixes.includes(assertRegisteredSchema(r.schema)))throw Error('TEST_RESOURCE_TARGET_REJECTED');
   return r;
 }
 export function readOwnedResources(dir,runId,identities) {

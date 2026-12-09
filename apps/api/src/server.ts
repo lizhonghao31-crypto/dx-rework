@@ -71,6 +71,12 @@ import {
   AliyunPrivateObjectStorage,
   DisabledObjectStorage,
 } from "./tools/storage.js";
+import {FirstDevelopmentSettings} from "./production-platform/first-development-settings.js";
+import { FirstDevelopmentReservation } from "./production-platform/first-development-reservation.js";
+import { FirstDevelopmentTodoProvider } from "./production-platform/first-development-todos.js";
+import { FirstDevelopmentClerk } from "./production-platform/first-development-clerk.js";
+import { FirstDevelopmentPaper } from "./production-platform/first-development-paper.js";
+import { currentFirstDevelopmentCompanyStandard } from "./production-platform/first-development-order-time.js";
 import { canDownloadWageAttachment } from "./wages/wage-attachment-access.js";
 import { WageExportService } from "./wages/wage-export-service.js";
 import { WageService } from "./wages/wage-service.js";
@@ -103,7 +109,10 @@ const authStore = new PostgresAuthStore(
   config.dingtalk.corpId,
   config.rootDingtalkUserId,
 );
-const accessService = new WorkerAwareAccessMasterDataService(database, config.dingtalk.corpId);
+const pilotMode = config.firstDevelopmentPilotMode;
+const accessService = new WorkerAwareAccessMasterDataService(database, config.dingtalk.corpId, {
+  firstDevelopmentClerkAssignable: pilotMode === "accepting",
+});
 await accessService.ensureOrganizationPolicy();
 await rootAuthority.assertConfigurationConsistency();
 const dingtalkProvider = config.acceptanceLab.enabled
@@ -145,9 +154,24 @@ const attachments = new AttachmentService(database, storage, {
 });
 const productionClosure = new ProductionClosureService(database,rootAuthority);
 const sampleFiles = new SampleAttachmentService(database);
-const todoService = new TodoService(database,undefined,undefined,productionClosure);
+const nativeDevelopmentTodos = pilotMode === "off" ? undefined : new FirstDevelopmentTodoProvider(database);
+const todoService = new TodoService(database, undefined, undefined, productionClosure, nativeDevelopmentTodos);
 const todoProjection = new RootAwareTodoProjectionService(todoService);
 const patternOrders = new PatternRoomOrderService(database, todoProjection);
+const firstDevelopmentReservation = pilotMode === "off" || !nativeDevelopmentTodos ? undefined : {
+  mode: pilotMode,
+  authenticate: (token: string | undefined) => auth.authenticate(token),
+  root: rootAuthority,
+  settings: new FirstDevelopmentSettings(database),
+  service: new FirstDevelopmentReservation(database, {
+    mode: async () => pilotMode,
+    acceptsNewOrderTime: async client => Boolean(await currentFirstDevelopmentCompanyStandard(client)),
+  }, undefined, { patternOrders }),
+  attachments,
+  nativeTasks: nativeDevelopmentTodos,
+  clerk: new FirstDevelopmentClerk(database),
+  paper: new FirstDevelopmentPaper(database),
+};
 const cuttingService = new CuttingService(database);
 const receivingService = new ReceivingService(database,undefined,undefined,productionClosure,{allowLegacyStyleInput:true});
 const sourcingProductionService = new SourcingProductionService(database);
@@ -230,6 +254,7 @@ const wageService = new WageService(database, undefined, undefined, todoProjecti
 const reportingService = new ManagementReportingService(database);
 const app = buildApp({
   operationDiagnostics: (row) => recordOperationDiagnostic(database,row),
+  ...(firstDevelopmentReservation ? { firstDevelopmentReservation } : {}),
   config,
   checkDatabase: () => checkDatabase(database),
   getAppliedSchemaHistory: () => getAppliedSchemaHistory(database),

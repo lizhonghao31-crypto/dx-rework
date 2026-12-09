@@ -44,6 +44,7 @@ const EnvironmentSchema = z
     OWNER_BOOTSTRAP_SECRET: z.string().min(32).max(1024).optional(),
     ACCEPTANCE_LAB_ENABLED: BooleanTextSchema,
     ACCEPTANCE_LAB_SECRET: z.string().min(32).max(1024).optional(),
+    FIRST_DEVELOPMENT_PILOT_MODE: z.enum(["off", "accepting", "stopped"]).default("off"),
     TODO_RUNTIME_ENABLED: BooleanTextSchema,
     TODO_DELIVERY_ENABLED: z.enum(["true", "false"]).optional(),
     TODO_TIMING_ENABLED: z.enum(["true", "false"]).optional(),
@@ -180,6 +181,7 @@ export type AppConfig = Readonly<{
     enabled: boolean;
     secret: string | undefined;
   }>;
+  firstDevelopmentPilotMode: "off" | "accepting" | "stopped";
   todoRuntime: Readonly<{
     enabled: boolean;
     deliveryEnabled: boolean;
@@ -226,6 +228,7 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
       enabled: result.data.ACCEPTANCE_LAB_ENABLED === "true",
       secret: result.data.ACCEPTANCE_LAB_SECRET,
     },
+    firstDevelopmentPilotMode: result.data.FIRST_DEVELOPMENT_PILOT_MODE,
     todoRuntime: {
       enabled: (result.data.TODO_DELIVERY_ENABLED ?? result.data.TODO_RUNTIME_ENABLED) === "true"
         || (result.data.TODO_TIMING_ENABLED ?? result.data.TODO_RUNTIME_ENABLED) === "true",

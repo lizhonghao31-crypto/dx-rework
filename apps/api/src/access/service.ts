@@ -169,6 +169,7 @@ export class AccessMasterDataService {
     private readonly database: Pool,
     private readonly corporationId: string,
     private readonly events = new OperationEventRepository(),
+    private readonly firstDevelopmentClerkAssignable = false,
   ) {}
 
   async ensureOrganizationPolicy(): Promise<void> {
@@ -204,8 +205,10 @@ export class AccessMasterDataService {
        FROM business_roles br
        LEFT JOIN role_capabilities rc ON rc.role_code=br.role_code
        WHERE br.enabled=true AND br.role_code<>'tail_inspector'
+         AND ($1::boolean OR br.role_code<>'development_clerk')
        GROUP BY br.role_code
        ORDER BY br.role_code`,
+      [this.firstDevelopmentClerkAssignable],
     );
     return result.rows.map((row) => ({
       roleCode: row.role_code,
@@ -815,6 +818,10 @@ export class AccessMasterDataService {
 
   async assignRole(actor: TrustedActorContext, input: AssignRole): Promise<{ assignmentId: string }> {
     ensureProtectedRoleAuthority(actor, input.roleCode);
+    // A new grant is distinct from an existing assignment or its audit history.
+    if (input.roleCode === "development_clerk" && !this.firstDevelopmentClerkAssignable) {
+      throw new ApplicationError("FORBIDDEN", "当前未开放新的开发文员授权", 403);
+    }
     const rootSelfSystemAdmin = input.userId === actor.actorId
       && input.roleCode === "system_admin"
       && isRootActor(actor);
