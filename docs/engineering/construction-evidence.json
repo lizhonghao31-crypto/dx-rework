@@ -115,12 +115,12 @@
       "command": "M2B_BROWSER_CASE=formal-budget timeout --kill-after=20s 275s bash tests/acceptance/m2b-first-development/run-local.sh",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "1a4085213d926c075af998fa926fc2b4626f05e1",
+      "testedHead": "2349c58f14a9d4feb604d275fcbd7df3a202e697",
       "sourceFingerprint": "31864c01f868a3764be23f6e82c33f2b8ea076969cb45c9bbdfe7d2189d18292",
-      "context": "同源码树缓存浏览器构建、真实 Chromium 原入口、已标记回环 PostgreSQL 16.13，使用合成身份和数据。此记录不是共享 Acceptance 或 GitHub 最终 Gate。",
-      "startedAt": "2026-12-09T09:08:48+00:00",
-      "endedAt": "2026-12-09T09:09:46+00:00",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/publish-1201.OLEu6Qye/verified/run.log",
+      "context": "现 PR 精确源码的新执行。真实 Chromium 原入口与回环 PostgreSQL 16.13，仅合成数据。即使日志字节吻合，也仍标记为本次重新执行。",
+      "startedAt": "2026-12-09T09:28:32+00:00",
+      "endedAt": "2026-12-09T09:29:27+00:00",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/recover-1203.HpeDTDqS/native/run.log",
       "logSha256": "1f6b52dcb0c5e015384d94c7512b08a5ff2b67486b5a2c521f6ab3c0da050f51",
       "kind": "command"
     },
@@ -129,13 +129,13 @@
       "command": "node node_modules/vitest/vitest.mjs run tests/unit/formal-order-po-contract.test.ts tests/unit/formal-order-remaining-time.test.ts tests/unit/formal-order-time-approval.test.ts tests/unit/formal-order-budget-contract.test.ts --reporter=default --reporter=json --outputFile.json=<私有证据目录>/unit-result.json",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "1a4085213d926c075af998fa926fc2b4626f05e1",
+      "testedHead": "2349c58f14a9d4feb604d275fcbd7df3a202e697",
       "sourceFingerprint": "31864c01f868a3764be23f6e82c33f2b8ea076969cb45c9bbdfe7d2189d18292",
-      "context": "Node 22，精确 GitHub 源码提交独立检出。仅四个正式下单相关现有测试文件。",
-      "startedAt": "2026-12-09T09:08:46+00:00",
-      "endedAt": "2026-12-09T09:08:48+00:00",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/publish-1201.OLEu6Qye/unit.log",
-      "logSha256": "4ae21f3802aa96735e4449bdae61f8379d08c0556093daa92bc0a8dfffa45322",
+      "context": "现 PR 精确源码在独立干净检出的四个原定向 Vitest 文件，14 项通过。",
+      "startedAt": "2026-12-09T09:28:31+00:00",
+      "endedAt": "2026-12-09T09:28:32+00:00",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/recover-1203.HpeDTDqS/unit.log",
+      "logSha256": "38e7fa6c487742dbb90ff8cadda3f9d494a4b0794c62dfa78e579d1e189105b3",
       "kind": "tests",
       "passed": 14,
       "failed": 0,
@@ -143,23 +143,23 @@
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "b3a9fbbd18911d00ac616824b8202792bccfb04e4f42bcfb4e4bc887c0aa479a"
+          "sha256": "066d1a3d7927b54612ba4ab4bbf604588bb57404ef3dfcf219ed3e769aaeee82"
         }
       ],
-      "report": "/workspace/scratch/2f85ac397275/m1-release-convergence/publish-1201.OLEu6Qye/unit-result.json"
+      "report": "/workspace/scratch/2f85ac397275/m1-release-convergence/recover-1203.HpeDTDqS/unit-result.json"
     },
     {
       "id": "customer-deadline-runtime-receipts",
       "command": "node --test --test-reporter=tap cases.test.mjs（核本次原 Chromium/PG 结果及相同源码树的真实在途回执）",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "1a4085213d926c075af998fa926fc2b4626f05e1",
+      "testedHead": "2349c58f14a9d4feb604d275fcbd7df3a202e697",
       "sourceFingerprint": "31864c01f868a3764be23f6e82c33f2b8ea076969cb45c9bbdfe7d2189d18292",
-      "context": "机械核验浏览器与数据库独立原记录。新单在该实际 GitHub 源码提交上复验，老单在已独审且源码树完全相同的本地 417cb7c8 运行，两次记录来源分别保留，不伪称为同一次。",
-      "startedAt": "2026-12-09T09:10:03+00:00",
-      "endedAt": "2026-12-09T09:10:03+00:00",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/publish-1201.OLEu6Qye/cases.tap",
-      "logSha256": "0d1e6ddc3c790d709b677d786a5358cf108288f71ada0939e353af79c86e4061",
+      "context": "对本轮新生成的原 Chromium/PG 和在途实际回执进行 TAP 对证。已确认旧单和旧申请在同一隔离库从精确基线切到现产品源码，未写运营数据。",
+      "startedAt": "2026-12-09T09:31:56+00:00",
+      "endedAt": "2026-12-09T09:31:56+00:00",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/recover-1203.HpeDTDqS/cases.tap",
+      "logSha256": "700ee80b1bceea072d48831ec48aabfffd933d10d8d25114681dda86b24363d2",
       "kind": "tests",
       "passed": 5,
       "failed": 0,
@@ -167,16 +167,16 @@
       "resultReports": [
         {
           "format": "node-tap",
-          "sha256": "0d1e6ddc3c790d709b677d786a5358cf108288f71ada0939e353af79c86e4061"
+          "sha256": "700ee80b1bceea072d48831ec48aabfffd933d10d8d25114681dda86b24363d2"
         }
       ],
-      "report": "/workspace/scratch/2f85ac397275/m1-release-convergence/publish-1201.OLEu6Qye/cases.tap"
+      "report": "/workspace/scratch/2f85ac397275/m1-release-convergence/recover-1203.HpeDTDqS/cases.tap"
     }
   ],
   "priorInFlightEvidence": {
-    "sourceHead": "417cb7c8dbb27220485a7d92f3285afa8e430327",
-    "sourceTree": "3c9c633701a29adace581528f64903072b3005d9",
-    "origin": "经独立核实的浏览器与 PostgreSQL 两版本切换实测，同一源码树。",
-    "sha256": "ea766616098a2c637f2ba09f3bc9b60bee30f32279c9aa9f03e088ba8d161976"
+    "sourceHead": "2349c58f14a9d4feb604d275fcbd7df3a202e697",
+    "sourceTree": "2541c242ba4be5057fffb07f631106c4b5b5993c",
+    "origin": "本轮实际重新执行在途已确认单和旧申请，从精确基线 61e84bfb 切到当前产品源码。",
+    "sha256": "13cc71d3b622cfa7e5a5de4c6cb90a563654d097ab05e6db1bb49d2c6aa3dde8"
   }
 }
