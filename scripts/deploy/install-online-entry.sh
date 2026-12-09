@@ -74,4 +74,8 @@ launcher="$(mktemp /usr/local/bin/.dx-rework-maintenance-update.XXXXXX)"
 printf '#!/usr/bin/env bash\nexec bash %q "$@"\n' "$tools/$sha/scripts/deploy/update-main-maintenance.sh" > "$launcher"
 chmod 0755 "$launcher"
 mv -Tf "$launcher" /usr/local/bin/dx-rework-maintenance-update
+launcher="$(mktemp /usr/local/bin/.dx-rework-hotfix.XXXXXX)"
+printf '#!/usr/bin/env bash\nexec bash %q "$@"\n' "$tools/$sha/scripts/deploy/update-main-hotfix.sh" > "$launcher"
+chmod 0700 "$launcher"
+mv -Tf "$launcher" /usr/local/bin/dx-rework-hotfix
 echo 'TOOLS_INSTALLED; first conversion requires dx-rework-maintenance-update; later same-schema updates use dx-rework-update main'

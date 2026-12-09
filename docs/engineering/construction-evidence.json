@@ -1,172 +1,153 @@
 {
   "version": 1,
-  "base": "8401557a4c251914798c540699263e954aa91693",
-  "sourceFingerprint": "652c3b931bd30a7f198209654b7d0880dc6f3cd8f6b7721e0af25d1fb4803583",
+  "base": "234614533dc26041aaa2c652c15bf165da698b46",
+  "sourceFingerprint": "7845a3a254f9752ef4a6311914c367c3ba8071e4812cc2eb13277dc8e0da9833",
+  "risk": "full",
   "rules": [
     {
-      "rule": "包装兼岗不再挤掉原一线落点，管理岗及两项一线能力的原选择规则保持不变。",
-      "source": "Eric 2026-12-04 开工及最新范围 Sentinel_bbea108af3f08191bb0fe2b34a1d0647，覆盖 Library 方案 libfile_fde3_f-f041297735948191a3852c2eb03aa518_c8d3bf5d609c8191bce6411a30e94d44",
+      "rule": "审批只允许一个确切的同账本旧树补丁，普通发布继续按已批准 main 检查。",
+      "source": "M0 用户批准独立入口，绑定活动旧版、审批候选、已审核补丁，且拒绝任何迁移文件差异。",
       "writes": [
-        "apps/web/src/landing-target.ts",
-        "apps/web/src/App.tsx",
-        "apps/web/src/frontline-landing-page.tsx",
-        "apps/web/src/frontline-task-page.tsx",
-        "tests/unit/landing-target.test.ts",
-        "tests/unit/v1-prelaunch-frontline-minimal.test.ts"
+        "scripts/deploy/check-main-hotfix-source.sh",
+        "scripts/deploy/main-hotfix-approval.mjs",
+        "scripts/deploy/prepare-online-candidate.sh",
+        "tests/unit/main-hotfix-source.test.ts"
       ],
       "reads": [
-        "apps/web/src/platform-modules.ts",
-        "apps/web/src/auth.tsx",
-        "apps/web/src/internal-navigation.ts",
-        "apps/api/src/rework/work-reporting-routes.ts"
+        "scripts/deploy/update-main-online.sh",
+        "scripts/deploy/package-release.sh"
       ],
       "oldTests": [
-        "tests/unit/platform-modules.test.ts",
-        "tests/unit/v1-prelaunch-default-candidates-frontline.test.ts",
-        "tests/unit/v1-prelaunch-frontline-minimal.test.ts"
+        "tests/unit/main-maintenance-target.test.ts"
       ],
-      "initialization": "同一合成身份两笔原派工在 main 和候选上复验，切换网页源码而不重建 PostgreSQL 或业务任务。",
-      "dateAndPermission": "权限按具体 worker/tail_inspection kind，保留 Root 原特例及现行身份。旧单独整查授权以快照覆盖，不修改已退役数据库角色。",
-      "expectation": "基线工人加包装跳我的待办，候选仍回到原一线入口。仅整查快照从原链接进整查，被拒进入返工；真实当前整查使用现行工人角色。",
+      "initialization": "固定入口通过私有审批文件读取候选与活动基线；抓取经过审批的急修 ref，使用新源码归档。",
+      "dateAndPermission": "用 root 管控的审批文件传递明确的完整 SHA，真实构建继续使用低权限发布账号。",
+      "expectation": "main 前进后仍可验准审批补丁，拒绝错误候选、错误活动基线、错 ref、SQL 或 manifest 改动。",
       "checks": [
-        "unit",
-        "pg",
-        "browser"
+        "release-unit",
+        "root-approval",
+        "isolated-release",
+        "fixed-entry-rejection"
       ]
     },
     {
-      "rule": "手机底栏只显示相关既有有效入口，保留单一收货模块不新增或拆分装箱入口。",
-      "source": "Eric 2026-12-04 开工及最新范围 Sentinel_bbea108af3f08191bb0fe2b34a1d0647，覆盖 Library 方案 libfile_fde3_f-f041297735948191a3852c2eb03aa518_c8d3bf5d609c8191bce6411a30e94d44",
+      "rule": "只读核数据库实际身份和完整账本，包校验与拒绝发生在启动前。",
+      "source": "M0 用户批准约束要求保持生产应用账本不变，并拒绝错误环境、未审批包、带迁移包。",
       "writes": [
-        "apps/web/src/components.tsx",
-        "apps/web/src/workflow-shell.css",
-        "apps/web/src/ui-polish.css",
-        "apps/web/src/navigation-icons.tsx",
-        "tests/unit/mobile-bottom-navigation.test.ts",
-        "tests/unit/platform-permission-navigation-hub.test.ts",
-        "docs/requirements/rework-ui-golden-source-v1.0.md"
+        "scripts/deploy/database-state.mjs",
+        "scripts/deploy/lib.sh",
+        "scripts/deploy/verify-main-hotfix.sh"
       ],
       "reads": [
-        "apps/web/src/frontline-task-page.tsx",
-        "apps/web/src/order-board-page.tsx",
-        "apps/web/src/receiving-page.tsx",
-        "apps/web/src/work-reporting-form.tsx"
+        "scripts/deploy/prepare-online-candidate.sh",
+        "scripts/deploy/start-online-slot.sh"
       ],
       "oldTests": [
-        "tests/unit/mobile-bottom-navigation.test.ts",
-        "tests/unit/platform-permission-navigation-hub.test.ts",
-        "tests/unit/v1-prelaunch-frontline-minimal.test.ts"
+        "tests/unit/main-maintenance-plan.test.ts",
+        "tests/unit/static-release-permissions.test.ts"
       ],
-      "initialization": "沿用原工作台和菜单，入口指向原页面，已有办理表单不加底栏遮挡。",
-      "dateAndPermission": "只有有效一线角色和能力显示个人任务。纯一线账户仅有既有收货或包装工作权限时显示原收货模块；保留现有管理查看。",
-      "expectation": "390px 实际从手机底栏切换两种原任务页面，从原收货路径录入一次；仅包装不获得工人或仓库写入。",
+      "initialization": "批准目标取实际应用连接指纹；用只读事务比较数据库完整历史与包 manifest。",
+      "dateAndPermission": "限制连接角色无集群级特权，固定 PostgreSQL server/session 身份与 PG 版本参与摘要。",
+      "expectation": "相同账本的错误数据库也拒绝，隔离包切换回退前后的 checksum 和原 applied_at 一致。",
       "checks": [
-        "unit",
-        "browser",
-        "static"
+        "release-unit",
+        "isolated-release"
       ]
     },
     {
-      "rule": "角色增撤仅影响相应办理权限，不改派工、报数或装箱的现有服务规则。",
-      "source": "Eric 2026-12-04 开工及最新范围 Sentinel_bbea108af3f08191bb0fe2b34a1d0647，覆盖 Library 方案 libfile_fde3_f-f041297735948191a3852c2eb03aa518_c8d3bf5d609c8191bce6411a30e94d44",
+      "rule": "独立固定入口复用在线互斥、健康探测与恢复，续跑绑定同一审批与包。",
+      "source": "M0 用户批准范围要求普通发布/维护保持原行为，保留已存在的同 schema 回退及审计。",
       "writes": [
-        "tests/integration/acceptance-role-session-postgres.test.ts"
+        "scripts/deploy/install-online-entry.sh",
+        "scripts/deploy/update-main-hotfix.sh",
+        "scripts/deploy/update-main-online.sh"
       ],
       "reads": [
-        "apps/api/src/access/employee-access-routes.ts",
-        "apps/api/src/auth/postgres-store.ts",
-        "apps/api/src/rework/work-reporting-service.ts",
-        "apps/api/src/receiving/receiving-service.ts",
-        "apps/api/migrations/0240_receiving_packing_roles.sql"
+        "scripts/deploy/update-main-maintenance.sh",
+        "scripts/deploy/install-release.sh",
+        "scripts/deploy/commit-online-generation.sh"
       ],
       "oldTests": [
-        "tests/integration/rework-v2-process-worker-preassignment-postgres.test.ts",
-        "tests/integration/receiving-postgres.test.ts",
-        "tests/integration/acceptance-role-session-postgres.test.ts"
+        "tests/unit/main-0227-update.test.ts",
+        "tests/unit/contract-price-update.test.ts",
+        "tests/unit/static-release-permissions.test.ts"
       ],
-      "initialization": "PostgreSQL 原 0240 ledger，原角色页面给同一低权限模拟账户授予并撤销包装，无 DDL 和生产操作。",
-      "dateAndPermission": "本人原始派工与真实角色并集并行，旧会话写入由服务端重核，两项不相互替代。",
-      "expectation": "同一账号两笔任务 ID 不变，上数、装箱写回经 SQL 查验，撤包装后旧页提交 403，余下任务仍能上数，无额外装箱版本。",
+      "initialization": "已转换布局才受理，冻结审批和包摘要先于切流阶段，恢复拒绝与原收据不一致的候选。",
+      "dateAndPermission": "root 固定工具控制路由与私有状态，正常发布权限保持原状，隔离演练采用本机端口与自造身份。",
+      "expectation": "同一张旧单由 QC 在隔离急修版提交并由尾部查阅，切回旧版后下游事实仍可读取。",
       "checks": [
-        "pg",
-        "browser"
+        "release-unit",
+        "root-approval",
+        "isolated-release",
+        "fixed-entry-rejection"
       ]
     }
   ],
   "checks": [
     {
-      "id": "static",
-      "kind": "command",
-      "command": "bash /tmp/mixed-evidence/static.sh",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "b7107abcfd7b5ed19f7e0f5a6ab8e528cfc263dd",
-      "sourceFingerprint": "652c3b931bd30a7f198209654b7d0880dc6f3cd8f6b7721e0af25d1fb4803583",
-      "context": "Node 22、npm 10，仓库原生预检、lint、类型、各工作区构建及密钥扫描。",
-      "startedAt": "2026-12-04T03:42:01Z",
-      "endedAt": "2026-12-04T03:42:43Z",
-      "log": "/tmp/mixed-evidence/static.log",
-      "logSha256": "bc0aa2c630cc00d5a668688802086e387917d1c0739b06996fb159998f3dbe0d"
-    },
-    {
-      "id": "unit",
+      "id": "release-unit",
       "kind": "tests",
-      "command": "node node_modules/vitest/vitest.mjs run tests/unit/landing-target.test.ts tests/unit/mobile-bottom-navigation.test.ts tests/unit/navigation-icons.test.ts tests/unit/platform-modules.test.ts tests/unit/v1-prelaunch-default-candidates-frontline.test.ts tests/unit/v1-prelaunch-frontline-minimal.test.ts tests/unit/platform-permission-navigation-hub.test.ts --reporter=default --reporter=json --outputFile=/tmp/mixed-evidence/unit.json",
+      "command": "Vitest run --maxWorkers=2 tests/unit/{main-hotfix-source,main-maintenance-target,main-maintenance-plan,main-0227-update,contract-price-update,static-release-permissions}.test.ts",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "b7107abcfd7b5ed19f7e0f5a6ab8e528cfc263dd",
-      "sourceFingerprint": "652c3b931bd30a7f198209654b7d0880dc6f3cd8f6b7721e0af25d1fb4803583",
-      "context": "Node 22，Vitest 4.1.10 单 worker。复核原入口、兼岗优先级、精确 kind、手机导航与现有工作表显示。",
-      "startedAt": "2026-12-04T03:42:01Z",
-      "endedAt": "2026-12-04T03:42:04Z",
-      "log": "/tmp/mixed-evidence/unit.log",
-      "logSha256": "f1a06c2d65c7f5d0639e623628c7bc52d8e232fbca0f256da16f7d9b50b5862e",
-      "passed": 36,
+      "passed": 160,
       "failed": 0,
       "skipped": 0,
+      "testedHead": "234614533dc26041aaa2c652c15bf165da698b46",
+      "sourceFingerprint": "7845a3a254f9752ef4a6311914c367c3ba8071e4812cc2eb13277dc8e0da9833",
+      "context": "Node 22.22.2/npm 10.9.9. Six suites over the candidate working tree bound by sourceFingerprint; Git HEAD remained the production-era base during execution.",
+      "startedAt": "2026-12-07T13:31:52Z",
+      "endedAt": "2026-12-07T13:32:06Z",
+      "logSha256": "12a937dd45cd71ad7cbe7331aabf0dad0cf1383b603b7e96896887939d37f37e",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "9fb79bfe679c2e6e8dcf6a49c38819485bc5545a49da9404d8c91a7d154bace2"
+          "sha256": "6e9b1aafa47a9e69993d084b8be360f3d808bfcb3aac4e5b631610d0fbf3308c"
         }
-      ]
+      ],
+      "log": "../m0-old-hotfix-tools/unit.log"
     },
     {
-      "id": "pg",
-      "kind": "tests",
-      "command": "env DX_REWORK_TEST_SUITE_KIND=postgres node node_modules/vitest/vitest.mjs run --config vitest.business-chain.config.ts tests/integration/acceptance-role-session-postgres.test.ts tests/integration/receiving-postgres.test.ts tests/integration/rework-v2-process-worker-preassignment-postgres.test.ts --reporter=default --reporter=json --outputFile=/tmp/mixed-evidence/pg.json",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "b7107abcfd7b5ed19f7e0f5a6ab8e528cfc263dd",
-      "sourceFingerprint": "652c3b931bd30a7f198209654b7d0880dc6f3cd8f6b7721e0af25d1fb4803583",
-      "context": "Node 22，PostgreSQL 16 loopback 低权限 dx_rework_test，有标记隔离库。标准 business-chain config 测真实会话授权及撤销、收货、统一执行前置任务。",
-      "startedAt": "2026-12-04T03:42:01Z",
-      "endedAt": "2026-12-04T03:42:08Z",
-      "log": "/tmp/mixed-evidence/pg.log",
-      "logSha256": "df6bebbab878e38ea0e215e165e750c4d43a29208994f90f491430ed3b9a22d0",
-      "passed": 48,
-      "failed": 0,
-      "skipped": 0,
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "64eabdbd12ee05950c5a8bb0f24be1aa42d5040e0cc3a5f1a9bdd81620dee1c3"
-        }
-      ]
-    },
-    {
-      "id": "browser",
+      "id": "root-approval",
       "kind": "command",
-      "command": "python /tmp/mixed-evidence/browser.py",
+      "command": "Run fixed approval parser under a dedicated root-mapped user namespace",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "b7107abcfd7b5ed19f7e0f5a6ab8e528cfc263dd",
-      "sourceFingerprint": "652c3b931bd30a7f198209654b7d0880dc6f3cd8f6b7721e0af25d1fb4803583",
-      "context": "390 × 844 真实 Chromium 手机视口，本地原 Fastify 路由、PostgreSQL 16 完整 0240 ledger、登录测试身份，原角色分派入口与原真实写入。独立旧整查角色已退役，只用额外旧授权快照验证前端兼容，不打开 SQL 角色。",
-      "startedAt": "2026-12-04T03:42:55Z",
-      "endedAt": "2026-12-04T03:43:07Z",
-      "log": "/tmp/mixed-evidence/browser.log",
-      "logSha256": "9d3543542b1fa0667c91f7bfd4e0a3d2db7941de324b147499565cfc95519d0a"
+      "testedHead": "234614533dc26041aaa2c652c15bf165da698b46",
+      "sourceFingerprint": "7845a3a254f9752ef4a6311914c367c3ba8071e4812cc2eb13277dc8e0da9833",
+      "context": "Real repository approval parser, test-only root-owned regular file and exact fixture SHA. Refuses missing approval, stale SHA and unsafe file mode.",
+      "startedAt": "2026-12-07T13:33:33Z",
+      "endedAt": "2026-12-07T13:33:33Z",
+      "logSha256": "c0a8074a0e2370252928569687598f29f122c2786371f9e299de2c64301d6f87",
+      "log": "../m0-old-hotfix-tools/approval.log"
+    },
+    {
+      "id": "isolated-release",
+      "kind": "command",
+      "command": "Run m0-isolated-scenario.mjs in a loopback-only network namespace",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "234614533dc26041aaa2c652c15bf165da698b46",
+      "sourceFingerprint": "7845a3a254f9752ef4a6311914c367c3ba8071e4812cc2eb13277dc8e0da9833",
+      "context": "Node 22.22.2, Postgres 16.13, Nginx 1.28.0, real Web/API packages and real application paths. Synthetic DingTalk identity responses at the provider boundary. Isolated Nginx component switch/revert with app processes (production fixed controller and root/PM2 topology remain unverified).",
+      "startedAt": "2026-12-07T13:35:00Z",
+      "endedAt": "2026-12-07T13:35:20Z",
+      "logSha256": "2a974a5dbca1530a9a97cf8d7822a496249701d679bb18d7e4217c0f70ec3341",
+      "log": "../m0-old-hotfix-tools/exercise-5.log"
+    },
+    {
+      "id": "fixed-entry-rejection",
+      "kind": "command",
+      "command": "Run exercise-controller.sh in a disposable root, mount, pid and network namespace",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "234614533dc26041aaa2c652c15bf165da698b46",
+      "sourceFingerprint": "7845a3a254f9752ef4a6311914c367c3ba8071e4812cc2eb13277dc8e0da9833",
+      "context": "Real fixed Bash entries and approval parser in an empty disconnected root, using synthetic receipts. Missing approval, wrong SHA, wrong serving base and both wrong continuation routes are rejected without changing the vhost link.",
+      "startedAt": "2026-12-07T13:43:06Z",
+      "endedAt": "2026-12-07T13:43:07Z",
+      "log": "../m0-old-hotfix-tools/controller.log",
+      "logSha256": "07e42fcbabaa3aa034482a94b26ac02cbe0bb33eed7fe1b1c49a6184415ec3ed"
     }
   ]
 }

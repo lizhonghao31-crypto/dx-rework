@@ -377,6 +377,13 @@ load_node_config() {
   load_env_file "${DX_REWORK_DEPLOY_ENV_FILE:-$DX_ROOT/shared/deploy.env}" "$(config_owner)" "$DX_REWORK_DEPLOY_ENV_KEYS" 'DX_REWORK_NODE_BIN'
 }
 
+require_main_hotfix_environment() {
+  load_deploy_config
+  [[ "${APP_BASE_PATH:-}" == / && "${DX_REWORK_PROFILE:-}" == production &&
+     "${DX_REWORK_NGINX_MODE:-}" == dedicated_vhost && "${DX_REWORK_SERVER_NAME:-}" == dxerp.org.cn ]] ||
+    die 'HOTFIX_ENVIRONMENT_REFUSED: official dedicated production profile required'
+}
+
 load_database_tool_config() {
   load_env_file "${DX_REWORK_DEPLOY_ENV_FILE:-$DX_ROOT/shared/deploy.env}" "$(config_owner)" "$DX_REWORK_DEPLOY_ENV_KEYS" 'DX_REWORK_NODE_BIN DX_REWORK_PG_BIN_DIR'
 }
