@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "bfea8646ac7fac24cf82de6def18373adcd92dae",
-  "sourceFingerprint": "d0d6f07da0f719aba48f319052c636b525be8bf5b8a0d33700edf59ad435deb0",
+  "sourceFingerprint": "3b8d484510033ea02aa24bae469641d9e069b5a3cecbc8acaca67815897e3fa2",
   "risk": "full",
   "rules": [
     {
@@ -32,8 +32,7 @@
       "dateAndPermission": "用同单正式客户交期及分别确认的工厂交期。发布预算受原主跟单权限；无权详情 404，原跟单降为只读不能复用写回执。合成附件用回环兼容存储，未验证生产对象存储。另未验证新配置在共享 Acceptance 的赋权和通知。",
       "expectation": "原预算页面真实提交到原业务服务，另一跟单和无岗位权限被拒；旧入口不是数字母单的绕路。",
       "checks": [
-        "c1-r2-native-chromium-postgresql",
-        "c1-r2-real-receipts"
+        "c1-r2-lint-erasure-and-archived-facts"
       ],
       "receiptCases": [
         "C1 R1 permits authorized finance case reads and attachments without revealing internal price",
@@ -75,8 +74,7 @@
       "dateAndPermission": "保持原主跟单归属，PO 客户交期和旧版合同工厂交期不互盖；活动预算变化未冻结成半单。",
       "expectation": "独立旧页冲突 409，外发/合同/裁床各 0；正向同号双 PO 各独立，并在事务内只产生一份已采用报价。",
       "checks": [
-        "c1-r2-native-chromium-postgresql",
-        "c1-r2-real-receipts"
+        "c1-r2-lint-erasure-and-archived-facts"
       ],
       "receiptCases": [
         "C1 R1 unified identifiers protect native orders without side effects",
@@ -119,8 +117,7 @@
       "dateAndPermission": "沿用原 24 小时回执、当时内容指纹和角色。错账号、错载荷、新键、降为只读不取回回执。不把停收等同于撤销在途权限。",
       "expectation": "原重试 409 到 201，标志 idempotency-replayed=true、回执内容相同，都没有第二单；原选厂提交 201 且待老板审批仅一笔。 本轮针对二审，既有停收和实裁完整红绿保留原回执，未重新提交。",
       "checks": [
-        "c1-r2-native-chromium-postgresql",
-        "c1-r2-real-receipts"
+        "c1-r2-lint-erasure-and-archived-facts"
       ],
       "receiptCases": [
         "C1 R1 retains original dual PO, stop and cutting receipts as historical evidence"
@@ -161,8 +158,7 @@
       "dateAndPermission": "PO1 工厂交期 2027-04-18/客户 2027-04-20，PO2 工厂 2027-04-19/客户 2027-04-22；不为新 PO 复制旧整体改期。旧嘉顺当前、历史和撤权范围保留。",
       "expectation": "3+4 件，合同 37.50+50.00=87.50 元，一份审批、一份原版回签、两条待裁；未实裁、未跑收货和工资，不向外投递通知。",
       "checks": [
-        "c1-r2-native-chromium-postgresql",
-        "c1-r2-real-receipts"
+        "c1-r2-lint-erasure-and-archived-facts"
       ],
       "receiptCases": [
         "C1 R1 permits authorized finance case reads and attachments without revealing internal price",
@@ -204,8 +200,7 @@
       "dateAndPermission": "SQL 用追加结构/触发器约束原 IE 与状态批次，不改既有角色/运行账户，不回填 Release 或 Acceptance 业务事实；维护计划要求排空、备份、事务 DDL，历史不变才允许原旧包直接恢复。",
       "expectation": "只新增 0253 且 manifest/计划/实际 SQL 哈希同为 1b21b4f7…；生产类副本、装机执行、真实环境切换和迁移后恢复待后续单独验证。",
       "checks": [
-        "c1-r2-native-chromium-postgresql",
-        "c1-r2-real-receipts"
+        "c1-r2-lint-erasure-and-archived-facts"
       ],
       "receiptCases": [
         "C1 R1 isolated PostgreSQL and audit source identity are preserved",
@@ -249,8 +244,7 @@
       "dateAndPermission": "旧工厂边界和旧回执对应旧版本；中止、旧收货、原件和金额不因新增拟接单入口扩大。只允许本片读原裁床待办。",
       "expectation": "普通旧手工提交 201 后原页面读回 200，一单一款五件，待 IE 报价，不落绑定或裁床；原旧回归的旧历史口径保留。",
       "checks": [
-        "c1-r2-native-chromium-postgresql",
-        "c1-r2-real-receipts"
+        "c1-r2-lint-erasure-and-archived-facts"
       ],
       "receiptCases": [
         "C1 R1 old manual case remains readable while native binding and contract counts stay unchanged",
@@ -288,8 +282,7 @@
       "dateAndPermission": "仅以同外发单及得批准的精确 PO 位置不可变绑定分流。原读权限、旧款号、已登记历史、旧修正、幂等已有回执保留。没有用日期、样板名称或开关做旁路。",
       "expectation": "旧候选原鼠标提交 201 并写实裁；当前两条待接照见，上传 403、直接请求 409，实裁/图片/审计/幂等/收货零新增；旧单两定向测试可实办，未做 C2。 本轮针对二审，既有停收和实裁完整红绿保留原回执，未重新提交。",
       "checks": [
-        "c1-r2-native-chromium-postgresql",
-        "c1-r2-real-receipts"
+        "c1-r2-lint-erasure-and-archived-facts"
       ],
       "receiptCases": [
         "C1 R1 retains original dual PO, stop and cutting receipts as historical evidence"
@@ -326,8 +319,7 @@
       "dateAndPermission": "保留真实岗位表的 finance_read 读取能力与原合同附件门槛；不更改报价字段红线、写入授权或导出白名单。",
       "expectation": "原角色由列表不可见/详情404/附件403变为可读，同时其他跟单仍不可读，达兴价格隐藏；写、审批、导出仍 403。",
       "checks": [
-        "c1-r2-native-chromium-postgresql",
-        "c1-r2-real-receipts"
+        "c1-r2-lint-erasure-and-archived-facts"
       ],
       "receiptCases": [
         "C1 R1 permits authorized finance case reads and attachments without revealing internal price",
@@ -355,8 +347,7 @@
       "dateAndPermission": "沿用原事务、角色和生命周期锁，只改变两个手工输入字段的识别集合；没有改正式预算交易。",
       "expectation": "各字段识别母单/PO 一律原 BUDGET_CONFLICT，不新增单据、账本、合同、裁床或通知；真正旧单仍创建并读回。",
       "checks": [
-        "c1-r2-native-chromium-postgresql",
-        "c1-r2-real-receipts"
+        "c1-r2-lint-erasure-and-archived-facts"
       ],
       "receiptCases": [
         "C1 R1 unified identifiers protect native orders without side effects",
@@ -382,8 +373,7 @@
         "tests/acceptance/m2b-first-development/probe.ts"
       ],
       "checks": [
-        "c1-r2-native-chromium-postgresql",
-        "c1-r2-real-receipts"
+        "c1-r2-lint-erasure-and-archived-facts"
       ]
     },
     {
@@ -404,8 +394,27 @@
         "tests/acceptance/m2b-first-development/probe.ts"
       ],
       "checks": [
-        "c1-r2-native-chromium-postgresql",
-        "c1-r2-real-receipts"
+        "c1-r2-lint-erasure-and-archived-facts"
+      ]
+    },
+    {
+      "rule": "验收脚本的内联类型改用顶层类型专用导入，不改变编译后的运行脚本。",
+      "source": "#1202 精确旧版 Full 48281626543，Job 148225596646 的 ESLint consistent-type-imports 单错误。",
+      "initialization": "在旧Head复现单一错误，精确远端同源候选安装锁定依赖后用仓库原入口运行 Lint。",
+      "dateAndPermission": "不改业务日期、授权、运行导入、断言、源码产品查询和迁移。",
+      "expectation": "修前Lint一条报错，修后全仓原 npm run lint 通过，esbuild 和 TypeScript 各自产物逐字节等同。",
+      "writes": [
+        "tests/acceptance/m2b-first-development/probe.ts#SourcingAnalysisModule"
+      ],
+      "reads": [
+        "apps/api/src/sourcing/sourcing-analysis.ts#readQuoteAnalysis"
+      ],
+      "oldTests": [
+        "tests/acceptance/m2b-first-development/probe.ts"
+      ],
+      "checks": [
+        "c1-r2-lint-erasure-and-archived-facts",
+        "c1-r2-full-lint-exact-anchor"
       ]
     }
   ],
@@ -737,57 +746,105 @@
       "library": "libfile_fde3_f-3d2bd7f5216c81918b245e75575231e0_c8d3bf5d609c8191bce6411a30e94d44",
       "archiveSha256": "9240ea1d07a461977bb41452b2147194be4d55599a52297489488ec3eb95d7da",
       "boundary": "保留原本地独审用例与真实测试提交。GitHub 同树提交用相同定向原入口/隔离 PG 用例补证，没有改写原头、报告摘要或冒认原实测。"
+    },
+    {
+      "evidenceCommit": "7f94efbf869052164bcd12d257db9c3c34bedaa4",
+      "testedHead": "78766453e50f9a57092169ecbc485ce2b9555bce",
+      "sourceFingerprint": "d0d6f07da0f719aba48f319052c636b525be8bf5b8a0d33700edf59ad435deb0",
+      "previousChecks": [
+        {
+          "status": "passed",
+          "exitCode": 0,
+          "testedHead": "78766453e50f9a57092169ecbc485ce2b9555bce",
+          "sourceFingerprint": "d0d6f07da0f719aba48f319052c636b525be8bf5b8a0d33700edf59ad435deb0",
+          "id": "c1-r2-native-chromium-postgresql",
+          "kind": "command",
+          "command": "M2B_LOCAL_M1_CHECKOUT=<exact-68725ff-checkout> M2B_LOCAL_PG_BIN=<isolated-PG16.13> M2B_LOCAL_CHROMIUM=<local-chromium> M2B_LOCAL_EVIDENCE_DIR=<fresh-private-dir> M2B_BROWSER_CASE=formal-budget M2B_VERIFY_C1_WRITE=1 M2B_VERIFY_C1_REVIEW_SCOPE=1 M2B_VERIFY_C1_REVIEW2=1 C1_REVIEW2_BASELINE_ROOT=<detached-aca41edf-prefixed> timeout --kill-after=20s 320s bash tests/acceptance/m2b-first-development/run-local.sh",
+          "context": "本地回环低权限 PostgreSQL 16.13 使用独立隔离库，Chromium 驱动候选原页面。前一 GitHub 源仅执行只读分类和报价查询。第二 PO 的临时款号由现有正式确认 API 的旧客户端夹具提供，当前 UI 不提供该字段。",
+          "log": "native-run.log",
+          "logSha256": "0fdcbb53e96851cb007a22d6b5c8cf74510c22c53f1a292e0cc77638f6409a6b",
+          "startedAt": "2026-12-09T10:15:57.417Z",
+          "endedAt": "2026-12-09T10:16:38.052Z",
+          "resultReports": [
+            {
+              "format": "native-browser-postgresql",
+              "browserSha256": "f137574e62d9d5d567491536e7a8815979480a42a66d036752db07c1ed31c654",
+              "postgresSha256": "5d99e0601931efe099116200a34506e08a0bb0b5dcb07c44f58847123f97c61f",
+              "runnerLogSha256": "ff83936ccfd55431876c75d58eafa77ea5337549aaa8b75e5e759668078a59ed"
+            }
+          ]
+        },
+        {
+          "status": "passed",
+          "exitCode": 0,
+          "testedHead": "78766453e50f9a57092169ecbc485ce2b9555bce",
+          "sourceFingerprint": "d0d6f07da0f719aba48f319052c636b525be8bf5b8a0d33700edf59ad435deb0",
+          "id": "c1-r2-real-receipts",
+          "kind": "tests",
+          "command": "node --test --test-reporter=tap verify-c1-review2.test.mjs",
+          "context": "六条 TAP 验证本版事实回执，不代表六次独立完整业务流程。供准确源码及下游业务结果映射。",
+          "log": "c1-review2-receipts.tap",
+          "logSha256": "4534786739dedfc795458305aa96d897c0fbc3e1718cf3d866fbdf3be2a6ed06",
+          "startedAt": "2026-12-09T10:17:09.477Z",
+          "endedAt": "2026-12-09T10:17:09.699Z",
+          "passed": 6,
+          "failed": 0,
+          "skipped": 0,
+          "resultReports": [
+            {
+              "format": "node-tap",
+              "sha256": "4534786739dedfc795458305aa96d897c0fbc3e1718cf3d866fbdf3be2a6ed06"
+            }
+          ]
+        }
+      ],
+      "archive": "libfile_fde3_f-c88b7793ba288191a1b687e163e5401c_c8d3bf5d609c8191bce6411a30e94d44",
+      "archiveSha256": "f30c28e935954dca383f20af5f18254bb0b5e92d659eb6ed890dfd4e74444059",
+      "boundary": "之前实办的浏览器/实PG保留原测试提交与原始报告，不改写任何结果。新候选实跑全仓 lint、两种编译器的逐字节等同性及对照 GitHub 固定摘要的原业务回执核验，没有重新办业务。"
     }
   ],
   "limitations": [
     "本轮运行在自有回环低权限 PostgreSQL 16.13、正式应用页面和实 Chromium，夹具和附件全为合成。",
     "纳入 #1203 后新客户交期约束只通过原入口及 SQL 读回验证；两个 PO 工厂日期独立。",
     "本轮同库跑正式预算发起到裁床待接，不办实裁、收货、后续模块，不重复停收或仓库全测。未连接生产、共享 Acceptance 或真实外部存储。",
-    "现存旧停收、裁床写入边界与部分历史路径在本轮仅核源码保留，应分别引用原事实及测试头；本地证据校验不会代替正式 Full。"
+    "现存旧停收、裁床写入边界与部分历史路径在本轮仅核源码保留，应分别引用原事实及测试头；本地证据校验不会代替正式 Full。",
+    "后续 lint-only 候选未重复业务实办。原实办据其有祖先关系的准确测试头保留，本轮重新验证原证据摘要及可执行字节完全一致。"
   ],
   "checks": [
     {
+      "testedHead": "e217eb76add9723ccb9fe356e271c041cb1bf3cc",
+      "sourceFingerprint": "3b8d484510033ea02aa24bae469641d9e069b5a3cecbc8acaca67815897e3fa2",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "78766453e50f9a57092169ecbc485ce2b9555bce",
-      "sourceFingerprint": "d0d6f07da0f719aba48f319052c636b525be8bf5b8a0d33700edf59ad435deb0",
-      "id": "c1-r2-native-chromium-postgresql",
+      "id": "c1-r2-full-lint-exact-anchor",
       "kind": "command",
-      "command": "M2B_LOCAL_M1_CHECKOUT=<exact-68725ff-checkout> M2B_LOCAL_PG_BIN=<isolated-PG16.13> M2B_LOCAL_CHROMIUM=<local-chromium> M2B_LOCAL_EVIDENCE_DIR=<fresh-private-dir> M2B_BROWSER_CASE=formal-budget M2B_VERIFY_C1_WRITE=1 M2B_VERIFY_C1_REVIEW_SCOPE=1 M2B_VERIFY_C1_REVIEW2=1 C1_REVIEW2_BASELINE_ROOT=<detached-aca41edf-prefixed> timeout --kill-after=20s 320s bash tests/acceptance/m2b-first-development/run-local.sh",
-      "context": "本地回环低权限 PostgreSQL 16.13 使用独立隔离库，Chromium 驱动候选原页面。前一 GitHub 源仅执行只读分类和报价查询。第二 PO 的临时款号由现有正式确认 API 的旧客户端夹具提供，当前 UI 不提供该字段。",
-      "log": "native-run.log",
-      "logSha256": "0fdcbb53e96851cb007a22d6b5c8cf74510c22c53f1a292e0cc77638f6409a6b",
-      "startedAt": "2026-12-09T10:15:57.417Z",
-      "endedAt": "2026-12-09T10:16:38.052Z",
-      "resultReports": [
-        {
-          "format": "native-browser-postgresql",
-          "browserSha256": "f137574e62d9d5d567491536e7a8815979480a42a66d036752db07c1ed31c654",
-          "postgresSha256": "5d99e0601931efe099116200a34506e08a0bb0b5dcb07c44f58847123f97c61f",
-          "runnerLogSha256": "ff83936ccfd55431876c75d58eafa77ea5337549aaa8b75e5e759668078a59ed"
-        }
-      ]
+      "command": "npm run lint",
+      "context": "Node 22.22.2/npm 10.9.9，干净检出的锁定依赖，在由远端 SHA 直接检出的准确 GitHub 树，未使用旧 dist 或 ESLint 缓存。",
+      "log": "full-lint.log",
+      "logSha256": "424684aa19ed0f729846483eec3153880b23d72a63977bf2142cb4b340f93b87",
+      "startedAt": "2026-12-09T10:37:33.833Z",
+      "endedAt": "2026-12-09T10:37:50.146Z"
     },
     {
+      "testedHead": "e217eb76add9723ccb9fe356e271c041cb1bf3cc",
+      "sourceFingerprint": "3b8d484510033ea02aa24bae469641d9e069b5a3cecbc8acaca67815897e3fa2",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "78766453e50f9a57092169ecbc485ce2b9555bce",
-      "sourceFingerprint": "d0d6f07da0f719aba48f319052c636b525be8bf5b8a0d33700edf59ad435deb0",
-      "id": "c1-r2-real-receipts",
+      "id": "c1-r2-lint-erasure-and-archived-facts",
       "kind": "tests",
-      "command": "node --test --test-reporter=tap verify-c1-review2.test.mjs",
-      "context": "六条 TAP 验证本版事实回执，不代表六次独立完整业务流程。供准确源码及下游业务结果映射。",
-      "log": "c1-review2-receipts.tap",
-      "logSha256": "4534786739dedfc795458305aa96d897c0fbc3e1718cf3d866fbdf3be2a6ed06",
-      "startedAt": "2026-12-09T10:17:09.477Z",
-      "endedAt": "2026-12-09T10:17:09.699Z",
-      "passed": 6,
+      "command": "node --test --test-reporter=tap verify-type-only-change.test.mjs prior-business/archived-business-facts.test.mjs prior-business/pinned-business-source.test.mjs",
+      "context": "在准确 GitHub 候选实跑，10 条为类型变化、两个编译器等同性、已有业务证据事实和 GitHub 固定旧摘要的校验，不冒称重新执行业务。",
+      "log": "lint-and-equivalence.tap",
+      "logSha256": "3bac972005725b87dbc975556ec5c7eb96d5d855312bb5bd6e49884c40bfcf0d",
+      "startedAt": "2026-12-09T10:37:33.875Z",
+      "endedAt": "2026-12-09T10:37:34.856Z",
+      "passed": 10,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "node-tap",
-          "sha256": "4534786739dedfc795458305aa96d897c0fbc3e1718cf3d866fbdf3be2a6ed06"
+          "sha256": "3bac972005725b87dbc975556ec5c7eb96d5d855312bb5bd6e49884c40bfcf0d"
         }
       ]
     }
@@ -800,5 +857,22 @@
     "base": "bfea8646ac7fac24cf82de6def18373adcd92dae",
     "priorPrHead": "aca41edfcd1ee08965175ed842dd7a4aa477915a",
     "method": "GitHub authority held exact root tree; git fetch detached object; git ls-tree -r -z compared all 1985 entries including modes, verified both parents and fingerprint."
+  },
+  "typeOnlyMapping": {
+    "previousRemoteHead": "7f94efbf869052164bcd12d257db9c3c34bedaa4",
+    "localLintFixedHead": "6adf33217b8c050613589dcf14fff4da439a37c8",
+    "githubLintTestedHead": "e217eb76add9723ccb9fe356e271c041cb1bf3cc",
+    "testedTree": "db2557d492e18646a247fd8b939f8c07deb75691",
+    "sourceFingerprint": "3b8d484510033ea02aa24bae469641d9e069b5a3cecbc8acaca67815897e3fa2",
+    "previousSourceFingerprint": "d0d6f07da0f719aba48f319052c636b525be8bf5b8a0d33700edf59ad435deb0",
+    "base": "bfea8646ac7fac24cf82de6def18373adcd92dae",
+    "verification": "git ls-tree -r -z for the independently reviewed local and exact GitHub trees matched bytes, including modes. npm run lint actually ran on the GitHub anchor with lockfile dependencies from the clean checkout. Only tests/acceptance/m2b-first-development/probe.ts changed, solely by a type namespace import and corresponding type assertion.",
+    "esbuildExecutableSha256": "7c714d8a3f0706e29b591abe8509bf495f35e4f78d77d1d76ae0879d25369bc0",
+    "typescriptExecutableSha256": "ebe5ce0af66ca15dff3c8b3e0e03a5a9076e1087481bac2a5d0b30f582108c87",
+    "oldFailedFull": "48281626543",
+    "oldLintJob": "148225596646",
+    "originalBusinessTestedHead": "78766453e50f9a57092169ecbc485ce2b9555bce",
+    "originalBusinessArchiveLibraryId": "libfile_fde3_f-c88b7793ba288191a1b687e163e5401c_c8d3bf5d609c8191bce6411a30e94d44",
+    "originalBusinessArchiveSha256": "f30c28e935954dca383f20af5f18254bb0b5e92d659eb6ed890dfd4e74444059"
   }
 }
