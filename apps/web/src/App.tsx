@@ -68,6 +68,7 @@ const { pageUrl, apiUrl } = createWebUrls(import.meta.env.BASE_URL);
 const FirstDevelopmentClerkPage = lazy(() => import("./first-development-clerk-page.js")
   .then(module => ({ default: module.FirstDevelopmentClerkPage })));
 
+const ProductionInstructionPanel=lazy(()=>import("./production-instruction-panel.js").then(m=>({default:m.ProductionInstructionPanel})));
 const FormalOrderSettingsPage=lazy(()=>import("./formal-order-workspace.js").then(m=>({default:m.FormalOrderSettingsPage})));
 const FormalQuotationWorkspace=lazy(()=>import("./formal-order-workspace.js").then(m=>({default:m.FormalQuotationWorkspace})));
 const FormalTimeRequestPage=lazy(()=>import("./formal-order-workspace.js").then(m=>({default:m.FormalTimeRequestPage})));
@@ -325,6 +326,10 @@ function AppRoutes() {
   if (pilotEntry && (pilotRoute === "mounted" || pilotRoute === "formal")) {
     const nativeEntry=new URLSearchParams(search);
     if(pilotRoute==="formal"){
+      const instructionId=nativeEntry.get("instruction");
+      if(instructionId&&/^[0-9a-f-]{36}$/i.test(instructionId))return <AuthGate requiredAnyOf={[
+        {requiredRole:"order_merchandiser"},{requiredRole:"root_superuser"},
+      ]}><Shell active="我的待办"><Suspense fallback={<PlatformEntryChecking/>}><ProductionInstructionPanel key={instructionId} orderId={instructionId}/></Suspense></Shell></AuthGate>;
       const formalApproval=nativeEntry.get("formalTimeRequest");
       if(nativeEntry.get("settings")==="first-formal")return <AuthGate requiredAnyOf={[
         {requiredRole:"production_management",requiredCapability:"todo:view"},{requiredRole:"owner_group",requiredCapability:"todo:view"},

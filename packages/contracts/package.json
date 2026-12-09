@@ -28,6 +28,10 @@
       "types": "./src/first-development/digital-production.ts",
       "default": "./dist/first-development/digital-production.js"
     },
+    "./first-development-instruction": {
+      "types": "./src/first-development/production-instruction.ts",
+      "default": "./dist/first-development/production-instruction.js"
+    },
     "./first-development-formal": {
       "types": "./src/first-development/formal-order.ts",
       "default": "./dist/first-development/formal-order.js"

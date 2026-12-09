@@ -1,3 +1,4 @@
+import {FirstInstructionDraftService} from "./production-platform/first-instruction-draft.js";
 import {FormalOrderService} from "./production-platform/formal-order-service.js";
 import {FormalCommercialService} from "./production-platform/formal-commercial-service.js";
 import { SourcingTransferContractReconciliation } from "./sourcing/sourcing-transfer-contract-reconciliation.js";
@@ -174,7 +175,7 @@ const firstDevelopmentReservation = pilotMode === "off" || !nativeDevelopmentTod
   nativeTasks: nativeDevelopmentTodos,
   clerk: new FirstDevelopmentClerk(database),
   paper: new FirstDevelopmentPaper(database),
-  ...(config.firstFormalOrderPilotEnabled?{formal:{orders:new FormalOrderService(database),commercial:new FormalCommercialService(database,undefined,sourcingIntake)}}:{}),
+  ...(config.firstFormalOrderPilotEnabled?{formal:{orders:new FormalOrderService(database),commercial:new FormalCommercialService(database,undefined,sourcingIntake),instruction:new FirstInstructionDraftService(database)}}:{}),
 };
 const cuttingService = new CuttingService(database);
 const receivingService = new ReceivingService(database,undefined,undefined,productionClosure,{allowLegacyStyleInput:true});

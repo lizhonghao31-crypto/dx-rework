@@ -1,6 +1,7 @@
 """C1 writes through the real sourcing and cutting pages on the isolated application."""
 import hashlib
 import io
+import json
 import os
 import re
 from urllib.parse import urlparse
@@ -108,6 +109,55 @@ def complete_native_sourcing(base,out,report,merch,session,api,order):
     print("C1_ORIGINAL_BROWSER_APPROVED_CONTRACT_SIGN_AND_CUTTER_INBOX_PASS",flush=True)
     if os.environ.get("M2B_VERIFY_C1_CUTTING_GUARD")=="1":
         inspect_native_cutting_handoff(base,out,report,cutters,api,cuts,cid)
+    if os.environ.get("M2B_VERIFY_C2_INSTRUCTION_DRAFT")=="1":
+        verify_original_instruction_draft(base,out,report,merch,session,api,order)
+
+
+def verify_original_instruction_draft(base,out,report,merch,session,api,order):
+    order_id=order["productionOrderId"]
+    path=f"/api/digital-production/orders/{order_id}/instruction"
+    initial=api(merch,"GET",path)
+    observed={"orderId":order_id,"readStatus":initial["status"]}
+    (out/"c2-instruction-draft-probe.json").write_text(json.dumps(observed,ensure_ascii=False)+"\n")
+    assert initial["status"]==200, f"原大货制单读取预期200，实际{initial['status']}"
+    assert initial["body"]["version"]==0 and initial["body"]["publishedVersion"] is None
+    assert [po["quantity"] for po in initial["body"]["order"]["lines"]]==[3,4]
+    assert initial["body"]["order"]["contractDeliveryDate"]=="2027-04-20"
+    other=session("designer")
+    assert other.request.get(base+path).status==404
+    merch.goto(base+"/ui/digital-production?instruction="+order_id)
+    expect(merch.get_by_role("heading",name="大货制单",exact=True)).to_be_visible()
+    expect(merch.get_by_text("FORMAL-SYNTHETIC-1",exact=True)).to_be_visible()
+    expect(merch.get_by_text("FORMAL-SYNTHETIC-2",exact=True)).to_be_visible()
+    merch.get_by_label("款名",exact=True).fill("C2-SYNTHETIC-INSTRUCTION")
+    merch.get_by_label("预缩要求",exact=True).select_option("需要预缩")
+    with merch.expect_response(lambda r:r.request.method=="PUT" and urlparse(r.url).path==path) as saved:
+        merch.get_by_role("button",name="保存草稿",exact=True).click()
+    assert saved.value.status==200, saved.value.text()
+    sent=saved.value.request.post_data_json
+    key=saved.value.request.headers["idempotency-key"]
+    assert saved.value.json()["version"]==1 and saved.value.json()["publishedVersion"] is None
+    replay=api(merch,"PUT",path,sent,key)
+    assert replay["status"]==200 and replay["body"]["version"]==1
+    assert api(merch,"PUT",path,{**sent,"document":{**sent["document"],"styleName":"OTHER"}},key)["status"]==409
+    assert api(merch,"PUT",path,sent,"c2-instruction-stale-key")["status"]==409
+    assert other.request.put(base+path,data={**sent,"expectedVersion":1},
+        headers={"idempotency-key":"c2-instruction-other-key"}).status==404
+    merch.reload()
+    expect(merch.get_by_label("款名",exact=True)).to_have_value("C2-SYNTHETIC-INSTRUCTION")
+    expect(merch.get_by_label("预缩要求",exact=True)).to_have_value("需要预缩")
+    assert api(merch,"GET",path)["body"]["version"]==1
+    expect(merch.get_by_role("button",name="发布有效制单",exact=True)).to_have_count(0)
+    cut=report["c1CuttingGuard"]["cuttingOrderId"]
+    after_cutter=session("bulkCutter")
+    after_draft=after_cutter.request.get(base+f"/api/cutting/orders/{cut}")
+    assert after_draft.status==200 and after_draft.json()["canRecord"] is False
+    assert after_draft.json()["record"] is None
+    observed.update({"save":200,"replay":200,"stale":409,"otherRead":404,"otherWrite":404,"version":1,
+      "publishedVersion":None,"expectedCuttingState":"pending","poQuantities":[3,4]})
+    report["c2InstructionDraft"]=observed
+    (out/"c2-instruction-draft-probe.json").write_text(json.dumps(observed,ensure_ascii=False)+"\n")
+    merch.screenshot(path=str(out/"c2-original-instruction-draft.png"))
 
 
 def verify_review2_original_pages(base,report,session,api,item):
