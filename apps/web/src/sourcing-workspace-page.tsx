@@ -27,6 +27,7 @@ import {
   SourcingAttachmentListResponseSchema,
   SourcingCaseListResponseSchema,
   SourcingCaseSummarySchema,
+  SourcingDigitalBudgetPreviewSchema, type SourcingDigitalBudgetPreview,
   SourcingStyleCatalogSchema,
   SourcingMerchandiserOptionsSchema,
   SourcingContractStateResponseSchema,
@@ -445,6 +446,7 @@ export function SourcingWorkspacePage({
   }, []);
 
   const mobileActiveView = view === "detail" ? "pending" : view;
+  const budgetOrder=view==="create"?new URLSearchParams(window.location.search).get("budgetOrder"):null;
   const canCreateOrder = canAct(user, "order_merchandiser", "sourcing:inquiry:create");
 
   return (
@@ -467,7 +469,7 @@ export function SourcingWorkspacePage({
           href={pageUrl("ui/sourcing/history")}
         ><NavigationIcon route="/ui/sourcing/history" />历史</a>
       </nav>
-      {view === "create" ? <CreateOrderPage user={user} /> : null}
+      {view === "create" ? (budgetOrder!==null?<DigitalBudgetCreateGate key={budgetOrder} user={user} orderId={budgetOrder}/>:<CreateOrderPage user={user} />) : null}
       {view === "pending" ? <OrderListPage mode="pending" user={user} /> : null}
       {view === "history" ? <OrderListPage mode="history" user={user} /> : null}
       {view === "detail" && sourcingCaseId
@@ -481,15 +483,35 @@ export function SourcingWorkspacePage({
   );
 }
 
-function CreateOrderPage({ user, correction }: { user: AuthorizedUser | null; correction?: {item:SourcingCaseSummary; attachments:readonly SourcingAttachment[]} }) {
-  const [gender, setGender] = useState<"" | "男装" | "女装">(correction?.item.gender ?? "");
-  const [styleName, setStyleName] = useState(correction?.item.styleName ?? "");
+function DigitalBudgetCreateGate({user,orderId}:{user:AuthorizedUser|null;orderId:string}) {
+  const [source,setSource]=useState<SourcingDigitalBudgetPreview|null>(null);
+  const [message,setMessage]=useState("");
+  const allowed=canAct(user,"order_merchandiser","sourcing:inquiry:create");
+  useEffect(()=>{
+    if (!allowed) return;
+    let live=true;
+    void request(`sourcing/digital-budgets/${encodeURIComponent(orderId)}`,SourcingDigitalBudgetPreviewSchema)
+      .then(value=>{if(live)setSource(value);})
+      .catch(error=>{if(live)setMessage(error instanceof Error?error.message:"原正式预算无法读取，请回原订单核对。");});
+    return ()=>{live=false;};
+  },[allowed,orderId]);
+  if (!allowed || !source) return <p role={message||user&&!allowed?"alert":"status"}>{message||(user&&!allowed?"当前账号无权发起正式预算外发":"正在核对原正式预算…")}</p>;
+  return <CreateOrderPage user={user} digital={source}/>;
+}
+
+function CreateOrderPage({ user, correction,digital }: { user: AuthorizedUser | null; correction?: {item:SourcingCaseSummary; attachments:readonly SourcingAttachment[]};
+ digital?:SourcingDigitalBudgetPreview; }) {
+  const [gender, setGender] = useState<"" | "男装" | "女装">(digital?.gender??correction?.item.gender ?? "");
+  const [styleName, setStyleName] = useState(digital?.styleName??correction?.item.styleName ?? "");
   const [additionalMerchandiserUserId, setAdditionalMerchandiserUserId] = useState("");
   const [merchandisers, setMerchandisers] = useState<readonly {userId:string;displayName:string}[]>([]);
   const [styleCatalog, setStyleCatalog] = useState<readonly { styleId: string; styleName: string }[]>([]);
   const [estimatedCutPieceSendDate, setEstimatedCutPieceSendDate] = useState(correction?.item.estimatedCutPieceSendDate ?? "");
-  const [deliveryDate, setDeliveryDate] = useState(correction?.item.deliveryDate ?? "");
-  const [lineItems, setLineItems] = useState<SourcingLineDraft[]>(correction ? correction.item.lineItems.map(line => ({
+  const [factoryDates,setFactoryDates]=useState<string[]>(()=>digital?.lines.map(()=>"")??[]);
+  const [deliveryDate,setDeliveryDate] = useState(correction?.item.deliveryDate ?? "");
+  const [lineItems, setLineItems] = useState<SourcingLineDraft[]>(digital?digital.lines.map(line=>({
+    styleNo:line.poNumber??"",alternateStyleNo:line.alternateStyleNo,color:line.color,quantity:String(line.quantity),
+  })):correction ? correction.item.lineItems.map(line => ({
     styleNo:line.formalStyleNo ?? "", alternateStyleNo:line.alternateStyleNo ?? "",
     color:line.color ?? "", quantity:String(line.quantity), ...(line.imageAttachmentId ? {imageAttachmentId:line.imageAttachmentId} : {}),
   })) : [{
@@ -498,7 +520,7 @@ function CreateOrderPage({ user, correction }: { user: AuthorizedUser | null; co
     color: "",
     quantity: "",
   }]);
-  const [daxingUnitPrice, setDaxingUnitPrice] = useState(correction?.item.daxingUnitPrice ?? "");
+  const [daxingUnitPrice, setDaxingUnitPrice] = useState(digital?.unitPrice??correction?.item.daxingUnitPrice ?? "");
   const [images, setImages] = useState<UploadedImage[]>(correction?.attachments.map(image => ({...image, previewUrl:attachmentUrl(image.attachmentId,"preview")})) ?? []);
   const [uploading, setUploading] = useState(false);
   const [uploadFailed, setUploadFailed] = useState(false);
@@ -530,16 +552,16 @@ function CreateOrderPage({ user, correction }: { user: AuthorizedUser | null; co
   }, [styleName, canCreate]);
 
   useEffect(() => {
-    if (correction || !canCreate) return;
+    if (digital || correction || !canCreate) return;
     let mounted = true;
     void request("sourcing/merchandisers",SourcingMerchandiserOptionsSchema)
       .then(items => { if (mounted) setMerchandisers(items); })
       .catch(() => { if (mounted) setMessage("跟单列表加载失败，请刷新后重试。"); });
     return () => { mounted = false; };
-  }, [canCreate,correction]);
+  }, [canCreate,correction,digital]);
 
   useEffect(() => {
-    if (correction || !user?.id || restoredDraftUserId.current === user.id) return;
+    if (digital || correction || !user?.id || restoredDraftUserId.current === user.id) return;
     restoredDraftUserId.current = user.id;
     const localDraft = readLocalSourcingDraft(user.id);
     if (!localDraft) return;
@@ -552,7 +574,7 @@ function CreateOrderPage({ user, correction }: { user: AuthorizedUser | null; co
     setDaxingUnitPrice(localDraft.daxingUnitPrice);
     setImages([...localDraft.images]);
     setMessage("已恢复当前账号在本机保存的订单草稿。");
-  }, [user?.id, correction]);
+  }, [user?.id, correction,digital]);
 
   useEffect(() => () => {
     previewUrls.current.forEach((url) => URL.revokeObjectURL(url));
@@ -743,9 +765,15 @@ function CreateOrderPage({ user, correction }: { user: AuthorizedUser | null; co
     if (busy || feedback.uncertain) return;
     if (!canCreate) { await alertInApp("当前账号没有创建订单权限", { title: "无权执行此操作" }); return; }
     const normalizedDaxingPrice = businessInputChange(daxingUnitPrice).trim();
-    const issues = validateSourcingCreate({ gender, styleName, estimatedCutPieceSendDate, deliveryDate,
+    const submittedDeliveryDate=digital?[...factoryDates].sort()[0]??"":deliveryDate;
+    const issues = validateSourcingCreate({ gender, styleName, estimatedCutPieceSendDate, deliveryDate:submittedDeliveryDate,
       lineItems, daxingUnitPrice: normalizedDaxingPrice, imageCount: images.length, uploading, uploadFailed });
     const effectiveIssues = correction ? issues.filter(issue=>issue.fieldId!=="sourcing-create-budget") : issues;
+    if (digital) digital.lines.forEach((po,index)=>{
+      const date=factoryDates[index];
+      if(!date||date<estimatedCutPieceSendDate||date>po.customerDeliveryDate)
+        effectiveIssues.push({fieldId:`digital-po-date-${index}`,message:`第 ${index+1} 个 PO 须填写不早于发裁片、不晚于客户交期的工厂交货日`});
+    });
     if (correction && !correctionReason.trim()) effectiveIssues.push({fieldId:"sourcing-correction-reason",message:"请填写修改说明"});
     if (effectiveIssues.length) { await feedback.reject(effectiveIssues); return; }
     const normalizedLines = lineItems.map((line) => ({
@@ -756,10 +784,13 @@ function CreateOrderPage({ user, correction }: { user: AuthorizedUser | null; co
     }));
     const requestKey = createKey.current ?? createClientRequestId();
     createKey.current = requestKey;
-    const body = JSON.stringify({ gender, styleName: styleName.trim(), estimatedCutPieceSendDate, deliveryDate,
+    const body = JSON.stringify({ gender, styleName: styleName.trim(), estimatedCutPieceSendDate, deliveryDate:submittedDeliveryDate,
       lineItems: normalizedLines, ...(correction ? {expectedVersion:correction.item.version,reason:correctionReason.trim()} : {daxingUnitPrice: normalizedDaxingPrice,
         ...(additionalMerchandiserUserId ? {additionalMerchandiserUserId} : {})}),
-      attachmentIds: images.map(image => image.attachmentId) });
+      attachmentIds: images.map(image => image.attachmentId),
+      ...(digital?{digitalBudget:{...digital.reference,po:digital.lines.map(({lineId,poNumber,color,quantity},index)=>({
+        lineId,poNumber,color,quantity,factoryDeliveryDate:factoryDates[index],
+      }))}}:{}), });
     await feedback.run(async () => {
       // Same snapshot and key on recovery: the existing API checks its idempotency record first.
       const created = await requestWithStyleCheck(correction ? `sourcing/cases/${correction.item.sourcingCaseId}/corrections` : "sourcing/cases", SourcingCaseSummarySchema, {
@@ -767,7 +798,7 @@ function CreateOrderPage({ user, correction }: { user: AuthorizedUser | null; co
       }, normalizedLines, true);
       feedback.confirmed();
       // A local storage failure after a confirmed write must never invite another submission.
-      try { if (!correction && user?.id) clearLocalSourcingDraft(user.id); } catch { /* Navigation still proceeds. */ }
+      try { if (!digital && !correction && user?.id) clearLocalSourcingDraft(user.id); } catch { /* Navigation still proceeds. */ }
       window.location.assign(detailHref(created));
     });
   };
@@ -780,6 +811,7 @@ function CreateOrderPage({ user, correction }: { user: AuthorizedUser | null; co
         badge="外发定价&选厂"
       />
       {correction ? <p role="status">退回原因：{correction.item.correctionReason}<a href={detailHref(correction.item)}>返回订单</a></p> : null}
+      {digital?<p role="status">来自已发布正式预算 · 预算版本 {digital.reference.budgetVersion} · 报价版本 {digital.reference.quoteVersion}</p>:null}
       <SubmissionFeedback feedback={feedback} busy={busy} />
       <Surface className="sourcing-create-card">
         <fieldset className="sourcing-submission-fields" disabled={busy || feedback.uncertain}>
@@ -789,14 +821,14 @@ function CreateOrderPage({ user, correction }: { user: AuthorizedUser | null; co
         </div>
         <div className="sourcing-form-grid">
           <div className={`sourcing-order-classification${correction ? "" : " sourcing-order-classification--additional"}`}>
-            <label><span>性别（必填）</span><select {...feedback.field("sourcing-create-gender")} required value={gender} onChange={(event) => { setGender(event.target.value as typeof gender); createKey.current = null; }}><option value="">请选择</option><option value="男装">男装</option><option value="女装">女装</option></select></label>
-            <label><span>款式（必填）</span><input {...feedback.field("sourcing-create-style")} required list="sourcing-style-options" value={styleName} maxLength={100} onChange={(event) => { setStyleName(event.target.value); createKey.current = null; }} placeholder="搜索或输入，如梭织短裤" /></label>
-            {!correction ? <label><span>添加跟单（选填）</span><SearchableSelect value={additionalMerchandiserUserId} onChange={event=>{setAdditionalMerchandiserUserId(event.target.value);createKey.current=null;}}><option value="">不添加</option>{additionalMerchandiserUserId && !merchandisers.some(person=>person.userId===additionalMerchandiserUserId) ? <option value={additionalMerchandiserUserId}>所选跟单已失效，请重选</option> : null}{merchandisers.map(person=><option key={person.userId} value={person.userId}>{person.displayName}</option>)}</SearchableSelect></label> : null}
+            <label><span>性别（必填）</span><select disabled={!!digital} {...feedback.field("sourcing-create-gender")} required value={gender} onChange={(event) => { setGender(event.target.value as typeof gender); createKey.current = null; }}><option value="">请选择</option><option value="男装">男装</option><option value="女装">女装</option></select></label>
+            <label><span>款式（必填）</span><input readOnly={!!digital} {...feedback.field("sourcing-create-style")} required list="sourcing-style-options" value={styleName} maxLength={100} onChange={(event) => { setStyleName(event.target.value); createKey.current = null; }} placeholder="搜索或输入，如梭织短裤" /></label>
+            {!digital&&!correction ? <label><span>添加跟单（选填）</span><SearchableSelect value={additionalMerchandiserUserId} onChange={event=>{setAdditionalMerchandiserUserId(event.target.value);createKey.current=null;}}><option value="">不添加</option>{additionalMerchandiserUserId && !merchandisers.some(person=>person.userId===additionalMerchandiserUserId) ? <option value={additionalMerchandiserUserId}>所选跟单已失效，请重选</option> : null}{merchandisers.map(person=><option key={person.userId} value={person.userId}>{person.displayName}</option>)}</SearchableSelect></label> : null}
             <datalist id="sourcing-style-options">{styleCatalog.map((style) => <option key={style.styleId} value={style.styleName} />)}</datalist>
           </div>
           <label><span>预计裁片发出日期（工厂发出，必填）</span><input type="date" required aria-required="true" value={estimatedCutPieceSendDate} {...feedback.field("sourcing-create-send-date")} onChange={(event) => { setEstimatedCutPieceSendDate(event.target.value); createKey.current = null; }} /></label>
-          <label><span>要求交货日期（到工厂，必填）</span><input type="date" required aria-required="true" value={deliveryDate} {...feedback.field("sourcing-create-delivery-date")} onChange={(event) => { setDeliveryDate(event.target.value); createKey.current = null; }} /></label>
-          <label><span>预算价（内部，必填）</span><input readOnly={!!correction} {...feedback.field("sourcing-create-budget")} value={activeCreateInput === "daxing" ? daxingUnitPrice : newSourcingPriceDisplay(daxingUnitPrice)} onFocus={() => setActiveCreateInput("daxing")} onBlur={() => setActiveCreateInput(null)} inputMode="decimal" onChange={(event) => { setDaxingUnitPrice(businessInputChange(event.target.value)); createKey.current = null; }} placeholder="请输入预算价" aria-invalid={!isNewSourcingPrice(daxingUnitPrice)} /></label>
+          {!digital?<label><span>要求交货日期（到工厂，必填）</span><input type="date" required aria-required="true" value={deliveryDate} {...feedback.field("sourcing-create-delivery-date")} onChange={(event) => { setDeliveryDate(event.target.value); createKey.current = null; }} /></label>:null}
+          <label><span>预算价（内部，必填）</span><input readOnly={!!digital||!!correction} {...feedback.field("sourcing-create-budget")} value={activeCreateInput === "daxing" ? daxingUnitPrice : newSourcingPriceDisplay(daxingUnitPrice)} onFocus={() => setActiveCreateInput("daxing")} onBlur={() => setActiveCreateInput(null)} inputMode="decimal" onChange={(event) => { setDaxingUnitPrice(businessInputChange(event.target.value)); createKey.current = null; }} placeholder="请输入预算价" aria-invalid={!isNewSourcingPrice(daxingUnitPrice)} /></label>
           <section className="sourcing-line-editor sourcing-form-wide" aria-label="订单款色明细">
             <div className="sourcing-line-editor__heading">
               <div>
@@ -804,18 +836,22 @@ function CreateOrderPage({ user, correction }: { user: AuthorizedUser | null; co
               </div>
               <div className="sourcing-line-editor__actions">
                 <StatusBadge tone="info">合计 {formatBusinessDecimal(lineItems.reduce((sum, line) => sum + (Number(line.quantity) || 0), 0))} 件</StatusBadge>
-                <button className="dx-button dx-button--secondary" type="button" disabled={busy || uploading || lineItems.length >= MAX_SOURCING_LINE_ITEMS} onClick={addLineItem}>＋ 新增款色</button>
+                {!digital?<button className="dx-button dx-button--secondary" type="button" disabled={busy || uploading || lineItems.length >= MAX_SOURCING_LINE_ITEMS} onClick={addLineItem}>＋ 新增款色</button>:null}
               </div>
             </div>
             <div className="sourcing-line-editor__list">
               {lineItems.map((line, index) => <article className="sourcing-line-row" key={index}>
                 <b>{String(index + 1).padStart(2, "0")}</b>
-                <label><span>正式款号</span><input {...feedback.field(`sourcing-create-style-${index}`)}
+                <label><span>正式款号</span><input readOnly={!!digital} {...feedback.field(`sourcing-create-style-${index}`)}
                   {...(duplicateLine?.fieldId === `sourcing-create-style-${index}` ? { "aria-invalid": true, "aria-describedby": "sourcing-create-duplicate-style" } : {})}
                   value={line.styleNo} maxLength={100} onChange={(event) => updateLineItem(index, "styleNo", event.target.value)} placeholder="可后补" /></label>
-                <label><span>代用款号</span><input value={line.alternateStyleNo} maxLength={100} onChange={(event) => updateLineItem(index, "alternateStyleNo", event.target.value)} placeholder="无正式款号时必填" /></label>
-                <label><span>颜色</span><input {...feedback.field(`sourcing-create-color-${index}`)} value={line.color} maxLength={100} onChange={(event) => updateLineItem(index, "color", event.target.value)} placeholder="必填" /></label>
-                <label><span>数量</span><input {...feedback.field(`sourcing-create-quantity-${index}`)} value={activeCreateInput === `quantity-${index}` ? line.quantity : businessInputValue(line.quantity)} onFocus={() => setActiveCreateInput(`quantity-${index}`)} onBlur={() => setActiveCreateInput(null)} inputMode="numeric" onChange={(event) => updateLineItem(index, "quantity", businessInputChange(event.target.value))} placeholder="整数" /></label>
+                <label><span>代用款号</span><input readOnly={!!digital} value={line.alternateStyleNo} maxLength={100} onChange={(event) => updateLineItem(index, "alternateStyleNo", event.target.value)} placeholder="无正式款号时必填" /></label>
+                <label><span>颜色</span><input readOnly={!!digital} {...feedback.field(`sourcing-create-color-${index}`)} value={line.color} maxLength={100} onChange={(event) => updateLineItem(index, "color", event.target.value)} placeholder="必填" /></label>
+                <label><span>数量</span><input readOnly={!!digital} {...feedback.field(`sourcing-create-quantity-${index}`)} value={activeCreateInput === `quantity-${index}` ? line.quantity : businessInputValue(line.quantity)} onFocus={() => setActiveCreateInput(`quantity-${index}`)} onBlur={() => setActiveCreateInput(null)} inputMode="numeric" onChange={(event) => updateLineItem(index, "quantity", businessInputChange(event.target.value))} placeholder="整数" /></label>
+                {digital?<><small>客户交期 {digital.lines[index]?.customerDeliveryDate}</small>
+                  <label><span>{`PO ${index+1} 工厂交货日`}</span><input required type="date" max={digital.lines[index]?.customerDeliveryDate}
+                    value={factoryDates[index]??""} {...feedback.field(`digital-po-date-${index}`)}
+                    onChange={e=>{const date=e.target.value;setFactoryDates(previous=>previous.map((v,i)=>i===index?date:v));createKey.current=null;}}/></label></>:null}
                 <div className="sourcing-line-photo">
                   {line.imageAttachmentId ? <img src={images.find((image) => image.attachmentId === line.imageAttachmentId)?.previewUrl} alt={`第 ${index + 1} 款图片`} /> : null}
                   <label className="rework-v2-upload">
@@ -827,7 +863,7 @@ function CreateOrderPage({ user, correction }: { user: AuthorizedUser | null; co
                     {images.map((image, imageIndex) => <option key={image.attachmentId} value={image.attachmentId}>{imageIndex + 1}. {image.filename}</option>)}
                   </select> : null}
                 </div>
-                <button className="dx-button dx-button--secondary" type="button" aria-label={`删除第 ${index + 1} 行款色`} disabled={busy || uploading || lineItems.length === 1} onClick={() => void removeLineItem(index)}>删除</button>
+                {!digital?<button className="dx-button dx-button--secondary" type="button" aria-label={`删除第 ${index + 1} 行款色`} disabled={busy || uploading || lineItems.length === 1} onClick={() => void removeLineItem(index)}>删除</button>:null}
               </article>)}
             </div>
           </section>
@@ -856,7 +892,7 @@ function CreateOrderPage({ user, correction }: { user: AuthorizedUser | null; co
           {duplicateLine || message ? <p id={duplicateLine ? "sourcing-create-duplicate-style" : undefined} role="status">{duplicateLine?.message ?? message}</p> : null}
           {uploadFailed && !uploading ? <p role="alert">本次图片上传未完成，请重新选择图片上传成功后再提交。</p> : null}
           <ActionBar className="sourcing-create-actions">
-            {!correction ? <button className="dx-button dx-button--secondary" type="button" disabled={busy || uploading} onClick={saveLocalDraft}>保存草稿</button> : null}
+            {!digital&&!correction ? <button className="dx-button dx-button--secondary" type="button" disabled={busy || uploading} onClick={saveLocalDraft}>保存草稿</button> : null}
             <button className="dx-button dx-button--primary" type="button" disabled={busy || feedback.uncertain || !canCreate || !!duplicateLine} onClick={() => void createOrder()}>
               {busy ? "正在提交…" : "提交并进入审批"}
             </button>
@@ -2186,7 +2222,7 @@ function OrderDetailPage({
                 {(moduleWritable && contract.canSupplement) ? <button className="dx-button dx-button--primary" type="button" disabled={busy || contract.missingFields.some((field) => !(contractSupplement[field] ?? "").trim())} onClick={() => void submitContract(`sourcing/cases/${item.sourcingCaseId}/contract/supplements`, Object.fromEntries(contract.missingFields.map((field) => [field, contractSupplement[field]?.trim()])), "合同资料已补齐并生成 PDF")}>保存本合同补充资料</button> : <p>仅本订单跟单或 Root 可补充缺项。</p>}
               </div> : null}
               {canReadContractData && timeline.some(entry=>entry.kind==="contract" && entry.pdfAttachmentId && entry.entryId!==contract.sourcingContractDocumentId) ? <details><summary>历史合同</summary>{timeline.filter(entry=>entry.kind==="contract" && entry.pdfAttachmentId && entry.entryId!==contract.sourcingContractDocumentId).map(entry=><p key={entry.entryId}><a href={attachmentUrl(entry.pdfAttachmentId!,"download")} target="_blank" rel="noreferrer">V{entry.version} · {entry.contractReference}</a></p>)}</details> : null}
-              {contract.status === "generation_failed" && (moduleWritable && contract.canSupplement) ? <div className="sourcing-contract-bar__actions"><span>{contract.failureReason ?? "合同生成失败"}</span><button className="dx-button dx-button--secondary" type="button" disabled={busy} onClick={() => void submitContract(`sourcing/cases/${item.sourcingCaseId}/contract/generate`, {}, "合同 PDF 已重新生成")}>重试生成</button></div> : null}
+              {contract.status === "generation_failed" && (moduleWritable && contract.canSupplement) ? <div className="sourcing-contract-bar__actions"><span>{contract.failureReason ?? "合同生成失败"}</span><button className="dx-button dx-button--secondary" type="button" disabled={busy} onClick={() => void submitContract(`sourcing/cases/${item.sourcingCaseId}/contract/generate`, {expectedContractDocumentId:contract.sourcingContractDocumentId}, "合同 PDF 已重新生成")}>重试生成</button></div> : null}
             </> : <p>批准事实正在准备合同，请刷新后查看。</p>}
           </Surface> : null}
 

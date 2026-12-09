@@ -174,6 +174,10 @@ export class SourcingContractService {
         WHERE sourcing_approval_snapshot_id=snapshot.sourcing_approval_snapshot_id ORDER BY contract_version DESC LIMIT 1) previous ON true
       WHERE snapshot.sourcing_approval_snapshot_id=$1`,[approvalSnapshotId])).rows[0];
     if (!metadata) throw new ApplicationError("INVALID_STATE_TRANSITION","合同批准快照不存在",409);
+    const hasDigitalPo=(await client.query("SELECT to_regclass('digital_sourcing_po_bindings') IS NOT NULL present")).rows[0]?.present===true;
+    const frozenPoDate=hasDigitalPo?` || COALESCE((SELECT jsonb_build_object('factoryDeliveryDate',po.factory_delivery_date::text)
+      FROM digital_sourcing_po_bindings po
+      WHERE po.sourcing_case_id=snapshot.sourcing_case_id AND po.position=line.position),'{}'::jsonb)`:"";
     const documentId = randomUUID();
     const inserted = await client.query<{ sourcing_contract_document_id: string }>(
       `INSERT INTO sourcing_contract_documents(
@@ -210,7 +214,7 @@ export class SourcingContractService {
                     'alternateStyleNo',identity.alternate_style_no,'color',line.color,
                     'quantity',line.quantity,'unitPrice',line.unit_price::text,
                     'totalAmount',line.total_amount::text
-                  ) ORDER BY line.position)
+                  )${frozenPoDate} ORDER BY line.position)
                   FROM sourcing_approval_snapshot_lines line
                   JOIN current_sourcing_case_lines identity ON identity.sourcing_case_id=snapshot.sourcing_case_id AND identity.position=line.position
                   WHERE line.sourcing_approval_snapshot_id=snapshot.sourcing_approval_snapshot_id
@@ -368,12 +372,57 @@ export class SourcingContractService {
     }
   }
 
+  /** The browser retries only the failed current document it actually displayed. */
+  async retryFailed(actor:TrustedActorContext,sourcingCaseId:string,expectedDocumentId:string):Promise<SourcingContractStateResponse> {
+    this.assertContractActor(actor);
+    const client=await this.database.connect();
+    let row:ContractRow|undefined;
+    try {
+      await client.query("BEGIN");
+      const source=(await client.query<{created_by:string}>(
+        "SELECT created_by FROM sourcing_cases WHERE sourcing_case_id=$1 AND deleted_at IS NULL FOR UPDATE",[sourcingCaseId],
+      )).rows[0];
+      if (!source || (!actor.actorRoles.includes(ROOT_ROLE) && source.created_by!==actor.actorId)
+        || !await memberCanWriteModule(client,actor.actorId,"sourcing")) {
+        throw new ApplicationError("FORBIDDEN","仅本订单跟单或 Root 可重试合同生成",403);
+      }
+      const current=(await client.query<{sourcing_contract_document_id:string;status:string}>(
+        "SELECT sourcing_contract_document_id,status FROM sourcing_contract_documents WHERE sourcing_case_id=$1 ORDER BY contract_version DESC LIMIT 1",
+        [sourcingCaseId],
+      )).rows[0];
+      if (!current || current.sourcing_contract_document_id!==expectedDocumentId
+        || !["generation_failed","ready"].includes(current.status)) {
+        throw new ApplicationError("INVALID_STATE_TRANSITION","合同版本或生成状态已变化，请刷新后核对",409);
+      }
+      if (current.status==="generation_failed") {
+        row=await this.claimGeneration(client,sourcingCaseId,expectedDocumentId,true);
+        if (!row) throw new ApplicationError("INVALID_STATE_TRANSITION","合同生成状态已变化，请刷新后核对",409);
+      }
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(()=>undefined);
+      throw error;
+    } finally { client.release(); }
+    const result=row?await this.generateClaimed(actor,row):await this.getCurrent(actor,sourcingCaseId);
+    if (result.item?.sourcingContractDocumentId!==expectedDocumentId || result.item.status!=="ready") {
+      throw new ApplicationError("INVALID_STATE_TRANSITION","合同已更新，请刷新后核对",409);
+    }
+    return result;
+  }
+
   async generateIfReady(
     actor: TrustedActorContext,
     sourcingCaseId: string,
     sourcingContractDocumentId?: string,
   ): Promise<SourcingContractStateResponse> {
-    const claimed = await this.database.query<ContractRow>(
+    const claimed=await this.claimGeneration(this.database,sourcingCaseId,sourcingContractDocumentId);
+    return claimed?this.generateClaimed(actor,claimed):this.getCurrent(actor,sourcingCaseId);
+  }
+
+  private async claimGeneration(
+    db:Pick<Pool,"query">,sourcingCaseId:string,sourcingContractDocumentId?:string,failedOnly=false,
+  ):Promise<ContractRow|undefined> {
+    const claimed = await db.query<ContractRow>(
       `UPDATE sourcing_contract_documents document
        SET status='generating',failure_reason=NULL
        FROM sourcing_cases source_case
@@ -388,15 +437,19 @@ export class SourcingContractService {
            OR document.sourcing_contract_document_id=$2::uuid
          )
          AND (
-           document.status IN ('generation_pending','generation_failed')
-           OR (document.status='generating' AND document.updated_at<CURRENT_TIMESTAMP-INTERVAL '5 minutes')
+           document.status='generation_failed'
+           OR (NOT $3::boolean AND (document.status='generation_pending'
+             OR (document.status='generating' AND document.updated_at<CURRENT_TIMESTAMP-INTERVAL '5 minutes')))
          )
          AND cardinality(document.missing_fields)=0
        RETURNING document.*,source_case.created_by`,
-      [sourcingCaseId,sourcingContractDocumentId ?? null],
+      [sourcingCaseId,sourcingContractDocumentId ?? null,failedOnly],
     );
-    const row = claimed.rows[0];
-    if (!row) return this.getCurrent(actor, sourcingCaseId);
+    return claimed.rows[0];
+  }
+
+  private async generateClaimed(actor:TrustedActorContext,row:ContractRow):Promise<SourcingContractStateResponse> {
+    const sourcingCaseId=row.sourcing_case_id;
     try {
       const source = row;
       const snapshot = await hydrateContractContentImages(this.attachments,source.sourcing_case_id,

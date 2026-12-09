@@ -1,3 +1,6 @@
+import {readC1SourcingBasis,validateC1SourcingSubmission} from "../production-platform/c1-sourcing-basis.js";
+import {quotationExact} from "@dx-rework/contracts/first-development-quotation";
+import {TaskLifecycleRepository} from "../production-platform/task-lifecycle-repository.js";
 import { memberCanWriteModule } from "../access/member-module-policy.js";
 import {readQuoteAnalysis} from "./sourcing-analysis.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -479,6 +482,7 @@ export class SourcingService {
     > & Partial<Pick<TodoProjectionService,"actionableForNamedRecipient">>,
     private readonly contractService?: SourcingContractService,
     private readonly reportFactoryChangeFailure?: (diagnostic: FactoryChangeFailureDiagnostic) => void | Promise<void>,
+    private readonly sourcingIntake=false,
   ) {}
 
   private assertActor(
@@ -525,6 +529,34 @@ export class SourcingService {
     }
   }
 
+  private hasC1BroadRead(actor:TrustedActorContext){
+    return actor.actorRoles.some(role=>[ROOT_ROLE,"production_management","owner_group","factory_payables","finance_director","finance_read"].includes(role));
+  }
+
+  private async hasC1Bindings(db:Pick<PoolClient,"query">):Promise<boolean>{
+    return (await db.query("SELECT to_regclass('digital_sourcing_budget_bindings') IS NOT NULL present")).rows[0]?.present===true;
+  }
+
+  async assertC1CaseScope(actor:TrustedActorContext,caseId:string,db:Pick<PoolClient,"query">=this.database):Promise<void>{
+    if(this.hasC1BroadRead(actor)||isJiashunClerk(actor.actorRoles)||!await this.hasC1Bindings(db))return;
+    const forbidden=(await db.query(`SELECT 1 FROM digital_sourcing_budget_bindings link
+       JOIN sourcing_cases s USING(sourcing_case_id)
+       WHERE s.sourcing_case_id=$1 AND s.created_by<>$2
+         AND NOT EXISTS(SELECT 1 FROM sourcing_ie_quotes ie WHERE ie.adopted_digital_budget_case_id=s.sourcing_case_id AND ie.quoted_by=$2)`,
+       [caseId,actor.actorId])).rowCount;
+    if(forbidden)fail("本单不在原经办范围",404,"NOT_FOUND");
+  }
+
+  async canDownloadScopedAttachment(actor:TrustedActorContext,binding:Readonly<{entityType:string;entityId:string;mimeType:string}>){
+    if(!this.canDownloadBoundAttachment(actor,binding))return false;
+    const id=binding.entityType==="sourcing_contract_document"?(await this.database.query<{sourcing_case_id:string}>(
+      "SELECT sourcing_case_id FROM sourcing_contract_documents WHERE sourcing_contract_document_id=$1",[binding.entityId],
+    )).rows[0]?.sourcing_case_id:binding.entityId;
+    if(!id)return false;
+    try{await this.assertC1CaseScope(actor,id);return true;}
+    catch(error){if(error instanceof ApplicationError&&error.statusCode===404)return false;throw error;}
+  }
+
   private async readCase(
     client: Pick<PoolClient, "query">,
     sourcingCaseId: string,
@@ -533,6 +565,7 @@ export class SourcingService {
   ): Promise<SourcingCaseSummary> {
     const clerk=isJiashunClerk(actor.actorRoles);
     if (clerk) await this.clerkScope.assertCase(actor,sourcingCaseId,client);
+    else await this.assertC1CaseScope(actor,sourcingCaseId,client);
     const result = await client.query<SourcingCaseRow>(
       `SELECT
          case_view.sourcing_case_id,case_view.erp_order_id,case_view.erp_order_no,
@@ -789,6 +822,7 @@ export class SourcingService {
     if (normalizedStyleName.length > 100) fail("款式类别不能超过100个字符");
     if (contractReturn !== null && !["all","pending","returned_on_time","overdue_pending","returned_late","all_overdue"].includes(contractReturn)) fail("合同回签状态筛选无效");
     if (!Number.isInteger(page) || page < 1 || page > 100_000) fail("分页页码无效");
+    const restrictC1=!clerk&&!this.hasC1BroadRead(actor)&&await this.hasC1Bindings(this.database);
     const offset = (page - 1) * SOURCING_LIST_PAGE_SIZE;
     const result = await this.database.query<SourcingCaseRow>(
       `WITH filtered_cases AS MATERIALIZED (
@@ -1034,6 +1068,9 @@ export class SourcingService {
            )
          )
          ${clerk ? `AND ${JIASHUN_CASE_FILTER_SQL}` : ""}
+         ${restrictC1?`AND (NOT EXISTS(SELECT 1 FROM digital_sourcing_budget_bindings link WHERE link.sourcing_case_id=case_view.sourcing_case_id)
+           OR case_view.created_by=$8
+           OR EXISTS(SELECT 1 FROM sourcing_ie_quotes ie WHERE ie.adopted_digital_budget_case_id=case_view.sourcing_case_id AND ie.quoted_by=$8))`:""}
        )
        SELECT page_row.*,totals.total_count,totals.total_order_quantity
        FROM (
@@ -1055,6 +1092,7 @@ export class SourcingService {
         normalizedStyleName,
         contractReturn,
         offset,
+        ...(restrictC1?[actor.actorId]:[]),
       ],
     );
     const pageRows = result.rows.filter(row => row.sourcing_case_id != null);
@@ -1769,6 +1807,7 @@ export class SourcingService {
       if (!root && ((!manager && source!.created_by !== actor.actorId) || !await memberCanWriteModule(client,actor.actorId,"sourcing"))) fail("无权修改本订单款号",403,"FORBIDDEN");
       const result = await this.idempotency.execute(client,{scope,actorKey:actor.actorId,key,
         requestHash:requestHash(scope,{sourcingCaseId,input:{...parsed.data,confirmedDuplicateStyles:undefined}}),expiresAt:new Date(Date.now()+86400000)},async () => {
+        await this.requireManualSource(client,sourcingCaseId);
         const before = await this.readCase(client,sourcingCaseId,actor);
         const generatedContract = (await client.query<{status:string;pdf_attachment_id:string|null;identity_version:number}>(
           `SELECT status,pdf_attachment_id,identity_version FROM sourcing_contract_documents
@@ -1827,6 +1866,7 @@ export class SourcingService {
       if (!root && (!await memberCanWriteModule(client,actor.actorId,"sourcing") || correcting && source.created_by !== actor.actorId)) fail("无权修改本订单",403,"FORBIDDEN");
       const result = await this.idempotency.execute(client, {scope,actorKey:actor.actorId,key,
         requestHash:requestHash(scope,{sourcingCaseId,input:{...input,confirmedDuplicateStyles:undefined}}),expiresAt:new Date(Date.now()+86400000)}, async () => {
+        await this.requireManualSource(client,sourcingCaseId);
         const before = await this.readCase(client,sourcingCaseId,actor);
         if (before.approvalSnapshot) fail("老板已批准，不能直接退回修改生效订单",409,"INVALID_STATE_TRANSITION");
         if (before.version !== input.expectedVersion) fail("订单已被他人处理，请刷新后重试",409,"CONFLICT");
@@ -1904,6 +1944,74 @@ export class SourcingService {
     finally {client.release();}
   }
 
+  async previewDigitalBudget(actor:TrustedActorContext,orderId:string) {
+    this.assertActor(actor,CASE_CREATE_CAPABILITY,CASE_CREATE_ROLE);
+    if (!this.sourcingIntake) return fail("当前未开放正式预算外发",404,"NOT_FOUND");
+    const client=await this.database.connect();
+    try {
+      await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      const basis=await readC1SourcingBasis(client,actor,orderId);
+      await this.checkNotAlreadyBound(client,orderId);
+      if (basis.lines.length>20) return fail("原外发单最多承接 20 个 PO，请在业务支持范围内办理",409,"CONFLICT");
+      const value={reference:basis.reference,gender:basis.gender,styleName:basis.styleName,unitPrice:basis.ie.unitPrice,
+        lines:basis.lines.map(({lineId,poNumber,color,quantity,alternateStyleNo,customerDeliveryDate})=>({
+          lineId,poNumber,color,quantity,alternateStyleNo,customerDeliveryDate,
+        }))};
+      await client.query("COMMIT");return value;
+    } catch(error){await client.query("ROLLBACK").catch(()=>undefined);throw error;}
+    finally{client.release();}
+  }
+
+  private async checkNotAlreadyBound(client:PoolClient,orderId:string){
+    if ((await client.query("SELECT 1 FROM digital_sourcing_budget_bindings WHERE production_order_id=$1",[orderId])).rowCount)
+      fail("该母单已发起外发，请打开原外发单",409,"CONFLICT");
+  }
+
+  private async forbidDigitalFallback(client:PoolClient,lines:readonly {styleNo:string|null;alternateStyleNo:string|null}[]) {
+    if (!(await client.query("SELECT to_regclass('digital_production_po_lines') IS NOT NULL present")).rows[0]?.present) return;
+    await new TaskLifecycleRepository(client).holdLifecycleLock();
+    const identifiers=sourcingStyleNumbers(lines);
+    if ((await client.query(`SELECT 1 FROM digital_production_orders o
+      WHERE normalize_sourcing_style_key(o.design_style_no)=ANY($1::text[])
+         OR normalize_sourcing_style_key(o.temporary_style_no)=ANY($1::text[])
+         OR EXISTS(
+           SELECT 1 FROM digital_production_po_lines p WHERE p.production_order_id=o.production_order_id
+             AND (normalize_sourcing_style_key(p.po_number)=ANY($1::text[])
+               OR normalize_sourcing_style_key(p.temporary_style_no)=ANY($1::text[]))) LIMIT 1`,[identifiers])).rowCount)
+      fail("正式母单必须从已发布预算发起，不可改用手工外发",409,"BUDGET_CONFLICT");
+  }
+
+  private async requireManualSource(client:PoolClient,caseId:string) {
+    if (!(await client.query("SELECT to_regclass('digital_sourcing_budget_bindings') IS NOT NULL present")).rows[0]?.present) return;
+    if ((await client.query("SELECT 1 FROM digital_sourcing_budget_bindings WHERE sourcing_case_id=$1",[caseId])).rowCount)
+      fail("正式外发的原 PO、预算及 IE 依据已冻结，不能使用旧手工改写入口",409,"BUDGET_CONFLICT");
+  }
+
+  private async adoptDigitalBasis(client:PoolClient,actor:TrustedActorContext,caseId:string,eventId:string,
+    basis:Awaited<ReturnType<typeof validateC1SourcingSubmission>>) {
+    const {reference,ie,lines}=basis;
+    await client.query(`INSERT INTO digital_sourcing_budget_bindings
+      (sourcing_case_id,production_order_id,budget_version,quote_id,quote_version,quote_row_id,creation_event_id)
+      VALUES($1,$2,$3,$4,$5,$6,$7)`,[caseId,reference.productionOrderId,reference.budgetVersion,reference.quoteId,reference.quoteVersion,ie.rowId,eventId]);
+    for(const line of lines)await client.query(`INSERT INTO digital_sourcing_po_bindings
+      (sourcing_case_id,position,production_order_id,line_id,factory_delivery_date) VALUES($1,$2,$3,$4,$5)`,
+      [caseId,line.position,reference.productionOrderId,line.lineId,line.factoryDeliveryDate]);
+    const reason="采用本单已确认报价的原 IE 逐件加工价";
+    const adoption=await this.events.append(client,actor,{
+      action:"sourcing.ie_basis.adopt",entityType:"sourcing_case",entityId:caseId,reason,
+      after:{...reference,quoteRowId:ie.rowId,fieldVersion:ie.priceVersion,quotedBy:ie.actorId,quotedAt:ie.recordedAt},
+    });
+    const quoteId=randomUUID();
+    const prices=lines.map(line=>({...line,unitPrice:ie.unitPrice,totalAmount:calculateSourcingTotal(ie.unitPrice,line.quantity)}));
+    await client.query(`INSERT INTO sourcing_ie_quotes(sourcing_ie_quote_id,sourcing_case_id,quote_version,unit_price,quantity,total_amount,
+      quote_reason,quoted_by,operation_event_id,request_id,quoted_at,adopted_digital_budget_case_id)
+      VALUES($1,$2,1,$3,$4,$5,$6,$7,$8,$9,$10,$2)`,[quoteId,caseId,ie.unitPrice,
+      prices.reduce((n,line)=>n+line.quantity,0),calculateSourcingLinesTotalExact(prices),reason,ie.actorId,adoption,actor.requestId,ie.recordedAt]);
+    for(const line of prices)await client.query(`INSERT INTO sourcing_ie_quote_lines
+      (sourcing_ie_quote_id,sourcing_case_id,position,quantity,unit_price,total_amount) VALUES($1,$2,$3,$4,$5,$6)`,
+      [quoteId,caseId,line.position,line.quantity,line.unitPrice,line.totalAmount]);
+  }
+
   async createCase(
     actor: TrustedActorContext,
     input: CreateSourcingCase,
@@ -1933,6 +2041,7 @@ export class SourcingService {
     }
     const normalized = {
       gender: input.gender,
+      ...(input.digitalBudget?{digitalBudget:input.digitalBudget}:{}),
       ...(input.confirmedDuplicateStyles?.length ? {confirmedDuplicateStyles:input.confirmedDuplicateStyles.map(normalizeSourcingStyleNumber)} : {}),
       styleName,
       ...(input.additionalMerchandiserUserId ? {additionalMerchandiserUserId:input.additionalMerchandiserUserId} : {}),
@@ -1955,6 +2064,28 @@ export class SourcingService {
         requestHash: requestHash(scope, {...normalized,confirmedDuplicateStyles:undefined}),
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       }, async () => {
+        // Stopping intake prevents a new write, not recovery of an existing receipt.
+        if (normalized.digitalBudget&&!this.sourcingIntake) return fail("当前未开放正式预算外发",409,"BUDGET_CONFLICT");
+        const digital=normalized.digitalBudget?await validateC1SourcingSubmission(client,actor,normalized.digitalBudget,{
+          estimatedCutPieceSendDate:normalized.estimatedCutPieceSendDate,lines:normalized.digitalBudget.po,
+        }):null;
+        if (digital) {
+          const delivery=digital.lines.map(line=>line.factoryDeliveryDate).sort()[0];
+          if (normalized.gender!==digital.gender || normalized.styleName!==digital.styleName
+            || quotationExact(normalized.daxingUnitPrice)!==quotationExact(digital.ie.unitPrice)
+            || normalized.deliveryDate!==delivery || normalized.additionalMerchandiserUserId
+            || normalized.lineItems.length!==digital.lines.length
+            || normalized.lineItems.some((line,i)=>{
+              const po=digital.lines[i]!;
+              return line.styleNo!==po.poNumber || line.alternateStyleNo!==po.alternateStyleNo
+                || line.color!==po.color || line.quantity!==po.quantity;
+            })) fail("外发款式、预算、全部 PO 和逐项交期须沿用当前正式母单",409,"BUDGET_CONFLICT");
+          await this.checkNotAlreadyBound(client,digital.reference.productionOrderId);
+        } else {
+          await this.forbidDigitalFallback(client,normalized.lineItems);
+        }
+        const status=digital?"pending_management_decision":"pending_ie_quote";
+        const action=digital?"created_with_ie_basis":"created";
         if (normalized.additionalMerchandiserUserId) {
           const eligible = await client.query(
             `SELECT 1 FROM app_users person JOIN user_role_assignments assignment
@@ -1997,7 +2128,8 @@ export class SourcingService {
           attachmentIds: normalized.attachmentIds,
           daxingUnitPriceRecorded: true,
           ...(normalized.additionalMerchandiserUserId ? {additionalMerchandiserUserId:normalized.additionalMerchandiserUserId} : {}),
-          pricingOrigin: "ie",
+          pricingOrigin: digital?"confirmed_formal_ie":"ie",
+          ...(digital?{digitalBudget:digital.reference}:{}),
           confirmedDuplicateStyles: confirmedDuplicates,
         };
         const eventId = await this.events.append(client, actor, {
@@ -2011,7 +2143,7 @@ export class SourcingService {
             processDescription: null,
             crafts: [],
             laneKey: LANE_KEY,
-            status: "pending_ie_quote",
+            status,
             attachmentCount: normalized.attachmentIds.length,
             attachmentIds: normalized.attachmentIds,
           },
@@ -2090,34 +2222,38 @@ export class SourcingService {
             [normalized.attachmentIds, sourcingCaseId],
           );
         }
+        if(digital) await this.adoptDigitalBasis(client,actor,sourcingCaseId,eventId,digital);
         await client.query(
           `INSERT INTO sourcing_case_transitions(
              sourcing_transition_id,sourcing_case_id,sequence,from_status,to_status,
              business_action,transition_reason,actor_id,operation_event_id,request_id
-           ) VALUES($1,$2,1,NULL,'pending_ie_quote','created',$3,$4,$5,$6)`,
+           ) VALUES($1,$2,1,NULL,$7,$8,$3,$4,$5,$6)`,
           [
             randomUUID(),
             sourcingCaseId,
             DEFAULT_CREATION_REASON,
             actor.actorId,
             eventId,
-            actor.requestId,
+            actor.requestId,status,action,
           ],
         );
         await this.todoProjection?.actionableForAllAssignedRole(client, actor, {
-          category: "sourcing_ie_quote",
+          category: digital?"sourcing_management_decision":"sourcing_ie_quote",
           sourceEventId: eventId,
           sourceAction: "sourcing.case.create",
           entityType: "sourcing_case",
           entityId: sourcingCaseId,
-          requiredRole: IE_QUOTE_ROLE,
-          requiredCapability: IE_QUOTE_CAPABILITY,
+          requiredRole: digital?MANAGEMENT_DECISION_ROLE:IE_QUOTE_ROLE,
+          requiredCapability: digital?MANAGEMENT_DECISION_CAPABILITY:IE_QUOTE_CAPABILITY,
           route: { routeName: "sourcing_detail", entityId: sourcingCaseId },
           policyKey: "general",
-          dedupeKey: `sourcing:${sourcingCaseId}:ie_quote:1`,
+          dedupeKey: digital?`sourcing:${sourcingCaseId}:management:transition:1`:`sourcing:${sourcingCaseId}:ie_quote:1`,
         });
         return { statusCode: 201, response: await this.readCase(client, sourcingCaseId, actor) };
       });
+      if (outcome.reused && normalized.digitalBudget && !await memberCanWriteModule(client,actor.actorId,"sourcing")) {
+        return fail("当前账号无权办理正式预算外发",403,"FORBIDDEN");
+      }
       await client.query("COMMIT");
       return { value: outcome.response, reused: outcome.reused };
     } catch (error) {
@@ -2161,6 +2297,7 @@ export class SourcingService {
         requestHash: requestHash(scope, { sourcingCaseId, daxingUnitPrice: nextPrice, reason }),
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       }, async () => {
+        await this.requireManualSource(client,sourcingCaseId);
         const current = await client.query<{
           status: string;
           current_price: string | null;
@@ -2260,6 +2397,7 @@ export class SourcingService {
         requestHash: requestHash(scope, { sourcingCaseId, ...normalized }),
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       }, async () => {
+        await this.requireManualSource(client,sourcingCaseId);
         const current = await client.query<{
           order_quantity: number | string;
           status: string;

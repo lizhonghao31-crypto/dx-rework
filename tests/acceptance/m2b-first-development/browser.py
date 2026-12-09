@@ -12,7 +12,7 @@ def site(dist, httpport, apiport):
         def __init__(self,*a,**kw):super().__init__(*a,directory=str(dist),**kw)
         def log_message(self,*_):pass
         def upstream(self):
-            conn=http.client.HTTPConnection("127.0.0.1",apiport,timeout=12)
+            conn=http.client.HTTPConnection("127.0.0.1",self.server.api_port,timeout=12)
             n=int(self.headers.get("Content-Length") or "0")
             payload=self.rfile.read(n) if n else None
             headers={k:v for k,v in self.headers.items() if k.lower() not in {"connection","accept-encoding","host","content-length"}}
@@ -34,6 +34,7 @@ def site(dist, httpport, apiport):
             return super().do_GET()
         do_POST=do_PUT=do_PATCH=do_DELETE=upstream
     s=ThreadingHTTPServer(("127.0.0.1",httpport),Handler)
+    s.api_port=apiport
     threading.Thread(target=s.serve_forever,daemon=True).start()
     return s
 
@@ -383,7 +384,13 @@ with sync_playwright() as runtime:
   assert cutter_todo_count()==1
   if os.environ.get("M2B_BROWSER_CASE")=="formal-budget":
    report["phase"]="same source formal PO quotation and budget"
-   complete_original_formal_budget(base,out,report,data,session,designer,api)
+   def change_c1_backend(stopped):
+    port=data["stoppedApiPort"] if stopped else data["apiPort"]
+    assert isinstance(port,int) and 1024<port<=65535
+    server.api_port=port
+   complete_original_formal_budget(base,out,report,data,session,designer,api,change_c1_backend)
+   if any(os.environ.get(flag)=="1" for flag in ("M2B_VERIFY_C1_STOP_REPLAY","M2B_VERIFY_C1_CUTTING_GUARD","M2B_VERIFY_C1_REVIEW_SCOPE")):
+    sys.exit(0)
   report["phase"]="separate late specimen from original browser"
   print("M2B_CONTROL_REOPEN_ISOLATED_NEXT_CASE",flush=True)
   designer.wait_for_function("async ()=>(await (await fetch('/api/digital-production/options')).json()).creationEnabled===true")

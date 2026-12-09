@@ -90,6 +90,7 @@ export const ContractContentSchema = z.object({
     alternateStyleNo: contentText.nullable(), color: contentText.nullable(),
     imageAttachmentId: z.string().uuid().nullable().optional(), imageSha256: z.string().regex(/^[0-9a-f]{64}$/).optional(),
     quantity: z.number().int().min(0).max(999999999), unitPrice: decimal, totalAmount: decimal,
+    factoryDeliveryDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   }).strict()).min(1).max(100),
   totalQuantity: z.number().int().min(0).max(999999999), totalAmount: decimal,
   terms: z.object(Object.fromEntries(Object.keys(CONTRACT_TERM_LABELS).map(key => [key,contentText])) as Record<keyof typeof CONTRACT_TERM_LABELS, typeof contentText>).strict(),

@@ -4761,6 +4761,56 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     expect((await database.query("SELECT * FROM sourcing_decisions WHERE sourcing_case_id=$1 AND decision_version>1",[other])).rows).toHaveLength(1);
   });
 
+  it("retries exactly the originally displayed failed contract through the original browser action", async () => {
+    const failedWrite=vi.spyOn(contractStorage,"writeImmutable").mockRejectedValueOnce(new Error("TEST first contract write interrupted"));
+    let id:string;
+    try { id=await reviewedContractCase("EXACT-ORIGINAL-CONTRACT-RETRY"); }
+    finally { failedWrite.mockRestore(); }
+    const failed=(await contractService.getCurrent(rootActor(),id)).item!;
+    expect(failed.status).toBe("generation_failed");
+    const snapshot=async()=>({
+      docs:(await database.query("SELECT sourcing_contract_document_id,contract_number,contract_version,status,pdf_attachment_id FROM sourcing_contract_documents WHERE sourcing_case_id=$1",[id])).rows,
+      approvals:(await database.query("SELECT sourcing_approval_snapshot_id FROM sourcing_approval_snapshots WHERE sourcing_case_id=$1",[id])).rows,
+      cuts:(await database.query("SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1 ORDER BY cutting_order_id",[id])).rows,
+    });
+    const before=await snapshot();
+    const app=Fastify();
+    const authenticate=async(token:string|undefined)=>{
+      const actor=token==="merch"?contractActor():token==="management"?managerActor():null;
+      if (!actor) throw new ApplicationError("FORBIDDEN","TEST session required",403);
+      return {id:actor.actorId,displayName:"TEST original role",businessRoles:actor.actorRoles,
+        capabilities:[...actor.authorizationCapabilities!,"supplier_contract_data:read","tools:read"]};
+    };
+    app.setErrorHandler((error,request,reply)=>reply.code(error instanceof ApplicationError?error.statusCode:500)
+      .send({error:{code:error instanceof ApplicationError?error.code:"INTERNAL_ERROR",message:error.message,requestId:request.id}}));
+    await app.register(async scope=>{
+      scope.get("/auth/me",async request=>({status:"authorized",user:await authenticate(request.headers.cookie?.match(/dx_rework_session=([^;]+)/)?.[1])}));
+      registerSourcingRoutes(scope,{authenticate,service,contracts:contractService,contractReturns,production});
+    },{prefix:"/api"});
+    try {
+      const path="/api/sourcing/cases/"+id+"/contract/generate";
+      const action=(expectedContractDocumentId:string)=>app.inject({method:"POST",url:path,
+        headers:{cookie:"dx_rework_session=merch"},payload:{expectedContractDocumentId}});
+      const assertStaleUnchanged=async()=>{
+        expect((await action(randomUUID())).statusCode).toBe(409);
+        expect(await snapshot()).toEqual(before);
+      };
+      if (process.env.SOURCING_SCHEDULE_BROWSER==="1") {
+        const {checkContractRetryInBrowser}=await import("../acceptance/contract-schedule-native-browser.mjs");
+        await checkContractRetryInBrowser(app,id,failed.sourcingContractDocumentId,assertStaleUnchanged);
+      } else {
+        await assertStaleUnchanged();
+        expect((await action(failed.sourcingContractDocumentId)).statusCode).toBe(200);
+      }
+      expect((await action(failed.sourcingContractDocumentId)).statusCode).toBe(200);
+      const after=await snapshot();
+      expect(after).toEqual({...before,docs:[{...before.docs[0],status:"ready",pdf_attachment_id:expect.any(String)}]});
+      expect(after.approvals).toHaveLength(1);
+      expect(after.cuts).toHaveLength(1);
+      expect((await database.query("SELECT count(*)::int AS n FROM attachments WHERE entity_type='sourcing_contract_document' AND entity_id=$1",[failed.sourcingContractDocumentId])).rows[0].n).toBe(1);
+    } finally { await app.close(); }
+  },90000);
+
   it("recovers price PDF generation on the same approved request without applying it again",async()=>{
     const id=await reviewedContractCase("PRICE-GENERATION-RETRY");
     const input=await priceInput(id,"15"),key=randomUUID();

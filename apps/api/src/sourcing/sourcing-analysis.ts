@@ -3,7 +3,7 @@ import type {Pool} from 'pg';
 import {ApplicationError} from '../platform/errors.js';
 
 const IE_FIRST_SQL=`EXISTS(SELECT 1 FROM operation_events creation WHERE creation.entity_type='sourcing_case'
- AND creation.entity_id=c.sourcing_case_id::text AND creation.action='sourcing.case.create' AND creation.after_state->>'pricingOrigin'='ie')`;
+ AND creation.entity_id=c.sourcing_case_id::text AND creation.action='sourcing.case.create' AND creation.after_state->>'pricingOrigin' IN ('ie','confirmed_formal_ie'))`;
 const QUOTE_FILTER_SQL=`($1='' OR c.erp_order_no ILIKE '%'||$1||'%' OR EXISTS(SELECT 1 FROM sourcing_style_aliases l WHERE l.sourcing_case_id=c.sourcing_case_id AND l.style_no ILIKE '%'||$1||'%'))
  AND ($2::date IS NULL OR c.created_at >= $2::date::timestamp AT TIME ZONE 'Asia/Shanghai')
  AND ($3::date IS NULL OR c.created_at < ($3::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai')

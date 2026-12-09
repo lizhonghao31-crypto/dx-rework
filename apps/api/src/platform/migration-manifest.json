@@ -252,5 +252,6 @@
     ,{"version": "0250_m2c_formal_quotation_budget_structure", "checksum": "b573440ad3d9bef8cb735825bef996e730b87d0ac34555e98269639b3a4253b9"}
     ,{"version": "0251_m2c_native_formal_order_time", "checksum": "c15642f0454020c842e1661b62928713e9b91f623927d61255c1d633d9a2a459"}
     ,{"version": "0252_m2c_formal_budget_ready_fact", "checksum": "f2dcbe85b8e5b79ccd411f31f479132a024d53c9b90a8cc1a533eb28636cb13f"}
+    ,{"version": "0253_m2c_native_sourcing_budget_binding", "checksum": "1b21b4f78816fd7b68b2e1ddc01ebf11239974a3882753edf193a2040f55003b"}
   ]
 }
