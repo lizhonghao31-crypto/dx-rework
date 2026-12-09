@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 
@@ -38,4 +40,42 @@ describe('maintenance exact approved target',()=>{
     expect(controller).toContain('DX_REWORK_EXPECTED_MAIN_SHA="$expected_sha"');
     expect(controller).toContain('frozen candidate differs from expected main SHA; maintenance retained');
   });
+});
+
+describe('fixed maintenance snapshot retry',()=>{
+ const source=readFileSync('scripts/deploy/update-main-maintenance.sh','utf8');
+ const first=source.indexOf('  cp "$state/active.json" "$state/previous-active.json"');
+ const last=source.indexOf('\n  node "$tool/scripts/deploy/render-main-maintenance.mjs"',first);
+ const hunk=source.slice(source.indexOf('\n',first)+1,last);
+ it.each([
+  {name:'copies a distinct Nginx target byte for byte',setup:'distinct'},
+  {name:'reuses a regular snapshot on the same inode',setup:'same'},
+  {name:'rejects a same-inode symlink without moving active routing',setup:'symlink'},
+ ])('$name',({setup})=>{
+  expect(first).toBeGreaterThanOrEqual(0);
+  expect(last).toBeGreaterThan(first);
+  const state=mkdtempSync(join(tmpdir(),'main-maint-snapshot-'));
+  try{
+   const target=join(state,'old.conf'),snapshot=join(state,'previous-active-nginx.conf'),active=join(state,'active.conf');
+   const fixture='synthetic vhost\n';
+   writeFileSync(target,fixture);
+   if(setup==='same')writeFileSync(snapshot,fixture);
+   if(setup==='symlink')symlinkSync(target,snapshot);
+   const activeBefore=setup==='same'?snapshot:target;
+   symlinkSync(activeBefore,active);
+   const inode=setup==='same'?statSync(snapshot).ino:undefined;
+   const r=spawnSync('bash',['-euc','die(){ printf "%s\\n" "$1" >&2; exit 64; }; state=$1; config=$2; '+hunk,'fixture',state,active],{encoding:'utf8',timeout:5000});
+   expect(readlinkSync(active)).toBe(activeBefore);
+   if(setup==='symlink'){
+    expect(r.status).toBe(64);
+    expect(r.stderr).toContain('previous nginx config is not a regular snapshot');
+    expect(readlinkSync(snapshot)).toBe(target);
+   } else {
+    expect(r.status,r.stderr).toBe(0);
+    expect(readFileSync(snapshot,'utf8')).toBe(fixture);
+    if(inode!==undefined)expect(statSync(snapshot).ino).toBe(inode);
+    else expect(statSync(snapshot).ino).not.toBe(statSync(target).ino);
+   }
+  }finally{rmSync(state,{recursive:true,force:true});}
+ });
 });

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {execFileSync,spawnSync} from 'node:child_process';
-import {chmodSync,cpSync,existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
+import {chmodSync,cpSync,existsSync,mkdirSync,mkdtempSync,readFileSync,readlinkSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -14,6 +14,18 @@ import {assertTestDatabaseTarget} from '../../scripts/test-database-safety.mjs';
 
 const VERSION='0232_pmc_readonly_role';
 const CHECKSUM='31d01d06ce698735c21b2e8b9ab5f2f1da29d2ceb0838a130320e32e2bbe6547';
+
+// The independent fixed-tool stack intentionally doesn't install the application's
+// 0241 SQL. Here, only the runner-owned disposable database consumes this exact
+// fixture copy, from app candidate #1198 68725ff. The installed plan pins its hash.
+const VERSION_0241='0241_m1_digital_customer_catalog_structure';
+const SQL_0241=`-- M1 empty structure only. Release 0218 customer table definition; no customer rows or assignments.
+CREATE TABLE digital_production_customers (
+  code text PRIMARY KEY, name text NOT NULL,
+  product_groups text[] NOT NULL CHECK(cardinality(product_groups)>0), enabled boolean NOT NULL DEFAULT true
+);
+`;
+
 const TABLES=['public.business_roles','public.capability_catalog','public.role_capabilities'];
 const FUNCTIONS=[
  'public.access_authorized_actor_roles(uuid,text)',
@@ -161,7 +173,10 @@ export async function runMain0232Maintenance({databaseUrl,adminDatabaseUrl,expec
   write(join(tool,'scripts/deploy/lib.sh'),'DX_ROOT="$DX_REWORK_ROOT"\ndie(){ echo "$*" >&2; exit 1; }; require_sha(){ [[ "$1" =~ ^[0-9a-f]{40}$ ]]; }; assert_root_node(){ :; }; safe_log(){ echo "$*"; }\n');
   const controller=join(tool,'scripts/deploy/update-main-maintenance.sh');
   write(controller,readFileSync(join(root,'scripts/deploy/update-main-maintenance.sh'),'utf8').replaceAll('/opt/dx-rework-release-tools',join(scratch,'tools')).replaceAll('/opt/dx-rework-release-state',state).replaceAll('/opt/dx-rework',runtime).replaceAll('/etc/nginx/',join(scratch,'etc/nginx')+'/'));
-  const control=(phase)=>{write(join(state,'phase'),phase);return spawnSync('bash',[controller],{encoding:'utf8',env:{...env,PATH:bin+':'+process.env.PATH,DX_REWORK_EXPECTED_MAIN_SHA:newSha}});};
+  const control=(phase,extra={})=>{
+   if(phase!==null)write(join(state,'phase'),phase);
+   return spawnSync('bash',[controller],{encoding:'utf8',env:{...env,PATH:bin+':'+process.env.PATH,DX_REWORK_EXPECTED_MAIN_SHA:newSha,...extra}});
+  };
   const calls=()=>readFileSync(join(state,'calls.jsonl'),'utf8').trim().split('\n').filter(Boolean).map(line=>JSON.parse(line));
   const refused=async(message)=>{
    write(join(state,'calls.jsonl'),'');
@@ -245,7 +260,77 @@ export async function runMain0232Maintenance({databaseUrl,adminDatabaseUrl,expec
   const repeated=await withMigrations(candidate,()=>applyMigrations(url.toString()));
   assert.deepEqual(repeated.applied,[]);assert.equal(digest(await snapshot()),digest(after));
   checks.push('same frozen candidate resumes without fetch/reapply; repeated original migration applies zero');
-  return {postgres:actual.version,serverVersionNumber:actual.number,expectedPostgresMajor:expected,sourceHead:newSha,restrictedRole:user,preservedMigrationReceipts:231,preservedEmployeeAssignments:before.assignments.length,migration:{version:VERSION,checksum:CHECKSUM,applied:1},repeatedApplied:0,controller:'actual Bash controller; local service/nginx stubs; original restricted-role SQL',checks};
+  const prefix0240=manifest.migrations.filter(row=>row.version<VERSION_0241);
+  assert.equal(prefix0240.length,240);
+  assert.equal(prefix0240.at(-1).version,'0240_receiving_packing_roles');
+  const checksum0241=createHash('sha256').update(SQL_0241).digest('hex');
+  assert.equal(checksum0241,'d0ed4101f544d715ed68405366ed2c7f4c9e0f2fc450e2d160a99a4f05bf005c');
+  assert.deepEqual(plans.find(row=>row.version===VERSION_0241),{
+   version:VERSION_0241,checksum:checksum0241,strategy:'quiesce-backup-transactional-ddl',tables:[],
+   schema:'public',onlineCompatible:false,rollback:'restart-previous-only-if-entire-history-unchanged',
+  });
+  for(const dir of [prefix,candidate]){
+   for(const row of prefix0240)cpSync(join(root,'apps/api/migrations',row.version+'.sql'),join(dir,'apps/api/migrations',row.version+'.sql'));
+  }
+  const manifestPath='apps/api/src/platform/migration-manifest.json';
+  write(join(prefix,manifestPath),JSON.stringify({migrations:prefix0240}));
+  write(join(candidate,manifestPath),JSON.stringify({migrations:[...prefix0240,{version:VERSION_0241,checksum:checksum0241}]}));
+  write(join(candidate,'apps/api/migrations',VERSION_0241+'.sql'),SQL_0241);
+  const seed0240=await withMigrations(prefix,()=>applyMigrations(url.toString()));
+  assert.equal(seed0240.applied.length,8);
+  const before0241=await history();
+  assert.equal(before0241.length,240);
+  assert.deepEqual(before0241.slice(0,232),after.history);
+  const route=join(scratch,'etc/nginx/main.conf');
+  rmSync(route,{force:true});
+  symlinkSync(join(state,'maintenance.conf'),route);
+  for(const name of ['active.json','previous-active.json'])write(join(state,name),JSON.stringify({sha:oldSha,port:3203}));
+  write(join(state,'served-sha'),oldSha);
+  write(join(state,'calls.jsonl'),'');write(join(state,'migration-results.jsonl'),'');
+  // Interrupt only the test controller's atomic phase rename, after its worker
+  // has committed and verified 0241. No production process or path is reachable.
+  executable('mv','#!'+process.execPath+'\n'+[
+   "import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {spawnSync} from 'node:child_process';",
+   'const a=process.argv.slice(2),state='+JSON.stringify(state)+',controller='+JSON.stringify(controller)+';',
+   "if(process.env.DX_TEST_0241_INTERRUPT==='1'&&a[0]==='-Tf'&&a[1]===state+'/phase.tmp'&&a[2]===state+'/phase'&&readFileSync(a[1],'utf8').trim()==='maintenance-migrated'){",
+   " const parent=process.ppid;assert(parent>1);assert(readFileSync('/proc/'+parent+'/cmdline','utf8').split('\\0').includes(controller));",
+   " assert.equal(readFileSync(a[2],'utf8').trim(),'maintenance-migrating');",
+   " const rows=readFileSync(state+'/migration-results.jsonl','utf8').trim().split('\\n').map(JSON.parse);",
+   ' assert.deepEqual(rows.map(row=>row.applied),[['+JSON.stringify(VERSION_0241)+']]);',
+   " process.kill(parent,'SIGKILL');process.exit(0);",
+   "}",
+   "const moved=spawnSync('/usr/bin/mv',a,{stdio:'inherit'});process.exit(moved.status??1);",
+  ].join('\n')+'\n');
+  const cut=control('maintenance-backed-up',{DX_TEST_0241_INTERRUPT:'1'});
+  assert.equal(cut.signal,'SIGKILL',cut.stderr);
+  assert.equal(readFileSync(join(state,'phase'),'utf8').trim(),'maintenance-migrating');
+  assert.equal(readFileSync(join(state,'phase.tmp'),'utf8').trim(),'maintenance-migrated');
+  assert.equal(readlinkSync(route),join(state,'maintenance.conf'));
+  assert.equal(calls().some(call=>call.name==='start-online-slot.sh'),false);
+  const atCut=await history();
+  assert.equal(atCut.length,241);
+  assert.deepEqual(atCut.slice(0,240),before0241);
+  assert.equal(atCut.at(-1).checksum,checksum0241);
+  const object=async()=> (await db.query("SELECT to_regclass('public.digital_production_customers')::oid::text AS table_oid, xmin::text AS receipt_xmin FROM public.schema_migrations WHERE version=$1",[VERSION_0241])).rows[0];
+  const atCutObject=await object();
+  assert.match(atCutObject.table_oid,/^\d+$/);
+  assert.equal(Number((await db.query('SELECT count(*) AS n FROM public.digital_production_customers')).rows[0].n),0);
+  const wrong=control(null,{DX_REWORK_EXPECTED_MAIN_SHA:oldSha});
+  assert.notEqual(wrong.status,0);
+  assert.match(wrong.stderr,/frozen candidate differs/);
+  const old=spawnSync(process.execPath,[join(root,'scripts/deploy/database-state.mjs'),'verify-current',join(prefix,manifestPath)],{encoding:'utf8',env});
+  assert.notEqual(old.status,0);assert.match(old.stderr,/database history exceeds target manifest/);
+  write(join(state,'calls.jsonl'),'');
+  checked(control(null));
+  assert.equal(readFileSync(join(state,'phase'),'utf8').trim(),'completed');
+  assert.deepEqual(JSON.parse(readFileSync(join(state,'active.json'),'utf8')),{sha:newSha,port:3203});
+  assert.equal(calls().some(call=>['prepare-online-candidate.sh','backup-main-maintenance.sh'].includes(call.name)),false);
+  const rec=readFileSync(join(state,'migration-results.jsonl'),'utf8').trim().split('\n').map(JSON.parse);
+  assert.deepEqual(rec.map(row=>row.applied),[[VERSION_0241],[]]);
+  assert.deepEqual(await history(),atCut);
+  assert.deepEqual(await object(),atCutObject);
+  const commitBeforeJournal0241={version:VERSION_0241,preservedReceipts:240,rollbackRejected:true,resumeApplied:0};
+  return {postgres:actual.version,serverVersionNumber:actual.number,expectedPostgresMajor:expected,sourceHead:newSha,restrictedRole:user,preservedMigrationReceipts:231,preservedEmployeeAssignments:before.assignments.length,migration:{version:VERSION,checksum:CHECKSUM,applied:1},repeatedApplied:0,commitBeforeJournal0241,controller:'actual Bash controller; local service/nginx stubs; original restricted-role SQL',checks};
  } finally {
   try{for(const language of ['sql','plpgsql'])if(languageState?.[language])await restoreLanguage(language,languageState[language]);}
   finally{await Promise.allSettled([db.end(),admin.end()]);if(scratch)rmSync(scratch,{recursive:true,force:true});}
