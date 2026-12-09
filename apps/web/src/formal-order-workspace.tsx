@@ -44,12 +44,12 @@ export function ConfirmCustomerOrder({sheet,customers}:{sheet:DevelopmentSheet;c
  },[expanded,src]);
  const make=(value:(key:string)=>string)=>{
   if(!prior||!ctx||!sheet.designStyleNo)return;
-  const brand=customers.find(c=>c.code===value("customer"));
+  const brand=customers.find(c=>c.code===value("customer")),customerDate=value("contract-date")||null;
   const order:InitialCustomerOrderDraft={...prior,customerCode:value("customer"),designStyleNo:sheet.designStyleNo,
-   temporaryStyleNo:prior.temporaryStyleNo||null,orderDate:value("order-date"),contractDeliveryDate:value("contract-date")||null,
+   temporaryStyleNo:prior.temporaryStyleNo||null,orderDate:value("order-date"),contractDeliveryDate:customerDate,
    ...(brand?{primaryMerchandiserId:brand.defaultMerchandiserId}:{}),requiresColorMatching:false,
    lines:Array.from({length:lineCount},(_,i)=>({poNumber:value("po-"+i)||null,formalStyleNo:null,temporaryStyleNo:null,color:value("color-"+i),colorForeign:null,
-    deliveryDate:value("delivery-"+i)||null,sizes:Array.from({length:sizeCount[i]??1},(_,j)=>({size:value(`size-${i}-${j}`),quantity:value(`quantity-${i}-${j}`)}))}))};
+    deliveryDate:customerDate,sizes:Array.from({length:sizeCount[i]??1},(_,j)=>({size:value(`size-${i}-${j}`),quantity:value(`quantity-${i}-${j}`)}))}))};
   return FormalOrderCommandSchema.parse({expectedSourceVersion:ctx.sourceVersion,order:{...initialCustomerOrderInput(order),
    productionPlanning:{craftSteps:[],preshrink:value("preshrink")==="yes"}}});
  };
@@ -81,13 +81,12 @@ export function ConfirmCustomerOrder({sheet,customers}:{sheet:DevelopmentSheet;c
     <label>正式客户<select required name="customer" defaultValue={prior.customerCode}><option value="">请选择</option>
      {customers.filter(c=>!prior.customerCode||c.code===prior.customerCode).filter(c=>c.productGroups.includes(prior.productGroup)).map(c=><option key={c.code} value={c.code}>{c.name}</option>)}</select></label>
     <label>客户下单日期<input required type="date" max={ctx.serverToday} name="order-date" defaultValue={ctx.serverToday}/></label>
-    <label>合同交货日期<input type="date" name="contract-date"/></label>
+    <label>客户合同交期<input required type="date" name="contract-date"/></label>
     <label>是否预缩<select required name="preshrink" defaultValue=""><option value="">请选择</option><option value="yes">需要预缩</option><option value="no">无需预缩</option></select></label>
-    <p>本次范围为无二次工艺、不对色的首轮开发来源。</p>
+    <p>同一合同的所有 PO 共用客户合同交期。本次范围为无二次工艺、不对色的首轮开发来源。</p>
     {Array.from({length:lineCount},(_,i)=><fieldset key={i}><legend>第 {i+1} 个 PO</legend>
       <label>PO {i+1} 正式款号<input name={"po-"+i} maxLength={100}/></label>
       <label>PO {i+1} 颜色<input name={"color-"+i} required maxLength={100}/></label>
-      <label>PO {i+1} 客户要求交货日期<input name={"delivery-"+i} required type="date"/></label>
       {Array.from({length:sizeCount[i]??1},(_,j)=><div key={j}>
        <label>PO {i+1} 尺码 {j+1}<input name={`size-${i}-${j}`} required maxLength={100}/></label>
        <label>PO {i+1} 件数 {j+1}<input name={`quantity-${i}-${j}`} required type="number" step="1" min="1" max="10000000"/></label>

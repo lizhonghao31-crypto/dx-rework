@@ -118,6 +118,12 @@ export class FormalOrderService {
   const now=timestamp(this.now),date=customerOrderDateError(order.orderDate,beijingCalendarDate(new Date(now)));
   const issues=formalPoDateIssues(order.lines);
   if(date||issues.length)fail(date??issues.map(x=>x.message).join("；"),"VALIDATION_ERROR",400);
+  // This is a new customer commitment, not a factory date or an actual delivery.
+  // Old clients without the header may still supply one unambiguous PO date.
+  const poDates=order.lines.map(line=>line.customerWarehouseArrivalDate===undefined?line.deliveryDate:line.customerWarehouseArrivalDate);
+  const customerDate=order.contractDeliveryDate??poDates[0];
+  if(!customerDate||poDates.some(value=>value!==customerDate))
+   return fail("同一合同的 PO 必须共用客户合同交期，如是旧申请请撤回后重提","VALIDATION_ERROR",400);
   const brand=(await db.query<{default_merchandiser_id:string|null}>(`SELECT default_merchandiser_id FROM digital_production_customers
     WHERE code=$1 AND enabled AND $2=ANY(product_groups) ${lock?"FOR SHARE":""}`,[order.customerCode,order.productGroup])).rows[0];
   if(!brand?.default_merchandiser_id||!await firstDevelopmentActiveRole(db,brand.default_merchandiser_id,"order_merchandiser",lock))
@@ -134,7 +140,7 @@ export class FormalOrderService {
   const time=formalOrderTime({sourceId:source.source_id,command:input,sourceClock:{id:source.plan_version_id,snapshot:source.input_snapshot,businessTime:source.business_time},
    document:draft,progress,standard:{id:standard.standard_id,version:standard.version,nodes:standard.nodes},now});
   const fingerprint=formalHash([time.check.fingerprint,brand.default_merchandiser_id]);
-  return {check:{...time.check,fingerprint},snapshot:time.snapshot,standardId:standard.standard_id,merch:brand.default_merchandiser_id};
+  return {check:{...time.check,fingerprint},snapshot:time.snapshot,standardId:standard.standard_id,merch:brand.default_merchandiser_id,customerDate};
  }
  async existing(db:PoolClient,id:string):Promise<(FormalOrderReceipt&{creationHash:string})|null> {
   const row=(await db.query<{productionOrderId:string;sourceId:string;sourceVersion:number;version:1;creationHash:string;lines:FormalOrderReceipt["lines"]}>(`
@@ -178,12 +184,12 @@ export class FormalOrderService {
     design_style_no,temporary_style_no,order_date,contract_delivery_date,sales_year,sales_series,requires_color_matching,
     primary_merchandiser_id,created_by,creation_hash,creation_event_id,line_count)
    VALUES($1,$2,$3,1,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,[id,source.source_id,source.version,o.customerCode,o.productGroup,o.designStyleNo,
-   o.temporaryStyleNo,o.orderDate,o.contractDeliveryDate,o.salesYear??null,o.salesSeries??null,o.requiresColorMatching??null,result.merch,source.created_by,this.orderHash(input),created,o.lines.length]);
+   o.temporaryStyleNo,o.orderDate,result.customerDate,o.salesYear??null,o.salesSeries??null,o.requiresColorMatching??null,result.merch,source.created_by,this.orderHash(input),created,o.lines.length]);
   for(const [index,line] of o.lines.entries()){
-   const lineId=randomUUID(),answer=digitalFormalPoNo(line),date=line.customerWarehouseArrivalDate===undefined?line.deliveryDate:line.customerWarehouseArrivalDate;
+   const lineId=randomUUID(),answer=digitalFormalPoNo(line);
    await db.query(`INSERT INTO digital_production_po_lines(line_id,production_order_id,position,po_number,formal_style_no,temporary_style_no,color,color_foreign,delivery_date,
     customer_warehouse_arrival_date,size_count) VALUES($1,$2,$3,$4,$4,$5,$6,$7,$8,$9,$10)`,
-   [lineId,id,index+1,answer,line.temporaryStyleNo,line.color,line.colorForeign,line.deliveryDate,date,line.sizes.length]);
+   [lineId,id,index+1,answer,line.temporaryStyleNo,line.color,line.colorForeign,line.deliveryDate,result.customerDate,line.sizes.length]);
    await db.query(`INSERT INTO digital_production_po_sizes(line_id,size,quantity)
     SELECT $1,z.size,z.quantity FROM jsonb_to_recordset($2::jsonb) z(size text,quantity integer)`,[lineId,JSON.stringify(line.sizes)]);
   }
