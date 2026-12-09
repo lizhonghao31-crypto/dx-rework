@@ -1,8 +1,10 @@
 import {createHash} from "node:crypto";
 import {formalCompanyNodes,type FormalOrderCommand,type FormalOrderTimingSettings,type FormalTimingCheck} from "@dx-rework/contracts/first-development-formal";
 import {digitalFormalPoNo,formalCommitmentFacts} from "@dx-rework/contracts/first-development-calendar";
+import type {DevelopmentDocument} from "@dx-rework/contracts/first-development-form";
 import {FrozenOrderTimePlanSchema} from "@dx-rework/contracts/first-development-order-time";
-import {fixedTimelineForward,orderTimeDependencyReserves,slaAnchorTime,type FixedTimelineWork} from "./first-development-time-calendar.js";
+import {fixedTimelineForward,orderTimeDependencyReserves,slaAnchorTime,type FixedTimelineWork,type SlaAnchor} from "./first-development-time-calendar.js";
+import {firstDevelopmentForwardWorkRule,firstDevelopmentMaterialTiming} from "./first-development-order-time.js";
 
 export type FormalSourceClock={id:string;snapshot:unknown;businessTime:{now:string}};
 export type FormalProgress=Readonly<Record<string,{eventId:string;at:string}>>;
@@ -25,28 +27,37 @@ type SourceNode={id:string;parameterKey:string;stage:number;dependsOn:string[];i
  */
 export function formalOrderTime(input:{
  sourceId:string;command:FormalOrderCommand;sourceClock:FormalSourceClock;progress:FormalProgress;
+ document:Pick<DevelopmentDocument,"materials">;
  standard:{id:string;version:number;nodes:FormalOrderTimingSettings["nodes"]};now:string;
 }) {
- const {sourceId,command,sourceClock,progress,standard,now}=input;
+ const {sourceId,command,sourceClock,progress,standard,now,document}=input;
  const facts=formalCommitmentFacts(command.order);
  const source=sourceClock.snapshot as {plan:unknown;work:SourceNode[];scopes?:Array<{terminalIds:string[]}>};
  const old=FrozenOrderTimePlanSchema.parse(source.plan);
  if(old.company.framework||!Array.isArray(source.work)||!source.scopes?.[0]?.terminalIds.includes("development_confirmation"))
   throw Error("当前来源未采用本批支持的原首轮公司时效");
+ const frozenRule=(key:string)=>old.overrides[key]??old.company.nodes[key];
+ const sourceWork=new Map(source.work.map(work=>[work.id,work]));
+ const {notBefore,missingAccessories,unknownFabric}=firstDevelopmentMaterialTiming(document.materials);
+ // Forecast the same requirements as the original source, but a formal PO
+ // cannot treat unconfirmed required material as sufficient (unlike early
+ // development publication). Retained real completion wins in the scheduler.
+ const materialBounds:Record<string,SlaAnchor>={...notBefore};
+ if(unknownFabric.length)materialBounds.development_materials={precision:"unknown",reason:unknownFabric.join("、")+"的预计到料尚未登记"};
+ if(missingAccessories.length)materialBounds.development_sewing={precision:"unknown",reason:missingAccessories.join("；")};
  const normalized={sourceId,sourceVersion:command.expectedSourceVersion,formalFacts:facts,
   productionPlanning:command.order.productionPlanning,sourcePlan:sourceClock.id,standardId:standard.id,
-  standardVersion:standard.version,progress:Object.entries(progress).sort(([a],[b])=>a.localeCompare(b))};
+  standardVersion:standard.version,materialBounds,progress:Object.entries(progress).sort(([a],[b])=>a.localeCompare(b))};
  const coverage=new Set<string>(),plans=[];
  const known=new Map(formalCompanyNodes.map(([id,label,stage])=>[id,{label,stage}]));
  const anchor={precision:"instant" as const,value:now,source:"本次正式确认的拟生效时刻"};
  for(const [index,line] of command.order.lines.entries()){
   const date=(line.customerWarehouseArrivalDate===undefined?line.deliveryDate:line.customerWarehouseArrivalDate)!;
   const work:Work[]=source.work.filter(n=>n.id!=="development_shipping").map(n=>{
-   const role=old.overrides[n.parameterKey]??old.company.nodes[n.parameterKey];
-   const mins=role?.kind==="supervision"?0:role?.minutes??null;
+   const parent=n.includedIn?sourceWork.get(n.includedIn):undefined;
    return {id:"source:"+n.id,stage:n.stage,dependsOn:n.dependsOn.map(id=>"source:"+id),
     ...(n.includedIn?{includedIn:"source:"+n.includedIn,includedPosition:n.includedPosition}:{}),
-    minutes:n.includedIn?0:mins,calendar:mins===0?"continuous":role?.calendar??null};
+    ...firstDevelopmentForwardWorkRule(frozenRule(n.parameterKey),n.includedIn?{rule:parent?frozenRule(parent.parameterKey):undefined}:undefined)};
   });
   const presence=new Set(work.map(w=>w.id));
   if(!presence.has("source:development_confirmation"))throw Error("缺少原开发确认路径");
@@ -85,7 +96,11 @@ export function formalOrderTime(input:{
    orderTimeDependencyReserves(w,byId,old.company.stageBufferMinutes):{}}));
   // Historical facts stay in their original windows, but every outstanding
   // independent step is forecast no earlier than this formal decision.
-  const targets=fixedTimelineForward(graph,anchor,{}, {retained:retains,minimumStart:anchor});
+  const originalBounds=Object.fromEntries(Object.entries(materialBounds).flatMap(([id,bound])=>{
+   const key="source:"+id;
+   return presence.has(key)?[[key,bound]]:[];
+  }));
+  const targets=fixedTimelineForward(graph,anchor,originalBounds,{retained:retains,minimumStart:anchor});
   const end=targets.find(x=>x.id==="garment_packing")!.end;
   for(const issue of end.reasons)coverage.add("PO "+(digitalFormalPoNo(line)??index+1)+"："+issue);
   const goal=slaAnchorTime({precision:"date",value:date,source:"本PO约定交货日期"},"客户交期");

@@ -132,7 +132,7 @@ export class FormalOrderService {
     ORDER BY a.task_kind,e.recorded_at DESC,e.event_id`,[source.source_id])).rows;
   const progress:FormalProgress=Object.fromEntries(rows.map(r=>[r.task_kind,{eventId:r.eventId,at:r.at.toISOString()}]));
   const time=formalOrderTime({sourceId:source.source_id,command:input,sourceClock:{id:source.plan_version_id,snapshot:source.input_snapshot,businessTime:source.business_time},
-   progress,standard:{id:standard.standard_id,version:standard.version,nodes:standard.nodes},now});
+   document:draft,progress,standard:{id:standard.standard_id,version:standard.version,nodes:standard.nodes},now});
   const fingerprint=formalHash([time.check.fingerprint,brand.default_merchandiser_id]);
   return {check:{...time.check,fingerprint},snapshot:time.snapshot,standardId:standard.standard_id,merch:brand.default_merchandiser_id};
  }

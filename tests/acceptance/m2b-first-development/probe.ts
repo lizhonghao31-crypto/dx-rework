@@ -351,6 +351,19 @@ try{
    assert.ok(Date.parse(historicalPattern)<Date.parse(floors.plan.observedAt));
    evidence.formalRemainingTime={projectedCutting,historicalPattern,observedAt:floors.plan.observedAt};
    console.log("C1_REVIEW_REMAINING_WORK_FLOOR_WITH_HISTORICAL_FACTS_PASS");
+   const sewing=floors.plan.plans[0].work.find((w:{id:string})=>w.id==="source:development_sewing");
+   const included=floors.plan.plans[0].work.find((w:{id:string})=>w.id==="source:development_sewing_transfer");
+   const parentTarget=forecast.find(t=>t.id===sewing.id)!,transferTarget=forecast.find(t=>t.id===included.id)!;
+   const oldPlan=await row("SELECT input_snapshot->'plan'->'company'->'nodes' AS rules FROM digital_order_time_plan_versions WHERE source_id=$1",[actual.source_id]);
+   assert.equal(oldPlan.rules.development_sewing.calendar,"beijing_sunday_excluded");
+   assert.equal(oldPlan.rules.development_sewing_transfer.calendar,"continuous");
+   assert.equal(included.calendar,sewing.calendar);
+   assert.equal(included.minutes,0);
+   assert.equal(transferTarget.start.at,parentTarget.start.at);
+   assert.equal(transferTarget.end.at,parentTarget.start.at);
+   evidence.formalMixedCalendar={originalSewing:oldPlan.rules.development_sewing.calendar,
+    originalTransfer:oldPlan.rules.development_sewing_transfer.calendar,usedTransferCalendar:included.calendar,transferMinutes:included.minutes};
+   console.log("C1_REVIEW2_FORMAL_MIXED_CALENDARS_PARENT_WINDOW_REAL_PG_PASS");
    const unchanged=await row(`SELECT u->>'pricingUnit' AS "originalUnit",u->>'unitPrice' AS "originalPrice",
     (SELECT count(*)::int FROM audit_events WHERE action='digital_formal_material_unit' AND entity_id=$1::uuid::text) corrections,
     (SELECT count(*)::int FROM digital_quotation_versions q JOIN digital_production_orders o USING(production_order_id)
@@ -362,7 +375,24 @@ try{
    assert.deepEqual({price:unchanged.originalPrice,corrections:unchanged.corrections,frozenQuote:unchanged.frozenQuote},{price:"3.5",corrections:1,frozenQuote:1});
    evidence.formalMaterialUnitProof=unchanged;
    const applied=await row("SELECT count(*)::int n FROM digital_formal_order_time_requests WHERE state='applied'");
-   assert.equal(applied.n,1);
+   assert.equal(applied.n,2);
+   const future=await row(`SELECT s.source_id,r.state,r.action_by AS applied_by,r.requested_by,d.document,
+    p.plan,(SELECT count(*)::int FROM digital_production_orders o2 WHERE o2.source_id=s.source_id) AS orders,
+    (SELECT count(*)::int FROM digital_formal_order_time_plans p2 WHERE p2.production_order_id=o.production_order_id) AS plans,
+    (SELECT count(*)::int FROM digital_budget_versions b WHERE b.production_order_id=o.production_order_id) AS budgets
+    FROM digital_production_sources s JOIN digital_development_documents d USING(source_id)
+    JOIN digital_production_orders o USING(source_id) JOIN digital_formal_order_time_plans p USING(production_order_id)
+    JOIN digital_formal_order_time_requests r USING(source_id) WHERE s.temporary_style_no='DOC-BROWSER-FUTURE-MATERIAL'`);
+   assert.equal(future.state,"applied");assert.equal(future.applied_by,ids.manager);assert.equal(future.requested_by,ids.designer);
+   const expectedMaterial=future.document.materials.find((m:{name:string})=>m.name==="原测试辅料").expectedDate;
+   const futurePlan=future.plan.plans[0],due=futurePlan.goal;
+   assert.equal(expectedMaterial,"2028-01-01");assert.equal(due,"2027-12-15");
+   assert.ok(Date.parse(futurePlan.expectedEnd)>=Date.parse(expectedMaterial));
+   assert.ok(futurePlan.lateMinutes>0);
+   assert.deepEqual({orders:future.orders,plans:future.plans,budgets:future.budgets},{orders:1,plans:1,budgets:0});
+   evidence.formalFutureMaterial={expectedMaterial,due,forecastEnd:futurePlan.expectedEnd,lateMinutes:futurePlan.lateMinutes,
+    orders:future.orders,plans:future.plans,budgets:future.budgets,state:future.state};
+   console.log("C1_REVIEW2_FUTURE_MATERIAL_APPROVED_UNIQUE_FORMAL_ORDER_REAL_PG_PASS");
   }
   console.log("M2B_NATIVE_DESIGN_BROWSER_THROUGH_UNIQUE_CUTTER_PASS");
   const approval=await row(`SELECT r.state,r.version,r.applied_by,r.requested_by,r.result_late_minutes,r.applied_plan_id,

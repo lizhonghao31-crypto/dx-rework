@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "e32b9b7085eca1d3347e802a8d59a2c196dd6064",
-  "sourceFingerprint": "02abacf9aa691bc40bcc13c9ab4493bfc4933e03faf0647ac1063d3e86abf97b",
+  "sourceFingerprint": "a12644f10edb341b9c679fcaccf548306c9d76be88add31bba0e323f685092e8",
   "risk": "full",
   "rules": [
     {
@@ -15,12 +15,14 @@
         "tests/acceptance/m2b-first-development/run-local.sh",
         "tests/unit/formal-order-budget-contract.test.ts",
         "tests/unit/formal-order-po-contract.test.ts",
-        "tests/unit/formal-order-time-approval.test.ts"
+        "tests/unit/formal-order-time-approval.test.ts",
+        "tests/acceptance/m2b-first-development/settings.py"
       ],
       "reads": [
         "tests/acceptance/m2b-first-development/run-local.sh",
         "tests/acceptance/m2b-first-development/probe.ts",
-        "tests/acceptance/m2b-first-development/formal_budget.py"
+        "tests/acceptance/m2b-first-development/formal_budget.py",
+        "tests/acceptance/m2b-first-development/settings.py"
       ],
       "oldTests": [
         "tests/integration/m2b-first-development-postgres.test.ts"
@@ -39,7 +41,9 @@
         "formal-candidate-typecheck",
         "formal-candidate-build",
         "formal-review-lint",
-        "formal-candidate-migrations"
+        "formal-candidate-migrations",
+        "formal-mapped-postgres",
+        "formal-secret-scan"
       ],
       "receiptCases": [
         "M2B_FORMAL_SOURCE_DRAFT_STORAGE_REAL_PG_PASS",
@@ -50,7 +54,9 @@
         "M2B_NATIVE_DESIGN_BROWSER_THROUGH_UNIQUE_CUTTER_PASS",
         "C1_REVIEW_ORIGINAL_SAME_MATERIAL_PAPER_UNIT_ADOPTION_PASS",
         "C1_REVIEW_REMAINING_WORK_FLOOR_WITH_HISTORICAL_FACTS_PASS",
-        "M2B_BROWSER_ORIGINAL_241_PREFIX_AND_CURRENT_252_LEDGER_UNCHANGED"
+        "M2B_BROWSER_ORIGINAL_241_PREFIX_AND_CURRENT_252_LEDGER_UNCHANGED",
+        "C1_REVIEW2_FUTURE_MATERIAL_ORIGINAL_APPROVAL_BROWSER_PASS",
+        "C1_REVIEW2_FORMAL_MIXED_CALENDARS_PARENT_WINDOW_REAL_PG_PASS"
       ]
     },
     {
@@ -87,7 +93,9 @@
         "formal-candidate-typecheck",
         "formal-candidate-build",
         "formal-review-lint",
-        "formal-candidate-migrations"
+        "formal-candidate-migrations",
+        "formal-mapped-postgres",
+        "formal-secret-scan"
       ],
       "receiptCases": [
         "M2B_FORMAL_SOURCE_DRAFT_STORAGE_REAL_PG_PASS",
@@ -98,7 +106,9 @@
         "M2B_NATIVE_DESIGN_BROWSER_THROUGH_UNIQUE_CUTTER_PASS",
         "C1_REVIEW_ORIGINAL_SAME_MATERIAL_PAPER_UNIT_ADOPTION_PASS",
         "C1_REVIEW_REMAINING_WORK_FLOOR_WITH_HISTORICAL_FACTS_PASS",
-        "M2B_BROWSER_ORIGINAL_241_PREFIX_AND_CURRENT_252_LEDGER_UNCHANGED"
+        "M2B_BROWSER_ORIGINAL_241_PREFIX_AND_CURRENT_252_LEDGER_UNCHANGED",
+        "C1_REVIEW2_FUTURE_MATERIAL_ORIGINAL_APPROVAL_BROWSER_PASS",
+        "C1_REVIEW2_FORMAL_MIXED_CALENDARS_PARENT_WINDOW_REAL_PG_PASS"
       ]
     },
     {
@@ -140,7 +150,9 @@
         "formal-candidate-typecheck",
         "formal-candidate-build",
         "formal-review-lint",
-        "formal-candidate-migrations"
+        "formal-candidate-migrations",
+        "formal-mapped-postgres",
+        "formal-secret-scan"
       ],
       "receiptCases": [
         "M2B_FORMAL_SOURCE_DRAFT_STORAGE_REAL_PG_PASS",
@@ -151,7 +163,9 @@
         "M2B_NATIVE_DESIGN_BROWSER_THROUGH_UNIQUE_CUTTER_PASS",
         "C1_REVIEW_ORIGINAL_SAME_MATERIAL_PAPER_UNIT_ADOPTION_PASS",
         "C1_REVIEW_REMAINING_WORK_FLOOR_WITH_HISTORICAL_FACTS_PASS",
-        "M2B_BROWSER_ORIGINAL_241_PREFIX_AND_CURRENT_252_LEDGER_UNCHANGED"
+        "M2B_BROWSER_ORIGINAL_241_PREFIX_AND_CURRENT_252_LEDGER_UNCHANGED",
+        "C1_REVIEW2_FUTURE_MATERIAL_ORIGINAL_APPROVAL_BROWSER_PASS",
+        "C1_REVIEW2_FORMAL_MIXED_CALENDARS_PARENT_WINDOW_REAL_PG_PASS"
       ]
     },
     {
@@ -185,7 +199,9 @@
         "formal-candidate-typecheck",
         "formal-candidate-build",
         "formal-review-lint",
-        "formal-candidate-migrations"
+        "formal-candidate-migrations",
+        "formal-mapped-postgres",
+        "formal-secret-scan"
       ],
       "receiptCases": [
         "M2B_FORMAL_SOURCE_DRAFT_STORAGE_REAL_PG_PASS",
@@ -196,7 +212,9 @@
         "M2B_NATIVE_DESIGN_BROWSER_THROUGH_UNIQUE_CUTTER_PASS",
         "C1_REVIEW_ORIGINAL_SAME_MATERIAL_PAPER_UNIT_ADOPTION_PASS",
         "C1_REVIEW_REMAINING_WORK_FLOOR_WITH_HISTORICAL_FACTS_PASS",
-        "M2B_BROWSER_ORIGINAL_241_PREFIX_AND_CURRENT_252_LEDGER_UNCHANGED"
+        "M2B_BROWSER_ORIGINAL_241_PREFIX_AND_CURRENT_252_LEDGER_UNCHANGED",
+        "C1_REVIEW2_FUTURE_MATERIAL_ORIGINAL_APPROVAL_BROWSER_PASS",
+        "C1_REVIEW2_FORMAL_MIXED_CALENDARS_PARENT_WINDOW_REAL_PG_PASS"
       ]
     },
     {
@@ -208,12 +226,14 @@
         "packages/contracts/package.json",
         "packages/contracts/src/first-development/digital-production.ts",
         "packages/contracts/src/first-development/formal-order.ts",
-        "tests/unit/formal-order-remaining-time.test.ts"
+        "tests/unit/formal-order-remaining-time.test.ts",
+        "apps/api/src/production-platform/first-development-order-time.ts"
       ],
       "reads": [
         "apps/api/src/production-platform/formal-order-time.ts",
         "apps/api/src/production-platform/formal-order-service.ts",
-        "packages/contracts/src/first-development/formal-order.ts"
+        "packages/contracts/src/first-development/formal-order.ts",
+        "apps/api/src/production-platform/first-development-order-time.ts"
       ],
       "oldTests": [
         "tests/integration/m2b-first-development-postgres.test.ts"
@@ -225,7 +245,7 @@
       ],
       "initialization": "可丢弃回环数据库，保留既有迁移前缀与测试时钟；没有生产、Release 或 Acceptance 账户、数据、附件或配置。",
       "dateAndPermission": "按北京时间，已开始来源工时保留；仅当前受权角色、同源同轮及本单精确正式版本，默认入口关闭。",
-      "expectation": "正式超期未批不发号，有权审批才提交，来源批准 JSONB 重读不变、真实字段变化拒绝，按同一已发来源不办两次。 未完成工作不前推到正式观察时点之前；纸样真实完成时间和原冻结来源不变。",
+      "expectation": "正式超期未批不发号，有权审批才提交，来源批准 JSONB 重读不变、真实字段变化拒绝，按同一已发来源不办两次。 未完成工作不前推到正式观察时点之前；纸样真实完成时间和原冻结来源不变。 原已发布资料的必需到料与车板父日历沿原规则；新正式预测不写原冻结计划，实际完成优先；未知依据不放行。",
       "checks": [
         "formal-native-browser-pg",
         "formal-browser-db-assertions",
@@ -233,7 +253,9 @@
         "formal-candidate-typecheck",
         "formal-candidate-build",
         "formal-review-lint",
-        "formal-candidate-migrations"
+        "formal-candidate-migrations",
+        "formal-mapped-postgres",
+        "formal-secret-scan"
       ],
       "receiptCases": [
         "M2B_FORMAL_SOURCE_DRAFT_STORAGE_REAL_PG_PASS",
@@ -244,7 +266,9 @@
         "M2B_NATIVE_DESIGN_BROWSER_THROUGH_UNIQUE_CUTTER_PASS",
         "C1_REVIEW_ORIGINAL_SAME_MATERIAL_PAPER_UNIT_ADOPTION_PASS",
         "C1_REVIEW_REMAINING_WORK_FLOOR_WITH_HISTORICAL_FACTS_PASS",
-        "M2B_BROWSER_ORIGINAL_241_PREFIX_AND_CURRENT_252_LEDGER_UNCHANGED"
+        "M2B_BROWSER_ORIGINAL_241_PREFIX_AND_CURRENT_252_LEDGER_UNCHANGED",
+        "C1_REVIEW2_FUTURE_MATERIAL_ORIGINAL_APPROVAL_BROWSER_PASS",
+        "C1_REVIEW2_FORMAL_MIXED_CALENDARS_PARENT_WINDOW_REAL_PG_PASS"
       ]
     }
   ],
@@ -254,35 +278,35 @@
       "kind": "command",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "87ce8a6b9b967fb5267b71dc946a2517a2f98094",
-      "sourceFingerprint": "02abacf9aa691bc40bcc13c9ab4493bfc4933e03faf0647ac1063d3e86abf97b",
-      "context": "当前源码指纹的正常应用/正式页面，真实 Chromium、回环低权限 PostgreSQL 16.13，合成旧单与同轮纸样；无生产、Acceptance、外部 OSS 或真通知。",
+      "testedHead": "c0065d4e05f36f966d9635a40d6821f66869aa08",
+      "sourceFingerprint": "a12644f10edb341b9c679fcaccf548306c9d76be88add31bba0e323f685092e8",
+      "context": "当前源码指纹的正式页面与 API，真实 Chromium、回环低权限 PG16.13，合成原样板、真实设置页的不同日历和原角色审批；无生产、现有 Acceptance、外部存储或真通知。",
       "command": "M2B_BROWSER_CASE=formal-budget bash tests/acceptance/m2b-first-development/run-local.sh",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-formal-budget-review.YsfAi8Wt/evidence/pr1201-review-green-exact/run.log",
-      "logSha256": "474ce51acc8ac6924fcfb8ed868b0f36689ca110293708c3472e2eb3f7213798",
-      "startedAt": "2026-12-09T04:02:33.000Z",
-      "endedAt": "2026-12-09T04:03:19.396Z"
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-formal-budget-review.YsfAi8Wt/evidence/r2-browser-pg-candidate/run.log",
+      "logSha256": "7b40a7c7dea0c5d6f66e1bdc5ad23abe7f51957aa4e2d74663218095e93f9da3",
+      "startedAt": "2026-12-09T04:24:05.000Z",
+      "endedAt": "2026-12-09T04:24:57.053Z"
     },
     {
       "id": "formal-browser-db-assertions",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "87ce8a6b9b967fb5267b71dc946a2517a2f98094",
-      "sourceFingerprint": "02abacf9aa691bc40bcc13c9ab4493bfc4933e03faf0647ac1063d3e86abf97b",
-      "context": "当前源码指纹的正常应用/正式页面，真实 Chromium、回环低权限 PostgreSQL 16.13，合成旧单与同轮纸样；无生产、Acceptance、外部 OSS 或真通知。",
-      "command": "node --test --test-reporter=tap pr1201-browser-checks.test.mjs（验证原 Chromium/PG 运行已生成的结果）",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-formal-budget-review.YsfAi8Wt/evidence/pr1201-browser-checks.tap",
-      "logSha256": "c5f8d25fb25c2a7534c9ff7a590afc701185030ddcc9d5a41d522ee0e653382b",
-      "startedAt": "2026-12-09T04:04:09.000Z",
-      "endedAt": "2026-12-09T04:04:30.357Z",
-      "passed": 6,
+      "testedHead": "c0065d4e05f36f966d9635a40d6821f66869aa08",
+      "sourceFingerprint": "a12644f10edb341b9c679fcaccf548306c9d76be88add31bba0e323f685092e8",
+      "context": "当前源码指纹的正式页面与 API，真实 Chromium、回环低权限 PG16.13，合成原样板、真实设置页的不同日历和原角色审批；无生产、现有 Acceptance、外部存储或真通知。",
+      "command": "node --test --test-reporter=tap pr1201-r2-browser-proof.test.mjs（验证原 Chromium 和 PG 真实记录）",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-formal-budget-review.YsfAi8Wt/evidence/pr1201-r2-browser-proof.tap",
+      "logSha256": "f08f6cc4bf08393696f09801f40a9378779e48aa468eefe87268da9bc76c6e9f",
+      "startedAt": "2026-12-09T04:25:25.000Z",
+      "endedAt": "2026-12-09T04:25:26.097Z",
+      "passed": 8,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "node-tap",
-          "sha256": "c5f8d25fb25c2a7534c9ff7a590afc701185030ddcc9d5a41d522ee0e653382b"
+          "sha256": "f08f6cc4bf08393696f09801f40a9378779e48aa468eefe87268da9bc76c6e9f"
         }
       ]
     },
@@ -291,21 +315,21 @@
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "87ce8a6b9b967fb5267b71dc946a2517a2f98094",
-      "sourceFingerprint": "02abacf9aa691bc40bcc13c9ab4493bfc4933e03faf0647ac1063d3e86abf97b",
-      "context": "独立本地工作树，基线 e32b9b70，Node 22.22.2/npm 10.9.9，源码仅两条 Review 修复及回归，不冒称 GitHub Full。",
-      "command": "node node_modules/vitest/vitest.mjs run 下单、时效审批、预算、迁移维护、清单定向 --maxWorkers=1 --reporter=default --reporter=json",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-formal-budget-review.YsfAi8Wt/evidence/review-exact-final-unit.log",
-      "logSha256": "2bdfb44176045b90fe56720c74a05022e498a23fb34b0e59df27bca318728243",
-      "startedAt": "2026-12-09T04:04:30.000Z",
-      "endedAt": "2026-12-09T04:04:39.489Z",
-      "passed": 156,
+      "testedHead": "c0065d4e05f36f966d9635a40d6821f66869aa08",
+      "sourceFingerprint": "a12644f10edb341b9c679fcaccf548306c9d76be88add31bba0e323f685092e8",
+      "context": "独立本地工作树，基线 e32b9b70，Node 22.22.2/npm 10.9.9；第二轮仅正式时效共享口径和定向回归，不冒称 GitHub Full。",
+      "command": "node node_modules/vitest/vitest.mjs run 正式下单、时效审批、预算、迁移维护和清单 --maxWorkers=1 --reporter=default --reporter=json",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-formal-budget-review.YsfAi8Wt/evidence/r2-unit.log",
+      "logSha256": "c34563636ac6ef98f5c551ef8ca0c7239f7c68778de2717b6fe03876d322b9bd",
+      "startedAt": "2026-12-09T04:21:20.000Z",
+      "endedAt": "2026-12-09T04:21:29.062Z",
+      "passed": 158,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "042109a52cbfc5a877b290d832e3f3aa4eb8fd376d2045e03043656330fc9085"
+          "sha256": "c0c4a04459430e92e9bffab0b2266f6ed1535458f1a7b6d80ca362d1b9dfe2f8"
         }
       ]
     },
@@ -314,56 +338,93 @@
       "kind": "command",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "87ce8a6b9b967fb5267b71dc946a2517a2f98094",
-      "sourceFingerprint": "02abacf9aa691bc40bcc13c9ab4493bfc4933e03faf0647ac1063d3e86abf97b",
-      "context": "独立本地工作树，基线 e32b9b70，Node 22.22.2/npm 10.9.9，源码仅两条 Review 修复及回归，不冒称 GitHub Full。",
+      "testedHead": "c0065d4e05f36f966d9635a40d6821f66869aa08",
+      "sourceFingerprint": "a12644f10edb341b9c679fcaccf548306c9d76be88add31bba0e323f685092e8",
+      "context": "独立本地工作树，基线 e32b9b70，Node 22.22.2/npm 10.9.9；第二轮仅正式时效共享口径和定向回归，不冒称 GitHub Full。",
       "command": "npm run typecheck",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-formal-budget-review.YsfAi8Wt/evidence/review-exact-typecheck.log",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-formal-budget-review.YsfAi8Wt/evidence/r2-typecheck.log",
       "logSha256": "788138298c18bb9dbea624e6bfc9da1f57052f1ff74e4fb29600347d44294cb2",
-      "startedAt": "2026-12-09T04:02:48.000Z",
-      "endedAt": "2026-12-09T04:03:03.524Z"
+      "startedAt": "2026-12-09T04:17:40.000Z",
+      "endedAt": "2026-12-09T04:20:41.686Z"
     },
     {
       "id": "formal-candidate-build",
       "kind": "command",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "87ce8a6b9b967fb5267b71dc946a2517a2f98094",
-      "sourceFingerprint": "02abacf9aa691bc40bcc13c9ab4493bfc4933e03faf0647ac1063d3e86abf97b",
-      "context": "独立本地工作树，基线 e32b9b70，Node 22.22.2/npm 10.9.9，源码仅两条 Review 修复及回归，不冒称 GitHub Full。",
+      "testedHead": "c0065d4e05f36f966d9635a40d6821f66869aa08",
+      "sourceFingerprint": "a12644f10edb341b9c679fcaccf548306c9d76be88add31bba0e323f685092e8",
+      "context": "独立本地工作树，基线 e32b9b70，Node 22.22.2/npm 10.9.9；第二轮仅正式时效共享口径和定向回归，不冒称 GitHub Full。",
       "command": "npm run build --workspaces --if-present",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-formal-budget-review.YsfAi8Wt/evidence/review-exact-build.log",
-      "logSha256": "c00b42d842061c04abf58761b17347811b506538f9f5118c9549d334129f9533",
-      "startedAt": "2026-12-09T04:03:22.000Z",
-      "endedAt": "2026-12-09T04:03:40.905Z"
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-formal-budget-review.YsfAi8Wt/evidence/r2-build.log",
+      "logSha256": "508a57e5cbf41b016027fba08a813c071ee231105fbcd5f496f6b6e6e6234fce",
+      "startedAt": "2026-12-09T04:20:59.000Z",
+      "endedAt": "2026-12-09T04:21:18.446Z"
     },
     {
       "id": "formal-review-lint",
       "kind": "command",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "87ce8a6b9b967fb5267b71dc946a2517a2f98094",
-      "sourceFingerprint": "02abacf9aa691bc40bcc13c9ab4493bfc4933e03faf0647ac1063d3e86abf97b",
-      "context": "独立本地工作树，基线 e32b9b70，Node 22.22.2/npm 10.9.9，源码仅两条 Review 修复及回归，不冒称 GitHub Full。",
-      "command": "node node_modules/eslint/bin/eslint.js 本轮修改的 TS 文件 --max-warnings=0",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-formal-budget-review.YsfAi8Wt/evidence/review-exact-lint.log",
-      "logSha256": "b8c2d2863ae278944d4c3f75b708a60fcf9775ebcb72f61349ecb20b77d6e0d9",
-      "startedAt": "2026-12-09T04:03:41.000Z",
-      "endedAt": "2026-12-09T04:03:41.333Z"
+      "testedHead": "c0065d4e05f36f966d9635a40d6821f66869aa08",
+      "sourceFingerprint": "a12644f10edb341b9c679fcaccf548306c9d76be88add31bba0e323f685092e8",
+      "context": "独立本地工作树，基线 e32b9b70，Node 22.22.2/npm 10.9.9；第二轮仅正式时效共享口径和定向回归，不冒称 GitHub Full。",
+      "command": "node node_modules/eslint/bin/eslint.js 本轮修改的 TypeScript --max-warnings=0",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-formal-budget-review.YsfAi8Wt/evidence/r2-lint.log",
+      "logSha256": "f53aca577f2b28f53556f780dc2c207e860e4df552fd0a0916c34cf2d42053f1",
+      "startedAt": "2026-12-09T04:21:18.000Z",
+      "endedAt": "2026-12-09T04:25:26.389Z"
     },
     {
       "id": "formal-candidate-migrations",
       "kind": "command",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "87ce8a6b9b967fb5267b71dc946a2517a2f98094",
-      "sourceFingerprint": "02abacf9aa691bc40bcc13c9ab4493bfc4933e03faf0647ac1063d3e86abf97b",
-      "context": "独立本地工作树，基线 e32b9b70，Node 22.22.2/npm 10.9.9，源码仅两条 Review 修复及回归，不冒称 GitHub Full。",
+      "testedHead": "c0065d4e05f36f966d9635a40d6821f66869aa08",
+      "sourceFingerprint": "a12644f10edb341b9c679fcaccf548306c9d76be88add31bba0e323f685092e8",
+      "context": "独立本地工作树，基线 e32b9b70，Node 22.22.2/npm 10.9.9；第二轮仅正式时效共享口径和定向回归，不冒称 GitHub Full。",
       "command": "npm run db:migrate:lint",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-formal-budget-review.YsfAi8Wt/evidence/review-exact-migrations.log",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-formal-budget-review.YsfAi8Wt/evidence/r2-migrate.log",
       "logSha256": "70b4b426329a62967800769fceab9fd427dc763336911f5a5abc5e7c6454dd5a",
-      "startedAt": "2026-12-09T04:03:42.000Z",
-      "endedAt": "2026-12-09T04:03:42.941Z"
+      "startedAt": "2026-12-09T04:21:19.000Z",
+      "endedAt": "2026-12-09T04:21:20.014Z"
+    },
+    {
+      "id": "formal-mapped-postgres",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "c0065d4e05f36f966d9635a40d6821f66869aa08",
+      "sourceFingerprint": "a12644f10edb341b9c679fcaccf548306c9d76be88add31bba0e323f685092e8",
+      "context": "同候选本地 PG16.13 标记库、原 mapped 配置、真实正常启动、9 条实跑；本地时长不是 GitHub 承诺。",
+      "command": "node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts --maxWorkers=1 tests/integration/m2b-first-development-postgres.test.ts --reporter=default --reporter=json",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-formal-budget-review.YsfAi8Wt/evidence/r2-mapped-timing.log",
+      "logSha256": "5aab365938a8de157de777a1c1e340f3a329befafc978713cb669b65a887015b",
+      "startedAt": "2026-12-09T04:20:26.000Z",
+      "endedAt": "2026-12-09T04:20:39.326Z",
+      "passed": 9,
+      "failed": 0,
+      "skipped": 0,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "e9427a4fcd4fec21340a939bd0ce0a692d6e7c676f04c403e64f3fcd171d7b50"
+        }
+      ]
+    },
+    {
+      "id": "formal-secret-scan",
+      "kind": "command",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "c0065d4e05f36f966d9635a40d6821f66869aa08",
+      "sourceFingerprint": "a12644f10edb341b9c679fcaccf548306c9d76be88add31bba0e323f685092e8",
+      "context": "独立本地工作树，基线 e32b9b70，Node 22.22.2/npm 10.9.9；第二轮仅正式时效共享口径和定向回归，不冒称 GitHub Full。",
+      "command": "node scripts/secret-scan.mjs --worktree",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-formal-budget-review.YsfAi8Wt/evidence/r2-secret-scan.log",
+      "logSha256": "81f5df68c552a3c53d0d636097696a794679f1f112681b8e53048aafa2027ddd",
+      "startedAt": "2026-12-09T04:21:20.000Z",
+      "endedAt": "2026-12-09T04:25:28.073Z"
     }
   ]
 }

@@ -60,7 +60,7 @@ with sync_playwright() as runtime:
    page.on("response",lambda r:report["network"].append([name,r.request.method,urlparse(r.url).path,r.status]) if urlparse(r.url).path.startswith("/api/") else None)
    return page
   report["phase"]="original designer workspace and controls"
-  def fill_original_draft(designer,style_code,due_date):
+  def fill_original_draft(designer,style_code,due_date,expected_material=None):
    original=base+"/ui/digital-production?workspace=designer&section=create"
    designer.goto(original,wait_until="domcontentloaded")
    expect(designer.get_by_role("heading",name="开发草稿箱")).to_be_visible(timeout=10000)
@@ -110,10 +110,26 @@ with sync_playwright() as runtime:
    designer.get_by_role("button",name=re.compile("主布 A.*供应商")).first.click()
    designer.get_by_role("button",name=re.compile("合成春款主布供应商")).click()
    designer.get_by_role("textbox",name=re.compile("主布 A.*单价")).first.fill("3.5")
+   if expected_material:
+    aux=designer.locator("#development-materials")
+    aux.get_by_role("button",name=re.compile("添加辅料")).click()
+    aux.get_by_role("textbox",name="辅料 品名",exact=True).fill("原测试辅料")
+    aux.get_by_role("textbox",name="辅料 规格",exact=True).fill("19mm")
+    aux.get_by_role("button",name="辅料 供应商").click()
+    designer.get_by_role("button",name="合成春款主布供应商").click()
+    aux.get_by_role("textbox",name="辅料 材料颜色",exact=True).fill("黑")
+    aux.get_by_role("textbox",name="辅料 数量",exact=True).fill("2")
+    choose(designer,"^单位","^个$")
+    aux.get_by_role("textbox",name=re.compile("辅料 单价")).fill("2")
+    choose(designer,"辅料 已有实物","^否$")
+    aux.get_by_label("辅料 预计到料日期").fill(expected_material)
    with designer.expect_response(lambda r:r.request.method=="PUT" and r.url.endswith("/development"),timeout=18000) as design_saved:
     designer.get_by_role("button",name="保存草稿").click()
    assert design_saved.value.status==200,design_saved.value.json()
    initial=design_saved.value.json()
+   if expected_material:
+    recorded=next(x for x in initial["document"]["materials"] if x["name"]=="原测试辅料")
+    assert recorded["expectedDate"]==expected_material and recorded["requiredThisRound"] and not recorded["available"],recorded
    assert initial["status"]=="draft" and initial["version"]==1 and initial["designStyleNo"]==""
    assert initial["document"]["files"][0]["kind"]=="款图"
    designer.screenshot(path=str(out/(style_code+"-saved-draft.png")))
@@ -134,7 +150,8 @@ with sync_playwright() as runtime:
    designer.screenshot(path=str(out/(style_code+"-before-first.png")))
    return initial
   designer=session("designer")
-  configure_from_empty(session("manager"), designer, base)
+  formal_budget=os.environ.get("M2B_BROWSER_CASE")=="formal-budget"
+  configure_from_empty(session("manager"),designer,base,mixed_sewing_calendars=formal_budget)
   if os.environ.get("M2B_BROWSER_CASE")=="pagination":
    page=designer
    page.goto(base+"/ui/digital-production?workspace=designer&section=create",wait_until="domcontentloaded")
@@ -464,6 +481,18 @@ with sync_playwright() as runtime:
   if os.environ.get("M2B_BROWSER_CASE")=="formal-budget":
    report["phase"]="formal late approval from same real source"
    complete_original_formal_late(base,report,late_draft["sourceId"],late,api,session)
+   report["phase"]="original formal PO before the published material arrival"
+   waiting=session("designer")
+   arrival="2028-01-01"
+   waiting_draft=fill_original_draft(waiting,"DOC-BROWSER-FUTURE-MATERIAL","2028-01-20",arrival)
+   with waiting.expect_response(lambda r:r.request.method=="POST" and r.url.endswith("/development/publish"),timeout=18000) as published_waiting:
+    waiting.get_by_role("button",name="发布开发资料").click()
+   assert published_waiting.value.status==200,published_waiting.value.json()
+   waiting_record=published_waiting.value.json()
+   material=next(x for x in waiting_record["document"]["materials"] if x["name"]=="原测试辅料")
+   assert material["expectedDate"]==arrival and material["requiredThisRound"] and not material["available"],material
+   complete_original_formal_late(base,report,waiting_draft["sourceId"],waiting,api,session,
+     due="2027-12-15",expected_material=arrival)
   repaired_clerk=session("clerk")
   repaired_clerk.goto(base+"/ui/my-tasks",wait_until="domcontentloaded")
   restored=repaired_clerk.locator(".my-todo-row").filter(has_text=approved["result"]["designStyleNo"])

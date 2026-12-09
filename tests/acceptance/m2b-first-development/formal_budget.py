@@ -142,20 +142,26 @@ def complete_original_formal_budget(base, out, report, data, session, designer, 
     print("C1_FORMAL_SAME_SOURCE_PO_IE_CUSTOMER_BUDGET_BROWSER_PASS",flush=True)
 
 
-def complete_original_formal_late(base, report, source_id, designer, api, session):
-    check=formal_order_page(designer,base,source_id,"2027-01-10",1)
-    assert check.json()["feasibility"]=="insufficient",check.json()
+def complete_original_formal_late(base, report, source_id, designer, api, session, *, due="2027-01-10", expected_material=None):
+    check=formal_order_page(designer,base,source_id,due,1)
+    schedule=check.json()
+    assert schedule["feasibility"]=="insufficient",schedule
+    if expected_material:
+        assert schedule["lines"][0]["goal"]==due and schedule["lines"][0]["expectedEnd"][:10]>=expected_material,schedule
+    suffix="-future-material" if expected_material else ""
     raw=check.request.post_data_json
     path="/api/digital-production/sources/"+source_id
-    before=api(designer,"POST",path+"/confirm",raw,"formal-before-approval")
+    before=api(designer,"POST",path+"/confirm",raw,"formal-before-approval"+suffix)
     assert before["status"]==409 and before["body"]["error"]["code"]=="ORDER_TIME_REQUEST_REQUIRED"
+    assert api(designer,"GET",path+"/formal-order")["body"]["order"] is None
     designer.get_by_label("正式时效申请原因").fill("合成原单交期紧，需要实际有权人员核准")
     request=act(designer,"提交正式时效申请","POST","/formal-order/time-request")
     approval_id=request.json()["requestId"]
     approval="/api/digital-production/formal-order/time-requests/"+approval_id
-    blocked=api(designer,"POST",approval+"/apply",{"expectedVersion":1,"reason":"未经授权自批"},"formal-designer-no-approval")
+    blocked=api(designer,"POST",approval+"/apply",{"expectedVersion":1,"reason":"未经授权自批"},"formal-designer-no-approval"+suffix)
     assert blocked["status"]==403
-    assert api(designer,"POST",path+"/confirm",raw,"formal-pending-approval")["status"]==409
+    assert api(designer,"POST",path+"/confirm",raw,"formal-pending-approval"+suffix)["status"]==409
+    assert api(designer,"GET",path+"/formal-order")["body"]["order"] is None
     manager=session("manager")
     manager.goto(base+"/ui/digital-production?formalTimeRequest="+approval_id,wait_until="domcontentloaded")
     manager.get_by_label("正式批准原因").fill("本次合成正式单按原权限接受已核实的时效缺口")
@@ -163,6 +169,13 @@ def complete_original_formal_late(base, report, source_id, designer, api, sessio
     assert applied.json()["order"]["sourceId"]==source_id and applied.json()["state"]=="applied"
     replay=api(manager,"POST",approval+"/apply",applied.request.post_data_json,applied.request.headers["idempotency-key"])
     assert replay["status"]==200 and replay["body"]==applied.json()
-    report["formalApproval"]={"sourceId":source_id,"requestId":approval_id,"directRejected":409,"designerDenied":403,
+    receipt={"sourceId":source_id,"requestId":approval_id,"directRejected":409,"designerDenied":403,
      "state":"applied","sameApprovalReceipt":True}
-    print("C1_FORMAL_LATE_ORIGINAL_APPROVAL_BROWSER_PASS",flush=True)
+    if expected_material:
+        receipt.update({"material":"原测试辅料","expectedMaterial":expected_material,"due":due,
+          "forecastEnd":schedule["lines"][0]["expectedEnd"],"noOrderBeforeApproval":True})
+        report["formalFutureMaterial"]=receipt
+        print("C1_REVIEW2_FUTURE_MATERIAL_ORIGINAL_APPROVAL_BROWSER_PASS",flush=True)
+    else:
+        report["formalApproval"]=receipt
+        print("C1_FORMAL_LATE_ORIGINAL_APPROVAL_BROWSER_PASS",flush=True)

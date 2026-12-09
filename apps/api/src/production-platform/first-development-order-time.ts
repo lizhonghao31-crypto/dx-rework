@@ -2,7 +2,7 @@ import {createHash} from "node:crypto";
 import type {PoolClient} from "pg";
 import {isDevelopmentMaterialPlaceholder,type DevelopmentDocument} from "@dx-rework/contracts/first-development-form";
 import {FrozenOrderTimePlanSchema,OrderTimeStandardSchema,OrderTimeCheckResultSchema,
-  type FirstDevelopmentOrderTimeOperation,type OrderTimeCheckResult} from "@dx-rework/contracts/first-development-order-time";
+  type FirstDevelopmentOrderTimeOperation,type OrderTimeCheckResult,type OrderTimeRule} from "@dx-rework/contracts/first-development-order-time";
 import {ApplicationError} from "../platform/errors.js";
 import {assessRemainingScope,fixedTimelineForward,orderTimeDependencyReserves,slaAnchorTime,
   type FixedTimelineWork,type SlaAnchor} from "./first-development-time-calendar.js";
@@ -29,6 +29,30 @@ const materialNode="development_materials";
 const sewing="development_sewing";
 const accessoryNode="development_accessories";
 const confirmation="development_confirmation";
+
+/** Keep the original round-one applicability and required arrival anchors. */
+export function firstDevelopmentMaterialTiming(materials:DevelopmentDocument["materials"]){
+  const waiting=materials.filter(material=>material.requiredThisRound&&!material.available&&!isDevelopmentMaterialPlaceholder(material));
+  const fabric=waiting.filter(material=>material.category!=="辅料");
+  const accessories=waiting.filter(material=>material.category==="辅料"&&material.designerHasMaterial===false);
+  const missingAccessories=accessories.filter(material=>!material.expectedDate).map(material=>`${material.name||material.label}选择了没有实物，请填写预计日期`);
+  const unknownFabric=fabric.filter(material=>!material.expectedDate).map(material=>material.name||material.label);
+  const notBefore:Record<string,SlaAnchor>={};
+  const bound=(id:string,materials:typeof waiting,source:string)=>{
+    const value=materials.flatMap(material=>material.expectedDate?[material.expectedDate]:[]).sort().at(-1);
+    if(value)notBefore[id]={precision:"date",value,source};
+  };
+  bound(materialNode,fabric,"本单已登记的最晚面料预计");
+  bound(sewing,accessories,"本单已登记的最晚辅料预计，实际车板仍以文员补核为准");
+  return {notBefore,missingAccessories,unknownFabric};
+}
+
+/** Included transfers project inside the effective parent's calendar, not a second span. */
+export function firstDevelopmentForwardWorkRule(rule:OrderTimeRule|null|undefined,includedParent?:{rule:OrderTimeRule|null|undefined}){
+  const minutes=rule?.kind==="supervision"?0:rule?.minutes??null;
+  return {minutes:includedParent?0:minutes,calendar:includedParent?includedParent.rule?.calendar??null:
+    minutes===0?"continuous" as const:rule?.calendar??null};
+}
 
 /** The native development_publish projection for a fresh round-one source
  * with no formal order, craft, wash, retained plan or execution clock. As in
@@ -67,25 +91,12 @@ export function buildFirstDevelopmentOrderTime(input:{
   const byId=new Map(work.map(node=>[node.id,node]));
   const schedule:FixedTimelineWork[]=work.map(({id,dependsOn,stage,rule,...node})=>{
     if(rule&&(rule.kind==="included")!==Boolean("includedIn"in node))throw Error("内含交接必须沿真实所属窗口，不能重复计入路径");
-    const minutes=rule?.kind==="supervision"?0:rule?.minutes??null;
-    const ownCalendar=minutes===0?"continuous":rule?.calendar??null;
-    const calendar="includedIn"in node&&node.includedIn?byId.get(node.includedIn)?.rule?.calendar??null:ownCalendar;
-    return {id,dependsOn,minutes:"includedIn"in node?0:minutes,calendar,
+    const includedParent="includedIn"in node&&node.includedIn?{rule:byId.get(node.includedIn)?.rule}:undefined;
+    return {id,dependsOn,...firstDevelopmentForwardWorkRule(rule,includedParent),
       ...("includedIn"in node&&node.includedIn?{includedIn:node.includedIn,includedPosition:node.includedPosition}:{}),
       ...(plan.company.stageBufferMinutes?{dependencyReserves:orderTimeDependencyReserves({stage,dependsOn},byId,plan.company.stageBufferMinutes)}:{})};
   });
-  const waiting=document.materials.filter(material=>material.requiredThisRound&&!material.available&&!isDevelopmentMaterialPlaceholder(material));
-  const fabric=waiting.filter(material=>material.category!=="辅料");
-  const accessories=waiting.filter(material=>material.category==="辅料"&&material.designerHasMaterial===false);
-  const missingAccessories=accessories.filter(material=>!material.expectedDate).map(material=>`${material.name||material.label}选择了没有实物，请填写预计日期`);
-  const unknownFabric=fabric.filter(material=>!material.expectedDate).map(material=>material.name||material.label);
-  const notBefore:Record<string,SlaAnchor>={};
-  const bound=(id:string,materials:typeof waiting,source:string)=>{
-    const value=materials.flatMap(material=>material.expectedDate?[material.expectedDate]:[]).sort().at(-1);
-    if(value)notBefore[id]={precision:"date",value,source};
-  };
-  bound(materialNode,fabric,"本单已登记的最晚面料预计");
-  bound(sewing,accessories,"本单已登记的最晚辅料预计，实际车板仍以文员补核为准");
+  const {notBefore,missingAccessories,unknownFabric}=firstDevelopmentMaterialTiming(document.materials);
   const customerGoal:SlaAnchor=document.returnDate?
     {precision:"date",value:document.returnDate,source:"本单已填写的客户或样板日期"}:
     {precision:"unknown",reason:"请填写样板要求完成日"};
