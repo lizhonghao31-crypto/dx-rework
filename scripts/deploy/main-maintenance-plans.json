@@ -313,5 +313,6 @@
     "languages": ["plpgsql"],
     "onlineCompatible": false,
     "rollback": "restart-previous-only-if-entire-history-unchanged"
-  }
+  },
+  {"version": "0241_m1_digital_customer_catalog_structure", "checksum": "d0ed4101f544d715ed68405366ed2c7f4c9e0f2fc450e2d160a99a4f05bf005c", "strategy": "quiesce-backup-transactional-ddl", "tables": [], "schema": "public", "onlineCompatible": false, "rollback": "restart-previous-only-if-entire-history-unchanged"}
 ]
