@@ -32,16 +32,21 @@
       "dateAndPermission": "用同单正式客户交期及分别确认的工厂交期。发布预算受原主跟单权限；无权详情 404，原跟单降为只读不能复用写回执。合成附件用回环兼容存储，未验证生产对象存储。另未验证新配置在共享 Acceptance 的赋权和通知。",
       "expectation": "原预算页面真实提交到原业务服务，另一跟单和无岗位权限被拒；旧入口不是数字母单的绕路。",
       "checks": [
-        "c1-current-browser-pg-scope"
+        "c1-fetched-github-head-original-entry"
       ],
       "receiptCases": [
-        "C1 current original browser still submits an approved dual PO contract and exposes two cutting entries",
-        "C1 guarded original cutting role can read two pending PO but cannot upload or register"
+        "C1 tests bind to actual GitHub commit and exact approved source bytes",
+        "C1 real browser rejects stale budget and approves dual PO into one contract return and two pending cuts",
+        "C1 stopped intake recovers exactly one original receipt and original management submits to owner"
       ],
       "priorReceiptCases": [
         "C1 pinned original receipts, product source ancestry and isolated runs",
         "C1 original budget page rejects stale price or unauthorized actor without partial facts",
         "C1 original stopped intake returns same existing receipt and denies changed or unauthorized attempts"
+      ],
+      "previousReceiptCases": [
+        "C1 current original browser still submits an approved dual PO contract and exposes two cutting entries",
+        "C1 guarded original cutting role can read two pending PO but cannot upload or register"
       ]
     },
     {
@@ -68,15 +73,18 @@
       "dateAndPermission": "保持原主跟单归属，PO 客户交期和旧版合同工厂交期不互盖；活动预算变化未冻结成半单。",
       "expectation": "独立旧页冲突 409，外发/合同/裁床各 0；正向同号双 PO 各独立，并在事务内只产生一份已采用报价。",
       "checks": [
-        "c1-current-browser-pg-scope"
+        "c1-fetched-github-head-original-entry"
       ],
       "receiptCases": [
-        "C1 current original browser still submits an approved dual PO contract and exposes two cutting entries",
-        "C1 later cutting guard keeps stop receipt source and migration 0253 unchanged"
+        "C1 real browser rejects stale budget and approves dual PO into one contract return and two pending cuts"
       ],
       "priorReceiptCases": [
         "C1 original budget page rejects stale price or unauthorized actor without partial facts",
         "C1 original approval keeps two PO dates, one frozen PDF, one signature and two cutting inbox items"
+      ],
+      "previousReceiptCases": [
+        "C1 current original browser still submits an approved dual PO contract and exposes two cutting entries",
+        "C1 later cutting guard keeps stop receipt source and migration 0253 unchanged"
       ]
     },
     {
@@ -107,14 +115,17 @@
       "dateAndPermission": "沿用原 24 小时回执、当时内容指纹和角色。错账号、错载荷、新键、降为只读不取回回执。不把停收等同于撤销在途权限。",
       "expectation": "原重试 409 到 201，标志 idempotency-replayed=true、回执内容相同，都没有第二单；原选厂提交 201 且待老板审批仅一笔。",
       "checks": [
-        "c1-current-browser-pg-scope"
+        "c1-fetched-github-head-original-entry"
       ],
       "receiptCases": [
-        "C1 later cutting guard keeps stop receipt source and migration 0253 unchanged"
+        "C1 stopped intake recovers exactly one original receipt and original management submits to owner"
       ],
       "priorReceiptCases": [
         "C1 original stopped intake returns same existing receipt and denies changed or unauthorized attempts",
         "C1 stopped intake original production management writes and only one owner task remains"
+      ],
+      "previousReceiptCases": [
+        "C1 later cutting guard keeps stop receipt source and migration 0253 unchanged"
       ]
     },
     {
@@ -145,15 +156,20 @@
       "dateAndPermission": "PO1 工厂交期 2027-04-18/客户 2027-04-20，PO2 工厂 2027-04-19/客户 2027-04-22；不为新 PO 复制旧整体改期。旧嘉顺当前、历史和撤权范围保留。",
       "expectation": "3+4 件，合同 37.50+50.00=87.50 元，一份审批、一份原版回签、两条待裁；未实裁、未跑收货和工资，不向外投递通知。",
       "checks": [
-        "c1-current-browser-pg-scope"
+        "c1-fetched-github-head-original-entry"
       ],
       "receiptCases": [
-        "C1 current original browser still submits an approved dual PO contract and exposes two cutting entries",
-        "C1 legacy records and corrections still work on complete PostgreSQL migration schema"
+        "C1 real browser rejects stale budget and approves dual PO into one contract return and two pending cuts",
+        "C1 fresh cutting negative blocks upload and recording without removing the two pending POs",
+        "C1 original manual form creates and reads one old pending IE order with intake disabled"
       ],
       "priorReceiptCases": [
         "C1 original approval keeps two PO dates, one frozen PDF, one signature and two cutting inbox items",
         "C1 old PG receipts include native schedule and finance, historical signatures, Jiashun boundary and legacy creation service"
+      ],
+      "previousReceiptCases": [
+        "C1 current original browser still submits an approved dual PO contract and exposes two cutting entries",
+        "C1 legacy records and corrections still work on complete PostgreSQL migration schema"
       ]
     },
     {
@@ -182,14 +198,17 @@
       "dateAndPermission": "SQL 用追加结构/触发器约束原 IE 与状态批次，不改既有角色/运行账户，不回填 Release 或 Acceptance 业务事实；维护计划要求排空、备份、事务 DDL，历史不变才允许原旧包直接恢复。",
       "expectation": "只新增 0253 且 manifest/计划/实际 SQL 哈希同为 1b21b4f7…；生产类副本、装机执行、真实环境切换和迁移后恢复待后续单独验证。",
       "checks": [
-        "c1-current-browser-pg-scope"
+        "c1-fetched-github-head-original-entry"
       ],
       "receiptCases": [
-        "C1 later cutting guard keeps stop receipt source and migration 0253 unchanged"
+        "C1 three local runs preserve the migration prefix and unchanged 0253 manifest"
       ],
       "priorReceiptCases": [
         "C1 pinned original receipts, product source ancestry and isolated runs",
         "C1 only migration 0253 appends its bound checksum, with 252 byte-identical original SQL files"
+      ],
+      "previousReceiptCases": [
+        "C1 later cutting guard keeps stop receipt source and migration 0253 unchanged"
       ]
     },
     {
@@ -218,21 +237,24 @@
       "newTests": [
         "tests/acceptance/m2b-first-development/native_sourcing.py"
       ],
-      "initialization": "现成低权限 PG 合成回归包含四条选定旧用例；独立 Chromium 旧改期/财务用原页面组件，普通旧手工外发已验证服务创建，尚未从原浏览器新建读回。",
+      "initialization": "同一实际 GitHub 源码的合成 PG/Chromium：默认停收数字外发时，旧原页面真实新建并读回；原改期/财务、签回、历史厂范围等原旧回执按本批历史证据保留，不冒称在新 SHA 全量重跑。",
       "dateAndPermission": "旧工厂边界和旧回执对应旧版本；中止、旧收货、原件和金额不因新增拟接单入口扩大。只允许本片读原裁床待办。",
-      "expectation": "复用旧检验只计通过四条，九十五条筛选跳过。新增本片原 Browser+PG 回执按实测 SHA 分开说明，不把合成副本当生产或共享 Acceptance。",
+      "expectation": "普通旧手工提交 201 后原页面读回 200，一单一款五件，待 IE 报价，不落绑定或裁床；原旧回归的旧历史口径保留。",
       "checks": [
-        "c1-current-browser-pg-scope"
+        "c1-fetched-github-head-original-entry"
       ],
       "receiptCases": [
-        "C1 legacy records and corrections still work on complete PostgreSQL migration schema",
-        "C1 current original browser still submits an approved dual PO contract and exposes two cutting entries"
+        "C1 original manual form creates and reads one old pending IE order with intake disabled"
       ],
       "priorReceiptCases": [
         "C1 pinned original receipts, product source ancestry and isolated runs",
         "C1 old PG receipts include native schedule and finance, historical signatures, Jiashun boundary and legacy creation service",
         "C1 original approval keeps two PO dates, one frozen PDF, one signature and two cutting inbox items",
         "C1 stopped intake original production management writes and only one owner task remains"
+      ],
+      "previousReceiptCases": [
+        "C1 legacy records and corrections still work on complete PostgreSQL migration schema",
+        "C1 current original browser still submits an approved dual PO contract and exposes two cutting entries"
       ]
     },
     {
@@ -257,9 +279,13 @@
       "dateAndPermission": "仅以同外发单及得批准的精确 PO 位置不可变绑定分流。原读权限、旧款号、已登记历史、旧修正、幂等已有回执保留。没有用日期、样板名称或开关做旁路。",
       "expectation": "旧候选原鼠标提交 201 并写实裁；当前两条待接照见，上传 403、直接请求 409，实裁/图片/审计/幂等/收货零新增；旧单两定向测试可实办，未做 C2。",
       "checks": [
-        "c1-current-browser-pg-scope"
+        "c1-fetched-github-head-original-entry"
       ],
       "receiptCases": [
+        "C1 fresh cutting negative blocks upload and recording without removing the two pending POs",
+        "C1 real browser rejects stale budget and approves dual PO into one contract return and two pending cuts"
+      ],
+      "previousReceiptCases": [
         "C1 original cutting browser registered before formal instruction on unchanged product baseline",
         "C1 guarded original cutting role can read two pending PO but cannot upload or register",
         "C1 rejected registration leaves no operations, image bindings, receiving, outbox or new receipt",
@@ -269,56 +295,62 @@
   ],
   "checks": [
     {
-      "id": "c1-current-browser-pg-scope",
+      "id": "c1-fetched-github-head-original-entry",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "5f4bf0c6430228eddd6ae39db0ceaa9224645d5e",
+      "testedHead": "b968241b5ef3006333083f48cce387220d512eec",
       "sourceFingerprint": "d8ef5362b8325daa96092e931d04a26336e2a1ce0355a126c213def7511b7770",
-      "command": "node --test --test-reporter=tap /workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-cutting-proof.uRQedKWL/c1-cutting-receipts.test.mjs",
-      "context": "当前精确源码的原 Chromium/PG 裁床红绿、正向两 PO 合同和旧 PG 真实回执逐事实复核，非新的六次独立业务执行。原停收回执保留为历史，不把回环测试当共享验收。",
-      "startedAt": "2026-12-09T06:48:30.047Z",
-      "endedAt": "2026-12-09T06:48:30.236Z",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-cutting-proof.uRQedKWL/c1-cutting-receipts.tap",
-      "logSha256": "8a9bc88c2dd200d699e9665e3a8b37a96a68466c0501d911f3694350951c825a",
+      "command": "node --test --test-reporter=tap /workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-cutting-proof.uRQedKWL/same-tree-github.YES1PmVM/current-raw-receipts.test.mjs",
+      "context": "After three actual Chromium and loopback PostgreSQL 16.13 scenarios at the fetched GitHub head. TAP verifies their raw receipts and the Git identity, not six new end-to-end runs. 合成隔离，不是现有 Acceptance 或生产。",
+      "startedAt": "2026-12-09T07:09:10.733Z",
+      "endedAt": "2026-12-09T07:09:11.006Z",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-cutting-proof.uRQedKWL/same-tree-github.YES1PmVM/current-browser-pg-proof.tap",
+      "logSha256": "9dbeb323444c1fd4cfdcf5fa56963be96ab37949c25f1f07e340b5cfe39ba2cb",
       "passed": 6,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "node-tap",
-          "sha256": "8a9bc88c2dd200d699e9665e3a8b37a96a68466c0501d911f3694350951c825a"
+          "sha256": "9dbeb323444c1fd4cfdcf5fa56963be96ab37949c25f1f07e340b5cfe39ba2cb"
         }
       ],
-      "rawLogs": [
+      "rawRuns": [
         {
-          "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-cutting-proof.uRQedKWL/red-console.log",
-          "sha256": "aa433e1437668318d76d0019356159f82c620626a590eefbefe87e9622195abd"
+          "scenario": "c1-guard",
+          "testedHead": "b968241b5ef3006333083f48cce387220d512eec",
+          "command": "M2B_BROWSER_CASE=formal-budget M2B_VERIFY_C1_WRITE=1 M2B_VERIFY_C1_CUTTING_GUARD=1 bash tests/acceptance/m2b-first-development/run-local.sh",
+          "startedAt": "2026-12-09T07:06:47.334Z",
+          "endedAt": "2026-12-09T07:07:27.651Z",
+          "exitCode": 0,
+          "logSha256": "820813c2f86b2b8960e6a4f8966fee113e88406c0b64a450d040fa18fd855e69",
+          "browserSha256": "ac8ae124cf3e2adfc90dace25d156d33a4800a50e554fb104c6c9ecf722790d2",
+          "postgresSha256": "71502af6f2501e09ee2bbfbb4984bc78b0d13acff6c84a055b87c36ef58670bd"
         },
         {
-          "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-cutting-proof.uRQedKWL/green-console.log",
-          "sha256": "81e2a6e280f66b7b74f31888c1179e45a179731b12d58f109dd67f0b4d776fd8"
+          "scenario": "c1-stop",
+          "testedHead": "b968241b5ef3006333083f48cce387220d512eec",
+          "command": "M2B_BROWSER_CASE=formal-budget M2B_VERIFY_C1_STOP_REPLAY=1 bash tests/acceptance/m2b-first-development/run-local.sh",
+          "startedAt": "2026-12-09T07:06:47.334Z",
+          "endedAt": "2026-12-09T07:07:24.752Z",
+          "exitCode": 0,
+          "logSha256": "a1126353e76295896f1761e4d0d324dd5ffbef86ba8b6c8de9aaf268fd9e86d8",
+          "browserSha256": "c2dfa9c72798f36bd80124090f472c077b24115ebd8b291a0eddf33421438410",
+          "postgresSha256": "be4fb662783a6344ce16ad192a860e6f32e1455f95f598351fae479b45435150"
         },
         {
-          "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-cutting-proof.uRQedKWL/red/evidence.json",
-          "sha256": "05e92b7ac67a90110e5dbc7805a56260797e3b48c59bfcd79f227109f420b2cf"
-        },
-        {
-          "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-cutting-proof.uRQedKWL/green/evidence.json",
-          "sha256": "736de90df3f4c8aa2e469abe6b908db0ebc92fb3f8b39a029994be1ec705b7c9"
-        },
-        {
-          "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-cutting-proof.uRQedKWL/green/browser-evidence.json",
-          "sha256": "08545112a87ca913cc11cb0b0a66ce687b85ed015dc3e766ba8986f9d82e0cc2"
+          "scenario": "c1-old-manual",
+          "testedHead": "b968241b5ef3006333083f48cce387220d512eec",
+          "command": "M2B_BROWSER_CASE=legacy-manual bash tests/acceptance/m2b-first-development/run-local.sh（隔离临时浏览器夹具，仅测试文件改动）",
+          "startedAt": "2026-12-09T07:07:24.755Z",
+          "endedAt": "2026-12-09T07:07:34.109Z",
+          "exitCode": 0,
+          "logSha256": "445c103ccc7f73a4f5db5dfbdbf3cfd8144e6a23fc5c856fe06fdc60f92bf816",
+          "browserSha256": "c504eba45c16c5463d07337ecd3992ee62095f67b2a90e8ffc1906ff75a1b3b3",
+          "postgresSha256": "449058c91f17d38e967f063c1b14d4d408afd6bfeafe0696b1d6724b2b232e2b"
         }
-      ],
-      "legacy": {
-        "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-cutting-proof.uRQedKWL/legacy.qtpVMeX2/run.log",
-        "logSha256": "6618b08eb1016d0ce0897575e9723c6053a4b08caf72a69ef3512cec83f85639",
-        "reportSha256": "b4e87ce34b0ebd7d8405ddad77d9e1b8a8f888d07c140cb082735f81f9215ce0",
-        "passed": 2,
-        "skipped": 96
-      }
+      ]
     }
   ],
   "historicalEvidence": [
@@ -387,11 +419,70 @@
         }
       ],
       "boundary": "先前停收实办与旧范围复核保留原字节，当前裁床接缝不改外发回执服务或原开关；未冒称新候选重跑停收。"
+    },
+    {
+      "testedHead": "d9d5658854a4c4b16652df70a08ef6c6193d43fb",
+      "tree": "ac2924ffd448cd0d3a42abf741e2c734e7f4988b",
+      "previousChecks": [
+        {
+          "id": "c1-current-browser-pg-scope",
+          "kind": "tests",
+          "status": "passed",
+          "exitCode": 0,
+          "testedHead": "5f4bf0c6430228eddd6ae39db0ceaa9224645d5e",
+          "sourceFingerprint": "d8ef5362b8325daa96092e931d04a26336e2a1ce0355a126c213def7511b7770",
+          "command": "node --test --test-reporter=tap /workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-cutting-proof.uRQedKWL/c1-cutting-receipts.test.mjs",
+          "context": "当前精确源码的原 Chromium/PG 裁床红绿、正向两 PO 合同和旧 PG 真实回执逐事实复核，非新的六次独立业务执行。原停收回执保留为历史，不把回环测试当共享验收。",
+          "startedAt": "2026-12-09T06:48:30.047Z",
+          "endedAt": "2026-12-09T06:48:30.236Z",
+          "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-cutting-proof.uRQedKWL/c1-cutting-receipts.tap",
+          "logSha256": "8a9bc88c2dd200d699e9665e3a8b37a96a68466c0501d911f3694350951c825a",
+          "passed": 6,
+          "failed": 0,
+          "skipped": 0,
+          "resultReports": [
+            {
+              "format": "node-tap",
+              "sha256": "8a9bc88c2dd200d699e9665e3a8b37a96a68466c0501d911f3694350951c825a"
+            }
+          ],
+          "rawLogs": [
+            {
+              "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-cutting-proof.uRQedKWL/red-console.log",
+              "sha256": "aa433e1437668318d76d0019356159f82c620626a590eefbefe87e9622195abd"
+            },
+            {
+              "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-cutting-proof.uRQedKWL/green-console.log",
+              "sha256": "81e2a6e280f66b7b74f31888c1179e45a179731b12d58f109dd67f0b4d776fd8"
+            },
+            {
+              "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-cutting-proof.uRQedKWL/red/evidence.json",
+              "sha256": "05e92b7ac67a90110e5dbc7805a56260797e3b48c59bfcd79f227109f420b2cf"
+            },
+            {
+              "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-cutting-proof.uRQedKWL/green/evidence.json",
+              "sha256": "736de90df3f4c8aa2e469abe6b908db0ebc92fb3f8b39a029994be1ec705b7c9"
+            },
+            {
+              "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-cutting-proof.uRQedKWL/green/browser-evidence.json",
+              "sha256": "08545112a87ca913cc11cb0b0a66ce687b85ed015dc3e766ba8986f9d82e0cc2"
+            }
+          ],
+          "legacy": {
+            "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-cutting-proof.uRQedKWL/legacy.qtpVMeX2/run.log",
+            "logSha256": "6618b08eb1016d0ce0897575e9723c6053a4b08caf72a69ef3512cec83f85639",
+            "reportSha256": "b4e87ce34b0ebd7d8405ddad77d9e1b8a8f888d07c140cb082735f81f9215ce0",
+            "passed": 2,
+            "skipped": 96
+          }
+        }
+      ],
+      "boundary": "原已验树的回执保留原 SHA 和内容。新 GitHub 提交字节相同，但不借用旧祖先来通过新历史门禁。"
     }
   ],
   "limitations": [
-    "普通旧手工外发未跑原浏览器新建并读回。已有本地真实 PG 服务创建及旧改期原页面，前者不能替代浏览器烟测。",
     "未连接生产或共享 Acceptance；真实角色投放、真实对象存储、队列、生产类副本及维护/回退未验证。未发真实通知。",
-    "不包含裁床实际办理、收货、工资和后续批次。未开 GitHub PR、Review 或 CI。"
+    "不包含裁床实际办理、收货、工资和后续批次。未开 GitHub PR、Review 或 CI。",
+    "在同一树的新 GitHub SHA 实跑三个本地必要断面；原有只读/改期/修正历史全套回执作为历史，没有因 Git 提交身份变化重跑无关范围。"
   ]
 }
