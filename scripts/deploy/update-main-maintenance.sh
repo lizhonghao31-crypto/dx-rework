@@ -90,7 +90,13 @@ if [[ "$resume" != true ]]; then
   printf '%s\n' "$candidate_sha" > "$state/candidate-sha"
   printf '%s\n' "$active_port" > "$state/candidate-port"
   cp "$state/active.json" "$state/previous-active.json"
-  cp -L "$config" "$state/previous-active-nginx.conf"
+  # A verified pre-migration revert can already be serving this recovery snapshot.
+  if [[ "$config" -ef "$state/previous-active-nginx.conf" ]]; then
+    [[ -f "$state/previous-active-nginx.conf" && ! -L "$state/previous-active-nginx.conf" ]] ||
+      die 'previous nginx config is not a regular snapshot; no maintenance change started'
+  else
+    cp -L "$config" "$state/previous-active-nginx.conf"
+  fi
   node "$tool/scripts/deploy/render-main-maintenance.mjs" "$state/nginx-template.conf" "$state/maintenance.conf"
   node "$tool/scripts/deploy/nginx-workers.mjs" > "$state/maintenance-workers.json"
   phase maintenance-prepared
