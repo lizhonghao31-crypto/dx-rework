@@ -248,5 +248,9 @@
     ,{"version": "0246_m2b_native_first_material_check", "checksum": "9c74654f85cb30ee25a6a438cb3e196b097c037d6b727f6acdd8329cd8d8dc73"}
     ,{"version": "0247_m2b_native_first_paper", "checksum": "b12657027d01c55ffbc27544220b9ba118c5bcbb6b08597fa3a1961e41be7354"}
     ,{"version": "0248_m2b_native_first_time_request_adoption", "checksum": "cc6842eedc012bd389447dc3d45063c6d8e3e7af05f8baa4c4bb55edcd667e60"}
+    ,{"version": "0249_m2c_formal_order_po_structure", "checksum": "e1bb8121a6c541f50550429c634b0f1f44bf9dc9b3b4a9bf311d8f6d96c150ec"}
+    ,{"version": "0250_m2c_formal_quotation_budget_structure", "checksum": "b573440ad3d9bef8cb735825bef996e730b87d0ac34555e98269639b3a4253b9"}
+    ,{"version": "0251_m2c_native_formal_order_time", "checksum": "c15642f0454020c842e1661b62928713e9b91f623927d61255c1d633d9a2a459"}
+    ,{"version": "0252_m2c_formal_budget_ready_fact", "checksum": "f2dcbe85b8e5b79ccd411f31f479132a024d53c9b90a8cc1a533eb28636cb13f"}
   ]
 }

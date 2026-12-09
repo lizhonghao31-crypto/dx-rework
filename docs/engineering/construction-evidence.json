@@ -1,818 +1,297 @@
 {
   "version": 1,
-  "base": "5b40ed6330078158994ec2ba99af85b52708d72b",
-  "sourceFingerprint": "cf0e6c199ab4ad22409af32dbe5d9857b587ce6ed26d919bed1b3f06a780d386",
+  "base": "e32b9b7085eca1d3347e802a8d59a2c196dd6064",
+  "sourceFingerprint": "24cb1b08c57b8d96f988b88b24a6663d54d4d9d65d637b4a36a288aa01e6d0e1",
   "risk": "full",
   "rules": [
     {
-      "rule": "追加所需 0242 至 0248 并保留原 241 迁移，正常启动初始关闭。",
-      "source": "Eric 确认的 Release 并入方案 v4 与 #1199 两轮产品代码独立复审。只限纯开发首发、文员和纸样至第一条裁板待办。",
+      "rule": "原浏览器办理动作成为可重跑用例，数据仅为隔离合成输入，新旧断言保持原结果。",
+      "source": "同一集成分支正式下单与预算前置明确授权，承接 Release v4 与固定 Release 1faf2a03aea5ffec2523b7064fe8c49c4871983a。",
       "writes": [
-        ".env.example",
-        "apps/api/migrations/0242_m2b_development_source_structure.sql",
-        "apps/api/migrations/0243_m2b_development_draft_box.sql",
-        "apps/api/migrations/0244_m2b_development_time_company_standard.sql",
-        "apps/api/migrations/0245_m2b_native_development_first_publication.sql",
-        "apps/api/migrations/0246_m2b_native_first_material_check.sql",
-        "apps/api/migrations/0247_m2b_native_first_paper.sql",
-        "apps/api/migrations/0248_m2b_native_first_time_request_adoption.sql",
-        "apps/api/src/app.ts",
+        "tests/acceptance/m2b-first-development/README.md",
+        "tests/acceptance/m2b-first-development/browser.py",
+        "tests/acceptance/m2b-first-development/formal_budget.py",
+        "tests/acceptance/m2b-first-development/probe.ts",
+        "tests/acceptance/m2b-first-development/run-local.sh",
+        "tests/unit/formal-order-budget-contract.test.ts",
+        "tests/unit/formal-order-po-contract.test.ts",
+        "tests/unit/formal-order-time-approval.test.ts"
+      ],
+      "reads": [
+        "tests/acceptance/m2b-first-development/run-local.sh",
+        "tests/acceptance/m2b-first-development/probe.ts",
+        "tests/acceptance/m2b-first-development/formal_budget.py"
+      ],
+      "oldTests": [
+        "tests/integration/m2b-first-development-postgres.test.ts"
+      ],
+      "newTests": [
+        "tests/acceptance/m2b-first-development/formal_budget.py",
+        "tests/unit/formal-order-time-approval.test.ts"
+      ],
+      "initialization": "可丢弃回环数据库，保留既有迁移前缀与测试时钟；没有生产、Release 或 Acceptance 账户、数据、附件或配置。",
+      "dateAndPermission": "按北京时间，已开始来源工时保留；仅当前受权角色、同源同轮及本单精确正式版本，默认入口关闭。",
+      "expectation": "旧首发、核料、纸样、原超期申请、新正式业务的成功和拒绝在同一候选可重跑。",
+      "checks": [
+        "formal-native-browser-pg",
+        "formal-current-targeted",
+        "formal-candidate-typecheck",
+        "formal-exact-248-pg-upgrade",
+        "formal-candidate-migrations"
+      ],
+      "receiptCases": [
+        "M2B_FORMAL_SOURCE_DRAFT_STORAGE_REAL_PG_PASS",
+        "M2B_FORMAL_DRAFT_BOX_NATIVE_ROUTE_PASS",
+        "M2B_EMPTY_DB_SETTINGS_ORIGINAL_BROWSER_PASS",
+        "C1_FORMAL_SAME_SOURCE_PO_IE_CUSTOMER_BUDGET_BROWSER_PASS",
+        "C1_FORMAL_LATE_ORIGINAL_APPROVAL_BROWSER_PASS",
+        "M2B_NATIVE_DESIGN_BROWSER_THROUGH_UNIQUE_CUTTER_PASS"
+      ]
+    },
+    {
+      "rule": "只追加正式下单、原报价冻结、预算结构及原时效证据，不改前序迁移。",
+      "source": "同一集成分支正式下单与预算前置明确授权，承接 Release v4 与固定 Release 1faf2a03aea5ffec2523b7064fe8c49c4871983a。",
+      "writes": [
+        "apps/api/migrations/0249_m2c_formal_order_po_structure.sql",
+        "apps/api/migrations/0250_m2c_formal_quotation_budget_structure.sql",
+        "apps/api/migrations/0251_m2c_native_formal_order_time.sql",
+        "apps/api/migrations/0252_m2c_formal_budget_ready_fact.sql",
         "apps/api/src/platform/migration-manifest.json",
-        "apps/api/src/server.ts",
-        "packages/config/src/index.ts",
-        "scripts/deploy/lib.sh",
         "scripts/deploy/main-maintenance-plans.json"
       ],
       "reads": [
         "apps/api/src/platform/migration-manifest.json",
-        "apps/api/src/server.ts",
-        "packages/config/src/index.ts",
-        "scripts/deploy/main-maintenance-plans.json"
+        "scripts/deploy/main-maintenance-plans.json",
+        "apps/api/src/production-platform/formal-commercial-service.ts"
       ],
       "oldTests": [
         "tests/unit/current-migration-manifest-checksum.test.ts",
-        "tests/unit/config.test.ts"
+        "tests/unit/main-maintenance-plan.test.ts"
       ],
       "newTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts",
-        "tests/acceptance/m2b-first-development/browser.py"
+        "tests/acceptance/m2b-first-development/formal_budget.py",
+        "tests/unit/formal-order-time-approval.test.ts"
       ],
-      "initialization": "低权限带标记的本地库按同源 241 至 248 升级，无历史回填和数据搬运。",
-      "dateAndPermission": "默认不挂业务入口，停收不撤销已发同轮操作权限，背景锁原样；安装、线上启用不授权。",
-      "expectation": "原账本不变，关闭、开启、停收在正式启动进程中按真实输入表现。",
+      "initialization": "可丢弃回环数据库，保留既有迁移前缀与测试时钟；没有生产、Release 或 Acceptance 账户、数据、附件或配置。",
+      "dateAndPermission": "按北京时间，已开始来源工时保留；仅当前受权角色、同源同轮及本单精确正式版本，默认入口关闭。",
+      "expectation": "由独立标记库从真实集成前缀追加升级，维护只登记源码方案，不安装、不写已有业务。",
       "checks": [
-        "m2b-pg-transport-closeout",
-        "m2b-transport-backup",
-        "m2b-transport-normal-browser"
+        "formal-native-browser-pg",
+        "formal-current-targeted",
+        "formal-candidate-typecheck",
+        "formal-exact-248-pg-upgrade",
+        "formal-candidate-migrations"
       ],
       "receiptCases": [
-        "Production manager performs the audited setup from a fresh isolated normal startup",
-        "After actual normal server restart stopped intake blocks new cases and preserves the in-flight case",
-        "Original migration prefix is preserved, no outbound business messages or residual test resources"
+        "M2B_FORMAL_SOURCE_DRAFT_STORAGE_REAL_PG_PASS",
+        "M2B_FORMAL_DRAFT_BOX_NATIVE_ROUTE_PASS",
+        "M2B_EMPTY_DB_SETTINGS_ORIGINAL_BROWSER_PASS",
+        "C1_FORMAL_SAME_SOURCE_PO_IE_CUSTOMER_BUDGET_BROWSER_PASS",
+        "C1_FORMAL_LATE_ORIGINAL_APPROVAL_BROWSER_PASS",
+        "M2B_NATIVE_DESIGN_BROWSER_THROUGH_UNIQUE_CUTTER_PASS"
       ]
     },
     {
-      "rule": "原设计来源、未编号草稿、实发号与首轮板房关系在同一事务内有一致回执。",
-      "source": "Eric 确认的 Release 并入方案 v4 与 #1199 两轮产品代码独立复审。只限纯开发首发、文员和纸样至第一条裁板待办。",
+      "rule": "从原设计、原待办与管理入口办理，默认未配置不挂正式入口，独立于既有开发样板。",
+      "source": "同一集成分支正式下单与预算前置明确授权，承接 Release v4 与固定 Release 1faf2a03aea5ffec2523b7064fe8c49c4871983a。",
       "writes": [
-        "apps/api/src/pattern-room/first-development-order.ts",
-        "apps/api/src/pattern-room/order-create-repository.ts",
-        "apps/api/src/pattern-room/order-service.ts",
-        "apps/api/src/production-platform/first-development-document-format.ts",
-        "apps/api/src/production-platform/first-development-draft-repository.ts",
-        "apps/api/src/production-platform/first-development-material-rules.ts",
-        "apps/api/src/production-platform/first-development-material-suppliers.ts",
+        ".env.example",
         "apps/api/src/production-platform/first-development-reservation-routes.ts",
-        "apps/api/src/production-platform/first-development-reservation.ts",
-        "apps/api/src/production-platform/task-lifecycle-repository.ts"
-      ],
-      "reads": [
-        "apps/api/src/production-platform/first-development-reservation.ts",
-        "apps/api/src/production-platform/first-development-draft-repository.ts",
-        "apps/api/src/pattern-room/first-development-order.ts"
-      ],
-      "oldTests": [
-        "tests/integration/pattern-room-price-access.test.ts"
-      ],
-      "newTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts",
-        "tests/acceptance/m2b-first-development/browser.py"
-      ],
-      "initialization": "使用合成公司规则、编号和原价格版本，草稿不生成已收单事实、不搬历史。",
-      "dateAndPermission": "校验原作者、来源、轮次、版本。新进件停售拒绝，同载荷回执不重派。",
-      "expectation": "实办首次发号、真实文档、单一刊发和唯一第一轮下游原任务。",
-      "checks": [
-        "m2b-pg-transport-closeout"
-      ],
-      "receiptCases": [
-        "Original blank main fabric reproduces a publication on 9140 and now blocks both entry paths before number or dispatch",
-        "After confirmation the authorized replacement recovers the original pending cutter, with one audited handoff",
-        "After actual normal server restart stopped intake blocks new cases and preserves the in-flight case"
-      ]
-    },
-    {
-      "rule": "保留原报价依据与公司时效；超期采用须当前版本经授权批准。",
-      "source": "Eric 确认的 Release 并入方案 v4 与 #1199 两轮产品代码独立复审。只限纯开发首发、文员和纸样至第一条裁板待办。",
-      "writes": [
-        "apps/api/src/production-platform/first-development-order-time.ts",
-        "apps/api/src/production-platform/first-development-publication.ts",
-        "apps/api/src/production-platform/first-development-time-calendar.ts",
-        "apps/api/src/production-platform/first-development-time-identity.ts"
-      ],
-      "reads": [
-        "apps/api/src/production-platform/first-development-order-time.ts",
-        "apps/api/src/production-platform/first-development-publication.ts",
-        "packages/contracts/src/first-development/order-time.ts"
-      ],
-      "oldTests": [],
-      "noExistingTestsReason": "该纯开发首发审批在 Main 无既有同一原事务测试，采用新增原页面及 PostgreSQL 对照覆盖。",
-      "newTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts",
-        "tests/acceptance/m2b-first-development/browser.py"
-      ],
-      "initialization": "原时效标准和报价依据用于本单，不开放报价页、预算或外部派发。",
-      "dateAndPermission": "预检只读；未批与审批待办阶段不能通过，只有授权批准且明确采用才发号。",
-      "expectation": "同一合成超期单从原页面申请、受权批准、采用并安全重试。",
-      "checks": [
-        "m2b-pg-transport-closeout"
-      ],
-      "receiptCases": [
-        "Original stale approval is withdrawn and the replacement adopted once with one clerk input",
-        "Original migration prefix is preserved, no outbound business messages or residual test resources"
-      ]
-    },
-    {
-      "rule": "已发同轮原文员、纸样、裁板和私有文件按原角色及来源；旧流程后继和通知保持。",
-      "source": "Eric 确认的 Release 并入方案 v4 与 #1199 两轮产品代码独立复审。只限纯开发首发、文员和纸样至第一条裁板待办。",
-      "writes": [
-        "apps/api/src/access/service.ts",
-        "apps/api/src/access/worker-aware-access-service.ts",
-        "apps/api/src/production-platform/development-first-handoffs.ts",
-        "apps/api/src/production-platform/first-development-clerk.ts",
-        "apps/api/src/production-platform/first-development-paper.ts",
-        "apps/api/src/production-platform/first-development-todos.ts",
-        "apps/api/src/production-platform/first-development-worker-document.ts",
-        "apps/api/src/todos/deep-link.ts",
-        "apps/api/src/todos/service.ts",
-        "apps/api/src/tools/attachments.ts",
-        "apps/api/src/tools/plot-file-content.ts",
-        "apps/api/src/tools/storage.ts"
-      ],
-      "reads": [
-        "apps/api/src/access/service.ts",
-        "apps/api/src/todos/service.ts",
-        "apps/api/src/tools/attachments.ts",
-        "apps/api/src/production-platform/first-development-paper.ts"
-      ],
-      "oldTests": [
-        "tests/integration/acceptance-role-session-postgres.test.ts",
-        "tests/integration/employee-access-lifecycle-postgres.test.ts"
-      ],
-      "newTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts",
-        "tests/acceptance/m2b-first-development/browser.py"
-      ],
-      "initialization": "角色定义不是给真人授权；旧角色绑定、共享附件和旧待办不迁移。",
-      "dateAndPermission": "默认不列可分配新角色并拒新授；历史及原岗原轮仍可办。无角色、非当前经办和别单不能下载。",
-      "expectation": "文员核料、纸样、唯一裁板；旧主管派工和实际完工后只有设计师能办理唯一交接，主管原信息通知保留。",
-      "checks": [
-        "m2b-pg-transport-closeout",
-        "m2b-transport-chain"
-      ],
-      "receiptCases": [
-        "An invalid fixed cutter before material confirmation leaves the same clerk task ready",
-        "After confirmation the authorized replacement recovers the original pending cutter, with one audited handoff",
-        "After actual normal server restart stopped intake blocks new cases and preserves the in-flight case",
-        "Default off preserves the legacy handoff and rejects unrelated attachment access"
-      ]
-    },
-    {
-      "rule": "原页面负责显示实际配置，真实业务守卫始终由服务端决定，不增加其他业务入口。",
-      "source": "Eric 确认的 Release 并入方案 v4 与 #1199 两轮产品代码独立复审。只限纯开发首发、文员和纸样至第一条裁板待办。",
-      "writes": [
+        "apps/api/src/production-platform/formal-order-routes.ts",
+        "apps/api/src/server.ts",
         "apps/web/src/App.tsx",
-        "apps/web/src/attachment-identity.css",
-        "apps/web/src/attachment-identity.tsx",
-        "apps/web/src/attachment-upload-recovery.ts",
-        "apps/web/src/components.tsx",
-        "apps/web/src/designer-astryx.ts",
-        "apps/web/src/development-assignment-table.tsx",
-        "apps/web/src/development-document-fields.tsx",
-        "apps/web/src/development-entry-controls.tsx",
-        "apps/web/src/development-material-bulk.ts",
-        "apps/web/src/development-material-check.tsx",
-        "apps/web/src/development-material-supplier-picker.tsx",
-        "apps/web/src/development-material-verification.css",
-        "apps/web/src/development-material-verification.tsx",
-        "apps/web/src/development-pattern-link.tsx",
-        "apps/web/src/development-required-label.css",
-        "apps/web/src/development-required-label.tsx",
-        "apps/web/src/development-return-issues.tsx",
-        "apps/web/src/development-technical-workspace.css",
-        "apps/web/src/development-technical-workspace.tsx",
         "apps/web/src/digital-development-create-form.tsx",
-        "apps/web/src/digital-development-editing.ts",
-        "apps/web/src/digital-development-upload.ts",
-        "apps/web/src/digital-development.css",
-        "apps/web/src/digital-workspace-copy.ts",
-        "apps/web/src/document-editor.css",
-        "apps/web/src/document-editor.tsx",
-        "apps/web/src/first-development-clerk-page.tsx",
-        "apps/web/src/first-development-execution-client.ts",
-        "apps/web/src/first-development-paper-client.tsx",
+        "apps/web/src/formal-order-workspace.tsx",
         "apps/web/src/my-todos-page.tsx",
-        "apps/web/src/order-time-application.tsx",
-        "apps/web/src/order-time-request-page.tsx",
-        "apps/web/src/order-time-request.css",
-        "apps/web/src/request-failure-message.ts",
-        "apps/web/src/request-response-feedback.ts",
-        "apps/web/src/todo-query-state.ts",
-        "apps/web/src/use-digital-detail-navigation-guard.ts",
-        "apps/web/src/workbench-action.tsx",
-        "apps/web/src/workbench-development-sheet-fields.tsx",
-        "apps/web/src/workbench-material-amount.ts"
+        "apps/web/src/pattern-room-page.tsx",
+        "packages/config/src/index.ts"
       ],
       "reads": [
+        "apps/api/src/server.ts",
         "apps/web/src/App.tsx",
         "apps/web/src/digital-development-create-form.tsx",
-        "apps/web/src/first-development-clerk-page.tsx",
         "apps/web/src/my-todos-page.tsx"
       ],
       "oldTests": [
-        "tests/unit/business-chain-ui-contract.test.ts"
+        "tests/unit/config.test.ts",
+        "tests/integration/m2b-first-development-postgres.test.ts"
       ],
       "newTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts",
-        "tests/acceptance/m2b-first-development/browser.py"
+        "tests/acceptance/m2b-first-development/formal_budget.py",
+        "tests/unit/formal-order-time-approval.test.ts"
       ],
-      "initialization": "用固定构建与真实浏览器在隔离环境实办，保留旧菜单与原待办。",
-      "dateAndPermission": "关闭不进新页面、停收允许已发任务，附件链接只向合法原岗。",
-      "expectation": "原设计页面到下一岗和默认全关旧板房，从第一岗用品原附件接续。",
+      "initialization": "可丢弃回环数据库，保留既有迁移前缀与测试时钟；没有生产、Release 或 Acceptance 账户、数据、附件或配置。",
+      "dateAndPermission": "按北京时间，已开始来源工时保留；仅当前受权角色、同源同轮及本单精确正式版本，默认入口关闭。",
+      "expectation": "只本人设计可确认，仅原岗位写价与发布，浏览器旧路径及已发布开发单原角色处理不漂移。",
       "checks": [
-        "m2b-pg-transport-closeout",
-        "m2b-transport-canonical-browser"
+        "formal-native-browser-pg",
+        "formal-current-targeted",
+        "formal-candidate-typecheck",
+        "formal-exact-248-pg-upgrade",
+        "formal-candidate-migrations"
       ],
       "receiptCases": [
-        "Production manager performs the audited setup from a fresh isolated normal startup",
-        "Original blank main fabric reproduces a publication on 9140 and now blocks both entry paths before number or dispatch",
-        "Designer can navigate 17 original drafts and reopen the unnumbered row",
-        "Default off preserves the legacy handoff and rejects unrelated attachment access"
+        "M2B_FORMAL_SOURCE_DRAFT_STORAGE_REAL_PG_PASS",
+        "M2B_FORMAL_DRAFT_BOX_NATIVE_ROUTE_PASS",
+        "M2B_EMPTY_DB_SETTINGS_ORIGINAL_BROWSER_PASS",
+        "C1_FORMAL_SAME_SOURCE_PO_IE_CUSTOMER_BUDGET_BROWSER_PASS",
+        "C1_FORMAL_LATE_ORIGINAL_APPROVAL_BROWSER_PASS",
+        "M2B_NATIVE_DESIGN_BROWSER_THROUGH_UNIQUE_CUTTER_PASS"
       ]
     },
     {
-      "rule": "工作区及契约准确绑定已实办源码和锁文件，保持旧消费者语义。",
-      "source": "Eric 确认的 Release 并入方案 v4 与 #1199 两轮产品代码独立复审。只限纯开发首发、文员和纸样至第一条裁板待办。",
+      "rule": "同一客户原报价与纸样/IE 依据才能进入草稿与发布；预算精确金额、角色、快照与唯一准备事实联动。",
+      "source": "同一集成分支正式下单与预算前置明确授权，承接 Release v4 与固定 Release 1faf2a03aea5ffec2523b7064fe8c49c4871983a。",
       "writes": [
-        "apps/web/package.json",
-        "package-lock.json",
+        "apps/api/src/production-platform/formal-commercial-service.ts",
+        "apps/api/src/production-platform/quotation-ie-budget-basis.ts",
+        "packages/contracts/src/first-development/digital-budget.ts",
+        "packages/contracts/src/first-development/digital-quotation.ts"
+      ],
+      "reads": [
+        "apps/api/src/production-platform/formal-commercial-service.ts",
+        "packages/contracts/src/first-development/digital-budget.ts",
+        "apps/web/src/formal-order-workspace.tsx"
+      ],
+      "oldTests": [
+        "tests/integration/sourcing-pr03-postgres.test.ts"
+      ],
+      "newTests": [
+        "tests/acceptance/m2b-first-development/formal_budget.py",
+        "tests/unit/formal-order-time-approval.test.ts"
+      ],
+      "initialization": "可丢弃回环数据库，保留既有迁移前缀与测试时钟；没有生产、Release 或 Acceptance 账户、数据、附件或配置。",
+      "dateAndPermission": "按北京时间，已开始来源工时保留；仅当前受权角色、同源同轮及本单精确正式版本，默认入口关闭。",
+      "expectation": "IE 本份价格，本单设计登记实际客户确认，主跟单真实发布，草稿及跨角色拒绝，重试不重复。",
+      "checks": [
+        "formal-native-browser-pg",
+        "formal-current-targeted",
+        "formal-candidate-typecheck",
+        "formal-exact-248-pg-upgrade",
+        "formal-candidate-migrations"
+      ],
+      "receiptCases": [
+        "M2B_FORMAL_SOURCE_DRAFT_STORAGE_REAL_PG_PASS",
+        "M2B_FORMAL_DRAFT_BOX_NATIVE_ROUTE_PASS",
+        "M2B_EMPTY_DB_SETTINGS_ORIGINAL_BROWSER_PASS",
+        "C1_FORMAL_SAME_SOURCE_PO_IE_CUSTOMER_BUDGET_BROWSER_PASS",
+        "C1_FORMAL_LATE_ORIGINAL_APPROVAL_BROWSER_PASS",
+        "M2B_NATIVE_DESIGN_BROWSER_THROUGH_UNIQUE_CUTTER_PASS"
+      ]
+    },
+    {
+      "rule": "正式确认时根据既有开发来源与真实逐 PO 单独算时效；发号来源、原轮次、批准事实与母单原子提交。",
+      "source": "同一集成分支正式下单与预算前置明确授权，承接 Release v4 与固定 Release 1faf2a03aea5ffec2523b7064fe8c49c4871983a。",
+      "writes": [
+        "apps/api/src/production-platform/formal-order-service.ts",
+        "apps/api/src/production-platform/formal-order-time.ts",
         "packages/contracts/package.json",
-        "packages/contracts/src/first-development/auxiliary-catalog.ts",
-        "packages/contracts/src/first-development/digital-craft.ts",
-        "packages/contracts/src/first-development/digital-development.ts",
-        "packages/contracts/src/first-development/digital-production-journey.ts",
         "packages/contracts/src/first-development/digital-production.ts",
-        "packages/contracts/src/first-development/digital-quotation.ts",
-        "packages/contracts/src/first-development/digital-sla.ts",
-        "packages/contracts/src/first-development/material-check.ts",
-        "packages/contracts/src/first-development/order-time.ts",
-        "packages/contracts/src/first-development/paper.ts",
-        "packages/contracts/src/todos.ts"
+        "packages/contracts/src/first-development/formal-order.ts"
       ],
       "reads": [
-        "packages/contracts/src/first-development/digital-development.ts",
-        "packages/contracts/src/first-development/paper.ts",
-        "apps/web/package.json"
+        "apps/api/src/production-platform/formal-order-time.ts",
+        "apps/api/src/production-platform/formal-order-service.ts",
+        "packages/contracts/src/first-development/formal-order.ts"
       ],
       "oldTests": [
-        "tests/unit/business-chain-ui-contract.test.ts"
-      ],
-      "newTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts",
-        "tests/acceptance/m2b-first-development/browser.py"
-      ],
-      "initialization": "同一锁文件及干净源码快照，使用已安装依赖重建，不读未批准的配置。",
-      "dateAndPermission": "新契约只支持本样板，原共享待办与访问授权输入不放宽。",
-      "expectation": "所有变动源文件与干净实办快照逐字相同，前端构建及浏览器可重跑。",
-      "checks": [
-        "m2b-pg-transport-closeout",
-        "m2b-transport-types",
-        "m2b-transport-build",
-        "m2b-transport-package"
-      ],
-      "receiptCases": [
-        "Production manager performs the audited setup from a fresh isolated normal startup",
-        "Original stale approval is withdrawn and the replacement adopted once with one clerk input",
-        "Designer can navigate 17 original drafts and reopen the unnumbered row",
-        "Previously cold-verified contract exports remain identical and the candidate package starts after relocation"
-      ]
-    },
-    {
-      "rule": "永久测试接入已有 runner，隔离资源前缀、真实身份、实办和清理可验证。",
-      "source": "Eric 确认的 Release 并入方案 v4 与 #1199 两轮产品代码独立复审。只限纯开发首发、文员和纸样至第一条裁板待办。",
-      "writes": [
-        "scripts/test-resource-contract.mjs",
-        "scripts/test-suite-plan.mjs",
-        "tests/acceptance/m2b-first-development/README.md",
-        "tests/acceptance/m2b-first-development/browser.py",
-        "tests/acceptance/m2b-first-development/first-design-loopback-storage.ts",
-        "tests/acceptance/m2b-first-development/probe.ts",
-        "tests/acceptance/m2b-first-development/run-local.sh",
-        "tests/integration/m2b-first-development-postgres.test.ts",
-        "tests/unit/config.test.ts"
-      ],
-      "reads": [
-        "scripts/test-suite-plan.mjs",
-        "scripts/test-resource-contract.mjs",
-        "scripts/test-database-safety.mjs",
-        "tests/acceptance/m2b-first-development/run-local.sh"
-      ],
-      "oldTests": [
-        "tests/unit/business-chain-schema-cleanup.test.ts"
-      ],
-      "newTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts",
-        "tests/acceptance/m2b-first-development/browser.py"
-      ],
-      "initialization": "只使用带标记低权限回环库、合成身份与本地对象地址，全部清理。 客户端 URL 与 pg 实际目标仍要求回环；库名、身份、唯一标记、低权限和已登记 schema 由原契约把关。",
-      "dateAndPermission": "原用例先红后绿，账本和清洁快照有独立证据，不泄露会话、签名网址或真实文件。",
-      "expectation": "实际保留定向 Vitest、原页面 Chromium 正反以及独立可命名回执复核。 发布端口转发时 PostgreSQL 的服务端监听地址不参与客户端回环判定，不增加网段白名单。",
-      "checks": [
-        "m2b-pg-transport-closeout",
-        "m2b-transport-postgres",
-        "m2b-transport-forwarded",
-        "m2b-transport-direct",
-        "m2b-transport-lifecycle"
-      ],
-      "receiptCases": [
-        "Production manager performs the audited setup from a fresh isolated normal startup",
-        "Designer can navigate 17 original drafts and reopen the unnumbered row",
-        "Original migration prefix is preserved, no outbound business messages or residual test resources",
-        "A real forwarded PG listener exposed the old address assertion before DDL and the corrected client guard runs all nine tests",
-        "The current exact tree runs six mapped PG suites and both follow-on receipt lanes with 307 passed and clean resources"
-      ]
-    },
-    {
-      "rule": "正式开关只挂载首轮样板管理，所需公司时效、编号、固定裁板、实际所需品牌由授权人从受支持入口配置。",
-      "source": "GitHub Codex Review 8fafac3 P1 discussion_r4839565370 和本批限定复验。",
-      "writes": [
-        "apps/api/src/production-platform/first-development-settings.ts",
-        "apps/api/src/production-platform/first-development-reservation-routes.ts",
-        "apps/api/src/server.ts",
-        "apps/web/src/App.tsx",
-        "apps/web/src/first-development-settings-page.tsx",
-        "apps/web/src/pattern-room-page.tsx",
-        "tests/acceptance/m2b-first-development/settings.py"
-      ],
-      "reads": [
-        "apps/api/src/production-platform/first-development-order-time.ts",
-        "apps/api/src/production-platform/first-development-publication.ts",
-        "apps/api/src/production-platform/first-development-clerk.ts"
-      ],
-      "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts",
-        "tests/acceptance/m2b-first-development/browser.py"
-      ],
-      "newTests": [
-        "tests/acceptance/m2b-first-development/settings.py",
         "tests/integration/m2b-first-development-postgres.test.ts"
       ],
-      "initialization": "低权限 PostgreSQL 16.13 全新空结构无默认业务设置，正式页面填入合成配置并核一次审计。",
-      "dateAndPermission": "仅现有授权生产管理、老板组、Root；默认 OFF 不挂入口，配置本身从不启动接单；普通岗位不得读写配置。",
-      "expectation": "真实配置后正式首发并从原岗位到唯一固定裁板；不扩大报告的报价、裁板办理或其他业务。",
-      "checks": [
-        "m2b-pg-transport-closeout",
-        "m2b-transport-root"
-      ],
-      "receiptCases": [
-        "Production manager performs the audited setup from a fresh isolated normal startup",
-        "After actual normal server restart stopped intake blocks new cases and preserves the in-flight case",
-        "Default off preserves the legacy handoff and rejects unrelated attachment access"
-      ]
-    },
-    {
-      "rule": "草稿无实质变化保持版本，确有变化在同一事务撤回旧申请、阻止旧审批并允许按新版重新提交。",
-      "source": "GitHub Codex Review 8fafac3 P2 discussion_r4839565380。",
-      "writes": [
-        "apps/api/src/production-platform/first-development-reservation.ts",
-        "apps/web/src/order-time-request-page.tsx",
-        "apps/web/src/digital-development-create-form.tsx",
-        "apps/web/src/development-pattern-link.tsx",
-        "packages/contracts/src/first-development/order-time.ts",
-        "packages/contracts/src/first-development/digital-development.ts"
-      ],
-      "reads": [
-        "apps/api/src/production-platform/first-development-draft-repository.ts",
-        "apps/api/src/production-platform/first-development-order-time.ts"
-      ],
-      "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts",
-        "tests/acceptance/m2b-first-development/browser.py"
-      ],
       "newTests": [
-        "tests/acceptance/m2b-first-development/settings.py",
-        "tests/integration/m2b-first-development-postgres.test.ts"
+        "tests/acceptance/m2b-first-development/formal_budget.py",
+        "tests/unit/formal-order-time-approval.test.ts"
       ],
-      "initialization": "借用已有 withdrawn 状态和单来源开放申请约束，不新增历史对象或修改旧迁移。",
-      "dateAndPermission": "遵守当前认证经办和独立审批者；只忽略非业务向导页，不能批准旧版，也不删除原历史。",
-      "expectation": "原审批页显示已撤回且提交拒绝；新申请同键回执不重复，正式审批只发一个号、冻结一份计划并派一笔初始任务。",
+      "initialization": "可丢弃回环数据库，保留既有迁移前缀与测试时钟；没有生产、Release 或 Acceptance 账户、数据、附件或配置。",
+      "dateAndPermission": "按北京时间，已开始来源工时保留；仅当前受权角色、同源同轮及本单精确正式版本，默认入口关闭。",
+      "expectation": "正式超期未批不发号，有权审批才提交，来源批准 JSONB 重读不变、真实字段变化拒绝，按同一已发来源不办两次。",
       "checks": [
-        "m2b-pg-transport-closeout"
+        "formal-native-browser-pg",
+        "formal-current-targeted",
+        "formal-candidate-typecheck",
+        "formal-exact-248-pg-upgrade",
+        "formal-candidate-migrations"
       ],
       "receiptCases": [
-        "Original stale approval is withdrawn and the replacement adopted once with one clerk input",
-        "Original migration prefix is preserved, no outbound business messages or residual test resources"
-      ]
-    },
-    {
-      "rule": "文员无法唯一定位时首发在发号、写计划与派工前终止，身份行锁顺序与原身份刷新一致。",
-      "source": "GitHub Codex Review 8fafac3 P2 discussion_r4839565398；复跑同一实际命令观察到 PostgreSQL 40P01，新增具名并发复现。",
-      "writes": [
-        "apps/api/src/production-platform/development-first-handoffs.ts",
-        "apps/api/src/production-platform/first-development-publication.ts",
-        "apps/api/src/production-platform/first-development-reservation.ts",
-        "apps/api/src/production-platform/first-development-clerk.ts",
-        "apps/api/src/production-platform/first-development-paper.ts",
-        "apps/api/src/production-platform/first-development-settings.ts",
-        "tests/integration/m2b-first-development-postgres.test.ts"
-      ],
-      "reads": [
-        "apps/api/src/production-platform/first-development-todos.ts",
-        "apps/api/src/auth/postgres-store.ts"
-      ],
-      "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts",
-        "tests/acceptance/m2b-first-development/browser.py"
-      ],
-      "newTests": [
-        "tests/acceptance/m2b-first-development/settings.py",
-        "tests/integration/m2b-first-development-postgres.test.ts"
-      ],
-      "initialization": "不重新配置组织角色或真实人员，不为零人或多名情形猜一个人，合成授权恢复唯一后可继续。",
-      "dateAndPermission": "仅首轮样板事务先锁已有活身份再核角色和范围，未改共享认证、其他业务的多文员权限和任务。",
-      "expectation": "零与多人均无发号、计划或任务；唯一经办人出现后原文员和后继可办理；特定并发下不再死锁。",
-      "checks": [
-        "m2b-pg-transport-closeout"
-      ],
-      "receiptCases": [
-        "An invalid fixed cutter before material confirmation leaves the same clerk task ready",
-        "After confirmation the authorized replacement recovers the original pending cutter, with one audited handoff",
-        "After actual normal server restart stopped intake blocks new cases and preserves the in-flight case",
-        "Original migration prefix is preserved, no outbound business messages or residual test resources"
-      ]
-    },
-    {
-      "rule": "原开发草稿箱使用既有 API 页码、总数和下一页返回，支持无编号草稿。",
-      "source": "GitHub Codex Review 8fafac3 P2 discussion_r4839565411。",
-      "writes": [
-        "apps/web/src/digital-development-create-form.tsx",
-        "tests/acceptance/m2b-first-development/browser.py",
-        "tests/acceptance/m2b-first-development/run-local.sh",
-        "tests/acceptance/m2b-first-development/probe.ts"
-      ],
-      "reads": [
-        "apps/api/src/production-platform/first-development-reservation.ts",
-        "apps/api/src/production-platform/first-development-reservation-routes.ts"
-      ],
-      "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts",
-        "tests/acceptance/m2b-first-development/browser.py"
-      ],
-      "newTests": [
-        "tests/acceptance/m2b-first-development/settings.py",
-        "tests/integration/m2b-first-development-postgres.test.ts"
-      ],
-      "initialization": "由真实 API 独立造 17 条当前设计者合成记录，不写业务 SQL。",
-      "dateAndPermission": "复用草稿归属、分类、排序；换分类或筛选回到第一页，打开草稿再返回仍保留当前页。",
-      "expectation": "第一页 15 条、第二页 2 条，成功打开第二页未编号草稿；返回原页并按筛选展示对应结果。",
-      "checks": [
-        "m2b-pg-transport-closeout",
-        "m2b-transport-pagination"
-      ],
-      "receiptCases": [
-        "Designer can navigate 17 original drafts and reopen the unnumbered row"
-      ]
-    },
-    {
-      "rule": "仅首条纯开发样板对进入本轮核料的有效主布要求规格，草稿仍可保存和回补。",
-      "source": "正式第二轮 Codex Review 9140f78，原评论 discussion_r4839980649。原浏览器和低权限 PostgreSQL 16.13 红绿实证。",
-      "writes": [
-        "apps/api/src/production-platform/first-development-reservation.ts",
-        "apps/web/src/digital-development-create-form.tsx",
-        "packages/contracts/src/first-development/digital-development.ts"
-      ],
-      "reads": [
-        "apps/api/src/production-platform/first-development-clerk.ts",
-        "apps/api/src/production-platform/first-development-material-rules.ts",
-        "apps/api/src/production-platform/first-development-draft-repository.ts"
-      ],
-      "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts",
-        "tests/acceptance/m2b-first-development/browser.py"
-      ],
-      "newTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts"
-      ],
-      "initialization": "沿用241至248，空主布模板和其他材料不新增规格校验，已有业务资料不回填。",
-      "dateAndPermission": "校验只在现有设计原入口和锁住原草稿的真实首发事务，保留原待批授权、核料四项及既有价格重确认。",
-      "expectation": "旧审查版实际发号；候选浏览器点发布和原服务端直接提交均先挡下，不发号不派工；同一草稿补齐并按原规则核价后，只派一笔文员待办。",
-      "checks": [
-        "m2b-pg-transport-closeout"
-      ],
-      "receiptCases": [
-        "Original blank main fabric reproduces a publication on 9140 and now blocks both entry paths before number or dispatch",
-        "After actual normal server restart stopped intake blocks new cases and preserves the in-flight case",
-        "Original migration prefix is preserved, no outbound business messages or residual test resources"
-      ]
-    },
-    {
-      "rule": "核料前确认固定裁板资格，核料后失效只可按授权配置恢复原首轮待交接任务。",
-      "source": "正式第二轮 Codex Review 9140f78，原评论 discussion_r4839980659。真实岗位、正常启动和同一在途任务实证。",
-      "writes": [
-        "apps/api/src/production-platform/development-first-handoffs.ts",
-        "apps/api/src/production-platform/first-development-clerk.ts",
-        "apps/api/src/production-platform/first-development-paper.ts",
-        "apps/api/src/production-platform/first-development-publication.ts",
-        "apps/api/src/production-platform/first-development-settings.ts",
-        "tests/integration/m2b-first-development-postgres.test.ts"
-      ],
-      "reads": [
-        "apps/api/src/production-platform/task-lifecycle-repository.ts",
-        "apps/api/src/production-platform/first-development-todos.ts",
-        "apps/web/src/first-development-settings-page.tsx"
-      ],
-      "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts",
-        "tests/acceptance/m2b-first-development/browser.py"
-      ],
-      "newTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts"
-      ],
-      "initialization": "不新增迁移，不重写历史安排。用现成授权管理入口的最新有效固定裁板配置，并保留配置版本、原同轮任务及恢复审计。",
-      "dateAndPermission": "只处理原核料和原纸样岗位各自可办的同源首轮；接单停收不切断在途。原纸样无法指定任意裁板，只能按授权配置恢复失效的 pending 后继。",
-      "expectation": "核料前失效不消耗原核料任务，不写后继；纸样交接前失效先拒，管控恢复后复用原裁板任务 ID，只写一个交接、一个恢复审计，旧业务不改。",
-      "checks": [
-        "m2b-pg-transport-closeout"
-      ],
-      "receiptCases": [
-        "An invalid fixed cutter before material confirmation leaves the same clerk task ready",
-        "After confirmation the authorized replacement recovers the original pending cutter, with one audited handoff",
-        "After actual normal server restart stopped intake blocks new cases and preserves the in-flight case",
-        "Default off preserves the legacy handoff and rejects unrelated attachment access",
-        "Original migration prefix is preserved, no outbound business messages or residual test resources"
+        "M2B_FORMAL_SOURCE_DRAFT_STORAGE_REAL_PG_PASS",
+        "M2B_FORMAL_DRAFT_BOX_NATIVE_ROUTE_PASS",
+        "M2B_EMPTY_DB_SETTINGS_ORIGINAL_BROWSER_PASS",
+        "C1_FORMAL_SAME_SOURCE_PO_IE_CUSTOMER_BUDGET_BROWSER_PASS",
+        "C1_FORMAL_LATE_ORIGINAL_APPROVAL_BROWSER_PASS",
+        "M2B_NATIVE_DESIGN_BROWSER_THROUGH_UNIQUE_CUTTER_PASS"
       ]
     }
   ],
   "checks": [
     {
-      "id": "m2b-pg-transport-closeout",
-      "kind": "tests",
-      "command": "node /workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/pg-bridge-09759/gate-evidence/verify-transport-receipts.mjs",
       "status": "passed",
       "exitCode": 0,
-      "passed": 13,
+      "testedHead": "e32b9b7085eca1d3347e802a8d59a2c196dd6064",
+      "sourceFingerprint": "24cb1b08c57b8d96f988b88b24a6663d54d4d9d65d637b4a36a288aa01e6d0e1",
+      "context": "约定集成分支的本地独立工作树，锁定 Node 22/npm 10，回环低权限 PostgreSQL 16.13，Chromium 原业务页面与合成同轮身份及回环对象；无现场数据，无外呼。",
+      "id": "formal-native-browser-pg",
+      "kind": "tests",
+      "command": "M2B_BROWSER_CASE=formal-budget bash tests/acceptance/m2b-first-development/run-local.sh",
+      "passed": 6,
       "failed": 0,
       "skipped": 0,
-      "context": "13 项真实日志与结果断言：同源码树的 Chromium、PG16.13、前后转发对照、原业务、43/45/219 共 307 条 PG、38 条生命周期及恢复/打包。旧 GitHub 日志只作历史失败定位。",
-      "testedHead": "73a2d0bcff544e3cf36633b77beb4a713e657431",
-      "executedOnLocalSnapshot": "16441ddd44d7f9519a9891b60b6c575f9b62ea07",
-      "sourceFingerprint": "cf0e6c199ab4ad22409af32dbe5d9857b587ce6ed26d919bed1b3f06a780d386",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/pg-bridge-09759/gate-evidence/verified-receipts.tap",
-      "logSha256": "7acec294730aa0697ab83e4def4203cd1cb0fb19f9e762a8cdc7ef0bd227128c",
-      "startedAt": "2026-12-08T12:50:10.014Z",
-      "endedAt": "2026-12-08T12:50:10.250Z"
+      "logSha256": "99f0fac13116e82376597a3fd8f3a25b74ce2701e5cea1d6dc9cff9df743f20e",
+      "startedAt": "2026-12-09T03:40:53Z",
+      "endedAt": "2026-12-09T03:41:40Z"
     },
     {
-      "id": "m2b-transport-postgres",
-      "kind": "tests",
-      "command": "node scripts/run-business-chain-gate.mjs --full-gate",
       "status": "passed",
       "exitCode": 0,
-      "passed": 307,
+      "testedHead": "e32b9b7085eca1d3347e802a8d59a2c196dd6064",
+      "sourceFingerprint": "24cb1b08c57b8d96f988b88b24a6663d54d4d9d65d637b4a36a288aa01e6d0e1",
+      "context": "约定集成分支的本地独立工作树，锁定 Node 22/npm 10，回环低权限 PostgreSQL 16.13，Chromium 原业务页面与合成同轮身份及回环对象；无现场数据，无外呼。",
+      "id": "formal-current-targeted",
+      "kind": "tests",
+      "command": "node node_modules/vitest/vitest.mjs run 下单、时效审批、预算、迁移维护、清单及配置定向（--maxWorkers=1 --reporter=verbose）",
+      "passed": 177,
       "failed": 0,
       "skipped": 0,
-      "context": "本地 Node 22.22.2、低权限 PostgreSQL 16.13，六个 mapped、一并覆盖 Root 和业务链，27 套件 307 通过，零 skips；本地转发非 GitHub Alpine Docker。",
-      "testedHead": "73a2d0bcff544e3cf36633b77beb4a713e657431",
-      "executedOnLocalSnapshot": "16441ddd44d7f9519a9891b60b6c575f9b62ea07",
-      "sourceFingerprint": "cf0e6c199ab4ad22409af32dbe5d9857b587ce6ed26d919bed1b3f06a780d386",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/pg-bridge-09759/canonical-pg.log",
-      "logSha256": "31d067df37cfe6525d4bb4b4c0174312e756aed9f7359f160cbe2e4a7b823f60",
-      "startedAt": "2026-12-08T12:38:34.791Z",
-      "endedAt": "2026-12-08T12:42:23.765Z"
+      "logSha256": "ef3188edb8323edbb3b410fef0a72e878cf16bbb036f3dd42679684fcf528dc9",
+      "startedAt": "2026-12-09T03:40:53Z",
+      "endedAt": "2026-12-09T03:41:35Z"
     },
     {
-      "id": "m2b-transport-root",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "e32b9b7085eca1d3347e802a8d59a2c196dd6064",
+      "sourceFingerprint": "24cb1b08c57b8d96f988b88b24a6663d54d4d9d65d637b4a36a288aa01e6d0e1",
+      "context": "约定集成分支的本地独立工作树，锁定 Node 22/npm 10，回环低权限 PostgreSQL 16.13，Chromium 原业务页面与合成同轮身份及回环对象；无现场数据，无外呼。",
+      "id": "formal-candidate-typecheck",
       "kind": "command",
-      "command": "node scripts/run-business-chain-gate.mjs --full-gate --verify-receipt",
-      "status": "passed",
-      "exitCode": 0,
-      "context": "对同一本地执行的真实原 Root 计划、身份与资源回执复核，不伪装第二次运行。",
-      "testedHead": "73a2d0bcff544e3cf36633b77beb4a713e657431",
-      "executedOnLocalSnapshot": "16441ddd44d7f9519a9891b60b6c575f9b62ea07",
-      "sourceFingerprint": "cf0e6c199ab4ad22409af32dbe5d9857b587ce6ed26d919bed1b3f06a780d386",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/pg-bridge-09759/root-audit-receipt.log",
-      "logSha256": "4292828464be230077f9c81c67017b7ff3f7367d85c10318f1083729e7893766",
-      "startedAt": "2026-12-08T12:42:23.785Z",
-      "endedAt": "2026-12-08T12:42:23.941Z"
+      "command": "npm run typecheck",
+      "logSha256": "3ddab9e183c1dabc8a0f04e95227bc4c4038cf50a3993b7a2e58d8f78e09bf8e",
+      "startedAt": "2026-12-09T03:40:53Z",
+      "endedAt": "2026-12-09T03:41:35Z"
     },
     {
-      "id": "m2b-transport-chain",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "e32b9b7085eca1d3347e802a8d59a2c196dd6064",
+      "sourceFingerprint": "24cb1b08c57b8d96f988b88b24a6663d54d4d9d65d637b4a36a288aa01e6d0e1",
+      "context": "约定集成分支的本地独立工作树，锁定 Node 22/npm 10，回环低权限 PostgreSQL 16.13，Chromium 原业务页面与合成同轮身份及回环对象；无现场数据，无外呼。",
+      "id": "formal-exact-248-pg-upgrade",
       "kind": "command",
-      "command": "node scripts/run-business-chain-gate.mjs --full-gate --verify-receipt",
-      "status": "passed",
-      "exitCode": 0,
-      "context": "对同一本地执行的业务链计划和回执复核；真实外部 OSS 预检未配置。",
-      "testedHead": "73a2d0bcff544e3cf36633b77beb4a713e657431",
-      "executedOnLocalSnapshot": "16441ddd44d7f9519a9891b60b6c575f9b62ea07",
-      "sourceFingerprint": "cf0e6c199ab4ad22409af32dbe5d9857b587ce6ed26d919bed1b3f06a780d386",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/pg-bridge-09759/business-chain-receipt.log",
-      "logSha256": "4292828464be230077f9c81c67017b7ff3f7367d85c10318f1083729e7893766",
-      "startedAt": "2026-12-08T12:42:23.953Z",
-      "endedAt": "2026-12-08T12:42:24.081Z"
+      "command": "bash formal-schema-check-252.sh（外置）",
+      "logSha256": "bae8caac41effc73cafcc506d370f471bb6671e0446798c06bb365d7f4ecb967",
+      "startedAt": "2026-12-09T03:40:53Z",
+      "endedAt": "2026-12-09T03:41:35Z"
     },
     {
-      "id": "m2b-transport-forwarded",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "e32b9b7085eca1d3347e802a8d59a2c196dd6064",
+      "sourceFingerprint": "24cb1b08c57b8d96f988b88b24a6663d54d4d9d65d637b4a36a288aa01e6d0e1",
+      "context": "约定集成分支的本地独立工作树，锁定 Node 22/npm 10，回环低权限 PostgreSQL 16.13，Chromium 原业务页面与合成同轮身份及回环对象；无现场数据，无外呼。",
+      "id": "formal-candidate-migrations",
       "kind": "command",
-      "command": "bash /workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/pg-bridge-09759/run-pg.sh bridge",
-      "status": "passed",
-      "exitCode": 0,
-      "context": "实际仅回环端口转发，客户端 127.0.0.1、后端 127.0.0.2/32；九条均通过，未标记库及超级用户拒绝，栈全部清理。",
-      "testedHead": "73a2d0bcff544e3cf36633b77beb4a713e657431",
-      "executedOnLocalSnapshot": "16441ddd44d7f9519a9891b60b6c575f9b62ea07",
-      "sourceFingerprint": "cf0e6c199ab4ad22409af32dbe5d9857b587ce6ed26d919bed1b3f06a780d386",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/pg-bridge-09759/bridge-result.log",
-      "logSha256": "f7c9b033937181da74994163b73297b3753a6b6c23fea157eb864b944f1c2a63",
-      "startedAt": "2026-12-08T12:38:10.252Z",
-      "endedAt": "2026-12-08T12:42:24.845Z"
-    },
-    {
-      "id": "m2b-transport-direct",
-      "kind": "command",
-      "command": "bash /workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/pg-bridge-09759/run-pg.sh local",
-      "status": "passed",
-      "exitCode": 0,
-      "context": "真实 PG16.13 直连回环，九条定向绿且独立资源清理成功。",
-      "testedHead": "73a2d0bcff544e3cf36633b77beb4a713e657431",
-      "executedOnLocalSnapshot": "16441ddd44d7f9519a9891b60b6c575f9b62ea07",
-      "sourceFingerprint": "cf0e6c199ab4ad22409af32dbe5d9857b587ce6ed26d919bed1b3f06a780d386",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/pg-bridge-09759/local-result.log",
-      "logSha256": "be506fd0f35ae0d648da9c2092601df4f75727ccd5f282560e46ce1f16b473aa",
-      "startedAt": "2026-12-08T12:40:27.222Z",
-      "endedAt": "2026-12-08T12:40:45.574Z"
-    },
-    {
-      "id": "m2b-transport-lifecycle",
-      "kind": "tests",
-      "command": "bash /workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/pg-bridge-09759/package-lifecycle.sh /workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/pg-bridge-09759 lifecycle",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 38,
-      "failed": 0,
-      "skipped": 0,
-      "context": "原矩阵只校验 22 项结构与候选绑定，另实际有 38 条生命周期测试通过；没有真实部署。",
-      "testedHead": "73a2d0bcff544e3cf36633b77beb4a713e657431",
-      "executedOnLocalSnapshot": "16441ddd44d7f9519a9891b60b6c575f9b62ea07",
-      "sourceFingerprint": "cf0e6c199ab4ad22409af32dbe5d9857b587ce6ed26d919bed1b3f06a780d386",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/pg-bridge-09759/lifecycle-result.log",
-      "logSha256": "d411c3ef5db3be7d6d062ee4a768ee8338bcfb199e9cbc027a7d9fb48548f436",
-      "startedAt": "2026-12-08T12:41:10.697Z",
-      "endedAt": "2026-12-08T12:41:18.090Z"
-    },
-    {
-      "id": "m2b-transport-backup",
-      "kind": "command",
-      "command": "bash /workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/pg-bridge-09759/run-pg.sh backup",
-      "status": "passed",
-      "exitCode": 0,
-      "context": "当前源真实本地备份按原脚本向独立空库恢复，逐项核 248 迁移与一条合成记录，随后清理。",
-      "testedHead": "73a2d0bcff544e3cf36633b77beb4a713e657431",
-      "executedOnLocalSnapshot": "16441ddd44d7f9519a9891b60b6c575f9b62ea07",
-      "sourceFingerprint": "cf0e6c199ab4ad22409af32dbe5d9857b587ce6ed26d919bed1b3f06a780d386",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/pg-bridge-09759/backup-result.log",
-      "logSha256": "579a1a89bee016c76e7d8120aad92aae71d5da74faebd5d2197c8b7d8f1b8397",
-      "startedAt": "2026-12-08T12:40:45.578Z",
-      "endedAt": "2026-12-08T12:40:53.378Z"
-    },
-    {
-      "id": "m2b-transport-types",
-      "kind": "command",
-      "command": "npm run typecheck --workspaces --if-present",
-      "status": "passed",
-      "exitCode": 0,
-      "context": "当前源执行全工作区 Typecheck，保留先前独立冷检出诊断为历史，不宣称本轮是无 dist 的冷检出。",
-      "testedHead": "73a2d0bcff544e3cf36633b77beb4a713e657431",
-      "executedOnLocalSnapshot": "16441ddd44d7f9519a9891b60b6c575f9b62ea07",
-      "sourceFingerprint": "cf0e6c199ab4ad22409af32dbe5d9857b587ce6ed26d919bed1b3f06a780d386",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/pg-bridge-09759/candidate-typecheck.log",
-      "logSha256": "f4c98cd5535ac9391353abb9772194838f535d71e8d5851f5c73a2f61665d63b",
-      "startedAt": "2026-12-08T12:41:49.181Z",
-      "endedAt": "2026-12-08T12:42:11.637Z"
-    },
-    {
-      "id": "m2b-transport-build",
-      "kind": "command",
-      "command": "npm run build --workspaces --if-present",
-      "status": "passed",
-      "exitCode": 0,
-      "context": "当前源重建应用和包，全工作区构建通过，不使用旧包冒充当前打包。",
-      "testedHead": "73a2d0bcff544e3cf36633b77beb4a713e657431",
-      "executedOnLocalSnapshot": "16441ddd44d7f9519a9891b60b6c575f9b62ea07",
-      "sourceFingerprint": "cf0e6c199ab4ad22409af32dbe5d9857b587ce6ed26d919bed1b3f06a780d386",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/pg-bridge-09759/candidate-build.log",
-      "logSha256": "355c86844d63addf2b4495789d6d2d61aef26ff8fe96a9030c60173dcb1646fc",
-      "startedAt": "2026-12-08T12:43:00.388Z",
-      "endedAt": "2026-12-08T12:43:28.384Z"
-    },
-    {
-      "id": "m2b-transport-package",
-      "kind": "command",
-      "command": "bash /workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/pg-bridge-09759/package-lifecycle.sh /workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/pg-bridge-09759 package",
-      "status": "passed",
-      "exitCode": 0,
-      "context": "真实本地包、SHA256、搬移后再次回环 live/version 均通过，不部署。",
-      "testedHead": "73a2d0bcff544e3cf36633b77beb4a713e657431",
-      "executedOnLocalSnapshot": "16441ddd44d7f9519a9891b60b6c575f9b62ea07",
-      "sourceFingerprint": "cf0e6c199ab4ad22409af32dbe5d9857b587ce6ed26d919bed1b3f06a780d386",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/pg-bridge-09759/package-result.log",
-      "logSha256": "83db4abf2f23079a18139193554728e2e80f66c0962c1de60af301134d2de7d7",
-      "startedAt": "2026-12-08T12:43:28.448Z",
-      "endedAt": "2026-12-08T12:44:12.635Z"
-    },
-    {
-      "id": "m2b-transport-normal-browser",
-      "kind": "command",
-      "command": "M2B_PROOF_TREE=e79ac9c1268d418672187ac868902619217356cb bash /workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/handoff-last-review/run.sh",
-      "status": "passed",
-      "exitCode": 0,
-      "context": "当前树运行正式启动与真实 Chromium 原页面，恢复唯一裁板、在途停收、默认关旧链和私有附件。",
-      "testedHead": "73a2d0bcff544e3cf36633b77beb4a713e657431",
-      "executedOnLocalSnapshot": "16441ddd44d7f9519a9891b60b6c575f9b62ea07",
-      "sourceFingerprint": "cf0e6c199ab4ad22409af32dbe5d9857b587ce6ed26d919bed1b3f06a780d386",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/pg-bridge-09759/current-normal-browser.log",
-      "logSha256": "4688a2d5b02525310659375936b573f102d526ac4f710dfd19b5da6504bf69a4",
-      "startedAt": "2026-12-08T12:47:23.545Z",
-      "endedAt": "2026-12-08T12:48:17.608Z"
-    },
-    {
-      "id": "m2b-transport-canonical-browser",
-      "kind": "command",
-      "command": "bash tests/acceptance/m2b-first-development/run-local.sh",
-      "status": "passed",
-      "exitCode": 0,
-      "context": "当前树原浏览器两张合成单，真实低权限 PostgreSQL，原超期审批和清理。",
-      "testedHead": "73a2d0bcff544e3cf36633b77beb4a713e657431",
-      "executedOnLocalSnapshot": "16441ddd44d7f9519a9891b60b6c575f9b62ea07",
-      "sourceFingerprint": "cf0e6c199ab4ad22409af32dbe5d9857b587ce6ed26d919bed1b3f06a780d386",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/pg-bridge-09759/current-browser/run.log",
-      "logSha256": "aa303393ed653c9011d1aad2fa14ca50048478a3e30e8c0cf18758e54cb44ab3",
-      "startedAt": "2026-12-08T12:47:29.118Z",
-      "endedAt": "2026-12-08T12:48:12.224Z"
-    },
-    {
-      "id": "m2b-transport-pagination",
-      "kind": "command",
-      "command": "M2B_BROWSER_CASE=pagination bash tests/acceptance/m2b-first-development/run-local.sh",
-      "status": "passed",
-      "exitCode": 0,
-      "context": "当前树 Chromium 从原草稿箱 15+2 分页，重开原无编号草稿、筛选与清理。",
-      "testedHead": "73a2d0bcff544e3cf36633b77beb4a713e657431",
-      "executedOnLocalSnapshot": "16441ddd44d7f9519a9891b60b6c575f9b62ea07",
-      "sourceFingerprint": "cf0e6c199ab4ad22409af32dbe5d9857b587ce6ed26d919bed1b3f06a780d386",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/contract-clean-ci/pg-bridge-09759/current-pagination/run.log",
-      "logSha256": "6472389b9206fe047782e9a8d69cbd8b226ac159647dde316985deade9bf57a6",
-      "startedAt": "2026-12-08T12:47:29.005Z",
-      "endedAt": "2026-12-08T12:47:43.124Z"
+      "command": "node scripts/check-migrations.mjs",
+      "logSha256": "5a3dcf11205ecef8cbe593e541cab602a0e59bc1fa01872bf27d9ac7e58a89ed",
+      "startedAt": "2026-12-09T03:40:53Z",
+      "endedAt": "2026-12-09T03:41:35Z"
     }
-  ],
-  "evidenceBoundary": {
-    "testedProductTree": "e79ac9c1268d418672187ac868902619217356cb",
-    "previousRemoteHead": "09759aae3da1ac84fd6173e15efb9c6ea30036f9",
-    "m1HistoryPreservedAt": "68725ff3dac1add8dce709ed45942921a8129020",
-    "caveat": "历史汇总日志不伪造用例名。旧浏览器完成交接，外部汇总断言没列基线原有主管信息通知；回执核验明确区分唯一可办理交接与只读通知。没有真实 OSS 或生产验收证明。",
-    "originals": {
-      "red": {
-        "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/red-vitest.log",
-        "sha256": "4fc87a0a97ee0ae86f1d1d5a3ec50ac3c82cf962147a88caf222dc3e9261ba9a"
-      },
-      "oldBrowser": {
-        "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/normal-server-proof/run.SrxMXc1r/browser-results.json",
-        "sha256": "d3d6909c3e935d1533e6ea691d2e89637271bc54d46922949b664474c7a09809"
-      },
-      "oldDatabase": {
-        "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/normal-server-proof/run.SrxMXc1r/run.log",
-        "sha256": "46ba585a4e1e13328bd388b86d178e030dd2068845a1d9f2587107e2cfd0bd32"
-      },
-      "formalDatabase": {
-        "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/normal-server-proof/run.HsZq4Nzh/summary.json",
-        "sha256": "28979ba8329cf21741965540d733b908cd246f6e8e4cd35f8b42f9a9b15e0b20"
-      },
-      "formalBrowser": {
-        "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/normal-server-proof/run.HsZq4Nzh/browser-evidence.json",
-        "sha256": "83612eccd0d469da1454d7e2619b225810a38415056e9e983433048c43aa8b6b"
-      },
-      "late": {
-        "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2b-pattern-proof/review-fix/clean-browser/browser-evidence.json",
-        "sha256": "4f3f2f40e227093ddc928cf3615114672a5dc042b5fe745353b8405e33539be8"
-      }
-    },
-    "fixesSourceCommit": "73a2d0bcff544e3cf36633b77beb4a713e657431",
-    "coldLocalSnapshot": "66fb0065761578216b232d001c2b267aa950a892",
-    "currentReprovenScope": "真实本地 PG 16.13 端口转发及直连、307 项 PG、38 项生命周期、Chromium、隔离恢复 248 项账本和打包搬移。没有 GitHub PG16.16 Alpine 容器、外部 OSS、生产或现有 Acceptance 实测。",
-    "previousGitHubFull": {
-      "run": 48052353941,
-      "head": "0808f12d13ee622e946e6b8bd47ce58f9ea40f6e",
-      "base": "68725ff3dac1add8dce709ed45942921a8129020",
-      "conclusion": "failure",
-      "job": "Typecheck",
-      "url": "https://github.com/lizhonghao31-crypto/dx-rework/actions/runs/48052353941/job/147429128522"
-    },
-    "githubBoundary": "上述冷检出和浏览器结果均为本地。旧 GitHub Full 仅作失败根因证据，本源码未借用旧 Gate 或第三轮 Review。",
-    "localSnapshot": "16441ddd44d7f9519a9891b60b6c575f9b62ea07",
-    "previousTransportGitHubFull": {
-      "run": 48058814162,
-      "head": "09759aae3da1ac84fd6173e15efb9c6ea30036f9",
-      "conclusion": "failure",
-      "step": "mapped PostgreSQL beforeAll rejected a container-side inet_server_addr",
-      "url": "https://github.com/lizhonghao31-crypto/dx-rework/actions/runs/48058814162/job/147451417870"
-    }
-  }
+  ]
 }

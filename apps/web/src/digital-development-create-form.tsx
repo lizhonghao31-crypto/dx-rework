@@ -19,6 +19,7 @@ import {createClientRequestId} from "./client-request-id.js";
 import {firstDevelopmentExecutionRequest,ExecutionResponseError} from "./first-development-execution-client.js";
 import {uploadDevelopmentMaterial} from "./digital-development-upload.js";
 import {registerInternalNavigationGuard} from "./internal-navigation.js";
+import {ConfirmCustomerOrder} from "./formal-order-workspace.js";
 import "./digital-development.css";
 
 const urls=createWebUrls(import.meta.env.BASE_URL);
@@ -30,7 +31,7 @@ type LocalPicture={id:string;kind:FileKind;file:File;preview:string};
 type SavedAction={path:string;method:string;body:unknown;key:string};
 type Publication={sourceId:string;input:{expectedVersion:number;patternOrder:DevelopmentPatternChoice};key:string};
 type Options={creationEnabled:boolean;serverToday:string;minimumInitialCustomerDate:string;workbenchNumberedCreation:boolean;
-  orderTimeEnabled:boolean;customers:Array<{code:string;name:string;productGroups:Order["productGroup"][];defaultMerchandiserId:string|null}>};
+  orderTimeEnabled:boolean;formalEnabled?:boolean;customers:Array<{code:string;name:string;productGroups:Order["productGroup"][];defaultMerchandiserId:string|null}>};
 const GROUPS=["男装","女装","男童","女童"] as const;
 const SERIES=Array.from({length:12},(_,i)=>"P"+String(i+1).padStart(2,"0"));
 const matches=(actual:DevelopmentSheet,sourceId:string,version:number,state:"draft"|"published")=>
@@ -208,6 +209,7 @@ export function DevelopmentCreateForm({options,existingDraft,onCancel,onCreated}
   {error&&<DocumentErrors error={error} issues={[]}/>}
   {notice&&<p role="status">{notice}</p>}
   {published&&<p role="status">开发资料已发布，订单ID：<strong>{sheet.designStyleNo}</strong></p>}
+  {published&&options.formalEnabled&&<ConfirmCustomerOrder sheet={sheet} customers={options.customers}/>}
   {timing&&<aside aria-label="本单时效结果"><p>{timing.feasibility==="sufficient"?"本单时效充足":"本单时效待处理"}，可用 {timing.availableMinutes??"待核"} 分钟，需 {timing.requiredMinutes??"待核"} 分钟</p></aside>}
   {timing?.feasibility==="insufficient"&&timeOperation&&
     <FirstDevelopmentTimeApplication key={timing.fingerprint} operation={timeOperation} check={timing}/>}

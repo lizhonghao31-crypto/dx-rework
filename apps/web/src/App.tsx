@@ -68,8 +68,12 @@ const { pageUrl, apiUrl } = createWebUrls(import.meta.env.BASE_URL);
 const FirstDevelopmentClerkPage = lazy(() => import("./first-development-clerk-page.js")
   .then(module => ({ default: module.FirstDevelopmentClerkPage })));
 
+const FormalOrderSettingsPage=lazy(()=>import("./formal-order-workspace.js").then(m=>({default:m.FormalOrderSettingsPage})));
+const FormalQuotationWorkspace=lazy(()=>import("./formal-order-workspace.js").then(m=>({default:m.FormalQuotationWorkspace})));
+const FormalTimeRequestPage=lazy(()=>import("./formal-order-workspace.js").then(m=>({default:m.FormalTimeRequestPage})));
+
 function useFirstDevelopmentPilotRoute(active: boolean) {
-  const [state, setState] = useState<"pending" | "mounted" | "off">("pending");
+  const [state, setState] = useState<"pending" | "mounted" | "formal" | "off">("pending");
   useEffect(() => {
     if (!active) { setState("pending"); return; }
     const controller = new AbortController();
@@ -79,9 +83,9 @@ function useFirstDevelopmentPilotRoute(active: boolean) {
         const response = await fetch(apiUrl("digital-production/pilot-state"), {
           credentials: "include", cache: "no-store", signal: controller.signal,
         });
-        const value = response.ok ? await response.json() as { mode?: unknown } : undefined;
+        const value = response.ok ? await response.json() as { mode?: unknown; formalEnabled?: unknown } : undefined;
         if (!controller.signal.aborted) {
-          setState(value?.mode === "accepting" || value?.mode === "stopped" ? "mounted" : "off");
+          setState(value?.mode === "accepting" || value?.mode === "stopped" ? (value.formalEnabled===true?"formal":"mounted") : "off");
         }
       } catch {
         if (!controller.signal.aborted) setState("off");
@@ -318,8 +322,21 @@ function AppRoutes() {
   const cuttingOrderMatch = path.match(/^\/ui\/cutting\/orders\/([0-9a-f-]{36})$/i);
   let page;
   if (pilotEntry && pilotRoute === "pending") return <PlatformEntryChecking />;
-  if (pilotEntry && pilotRoute === "mounted") {
+  if (pilotEntry && (pilotRoute === "mounted" || pilotRoute === "formal")) {
     const nativeEntry=new URLSearchParams(search);
+    if(pilotRoute==="formal"){
+      const formalApproval=nativeEntry.get("formalTimeRequest");
+      if(nativeEntry.get("settings")==="first-formal")return <AuthGate requiredAnyOf={[
+        {requiredRole:"production_management",requiredCapability:"todo:view"},{requiredRole:"owner_group",requiredCapability:"todo:view"},
+      ]}><Shell active="我的待办"><Suspense fallback={<PlatformEntryChecking/>}><FormalOrderSettingsPage/></Suspense></Shell></AuthGate>;
+      if(formalApproval)return <AuthGate requiredAnyOf={[
+        {requiredRole:"production_management",requiredCapability:"todo:view"},{requiredRole:"owner_group",requiredCapability:"todo:view"},
+        {requiredRole:"sample_designer",requiredCapability:"todo:view"},
+      ]}><Shell active="我的待办"><Suspense fallback={<PlatformEntryChecking/>}><FormalTimeRequestPage key={formalApproval} requestId={formalApproval}/></Suspense></Shell></AuthGate>;
+      if(nativeEntry.get("workspace")==="quotation")return <AuthGate requiredAnyOf={[
+        {requiredRole:"sample_designer"},{requiredRole:"ie_reviewer"},{requiredRole:"order_merchandiser"},
+      ]}><Shell active="我的待办"><Suspense fallback={<PlatformEntryChecking/>}><FormalQuotationWorkspace key={search} sourceId={nativeEntry.get("source")}/></Suspense></Shell></AuthGate>;
+    }
     if(nativeEntry.get("settings")==="first-development")return <AuthGate requiredAnyOf={[
       {requiredRole:"production_management",requiredCapability:"todo:view"},
       {requiredRole:"owner_group",requiredCapability:"todo:view"},{requiredRole:"root_superuser",requiredCapability:"todo:view"},

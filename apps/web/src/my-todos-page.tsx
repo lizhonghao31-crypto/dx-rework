@@ -212,6 +212,7 @@ export function MyTodosPage() {
   const [requestedModule, setRequestedModule] = useState<TodoModule | undefined>(initial.module);
   const [requestedPage, setRequestedPage] = useState(initial.page);
   const [queryOwner,setQueryOwner] = useState<string | null>(null);
+  const [formalQuotation,setFormalQuotation]=useState(false);
   const [refresh,setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
   const [accessibleTodoModules, setAccessibleTodoModules] = useState<ReadonlySet<TodoModule> | null>(null);
@@ -269,6 +270,11 @@ export function MyTodosPage() {
         const savedOwner=window.history.state?.dxTodoQueryUser;
         if(savedOwner && savedOwner!==session.user.id){setSearchQuery("");setRequestedModule(undefined);setRequestedPage(1);}
         setQueryOwner(session.user.id);
+        if(session.user.isRoot||session.user.businessRoles?.some(role=>["sample_designer","ie_reviewer","order_merchandiser"].includes(role))) {
+          void fetch(apiUrl("digital-production/pilot-state"),{credentials:"include",cache:"no-store"})
+            .then(async r=>r.ok?await r.json() as {formalEnabled?:unknown}:null)
+            .then(v=>{if(mounted)setFormalQuotation(v?.formalEnabled===true);}).catch(()=>undefined);
+        }
       }
     });
     return () => {
@@ -336,6 +342,7 @@ export function MyTodosPage() {
             <h1><NavigationIcon route="/ui/my-tasks" size="title" />我的待办</h1>
             <p>这里只显示现在轮到你处理的事项。</p>
           </div>
+          {formalQuotation&&<a className="dx-button dx-button--secondary" href={pageUrl("ui/digital-production")+"?workspace=quotation"}>报价中心</a>}
           <StatusBadge tone="info">个人任务</StatusBadge>
         </header>
       {state.kind === "loading" && <Surface className="my-todos-state"><p>正在加载你的待办…</p></Surface>}

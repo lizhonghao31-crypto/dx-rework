@@ -38,6 +38,8 @@ def site(dist, httpport, apiport):
     return s
 
 
+from formal_budget import complete_original_formal_budget, complete_original_formal_late
+
 data=json.load(sys.stdin)
 root=here.parent
 out=Path(os.environ["M2B_LOCAL_EVIDENCE_DIR"])
@@ -341,6 +343,9 @@ with sync_playwright() as runtime:
   expect(next_row.get_by_role("heading",name="固定裁板")).to_be_visible()
   cutter.screenshot(path=str(out/"cutter-single-original-todo.png"))
   assert cutter_todo_count()==1
+  if os.environ.get("M2B_BROWSER_CASE")=="formal-budget":
+   report["phase"]="same source formal PO quotation and budget"
+   complete_original_formal_budget(base,out,report,data,session,designer,api)
   report["phase"]="separate late specimen from original browser"
   print("M2B_CONTROL_REOPEN_ISOLATED_NEXT_CASE",flush=True)
   designer.wait_for_function("async ()=>(await (await fetch('/api/digital-production/options')).json()).creationEnabled===true")
@@ -435,6 +440,9 @@ with sync_playwright() as runtime:
   assert api(approver,"POST",request_path+"/apply",application,"fresh-approval-after-applied")["status"]==409
   late.get_by_role("link",name="返回原开发资料").click()
   expect(late.get_by_text(approved["result"]["designStyleNo"],exact=True)).to_be_visible(timeout=10000)
+  if os.environ.get("M2B_BROWSER_CASE")=="formal-budget":
+   report["phase"]="formal late approval from same real source"
+   complete_original_formal_late(base,report,late_draft["sourceId"],late,api,session)
   repaired_clerk=session("clerk")
   repaired_clerk.goto(base+"/ui/my-tasks",wait_until="domcontentloaded")
   restored=repaired_clerk.locator(".my-todo-row").filter(has_text=approved["result"]["designStyleNo"])

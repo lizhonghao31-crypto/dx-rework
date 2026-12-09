@@ -5,6 +5,8 @@ import { createHmac, randomUUID, randomBytes } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import pg from "pg";
 import {AttachmentService} from "../../../apps/api/src/tools/attachments.ts";
+import {FormalOrderService} from "../../../apps/api/src/production-platform/formal-order-service.ts";
+import {FormalCommercialService} from "../../../apps/api/src/production-platform/formal-commercial-service.ts";
 import {FirstDevelopmentPaper} from "../../../apps/api/src/production-platform/first-development-paper.ts";
 import {loopbackPaperStorage} from "./first-design-loopback-storage.ts";
 import { loadConfig } from "@dx-rework/config";
@@ -38,7 +40,8 @@ const corp="M2B-FORMAL-SOURCE-LOCAL-ONLY";
 const secret=randomBytes(32).toString("hex");
 const origin="http://127.0.0.1:"+process.env.M2B_LOCAL_WEB_PORT;
 const base="/digital-production/sources/numbered-drafts";
-const names=["root","designer","other","worker","clerk","supervisor","cutter","manager","noRole"] as const;
+const formal=process.env.M2B_BROWSER_CASE==="formal-budget";
+const names=["root","designer","other","worker","clerk","supervisor","cutter","manager","noRole","ie","merch"] as const;
 const ids=Object.fromEntries(names.map(n=>[n,randomUUID()])) as Record<typeof names[number],string>;
 const tokens=new Map<typeof names[number],string>();
 const apps:FastifyInstance[]=[];
@@ -52,7 +55,7 @@ try{
     WHERE r.rolname=current_user AND d.datname=current_database()`);
   assert.deepEqual(env,{loopback:true,db:dbName,current_user:"m2b_source_app",version:"16.13",rolsuper:false,rolbypassrls:false,marker:"dx-rework-isolated-test-v1"});
   evidence.database=env;
-  assert.equal((await row("SELECT count(*)::int n FROM schema_migrations")).n,248);
+  assert.equal((await row("SELECT count(*)::int n FROM schema_migrations")).n,252);
   assert.equal((await row("SELECT count(*)::int n FROM digital_production_sources")).n,0);
   assert.equal((await row("SELECT count(*)::int n FROM digital_production_customers")).n,0);
   const namesNoWrites=await db.query(`SELECT relname,
@@ -83,6 +86,10 @@ try{
   await grants.assignRole(root,{userId:ids.supervisor,roleCode:"pattern_room_supervisor",reason:"isolated native board initial dispatch"});
   await grants.assignRole(root,{userId:ids.cutter,roleCode:"pattern_room_worker",reason:"isolated original fixed first cutter"});
   await grants.assignRole(root,{userId:ids.manager,roleCode:"production_management",reason:"isolated original approval role"});
+  if(formal){
+    await grants.assignRole(root,{userId:ids.ie,roleCode:"ie_reviewer",reason:"isolated original formal IE"});
+    await grants.assignRole(root,{userId:ids.merch,roleCode:"order_merchandiser",reason:"isolated original formal primary merchandiser"});
+  }
   const labSecret=randomBytes(32).toString("hex");
   const auth=new AuthService(new AcceptanceDingTalkProvider(db,corp,labSecret),
     new PostgresAuthStore(db,corp,"uat-root"),corp,30*60_000,secret);
@@ -105,7 +112,8 @@ try{
   assert.match(process.env.M2B_PRIVATE_OBJECT_DIR??"",/^\/tmp\/m2bsource\.[0-9A-Za-z]+\/objects$/);
   storage=await loopbackPaperStorage(process.env.M2B_PRIVATE_OBJECT_DIR!,origin);
   const files=new AttachmentService(db,storage.store,{prefix:"m2b-local-only",ttlSeconds:120,maxUploadBytes:256*1024});
-  const on=buildApp({...dependencies,todos:digitalTodo,patternRoomPrices:{service:new PatternRoomPriceService(db),authenticate:ordinaryTodo.authenticate},firstDevelopmentReservation:{get mode(){return mode;},service:source,settings:new FirstDevelopmentSettings(db),nativeTasks,attachments:files,paper:new FirstDevelopmentPaper(db,()=>new Date("2027-01-09T16:30:00.000Z")),clerk:new FirstDevelopmentClerk(db,()=>new Date("2027-01-09T16:00:00.000Z")),authenticate:(token:string|undefined)=>auth.authenticate(token)}});
+  const formalClock=()=>new Date("2027-01-09T17:00:00.000Z");
+  const on=buildApp({...dependencies,todos:digitalTodo,patternRoomPrices:{service:new PatternRoomPriceService(db),authenticate:ordinaryTodo.authenticate},firstDevelopmentReservation:{...(formal?{formal:{orders:new FormalOrderService(db,formalClock),commercial:new FormalCommercialService(db,formalClock)}}:{}),get mode(){return mode;},service:source,settings:new FirstDevelopmentSettings(db),nativeTasks,attachments:files,paper:new FirstDevelopmentPaper(db,()=>new Date("2027-01-09T16:30:00.000Z")),clerk:new FirstDevelopmentClerk(db,()=>new Date("2027-01-09T16:00:00.000Z")),authenticate:(token:string|undefined)=>auth.authenticate(token)}});
   apps.push(on);
 
   const input={developmentType:"头版",temporaryStyleNo:"LOCAL-M2B-SOURCE",numbering:{kind:"development",customerCode:null,productGroup:"男装",salesYear:2027,salesSeries:"P02"}};
@@ -277,7 +285,7 @@ try{
     VALUES($1,1,7.25,true,'仅隔离合成的原板房价版本历史',$2)`,[cat,ids.root]);
   const address=await on.listen({host:"127.0.0.1",port:0});
   const payload={apiPort:Number(new URL(address).port),clerk:tokens.get("clerk"),worker:tokens.get("worker"),
-    cutter:tokens.get("cutter"),designer:tokens.get("designer"),manager:tokens.get("manager"),noRole:tokens.get("noRole"),other:tokens.get("other"),categoryId:cat};
+    cutter:tokens.get("cutter"),designer:tokens.get("designer"),manager:tokens.get("manager"),noRole:tokens.get("noRole"),other:tokens.get("other"),ie:tokens.get("ie"),merch:tokens.get("merch"),categoryId:cat};
   await new Promise<void>((resolve,reject)=>{
     const browser=spawn("python3",["-B","tests/acceptance/m2b-first-development/browser.py"],{stdio:["pipe","pipe","inherit"]});
     browser.on("error",reject);
@@ -288,7 +296,7 @@ try{
       for(const line of lines){
         if(line==="M2B_CONTROL_STOP_INTAKE")mode="stopped";
         if(line==="M2B_CONTROL_REOPEN_ISOLATED_NEXT_CASE")mode="accepting";
-        if(/^M2B_.*_PASS$/.test(line))console.log(line);
+        if(/^(M2B|C1)_.*_PASS$/.test(line))console.log(line);
       }
     });
     browser.on("exit",(status)=>status===0?resolve():reject(new Error("real origin Chromium exited "+status)));
@@ -318,6 +326,24 @@ try{
   assert.deepEqual(actual.files.map((f:{mime:string})=>f.mime).sort(),["application/octet-stream","image/png"]);
   assert.ok(actual.files.every((f:{state:string;size:number;hash:string})=>f.state==="ready"&&f.size>0&&f.hash.length===64));
   evidence.authenticDesignPublication=actual;
+  if(formal){
+   const result=await row(`SELECT
+     (SELECT count(*)::int FROM digital_production_orders WHERE source_id=$1) AS orders,
+     (SELECT count(*)::int FROM digital_order_number_claims WHERE source_id=$1) AS numbers,
+     (SELECT count(*)::int FROM digital_production_po_lines WHERE production_order_id=o.production_order_id) AS po,
+     (SELECT sum(s.quantity)::int FROM digital_production_po_lines l JOIN digital_production_po_sizes s USING(line_id) WHERE l.production_order_id=o.production_order_id) AS pieces,
+     (SELECT count(*)::int FROM digital_formal_order_time_plans WHERE production_order_id=o.production_order_id) AS plans,
+     (SELECT count(*)::int FROM digital_budget_versions WHERE production_order_id=o.production_order_id) AS budgets,
+     (SELECT count(*)::int FROM digital_budget_preparations WHERE production_order_id=o.production_order_id) AS preparation,
+     (SELECT count(*)::int FROM sourcing_cases) AS sourcing,
+     (SELECT count(*)::int FROM message_outbox) AS notifications,
+     b.document->>'outsourcingUnitPrice' AS "unitPrice", b.budget_comparable_total::text AS comparable
+    FROM digital_production_orders o JOIN digital_budget_versions b USING(production_order_id) WHERE o.source_id=$1`,[actual.source_id]);
+   assert.deepEqual(result,{orders:1,numbers:1,po:2,pieces:7,plans:1,budgets:1,preparation:1,sourcing:0,notifications:0,unitPrice:"12.5",comparable:"18.125000000000"});
+   evidence.formalCommercialFacts=result;
+   const applied=await row("SELECT count(*)::int n FROM digital_formal_order_time_requests WHERE state='applied'");
+   assert.equal(applied.n,1);
+  }
   console.log("M2B_NATIVE_DESIGN_BROWSER_THROUGH_UNIQUE_CUTTER_PASS");
   const approval=await row(`SELECT r.state,r.version,r.applied_by,r.requested_by,r.result_late_minutes,r.applied_plan_id,
     s.design_style_no,d.version AS document_version,d.status,

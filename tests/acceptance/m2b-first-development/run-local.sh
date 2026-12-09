@@ -50,11 +50,11 @@ ledger > "$owned/base"
 [[ $(wc -l < "$owned/base") == 241 ]]
 env -i PATH="$PATH" DATABASE_URL="$TEST_DATABASE_URL" node scripts/migrate.mjs > "$out/migrate-candidate.json"
 ledger > "$owned/candidate"
-[[ $(wc -l < "$owned/candidate") == 248 ]]
+[[ $(wc -l < "$owned/candidate") == 252 ]]
 head -241 "$owned/candidate" | cmp "$owned/base" -
 webport=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')
 env -i PATH="$PATH" NODE_ENV=test TEST_DATABASE_URL="$TEST_DATABASE_URL" M2B_SOURCE_PG_PORT="$P" \
   M2B_LOCAL_WEB_PORT="$webport" M2B_LOCAL_CHROMIUM="$M2B_LOCAL_CHROMIUM" M2B_LOCAL_EVIDENCE_DIR="$out" \
   M2B_BROWSER_CASE="${M2B_BROWSER_CASE:-full}" M2B_PRIVATE_OBJECT_DIR="$owned/objects" node --import tsx tests/acceptance/m2b-first-development/probe.ts 2>&1 | tee "$out/run.log"
 ledger | cmp "$owned/candidate" -
-printf '%s\n' 'M2B_BROWSER_ORIGINAL_241_PREFIX_AND_CURRENT_248_LEDGER_UNCHANGED' | tee -a "$out/run.log"
+printf '%s\n' 'M2B_BROWSER_ORIGINAL_241_PREFIX_AND_CURRENT_252_LEDGER_UNCHANGED' | tee -a "$out/run.log"
