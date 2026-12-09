@@ -119,9 +119,10 @@ type CuttingReadRow = {
   corrected: boolean | null;
   status: "pending" | "recorded";
   is_out_of_range: boolean | null;
+  c1_handoff_only: boolean;
 };
 
-const READ_CTE = `
+const readCte=(digitalPo=false)=>`
 WITH cutting_read AS (
   SELECT cutting.cutting_order_id,cutting.sourcing_case_id,
          cutting.sourcing_line_position,
@@ -134,7 +135,9 @@ WITH cutting_read AS (
          COALESCE(current_decision.supplier_name_snapshot,snapshot.supplier_name_snapshot) AS supplier_name,
          source_case.created_by AS merchandiser_id,
          creator.display_name AS merchandiser_name,
-         to_char(sourcing_effective_delivery_date(cutting.sourcing_case_id,snapshot.delivery_date),'YYYY-MM-DD') AS delivery_date,
+         to_char(${digitalPo?`COALESCE(native_po.factory_delivery_date,
+           sourcing_effective_delivery_date(cutting.sourcing_case_id,snapshot.delivery_date))`:"sourcing_effective_delivery_date(cutting.sourcing_case_id,snapshot.delivery_date)"},'YYYY-MM-DD') AS delivery_date,
+         ${digitalPo?"native_po.sourcing_case_id IS NOT NULL":"false"} AS c1_handoff_only,
          current_decision.cutting_process,current_decision.cutting_process_other,
          snapshot.processes,
          snapshot.approved_at,
@@ -161,6 +164,9 @@ WITH cutting_read AS (
     ON snapshot_line.sourcing_approval_snapshot_id=cutting.approval_snapshot_id
    AND snapshot_line.position=cutting.sourcing_line_position
   JOIN app_users creator ON creator.id=source_case.created_by
+  ${digitalPo?`LEFT JOIN digital_sourcing_po_bindings native_po
+    ON native_po.sourcing_case_id=cutting.sourcing_case_id
+   AND native_po.position=cutting.sourcing_line_position`:""}
   LEFT JOIN current_cutting_records current_record
     ON current_record.cutting_order_id=cutting.cutting_order_id
   LEFT JOIN app_users recorder ON recorder.id=current_record.recorded_by
@@ -249,6 +255,14 @@ export class CuttingService {
     }
   }
 
+  private async nativePoBindingsPresent(db:Queryable): Promise<boolean> {
+    return (await db.query<{present:boolean}>("SELECT to_regclass('digital_sourcing_po_bindings') IS NOT NULL AS present")).rows[0]?.present===true;
+  }
+
+  private async readerWithNativePo(db:Queryable=this.database){
+    return readCte(await this.nativePoBindingsPresent(db));
+  }
+
   async list(actor: TrustedActorContext, input: unknown): Promise<CuttingOrderListResponse> {
     this.assertReader(actor);
     const query = CuttingOrderQuerySchema.parse(input);
@@ -268,8 +282,9 @@ export class CuttingService {
         AND ($2::boolean=false OR merchandiser_id=$3::uuid)
         AND ($4::text='all' OR status=$4::text)
         AND ($5::boolean=false OR is_out_of_range=true)`;
+    const cte=await this.readerWithNativePo();
     const totalResult = await this.database.query<{ total_count: number | string }>(
-      READ_CTE + `SELECT count(*) AS total_count FROM cutting_read ${filter}`,
+      cte + `SELECT count(*) AS total_count FROM cutting_read ${filter}`,
       [...params],
     );
     const totalCount = Number(totalResult.rows[0]?.total_count ?? 0);
@@ -277,7 +292,7 @@ export class CuttingService {
     const page = Math.min(query.page, totalPages);
     const offset = (page - 1) * LIST_PAGE_SIZE;
     const rows = await this.database.query<CuttingReadRow>(
-      READ_CTE + `SELECT * FROM cutting_read ${filter}
+      cte + `SELECT * FROM cutting_read ${filter}
         ORDER BY (status='pending') DESC,
           CASE WHEN status='pending' THEN approved_at END ASC,
           CASE WHEN status='recorded' THEN recorded_at END DESC,
@@ -297,7 +312,7 @@ export class CuttingService {
     this.assertReader(actor);
     const merchOnly = this.merchandiserOnly(actor);
     const rows = await this.database.query<CuttingReadRow>(
-      READ_CTE + `SELECT * FROM cutting_read
+      await this.readerWithNativePo() + `SELECT * FROM cutting_read
        WHERE ($1::boolean=false OR merchandiser_id=$2::uuid)
        ORDER BY approved_at,cutting_order_id`,
       [merchOnly, actor.actorId],
@@ -317,7 +332,7 @@ export class CuttingService {
   ): Promise<CuttingOrderDetail> {
     const merchOnly = this.merchandiserOnly(actor);
     const result = await db.query<CuttingReadRow>(
-      READ_CTE + `SELECT * FROM cutting_read
+      await this.readerWithNativePo(db) + `SELECT * FROM cutting_read
        WHERE cutting_order_id=$1
          AND ($2::boolean=false OR merchandiser_id=$3::uuid)`,
       [cuttingOrderId, merchOnly, actor.actorId],
@@ -412,7 +427,7 @@ export class CuttingService {
       allowedRange: cuttingAllowedRange(contractQuantity),
       photos,
       record,
-      canRecord: !record && Boolean(row.formal_style_no) && this.canRecord(actor),
+      canRecord: !record && !row.c1_handoff_only && Boolean(row.formal_style_no) && this.canRecord(actor),
       canCorrect: Boolean(record) && this.isRoot(actor),
     };
   }
@@ -439,13 +454,18 @@ export class CuttingService {
         expiresAt: new Date("9999-12-31T00:00:00Z"),
       }, async () => {
         await this.lockActiveOrder(client, cuttingOrderId);
+        const nativePo = await this.nativePoBindingsPresent(client);
         const source = await client.query<{
           formal_style_no: string | null;
           contract_quantity: number | string;
           cutting_record_id: string | null;
+          c1_handoff_only: boolean;
         }>(
           `SELECT line.formal_style_no,snapshot_line.quantity AS contract_quantity,
-                  record.cutting_record_id
+                  record.cutting_record_id,
+                  ${nativePo?`EXISTS (SELECT 1 FROM digital_sourcing_po_bindings native_po
+                    WHERE native_po.sourcing_case_id=cutting.sourcing_case_id
+                      AND native_po.position=cutting.sourcing_line_position)`:"false"} AS c1_handoff_only
            FROM cutting_orders cutting
            JOIN current_sourcing_case_lines line
              ON line.sourcing_case_id=cutting.sourcing_case_id
@@ -466,6 +486,11 @@ export class CuttingService {
               item: await this.readDetail(client, actor, cuttingOrderId),
             },
           };
+        }
+        // C1 ends at visible cutting handoff. The original legacy write path
+        // remains available until C2 connects the native readiness facts.
+        if (row.c1_handoff_only) {
+          fail("该数字订单当前仅交接到裁床待接，尚不能登记实裁", 409, "INVALID_STATE_TRANSITION");
         }
         if (!row.formal_style_no?.trim()) {
           fail("正式款号尚未补齐，暂不能登记实裁", 409, "INVALID_STATE_TRANSITION");
@@ -650,7 +675,7 @@ export class CuttingService {
     const merchOnly = this.merchandiserOnly(actor);
     if (binding.entityType === "sourcing_case") {
       const result = await this.database.query(
-        READ_CTE + `SELECT 1 FROM cutting_read
+        readCte() + `SELECT 1 FROM cutting_read
          WHERE sourcing_case_id=$1::uuid AND image_attachment_id=$2::uuid
            AND ($3::boolean=false OR merchandiser_id=$4::uuid)
          LIMIT 1`,

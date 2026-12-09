@@ -1,5 +1,7 @@
 """Real Chromium actions through the existing native design and quotation workspace."""
 from copy import deepcopy
+import json
+import os
 import sys
 
 from playwright.sync_api import expect
@@ -13,7 +15,7 @@ def act(page, button, method, suffix, expected=200):
     return actual
 
 
-def formal_order_page(page, base, source_id, due, po_count=2):
+def formal_order_page(page, base, source_id, due, po_count=2, temporary_second=False):
     page.goto(base+"/ui/digital-production?workspace=designer&section=create&source="+source_id, wait_until="domcontentloaded")
     expect(page.get_by_role("button", name="客户确认下单")).to_be_visible(timeout=17000)
     page.get_by_role("button", name="客户确认下单").click()
@@ -25,7 +27,8 @@ def formal_order_page(page, base, source_id, due, po_count=2):
         page.get_by_label("合同交货日期",exact=True).fill(due)
     for i in range(1, po_count+1):
         if i>1: page.get_by_role("button",name="增加 PO",exact=True).click()
-        page.get_by_label(f"PO {i} 正式款号").fill(f"FORMAL-SYNTHETIC-{i}")
+        if not (temporary_second and i==2):
+            page.get_by_label(f"PO {i} 正式款号").fill(f"FORMAL-SYNTHETIC-{i}")
         page.get_by_label(f"PO {i} 颜色").fill(["蓝色","绿色"][i-1])
         legacy_date=page.get_by_label(f"PO {i} 客户要求交货日期")
         if legacy_date.count():
@@ -35,7 +38,7 @@ def formal_order_page(page, base, source_id, due, po_count=2):
     return act(page,"核算正式下单时效","POST","/formal-order/check")
 
 
-def complete_original_formal_budget(base, out, report, data, session, designer, api):
+def complete_original_formal_budget(base, out, report, data, session, designer, api, change_c1_backend=None):
     manager=session("manager")
     manager.goto(base+"/ui/digital-production?settings=first-formal",wait_until="domcontentloaded")
     expect(manager.get_by_role("heading",name="正式订单公司时效")).to_be_visible(timeout=15000)
@@ -53,7 +56,8 @@ def complete_original_formal_budget(base, out, report, data, session, designer, 
     manager.get_by_label("默认主跟单").select_option(label="合成merch")
     act(manager,"保存客户主跟单","PUT","/customers/PILOT/default-merchandiser")
     source_id=data["sourceId"]
-    check=formal_order_page(designer,base,source_id,"2027-04-20")
+    review2=os.environ.get("M2B_VERIFY_C1_REVIEW2")=="1"
+    check=formal_order_page(designer,base,source_id,"2027-04-20",temporary_second=review2)
     assert check.json()["feasibility"]=="sufficient" and len(check.json()["lines"])==2, check.json()
     source="/api/digital-production/sources/"+source_id
     other=session("other")
@@ -85,22 +89,43 @@ def complete_original_formal_budget(base, out, report, data, session, designer, 
         assert observed["order"] is None and observed["pending"] is None
     expect(designer.get_by_label("客户合同交期",exact=True)).to_have_count(1)
     expect(designer.get_by_label("PO 1 客户要求交货日期")).to_have_count(0)
-    confirmed=act(designer,"确认正式下单","POST","/confirm")
+    def confirmed_payload(payload):
+        if not review2:
+            return payload
+        # The original service also accepts a PO-specific temporary identity
+        # from earlier clients. The unchanged current page has no such input.
+        updated=deepcopy(payload)
+        assert not updated["order"]["lines"][1]["poNumber"]
+        updated["order"]["lines"][1]["temporaryStyleNo"]="C1-R2-PO-TEMP-2"
+        return updated
+    def temporary_po_request(route):
+        route.continue_(post_data=json.dumps(confirmed_payload(route.request.post_data_json),ensure_ascii=False))
+    pattern="**/api/digital-production/sources/*/confirm"
+    if review2:
+        designer.route(pattern,temporary_po_request)
+    try:
+        confirmed=act(designer,"确认正式下单","POST","/confirm")
+    finally:
+        if review2:
+            designer.unroute(pattern,temporary_po_request)
     order=confirmed.json()
+    if review2:
+        assert [line["poNumber"] for line in order["lines"]]==["FORMAL-SYNTHETIC-1",None]
     assert [x["customerDate"] for x in order["lines"]]==["2027-04-20","2027-04-20"]
     designer.reload(wait_until="domcontentloaded")
     designer.get_by_role("button",name="客户确认下单",exact=True).click()
     for line in order["lines"]:
-        expect(designer.get_by_text(f'{line["poNumber"]} · {line["color"]} · {line["quantity"]} 件 · 2027-04-20',exact=True)).to_be_visible(timeout=15000)
+        label=line["poNumber"] or "原款号"
+        expect(designer.get_by_text(f'{label} · {line["color"]} · {line["quantity"]} 件 · 2027-04-20',exact=True)).to_be_visible(timeout=15000)
     assert api(designer,"GET",source+"/formal-order")["body"]["order"]==order
     report["formalContractCustomerDate"]={"date":"2027-04-20","poDates":[x["customerDate"] for x in order["lines"]],
       "oneInput":True,"refreshReadback":True,"distinctDatesRejected":True,"noPartialOrderOrRequest":True}
     assert [x["quantity"] for x in order["lines"]]==[3,4]
     assert len({line["lineId"] for line in order["lines"]})==2 and order["sourceId"]==source_id
     expect(designer.get_by_text("正式母单已确认",exact=True)).to_be_visible()
-    same=api(designer,"POST",source+"/confirm",confirmed.request.post_data_json,confirmed.request.headers["idempotency-key"])
+    same=api(designer,"POST",source+"/confirm",confirmed_payload(confirmed.request.post_data_json),confirmed.request.headers["idempotency-key"])
     assert same["status"]==200 and same["body"]==order
-    changed={**confirmed.request.post_data_json,"order":{**confirmed.request.post_data_json["order"]}}
+    changed=deepcopy(confirmed_payload(confirmed.request.post_data_json))
     changed["order"]["lines"][0]["sizes"][0]["quantity"]+=1
     assert api(designer,"POST",source+"/confirm",changed,"formal-changed-quantity")["status"]==409
     designer.screenshot(path=str(out/"formal-order-original-confirmed.png"))
@@ -182,6 +207,14 @@ def complete_original_formal_budget(base, out, report, data, session, designer, 
       "otherOwnerDenied":blocked["status"],"sameConfirmReceipt":True,"ieOwnRowOnly":True,"designerCannotPublish":True,
       "quoteVersion":quote_version,"budgetVersion":draft_version,"frozenIe":"12.5","samePublishReceipt":True}
     print("C1_FORMAL_SAME_SOURCE_PO_IE_CUSTOMER_BUDGET_BROWSER_PASS",flush=True)
+    if os.environ.get("M2B_VERIFY_C1_STOP_REPLAY")=="1":
+        from native_sourcing import check_stopped_receipt
+        assert change_c1_backend
+        check_stopped_receipt(base,report,merch,session,api,change_c1_backend)
+    elif os.environ.get("M2B_VERIFY_C1_WRITE")=="1":
+        from native_sourcing import complete_native_sourcing
+        complete_native_sourcing(base,out,report,merch,session,api,order)
+
 
 
 def complete_original_formal_late(base, report, source_id, designer, api, session, *, due="2027-01-10", expected_material=None):

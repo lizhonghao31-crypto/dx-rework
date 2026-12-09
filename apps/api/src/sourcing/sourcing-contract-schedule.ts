@@ -108,6 +108,12 @@ export class SourcingContractScheduleService {
         if (current?.sourcing_contract_document_id !== input.expectedContractDocumentId || current.snapshot_fingerprint !== input.expectedFingerprint)
           return conflict("合同已更新，请刷新后再改期");
         if (!current.can_change) return conflict("当前合同不可改期，请核对合同、财务核对或在途转厂／调价");
+        if ((await client.query(`SELECT 1 FROM sourcing_contract_documents d
+            CROSS JOIN LATERAL jsonb_array_elements(COALESCE(d.approval_snapshot->'lines','[]'::jsonb)) AS frozen(line)
+            WHERE d.sourcing_contract_document_id=$1 AND frozen.line ? 'factoryDeliveryDate' LIMIT 1`,
+          [input.expectedContractDocumentId])).rowCount)
+          return conflict("该合同采用逐 PO 冻结交期，不能用旧整单改期覆盖");
+
         const active = await this.attempt(client,caseId);
         if (active?.status === "generating" || active?.status === "failed") return conflict("本单已有未生效的改期");
         const old = ContractContentSchema.parse((await client.query("SELECT sourcing_schedule_original_content($1) AS content",

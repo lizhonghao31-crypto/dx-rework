@@ -1,12 +1,22 @@
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
+import {pathToFileURL} from "node:url";
+import {verifyC1ReviewScope} from "./c1-review-scope.ts";
 import {join} from "node:path";
 import { createHmac, randomUUID, randomBytes } from "node:crypto";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import pg from "pg";
 import {AttachmentService} from "../../../apps/api/src/tools/attachments.ts";
+import {SourcingProductionService} from "../../../apps/api/src/sourcing/sourcing-production-service.ts";
+import {RootAuthority} from "../../../apps/api/src/access/root-authority.ts";
+import {SourcingService} from "../../../apps/api/src/sourcing/sourcing-service.ts";
+import {SourcingContractService} from "../../../apps/api/src/sourcing/sourcing-contract-service.ts";
+import {SourcingContractReturnService} from "../../../apps/api/src/sourcing/sourcing-contract-return-service.ts";
+import {ExportJobService} from "../../../apps/api/src/tools/exports.ts";
+import {CuttingService} from "../../../apps/api/src/cutting/cutting-source-service.ts";
 import {FormalOrderService} from "../../../apps/api/src/production-platform/formal-order-service.ts";
 import {FormalCommercialService} from "../../../apps/api/src/production-platform/formal-commercial-service.ts";
+import {readC1SourcingBasis,validateC1SourcingSubmission} from "../../../apps/api/src/production-platform/c1-sourcing-basis.ts";
 import {FirstDevelopmentPaper} from "../../../apps/api/src/production-platform/first-development-paper.ts";
 import {loopbackPaperStorage} from "./first-design-loopback-storage.ts";
 import { loadConfig } from "@dx-rework/config";
@@ -27,6 +37,7 @@ import {TodoService} from "../../../apps/api/src/todos/service.ts";
 import {currentFirstDevelopmentCompanyStandard} from "../../../apps/api/src/production-platform/first-development-order-time.ts";
 import type { FastifyInstance } from "fastify";
 import { CreateSupplierSchema } from "@dx-rework/contracts";
+import {OperationEventRepository} from "../../../apps/api/src/tools/repositories.ts";
 
 const port=Number(process.env.M2B_SOURCE_PG_PORT);
 assert.ok(Number.isInteger(port)&&port>=45000&&port<59000);
@@ -40,8 +51,20 @@ const corp="M2B-FORMAL-SOURCE-LOCAL-ONLY";
 const secret=randomBytes(32).toString("hex");
 const origin="http://127.0.0.1:"+process.env.M2B_LOCAL_WEB_PORT;
 const base="/digital-production/sources/numbered-drafts";
+// C1 basis mode first runs the exact same original formal-budget browser flow.
+const c1StopReplay=process.env.M2B_VERIFY_C1_STOP_REPLAY==="1";
+const c1Write=c1StopReplay||process.env.M2B_VERIFY_C1_WRITE==="1";
+const c1Basis=process.env.M2B_VERIFY_C1_BASIS==="1";
+const c1CuttingGuard=process.env.M2B_VERIFY_C1_CUTTING_GUARD==="1";
+const c1ReviewScope=process.env.M2B_VERIFY_C1_REVIEW_SCOPE==="1";
+const c1Review2=process.env.M2B_VERIFY_C1_REVIEW2==="1";
+assert.ok(!c1Review2||c1ReviewScope);
+assert.ok(!c1ReviewScope||(c1Write&&!c1StopReplay&&!c1CuttingGuard&&!c1Basis));
+assert.ok(!c1CuttingGuard||(c1Write&&!c1StopReplay&&!c1Basis));
+assert.ok(!c1Write||!c1Basis);
 const formal=process.env.M2B_BROWSER_CASE==="formal-budget";
-const names=["root","designer","other","worker","clerk","supervisor","cutter","manager","noRole","ie","merch"] as const;
+assert.ok((!c1Basis&&!c1StopReplay)||formal);
+const names=["root","designer","other","worker","clerk","supervisor","cutter","manager","noRole","ie","merch","owner","bulkCutter","finance","otherMerch",...(c1ReviewScope?["financeRead","financeDirector"] as const:[])] as const;
 const ids=Object.fromEntries(names.map(n=>[n,randomUUID()])) as Record<typeof names[number],string>;
 const tokens=new Map<typeof names[number],string>();
 const apps:FastifyInstance[]=[];
@@ -55,7 +78,7 @@ try{
     WHERE r.rolname=current_user AND d.datname=current_database()`);
   assert.deepEqual(env,{loopback:true,db:dbName,current_user:"m2b_source_app",version:"16.13",rolsuper:false,rolbypassrls:false,marker:"dx-rework-isolated-test-v1"});
   evidence.database=env;
-  assert.equal((await row("SELECT count(*)::int n FROM schema_migrations")).n,252);
+  assert.equal((await row("SELECT count(*)::int n FROM schema_migrations")).n,253);
   assert.equal((await row("SELECT count(*)::int n FROM digital_production_sources")).n,0);
   assert.equal((await row("SELECT count(*)::int n FROM digital_production_customers")).n,0);
   const namesNoWrites=await db.query(`SELECT relname,
@@ -90,6 +113,30 @@ try{
     await grants.assignRole(root,{userId:ids.ie,roleCode:"ie_reviewer",reason:"isolated original formal IE"});
     await grants.assignRole(root,{userId:ids.merch,roleCode:"order_merchandiser",reason:"isolated original formal primary merchandiser"});
   }
+  if(c1ReviewScope){
+    await grants.assignRole(root,{userId:ids.financeRead,roleCode:"finance_read",reason:"isolated C1 finance read parity"});
+    await grants.assignRole(root,{userId:ids.financeDirector,roleCode:"finance_director",reason:"isolated C1 director comparison"});
+  }
+  if(c1Write) {
+    const seed=await db.connect();
+    try {
+      await seed.query("BEGIN");
+      await seed.query(`SELECT set_config('dx_rework.owner_bootstrap_enabled','true',true),
+        set_config('dx_rework.owner_bootstrap_event_id',$1,true),set_config('dx_rework.owner_bootstrap_request_id',$2,true)`,[randomUUID(),randomUUID()]);
+      await seed.query(`INSERT INTO user_role_assignments(assignment_id,user_id,role_code,granted_by,grant_reason)
+        VALUES($1,$2,'owner_group',$2,'isolated owner bootstrap fixture')`,[randomUUID(),ids.root]);
+      await seed.query("COMMIT");
+    }catch(error){await seed.query("ROLLBACK");throw error;}finally{seed.release();}
+    await grants.assignRole({...root,actorRoles:["root_superuser","owner_group"]},{userId:ids.owner,roleCode:"owner_group",reason:"isolated original owner approval"});
+    await grants.assignRole(root,{userId:ids.bulkCutter,roleCode:"cutting_supervisor",reason:"isolated original cutting role"});
+    await grants.assignRole(root,{userId:ids.finance,roleCode:"factory_payables",reason:"isolated original finance role"});
+    await grants.assignRole(root,{userId:ids.otherMerch,roleCode:"order_merchandiser",reason:"isolated other buyer merch"});
+    await grants.createSupplier({...root,authorizationCapability:"supplier_profile:write"},CreateSupplierSchema.parse({
+      supplierCode:"C1-PILOT-LAB",supplierName:"合成C1加工厂",supplierType:"factory",active:true,notes:"",
+      supportedCrafts:["车缝"],dailyCapacity:100,address:"合成地址",contractEntityName:"合成C1加工厂",
+      partyBRepresentative:"合成签字人",payeeName:"合成收款",bankAccount:"622202",bankName:"合成银行",changeReason:"isolated C1 proof",
+    }));
+  }
   const labSecret=randomBytes(32).toString("hex");
   const auth=new AuthService(new AcceptanceDingTalkProvider(db,corp,labSecret),
     new PostgresAuthStore(db,corp,"uat-root"),corp,30*60_000,secret);
@@ -113,8 +160,32 @@ try{
   storage=await loopbackPaperStorage(process.env.M2B_PRIVATE_OBJECT_DIR!,origin);
   const files=new AttachmentService(db,storage.store,{prefix:"m2b-local-only",ttlSeconds:120,maxUploadBytes:256*1024});
   const formalClock=()=>new Date("2027-01-09T17:00:00.000Z");
-  const on=buildApp({...dependencies,todos:digitalTodo,patternRoomPrices:{service:new PatternRoomPriceService(db),authenticate:ordinaryTodo.authenticate},firstDevelopmentReservation:{...(formal?{formal:{orders:new FormalOrderService(db,formalClock),commercial:new FormalCommercialService(db,formalClock)}}:{}),get mode(){return mode;},service:source,settings:new FirstDevelopmentSettings(db),nativeTasks,attachments:files,paper:new FirstDevelopmentPaper(db,()=>new Date("2027-01-09T16:30:00.000Z")),clerk:new FirstDevelopmentClerk(db,()=>new Date("2027-01-09T16:00:00.000Z")),authenticate:(token:string|undefined)=>auth.authenticate(token)}});
+  const projection=new TodoProjectionService(todoService);
+  const contracts=new SourcingContractService(db,files,undefined,undefined,projection);
+  const sourcing=new SourcingService(db,undefined,undefined,projection,contracts,undefined,c1Write);
+  const rootAuthority=new RootAuthority(db,corp,"uat-root");
+  const c1Runtime=c1Write?{
+    access:{authenticate:ordinaryTodo.authenticate,service:grants,root:rootAuthority},
+    sourcing:{service:sourcing,authenticate:ordinaryTodo.authenticate,contracts,contractReturns:new SourcingContractReturnService(db),production:new SourcingProductionService(db),root:rootAuthority},
+    cutting:{service:new CuttingService(db),authenticate:ordinaryTodo.authenticate,attachments:files,root:rootAuthority},
+    tools:{authenticate:ordinaryTodo.authenticate,attachments:files,exports:new ExportJobService(db),
+      canDownloadBoundAttachment:async(actor:Parameters<NonNullable<NonNullable<Parameters<typeof buildApp>[0]["tools"]>["canDownloadBoundAttachment"]>>[0],binding:Parameters<NonNullable<NonNullable<Parameters<typeof buildApp>[0]["tools"]>["canDownloadBoundAttachment"]>>[1])=>
+        sourcing.canDownloadScopedAttachment({actorId:actor.actorId,actorRoles:actor.actorRoles,requestId:randomUUID(),
+          authorizationCapability:"sourcing:view",authorizationCapabilities:actor.capabilities},binding)},
+  }:{};
+
+  const on=buildApp({...dependencies,...c1Runtime,todos:digitalTodo,patternRoomPrices:{service:new PatternRoomPriceService(db),authenticate:ordinaryTodo.authenticate},firstDevelopmentReservation:{...(formal?{formal:{orders:new FormalOrderService(db,formalClock),commercial:new FormalCommercialService(db,formalClock,c1Write)}}:{}),get mode(){return mode;},service:source,settings:new FirstDevelopmentSettings(db),nativeTasks,attachments:files,paper:new FirstDevelopmentPaper(db,()=>new Date("2027-01-09T16:30:00.000Z")),clerk:new FirstDevelopmentClerk(db,()=>new Date("2027-01-09T16:00:00.000Z")),authenticate:(token:string|undefined)=>auth.authenticate(token)}});
   apps.push(on);
+  if(c1Write) on.post<{Body:{orderId:string;edit:boolean}}>("/c1-isolated-fixture/basis",async req=>{
+    assert.equal((await auth.authenticate(req.headers.cookie?.match(/dx_rework_session=([^;]+)/)?.[1])).id,ids.merch);
+    const result=await db.query(`UPDATE digital_budget_documents d
+      SET document=CASE WHEN $2::boolean THEN jsonb_set(v.document,'{outsourcingUnitPrice}',to_jsonb('12.6'::text)) ELSE v.document END
+      FROM digital_budget_versions v WHERE d.production_order_id=$1 AND v.production_order_id=d.production_order_id AND v.version=d.version`,
+      [req.body.orderId,req.body.edit]);
+    assert.equal(result.rowCount,1);
+    return await row("SELECT (SELECT count(*)::int FROM sourcing_cases) cases,(SELECT count(*)::int FROM sourcing_contract_documents) contracts,(SELECT count(*)::int FROM cutting_orders) cutting,(SELECT count(*)::int FROM message_outbox) queued");
+  });
+
 
   const input={developmentType:"头版",temporaryStyleNo:"LOCAL-M2B-SOURCE",numbering:{kind:"development",customerCode:null,productGroup:"男装",salesYear:2027,salesSeries:"P02"}};
   const http=async(app:FastifyInstance,name:typeof names[number],method:"GET"|"POST"|"PUT",url:string,key:string,body?:unknown)=>{
@@ -283,9 +354,40 @@ try{
     VALUES($1,'M2B-PILOT-FIRST','category','合成首发板房品类','件',7.25,true,1,999,$2)`,[cat,ids.root]);
   await db.query(`INSERT INTO pattern_room_price_history(price_id,version,amount,enabled,reason,changed_by)
     VALUES($1,1,7.25,true,'仅隔离合成的原板房价版本历史',$2)`,[cat,ids.root]);
+  let stoppedApiPort:number|undefined;
+  if(c1StopReplay) {
+    // The real application wiring presents an intake switch set at process start.
+    // Use a second, stopped instance against the same isolated database.
+    const stopped=new SourcingService(db,undefined,undefined,projection,contracts);
+    const stoppedApp=buildApp({...dependencies,...c1Runtime,todos:digitalTodo,sourcing:{...c1Runtime.sourcing!,service:stopped}});
+    stoppedApp.get("/c1-isolated-fixture/replay-counts",async req=>{
+      assert.equal((await auth.authenticate(req.headers.cookie?.match(/dx_rework_session=([^;]+)/)?.[1])).id,ids.merch);
+      return row("SELECT (SELECT count(*)::int FROM sourcing_cases) cases,(SELECT count(*)::int FROM digital_sourcing_budget_bindings) bindings,(SELECT count(*)::int FROM idempotency_records WHERE scope='sourcing.case.create') receipts");
+    });
+    // Synthetic, audited end-of-test fixture. Narrow the same merchant to
+    // read-only, without granting a new role or changing either intake switch.
+    stoppedApp.post("/c1-isolated-fixture/replay-read-only",async req=>{
+      assert.equal((await auth.authenticate(req.headers.cookie?.match(/dx_rework_session=([^;]+)/)?.[1])).id,ids.root);
+      const client=await db.connect();
+      try {
+        await client.query("BEGIN");
+        const bindings={li_zhonghao:ids.owner,wu_yunfeng:ids.merch,li_junyue:ids.root};
+        const eventId=await new OperationEventRepository().append(client,
+          {actorId:ids.root,actorRoles:["root_superuser"],authorizationCapability:"master_data:manage",requestId:randomUUID()},
+          {action:"access.member_module.bind",entityType:"business_module_owner_bindings",entityId:"0915",after:bindings,reason:"isolated same actor replay authorization fixture"});
+        for(const [key,id] of Object.entries(bindings))await client.query(
+          "INSERT INTO business_module_owner_bindings(member_key,user_id,operation_event_id) VALUES($1,$2,$3)",[key,id,eventId]);
+        await client.query("COMMIT");
+        return {readOnly:true};
+      }catch(error){await client.query("ROLLBACK");throw error;}
+      finally{client.release();}
+    });
+    apps.push(stoppedApp);
+    stoppedApiPort=Number(new URL(await stoppedApp.listen({host:"127.0.0.1",port:0})).port);
+  }
   const address=await on.listen({host:"127.0.0.1",port:0});
-  const payload={apiPort:Number(new URL(address).port),clerk:tokens.get("clerk"),worker:tokens.get("worker"),
-    cutter:tokens.get("cutter"),designer:tokens.get("designer"),manager:tokens.get("manager"),noRole:tokens.get("noRole"),other:tokens.get("other"),ie:tokens.get("ie"),merch:tokens.get("merch"),categoryId:cat};
+  const payload={apiPort:Number(new URL(address).port),stoppedApiPort,...(c1StopReplay?{root:tokens.get("root")}:{ }),clerk:tokens.get("clerk"),worker:tokens.get("worker"),
+    cutter:tokens.get("cutter"),designer:tokens.get("designer"),manager:tokens.get("manager"),noRole:tokens.get("noRole"),other:tokens.get("other"),ie:tokens.get("ie"),merch:tokens.get("merch"),owner:tokens.get("owner"),bulkCutter:tokens.get("bulkCutter"),finance:tokens.get("finance"),otherMerch:tokens.get("otherMerch"),categoryId:cat};
   await new Promise<void>((resolve,reject)=>{
     const browser=spawn("python3",["-B","tests/acceptance/m2b-first-development/browser.py"],{stdio:["pipe","pipe","inherit"]});
     browser.on("error",reject);
@@ -302,7 +404,73 @@ try{
     browser.on("exit",(status)=>status===0?resolve():reject(new Error("real origin Chromium exited "+status)));
     browser.stdin.end(JSON.stringify(payload));
   });
-  if(process.env.M2B_BROWSER_CASE!=="pagination") {
+  if(c1StopReplay){
+    const final=await row(`SELECT (SELECT count(*)::int FROM sourcing_cases) cases,
+      (SELECT count(*)::int FROM digital_sourcing_budget_bindings) bindings,
+      (SELECT count(*)::int FROM digital_sourcing_po_bindings) po,
+      (SELECT count(*)::int FROM idempotency_records WHERE scope='sourcing.case.create' AND status='completed') receipts,
+      (SELECT count(*)::int FROM idempotency_records WHERE scope='sourcing.case.create') creation_records,
+      (SELECT count(*)::int FROM sourcing_decisions) decisions,
+      (SELECT count(*)::int FROM current_sourcing_cases WHERE status='pending_owner_approval') awaiting_owner,
+      (SELECT count(*)::int FROM sourcing_approval_snapshots) owner_approvals,
+      (SELECT count(*)::int FROM sourcing_contract_documents) contracts,
+      (SELECT count(*)::int FROM cutting_orders) cutting,
+      (SELECT count(*)::int FROM message_outbox WHERE status<>'pending' OR attempts<>0 OR sent_at IS NOT NULL) notifications_delivered`);
+    assert.deepEqual(final,{cases:1,bindings:1,po:2,receipts:1,creation_records:1,decisions:1,awaiting_owner:1,owner_approvals:0,contracts:0,cutting:0,notifications_delivered:0});
+    evidence.c1StoppedReplayPg=final;
+    console.log("C1_STOPPED_RECEIPT_ONE_BINDING_AND_REAL_NEXT_ROLE_PASS");
+  }
+  if(c1CuttingGuard){
+    const report=JSON.parse(await readFile(join(process.env.M2B_LOCAL_EVIDENCE_DIR!, "browser-evidence.json"),"utf8")).c1CuttingGuard;
+    const final=await row(`SELECT
+      (SELECT count(*)::int FROM cutting_orders WHERE sourcing_case_id=$1) orders,
+      (SELECT count(*)::int FROM cutting_records WHERE cutting_order_id IN (SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1)) actuals,
+      (SELECT count(*)::int FROM operation_events WHERE action='cutting.record.create'
+        AND entity_id IN (SELECT cutting_order_id::text FROM cutting_orders WHERE sourcing_case_id=$1)) audited,
+      (SELECT count(*)::int FROM cutting_records c JOIN attachments a ON a.entity_type='cutting_record' AND a.entity_id=c.cutting_record_id::text
+        WHERE c.cutting_order_id IN (SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1)) photos,
+      (SELECT count(*)::int FROM sourcing_contract_return_submissions WHERE sourcing_case_id=$1) signatures,
+      (SELECT count(*)::int FROM receiving_receipts) receipts,
+      (SELECT count(*)::int FROM receiving_batches) batches,
+      (SELECT count(*)::int FROM idempotency_records WHERE scope='cutting.record.create') record_idempotency,
+      to_regclass('digital_instruction_versions') IS NOT NULL AS formal_instruction_table,
+      (SELECT count(*)::int FROM message_outbox WHERE status<>'pending' OR attempts<>0 OR sent_at IS NOT NULL) delivered`,
+      [report.sourcingCaseId]);
+    evidence.c1CuttingGuard={...report,...final};
+    assert.deepEqual(final,{orders:2,actuals:0,audited:0,photos:0,signatures:1,receipts:0,batches:0,record_idempotency:0,formal_instruction_table:false,delivered:0});
+    assert.deepEqual([report.detailCanRecord,report.uploadHttp,report.recordHttp,report.code,report.readbackStatus],
+      [false,403,409,"INVALID_STATE_TRANSITION","pending"]);
+    console.log("C1_REAL_CUTTING_HANDOFF_READ_ONLY_AND_NO_PG_WRITE_PASS");
+  }
+  if(c1ReviewScope){
+    const report=JSON.parse(await readFile(join(process.env.M2B_LOCAL_EVIDENCE_DIR!,"browser-evidence.json"),"utf8")).c1ReviewFixture;
+    const baselinePath=process.env.C1_REVIEW_BASELINE_SERVICE;
+    let original:undefined|{app:FastifyInstance;service:SourcingService};
+    if(baselinePath){
+      assert.ok(baselinePath.startsWith("/workspace/scratch/")&&baselinePath.endsWith("/apps/api/src/sourcing/sourcing-service.ts"));
+      const {SourcingService:Previous}=await import(pathToFileURL(baselinePath).href) as {SourcingService:typeof SourcingService};
+      const prior=new Previous(db,undefined,undefined,projection,contracts,undefined,true);
+      const app=buildApp({...dependencies,...c1Runtime,
+        sourcing:{...c1Runtime.sourcing!,service:prior},
+        tools:{...c1Runtime.tools!,canDownloadBoundAttachment:async(a,b)=>
+          prior.canDownloadScopedAttachment({actorId:a.actorId,actorRoles:a.actorRoles,authorizationCapability:"sourcing:view",
+            authorizationCapabilities:a.capabilities,requestId:randomUUID()},b)}});
+      apps.push(app);original={app,service:prior};
+    }
+    const review2Path=process.env.C1_REVIEW2_BASELINE_ROOT;
+    let beforeSecondReview;
+    if(c1Review2&&review2Path){
+      assert.ok(review2Path.startsWith("/workspace/scratch/")&&review2Path.endsWith("/prefixed"));
+      const {SourcingService:Previous}=await import(pathToFileURL(join(review2Path,"apps/api/src/sourcing/sourcing-service.ts")).href) as {SourcingService:typeof SourcingService};
+      const {readQuoteAnalysis}=await import(
+        pathToFileURL(join(review2Path,"apps/api/src/sourcing/sourcing-analysis.ts")).href
+      ) as typeof import("../../../apps/api/src/sourcing/sourcing-analysis.ts");
+      beforeSecondReview={service:new Previous(db,undefined,undefined,projection,contracts,undefined,true),readQuoteAnalysis};
+    }
+    evidence.c1ReviewScope=await verifyC1ReviewScope({db,on,sourcing,http,report,merchId:ids.merch,original,beforeSecondReview});
+    console.log("C1_REVIEW1_FINANCE_SCOPE_AND_MANUAL_IDENTITY_REAL_PG_PASS");
+  }
+  if(!c1StopReplay&&!c1CuttingGuard&&!c1ReviewScope&&process.env.M2B_BROWSER_CASE!=="pagination") {
   const actual=await row(`SELECT s.source_id,s.design_style_no,d.status,d.version,d.document,
     (SELECT count(*)::int FROM digital_development_first_publications WHERE source_id=s.source_id) publications,
     (SELECT count(*)::int FROM digital_order_number_claims WHERE source_id=s.source_id) claims,
@@ -321,7 +489,7 @@ try{
   assert.equal(actual.status,"published");assert.equal(actual.version,3);assert.equal(actual.design_style_no,"PILOTMTT2027P02-001");
   for(const f of ["publications","claims","frozen","quotes","boards","artifact","paper"])assert.equal(actual[f],1,f);
   assert.deepEqual(actual.tasks,[["development_cutting","ready",ids.cutter],["development_materials","completed",ids.clerk],["development_pattern","completed",ids.worker]]);
-  assert.equal(actual.external_outbox,0);
+  if(!c1Write)assert.equal(actual.external_outbox,0);
   assert.equal(actual.files.length,2);
   assert.deepEqual(actual.files.map((f:{mime:string})=>f.mime).sort(),["application/octet-stream","image/png"]);
   assert.ok(actual.files.every((f:{state:string;size:number;hash:string})=>f.state==="ready"&&f.size>0&&f.hash.length===64));
@@ -339,7 +507,7 @@ try{
      (SELECT count(*)::int FROM message_outbox) AS notifications,
      b.document->>'outsourcingUnitPrice' AS "unitPrice", b.budget_comparable_total::text AS comparable
     FROM digital_production_orders o JOIN digital_budget_versions b USING(production_order_id) WHERE o.source_id=$1`,[actual.source_id]);
-   assert.deepEqual(result,{orders:1,numbers:1,po:2,pieces:7,plans:1,budgets:1,preparation:1,sourcing:0,notifications:0,unitPrice:"12.5",comparable:"18.125000000000"});
+   assert.deepEqual(result,{orders:1,numbers:1,po:2,pieces:7,plans:1,budgets:1,preparation:1,sourcing:c1Write?1:0,notifications:c1Write?actual.external_outbox:0,unitPrice:"12.5",comparable:"18.125000000000"});
    evidence.formalCommercialFacts=result;
    const dates=await row(`SELECT o.contract_delivery_date::text AS "contractDate",
       (SELECT jsonb_agg(jsonb_build_object('position',l.position,'po',l.po_number,
@@ -352,6 +520,97 @@ try{
    }))});
    evidence.formalContractCustomerDatePg=dates;
    console.log("M2B_FORMAL_CONTRACT_AND_PO_CUSTOMER_DATE_PG_PASS");
+   if(c1Write){
+    const facts=await row(`SELECT s.sourcing_case_id,b.budget_version,b.quote_version,e.quoted_by,e.unit_price::text,
+      (SELECT jsonb_agg(jsonb_build_array(p.position,l.po_number,l.color,p.factory_delivery_date::text,l.customer_warehouse_arrival_date::text) ORDER BY p.position)
+       FROM digital_sourcing_po_bindings p JOIN digital_production_po_lines l USING(line_id) WHERE p.sourcing_case_id=s.sourcing_case_id) po,
+      (SELECT count(*)::int FROM sourcing_contract_documents d WHERE d.sourcing_case_id=s.sourcing_case_id AND d.status='ready') docs,
+      (SELECT count(*)::int FROM sourcing_contract_return_submissions r WHERE r.sourcing_case_id=s.sourcing_case_id) signatures,
+      (SELECT count(*)::int FROM cutting_orders c WHERE c.sourcing_case_id=s.sourcing_case_id) cuts
+      FROM digital_sourcing_budget_bindings b JOIN sourcing_cases s USING(sourcing_case_id)
+      JOIN sourcing_ie_quotes e ON e.adopted_digital_budget_case_id=s.sourcing_case_id`);
+    assert.equal(facts.quoted_by,ids.ie);assert.equal(Number(facts.unit_price),12.5);
+    assert.equal(facts.docs,1);assert.equal(facts.signatures,1);assert.equal(facts.cuts,2);
+    const frozen=await row(`SELECT d.sourcing_contract_document_id,d.approval_snapshot->'lines' lines,d.approval_snapshot->>'totalAmount' amount,
+      d.pdf_sha256,(SELECT count(*)::int FROM sourcing_approval_snapshots a WHERE a.sourcing_case_id=d.sourcing_case_id) approvals,
+      (SELECT count(*)::int FROM sourcing_contract_return_submissions r
+       WHERE r.sourcing_contract_document_id=d.sourcing_contract_document_id) exact_returns
+      FROM sourcing_contract_documents d WHERE d.sourcing_case_id=$1 AND d.status='ready'`,[facts.sourcing_case_id]);
+    assert.deepEqual(frozen.lines.map((l:{styleNo:string;quantity:number;factoryDeliveryDate:string;unitPrice:string})=>[l.styleNo,l.quantity,l.factoryDeliveryDate,Number(l.unitPrice)]),
+      [["FORMAL-SYNTHETIC-1",3,"2027-04-18",12.5],["FORMAL-SYNTHETIC-2",4,"2027-04-19",12.5]]);
+    assert.equal(Number(frozen.amount),87.5);assert.equal(frozen.approvals,1);assert.equal(frozen.exact_returns,1);assert.match(frozen.pdf_sha256,/^[a-f0-9]{64}$/);
+    const notification=await row(`SELECT count(*)::int AS queued,
+      count(*) FILTER(WHERE o.status='pending' AND o.attempts=0 AND o.sent_at IS NULL AND o.claimed_at IS NULL
+       AND o.aggregate_type='rework_todo' AND (t.entity_id=$1 OR t.entity_id=$2))::int AS "scopedUnsent"
+      FROM message_outbox o LEFT JOIN rework_todos t ON t.todo_id::text=o.aggregate_id`,
+      [facts.sourcing_case_id,frozen.sourcing_contract_document_id]);
+    assert.ok(notification.queued>0);
+    assert.equal(notification.queued,actual.external_outbox);
+    assert.equal(notification.queued,notification.scopedUnsent);
+    const stoppedSourcing=new SourcingService(db,undefined,undefined,projection,contracts);
+    const stopped=buildApp({...dependencies,...c1Runtime,sourcing:{...c1Runtime.sourcing!,service:stoppedSourcing}});
+    apps.push(stopped);
+    assert.equal((await http(stopped,"merch","GET","/sourcing/digital-budgets/"+(await row(
+      "SELECT production_order_id FROM digital_sourcing_budget_bindings WHERE sourcing_case_id=$1",[facts.sourcing_case_id],
+    )).production_order_id,"c1-stopped-read")).status,404);
+    assert.equal((await http(stopped,"merch","GET","/sourcing/cases/"+facts.sourcing_case_id,"c1-stopped-original-detail")).status,200);
+    evidence.c1Write={...facts,frozen,notification,stopNewKeepsOriginalCase:true};
+   }
+
+   if(c1Basis) {
+    const order=await row("SELECT production_order_id FROM digital_production_orders WHERE source_id=$1",[actual.source_id]);
+    const merch={actorId:ids.merch,actorRoles:["order_merchandiser"],authorizationCapability:"sourcing:inquiry:create",requestId:randomUUID()};
+    const client=await db.connect();
+    try {
+     await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+     const basis=await readC1SourcingBasis(client,merch,order.production_order_id);
+     assert.equal(basis.sourceId,actual.source_id);
+     assert.equal(basis.ie.unitPrice,"12.5");assert.equal(basis.ie.actorId,ids.ie);
+     assert.equal(basis.budgetComparableTotal,"18.125");
+     assert.equal(basis.lines.length,2);assert.equal(basis.lines.reduce((n,line)=>n+line.quantity,0),7);
+     assert.equal(new Set(basis.lines.map(line=>line.lineId)).size,2);
+     assert.equal(new Set(basis.lines.map(line=>line.poNumber)).size,2);
+     assert.deepEqual(basis.lines.map(line=>[line.poNumber,line.color,line.quantity,line.customerDeliveryDate]),[
+       ["FORMAL-SYNTHETIC-1","蓝色",3,"2027-04-20"],["FORMAL-SYNTHETIC-2","绿色",4,"2027-04-20"],
+     ]);
+     await assert.rejects(readC1SourcingBasis(client,{...merch,actorId:ids.other},order.production_order_id),{statusCode:404});
+     await assert.rejects(readC1SourcingBasis(client,{...merch,authorizationCapability:"sourcing:view"},order.production_order_id),{statusCode:404});
+     await client.query("COMMIT");
+     const po=basis.lines.map((line,index)=>({...line,factoryDeliveryDate:["2027-04-18","2027-04-19"][index]!}));
+     const from="2027-04-17";
+     const draft={estimatedCutPieceSendDate:from,lines:po};
+     await client.query("BEGIN");
+     assert.deepEqual((await validateC1SourcingSubmission(client,merch,basis.reference,draft)).lines,po);
+     await assert.rejects(validateC1SourcingSubmission(client,merch,{...basis.reference,quoteVersion:basis.reference.quoteVersion-1},draft),{statusCode:409});
+     await assert.rejects(validateC1SourcingSubmission(client,merch,basis.reference,{...draft,lines:[...po].reverse()}),{statusCode:409});
+     await assert.rejects(validateC1SourcingSubmission(client,merch,basis.reference,{...draft,lines:po.slice(0,1)}),{statusCode:409});
+     await assert.rejects(validateC1SourcingSubmission(client,merch,basis.reference,{...draft,lines:po.map((line,i)=>i===0?{...line,quantity:line.quantity+1}:line)}),{statusCode:409});
+     await assert.rejects(validateC1SourcingSubmission(client,merch,basis.reference,{...draft,lines:po.map((line,i)=>i===0?{...line,factoryDeliveryDate:"2099-01-01"}:line)}),{statusCode:409});
+     // A changed live pointer with the same version must not pass. The current
+     // product intentionally does not edit published budgets; this is fault
+     // injection in the private PG transaction, not a second business API.
+     assert.equal((await client.query("UPDATE digital_budget_documents SET document=jsonb_set(document,'{outsourcingUnitPrice}',to_jsonb('12.6'::text)) WHERE production_order_id=$1",[order.production_order_id])).rowCount,1);
+     await assert.rejects(validateC1SourcingSubmission(client,merch,basis.reference,draft),{statusCode:409});
+     await client.query("ROLLBACK");
+     await client.query("BEGIN");
+     assert.equal((await client.query("UPDATE digital_quotation_documents SET document=jsonb_set(document,'{date}',to_jsonb('2027-01-10'::text)) WHERE production_order_id=$1 AND document->>'date' IS DISTINCT FROM '2027-01-10'",[order.production_order_id])).rowCount,1);
+     await assert.rejects(validateC1SourcingSubmission(client,merch,basis.reference,draft),{statusCode:409});
+     await client.query("ROLLBACK");
+     await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+     assert.deepEqual(await readC1SourcingBasis(client,merch,order.production_order_id),basis);
+     await client.query("COMMIT");
+     const sideEffects=await row("SELECT (SELECT count(*)::int FROM sourcing_cases) cases,(SELECT count(*)::int FROM sourcing_contract_documents) contracts,(SELECT count(*)::int FROM cutting_orders) cutting");
+     assert.deepEqual(sideEffects,{cases:0,contracts:0,cutting:0});
+     evidence.c1SourcingBasis={version:basis.reference,unit:12.5,budgetComparableTotal:basis.budgetComparableTotal,
+       originalPo:po,authority:"assigned merch accepted; other actor and read-only capability rejected",
+       rejected:["version","swappedPO","partialPO","quantity","factoryDate","changedLiveBudget","changedLiveQuote"],sideEffects,
+       boundary:"original browser ends at published budget; basis function on same isolated database; private fault injections rolled back"};
+     console.log("C1_SOURCING_BASIS_READ_REAL_FORMAL_BROWSER_BUDGET_AND_PG_NEGATIVES_PASS");
+    } finally {
+     await client.query("ROLLBACK");
+     client.release();
+    }
+   }
    const floors=await row(`SELECT p.plan FROM digital_formal_order_time_plans p
      JOIN digital_production_orders o USING(production_order_id) WHERE o.source_id=$1`,[actual.source_id]);
    const forecast=floors.plan.plans[0].targets as {id:string;start:{at:string};end:{at:string}}[];
@@ -421,7 +680,8 @@ try{
   assert.equal(approval.design_style_no,"PILOTMTT2027P02-002");assert.equal(approval.status,"published");assert.equal(approval.document_version,4);
   assert.ok(approval.result_late_minutes>0);assert.ok(approval.applied_plan_id);
   for(const f of ["publications","quotes","plans","native_tasks","approval_events"])assert.equal(approval[f],1,f);
-  assert.equal(approval.external_outbox,0);
+  // No additional native development notifications after the already checked C1-only queue.
+  assert.equal(approval.external_outbox,c1Write?actual.external_outbox:0);
   const history=(await db.query(`SELECT state,count(*)::int n FROM digital_order_time_requests r
     JOIN digital_production_sources s USING(source_id) WHERE s.temporary_style_no='DOC-BROWSER-LATE' GROUP BY state ORDER BY state`)).rows;
   assert.deepEqual(history,[{state:"applied",n:1},{state:"withdrawn",n:1}]);

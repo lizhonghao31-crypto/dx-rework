@@ -24,7 +24,7 @@ const missing=()=>fail("本单正式报价不存在或不在授权范围","NOT_F
 type BudgetInput={expectedVersion:number;sourceQuoteVersion:number;fabricType:string;productCategory:string;outsourcingScope:string;freight:string;cm:string;date:string};
 
 export class FormalCommercialService {
- constructor(private readonly database:Pool, private readonly now:()=>Date=()=>new Date()) {}
+ constructor(private readonly database:Pool, private readonly now:()=>Date=()=>new Date(),private readonly sourcingIntake=false) {}
  private async scope<T>(write:boolean,work:(db:PoolClient,ledger:TaskLifecycleRepository)=>Promise<T>){
   const db=await this.database.connect(),ledger=new TaskLifecycleRepository(db);
   try{
@@ -133,6 +133,7 @@ export class FormalCommercialService {
    return {productionOrderId:r.production_order_id,orderVersion:r.order_version,styleNo:r.design_style_no,materialUnitChoices,
     serverToday:beijingCalendarDate(this.now()),version:r.version,confirmedVersion:p.full?r.confirmed_version:null,
     customerCode:p.full?r.customer_code:null,permissions:p,
+    canStartSourcing:this.sourcingIntake&&b?.status==="published"&&(p.merch||p.root),
     rows:p.full?r.document.rows:r.document.rows.filter(row=>row.rowId===ie?.rowId),
     ieRowId:ie?.rowId??null,ieAssigneeId:ie?.priceAssigneeId??null,people,
     quoteUnitCost:p.full?calculateQuotationUnitCost(r.document):null,

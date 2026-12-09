@@ -24,6 +24,7 @@ export type ContractPdfLine = Readonly<{
   quantity: number;
   unitPrice: string;
   totalAmount: string;
+  factoryDeliveryDate?: string | undefined;
 }>;
 
 export type ContractPdfSnapshot = Readonly<{
@@ -305,8 +306,8 @@ const renderStructuredContractPdf = async (
     const identity=`${line.styleNo}${line.alternateStyleNo && line.alternateStyleNo !== line.styleNo ? ` / ${line.alternateStyleNo}` : ""}`;
     const classification=`${line.color ?? "历史未维护"}\n${snapshot.gender ?? "历史未维护"}${snapshot.styleName ?? "历史未维护"}`;
     row(withPictures ? [identity,line.imageBytes ? "" : "未提供",classification,formatBusinessDecimal(line.quantity),
-      formatSourcingContractPrice(line.unitPrice),formatBusinessDecimal(line.totalAmount),snapshot.estimatedCutPieceSendDate,snapshot.deliveryDate]
-      : [identity,classification,snapshot.estimatedCutPieceSendDate,formatBusinessDecimal(line.quantity),formatSourcingContractPrice(line.unitPrice),formatBusinessDecimal(line.totalAmount),snapshot.deliveryDate],false,line.imageBytes);
+      formatSourcingContractPrice(line.unitPrice),formatBusinessDecimal(line.totalAmount),snapshot.estimatedCutPieceSendDate,line.factoryDeliveryDate??snapshot.deliveryDate]
+      : [identity,classification,snapshot.estimatedCutPieceSendDate,formatBusinessDecimal(line.quantity),formatSourcingContractPrice(line.unitPrice),formatBusinessDecimal(line.totalAmount),line.factoryDeliveryDate??snapshot.deliveryDate],false,line.imageBytes);
   }
   y += polished ? 7 : 5;
   text(`合计：${formatBusinessDecimal(snapshot.totalQuantity)} 件    金额：${formatBusinessDecimal(snapshot.totalAmount)} 元`, 9, "#111111", { after: polished ? 11 : 5 });

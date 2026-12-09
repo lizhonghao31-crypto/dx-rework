@@ -112,6 +112,7 @@ const authStore = new PostgresAuthStore(
   config.rootDingtalkUserId,
 );
 const pilotMode = config.firstDevelopmentPilotMode;
+const sourcingIntake = pilotMode==="accepting" && config.firstFormalOrderPilotEnabled && config.firstDigitalSourcingPilotEnabled;
 const accessService = new WorkerAwareAccessMasterDataService(database, config.dingtalk.corpId, {
   firstDevelopmentClerkAssignable: pilotMode === "accepting",
 });
@@ -173,7 +174,7 @@ const firstDevelopmentReservation = pilotMode === "off" || !nativeDevelopmentTod
   nativeTasks: nativeDevelopmentTodos,
   clerk: new FirstDevelopmentClerk(database),
   paper: new FirstDevelopmentPaper(database),
-  ...(config.firstFormalOrderPilotEnabled?{formal:{orders:new FormalOrderService(database),commercial:new FormalCommercialService(database)}}:{}),
+  ...(config.firstFormalOrderPilotEnabled?{formal:{orders:new FormalOrderService(database),commercial:new FormalCommercialService(database,undefined,sourcingIntake)}}:{}),
 };
 const cuttingService = new CuttingService(database);
 const receivingService = new ReceivingService(database,undefined,undefined,productionClosure,{allowLegacyStyleInput:true});
@@ -183,6 +184,7 @@ const jiashunClerkScope = new JiashunContractClerkScope(database);
 const sourcingService = new SourcingService(
   database,undefined,undefined,todoProjection,sourcingContractService,
   (diagnostic): void => { app.log.warn({ factoryChangeFailure: diagnostic }, "factory change request failed"); },
+  sourcingIntake,
 );
 const reworkService = new ReworkInitiationService(
   database,
@@ -338,9 +340,9 @@ const app = buildApp({
       }
       if (isRoot && binding.mimeType.startsWith("image/")
         && (binding.entityType === "rework_order" || binding.entityType === "receiving_batch")) return true;
-      if (sourcingService.canDownloadBoundAttachment({
+      if (await sourcingService.canDownloadScopedAttachment({
         actorId: actor.actorId,
-        actorRoles: actor.actorRoles,
+        actorRoles: effectiveRoles,
         authorizationCapability: "sourcing:view",
         authorizationCapabilities: actor.capabilities,
         requestId: "sourcing-attachment-download",
