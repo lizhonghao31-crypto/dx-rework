@@ -1,495 +1,397 @@
 {
   "version": 1,
-  "base": "e32b9b7085eca1d3347e802a8d59a2c196dd6064",
-  "sourceFingerprint": "1e637ab3f6f6f7d48b48e6f1da05b7078dfa7589d9aaf2bad45c15af14e55d03",
+  "base": "61e84bfbd7dfb1ab714ef0feb4f1ed64dc2a0bdf",
+  "sourceFingerprint": "d8ef5362b8325daa96092e931d04a26336e2a1ce0355a126c213def7511b7770",
   "risk": "full",
   "rules": [
     {
-      "rule": "原浏览器办理动作成为可重跑用例，数据仅为隔离合成输入，新旧断言保持原结果。",
-      "source": "同一集成分支正式下单与预算前置明确授权，承接 Release v4 与固定 Release 1faf2a03aea5ffec2523b7064fe8c49c4871983a。",
+      "rule": "原主跟单从已发布正式预算进入原外发创建页；开关默认关闭，非本单人员不取得预算、合同或原件权限。",
+      "source": "C1 已批准外发与合同范围，承接 Release v4；固定 Release 1faf2a03aea5ffec2523b7064fe8c49c4871983a 仅作规则依据，不迁业务数据。",
       "writes": [
-        "tests/acceptance/m2b-first-development/README.md",
-        "tests/acceptance/m2b-first-development/browser.py",
-        "tests/acceptance/m2b-first-development/formal_budget.py",
-        "tests/acceptance/m2b-first-development/probe.ts",
-        "tests/acceptance/m2b-first-development/run-local.sh",
-        "tests/unit/formal-order-budget-contract.test.ts",
-        "tests/unit/formal-order-po-contract.test.ts",
-        "tests/unit/formal-order-time-approval.test.ts",
-        "tests/acceptance/m2b-first-development/settings.py"
-      ],
-      "reads": [
-        "tests/acceptance/m2b-first-development/run-local.sh",
-        "tests/acceptance/m2b-first-development/probe.ts",
-        "tests/acceptance/m2b-first-development/formal_budget.py",
-        "tests/acceptance/m2b-first-development/settings.py"
-      ],
-      "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts"
-      ],
-      "newTests": [
-        "tests/acceptance/m2b-first-development/formal_budget.py",
-        "tests/unit/formal-order-time-approval.test.ts"
-      ],
-      "initialization": "可丢弃回环数据库，保留既有迁移前缀与测试时钟；没有生产、Release 或 Acceptance 账户、数据、附件或配置。",
-      "dateAndPermission": "按北京时间，已开始来源工时保留；仅当前受权角色、同源同轮及本单精确正式版本，默认入口关闭。",
-      "expectation": "旧首发、核料、纸样、原超期申请、新正式业务的成功和拒绝在同一候选可重跑。",
-      "checks": [
-        "formal-native-browser-pg",
-        "formal-browser-db-assertions",
-        "formal-candidate-typecheck",
-        "formal-candidate-build",
-        "formal-review-lint",
-        "formal-secret-scan",
-        "formal-no-native-dialogs",
-        "formal-current-targeted",
-        "formal-mapped-postgres",
-        "formal-candidate-migrations"
-      ],
-      "receiptCases": [
-        "M2B_FORMAL_SOURCE_DRAFT_STORAGE_REAL_PG_PASS",
-        "M2B_FORMAL_DRAFT_BOX_NATIVE_ROUTE_PASS",
-        "M2B_EMPTY_DB_SETTINGS_ORIGINAL_BROWSER_PASS",
-        "C1_FORMAL_SAME_SOURCE_PO_IE_CUSTOMER_BUDGET_BROWSER_PASS",
-        "C1_FORMAL_LATE_ORIGINAL_APPROVAL_BROWSER_PASS",
-        "M2B_NATIVE_DESIGN_BROWSER_THROUGH_UNIQUE_CUTTER_PASS",
-        "C1_REVIEW_ORIGINAL_SAME_MATERIAL_PAPER_UNIT_ADOPTION_PASS",
-        "C1_REVIEW_REMAINING_WORK_FLOOR_WITH_HISTORICAL_FACTS_PASS",
-        "M2B_BROWSER_ORIGINAL_241_PREFIX_AND_CURRENT_252_LEDGER_UNCHANGED",
-        "C1_REVIEW2_FUTURE_MATERIAL_ORIGINAL_APPROVAL_BROWSER_PASS",
-        "C1_REVIEW2_FORMAL_MIXED_CALENDARS_PARENT_WINDOW_REAL_PG_PASS"
-      ]
-    },
-    {
-      "rule": "只追加正式下单、原报价冻结、预算结构及原时效证据，不改前序迁移。",
-      "source": "同一集成分支正式下单与预算前置明确授权，承接 Release v4 与固定 Release 1faf2a03aea5ffec2523b7064fe8c49c4871983a。",
-      "writes": [
-        "apps/api/migrations/0249_m2c_formal_order_po_structure.sql",
-        "apps/api/migrations/0250_m2c_formal_quotation_budget_structure.sql",
-        "apps/api/migrations/0251_m2c_native_formal_order_time.sql",
-        "apps/api/migrations/0252_m2c_formal_budget_ready_fact.sql",
-        "apps/api/src/platform/migration-manifest.json",
-        "scripts/deploy/main-maintenance-plans.json"
-      ],
-      "reads": [
-        "apps/api/src/platform/migration-manifest.json",
-        "scripts/deploy/main-maintenance-plans.json",
-        "apps/api/src/production-platform/formal-commercial-service.ts"
-      ],
-      "oldTests": [
-        "tests/unit/current-migration-manifest-checksum.test.ts",
-        "tests/unit/main-maintenance-plan.test.ts"
-      ],
-      "newTests": [
-        "tests/acceptance/m2b-first-development/formal_budget.py",
-        "tests/unit/formal-order-time-approval.test.ts"
-      ],
-      "initialization": "可丢弃回环数据库，保留既有迁移前缀与测试时钟；没有生产、Release 或 Acceptance 账户、数据、附件或配置。",
-      "dateAndPermission": "按北京时间，已开始来源工时保留；仅当前受权角色、同源同轮及本单精确正式版本，默认入口关闭。",
-      "expectation": "由独立标记库从真实集成前缀追加升级，维护只登记源码方案，不安装、不写已有业务。",
-      "checks": [
-        "formal-native-browser-pg",
-        "formal-browser-db-assertions",
-        "formal-candidate-typecheck",
-        "formal-candidate-build",
-        "formal-review-lint",
-        "formal-secret-scan",
-        "formal-no-native-dialogs",
-        "formal-current-targeted",
-        "formal-mapped-postgres",
-        "formal-candidate-migrations"
-      ],
-      "receiptCases": [
-        "M2B_FORMAL_SOURCE_DRAFT_STORAGE_REAL_PG_PASS",
-        "M2B_FORMAL_DRAFT_BOX_NATIVE_ROUTE_PASS",
-        "M2B_EMPTY_DB_SETTINGS_ORIGINAL_BROWSER_PASS",
-        "C1_FORMAL_SAME_SOURCE_PO_IE_CUSTOMER_BUDGET_BROWSER_PASS",
-        "C1_FORMAL_LATE_ORIGINAL_APPROVAL_BROWSER_PASS",
-        "M2B_NATIVE_DESIGN_BROWSER_THROUGH_UNIQUE_CUTTER_PASS",
-        "C1_REVIEW_ORIGINAL_SAME_MATERIAL_PAPER_UNIT_ADOPTION_PASS",
-        "C1_REVIEW_REMAINING_WORK_FLOOR_WITH_HISTORICAL_FACTS_PASS",
-        "M2B_BROWSER_ORIGINAL_241_PREFIX_AND_CURRENT_252_LEDGER_UNCHANGED",
-        "C1_REVIEW2_FUTURE_MATERIAL_ORIGINAL_APPROVAL_BROWSER_PASS",
-        "C1_REVIEW2_FORMAL_MIXED_CALENDARS_PARENT_WINDOW_REAL_PG_PASS"
-      ]
-    },
-    {
-      "rule": "从原设计、原待办与管理入口办理，默认未配置不挂正式入口，独立于既有开发样板。",
-      "source": "同一集成分支正式下单与预算前置明确授权，承接 Release v4 与固定 Release 1faf2a03aea5ffec2523b7064fe8c49c4871983a。",
-      "writes": [
-        ".env.example",
-        "apps/api/src/production-platform/first-development-reservation-routes.ts",
-        "apps/api/src/production-platform/formal-order-routes.ts",
-        "apps/api/src/server.ts",
-        "apps/web/src/App.tsx",
-        "apps/web/src/digital-development-create-form.tsx",
+        "apps/api/src/production-platform/formal-commercial-service.ts",
         "apps/web/src/formal-order-workspace.tsx",
-        "apps/web/src/my-todos-page.tsx",
-        "apps/web/src/pattern-room-page.tsx",
-        "packages/config/src/index.ts"
+        "apps/web/src/sourcing-workspace-page.tsx",
+        "apps/api/src/server.ts",
+        "packages/config/src/index.ts",
+        "apps/api/src/sourcing/sourcing-routes.ts"
       ],
       "reads": [
-        "apps/api/src/server.ts",
-        "apps/web/src/App.tsx",
-        "apps/web/src/digital-development-create-form.tsx",
-        "apps/web/src/my-todos-page.tsx"
+        "apps/api/src/production-platform/c1-sourcing-basis.ts#readC1SourcingBasis",
+        "apps/api/src/sourcing/sourcing-service.ts#assertC1CaseScope",
+        "apps/api/src/sourcing/sourcing-service.ts#canDownloadScopedAttachment",
+        "tests/integration/sourcing-pr03-postgres.test.ts"
       ],
       "oldTests": [
-        "tests/unit/config.test.ts",
-        "tests/integration/m2b-first-development-postgres.test.ts"
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/acceptance/contract-schedule-native-browser.mjs"
       ],
       "newTests": [
-        "tests/acceptance/m2b-first-development/formal_budget.py",
-        "tests/unit/formal-order-time-approval.test.ts",
-        "tests/unit/system-dialog.test.ts"
+        "tests/acceptance/m2b-first-development/native_sourcing.py#complete_native_sourcing"
       ],
-      "initialization": "可丢弃回环数据库，保留既有迁移前缀与测试时钟；没有生产、Release 或 Acceptance 账户、数据、附件或配置。",
-      "dateAndPermission": "按北京时间，已开始来源工时保留；仅当前受权角色、同源同轮及本单精确正式版本，默认入口关闭。",
-      "expectation": "只本人设计可确认，仅原岗位写价与发布，浏览器旧路径及已发布开发单原角色处理不漂移。 正式按钮只重命名本地提交函数；现有原生对话框扫描不变，修前仅误判此文件，修后扫描和原下单均通过。",
+      "initialization": "默认关闭，只用回环 Chromium、低权限 PostgreSQL 16.13、合成用户及订单；没有使用生产或共享 Acceptance。",
+      "dateAndPermission": "用同单正式客户交期及分别确认的工厂交期。发布预算受原主跟单权限；无权详情 404，原跟单降为只读不能复用写回执。合成附件用回环兼容存储，未验证生产对象存储。另未验证新配置在共享 Acceptance 的赋权和通知。",
+      "expectation": "原预算页面真实提交到原业务服务，另一跟单和无岗位权限被拒；旧入口不是数字母单的绕路。",
       "checks": [
-        "formal-native-browser-pg",
-        "formal-browser-db-assertions",
-        "formal-candidate-typecheck",
-        "formal-candidate-build",
-        "formal-review-lint",
-        "formal-secret-scan",
-        "formal-no-native-dialogs",
-        "formal-current-targeted",
-        "formal-mapped-postgres",
-        "formal-candidate-migrations"
+        "c1-current-browser-pg-scope"
       ],
       "receiptCases": [
-        "M2B_FORMAL_SOURCE_DRAFT_STORAGE_REAL_PG_PASS",
-        "M2B_FORMAL_DRAFT_BOX_NATIVE_ROUTE_PASS",
-        "M2B_EMPTY_DB_SETTINGS_ORIGINAL_BROWSER_PASS",
-        "C1_FORMAL_SAME_SOURCE_PO_IE_CUSTOMER_BUDGET_BROWSER_PASS",
-        "C1_FORMAL_LATE_ORIGINAL_APPROVAL_BROWSER_PASS",
-        "M2B_NATIVE_DESIGN_BROWSER_THROUGH_UNIQUE_CUTTER_PASS",
-        "C1_REVIEW_ORIGINAL_SAME_MATERIAL_PAPER_UNIT_ADOPTION_PASS",
-        "C1_REVIEW_REMAINING_WORK_FLOOR_WITH_HISTORICAL_FACTS_PASS",
-        "M2B_BROWSER_ORIGINAL_241_PREFIX_AND_CURRENT_252_LEDGER_UNCHANGED",
-        "C1_REVIEW2_FUTURE_MATERIAL_ORIGINAL_APPROVAL_BROWSER_PASS",
-        "C1_REVIEW2_FORMAL_MIXED_CALENDARS_PARENT_WINDOW_REAL_PG_PASS"
+        "C1 current original browser still submits an approved dual PO contract and exposes two cutting entries",
+        "C1 guarded original cutting role can read two pending PO but cannot upload or register"
+      ],
+      "priorReceiptCases": [
+        "C1 pinned original receipts, product source ancestry and isolated runs",
+        "C1 original budget page rejects stale price or unauthorized actor without partial facts",
+        "C1 original stopped intake returns same existing receipt and denies changed or unauthorized attempts"
       ]
     },
     {
-      "rule": "同一客户原报价与纸样/IE 依据才能进入草稿与发布；预算精确金额、角色、快照与唯一准备事实联动。",
-      "source": "同一集成分支正式下单与预算前置明确授权，承接 Release v4 与固定 Release 1faf2a03aea5ffec2523b7064fe8c49c4871983a。",
+      "rule": "在原创建事务锁定预算、已确认报价、正式 IE 单价和逐 PO 身份数量日期；版本错位、重复或手工回退不能留下半单。",
+      "source": "C1 已批准外发与合同范围，承接 Release v4；固定 Release 1faf2a03aea5ffec2523b7064fe8c49c4871983a 仅作规则依据，不迁业务数据。",
       "writes": [
-        "apps/api/src/production-platform/formal-commercial-service.ts",
-        "apps/api/src/production-platform/quotation-ie-budget-basis.ts",
-        "packages/contracts/src/first-development/digital-budget.ts",
-        "packages/contracts/src/first-development/digital-quotation.ts"
+        "apps/api/src/production-platform/c1-sourcing-basis.ts#validateC1SourcingSubmission",
+        "apps/api/src/sourcing/sourcing-service.ts#createCase",
+        "packages/contracts/src/sourcing.ts"
       ],
       "reads": [
         "apps/api/src/production-platform/formal-commercial-service.ts",
-        "packages/contracts/src/first-development/digital-budget.ts",
-        "apps/web/src/formal-order-workspace.tsx"
+        "apps/api/src/sourcing/sourcing-service.ts#forbidDigitalFallback",
+        "apps/api/src/cutting/cutting-source-service.ts#ensureCuttingOrdersForApproval",
+        "tests/acceptance/m2b-first-development/native_sourcing.py"
       ],
       "oldTests": [
         "tests/integration/sourcing-pr03-postgres.test.ts"
       ],
       "newTests": [
-        "tests/acceptance/m2b-first-development/formal_budget.py",
-        "tests/unit/formal-order-time-approval.test.ts"
+        "tests/acceptance/m2b-first-development/native_sourcing.py#complete_native_sourcing"
       ],
-      "initialization": "可丢弃回环数据库，保留既有迁移前缀与测试时钟；没有生产、Release 或 Acceptance 账户、数据、附件或配置。",
-      "dateAndPermission": "按北京时间，已开始来源工时保留；仅当前受权角色、同源同轮及本单精确正式版本，默认入口关闭。",
-      "expectation": "IE 本份价格，本单设计登记实际客户确认，主跟单真实发布，草稿及跨角色拒绝，重试不重复。 单位为空时仅本单原设计可采用当前正式发布的同轮同料实际单位；重新明示价格，不自动换算且不重写历史。",
+      "initialization": "先用原页面合成源单、正式订单和预算；两 PO 与所采用 IE 12.50 同单，冲突由隔离 harness 触发而提交路径不模拟。",
+      "dateAndPermission": "保持原主跟单归属，PO 客户交期和旧版合同工厂交期不互盖；活动预算变化未冻结成半单。",
+      "expectation": "独立旧页冲突 409，外发/合同/裁床各 0；正向同号双 PO 各独立，并在事务内只产生一份已采用报价。",
       "checks": [
-        "formal-native-browser-pg",
-        "formal-browser-db-assertions",
-        "formal-candidate-typecheck",
-        "formal-candidate-build",
-        "formal-review-lint",
-        "formal-secret-scan",
-        "formal-no-native-dialogs",
-        "formal-current-targeted",
-        "formal-mapped-postgres",
-        "formal-candidate-migrations"
+        "c1-current-browser-pg-scope"
       ],
       "receiptCases": [
-        "M2B_FORMAL_SOURCE_DRAFT_STORAGE_REAL_PG_PASS",
-        "M2B_FORMAL_DRAFT_BOX_NATIVE_ROUTE_PASS",
-        "M2B_EMPTY_DB_SETTINGS_ORIGINAL_BROWSER_PASS",
-        "C1_FORMAL_SAME_SOURCE_PO_IE_CUSTOMER_BUDGET_BROWSER_PASS",
-        "C1_FORMAL_LATE_ORIGINAL_APPROVAL_BROWSER_PASS",
-        "M2B_NATIVE_DESIGN_BROWSER_THROUGH_UNIQUE_CUTTER_PASS",
-        "C1_REVIEW_ORIGINAL_SAME_MATERIAL_PAPER_UNIT_ADOPTION_PASS",
-        "C1_REVIEW_REMAINING_WORK_FLOOR_WITH_HISTORICAL_FACTS_PASS",
-        "M2B_BROWSER_ORIGINAL_241_PREFIX_AND_CURRENT_252_LEDGER_UNCHANGED",
-        "C1_REVIEW2_FUTURE_MATERIAL_ORIGINAL_APPROVAL_BROWSER_PASS",
-        "C1_REVIEW2_FORMAL_MIXED_CALENDARS_PARENT_WINDOW_REAL_PG_PASS"
+        "C1 current original browser still submits an approved dual PO contract and exposes two cutting entries",
+        "C1 later cutting guard keeps stop receipt source and migration 0253 unchanged"
+      ],
+      "priorReceiptCases": [
+        "C1 original budget page rejects stale price or unauthorized actor without partial facts",
+        "C1 original approval keeps two PO dates, one frozen PDF, one signature and two cutting inbox items"
       ]
     },
     {
-      "rule": "正式确认时根据既有开发来源与真实逐 PO 单独算时效；发号来源、原轮次、批准事实与母单原子提交。",
-      "source": "同一集成分支正式下单与预算前置明确授权，承接 Release v4 与固定 Release 1faf2a03aea5ffec2523b7064fe8c49c4871983a。",
+      "rule": "停止接新单后，只有仍有写权限的同一经办人可以用同键同内容找回原回执；原在途仍能实际选厂并交老板。",
+      "source": "C1 已批准外发与合同范围，承接 Release v4；固定 Release 1faf2a03aea5ffec2523b7064fe8c49c4871983a 仅作规则依据，不迁业务数据。",
       "writes": [
-        "apps/api/src/production-platform/formal-order-service.ts",
-        "apps/api/src/production-platform/formal-order-time.ts",
-        "packages/contracts/package.json",
-        "packages/contracts/src/first-development/digital-production.ts",
-        "packages/contracts/src/first-development/formal-order.ts",
-        "tests/unit/formal-order-remaining-time.test.ts",
-        "apps/api/src/production-platform/first-development-order-time.ts"
+        "apps/api/src/sourcing/sourcing-service.ts#createCase",
+        "tests/acceptance/m2b-first-development/browser.py",
+        "tests/acceptance/m2b-first-development/formal_budget.py",
+        "tests/acceptance/m2b-first-development/native_sourcing.py",
+        "tests/acceptance/m2b-first-development/probe.ts",
+        "tests/acceptance/m2b-first-development/run-local.sh"
       ],
       "reads": [
-        "apps/api/src/production-platform/formal-order-time.ts",
-        "apps/api/src/production-platform/formal-order-service.ts",
-        "packages/contracts/src/first-development/formal-order.ts",
-        "apps/api/src/production-platform/first-development-order-time.ts"
+        "apps/web/src/sourcing-workspace-page.tsx",
+        "apps/api/src/sourcing/sourcing-routes.ts",
+        "apps/api/src/sourcing/sourcing-service.ts#recordManagementDecision"
       ],
       "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts"
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/acceptance/m2b-first-development/run-local.sh"
       ],
       "newTests": [
-        "tests/acceptance/m2b-first-development/formal_budget.py",
-        "tests/unit/formal-order-time-approval.test.ts",
-        "tests/unit/formal-order-remaining-time.test.ts"
+        "tests/acceptance/m2b-first-development/native_sourcing.py",
+        "tests/acceptance/m2b-first-development/probe.ts"
       ],
-      "initialization": "可丢弃回环数据库，保留既有迁移前缀与测试时钟；没有生产、Release 或 Acceptance 账户、数据、附件或配置。",
-      "dateAndPermission": "按北京时间，已开始来源工时保留；仅当前受权角色、同源同轮及本单精确正式版本，默认入口关闭。",
-      "expectation": "正式超期未批不发号，有权审批才提交，来源批准 JSONB 重读不变、真实字段变化拒绝，按同一已发来源不办两次。 未完成工作不前推到正式观察时点之前；纸样真实完成时间和原冻结来源不变。 原已发布资料的必需到料与车板父日历沿原规则；新正式预测不写原冻结计划，实际完成优先；未知依据不放行。",
+      "initialization": "同一低权限 PG 的两个隔离应用实例分别接单和停收，只在浏览器丢弃第一次已提交的原 HTTP 201 响应，不替换服务结果。",
+      "dateAndPermission": "沿用原 24 小时回执、当时内容指纹和角色。错账号、错载荷、新键、降为只读不取回回执。不把停收等同于撤销在途权限。",
+      "expectation": "原重试 409 到 201，标志 idempotency-replayed=true、回执内容相同，都没有第二单；原选厂提交 201 且待老板审批仅一笔。",
       "checks": [
-        "formal-native-browser-pg",
-        "formal-browser-db-assertions",
-        "formal-candidate-typecheck",
-        "formal-candidate-build",
-        "formal-review-lint",
-        "formal-secret-scan",
-        "formal-no-native-dialogs",
-        "formal-current-targeted",
-        "formal-mapped-postgres",
-        "formal-candidate-migrations"
+        "c1-current-browser-pg-scope"
       ],
       "receiptCases": [
-        "M2B_FORMAL_SOURCE_DRAFT_STORAGE_REAL_PG_PASS",
-        "M2B_FORMAL_DRAFT_BOX_NATIVE_ROUTE_PASS",
-        "M2B_EMPTY_DB_SETTINGS_ORIGINAL_BROWSER_PASS",
-        "C1_FORMAL_SAME_SOURCE_PO_IE_CUSTOMER_BUDGET_BROWSER_PASS",
-        "C1_FORMAL_LATE_ORIGINAL_APPROVAL_BROWSER_PASS",
-        "M2B_NATIVE_DESIGN_BROWSER_THROUGH_UNIQUE_CUTTER_PASS",
-        "C1_REVIEW_ORIGINAL_SAME_MATERIAL_PAPER_UNIT_ADOPTION_PASS",
-        "C1_REVIEW_REMAINING_WORK_FLOOR_WITH_HISTORICAL_FACTS_PASS",
-        "M2B_BROWSER_ORIGINAL_241_PREFIX_AND_CURRENT_252_LEDGER_UNCHANGED",
-        "C1_REVIEW2_FUTURE_MATERIAL_ORIGINAL_APPROVAL_BROWSER_PASS",
-        "C1_REVIEW2_FORMAL_MIXED_CALENDARS_PARENT_WINDOW_REAL_PG_PASS"
+        "C1 later cutting guard keeps stop receipt source and migration 0253 unchanged"
+      ],
+      "priorReceiptCases": [
+        "C1 original stopped intake returns same existing receipt and denies changed or unauthorized attempts",
+        "C1 stopped intake original production management writes and only one owner task remains"
+      ]
+    },
+    {
+      "rule": "选厂和正式审批仅一次，并冻结每 PO 的量价交期；唯一 PDF 和原版本回签保留，裁床只收到分别对应两 PO 的待办。",
+      "source": "C1 已批准外发与合同范围，承接 Release v4；固定 Release 1faf2a03aea5ffec2523b7064fe8c49c4871983a 仅作规则依据，不迁业务数据。",
+      "writes": [
+        "apps/api/src/sourcing/sourcing-contract-content.ts",
+        "apps/api/src/sourcing/sourcing-contract-pdf.ts",
+        "apps/api/src/sourcing/sourcing-contract-schedule.ts",
+        "apps/api/src/sourcing/sourcing-contract-service.ts",
+        "apps/api/src/cutting/cutting-source-service.ts#ensureCuttingOrdersForApproval",
+        "packages/contracts/src/contract-management.ts"
+      ],
+      "reads": [
+        "apps/api/src/sourcing/sourcing-service.ts#decideOwner",
+        "apps/api/src/cutting/cutting-source-service.ts",
+        "tests/acceptance/m2b-first-development/native_sourcing.py",
+        "tests/acceptance/contract-schedule-native-browser.mjs"
+      ],
+      "oldTests": [
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/acceptance/contract-schedule-native-browser.mjs"
+      ],
+      "newTests": [
+        "tests/acceptance/m2b-first-development/native_sourcing.py"
+      ],
+      "initialization": "原岗位在本地合成双 PO 数据上审批、取合同和回签。既有改期和财务仍走原分支，保留版本精确重试，不改旧合同。",
+      "dateAndPermission": "PO1 工厂交期 2027-04-18/客户 2027-04-20，PO2 工厂 2027-04-19/客户 2027-04-22；不为新 PO 复制旧整体改期。旧嘉顺当前、历史和撤权范围保留。",
+      "expectation": "3+4 件，合同 37.50+50.00=87.50 元，一份审批、一份原版回签、两条待裁；未实裁、未跑收货和工资，不向外投递通知。",
+      "checks": [
+        "c1-current-browser-pg-scope"
+      ],
+      "receiptCases": [
+        "C1 current original browser still submits an approved dual PO contract and exposes two cutting entries",
+        "C1 legacy records and corrections still work on complete PostgreSQL migration schema"
+      ],
+      "priorReceiptCases": [
+        "C1 original approval keeps two PO dates, one frozen PDF, one signature and two cutting inbox items",
+        "C1 old PG receipts include native schedule and finance, historical signatures, Jiashun boundary and legacy creation service"
+      ]
+    },
+    {
+      "rule": "只追加 0253 与独立维护计划，保留原 252 项 manifest 与 SQL，不预填历史或搬数据；已提交 DDL 不盲退。",
+      "source": "C1 已批准外发与合同范围，承接 Release v4；固定 Release 1faf2a03aea5ffec2523b7064fe8c49c4871983a 仅作规则依据，不迁业务数据。",
+      "writes": [
+        "apps/api/migrations/0253_m2c_native_sourcing_budget_binding.sql",
+        "apps/api/src/platform/migration-manifest.json",
+        "scripts/deploy/main-maintenance-plans.json"
+      ],
+      "reads": [
+        "scripts/migrate.mjs",
+        "scripts/deploy/main-maintenance-plans.json",
+        "apps/api/src/sourcing/sourcing-service.ts#createCase",
+        "apps/api/src/production-platform/c1-sourcing-basis.ts"
+      ],
+      "oldTests": [
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/acceptance/m2b-first-development/run-local.sh"
+      ],
+      "newTests": [
+        "tests/acceptance/m2b-first-development/probe.ts",
+        "tests/acceptance/m2b-first-development/run-local.sh"
+      ],
+      "initialization": "原 252 项 JSON 逐项相同、旧 SQL 路径无差异；真实低权限 PG 以独立已验 241 为起点应用到 253，事务后保持账本；不是生产维护执行。",
+      "dateAndPermission": "SQL 用追加结构/触发器约束原 IE 与状态批次，不改既有角色/运行账户，不回填 Release 或 Acceptance 业务事实；维护计划要求排空、备份、事务 DDL，历史不变才允许原旧包直接恢复。",
+      "expectation": "只新增 0253 且 manifest/计划/实际 SQL 哈希同为 1b21b4f7…；生产类副本、装机执行、真实环境切换和迁移后恢复待后续单独验证。",
+      "checks": [
+        "c1-current-browser-pg-scope"
+      ],
+      "receiptCases": [
+        "C1 later cutting guard keeps stop receipt source and migration 0253 unchanged"
+      ],
+      "priorReceiptCases": [
+        "C1 pinned original receipts, product source ancestry and isolated runs",
+        "C1 only migration 0253 appends its bound checksum, with 252 byte-identical original SQL files"
+      ]
+    },
+    {
+      "rule": "现有旧外发、改期、财务、签回及嘉顺路径保留，定向保护原权限和不重复。合成回执不可冒充现场。",
+      "source": "C1 已批准外发与合同范围，承接 Release v4；固定 Release 1faf2a03aea5ffec2523b7064fe8c49c4871983a 仅作规则依据，不迁业务数据。",
+      "writes": [
+        "tests/acceptance/contract-schedule-native-browser.mjs",
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/acceptance/m2b-first-development/browser.py",
+        "tests/acceptance/m2b-first-development/formal_budget.py",
+        "tests/acceptance/m2b-first-development/native_sourcing.py",
+        "tests/acceptance/m2b-first-development/probe.ts",
+        "tests/acceptance/m2b-first-development/run-local.sh",
+        "tests/acceptance/m2b-first-development/README.md"
+      ],
+      "reads": [
+        "apps/api/src/sourcing/sourcing-contract-service.ts#retryFailed",
+        "apps/api/src/sourcing/sourcing-contract-schedule.ts",
+        "apps/web/src/sourcing-workspace-page.tsx",
+        "tests/acceptance/m2b-first-development/README.md"
+      ],
+      "oldTests": [
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/acceptance/contract-schedule-native-browser.mjs"
+      ],
+      "newTests": [
+        "tests/acceptance/m2b-first-development/native_sourcing.py"
+      ],
+      "initialization": "现成低权限 PG 合成回归包含四条选定旧用例；独立 Chromium 旧改期/财务用原页面组件，普通旧手工外发已验证服务创建，尚未从原浏览器新建读回。",
+      "dateAndPermission": "旧工厂边界和旧回执对应旧版本；中止、旧收货、原件和金额不因新增拟接单入口扩大。只允许本片读原裁床待办。",
+      "expectation": "复用旧检验只计通过四条，九十五条筛选跳过。新增本片原 Browser+PG 回执按实测 SHA 分开说明，不把合成副本当生产或共享 Acceptance。",
+      "checks": [
+        "c1-current-browser-pg-scope"
+      ],
+      "receiptCases": [
+        "C1 legacy records and corrections still work on complete PostgreSQL migration schema",
+        "C1 current original browser still submits an approved dual PO contract and exposes two cutting entries"
+      ],
+      "priorReceiptCases": [
+        "C1 pinned original receipts, product source ancestry and isolated runs",
+        "C1 old PG receipts include native schedule and finance, historical signatures, Jiashun boundary and legacy creation service",
+        "C1 original approval keeps two PO dates, one frozen PDF, one signature and two cutting inbox items",
+        "C1 stopped intake original production management writes and only one owner task remains"
+      ]
+    },
+    {
+      "rule": "C1 数字预算绑定 PO 只交接到裁床待接；正式制单及适用准备不在本片联通，不能登记新实裁。原旧单和已有历史照常。",
+      "source": "C1 开 PR 前明确边界，只有 C2 才接真实正式制单、批准选厂及适用验布/纸样/预缩，不新增独立裁床收布条件。",
+      "writes": [
+        "apps/api/src/cutting/cutting-source-service.ts#c1_handoff_only"
+      ],
+      "reads": [
+        "apps/api/src/cutting/cutting-routes.ts",
+        "apps/web/src/cutting-page.tsx",
+        "apps/api/migrations/0253_m2c_native_sourcing_budget_binding.sql"
+      ],
+      "oldTests": [
+        "tests/integration/sourcing-pr03-postgres.test.ts"
+      ],
+      "newTests": [
+        "tests/acceptance/m2b-first-development/native_sourcing.py#inspect_native_cutting_handoff",
+        "tests/acceptance/m2b-first-development/probe.ts#C1_REAL_CUTTING_HANDOFF_READ_ONLY_AND_NO_PG_WRITE_PASS"
+      ],
+      "initialization": "复用同一个合成双 PO 业务试卷及原裁床岗，旧/新各用回环标记低权限 PostgreSQL 16.13；schema 无正式制单表，账本 253 项保留。无真实外部存储。",
+      "dateAndPermission": "仅以同外发单及得批准的精确 PO 位置不可变绑定分流。原读权限、旧款号、已登记历史、旧修正、幂等已有回执保留。没有用日期、样板名称或开关做旁路。",
+      "expectation": "旧候选原鼠标提交 201 并写实裁；当前两条待接照见，上传 403、直接请求 409，实裁/图片/审计/幂等/收货零新增；旧单两定向测试可实办，未做 C2。",
+      "checks": [
+        "c1-current-browser-pg-scope"
+      ],
+      "receiptCases": [
+        "C1 original cutting browser registered before formal instruction on unchanged product baseline",
+        "C1 guarded original cutting role can read two pending PO but cannot upload or register",
+        "C1 rejected registration leaves no operations, image bindings, receiving, outbox or new receipt",
+        "C1 legacy records and corrections still work on complete PostgreSQL migration schema"
       ]
     }
   ],
   "checks": [
     {
-      "id": "formal-native-browser-pg",
-      "status": "passed",
-      "exitCode": 0,
-      "kind": "command",
-      "testedHead": "e64df6779d56eb9932c5424cf3fe5931fb0f8f1c",
-      "sourceFingerprint": "1e637ab3f6f6f7d48b48e6f1da05b7078dfa7589d9aaf2bad45c15af14e55d03",
-      "context": "同一 #1201 草稿仅原按钮的本地函数标识符重命名，正式动作、条件、API、权限、状态和测试规则均未改。 原生 Chromium、真实回环 PostgreSQL 16.13 合成用例，未接生产或现有 Acceptance。",
-      "command": "M2B_BROWSER_CASE=formal-budget bash tests/acceptance/m2b-first-development/run-local.sh",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-1201-dialog-fix.dUzcRl6c/evidence/native/run.log",
-      "logSha256": "7b40a7c7dea0c5d6f66e1bdc5ad23abe7f51957aa4e2d74663218095e93f9da3",
-      "startedAt": "2026-12-09T05:03:41.000Z",
-      "endedAt": "2026-12-09T05:04:33.377Z"
-    },
-    {
-      "id": "formal-browser-db-assertions",
-      "status": "passed",
-      "exitCode": 0,
+      "id": "c1-current-browser-pg-scope",
       "kind": "tests",
-      "testedHead": "e64df6779d56eb9932c5424cf3fe5931fb0f8f1c",
-      "sourceFingerprint": "1e637ab3f6f6f7d48b48e6f1da05b7078dfa7589d9aaf2bad45c15af14e55d03",
-      "context": "同一 #1201 草稿仅原按钮的本地函数标识符重命名，正式动作、条件、API、权限、状态和测试规则均未改。 原生 Chromium、真实回环 PostgreSQL 16.13 合成用例，未接生产或现有 Acceptance。",
-      "command": "node --test --test-reporter=tap pr1201-browser-proof.test.mjs（核原 Chromium 和 PG 真实记录）",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-1201-dialog-fix.dUzcRl6c/evidence/browser-proof.tap",
-      "logSha256": "08e7811501df45b381001a6421eca012e14ba3ef8e55c5783bfef91407c0256c",
-      "startedAt": "2026-12-09T05:04:33.000Z",
-      "endedAt": "2026-12-09T05:04:33.513Z",
-      "passed": 8,
-      "failed": 0,
-      "skipped": 0,
-      "resultReports": [
-        {
-          "format": "node-tap",
-          "sha256": "08e7811501df45b381001a6421eca012e14ba3ef8e55c5783bfef91407c0256c"
-        }
-      ]
-    },
-    {
-      "id": "formal-candidate-typecheck",
       "status": "passed",
       "exitCode": 0,
-      "kind": "command",
-      "testedHead": "e64df6779d56eb9932c5424cf3fe5931fb0f8f1c",
-      "sourceFingerprint": "1e637ab3f6f6f7d48b48e6f1da05b7078dfa7589d9aaf2bad45c15af14e55d03",
-      "context": "同一 #1201 草稿仅原按钮的本地函数标识符重命名，正式动作、条件、API、权限、状态和测试规则均未改。 本地独立工作树，Node22/npm10，不冒称 GitHub Full。",
-      "command": "npm run typecheck --workspace @dx-rework/web",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-1201-dialog-fix.dUzcRl6c/evidence/web-typecheck.log",
-      "logSha256": "894fb31792db0be8ecc143bae0062966db45a503407c458fbe5a737935cc029a",
-      "startedAt": "2026-12-09T05:04:05.000Z",
-      "endedAt": "2026-12-09T05:04:05.928Z"
-    },
-    {
-      "id": "formal-candidate-build",
-      "status": "passed",
-      "exitCode": 0,
-      "kind": "command",
-      "testedHead": "e64df6779d56eb9932c5424cf3fe5931fb0f8f1c",
-      "sourceFingerprint": "1e637ab3f6f6f7d48b48e6f1da05b7078dfa7589d9aaf2bad45c15af14e55d03",
-      "context": "同一 #1201 草稿仅原按钮的本地函数标识符重命名，正式动作、条件、API、权限、状态和测试规则均未改。 本地独立工作树，Node22/npm10，不冒称 GitHub Full。",
-      "command": "npm run build:packages && npm run build --workspace @dx-rework/web",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-1201-dialog-fix.dUzcRl6c/evidence/build-web.log",
-      "logSha256": "9232bd8fddefa25c61903932449f27642b4f3c441796e790c8afe082310d5e2d",
-      "startedAt": "2026-12-09T05:03:38.000Z",
-      "endedAt": "2026-12-09T05:03:39.543Z"
-    },
-    {
-      "id": "formal-review-lint",
-      "status": "passed",
-      "exitCode": 0,
-      "kind": "command",
-      "testedHead": "e64df6779d56eb9932c5424cf3fe5931fb0f8f1c",
-      "sourceFingerprint": "1e637ab3f6f6f7d48b48e6f1da05b7078dfa7589d9aaf2bad45c15af14e55d03",
-      "context": "同一 #1201 草稿仅原按钮的本地函数标识符重命名，正式动作、条件、API、权限、状态和测试规则均未改。 本地独立工作树，Node22/npm10，不冒称 GitHub Full。",
-      "command": "node node_modules/eslint/bin/eslint.js apps/web/src/formal-order-workspace.tsx --max-warnings=0",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-1201-dialog-fix.dUzcRl6c/evidence/changed-web-lint.log",
-      "logSha256": "34f6d8cd193d6f8eda75957984e67011a3bdfab6383d950dbaa6bc473cf10640",
-      "startedAt": "2026-12-09T05:04:22.000Z",
-      "endedAt": "2026-12-09T05:04:22.384Z"
-    },
-    {
-      "id": "formal-secret-scan",
-      "status": "passed",
-      "exitCode": 0,
-      "kind": "command",
-      "testedHead": "e64df6779d56eb9932c5424cf3fe5931fb0f8f1c",
-      "sourceFingerprint": "1e637ab3f6f6f7d48b48e6f1da05b7078dfa7589d9aaf2bad45c15af14e55d03",
-      "context": "同一 #1201 草稿仅原按钮的本地函数标识符重命名，正式动作、条件、API、权限、状态和测试规则均未改。 本地独立工作树，Node22/npm10，不冒称 GitHub Full。",
-      "command": "node scripts/secret-scan.mjs --worktree",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-1201-dialog-fix.dUzcRl6c/evidence/secret-scan.log",
-      "logSha256": "8d210b4df4d51714eed4bc0e7420f9551791566bf3fab490894d31cefaac03ab",
-      "startedAt": "2026-12-09T05:04:23.000Z",
-      "endedAt": "2026-12-09T05:04:23.812Z"
-    },
-    {
-      "id": "formal-no-native-dialogs",
-      "status": "passed",
-      "exitCode": 0,
-      "kind": "tests",
-      "testedHead": "e64df6779d56eb9932c5424cf3fe5931fb0f8f1c",
-      "sourceFingerprint": "1e637ab3f6f6f7d48b48e6f1da05b7078dfa7589d9aaf2bad45c15af14e55d03",
-      "context": "同一 #1201 草稿仅原按钮的本地函数标识符重命名，正式动作、条件、API、权限、状态和测试规则均未改。 本地独立工作树，Node22/npm10，不冒称 GitHub Full。",
-      "command": "node node_modules/vitest/vitest.mjs run tests/unit/system-dialog.test.ts --maxWorkers=1 --reporter=default --reporter=json",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-1201-dialog-fix.dUzcRl6c/evidence/dialog-green.log",
-      "logSha256": "c9e038fd19050775a25a90ae2946789957ef27852da369b9d3f9163922e25b93",
-      "startedAt": "2026-12-09T05:03:30.000Z",
-      "endedAt": "2026-12-09T05:03:30.731Z",
+      "testedHead": "5f4bf0c6430228eddd6ae39db0ceaa9224645d5e",
+      "sourceFingerprint": "d8ef5362b8325daa96092e931d04a26336e2a1ce0355a126c213def7511b7770",
+      "command": "node --test --test-reporter=tap /workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-cutting-proof.uRQedKWL/c1-cutting-receipts.test.mjs",
+      "context": "当前精确源码的原 Chromium/PG 裁床红绿、正向两 PO 合同和旧 PG 真实回执逐事实复核，非新的六次独立业务执行。原停收回执保留为历史，不把回环测试当共享验收。",
+      "startedAt": "2026-12-09T06:48:30.047Z",
+      "endedAt": "2026-12-09T06:48:30.236Z",
+      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-cutting-proof.uRQedKWL/c1-cutting-receipts.tap",
+      "logSha256": "8a9bc88c2dd200d699e9665e3a8b37a96a68466c0501d911f3694350951c825a",
       "passed": 6,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
-          "format": "vitest-json",
-          "sha256": "7b9dd829ef4f93bdd5c53da92e521745053dfb7b805a44f66a8385a17f5e281e"
+          "format": "node-tap",
+          "sha256": "8a9bc88c2dd200d699e9665e3a8b37a96a68466c0501d911f3694350951c825a"
         }
-      ]
-    },
-    {
-      "id": "formal-current-targeted",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "57a68bdf6433100ad4796ec68ebffb2fde02a2b6",
-      "sourceFingerprint": "a12644f10edb341b9c679fcaccf548306c9d76be88add31bba0e323f685092e8",
-      "context": "旧快照覆盖原文件后，在原 57a68bdf 精确未改业务源码重跑，源码指纹与原版本相同；这里的报告为新实测，不冒充旧文件。 独立干净检出、锁定 Node 22.22.2 和 npm 10.9.9；不是 GitHub Full。 原试验报告从 Library 按原摘要恢复；仅复用原后端/迁移检查输入，实际前后输入指纹相同，不把它列为新运行。",
-      "command": "node node_modules/vitest/vitest.mjs run 正式时效、PO、预算、迁移维护和清单 --maxWorkers=1 --reporter=default --reporter=json",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-1201-dialog-fix.dUzcRl6c/evidence/inherited/unit.log",
-      "logSha256": "8a95cbcf938d1ca733cfcdf2f768971e444d4c286bc9fb3031cbfcc30af5ea5d",
-      "startedAt": "2026-12-09T04:45:04.000Z",
-      "endedAt": "2026-12-09T04:45:12.597Z",
-      "passed": 158,
-      "failed": 0,
-      "skipped": 0,
-      "resultReports": [
+      ],
+      "rawLogs": [
         {
-          "format": "vitest-json",
-          "sha256": "c161256516d04d5c5a41eca48ea7714967d96a637ed5b109ed15a706a2d6f5bd"
-        }
-      ],
-      "inputPaths": [
-        "apps/api",
-        "apps/web/package.json",
-        "packages",
-        "scripts",
-        "tests",
-        "package.json",
-        "package-lock.json",
-        ".node-version",
-        "tsconfig.base.json",
-        "vitest.config.ts",
-        "vitest.postgres-immediate.config.ts"
-      ],
-      "inputFingerprint": "7bb2b82af5b03be7ed0245f02d57083b7d338597ff54967b1f88a62c2f8fb264"
-    },
-    {
-      "id": "formal-mapped-postgres",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "57a68bdf6433100ad4796ec68ebffb2fde02a2b6",
-      "sourceFingerprint": "a12644f10edb341b9c679fcaccf548306c9d76be88add31bba0e323f685092e8",
-      "context": "旧快照覆盖原文件后，在原 57a68bdf 精确未改业务源码重跑，源码指纹与原版本相同；这里的报告为新实测，不冒充旧文件。 低权限回环 PG16.13，原 mapped 配置及实际正常启动；不是现有 Acceptance 或 GitHub Full。 原试验报告从 Library 按原摘要恢复；仅复用原后端/迁移检查输入，实际前后输入指纹相同，不把它列为新运行。",
-      "command": "node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts --maxWorkers=1 tests/integration/m2b-first-development-postgres.test.ts --reporter=default --reporter=json",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-1201-dialog-fix.dUzcRl6c/evidence/inherited/mapped.log",
-      "logSha256": "32b89cdf4027223845b553fbdff297246e9c7e4bf211502c9ce2d94ef961d1f3",
-      "startedAt": "2026-12-09T04:45:07.000Z",
-      "endedAt": "2026-12-09T04:45:20.445Z",
-      "passed": 9,
-      "failed": 0,
-      "skipped": 0,
-      "resultReports": [
+          "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-cutting-proof.uRQedKWL/red-console.log",
+          "sha256": "aa433e1437668318d76d0019356159f82c620626a590eefbefe87e9622195abd"
+        },
         {
-          "format": "vitest-json",
-          "sha256": "f907c16ed6aa05845697f3500d1725e05206c4663b48e0eedf9c37c2877334d9"
+          "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-cutting-proof.uRQedKWL/green-console.log",
+          "sha256": "81e2a6e280f66b7b74f31888c1179e45a179731b12d58f109dd67f0b4d776fd8"
+        },
+        {
+          "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-cutting-proof.uRQedKWL/red/evidence.json",
+          "sha256": "05e92b7ac67a90110e5dbc7805a56260797e3b48c59bfcd79f227109f420b2cf"
+        },
+        {
+          "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-cutting-proof.uRQedKWL/green/evidence.json",
+          "sha256": "736de90df3f4c8aa2e469abe6b908db0ebc92fb3f8b39a029994be1ec705b7c9"
+        },
+        {
+          "path": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-cutting-proof.uRQedKWL/green/browser-evidence.json",
+          "sha256": "08545112a87ca913cc11cb0b0a66ce687b85ed015dc3e766ba8986f9d82e0cc2"
         }
       ],
-      "inputPaths": [
-        "apps/api",
-        "apps/web/package.json",
-        "packages",
-        "scripts",
-        "tests",
-        "package.json",
-        "package-lock.json",
-        ".node-version",
-        "tsconfig.base.json",
-        "vitest.config.ts",
-        "vitest.postgres-immediate.config.ts"
-      ],
-      "inputFingerprint": "7bb2b82af5b03be7ed0245f02d57083b7d338597ff54967b1f88a62c2f8fb264"
-    },
-    {
-      "id": "formal-candidate-migrations",
-      "kind": "command",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "57a68bdf6433100ad4796ec68ebffb2fde02a2b6",
-      "sourceFingerprint": "a12644f10edb341b9c679fcaccf548306c9d76be88add31bba0e323f685092e8",
-      "context": "旧快照覆盖原文件后，在原 57a68bdf 精确未改业务源码重跑，源码指纹与原版本相同；这里的报告为新实测，不冒充旧文件。 独立干净检出、锁定 Node 22.22.2 和 npm 10.9.9；不是 GitHub Full。 原试验报告从 Library 按原摘要恢复；仅复用原后端/迁移检查输入，实际前后输入指纹相同，不把它列为新运行。",
-      "command": "npm run db:migrate:lint",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-1201-dialog-fix.dUzcRl6c/evidence/inherited/migrate.log",
-      "logSha256": "7f3080d0b1a63e39ac403769112150aa03439fc5772e3bf736c6552cb8c3e9e5",
-      "startedAt": "2026-12-09T04:46:00.000Z",
-      "endedAt": "2026-12-09T04:46:01.235Z",
-      "inputPaths": [
-        "apps/api/migrations",
-        "apps/api/src/platform/migration-manifest.json",
-        "scripts",
-        "package.json",
-        "package-lock.json"
-      ],
-      "inputFingerprint": "5bc7893cec09f54873226bb92a9d74fbdec0b87e4056747ef861331515be6c6a"
+      "legacy": {
+        "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-cutting-proof.uRQedKWL/legacy.qtpVMeX2/run.log",
+        "logSha256": "6618b08eb1016d0ce0897575e9723c6053a4b08caf72a69ef3512cec83f85639",
+        "reportSha256": "b4e87ce34b0ebd7d8405ddad77d9e1b8a8f888d07c140cb082735f81f9215ce0",
+        "passed": 2,
+        "skipped": 96
+      }
     }
+  ],
+  "historicalEvidence": [
+    {
+      "testedHead": "807b77610965d88debc98dfd359132b1793a62e4",
+      "tree": "4914b868e6fe175e4a6ba49be3c92899229100c2",
+      "command": "M2B_BROWSER_CASE=formal-budget M2B_VERIFY_C1_WRITE=1 bash tests/acceptance/m2b-first-development/run-local.sh",
+      "log": "c1-real-write-final.log",
+      "logSha256": "ca84733e0a4d9c9ba003eabb6a224fbe8673a3a7ff9779790fd3cd623801ac79",
+      "library": "libfile_fde3_f-93f055d9eae48191a2f52b087acc77af_c8d3bf5d609c8191bce6411a30e94d44",
+      "browserSha256": "57bc62d02227191dfb46adaf661a35abc0d5202436455f8b586fd20a7723d31d",
+      "pgSha256": "41008ed6a6076f9ade15376529401cd1c4b3127d0a109dc8938bc515f8d39722",
+      "boundary": "同一代码链的原预算/PO、审批合同、回签、裁床现场型合成记录，scope 复核为父提交实测，不冒称新头全链重跑；旧 PostgreSQL 日志同包，临时旧场景依然仅服务创建。"
+    },
+    {
+      "testedHead": "57c9214d9d5512de37bd433871aedf0c35a9ebf1",
+      "tree": "c6e530aedfe5e93699ed2772a43464d5c08b71f4",
+      "command": "M2B_BROWSER_CASE=formal-budget M2B_VERIFY_C1_STOP_REPLAY=1 bash tests/acceptance/m2b-first-development/run-local.sh",
+      "log": "c1-stop-replay-final-verified.log",
+      "logSha256": "dca497f730b1cf6d5a2dd7a128e3f7ad1ee48f3afdcf6e28f8a37c376a2dc907",
+      "library": "libfile_fde3_f-fbbbf58ff9d88191afd75791dca52509_c8d3bf5d609c8191bce6411a30e94d44",
+      "browserSha256": "ab07cd04599269383a5c893751b19508ea8e1e21ba9204d00a80280f00e7a7ab",
+      "pgSha256": "3c8c7e7c0b51ea4c1cb6f6c12d79e0e8590b76b98cdbf68b5ffb91ac3f8b898f",
+      "boundary": "同浏览器停收续办实测到选厂交老板；不声称已在停收状态重办后续合同。"
+    },
+    {
+      "testedHead": "57c9214d9d5512de37bd433871aedf0c35a9ebf1",
+      "sourceFingerprint": "0a4ed3398437fff281d36f65ba824c41bd1b85a68d16d0f877dd29134e1a6fce",
+      "previousChecks": [
+        {
+          "id": "c1-candidate-receipt-scope",
+          "kind": "tests",
+          "status": "passed",
+          "exitCode": 0,
+          "testedHead": "57c9214d9d5512de37bd433871aedf0c35a9ebf1",
+          "sourceFingerprint": "0a4ed3398437fff281d36f65ba824c41bd1b85a68d16d0f877dd29134e1a6fce",
+          "command": "C1_RECEIPT_DIR=/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence node --test --test-reporter=tap /workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-construction.Yws7nuEf/verify-c1-receipts-v2.test.mjs",
+          "context": "现有原浏览器和 PG 实测报告的逐事实复核，共七条 TAP 断言，核两个已持久备份包的原字节与 Git 差异。全链和旧回归来自 807b7761，停收来自精确 57c9214d；不算重跑两个实办。",
+          "startedAt": "2026-12-09T06:37:31.702Z",
+          "endedAt": "2026-12-09T06:37:31.966Z",
+          "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-construction.Yws7nuEf/c1-receipts-v2.tap",
+          "logSha256": "a4583447358d323f14a9c995d82ae9a70bed8c59a6768066aeed78b6e81a6e49",
+          "passed": 7,
+          "failed": 0,
+          "skipped": 0,
+          "resultReports": [
+            {
+              "format": "node-tap",
+              "sha256": "a4583447358d323f14a9c995d82ae9a70bed8c59a6768066aeed78b6e81a6e49"
+            }
+          ]
+        },
+        {
+          "id": "c1-original-browser-stopped-replay",
+          "kind": "command",
+          "status": "passed",
+          "exitCode": 0,
+          "testedHead": "57c9214d9d5512de37bd433871aedf0c35a9ebf1",
+          "sourceFingerprint": "0a4ed3398437fff281d36f65ba824c41bd1b85a68d16d0f877dd29134e1a6fce",
+          "command": "M2B_BROWSER_CASE=formal-budget M2B_VERIFY_C1_STOP_REPLAY=1 bash tests/acceptance/m2b-first-development/run-local.sh",
+          "context": "Chromium 156.0.8078.79 原浏览器及 PostgreSQL 16.13 回环同库，接单和停收两个本地应用实例，权限和原流程均走实际入口。本次未重跑老板批准、合同和裁床全链。",
+          "startedAt": "2026-12-09T06:26:36.173Z",
+          "endedAt": "2026-12-09T06:27:10.810Z",
+          "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/m2c-c1-sourcing.FYIY0f0R/evidence/c1-stop-replay-final-verified.log",
+          "logSha256": "dca497f730b1cf6d5a2dd7a128e3f7ad1ee48f3afdcf6e28f8a37c376a2dc907"
+        }
+      ],
+      "boundary": "先前停收实办与旧范围复核保留原字节，当前裁床接缝不改外发回执服务或原开关；未冒称新候选重跑停收。"
+    }
+  ],
+  "limitations": [
+    "普通旧手工外发未跑原浏览器新建并读回。已有本地真实 PG 服务创建及旧改期原页面，前者不能替代浏览器烟测。",
+    "未连接生产或共享 Acceptance；真实角色投放、真实对象存储、队列、生产类副本及维护/回退未验证。未发真实通知。",
+    "不包含裁床实际办理、收货、工资和后续批次。未开 GitHub PR、Review 或 CI。"
   ]
 }

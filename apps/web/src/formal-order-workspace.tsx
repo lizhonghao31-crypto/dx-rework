@@ -174,6 +174,7 @@ export function FormalTimeRequestPage({requestId}:{requestId:string}){
 type Quote={productionOrderId:string;orderVersion:number;styleNo:string;serverToday:string;version:number;confirmedVersion:number|null;
  customerCode:string|null;permissions:{designer:boolean;ie:boolean;merch:boolean;root:boolean;full:boolean};
  rows:BudgetRow[];materialUnitChoices:Array<{rowId:string;pricingUnit:string;artifactId:string;artifactVersion:number}>;ieRowId:string|null;ieAssigneeId:string|null;people:Array<{id:string;name:string}>;quoteUnitCost:string|null;
+ canStartSourcing?:boolean;
  budget:null|{version:number;status:"draft"|"published";document:BudgetDocument;quoteVersion:number;publishedAt:string|null}};
 export function FormalQuotationWorkspace({sourceId}:{sourceId:string|null}){
  const [quote,setQuote]=useState<Quote|null>(null),[items,setItems]=useState<Array<{sourceId:string;styleNo:string}>>([]);
@@ -248,6 +249,7 @@ export function FormalQuotationWorkspace({sourceId}:{sourceId:string|null}){
     </form>}
     {b&&(quote.permissions.merch||quote.permissions.root)&&b.status==="draft"&&<Button type="button" disabled={busy} onClick={()=>
      void write(budgetPath+"/publish","POST",{expectedVersion:b.version,sourceQuoteVersion:b.quoteVersion},"正式预算发布成功。")}>发布正式预算</Button>}
+    {quote.canStartSourcing&&b?.status==="published"&&<a href={urls.pageUrl("ui/sourcing/create")+"?"+new URLSearchParams({budgetOrder:quote.productionOrderId})}>从正式预算发起外发</a>}
     {b?.status==="published"&&<p>冻结预算版本 {b.version} · 报价版本 {b.quoteVersion} · 外发预算价 {b.document.outsourcingUnitPrice} 元/件</p>}
    </section>}
   </>}
