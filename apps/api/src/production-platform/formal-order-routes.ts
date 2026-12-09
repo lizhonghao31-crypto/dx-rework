@@ -4,7 +4,7 @@ import type {TrustedActorContext} from "../tools/repositories.js";
 import {ApplicationError} from "../platform/errors.js";
 import {
  FormalOrderCommandSchema,FormalOrderRequestSchema,FormalOrderTimingSettingsSchema,FormalOrderApplySchema,
- FormalMerchandiserInputSchema,FormalQuotePrepareSchema,FormalQuoteIeSchema,FormalQuoteMaterialSchema,FormalBudgetDraftSchema,
+ FormalMerchandiserInputSchema,FormalQuotePrepareSchema,FormalQuoteIeSchema,FormalQuoteMaterialSchema,FormalQuoteMaterialUnitSchema,FormalBudgetDraftSchema,
 } from "@dx-rework/contracts/first-development-formal";
 import {QuotationConfirmationSchema} from "@dx-rework/contracts/first-development-quotation";
 import {PublishBudgetSchema} from "@dx-rework/contracts/first-development-budget";
@@ -45,6 +45,7 @@ export function registerFormalOrderRoutes(app:FastifyInstance,deps:{orders:Forma
  app.put(base+"/quotation/assignment",async r=>commercial.prepare(await commercialActor(r),source(r),parse(FormalQuotePrepareSchema,r.body),key(r)));
  app.put(base+"/quotation/ie-price",async r=>commercial.savePrice(await commercialActor(r),source(r),parse(FormalQuoteIeSchema,r.body),key(r),"ie"));
  app.put(base+"/quotation/material-price",async r=>commercial.savePrice(await commercialActor(r),source(r),parse(FormalQuoteMaterialSchema,r.body),key(r),"material"));
+ app.put(base+"/quotation/material-unit",async r=>commercial.adoptMissingPricingUnit(await commercialActor(r),source(r),parse(FormalQuoteMaterialUnitSchema,r.body),key(r)));
  app.post(base+"/quotation/confirm",async r=>commercial.confirm(await commercialActor(r),source(r),parse(QuotationConfirmationSchema,r.body),key(r)));
  const budget="/digital-production/orders/:orderId/budget";
  const fromOrder=async(r:FastifyRequest)=>commercial.sourceByOrderId(id(r,"orderId"));

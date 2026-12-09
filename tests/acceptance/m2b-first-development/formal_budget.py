@@ -65,7 +65,34 @@ def complete_original_formal_budget(base, out, report, data, session, designer, 
     designer.get_by_role("link",name="打开原报价与预算").click()
     expect(designer.get_by_role("heading",name="报价中心")).to_be_visible(timeout=15000)
     designer.get_by_label("加工报价 IE").select_option(label="合成ie")
+    incomplete=api(designer,"GET",source+"/quotation")["body"]
+    row=next(x for x in incomplete["rows"] if x["name"]=="原测试面料")
+    assert row["unit"]=="", row
+    before=act(designer,"采用纸样依据并指派 IE","PUT","/quotation/assignment",409)
+    assert "计价单位" in before.json()["error"]["message"], before.json()
+    print("C1_REVIEW_REPRO_MISSING_PRICING_UNIT_BLOCKS_ASSIGNMENT",flush=True)
+    unit_label="采用原纸样计价单位（公斤）"
+    expect(designer.get_by_role("button",name=unit_label,exact=True)).to_be_visible(timeout=12000)
+    choice=next(x for x in incomplete["materialUnitChoices"] if x["rowId"]==row["rowId"])
+    explicit={**choice,"expectedVersion":incomplete["version"]}
+    assert api(designer,"PUT",source+"/quotation/material-unit",{**explicit,"artifactVersion":choice["artifactVersion"]+1},"formal-unit-no-stale-paper")["status"]==409
+    assert api(designer,"PUT",source+"/quotation/material-unit",{**explicit,"pricingUnit":"米"},"formal-unit-do-not-guess")["status"]==409
+    adopted=act(designer,unit_label,"PUT","/quotation/material-unit")
+    original=adopted.request.post_data_json
+    assert original["rowId"]==row["rowId"] and original["pricingUnit"]=="公斤", original
+    assert api(other,"PUT",source+"/quotation/material-unit",original,"formal-unit-other-designer")["status"]==403
+    assert api(designer,"PUT",source+"/quotation/material-unit",{**original,"expectedVersion":adopted.json()["version"],"pricingUnit":"米"},"formal-unit-no-conversion")["status"]==409
+    as_adopted=api(designer,"GET",source+"/quotation")["body"]
+    material=next(x for x in as_adopted["rows"] if x["rowId"]==row["rowId"])
+    assert material["unit"]=="公斤" and material["unitPrice"]=="", material
+    retry=api(designer,"PUT",source+"/quotation/material-unit",original,adopted.request.headers["idempotency-key"])
+    assert retry["status"]==200 and retry["body"]==adopted.json()
+    designer.get_by_label("原测试面料 单价").fill("3.5")
+    act(designer,"保存材料价","PUT","/quotation/material-price")
+    designer.get_by_label("加工报价 IE").select_option(label="合成ie")
     act(designer,"采用纸样依据并指派 IE","PUT","/quotation/assignment")
+    report["formalPricingUnit"]={"unit":"公斤","historicalUnit":row["unit"],"otherDesignerDenied":True,"unitConversionDenied":True,"sameReceipt":True}
+    print("C1_REVIEW_ORIGINAL_SAME_MATERIAL_PAPER_UNIT_ADOPTION_PASS",flush=True)
     ie=session("ie")
     ie.goto(base+"/ui/digital-production?workspace=quotation",wait_until="domcontentloaded")
     ie.get_by_role("link",name=data["style"]+" · 打开原报价").click()
@@ -107,6 +134,7 @@ def complete_original_formal_budget(base, out, report, data, session, designer, 
     assert final["productionOrderId"]==order["productionOrderId"] and final["quoteVersion"]==quote_version
     replay=api(merch,"POST",base_budget+"/publish",published.request.post_data_json,published.request.headers["idempotency-key"])
     assert replay["status"]==200 and replay["body"]==published.json()
+    assert api(designer,"PUT",source+"/quotation/material-unit",{**original,"expectedVersion":quote_version},"formal-do-not-touch-frozen-quote")["status"]==409
     merch.screenshot(path=str(out/"formal-budget-original-published.png"))
     report["formalBudget"]={"sourceId":source_id,"productionOrderId":order["productionOrderId"],"poQuantities":[3,4],
       "otherOwnerDenied":blocked["status"],"sameConfirmReceipt":True,"ieOwnRowOnly":True,"designerCannotPublish":True,

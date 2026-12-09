@@ -9,6 +9,7 @@ import {BudgetDocumentSchema,budgetPublishErrors,calculateBudget,type BudgetDocu
 import {QuotationConfirmationSchema,calculateQuotationPricing,calculateQuotationUnitCost,compareQuotationBudget,quotationExact,
  type QuotationConfirmation,type QuotationConsumptionSource,type QuotationAssembly} from "@dx-rework/contracts/first-development-quotation";
 import {beijingCalendarDate} from "@dx-rework/contracts/first-development-calendar";
+import type {FormalQuoteMaterialUnit} from "@dx-rework/contracts/first-development-formal";
 import {TechnicalArtifactBodySchema} from "@dx-rework/contracts/first-development-paper";
 import {confirmedIeBudgetBasis,type ConfirmedIeQuote} from "./quotation-ie-budget-basis.js";
 
@@ -66,15 +67,23 @@ export class FormalCommercialService {
  private async budget(db:PoolClient,r:Row) {
   return (await db.query<BudgetRow>("SELECT version,quote_id,quote_version,status,document,published_at FROM digital_budget_documents WHERE production_order_id=$1",[r.production_order_id])).rows[0];
  }
- private async technical(db:PoolClient,r:Row) {
+ private async publishedTechnical(db:PoolClient,r:Row) {
   const result=(await db.query<{artifact_set_id:string;version:number;body:unknown;created_by:string;created_at:Date;document_fingerprint:string}>(`
    SELECT v.artifact_set_id,v.version,v.body,v.created_by,v.created_at,v.document_fingerprint
     FROM digital_development_artifact_heads h JOIN digital_development_artifact_versions v
       ON v.artifact_set_id=h.artifact_set_id AND v.version=h.published_version
     JOIN digital_production_tasks t ON t.task_id=v.task_id AND t.state='completed'
     WHERE h.source_id=$1 AND h.round_number=1 AND v.document_version=$2 AND v.status='published'`,[r.source_id,r.source_version])).rows[0];
-  if(!result) return fail("请先由原纸样人员完成同轮制作并发布原结构单件用量");
-  return {...result,body:TechnicalArtifactBodySchema.parse(result.body)};
+  return result?{...result,body:TechnicalArtifactBodySchema.parse(result.body)}:null;
+ }
+ private async technical(db:PoolClient,r:Row) {
+  return await this.publishedTechnical(db,r)??fail("请先由原纸样人员完成同轮制作并发布原结构单件用量");
+ }
+ private missingMaterialRows(r:Row){
+  return r.document.rows.filter(row=>{
+   const ref=r.assembly.rows[row.rowId];
+   return !row.unit.trim()&&ref?.kind==="material"&&ref.sourceRef===row.rowId;
+  });
  }
  private requireVersion(r:Row,version:number) {
   if(r.version!==version)fail("报价已变，请刷新后核对");
@@ -115,7 +124,13 @@ export class FormalCommercialService {
      JOIN business_roles roles ON roles.role_code=a.role_code AND roles.enabled
      JOIN identity_mappings i ON i.user_id=u.id AND i.active AND i.employed WHERE u.enabled AND NOT
       coalesce((to_jsonb(u)->>'manual_access_disabled')::boolean,false) ORDER BY name,u.id`)).rows:[];
-   return {productionOrderId:r.production_order_id,orderVersion:r.order_version,styleNo:r.design_style_no,
+   const pendingUnits=p.designer&&r.confirmed_version===null?this.missingMaterialRows(r):[];
+   const technical=pendingUnits.length?await this.publishedTechnical(db,r):null;
+   const materialUnitChoices=pendingUnits.flatMap(row=>{
+    const usage=technical?.body.consumptionRows.find(x=>x.materialId===row.rowId&&x.unit&&x.consumption!=="");
+    return technical&&usage?[{rowId:row.rowId,pricingUnit:usage.unit,artifactId:technical.artifact_set_id,artifactVersion:technical.version}]:[];
+   });
+   return {productionOrderId:r.production_order_id,orderVersion:r.order_version,styleNo:r.design_style_no,materialUnitChoices,
     serverToday:beijingCalendarDate(this.now()),version:r.version,confirmedVersion:p.full?r.confirmed_version:null,
     customerCode:p.full?r.customer_code:null,permissions:p,
     rows:p.full?r.document.rows:r.document.rows.filter(row=>row.rowId===ie?.rowId),
@@ -139,6 +154,7 @@ export class FormalCommercialService {
     const rows=r.document.rows.filter(row=>r.assembly.rows[row.rowId]?.kind==="material").map(row=>{
      const usage=tech.body.consumptionRows.find(x=>x.materialId===row.rowId);
      if(!usage?.consumption||!usage.unit) return fail("原纸样缺少本物料单件用量："+row.name);
+     if(!row.unit.trim())fail("请由本单设计先从同一物料的已发布纸样采用原计价单位："+row.name);
      if(row.unit!==usage.unit)fail("原报价计价单位与纸样不一致："+row.name);
      r.consumption_sources[row.rowId]={kind:"technical_artifact",actorId:tech.created_by,version,recordedAt:tech.created_at.toISOString(),
       artifactRef:{id:tech.artifact_set_id,version:tech.version,materialId:row.rowId}};
@@ -162,6 +178,37 @@ export class FormalCommercialService {
    });
   });
  }
+ adoptMissingPricingUnit(a:TrustedActorContext,id:string,input:FormalQuoteMaterialUnit,key:string){
+  return this.scope(true,async(db,ledger)=>{
+   const r=await this.row(db,id,true),p=await this.permissions(db,a,r,true);
+   if(!p.designer)forbidden();
+   return this.command(db,ledger,a,id,"material_unit",key,input,async()=>{
+    this.requireVersion(r,input.expectedVersion);
+    const row=this.missingMaterialRows(r).find(x=>x.rowId===input.rowId);
+    if(!row)return fail("只能补齐本单尚无计价单位的原材料报价，不改已有单位");
+    const original=await this.technical(db,r);
+    const usage=original.body.consumptionRows.find(x=>x.materialId===input.rowId);
+    if(original.artifact_set_id!==input.artifactId||original.version!==input.artifactVersion||
+       !usage?.unit||usage.consumption===""||usage.unit!==input.pricingUnit)
+     return fail("请采用同单同料当前已发布纸样的实际单位，不换算或猜测");
+    const version=r.version+1;
+    const doc=BudgetDocumentSchema.parse({...r.document,rows:r.document.rows.map(x=>x.rowId===row.rowId?
+     {...x,unit:usage.unit,consumption:"",unitPrice:""}:x)});
+    // An old number without a unit was not a verified price per the adopted
+    // unit. Confirm it separately on this mutable quotation; retain the
+    // original development facts and every confirmed version unchanged.
+    delete r.price_sources[row.rowId];delete r.consumption_sources[row.rowId];
+    const assembly={...r.assembly,materialPricingUnits:{
+     ...r.assembly.materialPricingUnits,[row.rowId]:{unit:usage.unit,sourceUnit:"",materialBasis:original.document_fingerprint,
+      actorId:a.actorId,version,recordedAt:this.now().toISOString()},
+    }};
+    await db.query(`UPDATE digital_quotation_documents SET document=$2,version=$3,price_sources=$4,consumption_sources=$5,
+     assembly=$6,updated_by=$7,updated_at=CURRENT_TIMESTAMP WHERE quote_id=$1`,[r.quote_id,JSON.stringify(doc),version,JSON.stringify(r.price_sources),
+      JSON.stringify(r.consumption_sources),JSON.stringify(assembly),a.actorId]);
+    return {version,rowId:row.rowId,pricingUnit:usage.unit,artifactId:original.artifact_set_id,artifactVersion:original.version,priceRequiresConfirmation:true};
+   });
+  });
+ }
  savePrice(a:TrustedActorContext,id:string,input:{expectedVersion:number;unitPrice:string;rowId?:string},key:string,kind:"material"|"ie"){
   return this.scope(true,async(db,ledger)=>{
    const r=await this.row(db,id,true),p=await this.permissions(db,a,r,true);
@@ -170,6 +217,8 @@ export class FormalCommercialService {
     this.requireVersion(r,input.expectedVersion);
     const assignment=r.assignments.find(x=>x.priceAssigneeId===a.actorId&&r.assembly.rows[x.rowId]?.kind===kind&&(kind==="ie"||x.rowId===input.rowId));
     if(!assignment)return forbidden();
+    if(kind==="material"&&!r.document.rows.find(x=>x.rowId===assignment.rowId)?.unit.trim())
+     return fail("请先采用同单同料纸样的实际计价单位，再确认材料价");
     const version=r.version+1,doc=BudgetDocumentSchema.parse({...r.document,rows:r.document.rows.map(row=>row.rowId===assignment.rowId?{...row,unitPrice:input.unitPrice}:row)});
     const prices={...r.price_sources,[assignment.rowId]:{actorId:a.actorId,role:assignment.priceRole,version,recordedAt:this.now().toISOString()}};
     if(kind==="ie"&&!confirmedIeBudgetBasis({...r,document:doc,version,price_sources:prices}))

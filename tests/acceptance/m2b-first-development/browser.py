@@ -170,6 +170,21 @@ with sync_playwright() as runtime:
    report.update({"phase":"pagination done","pages":[15,2],"reopenedUnnumbered":True,"filterReset":True})
    print("M2B_DRAFT_PAGINATION_BROWSER_PASS",flush=True)
    sys.exit(0)
+  without_pricing_unit=os.environ.get("M2B_BROWSER_CASE")=="formal-budget"
+  def legacy_missing_unit(route):
+   # Reproduce an accepted older client payload through the real draft write.
+   # No DB fixture: the exact same browser uses the actual portal for all actions.
+   if route.request.method!="PUT":
+    route.continue_()
+    return
+   payload=route.request.post_data_json
+   for material_line in payload["document"]["materials"]:
+    if material_line["name"]=="原测试面料":
+     material_line.pop("pricingUnit",None)
+     material_line.pop("lineTotal",None)
+   route.continue_(post_data=json.dumps(payload,ensure_ascii=False))
+  draft_pattern="**/api/digital-production/sources/*/development"
+  if without_pricing_unit: designer.route(draft_pattern,legacy_missing_unit)
   initial=fill_original_draft(designer,"DOC-BROWSER-FIRST","2027-01-15")
   original=designer.url
   report["phase"]="original designer first publication"
@@ -179,6 +194,11 @@ with sync_playwright() as runtime:
   result=design_published.value.json()
   assert result["sourceId"]==initial["sourceId"] and result["version"]==3 and result["status"]=="published"
   assert result["designStyleNo"]=="PILOTMTT2027P02-001"
+  if without_pricing_unit:
+   designer.unroute(draft_pattern,legacy_missing_unit)
+   accepted=next(x for x in result["document"]["materials"] if x["name"]=="原测试面料")
+   assert not accepted.get("pricingUnit") and accepted.get("unitPrice")=="3.5", accepted
+   report["legacyInputPreserved"]={"pricingUnit":accepted.get("pricingUnit"),"unitPrice":accepted["unitPrice"]}
   expect(designer.get_by_text(result["designStyleNo"],exact=True)).to_be_visible()
   expect(designer.get_by_role("complementary",name="本单时效结果")).to_contain_text("本单时效充足")
   designer.screenshot(path=str(out/"designer-original-published.png"))
@@ -272,7 +292,8 @@ with sync_playwright() as runtime:
    worker.get_by_label("选择PLT文件").set_input_files({"name":"synthetic-paper-v1.plt","mimeType":"application/octet-stream","buffer":plt})
   assert uploaded.value.status==200,uploaded.value.json()
   expect(worker.get_by_text("当前引用 1 个原件",exact=False)).to_be_visible(timeout=7000)
-  worker.get_by_label("第1项用量单位").fill("米")
+  original_paper_unit="公斤" if os.environ.get("M2B_BROWSER_CASE")=="formal-budget" else "米"
+  worker.get_by_label("第1项用量单位").fill(original_paper_unit)
   worker.get_by_label("第1项单件用量").fill("1.25")
   worker.get_by_label("尺码列（逗号或顿号分隔）").fill("M")
   worker.get_by_label("基码",exact=True).select_option("M")
@@ -290,7 +311,7 @@ with sync_playwright() as runtime:
   expect(worker.get_by_text("本轮技术成果已发布",exact=False)).to_be_visible(timeout=7000)
   assert cutter_todo_count()==0
   payload=published.value.request.post_data_json
-  assert payload["body"]["consumptionRows"][0]=={"materialId":material["materialId"],"unit":"米","consumption":"1.25"}
+  assert payload["body"]["consumptionRows"][0]=={"materialId":material["materialId"],"unit":original_paper_unit,"consumption":"1.25"}
   assert payload["body"]["baseSizeTable"]["measurements"][0]["values"]==["96"]
   assert payload["taskId"]==paper_task and payload["expectedDocumentVersion"]==3
   assert api(clerk,"POST",source_url+"/technical/artifacts",payload,"clerk-no-paper-write")["status"]==404

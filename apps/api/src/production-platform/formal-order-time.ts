@@ -83,7 +83,9 @@ export function formalOrderTime(input:{
   }));
   const graph=work.map(w=>({...w,dependencyReserves:old.company.stageBufferMinutes?
    orderTimeDependencyReserves(w,byId,old.company.stageBufferMinutes):{}}));
-  const targets=fixedTimelineForward(graph,anchor,{}, {retained:retains});
+  // Historical facts stay in their original windows, but every outstanding
+  // independent step is forecast no earlier than this formal decision.
+  const targets=fixedTimelineForward(graph,anchor,{}, {retained:retains,minimumStart:anchor});
   const end=targets.find(x=>x.id==="garment_packing")!.end;
   for(const issue of end.reasons)coverage.add("PO "+(digitalFormalPoNo(line)??index+1)+"："+issue);
   const goal=slaAnchorTime({precision:"date",value:date,source:"本PO约定交货日期"},"客户交期");

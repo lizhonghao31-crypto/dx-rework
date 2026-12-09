@@ -65,6 +65,11 @@ export const FormalQuotePrepareSchema=z.object({expectedVersion:z.number().int()
 const commercialVersion=z.number().int().positive();
 const exactPrice=z.string().regex(/^(?:0|[1-9]\d{0,9})(?:\.\d{1,2}0*)?$/).max(17);
 export const FormalQuoteIeSchema=z.object({expectedVersion:commercialVersion,unitPrice:exactPrice}).strict();
+export const FormalQuoteMaterialUnitSchema=z.object({
+ expectedVersion:commercialVersion,rowId:z.uuid(),pricingUnit:z.string().trim().min(1).max(30),
+ artifactId:z.uuid(),artifactVersion:commercialVersion,
+}).strict();
+export type FormalQuoteMaterialUnit=z.infer<typeof FormalQuoteMaterialUnitSchema>;
 export const FormalQuoteMaterialSchema=z.object({expectedVersion:commercialVersion,rowId:z.uuid(),
  unitPrice:z.string().regex(/^(?:0|[1-9]\d{0,9})(?:\.\d{1,6})?$/)}).strict();
 export const FormalBudgetDraftSchema=z.object({expectedVersion:z.number().int().nonnegative(),sourceQuoteVersion:commercialVersion,

@@ -173,7 +173,7 @@ export function FormalTimeRequestPage({requestId}:{requestId:string}){
 
 type Quote={productionOrderId:string;orderVersion:number;styleNo:string;serverToday:string;version:number;confirmedVersion:number|null;
  customerCode:string|null;permissions:{designer:boolean;ie:boolean;merch:boolean;root:boolean;full:boolean};
- rows:BudgetRow[];ieRowId:string|null;ieAssigneeId:string|null;people:Array<{id:string;name:string}>;quoteUnitCost:string|null;
+ rows:BudgetRow[];materialUnitChoices:Array<{rowId:string;pricingUnit:string;artifactId:string;artifactVersion:number}>;ieRowId:string|null;ieAssigneeId:string|null;people:Array<{id:string;name:string}>;quoteUnitCost:string|null;
  budget:null|{version:number;status:"draft"|"published";document:BudgetDocument;quoteVersion:number;publishedAt:string|null}};
 export function FormalQuotationWorkspace({sourceId}:{sourceId:string|null}){
  const [quote,setQuote]=useState<Quote|null>(null),[items,setItems]=useState<Array<{sourceId:string;styleNo:string}>>([]);
@@ -202,10 +202,17 @@ export function FormalQuotationWorkspace({sourceId}:{sourceId:string|null}){
      <label>加工报价 IE<select required name="ie" defaultValue={quote.ieAssigneeId??""}><option value="">请选择</option>
       {quote.people.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label><Button type="submit" disabled={busy}>采用纸样依据并指派 IE</Button>
     </form>
+    {quote.materialUnitChoices.map(choice=><div key={choice.rowId}>
+     <p>{quote.rows.find(row=>row.rowId===choice.rowId)?.name} · 原材料未登记计价单位；采用后须核对并重新确认单价。</p>
+     <Button type="button" disabled={busy} onClick={()=>void write(path+"/material-unit","PUT",
+      {expectedVersion:quote.version,...choice},"已采用同一物料的原纸样单位，请确认该单位的实际材料价。")}>
+      采用原纸样计价单位（{choice.pricingUnit}）
+     </Button>
+    </div>)}
     {quote.rows.filter(r=>r.rowId!==quote.ieRowId).map(row=><form key={row.rowId+":"+quote.version} onSubmit={e=>{
      const get=data(e);void write(path+"/material-price","PUT",{expectedVersion:quote.version,rowId:row.rowId,unitPrice:get("price")},"本单材料价已保存。");}}>
      <label>{row.name} 单价<input name="price" required pattern={decimalPattern} defaultValue={row.unitPrice}/></label>
-     <Button type="submit" disabled={busy}>保存材料价</Button></form>)}
+     <Button type="submit" disabled={busy||!row.unit.trim()}>保存材料价</Button></form>)}
     {quote.quoteUnitCost!==null&&ie?.unitPrice&&<form onSubmit={e=>{
      const get=data(e),price=get("amount");try{
       const time=new Date(get("at")).toISOString();

@@ -341,6 +341,26 @@ try{
     FROM digital_production_orders o JOIN digital_budget_versions b USING(production_order_id) WHERE o.source_id=$1`,[actual.source_id]);
    assert.deepEqual(result,{orders:1,numbers:1,po:2,pieces:7,plans:1,budgets:1,preparation:1,sourcing:0,notifications:0,unitPrice:"12.5",comparable:"18.125000000000"});
    evidence.formalCommercialFacts=result;
+   const floors=await row(`SELECT p.plan FROM digital_formal_order_time_plans p
+     JOIN digital_production_orders o USING(production_order_id) WHERE o.source_id=$1`,[actual.source_id]);
+   const forecast=floors.plan.plans[0].targets as {id:string;start:{at:string};end:{at:string}}[];
+   const projectedCutting=forecast.find(t=>t.id==="source:development_cutting")!.start.at;
+   const historicalPattern=forecast.find(t=>t.id==="source:development_pattern")!.end.at;
+   assert.equal(historicalPattern,"2027-01-09T16:30:00.000Z");
+   assert.ok(Date.parse(projectedCutting)>=Date.parse(floors.plan.observedAt));
+   assert.ok(Date.parse(historicalPattern)<Date.parse(floors.plan.observedAt));
+   evidence.formalRemainingTime={projectedCutting,historicalPattern,observedAt:floors.plan.observedAt};
+   console.log("C1_REVIEW_REMAINING_WORK_FLOOR_WITH_HISTORICAL_FACTS_PASS");
+   const unchanged=await row(`SELECT u->>'pricingUnit' AS "originalUnit",u->>'unitPrice' AS "originalPrice",
+    (SELECT count(*)::int FROM audit_events WHERE action='digital_formal_material_unit' AND entity_id=$1::uuid::text) corrections,
+    (SELECT count(*)::int FROM digital_quotation_versions q JOIN digital_production_orders o USING(production_order_id)
+     WHERE o.source_id=$1 AND EXISTS(SELECT 1 FROM jsonb_array_elements(q.document->'rows') item
+     WHERE item->>'name'='原测试面料' AND item->>'unit'='公斤' AND item->>'unitPrice'='3.5' AND item->>'consumption'='1.25')) AS "frozenQuote"
+    FROM digital_development_documents d CROSS JOIN LATERAL jsonb_array_elements(d.document->'materials') u
+    WHERE d.source_id=$1 AND u->>'name'='原测试面料'`,[actual.source_id]);
+   assert.ok(unchanged.originalUnit===null||unchanged.originalUnit==="");
+   assert.deepEqual({price:unchanged.originalPrice,corrections:unchanged.corrections,frozenQuote:unchanged.frozenQuote},{price:"3.5",corrections:1,frozenQuote:1});
+   evidence.formalMaterialUnitProof=unchanged;
    const applied=await row("SELECT count(*)::int n FROM digital_formal_order_time_requests WHERE state='applied'");
    assert.equal(applied.n,1);
   }
