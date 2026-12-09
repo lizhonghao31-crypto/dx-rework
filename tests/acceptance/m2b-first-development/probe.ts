@@ -10,6 +10,7 @@ import {AttachmentService} from "../../../apps/api/src/tools/attachments.ts";
 import {SourcingProductionService} from "../../../apps/api/src/sourcing/sourcing-production-service.ts";
 import {RootAuthority} from "../../../apps/api/src/access/root-authority.ts";
 import {SourcingService} from "../../../apps/api/src/sourcing/sourcing-service.ts";
+import type * as SourcingAnalysisModule from "../../../apps/api/src/sourcing/sourcing-analysis.ts";
 import {SourcingContractService} from "../../../apps/api/src/sourcing/sourcing-contract-service.ts";
 import {SourcingContractReturnService} from "../../../apps/api/src/sourcing/sourcing-contract-return-service.ts";
 import {ExportJobService} from "../../../apps/api/src/tools/exports.ts";
@@ -464,7 +465,7 @@ try{
       const {SourcingService:Previous}=await import(pathToFileURL(join(review2Path,"apps/api/src/sourcing/sourcing-service.ts")).href) as {SourcingService:typeof SourcingService};
       const {readQuoteAnalysis}=await import(
         pathToFileURL(join(review2Path,"apps/api/src/sourcing/sourcing-analysis.ts")).href
-      ) as typeof import("../../../apps/api/src/sourcing/sourcing-analysis.ts");
+      ) as typeof SourcingAnalysisModule;
       beforeSecondReview={service:new Previous(db,undefined,undefined,projection,contracts,undefined,true),readQuoteAnalysis};
     }
     evidence.c1ReviewScope=await verifyC1ReviewScope({db,on,sourcing,http,report,merchId:ids.merch,original,beforeSecondReview});
