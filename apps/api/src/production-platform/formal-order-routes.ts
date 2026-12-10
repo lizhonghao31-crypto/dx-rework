@@ -7,6 +7,8 @@ import {
  FormalMerchandiserInputSchema,FormalQuotePrepareSchema,FormalQuoteIeSchema,FormalQuoteMaterialSchema,FormalQuoteMaterialUnitSchema,FormalBudgetDraftSchema,
 } from "@dx-rework/contracts/first-development-formal";
 import {QuotationConfirmationSchema} from "@dx-rework/contracts/first-development-quotation";
+import {SaveFirstInstructionDraftSchema} from "@dx-rework/contracts/first-development-instruction";
+import type {FirstInstructionDraftService} from "./first-instruction-draft.js";
 import {PublishBudgetSchema} from "@dx-rework/contracts/first-development-budget";
 import type {FormalOrderService} from "./formal-order-service.js";
 import type {FormalCommercialService} from "./formal-commercial-service.js";
@@ -20,7 +22,7 @@ const id=(request:FastifyRequest,name:string)=>parse(z.uuid(),(request.params as
 const key=(request:FastifyRequest)=>typeof request.headers["idempotency-key"]==="string"?request.headers["idempotency-key"]:"";
 const noStore=(reply:FastifyReply)=>reply.header("cache-control","private, no-store");
 
-export function registerFormalOrderRoutes(app:FastifyInstance,deps:{orders:FormalOrderService;commercial:FormalCommercialService},
+export function registerFormalOrderRoutes(app:FastifyInstance,deps:{orders:FormalOrderService;commercial:FormalCommercialService;instruction?:FirstInstructionDraftService},
  actor:(request:FastifyRequest,capability?:string)=>Promise<TrustedActorContext>){
  const {orders,commercial}=deps,base="/digital-production/sources/:sourceId",source=(r:FastifyRequest)=>id(r,"sourceId");
  const settings="/digital-production/formal-order-settings";
@@ -47,6 +49,12 @@ export function registerFormalOrderRoutes(app:FastifyInstance,deps:{orders:Forma
  app.put(base+"/quotation/material-price",async r=>commercial.savePrice(await commercialActor(r),source(r),parse(FormalQuoteMaterialSchema,r.body),key(r),"material"));
  app.put(base+"/quotation/material-unit",async r=>commercial.adoptMissingPricingUnit(await commercialActor(r),source(r),parse(FormalQuoteMaterialUnitSchema,r.body),key(r)));
  app.post(base+"/quotation/confirm",async r=>commercial.confirm(await commercialActor(r),source(r),parse(QuotationConfirmationSchema,r.body),key(r)));
+ const instruction=deps.instruction;
+ if(instruction){
+  const path="/digital-production/orders/:orderId/instruction";
+  app.get(path,async(r,rep)=>{noStore(rep);return instruction.read(await commercialActor(r),id(r,"orderId"));});
+  app.put(path,async(r,rep)=>{noStore(rep);return instruction.save(await commercialActor(r),id(r,"orderId"),parse(SaveFirstInstructionDraftSchema,r.body),key(r));});
+ }
  const budget="/digital-production/orders/:orderId/budget";
  const fromOrder=async(r:FastifyRequest)=>commercial.sourceByOrderId(id(r,"orderId"));
  app.get(budget,async(r,rep)=>{noStore(rep);return commercial.readBudget(await commercialActor(r),await fromOrder(r));});

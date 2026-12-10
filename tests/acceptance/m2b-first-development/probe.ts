@@ -1,3 +1,4 @@
+import {FirstInstructionDraftService} from "../../../apps/api/src/production-platform/first-instruction-draft.ts";
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {pathToFileURL} from "node:url";
@@ -79,7 +80,8 @@ try{
     WHERE r.rolname=current_user AND d.datname=current_database()`);
   assert.deepEqual(env,{loopback:true,db:dbName,current_user:"m2b_source_app",version:"16.13",rolsuper:false,rolbypassrls:false,marker:"dx-rework-isolated-test-v1"});
   evidence.database=env;
-  assert.equal((await row("SELECT count(*)::int n FROM schema_migrations")).n,253);
+  assert.equal((await row("SELECT count(*)::int n FROM schema_migrations")).n,254);
+  assert.equal((await row("SELECT count(*)::int n FROM digital_instruction_documents")).n,0);
   assert.equal((await row("SELECT count(*)::int n FROM digital_production_sources")).n,0);
   assert.equal((await row("SELECT count(*)::int n FROM digital_production_customers")).n,0);
   const namesNoWrites=await db.query(`SELECT relname,
@@ -87,8 +89,8 @@ try{
       has_table_privilege('m2b_no_access',oid,'INSERT') public_write
     FROM pg_class WHERE relnamespace='public'::regnamespace AND relname=ANY($1::text[])
     ORDER BY relname`,[["digital_production_sources","digital_production_commands","digital_development_documents",
-      "digital_development_pattern_links","digital_development_attachment_bindings","digital_development_first_publications"]]);
-  assert.equal(namesNoWrites.rows.length,6);
+      "digital_development_pattern_links","digital_development_attachment_bindings","digital_development_first_publications","digital_instruction_documents"]]);
+  assert.equal(namesNoWrites.rows.length,7);
   assert.ok(namesNoWrites.rows.every(r=>r.public_read===false&&r.public_write===false));
   evidence.acl=namesNoWrites.rows;
   for (const name of names) {
@@ -175,7 +177,7 @@ try{
           authorizationCapability:"sourcing:view",authorizationCapabilities:actor.capabilities},binding)},
   }:{};
 
-  const on=buildApp({...dependencies,...c1Runtime,todos:digitalTodo,patternRoomPrices:{service:new PatternRoomPriceService(db),authenticate:ordinaryTodo.authenticate},firstDevelopmentReservation:{...(formal?{formal:{orders:new FormalOrderService(db,formalClock),commercial:new FormalCommercialService(db,formalClock,c1Write)}}:{}),get mode(){return mode;},service:source,settings:new FirstDevelopmentSettings(db),nativeTasks,attachments:files,paper:new FirstDevelopmentPaper(db,()=>new Date("2027-01-09T16:30:00.000Z")),clerk:new FirstDevelopmentClerk(db,()=>new Date("2027-01-09T16:00:00.000Z")),authenticate:(token:string|undefined)=>auth.authenticate(token)}});
+  const on=buildApp({...dependencies,...c1Runtime,todos:digitalTodo,patternRoomPrices:{service:new PatternRoomPriceService(db),authenticate:ordinaryTodo.authenticate},firstDevelopmentReservation:{...(formal?{formal:{orders:new FormalOrderService(db,formalClock),commercial:new FormalCommercialService(db,formalClock,c1Write),instruction:new FirstInstructionDraftService(db)}}:{}),get mode(){return mode;},service:source,settings:new FirstDevelopmentSettings(db),nativeTasks,attachments:files,paper:new FirstDevelopmentPaper(db,()=>new Date("2027-01-09T16:30:00.000Z")),clerk:new FirstDevelopmentClerk(db,()=>new Date("2027-01-09T16:00:00.000Z")),authenticate:(token:string|undefined)=>auth.authenticate(token)}});
   apps.push(on);
   if(c1Write) on.post<{Body:{orderId:string;edit:boolean}}>("/c1-isolated-fixture/basis",async req=>{
     assert.equal((await auth.authenticate(req.headers.cookie?.match(/dx_rework_session=([^;]+)/)?.[1])).id,ids.merch);
@@ -437,6 +439,18 @@ try{
       to_regclass('digital_instruction_versions') IS NOT NULL AS formal_instruction_table,
       (SELECT count(*)::int FROM message_outbox WHERE status<>'pending' OR attempts<>0 OR sent_at IS NOT NULL) delivered`,
       [report.sourcingCaseId]);
+    if(process.env.M2B_VERIFY_C2_INSTRUCTION_DRAFT==="1"){
+     const browser=JSON.parse(await readFile(join(process.env.M2B_LOCAL_EVIDENCE_DIR!,"browser-evidence.json"),"utf8")).c2InstructionDraft;
+     const state=await row(`SELECT
+      (SELECT version FROM digital_instruction_documents WHERE production_order_id=$1) AS version,
+      (SELECT document->>'preshrink' FROM digital_instruction_documents WHERE production_order_id=$1) AS preshrink,
+      (SELECT count(*)::int FROM audit_events WHERE entity_type='digital_instruction' AND entity_id=$1::text AND action='save') AS saves,
+      (SELECT count(*)::int FROM audit_events WHERE entity_type='digital_instruction' AND entity_id=$1::text AND action='publish') AS publications,
+      (SELECT count(*)::int FROM digital_production_commands WHERE command='instruction:'||$1::text||':save') AS receipts,
+      (SELECT count(*)::int FROM cutting_records) AS cuts`,[browser.orderId]);
+     assert.deepEqual(state,{version:1,preshrink:"需要预缩",saves:1,publications:0,receipts:1,cuts:0});
+     evidence.c2InstructionDraft={...browser,...state};
+    }
     evidence.c1CuttingGuard={...report,...final};
     assert.deepEqual(final,{orders:2,actuals:0,audited:0,photos:0,signatures:1,receipts:0,batches:0,record_idempotency:0,formal_instruction_table:false,delivered:0});
     assert.deepEqual([report.detailCanRecord,report.uploadHttp,report.recordHttp,report.code,report.readbackStatus],

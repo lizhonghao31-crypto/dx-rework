@@ -6,7 +6,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FirstDevelopmentReservation, FirstDevelopmentNumberedDraftSchema } from "../../apps/api/src/production-platform/first-development-reservation.js";
-import { firstDevelopmentMainFabricSpecIssues, type DevelopmentMaterial } from "@dx-rework/contracts/first-development-form";
+import { DevelopmentDocumentSchema, firstDevelopmentMainFabricSpecIssues, type DevelopmentMaterial } from "@dx-rework/contracts/first-development-form";
+import type { FirstInstructionDraft, SaveFirstInstructionDraft } from "@dx-rework/contracts/first-development-instruction";
 import { createFirstDevelopmentClerkTask, prepareFirstDevelopmentBoardTasks } from "../../apps/api/src/production-platform/development-first-handoffs.js";
 import { assertTestDatabaseTarget } from "../../scripts/test-database-safety.mjs";
 import { createOwnedPostgresSchema, ownedPostgresSchema, releaseOwnedPostgresSchema } from "../helpers/owned-postgres-schema.js";
@@ -22,6 +23,8 @@ const retainedClerk = randomUUID();
 const manager = randomUUID();
 const secondClerk = randomUUID();
 const cutter = randomUUID();
+const merchandiser = randomUUID();
+const unrelatedMerchandiser = randomUUID();
 const prefix = "/digital-production/sources/numbered-drafts";
 
 async function loopbackPort() {
@@ -93,6 +96,8 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     await user(manager, "m2b-configuration-manager", ["production_management"]);
     await user(secondClerk, "m2b-second-clerk", ["development_clerk"]);
     await user(cutter, "m2b-cutter", ["pattern_room_worker"]);
+    await user(merchandiser, "c2-primary-merchandiser", ["order_merchandiser"]);
+    await user(unrelatedMerchandiser, "c2-unrelated-merchandiser", ["order_merchandiser"]);
   });
 
   afterAll(async () => {
@@ -101,7 +106,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     await admin.end();
   });
 
-  async function withApi(mode: "accepting" | "stopped" | undefined, run: (origin: string) => Promise<void>) {
+  async function withApi(mode: "accepting" | "stopped" | undefined, run: (origin: string) => Promise<void>, formal = false) {
     const port = await loopbackPort();
     const origin = "http://127.0.0.1:" + port;
     const child = spawn(process.execPath, ["--import", "tsx", "apps/api/src/server.ts"], {
@@ -113,6 +118,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
         DINGTALK_WEB_CLIENT_ID: "isolated", DINGTALK_WEB_CLIENT_SECRET: "isolated",
         DINGTALK_QR_REDIRECT_URI: origin + "/auth/qr/callback", LOG_LEVEL: "warn",
         ...(mode ? { FIRST_DEVELOPMENT_PILOT_MODE: mode } : {}),
+        ...(formal ? { FIRST_FORMAL_ORDER_PILOT_ENABLED: "true" } : {}),
       },
     });
     const failures: string[] = [];
@@ -134,9 +140,9 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     } finally { await settled(child); }
   }
 
-  function request(origin: string, id: string, path: string, body?: unknown, idempotencyKey?: string) {
+  function request(origin: string, id: string, path: string, body?: unknown, idempotencyKey?: string, method = body === undefined ? "GET" : "POST") {
     return fetch(origin + path, {
-      method: body === undefined ? "GET" : "POST",
+      method,
       headers: { cookie: "dx_rework_session=" + tokens.get(id), origin, ...(body === undefined ? {} : { "content-type": "application/json" }),
         ...(idempotencyKey ? { "idempotency-key": idempotencyKey } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -330,4 +336,159 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     expect((await db.query("SELECT count(*)::int total FROM digital_production_tasks")).rows[0].total).toBe(0);
     expect((await db.query("SELECT count(*)::int total FROM digital_order_number_claims")).rows[0].total).toBe(0);
   });
+
+  async function seedInstructionOrder(merchandiser: string) {
+    const source = randomUUID(), order = randomUUID(), task = randomUUID(), route = randomUUID();
+    const board = randomUUID(), round = randomUUID(), plan = randomUUID(), standard = randomUUID();
+    const style = "C2-CANONICAL-001", customer = "C2CANONICAL", date = "2027-04-20";
+    const time = { now: "2027-01-09T15:30:00.000Z", scenarioId: null, revision: 0 };
+    const orderDraft = { customerCode: customer, productGroup: "男装", designStyleNo: "", temporaryStyleNo: null,
+      orderDate: "2027-01-09", contractDeliveryDate: null, lines: [{
+        poNumber: null, formalStyleNo: null, temporaryStyleNo: null, color: "蓝色", colorForeign: null,
+        deliveryDate: null, sizes: [{ size: "M", quantity: "3" }],
+      }] };
+    const document = DevelopmentDocumentSchema.parse({
+      template: "上衣", quantity: 7, sampleSize: "M", orderDate: "2027-01-09", returnDate: date,
+      unit: "cm", sizes: ["M"], measurements: [{ name: "胸围", values: ["88"] }],
+      interlining: "", placketInterlining: "", sewingThread: "", buttonholeThread: "",
+      stitchDensity: "", washingIroning: "", packaging: "", formalSizes: "M", casualSizes: "",
+      mainLabel: false, mainLabelMethod: "", sizeLabel: false, careLabel: false,
+      instructions: "C2 original development source", craft: "无", washing: "免洗", materials: [], files: [],
+      customerOrderDraft: { withOrder: false, order: orderDraft },
+    });
+    const client = await db.connect();
+    // The prerequisite is a committed synthetic formal order, under the same
+    // source, board, timing and PO constraints as production. No guards disabled.
+    try {
+      await client.query("BEGIN");
+      const audit = async (action: string, subject: string, after: unknown = {}) => {
+        const id = randomUUID();
+        await client.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state)
+          VALUES($1,$2,$3,$4,'digital_production',$5,$6)`, [id, randomUUID(), candidate, action, subject, JSON.stringify(after)]);
+        return id;
+      };
+      await client.query(`INSERT INTO digital_production_customers(code,name,product_groups,default_merchandiser_id)
+        VALUES($1,'C2 synthetic customer',ARRAY['男装'],$2)`, [customer, merchandiser]);
+      await client.query("INSERT INTO digital_production_sources(source_id,created_by,development_type) VALUES($1,$2,'头版')", [source, candidate]);
+      await client.query(`INSERT INTO digital_development_documents(source_id,version,status,document,updated_by)
+        VALUES($1,1,'draft',$2,$3)`, [source, JSON.stringify(document), candidate]);
+      await client.query("INSERT INTO digital_design_code_registry(code_key,source_id,code,created_by) VALUES(lower($2),$1,$2,$3)", [source, style, candidate]);
+      await client.query("INSERT INTO digital_order_number_claims(code_key,source_id) VALUES(lower($2),$1)", [source, style]);
+      await client.query("UPDATE digital_production_sources SET design_style_no=$2,customer_code=$3 WHERE source_id=$1", [source, style, customer]);
+      const publication = await audit("digital_development_first_published", source,
+        { businessTime: time, createdBy: candidate, workflowScope: "development_through_paper_v1" });
+      const clock = await audit("order_time_activated", source);
+      await client.query("INSERT INTO digital_development_first_publications(source_id,event_id,business_time) VALUES($1,$2,$3)", [source, publication, time]);
+      await client.query(`INSERT INTO digital_order_time_subjects(resource_kind,source_id,effective,created_business_time,creation_event_ref,created_by)
+        VALUES('source',$1,true,$2,$3,$4)`, [source, time, "audit_events:" + publication, candidate]);
+      await client.query(`INSERT INTO digital_order_time_plan_versions(plan_version_id,resource_kind,source_id,revision,input_snapshot,
+        fixed_targets,identity_hash,change_kind,source_event_ref,activation_event_id,business_time,created_by,request_key)
+        VALUES($1,'source',$2,1,'{"version":"order-time-input-v1"}','{}',repeat('a',64),'initial',$3,$4,$5,$6,$7)`,
+      [plan, source, "audit_events:" + clock, clock, time, candidate, "c2-source-clock"]);
+      await client.query(`INSERT INTO digital_production_task_access(task_id,source_id,task_kind,required_role,assignee_id,created_by)
+        VALUES($1,$2,'development_materials','development_clerk',$3,$4)`, [task, source, retainedClerk, candidate]);
+      await client.query(`INSERT INTO digital_production_tasks(task_id,node_key,state,route_version,occurrence,route_instance_id,entered_at)
+        VALUES($1,'development_materials','ready',1,1,$2,$3)`, [task, route, time.now]);
+      await client.query(`INSERT INTO pattern_room_orders(order_id,status,current_round_id,created_by,creator_name,style_no)
+        VALUES($1,'pending_assignment',$2,$3,'Synthetic designer',$4)`, [board, round, candidate, style]);
+      const price = await client.query(`INSERT INTO pattern_room_rounds(round_id,order_id,status,category_id,price_version,
+        category_name,unit,unit_price,quantity,agreed_amount,requested_by)
+        SELECT $1,$2,'pending_assignment',p.price_id,p.version,p.name,p.unit,p.amount,1,p.amount,$3
+        FROM pattern_room_prices p JOIN pattern_room_price_history h USING(price_id,version)
+        WHERE p.kind='category' AND p.enabled ORDER BY p.sort_order LIMIT 1`, [round, board, candidate]);
+      expect(price.rowCount).toBe(1);
+      await client.query("INSERT INTO digital_development_pattern_links(source_id,order_id,linked_by) VALUES($1,$2,$3)", [source, board, candidate]);
+      await client.query(`UPDATE digital_development_documents SET status='published',version=2,published_at=$2,task_id=$3,document=$4
+        WHERE source_id=$1`, [source, time.now, task, JSON.stringify({ ...document,
+        customerOrderDraft: { withOrder: false, order: { ...orderDraft, designStyleNo: style } } })]);
+      await client.query(`INSERT INTO digital_quotation_documents(quote_id,source_id,version,document,assignments,assembly,updated_by)
+        VALUES($1,$2,1,'{}','[]','{"roundNumber":1,"sourceVersion":2}',$3)`, [randomUUID(), source, candidate]);
+      await client.query("INSERT INTO production_order_roots(production_order_id,workflow_generation,created_by) VALUES($1,'digital_production_v1',$2)", [order, candidate]);
+      const created = await audit("digital_order_created", order);
+      const activated = await audit("digital_formal_order_time_activated", order);
+      await client.query(`INSERT INTO digital_production_orders(production_order_id,source_id,source_version,source_round,customer_code,
+        product_group,design_style_no,order_date,contract_delivery_date,primary_merchandiser_id,created_by,creation_hash,creation_event_id,line_count)
+        VALUES($1,$2,2,1,$3,'男装',$4,'2027-01-09',$5,$6,$7,repeat('b',64),$8,2)`,
+      [order, source, customer, style, date, merchandiser, candidate, created]);
+      await client.query(`INSERT INTO digital_formal_order_standards(standard_id,version,nodes,created_by,reason)
+        VALUES($1,1,'{}',$2,'C2 isolated order fixture')`, [standard, manager]);
+      await client.query(`INSERT INTO digital_formal_order_time_plans(production_order_id,source_plan_id,standard_id,activation_event_id,plan)
+        VALUES($1,$2,$3,$4,'{"version":"formal-order-time-v1"}')`, [order, plan, standard, activated]);
+      await client.query("UPDATE digital_quotation_documents SET production_order_id=$1 WHERE source_id=$2", [order, source]);
+      for (const [position, po, color, quantity] of [[1, "CANONICAL-PO-1", "蓝色", 3], [2, "CANONICAL-PO-2", "绿色", 4]] as const) {
+        const line = randomUUID();
+        await client.query(`INSERT INTO digital_production_po_lines(line_id,production_order_id,position,po_number,formal_style_no,
+          color,customer_warehouse_arrival_date,size_count) VALUES($1,$2,$3,$4,$4,$5,$6,1)`, [line, order, position, po, color, date]);
+        await client.query("INSERT INTO digital_production_po_sizes(line_id,size,quantity) VALUES($1,'M',$2)", [line, quantity]);
+      }
+      await client.query("COMMIT");
+      return { order, source, date };
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  it("C2 canonical API saves authorized instruction drafts once without publishing or releasing cutting", async () => {
+    const { order, source, date } = await seedInstructionOrder(merchandiser);
+    const path = "/digital-production/orders/" + order + "/instruction";
+    const command = "instruction:" + order + ":save", key = "c2-canonical-save";
+    const readState = async () => (await db.query(`SELECT
+      (SELECT count(*)::int FROM digital_instruction_documents WHERE production_order_id=$1) AS drafts,
+      (SELECT count(*)::int FROM digital_production_commands WHERE command=$2) AS receipts,
+      (SELECT count(*)::int FROM audit_events WHERE entity_type='digital_instruction' AND action='save' AND entity_id=$1::text) AS saves,
+      (SELECT count(*)::int FROM digital_production_tasks) AS tasks,
+      (SELECT count(*)::int FROM sourcing_cases) AS sourcing,
+      (SELECT count(*)::int FROM cutting_orders) AS cutting,
+      (SELECT count(*)::int FROM cutting_records) AS actuals,
+      (SELECT count(*)::int FROM receiving_receipts) AS receiving,
+      (SELECT count(*)::int FROM message_outbox) AS outbox,
+      to_regclass('digital_instruction_versions') IS NOT NULL AS published_table`, [order, command])).rows[0];
+    const before = await readState();
+    expect(before).toMatchObject({ drafts: 0, receipts: 0, saves: 0, cutting: 0, actuals: 0, published_table: false });
+    await withApi(undefined, async origin => {
+      expect((await request(origin, merchandiser, path)).status).toBe(404);
+    });
+    await withApi("accepting", async origin => {
+      const initial = await request(origin, merchandiser, path);
+      expect(initial.status).toBe(200);
+      const draft = await initial.json() as FirstInstructionDraft;
+      expect(draft).toMatchObject({ version: 0, publishedVersion: null, canEdit: true,
+        order: { productionOrderId: order, contractDeliveryDate: date, lines: [
+          { poNumber: "CANONICAL-PO-1", color: "蓝色", quantity: 3 },
+          { poNumber: "CANONICAL-PO-2", color: "绿色", quantity: 4 },
+        ] },
+      });
+      expect(draft.developmentBasis).toBe(source + ":1:2");
+      const body: SaveFirstInstructionDraft = { expectedVersion: draft.version, orderVersion: draft.order.version,
+        sourceRound: draft.sourceRound, expectedDevelopmentBasis: draft.developmentBasis,
+        document: { ...draft.document, styleName: "Canonical instruction", preshrink: "需要预缩" } };
+      const put = (who: string, input: SaveFirstInstructionDraft, token = key) => request(origin, who, path, input, token, "PUT");
+      expect((await request(origin, unrelatedMerchandiser, path)).status).toBe(404);
+      expect((await put(unrelatedMerchandiser, body)).status).toBe(404);
+      expect((await put(merchandiser, { ...body, expectedDevelopmentBasis: source + ":1:1" }, "c2-obsolete-source")).status).toBe(409);
+      expect(await readState()).toEqual(before);
+
+      const saved = await put(merchandiser, body);
+      expect(saved.status).toBe(200);
+      const written = await saved.json();
+      expect(written).toMatchObject({ version: 1, publishedVersion: null, order: draft.order, document: body.document });
+      const replay = await put(merchandiser, body);
+      expect(replay.status).toBe(200);
+      expect(await replay.json()).toEqual(written);
+      expect((await put(merchandiser, { ...body, document: { ...body.document, styleName: "Different payload" } })).status).toBe(409);
+      expect((await put(merchandiser, body, "c2-stale-draft")).status).toBe(409);
+      const reopened = await request(origin, merchandiser, path);
+      expect(reopened.status).toBe(200);
+      expect(await reopened.json()).toEqual(written);
+    }, true);
+    expect(await readState()).toEqual({ ...before, drafts: 1, receipts: 1, saves: 1 });
+    expect((await db.query(`SELECT version,source_round,source_version,updated_by FROM digital_instruction_documents
+      WHERE production_order_id=$1`, [order])).rows).toEqual([
+      { version: 1, source_round: 1, source_version: 2, updated_by: merchandiser },
+    ]);
+    // This test alone starts two normal API processes and commits its prerequisite.
+  }, 90_000);
 });

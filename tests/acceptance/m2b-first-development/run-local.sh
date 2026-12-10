@@ -50,7 +50,9 @@ ledger > "$owned/base"
 [[ $(wc -l < "$owned/base") == 241 ]]
 env -i PATH="$PATH" DATABASE_URL="$TEST_DATABASE_URL" node scripts/migrate.mjs > "$out/migrate-candidate.json"
 ledger > "$owned/candidate"
-[[ $(wc -l < "$owned/candidate") == 253 ]]
+expected_ledger=$(node -p "require('./apps/api/src/platform/migration-manifest.json').migrations.length")
+[[ "$expected_ledger" == 254 ]]
+[[ $(wc -l < "$owned/candidate") == "$expected_ledger" ]]
 head -241 "$owned/candidate" | cmp "$owned/base" -
 webport=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')
 env -i PATH="$PATH" NODE_ENV=test TEST_DATABASE_URL="$TEST_DATABASE_URL" M2B_SOURCE_PG_PORT="$P" \
@@ -58,6 +60,7 @@ env -i PATH="$PATH" NODE_ENV=test TEST_DATABASE_URL="$TEST_DATABASE_URL" M2B_SOU
   M2B_VERIFY_C1_REVIEW2="${M2B_VERIFY_C1_REVIEW2:-0}" C1_REVIEW2_BASELINE_ROOT="${C1_REVIEW2_BASELINE_ROOT:-}" \
   M2B_VERIFY_C1_REVIEW_SCOPE="${M2B_VERIFY_C1_REVIEW_SCOPE:-0}" C1_REVIEW_BASELINE_SERVICE="${C1_REVIEW_BASELINE_SERVICE:-}" \
   M2B_VERIFY_C1_CUTTING_GUARD="${M2B_VERIFY_C1_CUTTING_GUARD:-0}" \
+  M2B_VERIFY_C2_INSTRUCTION_DRAFT="${M2B_VERIFY_C2_INSTRUCTION_DRAFT:-0}" \
   M2B_VERIFY_C1_STOP_REPLAY="${M2B_VERIFY_C1_STOP_REPLAY:-0}" M2B_VERIFY_C1_WRITE="${M2B_VERIFY_C1_WRITE:-0}" M2B_VERIFY_C1_BASIS="${M2B_VERIFY_C1_BASIS:-0}" M2B_BROWSER_CASE="${M2B_BROWSER_CASE:-full}" M2B_PRIVATE_OBJECT_DIR="$owned/objects" node --import tsx tests/acceptance/m2b-first-development/probe.ts 2>&1 | tee "$out/run.log"
 ledger | cmp "$owned/candidate" -
-printf '%s\n' 'M2B_BROWSER_ORIGINAL_241_PREFIX_AND_CURRENT_253_LEDGER_UNCHANGED' | tee -a "$out/run.log"
+printf '%s\n' 'M2B_BROWSER_ORIGINAL_241_PREFIX_AND_CURRENT_254_LEDGER_UNCHANGED' | tee -a "$out/run.log"
