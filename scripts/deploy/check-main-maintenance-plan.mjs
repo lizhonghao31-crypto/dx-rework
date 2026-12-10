@@ -13,6 +13,7 @@ try {
   assertAppliedMigrationHistory(history, expected);
   const applied = new Set(history.map(row => row.version));
   const pending = expected.filter(row => !applied.has(row.version));
+  const earlierPendingSql = new Map();
   for (const row of pending) {
     const plan = plans.find(plan => plan.version === row.version && plan.checksum === row.checksum);
     if (!plan) throw Error(`MIGRATION_PLAN_REQUIRED: ${row.version}; running service untouched`);
@@ -20,7 +21,16 @@ try {
     if (createHash('sha256').update(sql).digest('hex') !== plan.checksum) throw Error('Migration plan fingerprint drift');
     for (const table of plan.tables) {
       const result = await client.query('SELECT pg_has_role(current_user,relowner,\'USAGE\') owns FROM pg_class WHERE oid=to_regclass($1)', [table]);
-      if (result.rows[0]?.owns !== true) throw Error(`MIGRATION_PERMISSION_REQUIRED: ${table}; running service untouched`);
+      if (result.rows[0]?.owns === true) continue;
+      // Existing objects still require ownership. New objects must come from
+      // an exact earlier pending plan validated under this same migrator.
+      const createdEarlier = earlierPendingSql.get(plan.tablesCreatedEarlier?.[table]);
+      const simpleTable = /^public\.[a-z_][a-z0-9_]*$/.test(table) ? table.slice(7) : null;
+      if (!result.rowCount && simpleTable && createdEarlier?.schema === 'public'
+        && new RegExp(`^CREATE TABLE (?:public\\.)?${simpleTable}[ \t]*\\(`, 'm').test(createdEarlier.sql)
+        && !/\bSET\s+(?:LOCAL\s+|SESSION\s+)?(?:ROLE|SESSION\s+AUTHORIZATION|SEARCH_PATH)\b/i.test(createdEarlier.sql)
+        && !/\bOWNER\s+TO\b/i.test(createdEarlier.sql)) continue;
+      throw Error(`MIGRATION_PERMISSION_REQUIRED: ${table}; running service untouched`);
     }
     for (const table of plan.triggerTables ?? []) {
       const result = await client.query("SELECT has_table_privilege(current_user,$1,'TRIGGER') allowed", [table]);
@@ -38,6 +48,7 @@ try {
       const result = await client.query("SELECT has_language_privilege(current_user,$1,'USAGE') allowed", [language]);
       if (result.rows[0]?.allowed !== true) throw Error(`MIGRATION_PERMISSION_REQUIRED: language ${language} USAGE; running service untouched`);
     }
+    earlierPendingSql.set(row.version, {schema:plan.schema,sql:sql.toString('utf8')});
   }
   process.stdout.write(JSON.stringify({ pending: pending.map(row => row.version), onlineAllowed: pending.length === 0, strategy: 'quiesce-backup-transactional-ddl' }) + '\n');
 } finally { await client.query('ROLLBACK'); await client.end(); }
