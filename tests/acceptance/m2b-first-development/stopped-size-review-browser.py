@@ -134,7 +134,6 @@ try:
                 old_body={"expectedVersion":old_i["version"],"orderVersion":old_i["order"]["version"],"expectedDevelopmentBasis":old_i["developmentBasis"],
                   "expectedReadinessRevision":"0"*64,"expectedPatternRevision":None}
                 assert request(merch,publish.replace(oid,old),"POST",old_body,"size-stopped-unadmitted").status==404
-                assert request(manager,publish,"POST",{**expected_publish(pre),"expectedPatternRevision":"0"*64},"size-wrong-publish-role").status==404
                 proof["tests"]["closedBoundaries"]=True
             result("Stopped keeps intake existing unadmitted order comments and mismatched assignees closed",closed_boundaries)
             def same_review():
@@ -189,6 +188,8 @@ try:
                         merch.get_by_role("button",name="采用当前技术尺寸表",exact=True).click()
                         ok(await_response(merch,instruction,"PUT",lambda:merch.get_by_role("button",name="保存草稿",exact=True).click()))
                         ready=ok(request(merch,instruction))
+                    denied=request(manager,publish,"POST",expected_publish(ready),"size-wrong-publish-role")
+                    assert denied.status==404,(denied.status,denied.text())
                     resp=await_response(merch,publish,"POST",lambda:merch.get_by_role("button",name="发布大货制单",exact=True).click())
                     actual=ok(resp)
                     assert actual=={"publishedVersion":1}
