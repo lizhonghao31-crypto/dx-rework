@@ -28,9 +28,13 @@ function OriginalGarmentRework({proof}:{proof:OriginalRework}){
     }catch(cause){setError(cause instanceof Error?cause.message:"未能确认原返工单");}
     finally{pending.current=false;setBusy(false);}
   };
+  const sourceQuery=new URLSearchParams({qualityReceiptId:proof.receiptId});
+  const todo=new URLSearchParams(window.location.search).get("todo");
+  if(todo)sourceQuery.set("todo",todo);
+  const returnTo=new URLSearchParams({returnTo:`/ui/orders?${sourceQuery}`});
   return <section aria-label="本批成衣原返工"><p>本次检查确认问题 {proof.maximum} 件。</p>
     {error&&<p role="alert">{error}</p>}
-    {order?<a href={pageUrl(`/ui/tasks/${order}`)}>查看原成衣返工单</a>
+    {order?<a href={`${pageUrl(`/ui/tasks/${order}`)}?${returnTo}`}>查看原成衣返工单</a>
       :<Button type="button" disabled={busy} onClick={()=>void start()}>按本批问题发起返工</Button>}</section>;
 }
 
