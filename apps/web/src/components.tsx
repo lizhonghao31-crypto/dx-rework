@@ -22,6 +22,7 @@ import { canAccessSourcing, canAccessSupplierCenter, canAccessProduction, canAcc
 import { mobileFrontlineTaskEntries, showMobileReceivingModule } from "./landing-target.js";
 import { installTodoIndicatorRefresh } from "./todo-indicator-refresh.js";
 import { formatTodoBadgeCount } from "./todo-new-indicator.js";
+import { canOpenC2WarehouseMenu, c2WarehouseMenuEnabled, c2WarehouseMenuEntry } from "./c2-warehouse-navigation.js";
 
 import { NavigationIcon } from "./navigation-icons.js";
 
@@ -302,6 +303,7 @@ export function Shell({
   const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
   const [canManageEmployeeAccess, setCanManageEmployeeAccess] = useState(false);
   const [currentUser, setCurrentUser] = useState<AuthorizedUser | null>(null);
+  const [warehousePilotUserId, setWarehousePilotUserId] = useState<string | null>(null);
   const [pendingTodoCount, setPendingTodoCount] = useState(0);
   const [pullDistance, setPullDistance] = useState(0);
   const pullStartY = useRef<number | null>(null);
@@ -318,6 +320,21 @@ export function Shell({
       mounted = false;
     };
   }, []);
+
+  const warehouseMenuUserId = canOpenC2WarehouseMenu(currentUser) ? currentUser?.id : undefined;
+  useEffect(() => {
+    if (!warehouseMenuUserId) return;
+    const controller = new AbortController();
+    void fetch(apiUrl("digital-production/pilot-state"), {
+      credentials: "include", cache: "no-store", signal: controller.signal,
+    }).then(async response => response.ok ? await response.json() as unknown : null)
+      .then(value => {
+        if (!controller.signal.aborted) setWarehousePilotUserId(c2WarehouseMenuEnabled(value) ? warehouseMenuUserId : null);
+      }).catch(() => {
+        if (!controller.signal.aborted) setWarehousePilotUserId(null);
+      });
+    return () => controller.abort();
+  }, [warehouseMenuUserId]);
 
   useEffect(() => {
     if (!currentUser?.capabilities.includes("todo:view")) {
@@ -438,6 +455,9 @@ export function Shell({
     description: "查看每日收货与数量差异",
     href: "/ui/orders",
   });
+  if (warehouseMenuUserId && warehousePilotUserId === warehouseMenuUserId) {
+    globalNavigation.push(c2WarehouseMenuEntry);
+  }
 
   const reworkNavigation: NavigationEntry[] = [];
   if (reworkBoardAccess) {
