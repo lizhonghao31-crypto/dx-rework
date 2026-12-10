@@ -6,12 +6,14 @@ import {firstDevelopmentExecutionRequest} from "./first-development-execution-cl
 import {navigateInternalPage} from "./internal-navigation.js";
 import {ListPagination} from "./list-pagination.js";
 import {ProductionInstructionPanel} from "./production-instruction-panel.js";
+import {productionMotherProgressHref} from "./production-mother-progress-route.js";
 
 const {pageUrl}=createWebUrls(import.meta.env.BASE_URL);
 const filterSchema=z.object({
  search:z.string().trim().max(100).default(""),
  page:z.coerce.number().int().min(1).max(100000).default(1),
  focus:z.uuid().optional(),
+ focusAction:z.literal("progress").optional(),
  instruction:z.uuid().optional(),
  version:z.coerce.number().int().positive().max(2147483647).optional(),
 }).strict().refine(value=>Boolean(value.instruction)===Boolean(value.version));
@@ -82,12 +84,14 @@ function OriginalOrders({route}:{route:Filter}){
   {loading&&<p role="status">正在读取本人负责的正式订单…</p>}
   {error&&<p role="alert">{error} <Button onClick={()=>{setError("");setLoading(true);setRetry(v=>v+1);}}>重试读取</Button></p>}
   {result&&(result.items.length>0?<table className="instruction-quantity-table">
-   <thead><tr><th scope="col">订单号</th><th scope="col">原 PO</th><th scope="col">正式制单</th></tr></thead>
+   <thead><tr><th scope="col">订单号</th><th scope="col">原 PO</th><th scope="col">正式制单</th><th scope="col">生产进度</th></tr></thead>
    <tbody>{result.items.map(item=><tr key={item.orderId} data-order-id={item.orderId}>
     <td>{item.orderNumber}</td><td>{item.poNumbers.join("、")||"未登记 PO"}</td>
-    <td>{item.publishedVersion===null?"尚无正式制单":<a ref={route.focus===item.orderId?originalRow:undefined}
+    <td>{item.publishedVersion===null?"尚无正式制单":<a ref={route.focus===item.orderId&&!route.focusAction?originalRow:undefined}
      href={lookupHref({search:route.search,page:route.page,instruction:item.orderId,version:item.publishedVersion})}>
      打开正式制单 · 第 {item.publishedVersion} 版</a>}</td>
+    <td><a ref={route.focus===item.orderId&&route.focusAction==="progress"?originalRow:undefined}
+     href={productionMotherProgressHref(item.orderId,route.search,route.page)}>生产进度</a></td>
    </tr>)}</tbody>
   </table>:<p>没有符合当前搜索及授权范围的正式订单。</p>)}
   {result&&totalPages>1&&<ListPagination page={route.page} totalPages={totalPages} ariaLabel="原授权订单分页"

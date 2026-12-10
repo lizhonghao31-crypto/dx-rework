@@ -10,6 +10,7 @@ import { patternPagePath } from "./pattern-order-query.js";
 import { financePageRequirements } from "./finance-access.js";
 import { installInternalNavigation } from "./internal-navigation.js";
 import { ProductionDashboardPage } from "./production-dashboard-page.js";
+import { readProductionMotherProgressRoute } from "./production-mother-progress-route.js";
 import { SampleWorkspacePage } from "./sample-workspace-page.js";
 import { SampleHandoffPage } from "./sample-workflow-page.js";
 import { SampleCreatePage } from "./sample-create-page.js";
@@ -31,7 +32,7 @@ import {
   verifySessionResult,
   SessionBoundary,
 } from "./auth.js";
-import { Shell } from "./components.js";
+import { Header, Shell } from "./components.js";
 import { ReworkInitiationV2Form } from "./rework-v2-form.js";
 import { ReworkDetailPage } from "./rework-detail-page.js";
 import { ProcessConfigurationForm } from "./process-configuration-form.js";
@@ -71,6 +72,7 @@ const FirstDevelopmentClerkPage = lazy(() => import("./first-development-clerk-p
 const C2WarehouseFabricPage=lazy(()=>import("./c2-warehouse-fabric-page.js").then(m=>({default:m.C2WarehouseFabricPage})));
 const ProductionInstructionPanel=lazy(()=>import("./production-instruction-panel.js").then(m=>({default:m.ProductionInstructionPanel})));
 const MerchandiserOrderLookup=lazy(()=>import("./merchandiser-order-lookup.js").then(m=>({default:m.MerchandiserOrderLookup})));
+const ProductionMotherProgressPage=lazy(()=>import("./production-mother-progress-page.js").then(m=>({default:m.ProductionMotherProgressPage})));
 const FormalOrderSettingsPage=lazy(()=>import("./formal-order-workspace.js").then(m=>({default:m.FormalOrderSettingsPage})));
 const FormalQuotationWorkspace=lazy(()=>import("./formal-order-workspace.js").then(m=>({default:m.FormalQuotationWorkspace})));
 const FormalTimeRequestPage=lazy(()=>import("./formal-order-workspace.js").then(m=>({default:m.FormalTimeRequestPage})));
@@ -399,7 +401,17 @@ function AppRoutes() {
   }
   else if (path === "/ui/employee-access") page = <EmployeeAccessPage />;
   else if (path === "/ui/contract-template") page = <Shell active="合同模板设置"><ContractTemplateSettingsPage /></Shell>;
-  else if (path === "/ui/production-dashboard" || /^\/ui\/production-dashboard\/[0-9a-f-]+$/i.test(path)) page = <ProductionDashboardPage productionOrderId={path.split("/")[3]} />;
+  else if (path === "/ui/production-dashboard" || /^\/ui\/production-dashboard\/[0-9a-f-]+$/i.test(path)) {
+    const executionId=path.split("/")[3];
+    const scoped=readProductionMotherProgressRoute(search,executionId);
+    page=scoped.kind==="unscoped"?<ProductionDashboardPage productionOrderId={executionId}/>:
+      <Shell active="实时生产看板"><div className="sourcing-workspace production-dashboard production-board">
+        <Header iconRoute="/ui/production-dashboard" title="本单生产进度" subtitle="仅显示当前母单的正式生产执行与工厂决定。" badge="母单范围"/>
+        {scoped.kind==="valid"?<Suspense fallback={<p role="status">正在读取本单生产进度…</p>}>
+          <ProductionMotherProgressPage key={path+search} route={scoped.route} executionId={executionId}/>
+        </Suspense>:<p role="alert">母单或工厂决定不正确，无法查看本单生产进度。</p>}
+      </div></Shell>;
+  }
   else if (path === "/ui/production-reporting" || /^\/ui\/production-reporting\/[0-9a-f-]+$/i.test(path)) page = <ProductionReportingPage productionOrderId={path.split("/")[3]} />;
   else if (path === "/ui/suppliers/requests") page = <SupplierOnboardingPage key="requests" />;
   else if (/^\/ui\/suppliers\/requests\/(new|[0-9a-f-]{36})$/i.test(path)) page = <SupplierOnboardingPage key={path} requestId={path.split("/")[4]!} />;

@@ -22,3 +22,16 @@ C1 预算接缝的本地定向复验在正式前置模式另加 `M2B_VERIFY_C1_B
 C1 停收回执定向用例在原 runner 设 `M2B_BROWSER_CASE=formal-budget M2B_VERIFY_C1_STOP_REPLAY=1`。两套实际应用入口分别接单和停收，共用本轮一次性 PostgreSQL。原页面提交后只丢浏览器响应，由原「核对上次提交结果」重放同键同内容。用例验证未绑定的新请求、改内容及不同身份拒绝，由已成单的生产管理原入口选厂，止于老板可接。不会执行合同、回签、裁床或全链。
 
 C1 首轮审查的窄回归使用 `M2B_BROWSER_CASE=formal-budget M2B_VERIFY_C1_WRITE=1 M2B_VERIFY_C1_REVIEW_SCOPE=1`。原浏览器只准备一笔已批准合成合同，随后走真实服务路由及具实际岗位的隔离 PG，核财务读授权、字段/写/导出边界和手工款号归一识别。不执行裁床或停收场景。可用本地 `C1_REVIEW_BASELINE_SERVICE` 指定已审基线服务源码做同库对照，基线只运行读取和识别谓词，不提交任何业务写。
+
+### Root 代建外发单后的母单生产进度
+
+在隔离 PostgreSQL 的合成正式单中，保留既有主跟单。由 Root 从正式预算原入口建外发单，经原选厂、批准、实际发片和原驻厂上报留下一笔有效报告。不要直接改创建人、母单绑定、派单或报告记录。复验用已实办的同一隔离快照，不在这里再次建单或上报。
+
+用正常应用启动并向本机提供同源页面与 API，开启相应试点。准备 JSON，包含来自真实回执和只读账本的 `mother`、`execution`、`decision`、`report`、`po`、`quantity`、`owner`、`rootCreator`、`ownerAlias`、`otherAlias`。两个别名是隔离登录的不同跟单，其中 `owner` 必须与创建外发的 Root 不同。
+
+```sh
+python3 tests/acceptance/m2b-first-development/root-scoped-progress.py \
+  http://127.0.0.1:<本地端口> /绝对路径/root-fixture.json /绝对路径/证据目录
+```
+
+同一用例在旧候选上应抓到主跟单列表缺失与详情 404，修复版应在原入口读到同一执行及报告并回原 PO 行。无关跟单、错工厂决定和旧无范围看板仍按原规则。检查不写业务数据，不以线上人员或数据重放。

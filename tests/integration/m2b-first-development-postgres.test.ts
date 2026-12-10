@@ -654,8 +654,22 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     await withApi(undefined,async origin=>{
       expect((await request(origin,merchandiser,lookup(1))).status).toBe(404);
       expect((await request(origin,merchandiser,publishedPath(1))).status).toBe(404);
+      const oldDashboard=await request(origin,merchandiser,"/production-dashboard");
+      expect(oldDashboard.status).toBe(200);
+      expect(await oldDashboard.json()).not.toHaveProperty("scope");
+      expect.soft((await request(origin,merchandiser,"/production-dashboard?motherOrderId="+formalOrderId)).status,
+        "OFF must close the scoped production reader").toBe(404);
     },true);
     await withApi("stopped",async origin=>{
+      const motherPath="/production-dashboard?motherOrderId="+formalOrderId;
+      const mother=await request(origin,merchandiser,motherPath);
+      expect(mother.status,"admitted formal mother without a production execution must be legitimately empty").toBe(200);
+      expect(await mother.json()).toMatchObject({
+        scope:{motherOrderId:formalOrderId,orderNumber:style,factories:[]},items:[],suppliers:[],events:[],totalCount:0,
+        counts:{inProduction:0,completed:0,shipped:0,attention:0},
+      });
+      expect((await request(origin,unrelatedMerchandiser,motherPath)).status).toBe(404);
+      expect((await request(origin,merchandiser,"/production-dashboard?motherOrderId=")).status).toBe(400);
       await expectDirectory(origin,merchandiser,1,1,1);
       await expectDirectory(origin,merchandiser,2,1,1);
       await expectDirectory(origin,unrelatedMerchandiser,1,null,0);

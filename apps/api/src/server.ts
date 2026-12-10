@@ -351,7 +351,8 @@ const app = buildApp({
     production: sourcingProductionService,
     reporting: new ProductionReportingService(database,undefined,undefined,productionClosure),
     closure: productionClosure,
-    dashboard: new ProductionDashboardService(database, new ProductionReportingService(database)),
+    dashboard: new ProductionDashboardService(database, new ProductionReportingService(database),undefined,
+      pilotMode!=="off"&&config.firstFormalOrderPilotEnabled),
     root: rootAuthority,
   },
   tools: {
