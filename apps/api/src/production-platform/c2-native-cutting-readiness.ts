@@ -283,7 +283,9 @@ export async function currentC2CuttingEvidence(db:DB,scope:{productionOrderId:st
  const line=lines.find(l=>l.lineId===scope.lineId);
  if(!line)return {reason:"开裁款色关联不完整，请从原裁床单核对",basis:null};
  const label=labelRecords.find(l=>l.lineId===line.lineId);
- if(!label||label.state!=="ready"||label.basisHash!==labelBasis(o,lines)||label.quantity<(requested??line.quantity))
+ // Opening a form needs eligible physical labels for this PO. Only a save has
+ // an actual cut quantity; an order total is not a physical cut quantity.
+ if(!label||label.state!=="ready"||label.basisHash!==labelBasis(o,lines)||(requested!==undefined&&label.quantity<requested))
   return {reason:"本次开裁款色的款号唛实物尚未有效备齐，请指定仓管核实物料",basis:null};
  return {reason:null,basis:{sourceId:o.source_id,sourceVersion:o.source_version,technicalRevision:adopted.revision,
   fabricReportId:r.publicationBasis.fabric.reportId,fabricReportVersion:r.publicationBasis.fabric.reportVersion,

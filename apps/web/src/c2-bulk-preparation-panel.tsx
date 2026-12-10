@@ -1,5 +1,4 @@
 import {createWebUrls} from "../url-contract.js";
-import {C2CuttingReadinessPanel} from "./c2-cutting-readiness-panel.js";
 import {useCallback,useState,type FormEvent} from "react";
 import {Button,Surface} from "@dx-rework/ui";
 import {Shell} from "./components.js";
@@ -64,7 +63,7 @@ export function C2BulkPaperPage({orderId,taskId}:{orderId:string;taskId:string})
    <ul>{view.order.lines.map(line=><li key={line.lineId}>{line.poNumber??"原款号"} · {line.quantity} 件</li>)}</ul>
    <table><thead><tr><th>{view.sizeTable.unit}</th>{view.sizeTable.sizes.map(s=><th key={s}>{s}</th>)}</tr></thead>
     <tbody>{view.sizeTable.measurements.map(r=><tr key={r.id}><th>{r.name}</th>{r.values.map((v,i)=><td key={i}>{v}</td>)}</tr>)}</tbody></table>
-   {view.nativeCuttingReadiness&&<C2CuttingReadinessPanel orderId={orderId} kind="material-decision"/>}
+   {view.nativeCuttingReadiness&&<p>面料报告和缩率由本单原开发纸样技术岗在原任务确认；仓管预缩使用同版依据。</p>}
    <ul aria-label="已登记准备实绩">{view.facts.filter(f=>f==="纸样完成"||f==="唛架完成").map(f=><li key={f}>{f}已登记</li>)}</ul>
    {view.accessoryWork&&<section aria-label="纸样与唛架已做范围"><h2>纸样与唛架已做范围</h2>
     <p>{view.accessoryWork.ready?"原仓管已登记辅料实物备齐":"辅料尚未备齐，可先登记不受影响的局部准备"}</p>

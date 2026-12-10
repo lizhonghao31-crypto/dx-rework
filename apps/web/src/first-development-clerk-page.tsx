@@ -1,5 +1,6 @@
 import {FirstDevelopmentSizeReviewEntry} from "./first-development-size-review.js";
 import {FirstDevelopmentFixedCuttingEntry,FirstDevelopmentSewingEntry,FirstDevelopmentTailCheckEntry} from "./first-development-board-work.js";
+import {C2CuttingReadinessPanel} from "./c2-cutting-readiness-panel.js";
 import {C2BulkPaperPage} from "./c2-bulk-preparation-panel.js";
 import {FirstRoundOriginalPaperNode} from "./development-technical-workspace.js";
 import {useFirstDevelopmentPaper} from "./first-development-paper-client.js";
@@ -87,6 +88,8 @@ function PaperEntry({task}:{task:FirstClerkTask}){
       <OriginalFiles sourceId={task.sourceId} technical label="本轮已保存的纸样原件"
         files={[...new Set(state.technical.artifacts.flatMap(item => item.body.pltAttachmentIds))].map(attachmentId => ({ attachmentId, kind: "PLT" }))}/>
       <FirstRoundOriginalPaperNode controller={controller} task={state.task}/>
+      {task.materialReadinessOrderId&&<C2CuttingReadinessPanel key={task.materialReadinessOrderId}
+        orderId={task.materialReadinessOrderId} kind="material-decision"/>}
       {state.task.state==="completed"&&<p role="status">本轮纸样已完成并交固定裁板</p>}</>:!error&&<p role="status">正在读取原纸样任务与制作依据…</p>}
    </Surface>
   </Shell>;
