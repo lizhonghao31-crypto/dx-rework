@@ -115,10 +115,14 @@ export class SourcingProductionService {
     return Boolean((await client.query("SELECT 1 FROM digital_sourcing_budget_bindings WHERE sourcing_case_id=$1",[caseId])).rowCount);
   }
   private async warehouse(client:PoolClient,actor:TrustedActorContext,orderId:string,lock=false){
-    const row=(await client.query<{sourcing_case_id:string;warehouse_worker_id:string}>(`SELECT b.sourcing_case_id,r.warehouse_worker_id
-      FROM digital_sourcing_budget_bindings b JOIN LATERAL (SELECT warehouse_worker_id FROM digital_preparation_responsibilities
-      WHERE production_order_id=b.production_order_id ORDER BY version DESC LIMIT 1) r ON true
-      WHERE b.production_order_id=$1`,[orderId])).rows[0];
+    const row=(await client.query<{sourcing_case_id:string|null;warehouse_worker_id:string}>(`SELECT b.sourcing_case_id,r.warehouse_worker_id
+      FROM digital_production_orders o
+      JOIN digital_preparation_rule_adoptions a ON a.resource_kind='order' AND a.resource_id=o.production_order_id
+        AND a.creation_event_id=o.creation_event_id AND a.rule_version='production-readiness-20261101'
+      LEFT JOIN digital_sourcing_budget_bindings b ON b.production_order_id=o.production_order_id
+      JOIN LATERAL (SELECT warehouse_worker_id FROM digital_preparation_responsibilities
+      WHERE production_order_id=o.production_order_id ORDER BY version DESC LIMIT 1) r ON true
+      WHERE o.production_order_id=$1`,[orderId])).rows[0];
     if(!row||row.warehouse_worker_id!==actor.actorId||actor.authorizationCapability!=="digital_production:view"||
       !actor.actorRoles.includes("warehouse_receiver")||!await firstDevelopmentActiveRole(client,actor.actorId,"warehouse_receiver",lock))
       return fail("仅本单原分派仓管可登记实际发厂",403);
@@ -136,7 +140,7 @@ export class SourcingProductionService {
     try{
       await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
       const warehouse=await this.warehouse(client,actor,orderId);
-      const prior=await this.nativeReceipt(client,warehouse.sourcing_case_id);
+      const prior=warehouse.sourcing_case_id?await this.nativeReceipt(client,warehouse.sourcing_case_id):null;
       const basis=await this.nativeBasis(client,orderId);
       const canDispatch=!prior&&basis?.contract_status==="ready";
       const result={orderId,canDispatch,dispatch:prior?toOrder(prior):null,
@@ -151,6 +155,7 @@ export class SourcingProductionService {
       await client.query("BEGIN");
       await new TaskLifecycleRepository(client).holdLifecycleLock();
       const warehouse=await this.warehouse(client,actor,orderId,true);
+      if(!warehouse.sourcing_case_id)return fail("本单没有原外发批准及合同依据");
       const source=await this.source(client,warehouse.sourcing_case_id,true);
       const result=await this.idempotency.execute(client,{scope:"c2.factory.dispatch",actorKey:actor.actorId,key,
         requestHash:createHash("sha256").update(JSON.stringify({orderId,input})).digest("hex"),expiresAt:new Date("9999-12-31T00:00:00Z")},async()=>{
