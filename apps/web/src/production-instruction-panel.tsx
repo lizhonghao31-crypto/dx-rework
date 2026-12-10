@@ -6,8 +6,10 @@ import {firstDevelopmentExecutionRequest} from "./first-development-execution-cl
 import {createClientRequestId} from "./client-request-id.js";
 import {usePatternDraftGuard} from "./use-pattern-draft-guard.js";
 
-export function ProductionInstructionPanel({orderId}:{orderId:string}){
- const path="digital-production/orders/"+encodeURIComponent(orderId)+"/instruction";
+export function ProductionInstructionPanel({orderId,publishedView}:{orderId:string;publishedView?:{version:number;returnHref:string}}){
+ const path="digital-production/orders/"+encodeURIComponent(orderId)+"/instruction"+
+  (publishedView?"/published?version="+publishedView.version:"");
+ const expectedPublication=publishedView?.version;
  const [sheet,setSheet]=useState<FirstInstructionDraft|null>(null);
  const [document,setDocument]=useState<InstructionDocument|null>(null);
  const [busy,setBusy]=useState(false),[saved,setSaved]=useState(false),[error,setError]=useState("");
@@ -17,17 +19,22 @@ export function ProductionInstructionPanel({orderId}:{orderId:string}){
  useEffect(()=>{
   const controller=new AbortController();
   void firstDevelopmentExecutionRequest<FirstInstructionDraft>(path,"GET",undefined,undefined,controller.signal)
-   .then(value=>{if(!controller.signal.aborted){setDocument(value.document);setSheet(value);}})
+   .then(value=>{
+    if(controller.signal.aborted)return;
+    if(expectedPublication!==undefined&&(value.order.productionOrderId!==orderId||value.version!==expectedPublication||
+       value.publishedVersion!==expectedPublication||value.canEdit))throw Error("正式制单版本未能确认，请返回原单重新查询");
+    setDocument(value.document);setSheet(value);
+   })
    .catch((e:unknown)=>{if(!controller.signal.aborted)setError(e instanceof Error?e.message:"无法读取本单制单");});
   return ()=>controller.abort();
- },[path]);
+ },[path,orderId,expectedPublication]);
  useEffect(()=>{if(sheet&&document===sheet.document)markSaved();},[sheet,document,markSaved]);
  const change=(patch:Partial<InstructionDocument>)=>{
   setDocument(current=>current?{...current,...patch}:current);
   setSaved(false);
  };
  async function save(){
-  if(busy||!sheet?.canEdit||!document)return;
+  if(publishedView||busy||!sheet?.canEdit||!document)return;
   const proposed:SaveFirstInstructionDraft={expectedVersion:sheet.version,orderVersion:sheet.order.version,
    sourceRound:sheet.sourceRound,expectedDevelopmentBasis:sheet.developmentBasis,document};
   const value=JSON.stringify(proposed);
@@ -42,7 +49,7 @@ export function ProductionInstructionPanel({orderId}:{orderId:string}){
   finally{setBusy(false);}
  }
  async function publish(){
-  if(busy||!sheet?.canEdit||!sheet.readiness||!sheet.version||document!==sheet.document)return;
+  if(publishedView||busy||!sheet?.canEdit||!sheet.readiness||!sheet.version||document!==sheet.document)return;
   const proposed:PublishFirstInstruction={expectedVersion:sheet.version,orderVersion:sheet.order.version,
    expectedDevelopmentBasis:sheet.developmentBasis,expectedReadinessRevision:sheet.readiness.revision,expectedPatternRevision:sheet.readiness.technicalRevision};
   const signature=JSON.stringify(proposed);
@@ -70,6 +77,7 @@ export function ProductionInstructionPanel({orderId}:{orderId:string}){
    tolerance:row.tolerance,method:row.method,values:row.values})),...additional]});
  }
  return <Surface className="dx-doc-instruction">
+  {publishedView&&<a href={publishedView.returnHref}>返回查单结果</a>}
   <DocumentToolbar title="大货制单" status={!sheet?"正在读取":sheet.publishedVersion===sheet.version?"已发布 · 第 "+sheet.publishedVersion+" 版":sheet.version?"未发布草稿 · 第 "+sheet.version+" 版":"尚未保存"}>
    {sheet?.canEdit&&<Button type="button" disabled={busy} onClick={()=>void save()}>保存草稿</Button>}
    {sheet?.readiness&&sheet.canEdit&&<Button type="button" disabled={busy||!sheet.version||sheet.publishedVersion===sheet.version||Boolean(sheet.readiness.finalReasons.length)||document!==sheet.document} onClick={()=>void publish()}>发布大货制单</Button>}
@@ -77,7 +85,7 @@ export function ProductionInstructionPanel({orderId}:{orderId:string}){
   {error&&<p role="alert">{error}</p>}
   {saved&&<p role="status">原大货制单草稿已保存。</p>}
   {sheet&&document&&<>
-   <p role="status">制单草稿不构成生产放行。本单在正式依据齐备前不能登记新实裁。</p>
+   {!publishedView&&<p role="status">制单草稿不构成生产放行。本单在正式依据齐备前不能登记新实裁。</p>}
    {!!sheet.readiness?.finalReasons.length&&<ul aria-label="正式发布待核事项">{sheet.readiness.finalReasons.map(reason=><li key={reason}>{reason}</li>)}</ul>}
    {sheet.publishedVersion&&sheet.version!==sheet.publishedVersion&&<p>当前正式发布仍为第 {sheet.publishedVersion} 版。</p>}
    {technical&&sheet.canEdit&&<div><Button type="button" disabled={busy} onClick={adoptTechnical}>采用当前技术尺寸表</Button>

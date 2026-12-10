@@ -70,6 +70,7 @@ const FirstDevelopmentClerkPage = lazy(() => import("./first-development-clerk-p
 
 const C2WarehouseFabricPage=lazy(()=>import("./c2-warehouse-fabric-page.js").then(m=>({default:m.C2WarehouseFabricPage})));
 const ProductionInstructionPanel=lazy(()=>import("./production-instruction-panel.js").then(m=>({default:m.ProductionInstructionPanel})));
+const MerchandiserOrderLookup=lazy(()=>import("./merchandiser-order-lookup.js").then(m=>({default:m.MerchandiserOrderLookup})));
 const FormalOrderSettingsPage=lazy(()=>import("./formal-order-workspace.js").then(m=>({default:m.FormalOrderSettingsPage})));
 const FormalQuotationWorkspace=lazy(()=>import("./formal-order-workspace.js").then(m=>({default:m.FormalQuotationWorkspace})));
 const FormalTimeRequestPage=lazy(()=>import("./formal-order-workspace.js").then(m=>({default:m.FormalTimeRequestPage})));
@@ -335,6 +336,10 @@ function AppRoutes() {
       ]}><Shell active="仓库中心"><Suspense fallback={<PlatformEntryChecking/>}><C2WarehouseFabricPage key={search} receiptMode={warehouse} orderId={orderId} preshrink={preshrink} taskId={nativeEntry.get("task")}/></Suspense></Shell></AuthGate>;
     }
     if(pilotRoute==="formal"||pilotRoute==="formal-warehouse"){
+      if(nativeEntry.get("workspace")==="merchandiser")return <AuthGate requiredRole="order_merchandiser" requiredCapability="todo:view">
+       <Shell active="跟单工作区"><Suspense fallback={<PlatformEntryChecking/>}>
+        <MerchandiserOrderLookup key={search} search={search}/>
+       </Suspense></Shell></AuthGate>;
       const instructionId=nativeEntry.get("instruction");
       if(instructionId&&/^[0-9a-f-]{36}$/i.test(instructionId))return <AuthGate requiredAnyOf={[
         {requiredRole:"order_merchandiser"},{requiredRole:"root_superuser"},

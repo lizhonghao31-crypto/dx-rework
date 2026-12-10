@@ -304,6 +304,7 @@ export function Shell({
   const [canManageEmployeeAccess, setCanManageEmployeeAccess] = useState(false);
   const [currentUser, setCurrentUser] = useState<AuthorizedUser | null>(null);
   const [warehousePilotUserId, setWarehousePilotUserId] = useState<string | null>(null);
+  const [merchandiserPilotUserId,setMerchandiserPilotUserId]=useState<string|null>(null);
   const [pendingTodoCount, setPendingTodoCount] = useState(0);
   const [pullDistance, setPullDistance] = useState(0);
   const pullStartY = useRef<number | null>(null);
@@ -335,6 +336,20 @@ export function Shell({
       });
     return () => controller.abort();
   }, [warehouseMenuUserId]);
+
+  const merchandiserUserId=currentUser?.businessRoles?.includes("order_merchandiser")&&
+    currentUser.capabilities.includes("todo:view")?currentUser.id:null;
+  useEffect(()=>{
+    if(!merchandiserUserId)return;
+    const controller=new AbortController();
+    void fetch(apiUrl("digital-production/pilot-state"), {credentials:"include",cache:"no-store",signal:controller.signal})
+      .then(async response=>response.ok?await response.json() as {mode?:string;formalEnabled?:boolean}:null)
+      .then(value=>{
+        if(!controller.signal.aborted)setMerchandiserPilotUserId(value?.formalEnabled===true&&
+          (value.mode==="accepting"||value.mode==="stopped")?merchandiserUserId:null);
+      }).catch(()=>{if(!controller.signal.aborted)setMerchandiserPilotUserId(null);});
+    return()=>controller.abort();
+  },[merchandiserUserId]);
 
   useEffect(() => {
     if (!currentUser?.capabilities.includes("todo:view")) {
@@ -441,6 +456,9 @@ export function Shell({
       name: "我的待办",
       description: "查看所有模块当前轮到你的事项",
       href: "/ui/my-tasks",
+    });
+    if(merchandiserUserId&&merchandiserPilotUserId===merchandiserUserId)globalNavigation.push({
+      name:"跟单工作区",description:"查找本人负责的正式订单与原制单",href:"/ui/digital-production?workspace=merchandiser",
     });
   }
   if (currentUser && canAccessProduction(currentUser)) {
