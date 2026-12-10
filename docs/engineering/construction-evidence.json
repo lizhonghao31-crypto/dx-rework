@@ -36,7 +36,8 @@
         "contract-jpeg-postgres",
         "contract-jpeg-real-browser",
         "contract-jpeg-consumers",
-        "contract-jpeg-baseline"
+        "contract-jpeg-baseline",
+        "contract-jpeg-final-scope"
       ]
     },
     {
@@ -66,7 +67,8 @@
         "contract-jpeg-postgres",
         "contract-jpeg-real-browser",
         "contract-viewer-browser",
-        "contract-jpeg-build"
+        "contract-jpeg-build",
+        "contract-jpeg-final-scope"
       ]
     }
   ],
@@ -176,6 +178,29 @@
       "logSha256": "635e5c2e7c09394ead72e7c7a33e38d3356c728862cbb22d63e75aa477fb34fb",
       "startedAt": "2026-12-10T09:12:18Z",
       "endedAt": "2026-12-10T09:12:36Z"
+    },
+    {
+      "id": "contract-jpeg-final-scope",
+      "kind": "tests",
+      "command": "node node_modules/vitest/vitest.mjs run tests/unit/file-content-validation.test.ts tests/unit/attachment-service-failures.test.ts tests/unit/sourcing-contract-return-upload.test.ts -t 'accepts actual progressive|identifies segments|rejects incorrect header|rejects structural damage|uses whole-object length|abandons the entire|allows a new selection|reconciles a committed save|wrong contract version' --reporter=default --reporter=json --outputFile.json <private-report>",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "dbff8dac70b28c742e818496283bd6ee579d6111",
+      "sourceFingerprint": "eb6e1eee7ba168bc0c9fe20c9849abd44b1237e7fafa10b8f4f73b27ff24b545",
+      "context": "Narrow gate closeout on the exact reviewed product source, Node 22.22.2; filter selects nine preexisting assertions, with the original isolated browser and PostgreSQL verification recorded separately.",
+      "log": "/workspace/scratch/dx-contract-jpg-final-gate/targeted-vitest.log",
+      "logSha256": "45b807612cfb65f39de575d3890feed643925fafa3f7729510983a6f4f11075c",
+      "startedAt": "2026-12-10T09:25:42Z",
+      "endedAt": "2026-12-10T09:25:44Z",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "ad5dc005fe3317cad98f2dd5fd15cfdf0639cb4431c814ba184f92bb72e4666b"
+        }
+      ],
+      "passed": 9,
+      "failed": 0,
+      "skipped": 39
     }
   ]
 }
