@@ -1,4 +1,5 @@
 import {z} from "zod";
+import type {TechnicalSizeTable} from "./paper.js";
 import {CraftStepChoicesSchema,craftLegacyLabel} from "./digital-craft.js";
 
 const short = z.string().trim().max(200), text = z.string().trim().max(5000);
@@ -48,6 +49,12 @@ export function instructionErrors(doc: InstructionDocument, order: InstructionOr
   return errors;
 }
 
+export function instructionMatchesTechnicalSizes(doc:InstructionDocument,order:InstructionOrderSizes,table:TechnicalSizeTable):boolean {
+  return doc.unit===table.unit&&order.lines.every(line=>line.sizes.every(size=>table.sizes.includes(size.size)))
+    &&table.sizes.every(size=>doc.sizes.includes(size))
+    &&table.measurements.every(row=>doc.measurements.some(measurement=>measurement.name===row.name
+      &&table.sizes.every((size,index)=>measurement.values[doc.sizes.indexOf(size)]?.trim()===row.values[index]?.trim())));
+}
 export const SaveFirstInstructionDraftSchema=z.object({
   expectedVersion:z.number().int().nonnegative(),
   orderVersion:z.number().int().positive(),
@@ -56,6 +63,12 @@ export const SaveFirstInstructionDraftSchema=z.object({
   document:InstructionDocumentSchema,
 }).strict();
 export type SaveFirstInstructionDraft=z.infer<typeof SaveFirstInstructionDraftSchema>;
+export const PublishFirstInstructionSchema=z.object({
+  expectedVersion:z.number().int().positive(),orderVersion:z.number().int().positive(),
+  expectedPatternRevision:z.string().min(1).max(200).nullable(),
+  expectedDevelopmentBasis:z.string().min(1).max(200),expectedReadinessRevision:z.string().min(1).max(200),
+}).strict();
+export type PublishFirstInstruction=z.infer<typeof PublishFirstInstructionSchema>;
 export type NativeReviewedBasis=
   | {state:"pending";sourceId:string;roundNumber:number}
   | {state:"effective";sourceId:string;roundNumber:number;tailFactId:string;
@@ -71,7 +84,8 @@ export type NativeFabricBasis={
 export type FirstInstructionDraft={
   order:{productionOrderId:string;version:number;designStyleNo:string;customerCode:string;contractDeliveryDate:string|null;
     lines:{lineId:string;poNumber:string|null;temporaryStyleNo:string|null;color:string;quantity:number;sizes:{size:string;quantity:number}[]}[]};
-  version:number;publishedVersion:null;sourceRound:number;developmentBasis:string;canEdit:boolean;document:InstructionDocument;
+  version:number;publishedVersion:number|null;sourceRound:number;developmentBasis:string;canEdit:boolean;document:InstructionDocument;
+  readiness?:{revision:string;finalReasons:string[];technicalRevision:string|null;technicalSizeTable:TechnicalSizeTable|null};
   nativeReviewedBasis?:NativeReviewedBasis;
   nativeFabricBasis?:NativeFabricBasis;
 };

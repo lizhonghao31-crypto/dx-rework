@@ -1,3 +1,4 @@
+import {PublishFirstInstructionSchema} from "@dx-rework/contracts/first-development-instruction";
 import {C2WarehouseAssignment,C2FabricReceipt,C2FabricReport,type C2NativeWarehouseFabric} from "./c2-native-warehouse-fabric.js";
 import {NativePreparationMaterialInput,type NativePreparationMaterialService} from "./c2-native-preparation-material.js";
 import {z} from "zod";
@@ -73,12 +74,19 @@ export function registerFormalOrderRoutes(app:FastifyInstance,deps:{orders:Forma
   app.get(readiness+"/warehouse-receipt-work",async(r,rep)=>{noStore(rep);return warehouse.read(await commercialActor(r),order(r));});
   app.post(readiness+"/warehouse-receipts",async(r,rep)=>{noStore(rep);return warehouse.receive(await commercialActor(r),order(r),parse(C2FabricReceipt,r.body),key(r));});
   app.put(readiness+"/responsibility",async(r,rep)=>{noStore(rep);return warehouse.assign(await commercialActor(r),order(r),parse(C2WarehouseAssignment,r.body),key(r));});
-  app.get(bulk,async(r,rep)=>{noStore(rep);return warehouse.read(await commercialActor(r),order(r));});
+  app.get(bulk,async(r,rep)=>{
+   noStore(rep);const trusted=await commercialActor(r),id=order(r),view=await warehouse.read(trusted,id);
+   const published=deps.instruction?.nativePublishBoundary?await deps.instruction.readPublished(trusted,id):undefined;
+   return published===undefined?view:{...view,publishedInstruction:published};
+  });
   app.post(bulk+"/fabric-report",async(r,rep)=>{noStore(rep);return warehouse.inspect(await commercialActor(r),order(r),parse(C2FabricReport,r.body),key(r));});
  }
  const instruction=deps.instruction;
  if(instruction){
   const path="/digital-production/orders/:orderId/instruction";
+  if(instruction.nativePublishBoundary)app.post(path+"/publish",async(r,rep)=>{
+   noStore(rep);return instruction.publish(await actor(r),id(r,"orderId"),parse(PublishFirstInstructionSchema,r.body),key(r));
+  });
   app.get(path,async(r,rep)=>{noStore(rep);return instruction.read(await commercialActor(r),id(r,"orderId"));});
   app.put(path,async(r,rep)=>{noStore(rep);return instruction.save(await commercialActor(r),id(r,"orderId"),parse(SaveFirstInstructionDraftSchema,r.body),key(r));});
  }

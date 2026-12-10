@@ -63,7 +63,7 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
     const query=z.object({sourceId:z.uuid().optional()}).strict().safeParse(request.query);
     if(!query.success)throw new ApplicationError("VALIDATION_ERROR","开发来源不正确",400);
     reply.header("cache-control","private, no-store");
-    return {...await dependencies.service.options(trusted,query.data.sourceId), ...(dependencies.formal?{formalEnabled:true}:{}), ...(dependencies.technicalReview?{technicalReviewEnabled:true}:{})};
+    return {...await dependencies.service.options(trusted,query.data.sourceId), ...(dependencies.formal?{formalEnabled:true}:{}), ...(await dependencies.technicalReview?.availableFor(query.data.sourceId)?{technicalReviewEnabled:true}:{})};
   });
   app.get("/digital-production/development/material-suppliers",async(request,reply)=>{
     const query=z.object({q:z.string().trim().max(100).default("")}).strict().safeParse(request.query);

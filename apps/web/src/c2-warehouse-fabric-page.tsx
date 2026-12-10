@@ -1,3 +1,4 @@
+import type {FirstInstructionDraft,InstructionDocument} from "@dx-rework/contracts/first-development-instruction";
 import {useCallback,useState,type FormEvent} from "react";
 import {Button,Surface} from "@dx-rework/ui";
 import {createWebUrls} from "../url-contract.js";
@@ -6,7 +7,9 @@ import {useOriginalReadback} from "./first-development-board-work.js";
 type Ref={recordId:string;version:number};
 type Scope={materialId:string;lineId:string|null;name:string;supplier:string;supplierId:string|null;unit:string;quantity:number;received:number;version:number;
  investment:Ref;materialFingerprint:string;batches:Array<Ref&{quantity:string;occurredAt:string}>};
-type View={orderId:string;style:string;responsibility:{version:number;warehouseWorkerId:string|null};scopes:Scope[];
+type Published={version:number;sourceRound:number;sourceVersion:number;order:FirstInstructionDraft["order"];document:InstructionDocument;
+ basis:{fabric:{reportId:string;reportVersion:number;receiptBatches:Array<{receipt:Ref}>}}};
+type View={publishedInstruction?:Published|null;orderId:string;style:string;responsibility:{version:number;warehouseWorkerId:string|null};scopes:Scope[];
  lines:Array<{lineId:string;poNumber:string|null;color:string}>;report:{reportId:string;version:number;result:string;basisRevision:string}|null;
  workers:Array<{id:string;name:string}>;canAssign:boolean;canRecord:boolean;basisRevision:string;completeScope:boolean;inspectionEligible:boolean};
 const urls=createWebUrls(import.meta.env.BASE_URL);
@@ -72,6 +75,9 @@ function Fabric({orderId}:{orderId:string}){
  const ready=Boolean(view?.inspectionEligible);
  return <Surface><h1>大货产前准备</h1><h2>整单验布</h2><WorkStatus ctl={ctl}/>
   {view&&<><p>{view.style} · 原单 {view.orderId}</p>
+   {view.publishedInstruction!==undefined&&<section aria-label="原已发布大货制单">
+    {view.publishedInstruction?<PublishedInstruction value={view.publishedInstruction}/>:<p>本单暂无正式发布制单。</p>}
+   </section>}
    {assigned?.canAssign&&<><WorkStatus ctl={dispatch}/><form onSubmit={e=>{
     e.preventDefault();const f=new FormData(e.currentTarget);
     const worker=string(f,"warehouseWorker");
@@ -104,6 +110,18 @@ function Fabric({orderId}:{orderId:string}){
    {view.canRecord&&<a href={warehouse}>返回仓库中心</a>}
   </>}
  </Surface>;
+}
+
+function PublishedInstruction({value}:{value:Published}){
+ const {version,sourceRound,sourceVersion,order,document,basis}=value;
+ return <><h2>已发布大货制单 · 第 {version} 版</h2>
+  <p>{document.styleName} · 原第 {sourceRound} 轮 · 开发资料第 {sourceVersion} 版</p>
+  <p>验布报告第 {basis.fabric.reportVersion} 版 · {basis.fabric.receiptBatches.length} 笔实收</p>
+  <ul>{order.lines.map(line=><li key={line.lineId}>{line.poNumber??line.temporaryStyleNo??"未编号"} · {line.quantity} 件</li>)}</ul>
+  <table><thead><tr><th>尺寸部位（{document.unit}）</th>{document.sizes.map(size=><th key={size}>{size}</th>)}</tr></thead>
+   <tbody>{document.measurements.map(row=><tr key={row.id}><th scope="row">{row.name}</th>
+    {row.values.map((value,i)=><td key={document.sizes[i]}>{value}</td>)}</tr>)}</tbody></table>
+  {document.remarks&&<p>正式制单备注 · {document.remarks}</p>}</>;
 }
 
 export function C2WarehouseFabricPage({receiptMode,orderId}:{receiptMode:boolean;orderId:string|null}){

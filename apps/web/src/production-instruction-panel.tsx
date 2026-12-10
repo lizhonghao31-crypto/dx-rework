@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from "react";
 import {Button,Surface} from "@dx-rework/ui";
-import type {FirstInstructionDraft,InstructionDocument,SaveFirstInstructionDraft} from "@dx-rework/contracts/first-development-instruction";
+import type {FirstInstructionDraft,InstructionDocument,SaveFirstInstructionDraft,PublishFirstInstruction} from "@dx-rework/contracts/first-development-instruction";
 import {DocumentField,DocumentSection,DocumentTableScroll,DocumentToolbar} from "./document-editor.js";
 import {firstDevelopmentExecutionRequest} from "./first-development-execution-client.js";
 import {createClientRequestId} from "./client-request-id.js";
@@ -11,6 +11,7 @@ export function ProductionInstructionPanel({orderId}:{orderId:string}){
  const [sheet,setSheet]=useState<FirstInstructionDraft|null>(null);
  const [document,setDocument]=useState<InstructionDocument|null>(null);
  const [busy,setBusy]=useState(false),[saved,setSaved]=useState(false),[error,setError]=useState("");
+ const publishKey=useRef<{value:string;key:string}|null>(null);
  const signature=useRef<{value:string;key:string}|null>(null);
  const {markSaved}=usePatternDraftGuard(JSON.stringify(document),busy);
  useEffect(()=>{
@@ -34,23 +35,53 @@ export function ProductionInstructionPanel({orderId}:{orderId:string}){
   setBusy(true);setError("");setSaved(false);
   try{
    const next=await firstDevelopmentExecutionRequest<FirstInstructionDraft>(path,"PUT",proposed,signature.current.key);
-   if(next.order.productionOrderId!==orderId||next.version!==sheet.version+1||next.publishedVersion!==null)throw Error("保存结果未确认，请重试原草稿");
+   if(next.order.productionOrderId!==orderId||next.version!==sheet.version+1||next.publishedVersion!==sheet.publishedVersion)throw Error("保存结果未确认，请重试原草稿");
    signature.current=null;
    setDocument(next.document);setSheet(next);setSaved(true);
   }catch(e){setError(e instanceof Error?e.message:"未确认保存，请保留原输入重试");}
   finally{setBusy(false);}
  }
+ async function publish(){
+  if(busy||!sheet?.canEdit||!sheet.readiness||!sheet.version||document!==sheet.document)return;
+  const proposed:PublishFirstInstruction={expectedVersion:sheet.version,orderVersion:sheet.order.version,
+   expectedDevelopmentBasis:sheet.developmentBasis,expectedReadinessRevision:sheet.readiness.revision,expectedPatternRevision:sheet.readiness.technicalRevision};
+  const signature=JSON.stringify(proposed);
+  if(publishKey.current?.value!==signature)publishKey.current={value:signature,key:createClientRequestId()};
+  setBusy(true);setError("");setSaved(false);
+  try{
+   const receipt=await firstDevelopmentExecutionRequest<{publishedVersion:number}>(path+"/publish","POST",proposed,publishKey.current.key);
+   if(receipt.publishedVersion!==sheet.version)throw Error("尚未核到本次原制单发布记录");
+   const reopened=await firstDevelopmentExecutionRequest<FirstInstructionDraft>(path);
+   if(reopened.order.productionOrderId!==orderId||reopened.publishedVersion!==receipt.publishedVersion)throw Error("发布结果待核，请勿重复办理");
+   setSheet(reopened);setDocument(reopened.document);publishKey.current=null;
+  }catch(e){setError(e instanceof Error?e.message:"未确认发布，请保留本次提交");}
+  finally{setBusy(false);}
+ }
  const field=(name:"styleName"|"category"|"season"|"fabricType"|"patternMaker"|"process"|"remarks"|"comments"|"sewingRequirements",label:string,multiline=false)=>
   document&&<label>{label}<DocumentField id={"instruction-"+name} label={label} value={document[name]} readonly={!sheet?.canEdit}
    onValue={value=>change({[name]:value})} disabled={busy} maxLength={multiline?5000:200} multiline={multiline}/></label>;
+ const technical=sheet?.readiness?.technicalSizeTable;
+ function adoptTechnical(){
+  if(!technical||!document)return;
+  const matching=new Set(technical.measurements.map(row=>row.name));
+  const additional=document.measurements.filter(row=>!matching.has(row.name)).map(row=>({...row,
+   values:technical.sizes.map(size=>document.unit===technical.unit?row.values[document.sizes.indexOf(size)]??"":"")}));
+  change({unit:technical.unit,sizes:technical.sizes,measurements:[...technical.measurements.map(row=>({id:row.pointId,name:row.name,
+   tolerance:row.tolerance,method:row.method,values:row.values})),...additional]});
+ }
  return <Surface className="dx-doc-instruction">
-  <DocumentToolbar title="大货制单" status={!sheet?"正在读取":sheet.version?"未发布草稿 · 第 "+sheet.version+" 版":"尚未保存"}>
+  <DocumentToolbar title="大货制单" status={!sheet?"正在读取":sheet.publishedVersion===sheet.version?"已发布 · 第 "+sheet.publishedVersion+" 版":sheet.version?"未发布草稿 · 第 "+sheet.version+" 版":"尚未保存"}>
    {sheet?.canEdit&&<Button type="button" disabled={busy} onClick={()=>void save()}>保存草稿</Button>}
+   {sheet?.readiness&&sheet.canEdit&&<Button type="button" disabled={busy||!sheet.version||sheet.publishedVersion===sheet.version||Boolean(sheet.readiness.finalReasons.length)||document!==sheet.document} onClick={()=>void publish()}>发布大货制单</Button>}
   </DocumentToolbar>
   {error&&<p role="alert">{error}</p>}
   {saved&&<p role="status">原大货制单草稿已保存。</p>}
   {sheet&&document&&<>
    <p role="status">制单草稿不构成生产放行。本单在正式依据齐备前不能登记新实裁。</p>
+   {!!sheet.readiness?.finalReasons.length&&<ul aria-label="正式发布待核事项">{sheet.readiness.finalReasons.map(reason=><li key={reason}>{reason}</li>)}</ul>}
+   {sheet.publishedVersion&&sheet.version!==sheet.publishedVersion&&<p>当前正式发布仍为第 {sheet.publishedVersion} 版。</p>}
+   {technical&&sheet.canEdit&&<div><Button type="button" disabled={busy} onClick={adoptTechnical}>采用当前技术尺寸表</Button>
+    <p>当前技术表 · {technical.sizes.join(" / ")} · {technical.measurements.length} 行</p></div>}
    {sheet.nativeReviewedBasis&&<div aria-label="本轮技术依据">
      {sheet.nativeReviewedBasis.state==="effective"?
        <p>本轮技术依据有效 · 已采用纸样第 {sheet.nativeReviewedBasis.artifact.version} 版</p>:

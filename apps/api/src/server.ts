@@ -166,9 +166,11 @@ const productionClosure = new ProductionClosureService(database,rootAuthority);
 const sampleFiles = new SampleAttachmentService(database);
 // The partial pass/reuse slice must not appear for employees before the Release
 // return and revised-artifact paths are connected. Use the real app locally only.
+const nativeInstructionPublish=pilotMode==="accepting" && config.firstFormalOrderPilotEnabled && config.firstInstructionPublishPilotEnabled;
 const nativeTailReviewLocal = config.nodeEnv === "test" && process.env.DX_C2_TAIL_REVIEW_LOCAL === "true";
-const nativeDevelopmentTodos = pilotMode === "off" ? undefined : new FirstDevelopmentTodoProvider(database,nativeTailReviewLocal,true,true,true,nativeTailReviewLocal);
-const nativeTechnicalReview = nativeTailReviewLocal ? new C2NativeTechnicalReview(database,{review:true,revise:false}) : undefined;
+const nativeReviewAvailable=nativeTailReviewLocal||nativeInstructionPublish;
+const nativeDevelopmentTodos = pilotMode === "off" ? undefined : new FirstDevelopmentTodoProvider(database,nativeReviewAvailable,true,true,true,nativeReviewAvailable);
+const nativeTechnicalReview = nativeReviewAvailable ? new C2NativeTechnicalReview(database,{review:true,revise:false},undefined,!nativeTailReviewLocal) : undefined;
 const todoService = new TodoService(database, undefined, undefined, productionClosure, nativeDevelopmentTodos);
 const todoProjection = new RootAwareTodoProjectionService(todoService);
 const patternOrders = new PatternRoomOrderService(database, todoProjection);
@@ -186,10 +188,10 @@ const firstDevelopmentReservation = pilotMode === "off" || !nativeDevelopmentTod
   clerk: new FirstDevelopmentClerk(database,undefined,true,true),
   fixedCutting: new FirstDevelopmentFixedCutting(database),
   sewing: new FirstDevelopmentSewing(database),
-  tail: new FirstDevelopmentTailCheck(database,undefined,nativeTailReviewLocal),
+  tail: new FirstDevelopmentTailCheck(database,undefined,nativeReviewAvailable,!nativeTailReviewLocal),
   ...(nativeTechnicalReview?{technicalReview:nativeTechnicalReview}:{}),
   paper: new FirstDevelopmentPaper(database),
-  ...(config.firstFormalOrderPilotEnabled?{formal:{orders:new FormalOrderService(database),commercial:new FormalCommercialService(database,undefined,sourcingIntake),instruction:new FirstInstructionDraftService(database,nativeTechnicalReview,true),
+  ...(config.firstFormalOrderPilotEnabled?{formal:{orders:new FormalOrderService(database),commercial:new FormalCommercialService(database,undefined,sourcingIntake),instruction:new FirstInstructionDraftService(database,nativeTechnicalReview,true,nativeInstructionPublish),
     preparationMaterial:new NativePreparationMaterialService(database),warehouseFabric:new C2NativeWarehouseFabric(database)}}:{}),
 };
 const cuttingService = new CuttingService(database);

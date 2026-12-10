@@ -34,7 +34,7 @@ type TailScope={task_id:string;state:string;route_instance_id:string;designer_id
 type TechnicalRow={artifact_set_id:string;version:number;document_version:number;document_fingerprint:string;body:unknown};
 
 export class FirstDevelopmentTailCheck{
- constructor(private readonly pool:Pool,private readonly now=()=>new Date(),private readonly localPassEnabled=false){}
+ constructor(private readonly pool:Pool,private readonly now=()=>new Date(),private readonly localPassEnabled=false,private readonly adoptedOnly=false){}
  private async scope(db:PoolClient,actor:Actor,source:string,id:string,lock:boolean):Promise<TailScope>{
   if(!actor.actorRoles.includes(role)||!actor.authorizationCapabilities?.includes("todo:view")||
     !await firstDevelopmentActiveRole(db,actor.actorId,role,lock))return missing();
@@ -50,7 +50,12 @@ export class FirstDevelopmentTailCheck{
     AND f.route_version=1 AND f.kind='车板完成'
    WHERE a.source_id=$1 AND t.task_id=$2 AND a.assignee_id=$3 AND a.production_order_id IS NULL
     AND a.required_role=$4 AND a.task_kind=$5 AND t.route_version=1 AND t.occurrence=1 AND t.state IN ('ready','completed')
-   ${lock?"FOR UPDATE OF a,t":""}`,[source,id,actor.actorId,role,kind])).rows;
+    AND (NOT $6::boolean OR EXISTS(
+      SELECT 1 FROM digital_production_orders o JOIN digital_preparation_rule_adoptions a
+        ON a.resource_kind='order' AND a.resource_id=o.production_order_id AND a.creation_event_id=o.creation_event_id
+       AND a.rule_version='production-readiness-20261101' AND a.revision=1
+      WHERE o.source_id=s.source_id AND o.source_round=1 AND o.source_version=d.version))
+   ${lock?"FOR UPDATE OF a,t":""}`,[source,id,actor.actorId,role,kind,this.adoptedOnly])).rows;
   if(rows.length!==1)return missing();
   return rows[0]!;
  }

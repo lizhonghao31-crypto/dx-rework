@@ -494,10 +494,10 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       (SELECT count(*)::int FROM digital_production_tasks) AS tasks,
       (SELECT count(*)::int FROM cutting_orders) AS cutting,
       (SELECT count(*)::int FROM receiving_receipts) AS receiving,
-      to_regclass('digital_warehouse_fabric_receipts') IS NOT NULL AS fabric,
-      to_regclass('digital_instruction_versions') IS NOT NULL AS publication`, [source])).rows[0];
+      (SELECT count(*)::int FROM digital_warehouse_fabric_receipts r JOIN digital_production_orders o USING(production_order_id) WHERE o.source_id=$1) AS fabric,
+      (SELECT count(*)::int FROM digital_instruction_versions i JOIN digital_production_orders o USING(production_order_id) WHERE o.source_id=$1) AS publication`, [source])).rows[0];
     const before = await absence();
-    expect(before).toMatchObject({ orders: 0, fabric: false, publication: false });
+    expect(before).toMatchObject({ orders: 0, fabric: 0, publication: 0 });
     await withApi(undefined, async origin => {
       expect((await request(origin, candidate, base + "/formal-order")).status).toBe(404);
     });
@@ -579,9 +579,9 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       (SELECT count(*)::int FROM cutting_records) AS actuals,
       (SELECT count(*)::int FROM receiving_receipts) AS receiving,
       (SELECT count(*)::int FROM message_outbox) AS outbox,
-      to_regclass('digital_instruction_versions') IS NOT NULL AS published_table`, [order, command])).rows[0];
+      (SELECT count(*)::int FROM digital_instruction_versions WHERE production_order_id=$1) AS publications`, [order, command])).rows[0];
     const before = await readState();
-    expect(before).toMatchObject({ drafts: 0, receipts: 0, saves: 0, cutting: 0, actuals: 0, published_table: false });
+    expect(before).toMatchObject({ drafts: 0, receipts: 0, saves: 0, cutting: 0, actuals: 0, publications: 0 });
     await withApi(undefined, async origin => {
       expect((await request(origin, merchandiser, path)).status).toBe(404);
     });

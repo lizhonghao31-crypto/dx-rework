@@ -60,6 +60,7 @@ export class C2NativeTechnicalReview {
     private readonly pool: Pool,
     private readonly gates = {review: false, revise: false},
     private readonly now = () => new Date(),
+    private readonly adoptedOnly=false,
   ) {}
 
   private async command<T, S>(
@@ -93,6 +94,14 @@ export class C2NativeTechnicalReview {
     }
   }
 
+  async availableFor(source: string|undefined){
+    if(!this.adoptedOnly)return this.gates.review;
+    if(!source||!this.gates.review)return false;
+    return Boolean((await this.pool.query(`SELECT 1 FROM digital_production_orders o JOIN digital_preparation_rule_adoptions a
+      ON a.resource_kind='order' AND a.resource_id=o.production_order_id AND a.creation_event_id=o.creation_event_id
+     WHERE o.source_id=$1 AND a.rule_version='production-readiness-20261101' AND a.revision=1`,[source])).rowCount);
+  }
+
   private async source(db: PoolClient, id: string, lock = true) {
     const row = (await db.query<{
       owner: string; route_id: string; customer_code: string | null;
@@ -111,7 +120,12 @@ export class C2NativeTechnicalReview {
         AND a.task_kind='development_materials'
         AND e.action='digital_development_first_published' AND e.entity_id=s.source_id::text
         AND e.after_state->>'workflowScope'=$2
-      ${lock?"FOR UPDATE OF s,d":""}`, [id,nativeFirstDevelopmentScope])).rows[0] ?? missing();
+        AND (NOT $3::boolean OR EXISTS(
+          SELECT 1 FROM digital_preparation_rule_adoptions current_adoption
+          WHERE current_adoption.resource_kind='order' AND current_adoption.resource_id=o.production_order_id
+          AND current_adoption.creation_event_id=o.creation_event_id
+          AND current_adoption.rule_version='production-readiness-20261101' AND current_adoption.revision=1))
+      ${lock?"FOR UPDATE OF s,d":""}`, [id,nativeFirstDevelopmentScope,this.adoptedOnly])).rows[0] ?? missing();
     const doc = DevelopmentDocumentSchema.parse(row.document);
     if (doc.craft !== "无") return missing();
     return {...row, doc};
