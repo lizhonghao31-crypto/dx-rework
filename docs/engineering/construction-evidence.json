@@ -2,11 +2,11 @@
   "version": 1,
   "base": "9b8557267e8a8a0e91f2f26f5b0596c288d7cd78",
   "risk": "full",
-  "sourceFingerprint": "3d17ecbf3245397a3fdc5b1c76ac7a4f224fc3d2c512c8856a1e5c5b45bfcec6",
+  "sourceFingerprint": "aa7ec5701f13f21020b4ab10acfdcc38711a7889495d01ab79ff52153a1f8156",
   "rules": [
     {
       "rule": "C2 延续试点：默认关闭，停收只允许同一已发正式版续办，继续走低权限迁移",
-      "source": "用户裁床后段原授权及逐项放行表。基础版 9b85572 与维护台账",
+      "source": "用户裁床后段原授权及逐项放行表。基础版 9b85572 与维护台账。Full 48564380625 暴露 0261 计划漏登；同时补齐 0262 对前两条新表的声明、0263/0264 原函数 owner 和语言。",
       "writes": [
         ".env.example",
         "packages/config/src/index.ts",
@@ -29,13 +29,14 @@
       ],
       "initialization": "从 0259 实际恢复的隔离库正常升级，复用 0258，不搬运生产数据",
       "dateAndPermission": "独立开关默认关闭，停收状态不开放新接单。按原角色授予合成身份",
-      "expectation": "正常启动时只续办被采用并已发布的正式制单，这次实际办到生产读取",
+      "expectation": "正常启动时只续办被采用并已发布的正式制单，这次实际办到生产读取 正式维护预检允许真实 0259→0264 和 0261→0264，历史账本及业务不变。",
       "checks": [
-        "isolated-upgrade",
         "actual-pr1208-review-regressions",
         "review-api-typecheck",
         "review-web-typecheck",
-        "review-changed-lint"
+        "review-changed-lint",
+        "formal-maintenance-real-paths",
+        "maintenance-plan-canonical-unit"
       ]
     },
     {
@@ -120,26 +121,6 @@
   ],
   "checks": [
     {
-      "id": "isolated-upgrade",
-      "command": "NODE_ENV=test node scripts/test-database-safety.mjs && node scripts/migrate.mjs",
-      "context": "从原低权限、带显式测试安全标记的独立 0259 快照升级到 0264，保留 0258 投料和验布账本。raw/isolated-database.json 保留身份检查。",
-      "status": "passed",
-      "exitCode": 0,
-      "kind": "command",
-      "testedHead": "89b24dc5399715827262ffe390e856863ed2a675",
-      "sourceFingerprint": "15b6ce19f7f13764d5278da2b13676199ebea51894eed25c6a060d4c6d0d8e33",
-      "startedAt": "2026-12-10T13:38:51.036Z",
-      "endedAt": "2026-12-10T13:38:51.348Z",
-      "logSha256": "d6d5ec266c42c49c37409e891665357af26b72fa5c7962fceebee383aacbfc8d",
-      "inputPaths": [
-        "apps/api/migrations",
-        "apps/api/src/platform/migration-manifest.json",
-        "scripts/deploy/main-maintenance-plans.json",
-        "scripts/migrate.mjs"
-      ],
-      "inputFingerprint": "9eaabf241d7bbdd974adceab2f507b382cfab7e4d58938360cf06ae6d4ab9bc2"
-    },
-    {
       "id": "actual-pr1208-review-regressions",
       "kind": "tests",
       "command": "node --test --test-reporter=tap captured-review-regressions.test.mjs",
@@ -154,7 +135,20 @@
       "startedAt": "2026-12-10T14:02:51.379312800Z",
       "endedAt": "2026-12-10T14:02:51.505626729Z",
       "log": "/workspace/scratch/dx-c2-downstream-preflight.KU98Qn/review-fix.7NdD6y/actual-review-regressions.tap",
-      "logSha256": "889111139d93b9e8f5643be41e51d69b3697038309ce8132ff96e015e819678b"
+      "logSha256": "889111139d93b9e8f5643be41e51d69b3697038309ce8132ff96e015e819678b",
+      "inputPaths": [
+        "apps/api",
+        "apps/web",
+        "packages",
+        "tests",
+        "package.json",
+        "package-lock.json",
+        "scripts/migrate.mjs",
+        "scripts/migration-history-policy.mjs",
+        "scripts/migration-branches.json",
+        "scripts/migration-main-extensions.json"
+      ],
+      "inputFingerprint": "91bc4ee0f2fcaa7abc4d84867e05a1166ad28519f831568719dc94a7694c4af1"
     },
     {
       "id": "review-api-typecheck",
@@ -168,7 +162,20 @@
       "log": "/workspace/scratch/dx-c2-downstream-preflight.KU98Qn/review-fix.7NdD6y/api-typecheck.log",
       "startedAt": "2026-12-10T14:01:14.057571707Z",
       "endedAt": "2026-12-10T14:01:24.872767548Z",
-      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "inputPaths": [
+        "apps/api",
+        "apps/web",
+        "packages",
+        "tests",
+        "package.json",
+        "package-lock.json",
+        "scripts/migrate.mjs",
+        "scripts/migration-history-policy.mjs",
+        "scripts/migration-branches.json",
+        "scripts/migration-main-extensions.json"
+      ],
+      "inputFingerprint": "91bc4ee0f2fcaa7abc4d84867e05a1166ad28519f831568719dc94a7694c4af1"
     },
     {
       "id": "review-web-typecheck",
@@ -182,7 +189,20 @@
       "log": "/workspace/scratch/dx-c2-downstream-preflight.KU98Qn/review-fix.7NdD6y/website-typecheck.log",
       "startedAt": "2026-12-10T13:59:50.953Z",
       "endedAt": "2026-12-10T14:00:16.493Z",
-      "logSha256": "9ab0ef72534ca3969c0da862af475fb18ad6e54f051c509585f46a898ef13f02"
+      "logSha256": "9ab0ef72534ca3969c0da862af475fb18ad6e54f051c509585f46a898ef13f02",
+      "inputPaths": [
+        "apps/api",
+        "apps/web",
+        "packages",
+        "tests",
+        "package.json",
+        "package-lock.json",
+        "scripts/migrate.mjs",
+        "scripts/migration-history-policy.mjs",
+        "scripts/migration-branches.json",
+        "scripts/migration-main-extensions.json"
+      ],
+      "inputFingerprint": "91bc4ee0f2fcaa7abc4d84867e05a1166ad28519f831568719dc94a7694c4af1"
     },
     {
       "id": "review-changed-lint",
@@ -196,12 +216,67 @@
       "log": "/workspace/scratch/dx-c2-downstream-preflight.KU98Qn/review-fix.7NdD6y/changed-lint.log",
       "startedAt": "2026-12-10T13:59:48.965Z",
       "endedAt": "2026-12-10T13:59:48.965Z",
-      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "inputPaths": [
+        "apps/api",
+        "apps/web",
+        "packages",
+        "tests",
+        "package.json",
+        "package-lock.json",
+        "scripts/migrate.mjs",
+        "scripts/migration-history-policy.mjs",
+        "scripts/migration-branches.json",
+        "scripts/migration-main-extensions.json"
+      ],
+      "inputFingerprint": "91bc4ee0f2fcaa7abc4d84867e05a1166ad28519f831568719dc94a7694c4af1"
+    },
+    {
+      "id": "formal-maintenance-real-paths",
+      "kind": "tests",
+      "command": "node --test --test-reporter=tap verify-captured-maintenance.test.mjs",
+      "context": "对真实隔离 PostgreSQL 0259 直升与 0261 续跑的 check-main-maintenance-plan、migrate、verify-current 原始输出和 schema_migrations 指纹做验证；不操作线上。",
+      "log": "/workspace/scratch/dx-c2-downstream-preflight.KU98Qn/review-fix.7NdD6y/0261-maintenance.bC94Q6/raw/maintenance-formal-results.tap",
+      "logSha256": "6373990055848c8b1755eb2e8fcd94670ab665299ceb7554edf38c92f8eab749",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "9e4d48e6c9f1433b07936d357ae11384da634bb7",
+      "sourceFingerprint": "aa7ec5701f13f21020b4ab10acfdcc38711a7889495d01ab79ff52153a1f8156",
+      "startedAt": "2026-12-10T14:34:34.519099624Z",
+      "endedAt": "2026-12-10T14:34:34.715943619Z",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "id": "maintenance-plan-canonical-unit",
+      "kind": "tests",
+      "command": "node node_modules/vitest/vitest.mjs run tests/unit/main-maintenance-plan.test.ts --reporter=verbose --reporter=json --outputFile.json unit-after-result.json",
+      "context": "同 GitHub 失败测试的完整文件；原 0261 coverage 断言保留，154 个测试通过，未弱化或跳过测试。",
+      "log": "/workspace/scratch/dx-c2-downstream-preflight.KU98Qn/review-fix.7NdD6y/0261-maintenance.bC94Q6/raw/unit-after.log",
+      "logSha256": "414fb66e7eb70c866f29991730b44b1ce31d0e632db018f49bff53560082e2f4",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "9e4d48e6c9f1433b07936d357ae11384da634bb7",
+      "sourceFingerprint": "aa7ec5701f13f21020b4ab10acfdcc38711a7889495d01ab79ff52153a1f8156",
+      "startedAt": "2026-12-10T14:32:41.006574172Z",
+      "endedAt": "2026-12-10T14:32:46.869903836Z",
+      "passed": 154,
+      "failed": 0,
+      "skipped": 0,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "169d70817f22a4c108d877bce7cd7e62150634d248070b9e3f6b8591d4b8b8b8"
+        }
+      ]
     }
   ],
   "historicalEvidence": {
     "head": "1b2bed4748bbb9b59e80abcd9b6ea220daec75b1",
     "archive": "libfile_fde3_f-2887d8a3c3888191a0b2565c1d714e41_c8d3bf5d609c8191bce6411a30e94d44",
-    "boundary": "原发厂、更正、迁移与旧单证据不丢弃，不为本轮换版本把先前结果冒充在新业务 SHA 重跑。"
+    "boundary": "原发厂、更正、迁移与旧单证据不丢弃，不为本轮换版本把先前结果冒充在新业务 SHA 重跑。",
+    "maintenanceFailedHead": "9dddcf3e83954bae93f1e73e82acb521ae90a8a8",
+    "maintenanceFailedRun": 48564380625
   }
 }
