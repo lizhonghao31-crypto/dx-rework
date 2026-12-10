@@ -594,9 +594,24 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       expect(await next.json()).toMatchObject({publishedInstruction:null});
     },true,undefined,true);
 
+    await withApi("stopped",async origin=>{
+      const path="/digital-production/orders/"+formalOrderId+"/instruction";
+      const draft=await (await request(origin,merchandiser,path)).json() as FirstInstructionDraft;
+      expect(draft).toMatchObject({version:1,publishedVersion:null,readiness:{technicalRevision:null}});
+      expect(draft.readiness?.finalReasons).toContain("本轮尾查、客户最终认可及有效技术尺寸复核未齐");
+      const input={expectedVersion:draft.version,orderVersion:draft.order.version,
+        expectedDevelopmentBasis:draft.developmentBasis,expectedReadinessRevision:draft.readiness?.revision,expectedPatternRevision:null};
+      const rejected=await request(origin,merchandiser,path+"/publish",input,"stopped-missing-readiness");
+      expect(rejected.status).toBe(409);
+      expect(await rejected.text()).toContain("本单尚无当前实际收布的验布报告");
+      expect((await request(origin,unrelatedMerchandiser,path+"/publish",input,"stopped-unrelated")).status).toBe(404);
+      expect((await request(origin,candidate,base+"/execution/technical/size-review",{},"stopped-no-review")).status).toBe(404);
+      expect(await absence()).toEqual({...before,orders:1});
+    },true,undefined,true);
+
     // Stage an existing published snapshot, independently of the missing-readiness
-    // write case above. The original Chromium scenario also publishes this shape
-    // through the merchant entry before stopping intake.
+    // write case above. The original Chromium scenario publishes the first
+    // version through the merchant entry after stopping intake.
     const instruction="/digital-production/orders/"+formalOrderId+"/instruction";
     const bulk="/digital-production/orders/"+formalOrderId+"/bulk-preparation";
     const draft=await db.query(`SELECT document FROM digital_instruction_documents WHERE production_order_id=$1`,[formalOrderId]);
@@ -619,10 +634,15 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       const unrelated=await request(origin,unrelatedMerchandiser,bulk);
       expect(unrelated.status).toBe(403);
       expect(await unrelated.json()).not.toHaveProperty("publishedInstruction");
-      expect((await request(origin,merchandiser,instruction+"/publish",{},"stopped-cannot-publish")).status).toBe(404);
-      expect(await (await request(origin,merchandiser,instruction)).json()).toMatchObject({
+      const stoppedDraft=await (await request(origin,merchandiser,instruction)).json() as FirstInstructionDraft;
+      expect(stoppedDraft).toMatchObject({
         version:2,publishedVersion:1,document:{remarks:"未发布草稿 V2"},
       });
+      expect(stoppedDraft).not.toHaveProperty("readiness");
+      expect((await request(origin,merchandiser,instruction+"/publish",{
+        expectedVersion:2,orderVersion:stoppedDraft.order.version,expectedDevelopmentBasis:stoppedDraft.developmentBasis,
+        expectedReadinessRevision:"0".repeat(64),expectedPatternRevision:null,
+      },"stopped-cannot-republish")).status).toBe(404);
       expect((await db.query(`SELECT version FROM digital_instruction_versions WHERE production_order_id=$1`,[formalOrderId])).rows)
         .toEqual([{version:1}]);
     },true,undefined,true);
