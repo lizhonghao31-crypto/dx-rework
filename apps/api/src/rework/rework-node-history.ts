@@ -173,8 +173,13 @@ export async function readReworkNodeHistory(db: Pool, actor: TrustedActorContext
   }
   if (sections.some(section=>section.rows.length===0)) notices.push('部分早期节点未留存对应明细快照；空白处未使用当前数据补齐。');
   const ids=latest('attachmentIds');
-  const permitted=new Set(detail.attachments.map(item=>item.attachmentId));
-  const attachments=Array.isArray(ids)?detail.attachments.filter(item=>ids.includes(item.attachmentId)&&permitted.has(item.attachmentId)).map(({attachmentId,filename,mimeType})=>({attachmentId,filename,mimeType})):[];
+  // Original QC images are evidence from the immutable event linked to
+  // this submitted order, not a current rework-upload list to backfill.
+  const attachments=detail.attachments.flatMap(({attachmentId,filename,mimeType,entityType})=>{
+   if (entityType==='digital_garment_receipt_qc') return node==='initiation'
+    ? [{attachmentId,filename,mimeType,originalGarmentReport:true as const}] : [];
+   return Array.isArray(ids)&&ids.includes(attachmentId) ? [{attachmentId,filename,mimeType}] : [];
+  });
   if(!Array.isArray(ids)) notices.push('该历史版本未记录图片清单，当前图片不会混入。');
   const report=InspectionReportDraftSchema.safeParse(source.inspectionReport);
   await client.query('COMMIT');

@@ -148,7 +148,7 @@ export type ReworkBusinessDetail = Readonly<{
     attachmentId: string;
     filename: string;
     mimeType: string;
-    entityType: "rework_order" | "external_responsibility_case" | "receiving_batch" | "sourcing_case";
+    entityType: "rework_order" | "external_responsibility_case" | "receiving_batch" | "sourcing_case" | "digital_garment_receipt_qc";
   }>[];
   workflowHistory: readonly Readonly<{
     action: string;
@@ -559,7 +559,8 @@ function CurrentReworkDetailPage({
     }
   };
   const orderAttachments = detail.attachments.filter((attachment) =>
-    attachment.entityType === "rework_order" || attachment.entityType === "receiving_batch" || attachment.entityType === "sourcing_case");
+    attachment.entityType === "rework_order" || attachment.entityType === "receiving_batch" || attachment.entityType === "sourcing_case"
+      || attachment.entityType === "digital_garment_receipt_qc");
   const imageAttachments = orderAttachments.filter((attachment) => attachment.mimeType.startsWith("image/"));
   const dynamicFacts = [
     { label: "业务类型", value: detail.reworkKind === "inhouse_finishing" ? "本厂做尾" : "QC返工" },
@@ -652,6 +653,7 @@ function CurrentReworkDetailPage({
           {detail.attachments.length > 0 && <p>关联附件：{detail.attachments.map((attachment) => <span key={attachment.attachmentId}>
             {attachment.entityType === "external_responsibility_case" ? "外部责任 · " : ""}
             {attachment.entityType === "receiving_batch" ? "收货凭证 · " : ""}
+            {attachment.entityType === "digital_garment_receipt_qc" ? "原到仓质检 · " : ""}
             {attachment.filename}{" "}
             <a href={attachmentUrl(attachment.attachmentId, "preview")} rel="noreferrer" target="_blank">预览</a>{" · "}
             <a href={attachmentUrl(attachment.attachmentId, "download")} rel="noreferrer" target="_blank">下载</a>{"；"}
@@ -781,10 +783,10 @@ function CurrentReworkDetailPage({
                     type="button"
                     key={attachment.attachmentId}
                     onClick={() => setSelectedImage(attachment)}
-                    aria-label={`放大查看 ${attachment.filename}`}
+                    aria-label={`放大查看 ${attachment.entityType === "digital_garment_receipt_qc" ? "原到仓质检 · " : ""}${attachment.filename}`}
                   >
                     <img src={attachmentUrl(attachment.attachmentId, "preview")} alt={attachment.filename} loading="lazy" />
-                    <span className="rework-detail-image-card__filename">{attachment.filename}</span>
+                    <span className="rework-detail-image-card__filename">{attachment.entityType === "digital_garment_receipt_qc" ? "原到仓质检 · " : ""}{attachment.filename}</span>
                   </button>
                 ))}
               </div> : null}
