@@ -437,7 +437,7 @@ export class CuttingService {
         })),
       };
     }
-    const handoff=row.c1_handoff_only?await readC2CuttingHandoff(db,actor,cuttingOrderId):null;
+    const handoff=row.c1_handoff_only&&this.nativeActuals?await readC2CuttingHandoff(db,actor,cuttingOrderId):null;
     const readiness=handoff&&this.nativeActuals&&!record&&handoff.taskState==="ready"
       ?await currentC2CuttingEvidence(db,handoff):null;
     const prepared=handoff?{
@@ -720,6 +720,7 @@ export class CuttingService {
 
   async canDownloadPreparedImage(actor: TrustedActorContext, cuttingOrderId: string, attachmentId: string): Promise<boolean> {
     this.assertReader(actor);
+    if(!this.nativeActuals)return false;
     const handoff = await readC2CuttingHandoff(this.database, actor, cuttingOrderId);
     return handoff?.images.some(image => image.attachmentId === attachmentId) ?? false;
   }
