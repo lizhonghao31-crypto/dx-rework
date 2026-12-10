@@ -41,3 +41,7 @@ python3 tests/acceptance/m2b-first-development/root-scoped-progress.py \
 使用同一张已接入、未发制单的隔离合成母单。保留同轮已通过尾查、真实验布、记录客户认可后原任务分派，以及可沿用的现行原纸样，**不要在切换停收前替技术岗完成复核**。场景证据目录的 `raw/browser-prepare.json` 来自该原入口办理，包含 `reviewPending` 的原单、任务、最终认可、纸样及验布引用。
 
 以正常应用启用正式单与制单首发，停收模式不打开尾查专用测试标记。用隔离 Chromium 和本机 Web/API 代理执行 `stopped-size-review-browser.py`，依次核原待办、原技术岗完成同一任务、跟单首次发 V1 和生产管理读回。原版应抓住正向失败，候选正反例应通过。OFF 另以 `PROOF_PHASE=off` 验证关闭，不改业务数据。恢复包提供本次合成快照、启动入口及精确 red/green 环境，不在现网使用。
+
+### 停收后的原尾查、最终认可和制单同单接续
+
+沿用同一双 PO、正式确认且已验布的隔离母单，先用原角色办到第一轮尾查 ready，保留同一原任务、纸样、有效照片和接单模式生成的原命令。切 stopped 后执行 `stopped-tail-approval-browser.py`。旧版返回只读/404；候选从原待办真正上传和提交，由原设计师只登记首次最终认可，原纸样岗收到并沿用同版尺寸。跟单只发布一次 V1，生产管理读同一份验布依据；原有草稿仍可读、未接入及错岗不放开。另按 `PROOF_PHASE=off` 跑关闭反例。正常服务不启用测试专用尾查或 Acceptance 标记。

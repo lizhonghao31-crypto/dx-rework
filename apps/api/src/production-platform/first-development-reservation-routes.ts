@@ -36,7 +36,6 @@ export type FirstDevelopmentReservationDependencies = Readonly<{
   sewing?:FirstDevelopmentSewing;
   tail?:FirstDevelopmentTailCheck;
   technicalReview?:C2NativeTechnicalReview;
-  continuedSizeReview?:Pick<C2NativeTechnicalReview,"readReview"|"completeReview">;
   settings?:FirstDevelopmentSettings;
   formal?:Parameters<typeof registerFormalOrderRoutes>[1];
 }>;
@@ -64,7 +63,7 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
     const query=z.object({sourceId:z.uuid().optional()}).strict().safeParse(request.query);
     if(!query.success)throw new ApplicationError("VALIDATION_ERROR","开发来源不正确",400);
     reply.header("cache-control","private, no-store");
-    return {...await dependencies.service.options(trusted,query.data.sourceId), ...(dependencies.formal?{formalEnabled:true}:{}), ...(await dependencies.technicalReview?.availableFor(query.data.sourceId)?{technicalReviewEnabled:true}:{})};
+    return {...await dependencies.service.options(trusted,query.data.sourceId), ...(dependencies.formal?{formalEnabled:true}:{}), ...(await dependencies.technicalReview?.availableFor(trusted,query.data.sourceId)?{technicalReviewEnabled:true}:{})};
   });
   app.get("/digital-production/development/material-suppliers",async(request,reply)=>{
     const query=z.object({q:z.string().trim().max(100).default("")}).strict().safeParse(request.query);
@@ -143,7 +142,7 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
     app.post(`${baseExecution}/technical/comments`,async request=>
       technicalReview.recordComment(await actor(request),sourceId(request),body(C2NativeCommentInput,request.body),key(request)));
   }
-  const sizeReview=technicalReview??dependencies.continuedSizeReview;
+  const sizeReview=technicalReview;
   if(sizeReview){
     app.get(`${baseExecution}/technical/size-reviews/:taskId`,async(request,reply)=>{
       const {taskId}=body(z.object({taskId:z.uuid()}),request.params);

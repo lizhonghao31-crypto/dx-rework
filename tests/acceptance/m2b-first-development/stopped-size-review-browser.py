@@ -126,7 +126,9 @@ try:
                 assert request(other_technical,review,"POST",payload,"size-other-worker").status==404
                 assert request(worker,review.replace(sid,old_source),"POST",payload,"size-other-order").status==404
                 assert request(worker,review_read.replace(sid,old_source).replace(task,old_review)).status==404
-                assert request(designer,tech+"/comments").status==404
+                prior_comments=ok(request(designer,tech+"/comments"))
+                assert prior_comments["approvalOnly"] and not prior_comments["canRecordApproval"]
+                assert prior_comments["latestFinal"]["commentId"]==fixture["comment"]["commentId"]
                 comment={"roundNumber":1,"scopeRef":"整款","expectedVersion":fixture["comment"]["version"],"isFinal":False,
                   "decision":"noted","text":"停收不能登记评语","evidenceRefs":[],"evidenceNote":"隔离负向","occurredAt":None}
                 assert request(designer,tech+"/comments","POST",comment,"size-stopped-comment").status==404

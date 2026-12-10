@@ -632,6 +632,9 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       expect((await request(origin,cutter,base+"/execution/technical/size-reviews/"+absentTask)).status).toBe(404);
       expect((await request(origin,cutter,base+"/execution/technical/size-review",scopedReview,"stopped-no-original-review")).status).toBe(404);
       expect((await request(origin,candidate,base+"/execution/technical/comments")).status).toBe(404);
+      const missingTailApproval={roundNumber:1,scopeRef:"整款",expectedVersion:0,isFinal:true,decision:"approved",
+        text:"Cannot approve without the original confirmation task",evidenceRefs:[],evidenceNote:"Actual tail not complete",occurredAt:null};
+      expect((await request(origin,candidate,base+"/execution/technical/comments",missingTailApproval,"stopped-no-original-confirmation")).status).toBe(404);
       expect(await absence()).toEqual({...before,orders:1});
     },true,undefined,true);
 

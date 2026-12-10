@@ -12,6 +12,7 @@ import {nativeFirstDevelopmentScope} from "./first-development-publication.js";
 import {firstDevelopmentActiveRole} from "./first-development-settings.js";
 import {technicalDocumentFingerprint} from "./first-development-paper.js";
 import {TaskLifecycleRepository} from "./task-lifecycle-repository.js";
+import {stoppedAdmittedFirstRound,stoppedFinalApprovalPending,stoppedOriginalConfirmation} from "./c2-stopped-first-round-scope.js";
 import {stoppedSizeReviewScope} from "./c2-stopped-size-review-scope.js";
 
 const customerTime = z.discriminatedUnion("precision", [
@@ -55,7 +56,7 @@ const conflict = (message: string): never => {
   throw new ApplicationError("DEVELOPMENT_TECHNICAL_CONFLICT", message, 409);
 };
 
-/** Native first-round feedback and size review. Stopped intake exposes only admitted review continuation. */
+/** Native first-round feedback and size review. Stopped intake exposes only admitted original-task approval and review. */
 export class C2NativeTechnicalReview {
   constructor(
     private readonly pool: Pool,
@@ -70,7 +71,7 @@ export class C2NativeTechnicalReview {
     authorize: (db: PoolClient) => Promise<S>,
     run: (db: PoolClient, ledger: TaskLifecycleRepository, scope: S) => Promise<T>,
   ): Promise<T> {
-    if (!this.gates.review || this.stoppedContinuation && name==="comment") return missing();
+    if (!this.gates.review) return missing();
     if (!/^[A-Za-z0-9._:-]{1,128}$/.test(key)) {
       throw new ApplicationError("VALIDATION_ERROR", "缺少有效操作标识", 400);
     }
@@ -96,7 +97,17 @@ export class C2NativeTechnicalReview {
     }
   }
 
-  async availableFor(source: string|undefined){
+  async availableFor(actor: Actor,source: string|undefined){
+    if(this.stoppedContinuation){
+      if(!source||!actor.actorRoles.includes("sample_designer"))return false;
+      try{
+        await this.read(db=>this.authorizeDesigner(db,actor,source,false));
+        return true;
+      }catch(error){
+        if(error instanceof ApplicationError&&(error.statusCode===403||error.statusCode===404))return false;
+        throw error;
+      }
+    }
     if(!this.adoptedOnly)return this.gates.review;
     if(!source||!this.gates.review)return false;
     return Boolean((await this.pool.query(`SELECT 1 FROM digital_production_orders o JOIN digital_preparation_rule_adoptions a
@@ -158,20 +169,32 @@ export class C2NativeTechnicalReview {
     await authorizePatternOrder(db,actor,"pattern_room:orders:create",true);
     if(s.owner!==actor.actorId||!actor.actorRoles.includes("sample_designer")||
       !await firstDevelopmentActiveRole(db,actor.actorId,"sample_designer",lock))missing();
-    return s;
+    if(!this.stoppedContinuation)return {...s,stoppedCanApprove:false};
+    if(!actor.authorizationCapabilities?.includes("todo:view"))return missing();
+    const rows=(await db.query<{can_approve:boolean}>(`
+      SELECT (t.state='ready' AND ${stoppedFinalApprovalPending}) AS can_approve
+      FROM digital_production_task_access a JOIN digital_production_tasks t USING(task_id)
+      JOIN digital_production_sources s ON s.source_id=a.source_id
+      JOIN digital_development_documents d ON d.source_id=s.source_id AND d.status='published'
+      WHERE s.source_id=$1 AND t.route_instance_id=$2 AND a.assignee_id=$3
+        AND a.production_order_id IS NULL AND a.task_kind='development_confirmation'
+        AND a.required_role='sample_designer' AND ${stoppedAdmittedFirstRound} AND ${stoppedOriginalConfirmation}
+      ${lock?"FOR UPDATE OF t,a":""}`,[source,s.route_id,actor.actorId])).rows;
+    if(rows.length!==1)return missing();
+    return {...s,stoppedCanApprove:rows[0]!.can_approve};
   }
 
   readComments(actor:Actor,source:string){
     return this.read(async db=>{
-      if(this.stoppedContinuation)return missing();
-      await this.authorizeDesigner(db,actor,source,false);
+      const scope=await this.authorizeDesigner(db,actor,source,false);
       const {rows}=await db.query<CommentView>(`SELECT * FROM (
         SELECT DISTINCT ON (c.is_final) ${commentProjection}
         FROM digital_development_final_comments c LEFT JOIN digital_development_comment_times ct USING(comment_id)
         WHERE c.source_id=$1 AND c.round_number=1 AND c.scope_ref='整款' ORDER BY c.is_final,c.version DESC
         ) latest ORDER BY version DESC`,[source]);
       return {sourceId:source,latestVersion:rows[0]?.version??0,
-        latestNote:rows.find(r=>!r.isFinal)??null,latestFinal:rows.find(r=>r.isFinal)??null};
+        latestNote:this.stoppedContinuation?null:rows.find(r=>!r.isFinal)??null,latestFinal:rows.find(r=>r.isFinal)??null,
+        ...(this.stoppedContinuation?{approvalOnly:true,canRecordApproval:scope.stoppedCanApprove}:{})};
     });
   }
 
@@ -275,7 +298,11 @@ export class C2NativeTechnicalReview {
   }
 
   recordComment(actor: Actor, source: string, input: Comment, key: string) {
+    if(this.stoppedContinuation&&(!input.isFinal||input.decision!=="approved"))return missing();
     return this.command(actor, source, "comment", key, input, db=>this.authorizeDesigner(db,actor,source,true), async (db, ledger, s) => {
+      // The original key is verified first. A fresh key cannot replace the
+      // first approval after stopping, even using the new comment version.
+      if(this.stoppedContinuation&&!s.stoppedCanApprove)conflict("原最终认可已登记或当前不可办理");
       if (input.roundNumber !== 1 || input.scopeRef !== "整款" ||
           (input.isFinal && input.decision === "noted")) conflict("请核对本轮最终批复");
       const {n} = (await db.query<{n: number}>(`SELECT coalesce(max(version),0)::int AS n

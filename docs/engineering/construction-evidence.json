@@ -1,119 +1,106 @@
 {
   "version": 1,
-  "base": "a773a6b7b30f7d912377c42f48ba653f3f03eafa",
   "risk": "full",
-  "sourceFingerprint": "dc5fe8acb2ccb70de9d698bdc0d81d4cc6baac7c9de97b43c279f3dc59267105",
+  "base": "40107e9f51d6e3bbae3e5683012f827152043548",
+  "sourceFingerprint": "0cba66591b4a2b6caf1aac940d0d7ff3b8742f9e530cd0cc6eb9d16c6aaf28f4",
   "rules": [
     {
-      "rule": "停收不接新单，但可由原技术岗继续办理已正式接入、未首发、当前客户已认可的同源同版第一轮纸样尺寸复核。",
-      "source": "本轮协调批准的只读核查与独立续办；原 Release 1faf2a03 的 DevelopmentTechnicalService.recordComment、completeReview 及正式复核角色与原任务。原 Main 4dc602b 无本次新原生路径。",
+      "rule": "停收不准入新单，只续已经正式接入、当前同源同轮同版的原分派尾查及其设计师首次最终认可，沿用 #1216 原本轮尺寸复核。",
+      "source": "本轮明确本地施工授权与底版同单只读核查；Release 1faf2a03 原尾查、DevelopmentTechnicalService.recordComment/completeReview；Main 4dc602b 原板房与旧制单不改；临时整合 #1212/#1216。",
       "writes": [
-        "apps/api/src/server.ts#continueAdmittedSizeReview",
+        "apps/api/src/server.ts#continueAdmittedReview",
+        "apps/api/src/production-platform/c2-stopped-first-round-scope.ts#stoppedOriginalConfirmation",
+        "apps/api/src/production-platform/c2-native-technical-review.ts#authorizeDesigner",
+        "apps/api/src/production-platform/first-development-reservation-routes.ts#technicalReview",
+        "apps/api/src/production-platform/first-development-tail-check.ts#scope",
+        "apps/api/src/production-platform/first-development-todos.ts#stoppedContinuation",
+        "apps/web/src/first-development-size-review.tsx#FirstDevelopmentCustomerFeedback",
+        "tests/acceptance/m2b-first-development/stopped-tail-approval-browser.py#Original assigned inspector",
+        "tests/acceptance/m2b-first-development/stopped-size-review-browser.py#prior_comments",
+        "tests/acceptance/m2b-first-development/README.md#停收后的原尾查",
+        "tests/integration/m2b-first-development-postgres.test.ts#stopped-no-original-confirmation"
+      ],
+      "reads": [
         "apps/api/src/production-platform/c2-stopped-size-review-scope.ts#stoppedSizeReviewScope",
-        "apps/api/src/production-platform/c2-native-technical-review.ts#stoppedContinuation",
-        "apps/api/src/production-platform/first-development-reservation-routes.ts#continuedSizeReview",
-        "apps/api/src/production-platform/first-development-todos.ts#stoppedSizeReviewOnly",
-        "tests/acceptance/m2b-first-development/stopped-size-review-browser.py#Same stopped-mode task loads",
-        "tests/acceptance/m2b-first-development/README.md#停收后接续原尺寸复核"
-      ],
-      "reads": [
-        "apps/web/src/first-development-size-review.tsx#FirstDevelopmentSizeReviewEntry",
-        "apps/api/src/production-platform/first-instruction-draft.ts#canPublishDraft",
-        "apps/api/src/production-platform/formal-order-service.ts#digital_order_created"
-      ],
-      "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts#stopped publication, and publication-only merchant lookup"
-      ],
-      "newTests": [
-        "tests/acceptance/m2b-first-development/stopped-size-review-browser.py#Same stopped-mode task loads"
-      ],
-      "initialization": "仅在原正式单与制单发布试点已启用时接回最窄待办、详情和沿用写入；已完成同一原任务可读，无表、无重新分派及新任务。其它模式和尾查／客户评语／改版写面不变。",
-      "dateAndPermission": "在同一原任务和母单归属下重核已接入审计、当前发布来源版本、当前认可、同轮和真实分派角色；停收时不覆盖已发制单。任务锁和回执原规则继续生效。",
-      "expectation": "底版正常服务 + 真实请求三处 404，候选从同一原待办完成，重复原键只返回旧回执、换键不重复，正式 V1 带同一认可、PLT、尾查和实际验布。错岗、错单、未接、OFF 及新建仍被拒绝。",
-      "checks": [
-        "stopped-admitted-size-review",
-        "off-keeps-review-closed"
-      ]
-    },
-    {
-      "rule": "当前确无实际验布，仍不可向生产管理首发正式制单；同时拒绝非原任务的技术复核。",
-      "source": "原 Release 制单 readiness 与 #1212 停收后的在途首发，保留原真实材料依据和审批。",
-      "writes": [
-        "tests/integration/m2b-first-development-postgres.test.ts#stopped-no-original-review"
-      ],
-      "reads": [
+        "apps/api/src/production-platform/formal-order-service.ts#digital_order_created",
         "apps/api/src/production-platform/first-instruction-draft.ts#nativeInstructionReadiness",
-        "apps/api/src/production-platform/c2-native-warehouse-fabric.ts#instructionBasis"
+        "apps/api/src/production-platform/c2-native-warehouse-fabric.ts#instructionBasis",
+        "apps/web/src/first-development-clerk-page.tsx#development_confirmation"
       ],
       "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts#stopped-missing-readiness"
+        "tests/integration/m2b-first-development-postgres.test.ts#stopped publication, and publication-only merchant lookup",
+        "tests/acceptance/m2b-first-development/stopped-size-review-browser.py#Same stopped-mode task"
       ],
       "newTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts#stopped-no-original-review"
+        "tests/acceptance/m2b-first-development/stopped-tail-approval-browser.py#Original designer records only the first approval",
+        "tests/acceptance/m2b-first-development/stopped-tail-approval-browser.py#Original technician receives",
+        "tests/integration/m2b-first-development-postgres.test.ts#stopped-no-original-confirmation"
       ],
-      "initialization": "隔离环境正式接入测试订单，未造实际布检，不产生发布快照。沿用原 follow-up 页面与正式版本读取。",
-      "dateAndPermission": "岗位、订单、实际验布来源和强制门槛维持；用结构有效的复核命令测试无原任务，不能把格式错误当授权拒绝。",
-      "expectation": "缺验布保持 409，未产生制单发布；合法母单但无该原任务与停收评论接口均拒绝。",
+      "initialization": "同一真实合成双 PO 已从原正式入口接入并通过验布；本轮不重做正式接入，不改迁移。在原尾查 ready 切停收。OFF 保持关闭。已有合法回执可重读，历史或已发布不产生新办理。",
+      "dateAndPermission": "原尾查员和已验原分派、同轮实际通过、同开发版本、原设计师确认任务、真实有效角色、一条原回执和新键防重。保留原发生时间校验、照片绑定和实际验布。只开放首次最终认可，不开放普通评语、需修改、退回、改版或新接单。",
+      "expectation": "相同原任务底版只读及有效提交404；候选停收实办同一尾查、原最终认可、原尺寸98，到原双 PO 的同一正式 V1。错误角色/未接/无原任务拒绝，缺布检仍拒绝，无新增准入或重复写。",
       "checks": [
-        "stopped-real-missing-fabric"
+        "tail-approval-v1",
+        "off-remains-closed",
+        "stopped-authorization-fabric"
       ]
     }
   ],
   "checks": [
     {
-      "id": "stopped-admitted-size-review",
+      "id": "tail-approval-v1",
       "kind": "tests",
-      "command": "DX_SIZE_BROWSER=checkout/tests/acceptance/m2b-first-development/stopped-size-review-browser.py bash run-normal.sh green stopped",
+      "command": "DX_SIZE_BROWSER=checkout/tests/acceptance/m2b-first-development/stopped-tail-approval-browser.py bash run-normal.sh green stopped",
       "status": "passed",
       "exitCode": 0,
-      "passed": 3,
+      "passed": 4,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "c39f43e83e77be1400698c8a3745456d1873aeae",
-      "sourceFingerprint": "dc5fe8acb2ccb70de9d698bdc0d81d4cc6baac7c9de97b43c279f3dc59267105",
-      "context": "Chromium 151，正常服务 PostgreSQL 16.14 schema 0267，已接同单双 PO 本人、无权者和跟单／生产管理分别登录，停收不使用尾查测试标记。",
-      "startedAt": "2026-12-10T21:45:57Z",
-      "endedAt": "2026-12-10T21:46:07Z",
-      "log": "/workspace/scratch/dx-stopped-size-review.e4N1LY/raw/stopped-green-exact.tap",
-      "logSha256": "c1f1816a5de4fe98068c5360b99764a6cd029f53d74a5341482ea76f0b6adc31"
+      "testedHead": "371a180552256bf1444b392839c9e2cd93100a5b",
+      "sourceFingerprint": "0cba66591b4a2b6caf1aac940d0d7ff3b8742f9e530cd0cc6eb9d16c6aaf28f4",
+      "context": "正常服务 development，真实 Chromium + PostgreSQL schema 0267，原同单尾查、最终认可、原纸样岗沿用、正式制单发布 V1 和生产读回。",
+      "startedAt": "2026-12-10T22:18:00Z",
+      "endedAt": "2026-12-10T22:18:19Z",
+      "log": "/workspace/scratch/dx-m3-stopped-tail-fix.dsycNU/raw/green.tap",
+      "logSha256": "bdbf9a3d42b80ce434d8497bec87b0e2a7320c7d1931c871700912c902141aa9"
     },
     {
-      "id": "off-keeps-review-closed",
+      "id": "off-remains-closed",
       "kind": "tests",
-      "command": "DX_SIZE_BROWSER=checkout/tests/acceptance/m2b-first-development/stopped-size-review-browser.py bash run-normal.sh off off",
+      "command": "DX_SIZE_BROWSER=checkout/tests/acceptance/m2b-first-development/stopped-tail-approval-browser.py bash run-normal.sh off off",
       "status": "passed",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "c39f43e83e77be1400698c8a3745456d1873aeae",
-      "sourceFingerprint": "dc5fe8acb2ccb70de9d698bdc0d81d4cc6baac7c9de97b43c279f3dc59267105",
-      "context": "同一隔离真服务与真 Chromium 样本，OFF 下尺寸复核、制单首发、新接单均未开放。",
-      "startedAt": "2026-12-10T21:45:54Z",
-      "endedAt": "2026-12-10T21:45:57Z",
-      "log": "/workspace/scratch/dx-stopped-size-review.e4N1LY/raw/off-exact.tap",
-      "logSha256": "e3bc4b1ade33de71dee52e7f84902018de0498deefb22daa22f540f8de143ab9"
+      "testedHead": "371a180552256bf1444b392839c9e2cd93100a5b",
+      "sourceFingerprint": "0cba66591b4a2b6caf1aac940d0d7ff3b8742f9e530cd0cc6eb9d16c6aaf28f4",
+      "context": "正常服务 OFF，同一隔离母单、尾查员和原设计师，原读写都关闭。",
+      "startedAt": "2026-12-10T22:17:56Z",
+      "endedAt": "2026-12-10T22:18:00Z",
+      "log": "/workspace/scratch/dx-m3-stopped-tail-fix.dsycNU/raw/off.tap",
+      "logSha256": "64d064157c49ca69988e3f78d0d1bb8f40480b3d1fbe0077dd82335778db9454"
     },
     {
-      "id": "stopped-real-missing-fabric",
+      "id": "stopped-authorization-fabric",
       "kind": "tests",
-      "command": "node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts tests/integration/m2b-first-development-postgres.test.ts -t \"stopped publication, and publication-only merchant lookup\" --reporter=verbose --reporter=json --outputFile.json=../raw/regress-exact.vitest.json",
+      "command": "node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts tests/integration/m2b-first-development-postgres.test.ts -t \"stopped publication, and publication-only merchant lookup\" --reporter=verbose --reporter=json --outputFile.json=../raw/regression.vitest.json",
       "status": "passed",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
       "skipped": 10,
-      "testedHead": "c39f43e83e77be1400698c8a3745456d1873aeae",
-      "sourceFingerprint": "dc5fe8acb2ccb70de9d698bdc0d81d4cc6baac7c9de97b43c279f3dc59267105",
-      "context": "正常应用和低权限隔离 PostgreSQL 16，真实正式单无当前有效验布稳定拒绝 409，未运行的十条单列。",
-      "startedAt": "2026-12-10T21:46:22Z",
-      "endedAt": "2026-12-10T21:46:40Z",
-      "log": "/workspace/scratch/dx-stopped-size-review.e4N1LY/raw/regress-exact.log",
-      "logSha256": "b7c1f9af5ed85eedda06b2dce660f9805d7b98b767d0b85356b3cbccd977f529",
+      "testedHead": "371a180552256bf1444b392839c9e2cd93100a5b",
+      "sourceFingerprint": "0cba66591b4a2b6caf1aac940d0d7ff3b8742f9e530cd0cc6eb9d16c6aaf28f4",
+      "context": "TEST_DATABASE_URL 与 ACCEPTANCE_CLOCK_TEST_DATABASE_URL 指向同一专用低权限已标记本地测试库，使用隔离测试 schema；只选受影响项，其余十项未运行。",
+      "startedAt": "2026-12-10T22:19:13Z",
+      "endedAt": "2026-12-10T22:19:27Z",
+      "log": "/workspace/scratch/dx-m3-stopped-tail-fix.dsycNU/raw/regression.log",
+      "logSha256": "ced3491d48606b8989d7fb52996c96dff30f329b4539ac068ed24b9756517c0e",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "1079a60225192e2ec27d503801cc92196d64b4b49b56761c58d6cb99a28d18d5"
+          "sha256": "b3131675623f79453c7a3ef6974662a082a58bae30bddfc5d6201395969f6332"
         }
       ]
     }

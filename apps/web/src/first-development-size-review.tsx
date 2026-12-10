@@ -9,7 +9,8 @@ import {useOriginalReadback} from "./first-development-board-work.js";
 const urls=createWebUrls(import.meta.env.BASE_URL);
 type Feedback={commentId:string;version:number;decision:"approved"|"changes_required"|"noted";
   text:string;occurredAt:string|null;occurredDate:string|null;recordedAt:string};
-type FeedbackView={sourceId:string;latestVersion:number;latestNote:Feedback|null;latestFinal:Feedback|null};
+type FeedbackView={sourceId:string;latestVersion:number;latestNote:Feedback|null;latestFinal:Feedback|null;
+  approvalOnly?:boolean;canRecordApproval?:boolean};
 type Artifact={artifactSetId:string;version:number;baseSizeTable:TechnicalSizeTable;pltAttachmentIds:string[]};
 type ReviewView={sourceId:string;taskId:string;comment:Feedback;canReuse:boolean;used:Artifact|null;candidate:Artifact|null;
   result:{id:string;decision:"reuse"|"revise";note:string;reviewedAt:string}|null};
@@ -28,10 +29,10 @@ export function FirstDevelopmentCustomerFeedback({sourceId}:{sourceId:string}){
   async function save(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     const original=ctl.view;
-    if(!original||ctl.busy||ctl.pending)return;
+    if(!original||original.canRecordApproval===false||ctl.busy||ctl.pending)return;
     const form=new FormData(event.currentTarget);
     const decision=(event.nativeEvent as SubmitEvent).submitter?.getAttribute("value")??"noted";
-    if(decision!=="noted"&&decision!=="approved"&&decision!=="changes_required")return;
+    if(decision!=="noted"&&decision!=="approved"&&decision!=="changes_required"||original.approvalOnly&&decision!=="approved")return;
     if(decision!=="noted"&&!await confirmInApp("登记为最终批复，并发给纸样师复核？"))return;
     const input=String(form.get("occurrence")??"");
     if((precision==="date"||precision==="instant")&&!input)return;
@@ -48,7 +49,7 @@ export function FirstDevelopmentCustomerFeedback({sourceId}:{sourceId:string}){
     {ctl.error&&<p role="alert">{ctl.error}</p>}
     {(ctl.pending||(!ctl.view&&ctl.error))&&<Button type="button" disabled={ctl.busy}
       onClick={async()=>{if(await ctl.submit()){setMessageText("");setEvidenceNote("");}}}>重新核对原记录</Button>}
-    {ctl.view&&<form onSubmit={event=>void save(event)}>
+    {ctl.view&&ctl.view.canRecordApproval!==false&&<form onSubmit={event=>void save(event)}>
       <fieldset disabled={ctl.busy||ctl.pending}>
         <label>评语<textarea required value={messageText} maxLength={4000} onChange={e=>setMessageText(e.currentTarget.value)}/></label>
         <label>依据说明<input required value={evidenceNote} maxLength={2000} onChange={e=>setEvidenceNote(e.currentTarget.value)}/></label>
@@ -58,9 +59,9 @@ export function FirstDevelopmentCustomerFeedback({sourceId}:{sourceId:string}){
         </select></label>
         {precision==="date"&&<label>实际反馈日期<input required name="occurrence" type="date"/></label>}
         {precision==="instant"&&<label>实际反馈时刻<input required name="occurrence" type="datetime-local"/></label>}
-        <div><Button type="submit" value="noted">保存评语</Button>
+        <div>{!ctl.view.approvalOnly&&<Button type="submit" value="noted">保存评语</Button>}
           <Button type="submit" value="approved">登记最终批复：认可</Button>
-          <Button type="submit" value="changes_required">登记最终批复：需修改</Button></div>
+          {!ctl.view.approvalOnly&&<Button type="submit" value="changes_required">登记最终批复：需修改</Button>}</div>
       </fieldset>
     </form>}
   </section>;
