@@ -110,7 +110,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     await admin.end();
   });
 
-  async function withApi(mode: "accepting" | "stopped" | undefined, run: (origin: string, browserOrigin: string) => Promise<void>, formal = false, webPort?: number) {
+  async function withApi(mode: "accepting" | "stopped" | undefined, run: (origin: string, browserOrigin: string) => Promise<void>, formal = false, webPort?: number, publication = false) {
     const port = await loopbackPort();
     const origin = "http://127.0.0.1:" + port;
     const browserOrigin = webPort === undefined ? origin : "http://127.0.0.1:" + webPort;
@@ -124,6 +124,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
         DINGTALK_QR_REDIRECT_URI: browserOrigin + "/auth/qr/callback", LOG_LEVEL: "warn",
         ...(mode ? { FIRST_DEVELOPMENT_PILOT_MODE: mode } : {}),
         ...(formal ? { FIRST_FORMAL_ORDER_PILOT_ENABLED: "true" } : {}),
+        ...(publication ? { FIRST_INSTRUCTION_PUBLISH_PILOT_ENABLED: "true" } : {}),
       },
     });
     const failures: string[] = [];
@@ -502,6 +503,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       expect((await request(origin, candidate, base + "/formal-order")).status).toBe(404);
     });
     const webPort = process.env.DX_C2_ADOPTION_BROWSER_EVIDENCE ? await loopbackPort() : undefined;
+    let formalOrderId="";
     await withApi("accepting", async (origin, browserOrigin) => {
       const call = (id: string, path: string, body?: unknown, key?: string, method?: string) =>
         request(origin, id, path, body, key, method, browserOrigin);
@@ -522,6 +524,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       const response = chromium ? null : await call(candidate, base + "/confirm", submitted, key);
       if (response) expect(response.status).toBe(200);
       const order = chromium?.order ?? await response!.json() as FormalOrderReceipt;
+      formalOrderId=order.productionOrderId;
       expect(order.sourceId).toBe(source);
       expect(order.lines.map(line => line.quantity)).toEqual([3, 4]);
       const table = (await db.query("SELECT to_regclass('digital_preparation_rule_adoptions') IS NOT NULL AS registered")).rows[0]?.registered;
@@ -551,7 +554,9 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
         [order.productionOrderId])).rejects.toMatchObject({ code: "55000" });
       const instruction = "/digital-production/orders/" + order.productionOrderId + "/instruction";
       expect((await call(merchandiser, instruction + "/publish", {}, "not-open")).status).toBe(404);
-      expect((await call(manager, "/digital-production/orders/" + order.productionOrderId + "/bulk-preparation")).status).toBe(404);
+      const preparation=await call(manager, "/digital-production/orders/" + order.productionOrderId + "/bulk-preparation");
+      expect(preparation.status).toBe(200);
+      expect(await preparation.json()).not.toHaveProperty("publishedInstruction");
       expect(await rows()).toEqual(first);
       const after = await absence();
       expect(after).toEqual({ ...before, orders: 1 });
@@ -561,6 +566,33 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
             foreignAuditRejected: true, updateRejected: true, publishingAndReadbackClosed: true }, null, 2) + "\n", { mode: 0o600 });
       }
     }, true, webPort);
+    await withApi("accepting",async origin=>{
+      expect(formalOrderId).not.toBe("");
+      const path="/digital-production/orders/"+formalOrderId+"/instruction";
+      const view=await (await request(origin,merchandiser,path)).json() as FirstInstructionDraft;
+      expect(view.readiness?.finalReasons).toContain("本单尚无当前实际收布的验布报告");
+      expect(view.readiness?.finalReasons).toContain("本轮尾查、客户最终认可及有效技术尺寸复核未齐");
+      const body:SaveFirstInstructionDraft={expectedVersion:view.version,orderVersion:view.order.version,
+        sourceRound:view.sourceRound,expectedDevelopmentBasis:view.developmentBasis,document:view.document};
+      const saved=await request(origin,merchandiser,path,body,"fresh-before-inspection","PUT");
+      expect(saved.status).toBe(200);
+      const draft=await saved.json() as FirstInstructionDraft;
+      const rejected=await request(origin,merchandiser,path+"/publish",{expectedVersion:draft.version,
+        orderVersion:draft.order.version,expectedDevelopmentBasis:draft.developmentBasis,
+        expectedReadinessRevision:draft.readiness?.revision,expectedPatternRevision:null},"no-effective-inspection");
+      expect(rejected.status).toBe(409);
+      expect(await rejected.text()).toContain("本单尚无当前实际收布的验布报告");
+      expect(await absence()).toEqual({...before,orders:1});
+      const counts=(await db.query(`SELECT
+        (SELECT count(*)::int FROM digital_instruction_versions WHERE production_order_id=$1) as snapshots,
+        (SELECT count(*)::int FROM digital_instruction_preparation_bases WHERE production_order_id=$1) as basis,
+        (SELECT count(*)::int FROM digital_production_commands WHERE command=$2) as receipts`,
+        [formalOrderId,"instruction:"+formalOrderId+":publish"])).rows[0];
+      expect(counts).toEqual({snapshots:0,basis:0,receipts:0});
+      const next=await request(origin,manager,"/digital-production/orders/"+formalOrderId+"/bulk-preparation");
+      expect(next.status).toBe(200);
+      expect(await next.json()).toMatchObject({publishedInstruction:null});
+    },true,undefined,true);
   }, 90_000);
 
   it("C2 canonical API saves authorized instruction drafts once without publishing or releasing cutting", async () => {
