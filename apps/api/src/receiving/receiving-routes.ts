@@ -1,7 +1,9 @@
-import { C3GarmentInspectionInput, type C3GarmentQuality } from "./c3-garment-quality.js";
+import { z } from "zod";
+import type { AttachmentService } from "../tools/attachments.js";
+import { c3ArrivalQualityPhoto, C3QualityLeadInput, C3GarmentInspectionInput, type C3GarmentQuality } from "./c3-garment-quality.js";
 import type { C3GarmentReceiving } from "./c3-garment-receiving.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { hasReceivingPackingRole, hasWarehouseReceivingRole } from "@dx-rework/contracts";
+import { CreateUploadIntentSchema, hasReceivingPackingRole, hasWarehouseReceivingRole } from "@dx-rework/contracts";
 import type { DeliveryNoteBasis, DeliveryNoteBasisChange } from "@dx-rework/contracts";
 import { isDeliveryNoteBasis } from "./receiving-delivery-note.js";
 
@@ -286,6 +288,7 @@ export type ReceivingHttpDependencies = Readonly<{
   service: ReceivingService;
   garmentReceiving?: C3GarmentReceiving;
   garmentQuality?: C3GarmentQuality;
+  garmentQualityFiles?: AttachmentService;
   root?: RootAuthority;
 }>;
 
@@ -359,7 +362,44 @@ export function registerReceivingRoutes(app: FastifyInstance, dependencies: Rece
     const service = dependencies.garmentQuality;
     const qualityActor = async (request:FastifyRequest) => businessActor(dependencies.root,
       await readUser(request),request.id,"todo:view");
+    const settings="/digital-production/orders/:orderId/qc-progress/settings";
+    app.get<{Params:{orderId:string}}>(settings,async(request,reply)=>{
+      void reply.header("Cache-Control","no-store");
+      return service.settings(await qualityActor(request),batchId(request.params.orderId));
+    });
+    app.post<{Params:{orderId:string}}>(settings,async request=>{
+      const input=C3QualityLeadInput.safeParse(request.body);
+      if(!input.success)throw new ApplicationError("VALIDATION_ERROR","请核对质检负责人配置版本",400);
+      return service.assign(await qualityActor(request),batchId(request.params.orderId),input.data,idempotencyKey(request));
+    });
     const path="/receiving/receipts/:receiptId/quality";
+    const files=dependencies.garmentQualityFiles;
+    if(files){
+      const target=z.object({quantityVersion:z.uuid()}).strict();
+      const upload=target.extend({upload:CreateUploadIntentSchema});
+      const invalid=()=>new ApplicationError("VALIDATION_ERROR","请核对原质检批次及图片",400);
+      app.post<{Params:{receiptId:string}}>(path+"/upload-intents",async(request,reply)=>{
+        const data=upload.safeParse(request.body);
+        if(!data.success||!["image/jpeg","image/png","image/webp"].includes(data.data.upload.mimeType))throw invalid();
+        const actor=await qualityActor(request);
+        await service.authorizeUpload(actor,batchId(request.params.receiptId),data.data.quantityVersion);
+        return reply.code(201).send(await files.createUploadIntent(actor,data.data.upload));
+      });
+      app.post<{Params:{receiptId:string;attachmentId:string}}>(path+"/photos/:attachmentId/finalize",async request=>{
+        const data=target.safeParse(request.body);
+        if(!data.success)throw invalid();
+        const actor=await qualityActor(request);
+        await service.authorizeUpload(actor,batchId(request.params.receiptId),data.data.quantityVersion);
+        return files.finalize(actor,batchId(request.params.attachmentId));
+      });
+      app.get<{Params:{receiptId:string;eventId:string;attachmentId:string}}>(path+"/:eventId/photos/:attachmentId",async(request,reply)=>{
+        void reply.header("Cache-Control","no-store");
+        const actor=await qualityActor(request),receipt=batchId(request.params.receiptId),event=batchId(request.params.eventId),attachment=batchId(request.params.attachmentId);
+        const grant=await files.createDownloadIntent(actor,attachment,binding=>binding.entityType===c3ArrivalQualityPhoto
+          &&binding.entityId===event?service.canReadPhoto(actor,receipt,event,attachment):Promise.resolve(false),"inline",undefined,{requireBound:true});
+        return reply.redirect(grant.downloadUrl);
+      });
+    }
     app.get<{Params:{receiptId:string}}>(path,async(request,reply)=>{
       void reply.header("Cache-Control","no-store");
       return service.read(await qualityActor(request),batchId(request.params.receiptId));

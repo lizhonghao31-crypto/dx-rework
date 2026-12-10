@@ -268,5 +268,6 @@
       "version": "0265_m2c_native_garment_receipt_link",
       "checksum": "06099bc323a6e121ba2c3335557ecbc37b8fcb512d766b3e5b805ac413c1b630"
     }
+    ,{"version": "0266_m2c_native_garment_qc_handoff", "checksum": "ebd0b53aa9ee71059ff1a48ef99f710078abc8d03f99d2dcfe03f2232dfa1b23"}
   ]
 }

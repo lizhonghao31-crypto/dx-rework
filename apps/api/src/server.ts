@@ -315,6 +315,7 @@ const app = buildApp({
     service: receivingService,
     garmentReceiving,
     garmentQuality,
+    garmentQualityFiles: attachments,
     root: rootAuthority,
   },
   cutting: {

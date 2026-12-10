@@ -1,3 +1,4 @@
+import { prepareAttachmentForUpload, sha256Hex } from "./attachment-upload.js";
 import { Button, Surface } from "@dx-rework/ui";
 import { useEffect, useRef, useState } from "react";
 import { createWebUrls } from "../url-contract.js";
@@ -5,7 +6,7 @@ import { createClientRequestId } from "./client-request-id.js";
 
 const { apiUrl, pageUrl } = createWebUrls(import.meta.env.BASE_URL);
 type Receipt = { orderNumber:string; poNumber:string; supplierName:string; quantity:number; quantityVersion:string;
-  result:{qualifiedQuantity:number;problem:string}|null };
+  result:{eventId?:string;qualifiedQuantity:number;problem:string;attachmentIds?:string[]}|null };
 
 export function C3GarmentQualityPanel({receiptId}:{receiptId:string}) {
   const [receipt,setReceipt]=useState<Receipt|null>(null);
@@ -13,7 +14,9 @@ export function C3GarmentQualityPanel({receiptId}:{receiptId:string}) {
   const [quantity,setQuantity]=useState("");
   const [error,setError]=useState("");
   const [result,setResult]=useState("");
-  const [busy,setBusy]=useState(false);
+  const [busy,setBusy]=useState(false),[uploading,setUploading]=useState(false);
+  const [timeMode,setTimeMode]=useState<"now"|"reported">("now"),[reported,setReported]=useState("");
+  const [photos,setPhotos]=useState<{id:string;name:string}[]>([]);
   const [version,setVersion]=useState(0);
   const key=useRef<string|null>(null),inFlight=useRef(false);
   const url=apiUrl(`receiving/receipts/${encodeURIComponent(receiptId)}/quality`);
@@ -31,7 +34,8 @@ export function C3GarmentQualityPanel({receiptId}:{receiptId:string}) {
     return ()=>controller.abort();
   },[url,version]);
   const submit=async ()=>{
-    if(!receipt || inFlight.current)return;
+    if(!receipt || inFlight.current||uploading)return;
+    if(timeMode==="reported"&&!reported){setError("请选择实际检查完成时间");return;}
     if(!/^\d+$/.test(quantity) || Number(quantity)>receipt.quantity || Number(quantity)<receipt.quantity&&!problem.trim()){
       setError("请核对本批合格数量，存在次品时请填写具体问题");return;
     }
@@ -40,12 +44,35 @@ export function C3GarmentQualityPanel({receiptId}:{receiptId:string}) {
       key.current??=createClientRequestId();
       const response=await fetch(url,{credentials:"include",method:"POST",
         headers:{"content-type":"application/json","idempotency-key":key.current},
-        body:JSON.stringify({quantityVersion:receipt.quantityVersion,qualifiedQuantity:Number(quantity),problem})});
+        body:JSON.stringify({quantityVersion:receipt.quantityVersion,qualifiedQuantity:Number(quantity),problem,timeMode,
+          ...(timeMode==="reported"?{occurredAt:new Date(reported+":00+08:00").toISOString()}:{}),attachmentIds:photos.map(p=>p.id)})});
       const body=await response.json();
       if(!response.ok)throw new Error(body.error?.message??"质检未保存");
       key.current=null;setResult("本批成衣到仓质检已登记");setVersion(v=>v+1);
     }catch(cause){setError(cause instanceof Error?cause.message:"质检未保存");}
     finally{setBusy(false);inFlight.current=false;}
+  };
+  const uploadPhotos=async (files:File[])=>{
+    if(!receipt||busy||uploading||!files.length)return;
+    if(photos.length+files.length>10){setError("检查图片最多 10 张");return;}
+    setUploading(true);setError("");
+    const post=async(path:string,body:unknown)=>{
+      const response=await fetch(url+path,{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+      const data=await response.json();if(!response.ok)throw new Error(data.error?.message??"检查图片未上传");return data;
+    };
+    try{
+      for(const original of files){
+        const file=await prepareAttachmentForUpload(original);
+        const intent=await post("/upload-intents",{quantityVersion:receipt.quantityVersion,upload:{
+          filename:file.name,mimeType:file.type,sizeBytes:file.size,sha256:await sha256Hex(file)}});
+        const form=new FormData();for(const [field,value] of Object.entries(intent.uploadFields as Record<string,string>))form.append(field,value);
+        form.append("file",file);
+        const response=await fetch(intent.uploadUrl,{method:"POST",body:form});if(!response.ok)throw new Error("检查图片上传失败");
+        await post(`/photos/${intent.attachmentId}/finalize`,{quantityVersion:receipt.quantityVersion});
+        key.current=null;setPhotos(items=>[...items,{id:intent.attachmentId,name:original.name}]);
+      }
+    }catch(error){setError(error instanceof Error?error.message:"检查图片未上传");}
+    finally{setUploading(false);}
   };
   return <main className="receiving-shell receiving-governed">
     <a href={pageUrl("/ui/my-tasks")}>返回我的待办</a>
@@ -54,13 +81,24 @@ export function C3GarmentQualityPanel({receiptId}:{receiptId:string}) {
       {result&&<p role="status">{result}</p>}
       {error&&<p role="alert">{error}</p>}
       {receipt?<><p>{receipt.orderNumber} · PO {receipt.poNumber} · {receipt.supplierName}</p><p>本批实际到仓 {receipt.quantity} 件</p>
-        {receipt.result?<p>已检查 · 合格 {receipt.result.qualifiedQuantity} 件 {receipt.result.problem}</p>
+        {receipt.result?<><p>已检查 · 合格 {receipt.result.qualifiedQuantity} 件 {receipt.result.problem}</p>
+          {receipt.result.eventId&&receipt.result.attachmentIds?.map((id,index)=><p key={id}><a target="_blank" rel="noreferrer"
+            href={`${url}/${receipt.result!.eventId}/photos/${id}`}>查看检查图片 {index+1}</a></p>)}</>
         :<form onSubmit={event=>{event.preventDefault();void submit();}}>
           <label className="receiving-field">合格数量<input type="number" min="0" max={receipt.quantity} step="1" value={quantity}
             disabled={busy} onChange={event=>{key.current=null;setQuantity(event.target.value);}}/></label>
           <label className="receiving-field">质量问题<textarea maxLength={1000} value={problem} disabled={busy}
             onChange={event=>{key.current=null;setProblem(event.target.value);}}/></label>
-          <Button type="submit" disabled={busy}>登记本批质检</Button>
+          <label className="receiving-field">检查完成时间<select disabled={busy} value={timeMode}
+            onChange={event=>{key.current=null;setTimeMode(event.target.value==="reported"?"reported":"now");}}>
+            <option value="now">现场登记</option><option value="reported">补报未核实</option></select></label>
+          {timeMode==="reported"&&<label className="receiving-field">实际完成时间（北京时间）
+            <input type="datetime-local" value={reported} disabled={busy} onChange={event=>{key.current=null;setReported(event.target.value);}}/></label>}
+          <label className="receiving-field">检查图片<input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy||uploading}
+            onChange={event=>{const files=Array.from(event.target.files??[]);event.target.value="";void uploadPhotos(files);}}/></label>
+          {photos.map(photo=><p key={photo.id}>{photo.name} <Button type="button" variant="secondary" disabled={busy||uploading}
+            onClick={()=>{key.current=null;setPhotos(items=>items.filter(item=>item.id!==photo.id));}}>移除检查图片</Button></p>)}
+          <Button type="submit" disabled={busy||uploading}>登记本批质检</Button>
         </form>}</>:!error&&<p role="status">正在读取原实收批次…</p>}
     </Surface>
   </main>;

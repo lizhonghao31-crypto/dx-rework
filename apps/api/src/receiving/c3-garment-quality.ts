@@ -1,7 +1,9 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
 import type { TodoResponse } from "@dx-rework/contracts";
+import { memberCanWriteModule } from "../access/member-module-policy.js";
+import { TaskLifecycleRepository } from "../production-platform/task-lifecycle-repository.js";
 import { isRootActor } from "../access/business-authority.js";
 import { firstDevelopmentActiveRole } from "../production-platform/first-development-settings.js";
 import { ApplicationError } from "../platform/errors.js";
@@ -11,11 +13,20 @@ type DB = Pick<PoolClient,"query">;
 type Receipt = {
   receiptId: string; eventId: string; orderId: string; lineId: string; orderNumber: string; poNumber: string;
   color: string; supplierName: string; cuttingOrderId: string; createdBy: string; merchandiserId: string;
-  quantityVersion: string; quantity: number; receivedAt: Date; result: {qualifiedQuantity:number;problem:string;occurredAt:string}|null;
+  quantityVersion: string; quantity: number; receivedAt: Date; productionId: string; batchId:string; caseId:string; receivedDate:string|null;
+  result: {eventId?:string;qualifiedQuantity:number;problem:string;occurredAt:string;attachmentIds?:string[]}|null;
 };
 export const C3GarmentInspectionInput = z.object({
-  quantityVersion: z.uuid(), qualifiedQuantity: z.number().int().nonnegative(), problem: z.string().trim().max(1000),
-}).strict();
+  quantityVersion: z.uuid(), qualifiedQuantity: z.number().int().nonnegative(), problem: z.string().trim().max(2000),
+  timeMode:z.enum(["now","reported"]).default("now"),occurredAt:z.iso.datetime({offset:true}).optional(),
+  attachmentIds:z.array(z.uuid()).max(10).refine(ids=>new Set(ids).size===ids.length).default([]),
+}).strict().superRefine((value,ctx)=>{
+  if(value.timeMode==="now"?value.occurredAt!==undefined:value.occurredAt===undefined)
+    ctx.addIssue({code:"custom",path:["occurredAt"],message:"现场登记使用服务器时间，补报须填写实际完成时间"});
+});
+export const C3QualityLeadInput=z.object({expectedVersion:z.number().int().nonnegative(),qualityLeadId:z.uuid().nullable()}).strict();
+export const c3ArrivalQualityPhoto="digital_garment_receipt_qc";
+const conflict=(message:string):never=>{throw new ApplicationError("CONFLICT",message,409);};
 const denied = (): never => { throw new ApplicationError("FORBIDDEN","当前岗位无权办理本批成衣到仓质检",403); };
 
 const sql = `SELECT r.receipt_id AS "receiptId",e.event_id AS "eventId",o.production_order_id AS "orderId",
@@ -23,7 +34,8 @@ const sql = `SELECT r.receipt_id AS "receiptId",e.event_id AS "eventId",o.produc
   production.supplier_name_snapshot AS "supplierName",r.cutting_order_id AS "cuttingOrderId",
   o.created_by AS "createdBy",o.primary_merchandiser_id AS "merchandiserId",
   coalesce(corrected.correction_id,r.receipt_id) AS "quantityVersion",coalesce(corrected.actual_quantity,r.actual_quantity)::int AS quantity,
-  r.received_at AS "receivedAt", inspection.after_state AS result
+  production.production_order_id AS "productionId",b.receiving_batch_id AS "batchId",source.sourcing_case_id AS "caseId",
+  r.received_at AS "receivedAt", CASE WHEN e.after_state->'backfilled'='true'::jsonb THEN e.after_state->>'receivedDate' END AS "receivedDate",coalesce(fact.result,inspection.after_state) AS result
  FROM receiving_receipts r JOIN receiving_batches b USING(receiving_batch_id)
  JOIN operation_events e ON e.event_id=r.operation_event_id AND e.action='receiving.receipt.create'
  JOIN digital_production_orders o ON o.production_order_id::text=e.after_state#>>'{garmentReceiptScope,orderId}'
@@ -41,6 +53,9 @@ const sql = `SELECT r.receipt_id AS "receiptId",e.event_id AS "eventId",o.produc
    AND ship.operation_event_id::text=e.after_state#>>'{garmentReceiptScope,shipmentEventId}'
  LEFT JOIN LATERAL (SELECT c.correction_id,c.actual_quantity FROM receiving_receipt_corrections c WHERE c.receipt_id=r.receipt_id
    ORDER BY c.created_at DESC,c.correction_id DESC LIMIT 1) corrected ON true
+ LEFT JOIN LATERAL (SELECT f.payload || jsonb_build_object('eventId',f.event_id,'occurredAt',f.occurred_at) AS result
+   FROM digital_production_task_events f WHERE f.resource_kind='order' AND f.resource_id=o.production_order_id AND f.event_kind='garment_receipt_qc'
+     AND f.payload->>'receiptId'=r.receipt_id::text AND f.payload->>'quantityVersion'=coalesce(corrected.correction_id,r.receipt_id)::text) fact ON true
  LEFT JOIN LATERAL (SELECT a.after_state FROM operation_events a WHERE a.entity_type='receiving_receipt'
    AND a.entity_id=r.receipt_id::text AND a.action='receiving.garment_quality.record'
    AND a.after_state->>'quantityVersion'=coalesce(corrected.correction_id,r.receipt_id)::text
@@ -57,9 +72,9 @@ export class C3GarmentQuality {
   }
   private async technicalScope(db: DB, actor: TrustedActorContext, receipt: Receipt) {
     if(isRootActor(actor))return true;
+    if((await db.query("SELECT quality_lead_id FROM digital_qc_supervision_settings WHERE production_order_id=$1 ORDER BY version DESC LIMIT 1",[receipt.orderId])).rows[0]?.quality_lead_id===actor.actorId)return true;
     // No blanket grant to a QC role. Preserve the Release's existing technical
-    // readers available on this branch. An independent assigned QC requires the
-    // original order-level scope/assignment, not a guessed default recipient.
+    // readers available on this branch.
     for (const role of ["owner_group","production_management","pmc","pattern_room_supervisor","development_clerk"]) {
       if(actor.actorRoles.includes(role)&&await firstDevelopmentActiveRole(db,actor.actorId,role))return true;
     }
@@ -67,6 +82,63 @@ export class C3GarmentQuality {
       await firstDevelopmentActiveRole(db,actor.actorId,"sample_designer"))return true;
     return actor.actorId===receipt.merchandiserId && actor.actorRoles.includes("order_merchandiser") &&
       await firstDevelopmentActiveRole(db,actor.actorId,"order_merchandiser");
+  }
+  private async manager(db:DB,actor:TrustedActorContext,lock=false){
+    if(!this.enabled)return false;
+    if(isRootActor(actor))return true;
+    if(!await memberCanWriteModule(db,actor.actorId,"sourcing"))return false;
+    for(const role of ["owner_group","production_management"])
+      if(actor.actorRoles.includes(role)&&await firstDevelopmentActiveRole(db,actor.actorId,role,lock))return true;
+    return false;
+  }
+  private async eligibleOrder(db:DB,id:string) {
+    const found=await db.query(`SELECT 1 FROM digital_sourcing_po_bindings binding
+      JOIN sourcing_cases source ON source.sourcing_case_id=binding.sourcing_case_id AND source.deleted_at IS NULL
+      JOIN sourcing_production_orders production ON production.sourcing_case_id=source.sourcing_case_id
+       AND production.operation_event_id IS NOT NULL
+      JOIN operation_events dispatch ON dispatch.event_id=production.operation_event_id AND dispatch.action='sourcing.production.dispatch'
+       AND dispatch.after_state#>>'{nativeDispatch,orderId}'=binding.production_order_id::text
+     WHERE binding.production_order_id=$1 AND NOT EXISTS(SELECT 1 FROM sourcing_production_exclusions x
+       WHERE x.production_order_id=production.production_order_id) LIMIT 1`,[id]);
+    if(!found.rowCount)return denied();
+  }
+  private async lead(db:DB,id:string){
+    const row=(await db.query<{version:number;qualityLeadId:string|null}>(`SELECT version,quality_lead_id AS "qualityLeadId"
+      FROM digital_qc_supervision_settings WHERE production_order_id=$1 ORDER BY version DESC LIMIT 1`,[id])).rows[0];
+    return row??{version:0,qualityLeadId:null};
+  }
+  async settings(actor:TrustedActorContext,id:string){
+    if(!await this.manager(this.pool,actor))return denied();
+    await this.eligibleOrder(this.pool,id);
+    const users=(await this.pool.query<{id:string;displayName:string}>(`SELECT DISTINCT u.id,u.display_name AS "displayName" FROM app_users u
+      JOIN user_role_assignments a ON a.user_id=u.id AND a.role_code='quality_control' AND a.revoked_at IS NULL
+      JOIN business_roles r ON r.role_code=a.role_code AND r.enabled
+      WHERE u.enabled AND NOT u.manual_access_disabled AND member_module_can_write(u.id,'sourcing')
+        AND EXISTS(SELECT 1 FROM identity_mappings m WHERE m.user_id=u.id AND m.active AND m.employed)
+      ORDER BY "displayName",u.id`)).rows;
+    return {...await this.lead(this.pool,id),users};
+  }
+  async assign(actor:TrustedActorContext,id:string,input:z.infer<typeof C3QualityLeadInput>,key:string){
+    const db=await this.pool.connect();
+    try{
+      await db.query("BEGIN");
+      await new TaskLifecycleRepository(db).holdLifecycleLock();
+      if(!await this.manager(db,actor,true))return denied();
+      await this.eligibleOrder(db,id);
+      const saved=await this.idempotency.execute(db,{scope:"digital.qc.settings",actorKey:actor.actorId,key,
+        requestHash:createHash("sha256").update(JSON.stringify([id,input])).digest("hex"),expiresAt:new Date(Date.now()+86400000)},async()=>{
+        if((await this.lead(db,id)).version!==input.expectedVersion)conflict("质检负责人配置已变化，请重新读取");
+        if(input.qualityLeadId&&(!await firstDevelopmentActiveRole(db,input.qualityLeadId,"quality_control",true)
+          ||!await memberCanWriteModule(db,input.qualityLeadId,"sourcing")))conflict("只能指定在职、有原岗位权限的 QC");
+        const auditId=randomUUID(),version=input.expectedVersion+1;
+        await db.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state)
+          VALUES($1,$2,$3,'digital.qc.settings','digital_production_order',$4,$5)`,[auditId,actor.requestId,actor.actorId,id,JSON.stringify(input)]);
+        await db.query(`INSERT INTO digital_qc_supervision_settings(production_order_id,version,quality_lead_id,changed_by,audit_id)
+          VALUES($1,$2,$3,$4,$5)`,[id,version,input.qualityLeadId,actor.actorId,auditId]);
+        return {statusCode:200,response:{version,qualityLeadId:input.qualityLeadId,committed:true}};
+      });
+      await db.query("COMMIT");return saved.response;
+    }catch(error){await db.query("ROLLBACK");throw error;}finally{db.release();}
   }
   private async receipt(db: DB, receiptId: string) {
     return (await db.query<Receipt>(sql+" AND r.receipt_id=$1",[receiptId])).rows[0]??null;
@@ -76,16 +148,30 @@ export class C3GarmentQuality {
     if(!receipt||!await this.technicalScope(db,actor,receipt))return denied();
     return receipt;
   }
+  async authorizeUpload(actor:TrustedActorContext,id:string,quantityVersion:string){
+    if(!await this.role(this.pool,actor))return denied();
+    const r=await this.authorizedReceipt(this.pool,actor,id);
+    if(r.quantityVersion!==quantityVersion||r.result)conflict("本批实收数量版本已变或已办理，请重新读取");
+  }
+  async canReadPhoto(actor:TrustedActorContext,id:string,eventId:string,attachmentId:string){
+    if(!await this.role(this.pool,actor))return false;
+    const receipt=await this.receipt(this.pool,id);
+    return Boolean(receipt&&await this.technicalScope(this.pool,actor,receipt)&&(await this.pool.query(`SELECT 1
+      FROM digital_production_task_events WHERE event_id=$1 AND resource_kind='order' AND resource_id=$2
+       AND event_kind='garment_receipt_qc' AND payload->>'receiptId'=$3 AND payload->'attachmentIds' ? $4`,
+    [eventId,receipt.orderId,receipt.receiptId,attachmentId])).rowCount);
+  }
   async read(actor: TrustedActorContext,id:string){
     if(!await this.role(this.pool,actor))return denied();
     const r=await this.authorizedReceipt(this.pool,actor,id);
     return { receiptId:r.receiptId,quantityVersion:r.quantityVersion,orderNumber:r.orderNumber,poNumber:r.poNumber,
-      color:r.color,supplierName:r.supplierName,quantity:r.quantity,receivedAt:r.receivedAt,result:r.result };
+      color:r.color,supplierName:r.supplierName,quantity:r.quantity,receivedAt:r.receivedDate?null:r.receivedAt,receivedDate:r.receivedDate,result:r.result };
   }
   async record(actor: TrustedActorContext,id:string,input:z.infer<typeof C3GarmentInspectionInput>,key:string) {
     const db=await this.pool.connect();
     try {
       await db.query("BEGIN");
+      await new TaskLifecycleRepository(db).holdLifecycleLock();
       if(!await this.role(db,actor,true))return denied();
       const prior=await this.authorizedReceipt(db,actor,id);
       const hash=createHash("sha256").update(JSON.stringify([id,input])).digest("hex");
@@ -93,16 +179,39 @@ export class C3GarmentQuality {
         expiresAt:new Date(Date.now()+86400000)},async()=>{
         // Share Main's existing original cutting-scope lock with corrections.
         await db.query("SELECT pg_advisory_xact_lock(hashtext($1))",[`cutting:${prior.cuttingOrderId}`]);
+        // Exclusion and original receipt removal cannot race a signed inspection.
+        await db.query("SELECT 1 FROM sourcing_cases WHERE sourcing_case_id=$1 FOR UPDATE",[prior.caseId]);
+        await db.query("SELECT 1 FROM sourcing_production_orders WHERE production_order_id=$1 FOR UPDATE",[prior.productionId]);
+        await db.query("SELECT 1 FROM receiving_receipts WHERE receipt_id=$1 FOR UPDATE",[id]);
+        await db.query("SELECT 1 FROM receiving_batches WHERE receiving_batch_id=$1 FOR UPDATE",[prior.batchId]);
         const current=await this.authorizedReceipt(db,actor,id);
         if(current.quantityVersion!==input.quantityVersion || current.result)
           throw new ApplicationError("CONFLICT","本批实收数量版本已变或已办理，请重新读取",409);
         if(input.qualifiedQuantity>current.quantity || (input.qualifiedQuantity<current.quantity&&!input.problem))
           throw new ApplicationError("VALIDATION_ERROR","核对本批实收，存在不合格时请填写具体问题",400);
-        const now=(await db.query<{at:Date}>("SELECT CURRENT_TIMESTAMP AS at")).rows[0]!.at;
-        if(now<current.receivedAt)throw new ApplicationError("CONFLICT","到仓质检不能早于原实收",409);
-        const eventId=await this.events.append(db,actor,{
+        const now=(await db.query<{at:Date}>("SELECT clock_timestamp() AS at")).rows[0]!.at;
+        const when=input.timeMode==="now"?now.getTime():Date.parse(input.occurredAt??"");
+        if(!Number.isFinite(when)||when<(current.receivedDate?Date.parse(`${current.receivedDate}T00:00:00+08:00`):current.receivedAt.getTime())||when>now.getTime())
+          conflict("检查完成时间不能早于到仓范围或晚于当前时间");
+        const occurredAt=new Date(when).toISOString();
+        if(input.attachmentIds.length){
+          const photos=await db.query(`SELECT attachment_id FROM attachments
+            WHERE attachment_id=ANY($1::uuid[]) AND uploaded_by=$2 AND status='ready'
+             AND entity_type IS NULL AND entity_id IS NULL AND mime_type IN ('image/jpeg','image/png','image/webp')
+            ORDER BY attachment_id FOR UPDATE`,[input.attachmentIds,actor.actorId]);
+          if(photos.rowCount!==input.attachmentIds.length)conflict("检查图片须由本人上传并可用，不可引用他人或已绑定图片");
+        }
+        const eventId=randomUUID(),payload={receiptId:id,quantityVersion:input.quantityVersion,
+          quantity:current.quantity,qualifiedQuantity:input.qualifiedQuantity,problem:input.problem,
+          timeMode:input.timeMode,occurredAt,attachmentIds:input.attachmentIds,snapshotId:null};
+        await db.query(`INSERT INTO digital_production_task_events(event_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,payload)
+          VALUES($1,'order',$2,'garment_receipt_qc',$3,$4,$5,$6)`,
+        [eventId,current.orderId,actor.actorId,occurredAt,input.timeMode==="now"?"现场登记":"补报未核实",JSON.stringify(payload)]);
+        if(input.attachmentIds.length)await db.query("UPDATE attachments SET entity_type=$1,entity_id=$2,updated_at=CURRENT_TIMESTAMP WHERE attachment_id=ANY($3::uuid[])",
+          [c3ArrivalQualityPhoto,eventId,input.attachmentIds]);
+        await this.events.append(db,actor,{
           action:"receiving.garment_quality.record",entityType:"receiving_receipt",entityId:id,
-          after:{receiptId:id,orderId:current.orderId,lineId:current.lineId,quantity:current.quantity,...input,occurredAt:now.toISOString()},
+          after:{...payload,eventId,orderId:current.orderId,lineId:current.lineId},
         });
         return {statusCode:201,response:{eventId,receiptId:id,quantityVersion:input.quantityVersion}};
       });
