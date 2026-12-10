@@ -1,113 +1,124 @@
 {
   "version": 1,
-  "base": "b28f8d1ce9e1dc0b6c61094e115e47d72fa4f7d9",
+  "base": "80aa26299462f8cb9ed699eceed3098c213c5192",
   "risk": "full",
-  "sourceFingerprint": "4089627e58725fc5d14952e5a64c20c3993b7ff3245cc3fb96ba563d2a256426",
+  "sourceFingerprint": "5fa7ddea3c0a7d5f19232a01da8be1d1c2ed06145d9ac07ec7eeaa3597cd6bde",
   "rules": [
     {
-      "rule": "有效主跟单即使没有活动待办，也只按原订单号或正式 PO 查本人负责且同源的正式订单，只读当前正式指针对应的快照。未发布、草稿、无关同岗位与 OFF 不因本入口取得制单。",
-      "source": "本次只接原 #1109 中的主跟单查单切片。固定基线 b28f8d1，职责及 PO 边界已审；最初工作区对照、同源 PG 回归和真实 HTTP 结果见 libfile_fde3_f-371f9b0f0ac08191a83f81b60203c9a4_c8d3bf5d609c8191bce6411a30e94d44。",
+      "rule": "正式发厂后的同一母单生产进度只读取可信执行与原工厂决定。空单、无权、失配及停用不会返回全量。",
+      "source": "原 #1057 母单范围口径及批准的 M3 切片。本地底版串单、候选 A 实报 6/7 与合法 B 为空的原始证据 libfile_fde3_f-2f809293311c81919a54700e0e71a5b7_c8d3bf5d609c8191bce6411a30e94d44",
       "writes": [
-        "apps/api/src/production-platform/formal-order-routes.ts#merchandiserOrders",
-        "apps/api/src/production-platform/first-instruction-draft.ts#readMerchandiserPublication",
-        "tests/integration/m2b-first-development-postgres.test.ts#publication-only merchant lookup"
+        "apps/api/src/server.ts#new ProductionDashboardService",
+        "apps/api/src/sourcing/production-dashboard-mother.ts#readProductionDashboardMother",
+        "apps/api/src/sourcing/production-dashboard-routes.ts#ProductionDashboardMotherDetailQuerySchema",
+        "apps/api/src/sourcing/production-dashboard-service.ts#requireMotherScope",
+        "packages/contracts/src/production-dashboard.ts#ProductionDashboardMotherDetailQuerySchema",
+        "tests/integration/m2b-first-development-postgres.test.ts#stopped publication, and publication-only merchant lookup"
       ],
       "reads": [
-        "apps/api/src/production-platform/first-development-reservation-routes.ts#registerFormalOrderRoutes",
+        "apps/api/src/sourcing/production-reporting-service.ts#productionVisibility",
         "apps/api/src/production-platform/first-development-settings.ts#firstDevelopmentActiveRole",
-        "apps/api/src/sourcing/sourcing-routes.ts#listCases",
-        "apps/api/src/production-platform/first-instruction-draft.ts#readPublished"
+        "apps/web/src/production-dashboard-page.tsx#ProductionDashboardPage"
       ],
       "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts#C2 canonical API saves authorized instruction drafts once without publishing or releasing cutting"
+        "tests/integration/sourcing-pr03-postgres.test.ts#preserves the previous dashboard risk",
+        "tests/integration/m2b-first-development-postgres.test.ts#C2 canonical API saves authorized instruction drafts"
       ],
       "newTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts#publication-only merchant lookup"
+        "tests/integration/m2b-first-development-postgres.test.ts#motherPath"
       ],
-      "initialization": "仍由现行正式单 pilot 注册，两条新 GET 不落库，也不改初始化、迁移、历史或其他流程；原旧制单、原外发与既有权限不重接。旧合成底版同测试因无新接口返回 404。",
-      "dateAndPermission": "只使用现行授权角色、todo:view 和本单当前主跟单，保留原制单版本、同源及原件限制。OFF 不注册。无关跟单不出目录、直读 404；客户、工厂、二跟单和其他事项不纳入。",
-      "expectation": "确切 PO 命中、当前发布 V1 与后存草稿 V2 分离、未公开制单无版本、权限拒绝及 OFF 下关闭。旧制单与外发响应保留；第一页对、越界空页总数不漂，未宣称第二页有数据。",
+      "initialization": "复用原服务注册与正式业务开关，低权限只读快照，无迁移或历史写入。真实数据库没有 Release 的多厂分配表，不接换厂。旧全量看板保持原无范围读取和按执行详情。",
+      "dateAndPermission": "只在现行原看板能力基础上核活跃主跟单和正式同版母单，保留已鉴别 Root 路径，保持工厂原批准版本和原进度事实，不变日期或新授权。",
+      "expectation": "A 位于同一原单显示实报 6/7，B 只读到合法空结果。错母单／工厂决定、他人、关闭或无效绑定明确拒绝，普通旧看板原入口仍能读及返回。",
       "checks": [
-        "m2b-merch-lookup-postgres"
+        "mother-api-postgres",
+        "mother-lazy-browser"
       ]
     },
     {
-      "rule": "在已启用正式业务的原跟单菜单查单，打开当前正式版本，并回到原 PO、原页与原行。只读入口不增加流程按钮，不改变原待办、报价、旧收货或看板。",
-      "source": "原入口、同单双 PO 和当前正式 V1 的真实 Chromium／PostgreSQL 复核见 libfile_fde3_f-684d6d0a8654819191fa80980969f076_c8d3bf5d609c8191bce6411a30e94d44；8b2da55 至 1d995d3 产品源码相同，原实办不重复。",
+      "rule": "旧总看板和原跟单页不加载新版页面，通过现有母单范围路由校验的分支才按需加载；无效范围保留报错且不回退。",
+      "source": "协调方对 1977ab6 的唯一开 PR 前差异复核。原母单 A/B、刷新、筛厂、重置及返回证据 libfile_fde3_f-2f809293311c81919a54700e0e71a5b7_c8d3bf5d609c8191bce6411a30e94d44",
       "writes": [
-        "apps/web/src/App.tsx#MerchandiserOrderLookup",
-        "apps/web/src/components.tsx#merchandiserPilotUserId",
-        "apps/web/src/merchandiser-order-lookup.tsx#originalRow",
-        "apps/web/src/production-instruction-panel.tsx#publishedView"
+        "apps/web/src/App.tsx#readProductionMotherProgressRoute",
+        "apps/web/src/merchandiser-order-lookup.tsx#productionMotherProgressHref",
+        "apps/web/src/production-mother-progress-route.ts#readProductionMotherProgressRoute",
+        "apps/web/src/production-mother-progress-page.tsx#ProductionMotherProgressPage"
       ],
       "reads": [
+        "apps/web/src/production-dashboard-page.tsx#ProductionProgressBars",
         "apps/web/src/internal-navigation.ts#navigateInternalPage",
-        "apps/web/src/list-pagination.tsx#ListPagination",
-        "apps/web/src/first-development-execution-client.ts#firstDevelopmentExecutionRequest",
-        "apps/web/src/sourcing-workspace-page.tsx#OrderListPage"
+        "apps/web/src/list-pagination.tsx#ListPagination"
       ],
       "oldTests": [
-        "tests/unit/mobile-bottom-navigation.test.ts",
-        "tests/unit/workflow-navigation-access-contract.test.ts"
+        "tests/integration/sourcing-pr03-postgres.test.ts#reports within assigned scope",
+        "tests/integration/m2b-first-development-postgres.test.ts#stopped publication, and publication-only merchant lookup"
       ],
       "newTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts#publication-only merchant lookup"
+        "tests/integration/m2b-first-development-postgres.test.ts#motherPath"
       ],
-      "initialization": "原壳在会话授权且实际 pilot 正式状态成立时才显示入口，OFF 不展示。沿用现有制单面板、路由与分页组件；深链接和返回参数不新增服务端权限。",
-      "dateAndPermission": "前端仅引导主跟单使用按当前会话重新核权的读口。既有 Main 旧入口不会进入新目录，不并历单；返回保留授权查询与本行焦点。",
-      "expectation": "停收时真实账号无待办查同源双 PO，返回原行，页面读 V1 而不是 V2，后存草稿只能走原编辑口。复用源字节相同的已审浏览器原件及现有导航回归，不将此次 CI 当线上验收。",
+      "initialization": "页面入口用 React.lazy 与局部 Suspense。路线校验与 href helper 从页面移到小模块，保留原 schema、错误提示及深链接语义。旧入口无新版独立块请求，用户点进原单才加载。",
+      "dateAndPermission": "只调整加载，不以客户端校验替代服务端权限；原 portal、停收、主跟单、Root 判定未修改。",
+      "expectation": "生产 Web 构建有独立页面块。旧列表、详情、返回和原跟单列表都不加载；坏范围先拦；合法原行点击次序为独立块再到同母单首读。",
       "checks": [
-        "m2b-merch-lookup-postgres",
-        "existing-navigation-regression"
+        "mother-lazy-browser",
+        "mother-web-build"
       ]
     }
   ],
   "checks": [
     {
-      "id": "m2b-merch-lookup-postgres",
+      "id": "mother-api-postgres",
       "kind": "tests",
-      "command": "node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts tests/integration/m2b-first-development-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=../promotion/m2b.vitest.json",
+      "command": "node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts tests/integration/m2b-first-development-postgres.test.ts -t \"stopped publication, and publication-only merchant lookup\" --reporter=verbose --reporter=json --outputFile.json=../promotion/api.vitest.json",
       "status": "passed",
       "exitCode": 0,
-      "passed": 11,
+      "testedHead": "d8573bf19737ec18bf0df10e3863cac2d219defa",
+      "sourceFingerprint": "5fa7ddea3c0a7d5f19232a01da8be1d1c2ed06145d9ac07ec7eeaa3597cd6bde",
+      "context": "Node 22，标记过的低权限 PG 16.14，两测试库；真 API 进程，命中一个直接受影响原用例，10 条未选。",
+      "startedAt": "2026-12-10T21:02:47Z",
+      "endedAt": "2026-12-10T21:03:00Z",
+      "log": "/workspace/scratch/dx-m3-mother-progress/promotion/api.log",
+      "logSha256": "a47f05587cca7b191a00a7e1f429202da3c66cebc61c55e3ed474e3141f9a6c9",
+      "passed": 1,
       "failed": 0,
-      "skipped": 0,
-      "testedHead": "1d995d3cd6a45c6cd063dbc673dc587403d27275",
-      "sourceFingerprint": "4089627e58725fc5d14952e5a64c20c3993b7ff3245cc3fb96ba563d2a256426",
-      "context": "Node 22，回环 PostgreSQL 16.14 的两个带隔离标记低权限数据库，正式服务进程，原主跟单与另一跟单。",
-      "startedAt": "2026-12-10T20:30:59Z",
-      "endedAt": "2026-12-10T20:31:27Z",
-      "log": "/workspace/scratch/dx-m3-merch-order-local/promotion/m2b.log",
-      "logSha256": "a09a944e1be1314c7ac5921c77bd616fe459f1cebe873c315734ebfb9f09d8f2",
+      "skipped": 10,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "8f935702285edd6c0b1e58da8fff538564ac4974d24cc984ad8764d728ee4574"
+          "sha256": "ee7fd9aefab1f9cac9830c6a2ca34d4263f23e20f7c9b686acfba98b191c4f5c"
         }
       ]
     },
     {
-      "id": "existing-navigation-regression",
+      "id": "mother-lazy-browser",
       "kind": "tests",
-      "command": "node node_modules/vitest/vitest.mjs run tests/unit/mobile-bottom-navigation.test.ts tests/unit/workflow-navigation-access-contract.test.ts --reporter=verbose --reporter=json --outputFile.json=../promotion/navigation.vitest.json",
+      "command": "bash promotion/run-lazy-smoke.sh stopped lazy",
       "status": "passed",
       "exitCode": 0,
-      "passed": 3,
+      "testedHead": "d8573bf19737ec18bf0df10e3863cac2d219defa",
+      "sourceFingerprint": "5fa7ddea3c0a7d5f19232a01da8be1d1c2ed06145d9ac07ec7eeaa3597cd6bde",
+      "context": "Node 22 与本地隔离 PostgreSQL 16.14，Chrome 151；正式后端 schema 0267，合成样本与原角色。",
+      "startedAt": "2026-12-10T21:02:12Z",
+      "endedAt": "2026-12-10T21:02:19Z",
+      "log": "/workspace/scratch/dx-m3-mother-progress/promotion/lazy-browser.tap",
+      "logSha256": "4b27d0e696801dad894005388e0f603c4cda9a89f2c44f6a164805f7267cbd03",
+      "passed": 4,
       "failed": 0,
-      "skipped": 0,
-      "testedHead": "1d995d3cd6a45c6cd063dbc673dc587403d27275",
-      "sourceFingerprint": "4089627e58725fc5d14952e5a64c20c3993b7ff3245cc3fb96ba563d2a256426",
-      "context": "Node 22，仓库原 Vitest 配置与移动、流程菜单的相邻回归；不是现场浏览器测试。",
-      "startedAt": "2026-12-10T20:31:10Z",
-      "endedAt": "2026-12-10T20:31:11Z",
-      "log": "/workspace/scratch/dx-m3-merch-order-local/promotion/navigation.log",
-      "logSha256": "b2923f9ca1f05251a5d65027eaf2a3b6c35745b719d3db2b825743f3df31842a",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "e54c61d1766263459b80934e43a9a57e169b58ef9a79f592b609299286c3ae3a"
-        }
-      ]
+      "skipped": 0
+    },
+    {
+      "id": "mother-web-build",
+      "kind": "command",
+      "command": "npm run build --workspace @dx-rework/web",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "d8573bf19737ec18bf0df10e3863cac2d219defa",
+      "sourceFingerprint": "5fa7ddea3c0a7d5f19232a01da8be1d1c2ed06145d9ac07ec7eeaa3597cd6bde",
+      "context": "Node 22/npm 10，Vite 正式构建确有独立母单页面块及轻量路由模块；实际 Chromium 检查块请求。",
+      "startedAt": "2026-12-10T21:01:10Z",
+      "endedAt": "2026-12-10T21:01:12Z",
+      "log": "/workspace/scratch/dx-m3-mother-progress/promotion/web-build.log",
+      "logSha256": "379fd316a141a2115c4cf3b002368999649e3634014e086f04d3fa543cda3a92"
     }
   ]
 }
