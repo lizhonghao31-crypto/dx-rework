@@ -1,3 +1,4 @@
+import type { C3GarmentReceiving } from "./c3-garment-receiving.js";
 import { RECEIVING_BOARD_FILTERS_SQL } from "./receiving-board-filters.js";
 import { compareDeliveryNotes, deliveryNoteBasisSql, isDeliveryNoteBasis, loadDeliveryNotes, readDeliveryNoteBasis } from "./receiving-delivery-note.js";
 import type { DeliveryNoteBasis, DeliveryNoteBasisChange, ReceivingDeliveryNote } from "@dx-rework/contracts";
@@ -50,6 +51,7 @@ type DifferenceResolution = Readonly<{
 }>;
 
 type CreateRepeatedReceivingInput = Readonly<{
+  scope?: string;
   deliveryNoteBasis?: DeliveryNoteBasis;
   deliveryNoteReceiptId?: string;
   cuttingOrderId?: string;
@@ -62,6 +64,7 @@ type CreateRepeatedReceivingInput = Readonly<{
 }>;
 
 type CreateReceivingInput = Readonly<{
+  scope?: string;
   deliveryNoteBasis?: DeliveryNoteBasis;
   cuttingOrderId?: string;
   productionOrderId?: string;
@@ -74,6 +77,7 @@ type CreateReceivingInput = Readonly<{
 }>;
 
 type NormalizedCreateReceivingInput = Readonly<{
+  scope?: string;
   deliveryNoteBasis?: DeliveryNoteBasis;
   deliveryNoteReceiptId?: string;
   cuttingOrderId?: string;
@@ -629,7 +633,7 @@ export class ReceivingService {
     private readonly idempotency = new IdempotencyService(),
     private readonly events = new OperationEventRepository(),
     private readonly production?: Pick<ProductionClosureService,"linkReceiptByCuttingOrder"|"linkReceipt">,
-    private readonly options: Readonly<{ allowLegacyStyleInput?: boolean }> = {},
+    private readonly options: Readonly<{ allowLegacyStyleInput?: boolean; garmentReceiving?: C3GarmentReceiving }> = {},
   ) {}
 
   async canDownloadBoundAttachment(
@@ -675,6 +679,7 @@ export class ReceivingService {
     }
     const receivingSource: "initial" | "backfill" = input.receivedDate === undefined ? "initial" : "backfill";
     const normalized = {
+      ...(input.scope === undefined ? {} : { scope: input.scope }),
       ...(input.cuttingOrderId ? { cuttingOrderId: input.cuttingOrderId } : {}),
       ...(input.productionOrderId ? { productionOrderId: input.productionOrderId } : {}),
       ...(input.styleNo ? { styleNo: normalizeStyleNo(input.styleNo) } : {}),
@@ -697,6 +702,7 @@ export class ReceivingService {
         requestHash: hash(scope, normalized),
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       }, async () => {
+        if (normalized.scope !== undefined) await this.options.garmentReceiving?.lockScope(client,actor,normalized.scope,normalized.cuttingOrderId);
         const cutting = normalized.cuttingOrderId
           ? await this.resolveCuttingSelection(client, normalized.cuttingOrderId)
           : normalized.styleNo && !normalized.productionOrderId && this.options.allowLegacyStyleInput
@@ -753,6 +759,7 @@ export class ReceivingService {
         actorKey: actor.actorId,
         key: idempotencyKey,
         requestHash: hash(scope, {
+          ...(input.scope === undefined ? {} : { scope: input.scope }),
           ...(input.cuttingOrderId ? { cuttingOrderId: input.cuttingOrderId } : {}),
           ...(input.productionOrderId ? { productionOrderId: input.productionOrderId } : {}),
           receivingBatchId: input.receivingBatchId,
@@ -765,6 +772,7 @@ export class ReceivingService {
         }),
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       }, async () => {
+        if (input.scope !== undefined) await this.options.garmentReceiving?.lockScope(client,actor,input.scope,input.cuttingOrderId);
         const storedBatch = await client.query<{ cutting_order_id: string | null }>(
           `SELECT cutting_order_id
            FROM receiving_batches
@@ -807,6 +815,7 @@ export class ReceivingService {
         return {
           statusCode: 201,
           response: await this.createInTransaction(client, actor, {
+            ...(input.scope === undefined ? {} : { scope: input.scope }),
             ...(cutting ? { cuttingOrderId: cutting.cuttingOrderId } : {}),
             ...(input.productionOrderId ? { productionOrderId: input.productionOrderId } : {}),
             styleNo: cutting?.styleNo ?? target.styleNo,
@@ -1790,6 +1799,7 @@ export class ReceivingService {
     input: NormalizedCreateReceivingInput,
     targetReceivingBatchId?: string,
   ): Promise<ReceivingReceipt> {
+    const garment = await this.options.garmentReceiving?.admit(client, actor, input, targetReceivingBatchId ?? null);
     const receivingBatchId = targetReceivingBatchId ?? (await this.resolveReceivingBatch(
       client,
       actor,
@@ -1807,6 +1817,7 @@ export class ReceivingService {
       after: {
         ...(input.cuttingOrderId ? { cuttingOrderId: input.cuttingOrderId } : {}),
         ...(input.productionOrderId ? { productionOrderId: input.productionOrderId } : {}),
+        ...(garment ? { garmentReceiptScope: garment, productionOrderId: garment.executionId } : {}),
         receiptId,
         receivingBatchId,
         styleNo: input.styleNo,
@@ -1893,7 +1904,14 @@ export class ReceivingService {
       if (updated.rowCount !== 1) fail("该订单已不可追加收货，请重新搜索选择", 409, "INVALID_STATE_TRANSITION");
     }
     const row = inserted.rows[0]!;
-    if (this.production && input.cuttingOrderId) {
+    if (garment) {
+      // Exact dispatch, shipment and PO were rechecked above. The same original
+      // receiving/production-link trigger still checks this insert.
+      await client.query(
+        "INSERT INTO sourcing_production_receipt_links(receipt_id,production_order_id,operation_event_id) VALUES($1,$2,$3)",
+        [receiptId, garment.executionId, eventId],
+      );
+    } else if (this.production && input.cuttingOrderId) {
       await this.production.linkReceiptByCuttingOrder(client,actor,{
         cuttingOrderId:input.cuttingOrderId,receiptId,
         styleNo:input.styleNo,operationEventId:eventId,receivedAt:row.received_at.toISOString(),

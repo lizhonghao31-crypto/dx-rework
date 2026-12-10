@@ -17,6 +17,7 @@ export const TodoRouteDescriptorSchema = z.object({
     "pattern_room_order",
     "supplier_onboarding",
     "digital_production_task",
+    "garment_receipt_quality",
   ]),
   entityId: TodoIdSchema,
   /** External-responsibility routes name a case but open in its rework order. */

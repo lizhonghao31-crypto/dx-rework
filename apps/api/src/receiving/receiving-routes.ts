@@ -1,3 +1,5 @@
+import { C3GarmentInspectionInput, type C3GarmentQuality } from "./c3-garment-quality.js";
+import type { C3GarmentReceiving } from "./c3-garment-receiving.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { hasReceivingPackingRole, hasWarehouseReceivingRole } from "@dx-rework/contracts";
 import type { DeliveryNoteBasis, DeliveryNoteBasisChange } from "@dx-rework/contracts";
@@ -57,8 +59,16 @@ const basisChangeField = (value: unknown): { deliveryNoteBasisChange?: DeliveryN
   return { deliveryNoteBasisChange: { receiptId: batchId(receiptId), expectedBasis, basis } };
 };
 
+const scopeField = (value: unknown): { scope?: string } => {
+  if (value === undefined) return {};
+  if (typeof value !== "string" || !value || value.length > 200)
+    throw new ApplicationError("VALIDATION_ERROR", "原待收范围无效", 400);
+  return { scope: value };
+};
+
 const createBody = (input: unknown): {
   cuttingOrderId?: string;
+  scope?: string;
   styleNo?: string;
   documentQuantity: number;
   actualQuantity: number;
@@ -86,6 +96,7 @@ const createBody = (input: unknown): {
     throw new ApplicationError("VALIDATION_ERROR", "补录日期无效", 400);
   }
   return {
+    ...scopeField(body.pendingAllocation),
     ...(hasCuttingOrder ? { cuttingOrderId: batchId(body.cuttingOrderId as string) } : {}),
     ...(hasStyleNo ? { styleNo: (body.styleNo as string).trim() } : {}),
     documentQuantity: Number(body.documentQuantity),
@@ -226,6 +237,7 @@ const batchId = (input: string): string => {
 
 const repeatBody = (input: unknown): {
   cuttingOrderId?: string;
+  scope?: string;
   receivingBatchId: string;
   source: "jiashun" | "other_factory";
   documentQuantity?: number;
@@ -255,6 +267,7 @@ const repeatBody = (input: unknown): {
     throw new ApplicationError("VALIDATION_ERROR", "请填写本次送货单数量", 400);
   }
   return {
+    ...scopeField(body.pendingAllocation),
     ...(typeof body.cuttingOrderId === "string"
       ? { cuttingOrderId: batchId(body.cuttingOrderId) }
       : {}),
@@ -271,6 +284,8 @@ const repeatBody = (input: unknown): {
 export type ReceivingHttpDependencies = Readonly<{
   authenticate(value: string | undefined): Promise<AuthUser>;
   service: ReceivingService;
+  garmentReceiving?: C3GarmentReceiving;
+  garmentQuality?: C3GarmentQuality;
   root?: RootAuthority;
 }>;
 
@@ -340,6 +355,34 @@ export function registerReceivingRoutes(app: FastifyInstance, dependencies: Rece
     return trusted;
   };
 
+  if (dependencies.garmentQuality) {
+    const service = dependencies.garmentQuality;
+    const qualityActor = async (request:FastifyRequest) => businessActor(dependencies.root,
+      await readUser(request),request.id,"todo:view");
+    const path="/receiving/receipts/:receiptId/quality";
+    app.get<{Params:{receiptId:string}}>(path,async(request,reply)=>{
+      void reply.header("Cache-Control","no-store");
+      return service.read(await qualityActor(request),batchId(request.params.receiptId));
+    });
+    app.post<{Params:{receiptId:string}}>(path,async(request,reply)=>{
+      const input=C3GarmentInspectionInput.safeParse(request.body);
+      if(!input.success)throw new ApplicationError("VALIDATION_ERROR","请填写本批合格数量和质量问题",400);
+      const outcome=await service.record(await qualityActor(request),batchId(request.params.receiptId),input.data,idempotencyKey(request));
+      if(outcome.reused)void reply.header("idempotency-replayed","true");
+      return reply.code(201).send(outcome.response);
+    });
+  }
+  if (dependencies.garmentReceiving) {
+    const service = dependencies.garmentReceiving;
+    app.get<{ Querystring: { q?: string; page?: string; status?: string } }>("/receiving/pending", async (request, reply) => {
+      void reply.header("Cache-Control", "no-store");
+      return service.pending(await creator(request), request.query.q ?? "", Number(request.query.page ?? "1"), request.query.status ?? "open");
+    });
+    app.get<{ Querystring: { scope?: string } }>("/receiving/pending/selection", async (request, reply) => {
+      void reply.header("Cache-Control", "no-store");
+      return service.selection(await creator(request), request.query.scope ?? "");
+    });
+  }
   app.get<{ Querystring: { q?: string } }>("/receiving/cutting-options", async (request) => {
     await creator(request);
     return { orders: await dependencies.service.listCuttingOptions(request.query.q ?? "") };

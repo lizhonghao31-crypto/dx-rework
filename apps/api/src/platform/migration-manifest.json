@@ -263,6 +263,10 @@
     {"version": "0261_m2c_native_cutting_evidence", "checksum": "bc99cd18be0233e1d7318a212491b13590b2a05f1db63a2983c671e276717898"},
     {"version": "0262_m2c_native_material_reports_preshrink", "checksum": "d069d0f50f92459714e3b0581ac9f5957ea54f139ff7e83358cab6f70fad8968"},
     {"version": "0263_m2c_native_accessory_readiness", "checksum": "393e650c36faf89386ed6c8a7e05fadc1961650cfd9d4e13be910998836d7b0f"},
-    {"version": "0264_m2c_native_cutting_dispatch", "checksum": "e831794f8881ce60a4b21ad08a12cfdca74609ce9f8d6564c0fd2e231228df24"}
+    {"version": "0264_m2c_native_cutting_dispatch", "checksum": "e831794f8881ce60a4b21ad08a12cfdca74609ce9f8d6564c0fd2e231228df24"},
+    {
+      "version": "0265_m2c_native_garment_receipt_link",
+      "checksum": "06099bc323a6e121ba2c3335557ecbc37b8fcb512d766b3e5b805ac413c1b630"
+    }
   ]
 }
