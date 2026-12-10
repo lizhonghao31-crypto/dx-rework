@@ -254,6 +254,7 @@
     ,{"version": "0252_m2c_formal_budget_ready_fact", "checksum": "f2dcbe85b8e5b79ccd411f31f479132a024d53c9b90a8cc1a533eb28636cb13f"}
     ,{"version": "0253_m2c_native_sourcing_budget_binding", "checksum": "1b21b4f78816fd7b68b2e1ddc01ebf11239974a3882753edf193a2040f55003b"}
     ,{"version": "0254_m2c_native_instruction_draft", "checksum": "339ef21927c29897c706645b9a613c669ddaa8cdff103cdb8902a345e66e6bb8"},
-    {"version": "0255_m2c_native_formal_preparation_adoption", "checksum": "5356505f776db423d6fc19870177e0516b84a0c9bbb05122224e43cf04081ec0"}
+    {"version": "0255_m2c_native_formal_preparation_adoption", "checksum": "5356505f776db423d6fc19870177e0516b84a0c9bbb05122224e43cf04081ec0"},
+    {"version": "0256_m2c_native_development_board_handoff", "checksum": "21d128575139de3e3ebab5eb4c7f0ffb15a6177e32197a650a18c588a7707333"}
   ]
 }

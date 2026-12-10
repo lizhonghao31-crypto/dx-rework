@@ -78,6 +78,9 @@ import {FirstDevelopmentSettings} from "./production-platform/first-development-
 import { FirstDevelopmentReservation } from "./production-platform/first-development-reservation.js";
 import { FirstDevelopmentTodoProvider } from "./production-platform/first-development-todos.js";
 import { FirstDevelopmentClerk } from "./production-platform/first-development-clerk.js";
+import { FirstDevelopmentTailCheck } from "./production-platform/first-development-tail-check.js";
+import { FirstDevelopmentSewing } from "./production-platform/first-development-sewing.js";
+import { FirstDevelopmentFixedCutting } from "./production-platform/first-development-fixed-cutting.js";
 import { FirstDevelopmentPaper } from "./production-platform/first-development-paper.js";
 import { currentFirstDevelopmentCompanyStandard } from "./production-platform/first-development-order-time.js";
 import { canDownloadWageAttachment } from "./wages/wage-attachment-access.js";
@@ -158,7 +161,7 @@ const attachments = new AttachmentService(database, storage, {
 });
 const productionClosure = new ProductionClosureService(database,rootAuthority);
 const sampleFiles = new SampleAttachmentService(database);
-const nativeDevelopmentTodos = pilotMode === "off" ? undefined : new FirstDevelopmentTodoProvider(database);
+const nativeDevelopmentTodos = pilotMode === "off" ? undefined : new FirstDevelopmentTodoProvider(database,true,true,true);
 const todoService = new TodoService(database, undefined, undefined, productionClosure, nativeDevelopmentTodos);
 const todoProjection = new RootAwareTodoProjectionService(todoService);
 const patternOrders = new PatternRoomOrderService(database, todoProjection);
@@ -173,7 +176,10 @@ const firstDevelopmentReservation = pilotMode === "off" || !nativeDevelopmentTod
   }, undefined, { patternOrders }),
   attachments,
   nativeTasks: nativeDevelopmentTodos,
-  clerk: new FirstDevelopmentClerk(database),
+  clerk: new FirstDevelopmentClerk(database,undefined,true,true),
+  fixedCutting: new FirstDevelopmentFixedCutting(database),
+  sewing: new FirstDevelopmentSewing(database),
+  tail: new FirstDevelopmentTailCheck(database),
   paper: new FirstDevelopmentPaper(database),
   ...(config.firstFormalOrderPilotEnabled?{formal:{orders:new FormalOrderService(database),commercial:new FormalCommercialService(database,undefined,sourcingIntake),instruction:new FirstInstructionDraftService(database)}}:{}),
 };

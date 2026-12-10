@@ -89,6 +89,21 @@ export class PatternRoomOrderService {
   private async target(client: PoolClient, actor: TrustedActorContext, orderId: string, input: PatternRoundAction, status: PatternOrderRow["status"] | readonly PatternOrderRow["status"][]) {
     const order = await scopedPatternOrder(client, actor, orderId, true);
     if (order.version !== input.version || order.current_round_id !== input.roundId) throw new ApplicationError("CONFLICT", "订单或轮次已变化，请刷新当前订单后再操作", 409);
+    // The development sewing task owns its matched original board execution.
+    // Generic pattern mutations continue unchanged for unrelated legacy orders.
+    if(order.kind==="pattern"&&[
+      "pattern_room:orders:assign","pattern_room:orders:complete","pattern_room:orders:handoff",
+      "pattern_room:orders:transfer","pattern_room:orders:cancel","pattern_room:orders:rework",
+    ].includes(actor.authorizationCapability)&&
+      (await client.query("SELECT to_regclass('digital_production_task_access') IS NOT NULL AND to_regclass('digital_development_pattern_links') IS NOT NULL AS present")).rows[0]?.present&&
+      (await client.query(`SELECT 1 FROM digital_development_pattern_links link
+       JOIN digital_production_task_access own ON own.source_id=link.source_id AND own.production_order_id IS NULL
+       JOIN digital_production_tasks task ON task.task_id=own.task_id AND task.route_version=1
+       JOIN operation_events origin ON origin.action='pattern_room.order.submitted' AND origin.entity_type='pattern_room_order'
+         AND origin.entity_id=link.order_id::text AND origin.after_state->>'roundId'=$2::uuid::text
+         AND origin.after_state#>>'{value,developmentSourceId}'=link.source_id::text
+       WHERE link.order_id=$1 AND own.task_kind='development_sewing' AND task.occurrence=1 LIMIT 1`,[orderId,input.roundId])).rowCount)
+      throw new ApplicationError("CONFLICT","本轮由原开发车板流程办理，请进入对应开发待办",409);
     if (!(Array.isArray(status) ? status : [status]).includes(order.status)) throw new ApplicationError("INVALID_STATE_TRANSITION", "当前状态不能执行此操作", 409);
     const round = (await client.query<PatternRoundRow>("SELECT * FROM pattern_room_rounds WHERE round_id=$1 FOR UPDATE", [input.roundId])).rows[0]!;
     if (round.status !== order.status) throw new ApplicationError("CONFLICT", "当前轮次状态不一致，请刷新后重试", 409);

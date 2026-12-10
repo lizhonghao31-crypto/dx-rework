@@ -1,3 +1,6 @@
+import {type FirstDevelopmentTailCheck} from "./first-development-tail-check.js";
+import {NativeSewingCompleteSchema,NativeSewingPhotoSchema,type FirstDevelopmentSewing} from "./first-development-sewing.js";
+import {FixedCuttingCompleteSchema,type FirstDevelopmentFixedCutting} from "./first-development-fixed-cutting.js";
 import {CreateUploadIntentSchema} from "@dx-rework/contracts";
 import {FirstPaperUploadSchema,FirstPaperCompleteSchema,SaveTechnicalArtifactSchema} from "@dx-rework/contracts/first-development-paper";
 import type {FirstDevelopmentPaper} from "./first-development-paper.js";
@@ -28,6 +31,9 @@ export type FirstDevelopmentReservationDependencies = Readonly<{
   nativeTasks?:Pick<FirstDevelopmentTodoProvider,"readWorkItem">;
   clerk?:FirstDevelopmentClerk;
   paper?:FirstDevelopmentPaper;
+  fixedCutting?:FirstDevelopmentFixedCutting;
+  sewing?:FirstDevelopmentSewing;
+  tail?:FirstDevelopmentTailCheck;
   settings?:FirstDevelopmentSettings;
   formal?:Parameters<typeof registerFormalOrderRoutes>[1];
 }>;
@@ -126,15 +132,59 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
   }
 
   const paper=dependencies.paper, files=dependencies.attachments;
+  const sewing=dependencies.sewing,tail=dependencies.tail;
+  if(sewing&&files){
+    app.get(`${baseExecution}/sewing/:taskId`,async(request,reply)=>{
+      const {taskId}=body(z.object({taskId:z.uuid()}),request.params);
+      reply.header("cache-control","private, no-store");
+      return sewing.read(await actor(request,"todo:view"),sourceId(request),taskId);
+    });
+    app.post(`${baseExecution}/route`,async request=>{
+      const trusted=await actor(request,"todo:view"),source=sourceId(request);
+      if(tail&&trusted.actorRoles.includes("pattern_room_tail_inspector")&&!trusted.actorRoles.includes("pattern_room_worker"))
+        throw new ApplicationError("NOT_FOUND","尾查在本人原任务范围外",404);
+      return sewing.complete(trusted,source,body(NativeSewingCompleteSchema,request.body),key(request));
+    });
+    app.get(`${baseExecution}/sewing/:taskId/attachments/:attachmentId`,async(request,reply)=>{
+      const trusted=await actor(request,"todo:view"),source=sourceId(request);
+      const {taskId,attachmentId}=body(z.object({taskId:z.uuid(),attachmentId:z.uuid()}),request.params);
+      const grant=await files.createDownloadIntent(trusted,attachmentId,async row=>{
+        if(row.entityType!=="digital_development"||row.entityId!==source)return false;
+        const view=await sewing.read(trusted,source,taskId);
+        return Boolean(view.evidence?.attachmentIds.includes(attachmentId));
+      },"attachment",undefined,{requireBound:true});
+      return reply.header("cache-control","private, no-store").redirect(grant.downloadUrl);
+    });
+  }
+  if(tail&&files){
+    app.get(`${baseExecution}/tail-check/:taskId`,async(request,reply)=>{
+      const {taskId}=body(z.object({taskId:z.uuid()}),request.params);
+      reply.header("cache-control","private, no-store");
+      return tail.read(await actor(request,"todo:view"),sourceId(request),taskId);
+    });
+  }
   if(paper&&files){
     app.get(`${baseExecution}/technical`,async(request,reply)=>{
       reply.header("cache-control","private, no-store");
       return paper.read(await actor(request,"todo:view"),sourceId(request));
     });
     app.post(`${baseExecution}/technical/artifacts`,async request=>paper.save(await actor(request,"todo:view"),sourceId(request),body(SaveTechnicalArtifactSchema,request.body),key(request)));
-    app.post(`${baseExecution}/complete`,async request=>paper.complete(await actor(request,"todo:view"),sourceId(request),body(FirstPaperCompleteSchema,request.body),key(request)));
+    app.post(`${baseExecution}/complete`,async request=>{
+      const trusted=await actor(request,"todo:view"),source=sourceId(request),cut=dependencies.fixedCutting;
+      if(cut){
+        const {taskId}=body(z.object({taskId:z.uuid()}).passthrough(),request.body);
+        if(await cut.ownCompletionKind(trusted,source,taskId)==="development_cutting")
+          return cut.complete(trusted,source,body(FixedCuttingCompleteSchema,request.body),key(request));
+      }
+      return paper.complete(trusted,source,body(FirstPaperCompleteSchema,request.body),key(request));
+    });
     app.post(`${baseExecution}/upload-intents`,async request=>{
       const trusted=await actor(request,"todo:view"),source=sourceId(request);
+      if(sewing&&(request.body as {purpose?:unknown}|null)?.purpose==="车板成果"){
+        const input=body(NativeSewingPhotoSchema,request.body);
+        const {filename,mimeType,sizeBytes,sha256}=input;
+        return files.createDevelopmentPhotoUploadIntent(trusted,{filename,mimeType,sizeBytes,sha256},sewing.uploadScope(trusted,source,input.taskId));
+      }
       const {taskId,...input}=body(FirstPaperUploadSchema,request.body);
       const plot={filename:input.filename,mimeType:input.mimeType,sizeBytes:input.sizeBytes,sha256:input.sha256};
       return files.createFirstPaperUploadIntent(trusted,plot,paper.uploadScope(trusted,source,taskId));
@@ -143,7 +193,8 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
       const trusted=await actor(request,"todo:view"),source=sourceId(request);
       const ids=z.object({sourceId:z.uuid(),attachmentId:z.uuid()}).strict().safeParse(request.params);
       if(!ids.success)throw new ApplicationError("VALIDATION_ERROR","附件标识不正确",400);
-      return files.finalize(trusted,ids.data.attachmentId,paper.uploadScope(trusted,source));
+      const photoScope=await sewing?.scopeForPhoto(trusted,source,ids.data.attachmentId);
+      return files.finalize(trusted,ids.data.attachmentId,photoScope??paper.uploadScope(trusted,source));
     });
   }
   app.get(doc,async (request,reply)=>{

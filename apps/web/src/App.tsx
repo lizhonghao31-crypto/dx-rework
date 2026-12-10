@@ -357,6 +357,7 @@ function AppRoutes() {
     if(nativeEntry.has("task"))return <AuthGate requiredAnyOf={[
       {requiredRole:"development_clerk",requiredCapability:"todo:view"},
       {requiredRole:"pattern_room_worker",requiredCapability:"todo:view"},
+      {requiredRole:"pattern_room_tail_inspector",requiredCapability:"todo:view"},
     ]}><Suspense fallback={<PlatformEntryChecking />}><FirstDevelopmentClerkPage key={search} search={search}/></Suspense></AuthGate>;
   }
   if (path === "/ui/home") page = <HomeLanding />;

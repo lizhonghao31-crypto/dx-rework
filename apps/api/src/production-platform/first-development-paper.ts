@@ -15,7 +15,7 @@ const conflict=(message:string):never=>{throw new ApplicationError("DEVELOPMENT_
 const hash=(v:unknown)=>createHash("sha256").update(JSON.stringify(v)).digest("hex");
 type Scope={task_id:string;state:string;route_instance_id:string;version:number;document:unknown;design_style_no:string;customer_code:string|null};
 type ArtifactRow={artifact_set_id:string;version:number;task_id:string;document_version:number;document_fingerprint:string;status:"draft"|"published";body:unknown;created_by:string;created_at:Date};
-function technicalDocumentFingerprint(d:DevelopmentDocument){
+export function technicalDocumentFingerprint(d:DevelopmentDocument){
   return hash({unit:d.unit,sizes:d.sizes,measurements:d.measurements,craft:d.craft,washing:d.washing,
     interlining:d.interlining,placketInterlining:d.placketInterlining,stitchDensity:d.stitchDensity,
     materials:d.materials.map(m=>({id:m.materialId,category:m.category,name:m.name,specification:m.specification,width:m.width,

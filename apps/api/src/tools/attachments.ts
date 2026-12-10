@@ -20,6 +20,7 @@ import { isJiashunClerk, JiashunContractClerkScope } from "../sourcing/jiashun-c
 type JiashunFileScope = Readonly<{sourcingCaseId:string;documentId:string}>;
 
 type PaperAttachmentScope=Readonly<{
+  kind?:"paper"|"development-photo";
   authorize(client:PoolClient,attachmentId?:string):Promise<void>;
   record(client:PoolClient,attachmentId:string):Promise<void>;
 }>;
@@ -123,10 +124,17 @@ export class AttachmentService {
     this.validate(parsed.data,true);
     return this.createIntent(actor,parsed.data,undefined,scope);
   }
+  async createDevelopmentPhotoUploadIntent(actor:TrustedActorContext,input:CreateUploadIntent,scope:PaperAttachmentScope):Promise<UploadIntentResponse>{
+    if(isPmcOnly(actor.actorRoles)||isJiashunClerk(actor.actorRoles)||
+       !["image/jpeg","image/png","image/webp"].includes(input.mimeType))
+      throw new ApplicationError("FORBIDDEN","当前入口只上传本任务的原成果照片",403);
+    this.validate(input);
+    return this.createIntent(actor,input,undefined,{...scope,kind:"development-photo"});
+  }
   private async createIntent(actor:TrustedActorContext,input:Omit<CreateUploadIntent,"mimeType">&{mimeType:string},
     clerkScope?:JiashunFileScope,paper?:PaperAttachmentScope):Promise<UploadIntentResponse>{
     const attachmentId = randomUUID();
-    const objectKey = createPrivateObjectKey(this.options.prefix, input.filename,undefined,paper?{technicalPlot:true}:{});
+    const objectKey = createPrivateObjectKey(this.options.prefix, input.filename,undefined,paper&&paper.kind!=="development-photo"?{technicalPlot:true}:{});
     const uploadGrant = await this.storageCall(() => this.storage.createExactSizeNonOverwritableUploadGrant(objectKey, {
       mimeType: input.mimeType,
       sizeBytes: input.sizeBytes,
@@ -198,13 +206,19 @@ export class AttachmentService {
     return rows.rows[0]?{sourcingCaseId:rows.rows[0].sourcing_case_id,documentId:rows.rows[0].sourcing_contract_document_id}:null;
   }
 
-  async finalize(actor: TrustedActorContext, attachmentId: string, paper?:Pick<PaperAttachmentScope,"authorize">): Promise<AttachmentResponse> {
+  async finalize(actor: TrustedActorContext, attachmentId: string, paper?:Pick<PaperAttachmentScope,"authorize"|"kind">): Promise<AttachmentResponse> {
     if (isPmcOnly(actor.actorRoles)) throw new ApplicationError("FORBIDDEN", "PMC不能上传或确认附件", 403);
     const clerk = isJiashunClerk(actor.actorRoles);
     const scope = clerk ? await this.clerkUploadContext(actor.actorId, attachmentId) : null;
     if (clerk && !scope) throw new ApplicationError("FORBIDDEN", "附件不属于当前嘉顺合同上传", 403);
     const row = await this.owned(attachmentId, actor.actorId);
-    if((row.mime_type==="application/octet-stream")!==Boolean(paper))throw new ApplicationError("FORBIDDEN","纸样原件只能从原任务确认",403);
+    const isPlot=Boolean(paper&&paper.kind!=="development-photo");
+    if((row.mime_type==="application/octet-stream")!==isPlot)
+      throw new ApplicationError("FORBIDDEN","纸样原件只能从原任务确认",403);
+    if(!paper&&["image/jpeg","image/png","image/webp"].includes(row.mime_type)&&
+      (await this.pool.query("SELECT to_regclass('digital_development_upload_purposes') AS relation")).rows[0]?.relation&&
+      (await this.pool.query("SELECT 1 FROM digital_development_upload_purposes WHERE attachment_id=$1 AND purpose='车板成果'",[attachmentId])).rowCount)
+      throw new ApplicationError("FORBIDDEN","本任务成果只能从原办理入口确认",403);
     if(paper){
       const client=await this.pool.connect();
       try{await paper.authorize(client,attachmentId);}finally{client.release();}
@@ -239,7 +253,7 @@ export class AttachmentService {
     row: AttachmentRow,
     attachmentId: string,
     scope: JiashunFileScope | null,
-    paper?:Pick<PaperAttachmentScope,"authorize">,
+    paper?:Pick<PaperAttachmentScope,"authorize"|"kind">,
   ): Promise<AttachmentResponse> {
     const metadata = await this.verificationCall(actor, row, () => this.storage.head(row.object_key));
 
@@ -264,7 +278,7 @@ export class AttachmentService {
       await this.rejectVerification(actor, row, "content_sha256_mismatch", "Uploaded object digest does not match the upload intent");
     }
     try {
-      if(paper)validateOpaquePlotContent(content);else await validateStoredFileContent(content, row.mime_type);
+      if(paper&&paper.kind!=="development-photo")validateOpaquePlotContent(content);else await validateStoredFileContent(content, row.mime_type);
     } catch (error) {
       if (error instanceof InvalidStoredFileError) {
         await this.rejectVerification(actor, row, "content_invalid", "Uploaded object is not a valid file of the declared type");
