@@ -30,7 +30,8 @@
       "expectation": "历史原首收审计保留，隔离复验由原 Root 只修正一次合成单次品数并形成真实数量版本，不造新的收货事实。",
       "checks": [
         "qc-policy-retained-inputs",
-        "qc-policy-unit"
+        "qc-policy-unit",
+        "qc-policy-receiving-pg"
       ],
       "newTests": [
         "tests/unit/c3-garment-receiving.test.ts"
@@ -116,7 +117,9 @@
       "dateAndPermission": "迁移逐条指纹、旧完整账本与时间均保持；旧来源外键保留，新增范围只允许同正式单明确事件。",
       "expectation": "两个起点均正式升到 0266，前序账本逐行一致，原收货事实不被改写。",
       "checks": [
-        "qc-policy-retained-inputs"
+        "qc-policy-retained-inputs",
+        "qc-policy-retained-migration-tests",
+        "qc-policy-receiving-pg"
       ]
     },
     {
@@ -213,6 +216,52 @@
       "endedAt": "2026-12-10T16:07:13Z",
       "log": "retained-inputs.log",
       "logSha256": "d2a6a603a73ec627a2172177135911809825229afc098c56bab91dcbea1608fe"
+    },
+    {
+      "id": "qc-policy-receiving-pg",
+      "kind": "tests",
+      "command": "node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts tests/integration/receiving-postgres.test.ts --reporter=verbose --reporter=json",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "3bfb350c375c2dfc6a781c98748997a65139c5e9",
+      "sourceFingerprint": "50adf813babce447742c6173bb10dcae73c7ad34041bca38b5ef8bb508aaae5c",
+      "context": "准确产品候选在本地隔离 PostgreSQL 16、原 Vitest PG 配置和低权限用户真实执行原成衣收货及旧仓库路径，原 fixture、test/hook 60s 均不变。",
+      "startedAt": "2026-12-10T16:12:41.459Z",
+      "endedAt": "2026-12-10T16:12:45.393Z",
+      "log": "/workspace/scratch/dx-c3-receipt-preflight.DvdDrC/pr-c3-open/preflight-receiving-pg.log",
+      "logSha256": "c869dfd2d3beed3a8f47beb969646545361c3a1c9703acd6aaa8a314c3ea3bc4",
+      "passed": 39,
+      "failed": 0,
+      "skipped": 0,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "f8183539d65135887d21ba6d2d04429b307b41f860d05b3046fb0d053d35fa99"
+        }
+      ]
+    },
+    {
+      "id": "qc-policy-retained-migration-tests",
+      "kind": "tests",
+      "command": "node --test --test-reporter=tap pr-c3-open/retained-maintenance/verify-retained-c3-migrations.test.mjs",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "3bfb350c375c2dfc6a781c98748997a65139c5e9",
+      "sourceFingerprint": "50adf813babce447742c6173bb10dcae73c7ad34041bca38b5ef8bb508aaae5c",
+      "context": "复核已实际运行的两份非超级用户 PostgreSQL 16 正式迁移原账本 0264→0266、0265→0266，检查历史行、正式维护登记、SQL 指纹和权限修复前后字节一致性；本步骤未重跑迁移。",
+      "startedAt": "2026-12-10T16:13:02.286Z",
+      "endedAt": "2026-12-10T16:13:02.500Z",
+      "log": "/workspace/scratch/dx-c3-receipt-preflight.DvdDrC/pr-c3-open/retained-maintenance/retained-c3-migrations.tap",
+      "logSha256": "957b0f81107533bfe6f3bb442cb0b0e4dbfee0a1623d86439147c5d68533cf58",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0,
+      "resultReports": [
+        {
+          "format": "node-tap",
+          "sha256": "957b0f81107533bfe6f3bb442cb0b0e4dbfee0a1623d86439147c5d68533cf58"
+        }
+      ]
     }
   ]
 }
