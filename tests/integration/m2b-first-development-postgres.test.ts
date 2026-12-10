@@ -480,7 +480,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     } finally { await settled(browser); }
   }
 
-  it("C2 normal formal confirmation records one preparation adoption while publication stays closed", async () => {
+  it("C2 normal formal confirmation, stopped publication, and publication-only merchant lookup", async () => {
     const { source, style, customer } = await seedInstructionOrder(merchandiser, true);
     const base = "/digital-production/sources/" + source;
     const now = new Date();
@@ -490,6 +490,20 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       orderDate, contractDeliveryDate: due, requiresColorMatching: false, productionPlanning: { craftSteps: [], preshrink: false },
       lines: [{ formalPoNo: "FORMAL-SYNTHETIC-1", color: "蓝色", deliveryDate: due, sizes: [{ size: "M", quantity: 3 }] },
         { formalPoNo: "FORMAL-SYNTHETIC-2", color: "绿色", deliveryDate: due, sizes: [{ size: "M", quantity: 4 }] }] } };
+    const poNumbers=command.order.lines.map(line=>line.formalPoNo);
+    const lookup=(page:number)=>"/todos/merchandiser/orders?"+new URLSearchParams({search:poNumbers[1]!,page:String(page)});
+    const legacyLookup="/sourcing/cases?"+new URLSearchParams({q:poNumbers[1]!,status:"pending",page:"1"});
+    let originalLegacyListing:unknown;
+    let formalOrderId="";
+    let orderSnapshot:FirstInstructionDraft["order"]|undefined;
+    const instructionPath=()=>"/digital-production/orders/"+formalOrderId+"/instruction";
+    const publishedPath=(version:number)=>instructionPath()+"/published?version="+version;
+    const expectDirectory=async(origin:string,who:string,page:number,publishedVersion:number|null,total:number)=>{
+      const result=await request(origin,who,lookup(page));
+      expect.soft(result.status,`merchant lookup page ${page} / expected total ${total}`).toBe(200);
+      if(result.ok)expect(await result.json()).toEqual({page,pageSize:15,total,
+        items:page===1&&total?[{orderId:formalOrderId,orderNumber:style,poNumbers,publishedVersion}]:[]});
+    };
     const absence = async () => (await db.query(`SELECT
       (SELECT count(*)::int FROM digital_production_orders WHERE source_id=$1) AS orders,
       (SELECT count(*)::int FROM digital_production_tasks) AS tasks,
@@ -501,9 +515,11 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     expect(before).toMatchObject({ orders: 0, fabric: 0, publication: 0 });
     await withApi(undefined, async origin => {
       expect((await request(origin, candidate, base + "/formal-order")).status).toBe(404);
+      const legacy=await request(origin,merchandiser,legacyLookup);
+      expect(legacy.status).toBe(200);
+      originalLegacyListing=await legacy.json();
     });
     const webPort = process.env.DX_C2_ADOPTION_BROWSER_EVIDENCE ? await loopbackPort() : undefined;
-    let formalOrderId="";
     await withApi("accepting", async (origin, browserOrigin) => {
       const call = (id: string, path: string, body?: unknown, key?: string, method?: string) =>
         request(origin, id, path, body, key, method, browserOrigin);
@@ -598,6 +614,9 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       const path="/digital-production/orders/"+formalOrderId+"/instruction";
       const draft=await (await request(origin,merchandiser,path)).json() as FirstInstructionDraft;
       expect(draft).toMatchObject({version:1,publishedVersion:null,readiness:{technicalRevision:null}});
+      orderSnapshot=draft.order;
+      await expectDirectory(origin,merchandiser,1,null,1);
+      expect((await request(origin,merchandiser,publishedPath(1))).status).toBe(404);
       expect(draft.readiness?.finalReasons).toContain("本轮尾查、客户最终认可及有效技术尺寸复核未齐");
       const input={expectedVersion:draft.version,orderVersion:draft.order.version,
         expectedDevelopmentBasis:draft.developmentBasis,expectedReadinessRevision:draft.readiness?.revision,expectedPatternRevision:null};
@@ -617,7 +636,8 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     const draft=await db.query(`SELECT document FROM digital_instruction_documents WHERE production_order_id=$1`,[formalOrderId]);
     expect(draft.rowCount).toBe(1);
     const official={...draft.rows[0].document,remarks:"正式制单 V1"};
-    const order={productionOrderId:formalOrderId};
+    const order=orderSnapshot!;
+    expect(order.productionOrderId).toBe(formalOrderId);
     const basis={sourceId:source};
     await db.query(`INSERT INTO digital_instruction_versions
       (production_order_id,version,order_version,document,order_snapshot,source_round,source_version,published_by)
@@ -627,7 +647,28 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       VALUES($1,1,'fixture-readiness','fixture-technical',$2)`,[formalOrderId,basis]);
     await db.query(`UPDATE digital_instruction_documents SET version=2,published_version=1,document=$2
       WHERE production_order_id=$1`,[formalOrderId,{...official,remarks:"未发布草稿 V2"}]);
+    expect((await db.query(`SELECT count(*)::int AS total FROM digital_production_tasks t
+      JOIN digital_production_task_access a USING(task_id)
+      WHERE (a.production_order_id=$1 OR a.source_id=$2) AND a.assignee_id=$3 AND t.state='ready'`,
+    [formalOrderId,source,merchandiser])).rows[0].total).toBe(0);
+    await withApi(undefined,async origin=>{
+      expect((await request(origin,merchandiser,lookup(1))).status).toBe(404);
+      expect((await request(origin,merchandiser,publishedPath(1))).status).toBe(404);
+    },true);
     await withApi("stopped",async origin=>{
+      await expectDirectory(origin,merchandiser,1,1,1);
+      await expectDirectory(origin,merchandiser,2,1,1);
+      await expectDirectory(origin,unrelatedMerchandiser,1,null,0);
+      const publication=await request(origin,merchandiser,publishedPath(1));
+      expect.soft(publication.status,"owner can read the official snapshot for the order found by PO").toBe(200);
+      if(publication.ok)expect(await publication.json()).toEqual({
+        order,version:1,publishedVersion:1,sourceRound:1,developmentBasis:source+":1:2",canEdit:false,document:official,
+      });
+      expect((await request(origin,merchandiser,publishedPath(2))).status).toBe(404);
+      expect((await request(origin,unrelatedMerchandiser,publishedPath(1))).status).toBe(404);
+      const legacy=await request(origin,merchandiser,legacyLookup);
+      expect(legacy.status).toBe(200);
+      expect(await legacy.json()).toEqual(originalLegacyListing);
       const read=await request(origin,manager,bulk);
       expect(read.status).toBe(200);
       expect((await read.json()).publishedInstruction).toEqual({version:1,sourceRound:1,sourceVersion:2,document:official,order,basis});
