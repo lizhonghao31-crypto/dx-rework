@@ -11,7 +11,7 @@ const roleScope=["production_management","owner_group"];
 
 // Identity refresh locks the mapping before its app_users row. A multi-table
 // FOR SHARE would acquire executor-chosen row order and can deadlock with it.
-export async function lockFirstDevelopmentIdentity(db:PoolClient,userId:string) {
+export async function lockFirstDevelopmentIdentity(db:Pick<PoolClient,"query">,userId:string) {
   await db.query("SELECT id FROM identity_mappings WHERE user_id=$1 AND active AND employed ORDER BY id FOR SHARE",[userId]);
 }
 export async function canManageFirstDevelopment(db:PoolClient,actor:TrustedActorContext,lock=false) {
@@ -25,7 +25,7 @@ export async function canManageFirstDevelopment(db:PoolClient,actor:TrustedActor
     WHERE u.id=$1 AND u.enabled AND NOT coalesce((to_jsonb(u)->>'manual_access_disabled')::boolean,false)
     ${lock?"FOR SHARE OF u,a,r":""}`,[actor.actorId,actor.actorRoles.filter(r=>roleScope.includes(r))])).rowCount);
 }
-export async function firstDevelopmentActiveRole(db:PoolClient,userId:string,role:string,lock=false) {
+export async function firstDevelopmentActiveRole(db:Pick<PoolClient,"query">,userId:string,role:string,lock=false) {
   if(lock)await lockFirstDevelopmentIdentity(db,userId);
   return Boolean((await db.query(`SELECT 1 FROM app_users u
     JOIN user_role_assignments a ON a.user_id=u.id AND a.revoked_at IS NULL AND a.role_code=$2

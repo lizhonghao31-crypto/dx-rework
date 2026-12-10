@@ -1,3 +1,5 @@
+import {hasC2AccessorySupplement} from "./c2-native-accessory-readiness.js";
+import {activeC2WarehouseRole,readC2WarehouseCutting} from "./c2-warehouse-cutting-read.js";
 import {randomUUID} from "node:crypto";
 import type {Pool,PoolClient} from "pg";
 import {z} from "zod";
@@ -48,7 +50,8 @@ const reachedInspection=(scope:{quantity:number;batches:Batch[]},asOf:number)=>
  10n*exactSum(scope.batches.filter(b=>Date.parse(b.occurredAt)<=asOf))>=9n*scaled(scope.quantity);
 
 export class C2NativeWarehouseFabric {
- constructor(private readonly pool:Pool,private readonly now=()=>new Date()){}
+ constructor(private readonly pool:Pool,private readonly now=()=>new Date(),
+   private readonly syncPreshrink?:(db:PoolClient,orderId:string)=>Promise<void>){}
  private async transaction<T>(write:boolean,run:(db:PoolClient,ledger:TaskLifecycleRepository)=>Promise<T>){
   const db=await this.pool.connect(), ledger=new TaskLifecycleRepository(db);
   try{
@@ -69,20 +72,14 @@ export class C2NativeWarehouseFabric {
    FROM digital_preparation_responsibilities WHERE production_order_id=$1 ORDER BY version DESC LIMIT 1`,[id])).rows[0]
     ??{version:0,warehouseWorkerId:null};
  }
- private async activeWarehouse(db:PoolClient,actor:Actor,lock=false){
-  for(const role of ["warehouse_receiver","warehouse_supervisor"]){
-   if(actor.actorRoles.includes(role)&&await firstDevelopmentActiveRole(db,actor.actorId,role,lock))return true;
-  }
-  return false;
- }
  private async access(db:PoolClient,actor:Actor,id:string,lock=false){
   const order=await this.order(db,id),responsibility=await this.responsible(db,id);
   const canAssign=await canManageFirstDevelopment(db,actor,lock);
-  const canRecord=canAssign&&isRootActor(actor)||responsibility.warehouseWorkerId===actor.actorId&&await this.activeWarehouse(db,actor,lock);
+  const canRecord=canAssign&&isRootActor(actor)||responsibility.warehouseWorkerId===actor.actorId&&await activeC2WarehouseRole(db,actor,lock);
   if(!canAssign&&!canRecord)forbidden();
   return {order,responsibility,canAssign,canRecord};
  }
- private static async scopes(db:PoolClient,order:FabricOrder){
+ private static async scopes(db:Pick<PoolClient,"query">,order:FabricOrder){
   const id=order.production_order_id;
   const records=(await db.query<Investment|Handover>(`SELECT DISTINCT ON(kind) record_id,version,body,kind
    FROM digital_preparation_material_versions WHERE production_order_id=$1 AND resource_id=$2
@@ -124,7 +121,7 @@ export class C2NativeWarehouseFabric {
  private static basisRevision(scopes:Awaited<ReturnType<typeof C2NativeWarehouseFabric.scopes>>["scopes"]){
   return formalHash(scopes.map(s=>[s.materialFingerprint,s.batches.map(b=>[b.recordId,b.version])]));
  }
- private static async latestReport(db:PoolClient,id:string){
+ private static async latestReport(db:Pick<PoolClient,"query">,id:string){
   return (await db.query<{reportId:string;version:number;basisRevision:string;receiptBatches:z.infer<typeof batchRef>[];
    inspectedAt:string;result:string;note:string;actorId:string}>(`SELECT report_id AS "reportId",version,basis_revision AS "basisRevision",
    receipt_batches AS "receiptBatches",inspected_at AS "inspectedAt",result,note,actor_id AS "actorId"
@@ -133,7 +130,7 @@ export class C2NativeWarehouseFabric {
  /** Only read the accepted current procurement fact at the publication boundary.
   * Release requires shared procurement or every applicable PO, not that
   * any one row exists. Do not change who can receive/inspect or write a report. */
- static async instructionBasis(db:PoolClient,order:FabricOrder){
+ static async instructionBasis(db:Pick<PoolClient,"query">,order:FabricOrder){
   const {scopes,completeScope}=await C2NativeWarehouseFabric.scopes(db,order);
   const report=await C2NativeWarehouseFabric.latestReport(db,order.production_order_id);
   const revision=C2NativeWarehouseFabric.basisRevision(scopes);
@@ -167,21 +164,32 @@ export class C2NativeWarehouseFabric {
   const inspectionEligible=completeScope&&scopes.every(s=>reachedInspection(s,this.now().getTime()));
   return {orderId:id,style:order.design_style_no,responsibility,scopes,lines,report,workers,basisRevision,completeScope,inspectionEligible,canAssign,canRecord};
  }
- async list(actor:Actor){
+ async list(actor:Actor,withAccessories=false){
   return this.transaction(false,async db=>{
-   if(!await this.activeWarehouse(db,actor))forbidden();
+   if(!await activeC2WarehouseRole(db,actor))forbidden();
    const orders=(await db.query<{id:string;style:string}>(`SELECT o.production_order_id AS id,o.design_style_no AS style
     FROM digital_production_orders o JOIN LATERAL (SELECT warehouse_worker_id FROM digital_preparation_responsibilities r
     WHERE r.production_order_id=o.production_order_id ORDER BY version DESC LIMIT 1) r ON r.warehouse_worker_id=$1
     ORDER BY o.created_at DESC,o.production_order_id`,[actor.actorId])).rows;
    const items=[];
    for(const entry of orders){const order=await this.order(db,entry.id),{scopes}=await C2NativeWarehouseFabric.scopes(db,order);
-    if(scopes.length)items.push({orderId:entry.id,style:entry.style,open:scopes.some(s=>s.received<s.quantity)});}
+    if(scopes.length)items.push({orderId:entry.id,style:entry.style,open:scopes.some(s=>s.received<s.quantity),
+     ...(withAccessories&&await hasC2AccessorySupplement(db,entry.id)?{pendingAccessory:true}:{})});}
    return {items};
   });
  }
- read(actor:Actor,id:string){
-  return this.transaction(false,async db=>this.view(db,await this.access(db,actor,id)));
+ read(actor:Actor,id:string,withCuttingReadback=false,withAccessories=false){
+  return this.transaction(false,async db=>{
+   const base=await this.view(db,await this.access(db,actor,id));
+   const canReadAccessories=withAccessories&&base.canRecord&&Boolean((await db.query(`SELECT 1 FROM digital_instruction_documents d
+      JOIN digital_production_orders o USING(production_order_id) JOIN digital_instruction_preparation_bases b
+      ON b.production_order_id=d.production_order_id AND b.instruction_version=d.published_version
+      WHERE d.production_order_id=$1 AND d.source_version=o.source_version AND d.source_round=o.source_round`,[id])).rowCount);
+   const candidate={...base,...(canReadAccessories?{nativeAccessories:true}:{})};
+   const view=withCuttingReadback&&base.canRecord&&base.responsibility.warehouseWorkerId===actor.actorId
+    ?{...candidate,cuttingReadback:await readC2WarehouseCutting(db,id)}:candidate;
+   return view;
+  });
  }
  private command<T>(actor:Actor,id:string,action:string,key:string,input:unknown,handle:(db:PoolClient,a:Awaited<ReturnType<C2NativeWarehouseFabric["access"]>>)=>Promise<T>){
   if(!/^[A-Za-z0-9._:-]{1,128}$/.test(key))throw new ApplicationError("VALIDATION_ERROR","缺少有效操作标识",400);
@@ -192,6 +200,7 @@ export class C2NativeWarehouseFabric {
    const prior=await ledger.readReceipt(actor.actorId,command,key);
    if(prior){if(prior.payload_hash!==hash)conflict("同一操作标识不能重复用于不同内容");return prior.response;}
    const receipt=await handle(db,access);
+   await this.syncPreshrink?.(db,id);
    await ledger.appendReceipt(actor.actorId,command,key,hash,receipt);
    return receipt;
   });

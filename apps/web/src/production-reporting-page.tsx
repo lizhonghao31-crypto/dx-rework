@@ -96,6 +96,12 @@ export function ProductionReportingPage({productionOrderId}:{productionOrderId?:
         <p>累计生产 {formatBusinessDecimal(detail.order.completedQuantity)} / {formatBusinessDecimal(detail.order.quantity)} 件{detail.order.reportingState?" · 待首次上报":""}</p>
         {detail.order.sourceCaseArchived?<p>原外发单已删除，生产记录继续保留。</p>:null}
         <p>工艺：{detail.order.processes.join("、")}</p>
+        {detail.order.nativeDispatch&&<section aria-label="原实际发裁片">
+          <h3>原实际发裁片</h3><p>{new Date(detail.order.dispatchedAt).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai"})}（北京时间）
+           · 正式制单第 {detail.order.nativeDispatch.instructionVersion} 版</p>
+          <ul>{detail.order.nativeDispatch.lines.map(line=><li key={line.position}>{line.poNumber??`原第 ${line.position} 行`} · 实发 {line.quantity} 件</li>)}</ul>
+        </section>}
+
         {(moduleCanWrite(user,"sourcing")&&detail.canReport)&&detail.order.status!=="shipped"?<div className="sourcing-form-grid"><label>业务日期<input type="date" value={date} max={today()} onChange={e=>setDate(e.target.value)} disabled={busy}/></label></div>:null}
         <div className="sourcing-order-list">{detail.order.lines.map(line=><Surface key={line.position} className="sourcing-order-card"><div className="production-reporting__line">
           <strong>{line.position}. {line.styleNo} · {line.color??"未记录颜色"}</strong>

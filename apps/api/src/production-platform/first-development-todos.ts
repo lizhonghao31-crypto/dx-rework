@@ -14,6 +14,7 @@ const labels={
   development_sewing:"开发车板",
   development_tail_check:"板房尾查",
   development_confirmation:"最终设计确认",
+  bulk_pattern:"大货纸样与唛架",
 } as const;
 type TaskKind=keyof typeof labels;
 type AssignedTask={
@@ -31,7 +32,9 @@ type AssignedTask={
   blocked_reason:string|null;
   customer_code:string|null;
   assignee_name:string;
-  policy_version:number;
+  policy_version:number|null;
+  order_id?:string;
+  instruction_version?:number;
   route_progress:{applicable:number;completed:number;cancelled:number};
   plan_rule:unknown;
 };
@@ -40,7 +43,7 @@ type AssignedTask={
  * assignee and active role are both rechecked in this read snapshot. This
  * provider is independent of intake (stopping new designs cannot hide work). */
 export class FirstDevelopmentTodoProvider{
-  constructor(private readonly db:Pool,private readonly sizeReview=false,private readonly fixedCutting=false,private readonly nativeSewing=false,private readonly nativeTail=false,private readonly nativeTailReview=false){}
+  constructor(private readonly db:Pool,private readonly sizeReview=false,private readonly fixedCutting=false,private readonly nativeSewing=false,private readonly nativeTail=false,private readonly nativeTailReview=false,private readonly nativeBulk=false){}
   private async assigned(client:Pick<PoolClient,"query">,actor:TrustedActorContext,id?:string,includeReviewHistory=false){
     const applicable=actor.actorRoles.filter(role=>role==="development_clerk"||role==="pattern_room_worker"||this.nativeTail&&role==="pattern_room_tail_inspector"||this.nativeTailReview&&role==="sample_designer");
     if(!applicable.length||!actor.authorizationCapabilities?.includes("todo:view"))return [];
@@ -84,6 +87,26 @@ export class FirstDevelopmentTodoProvider{
           WHERE r.user_id=u.id AND r.role_code=a.required_role AND r.revoked_at IS NULL AND role.enabled)
        ORDER BY t.created_at,t.task_id`,[actor.actorId,id??null,applicable,nativeFirstDevelopmentScope,this.sizeReview,includeReviewHistory,this.fixedCutting,this.nativeSewing,this.nativeTail,this.nativeTailReview])).rows;
   }
+  private async assignedBulkPaper(actor:TrustedActorContext,id?:string){
+    if(!this.nativeBulk||!actor.actorRoles.includes("pattern_room_worker")||!actor.authorizationCapabilities?.includes("todo:view"))return [];
+    return (await this.db.query<AssignedTask>(`SELECT t.task_id,a.task_kind,a.required_role,t.occurrence,o.design_style_no,o.source_id,
+      t.state,t.created_at,t.entered_at,t.completed_at,t.entered_quality,t.blocked_reason,o.customer_code,u.display_name AS assignee_name,
+      o.production_order_id AS order_id,p.instruction_version,
+      NULL AS policy_version,NULL AS plan_rule,
+      jsonb_build_object('applicable',1,'completed',(t.state='completed')::int,'cancelled',0) AS route_progress
+      FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id)
+      JOIN digital_bulk_preparations p ON p.preparation_id=t.route_instance_id AND p.instruction_version=t.route_version
+      JOIN digital_production_orders o ON o.production_order_id=p.production_order_id AND o.production_order_id=a.production_order_id
+      JOIN digital_instruction_documents d ON d.production_order_id=o.production_order_id AND d.published_version=p.instruction_version
+      JOIN app_users u ON u.id=a.assignee_id AND u.enabled
+      WHERE a.assignee_id=$1 AND a.task_kind='bulk_pattern' AND a.required_role='pattern_room_worker'
+       AND ($2::uuid IS NULL OR t.task_id=$2) AND (t.state='ready' OR ($2::uuid IS NOT NULL AND t.state='completed'))
+       AND NOT coalesce((to_jsonb(u)->>'manual_access_disabled')::boolean,false)
+       AND EXISTS(SELECT 1 FROM identity_mappings i WHERE i.user_id=u.id AND i.active AND i.employed)
+       AND EXISTS(SELECT 1 FROM user_role_assignments r JOIN business_roles role USING(role_code)
+        WHERE r.user_id=u.id AND r.role_code=a.required_role AND r.revoked_at IS NULL AND role.enabled)
+      ORDER BY t.created_at,t.task_id`,[actor.actorId,id??null])).rows;
+  }
   private toTodo(task:AssignedTask,actor:TrustedActorContext):TodoResponse{
     const at=task.created_at.toISOString();
     const adopted=task.plan_rule?OrderTimeRuleSchema.parse(task.plan_rule):null;
@@ -101,15 +124,15 @@ export class FirstDevelopmentTodoProvider{
    * URL, the task title or source ownership alone. This is the same selected
    * task returned by the original My Tasks provider, not a second work item. */
   async readWorkItem(actor:TrustedActorContext,id:string){
-    const [task]=await this.assigned(this.db,actor,id,true);
+    const task=(await this.assigned(this.db,actor,id,true))[0]??(await this.assignedBulkPaper(actor,id))[0];
     if(!task)throw new ApplicationError("NOT_FOUND","任务不存在或不在授权范围",404);
     const todo=this.toTodo(task,actor),adopted=task.plan_rule?OrderTimeRuleSchema.parse(task.plan_rule):null;
     const minutes=adopted?.kind==="work"?adopted.minutes:null;
     const warningAt=task.entered_at&&adopted?.kind==="work"&&adopted.minutes!==null&&adopted.calendar&&adopted.reminder.enabled?
       shiftFixedTimeline(task.entered_at.toISOString(),Math.round(adopted.minutes*60000*adopted.reminder.percent/100)/60000,adopted.calendar):null;
-    return {taskId:task.task_id,orderId:null,sourceId:task.source_id,taskKind:task.task_kind,label:labels[task.task_kind],
+    return {taskId:task.task_id,orderId:task.order_id??null,sourceId:task.source_id,taskKind:task.task_kind,label:labels[task.task_kind],
       identity:{designStyleNo:task.design_style_no,customerCode:task.customer_code},assigneeId:actor.actorId,
-      state:task.state,routeVersion:1,occurrence:task.occurrence,enteredAt:task.entered_at?.toISOString()??null,
+      state:task.state,routeVersion:task.instruction_version??1,occurrence:task.occurrence,enteredAt:task.entered_at?.toISOString()??null,
       recordedAt:task.created_at.toISOString(),completedAt:task.completed_at?.toISOString()??null,paused:false,
       dueAt:todo.dueAt,warningAt,slaHours:minutes===null?null:minutes/60,policyVersion:task.policy_version,
       routeProgress:task.route_progress,assigneeName:task.assignee_name,requiredRole:task.required_role,hasHandover:false,
@@ -118,10 +141,10 @@ export class FirstDevelopmentTodoProvider{
       ...(this.fixedCutting&&task.task_kind==="development_cutting"?{fixedCuttingEnabled:true}:{})};
   }
   async todos(actor:TrustedActorContext){
-    return (await this.assigned(this.db,actor)).map(row=>this.toTodo(row,actor));
+    return [...await this.assigned(this.db,actor),...await this.assignedBulkPaper(actor)].map(row=>this.toTodo(row,actor));
   }
   async todo(actor:TrustedActorContext,id:string){
-    const [row]=await this.assigned(this.db,actor,id);
+    const row=(await this.assigned(this.db,actor,id))[0]??(await this.assignedBulkPaper(actor,id))[0];
     return row?this.toTodo(row,actor):null;
   }
 }

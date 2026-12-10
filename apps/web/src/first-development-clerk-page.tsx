@@ -1,5 +1,6 @@
 import {FirstDevelopmentSizeReviewEntry} from "./first-development-size-review.js";
 import {FirstDevelopmentFixedCuttingEntry,FirstDevelopmentSewingEntry,FirstDevelopmentTailCheckEntry} from "./first-development-board-work.js";
+import {C2BulkPaperPage} from "./c2-bulk-preparation-panel.js";
 import {FirstRoundOriginalPaperNode} from "./development-technical-workspace.js";
 import {useFirstDevelopmentPaper} from "./first-development-paper-client.js";
 import {useEffect,useState} from "react";
@@ -24,11 +25,12 @@ function ClerkOriginalTask({taskId}:{taskId:string}){
     const abort=new AbortController();
     void firstDevelopmentExecutionRequest<FirstClerkTask>(`digital-production/tasks/${taskId}`,"GET",undefined,undefined,abort.signal)
       .then(value=>{if(!abort.signal.aborted){
-        if(value.taskId!==taskId||value.routeVersion!==1||!["development_materials","development_pattern","development_sewing","development_tail_check","development_size_review","development_confirmation"].includes(value.taskKind)&&!(value.taskKind==="development_cutting"&&value.fixedCuttingEnabled))setError("此工作项不是本阶段的原核料任务");
+        if(value.taskId!==taskId||(value.taskKind==="bulk_pattern"?!value.orderId:value.routeVersion!==1)||!["bulk_pattern","development_materials","development_pattern","development_sewing","development_tail_check","development_size_review","development_confirmation"].includes(value.taskKind)&&!(value.taskKind==="development_cutting"&&value.fixedCuttingEnabled))setError("此工作项不是本阶段的原核料任务");
         else setTask(value);
       }},reason=>{if(!abort.signal.aborted)setError(reason instanceof Error?reason.message:"本任务无法读取");});
     return ()=>abort.abort();
   },[taskId]);
+  if(task?.taskKind==="bulk_pattern"&&task.orderId)return <C2BulkPaperPage orderId={task.orderId} taskId={task.taskId}/>;
   if(task?.taskKind==="development_cutting"&&task.fixedCuttingEnabled)return <FirstDevelopmentFixedCuttingEntry key={task.taskId} task={task}/>;
   if(task?.taskKind==="development_sewing")return <FirstDevelopmentSewingEntry key={task.taskId} task={task}/>;
   if(task?.taskKind==="development_tail_check")return <FirstDevelopmentTailCheckEntry key={task.taskId} task={task}/>;

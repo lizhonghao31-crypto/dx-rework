@@ -1,3 +1,4 @@
+import {syncC2AfterOriginalApproval} from "../production-platform/c2-native-bulk-preparation.js";
 import {readC1SourcingBasis,validateC1SourcingSubmission} from "../production-platform/c1-sourcing-basis.js";
 import {quotationExact} from "@dx-rework/contracts/first-development-quotation";
 import {TaskLifecycleRepository} from "../production-platform/task-lifecycle-repository.js";
@@ -483,6 +484,7 @@ export class SourcingService {
     private readonly contractService?: SourcingContractService,
     private readonly reportFactoryChangeFailure?: (diagnostic: FactoryChangeFailureDiagnostic) => void | Promise<void>,
     private readonly sourcingIntake=false,
+    private readonly nativePreparation=false,
   ) {}
 
   private assertActor(
@@ -3035,6 +3037,7 @@ export class SourcingService {
             actor.requestId,
           ],
         );
+        if(approved&&this.nativePreparation)await syncC2AfterOriginalApproval(client,actor,sourcingCaseId);
         const decisionVersion = Number(source.decision_version);
         const openFactoryChange = approved
           ? await client.query(

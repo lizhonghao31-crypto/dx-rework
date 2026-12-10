@@ -1,3 +1,8 @@
+import {canReadC2WarehouseCuttingPhoto} from "../production-platform/c2-warehouse-cutting-read.js";
+import {firstDevelopmentActiveRole} from "../production-platform/first-development-settings.js";
+import {currentC2CuttingEvidence} from "../production-platform/c2-native-cutting-readiness.js";
+import {TaskLifecycleRepository} from "../production-platform/task-lifecycle-repository.js";
+import {readC2CuttingHandoff} from "../production-platform/c2-native-bulk-preparation.js";
 import { createHash, randomUUID } from "node:crypto";
 
 import {
@@ -193,6 +198,8 @@ export class CuttingService {
     private readonly database: Pool,
     private readonly idempotency = new IdempotencyService(),
     private readonly events = new OperationEventRepository(),
+    private readonly nativeActuals = false,
+    private readonly warehouseCuttingReadback = false,
   ) {}
 
   private isRoot(actor: TrustedActorContext): boolean {
@@ -362,6 +369,13 @@ export class CuttingService {
       : [];
     let record: CuttingOrderDetail["record"] = null;
     if (row.cutting_record_id && row.recorded_by && row.recorded_by_name && row.recorded_at) {
+      const preparation=row.c1_handoff_only&&this.nativeActuals?(await db.query<{basis:NonNullable<CuttingOrderDetail["record"]>["preparation"]}>(`SELECT
+        jsonb_build_object('taskId',e.after_state#>>'{preparation,taskId}','lineId',e.after_state#>>'{preparation,lineId}',
+         'instructionVersion',e.after_state#>'{preparation,instructionVersion}','sourceRound',e.after_state#>'{preparation,sourceRound}',
+         'productionOrderId',e.after_state#>>'{preparation,productionOrderId}') AS basis
+        FROM cutting_records r JOIN operation_events e ON e.event_id=r.operation_event_id
+        WHERE r.cutting_record_id=$1 AND r.cutting_order_id=$2 AND e.action='cutting.record.create'
+         AND e.entity_id=$2::text AND e.after_state ? 'preparation'`,[row.cutting_record_id,cuttingOrderId])).rows[0]?.basis:undefined;
       const corrections = await db.query<{
         correction_version: number | string;
         piece_count: number | string;
@@ -406,6 +420,7 @@ export class CuttingService {
         recordedByName: row.recorded_by_name,
         recordedAt: toIso(row.recorded_at)!,
         corrected: row.corrected === true,
+        ...(preparation?{preparation}:{}),
         cuttingSheetPhotos: cuttingSheetPhotos.rows.map((photo) => ({
           attachmentId: photo.attachment_id,
           filename: photo.original_filename,
@@ -422,12 +437,22 @@ export class CuttingService {
         })),
       };
     }
+    const handoff=row.c1_handoff_only?await readC2CuttingHandoff(db,actor,cuttingOrderId):null;
+    const readiness=handoff&&this.nativeActuals&&!record&&handoff.taskState==="ready"
+      ?await currentC2CuttingEvidence(db,handoff):null;
+    const prepared=handoff?{
+      taskId:handoff.taskId,productionOrderId:handoff.productionOrderId,lineId:handoff.lineId,
+      instructionVersion:handoff.instructionVersion,sourceRound:handoff.sourceRound,poNumber:handoff.poNumber,
+      styleName:handoff.styleName,preshrink:handoff.preshrink,...(handoff.preshrinkResult?{preshrinkResult:handoff.preshrinkResult}:{}),unit:handoff.unit,sizes:handoff.sizes,
+      measurements:handoff.measurements,images:handoff.images,...(readiness?.reason?{recordingReason:readiness.reason}:{}),
+    }:null;
     return {
       ...base,
       allowedRange: cuttingAllowedRange(contractQuantity),
       photos,
       record,
-      canRecord: !record && !row.c1_handoff_only && Boolean(row.formal_style_no) && this.canRecord(actor),
+      ...(prepared?{prepared}:{}),
+      canRecord: !record && Boolean(row.formal_style_no?.trim()) && (!row.c1_handoff_only||Boolean(readiness?.basis)) && this.canRecord(actor),
       canCorrect: Boolean(record) && this.isRoot(actor),
     };
   }
@@ -446,6 +471,19 @@ export class CuttingService {
     const client = await this.database.connect();
     try {
       await client.query("BEGIN");
+      const nativePo=await this.nativePoBindingsPresent(client);
+      const nativeActual=this.nativeActuals&&nativePo&&Boolean((await client.query(`SELECT 1 FROM cutting_orders c
+        JOIN digital_sourcing_po_bindings b ON b.sourcing_case_id=c.sourcing_case_id AND b.position=c.sourcing_line_position
+        WHERE c.cutting_order_id=$1`,[cuttingOrderId])).rowCount);
+      const ledger=new TaskLifecycleRepository(client);
+      if(nativeActual)await ledger.holdLifecycleLock();
+      const handoff=nativeActual?await readC2CuttingHandoff(client,actor,cuttingOrderId):null;
+      if(nativeActual&&(!handoff||!await firstDevelopmentActiveRole(client,actor.actorId,"cutting_worker",true)))
+        fail("没有本单可办理的原裁床任务或无权登记",403,"FORBIDDEN");
+      const expected=input.expectedPreparation;
+      if (nativeActual&&(!expected||!handoff||expected.lineId!==handoff.lineId||expected.taskId!==handoff.taskId||
+         expected.instructionVersion!==handoff.instructionVersion)||!nativeActual&&expected)
+        fail("原裁床任务、款色或已发布制单不匹配，请从本单重新核对",409,"INVALID_STATE_TRANSITION");
       const outcome = await this.idempotency.execute<CuttingRecordMutationResponse>(client, {
         scope,
         actorKey: actor.actorId,
@@ -454,7 +492,6 @@ export class CuttingService {
         expiresAt: new Date("9999-12-31T00:00:00Z"),
       }, async () => {
         await this.lockActiveOrder(client, cuttingOrderId);
-        const nativePo = await this.nativePoBindingsPresent(client);
         const source = await client.query<{
           formal_style_no: string | null;
           contract_quantity: number | string;
@@ -487,11 +524,16 @@ export class CuttingService {
             },
           };
         }
-        // C1 ends at visible cutting handoff. The original legacy write path
-        // remains available until C2 connects the native readiness facts.
-        if (row.c1_handoff_only) {
+        if (row.c1_handoff_only&&!handoff) {
           fail("该数字订单当前仅交接到裁床待接，尚不能登记实裁", 409, "INVALID_STATE_TRANSITION");
         }
+        if(handoff&&handoff.taskState!=="ready")fail("原裁床任务已不在可办状态",409,"INVALID_STATE_TRANSITION");
+        const readiness=handoff?await currentC2CuttingEvidence(client,handoff,input.actualCutCount):null;
+        if(readiness&&!readiness.basis)fail(readiness.reason??"实际开裁依据未有效",409,"INVALID_STATE_TRANSITION");
+        const preparation=handoff&&readiness?.basis?{
+          ...readiness.basis,taskId:handoff.taskId,productionOrderId:handoff.productionOrderId,lineId:handoff.lineId,
+          instructionVersion:handoff.instructionVersion,sourceRound:handoff.sourceRound,approvalId:handoff.approvalId,
+        }:null;
         if (!row.formal_style_no?.trim()) {
           fail("正式款号尚未补齐，暂不能登记实裁", 409, "INVALID_STATE_TRANSITION");
         }
@@ -526,6 +568,7 @@ export class CuttingService {
             actualCutCount: input.actualCutCount,
             attachmentIds: input.attachmentIds,
             outOfRange,
+            ...(preparation?{preparation}:{}),
           },
           reason: "登记裁床实裁",
         });
@@ -549,6 +592,20 @@ export class CuttingService {
         );
         if (boundAttachments.rowCount !== input.attachmentIds.length) {
           fail("裁床单图片绑定失败，请重试", 409, "INVALID_STATE_TRANSITION");
+        }
+        if(handoff&&preparation){
+          const coverage=(await client.query<{total:number;completed:number}>(`SELECT count(*)::int AS total,
+           count(proof.event_id)::int AS completed FROM digital_production_po_lines p
+           LEFT JOIN digital_sourcing_po_bindings b ON b.production_order_id=p.production_order_id AND b.line_id=p.line_id
+           LEFT JOIN cutting_orders c ON c.sourcing_case_id=b.sourcing_case_id AND c.sourcing_line_position=b.position
+             AND c.approval_snapshot_id=$3 AND c.sourcing_case_id=$4
+           LEFT JOIN cutting_records r ON r.cutting_order_id=c.cutting_order_id
+           LEFT JOIN operation_events proof ON proof.event_id=r.operation_event_id
+             AND proof.after_state#>>'{preparation,taskId}'=$2 AND proof.after_state#>>'{preparation,lineId}'=p.line_id::text
+           WHERE p.production_order_id=$1`,[handoff.productionOrderId,handoff.taskId,handoff.approvalId,
+             (await client.query("SELECT sourcing_case_id FROM cutting_orders WHERE cutting_order_id=$1",[cuttingOrderId])).rows[0].sourcing_case_id])).rows[0];
+          if(coverage?.total&&coverage.total===coverage.completed)
+            await ledger.markCompleted(handoff.taskId,new Date().toISOString(),"现场登记");
         }
         return {
           statusCode: 201,
@@ -659,6 +716,19 @@ export class CuttingService {
     } finally {
       client.release();
     }
+  }
+
+  async canDownloadPreparedImage(actor: TrustedActorContext, cuttingOrderId: string, attachmentId: string): Promise<boolean> {
+    this.assertReader(actor);
+    const handoff = await readC2CuttingHandoff(this.database, actor, cuttingOrderId);
+    return handoff?.images.some(image => image.attachmentId === attachmentId) ?? false;
+  }
+
+  async canDownloadWarehouseCuttingPhoto(
+    actor:TrustedActorContext,scope:{warehouseOrderId:string;warehouseLineId:string},
+    binding:Readonly<{attachmentId:string;entityType:string;entityId:string;mimeType:string}>,
+  ):Promise<boolean>{
+    return this.warehouseCuttingReadback&&await canReadC2WarehouseCuttingPhoto(this.database,actor,scope,binding);
   }
 
   async canDownload(

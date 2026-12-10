@@ -327,11 +327,12 @@ function AppRoutes() {
   if (pilotEntry && (pilotRoute === "mounted" || pilotRoute === "formal" || pilotRoute === "formal-warehouse")) {
     const nativeEntry=new URLSearchParams(search);
     if(pilotRoute==="formal-warehouse"){
-      const warehouse=nativeEntry.get("workspace")==="warehouse"&&(!nativeEntry.has("tab")||nativeEntry.get("tab")==="receive");
+      const preshrink=nativeEntry.get("workspace")==="warehouse"&&nativeEntry.get("tab")==="preshrink";
+      const warehouse=nativeEntry.get("workspace")==="warehouse"&&(!nativeEntry.has("tab")||nativeEntry.get("tab")==="receive"||preshrink);
       const orderId=nativeEntry.get("bulk")??(warehouse?nativeEntry.get("order"):null);
       if(warehouse||orderId&&/^[0-9a-f-]{36}$/i.test(orderId))return <AuthGate requiredAnyOf={[
         {requiredRole:"warehouse_receiver"},{requiredRole:"warehouse_supervisor"},{requiredRole:"production_management"},{requiredRole:"owner_group"},{requiredRole:"root_superuser"},
-      ]}><Shell active="仓库中心"><Suspense fallback={<PlatformEntryChecking/>}><C2WarehouseFabricPage key={search} receiptMode={warehouse} orderId={orderId}/></Suspense></Shell></AuthGate>;
+      ]}><Shell active="仓库中心"><Suspense fallback={<PlatformEntryChecking/>}><C2WarehouseFabricPage key={search} receiptMode={warehouse} orderId={orderId} preshrink={preshrink} taskId={nativeEntry.get("task")}/></Suspense></Shell></AuthGate>;
     }
     if(pilotRoute==="formal"||pilotRoute==="formal-warehouse"){
       const instructionId=nativeEntry.get("instruction");
