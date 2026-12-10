@@ -46,6 +46,7 @@ const EnvironmentSchema = z
     ACCEPTANCE_LAB_SECRET: z.string().min(32).max(1024).optional(),
     FIRST_DEVELOPMENT_PILOT_MODE: z.enum(["off", "accepting", "stopped"]).default("off"),
     FIRST_FORMAL_ORDER_PILOT_ENABLED: BooleanTextSchema,
+    FIRST_INSTRUCTION_PUBLISH_PILOT_ENABLED: BooleanTextSchema,
     FIRST_DIGITAL_SOURCING_PILOT_ENABLED: BooleanTextSchema,
     TODO_RUNTIME_ENABLED: BooleanTextSchema,
     TODO_DELIVERY_ENABLED: z.enum(["true", "false"]).optional(),
@@ -185,6 +186,7 @@ export type AppConfig = Readonly<{
   }>;
   firstDevelopmentPilotMode: "off" | "accepting" | "stopped";
   firstFormalOrderPilotEnabled: boolean;
+  firstInstructionPublishPilotEnabled: boolean;
   firstDigitalSourcingPilotEnabled: boolean;
   todoRuntime: Readonly<{
     enabled: boolean;
@@ -234,6 +236,7 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
     },
     firstDevelopmentPilotMode: result.data.FIRST_DEVELOPMENT_PILOT_MODE,
     firstFormalOrderPilotEnabled: result.data.FIRST_FORMAL_ORDER_PILOT_ENABLED === "true",
+    firstInstructionPublishPilotEnabled: result.data.FIRST_INSTRUCTION_PUBLISH_PILOT_ENABLED === "true",
     firstDigitalSourcingPilotEnabled: result.data.FIRST_DIGITAL_SOURCING_PILOT_ENABLED === "true",
     todoRuntime: {
       enabled: (result.data.TODO_DELIVERY_ENABLED ?? result.data.TODO_RUNTIME_ENABLED) === "true"

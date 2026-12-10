@@ -197,6 +197,14 @@ export class FormalOrderService {
    VALUES($1,$2,$3,$4,$5,$6)`,[id,source.plan_version_id,result.standardId,requestId,activation,JSON.stringify(result.snapshot)]);
   const quote=await db.query("UPDATE digital_quotation_documents SET production_order_id=$2 WHERE source_id=$1 AND production_order_id IS NULL",[source.source_id,id]);
   if(quote.rowCount!==1)fail("此开发单缺少原报价或已被绑定");
+  // Original Release adoption belongs to this new order and its creation audit.
+  // It neither runs for existing-order replays nor supplies material or publish evidence.
+  await db.query(`INSERT INTO digital_preparation_rule_adoptions(adoption_id,resource_kind,resource_id,revision,rule_version,
+    basis_revision,reason,standards,acknowledged_by,adopted_by,creation_event_id,business_time)
+   VALUES($1,'order',$2,1,'production-readiness-20261101',$3,
+    '新建档案采用本次产前规则；没有补造物料、批复或完成事实',$4,$5,$5,$6,$7)`,
+   [randomUUID(),id,`creation:${created}`,JSON.stringify({draftMinutes:1440,finalMinutes:1440}),actor.actorId,created,
+    JSON.stringify({now:result.snapshot.observedAt,scenarioId:null})]);
   return this.visible((await this.existing(db,source.source_id))!);
  }
  confirm(actor:TrustedActorContext,id:string,input:FormalOrderCommand,key:string) {

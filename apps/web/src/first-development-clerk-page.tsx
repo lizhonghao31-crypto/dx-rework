@@ -1,3 +1,5 @@
+import {FirstDevelopmentSizeReviewEntry} from "./first-development-size-review.js";
+import {FirstDevelopmentFixedCuttingEntry,FirstDevelopmentSewingEntry,FirstDevelopmentTailCheckEntry} from "./first-development-board-work.js";
 import {FirstRoundOriginalPaperNode} from "./development-technical-workspace.js";
 import {useFirstDevelopmentPaper} from "./first-development-paper-client.js";
 import {useEffect,useState} from "react";
@@ -22,11 +24,22 @@ function ClerkOriginalTask({taskId}:{taskId:string}){
     const abort=new AbortController();
     void firstDevelopmentExecutionRequest<FirstClerkTask>(`digital-production/tasks/${taskId}`,"GET",undefined,undefined,abort.signal)
       .then(value=>{if(!abort.signal.aborted){
-        if(value.taskId!==taskId||value.routeVersion!==1||!["development_materials","development_pattern"].includes(value.taskKind))setError("此工作项不是本阶段的原核料任务");
+        if(value.taskId!==taskId||value.routeVersion!==1||!["development_materials","development_pattern","development_sewing","development_tail_check","development_size_review","development_confirmation"].includes(value.taskKind)&&!(value.taskKind==="development_cutting"&&value.fixedCuttingEnabled))setError("此工作项不是本阶段的原核料任务");
         else setTask(value);
       }},reason=>{if(!abort.signal.aborted)setError(reason instanceof Error?reason.message:"本任务无法读取");});
     return ()=>abort.abort();
   },[taskId]);
+  if(task?.taskKind==="development_cutting"&&task.fixedCuttingEnabled)return <FirstDevelopmentFixedCuttingEntry key={task.taskId} task={task}/>;
+  if(task?.taskKind==="development_sewing")return <FirstDevelopmentSewingEntry key={task.taskId} task={task}/>;
+  if(task?.taskKind==="development_tail_check")return <FirstDevelopmentTailCheckEntry key={task.taskId} task={task}/>;
+  if(task?.taskKind==="development_size_review")return <FirstDevelopmentSizeReviewEntry key={task.taskId} task={task}/>;
+  if(task?.taskKind==="development_confirmation"){
+    const urls=createWebUrls(import.meta.env.BASE_URL);
+    const path=urls.pageUrl("ui/digital-production")+"?"+new URLSearchParams({workspace:"designer",section:"create",source:task.sourceId}).toString();
+    return <Shell active="我的待办"><Header title="最终设计确认" badge="开发"/><Surface>
+      <p>内部最终设计确认与客户批复分别处理。</p><a href={path}>打开本单客户评语</a>
+    </Surface></Shell>;
+  }
   if(task?.taskKind==="development_pattern")return <PaperEntry task={task}/>;
   if(task)return <ClerkEntry sourceId={task.sourceId} task={task}/>;
   return <Shell active="我的待办"><Surface><p role={error?"alert":"status"}>{error||"正在读取原核料任务…"}</p></Surface></Shell>;

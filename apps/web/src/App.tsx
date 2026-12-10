@@ -68,13 +68,14 @@ const { pageUrl, apiUrl } = createWebUrls(import.meta.env.BASE_URL);
 const FirstDevelopmentClerkPage = lazy(() => import("./first-development-clerk-page.js")
   .then(module => ({ default: module.FirstDevelopmentClerkPage })));
 
+const C2WarehouseFabricPage=lazy(()=>import("./c2-warehouse-fabric-page.js").then(m=>({default:m.C2WarehouseFabricPage})));
 const ProductionInstructionPanel=lazy(()=>import("./production-instruction-panel.js").then(m=>({default:m.ProductionInstructionPanel})));
 const FormalOrderSettingsPage=lazy(()=>import("./formal-order-workspace.js").then(m=>({default:m.FormalOrderSettingsPage})));
 const FormalQuotationWorkspace=lazy(()=>import("./formal-order-workspace.js").then(m=>({default:m.FormalQuotationWorkspace})));
 const FormalTimeRequestPage=lazy(()=>import("./formal-order-workspace.js").then(m=>({default:m.FormalTimeRequestPage})));
 
 function useFirstDevelopmentPilotRoute(active: boolean) {
-  const [state, setState] = useState<"pending" | "mounted" | "formal" | "off">("pending");
+  const [state, setState] = useState<"pending" | "mounted" | "formal" | "formal-warehouse" | "off">("pending");
   useEffect(() => {
     if (!active) { setState("pending"); return; }
     const controller = new AbortController();
@@ -84,9 +85,9 @@ function useFirstDevelopmentPilotRoute(active: boolean) {
         const response = await fetch(apiUrl("digital-production/pilot-state"), {
           credentials: "include", cache: "no-store", signal: controller.signal,
         });
-        const value = response.ok ? await response.json() as { mode?: unknown; formalEnabled?: unknown } : undefined;
+        const value = response.ok ? await response.json() as { mode?: unknown; formalEnabled?: unknown; warehouseFabricEnabled?: unknown } : undefined;
         if (!controller.signal.aborted) {
-          setState(value?.mode === "accepting" || value?.mode === "stopped" ? (value.formalEnabled===true?"formal":"mounted") : "off");
+          setState(value?.mode === "accepting" || value?.mode === "stopped" ? (value.formalEnabled===true?(value.warehouseFabricEnabled===true?"formal-warehouse":"formal"):"mounted") : "off");
         }
       } catch {
         if (!controller.signal.aborted) setState("off");
@@ -323,9 +324,16 @@ function AppRoutes() {
   const cuttingOrderMatch = path.match(/^\/ui\/cutting\/orders\/([0-9a-f-]{36})$/i);
   let page;
   if (pilotEntry && pilotRoute === "pending") return <PlatformEntryChecking />;
-  if (pilotEntry && (pilotRoute === "mounted" || pilotRoute === "formal")) {
+  if (pilotEntry && (pilotRoute === "mounted" || pilotRoute === "formal" || pilotRoute === "formal-warehouse")) {
     const nativeEntry=new URLSearchParams(search);
-    if(pilotRoute==="formal"){
+    if(pilotRoute==="formal-warehouse"){
+      const warehouse=nativeEntry.get("workspace")==="warehouse"&&(!nativeEntry.has("tab")||nativeEntry.get("tab")==="receive");
+      const orderId=nativeEntry.get("bulk")??(warehouse?nativeEntry.get("order"):null);
+      if(warehouse||orderId&&/^[0-9a-f-]{36}$/i.test(orderId))return <AuthGate requiredAnyOf={[
+        {requiredRole:"warehouse_receiver"},{requiredRole:"warehouse_supervisor"},{requiredRole:"production_management"},{requiredRole:"owner_group"},{requiredRole:"root_superuser"},
+      ]}><Shell active="仓库中心"><Suspense fallback={<PlatformEntryChecking/>}><C2WarehouseFabricPage key={search} receiptMode={warehouse} orderId={orderId}/></Suspense></Shell></AuthGate>;
+    }
+    if(pilotRoute==="formal"||pilotRoute==="formal-warehouse"){
       const instructionId=nativeEntry.get("instruction");
       if(instructionId&&/^[0-9a-f-]{36}$/i.test(instructionId))return <AuthGate requiredAnyOf={[
         {requiredRole:"order_merchandiser"},{requiredRole:"root_superuser"},
@@ -357,6 +365,8 @@ function AppRoutes() {
     if(nativeEntry.has("task"))return <AuthGate requiredAnyOf={[
       {requiredRole:"development_clerk",requiredCapability:"todo:view"},
       {requiredRole:"pattern_room_worker",requiredCapability:"todo:view"},
+      {requiredRole:"pattern_room_tail_inspector",requiredCapability:"todo:view"},
+      {requiredRole:"sample_designer",requiredCapability:"todo:view"},
     ]}><Suspense fallback={<PlatformEntryChecking />}><FirstDevelopmentClerkPage key={search} search={search}/></Suspense></AuthGate>;
   }
   if (path === "/ui/home") page = <HomeLanding />;

@@ -1,3 +1,4 @@
+import {activateFirstDevelopmentSewing} from "./first-development-sewing-activation.js";
 import {createHash,randomUUID} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import type {Pool,PoolClient} from "pg";
@@ -17,11 +18,11 @@ const fail=(message:string):never=>{throw new ApplicationError("DEVELOPMENT_EXEC
 const absent=():never=>{throw new ApplicationError("NOT_FOUND","任务不存在或不在授权范围",404);};
 type Clerk={source_id:string;task_id:string;state:string;route_instance_id:string;version:number;document:unknown;design_style_no:string;designer_name:string;
   development_type:string;customer_code:string|null;temporary_style_no:string|null;published_at:Date};
-type ArrangedTask={task_id:string;state:string;assignee_id:string|null;task_kind:"development_pattern"|"development_cutting";display_name:string|null};
+type ArrangedTask={task_id:string;state:string;assignee_id:string|null;task_kind:"development_pattern"|"development_cutting"|"development_sewing"|"development_tail_check";display_name:string|null};
 type BoardHandoff=Parameters<typeof prepareFirstDevelopmentBoardTasks>[2];
 
 export class FirstDevelopmentClerk {
-  constructor(private readonly db:Pool,private readonly now:()=>Date=()=>new Date()){}
+  constructor(private readonly db:Pool,private readonly now:()=>Date=()=>new Date(),private readonly nativeSewing=false,private readonly nativeTail=false){}
   private async active(db:PoolClient,id:string,role:string,lock=false){
     return firstDevelopmentActiveRole(db,id,role,lock);
   }
@@ -71,21 +72,25 @@ export class FirstDevelopmentClerk {
     return {visible,stored:saved?.entries??[]};
   }
   private async arrangement(db:PoolClient,scope:Clerk):Promise<DevelopmentArrangement>{
-    const plan=(await db.query<{version:number}>(`SELECT version FROM digital_development_round_arrangements
+    const plan=(await db.query<{version:number;entries:Record<string,string|null>}>(`SELECT version,entries FROM digital_development_round_arrangements
       WHERE source_id=$1 AND round_number=1`,[scope.source_id])).rows[0];
     const tasks=(await db.query<ArrangedTask>(`SELECT a.task_id,t.state,a.assignee_id,a.task_kind,u.display_name
       FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id)
       LEFT JOIN app_users u ON u.id=a.assignee_id WHERE a.source_id=$1 AND t.route_instance_id=$2 AND t.route_version=1
-      AND a.task_kind IN ('development_pattern','development_cutting')`,[scope.source_id,scope.route_instance_id])).rows;
+      AND (a.task_kind IN ('development_pattern','development_cutting') OR ($3::boolean AND a.task_kind='development_sewing') OR ($4::boolean AND a.task_kind='development_tail_check'))`,
+      [scope.source_id,scope.route_instance_id,this.nativeSewing,this.nativeTail])).rows;
     const checked=scope.state==="completed"&&Boolean((await db.query(`SELECT 1 FROM digital_development_execution_facts
       WHERE source_id=$1 AND task_id=$2 AND kind='核配通过'`,[scope.source_id,scope.task_id])).rowCount);
     return {roundNumber:1,documentVersion:scope.version,version:plan?.version??0,managerId:null,managerName:null,
       canEdit:checked,canTakeOver:false,readyToArrange:checked,unavailableReason:checked?null:"本轮核料尚未通过",
-      rows:await Promise.all((["development_pattern","development_cutting"] as const).map(async kind=>{
-        const task=tasks.find(t=>t.task_kind===kind),assignee=task?.assignee_id??null,fixed=kind==="development_cutting";
-        return {kind,label:fixed?"固定裁板":"开发纸样",requiredRole:"pattern_room_worker",assigneeId:assignee,assigneeName:task?.display_name??null,
-          valid:Boolean(assignee&&await this.active(db,assignee,"pattern_room_worker")),taskId:task?.task_id??null,
-          state:task?.state??null,editable:!fixed&&Boolean(task&&!["completed","cancelled"].includes(task.state)),fixed};
+      rows:await Promise.all((["development_pattern","development_cutting",...(this.nativeSewing?["development_sewing" as const]:[]),...(this.nativeTail&&tasks.some(t=>t.task_kind==="development_tail_check")?["development_tail_check" as const]:[])] as const).map(async kind=>{
+        const task=tasks.find(t=>t.task_kind===kind),fixed=kind==="development_cutting";
+        const assignee=task?task.assignee_id:plan?.entries[kind]??null;
+        const requiredRole=kind==="development_tail_check"?"pattern_room_tail_inspector":"pattern_room_worker";
+        const name=task?.display_name??(assignee?(await db.query<{display_name:string}>("SELECT display_name FROM app_users WHERE id=$1",[assignee])).rows[0]?.display_name:null);
+        return {kind,label:fixed?"固定裁板":kind==="development_sewing"?"车板":kind==="development_tail_check"?"尾查":"开发纸样",requiredRole,assigneeId:assignee,assigneeName:name??null,
+          valid:Boolean(assignee&&await this.active(db,assignee,requiredRole)),taskId:task?.task_id??null,
+          state:task?.state??null,editable:!fixed&&(kind==="development_sewing"||kind==="development_tail_check"?(!task||task.state==="pending"):Boolean(task&&!["completed","cancelled"].includes(task.state))),fixed};
       }))};
   }
 
@@ -96,12 +101,15 @@ export class FirstDevelopmentClerk {
       const scope=await this.scope(db,actor,source),document=DevelopmentDocumentSchema.parse(scope.document);
       const materialVerification=(await this.verification(db,scope,document)).visible,arrangement=await this.arrangement(db,scope);
       const fixedCutting={...await readFirstDevelopmentFixedCutter(db),canConfigure:false};
-      const people=(await db.query<{id:string;display_name:string}>(`SELECT DISTINCT u.id,u.display_name
-        FROM app_users u JOIN user_role_assignments r ON r.user_id=u.id AND r.role_code='pattern_room_worker' AND r.revoked_at IS NULL
-        WHERE u.enabled ORDER BY u.display_name,u.id`)).rows;
-      const available=[];
-      for(const person of people)if(await this.active(db,person.id,"pattern_room_worker"))
-        available.push({id:person.id,displayName:person.display_name,roles:["pattern_room_worker"]});
+      const people=(await db.query<{id:string;display_name:string;role_code:string}>(`SELECT DISTINCT u.id,u.display_name,r.role_code
+        FROM app_users u JOIN user_role_assignments r ON r.user_id=u.id AND r.role_code=ANY($1::text[]) AND r.revoked_at IS NULL
+        WHERE u.enabled ORDER BY u.display_name,u.id,r.role_code`,[this.nativeTail?["pattern_room_worker","pattern_room_tail_inspector"]:["pattern_room_worker"]])).rows;
+      const available:Array<{id:string;displayName:string;roles:string[]}>=[];
+      for(const person of people)if(await this.active(db,person.id,person.role_code)){
+        const existing=available.find(row=>row.id===person.id);
+        if(existing)existing.roles.push(person.role_code);
+        else available.push({id:person.id,displayName:person.display_name,roles:[person.role_code]});
+      }
       const sheet={sourceId:source,designStyleNo:scope.design_style_no,developmentType:scope.development_type,designerName:scope.designer_name,
         temporaryStyleNo:scope.temporary_style_no,customerCode:scope.customer_code,publishedAt:scope.published_at.toISOString(),
         status:"published" as const,version:scope.version,roundNumber:1,latestRoundNumber:1,document:withoutDevelopmentPrices(document),taskId:scope.task_id,canEdit:false,materialEvents:[]};
@@ -231,30 +239,64 @@ export class FirstDevelopmentClerk {
       const before=await this.arrangement(db,scope);
       if(input.roundNumber!==1||input.expectedDocumentVersion!==scope.version||input.expectedVersion!==before.version||!before.readyToArrange)
         return fail("本轮安排条件或版本已变化，请重新读取");
-      if(input.management!=="keep"||input.entries.length!==before.rows.length)return fail("当前仅办理已核料的首轮纸样委派");
+      if(input.management!=="keep"||input.entries.length!==before.rows.length)return fail("当前仅办理已核料的首轮人员安排");
       for(const known of before.rows){
         const entry=input.entries.find(row=>row.kind===known.kind);
-        if(!entry||entry.stepRef||!entry.expectedTask||entry.expectedTask.taskId!==known.taskId||
-           entry.expectedTask.state!==known.state||entry.expectedTask.assigneeId!==known.assigneeId)
+        if(!entry||entry.stepRef||(known.taskId?
+          !entry.expectedTask||entry.expectedTask.taskId!==known.taskId||entry.expectedTask.state!==known.state||
+            entry.expectedTask.assigneeId!==known.assigneeId:entry.expectedTask!==null))
           return fail("本轮任务已变化，请重新读取");
-        if(!known.editable&&known.assigneeId!==entry.assigneeId)return fail("固定或已结束的任务不能逐单改派");
+        if(!known.editable&&known.assigneeId!==entry.assigneeId)return fail("固定或已开始的任务不能在本页改派");
       }
       const paper=before.rows.find(row=>row.kind==="development_pattern")!,next=input.entries.find(row=>row.kind==="development_pattern")!;
-      if(!paper.taskId||!paper.editable||paper.state!=="pending"||paper.assigneeId||!next.assigneeId||!await this.active(db,next.assigneeId,"pattern_room_worker",true))
-        return fail("须安排在职有效的原纸样岗位；已经办理的人员不可在这里更改");
-      if(!await ledger.conditionsReady(paper.taskId,false))return fail("未满足真实纸样前置条件");
       const time=this.now().toISOString();
-      await db.query("UPDATE digital_production_task_access SET assignee_id=$2 WHERE task_id=$1",[paper.taskId,next.assigneeId]);
-      await ledger.appendEvent({actorId:actor.actorId,taskId:paper.taskId,resource:{kind:"source",id:source},
-        kind:"reassigned",occurredAt:time,quality:"现场登记",payload:{assigneeId:next.assigneeId},corrects:null});
-      await ledger.markReady(paper.taskId,time,"现场登记",null);
-      await ledger.appendEvent({actorId:actor.actorId,taskId:paper.taskId,resource:{kind:"source",id:source},
-        kind:"ready",occurredAt:time,quality:"现场登记",payload:{},corrects:null});
-      const entries=Object.fromEntries(input.entries.map(row=>[row.kind,row.assigneeId]));
-      await db.query(`INSERT INTO digital_development_round_arrangements(source_id,round_number,document_version,version,entries,changed_by)
-        VALUES($1,1,$2,1,$3,$4)`,[source,scope.version,JSON.stringify(entries),actor.actorId]);
-      await this.audit(db,actor,source,"development_round_arranged",{...input,version:1});
-      return {roundNumber:1,version:1};
+      if(next.assigneeId!==paper.assigneeId){
+        if(!paper.taskId||!paper.editable||paper.state!=="pending"||paper.assigneeId||!next.assigneeId||!await this.active(db,next.assigneeId,"pattern_room_worker",true))
+          return fail("须安排在职有效的原纸样岗位；已经办理的人员不可在这里更改");
+        if(!await ledger.conditionsReady(paper.taskId,false))return fail("未满足真实纸样前置条件");
+        await db.query("UPDATE digital_production_task_access SET assignee_id=$2 WHERE task_id=$1",[paper.taskId,next.assigneeId]);
+        await ledger.appendEvent({actorId:actor.actorId,taskId:paper.taskId,resource:{kind:"source",id:source},
+          kind:"reassigned",occurredAt:time,quality:"现场登记",payload:{assigneeId:next.assigneeId},corrects:null});
+        await ledger.markReady(paper.taskId,time,"现场登记",null);
+        await ledger.appendEvent({actorId:actor.actorId,taskId:paper.taskId,resource:{kind:"source",id:source},
+          kind:"ready",occurredAt:time,quality:"现场登记",payload:{},corrects:null});
+      }else if(!this.nativeSewing||!next.assigneeId){
+        return fail("须先安排在职有效的原纸样岗位");
+      }
+      const sewing=before.rows.find(row=>row.kind==="development_sewing"),planned=input.entries.find(row=>row.kind==="development_sewing");
+      if(planned?.assigneeId&&planned.assigneeId!==sewing?.assigneeId){
+        if(!await this.active(db,planned.assigneeId,"pattern_room_worker",true))return fail("须安排在职有效的原车板岗位");
+        const qualifies=(await db.query(`SELECT 1 FROM business_people WHERE app_user_id=$1 AND active AND person_type='internal'
+          AND todo_user_has_direct_role(app_user_id,'pattern_room_worker','pattern_room:orders:complete') FOR SHARE`,[planned.assigneeId])).rows.length;
+        if(qualifies!==1)return fail("车板经办没有唯一有效的原板房执行身份");
+      }
+      const entries=Object.fromEntries(input.entries.map(row=>[row.kind,row.assigneeId])),version=before.version+1;
+      const saved=await db.query(`INSERT INTO digital_development_round_arrangements(source_id,round_number,document_version,version,entries,changed_by)
+        VALUES($1,1,$2,$3,$4,$5) ON CONFLICT(source_id,round_number) DO UPDATE
+          SET entries=EXCLUDED.entries,version=EXCLUDED.version,changed_by=EXCLUDED.changed_by,changed_at=CURRENT_TIMESTAMP
+        WHERE digital_development_round_arrangements.version=$6`,[source,scope.version,version,JSON.stringify(entries),actor.actorId,before.version]);
+      if(saved.rowCount!==1)return fail("本轮安排已有更新，请刷新");
+      if(sewing?.taskId&&sewing.state==="pending"&&planned?.assigneeId&&planned.assigneeId!==sewing.assigneeId){
+        const changes=await db.query("UPDATE digital_production_task_access SET assignee_id=$2 WHERE task_id=$1 AND assignee_id IS NOT DISTINCT FROM $3::uuid",
+          [sewing.taskId,planned.assigneeId,sewing.assigneeId]);
+        if(changes.rowCount!==1)return fail("原车板任务已变化，请刷新");
+        await activateFirstDevelopmentSewing(db,ledger,actor,source,sewing.taskId,time);
+      }
+      const tail=before.rows.find(row=>row.kind==="development_tail_check"),tailPick=input.entries.find(row=>row.kind==="development_tail_check");
+      if(tail?.taskId&&tail.state==="pending"&&tailPick?.assigneeId&&tailPick.assigneeId!==tail.assigneeId){
+        if(!await this.active(db,tailPick.assigneeId,"pattern_room_tail_inspector",true)||
+           !await ledger.conditionsReady(tail.taskId,false))return fail("须使用有效原尾查人员，且原车板已完成");
+        const change=await db.query("UPDATE digital_production_task_access SET assignee_id=$2 WHERE task_id=$1 AND assignee_id IS NOT DISTINCT FROM $3::uuid",
+          [tail.taskId,tailPick.assigneeId,tail.assigneeId]);
+        if(change.rowCount!==1)return fail("尾查任务已变化，请刷新");
+        await ledger.appendEvent({actorId:actor.actorId,taskId:tail.taskId,resource:{kind:"source",id:source},
+          kind:"reassigned",occurredAt:time,quality:"现场登记",payload:{assigneeId:tailPick.assigneeId},corrects:null});
+        await ledger.markReady(tail.taskId,time,"现场登记",null);
+        await ledger.appendEvent({actorId:actor.actorId,taskId:tail.taskId,resource:{kind:"source",id:source},
+          kind:"ready",occurredAt:time,quality:"现场登记",payload:{},corrects:null});
+      }
+      await this.audit(db,actor,source,"development_round_arranged",{...input,version});
+      return {roundNumber:1,version};
     });
   }
   private async audit(db:PoolClient,actor:TrustedActorContext,source:string,action:string,after:unknown){

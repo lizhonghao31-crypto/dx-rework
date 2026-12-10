@@ -19,6 +19,7 @@ import {createClientRequestId} from "./client-request-id.js";
 import {firstDevelopmentExecutionRequest,ExecutionResponseError} from "./first-development-execution-client.js";
 import {uploadDevelopmentMaterial} from "./digital-development-upload.js";
 import {registerInternalNavigationGuard} from "./internal-navigation.js";
+import {FirstDevelopmentCustomerFeedback} from "./first-development-size-review.js";
 import {ConfirmCustomerOrder} from "./formal-order-workspace.js";
 import "./digital-development.css";
 
@@ -31,7 +32,7 @@ type LocalPicture={id:string;kind:FileKind;file:File;preview:string};
 type SavedAction={path:string;method:string;body:unknown;key:string};
 type Publication={sourceId:string;input:{expectedVersion:number;patternOrder:DevelopmentPatternChoice};key:string};
 type Options={creationEnabled:boolean;serverToday:string;minimumInitialCustomerDate:string;workbenchNumberedCreation:boolean;
-  orderTimeEnabled:boolean;formalEnabled?:boolean;customers:Array<{code:string;name:string;productGroups:Order["productGroup"][];defaultMerchandiserId:string|null}>};
+  orderTimeEnabled:boolean;formalEnabled?:boolean;technicalReviewEnabled?:boolean;customers:Array<{code:string;name:string;productGroups:Order["productGroup"][];defaultMerchandiserId:string|null}>};
 const GROUPS=["男装","女装","男童","女童"] as const;
 const SERIES=Array.from({length:12},(_,i)=>"P"+String(i+1).padStart(2,"0"));
 const matches=(actual:DevelopmentSheet,sourceId:string,version:number,state:"draft"|"published")=>
@@ -209,6 +210,7 @@ export function DevelopmentCreateForm({options,existingDraft,onCancel,onCreated}
   {error&&<DocumentErrors error={error} issues={[]}/>}
   {notice&&<p role="status">{notice}</p>}
   {published&&<p role="status">开发资料已发布，订单ID：<strong>{sheet.designStyleNo}</strong></p>}
+  {published&&<PublishedCustomerFeedback key={sheet.sourceId} sourceId={sheet.sourceId} defaultEnabled={Boolean(options.technicalReviewEnabled)}/>}
   {published&&options.formalEnabled&&<ConfirmCustomerOrder sheet={sheet} customers={options.customers}/>}
   {timing&&<aside aria-label="本单时效结果"><p>{timing.feasibility==="sufficient"?"本单时效充足":"本单时效待处理"}，可用 {timing.availableMinutes??"待核"} 分钟，需 {timing.requiredMinutes??"待核"} 分钟</p></aside>}
   {timing?.feasibility==="insufficient"&&timeOperation&&
@@ -259,6 +261,18 @@ export function DevelopmentCreateForm({options,existingDraft,onCancel,onCreated}
   </form>}
   <Button type="button" disabled={busy||uncertain} onClick={async()=>{if(!dirty||await confirmInApp("这一页还有未保存的开发资料，返回草稿箱？"))onCancel();}}>返回开发草稿箱</Button>
  </Surface></DevelopmentEntryLanguage>;
+}
+
+function PublishedCustomerFeedback({sourceId,defaultEnabled}:{sourceId:string;defaultEnabled:boolean}){
+ const [enabled,setEnabled]=useState(defaultEnabled);
+ useEffect(()=>{
+  const controller=new AbortController();
+  void request<Options>("options?"+new URLSearchParams({sourceId}),"GET",undefined,undefined,controller.signal)
+   .then(options=>{if(!controller.signal.aborted)setEnabled(Boolean(options.technicalReviewEnabled));})
+   .catch(()=>{if(!controller.signal.aborted)setEnabled(false);});
+  return ()=>controller.abort();
+ },[sourceId]);
+ return enabled?<FirstDevelopmentCustomerFeedback sourceId={sourceId}/>:null;
 }
 
 type DraftRow={sourceId:string;temporaryStyleNo:string|null;designStyleNo:string|null;developmentType:string;version:number;approvalState:string|null;approvalRequestId:string|null};

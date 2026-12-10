@@ -1,3 +1,7 @@
+import {C2NativeCommentInput,C2NativeReviewInput,type C2NativeTechnicalReview} from "./c2-native-technical-review.js";
+import {NativeTailPhotoSchema,NativeTailCheckSchema,type FirstDevelopmentTailCheck} from "./first-development-tail-check.js";
+import {NativeSewingCompleteSchema,NativeSewingPhotoSchema,type FirstDevelopmentSewing} from "./first-development-sewing.js";
+import {FixedCuttingCompleteSchema,type FirstDevelopmentFixedCutting} from "./first-development-fixed-cutting.js";
 import {CreateUploadIntentSchema} from "@dx-rework/contracts";
 import {FirstPaperUploadSchema,FirstPaperCompleteSchema,SaveTechnicalArtifactSchema} from "@dx-rework/contracts/first-development-paper";
 import type {FirstDevelopmentPaper} from "./first-development-paper.js";
@@ -28,6 +32,10 @@ export type FirstDevelopmentReservationDependencies = Readonly<{
   nativeTasks?:Pick<FirstDevelopmentTodoProvider,"readWorkItem">;
   clerk?:FirstDevelopmentClerk;
   paper?:FirstDevelopmentPaper;
+  fixedCutting?:FirstDevelopmentFixedCutting;
+  sewing?:FirstDevelopmentSewing;
+  tail?:FirstDevelopmentTailCheck;
+  technicalReview?:C2NativeTechnicalReview;
   settings?:FirstDevelopmentSettings;
   formal?:Parameters<typeof registerFormalOrderRoutes>[1];
 }>;
@@ -40,7 +48,7 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
   if(dependencies.formal)registerFormalOrderRoutes(app,dependencies.formal,actor);
   app.get("/digital-production/pilot-state", async (request, reply) => {
     await dependencies.authenticate(sessionToken(request));
-    return reply.header("cache-control", "private, no-store").send({ mode: dependencies.mode, ...(dependencies.formal?{formalEnabled:true}:{}) });
+    return reply.header("cache-control", "private, no-store").send({ mode: dependencies.mode, ...(dependencies.formal?{formalEnabled:true}:{}), ...(dependencies.formal?.warehouseFabric?{warehouseFabricEnabled:true}:{}) });
   });
   const tasks=dependencies.nativeTasks;
   if(tasks)app.get("/digital-production/tasks/:taskId",async(request,reply)=>{
@@ -55,7 +63,7 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
     const query=z.object({sourceId:z.uuid().optional()}).strict().safeParse(request.query);
     if(!query.success)throw new ApplicationError("VALIDATION_ERROR","开发来源不正确",400);
     reply.header("cache-control","private, no-store");
-    return {...await dependencies.service.options(trusted,query.data.sourceId), ...(dependencies.formal?{formalEnabled:true}:{})};
+    return {...await dependencies.service.options(trusted,query.data.sourceId), ...(dependencies.formal?{formalEnabled:true}:{}), ...(await dependencies.technicalReview?.availableFor(query.data.sourceId)?{technicalReviewEnabled:true}:{})};
   });
   app.get("/digital-production/development/material-suppliers",async(request,reply)=>{
     const query=z.object({q:z.string().trim().max(100).default("")}).strict().safeParse(request.query);
@@ -125,16 +133,96 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
     app.put(`${base}/arrangement`,async request=>clerk.arrange(await actor(request,"todo:view"),sourceId(request),body(DevelopmentArrangementSchema,request.body),key(request)));
   }
 
+  const technicalReview=dependencies.technicalReview;
+  if(technicalReview){
+    app.get(`${baseExecution}/technical/comments`,async(request,reply)=>{
+      reply.header("cache-control","private, no-store");
+      return technicalReview.readComments(await actor(request),sourceId(request));
+    });
+    app.get(`${baseExecution}/technical/size-reviews/:taskId`,async(request,reply)=>{
+      const {taskId}=body(z.object({taskId:z.uuid()}),request.params);
+      reply.header("cache-control","private, no-store");
+      return technicalReview.readReview(await actor(request,"todo:view"),sourceId(request),taskId);
+    });
+    app.post(`${baseExecution}/technical/comments`,async request=>
+      technicalReview.recordComment(await actor(request),sourceId(request),body(C2NativeCommentInput,request.body),key(request)));
+    app.post(`${baseExecution}/technical/size-review`,async request=>
+      technicalReview.completeReview(await actor(request,"todo:view"),sourceId(request),body(C2NativeReviewInput,request.body),key(request)));
+  }
   const paper=dependencies.paper, files=dependencies.attachments;
+  const sewing=dependencies.sewing,tail=dependencies.tail;
+  if(sewing&&files){
+    app.get(`${baseExecution}/sewing/:taskId`,async(request,reply)=>{
+      const {taskId}=body(z.object({taskId:z.uuid()}),request.params);
+      reply.header("cache-control","private, no-store");
+      return sewing.read(await actor(request,"todo:view"),sourceId(request),taskId);
+    });
+    app.post(`${baseExecution}/route`,async request=>{
+      const trusted=await actor(request,"todo:view"),source=sourceId(request);
+      if(tail?.passEnabled){
+        const {taskId}=body(z.object({taskId:z.uuid()}),request.body);
+        const declaresTail=request.body!==null&&typeof request.body==="object"&&Object.hasOwn(request.body,"expectedArtifact");
+        if(declaresTail||await tail.assignedTask(trusted,source,taskId))
+          return tail.complete(trusted,source,body(NativeTailCheckSchema,request.body),key(request));
+      }
+      if(tail&&trusted.actorRoles.includes("pattern_room_tail_inspector")&&!trusted.actorRoles.includes("pattern_room_worker"))
+        throw new ApplicationError("NOT_FOUND","尾查在本人原任务范围外",404);
+      return sewing.complete(trusted,source,body(NativeSewingCompleteSchema,request.body),key(request));
+    });
+    app.get(`${baseExecution}/sewing/:taskId/attachments/:attachmentId`,async(request,reply)=>{
+      const trusted=await actor(request,"todo:view"),source=sourceId(request);
+      const {taskId,attachmentId}=body(z.object({taskId:z.uuid(),attachmentId:z.uuid()}),request.params);
+      const grant=await files.createDownloadIntent(trusted,attachmentId,async row=>{
+        if(row.entityType!=="digital_development"||row.entityId!==source)return false;
+        const view=await sewing.read(trusted,source,taskId);
+        return Boolean(view.evidence?.attachmentIds.includes(attachmentId));
+      },"attachment",undefined,{requireBound:true});
+      return reply.header("cache-control","private, no-store").redirect(grant.downloadUrl);
+    });
+  }
+  if(tail&&files){
+    app.get(`${baseExecution}/tail-check/:taskId`,async(request,reply)=>{
+      const {taskId}=body(z.object({taskId:z.uuid()}),request.params);
+      reply.header("cache-control","private, no-store");
+      return tail.read(await actor(request,"todo:view"),sourceId(request),taskId);
+    });
+    if(tail.passEnabled)app.get(`${baseExecution}/tail-check/:taskId/attachments/:attachmentId`,async(request,reply)=>{
+      const trusted=await actor(request,"todo:view"),source=sourceId(request);
+      const {taskId,attachmentId}=body(z.object({taskId:z.uuid(),attachmentId:z.uuid()}),request.params);
+      const grant=await files.createDownloadIntent(trusted,attachmentId,async row=>{
+        if(row.entityType!=="digital_development"||row.entityId!==source)return false;
+        return Boolean((await tail.read(trusted,source,taskId)).result?.attachmentIds.includes(attachmentId));
+      },"attachment",undefined,{requireBound:true});
+      return reply.header("cache-control","private, no-store").redirect(grant.downloadUrl);
+    });
+  }
   if(paper&&files){
     app.get(`${baseExecution}/technical`,async(request,reply)=>{
       reply.header("cache-control","private, no-store");
       return paper.read(await actor(request,"todo:view"),sourceId(request));
     });
     app.post(`${baseExecution}/technical/artifacts`,async request=>paper.save(await actor(request,"todo:view"),sourceId(request),body(SaveTechnicalArtifactSchema,request.body),key(request)));
-    app.post(`${baseExecution}/complete`,async request=>paper.complete(await actor(request,"todo:view"),sourceId(request),body(FirstPaperCompleteSchema,request.body),key(request)));
+    app.post(`${baseExecution}/complete`,async request=>{
+      const trusted=await actor(request,"todo:view"),source=sourceId(request),cut=dependencies.fixedCutting;
+      if(cut){
+        const {taskId}=body(z.object({taskId:z.uuid()}).passthrough(),request.body);
+        if(await cut.ownCompletionKind(trusted,source,taskId)==="development_cutting")
+          return cut.complete(trusted,source,body(FixedCuttingCompleteSchema,request.body),key(request));
+      }
+      return paper.complete(trusted,source,body(FirstPaperCompleteSchema,request.body),key(request));
+    });
     app.post(`${baseExecution}/upload-intents`,async request=>{
       const trusted=await actor(request,"todo:view"),source=sourceId(request);
+      if(tail?.passEnabled&&(request.body as {purpose?:unknown}|null)?.purpose==="尾查照片"){
+        const input=body(NativeTailPhotoSchema,request.body);
+        const {filename,mimeType,sizeBytes,sha256}=input;
+        return files.createDevelopmentPhotoUploadIntent(trusted,{filename,mimeType,sizeBytes,sha256},tail.uploadScope(trusted,source,input.taskId));
+      }
+      if(sewing&&(request.body as {purpose?:unknown}|null)?.purpose==="车板成果"){
+        const input=body(NativeSewingPhotoSchema,request.body);
+        const {filename,mimeType,sizeBytes,sha256}=input;
+        return files.createDevelopmentPhotoUploadIntent(trusted,{filename,mimeType,sizeBytes,sha256},sewing.uploadScope(trusted,source,input.taskId));
+      }
       const {taskId,...input}=body(FirstPaperUploadSchema,request.body);
       const plot={filename:input.filename,mimeType:input.mimeType,sizeBytes:input.sizeBytes,sha256:input.sha256};
       return files.createFirstPaperUploadIntent(trusted,plot,paper.uploadScope(trusted,source,taskId));
@@ -143,7 +231,8 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
       const trusted=await actor(request,"todo:view"),source=sourceId(request);
       const ids=z.object({sourceId:z.uuid(),attachmentId:z.uuid()}).strict().safeParse(request.params);
       if(!ids.success)throw new ApplicationError("VALIDATION_ERROR","附件标识不正确",400);
-      return files.finalize(trusted,ids.data.attachmentId,paper.uploadScope(trusted,source));
+      const photoScope=await tail?.scopeForPhoto(trusted,source,ids.data.attachmentId)??await sewing?.scopeForPhoto(trusted,source,ids.data.attachmentId);
+      return files.finalize(trusted,ids.data.attachmentId,photoScope??paper.uploadScope(trusted,source));
     });
   }
   app.get(doc,async (request,reply)=>{

@@ -1,6 +1,8 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import pg from "pg";
@@ -8,6 +10,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FirstDevelopmentReservation, FirstDevelopmentNumberedDraftSchema } from "../../apps/api/src/production-platform/first-development-reservation.js";
 import { DevelopmentDocumentSchema, firstDevelopmentMainFabricSpecIssues, type DevelopmentMaterial } from "@dx-rework/contracts/first-development-form";
 import type { FirstInstructionDraft, SaveFirstInstructionDraft } from "@dx-rework/contracts/first-development-instruction";
+import { formalCompanyNodes, type FormalOrderReceipt } from "@dx-rework/contracts/first-development-formal";
+import { beijingCalendarDate } from "@dx-rework/contracts/first-development-calendar";
 import { createFirstDevelopmentClerkTask, prepareFirstDevelopmentBoardTasks } from "../../apps/api/src/production-platform/development-first-handoffs.js";
 import { assertTestDatabaseTarget } from "../../scripts/test-database-safety.mjs";
 import { createOwnedPostgresSchema, ownedPostgresSchema, releaseOwnedPostgresSchema } from "../helpers/owned-postgres-schema.js";
@@ -106,9 +110,10 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     await admin.end();
   });
 
-  async function withApi(mode: "accepting" | "stopped" | undefined, run: (origin: string) => Promise<void>, formal = false) {
+  async function withApi(mode: "accepting" | "stopped" | undefined, run: (origin: string, browserOrigin: string) => Promise<void>, formal = false, webPort?: number, publication = false) {
     const port = await loopbackPort();
     const origin = "http://127.0.0.1:" + port;
+    const browserOrigin = webPort === undefined ? origin : "http://127.0.0.1:" + webPort;
     const child = spawn(process.execPath, ["--import", "tsx", "apps/api/src/server.ts"], {
       stdio: ["ignore", "pipe", "pipe"],
       env: { PATH: process.env.PATH, NODE_ENV: "test", HOST: "127.0.0.1", PORT: String(port),
@@ -116,9 +121,10 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
         ACCEPTANCE_LAB_ENABLED: "true", ACCEPTANCE_LAB_SECRET: acceptanceSecret,
         DINGTALK_CORP_ID: corp, DINGTALK_H5_APP_KEY: "isolated", DINGTALK_H5_APP_SECRET: "isolated",
         DINGTALK_WEB_CLIENT_ID: "isolated", DINGTALK_WEB_CLIENT_SECRET: "isolated",
-        DINGTALK_QR_REDIRECT_URI: origin + "/auth/qr/callback", LOG_LEVEL: "warn",
+        DINGTALK_QR_REDIRECT_URI: browserOrigin + "/auth/qr/callback", LOG_LEVEL: "warn",
         ...(mode ? { FIRST_DEVELOPMENT_PILOT_MODE: mode } : {}),
         ...(formal ? { FIRST_FORMAL_ORDER_PILOT_ENABLED: "true" } : {}),
+        ...(publication ? { FIRST_INSTRUCTION_PUBLISH_PILOT_ENABLED: "true" } : {}),
       },
     });
     const failures: string[] = [];
@@ -136,14 +142,14 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
         const scrubbed = failures.join("").replaceAll(scopedUrl.href, "[test database]").replaceAll(sessionSecret, "[test session secret]").replaceAll(acceptanceSecret, "[test lab secret]");
         throw new Error("isolated normal API did not start: " + scrubbed.slice(-2400));
       }
-      await run(origin);
+      await run(origin, browserOrigin);
     } finally { await settled(child); }
   }
 
-  function request(origin: string, id: string, path: string, body?: unknown, idempotencyKey?: string, method = body === undefined ? "GET" : "POST") {
+  function request(origin: string, id: string, path: string, body?: unknown, idempotencyKey?: string, method = body === undefined ? "GET" : "POST", browserOrigin = origin) {
     return fetch(origin + path, {
       method,
-      headers: { cookie: "dx_rework_session=" + tokens.get(id), origin, ...(body === undefined ? {} : { "content-type": "application/json" }),
+      headers: { cookie: "dx_rework_session=" + tokens.get(id), origin: browserOrigin, ...(body === undefined ? {} : { "content-type": "application/json" }),
         ...(idempotencyKey ? { "idempotency-key": idempotencyKey } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(3_000),
@@ -337,10 +343,11 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     expect((await db.query("SELECT count(*)::int total FROM digital_order_number_claims")).rows[0].total).toBe(0);
   });
 
-  async function seedInstructionOrder(merchandiser: string) {
+  async function seedInstructionOrder(merchant: string, preConfirmation = false) {
     const source = randomUUID(), order = randomUUID(), task = randomUUID(), route = randomUUID();
     const board = randomUUID(), round = randomUUID(), plan = randomUUID(), standard = randomUUID();
-    const style = "C2-CANONICAL-001", customer = "C2CANONICAL", date = "2027-04-20";
+    const style = preConfirmation ? "C2-PREPARATION-NEW" : "C2-CANONICAL-001";
+    const customer = preConfirmation ? "C2PREPARATION" : "C2CANONICAL", date = "2027-04-20";
     const time = { now: "2027-01-09T15:30:00.000Z", scenarioId: null, revision: 0 };
     const orderDraft = { customerCode: customer, productGroup: "男装", designStyleNo: "", temporaryStyleNo: null,
       orderDate: "2027-01-09", contractDeliveryDate: null, lines: [{
@@ -356,9 +363,17 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       instructions: "C2 original development source", craft: "无", washing: "免洗", materials: [], files: [],
       customerOrderDraft: { withOrder: false, order: orderDraft },
     });
+    const reminder = { enabled: false, percent: 70 };
+    const sourceNodes = { development_materials: { kind: "work", minutes: 60, calendar: "continuous", reminder },
+      development_confirmation: { kind: "event", minutes: 0, calendar: "continuous", reminder } };
+    const clockInput = { version: "order-time-input-v1", plan: { version: "order-time-plan-v1", revision: 1, overrides: {},
+      company: { version: "order-time-standard-v1", reference: "c2-isolated-source-clock", revision: 1, stageBufferMinutes: 0, nodes: sourceNodes } },
+      work: [{ id: "development_materials", parameterKey: "development_materials", stage: 2, dependsOn: [] },
+        { id: "development_confirmation", parameterKey: "development_confirmation", stage: 2, dependsOn: ["development_materials"] }],
+      scopes: [{ terminalIds: ["development_confirmation"] }] };
     const client = await db.connect();
-    // The prerequisite is a committed synthetic formal order, under the same
-    // source, board, timing and PO constraints as production. No guards disabled.
+    // Only an upstream synthetic source is staged for a new confirmation. The
+    // other case retains its pre-existing formal-order fixture for draft-only tests.
     try {
       await client.query("BEGIN");
       const audit = async (action: string, subject: string, after: unknown = {}) => {
@@ -368,7 +383,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
         return id;
       };
       await client.query(`INSERT INTO digital_production_customers(code,name,product_groups,default_merchandiser_id)
-        VALUES($1,'C2 synthetic customer',ARRAY['男装'],$2)`, [customer, merchandiser]);
+        VALUES($1,'C2 synthetic customer',ARRAY['男装'],$2)`, [customer, merchant]);
       await client.query("INSERT INTO digital_production_sources(source_id,created_by,development_type) VALUES($1,$2,'头版')", [source, candidate]);
       await client.query(`INSERT INTO digital_development_documents(source_id,version,status,document,updated_by)
         VALUES($1,1,'draft',$2,$3)`, [source, JSON.stringify(document), candidate]);
@@ -383,8 +398,8 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
         VALUES('source',$1,true,$2,$3,$4)`, [source, time, "audit_events:" + publication, candidate]);
       await client.query(`INSERT INTO digital_order_time_plan_versions(plan_version_id,resource_kind,source_id,revision,input_snapshot,
         fixed_targets,identity_hash,change_kind,source_event_ref,activation_event_id,business_time,created_by,request_key)
-        VALUES($1,'source',$2,1,'{"version":"order-time-input-v1"}','{}',repeat('a',64),'initial',$3,$4,$5,$6,$7)`,
-      [plan, source, "audit_events:" + clock, clock, time, candidate, "c2-source-clock"]);
+        VALUES($1,'source',$2,1,$3,'{}',repeat('a',64),'initial',$4,$5,$6,$7,$8)`,
+      [plan, source, clockInput, "audit_events:" + clock, clock, time, candidate, "c2-source-clock:" + source]);
       await client.query(`INSERT INTO digital_production_task_access(task_id,source_id,task_kind,required_role,assignee_id,created_by)
         VALUES($1,$2,'development_materials','development_clerk',$3,$4)`, [task, source, retainedClerk, candidate]);
       await client.query(`INSERT INTO digital_production_tasks(task_id,node_key,state,route_version,occurrence,route_instance_id,entered_at)
@@ -403,15 +418,30 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
         customerOrderDraft: { withOrder: false, order: { ...orderDraft, designStyleNo: style } } })]);
       await client.query(`INSERT INTO digital_quotation_documents(quote_id,source_id,version,document,assignments,assembly,updated_by)
         VALUES($1,$2,1,'{}','[]','{"roundNumber":1,"sourceVersion":2}',$3)`, [randomUUID(), source, candidate]);
+      if (preConfirmation) {
+        // This is upstream fixture data only (prior development publication).
+        // Neither formal confirmation nor preparation adoption is fixture-written.
+        await client.query(`INSERT INTO digital_production_commands(actor_id,command,key,payload_hash,response)
+          VALUES($1,$2,'fixture-upstream-publication',repeat('c',64),$3)`, [candidate, "development:" + source + ":publish", {
+          sourceId: source, productionOrderId: null, designStyleNo: style, temporaryStyleNo: null, customerCode: customer,
+          developmentType: "头版", designerName: "C2 synthetic designer", version: 2, status: "published",
+          document: { ...document, customerOrderDraft: { withOrder: false, order: { ...orderDraft, designStyleNo: style } } },
+          publishedAt: time.now, taskId: task, canEdit: false, canRevise: false, roundNumber: 1, latestRoundNumber: 1,
+          revisionSource: null, independentRevisions: false, materialEvents: [], materialReadiness: [],
+          numberedIdentity: { orderNumber: style }, firstPublishNumbering: true, orderTimeEnabled: true, timelineSchemaVersion: 2,
+        }]);
+        await client.query("COMMIT");
+        return { order: null, source, date, style, customer };
+      }
       await client.query("INSERT INTO production_order_roots(production_order_id,workflow_generation,created_by) VALUES($1,'digital_production_v1',$2)", [order, candidate]);
       const created = await audit("digital_order_created", order);
       const activated = await audit("digital_formal_order_time_activated", order);
       await client.query(`INSERT INTO digital_production_orders(production_order_id,source_id,source_version,source_round,customer_code,
         product_group,design_style_no,order_date,contract_delivery_date,primary_merchandiser_id,created_by,creation_hash,creation_event_id,line_count)
         VALUES($1,$2,2,1,$3,'男装',$4,'2027-01-09',$5,$6,$7,repeat('b',64),$8,2)`,
-      [order, source, customer, style, date, merchandiser, candidate, created]);
+      [order, source, customer, style, date, merchant, candidate, created]);
       await client.query(`INSERT INTO digital_formal_order_standards(standard_id,version,nodes,created_by,reason)
-        VALUES($1,1,'{}',$2,'C2 isolated order fixture')`, [standard, manager]);
+        VALUES($1,coalesce((SELECT max(version) FROM digital_formal_order_standards),0)+1,'{}',$2,'C2 isolated order fixture')`, [standard, manager]);
       await client.query(`INSERT INTO digital_formal_order_time_plans(production_order_id,source_plan_id,standard_id,activation_event_id,plan)
         VALUES($1,$2,$3,$4,'{"version":"formal-order-time-v1"}')`, [order, plan, standard, activated]);
       await client.query("UPDATE digital_quotation_documents SET production_order_id=$1 WHERE source_id=$2", [order, source]);
@@ -422,7 +452,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
         await client.query("INSERT INTO digital_production_po_sizes(line_id,size,quantity) VALUES($1,'M',$2)", [line, quantity]);
       }
       await client.query("COMMIT");
-      return { order, source, date };
+      return { order, source, date, style, customer };
     } catch (error) {
       await client.query("ROLLBACK");
       throw error;
@@ -431,8 +461,177 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     }
   }
 
+  async function confirmInChromium(origin: string, sourceId: string, due: string, webPort: number | undefined) {
+    const dir = process.env.DX_C2_ADOPTION_BROWSER_EVIDENCE;
+    if (!dir || !webPort) return null;
+    const script = fileURLToPath(new URL("../acceptance/m2b-first-development/c2_preparation_adoption.py", import.meta.url));
+    const browser = spawn("python3", [script], { stdio: ["pipe", "pipe", "inherit"],
+      env: { PATH: process.env.PATH, PYTHONDONTWRITEBYTECODE: "1", DX_C2_ADOPTION_BROWSER_EVIDENCE: dir } });
+    const chunks: Buffer[] = [];
+    browser.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
+    try {
+      const exited = new Promise<void>((resolve, reject) => {
+        browser.once("error", reject);
+        browser.once("exit", (code) => code === 0 ? resolve() : reject(Error(`C2 Chromium exited ${code}`)));
+      });
+      browser.stdin.end(JSON.stringify({ origin, webPort, sourceId, due, session: tokens.get(candidate) }));
+      await exited;
+      return JSON.parse(Buffer.concat(chunks).toString("utf8")) as { order: FormalOrderReceipt; command: unknown; key: string };
+    } finally { await settled(browser); }
+  }
+
+  it("C2 normal formal confirmation records one preparation adoption while publication stays closed", async () => {
+    const { source, style, customer } = await seedInstructionOrder(merchandiser, true);
+    const base = "/digital-production/sources/" + source;
+    const now = new Date();
+    const orderDate = beijingCalendarDate(now);
+    const due = beijingCalendarDate(new Date(+now + 60 * 86_400_000));
+    const command = { expectedSourceVersion: 2, order: { customerCode: customer, productGroup: "男装", designStyleNo: style,
+      orderDate, contractDeliveryDate: due, requiresColorMatching: false, productionPlanning: { craftSteps: [], preshrink: false },
+      lines: [{ formalPoNo: "FORMAL-SYNTHETIC-1", color: "蓝色", deliveryDate: due, sizes: [{ size: "M", quantity: 3 }] },
+        { formalPoNo: "FORMAL-SYNTHETIC-2", color: "绿色", deliveryDate: due, sizes: [{ size: "M", quantity: 4 }] }] } };
+    const absence = async () => (await db.query(`SELECT
+      (SELECT count(*)::int FROM digital_production_orders WHERE source_id=$1) AS orders,
+      (SELECT count(*)::int FROM digital_production_tasks) AS tasks,
+      (SELECT count(*)::int FROM cutting_orders) AS cutting,
+      (SELECT count(*)::int FROM receiving_receipts) AS receiving,
+      (SELECT count(*)::int FROM digital_warehouse_fabric_receipts r JOIN digital_production_orders o USING(production_order_id) WHERE o.source_id=$1) AS fabric,
+      (SELECT count(*)::int FROM digital_instruction_versions i JOIN digital_production_orders o USING(production_order_id) WHERE o.source_id=$1) AS publication`, [source])).rows[0];
+    const before = await absence();
+    expect(before).toMatchObject({ orders: 0, fabric: 0, publication: 0 });
+    await withApi(undefined, async origin => {
+      expect((await request(origin, candidate, base + "/formal-order")).status).toBe(404);
+    });
+    const webPort = process.env.DX_C2_ADOPTION_BROWSER_EVIDENCE ? await loopbackPort() : undefined;
+    let formalOrderId="";
+    await withApi("accepting", async (origin, browserOrigin) => {
+      const call = (id: string, path: string, body?: unknown, key?: string, method?: string) =>
+        request(origin, id, path, body, key, method, browserOrigin);
+      const settings = await call(manager, "/digital-production/formal-order-settings", { expectedVersion: 0,
+        reason: "原入口隔离正式时效设置", nodes: Object.fromEntries(formalCompanyNodes.map(([id, , , kind]) => [id, { kind,
+          minutes: kind === "work" || kind === "forecast" ? 60 : 0, calendar: "continuous", reminder: { enabled: false, percent: 70 },
+          ...(kind === "offset" ? { days: 1 } : {}),
+        }])) }, "c2-adoption-formal-clock", "PUT");
+      expect(settings.status).toBe(200);
+      const preview = await call(candidate, base + "/formal-order/check", command);
+      expect(preview.status).toBe(200);
+      expect(await preview.json()).toMatchObject({ feasibility: "sufficient" });
+      expect((await call(unrelatedMerchandiser, base + "/confirm", command, "c2-adoption-denied")).status).toBe(403);
+      expect(await absence()).toEqual(before);
+      const chromium = await confirmInChromium(origin, source, due, webPort);
+      const submitted = chromium?.command ?? command;
+      const key = chromium?.key ?? "c2-adoption-confirmed";
+      const response = chromium ? null : await call(candidate, base + "/confirm", submitted, key);
+      if (response) expect(response.status).toBe(200);
+      const order = chromium?.order ?? await response!.json() as FormalOrderReceipt;
+      formalOrderId=order.productionOrderId;
+      expect(order.sourceId).toBe(source);
+      expect(order.lines.map(line => line.quantity)).toEqual([3, 4]);
+      const table = (await db.query("SELECT to_regclass('digital_preparation_rule_adoptions') IS NOT NULL AS registered")).rows[0]?.registered;
+      expect(table, "normal confirmation cannot produce the original preparation adoption on the old schema").toBe(true);
+      const rows = async () => (await db.query(`SELECT a.resource_id,a.revision,a.rule_version,a.basis_revision,a.business_time,
+        a.standards, a.adopted_by,a.acknowledged_by,e.action,e.actor_id,e.id AS event_id,
+        (SELECT count(*)::int FROM digital_instruction_documents WHERE production_order_id=o.production_order_id) AS drafts
+        FROM digital_preparation_rule_adoptions a JOIN digital_production_orders o ON o.production_order_id=a.resource_id
+        JOIN audit_events e ON e.id=a.creation_event_id AND e.id=o.creation_event_id WHERE a.resource_id=$1`, [order.productionOrderId])).rows;
+      const first = await rows();
+      expect(first).toHaveLength(1);
+      expect(first[0]).toMatchObject({ resource_id: order.productionOrderId, revision: 1, rule_version: "production-readiness-20261101",
+        basis_revision: "creation:" + first[0].event_id, adopted_by: candidate, acknowledged_by: candidate,
+        actor_id: candidate, action: "digital_order_created", standards: { draftMinutes: 1440, finalMinutes: 1440 }, drafts: 0 });
+      for (const id of [key, "c2-adoption-retry"]) {
+        const replay = await call(candidate, base + "/confirm", submitted, id);
+        expect(replay.status).toBe(200);
+        expect(await replay.json()).toEqual(order);
+      }
+      await expect(db.query(`INSERT INTO digital_preparation_rule_adoptions(adoption_id,resource_kind,resource_id,revision,rule_version,
+        basis_revision,reason,standards,acknowledged_by,adopted_by,creation_event_id,business_time)
+        SELECT $2,a.resource_kind,a.resource_id,a.revision,a.rule_version,'creation:'||p.activation_event_id::text,a.reason,
+          a.standards,a.acknowledged_by,a.adopted_by,p.activation_event_id,a.business_time
+        FROM digital_preparation_rule_adoptions a JOIN digital_formal_order_time_plans p ON p.production_order_id=a.resource_id
+        WHERE a.resource_id=$1`, [order.productionOrderId, randomUUID()])).rejects.toMatchObject({ code: "23514" });
+      await expect(db.query("UPDATE digital_preparation_rule_adoptions SET reason='invalid overwrite' WHERE resource_id=$1",
+        [order.productionOrderId])).rejects.toMatchObject({ code: "55000" });
+      const instruction = "/digital-production/orders/" + order.productionOrderId + "/instruction";
+      expect((await call(merchandiser, instruction + "/publish", {}, "not-open")).status).toBe(404);
+      const preparation=await call(manager, "/digital-production/orders/" + order.productionOrderId + "/bulk-preparation");
+      expect(preparation.status).toBe(200);
+      expect(await preparation.json()).not.toHaveProperty("publishedInstruction");
+      expect(await rows()).toEqual(first);
+      const after = await absence();
+      expect(after).toEqual({ ...before, orders: 1 });
+      if (chromium && process.env.DX_C2_ADOPTION_BROWSER_EVIDENCE) {
+        await writeFile(join(process.env.DX_C2_ADOPTION_BROWSER_EVIDENCE, "original-formal-order-postgres.json"),
+          JSON.stringify({ order, adoption: first[0], before, after, originalReplay: true,
+            foreignAuditRejected: true, updateRejected: true, publishingAndReadbackClosed: true }, null, 2) + "\n", { mode: 0o600 });
+      }
+    }, true, webPort);
+    await withApi("accepting",async origin=>{
+      expect(formalOrderId).not.toBe("");
+      const path="/digital-production/orders/"+formalOrderId+"/instruction";
+      const view=await (await request(origin,merchandiser,path)).json() as FirstInstructionDraft;
+      expect(view.readiness?.finalReasons).toContain("本单尚无当前实际收布的验布报告");
+      expect(view.readiness?.finalReasons).toContain("本轮尾查、客户最终认可及有效技术尺寸复核未齐");
+      const body:SaveFirstInstructionDraft={expectedVersion:view.version,orderVersion:view.order.version,
+        sourceRound:view.sourceRound,expectedDevelopmentBasis:view.developmentBasis,document:view.document};
+      const saved=await request(origin,merchandiser,path,body,"fresh-before-inspection","PUT");
+      expect(saved.status).toBe(200);
+      const draft=await saved.json() as FirstInstructionDraft;
+      const rejected=await request(origin,merchandiser,path+"/publish",{expectedVersion:draft.version,
+        orderVersion:draft.order.version,expectedDevelopmentBasis:draft.developmentBasis,
+        expectedReadinessRevision:draft.readiness?.revision,expectedPatternRevision:null},"no-effective-inspection");
+      expect(rejected.status).toBe(409);
+      expect(await rejected.text()).toContain("本单尚无当前实际收布的验布报告");
+      expect(await absence()).toEqual({...before,orders:1});
+      const counts=(await db.query(`SELECT
+        (SELECT count(*)::int FROM digital_instruction_versions WHERE production_order_id=$1) as snapshots,
+        (SELECT count(*)::int FROM digital_instruction_preparation_bases WHERE production_order_id=$1) as basis,
+        (SELECT count(*)::int FROM digital_production_commands WHERE command=$2) as receipts`,
+        [formalOrderId,"instruction:"+formalOrderId+":publish"])).rows[0];
+      expect(counts).toEqual({snapshots:0,basis:0,receipts:0});
+      const next=await request(origin,manager,"/digital-production/orders/"+formalOrderId+"/bulk-preparation");
+      expect(next.status).toBe(200);
+      expect(await next.json()).toMatchObject({publishedInstruction:null});
+    },true,undefined,true);
+
+    // Stage an existing published snapshot, independently of the missing-readiness
+    // write case above. The original Chromium scenario also publishes this shape
+    // through the merchant entry before stopping intake.
+    const instruction="/digital-production/orders/"+formalOrderId+"/instruction";
+    const bulk="/digital-production/orders/"+formalOrderId+"/bulk-preparation";
+    const draft=await db.query(`SELECT document FROM digital_instruction_documents WHERE production_order_id=$1`,[formalOrderId]);
+    expect(draft.rowCount).toBe(1);
+    const official={...draft.rows[0].document,remarks:"正式制单 V1"};
+    const order={productionOrderId:formalOrderId};
+    const basis={sourceId:source};
+    await db.query(`INSERT INTO digital_instruction_versions
+      (production_order_id,version,order_version,document,order_snapshot,source_round,source_version,published_by)
+      VALUES($1,1,1,$2,$3,1,2,$4)`,[formalOrderId,official,order,merchandiser]);
+    await db.query(`INSERT INTO digital_instruction_preparation_bases
+      (production_order_id,instruction_version,readiness_revision,technical_revision,basis_json)
+      VALUES($1,1,'fixture-readiness','fixture-technical',$2)`,[formalOrderId,basis]);
+    await db.query(`UPDATE digital_instruction_documents SET version=2,published_version=1,document=$2
+      WHERE production_order_id=$1`,[formalOrderId,{...official,remarks:"未发布草稿 V2"}]);
+    await withApi("stopped",async origin=>{
+      const read=await request(origin,manager,bulk);
+      expect(read.status).toBe(200);
+      expect((await read.json()).publishedInstruction).toEqual({version:1,sourceRound:1,sourceVersion:2,document:official,order,basis});
+      const unrelated=await request(origin,unrelatedMerchandiser,bulk);
+      expect(unrelated.status).toBe(403);
+      expect(await unrelated.json()).not.toHaveProperty("publishedInstruction");
+      expect((await request(origin,merchandiser,instruction+"/publish",{},"stopped-cannot-publish")).status).toBe(404);
+      expect(await (await request(origin,merchandiser,instruction)).json()).toMatchObject({
+        version:2,publishedVersion:1,document:{remarks:"未发布草稿 V2"},
+      });
+      expect((await db.query(`SELECT version FROM digital_instruction_versions WHERE production_order_id=$1`,[formalOrderId])).rows)
+        .toEqual([{version:1}]);
+    },true,undefined,true);
+  }, 90_000);
+
   it("C2 canonical API saves authorized instruction drafts once without publishing or releasing cutting", async () => {
     const { order, source, date } = await seedInstructionOrder(merchandiser);
+    expect(order).not.toBeNull();
+    expect((await db.query("SELECT count(*)::int AS count FROM digital_preparation_rule_adoptions WHERE resource_id=$1", [order])).rows[0].count).toBe(0);
     const path = "/digital-production/orders/" + order + "/instruction";
     const command = "instruction:" + order + ":save", key = "c2-canonical-save";
     const readState = async () => (await db.query(`SELECT
@@ -445,9 +644,9 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       (SELECT count(*)::int FROM cutting_records) AS actuals,
       (SELECT count(*)::int FROM receiving_receipts) AS receiving,
       (SELECT count(*)::int FROM message_outbox) AS outbox,
-      to_regclass('digital_instruction_versions') IS NOT NULL AS published_table`, [order, command])).rows[0];
+      (SELECT count(*)::int FROM digital_instruction_versions WHERE production_order_id=$1) AS publications`, [order, command])).rows[0];
     const before = await readState();
-    expect(before).toMatchObject({ drafts: 0, receipts: 0, saves: 0, cutting: 0, actuals: 0, published_table: false });
+    expect(before).toMatchObject({ drafts: 0, receipts: 0, saves: 0, cutting: 0, actuals: 0, publications: 0 });
     await withApi(undefined, async origin => {
       expect((await request(origin, merchandiser, path)).status).toBe(404);
     });
@@ -485,6 +684,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       expect(await reopened.json()).toEqual(written);
     }, true);
     expect(await readState()).toEqual({ ...before, drafts: 1, receipts: 1, saves: 1 });
+    expect((await db.query("SELECT count(*)::int AS count FROM digital_preparation_rule_adoptions WHERE resource_id=$1", [order])).rows[0].count).toBe(0);
     expect((await db.query(`SELECT version,source_round,source_version,updated_by FROM digital_instruction_documents
       WHERE production_order_id=$1`, [order])).rows).toEqual([
       { version: 1, source_round: 1, source_version: 2, updated_by: merchandiser },

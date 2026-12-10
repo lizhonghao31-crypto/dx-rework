@@ -1,18 +1,21 @@
+import {nativeInstructionReadiness,nativePreparationAdoption} from "./c2-native-instruction-readiness.js";
 import {randomUUID} from "node:crypto";
 import type {Pool,PoolClient} from "pg";
-import {initialInstruction,type FirstInstructionDraft,type InstructionDocument,type SaveFirstInstructionDraft} from "@dx-rework/contracts/first-development-instruction";
+import {initialInstruction,instructionErrors,instructionMatchesTechnicalSizes,type PublishFirstInstruction,type FirstInstructionDraft,type InstructionDocument,type SaveFirstInstructionDraft} from "@dx-rework/contracts/first-development-instruction";
 import {DevelopmentDocumentSchema} from "@dx-rework/contracts/first-development-form";
 import {isRootActor} from "../access/business-authority.js";
 import {ApplicationError} from "../platform/errors.js";
 import type {TrustedActorContext} from "../tools/repositories.js";
 import {firstDevelopmentActiveRole} from "./first-development-settings.js";
 import {formalHash} from "./formal-order-time.js";
+import {C2NativeWarehouseFabric} from "./c2-native-warehouse-fabric.js";
+import type {C2NativeTechnicalReview} from "./c2-native-technical-review.js";
 import {TaskLifecycleRepository} from "./task-lifecycle-repository.js";
 
 type OrderRow={production_order_id:string;source_id:string;source_round:number;source_version:number;version:number;
  design_style_no:string;customer_code:string;contract_delivery_date:string|null;primary_merchandiser_id:string;
- payload:unknown;cut_started:boolean;published_source_version:number};
-type DraftRow={version:number;order_version:number;source_version:number;source_round:number;document:InstructionDocument};
+ payload:unknown;cut_started:boolean;creation_event_id:string;published_source_version:number};
+type DraftRow={version:number;published_version:number|null;order_version:number;source_version:number;source_round:number;document:InstructionDocument};
 type Line=FirstInstructionDraft["order"]["lines"][number];
 const conflict=(message:string):never=>{throw new ApplicationError("INSTRUCTION_CONFLICT",message,409);};
 const missing=():never=>{throw new ApplicationError("NOT_FOUND","大货制单不在本单授权范围",404);};
@@ -20,7 +23,8 @@ const invalid=(message:string):never=>{throw new ApplicationError("VALIDATION_ER
 
 /** Only Release's before-publication draft command. A draft never qualifies an order to cut. */
 export class FirstInstructionDraftService {
- constructor(private readonly pool:Pool){}
+ constructor(private readonly pool:Pool,private readonly technicalReview?:Pick<C2NativeTechnicalReview,"instructionBasis">,
+  private readonly materialEvidence=false,readonly nativePublishBoundary=false){}
  private async transaction<T>(write:boolean,run:(db:PoolClient,ledger:TaskLifecycleRepository)=>Promise<T>){
   const db=await this.pool.connect(),ledger=new TaskLifecycleRepository(db);
   try{
@@ -33,7 +37,7 @@ export class FirstInstructionDraftService {
  }
  private async authorizedOrder(db:PoolClient,actor:TrustedActorContext,orderId:string,write:boolean){
   const row=(await db.query<OrderRow>(`SELECT o.production_order_id,o.source_id,o.source_round,o.source_version,
-    o.version,o.design_style_no,o.customer_code,o.contract_delivery_date::text,o.primary_merchandiser_id,
+    o.version,o.design_style_no,o.customer_code,o.contract_delivery_date::text,o.primary_merchandiser_id,o.creation_event_id,
     d.document AS payload,d.version AS published_source_version,EXISTS(
      SELECT 1 FROM digital_sourcing_budget_bindings binding JOIN cutting_orders cutting USING(sourcing_case_id)
      JOIN cutting_records record USING(cutting_order_id) WHERE binding.production_order_id=o.production_order_id
@@ -55,13 +59,13 @@ export class FirstInstructionDraftService {
  }
  private source(row:OrderRow){return DevelopmentDocumentSchema.parse(row.payload);}
  private basis(row:OrderRow){return `${row.source_id}:${row.source_round}:${row.source_version}`;}
- private async imageIds(db:PoolClient,row:OrderRow){
+ private async imageIds(db:PoolClient,row:OrderRow,lock=false){
   const ids=this.source(row).files.filter(f=>f.kind==="款图"||f.kind==="局部图").map(f=>f.attachmentId);
   if(!ids.length)return new Set<string>();
   return new Set((await db.query<{attachment_id:string}>(`SELECT a.attachment_id FROM digital_development_attachment_bindings b
     JOIN attachments a USING(attachment_id)
     WHERE b.source_id=$1 AND a.attachment_id=ANY($2::uuid[]) AND a.status='ready' AND a.entity_type='digital_development'
-      AND a.entity_id=b.source_id::text AND a.mime_type IN ('image/jpeg','image/png','image/webp')`,[row.source_id,ids])).rows.map(a=>a.attachment_id));
+      AND a.entity_id=b.source_id::text AND a.mime_type IN ('image/jpeg','image/png','image/webp')${lock?" FOR SHARE OF a,b":""}`,[row.source_id,ids])).rows.map(a=>a.attachment_id));
  }
  private async seed(db:PoolClient,row:OrderRow,lines:Line[]){
   const original=this.source(row),document=initialInstruction(),allowed=await this.imageIds(db,row);
@@ -81,19 +85,50 @@ export class FirstInstructionDraftService {
   return document;
  }
  private async draft(db:PoolClient,id:string){
-  return (await db.query<DraftRow>("SELECT version,order_version,source_version,source_round,document FROM digital_instruction_documents WHERE production_order_id=$1",[id])).rows[0];
+  return (await db.query<DraftRow>(`SELECT version,(to_jsonb(i)->>'published_version')::int published_version,
+   order_version,source_version,source_round,document FROM digital_instruction_documents i WHERE production_order_id=$1`,[id])).rows[0];
+ }
+ private orderView(row:OrderRow,lines:Line[]):FirstInstructionDraft["order"]{
+  return {productionOrderId:row.production_order_id,version:row.version,designStyleNo:row.design_style_no,
+   customerCode:row.customer_code,contractDeliveryDate:row.contract_delivery_date,lines};
+ }
+ private async publication(db:PoolClient,row:OrderRow){
+  const adoption=this.materialEvidence?await nativePreparationAdoption(db,row):null;
+  const fabric=adoption?await C2NativeWarehouseFabric.instructionBasis(db,row):null;
+  const readiness=this.nativePublishBoundary&&this.technicalReview&&adoption&&fabric?
+    await nativeInstructionReadiness(db,row,this.technicalReview,adoption,fabric):null;
+  return {adoption,fabric,readiness};
  }
  private async project(db:PoolClient,row:OrderRow,draft?:DraftRow):Promise<FirstInstructionDraft>{
   const lines=await this.lines(db,row.production_order_id);
   if(draft&&(draft.source_round!==row.source_round||draft.source_version!==row.source_version||draft.order_version!==row.version))
    conflict("原制单草稿的母单或开发资料已变更，请核对原记录");
-  return {order:{productionOrderId:row.production_order_id,version:row.version,designStyleNo:row.design_style_no,
-   customerCode:row.customer_code,contractDeliveryDate:row.contract_delivery_date,lines},version:draft?.version??0,
-   publishedVersion:null,sourceRound:row.source_round,developmentBasis:this.basis(row),canEdit:!row.cut_started,
+  const {fabric,readiness}=await this.publication(db,row);
+  const reviewed=!readiness?await this.technicalReview?.instructionBasis(db,row.source_id,row.source_round,row.source_version,row.customer_code):null;
+  return {order:this.orderView(row,lines),version:draft?.version??0,publishedVersion:draft?.published_version??null,
+   sourceRound:row.source_round,developmentBasis:this.basis(row),canEdit:!row.cut_started,
+   ...(reviewed?{nativeReviewedBasis:reviewed}:{}),
+   ...(fabric?{nativeFabricBasis:{purchaseScopes:fabric.purchaseScopes,reason:fabric.reason,report:fabric.report,accepted:fabric.usable}}:{}),
+   ...(readiness?{readiness:{revision:readiness.revision,finalReasons:readiness.finalReasons,
+     technicalRevision:readiness.technicalRevision,technicalSizeTable:readiness.technicalSizeTable}}:{}),
    document:draft?.document??await this.seed(db,row,lines)};
  }
  read(actor:TrustedActorContext,id:string){
   return this.transaction(false,async db=>this.project(db,await this.authorizedOrder(db,actor,id,false),await this.draft(db,id)));
+ }
+ /** Existing production lane reads a snapshot, never the mutable merchant draft. */
+ readPublished(actor:TrustedActorContext,id:string){
+  return this.transaction(false,async db=>{
+   const root=isRootActor(actor)&&(await db.query<{allowed:boolean}>("SELECT access_is_root_actor($1) allowed",[actor.actorId])).rows[0]?.allowed===true;
+   const management=await Promise.all(["production_management","owner_group"].map(role=>actor.actorRoles.includes(role)&&firstDevelopmentActiveRole(db,actor.actorId,role)));
+   if(!root&&!management.includes(true))return undefined;
+   return (await db.query(`SELECT v.version,v.source_round AS "sourceRound",v.source_version AS "sourceVersion",
+    v.order_snapshot AS "order",v.document,b.basis_json AS "basis"
+    FROM digital_instruction_documents d JOIN digital_instruction_versions v
+      ON v.production_order_id=d.production_order_id AND v.version=d.published_version
+    JOIN digital_instruction_preparation_bases b ON b.production_order_id=v.production_order_id AND b.instruction_version=v.version
+    WHERE d.production_order_id=$1`,[id])).rows[0]??null;
+  });
  }
  save(actor:TrustedActorContext,id:string,input:SaveFirstInstructionDraft,key:string){
   if(!/^[A-Za-z0-9._:-]{1,128}$/.test(key))invalid("缺少有效操作标识");
@@ -121,7 +156,7 @@ export class FirstInstructionDraftService {
     version=EXCLUDED.version,order_version=EXCLUDED.order_version,document=EXCLUDED.document,
     updated_by=EXCLUDED.updated_by,updated_at=CURRENT_TIMESTAMP
     WHERE digital_instruction_documents.version=$8
-    RETURNING version,order_version,source_version,source_round,document`,
+    RETURNING version,(to_jsonb(digital_instruction_documents)->>'published_version')::int published_version,order_version,source_version,source_round,document`,
    [id,input.expectedVersion+1,order.version,JSON.stringify(document),order.source_round,order.source_version,actor.actorId,input.expectedVersion])).rows[0]
     ??conflict("制单已更新，请重新打开");
    const value=await this.project(db,order,saved);
@@ -130,6 +165,48 @@ export class FirstInstructionDraftService {
     JSON.stringify({version:value.version,orderVersion:order.version,sourceRound:order.source_round,sourceVersion:order.source_version})]);
    await ledger.appendReceipt(actor.actorId,command,key,hash,value);
    return value;
+  });
+ } publish(actor:TrustedActorContext,id:string,input:PublishFirstInstruction,key:string){
+  if(!this.nativePublishBoundary)return missing();
+  if(!/^[A-Za-z0-9._:-]{1,128}$/.test(key))return invalid("缺少有效操作标识");
+  return this.transaction(true,async(db,ledger)=>{
+   const row=await this.authorizedOrder(db,actor,id,true);
+   const command="instruction:"+id+":publish",hash=formalHash(input);
+   const prior=await ledger.readReceipt(actor.actorId,command,key);
+   if(prior){
+    if(prior.payload_hash!==hash)conflict("同一操作标识已用于不同资料");
+    return prior.response as {publishedVersion:number};
+   }
+   const draft=await this.draft(db,id);
+   if(row.cut_started||!draft||draft.version!==input.expectedVersion||row.version!==input.orderVersion||
+      draft.order_version!==row.version||draft.source_round!==row.source_round||draft.source_version!==row.source_version||
+      this.basis(row)!==input.expectedDevelopmentBasis)return conflict("母单或制单已更新，请重新打开");
+   if(draft.published_version===draft.version)return {publishedVersion:draft.version};
+   const {readiness}=await this.publication(db,row);
+   if(!readiness)return missing();
+   if(readiness.revision!==input.expectedReadinessRevision||
+      readiness.technicalRevision!==input.expectedPatternRevision)conflict("产前依据已变化，请刷新");
+   if(readiness.finalReasons.length||!readiness.technicalSizeTable||!readiness.technicalRevision||!readiness.basis)
+    return conflict(readiness.finalReasons.join("；")||"本单正式制单依据未齐");
+   const order=this.orderView(row,await this.lines(db,id));
+   const document=draft.document;
+   if(!instructionMatchesTechnicalSizes(document,order,readiness.technicalSizeTable))
+    conflict("制单尺寸与当前有效技术尺寸表不一致，请在原制单采用当前技术表");
+   const issues=instructionErrors(document,order);
+   if(issues.length)conflict(issues.join("；"));
+   const attachments=await this.imageIds(db,row,true);
+   if(document.images.some(image=>!attachments.has(image.attachmentId)))conflict("本单原款图或附件已变化，请重新核对");
+   await db.query(`INSERT INTO digital_instruction_versions(production_order_id,version,order_version,document,order_snapshot,source_round,source_version,published_by)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[id,draft.version,row.version,JSON.stringify(document),JSON.stringify(order),row.source_round,row.source_version,actor.actorId]);
+   await db.query(`INSERT INTO digital_instruction_preparation_bases(production_order_id,instruction_version,readiness_revision,technical_revision,basis_json)
+    VALUES($1,$2,$3,$4,$5)`,[id,draft.version,readiness.revision,readiness.technicalRevision,JSON.stringify(readiness.basis)]);
+   await db.query("UPDATE digital_instruction_documents SET published_version=$2 WHERE production_order_id=$1 AND version=$2",[id,draft.version]);
+   await db.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state)
+    VALUES($1,$2,$3,'publish','digital_instruction',$4,$5)`,[randomUUID(),actor.requestId,actor.actorId,id,
+    JSON.stringify({version:draft.version,sourceRound:row.source_round,sourceVersion:row.source_version,readinessRevision:readiness.revision})]);
+   const receipt={publishedVersion:draft.version};
+   await ledger.appendReceipt(actor.actorId,command,key,hash,receipt);
+   return receipt;
   });
  }
 }
