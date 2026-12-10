@@ -12,9 +12,9 @@ import { IdempotencyService, OperationEventRepository, type TrustedActorContext 
 type DB = Pick<PoolClient,"query">;
 type Receipt = {
   receiptId: string; eventId: string; orderId: string; lineId: string; orderNumber: string; poNumber: string;
-  color: string; supplierName: string; cuttingOrderId: string; createdBy: string; merchandiserId: string;
-  quantityVersion: string; quantity: number; receivedAt: Date; productionId: string; batchId:string; caseId:string; receivedDate:string|null;
-  result: {eventId?:string;qualifiedQuantity:number;problem:string;occurredAt:string;attachmentIds?:string[]}|null;
+  color: string; supplierName: string; supplierId:string; sourceId:string; cuttingOrderId: string; createdBy: string; merchandiserId: string;
+  quantityVersion: string; quantity: number; receivedAt: Date; productionId: string; batchId:string; caseId:string; receivedDate:string|null; styleNo:string;
+  result: {eventId?:string;quantity?:number;qualifiedQuantity:number;problem:string;occurredAt:string;attachmentIds?:string[]}|null;
 };
 export const C3GarmentInspectionInput = z.object({
   quantityVersion: z.uuid(), qualifiedQuantity: z.number().int().nonnegative(), problem: z.string().trim().max(2000),
@@ -24,14 +24,19 @@ export const C3GarmentInspectionInput = z.object({
   if(value.timeMode==="now"?value.occurredAt!==undefined:value.occurredAt===undefined)
     ctx.addIssue({code:"custom",path:["occurredAt"],message:"现场登记使用服务器时间，补报须填写实际完成时间"});
 });
+export const GarmentReworkSourceSchema=z.object({orderId:z.uuid(),receiptId:z.uuid(),quantityVersion:z.uuid(),eventId:z.uuid()}).strict();
+export type GarmentReworkSource=z.infer<typeof GarmentReworkSourceSchema>;
+// No production lifecycle implementation exists on this integration base. An
+// unconfigured instance has no native rework entry or permission to submit it.
+export type GarmentReworkLifecycle=(db:DB,scope:{orderId:string;sourceId:string})=>Promise<"active"|"inactive"|"unknown">;
 export const C3QualityLeadInput=z.object({expectedVersion:z.number().int().nonnegative(),qualityLeadId:z.uuid().nullable()}).strict();
 export const c3ArrivalQualityPhoto="digital_garment_receipt_qc";
 const conflict=(message:string):never=>{throw new ApplicationError("CONFLICT",message,409);};
 const denied = (): never => { throw new ApplicationError("FORBIDDEN","当前岗位无权办理本批成衣到仓质检",403); };
 
 const sql = `SELECT r.receipt_id AS "receiptId",e.event_id AS "eventId",o.production_order_id AS "orderId",
-  po.line_id AS "lineId",o.design_style_no AS "orderNumber",po.po_number AS "poNumber",po.color,
-  production.supplier_name_snapshot AS "supplierName",r.cutting_order_id AS "cuttingOrderId",
+  upper(btrim(b.style_no)) AS "styleNo",po.line_id AS "lineId",o.design_style_no AS "orderNumber",po.po_number AS "poNumber",po.color,
+  production.supplier_name_snapshot AS "supplierName",production.supplier_id AS "supplierId",o.source_id AS "sourceId",r.cutting_order_id AS "cuttingOrderId",
   o.created_by AS "createdBy",o.primary_merchandiser_id AS "merchandiserId",
   coalesce(corrected.correction_id,r.receipt_id) AS "quantityVersion",coalesce(corrected.actual_quantity,r.actual_quantity)::int AS quantity,
   production.production_order_id AS "productionId",b.receiving_batch_id AS "batchId",source.sourcing_case_id AS "caseId",
@@ -65,7 +70,33 @@ const sql = `SELECT r.receipt_id AS "receiptId",e.event_id AS "eventId",o.produc
 
 export class C3GarmentQuality {
   constructor(private readonly pool: Pool, private readonly enabled: boolean,
-    private readonly events = new OperationEventRepository(), private readonly idempotency = new IdempotencyService()) {}
+    private readonly events = new OperationEventRepository(), private readonly idempotency = new IdempotencyService(),
+    private readonly reworkLifecycle?:GarmentReworkLifecycle) {}
+  get garmentReworkConfigured(){return this.enabled&&this.reworkLifecycle!==undefined;}
+  private async canStartRework(db:DB,actor:TrustedActorContext,r:Receipt){
+    return this.garmentReworkConfigured&&!!r.result?.eventId&&r.result.quantity===r.quantity
+      &&r.result.qualifiedQuantity<r.quantity&&Boolean(r.result.problem.trim())&&await this.writeAllowed(db,actor)
+      &&await this.reworkLifecycle?.(db,{orderId:r.orderId,sourceId:r.sourceId})==="active";
+  }
+  async lockReworkSource(db:PoolClient,actor:TrustedActorContext,input:GarmentReworkSource){
+    if(!this.garmentReworkConfigured)return conflict("成衣原返工入口未启用");
+    await new TaskLifecycleRepository(db).holdLifecycleLock();
+    if(!await this.role(db,actor,true)||!await this.writeAllowed(db,actor))return denied();
+    const prior=await this.authorizedReceipt(db,actor,input.receiptId);
+    await db.query("SELECT pg_advisory_xact_lock(hashtext($1))",[`cutting:${prior.cuttingOrderId}`]);
+    await db.query("SELECT 1 FROM sourcing_cases WHERE sourcing_case_id=$1 FOR UPDATE",[prior.caseId]);
+    await db.query("SELECT 1 FROM sourcing_production_orders WHERE production_order_id=$1 FOR UPDATE",[prior.productionId]);
+    await db.query("SELECT 1 FROM receiving_receipts WHERE receipt_id=$1 FOR UPDATE",[prior.receiptId]);
+    await db.query("SELECT 1 FROM receiving_batches WHERE receiving_batch_id=$1 FOR UPDATE",[prior.batchId]);
+    const current=await this.authorizedReceipt(db,actor,input.receiptId);
+    if(current.orderId!==input.orderId||current.quantityVersion!==input.quantityVersion||current.result?.eventId!==input.eventId
+      ||!await this.canStartRework(db,actor,current))return conflict("原质检、数量版本或订单办理状态已变化，请重新读取");
+    const proof=(await db.query<{problem_quantity:string}>("SELECT problem_quantity::text FROM c4_garment_problem($1,$2,true)",
+      [input.eventId,current.batchId])).rows;
+    if(proof.length!==1||Number(proof[0]?.problem_quantity)!==current.quantity-current.result.qualifiedQuantity)
+      return conflict("没有可核对的本批有效原质检事实");
+    return {...current,problem:current.result.problem,problemQuantity:Number(proof[0]!.problem_quantity)};
+  }
   private async role(db: DB, actor: TrustedActorContext, lock = false) {
     return this.enabled && (isRootActor(actor)
       || actor.actorRoles.includes("quality_control") && await firstDevelopmentActiveRole(db,actor.actorId,"quality_control",lock));
@@ -171,7 +202,9 @@ export class C3GarmentQuality {
     const r=await this.authorizedReceipt(this.pool,actor,id);
     return { receiptId:r.receiptId,quantityVersion:r.quantityVersion,orderNumber:r.orderNumber,poNumber:r.poNumber,
       color:r.color,supplierName:r.supplierName,quantity:r.quantity,receivedAt:r.receivedDate?null:r.receivedAt,receivedDate:r.receivedDate,
-      result:r.result,canRecord:!r.result&&await this.writeAllowed(this.pool,actor) };
+      result:r.result,canRecord:!r.result&&await this.writeAllowed(this.pool,actor),
+      ...(await this.canStartRework(this.pool,actor,r)?{originalRework:{orderId:r.orderId,receiptId:r.receiptId,
+        quantityVersion:r.quantityVersion,eventId:r.result!.eventId!,maximum:r.quantity-r.result!.qualifiedQuantity}}:{}) };
   }
   async record(actor: TrustedActorContext,id:string,input:z.infer<typeof C3GarmentInspectionInput>,key:string) {
     const db=await this.pool.connect();

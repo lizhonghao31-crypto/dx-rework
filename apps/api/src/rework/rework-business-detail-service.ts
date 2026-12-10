@@ -1,3 +1,4 @@
+import { readSubmittedGarmentReport, reworkOrdersForGarmentPhoto } from "./garment-report-reader.js";
 import { configurationProcessNameSql } from "./special-process.js";
 import { readReworkNodeHistory } from "./rework-node-history.js";
 import type { FinanceNodeKey } from "@dx-rework/contracts/reporting";
@@ -127,7 +128,7 @@ export type ReworkBusinessDetail = Readonly<{
     attachmentId: string;
     filename: string;
     mimeType: string;
-    entityType: "rework_order" | "external_responsibility_case" | "receiving_batch" | "sourcing_case";
+    entityType: "rework_order" | "external_responsibility_case" | "receiving_batch" | "sourcing_case" | "digital_garment_receipt_qc";
   }>[];
   workflowHistory: readonly Readonly<{
     action: string;
@@ -141,7 +142,7 @@ type AttachmentRow = Readonly<{
   attachment_id: string;
   original_filename: string;
   mime_type: string;
-  entity_type: "rework_order" | "external_responsibility_case" | "receiving_batch" | "sourcing_case";
+  entity_type: "rework_order" | "external_responsibility_case" | "receiving_batch" | "sourcing_case" | "digital_garment_receipt_qc";
 }>;
 
 type WorkflowHistoryRow = Readonly<{
@@ -163,6 +164,7 @@ type DetailRow = Readonly<{
   factory_style_no: string | null;
   order_no: string | null;
   order_quantity: string | null;
+  source_garment_qc_event_id: string | null;
   source_receiving_actual_quantity: string | null;
   source_receiving_defective_quantity: string | null;
   tail_defective_quantity: string;
@@ -255,6 +257,7 @@ export class ReworkBusinessDetailService {
          to_jsonb(orders)->>'factory_style_no' factory_style_no,
          orders.order_no,orders.rework_kind,
          to_jsonb(orders)->>'order_quantity' order_quantity,
+         to_jsonb(orders)->>'source_garment_qc_event_id' source_garment_qc_event_id,
          CASE WHEN orders.source_receiving_batch_id IS NULL THEN NULL
            ELSE COALESCE(receiving.actual_quantity,0)::text
          END source_receiving_actual_quantity,
@@ -388,6 +391,8 @@ export class ReworkBusinessDetailService {
       throw new ApplicationError("FORBIDDEN", "当前用户与该返工单无业务查看关系", 403);
     }
 
+    const garmentReport = row.source_garment_qc_event_id && row.submitted_at
+      ? await readSubmittedGarmentReport(this.database, reworkOrderId, row.source_garment_qc_event_id) : [];
     const factoryReader=await canReadFactoryPayablesRework(this.database,actor);
     const fullBusinessAccess=factoryReader||await this.canView(actor,row,false);
     const attachments = await this.database.query<AttachmentRow>(
@@ -582,7 +587,7 @@ export class ReworkBusinessDetailService {
       settlementStatus: settlement.rows[0]?.external_status ?? "not_required",
       wageSettlementStatus: settlement.rows[0]?.wage_status ?? "not_required",
       unsettledWagePeriods: settlement.rows[0]?.unsettled_wage_periods ?? [],
-      attachments: attachments.rows.map((attachment) => ({
+      attachments: [...attachments.rows,...garmentReport].map((attachment) => ({
         attachmentId: attachment.attachment_id,
         filename: attachment.original_filename,
         mimeType: attachment.mime_type,
@@ -843,6 +848,8 @@ export class ReworkBusinessDetailService {
         [binding.entityId, binding.attachmentId],
       );
       reworkOrderIds = source.rows.map((row) => row.rework_order_id);
+    } else if (binding.entityType === "digital_garment_receipt_qc" && binding.attachmentId) {
+      reworkOrderIds = await reworkOrdersForGarmentPhoto(this.database, binding.entityId, binding.attachmentId);
     } else if (binding.entityType === "receiving_batch") {
       const receiving = await this.database.query<{ rework_order_id: string }>(
         `SELECT rework_order_id
@@ -865,6 +872,8 @@ export class ReworkBusinessDetailService {
       try {
         const detail=await this.get(actor, reworkOrderId);
         if(!detail.canReadBusinessDetails && binding.mimeType?.startsWith("image/")!==true) continue;
+        if (binding.entityType === "digital_garment_receipt_qc"
+          && !detail.attachments.some(photo => photo.entityType === binding.entityType && photo.attachmentId === binding.attachmentId)) continue;
         return true;
       } catch (error) {
         if (!(error instanceof ApplicationError) || ![403, 404].includes(error.statusCode)) throw error;

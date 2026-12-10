@@ -2,11 +2,41 @@ import { prepareAttachmentForUpload, sha256Hex } from "./attachment-upload.js";
 import { Button, Surface } from "@dx-rework/ui";
 import { useEffect, useRef, useState } from "react";
 import { createWebUrls } from "../url-contract.js";
+import { ReworkOrderResponseSchema } from "@dx-rework/contracts";
 import { createClientRequestId } from "./client-request-id.js";
 
 const { apiUrl, pageUrl } = createWebUrls(import.meta.env.BASE_URL);
+type OriginalRework={orderId:string;receiptId:string;quantityVersion:string;eventId:string;maximum:number};
 type Receipt = { orderNumber:string; poNumber:string; supplierName:string; quantity:number; quantityVersion:string; canRecord:boolean;
+  originalRework?:OriginalRework;
   result:{eventId?:string;qualifiedQuantity:number;problem:string;attachmentIds?:string[]}|null };
+
+function OriginalGarmentRework({proof}:{proof:OriginalRework}){
+  const operation=useRef<string|null>(null),pending=useRef(false);
+  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[order,setOrder]=useState<string|null>(null);
+  const start=async()=>{
+    if(pending.current||order)return;
+    pending.current=true;setBusy(true);setError("");operation.current??=createClientRequestId();
+    const {orderId,receiptId,quantityVersion,eventId}=proof;
+    const source={orderId,receiptId,quantityVersion,eventId};
+    try{
+      const reply=await fetch(apiUrl("rework-orders/garment-quality/drafts"),{method:"POST",credentials:"include",
+        headers:{"content-type":"application/json","idempotency-key":operation.current},body:JSON.stringify(source)});
+      const body=await reply.json();
+      if(!reply.ok)throw new Error(body.error?.message??"未能确认原返工单");
+      setOrder(ReworkOrderResponseSchema.parse(body).reworkOrderId);
+    }catch(cause){setError(cause instanceof Error?cause.message:"未能确认原返工单");}
+    finally{pending.current=false;setBusy(false);}
+  };
+  const sourceQuery=new URLSearchParams({qualityReceiptId:proof.receiptId});
+  const todo=new URLSearchParams(window.location.search).get("todo");
+  if(todo)sourceQuery.set("todo",todo);
+  const returnTo=new URLSearchParams({returnTo:`/ui/orders?${sourceQuery}`});
+  return <section aria-label="本批成衣原返工"><p>本次检查确认问题 {proof.maximum} 件。</p>
+    {error&&<p role="alert">{error}</p>}
+    {order?<a href={`${pageUrl(`/ui/tasks/${order}`)}?${returnTo}`}>查看原成衣返工单</a>
+      :<Button type="button" disabled={busy} onClick={()=>void start()}>按本批问题发起返工</Button>}</section>;
+}
 
 export function C3GarmentQualityPanel({receiptId}:{receiptId:string}) {
   const [receipt,setReceipt]=useState<Receipt|null>(null);
@@ -83,7 +113,8 @@ export function C3GarmentQualityPanel({receiptId}:{receiptId:string}) {
       {receipt?<><p>{receipt.orderNumber} · PO {receipt.poNumber} · {receipt.supplierName}</p><p>本批实际到仓 {receipt.quantity} 件</p>
         {receipt.result?<><p>已检查 · 合格 {receipt.result.qualifiedQuantity} 件 {receipt.result.problem}</p>
           {receipt.result.eventId&&receipt.result.attachmentIds?.map((id,index)=><p key={id}><a target="_blank" rel="noreferrer"
-            href={`${url}/${receipt.result!.eventId}/photos/${id}`}>查看检查图片 {index+1}</a></p>)}</>
+            href={`${url}/${receipt.result!.eventId}/photos/${id}`}>查看检查图片 {index+1}</a></p>)}
+          {receipt.originalRework&&<OriginalGarmentRework key={receipt.originalRework.eventId} proof={receipt.originalRework}/>}</>
         :receipt.canRecord?<form onSubmit={event=>{event.preventDefault();void submit();}}>
           <label className="receiving-field">合格数量<input type="number" min="0" max={receipt.quantity} step="1" value={quantity}
             disabled={busy} onChange={event=>{key.current=null;setQuantity(event.target.value);}}/></label>

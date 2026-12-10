@@ -269,5 +269,6 @@
       "checksum": "06099bc323a6e121ba2c3335557ecbc37b8fcb512d766b3e5b805ac413c1b630"
     }
     ,{"version": "0266_m2c_native_garment_qc_handoff", "checksum": "ebd0b53aa9ee71059ff1a48ef99f710078abc8d03f99d2dcfe03f2232dfa1b23"}
+    ,{"version": "0267_m2c_native_garment_qc_rework", "checksum": "4e40d5e929726e33fbae6df0a7b1400e5cf45d9299511ff6c29c911d4564b37f"}
   ]
 }
