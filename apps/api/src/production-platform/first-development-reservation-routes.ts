@@ -36,6 +36,7 @@ export type FirstDevelopmentReservationDependencies = Readonly<{
   sewing?:FirstDevelopmentSewing;
   tail?:FirstDevelopmentTailCheck;
   technicalReview?:C2NativeTechnicalReview;
+  continuedSizeReview?:Pick<C2NativeTechnicalReview,"readReview"|"completeReview">;
   settings?:FirstDevelopmentSettings;
   formal?:Parameters<typeof registerFormalOrderRoutes>[1];
 }>;
@@ -139,15 +140,18 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
       reply.header("cache-control","private, no-store");
       return technicalReview.readComments(await actor(request),sourceId(request));
     });
+    app.post(`${baseExecution}/technical/comments`,async request=>
+      technicalReview.recordComment(await actor(request),sourceId(request),body(C2NativeCommentInput,request.body),key(request)));
+  }
+  const sizeReview=technicalReview??dependencies.continuedSizeReview;
+  if(sizeReview){
     app.get(`${baseExecution}/technical/size-reviews/:taskId`,async(request,reply)=>{
       const {taskId}=body(z.object({taskId:z.uuid()}),request.params);
       reply.header("cache-control","private, no-store");
-      return technicalReview.readReview(await actor(request,"todo:view"),sourceId(request),taskId);
+      return sizeReview.readReview(await actor(request,"todo:view"),sourceId(request),taskId);
     });
-    app.post(`${baseExecution}/technical/comments`,async request=>
-      technicalReview.recordComment(await actor(request),sourceId(request),body(C2NativeCommentInput,request.body),key(request)));
     app.post(`${baseExecution}/technical/size-review`,async request=>
-      technicalReview.completeReview(await actor(request,"todo:view"),sourceId(request),body(C2NativeReviewInput,request.body),key(request)));
+      sizeReview.completeReview(await actor(request,"todo:view"),sourceId(request),body(C2NativeReviewInput,request.body),key(request)));
   }
   const paper=dependencies.paper, files=dependencies.attachments;
   const sewing=dependencies.sewing,tail=dependencies.tail;

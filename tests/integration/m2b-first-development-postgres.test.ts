@@ -624,7 +624,14 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       expect(rejected.status).toBe(409);
       expect(await rejected.text()).toContain("本单尚无当前实际收布的验布报告");
       expect((await request(origin,unrelatedMerchandiser,path+"/publish",input,"stopped-unrelated")).status).toBe(404);
-      expect((await request(origin,candidate,base+"/execution/technical/size-review",{},"stopped-no-review")).status).toBe(404);
+      const absentTask=randomUUID();
+      const scopedReview={taskId:absentTask,expectedReviewVersion:1,finalCommentId:randomUUID(),finalCommentVersion:1,
+        decision:"reuse",artifactSetId:randomUUID(),artifactVersion:1,note:"No original stopped review task"};
+      // A valid body reaches the scoped reader; merely sending an invalid empty
+      // body would not prove that the original assigned task is required.
+      expect((await request(origin,cutter,base+"/execution/technical/size-reviews/"+absentTask)).status).toBe(404);
+      expect((await request(origin,cutter,base+"/execution/technical/size-review",scopedReview,"stopped-no-original-review")).status).toBe(404);
+      expect((await request(origin,candidate,base+"/execution/technical/comments")).status).toBe(404);
       expect(await absence()).toEqual({...before,orders:1});
     },true,undefined,true);
 
