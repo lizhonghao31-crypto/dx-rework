@@ -210,7 +210,7 @@ export function DevelopmentCreateForm({options,existingDraft,onCancel,onCreated}
   {error&&<DocumentErrors error={error} issues={[]}/>}
   {notice&&<p role="status">{notice}</p>}
   {published&&<p role="status">开发资料已发布，订单ID：<strong>{sheet.designStyleNo}</strong></p>}
-  {published&&options.technicalReviewEnabled&&<FirstDevelopmentCustomerFeedback key={sheet.sourceId} sourceId={sheet.sourceId}/>}
+  {published&&<PublishedCustomerFeedback key={sheet.sourceId} sourceId={sheet.sourceId} defaultEnabled={Boolean(options.technicalReviewEnabled)}/>}
   {published&&options.formalEnabled&&<ConfirmCustomerOrder sheet={sheet} customers={options.customers}/>}
   {timing&&<aside aria-label="本单时效结果"><p>{timing.feasibility==="sufficient"?"本单时效充足":"本单时效待处理"}，可用 {timing.availableMinutes??"待核"} 分钟，需 {timing.requiredMinutes??"待核"} 分钟</p></aside>}
   {timing?.feasibility==="insufficient"&&timeOperation&&
@@ -261,6 +261,18 @@ export function DevelopmentCreateForm({options,existingDraft,onCancel,onCreated}
   </form>}
   <Button type="button" disabled={busy||uncertain} onClick={async()=>{if(!dirty||await confirmInApp("这一页还有未保存的开发资料，返回草稿箱？"))onCancel();}}>返回开发草稿箱</Button>
  </Surface></DevelopmentEntryLanguage>;
+}
+
+function PublishedCustomerFeedback({sourceId,defaultEnabled}:{sourceId:string;defaultEnabled:boolean}){
+ const [enabled,setEnabled]=useState(defaultEnabled);
+ useEffect(()=>{
+  const controller=new AbortController();
+  void request<Options>("options?"+new URLSearchParams({sourceId}),"GET",undefined,undefined,controller.signal)
+   .then(options=>{if(!controller.signal.aborted)setEnabled(Boolean(options.technicalReviewEnabled));})
+   .catch(()=>{if(!controller.signal.aborted)setEnabled(false);});
+  return ()=>controller.abort();
+ },[sourceId]);
+ return enabled?<FirstDevelopmentCustomerFeedback sourceId={sourceId}/>:null;
 }
 
 type DraftRow={sourceId:string;temporaryStyleNo:string|null;designStyleNo:string|null;developmentType:string;version:number;approvalState:string|null;approvalRequestId:string|null};
