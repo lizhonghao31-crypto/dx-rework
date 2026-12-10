@@ -10,6 +10,7 @@ import { patternPagePath } from "./pattern-order-query.js";
 import { financePageRequirements } from "./finance-access.js";
 import { installInternalNavigation } from "./internal-navigation.js";
 import { ProductionDashboardPage } from "./production-dashboard-page.js";
+import { ProductionMotherProgressPage } from "./production-mother-progress-page.js";
 import { SampleWorkspacePage } from "./sample-workspace-page.js";
 import { SampleHandoffPage } from "./sample-workflow-page.js";
 import { SampleCreatePage } from "./sample-create-page.js";
@@ -399,7 +400,12 @@ function AppRoutes() {
   }
   else if (path === "/ui/employee-access") page = <EmployeeAccessPage />;
   else if (path === "/ui/contract-template") page = <Shell active="合同模板设置"><ContractTemplateSettingsPage /></Shell>;
-  else if (path === "/ui/production-dashboard" || /^\/ui\/production-dashboard\/[0-9a-f-]+$/i.test(path)) page = <ProductionDashboardPage productionOrderId={path.split("/")[3]} />;
+  else if (path === "/ui/production-dashboard" || /^\/ui\/production-dashboard\/[0-9a-f-]+$/i.test(path)) {
+    const dashboardQuery=new URLSearchParams(search);
+    page=dashboardQuery.has("motherOrderId")||dashboardQuery.has("factoryDecisionId")?
+      <ProductionMotherProgressPage key={path+search} search={search} executionId={path.split("/")[3]}/>:
+      <ProductionDashboardPage productionOrderId={path.split("/")[3]}/>;
+  }
   else if (path === "/ui/production-reporting" || /^\/ui\/production-reporting\/[0-9a-f-]+$/i.test(path)) page = <ProductionReportingPage productionOrderId={path.split("/")[3]} />;
   else if (path === "/ui/suppliers/requests") page = <SupplierOnboardingPage key="requests" />;
   else if (/^\/ui\/suppliers\/requests\/(new|[0-9a-f-]{36})$/i.test(path)) page = <SupplierOnboardingPage key={path} requestId={path.split("/")[4]!} />;

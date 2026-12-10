@@ -10,6 +10,7 @@ import { ApplicationError } from "../platform/errors.js";
 import type { TrustedActorContext } from "../tools/repositories.js";
 import { selectProduction, toOrder, type ProductionRow } from "./sourcing-production-service.js";
 import { type ProductionReportingService, canReadProductionReporting, productionVisibility, productionVisibilityArgs } from "./production-reporting-service.js";
+import { readProductionDashboardMother } from "./production-dashboard-mother.js";
 
 type FactsRow = {id:string;status:ProductionProgressFacts["status"];quantity:number;completed_quantity:number;first_on:string|null;due:string|null;last_at:Date|null;completed_on:string|null};
 const iso = (date:Date|string) => new Date(date).toISOString();
@@ -52,7 +53,11 @@ export async function readProductionProgressFacts(client:PoolClient,ids:string[]
   }
 
 export class ProductionDashboardService {
-  constructor(private readonly database:Pool,private readonly reporting:ProductionReportingService,private readonly clock?:()=>Date) {}
+  constructor(private readonly database:Pool,private readonly reporting:ProductionReportingService,private readonly clock?:()=>Date,
+    private readonly motherScopeEnabled=false) {}
+  private requireMotherScope(){
+    if(!this.motherScopeEnabled)throw new ApplicationError("NOT_FOUND","母单生产进度未启用",404);
+  }
   private authorize(actor:TrustedActorContext) {
     if(!canReadProductionReporting(actor))throw new ApplicationError("FORBIDDEN","无权查看实时生产看板",403);
   }
@@ -78,7 +83,13 @@ export class ProductionDashboardService {
     input=parsed.data;
     return this.read(actor,async(client,asOf)=>{
       if(input.previousAsOf&&input.previousAsOf>asOf)throw new ApplicationError("VALIDATION_ERROR","上次刷新时间不能晚于当前时间",400);
-      const result=await client.query<ProductionRow>(`${selectProduction} WHERE ${productionVisibility}`,productionVisibilityArgs(actor));
+      const motherOrderId=input.motherOrderId;
+      if(motherOrderId)this.requireMotherScope();
+      const mother=motherOrderId?await readProductionDashboardMother(client,actor,motherOrderId):null;
+      const argumentsForVisibility=productionVisibilityArgs(actor);
+      const result=await client.query<ProductionRow>(`${selectProduction} WHERE ${productionVisibility}
+        ${mother?"AND production.production_order_id=ANY($5::uuid[])":""}`,
+        mother?[...argumentsForVisibility,[...mother.executions.keys()]]:argumentsForVisibility);
       const orders=result.rows.map(toOrder),ids=orders.map(o=>o.productionOrderId);
       const current=await readProductionProgressFacts(client,ids,asOf);
       const items=addProductionChase(orders.filter(o=>current.has(o.productionOrderId)).map(order=>({order,progress:current.get(order.productionOrderId)!})),await readProductionDays(client,ids,asOf),asOf);
@@ -97,15 +108,26 @@ export class ProductionDashboardService {
         }
       }
       events.sort((a,b)=>b.recordedAt.localeCompare(a.recordedAt)||a.id.localeCompare(b.id));
+      const scope=mother&&{motherOrderId,orderNumber:mother.orderNumber,factories:orders.map(order=>({
+        productionOrderId:order.productionOrderId,factoryDecisionId:mother.executions.get(order.productionOrderId)!,
+        supplierId:order.supplierId,factoryName:order.supplierName,
+      })).sort((a,b)=>a.factoryName.localeCompare(b.factoryName)||a.productionOrderId.localeCompare(b.productionOrderId))};
       return ProductionDashboardSchema.parse({asOf,items:selected.items,page:selected.page,pageSize:15,totalCount:selected.totalCount,
-        counts:selected.counts,chaseCounts:selected.chaseCounts,suppliers,events:events.slice(0,20)});
+        counts:selected.counts,chaseCounts:selected.chaseCounts,suppliers,events:events.slice(0,20),...(scope?{scope}:{})});
     });
   }
-  async detail(actor:TrustedActorContext,id:string) {
+  async detail(actor:TrustedActorContext,id:string,scope?:{motherOrderId:string;factoryDecisionId:string}) {
     return this.read(actor,async(client,asOf)=>{
+      if(scope){
+        this.requireMotherScope();
+        const mother=await readProductionDashboardMother(client,actor,scope.motherOrderId);
+        if(mother.executions.get(id)!==scope.factoryDecisionId)
+          throw new ApplicationError("NOT_FOUND","生产执行与本单工厂决定不匹配",404);
+      }
       const detail=await this.reporting.detail(actor,id,client);
       const facts=await readProductionProgressFacts(client,[id],asOf);
-      return ProductionDashboardDetailSchema.parse({asOf,detail,progress:facts.get(id)});
+      return ProductionDashboardDetailSchema.parse({asOf,detail:scope?{...detail,canReport:false,canCorrect:false}:detail,
+        progress:facts.get(id),...(scope?{scope}:{})});
     });
   }
   private async events(client:PoolClient,ids:string[]):Promise<ProductionDashboardEvent[]> {

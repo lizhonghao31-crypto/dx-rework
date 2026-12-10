@@ -21,7 +21,15 @@ export const ProductionDashboardQuerySchema = z.object({
   supplierId: z.string().uuid().optional(), status: SourcingProductionStatusSchema.optional(), progressState: ProductionProgressStateSchema.optional(),
   risk: z.enum(["attention", "stale", "due_pressure"]).optional(),
   previousAsOf: z.string().datetime().optional(),
+  motherOrderId: z.uuid().optional(),
 }).strict();
+export const ProductionDashboardMotherFactorySchema=z.object({
+ productionOrderId:z.uuid(),factoryDecisionId:z.uuid(),supplierId:z.uuid(),factoryName:z.string(),
+}).strict();
+export const ProductionDashboardMotherScopeSchema=z.object({
+ motherOrderId:z.uuid(),orderNumber:z.string(),factories:z.array(ProductionDashboardMotherFactorySchema),
+}).strict();
+export const ProductionDashboardMotherDetailQuerySchema=z.object({motherOrderId:z.uuid(),factoryDecisionId:z.uuid()}).strict();
 export const ProductionDashboardEventSchema = z.object({
   id: z.string(), productionOrderId: z.string().uuid(), firstStyleNo: z.string(), supplierName: z.string(),
   kind: z.enum(["report", "correct", "complete", "ship", "progress_changed"]), businessDate: z.string().date(),
@@ -35,9 +43,11 @@ export const ProductionDashboardSchema = z.object({
   chaseCounts: z.object({attention: z.number().int().nonnegative(), stale: z.number().int().nonnegative(), duePressure: z.number().int().nonnegative()}).optional(),
   suppliers: z.array(z.object({supplierId:z.string().uuid(),supplierName:z.string()}).strict()),
   events: z.array(ProductionDashboardEventSchema).max(20),
+  scope:ProductionDashboardMotherScopeSchema.optional(),
 }).strict();
 export const ProductionDashboardDetailSchema = z.object({
   asOf: z.string().datetime(), progress: ProductionProgressSchema, detail: ProductionReportingDetailSchema,
+  scope:ProductionDashboardMotherDetailQuerySchema.optional(),
 }).strict();
 export type ProductionDashboard = z.infer<typeof ProductionDashboardSchema>;
 export type ProductionDashboardItem = z.infer<typeof ProductionDashboardItemSchema>;
