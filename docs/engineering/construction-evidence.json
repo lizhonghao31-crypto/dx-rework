@@ -2,7 +2,7 @@
   "version": 1,
   "base": "6e4aae412bd183848b6470a7079d204927226657",
   "risk": "full",
-  "sourceFingerprint": "309ec59edc35fd603b6e4a5e37ec81052f96c4b4082688173067d6d8a4e758bb",
+  "sourceFingerprint": "be55a8c4495b8589a2adab0fea1b10da7cc40e96d9fafbceed93ff74ff22a9ad",
   "rules": [
     {
       "rule": "成衣本批质检取同一原单、PO、实收、数量版、发回工厂及检查；扣除合格数，不取整批。",
@@ -88,7 +88,32 @@
         "c4-browser",
         "c4-default",
         "c4-unit",
-        "c4-static"
+        "c4-static",
+        "c4-report-ui"
+      ]
+    },
+    {
+      "rule": "已在本单有效原质检图的草稿明确显示可沿用原质检报告，不以返工附件数误报为零；在另开页时沿用原返回来源机制。",
+      "source": "固定 Release 1faf2a03 的 rework-v2-form 和 garment-original-rework，以及 C4 开 PR 前两项验收。",
+      "writes": [
+        "apps/web/src/c3-garment-quality-panel.tsx",
+        "apps/web/src/rework-v2-form.tsx"
+      ],
+      "reads": [
+        "apps/web/src/rework-return-path.ts",
+        "apps/web/src/internal-navigation.ts",
+        "apps/api/src/rework/v2-draft-service.ts"
+      ],
+      "oldTests": [
+        "tests/unit/rework-return-path.test.ts",
+        "tests/unit/todo-query-state.test.ts"
+      ],
+      "initialization": "已生效原检查依然只绑定原图，在独立数据库副本依法取消未配置的返工后从同样本重开草稿，候选前后都使用同一草稿和原图。",
+      "dateAndPermission": "仍用候选权威的原图就绪布尔值与 C3 原鉴权，检查无权的另一 QC 仍 403，不写附件和报数。返回路径只提交当前原质检实收 ID 给现有返工回跳。",
+      "expectation": "基线报告状态为 0 且新标签回列表；修后报告明确、同窗和新标签均回到同笔质检并打开原图。#1149 原在途数据库快照尚未收到，旧 PG 定向证据不冒充该原样本续办。",
+      "checks": [
+        "c4-report-ui",
+        "c4-return-unit"
       ]
     }
   ],
@@ -101,14 +126,29 @@
       "exitCode": 0,
       "testedHead": "27ab666e390a5c8a7a2e2306158c77910851d067",
       "sourceFingerprint": "309ec59edc35fd603b6e4a5e37ec81052f96c4b4082688173067d6d8a4e758bb",
-      "context": "固定候选文件内容，Node 22、Vitest。",
+      "context": "固定候选文件内容，Node 22、Vitest。 保留为上一候选实证，只对应经 Git 逐字核对未变化的文件范围。此次只复验原图提示和返回来源，不重跑原主链。",
       "startedAt": "2026-12-10T17:33:28Z",
       "endedAt": "2026-12-10T17:33:36Z",
       "log": "static-tests-final.log",
       "logSha256": "bdabf3103f5dda263ee934ef68d22656dba061e70b9b69f3b430879a1dc61952",
       "passed": 178,
       "failed": 0,
-      "skipped": 0
+      "skipped": 0,
+      "inputPaths": [
+        "apps/api/migrations/0267_m2c_native_garment_qc_rework.sql",
+        "apps/api/src/platform/migration-manifest.json",
+        "apps/api/src/receiving/c3-garment-quality.ts",
+        "apps/api/src/rework/native-garment-source.ts",
+        "apps/api/src/rework/receiving-quantity-ceiling.ts",
+        "apps/api/src/rework/routes.ts",
+        "apps/api/src/rework/service.ts",
+        "apps/api/src/rework/v2-draft-service.ts",
+        "apps/api/src/rework/v2-submission-service.ts",
+        "packages/contracts/src/index.ts",
+        "scripts/deploy/main-maintenance-plans.json",
+        "tests/unit/c3-garment-quality.test.ts"
+      ],
+      "inputFingerprint": "4ad08864536fa430d28324102aaa5149bb05241813466eec716ae3dce84c68a9"
     },
     {
       "id": "c4-static",
@@ -118,11 +158,26 @@
       "exitCode": 0,
       "testedHead": "27ab666e390a5c8a7a2e2306158c77910851d067",
       "sourceFingerprint": "309ec59edc35fd603b6e4a5e37ec81052f96c4b4082688173067d6d8a4e758bb",
-      "context": "同一候选，正式迁移清单、两工作区与共享契约。",
+      "context": "同一候选，正式迁移清单、两工作区与共享契约。 保留为上一候选实证，只对应经 Git 逐字核对未变化的文件范围。此次只复验原图提示和返回来源，不重跑原主链。",
       "startedAt": "2026-12-10T17:33:36Z",
       "endedAt": "2026-12-10T17:34:15Z",
       "log": "c4-static-final.log",
-      "logSha256": "36711104261623876e441c1e3a83a55151328a80fe1d7ac101524384c2abf440"
+      "logSha256": "36711104261623876e441c1e3a83a55151328a80fe1d7ac101524384c2abf440",
+      "inputPaths": [
+        "apps/api/migrations/0267_m2c_native_garment_qc_rework.sql",
+        "apps/api/src/platform/migration-manifest.json",
+        "apps/api/src/receiving/c3-garment-quality.ts",
+        "apps/api/src/rework/native-garment-source.ts",
+        "apps/api/src/rework/receiving-quantity-ceiling.ts",
+        "apps/api/src/rework/routes.ts",
+        "apps/api/src/rework/service.ts",
+        "apps/api/src/rework/v2-draft-service.ts",
+        "apps/api/src/rework/v2-submission-service.ts",
+        "packages/contracts/src/index.ts",
+        "scripts/deploy/main-maintenance-plans.json",
+        "tests/unit/c3-garment-quality.test.ts"
+      ],
+      "inputFingerprint": "4ad08864536fa430d28324102aaa5149bb05241813466eec716ae3dce84c68a9"
     },
     {
       "id": "c4-browser",
@@ -132,11 +187,26 @@
       "exitCode": 0,
       "testedHead": "27ab666e390a5c8a7a2e2306158c77910851d067",
       "sourceFingerprint": "309ec59edc35fd603b6e4a5e37ec81052f96c4b4082688173067d6d8a4e758bb",
-      "context": "真实 Chromium，已验证隔离非超级用户 PostgreSQL，分离的本地测试组合只配置新合成测试单，不写产品默认启动或配置。新订单从原 API/页面办到 N02 尾部主管。",
+      "context": "真实 Chromium，已验证隔离非超级用户 PostgreSQL，分离的本地测试组合只配置新合成测试单，不写产品默认启动或配置。新订单从原 API/页面办到 N02 尾部主管。 保留为上一候选实证，只对应经 Git 逐字核对未变化的文件范围。此次只复验原图提示和返回来源，不重跑原主链。",
       "startedAt": "2026-12-10T17:32:56Z",
       "endedAt": "2026-12-10T17:33:16Z",
       "log": "c4-new-order-browser.json",
-      "logSha256": "d7db65517a70a92e1f74d592798b9784dc3e64ea36de6f5645f047ae53a98660"
+      "logSha256": "d7db65517a70a92e1f74d592798b9784dc3e64ea36de6f5645f047ae53a98660",
+      "inputPaths": [
+        "apps/api/migrations/0267_m2c_native_garment_qc_rework.sql",
+        "apps/api/src/platform/migration-manifest.json",
+        "apps/api/src/receiving/c3-garment-quality.ts",
+        "apps/api/src/rework/native-garment-source.ts",
+        "apps/api/src/rework/receiving-quantity-ceiling.ts",
+        "apps/api/src/rework/routes.ts",
+        "apps/api/src/rework/service.ts",
+        "apps/api/src/rework/v2-draft-service.ts",
+        "apps/api/src/rework/v2-submission-service.ts",
+        "packages/contracts/src/index.ts",
+        "scripts/deploy/main-maintenance-plans.json",
+        "tests/unit/c3-garment-quality.test.ts"
+      ],
+      "inputFingerprint": "4ad08864536fa430d28324102aaa5149bb05241813466eec716ae3dce84c68a9"
     },
     {
       "id": "c4-stale",
@@ -146,11 +216,26 @@
       "exitCode": 0,
       "testedHead": "27ab666e390a5c8a7a2e2306158c77910851d067",
       "sourceFingerprint": "309ec59edc35fd603b6e4a5e37ec81052f96c4b4082688173067d6d8a4e758bb",
-      "context": "同构合成脚手架的新收货和原检查，复制正向副本，取消、再发、Root 更正与过期直调。",
+      "context": "同构合成脚手架的新收货和原检查，复制正向副本，取消、再发、Root 更正与过期直调。 保留为上一候选实证，只对应经 Git 逐字核对未变化的文件范围。此次只复验原图提示和返回来源，不重跑原主链。",
       "startedAt": "2026-12-10T17:32:15Z",
       "endedAt": "2026-12-10T17:32:24Z",
       "log": "c4-stale-and-cancel-browser.json",
-      "logSha256": "2d53a9dd6f552371656c6ed61187655b257ca564ae61bae32deb4986df48840b"
+      "logSha256": "2d53a9dd6f552371656c6ed61187655b257ca564ae61bae32deb4986df48840b",
+      "inputPaths": [
+        "apps/api/migrations/0267_m2c_native_garment_qc_rework.sql",
+        "apps/api/src/platform/migration-manifest.json",
+        "apps/api/src/receiving/c3-garment-quality.ts",
+        "apps/api/src/rework/native-garment-source.ts",
+        "apps/api/src/rework/receiving-quantity-ceiling.ts",
+        "apps/api/src/rework/routes.ts",
+        "apps/api/src/rework/service.ts",
+        "apps/api/src/rework/v2-draft-service.ts",
+        "apps/api/src/rework/v2-submission-service.ts",
+        "packages/contracts/src/index.ts",
+        "scripts/deploy/main-maintenance-plans.json",
+        "tests/unit/c3-garment-quality.test.ts"
+      ],
+      "inputFingerprint": "4ad08864536fa430d28324102aaa5149bb05241813466eec716ae3dce84c68a9"
     },
     {
       "id": "c4-default",
@@ -160,11 +245,26 @@
       "exitCode": 0,
       "testedHead": "27ab666e390a5c8a7a2e2306158c77910851d067",
       "sourceFingerprint": "309ec59edc35fd603b6e4a5e37ec81052f96c4b4082688173067d6d8a4e758bb",
-      "context": "真实普通生产组合的入口在隔离环境启动，不提供任何状态适配器，已检查仍能只读，发起按钮不存在，准确 API 404。",
+      "context": "真实普通生产组合的入口在隔离环境启动，不提供任何状态适配器，已检查仍能只读，发起按钮不存在，准确 API 404。 保留为上一候选实证，只对应经 Git 逐字核对未变化的文件范围。此次只复验原图提示和返回来源，不重跑原主链。",
       "startedAt": "2026-12-10T17:34:05Z",
       "endedAt": "2026-12-10T17:34:09Z",
       "log": "c4-production-default-closed.json",
-      "logSha256": "4857dd26ef460b008501573fb529e3c3b661efb6fe267febca0983a9811c396a"
+      "logSha256": "4857dd26ef460b008501573fb529e3c3b661efb6fe267febca0983a9811c396a",
+      "inputPaths": [
+        "apps/api/migrations/0267_m2c_native_garment_qc_rework.sql",
+        "apps/api/src/platform/migration-manifest.json",
+        "apps/api/src/receiving/c3-garment-quality.ts",
+        "apps/api/src/rework/native-garment-source.ts",
+        "apps/api/src/rework/receiving-quantity-ceiling.ts",
+        "apps/api/src/rework/routes.ts",
+        "apps/api/src/rework/service.ts",
+        "apps/api/src/rework/v2-draft-service.ts",
+        "apps/api/src/rework/v2-submission-service.ts",
+        "packages/contracts/src/index.ts",
+        "scripts/deploy/main-maintenance-plans.json",
+        "tests/unit/c3-garment-quality.test.ts"
+      ],
+      "inputFingerprint": "4ad08864536fa430d28324102aaa5149bb05241813466eec716ae3dce84c68a9"
     },
     {
       "id": "c4-upgrade",
@@ -174,11 +274,26 @@
       "exitCode": 0,
       "testedHead": "27ab666e390a5c8a7a2e2306158c77910851d067",
       "sourceFingerprint": "309ec59edc35fd603b6e4a5e37ec81052f96c4b4082688173067d6d8a4e758bb",
-      "context": "隔离非超级用户 PostgreSQL，正式 0266 台账升 0267，逐行比对 266 条历史不变。",
+      "context": "隔离非超级用户 PostgreSQL，正式 0266 台账升 0267，逐行比对 266 条历史不变。 保留为上一候选实证，只对应经 Git 逐字核对未变化的文件范围。此次只复验原图提示和返回来源，不重跑原主链。",
       "startedAt": "2026-12-10T17:21:15Z",
       "endedAt": "2026-12-10T17:21:15Z",
       "log": "upgrade-ledger-after.txt",
-      "logSha256": "c49b9d8674f034b0dde90e9d3563f4c5e9ed29360abd927d9cdce87464903216"
+      "logSha256": "c49b9d8674f034b0dde90e9d3563f4c5e9ed29360abd927d9cdce87464903216",
+      "inputPaths": [
+        "apps/api/migrations/0267_m2c_native_garment_qc_rework.sql",
+        "apps/api/src/platform/migration-manifest.json",
+        "apps/api/src/receiving/c3-garment-quality.ts",
+        "apps/api/src/rework/native-garment-source.ts",
+        "apps/api/src/rework/receiving-quantity-ceiling.ts",
+        "apps/api/src/rework/routes.ts",
+        "apps/api/src/rework/service.ts",
+        "apps/api/src/rework/v2-draft-service.ts",
+        "apps/api/src/rework/v2-submission-service.ts",
+        "packages/contracts/src/index.ts",
+        "scripts/deploy/main-maintenance-plans.json",
+        "tests/unit/c3-garment-quality.test.ts"
+      ],
+      "inputFingerprint": "4ad08864536fa430d28324102aaa5149bb05241813466eec716ae3dce84c68a9"
     },
     {
       "id": "c4-legacy-wages",
@@ -188,12 +303,58 @@
       "exitCode": 0,
       "testedHead": "27ab666e390a5c8a7a2e2306158c77910851d067",
       "sourceFingerprint": "309ec59edc35fd603b6e4a5e37ec81052f96c4b4082688173067d6d8a4e758bb",
-      "context": "隔离 PostgreSQL，已有工序及 N05/N06 数量、工资计算及有权读取和导出，未做生产月结。",
+      "context": "隔离 PostgreSQL，已有工序及 N05/N06 数量、工资计算及有权读取和导出，未做生产月结。 保留为上一候选实证，只对应经 Git 逐字核对未变化的文件范围。此次只复验原图提示和返回来源，不重跑原主链。",
       "startedAt": "2026-12-10T17:24:29Z",
       "endedAt": "2026-12-10T17:24:41Z",
       "log": "wage-postgres.log",
       "logSha256": "0e5cb672abd41c9889b038cf33d91da217e849ba13e697db11d75c5d3469167e",
       "passed": 13,
+      "failed": 0,
+      "skipped": 0,
+      "inputPaths": [
+        "apps/api/migrations/0267_m2c_native_garment_qc_rework.sql",
+        "apps/api/src/platform/migration-manifest.json",
+        "apps/api/src/receiving/c3-garment-quality.ts",
+        "apps/api/src/rework/native-garment-source.ts",
+        "apps/api/src/rework/receiving-quantity-ceiling.ts",
+        "apps/api/src/rework/routes.ts",
+        "apps/api/src/rework/service.ts",
+        "apps/api/src/rework/v2-draft-service.ts",
+        "apps/api/src/rework/v2-submission-service.ts",
+        "packages/contracts/src/index.ts",
+        "scripts/deploy/main-maintenance-plans.json",
+        "tests/unit/c3-garment-quality.test.ts"
+      ],
+      "inputFingerprint": "4ad08864536fa430d28324102aaa5149bb05241813466eec716ae3dce84c68a9"
+    },
+    {
+      "id": "c4-report-ui",
+      "kind": "command",
+      "command": "C4_REPORT_MODE=after bash run-c4-local.sh stopped c4",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "2bee1fb44ae76c85428331b7fbe87169c95a4e86",
+      "sourceFingerprint": "be55a8c4495b8589a2adab0fea1b10da7cc40e96d9fafbceed93ff74ff22a9ad",
+      "startedAt": "2026-12-10T17:43:34Z",
+      "endedAt": "2026-12-10T17:43:42Z",
+      "context": "同一新样本、同一到仓质检和同一补证返工草稿，Chromium 实测原图未复制；读回和报告状态为“可沿用原质检报告”，原页面及新标签均返回确切首笔，实际查看原图 200。",
+      "log": "report-after.json",
+      "logSha256": "1d8b03c2aad016ca26bd0539ce5f98bcead653eaabb503b8548629ffba5cbe36"
+    },
+    {
+      "id": "c4-return-unit",
+      "kind": "tests",
+      "command": "node node_modules/vitest/vitest.mjs run tests/unit/rework-return-path.test.ts tests/unit/todo-query-state.test.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "2bee1fb44ae76c85428331b7fbe87169c95a4e86",
+      "sourceFingerprint": "be55a8c4495b8589a2adab0fea1b10da7cc40e96d9fafbceed93ff74ff22a9ad",
+      "startedAt": "2026-12-10T17:44:54Z",
+      "endedAt": "2026-12-10T17:44:56Z",
+      "context": "原返工返回机制和原待办回跳，Node 22。",
+      "log": "units.log",
+      "logSha256": "692351a08816f5ed02957f7084dfdb67fa6f4110a258eaad36bdb0ae2b0ec47e",
+      "passed": 6,
       "failed": 0,
       "skipped": 0
     }
