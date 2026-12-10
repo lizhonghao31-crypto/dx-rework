@@ -3,7 +3,7 @@ import type {Pool, PoolClient} from "pg";
 import {z} from "zod";
 import {DevelopmentDocumentSchema} from "@dx-rework/contracts/first-development-form";
 import {beijingCalendarDate,isCalendarDate} from "@dx-rework/contracts/first-development-calendar";
-import {TechnicalArtifactBodySchema} from "@dx-rework/contracts/first-development-paper";
+import {TechnicalArtifactBodySchema,type SaveTechnicalArtifact} from "@dx-rework/contracts/first-development-paper";
 import type {NativeReviewedBasis} from "@dx-rework/contracts/first-development-instruction";
 import type {TrustedActorContext} from "../tools/repositories.js";
 import {ApplicationError} from "../platform/errors.js";
@@ -12,7 +12,8 @@ import {nativeFirstDevelopmentScope} from "./first-development-publication.js";
 import {firstDevelopmentActiveRole} from "./first-development-settings.js";
 import {technicalDocumentFingerprint} from "./first-development-paper.js";
 import {TaskLifecycleRepository} from "./task-lifecycle-repository.js";
-import {stoppedAdmittedFirstRound,stoppedFinalApprovalPending,stoppedOriginalConfirmation} from "./c2-stopped-first-round-scope.js";
+import {nativeChangesReviewScope,nativeRevisedForLatestFeedback} from "./c2-native-first-revision-scope.js";
+import {stoppedAdmittedFirstRound,stoppedFinalApprovalPending,stoppedFirstPublicationPending,stoppedOriginalConfirmation} from "./c2-stopped-first-round-scope.js";
 import {stoppedSizeReviewScope} from "./c2-stopped-size-review-scope.js";
 
 const customerTime = z.discriminatedUnion("precision", [
@@ -67,7 +68,7 @@ export class C2NativeTechnicalReview {
   ) {}
 
   private async command<T, S>(
-    actor: Actor, source: string, name: "comment" | "review", key: string, input: unknown,
+    actor: Actor, source: string, name: "comment" | "review" | "revision-artifact", key: string, input: unknown,
     authorize: (db: PoolClient) => Promise<S>,
     run: (db: PoolClient, ledger: TaskLifecycleRepository, scope: S) => Promise<T>,
   ): Promise<T> {
@@ -192,9 +193,94 @@ export class C2NativeTechnicalReview {
         FROM digital_development_final_comments c LEFT JOIN digital_development_comment_times ct USING(comment_id)
         WHERE c.source_id=$1 AND c.round_number=1 AND c.scope_ref='整款' ORDER BY c.is_final,c.version DESC
         ) latest ORDER BY version DESC`,[source]);
+      const latestFinal=rows.find(r=>r.isFinal)??null;
+      const canRecordApproval=this.stoppedContinuation?scope.stoppedCanApprove
+        :latestFinal?.decision==="changes_required"?await this.revisionReadyForApproval(db,source):undefined;
       return {sourceId:source,latestVersion:rows[0]?.version??0,
-        latestNote:this.stoppedContinuation?null:rows.find(r=>!r.isFinal)??null,latestFinal:rows.find(r=>r.isFinal)??null,
-        ...(this.stoppedContinuation?{approvalOnly:true,canRecordApproval:scope.stoppedCanApprove}:{})};
+        latestNote:this.stoppedContinuation?null:rows.find(r=>!r.isFinal)??null,latestFinal,
+        ...(this.stoppedContinuation?{approvalOnly:true}:{}),canRecordApproval};
+    });
+  }
+
+  private async revisionReadyForApproval(db:PoolClient,source:string){
+    if(!this.gates.revise)return undefined;
+    return (await db.query<{ready:boolean}>(`SELECT ${nativeRevisedForLatestFeedback} AS ready
+      FROM digital_production_sources s JOIN digital_development_documents d ON d.source_id=s.source_id AND d.status='published'
+      WHERE s.source_id=$1 AND ${stoppedAdmittedFirstRound} AND ${stoppedFirstPublicationPending}`,[source])).rows[0]?.ready;
+  }
+
+  private async revisionRequest(db:PoolClient,actor:Actor,source:string,task:string){
+    if(!this.gates.revise||!actor.actorRoles.includes(role)||!actor.authorizationCapabilities?.includes("todo:view")||
+      !await firstDevelopmentActiveRole(db,actor.actorId,role,true))return missing();
+    const s=await this.source(db,source);
+    const q=(await db.query<{commentId:string;commentVersion:number;state:string}>(`
+      SELECT q.final_comment_id AS "commentId",q.final_comment_version AS "commentVersion",t.state
+      FROM digital_development_size_review_requests q JOIN digital_production_tasks t USING(task_id)
+      JOIN digital_production_task_access a USING(task_id)
+      WHERE t.task_id=$1 AND q.source_id=$2 AND a.source_id=$2 AND a.production_order_id IS NULL
+        AND a.assignee_id=$3 AND a.required_role='pattern_room_worker' AND a.task_kind='development_size_review'
+        AND t.route_instance_id=$4 AND ${nativeChangesReviewScope} FOR UPDATE OF t,a`,[task,source,actor.actorId,s.route_id])).rows[0]??missing();
+    return {s,q};
+  }
+
+  revisionUploadScope(actor:Actor,source:string,task:string){
+    return {
+      authorize:async(db:PoolClient,id?:string)=>{
+        await new TaskLifecycleRepository(db).holdLifecycleLock();
+        const {q}=await this.revisionRequest(db,actor,source,task);
+        if(q.state!=="ready")conflict("仅可为原待改版复核任务上传纸样");
+        if(id&&!(await db.query(`SELECT 1 FROM digital_development_upload_purposes p
+          JOIN attachments a USING(attachment_id)
+          WHERE p.attachment_id=$1 AND p.source_id=$2 AND p.task_id=$3 AND a.uploaded_by=$4
+            AND p.purpose='纸样成果'`,[id,source,task,actor.actorId])).rowCount)return missing();
+      },
+      record:async(db:PoolClient,id:string)=>{
+        await db.query(`INSERT INTO digital_development_upload_purposes(attachment_id,source_id,task_id,purpose)
+          VALUES($1,$2,$3,'纸样成果')`,[id,source,task]);
+      }
+    };
+  }
+
+  saveRevisionArtifact(actor:Actor,source:string,input:SaveTechnicalArtifact,key:string){
+    return this.command(actor,source,"revision-artifact",key,input,
+      db=>this.revisionRequest(db,actor,source,input.taskId),async(db,_ledger,{s,q})=>{
+      if(q.state!=="ready"||input.action!=="publish"||input.scopeRef!=="整款"||input.expectedDocumentVersion!==s.doc_version||
+        input.body.basedOnFinalComment?.id!==q.commentId||input.body.basedOnFinalComment.version!==q.commentVersion)
+        conflict("改版成果必须引用本次原任务、最终评语及当前开发资料");
+      const previous=await C2NativeTechnicalReview.published(db,source)??conflict("请先核对本轮已发布纸样");
+      const prior=TechnicalArtifactBodySchema.parse(previous.body);
+      const head=(await db.query<{version:number}>(`SELECT current_version AS version
+        FROM digital_development_artifact_heads WHERE artifact_set_id=$1 FOR UPDATE`,[previous.artifact_set_id])).rows[0]??missing();
+      if(head.version!==input.expectedVersion||previous.document_version!==s.doc_version||
+        previous.document_fingerprint!==technicalDocumentFingerprint(s.doc))
+        conflict("当前纸样或技术资料已变版，请重新核对");
+      if(JSON.stringify(input.body.baseSizeTable.templateRef)!==JSON.stringify(prior.baseSizeTable.templateRef)||
+        input.body.consumptionRows.some(row=>!s.doc.materials.some(material=>material.materialId===row.materialId)))
+        conflict("改版只能沿用本单物料和原尺寸模板");
+
+      for(const id of [...input.body.pltAttachmentIds].sort()){
+        const row=(await db.query<{entity_id:string|null;entity_type:string|null;bound:boolean;own_task:boolean}>(`
+          SELECT a.entity_id,a.entity_type,
+            EXISTS(SELECT 1 FROM digital_development_attachment_bindings b WHERE b.attachment_id=a.attachment_id AND b.source_id=$2) AS bound,
+            EXISTS(SELECT 1 FROM digital_development_upload_purposes p WHERE p.attachment_id=a.attachment_id
+              AND p.source_id=$2 AND p.task_id=$3 AND p.purpose='纸样成果' AND a.uploaded_by=$4) AS own_task
+          FROM attachments a WHERE a.attachment_id=$1 AND a.status='ready' AND a.mime_type='application/octet-stream'
+            AND lower(right(a.original_filename,4))='.plt' FOR UPDATE OF a`,[id,source,input.taskId,actor.actorId])).rows[0];
+        if(!row||row.entity_id!==null&&(row.entity_id!==source||row.entity_type!=="digital_development")||
+          !row.own_task&&!(prior.pltAttachmentIds.includes(id)&&row.bound&&row.entity_id===source))
+          conflict("只能采用原已发布PLT或本次原复核任务已就绪的同单纸样");
+        if(!row!.entity_id){
+          await db.query("UPDATE attachments SET entity_type='digital_development',entity_id=$2,updated_at=CURRENT_TIMESTAMP WHERE attachment_id=$1",[id,source]);
+          await db.query("INSERT INTO digital_development_attachment_bindings(attachment_id,source_id,bound_by) VALUES($1,$2,$3)",[id,source,actor.actorId]);
+        }
+      }
+      const version=head.version+1,id=previous.artifact_set_id;
+      await db.query("UPDATE digital_development_artifact_heads SET current_version=$2,published_version=$2 WHERE artifact_set_id=$1",[id,version]);
+      await db.query(`INSERT INTO digital_development_artifact_versions
+        (artifact_set_id,version,source_id,round_number,scope_ref,task_id,status,document_version,document_fingerprint,body,created_by,created_at)
+        VALUES($1,$2,$3,1,'整款',$4,'published',$5,$6,$7,$8,$9)`,
+        [id,version,source,input.taskId,s.doc_version,previous.document_fingerprint,JSON.stringify(input.body),actor.actorId,this.now()]);
+      return {artifactSetId:id,version,status:"published"};
     });
   }
 
@@ -268,9 +354,10 @@ export class C2NativeTechnicalReview {
       const s=await this.source(db,source,false);
       if(!actor.actorRoles.includes(role)||!actor.authorizationCapabilities?.includes("todo:view")||
          !await firstDevelopmentActiveRole(db,actor.actorId,role,false))return missing();
-      const q=(await db.query<CommentView&{state:string;review_id:string;used_set_id:string|null;used_version:number|null;result_decision:Review["decision"]|null;result_note:string|null;reviewed_at:Date|null;current:boolean}>(`
+      const q=(await db.query<CommentView&{state:string;review_id:string;used_set_id:string|null;used_version:number|null;result_decision:Review["decision"]|null;result_note:string|null;reviewed_at:Date|null;current:boolean;revision_scope:boolean}>(`
        SELECT ${commentProjection},t.state,q.review_id,r.artifact_set_id used_set_id,r.artifact_version used_version,
          r.decision result_decision,r.note result_note,r.reviewed_at,
+         ${this.gates.revise?nativeChangesReviewScope:"false"} AS revision_scope,
          NOT EXISTS(SELECT 1 FROM digital_development_final_comments newer WHERE newer.source_id=c.source_id
            AND newer.round_number=c.round_number AND newer.scope_ref=c.scope_ref AND newer.is_final AND newer.version>c.version) AS current
        FROM digital_development_size_review_requests q JOIN digital_production_tasks t USING(task_id)
@@ -281,18 +368,23 @@ export class C2NativeTechnicalReview {
        WHERE q.task_id=$1 AND q.source_id=$2 AND q.round_number=1 AND q.scope_ref='整款'
          AND a.source_id=q.source_id AND a.production_order_id IS NULL AND a.task_kind=$3 AND a.required_role=$4
          AND a.assignee_id=$5 AND t.route_instance_id=$6 AND t.route_version=1
-         ${this.stoppedContinuation?`AND ${stoppedSizeReviewScope}`:""}`,
+         ${this.stoppedContinuation?`AND (${stoppedSizeReviewScope} OR ${nativeChangesReviewScope})`:""}`,
        [taskId,source,kind,role,actor.actorId,s.route_id])).rows[0]??missing();
       const used=q.used_set_id?(await db.query<ArtifactRow>(`SELECT * FROM digital_development_artifact_versions
         WHERE artifact_set_id=$1 AND version=$2 AND source_id=$3 AND round_number=1 AND scope_ref='整款' AND status='published'`,
         [q.used_set_id,q.used_version,source])).rows[0]??missing():null;
       const candidate=q.state==="ready"&&q.current&&!used?await C2NativeTechnicalReview.published(db,source,false):null;
-      const canReuse=Boolean(candidate&&candidate.task_id!==taskId&&candidate.document_version===s.doc_version&&
+      const canReuse=Boolean(!(q.decision==="changes_required"&&q.revision_scope)&&candidate&&candidate.task_id!==taskId&&candidate.document_version===s.doc_version&&
         candidate.document_fingerprint===technicalDocumentFingerprint(s.doc)&&
         await C2NativeTechnicalReview.availablePlots(db,source,TechnicalArtifactBodySchema.parse(candidate.body),false));
       const comment:CommentView={commentId:q.commentId,version:q.version,isFinal:q.isFinal,decision:q.decision,text:q.text,
         occurredAt:q.occurredAt,occurredDate:q.occurredDate,recordedAt:q.recordedAt};
-      return {sourceId:source,taskId,comment,used:artifactView(used),candidate:artifactView(candidate),canReuse,
+      const revision=q.revision_scope&&candidate&&candidate.document_version===s.doc_version&&
+        candidate.document_fingerprint===technicalDocumentFingerprint(s.doc)?{
+          expectedDocumentVersion:s.doc_version,expectedVersion:candidate.version,
+          publishedForTask:candidate.task_id===taskId,body:TechnicalArtifactBodySchema.parse(candidate.body)
+        }:null;
+      return {sourceId:source,taskId,comment,used:artifactView(used),candidate:artifactView(candidate),canReuse,revision,
         result:used?{id:q.review_id,decision:q.result_decision,note:q.result_note,reviewedAt:q.reviewed_at}:null};
     });
   }
@@ -309,6 +401,12 @@ export class C2NativeTechnicalReview {
         FROM digital_development_final_comments
         WHERE source_id=$1 AND round_number=1 AND scope_ref='整款'`, [source])).rows[0]!;
       if (n !== input.expectedVersion) conflict("评语已更新，请刷新");
+      if(input.isFinal&&input.decision==="approved"){
+        const prior=(await db.query<{decision:Comment["decision"]}>(`SELECT decision FROM digital_development_final_comments
+          WHERE source_id=$1 AND round_number=1 AND scope_ref='整款' AND is_final ORDER BY version DESC LIMIT 1`,[source])).rows[0];
+        if(prior?.decision==="changes_required"&&(await this.revisionReadyForApproval(db,source))===false)
+          conflict("请先完成原待改版任务，再登记客户实际复批");
+      }
       const now = this.now(), at = now.toISOString(), actual = input.actualTime;
       if (actual && input.occurredAt !== null) conflict("实际发生时间只能采用一种填写方式");
       const occurredAt = actual?.precision === "current" ? at
@@ -403,8 +501,9 @@ export class C2NativeTechnicalReview {
       const s = await this.source(db,source);
       const q = (await db.query<{
         review_id: string; state: string; final_comment_id: string;
-        final_comment_version: number; result_version: number | null;
-      }>(`SELECT q.review_id,t.state,q.final_comment_id,q.final_comment_version,r.version AS result_version
+        final_comment_version: number; result_version: number | null; revision_scope:boolean;
+      }>(`SELECT q.review_id,t.state,q.final_comment_id,q.final_comment_version,r.version AS result_version,
+         ${this.gates.revise?nativeChangesReviewScope:"false"} AS revision_scope
         FROM digital_development_size_review_requests q
         JOIN digital_production_tasks t USING(task_id)
         JOIN digital_production_task_access a USING(task_id)
@@ -412,7 +511,7 @@ export class C2NativeTechnicalReview {
         WHERE q.task_id=$1 AND q.source_id=$2 AND q.round_number=1 AND q.scope_ref='整款'
           AND a.source_id=q.source_id AND a.production_order_id IS NULL AND a.task_kind=$3
           AND a.required_role=$4 AND a.assignee_id=$5 AND t.route_instance_id=$6 AND t.route_version=1
-         ${this.stoppedContinuation?`AND ${stoppedSizeReviewScope}`:""}
+         ${this.stoppedContinuation?`AND (${stoppedSizeReviewScope} OR ${nativeChangesReviewScope})`:""}
         FOR UPDATE OF t,a`, [input.taskId,source,kind,role,actor.actorId,s.route_id])).rows[0];
       if (!q || !actor.actorRoles.includes(role) || !actor.authorizationCapabilities?.includes("todo:view") ||
           !await firstDevelopmentActiveRole(db,actor.actorId,role,true)) return missing();
@@ -420,13 +519,14 @@ export class C2NativeTechnicalReview {
     }, async (db, ledger, {s,q}) => {
       if (q.state !== "ready" || q.result_version !== null || input.expectedReviewVersion !== 1)
         conflict("复核已处理或不再可办，请打开当前任务");
-      const latest = (await db.query<{comment_id: string; version: number}>(`SELECT comment_id,version
+      const latest = (await db.query<{comment_id: string; version: number;decision:Comment["decision"]}>(`SELECT comment_id,version,decision
         FROM digital_development_final_comments
         WHERE source_id=$1 AND round_number=1 AND scope_ref='整款' AND is_final
         ORDER BY version DESC LIMIT 1`, [source])).rows[0];
       if (latest?.comment_id !== input.finalCommentId || latest?.version !== input.finalCommentVersion ||
           q.final_comment_id !== input.finalCommentId || q.final_comment_version !== input.finalCommentVersion)
         conflict("已有新的最终批复，请办理对应复核");
+      if(input.decision==="reuse"&&latest?.decision==="changes_required"&&q.revision_scope)conflict("客户要求修改，不能按沿用完成原任务");
 
       const v = await C2NativeTechnicalReview.published(db,source) ?? conflict("本轮尚无已发布纸样");
       if (v.artifact_set_id !== input.artifactSetId || v.version !== input.artifactVersion ||
@@ -434,7 +534,7 @@ export class C2NativeTechnicalReview {
         conflict("纸样或制作依据已变化");
       const body = TechnicalArtifactBodySchema.parse(v.body);
       if (input.decision === "revise") {
-        if (!this.gates.revise) conflict("原复核改版发布尚未接入，不可按改版完成");
+        if (!q.revision_scope||latest?.decision!=="changes_required")conflict("只能在原待改版任务确认本次修订成果");
         if (v.task_id !== input.taskId || body.basedOnFinalComment?.id !== input.finalCommentId ||
             body.basedOnFinalComment?.version !== input.finalCommentVersion)
           conflict("改版必须由本复核任务发布，并且引用本次最终批复");

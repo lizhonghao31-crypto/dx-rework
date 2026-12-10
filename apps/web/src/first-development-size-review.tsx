@@ -1,18 +1,20 @@
-import {useCallback,useState,type FormEvent} from "react";
+import {useCallback,useRef,useState,type FormEvent} from "react";
 import {Button,Surface} from "@dx-rework/ui";
-import type {TechnicalSizeTable} from "@dx-rework/contracts/first-development-paper";
+import type {SaveTechnicalArtifact,TechnicalArtifactBody,TechnicalSizeTable} from "@dx-rework/contracts/first-development-paper";
 import {createWebUrls} from "../url-contract.js";
 import {Header,Shell} from "./components.js";
 import type {FirstClerkTask} from "./first-development-execution-client.js";
 import {confirmInApp} from "./system-dialog.js";
 import {useOriginalReadback} from "./first-development-board-work.js";
+import {uploadFirstPaperPlot} from "./first-development-paper-client.js";
 const urls=createWebUrls(import.meta.env.BASE_URL);
 type Feedback={commentId:string;version:number;decision:"approved"|"changes_required"|"noted";
   text:string;occurredAt:string|null;occurredDate:string|null;recordedAt:string};
 type FeedbackView={sourceId:string;latestVersion:number;latestNote:Feedback|null;latestFinal:Feedback|null;
   approvalOnly?:boolean;canRecordApproval?:boolean};
 type Artifact={artifactSetId:string;version:number;baseSizeTable:TechnicalSizeTable;pltAttachmentIds:string[]};
-type ReviewView={sourceId:string;taskId:string;comment:Feedback;canReuse:boolean;used:Artifact|null;candidate:Artifact|null;
+type Revision={expectedDocumentVersion:number;expectedVersion:number;publishedForTask:boolean;body:TechnicalArtifactBody};
+type ReviewView={sourceId:string;taskId:string;comment:Feedback;canReuse:boolean;used:Artifact|null;candidate:Artifact|null;revision?:Revision|null;
   result:{id:string;decision:"reuse"|"revise";note:string;reviewedAt:string}|null};
 const timeFormat=new Intl.DateTimeFormat("zh-CN",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Shanghai"});
 function OriginalFeedback({row}:{row:Feedback}){
@@ -29,10 +31,10 @@ export function FirstDevelopmentCustomerFeedback({sourceId}:{sourceId:string}){
   async function save(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     const original=ctl.view;
-    if(!original||original.canRecordApproval===false||ctl.busy||ctl.pending)return;
+    if(!original||ctl.busy||ctl.pending)return;
     const form=new FormData(event.currentTarget);
     const decision=(event.nativeEvent as SubmitEvent).submitter?.getAttribute("value")??"noted";
-    if(decision!=="noted"&&decision!=="approved"&&decision!=="changes_required"||original.approvalOnly&&decision!=="approved")return;
+    if(decision!=="noted"&&decision!=="approved"&&decision!=="changes_required"||original.approvalOnly&&decision!=="approved"||decision==="approved"&&original.canRecordApproval===false)return;
     if(decision!=="noted"&&!await confirmInApp("登记为最终批复，并发给纸样师复核？"))return;
     const input=String(form.get("occurrence")??"");
     if((precision==="date"||precision==="instant")&&!input)return;
@@ -49,7 +51,8 @@ export function FirstDevelopmentCustomerFeedback({sourceId}:{sourceId:string}){
     {ctl.error&&<p role="alert">{ctl.error}</p>}
     {(ctl.pending||(!ctl.view&&ctl.error))&&<Button type="button" disabled={ctl.busy}
       onClick={async()=>{if(await ctl.submit()){setMessageText("");setEvidenceNote("");}}}>重新核对原记录</Button>}
-    {ctl.view&&ctl.view.canRecordApproval!==false&&<form onSubmit={event=>void save(event)}>
+    {ctl.view?.latestFinal?.decision==="changes_required"&&ctl.view.canRecordApproval===false&&<p>原纸样修订未完成，尚不能登记客户再次认可。</p>}
+    {ctl.view&&(!ctl.view.approvalOnly||ctl.view.canRecordApproval!==false)&&<form onSubmit={event=>void save(event)}>
       <fieldset disabled={ctl.busy||ctl.pending}>
         <label>评语<textarea required value={messageText} maxLength={4000} onChange={e=>setMessageText(e.currentTarget.value)}/></label>
         <label>依据说明<input required value={evidenceNote} maxLength={2000} onChange={e=>setEvidenceNote(e.currentTarget.value)}/></label>
@@ -60,24 +63,72 @@ export function FirstDevelopmentCustomerFeedback({sourceId}:{sourceId:string}){
         {precision==="date"&&<label>实际反馈日期<input required name="occurrence" type="date"/></label>}
         {precision==="instant"&&<label>实际反馈时刻<input required name="occurrence" type="datetime-local"/></label>}
         <div>{!ctl.view.approvalOnly&&<Button type="submit" value="noted">保存评语</Button>}
-          <Button type="submit" value="approved">登记最终批复：认可</Button>
+          {ctl.view.canRecordApproval!==false&&<Button type="submit" value="approved">登记最终批复：认可</Button>}
           {!ctl.view.approvalOnly&&<Button type="submit" value="changes_required">登记最终批复：需修改</Button>}</div>
       </fieldset>
     </form>}
   </section>;
 }
+function ReviewRevisionFields({revision,reviewPath,comment,taskId,busy,save}:{
+  revision:Revision;reviewPath:string;comment:Feedback;taskId:string;busy:boolean;
+  save:(input:SaveTechnicalArtifact)=>Promise<void>;
+}){
+  const [values,setValues]=useState(()=>revision.body.baseSizeTable.measurements.map(row=>[...row.values]));
+  const [files,setFiles]=useState<Array<{id:string;name:string}>>([]);
+  const [keep,setKeep]=useState(true),[error,setError]=useState(""),[uploading,setUploading]=useState(false);
+  const uploadingRef=useRef(false),table=revision.body.baseSizeTable;
+  async function upload(fileList:File[]){
+    if(uploadingRef.current||busy)return;
+    uploadingRef.current=true;setUploading(true);setError("");
+    try{
+      for(const file of fileList){
+        const ready=await uploadFirstPaperPlot(reviewPath,file);
+        setFiles(previous=>[...previous,ready]);
+      }
+    }catch(reason){setError(reason instanceof Error?reason.message:"修订纸样未能就绪");}
+    finally{uploadingRef.current=false;setUploading(false);}
+  }
+  function submit(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    if(busy||uploadingRef.current)return;
+    const ids=[...(keep?revision.body.pltAttachmentIds:[]),...files.map(file=>file.id)];
+    if(!ids.length)return;
+    void save({taskId,scopeRef:"整款",action:"publish",expectedVersion:revision.expectedVersion,
+      expectedDocumentVersion:revision.expectedDocumentVersion,body:{...revision.body,pltAttachmentIds:ids,
+        basedOnFinalComment:{id:comment.commentId,version:comment.version},
+        baseSizeTable:{...table,measurements:table.measurements.map((row,i)=>({...row,values:values[i]!}))}}});
+  }
+  return <form onSubmit={submit}><fieldset disabled={busy||uploading}>
+    <legend>按本次最终反馈修订纸样</legend>
+    {error&&<p role="alert">{error}</p>}
+    {table.measurements.map((row,i)=><div key={row.pointId}>
+      {table.sizes.map((size,j)=><label key={size}>改版 {row.name} {size}<input required maxLength={32}
+        value={values[i]![j]} onChange={event=>{const next=event.currentTarget.value;setValues(previous=>previous.map((v,k)=>k===i?v.map((value,n)=>n===j?next:value):v));}}/></label>)}
+    </div>)}
+    <label><input type="checkbox" checked={keep} onChange={event=>setKeep(event.currentTarget.checked)}/>保留本版已绑定的 PLT</label>
+    <label>上传改版 PLT<input type="file" accept=".plt" multiple onChange={event=>{
+      const selected=Array.from(event.currentTarget.files??[]);event.currentTarget.value="";void upload(selected);
+    }}/></label>
+    {files.length>0&&<ul>{files.map(file=><li key={file.id}>{file.name} · 原件已就绪 <Button type="button"
+      onClick={()=>setFiles(previous=>previous.filter(row=>row.id!==file.id))}>移除</Button></li>)}</ul>}
+    <Button type="submit" disabled={!keep&&!files.length}>发布修订纸样</Button>
+  </fieldset></form>;
+}
 export function FirstDevelopmentSizeReviewEntry({task}:{task:FirstClerkTask}){
   const base=`digital-production/sources/${task.sourceId}/execution/technical`;
   const validate=useCallback((view:ReviewView)=>view.taskId===task.taskId&&view.sourceId===task.sourceId,[task.taskId,task.sourceId]);
-  const ctl=useOriginalReadback(`${base}/size-reviews/${task.taskId}`,`${base}/size-review`,validate);
+  const reviewPath=`${base}/size-reviews/${task.taskId}`;
+  const ctl=useOriginalReadback(reviewPath,`${base}/size-review`,validate);
+  const [editing,setEditing]=useState(false);
   const view=ctl.view,artifact=view?.used??view?.candidate;
-  async function reuse(event:FormEvent<HTMLFormElement>){
+  async function finish(event:FormEvent<HTMLFormElement>,decision:"reuse"|"revise"){
+
     event.preventDefault();
-    if(!view?.canReuse||!view.candidate||view.result)return;
+    if(!view?.candidate||view.result||!(decision==="reuse"?view.canReuse:view.revision?.publishedForTask&&!editing))return;
     const note=String(new FormData(event.currentTarget).get("note")??"").trim();
     if(!note)return;
     await ctl.submit({taskId:task.taskId,expectedReviewVersion:1,finalCommentId:view.comment.commentId,
-      finalCommentVersion:view.comment.version,decision:"reuse",artifactSetId:view.candidate.artifactSetId,
+      finalCommentVersion:view.comment.version,decision,artifactSetId:view.candidate.artifactSetId,
       artifactVersion:view.candidate.version,note},updated=>Boolean(updated.result&&updated.used?.version===view.candidate?.version));
   }
   return <Shell active="我的待办"><Header title="纸样尺寸复核" badge="开发"/>
@@ -90,14 +141,23 @@ export function FirstDevelopmentSizeReviewEntry({task}:{task:FirstClerkTask}){
         <p>基码：{artifact.baseSizeTable.baseSize}（{artifact.baseSizeTable.unit}）</p>
         <table><thead><tr><th>测量部位</th>{artifact.baseSizeTable.sizes.map(size=><th key={size}>{size}</th>)}</tr></thead>
         <tbody>{artifact.baseSizeTable.measurements.map(row=><tr key={row.pointId}><th>{row.name}</th>{row.values.map((value,index)=><td key={artifact.baseSizeTable.sizes[index]}>{value}</td>)}</tr>)}</tbody></table>
-        <ul>{artifact.pltAttachmentIds.map((id,index)=><li key={id}><a href={urls.apiUrl(`${base}/attachments/${id}/download`)}>下载原纸样 {index+1}</a></li>)}</ul>
+        <ul>{artifact.pltAttachmentIds.map((id,index)=><li key={id}><a href={urls.apiUrl(`${reviewPath}/attachments/${id}/download`)}>下载原纸样 {index+1}</a></li>)}</ul>
       </section>}
-      {view?.result?<p role="status">已复核：{view.result.note}</p>:view&&!view.canReuse?<p>当前没有可沿用的纸样，暂不能办理。</p>:null}
-      {view?.canReuse&&!view.result&&<form onSubmit={event=>void reuse(event)}><fieldset disabled={ctl.busy||ctl.pending}>
-        <label>复核说明<input required maxLength={2000} name="note"/></label>
-        <Button type="submit">确认沿用原纸样</Button>
-        <p>如需改版，请勿按沿用完成；原改版办理尚未接入。</p>
-      </fieldset></form>}
+      {view?.result?<p role="status">已复核：{view.result.note}</p>:view&&!view.canReuse&&!view.revision?<p>当前没有可办理的纸样成果。</p>:null}
+      {view?.revision&&!view.result&&(!view.revision.publishedForTask||editing)&&
+        <ReviewRevisionFields key={view.revision.expectedVersion} revision={view.revision} reviewPath={reviewPath}
+          comment={view.comment} taskId={task.taskId} busy={ctl.busy||ctl.pending} save={async input=>{
+            if(await ctl.submit(input,updated=>Boolean(updated.revision?.publishedForTask&&updated.candidate?.version===input.expectedVersion+1),`${base}/artifacts`))setEditing(false);
+          }}/>}
+      {view?.revision?.publishedForTask&&!editing&&!view.result&&<p role="status">
+        修订纸样已发布，完成本次改版后由原设计师登记客户实际复批。
+        <Button type="button" disabled={ctl.busy||ctl.pending} onClick={()=>setEditing(true)}>继续修订纸样</Button>
+      </p>}
+      {view&&!view.result&&(view.canReuse||view.revision?.publishedForTask&&!editing)&&
+        <form onSubmit={event=>void finish(event,view.canReuse?"reuse":"revise")}><fieldset disabled={ctl.busy||ctl.pending}>
+          <label>复核说明<input required maxLength={2000} name="note"/></label>
+          <Button type="submit">{view.canReuse?"确认沿用原纸样":"按改版完成复核"}</Button>
+        </fieldset></form>}
     </Surface>
   </Shell>;
 }

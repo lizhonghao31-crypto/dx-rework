@@ -49,16 +49,26 @@ export class FirstDevelopmentPaper{
     return firstDevelopmentActiveRole(db,id,"pattern_room_worker",lock);
   }
 
-  private async rows(db:PoolClient,source:string){
+  private async rows(db:PoolClient,source:string,originalTask?:string){
     return (await db.query<ArtifactRow>(`SELECT v.* FROM digital_development_artifact_heads h JOIN digital_development_artifact_versions v USING(artifact_set_id)
-       WHERE h.source_id=$1 AND h.round_number=1 AND h.scope_ref='整款' AND v.version IN (h.current_version,h.published_version)
-       ORDER BY v.version DESC`,[source])).rows;
+       WHERE h.source_id=$1 AND h.round_number=1 AND h.scope_ref='整款'
+         AND (($2::uuid IS NULL AND v.version IN (h.current_version,h.published_version))
+           OR (v.task_id=$2 AND v.version IN (
+             SELECT max(history.version) FROM digital_development_artifact_versions history
+               WHERE history.artifact_set_id=h.artifact_set_id AND history.task_id=$2
+             UNION ALL
+             SELECT max(history.version) FROM digital_development_artifact_versions history
+               WHERE history.artifact_set_id=h.artifact_set_id AND history.task_id=$2 AND history.status='published'
+           )))
+       ORDER BY v.version DESC`,[source,originalTask??null])).rows;
   }
   async read(actor:TrustedActorContext,source:string){
     const db=await this.db.connect();
     try{
       const task=await this.scope(db,actor,source,undefined,false);
-      const artifacts:TechnicalArtifact[]=(await this.rows(db,source)).map(a=>({artifactSetId:a.artifact_set_id,version:a.version,
+      // The original task keeps its own published paper; a later revision is
+      // read on its review task and does not rewrite this historical handoff.
+      const artifacts:TechnicalArtifact[]=(await this.rows(db,source,task.task_id)).map(a=>({artifactSetId:a.artifact_set_id,version:a.version,
         sourceId:source,roundNumber:1,scopeRef:"整款",taskId:a.task_id,documentVersion:a.document_version,status:a.status,
         body:TechnicalArtifactBodySchema.parse(a.body),createdAt:a.created_at.toISOString(),createdBy:a.created_by}));
       return {sheet:{sourceId:source,roundNumber:1,version:task.version,document:withoutDevelopmentPrices(DevelopmentDocumentSchema.parse(task.document)),

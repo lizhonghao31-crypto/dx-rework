@@ -151,6 +151,31 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
     });
     app.post(`${baseExecution}/technical/size-review`,async request=>
       sizeReview.completeReview(await actor(request,"todo:view"),sourceId(request),body(C2NativeReviewInput,request.body),key(request)));
+    const reviewFiles=dependencies.attachments;
+    if(reviewFiles){
+      const reviewPath=`${baseExecution}/technical/size-reviews/:taskId`;
+      const getTaskId=(request:FastifyRequest)=>body(z.object({taskId:z.uuid()}),request.params).taskId;
+      app.post(`${reviewPath}/upload-intents`,async request=>{
+        const trusted=await actor(request,"todo:view");
+        return reviewFiles.createFirstPaperUploadIntent(trusted,request.body,
+          sizeReview.revisionUploadScope(trusted,sourceId(request),getTaskId(request)));
+      });
+      app.post(`${reviewPath}/attachments/:attachmentId/finalize`,async request=>{
+        const trusted=await actor(request,"todo:view");
+        const {attachmentId}=body(z.object({attachmentId:z.uuid()}),request.params);
+        return reviewFiles.finalize(trusted,attachmentId,sizeReview.revisionUploadScope(trusted,sourceId(request),getTaskId(request)));
+      });
+      app.get(`${reviewPath}/attachments/:attachmentId/download`,async(request,reply)=>{
+        const trusted=await actor(request,"todo:view"),source=sourceId(request);
+        const {attachmentId}=body(z.object({attachmentId:z.uuid()}),request.params);
+        const grant=await reviewFiles.createDownloadIntent(trusted,attachmentId,async file=>{
+          if(file.entityType!=="digital_development"||file.entityId!==source)return false;
+          const view=await sizeReview.readReview(trusted,source,getTaskId(request));
+          return Boolean((view.used??view.candidate)?.pltAttachmentIds.includes(attachmentId));
+        },"attachment",undefined,{firstDevelopmentPaper:true,requireBound:true});
+        return reply.header("cache-control","private, no-store").redirect(grant.downloadUrl);
+      });
+    }
   }
   const paper=dependencies.paper, files=dependencies.attachments;
   const sewing=dependencies.sewing,tail=dependencies.tail;
@@ -204,7 +229,12 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
       reply.header("cache-control","private, no-store");
       return paper.read(await actor(request,"todo:view"),sourceId(request));
     });
-    app.post(`${baseExecution}/technical/artifacts`,async request=>paper.save(await actor(request,"todo:view"),sourceId(request),body(SaveTechnicalArtifactSchema,request.body),key(request)));
+    app.post(`${baseExecution}/technical/artifacts`,async request=>{
+      const trusted=await actor(request,"todo:view"),source=sourceId(request),input=body(SaveTechnicalArtifactSchema,request.body);
+      if(technicalReview&&input.body.basedOnFinalComment)
+        return technicalReview.saveRevisionArtifact(trusted,source,input,key(request));
+      return paper.save(trusted,source,input,key(request));
+    });
     app.post(`${baseExecution}/complete`,async request=>{
       const trusted=await actor(request,"todo:view"),source=sourceId(request),cut=dependencies.fixedCutting;
       if(cut){

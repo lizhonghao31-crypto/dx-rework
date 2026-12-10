@@ -180,7 +180,7 @@ const continueAdmittedReview=!nativeReviewAvailable&&nativeInstructionPublish===
 const nativeDevelopmentTodos = pilotMode === "off" ? undefined : new FirstDevelopmentTodoProvider(database,
   nativeReviewAvailable||continueAdmittedReview,true,true,true,nativeReviewAvailable||continueAdmittedReview,nativeCutting,continueAdmittedReview);
 const nativeTechnicalReview = nativeReviewAvailable||continueAdmittedReview
-  ? new C2NativeTechnicalReview(database,{review:true,revise:false},undefined,!nativeTailReviewLocal,continueAdmittedReview) : undefined;
+  ? new C2NativeTechnicalReview(database,{review:true,revise:!nativeTailReviewLocal},undefined,!nativeTailReviewLocal,continueAdmittedReview) : undefined;
 const nativeInstructionBasis=nativeTechnicalReview;
 const garmentQuality = new C3GarmentQuality(database,nativeCutting);
 const digitalTodos = nativeDevelopmentTodos ? {
