@@ -1,108 +1,77 @@
 {
   "version": 1,
-  "base": "b4ce13f9d0f769fecfaf5bed9a50568b669c1dcb",
-  "risk": "quick",
-  "sourceFingerprint": "6cdd4d7b64da7825bb89834590e053609c0e2d800fee961ed4fea2b95098de33",
+  "base": "e68725bd884541497711098579a70d226c2b5796",
+  "risk": "full",
+  "sourceFingerprint": "fd3b29de301e4e87f549a94133559395bb17d566e9061efc436fa5ab4b2ed974",
   "rules": [
     {
-      "rule": "复用原订单打板页与已懒加载的首轮纯开发工作区，接受时显示新建/续办入口，停止准入时仅提示续办原草稿，未首次发布的仍非已接单，不变更服务端准入。",
-      "source": "Release 收敛到 Main 详细施工方案 v4 的 M3 及本批独立复核：局部接原合法设计岗入口，且已正式接入者停新后可续办。前次验收恢复包 Library libfile_fde3_f-5b6167aee7f0819185ed819269fdf34e_c8d3bf5d609c8191bce6411a30e94d44。",
+      "rule": "全局停止接收新单后，已经正式接入且有当前有效产前依据的在途制单仅能走首发；原技术办理、旧单边界和正式版消费者不随之放宽。",
+      "source": "Release 收敛到 Main 详细施工方案 v4 的 M3 在途续办原则，及本批独立原入口复核。固定 Release 1faf2a03aea5ffec2523b7064fe8c49c4871983a；原浏览器、数据库与恢复包 Library libfile_fde3_f-2ef9781f1f2c81919882e9ab5bd586e1_c8d3bf5d609c8191bce6411a30e94d44。",
       "writes": [
-        "apps/web/src/pattern-room-page.tsx#PatternRoomPage",
-        "tests/unit/pattern-room-first-development-entry.test.ts"
+        "apps/api/src/server.ts#nativeInstructionPublish",
+        "apps/api/src/production-platform/first-instruction-draft.ts#canPublishDraft",
+        "apps/api/src/production-platform/formal-order-routes.ts#publishMode",
+        "tests/integration/m2b-first-development-postgres.test.ts#stopped-missing-readiness"
       ],
       "reads": [
-        "apps/web/src/App.tsx#DigitalDesignerWorkspace",
-        "apps/web/src/pattern-order-client.ts",
-        "apps/web/src/digital-development-create-form.tsx#creationEnabled",
-        "apps/api/src/production-platform/first-development-reservation-routes.ts#pilot-state",
-        "apps/api/src/production-platform/first-development-clerk.ts#arrange"
+        "apps/api/src/production-platform/c2-native-instruction-readiness.ts#nativePreparationAdoption",
+        "apps/api/src/production-platform/c2-native-technical-review.ts#effectiveInstructionBasis",
+        "apps/api/src/production-platform/formal-order-service.ts#digital_preparation_rule_adoptions",
+        "apps/api/src/production-platform/first-instruction-draft.ts#readPublished",
+        "apps/api/src/production-platform/first-development-reservation-routes.ts#numbered-drafts"
       ],
       "oldTests": [
-        "tests/unit/pattern-navigation-return.test.ts",
-        "tests/unit/workflow-navigation-access-contract.test.ts",
-        "tests/unit/mobile-bottom-navigation.test.ts",
-        "tests/unit/my-todos-navigation.test.ts"
+        "tests/integration/m2b-first-development-postgres.test.ts#C2 canonical API saves"
       ],
       "newTests": [
-        "tests/unit/pattern-room-first-development-entry.test.ts"
+        "tests/integration/m2b-first-development-postgres.test.ts#stopped-missing-readiness"
       ],
-      "initialization": "关闭或状态读取失败维持旧菜单；不修改默认配置、历史数据、迁移及既有任务。隔离低权限 267 项原账本在补验前后相同。",
-      "dateAndPermission": "样衣设计角色且有原创建能力才显示，不取管理员设置资格；管理设置仍独立。既有后端所有权、时效、首发发号、核料、安排与停新限制完全不改。",
-      "expectation": "开放从旧菜单保存、发号并派唯一文员核料。已发的同源同号 V3 停收仍提交同一核料、安排，下一纸样员收到唯一可办待办。OFF 不展示，stopped 的未发草稿只可续存，不首发或派工。",
+      "initialization": "无迁移、默认关闭、无历史回填。仅从正式确认已绑定的原母单创建审计与规则采用读有效依据；原技术尾查写路由保持原条件。",
+      "dateAndPermission": "保留主跟单与原 Root 范围、同源同轮同版本的有效尺寸及验布、已开裁限制和幂等回执，不开放单笔暂停/取消/结案或放宽正式订单入口。",
+      "expectation": "真停收时同一合成单从正式版空指针首发 V1，生产管理原入口读同版，数据库一份版本、一个依据和原操作回执；草稿 V2 不顶替正式版。无依据、新单、错岗、旧单直接发布或 OFF 仍被拦。",
       "checks": [
-        "menu-route-unit",
-        "stopped-admitted-order-handoff",
-        "menu-eslint",
-        "web-typecheck"
+        "native-stopped-instruction-postgres",
+        "native-stopped-instruction-lint"
       ]
     }
   ],
   "checks": [
     {
-      "id": "menu-route-unit",
+      "id": "native-stopped-instruction-postgres",
       "kind": "tests",
-      "command": "node node_modules/vitest/vitest.mjs run tests/unit/pattern-room-first-development-entry.test.ts tests/unit/pattern-navigation-return.test.ts tests/unit/workflow-navigation-access-contract.test.ts tests/unit/mobile-bottom-navigation.test.ts tests/unit/my-todos-navigation.test.ts --reporter=verbose --reporter=json --outputFile.json=<raw/unit.json>",
+      "command": "node_modules/.bin/vitest run --config vitest.postgres-immediate.config.ts tests/integration/m2b-first-development-postgres.test.ts -t 'C2 normal formal confirmation|C2 canonical API saves|does not mistake an unnumbered draft' --reporter=verbose --reporter=json --outputFile.json=../raw/pr/route-proof.json",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "503452de8ad648dd54dc58f9502a8688005104ee",
-      "sourceFingerprint": "6cdd4d7b64da7825bb89834590e053609c0e2d800fee961ed4fea2b95098de33",
-      "context": "Node 22.22.2 / Vitest 4.1.10；jsdom 渲染原页面，覆盖 accepting、stopped、OFF、读状态失败和角色/能力。",
-      "startedAt": "2026-12-10T18:56:51.314Z",
-      "endedAt": "2026-12-10T18:56:55.649Z",
-      "logSha256": "ff382ba4234340c4f3c105fdb02c06788ab7508758a058901259e2b8f8e144b1",
-      "passed": 19,
+      "testedHead": "fcd57467d08508c1939cac87602c97fc4543863d",
+      "sourceFingerprint": "fd3b29de301e4e87f549a94133559395bb17d566e9061efc436fa5ab4b2ed974",
+      "context": "Node 22 / Vitest 4.1.10 / PostgreSQL 16.14；使用标记的隔离库与低权限账号；原 server.ts 启动，按原路由只选受影响三项，另八项按过滤未执行；完整 11/11 及 Chromium 停收发布正向见原归档。",
+      "startedAt": "2026-12-10T19:28:16.144Z",
+      "endedAt": "2026-12-10T19:28:34.644Z",
+      "log": "/workspace/scratch/dx-stopped-native-instruction-local/raw/pr/route-proof.log",
+      "logSha256": "4dbdca6105c90529f6c0d1a08402149943035b950c88560323365512e6e3899f",
+      "passed": 3,
       "failed": 0,
-      "skipped": 0,
+      "skipped": 8,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "e4a8be6538dcf63c3cbf6d22d081b576593784306d0cf7e2b856a9ad105e6472"
+          "sha256": "0af8ad34064b088f2b42564b4efcac9fb5162452d0c0ef602db125bec829623f"
         }
-      ],
-      "log": "/workspace/scratch/m3-first-menu-stop-handoff/raw/unit.log"
+      ]
     },
     {
-      "id": "stopped-admitted-order-handoff",
+      "id": "native-stopped-instruction-lint",
       "kind": "command",
-      "command": "bash tools/run-local.sh (固定候选，独立原菜单/文员/纸样 Chromium 与 PostgreSQL 前后对照)",
+      "command": "node_modules/.bin/eslint apps/api/src/server.ts apps/api/src/production-platform/first-instruction-draft.ts apps/api/src/production-platform/formal-order-routes.ts tests/integration/m2b-first-development-postgres.test.ts --max-warnings=0",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "503452de8ad648dd54dc58f9502a8688005104ee",
-      "sourceFingerprint": "6cdd4d7b64da7825bb89834590e053609c0e2d800fee961ed4fea2b95098de33",
-      "context": "Node 22.22.2 / Chromium 151 / PostgreSQL 16.14，低权限环回，真实 server.ts 两种配置，退出清理成功。未重跑前次原 OFF/异单浏览器边界；同产品文件。",
-      "startedAt": "2026-12-10T18:56:40.806Z",
-      "endedAt": "2026-12-10T18:57:05.219Z",
-      "logSha256": "7a0e490e8c7c12b0bad4cb69c4698cf0bbae66b05cf1c8778c0c4c6b22622ee7",
-      "log": "/workspace/scratch/m3-first-menu-stop-handoff/raw/browser.stdout"
-    },
-    {
-      "id": "menu-eslint",
-      "kind": "command",
-      "command": "node node_modules/eslint/bin/eslint.js apps/web/src/pattern-room-page.tsx tests/unit/pattern-room-first-development-entry.test.ts --max-warnings=0",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "503452de8ad648dd54dc58f9502a8688005104ee",
-      "sourceFingerprint": "6cdd4d7b64da7825bb89834590e053609c0e2d800fee961ed4fea2b95098de33",
-      "context": "Node 22.22.2 与冻结 checkout，仅实际改动两文件。",
-      "startedAt": "2026-12-10T18:56:55.650Z",
-      "endedAt": "2026-12-10T18:56:56.653Z",
-      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "log": "/workspace/scratch/m3-first-menu-stop-handoff/raw/lint.log"
-    },
-    {
-      "id": "web-typecheck",
-      "kind": "command",
-      "command": "npm run typecheck --workspace @dx-rework/web",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "503452de8ad648dd54dc58f9502a8688005104ee",
-      "sourceFingerprint": "6cdd4d7b64da7825bb89834590e053609c0e2d800fee961ed4fea2b95098de33",
-      "context": "Node 22.22.2 / npm 10.9.9，冻结 checkout 原 Web 类型检查。",
-      "startedAt": "2026-12-10T18:56:56.655Z",
-      "endedAt": "2026-12-10T18:57:17.468Z",
-      "logSha256": "066040c403a19ee44e1e4219d42897b2f745315345f6cbd663f50348792122ef",
-      "log": "/workspace/scratch/m3-first-menu-stop-handoff/raw/typecheck.log"
+      "testedHead": "fcd57467d08508c1939cac87602c97fc4543863d",
+      "sourceFingerprint": "fd3b29de301e4e87f549a94133559395bb17d566e9061efc436fa5ab4b2ed974",
+      "context": "Node 22、仓库 ESLint，在冻结的四处实际改动文件上进行，同产品指纹。",
+      "startedAt": "2026-12-10T19:28:26.054Z",
+      "endedAt": "2026-12-10T19:28:27.398Z",
+      "log": "/workspace/scratch/dx-stopped-native-instruction-local/raw/pr/lint.log",
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
   ]
 }

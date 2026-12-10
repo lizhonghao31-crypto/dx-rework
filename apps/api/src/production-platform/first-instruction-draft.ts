@@ -24,7 +24,10 @@ const invalid=(message:string):never=>{throw new ApplicationError("VALIDATION_ER
 /** Only Release's before-publication draft command. A draft never qualifies an order to cut. */
 export class FirstInstructionDraftService {
  constructor(private readonly pool:Pool,private readonly technicalReview?:Pick<C2NativeTechnicalReview,"instructionBasis">,
-  private readonly materialEvidence=false,readonly nativePublishBoundary=false){}
+  private readonly materialEvidence=false,readonly publishMode:"off"|"first-only"|"enabled"="off"){}
+ private canPublishDraft(draft?:DraftRow){
+  return this.publishMode==="enabled"||(this.publishMode==="first-only"&&draft?.published_version==null);
+ }
  private async transaction<T>(write:boolean,run:(db:PoolClient,ledger:TaskLifecycleRepository)=>Promise<T>){
   const db=await this.pool.connect(),ledger=new TaskLifecycleRepository(db);
   try{
@@ -92,10 +95,10 @@ export class FirstInstructionDraftService {
   return {productionOrderId:row.production_order_id,version:row.version,designStyleNo:row.design_style_no,
    customerCode:row.customer_code,contractDeliveryDate:row.contract_delivery_date,lines};
  }
- private async publication(db:PoolClient,row:OrderRow){
+ private async publication(db:PoolClient,row:OrderRow,draft?:DraftRow){
   const adoption=this.materialEvidence?await nativePreparationAdoption(db,row):null;
   const fabric=adoption?await C2NativeWarehouseFabric.instructionBasis(db,row):null;
-  const readiness=this.nativePublishBoundary&&this.technicalReview&&adoption&&fabric?
+  const readiness=this.canPublishDraft(draft)&&this.technicalReview&&adoption&&fabric?
     await nativeInstructionReadiness(db,row,this.technicalReview,adoption,fabric):null;
   return {adoption,fabric,readiness};
  }
@@ -103,8 +106,9 @@ export class FirstInstructionDraftService {
   const lines=await this.lines(db,row.production_order_id);
   if(draft&&(draft.source_round!==row.source_round||draft.source_version!==row.source_version||draft.order_version!==row.version))
    conflict("原制单草稿的母单或开发资料已变更，请核对原记录");
-  const {fabric,readiness}=await this.publication(db,row);
-  const reviewed=!readiness?await this.technicalReview?.instructionBasis(db,row.source_id,row.source_round,row.source_version,row.customer_code):null;
+  const {fabric,readiness}=await this.publication(db,row,draft);
+  const reviewed=!readiness&&this.publishMode!=="first-only"
+   ?await this.technicalReview?.instructionBasis(db,row.source_id,row.source_round,row.source_version,row.customer_code):null;
   return {order:this.orderView(row,lines),version:draft?.version??0,publishedVersion:draft?.published_version??null,
    sourceRound:row.source_round,developmentBasis:this.basis(row),canEdit:!row.cut_started,
    ...(reviewed?{nativeReviewedBasis:reviewed}:{}),
@@ -167,7 +171,7 @@ export class FirstInstructionDraftService {
    return value;
   });
  } publish(actor:TrustedActorContext,id:string,input:PublishFirstInstruction,key:string){
-  if(!this.nativePublishBoundary)return missing();
+  if(this.publishMode==="off")return missing();
   if(!/^[A-Za-z0-9._:-]{1,128}$/.test(key))return invalid("缺少有效操作标识");
   return this.transaction(true,async(db,ledger)=>{
    const row=await this.authorizedOrder(db,actor,id,true);
@@ -178,11 +182,13 @@ export class FirstInstructionDraftService {
     return prior.response as {publishedVersion:number};
    }
    const draft=await this.draft(db,id);
+   // Recover the original command above, but do not publish again when intake is stopped.
+   if(!this.canPublishDraft(draft))return missing();
    if(row.cut_started||!draft||draft.version!==input.expectedVersion||row.version!==input.orderVersion||
       draft.order_version!==row.version||draft.source_round!==row.source_round||draft.source_version!==row.source_version||
       this.basis(row)!==input.expectedDevelopmentBasis)return conflict("母单或制单已更新，请重新打开");
    if(draft.published_version===draft.version)return {publishedVersion:draft.version};
-   const {readiness}=await this.publication(db,row);
+   const {readiness}=await this.publication(db,row,draft);
    if(!readiness)return missing();
    if(readiness.revision!==input.expectedReadinessRevision||
       readiness.technicalRevision!==input.expectedPatternRevision)conflict("产前依据已变化，请刷新");

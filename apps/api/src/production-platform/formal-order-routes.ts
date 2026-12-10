@@ -93,7 +93,7 @@ export function registerFormalOrderRoutes(app:FastifyInstance,deps:{orders:Forma
    const published=await deps.instruction?.readPublished(trusted,id);
    const baseView={...view,...(deps.warehouseDispatch&&trusted.actorRoles.includes("warehouse_receiver")&&view.responsibility.warehouseWorkerId===trusted.actorId&&view.canRecord?{nativeFactoryDispatch:true}:{}),...(published&&deps.bulkPreparation?{nativePreparationEnabled:true}:{}),
     ...(deps.cuttingReadiness?{nativeCuttingReadiness:true}:{}),...(deps.bulkPreparation&&deps.technicalReportFiles?{nativePreshrink:true}:{})};
-   return published===undefined||(published===null&&!deps.instruction?.nativePublishBoundary)
+   return published===undefined||(published===null&&deps.instruction?.publishMode!=="enabled")
     ?baseView:{...baseView,publishedInstruction:published};
   });
   app.post(bulk+"/fabric-report",async(r,rep)=>{noStore(rep);return warehouse.inspect(await commercialActor(r),order(r),parse(C2FabricReport,r.body),key(r));});
@@ -145,7 +145,7 @@ export function registerFormalOrderRoutes(app:FastifyInstance,deps:{orders:Forma
  }
  if(instruction){
   const path="/digital-production/orders/:orderId/instruction";
-  if(instruction.nativePublishBoundary)app.post(path+"/publish",async(r,rep)=>{
+  if(instruction.publishMode!=="off")app.post(path+"/publish",async(r,rep)=>{
    noStore(rep);return instruction.publish(await actor(r),id(r,"orderId"),parse(PublishFirstInstructionSchema,r.body),key(r));
   });
   app.get(path,async(r,rep)=>{noStore(rep);return instruction.read(await commercialActor(r),id(r,"orderId"));});

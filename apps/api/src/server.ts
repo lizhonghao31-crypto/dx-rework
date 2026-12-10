@@ -169,14 +169,17 @@ const attachments = new AttachmentService(database, storage, {
 });
 const productionClosure = new ProductionClosureService(database,rootAuthority);
 const sampleFiles = new SampleAttachmentService(database);
-// The partial pass/reuse slice must not appear for employees before the Release
-// return and revised-artifact paths are connected. Use the real app locally only.
-const nativeInstructionPublish=pilotMode==="accepting" && config.firstFormalOrderPilotEnabled && config.firstInstructionPublishPilotEnabled;
+// Stopping intake can finish an already adopted order's first publication,
+// but cannot open the partial development tail/review workflow.
+const nativeInstructionPublish=pilotMode!=="off" && config.firstFormalOrderPilotEnabled && config.firstInstructionPublishPilotEnabled
+  ? (pilotMode==="stopped" ? "first-only" : "enabled") : "off";
 const nativeTailReviewLocal = config.nodeEnv === "test" && process.env.DX_C2_TAIL_REVIEW_LOCAL === "true";
 const nativeCutting = pilotMode!=="off" && config.firstFormalOrderPilotEnabled && config.firstCuttingDownstreamPilotEnabled;
-const nativeReviewAvailable=nativeTailReviewLocal||nativeInstructionPublish;
+const nativeReviewAvailable=nativeTailReviewLocal||nativeInstructionPublish==="enabled";
 const nativeDevelopmentTodos = pilotMode === "off" ? undefined : new FirstDevelopmentTodoProvider(database,nativeReviewAvailable,true,true,true,nativeReviewAvailable,nativeCutting);
 const nativeTechnicalReview = nativeReviewAvailable ? new C2NativeTechnicalReview(database,{review:true,revise:false},undefined,!nativeTailReviewLocal) : undefined;
+const nativeInstructionBasis=nativeTechnicalReview??(nativeInstructionPublish==="first-only"
+  ? {instructionBasis:C2NativeTechnicalReview.effectiveInstructionBasis} : undefined);
 const garmentQuality = new C3GarmentQuality(database,nativeCutting);
 const digitalTodos = nativeDevelopmentTodos ? {
   todos: async (actor: Parameters<typeof nativeDevelopmentTodos.todos>[0]) => [
@@ -206,7 +209,7 @@ const firstDevelopmentReservation = pilotMode === "off" || !nativeDevelopmentTod
   tail: new FirstDevelopmentTailCheck(database,undefined,nativeReviewAvailable,!nativeTailReviewLocal),
   ...(nativeTechnicalReview?{technicalReview:nativeTechnicalReview}:{}),
   paper: new FirstDevelopmentPaper(database),
-  ...(config.firstFormalOrderPilotEnabled?{formal:{orders:new FormalOrderService(database),commercial:new FormalCommercialService(database,undefined,sourcingIntake),instruction:new FirstInstructionDraftService(database,nativeTechnicalReview,true,nativeInstructionPublish),
+  ...(config.firstFormalOrderPilotEnabled?{formal:{orders:new FormalOrderService(database),commercial:new FormalCommercialService(database,undefined,sourcingIntake),instruction:new FirstInstructionDraftService(database,nativeInstructionBasis,true,nativeInstructionPublish),
     preparationMaterial:new NativePreparationMaterialService(database),warehouseFabric:new C2NativeWarehouseFabric(database,undefined,nativeCutting?syncC2WarehousePreshrink:undefined),
     ...(nativeCutting?{bulkPreparation:new C2NativeBulkPreparation(database,true),cuttingReadiness:new C2NativeCuttingReadiness(database),technicalReportFiles:attachments,
       warehouseCuttingReadback:true,warehouseDispatch:sourcingProductionService,accessories:new C2NativeAccessoryReadiness(database)}:{})}}:{}),
