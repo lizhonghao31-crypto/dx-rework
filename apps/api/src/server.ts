@@ -170,14 +170,18 @@ const attachments = new AttachmentService(database, storage, {
 const productionClosure = new ProductionClosureService(database,rootAuthority);
 const sampleFiles = new SampleAttachmentService(database);
 // Stopping intake can finish an already adopted order's first publication,
-// but cannot open the partial development tail/review workflow.
+// and can resume its existing approved size review without opening tail or comments.
 const nativeInstructionPublish=pilotMode!=="off" && config.firstFormalOrderPilotEnabled && config.firstInstructionPublishPilotEnabled
   ? (pilotMode==="stopped" ? "first-only" : "enabled") : "off";
 const nativeTailReviewLocal = config.nodeEnv === "test" && process.env.DX_C2_TAIL_REVIEW_LOCAL === "true";
 const nativeCutting = pilotMode!=="off" && config.firstFormalOrderPilotEnabled && config.firstCuttingDownstreamPilotEnabled;
 const nativeReviewAvailable=nativeTailReviewLocal||nativeInstructionPublish==="enabled";
-const nativeDevelopmentTodos = pilotMode === "off" ? undefined : new FirstDevelopmentTodoProvider(database,nativeReviewAvailable,true,true,true,nativeReviewAvailable,nativeCutting);
+const continueAdmittedSizeReview=!nativeReviewAvailable&&nativeInstructionPublish==="first-only";
+const nativeDevelopmentTodos = pilotMode === "off" ? undefined : new FirstDevelopmentTodoProvider(database,
+  nativeReviewAvailable||continueAdmittedSizeReview,true,true,true,nativeReviewAvailable,nativeCutting,continueAdmittedSizeReview);
 const nativeTechnicalReview = nativeReviewAvailable ? new C2NativeTechnicalReview(database,{review:true,revise:false},undefined,!nativeTailReviewLocal) : undefined;
+const continuedSizeReview = continueAdmittedSizeReview
+  ? new C2NativeTechnicalReview(database,{review:true,revise:false},undefined,true,true) : undefined;
 const nativeInstructionBasis=nativeTechnicalReview??(nativeInstructionPublish==="first-only"
   ? {instructionBasis:C2NativeTechnicalReview.effectiveInstructionBasis} : undefined);
 const garmentQuality = new C3GarmentQuality(database,nativeCutting);
@@ -208,6 +212,7 @@ const firstDevelopmentReservation = pilotMode === "off" || !nativeDevelopmentTod
   sewing: new FirstDevelopmentSewing(database),
   tail: new FirstDevelopmentTailCheck(database,undefined,nativeReviewAvailable,!nativeTailReviewLocal),
   ...(nativeTechnicalReview?{technicalReview:nativeTechnicalReview}:{}),
+  ...(continuedSizeReview?{continuedSizeReview}:{}),
   paper: new FirstDevelopmentPaper(database),
   ...(config.firstFormalOrderPilotEnabled?{formal:{orders:new FormalOrderService(database),commercial:new FormalCommercialService(database,undefined,sourcingIntake),instruction:new FirstInstructionDraftService(database,nativeInstructionBasis,true,nativeInstructionPublish),
     preparationMaterial:new NativePreparationMaterialService(database),warehouseFabric:new C2NativeWarehouseFabric(database,undefined,nativeCutting?syncC2WarehousePreshrink:undefined),

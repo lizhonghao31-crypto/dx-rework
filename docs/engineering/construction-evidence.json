@@ -1,205 +1,119 @@
 {
   "version": 1,
-  "base": "80aa26299462f8cb9ed699eceed3098c213c5192",
+  "base": "a773a6b7b30f7d912377c42f48ba653f3f03eafa",
   "risk": "full",
-  "sourceFingerprint": "ee28a40513695a4141d030be6c1648c3c2d4ed2804f75e019db34ac1677a840b",
+  "sourceFingerprint": "dc5fe8acb2ccb70de9d698bdc0d81d4cc6baac7c9de97b43c279f3dc59267105",
   "rules": [
     {
-      "rule": "正式发厂后的同一母单生产进度只读取可信执行与原工厂决定。空单、无权、失配及停用不会返回全量。",
-      "source": "原 #1057 母单范围口径及批准的 M3 切片。本地底版串单、候选 A 实报 6/7 与合法 B 为空的原始证据 libfile_fde3_f-2f809293311c81919a54700e0e71a5b7_c8d3bf5d609c8191bce6411a30e94d44；本 PR 正式 Review P2 #discussion_r4879250503 后判定按真实主跟单与已核执行取数。",
+      "rule": "停收不接新单，但可由原技术岗继续办理已正式接入、未首发、当前客户已认可的同源同版第一轮纸样尺寸复核。",
+      "source": "本轮协调批准的只读核查与独立续办；原 Release 1faf2a03 的 DevelopmentTechnicalService.recordComment、completeReview 及正式复核角色与原任务。原 Main 4dc602b 无本次新原生路径。",
       "writes": [
-        "apps/api/src/server.ts#new ProductionDashboardService",
-        "apps/api/src/sourcing/production-dashboard-mother.ts#readProductionDashboardMother",
-        "apps/api/src/sourcing/production-dashboard-routes.ts#ProductionDashboardMotherDetailQuerySchema",
-        "apps/api/src/sourcing/production-dashboard-service.ts#requireMotherScope",
-        "packages/contracts/src/production-dashboard.ts#ProductionDashboardMotherDetailQuerySchema",
-        "tests/integration/m2b-first-development-postgres.test.ts#stopped publication, and publication-only merchant lookup"
+        "apps/api/src/server.ts#continueAdmittedSizeReview",
+        "apps/api/src/production-platform/c2-stopped-size-review-scope.ts#stoppedSizeReviewScope",
+        "apps/api/src/production-platform/c2-native-technical-review.ts#stoppedContinuation",
+        "apps/api/src/production-platform/first-development-reservation-routes.ts#continuedSizeReview",
+        "apps/api/src/production-platform/first-development-todos.ts#stoppedSizeReviewOnly",
+        "tests/acceptance/m2b-first-development/stopped-size-review-browser.py#Same stopped-mode task loads",
+        "tests/acceptance/m2b-first-development/README.md#停收后接续原尺寸复核"
       ],
       "reads": [
-        "apps/api/src/sourcing/production-reporting-service.ts#productionVisibility",
-        "apps/api/src/production-platform/first-development-settings.ts#firstDevelopmentActiveRole",
-        "apps/web/src/production-dashboard-page.tsx#ProductionDashboardPage"
+        "apps/web/src/first-development-size-review.tsx#FirstDevelopmentSizeReviewEntry",
+        "apps/api/src/production-platform/first-instruction-draft.ts#canPublishDraft",
+        "apps/api/src/production-platform/formal-order-service.ts#digital_order_created"
       ],
       "oldTests": [
-        "tests/integration/sourcing-pr03-postgres.test.ts#preserves the previous dashboard risk",
-        "tests/integration/m2b-first-development-postgres.test.ts#C2 canonical API saves authorized instruction drafts"
-      ],
-      "newTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts#motherPath"
-      ],
-      "initialization": "复用原服务注册与正式业务开关，低权限只读快照，无迁移或历史写入。真实数据库没有 Release 的多厂分配表，不接换厂。旧全量看板保持原无范围读取和按执行详情。",
-      "dateAndPermission": "只在现行原看板能力基础上核活跃主跟单和正式同版母单，保留已鉴别 Root 路径，保持工厂原批准版本和原进度事实，不变日期或新授权。",
-      "expectation": "A 位于同一原单显示实报 6/7，B 只读到合法空结果。错母单／工厂决定、他人、关闭或无效绑定明确拒绝，普通旧看板原入口仍能读及返回。",
-      "checks": [
-        "mother-api-postgres",
-        "mother-root-owned-browser"
-      ]
-    },
-    {
-      "rule": "旧总看板和原跟单页不加载新版页面，通过现有母单范围路由校验的分支才按需加载；无效范围保留报错且不回退。",
-      "source": "协调方对 1977ab6 的唯一开 PR 前差异复核。原母单 A/B、刷新、筛厂、重置及返回证据 libfile_fde3_f-2f809293311c81919a54700e0e71a5b7_c8d3bf5d609c8191bce6411a30e94d44",
-      "writes": [
-        "apps/web/src/App.tsx#readProductionMotherProgressRoute",
-        "apps/web/src/merchandiser-order-lookup.tsx#productionMotherProgressHref",
-        "apps/web/src/production-mother-progress-route.ts#readProductionMotherProgressRoute",
-        "apps/web/src/production-mother-progress-page.tsx#ProductionMotherProgressPage"
-      ],
-      "reads": [
-        "apps/web/src/production-dashboard-page.tsx#ProductionProgressBars",
-        "apps/web/src/internal-navigation.ts#navigateInternalPage",
-        "apps/web/src/list-pagination.tsx#ListPagination"
-      ],
-      "oldTests": [
-        "tests/integration/sourcing-pr03-postgres.test.ts#reports within assigned scope",
         "tests/integration/m2b-first-development-postgres.test.ts#stopped publication, and publication-only merchant lookup"
       ],
       "newTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts#motherPath"
+        "tests/acceptance/m2b-first-development/stopped-size-review-browser.py#Same stopped-mode task loads"
       ],
-      "initialization": "页面入口用 React.lazy 与局部 Suspense。路线校验与 href helper 从页面移到小模块，保留原 schema、错误提示及深链接语义。旧入口无新版独立块请求，用户点进原单才加载。",
-      "dateAndPermission": "只调整加载，不以客户端校验替代服务端权限；原 portal、停收、主跟单、Root 判定未修改。",
-      "expectation": "生产 Web 构建有独立页面块。旧列表、详情、返回和原跟单列表都不加载；坏范围先拦；合法原行点击次序为独立块再到同母单首读。",
+      "initialization": "仅在原正式单与制单发布试点已启用时接回最窄待办、详情和沿用写入；已完成同一原任务可读，无表、无重新分派及新任务。其它模式和尾查／客户评语／改版写面不变。",
+      "dateAndPermission": "在同一原任务和母单归属下重核已接入审计、当前发布来源版本、当前认可、同轮和真实分派角色；停收时不覆盖已发制单。任务锁和回执原规则继续生效。",
+      "expectation": "底版正常服务 + 真实请求三处 404，候选从同一原待办完成，重复原键只返回旧回执、换键不重复，正式 V1 带同一认可、PLT、尾查和实际验布。错岗、错单、未接、OFF 及新建仍被拒绝。",
       "checks": [
-        "mother-lazy-browser",
-        "mother-web-build"
+        "stopped-admitted-size-review",
+        "off-keeps-review-closed"
       ]
     },
     {
-      "rule": "Root 代建外发不改变正式母单的原主跟单归属。仅新母单范围读实绩，旧总看板和报工仍分别走原授权。",
-      "source": "正式 Review https://github.com/lizhonghao31-crypto/dx-rework/pull/1215#discussion_r4879250503 与 0253 既有可信代建规则。",
+      "rule": "当前确无实际验布，仍不可向生产管理首发正式制单；同时拒绝非原任务的技术复核。",
+      "source": "原 Release 制单 readiness 与 #1212 停收后的在途首发，保留原真实材料依据和审批。",
       "writes": [
-        "apps/api/src/sourcing/production-dashboard-service.ts#readProductionReportingFacts",
-        "apps/api/src/sourcing/production-reporting-service.ts#readProductionReportingFacts",
-        "tests/acceptance/m2b-first-development/root-scoped-progress.py#Primary merchandiser sees the Root-created mother execution",
-        "tests/acceptance/m2b-first-development/README.md#Root 代建外发单"
+        "tests/integration/m2b-first-development-postgres.test.ts#stopped-no-original-review"
       ],
       "reads": [
-        "apps/api/src/sourcing/production-dashboard-mother.ts#readProductionDashboardMother",
-        "apps/api/src/sourcing/production-reporting-routes.ts#registerProductionReportingRoutes",
-        "apps/api/migrations/0253_m2c_native_sourcing_budget_binding.sql#guard_c1_sourcing_po_bindings"
+        "apps/api/src/production-platform/first-instruction-draft.ts#nativeInstructionReadiness",
+        "apps/api/src/production-platform/c2-native-warehouse-fabric.ts#instructionBasis"
       ],
       "oldTests": [
-        "tests/integration/sourcing-pr03-postgres.test.ts#reports within assigned scope",
-        "tests/integration/sourcing-pr03-postgres.test.ts#preserves the previous dashboard risk"
+        "tests/integration/m2b-first-development-postgres.test.ts#stopped-missing-readiness"
       ],
       "newTests": [
-        "tests/acceptance/m2b-first-development/root-scoped-progress.py#Same scoped detail reads the report"
+        "tests/integration/m2b-first-development-postgres.test.ts#stopped-no-original-review"
       ],
-      "initialization": "复制已有 0267 合成正式单，正常原预算入口由真正 Root 创建，走原管理批准、原仓管实际发片及已分派驻厂岗原报工。修前和修后同一报告，PG 前后不变。没有迁移、写入协议或旧历史变动。",
-      "dateAndPermission": "保持真实基本看板角色和启用开关。母单归属与执行决定在同一只读事务验证，排除的执行仍排除；不把客户端执行 ID 交给旧报工读取，不改旧授权或给主跟单写入资格。",
-      "expectation": "旧候选列表空、详情 404。候选由同一主跟单原行读到同一笔 2 件有效报工，原 PO 与默认焦点恢复。无关主跟单和错工厂不可查，旧总看板同一用户仍按创建人不显示此单。",
+      "initialization": "隔离环境正式接入测试订单，未造实际布检，不产生发布快照。沿用原 follow-up 页面与正式版本读取。",
+      "dateAndPermission": "岗位、订单、实际验布来源和强制门槛维持；用结构有效的复核命令测试无原任务，不能把格式错误当授权拒绝。",
+      "expectation": "缺验布保持 409，未产生制单发布；合法母单但无该原任务与停收评论接口均拒绝。",
       "checks": [
-        "mother-root-owned-browser",
-        "mother-legacy-postgres"
+        "stopped-real-missing-fabric"
       ]
     }
   ],
   "checks": [
     {
-      "id": "mother-api-postgres",
+      "id": "stopped-admitted-size-review",
       "kind": "tests",
-      "command": "node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts tests/integration/m2b-first-development-postgres.test.ts -t \"stopped publication, and publication-only merchant lookup\" --reporter=verbose --reporter=json --outputFile.json=../p2/proof/canonical-m2b.vitest.json",
+      "command": "DX_SIZE_BROWSER=checkout/tests/acceptance/m2b-first-development/stopped-size-review-browser.py bash run-normal.sh green stopped",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "c39f43e83e77be1400698c8a3745456d1873aeae",
+      "sourceFingerprint": "dc5fe8acb2ccb70de9d698bdc0d81d4cc6baac7c9de97b43c279f3dc59267105",
+      "context": "Chromium 151，正常服务 PostgreSQL 16.14 schema 0267，已接同单双 PO 本人、无权者和跟单／生产管理分别登录，停收不使用尾查测试标记。",
+      "startedAt": "2026-12-10T21:45:57Z",
+      "endedAt": "2026-12-10T21:46:07Z",
+      "log": "/workspace/scratch/dx-stopped-size-review.e4N1LY/raw/stopped-green-exact.tap",
+      "logSha256": "c1f1816a5de4fe98068c5360b99764a6cd029f53d74a5341482ea76f0b6adc31"
+    },
+    {
+      "id": "off-keeps-review-closed",
+      "kind": "tests",
+      "command": "DX_SIZE_BROWSER=checkout/tests/acceptance/m2b-first-development/stopped-size-review-browser.py bash run-normal.sh off off",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "c39f43e83e77be1400698c8a3745456d1873aeae",
+      "sourceFingerprint": "dc5fe8acb2ccb70de9d698bdc0d81d4cc6baac7c9de97b43c279f3dc59267105",
+      "context": "同一隔离真服务与真 Chromium 样本，OFF 下尺寸复核、制单首发、新接单均未开放。",
+      "startedAt": "2026-12-10T21:45:54Z",
+      "endedAt": "2026-12-10T21:45:57Z",
+      "log": "/workspace/scratch/dx-stopped-size-review.e4N1LY/raw/off-exact.tap",
+      "logSha256": "e3bc4b1ade33de71dee52e7f84902018de0498deefb22daa22f540f8de143ab9"
+    },
+    {
+      "id": "stopped-real-missing-fabric",
+      "kind": "tests",
+      "command": "node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts tests/integration/m2b-first-development-postgres.test.ts -t \"stopped publication, and publication-only merchant lookup\" --reporter=verbose --reporter=json --outputFile.json=../raw/regress-exact.vitest.json",
       "status": "passed",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
       "skipped": 10,
-      "testedHead": "48d1f7fe761bf7e746c67688c2cc3d59996c7345",
-      "sourceFingerprint": "ee28a40513695a4141d030be6c1648c3c2d4ed2804f75e019db34ac1677a840b",
-      "context": "Node 22 / 隔离 PostgreSQL 16.14，正常服务进程。实际运行 C2 正式入口与合法空单一条。",
-      "startedAt": "2026-12-10T21:19:19Z",
-      "endedAt": "2026-12-10T21:19:34Z",
-      "log": "/workspace/scratch/dx-m3-mother-progress/p2/proof/canonical-m2b.log",
-      "logSha256": "7b010ea2e4b8ec935dfeb2920477af51ebca522e17679ff6c3c0140e4f9e343f",
+      "testedHead": "c39f43e83e77be1400698c8a3745456d1873aeae",
+      "sourceFingerprint": "dc5fe8acb2ccb70de9d698bdc0d81d4cc6baac7c9de97b43c279f3dc59267105",
+      "context": "正常应用和低权限隔离 PostgreSQL 16，真实正式单无当前有效验布稳定拒绝 409，未运行的十条单列。",
+      "startedAt": "2026-12-10T21:46:22Z",
+      "endedAt": "2026-12-10T21:46:40Z",
+      "log": "/workspace/scratch/dx-stopped-size-review.e4N1LY/raw/regress-exact.log",
+      "logSha256": "b7c1f9af5ed85eedda06b2dce660f9805d7b98b767d0b85356b3cbccd977f529",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "6c96dfda31332700aa0892a33e95d13173539b0cc93d0e2e05f27076b498f2d3"
-        }
-      ]
-    },
-    {
-      "id": "mother-lazy-browser",
-      "kind": "tests",
-      "command": "bash promotion/run-lazy-smoke.sh stopped lazy",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "d8573bf19737ec18bf0df10e3863cac2d219defa",
-      "sourceFingerprint": "5fa7ddea3c0a7d5f19232a01da8be1d1c2ed06145d9ac07ec7eeaa3597cd6bde",
-      "context": "Node 22 与本地隔离 PostgreSQL 16.14，Chrome 151；正式后端 schema 0267，合成样本与原角色。",
-      "startedAt": "2026-12-10T21:02:12Z",
-      "endedAt": "2026-12-10T21:02:19Z",
-      "log": "/workspace/scratch/dx-m3-mother-progress/promotion/lazy-browser.tap",
-      "logSha256": "4b27d0e696801dad894005388e0f603c4cda9a89f2c44f6a164805f7267cbd03",
-      "passed": 4,
-      "failed": 0,
-      "skipped": 0,
-      "inputPaths": [
-        "apps/web",
-        "packages",
-        "package.json",
-        "package-lock.json"
-      ],
-      "inputFingerprint": "8da8e8378fed44c22ea2360d2de68368cd442956d2473d70ba324a2800f55ea3"
-    },
-    {
-      "id": "mother-web-build",
-      "kind": "command",
-      "command": "npm run build --workspace @dx-rework/web",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "d8573bf19737ec18bf0df10e3863cac2d219defa",
-      "sourceFingerprint": "5fa7ddea3c0a7d5f19232a01da8be1d1c2ed06145d9ac07ec7eeaa3597cd6bde",
-      "context": "Node 22/npm 10，Vite 正式构建确有独立母单页面块及轻量路由模块；实际 Chromium 检查块请求。",
-      "startedAt": "2026-12-10T21:01:10Z",
-      "endedAt": "2026-12-10T21:01:12Z",
-      "log": "/workspace/scratch/dx-m3-mother-progress/promotion/web-build.log",
-      "logSha256": "379fd316a141a2115c4cf3b002368999649e3634014e086f04d3fa543cda3a92",
-      "inputPaths": [
-        "apps/web",
-        "packages",
-        "package.json",
-        "package-lock.json"
-      ],
-      "inputFingerprint": "8da8e8378fed44c22ea2360d2de68368cd442956d2473d70ba324a2800f55ea3"
-    },
-    {
-      "id": "mother-root-owned-browser",
-      "kind": "tests",
-      "command": "DX_P2_BROWSER=checkout/tests/acceptance/m2b-first-development/root-scoped-progress.py DX_P2_OUTPUT=../proof/green bash run-p2.sh stopped p2",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 4,
-      "failed": 0,
-      "skipped": 0,
-      "testedHead": "48d1f7fe761bf7e746c67688c2cc3d59996c7345",
-      "sourceFingerprint": "ee28a40513695a4141d030be6c1648c3c2d4ed2804f75e019db34ac1677a840b",
-      "context": "真实 Chromium 151 和隔离 PostgreSQL 16.14、schema 0267。正常服务，同一具备原批准、原发片及驻厂原报工的 Root 代建测试单。",
-      "startedAt": "2026-12-10T21:19:01Z",
-      "endedAt": "2026-12-10T21:19:09Z",
-      "log": "/workspace/scratch/dx-m3-mother-progress/p2/proof/browser-green.tap",
-      "logSha256": "f2d1dc3dc9fd7ff7df97508e0f266e2a85b62afc3e6080a078eb117ee570d6be"
-    },
-    {
-      "id": "mother-legacy-postgres",
-      "kind": "tests",
-      "command": "node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts tests/integration/sourcing-pr03-postgres.test.ts -t \"reports within assigned scope, corrects append-only|preserves the previous dashboard risk\" --reporter=verbose --reporter=json --outputFile.json=../p2/proof/canonical-legacy.vitest.json",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 2,
-      "failed": 0,
-      "skipped": 96,
-      "testedHead": "48d1f7fe761bf7e746c67688c2cc3d59996c7345",
-      "sourceFingerprint": "ee28a40513695a4141d030be6c1648c3c2d4ed2804f75e019db34ac1677a840b",
-      "context": "Node 22 / 隔离 PostgreSQL 16.14，原范围报工、订正、发货以及旧看板风险读法，直接选择两条。",
-      "startedAt": "2026-12-10T21:19:34Z",
-      "endedAt": "2026-12-10T21:19:44Z",
-      "log": "/workspace/scratch/dx-m3-mother-progress/p2/proof/canonical-legacy.log",
-      "logSha256": "205717bbcf9d1a9ace9f8ef75aa47395dfd339801413b6e31067bf100f699892",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "9ffb97540d24939fd7222cdd94cba5af28bbecc4db4d6ccad2116f5ac8098735"
+          "sha256": "1079a60225192e2ec27d503801cc92196d64b4b49b56761c58d6cb99a28d18d5"
         }
       ]
     }

@@ -12,6 +12,7 @@ import {nativeFirstDevelopmentScope} from "./first-development-publication.js";
 import {firstDevelopmentActiveRole} from "./first-development-settings.js";
 import {technicalDocumentFingerprint} from "./first-development-paper.js";
 import {TaskLifecycleRepository} from "./task-lifecycle-repository.js";
+import {stoppedSizeReviewScope} from "./c2-stopped-size-review-scope.js";
 
 const customerTime = z.discriminatedUnion("precision", [
   z.object({precision:z.literal("instant"),at:z.iso.datetime({offset:true})}).strict(),
@@ -54,13 +55,14 @@ const conflict = (message: string): never => {
   throw new ApplicationError("DEVELOPMENT_TECHNICAL_CONFLICT", message, 409);
 };
 
-/** Native first-round feedback and size review. Mount the incomplete pass/reuse path only in the isolated local runtime. */
+/** Native first-round feedback and size review. Stopped intake exposes only admitted review continuation. */
 export class C2NativeTechnicalReview {
   constructor(
     private readonly pool: Pool,
     private readonly gates = {review: false, revise: false},
     private readonly now = () => new Date(),
     private readonly adoptedOnly=false,
+    private readonly stoppedContinuation=false,
   ) {}
 
   private async command<T, S>(
@@ -68,7 +70,7 @@ export class C2NativeTechnicalReview {
     authorize: (db: PoolClient) => Promise<S>,
     run: (db: PoolClient, ledger: TaskLifecycleRepository, scope: S) => Promise<T>,
   ): Promise<T> {
-    if (!this.gates.review) return missing();
+    if (!this.gates.review || this.stoppedContinuation && name==="comment") return missing();
     if (!/^[A-Za-z0-9._:-]{1,128}$/.test(key)) {
       throw new ApplicationError("VALIDATION_ERROR", "缺少有效操作标识", 400);
     }
@@ -161,6 +163,7 @@ export class C2NativeTechnicalReview {
 
   readComments(actor:Actor,source:string){
     return this.read(async db=>{
+      if(this.stoppedContinuation)return missing();
       await this.authorizeDesigner(db,actor,source,false);
       const {rows}=await db.query<CommentView>(`SELECT * FROM (
         SELECT DISTINCT ON (c.is_final) ${commentProjection}
@@ -254,7 +257,8 @@ export class C2NativeTechnicalReview {
        LEFT JOIN digital_development_size_review_results r USING(review_id)
        WHERE q.task_id=$1 AND q.source_id=$2 AND q.round_number=1 AND q.scope_ref='整款'
          AND a.source_id=q.source_id AND a.production_order_id IS NULL AND a.task_kind=$3 AND a.required_role=$4
-         AND a.assignee_id=$5 AND t.route_instance_id=$6 AND t.route_version=1`,
+         AND a.assignee_id=$5 AND t.route_instance_id=$6 AND t.route_version=1
+         ${this.stoppedContinuation?`AND ${stoppedSizeReviewScope}`:""}`,
        [taskId,source,kind,role,actor.actorId,s.route_id])).rows[0]??missing();
       const used=q.used_set_id?(await db.query<ArtifactRow>(`SELECT * FROM digital_development_artifact_versions
         WHERE artifact_set_id=$1 AND version=$2 AND source_id=$3 AND round_number=1 AND scope_ref='整款' AND status='published'`,
@@ -381,6 +385,7 @@ export class C2NativeTechnicalReview {
         WHERE q.task_id=$1 AND q.source_id=$2 AND q.round_number=1 AND q.scope_ref='整款'
           AND a.source_id=q.source_id AND a.production_order_id IS NULL AND a.task_kind=$3
           AND a.required_role=$4 AND a.assignee_id=$5 AND t.route_instance_id=$6 AND t.route_version=1
+         ${this.stoppedContinuation?`AND ${stoppedSizeReviewScope}`:""}
         FOR UPDATE OF t,a`, [input.taskId,source,kind,role,actor.actorId,s.route_id])).rows[0];
       if (!q || !actor.actorRoles.includes(role) || !actor.authorizationCapabilities?.includes("todo:view") ||
           !await firstDevelopmentActiveRole(db,actor.actorId,role,true)) return missing();
