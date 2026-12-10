@@ -9,7 +9,7 @@ const {chromium}=await import(process.env.PLAYWRIGHT_IMPORT || 'playwright');
 await test('one return-file entry supports desktop and mobile preview, version history and keyboard close',async()=>{
   const output=await mkdtemp(join(tmpdir(),'dx-return-files-'));let browser,server;
   try{
-    await build({configFile:false,esbuild:{jsx:'automatic'},define:{'process.env.NODE_ENV':'"production"'},build:{outDir:output,lib:{entry:resolve('tests/fixtures/contract-return-files.tsx'),name:'ReturnFiles',formats:['iife']}}});
+    await build({configFile:false,oxc:{jsx:{runtime:'automatic',development:false}},define:{'process.env.NODE_ENV':'"production"'},build:{outDir:output,lib:{entry:resolve('tests/fixtures/contract-return-files.tsx'),name:'ReturnFiles',formats:['iife']}}});
     const names=await readdir(output),js=await readFile(join(output,names.find(n=>n.endsWith('.js'))),'utf8'),css=await readFile(join(output,names.find(n=>n.endsWith('.css'))),'utf8');
     const html=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><div id="root"></div><script>${js.replace(/<\/script/gi,'<\\/script')}</script></html>`;
     server=createServer((request,response)=>{if(request.url.startsWith('/files/')){response.writeHead(200,{'content-type':'text/plain'});response.end('TEST preview');return;}response.setHeader('content-type','text/html;charset=utf-8');response.end(html);});
