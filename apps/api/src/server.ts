@@ -1,3 +1,5 @@
+import { C3GarmentQuality } from "./receiving/c3-garment-quality.js";
+import { C3GarmentReceiving } from "./receiving/c3-garment-receiving.js";
 import { C2NativeBulkPreparation, syncC2WarehousePreshrink } from "./production-platform/c2-native-bulk-preparation.js";
 import { C2NativeCuttingReadiness } from "./production-platform/c2-native-cutting-readiness.js";
 import { C2NativeAccessoryReadiness } from "./production-platform/c2-native-accessory-readiness.js";
@@ -175,7 +177,15 @@ const nativeCutting = pilotMode!=="off" && config.firstFormalOrderPilotEnabled &
 const nativeReviewAvailable=nativeTailReviewLocal||nativeInstructionPublish;
 const nativeDevelopmentTodos = pilotMode === "off" ? undefined : new FirstDevelopmentTodoProvider(database,nativeReviewAvailable,true,true,true,nativeReviewAvailable,nativeCutting);
 const nativeTechnicalReview = nativeReviewAvailable ? new C2NativeTechnicalReview(database,{review:true,revise:false},undefined,!nativeTailReviewLocal) : undefined;
-const todoService = new TodoService(database, undefined, undefined, productionClosure, nativeDevelopmentTodos);
+const garmentQuality = new C3GarmentQuality(database,nativeCutting);
+const digitalTodos = nativeDevelopmentTodos ? {
+  todos: async (actor: Parameters<typeof nativeDevelopmentTodos.todos>[0]) => [
+    ...await nativeDevelopmentTodos.todos(actor),...await garmentQuality.todos(actor),
+  ],
+  todo: async (actor: Parameters<typeof nativeDevelopmentTodos.todo>[0], id:string) =>
+    await nativeDevelopmentTodos.todo(actor,id) ?? (await garmentQuality.todos(actor,id))[0] ?? null,
+} : undefined;
+const todoService = new TodoService(database, undefined, undefined, productionClosure, digitalTodos);
 const todoProjection = new RootAwareTodoProjectionService(todoService);
 const patternOrders = new PatternRoomOrderService(database, todoProjection);
 const sourcingProductionService = new SourcingProductionService(database);
@@ -202,7 +212,8 @@ const firstDevelopmentReservation = pilotMode === "off" || !nativeDevelopmentTod
       warehouseCuttingReadback:true,warehouseDispatch:sourcingProductionService,accessories:new C2NativeAccessoryReadiness(database)}:{})}}:{}),
 };
 const cuttingService = new CuttingService(database,undefined,undefined,nativeCutting,nativeCutting);
-const receivingService = new ReceivingService(database,undefined,undefined,productionClosure,{allowLegacyStyleInput:true});
+const garmentReceiving = new C3GarmentReceiving(database, nativeCutting);
+const receivingService = new ReceivingService(database,undefined,undefined,productionClosure,{allowLegacyStyleInput:true,garmentReceiving});
 const sourcingContractService = new SourcingContractService(database, attachments,undefined,undefined,todoProjection);
 const jiashunClerkScope = new JiashunContractClerkScope(database);
 const sourcingService = new SourcingService(
@@ -302,6 +313,9 @@ const app = buildApp({
   receiving: {
     authenticate: (token) => auth.authenticate(token),
     service: receivingService,
+    garmentReceiving,
+    garmentQuality,
+    garmentQualityFiles: attachments,
     root: rootAuthority,
   },
   cutting: {

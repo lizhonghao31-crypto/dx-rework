@@ -59,6 +59,7 @@ const taskLabel: Record<TodoResponse["route"]["routeName"], string> = {
   pattern_room_order: "处理板房订单",
   supplier_onboarding: "处理供应商申请",
   digital_production_task:"办理数字生产任务",
+  garment_receipt_quality:"办理成衣到仓质检",
 };
 
 const taskTitle = (todo: TodoResponse): string =>
@@ -125,6 +126,10 @@ export const todoHref = (todo: Pick<TodoResponse,"route"|"todoId">): string => {
   const query = new URLSearchParams({ todo: todo.todoId });
   let target: string;
   switch (route.routeName) {
+    case "garment_receipt_quality":
+      target="ui/orders";
+      query.set("qualityReceiptId",route.entityId);
+      break;
     case "digital_production_task":
       target="ui/digital-production";
       query.set("task",route.entityId);
