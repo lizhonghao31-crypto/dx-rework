@@ -1,333 +1,181 @@
 {
   "version": 1,
-  "base": "6b1455d4500f952b71ac9f693bf289e8d43476e9",
-  "sourceFingerprint": "7d0e4a2fa283117a4b8a1d7a0d622f61e401c77e67de603419171afea66b1683",
+  "base": "8ddb351fc94d1a4c80a3328e2c3d68821f78274b",
+  "sourceFingerprint": "eb6e1eee7ba168bc0c9fe20c9849abd44b1237e7fafa10b8f4f73b27ff24b545",
   "risk": "full",
   "testedSource": {
-    "toolHead": "91376ce3230408fe5b9fb1b5afaa1780acbe6c5a",
-    "toolTree": "95160ab0fd95b7eb2a05de0e190648262dca131d",
-    "toolParent": "1167c0cb331feaf659bdd10b317c06385cd378fa",
-    "appBase": "234614533dc26041aaa2c652c15bf165da698b46",
-    "appHead": "68725ff3dac1add8dce709ed45942921a8129020",
-    "scope": "Original tool files and exact two-file source tree remain unchanged; the new descendant adds only tracked regressions to the already registered maintenance fixture/runner and its canonical unit suite. The application SHA is fixture provenance only.",
-    "hostedToolHead": "448496ce628a418d1fcc11e66829d021f362e842",
-    "hostedCanonicalTestHead": "3a7fd95653ffd4f35f57e57803cbd563c5f61f05",
-    "hostedCanonicalTestTree": "c067341c876c9b9251c40b3a3d81d0ce1389b625",
-    "mainTargetBase": "6b1455d4500f952b71ac9f693bf289e8d43476e9",
-    "mainTargetTestHead": "951d706f6a9537daa8876071d5f98478a61d537a"
+    "base": "8ddb351fc94d1a4c80a3328e2c3d68821f78274b",
+    "scope": "Pre-commit candidate files via sourceFingerprint. Browser production build and local candidate API, isolated PostgreSQL and loopback object store; no sample bytes in the repository."
   },
-  "evidenceBoundary": "Official GitHub Review P1 coverage is now replayable in a clean checkout via tracked canonical tests. Prior TAP, real Nginx, and PM2 are explicitly supporting local evidence. No production host, installed unit, real business data, or existing Acceptance was used.",
+  "evidenceBoundary": "Local pre-PR checkpoint. Hosted CI, actual DingTalk, and Aliyun production storage were not exercised or authorized.",
   "rules": [
     {
-      "rule": "0241 只允许在已获准的精确候选上执行离线停写、备份和事务 DDL，非在线发布；原 240 项及 #1197 急修边界必须保留。",
-      "source": "Release 收敛到 Main v4 M1；工具实际父提交 1167c0c，0241 manifest/SQL 来自独立 #1198 应用候选 68725ff。",
+      "rule": "仅兼容结构边界准确、头部一致且 MD5 校验一致的 24 字节已识别 JPEG 尾段，原对象、字节和 SHA-256 不变。",
+      "source": "2026-12-10 经批准的独立施工方案 A1-A3；已部署 23461453 对原件拒绝，同一 JPEG 图像区段可通过。",
       "writes": [
-        "scripts/deploy/main-maintenance-plans.json",
-        "tests/fixtures/main-0232-maintenance.mjs",
-        "tests/integration/main-0232-maintenance-postgres.test.ts"
+        "apps/api/src/tools/file-content-validation.ts#validateJpegWithKnownTrailer",
+        "tests/fixtures/jpeg-known-trailer.ts",
+        "tests/unit/file-content-validation.test.ts",
+        "tests/unit/attachment-service-failures.test.ts"
       ],
       "reads": [
-        "scripts/deploy/check-main-maintenance-plan.mjs",
-        "scripts/deploy/apply-main-maintenance.sh",
-        "scripts/deploy/prepare-online-candidate.sh",
-        "scripts/deploy/update-main-hotfix.sh",
-        "scripts/deploy/verify-main-hotfix.sh"
+        "apps/api/src/tools/attachments.ts#finalizePending",
+        "apps/api/src/tools/routes.ts",
+        "apps/api/src/pattern-room/order-routes.ts",
+        "apps/web/src/receiving-page.tsx"
       ],
       "oldTests": [
-        "tests/unit/main-maintenance-plan.test.ts",
-        "tests/unit/main-maintenance-target.test.ts",
-        "tests/fixtures/main-maintenance-plan-pg13.mjs"
+        "tests/unit/file-content-validation.test.ts",
+        "tests/integration/public-tools-postgres.test.ts"
       ],
-      "initialization": "从同源合成 PG 16.13 的原 240 条真实账本初始化，以应用包的 0241 文件和 checksum 对应固定工具计划，只追加一个原生空表结构。",
-      "dateAndPermission": "真实主机 root 发布控制边界不变；隔离库 app 非 superuser，无建库、建角色、复制或绕过 RLS 权限，备份独立校验。无业务日期语义变化，未读取生产凭据。",
-      "expectation": "0241 不能走在线或旧急修，DDL 提交前可原样恢复，提交后错误 SHA 及原 240 回退均被拒，原 240 和新增对象不被重写，同候选可完成而不重复备份/DDL。",
+      "initialization": "从实际 main 的完整迁移账本初始化隔离 schema；既有 PNG/PDF/WebP、末尾 EOI 和图片尺寸规则保持。",
+      "dateAndPermission": "模拟跟单、仓管及板房身份依原权限进入；不触及真实合同、用户、日期、生产库或对象。",
+      "expectation": "旧版拒原件；候选支持原件和另一份匹配签名的合成图，拒坏签名、结构损坏及未知尾段；证据下载逐字节一致。",
       "checks": [
-        "m1-tool-canonical-pg"
+        "contract-jpeg-unit",
+        "contract-jpeg-postgres",
+        "contract-jpeg-real-browser",
+        "contract-jpeg-consumers",
+        "contract-jpeg-baseline"
       ]
     },
     {
-      "rule": "维护重试复用真实正规旧配置快照，拒绝同 inode 的伪快照；按原 Nginx 排空和固定活动槽顺序执行，不动急修入口或 root PM2。",
-      "source": "#1198 隔离维护演练复现回退后活动配置已指向 previous-active-nginx.conf，固定更新工具不应把正规快照复制到自身。",
+      "rule": "移除合同专用上传阶段续传；未提交的批次清理页面状态，确认保存结果只复用原凭证。",
+      "source": "2026-12-10 经批准的独立施工方案 B1-B3；既有保存事务和回读口径不改。",
       "writes": [
-        "scripts/deploy/update-main-maintenance.sh#A verified pre-migration revert",
-        "tests/unit/main-maintenance-target.test.ts"
+        "apps/web/src/sourcing-workspace-page.tsx#uploadContractReturn",
+        "apps/web/src/sourcing-contract-return-upload.ts#uploadContractReturnBatch",
+        "docs/requirements/sourcing-supplier-production-v1.0.md",
+        "tests/unit/sourcing-contract-return-upload.test.ts",
+        "tests/acceptance/contract-return-files-browser.mjs"
       ],
       "reads": [
-        "scripts/deploy/render-main-maintenance.mjs",
-        "scripts/deploy/nginx-workers.mjs",
-        "scripts/deploy/drain-nginx-workers.mjs",
-        "scripts/deploy/stop-main-runtime.sh",
-        "scripts/deploy/start-online-slot.sh"
+        "apps/api/src/sourcing/sourcing-contract-return-service.ts",
+        "apps/web/src/sourcing-contract-return-files.tsx",
+        "apps/api/src/sourcing/jiashun-contract-clerk-scope.ts"
       ],
       "oldTests": [
-        "tests/unit/main-maintenance-target.test.ts",
-        "tests/unit/pr-17-deployment.test.ts",
-        "tests/fixtures/online-release-nginx-exercise.mjs"
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/integration/jiashun-contract-clerk-postgres.test.ts"
       ],
-      "initialization": "分别构造不同文件、正规同 inode、以及同 inode 但目标是符号链接三种快照状态；Nginx 排空与 PM2 原启动停槽在已完成的两个独立离线实验中取证。",
-      "dateAndPermission": "快照检查留在原固定控制器权限；只允许正规快照且不改变原互斥、审批、停槽、迁移、恢复和路由边界。不扩大权限或改变超时。",
-      "expectation": "不同文件逐字节快照，正规同 inode 复用，符号链接拒绝且不切路由。旧 worker 已接请求先完整排空，停槽不杀 daemon；整机路径中的 ExecStop 与固定停槽独立区分。",
+      "initialization": "分订单用真实 PostgreSQL 服务走创建、报价、决定、批准和生成合同；从旧版到新版时保留原附件。",
+      "dateAndPermission": "保持账号、厂别、合同版本、首次时钟与历史权限；只使用隔离测试身份，没有任何业务历史重写。",
+      "expectation": "传输或 finalize 失败不计数，原入口可重选；已提交但回执丢失不重传，真实失败可重选，原量、分批上限和旧版下载保持。",
       "checks": [
-        "m1-tool-canonical-snapshot"
+        "contract-jpeg-unit",
+        "contract-jpeg-postgres",
+        "contract-jpeg-real-browser",
+        "contract-viewer-browser",
+        "contract-jpeg-build"
       ]
     }
   ],
   "checks": [
     {
-      "id": "m1-tool-canonical-pg",
+      "id": "contract-jpeg-unit",
       "kind": "tests",
-      "command": "Canonical run-business-chain-gate.mjs --full-gate with only mapped main-0232-maintenance-postgres.test.ts",
+      "command": "Vitest stored-file content, attachment service failures, and contract return upload, files, state and list query units",
       "status": "passed",
       "exitCode": 0,
+      "testedHead": "8ddb351fc94d1a4c80a3328e2c3d68821f78274b",
+      "sourceFingerprint": "eb6e1eee7ba168bc0c9fe20c9849abd44b1237e7fafa10b8f4f73b27ff24b545",
+      "context": "Node 22.22.2, six files and synthetic buffers only. Tested candidate working tree identified by sourceFingerprint over the recorded base.",
+      "logSha256": "a8b25e5e586fe047d63282c7f5ff5fe4c3242ed4e4668b0089d32721d80408d7",
+      "startedAt": "2026-12-10T09:10:15Z",
+      "endedAt": "2026-12-10T09:10:21Z",
+      "passed": 58,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "id": "contract-jpeg-postgres",
+      "kind": "tests",
+      "command": "DX_REWORK_TEST_SUITE_KIND=postgres Vitest sourcing-pr03, Jiashun contract clerk, receiving and public tools with 60000ms test and 120000ms hook timeouts",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "8ddb351fc94d1a4c80a3328e2c3d68821f78274b",
+      "sourceFingerprint": "eb6e1eee7ba168bc0c9fe20c9849abd44b1237e7fafa10b8f4f73b27ff24b545",
+      "context": "Loopback PostgreSQL 16.14, isolated schemas, restricted dx_rework_test role and original business assertions. Tested staged source, not production.",
+      "logSha256": "7bd82e0117c33e1ac8c2437349be315a22d6a7dc9ce047d34c8f702094623211",
+      "startedAt": "2026-12-10T09:10:15Z",
+      "endedAt": "2026-12-10T09:11:56Z",
+      "passed": 148,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "id": "contract-jpeg-real-browser",
+      "kind": "tests",
+      "command": "Approved private sample: eight Chromium workflows through contract detail and actual API plus immutable disk-backed local object HTTP store",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "8ddb351fc94d1a4c80a3328e2c3d68821f78274b",
+      "sourceFingerprint": "eb6e1eee7ba168bc0c9fe20c9849abd44b1237e7fafa10b8f4f73b27ff24b545",
+      "context": "Chromium on two separate V1 contracts, desktop 1440 and mobile 390, synthetic normal formats, isolated PostgreSQL and test identities; no DingTalk or remote production object storage.",
+      "logSha256": "c42facc491a7f5e44a7d83f47c4d00308f7488079c12469d00df354fca2de230",
+      "startedAt": "2026-12-10T09:10:14Z",
+      "endedAt": "2026-12-10T09:11:18Z",
+      "passed": 8,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "id": "contract-jpeg-consumers",
+      "kind": "tests",
+      "command": "Chromium receiving and pattern-room from existing pages against candidate API and local object storage",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "8ddb351fc94d1a4c80a3328e2c3d68821f78274b",
+      "sourceFingerprint": "eb6e1eee7ba168bc0c9fe20c9849abd44b1237e7fafa10b8f4f73b27ff24b545",
+      "context": "Independent fixture warehouse and sample designer, synthetic JPEG, original finalize and saved business flows, same isolated test PostgreSQL.",
+      "logSha256": "6423070710ed982c6e4242b1f7eac15061e0517120b4415758b35f80a07af74a",
+      "startedAt": "2026-12-10T09:13:22Z",
+      "endedAt": "2026-12-10T09:13:28Z",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "id": "contract-viewer-browser",
+      "kind": "tests",
+      "command": "node --test tests/acceptance/contract-return-files-browser.mjs",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "8ddb351fc94d1a4c80a3328e2c3d68821f78274b",
+      "sourceFingerprint": "eb6e1eee7ba168bc0c9fe20c9849abd44b1237e7fafa10b8f4f73b27ff24b545",
+      "context": "Chromium fixture only, no claim of real upload here. Responsive preview, history, download links, and keyboard close.",
+      "logSha256": "49243219ea8d00885c2bada1e2a49b907f9576f34406fdf07fe78dfd06386fbb",
+      "startedAt": "2026-12-10T09:10:56Z",
+      "endedAt": "2026-12-10T09:11:03Z",
       "passed": 1,
       "failed": 0,
-      "skipped": 0,
-      "testedHead": "951d706f6a9537daa8876071d5f98478a61d537a",
-      "sourceFingerprint": "7d0e4a2fa283117a4b8a1d7a0d622f61e401c77e67de603419171afea66b1683",
-      "inputPaths": [
-        "scripts/deploy/main-maintenance-plans.json",
-        "scripts/deploy/update-main-maintenance.sh",
-        "scripts/deploy/check-main-maintenance-plan.mjs",
-        "scripts/deploy/database-state.mjs",
-        "scripts/test-resource-contract.mjs",
-        "scripts/test-suite-plan.mjs",
-        "tests/fixtures/main-0232-maintenance.mjs",
-        "tests/integration/main-0232-maintenance-postgres.test.ts"
-      ],
-      "inputFingerprint": "2655aca2b14759a16debd9b28015d1f246656ec180e79a055c9094e9524b0596",
-      "context": "Disposable checked loopback PostgreSQL 16.13, canonical owned public-schema claim, low-privilege application plus isolated administrator. Tracked fixture retains original 0232 checks and uses exact fixture-only 0241 SQL. Actual relocated Bash controller interrupted at its phase rename after true committed 0241 and read-only check; 240-prefix and new OID/xmin stable, old/wrong target refused; resumed the frozen candidate without re-fetch/backup or another DDL. Local service stubs only; owned runner confirmed cleanup. Exact previously gated tool tree tested with the final main base in the canonical test runtime. Original external report files were unavailable in this session and the narrow reproducible reports were re-collected without changing test source.",
-      "startedAt": "2026-12-09T01:43:45Z",
-      "endedAt": "2026-12-09T01:43:56Z",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/guarded-merge-receipts/1200-validation/pg.log",
-      "logSha256": "1fbe2da3925532a095f4c3826839f3e5209424e667314ddd1648d07d0e71d4a0",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "8739dea35fb4479b67f4ad37fc4fc3216e85855e8361c4eb115d867eb975ef92"
-        }
-      ],
-      "cases": [
-        "original 0231 to 0232 controlled maintenance on a dedicated real database proves original 0232 admission and recovery, then resumes exact 0241 committed before its maintenance journal"
-      ]
+      "skipped": 0
     },
     {
-      "id": "m1-tool-canonical-snapshot",
-      "kind": "tests",
-      "command": "Vitest run tests/unit/main-maintenance-target.test.ts (canonical vitest.config.ts)",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 6,
-      "failed": 0,
-      "skipped": 0,
-      "testedHead": "951d706f6a9537daa8876071d5f98478a61d537a",
-      "sourceFingerprint": "7d0e4a2fa283117a4b8a1d7a0d622f61e401c77e67de603419171afea66b1683",
-      "inputPaths": [
-        "scripts/deploy/update-main-maintenance.sh",
-        "scripts/deploy/prepare-online-candidate.sh",
-        "tests/unit/main-maintenance-target.test.ts"
-      ],
-      "inputFingerprint": "8d2093196a0431d049868cc7efd49a3351786207be70b28c9e2a82ba83401007",
-      "context": "Six real tests through the tracked unit entry. Three cases run the actual Bash snapshot hunk over temporary files: distinct target byte copy, regular same-inode reuse, and same-inode symlink rejection with routing unchanged. The original 1197 controller failed the two new retry assertions in the same fixture; its distinct case passed. Exact previously gated tool tree tested with the final main base in the canonical test runtime. Original external report files were unavailable in this session and the narrow reproducible reports were re-collected without changing test source.",
-      "startedAt": "2026-12-09T01:43:43Z",
-      "endedAt": "2026-12-09T01:43:44Z",
-      "log": "/workspace/scratch/2f85ac397275/m1-release-convergence/guarded-merge-receipts/1200-validation/unit.log",
-      "logSha256": "031f2a1fba45974376e0517d8c6860696f3755f16490c1d61c764c3c4ec83843",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "230e751b75a036ff5c4f89cdefc9b49fbbad31316551a186ca454cd0922a66aa"
-        }
-      ],
-      "cases": [
-        "maintenance exact approved target freezes the fetched tree and reverifies it before Root code execution",
-        "maintenance exact approved target checks the fetched revision before archive, build, DDL or routing",
-        "maintenance exact approved target retains default entry compatibility and exact old-artifact recovery",
-        "fixed maintenance snapshot retry 'copies a distinct Nginx target byte f…'",
-        "fixed maintenance snapshot retry 'reuses a regular snapshot on the same…'",
-        "fixed maintenance snapshot retry 'rejects a same-inode symlink without …'"
-      ]
-    }
-  ],
-  "supportingLocalChecks": [
-    {
-      "id": "m1-tool-0241-commit-gap",
-      "kind": "tests",
-      "command": "bash run-isolated-commit-gap.sh",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 1,
-      "failed": 0,
-      "skipped": 0,
-      "testedHead": "91376ce3230408fe5b9fb1b5afaa1780acbe6c5a",
-      "sourceFingerprint": "8d7abdf234d8f4540e236f65389ff110ff75b7544b7781507b337bb13e4c908e",
-      "inputPaths": [
-        "scripts/deploy/main-maintenance-plans.json",
-        "scripts/deploy/update-main-maintenance.sh",
-        "scripts/deploy/apply-main-maintenance.sh",
-        "scripts/deploy/check-main-maintenance-plan.mjs"
-      ],
-      "inputFingerprint": "e9bc275971eb87b4908a07908aad32d35d2f413d5920c135bcf6978c93929d08",
-      "context": "One executed Node assert/strict scenario, not a TAP/Vitest run or an assertion count. It used the exact two-file 91376ce source in a relocated controller, the 2346145/68725ff API pair and fresh isolated PG 16.13 with a non-superuser app. Real DDL committed before fault injection; the wrong candidate and obsolete 240 ledger were rejected; the frozen candidate resumed without another fetch, backup or DDL. Nginx/PM2 and remote fetch were fixture adapters in this scenario.",
-      "startedAt": "2026-12-08T14:57:23.673Z",
-      "endedAt": "2026-12-08T14:57:34.621Z",
-      "timeBasis": "UTC bounds from original output-file birth to completion-file mtime; not rerun during evidence assembly.",
-      "log": "../commit-gap.JEl3AuzM/result.json",
-      "logSha256": "cb0806b233c68364a996f7e46870df9b5fd1539e20b9b9a8e7372c97b9c38a91",
-      "scenario": "COMMIT_GAP_KILL_RESUMED_SAME_FROZEN_CANDIDATE_NO_DUPLICATE_DDL",
-      "proofFormat": "original custom assertion summary; not accepted as TAP/Vitest final-closeout proof",
-      "provenanceLog": "../commit-gap.JEl3AuzM/fixed-kit-provenance.json",
-      "provenanceSha256": "a9d66884cc0322b748b012988c07241611f920e90760f06d8650a08f56179905",
-      "cleanupLog": "../commit-gap.JEl3AuzM/cleanup.txt",
-      "cleanupLogSha256": "23956a32f29c6a847b64ac321e867a40273543f4888343f1108aa9a739245bec"
-    },
-    {
-      "id": "m1-tool-0241-recovery-matrix",
+      "id": "contract-jpeg-baseline",
       "kind": "command",
-      "command": "bash run-isolated-maintenance.sh",
+      "command": "Replay the unchanged deployed validator and candidate validator in isolation using the authorized original; original rejects only before the fix",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "91376ce3230408fe5b9fb1b5afaa1780acbe6c5a",
-      "sourceFingerprint": "8d7abdf234d8f4540e236f65389ff110ff75b7544b7781507b337bb13e4c908e",
-      "inputPaths": [
-        "scripts/deploy/main-maintenance-plans.json",
-        "scripts/deploy/update-main-maintenance.sh",
-        "scripts/deploy/apply-main-maintenance.sh",
-        "scripts/deploy/update-main-hotfix.sh",
-        "scripts/deploy/verify-main-hotfix.sh"
-      ],
-      "inputFingerprint": "b9d50f41a38670be0ba7b1f68226b89fd07535fd57012f9b8d31cb5979570073",
-      "context": "Exact two changed blobs verified by their recorded hashes even though the disposable kit was assembled from 1167c0c. Real local PG 16.13, API, DDL and an independent 240 dump restore. Before-commit rollback, same-inode retry, post-commit frozen resume and inherited acute-fix 240/missing-approval/241 refusals. Nginx/PM2, source transfer and host identity were fixture adapters; no urgent-fix activation rerun.",
-      "startedAt": "2026-12-08T14:51:05.677Z",
-      "endedAt": "2026-12-08T14:51:28.485Z",
-      "timeBasis": "UTC bounds from original output-file birth to completion-file mtime; not rerun during evidence assembly.",
-      "log": "../result.HeWg25Pk/result.json",
-      "logSha256": "f3c695992cadae799d84e4889ccb3e6e5f236ec624f7f241a20ec48303d6b227",
-      "provenanceLog": "../result.HeWg25Pk/fixed-kit-provenance.json",
-      "provenanceSha256": "b7035c3e006f95a76045a72f96704411443fe60f3a5cc24fb7fe21f7a6ec83b6",
-      "cleanupLog": "../result.HeWg25Pk/cleanup.txt",
-      "cleanupLogSha256": "23956a32f29c6a847b64ac321e867a40273543f4888343f1108aa9a739245bec"
+      "testedHead": "8ddb351fc94d1a4c80a3328e2c3d68821f78274b",
+      "sourceFingerprint": "eb6e1eee7ba168bc0c9fe20c9849abd44b1237e7fafa10b8f4f73b27ff24b545",
+      "context": "Pinned deployed SHA 234614533dc26041aaa2c652c15bf165da698b46; exactly 462002 original bytes; no original included in repository, CI or logs.",
+      "logSha256": "350fc2d3b655048b2a535e80de63e81f8c23528867718fdf0d811595da4d361a",
+      "startedAt": "2026-12-10T09:12:18Z",
+      "endedAt": "2026-12-10T09:12:18Z"
     },
     {
-      "id": "m1-tool-0241-snapshot-inode",
+      "id": "contract-jpeg-build",
       "kind": "command",
-      "command": "bash verify-offline-routing-and-slots.sh",
+      "command": "npm run build --workspaces --if-present",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "91376ce3230408fe5b9fb1b5afaa1780acbe6c5a",
-      "sourceFingerprint": "8d7abdf234d8f4540e236f65389ff110ff75b7544b7781507b337bb13e4c908e",
-      "inputPaths": [
-        "scripts/deploy/update-main-maintenance.sh",
-        "scripts/deploy/render-main-maintenance.mjs",
-        "scripts/deploy/render-online-nginx.mjs",
-        "scripts/deploy/start-online-slot.sh",
-        "scripts/deploy/stop-main-runtime.sh",
-        "infra/nginx/dx-rework.conf.example"
-      ],
-      "inputFingerprint": "8947957234ac854c0ca5ebadbeb1643dd284fbd182732ef7899f7dcf6cf5c524",
-      "context": "Ran the exact extracted snapshot hunk and original configuration renderers. Different inode copies, verified same regular inode is reused, and a same-inode symlink is refused without changing routing. PM2 was a recorder only for this check.",
-      "startedAt": "2026-12-08T14:58:21.345Z",
-      "endedAt": "2026-12-08T14:58:22.037Z",
-      "timeBasis": "UTC bounds from original output-file birth to completion-file mtime; not rerun during evidence assembly.",
-      "log": "../offline-routing-and-slots.log",
-      "logSha256": "24bdc49ae3e1df4daef6d3c67144d5726b784c84876f9d40c5d3957d95df9f7b"
-    },
-    {
-      "id": "m1-tool-native-nginx-drain",
-      "kind": "command",
-      "command": "M1_SKIP_PM2=1 bash native-assets.lVCCqorq/run-isolated-services.sh",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "91376ce3230408fe5b9fb1b5afaa1780acbe6c5a",
-      "sourceFingerprint": "8d7abdf234d8f4540e236f65389ff110ff75b7544b7781507b337bb13e4c908e",
-      "inputPaths": [
-        "scripts/deploy/render-online-nginx.mjs",
-        "scripts/deploy/nginx-workers.mjs",
-        "scripts/deploy/drain-nginx-workers.mjs"
-      ],
-      "inputFingerprint": "1921f039954df9cf0f7409e97067bbce7c9304dbaf8e1cd39889c460a8b28f63",
-      "context": "Real isolated Debian Nginx 1.26.3 with synthetic upstreams and original route/worker tools. A request accepted before reload fully finished on the old worker, while new traffic moved to the new worker. No real PM2, live ECS Nginx or existing Acceptance checked.",
-      "startedAt": "2026-12-08T15:15:26.470Z",
-      "endedAt": "2026-12-08T15:15:28.770Z",
-      "timeBasis": "UTC bounds from original output-file birth to completion-file mtime; not rerun during evidence assembly.",
-      "log": "../native-assets.lVCCqorq/native-run.aba4QI4T/probe.log",
-      "logSha256": "44e18545792c2bde6bcd303d13d7f41f071413d5b7315d285fc083a864a6df2c"
-    },
-    {
-      "id": "m1-tool-native-pm2-slot-stop",
-      "kind": "command",
-      "command": "QEMU offline original-launch-v2 guest: start-online-slot.sh start <68725ff full SHA> 3203; stop-main-runtime.sh <68725ff full SHA> 3203",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "91376ce3230408fe5b9fb1b5afaa1780acbe6c5a",
-      "sourceFingerprint": "8d7abdf234d8f4540e236f65389ff110ff75b7544b7781507b337bb13e4c908e",
-      "inputPaths": [
-        "scripts/deploy/start-online-slot.sh",
-        "scripts/deploy/stop-main-runtime.sh",
-        "scripts/deploy/lib.sh"
-      ],
-      "inputFingerprint": "9b366ee54f9599142afec257930c114cf4c863791ec8ceab4500954ba13c29ad",
-      "context": "Real #1198 compiled API and PG 16.13 on a reused offline QEMU guest, PM2 7.1.4, Node 22.22.2, dxrework uid 1001. Actual fixed launcher followed by the fixed stop-slot command. 7.232 seconds, first SIGINT only; both PM2 daemons remained, root returned 200 and slot 3203 closed. No installation or production service check.",
-      "startedAt": "2026-12-08T16:42:48.860Z",
-      "endedAt": "2026-12-08T16:43:53.776Z",
-      "timeBasis": "UTC bounds from original output-file birth to completion-file mtime; not rerun during evidence assembly.",
-      "log": "../actual-api-guest.Tl5CQ6mz/targeted-pm2-stop/original-launch-v2.serial.log",
-      "logSha256": "eba5c6b99185f7108ad47ac9c1b54c9ca988bd73f0180b7282ddcaf91ebda776"
-    },
-    {
-      "id": "m1-tool-native-systemd-stop",
-      "kind": "command",
-      "command": "QEMU offline original-active-systemd guest: fixed start on 3203; systemctl stop pm2-dxrework.service",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "91376ce3230408fe5b9fb1b5afaa1780acbe6c5a",
-      "sourceFingerprint": "8d7abdf234d8f4540e236f65389ff110ff75b7544b7781507b337bb13e4c908e",
-      "inputPaths": [
-        "scripts/deploy/start-online-slot.sh",
-        "scripts/deploy/lib.sh"
-      ],
-      "inputFingerprint": "bc052e918ec059fb5d0b7e7f78237ae4e98ec46dc65627d35a0475d08dec72ae",
-      "context": "The same candidate was still active when the guest native systemd ExecStop ran. Business PM2 and API exited on the original SIGINT in 2.935 seconds, root daemon retained service and the guest powered down. This systemd-only contrast does not replace Nginx drain or inspect the live ECS unit.",
-      "startedAt": "2026-12-08T16:44:45.949Z",
-      "endedAt": "2026-12-08T16:45:46.490Z",
-      "timeBasis": "UTC bounds from original output-file birth to completion-file mtime; not rerun during evidence assembly.",
-      "log": "../actual-api-guest.Tl5CQ6mz/targeted-pm2-stop/original-active-systemd.serial.log",
-      "logSha256": "48044d04840464b4082e352760aab39aba8c4c9635b492af012e170d20430bab"
-    },
-    {
-      "id": "m1-tool-0241-hosted-tap",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "command": "Node 22.22.2 --test --test-reporter=tap fixed-tool.test.mjs (external Work fixture bound to exact hosted source tree)",
-      "passed": 4,
-      "failed": 0,
-      "skipped": 0,
-      "testedHead": "448496ce628a418d1fcc11e66829d021f362e842",
-      "sourceFingerprint": "8d7abdf234d8f4540e236f65389ff110ff75b7544b7781507b337bb13e4c908e",
-      "inputPaths": [
-        "scripts/deploy/main-maintenance-plans.json",
-        "scripts/deploy/update-main-maintenance.sh",
-        "scripts/deploy/apply-main-maintenance.sh",
-        "scripts/deploy/check-main-maintenance-plan.mjs"
-      ],
-      "inputFingerprint": "e9bc275971eb87b4908a07908aad32d35d2f413d5920c135bcf6978c93929d08",
-      "context": "Actual four Node TAP cases against detached hosted source: one real isolated PG 16.13 commit-before-journal recovery scenario using the original relocated fixed controller/apply entry points; three executions of the original Bash snapshot block on real temporary regular files and symlinks. The DB exercise uses local Nginx/PM2/fetch adapters. Real Nginx/PM2 are independently recorded as local supporting evidence, not this TAP. No production installations, data, Acceptance, or tools were contacted.",
-      "startedAt": "2026-12-09T00:45:57Z",
-      "endedAt": "2026-12-09T00:46:05Z",
-      "log": "../m1-1200-hosted-tap.cmtR9KVY/fixed-tool.tap",
-      "logSha256": "7e60253c6fa07bafbc4e2cd5a779c664b1a29b734071b7478a1c8fbc92ebd2ea",
-      "resultReports": [
-        {
-          "format": "node-tap",
-          "sha256": "7e60253c6fa07bafbc4e2cd5a779c664b1a29b734071b7478a1c8fbc92ebd2ea"
-        }
-      ],
-      "cases": [
-        "0241 real PG committed before journal write and resumed only the frozen release without duplicate DDL",
-        "fixed maintenance first pass copies the distinct old Nginx target byte for byte",
-        "fixed maintenance retry reuses the same regular Nginx snapshot inode",
-        "fixed maintenance retry rejects a same-inode symlink without changing the active Nginx pointer"
-      ]
+      "testedHead": "8ddb351fc94d1a4c80a3328e2c3d68821f78274b",
+      "sourceFingerprint": "eb6e1eee7ba168bc0c9fe20c9849abd44b1237e7fafa10b8f4f73b27ff24b545",
+      "context": "Node 22.22.2 workspace build; compiled candidate web used for local browser verification.",
+      "logSha256": "635e5c2e7c09394ead72e7c7a33e38d3356c728862cbb22d63e75aa477fb34fb",
+      "startedAt": "2026-12-10T09:12:18Z",
+      "endedAt": "2026-12-10T09:12:36Z"
     }
   ]
 }
