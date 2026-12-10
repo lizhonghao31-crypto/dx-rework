@@ -9,7 +9,7 @@ import { ProductionDashboardQuerySchema, ProductionDashboardSchema, ProductionDa
 import { ApplicationError } from "../platform/errors.js";
 import type { TrustedActorContext } from "../tools/repositories.js";
 import { selectProduction, toOrder, type ProductionRow } from "./sourcing-production-service.js";
-import { type ProductionReportingService, canReadProductionReporting, productionVisibility, productionVisibilityArgs } from "./production-reporting-service.js";
+import { type ProductionReportingService, canReadProductionReporting, productionVisibility, productionVisibilityArgs, readProductionReportingFacts } from "./production-reporting-service.js";
 import { readProductionDashboardMother } from "./production-dashboard-mother.js";
 
 type FactsRow = {id:string;status:ProductionProgressFacts["status"];quantity:number;completed_quantity:number;first_on:string|null;due:string|null;last_at:Date|null;completed_on:string|null};
@@ -86,10 +86,11 @@ export class ProductionDashboardService {
       const motherOrderId=input.motherOrderId;
       if(motherOrderId)this.requireMotherScope();
       const mother=motherOrderId?await readProductionDashboardMother(client,actor,motherOrderId):null;
-      const argumentsForVisibility=productionVisibilityArgs(actor);
-      const result=await client.query<ProductionRow>(`${selectProduction} WHERE ${productionVisibility}
-        ${mother?"AND production.production_order_id=ANY($5::uuid[])":""}`,
-        mother?[...argumentsForVisibility,[...mother.executions.keys()]]:argumentsForVisibility);
+      // Scoped access comes from the verified mother and its executions; the
+      // old board keeps its case-creator policy for unscoped requests.
+      const result=mother?await client.query<ProductionRow>(`${selectProduction}
+        WHERE ${productionNotExcluded} AND production.production_order_id=ANY($1::uuid[])`,[[...mother.executions.keys()]]):
+        await client.query<ProductionRow>(`${selectProduction} WHERE ${productionVisibility}`,productionVisibilityArgs(actor));
       const orders=result.rows.map(toOrder),ids=orders.map(o=>o.productionOrderId);
       const current=await readProductionProgressFacts(client,ids,asOf);
       const items=addProductionChase(orders.filter(o=>current.has(o.productionOrderId)).map(order=>({order,progress:current.get(order.productionOrderId)!})),await readProductionDays(client,ids,asOf),asOf);
@@ -123,11 +124,18 @@ export class ProductionDashboardService {
         const mother=await readProductionDashboardMother(client,actor,scope.motherOrderId);
         if(mother.executions.get(id)!==scope.factoryDecisionId)
           throw new ApplicationError("NOT_FOUND","生产执行与本单工厂决定不匹配",404);
+        const result=await client.query<ProductionRow>(`${selectProduction}
+          WHERE ${productionNotExcluded} AND production.production_order_id=$1`,[id]);
+        const row=result.rows[0];
+        if(!row)throw new ApplicationError("NOT_FOUND","生产执行与本单工厂决定不匹配",404);
+        const order=toOrder(row);
+        const detail={order,...await readProductionReportingFacts(client,order),canReport:false,canCorrect:false};
+        const facts=await readProductionProgressFacts(client,[order.productionOrderId],asOf);
+        return ProductionDashboardDetailSchema.parse({asOf,detail,progress:facts.get(order.productionOrderId),scope});
       }
       const detail=await this.reporting.detail(actor,id,client);
       const facts=await readProductionProgressFacts(client,[id],asOf);
-      return ProductionDashboardDetailSchema.parse({asOf,detail:scope?{...detail,canReport:false,canCorrect:false}:detail,
-        progress:facts.get(id),...(scope?{scope}:{})});
+      return ProductionDashboardDetailSchema.parse({asOf,detail,progress:facts.get(id)});
     });
   }
   private async events(client:PoolClient,ids:string[]):Promise<ProductionDashboardEvent[]> {
