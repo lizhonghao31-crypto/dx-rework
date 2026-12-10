@@ -431,7 +431,7 @@ export function ReworkInitiationV2Form({
           ? "请填写其他工艺内容。"
         : !isFinishing && form.tailInspectionRequired && !form.tailInspectionCostBearer
           ? `请选择${specialLabel}费用承担方。`
-          : !isFinishing && availableImageCount <= 0
+          : !isFinishing && availableImageCount <= 0 && order?.originalGarmentImageAvailable!==true
             ? "请至少上传 1 张返工报告图片。"
             : null;
   const complete = submissionIssue === null;

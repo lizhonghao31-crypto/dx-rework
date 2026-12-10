@@ -1,3 +1,4 @@
+import type { C3GarmentQuality, GarmentReworkSource } from "../receiving/c3-garment-quality.js";
 import { createHash, randomUUID } from "node:crypto";
 
 import {
@@ -79,6 +80,7 @@ type ReworkOrderRow = Readonly<{
   tail_inspection_cost_bearer_source: "legacy_default" | "quality_inspection" | "production_override" | null;
   inspection_report: InspectionReportDraft | null;
   source_receiving_batch_id: string | null;
+  source_garment_qc_event_id?: string | null;
   created_by: string;
   updated_by: string;
   version: number;
@@ -155,7 +157,15 @@ export class ReworkInitiationService {
     private readonly outbox = new MessageOutboxRepository(),
     private readonly todos?: TodoProjectionService,
     private readonly todoService?: TodoService,
+    private readonly garmentQuality?: C3GarmentQuality,
   ) {}
+
+  get garmentReworkConfigured(){return this.garmentQuality?.garmentReworkConfigured===true;}
+
+  async createGarmentDraft(actor:TrustedActorContext,source:GarmentReworkSource,key:string){
+    if(!this.garmentReworkConfigured)throw new ApplicationError("CONFLICT","成衣原返工入口未启用",409);
+    return this.createDraft(actor,{},key,"qc_rework",source);
+  }
 
   async getReceivingEntry(receivingBatchId: string, finishingActor?: TrustedActorContext): Promise<ReceivingReworkEntry> {
     if (finishingActor) this.ensureFinishingInitiator(finishingActor);
@@ -231,8 +241,20 @@ export class ReworkInitiationService {
     input: CreateReworkDraftWithReceivingBatch,
     idempotencyKey: string,
     kind: "qc_rework" | "inhouse_finishing" = "qc_rework",
+    source?:GarmentReworkSource,
   ): Promise<MutationResult<ReworkOrderResponse>> {
-    return this.mutate(actor, kind === "inhouse_finishing" ? "rework.finishing.draft.create" : "rework.draft.create", idempotencyKey, { ...input, kind }, 201, async (client) => {
+    if(source&&(!this.garmentReworkConfigured||kind!=="qc_rework"))throw new ApplicationError("CONFLICT","成衣原返工入口未启用",409);
+    const scope=source?"rework.garment.draft.create":kind === "inhouse_finishing" ? "rework.finishing.draft.create" : "rework.draft.create";
+    return this.mutate(actor,scope,idempotencyKey,{...input,kind,...(source?{source}:{})},201,async (client, checked) => {
+      const garment=source?checked:null;
+      if(garment){
+        const existing=(await client.query<{id:string;eventId:string|null;createdBy:string}>(`SELECT rework_order_id AS id,
+           source_garment_qc_event_id AS "eventId",created_by AS "createdBy" FROM rework_orders
+           WHERE source_receiving_batch_id=$1 AND status NOT IN ('cancelled','deleted')`,[garment.batchId])).rows;
+        if(existing.length===1&&existing[0]?.eventId===source!.eventId&&existing[0].createdBy===actor.actorId)
+          return this.getOwnedWithClient(client,actor.actorId,existing[0].id);
+        if(existing.length)throw new ApplicationError("CONFLICT","该收货批次已有返工，请查看原单",409);
+      }
       if (kind === "inhouse_finishing" && !input.receivingBatchId) {
         throw new ApplicationError("VALIDATION_ERROR", "本厂做尾必须选择收货批次", 400);
       }
@@ -242,15 +264,11 @@ export class ReworkInitiationService {
       }
       const reworkOrderId = randomUUID();
       const specialProcess = resolveSpecialProcess(input, undefined, kind === "inhouse_finishing");
-      const sourceReceivingBatch = await this.resolveSourceReceivingBatch(
-        client,
-        input.receivingBatchId,
-        input.styleNo,
-      );
-      const factory = await this.resolveFactory(client, input.processingFactory ?? null);
-      if (input.merchandiserUserId) {
-        await this.ensureActiveMerchandiser(client, input.merchandiserUserId);
-      }
+      const sourceReceivingBatch = garment?{receivingBatchId:garment.batchId,styleNo:garment.styleNo}
+        :await this.resolveSourceReceivingBatch(client,input.receivingBatchId,input.styleNo);
+      const factory = await this.resolveFactory(client,garment?{type:"supplier",supplierId:garment.supplierId}:input.processingFactory??null);
+      const merchandiser=garment?.merchandiserId??input.merchandiserUserId??null;
+      if (merchandiser) await this.ensureActiveMerchandiser(client,merchandiser);
       const attachmentIds = input.attachmentIds ?? [];
       const next = {
         reworkOrderId,
@@ -263,13 +281,14 @@ export class ReworkInitiationService {
         factoryStyleNo: input.factoryStyleNo ?? null,
         orderNo: input.orderNo ?? null,
         orderQuantity: input.orderQuantity ?? null,
-        merchandiserUserId: input.merchandiserUserId ?? null,
+        merchandiserUserId: merchandiser,
         processingFactory: factory,
         reworkReason: input.reworkReason ?? null,
         reworkProcess: input.reworkProcess ?? null,
         problemPart: input.problemPart ?? null,
-        problemDescription: input.problemDescription ?? null,
-        reworkQuantity: input.reworkQuantity ?? null,
+        problemDescription: garment?.problem??input.problemDescription??null,
+        reworkQuantity: garment?.problemQuantity??input.reworkQuantity??null,
+        ...(source?{originalGarmentCheck:source}:{}),
         ...specialProcess,
         tailInspectionCostBearer: !specialProcess.tailInspectionRequired
           ? null
@@ -297,8 +316,8 @@ export class ReworkInitiationService {
            processing_factory_supplier_version,rework_reason,rework_process,
            problem_part,problem_description,rework_quantity,tail_inspection_required,
            tail_inspection_cost_bearer,tail_inspection_cost_bearer_source,inspection_report,
-           source_receiving_batch_id,created_by,updated_by,special_process_type,other_craft_description${kind === "inhouse_finishing" ? ",rework_kind" : ""}
-         ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$21,$22,$23${kind === "inhouse_finishing" ? ",$24" : ""})`,
+           source_receiving_batch_id,created_by,updated_by,special_process_type,other_craft_description${kind === "inhouse_finishing" ? ",rework_kind" : source ? ",source_garment_qc_event_id" : ""}
+         ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$21,$22,$23${kind === "inhouse_finishing" || source ? ",$24" : ""})`,
         [
           reworkOrderId,
           next.styleNo,
@@ -323,12 +342,12 @@ export class ReworkInitiationService {
           actor.actorId,
           next.specialProcessType,
           next.otherCraftDescription,
-          ...(kind === "inhouse_finishing" ? [kind] : []),
+          ...(kind === "inhouse_finishing" ? [kind] : source ? [source.eventId] : []),
         ],
       );
       await this.syncAttachments(client, actor.actorId, reworkOrderId, attachmentIds);
       return this.getOwnedWithClient(client, actor.actorId, reworkOrderId);
-    });
+    },source);
   }
 
   private async resolveSourceReceivingBatch(
@@ -845,6 +864,7 @@ export class ReworkInitiationService {
   ): Promise<MutationResult<ReworkOrderResponse>> {
     return this.mutate(actor, "rework.submit", idempotencyKey, { reworkOrderId, ...input }, 200, async (client) => {
       const current = await this.lockOwned(client, actor.actorId, reworkOrderId);
+      if(current.source_garment_qc_event_id)throw new ApplicationError("CONFLICT","请从原成衣返工办理入口提交",409);
       this.ensureVersion(current, input.expectedVersion);
       transitionReworkOrder(current.status, "pending_process_configuration");
       this.ensureComplete(current);
@@ -1238,7 +1258,8 @@ export class ReworkInitiationService {
     idempotencyKey: string,
     payload: unknown,
     statusCode: number,
-    work: (client: PoolClient) => Promise<T>,
+    work: (client: PoolClient,proof?:Awaited<ReturnType<C3GarmentQuality["lockReworkSource"]>>)=>Promise<T>,
+    garmentSource?:GarmentReworkSource,
   ): Promise<MutationResult<T>> {
     if (scope === "rework.finishing.draft.create") {
       this.ensureFinishingInitiator(actor);
@@ -1252,13 +1273,14 @@ export class ReworkInitiationService {
     const client = await this.database.connect();
     try {
       await client.query("BEGIN");
+      const proof=garmentSource?await this.garmentQuality!.lockReworkSource(client,actor,garmentSource):undefined;
       const result = await this.idempotency.execute<T>(client, {
         scope,
         actorKey: actor.actorId,
         key: idempotencyKey,
         requestHash: requestHash(scope, payload),
         expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-      }, async () => ({ statusCode, response: await work(client) }));
+      }, async () => ({ statusCode, response: await work(client,proof) }));
       await client.query("COMMIT");
       return { value: result.response, reused: result.reused };
     } catch (error: unknown) {

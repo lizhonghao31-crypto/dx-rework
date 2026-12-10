@@ -1,3 +1,4 @@
+import { GarmentReworkSourceSchema } from "../receiving/c3-garment-quality.js";
 import { FinanceNodeParamsSchema } from "@dx-rework/contracts/reporting";
 import {
   AddIePrecountSchema,
@@ -256,6 +257,11 @@ export function registerReworkRoutes(app: FastifyInstance, dependencies: ReworkH
     const input = parse(CreateReworkDraftWithReceivingBatchSchema, request.body);
     const result = await dependencies.service.createDraft(await finishingActor(request), input, idempotencyKey(request), "inhouse_finishing");
     if (result.reused) void reply.header("idempotency-replayed", "true");
+    return reply.code(201).send(result.value);
+  });
+  if(dependencies.service.garmentReworkConfigured)app.post("/rework-orders/garment-quality/drafts",async(request,reply)=>{
+    const result=await dependencies.service.createGarmentDraft(await actor(request),parse(GarmentReworkSourceSchema,request.body),idempotencyKey(request));
+    if(result.reused)void reply.header("idempotency-replayed","true");
     return reply.code(201).send(result.value);
   });
   app.post("/rework-orders/drafts", async (request, reply) => {

@@ -1,7 +1,7 @@
 import type { Pool } from "pg";
 import { describe, expect, it, vi } from "vitest";
 import type { TrustedActorContext } from "../../apps/api/src/tools/repositories.js";
-import { C3GarmentQuality, C3GarmentInspectionInput, C3QualityLeadInput } from "../../apps/api/src/receiving/c3-garment-quality.js";
+import { C3GarmentQuality, C3GarmentInspectionInput, C3QualityLeadInput, GarmentReworkSourceSchema, type GarmentReworkLifecycle } from "../../apps/api/src/receiving/c3-garment-quality.js";
 
 const version="d41c0433-f666-466c-85e6-2f808e772531";
 const photo="d41c0433-f666-466c-85e6-2f808e772532";
@@ -34,20 +34,20 @@ const receipt={receiptId:id,eventId:"arrival-task",orderId:"order",orderNumber:"
 const actor:TrustedActorContext={actorId:"member",actorRoles:["owner_group","quality_control"],
  authorizationCapability:"todo:view",authorizationCapabilities:["todo:view"],requestId:"policy-test"};
 
-function qualityFixture({moduleWrite=true,lead=null as string|null}={}){
+function qualityFixture({moduleWrite=true,lead=null as string|null,recorded=false,lifecycle}:{moduleWrite?:boolean;lead?:string|null;recorded?:boolean;lifecycle?:GarmentReworkLifecycle}={}){
  const query=vi.fn(async(sql:string)=>{
   if(sql.includes("to_regclass"))return {rows:[{available:true}]};
   if(sql.includes("member_module_can_write"))return {rows:[{allowed:moduleWrite}]};
   if(sql.includes('SELECT 1 FROM app_users'))return {rowCount:1,rows:[{}]};
   if(sql.startsWith("SELECT quality_lead_id"))return {rows:lead?[{quality_lead_id:lead}]:[]};
-  if(sql.includes(' AS "receiptId"'))return {rows:[receipt]};
+  if(sql.includes(' AS "receiptId"'))return {rows:[recorded?{...receipt,sourceId:"source",result:{eventId:photo,quantity:2,qualifiedQuantity:1,problem:"一件缝线"}}:receipt]};
   if(sql.includes("FROM digital_production_task_events WHERE event_id="))return {rowCount:1,rows:[{}]};
   if(sql==="BEGIN"||sql==="ROLLBACK"||sql.includes("pg_advisory_xact_lock")||sql.startsWith("SELECT id FROM identity_mappings"))return {rows:[]};
   throw new Error("Unexpected database work");
  });
  const release=vi.fn();
  const pool={query,connect:async()=>({query,release})} as unknown as Pool;
- return {service:new C3GarmentQuality(pool,true),query,release};
+ return {service:new C3GarmentQuality(pool,true,undefined,undefined,lifecycle),query,release};
 }
 
 describe("C3 到仓按原外发只读规则分开查看和办理",()=>{
@@ -77,5 +77,32 @@ describe("C3 到仓按原外发只读规则分开查看和办理",()=>{
   const root=qualityFixture({moduleWrite:false});
   expect(await root.service.read({...actor,actorRoles:["root_superuser"]},id)).toMatchObject({canRecord:true});
   expect(root.query.mock.calls.some(([sql])=>sql.includes("member_module_can_write"))).toBe(false);
+ });
+});
+
+describe("C4 原检查边界",()=>{
+ it("未接原生命周期或返回未知/禁办时不向客户端投影入口，Root 也不例外",async()=>{
+  const root={...actor,actorRoles:["root_superuser"]};
+  const defaultService=qualityFixture({recorded:true}).service;
+  expect(defaultService.garmentReworkConfigured).toBe(false);
+  expect(await defaultService.read(root,id)).not.toHaveProperty("originalRework");
+  for(const state of ["unknown","inactive"] as const){
+   const {service}=qualityFixture({recorded:true,lifecycle:async()=>state});
+   expect(await service.read(root,id)).not.toHaveProperty("originalRework");
+  }
+ });
+ it("权威状态可办但 sourcing 只读时保留检查，不给发起权限",async()=>{
+  const lifecycle:GarmentReworkLifecycle=vi.fn(async()=>"active" as const);
+  const denied=qualityFixture({moduleWrite:false,recorded:true,lead:actor.actorId,lifecycle}).service;
+  expect(await denied.read(actor,id)).toMatchObject({result:{qualifiedQuantity:1}});
+  expect(await denied.read(actor,id)).not.toHaveProperty("originalRework");
+  const allowed=qualityFixture({recorded:true,lead:actor.actorId,lifecycle}).service;
+  expect(await allowed.read(actor,id)).toMatchObject({originalRework:{receiptId:id,quantityVersion:version,eventId:photo,maximum:1}});
+  expect(lifecycle).toHaveBeenCalledWith(expect.anything(),{orderId:"order",sourceId:"source"});
+ });
+ it("原入口只信检查身份，禁止前端指定件数和工厂",()=>{
+  const proof={orderId:id,receiptId:version,quantityVersion:version,eventId:photo};
+  expect(GarmentReworkSourceSchema.safeParse(proof).success).toBe(true);
+  expect(GarmentReworkSourceSchema.safeParse({...proof,quantity:2,supplierId:id}).success).toBe(false);
  });
 });
