@@ -2,11 +2,11 @@
   "version": 1,
   "base": "80aa26299462f8cb9ed699eceed3098c213c5192",
   "risk": "full",
-  "sourceFingerprint": "5fa7ddea3c0a7d5f19232a01da8be1d1c2ed06145d9ac07ec7eeaa3597cd6bde",
+  "sourceFingerprint": "ee28a40513695a4141d030be6c1648c3c2d4ed2804f75e019db34ac1677a840b",
   "rules": [
     {
       "rule": "正式发厂后的同一母单生产进度只读取可信执行与原工厂决定。空单、无权、失配及停用不会返回全量。",
-      "source": "原 #1057 母单范围口径及批准的 M3 切片。本地底版串单、候选 A 实报 6/7 与合法 B 为空的原始证据 libfile_fde3_f-2f809293311c81919a54700e0e71a5b7_c8d3bf5d609c8191bce6411a30e94d44",
+      "source": "原 #1057 母单范围口径及批准的 M3 切片。本地底版串单、候选 A 实报 6/7 与合法 B 为空的原始证据 libfile_fde3_f-2f809293311c81919a54700e0e71a5b7_c8d3bf5d609c8191bce6411a30e94d44；本 PR 正式 Review P2 #discussion_r4879250503 后判定按真实主跟单与已核执行取数。",
       "writes": [
         "apps/api/src/server.ts#new ProductionDashboardService",
         "apps/api/src/sourcing/production-dashboard-mother.ts#readProductionDashboardMother",
@@ -32,7 +32,7 @@
       "expectation": "A 位于同一原单显示实报 6/7，B 只读到合法空结果。错母单／工厂决定、他人、关闭或无效绑定明确拒绝，普通旧看板原入口仍能读及返回。",
       "checks": [
         "mother-api-postgres",
-        "mother-lazy-browser"
+        "mother-root-owned-browser"
       ]
     },
     {
@@ -63,29 +63,58 @@
         "mother-lazy-browser",
         "mother-web-build"
       ]
+    },
+    {
+      "rule": "Root 代建外发不改变正式母单的原主跟单归属。仅新母单范围读实绩，旧总看板和报工仍分别走原授权。",
+      "source": "正式 Review https://github.com/lizhonghao31-crypto/dx-rework/pull/1215#discussion_r4879250503 与 0253 既有可信代建规则。",
+      "writes": [
+        "apps/api/src/sourcing/production-dashboard-service.ts#readProductionReportingFacts",
+        "apps/api/src/sourcing/production-reporting-service.ts#readProductionReportingFacts",
+        "tests/acceptance/m2b-first-development/root-scoped-progress.py#Primary merchandiser sees the Root-created mother execution",
+        "tests/acceptance/m2b-first-development/README.md#Root 代建外发单"
+      ],
+      "reads": [
+        "apps/api/src/sourcing/production-dashboard-mother.ts#readProductionDashboardMother",
+        "apps/api/src/sourcing/production-reporting-routes.ts#registerProductionReportingRoutes",
+        "apps/api/migrations/0253_m2c_native_sourcing_budget_binding.sql#guard_c1_sourcing_po_bindings"
+      ],
+      "oldTests": [
+        "tests/integration/sourcing-pr03-postgres.test.ts#reports within assigned scope",
+        "tests/integration/sourcing-pr03-postgres.test.ts#preserves the previous dashboard risk"
+      ],
+      "newTests": [
+        "tests/acceptance/m2b-first-development/root-scoped-progress.py#Same scoped detail reads the report"
+      ],
+      "initialization": "复制已有 0267 合成正式单，正常原预算入口由真正 Root 创建，走原管理批准、原仓管实际发片及已分派驻厂岗原报工。修前和修后同一报告，PG 前后不变。没有迁移、写入协议或旧历史变动。",
+      "dateAndPermission": "保持真实基本看板角色和启用开关。母单归属与执行决定在同一只读事务验证，排除的执行仍排除；不把客户端执行 ID 交给旧报工读取，不改旧授权或给主跟单写入资格。",
+      "expectation": "旧候选列表空、详情 404。候选由同一主跟单原行读到同一笔 2 件有效报工，原 PO 与默认焦点恢复。无关主跟单和错工厂不可查，旧总看板同一用户仍按创建人不显示此单。",
+      "checks": [
+        "mother-root-owned-browser",
+        "mother-legacy-postgres"
+      ]
     }
   ],
   "checks": [
     {
       "id": "mother-api-postgres",
       "kind": "tests",
-      "command": "node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts tests/integration/m2b-first-development-postgres.test.ts -t \"stopped publication, and publication-only merchant lookup\" --reporter=verbose --reporter=json --outputFile.json=../promotion/api.vitest.json",
+      "command": "node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts tests/integration/m2b-first-development-postgres.test.ts -t \"stopped publication, and publication-only merchant lookup\" --reporter=verbose --reporter=json --outputFile.json=../p2/proof/canonical-m2b.vitest.json",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "d8573bf19737ec18bf0df10e3863cac2d219defa",
-      "sourceFingerprint": "5fa7ddea3c0a7d5f19232a01da8be1d1c2ed06145d9ac07ec7eeaa3597cd6bde",
-      "context": "Node 22，标记过的低权限 PG 16.14，两测试库；真 API 进程，命中一个直接受影响原用例，10 条未选。",
-      "startedAt": "2026-12-10T21:02:47Z",
-      "endedAt": "2026-12-10T21:03:00Z",
-      "log": "/workspace/scratch/dx-m3-mother-progress/promotion/api.log",
-      "logSha256": "a47f05587cca7b191a00a7e1f429202da3c66cebc61c55e3ed474e3141f9a6c9",
       "passed": 1,
       "failed": 0,
       "skipped": 10,
+      "testedHead": "48d1f7fe761bf7e746c67688c2cc3d59996c7345",
+      "sourceFingerprint": "ee28a40513695a4141d030be6c1648c3c2d4ed2804f75e019db34ac1677a840b",
+      "context": "Node 22 / 隔离 PostgreSQL 16.14，正常服务进程。实际运行 C2 正式入口与合法空单一条。",
+      "startedAt": "2026-12-10T21:19:19Z",
+      "endedAt": "2026-12-10T21:19:34Z",
+      "log": "/workspace/scratch/dx-m3-mother-progress/p2/proof/canonical-m2b.log",
+      "logSha256": "7b010ea2e4b8ec935dfeb2920477af51ebca522e17679ff6c3c0140e4f9e343f",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ee7fd9aefab1f9cac9830c6a2ca34d4263f23e20f7c9b686acfba98b191c4f5c"
+          "sha256": "6c96dfda31332700aa0892a33e95d13173539b0cc93d0e2e05f27076b498f2d3"
         }
       ]
     },
@@ -104,7 +133,14 @@
       "logSha256": "4b27d0e696801dad894005388e0f603c4cda9a89f2c44f6a164805f7267cbd03",
       "passed": 4,
       "failed": 0,
-      "skipped": 0
+      "skipped": 0,
+      "inputPaths": [
+        "apps/web",
+        "packages",
+        "package.json",
+        "package-lock.json"
+      ],
+      "inputFingerprint": "8da8e8378fed44c22ea2360d2de68368cd442956d2473d70ba324a2800f55ea3"
     },
     {
       "id": "mother-web-build",
@@ -118,7 +154,54 @@
       "startedAt": "2026-12-10T21:01:10Z",
       "endedAt": "2026-12-10T21:01:12Z",
       "log": "/workspace/scratch/dx-m3-mother-progress/promotion/web-build.log",
-      "logSha256": "379fd316a141a2115c4cf3b002368999649e3634014e086f04d3fa543cda3a92"
+      "logSha256": "379fd316a141a2115c4cf3b002368999649e3634014e086f04d3fa543cda3a92",
+      "inputPaths": [
+        "apps/web",
+        "packages",
+        "package.json",
+        "package-lock.json"
+      ],
+      "inputFingerprint": "8da8e8378fed44c22ea2360d2de68368cd442956d2473d70ba324a2800f55ea3"
+    },
+    {
+      "id": "mother-root-owned-browser",
+      "kind": "tests",
+      "command": "DX_P2_BROWSER=checkout/tests/acceptance/m2b-first-development/root-scoped-progress.py DX_P2_OUTPUT=../proof/green bash run-p2.sh stopped p2",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "48d1f7fe761bf7e746c67688c2cc3d59996c7345",
+      "sourceFingerprint": "ee28a40513695a4141d030be6c1648c3c2d4ed2804f75e019db34ac1677a840b",
+      "context": "真实 Chromium 151 和隔离 PostgreSQL 16.14、schema 0267。正常服务，同一具备原批准、原发片及驻厂原报工的 Root 代建测试单。",
+      "startedAt": "2026-12-10T21:19:01Z",
+      "endedAt": "2026-12-10T21:19:09Z",
+      "log": "/workspace/scratch/dx-m3-mother-progress/p2/proof/browser-green.tap",
+      "logSha256": "f2d1dc3dc9fd7ff7df97508e0f266e2a85b62afc3e6080a078eb117ee570d6be"
+    },
+    {
+      "id": "mother-legacy-postgres",
+      "kind": "tests",
+      "command": "node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts tests/integration/sourcing-pr03-postgres.test.ts -t \"reports within assigned scope, corrects append-only|preserves the previous dashboard risk\" --reporter=verbose --reporter=json --outputFile.json=../p2/proof/canonical-legacy.vitest.json",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 96,
+      "testedHead": "48d1f7fe761bf7e746c67688c2cc3d59996c7345",
+      "sourceFingerprint": "ee28a40513695a4141d030be6c1648c3c2d4ed2804f75e019db34ac1677a840b",
+      "context": "Node 22 / 隔离 PostgreSQL 16.14，原范围报工、订正、发货以及旧看板风险读法，直接选择两条。",
+      "startedAt": "2026-12-10T21:19:34Z",
+      "endedAt": "2026-12-10T21:19:44Z",
+      "log": "/workspace/scratch/dx-m3-mother-progress/p2/proof/canonical-legacy.log",
+      "logSha256": "205717bbcf9d1a9ace9f8ef75aa47395dfd339801413b6e31067bf100f699892",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "9ffb97540d24939fd7222cdd94cba5af28bbecc4db4d6ccad2116f5ac8098735"
+        }
+      ]
     }
   ]
 }
