@@ -70,6 +70,11 @@ export class C3GarmentQuality {
     return this.enabled && (isRootActor(actor)
       || actor.actorRoles.includes("quality_control") && await firstDevelopmentActiveRole(db,actor.actorId,"quality_control",lock));
   }
+  private async writeAllowed(db: DB, actor: TrustedActorContext) {
+    // A valid QC role and technical scope grant reads, not an override of
+    // the account's external-production module restriction.
+    return isRootActor(actor)||await memberCanWriteModule(db,actor.actorId,"sourcing");
+  }
   private async technicalScope(db: DB, actor: TrustedActorContext, receipt: Receipt) {
     if(isRootActor(actor))return true;
     if((await db.query("SELECT quality_lead_id FROM digital_qc_supervision_settings WHERE production_order_id=$1 ORDER BY version DESC LIMIT 1",[receipt.orderId])).rows[0]?.quality_lead_id===actor.actorId)return true;
@@ -149,7 +154,7 @@ export class C3GarmentQuality {
     return receipt;
   }
   async authorizeUpload(actor:TrustedActorContext,id:string,quantityVersion:string){
-    if(!await this.role(this.pool,actor))return denied();
+    if(!await this.role(this.pool,actor)||!await this.writeAllowed(this.pool,actor))return denied();
     const r=await this.authorizedReceipt(this.pool,actor,id);
     if(r.quantityVersion!==quantityVersion||r.result)conflict("本批实收数量版本已变或已办理，请重新读取");
   }
@@ -165,14 +170,17 @@ export class C3GarmentQuality {
     if(!await this.role(this.pool,actor))return denied();
     const r=await this.authorizedReceipt(this.pool,actor,id);
     return { receiptId:r.receiptId,quantityVersion:r.quantityVersion,orderNumber:r.orderNumber,poNumber:r.poNumber,
-      color:r.color,supplierName:r.supplierName,quantity:r.quantity,receivedAt:r.receivedDate?null:r.receivedAt,receivedDate:r.receivedDate,result:r.result };
+      color:r.color,supplierName:r.supplierName,quantity:r.quantity,receivedAt:r.receivedDate?null:r.receivedAt,receivedDate:r.receivedDate,
+      result:r.result,canRecord:!r.result&&await this.writeAllowed(this.pool,actor) };
   }
   async record(actor: TrustedActorContext,id:string,input:z.infer<typeof C3GarmentInspectionInput>,key:string) {
     const db=await this.pool.connect();
     try {
       await db.query("BEGIN");
       await new TaskLifecycleRepository(db).holdLifecycleLock();
-      if(!await this.role(db,actor,true))return denied();
+      // Check the live account policy after locking the effective QC role,
+      // before even serving an idempotent response from an older session.
+      if(!await this.role(db,actor,true)||!await this.writeAllowed(db,actor))return denied();
       const prior=await this.authorizedReceipt(db,actor,id);
       const hash=createHash("sha256").update(JSON.stringify([id,input])).digest("hex");
       const saved=await this.idempotency.execute(db,{scope:"receiving.garment_quality.record",actorKey:actor.actorId,key,requestHash:hash,
@@ -220,7 +228,7 @@ export class C3GarmentQuality {
     finally{db.release();}
   }
   async todos(actor: TrustedActorContext, todoId?:string): Promise<TodoResponse[]> {
-    if(!await this.role(this.pool,actor)||!actor.authorizationCapabilities?.includes("todo:view"))return [];
+    if(!actor.authorizationCapabilities?.includes("todo:view")||!await this.role(this.pool,actor)||!await this.writeAllowed(this.pool,actor))return [];
     const params=todoId?[todoId]:[];
     const rows=(await this.pool.query<Receipt>(sql+(todoId?" AND e.event_id=$1":"")+" ORDER BY r.received_at DESC,r.receipt_id",params)).rows;
     const pending:TodoResponse[]=[];

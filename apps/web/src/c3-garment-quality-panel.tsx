@@ -5,7 +5,7 @@ import { createWebUrls } from "../url-contract.js";
 import { createClientRequestId } from "./client-request-id.js";
 
 const { apiUrl, pageUrl } = createWebUrls(import.meta.env.BASE_URL);
-type Receipt = { orderNumber:string; poNumber:string; supplierName:string; quantity:number; quantityVersion:string;
+type Receipt = { orderNumber:string; poNumber:string; supplierName:string; quantity:number; quantityVersion:string; canRecord:boolean;
   result:{eventId?:string;qualifiedQuantity:number;problem:string;attachmentIds?:string[]}|null };
 
 export function C3GarmentQualityPanel({receiptId}:{receiptId:string}) {
@@ -34,7 +34,7 @@ export function C3GarmentQualityPanel({receiptId}:{receiptId:string}) {
     return ()=>controller.abort();
   },[url,version]);
   const submit=async ()=>{
-    if(!receipt || inFlight.current||uploading)return;
+    if(!receipt?.canRecord || inFlight.current||uploading)return;
     if(timeMode==="reported"&&!reported){setError("请选择实际检查完成时间");return;}
     if(!/^\d+$/.test(quantity) || Number(quantity)>receipt.quantity || Number(quantity)<receipt.quantity&&!problem.trim()){
       setError("请核对本批合格数量，存在次品时请填写具体问题");return;
@@ -53,7 +53,7 @@ export function C3GarmentQualityPanel({receiptId}:{receiptId:string}) {
     finally{setBusy(false);inFlight.current=false;}
   };
   const uploadPhotos=async (files:File[])=>{
-    if(!receipt||busy||uploading||!files.length)return;
+    if(!receipt?.canRecord||busy||uploading||!files.length)return;
     if(photos.length+files.length>10){setError("检查图片最多 10 张");return;}
     setUploading(true);setError("");
     const post=async(path:string,body:unknown)=>{
@@ -84,7 +84,7 @@ export function C3GarmentQualityPanel({receiptId}:{receiptId:string}) {
         {receipt.result?<><p>已检查 · 合格 {receipt.result.qualifiedQuantity} 件 {receipt.result.problem}</p>
           {receipt.result.eventId&&receipt.result.attachmentIds?.map((id,index)=><p key={id}><a target="_blank" rel="noreferrer"
             href={`${url}/${receipt.result!.eventId}/photos/${id}`}>查看检查图片 {index+1}</a></p>)}</>
-        :<form onSubmit={event=>{event.preventDefault();void submit();}}>
+        :receipt.canRecord?<form onSubmit={event=>{event.preventDefault();void submit();}}>
           <label className="receiving-field">合格数量<input type="number" min="0" max={receipt.quantity} step="1" value={quantity}
             disabled={busy} onChange={event=>{key.current=null;setQuantity(event.target.value);}}/></label>
           <label className="receiving-field">质量问题<textarea maxLength={1000} value={problem} disabled={busy}
@@ -99,7 +99,7 @@ export function C3GarmentQualityPanel({receiptId}:{receiptId:string}) {
           {photos.map(photo=><p key={photo.id}>{photo.name} <Button type="button" variant="secondary" disabled={busy||uploading}
             onClick={()=>{key.current=null;setPhotos(items=>items.filter(item=>item.id!==photo.id));}}>移除检查图片</Button></p>)}
           <Button type="submit" disabled={busy||uploading}>登记本批质检</Button>
-        </form>}</>:!error&&<p role="status">正在读取原实收批次…</p>}
+        </form>:<p>当前仅可查看，不能登记本批质检。</p>}</>:!error&&<p role="status">正在读取原实收批次…</p>}
     </Surface>
   </main>;
 }

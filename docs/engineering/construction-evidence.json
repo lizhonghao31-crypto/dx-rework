@@ -2,7 +2,7 @@
   "version": 1,
   "base": "5c52b50bdd61eb7c6ee9743c1f19d4e4eff93655",
   "risk": "full",
-  "sourceFingerprint": "d904465f70de618dc0975e420a84a0f2ea7f317b0dc63bb2b0f146ac9c333e8e",
+  "sourceFingerprint": "50adf813babce447742c6173bb10dcae73c7ad34041bca38b5ef8bb508aaae5c",
   "rules": [
     {
       "rule": "保留原数字单真实同订单、准确 PO 和实际发回办理，不更改 Main 旧收货。",
@@ -25,12 +25,12 @@
         "tests/integration/receiving-postgres.test.ts",
         "tests/unit/receiving-board-operations-contract.test.ts"
       ],
-      "initialization": "首收/续收和旧单以 ce1cced 真入口及隔离库录证归档为准，本轮不重跑。真实原单首收及续收记录照旧保留。",
+      "initialization": "首收/续收和旧单以 ce1cced 真入口及隔离库录证归档为准，本轮不重跑。真实原单首收及续收记录照旧保留。 上一精确版本 a6ca9d9 的现场级本地证据仍在 Library 复核包，未经修改；不是本次重新执行。",
       "dateAndPermission": "继续按原厂发回、实际仓管、正确 PO 和批次；旧单不依赖新 QC 配置。",
       "expectation": "历史原首收审计保留，隔离复验由原 Root 只修正一次合成单次品数并形成真实数量版本，不造新的收货事实。",
       "checks": [
-        "receiving-qc-maintenance-unit",
-        "assigned-qc-original-ui"
+        "qc-policy-retained-inputs",
+        "qc-policy-unit"
       ],
       "newTests": [
         "tests/unit/c3-garment-receiving.test.ts"
@@ -52,13 +52,13 @@
       "oldTests": [
         "tests/integration/receiving-postgres.test.ts"
       ],
-      "initialization": "沿原生产管理看板详情和原设置路径。默认试点关闭，无真人赋权、无在厂监督。",
+      "initialization": "沿原生产管理看板详情和原设置路径。默认试点关闭，无真人赋权、无在厂监督。 上一精确版本 a6ca9d9 的现场级本地证据仍在 Library 复核包，未经修改；不是本次重新执行。",
       "dateAndPermission": "用真实活动岗位和本单设置版本，保留 Root 和既有正常技术读范围。",
       "expectation": "三个单 QC 合成账号实测：当前能办，未指派与上一人不能读/写，主管设置实际入原配置形态。",
       "checks": [
-        "assigned-qc-original-ui",
-        "receiving-qc-maintenance-unit",
-        "inactive-source-original-entry"
+        "qc-policy-browser",
+        "qc-policy-unit",
+        "qc-policy-static"
       ],
       "newTests": [
         "tests/unit/c3-garment-quality.test.ts"
@@ -84,14 +84,13 @@
         "tests/integration/receiving-postgres.test.ts",
         "tests/unit/c3-garment-receiving.test.ts"
       ],
-      "initialization": "只从 C3 原收货和显式原厂发回关联读取；原审计保留、不回填，snapshotId 为空用于无已接 SLA 快照的场景。",
+      "initialization": "只从 C3 原收货和显式原厂发回关联读取；原审计保留、不回填，snapshotId 为空用于无已接 SLA 快照的场景。 上一精确版本 a6ca9d9 的现场级本地证据仍在 Library 复核包，未经修改；不是本次重新执行。",
       "dateAndPermission": "保留准确的原数量版本、数量、问题、真实或补报时间和本人照片；在途失权及原外发作废时原入口禁止办理。",
       "expectation": "同键不重写、换键不重复、照片按确切事件访问；原装箱查询读取已收四、已检二、合格一。正式装箱、返工、Release 数字单结案生命周期未接。",
       "checks": [
-        "assigned-qc-original-ui",
-        "receiving-qc-maintenance-unit",
-        "release-packing-reader-adapter",
-        "inactive-source-original-entry"
+        "qc-policy-browser",
+        "qc-policy-unit",
+        "qc-policy-static"
       ],
       "newTests": [
         "tests/unit/c3-garment-quality.test.ts"
@@ -113,95 +112,107 @@
       "oldTests": [
         "tests/unit/main-maintenance-plan.test.ts"
       ],
-      "initialization": "真实非超级用户隔离 PG16 的 0264 与已有业务数据 0265 各走正常工具预检与升级。",
+      "initialization": "真实非超级用户隔离 PG16 的 0264 与已有业务数据 0265 各走正常工具预检与升级。 上一精确版本 a6ca9d9 的现场级本地证据仍在 Library 复核包，未经修改；不是本次重新执行。",
       "dateAndPermission": "迁移逐条指纹、旧完整账本与时间均保持；旧来源外键保留，新增范围只允许同正式单明确事件。",
       "expectation": "两个起点均正式升到 0266，前序账本逐行一致，原收货事实不被改写。",
       "checks": [
-        "receiving-qc-maintenance-unit",
-        "qc-type-lint",
-        "release-packing-reader-adapter"
+        "qc-policy-retained-inputs"
+      ]
+    },
+    {
+      "rule": "外发只读账号叠加 QC 或持有旧页仍不能写到仓检查、上传或完成暂存图片，不得进入可办待办；保留已有技术读取。",
+      "source": "https://github.com/lizhonghao31-crypto/dx-rework/pull/1209#discussion_r4875246035 及平台权限规范 2026-09-15。",
+      "writes": [
+        "apps/api/src/receiving/c3-garment-quality.ts#writeAllowed",
+        "apps/web/src/c3-garment-quality-panel.tsx#canRecord",
+        "tests/unit/c3-garment-quality.test.ts"
+      ],
+      "reads": [
+        "apps/api/src/access/member-module-policy.ts#memberCanWriteModule",
+        "apps/api/src/receiving/receiving-routes.ts#authorizeUpload",
+        "apps/api/src/receiving/c3-garment-quality.ts#canReadPhoto"
+      ],
+      "oldTests": [
+        "tests/unit/member-module-policy.test.ts"
+      ],
+      "initialization": "同一实际成衣收货样本的隔离副本，通过原审计 Root 绑定合成身份，保持一张绑定前的合法旧页；不改迁移或真人权限。",
+      "dateAndPermission": "登记在现事务和有效岗位锁之后查询真实模块写权限。上传意图、确认上传、可办待办及页面共用模块规则，Root 和既有合法读取保留。",
+      "expectation": "修前只读账号看到表单与待办；修后同样例不显示，旧页三入口均拒绝，无新事件、审计或图片绑定。独立 QC 同批签一次、重试读同回执，旧负责人或未分派者不越权，原已绑 PNG 仍可读。",
+      "checks": [
+        "qc-policy-browser",
+        "qc-policy-unit",
+        "qc-policy-static"
+      ],
+      "newTests": [
+        "tests/unit/c3-garment-quality.test.ts"
       ]
     }
   ],
   "checks": [
     {
-      "id": "receiving-qc-maintenance-unit",
-      "kind": "tests",
-      "command": "node node_modules/vitest/vitest.mjs run tests/unit/main-maintenance-plan.test.ts tests/unit/c3-garment-quality.test.ts tests/unit/c3-garment-receiving.test.ts tests/unit/receiving-board-operations-contract.test.ts tests/unit/receiving-defective-quantity.test.ts --reporter=verbose --reporter=json",
+      "id": "qc-policy-browser",
+      "kind": "command",
+      "command": "bash run-qc-policy.sh fix",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "ce1ccedb495349deb2f339b88b1f94f265c07ecc",
-      "sourceFingerprint": "d904465f70de618dc0975e420a84a0f2ea7f317b0dc63bb2b0f146ac9c333e8e",
-      "context": "Node 22，固定整合候选源码。正式维护计划全文件、C3 和原收货断言。",
-      "startedAt": "2026-12-10T15:50:50Z",
-      "endedAt": "2026-12-10T15:50:57Z",
-      "log": "qc-unit.log",
-      "logSha256": "cb8c278fa11e0f7bf5ddfffc2371785b755ec1c18b0e2c1e33a0228e2004b0be",
-      "passed": 169,
+      "testedHead": "a6ca9d90936441afc1d6272e2e9b9d3e75ecd550",
+      "sourceFingerprint": "50adf813babce447742c6173bb10dcae73c7ad34041bca38b5ef8bb508aaae5c",
+      "context": "相同合成订单、真实 Chromium、正式本地服务和隔离非超级用户 PG。应用原 Root 分权规则并比较同批写入前后。测试上传与回看使用本地合成 PNG、没有真人数据。",
+      "startedAt": "2026-12-10T16:06:33Z",
+      "endedAt": "2026-12-10T16:06:46Z",
+      "log": "fix-policy-browser.json",
+      "logSha256": "3857354ae7f24329e197d2391535845cdbce14253c1acd00cc2ee0db26c3b329"
+    },
+    {
+      "id": "qc-policy-unit",
+      "kind": "tests",
+      "command": "node node_modules/vitest/vitest.mjs run tests/unit/c3-garment-quality.test.ts tests/unit/member-module-policy.test.ts tests/unit/c3-garment-receiving.test.ts tests/unit/receiving-board-operations-contract.test.ts tests/unit/receiving-defective-quantity.test.ts --reporter=verbose --reporter=json",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "a6ca9d90936441afc1d6272e2e9b9d3e75ecd550",
+      "sourceFingerprint": "50adf813babce447742c6173bb10dcae73c7ad34041bca38b5ef8bb508aaae5c",
+      "context": "Node 22，现候选正式授权规则、C3 质检与原成衣收货定向单测。只读投影测试在修前失败，在修后通过。",
+      "startedAt": "2026-12-10T16:06:46Z",
+      "endedAt": "2026-12-10T16:06:49Z",
+      "log": "fix-unit.log",
+      "logSha256": "44bd842809d939f77ca69275c67f1f62c3e6ee12f422c97adc1b71789c88979d",
+      "passed": 29,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "73125c141d4e33a0de7a45125a438c0b532a4d17cab1e2401fd8adf93fb46c0d"
+          "sha256": "150edc3a15e59b7c16cb6d949799a9b2a3c92f265a27c3e1b9e438bffb8382cc"
         }
       ]
     },
     {
-      "id": "assigned-qc-original-ui",
+      "id": "qc-policy-static",
       "kind": "command",
-      "command": "bash run-c2-normal-local.sh stopped qc",
+      "command": "eslint <changed TS and TSX> --max-warnings=0 && npm run typecheck --workspace @dx-rework/api && npm run typecheck --workspace @dx-rework/web && git diff --check",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "ce1ccedb495349deb2f339b88b1f94f265c07ecc",
-      "sourceFingerprint": "d904465f70de618dc0975e420a84a0f2ea7f317b0dc63bb2b0f146ac9c333e8e",
-      "context": "真实 Chromium、正常本地 Fastify 与隔离 PostgreSQL。合成钉钉身份从原 Root、生产管理和独立 QC 入口办。复制原真收的 DB，不重造首收或迁移旧检验。",
-      "startedAt": "2026-12-10T15:49:29Z",
-      "endedAt": "2026-12-10T15:49:43Z",
-      "log": "arrival-qc-browser.json",
-      "logSha256": "f7e56ccbf181e5bfd3503b32dc4c2f3747368654ae60f462285b749a7a671f9b"
+      "testedHead": "a6ca9d90936441afc1d6272e2e9b9d3e75ecd550",
+      "sourceFingerprint": "50adf813babce447742c6173bb10dcae73c7ad34041bca38b5ef8bb508aaae5c",
+      "context": "候选实际源文件定向 lint 和两个工作区的 TypeScript，Node 22。",
+      "startedAt": "2026-12-10T16:06:46Z",
+      "endedAt": "2026-12-10T16:07:17Z",
+      "log": "fix-static.log",
+      "logSha256": "155dcb146c7b87cde51a53ca4fdf659091a7f7738702acc4dbba24131d87932c"
     },
     {
-      "id": "release-packing-reader-adapter",
+      "id": "qc-policy-retained-inputs",
       "kind": "command",
-      "command": "node qc-postgres-proof.mjs <arrival-qc-browser.json>",
+      "command": "git diff --exit-code a6ca9d9 -- <unchanged receiving, assignment, policy and migration inputs> && node scripts/check-migrations.mjs",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "ce1ccedb495349deb2f339b88b1f94f265c07ecc",
-      "sourceFingerprint": "d904465f70de618dc0975e420a84a0f2ea7f317b0dc63bb2b0f146ac9c333e8e",
-      "context": "真实 PG；执行固定 Release 原非洗水装箱读取 SQL；缺全域 child_lines，测试 CTE 从原收货和 PO 关系投影，不声称已接装箱流程。",
-      "startedAt": "2026-12-10T15:50:03Z",
-      "endedAt": "2026-12-10T15:50:03Z",
-      "log": "arrival-qc-postgres.json",
-      "logSha256": "ff3054da302f8b975b41ced73b1b34b3ed2ec27cbe9d3dc5811ef0b1450b8093"
-    },
-    {
-      "id": "inactive-source-original-entry",
-      "kind": "command",
-      "command": "bash run-c2-normal-local.sh stopped terminal",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "ce1ccedb495349deb2f339b88b1f94f265c07ecc",
-      "sourceFingerprint": "d904465f70de618dc0975e420a84a0f2ea7f317b0dc63bb2b0f146ac9c333e8e",
-      "context": "真实 Chromium 与原 Root 外发逻辑删除，复制库待办消失，已打开旧页写入拒绝，原质检事件仍在。",
-      "startedAt": "2026-12-10T15:50:03Z",
-      "endedAt": "2026-12-10T15:50:11Z",
-      "log": "source-archive-browser.json",
-      "logSha256": "fe26ad282748825ee50aba194f5a17f4fe800936764c85233ad9b3e7e635cd97"
-    },
-    {
-      "id": "qc-type-lint",
-      "kind": "command",
-      "command": "eslint <changed TS/TSX> --max-warnings=0 && npm run typecheck --workspace @dx-rework/api && npm run typecheck --workspace @dx-rework/web && node scripts/check-migrations.mjs",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "ce1ccedb495349deb2f339b88b1f94f265c07ecc",
-      "sourceFingerprint": "d904465f70de618dc0975e420a84a0f2ea7f317b0dc63bb2b0f146ac9c333e8e",
-      "context": "Node 22，对正式候选差异和迁移指纹运行。",
-      "startedAt": "2026-12-10T15:50:19Z",
-      "endedAt": "2026-12-10T15:50:50Z",
-      "log": "qc-lint.log",
-      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "testedHead": "a6ca9d90936441afc1d6272e2e9b9d3e75ecd550",
+      "sourceFingerprint": "50adf813babce447742c6173bb10dcae73c7ad34041bca38b5ef8bb508aaae5c",
+      "context": "保持上一版已验的成衣首收、续收、旧单及 0264/0265 升至 0266 的候选输入原样，正式清单 266 项，本 P1 没有新迁移或账本变更。",
+      "startedAt": "2026-12-10T16:07:13Z",
+      "endedAt": "2026-12-10T16:07:13Z",
+      "log": "retained-inputs.log",
+      "logSha256": "d2a6a603a73ec627a2172177135911809825229afc098c56bab91dcbea1608fe"
     }
   ]
 }
