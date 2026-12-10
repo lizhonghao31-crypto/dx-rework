@@ -1,7 +1,7 @@
 import type {PoolClient} from "pg";
 import {TechnicalSizeTableSchema} from "@dx-rework/contracts/first-development-paper";
 import type {C2NativeTechnicalReview} from "./c2-native-technical-review.js";
-import {C2NativeWarehouseFabric} from "./c2-native-warehouse-fabric.js";
+import type {C2NativeWarehouseFabric} from "./c2-native-warehouse-fabric.js";
 import {formalHash} from "./formal-order-time.js";
 
 type Order={production_order_id:string;source_id:string;source_round:number;source_version:number;customer_code:string;creation_event_id:string};

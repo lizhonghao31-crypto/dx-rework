@@ -76,8 +76,10 @@ export function registerFormalOrderRoutes(app:FastifyInstance,deps:{orders:Forma
   app.put(readiness+"/responsibility",async(r,rep)=>{noStore(rep);return warehouse.assign(await commercialActor(r),order(r),parse(C2WarehouseAssignment,r.body),key(r));});
   app.get(bulk,async(r,rep)=>{
    noStore(rep);const trusted=await commercialActor(r),id=order(r),view=await warehouse.read(trusted,id);
-   const published=deps.instruction?.nativePublishBoundary?await deps.instruction.readPublished(trusted,id):undefined;
-   return published===undefined?view:{...view,publishedInstruction:published};
+   // Stopping publication must not hide a snapshot that was already published.
+   const published=await deps.instruction?.readPublished(trusted,id);
+   return published===undefined||(published===null&&!deps.instruction?.nativePublishBoundary)
+    ?view:{...view,publishedInstruction:published};
   });
   app.post(bulk+"/fabric-report",async(r,rep)=>{noStore(rep);return warehouse.inspect(await commercialActor(r),order(r),parse(C2FabricReport,r.body),key(r));});
  }

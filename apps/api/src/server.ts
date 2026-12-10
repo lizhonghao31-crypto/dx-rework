@@ -186,7 +186,7 @@ const firstDevelopmentReservation = pilotMode === "off" || !nativeDevelopmentTod
   attachments,
   nativeTasks: nativeDevelopmentTodos,
   clerk: new FirstDevelopmentClerk(database,undefined,true,true),
-  fixedCutting: new FirstDevelopmentFixedCutting(database),
+  fixedCutting: new FirstDevelopmentFixedCutting(database,undefined,true),
   sewing: new FirstDevelopmentSewing(database),
   tail: new FirstDevelopmentTailCheck(database,undefined,nativeReviewAvailable,!nativeTailReviewLocal),
   ...(nativeTechnicalReview?{technicalReview:nativeTechnicalReview}:{}),

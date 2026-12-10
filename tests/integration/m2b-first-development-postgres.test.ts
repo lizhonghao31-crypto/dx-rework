@@ -593,6 +593,37 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       expect(next.status).toBe(200);
       expect(await next.json()).toMatchObject({publishedInstruction:null});
     },true,undefined,true);
+
+    // Stage an existing published snapshot, independently of the missing-readiness
+    // write case above. The original Chromium scenario also publishes this shape
+    // through the merchant entry before stopping intake.
+    const instruction="/digital-production/orders/"+formalOrderId+"/instruction";
+    const bulk="/digital-production/orders/"+formalOrderId+"/bulk-preparation";
+    const draft=await db.query(`SELECT document FROM digital_instruction_documents WHERE production_order_id=$1`,[formalOrderId]);
+    expect(draft.rowCount).toBe(1);
+    const official={...draft.rows[0].document,remarks:"正式制单 V1"};
+    const order={productionOrderId:formalOrderId};
+    const basis={sourceId:source};
+    await db.query(`INSERT INTO digital_instruction_versions
+      (production_order_id,version,order_version,document,order_snapshot,source_round,source_version,published_by)
+      VALUES($1,1,1,$2,$3,1,2,$4)`,[formalOrderId,official,order,merchandiser]);
+    await db.query(`INSERT INTO digital_instruction_preparation_bases
+      (production_order_id,instruction_version,readiness_revision,technical_revision,basis_json)
+      VALUES($1,1,'fixture-readiness','fixture-technical',$2)`,[formalOrderId,basis]);
+    await db.query(`UPDATE digital_instruction_documents SET version=2,published_version=1,document=$2
+      WHERE production_order_id=$1`,[formalOrderId,{...official,remarks:"未发布草稿 V2"}]);
+    await withApi("stopped",async origin=>{
+      const read=await request(origin,manager,bulk);
+      expect(read.status).toBe(200);
+      expect((await read.json()).publishedInstruction).toEqual({version:1,sourceRound:1,sourceVersion:2,document:official,order,basis});
+      expect((await request(origin,unrelatedMerchandiser,bulk)).status).toBe(404);
+      expect((await request(origin,merchandiser,instruction+"/publish",{},"stopped-cannot-publish")).status).toBe(404);
+      expect(await (await request(origin,merchandiser,instruction)).json()).toMatchObject({
+        version:2,publishedVersion:1,document:{remarks:"未发布草稿 V2"},
+      });
+      expect((await db.query(`SELECT version FROM digital_instruction_versions WHERE production_order_id=$1`,[formalOrderId])).rows)
+        .toEqual([{version:1}]);
+    },true,undefined,true);
   }, 90_000);
 
   it("C2 canonical API saves authorized instruction drafts once without publishing or releasing cutting", async () => {
