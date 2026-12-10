@@ -1,408 +1,314 @@
 {
   "version": 1,
-  "base": "00e9fdfd230bfddd24e0321e9e53260c1ddd49f2",
+  "base": "cc861ea8a35654b42ed4678896636edab2c1d2ff",
   "risk": "full",
-  "sourceFingerprint": "98be0c6a868ff1fed83947c80738cbe354241661d23bccc3fa9ddda666be49bd",
+  "sourceFingerprint": "a0ca81135e7105c8bd0a8b000f2625224d44e55c33957826d9c06170059ca6f8",
   "rules": [
     {
-      "rule": "原 0254 账本一次核准五项迁移依赖，新结构不回填历史",
-      "source": "固定发布分支的原职责及临时整合基线；五项 SQL 依次引入采用、板房任务、尾查与复核、物料前置和正式制单版本。",
+      "rule": "仅兼容结构边界准确、头部一致且 MD5 校验一致的 24 字节已识别 JPEG 尾段，原对象、字节和 SHA-256 不变。",
+      "source": "已合入 Main #1205，精确合并提交 4dc602ba5637cd158cdb6b044b07c63ec3d69190。按协作授权只同步这一修复和配套定向测试，不同步 Main 其它代码或数据。",
       "writes": [
-        "apps/api/migrations/0255_m2c_native_formal_preparation_adoption.sql",
-        "apps/api/migrations/0256_m2c_native_development_board_handoff.sql",
-        "apps/api/migrations/0257_m2c_native_tail_review_basis.sql",
-        "apps/api/migrations/0258_m2c_native_prepublication_fabric.sql",
-        "apps/api/migrations/0259_m2c_native_instruction_publication.sql",
-        "apps/api/src/platform/migration-manifest.json",
-        "scripts/deploy/main-maintenance-plans.json",
-        "scripts/deploy/check-main-maintenance-plan.mjs"
-      ],
-      "reads": [
-        "scripts/migrate.mjs",
-        "scripts/deploy/database-state.mjs",
-        "scripts/deploy/apply-main-maintenance.sh"
-      ],
-      "oldTests": [
-        "tests/unit/main-maintenance-plan.test.ts",
-        "tests/integration/m2b-first-development-postgres.test.ts"
-      ],
-      "initialization": "临时基线从全新隔离库装入并确认 0254；同一迁移人直升 0259 后只是追加账本，新事实不回填。",
-      "dateAndPermission": "低权迁移角色仍需 schema/语言/原对象权限；仅缺失且由较早已校验、明确声明的同批 SQL 创建的表允许排入；存在但不属主继续拒绝。",
-      "expectation": "准确旧 254 行一致、五项源码 SHA 与账本一致，合成不属主的现场反例继续拒绝。",
-      "checks": [
-        "review-canonical",
-        "review-preflight",
-        "c2-five-ordered-migrations"
-      ]
-    },
-    {
-      "rule": "首次正式确认按原同单规则登记仅一笔产前采用，保留原草稿及重试",
-      "source": "用户原任务同一正式订单生效，依据正式创建审计，只使用新单有效记录而不回填历史。",
-      "writes": [
-        "apps/api/src/production-platform/formal-order-service.ts",
-        "apps/api/src/production-platform/formal-order-routes.ts",
-        "apps/web/src/formal-order-workspace.tsx",
-        "tests/integration/m2b-first-development-postgres.test.ts",
-        "tests/acceptance/m2b-first-development/c2_preparation_adoption.py"
-      ],
-      "reads": [
-        "apps/api/src/production-platform/c2-native-instruction-readiness.ts",
-        "apps/api/src/production-platform/first-instruction-draft.ts"
-      ],
-      "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts"
-      ],
-      "initialization": "原正式单确认领域时间与开发来源和双 PO 资料先齐备；已有制单草稿不自动进入新发布流。",
-      "dateAndPermission": "设计师、主跟单及生产管理按实际动作权限，同键及自然重复有效控制。",
-      "expectation": "原入口采用一次；关闭时无发布，原草稿仍可保存，不增长正式下游。",
-      "checks": [
-        "review-canonical",
-        "review-preflight"
-      ]
-    },
-    {
-      "rule": "原板房单与开发车板所有权分离，原纸样、裁板、车板到尾查不重复执行",
-      "source": "已审的 Release 开发办理顺序及旧板房动作保留要求，按来源与原提交轮次分流，不按款号或宽泛角色猜测。",
-      "writes": [
-        "apps/api/src/pattern-room/order-service.ts",
-        "apps/api/src/production-platform/first-development-clerk.ts",
-        "apps/api/src/production-platform/first-development-fixed-cutting.ts",
-        "apps/api/src/production-platform/first-development-paper.ts",
-        "apps/api/src/production-platform/first-development-sewing-activation.ts",
-        "apps/api/src/production-platform/first-development-sewing.ts",
-        "apps/api/src/production-platform/first-development-todos.ts",
-        "apps/web/src/first-development-clerk-page.tsx",
-        "apps/web/src/first-development-execution-client.ts",
-        "apps/web/src/first-development-board-work.tsx"
-      ],
-      "reads": [
-        "apps/api/src/pattern-room/order-routes.ts",
-        "apps/api/src/production-platform/first-development-reservation-routes.ts",
-        "apps/web/src/pattern-room-orders-page.tsx"
-      ],
-      "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts",
-        "tests/unit/pattern-room-create-access.test.ts"
-      ],
-      "initialization": "无开发来源绑定的合成旧板房单已在完全关闭下原创建和分派，并在接受模式从同一路径完成、确认收板。",
-      "dateAndPermission": "仅已有同轮源任务的开发车板拒绝普通板房并行写；保留原接单角色、真实轮次和原操作审计；关闭时不开放原生尾查退回或复核改版。",
-      "expectation": "旧单同轮四条原始操作，无试点链接；已由开发车板接管的原单通用接口409而无重复写。",
-      "checks": [
-        "review-canonical",
-        "review-preflight",
-        "review-after"
-      ]
-    },
-    {
-      "rule": "原纸样与任务照片从各自原入口确认，普通合同文件不得误限为技术附件",
-      "source": "按原任务的上传归属校验和普通合同通用文件确认边界；不能以文件后缀替代来源核权。",
-      "writes": [
-        "apps/api/src/tools/attachments.ts",
-        "apps/api/src/production-platform/first-development-reservation-routes.ts"
-      ],
-      "reads": [
-        "apps/api/src/tools/routes.ts",
-        "apps/api/src/production-platform/first-development-paper.ts",
-        "apps/api/src/sourcing/sourcing-contract-return-service.ts"
-      ],
-      "oldTests": [
-        "tests/unit/attachment-service-failures.test.ts",
-        "tests/integration/sourcing-pr03-postgres.test.ts"
-      ],
-      "initialization": "同一普通 PNG 走合同采用的通用确认入口；PLT 确认属于纸样任务，在绑定到已发布技术成果前仍不可作为正式原件下载。",
-      "dateAndPermission": "原任务上传人和附件所属单严格匹配；嘉顺原文员走原合同和对应版本。关闭状态不授予任何额外技术权限。",
-      "expectation": "原通过的合同文件、合同绑定和嘉顺权限反例仍过；PLT 通用确认403、原入口200、绑定后原附件字节相同。",
-      "checks": [
-        "review-canonical",
-        "review-preflight",
-        "review-after"
-      ]
-    },
-    {
-      "rule": "复核与发布默认关闭，按同单的有效技术、采购和实收事实提供只读依据",
-      "source": "沿用原 Release 首版技术采用、精确实收批次与真实合格验布；本轮是受限首版而非退回改版及厂内大货联动。",
-      "writes": [
-        ".env.example",
-        "packages/config/src/index.ts",
-        "apps/api/src/server.ts",
-        "apps/web/src/App.tsx",
-        "apps/api/src/production-platform/c2-native-technical-review.ts",
-        "apps/api/src/production-platform/first-development-tail-check.ts",
-        "apps/web/src/digital-development-create-form.tsx",
-        "apps/web/src/first-development-size-review.tsx",
-        "apps/api/src/production-platform/c2-native-preparation-material.ts",
-        "apps/api/src/production-platform/c2-native-warehouse-fabric.ts",
-        "apps/web/src/c2-preparation-material-panel.tsx",
-        "apps/web/src/c2-warehouse-fabric-page.tsx"
-      ],
-      "reads": [
-        "apps/api/src/production-platform/c2-native-instruction-readiness.ts",
-        "apps/api/src/production-platform/formal-order-routes.ts"
-      ],
-      "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts",
+        "apps/api/src/tools/file-content-validation.ts#validateJpegWithKnownTrailer",
+        "tests/fixtures/jpeg-known-trailer.ts",
+        "tests/unit/file-content-validation.test.ts",
         "tests/unit/attachment-service-failures.test.ts"
       ],
-      "initialization": "只在明确试点接受、已正式启用且同单已采用的边界登记目标事实；客户认可、纸样复核、当前版本和同一合格报告都已在旧候选实办并取回。",
-      "dateAndPermission": "设计师、纸样岗位、跟单、仓管、生产管理各做原动作；发布关闭下新版客户复核和发布接口404；退回及改版不启用。",
-      "expectation": "闭合配置和旧入口验证，复用同源码的双 PO 100 米、实收 60+40 及同轮技术依据，不重复实办。",
+      "reads": [
+        "apps/api/src/tools/attachments.ts#finalizePending",
+        "apps/api/src/tools/routes.ts",
+        "apps/api/src/pattern-room/order-routes.ts",
+        "apps/web/src/receiving-page.tsx"
+      ],
+      "oldTests": [
+        "tests/unit/file-content-validation.test.ts",
+        "tests/integration/public-tools-postgres.test.ts"
+      ],
+      "initialization": "从 #1206 后临时分支 cc861ea8a35654b42ed4678896636edab2c1d2ff 的正常应用及 0259 账本隔离运行，业务兼容差异与 Main #1205 完全一致；合同与关联入口用合成单，只有指定文件为现有已批准原件。",
+      "dateAndPermission": "模拟跟单、仓管及板房身份依原权限进入；不触及真实合同、用户、日期、生产库或对象。",
+      "expectation": "#1207 原冻结版本指定原件、PNG/PDF 与实际原岗位边界的既有证据单独保留；本地修订不改 JPEG 校验和附件服务，原校验器及附件定向通过。",
       "checks": [
-        "review-canonical",
-        "review-preflight",
-        "review-after"
+        "receipt-jpeg-scope",
+        "receipt-preflight"
       ]
     },
     {
-      "rule": "制单发布只落同版快照，生产管理不读到后续可编辑草稿",
-      "source": "固定 Release 原发布校验，保持本轮无大货任务和裁床写入。",
+      "rule": "移除合同专用上传阶段续传；未提交的批次清理页面状态，确认保存结果只复用原凭证。",
+      "source": "已合入 Main #1205，精确合并提交 4dc602ba5637cd158cdb6b044b07c63ec3d69190。按协作授权只同步这一修复和配套定向测试，不同步 Main 其它代码或数据。",
       "writes": [
-        "apps/api/src/production-platform/c2-native-instruction-readiness.ts",
-        "apps/api/src/production-platform/first-instruction-draft.ts",
-        "apps/web/src/production-instruction-panel.tsx",
-        "packages/contracts/src/first-development/production-instruction.ts"
+        "apps/web/src/sourcing-workspace-page.tsx#uploadContractReturn",
+        "apps/web/src/sourcing-contract-return-upload.ts#uploadContractReturnBatch",
+        "docs/requirements/sourcing-supplier-production-v1.0.md",
+        "tests/unit/sourcing-contract-return-upload.test.ts",
+        "tests/acceptance/contract-return-files-browser.mjs"
       ],
       "reads": [
-        "apps/api/src/production-platform/formal-order-routes.ts",
-        "apps/web/src/c2-warehouse-fabric-page.tsx"
+        "apps/api/src/sourcing/sourcing-contract-return-service.ts",
+        "apps/web/src/sourcing-contract-return-files.tsx",
+        "apps/api/src/sourcing/jiashun-contract-clerk-scope.ts"
       ],
       "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts"
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/integration/jiashun-contract-clerk-postgres.test.ts"
       ],
-      "initialization": "从已独核 ae2e9045 持久证据继承已采用、合格验布、尾查和客户复核以及正式快照；候选代码身份保持不变。",
-      "dateAndPermission": "原岗位的真实原入口，期望版本须与同单有效技术和验布一致，旧依据、缺验和错岗不写发布事实。",
-      "expectation": "同一 V1 被生产管理只读回；草稿 V2 不顶 V1；一个审计、发布回执和正式版，无新增裁床。",
+      "initialization": "从 #1206 后临时分支 cc861ea8a35654b42ed4678896636edab2c1d2ff 的正常应用及 0259 账本隔离运行，业务兼容差异与 Main #1205 完全一致；合同与关联入口用合成单，只有指定文件为现有已批准原件。",
+      "dateAndPermission": "保持账号、厂别、合同版本、首次时钟与历史权限；只使用隔离测试身份，没有任何业务历史重写。",
+      "expectation": "同一原合同版桌面存三份，刷新原查看器逐一读回，原跟单操作。带有效前半和损坏后半批不占额度，不显示重试上传；暂存后的回执核对、越权和转厂/版本原语义保留。",
       "checks": [
-        "review-canonical",
-        "review-preflight",
-        "review-after"
+        "receipt-unit",
+        "receipt-pg",
+        "receipt-browser",
+        "receipt-preflight"
       ]
     },
     {
-      "rule": "原文员已安排车板时，真实裁板完成由同一原车板服务接管一次",
-      "source": "GitHub #1206 独立审查 4871365466：正常服务构造器须接上已存在的车板激活流程，不改变既有资格或同轮语义。",
+      "rule": "达到回签数量或字节额度只关新上传，已经开始的同合同版本、同幂等请求可以确认原结果；真实权限及版本不放宽。",
+      "source": "GitHub #1207 审查 4872158851。对比 #1205 Main 合并和之前基线，问题同源，不是同步偏差；本地只收口 #1207。",
       "writes": [
-        "apps/api/src/server.ts#new FirstDevelopmentFixedCutting"
+        "apps/api/src/sourcing/sourcing-contract-return-service.ts#canConfirmSave",
+        "apps/api/src/sourcing/sourcing-routes.ts#includeSaveConfirmation",
+        "apps/web/src/sourcing-contract-return-upload.ts#canConfirmContractReturnSave",
+        "apps/web/src/sourcing-workspace-page.tsx#canConfirmPendingContractReturn",
+        "packages/contracts/src/sourcing.ts#canConfirmSave",
+        "tests/integration/sourcing-pr03-postgres.test.ts#allocates three files and 20 MB",
+        "tests/unit/sourcing-contract-return-upload.test.ts#keeps an authorized original save confirmable"
       ],
       "reads": [
-        "apps/api/src/production-platform/first-development-fixed-cutting.ts#activateFirstDevelopmentSewing",
-        "apps/api/src/production-platform/first-development-sewing-activation.ts",
-        "apps/api/src/pattern-room/order-service.ts#本轮由原开发车板流程办理"
+        "apps/api/src/sourcing/jiashun-contract-clerk-scope.ts",
+        "apps/web/src/sourcing-contract-return-upload.ts#confirmedContractReturnVersionFiles"
       ],
       "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts#C2 normal formal confirmation records one preparation adoption while publication stays closed"
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/unit/sourcing-contract-return-upload.test.ts"
       ],
-      "initialization": "同一原文员实际保存车板计划后保留冻结 PG 初始点，原裁板待办已 ready，当时还没有车板任务。",
-      "dateAndPermission": "正常服务切停收，原裁板岗与文员、车板岗分别用本人的合成账号。全球关闭时不挂原生路由，保留非原生板房路径。",
-      "expectation": "旧候选同一完成没有经办人；修后同轮唯一车板待办并完成，原分工、同键幂等与旧板房双入口拒绝实测。",
+      "initialization": "用权限实际存在的合成合同 V1、相同提交附件和不同账号完成原入口用例，旧版 V2 经实际款号修改生成。现有 GET 默认格式不变，新增投影只随显式查询返回。",
+      "dateAndPermission": "确认资格沿用原监控、当前版本、厂别和角色校验，但不依赖剩余额度。未改 POST、事务、幂等、权限、三件或 20 MiB 原限制。",
+      "expectation": "原请求已落账时自动读回及显式同键重放均只确认，不追加文件或审计。原请求未落账时能从已有按钮同键得到 HTTP 409 额度拒绝并退出待确认。未分配岗位 403，旧版 409，真撤权后现有会话 401，均不写入、不重传。",
       "checks": [
-        "review-after",
-        "review-canonical",
-        "review-lint"
-      ]
-    },
-    {
-      "rule": "停止接收后原生产管理只读既有正式制单，不读 V2 草稿也不产生新发布",
-      "source": "GitHub #1206 独立审查 4871365479：读既有正式快照不应依赖新发布写入口开启。",
-      "writes": [
-        "apps/api/src/production-platform/formal-order-routes.ts#readPublished",
-        "tests/integration/m2b-first-development-postgres.test.ts#C2 normal formal confirmation records one preparation adoption while publication stays closed"
-      ],
-      "reads": [
-        "apps/api/src/production-platform/first-instruction-draft.ts#readPublished",
-        "apps/web/src/c2-warehouse-fabric-page.tsx#原已发布大货制单",
-        "apps/api/src/production-platform/c2-native-warehouse-fabric.ts"
-      ],
-      "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts#C2 normal formal confirmation records one preparation adoption while publication stays closed"
-      ],
-      "initialization": "复用原流程已形成的双 PO 正式 V1 与后续草稿 V2；强制仅用同一采用单，已有正式快照和原草稿均不改身份。",
-      "dateAndPermission": "还是原生产管理或原有效 Root 范围，仓管、设计师和他单跟单不可读正式制单；停收时写路由不注册，旧单不被采纳。",
-      "expectation": "同一正式 V1 在原生产页面及 API 可读，草稿 V2 独立；跟单停收发布 404，历史正式版与回执都只有一笔。",
-      "checks": [
-        "review-after",
-        "review-canonical",
-        "review-lint"
-      ]
-    },
-    {
-      "rule": "只用于类型推导的读布类按现有 lint 政策使用类型导入",
-      "source": "自动 Light 48531958400 的 lint 149101355962 明确要求 C2NativeWarehouseFabric 使用 type-only import。",
-      "writes": [
-        "apps/api/src/production-platform/c2-native-instruction-readiness.ts#import type {C2NativeWarehouseFabric}"
-      ],
-      "reads": [
-        "apps/api/src/production-platform/first-instruction-draft.ts#nativeInstructionReadiness"
-      ],
-      "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts#C2 normal formal confirmation records one preparation adoption while publication stays closed"
-      ],
-      "initialization": "类型引用的实际解析与已经通过的产前依据计算不变；本次无配置、迁移、初始化或持久数据变化。",
-      "dateAndPermission": "类型导入不参与业务授权，不改仓管、跟单与生产管理角色责任及时间依据。",
-      "expectation": "原失败在本地仓库 lint 被复现，修订后同一仓库 lint 与 API 编译通过。",
-      "checks": [
-        "review-lint",
-        "review-build",
-        "review-canonical"
+        "receipt-unit",
+        "receipt-pg",
+        "receipt-browser",
+        "receipt-lint",
+        "receipt-build",
+        "receipt-typecheck",
+        "receipt-preflight"
       ]
     }
   ],
   "checks": [
     {
-      "id": "c2-five-ordered-migrations",
-      "kind": "command",
+      "id": "receipt-unit",
       "status": "passed",
-      "exitCode": 0,
-      "command": "bash tools/verify-five-migrations.sh <evidence-directory>",
-      "testedHead": "205c9616a3f98939ceef0290403b3d2ef9296d2d",
-      "sourceFingerprint": "f4a10b4aa0fb3dab4685304d67576edaa6a6729e6fcf2b11ccb13df6a8cb3b97",
-      "context": "真实隔离 PG16.14；00e9fdf 的完整 0254 账本；低权所有者依原维护工具校验、执行 0255–0259；验证不属主的现存表继续拒绝与旧 254 账本字节不变。",
-      "startedAt": "2026-12-10T10:56:16Z",
-      "endedAt": "2026-12-10T10:56:21Z",
-      "log": "evidence/migrations.log",
-      "logSha256": "1557ad8a228eaadb080aaccf1fe24b3af71af00de5658890c73dc877be7e8e8d",
-      "inputPaths": [
-        "apps/api/migrations",
-        "apps/api/src/platform/migration-manifest.json"
-      ],
-      "inputFingerprint": "f573bc3974d74eb6f7fbb7f7e657e1462a439c3866ef79ca1616685f7d1b018a"
-    },
-    {
-      "id": "review-after",
-      "kind": "command",
-      "exitCode": 0,
-      "status": "passed",
-      "command": "bash tools/run-review.sh stopped review-after && node tools/query-proof.mjs review-after",
-      "testedHead": "fcf7afea486b3265b6554293bafe7d6fa6f54733",
-      "sourceFingerprint": "57b46b3b1862f6239a48db02825e616110a4673bb0713c5e445a98b115e16fbf",
-      "startedAt": "2026-12-10T11:21:00Z",
-      "endedAt": "2026-12-10T11:21:14Z",
-      "log": "evidence/review-after.log",
-      "logSha256": "b60c344f6b0b392a19ae1ab054f18787388c29dfd1d0831488d9858d0a4172a6",
-      "context": "正常编译 server.js、Chromium、低权限 PG16；使用同一验布/正式制单样本及同一原裁板待办相同初始快照。接受阶段用原文员 UI 预排，停止接收后用原裁板、车板、跟单和生产管理入口，非 Acceptance Lab。",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "package.json",
-        "package-lock.json"
-      ],
-      "inputFingerprint": "c17b6479cba3f8c3a7c67fc60564d73c851e6cd368a16ee2e904cf9a177f792e",
-      "databaseProofSha256": "8453c9a7f58b44fc1b56f58e6ec6e8c5e559d997b3ed030965a088b417e6ac33"
-    },
-    {
-      "id": "review-build",
-      "kind": "command",
-      "exitCode": 0,
-      "status": "passed",
-      "command": "npm run build -w @dx-rework/api",
-      "testedHead": "fcf7afea486b3265b6554293bafe7d6fa6f54733",
-      "sourceFingerprint": "57b46b3b1862f6239a48db02825e616110a4673bb0713c5e445a98b115e16fbf",
-      "startedAt": "2026-12-10T11:19:59Z",
-      "endedAt": "2026-12-10T11:20:15Z",
-      "log": "evidence/review-build.log",
-      "logSha256": "c9493b47bf7234d5eb62cea780d266010c1a0374e8d89e98a877f46749bf8dc7",
-      "context": "Node 22 编译实际 API 与字体资源，从编译后的 server.js 启动验收。",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "package.json",
-        "package-lock.json"
-      ],
-      "inputFingerprint": "c17b6479cba3f8c3a7c67fc60564d73c851e6cd368a16ee2e904cf9a177f792e"
-    },
-    {
-      "id": "review-canonical",
       "kind": "tests",
       "exitCode": 0,
-      "status": "passed",
-      "command": "vitest run --config vitest.postgres-immediate.config.ts --reporter=default --reporter=json --outputFile=<report> tests/integration/m2b-first-development-postgres.test.ts -t \"default off hides|normal startup in accepting|keeps legacy role|C2 normal formal confirmation|C2 canonical API saves\"",
-      "testedHead": "cd5dd8fc318274ad251a329a13493afb66fe6756",
-      "sourceFingerprint": "98be0c6a868ff1fed83947c80738cbe354241661d23bccc3fa9ddda666be49bd",
-      "startedAt": "2026-12-10T11:22:23Z",
-      "endedAt": "2026-12-10T11:22:45Z",
-      "log": "evidence/review-canonical.log",
-      "logSha256": "6e4ab8e56f31748c5afa2fce0ebee373981942a40c5a90eb2198f18166231631",
-      "context": "canonical marked 隔离 PostgreSQL，原正常 API；5 项选中试点、旧角色、正式确认、草稿及停收读正式版。停收读取正例在套件中仅装配既有快照；实际业务写入来自隔离 Chromium 原入口。",
-      "passed": 5,
+      "command": "vitest run tests/unit/sourcing-contract-return-upload.test.ts",
+      "testedHead": "dbd317e14608fa04863e2b6f74a4f569bc7e3f47",
+      "sourceFingerprint": "a0ca81135e7105c8bd0a8b000f2625224d44e55c33957826d9c06170059ca6f8",
+      "startedAt": "2026-12-10T12:25:28Z",
+      "endedAt": "2026-12-10T12:25:29Z",
+      "context": "13 项回签客户端正反例，权限裁剪、旧版拒绝、同键核对与上传重选边界。",
+      "log": "evidence/unit.log",
+      "logSha256": "30594ff5353864c56018f912dbf3307837ad03c3c31ae43f212797f27e9f29af",
+      "passed": 13,
       "failed": 0,
-      "skipped": 6,
+      "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "8592775192eae18f88796a599bbfdd67e228a496699009faaa03d0946603c870"
+          "sha256": "adf535eb8be7d9676ac5a565aab16d8257a9fe062ae96b919c089c89c73f63fa"
         }
       ]
     },
     {
-      "id": "review-lint",
-      "kind": "command",
-      "exitCode": 0,
+      "id": "receipt-pg",
       "status": "passed",
-      "command": "npm run lint",
-      "testedHead": "cd5dd8fc318274ad251a329a13493afb66fe6756",
-      "sourceFingerprint": "98be0c6a868ff1fed83947c80738cbe354241661d23bccc3fa9ddda666be49bd",
-      "startedAt": "2026-12-10T11:22:23Z",
-      "endedAt": "2026-12-10T11:22:44Z",
-      "log": "evidence/review-lint.log",
-      "logSha256": "d361ac9bfda80738d223ed5e56dcf1cc2097526d7e1279a47146dada9637efcc",
-      "context": "复用 Light 对应仓库 lint，Node 22 以 --max-warnings=0 检两个业务改动及纯类型引用修订。"
+      "kind": "tests",
+      "exitCode": 0,
+      "command": "DX_REWORK_TEST_SUITE_KIND=postgres vitest run --config vitest.postgres-immediate.config.ts --maxWorkers=1 --testTimeout=60000 --hookTimeout=120000 tests/integration/sourcing-pr03-postgres.test.ts -t \"allocates three files and 20 MB|enforces Jiashun transfer, history, version, ownership and revocation|hides transfer uploads until the current PDF is ready\"",
+      "testedHead": "dbd317e14608fa04863e2b6f74a4f569bc7e3f47",
+      "sourceFingerprint": "a0ca81135e7105c8bd0a8b000f2625224d44e55c33957826d9c06170059ca6f8",
+      "startedAt": "2026-12-10T12:25:28Z",
+      "endedAt": "2026-12-10T12:25:42Z",
+      "context": "低权限隔离 PostgreSQL，容量 20 MiB 以及三件、旧版、换厂和嘉顺撤权等三条已选定向用例。",
+      "log": "evidence/pg.log",
+      "logSha256": "fff6ee00cbf10256bd6fded9c5dc02297f8bdd3c1fd2e07093b1b999f3362c41",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 95,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "197e55653da85f4377e10f59f0e95508795535819f10c3ca076e4992ffada2e8"
+        }
+      ]
     },
     {
-      "id": "review-preflight",
+      "id": "receipt-jpeg-scope",
+      "status": "passed",
+      "kind": "tests",
+      "exitCode": 0,
+      "command": "vitest run tests/unit/file-content-validation.test.ts tests/unit/attachment-service-failures.test.ts",
+      "testedHead": "dbd317e14608fa04863e2b6f74a4f569bc7e3f47",
+      "sourceFingerprint": "a0ca81135e7105c8bd0a8b000f2625224d44e55c33957826d9c06170059ca6f8",
+      "startedAt": "2026-12-10T12:27:09Z",
+      "endedAt": "2026-12-10T12:27:11Z",
+      "context": "调用共享 JPEG 校验及附件服务的既有定向测试。原授权原件和 PNG/PDF 的浏览器证据沿用冻结 #1207 之前验收；并发测试只使用合成 PNG。",
+      "log": "evidence/jpeg-scope.log",
+      "logSha256": "6faf3bd0a084ca560cdb9b030b3605bf2bfe5ce73875212b19c8186b68872d04",
+      "passed": 36,
+      "failed": 0,
+      "skipped": 0,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "b43afeffd71fd029630fc20ab6f677f62ce4c61b214885005a86955f027f2386"
+        }
+      ]
+    },
+    {
+      "id": "receipt-browser",
+      "status": "passed",
       "kind": "command",
       "exitCode": 0,
+      "command": "bash tools/run-receipt-proof.sh off after && node tools/check-receipt-quota-db.mjs after",
+      "testedHead": "dbd317e14608fa04863e2b6f74a4f569bc7e3f47",
+      "sourceFingerprint": "a0ca81135e7105c8bd0a8b000f2625224d44e55c33957826d9c06170059ca6f8",
+      "startedAt": "2026-12-10T12:26:07Z",
+      "endedAt": "2026-12-10T12:26:34Z",
+      "context": "预先在 #1207 原始提交真实复现。修后使用相同原页面与独立登录的跟单、生产管理、Root 和只读者，真实 PostgreSQL 数据、仅注入 HTTP 回执丢失。新上传端不复跑。",
+      "log": "evidence/after-browser.log",
+      "logSha256": "3f63feab8cf2318275a422ccaddaf00573c06e8c7e6d5e2d52b51859a525fcb8",
+      "businessEvidence": [
+        {
+          "path": "evidence/source-comparison.log",
+          "sha256": "fdb79803a7e37de824e3b43e02f50ef75600e13843f584b6ee6a762744c3d4c4"
+        },
+        {
+          "path": "evidence/before-browser.log",
+          "sha256": "6f2dfeac2450d9ad29e1eec65726e18449b276a6fee756e330b3928018d7b11e"
+        },
+        {
+          "path": "evidence/receipt-before.json",
+          "sha256": "40af993cb4ee431fd67b461d4edbf5786b33661f65f30e14b75256f688fd7c37"
+        },
+        {
+          "path": "evidence/db-before.json",
+          "sha256": "fdeea7b74d898ba3bbce68d15a884cee7d55c3fb44be123303469cadfaabc15e"
+        },
+        {
+          "path": "evidence/receipt-after.json",
+          "sha256": "9f278489be0ac249e02b2d5ba8008993cb5a43961ff7132a314c8b8376b9696c"
+        },
+        {
+          "path": "evidence/db-after.json",
+          "sha256": "b160e4787dee8996f64916367d4c527d6b8d6e1aa84f9492b6be253f20a9a5cc"
+        },
+        {
+          "path": "evidence/after-postgres.log",
+          "sha256": "08ebaaf97602d617f283a4ea5ae430bd75f9e2867a18651791e851539702d0ff"
+        }
+      ]
+    },
+    {
+      "id": "receipt-lint",
       "status": "passed",
-      "command": "BASE_SHA=00e9fdfd230bfddd24e0321e9e53260c1ddd49f2 npm run test:preflight",
-      "testedHead": "cd5dd8fc318274ad251a329a13493afb66fe6756",
-      "sourceFingerprint": "98be0c6a868ff1fed83947c80738cbe354241661d23bccc3fa9ddda666be49bd",
-      "startedAt": "2026-12-10T11:22:23Z",
-      "endedAt": "2026-12-10T11:22:27Z",
-      "log": "evidence/review-preflight.log",
-      "logSha256": "fdaaaeb8bc0de51778d607418879ba1994e22dfceca271f5c109e36e0b49f003",
-      "context": "按当前真实临时整合基线执行仓库规范、结构及测试计划检查，不替代远端最终门禁。"
+      "kind": "command",
+      "exitCode": 0,
+      "command": "npm run lint",
+      "testedHead": "dbd317e14608fa04863e2b6f74a4f569bc7e3f47",
+      "sourceFingerprint": "a0ca81135e7105c8bd0a8b000f2625224d44e55c33957826d9c06170059ca6f8",
+      "startedAt": "2026-12-10T12:25:28Z",
+      "endedAt": "2026-12-10T12:25:50Z",
+      "context": "精确候选的仓库 ESLint 检查。",
+      "log": "evidence/lint.log",
+      "logSha256": "d361ac9bfda80738d223ed5e56dcf1cc2097526d7e1279a47146dada9637efcc"
+    },
+    {
+      "id": "receipt-build",
+      "status": "passed",
+      "kind": "command",
+      "exitCode": 0,
+      "command": "npm run build --workspaces --if-present",
+      "testedHead": "dbd317e14608fa04863e2b6f74a4f569bc7e3f47",
+      "sourceFingerprint": "a0ca81135e7105c8bd0a8b000f2625224d44e55c33957826d9c06170059ca6f8",
+      "startedAt": "2026-12-10T12:25:15Z",
+      "endedAt": "2026-12-10T12:25:40Z",
+      "context": "Node 22 编译真实 API/Web 并运行原浏览器。",
+      "log": "evidence/build.log",
+      "logSha256": "0f20102edd5b3518b4e86a2855053dac9ad9aad6487dad38a87931b710e78895"
+    },
+    {
+      "id": "receipt-typecheck",
+      "status": "passed",
+      "kind": "command",
+      "exitCode": 0,
+      "command": "npm run typecheck",
+      "testedHead": "dbd317e14608fa04863e2b6f74a4f569bc7e3f47",
+      "sourceFingerprint": "a0ca81135e7105c8bd0a8b000f2625224d44e55c33957826d9c06170059ca6f8",
+      "startedAt": "2026-12-10T12:27:09Z",
+      "endedAt": "2026-12-10T12:27:45Z",
+      "context": "Node 22 执行全部工作区类型检查。",
+      "log": "evidence/typecheck.log",
+      "logSha256": "6d081bfaba9bfcd0c9d46e3b2b0437c2b2e3a89b8db719bdd9715c0c4f01d988"
+    },
+    {
+      "id": "receipt-preflight",
+      "status": "passed",
+      "kind": "command",
+      "exitCode": 0,
+      "command": "BASE_SHA=cc861ea8a35654b42ed4678896636edab2c1d2ff npm run test:preflight",
+      "testedHead": "dbd317e14608fa04863e2b6f74a4f569bc7e3f47",
+      "sourceFingerprint": "a0ca81135e7105c8bd0a8b000f2625224d44e55c33957826d9c06170059ca6f8",
+      "startedAt": "2026-12-10T12:27:09Z",
+      "endedAt": "2026-12-10T12:27:14Z",
+      "context": "在原临时目标上执行现行预检，不是远端 Full。",
+      "log": "evidence/preflight.log",
+      "logSha256": "28b42a118bb9bf78415c6f1ba01e1c890fdd883cb092f0028d88122d68d9574a"
     }
   ],
   "execution": {
+    "testedHead": "dbd317e14608fa04863e2b6f74a4f569bc7e3f47",
     "targetRef": "unified-p-m1-release-convergence-20261208",
-    "testedHead": "cd5dd8fc318274ad251a329a13493afb66fe6756",
-    "sourceCompare": "相对已审核 3bdefb6，本地仅补三处 API 接线/导入和停收回归；无变更 SQL、授权、业务快照形状或发布门槛。失效的整树结果留作历史，不冒充本提交跑过。",
-    "legacyRules": "全局关闭不挂试点路由；直接原板房入口仍能办理。已有源任务所有权保护不跟着开关消失，避免历史轮次双写。尾查退回与复核改版未开启未实办。",
-    "unverified": [
-      "尾查退回和复核改版未开放、未实办。",
-      "无不合格后的另行授权使用分支、无大货派工裁床，本轮不扩。",
-      "候选只在本地；#1206 远端仍是原审核提交。没有推送、重跑 Light、远端 Full、合并或部署。"
-    ],
-    "historicalRecords": [
+    "linkedOriginalPr": 1205,
+    "sourceMerge": "4dc602ba5637cd158cdb6b044b07c63ec3d69190",
+    "historicalEvidence": [
       {
-        "name": "00e9fdf-inherited-construction-evidence.json",
-        "sha256": "bca893bbef5267dccad2dd71f862cea9919eeb5e9a77a6f4b086b3708844063a",
-        "location": "history/00e9fdf-inherited-construction-evidence.json"
+        "sourceCommit": "cc861ea8a35654b42ed4678896636edab2c1d2ff",
+        "originalPath": "docs/engineering/construction-evidence.json",
+        "path": "evidence/temporary-base-construction-evidence.json",
+        "sha256": "6003605912c4f1790bebbc1bad9cbeba874bb2dd0b3848564cd92def0ad407b1"
       },
       {
-        "name": "6229715-adoption-construction-evidence.json",
-        "sha256": "aae4fa1bc96c131a00573e11557613cb048e16774624dc3aab73e51308177583",
-        "location": "history/6229715-adoption-construction-evidence.json"
+        "sourceCommit": "4dc602ba5637cd158cdb6b044b07c63ec3d69190",
+        "originalPath": "docs/engineering/construction-evidence.json",
+        "path": "evidence/main-1205-construction-evidence.json",
+        "sha256": "312f73cac82b938ae28be93069f2f9ec8dbbe40b2fbddc4c97c6d030f3000680"
       },
       {
-        "name": "pr1206-construction-before-review.json",
-        "sha256": "92799661afb746ef055db3893112547bcc9070b4bfab9eeca154d1ab385f7e89",
-        "location": "history/pr1206-construction-before-review.json",
-        "originalCloseoutLibraryId": "libfile_fde3_f-6a0c8bd914a08191949b15d1ee79bcdf_c8d3bf5d609c8191bce6411a30e94d44"
+        "sourceCommit": "8d413df852cc8eccc7f9869af8c1a65826fef860",
+        "originalPath": "docs/engineering/construction-evidence.json",
+        "path": "evidence/reviewed-sync-construction-evidence.json",
+        "sha256": "b9031460aa28e0dd2fada77b18ad83473466858f3a95b883b3feadfd0e8d924b"
+      },
+      {
+        "sourceCommit": "8d413df852cc8eccc7f9869af8c1a65826fef860",
+        "originalLibraryLink": "https://chatgpt.com/library?file_id=libfile_fde3_f-1221f061ec3c81918a65d94d9ed910b9_c8d3bf5d609c8191bce6411a30e94d44",
+        "scope": "已核确切原件、PNG/PDF、三件额度与共用附件原作业的 #1207 原始候选证据，非本次重跑。"
       }
     ],
-    "historicalPublicationEvidence": {
-      "head": "ae2e9045faf3b3d6aba593404c15ab9ba47df194",
-      "libraryId": "libfile_fde3_f-c8aae7943cf48191941c823eeb04696e_c8d3bf5d609c8191bce6411a30e94d44",
-      "dbProofSha256": "71f56eb9bfb85fa92459e6e44983e572ef9fd7b7290659956576c6a016415a4e"
-    },
-    "reviewFixes": {
-      "reviewUrl": "https://github.com/lizhonghao31-crypto/dx-rework/pull/1206#pullrequestreview-6278633570",
-      "reviewedHead": "3bdefb619765749fe011da0dd7fb989091458fea",
-      "runtimeVerifiedHead": "fcf7afea486b3265b6554293bafe7d6fa6f54733",
-      "canonicalVerifiedHead": "cd5dd8fc318274ad251a329a13493afb66fe6756",
-      "beforeBrowserSha256": "13e0f1569fcf7688ac8f3e45aa9ab95a878a62b866eadc05da8b251a9a590666",
-      "fixedBrowserSha256": "dc9594361c1cb10f941800e6340feba2fba1cf3f30227f867965f1d85402c3d9",
-      "beforePgSha256": "db7170a5a6a867bdbd3285b40f01c27c0a311f5ab0035f21dc2e6569b78acde0",
-      "fixedPgSha256": "8453c9a7f58b44fc1b56f58e6ec6e8c5e559d997b3ed030965a088b417e6ac33"
+    "unverified": [
+      "未触碰共享 Acceptance、生产、真实钉钉 WebView 或阿里云 OSS；原件不进库、不进新证据包。",
+      "未重跑无关入口，不将历史浏览器与 149 项定向套件写成该修订新跑。",
+      "未推送，未再次开 PR，未开远端 Full，未合并或部署，未动 Main。"
+    ],
+    "reportedReviewFinding": {
+      "pr": 1207,
+      "id": 4872158851,
+      "originalHead": "8d413df852cc8eccc7f9869af8c1a65826fef860",
+      "sourceInMain": "4dc602ba5637cd158cdb6b044b07c63ec3d69190",
+      "sourceComparison": {
+        "path": "evidence/source-comparison.log",
+        "sha256": "fdb79803a7e37de824e3b43e02f50ef75600e13843f584b6ee6a762744c3d4c4"
+      }
     }
   }
 }

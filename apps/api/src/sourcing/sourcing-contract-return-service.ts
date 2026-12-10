@@ -72,7 +72,7 @@ export class SourcingContractReturnService {
         && (actor.actorId === creator || actor.actorId === additional) && capabilities.includes("sourcing:contract:record");
   }
 
-  async get(actor: TrustedActorContext, sourcingCaseId: string) {
+  async get(actor: TrustedActorContext, sourcingCaseId: string, includeSaveConfirmation = false) {
     this.assertReader(actor);
     const clerk=isJiashunClerk(actor.actorRoles);
     const allowedDocuments=clerk ? await this.clerkScope.allowedDocumentIds(actor,sourcingCaseId) : null;
@@ -162,14 +162,19 @@ export class SourcingContractReturnService {
     // Display additions together only when they belong to the same recorded contract version.
     const currentFiles=current ? [...versions.values()].filter(version=>version.signedContractDocumentId===current.signedContractDocumentId)
       .reverse().flatMap(version=>version.attachments) : [];
+    const hasCapacity=totals.count<3 && Number(totals.bytes)<MAX_UPLOAD_BYTES;
+    // Confirmation uses the original write authority and version, not room for new files.
+    const canConfirmSave=status.contractReturnMonitoring && currentDocumentAllowed && (!clerk || row.current_contract_status==="ready")
+      && row.current_contract_accepts_upload && (hasCapacity || includeSaveConfirmation)
+      && await this.canUpload(actor,row.created_by,row.additional_merchandiser_user_id);
 
     return { ...status,contractReturnCycleId:clerk&&!currentDocumentAllowed?null:row.return_cycle_id,uploadedByName:status.contractReturnMonitoring && currentDocumentAllowed ? row.uploader_name : null,
       currentContractReturned:currentDocumentAllowed && row.current_contract_returned,
       currentContractDocumentId:currentDocumentAllowed ? row.current_contract_document_id : null,
       signedContractDocumentId:current?.signedContractDocumentId ?? null,
       signedContractVersion:current?.signedContractVersion ?? null,signedContractNumber:current?.signedContractNumber ?? null,
-      canUpload: status.contractReturnMonitoring && currentDocumentAllowed && (!clerk || row.current_contract_status==="ready") && row.current_contract_accepts_upload
-        && totals.count < 3 && Number(totals.bytes) < MAX_UPLOAD_BYTES && await this.canUpload(actor,row.created_by,row.additional_merchandiser_user_id),
+      canUpload:canConfirmSave && hasCapacity,
+      ...(includeSaveConfirmation ? {canConfirmSave} : {}),
       uploadedFileCount:totals.count,uploadedTotalBytes:Number(totals.bytes),
       attachments:currentFiles,history };
   }

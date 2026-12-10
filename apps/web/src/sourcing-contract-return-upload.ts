@@ -1,12 +1,41 @@
 import type { SourcingContractReturnResponse } from "@dx-rework/contracts";
 import { SubmissionRequestError } from "./submission-validation.js";
 
-export type ContractReturnUpload = {
-  files: File[];
+export type ContractReturnSubmission = {
   attachmentIds: string[];
   key: string;
-  expectedContractDocumentId?: string | null;
+  expectedContractDocumentId: string | null;
 };
+
+export function canConfirmContractReturnSave(
+  value: Pick<SourcingContractReturnResponse,"canUpload"|"canConfirmSave"|"currentContractDocumentId"> | null,
+  displayedDocumentId:string|null|undefined,
+  pending:ContractReturnSubmission|null,
+):boolean {
+  return !!value && !!pending && (value.canConfirmSave??value.canUpload)
+    && value.currentContractDocumentId===pending.expectedContractDocumentId
+    && displayedDocumentId===pending.expectedContractDocumentId;
+}
+
+type UploadPhase = "prepare" | "transfer" | "verify";
+
+export function contractReturnUploadFailure(file: File, phase: UploadPhase, error: unknown): string {
+  const prefix = `本次回签未保存：《${file.name}》`;
+  const chooseAgain = "请从原上传入口重新选择本批文件。";
+  if (error instanceof SubmissionRequestError) {
+    if (error.status === 401) return `${prefix}未完成上传，登录已失效。请重新登录后回传。`;
+    if (error.status === 403) return `${prefix}未完成上传，账号无回传权限或订单已转厂。请核对订单及权限。`;
+    if (error.status === 409 && error.code === "INVALID_STATE_TRANSITION") {
+      return `${prefix}未完成上传，订单或合同版本已变化。请刷新合同版本再选文件。`;
+    }
+    if (phase === "verify" && error.status === 422 && error.code === "ATTACHMENT_METADATA_MISMATCH") {
+      return `${prefix}未通过校验，文件内容或上传信息不符。请先确认原文件可打开，再从原上传入口重新选择本批文件。`;
+    }
+  }
+  const reason = phase === "transfer" ? "未传输成功，请检查网络。" : phase === "verify"
+    ? "未能完成文件校验。" : "未能开始上传。";
+  return `${prefix}${reason}${chooseAgain}`;
+}
 
 export const CONTRACT_RETURN_MAX_FILES = 3;
 export const CONTRACT_RETURN_MAX_BYTES = 20 * 1024 * 1024;
@@ -17,6 +46,20 @@ const CONTRACT_RETURN_MIME_TYPES = ["application/pdf", "image/jpeg", "image/png"
 export function isContractReturnVersionConflict(error: unknown): boolean {
   return error instanceof SubmissionRequestError && error.status === 409 && error.code === "INVALID_STATE_TRANSITION"
     && error.message === "合同版本已变化，请重新打开当前合同并回传对应版本";
+}
+
+// These rejections occur after the key lookup, under the original order lock.
+// A replay with a previously committed key would instead return its receipt.
+export function isContractReturnSaveRejected(error: unknown): error is SubmissionRequestError {
+  return error instanceof SubmissionRequestError && (
+    error.status === 400 && error.code === "VALIDATION_ERROR"
+      && error.message === "当前合同版本回签须为 1 至 3 个 PDF/JPG/PNG 文件，累计不超过 20 MB，且文件必须属于当前上传人"
+    || error.status === 409 && error.code === "INVALID_STATE_TRANSITION" && [
+      "当前转厂合同尚未生成完成，请生成后再回传签署文件",
+      "旧版回签附件不能用于当前合同，请重新上传新版签署文件",
+      "当前合同版本回签文件累计最多 3 个，已保存文件和历史版本保留，不能再追加",
+    ].includes(error.message)
+  );
 }
 
 export function formatContractReturnSize(bytes: number): string {
@@ -101,15 +144,13 @@ export function contractReturnFileError(files: readonly Pick<File, "type" | "siz
     ? "当前合同版本回签文件累计最多 3 个 PDF/JPG/PNG，合计不超过 20 MB" : null;
 }
 
-// Keep ready uploads during a partial failure. Submit the business event only after all files are ready.
-export async function finishContractReturnUpload(
-  pending: ContractReturnUpload,
+// The batch exists only for this invocation. No partial result can become a
+// save request or be reused by a later file selection.
+export async function uploadContractReturnBatch(
+  files: readonly File[],
   upload: (file: File) => Promise<string>,
-): Promise<{ attachmentIds: string[]; key: string; expectedContractDocumentId?: string | null }> {
-  while (pending.attachmentIds.length < pending.files.length) {
-    const file = pending.files[pending.attachmentIds.length]!;
-    pending.attachmentIds.push(await upload(file));
-  }
-  return { attachmentIds: [...pending.attachmentIds], key: pending.key,
-    ...(pending.expectedContractDocumentId !== undefined ? { expectedContractDocumentId: pending.expectedContractDocumentId } : {}) };
+): Promise<string[]> {
+  const attachmentIds: string[] = [];
+  for (const file of files) attachmentIds.push(await upload(file));
+  return attachmentIds;
 }

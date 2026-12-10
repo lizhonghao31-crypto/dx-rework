@@ -350,6 +350,7 @@ export const SourcingContractReturnResponseSchema = z.object({
   contractReturnOverdueHours: z.number().int().nonnegative().nullable(),
   uploadedByName: z.string().nullable(),
   canUpload: z.boolean(),
+  canConfirmSave: z.boolean().optional(),
   uploadedFileCount: z.number().int().nonnegative().optional(),
   uploadedTotalBytes: z.number().int().nonnegative().optional(),
   currentContractReturned: z.boolean().default(false),

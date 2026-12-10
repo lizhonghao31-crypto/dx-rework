@@ -611,10 +611,11 @@ export function registerSourcingRoutes(
   }
 
   if (dependencies.contractReturns) {
-    app.get<{ Params: { sourcingCaseId: string } }>(
+    app.get<{ Params: { sourcingCaseId: string }; Querystring: { includeSaveConfirmation?: string } }>(
       "/sourcing/cases/:sourcingCaseId/contract-return",
       async (request) => SourcingContractReturnResponseSchema.parse(
-        await dependencies.contractReturns!.get(await readActor(request,caseId(request.params.sourcingCaseId)),caseId(request.params.sourcingCaseId)),
+        await dependencies.contractReturns!.get(await readActor(request,caseId(request.params.sourcingCaseId)),
+          caseId(request.params.sourcingCaseId),request.query.includeSaveConfirmation==="1"),
       ),
     );
     app.post<{ Params: { sourcingCaseId: string } }>(
