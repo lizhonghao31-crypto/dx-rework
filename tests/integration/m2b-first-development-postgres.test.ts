@@ -13,6 +13,7 @@ import type { FirstInstructionDraft, SaveFirstInstructionDraft } from "@dx-rewor
 import { formalCompanyNodes, type FormalOrderReceipt } from "@dx-rework/contracts/first-development-formal";
 import { beijingCalendarDate } from "@dx-rework/contracts/first-development-calendar";
 import { createFirstDevelopmentClerkTask, prepareFirstDevelopmentBoardTasks } from "../../apps/api/src/production-platform/development-first-handoffs.js";
+import { technicalDocumentFingerprint } from "../../apps/api/src/production-platform/first-development-paper.js";
 import { assertTestDatabaseTarget } from "../../scripts/test-database-safety.mjs";
 import { createOwnedPostgresSchema, ownedPostgresSchema, releaseOwnedPostgresSchema } from "../helpers/owned-postgres-schema.js";
 
@@ -27,6 +28,7 @@ const retainedClerk = randomUUID();
 const manager = randomUUID();
 const secondClerk = randomUUID();
 const cutter = randomUUID();
+const revisionTailInspector = randomUUID();
 const merchandiser = randomUUID();
 const unrelatedMerchandiser = randomUUID();
 const prefix = "/digital-production/sources/numbered-drafts";
@@ -100,6 +102,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     await user(manager, "m2b-configuration-manager", ["production_management"]);
     await user(secondClerk, "m2b-second-clerk", ["development_clerk"]);
     await user(cutter, "m2b-cutter", ["pattern_room_worker"]);
+    await user(revisionTailInspector, "c2-revision-tail-inspector", ["pattern_room_tail_inspector"]);
     await user(merchandiser, "c2-primary-merchandiser", ["order_merchandiser"]);
     await user(unrelatedMerchandiser, "c2-unrelated-merchandiser", ["order_merchandiser"]);
   });
@@ -343,11 +346,11 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     expect((await db.query("SELECT count(*)::int total FROM digital_order_number_claims")).rows[0].total).toBe(0);
   });
 
-  async function seedInstructionOrder(merchant: string, preConfirmation = false) {
+  async function seedInstructionOrder(merchant: string, preConfirmation = false, revision = false) {
     const source = randomUUID(), order = randomUUID(), task = randomUUID(), route = randomUUID();
     const board = randomUUID(), round = randomUUID(), plan = randomUUID(), standard = randomUUID();
-    const style = preConfirmation ? "C2-PREPARATION-NEW" : "C2-CANONICAL-001";
-    const customer = preConfirmation ? "C2PREPARATION" : "C2CANONICAL", date = "2027-04-20";
+    const style = revision ? "C2-REVISION-001" : preConfirmation ? "C2-PREPARATION-NEW" : "C2-CANONICAL-001";
+    const customer = revision ? "C2REVISION" : preConfirmation ? "C2PREPARATION" : "C2CANONICAL", date = "2027-04-20";
     const time = { now: "2027-01-09T15:30:00.000Z", scenarioId: null, revision: 0 };
     const orderDraft = { customerCode: customer, productGroup: "男装", designStyleNo: "", temporaryStyleNo: null,
       orderDate: "2027-01-09", contractDeliveryDate: null, lines: [{
@@ -711,6 +714,112 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       expect((await db.query(`SELECT version FROM digital_instruction_versions WHERE production_order_id=$1`,[formalOrderId])).rows)
         .toEqual([{version:1}]);
     },true,undefined,true);
+  }, 90_000);
+
+  it("C2 keeps the original changes-required review actionable and refuses reapproval before revision", async () => {
+    const { order, source } = await seedInstructionOrder(merchandiser, false, true);
+    const paper = randomUUID(), tail = randomUUID(), confirmation = randomUUID();
+    const artifact = randomUUID(), plot = randomUUID();
+    const clock = "2027-01-10T00:00:00.000Z";
+
+    // Seed only the established prerequisites in this suite's isolated schema.
+    // The original changes-required feedback and assigned review are written by
+    // the accepting API below, not constructed by the fixture.
+    const client = await db.connect();
+    try {
+      await client.query("BEGIN");
+      const { document, route_instance_id: route } = (await client.query(`SELECT d.document,t.route_instance_id
+        FROM digital_development_documents d JOIN digital_production_tasks t USING(task_id) WHERE d.source_id=$1`, [source])).rows[0];
+      await client.query(`INSERT INTO digital_preparation_rule_adoptions
+        (adoption_id,resource_kind,resource_id,revision,rule_version,basis_revision,reason,standards,
+         acknowledged_by,adopted_by,creation_event_id,business_time)
+        SELECT $1,'order',o.production_order_id,1,'production-readiness-20261101','creation:'||e.id::text,
+          'C2 isolated current adoption','{"draftMinutes":1440,"finalMinutes":1440}',e.actor_id,e.actor_id,e.id,jsonb_build_object('now',$3::text)
+        FROM digital_production_orders o JOIN audit_events e ON e.id=o.creation_event_id WHERE o.production_order_id=$2`,
+      [randomUUID(), order, clock]);
+      for (const [id, kind, role, assignee, state] of [
+        [paper, "development_pattern", "pattern_room_worker", cutter, "completed"],
+        [tail, "development_tail_check", "pattern_room_tail_inspector", revisionTailInspector, "completed"],
+        [confirmation, "development_confirmation", "sample_designer", candidate, "ready"],
+      ]) {
+        await client.query(`INSERT INTO digital_production_task_access(task_id,source_id,task_kind,required_role,assignee_id,created_by)
+          VALUES($1,$2,$3,$4,$5,$6)`, [id, source, kind, role, assignee, candidate]);
+        await client.query(`INSERT INTO digital_production_tasks
+          (task_id,node_key,state,route_version,occurrence,route_instance_id,entered_at,completed_at)
+          VALUES($1,$2,$3,1,1,$4,$5,CASE WHEN $3='completed' THEN $5::timestamptz ELSE NULL END)`, [id, kind, state, route, clock]);
+      }
+      await client.query("INSERT INTO digital_production_task_dependencies(task_id,predecessor_id) VALUES($1,$2)", [confirmation, tail]);
+      await client.query(`INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,
+        uploaded_by,entity_type,entity_id,status,ready_at)
+        VALUES($1,$2,'synthetic-original.plt','application/octet-stream',24,repeat('a',64),$3,'digital_development',$4,'ready',$5)`,
+      [plot, "isolated-test/" + plot, cutter, source, clock]);
+      await client.query(`INSERT INTO digital_development_attachment_bindings(attachment_id,source_id,bound_by)
+        VALUES($1,$2,$3)`, [plot, source, cutter]);
+      await client.query(`INSERT INTO digital_development_upload_purposes(attachment_id,source_id,task_id,purpose)
+        VALUES($1,$2,$3,'纸样成果')`, [plot, source, paper]);
+      await client.query(`INSERT INTO digital_development_artifact_heads
+        (artifact_set_id,source_id,round_number,scope_ref,current_version,published_version) VALUES($1,$2,1,'整款',1,1)`,
+      [artifact, source]);
+      const body = { baseSizeTable: { unit: "cm", sizes: ["M"], baseSize: "M", gradingNote: "", templateRef: null,
+        measurements: [{ pointId: randomUUID(), name: "胸围", method: "平量", tolerance: "0.5", values: ["98"] }] },
+        consumptionRows: [], pltAttachmentIds: [plot], basedOnFinalComment: null, note: "" };
+      await client.query(`INSERT INTO digital_development_artifact_versions
+        (artifact_set_id,version,source_id,round_number,scope_ref,task_id,status,document_version,document_fingerprint,body,created_by,created_at)
+        VALUES($1,1,$2,1,'整款',$3,'published',2,$4,$5,$6,$7)`,
+      [artifact, source, paper, technicalDocumentFingerprint(DevelopmentDocumentSchema.parse(document)), body, cutter, clock]);
+      await client.query(`INSERT INTO digital_development_route_facts
+        (fact_id,source_id,task_id,route_version,kind,payload,actor_id) VALUES($1,$2,$3,1,'尾查通过',$4,$5)`,
+      [randomUUID(), source, tail, { inspection: { artifactRef: { id: artifact, version: 1 } } }, revisionTailInspector]);
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally { client.release(); }
+
+    const path = "/digital-production/sources/" + source + "/execution/technical";
+    const feedback = { roundNumber: 1, scopeRef: "整款", expectedVersion: 0, isFinal: true, decision: "changes_required",
+      text: "客户要求先修改胸围", evidenceRefs: [], evidenceNote: "隔离回归", occurredAt: null };
+    let original: { commentId: string; version: number; reviewTaskId: string };
+    await withApi("accepting", async origin => {
+      const response = await request(origin, candidate, path + "/comments", feedback, "revision-original-feedback");
+      expect(response.status, "the original designer actually records changes-required before intake stops").toBe(200);
+      original = await response.json() as typeof original;
+      expect(original).toMatchObject({ commentId: expect.any(String), version: 1, reviewTaskId: expect.any(String) });
+    }, true, undefined, true);
+    const { commentId, version, reviewTaskId } = original!;
+    const state = async () => (await db.query(`SELECT t.state,a.assignee_id,r.decision,
+      (SELECT count(*)::int FROM digital_development_size_review_requests WHERE source_id=q.source_id) AS reviews,
+      (SELECT count(*)::int FROM digital_development_final_comments WHERE source_id=q.source_id AND decision='approved') AS approvals
+      FROM digital_development_size_review_requests q JOIN digital_production_tasks t USING(task_id)
+      JOIN digital_production_task_access a USING(task_id) LEFT JOIN digital_development_size_review_results r USING(review_id)
+      WHERE q.task_id=$1 AND q.final_comment_id=$2`, [reviewTaskId, commentId])).rows[0];
+    const unchanged = { state: "ready", assignee_id: cutter, decision: null, reviews: 1, approvals: 0 };
+    expect(await state()).toEqual(unchanged);
+
+    // Check stopped first. The old accepting service could incorrectly write
+    // both a reuse result and another approval. Soft assertions retain both
+    // observations on that red run instead of stopping at the first response.
+    for (const mode of ["stopped", "accepting"] as const) {
+      await withApi(mode, async origin => {
+        const reuse = await request(origin, cutter, path + "/size-review", { taskId: reviewTaskId, expectedReviewVersion: 1,
+          finalCommentId: commentId, finalCommentVersion: version, decision: "reuse", artifactSetId: artifact,
+          artifactVersion: 1, note: "旧纸样不可用于结掉待改版任务" }, mode + "-wrong-reuse");
+        expect.soft(reuse.status, mode + ": original task refuses reuse of the old paper").toBe(409);
+        expect.soft(await state(), mode + ": wrong reuse must not complete the assigned task or write a result").toEqual(unchanged);
+
+        const approval = await request(origin, candidate, path + "/comments", { ...feedback, expectedVersion: version,
+          decision: "approved", text: "不能在任务实际改版前登记客户复批" }, mode + "-premature-reapproval");
+        expect.soft(approval.status, mode + ": original designer cannot reapprove before a real revision").toBe(409);
+        expect.soft(await state(), mode + ": no new approval or substitute task").toEqual(unchanged);
+
+        const read = await request(origin, cutter, path + "/size-reviews/" + reviewTaskId);
+        expect.soft(read.status, mode + ": the original review remains visible to its assignee").toBe(200);
+        if (read.ok) expect.soft(await read.json(), mode + ": original review remains actionable only as a revision").toMatchObject({
+          sourceId: source, taskId: reviewTaskId, comment: { commentId, version, decision: "changes_required" },
+          canReuse: false, result: null, revision: { expectedVersion: 1, publishedForTask: false },
+        });
+      }, true, undefined, true);
+    }
   }, 90_000);
 
   it("C2 canonical API saves authorized instruction drafts once without publishing or releasing cutting", async () => {
