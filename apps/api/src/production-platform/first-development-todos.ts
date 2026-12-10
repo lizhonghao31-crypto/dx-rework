@@ -7,6 +7,7 @@ import {ApplicationError} from "../platform/errors.js";
 import {readC2MaterialEvidence} from "./c2-native-cutting-readiness.js";
 import {nativeFirstDevelopmentScope} from "./first-development-publication.js";
 import {stoppedSizeReviewScope} from "./c2-stopped-size-review-scope.js";
+import {nativeChangesReviewScope} from "./c2-native-first-revision-scope.js";
 import {stoppedAdmittedFirstRound,stoppedFirstPublicationPending,stoppedFinalApprovalPending,stoppedOriginalConfirmation} from "./c2-stopped-first-round-scope.js";
 
 const labels={
@@ -116,7 +117,7 @@ export class FirstDevelopmentTodoProvider{
            WHEN 'development_size_review' THEN EXISTS(
              SELECT 1 FROM digital_development_size_review_requests q
              WHERE q.task_id=t.task_id AND q.source_id=a.source_id AND q.round_number=t.route_version
-               AND q.scope_ref='整款' AND ${stoppedSizeReviewScope})
+               AND q.scope_ref='整款' AND (${stoppedSizeReviewScope} OR ${nativeChangesReviewScope}))
            WHEN 'development_tail_check' THEN ${stoppedAdmittedFirstRound}
              AND (t.state='completed' OR ${stoppedFirstPublicationPending})
            WHEN 'development_confirmation' THEN ${stoppedAdmittedFirstRound} AND ${stoppedOriginalConfirmation}

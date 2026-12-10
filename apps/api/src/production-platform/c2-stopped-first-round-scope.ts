@@ -1,3 +1,5 @@
+import {nativeRevisedForLatestFeedback} from "./c2-native-first-revision-scope.js";
+
 // These predicates are embedded only in native first-round queries with the
 // fixed aliases s (source), d (current published document), t (original task).
 export const stoppedAdmittedFirstRound = `EXISTS(
@@ -11,9 +13,10 @@ export const stoppedFirstPublicationPending = `NOT EXISTS(
  SELECT 1 FROM digital_production_orders o JOIN digital_instruction_documents doc USING(production_order_id)
  WHERE o.source_id=s.source_id AND doc.published_version IS NOT NULL)`;
 
-export const stoppedFinalApprovalPending = `(${stoppedFirstPublicationPending} AND NOT EXISTS(
+export const stoppedFinalApprovalPending = `(${stoppedFirstPublicationPending} AND (NOT EXISTS(
  SELECT 1 FROM digital_development_final_comments c
- WHERE c.source_id=s.source_id AND c.round_number=1 AND c.scope_ref='整款' AND c.is_final))`;
+ WHERE c.source_id=s.source_id AND c.round_number=1 AND c.scope_ref='整款' AND c.is_final)
+ OR ${nativeRevisedForLatestFeedback}))`;
 
 export const stoppedOriginalConfirmation = `(t.node_key='development_confirmation' AND t.route_version=1
  AND t.occurrence=1 AND t.state IN ('ready','completed') AND EXISTS(

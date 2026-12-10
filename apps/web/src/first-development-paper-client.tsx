@@ -12,6 +12,20 @@ type PaperState={
 type Write={path:string;body:unknown;key:string};
 type Grant={attachmentId:string;uploadMethod:"POST";uploadUrl:string;uploadFields:Record<string,string>};
 
+export async function uploadFirstPaperPlot(base:string,input:File,taskScope?:{taskId:string;purpose:string}){
+ if(!/\.plt$/i.test(input.name)||!input.size)throw Error("请选择非空的 .plt 纸样原件");
+ const file=new File([input],input.name,{type:"application/octet-stream",lastModified:input.lastModified});
+ const grant=await firstDevelopmentExecutionRequest<Grant>(base+"/upload-intents","POST",
+   {filename:file.name,mimeType:file.type,sizeBytes:file.size,sha256:await sha256Hex(file),...taskScope});
+ if(grant.uploadMethod!=="POST")throw Error("暂未收到有效上传授权");
+ const form=new FormData();
+ for(const [key,value] of Object.entries(grant.uploadFields))form.append(key,value);
+ form.append("file",file);
+ if(!(await fetch(grant.uploadUrl,{method:"POST",body:form,credentials:"omit"})).ok)throw Error("PLT 上传未完成");
+ await firstDevelopmentExecutionRequest(base+"/attachments/"+grant.attachmentId+"/finalize","POST");
+ return {id:grant.attachmentId,name:file.name};
+}
+
 export function useFirstDevelopmentPaper(source:string,taskId:string){
  const base=`digital-production/sources/${source}/execution`;
  const [state,setState]=useState<PaperState|null>(null),[files,setFiles]=useState<Array<{id:string;name:string}>>([]),[busy,setBusy]=useState(false);
@@ -54,17 +68,8 @@ export function useFirstDevelopmentPaper(source:string,taskId:string){
    active.current=true;setBusy(true);setError("");
    try{
      for(const input of files){
-       if(!/\.plt$/i.test(input.name)||!input.size)throw Error("请选择非空的 .plt 纸样原件");
-       const file=new File([input],input.name,{type:"application/octet-stream",lastModified:input.lastModified});
-       const grant=await firstDevelopmentExecutionRequest<Grant>(base+"/upload-intents","POST",
-         {filename:file.name,mimeType:file.type,sizeBytes:file.size,sha256:await sha256Hex(file),taskId,purpose});
-       if(grant.uploadMethod!=="POST")throw Error("暂未收到有效上传授权");
-       const form=new FormData();
-       for(const [key,value] of Object.entries(grant.uploadFields))form.append(key,value);
-       form.append("file",file);
-       if(!(await fetch(grant.uploadUrl,{method:"POST",body:form,credentials:"omit"})).ok)throw Error("PLT 上传未完成");
-       await firstDevelopmentExecutionRequest(base+"/attachments/"+grant.attachmentId+"/finalize","POST");
-       setFiles(previous=>[...previous,{id:grant.attachmentId,name:file.name}]);
+       const ready=await uploadFirstPaperPlot(base,input,{taskId,purpose});
+       setFiles(previous=>[...previous,ready]);
      }
    }catch(reason){setError(reason instanceof Error?reason.message:"纸样附件校验失败");}
    finally{active.current=false;setBusy(false);}
