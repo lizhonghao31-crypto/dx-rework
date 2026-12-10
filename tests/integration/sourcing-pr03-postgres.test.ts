@@ -4988,6 +4988,10 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     const oldFiles=[await makeFile(10*1024*1024),await makeFile(10*1024*1024)];
     const first=await contractReturns.submit(contractActor(),id,oldFiles,randomUUID(),old.sourcingContractDocumentId);
     expect(first).toMatchObject({uploadedFileCount:2,uploadedTotalBytes:20*1024*1024,canUpload:false});
+    expect(first).not.toHaveProperty("canConfirmSave");
+    const merchConfirm={...contractActor(),authorizationCapability:"sourcing:view"};
+    expect(await contractReturns.get(merchConfirm,id,true)).toMatchObject({canUpload:false,canConfirmSave:true,
+      currentContractDocumentId:old.sourcingContractDocumentId});
     const history=(await database.query("SELECT * FROM sourcing_contract_return_submissions WHERE sourcing_case_id=$1 ORDER BY revision",[id])).rows;
     await service.requestFactoryChange(managerActor(),id,{supplierId:replacementFactoryId,unitPrice:"15.5",changeReason:"TEST-version-quota"},randomUUID());
     const current=(await contractService.getCurrent(rootActor(),id)).item!;
@@ -5003,6 +5007,8 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     await contractReturns.submit(contractActor(),id,[fresh[1]!],randomUUID(),current.sourcingContractDocumentId);
     const finished=await contractReturns.submit(contractActor(),id,[await makeFile(512*1024)],randomUUID(),current.sourcingContractDocumentId);
     expect(finished).toMatchObject({uploadedFileCount:3,uploadedTotalBytes:20*1024*1024,canUpload:false,currentContractReturned:true,contractReturnedAt:firstCurrentReturn.contractReturnedAt});
+    expect(await contractReturns.get(merchConfirm,id,true)).toMatchObject({canUpload:false,canConfirmSave:true,
+      currentContractDocumentId:current.sourcingContractDocumentId});
     expect((await database.query("SELECT * FROM sourcing_contract_return_submissions WHERE submission_id=$1",[history[0].submission_id])).rows[0]).toEqual(history[0]);
     expect((await contractReturns.get({...rootActor(),authorizationCapability:"sourcing:view"},id)).history.flatMap(version=>version.attachments).map(file=>file.attachmentId)).toEqual(expect.arrayContaining(oldFiles));
     expect((await database.query("SELECT count(*)::int AS n FROM sourcing_contract_return_attachments link JOIN sourcing_contract_return_submissions submission USING(submission_id) WHERE submission.sourcing_case_id=$1",[id])).rows[0].n).toBe(5);

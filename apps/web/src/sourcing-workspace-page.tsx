@@ -2,7 +2,7 @@ import { ScheduleSourcingContractSchema, type ScheduleSourcingContract, type Sou
 import { SourcingContractReturnFiles } from "./sourcing-contract-return-files.js";
 import { SourcingPriceReapplicationPanel } from "./sourcing-price-reapplication.js";
 import { SearchableSelect } from "./search-select.js";
-import { CONTRACT_RETURN_MAX_BYTES, CONTRACT_RETURN_MAX_FILES, confirmedContractReturnVersionFiles, confirmContractReturnSubmission, contractReturnSelectionError, contractReturnUploadFailure, formatContractReturnSize, isContractReturnSaveRejected, isContractReturnVersionConflict, uploadContractReturnBatch, type ContractReturnSubmission } from "./sourcing-contract-return-upload.js";
+import { CONTRACT_RETURN_MAX_BYTES, CONTRACT_RETURN_MAX_FILES, canConfirmContractReturnSave, confirmedContractReturnVersionFiles, confirmContractReturnSubmission, contractReturnSelectionError, contractReturnUploadFailure, formatContractReturnSize, isContractReturnSaveRejected, isContractReturnVersionConflict, uploadContractReturnBatch, type ContractReturnSubmission } from "./sourcing-contract-return-upload.js";
 import { sourcingCurrentDisplay } from "./sourcing-current-display.js";
 import { SourcingReturnDialog } from "./sourcing-return-dialog.js";
 import { isMerchandiserOnly } from "./sourcing-role-visibility.js";
@@ -1443,17 +1443,24 @@ function OrderDetailPage({
     && (user?.isRoot === true || canManage || (canAct(user,"order_merchandiser","sourcing:inquiry:create") && item?.createdBy === user?.id));
   const contractReturnFileCount=contractReturn?.uploadedFileCount ?? contractReturn?.attachments.length ?? 0;
   const contractReturnUsedBytes=contractReturn?.uploadedTotalBytes ?? contractReturn?.attachments.reduce((total,file)=>total+file.sizeBytes,0) ?? 0;
+  const canConfirmPendingContractReturn=canConfirmContractReturnSave(contractReturn,contract?.sourcingContractDocumentId,contractPendingSubmission);
   const saveContractReturn = async (submission: ContractReturnSubmission):Promise<void> => {
     setContractUploadStage("saving");
     const savedFiles=(value:SourcingContractReturnResponse)=>confirmedContractReturnVersionFiles(value,submission.attachmentIds,submission.expectedContractDocumentId);
+    let confirmationAccessError:SourcingRequestError|undefined;
     const result=await confirmContractReturnSubmission(submission.attachmentIds,()=>requestSubmission(`sourcing/cases/${sourcingCaseId}/contract-return`,SourcingContractReturnResponseSchema,{
       method:"POST",headers:{"idempotency-key":submission.key},body:JSON.stringify({attachmentIds:submission.attachmentIds,expectedContractDocumentId:submission.expectedContractDocumentId}),
     }),async()=>{
       setContractUploadStage("checking");
-      const current=await requestSubmission(`sourcing/cases/${sourcingCaseId}/contract-return`,SourcingContractReturnResponseSchema,{method:"GET"});
-      if (current.currentContractDocumentId===contract?.sourcingContractDocumentId) setContractReturn(current);
-      return current;
-    },value=>savedFiles(value)!==null);
+      try {
+        const current=await requestSubmission(`sourcing/cases/${sourcingCaseId}/contract-return?includeSaveConfirmation=1`,SourcingContractReturnResponseSchema,{method:"GET"});
+        if (current.currentContractDocumentId===contract?.sourcingContractDocumentId) setContractReturn(current);
+        return current;
+      } catch (error) {
+        if (error instanceof SourcingRequestError && (error.status===401 || error.status===403)) confirmationAccessError=error;
+        throw error;
+      }
+    },value=>savedFiles(value)!==null).catch((error:unknown)=>{throw confirmationAccessError??error;});
     const savedNames=savedFiles(result)!.map(name=>`《${name}》`).join("、");
     const savedCount=result.uploadedFileCount ?? result.attachments.length;
     const versionChanged=result.currentContractDocumentId!==submission.expectedContractDocumentId;
@@ -1497,12 +1504,14 @@ function OrderDetailPage({
     if (releaseSupersededContractReturn(error)) return;
     if (isContractReturnSaveRejected(error)) {
       setContractPendingSubmission(null);
-      setContractReturnError(`本次回签未保存：${error.message}。可从原上传入口重新选择文件。`);
-    } else if (error instanceof SourcingRequestError && error.status===403) {
-      setContractReturn(current=>current?{...current,canUpload:false}:current);
-      setContractReturnError("回传权限已撤销或订单已转厂，当前页面无法确认保存结果。请由管理员核对订单记录。");
+      setContractReturnError(`本次回签未保存：${error.message}。`);
+    } else if (error instanceof SourcingRequestError && (error.status===401 || error.status===403)) {
+      setContractPendingSubmission(null);
+      setContractReturn(current=>current?{...current,canUpload:false,canConfirmSave:false}:current);
+      setContractReturnError(error.status===401 ? "登录已失效，当前页面无法确认保存结果。请重新登录核对订单记录。"
+        : "回传权限已撤销或订单已转厂，当前页面无法确认保存结果。请由管理员核对订单记录。");
     } else {
-      setContractReturnError("文件已传输，但回签保存结果尚未确认。请使用“重试保存”核对同一次请求，勿重新上传文件。");
+      setContractReturnError("文件已传输，但回签保存结果尚未确认。请核对同一次请求，勿重新上传文件。");
     }
   };
   const uploadContractReturn = async (files:FileList|null):Promise<void> => {
@@ -1552,7 +1561,7 @@ function OrderDetailPage({
     } finally {contractUploadGuard.current=false;setContractUploading(false);setContractUploadStage(null);}
   };
   const retryContractReturn=async():Promise<void>=>{
-    if (!contractPendingSubmission || contractUploadGuard.current) return;
+    if (!contractPendingSubmission || !canConfirmPendingContractReturn || contractUploadGuard.current) return;
     contractUploadGuard.current=true;setContractUploading(true);setContractUploadStage("saving");setContractReturnError("");setContractReturnNotice(null);
     try {await saveContractReturn(contractPendingSubmission);}
     catch(error){handleContractReturnSaveFailure(error);}
@@ -2180,7 +2189,7 @@ function OrderDetailPage({
                   </> : null}
                   {(contractReturn.uploadedFileCount ?? contractReturn.attachments.length)>=3 ? <span>当前合同版本已达文件上限，已保存附件及历史记录保留</span> : null}
                   <SourcingContractReturnFiles key={sourcingCaseId} value={contractReturn} attachmentUrl={attachmentUrl} />
-                  {contractPendingSubmission && contractReturnError && contractReturn.canUpload ? <button className="dx-button dx-button--secondary" type="button"
+                  {canConfirmPendingContractReturn && contractReturnError ? <button className="dx-button dx-button--secondary" type="button"
                     disabled={contractUploading} onClick={()=>void retryContractReturn()}>重试保存</button> : null}
                 </div>
                 {contractReturnError ? <p ref={contractReturnErrorRef} tabIndex={-1} role="alert" className="sourcing-contract-return-error">{contractReturnError}</p> : null}

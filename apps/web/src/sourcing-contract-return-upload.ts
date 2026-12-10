@@ -7,6 +7,16 @@ export type ContractReturnSubmission = {
   expectedContractDocumentId: string | null;
 };
 
+export function canConfirmContractReturnSave(
+  value: Pick<SourcingContractReturnResponse,"canUpload"|"canConfirmSave"|"currentContractDocumentId"> | null,
+  displayedDocumentId:string|null|undefined,
+  pending:ContractReturnSubmission|null,
+):boolean {
+  return !!value && !!pending && (value.canConfirmSave??value.canUpload)
+    && value.currentContractDocumentId===pending.expectedContractDocumentId
+    && displayedDocumentId===pending.expectedContractDocumentId;
+}
+
 type UploadPhase = "prepare" | "transfer" | "verify";
 
 export function contractReturnUploadFailure(file: File, phase: UploadPhase, error: unknown): string {
