@@ -7,6 +7,7 @@ import {ApplicationError} from "../platform/errors.js";
 import type {TrustedActorContext} from "../tools/repositories.js";
 import {firstDevelopmentActiveRole} from "./first-development-settings.js";
 import {formalHash} from "./formal-order-time.js";
+import type {C2NativeTechnicalReview} from "./c2-native-technical-review.js";
 import {TaskLifecycleRepository} from "./task-lifecycle-repository.js";
 
 type OrderRow={production_order_id:string;source_id:string;source_round:number;source_version:number;version:number;
@@ -20,7 +21,7 @@ const invalid=(message:string):never=>{throw new ApplicationError("VALIDATION_ER
 
 /** Only Release's before-publication draft command. A draft never qualifies an order to cut. */
 export class FirstInstructionDraftService {
- constructor(private readonly pool:Pool){}
+ constructor(private readonly pool:Pool,private readonly technicalReview?:Pick<C2NativeTechnicalReview,"instructionBasis">){}
  private async transaction<T>(write:boolean,run:(db:PoolClient,ledger:TaskLifecycleRepository)=>Promise<T>){
   const db=await this.pool.connect(),ledger=new TaskLifecycleRepository(db);
   try{
@@ -93,7 +94,12 @@ export class FirstInstructionDraftService {
    document:draft?.document??await this.seed(db,row,lines)};
  }
  read(actor:TrustedActorContext,id:string){
-  return this.transaction(false,async db=>this.project(db,await this.authorizedOrder(db,actor,id,false),await this.draft(db,id)));
+  return this.transaction(false,async db=>{
+   const row=await this.authorizedOrder(db,actor,id,false);
+   const draft=await this.project(db,row,await this.draft(db,id));
+   const basis=await this.technicalReview?.instructionBasis(db,row.source_id,row.source_round,row.source_version,row.customer_code);
+   return basis?{...draft,nativeReviewedBasis:basis}:draft;
+  });
  }
  save(actor:TrustedActorContext,id:string,input:SaveFirstInstructionDraft,key:string){
   if(!/^[A-Za-z0-9._:-]{1,128}$/.test(key))invalid("缺少有效操作标识");

@@ -51,6 +51,11 @@ export function ProductionInstructionPanel({orderId}:{orderId:string}){
   {saved&&<p role="status">原大货制单草稿已保存。</p>}
   {sheet&&document&&<>
    <p role="status">制单草稿不构成生产放行。本单在正式依据齐备前不能登记新实裁。</p>
+   {sheet.nativeReviewedBasis&&<div aria-label="本轮技术依据">
+     {sheet.nativeReviewedBasis.state==="effective"?
+       <p>本轮技术依据有效 · 已采用纸样第 {sheet.nativeReviewedBasis.artifact.version} 版</p>:
+       <p>本轮技术依据待齐。</p>}
+   </div>}
    <DocumentSection id="instruction-quantities" title="一、PO / 颜色 / 尺码数量" detail="母单订购量，只读">
     <p>{sheet.order.designStyleNo} · {sheet.order.customerCode} · 客户合同交期 {sheet.order.contractDeliveryDate??"未登记"} · 第 {sheet.sourceRound} 轮</p>
     <DocumentTableScroll><table className="instruction-quantity-table"><thead><tr><th>PO</th><th>颜色</th><th>尺码</th><th>订购量</th></tr></thead>

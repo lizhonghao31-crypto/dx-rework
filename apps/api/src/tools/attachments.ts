@@ -217,7 +217,7 @@ export class AttachmentService {
       throw new ApplicationError("FORBIDDEN","纸样原件只能从原任务确认",403);
     if(!paper&&["image/jpeg","image/png","image/webp"].includes(row.mime_type)&&
       (await this.pool.query("SELECT to_regclass('digital_development_upload_purposes') AS relation")).rows[0]?.relation&&
-      (await this.pool.query("SELECT 1 FROM digital_development_upload_purposes WHERE attachment_id=$1 AND purpose='车板成果'",[attachmentId])).rowCount)
+      (await this.pool.query("SELECT 1 FROM digital_development_upload_purposes WHERE attachment_id=$1 AND purpose IN ('车板成果','尾查照片')",[attachmentId])).rowCount)
       throw new ApplicationError("FORBIDDEN","本任务成果只能从原办理入口确认",403);
     if(paper){
       const client=await this.pool.connect();

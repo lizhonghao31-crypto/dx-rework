@@ -10,6 +10,7 @@ const labels={
   development_materials:"文员核配委派",
   development_pattern:"开发纸样",
   development_cutting:"固定裁板",
+  development_size_review:"纸样尺寸复核",
   development_sewing:"开发车板",
   development_tail_check:"板房尾查",
   development_confirmation:"最终设计确认",
@@ -39,9 +40,9 @@ type AssignedTask={
  * assignee and active role are both rechecked in this read snapshot. This
  * provider is independent of intake (stopping new designs cannot hide work). */
 export class FirstDevelopmentTodoProvider{
-  constructor(private readonly db:Pool,private readonly fixedCutting=false,private readonly nativeSewing=false,private readonly nativeTail=false){}
+  constructor(private readonly db:Pool,private readonly sizeReview=false,private readonly fixedCutting=false,private readonly nativeSewing=false,private readonly nativeTail=false,private readonly nativeTailReview=false){}
   private async assigned(client:Pick<PoolClient,"query">,actor:TrustedActorContext,id?:string,includeReviewHistory=false){
-    const applicable=actor.actorRoles.filter(role=>role==="development_clerk"||role==="pattern_room_worker"||this.nativeTail&&role==="pattern_room_tail_inspector");
+    const applicable=actor.actorRoles.filter(role=>role==="development_clerk"||role==="pattern_room_worker"||this.nativeTail&&role==="pattern_room_tail_inspector"||this.nativeTailReview&&role==="sample_designer");
     if(!applicable.length||!actor.authorizationCapabilities?.includes("todo:view"))return [];
     return (await client.query<AssignedTask>(`SELECT t.task_id,a.task_kind,a.required_role,t.occurrence,s.design_style_no,s.source_id,
        t.state,t.created_at,t.entered_at,t.completed_at,t.entered_quality,t.blocked_reason,s.customer_code,
@@ -53,7 +54,7 @@ export class FirstDevelopmentTodoProvider{
          'cancelled',count(*) FILTER (WHERE EXISTS(SELECT 1 FROM digital_production_tasks q
            WHERE q.route_instance_id=t.route_instance_id AND q.route_version=1 AND q.node_key=(node->>'id') AND q.state='cancelled'))::integer)
         FROM jsonb_array_elements(p.input_snapshot->'work') node WHERE node->>'id' IN
-         ('development_materials','development_pattern','development_cutting','development_sewing','development_tail_check'))
+         ('development_materials','development_pattern','development_cutting','development_sewing','development_tail_check','development_confirmation'))
         AS route_progress
        FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id)
        JOIN digital_production_sources s ON s.source_id=a.source_id
@@ -64,13 +65,16 @@ export class FirstDevelopmentTodoProvider{
        JOIN app_users u ON u.id=a.assignee_id AND u.enabled
        WHERE a.assignee_id=$1 AND ($2::uuid IS NULL OR t.task_id=$2) AND a.required_role=ANY($3::text[])
          AND a.production_order_id IS NULL AND t.route_version=1
-         AND (t.state IN ('ready','blocked') OR ($5::boolean AND $2::uuid IS NOT NULL
-           AND (($6::boolean AND a.task_kind='development_cutting' AND t.state='completed')
-             OR ($7::boolean AND a.task_kind='development_sewing' AND t.state='completed')
-             OR ($8::boolean AND a.task_kind='development_tail_check' AND t.state='completed'))))
+         AND (t.state IN ('ready','blocked') OR ($6::boolean AND $2::uuid IS NOT NULL
+           AND (($5::boolean AND a.task_kind='development_size_review' AND t.state IN ('completed','cancelled'))
+             OR ($7::boolean AND a.task_kind='development_cutting' AND t.state='completed')
+             OR ($8::boolean AND a.task_kind='development_sewing' AND t.state='completed')
+             OR ($9::boolean AND a.task_kind='development_tail_check' AND t.state='completed'))))
          AND ((t.occurrence=1 AND a.task_kind IN ('development_materials','development_pattern','development_cutting'))
-           OR ($7::boolean AND a.task_kind='development_sewing' AND t.occurrence=1)
-           OR ($8::boolean AND a.task_kind='development_tail_check' AND t.occurrence=1))
+           OR ($5::boolean AND a.task_kind='development_size_review')
+           OR ($8::boolean AND a.task_kind='development_sewing' AND t.occurrence=1)
+           OR ($9::boolean AND a.task_kind='development_tail_check' AND t.occurrence=1)
+           OR ($10::boolean AND a.task_kind='development_confirmation' AND t.occurrence=1))
          AND e.action='digital_development_first_published' AND e.entity_id=s.source_id::text
          AND e.after_state->>'workflowScope'=$4
          AND (a.task_kind<>'development_materials' OR d.task_id=t.task_id)
@@ -78,7 +82,7 @@ export class FirstDevelopmentTodoProvider{
          AND EXISTS(SELECT 1 FROM identity_mappings i WHERE i.user_id=u.id AND i.active AND i.employed)
          AND EXISTS(SELECT 1 FROM user_role_assignments r JOIN business_roles role USING(role_code)
           WHERE r.user_id=u.id AND r.role_code=a.required_role AND r.revoked_at IS NULL AND role.enabled)
-       ORDER BY t.created_at,t.task_id`,[actor.actorId,id??null,applicable,nativeFirstDevelopmentScope,includeReviewHistory,this.fixedCutting,this.nativeSewing,this.nativeTail])).rows;
+       ORDER BY t.created_at,t.task_id`,[actor.actorId,id??null,applicable,nativeFirstDevelopmentScope,this.sizeReview,includeReviewHistory,this.fixedCutting,this.nativeSewing,this.nativeTail,this.nativeTailReview])).rows;
   }
   private toTodo(task:AssignedTask,actor:TrustedActorContext):TodoResponse{
     const at=task.created_at.toISOString();

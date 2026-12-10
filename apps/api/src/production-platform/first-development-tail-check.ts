@@ -1,11 +1,30 @@
+import {createHash,randomUUID} from "node:crypto";
 import type {Pool,PoolClient} from "pg";
-import {TechnicalArtifactBodySchema} from "@dx-rework/contracts/first-development-paper";
+import {z} from "zod";
+import {TechnicalArtifactBodySchema,validTechnicalMeasurement} from "@dx-rework/contracts/first-development-paper";
+import {beijingCalendarDate,isCalendarDate} from "@dx-rework/contracts/first-development-calendar";
 import {DevelopmentDocumentSchema} from "@dx-rework/contracts/first-development-form";
 import {ApplicationError} from "../platform/errors.js";
 import type {TrustedActorContext} from "../tools/repositories.js";
 import {technicalDocumentFingerprint} from "./first-development-paper.js";
 import {firstDevelopmentActiveRole} from "./first-development-settings.js";
+import {TaskLifecycleRepository} from "./task-lifecycle-repository.js";
 
+const mimes=["image/jpeg","image/png","image/webp"] as const;
+export const NativeTailPhotoSchema=z.object({filename:z.string().min(1).max(255),mimeType:z.enum(mimes),sizeBytes:z.number().int().positive(),
+ sha256:z.string().regex(/^[0-9a-f]{64}$/),taskId:z.uuid(),purpose:z.literal("尾查照片")}).strict();
+const occurrence=z.discriminatedUnion("precision",[
+ z.object({precision:z.literal("instant"),at:z.iso.datetime({offset:true})}).strict(),
+ z.object({precision:z.literal("date"),date:z.iso.date()}).strict(),
+ z.object({precision:z.literal("unknown")}).strict(),
+]);
+export const NativeTailCheckSchema=z.object({taskId:z.uuid(),note:z.string().trim().max(1000),result:z.literal("通过"),
+ attachmentIds:z.array(z.uuid()).min(1).max(20).refine(v=>new Set(v).size===v.length,"照片不能重复"),
+ measurements:z.array(z.object({name:z.string().trim().min(1),values:z.array(z.string().trim().min(1)).min(1).max(20)}).strict()).min(1).max(100),
+ expectedArtifact:z.object({id:z.uuid(),version:z.number().int().positive()}).strict(),
+ craftExecution:z.null(),nextAssigneeId:z.null(),sentDate:z.null(),trackingNo:z.null(),actualTime:occurrence.optional(),
+ returnNodes:z.array(z.never()).max(0).optional(),problemCategories:z.array(z.never()).max(0).optional()}).strict();
+type NativeInput=z.infer<typeof NativeTailCheckSchema>;
 type Actor=TrustedActorContext;
 const role="pattern_room_tail_inspector",kind="development_tail_check";
 const missing=():never=>{throw new ApplicationError("NOT_FOUND","尾查在本人原任务范围外",404);};
@@ -15,7 +34,7 @@ type TailScope={task_id:string;state:string;route_instance_id:string;designer_id
 type TechnicalRow={artifact_set_id:string;version:number;document_version:number;document_fingerprint:string;body:unknown};
 
 export class FirstDevelopmentTailCheck{
- constructor(private readonly pool:Pool){}
+ constructor(private readonly pool:Pool,private readonly now=()=>new Date(),private readonly localPassEnabled=false){}
  private async scope(db:PoolClient,actor:Actor,source:string,id:string,lock:boolean):Promise<TailScope>{
   if(!actor.actorRoles.includes(role)||!actor.authorizationCapabilities?.includes("todo:view")||
     !await firstDevelopmentActiveRole(db,actor.actorId,role,lock))return missing();
@@ -30,7 +49,7 @@ export class FirstDevelopmentTailCheck{
    JOIN digital_development_route_facts f ON f.task_id=sewing.task_id AND f.source_id=a.source_id
     AND f.route_version=1 AND f.kind='车板完成'
    WHERE a.source_id=$1 AND t.task_id=$2 AND a.assignee_id=$3 AND a.production_order_id IS NULL
-    AND a.required_role=$4 AND a.task_kind=$5 AND t.route_version=1 AND t.occurrence=1 AND t.state='ready'
+    AND a.required_role=$4 AND a.task_kind=$5 AND t.route_version=1 AND t.occurrence=1 AND t.state IN ('ready','completed')
    ${lock?"FOR UPDATE OF a,t":""}`,[source,id,actor.actorId,role,kind])).rows;
   if(rows.length!==1)return missing();
   return rows[0]!;
@@ -55,9 +74,104 @@ export class FirstDevelopmentTailCheck{
    await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
    try{
     const t=await this.scope(db,actor,source,id,false);
-    const measurementBasis=await this.technical(db,source,t);
+    const effect=(await db.query<{payload:{note:string;attachmentIds:string[];inspection:{unit:string;sizes:string[];measurements:Array<{name:string;values:string[]}>;artifactRef:{id:string;version:number}}}}>(`
+      SELECT payload FROM digital_development_route_facts WHERE source_id=$1 AND task_id=$2 AND kind='尾查通过'`,[source,id])).rows[0]?.payload??null;
+    const current=effect?null:await this.technical(db,source,t);
     await db.query("COMMIT");
-    return {sourceId:source,taskId:id,designStyleNo:t.design_style_no,state:t.state,measurementBasis};
+    return {sourceId:source,taskId:id,designStyleNo:t.design_style_no,state:t.state,measurementBasis:current,result:effect,canSubmit:this.localPassEnabled&&t.state==="ready"};
+   }catch(error){await db.query("ROLLBACK");throw error;}
+  });
+ }
+ get passEnabled(){return this.localPassEnabled;}
+ async assignedTask(actor:Actor,source:string,id:string){
+  return Boolean(actor.actorRoles.includes(role)&&(await this.pool.query(`SELECT 1 FROM digital_production_task_access
+    WHERE task_id=$1 AND source_id=$2 AND assignee_id=$3 AND task_kind=$4 AND production_order_id IS NULL`,[id,source,actor.actorId,kind])).rowCount);
+ }
+ async scopeForPhoto(actor:Actor,source:string,id:string){
+  if(!this.localPassEnabled)return null;
+  const photo=(await this.pool.query<{source_id:string;task_id:string;uploaded_by:string}>(`
+    SELECT p.source_id,p.task_id,a.uploaded_by FROM digital_development_upload_purposes p
+    JOIN attachments a ON a.attachment_id=p.attachment_id WHERE p.attachment_id=$1 AND p.purpose='尾查照片'`,[id])).rows[0];
+  if(!photo)return null;
+  if(photo.source_id!==source||photo.uploaded_by!==actor.actorId)return missing();
+  return this.uploadScope(actor,source,photo.task_id);
+ }
+ uploadScope(actor:Actor,source:string,id:string){
+  if(!this.localPassEnabled)return missing();
+  return {kind:"development-photo" as const,authorize:async(db:PoolClient,aid?:string)=>{
+    const t=await this.scope(db,actor,source,id,false);
+    if(t.state!=="ready")conflict("尾查当前不可上传");
+    if(aid&&!(await db.query(`SELECT 1 FROM digital_development_upload_purposes p JOIN attachments a USING(attachment_id)
+      WHERE p.attachment_id=$1 AND p.source_id=$2 AND p.task_id=$3 AND p.purpose='尾查照片' AND a.uploaded_by=$4`,[aid,source,id,actor.actorId])).rowCount)missing();
+   },record:async(db:PoolClient,aid:string)=>{await db.query(`INSERT INTO digital_development_upload_purposes
+    (attachment_id,source_id,task_id,purpose) VALUES($1,$2,$3,'尾查照片')`,[aid,source,id]);}};
+ }
+ complete(actor:Actor,source:string,input:NativeInput,key:string){
+  if(!this.localPassEnabled)return missing();
+  if(!/^[A-Za-z0-9._:-]{1,128}$/.test(key))throw new ApplicationError("VALIDATION_ERROR","缺少有效操作标识",400);
+  return this.client(async db=>{
+   const ledger=new TaskLifecycleRepository(db);
+   try{
+    await db.query("BEGIN");await ledger.holdLifecycleLock();
+    const t=await this.scope(db,actor,source,input.taskId,true);
+    const command=`development-execution:${source}:tail-check`,hash=createHash("sha256").update(JSON.stringify(input)).digest("hex");
+    const prior=await ledger.readReceipt(actor.actorId,command,key);
+    if(prior){
+      if(prior.payload_hash!==hash)conflict("原操作标识不能用于不同内容");
+      await db.query("COMMIT");return prior.response;
+    }
+    if(t.state!=="ready")conflict("本轮尾查不可办理");
+    const {artifact,table}=await this.technical(db,source,t,true);
+    if(artifact.id!==input.expectedArtifact.id||artifact.version!==input.expectedArtifact.version)conflict("纸样技术版次已变，请重新读取");
+    if(input.measurements.length!==table.measurements.length||input.measurements.some((row,index)=>
+      row.name!==table.measurements[index]?.name||row.values.length!==table.sizes.length||
+      row.values.some(value=>!validTechnicalMeasurement(value,table.unit))))conflict("请按原纸样部位和全部尺码填写实际量度");
+    const route=(await db.query<{valid:boolean}>(`SELECT input_snapshot->'work' @>
+      '[{"id":"development_confirmation","dependsOn":["development_tail_check"]}]'::jsonb AS valid
+      FROM digital_order_time_plan_versions WHERE source_id=$1 AND revision=1`,[source])).rows[0];
+    if(!route?.valid)conflict("不是本轮尾查后交设计确认的原路线");
+    const photos=(await db.query<{attachment_id:string;entity_type:string|null;entity_id:string|null}>(`
+      SELECT a.attachment_id,a.entity_type,a.entity_id FROM attachments a JOIN digital_development_upload_purposes p USING(attachment_id)
+      WHERE a.attachment_id=ANY($1::uuid[]) AND p.source_id=$2 AND p.task_id=$3 AND p.purpose='尾查照片' AND a.uploaded_by=$4
+        AND a.status='ready' AND a.mime_type=ANY($5::text[]) ORDER BY a.attachment_id FOR UPDATE OF a`,
+      [input.attachmentIds,source,input.taskId,actor.actorId,mimes])).rows;
+    if(photos.length!==input.attachmentIds.length||photos.some(file=>file.entity_type!==null||file.entity_id!==null))
+      conflict("只能用本次尾查本人上传且已校验的照片");
+    const now=this.now(),stamp=now.toISOString(),time=input.actualTime;
+    const occurredAt=time?.precision==="instant"?new Date(time.at).toISOString():time?null:stamp;
+    const occurredDate=time?.precision==="date"?time.date:null;
+    if((occurredAt&&(occurredAt>stamp||t.entered_at&&occurredAt<t.entered_at.toISOString()))||
+       (occurredDate&&(!isCalendarDate(occurredDate)||occurredDate>beijingCalendarDate(now)||
+         t.entered_at&&occurredDate<beijingCalendarDate(t.entered_at))))conflict("尾查时间不在本轮执行范围内");
+    for(const file of photos){
+      await db.query("UPDATE attachments SET entity_type='digital_development',entity_id=$2,updated_at=CURRENT_TIMESTAMP WHERE attachment_id=$1",[file.attachment_id,source]);
+      await db.query("INSERT INTO digital_development_attachment_bindings(attachment_id,source_id,bound_by) VALUES($1,$2,$3)",[file.attachment_id,source,actor.actorId]);
+    }
+    const inspection={phase:"尾查",unit:table.unit,sizes:table.sizes,measurements:input.measurements,artifactRef:artifact};
+    await db.query(`INSERT INTO digital_development_route_facts(fact_id,source_id,task_id,route_version,kind,payload,actor_id)
+      VALUES($1,$2,$3,1,'尾查通过',$4,$5)`,[randomUUID(),source,input.taskId,JSON.stringify({...input,occurredAt,occurredDate,inspection}),actor.actorId]);
+    if(!await ledger.setCondition(input.taskId,"business_recorded",true,occurredAt)||!await ledger.conditionsReady(input.taskId,true))
+      conflict("尾查办理的原前置未齐");
+    const resource={kind:"source" as const,id:source};
+    await ledger.markCompleted(input.taskId,occurredAt,occurredAt?"现场登记":"缺失");
+    await ledger.appendEvent({actorId:actor.actorId,taskId:input.taskId,resource,kind:"completed",occurredAt,
+      quality:occurredAt?"现场登记":"缺失",payload:{note:input.note,occurredDate},corrects:null});
+    const nextTaskId=randomUUID(),designer=await firstDevelopmentActiveRole(db,t.designer_id,"sample_designer",true)?t.designer_id:null;
+    await db.query(`INSERT INTO digital_production_task_access(task_id,source_id,task_kind,required_role,assignee_id,created_by)
+      VALUES($1,$2,'development_confirmation','sample_designer',$3,$4)`,[nextTaskId,source,designer,actor.actorId]);
+    await ledger.insertTask(nextTaskId,"development_confirmation",t.route_instance_id,1,1);
+    await ledger.addPredecessor(nextTaskId,input.taskId);
+    await ledger.addCondition(nextTaskId,"business_recorded","completion");
+    await ledger.appendEvent({actorId:actor.actorId,taskId:nextTaskId,resource,kind:"created",occurredAt:stamp,
+      quality:"现场登记",payload:{predecessor:input.taskId},corrects:null});
+    if(designer){
+      await ledger.markReady(nextTaskId,stamp,"现场登记",null);
+      await ledger.appendEvent({actorId:actor.actorId,taskId:nextTaskId,resource,kind:"ready",occurredAt:stamp,
+        quality:"现场登记",payload:{predecessor:input.taskId},corrects:null});
+    }
+    const result={taskId:input.taskId,state:"completed",nextTaskId};
+    await ledger.appendReceipt(actor.actorId,command,key,hash,result);
+    await db.query("COMMIT");return result;
    }catch(error){await db.query("ROLLBACK");throw error;}
   });
  }

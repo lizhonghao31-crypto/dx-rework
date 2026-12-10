@@ -358,6 +358,7 @@ function AppRoutes() {
       {requiredRole:"development_clerk",requiredCapability:"todo:view"},
       {requiredRole:"pattern_room_worker",requiredCapability:"todo:view"},
       {requiredRole:"pattern_room_tail_inspector",requiredCapability:"todo:view"},
+      {requiredRole:"sample_designer",requiredCapability:"todo:view"},
     ]}><Suspense fallback={<PlatformEntryChecking />}><FirstDevelopmentClerkPage key={search} search={search}/></Suspense></AuthGate>;
   }
   if (path === "/ui/home") page = <HomeLanding />;

@@ -11,7 +11,7 @@ import {registerInternalNavigationGuard} from "./internal-navigation.js";
 const urls=createWebUrls(import.meta.env.BASE_URL);
 type Operation={body:unknown;key:string;committed:boolean;confirm:((value:unknown)=>boolean)|null};
 const message=(reason:unknown)=>reason instanceof Error?reason.message:"办理结果暂未核对";
-function useOriginalReadback<T>(readPath:string,writePath:string,validate:(value:T)=>boolean){
+export function useOriginalReadback<T>(readPath:string,writePath:string,validate:(value:T)=>boolean){
   const [view,setView]=useState<T|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[pending,setPending]=useState(false);
   const waiting=useRef<Operation|null>(null),running=useRef(false);
   const load=useCallback(async(signal?:AbortSignal)=>{
@@ -124,7 +124,7 @@ export function FirstDevelopmentSewingEntry({task}:{task:FirstClerkTask}){
   </Shell>;
 }
 
-async function uploadNativeDevelopmentPhoto(base:string,taskId:string,purpose:"车板成果",file:File){
+async function uploadNativeDevelopmentPhoto(base:string,taskId:string,purpose:"车板成果"|"尾查照片",file:File){
   if(!["image/jpeg","image/png","image/webp"].includes(file.type)||!file.size)throw Error("请选择 JPG、PNG 或 WebP 成果照片");
   const grant=await firstDevelopmentExecutionRequest<{attachmentId:string;uploadMethod:string;uploadUrl:string;uploadFields:Record<string,string>}>(
     `${base}/upload-intents`,"POST",{filename:file.name,mimeType:file.type,sizeBytes:file.size,sha256:await sha256Hex(file),taskId,purpose});
@@ -136,30 +136,62 @@ async function uploadNativeDevelopmentPhoto(base:string,taskId:string,purpose:"�
   await firstDevelopmentExecutionRequest(`${base}/attachments/${grant.attachmentId}/finalize`,"POST");
   return grant.attachmentId;
 }
-type TailView={sourceId:string;taskId:string;state:string;designStyleNo:string;
-  measurementBasis:{artifact:{id:string;version:number};table:TechnicalSizeTable}};
+type TailView={sourceId:string;taskId:string;state:string;designStyleNo:string;canSubmit:boolean;
+  measurementBasis:{artifact:{id:string;version:number};table:TechnicalSizeTable}|null;
+  result:{note:string;attachmentIds:string[];inspection:{unit:string;sizes:string[];measurements:Array<{name:string;values:string[]}>;artifactRef:{id:string;version:number}}}|null};
 export function FirstDevelopmentTailCheckEntry({task}:{task:FirstClerkTask}){
-  const [view,setView]=useState<TailView|null>(null),[error,setError]=useState("");
-  const [retry,setRetry]=useState(0);
-  useEffect(()=>{
-    const abort=new AbortController();
-    setError("");
-    void firstDevelopmentExecutionRequest<TailView>(
-      `digital-production/sources/${task.sourceId}/execution/tail-check/${task.taskId}`,
-      "GET",undefined,undefined,abort.signal
-    ).then(next=>{
-      if(next.taskId!==task.taskId||next.sourceId!==task.sourceId)throw Error("回读不是本单原尾查任务");
-      if(!abort.signal.aborted)setView(next);
-    }).catch(reason=>{if(!abort.signal.aborted)setError(message(reason));});
-    return ()=>abort.abort();
-  },[task.taskId,task.sourceId,retry]);
+  const base=`digital-production/sources/${task.sourceId}/execution`;
+  const read=`${base}/tail-check/${task.taskId}`;
+  const validate=useCallback((view:TailView)=>view.sourceId===task.sourceId&&view.taskId===task.taskId,[task.sourceId,task.taskId]);
+  const ctl=useOriginalReadback(read,`${base}/route`,validate);
+  const [photos,setPhotos]=useState<Array<{id:string;name:string}>>([]),[uploading,setUploading]=useState(false),[uploadError,setUploadError]=useState("");
+  const active=useRef(false),view=ctl.view;
+  async function upload(files:File[]){
+    if(active.current||ctl.pending||!view?.canSubmit||view.state!=="ready"||photos.length+files.length>20)return;
+    active.current=true;setUploading(true);setUploadError("");
+    try{
+      for(const file of files){
+        const id=await uploadNativeDevelopmentPhoto(base,task.taskId,"尾查照片",file);
+        setPhotos(state=>[...state,{id,name:file.name}]);
+      }
+    }catch(reason){setUploadError(message(reason));}
+    finally{active.current=false;setUploading(false);}
+  }
+  function pass(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    const basis=view?.measurementBasis;
+    if(!view?.canSubmit||view.state!=="ready"||!basis||photos.length===0||active.current)return;
+    const form=new FormData(event.currentTarget);
+    const measurements=basis.table.measurements.map((m,i)=>({
+      name:m.name,values:basis.table.sizes.map((_,j)=>String(form.get(`value-${i}-${j}`)??"").trim())}));
+    if(measurements.some(row=>row.values.some(v=>!v)))return;
+    const ids=photos.map(p=>p.id);
+    void ctl.submit({taskId:task.taskId,result:"通过",note:String(form.get("note")??"").trim(),attachmentIds:ids,
+      measurements,expectedArtifact:basis.artifact,craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null},
+      next=>next.state==="completed"&&Boolean(next.result&&ids.every(id=>next.result!.attachmentIds.includes(id))));
+  }
   return <Shell active="我的待办"><Header title="板房尾查" badge={view?.designStyleNo??"开发"}/>
     <Surface><a href={urls.pageUrl("ui/my-tasks")}>返回我的待办</a>
-      {error?<><p role="alert">{error}</p><Button type="button" onClick={()=>setRetry(v=>v+1)}>重新核对原记录</Button></>:
-        view?<><p role="status">尾查依据已就绪，当前仅可核对原资料。</p>
-          <p>原纸样成果第 {view.measurementBasis.artifact.version} 版</p>
-          <ul>{view.measurementBasis.table.measurements.map((row,index)=><li key={index}>{row.name}</li>)}</ul></>:
-          <p role="status">正在核对原尾查资料…</p>}
+      {(ctl.error||uploadError)&&<p role="alert">{ctl.error||uploadError}</p>}
+      {(ctl.pending||(!view&&ctl.error))&&<Button type="button" disabled={ctl.busy} onClick={()=>void ctl.submit()}>重新核对原记录</Button>}
+      {view?.state==="ready"&&!view.canSubmit&&<p role="status">尾查依据已就绪，当前仅可核对原资料。</p>}
+      {view?.state==="ready"&&view.canSubmit&&view.measurementBasis&&<form onSubmit={pass}><fieldset disabled={ctl.busy||ctl.pending||uploading}>
+        <p>纸样第 {view.measurementBasis.artifact.version} 版，实测单位：{view.measurementBasis.table.unit}</p>
+        <table><thead><tr><th>测量部位</th>{view.measurementBasis.table.sizes.map(size=><th key={size}>{size}</th>)}</tr></thead>
+          <tbody>{view.measurementBasis.table.measurements.map((m,i)=><tr key={m.pointId}><th>{m.name}</th>
+            {view.measurementBasis!.table.sizes.map((size,j)=><td key={size}><input required name={`value-${i}-${j}`}
+              maxLength={32} aria-label={`${m.name} ${size} 实测`} placeholder={m.values[j]?`原尺寸 ${m.values[j]}`:undefined}/></td>)}</tr>)}</tbody></table>
+        <label>选择尾查照片<input type="file" accept="image/jpeg,image/png,image/webp" multiple
+          onChange={event=>void upload(Array.from(event.currentTarget.files??[]))}/></label>
+        <ul aria-label="已核对尾查照片">{photos.map(p=><li key={p.id}>{p.name} · 已就绪 <Button type="button"
+          onClick={()=>setPhotos(state=>state.filter(item=>item.id!==p.id))}>移除</Button></li>)}</ul>
+        <label>尾查说明<input name="note" maxLength={1000}/></label>
+        <Button type="submit" disabled={!photos.length}>确认尾查通过</Button>
+        <p>不合格不能按通过提交。原退回办理尚未接入。</p>
+      </fieldset></form>}
+      {view?.result&&<><p role="status">尾查通过，待最终设计确认。</p>
+        <ul>{view.result.inspection.measurements.map(row=><li key={row.name}>{row.name}：{row.values.join(" / ")} {view.result!.inspection.unit}</li>)}</ul>
+        <ul>{view.result.attachmentIds.map((id,index)=><li key={id}><a href={urls.apiUrl(`${read}/attachments/${id}`)}>下载尾查照片 {index+1}</a></li>)}</ul></>}
     </Surface>
   </Shell>;
 }
