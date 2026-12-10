@@ -1,28 +1,16 @@
 import {useEffect,useState} from "react";
-import {z} from "zod";
+import type {z} from "zod";
 import {ProductionDashboardDetailSchema,ProductionDashboardSchema,type ProductionDashboard} from "@dx-rework/contracts";
 import {Button,Surface} from "@dx-rework/ui";
 import {createWebUrls} from "../url-contract.js";
-import {Header,Shell} from "./components.js";
+import {productionMotherProgressHref,type ScopeRoute} from "./production-mother-progress-route.js";
 import {navigateInternalPage} from "./internal-navigation.js";
 import {ListPagination} from "./list-pagination.js";
 import {ProductionProgressBars} from "./production-dashboard-page.js";
 import {productionEventText,productionStatusLabels,progressText} from "./production-dashboard-model.js";
 
 const {apiUrl,pageUrl}=createWebUrls(import.meta.env.BASE_URL);
-const routeSchema=z.object({
- workspace:z.literal("display").optional(),motherOrderId:z.uuid(),
- supplierId:z.uuid().optional(),page:z.coerce.number().int().min(1).max(100000).default(1),
- factoryDecisionId:z.uuid().optional(),fromSearch:z.string().trim().max(100).default(""),
- fromPage:z.coerce.number().int().min(1).max(100000).default(1),
-}).strict();
-type ScopeRoute=z.infer<typeof routeSchema>;
 type Result={list:ProductionDashboard}|{detail:z.infer<typeof ProductionDashboardDetailSchema>};
-
-export function productionMotherProgressHref(orderId:string,search:string,page:number){
- const params=new URLSearchParams({workspace:"display",motherOrderId:orderId,fromSearch:search,fromPage:String(page)});
- return pageUrl("ui/production-dashboard")+"?"+params;
-}
 
 function progressHref(route:ScopeRoute,executionId?:string){
  const path=productionMotherProgressHref(route.motherOrderId,route.fromSearch,route.fromPage);
@@ -39,17 +27,7 @@ function originalOrderHref(route:ScopeRoute){
  return pageUrl("ui/digital-production")+"?"+q;
 }
 
-export function ProductionMotherProgressPage({search,executionId}:{search:string;executionId?:string|undefined}){
- const params=new URLSearchParams(search),parsed=routeSchema.safeParse(Object.fromEntries(params));
- const valid=parsed.success&&params.size===new Set(params.keys()).size&&Boolean(executionId)===Boolean(parsed.data.factoryDecisionId)
-  &&(!executionId||z.uuid().safeParse(executionId).success);
- return <Shell active="实时生产看板"><div className="sourcing-workspace production-dashboard production-board">
-  <Header iconRoute="/ui/production-dashboard" title="本单生产进度" subtitle="仅显示当前母单的正式生产执行与工厂决定。" badge="母单范围"/>
-  {valid&&parsed.success?<MotherProgress route={parsed.data} executionId={executionId}/>:<p role="alert">母单或工厂决定不正确，无法查看本单生产进度。</p>}
- </div></Shell>;
-}
-
-function MotherProgress({route,executionId}:{route:ScopeRoute;executionId?:string|undefined}){
+export function ProductionMotherProgressPage({route,executionId}:{route:ScopeRoute;executionId?:string|undefined}){
  const [read,setRead]=useState<Result|null>(null),[error,setError]=useState(""),[retry,setRetry]=useState(0);
  const {motherOrderId,factoryDecisionId,supplierId,page}=route;
  const query=new URLSearchParams({motherOrderId});
