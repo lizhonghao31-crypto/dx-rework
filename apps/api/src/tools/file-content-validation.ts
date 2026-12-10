@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
 import { createInflate } from "node:zlib";
 
@@ -90,6 +91,73 @@ const validateJpeg = (bytes: Buffer): void => {
     offset += segmentLength;
   }
   if (!hasFrame || !hasScan) invalid();
+};
+
+const jpegTrailerHeader = Buffer.from([0x35, 0x3d, 0xd9, 0x0b, 0, 0, 0, 0]);
+const jpegTrailerSize = jpegTrailerHeader.length + 16;
+
+// Walk actual segments and scans. EOI in a segment payload is data, and an
+// earlier structural EOI cannot be hidden by appending another one.
+const validateJpegTrailerBoundary = (bytes: Buffer): void => {
+  let offset = 2; // validateJpeg already checked SOI and the final two bytes.
+  let inScan = false;
+  let scanHasData = false;
+  let hasFrame = false;
+  while (offset < bytes.length) {
+    if (inScan) {
+      const markerStart = bytes.indexOf(0xff, offset);
+      if (markerStart === -1) invalid();
+      if (markerStart > offset) scanHasData = true;
+      offset = markerStart;
+    }
+    if (bytes[offset++] !== 0xff) invalid();
+    while (bytes[offset] === 0xff) offset += 1;
+    const marker = bytes[offset++] ?? invalid();
+    if (inScan && marker === 0x00) {
+      scanHasData = true; // Stuffed FF data byte.
+      continue;
+    }
+    if (marker >= 0xd0 && marker <= 0xd7) {
+      if (!inScan || !scanHasData) invalid();
+      continue; // Restart marker, still inside this scan.
+    }
+    if (inScan && !scanHasData) invalid();
+    inScan = false;
+    if (marker === 0xd9) {
+      if (offset !== bytes.length) invalid();
+      return;
+    }
+    if (marker === 0x00 || marker === 0xd8 || marker < 0xc0 || offset + 2 > bytes.length - 2) invalid();
+    const length = bytes.readUInt16BE(offset);
+    if (length < 2 || offset + length > bytes.length - 2) invalid();
+    if (jpegFrameMarkers.has(marker)) {
+      if (length < 8 || bytes[offset + 7] === 0 || length !== 8 + 3 * bytes[offset + 7]!) invalid();
+      validateDimensions(bytes.readUInt16BE(offset + 5), bytes.readUInt16BE(offset + 3));
+      hasFrame = true;
+    }
+    if (marker === 0xda) {
+      if (!hasFrame || length < 6 || bytes[offset + 2] === 0 || length !== 6 + 2 * bytes[offset + 2]!) invalid();
+      inScan = true;
+      scanHasData = false;
+    }
+    offset += length;
+  }
+  invalid();
+};
+
+const validateJpegWithKnownTrailer = (bytes: Buffer): void => {
+  const end = bytes.length - jpegTrailerSize;
+  if (end < 12 || !bytes.subarray(end, end + jpegTrailerHeader.length).equals(jpegTrailerHeader)
+    || bytes[end - 2] !== 0xff || bytes[end - 1] !== 0xd9) {
+    validateJpeg(bytes);
+    return;
+  }
+  const image = bytes.subarray(0, end);
+  validateJpeg(image);
+  validateJpegTrailerBoundary(image);
+  // MD5 identifies this legacy trailer only. Attachment validation still
+  // checks the original object and its full SHA-256.
+  if (!createHash("md5").update(image).digest().equals(bytes.subarray(end + jpegTrailerHeader.length))) invalid();
 };
 
 const pngChannels = new Map<number, number>([
@@ -289,7 +357,7 @@ export const validateStoredFileContent = async (
   const bytes = Buffer.from(content.buffer, content.byteOffset, content.byteLength);
   switch (mimeType.toLowerCase()) {
     case "image/jpeg":
-      validateJpeg(bytes);
+      validateJpegWithKnownTrailer(bytes);
       return;
     case "image/png":
       await validatePng(bytes);
