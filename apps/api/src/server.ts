@@ -1,3 +1,6 @@
+import { C2NativeBulkPreparation, syncC2WarehousePreshrink } from "./production-platform/c2-native-bulk-preparation.js";
+import { C2NativeCuttingReadiness } from "./production-platform/c2-native-cutting-readiness.js";
+import { C2NativeAccessoryReadiness } from "./production-platform/c2-native-accessory-readiness.js";
 import {FirstInstructionDraftService} from "./production-platform/first-instruction-draft.js";
 import {FormalOrderService} from "./production-platform/formal-order-service.js";
 import {FormalCommercialService} from "./production-platform/formal-commercial-service.js";
@@ -168,12 +171,14 @@ const sampleFiles = new SampleAttachmentService(database);
 // return and revised-artifact paths are connected. Use the real app locally only.
 const nativeInstructionPublish=pilotMode==="accepting" && config.firstFormalOrderPilotEnabled && config.firstInstructionPublishPilotEnabled;
 const nativeTailReviewLocal = config.nodeEnv === "test" && process.env.DX_C2_TAIL_REVIEW_LOCAL === "true";
+const nativeCutting = pilotMode!=="off" && config.firstFormalOrderPilotEnabled && config.firstCuttingDownstreamPilotEnabled;
 const nativeReviewAvailable=nativeTailReviewLocal||nativeInstructionPublish;
-const nativeDevelopmentTodos = pilotMode === "off" ? undefined : new FirstDevelopmentTodoProvider(database,nativeReviewAvailable,true,true,true,nativeReviewAvailable);
+const nativeDevelopmentTodos = pilotMode === "off" ? undefined : new FirstDevelopmentTodoProvider(database,nativeReviewAvailable,true,true,true,nativeReviewAvailable,nativeCutting);
 const nativeTechnicalReview = nativeReviewAvailable ? new C2NativeTechnicalReview(database,{review:true,revise:false},undefined,!nativeTailReviewLocal) : undefined;
 const todoService = new TodoService(database, undefined, undefined, productionClosure, nativeDevelopmentTodos);
 const todoProjection = new RootAwareTodoProjectionService(todoService);
 const patternOrders = new PatternRoomOrderService(database, todoProjection);
+const sourcingProductionService = new SourcingProductionService(database);
 const firstDevelopmentReservation = pilotMode === "off" || !nativeDevelopmentTodos ? undefined : {
   mode: pilotMode,
   authenticate: (token: string | undefined) => auth.authenticate(token),
@@ -192,17 +197,19 @@ const firstDevelopmentReservation = pilotMode === "off" || !nativeDevelopmentTod
   ...(nativeTechnicalReview?{technicalReview:nativeTechnicalReview}:{}),
   paper: new FirstDevelopmentPaper(database),
   ...(config.firstFormalOrderPilotEnabled?{formal:{orders:new FormalOrderService(database),commercial:new FormalCommercialService(database,undefined,sourcingIntake),instruction:new FirstInstructionDraftService(database,nativeTechnicalReview,true,nativeInstructionPublish),
-    preparationMaterial:new NativePreparationMaterialService(database),warehouseFabric:new C2NativeWarehouseFabric(database)}}:{}),
+    preparationMaterial:new NativePreparationMaterialService(database),warehouseFabric:new C2NativeWarehouseFabric(database,undefined,nativeCutting?syncC2WarehousePreshrink:undefined),
+    ...(nativeCutting?{bulkPreparation:new C2NativeBulkPreparation(database,true),cuttingReadiness:new C2NativeCuttingReadiness(database),technicalReportFiles:attachments,
+      warehouseCuttingReadback:true,warehouseDispatch:sourcingProductionService,accessories:new C2NativeAccessoryReadiness(database)}:{})}}:{}),
 };
-const cuttingService = new CuttingService(database);
+const cuttingService = new CuttingService(database,undefined,undefined,nativeCutting,nativeCutting);
 const receivingService = new ReceivingService(database,undefined,undefined,productionClosure,{allowLegacyStyleInput:true});
-const sourcingProductionService = new SourcingProductionService(database);
 const sourcingContractService = new SourcingContractService(database, attachments,undefined,undefined,todoProjection);
 const jiashunClerkScope = new JiashunContractClerkScope(database);
 const sourcingService = new SourcingService(
   database,undefined,undefined,todoProjection,sourcingContractService,
   (diagnostic): void => { app.log.warn({ factoryChangeFailure: diagnostic }, "factory change request failed"); },
   sourcingIntake,
+  nativeCutting,
 );
 const reworkService = new ReworkInitiationService(
   database,

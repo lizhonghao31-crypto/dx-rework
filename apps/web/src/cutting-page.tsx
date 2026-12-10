@@ -539,6 +539,8 @@ export function CuttingDetailPage({ cuttingOrderId }: { cuttingOrderId: string }
       pieceCount: parsedPiece,
       actualCutCount: parsedActual,
       attachmentIds: cuttingSheets.map((sheet) => sheet.attachmentId),
+      ...(item.prepared?{expectedPreparation:{taskId:item.prepared.taskId,lineId:item.prepared.lineId,
+        instructionVersion:item.prepared.instructionVersion}}:{}),
     });
     if (attempt.current?.body !== body) {
       attempt.current = { body, key: createClientRequestId() };
@@ -671,6 +673,26 @@ export function CuttingDetailPage({ cuttingOrderId }: { cuttingOrderId: string }
               <div><dt>工艺及承包范围</dt><dd>{item.processes.length ? item.processes.join("、") : "—"}</dd></div>
             </dl>
           </Surface>
+          {item.prepared&&<Surface>
+            <section aria-label="同版产前准备与裁床任务">
+              <h2>产前已交接 · 裁床接单</h2>
+              <p>制单第 {item.prepared.instructionVersion} 版 · 第 {item.prepared.sourceRound} 轮 · {item.prepared.preshrink}</p>
+              <p>{item.prepared.styleName} · {item.prepared.poNumber??"原款号"}</p>
+              {item.prepared.preshrinkResult&&<p>预缩已完成 · 本版验布第 {item.prepared.preshrinkResult.fabric.reportVersion} 版 · 开发资料 v{item.prepared.preshrinkResult.sourceVersion}</p>}
+              <p>原裁床任务 {item.prepared.taskId}</p>
+              {item.prepared.recordingReason&&<p role="status">{item.prepared.recordingReason}</p>}
+              {item.prepared.images.length>0&&<ul>
+                {item.prepared.images.map(image=><li key={image.attachmentId}>
+                  <a href={apiUrl(`/cutting/orders/${item.cuttingOrderId}/preparation/attachments/${image.attachmentId}`)}>
+                    下载制单原图 · {image.filename}
+                  </a>
+                </li>)}
+              </ul>}
+              <table><thead><tr><th>尺寸部位</th>{item.prepared.sizes.map(size=><th key={size}>{size}</th>)}</tr></thead>
+                <tbody>{item.prepared.measurements.map(row=><tr key={row.id}><th>{row.name}</th>{row.values.map((v,i)=><td key={i}>{v}</td>)}</tr>)}</tbody>
+              </table>
+            </section>
+          </Surface>}
           {item.photos.length ? (
             <Surface className="cutting-detail__photos">
               <details>
@@ -711,6 +733,7 @@ export function CuttingDetailPage({ cuttingOrderId }: { cuttingOrderId: string }
                 <dl className="cutting-record-facts">
                   <div><dt>士啤片</dt><dd>{formatBusinessDecimal(item.record.pieceCount)} 片</dd></div>
                   <div><dt>实裁数</dt><dd>{formatBusinessDecimal(item.record.actualCutCount)} 件</dd></div>
+                  {item.record.preparation&&<div><dt>登记依据</dt><dd>正式制单第 {item.record.preparation.instructionVersion} 版 · 第 {item.record.preparation.sourceRound} 轮</dd></div>}
                   <div><dt>登记人</dt><dd>{item.record.recordedByName}</dd></div>
                   <div><dt>登记时间</dt><dd>{cuttingTime(item.record.recordedAt)}</dd></div>
                 </dl>

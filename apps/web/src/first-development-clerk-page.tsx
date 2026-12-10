@@ -1,5 +1,7 @@
 import {FirstDevelopmentSizeReviewEntry} from "./first-development-size-review.js";
 import {FirstDevelopmentFixedCuttingEntry,FirstDevelopmentSewingEntry,FirstDevelopmentTailCheckEntry} from "./first-development-board-work.js";
+import {C2CuttingReadinessPanel} from "./c2-cutting-readiness-panel.js";
+import {C2BulkPaperPage} from "./c2-bulk-preparation-panel.js";
 import {FirstRoundOriginalPaperNode} from "./development-technical-workspace.js";
 import {useFirstDevelopmentPaper} from "./first-development-paper-client.js";
 import {useEffect,useState} from "react";
@@ -24,11 +26,12 @@ function ClerkOriginalTask({taskId}:{taskId:string}){
     const abort=new AbortController();
     void firstDevelopmentExecutionRequest<FirstClerkTask>(`digital-production/tasks/${taskId}`,"GET",undefined,undefined,abort.signal)
       .then(value=>{if(!abort.signal.aborted){
-        if(value.taskId!==taskId||value.routeVersion!==1||!["development_materials","development_pattern","development_sewing","development_tail_check","development_size_review","development_confirmation"].includes(value.taskKind)&&!(value.taskKind==="development_cutting"&&value.fixedCuttingEnabled))setError("此工作项不是本阶段的原核料任务");
+        if(value.taskId!==taskId||(value.taskKind==="bulk_pattern"?!value.orderId:value.routeVersion!==1)||!["bulk_pattern","development_materials","development_pattern","development_sewing","development_tail_check","development_size_review","development_confirmation"].includes(value.taskKind)&&!(value.taskKind==="development_cutting"&&value.fixedCuttingEnabled))setError("此工作项不是本阶段的原核料任务");
         else setTask(value);
       }},reason=>{if(!abort.signal.aborted)setError(reason instanceof Error?reason.message:"本任务无法读取");});
     return ()=>abort.abort();
   },[taskId]);
+  if(task?.taskKind==="bulk_pattern"&&task.orderId)return <C2BulkPaperPage orderId={task.orderId} taskId={task.taskId}/>;
   if(task?.taskKind==="development_cutting"&&task.fixedCuttingEnabled)return <FirstDevelopmentFixedCuttingEntry key={task.taskId} task={task}/>;
   if(task?.taskKind==="development_sewing")return <FirstDevelopmentSewingEntry key={task.taskId} task={task}/>;
   if(task?.taskKind==="development_tail_check")return <FirstDevelopmentTailCheckEntry key={task.taskId} task={task}/>;
@@ -85,6 +88,8 @@ function PaperEntry({task}:{task:FirstClerkTask}){
       <OriginalFiles sourceId={task.sourceId} technical label="本轮已保存的纸样原件"
         files={[...new Set(state.technical.artifacts.flatMap(item => item.body.pltAttachmentIds))].map(attachmentId => ({ attachmentId, kind: "PLT" }))}/>
       <FirstRoundOriginalPaperNode controller={controller} task={state.task}/>
+      {task.materialReadinessOrderId&&<C2CuttingReadinessPanel key={task.materialReadinessOrderId}
+        orderId={task.materialReadinessOrderId} kind="material-decision"/>}
       {state.task.state==="completed"&&<p role="status">本轮纸样已完成并交固定裁板</p>}</>:!error&&<p role="status">正在读取原纸样任务与制作依据…</p>}
    </Surface>
   </Shell>;

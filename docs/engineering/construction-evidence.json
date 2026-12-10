@@ -1,314 +1,282 @@
 {
   "version": 1,
-  "base": "cc861ea8a35654b42ed4678896636edab2c1d2ff",
+  "base": "9b8557267e8a8a0e91f2f26f5b0596c288d7cd78",
   "risk": "full",
-  "sourceFingerprint": "a0ca81135e7105c8bd0a8b000f2625224d44e55c33957826d9c06170059ca6f8",
+  "sourceFingerprint": "aa7ec5701f13f21020b4ab10acfdcc38711a7889495d01ab79ff52153a1f8156",
   "rules": [
     {
-      "rule": "仅兼容结构边界准确、头部一致且 MD5 校验一致的 24 字节已识别 JPEG 尾段，原对象、字节和 SHA-256 不变。",
-      "source": "已合入 Main #1205，精确合并提交 4dc602ba5637cd158cdb6b044b07c63ec3d69190。按协作授权只同步这一修复和配套定向测试，不同步 Main 其它代码或数据。",
+      "rule": "C2 延续试点：默认关闭，停收只允许同一已发正式版续办，继续走低权限迁移",
+      "source": "用户裁床后段原授权及逐项放行表。基础版 9b85572 与维护台账。Full 48564380625 暴露 0261 计划漏登；同时补齐 0262 对前两条新表的声明、0263/0264 原函数 owner 和语言。",
       "writes": [
-        "apps/api/src/tools/file-content-validation.ts#validateJpegWithKnownTrailer",
-        "tests/fixtures/jpeg-known-trailer.ts",
-        "tests/unit/file-content-validation.test.ts",
-        "tests/unit/attachment-service-failures.test.ts"
+        ".env.example",
+        "packages/config/src/index.ts",
+        "apps/api/src/platform/migration-manifest.json",
+        "scripts/deploy/main-maintenance-plans.json",
+        "apps/api/migrations/0260_m2c_native_bulk_preparation.sql",
+        "apps/api/migrations/0261_m2c_native_cutting_evidence.sql",
+        "apps/api/migrations/0262_m2c_native_material_reports_preshrink.sql",
+        "apps/api/migrations/0263_m2c_native_accessory_readiness.sql",
+        "apps/api/migrations/0264_m2c_native_cutting_dispatch.sql",
+        "apps/api/src/server.ts",
+        "apps/api/src/production-platform/first-development-settings.ts"
       ],
       "reads": [
-        "apps/api/src/tools/attachments.ts#finalizePending",
-        "apps/api/src/tools/routes.ts",
-        "apps/api/src/pattern-room/order-routes.ts",
-        "apps/web/src/receiving-page.tsx"
+        "apps/api/src/production-platform/first-instruction-draft.ts#readPublished",
+        "apps/api/src/production-platform/formal-order-routes.ts"
       ],
       "oldTests": [
-        "tests/unit/file-content-validation.test.ts",
-        "tests/integration/public-tools-postgres.test.ts"
+        "tests/integration/m2b-first-development-postgres.test.ts"
       ],
-      "initialization": "从 #1206 后临时分支 cc861ea8a35654b42ed4678896636edab2c1d2ff 的正常应用及 0259 账本隔离运行，业务兼容差异与 Main #1205 完全一致；合同与关联入口用合成单，只有指定文件为现有已批准原件。",
-      "dateAndPermission": "模拟跟单、仓管及板房身份依原权限进入；不触及真实合同、用户、日期、生产库或对象。",
-      "expectation": "#1207 原冻结版本指定原件、PNG/PDF 与实际原岗位边界的既有证据单独保留；本地修订不改 JPEG 校验和附件服务，原校验器及附件定向通过。",
+      "initialization": "从 0259 实际恢复的隔离库正常升级，复用 0258，不搬运生产数据",
+      "dateAndPermission": "独立开关默认关闭，停收状态不开放新接单。按原角色授予合成身份",
+      "expectation": "正常启动时只续办被采用并已发布的正式制单，这次实际办到生产读取 正式维护预检允许真实 0259→0264 和 0261→0264，历史账本及业务不变。",
       "checks": [
-        "receipt-jpeg-scope",
-        "receipt-preflight"
+        "actual-pr1208-review-regressions",
+        "review-api-typecheck",
+        "review-web-typecheck",
+        "review-changed-lint",
+        "formal-maintenance-real-paths",
+        "maintenance-plan-canonical-unit"
       ]
     },
     {
-      "rule": "移除合同专用上传阶段续传；未提交的批次清理页面状态，确认保存结果只复用原凭证。",
-      "source": "已合入 Main #1205，精确合并提交 4dc602ba5637cd158cdb6b044b07c63ec3d69190。按协作授权只同步这一修复和配套定向测试，不同步 Main 其它代码或数据。",
+      "rule": "原制单 V1 准备流程，只接受同单料、款号唛、预缩、技术报告和齐套",
+      "source": "Release 1faf2a03，原产前规则与本地放行表 C2:2至5。#1208 Review 4873355757：不同人分派时，原开发纸样保留物料确认，大货纸样不获得技术写权限。",
       "writes": [
-        "apps/web/src/sourcing-workspace-page.tsx#uploadContractReturn",
-        "apps/web/src/sourcing-contract-return-upload.ts#uploadContractReturnBatch",
-        "docs/requirements/sourcing-supplier-production-v1.0.md",
-        "tests/unit/sourcing-contract-return-upload.test.ts",
-        "tests/acceptance/contract-return-files-browser.mjs"
+        "apps/api/src/production-platform/c2-native-bulk-preparation.ts",
+        "apps/api/src/production-platform/c2-native-cutting-readiness.ts",
+        "apps/api/src/production-platform/c2-native-warehouse-fabric.ts",
+        "apps/api/src/production-platform/c2-native-accessory-readiness.ts",
+        "apps/api/src/production-platform/c2-native-instruction-readiness.ts",
+        "apps/api/src/production-platform/c2-native-technical-review.ts",
+        "apps/api/src/production-platform/first-development-todos.ts",
+        "apps/api/src/production-platform/formal-order-routes.ts",
+        "apps/api/src/tools/attachments.ts",
+        "apps/web/src/c2-bulk-preparation-panel.tsx",
+        "apps/web/src/c2-cutting-readiness-panel.tsx",
+        "apps/web/src/c2-warehouse-fabric-page.tsx",
+        "apps/web/src/App.tsx",
+        "apps/web/src/first-development-clerk-page.tsx",
+        "apps/web/src/first-development-execution-client.ts",
+        "apps/api/src/production-platform/first-development-todos.ts#materialReadinessOrderId"
       ],
       "reads": [
-        "apps/api/src/sourcing/sourcing-contract-return-service.ts",
-        "apps/web/src/sourcing-contract-return-files.tsx",
-        "apps/api/src/sourcing/jiashun-contract-clerk-scope.ts"
+        "apps/web/src/production-instruction-panel.tsx",
+        "apps/api/src/cutting/cutting-source-service.ts"
       ],
       "oldTests": [
-        "tests/integration/sourcing-pr03-postgres.test.ts",
-        "tests/integration/jiashun-contract-clerk-postgres.test.ts"
+        "tests/integration/m2b-first-development-postgres.test.ts",
+        "tests/unit/cutting-source-contract.test.ts"
       ],
-      "initialization": "从 #1206 后临时分支 cc861ea8a35654b42ed4678896636edab2c1d2ff 的正常应用及 0259 账本隔离运行，业务兼容差异与 Main #1205 完全一致；合同与关联入口用合成单，只有指定文件为现有已批准原件。",
-      "dateAndPermission": "保持账号、厂别、合同版本、首次时钟与历史权限；只使用隔离测试身份，没有任何业务历史重写。",
-      "expectation": "同一原合同版桌面存三份，刷新原查看器逐一读回，原跟单操作。带有效前半和损坏后半批不占额度，不显示重试上传；暂存后的回执核对、越权和转厂/版本原语义保留。",
+      "initialization": "继续使用同单正式发布 V1、两 PO 的 0258 真实共享采购与原验布依据",
+      "dateAndPermission": "生产管理、技术、仓管各用本人入口，不用其他岗位代办。只用原业务时钟",
+      "expectation": "普通路径实证、上轮保存的高温和辅料定向证据继续适用，未新测其他支路 同一开发纸样原任务可到同版技术报告，独立大货纸样写入 403；原仓管读原字节并一次实际完成。完成的原开发纸样不重新开工。",
       "checks": [
-        "receipt-unit",
-        "receipt-pg",
-        "receipt-browser",
-        "receipt-preflight"
+        "actual-pr1208-review-regressions",
+        "review-api-typecheck",
+        "review-web-typecheck",
+        "review-changed-lint"
       ]
     },
     {
-      "rule": "达到回签数量或字节额度只关新上传，已经开始的同合同版本、同幂等请求可以确认原结果；真实权限及版本不放宽。",
-      "source": "GitHub #1207 审查 4872158851。对比 #1205 Main 合并和之前基线，问题同源，不是同步偏差；本地只收口 #1207。",
+      "rule": "同 ID 裁床更正、仓管发厂与原生产执行一次落库，旧跟单派单保持原行为",
+      "source": "固定底版的 Main 普通派单，以及 Release 1faf2a03 的原发厂与 read current_cutting_records。用户收尾指令 2、3。#1208 Review 4873355775：按本次实际裁量校验有效款号唛数量，不用合同总数提前隐藏表单。",
       "writes": [
-        "apps/api/src/sourcing/sourcing-contract-return-service.ts#canConfirmSave",
-        "apps/api/src/sourcing/sourcing-routes.ts#includeSaveConfirmation",
-        "apps/web/src/sourcing-contract-return-upload.ts#canConfirmContractReturnSave",
-        "apps/web/src/sourcing-workspace-page.tsx#canConfirmPendingContractReturn",
-        "packages/contracts/src/sourcing.ts#canConfirmSave",
-        "tests/integration/sourcing-pr03-postgres.test.ts#allocates three files and 20 MB",
-        "tests/unit/sourcing-contract-return-upload.test.ts#keeps an authorized original save confirmable"
+        "apps/api/src/cutting/cutting-routes.ts",
+        "apps/api/src/cutting/cutting-source-service.ts",
+        "apps/api/src/production-platform/c2-warehouse-cutting-read.ts",
+        "apps/api/src/sourcing/sourcing-production-service.ts",
+        "apps/api/src/sourcing/sourcing-service.ts",
+        "apps/api/migrations/0264_m2c_native_cutting_dispatch.sql",
+        "apps/web/src/cutting-client.ts",
+        "apps/web/src/cutting-page.tsx",
+        "apps/web/src/production-reporting-page.tsx",
+        "packages/contracts/src/cutting.ts",
+        "packages/contracts/src/sourcing-production.ts",
+        "tests/unit/sourcing-production-contract.test.ts"
       ],
       "reads": [
-        "apps/api/src/sourcing/jiashun-contract-clerk-scope.ts",
-        "apps/web/src/sourcing-contract-return-upload.ts#confirmedContractReturnVersionFiles"
+        "apps/api/src/sourcing/sourcing-contract-schedule.ts",
+        "apps/web/src/c2-warehouse-fabric-page.tsx",
+        "apps/api/src/tools/repositories.ts#IdempotencyService"
       ],
       "oldTests": [
-        "tests/integration/sourcing-pr03-postgres.test.ts",
-        "tests/unit/sourcing-contract-return-upload.test.ts"
+        "tests/unit/sourcing-production-contract.test.ts",
+        "tests/unit/cutting-ui-contract.test.ts",
+        "tests/unit/sourcing-ie-first-cutting.test.ts"
       ],
-      "initialization": "用权限实际存在的合成合同 V1、相同提交附件和不同账号完成原入口用例，旧版 V2 经实际款号修改生成。现有 GET 默认格式不变，新增投影只随显式查询返回。",
-      "dateAndPermission": "确认资格沿用原监控、当前版本、厂别和角色校验，但不依赖剩余额度。未改 POST、事务、幂等、权限、三件或 20 MiB 原限制。",
-      "expectation": "原请求已落账时自动读回及显式同键重放均只确认，不追加文件或审计。原请求未落账时能从已有按钮同键得到 HTTP 409 额度拒绝并退出待确认。未分配岗位 403，旧版 409，真撤权后现有会话 401，均不写入、不重传。",
+      "initialization": "同一笔原正式批准、合同、制单 V1、逐 PO 实裁、原仓管分派才可办",
+      "dateAndPermission": "Root 仅原入口更正。仓管只能登记实际时间与本单当前厂。财务原裁床只读，预计合同日期不变",
+      "expectation": "第一条 3 修正为 2，同实裁 ID。第二条保持 4；旧签名拒绝；生产原入口 2/4，原合同仍 3/4，单一主行及状态 合同 3、有效唛 2，原页面保存 2；尝试保存 3 拒绝且无记录，重试不重复，仓管只读一笔。",
       "checks": [
-        "receipt-unit",
-        "receipt-pg",
-        "receipt-browser",
-        "receipt-lint",
-        "receipt-build",
-        "receipt-typecheck",
-        "receipt-preflight"
+        "actual-pr1208-review-regressions",
+        "review-api-typecheck",
+        "review-web-typecheck",
+        "review-changed-lint"
+      ],
+      "newTests": [
+        "tests/unit/sourcing-production-contract.test.ts"
       ]
     }
   ],
   "checks": [
     {
-      "id": "receipt-unit",
-      "status": "passed",
+      "id": "actual-pr1208-review-regressions",
       "kind": "tests",
+      "command": "node --test --test-reporter=tap captured-review-regressions.test.mjs",
+      "context": "在同一合成样本、原角色和独立真实 PostgreSQL 上用原版 Chromium 抓错，再用候选重跑同一浏览器路径。此 TAP 核验两轮原始浏览器回执、原附件读回和只读 SQL 台账，不冒充新的业务执行。",
+      "status": "passed",
       "exitCode": 0,
-      "command": "vitest run tests/unit/sourcing-contract-return-upload.test.ts",
-      "testedHead": "dbd317e14608fa04863e2b6f74a4f569bc7e3f47",
-      "sourceFingerprint": "a0ca81135e7105c8bd0a8b000f2625224d44e55c33957826d9c06170059ca6f8",
-      "startedAt": "2026-12-10T12:25:28Z",
-      "endedAt": "2026-12-10T12:25:29Z",
-      "context": "13 项回签客户端正反例，权限裁剪、旧版拒绝、同键核对与上传重选边界。",
-      "log": "evidence/unit.log",
-      "logSha256": "30594ff5353864c56018f912dbf3307837ad03c3c31ae43f212797f27e9f29af",
-      "passed": 13,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "926b66d88c0a55a66f2b0fd70e7b42f7a6201d49",
+      "sourceFingerprint": "3d17ecbf3245397a3fdc5b1c76ac7a4f224fc3d2c512c8856a1e5c5b45bfcec6",
+      "startedAt": "2026-12-10T14:02:51.379312800Z",
+      "endedAt": "2026-12-10T14:02:51.505626729Z",
+      "log": "/workspace/scratch/dx-c2-downstream-preflight.KU98Qn/review-fix.7NdD6y/actual-review-regressions.tap",
+      "logSha256": "889111139d93b9e8f5643be41e51d69b3697038309ce8132ff96e015e819678b",
+      "inputPaths": [
+        "apps/api",
+        "apps/web",
+        "packages",
+        "tests",
+        "package.json",
+        "package-lock.json",
+        "scripts/migrate.mjs",
+        "scripts/migration-history-policy.mjs",
+        "scripts/migration-branches.json",
+        "scripts/migration-main-extensions.json"
+      ],
+      "inputFingerprint": "91bc4ee0f2fcaa7abc4d84867e05a1166ad28519f831568719dc94a7694c4af1"
+    },
+    {
+      "id": "review-api-typecheck",
+      "kind": "command",
+      "command": "node node_modules/typescript/bin/tsc -p apps/api/tsconfig.json --noEmit",
+      "context": "验证候选实际 API 查询、角色及返回字段类型，不启动服务也不操作线上。",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "926b66d88c0a55a66f2b0fd70e7b42f7a6201d49",
+      "sourceFingerprint": "3d17ecbf3245397a3fdc5b1c76ac7a4f224fc3d2c512c8856a1e5c5b45bfcec6",
+      "log": "/workspace/scratch/dx-c2-downstream-preflight.KU98Qn/review-fix.7NdD6y/api-typecheck.log",
+      "startedAt": "2026-12-10T14:01:14.057571707Z",
+      "endedAt": "2026-12-10T14:01:24.872767548Z",
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "inputPaths": [
+        "apps/api",
+        "apps/web",
+        "packages",
+        "tests",
+        "package.json",
+        "package-lock.json",
+        "scripts/migrate.mjs",
+        "scripts/migration-history-policy.mjs",
+        "scripts/migration-branches.json",
+        "scripts/migration-main-extensions.json"
+      ],
+      "inputFingerprint": "91bc4ee0f2fcaa7abc4d84867e05a1166ad28519f831568719dc94a7694c4af1"
+    },
+    {
+      "id": "review-web-typecheck",
+      "kind": "command",
+      "command": "npm run typecheck -w @dx-rework/web",
+      "context": "验证候选原开发纸样与大货纸样页面接入的具体本地类型。",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "926b66d88c0a55a66f2b0fd70e7b42f7a6201d49",
+      "sourceFingerprint": "3d17ecbf3245397a3fdc5b1c76ac7a4f224fc3d2c512c8856a1e5c5b45bfcec6",
+      "log": "/workspace/scratch/dx-c2-downstream-preflight.KU98Qn/review-fix.7NdD6y/website-typecheck.log",
+      "startedAt": "2026-12-10T13:59:50.953Z",
+      "endedAt": "2026-12-10T14:00:16.493Z",
+      "logSha256": "9ab0ef72534ca3969c0da862af475fb18ad6e54f051c509585f46a898ef13f02",
+      "inputPaths": [
+        "apps/api",
+        "apps/web",
+        "packages",
+        "tests",
+        "package.json",
+        "package-lock.json",
+        "scripts/migrate.mjs",
+        "scripts/migration-history-policy.mjs",
+        "scripts/migration-branches.json",
+        "scripts/migration-main-extensions.json"
+      ],
+      "inputFingerprint": "91bc4ee0f2fcaa7abc4d84867e05a1166ad28519f831568719dc94a7694c4af1"
+    },
+    {
+      "id": "review-changed-lint",
+      "kind": "command",
+      "command": "node node_modules/eslint/bin/eslint.js <five changed files>",
+      "context": "仅检查本轮实际五个产品文件的 lint，原来的业务和门禁断言未改。",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "926b66d88c0a55a66f2b0fd70e7b42f7a6201d49",
+      "sourceFingerprint": "3d17ecbf3245397a3fdc5b1c76ac7a4f224fc3d2c512c8856a1e5c5b45bfcec6",
+      "log": "/workspace/scratch/dx-c2-downstream-preflight.KU98Qn/review-fix.7NdD6y/changed-lint.log",
+      "startedAt": "2026-12-10T13:59:48.965Z",
+      "endedAt": "2026-12-10T13:59:48.965Z",
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "inputPaths": [
+        "apps/api",
+        "apps/web",
+        "packages",
+        "tests",
+        "package.json",
+        "package-lock.json",
+        "scripts/migrate.mjs",
+        "scripts/migration-history-policy.mjs",
+        "scripts/migration-branches.json",
+        "scripts/migration-main-extensions.json"
+      ],
+      "inputFingerprint": "91bc4ee0f2fcaa7abc4d84867e05a1166ad28519f831568719dc94a7694c4af1"
+    },
+    {
+      "id": "formal-maintenance-real-paths",
+      "kind": "tests",
+      "command": "node --test --test-reporter=tap verify-captured-maintenance.test.mjs",
+      "context": "对真实隔离 PostgreSQL 0259 直升与 0261 续跑的 check-main-maintenance-plan、migrate、verify-current 原始输出和 schema_migrations 指纹做验证；不操作线上。",
+      "log": "/workspace/scratch/dx-c2-downstream-preflight.KU98Qn/review-fix.7NdD6y/0261-maintenance.bC94Q6/raw/maintenance-formal-results.tap",
+      "logSha256": "6373990055848c8b1755eb2e8fcd94670ab665299ceb7554edf38c92f8eab749",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "9e4d48e6c9f1433b07936d357ae11384da634bb7",
+      "sourceFingerprint": "aa7ec5701f13f21020b4ab10acfdcc38711a7889495d01ab79ff52153a1f8156",
+      "startedAt": "2026-12-10T14:34:34.519099624Z",
+      "endedAt": "2026-12-10T14:34:34.715943619Z",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "id": "maintenance-plan-canonical-unit",
+      "kind": "tests",
+      "command": "node node_modules/vitest/vitest.mjs run tests/unit/main-maintenance-plan.test.ts --reporter=verbose --reporter=json --outputFile.json unit-after-result.json",
+      "context": "同 GitHub 失败测试的完整文件；原 0261 coverage 断言保留，154 个测试通过，未弱化或跳过测试。",
+      "log": "/workspace/scratch/dx-c2-downstream-preflight.KU98Qn/review-fix.7NdD6y/0261-maintenance.bC94Q6/raw/unit-after.log",
+      "logSha256": "414fb66e7eb70c866f29991730b44b1ce31d0e632db018f49bff53560082e2f4",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "9e4d48e6c9f1433b07936d357ae11384da634bb7",
+      "sourceFingerprint": "aa7ec5701f13f21020b4ab10acfdcc38711a7889495d01ab79ff52153a1f8156",
+      "startedAt": "2026-12-10T14:32:41.006574172Z",
+      "endedAt": "2026-12-10T14:32:46.869903836Z",
+      "passed": 154,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "adf535eb8be7d9676ac5a565aab16d8257a9fe062ae96b919c089c89c73f63fa"
+          "sha256": "169d70817f22a4c108d877bce7cd7e62150634d248070b9e3f6b8591d4b8b8b8"
         }
       ]
-    },
-    {
-      "id": "receipt-pg",
-      "status": "passed",
-      "kind": "tests",
-      "exitCode": 0,
-      "command": "DX_REWORK_TEST_SUITE_KIND=postgres vitest run --config vitest.postgres-immediate.config.ts --maxWorkers=1 --testTimeout=60000 --hookTimeout=120000 tests/integration/sourcing-pr03-postgres.test.ts -t \"allocates three files and 20 MB|enforces Jiashun transfer, history, version, ownership and revocation|hides transfer uploads until the current PDF is ready\"",
-      "testedHead": "dbd317e14608fa04863e2b6f74a4f569bc7e3f47",
-      "sourceFingerprint": "a0ca81135e7105c8bd0a8b000f2625224d44e55c33957826d9c06170059ca6f8",
-      "startedAt": "2026-12-10T12:25:28Z",
-      "endedAt": "2026-12-10T12:25:42Z",
-      "context": "低权限隔离 PostgreSQL，容量 20 MiB 以及三件、旧版、换厂和嘉顺撤权等三条已选定向用例。",
-      "log": "evidence/pg.log",
-      "logSha256": "fff6ee00cbf10256bd6fded9c5dc02297f8bdd3c1fd2e07093b1b999f3362c41",
-      "passed": 3,
-      "failed": 0,
-      "skipped": 95,
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "197e55653da85f4377e10f59f0e95508795535819f10c3ca076e4992ffada2e8"
-        }
-      ]
-    },
-    {
-      "id": "receipt-jpeg-scope",
-      "status": "passed",
-      "kind": "tests",
-      "exitCode": 0,
-      "command": "vitest run tests/unit/file-content-validation.test.ts tests/unit/attachment-service-failures.test.ts",
-      "testedHead": "dbd317e14608fa04863e2b6f74a4f569bc7e3f47",
-      "sourceFingerprint": "a0ca81135e7105c8bd0a8b000f2625224d44e55c33957826d9c06170059ca6f8",
-      "startedAt": "2026-12-10T12:27:09Z",
-      "endedAt": "2026-12-10T12:27:11Z",
-      "context": "调用共享 JPEG 校验及附件服务的既有定向测试。原授权原件和 PNG/PDF 的浏览器证据沿用冻结 #1207 之前验收；并发测试只使用合成 PNG。",
-      "log": "evidence/jpeg-scope.log",
-      "logSha256": "6faf3bd0a084ca560cdb9b030b3605bf2bfe5ce73875212b19c8186b68872d04",
-      "passed": 36,
-      "failed": 0,
-      "skipped": 0,
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "b43afeffd71fd029630fc20ab6f677f62ce4c61b214885005a86955f027f2386"
-        }
-      ]
-    },
-    {
-      "id": "receipt-browser",
-      "status": "passed",
-      "kind": "command",
-      "exitCode": 0,
-      "command": "bash tools/run-receipt-proof.sh off after && node tools/check-receipt-quota-db.mjs after",
-      "testedHead": "dbd317e14608fa04863e2b6f74a4f569bc7e3f47",
-      "sourceFingerprint": "a0ca81135e7105c8bd0a8b000f2625224d44e55c33957826d9c06170059ca6f8",
-      "startedAt": "2026-12-10T12:26:07Z",
-      "endedAt": "2026-12-10T12:26:34Z",
-      "context": "预先在 #1207 原始提交真实复现。修后使用相同原页面与独立登录的跟单、生产管理、Root 和只读者，真实 PostgreSQL 数据、仅注入 HTTP 回执丢失。新上传端不复跑。",
-      "log": "evidence/after-browser.log",
-      "logSha256": "3f63feab8cf2318275a422ccaddaf00573c06e8c7e6d5e2d52b51859a525fcb8",
-      "businessEvidence": [
-        {
-          "path": "evidence/source-comparison.log",
-          "sha256": "fdb79803a7e37de824e3b43e02f50ef75600e13843f584b6ee6a762744c3d4c4"
-        },
-        {
-          "path": "evidence/before-browser.log",
-          "sha256": "6f2dfeac2450d9ad29e1eec65726e18449b276a6fee756e330b3928018d7b11e"
-        },
-        {
-          "path": "evidence/receipt-before.json",
-          "sha256": "40af993cb4ee431fd67b461d4edbf5786b33661f65f30e14b75256f688fd7c37"
-        },
-        {
-          "path": "evidence/db-before.json",
-          "sha256": "fdeea7b74d898ba3bbce68d15a884cee7d55c3fb44be123303469cadfaabc15e"
-        },
-        {
-          "path": "evidence/receipt-after.json",
-          "sha256": "9f278489be0ac249e02b2d5ba8008993cb5a43961ff7132a314c8b8376b9696c"
-        },
-        {
-          "path": "evidence/db-after.json",
-          "sha256": "b160e4787dee8996f64916367d4c527d6b8d6e1aa84f9492b6be253f20a9a5cc"
-        },
-        {
-          "path": "evidence/after-postgres.log",
-          "sha256": "08ebaaf97602d617f283a4ea5ae430bd75f9e2867a18651791e851539702d0ff"
-        }
-      ]
-    },
-    {
-      "id": "receipt-lint",
-      "status": "passed",
-      "kind": "command",
-      "exitCode": 0,
-      "command": "npm run lint",
-      "testedHead": "dbd317e14608fa04863e2b6f74a4f569bc7e3f47",
-      "sourceFingerprint": "a0ca81135e7105c8bd0a8b000f2625224d44e55c33957826d9c06170059ca6f8",
-      "startedAt": "2026-12-10T12:25:28Z",
-      "endedAt": "2026-12-10T12:25:50Z",
-      "context": "精确候选的仓库 ESLint 检查。",
-      "log": "evidence/lint.log",
-      "logSha256": "d361ac9bfda80738d223ed5e56dcf1cc2097526d7e1279a47146dada9637efcc"
-    },
-    {
-      "id": "receipt-build",
-      "status": "passed",
-      "kind": "command",
-      "exitCode": 0,
-      "command": "npm run build --workspaces --if-present",
-      "testedHead": "dbd317e14608fa04863e2b6f74a4f569bc7e3f47",
-      "sourceFingerprint": "a0ca81135e7105c8bd0a8b000f2625224d44e55c33957826d9c06170059ca6f8",
-      "startedAt": "2026-12-10T12:25:15Z",
-      "endedAt": "2026-12-10T12:25:40Z",
-      "context": "Node 22 编译真实 API/Web 并运行原浏览器。",
-      "log": "evidence/build.log",
-      "logSha256": "0f20102edd5b3518b4e86a2855053dac9ad9aad6487dad38a87931b710e78895"
-    },
-    {
-      "id": "receipt-typecheck",
-      "status": "passed",
-      "kind": "command",
-      "exitCode": 0,
-      "command": "npm run typecheck",
-      "testedHead": "dbd317e14608fa04863e2b6f74a4f569bc7e3f47",
-      "sourceFingerprint": "a0ca81135e7105c8bd0a8b000f2625224d44e55c33957826d9c06170059ca6f8",
-      "startedAt": "2026-12-10T12:27:09Z",
-      "endedAt": "2026-12-10T12:27:45Z",
-      "context": "Node 22 执行全部工作区类型检查。",
-      "log": "evidence/typecheck.log",
-      "logSha256": "6d081bfaba9bfcd0c9d46e3b2b0437c2b2e3a89b8db719bdd9715c0c4f01d988"
-    },
-    {
-      "id": "receipt-preflight",
-      "status": "passed",
-      "kind": "command",
-      "exitCode": 0,
-      "command": "BASE_SHA=cc861ea8a35654b42ed4678896636edab2c1d2ff npm run test:preflight",
-      "testedHead": "dbd317e14608fa04863e2b6f74a4f569bc7e3f47",
-      "sourceFingerprint": "a0ca81135e7105c8bd0a8b000f2625224d44e55c33957826d9c06170059ca6f8",
-      "startedAt": "2026-12-10T12:27:09Z",
-      "endedAt": "2026-12-10T12:27:14Z",
-      "context": "在原临时目标上执行现行预检，不是远端 Full。",
-      "log": "evidence/preflight.log",
-      "logSha256": "28b42a118bb9bf78415c6f1ba01e1c890fdd883cb092f0028d88122d68d9574a"
     }
   ],
-  "execution": {
-    "testedHead": "dbd317e14608fa04863e2b6f74a4f569bc7e3f47",
-    "targetRef": "unified-p-m1-release-convergence-20261208",
-    "linkedOriginalPr": 1205,
-    "sourceMerge": "4dc602ba5637cd158cdb6b044b07c63ec3d69190",
-    "historicalEvidence": [
-      {
-        "sourceCommit": "cc861ea8a35654b42ed4678896636edab2c1d2ff",
-        "originalPath": "docs/engineering/construction-evidence.json",
-        "path": "evidence/temporary-base-construction-evidence.json",
-        "sha256": "6003605912c4f1790bebbc1bad9cbeba874bb2dd0b3848564cd92def0ad407b1"
-      },
-      {
-        "sourceCommit": "4dc602ba5637cd158cdb6b044b07c63ec3d69190",
-        "originalPath": "docs/engineering/construction-evidence.json",
-        "path": "evidence/main-1205-construction-evidence.json",
-        "sha256": "312f73cac82b938ae28be93069f2f9ec8dbbe40b2fbddc4c97c6d030f3000680"
-      },
-      {
-        "sourceCommit": "8d413df852cc8eccc7f9869af8c1a65826fef860",
-        "originalPath": "docs/engineering/construction-evidence.json",
-        "path": "evidence/reviewed-sync-construction-evidence.json",
-        "sha256": "b9031460aa28e0dd2fada77b18ad83473466858f3a95b883b3feadfd0e8d924b"
-      },
-      {
-        "sourceCommit": "8d413df852cc8eccc7f9869af8c1a65826fef860",
-        "originalLibraryLink": "https://chatgpt.com/library?file_id=libfile_fde3_f-1221f061ec3c81918a65d94d9ed910b9_c8d3bf5d609c8191bce6411a30e94d44",
-        "scope": "已核确切原件、PNG/PDF、三件额度与共用附件原作业的 #1207 原始候选证据，非本次重跑。"
-      }
-    ],
-    "unverified": [
-      "未触碰共享 Acceptance、生产、真实钉钉 WebView 或阿里云 OSS；原件不进库、不进新证据包。",
-      "未重跑无关入口，不将历史浏览器与 149 项定向套件写成该修订新跑。",
-      "未推送，未再次开 PR，未开远端 Full，未合并或部署，未动 Main。"
-    ],
-    "reportedReviewFinding": {
-      "pr": 1207,
-      "id": 4872158851,
-      "originalHead": "8d413df852cc8eccc7f9869af8c1a65826fef860",
-      "sourceInMain": "4dc602ba5637cd158cdb6b044b07c63ec3d69190",
-      "sourceComparison": {
-        "path": "evidence/source-comparison.log",
-        "sha256": "fdb79803a7e37de824e3b43e02f50ef75600e13843f584b6ee6a762744c3d4c4"
-      }
-    }
+  "historicalEvidence": {
+    "head": "1b2bed4748bbb9b59e80abcd9b6ea220daec75b1",
+    "archive": "libfile_fde3_f-2887d8a3c3888191a0b2565c1d714e41_c8d3bf5d609c8191bce6411a30e94d44",
+    "boundary": "原发厂、更正、迁移与旧单证据不丢弃，不为本轮换版本把先前结果冒充在新业务 SHA 重跑。",
+    "maintenanceFailedHead": "9dddcf3e83954bae93f1e73e82acb521ae90a8a8",
+    "maintenanceFailedRun": 48564380625
   }
 }

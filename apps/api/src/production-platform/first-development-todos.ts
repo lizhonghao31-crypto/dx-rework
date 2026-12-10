@@ -4,6 +4,7 @@ import type {TrustedActorContext} from "../tools/repositories.js";
 import {shiftFixedTimeline} from "./first-development-time-calendar.js";
 import {OrderTimeRuleSchema} from "@dx-rework/contracts/first-development-order-time";
 import {ApplicationError} from "../platform/errors.js";
+import {readC2MaterialEvidence} from "./c2-native-cutting-readiness.js";
 import {nativeFirstDevelopmentScope} from "./first-development-publication.js";
 
 const labels={
@@ -14,6 +15,7 @@ const labels={
   development_sewing:"开发车板",
   development_tail_check:"板房尾查",
   development_confirmation:"最终设计确认",
+  bulk_pattern:"大货纸样与唛架",
 } as const;
 type TaskKind=keyof typeof labels;
 type AssignedTask={
@@ -31,7 +33,13 @@ type AssignedTask={
   blocked_reason:string|null;
   customer_code:string|null;
   assignee_name:string;
-  policy_version:number;
+  policy_version:number|null;
+  order_id?:string;
+  instruction_version?:number;
+  material_order_id?:string|null;
+  material_version?:number|null;
+  material_source_version?:number|null;
+  material_preshrink?:boolean;
   route_progress:{applicable:number;completed:number;cancelled:number};
   plan_rule:unknown;
 };
@@ -40,12 +48,35 @@ type AssignedTask={
  * assignee and active role are both rechecked in this read snapshot. This
  * provider is independent of intake (stopping new designs cannot hide work). */
 export class FirstDevelopmentTodoProvider{
-  constructor(private readonly db:Pool,private readonly sizeReview=false,private readonly fixedCutting=false,private readonly nativeSewing=false,private readonly nativeTail=false,private readonly nativeTailReview=false){}
+  constructor(private readonly db:Pool,private readonly sizeReview=false,private readonly fixedCutting=false,private readonly nativeSewing=false,private readonly nativeTail=false,private readonly nativeTailReview=false,private readonly nativeBulk=false){}
   private async assigned(client:Pick<PoolClient,"query">,actor:TrustedActorContext,id?:string,includeReviewHistory=false){
     const applicable=actor.actorRoles.filter(role=>role==="development_clerk"||role==="pattern_room_worker"||this.nativeTail&&role==="pattern_room_tail_inspector"||this.nativeTailReview&&role==="sample_designer");
     if(!applicable.length||!actor.authorizationCapabilities?.includes("todo:view"))return [];
+    // Reuse the same development task for the original technician, even after
+    // paper was completed. Only an adopted, currently published version can
+    // expose the existing order-scoped material form.
+    const materialFields=this.nativeBulk?`material.id AS material_order_id, material.version AS material_version,
+       material.source_version AS material_source_version,material.preshrink AS material_preshrink,`:"";
+    const materialJoin=this.nativeBulk?`LEFT JOIN LATERAL (
+      SELECT o.production_order_id AS id,v.version,o.source_version,(v.document->>'preshrink'='需要预缩') AS preshrink
+      FROM digital_production_orders o
+      JOIN digital_preparation_rule_adoptions adopted ON adopted.resource_kind='order' AND adopted.resource_id=o.production_order_id
+        AND adopted.creation_event_id=o.creation_event_id AND adopted.rule_version='production-readiness-20261101' AND adopted.revision=1
+      JOIN digital_instruction_documents doc USING(production_order_id)
+      JOIN digital_instruction_versions v ON v.production_order_id=o.production_order_id AND v.version=doc.published_version
+        AND v.source_round=o.source_round AND v.source_version=o.source_version
+      WHERE a.task_kind='development_pattern' AND a.required_role='pattern_room_worker' AND o.source_id=s.source_id
+        AND o.source_round=t.route_version AND o.source_version=d.version
+        AND doc.source_round=o.source_round AND doc.source_version=o.source_version
+        AND ($2::uuid IS NOT NULL OR NOT EXISTS(
+          SELECT 1 FROM digital_bulk_preparations p JOIN digital_production_tasks cut ON cut.route_instance_id=p.preparation_id
+          WHERE p.production_order_id=o.production_order_id AND p.instruction_version=v.version
+            AND cut.node_key='bulk_cutting' AND cut.state='completed'))
+      ) material ON true`:"";
+    const technicalCarry=this.nativeBulk?`OR (t.state='completed' AND material.id IS NOT NULL)`:"";
     return (await client.query<AssignedTask>(`SELECT t.task_id,a.task_kind,a.required_role,t.occurrence,s.design_style_no,s.source_id,
        t.state,t.created_at,t.entered_at,t.completed_at,t.entered_quality,t.blocked_reason,s.customer_code,
+       ${materialFields}
        u.display_name AS assignee_name, (p.input_snapshot#>>'{plan,company,revision}')::integer AS policy_version,
        p.input_snapshot#>ARRAY['plan','company','nodes',a.task_kind] AS plan_rule,
        (SELECT jsonb_build_object('applicable',count(*)::integer,
@@ -63,13 +94,14 @@ export class FirstDevelopmentTodoProvider{
        JOIN audit_events e ON e.id=first.event_id
        JOIN digital_order_time_plan_versions p ON p.source_id=s.source_id AND p.revision=1
        JOIN app_users u ON u.id=a.assignee_id AND u.enabled
+       ${materialJoin}
        WHERE a.assignee_id=$1 AND ($2::uuid IS NULL OR t.task_id=$2) AND a.required_role=ANY($3::text[])
          AND a.production_order_id IS NULL AND t.route_version=1
          AND (t.state IN ('ready','blocked') OR ($6::boolean AND $2::uuid IS NOT NULL
            AND (($5::boolean AND a.task_kind='development_size_review' AND t.state IN ('completed','cancelled'))
              OR ($7::boolean AND a.task_kind='development_cutting' AND t.state='completed')
              OR ($8::boolean AND a.task_kind='development_sewing' AND t.state='completed')
-             OR ($9::boolean AND a.task_kind='development_tail_check' AND t.state='completed'))))
+             OR ($9::boolean AND a.task_kind='development_tail_check' AND t.state='completed'))) ${technicalCarry})
          AND ((t.occurrence=1 AND a.task_kind IN ('development_materials','development_pattern','development_cutting'))
            OR ($5::boolean AND a.task_kind='development_size_review')
            OR ($8::boolean AND a.task_kind='development_sewing' AND t.occurrence=1)
@@ -84,12 +116,32 @@ export class FirstDevelopmentTodoProvider{
           WHERE r.user_id=u.id AND r.role_code=a.required_role AND r.revoked_at IS NULL AND role.enabled)
        ORDER BY t.created_at,t.task_id`,[actor.actorId,id??null,applicable,nativeFirstDevelopmentScope,this.sizeReview,includeReviewHistory,this.fixedCutting,this.nativeSewing,this.nativeTail,this.nativeTailReview])).rows;
   }
+  private async assignedBulkPaper(actor:TrustedActorContext,id?:string){
+    if(!this.nativeBulk||!actor.actorRoles.includes("pattern_room_worker")||!actor.authorizationCapabilities?.includes("todo:view"))return [];
+    return (await this.db.query<AssignedTask>(`SELECT t.task_id,a.task_kind,a.required_role,t.occurrence,o.design_style_no,o.source_id,
+      t.state,t.created_at,t.entered_at,t.completed_at,t.entered_quality,t.blocked_reason,o.customer_code,u.display_name AS assignee_name,
+      o.production_order_id AS order_id,p.instruction_version,
+      NULL AS policy_version,NULL AS plan_rule,
+      jsonb_build_object('applicable',1,'completed',(t.state='completed')::int,'cancelled',0) AS route_progress
+      FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id)
+      JOIN digital_bulk_preparations p ON p.preparation_id=t.route_instance_id AND p.instruction_version=t.route_version
+      JOIN digital_production_orders o ON o.production_order_id=p.production_order_id AND o.production_order_id=a.production_order_id
+      JOIN digital_instruction_documents d ON d.production_order_id=o.production_order_id AND d.published_version=p.instruction_version
+      JOIN app_users u ON u.id=a.assignee_id AND u.enabled
+      WHERE a.assignee_id=$1 AND a.task_kind='bulk_pattern' AND a.required_role='pattern_room_worker'
+       AND ($2::uuid IS NULL OR t.task_id=$2) AND (t.state='ready' OR ($2::uuid IS NOT NULL AND t.state='completed'))
+       AND NOT coalesce((to_jsonb(u)->>'manual_access_disabled')::boolean,false)
+       AND EXISTS(SELECT 1 FROM identity_mappings i WHERE i.user_id=u.id AND i.active AND i.employed)
+       AND EXISTS(SELECT 1 FROM user_role_assignments r JOIN business_roles role USING(role_code)
+        WHERE r.user_id=u.id AND r.role_code=a.required_role AND r.revoked_at IS NULL AND role.enabled)
+      ORDER BY t.created_at,t.task_id`,[actor.actorId,id??null])).rows;
+  }
   private toTodo(task:AssignedTask,actor:TrustedActorContext):TodoResponse{
     const at=task.created_at.toISOString();
     const adopted=task.plan_rule?OrderTimeRuleSchema.parse(task.plan_rule):null;
     const dueAt=task.entered_at&&adopted?.kind==="work"&&adopted.calendar&&adopted.minutes!==null?
       shiftFixedTimeline(task.entered_at.toISOString(),adopted.minutes,adopted.calendar):null;
-    return {todoId:task.task_id,taskTitle:labels[task.task_kind],todoType:"business_action",category:"digital_task",
+    return {todoId:task.task_id,taskTitle:task.state==="completed"&&task.material_order_id?"开发纸样 · 物料技术依据":labels[task.task_kind],todoType:"business_action",category:"digital_task",
       sourceEventId:task.task_id,sourceAction:"digital_task",entityType:"digital_task",entityId:task.task_id,
       recipientUserId:actor.actorId,requiredRole:task.required_role,requiredCapability:null,
       route:{routeName:"digital_production_task",entityId:task.task_id,todoId:task.task_id,developmentRound:1},
@@ -101,27 +153,36 @@ export class FirstDevelopmentTodoProvider{
    * URL, the task title or source ownership alone. This is the same selected
    * task returned by the original My Tasks provider, not a second work item. */
   async readWorkItem(actor:TrustedActorContext,id:string){
-    const [task]=await this.assigned(this.db,actor,id,true);
+    const task=(await this.assigned(this.db,actor,id,true))[0]??(await this.assignedBulkPaper(actor,id))[0];
     if(!task)throw new ApplicationError("NOT_FOUND","任务不存在或不在授权范围",404);
     const todo=this.toTodo(task,actor),adopted=task.plan_rule?OrderTimeRuleSchema.parse(task.plan_rule):null;
     const minutes=adopted?.kind==="work"?adopted.minutes:null;
     const warningAt=task.entered_at&&adopted?.kind==="work"&&adopted.minutes!==null&&adopted.calendar&&adopted.reminder.enabled?
       shiftFixedTimeline(task.entered_at.toISOString(),Math.round(adopted.minutes*60000*adopted.reminder.percent/100)/60000,adopted.calendar):null;
-    return {taskId:task.task_id,orderId:null,sourceId:task.source_id,taskKind:task.task_kind,label:labels[task.task_kind],
+    return {taskId:task.task_id,orderId:task.order_id??null,sourceId:task.source_id,taskKind:task.task_kind,label:labels[task.task_kind],
       identity:{designStyleNo:task.design_style_no,customerCode:task.customer_code},assigneeId:actor.actorId,
-      state:task.state,routeVersion:1,occurrence:task.occurrence,enteredAt:task.entered_at?.toISOString()??null,
+      state:task.state,routeVersion:task.instruction_version??1,occurrence:task.occurrence,enteredAt:task.entered_at?.toISOString()??null,
       recordedAt:task.created_at.toISOString(),completedAt:task.completed_at?.toISOString()??null,paused:false,
       dueAt:todo.dueAt,warningAt,slaHours:minutes===null?null:minutes/60,policyVersion:task.policy_version,
       routeProgress:task.route_progress,assigneeName:task.assignee_name,requiredRole:task.required_role,hasHandover:false,
       canManage:false,canCorrect:false,canControl:false,timeQuality:task.entered_quality,
       blockedReason:task.blocked_reason,canExecute:task.state==="ready",
+      ...(task.material_order_id?{materialReadinessOrderId:task.material_order_id}:{}),
       ...(this.fixedCutting&&task.task_kind==="development_cutting"?{fixedCuttingEnabled:true}:{})};
   }
   async todos(actor:TrustedActorContext){
-    return (await this.assigned(this.db,actor)).map(row=>this.toTodo(row,actor));
+    const tasks=await this.assigned(this.db,actor),visible=[];
+    for(const task of tasks){
+      if(task.state==="completed"&&task.material_order_id&&task.material_version&&task.material_source_version){
+        if(!(await readC2MaterialEvidence(this.db,{production_order_id:task.material_order_id,
+          source_id:task.source_id,source_round:1,source_version:task.material_source_version},task.material_version,Boolean(task.material_preshrink))).reason)continue;
+      }
+      visible.push(task);
+    }
+    return [...visible,...await this.assignedBulkPaper(actor)].map(row=>this.toTodo(row,actor));
   }
   async todo(actor:TrustedActorContext,id:string){
-    const [row]=await this.assigned(this.db,actor,id);
+    const row=(await this.assigned(this.db,actor,id))[0]??(await this.assignedBulkPaper(actor,id))[0];
     return row?this.toTodo(row,actor):null;
   }
 }

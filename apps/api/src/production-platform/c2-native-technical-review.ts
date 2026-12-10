@@ -131,7 +131,7 @@ export class C2NativeTechnicalReview {
     return {...row, doc};
   }
 
-  private async published(db: PoolClient, source: string, lock = true) {
+  private static async published(db: Pick<PoolClient,"query">, source: string, lock = true) {
     return (await db.query<ArtifactRow>(`SELECT v.* FROM digital_development_artifact_heads h
       JOIN digital_development_artifact_versions v
         ON v.artifact_set_id=h.artifact_set_id AND v.version=h.published_version
@@ -172,7 +172,7 @@ export class C2NativeTechnicalReview {
     });
   }
 
-  private async availablePlots(db:PoolClient,source:string,body:ReturnType<typeof TechnicalArtifactBodySchema.parse>,lock:boolean){
+  private static async availablePlots(db:Pick<PoolClient,"query">,source:string,body:ReturnType<typeof TechnicalArtifactBodySchema.parse>,lock:boolean){
     const plots=body.pltAttachmentIds;
     const result=await db.query(`SELECT a.attachment_id FROM attachments a
       JOIN digital_development_attachment_bindings b USING(attachment_id)
@@ -189,7 +189,11 @@ export class C2NativeTechnicalReview {
    * conveys technical evidence only: it does not set a publish/cutting gate. */
   async instructionBasis(db:PoolClient, source:string, round:number, documentVersion:number, customerCode:string):
     Promise<NativeReviewedBasis|null>{
-    if(!this.gates.review||round!==1)return null;
+    return this.gates.review?C2NativeTechnicalReview.effectiveInstructionBasis(db,source,round,documentVersion,customerCode):null;
+  }
+  static async effectiveInstructionBasis(db:Pick<PoolClient,"query">,source:string,round:number,documentVersion:number,customerCode:string):
+    Promise<NativeReviewedBasis|null>{
+    if(round!==1)return null;
     const scope=(await db.query<{version:number;document:unknown}>(`
       SELECT d.version,d.document FROM digital_development_documents d
       JOIN digital_development_first_publications p USING(source_id) JOIN audit_events e ON e.id=p.event_id
@@ -223,11 +227,11 @@ export class C2NativeTechnicalReview {
       ORDER BY c.version DESC LIMIT 1`,[source,round])).rows[0];
     if(!row||row.decision!=="approved"||row.customer_code!==customerCode||row.review_state!=="completed"||
        !row.review_id||!row.review_version||!row.artifact_set_id||!row.artifact_version||!row.tail_fact_id)return pending;
-    const artifact=await this.published(db,source,false);
+    const artifact=await C2NativeTechnicalReview.published(db,source,false);
     if(!artifact||artifact.artifact_set_id!==row.artifact_set_id||artifact.version!==row.artifact_version||
        artifact.document_version!==documentVersion||artifact.document_fingerprint!==technicalDocumentFingerprint(doc))return pending;
     const body=TechnicalArtifactBodySchema.parse(artifact.body);
-    if(!await this.availablePlots(db,source,body,false))return pending;
+    if(!await C2NativeTechnicalReview.availablePlots(db,source,body,false))return pending;
     return {state:"effective",sourceId:source,roundNumber:round,tailFactId:row.tail_fact_id,
       finalComment:{id:row.comment_id,version:row.comment_version},review:{id:row.review_id,version:row.review_version},
       artifact:{id:artifact.artifact_set_id,version:artifact.version}};
@@ -255,10 +259,10 @@ export class C2NativeTechnicalReview {
       const used=q.used_set_id?(await db.query<ArtifactRow>(`SELECT * FROM digital_development_artifact_versions
         WHERE artifact_set_id=$1 AND version=$2 AND source_id=$3 AND round_number=1 AND scope_ref='整款' AND status='published'`,
         [q.used_set_id,q.used_version,source])).rows[0]??missing():null;
-      const candidate=q.state==="ready"&&q.current&&!used?await this.published(db,source,false):null;
+      const candidate=q.state==="ready"&&q.current&&!used?await C2NativeTechnicalReview.published(db,source,false):null;
       const canReuse=Boolean(candidate&&candidate.task_id!==taskId&&candidate.document_version===s.doc_version&&
         candidate.document_fingerprint===technicalDocumentFingerprint(s.doc)&&
-        await this.availablePlots(db,source,TechnicalArtifactBodySchema.parse(candidate.body),false));
+        await C2NativeTechnicalReview.availablePlots(db,source,TechnicalArtifactBodySchema.parse(candidate.body),false));
       const comment:CommentView={commentId:q.commentId,version:q.version,isFinal:q.isFinal,decision:q.decision,text:q.text,
         occurredAt:q.occurredAt,occurredDate:q.occurredDate,recordedAt:q.recordedAt};
       return {sourceId:source,taskId,comment,used:artifactView(used),candidate:artifactView(candidate),canReuse,
@@ -341,7 +345,7 @@ export class C2NativeTechnicalReview {
       const {next} = (await db.query<{next: number}>(`SELECT coalesce(max(occurrence),0)::int+1 AS next
         FROM digital_production_tasks WHERE route_instance_id=$1 AND node_key=$2`,
         [s.route_id,kind])).rows[0]!;
-      const reviewTaskId = randomUUID(), artifact = await this.published(db,source);
+      const reviewTaskId = randomUUID(), artifact = await C2NativeTechnicalReview.published(db,source);
       await db.query(`INSERT INTO digital_production_task_access
         (task_id,source_id,task_kind,required_role,assignee_id,created_by) VALUES($1,$2,$3,$4,$5,$6)`,
         [reviewTaskId,source,kind,role,assignee,actor.actorId]);
@@ -392,7 +396,7 @@ export class C2NativeTechnicalReview {
           q.final_comment_id !== input.finalCommentId || q.final_comment_version !== input.finalCommentVersion)
         conflict("已有新的最终批复，请办理对应复核");
 
-      const v = await this.published(db,source) ?? conflict("本轮尚无已发布纸样");
+      const v = await C2NativeTechnicalReview.published(db,source) ?? conflict("本轮尚无已发布纸样");
       if (v.artifact_set_id !== input.artifactSetId || v.version !== input.artifactVersion ||
           v.document_version !== s.doc_version || v.document_fingerprint !== technicalDocumentFingerprint(s.doc))
         conflict("纸样或制作依据已变化");
@@ -406,7 +410,7 @@ export class C2NativeTechnicalReview {
         conflict("本任务已发布改版，请按改版采用，不能登记为沿用");
       }
 
-      if(!await this.availablePlots(db,source,body,true))conflict("本轮 PLT 原件不可用");
+      if(!await C2NativeTechnicalReview.availablePlots(db,source,body,true))conflict("本轮 PLT 原件不可用");
 
       const at = this.now().toISOString();
       await db.query(`INSERT INTO digital_development_size_review_results

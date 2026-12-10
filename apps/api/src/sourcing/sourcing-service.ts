@@ -1,3 +1,4 @@
+import {syncC2AfterOriginalApproval} from "../production-platform/c2-native-bulk-preparation.js";
 import {readC1SourcingBasis,validateC1SourcingSubmission} from "../production-platform/c1-sourcing-basis.js";
 import {quotationExact} from "@dx-rework/contracts/first-development-quotation";
 import {TaskLifecycleRepository} from "../production-platform/task-lifecycle-repository.js";
@@ -483,6 +484,7 @@ export class SourcingService {
     private readonly contractService?: SourcingContractService,
     private readonly reportFactoryChangeFailure?: (diagnostic: FactoryChangeFailureDiagnostic) => void | Promise<void>,
     private readonly sourcingIntake=false,
+    private readonly nativePreparation=false,
   ) {}
 
   private assertActor(
@@ -2865,6 +2867,11 @@ export class SourcingService {
         }),
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       }, async () => {
+        // Match cutting/dispatch: take the lifecycle lock before the case
+        // row lock. The legacy owner path does not enter the native lock.
+        if(input.decision==="approved"&&this.nativePreparation&&
+          (await client.query("SELECT 1 FROM digital_sourcing_budget_bindings WHERE sourcing_case_id=$1",[sourcingCaseId])).rowCount)
+          await new TaskLifecycleRepository(client).holdLifecycleLock();
         const current = await client.query<{
           status: string;
           sequence: number | string;
@@ -3035,6 +3042,7 @@ export class SourcingService {
             actor.requestId,
           ],
         );
+        if(approved&&this.nativePreparation)await syncC2AfterOriginalApproval(client,actor,sourcingCaseId);
         const decisionVersion = Number(source.decision_version);
         const openFactoryChange = approved
           ? await client.query(

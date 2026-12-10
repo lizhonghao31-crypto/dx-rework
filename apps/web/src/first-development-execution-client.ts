@@ -5,7 +5,7 @@ import {createWebUrls} from "../url-contract.js";
 import {createClientRequestId} from "./client-request-id.js";
 import {navigateInternalPage} from "./internal-navigation.js";
 
-export type FirstClerkTask={taskId:string;sourceId:string;taskKind:string;routeVersion:number;paused:boolean;fixedCuttingEnabled?:boolean;
+export type FirstClerkTask={taskId:string;sourceId:string;orderId?:string|null;materialReadinessOrderId?:string;taskKind:string;routeVersion:number;paused:boolean;fixedCuttingEnabled?:boolean;
   state:"pending"|"ready"|"blocked"|"completed"|"cancelled";unmetConditions?:Array<{name:string;missing:string;responsibleRole:string;action?:string}>};
 type FirstClerkState={sheet:DevelopmentSheet;materialVerification:MaterialVerification;arrangement:DevelopmentArrangement;
   fixedCutting:{version:number;assigneeId:string|null;assigneeName:string|null;valid:boolean;canConfigure:boolean}|null;
