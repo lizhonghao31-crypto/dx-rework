@@ -1,77 +1,78 @@
 {
   "version": 1,
-  "base": "e68725bd884541497711098579a70d226c2b5796",
-  "risk": "full",
-  "sourceFingerprint": "fd3b29de301e4e87f549a94133559395bb17d566e9061efc436fa5ab4b2ed974",
+  "base": "4cebb716b98ec1a21e952827262835329e1e94a7",
+  "risk": "quick",
+  "sourceFingerprint": "82b78b9e1b6e999fab9b477addf458c1c9e8bb44bed67e7d68c116df84ccb874",
   "rules": [
     {
-      "rule": "全局停止接收新单后，已经正式接入且有当前有效产前依据的在途制单仅能走首发；原技术办理、旧单边界和正式版消费者不随之放宽。",
-      "source": "Release 收敛到 Main 详细施工方案 v4 的 M3 在途续办原则，及本批独立原入口复核。固定 Release 1faf2a03aea5ffec2523b7064fe8c49c4871983a；原浏览器、数据库与恢复包 Library libfile_fde3_f-2ef9781f1f2c81919882e9ab5bd586e1_c8d3bf5d609c8191bce6411a30e94d44。",
+      "rule": "仅向已具原仓管或仓库主管角色、原 C2 仓库功能已挂载的用户，从旧桌面主菜单和手机更多进入同一仓库办理；继续由后端挡无权或未分派订单。",
+      "source": "M3 原仓库入口独立复核沿用固定 Main 4dc602ba5637cd158cdb6b044b07c63ec3d69190 与 Release 1faf2a03aea5ffec2523b7064fe8c49c4871983a。相同产品源码实办、原始日志和数据库证据见恢复包 libfile_fde3_f-91859a478048819189f585cf37d32608_c8d3bf5d609c8191bce6411a30e94d44。",
       "writes": [
-        "apps/api/src/server.ts#nativeInstructionPublish",
-        "apps/api/src/production-platform/first-instruction-draft.ts#canPublishDraft",
-        "apps/api/src/production-platform/formal-order-routes.ts#publishMode",
-        "tests/integration/m2b-first-development-postgres.test.ts#stopped-missing-readiness"
+        "apps/web/src/components.tsx#warehousePilotUserId",
+        "apps/web/src/c2-warehouse-navigation.ts#c2WarehouseMenuEnabled",
+        "tests/unit/c2-warehouse-navigation.test.ts#C2 native warehouse navigation"
       ],
       "reads": [
-        "apps/api/src/production-platform/c2-native-instruction-readiness.ts#nativePreparationAdoption",
-        "apps/api/src/production-platform/c2-native-technical-review.ts#effectiveInstructionBasis",
-        "apps/api/src/production-platform/formal-order-service.ts#digital_preparation_rule_adoptions",
-        "apps/api/src/production-platform/first-instruction-draft.ts#readPublished",
-        "apps/api/src/production-platform/first-development-reservation-routes.ts#numbered-drafts"
+        "apps/web/src/App.tsx#formal-warehouse",
+        "apps/web/src/c2-warehouse-fabric-page.tsx#WarehouseList",
+        "apps/web/src/landing-target.ts#showMobileReceivingModule",
+        "apps/web/src/my-todos-page.tsx#qualityReceiptId",
+        "apps/api/src/production-platform/first-development-reservation-routes.ts#warehouseFabricEnabled",
+        "apps/api/src/production-platform/c2-native-warehouse-fabric.ts#activeC2WarehouseRole"
       ],
       "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts#C2 canonical API saves"
+        "tests/unit/mobile-bottom-navigation.test.ts",
+        "tests/unit/workflow-navigation-access-contract.test.ts"
       ],
       "newTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts#stopped-missing-readiness"
+        "tests/unit/c2-warehouse-navigation.test.ts"
       ],
-      "initialization": "无迁移、默认关闭、无历史回填。仅从正式确认已绑定的原母单创建审计与规则采用读有效依据；原技术尾查写路由保持原条件。",
-      "dateAndPermission": "保留主跟单与原 Root 范围、同源同轮同版本的有效尺寸及验布、已开裁限制和幂等回执，不开放单笔暂停/取消/结案或放宽正式订单入口。",
-      "expectation": "真停收时同一合成单从正式版空指针首发 V1，生产管理原入口读同版，数据库一份版本、一个依据和原操作回执；草稿 V2 不顶替正式版。无依据、新单、错岗、旧单直接发布或 OFF 仍被拦。",
+      "initialization": "复用已认证的原 Shell 与只读 pilot-state，不新增路由、数据库表或默认挂载；未读到功能或 OFF 不显示入口，既有旧菜单仍可用。",
+      "dateAndPermission": "仅使用原仓管/主管角色，通过会话信息绑定状态，原 C2 分派、待办与旧手机权限不变。C3 到仓质检既有待办仍独立，未添加其他新菜单。",
+      "expectation": "同一双 PO 从原桌面入口收 60 和 40 米并验布，原手机入口在停止接单时继续同版预缩，浏览器页面读取同一 V1 正式制单、验布及完成事实。生产页面不渲染预缩完成文案，留为观察；旧批次按原手机入口续收且无重复。",
       "checks": [
-        "native-stopped-instruction-postgres",
-        "native-stopped-instruction-lint"
+        "warehouse-navigation-unit",
+        "warehouse-original-browser-postgres-receipts"
       ]
     }
   ],
   "checks": [
     {
-      "id": "native-stopped-instruction-postgres",
+      "id": "warehouse-navigation-unit",
       "kind": "tests",
-      "command": "node_modules/.bin/vitest run --config vitest.postgres-immediate.config.ts tests/integration/m2b-first-development-postgres.test.ts -t 'C2 normal formal confirmation|C2 canonical API saves|does not mistake an unnumbered draft' --reporter=verbose --reporter=json --outputFile.json=../raw/pr/route-proof.json",
+      "command": "node_modules/.bin/vitest run tests/unit/c2-warehouse-navigation.test.ts tests/unit/mobile-bottom-navigation.test.ts tests/unit/workflow-navigation-access-contract.test.ts --reporter=verbose --reporter=json --outputFile.json=../raw/unit.json",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "fcd57467d08508c1939cac87602c97fc4543863d",
-      "sourceFingerprint": "fd3b29de301e4e87f549a94133559395bb17d566e9061efc436fa5ab4b2ed974",
-      "context": "Node 22 / Vitest 4.1.10 / PostgreSQL 16.14；使用标记的隔离库与低权限账号；原 server.ts 启动，按原路由只选受影响三项，另八项按过滤未执行；完整 11/11 及 Chromium 停收发布正向见原归档。",
-      "startedAt": "2026-12-10T19:28:16.144Z",
-      "endedAt": "2026-12-10T19:28:34.644Z",
-      "log": "/workspace/scratch/dx-stopped-native-instruction-local/raw/pr/route-proof.log",
-      "logSha256": "4dbdca6105c90529f6c0d1a08402149943035b950c88560323365512e6e3899f",
-      "passed": 3,
+      "testedHead": "38ac941e5a0f5286ad1a186628529a886e328c50",
+      "sourceFingerprint": "82b78b9e1b6e999fab9b477addf458c1c9e8bb44bed67e7d68c116df84ccb874",
+      "context": "Vitest 4.1.10，隔离冻结源码，覆盖原仓管/主管角色、关闭、停止、手机底栏与既有待办入口。",
+      "log": "/workspace/scratch/dx-m3-warehouse-entry-local/raw/unit.log",
+      "logSha256": "eead15a8f48056e260c2f46eed0b870c42f655a750a39954f99999c23a69fc25",
+      "startedAt": "2026-12-10T19:46:59.165Z",
+      "endedAt": "2026-12-10T19:47:00.222Z",
+      "passed": 7,
       "failed": 0,
-      "skipped": 8,
+      "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "0af8ad34064b088f2b42564b4efcac9fb5162452d0c0ef602db125bec829623f"
+          "sha256": "5c3bbd7a7075999f3cd72c1158ef12514588541399e349ad261b61fd9a67d181"
         }
       ]
     },
     {
-      "id": "native-stopped-instruction-lint",
+      "id": "warehouse-original-browser-postgres-receipts",
       "kind": "command",
-      "command": "node_modules/.bin/eslint apps/api/src/server.ts apps/api/src/production-platform/first-instruction-draft.ts apps/api/src/production-platform/formal-order-routes.ts tests/integration/m2b-first-development-postgres.test.ts --max-warnings=0",
+      "command": "python3 raw/pr/verify-original-evidence.py .",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "fcd57467d08508c1939cac87602c97fc4543863d",
-      "sourceFingerprint": "fd3b29de301e4e87f549a94133559395bb17d566e9061efc436fa5ab4b2ed974",
-      "context": "Node 22、仓库 ESLint，在冻结的四处实际改动文件上进行，同产品指纹。",
-      "startedAt": "2026-12-10T19:28:26.054Z",
-      "endedAt": "2026-12-10T19:28:27.398Z",
-      "log": "/workspace/scratch/dx-stopped-native-instruction-local/raw/pr/lint.log",
-      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "testedHead": "38ac941e5a0f5286ad1a186628529a886e328c50",
+      "sourceFingerprint": "82b78b9e1b6e999fab9b477addf458c1c9e8bb44bed67e7d68c116df84ccb874",
+      "context": "复核已归档的真实 Chromium 与低权限 PostgreSQL 16.14 原始记录、版本和文件摘要；未重跑业务，无额外测试数量。",
+      "log": "/workspace/scratch/dx-m3-warehouse-entry-local/raw/pr/archived-original.log",
+      "logSha256": "faa2d468d512bbfac5b65dd0dcd673a9dded934d9a76c145764d9f858302ae46",
+      "startedAt": "2026-12-10T19:53:50.748Z",
+      "endedAt": "2026-12-10T19:53:50.785Z"
     }
   ]
 }
