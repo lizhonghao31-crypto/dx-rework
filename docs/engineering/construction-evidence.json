@@ -2,7 +2,7 @@
   "version": 1,
   "base": "5c52b50bdd61eb7c6ee9743c1f19d4e4eff93655",
   "risk": "full",
-  "sourceFingerprint": "50adf813babce447742c6173bb10dcae73c7ad34041bca38b5ef8bb508aaae5c",
+  "sourceFingerprint": "5bfd0844267174a3ef5d7f48be550fe331bc9c50ad609d9644aafc83ed3fe980",
   "rules": [
     {
       "rule": "保留原数字单真实同订单、准确 PO 和实际发回办理，不更改 Main 旧收货。",
@@ -149,6 +149,28 @@
       "newTests": [
         "tests/unit/c3-garment-quality.test.ts"
       ]
+    },
+    {
+      "rule": "保留 Main 旧款号收货和回货事实/返工历史展示，将按权限进入的 C3 待收货快捷入口与旧 KPI、列表、历史分开。",
+      "source": "Full run 48590676006；原 Main 4dc602b；原 Release 1faf2a03 的待收导航；C3 本 PR 施工复核。",
+      "writes": [
+        "tests/unit/receiving-pr01-contract.test.ts",
+        "tests/unit/rework-v2-pr08-information-display.test.ts"
+      ],
+      "reads": [
+        "apps/api/src/server.ts#allowLegacyStyleInput",
+        "apps/web/src/order-board-page.tsx#order-board-heading__action"
+      ],
+      "oldTests": [
+        "tests/integration/receiving-postgres.test.ts",
+        "tests/unit/receiving-board-operations-contract.test.ts"
+      ],
+      "initialization": "只改失败的两份断言，沿用原测试入口；PG、API、迁移、角色和页面实际代码保持相同产品 SHA 内容。",
+      "dateAndPermission": "旧不绑定裁单的款号入口仍由原服务开启。待收货只作为经权限允许的独立 C3 导航，不作为既有收货或返工状态。",
+      "expectation": "同命令两份原文件及 C3 等七个相关套件 36/36；源码副本的关闭旧录入和旧 KPI 混入待收两个控制项仍令相应两条测试失败。",
+      "checks": [
+        "c3-legacy-contract-regression"
+      ]
     }
   ],
   "checks": [
@@ -164,7 +186,13 @@
       "startedAt": "2026-12-10T16:06:33Z",
       "endedAt": "2026-12-10T16:06:46Z",
       "log": "fix-policy-browser.json",
-      "logSha256": "3857354ae7f24329e197d2391535845cdbce14253c1acd00cc2ee0db26c3b329"
+      "logSha256": "3857354ae7f24329e197d2391535845cdbce14253c1acd00cc2ee0db26c3b329",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "package-lock.json"
+      ],
+      "inputFingerprint": "4d704b31fb833b0e30c6408d8165bfb87974b6eecaf9f0ef9a68ae66d18c9984"
     },
     {
       "id": "qc-policy-unit",
@@ -187,7 +215,21 @@
           "format": "vitest-json",
           "sha256": "150edc3a15e59b7c16cb6d949799a9b2a3c92f265a27c3e1b9e438bffb8382cc"
         }
-      ]
+      ],
+      "inputPaths": [
+        "apps",
+        "packages",
+        "package-lock.json",
+        "tests/unit/c3-garment-quality.test.ts",
+        "tests/unit/member-module-policy.test.ts",
+        "tests/unit/c3-garment-receiving.test.ts",
+        "tests/unit/receiving-board-operations-contract.test.ts",
+        "tests/unit/receiving-defective-quantity.test.ts",
+        "tests/helpers",
+        "vitest.config.ts",
+        "scripts/test-execution-config.mjs"
+      ],
+      "inputFingerprint": "43adf9b982d8e88bec0c725304ad4ad859804607d2c05aa600a9e92078cadedb"
     },
     {
       "id": "qc-policy-static",
@@ -201,7 +243,16 @@
       "startedAt": "2026-12-10T16:06:46Z",
       "endedAt": "2026-12-10T16:07:17Z",
       "log": "fix-static.log",
-      "logSha256": "155dcb146c7b87cde51a53ca4fdf659091a7f7738702acc4dbba24131d87932c"
+      "logSha256": "155dcb146c7b87cde51a53ca4fdf659091a7f7738702acc4dbba24131d87932c",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "package-lock.json",
+        "tests/unit/c3-garment-quality.test.ts",
+        "eslint.config.js",
+        "tsconfig.base.json"
+      ],
+      "inputFingerprint": "0df48941271acdcaeb29ce642823ea35786a2b219e7137c4d9289867607621a7"
     },
     {
       "id": "qc-policy-retained-inputs",
@@ -215,7 +266,15 @@
       "startedAt": "2026-12-10T16:07:13Z",
       "endedAt": "2026-12-10T16:07:13Z",
       "log": "retained-inputs.log",
-      "logSha256": "d2a6a603a73ec627a2172177135911809825229afc098c56bab91dcbea1608fe"
+      "logSha256": "d2a6a603a73ec627a2172177135911809825229afc098c56bab91dcbea1608fe",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "package-lock.json",
+        "scripts/deploy",
+        "scripts/check-migrations.mjs"
+      ],
+      "inputFingerprint": "c7785572aa595bc52d3b2a7faecd3df58e2a7f071f183a99ed2773a527c5d9fb"
     },
     {
       "id": "qc-policy-receiving-pg",
@@ -238,7 +297,17 @@
           "format": "vitest-json",
           "sha256": "f8183539d65135887d21ba6d2d04429b307b41f860d05b3046fb0d053d35fa99"
         }
-      ]
+      ],
+      "inputPaths": [
+        "apps",
+        "packages",
+        "package-lock.json",
+        "tests/integration",
+        "tests/helpers",
+        "vitest.postgres-immediate.config.ts",
+        "scripts/test-execution-config.mjs"
+      ],
+      "inputFingerprint": "bb55168144fcbf14dc54bea51219cac673bae11920a24212eb89db0d5d04c3fc"
     },
     {
       "id": "qc-policy-retained-migration-tests",
@@ -260,6 +329,35 @@
         {
           "format": "node-tap",
           "sha256": "957b0f81107533bfe6f3bb442cb0b0e4dbfee0a1623d86439147c5d68533cf58"
+        }
+      ],
+      "inputPaths": [
+        "apps/api/migrations",
+        "apps/api/src/platform/migration-manifest.json",
+        "scripts/deploy/main-maintenance-plans.json"
+      ],
+      "inputFingerprint": "108b996d980fd224bcadb27675e88d919d2139fedf8c45a65f950bf2ff2aa7ee"
+    },
+    {
+      "id": "c3-legacy-contract-regression",
+      "kind": "tests",
+      "command": "node node_modules/vitest/vitest.mjs run tests/unit/receiving-pr01-contract.test.ts tests/unit/rework-v2-pr08-information-display.test.ts tests/unit/c3-garment-quality.test.ts tests/unit/member-module-policy.test.ts tests/unit/c3-garment-receiving.test.ts tests/unit/receiving-board-operations-contract.test.ts tests/unit/receiving-defective-quantity.test.ts --reporter=verbose --reporter=json",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "75a589c2e3d26ade29a1336f32a29774074b4ab0",
+      "sourceFingerprint": "5bfd0844267174a3ef5d7f48be550fe331bc9c50ad609d9644aafc83ed3fe980",
+      "context": "Node v22、相同产品树的本地定向测试（候选源码指纹包括这两份测试的修复）；七文件共 36 条。旧精确提交原两条失败已复现；无产品改动。独立临时源码副本用两个负对照核仍能抓旧兼容被关或 KPI 被污染。",
+      "startedAt": "2026-12-10T16:36:06Z",
+      "endedAt": "2026-12-10T16:36:10Z",
+      "log": "/workspace/scratch/dx-c3-receipt-preflight.DvdDrC/pr-c3-open/full-failure-48590676006/regression.log",
+      "logSha256": "579e33a9011ae50f9532bc9b54c3bbb819a87324feca1c79a22d3851a189b807",
+      "passed": 36,
+      "failed": 0,
+      "skipped": 0,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "13dabe284f6d8104edb7580617cfd44ff3d269855c67f41e8d07d58a0cc207e1"
         }
       ]
     }

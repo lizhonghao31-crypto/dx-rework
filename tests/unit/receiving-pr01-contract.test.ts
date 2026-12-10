@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const read = (path: string) => readFile(path, "utf8");
@@ -82,7 +83,18 @@ describe("PR-01 receiving fact layer", () => {
     expect(routes).toContain("styleNo?: string;");
     expect(routes).toContain("if (!hasCuttingOrder && !hasStyleNo)");
     expect(routes).toContain("idempotencyKey(request)");
-    expect(server).toContain("{allowLegacyStyleInput:true}");
+    const source = ts.createSourceFile("server.ts", server, ts.ScriptTarget.Latest, true);
+    const binding = source.statements.filter(ts.isVariableStatement).flatMap(node => [...node.declarationList.declarations])
+      .find(node => ts.isIdentifier(node.name) && node.name.text === "receivingService");
+    const init = binding?.initializer;
+    if (!init || !ts.isNewExpression(init) || !ts.isIdentifier(init.expression) || init.expression.text !== "ReceivingService") {
+      throw new Error("The registered receiving service must construct ReceivingService");
+    }
+    const options = init.arguments?.[4];
+    if (!options || !ts.isObjectLiteralExpression(options)) throw new Error("Missing server-side receiving options");
+    const legacy = options.properties.filter(ts.isPropertyAssignment)
+      .find(property => ts.isIdentifier(property.name) && property.name.text === "allowLegacyStyleInput");
+    expect(legacy?.initializer.kind).toBe(ts.SyntaxKind.TrueKeyword);
     expect(auth).toContain("if (user.isRoot === true) return true");
   });
 
