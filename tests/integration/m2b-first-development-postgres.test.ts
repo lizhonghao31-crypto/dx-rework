@@ -616,7 +616,9 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       const read=await request(origin,manager,bulk);
       expect(read.status).toBe(200);
       expect((await read.json()).publishedInstruction).toEqual({version:1,sourceRound:1,sourceVersion:2,document:official,order,basis});
-      expect((await request(origin,unrelatedMerchandiser,bulk)).status).toBe(404);
+      const unrelated=await request(origin,unrelatedMerchandiser,bulk);
+      expect(unrelated.status).toBe(403);
+      expect(await unrelated.json()).not.toHaveProperty("publishedInstruction");
       expect((await request(origin,merchandiser,instruction+"/publish",{},"stopped-cannot-publish")).status).toBe(404);
       expect(await (await request(origin,merchandiser,instruction)).json()).toMatchObject({
         version:2,publishedVersion:1,document:{remarks:"未发布草稿 V2"},
