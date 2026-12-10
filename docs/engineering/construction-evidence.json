@@ -2,7 +2,7 @@
   "version": 1,
   "base": "cc861ea8a35654b42ed4678896636edab2c1d2ff",
   "risk": "full",
-  "sourceFingerprint": "c429978a12eb71b18cbdfe62d76f69a224682f6e16366dcf948e9396b2c34198",
+  "sourceFingerprint": "a0ca81135e7105c8bd0a8b000f2625224d44e55c33957826d9c06170059ca6f8",
   "rules": [
     {
       "rule": "仅兼容结构边界准确、头部一致且 MD5 校验一致的 24 字节已识别 JPEG 尾段，原对象、字节和 SHA-256 不变。",
@@ -25,12 +25,10 @@
       ],
       "initialization": "从 #1206 后临时分支 cc861ea8a35654b42ed4678896636edab2c1d2ff 的正常应用及 0259 账本隔离运行，业务兼容差异与 Main #1205 完全一致；合同与关联入口用合成单，只有指定文件为现有已批准原件。",
       "dateAndPermission": "模拟跟单、仓管及板房身份依原权限进入；不触及真实合同、用户、日期、生产库或对象。",
-      "expectation": "实际旧临时校验拒原件，候选原合同桌面和窄屏版均原样存取；合成 JPG 原外发款图及板房，普通 PNG/PDF 正常；不放行未知尾段。",
+      "expectation": "#1207 原冻结版本指定原件、PNG/PDF 与实际原岗位边界的既有证据单独保留；本地修订不改 JPEG 校验和附件服务，原校验器及附件定向通过。",
       "checks": [
-        "jpg-sync-unit",
-        "jpg-sync-postgres",
-        "jpg-sync-browser-command",
-        "jpg-sync-preflight"
+        "receipt-jpeg-scope",
+        "receipt-preflight"
       ]
     },
     {
@@ -56,154 +54,219 @@
       "dateAndPermission": "保持账号、厂别、合同版本、首次时钟与历史权限；只使用隔离测试身份，没有任何业务历史重写。",
       "expectation": "同一原合同版桌面存三份，刷新原查看器逐一读回，原跟单操作。带有效前半和损坏后半批不占额度，不显示重试上传；暂存后的回执核对、越权和转厂/版本原语义保留。",
       "checks": [
-        "jpg-sync-unit",
-        "jpg-sync-postgres",
-        "jpg-sync-browser-command",
-        "jpg-sync-viewer",
-        "jpg-sync-lint",
-        "jpg-sync-typecheck",
-        "jpg-sync-preflight"
+        "receipt-unit",
+        "receipt-pg",
+        "receipt-browser",
+        "receipt-preflight"
+      ]
+    },
+    {
+      "rule": "达到回签数量或字节额度只关新上传，已经开始的同合同版本、同幂等请求可以确认原结果；真实权限及版本不放宽。",
+      "source": "GitHub #1207 审查 4872158851。对比 #1205 Main 合并和之前基线，问题同源，不是同步偏差；本地只收口 #1207。",
+      "writes": [
+        "apps/api/src/sourcing/sourcing-contract-return-service.ts#canConfirmSave",
+        "apps/api/src/sourcing/sourcing-routes.ts#includeSaveConfirmation",
+        "apps/web/src/sourcing-contract-return-upload.ts#canConfirmContractReturnSave",
+        "apps/web/src/sourcing-workspace-page.tsx#canConfirmPendingContractReturn",
+        "packages/contracts/src/sourcing.ts#canConfirmSave",
+        "tests/integration/sourcing-pr03-postgres.test.ts#allocates three files and 20 MB",
+        "tests/unit/sourcing-contract-return-upload.test.ts#keeps an authorized original save confirmable"
+      ],
+      "reads": [
+        "apps/api/src/sourcing/jiashun-contract-clerk-scope.ts",
+        "apps/web/src/sourcing-contract-return-upload.ts#confirmedContractReturnVersionFiles"
+      ],
+      "oldTests": [
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/unit/sourcing-contract-return-upload.test.ts"
+      ],
+      "initialization": "用权限实际存在的合成合同 V1、相同提交附件和不同账号完成原入口用例，旧版 V2 经实际款号修改生成。现有 GET 默认格式不变，新增投影只随显式查询返回。",
+      "dateAndPermission": "确认资格沿用原监控、当前版本、厂别和角色校验，但不依赖剩余额度。未改 POST、事务、幂等、权限、三件或 20 MiB 原限制。",
+      "expectation": "原请求已落账时自动读回及显式同键重放均只确认，不追加文件或审计。原请求未落账时能从已有按钮同键得到 HTTP 409 额度拒绝并退出待确认。未分配岗位 403，旧版 409，真撤权后现有会话 401，均不写入、不重传。",
+      "checks": [
+        "receipt-unit",
+        "receipt-pg",
+        "receipt-browser",
+        "receipt-lint",
+        "receipt-build",
+        "receipt-typecheck",
+        "receipt-preflight"
       ]
     }
   ],
   "checks": [
     {
-      "id": "jpg-sync-unit",
-      "kind": "tests",
+      "id": "receipt-unit",
       "status": "passed",
+      "kind": "tests",
       "exitCode": 0,
-      "command": "vitest run tests/unit/file-content-validation.test.ts tests/unit/attachment-service-failures.test.ts tests/unit/sourcing-contract-return-upload.test.ts",
-      "testedHead": "5020c2b6a2cfd1659826ef6c5035b370795ae03c",
-      "sourceFingerprint": "c429978a12eb71b18cbdfe62d76f69a224682f6e16366dcf948e9396b2c34198",
-      "context": "精确本地同步来源，合成附件夹具，JPEG、附件状态、整批失败与原回执校验。",
-      "startedAt": "2026-12-10T12:04:22Z",
-      "endedAt": "2026-12-10T12:04:24Z",
+      "command": "vitest run tests/unit/sourcing-contract-return-upload.test.ts",
+      "testedHead": "dbd317e14608fa04863e2b6f74a4f569bc7e3f47",
+      "sourceFingerprint": "a0ca81135e7105c8bd0a8b000f2625224d44e55c33957826d9c06170059ca6f8",
+      "startedAt": "2026-12-10T12:25:28Z",
+      "endedAt": "2026-12-10T12:25:29Z",
+      "context": "13 项回签客户端正反例，权限裁剪、旧版拒绝、同键核对与上传重选边界。",
       "log": "evidence/unit.log",
-      "logSha256": "5d67751e2c548d8838e0d4288ef1d2991e048151af725afca07131bb3eefd01b",
-      "passed": 48,
+      "logSha256": "30594ff5353864c56018f912dbf3307837ad03c3c31ae43f212797f27e9f29af",
+      "passed": 13,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "28efb70e2eed74381a42d2ac629182bd0fba52a835b13e74e8bdb3138d66f13c"
+          "sha256": "adf535eb8be7d9676ac5a565aab16d8257a9fe062ae96b919c089c89c73f63fa"
         }
       ]
     },
     {
-      "id": "jpg-sync-postgres",
+      "id": "receipt-pg",
+      "status": "passed",
       "kind": "tests",
-      "status": "passed",
       "exitCode": 0,
-      "command": "DX_REWORK_TEST_SUITE_KIND=postgres vitest run --config vitest.postgres-immediate.config.ts --maxWorkers=1 --testTimeout=60000 --hookTimeout=120000 tests/integration/sourcing-pr03-postgres.test.ts tests/integration/jiashun-contract-clerk-postgres.test.ts tests/integration/receiving-postgres.test.ts tests/integration/public-tools-postgres.test.ts",
-      "testedHead": "5020c2b6a2cfd1659826ef6c5035b370795ae03c",
-      "sourceFingerprint": "c429978a12eb71b18cbdfe62d76f69a224682f6e16366dcf948e9396b2c34198",
-      "context": "隔离标记 PostgreSQL 16，四个 canonical 文件，真实 API/服务、低权测试账号及 schema 生命周期。",
-      "startedAt": "2026-12-10T12:04:22Z",
-      "endedAt": "2026-12-10T12:05:31Z",
-      "log": "evidence/postgres.log",
-      "logSha256": "24928bbf74e236e1671e1d50d96e5e42c2d53cb8193f6594c298d08727c574ef",
-      "passed": 149,
+      "command": "DX_REWORK_TEST_SUITE_KIND=postgres vitest run --config vitest.postgres-immediate.config.ts --maxWorkers=1 --testTimeout=60000 --hookTimeout=120000 tests/integration/sourcing-pr03-postgres.test.ts -t \"allocates three files and 20 MB|enforces Jiashun transfer, history, version, ownership and revocation|hides transfer uploads until the current PDF is ready\"",
+      "testedHead": "dbd317e14608fa04863e2b6f74a4f569bc7e3f47",
+      "sourceFingerprint": "a0ca81135e7105c8bd0a8b000f2625224d44e55c33957826d9c06170059ca6f8",
+      "startedAt": "2026-12-10T12:25:28Z",
+      "endedAt": "2026-12-10T12:25:42Z",
+      "context": "低权限隔离 PostgreSQL，容量 20 MiB 以及三件、旧版、换厂和嘉顺撤权等三条已选定向用例。",
+      "log": "evidence/pg.log",
+      "logSha256": "fff6ee00cbf10256bd6fded9c5dc02297f8bdd3c1fd2e07093b1b999f3362c41",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 95,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "197e55653da85f4377e10f59f0e95508795535819f10c3ca076e4992ffada2e8"
+        }
+      ]
+    },
+    {
+      "id": "receipt-jpeg-scope",
+      "status": "passed",
+      "kind": "tests",
+      "exitCode": 0,
+      "command": "vitest run tests/unit/file-content-validation.test.ts tests/unit/attachment-service-failures.test.ts",
+      "testedHead": "dbd317e14608fa04863e2b6f74a4f569bc7e3f47",
+      "sourceFingerprint": "a0ca81135e7105c8bd0a8b000f2625224d44e55c33957826d9c06170059ca6f8",
+      "startedAt": "2026-12-10T12:27:09Z",
+      "endedAt": "2026-12-10T12:27:11Z",
+      "context": "调用共享 JPEG 校验及附件服务的既有定向测试。原授权原件和 PNG/PDF 的浏览器证据沿用冻结 #1207 之前验收；并发测试只使用合成 PNG。",
+      "log": "evidence/jpeg-scope.log",
+      "logSha256": "6faf3bd0a084ca560cdb9b030b3605bf2bfe5ce73875212b19c8186b68872d04",
+      "passed": 36,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "68e41c4ad19396e56b6465c46df8830c9d4b0b303acb65f5a4518493745e22c7"
+          "sha256": "b43afeffd71fd029630fc20ab6f677f62ce4c61b214885005a86955f027f2386"
         }
       ]
     },
     {
-      "id": "jpg-sync-viewer",
-      "kind": "command",
+      "id": "receipt-browser",
       "status": "passed",
+      "kind": "command",
       "exitCode": 0,
-      "command": "CHROMIUM_PATH=/usr/bin/chromium node --test tests/acceptance/contract-return-files-browser.mjs",
-      "testedHead": "5020c2b6a2cfd1659826ef6c5035b370795ae03c",
-      "sourceFingerprint": "c429978a12eb71b18cbdfe62d76f69a224682f6e16366dcf948e9396b2c34198",
-      "context": "真实 Chromium 的查看器组件夹具，390 与 1440 的对话框、历史和键盘关闭。",
-      "startedAt": "2026-12-10T12:08:11Z",
-      "endedAt": "2026-12-10T12:08:17Z",
-      "log": "evidence/viewer.log",
-      "logSha256": "54474ddeb28f35875771fc50a20723aeea0f46ebb142105ad9982f42384016ad"
+      "command": "bash tools/run-receipt-proof.sh off after && node tools/check-receipt-quota-db.mjs after",
+      "testedHead": "dbd317e14608fa04863e2b6f74a4f569bc7e3f47",
+      "sourceFingerprint": "a0ca81135e7105c8bd0a8b000f2625224d44e55c33957826d9c06170059ca6f8",
+      "startedAt": "2026-12-10T12:26:07Z",
+      "endedAt": "2026-12-10T12:26:34Z",
+      "context": "预先在 #1207 原始提交真实复现。修后使用相同原页面与独立登录的跟单、生产管理、Root 和只读者，真实 PostgreSQL 数据、仅注入 HTTP 回执丢失。新上传端不复跑。",
+      "log": "evidence/after-browser.log",
+      "logSha256": "3f63feab8cf2318275a422ccaddaf00573c06e8c7e6d5e2d52b51859a525fcb8",
+      "businessEvidence": [
+        {
+          "path": "evidence/source-comparison.log",
+          "sha256": "fdb79803a7e37de824e3b43e02f50ef75600e13843f584b6ee6a762744c3d4c4"
+        },
+        {
+          "path": "evidence/before-browser.log",
+          "sha256": "6f2dfeac2450d9ad29e1eec65726e18449b276a6fee756e330b3928018d7b11e"
+        },
+        {
+          "path": "evidence/receipt-before.json",
+          "sha256": "40af993cb4ee431fd67b461d4edbf5786b33661f65f30e14b75256f688fd7c37"
+        },
+        {
+          "path": "evidence/db-before.json",
+          "sha256": "fdeea7b74d898ba3bbce68d15a884cee7d55c3fb44be123303469cadfaabc15e"
+        },
+        {
+          "path": "evidence/receipt-after.json",
+          "sha256": "9f278489be0ac249e02b2d5ba8008993cb5a43961ff7132a314c8b8376b9696c"
+        },
+        {
+          "path": "evidence/db-after.json",
+          "sha256": "b160e4787dee8996f64916367d4c527d6b8d6e1aa84f9492b6be253f20a9a5cc"
+        },
+        {
+          "path": "evidence/after-postgres.log",
+          "sha256": "08ebaaf97602d617f283a4ea5ae430bd75f9e2867a18651791e851539702d0ff"
+        }
+      ]
     },
     {
-      "id": "jpg-sync-lint",
-      "kind": "command",
+      "id": "receipt-lint",
       "status": "passed",
+      "kind": "command",
       "exitCode": 0,
       "command": "npm run lint",
-      "testedHead": "5020c2b6a2cfd1659826ef6c5035b370795ae03c",
-      "sourceFingerprint": "c429978a12eb71b18cbdfe62d76f69a224682f6e16366dcf948e9396b2c34198",
-      "context": "Node 22 在精确同步源码全仓 ESLint，未修改权限或门禁。",
-      "startedAt": "2026-12-10T12:07:15Z",
-      "endedAt": "2026-12-10T12:07:33Z",
+      "testedHead": "dbd317e14608fa04863e2b6f74a4f569bc7e3f47",
+      "sourceFingerprint": "a0ca81135e7105c8bd0a8b000f2625224d44e55c33957826d9c06170059ca6f8",
+      "startedAt": "2026-12-10T12:25:28Z",
+      "endedAt": "2026-12-10T12:25:50Z",
+      "context": "精确候选的仓库 ESLint 检查。",
       "log": "evidence/lint.log",
       "logSha256": "d361ac9bfda80738d223ed5e56dcf1cc2097526d7e1279a47146dada9637efcc"
     },
     {
-      "id": "jpg-sync-typecheck",
-      "kind": "command",
+      "id": "receipt-build",
       "status": "passed",
+      "kind": "command",
+      "exitCode": 0,
+      "command": "npm run build --workspaces --if-present",
+      "testedHead": "dbd317e14608fa04863e2b6f74a4f569bc7e3f47",
+      "sourceFingerprint": "a0ca81135e7105c8bd0a8b000f2625224d44e55c33957826d9c06170059ca6f8",
+      "startedAt": "2026-12-10T12:25:15Z",
+      "endedAt": "2026-12-10T12:25:40Z",
+      "context": "Node 22 编译真实 API/Web 并运行原浏览器。",
+      "log": "evidence/build.log",
+      "logSha256": "0f20102edd5b3518b4e86a2855053dac9ad9aad6487dad38a87931b710e78895"
+    },
+    {
+      "id": "receipt-typecheck",
+      "status": "passed",
+      "kind": "command",
       "exitCode": 0,
       "command": "npm run typecheck",
-      "testedHead": "5020c2b6a2cfd1659826ef6c5035b370795ae03c",
-      "sourceFingerprint": "c429978a12eb71b18cbdfe62d76f69a224682f6e16366dcf948e9396b2c34198",
-      "context": "Node 22 运行 API、Web、契约与共享包原类型检查。",
-      "startedAt": "2026-12-10T12:08:11Z",
-      "endedAt": "2026-12-10T12:08:51Z",
+      "testedHead": "dbd317e14608fa04863e2b6f74a4f569bc7e3f47",
+      "sourceFingerprint": "a0ca81135e7105c8bd0a8b000f2625224d44e55c33957826d9c06170059ca6f8",
+      "startedAt": "2026-12-10T12:27:09Z",
+      "endedAt": "2026-12-10T12:27:45Z",
+      "context": "Node 22 执行全部工作区类型检查。",
       "log": "evidence/typecheck.log",
       "logSha256": "6d081bfaba9bfcd0c9d46e3b2b0437c2b2e3a89b8db719bdd9715c0c4f01d988"
     },
     {
-      "id": "jpg-sync-preflight",
-      "kind": "command",
+      "id": "receipt-preflight",
       "status": "passed",
+      "kind": "command",
       "exitCode": 0,
       "command": "BASE_SHA=cc861ea8a35654b42ed4678896636edab2c1d2ff npm run test:preflight",
-      "testedHead": "5020c2b6a2cfd1659826ef6c5035b370795ae03c",
-      "sourceFingerprint": "c429978a12eb71b18cbdfe62d76f69a224682f6e16366dcf948e9396b2c34198",
-      "context": "按 #1206 合后准确基线执行仓库本地预检，非远端 CI。",
-      "startedAt": "2026-12-10T12:08:11Z",
-      "endedAt": "2026-12-10T12:08:16Z",
+      "testedHead": "dbd317e14608fa04863e2b6f74a4f569bc7e3f47",
+      "sourceFingerprint": "a0ca81135e7105c8bd0a8b000f2625224d44e55c33957826d9c06170059ca6f8",
+      "startedAt": "2026-12-10T12:27:09Z",
+      "endedAt": "2026-12-10T12:27:14Z",
+      "context": "在原临时目标上执行现行预检，不是远端 Full。",
       "log": "evidence/preflight.log",
-      "logSha256": "d5c97e9008369e0fe197fb9e52fe326d7c8ca0113679b74b1ee27545065b1605"
-    },
-    {
-      "id": "jpg-sync-browser-command",
-      "kind": "command",
-      "status": "passed",
-      "exitCode": 0,
-      "command": "bash tools/run-sync-browser.sh off main && node tools/check-contract-postgres.mjs",
-      "testedHead": "5020c2b6a2cfd1659826ef6c5035b370795ae03c",
-      "sourceFingerprint": "c429978a12eb71b18cbdfe62d76f69a224682f6e16366dcf948e9396b2c34198",
-      "context": "正常编译应用与 Chromium，独立低权 PostgreSQL、回环对象存储；同一版本与原岗位实传指定原文件，另验 PNG/PDF、三份额度、失败重选及板房。原件只留在已核准隔离本地目录。",
-      "startedAt": "2026-12-10T12:10:04Z",
-      "endedAt": "2026-12-10T12:10:09Z",
-      "log": "evidence/browser-and-postgres-confirmation.log",
-      "logSha256": "77799769b180e4b03fa9d3668ec0154104036f960c48a24c10854f34100f987c",
-      "businessEvidence": [
-        {
-          "path": "evidence/original-validator-counterfactual.json",
-          "sha256": "4e44ee6a0292001aea37a5772366e1e03529c44b4e376e64e3d472b87f2a2a81"
-        },
-        {
-          "path": "evidence/contract-browser.json",
-          "sha256": "64c918bdd7cf7de408a77847a3074de28ae79c66e4777fb323be06b4fb28e3d3"
-        },
-        {
-          "path": "evidence/contract-postgres.json",
-          "sha256": "cdb607cc10c98025f0a97410ffd14f989a03ebd14a21c660d8c095d7a991f73a"
-        },
-        {
-          "path": "evidence/main-delta-comparison.txt",
-          "sha256": "73cf01f45280ffea31fbd620ae8a6922370fb65cc8f6ba601e99e5865c98c1fe"
-        }
-      ]
+      "logSha256": "28b42a118bb9bf78415c6f1ba01e1c890fdd883cb092f0028d88122d68d9574a"
     }
   ],
   "execution": {
-    "testedHead": "5020c2b6a2cfd1659826ef6c5035b370795ae03c",
+    "testedHead": "dbd317e14608fa04863e2b6f74a4f569bc7e3f47",
     "targetRef": "unified-p-m1-release-convergence-20261208",
     "linkedOriginalPr": 1205,
     "sourceMerge": "4dc602ba5637cd158cdb6b044b07c63ec3d69190",
@@ -219,13 +282,33 @@
         "originalPath": "docs/engineering/construction-evidence.json",
         "path": "evidence/main-1205-construction-evidence.json",
         "sha256": "312f73cac82b938ae28be93069f2f9ec8dbbe40b2fbddc4c97c6d030f3000680"
+      },
+      {
+        "sourceCommit": "8d413df852cc8eccc7f9869af8c1a65826fef860",
+        "originalPath": "docs/engineering/construction-evidence.json",
+        "path": "evidence/reviewed-sync-construction-evidence.json",
+        "sha256": "b9031460aa28e0dd2fada77b18ad83473466858f3a95b883b3feadfd0e8d924b"
+      },
+      {
+        "sourceCommit": "8d413df852cc8eccc7f9869af8c1a65826fef860",
+        "originalLibraryLink": "https://chatgpt.com/library?file_id=libfile_fde3_f-1221f061ec3c81918a65d94d9ed910b9_c8d3bf5d609c8191bce6411a30e94d44",
+        "scope": "已核确切原件、PNG/PDF、三件额度与共用附件原作业的 #1207 原始候选证据，非本次重跑。"
       }
     ],
     "unverified": [
-      "未触碰共享 Acceptance、生产、实际钉钉 WebView 或阿里云 OSS，原件不进入版本库和证据包。",
-      "未逐页重复裁床、返工和样衣入口；共享校验和上述受影响原入口定向验证。",
-      "本地浏览器未重新注入保存回执丢失及换版时刻；精确改动与 Main 已验相同，本地单测和 canonical 权限/版本负例通过。",
-      "本轮不开 PR、不推送、不触发远端 CI、不部署、不搬数据。"
-    ]
+      "未触碰共享 Acceptance、生产、真实钉钉 WebView 或阿里云 OSS；原件不进库、不进新证据包。",
+      "未重跑无关入口，不将历史浏览器与 149 项定向套件写成该修订新跑。",
+      "未推送，未再次开 PR，未开远端 Full，未合并或部署，未动 Main。"
+    ],
+    "reportedReviewFinding": {
+      "pr": 1207,
+      "id": 4872158851,
+      "originalHead": "8d413df852cc8eccc7f9869af8c1a65826fef860",
+      "sourceInMain": "4dc602ba5637cd158cdb6b044b07c63ec3d69190",
+      "sourceComparison": {
+        "path": "evidence/source-comparison.log",
+        "sha256": "fdb79803a7e37de824e3b43e02f50ef75600e13843f584b6ee6a762744c3d4c4"
+      }
+    }
   }
 }
