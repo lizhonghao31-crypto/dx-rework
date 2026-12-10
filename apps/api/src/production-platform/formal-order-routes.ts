@@ -145,6 +145,18 @@ export function registerFormalOrderRoutes(app:FastifyInstance,deps:{orders:Forma
  }
  if(instruction){
   const path="/digital-production/orders/:orderId/instruction";
+  app.get("/todos/merchandiser/orders",async(r,rep)=>{
+   noStore(rep);
+   return instruction.merchandiserOrders(await actor(r,"todo:view"),parse(z.object({
+    page:z.coerce.number().int().min(1).max(100000).default(1),search:z.string().trim().max(100).default(""),
+   }).strict(),r.query));
+  });
+  app.get(path+"/published",async(r,rep)=>{
+   noStore(rep);
+   const trusted=await actor(r,"todo:view");
+   const {version}=parse(z.object({version:z.coerce.number().int().positive().max(2147483647)}).strict(),r.query);
+   return instruction.readMerchandiserPublication(trusted,id(r,"orderId"),version);
+  });
   if(instruction.publishMode!=="off")app.post(path+"/publish",async(r,rep)=>{
    noStore(rep);return instruction.publish(await actor(r),id(r,"orderId"),parse(PublishFirstInstructionSchema,r.body),key(r));
   });

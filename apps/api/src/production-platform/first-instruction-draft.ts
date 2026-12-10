@@ -20,6 +20,8 @@ type Line=FirstInstructionDraft["order"]["lines"][number];
 const conflict=(message:string):never=>{throw new ApplicationError("INSTRUCTION_CONFLICT",message,409);};
 const missing=():never=>{throw new ApplicationError("NOT_FOUND","大货制单不在本单授权范围",404);};
 const invalid=(message:string):never=>{throw new ApplicationError("VALIDATION_ERROR",message,400);};
+type MerchandiserOrderRow={orderId:string;orderNumber:string;poNumbers:string[];publishedVersion:number|null};
+const merchandiserOrderPageSize=15;
 
 /** Only Release's before-publication draft command. A draft never qualifies an order to cut. */
 export class FirstInstructionDraftService {
@@ -38,7 +40,7 @@ export class FirstInstructionDraftService {
    return result;
   }catch(error){await db.query("ROLLBACK");throw error;}finally{db.release();}
  }
- private async authorizedOrder(db:PoolClient,actor:TrustedActorContext,orderId:string,write:boolean){
+ private async authorizedOrder(db:PoolClient,actor:TrustedActorContext,orderId:string,write:boolean,primaryOnly=false){
   const row=(await db.query<OrderRow>(`SELECT o.production_order_id,o.source_id,o.source_round,o.source_version,
     o.version,o.design_style_no,o.customer_code,o.contract_delivery_date::text,o.primary_merchandiser_id,o.creation_event_id,
     d.document AS payload,d.version AS published_source_version,EXISTS(
@@ -46,7 +48,8 @@ export class FirstInstructionDraftService {
      JOIN cutting_records record USING(cutting_order_id) WHERE binding.production_order_id=o.production_order_id
     ) AS cut_started
    FROM digital_production_orders o JOIN digital_development_documents d USING(source_id)
-   WHERE o.production_order_id=$1 AND d.status='published' ${write?"FOR UPDATE OF o FOR SHARE OF d":""}`,[orderId])).rows[0]??missing();
+   WHERE o.production_order_id=$1 AND d.status='published' ${primaryOnly?"AND o.primary_merchandiser_id=$2":""}
+   ${write?"FOR UPDATE OF o FOR SHARE OF d":""}`,primaryOnly?[orderId,actor.actorId]:[orderId])).rows[0]??missing();
   const root=isRootActor(actor)&&(await db.query<{allowed:boolean}>("SELECT access_is_root_actor($1) allowed",[actor.actorId])).rows[0]?.allowed===true;
   const merchant=actor.actorId===row.primary_merchandiser_id&&actor.actorRoles.includes("order_merchandiser")&&await firstDevelopmentActiveRole(db,actor.actorId,"order_merchandiser",write);
   if(!root&&!merchant)missing();
@@ -119,6 +122,55 @@ export class FirstInstructionDraftService {
  }
  read(actor:TrustedActorContext,id:string){
   return this.transaction(false,async db=>this.project(db,await this.authorizedOrder(db,actor,id,false),await this.draft(db,id)));
+ }
+ private async requireMerchandiserLookup(db:PoolClient,actor:TrustedActorContext){
+  const capabilities=actor.authorizationCapabilities??[actor.authorizationCapability];
+  if(!actor.actorRoles.includes("order_merchandiser")||!capabilities.includes("todo:view")||
+     !await firstDevelopmentActiveRole(db,actor.actorId,"order_merchandiser"))
+   throw new ApplicationError("FORBIDDEN","当前身份无权查询本人负责的正式订单",403);
+ }
+ // Only the current primary assignment understood by the existing instruction
+ // lane. No task, quotation, supplier case, or historic order confers access.
+ merchandiserOrders(actor:TrustedActorContext,{page,search}:{page:number;search:string}){
+  return this.transaction(false,async db=>{
+   await this.requireMerchandiserLookup(db,actor);
+   const result=(await db.query<{total:number;items:MerchandiserOrderRow[]}>(`
+    WITH matches AS (
+     SELECT o.production_order_id,o.design_style_no
+     FROM digital_production_orders o JOIN digital_development_documents d USING(source_id)
+     WHERE o.primary_merchandiser_id=$1 AND d.status='published' AND d.version=o.source_version
+      AND ($2='' OR strpos(lower(o.design_style_no),lower($2))>0 OR strpos(o.production_order_id::text,lower($2))>0
+       OR EXISTS(SELECT 1 FROM digital_production_po_lines po WHERE po.production_order_id=o.production_order_id
+        AND strpos(lower(po.po_number),lower($2))>0))
+    ), visible AS (
+     SELECT * FROM matches ORDER BY design_style_no COLLATE "C",production_order_id LIMIT $3 OFFSET $4
+    )
+    SELECT (SELECT count(*)::int FROM matches) AS total,coalesce((
+      SELECT jsonb_agg(jsonb_build_object('orderId',o.production_order_id,'orderNumber',o.design_style_no,
+       'poNumbers',ARRAY(SELECT po.po_number FROM digital_production_po_lines po WHERE po.production_order_id=o.production_order_id
+        AND po.po_number IS NOT NULL ORDER BY po.position,po.line_id),
+       'publishedVersion',v.version) ORDER BY o.design_style_no COLLATE "C",o.production_order_id)
+      FROM visible o LEFT JOIN digital_instruction_documents d ON d.production_order_id=o.production_order_id
+       LEFT JOIN digital_instruction_versions v ON v.production_order_id=d.production_order_id AND v.version=d.published_version
+     ),'[]'::jsonb) AS items`,[actor.actorId,search,merchandiserOrderPageSize,(page-1)*merchandiserOrderPageSize])).rows[0]!;
+   return {...result,page,pageSize:merchandiserOrderPageSize};
+  });
+ }
+ readMerchandiserPublication(actor:TrustedActorContext,id:string,version:number):Promise<FirstInstructionDraft>{
+  return this.transaction(false,async db=>{
+   await this.requireMerchandiserLookup(db,actor);
+   const row=await this.authorizedOrder(db,actor,id,false,true);
+   const original=(await db.query<{order:FirstInstructionDraft["order"];document:InstructionDocument;sourceRound:number;sourceVersion:number}>(`
+    SELECT v.order_snapshot AS "order",v.document,v.source_round AS "sourceRound",v.source_version AS "sourceVersion"
+    FROM digital_instruction_documents d JOIN digital_instruction_versions v
+      ON v.production_order_id=d.production_order_id AND v.version=d.published_version
+    WHERE d.production_order_id=$1 AND v.version=$2`,[id,version])).rows[0];
+   if(!original||original.order.productionOrderId!==id)return missing();
+   const allowed=await this.imageIds(db,row);
+   const document={...original.document,images:original.document.images.filter(image=>allowed.has(image.attachmentId))};
+   return {order:original.order,version,publishedVersion:version,sourceRound:original.sourceRound,
+    developmentBasis:`${row.source_id}:${original.sourceRound}:${original.sourceVersion}`,canEdit:false,document};
+  });
  }
  /** Existing production lane reads a snapshot, never the mutable merchant draft. */
  readPublished(actor:TrustedActorContext,id:string){
