@@ -59,7 +59,8 @@
           "format": "vitest-json",
           "sha256": "e4a8be6538dcf63c3cbf6d22d081b576593784306d0cf7e2b856a9ad105e6472"
         }
-      ]
+      ],
+      "log": "/workspace/scratch/m3-first-menu-stop-handoff/raw/unit.log"
     },
     {
       "id": "stopped-admitted-order-handoff",
@@ -72,7 +73,8 @@
       "context": "Node 22.22.2 / Chromium 151 / PostgreSQL 16.14，低权限环回，真实 server.ts 两种配置，退出清理成功。未重跑前次原 OFF/异单浏览器边界；同产品文件。",
       "startedAt": "2026-12-10T18:56:40.806Z",
       "endedAt": "2026-12-10T18:57:05.219Z",
-      "logSha256": "7a0e490e8c7c12b0bad4cb69c4698cf0bbae66b05cf1c8778c0c4c6b22622ee7"
+      "logSha256": "7a0e490e8c7c12b0bad4cb69c4698cf0bbae66b05cf1c8778c0c4c6b22622ee7",
+      "log": "/workspace/scratch/m3-first-menu-stop-handoff/raw/browser.stdout"
     },
     {
       "id": "menu-eslint",
@@ -85,7 +87,8 @@
       "context": "Node 22.22.2 与冻结 checkout，仅实际改动两文件。",
       "startedAt": "2026-12-10T18:56:55.650Z",
       "endedAt": "2026-12-10T18:56:56.653Z",
-      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "log": "/workspace/scratch/m3-first-menu-stop-handoff/raw/lint.log"
     },
     {
       "id": "web-typecheck",
@@ -98,7 +101,8 @@
       "context": "Node 22.22.2 / npm 10.9.9，冻结 checkout 原 Web 类型检查。",
       "startedAt": "2026-12-10T18:56:56.655Z",
       "endedAt": "2026-12-10T18:57:17.468Z",
-      "logSha256": "066040c403a19ee44e1e4219d42897b2f745315345f6cbd663f50348792122ef"
+      "logSha256": "066040c403a19ee44e1e4219d42897b2f745315345f6cbd663f50348792122ef",
+      "log": "/workspace/scratch/m3-first-menu-stop-handoff/raw/typecheck.log"
     }
   ]
 }
