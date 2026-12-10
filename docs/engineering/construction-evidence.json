@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "148255ebb43c0ea6bebc0e9ce78f084e4576933b",
-  "sourceFingerprint": "3e7865dc4bccb453db97b8458ca92cf81845ea0e785bdf3a8cf10bbd9ca4a3b7",
+  "sourceFingerprint": "d072a3e0283f012559a04b59bfcec37843eb7a2f8ffaa504b78b59f080f5ec29",
   "risk": "full",
   "rules": [
     {
@@ -60,17 +60,22 @@
         "tests/acceptance/m2b-first-development/formal_budget.py#complete_original_formal_budget"
       ],
       "newTests": [
-        "tests/acceptance/m2b-first-development/native_sourcing.py#verify_original_instruction_draft"
+        "tests/acceptance/m2b-first-development/native_sourcing.py#verify_original_instruction_draft",
+        "tests/integration/m2b-first-development-postgres.test.ts#C2 canonical API saves authorized instruction drafts once without publishing or releasing cutting"
       ],
       "initialization": "使用同一精确候选真正启动默认关闭和隔离开启两进程，使用真实角色和旧外发同一单，数据为本地合成；源码的报价入口链接指向同一路由，浏览器实证是直接打开该原地址。",
       "dateAndPermission": "旧 IE 仍保存 11.25，非 Root 的生产管理从待审批正常看价和填核价；未提交旧单核价，原合同日及已写事实未变。合成旧图的 OSS 未配置。",
       "expectation": "默认关闭新增 GET 返回 404，旧 IE 保存为 201；原管理表单材料可填、原按钮可用，仍待生产管理，未新增管理决定与裁床记录。",
       "checks": [
-        "c2-verified-exact-draft-original-receipts"
+        "c2-verified-exact-draft-original-receipts",
+        "c2-canonical-instruction-draft-postgres"
       ],
       "verifiedReceiptCases": [
         "C2 verifies original merchant draft save reopen and exact dual-PO basis on the running candidate",
         "C2 verifies default-off legacy IE write and same-case management form without a submitted decision"
+      ],
+      "verifiedCanonicalCases": [
+        "M2B normal startup and isolated role boundary C2 canonical API saves authorized instruction drafts once without publishing or releasing cutting"
       ]
     },
     {
@@ -95,16 +100,21 @@
         "tests/acceptance/m2b-first-development/formal_budget.py#formal_order_page"
       ],
       "newTests": [
-        "tests/acceptance/m2b-first-development/probe.ts"
+        "tests/acceptance/m2b-first-development/probe.ts",
+        "tests/integration/m2b-first-development-postgres.test.ts#C2 canonical API saves authorized instruction drafts once without publishing or releasing cutting"
       ],
       "initialization": "隔离真实进程开启两个既有试点开关，不启用外发接新；合成母单同一正式来源、两个 PO 尺码各身份独立，数量 3/4。",
       "dateAndPermission": "以原第 1 轮资料 v3、同一母单和指派跟单为准。原正式客户交期由已验业务用例读回，不在新草稿中改期；未授予新角色。",
       "expectation": "同一订单真实 GET/PUT/GET 200、保留两个原 PO 身份、第 1 版草稿、发布依据为空，没有发布按钮；底版同入口的定向反例为 404。",
       "checks": [
-        "c2-verified-exact-draft-original-receipts"
+        "c2-verified-exact-draft-original-receipts",
+        "c2-canonical-instruction-draft-postgres"
       ],
       "verifiedReceiptCases": [
         "C2 verifies original merchant draft save reopen and exact dual-PO basis on the running candidate"
+      ],
+      "verifiedCanonicalCases": [
+        "M2B normal startup and isolated role boundary C2 canonical API saves authorized instruction drafts once without publishing or releasing cutting"
       ]
     },
     {
@@ -127,17 +137,22 @@
       ],
       "newTests": [
         "tests/acceptance/m2b-first-development/native_sourcing.py#verify_original_instruction_draft",
-        "tests/acceptance/m2b-first-development/probe.ts"
+        "tests/acceptance/m2b-first-development/probe.ts",
+        "tests/integration/m2b-first-development-postgres.test.ts#C2 canonical API saves authorized instruction drafts once without publishing or releasing cutting"
       ],
       "initialization": "复用同一候选之前的受管合成单正反例，登录分开；PG 记录该母单只一笔草稿、一次保存和一份原回执。",
       "dateAndPermission": "同单经办层及 PostgreSQL 锁、来源版本都保留；未替代到期、真正生产权限发放或跨单图片写入的现场证明。",
       "expectation": "旧版本或改变同键载荷返回 409，非经办角色读写 404，真实回执让同键重试版本仍为 1。",
       "checks": [
-        "c2-verified-exact-draft-original-receipts"
+        "c2-verified-exact-draft-original-receipts",
+        "c2-canonical-instruction-draft-postgres"
       ],
       "verifiedReceiptCases": [
         "C2 verifies archived scope failure and replay leave only one original draft receipt",
         "C2 verifies three original legacy PostgreSQL permission and cutting cases from the frozen archive"
+      ],
+      "verifiedCanonicalCases": [
+        "M2B normal startup and isolated role boundary C2 canonical API saves authorized instruction drafts once without publishing or releasing cutting"
       ]
     },
     {
@@ -160,26 +175,32 @@
       ],
       "newTests": [
         "tests/acceptance/m2b-first-development/native_sourcing.py#verify_original_instruction_draft",
-        "tests/acceptance/m2b-first-development/probe.ts"
+        "tests/acceptance/m2b-first-development/probe.ts",
+        "tests/integration/m2b-first-development-postgres.test.ts#C2 canonical API saves authorized instruction drafts once without publishing or releasing cutting"
       ],
       "initialization": "同一真实应用隔离样例起初没有正式制单或大货裁床；原独立链样例保留两个 C1 待接裁床测试任务和原合成合同。",
       "dateAndPermission": "原裁床岗用当时原任务读取，C2 草稿不产生授权事实；原裁床相关 Vitest 用旧流程角色实际通过三条。",
       "expectation": "实盘一份草稿，不多发任务，不发布不实裁；原裁床只读请求肯定，上传与登记继续分别 403 和 409。",
       "checks": [
-        "c2-verified-exact-draft-original-receipts"
+        "c2-verified-exact-draft-original-receipts",
+        "c2-canonical-instruction-draft-postgres"
       ],
       "verifiedReceiptCases": [
         "C2 verifies draft isolation from publishing and original cutting gates",
         "C2 verifies three original legacy PostgreSQL permission and cutting cases from the frozen archive"
+      ],
+      "verifiedCanonicalCases": [
+        "M2B normal startup and isolated role boundary C2 canonical API saves authorized instruction drafts once without publishing or releasing cutting"
       ]
     },
     {
-      "rule": "原浏览器试跑按显式第一切片模式接入观测，用真实合成库与角色执行且阶段清理；本次只封存已验回执，不重跑业务。",
+      "rule": "保留原真实业务归档，并将草稿默认关闭、同单经办、回执和不下发裁床纳入正式 PostgreSQL 门禁。",
       "source": "已审首张 C2 原入口制单草稿，目标 unified-p-m1-release-convergence-20261208 以固定 148255e 为准；Release 1faf2a03 仅作原业务规则来源。范围只到未发布制单草稿，禁止发裁、实裁、仓库入库、生产和共享 Acceptance 操作。",
       "writes": [
         "tests/acceptance/m2b-first-development/native_sourcing.py#verify_original_instruction_draft",
         "tests/acceptance/m2b-first-development/probe.ts",
-        "tests/acceptance/m2b-first-development/run-local.sh"
+        "tests/acceptance/m2b-first-development/run-local.sh",
+        "tests/integration/m2b-first-development-postgres.test.ts#C2 canonical API saves authorized instruction drafts once without publishing or releasing cutting"
       ],
       "reads": [
         "tests/acceptance/m2b-first-development/browser.py",
@@ -193,20 +214,25 @@
         "tests/acceptance/m2b-first-development/browser.py"
       ],
       "newTests": [
-        "tests/acceptance/m2b-first-development/native_sourcing.py#verify_original_instruction_draft"
+        "tests/acceptance/m2b-first-development/native_sourcing.py#verify_original_instruction_draft",
+        "tests/integration/m2b-first-development-postgres.test.ts#C2 canonical API saves authorized instruction drafts once without publishing or releasing cutting"
       ],
-      "initialization": "原 Playwright / Chromium、PG16.13 的旧同候选验收与后来实际进程 PG16.14 分别记录，不拼成一轮测试；临时进程已下线。",
+      "initialization": "归档中的 Chromium、PG16.13/16.14 原证据不重跑；审查修复用 PG16.14 标记库和同文件 canonical Vitest，实际启动正常 API 两次，临时进程已退出。",
       "dateAndPermission": "原开发/正式确认前置仅合成。候选 API 和归档都不含真实订单或生产凭据，不延期新增站点或更改共享验收。",
-      "expectation": "恢复包和候选原 Git 树哈希一致。原浏览器进程退出与清理成功、真实业务只复用，机械预检不是业务重跑或独立 GitHub Review。",
+      "expectation": "原归档有效；正式 PostgreSQL 套件的 C2 用例实际读、写和重开，验证权限、已过期资料、同键原回执、只有一份草稿且未发布未下发裁床。",
       "checks": [
         "c2-verified-exact-draft-original-receipts",
-        "c2-original-repository-technical-preflight"
+        "c2-original-repository-technical-preflight",
+        "c2-canonical-instruction-draft-postgres"
       ],
       "verifiedReceiptCases": [
         "C2 confirms the frozen source tree and original archive digests",
         "C2 verifies archived scope failure and replay leave only one original draft receipt",
         "C2 verifies draft isolation from publishing and original cutting gates",
         "C2 verifies three original legacy PostgreSQL permission and cutting cases from the frozen archive"
+      ],
+      "verifiedCanonicalCases": [
+        "M2B normal startup and isolated role boundary C2 canonical API saves authorized instruction drafts once without publishing or releasing cutting"
       ]
     }
   ],
@@ -223,7 +249,7 @@
       "endedAt": "2026-12-10T08:31:02.846527290Z",
       "log": ".git/c2-draft-evidence/verification/recorded-receipts.tap",
       "logSha256": "34215b7a3509b9229bb391a956d4131468e64f61ce926ce997386588d0f2777f",
-      "context": "新跑的是候选 Git 树与三份已审原始档案的 7 项回执断言，绝非重新执行业务。原业务来自同一树的真实 Chromium、低权限回环 PG16.13/16.14、正式维护子命令及真实 API 进程；初始候选与证据子提交源码等价，旧权限 Vitest 原台账 3 通过 95 筛外跳过。",
+      "context": "新跑的是候选 Git 树与三份已审原始档案的 7 项回执断言，绝非重新执行业务。原业务来自同一树的真实 Chromium、低权限回环 PG16.13/16.14、正式维护子命令及真实 API 进程；初始候选与证据子提交源码等价，旧权限 Vitest 原台账 3 通过 95 筛外跳过。 正式审查修复仅新增独立集成用例，已验证归档用例相关源码范围的原指纹与当前完全一致；归档仍标原运行版本。",
       "passed": 7,
       "failed": 0,
       "skipped": 0,
@@ -232,7 +258,24 @@
           "format": "node-tap",
           "sha256": "34215b7a3509b9229bb391a956d4131468e64f61ce926ce997386588d0f2777f"
         }
-      ]
+      ],
+      "inputPaths": [
+        ".github",
+        "apps",
+        "packages",
+        "scripts",
+        "tests/acceptance/m2b-first-development",
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/helpers",
+        "package.json",
+        "package-lock.json",
+        ".node-version",
+        "vitest.config.ts",
+        "vitest.business-chain.config.ts",
+        "vitest.postgres-immediate.config.ts",
+        "tsconfig.base.json"
+      ],
+      "inputFingerprint": "63d53820a8b6641447e2d85a3a54f29fdf48290309571ba7c667c7e4302ccef7"
     },
     {
       "id": "c2-original-repository-technical-preflight",
@@ -240,12 +283,12 @@
       "status": "passed",
       "exitCode": 0,
       "command": "BASE_SHA=148255ebb43c0ea6bebc0e9ce78f084e4576933b npm run test:preflight",
-      "testedHead": "1eed68df10c96fbc8a7a4a2e92e4465d131bb5ed",
-      "sourceFingerprint": "3e7865dc4bccb453db97b8458ca92cf81845ea0e785bdf3a8cf10bbd9ca4a3b7",
-      "startedAt": "2026-12-10T08:28:43Z",
-      "endedAt": "2026-12-10T08:28:46Z",
-      "log": ".git/c2-draft-evidence/verification/canonical-technical-preflight.log",
-      "logSha256": "70c05d3c9c3dba91430dcc64423f1f74f612af57fccd018ec712fd172d2e7c28",
+      "testedHead": "d8a540c5733a6120a43cc24d7c9f3a248df43a80",
+      "sourceFingerprint": "d072a3e0283f012559a04b59bfcec37843eb7a2f8ffaa504b78b59f080f5ec29",
+      "startedAt": "2026-12-10T08:51:06.186806947Z",
+      "endedAt": "2026-12-10T08:51:09.441886651Z",
+      "log": ".git/c2-draft-evidence/verification/review-technical-preflight.log",
+      "logSha256": "6ba5ea7fc0421661a0a7ed4fe6e3df32dd4417f2da42eea021b6581fb47ae69e",
       "context": "在同一精确产品树的干净 checkout 上运行仓库原本地技术预检，Node v22.22.2，原协议测试固定 2 workers，并执行迁移 manifest 静态检查。未启动数据库或远程 Actions；本命令不计业务验收。",
       "passed": 113,
       "failed": 0,
@@ -253,7 +296,30 @@
       "resultReports": [
         {
           "format": "node-tap",
-          "sha256": "70c05d3c9c3dba91430dcc64423f1f74f612af57fccd018ec712fd172d2e7c28"
+          "sha256": "6ba5ea7fc0421661a0a7ed4fe6e3df32dd4417f2da42eea021b6581fb47ae69e"
+        }
+      ]
+    },
+    {
+      "id": "c2-canonical-instruction-draft-postgres",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "command": "node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts --reporter=default --reporter=json --outputFile=<private-result> tests/integration/m2b-first-development-postgres.test.ts",
+      "testedHead": "d8a540c5733a6120a43cc24d7c9f3a248df43a80",
+      "sourceFingerprint": "d072a3e0283f012559a04b59bfcec37843eb7a2f8ffaa504b78b59f080f5ec29",
+      "startedAt": "2026-12-10T08:50:27.721954384Z",
+      "endedAt": "2026-12-10T08:50:45.679709889Z",
+      "log": ".git/c2-draft-evidence/verification/canonical-c2.log",
+      "logSha256": "236099dd1c1427840d76bb70c2aee898a22c16dd5cd21600ed87dbf6bbdbfbb4",
+      "context": "真实 PostgreSQL 16.14，隔离标记库及非超级用户；两次启动正常 API，从原制单 GET/PUT 两角色核到提交、仅一笔回执及不发裁床。全文件 10 项实跑，无失败无跳过，真实进程和 PostgreSQL 正常退出。该新增单例有 90 秒上限，未改旧用例、性能标准、CI 并行度或业务源码。",
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "8033f481b0d84e75568b511f62c984ab286138967b67763092b4ce2f5d5f8ba6"
         }
       ]
     }
@@ -263,7 +329,8 @@
     "unchangedProductCommit": "1eed68df10c96fbc8a7a4a2e92e4465d131bb5ed",
     "unchangedOriginalTree": "3a03c12eb589d5002754792f6610474ead7de202",
     "artifactRecovery": "原档、已运行 TAP 和校验程序由私有交接包还原到恢复仓库的 .git/c2-draft-evidence；不会推送。",
-    "noRemoteAction": "未推送、建 PR、启动 Action、部署，未修改 Main、生产或共享 Acceptance。",
-    "nextGate": "冻结带当前记录的精确 Head 后才用实际 PR 及独立 Review 生成外置 closeout；本地 verify-change 不代替最终 Full。"
+    "noRemoteAction": "修复 PostgreSQL 门禁范围之前，原自动 Light 和 GitHub Review 已完成；本地补检无远端运行、无合并部署且无 Main、生产或共享 Acceptance 操作。",
+    "nextGate": "按正式 Review 闭环使用当前提交的外置 closeout，再由仓库控制器发起一次 Full；不把原 Light 或本地测试标成新 Head 的正式 Full。",
+    "reviewFinding": "https://github.com/lizhonghao31-crypto/dx-rework/pull/1204#discussion_r4869617605"
   }
 }
