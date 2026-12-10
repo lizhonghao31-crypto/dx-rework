@@ -54,15 +54,16 @@
         "tests/integration/wage-settlement-postgres.test.ts",
         "tests/unit/main-maintenance-plan.test.ts"
       ],
-      "initialization": "正式 0266 隔离台账，实办正向和独立副本取消/订正。工资使用可归属候选的真实 PG 回归与已留原始 Excel 历史回执。",
+      "initialization": "正式 0266 隔离台账，实办正向和独立副本取消/订正。旧工资另用 #1209 保留的旧路径原岗位报数，实际封存后通过正式维护内核升到 0267。",
       "dateAndPermission": "N01 重新核实际权限和 current 原事实。迁移仅前向，锁原受影响批次不迁历史。未改月结或工资出表逻辑。",
-      "expectation": "旧 266 行账本逐行相同。过期快照拦住，同一原图不复制，挂原工厂与件数。旧工序量和工资路径保护。",
+      "expectation": "旧 266 行账本逐行相同，过期快照拦住，同一原图不复制，挂原工厂与件数。旧单同两笔报数经尾部和 IE 不变，财务实际下载的 Excel 保留工序名、标点、数量与冻结价。",
       "checks": [
         "c4-upgrade",
         "c4-stale",
         "c4-legacy-wages",
         "c4-static",
-        "c4-browser"
+        "c4-browser",
+        "c4-legacy-wages-ui-upgrade"
       ]
     },
     {
@@ -110,7 +111,7 @@
       ],
       "initialization": "已生效原检查依然只绑定原图，在独立数据库副本依法取消未配置的返工后从同样本重开草稿，候选前后都使用同一草稿和原图。",
       "dateAndPermission": "仍用候选权威的原图就绪布尔值与 C3 原鉴权，检查无权的另一 QC 仍 403，不写附件和报数。返回路径只提交当前原质检实收 ID 给现有返工回跳。",
-      "expectation": "基线报告状态为 0 且新标签回列表；修后报告明确、同窗和新标签均回到同笔质检并打开原图。#1149 原在途数据库快照尚未收到，旧 PG 定向证据不冒充该原样本续办。",
+      "expectation": "基线报告状态为 0 且新标签回列表；修后报告明确、同窗和新标签均回到同笔质检并打开原图。#1149 原在途数据库快照未恢复，旧工资用已批准的临时整合版等价旧路径实办（见 c4-legacy-wages-ui-upgrade），不冒充原单。",
       "checks": [
         "c4-report-ui",
         "c4-return-unit"
@@ -303,7 +304,7 @@
       "exitCode": 0,
       "testedHead": "27ab666e390a5c8a7a2e2306158c77910851d067",
       "sourceFingerprint": "309ec59edc35fd603b6e4a5e37ec81052f96c4b4082688173067d6d8a4e758bb",
-      "context": "隔离 PostgreSQL，已有工序及 N05/N06 数量、工资计算及有权读取和导出，未做生产月结。 保留为上一候选实证，只对应经 Git 逐字核对未变化的文件范围。此次只复验原图提示和返回来源，不重跑原主链。",
+      "context": "隔离 PostgreSQL 的 13 项定向自动回归，覆盖工序量、N05/N06、工资及读取导出。保留为上一候选实证，仅对应经 Git 逐字核对未变化的文件范围；真实角色的旧路径升级与实际 Excel 另见 c4-legacy-wages-ui-upgrade。",
       "startedAt": "2026-12-10T17:24:29Z",
       "endedAt": "2026-12-10T17:24:41Z",
       "log": "wage-postgres.log",
@@ -357,6 +358,54 @@
       "passed": 6,
       "failed": 0,
       "skipped": 0
+    },
+    {
+      "id": "c4-legacy-wages-ui-upgrade",
+      "kind": "command",
+      "command": "bash run-c4-local.sh off old; bash verify-db.sh before; node scripts/deploy/check-main-maintenance-plan.mjs <candidate> && node scripts/migrate.mjs && node scripts/deploy/database-state.mjs verify-current <manifest>; bash run-c4-local.sh off new; bash verify-db.sh after && python3 verify-excel.py",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "8d3b2dbf78ad9b722320e456c1d4d65cdf81d134",
+      "sourceFingerprint": "be55a8c4495b8589a2adab0fea1b10da7cc40e96d9fafbceed93ff74ff22a9ad",
+      "context": "Chromium 151、隔离非超级用户 PostgreSQL。#1209 临时基线 6e4aae412bd183848b6470a7079d204927226657 的旧路径实收 3701、返工数量 NULL、两名原岗位各实报一次，N05 前封存。正式升级仅增加 0267；同报数经尾部 N05、IE N06，实际由财务工资期间下载未锁定 Excel。看面料痕 3675 × 0.20 = 735.00；挑出布痕品，整烫 2849 × 0.40 = 1139.60。没有月结、不是 #1149 原单或生产 Main 全量升级。",
+      "startedAt": "2026-12-10T17:52:49Z",
+      "endedAt": "2026-12-10T17:55:49Z",
+      "log": "DX-C4-1149-equivalent-0267-8d3b2db.zip!/raw/acceptance-proof.json",
+      "logSha256": "507133228ab8fcea07d632da18d9844cbae15994b69cae9e6849653c8b36671f",
+      "archive": {
+        "libraryFileId": "libfile_fde3_f-7e0fb9914b408191a4199e2c55e975c0_c8d3bf5d609c8191bce6411a30e94d44",
+        "sha256": "5c65f74dcb1b8c794a13664b3a2182d49102bf9490f425a002a00df656cc1f20",
+        "files": [
+          {
+            "path": "raw/browser-old.json",
+            "sha256": "79200285e5c8e9228268986cf1c11ec4b1fa54effa454a4cee93ec49d89f0e5b"
+          },
+          {
+            "path": "raw/browser-new.json",
+            "sha256": "de140ff216314415780b5ed786056e75030fbdefe7d2a419cb6979d6313014b0"
+          },
+          {
+            "path": "raw/order-before.jsonl",
+            "sha256": "7f6647f3f3642e36a5cd1ef7ff7851a5d01311b5320482727ae3317bedc824f4"
+          },
+          {
+            "path": "raw/reports-before.jsonl",
+            "sha256": "8dfb039cef30b5d33b1afcbeba7a5563cb55f61344bb7cd14005509c59facda4"
+          },
+          {
+            "path": "raw/reports-after.jsonl",
+            "sha256": "8dfb039cef30b5d33b1afcbeba7a5563cb55f61344bb7cd14005509c59facda4"
+          },
+          {
+            "path": "raw/0267-verify-current.json",
+            "sha256": "66d4a1c8fba25e8d5c3d1d84bdd32474cb625daca8cc0281d56443f7b4103566"
+          },
+          {
+            "path": "raw/C4-1149-equivalent-finance.xlsx",
+            "sha256": "cb90cdd2c628c369055dd96927b2d0cd91a1dfd37c881732d7042c2a8f80db78"
+          }
+        ]
+      }
     }
   ]
 }
