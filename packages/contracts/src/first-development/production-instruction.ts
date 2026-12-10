@@ -60,9 +60,18 @@ export type NativeReviewedBasis=
   | {state:"pending";sourceId:string;roundNumber:number}
   | {state:"effective";sourceId:string;roundNumber:number;tailFactId:string;
       finalComment:{id:string;version:number};review:{id:string;version:number};artifact:{id:string;version:number}};
+type FabricRef={recordId:string;version:number};
+export type NativeFabricBasis={
+  purchaseScopes:Array<{materialId:string;lineId:string|null;name:string;unit:string;ordered:number;received:number;
+    investment:FabricRef;batches:Array<FabricRef&{quantity:string}>}>;
+  reason:string|null;report:{id:string;version:number;result:string}|null;
+  accepted:{reportId:string;reportVersion:number;basisRevision:string;receiptBatches:Array<{materialId:string;lineId:string|null;receipt:FabricRef}>;
+    inspectedAt:string}|null;
+};
 export type FirstInstructionDraft={
   order:{productionOrderId:string;version:number;designStyleNo:string;customerCode:string;contractDeliveryDate:string|null;
     lines:{lineId:string;poNumber:string|null;temporaryStyleNo:string|null;color:string;quantity:number;sizes:{size:string;quantity:number}[]}[]};
   version:number;publishedVersion:null;sourceRound:number;developmentBasis:string;canEdit:boolean;document:InstructionDocument;
   nativeReviewedBasis?:NativeReviewedBasis;
+  nativeFabricBasis?:NativeFabricBasis;
 };

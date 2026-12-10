@@ -1,3 +1,4 @@
+import {C2PreparationMaterialPanel} from "./c2-preparation-material-panel.js";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {Button,Surface} from "@dx-rework/ui";
 import {createWebUrls} from "../url-contract.js";
@@ -23,12 +24,13 @@ const data=(event:FormEvent<HTMLFormElement>)=>{
 const todayLocalInput=()=>{const d=new Date();return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};
 const decimalPattern="[0-9]+([.][0-9]+)?";
 
-type Context={sourceVersion:number;serverToday:string;order:FormalOrderReceipt|null;pending:{id:string;version:number}|null};
+type Context={sourceVersion:number;serverToday:string;order:FormalOrderReceipt|null;preparationMaterialEnabled?:boolean;pending:{id:string;version:number}|null};
 type Brand={code:string;name:string;productGroups:InitialCustomerOrderDraft["productGroup"][];defaultMerchandiserId:string|null};
 
 export function ConfirmCustomerOrder({sheet,customers}:{sheet:DevelopmentSheet;customers:Brand[]}){
  const prior=sheet.document?.customerOrderDraft?.order;
  const [expanded,setExpanded]=useState(false),[ctx,setCtx]=useState<Context|null>(null),[receipt,setReceipt]=useState<FormalOrderReceipt|null>(null);
+ const [materialEnabled,setMaterialEnabled]=useState(false);
  const [requestId,setRequestId]=useState<string|null>(null),[lineCount,setLineCount]=useState(1);
  const [sizeCount,setSizeCount]=useState<Record<number,number>>({0:1}),[check,setCheck]=useState<FormalTimingCheck|null>(null);
  const [pending,setPending]=useState<FormalOrderCommand|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -38,7 +40,7 @@ export function ConfirmCustomerOrder({sheet,customers}:{sheet:DevelopmentSheet;c
   if(!expanded)return;
   const c=new AbortController();
   void api<Context>(src+"/formal-order","GET",undefined,undefined,c.signal)
-   .then(v=>{setCtx(v);setReceipt(v.order);setRequestId(v.pending?.id??null);})
+   .then(v=>{setCtx(v);setReceipt(v.order);setMaterialEnabled(v.preparationMaterialEnabled===true);setRequestId(v.pending?.id??null);})
    .catch(e=>{if(!c.signal.aborted)setError(message(e));});
   return()=>c.abort();
  },[expanded,src]);
@@ -60,7 +62,7 @@ export function ConfirmCustomerOrder({sheet,customers}:{sheet:DevelopmentSheet;c
  }
  async function confirmFormalOrder(){
   if(!pending)return;setBusy(true);setError("");
-  try{const key=keys.current.confirm??=createClientRequestId();setReceipt(await api<FormalOrderReceipt>(src+"/confirm","POST",pending,key));}
+  try{const key=keys.current.confirm??=createClientRequestId();const next=await api<FormalOrderReceipt&{preparationMaterialEnabled?:boolean}>(src+"/confirm","POST",pending,key);setReceipt(next);setMaterialEnabled(next.preparationMaterialEnabled===true);}
   catch(e){setError(message(e));}finally{setBusy(false);}
  }
  async function requestTime(e:FormEvent<HTMLFormElement>){
@@ -74,6 +76,7 @@ export function ConfirmCustomerOrder({sheet,customers}:{sheet:DevelopmentSheet;c
   {error&&<p role="alert">{error}</p>}
   {receipt?<><p role="status">正式母单已确认</p><p>逐 PO 已锁定，母单 {receipt.productionOrderId}</p>
    <ul>{receipt.lines.map(l=><li key={l.lineId}>{l.poNumber??"原款号"} · {l.color} · {l.quantity} 件 · {l.customerDate}</li>)}</ul>
+   {materialEnabled&&<C2PreparationMaterialPanel key={sheet.sourceId} target={{kind:"source",id:sheet.sourceId}}/>}
    <a href={locationFor({workspace:"quotation",source:sheet.sourceId})}>打开原报价与预算</a></>:null}
   {!receipt&&requestId?<p role="status">正式时效申请待办理。<a href={locationFor({formalTimeRequest:requestId})}>打开原正式时效审批</a></p>:null}
   {!receipt&&!requestId&&expanded&&ctx&&prior&&<form onSubmit={e=>void preview(e)} onChange={()=>{setCheck(null);setPending(null);}}>
@@ -173,7 +176,7 @@ export function FormalTimeRequestPage({requestId}:{requestId:string}){
 type Quote={productionOrderId:string;orderVersion:number;styleNo:string;serverToday:string;version:number;confirmedVersion:number|null;
  customerCode:string|null;permissions:{designer:boolean;ie:boolean;merch:boolean;root:boolean;full:boolean};
  rows:BudgetRow[];materialUnitChoices:Array<{rowId:string;pricingUnit:string;artifactId:string;artifactVersion:number}>;ieRowId:string|null;ieAssigneeId:string|null;people:Array<{id:string;name:string}>;quoteUnitCost:string|null;
- canStartSourcing?:boolean;
+ canStartSourcing?:boolean;preparationMaterialEnabled?:boolean;
  budget:null|{version:number;status:"draft"|"published";document:BudgetDocument;quoteVersion:number;publishedAt:string|null}};
 export function FormalQuotationWorkspace({sourceId}:{sourceId:string|null}){
  const [quote,setQuote]=useState<Quote|null>(null),[items,setItems]=useState<Array<{sourceId:string;styleNo:string}>>([]);
@@ -195,6 +198,7 @@ export function FormalQuotationWorkspace({sourceId}:{sourceId:string|null}){
   {!sourceId&&<><h2>IE 加工报价／本单正式报价</h2><ul>{items.map(item=><li key={item.sourceId}>
     <a href={locationFor({workspace:"quotation",source:item.sourceId})}>{item.styleNo} · 打开原报价</a></li>)}</ul></>}
   {quote&&path&&<><h2>{quote.styleNo} · 正式单报价</h2>
+   {quote.preparationMaterialEnabled&&quote.permissions.merch&&<C2PreparationMaterialPanel key={quote.productionOrderId} target={{kind:"order",id:quote.productionOrderId}}/>}
    <p>报价版本 {quote.version}{quote.confirmedVersion!==null?" · 已确认":""}</p>
    <ul>{quote.rows.map(row=><li key={row.rowId}>{row.name} · {row.consumption||"待原依据"} {row.unit} · {row.unitPrice||"待负责岗位"}</li>)}</ul>
    {quote.permissions.designer&&quote.confirmedVersion===null&&<>

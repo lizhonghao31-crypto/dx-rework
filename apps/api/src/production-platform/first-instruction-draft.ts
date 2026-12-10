@@ -7,6 +7,7 @@ import {ApplicationError} from "../platform/errors.js";
 import type {TrustedActorContext} from "../tools/repositories.js";
 import {firstDevelopmentActiveRole} from "./first-development-settings.js";
 import {formalHash} from "./formal-order-time.js";
+import {C2NativeWarehouseFabric} from "./c2-native-warehouse-fabric.js";
 import type {C2NativeTechnicalReview} from "./c2-native-technical-review.js";
 import {TaskLifecycleRepository} from "./task-lifecycle-repository.js";
 
@@ -21,7 +22,8 @@ const invalid=(message:string):never=>{throw new ApplicationError("VALIDATION_ER
 
 /** Only Release's before-publication draft command. A draft never qualifies an order to cut. */
 export class FirstInstructionDraftService {
- constructor(private readonly pool:Pool,private readonly technicalReview?:Pick<C2NativeTechnicalReview,"instructionBasis">){}
+ constructor(private readonly pool:Pool,private readonly technicalReview?:Pick<C2NativeTechnicalReview,"instructionBasis">,
+  private readonly materialEvidence=false){}
  private async transaction<T>(write:boolean,run:(db:PoolClient,ledger:TaskLifecycleRepository)=>Promise<T>){
   const db=await this.pool.connect(),ledger=new TaskLifecycleRepository(db);
   try{
@@ -98,7 +100,13 @@ export class FirstInstructionDraftService {
    const row=await this.authorizedOrder(db,actor,id,false);
    const draft=await this.project(db,row,await this.draft(db,id));
    const basis=await this.technicalReview?.instructionBasis(db,row.source_id,row.source_round,row.source_version,row.customer_code);
-   return basis?{...draft,nativeReviewedBasis:basis}:draft;
+   const enrolled=this.materialEvidence&&(await db.query(`SELECT 1 FROM digital_preparation_rule_adoptions a
+    JOIN digital_production_orders o ON o.production_order_id=a.resource_id AND o.creation_event_id=a.creation_event_id
+    WHERE a.resource_kind='order' AND a.resource_id=$1 AND a.rule_version='production-readiness-20261101' AND a.revision=1`,[id])).rowCount;
+   const fabric=enrolled?await C2NativeWarehouseFabric.instructionBasis(db,row):null;
+   return {...draft,...(basis?{nativeReviewedBasis:basis}:{}),...(fabric?{nativeFabricBasis:{
+    purchaseScopes:fabric.purchaseScopes,reason:fabric.reason,report:fabric.report,accepted:fabric.usable
+   }}:{})};
   });
  }
  save(actor:TrustedActorContext,id:string,input:SaveFirstInstructionDraft,key:string){

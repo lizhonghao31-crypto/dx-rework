@@ -78,6 +78,8 @@ import {FirstDevelopmentSettings} from "./production-platform/first-development-
 import { FirstDevelopmentReservation } from "./production-platform/first-development-reservation.js";
 import { FirstDevelopmentTodoProvider } from "./production-platform/first-development-todos.js";
 import { FirstDevelopmentClerk } from "./production-platform/first-development-clerk.js";
+import { NativePreparationMaterialService } from "./production-platform/c2-native-preparation-material.js";
+import { C2NativeWarehouseFabric } from "./production-platform/c2-native-warehouse-fabric.js";
 import { C2NativeTechnicalReview } from "./production-platform/c2-native-technical-review.js";
 import { FirstDevelopmentTailCheck } from "./production-platform/first-development-tail-check.js";
 import { FirstDevelopmentSewing } from "./production-platform/first-development-sewing.js";
@@ -187,7 +189,8 @@ const firstDevelopmentReservation = pilotMode === "off" || !nativeDevelopmentTod
   tail: new FirstDevelopmentTailCheck(database,undefined,nativeTailReviewLocal),
   ...(nativeTechnicalReview?{technicalReview:nativeTechnicalReview}:{}),
   paper: new FirstDevelopmentPaper(database),
-  ...(config.firstFormalOrderPilotEnabled?{formal:{orders:new FormalOrderService(database),commercial:new FormalCommercialService(database,undefined,sourcingIntake),instruction:new FirstInstructionDraftService(database,nativeTechnicalReview)}}:{}),
+  ...(config.firstFormalOrderPilotEnabled?{formal:{orders:new FormalOrderService(database),commercial:new FormalCommercialService(database,undefined,sourcingIntake),instruction:new FirstInstructionDraftService(database,nativeTechnicalReview,true),
+    preparationMaterial:new NativePreparationMaterialService(database),warehouseFabric:new C2NativeWarehouseFabric(database)}}:{}),
 };
 const cuttingService = new CuttingService(database);
 const receivingService = new ReceivingService(database,undefined,undefined,productionClosure,{allowLegacyStyleInput:true});

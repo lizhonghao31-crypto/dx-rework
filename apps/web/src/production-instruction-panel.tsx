@@ -56,6 +56,15 @@ export function ProductionInstructionPanel({orderId}:{orderId:string}){
        <p>本轮技术依据有效 · 已采用纸样第 {sheet.nativeReviewedBasis.artifact.version} 版</p>:
        <p>本轮技术依据待齐。</p>}
    </div>}
+   {sheet.nativeFabricBasis&&<section aria-label="本单实收和验布依据">
+     <h3>本单实收和验布依据</h3>
+     {sheet.nativeFabricBasis.accepted?<p>验布合格 · 第 {sheet.nativeFabricBasis.accepted.reportVersion} 版 · 本单有效</p>:
+       <p>{sheet.nativeFabricBasis.reason}</p>}
+     {sheet.nativeFabricBasis.purchaseScopes.map(scope=><section key={JSON.stringify([scope.materialId,scope.lineId])}>
+       <p>{scope.name} · {scope.lineId?"原 PO 采购":"同单共享采购"} · 应收 {scope.ordered} {scope.unit} · 实收 {scope.received} {scope.unit}</p>
+       <ul>{scope.batches.map(batch=><li key={batch.recordId}>第 {batch.version} 批 · {batch.quantity} {scope.unit}</li>)}</ul>
+     </section>)}
+   </section>}
    <DocumentSection id="instruction-quantities" title="一、PO / 颜色 / 尺码数量" detail="母单订购量，只读">
     <p>{sheet.order.designStyleNo} · {sheet.order.customerCode} · 客户合同交期 {sheet.order.contractDeliveryDate??"未登记"} · 第 {sheet.sourceRound} 轮</p>
     <DocumentTableScroll><table className="instruction-quantity-table"><thead><tr><th>PO</th><th>颜色</th><th>尺码</th><th>订购量</th></tr></thead>

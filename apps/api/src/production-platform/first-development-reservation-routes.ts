@@ -48,7 +48,7 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
   if(dependencies.formal)registerFormalOrderRoutes(app,dependencies.formal,actor);
   app.get("/digital-production/pilot-state", async (request, reply) => {
     await dependencies.authenticate(sessionToken(request));
-    return reply.header("cache-control", "private, no-store").send({ mode: dependencies.mode, ...(dependencies.formal?{formalEnabled:true}:{}) });
+    return reply.header("cache-control", "private, no-store").send({ mode: dependencies.mode, ...(dependencies.formal?{formalEnabled:true}:{}), ...(dependencies.formal?.warehouseFabric?{warehouseFabricEnabled:true}:{}) });
   });
   const tasks=dependencies.nativeTasks;
   if(tasks)app.get("/digital-production/tasks/:taskId",async(request,reply)=>{

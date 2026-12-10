@@ -11,7 +11,7 @@ import {registerInternalNavigationGuard} from "./internal-navigation.js";
 const urls=createWebUrls(import.meta.env.BASE_URL);
 type Operation={body:unknown;key:string;committed:boolean;confirm:((value:unknown)=>boolean)|null};
 const message=(reason:unknown)=>reason instanceof Error?reason.message:"办理结果暂未核对";
-export function useOriginalReadback<T>(readPath:string,writePath:string,validate:(value:T)=>boolean){
+export function useOriginalReadback<T>(readPath:string,writePath:string,validate:(value:T)=>boolean,writeMethod="POST"){
   const [view,setView]=useState<T|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[pending,setPending]=useState(false);
   const waiting=useRef<Operation|null>(null),running=useRef(false);
   const load=useCallback(async(signal?:AbortSignal)=>{
@@ -39,7 +39,7 @@ export function useOriginalReadback<T>(readPath:string,writePath:string,validate
     waiting.current=op;running.current=true;setBusy(true);setError("");
     try{
       if(!op.committed){
-        await firstDevelopmentExecutionRequest(writePath,"POST",op.body,op.key);
+        await firstDevelopmentExecutionRequest(writePath,writeMethod,op.body,op.key);
         op.committed=true;
       }
       const next=await load();

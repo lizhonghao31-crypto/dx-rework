@@ -256,6 +256,7 @@
     ,{"version": "0254_m2c_native_instruction_draft", "checksum": "339ef21927c29897c706645b9a613c669ddaa8cdff103cdb8902a345e66e6bb8"},
     {"version": "0255_m2c_native_formal_preparation_adoption", "checksum": "5356505f776db423d6fc19870177e0516b84a0c9bbb05122224e43cf04081ec0"},
     {"version": "0256_m2c_native_development_board_handoff", "checksum": "21d128575139de3e3ebab5eb4c7f0ffb15a6177e32197a650a18c588a7707333"},
-    {"version": "0257_m2c_native_tail_review_basis", "checksum": "f8bc63b9509071e44f94e9c0bd52a0609755b776e03d72d289cf11e4270a617d"}
+    {"version": "0257_m2c_native_tail_review_basis", "checksum": "f8bc63b9509071e44f94e9c0bd52a0609755b776e03d72d289cf11e4270a617d"},
+    {"version": "0258_m2c_native_prepublication_fabric", "checksum": "4e8b0e9df8310d458b39e27119098668025066eb4e2ea4a4b16c98f43c46ce48"}
   ]
 }
