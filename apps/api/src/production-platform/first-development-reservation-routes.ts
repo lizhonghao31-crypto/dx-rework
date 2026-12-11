@@ -319,9 +319,10 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
       const trusted=await actor(request,"todo:view"),source=sourceId(request),cut=dependencies.fixedCutting;
       if(cut){
         const {taskId}=body(z.object({taskId:z.uuid()}).passthrough(),request.body);
-        if(await dependencies.boardExecution?.kind(source,taskId)==="development_cutting")
+        const boardKind=await dependencies.boardExecution?.kind(source,taskId);
+        if(boardKind==="development_cutting")
           return dependencies.boardExecution!.completeCut(trusted,source,body(FixedCuttingCompleteSchema,request.body),key(request));
-        if(await cut.ownCompletionKind(trusted,source,taskId)==="development_cutting")
+        if(!boardKind&&await cut.ownCompletionKind(trusted,source,taskId)==="development_cutting")
           return cut.complete(trusted,source,body(FixedCuttingCompleteSchema,request.body),key(request));
       }
       return paper.complete(trusted,source,body(FirstPaperCompleteSchema,request.body),key(request));
