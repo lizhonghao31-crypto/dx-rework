@@ -49,6 +49,7 @@ it("keeps a committed but unacknowledged reinspection across refresh; only expli
   await click("再次检查本批");
   await click("登记本批复检");
   expect(sent).toHaveLength(1);
+  expect(JSON.parse(sent[0]!.body)).toMatchObject({reinspection:true});
   expect(host.textContent).toContain("还未确认上次复检是否已保存");
   expect(block(host,"取消本次复检")).toBeUndefined();
   expect(block(host,"再次检查本批")).toBeUndefined();
@@ -95,6 +96,7 @@ it("leaves first inspection on the original submit path",async()=>{
   let current:object=primary, writes=0;
   vi.stubGlobal("fetch",vi.fn(async(_input:RequestInfo,init?:RequestInit)=>{
     if(init?.method!=="POST")return reply(200,current);
+    expect(JSON.parse(String(init.body))).not.toHaveProperty("reinspection");
     writes++;
     current=receipt;
     return reply(201,{eventId:original.eventId,receiptId,quantityVersion:receiptId});

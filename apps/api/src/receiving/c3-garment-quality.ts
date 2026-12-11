@@ -23,6 +23,7 @@ export const C3GarmentInspectionInput = z.object({
   quantityVersion: z.uuid(), qualifiedQuantity: z.number().int().nonnegative(), problem: z.string().trim().max(2000),
   timeMode:z.enum(["now","reported"]).default("now"),occurredAt:z.iso.datetime({offset:true}).optional(),
   attachmentIds:z.array(z.uuid()).max(10).refine(ids=>new Set(ids).size===ids.length).default([]),
+  reinspection:z.boolean().optional(),
 }).strict().superRefine((value,ctx)=>{
   if(value.timeMode==="now"?value.occurredAt!==undefined:value.occurredAt===undefined)
     ctx.addIssue({code:"custom",path:["occurredAt"],message:"现场登记使用服务器时间，补报须填写实际完成时间"});
@@ -231,11 +232,12 @@ export class C3GarmentQuality {
       // before even serving an idempotent response from an older session.
       if(!await this.role(db,actor,true)||!await this.writeAllowed(db,actor))return denied();
       const prior=await this.authorizedReceipt(db,actor,id);
-      const hash=createHash("sha256").update(JSON.stringify([id,input])).digest("hex");
+      const {reinspection,...inspection}=input;
+      // Missing/false intent is the original first-inspection request, including its hash.
+      const hash=createHash("sha256").update(JSON.stringify([id,reinspection?input:inspection])).digest("hex");
       const saved=await this.idempotency.execute(db,{scope:"receiving.garment_quality.record",actorKey:actor.actorId,key,requestHash:hash,
-        // A reinspection with a lost receipt must remain replayable even after
-        // a reload on a later day; expiring its key could append another check.
-        expiresAt:prior.result?new Date("9999-12-31T00:00:00Z"):new Date(Date.now()+86400000)},async()=>{
+        // An explicit reinspection must not be appended again if its receipt was lost on an earlier day.
+        expiresAt:reinspection?new Date("9999-12-31T00:00:00Z"):new Date(Date.now()+86400000)},async()=>{
         // Share Main's existing original cutting-scope lock with corrections.
         await db.query("SELECT pg_advisory_xact_lock(hashtext($1))",[`cutting:${prior.cuttingOrderId}`]);
         // Exclusion and original receipt removal cannot race a signed inspection.
@@ -246,6 +248,9 @@ export class C3GarmentQuality {
         const current=await this.authorizedReceipt(db,actor,id);
         if(current.quantityVersion!==input.quantityVersion)
           throw new ApplicationError("CONFLICT","本批实收数量版本已变，请重新读取",409);
+        // Only a new write reaches this guard, under the existing receipt locks.
+        if(!reinspection&&current.result)conflict("本批已登记首检，请重新读取后选择再次检查");
+        if(reinspection&&!current.result)conflict("本批尚未登记有效首检，不能发起复检");
         if(input.qualifiedQuantity>current.quantity || (input.qualifiedQuantity<current.quantity&&!input.problem))
           throw new ApplicationError("VALIDATION_ERROR","核对本批实收，存在不合格时请填写具体问题",400);
         const now=(await db.query<{at:Date}>("SELECT clock_timestamp() AS at")).rows[0]!.at;

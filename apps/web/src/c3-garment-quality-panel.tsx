@@ -97,7 +97,7 @@ export function C3GarmentQualityPanel({receiptId}:{receiptId:string}) {
       });
     return ()=>controller.abort();
   },[receiptId,url,version]);
-  const reinspectionBody=()=>JSON.stringify({quantityVersion:receipt!.quantityVersion,qualifiedQuantity:Number(quantity),problem,timeMode,
+  const reinspectionBody=()=>JSON.stringify({quantityVersion:receipt!.quantityVersion,qualifiedQuantity:Number(quantity),problem,timeMode,reinspection:true,
     ...(timeMode==="reported"?{occurredAt:new Date(reported+":00+08:00").toISOString()}:{}),attachmentIds:photos.map(p=>p.id)});
   const finishReinspection=(storageKey:string,message:string)=>{
     sessionStorage.removeItem(storageKey);
