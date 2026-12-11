@@ -164,6 +164,7 @@ function skipsInitialPlatformEntryCheck(path: string): boolean {
     || path.startsWith("/auth/");
 }
 
+const NativeDevelopmentCraftQuotation=lazy(()=>import("./native-development-craft-page.js").then(m=>({default:m.NativeDevelopmentCraftQuotation})));
 const FirstDevelopmentSettingsPage=lazy(()=>import("./first-development-settings-page.js").then(m=>({default:m.FirstDevelopmentSettingsPage})));
 const DigitalDesignerWorkspace=lazy(()=>import("./digital-development-create-form.js").then(m=>({default:m.DigitalDesignerWorkspace})));
 const OrderTimeRequestPage=lazy(()=>import("./order-time-request-page.js").then(m=>({default:m.OrderTimeRequestPage})));
@@ -312,7 +313,8 @@ function AppRoutes() {
   const { path: requestedPath, search } = useInternalLocation(basePath);
   const path = patternPagePath(requestedPath, search);
   const platformEntryReady = useInitialPlatformEntryCheck(path, search);
-  const pilotEntry = path === "/ui/digital-production";
+  const craftQuoteEntry=path==="/ui/secondary-craft-quotation";
+  const pilotEntry = path === "/ui/digital-production"||craftQuoteEntry;
   const pilotRoute = useFirstDevelopmentPilotRoute(pilotEntry);
   const hasReworkContext = new URLSearchParams(search).has("rework");
   const receivingEntryBatchId = new URLSearchParams(search).get("receivingBatchId")?.trim() ?? "";
@@ -329,6 +331,11 @@ function AppRoutes() {
   if (pilotEntry && pilotRoute === "pending") return <PlatformEntryChecking />;
   if (pilotEntry && (pilotRoute === "mounted" || pilotRoute === "formal" || pilotRoute === "formal-warehouse")) {
     const nativeEntry=new URLSearchParams(search);
+    if(craftQuoteEntry)return <AuthGate requiredAnyOf={[
+      {requiredRole:"pattern_room_worker",requiredCapability:"todo:view"},
+      {requiredRole:"owner_group",requiredCapability:"todo:view"},
+      {requiredRole:"root_superuser",requiredCapability:"todo:view"},
+    ]}><Suspense fallback={<PlatformEntryChecking />}><NativeDevelopmentCraftQuotation key={search} search={search}/></Suspense></AuthGate>;
     if(pilotRoute==="formal-warehouse"){
       const preshrink=nativeEntry.get("workspace")==="warehouse"&&nativeEntry.get("tab")==="preshrink";
       const warehouse=nativeEntry.get("workspace")==="warehouse"&&(!nativeEntry.has("tab")||nativeEntry.get("tab")==="receive"||preshrink);

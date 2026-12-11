@@ -14,7 +14,7 @@ const kinds={work:["development_printing","development_embroidery"],confirmation
 const roles={work:"pattern_room_worker",confirmation:"sample_designer",receipt:"development_clerk"} as const;
 type Stage=keyof typeof kinds;
 type Work={attempt_id:string;step_id:string;work_task_id:string;previous_sample_id:string|null;ended_at:Date|null;
- state:string;round_number:number;document_version:number;step_key:string;basis:NativeCraftBasis;created_by:string};
+ state:string;entered_at:Date|null;round_number:number;document_version:number;step_key:string;basis:NativeCraftBasis;created_by:string};
 type Input={taskId:string;stepId:string;note:string};
 type TxInput<T>=Readonly<{db:PoolClient;actor:TrustedActorContext;source:string;key:string;input:T;now:string}>;
 const missing=():never=>{throw new ApplicationError("NOT_FOUND","本次本道工艺任务不在本人办理范围",404);};
@@ -28,7 +28,7 @@ async function scope(db:PoolClient,actor:TrustedActorContext,source:string,input
   await lockFirstDevelopmentIdentity(db,actor.actorId);
   if((await db.query<{allowed:boolean}>("SELECT access_is_root_actor($1) AS allowed",[actor.actorId])).rows[0]?.allowed!==true)return missing();
  }else if(!actor.actorRoles.includes(role)||!await firstDevelopmentActiveRole(db,actor.actorId,role,true))return missing();
- const scoped=(await db.query<Work>(`SELECT w.*,t.state,s.round_number,s.document_version,s.step_key,s.basis,owner.created_by
+ const scoped=(await db.query<Work>(`SELECT w.*,t.state,t.entered_at,s.round_number,s.document_version,s.step_key,s.basis,owner.created_by
   FROM digital_development_craft_task_positions position JOIN digital_development_craft_attempts w USING(attempt_id)
   JOIN digital_development_craft_steps s USING(step_id)
   JOIN digital_production_sources owner ON owner.source_id=s.source_id
@@ -54,6 +54,7 @@ async function run<T extends Input,R>(tx:TxInput<T>,stage:Stage,apply:(work:Work
  const seen=await ledger.readReceipt(actor.actorId,command,key);
  if(seen){if(seen.payload_hash!==hash)return conflict("原操作标识不能用于不同内容");return seen.response as R;}
  if(work.state!=="ready"||work.ended_at)return conflict("本道本次任务已经处理或尚未就绪");
+ if(work.entered_at&&new Date(tx.now)<work.entered_at)return conflict("本道实际办理时间不能早于原任务开始");
  if(stage==="work"){
   const current=await applicableNativeCraftBasis(db,source,work.round_number,work.document_version,work.step_key);
   if(!current||nativeCraftRequirementFingerprint(current)!==nativeCraftRequirementFingerprint(work.basis))

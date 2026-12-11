@@ -17,6 +17,7 @@ export const TodoRouteDescriptorSchema = z.object({
     "pattern_room_order",
     "supplier_onboarding",
     "digital_production_task",
+    "digital_development_craft_quote",
     "garment_receipt_quality",
   ]),
   entityId: TodoIdSchema,
@@ -25,6 +26,8 @@ export const TodoRouteDescriptorSchema = z.object({
   todoId: TodoIdSchema,
   roundId: TodoIdSchema.optional(),
   developmentRound: z.number().int().positive().optional(),
+  craftRowId:TodoIdSchema.optional(),
+  craftAttemptId:TodoIdSchema.optional(),
   contractReturn: z.object({
     documentId: TodoIdSchema,version:z.number().int().positive(),supplierName:z.string().min(1),source:z.enum(["price_reapplication","schedule_change"]),
   }).strict().optional(),

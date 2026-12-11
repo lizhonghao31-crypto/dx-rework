@@ -8,6 +8,10 @@
       "types": "./src/compat-index.ts",
       "import": "./dist/compat-index.js"
     },
+    "./first-development-craft": {
+      "types": "./src/first-development/digital-craft.ts",
+      "default": "./dist/first-development/digital-craft.js"
+    },
     "./first-development-order-time": {
       "types": "./src/first-development/order-time.ts",
       "default": "./dist/first-development/order-time.js"

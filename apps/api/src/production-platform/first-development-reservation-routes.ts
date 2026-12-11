@@ -1,3 +1,6 @@
+import type {NativeDevelopmentCraftCatalog} from "./native-development-craft-catalog.js";
+import {registerNativeDevelopmentCraftRoutes} from "./native-development-craft-routes.js";
+import type {NativeDevelopmentCraftService} from "./native-development-craft-service.js";
 import {NativePatchPhoto,NativeTailPatchDecision,NativeTailPatchWork,type NativeTailPatch} from "./native-tail-patch.js";
 import type {NativeBoardExecution} from "./native-board-execution.js";
 import {NativeBoardArrangementInput,NativeBoardDraftInput,NativeBoardPublishInput,type NativeBoardRevisions} from "./native-board-revision.js";
@@ -34,6 +37,8 @@ export type FirstDevelopmentReservationDependencies = Readonly<{
   root?: RootAuthority;
   service: FirstDevelopmentReservation;
   attachments?: AttachmentService;
+  craft?: NativeDevelopmentCraftService;
+  craftCatalog?: NativeDevelopmentCraftCatalog;
   nativeTasks?:Pick<FirstDevelopmentTodoProvider,"readWorkItem">;
   clerk?:FirstDevelopmentClerk;
   clerkDispatch?:FirstDevelopmentClerkDispatch;
@@ -56,6 +61,8 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
   const actor = async (request: FastifyRequest, capability="pattern_room:orders:create") =>
     businessActor(dependencies.root, await dependencies.authenticate(sessionToken(request)), request.id, capability);
   if(dependencies.formal)registerFormalOrderRoutes(app,dependencies.formal,actor);
+  if(dependencies.craft&&dependencies.attachments&&dependencies.craftCatalog)
+    registerNativeDevelopmentCraftRoutes(app,dependencies.craft,dependencies.attachments,dependencies.craftCatalog,actor);
   app.get("/digital-production/pilot-state", async (request, reply) => {
     await dependencies.authenticate(sessionToken(request));
     return reply.header("cache-control", "private, no-store").send({ mode: dependencies.mode, ...(dependencies.formal?{formalEnabled:true}:{}), ...(dependencies.formal?.warehouseFabric?{warehouseFabricEnabled:true}:{}) });

@@ -22,7 +22,7 @@ function sameUnitPrice(left:string|null,right:string){
  return integer(left)===integer(right);
 }
 
-async function target(db:PoolClient,identity:CraftIdentity,lock:boolean){
+export async function nativeCraftPricingTarget(db:PoolClient,identity:CraftIdentity,lock:boolean){
  const row=(await db.query<Target>(`SELECT w.attempt_id,w.price_choice,w.ended_at,w.restored_at,w.original_decision_id,
    s.quote_id,s.quote_row_id,s.round_number,s.document_version,s.step_key,s.basis,q.assignments,q.assembly,
    q.price_sources->(s.quote_row_id::text)->>'secondaryCraftDecisionId' AS applied_decision_id,
@@ -68,7 +68,7 @@ async function activeAuthority(db:PoolClient,decision:Decision,lock:boolean){
   (await db.query<{allowed:boolean}>("SELECT access_is_root_actor($1) AS allowed",[decision.submitted_to])).rows[0]?.allowed===true;
 }
 
-async function effectiveDecision(db:PoolClient,identity:CraftIdentity,t:NonNullable<Awaited<ReturnType<typeof target>>>,
+async function effectiveDecision(db:PoolClient,identity:CraftIdentity,t:NonNullable<Awaited<ReturnType<typeof nativeCraftPricingTarget>>>,
  pin:Readonly<{attempt?:string;decision?:string}>,lock:boolean){
  const {rows}=await db.query<Decision>(`SELECT d.decision_id,d.revision,d.decided_by,d.decision_authority,
    r.attempt_id,r.basis_hash,r.unit_price::text,r.quoted_by,r.submitted_to,r.supplier_id,r.supplier_version
@@ -94,7 +94,7 @@ async function effectiveDecision(db:PoolClient,identity:CraftIdentity,t:NonNulla
 /** Called inside an already authorized work command, with the task lifecycle lock.
  * History, a submitted draft, and another attempt's approval never complete new work. */
 export async function nativeCraftWorkPrice(db:PoolClient,identity:CraftIdentity,lock=false){
- const t=await target(db,identity,lock);
+ const t=await nativeCraftPricingTarget(db,identity,lock);
  if(!t||t.ended_at)return null;
  if(t.price_choice==="initial"||t.price_choice==="requote"&&!t.restored_at){
   const approved=await effectiveDecision(db,identity,t,{attempt:t.attempt_id},lock);
@@ -109,7 +109,7 @@ export async function nativeCraftWorkPrice(db:PoolClient,identity:CraftIdentity,
  * decision. A newer unsubmitted revision is ignorable only when its own
  * exact attempt restored that decision and was really received. */
 export async function nativeCraftPreviousSamplePrice(db:PoolClient,identity:CraftIdentity,sampleFactId:string,lock=false){
- const t=await target(db,identity,lock);
+ const t=await nativeCraftPricingTarget(db,identity,lock);
  if(!t||!t.ended_at||!t.applied_decision_id)return null;
  const sample=(await db.query(`SELECT 1 FROM digital_development_route_facts f
   WHERE f.fact_id=$1 AND f.task_id=$2 AND f.source_id=$3 AND f.route_version=$4 AND f.kind='工艺完成'
