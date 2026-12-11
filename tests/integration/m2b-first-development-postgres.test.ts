@@ -969,12 +969,41 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
             [id,source,taskId,purpose]);
           return id;
         };
-        const workDone=await request(origin,cutter,workerUrl,{taskId:work.taskId,note:"只补原车缝",attachmentIds:[await stagedPhoto(work.taskId,cutter,"补做成果")]},"complete-evidence-work");
+        const refuseWithoutSuccessor=async(who:string,taskId:string,photoId:string,purpose:string,submit:()=>Promise<Response>)=>{
+          const employee="/employee-access/employees/"+who;
+          const stopped=await request(origin,root,employee+"/disable",{reason:"隔离测试原后岗临时失效"});
+          expect(stopped.status,await stopped.clone().text()).toBe(204);
+          try{
+            const refused=await submit();
+            expect(refused.status,await refused.clone().text()).toBe(409);
+            const still=(await db.query(`SELECT t.state,a.entity_id,
+              (SELECT count(*)::int FROM digital_development_route_facts f WHERE f.task_id=t.task_id) facts,
+              (SELECT count(*)::int FROM digital_development_patch_tasks p WHERE p.issue_id=$3 AND p.purpose=$4) successors
+              FROM digital_production_tasks t CROSS JOIN attachments a WHERE t.task_id=$1 AND a.attachment_id=$2`,
+              [taskId,photoId,receipt.issueId,purpose])).rows[0];
+            expect(still).toEqual({state:"ready",entity_id:null,facts:0,successors:0});
+          }finally{
+            const restored=await request(origin,root,employee+"/restore",{reason:"隔离测试原后岗恢复"});
+            expect(restored.status,await restored.clone().text()).toBe(204);
+            // The real disable command revoked the old session. The isolated test resumes with a fresh session for the same person.
+            const token=randomBytes(32).toString("hex");
+            tokens.set(who,token);
+            await db.query("INSERT INTO auth_sessions(id,token_hash,user_id,expires_at) VALUES($1,$2,$3,CURRENT_TIMESTAMP+interval '30 minutes')",
+              [randomUUID(),createHmac("sha256",sessionSecret).update(token).digest("hex"),who]);
+          }
+        };
+        const workPhoto=await stagedPhoto(work.taskId,cutter,"补做成果");
+        const submitWork=()=>request(origin,cutter,workerUrl,{taskId:work.taskId,note:"只补原车缝",attachmentIds:[workPhoto]},"complete-evidence-work");
+        await refuseWithoutSuccessor(revisionTailInspector,work.taskId,workPhoto,"tail",submitWork);
+        const workDone=await submitWork();
         expect(workDone.status,await workDone.clone().text()).toBe(200);
         const {nextTaskId:recheckId}=await workDone.json();
-        const recheck=await request(origin,revisionTailInspector,path+"/tail-patch/tail/"+recheckId,
-          {taskId:recheckId,note:"同轮原尾查复检通过",attachmentIds:[await stagedPhoto(recheckId,revisionTailInspector,"尾查照片")],
+        const inspectPhoto=await stagedPhoto(recheckId,revisionTailInspector,"尾查照片");
+        const submitReinspection=()=>request(origin,revisionTailInspector,path+"/tail-patch/tail/"+recheckId,
+          {taskId:recheckId,note:"同轮原尾查复检通过",attachmentIds:[inspectPhoto],
             measurements:payload.measurements,expectedArtifact:payload.expectedArtifact},"complete-evidence-reinspection");
+        await refuseWithoutSuccessor(candidate,recheckId,inspectPhoto,"confirmation",submitReinspection);
+        const recheck=await submitReinspection();
         expect(recheck.status,await recheck.clone().text()).toBe(200);
         const {nextTaskId:confirmationId}=await recheck.json();
         const internal=await request(origin,candidate,path+"/design-confirmation",

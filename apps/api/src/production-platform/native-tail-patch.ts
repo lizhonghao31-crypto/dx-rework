@@ -212,6 +212,12 @@ export class NativeTailPatch {
        AND a.status='ready' AND a.entity_type IS NULL AND a.entity_id IS NULL AND a.mime_type=ANY($6::text[]) FOR UPDATE OF a`,
       [input.attachmentIds,source,input.taskId,patchPhoto[stage],actor.actorId,mimes])).rows;
     if(photos.length!==input.attachmentIds.length)return conflict("只能用本人、本任务实际就绪照片");
+    const next=stage==="work"?{purpose:"tail",kind:patchKind.tail,role:patchRole.tail,actor:i.tail_actor}:
+      {purpose:"confirmation",kind:"development_confirmation",role:"sample_designer",actor:i.designer_id};
+    // These exact follow-up tasks have no generic reassignment path. Never finish
+    // the current task unless its original successor can take over atomically.
+    if(!next.actor||!await firstDevelopmentActiveRole(db,next.actor,next.role,true))
+      return conflict(stage==="work"?"原尾查员当前无法接办，恢复原岗位后可重新提交补做":"原设计师当前无法接办，恢复原岗位后可重新提交复检");
     for(const a of photos){
       await db.query("UPDATE attachments SET entity_type='digital_development',entity_id=$2,updated_at=CURRENT_TIMESTAMP WHERE attachment_id=$1",[a.attachment_id,source]);
       await db.query("INSERT INTO digital_development_attachment_bindings(attachment_id,source_id,bound_by) VALUES($1,$2,$3)",[a.attachment_id,source,actor.actorId]);
@@ -227,16 +233,11 @@ export class NativeTailPatch {
     await ledger.markCompleted(input.taskId,at,"现场登记");
     const resource={kind:"source" as const,id:source};
     await ledger.appendEvent({actorId:actor.actorId,taskId:input.taskId,resource,kind:"completed",occurredAt:at,quality:"现场登记",payload,corrects:null});
-    const next=stage==="work"?{purpose:"tail",kind:patchKind.tail,role:patchRole.tail,actor:i.tail_actor}:
-      {purpose:"confirmation",kind:"development_confirmation",role:"sample_designer",actor:i.designer_id};
-    const assignee=await firstDevelopmentActiveRole(db,next.actor,next.role,true)?next.actor:null;
-    const nextTaskId=await createNativeBoardTask(db,ledger,actor,source,i.route_instance_id,i.round_number,next.kind,next.role,assignee,input.taskId,at);
+    const nextTaskId=await createNativeBoardTask(db,ledger,actor,source,i.route_instance_id,i.round_number,next.kind,next.role,next.actor,input.taskId,at);
     await this.link(db,i.issue_id,next.purpose,nextTaskId);
-    if(assignee){
-      await ledger.markReady(nextTaskId,at,"现场登记",null);
-      await ledger.appendEvent({actorId:actor.actorId,taskId:nextTaskId,resource,kind:"ready",occurredAt:at,quality:"现场登记",
-       payload:{issueId:i.issue_id},corrects:null});
-    }
+    await ledger.markReady(nextTaskId,at,"现场登记",null);
+    await ledger.appendEvent({actorId:actor.actorId,taskId:nextTaskId,resource,kind:"ready",occurredAt:at,quality:"现场登记",
+      payload:{issueId:i.issue_id},corrects:null});
     return {taskId:input.taskId,state:"completed",nextTaskId};
    });
   });
