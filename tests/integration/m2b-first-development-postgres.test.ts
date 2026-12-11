@@ -354,10 +354,10 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     expect((await db.query("SELECT count(*)::int total FROM digital_order_number_claims")).rows[0].total).toBe(0);
   });
 
-  async function seedInstructionOrder(merchant: string, preConfirmation = false, revision = false, pureTail: boolean | "changes" | "board" = false, unassignedClerk = false) {
+  async function seedInstructionOrder(merchant: string, preConfirmation = false, revision = false, pureTail: boolean | "changes" | "board" | "foreign" = false, unassignedClerk = false) {
     const source = randomUUID(), order = randomUUID(), task = randomUUID(), route = randomUUID();
     const board = randomUUID(), round = randomUUID(), plan = randomUUID(), standard = randomUUID();
-    const pureReviewSuffix=pureTail==="changes"?"57":pureTail==="board"?"16":"";
+    const pureReviewSuffix=pureTail==="changes"?"57":pureTail==="board"?"16":pureTail==="foreign"?"16FOREIGN":"";
     const style = unassignedClerk ? "M2B-STOPPED-CLERK-DISPATCH" : pureTail ? "M2B-STOPPED-TAIL-001"+pureReviewSuffix : revision ? "C2-REVISION-001" : preConfirmation ? "C2-PREPARATION-NEW" : "C2-CANONICAL-001";
     const customer = unassignedClerk ? "M2BCLERKDISPATCH" : pureTail ? "M2BSTOPPEDTAIL"+pureReviewSuffix : revision ? "C2REVISION" : preConfirmation ? "C2PREPARATION" : "C2CANONICAL", date = "2027-04-20";
     const time = { now: "2027-01-09T15:30:00.000Z", scenarioId: null, revision: 0 };
@@ -764,7 +764,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     },true,undefined,true);
   }, 90_000);
 
-  async function seedStoppedPureTail(branch: true | "changes" | "board"){
+  async function seedStoppedPureTail(branch: true | "changes" | "board" | "foreign"){
     const { source } = await seedInstructionOrder(merchandiser, true, false, branch);
     const paper = randomUUID(), sewing = randomUUID(), tail = randomUUID(), artifact = randomUUID();
     const plot = randomUUID(), photo = randomUUID(), at = "2027-01-10T00:00:00.000Z";
@@ -903,7 +903,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       });
     }
     const {source,path,payload,paper,plot}=await seedStoppedPureTail("board");
-    const foreign=await seedStoppedPureTail(true);
+    const foreign=await seedStoppedPureTail("foreign");
     const roundPath=`/digital-production/sources/${source}/development`;
     const draft={basedOnRound:1,basisVersion:2,expectedDraftVersion:0,brief:{note:"本轮重做说明",instructions:"第2轮独立制作说明",references:[] as unknown[]}};
     await withApi("stopped",async origin=>{
