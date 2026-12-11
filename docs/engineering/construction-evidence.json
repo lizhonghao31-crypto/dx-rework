@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "2bc1742d9283458c3a3f4b2beb8689818ff65027",
-  "sourceFingerprint": "0375737aee036b83fe1d1023a38820267800e506d5775c9c98ca48cce426fc80",
+  "sourceFingerprint": "b5b488d1759b0051f12dbeb4ee2d7da07dd516f0e919567823f3c13ccd864574",
   "risk": "full",
   "rules": [
     {
@@ -31,10 +31,10 @@
       ],
       "initialization": "用已有合成首轮尾查通过、native 打板真实待内部交接的检查点；默认不引入旧数据或人工补客户认可。",
       "dateAndPermission": "原设计师、已正式接入、原任务和原实物轮次一致；营业／数据库节点使用各原时钟，执行与回执同一事务。",
-      "expectation": "合法确认关闭原内部工作后按原权限仍可以登记真实客户意见；错误岗位和同标不重复；不打开通用旧交接。",
+      "expectation": "合法确认关闭原内部工作后按原权限仍可以登记真实客户意见；错误岗位和同标不重复；不打开通用旧交接。 表单提交内部函数采用唯一名称，仍是同一个 submit 与原处理逻辑，不使用浏览器弹窗。",
       "checks": [
         "board-tail-arrangement-focused-pg",
-        "revision-limit-static"
+        "system-dialog-no-native-popup"
       ]
     },
     {
@@ -72,7 +72,7 @@
       "expectation": "第 2 轮 V4，有图和无图到原裁板待办，异源图和不匹配岗位被拒；附件原字节、旧 V3 和退回范围原样保留。 车板完成后原文员从旧待办分同一尾查 ID；错岗和错轮不能分。尾查使用同轮已发布纸样，完成后原设计师交接。已经在途的旧轮复核仍核原轮，不用新轮。 草稿中的制作说明直接用正式资料原字段校验，页面与服务限长一致；超过 1000 不保存，1000 仍可发布。",
       "checks": [
         "board-tail-arrangement-focused-pg",
-        "revision-limit-static"
+        "system-dialog-no-native-popup"
       ]
     },
     {
@@ -100,7 +100,7 @@
       "expectation": "只追加一条 0268 和相应精确约束；同来源原记录按原任务读取，历史 267 条所有版本、校验值、时间均不变。",
       "checks": [
         "board-tail-arrangement-focused-pg",
-        "revision-limit-static",
+        "system-dialog-no-native-popup",
         "main-maintenance-plan-unit"
       ]
     }
@@ -127,21 +127,18 @@
           "format": "vitest-json",
           "sha256": "c8922ff6c90d4fdd643fc9faabb8a1293494ec13d3b276498596110442b46c93"
         }
-      ]
-    },
-    {
-      "id": "revision-limit-static",
-      "kind": "command",
-      "command": "Changed paths ESLint; npm run typecheck --workspace @dx-rework/api; npm run typecheck --workspace @dx-rework/web; VITE_BASE_PATH=/ npm run build --workspace @dx-rework/web -- --outDir temporary-board-web --emptyOutDir --sourcemap false",
-      "status": "passed",
-      "exitCode": 0,
-      "log": "/tmp/dx-m4-16-board.4tJprY/raw/review-green-static.log",
-      "logSha256": "49fe18bed16b1301429de98a02b9894b3478b2e61757a01e3a1dc894afdd5f9c",
-      "startedAt": "2026-12-11T14:39:22Z",
-      "endedAt": "2026-12-11T14:39:58Z",
-      "sourceFingerprint": "0375737aee036b83fe1d1023a38820267800e506d5775c9c98ca48cce426fc80",
-      "testedHead": "65da77082247553f581cac686846c78da40e1e3e",
-      "context": "仅变更三个路径的 ESLint、API/Web 类型和实际 Web 构建，浏览器后段原实证在先前候选冻结保留。"
+      ],
+      "inputPaths": [
+        "apps/api",
+        "packages",
+        "scripts",
+        "tests/helpers",
+        "tests/integration/m2b-first-development-postgres.test.ts",
+        "vitest.postgres-immediate.config.ts",
+        "package.json",
+        "package-lock.json"
+      ],
+      "inputFingerprint": "010a4cfed099f1d9f0d97b503f392c61e2f7a192dbd238ef7628b579c6d5b657"
     },
     {
       "id": "main-maintenance-plan-unit",
@@ -175,6 +172,37 @@
           "sha256": "1b86e3718f4e3d0146c9b442c95a423977acf446ac12f7c90ced6c3acfc96cc4"
         }
       ]
+    },
+    {
+      "id": "system-dialog-no-native-popup",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "aba3d9605c38487f9c4dccc308d38cc260ecef3f",
+      "command": "node node_modules/vitest/vitest.mjs run tests/unit/system-dialog.test.ts --maxWorkers=1 --reporter=verbose --reporter=json",
+      "context": "在原失败 Head 真复现 guard 只匹配了本组件的同名本地处理函数。正常 Vitest 同文件六项通过，检测及白名单未改。产品内容除了声明与绑定的标识符完全一致。",
+      "log": "/tmp/dx-m4-16-board.4tJprY/raw/dialog-rename-green.log",
+      "logSha256": "71f7445669660d2b5c8d4884247bc6897301bb999d296604ed83082b0686bc52",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "9d0d822caa94c1085748091704bde04888061f64bc1d1b84511c6b21ebc2ac4c"
+        }
+      ],
+      "startedAt": "2026-12-11T14:51:51Z",
+      "endedAt": "2026-12-11T14:51:52Z",
+      "sourceFingerprint": "b5b488d1759b0051f12dbeb4ee2d7da07dd516f0e919567823f3c13ccd864574",
+      "inputPaths": [
+        "apps/web/src",
+        "tests/unit/system-dialog.test.ts",
+        "vitest.config.ts",
+        "package.json",
+        "package-lock.json"
+      ],
+      "inputFingerprint": "1b9e01bea46be00fbadbf99ea9b80910bf7def5e64b0f3e46a5c1b1aa7ebb1ac"
     }
   ]
 }
