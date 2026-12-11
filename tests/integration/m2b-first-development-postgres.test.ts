@@ -747,6 +747,22 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     }finally{await client.query("ROLLBACK");client.release();}
   });
 
+  it("appends a genuine second arrival inspection without replacing the first or ordering by reported time",async()=>{
+    const {order}=await seedInstructionOrder(merchandiser);
+    const receipt=randomUUID(),next=randomUUID(),first=randomUUID();
+    const event=async(id:string,qualified:number,occurred:string,registered:string)=>db.query(`
+      INSERT INTO digital_production_task_events (event_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,payload,recorded_at)
+      VALUES($1,'order',$2,'garment_receipt_qc',$3,$4,'补报未核实',$5,$6)`,
+     [id,order,revisionTailInspector,occurred,{receiptId:receipt,quantityVersion:receipt,quantity:2,qualifiedQuantity:qualified,
+       problem:qualified<2?"合成初检一件开线":"",attachmentIds:[]},registered]);
+    await event(first,1,"2027-01-10T06:45:00Z","2027-01-10T06:50:00Z");
+    await event(next,2,"2027-01-10T06:35:00Z","2027-01-10T06:55:00Z");
+    const events=await db.query(`SELECT event_id,payload->'qualifiedQuantity' AS qualified FROM digital_production_task_events
+      WHERE resource_kind='order' AND event_kind='garment_receipt_qc' AND resource_id=$1 AND payload->>'receiptId'=$2
+      ORDER BY recorded_at DESC,event_id DESC`,[order,receipt]);
+    expect(events.rows).toEqual([{event_id:next,qualified:2},{event_id:first,qualified:1}]);
+  });
+
   it("uses the same published clerk task for authorized assignment after stopping, without self-claim or duplicates", async () => {
     const {source,style}=await seedInstructionOrder(merchandiser,true,false,false,true);
     const task=(await db.query<{task_id:string}>("SELECT task_id FROM digital_development_documents WHERE source_id=$1",[source])).rows[0]!.task_id;

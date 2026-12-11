@@ -66,6 +66,16 @@ describe("C3 到仓按原外发只读规则分开查看和办理",()=>{
   expect(query).toHaveBeenCalledWith("ROLLBACK");
   expect(release).toHaveBeenCalledOnce();
  });
+ it("已检查的原实收可另检，但不重开原待办、不把只读变成可办",async()=>{
+  const writable=qualityFixture({recorded:true});
+  expect(await writable.service.read(actor,id)).toMatchObject({canRecord:false,canReinspect:true,result:{qualifiedQuantity:1}});
+  expect(await writable.service.todos(actor)).toEqual([]);
+  await expect(writable.service.authorizeUpload(actor,id,version)).resolves.toBeUndefined();
+  await expect(writable.service.authorizeUpload(actor,id,photo)).rejects.toMatchObject({statusCode:409});
+  const readOnly=qualityFixture({recorded:true,moduleWrite:false});
+  expect(await readOnly.service.read(actor,id)).toMatchObject({canReinspect:false,result:{qualifiedQuantity:1}});
+  await expect(readOnly.service.authorizeUpload(actor,id,version)).rejects.toMatchObject({statusCode:403});
+ });
  it("当前独立负责人和 Root 可办，另一独立 QC 不因角色读到未分派收货",async()=>{
   const {service}=qualityFixture({lead:actor.actorId});
   const qc={...actor,actorRoles:["quality_control"]};

@@ -7,9 +7,10 @@ import { createClientRequestId } from "./client-request-id.js";
 
 const { apiUrl, pageUrl } = createWebUrls(import.meta.env.BASE_URL);
 type OriginalRework={orderId:string;receiptId:string;quantityVersion:string;eventId:string;maximum:number};
+type Inspection={eventId?:string;qualifiedQuantity:number;problem:string;attachmentIds?:string[];
+  occurredAt?:string;recordedAt?:string;quantityVersion?:string};
 type Receipt = { orderNumber:string; poNumber:string; supplierName:string; quantity:number; quantityVersion:string; canRecord:boolean;
-  originalRework?:OriginalRework;
-  result:{eventId?:string;qualifiedQuantity:number;problem:string;attachmentIds?:string[]}|null };
+  canReinspect?:boolean; originalRework?:OriginalRework; result:Inspection|null; history?:Inspection[] };
 
 function OriginalGarmentRework({proof}:{proof:OriginalRework}){
   const operation=useRef<string|null>(null),pending=useRef(false);
@@ -48,8 +49,17 @@ export function C3GarmentQualityPanel({receiptId}:{receiptId:string}) {
   const [timeMode,setTimeMode]=useState<"now"|"reported">("now"),[reported,setReported]=useState("");
   const [photos,setPhotos]=useState<{id:string;name:string}[]>([]);
   const [version,setVersion]=useState(0);
+  const [reinspection,setReinspection]=useState(false);
   const key=useRef<string|null>(null),inFlight=useRef(false);
   const url=apiUrl(`receiving/receipts/${encodeURIComponent(receiptId)}/quality`);
+  const canWrite=Boolean(receipt&&(receipt.canRecord||receipt.canReinspect&&reinspection));
+  const resetDraft=()=>{
+    key.current=null;setProblem("");setPhotos([]);setTimeMode("now");setReported("");
+    if(receipt)setQuantity(String(receipt.quantity));
+  };
+  useEffect(()=>{
+    key.current=null;setReinspection(false);setPhotos([]);setProblem("");setReported("");setTimeMode("now");
+  },[url]);
   useEffect(()=>{
     const controller=new AbortController();
     setError("");setReceipt(null);
@@ -64,7 +74,7 @@ export function C3GarmentQualityPanel({receiptId}:{receiptId:string}) {
     return ()=>controller.abort();
   },[url,version]);
   const submit=async ()=>{
-    if(!receipt?.canRecord || inFlight.current||uploading)return;
+    if(!receipt||!canWrite||inFlight.current||uploading)return;
     if(timeMode==="reported"&&!reported){setError("请选择实际检查完成时间");return;}
     if(!/^\d+$/.test(quantity) || Number(quantity)>receipt.quantity || Number(quantity)<receipt.quantity&&!problem.trim()){
       setError("请核对本批合格数量，存在次品时请填写具体问题");return;
@@ -78,12 +88,13 @@ export function C3GarmentQualityPanel({receiptId}:{receiptId:string}) {
           ...(timeMode==="reported"?{occurredAt:new Date(reported+":00+08:00").toISOString()}:{}),attachmentIds:photos.map(p=>p.id)})});
       const body=await response.json();
       if(!response.ok)throw new Error(body.error?.message??"质检未保存");
-      key.current=null;setResult("本批成衣到仓质检已登记");setVersion(v=>v+1);
+      setResult(reinspection?"本批成衣到仓复检已登记":"本批成衣到仓质检已登记");
+      setReinspection(false);resetDraft();setVersion(v=>v+1);
     }catch(cause){setError(cause instanceof Error?cause.message:"质检未保存");}
     finally{setBusy(false);inFlight.current=false;}
   };
   const uploadPhotos=async (files:File[])=>{
-    if(!receipt?.canRecord||busy||uploading||!files.length)return;
+    if(!receipt||!canWrite||busy||uploading||!files.length)return;
     if(photos.length+files.length>10){setError("检查图片最多 10 张");return;}
     setUploading(true);setError("");
     const post=async(path:string,body:unknown)=>{
@@ -114,8 +125,18 @@ export function C3GarmentQualityPanel({receiptId}:{receiptId:string}) {
         {receipt.result?<><p>已检查 · 合格 {receipt.result.qualifiedQuantity} 件 {receipt.result.problem}</p>
           {receipt.result.eventId&&receipt.result.attachmentIds?.map((id,index)=><p key={id}><a target="_blank" rel="noreferrer"
             href={`${url}/${receipt.result!.eventId}/photos/${id}`}>查看检查图片 {index+1}</a></p>)}
-          {receipt.originalRework&&<OriginalGarmentRework key={receipt.originalRework.eventId} proof={receipt.originalRework}/>}</>
-        :receipt.canRecord?<form onSubmit={event=>{event.preventDefault();void submit();}}>
+          {!reinspection&&receipt.originalRework&&<OriginalGarmentRework key={receipt.originalRework.eventId} proof={receipt.originalRework}/>}
+          {!reinspection&&receipt.canReinspect&&<Button type="button" onClick={()=>{resetDraft();setResult("");setError("");setReinspection(true);}}>再次检查本批</Button>}</>:null}
+        {!!receipt.history?.length&&<details>
+          <summary>历史质检（{receipt.history.length} 笔）</summary>
+          {receipt.history.map(entry=><div key={entry.eventId}>
+            <p>历史质检 · 合格 {entry.qualifiedQuantity} 件 {entry.problem}</p>
+            {entry.occurredAt&&<p>检查完成 <time dateTime={entry.occurredAt}>{new Date(entry.occurredAt).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai"})}</time></p>}
+            {entry.eventId&&entry.attachmentIds?.map((id,index)=><p key={id}><a target="_blank" rel="noreferrer"
+              href={`${url}/${entry.eventId}/photos/${id}`}>查看历史检查图片 {index+1}</a></p>)}
+          </div>)}
+        </details>}
+        {canWrite?<form onSubmit={event=>{event.preventDefault();void submit();}}>
           <label className="receiving-field">合格数量<input type="number" min="0" max={receipt.quantity} step="1" value={quantity}
             disabled={busy} onChange={event=>{key.current=null;setQuantity(event.target.value);}}/></label>
           <label className="receiving-field">质量问题<textarea maxLength={1000} value={problem} disabled={busy}
@@ -129,8 +150,10 @@ export function C3GarmentQualityPanel({receiptId}:{receiptId:string}) {
             onChange={event=>{const files=Array.from(event.target.files??[]);event.target.value="";void uploadPhotos(files);}}/></label>
           {photos.map(photo=><p key={photo.id}>{photo.name} <Button type="button" variant="secondary" disabled={busy||uploading}
             onClick={()=>{key.current=null;setPhotos(items=>items.filter(item=>item.id!==photo.id));}}>移除检查图片</Button></p>)}
-          <Button type="submit" disabled={busy||uploading}>登记本批质检</Button>
-        </form>:<p>当前仅可查看，不能登记本批质检。</p>}</>:!error&&<p role="status">正在读取原实收批次…</p>}
+          <Button type="submit" disabled={busy||uploading}>{reinspection?"登记本批复检":"登记本批质检"}</Button>
+          {reinspection&&<Button type="button" variant="secondary" disabled={busy||uploading}
+            onClick={()=>{resetDraft();setError("");setReinspection(false);}}>取消本次复检</Button>}
+        </form>:!receipt.result?<p>当前仅可查看，不能登记本批质检。</p>:null}</>:!error&&<p role="status">正在读取原实收批次…</p>}
     </Surface>
   </main>;
 }

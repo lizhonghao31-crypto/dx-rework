@@ -196,7 +196,10 @@ const nativeTechnicalReview = showOriginalReview
   ? new C2NativeTechnicalReview(database,{review:true,revise:!nativeTailReviewLocal},
     undefined,!nativeTailReviewLocal&&!continuePublishedPureReview,continueAdmittedReview||continuePublishedPureReview,continuePublishedPureReview) : undefined;
 const nativeInstructionBasis=nativeTechnicalReview;
-const garmentQuality = new C3GarmentQuality(database,nativeCutting);
+// Warehouse arrival checks can be released for already-authorized receipts
+// without enabling new formal orders, sourcing, cutting or native rework.
+const warehouseArrivalQuality = pilotMode!=="off" && config.firstWarehouseArrivalQualityPilotEnabled;
+const garmentQuality = new C3GarmentQuality(database,nativeCutting||warehouseArrivalQuality);
 const developmentCraft=pilotMode==="off"?undefined:new NativeDevelopmentCraftService(database);
 const digitalTodos = nativeDevelopmentTodos ? {
   todos: async (actor: Parameters<typeof nativeDevelopmentTodos.todos>[0]) => [

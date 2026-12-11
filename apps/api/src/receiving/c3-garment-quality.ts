@@ -14,8 +14,11 @@ type Receipt = {
   receiptId: string; eventId: string; orderId: string; lineId: string; orderNumber: string; poNumber: string;
   color: string; supplierName: string; supplierId:string; sourceId:string; cuttingOrderId: string; createdBy: string; merchandiserId: string;
   quantityVersion: string; quantity: number; receivedAt: Date; productionId: string; batchId:string; caseId:string; receivedDate:string|null; styleNo:string;
-  result: {eventId?:string;quantity?:number;qualifiedQuantity:number;problem:string;occurredAt:string;attachmentIds?:string[]}|null;
+  result: InspectionResult|null;
+  history?: InspectionResult[];
 };
+type InspectionResult={eventId?:string;quantity?:number;qualifiedQuantity:number;problem:string;occurredAt:string;
+  recordedAt?:string;quantityVersion?:string;attachmentIds?:string[]};
 export const C3GarmentInspectionInput = z.object({
   quantityVersion: z.uuid(), qualifiedQuantity: z.number().int().nonnegative(), problem: z.string().trim().max(2000),
   timeMode:z.enum(["now","reported"]).default("now"),occurredAt:z.iso.datetime({offset:true}).optional(),
@@ -34,13 +37,24 @@ export const c3ArrivalQualityPhoto="digital_garment_receipt_qc";
 const conflict=(message:string):never=>{throw new ApplicationError("CONFLICT",message,409);};
 const denied = (): never => { throw new ApplicationError("FORBIDDEN","当前岗位无权办理本批成衣到仓质检",403); };
 
-const sql = `SELECT r.receipt_id AS "receiptId",e.event_id AS "eventId",o.production_order_id AS "orderId",
+// Match Release and c4_garment_problem: choose the last registration for this receipt
+// before validating the effective quantity version. Business/report time can run backwards.
+const inspectionResult="f.payload || jsonb_build_object('eventId',f.event_id,'occurredAt',f.occurred_at,'recordedAt',f.recorded_at)";
+const inspectionReceipt=`f.resource_kind='order' AND f.resource_id=o.production_order_id AND f.event_kind='garment_receipt_qc'
+    AND f.payload->>'receiptId'=r.receipt_id::text`;
+const receiptQuery = (withHistory=false) => `SELECT r.receipt_id AS "receiptId",e.event_id AS "eventId",o.production_order_id AS "orderId",
   upper(btrim(b.style_no)) AS "styleNo",po.line_id AS "lineId",o.design_style_no AS "orderNumber",po.po_number AS "poNumber",po.color,
   production.supplier_name_snapshot AS "supplierName",production.supplier_id AS "supplierId",o.source_id AS "sourceId",r.cutting_order_id AS "cuttingOrderId",
   o.created_by AS "createdBy",o.primary_merchandiser_id AS "merchandiserId",
   coalesce(corrected.correction_id,r.receipt_id) AS "quantityVersion",coalesce(corrected.actual_quantity,r.actual_quantity)::int AS quantity,
   production.production_order_id AS "productionId",b.receiving_batch_id AS "batchId",source.sourcing_case_id AS "caseId",
-  r.received_at AS "receivedAt", CASE WHEN e.after_state->'backfilled'='true'::jsonb THEN e.after_state->>'receivedDate' END AS "receivedDate",coalesce(fact.result,inspection.after_state) AS result
+  r.received_at AS "receivedAt", CASE WHEN e.after_state->'backfilled'='true'::jsonb THEN e.after_state->>'receivedDate' END AS "receivedDate",
+  CASE WHEN fact.event_id IS NULL THEN inspection.after_state
+       WHEN fact.result->>'quantityVersion'=coalesce(corrected.correction_id,r.receipt_id)::text
+        AND fact.result->'quantity'=to_jsonb(coalesce(corrected.actual_quantity,r.actual_quantity)::bigint)
+       THEN fact.result END AS result${withHistory ? `,
+  coalesce((SELECT jsonb_agg(${inspectionResult} ORDER BY f.recorded_at DESC,f.event_id DESC)
+    FROM digital_production_task_events f WHERE ${inspectionReceipt}),'[]'::jsonb) AS history` : ""}
  FROM receiving_receipts r JOIN receiving_batches b USING(receiving_batch_id)
  JOIN operation_events e ON e.event_id=r.operation_event_id AND e.action='receiving.receipt.create'
  JOIN digital_production_orders o ON o.production_order_id::text=e.after_state#>>'{garmentReceiptScope,orderId}'
@@ -58,9 +72,9 @@ const sql = `SELECT r.receipt_id AS "receiptId",e.event_id AS "eventId",o.produc
    AND ship.operation_event_id::text=e.after_state#>>'{garmentReceiptScope,shipmentEventId}'
  LEFT JOIN LATERAL (SELECT c.correction_id,c.actual_quantity FROM receiving_receipt_corrections c WHERE c.receipt_id=r.receipt_id
    ORDER BY c.created_at DESC,c.correction_id DESC LIMIT 1) corrected ON true
- LEFT JOIN LATERAL (SELECT f.payload || jsonb_build_object('eventId',f.event_id,'occurredAt',f.occurred_at) AS result
-   FROM digital_production_task_events f WHERE f.resource_kind='order' AND f.resource_id=o.production_order_id AND f.event_kind='garment_receipt_qc'
-     AND f.payload->>'receiptId'=r.receipt_id::text AND f.payload->>'quantityVersion'=coalesce(corrected.correction_id,r.receipt_id)::text) fact ON true
+ LEFT JOIN LATERAL (SELECT f.event_id,${inspectionResult} AS result
+   FROM digital_production_task_events f WHERE ${inspectionReceipt}
+   ORDER BY f.recorded_at DESC,f.event_id DESC LIMIT 1) fact ON true
  LEFT JOIN LATERAL (SELECT a.after_state FROM operation_events a WHERE a.entity_type='receiving_receipt'
    AND a.entity_id=r.receipt_id::text AND a.action='receiving.garment_quality.record'
    AND a.after_state->>'quantityVersion'=coalesce(corrected.correction_id,r.receipt_id)::text
@@ -176,18 +190,18 @@ export class C3GarmentQuality {
       await db.query("COMMIT");return saved.response;
     }catch(error){await db.query("ROLLBACK");throw error;}finally{db.release();}
   }
-  private async receipt(db: DB, receiptId: string) {
-    return (await db.query<Receipt>(sql+" AND r.receipt_id=$1",[receiptId])).rows[0]??null;
+  private async receipt(db: DB, receiptId: string, withHistory=false) {
+    return (await db.query<Receipt>(receiptQuery(withHistory)+" AND r.receipt_id=$1",[receiptId])).rows[0]??null;
   }
-  private async authorizedReceipt(db: DB, actor: TrustedActorContext, id:string) {
-    const receipt=await this.receipt(db,id);
+  private async authorizedReceipt(db: DB, actor: TrustedActorContext, id:string, withHistory=false) {
+    const receipt=await this.receipt(db,id,withHistory);
     if(!receipt||!await this.technicalScope(db,actor,receipt))return denied();
     return receipt;
   }
   async authorizeUpload(actor:TrustedActorContext,id:string,quantityVersion:string){
     if(!await this.role(this.pool,actor)||!await this.writeAllowed(this.pool,actor))return denied();
     const r=await this.authorizedReceipt(this.pool,actor,id);
-    if(r.quantityVersion!==quantityVersion||r.result)conflict("本批实收数量版本已变或已办理，请重新读取");
+    if(r.quantityVersion!==quantityVersion)conflict("本批实收数量版本已变，请重新读取");
   }
   async canReadPhoto(actor:TrustedActorContext,id:string,eventId:string,attachmentId:string){
     if(!await this.role(this.pool,actor))return false;
@@ -199,10 +213,12 @@ export class C3GarmentQuality {
   }
   async read(actor: TrustedActorContext,id:string){
     if(!await this.role(this.pool,actor))return denied();
-    const r=await this.authorizedReceipt(this.pool,actor,id);
+    const r=await this.authorizedReceipt(this.pool,actor,id,true);
+    const writable=await this.writeAllowed(this.pool,actor);
     return { receiptId:r.receiptId,quantityVersion:r.quantityVersion,orderNumber:r.orderNumber,poNumber:r.poNumber,
       color:r.color,supplierName:r.supplierName,quantity:r.quantity,receivedAt:r.receivedDate?null:r.receivedAt,receivedDate:r.receivedDate,
-      result:r.result,canRecord:!r.result&&await this.writeAllowed(this.pool,actor),
+      result:r.result,canRecord:!r.result&&writable,canReinspect:!!r.result&&writable,
+      history:(r.history??[]).filter(entry=>entry.eventId!==r.result?.eventId),
       ...(await this.canStartRework(this.pool,actor,r)?{originalRework:{orderId:r.orderId,receiptId:r.receiptId,
         quantityVersion:r.quantityVersion,eventId:r.result!.eventId!,maximum:r.quantity-r.result!.qualifiedQuantity}}:{}) };
   }
@@ -226,8 +242,8 @@ export class C3GarmentQuality {
         await db.query("SELECT 1 FROM receiving_receipts WHERE receipt_id=$1 FOR UPDATE",[id]);
         await db.query("SELECT 1 FROM receiving_batches WHERE receiving_batch_id=$1 FOR UPDATE",[prior.batchId]);
         const current=await this.authorizedReceipt(db,actor,id);
-        if(current.quantityVersion!==input.quantityVersion || current.result)
-          throw new ApplicationError("CONFLICT","本批实收数量版本已变或已办理，请重新读取",409);
+        if(current.quantityVersion!==input.quantityVersion)
+          throw new ApplicationError("CONFLICT","本批实收数量版本已变，请重新读取",409);
         if(input.qualifiedQuantity>current.quantity || (input.qualifiedQuantity<current.quantity&&!input.problem))
           throw new ApplicationError("VALIDATION_ERROR","核对本批实收，存在不合格时请填写具体问题",400);
         const now=(await db.query<{at:Date}>("SELECT clock_timestamp() AS at")).rows[0]!.at;
@@ -245,8 +261,8 @@ export class C3GarmentQuality {
         const eventId=randomUUID(),payload={receiptId:id,quantityVersion:input.quantityVersion,
           quantity:current.quantity,qualifiedQuantity:input.qualifiedQuantity,problem:input.problem,
           timeMode:input.timeMode,occurredAt,attachmentIds:input.attachmentIds,snapshotId:null};
-        await db.query(`INSERT INTO digital_production_task_events(event_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,payload)
-          VALUES($1,'order',$2,'garment_receipt_qc',$3,$4,$5,$6)`,
+        await db.query(`INSERT INTO digital_production_task_events(event_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,payload,recorded_at)
+          VALUES($1,'order',$2,'garment_receipt_qc',$3,$4,$5,$6,clock_timestamp())`,
         [eventId,current.orderId,actor.actorId,occurredAt,input.timeMode==="now"?"现场登记":"补报未核实",JSON.stringify(payload)]);
         if(input.attachmentIds.length)await db.query("UPDATE attachments SET entity_type=$1,entity_id=$2,updated_at=CURRENT_TIMESTAMP WHERE attachment_id=ANY($3::uuid[])",
           [c3ArrivalQualityPhoto,eventId,input.attachmentIds]);
@@ -263,7 +279,7 @@ export class C3GarmentQuality {
   async todos(actor: TrustedActorContext, todoId?:string): Promise<TodoResponse[]> {
     if(!actor.authorizationCapabilities?.includes("todo:view")||!await this.role(this.pool,actor)||!await this.writeAllowed(this.pool,actor))return [];
     const params=todoId?[todoId]:[];
-    const rows=(await this.pool.query<Receipt>(sql+(todoId?" AND e.event_id=$1":"")+" ORDER BY r.received_at DESC,r.receipt_id",params)).rows;
+    const rows=(await this.pool.query<Receipt>(receiptQuery()+(todoId?" AND e.event_id=$1":"")+" ORDER BY r.received_at DESC,r.receipt_id",params)).rows;
     const pending:TodoResponse[]=[];
     for(const row of rows){
       if(row.result||!await this.technicalScope(this.pool,actor,row))continue;
