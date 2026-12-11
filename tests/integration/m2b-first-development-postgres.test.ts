@@ -362,7 +362,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     {label:"ordinary craft",temp:"M4-ORIGINAL-CRAFT-DRAFT",craft:"印花",washing:"免洗",washingMethod:"",steps:[{craftKind:"printing",sequence:1}],requirements:[{stepKey:"printing",part:"左胸",specification:"5cm",instructions:"沿原版",attachmentIds:[]}]},
     {label:"external wash",temp:"M4-ORIGINAL-WASH-DRAFT",craft:"无",washing:"外洗",washingMethod:"普通水洗",steps:[],requirements:[]},
     {label:"printing and external wash",temp:"M4-PRINT-WASH-DRAFT",craft:"印花",washing:"外洗",washingMethod:"普通水洗",steps:[{craftKind:"printing",sequence:1}],requirements:[{stepKey:"printing",part:"左胸",specification:"5cm",instructions:"沿原版",attachmentIds:[]}]},
-  ])("keeps the original numbered $label draft without a task or admission after stop",async({label,temp,craft,washing,washingMethod,steps,requirements})=>{
+  ])("keeps the original numbered $label draft without a task or admission after stop",async({temp,craft,washing,washingMethod,steps,requirements})=>{
     const key="m4-original-draft-"+temp.toLowerCase();
     const input={developmentType:"头版",temporaryStyleNo:temp,
       numbering:{kind:"development",customerCode:null,productGroup:"男装",salesYear:2027,salesSeries:"P02"}};
