@@ -100,6 +100,25 @@ export class NativeDevelopmentCraftService{
   if(!root&&(t.assignee_id!==actor.actorId||!actor.actorRoles.includes(role)||!await firstDevelopmentActiveRole(db,actor.actorId,role,lock)))return notFound();
   return t;
  }
+ private async stepReferences(db:PoolClient,t:StepTask){
+  return (await db.query<{id:string}>(`SELECT binding.attachment_id AS id
+    FROM digital_development_craft_steps step
+    JOIN digital_development_route_facts p ON p.source_id=step.source_id AND p.route_version=step.round_number AND p.kind='定位图确认'
+    JOIN digital_production_tasks position ON position.task_id=p.task_id AND position.state='completed' AND position.node_key='development_positioning'
+    JOIN digital_production_task_access a ON a.task_id=p.task_id AND a.source_id=step.source_id
+    JOIN digital_development_attachment_bindings binding ON binding.source_id=step.source_id
+    JOIN attachments file ON file.attachment_id=binding.attachment_id AND file.entity_type='digital_development'
+          AND file.entity_id=step.source_id::text AND file.status='ready'
+    WHERE step.source_id=$1 AND step.step_id=$2 AND p.payload->'attachmentIds' ? binding.attachment_id::text
+      AND step.basis#>'{requirement,attachmentIds}' ? binding.attachment_id::text
+    GROUP BY binding.attachment_id ORDER BY binding.attachment_id`,[t.source_id,t.step_id])).rows.map(row=>row.id);
+ }
+ async readReference(actor:Actor,source:string,taskId:string,attachmentId:string){
+  return this.tx(false,async db=>{
+   const task=await this.task(db,actor,source,taskId);
+   if(!(await this.stepReferences(db,task)).includes(attachmentId))return notFound();
+  });
+ }
  async read(actor:Actor,source:string,id:string){
   return this.tx(false,async db=>{
    const t=await this.task(db,actor,source,id);
@@ -117,7 +136,7 @@ export class NativeDevelopmentCraftService{
        AND (d.decision IS NULL OR d.decision='approved'))`,[t.step_id,t.sample_id])).rows[0]??null:null;
    return {sourceId:source,taskId:id,stepId:t.step_id,canStartRework:Boolean(latest),restoreOriginal:restore,phase:t.phase,label:t.label,designStyleNo:t.style_no,round:t.round_number,state:t.state,
     canExecute:t.state==="ready"&&!t.ended_at&& (t.phase!=="work"||Boolean(price)),price:t.phase==="work"?price:null,
-    quoteRowId:t.phase==="work"?t.quote_row_id:null,
+    quoteRowId:t.phase==="work"?t.quote_row_id:null,references:await this.stepReferences(db,t),
     sampleFactId:t.sample_id,handoverFactId:t.handover_id,photos:t.photos,note:t.work_note,problem:t.problem};
   });
  }

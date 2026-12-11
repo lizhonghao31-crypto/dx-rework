@@ -167,7 +167,7 @@ export class NativeInitialCraftFlow{
    const assigned=step?await this.actorForStep(db,task,step.step_id):null;
    const images=DevelopmentDocumentSchema.parse(task.document).files.filter(f=>["菲林","工艺开发板","局部图"].includes(f.kind)).map(f=>f.attachmentId);
    return {taskId:id,sourceId:source,kind:task.node_key,designStyleNo:task.design_style_no,state:task.state,
-    artifact:artifact?{id:artifact.id,version:artifact.version}:null,images,positionedImages:proof?.payload.attachmentIds??[],
+    artifact:artifact?{id:artifact.id,version:artifact.version}:null,images,positionedImages:(proof?.payload.attachmentIds??[]).filter(id=>!step||step.basis.requirement?.attachmentIds.includes(id)),
     label:step?.basis.label??null,workerName:assigned?.name??null,canExecute:task.state==="ready"&&Boolean(artifact)&&(task.node_key===position||Boolean(assigned&&proof))};
   }finally{db.release();}
  }
@@ -178,7 +178,8 @@ export class NativeInitialCraftFlow{
    const proof=artifact?await positioningFact(db,source,artifact):null;
    const allowed=task.node_key===position?
     DevelopmentDocumentSchema.parse(task.document).files.some(f=>f.attachmentId===file&&["菲林","工艺开发板","局部图"].includes(f.kind)):
-    Boolean(proof?.payload.attachmentIds.includes(file));
+    Boolean(proof?.payload.attachmentIds.includes(file)&&(await initialCraftSteps(db,source,task.version))
+     .some(step=>step.step_id===task.route_instance_id&&step.basis.requirement?.attachmentIds.includes(file)));
    if(!allowed||!(await db.query("SELECT 1 FROM digital_development_attachment_bindings WHERE source_id=$1 AND attachment_id=$2",[source,file])).rowCount)
     return absent();
   }finally{db.release();}

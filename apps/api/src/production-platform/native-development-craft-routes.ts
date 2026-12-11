@@ -54,6 +54,14 @@ export function registerNativeDevelopmentCraftRoutes(app:FastifyInstance,service
   const id=parse(z.object({attachmentId:z.uuid()}),request.params).attachmentId;
   return files.finalize(trusted,id,service.uploadScope(trusted,sourceId(request),stepId,taskId));
  });
+ app.get(execution+"/craft-tasks/:taskId/references/:attachmentId",async(request,reply)=>{
+  const trusted=await who(request),source=sourceId(request);
+  const {attachmentId}=parse(z.object({attachmentId:z.uuid()}),request.params);
+  await service.readReference(trusted,source,taskId(request),attachmentId);
+  const grant=await files.createDownloadIntent(trusted,attachmentId,async row=>row.entityType==="digital_development"&&
+    row.entityId===source,"inline",undefined,{requireBound:true});
+  return reply.header("cache-control","private, no-store").redirect(grant.downloadUrl);
+ });
  app.get(execution+"/craft-samples/:sampleId/photos/:attachmentId",async(request,reply)=>{
   const trusted=await who(request),source=sourceId(request),{sampleId,attachmentId}=parse(z.object({sampleId:z.uuid(),attachmentId:z.uuid()}),request.params);
   const {taskId}=parse(z.object({taskId:z.uuid()}).strict(),request.query);

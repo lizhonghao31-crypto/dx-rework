@@ -14,7 +14,7 @@ const title={work:"登记工艺完工",confirmation:"确认工艺回样",receipt
 type CraftTask={
  sourceId:string;taskId:string;stepId:string;round:number;phase:keyof typeof title;label:string;designStyleNo:string;
  state:string;canExecute:boolean;canStartRework:boolean;restoreOriginal:{attemptId:string;expectedVersion:number}|null;quoteRowId:string|null;price:{unitPrice:string;decisionId:string}|null;
- sampleFactId:string|null;handoverFactId:string|null;photos:string[];note:string|null;problem:string|null;
+ sampleFactId:string|null;handoverFactId:string|null;references:string[];photos:string[];note:string|null;problem:string|null;
 };
 
 function quoteUrl(source:string,row:string){
@@ -64,6 +64,8 @@ export function NativeDevelopmentCraftTask({task}:{task:FirstClerkTask}){
    {view.note&&<p>回样说明 {view.note}</p>}
    {view.quoteRowId&&<a href={quoteUrl(task.sourceId,view.quoteRowId)}>本道工艺报价</a>}
    {view.price&&<p>本次批准 {view.price.unitPrice} 元／件</p>}
+   {view.references.map((photo,index)=><p key={photo}><a href={urls.apiUrl(base+`/craft-tasks/${view.taskId}/references/${photo}`)}
+    target="_blank" rel="noreferrer">打开本道定位原图 {index+1}</a></p>)}
    {view.photos.map((photo,index)=>view.sampleFactId&&<p key={photo}><a
     href={urls.apiUrl(base+`/craft-samples/${view.sampleFactId}/photos/${photo}?taskId=${view.taskId}`)}
     target="_blank" rel="noreferrer">打开回样照片 {index+1}</a></p>)}
