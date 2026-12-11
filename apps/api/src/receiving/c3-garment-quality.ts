@@ -215,7 +215,7 @@ export class C3GarmentQuality {
     if(!await this.role(this.pool,actor))return denied();
     const r=await this.authorizedReceipt(this.pool,actor,id,true);
     const writable=await this.writeAllowed(this.pool,actor);
-    return { receiptId:r.receiptId,quantityVersion:r.quantityVersion,orderNumber:r.orderNumber,poNumber:r.poNumber,
+    return { receiptId:r.receiptId,viewerId:actor.actorId,quantityVersion:r.quantityVersion,orderNumber:r.orderNumber,poNumber:r.poNumber,
       color:r.color,supplierName:r.supplierName,quantity:r.quantity,receivedAt:r.receivedDate?null:r.receivedAt,receivedDate:r.receivedDate,
       result:r.result,canRecord:!r.result&&writable,canReinspect:!!r.result&&writable,
       history:(r.history??[]).filter(entry=>entry.eventId!==r.result?.eventId),
@@ -233,7 +233,9 @@ export class C3GarmentQuality {
       const prior=await this.authorizedReceipt(db,actor,id);
       const hash=createHash("sha256").update(JSON.stringify([id,input])).digest("hex");
       const saved=await this.idempotency.execute(db,{scope:"receiving.garment_quality.record",actorKey:actor.actorId,key,requestHash:hash,
-        expiresAt:new Date(Date.now()+86400000)},async()=>{
+        // A reinspection with a lost receipt must remain replayable even after
+        // a reload on a later day; expiring its key could append another check.
+        expiresAt:prior.result?new Date("9999-12-31T00:00:00Z"):new Date(Date.now()+86400000)},async()=>{
         // Share Main's existing original cutting-scope lock with corrections.
         await db.query("SELECT pg_advisory_xact_lock(hashtext($1))",[`cutting:${prior.cuttingOrderId}`]);
         // Exclusion and original receipt removal cannot race a signed inspection.
