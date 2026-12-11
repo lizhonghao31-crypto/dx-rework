@@ -119,7 +119,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     const browserOrigin = webPort === undefined ? origin : "http://127.0.0.1:" + webPort;
     const child = spawn(process.execPath, ["--import", "tsx", "apps/api/src/server.ts"], {
       stdio: ["ignore", "pipe", "pipe"],
-      env: { PATH: process.env.PATH, NODE_ENV: "test", HOST: "127.0.0.1", PORT: String(port),
+      env: { PATH: process.env.PATH, TSX_DISABLE_CACHE: process.env.TSX_DISABLE_CACHE, NODE_ENV: "test", HOST: "127.0.0.1", PORT: String(port),
         DATABASE_URL: scopedUrl.href, ROOT_DINGTALK_USER_ID: "uat-root", SESSION_SECRET: sessionSecret,
         ACCEPTANCE_LAB_ENABLED: "true", ACCEPTANCE_LAB_SECRET: acceptanceSecret,
         DINGTALK_CORP_ID: corp, DINGTALK_H5_APP_KEY: "isolated", DINGTALK_H5_APP_SECRET: "isolated",
@@ -198,6 +198,18 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     });
   });
 
+  function pilotFixtureSettings(){
+    const work={kind:"work",minutes:60,calendar:"beijing_sunday_excluded",reminder:{enabled:true,percent:70}};
+    const event={kind:"event",minutes:0,calendar:null,reminder:{enabled:false,percent:70}};
+    return {expectedVersion:0,reason:"M2B synthetic configuration audit",values:{
+      time:{stageBufferMinutes:30,nodes:{order_creation:event,development_materials:work,development_pattern:work,development_cutting:work,
+        development_sewing:work,development_tail_check:work,development_confirmation:event,
+        development_sewing_transfer:{...work,kind:"included"},development_cycle_normal:{...work,kind:"supervision"}}},
+      numbering:{boys:null,girls:null,designers:[{userId:candidate,code:"TT"}]},cutterId:cutter,
+      newBrand:{code:"M2BT",name:"隔离合成专用品牌",productGroups:["男装"]},
+    }};
+  }
+
   it("exposes an authorized setup path with empty migrated settings, never in default OFF", async () => {
     const route = "/digital-production/pilot-settings";
     await withApi(undefined, async origin => {
@@ -209,15 +221,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       if (setup.ok) expect(await setup.json()).toMatchObject({ version: 0, values: null });
       expect.soft((await request(origin, candidate, route)).status).toBe(403);
       expect.soft((await request(origin, retainedClerk, route)).status).toBe(403);
-      const work={kind:"work",minutes:60,calendar:"beijing_sunday_excluded",reminder:{enabled:true,percent:70}};
-      const event={kind:"event",minutes:0,calendar:null,reminder:{enabled:false,percent:70}};
-      const body={expectedVersion:0,reason:"M2B synthetic configuration audit",values:{
-        time:{stageBufferMinutes:30,nodes:{order_creation:event,development_materials:work,development_pattern:work,development_cutting:work,
-          development_sewing:work,development_tail_check:work,development_confirmation:event,
-          development_sewing_transfer:{...work,kind:"included"},development_cycle_normal:{...work,kind:"supervision"}}},
-        numbering:{boys:null,girls:null,designers:[{userId:candidate,code:"TT"}]},cutterId:cutter,
-        newBrand:{code:"M2BT",name:"隔离合成专用品牌",productGroups:["男装"]},
-      }};
+      const body=pilotFixtureSettings();
       const key="m2b-pilot-setup-integration";
       expect((await request(origin, candidate, route, body, key)).status).toBe(403);
       const wrongCutter={...body,values:{...body.values,cutterId:candidate}};
@@ -801,8 +805,9 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
         await initial.query(`INSERT INTO pattern_room_segments(segment_id,round_id,segment_index,person_id,worker_user_id,worker_name,person_type,amount,started_at,ended_at,worker_completed_at)
           SELECT $1,round_id,1,$2,$3,'隔离纸样工人','internal',agreed_amount,$4,$4,$4 FROM pattern_room_rounds WHERE round_id=$5`,
           [randomUUID(),person.person_id,cutter,at,nativeRoundId]);
-        await initial.query(`INSERT INTO pattern_room_node_times(node_id,round_id,stage,entered_at) VALUES($1,$2,'pending_confirmation',$3)`,
-          [randomUUID(),nativeRoundId,at]);
+        // Native node rows use the database clock. The development task fixture above uses the simulated business date.
+        await initial.query(`INSERT INTO pattern_room_node_times(node_id,round_id,stage,entered_at)
+          VALUES($1,$2,'pending_confirmation',CURRENT_TIMESTAMP-interval '1 minute')`,[randomUUID(),nativeRoundId]);
         await initial.query(`INSERT INTO operation_events(event_id,request_id,actor_id,actor_roles,authorization_capability,action,entity_type,entity_id,after_state)
           VALUES($1,$2,$3,ARRAY['sample_designer'],'pattern_room:orders:create','pattern_room.order.submitted','pattern_room_order',$4,$5)`,
           [randomUUID(),randomUUID(),candidate,native.order_id,JSON.stringify({orderId:native.order_id,roundId:nativeRoundId,
@@ -881,8 +886,24 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
 
   it("publishes one native same-order board revision only after real internal handoff, without consuming the original customer opinion",async()=>{
     const supervisor=randomUUID();
-    await user(supervisor,"board-revision-supervisor",["pattern_room_supervisor"]);
+    await user(supervisor,"board-revision-supervisor",[]);
+    await withApi("stopped",async origin=>{
+      const grant=await request(origin,root,"/access/role-assignments",{userId:supervisor,roleCode:"pattern_room_supervisor",reason:"原板房主管隔离复验"});
+      expect(grant.status,await grant.clone().text()).toBe(201);
+      const hasPerson=(await db.query("SELECT 1 FROM business_people WHERE app_user_id=$1 AND active AND person_type='internal'",[cutter])).rowCount;
+      if(!hasPerson){
+        const add=await request(origin,root,"/master-data/people",{personType:"internal",appUserId:cutter,displayName:"隔离纸样工人",reason:"纸样任务隔离复验"});
+        expect(add.status,await add.clone().text()).toBe(201);
+      }
+    });
+    if(!(await db.query("SELECT 1 FROM digital_development_fixed_cutting LIMIT 1")).rowCount){
+      await withApi("accepting",async origin=>{
+        const setup=await request(origin,manager,"/digital-production/pilot-settings",pilotFixtureSettings(),"board-canonical-cutter");
+        expect(setup.status,await setup.clone().text()).toBe(200);
+      });
+    }
     const {source,path,payload,paper,plot}=await seedStoppedPureTail("board");
+    const foreign=await seedStoppedPureTail(true);
     const roundPath=`/digital-production/sources/${source}/development`;
     const draft={basedOnRound:1,basisVersion:2,expectedDraftVersion:0,brief:{note:"本轮重做说明",instructions:"第2轮独立制作说明",references:[] as unknown[]}};
     await withApi("stopped",async origin=>{
@@ -902,6 +923,14 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       const {commentId}=await opinion.json();
       const ref={commentId,commentVersion:1,roundNumber:1,attachmentId:payload.attachmentIds[0]};
       expect((await request(origin,candidate,roundPath+"/round-draft",{...draft,brief:{...draft.brief,references:[{...ref,attachmentId:plot}]}},"unlisted-ref","PUT")).status).toBe(409);
+      const foreignTail=await request(origin,revisionTailInspector,foreign.path+"/route",foreign.payload,"foreign-tail");
+      expect(foreignTail.status,await foreignTail.clone().text()).toBe(200);
+      const foreignOpinion=await request(origin,candidate,foreign.path+"/technical/comments",{roundNumber:1,scopeRef:"整款",expectedVersion:0,
+        isFinal:true,decision:"approved",text:"另一单的合法客户认可",evidenceRefs:foreign.payload.attachmentIds,evidenceNote:"另一单原图",occurredAt:null},"foreign-opinion");
+      expect(foreignOpinion.status,await foreignOpinion.clone().text()).toBe(200);
+      const foreignRef={...ref,commentId:(await foreignOpinion.json()).commentId,attachmentId:foreign.payload.attachmentIds[0]};
+      const foreignDraft=await request(origin,candidate,roundPath+"/round-draft",{...draft,brief:{...draft.brief,references:[foreignRef]}},"foreign-ref","PUT");
+      expect(foreignDraft.status).toBe(409);
       expect((await request(origin,candidate,roundPath+"/round-draft",{...draft,brief:{...draft.brief,references:[ref]}},"board-draft","PUT")).status).toBe(200);
       const input={basedOnRound:1,basisVersion:2,expectedDraftVersion:1};
       const publication=await request(origin,candidate,roundPath+"/round-publish",input,"board-publish");
