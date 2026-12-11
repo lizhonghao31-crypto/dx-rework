@@ -3,6 +3,7 @@ import {randomUUID} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import pg from "pg";
 import {afterAll, beforeAll, describe, expect, it} from "vitest";
+import {readCurrentPackingForCuts, RECEIVING_BOARD_BASE_SQL} from "../../apps/api/src/receiving/receiving-service.js";
 import {readReceivingAnalysis, RECEIVING_ANALYSIS_LINKS_SQL} from "../../apps/api/src/receiving/receiving-analysis.js";
 
 const url = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
@@ -13,11 +14,9 @@ const url = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
   const actor = {actorId: randomUUID(), actorRoles: ["warehouse_receiver"], authorizationCapability: "receiving:read", requestId: randomUUID()};
   const batch = randomUUID(), secondBatch = randomUUID(), receipt = randomUUID(), production = randomUUID(), supplier = randomUUID();
   const oldPacking = randomUUID(), packing = randomUUID(), historicalResolution = randomUUID();
-  let base = "";
+  const base = RECEIVING_BOARD_BASE_SQL;
   const query = {startDate: "2026-09-01", endDate: "2026-09-07"};
   beforeAll(async () => {
-    const source = await readFile(new URL("../../apps/api/src/receiving/receiving-service.ts", import.meta.url), "utf8");
-    base = source.match(/const RECEIVING_BOARD_BASE_SQL = `([\s\S]*?)`;/)![1]!;
     await createOwnedPostgresSchema(admin, schema);
     // Isolated table fixtures for the production SQL, not replacement business migrations.
     await database.query(`CREATE TABLE receiving_batches(receiving_batch_id uuid PRIMARY KEY,style_no text,cutting_order_id uuid,deleted_at timestamptz,
@@ -96,4 +95,24 @@ const url = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
     expect(result.summary.totalCount).toBe(0); expect(result.summary.actualQuantity).toBe("0"); expect(result.items).toEqual([]);
     expect(new Date(result.asOf).getTime()).not.toBeNaN();
   });
+  it("reads only the requested cut and its original latest action batch, not the same-style neighbor or older packing",async()=>{
+    const cut=randomUUID(),nearCut=randomUUID(),older=randomUUID(),action=randomUUID(),neighbor=randomUUID(),revision=randomUUID();
+    const client=await database.connect();
+    try{
+      await client.query("BEGIN");
+      await client.query(`INSERT INTO receiving_batches(receiving_batch_id,style_no,cutting_order_id,delivery_note_quantity)
+        VALUES($1,'TWO-PO-SAME-STYLE',$4,4),($2,'TWO-PO-SAME-STYLE',$4,4),($3,'TWO-PO-SAME-STYLE',$5,7)`,
+      [older,action,neighbor,cut,nearCut]);
+      await client.query(`INSERT INTO receiving_receipts(receipt_id,receiving_batch_id,received_at,document_quantity,actual_quantity)
+        VALUES($1,$4,'2026-11-01',4,2),($2,$5,'2026-11-02',4,2),($3,$6,'2026-11-03',7,7)`,
+      [randomUUID(),randomUUID(),randomUUID(),older,action,neighbor]);
+      await client.query(`INSERT INTO receiving_packing_revisions(packing_revision_id,receiving_batch_id,packing_quantity,created_at)
+        VALUES($1,$4,99,'2026-11-05'),($2,$5,2,'2026-11-04'),($3,$6,4,'2026-11-06')`,
+      [randomUUID(),revision,randomUUID(),older,action,neighbor]);
+      expect(await readCurrentPackingForCuts(client,[cut])).toEqual([
+        {cuttingOrderId:cut,receivingBatchId:action,receivedQuantity:4,packingQuantity:2,packingRevisionId:revision},
+      ]);
+    }finally{await client.query("ROLLBACK");client.release();}
+  });
+
 });

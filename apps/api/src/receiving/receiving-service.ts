@@ -556,7 +556,7 @@ const receivingBoardBaseSql = (exactCuts = false) => `WITH scoped_groups AS (
          GROUP BY totals.group_key,totals.style_key
        )`;
 
-const RECEIVING_BOARD_BASE_SQL = receivingBoardBaseSql();
+export const RECEIVING_BOARD_BASE_SQL = receivingBoardBaseSql();
 
 // Current action batch and physical revision are the original Main choices.
 // Exact native consumers pass cutting IDs, never a style fallback or a QC ID.
