@@ -358,12 +358,12 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     expect((await db.query("SELECT count(*)::int total FROM digital_order_number_claims")).rows[0].total).toBe(0);
   });
 
-  async function seedInstructionOrder(merchant: string, preConfirmation = false, revision = false, pureTail: boolean | "changes" | "board" | "return" | "foreign" = false, unassignedClerk = false, craftFixture?:{quoteId:string;rowId:string}) {
+  async function seedInstructionOrder(merchant: string, preConfirmation = false, revision = false, pureTail: boolean | "changes" | "board" | "return" | "foreign" = false, unassignedClerk = false, craftFixture?:{quoteId:string;rowId:string;foreign?:boolean}) {
     const source = randomUUID(), order = randomUUID(), task = randomUUID(), route = randomUUID();
     const board = randomUUID(), round = randomUUID(), plan = randomUUID(), standard = randomUUID();
     const pureReviewSuffix=pureTail==="changes"?"57":pureTail==="return"?"14":pureTail==="board"?"16":pureTail==="foreign"?"16FOREIGN":"";
-    const style = craftFixture ? "C2-SYNTHETIC-CRAFT" : unassignedClerk ? "M2B-STOPPED-CLERK-DISPATCH" : pureTail ? "M2B-STOPPED-TAIL-001"+pureReviewSuffix : revision ? "C2-REVISION-001" : preConfirmation ? "C2-PREPARATION-NEW" : "C2-CANONICAL-001";
-    const customer = craftFixture ? "C2SYNTHETICCRAFT" : unassignedClerk ? "M2BCLERKDISPATCH" : pureTail ? "M2BSTOPPEDTAIL"+pureReviewSuffix : revision ? "C2REVISION" : preConfirmation ? "C2PREPARATION" : "C2CANONICAL", date = "2027-04-20";
+    const style = craftFixture ? (craftFixture.foreign?"C2-SYNTHETIC-CRAFT-FOREIGN":"C2-SYNTHETIC-CRAFT") : unassignedClerk ? "M2B-STOPPED-CLERK-DISPATCH" : pureTail ? "M2B-STOPPED-TAIL-001"+pureReviewSuffix : revision ? "C2-REVISION-001" : preConfirmation ? "C2-PREPARATION-NEW" : "C2-CANONICAL-001";
+    const customer = craftFixture ? (craftFixture.foreign?"C2SYNTHETICCRAFTFOREIGN":"C2SYNTHETICCRAFT") : unassignedClerk ? "M2BCLERKDISPATCH" : pureTail ? "M2BSTOPPEDTAIL"+pureReviewSuffix : revision ? "C2REVISION" : preConfirmation ? "C2PREPARATION" : "C2CANONICAL", date = "2027-04-20";
     const time = { now: "2027-01-09T15:30:00.000Z", scenarioId: null, revision: 0 };
     const orderDraft = { customerCode: customer, productGroup: "男装", designStyleNo: "", temporaryStyleNo: null,
       orderDate: "2027-01-09", contractDeliveryDate: null, lines: [{
@@ -485,7 +485,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
   it("pins development craft work and successive prices to the same published step, adopted approval and receipt", async () => {
     const quoteId=randomUUID(),rowId=randomUUID(),bogusStepId=randomUUID();
     const seeded=await seedInstructionOrder(merchandiser,true,false,false,false,{quoteId,rowId});
-    const other=await seedInstructionOrder(merchandiser,true);
+    const other=await seedInstructionOrder(merchandiser,true,false,false,false,{quoteId:randomUUID(),rowId:randomUUID(),foreign:true});
     const client=await db.connect();
     const at="2027-01-10T07:00:00.000Z";
     try{
