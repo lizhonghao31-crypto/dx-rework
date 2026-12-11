@@ -3,6 +3,7 @@ import {randomUUID} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import pg from "pg";
 import {afterAll, beforeAll, describe, expect, it} from "vitest";
+import {readC3PackingDelivery} from "../../apps/api/src/receiving/c3-packing-delivery.js";
 import {readCurrentPackingForCuts, RECEIVING_BOARD_BASE_SQL} from "../../apps/api/src/receiving/receiving-service.js";
 import {readReceivingAnalysis, RECEIVING_ANALYSIS_LINKS_SQL} from "../../apps/api/src/receiving/receiving-analysis.js";
 
@@ -112,6 +113,66 @@ const url = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
       expect(await readCurrentPackingForCuts(client,[cut])).toEqual([
         {cuttingOrderId:cut,receivingBatchId:action,receivedQuantity:4,packingQuantity:2,packingRevisionId:revision},
       ]);
+    }finally{await client.query("ROLLBACK");client.release();}
+  });
+
+  it("retains the physical packing when the authorized native receipt is corrected to zero until fresh QC covers it",async()=>{
+    const [mother,line,cut,batchId,receiptId,caseId,execution,factory,receiptEvent,dispatchEvent,shipmentEvent,revision]
+      =Array.from({length:12},()=>randomUUID()) as [string,string,string,string,string,string,string,string,string,string,string,string];
+    const client=await database.connect();
+    try{
+      await client.query("BEGIN");
+      // Narrow PostgreSQL read fixture: immutable receipt / scope facts plus the
+      // batch counter and version facts produced by the existing correction flow.
+      await client.query(`
+        ALTER TABLE receiving_receipts ADD cutting_order_id uuid;
+        ALTER TABLE sourcing_production_receipt_links ADD operation_event_id uuid;
+        ALTER TABLE sourcing_production_orders ADD sourcing_case_id uuid, ADD operation_event_id uuid;
+        CREATE TABLE digital_production_orders(production_order_id uuid,source_id uuid,design_style_no text,created_by uuid,primary_merchandiser_id uuid);
+        CREATE TABLE digital_sourcing_po_bindings(production_order_id uuid,line_id uuid,sourcing_case_id uuid,position int);
+        CREATE TABLE digital_production_po_lines(production_order_id uuid,line_id uuid,po_number text,color text);
+        CREATE TABLE sourcing_cases(sourcing_case_id uuid,deleted_at timestamptz);
+        CREATE TABLE cutting_orders(cutting_order_id uuid,sourcing_case_id uuid,sourcing_line_position int);
+        CREATE TABLE sourcing_production_shipments(production_order_id uuid,recorded_quantity int,operation_event_id uuid);
+        CREATE TABLE digital_production_task_events(event_id uuid,resource_kind text,resource_id uuid,event_kind text,payload jsonb,occurred_at timestamptz,recorded_at timestamptz)
+      `);
+      await client.query("INSERT INTO digital_production_orders VALUES($1,$1,'ZERO-READ',$1,$1)",[mother]);
+      await client.query("INSERT INTO digital_sourcing_po_bindings VALUES($1,$2,$3,1)",[mother,line,caseId]);
+      await client.query("INSERT INTO digital_production_po_lines VALUES($1,$2,'ZERO-PO','白色')",[mother,line]);
+      await client.query("INSERT INTO sourcing_cases VALUES($1,NULL)",[caseId]);
+      await client.query("INSERT INTO cutting_orders VALUES($1,$2,1)",[cut,caseId]);
+      await client.query(`INSERT INTO sourcing_production_orders(production_order_id,supplier_id,supplier_name_snapshot,
+        sourcing_case_id,operation_event_id) VALUES($1,$2,'合成厂',$3,$4)`,[execution,factory,caseId,dispatchEvent]);
+      await client.query("INSERT INTO sourcing_production_shipments VALUES($1,2,$2)",[execution,shipmentEvent]);
+      await client.query(`INSERT INTO operation_events(event_id,action,after_state)
+        VALUES($1,'receiving.receipt.create',$2)`,[receiptEvent,{garmentReceiptScope:{orderId:mother,lineId:line,
+        executionId:execution,supplierId:factory,dispatchEventId:dispatchEvent,shipmentEventId:shipmentEvent}}]);
+      await client.query("INSERT INTO receiving_batches(receiving_batch_id,style_no,cutting_order_id,delivery_note_quantity) VALUES($1,'ZERO-READ',$2,2)",[batchId,cut]);
+      await client.query(`INSERT INTO receiving_receipts(receipt_id,receiving_batch_id,received_at,document_quantity,
+        actual_quantity,cutting_order_id,operation_event_id) VALUES($1,$2,'2026-11-01',2,2,$3,$4)`,[receiptId,batchId,cut,receiptEvent]);
+      await client.query("INSERT INTO sourcing_production_receipt_links VALUES($1,$2,$3)",[receiptId,execution,receiptEvent]);
+      await client.query("INSERT INTO receiving_packing_revisions VALUES($1,$2,2,'2026-11-02')",[revision,batchId]);
+      const inspect=(version:string,date:string)=>client.query(`INSERT INTO digital_production_task_events
+        VALUES($1,'order',$2,'garment_receipt_qc',$3,$4,$4)`,[randomUUID(),mother,
+        {receiptId,quantityVersion:version,quantity:2,qualifiedQuantity:2},date]);
+      const correct=async(quantity:number,date:string)=>{
+        const id=randomUUID();
+        await client.query("INSERT INTO receiving_receipt_corrections VALUES($1,$2,$3,2,'other_factory',$4)",[id,receiptId,quantity,date]);
+        await client.query("UPDATE receiving_batches SET actual_quantity_adjustment=$2 WHERE receiving_batch_id=$1",[batchId,quantity-2]);
+        return id;
+      };
+      const read=()=>readC3PackingDelivery(client,execution,[receiptId]);
+      const physical={lineId:line,poNumber:"ZERO-PO",cuttingOrderId:cut,receivingBatchId:batchId,packingRevisionId:revision,packingQuantity:2};
+      await inspect(receiptId,"2026-11-01T04:00:00Z");
+      const covered={...physical,receivedQuantity:2,inspectedQuantity:2,qualifiedQuantity:2,effectiveQuantity:2,status:"covered"};
+      expect(await read()).toEqual([covered]);
+      await correct(0,"2026-11-03T04:00:00Z");
+      const undecided={...physical,receivedQuantity:0,inspectedQuantity:0,qualifiedQuantity:0,effectiveQuantity:null,status:"pending_review"};
+      expect(await read()).toEqual([undecided]);
+      const restored=await correct(2,"2026-11-04T04:00:00Z");
+      expect(await read()).toEqual([{...undecided,receivedQuantity:2}]);
+      await inspect(restored,"2026-11-05T04:00:00Z");
+      expect(await read()).toEqual([covered]);
     }finally{await client.query("ROLLBACK");client.release();}
   });
 
