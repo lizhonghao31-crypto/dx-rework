@@ -1,3 +1,4 @@
+import { NativeTailPatch } from "./production-platform/native-tail-patch.js";
 import { C3GarmentQuality } from "./receiving/c3-garment-quality.js";
 import { C3GarmentReceiving } from "./receiving/c3-garment-receiving.js";
 import { C2NativeBulkPreparation, syncC2WarehousePreshrink } from "./production-platform/c2-native-bulk-preparation.js";
@@ -202,6 +203,8 @@ const digitalTodos = nativeDevelopmentTodos ? {
 const todoService = new TodoService(database, undefined, undefined, productionClosure, digitalTodos);
 const todoProjection = new RootAwareTodoProjectionService(todoService);
 const patternOrders = new PatternRoomOrderService(database, todoProjection);
+const nativeBoardRevisions=new NativeBoardRevisions(database,patternOrders);
+const nativeTailPatch=pilotMode==="off"?undefined:new NativeTailPatch(database,patternOrders,nativeBoardRevisions);
 const sourcingProductionService = new SourcingProductionService(database);
 const firstDevelopmentReservation = pilotMode === "off" || !nativeDevelopmentTodos ? undefined : {
   mode: pilotMode,
@@ -214,7 +217,8 @@ const firstDevelopmentReservation = pilotMode === "off" || !nativeDevelopmentTod
   }, undefined, { patternOrders }),
   attachments,
   boardConfirmation:new NativeBoardConfirmation(database,patternOrders),
-  boardRevisions:new NativeBoardRevisions(database,patternOrders),
+  boardRevisions:nativeBoardRevisions,
+  ...(nativeTailPatch?{tailPatch:nativeTailPatch}:{}),
   boardExecution:new NativeBoardExecution(database),
   nativeTasks: nativeDevelopmentTodos,
   clerkDispatch: nativeClerkDispatch,
@@ -222,7 +226,7 @@ const firstDevelopmentReservation = pilotMode === "off" || !nativeDevelopmentTod
   fixedCutting: new FirstDevelopmentFixedCutting(database,undefined,true),
   sewing: new FirstDevelopmentSewing(database),
   tail: new FirstDevelopmentTailCheck(database,undefined,showOriginalReview,!nativeTailReviewLocal&&!continuePublishedPureReview,
-    continueAdmittedReview,continuePublishedPureReview,true),
+    continueAdmittedReview,continuePublishedPureReview,true,nativeTailPatch),
   ...(nativeTechnicalReview?{technicalReview:nativeTechnicalReview}:{}),
   paper: new FirstDevelopmentPaper(database),
   ...(config.firstFormalOrderPilotEnabled?{formal:{orders:new FormalOrderService(database),commercial:new FormalCommercialService(database,undefined,sourcingIntake),instruction:new FirstInstructionDraftService(database,nativeInstructionBasis,true,nativeInstructionPublish),

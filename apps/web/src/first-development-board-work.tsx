@@ -139,9 +139,9 @@ async function uploadNativeDevelopmentPhoto(base:string,taskId:string,purpose:"�
   await firstDevelopmentExecutionRequest(`${base}/attachments/${grant.attachmentId}/finalize`,"POST");
   return grant.attachmentId;
 }
-type TailView={sourceId:string;taskId:string;state:string;designStyleNo:string;canSubmit:boolean;
+type TailView={sourceId:string;taskId:string;state:string;designStyleNo:string;canSubmit:boolean;canReturn?:boolean;
   measurementBasis:{artifact:{id:string;version:number};table:TechnicalSizeTable}|null;
-  result:{note:string;attachmentIds:string[];inspection:{unit:string;sizes:string[];measurements:Array<{name:string;values:string[]}>;artifactRef:{id:string;version:number}}}|null};
+  result:{result?:"通过"|"退回";note:string;attachmentIds:string[];inspection:{unit:string;sizes:string[];measurements:Array<{name:string;values:string[]}>;artifactRef:{id:string;version:number}}}|null};
 export function FirstDevelopmentTailCheckEntry({task}:{task:FirstClerkTask}){
   const base=`digital-production/sources/${task.sourceId}/execution`;
   const read=`${base}/tail-check/${task.taskId}`;
@@ -160,7 +160,8 @@ export function FirstDevelopmentTailCheckEntry({task}:{task:FirstClerkTask}){
     }catch(reason){setUploadError(message(reason));}
     finally{active.current=false;setUploading(false);}
   }
-  function pass(event:FormEvent<HTMLFormElement>){
+  const [decision,setDecision]=useState<"通过"|"退回">("通过");
+  function submitInspection(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     const basis=view?.measurementBasis;
     if(!view?.canSubmit||view.state!=="ready"||!basis||photos.length===0||active.current)return;
@@ -169,7 +170,10 @@ export function FirstDevelopmentTailCheckEntry({task}:{task:FirstClerkTask}){
       name:m.name,values:basis.table.sizes.map((_,j)=>String(form.get(`value-${i}-${j}`)??"").trim())}));
     if(measurements.some(row=>row.values.some(v=>!v)))return;
     const ids=photos.map(p=>p.id);
-    void ctl.submit({taskId:task.taskId,result:"通过",note:String(form.get("note")??"").trim(),attachmentIds:ids,
+    const returnNodes=form.getAll("returnNodes");
+    const problemCategories=form.getAll("problemCategories");
+    if(decision==="退回"&&(!view.canReturn||!returnNodes.length))return;
+    void ctl.submit({taskId:task.taskId,result:decision,...(decision==="退回"?{returnNodes,problemCategories}:{}),note:String(form.get("note")??"").trim(),attachmentIds:ids,
       measurements,expectedArtifact:basis.artifact,craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null},
       next=>next.state==="completed"&&Boolean(next.result&&ids.every(id=>next.result!.attachmentIds.includes(id))));
   }
@@ -179,7 +183,7 @@ export function FirstDevelopmentTailCheckEntry({task}:{task:FirstClerkTask}){
       {(ctl.error||uploadError)&&<p role="alert">{ctl.error||uploadError}</p>}
       {(ctl.pending||(!view&&ctl.error))&&<Button type="button" disabled={ctl.busy} onClick={()=>void ctl.submit()}>重新核对原记录</Button>}
       {view?.state==="ready"&&!view.canSubmit&&<p role="status">尾查依据已就绪，当前仅可核对原资料。</p>}
-      {view?.state==="ready"&&view.canSubmit&&view.measurementBasis&&<form onSubmit={pass}><fieldset disabled={ctl.busy||ctl.pending||uploading}>
+      {view?.state==="ready"&&view.canSubmit&&view.measurementBasis&&<form onSubmit={submitInspection}><fieldset disabled={ctl.busy||ctl.pending||uploading}>
         <p>纸样第 {view.measurementBasis.artifact.version} 版，实测单位：{view.measurementBasis.table.unit}</p>
         <table><thead><tr><th>测量部位</th>{view.measurementBasis.table.sizes.map(size=><th key={size}>{size}</th>)}</tr></thead>
           <tbody>{view.measurementBasis.table.measurements.map((m,i)=><tr key={m.pointId}><th>{m.name}</th>
@@ -189,11 +193,19 @@ export function FirstDevelopmentTailCheckEntry({task}:{task:FirstClerkTask}){
           onChange={event=>void upload(Array.from(event.currentTarget.files??[]))}/></label>
         <ul aria-label="已核对尾查照片">{photos.map(p=><li key={p.id}>{p.name} · 已就绪 <Button type="button"
           onClick={()=>setPhotos(state=>state.filter(item=>item.id!==p.id))}>移除</Button></li>)}</ul>
-        <label>尾查说明<input name="note" maxLength={1000}/></label>
-        <Button type="submit" disabled={!photos.length}>确认尾查通过</Button>
-        <p>不合格不能按通过提交。原退回办理尚未接入。</p>
+        {view.canReturn&&<label>尾查结论<select value={decision} onChange={event=>setDecision(event.target.value==="退回"?"退回":"通过")}>
+          <option>通过</option><option>退回</option>
+        </select></label>}
+        {decision==="退回"&&<><fieldset><legend>实际受影响工序</legend>
+          {["核配","纸样","裁板","工艺","车板","洗水"].map(item=><label key={item}><input type="checkbox" name="returnNodes" value={item}/>{item}</label>)}
+        </fieldset><fieldset><legend>问题类别</legend>
+          {["尺寸","版型","工艺","面料","辅料","车缝","洗水","其他"].map(item=><label key={item}><input type="checkbox" name="problemCategories" value={item}/>{item}</label>)}
+        </fieldset></>}
+        <label>尾查说明<input name="note" maxLength={1000} required={decision==="退回"}/></label>
+        <Button type="submit" disabled={!photos.length}>{decision==="退回"?"登记尾查退回":"确认尾查通过"}</Button>
+        {!view.canReturn&&<p>不合格不能按通过提交。</p>}
       </fieldset></form>}
-      {view?.result&&<><p role="status">尾查通过，待最终设计确认。</p>
+      {view?.result&&<><p role="status">{view.result.result==="退回"?"已退回，待板房主管判定。":"尾查通过，待最终设计确认。"}</p>
         <ul>{view.result.inspection.measurements.map(row=><li key={row.name}>{row.name}：{row.values.join(" / ")} {view.result!.inspection.unit}</li>)}</ul>
         <ul>{view.result.attachmentIds.map((id,index)=><li key={id}><a href={urls.apiUrl(`${read}/attachments/${id}`)}>下载尾查照片 {index+1}</a></li>)}</ul></>}
     </Surface>

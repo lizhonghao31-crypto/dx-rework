@@ -358,5 +358,6 @@
     ],
     "onlineCompatible": false,
     "rollback": "restart-previous-only-if-entire-history-unchanged"
-  }
+  },
+  {"version": "0269_m2c_native_tail_return", "checksum": "34e0935902229a98a2ba8ba0ea58ac31f6bf556c0d629fa61a785d0255a20cc7", "strategy": "quiesce-backup-transactional-ddl", "tables": ["public.digital_production_task_access", "public.digital_production_tasks", "public.digital_development_upload_purposes", "public.digital_development_route_facts"], "functions": ["public.guard_production_order_root_immutable()"], "schema": "public", "languages": ["plpgsql"], "onlineCompatible": false, "rollback": "restart-previous-only-if-entire-history-unchanged"}
 ]

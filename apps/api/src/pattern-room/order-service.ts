@@ -11,7 +11,7 @@ import { bindPatternMaterials } from "./order-attachments.js";
 import { PatternOrderReader, scopedPatternOrder, type PatternOrderRow, type PatternRoundRow, type PatternSegmentRow } from "./order-reader.js";
 import { PATTERN_HOURLY_PRICE_ID } from "./price-service.js";
 import { writeInitialPatternOrder } from "./order-create-repository.js";
-import { activateNativeBoardSewing } from "../production-platform/native-board-execution.js";
+import { activateNativeBoardSewing, activateNativeTailPatch } from "../production-platform/native-board-execution.js";
 import { TaskLifecycleRepository } from "../production-platform/task-lifecycle-repository.js";
 import { bindDevelopmentPatternMaterials, linkFirstDevelopmentBoardInPublication } from "./first-development-order.js";
 
@@ -109,7 +109,9 @@ export class PatternRoomOrderService {
     if(order.kind==="pattern"&&["pattern_room:orders:complete","pattern_room:orders:handoff","pattern_room:orders:rework",
       "pattern_room:orders:transfer","pattern_room:orders:cancel"].includes(actor.authorizationCapability)&&
       (await client.query("SELECT to_regclass('digital_development_rounds') IS NOT NULL AS present")).rows[0]?.present&&
-      (await client.query("SELECT 1 FROM digital_development_rounds WHERE native_order_id=$1 AND native_round_id=$2",[orderId,input.roundId])).rowCount)
+      ((await client.query("SELECT 1 FROM digital_development_rounds WHERE native_order_id=$1 AND native_round_id=$2",[orderId,input.roundId])).rowCount||
+       (await client.query("SELECT to_regclass('digital_development_patch_decisions') IS NOT NULL AS present")).rows[0]?.present&&
+       (await client.query("SELECT 1 FROM digital_development_patch_decisions WHERE native_order_id=$1 AND native_round_id=$2",[orderId,input.roundId])).rowCount))
       throw new ApplicationError("CONFLICT","本轮由原开发复版任务办理，请进入对应开发待办",409);
     if (!(Array.isArray(status) ? status : [status]).includes(order.status)) throw new ApplicationError("INVALID_STATE_TRANSITION", "当前状态不能执行此操作", 409);
     const round = (await client.query<PatternRoundRow>("SELECT * FROM pattern_room_rounds WHERE round_id=$1 FOR UPDATE", [input.roundId])).rows[0]!;
@@ -163,7 +165,9 @@ export class PatternRoomOrderService {
     return this.mutate(actor, "pattern_room:orders:assign", action, key, { orderId, ...parsed }, async (client, effective) => {
       const board=Boolean((await client.query("SELECT to_regclass('digital_development_rounds') IS NOT NULL AS present")).rows[0]?.present&&
         (await client.query("SELECT 1 FROM digital_development_rounds WHERE native_order_id=$1 AND native_round_id=$2",[orderId,parsed.roundId])).rowCount);
-      if(board)await new TaskLifecycleRepository(client).holdLifecycleLock();
+      const patch=Boolean((await client.query("SELECT to_regclass('digital_development_patch_decisions') IS NOT NULL AS present")).rows[0]?.present&&
+        (await client.query("SELECT 1 FROM digital_development_patch_decisions WHERE native_order_id=$1 AND native_round_id=$2 AND decision='patch'",[orderId,parsed.roundId])).rowCount);
+      if(board||patch)await new TaskLifecycleRepository(client).holdLifecycleLock();
       const { order, round } = await this.target(client, effective, orderId, parsed, "pending_assignment");
       if (round.round_type === "rework" && parsed.amount === undefined) throw new ApplicationError("VALIDATION_ERROR", "请明确核定本轮返工金额，零元也须填写", 400);
       if (round.round_type === "initial" && parsed.amount !== undefined) throw new ApplicationError("VALIDATION_ERROR", "首次派工沿用本单执行价，无需另填金额", 400);
@@ -180,7 +184,8 @@ export class PatternRoomOrderService {
       await this.moveNode(client, round.round_id, "in_progress");
       const eventId = await this.event(client, effective, action, orderId, round.round_id, { segmentId, personId: person.person_id, workerUserId: person.app_user_id, roundIndex: index, agreedAmount: parsed.amount ?? round.agreed_amount });
       await this.todos.completeOpenByDedupeKey(client, effective, patternTodoKey(orderId, round.round_id, "assignment"), "已分配工人");
-      if (board)await activateNativeBoardSewing(client,effective,round.round_id,new Date().toISOString());
+      if(patch)await activateNativeTailPatch(client,effective,round.round_id,new Date().toISOString());
+      else if(board)await activateNativeBoardSewing(client,effective,round.round_id,new Date().toISOString());
       else if (this.enabled) await this.todos.actionableForRecipient(client, effective, { ...this.projection(orderId, round.round_id, eventId, action, `execution:${segmentId}`), category: "pattern_room_execution",
         recipientUserId: person.app_user_id, requiredRole: "pattern_room_worker", requiredCapability: "pattern_room:orders:complete" });
       return orderId;
@@ -236,6 +241,25 @@ export class PatternRoomOrderService {
       FOR UPDATE OF o,r`,[source,roundId,effective.actorId,taskId])).rows[0];
     if(!order)throw new ApplicationError("CONFLICT","本轮设计确认没有对应的原打板待交接执行",409);
     const round=(await client.query<PatternRoundRow>("SELECT * FROM pattern_room_rounds WHERE round_id=$1",[roundId])).rows[0]!;
+    // Release's original handoff settles earlier finished priced work as well.
+    // Include only ancestors joined by this source's actual tail-return decisions.
+    const predecessors=(await client.query<PatternRoundRow>(`WITH RECURSIVE chain(round_id) AS (
+      SELECT $2::uuid
+      UNION
+      SELECT i.previous_native_round_id FROM chain c
+      JOIN digital_development_patch_decisions p ON p.native_round_id=c.round_id
+      JOIN digital_development_patch_issues i ON i.issue_id=p.issue_id AND i.source_id=$1 AND i.native_order_id=$3
+    ) SELECT r.* FROM pattern_room_rounds r JOIN chain c USING(round_id)
+      WHERE r.round_id<>$2 AND r.order_id=$3 AND r.completed_at IS NOT NULL AND r.handed_over_at IS NULL
+        AND r.agreed_amount IS NOT NULL AND r.cancelled_at IS NULL ORDER BY r.requested_at,r.round_id FOR UPDATE OF r`,
+      [source,roundId,order.order_id])).rows;
+    for(const previous of predecessors){
+      await this.requireBalanced(client,previous.round_id,previous.agreed_amount);
+      await client.query("UPDATE pattern_room_rounds SET status='completed',handed_over_at=CURRENT_TIMESTAMP,handed_over_by=$2 WHERE round_id=$1",
+        [previous.round_id,effective.actorId]);
+      await this.qualifyPattern(client,previous.round_id);
+      await this.moveNode(client,previous.round_id);
+    }
     await this.requireBalanced(client,roundId,round.agreed_amount);
     await client.query("UPDATE pattern_room_rounds SET status='completed',handed_over_at=CURRENT_TIMESTAMP,handed_over_by=$2 WHERE round_id=$1",[roundId,effective.actorId]);
     await this.qualifyPattern(client,roundId);
@@ -243,6 +267,29 @@ export class PatternRoomOrderService {
     await this.moveNode(client,roundId);
     await this.event(client,effective,"pattern_room.order.handed_over",order.order_id,roundId,{confirmedReceived:true,sourceId:source,developmentTaskId:taskId});
     await this.todos.completeOpenByDedupeKey(client,effective,patternTodoKey(order.order_id,roundId,"handoff"),"设计师确认收到样板");
+  }
+
+  async completeNativeTailPatch(client:PoolClient,actor:TrustedActorContext,source:string,taskId:string,roundId:string){
+    const effective=await authorizePatternOrder(client,actor,"pattern_room:orders:complete",this.enabled);
+    const rows=(await client.query<{order_id:string;segment_id:string;agreed_amount:string}>(`SELECT o.order_id,g.segment_id,r.agreed_amount
+      FROM digital_development_patch_tasks p JOIN digital_development_patch_issues i USING(issue_id)
+      JOIN digital_development_patch_decisions d ON d.issue_id=i.issue_id AND d.decision='patch'
+      JOIN pattern_room_orders o ON o.order_id=i.native_order_id AND o.current_round_id=d.native_round_id AND o.status='in_progress'
+      JOIN pattern_room_rounds r ON r.round_id=o.current_round_id AND r.order_id=o.order_id AND r.status=o.status
+      JOIN pattern_room_segments g ON g.round_id=r.round_id AND g.ended_at IS NULL AND g.worker_user_id=$4
+      JOIN digital_production_task_access a ON a.task_id=p.task_id AND a.source_id=i.source_id AND a.assignee_id=g.worker_user_id
+      JOIN digital_development_route_facts f ON f.task_id=p.task_id AND f.source_id=i.source_id AND f.kind='补做完成'
+        AND f.route_version=i.round_number AND f.payload->>'nativeRoundId'=r.round_id::text
+      WHERE p.task_id=$1 AND p.purpose='work' AND i.source_id=$2 AND r.round_id=$3
+      FOR UPDATE OF o,r,g`,[taskId,source,roundId,effective.actorId])).rows;
+    if(rows.length!==1)throw new ApplicationError("CONFLICT","当前不是原已核价补做执行段",409);
+    const {order_id,segment_id,agreed_amount}=rows[0]!;
+    await client.query("UPDATE pattern_room_segments SET ended_at=CURRENT_TIMESTAMP,worker_completed_at=CURRENT_TIMESTAMP WHERE segment_id=$1",[segment_id]);
+    await this.requireBalanced(client,roundId,agreed_amount);
+    await client.query("UPDATE pattern_room_rounds SET status='pending_confirmation',completed_at=CURRENT_TIMESTAMP WHERE round_id=$1",[roundId]);
+    await client.query("UPDATE pattern_room_orders SET status='pending_confirmation',version=version+1,updated_at=CURRENT_TIMESTAMP WHERE order_id=$1",[order_id]);
+    await this.moveNode(client,roundId,"pending_confirmation");
+    await this.event(client,effective,"pattern_room.order.work_completed",order_id,roundId,{segmentId:segment_id,sourceId:source,developmentTaskId:taskId});
   }
 
   handoff(actor: TrustedActorContext, orderId: string, input: unknown, key: string) { return this.confirmOrder(actor, orderId, "pattern", input, key); }
@@ -337,11 +384,22 @@ export class PatternRoomOrderService {
   /** Reserve the next execution on the existing priced-order identity.
    * The original supervisor still does the ordinary rework assignment. */
   async startNativeDevelopmentRevision(client:PoolClient,actor:TrustedActorContext,input:{
-    sourceId:string;orderId:string;previousNativeRoundId:string;nativeRoundId:string;roundNumber:number;reason:string;
+    sourceId:string;orderId:string;previousNativeRoundId:string;nativeRoundId:string;roundNumber:number;reason:string;tailIssueId?:string;
   }){
     const effective=await authorizePatternOrder(client,actor,"pattern_room:orders:rework",this.enabled);
-    const {sourceId,orderId,previousNativeRoundId,nativeRoundId,roundNumber,reason}=input;
-    const prior=(await client.query<PatternRoundRow>(`SELECT r.* FROM pattern_room_orders o
+    const {sourceId,orderId,previousNativeRoundId,nativeRoundId,roundNumber,reason,tailIssueId}=input;
+    const prior=tailIssueId?(await client.query<PatternRoundRow>(`SELECT r.*
+      FROM digital_development_patch_issues i JOIN digital_development_patch_decisions d USING(issue_id)
+      JOIN digital_development_pattern_links l ON l.source_id=i.source_id AND l.order_id=i.native_order_id
+      JOIN pattern_room_orders o ON o.order_id=l.order_id AND o.deleted_at IS NULL AND o.status='pending_confirmation' AND o.kind='pattern'
+      JOIN pattern_room_rounds r ON r.round_id=o.current_round_id AND r.order_id=o.order_id AND r.status=o.status
+      JOIN digital_development_route_facts f ON f.fact_id=i.tail_fact_id AND f.kind='尾查退回'
+       AND f.source_id=i.source_id AND f.task_id=i.tail_task_id AND f.route_version=i.round_number
+      JOIN digital_production_tasks t ON t.task_id=f.task_id AND t.state='completed' AND t.route_version=i.round_number
+      WHERE i.issue_id=$6 AND i.source_id=$1 AND i.native_order_id=$2 AND i.previous_native_round_id=$3
+       AND r.round_id=$3 AND r.completed_at IS NOT NULL AND r.agreed_amount IS NOT NULL AND r.cancelled_at IS NULL
+       AND d.native_round_id=$7 AND d.decided_by=$4 AND i.round_number=$5-1
+      FOR UPDATE OF o,r`,[sourceId,orderId,previousNativeRoundId,effective.actorId,roundNumber,tailIssueId,nativeRoundId])).rows[0]:(await client.query<PatternRoundRow>(`SELECT r.* FROM pattern_room_orders o
       JOIN digital_development_pattern_links l USING(order_id)
       JOIN pattern_room_rounds r ON r.round_id=o.current_round_id AND r.order_id=o.order_id
       WHERE l.source_id=$1 AND o.order_id=$2 AND r.round_id=$3 AND o.kind='pattern' AND o.deleted_at IS NULL
@@ -353,19 +411,22 @@ export class PatternRoomOrderService {
            AND f.route_version=t.route_version AND f.route_version=$5-1 AND f.payload->>'nativeRoundId'=r.round_id::text)
       FOR UPDATE OF o,r`,[sourceId,orderId,previousNativeRoundId,effective.actorId,roundNumber])).rows[0];
     if(!prior)throw new ApplicationError("CONFLICT","本轮原打板还未完成同轮内部交接，不建立新执行轮",409);
+    if(tailIssueId)await this.requireBalanced(client,previousNativeRoundId,prior.agreed_amount);
+    const reasonCategory=tailIssueId?"workmanship":"customer_change";
     const kept=(await client.query<{attachment_id:string}>(`SELECT attachment_id FROM pattern_room_attachment_bindings
       WHERE round_id=$1 AND active ORDER BY attachment_id`,[previousNativeRoundId])).rows.map(row=>row.attachment_id);
     await client.query(`INSERT INTO pattern_room_rounds
       (round_id,order_id,round_type,round_index,status,category_id,price_version,category_name,unit,unit_price,quantity,agreed_amount,requested_by,request_reason,reason_category)
-      VALUES($1,$2,'rework',NULL,'pending_assignment',$3,$4,'打板返工','轮',NULL,NULL,NULL,$5,$6,'customer_change')`,
-      [nativeRoundId,orderId,prior.category_id,prior.price_version,effective.actorId,reason]);
+      VALUES($1,$2,'rework',NULL,'pending_assignment',$3,$4,'打板返工','轮',NULL,NULL,NULL,$5,$6,$7)`,
+      [nativeRoundId,orderId,prior.category_id,prior.price_version,effective.actorId,reason,reasonCategory]);
     await bindDevelopmentPatternMaterials(client,effective,sourceId,orderId,nativeRoundId,kept,reason);
     await this.moveNode(client,previousNativeRoundId,undefined,"rework");
     await client.query("INSERT INTO pattern_room_node_times(node_id,round_id,stage) VALUES($1,$2,'pending_assignment')",[randomUUID(),nativeRoundId]);
     await client.query("UPDATE pattern_room_orders SET current_round_id=$2,status='pending_assignment',completed_at=NULL,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE order_id=$1",[orderId,nativeRoundId]);
     const action="pattern_room.order.rework_requested";
     const eventId=await this.event(client,effective,action,orderId,nativeRoundId,
-      {previousRoundId:previousNativeRoundId,sourceId,developmentRound:roundNumber,reasonCategory:"customer_change",attachments:kept},undefined,reason);
+      {previousRoundId:previousNativeRoundId,sourceId,developmentRound:roundNumber,reasonCategory,attachments:kept,...(tailIssueId?{tailIssueId}:{})},undefined,reason);
+    if(tailIssueId)await this.todos.completeOpenByDedupeKey(client,effective,patternTodoKey(orderId,previousNativeRoundId,"handoff"),"已退回，等待原补做或重做");
     if(this.enabled)await this.todos.actionableForUniqueDirectRole(client,effective,{
       ...this.projection(orderId,nativeRoundId,eventId,action,"assignment"),requiredRole:"pattern_room_supervisor",requiredCapability:"pattern_room:orders:assign"});
   }

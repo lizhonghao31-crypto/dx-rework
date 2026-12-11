@@ -1,3 +1,4 @@
+import {NativePatchPhoto,NativeTailPatchDecision,NativeTailPatchWork,type NativeTailPatch} from "./native-tail-patch.js";
 import type {NativeBoardExecution} from "./native-board-execution.js";
 import {NativeBoardArrangementInput,NativeBoardDraftInput,NativeBoardPublishInput,type NativeBoardRevisions} from "./native-board-revision.js";
 import {NativeBoardConfirmationInput,type NativeBoardConfirmation} from "./native-board-confirmation.js";
@@ -40,6 +41,7 @@ export type FirstDevelopmentReservationDependencies = Readonly<{
   fixedCutting?:FirstDevelopmentFixedCutting;
   sewing?:FirstDevelopmentSewing;
   tail?:FirstDevelopmentTailCheck;
+  tailPatch?:NativeTailPatch;
   technicalReview?:C2NativeTechnicalReview;
   boardConfirmation?:NativeBoardConfirmation;
   boardRevisions?:NativeBoardRevisions;
@@ -303,6 +305,34 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
         return Boolean((await tail.read(trusted,source,taskId)).result?.attachmentIds.includes(attachmentId));
       },"attachment",undefined,{requireBound:true});
       return reply.header("cache-control","private, no-store").redirect(grant.downloadUrl);
+    });
+  }
+  const patch=dependencies.tailPatch;
+  if(patch&&files){
+    const patternPath="/pattern-room/orders/:orderId/development-tail-return";
+    const orderId=(request:FastifyRequest)=>body(z.object({orderId:z.uuid()}),request.params).orderId;
+    app.get(patternPath,async(request,reply)=>reply.header("cache-control","private, no-store")
+      .send(await patch.list(await actor(request,"todo:view"),orderId(request))));
+    app.post(patternPath,async request=>patch.decide(await actor(request,"todo:view"),orderId(request),body(NativeTailPatchDecision,request.body),key(request)));
+    const patchPath=baseExecution+"/tail-patch/:stage/:taskId",params=z.object({stage:z.enum(["work","tail"]),taskId:z.uuid()});
+    app.get(patchPath,async(request,reply)=>{
+      const {stage,taskId}=body(params,request.params);
+      return reply.header("cache-control","private, no-store").send(await patch.read(await actor(request,"todo:view"),sourceId(request),taskId,stage));
+    });
+    app.post(patchPath,async request=>{
+      const {stage,taskId}=body(params,request.params),input=body(NativeTailPatchWork,request.body);
+      if(taskId!==input.taskId)throw new ApplicationError("NOT_FOUND","原补做任务不匹配",404);
+      return patch.complete(await actor(request,"todo:view"),sourceId(request),stage,input,key(request));
+    });
+    app.post(patchPath+"/upload-intents",async request=>{
+      const {stage,taskId}=body(params,request.params),input=body(NativePatchPhoto,request.body),trusted=await actor(request,"todo:view");
+      if(taskId!==input.taskId)throw new ApplicationError("NOT_FOUND","原补做附件任务不匹配",404);
+      const {filename,mimeType,sizeBytes,sha256}=input;
+      return files.createDevelopmentPhotoUploadIntent(trusted,{filename,mimeType,sizeBytes,sha256},patch.uploadScope(trusted,sourceId(request),taskId,stage));
+    });
+    app.post(patchPath+"/attachments/:attachmentId/finalize",async request=>{
+      const {stage,taskId,attachmentId}=body(params.extend({attachmentId:z.uuid()}),request.params),trusted=await actor(request,"todo:view");
+      return files.finalize(trusted,attachmentId,patch.uploadScope(trusted,sourceId(request),taskId,stage));
     });
   }
   if(paper&&files){

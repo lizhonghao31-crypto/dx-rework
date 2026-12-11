@@ -89,3 +89,26 @@ export class NativeBoardExecution{
   }catch(e){await db.query("ROLLBACK");throw e;}finally{db.release();}
  }
 }
+
+/** The original priced board assignment activates its own source task only. */
+export async function activateNativeTailPatch(db:PoolClient,actor:Actor,roundId:string,at:string){
+ const rows=(await db.query<{task_id:string;source_id:string;worker_user_id:string}>(`SELECT t.task_id,i.source_id,g.worker_user_id
+   FROM digital_development_patch_decisions decision JOIN digital_development_patch_issues i USING(issue_id)
+   JOIN digital_development_patch_tasks p ON p.issue_id=i.issue_id AND p.purpose='work'
+   JOIN digital_production_tasks t ON t.task_id=p.task_id AND t.node_key='development_patch' AND t.route_version=i.round_number AND t.state='pending'
+   JOIN digital_production_task_access a ON a.task_id=t.task_id AND a.source_id=i.source_id AND a.assignee_id IS NULL
+   JOIN pattern_room_orders o ON o.order_id=i.native_order_id AND o.current_round_id=decision.native_round_id AND o.status='in_progress'
+   JOIN pattern_room_rounds r ON r.round_id=o.current_round_id AND r.order_id=o.order_id AND r.status=o.status
+   JOIN pattern_room_segments g ON g.round_id=r.round_id AND g.ended_at IS NULL AND g.amount=r.agreed_amount
+   WHERE decision.native_round_id=$1 AND decision.decision='patch'
+   FOR UPDATE OF a,t,g`,[roundId])).rows;
+ if(rows.length!==1)return conflict("原补做任务和计件执行段不一致");
+ const {task_id,source_id,worker_user_id}=rows[0]!,ledger=new TaskLifecycleRepository(db);
+ if(!await firstDevelopmentActiveRole(db,worker_user_id,"pattern_room_worker",true)||
+    !await ledger.setCondition(task_id,"pattern_assignment_ready",true,at)||!await ledger.conditionsReady(task_id,false))
+   return conflict("原补做任务的岗位或前置失效");
+ await db.query("UPDATE digital_production_task_access SET assignee_id=$2 WHERE task_id=$1",[task_id,worker_user_id]);
+ await ledger.markReady(task_id,at,"现场登记",null);
+ await ledger.appendEvent({actorId:actor.actorId,taskId:task_id,resource:{kind:"source",id:source_id},kind:"ready",
+  occurredAt:at,quality:"现场登记",payload:{nativeRoundId:roundId,assigneeId:worker_user_id},corrects:null});
+}

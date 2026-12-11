@@ -31,7 +31,7 @@ export async function nativeBoardConfirmationScope(db:PoolClient,actor:TrustedAc
     JOIN pattern_room_orders o ON o.order_id=l.order_id AND o.kind='pattern' AND o.deleted_at IS NULL
     JOIN digital_production_task_dependencies dep ON dep.task_id=t.task_id
     JOIN digital_production_tasks tail ON tail.task_id=dep.predecessor_id AND tail.route_version=t.route_version
-       AND tail.route_instance_id=t.route_instance_id AND tail.node_key='development_tail_check' AND tail.state='completed'
+       AND tail.route_instance_id=t.route_instance_id AND tail.node_key IN ('development_tail_check','development_patch_tail_check') AND tail.state='completed'
     JOIN digital_production_task_access ta ON ta.task_id=tail.task_id AND ta.source_id=s.source_id
     JOIN digital_development_route_facts tf ON tf.task_id=tail.task_id AND tf.source_id=s.source_id
        AND tf.route_version=t.route_version AND tf.kind='尾查通过'
@@ -39,19 +39,26 @@ export async function nativeBoardConfirmationScope(db:PoolClient,actor:TrustedAc
        AND inspected.artifact_set_id::text=tf.payload#>>'{inspection,artifactRef,id}'
        AND inspected.version::text=tf.payload#>>'{inspection,artifactRef,version}'
        AND inspected.status='published' AND inspected.document_version=coalesce(br.document_version,d.version)
-    JOIN digital_development_route_facts sf ON sf.source_id=s.source_id AND sf.route_version=t.route_version AND sf.kind='车板完成'
+    JOIN digital_development_route_facts sf ON sf.source_id=s.source_id AND sf.route_version=t.route_version AND sf.kind IN ('车板完成','补做完成')
     JOIN digital_production_tasks sewing ON sewing.task_id=sf.task_id AND sewing.route_version=t.route_version
-      AND sewing.route_instance_id=t.route_instance_id AND sewing.node_key='development_sewing' AND sewing.state='completed'
+      AND sewing.route_instance_id=t.route_instance_id AND sewing.node_key IN ('development_sewing','development_patch') AND sewing.state='completed'
     JOIN digital_production_task_access sa ON sa.task_id=sewing.task_id AND sa.source_id=s.source_id
     JOIN pattern_room_rounds r ON r.order_id=o.order_id AND r.round_id::text=sf.payload->>'nativeRoundId' AND r.cancelled_at IS NULL
+    LEFT JOIN LATERAL (SELECT d.native_round_id,i.previous_native_round_id FROM digital_development_patch_tasks pc
+      JOIN digital_development_patch_tasks pt ON pt.issue_id=pc.issue_id AND pt.purpose='tail' AND pt.task_id=tail.task_id
+      JOIN digital_development_patch_tasks pw ON pw.issue_id=pc.issue_id AND pw.purpose='work' AND pw.task_id=sewing.task_id
+      JOIN digital_development_patch_issues i ON i.issue_id=pc.issue_id AND i.source_id=s.source_id AND i.round_number=t.route_version
+      JOIN digital_development_patch_decisions d ON d.issue_id=i.issue_id AND d.decision='patch' AND d.native_round_id=r.round_id
+      WHERE pc.task_id=t.task_id AND pc.purpose='confirmation') patch ON true
     WHERE s.source_id=$1 AND t.task_id=$2 AND s.created_by=$3 AND a.assignee_id=$3 AND a.production_order_id IS NULL
       AND a.task_kind='development_confirmation' AND a.required_role='sample_designer' AND t.occurrence=1
+      AND ((tail.node_key='development_tail_check' AND sewing.node_key='development_sewing' AND sf.kind='车板完成') OR patch.native_round_id IS NOT NULL)
       AND t.state IN ('ready','completed') AND d.status='published' AND e.action='digital_development_first_published'
       AND e.entity_id=s.source_id::text AND e.after_state->>'workflowScope'=$4
       AND (t.route_version=1 AND EXISTS(SELECT 1 FROM digital_production_tasks origin
          WHERE origin.task_id=d.task_id AND origin.route_instance_id=t.route_instance_id AND origin.route_version=1
            AND origin.node_key='development_materials' AND origin.state='completed')
-        OR br.native_order_id=o.order_id AND br.native_round_id=r.round_id)
+        OR br.native_order_id=o.order_id AND br.native_round_id=coalesce(patch.previous_native_round_id,r.round_id))
       AND (t.state='completed' OR o.current_round_id=r.round_id)
     ${lock?"FOR UPDATE OF s,a,t,o,r":""}`,[source,taskId,actor.actorId,nativeFirstDevelopmentScope])).rows;
   if(row.length!==1)return missing();

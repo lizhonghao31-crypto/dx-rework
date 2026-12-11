@@ -1,3 +1,4 @@
+import {NativeTailPatchTaskView} from "./native-tail-patch-panel.js";
 import {NativeBoardArrangementEntry,NativeBoardBasisPanel} from "./native-board-revision.js";
 import {NativeBoardConfirmationPanel} from "./native-board-confirmation-panel.js";
 import {FirstDevelopmentSizeReviewEntry} from "./first-development-size-review.js";
@@ -29,7 +30,7 @@ function ClerkOriginalTask({taskId}:{taskId:string}){
     const abort=new AbortController();
     void firstDevelopmentExecutionRequest<FirstClerkTask>(`digital-production/tasks/${taskId}`,"GET",undefined,undefined,abort.signal)
       .then(value=>{if(!abort.signal.aborted){
-        if(value.taskId!==taskId||(value.taskKind==="bulk_pattern"?!value.orderId:value.routeVersion<1)||!["bulk_pattern","development_materials","development_pattern","development_sewing","development_tail_check","development_size_review","development_confirmation"].includes(value.taskKind)&&!(value.taskKind==="development_cutting"&&value.fixedCuttingEnabled))setError("此工作项不是本阶段的原核料任务");
+        if(value.taskId!==taskId||(value.taskKind==="bulk_pattern"?!value.orderId:value.routeVersion<1)||!["bulk_pattern","development_materials","development_pattern","development_sewing","development_tail_check","development_size_review","development_confirmation","development_patch","development_patch_tail_check"].includes(value.taskKind)&&!(value.taskKind==="development_cutting"&&value.fixedCuttingEnabled))setError("此工作项不是本阶段的原核料任务");
         else setTask(value);
       }},reason=>{if(!abort.signal.aborted)setError(reason instanceof Error?reason.message:"本任务无法读取");});
     return ()=>abort.abort();
@@ -39,6 +40,7 @@ function ClerkOriginalTask({taskId}:{taskId:string}){
   if(task?.taskKind==="development_cutting"&&task.fixedCuttingEnabled)return <FirstDevelopmentFixedCuttingEntry key={task.taskId} task={task}/>;
   if(task?.taskKind==="development_sewing")return <FirstDevelopmentSewingEntry key={task.taskId} task={task}/>;
   if(task?.taskKind==="development_tail_check")return <FirstDevelopmentTailCheckEntry key={task.taskId} task={task}/>;
+  if(task?.taskKind==="development_patch"||task?.taskKind==="development_patch_tail_check")return <NativeTailPatchTaskView key={task.taskId} task={task}/>;
   if(task?.taskKind==="development_size_review")return <FirstDevelopmentSizeReviewEntry key={task.taskId} task={task}/>;
   if(task?.taskKind==="development_confirmation"){
     const urls=createWebUrls(import.meta.env.BASE_URL);

@@ -354,10 +354,10 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     expect((await db.query("SELECT count(*)::int total FROM digital_order_number_claims")).rows[0].total).toBe(0);
   });
 
-  async function seedInstructionOrder(merchant: string, preConfirmation = false, revision = false, pureTail: boolean | "changes" | "board" | "foreign" = false, unassignedClerk = false) {
+  async function seedInstructionOrder(merchant: string, preConfirmation = false, revision = false, pureTail: boolean | "changes" | "board" | "return" | "foreign" = false, unassignedClerk = false) {
     const source = randomUUID(), order = randomUUID(), task = randomUUID(), route = randomUUID();
     const board = randomUUID(), round = randomUUID(), plan = randomUUID(), standard = randomUUID();
-    const pureReviewSuffix=pureTail==="changes"?"57":pureTail==="board"?"16":pureTail==="foreign"?"16FOREIGN":"";
+    const pureReviewSuffix=pureTail==="changes"?"57":pureTail==="return"?"14":pureTail==="board"?"16":pureTail==="foreign"?"16FOREIGN":"";
     const style = unassignedClerk ? "M2B-STOPPED-CLERK-DISPATCH" : pureTail ? "M2B-STOPPED-TAIL-001"+pureReviewSuffix : revision ? "C2-REVISION-001" : preConfirmation ? "C2-PREPARATION-NEW" : "C2-CANONICAL-001";
     const customer = unassignedClerk ? "M2BCLERKDISPATCH" : pureTail ? "M2BSTOPPEDTAIL"+pureReviewSuffix : revision ? "C2REVISION" : preConfirmation ? "C2PREPARATION" : "C2CANONICAL", date = "2027-04-20";
     const time = { now: "2027-01-09T15:30:00.000Z", scenarioId: null, revision: 0 };
@@ -374,7 +374,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       interlining: "", placketInterlining: "", sewingThread: "", buttonholeThread: "",
       stitchDensity: "", washingIroning: "", packaging: "", formalSizes: "M", casualSizes: "",
       mainLabel: false, mainLabelMethod: "", sizeLabel: false, careLabel: false,
-      instructions: "C2 original development source", craft: "无", washing: "免洗", materials: pureTail==="changes"||pureTail==="board"?[main]:[], files: [],
+      instructions: "C2 original development source", craft: "无", washing: "免洗", materials: pureTail==="changes"||pureTail==="board"||pureTail==="return"?[main]:[], files: [],
       customerOrderDraft: { withOrder: false, order: orderDraft },
     });
     const reminder = { enabled: false, percent: 70 };
@@ -764,7 +764,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     },true,undefined,true);
   }, 90_000);
 
-  async function seedStoppedPureTail(branch: true | "changes" | "board" | "foreign"){
+  async function seedStoppedPureTail(branch: true | "changes" | "board" | "return" | "foreign"){
     const { source } = await seedInstructionOrder(merchandiser, true, false, branch);
     const paper = randomUUID(), sewing = randomUUID(), tail = randomUUID(), artifact = randomUUID();
     const plot = randomUUID(), photo = randomUUID(), at = "2027-01-10T00:00:00.000Z";
@@ -792,7 +792,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       await initial.query("INSERT INTO digital_production_task_dependencies(task_id,predecessor_id) VALUES($1,$2)",[tail,sewing]);
       await initial.query("INSERT INTO digital_production_task_conditions(task_id,condition_key,stage) VALUES($1,'business_recorded','completion')",[tail]);
       let nativeRoundId:string|undefined;
-      if(branch==="board"){
+      if(branch==="board"||branch==="return"){
         const native=(await initial.query<{order_id:string;current_round_id:string}>(`SELECT o.order_id,o.current_round_id
           FROM digital_development_pattern_links l JOIN pattern_room_orders o USING(order_id) WHERE l.source_id=$1`,[source])).rows[0]!;
         nativeRoundId=native.current_round_id;
@@ -882,6 +882,35 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       (SELECT count(*)::int FROM digital_development_size_review_requests WHERE source_id=$1) AS review,
       (SELECT count(*)::int FROM digital_production_orders WHERE source_id=$1) AS formal`,[source])).rows[0])
       .toEqual({tail:1,confirmation:1,approval:1,review:1,formal:0});
+  },90_000);
+
+  it("records an admitted stopped tail return only once and does not deliver an early designer confirmation", async () => {
+    const present=(await db.query("SELECT 1 FROM business_people WHERE app_user_id=$1 AND active AND person_type='internal'",[cutter])).rowCount;
+    if(!present)await withApi("stopped",async origin=>{
+      const add=await request(origin,root,"/master-data/people",{personType:"internal",appUserId:cutter,displayName:"隔离纸样工人",reason:"尾查退回隔离前置"});
+      expect(add.status,await add.clone().text()).toBe(201);
+    });
+    const {source,path,payload,tail}=await seedStoppedPureTail("return");
+    const input={...payload,result:"退回",note:"原尾查记录车缝问题",returnNodes:["车板"],problemCategories:["车缝"]};
+    await withApi("stopped",async origin=>{
+      const before=await request(origin,revisionTailInspector,path+"/tail-check/"+tail);
+      expect(before.status,await before.clone().text()).toBe(200);
+      expect(await before.json()).toMatchObject({state:"ready",canReturn:true});
+      expect((await request(origin,cutter,path+"/route",input,"tail-return-wrong-role")).status).toBe(404);
+      const response=await request(origin,revisionTailInspector,path+"/route",input,"original-tail-return");
+      expect(response.status,await response.clone().text()).toBe(200);
+      const receipt=await response.json();
+      expect(receipt).toMatchObject({taskId:tail,state:"completed",nextTaskId:null});
+      expect(await (await request(origin,revisionTailInspector,path+"/route",input,"original-tail-return")).json()).toEqual(receipt);
+      const after=await request(origin,revisionTailInspector,path+"/tail-check/"+tail);
+      expect(await after.json()).toMatchObject({state:"completed",result:{result:"退回"}});
+      const rows=await db.query(`SELECT
+        (SELECT count(*)::int FROM digital_development_patch_issues WHERE source_id=$1 AND tail_task_id=$2) issues,
+        (SELECT count(*)::int FROM digital_development_route_facts WHERE source_id=$1 AND task_id=$2 AND kind='尾查退回') returns,
+        (SELECT count(*)::int FROM digital_production_task_access WHERE source_id=$1 AND task_kind='development_confirmation') confirmation,
+        (SELECT count(*)::int FROM digital_development_rounds WHERE source_id=$1) rounds`,[source,tail]);
+      expect(rows.rows).toEqual([{issues:1,returns:1,confirmation:0,rounds:0}]);
+    });
   },90_000);
 
   it("publishes one native same-order board revision only after real internal handoff, without consuming the original customer opinion",async()=>{
