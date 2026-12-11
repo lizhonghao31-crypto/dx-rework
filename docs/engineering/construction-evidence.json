@@ -2,7 +2,7 @@
   "version": 1,
   "base": "27992070e0b5ac3970642741f7ec1a45d066109f",
   "risk": "full",
-  "sourceFingerprint": "f264475097229a535694938dccdf04c0c043675966f5c753eeb1697d2c26d6d2",
+  "sourceFingerprint": "be865028a8dd2ad9f62f946906bad544730ebb17fee689c348dc0d75247a1b5d",
   "rules": [
     {
       "rule": "同一实收的质检可再登记，当前结果按登记顺序，不按补报业务时刻。",
@@ -27,7 +27,8 @@
       ],
       "checks": [
         "qc58-postgres",
-        "qc58-p2-unit",
+        "qc58-first-intent-unit",
+        "qc58-first-intent-browser",
         "qc58-p2-browser"
       ]
     },
@@ -52,7 +53,7 @@
         "tests/unit/config.test.ts"
       ],
       "checks": [
-        "qc58-p2-unit"
+        "qc58-first-intent-unit"
       ]
     },
     {
@@ -78,7 +79,7 @@
       "checks": [
         "qc58-maintenance",
         "qc58-postgres",
-        "qc58-p2-unit"
+        "qc58-first-intent-unit"
       ]
     },
     {
@@ -104,7 +105,36 @@
         "tests/unit/c3-garment-reinspection-submit.test.ts"
       ],
       "checks": [
-        "qc58-p2-unit",
+        "qc58-first-intent-unit",
+        "qc58-p2-browser",
+        "qc58-p2-unsaved"
+      ]
+    },
+    {
+      "rule": "后端区分首检与主动复检，先同键回放，再在现有锁内判定新写。",
+      "source": "GitHub #1225 第二轮 P2 discussion_r4894465691，已授权最小修复。",
+      "reads": [
+        "apps/api/src/receiving/c3-garment-quality.ts#C3GarmentInspectionInput",
+        "apps/api/src/tools/repositories.ts#IdempotencyService",
+        "apps/web/src/c3-garment-quality-panel.tsx#reinspectionBody"
+      ],
+      "writes": [
+        "apps/api/src/receiving/c3-garment-quality.ts",
+        "apps/web/src/c3-garment-quality-panel.tsx",
+        "tests/unit/c3-garment-quality.test.ts",
+        "tests/unit/c3-garment-reinspection-submit.test.ts"
+      ],
+      "initialization": "缺失标识或 false 按旧首检语义和旧哈希。只有点再次检查本批才生成显式复检请求；保持旧数量版本的校验与相关权限。",
+      "dateAndPermission": "同一个授权账号、已授权的实收与原数量版本。保留期按显式动作决定，不读取锁前检查状态决定居留时间。首检仍用原期限。",
+      "expectation": "首检新键或修改后重提不新增；原键回放在状态判定之前。主动复检只新增一笔，旧复检断回执、第三次及原图片保护均仍成立。",
+      "oldTests": [
+        "tests/unit/c3-garment-quality.test.ts",
+        "tests/unit/c3-garment-reinspection-submit.test.ts"
+      ],
+      "checks": [
+        "qc58-first-intent-unit",
+        "qc58-first-intent-browser",
+        "qc58-first-intent-legacy-replay",
         "qc58-p2-browser",
         "qc58-p2-unsaved"
       ]
@@ -170,55 +200,83 @@
       "inputFingerprint": "69b2f3f7e4163d0255139fe41152b55b8ceac53850aa38873cfc4ecf8e93f30d"
     },
     {
-      "id": "qc58-p2-unit",
+      "id": "qc58-first-intent-unit",
       "kind": "tests",
-      "command": "node node_modules/vitest/vitest.mjs run tests/unit/c3-garment-reinspection-submit.test.ts tests/unit/c3-garment-quality.test.ts tests/unit/config.test.ts tests/unit/main-maintenance-plan.test.ts --maxWorkers=1 -t <targeted C3/P2/config/0276 filters>",
+      "command": "node node_modules/vitest/vitest.mjs run tests/unit/c3-garment-quality.test.ts tests/unit/c3-garment-reinspection-submit.test.ts tests/unit/config.test.ts tests/unit/main-maintenance-plan.test.ts --maxWorkers=1 -t <targeted cases>",
       "status": "passed",
       "exitCode": 0,
-      "log": "/dev/shm/dx-pr5-qc/raw/p2-gate-unit.log",
-      "logSha256": "6729381be674d5eced7bb3c988975efe3ac35f06333e6f1c3191ba159b2248a2",
-      "startedAt": "2026-12-11T21:50:37Z",
-      "endedAt": "2026-12-11T21:50:39Z",
-      "testedHead": "748e0329d970885dabfa596ac683a10574716ab9",
-      "sourceFingerprint": "f264475097229a535694938dccdf04c0c043675966f5c753eeb1697d2c26d6d2",
-      "context": "Node 22 actual targeted Vitest run; legacy UI fixture fails two selected controls and first inspection still passes.",
-      "passed": 16,
+      "log": "/dev/shm/dx-pr5-qc/raw/first-intent-gate-unit.log",
+      "logSha256": "7ecf1e1ed326125b31400031bed7b59e80dc6c9c4d30b5f45dff5f559d982bf4",
+      "startedAt": "2026-12-11T22:07:15Z",
+      "endedAt": "2026-12-11T22:07:19Z",
+      "testedHead": "1313e919ecfff32f6538159a09f2c8ab96cae351",
+      "sourceFingerprint": "be865028a8dd2ad9f62f946906bad544730ebb17fee689c348dc0d75247a1b5d",
+      "context": "Node 22, targeted C3 legacy first hashes, action state, retention selection, existing recovery, configuration OFF and 0276 fingerprint.",
+      "passed": 19,
       "failed": 0,
       "skipped": 188,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "5688a7a32da52b7d2a6b8d2a8b86569be89f9eb77e0e34374bd2f985993aca17"
+          "sha256": "df7e92b1a984fa292bd2c9c10daa8153b48ced3e93ed02a1db18eef50b81f24f"
         }
       ]
     },
     {
-      "id": "qc58-p2-browser",
+      "id": "qc58-first-intent-browser",
       "kind": "command",
-      "command": "python3 tools/reinspection-uncertain.py p2-green dx_rework_qc58_p2_green_test",
+      "command": "python3 tools/first-inspection-intent.py first-intent-green dx_rework_qc58_first_p2_green",
       "status": "passed",
       "exitCode": 0,
-      "log": "/dev/shm/dx-pr5-qc/lab/raw/p2-green.json",
-      "logSha256": "c9c894d54b87dc9bc1e0d2c07c35f29b0490fe104c212ad596746452915b6e00",
-      "startedAt": "2026-12-11T21:49:35Z",
-      "endedAt": "2026-12-11T21:49:49Z",
-      "testedHead": "748e0329d970885dabfa596ac683a10574716ab9",
-      "sourceFingerprint": "f264475097229a535694938dccdf04c0c043675966f5c753eeb1697d2c26d6d2",
-      "context": "Exact candidate and real browser/PG in the isolated checkpoint. Browser aborts only after original actual 201. Explicit same-body/key replay, original attachment byte hash, real third inspection and unchanged pack/rework verified."
+      "log": "/dev/shm/dx-pr5-qc/lab/raw/first-intent-green.json",
+      "logSha256": "336411624c26d869d1a3be4299f1e35abdcc38a170064461f90084635f714947",
+      "startedAt": "2026-12-11T22:05:33Z",
+      "endedAt": "2026-12-11T22:06:48Z",
+      "testedHead": "1313e919ecfff32f6538159a09f2c8ab96cae351",
+      "sourceFingerprint": "be865028a8dd2ad9f62f946906bad544730ebb17fee689c348dc0d75247a1b5d",
+      "context": "Chromium original UI and PostgreSQL. A committed first response is deliberately discarded, an edited new key is rejected, the original key replays, explicit reinspection adds exactly one."
+    },
+    {
+      "id": "qc58-first-intent-legacy-replay",
+      "kind": "command",
+      "command": "python3 tools/first-inspection-intent.py first-intent-legacy-replay dx_rework_qc58_first_p2_red",
+      "status": "passed",
+      "exitCode": 0,
+      "log": "/dev/shm/dx-pr5-qc/lab/raw/first-intent-legacy-replay.json",
+      "logSha256": "d09a7bb2fc961b662b01edc7e88786b3d715d94b6ecb9aaa82e6098fd00485f2",
+      "startedAt": "2026-12-11T22:05:33Z",
+      "endedAt": "2026-12-11T22:06:48Z",
+      "testedHead": "1313e919ecfff32f6538159a09f2c8ab96cae351",
+      "sourceFingerprint": "be865028a8dd2ad9f62f946906bad544730ebb17fee689c348dc0d75247a1b5d",
+      "context": "Normal authenticated API of the new exact candidate reads an original first receipt committed by the previous product head; live database confirms same event and zero writes."
+    },
+    {
+      "id": "qc58-p2-browser",
+      "kind": "command",
+      "command": "python3 tools/first-inspection-intent.py p2-green-intent dx_rework_qc58_first_p2_reinspection",
+      "status": "passed",
+      "exitCode": 0,
+      "log": "/dev/shm/dx-pr5-qc/lab/raw/p2-green-intent.json",
+      "logSha256": "2c3cf7bc3d94c4b25884b51ffe6f3b503b6f5a54551886fc8a17d390c31aa255",
+      "startedAt": "2026-12-11T22:05:33Z",
+      "endedAt": "2026-12-11T22:06:48Z",
+      "testedHead": "1313e919ecfff32f6538159a09f2c8ab96cae351",
+      "sourceFingerprint": "be865028a8dd2ad9f62f946906bad544730ebb17fee689c348dc0d75247a1b5d",
+      "context": "Previous P2 repeated on real Chromium/PG with explicit intent. Commit-before-loss, no refresh writes, same-key replay, intentional third check, prior photograph bytes and downstream facts unchanged."
     },
     {
       "id": "qc58-p2-unsaved",
       "kind": "command",
-      "command": "python3 tools/reinspection-uncertain.py p2-unsaved dx_rework_qc58_p2_invalid_test",
+      "command": "python3 tools/first-inspection-intent.py p2-unsaved-intent dx_rework_qc58_first_p2_unsaved",
       "status": "passed",
       "exitCode": 0,
-      "log": "/dev/shm/dx-pr5-qc/lab/raw/p2-unsaved.json",
-      "logSha256": "474f8c4b204061969a69b453b4853629cf00485b438e79523fdebac01cceb257",
-      "startedAt": "2026-12-11T21:49:35Z",
-      "endedAt": "2026-12-11T21:49:49Z",
-      "testedHead": "748e0329d970885dabfa596ac683a10574716ab9",
-      "sourceFingerprint": "f264475097229a535694938dccdf04c0c043675966f5c753eeb1697d2c26d6d2",
-      "context": "Separate isolated clone. Browser aborts first submit before contacting normal API; refresh does not write, explicit same-body/key confirms once."
+      "log": "/dev/shm/dx-pr5-qc/lab/raw/p2-unsaved-intent.json",
+      "logSha256": "1edbc45da0a2a9f01e638df054ad1bd8e6bc635f70627e467cea49407d73d7cd",
+      "startedAt": "2026-12-11T22:05:33Z",
+      "endedAt": "2026-12-11T22:06:48Z",
+      "testedHead": "1313e919ecfff32f6538159a09f2c8ab96cae351",
+      "sourceFingerprint": "be865028a8dd2ad9f62f946906bad544730ebb17fee689c348dc0d75247a1b5d",
+      "context": "Previous P2 repeated with abort-before-arrival. Explicit same-body and same-key confirmation creates exactly one record, no new key."
     }
   ]
 }
