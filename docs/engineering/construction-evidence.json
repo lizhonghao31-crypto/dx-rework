@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "2bc1742d9283458c3a3f4b2beb8689818ff65027",
-  "sourceFingerprint": "c9158fde3a62174800329dd8f1d63f5fd35c24a467d7e744c69f780cfa80f27c",
+  "sourceFingerprint": "0375737aee036b83fe1d1023a38820267800e506d5775c9c98ca48cce426fc80",
   "risk": "full",
   "rules": [
     {
@@ -34,8 +34,7 @@
       "expectation": "合法确认关闭原内部工作后按原权限仍可以登记真实客户意见；错误岗位和同标不重复；不打开通用旧交接。",
       "checks": [
         "board-tail-arrangement-focused-pg",
-        "suffix-changed-files-eslint-types",
-        "stopped-same-board-r2-tail-handoff-and-r1-review"
+        "revision-limit-static"
       ]
     },
     {
@@ -70,11 +69,10 @@
       ],
       "initialization": "同一来源从首轮 V3 冻结样本继续，不新建正式订单、重复纸样或另派工艺任务；保留已经生效的核料和原附件。",
       "dateAndPermission": "仅原岗位按任务通过同单、同轮和确切发布版本读取；图片需源订单和评语确切绑定，旧轮资料不映射到最新。",
-      "expectation": "第 2 轮 V4，有图和无图到原裁板待办，异源图和不匹配岗位被拒；附件原字节、旧 V3 和退回范围原样保留。 车板完成后原文员从旧待办分同一尾查 ID；错岗和错轮不能分。尾查使用同轮已发布纸样，完成后原设计师交接。已经在途的旧轮复核仍核原轮，不用新轮。",
+      "expectation": "第 2 轮 V4，有图和无图到原裁板待办，异源图和不匹配岗位被拒；附件原字节、旧 V3 和退回范围原样保留。 车板完成后原文员从旧待办分同一尾查 ID；错岗和错轮不能分。尾查使用同轮已发布纸样，完成后原设计师交接。已经在途的旧轮复核仍核原轮，不用新轮。 草稿中的制作说明直接用正式资料原字段校验，页面与服务限长一致；超过 1000 不保存，1000 仍可发布。",
       "checks": [
         "board-tail-arrangement-focused-pg",
-        "suffix-changed-files-eslint-types",
-        "stopped-same-board-r2-tail-handoff-and-r1-review"
+        "revision-limit-static"
       ]
     },
     {
@@ -102,8 +100,7 @@
       "expectation": "只追加一条 0268 和相应精确约束；同来源原记录按原任务读取，历史 267 条所有版本、校验值、时间均不变。",
       "checks": [
         "board-tail-arrangement-focused-pg",
-        "suffix-changed-files-eslint-types",
-        "stopped-same-board-r2-tail-handoff-and-r1-review",
+        "revision-limit-static",
         "main-maintenance-plan-unit"
       ]
     }
@@ -112,53 +109,39 @@
     {
       "id": "board-tail-arrangement-focused-pg",
       "kind": "tests",
+      "command": "TSX_DISABLE_CACHE=1 node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts tests/integration/m2b-first-development-postgres.test.ts -t \"publishes one native same-order board revision\" --maxWorkers=1 --reporter=verbose --reporter=json",
       "status": "passed",
       "exitCode": 0,
-      "command": "TSX_DISABLE_CACHE=1 node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts tests/integration/m2b-first-development-postgres.test.ts -t \"publishes one native same-order board revision\" --maxWorkers=1 --reporter=verbose --reporter=json",
-      "context": "正式装载与隔离 PostgreSQL 的一个变更直接相关用例。之前 16/16 是上一候选，不冒充本 SHA 全文件重跑。再验纸样路径、错误岗位、尾查前置、原同一尾查待办及同键。",
-      "log": "/tmp/dx-m4-16-board.4tJprY/raw/suffix-canonical.log",
-      "logSha256": "49b11b0c7dcd4f78f5e8e6865c74fa6890fa0a43ea37d194132354f30710b9f5",
-      "startedAt": "2026-12-11T14:28:35Z",
-      "endedAt": "2026-12-11T14:28:47Z",
-      "sourceFingerprint": "c9158fde3a62174800329dd8f1d63f5fd35c24a467d7e744c69f780cfa80f27c",
-      "testedHead": "95ee96f6bdb028f482960079685f557685e49b39",
+      "log": "/tmp/dx-m4-16-board.4tJprY/raw/review-green-pg.log",
+      "logSha256": "3cab87518dcd30dc1c339864b215f51deace6aca61cff392c7cf1f43491ae15e",
+      "startedAt": "2026-12-11T14:40:21Z",
+      "endedAt": "2026-12-11T14:40:32Z",
+      "sourceFingerprint": "0375737aee036b83fe1d1023a38820267800e506d5775c9c98ca48cce426fc80",
+      "testedHead": "65da77082247553f581cac686846c78da40e1e3e",
+      "context": "本地真实 PostgreSQL 和正常服务；当前 P2 小修直接受影响的用例，超过一千字符不能保存、正好一千保存并按相同字段发布、同轮资料读回；其它 15 项未重跑。",
       "passed": 1,
       "failed": 0,
       "skipped": 15,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "7ab6a74ff9fa2924e88b9bd8506ab72abf07e7a124b1ce7ac3bd73381a85e7c3"
+          "sha256": "c8922ff6c90d4fdd643fc9faabb8a1293494ec13d3b276498596110442b46c93"
         }
       ]
     },
     {
-      "id": "suffix-changed-files-eslint-types",
+      "id": "revision-limit-static",
       "kind": "command",
+      "command": "Changed paths ESLint; npm run typecheck --workspace @dx-rework/api; npm run typecheck --workspace @dx-rework/web; VITE_BASE_PATH=/ npm run build --workspace @dx-rework/web -- --outDir temporary-board-web --emptyOutDir --sourcemap false",
       "status": "passed",
       "exitCode": 0,
-      "command": "git diff --name-only -z 8044b99 HEAD -- *.ts *.tsx | xargs -0 node node_modules/eslint/bin/eslint.js --max-warnings=0 && npm run typecheck --workspace @dx-rework/api && npm run typecheck --workspace @dx-rework/web",
-      "context": "当前修补直接变更文件零 lint 告警，API 和 Web 类型检查均退出零。",
-      "log": "/tmp/dx-m4-16-board.4tJprY/raw/suffix-static.log",
-      "logSha256": "155dcb146c7b87cde51a53ca4fdf659091a7f7738702acc4dbba24131d87932c",
-      "startedAt": "2026-12-11T14:28:12Z",
-      "endedAt": "2026-12-11T14:28:48Z",
-      "sourceFingerprint": "c9158fde3a62174800329dd8f1d63f5fd35c24a467d7e744c69f780cfa80f27c",
-      "testedHead": "95ee96f6bdb028f482960079685f557685e49b39"
-    },
-    {
-      "id": "stopped-same-board-r2-tail-handoff-and-r1-review",
-      "kind": "command",
-      "status": "passed",
-      "exitCode": 0,
-      "command": "DX16_IMAGE_TRIAL=1 bash /tmp/dx-m4-16-board.4tJprY/tools/run-board-suffix.sh",
-      "context": "复用原有图合成库，旧冻结候选已实办裁板、主管派工、车板；定点修补后原文员按同一 R2 任务分派，103 实测尾查及原设计师交接实际在当前产品执行。原 R1/V3 复核完成，PostgreSQL 无串轮或重复。",
-      "log": "/tmp/dx-m4-16-board.4tJprY/raw/suffix-command.log",
-      "logSha256": "a87057418c08e2bd549fae905b5bea162a13dcbe39e7123dadadb34276174af9",
-      "startedAt": "2026-12-11T14:28:03Z",
-      "endedAt": "2026-12-11T14:28:26Z",
-      "sourceFingerprint": "c9158fde3a62174800329dd8f1d63f5fd35c24a467d7e744c69f780cfa80f27c",
-      "testedHead": "95ee96f6bdb028f482960079685f557685e49b39"
+      "log": "/tmp/dx-m4-16-board.4tJprY/raw/review-green-static.log",
+      "logSha256": "49fe18bed16b1301429de98a02b9894b3478b2e61757a01e3a1dc894afdd5f9c",
+      "startedAt": "2026-12-11T14:39:22Z",
+      "endedAt": "2026-12-11T14:39:58Z",
+      "sourceFingerprint": "0375737aee036b83fe1d1023a38820267800e506d5775c9c98ca48cce426fc80",
+      "testedHead": "65da77082247553f581cac686846c78da40e1e3e",
+      "context": "仅变更三个路径的 ESLint、API/Web 类型和实际 Web 构建，浏览器后段原实证在先前候选冻结保留。"
     },
     {
       "id": "main-maintenance-plan-unit",
