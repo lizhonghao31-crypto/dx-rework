@@ -308,7 +308,7 @@ const receivingBoardBaseSql = (exactCuts = false) => `WITH scoped_groups AS (
          SELECT DISTINCT
                 COALESCE('cut:'||batch.cutting_order_id::text,
                   'style:'||upper(btrim(batch.style_no))) AS group_key,
-                upper(btrim(batch.style_no)) AS style_key
+                ${exactCuts ? 'batch.cutting_order_id::text' : 'upper(btrim(batch.style_no))'} AS style_key
          FROM receiving_receipts receipt
          JOIN receiving_batches batch
            ON batch.receiving_batch_id=receipt.receiving_batch_id

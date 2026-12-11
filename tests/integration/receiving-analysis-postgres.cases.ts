@@ -101,7 +101,7 @@ const url = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
     try{
       await client.query("BEGIN");
       await client.query(`INSERT INTO receiving_batches(receiving_batch_id,style_no,cutting_order_id,delivery_note_quantity)
-        VALUES($1,'TWO-PO-SAME-STYLE',$4,4),($2,'TWO-PO-SAME-STYLE',$4,4),($3,'TWO-PO-SAME-STYLE',$5,7)`,
+        VALUES($1,'OLDER-PO-ALIAS',$4,4),($2,'TWO-PO-SAME-STYLE',$4,4),($3,'TWO-PO-SAME-STYLE',$5,7)`,
       [older,action,neighbor,cut,nearCut]);
       await client.query(`INSERT INTO receiving_receipts(receipt_id,receiving_batch_id,received_at,document_quantity,actual_quantity)
         VALUES($1,$4,'2026-11-01',4,2),($2,$5,'2026-11-02',4,2),($3,$6,'2026-11-03',7,7)`,
