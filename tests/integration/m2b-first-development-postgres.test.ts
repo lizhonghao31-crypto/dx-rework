@@ -407,13 +407,13 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     });
   },45_000);
 
-  async function seedInstructionOrder(merchant: string, preConfirmation = false, revision = false, pureTail: boolean | "changes" | "board" | "return" | "foreign" = false, unassignedClerk = false, craftFixture?:{quoteId:string;rowId:string;foreign?:boolean}) {
+  async function seedInstructionOrder(merchant: string, preConfirmation = false, revision = false, pureTail: boolean | "changes" | "board" | "return" | "foreign" = false, unassignedClerk = false, craftFixture?:{quoteId:string;rowId:string;foreign?:boolean;positioning?:boolean}) {
     const source = randomUUID(), order = randomUUID(), task = randomUUID(), route = randomUUID();
     const board = randomUUID(), round = randomUUID(), plan = randomUUID(), standard = randomUUID();
     const pureReviewSuffix=pureTail==="changes"?"57":pureTail==="return"?"14":pureTail==="board"?"16":pureTail==="foreign"?"16FOREIGN":"";
-    const style = craftFixture ? (craftFixture.foreign?"C2-SYNTHETIC-CRAFT-FOREIGN":"C2-SYNTHETIC-CRAFT") : unassignedClerk ? "M2B-STOPPED-CLERK-DISPATCH" : pureTail ? "M2B-STOPPED-TAIL-001"+pureReviewSuffix : revision ? "C2-REVISION-001" : preConfirmation ? "C2-PREPARATION-NEW" : "C2-CANONICAL-001";
-    const customer = craftFixture ? (craftFixture.foreign?"C2SYNTHETICCRAFTFOREIGN":"C2SYNTHETICCRAFT") : unassignedClerk ? "M2BCLERKDISPATCH" : pureTail ? "M2BSTOPPEDTAIL"+pureReviewSuffix : revision ? "C2REVISION" : preConfirmation ? "C2PREPARATION" : "C2CANONICAL", date = "2027-04-20";
-    const time = { now: "2027-01-09T15:30:00.000Z", scenarioId: null, revision: 0 };
+    const style = craftFixture ? (craftFixture.positioning?"C2-SYNTHETIC-POSITION":craftFixture.foreign?"C2-SYNTHETIC-CRAFT-FOREIGN":"C2-SYNTHETIC-CRAFT") : unassignedClerk ? "M2B-STOPPED-CLERK-DISPATCH" : pureTail ? "M2B-STOPPED-TAIL-001"+pureReviewSuffix : revision ? "C2-REVISION-001" : preConfirmation ? "C2-PREPARATION-NEW" : "C2-CANONICAL-001";
+    const customer = craftFixture ? (craftFixture.positioning?"C2SYNTHETICPOSITION":craftFixture.foreign?"C2SYNTHETICCRAFTFOREIGN":"C2SYNTHETICCRAFT") : unassignedClerk ? "M2BCLERKDISPATCH" : pureTail ? "M2BSTOPPEDTAIL"+pureReviewSuffix : revision ? "C2REVISION" : preConfirmation ? "C2PREPARATION" : "C2CANONICAL", date = "2027-04-20";
+    const time = { now: craftFixture?.positioning?new Date(Date.now()-180_000).toISOString():"2027-01-09T15:30:00.000Z", scenarioId: null, revision: 0 };
     const orderDraft = { customerCode: customer, productGroup: "男装", designStyleNo: "", temporaryStyleNo: null,
       orderDate: "2027-01-09", contractDeliveryDate: null, lines: [{
         poNumber: null, formalStyleNo: null, temporaryStyleNo: null, color: "蓝色", colorForeign: null,
@@ -1007,10 +1007,12 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     },true,undefined,true);
   }, 90_000);
 
-  async function seedStoppedPureTail(branch: true | "changes" | "board" | "return" | "foreign"){
-    const { source } = await seedInstructionOrder(merchandiser, true, false, branch);
+  async function seedStoppedPureTail(branch: true | "changes" | "board" | "return" | "foreign" | "position"){
+    const craft=branch==="position"?{quoteId:randomUUID(),rowId:randomUUID(),positioning:true}:undefined;
+    const { source } = await seedInstructionOrder(merchandiser, true, false, branch==="position"?false:branch,false,craft);
+    if(craft)await captureNativeDevelopmentCraft(db,source,2);
     const paper = randomUUID(), sewing = randomUUID(), tail = randomUUID(), artifact = randomUUID();
-    const plot = randomUUID(), photo = randomUUID(), at = "2027-01-10T00:00:00.000Z";
+    const plot = randomUUID(), photo = randomUUID(), at = branch==="position"?new Date(Date.now()-120_000).toISOString():"2027-01-10T00:00:00.000Z";
     const initial = await db.connect();
     try {
       await initial.query("BEGIN");
@@ -1089,6 +1091,48 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null,actualTime:{precision:"unknown"} };
     return {source,path,payload,tail,artifact,plot,paper};
   }
+
+  it("lets only the original designer use a saved PDF on the same original positioning task",async()=>{
+    const {source,path,artifact,paper}=await seedStoppedPureTail("position");
+    const task=randomUUID(),file=randomUUID(),route=randomUUID();
+    const at=new Date(Date.now()-60_000).toISOString();
+    await db.query(`INSERT INTO digital_production_task_access(task_id,source_id,task_kind,required_role,assignee_id,created_by)
+      VALUES($1,$2,'development_positioning','sample_designer',$3,$3)`,[task,source,candidate]);
+    await db.query(`INSERT INTO digital_production_tasks(task_id,node_key,state,route_version,occurrence,route_instance_id,entered_at,entered_quality)
+      VALUES($1,'development_positioning','ready',1,1,$2,$3,'现场登记')`,[task,route,at]);
+    await db.query("INSERT INTO digital_production_task_dependencies(task_id,predecessor_id) VALUES($1,$2)",[task,paper]);
+    await db.query("INSERT INTO digital_production_task_conditions(task_id,condition_key,stage) VALUES($1,'business_recorded','completion')",[task]);
+    await db.query(`INSERT INTO digital_development_execution_facts(fact_id,source_id,task_id,kind,payload,actor_id)
+      VALUES($1,$2,$3,'纸样完成',$4,$5)`,[randomUUID(),source,paper,{artifactRef:{id:artifact,version:1}},cutter]);
+    await withApi("stopped",async origin=>{
+      const url=path+"/craft-handoff/"+task;
+      expect((await request(origin,cutter,url)).status).toBe(404);
+      const original=await request(origin,candidate,url);
+      expect(original.status).toBe(200);
+      const view=await original.json();
+      expect(view).toMatchObject({taskId:task,artifact:{id:artifact,version:1},images:[],staged:[],steps:[{label:"印花"}]});
+      const step=view.steps[0].id;
+      // This fixture represents the ready original bytes after object-store verification. Playwright covers the real upload.
+      await db.query(`INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at)
+        VALUES($1,$2,'synthetic-position.pdf','application/pdf',100,repeat('a',64),$3,'ready',$4)`,[file,"isolated/"+file,candidate,at]);
+      await db.query(`INSERT INTO digital_development_upload_purposes(attachment_id,source_id,task_id,purpose)
+        VALUES($1,$2,$3,'定位图')`,[file,source,task]);
+      expect(await (await request(origin,candidate,url)).json()).toMatchObject({staged:[{id:file,name:"synthetic-position.pdf"}]});
+      const submit=path+"/craft-position/complete";
+      const input={taskId:task,artifactSetId:artifact,artifactVersion:1,note:"补本道原定位文件",attachmentIds:[file]};
+      expect((await request(origin,candidate,submit,{...input,uploadedPositioning:[{attachmentId:file,stepId:randomUUID()}]},"wrong-step")).status).toBe(409);
+      expect((await request(origin,cutter,submit,{...input,uploadedPositioning:[{attachmentId:file,stepId:step}]},"wrong-role")).status).toBe(404);
+      const scoped={...input,uploadedPositioning:[{attachmentId:file,stepId:step}]};
+      const completed=await request(origin,candidate,submit,scoped,"same-positioning");
+      expect(completed.status,await completed.clone().text()).toBe(200);
+      const receipt=await completed.json();
+      expect(await (await request(origin,candidate,submit,scoped,"same-positioning")).json()).toEqual(receipt);
+      const stored=await db.query(`SELECT f.payload FROM digital_development_route_facts f
+        JOIN digital_development_attachment_bindings b ON b.source_id=f.source_id AND b.attachment_id=$3
+        WHERE f.source_id=$1 AND f.task_id=$2 AND f.kind='定位图确认'`,[source,task,file]);
+      expect(stored.rows).toMatchObject([{payload:{documentVersion:2,attachmentIds:[file],stepAttachments:{[step]:[file]}}}]);
+    });
+  },45_000);
 
   it("stopped pure development lets the assigned original tail and designer continue without a formal order", async () => {
     const {source,path,payload,tail,artifact}=await seedStoppedPureTail(true);
