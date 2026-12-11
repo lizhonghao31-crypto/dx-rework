@@ -1,3 +1,4 @@
+import {NativeBoardBasisPanel} from "./native-board-revision.js";
 import {sha256Hex} from "./attachment-upload.js";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import {Button,Surface} from "@dx-rework/ui";
@@ -56,7 +57,7 @@ export function useOriginalReadback<T>(readPath:string,writePath:string,validate
 }
 export function FirstDevelopmentFixedCuttingEntry({task}:{task:FirstClerkTask}){
   const validate=useCallback((view:FirstClerkTask)=>view.taskId===task.taskId&&view.sourceId===task.sourceId&&
-    view.routeVersion===1&&view.taskKind==="development_cutting"&&view.fixedCuttingEnabled===true,[task.taskId,task.sourceId]);
+    view.routeVersion===task.routeVersion&&view.taskKind==="development_cutting"&&view.fixedCuttingEnabled===true,[task.taskId,task.sourceId,task.routeVersion]);
   const ctl=useOriginalReadback(`digital-production/tasks/${task.taskId}`,
     `digital-production/sources/${task.sourceId}/execution/complete`,validate);
   function submit(event:FormEvent<HTMLFormElement>){
@@ -65,8 +66,9 @@ export function FirstDevelopmentFixedCuttingEntry({task}:{task:FirstClerkTask}){
     const note=String(new FormData(event.currentTarget).get("note")??"").trim();
     void ctl.submit({taskId:task.taskId,note,attachmentIds:[]},view=>view.state==="completed");
   }
-  return <Shell active="我的待办"><Header title="固定裁板" badge="开发"/>
+  return <Shell active="我的待办"><Header title={task.routeVersion>1?"复版裁板":"固定裁板"} badge="开发"/>
     <Surface><a href={urls.pageUrl("ui/my-tasks")}>返回我的待办</a>
+      {task.routeVersion>1&&<NativeBoardBasisPanel task={task}/>}
       {ctl.error&&<p role="alert">{ctl.error}</p>}
       {(ctl.pending||(!ctl.view&&ctl.error))&&<Button type="button" disabled={ctl.busy} onClick={()=>void ctl.submit()}>重新核对原记录</Button>}
       {ctl.view?.state==="completed"&&<p role="status">已完成固定裁板，车板待安排。</p>}
@@ -107,6 +109,7 @@ export function FirstDevelopmentSewingEntry({task}:{task:FirstClerkTask}){
   }
   return <Shell active="我的待办"><Header title="开发车板" badge={ctl.view?.designStyleNo??"开发"}/>
     <Surface><a href={urls.pageUrl("ui/my-tasks")}>返回我的待办</a>
+      {task.routeVersion>1&&<NativeBoardBasisPanel task={task}/>}
       {(ctl.error||uploadError)&&<p role="alert">{ctl.error||uploadError}</p>}
       {(ctl.pending||(!ctl.view&&ctl.error))&&<Button type="button" disabled={ctl.busy} onClick={()=>void ctl.submit()}>重新核对原记录</Button>}
       {ctl.view?.canComplete&&<form onSubmit={e=>void complete(e)}><fieldset disabled={ctl.busy||ctl.pending||uploadBusy}>
@@ -172,6 +175,7 @@ export function FirstDevelopmentTailCheckEntry({task}:{task:FirstClerkTask}){
   }
   return <Shell active="我的待办"><Header title="板房尾查" badge={view?.designStyleNo??"开发"}/>
     <Surface><a href={urls.pageUrl("ui/my-tasks")}>返回我的待办</a>
+      {task.routeVersion>1&&<NativeBoardBasisPanel task={task}/>}
       {(ctl.error||uploadError)&&<p role="alert">{ctl.error||uploadError}</p>}
       {(ctl.pending||(!view&&ctl.error))&&<Button type="button" disabled={ctl.busy} onClick={()=>void ctl.submit()}>重新核对原记录</Button>}
       {view?.state==="ready"&&!view.canSubmit&&<p role="status">尾查依据已就绪，当前仅可核对原资料。</p>}

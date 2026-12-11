@@ -19,6 +19,7 @@ import {createClientRequestId} from "./client-request-id.js";
 import {firstDevelopmentExecutionRequest,ExecutionResponseError} from "./first-development-execution-client.js";
 import {uploadDevelopmentMaterial} from "./digital-development-upload.js";
 import {registerInternalNavigationGuard} from "./internal-navigation.js";
+import {NativeBoardRevisionControl} from "./native-board-revision.js";
 import {FirstDevelopmentCustomerFeedback} from "./first-development-size-review.js";
 import {ConfirmCustomerOrder} from "./formal-order-workspace.js";
 import "./digital-development.css";
@@ -206,7 +207,9 @@ export function DevelopmentCreateForm({options,existingDraft,onCancel,onCreated}
  const published=sheet?.status==="published";
  return <DevelopmentEntryLanguage><Surface className="development-workspace development-golden dx-designer-astryx">
   <style data-designer-style="astryx-v0.7.16">{designerAstryxCss}</style>
-  <DocumentToolbar title="创建开发单" status={published?"已发布":sheet?"草稿":"未保存"}>{null}</DocumentToolbar>
+  <DocumentToolbar title={published?"开发单资料":"创建开发单"} status={published?"已发布":sheet?"草稿":"未保存"}>
+   {published&&<NativeBoardRevisionControl key={sheet.sourceId} sourceId={sheet.sourceId} style={sheet.designStyleNo??""}/>}
+  </DocumentToolbar>
   {error&&<DocumentErrors error={error} issues={[]}/>}
   {notice&&<p role="status">{notice}</p>}
   {published&&<p role="status">开发资料已发布，订单ID：<strong>{sheet.designStyleNo}</strong></p>}

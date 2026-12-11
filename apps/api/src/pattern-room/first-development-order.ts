@@ -33,7 +33,7 @@ const conflict = (message: string): never => { throw new ApplicationError("CONFL
 
 /** The image stays on the same native development source. Link only an original
  * from the immutable first publication, never an inherited or other order's file. */
-async function bindOriginalMaterials(db: PoolClient, actor: TrustedActorContext, sourceId: string, orderId: string, roundId: string, ids: readonly string[]) {
+export async function bindDevelopmentPatternMaterials(db: PoolClient, actor: TrustedActorContext, sourceId: string, orderId: string, roundId: string, ids: readonly string[], reason="创建制作资料") {
   for (const id of [...ids].sort()) {
     const file = (await db.query<{ status: string; entity_type: string | null; entity_id: string | null; mime_type: string; own_source: boolean }>(
       `SELECT file.status,file.entity_type,file.entity_id,file.mime_type,
@@ -49,7 +49,7 @@ async function bindOriginalMaterials(db: PoolClient, actor: TrustedActorContext,
       AND (native.order_id IS DISTINCT FROM binding.order_id OR binding.order_id<>$2) LIMIT 1`, [id, orderId]);
     if (foreign.rowCount) conflict("其他订单的制作资料不能直接挪用，请上传本单资料");
     await db.query(`INSERT INTO pattern_room_attachment_bindings(order_id,round_id,attachment_id,bound_by,reason)
-      VALUES($1,$2,$3,$4,'创建制作资料') ON CONFLICT(round_id,attachment_id) DO UPDATE SET active=true`, [orderId, roundId, id, actor.actorId]);
+      VALUES($1,$2,$3,$4,$5) ON CONFLICT(round_id,attachment_id) DO UPDATE SET active=true`, [orderId, roundId, id, actor.actorId,reason]);
   }
 }
 
@@ -90,7 +90,7 @@ export async function linkFirstDevelopmentBoardInPublication(
     const { orderId, roundId } = await writeInitialPatternOrder(db, effective, "pattern", parsed,
       { designerId: scope.designer_id, now: deps.publication.businessNow() });
     await db.query("INSERT INTO digital_development_pattern_links(source_id,order_id,linked_by) VALUES($1,$2,$3)", [sourceId, orderId, effective.actorId]);
-    await bindOriginalMaterials(db, effective, sourceId, orderId, roundId, parsed.attachmentIds);
+    await bindDevelopmentPatternMaterials(db, effective, sourceId, orderId, roundId, parsed.attachmentIds);
     await deps.events.append(db, effective, {
       action: SUBMIT_ACTION, entityType: "pattern_room_order", entityId: orderId,
       after: { orderId, roundId, value: { ...parsed, developmentSourceId: sourceId, developmentRound: 1 } },

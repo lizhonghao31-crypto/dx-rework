@@ -1,3 +1,5 @@
+import {NativeBoardArrangementEntry,NativeBoardBasisPanel} from "./native-board-revision.js";
+import {NativeBoardConfirmationPanel} from "./native-board-confirmation-panel.js";
 import {FirstDevelopmentSizeReviewEntry} from "./first-development-size-review.js";
 import {FirstDevelopmentFixedCuttingEntry,FirstDevelopmentSewingEntry,FirstDevelopmentTailCheckEntry} from "./first-development-board-work.js";
 import {C2CuttingReadinessPanel} from "./c2-cutting-readiness-panel.js";
@@ -27,11 +29,12 @@ function ClerkOriginalTask({taskId}:{taskId:string}){
     const abort=new AbortController();
     void firstDevelopmentExecutionRequest<FirstClerkTask>(`digital-production/tasks/${taskId}`,"GET",undefined,undefined,abort.signal)
       .then(value=>{if(!abort.signal.aborted){
-        if(value.taskId!==taskId||(value.taskKind==="bulk_pattern"?!value.orderId:value.routeVersion!==1)||!["bulk_pattern","development_materials","development_pattern","development_sewing","development_tail_check","development_size_review","development_confirmation"].includes(value.taskKind)&&!(value.taskKind==="development_cutting"&&value.fixedCuttingEnabled))setError("此工作项不是本阶段的原核料任务");
+        if(value.taskId!==taskId||(value.taskKind==="bulk_pattern"?!value.orderId:value.routeVersion<1)||!["bulk_pattern","development_materials","development_pattern","development_sewing","development_tail_check","development_size_review","development_confirmation"].includes(value.taskKind)&&!(value.taskKind==="development_cutting"&&value.fixedCuttingEnabled))setError("此工作项不是本阶段的原核料任务");
         else setTask(value);
       }},reason=>{if(!abort.signal.aborted)setError(reason instanceof Error?reason.message:"本任务无法读取");});
     return ()=>abort.abort();
   },[taskId]);
+  if(task?.boardArrangement)return <NativeBoardArrangementEntry key={task.taskId} task={task}/>;
   if(task?.taskKind==="bulk_pattern"&&task.orderId)return <C2BulkPaperPage orderId={task.orderId} taskId={task.taskId}/>;
   if(task?.taskKind==="development_cutting"&&task.fixedCuttingEnabled)return <FirstDevelopmentFixedCuttingEntry key={task.taskId} task={task}/>;
   if(task?.taskKind==="development_sewing")return <FirstDevelopmentSewingEntry key={task.taskId} task={task}/>;
@@ -41,7 +44,9 @@ function ClerkOriginalTask({taskId}:{taskId:string}){
     const urls=createWebUrls(import.meta.env.BASE_URL);
     const path=urls.pageUrl("ui/digital-production")+"?"+new URLSearchParams({workspace:"designer",section:"create",source:task.sourceId}).toString();
     return <Shell active="我的待办"><Header title="最终设计确认" badge="开发"/><Surface>
-      <p>内部最终设计确认与客户批复分别处理。</p><a href={path}>打开本单客户评语</a>
+      <p>内部最终设计确认与客户批复分别处理。</p>
+      <NativeBoardConfirmationPanel key={task.taskId} task={task}/>
+      <a href={path}>打开本单客户评语</a>
     </Surface></Shell>;
   }
   if(task?.taskKind==="development_pattern")return <PaperEntry task={task}/>;
@@ -94,19 +99,20 @@ function ClerkDispatchEntry({task}:{task:FirstClerkTask}){
         </form>:!error&&<p role="status">当前没有已具备资格的开发文员，原核料任务仍保留。</p>}
     </Surface></Shell>;
 }
-function originalFileUrl(sourceId: string, attachmentId: string, technical = false) {
-  return urls.apiUrl(`digital-production/sources/${sourceId}/execution${technical ? "/technical" : ""}/attachments/${attachmentId}/download`);
+function originalFileUrl(sourceId: string, attachmentId: string, technical = false, taskId?:string) {
+  return urls.apiUrl(`digital-production/sources/${sourceId}/execution${technical ? "/technical" : ""}/attachments/${attachmentId}/download`)+(taskId?"?"+new URLSearchParams({taskId}):"");
 }
 
-function OriginalFiles({ sourceId, files, technical, label = "本轮原资料" }: {
+function OriginalFiles({ sourceId, files, technical, taskId, label = "本轮原资料" }: {
   sourceId: string;
   files: ReadonlyArray<{ attachmentId: string; kind: string }>;
   technical?: boolean;
+  taskId?:string;
   label?: string;
 }) {
   if (!files.length) return null;
   return <ul aria-label={label}>{files.map((file, index) => <li key={file.attachmentId}>
-    <a href={originalFileUrl(sourceId, file.attachmentId, technical)}>下载原{file.kind} {index + 1}</a>
+    <a href={originalFileUrl(sourceId, file.attachmentId, technical,taskId)}>下载原{file.kind} {index + 1}</a>
   </li>)}</ul>;
 }
 
@@ -125,14 +131,14 @@ function ClerkEntry({sourceId,task}:{sourceId:string;task?:FirstClerkTask}){
 
 
 function PaperEntry({task}:{task:FirstClerkTask}){
-  const controller=useFirstDevelopmentPaper(task.sourceId,task.taskId),{state,error,busy}=controller;
-  return <Shell active="我的待办"><Header title="开发纸样" badge={state?.sheet.designStyleNo??"开发"}/>
+  const controller=useFirstDevelopmentPaper(task.sourceId,task.taskId,task.routeVersion),{state,error,busy}=controller;
+  return <Shell active="我的待办"><Header title={task.routeVersion>1?"复版纸样":"开发纸样"} badge={state?.sheet.designStyleNo??"开发"}/>
    <Surface><a href={urls.pageUrl("ui/my-tasks")}>返回我的待办</a>
     {error&&<p role="alert">{error}</p>}
     {controller.uncertainWrite&&<Button type="button" disabled={busy} onClick={()=>void controller.recheck()}>重新核对原提交</Button>}
     {state?<><p>第 {state.sheet.roundNumber} 轮 · 原资料 V{state.sheet.version}</p>
-      <OriginalFiles sourceId={task.sourceId} files={state.sheet.document.files} technical/>
-      <OriginalFiles sourceId={task.sourceId} technical label="本轮已保存的纸样原件"
+      {task.routeVersion>1?<NativeBoardBasisPanel task={task}/>:<OriginalFiles sourceId={task.sourceId} files={state.sheet.document.files} technical/>}
+      <OriginalFiles sourceId={task.sourceId} technical {...(task.routeVersion>1?{taskId:task.taskId}:{})} label="本轮已保存的纸样原件"
         files={[...new Set(state.technical.artifacts.flatMap(item => item.body.pltAttachmentIds))].map(attachmentId => ({ attachmentId, kind: "PLT" }))}/>
       <FirstRoundOriginalPaperNode controller={controller} task={state.task}/>
       {task.materialReadinessOrderId&&<C2CuttingReadinessPanel key={task.materialReadinessOrderId}

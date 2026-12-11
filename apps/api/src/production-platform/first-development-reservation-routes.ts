@@ -1,3 +1,6 @@
+import type {NativeBoardExecution} from "./native-board-execution.js";
+import {NativeBoardArrangementInput,NativeBoardDraftInput,NativeBoardPublishInput,type NativeBoardRevisions} from "./native-board-revision.js";
+import {NativeBoardConfirmationInput,type NativeBoardConfirmation} from "./native-board-confirmation.js";
 import type {FirstDevelopmentClerkDispatch} from "./first-development-clerk-dispatch.js";
 import {C2NativeCommentInput,C2NativeReviewInput,type C2NativeTechnicalReview} from "./c2-native-technical-review.js";
 import {NativeTailPhotoSchema,NativeTailCheckSchema,type FirstDevelopmentTailCheck} from "./first-development-tail-check.js";
@@ -38,6 +41,9 @@ export type FirstDevelopmentReservationDependencies = Readonly<{
   sewing?:FirstDevelopmentSewing;
   tail?:FirstDevelopmentTailCheck;
   technicalReview?:C2NativeTechnicalReview;
+  boardConfirmation?:NativeBoardConfirmation;
+  boardRevisions?:NativeBoardRevisions;
+  boardExecution?:NativeBoardExecution;
   settings?:FirstDevelopmentSettings;
   formal?:Parameters<typeof registerFormalOrderRoutes>[1];
 }>;
@@ -153,6 +159,60 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
     app.put(`${base}/arrangement`,async request=>clerk.arrange(await actor(request,"todo:view"),sourceId(request),body(DevelopmentArrangementSchema,request.body),key(request)));
   }
 
+  const board=dependencies.boardRevisions;
+  if(board){
+    const path="/digital-production/sources/:sourceId/development";
+    const taskId=(request:FastifyRequest)=>body(z.object({taskId:z.uuid()}).strict(),request.query).taskId;
+    const round=(request:FastifyRequest)=>body(z.object({round:z.coerce.number().int().min(2)}),request.params).round;
+    app.get(path+"/rounds",async(request,reply)=>{
+      reply.header("cache-control","private, no-store");
+      return board.read(await actor(request),sourceId(request));
+    });
+    app.put(path+"/round-draft",async request=>board.save(await actor(request),sourceId(request),body(NativeBoardDraftInput,request.body),key(request)));
+    app.post(path+"/round-publish",async request=>board.publish(await actor(request),sourceId(request),body(NativeBoardPublishInput,request.body),key(request)));
+    app.get(path+"/rounds/:round/arrangement",async(request,reply)=>{
+      reply.header("cache-control","private, no-store");
+      return board.arrangement(await actor(request,"todo:view"),sourceId(request),round(request));
+    });
+    app.put(path+"/rounds/:round/arrangement",async request=>{
+      const input=body(NativeBoardArrangementInput,request.body);
+      if(input.roundNumber!==round(request))throw new ApplicationError("VALIDATION_ERROR","本轮分派编号不符",400);
+      return board.assignPaper(await actor(request,"todo:view"),sourceId(request),input,key(request));
+    });
+    app.get(path+"/rounds/:round/board-basis",async(request,reply)=>{
+      const basis=await board.taskBasis(await actor(request,"todo:view"),sourceId(request),taskId(request));
+      if(basis.roundNumber!==round(request))throw new ApplicationError("NOT_FOUND","未找到本任务发布轮次",404);
+      return reply.header("cache-control","private, no-store").send(basis);
+    });
+    const files=dependencies.attachments;
+    if(files){
+      const ids=(request:FastifyRequest)=>body(z.object({attachmentId:z.uuid()}),request.params).attachmentId;
+      app.get(path+"/board-comment-images/:attachmentId",async(request,reply)=>{
+        const trusted=await actor(request),source=sourceId(request),id=ids(request);
+        await board.authorizeReference(trusted,source,id);
+        const grant=await files.createDownloadIntent(trusted,id,async row=>row.entityType==="digital_development"&&row.entityId===source,"inline");
+        return reply.header("cache-control","private, no-store").redirect(grant.downloadUrl);
+      });
+      app.get(path+"/rounds/:round/board-basis/attachments/:attachmentId",async(request,reply)=>{
+        const trusted=await actor(request,"todo:view"),source=sourceId(request),id=ids(request);
+        const basis=await board.taskBasis(trusted,source,taskId(request));
+        if(basis.roundNumber!==round(request)||!basis.referenceImages.some(file=>file.attachmentId===id)&&
+          !basis.document.files.some(file=>file.attachmentId===id))throw new ApplicationError("NOT_FOUND","此原件不属于本任务发布的制作依据",404);
+        const grant=await files.createDownloadIntent(trusted,id,async row=>row.entityType==="digital_development"&&row.entityId===source,"inline");
+        return reply.header("cache-control","private, no-store").redirect(grant.downloadUrl);
+      });
+    }
+  }
+  const boardConfirmation=dependencies.boardConfirmation;
+  if(boardConfirmation){
+    app.get(`${baseExecution}/design-confirmation/:taskId`,async(request,reply)=>{
+      const {taskId}=body(z.object({taskId:z.uuid()}),request.params);
+      reply.header("cache-control","private, no-store");
+      return boardConfirmation.read(await actor(request,"todo:view"),sourceId(request),taskId);
+    });
+    app.post(`${baseExecution}/design-confirmation`,async request=>
+      boardConfirmation.confirm(await actor(request,"todo:view"),sourceId(request),body(NativeBoardConfirmationInput,request.body),key(request)));
+  }
   const technicalReview=dependencies.technicalReview;
   if(technicalReview){
     app.get(`${baseExecution}/technical/comments`,async(request,reply)=>{
@@ -247,7 +307,7 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
   if(paper&&files){
     app.get(`${baseExecution}/technical`,async(request,reply)=>{
       reply.header("cache-control","private, no-store");
-      return paper.read(await actor(request,"todo:view"),sourceId(request));
+      return paper.read(await actor(request,"todo:view"),sourceId(request),body(z.object({taskId:z.uuid().optional()}).strict(),request.query).taskId);
     });
     app.post(`${baseExecution}/technical/artifacts`,async request=>{
       const trusted=await actor(request,"todo:view"),source=sourceId(request),input=body(SaveTechnicalArtifactSchema,request.body);
@@ -259,6 +319,8 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
       const trusted=await actor(request,"todo:view"),source=sourceId(request),cut=dependencies.fixedCutting;
       if(cut){
         const {taskId}=body(z.object({taskId:z.uuid()}).passthrough(),request.body);
+        if(await dependencies.boardExecution?.kind(source,taskId)==="development_cutting")
+          return dependencies.boardExecution!.completeCut(trusted,source,body(FixedCuttingCompleteSchema,request.body),key(request));
         if(await cut.ownCompletionKind(trusted,source,taskId)==="development_cutting")
           return cut.complete(trusted,source,body(FixedCuttingCompleteSchema,request.body),key(request));
       }
@@ -285,7 +347,7 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
       const ids=z.object({sourceId:z.uuid(),attachmentId:z.uuid()}).strict().safeParse(request.params);
       if(!ids.success)throw new ApplicationError("VALIDATION_ERROR","附件标识不正确",400);
       const photoScope=await tail?.scopeForPhoto(trusted,source,ids.data.attachmentId)??await sewing?.scopeForPhoto(trusted,source,ids.data.attachmentId);
-      return files.finalize(trusted,ids.data.attachmentId,photoScope??paper.uploadScope(trusted,source));
+      return files.finalize(trusted,ids.data.attachmentId,photoScope??paper.uploadScope(trusted,source,body(z.object({taskId:z.uuid().optional()}).strict(),request.query).taskId));
     });
   }
   app.get(doc,async (request,reply)=>{
@@ -368,7 +430,7 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
       const trusted = await actor(request, "todo:view"), ids = identifyAttachment(request);
       const grant = await attachments.createDownloadIntent(trusted, ids.attachmentId, async file => {
         if (file.entityType !== "digital_development" || file.entityId !== ids.sourceId) return false;
-        await paper.authorizeFileDownload(trusted, ids.sourceId, ids.attachmentId, file.mimeType === "application/octet-stream");
+        await paper.authorizeFileDownload(trusted, ids.sourceId, ids.attachmentId, file.mimeType === "application/octet-stream",body(z.object({taskId:z.uuid().optional()}).strict(),request.query).taskId);
         return true;
       }, "attachment", undefined, { firstDevelopmentPaper: true });
       return reply.header("cache-control", "private, no-store").redirect(grant.downloadUrl);
