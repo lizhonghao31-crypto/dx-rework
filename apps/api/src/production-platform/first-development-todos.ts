@@ -18,6 +18,9 @@ const labels={
   development_size_review:"纸样尺寸复核",
   development_sewing:"开发车板",
   development_tail_check:"板房尾查",
+  development_pre_wash_check:"洗前实测",
+  development_washing_dispatch:"登记实际送洗",
+  development_washing:"登记外洗回收",
   development_positioning:"确认定位图",
   development_craft_dispatch:"发工艺",
   development_printing:"登记工艺完工",
@@ -116,13 +119,13 @@ export class FirstDevelopmentTodoProvider{
              OR ($8::boolean AND a.task_kind='development_sewing' AND t.state='completed')
              OR ($9::boolean AND a.task_kind='development_tail_check' AND t.state='completed')
              OR ($10::boolean AND a.task_kind='development_confirmation' AND t.state='completed')
-             OR (a.task_kind IN ('development_positioning','development_craft_dispatch') AND t.state='completed'))) ${technicalCarry})
+             OR (a.task_kind IN ('development_positioning','development_craft_dispatch','development_pre_wash_check','development_washing_dispatch','development_washing') AND t.state='completed'))) ${technicalCarry})
          AND ((t.occurrence=1 AND a.task_kind IN ('development_materials','development_pattern','development_cutting'))
            OR ($5::boolean AND a.task_kind='development_size_review')
            OR ($8::boolean AND a.task_kind='development_sewing' AND t.occurrence=1)
            OR ($9::boolean AND a.task_kind='development_tail_check' AND t.occurrence=1)
            OR ($10::boolean AND a.task_kind='development_confirmation' AND t.occurrence=1)
-           OR (a.task_kind IN ('development_positioning','development_craft_dispatch') AND t.occurrence=1))
+           OR (a.task_kind IN ('development_positioning','development_craft_dispatch','development_pre_wash_check','development_washing_dispatch','development_washing') AND t.occurrence=1))
          AND e.action='digital_development_first_published' AND e.entity_id=s.source_id::text
          AND e.after_state->>'workflowScope'=$4
          AND (a.task_kind<>'development_materials' OR d.task_id=t.task_id)

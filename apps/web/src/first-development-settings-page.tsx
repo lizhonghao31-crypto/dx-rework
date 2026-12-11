@@ -11,9 +11,11 @@ const stages=[
  ["development_confirmation","设计确认","event"],["development_accessories","开发辅料实收（选填）","work"],
  ["development_printing","印花（按需）","work"],["development_embroidery","绣花（按需）","work"],
  ["development_craft_dispatch","发工艺（按需）","included"],["development_craft_return","回收工艺（按需）","included"],
+ ["development_pre_wash_check","洗前实测（按需）","work"],["development_washing","外洗（按需）","work"],
+ ["development_washing_dispatch","送洗（按需）","included"],
  ["development_sewing_transfer","转车板","included"],["development_cycle_normal","普通开发周期","supervision"],
 ] as const;
-const optionalMinutes=new Set(["development_accessories","development_printing","development_embroidery","development_craft_dispatch","development_craft_return"]);
+const optionalMinutes=new Set(["development_accessories","development_printing","development_embroidery","development_craft_dispatch","development_craft_return","development_pre_wash_check","development_washing","development_washing_dispatch"]);
 const groups=["男装","女装","男童","女童"] as const;
 type Settings={
  version:number;

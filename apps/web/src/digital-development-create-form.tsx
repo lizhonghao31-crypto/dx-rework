@@ -1,3 +1,4 @@
+import {NativeWashQuoteAssignment} from "./native-wash-quote-assignment.js";
 import {FirstDevelopmentCraftInput} from "./first-development-craft-input.js";
 import {confirmInApp} from "./system-dialog.js";
 import {FirstDevelopmentTimeApplication} from "./order-time-application.js";
@@ -221,6 +222,7 @@ export function DevelopmentCreateForm({options,existingDraft,onCancel,onCreated}
   {notice&&<p role="status">{notice}</p>}
   {published&&<p role="status">开发资料已发布，订单ID：<strong>{sheet.designStyleNo}</strong></p>}
   {published&&<PublishedCustomerFeedback key={sheet.sourceId} sourceId={sheet.sourceId} defaultEnabled={Boolean(options.technicalReviewEnabled)}/>}
+  {published&&sheet.document?.washing==="外洗"&&<NativeWashQuoteAssignment key={sheet.sourceId} sourceId={sheet.sourceId}/>}
   {published&&options.formalEnabled&&<ConfirmCustomerOrder sheet={sheet} customers={options.customers}/>}
   {timing&&<aside aria-label="本单时效结果"><p>{timing.feasibility==="sufficient"?"本单时效充足":"本单时效待处理"}，可用 {timing.availableMinutes??"待核"} 分钟，需 {timing.requiredMinutes??"待核"} 分钟</p></aside>}
   {timing?.feasibility==="insufficient"&&timeOperation&&
@@ -261,7 +263,7 @@ export function DevelopmentCreateForm({options,existingDraft,onCancel,onCreated}
       fileKind={fileKind} setFileKind={setFileKind}
       issue={id=>mainFabricIssues.find(x=>id===`development-${x.materialId}-${x.field}`)?.message} fileIdentity={fileIdentity}
       metadataPath={id=>pictures.some(p=>p.id===id)?undefined:pathFor(id)&&pathFor(id)+"/metadata"}
-      creationView={step===1?"sheet":"requirements"} materialSupplierCatalog allowMissingFabricWidth
+      creationView={step===1?"sheet":"requirements"} allowExternalWash={document.craft==="无"&&!document.craftSteps?.length} materialSupplierCatalog allowMissingFabricWidth
       uploadHelp="选择后可预览，保存草稿或发布时上传；失败资料仍保留。"
       patternSection={step===2?<DevelopmentPatternLink busy={busy} preparing onSelection={selectPattern} selectedCategoryId={document.patternCategoryId??""}
         onCategoryChange={id=>edit({patternCategoryId:id||null})}/>:null}/>

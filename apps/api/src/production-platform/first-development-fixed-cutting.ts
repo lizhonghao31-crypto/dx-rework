@@ -102,7 +102,7 @@ export class FirstDevelopmentFixedCutting {
         i===0?"development_cutting":"development_craft:"+craft[i-1]!.step_key))&&
         graph.get("development_sewing")?.includes("development_craft:"+craft[craft.length-1]!.step_key);
       if(cut.state!=="ready" || (doc.craft!=="无"&&!craft.length) ||
-         doc.washing!=="免洗" || !(cut.has_sewing_edge||craftPath))
+         !["免洗","外洗"].includes(doc.washing) || !(cut.has_sewing_edge||craftPath))
         fail("当前不是可办理的原首轮固定裁板及车板路线");
       if(input.attachmentIds.length) fail("本地验证未接裁板图片办理，不能代用纸样附件");
 

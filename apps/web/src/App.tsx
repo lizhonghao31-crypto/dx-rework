@@ -333,6 +333,7 @@ function AppRoutes() {
     const nativeEntry=new URLSearchParams(search);
     if(craftQuoteEntry)return <AuthGate requiredAnyOf={[
       {requiredRole:"pattern_room_worker",requiredCapability:"todo:view"},
+      {requiredRole:"embroidery_washing_merchandiser",requiredCapability:"todo:view"},
       {requiredRole:"owner_group",requiredCapability:"todo:view"},
       {requiredRole:"root_superuser",requiredCapability:"todo:view"},
     ]}><Suspense fallback={<PlatformEntryChecking />}><NativeDevelopmentCraftQuotation key={search} search={search}/></Suspense></AuthGate>;

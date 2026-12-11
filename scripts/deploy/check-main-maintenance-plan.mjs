@@ -14,6 +14,14 @@ try {
   const applied = new Set(history.map(row => row.version));
   const pending = expected.filter(row => !applied.has(row.version));
   const earlierPendingSql = new Map();
+  function tableCreatedInEarlierPlan(plan,table) {
+    const created=earlierPendingSql.get(plan.tablesCreatedEarlier?.[table]);
+    const name=/^public\.[a-z_][a-z0-9_]*$/.test(table)?table.slice(7):null;
+    return Boolean(name&&created?.schema==='public'&&
+      new RegExp(`^CREATE TABLE (?:public\\.)?${name}[ \t]*\\(`,'m').test(created.sql)&&
+      !/\bSET\s+(?:LOCAL\s+|SESSION\s+)?(?:ROLE|SESSION\s+AUTHORIZATION|SEARCH_PATH)\b/i.test(created.sql)&&
+      !/\bOWNER\s+TO\b/i.test(created.sql));
+  }
   for (const row of pending) {
     const plan = plans.find(plan => plan.version === row.version && plan.checksum === row.checksum);
     if (!plan) throw Error(`MIGRATION_PLAN_REQUIRED: ${row.version}; running service untouched`);
@@ -24,16 +32,12 @@ try {
       if (result.rows[0]?.owns === true) continue;
       // Existing objects still require ownership. New objects must come from
       // an exact earlier pending plan validated under this same migrator.
-      const createdEarlier = earlierPendingSql.get(plan.tablesCreatedEarlier?.[table]);
-      const simpleTable = /^public\.[a-z_][a-z0-9_]*$/.test(table) ? table.slice(7) : null;
-      if (!result.rowCount && simpleTable && createdEarlier?.schema === 'public'
-        && new RegExp(`^CREATE TABLE (?:public\\.)?${simpleTable}[ \t]*\\(`, 'm').test(createdEarlier.sql)
-        && !/\bSET\s+(?:LOCAL\s+|SESSION\s+)?(?:ROLE|SESSION\s+AUTHORIZATION|SEARCH_PATH)\b/i.test(createdEarlier.sql)
-        && !/\bOWNER\s+TO\b/i.test(createdEarlier.sql)) continue;
+      if (!result.rowCount && tableCreatedInEarlierPlan(plan,table)) continue;
       throw Error(`MIGRATION_PERMISSION_REQUIRED: ${table}; running service untouched`);
     }
     for (const table of plan.triggerTables ?? []) {
-      const result = await client.query("SELECT has_table_privilege(current_user,$1,'TRIGGER') allowed", [table]);
+      const result = await client.query("SELECT has_table_privilege(current_user,c.oid,'TRIGGER') allowed FROM pg_class c WHERE c.oid=to_regclass($1)", [table]);
+      if (!result.rowCount && tableCreatedInEarlierPlan(plan,table)) continue;
       if (result.rows[0]?.allowed !== true) throw Error(`MIGRATION_PERMISSION_REQUIRED: table ${table} TRIGGER; running service untouched`);
     }
     if (plan.schema) {

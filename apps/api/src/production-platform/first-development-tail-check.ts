@@ -57,6 +57,12 @@ export class FirstDevelopmentTailCheck{
     AND f.route_version=1 AND f.kind='车板完成'
    WHERE a.source_id=$1 AND t.task_id=$2 AND a.assignee_id=$3 AND a.production_order_id IS NULL
     AND a.required_role=$4 AND a.task_kind=$5 AND t.route_version=1 AND t.occurrence=1 AND t.state IN ('ready','completed')
+    AND (d.document->>'washing' IS DISTINCT FROM '外洗' OR EXISTS(
+      SELECT 1 FROM digital_production_task_dependencies d2
+      JOIN digital_production_tasks wash ON wash.task_id=d2.predecessor_id AND wash.route_version=1
+        AND wash.route_instance_id=t.route_instance_id AND wash.node_key='development_washing' AND wash.state='completed'
+      JOIN digital_development_route_facts wf ON wf.task_id=wash.task_id AND wf.source_id=s.source_id AND wf.route_version=1 AND wf.kind='洗水完成'
+      WHERE d2.task_id=t.task_id))
     AND (NOT $6::boolean OR EXISTS(
       SELECT 1 FROM digital_production_orders o JOIN digital_preparation_rule_adoptions a
         ON a.resource_kind='order' AND a.resource_id=o.production_order_id AND a.creation_event_id=o.creation_event_id
@@ -180,7 +186,7 @@ export class FirstDevelopmentTailCheck{
       await db.query("INSERT INTO digital_development_attachment_bindings(attachment_id,source_id,bound_by) VALUES($1,$2,$3)",[file.attachment_id,source,actor.actorId]);
     }
     if(input.result==="退回"&&!this.tailPatch)return conflict("该旧尾查入口当前不切换到原技术补做流程");
-    const inspection={phase:"尾查",unit:table.unit,sizes:table.sizes,measurements:input.measurements,artifactRef:artifact},fact=randomUUID();
+    const inspection={phase:t.route_version===1&&DevelopmentDocumentSchema.parse(t.document).washing==="外洗"?"洗后":"尾查",unit:table.unit,sizes:table.sizes,measurements:input.measurements,artifactRef:artifact},fact=randomUUID();
     await db.query(`INSERT INTO digital_development_route_facts(fact_id,source_id,task_id,route_version,kind,payload,actor_id)
       VALUES($1,$2,$3,$4,$5,$6,$7)`,[fact,source,input.taskId,t.route_version,input.result==="退回"?"尾查退回":"尾查通过",JSON.stringify({...input,occurredAt,occurredDate,inspection}),actor.actorId]);
     if(!await ledger.setCondition(input.taskId,"business_recorded",true,occurredAt)||!await ledger.conditionsReady(input.taskId,true))

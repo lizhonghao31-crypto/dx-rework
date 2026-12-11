@@ -10,6 +10,8 @@ import {nativeFirstDevelopmentScope} from "./first-development-publication.js";
 import {nativeCraftPreviousSamplePrice,nativeCraftPricingTarget,nativeCraftWorkPrice} from "./native-development-craft-price.js";
 import {completeNativeDevelopmentCraft,confirmNativeDevelopmentCraft,receiveNativeDevelopmentCraft} from "./native-development-craft-handoff.js";
 import {TaskLifecycleRepository} from "./task-lifecycle-repository.js";
+import {applicableNativeCraftBasis,nativeCraftRequirementFingerprint,originalNativeCraftQuoteTarget,type NativeCraftBasis} from "./native-development-craft-basis.js";
+import type {QuotationAssembly,QuotationAssignment} from "@dx-rework/contracts/first-development-quotation";
 import {createNativeBoardTask} from "./native-board-revision.js";
 
 type Actor=TrustedActorContext;
@@ -45,7 +47,7 @@ type StepTask={
  sample_id:string|null;handover_id:string|null;photos:string[];work_note:string|null;problem:string|null;
 };
 type Revision={
- revision:number;attempt_id:string;unit_price:string|null;submitted_to:string|null;decision:"approved"|"returned"|null;
+ revision:number;attempt_id:string|null;unit_price:string|null;submitted_to:string|null;decision:"approved"|"returned"|null;
  supplier_id:string|null;supplier_version:number|null;note:string;decision_reason:string|null;
  mode:"in_house"|"outsourced";applicable_quantity:string|null;attachment_ids:string[];
 };
@@ -65,6 +67,14 @@ const stepSelect=`SELECT s.source_id,s.step_id,p.phase,t.task_id,w.work_task_id,
   AND finished.route_version=s.round_number AND finished.kind='工艺完成'
  LEFT JOIN digital_development_route_facts handed ON handed.task_id=t.task_id AND handed.source_id=s.source_id
   AND handed.route_version=s.round_number AND handed.kind='工艺转交文员'`;
+
+type WashQuote={
+ source_id:string;step_id:string;quote_row_id:string;quote_id:string;round_number:number;document_version:number;
+ style_no:string;designer_id:string;basis:NativeCraftBasis;assembly:QuotationAssembly;assignments:QuotationAssignment[];
+ version:number;
+};
+const washPriceRole="embroidery_washing_merchandiser";
+export const nativeWashAssignmentInput=z.object({expectedVersion:version,assigneeId:z.uuid()}).strict();
 
 export class NativeDevelopmentCraftService{
  constructor(private readonly pool:Pool,private readonly now=()=>new Date()){}
@@ -190,17 +200,78 @@ export class NativeDevelopmentCraftService{
   return await this.configuredOwner(db,true)??(await db.query<{user_id:string}>(`SELECT r.user_id FROM owner_bootstrap_consumptions r
    JOIN app_users a ON a.id=r.user_id AND NOT a.manual_access_disabled WHERE r.singleton AND access_is_root_actor(r.user_id)`)).rows[0]?.user_id??null;
  }
+ private async washQuote(db:PoolClient,source:string,row?:string,lock=false){
+  const found=(await db.query<WashQuote>(`SELECT s.source_id,s.step_id,s.quote_row_id,s.quote_id,s.round_number,s.document_version,s.basis,
+    q.assembly,q.assignments,q.version,src.design_style_no AS style_no,src.created_by AS designer_id
+   FROM digital_development_craft_steps s JOIN digital_quotation_documents q ON q.quote_id=s.quote_id AND q.source_id=s.source_id
+    AND q.production_order_id IS NULL JOIN digital_production_sources src ON src.source_id=s.source_id
+   JOIN digital_development_documents content ON content.source_id=s.source_id AND content.status='published' AND content.version=s.document_version
+   JOIN digital_development_first_publications p ON p.source_id=s.source_id JOIN audit_events e ON e.id=p.event_id
+   WHERE s.source_id=$1 AND s.kind='external_wash' AND s.round_number=1 AND content.document->>'washing'='外洗'
+    AND ($2::uuid IS NULL OR s.quote_row_id=$2)
+    AND e.action='digital_development_first_published' AND e.entity_id=s.source_id::text AND e.after_state->>'workflowScope'=$3
+   ${lock?"FOR UPDATE OF q":""}`,[source,row??null,nativeFirstDevelopmentScope])).rows;
+  if(found.length!==1)return null;
+  const t=found[0]!;
+  const effective=await applicableNativeCraftBasis(db,source,1,t.document_version,"外洗");
+  const quote=effective&&originalNativeCraftQuoteTarget(effective,t.step_id,t.assembly,t.assignments);
+  if(!effective||!quote||quote.rowId!==t.quote_row_id||nativeCraftRequirementFingerprint(t.basis)!==nativeCraftRequirementFingerprint(effective))return null;
+  return {...t,effective,author:quote.assignment.priceAssigneeId};
+ }
+ private async mayAssignWash(db:PoolClient,actor:Actor,t:WashQuote,lock:boolean){
+  return actor.authorizationCapabilities?.includes("todo:view")&&
+   (await this.root(db,actor,lock)||actor.actorId===t.designer_id&&actor.actorRoles.includes("sample_designer")&&
+     await firstDevelopmentActiveRole(db,actor.actorId,"sample_designer",lock));
+ }
+ washAssignment(actor:Actor,source:string){
+  return this.tx(false,async db=>{
+   const t=await this.washQuote(db,source);
+   if(!t||!await this.mayAssignWash(db,actor,t,false))return notFound();
+   const rows=(await db.query<{id:string;name:string}>(`SELECT DISTINCT u.id,u.display_name AS name FROM app_users u
+    JOIN user_role_assignments r ON r.user_id=u.id AND r.role_code=$1 AND r.revoked_at IS NULL
+    WHERE u.enabled ORDER BY u.display_name,u.id LIMIT 101`,[washPriceRole])).rows;
+   const people=[];
+   for(const row of rows)if(await firstDevelopmentActiveRole(db,row.id,washPriceRole))people.push(row);
+   const busy=Boolean((await db.query("SELECT 1 FROM digital_development_craft_quote_revisions WHERE step_id=$1",[t.step_id])).rowCount);
+   return {sourceId:source,rowId:t.quote_row_id,version:t.version,people,assigneeId:t.author,canAssign:!busy};
+  });
+ }
+ setWashAssignment(actor:Actor,source:string,input:z.infer<typeof nativeWashAssignmentInput>,key:string){
+  return this.tx(true,async(db,ledger)=>{
+   const t=await this.washQuote(db,source,undefined,true);
+   if(!t||!await this.mayAssignWash(db,actor,t,true))return notFound();
+   return this.command(db,ledger,actor,"development-wash-price-assign:"+source,key,input,async()=>{
+    if(t.version!==input.expectedVersion)return stale("原报价版本已变化");
+    if(!await firstDevelopmentActiveRole(db,input.assigneeId,washPriceRole,true))return stale("请选择有效绣花洗水跟单");
+    if(t.author!==input.assigneeId){
+     if((await db.query("SELECT 1 FROM digital_development_craft_quote_revisions WHERE step_id=$1",[t.step_id])).rowCount)
+      return stale("外洗报价已有记录，本次集成不改派既有原报价");
+     const next=t.assignments.map(a=>a.rowId===t.quote_row_id?{...a,priceAssigneeId:input.assigneeId}:a);
+     await db.query("UPDATE digital_quotation_documents SET assignments=$2,version=version+1,updated_by=$3,updated_at=CURRENT_TIMESTAMP WHERE quote_id=$1",
+       [t.quote_id,JSON.stringify(next),actor.actorId]);
+    }
+    return {rowId:t.quote_row_id,version:t.version+(t.author===input.assigneeId?0:1),assigneeId:input.assigneeId};
+   });
+  });
+ }
+
  private async quotationScope(db:PoolClient,actor:Actor,source:string,row:string,lock:boolean,attemptId?:string){
   if(!actor.authorizationCapabilities?.includes("todo:view"))return notFound();
-  const result=(await db.query<StepTask>(stepSelect+` WHERE s.source_id=$2 AND s.quote_row_id=$3 AND p.phase='work'
+  const normal=(await db.query<StepTask>(stepSelect+` WHERE s.source_id=$2 AND s.quote_row_id=$3 AND p.phase='work'
    AND ($4::uuid IS NULL OR w.attempt_id=$4)
    ORDER BY (w.ended_at IS NULL) DESC,w.attempt_no DESC LIMIT 1 ${lock?"FOR UPDATE OF w,t,a":""}`,
   [nativeFirstDevelopmentScope,source,row,attemptId??null])).rows[0];
-  if(!result)return notFound();
-  const resolved=await nativeCraftPricingTarget(db,{sourceId:source,stepId:result.step_id,workTaskId:result.work_task_id},lock);
+  const wash=!normal&&!attemptId?await this.washQuote(db,source,row,lock):null;
+  if(!normal&&!wash)return notFound();
+  const result=normal??{step_id:wash!.step_id,attempt_id:null,work_task_id:null,price_choice:"initial",ended_at:null,restored_at:null,
+    label:"外洗",style_no:wash!.style_no,round_number:wash!.round_number,task_id:null,assignee_id:wash!.author};
+  const resolved=normal?await nativeCraftPricingTarget(db,{sourceId:source,stepId:normal.step_id,workTaskId:normal.work_task_id},lock):
+    wash?.author?{quote_id:wash.quote_id,quote_row_id:wash.quote_row_id,authorId:wash.author,basis:wash.effective,
+      fingerprint:nativeCraftRequirementFingerprint(wash.effective),applied_price:null}:null;
   if(!resolved||resolved.quote_row_id!==row)return notFound();
-  const maker=resolved.authorId===actor.actorId&&result.assignee_id===actor.actorId&&actor.actorRoles.includes("pattern_room_worker")
-   &&await firstDevelopmentActiveRole(db,actor.actorId,"pattern_room_worker",lock);
+  const authorRole=wash?washPriceRole:"pattern_room_worker";
+  const maker=resolved.authorId===actor.actorId&&result.assignee_id===actor.actorId&&actor.actorRoles.includes(authorRole)
+   &&await firstDevelopmentActiveRole(db,actor.actorId,authorRole,lock);
   const root=await this.root(db,actor,lock);
   const approver=!root&&actor.actorRoles.includes("owner_group")&&await this.configuredOwner(db,lock)===actor.actorId;
   if(!maker&&!root&&!approver)return notFound();
@@ -213,7 +284,38 @@ export class NativeDevelopmentCraftService{
   const allowed=Boolean(current?.submitted_to&&(root||approver&&(current.submitted_to===actor.actorId||fallback)));
   const editable=!result.ended_at&&(result.price_choice==="initial"||result.price_choice==="requote"&&!result.restored_at);
   if(!maker&&!root&&!allowed&&!revisions.some(r=>r.submitted_to===actor.actorId))return notFound();
-  return {result,resolved,maker,root,approver,head,current,history:revisions,editable,allowed};
+  return {result,resolved,maker,root,approver,head,current,history:revisions,editable,allowed,authorRole};
+ }
+ async washPriceTodos(actor:Actor,id?:string):Promise<TodoResponse[]>{
+  if(!actor.actorRoles.includes(washPriceRole)||!actor.authorizationCapabilities?.includes("todo:view"))return [];
+  return this.tx(false,async db=>{
+   if(!await firstDevelopmentActiveRole(db,actor.actorId,washPriceRole))return [];
+   const {rows}=await db.query<{row_id:string;source_id:string;style:string;published_at:Date}>(`SELECT s.quote_row_id row_id,s.source_id,
+     src.design_style_no style,d.published_at FROM digital_development_craft_steps s
+     JOIN digital_quotation_documents q ON q.quote_id=s.quote_id AND q.source_id=s.source_id AND q.production_order_id IS NULL
+     JOIN digital_production_sources src ON src.source_id=s.source_id
+     JOIN digital_development_documents d ON d.source_id=s.source_id AND d.status='published' AND d.version=s.document_version
+     WHERE s.kind='external_wash' AND s.round_number=1 AND d.document->>'washing'='外洗'
+       AND ($2::uuid IS NULL OR s.quote_row_id=$2)
+       AND EXISTS(SELECT 1 FROM jsonb_array_elements(q.assignments) a WHERE a->>'rowId'=s.quote_row_id::text
+         AND a->>'priceAssigneeId'=$1::uuid::text AND a->>'priceRole'='embroidery_washing_merchandiser')`,
+   [actor.actorId,id??null]);
+   const result:TodoResponse[]=[];
+   for(const row of rows){
+    try{const q=await this.quotationScope(db,actor,row.source_id,row.row_id,false);
+     if(!q.maker||!q.editable||q.current?.submitted_to&&q.current.decision!=="returned")continue;
+    }catch(e){if(e instanceof ApplicationError&&e.statusCode===404)continue;throw e;}
+    const at=row.published_at.toISOString();
+    result.push({todoId:row.row_id,taskTitle:"编制外洗报价",todoType:"business_action",category:"digital_task",sourceEventId:row.row_id,
+      sourceAction:"digital_task",entityType:"digital_task",entityId:row.source_id,recipientUserId:actor.actorId,
+      requiredRole:washPriceRole,requiredCapability:"todo:view",
+      route:{routeName:"digital_development_craft_quote",entityId:row.source_id,todoId:row.row_id,craftRowId:row.row_id,developmentRound:1},
+      policyKey:null,dueAt:null,reminderCount:0,status:"pending",blockedReason:null,
+      orderContext:{reworkNo:null,orderNo:null,styleNo:row.style,supplierName:null,status:"待报价",updatedAt:at},
+      unread:true,version:1,createdAt:at,updatedAt:at});
+   }
+   return result;
+  });
  }
  async approvalTodos(actor:Actor,id?:string):Promise<TodoResponse[]>{
   if(!actor.authorizationCapabilities?.includes("todo:view"))return [];
@@ -224,11 +326,11 @@ export class NativeDevelopmentCraftService{
    const projected:Actor=root&&!isRootActor(actor)?{...actor,actorRoles:[...actor.actorRoles,"root_superuser"]}:actor;
    const owner=!root&&actor.actorRoles.includes("owner_group")&&await this.configuredOwner(db,false)===actor.actorId;
    if(!root&&!owner)return [];
-   const {rows}=await db.query<{revision_id:string;source_id:string;quote_row_id:string;attempt_id:string;revision:number;
-    style_no:string;label:string;round_number:number;recorded_at:Date}>(`SELECT q.revision_id,s.source_id,s.quote_row_id,w.attempt_id,
+   const {rows}=await db.query<{revision_id:string;source_id:string;quote_row_id:string;attempt_id:string|null;revision:number;
+    style_no:string;label:string;round_number:number;recorded_at:Date}>(`SELECT q.revision_id,s.source_id,s.quote_row_id,q.attempt_id,
       q.revision,src.design_style_no AS style_no,s.basis->>'label' AS label,s.round_number,q.recorded_at
     FROM digital_development_craft_quote_revisions q
-    JOIN digital_development_craft_attempts w ON w.step_id=q.step_id AND w.attempt_id=q.attempt_id AND w.ended_at IS NULL AND w.restored_at IS NULL
+    LEFT JOIN digital_development_craft_attempts w ON w.step_id=q.step_id AND w.attempt_id=q.attempt_id AND w.ended_at IS NULL AND w.restored_at IS NULL
     JOIN digital_development_craft_steps s ON s.step_id=q.step_id
     JOIN digital_production_sources src ON src.source_id=s.source_id
     JOIN digital_development_first_publications p ON p.source_id=s.source_id
@@ -236,13 +338,14 @@ export class NativeDevelopmentCraftService{
       AND a.after_state->>'workflowScope'=$3
     LEFT JOIN digital_development_craft_quote_decisions d ON d.step_id=q.step_id AND d.revision=q.revision
     WHERE q.submitted_to IS NOT NULL AND ($1 OR q.submitted_to=$2 OR access_is_root_actor(q.submitted_to))
+     AND (w.attempt_id IS NOT NULL OR q.attempt_id IS NULL AND s.kind='external_wash')
      AND d.decision_id IS NULL AND ($4::uuid IS NULL OR q.revision_id=$4)
      AND NOT EXISTS(SELECT 1 FROM digital_development_craft_quote_revisions newer WHERE newer.step_id=q.step_id AND newer.revision>q.revision)
     ORDER BY q.recorded_at,q.revision_id`,[root,actor.actorId,nativeFirstDevelopmentScope,id??null]);
    const result:TodoResponse[]=[];
    for(const row of rows){
     try{
-     const q=await this.quotationScope(db,projected,row.source_id,row.quote_row_id,false,row.attempt_id);
+     const q=await this.quotationScope(db,projected,row.source_id,row.quote_row_id,false,row.attempt_id??undefined);
      if(!q.allowed||!q.editable||q.current?.revision!==row.revision)continue;
     }catch(error){if(error instanceof ApplicationError&&error.statusCode===404)continue;throw error;}
     const at=row.recorded_at.toISOString();
@@ -250,7 +353,7 @@ export class NativeDevelopmentCraftService{
      sourceEventId:row.revision_id,sourceAction:"digital_task",entityType:"digital_task",entityId:row.source_id,
      recipientUserId:actor.actorId,requiredRole:null,requiredCapability:"todo:view",
      route:{routeName:"digital_development_craft_quote",entityId:row.source_id,todoId:row.revision_id,craftRowId:row.quote_row_id,
-      craftAttemptId:row.attempt_id,developmentRound:row.round_number},
+      ...(row.attempt_id?{craftAttemptId:row.attempt_id}:{}),developmentRound:row.round_number},
      policyKey:null,dueAt:null,reminderCount:0,status:"pending",blockedReason:null,
      orderContext:{reworkNo:null,orderNo:null,styleNo:row.style_no,supplierName:null,status:"待审批",updatedAt:at},
      unread:true,version:row.revision,createdAt:at,updatedAt:at});
@@ -301,7 +404,7 @@ export class NativeDevelopmentCraftService{
    return this.command(db,ledger,actor,`development-craft-quote:${source}:${row}:decision`,key,input,async()=>{
     if(!q.allowed||!q.editable||!q.current||q.current.decision||q.current.revision!==input.expectedVersion||
       q.head?.revision!==q.current.revision||q.current.unit_price===null)return stale("本道报价已变或已处理，请重新核对");
-    if(!await firstDevelopmentActiveRole(db,q.resolved.authorId,"pattern_room_worker",true))return stale("原报价岗位已失效");
+    if(!await firstDevelopmentActiveRole(db,q.resolved.authorId,q.authorRole,true))return stale("原报价岗位已失效");
     if(q.current.supplier_id&&input.decision==="approved"){
      await db.query("SELECT 1 FROM supplier_catalog_items WHERE supplier_id=$1 FOR SHARE",[q.current.supplier_id]);
      const vendor=(await db.query<{version:number}>("SELECT version FROM current_supplier_catalog WHERE supplier_id=$1 AND supplier_type='factory' AND active",
@@ -316,10 +419,10 @@ export class NativeDevelopmentCraftService{
       document=jsonb_set(document,'{rows}',(SELECT jsonb_agg(CASE WHEN e->>'rowId'=$2::text
        THEN e||jsonb_build_object('unitPrice',$3::text) ELSE e END ORDER BY ordinal)
        FROM jsonb_array_elements(document->'rows') WITH ORDINALITY x(e,ordinal))),
-      price_sources=jsonb_set(price_sources,ARRAY[$2::text],jsonb_build_object('actorId',$4::uuid,'role','pattern_room_worker',
+      price_sources=jsonb_set(price_sources,ARRAY[$2::text],jsonb_build_object('actorId',$4::uuid,'role',$9::text,
        'version',version+1,'recordedAt',$6::text,'secondaryCraftDecisionId',$5::uuid)),
       updated_by=$7,updated_at=$6::timestamptz WHERE quote_id=$1 AND source_id=$8 AND production_order_id IS NULL`,
-     [q.resolved.quote_id,row,q.current.unit_price,q.resolved.authorId,id,now,actor.actorId,source]);
+     [q.resolved.quote_id,row,q.current.unit_price,q.resolved.authorId,id,now,actor.actorId,source,q.authorRole]);
      if(saved.rowCount!==1)return stale("原开发报价已变化");
     }
     return {rowId:row,attemptId:q.result.attempt_id,version:input.expectedVersion,decisionId:id};

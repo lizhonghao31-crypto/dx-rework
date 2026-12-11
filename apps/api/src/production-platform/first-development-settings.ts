@@ -51,11 +51,12 @@ const scope={
   development_sewing:"work", development_tail_check:"work", development_confirmation:"event", development_accessories:"work",
   development_sewing_transfer:"included",development_cycle_normal:"supervision",
   development_printing:"work",development_embroidery:"work",development_craft_dispatch:"included",development_craft_return:"included",
+  development_pre_wash_check:"work",development_washing:"work",development_washing_dispatch:"included",
 } as const;
 const settingsNodes=z.partialRecord(z.enum(Object.keys(scope)),OrderTimeRuleSchema).superRefine((nodes,ctx)=>{
   for(const [name,kind] of Object.entries(scope)){
     const v=nodes[name];
-    if(!v&&["development_accessories","development_printing","development_embroidery","development_craft_dispatch","development_craft_return"].includes(name))continue;
+    if(!v&&["development_accessories","development_printing","development_embroidery","development_craft_dispatch","development_craft_return","development_pre_wash_check","development_washing","development_washing_dispatch"].includes(name))continue;
     if(!v||v.kind!==kind||v.minutes===null||(v.minutes>0&&!v.calendar))
       ctx.addIssue({code:"custom",path:[name],message:"请保存该原时效节点适用的时长和日历，不能修改节点性质"});
   }

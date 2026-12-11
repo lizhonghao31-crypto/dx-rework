@@ -1,3 +1,4 @@
+import {createNativeBoardTask} from "./native-board-revision.js";
 import {initialCraftSteps,initialCraftReceiptsComplete} from "./native-initial-craft-flow.js";
 import {createHash,randomUUID} from "node:crypto";
 import type {Pool,PoolClient} from "pg";
@@ -130,13 +131,14 @@ export class FirstDevelopmentSewing{
     this.ready(task);
     const document=DevelopmentDocumentSchema.parse(task.document);
     if(task.route_version===1){
-    if(document.washing!=="免洗"||((document.craft!=="无"||document.craftSteps?.length)&&
+    if(!["免洗","外洗"].includes(document.washing)||((document.craft!=="无"||document.craftSteps?.length)&&
      (!((await initialCraftSteps(db,source,task.doc_version)).length)||!await initialCraftReceiptsComplete(db,source,task.doc_version))))conflict("当前不属于本轮原免洗车板路线");
     await assertNativeDevelopmentCutHandoff(db,source,{task_id:task.cut_id,route_instance_id:task.route_instance_id,
       clerk_id:task.clerk_id,version:task.doc_version},document);
-    const route=(await db.query<{valid:boolean}>(`SELECT input_snapshot->'work' @>
-      '[{"id":"development_tail_check","dependsOn":["development_sewing"]}]'::jsonb AS valid
-      FROM digital_order_time_plan_versions WHERE source_id=$1 AND revision=1`,[source])).rows[0];
+    const route=(await db.query<{valid:boolean}>(`SELECT input_snapshot->'work' @>$2::jsonb AS valid
+      FROM digital_order_time_plan_versions WHERE source_id=$1 AND revision=1`,[source,JSON.stringify(document.washing==="外洗"?
+        [{id:"development_pre_wash_check",dependsOn:["development_sewing"]},{id:"development_washing",dependsOn:["development_pre_wash_check"]}]:
+        [{id:"development_tail_check",dependsOn:["development_sewing"]}])])).rows[0];
     if(!route?.valid)conflict("不是本轮车板后接尾查的原路线");
     }
     const bound=await db.query<{attachment_id:string;entity_type:string|null;entity_id:string|null}>(`
@@ -178,6 +180,13 @@ export class FirstDevelopmentSewing{
     await ledger.markCompleted(input.taskId,occurredAt,occurredAt?"现场登记":"缺失");
     await ledger.appendEvent({actorId:actor.actorId,taskId:input.taskId,resource,kind:"completed",occurredAt,
       quality:occurredAt?"现场登记":"缺失",payload:{note:input.note,occurredDate},corrects:null});
+    if(task.route_version===1&&document.washing==="外洗"){
+      const nextTaskId=await createNativeBoardTask(db,ledger,actor,source,task.route_instance_id,1,"development_pre_wash_check",
+        "pattern_room_tail_inspector",null,input.taskId,stamp);
+      const result={taskId:input.taskId,state:"completed",nextTaskId};
+      await ledger.appendReceipt(actor.actorId,command,key,hash,result);
+      await db.query("COMMIT");return result;
+    }
     const nextTaskId=randomUUID();
     await db.query(`INSERT INTO digital_production_task_access(task_id,source_id,task_kind,required_role,created_by)
       VALUES($1,$2,'development_tail_check','pattern_room_tail_inspector',$3)`,[nextTaskId,source,actor.actorId]);

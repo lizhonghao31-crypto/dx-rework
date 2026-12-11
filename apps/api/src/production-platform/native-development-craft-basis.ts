@@ -44,14 +44,13 @@ export function nativeCraftRequirementFingerprint(basis:NativeCraftBasis){
   requirement?[requirement.part,requirement.specification,requirement.instructions,[...requirement.attachmentIds].sort()]:null,washingMethod])).digest("hex");
 }
 export function originalNativeCraftQuoteTarget(basis:NativeCraftBasis,stepId:string,assembly:QuotationAssembly,assignments:readonly QuotationAssignment[]){
- if(basis.kind==="external_wash")return null;
  const reference=basis.catalogId?`craft:special:${basis.catalogId}`:`craft:${basis.key}`;
  const matches=Object.entries(assembly.rows).filter(([,entry])=>entry.kind==="craft"&&entry.stage==="development"&&entry.sourceRef===reference&&
   (basis.catalogId?entry.craftRef?.libraryId===basis.catalogId&&entry.craftRef.libraryVersion===basis.catalogVersion&&
    (entry.craftRef.stepId===stepId||entry.craftRef.stepId===null):!entry.craftRef));
  if(matches.length!==1)return null;
  const rowId=matches[0]![0],assigned=assignments.filter(row=>row.rowId===rowId);
- return assigned.length===1&&assigned[0]!.priceRole==="pattern_room_worker"?{rowId,assignment:assigned[0]!}:null;
+ return assigned.length===1&&assigned[0]!.priceRole===(basis.kind==="external_wash"?"embroidery_washing_merchandiser":"pattern_room_worker")?{rowId,assignment:assigned[0]!}:null;
 }
 
 type Snapshot={round_number:number;document_version:number;document:unknown;based_on_round:number|null;basis_version:number|null;board:boolean};
@@ -108,8 +107,8 @@ export async function captureNativeDevelopmentCraft(db:PoolClient,sourceId:strin
  const targets=planned.map((basis,index)=>{
   const existing=old[index];
   const stepId=existing?.step_id??randomUUID();
-  const quote=basis.kind==="external_wash"?null:originalNativeCraftQuoteTarget(basis,stepId,stored.assembly,stored.assignments);
-  if(!quote&&basis.kind!=="external_wash"||existing&&(existing.step_key!==basis.key||existing.document_version!==version||
+  const quote=originalNativeCraftQuoteTarget(basis,stepId,stored.assembly,stored.assignments);
+  if(!quote||existing&&(existing.step_key!==basis.key||existing.document_version!==version||
    !isDeepStrictEqual(existing.basis,basis)||existing.quote_row_id!==(quote?.rowId??null)))
    throw new ApplicationError("DEVELOPMENT_CRAFT_BASIS_CONFLICT","工艺没有唯一对应的原开发报价行",409);
   return {stepId,basis,quoteRowId:quote?.rowId??null};

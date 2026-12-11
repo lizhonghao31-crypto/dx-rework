@@ -4,7 +4,7 @@ import {z} from "zod";
 import type {TrustedActorContext} from "../tools/repositories.js";
 import type {AttachmentService} from "../tools/attachments.js";
 import {ApplicationError} from "../platform/errors.js";
-import {craftWorkInput,craftConfirmInput,craftReceiveInput,craftReworkInput,craftQuotationInput,craftDecisionInput,craftPhotoInput,
+import {nativeWashAssignmentInput,craftWorkInput,craftConfirmInput,craftReceiveInput,craftReworkInput,craftQuotationInput,craftDecisionInput,craftPhotoInput,
  type NativeDevelopmentCraftService} from "./native-development-craft-service.js";
 
 export function registerNativeDevelopmentCraftRoutes(app:FastifyInstance,service:NativeDevelopmentCraftService,files:AttachmentService,catalog:NativeDevelopmentCraftCatalog,
@@ -32,6 +32,12 @@ export function registerNativeDevelopmentCraftRoutes(app:FastifyInstance,service
   return catalog.list(await who(request),true);
  });
  app.post(catalogPath,async request=>catalog.save(await who(request),parse(nativeSpecialCraftInput,request.body),key(request)));
+ app.get("/digital-production/source/:sourceId/quotation/washing-assignment",async(request,reply)=>{
+  reply.header("cache-control","private, no-store");
+  return service.washAssignment(await who(request),sourceId(request));
+ });
+ app.put("/digital-production/source/:sourceId/quotation/washing-assignment",async request=>
+  service.setWashAssignment(await who(request),sourceId(request),parse(nativeWashAssignmentInput,request.body),key(request)));
  app.get(execution+"/craft-tasks/:taskId",async(request,reply)=>{
   reply.header("cache-control","private, no-store");
   return service.read(await who(request),sourceId(request),taskId(request));

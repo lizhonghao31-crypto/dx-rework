@@ -1,3 +1,4 @@
+import {NativeDevelopmentWashPage} from "./native-development-wash-page.js";
 import {NativeInitialCraftPage} from "./native-initial-craft-page.js";
 import {NativeDevelopmentCraftTask} from "./native-development-craft-page.js";
 import {NativeTailPatchTaskView} from "./native-tail-patch-panel.js";
@@ -19,6 +20,7 @@ import {ExecutionResponseError,firstDevelopmentExecutionRequest,useDevelopmentEx
 import {createWebUrls} from "../url-contract.js";
 
 const urls=createWebUrls(import.meta.env.BASE_URL);
+const washKinds=["development_pre_wash_check","development_washing_dispatch","development_washing"];
 const initialCraftKinds=["development_positioning","development_craft_dispatch"];
 const craftKinds=["development_printing","development_embroidery","development_craft_confirmation","development_craft_clerk_receipt"];
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -34,12 +36,13 @@ function ClerkOriginalTask({taskId}:{taskId:string}){
     const abort=new AbortController();
     void firstDevelopmentExecutionRequest<FirstClerkTask>(`digital-production/tasks/${taskId}`,"GET",undefined,undefined,abort.signal)
       .then(value=>{if(!abort.signal.aborted){
-        if(value.taskId!==taskId||(value.taskKind==="bulk_pattern"?!value.orderId:value.routeVersion<1)||!["bulk_pattern","development_materials","development_pattern","development_sewing","development_tail_check","development_size_review","development_confirmation","development_patch","development_patch_tail_check"].includes(value.taskKind)&&!initialCraftKinds.includes(value.taskKind)&&!craftKinds.includes(value.taskKind)&&!(value.taskKind==="development_cutting"&&value.fixedCuttingEnabled))setError("此工作项不是本阶段的原核料任务");
+        if(value.taskId!==taskId||(value.taskKind==="bulk_pattern"?!value.orderId:value.routeVersion<1)||!["bulk_pattern","development_materials","development_pattern","development_sewing","development_tail_check","development_size_review","development_confirmation","development_patch","development_patch_tail_check"].includes(value.taskKind)&&!washKinds.includes(value.taskKind)&&!initialCraftKinds.includes(value.taskKind)&&!craftKinds.includes(value.taskKind)&&!(value.taskKind==="development_cutting"&&value.fixedCuttingEnabled))setError("此工作项不是本阶段的原核料任务");
         else setTask(value);
       }},reason=>{if(!abort.signal.aborted)setError(reason instanceof Error?reason.message:"本任务无法读取");});
     return ()=>abort.abort();
   },[taskId]);
   if(task?.boardArrangement)return <NativeBoardArrangementEntry key={task.taskId} task={task}/>;
+  if(task&&washKinds.includes(task.taskKind))return <NativeDevelopmentWashPage key={task.taskId} task={task}/>;
   if(task&&initialCraftKinds.includes(task.taskKind))return <NativeInitialCraftPage key={task.taskId} task={task}/>;
   if(task&&craftKinds.includes(task.taskKind))return <NativeDevelopmentCraftTask key={task.taskId} task={task}/>;
   if(task?.taskKind==="bulk_pattern"&&task.orderId)return <C2BulkPaperPage orderId={task.orderId} taskId={task.taskId}/>;

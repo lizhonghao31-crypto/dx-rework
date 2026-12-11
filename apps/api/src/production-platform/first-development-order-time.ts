@@ -70,7 +70,7 @@ export function buildFirstDevelopmentOrderTime(input:{
   const {operation,document,company,observedAt}=input;
   if(document.quotationMode!=="automatic_v1"||!document.customerOrderDraft
       ||document.customerOrderDraft.withOrder||document.customerOrderDraft.stage==="preorder"
-      ||document.washing!=="免洗") {
+      ||document.washing!=="免洗"&&(document.washing!=="外洗"||document.craft!=="无"||Boolean(document.craftSteps?.length))) {
     throw new ApplicationError("DEVELOPMENT_PILOT_SCOPE","当前只核算本阶段纯开发首轮样板",403);
   }
   const plan=FrozenOrderTimePlanSchema.parse({version:"order-time-plan-v1",company,overrides:{},revision:1});
@@ -109,6 +109,19 @@ export function buildFirstDevelopmentOrderTime(input:{
   if(prior!=="development_cutting"){
     const row=work.find(value=>value.id===sewing)!;
     row.dependsOn=row.dependsOn.map(id=>id==="development_cutting"?prior:id);
+  }
+  if(document.washing==="外洗"){
+    const tail=work.find(value=>value.id==="development_tail_check")!;
+    tail.dependsOn=["development_washing"];
+    for(const [id,label,dependsOn] of [
+      ["development_pre_wash_check","洗前实测",[sewing]],["development_washing","外洗",["development_pre_wash_check"]],
+    ] as const){
+      work.push({id,parameterKey:id,label,stage:2,dependsOn:[...dependsOn],canonicalWorkRef:`${identity}:work:${id}`,
+        rule:plan.company.nodes[id]??null});
+    }
+    const id="development_washing_dispatch";
+    work.push({id,parameterKey:id,label:"送洗",stage:2,dependsOn:[],canonicalWorkRef:`${identity}:work:${id}`,
+      rule:plan.company.nodes[id]??null,includedIn:"development_washing",includedPosition:"start"});
   }
   const byId=new Map(work.map(node=>[node.id,node]));
   const schedule:FixedTimelineWork[]=work.map(({id,dependsOn,stage,rule,...node})=>{

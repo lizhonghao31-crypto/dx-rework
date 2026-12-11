@@ -19,7 +19,7 @@ const fail=(message:string):never=>{throw new ApplicationError("DEVELOPMENT_EXEC
 const absent=():never=>{throw new ApplicationError("NOT_FOUND","任务不存在或不在授权范围",404);};
 type Clerk={source_id:string;task_id:string;state:string;route_instance_id:string;version:number;document:unknown;design_style_no:string;designer_name:string;
   development_type:string;customer_code:string|null;temporary_style_no:string|null;published_at:Date};
-type ArrangedTask={task_id:string;state:string;assignee_id:string|null;task_kind:"development_pattern"|"development_cutting"|"development_sewing"|"development_tail_check";display_name:string|null};
+type ArrangedTask={task_id:string;state:string;assignee_id:string|null;task_kind:"development_pattern"|"development_cutting"|"development_sewing"|"development_tail_check"|"development_pre_wash_check";display_name:string|null};
 type BoardHandoff=Parameters<typeof prepareFirstDevelopmentBoardTasks>[2];
 
 export class FirstDevelopmentClerk {
@@ -78,7 +78,7 @@ export class FirstDevelopmentClerk {
     const tasks=(await db.query<ArrangedTask>(`SELECT a.task_id,t.state,a.assignee_id,a.task_kind,u.display_name
       FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id)
       LEFT JOIN app_users u ON u.id=a.assignee_id WHERE a.source_id=$1 AND t.route_instance_id=$2 AND t.route_version=1
-      AND (a.task_kind IN ('development_pattern','development_cutting') OR ($3::boolean AND a.task_kind='development_sewing') OR ($4::boolean AND a.task_kind='development_tail_check'))`,
+      AND (a.task_kind IN ('development_pattern','development_cutting') OR ($3::boolean AND a.task_kind='development_sewing') OR ($4::boolean AND a.task_kind IN ('development_tail_check','development_pre_wash_check')))`,
       [scope.source_id,scope.route_instance_id,this.nativeSewing,this.nativeTail])).rows;
     const checked=scope.state==="completed"&&Boolean((await db.query(`SELECT 1 FROM digital_development_execution_facts
       WHERE source_id=$1 AND task_id=$2 AND kind='核配通过'`,[scope.source_id,scope.task_id])).rowCount);
@@ -95,14 +95,14 @@ export class FirstDevelopmentClerk {
     }));
     return {roundNumber:1,documentVersion:scope.version,version:plan?.version??0,managerId:null,managerName:null,
       canEdit:checked,canTakeOver:false,readyToArrange:checked,unavailableReason:checked?null:"本轮核料尚未通过",
-      rows:[...await Promise.all((["development_pattern","development_cutting",...(this.nativeSewing?["development_sewing" as const]:[]),...(this.nativeTail&&tasks.some(t=>t.task_kind==="development_tail_check")?["development_tail_check" as const]:[])] as const).map(async kind=>{
+      rows:[...await Promise.all((["development_pattern","development_cutting",...(this.nativeSewing?["development_sewing" as const]:[]),...(["development_pre_wash_check","development_tail_check"] as const).filter(kind=>this.nativeTail&&tasks.some(t=>t.task_kind===kind))] as const).map(async kind=>{
         const task=tasks.find(t=>t.task_kind===kind),fixed=kind==="development_cutting";
         const assignee=task?task.assignee_id:plan?.entries[kind]??null;
-        const requiredRole=kind==="development_tail_check"?"pattern_room_tail_inspector":"pattern_room_worker";
+        const requiredRole=kind==="development_tail_check"||kind==="development_pre_wash_check"?"pattern_room_tail_inspector":"pattern_room_worker";
         const name=task?.display_name??(assignee?(await db.query<{display_name:string}>("SELECT display_name FROM app_users WHERE id=$1",[assignee])).rows[0]?.display_name:null);
-        return {kind,label:fixed?"固定裁板":kind==="development_sewing"?"车板":kind==="development_tail_check"?"尾查":"开发纸样",requiredRole,assigneeId:assignee,assigneeName:name??null,
+        return {kind,label:fixed?"固定裁板":kind==="development_sewing"?"车板":kind==="development_tail_check"?"尾查":kind==="development_pre_wash_check"?"洗前实测":"开发纸样",requiredRole,assigneeId:assignee,assigneeName:name??null,
           valid:Boolean(assignee&&await this.active(db,assignee,requiredRole)),taskId:task?.task_id??null,
-          state:task?.state??null,editable:!fixed&&(kind==="development_sewing"||kind==="development_tail_check"?(!task||task.state==="pending"):Boolean(task&&!["completed","cancelled"].includes(task.state))),fixed};
+          state:task?.state??null,editable:!fixed&&(kind==="development_sewing"||kind==="development_tail_check"||kind==="development_pre_wash_check"?(!task||task.state==="pending"):Boolean(task&&!["completed","cancelled"].includes(task.state))),fixed};
       })),...craftRows]};
   }
 
@@ -297,7 +297,8 @@ export class FirstDevelopmentClerk {
         if(changes.rowCount!==1)return fail("原车板任务已变化，请刷新");
         await activateFirstDevelopmentSewing(db,ledger,actor,source,sewing.taskId,time);
       }
-      const tail=before.rows.find(row=>row.kind==="development_tail_check"),tailPick=input.entries.find(row=>row.kind==="development_tail_check");
+      for(const inspection of ["development_pre_wash_check","development_tail_check"] as const){
+      const tail=before.rows.find(row=>row.kind===inspection),tailPick=input.entries.find(row=>row.kind===inspection);
       if(tail?.taskId&&tail.state==="pending"&&tailPick?.assigneeId&&tailPick.assigneeId!==tail.assigneeId){
         if(!await this.active(db,tailPick.assigneeId,"pattern_room_tail_inspector",true)||
            !await ledger.conditionsReady(tail.taskId,false))return fail("须使用有效原尾查人员，且原车板已完成");
@@ -309,6 +310,7 @@ export class FirstDevelopmentClerk {
         await ledger.markReady(tail.taskId,time,"现场登记",null);
         await ledger.appendEvent({actorId:actor.actorId,taskId:tail.taskId,resource:{kind:"source",id:source},
           kind:"ready",occurredAt:time,quality:"现场登记",payload:{},corrects:null});
+      }
       }
       await this.audit(db,actor,source,"development_round_arranged",{...input,version});
       return {roundNumber:1,version};

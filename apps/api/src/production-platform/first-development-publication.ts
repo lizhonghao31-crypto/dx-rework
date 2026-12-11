@@ -118,14 +118,13 @@ export async function writeInitialAutomaticQuotation(db:PoolClient,input:{
   const plans=plannedNativeDevelopmentCraft(document);
   if(!plans)return conflict("工艺项目与原制作要求不一致");
   for(const step of plans){
-    if(step.kind==="external_wash")continue;
     const sourceRef=step.catalogId?"craft:special:"+step.catalogId:"craft:"+step.key;
     const key=digest([sourceId,sourceRef]);
     const rowId=`${key.slice(0,8)}-${key.slice(8,12)}-5${key.slice(13,16)}-a${key.slice(17,20)}-${key.slice(20,32)}`;
     rows.push({rowId,section:"外发工序",category:"工艺",name:step.label,specification:"",unit:"件",supplier:"",consumption:"1",unitPrice:""});
     refs[rowId]={kind:"craft",sourceRef,basis:nativeCraftRequirementFingerprint(step),dependencyVersion:2,stage:"development",
       ...(step.catalogId?{craftRef:{libraryId:step.catalogId,libraryVersion:step.catalogVersion,stepId:null}}:{})};
-    assignments.push({rowId,technicalAssigneeId:null,priceAssigneeId:null,priceRole:"pattern_room_worker"});
+    assignments.push({rowId,technicalAssigneeId:null,priceAssigneeId:null,priceRole:step.kind==="external_wash"?"embroidery_washing_merchandiser":"pattern_room_worker"});
   }
   const output={fabricType:"",productCategory:document.template,monthSeries:"",date:document.orderDate,currency:"人民币",
     rows,freight:"0",cm:"0",salePrice:"",outsourcingScope:"",outsourcingUnitPrice:"",imageAttachmentIds:[]};

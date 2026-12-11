@@ -36,7 +36,7 @@ export async function activateFirstDevelopmentSewing(db:PoolClient,ledger:TaskLi
  const plan=row[0]!,worker=plan.assignee_id??conflict("缺原车板经办人");
  if(!await firstDevelopmentActiveRole(db,worker,"pattern_room_worker",true))conflict("车板岗位已失效");
  const document=DevelopmentDocumentSchema.parse(plan.document);
- if(document.washing!=="免洗"||((document.craft!=="无"||document.craftSteps?.length)&&
+ if(!["免洗","外洗"].includes(document.washing)||((document.craft!=="无"||document.craftSteps?.length)&&
    (!((await initialCraftSteps(db,sourceId,plan.document_version)).length)||!await initialCraftReceiptsComplete(db,sourceId,plan.document_version))))conflict("本轮不属于已接入的整件车板路线");
  await assertNativeDevelopmentCutHandoff(db,sourceId,{task_id:plan.cut_id,route_instance_id:plan.route_instance_id,
   clerk_id:plan.clerk_id,version:plan.document_version},document);

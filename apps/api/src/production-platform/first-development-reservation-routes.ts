@@ -1,3 +1,4 @@
+import {nativeWashClerkInput,nativeWashPrecheckInput,type NativeDevelopmentWash} from "./native-development-wash.js";
 import {initialCraftPositionInput,initialCraftDispatchInput,type NativeInitialCraftFlow} from "./native-initial-craft-flow.js";
 import type {NativeDevelopmentCraftCatalog} from "./native-development-craft-catalog.js";
 import {registerNativeDevelopmentCraftRoutes} from "./native-development-craft-routes.js";
@@ -40,6 +41,7 @@ export type FirstDevelopmentReservationDependencies = Readonly<{
   attachments?: AttachmentService;
   craft?: NativeDevelopmentCraftService;
   initialCraft?: NativeInitialCraftFlow;
+  wash?:NativeDevelopmentWash;
   craftCatalog?: NativeDevelopmentCraftCatalog;
   nativeTasks?:Pick<FirstDevelopmentTodoProvider,"readWorkItem">;
   clerk?:FirstDevelopmentClerk;
@@ -82,6 +84,18 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
     });
     app.post(path+"/craft-position/complete",async request=>initialCraft.finishPosition(await actor(request,"todo:view"),id(request),body(initialCraftPositionInput,request.body),key(request)));
     app.post(path+"/craft-dispatch/complete",async request=>initialCraft.send(await actor(request,"todo:view"),id(request),body(initialCraftDispatchInput,request.body),key(request)));
+  }
+  const wash=dependencies.wash;
+  if(wash){
+    const path="/digital-production/sources/:sourceId/execution";
+    const id=(request:FastifyRequest)=>body(z.object({sourceId:z.uuid()}),request.params).sourceId;
+    app.get(path+"/washing/:taskId",async(request,reply)=>{
+      reply.header("cache-control","private, no-store");
+      return wash.read(await actor(request,"todo:view"),id(request),body(z.object({taskId:z.uuid()}),request.params).taskId);
+    });
+    app.post(path+"/pre-wash-check",async request=>wash.complete(await actor(request,"todo:view"),id(request),body(nativeWashPrecheckInput,request.body),key(request),"development_pre_wash_check"));
+    app.post(path+"/send-washing",async request=>wash.complete(await actor(request,"todo:view"),id(request),body(nativeWashClerkInput,request.body),key(request),"development_washing_dispatch"));
+    app.post(path+"/receive-washing",async request=>wash.complete(await actor(request,"todo:view"),id(request),body(nativeWashClerkInput,request.body),key(request),"development_washing"));
   }
   if(dependencies.craft&&dependencies.attachments&&dependencies.craftCatalog)
     registerNativeDevelopmentCraftRoutes(app,dependencies.craft,dependencies.attachments,dependencies.craftCatalog,actor);
