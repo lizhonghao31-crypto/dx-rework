@@ -358,6 +358,49 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     expect((await db.query("SELECT count(*)::int total FROM digital_order_number_claims")).rows[0].total).toBe(0);
   });
 
+  it("saves and reopens the original numbered craft draft without creating a task or admitting it after stop", async()=>{
+    const input={developmentType:"头版",temporaryStyleNo:"M4-ORIGINAL-CRAFT-DRAFT",
+      numbering:{kind:"development",customerCode:null,productGroup:"男装",salesYear:2027,salesSeries:"P02"}};
+    let source="";
+    const document=DevelopmentDocumentSchema.parse({
+      template:"上衣",quantity:1,sampleSize:"M",orderDate:"2027-01-09",returnDate:"2027-04-20",
+      unit:"cm",sizes:["M"],measurements:[{name:"胸围",values:["98"]}],craft:"印花",washing:"免洗",
+      craftSteps:[{craftKind:"printing",sequence:1}],craftRequirements:[{stepKey:"printing",part:"左胸",specification:"5cm",instructions:"沿原版",attachmentIds:[]}],
+      interlining:"",placketInterlining:"",sewingThread:"",buttonholeThread:"",stitchDensity:"",washingIroning:"",packaging:"",
+      formalSizes:"M",casualSizes:"",mainLabel:false,mainLabelMethod:"",sizeLabel:false,careLabel:false,instructions:"",
+      materials:[],files:[],customerOrderDraft:{withOrder:false,order:{
+       customerCode:"",productGroup:"男装",designStyleNo:"",temporaryStyleNo:"M4-ORIGINAL-CRAFT-DRAFT",salesYear:2027,salesSeries:"P02",
+       orderDate:"2027-01-09",contractDeliveryDate:null,lines:[{poNumber:null,formalStyleNo:null,temporaryStyleNo:null,color:"蓝色",
+       colorForeign:null,deliveryDate:null,sizes:[{size:"M",quantity:"1"}]}]}}
+    });
+    await withApi("accepting",async origin=>{
+      const reserved=await request(origin,candidate,prefix,input,"m4-original-craft-reserve");
+      expect(reserved.status).toBe(200);
+      source=(await reserved.json()).sourceId;
+      const path="/digital-production/sources/"+source+"/development";
+      const opened=await request(origin,candidate,path);
+      expect(opened.status).toBe(200);
+      const draftDate=(await opened.json()).draftDocumentDate;
+      expect(draftDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      for(let i=0;i<2;i++){
+        const result=await request(origin,candidate,path,{expectedVersion:0,document:{...document,orderDate:draftDate}},"m4-original-craft-save","PUT");
+        expect(result.status,await result.clone().text()).toBe(200);
+        expect(await result.json()).toMatchObject({sourceId:source,version:1,status:"draft",document:{craft:"印花",craftSteps:document.craftSteps,craftRequirements:document.craftRequirements}});
+      }
+      expect([403,404]).toContain((await request(origin,retainedClerk,path)).status);
+    });
+    expect((await db.query(`SELECT COUNT(*)::int AS n FROM digital_production_task_access WHERE source_id=$1`,[source])).rows[0]).toEqual({n:0});
+    expect((await db.query(`SELECT COUNT(*)::int AS n FROM digital_development_first_publications WHERE source_id=$1`,[source])).rows[0]).toEqual({n:0});
+    await withApi("stopped",async origin=>{
+      const path="/digital-production/sources/"+source+"/development";
+      expect((await request(origin,candidate,prefix,input,"m4-original-craft-stop-new")).status).toBe(409);
+      const result=await request(origin,candidate,path);
+      expect(result.status).toBe(200);
+      expect(await result.json()).toMatchObject({sourceId:source,version:1,status:"draft",document:{craft:"印花"}});
+      expect((await request(origin,retainedClerk,"/digital-production/sources/"+source+"/execution/craft-handoff/"+randomUUID())).status).toBe(404);
+    });
+  },45_000);
+
   async function seedInstructionOrder(merchant: string, preConfirmation = false, revision = false, pureTail: boolean | "changes" | "board" | "return" | "foreign" = false, unassignedClerk = false, craftFixture?:{quoteId:string;rowId:string;foreign?:boolean}) {
     const source = randomUUID(), order = randomUUID(), task = randomUUID(), route = randomUUID();
     const board = randomUUID(), round = randomUUID(), plan = randomUUID(), standard = randomUUID();
