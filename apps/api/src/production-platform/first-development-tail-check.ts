@@ -9,7 +9,8 @@ import type {TrustedActorContext} from "../tools/repositories.js";
 import {nativeBoardTask,nativeBoardTaskKind} from "./native-board-scope.js";
 import {technicalDocumentFingerprint} from "./first-development-paper.js";
 import {firstDevelopmentActiveRole} from "./first-development-settings.js";
-import {NativeTailReturnNodes,NativeTailProblemCategories,type NativeTailPatch} from "./native-tail-patch.js";
+import type {NativeTailPatch} from "./native-tail-patch.js";
+import {NativeTailProblemCategories,NativeTailReturnNodes} from "./native-tail-return-evidence.js";
 import {TaskLifecycleRepository} from "./task-lifecycle-repository.js";
 import {stoppedFirstPublicationPending,stoppedPublishedPureFirstRound} from "./c2-stopped-first-round-scope.js";
 

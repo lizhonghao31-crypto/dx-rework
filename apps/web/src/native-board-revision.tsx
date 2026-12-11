@@ -1,3 +1,4 @@
+import {TailReturnEvidencePanel,type TailReturnEvidence} from "./tail-return-evidence.js";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import {Button,Surface} from "@dx-rework/ui";
 import {DevelopmentDocumentSchema,type DevelopmentDocument} from "@dx-rework/contracts/first-development-form";
@@ -148,7 +149,7 @@ export function NativeBoardArrangementEntry({task}:{task:FirstClerkTask}){
 }
 
 type Basis={sourceId:string;taskId:string;roundNumber:number;documentVersion:number;note:string;
- document:DevelopmentDocument;referenceImages:Array<{attachmentId:string;name:string}>};
+ document:DevelopmentDocument;referenceImages:Array<{attachmentId:string;name:string}>;tailReturn?:TailReturnEvidence};
 export function NativeBoardBasisPanel({task}:{task:FirstClerkTask}){
  const path=sourcePath(task.sourceId)+`/rounds/${task.routeVersion}/board-basis`,query="?"+new URLSearchParams({taskId:task.taskId});
  const validate=useCallback((v:Basis)=>v.sourceId===task.sourceId&&v.roundNumber===task.routeVersion&&v.taskId===task.taskId,
@@ -159,6 +160,7 @@ export function NativeBoardBasisPanel({task}:{task:FirstClerkTask}){
   {ctl.error&&<><p role="alert">{ctl.error}</p><Button type="button" onClick={()=>void ctl.submit()}>重读本轮依据</Button></>}
   {ctl.view&&<><h2>本轮制作依据 · 第 {ctl.view.roundNumber} 轮 · 资料 V{ctl.view.documentVersion}</h2>
    <p>{ctl.view.note}</p><p>{ctl.view.document.instructions}</p>
+   {ctl.view.tailReturn&&<TailReturnEvidencePanel evidence={ctl.view.tailReturn} photoUrl={link}/>}
    {!!ctl.view.referenceImages.length&&<ul aria-label="本轮发布的说明图">{ctl.view.referenceImages.map(img=><li key={img.attachmentId}>
     <a href={link(img.attachmentId)} target="_blank" rel="noreferrer">{img.name}</a></li>)}</ul>}
    {!!ctl.view.document.files.length&&<ul aria-label="本轮正式原件">{ctl.view.document.files.map(file=><li key={file.attachmentId}>

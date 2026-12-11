@@ -910,6 +910,46 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
         (SELECT count(*)::int FROM digital_production_task_access WHERE source_id=$1 AND task_kind='development_confirmation') confirmation,
         (SELECT count(*)::int FROM digital_development_rounds WHERE source_id=$1) rounds`,[source,tail]);
       expect(rows.rows).toEqual([{issues:1,returns:1,confirmation:0,rounds:0}]);
+
+      const supervisor=randomUUID();
+      await user(supervisor,"tail-return-evidence-supervisor",[]);
+      const grant=await request(origin,root,"/access/role-assignments",{userId:supervisor,roleCode:"pattern_room_supervisor",reason:"尾查依据隔离复验"});
+      expect(grant.status,await grant.clone().text()).toBe(201);
+      const {assignment_id:assignmentId}=(await db.query("SELECT assignment_id FROM user_role_assignments WHERE user_id=$1 AND role_code='pattern_room_supervisor' AND revoked_at IS NULL",[supervisor])).rows[0];
+      try{
+        const {order_id:orderId}=(await db.query("SELECT order_id FROM digital_development_pattern_links WHERE source_id=$1",[source])).rows[0];
+        const original="/pattern-room/orders/"+orderId,returns=original+"/development-tail-return";
+        const photo=payload.attachmentIds[0];
+        const evidence={note:input.note,returnNodes:input.returnNodes,problemCategories:input.problemCategories,
+          photos:[{attachmentId:photo,name:"synthetic-tail54.png"}]};
+        const forSupervisor=await request(origin,supervisor,returns);
+        expect(forSupervisor.status,await forSupervisor.clone().text()).toBe(200);
+        expect(await forSupervisor.json()).toMatchObject([{issueId:receipt.issueId,tailReturn:evidence}]);
+        expect((await request(origin,cutter,returns+"/"+receipt.issueId+"/photos/"+photo)).status).toBe(404);
+        expect((await request(origin,supervisor,returns+"/"+receipt.issueId+"/photos/"+randomUUID())).status).toBe(404);
+        const judge=await request(origin,supervisor,returns,{issueId:receipt.issueId,expectedVersion:1,decision:"patch",
+          reusableArtifacts:true,reason:"原尺寸有效，补车缝"},"confirm-tail-return-scope");
+        expect(judge.status,await judge.clone().text()).toBe(200);
+        const work=await judge.json();
+        expect(work).toMatchObject({roundNumber:1,decision:"patch"});
+        const native=await (await request(origin,supervisor,original)).json();
+        const {person_id:personId}=(await db.query("SELECT person_id FROM business_people WHERE app_user_id=$1 AND active AND person_type='internal'",[cutter])).rows[0];
+        const assign=await request(origin,supervisor,original+"/assign",{roundId:native.currentRoundId,version:native.version,personId,amount:"18"},"assign-evidence-work");
+        expect(assign.status,await assign.clone().text()).toBe(200);
+        const workerUrl=path+"/tail-patch/work/"+work.taskId;
+        const forWorker=await request(origin,cutter,workerUrl);
+        expect(forWorker.status,await forWorker.clone().text()).toBe(200);
+        expect(await forWorker.json()).toMatchObject({roundNumber:1,taskId:work.taskId,tailReturn:evidence});
+        expect((await request(origin,retainedClerk,workerUrl+"/return-photos/"+photo)).status).toBe(404);
+        expect((await request(origin,cutter,workerUrl+"/return-photos/"+randomUUID())).status).toBe(404);
+        const facts=await db.query(`SELECT after_state->'value' value FROM operation_events WHERE action='pattern_room.order.rework_requested'
+          AND entity_id=$1 AND after_state->>'roundId'=$2`,[orderId,native.currentRoundId]);
+        expect(facts.rows).toMatchObject([{value:{tailIssueId:receipt.issueId,developmentNodes:input.returnNodes,
+          developmentProblems:input.problemCategories,developmentProblem:input.note,attachments:expect.not.arrayContaining([photo])}}]);
+      }finally{
+        const revoke=await request(origin,root,"/access/role-assignments/"+assignmentId,{reason:"隔离复验完成"},undefined,"DELETE");
+        expect(revoke.status,await revoke.clone().text()).toBe(204);
+      }
     });
   },90_000);
 
@@ -978,8 +1018,10 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       const {taskId,roundNumber,documentVersion,assigneeId}=assignment;
       expect((await request(origin,retainedClerk,arrange,{taskId,roundNumber,documentVersion,assigneeId},"board-paper","PUT")).status).toBe(200);
       const scope=roundPath+"/rounds/2/board-basis?taskId="+taskId;
-      expect(await (await request(origin,cutter,scope)).json()).toMatchObject({taskId,sourceId:source,roundNumber:2,documentVersion:3,
+      const normalBoardBasis=await (await request(origin,cutter,scope)).json();
+      expect(normalBoardBasis).toMatchObject({taskId,sourceId:source,roundNumber:2,documentVersion:3,
         referenceImages:[{attachmentId:ref.attachmentId}],document:{instructions:draft.brief.instructions}});
+      expect(normalBoardBasis).not.toHaveProperty("tailReturn");
       expect((await request(origin,retainedClerk,scope)).status).toBe(404);
       expect((await request(origin,cutter,scope.replace("/rounds/2/","/rounds/3/"))).status).toBe(404);
       expect(await (await request(origin,cutter,path+"/technical?taskId="+paper)).json()).toMatchObject({sheet:{sourceId:source,roundNumber:1,version:2}});

@@ -1,3 +1,4 @@
+import {TailReturnEvidencePanel,type TailReturnEvidence} from "./tail-return-evidence.js";
 import {useCallback,useRef,useState,type FormEvent} from "react";
 import {Button,Surface} from "@dx-rework/ui";
 import type {TechnicalSizeTable} from "@dx-rework/contracts/first-development-paper";
@@ -7,9 +8,9 @@ import {Header,Shell} from "./components.js";
 import {useOriginalReadback} from "./first-development-board-work.js";
 import {firstDevelopmentExecutionRequest,type FirstClerkTask} from "./first-development-execution-client.js";
 
-type Issue={issueId:string;roundNumber:number;documentVersion:number;note:string;decision:"patch"|"new_round"|null};
+type Issue={issueId:string;roundNumber:number;documentVersion:number;note:string;decision:"patch"|"new_round"|null;tailReturn:TailReturnEvidence};
 type PatchView={sourceId:string;taskId:string;roundNumber:number;documentVersion:number;note:string;state:string;
-  result:{note:string;attachmentIds:string[]}|null;
+  result:{note:string;attachmentIds:string[]}|null;tailReturn:TailReturnEvidence;
   measurementBasis:{artifact:{id:string;version:number};table:TechnicalSizeTable}|null};
 const urls=createWebUrls(import.meta.env.BASE_URL);
 const validIssues=(value:Issue[])=>Array.isArray(value);
@@ -33,7 +34,8 @@ export function NativeTailReturnDecisionPanel({orderId,onChanged}:{orderId:strin
     {issue&&<form onSubmit={event=>void submitDecision(event)}><fieldset disabled={ctl.busy||ctl.pending}>
       <legend>尾查退回处理</legend>
       <p>第 {issue.roundNumber} 轮 · 资料 V{issue.documentVersion}</p>
-      <p>{issue.note}</p>
+      <TailReturnEvidencePanel evidence={issue.tailReturn}
+        photoUrl={id=>urls.apiUrl(path+"/"+issue.issueId+"/photos/"+id)}/>
       <label>处理方式<select value={decision} onChange={event=>setDecision(event.target.value==="patch"?"patch":"new_round")}>
         <option value="patch">局部补做，关键成果仍可沿用</option>
         <option value="new_round">关键成果不能沿用，重开下一轮</option>
@@ -86,7 +88,8 @@ export function NativeTailPatchTaskView({task}:{task:FirstClerkTask}){
     <a href={urls.pageUrl("ui/my-tasks")}>返回我的待办</a>
     {(ctl.error||uploadError)&&<p role="alert">{ctl.error||uploadError}</p>}
     {(ctl.pending||(!view&&ctl.error))&&<Button type="button" disabled={ctl.busy} onClick={()=>void ctl.submit()}>重新核对原记录</Button>}
-    {view&&<><p>第 {view.roundNumber} 轮 · 资料 V{view.documentVersion}</p><p>原尾查说明：{view.note}</p></>}
+    {view&&<><p>第 {view.roundNumber} 轮 · 资料 V{view.documentVersion}</p>
+      <TailReturnEvidencePanel evidence={view.tailReturn} photoUrl={id=>urls.apiUrl(path+"/return-photos/"+id)}/></>}
     {view?.state==="ready"&&isTail&&!view.measurementBasis&&<p role="alert">本轮已发布尺寸已不可沿用。</p>}
     {view?.state==="ready"&&(!isTail||view.measurementBasis)&&<form onSubmit={submitTask}><fieldset disabled={ctl.busy||ctl.pending||uploading}>
       {view.measurementBasis&&<><p>纸样第 {view.measurementBasis.artifact.version} 版，单位 {view.measurementBasis.table.unit}</p>

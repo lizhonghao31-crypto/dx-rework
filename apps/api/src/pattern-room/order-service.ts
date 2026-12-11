@@ -1,3 +1,4 @@
+import {tailReturnProblem} from "../production-platform/native-tail-return-evidence.js";
 import type { PatternHistorySelection } from "./order-history.js";
 import { createHash, randomUUID } from "node:crypto";
 import { DeletePatternOrderSchema, AssignPatternOrderSchema, CancelPatternOrderSchema, CreatePatternOrderSchema, CreateMiscOrderSchema, PATTERN_ROOM_ORDERS_ENABLED, PatternRoundActionSchema, RecordPatternHoursSchema, RequestPatternReworkSchema, TransferPatternOrderSchema, UpdateMiscMaterialsSchema, UpdatePatternMaterialsSchema, type PatternOrderCapability, type PatternOrderQuery, type PatternRoundAction } from "@dx-rework/contracts/pattern-orders";
@@ -388,7 +389,7 @@ export class PatternRoomOrderService {
   }){
     const effective=await authorizePatternOrder(client,actor,"pattern_room:orders:rework",this.enabled);
     const {sourceId,orderId,previousNativeRoundId,nativeRoundId,roundNumber,reason,tailIssueId}=input;
-    const prior=tailIssueId?(await client.query<PatternRoundRow>(`SELECT r.*
+    const prior=tailIssueId?(await client.query<PatternRoundRow & {tail_payload:unknown}>(`SELECT r.*,f.payload tail_payload
       FROM digital_development_patch_issues i JOIN digital_development_patch_decisions d USING(issue_id)
       JOIN digital_development_pattern_links l ON l.source_id=i.source_id AND l.order_id=i.native_order_id
       JOIN pattern_room_orders o ON o.order_id=l.order_id AND o.deleted_at IS NULL AND o.status='pending_confirmation' AND o.kind='pattern'
@@ -424,8 +425,10 @@ export class PatternRoomOrderService {
     await client.query("INSERT INTO pattern_room_node_times(node_id,round_id,stage) VALUES($1,$2,'pending_assignment')",[randomUUID(),nativeRoundId]);
     await client.query("UPDATE pattern_room_orders SET current_round_id=$2,status='pending_assignment',completed_at=NULL,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE order_id=$1",[orderId,nativeRoundId]);
     const action="pattern_room.order.rework_requested";
+    const problem=tailIssueId&&"tail_payload" in prior?tailReturnProblem(prior.tail_payload):null;
     const eventId=await this.event(client,effective,action,orderId,nativeRoundId,
-      {previousRoundId:previousNativeRoundId,sourceId,developmentRound:roundNumber,reasonCategory,attachments:kept,...(tailIssueId?{tailIssueId}:{})},undefined,reason);
+      {previousRoundId:previousNativeRoundId,sourceId,developmentRound:roundNumber,reasonCategory,attachments:kept,
+        ...(problem?{tailIssueId,developmentNodes:problem.returnNodes,developmentProblems:problem.problemCategories,developmentProblem:problem.note}:{})},undefined,reason);
     if(tailIssueId)await this.todos.completeOpenByDedupeKey(client,effective,patternTodoKey(orderId,previousNativeRoundId,"handoff"),"已退回，等待原补做或重做");
     if(this.enabled)await this.todos.actionableForUniqueDirectRole(client,effective,{
       ...this.projection(orderId,nativeRoundId,eventId,action,"assignment"),requiredRole:"pattern_room_supervisor",requiredCapability:"pattern_room:orders:assign"});

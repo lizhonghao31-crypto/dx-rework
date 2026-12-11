@@ -12,8 +12,8 @@ import {firstDevelopmentActiveRole} from "./first-development-settings.js";
 import {createNativeBoardTask,type NativeBoardRevisions} from "./native-board-revision.js";
 import {TaskLifecycleRepository} from "./task-lifecycle-repository.js";
 
-export const NativeTailReturnNodes=["核配","纸样","裁板","工艺","车板","洗水"] as const;
-export const NativeTailProblemCategories=["尺寸","版型","工艺","面料","辅料","车缝","洗水","其他"] as const;
+import {tailReturnEvidence} from "./native-tail-return-evidence.js";
+
 const mimes=["image/jpeg","image/png","image/webp"] as const;
 const attachmentIds=z.array(z.uuid()).min(1).max(20).refine(xs=>new Set(xs).size===xs.length,"照片不能重复");
 const patchKind={work:"development_patch",tail:"development_patch_tail_check"} as const;
@@ -107,8 +107,18 @@ export class NativeTailPatch {
  list(actor:Actor,order:string){return this.tx(false,async db=>{
   await this.supervisor(db,actor);
   await this.patterns.get(actor,order);
-  return (await this.issues(db,order)).map(r=>({issueId:r.issue_id,roundNumber:r.round_number,documentVersion:r.document_version,
-   note:r.payload.note,decision:r.decision}));
+  const results=[];
+  for(const r of await this.issues(db,order))results.push({issueId:r.issue_id,roundNumber:r.round_number,documentVersion:r.document_version,
+   note:r.payload.note,decision:r.decision,tailReturn:await tailReturnEvidence(db,r.source_id,r.tail_task_id,r.payload)});
+  return results;
+ });}
+ supervisorPhotoSource(actor:Actor,order:string,issueId:string,attachment:string){return this.tx(false,async db=>{
+  await this.supervisor(db,actor);
+  await this.patterns.get(actor,order);
+  const issue=(await this.issues(db,order,issueId))[0]??missing();
+  const evidence=await tailReturnEvidence(db,issue.source_id,issue.tail_task_id,issue.payload);
+  if(!evidence.photos.some(photo=>photo.attachmentId===attachment))return missing();
+  return issue.source_id;
  });}
  decide(actor:Actor,order:string,input:z.infer<typeof NativeTailPatchDecision>,key:string){
   return this.tx(true,async(db,ledger)=>{
@@ -167,8 +177,13 @@ export class NativeTailPatch {
   const result=(await db.query<{payload:{attachmentIds:string[];note:string}}>(
     "SELECT payload FROM digital_development_route_facts WHERE task_id=$1 AND source_id=$2 AND kind=$3",[task,source,kind])).rows[0]?.payload??null;
   return {sourceId:source,taskId:task,roundNumber:w.round_number,documentVersion:w.document_version,note:w.payload.note,state:w.state,result,
+   tailReturn:await tailReturnEvidence(db,w.source_id,w.tail_task_id,w.payload),
    measurementBasis:stage==="tail"?await this.basis(db,w):null};
  });}
+ async taskReturnPhoto(actor:Actor,source:string,stage:Stage,task:string,attachment:string){
+  const view=await this.read(actor,source,task,stage);
+  if(!view.tailReturn.photos.some(photo=>photo.attachmentId===attachment))return missing();
+ }
  uploadScope(actor:Actor,source:string,task:string,stage:Stage){
   return {kind:"development-photo" as const,authorize:async(db:PoolClient,attachment?:string)=>{
     const w=await this.workScope(db,actor,source,task,stage);

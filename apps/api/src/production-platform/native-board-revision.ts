@@ -1,3 +1,4 @@
+import {tailReturnEvidence} from "./native-tail-return-evidence.js";
 import {createHash,randomUUID} from "node:crypto";
 import type {Pool,PoolClient} from "pg";
 import {z} from "zod";
@@ -142,8 +143,15 @@ export class NativeBoardRevisions {
       row.commentId===ref.commentId&&row.commentVersion===ref.commentVersion&&row.roundNumber===ref.roundNumber));
     if(selected.some(ref=>!ref))return conflict("本轮发布的说明原件尚未就绪，请核授权原件");
     const document=withoutDevelopmentPrices(DevelopmentDocumentSchema.parse(task.document));
+    const returnIssue=(await db.query<{tail_task_id:string;payload:unknown}>(`SELECT i.tail_task_id,f.payload
+      FROM digital_development_patch_decisions p JOIN digital_development_patch_issues i USING(issue_id)
+      JOIN digital_development_route_facts f ON f.fact_id=i.tail_fact_id AND f.source_id=i.source_id
+        AND f.task_id=i.tail_task_id AND f.route_version=i.round_number AND f.kind='尾查退回'
+      WHERE p.decision='new_round' AND i.source_id=$1 AND p.native_order_id=$2 AND p.native_round_id=$3
+        AND i.round_number=$4-1`,[source,task.native_order_id,task.native_round_id,task.route_version])).rows[0];
     return {sourceId:source,taskId,roundNumber:task.route_version,documentVersion:task.version,
-      note:brief.note,document,referenceImages:selected.map(img=>({attachmentId:img!.attachmentId,name:img!.name}))};
+      note:brief.note,document,referenceImages:selected.map(img=>({attachmentId:img!.attachmentId,name:img!.name})),
+      ...(returnIssue?{tailReturn:await tailReturnEvidence(db,source,returnIssue.tail_task_id,returnIssue.payload)}:{})};
   });
  }
  private async arrangementTask(db:PoolClient,actor:Actor,source:string,round:number,lock:boolean,taskId:string|null){
