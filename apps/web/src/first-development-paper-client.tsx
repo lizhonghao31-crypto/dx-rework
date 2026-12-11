@@ -12,7 +12,7 @@ type PaperState={
 type Write={path:string;body:unknown;key:string};
 type Grant={attachmentId:string;uploadMethod:"POST";uploadUrl:string;uploadFields:Record<string,string>};
 
-export async function uploadFirstPaperPlot(base:string,input:File,taskScope?:{taskId:string;purpose:string}){
+export async function uploadFirstPaperPlot(base:string,input:File,taskScope?:{taskId:string;purpose:string},scopedFinalize=false){
  if(!/\.plt$/i.test(input.name)||!input.size)throw Error("请选择非空的 .plt 纸样原件");
  const file=new File([input],input.name,{type:"application/octet-stream",lastModified:input.lastModified});
  const grant=await firstDevelopmentExecutionRequest<Grant>(base+"/upload-intents","POST",
@@ -22,22 +22,22 @@ export async function uploadFirstPaperPlot(base:string,input:File,taskScope?:{ta
  for(const [key,value] of Object.entries(grant.uploadFields))form.append(key,value);
  form.append("file",file);
  if(!(await fetch(grant.uploadUrl,{method:"POST",body:form,credentials:"omit"})).ok)throw Error("PLT 上传未完成");
- await firstDevelopmentExecutionRequest(base+"/attachments/"+grant.attachmentId+"/finalize","POST");
+ await firstDevelopmentExecutionRequest(base+"/attachments/"+grant.attachmentId+"/finalize"+(scopedFinalize&&taskScope?"?"+new URLSearchParams({taskId:taskScope.taskId}):""),"POST");
  return {id:grant.attachmentId,name:file.name};
 }
 
-export function useFirstDevelopmentPaper(source:string,taskId:string){
+export function useFirstDevelopmentPaper(source:string,taskId:string,round=1){
  const base=`digital-production/sources/${source}/execution`;
  const [state,setState]=useState<PaperState|null>(null),[files,setFiles]=useState<Array<{id:string;name:string}>>([]),[busy,setBusy]=useState(false);
  const [error,setError]=useState(""),[uncertainWrite,setUncertain]=useState(false);
  const [writeOutcome,setWriteOutcome]=useState<{path:string;phase:"complete"|"unknown"}|null>(null);
  const active=useRef(false),operation=useRef<Write|null>(null),ambiguous=useRef(false);
  const load=useCallback(async(signal?:AbortSignal)=>{
-   const value=await firstDevelopmentExecutionRequest<PaperState>(base+"/technical","GET",undefined,undefined,signal);
-   if(value.sheet.sourceId!==source||value.sheet.roundNumber!==1||value.task.taskId!==taskId)throw Error("返回的制作依据不属于本人原任务");
+   const value=await firstDevelopmentExecutionRequest<PaperState>(base+"/technical"+(round>1?"?"+new URLSearchParams({taskId}):""),"GET",undefined,undefined,signal);
+   if(value.sheet.sourceId!==source||value.sheet.roundNumber!==round||value.task.taskId!==taskId)throw Error("返回的制作依据不属于本人原任务");
    if(!signal?.aborted)setState(value);
    return value;
- },[base,source,taskId]);
+ },[base,source,taskId,round]);
  useEffect(()=>{const signal=new AbortController();void load(signal.signal).catch(e=>{if(!signal.signal.aborted)setError(e.message);});return()=>signal.abort();},[load]);
  const deliver=async(op:Write)=>{
    if(active.current)return;
@@ -68,7 +68,7 @@ export function useFirstDevelopmentPaper(source:string,taskId:string){
    active.current=true;setBusy(true);setError("");
    try{
      for(const input of files){
-       const ready=await uploadFirstPaperPlot(base,input,{taskId,purpose});
+       const ready=await uploadFirstPaperPlot(base,input,{taskId,purpose},round>1);
        setFiles(previous=>[...previous,ready]);
      }
    }catch(reason){setError(reason instanceof Error?reason.message:"纸样附件校验失败");}

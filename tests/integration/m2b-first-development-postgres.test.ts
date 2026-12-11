@@ -119,7 +119,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     const browserOrigin = webPort === undefined ? origin : "http://127.0.0.1:" + webPort;
     const child = spawn(process.execPath, ["--import", "tsx", "apps/api/src/server.ts"], {
       stdio: ["ignore", "pipe", "pipe"],
-      env: { PATH: process.env.PATH, NODE_ENV: "test", HOST: "127.0.0.1", PORT: String(port),
+      env: { PATH: process.env.PATH, TSX_DISABLE_CACHE: process.env.TSX_DISABLE_CACHE, NODE_ENV: "test", HOST: "127.0.0.1", PORT: String(port),
         DATABASE_URL: scopedUrl.href, ROOT_DINGTALK_USER_ID: "uat-root", SESSION_SECRET: sessionSecret,
         ACCEPTANCE_LAB_ENABLED: "true", ACCEPTANCE_LAB_SECRET: acceptanceSecret,
         DINGTALK_CORP_ID: corp, DINGTALK_H5_APP_KEY: "isolated", DINGTALK_H5_APP_SECRET: "isolated",
@@ -198,6 +198,18 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     });
   });
 
+  function pilotFixtureSettings(){
+    const work={kind:"work",minutes:60,calendar:"beijing_sunday_excluded",reminder:{enabled:true,percent:70}};
+    const event={kind:"event",minutes:0,calendar:null,reminder:{enabled:false,percent:70}};
+    return {expectedVersion:0,reason:"M2B synthetic configuration audit",values:{
+      time:{stageBufferMinutes:30,nodes:{order_creation:event,development_materials:work,development_pattern:work,development_cutting:work,
+        development_sewing:work,development_tail_check:work,development_confirmation:event,
+        development_sewing_transfer:{...work,kind:"included"},development_cycle_normal:{...work,kind:"supervision"}}},
+      numbering:{boys:null,girls:null,designers:[{userId:candidate,code:"TT"}]},cutterId:cutter,
+      newBrand:{code:"M2BT",name:"隔离合成专用品牌",productGroups:["男装"]},
+    }};
+  }
+
   it("exposes an authorized setup path with empty migrated settings, never in default OFF", async () => {
     const route = "/digital-production/pilot-settings";
     await withApi(undefined, async origin => {
@@ -209,15 +221,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       if (setup.ok) expect(await setup.json()).toMatchObject({ version: 0, values: null });
       expect.soft((await request(origin, candidate, route)).status).toBe(403);
       expect.soft((await request(origin, retainedClerk, route)).status).toBe(403);
-      const work={kind:"work",minutes:60,calendar:"beijing_sunday_excluded",reminder:{enabled:true,percent:70}};
-      const event={kind:"event",minutes:0,calendar:null,reminder:{enabled:false,percent:70}};
-      const body={expectedVersion:0,reason:"M2B synthetic configuration audit",values:{
-        time:{stageBufferMinutes:30,nodes:{order_creation:event,development_materials:work,development_pattern:work,development_cutting:work,
-          development_sewing:work,development_tail_check:work,development_confirmation:event,
-          development_sewing_transfer:{...work,kind:"included"},development_cycle_normal:{...work,kind:"supervision"}}},
-        numbering:{boys:null,girls:null,designers:[{userId:candidate,code:"TT"}]},cutterId:cutter,
-        newBrand:{code:"M2BT",name:"隔离合成专用品牌",productGroups:["男装"]},
-      }};
+      const body=pilotFixtureSettings();
       const key="m2b-pilot-setup-integration";
       expect((await request(origin, candidate, route, body, key)).status).toBe(403);
       const wrongCutter={...body,values:{...body.values,cutterId:candidate}};
@@ -350,10 +354,10 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     expect((await db.query("SELECT count(*)::int total FROM digital_order_number_claims")).rows[0].total).toBe(0);
   });
 
-  async function seedInstructionOrder(merchant: string, preConfirmation = false, revision = false, pureTail: boolean | "changes" = false, unassignedClerk = false) {
+  async function seedInstructionOrder(merchant: string, preConfirmation = false, revision = false, pureTail: boolean | "changes" | "board" | "foreign" = false, unassignedClerk = false) {
     const source = randomUUID(), order = randomUUID(), task = randomUUID(), route = randomUUID();
     const board = randomUUID(), round = randomUUID(), plan = randomUUID(), standard = randomUUID();
-    const pureReviewSuffix=pureTail==="changes"?"57":"";
+    const pureReviewSuffix=pureTail==="changes"?"57":pureTail==="board"?"16":pureTail==="foreign"?"16FOREIGN":"";
     const style = unassignedClerk ? "M2B-STOPPED-CLERK-DISPATCH" : pureTail ? "M2B-STOPPED-TAIL-001"+pureReviewSuffix : revision ? "C2-REVISION-001" : preConfirmation ? "C2-PREPARATION-NEW" : "C2-CANONICAL-001";
     const customer = unassignedClerk ? "M2BCLERKDISPATCH" : pureTail ? "M2BSTOPPEDTAIL"+pureReviewSuffix : revision ? "C2REVISION" : preConfirmation ? "C2PREPARATION" : "C2CANONICAL", date = "2027-04-20";
     const time = { now: "2027-01-09T15:30:00.000Z", scenarioId: null, revision: 0 };
@@ -370,7 +374,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       interlining: "", placketInterlining: "", sewingThread: "", buttonholeThread: "",
       stitchDensity: "", washingIroning: "", packaging: "", formalSizes: "M", casualSizes: "",
       mainLabel: false, mainLabelMethod: "", sizeLabel: false, careLabel: false,
-      instructions: "C2 original development source", craft: "无", washing: "免洗", materials: pureTail==="changes"?[main]:[], files: [],
+      instructions: "C2 original development source", craft: "无", washing: "免洗", materials: pureTail==="changes"||pureTail==="board"?[main]:[], files: [],
       customerOrderDraft: { withOrder: false, order: orderDraft },
     });
     const reminder = { enabled: false, percent: 70 };
@@ -760,7 +764,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     },true,undefined,true);
   }, 90_000);
 
-  async function seedStoppedPureTail(branch: true | "changes"){
+  async function seedStoppedPureTail(branch: true | "changes" | "board" | "foreign"){
     const { source } = await seedInstructionOrder(merchandiser, true, false, branch);
     const paper = randomUUID(), sewing = randomUUID(), tail = randomUUID(), artifact = randomUUID();
     const plot = randomUUID(), photo = randomUUID(), at = "2027-01-10T00:00:00.000Z";
@@ -787,8 +791,33 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       }
       await initial.query("INSERT INTO digital_production_task_dependencies(task_id,predecessor_id) VALUES($1,$2)",[tail,sewing]);
       await initial.query("INSERT INTO digital_production_task_conditions(task_id,condition_key,stage) VALUES($1,'business_recorded','completion')",[tail]);
+      let nativeRoundId:string|undefined;
+      if(branch==="board"){
+        const native=(await initial.query<{order_id:string;current_round_id:string}>(`SELECT o.order_id,o.current_round_id
+          FROM digital_development_pattern_links l JOIN pattern_room_orders o USING(order_id) WHERE l.source_id=$1`,[source])).rows[0]!;
+        nativeRoundId=native.current_round_id;
+        const person=(await initial.query<{person_id:string}>(
+          "SELECT person_id FROM business_people WHERE app_user_id=$1 AND active AND person_type='internal'",[cutter])).rows[0]!;
+        expect(person?.person_id).toBeTruthy();
+        await initial.query("UPDATE pattern_room_orders SET status='pending_confirmation' WHERE order_id=$1",[native.order_id]);
+        await initial.query(`UPDATE pattern_room_rounds SET status='pending_confirmation',assigned_at=$2,assigned_by=$3,completed_at=$2 WHERE round_id=$1`,
+          [nativeRoundId,at,manager]);
+        await initial.query(`INSERT INTO pattern_room_segments(segment_id,round_id,segment_index,person_id,worker_user_id,worker_name,person_type,amount,started_at,ended_at,worker_completed_at)
+          SELECT $1,round_id,1,$2,$3,'隔离纸样工人','internal',agreed_amount,$4,$4,$4 FROM pattern_room_rounds WHERE round_id=$5`,
+          [randomUUID(),person.person_id,cutter,at,nativeRoundId]);
+        // Native node rows use the database clock. The development task fixture above uses the simulated business date.
+        await initial.query(`INSERT INTO pattern_room_node_times(node_id,round_id,stage,entered_at)
+          VALUES($1,$2,'pending_confirmation',CURRENT_TIMESTAMP-interval '1 minute')`,[randomUUID(),nativeRoundId]);
+        await initial.query(`INSERT INTO operation_events(event_id,request_id,actor_id,actor_roles,authorization_capability,action,entity_type,entity_id,after_state)
+          VALUES($1,$2,$3,ARRAY['sample_designer'],'pattern_room:orders:create','pattern_room.order.submitted','pattern_room_order',$4,$5)`,
+          [randomUUID(),randomUUID(),candidate,native.order_id,JSON.stringify({orderId:native.order_id,roundId:nativeRoundId,
+            value:{developmentSourceId:source,developmentRound:1}})]);
+        await initial.query(`INSERT INTO digital_development_material_verifications(source_id,round_number,document_version,version,
+          task_id,entries,applied_entries,changed_by) VALUES($1,1,2,1,$2,'[]','[]',$3)`,[source,materials,retainedClerk]);
+        await initial.query("INSERT INTO digital_production_task_dependencies(task_id,predecessor_id) VALUES($1,$2)",[paper,materials]);
+      }
       await initial.query(`INSERT INTO digital_development_route_facts(fact_id,source_id,task_id,route_version,kind,payload,actor_id)
-        VALUES($1,$2,$3,1,'车板完成','{}',$4)`,[randomUUID(),source,sewing,cutter]);
+        VALUES($1,$2,$3,1,'车板完成',$4,$5)`,[randomUUID(),source,sewing,JSON.stringify(nativeRoundId?{nativeRoundId}:{}),cutter]);
       for (const [id,task,mime,u,kind,bound] of [[plot,paper,"application/octet-stream",cutter,"纸样成果",true],
         [photo,tail,"image/png",revisionTailInspector,"尾查照片",false]] as const) {
         await initial.query(`INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,
@@ -815,7 +844,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     const payload = { taskId: tail, result: "通过", note: "本轮原样衣实际尾查", attachmentIds: [photo],
       measurements:[{name:"胸围",values:["98"]}],expectedArtifact:{id:artifact,version:1},
       craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null,actualTime:{precision:"unknown"} };
-    return {source,path,payload,tail,artifact,plot};
+    return {source,path,payload,tail,artifact,plot,paper};
   }
 
   it("stopped pure development lets the assigned original tail and designer continue without a formal order", async () => {
@@ -854,6 +883,108 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       (SELECT count(*)::int FROM digital_production_orders WHERE source_id=$1) AS formal`,[source])).rows[0])
       .toEqual({tail:1,confirmation:1,approval:1,review:1,formal:0});
   },90_000);
+
+  it("publishes one native same-order board revision only after real internal handoff, without consuming the original customer opinion",async()=>{
+    const supervisor=randomUUID();
+    await user(supervisor,"board-revision-supervisor",[]);
+    await withApi("stopped",async origin=>{
+      const grant=await request(origin,root,"/access/role-assignments",{userId:supervisor,roleCode:"pattern_room_supervisor",reason:"原板房主管隔离复验"});
+      expect(grant.status,await grant.clone().text()).toBe(201);
+      const hasPerson=(await db.query("SELECT 1 FROM business_people WHERE app_user_id=$1 AND active AND person_type='internal'",[cutter])).rowCount;
+      if(!hasPerson){
+        const add=await request(origin,root,"/master-data/people",{personType:"internal",appUserId:cutter,displayName:"隔离纸样工人",reason:"纸样任务隔离复验"});
+        expect(add.status,await add.clone().text()).toBe(201);
+      }
+    });
+    if(!(await db.query("SELECT 1 FROM digital_development_fixed_cutting LIMIT 1")).rowCount){
+      await withApi("accepting",async origin=>{
+        const setup=await request(origin,manager,"/digital-production/pilot-settings",pilotFixtureSettings(),"board-canonical-cutter");
+        expect(setup.status,await setup.clone().text()).toBe(200);
+      });
+    }
+    const {source,path,payload,paper,plot}=await seedStoppedPureTail("board");
+    const foreign=await seedStoppedPureTail("foreign");
+    const roundPath=`/digital-production/sources/${source}/development`;
+    const draft={basedOnRound:1,basisVersion:2,expectedDraftVersion:0,brief:{note:"本轮重做说明",instructions:"制".repeat(1000),references:[] as unknown[]}};
+    await withApi("stopped",async origin=>{
+      const tail=await request(origin,revisionTailInspector,path+"/route",payload,"board-original-tail");
+      expect(tail.status).toBe(200);
+      const {nextTaskId}=await tail.json();
+      expect(await (await request(origin,candidate,roundPath+"/rounds")).json()).toMatchObject({roundNumber:1,canStart:false});
+      expect((await request(origin,candidate,roundPath+"/round-draft",draft,"no-handoff","PUT")).status).toBe(409);
+      const original={taskId:nextTaskId,roundNumber:1,documentVersion:2,note:"原设计师真实完成内部交接"};
+      expect((await request(origin,cutter,path+"/design-confirmation",original,"wrong-worker")).status).toBe(404);
+      const confirmed=await request(origin,candidate,path+"/design-confirmation",original,"confirmed-once");
+      expect(confirmed.status,await confirmed.clone().text()).toBe(200);
+      expect(await (await request(origin,candidate,path+"/design-confirmation",original,"confirmed-once")).json()).toEqual(await confirmed.json());
+      const opinion=await request(origin,candidate,path+"/technical/comments",{roundNumber:1,scopeRef:"整款",expectedVersion:0,
+        isFinal:true,decision:"approved",text:"客户另行实际认可",evidenceRefs:payload.attachmentIds,evidenceNote:"原评语附件",occurredAt:null},"opinion-after-handoff");
+      expect(opinion.status,await opinion.clone().text()).toBe(200);
+      const {commentId}=await opinion.json();
+      const ref={commentId,commentVersion:1,roundNumber:1,attachmentId:payload.attachmentIds[0]};
+      const overLimit=await request(origin,candidate,roundPath+"/round-draft",{
+        ...draft,brief:{...draft.brief,instructions:"制".repeat(1001)},
+      },"overlong-revision-instructions","PUT");
+      expect(overLimit.status,await overLimit.clone().text()).toBe(400);
+      expect(await (await request(origin,candidate,roundPath+"/rounds")).json()).toMatchObject({draft:null});
+
+      expect((await request(origin,candidate,roundPath+"/round-draft",{...draft,brief:{...draft.brief,references:[{...ref,attachmentId:plot}]}},"unlisted-ref","PUT")).status).toBe(409);
+      const foreignTail=await request(origin,revisionTailInspector,foreign.path+"/route",foreign.payload,"foreign-tail");
+      expect(foreignTail.status,await foreignTail.clone().text()).toBe(200);
+      const foreignOpinion=await request(origin,candidate,foreign.path+"/technical/comments",{roundNumber:1,scopeRef:"整款",expectedVersion:0,
+        isFinal:true,decision:"approved",text:"另一单的合法客户认可",evidenceRefs:foreign.payload.attachmentIds,evidenceNote:"另一单原图",occurredAt:null},"foreign-opinion");
+      expect(foreignOpinion.status,await foreignOpinion.clone().text()).toBe(200);
+      const foreignRef={...ref,commentId:(await foreignOpinion.json()).commentId,attachmentId:foreign.payload.attachmentIds[0]};
+      const foreignDraft=await request(origin,candidate,roundPath+"/round-draft",{...draft,brief:{...draft.brief,references:[foreignRef]}},"foreign-ref","PUT");
+      expect(foreignDraft.status).toBe(409);
+      expect((await request(origin,candidate,roundPath+"/round-draft",{...draft,brief:{...draft.brief,references:[ref]}},"board-draft","PUT")).status).toBe(200);
+      const input={basedOnRound:1,basisVersion:2,expectedDraftVersion:1};
+      const publication=await request(origin,candidate,roundPath+"/round-publish",input,"board-publish");
+      expect(publication.status,await publication.clone().text()).toBe(200);
+      const created=await publication.json();
+      expect(created).toMatchObject({sourceId:source,roundNumber:2,documentVersion:3});
+      expect(await (await request(origin,candidate,roundPath+"/round-publish",input,"board-publish")).json()).toEqual(created);
+      expect((await request(origin,candidate,roundPath+"/round-publish",input,"board-stale-new-key")).status).toBe(409);
+      const arrange=roundPath+"/rounds/2/arrangement",assignment={...created,assigneeId:cutter};
+      const {taskId,roundNumber,documentVersion,assigneeId}=assignment;
+      expect((await request(origin,retainedClerk,arrange,{taskId,roundNumber,documentVersion,assigneeId},"board-paper","PUT")).status).toBe(200);
+      const scope=roundPath+"/rounds/2/board-basis?taskId="+taskId;
+      expect(await (await request(origin,cutter,scope)).json()).toMatchObject({taskId,sourceId:source,roundNumber:2,documentVersion:3,
+        referenceImages:[{attachmentId:ref.attachmentId}],document:{instructions:draft.brief.instructions}});
+      expect((await request(origin,retainedClerk,scope)).status).toBe(404);
+      expect((await request(origin,cutter,scope.replace("/rounds/2/","/rounds/3/"))).status).toBe(404);
+      expect(await (await request(origin,cutter,path+"/technical?taskId="+paper)).json()).toMatchObject({sheet:{sourceId:source,roundNumber:1,version:2}});
+      // Stage only the native tail handoff premise. The browser proof drives actual cutting/sewing.
+      const tailId=randomUUID();
+      await db.query(`INSERT INTO digital_production_task_access(task_id,source_id,task_kind,required_role,created_by)
+        VALUES($1,$2,'development_tail_check','pattern_room_tail_inspector',$3)`,[tailId,source,cutter]);
+      await db.query(`INSERT INTO digital_production_tasks(task_id,node_key,route_instance_id,route_version,occurrence)
+        SELECT $1,'development_tail_check',route_id,round_number,1 FROM digital_development_rounds
+        WHERE source_id=$2 AND round_number=2`,[tailId,source]);
+      await db.query("INSERT INTO digital_production_task_conditions(task_id,condition_key,stage) VALUES($1,'washing_finished','activation')",[tailId]);
+      const tailPath=arrange+"?taskId="+tailId, taskPath="/digital-production/tasks/"+tailId;
+      const tailSet={taskId:tailId,roundNumber,documentVersion,assigneeId:revisionTailInspector};
+      expect(await (await request(origin,retainedClerk,taskPath)).json()).toMatchObject({taskId:tailId,routeVersion:2,boardArrangement:true});
+      expect(await (await request(origin,retainedClerk,tailPath)).json()).toMatchObject({taskId:tailId,documentVersion,
+        candidates:[{id:revisionTailInspector}]});
+      expect((await request(origin,secondClerk,tailPath)).status).toBe(404);
+      expect((await request(origin,secondClerk,arrange,tailSet,"other-clerk","PUT")).status).toBe(404);
+      expect((await request(origin,retainedClerk,arrange,tailSet,"before-ready","PUT")).status).toBe(409);
+      await db.query("UPDATE digital_production_task_conditions SET satisfied=true,occurred_at=CURRENT_TIMESTAMP WHERE task_id=$1 AND condition_key='washing_finished'",[tailId]);
+      expect((await request(origin,retainedClerk,arrange,{...tailSet,assigneeId:cutter},"wrong-tail-role","PUT")).status).toBe(409);
+      const assigned=await request(origin,retainedClerk,arrange,tailSet,"same-r2-tail","PUT");
+      expect(assigned.status,await assigned.clone().text()).toBe(200);
+      expect(await (await request(origin,retainedClerk,arrange,tailSet,"same-r2-tail","PUT")).json()).toEqual(await assigned.json());
+      expect(await (await request(origin,revisionTailInspector,taskPath)).json()).toMatchObject({taskId:tailId,sourceId:source,routeVersion:2,state:"ready"});
+      expect((await request(origin,retainedClerk,arrange,tailSet,"already-sent","PUT")).status).toBe(409);
+
+    });
+    expect((await db.query(`SELECT a.task_kind,t.route_version FROM digital_production_tasks t
+       JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1 AND t.route_version=2 ORDER BY a.task_kind`,[source])).rows)
+      .toEqual([{task_kind:"development_cutting",route_version:2},{task_kind:"development_pattern",route_version:2},{task_kind:"development_tail_check",route_version:2}]);
+    expect((await db.query("SELECT round_number,document_version FROM digital_development_rounds WHERE source_id=$1",[source])).rows)
+      .toEqual([{round_number:2,document_version:3}]);
+  }, 120_000);
 
   it("stopped pure development records a new first changes-required and hands off its original paper revision", async () => {
     const {source,path,payload,artifact,plot}=await seedStoppedPureTail("changes");

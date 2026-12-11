@@ -87,6 +87,9 @@ import {FirstDevelopmentClerkDispatch} from "./production-platform/first-develop
 import { NativePreparationMaterialService } from "./production-platform/c2-native-preparation-material.js";
 import { C2NativeWarehouseFabric } from "./production-platform/c2-native-warehouse-fabric.js";
 import { C2NativeTechnicalReview } from "./production-platform/c2-native-technical-review.js";
+import { NativeBoardExecution } from "./production-platform/native-board-execution.js";
+import { NativeBoardRevisions } from "./production-platform/native-board-revision.js";
+import { NativeBoardConfirmation } from "./production-platform/native-board-confirmation.js";
 import { FirstDevelopmentTailCheck } from "./production-platform/first-development-tail-check.js";
 import { FirstDevelopmentSewing } from "./production-platform/first-development-sewing.js";
 import { FirstDevelopmentFixedCutting } from "./production-platform/first-development-fixed-cutting.js";
@@ -183,7 +186,7 @@ const continuePublishedPureReview=pilotMode==="stopped"&&!config.firstFormalOrde
 const showOriginalReview=nativeReviewAvailable||continueAdmittedReview||continuePublishedPureReview;
 const nativeClerkDispatch = new FirstDevelopmentClerkDispatch(database);
 const nativeDevelopmentTodos = pilotMode === "off" ? undefined : new FirstDevelopmentTodoProvider(database,
-  showOriginalReview,true,true,true,showOriginalReview,nativeCutting,continueAdmittedReview,continuePublishedPureReview,nativeClerkDispatch);
+  showOriginalReview,true,true,true,showOriginalReview,nativeCutting,continueAdmittedReview,continuePublishedPureReview,nativeClerkDispatch,true);
 const nativeTechnicalReview = showOriginalReview
   ? new C2NativeTechnicalReview(database,{review:true,revise:!nativeTailReviewLocal},
     undefined,!nativeTailReviewLocal&&!continuePublishedPureReview,continueAdmittedReview||continuePublishedPureReview,continuePublishedPureReview) : undefined;
@@ -210,13 +213,16 @@ const firstDevelopmentReservation = pilotMode === "off" || !nativeDevelopmentTod
     acceptsNewOrderTime: async client => Boolean(await currentFirstDevelopmentCompanyStandard(client)),
   }, undefined, { patternOrders }),
   attachments,
+  boardConfirmation:new NativeBoardConfirmation(database,patternOrders),
+  boardRevisions:new NativeBoardRevisions(database,patternOrders),
+  boardExecution:new NativeBoardExecution(database),
   nativeTasks: nativeDevelopmentTodos,
   clerkDispatch: nativeClerkDispatch,
   clerk: new FirstDevelopmentClerk(database,undefined,true,true),
   fixedCutting: new FirstDevelopmentFixedCutting(database,undefined,true),
   sewing: new FirstDevelopmentSewing(database),
   tail: new FirstDevelopmentTailCheck(database,undefined,showOriginalReview,!nativeTailReviewLocal&&!continuePublishedPureReview,
-    continueAdmittedReview,continuePublishedPureReview),
+    continueAdmittedReview,continuePublishedPureReview,true),
   ...(nativeTechnicalReview?{technicalReview:nativeTechnicalReview}:{}),
   paper: new FirstDevelopmentPaper(database),
   ...(config.firstFormalOrderPilotEnabled?{formal:{orders:new FormalOrderService(database),commercial:new FormalCommercialService(database,undefined,sourcingIntake),instruction:new FirstInstructionDraftService(database,nativeInstructionBasis,true,nativeInstructionPublish),

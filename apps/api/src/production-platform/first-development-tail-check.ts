@@ -6,6 +6,7 @@ import {beijingCalendarDate,isCalendarDate} from "@dx-rework/contracts/first-dev
 import {DevelopmentDocumentSchema} from "@dx-rework/contracts/first-development-form";
 import {ApplicationError} from "../platform/errors.js";
 import type {TrustedActorContext} from "../tools/repositories.js";
+import {nativeBoardTask,nativeBoardTaskKind} from "./native-board-scope.js";
 import {technicalDocumentFingerprint} from "./first-development-paper.js";
 import {firstDevelopmentActiveRole} from "./first-development-settings.js";
 import {TaskLifecycleRepository} from "./task-lifecycle-repository.js";
@@ -30,16 +31,16 @@ type Actor=TrustedActorContext;
 const role="pattern_room_tail_inspector",kind="development_tail_check";
 const missing=():never=>{throw new ApplicationError("NOT_FOUND","尾查在本人原任务范围外",404);};
 const conflict=(message:string):never=>{throw new ApplicationError("DEVELOPMENT_EXECUTION_CONFLICT",message,409);};
-type TailScope={task_id:string;state:string;route_instance_id:string;designer_id:string;version:number;
+type TailScope={task_id:string;state:string;route_instance_id:string;route_version:number;designer_id:string;version:number;
  document:unknown;design_style_no:string;entered_at:Date|null};
 type TechnicalRow={artifact_set_id:string;version:number;document_version:number;document_fingerprint:string;body:unknown};
 
 export class FirstDevelopmentTailCheck{
- constructor(private readonly pool:Pool,private readonly now=()=>new Date(),private readonly localPassEnabled=false,private readonly adoptedOnly=false,private readonly stoppedContinuation=false,private readonly stoppedPureDevelopment=false){}
+ constructor(private readonly pool:Pool,private readonly now=()=>new Date(),private readonly localPassEnabled=false,private readonly adoptedOnly=false,private readonly stoppedContinuation=false,private readonly stoppedPureDevelopment=false,private readonly boardRevisions=false){}
  private async scope(db:PoolClient,actor:Actor,source:string,id:string,lock:boolean):Promise<TailScope>{
   if(!actor.actorRoles.includes(role)||!actor.authorizationCapabilities?.includes("todo:view")||
     !await firstDevelopmentActiveRole(db,actor.actorId,role,lock))return missing();
-  const rows=(await db.query<TailScope>(`SELECT t.task_id,t.state,t.route_instance_id,t.entered_at,s.created_by designer_id,
+  const rows=(await db.query<TailScope>(`SELECT t.task_id,t.state,t.route_instance_id,t.route_version,t.entered_at,s.created_by designer_id,
    d.version,d.document,s.design_style_no
    FROM digital_production_task_access a JOIN digital_production_tasks t ON t.task_id=a.task_id
    JOIN digital_production_sources s ON s.source_id=a.source_id
@@ -58,14 +59,27 @@ export class FirstDevelopmentTailCheck{
       WHERE o.source_id=s.source_id AND o.source_round=1 AND o.source_version=d.version))
    ${this.stoppedPureDevelopment?`AND ${stoppedPublishedPureFirstRound}`:this.stoppedContinuation?`AND (t.state='completed' OR ${stoppedFirstPublicationPending})`:""}
    ${lock?"FOR UPDATE OF a,t":""}`,[source,id,actor.actorId,role,kind,this.adoptedOnly])).rows;
-  if(rows.length!==1)return missing();
-  return rows[0]!;
+  if(rows.length===1)return rows[0]!;
+  if(rows.length||!this.boardRevisions)return missing();
+  const task=await nativeBoardTask(db,actor,source,id,"development_tail_check",lock);
+  const right=(await db.query<{entered_at:Date|null;designer_id:string}>(`
+    SELECT t.entered_at,s.created_by designer_id FROM digital_production_tasks t
+    JOIN digital_production_task_dependencies edge ON edge.task_id=t.task_id
+    JOIN digital_production_tasks sewing ON sewing.task_id=edge.predecessor_id AND sewing.route_instance_id=t.route_instance_id
+      AND sewing.route_version=t.route_version AND sewing.node_key='development_sewing' AND sewing.state='completed'
+    JOIN digital_production_task_access a ON a.task_id=sewing.task_id AND a.source_id=$1
+    JOIN digital_development_route_facts evidence ON evidence.task_id=sewing.task_id AND evidence.source_id=a.source_id
+      AND evidence.route_version=t.route_version AND evidence.kind='车板完成' AND evidence.payload->>'nativeRoundId'=$3::uuid::text
+    JOIN digital_production_sources s ON s.source_id=a.source_id
+    WHERE t.task_id=$2`,[source,id,task.native_round_id])).rows;
+  if(right.length!==1)return missing();
+  return {...task,...right[0]!};
  }
  private async technical(db:PoolClient,source:string,task:TailScope,lock=false){
   const row=(await db.query<TechnicalRow>(`SELECT v.artifact_set_id,v.version,v.document_version,v.document_fingerprint,v.body
     FROM digital_development_artifact_heads h JOIN digital_development_artifact_versions v
       ON v.artifact_set_id=h.artifact_set_id AND v.version=h.published_version
-    WHERE h.source_id=$1 AND h.round_number=1 AND h.scope_ref='整款' AND v.status='published' ${lock?"FOR SHARE OF h":""}`,[source])).rows[0]
+    WHERE h.source_id=$1 AND h.round_number=$2 AND h.scope_ref='整款' AND v.status='published' ${lock?"FOR SHARE OF h":""}`,[source,task.route_version])).rows[0]
     ??conflict("请先核对已发布的本轮技术尺寸");
   if(row.document_version!==task.version||row.document_fingerprint!==technicalDocumentFingerprint(DevelopmentDocumentSchema.parse(task.document)))
     conflict("当前技术尺寸与原开发版不一致");
@@ -85,17 +99,20 @@ export class FirstDevelopmentTailCheck{
       SELECT payload FROM digital_development_route_facts WHERE source_id=$1 AND task_id=$2 AND kind='尾查通过'`,[source,id])).rows[0]?.payload??null;
     const current=effect?null:await this.technical(db,source,t);
     await db.query("COMMIT");
-    return {sourceId:source,taskId:id,designStyleNo:t.design_style_no,state:t.state,measurementBasis:current,result:effect,canSubmit:this.localPassEnabled&&t.state==="ready"};
+    return {sourceId:source,taskId:id,designStyleNo:t.design_style_no,state:t.state,measurementBasis:current,result:effect,canSubmit:(this.localPassEnabled||t.route_version>1)&&t.state==="ready"};
    }catch(error){await db.query("ROLLBACK");throw error;}
   });
  }
- get passEnabled(){return this.localPassEnabled;}
+ get passEnabled(){return this.localPassEnabled||this.boardRevisions;}
+ private async mayHandle(db:Pick<PoolClient,"query">,source:string,id:string){
+  return this.localPassEnabled||this.boardRevisions&&await nativeBoardTaskKind(db,source,id)==="development_tail_check";
+ }
  async assignedTask(actor:Actor,source:string,id:string){
   return Boolean(actor.actorRoles.includes(role)&&(await this.pool.query(`SELECT 1 FROM digital_production_task_access
     WHERE task_id=$1 AND source_id=$2 AND assignee_id=$3 AND task_kind=$4 AND production_order_id IS NULL`,[id,source,actor.actorId,kind])).rowCount);
  }
  async scopeForPhoto(actor:Actor,source:string,id:string){
-  if(!this.localPassEnabled)return null;
+  if(!this.passEnabled)return null;
   const photo=(await this.pool.query<{source_id:string;task_id:string;uploaded_by:string}>(`
     SELECT p.source_id,p.task_id,a.uploaded_by FROM digital_development_upload_purposes p
     JOIN attachments a ON a.attachment_id=p.attachment_id WHERE p.attachment_id=$1 AND p.purpose='尾查照片'`,[id])).rows[0];
@@ -104,8 +121,8 @@ export class FirstDevelopmentTailCheck{
   return this.uploadScope(actor,source,photo.task_id);
  }
  uploadScope(actor:Actor,source:string,id:string){
-  if(!this.localPassEnabled)return missing();
   return {kind:"development-photo" as const,authorize:async(db:PoolClient,aid?:string)=>{
+    if(!await this.mayHandle(db,source,id))return missing();
     const t=await this.scope(db,actor,source,id,false);
     if(t.state!=="ready")conflict("尾查当前不可上传");
     if(aid&&!(await db.query(`SELECT 1 FROM digital_development_upload_purposes p JOIN attachments a USING(attachment_id)
@@ -114,12 +131,13 @@ export class FirstDevelopmentTailCheck{
     (attachment_id,source_id,task_id,purpose) VALUES($1,$2,$3,'尾查照片')`,[aid,source,id]);}};
  }
  complete(actor:Actor,source:string,input:NativeInput,key:string){
-  if(!this.localPassEnabled)return missing();
+  if(!this.passEnabled)return missing();
   if(!/^[A-Za-z0-9._:-]{1,128}$/.test(key))throw new ApplicationError("VALIDATION_ERROR","缺少有效操作标识",400);
   return this.client(async db=>{
    const ledger=new TaskLifecycleRepository(db);
    try{
     await db.query("BEGIN");await ledger.holdLifecycleLock();
+    if(!await this.mayHandle(db,source,input.taskId))return missing();
     const t=await this.scope(db,actor,source,input.taskId,true);
     const command=`development-execution:${source}:tail-check`,hash=createHash("sha256").update(JSON.stringify(input)).digest("hex");
     const prior=await ledger.readReceipt(actor.actorId,command,key);
@@ -133,10 +151,12 @@ export class FirstDevelopmentTailCheck{
     if(input.measurements.length!==table.measurements.length||input.measurements.some((row,index)=>
       row.name!==table.measurements[index]?.name||row.values.length!==table.sizes.length||
       row.values.some(value=>!validTechnicalMeasurement(value,table.unit))))conflict("请按原纸样部位和全部尺码填写实际量度");
+    if(t.route_version===1){
     const route=(await db.query<{valid:boolean}>(`SELECT input_snapshot->'work' @>
       '[{"id":"development_confirmation","dependsOn":["development_tail_check"]}]'::jsonb AS valid
       FROM digital_order_time_plan_versions WHERE source_id=$1 AND revision=1`,[source])).rows[0];
     if(!route?.valid)conflict("不是本轮尾查后交设计确认的原路线");
+    }
     const photos=(await db.query<{attachment_id:string;entity_type:string|null;entity_id:string|null}>(`
       SELECT a.attachment_id,a.entity_type,a.entity_id FROM attachments a JOIN digital_development_upload_purposes p USING(attachment_id)
       WHERE a.attachment_id=ANY($1::uuid[]) AND p.source_id=$2 AND p.task_id=$3 AND p.purpose='尾查照片' AND a.uploaded_by=$4
@@ -156,7 +176,7 @@ export class FirstDevelopmentTailCheck{
     }
     const inspection={phase:"尾查",unit:table.unit,sizes:table.sizes,measurements:input.measurements,artifactRef:artifact};
     await db.query(`INSERT INTO digital_development_route_facts(fact_id,source_id,task_id,route_version,kind,payload,actor_id)
-      VALUES($1,$2,$3,1,'尾查通过',$4,$5)`,[randomUUID(),source,input.taskId,JSON.stringify({...input,occurredAt,occurredDate,inspection}),actor.actorId]);
+      VALUES($1,$2,$3,$4,'尾查通过',$5,$6)`,[randomUUID(),source,input.taskId,t.route_version,JSON.stringify({...input,occurredAt,occurredDate,inspection}),actor.actorId]);
     if(!await ledger.setCondition(input.taskId,"business_recorded",true,occurredAt)||!await ledger.conditionsReady(input.taskId,true))
       conflict("尾查办理的原前置未齐");
     const resource={kind:"source" as const,id:source};
@@ -166,7 +186,7 @@ export class FirstDevelopmentTailCheck{
     const nextTaskId=randomUUID(),designer=await firstDevelopmentActiveRole(db,t.designer_id,"sample_designer",true)?t.designer_id:null;
     await db.query(`INSERT INTO digital_production_task_access(task_id,source_id,task_kind,required_role,assignee_id,created_by)
       VALUES($1,$2,'development_confirmation','sample_designer',$3,$4)`,[nextTaskId,source,designer,actor.actorId]);
-    await ledger.insertTask(nextTaskId,"development_confirmation",t.route_instance_id,1,1);
+    await ledger.insertTask(nextTaskId,"development_confirmation",t.route_instance_id,t.route_version,1);
     await ledger.addPredecessor(nextTaskId,input.taskId);
     await ledger.addCondition(nextTaskId,"business_recorded","completion");
     await ledger.appendEvent({actorId:actor.actorId,taskId:nextTaskId,resource,kind:"created",occurredAt:stamp,

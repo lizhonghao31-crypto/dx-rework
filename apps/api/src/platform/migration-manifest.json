@@ -270,5 +270,6 @@
     }
     ,{"version": "0266_m2c_native_garment_qc_handoff", "checksum": "ebd0b53aa9ee71059ff1a48ef99f710078abc8d03f99d2dcfe03f2232dfa1b23"}
     ,{"version": "0267_m2c_native_garment_qc_rework", "checksum": "4e40d5e929726e33fbae6df0a7b1400e5cf45d9299511ff6c29c911d4564b37f"}
+    ,{"version": "0268_m2c_native_board_revisions", "checksum": "eb1a65668c66bb80b2e6ca2ac2271d6a21d68cdc59acc5f196fda1896c1d2251"}
   ]
 }

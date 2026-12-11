@@ -339,5 +339,24 @@
     ,{"version": "0264_m2c_native_cutting_dispatch", "checksum": "e831794f8881ce60a4b21ad08a12cfdca74609ce9f8d6564c0fd2e231228df24", "strategy": "quiesce-backup-transactional-ddl", "tables": ["public.sourcing_production_orders"], "functions": ["public.guard_sourcing_production_creation()"], "languages": ["plpgsql"], "schema": "public", "onlineCompatible": false, "rollback": "restart-previous-only-if-entire-history-unchanged"}
     ,{"version": "0265_m2c_native_garment_receipt_link", "checksum": "06099bc323a6e121ba2c3335557ecbc37b8fcb512d766b3e5b805ac413c1b630", "strategy": "quiesce-backup-transactional-ddl", "tables": [], "functions": ["public.guard_sourcing_production_receipt_link()"], "languages": ["plpgsql"], "schema": "public", "onlineCompatible": false, "rollback": "restart-previous-only-if-entire-history-unchanged"}
     ,{"version": "0266_m2c_native_garment_qc_handoff", "checksum": "ebd0b53aa9ee71059ff1a48ef99f710078abc8d03f99d2dcfe03f2232dfa1b23", "strategy": "quiesce-backup-transactional-ddl", "tables": ["public.digital_production_task_events"], "functions": ["public.guard_production_order_root_immutable()"], "schema": "public", "onlineCompatible": false, "rollback": "restart-previous-only-if-entire-history-unchanged"}
-    ,{"version": "0267_m2c_native_garment_qc_rework", "checksum": "4e40d5e929726e33fbae6df0a7b1400e5cf45d9299511ff6c29c911d4564b37f", "strategy": "quiesce-backup-transactional-ddl", "tables": ["public.rework_orders", "public.digital_production_task_events"], "functions": ["public.guard_rework_submission_requires_image()", "public.rework_source_receiving_actual_quantity(uuid)", "public.rework_craft_quantity_ceiling(uuid)"], "languages": ["plpgsql", "sql"], "schema": "public", "onlineCompatible": false, "rollback": "restart-previous-only-if-entire-history-unchanged"}
+    ,{"version": "0267_m2c_native_garment_qc_rework", "checksum": "4e40d5e929726e33fbae6df0a7b1400e5cf45d9299511ff6c29c911d4564b37f", "strategy": "quiesce-backup-transactional-ddl", "tables": ["public.rework_orders", "public.digital_production_task_events"], "functions": ["public.guard_rework_submission_requires_image()", "public.rework_source_receiving_actual_quantity(uuid)", "public.rework_craft_quantity_ceiling(uuid)"], "languages": ["plpgsql", "sql"], "schema": "public", "onlineCompatible": false, "rollback": "restart-previous-only-if-entire-history-unchanged"},
+  {
+    "version": "0268_m2c_native_board_revisions",
+    "checksum": "eb1a65668c66bb80b2e6ca2ac2271d6a21d68cdc59acc5f196fda1896c1d2251",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "tables": [
+      "public.digital_production_tasks",
+      "public.digital_development_artifact_heads",
+      "public.digital_development_route_facts"
+    ],
+    "functions": [
+      "public.guard_production_order_root_immutable()"
+    ],
+    "schema": "public",
+    "languages": [
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
+  }
 ]

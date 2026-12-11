@@ -175,11 +175,18 @@ export class C2NativeTechnicalReview {
     if(!this.stoppedContinuation)return {...s,stoppedCanApprove:false,stoppedCanRecordChanges:false};
     if(!actor.authorizationCapabilities?.includes("todo:view"))return missing();
     const rows=(await db.query<{can_approve:boolean;can_change:boolean}>(`
-      SELECT (t.state='ready' AND ${stoppedFinalApprovalPending}) AS can_approve,
-             (t.state='ready' AND ${stoppedFirstFinalCommentPending}) AS can_change
+      SELECT (readable.active AND ${stoppedFinalApprovalPending}) AS can_approve,
+             (readable.active AND ${stoppedFirstFinalCommentPending}) AS can_change
       FROM digital_production_task_access a JOIN digital_production_tasks t USING(task_id)
       JOIN digital_production_sources s ON s.source_id=a.source_id
       JOIN digital_development_documents d ON d.source_id=s.source_id AND d.status='published'
+      JOIN LATERAL (SELECT t.state='ready' OR t.state='completed' AND EXISTS(
+        SELECT 1 FROM digital_development_route_facts f
+        JOIN digital_development_pattern_links pl ON pl.source_id=f.source_id
+        JOIN pattern_room_rounds pr ON pr.order_id=pl.order_id AND pr.round_id::text=f.payload->>'nativeRoundId'
+        WHERE f.source_id=s.source_id AND f.task_id=t.task_id AND f.route_version=1 AND f.kind='最终设计确认'
+          AND pr.status='completed' AND pr.handed_over_at IS NOT NULL AND pr.cancelled_at IS NULL
+      ) AS active) readable ON true
       WHERE s.source_id=$1 AND t.route_instance_id=$2 AND a.assignee_id=$3
         AND a.production_order_id IS NULL AND a.task_kind='development_confirmation'
         AND a.required_role='sample_designer' AND ${this.stoppedPureDevelopment?stoppedPublishedPureFirstRound:stoppedAdmittedFirstRound} AND ${stoppedOriginalConfirmation}

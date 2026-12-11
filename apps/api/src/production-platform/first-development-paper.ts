@@ -4,6 +4,7 @@ import {DevelopmentDocumentSchema,type DevelopmentDocument} from "@dx-rework/con
 import {TechnicalArtifactBodySchema,type FirstPaperComplete,type SaveTechnicalArtifact,type TechnicalArtifact} from "@dx-rework/contracts/first-development-paper";
 import type {TrustedActorContext} from "../tools/repositories.js";
 import {ApplicationError} from "../platform/errors.js";
+import {nativeBoardTask} from "./native-board-scope.js";
 import {nativeFirstDevelopmentScope} from "./first-development-publication.js";
 import {firstDevelopmentActiveRole,readFirstDevelopmentFixedCutter} from "./first-development-settings.js";
 import {releaseFirstDevelopmentCutter} from "./development-first-handoffs.js";
@@ -13,7 +14,7 @@ import {TaskLifecycleRepository} from "./task-lifecycle-repository.js";
 const absent=():never=>{throw new ApplicationError("NOT_FOUND","纸样任务不在本人原轮次的授权范围",404);};
 const conflict=(message:string):never=>{throw new ApplicationError("DEVELOPMENT_TECHNICAL_CONFLICT",message,409);};
 const hash=(v:unknown)=>createHash("sha256").update(JSON.stringify(v)).digest("hex");
-type Scope={task_id:string;state:string;route_instance_id:string;version:number;document:unknown;design_style_no:string;customer_code:string|null};
+type Scope={task_id:string;state:string;route_instance_id:string;route_version:number;version:number;document:unknown;design_style_no:string;customer_code:string|null};
 type ArtifactRow={artifact_set_id:string;version:number;task_id:string;document_version:number;document_fingerprint:string;status:"draft"|"published";body:unknown;created_by:string;created_at:Date};
 export function technicalDocumentFingerprint(d:DevelopmentDocument){
   return hash({unit:d.unit,sizes:d.sizes,measurements:d.measurements,craft:d.craft,washing:d.washing,
@@ -25,7 +26,7 @@ export class FirstDevelopmentPaper{
   constructor(private readonly db:Pool,private readonly now:()=>Date=()=>new Date()){}
   private async scope(db:PoolClient,actor:TrustedActorContext,source:string,task:string|undefined,lock:boolean):Promise<Scope>{
     if(!actor.actorRoles.includes("pattern_room_worker")||!actor.authorizationCapabilities?.includes("todo:view"))return absent();
-    const current=(await db.query<Scope>(`SELECT t.task_id,t.state,t.route_instance_id,d.version,d.document,s.design_style_no,s.customer_code
+    const current=(await db.query<Scope>(`SELECT t.task_id,t.state,t.route_instance_id,t.route_version,d.version,d.document,s.design_style_no,s.customer_code
       FROM digital_production_sources s JOIN digital_development_documents d USING(source_id)
       JOIN digital_development_first_publications first USING(source_id) JOIN audit_events e ON e.id=first.event_id
       JOIN digital_production_task_access a USING(source_id) JOIN digital_production_tasks t ON t.task_id=a.task_id
@@ -38,7 +39,7 @@ export class FirstDevelopmentPaper{
        AND a.production_order_id IS NULL AND d.status='published' AND t.state IN ('ready','completed')
        AND e.after_state->>'workflowScope'=$4 AND e.action='digital_development_first_published' AND e.entity_id=s.source_id::text
        ${lock?"FOR UPDATE OF s,d,t,a":""}`,[source,actor.actorId,task??null,nativeFirstDevelopmentScope])).rows[0];
-    if(!current)return absent();
+    if(!current)return task?nativeBoardTask(db,actor,source,task,"development_pattern",lock):absent();
     if(!await this.activeWorker(db,actor.actorId,lock))return absent();
     const d=DevelopmentDocumentSchema.parse(current.document);
     if(d.craft!=="无")return conflict("本样板仅办理无二次工艺的原首轮");
@@ -49,9 +50,9 @@ export class FirstDevelopmentPaper{
     return firstDevelopmentActiveRole(db,id,"pattern_room_worker",lock);
   }
 
-  private async rows(db:PoolClient,source:string,originalTask?:string){
+  private async rows(db:PoolClient,source:string,round:number,originalTask?:string){
     return (await db.query<ArtifactRow>(`SELECT v.* FROM digital_development_artifact_heads h JOIN digital_development_artifact_versions v USING(artifact_set_id)
-       WHERE h.source_id=$1 AND h.round_number=1 AND h.scope_ref='整款'
+       WHERE h.source_id=$1 AND h.round_number=$3 AND h.scope_ref='整款'
          AND (($2::uuid IS NULL AND v.version IN (h.current_version,h.published_version))
            OR (v.task_id=$2 AND v.version IN (
              SELECT max(history.version) FROM digital_development_artifact_versions history
@@ -60,28 +61,28 @@ export class FirstDevelopmentPaper{
              SELECT max(history.version) FROM digital_development_artifact_versions history
                WHERE history.artifact_set_id=h.artifact_set_id AND history.task_id=$2 AND history.status='published'
            )))
-       ORDER BY v.version DESC`,[source,originalTask??null])).rows;
+       ORDER BY v.version DESC`,[source,originalTask??null,round])).rows;
   }
-  async read(actor:TrustedActorContext,source:string){
+  async read(actor:TrustedActorContext,source:string,taskId?:string){
     const db=await this.db.connect();
     try{
-      const task=await this.scope(db,actor,source,undefined,false);
+      const task=await this.scope(db,actor,source,taskId,false);
       // The original task keeps its own published paper; a later revision is
       // read on its review task and does not rewrite this historical handoff.
-      const artifacts:TechnicalArtifact[]=(await this.rows(db,source,task.task_id)).map(a=>({artifactSetId:a.artifact_set_id,version:a.version,
-        sourceId:source,roundNumber:1,scopeRef:"整款",taskId:a.task_id,documentVersion:a.document_version,status:a.status,
+      const artifacts:TechnicalArtifact[]=(await this.rows(db,source,task.route_version,task.task_id)).map(a=>({artifactSetId:a.artifact_set_id,version:a.version,
+        sourceId:source,roundNumber:task.route_version,scopeRef:"整款",taskId:a.task_id,documentVersion:a.document_version,status:a.status,
         body:TechnicalArtifactBodySchema.parse(a.body),createdAt:a.created_at.toISOString(),createdBy:a.created_by}));
-      return {sheet:{sourceId:source,roundNumber:1,version:task.version,document:withoutDevelopmentPrices(DevelopmentDocumentSchema.parse(task.document)),
+      return {sheet:{sourceId:source,roundNumber:task.route_version,version:task.version,document:withoutDevelopmentPrices(DevelopmentDocumentSchema.parse(task.document)),
           designStyleNo:task.design_style_no,customerCode:task.customer_code},
         task:{taskId:task.task_id,state:task.state,taskKind:"development_pattern",canExecute:task.state==="ready"},
         technical:{enrolled:true,scopeRef:"整款",artifacts}};
     }finally{db.release();}
   }
-  async authorizeFileDownload(actor: TrustedActorContext, source: string, attachmentId: string, paperOriginal: boolean) {
+  async authorizeFileDownload(actor: TrustedActorContext, source: string, attachmentId: string, paperOriginal: boolean, taskId?:string) {
     const db = await this.db.connect();
     try {
       await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-      const scope = await this.scope(db, actor, source, undefined, false);
+      const scope = await this.scope(db, actor, source, taskId, false);
       if (paperOriginal) {
         const purpose = await db.query(`SELECT 1 FROM digital_development_upload_purposes p
           JOIN attachments a USING (attachment_id)
@@ -146,22 +147,22 @@ export class FirstDevelopmentPaper{
     return this.command(actor,source,"artifact",key,input,async(db,_ledger,task)=>{
       if(input.scopeRef!=="整款"||input.expectedDocumentVersion!==task.version||input.body.basedOnFinalComment||input.body.baseSizeTable.templateRef)
         return conflict("制作依据已改变或不属于当前首轮原资料");
-      const doc=DevelopmentDocumentSchema.parse(task.document),prior=(await this.rows(db,source))[0];
+      const doc=DevelopmentDocumentSchema.parse(task.document),prior=(await this.rows(db,source,task.route_version))[0];
       if((prior?.version??0)!==input.expectedVersion)return conflict("技术成果已有新版本，请核对后再提交");
       if(input.body.consumptionRows.some(r=>!doc.materials.some(m=>m.materialId===r.materialId)))return conflict("结构用量必须引用本单原物料");
       await this.files(db,actor,source,task.task_id,input.body.pltAttachmentIds,true);
       const id=prior?.artifact_set_id??randomUUID(),version=input.expectedVersion+1,published=input.action==="publish";
       if(prior)await db.query("UPDATE digital_development_artifact_heads SET current_version=$2,published_version=CASE WHEN $3 THEN $2 ELSE published_version END WHERE artifact_set_id=$1",[id,version,published]);
-      else await db.query("INSERT INTO digital_development_artifact_heads(artifact_set_id,source_id,round_number,scope_ref,current_version,published_version) VALUES($1,$2,1,'整款',$3,$4)",[id,source,version,published?version:null]);
+      else await db.query("INSERT INTO digital_development_artifact_heads(artifact_set_id,source_id,round_number,scope_ref,current_version,published_version) VALUES($1,$2,$3,'整款',$4,$5)",[id,source,task.route_version,version,published?version:null]);
       const status=published?"published":"draft";
       await db.query(`INSERT INTO digital_development_artifact_versions(artifact_set_id,version,source_id,round_number,scope_ref,task_id,status,document_version,document_fingerprint,body,created_by,created_at)
-        VALUES($1,$2,$3,1,'整款',$4,$5,$6,$7,$8,$9,$10)`,[id,version,source,task.task_id,status,task.version,technicalDocumentFingerprint(doc),JSON.stringify(input.body),actor.actorId,this.now().toISOString()]);
+        VALUES($1,$2,$3,$4,'整款',$5,$6,$7,$8,$9,$10,$11)`,[id,version,source,task.route_version,task.task_id,status,task.version,technicalDocumentFingerprint(doc),JSON.stringify(input.body),actor.actorId,this.now().toISOString()]);
       return {artifactSetId:id,version,status};
     });
   }
   async complete(actor:TrustedActorContext,source:string,input:FirstPaperComplete,key:string){
     return this.command(actor,source,"complete",key,input,async(db,ledger,task)=>{
-      const current=(await this.rows(db,source))[0];
+      const current=(await this.rows(db,source,task.route_version))[0];
       if(!current||current.status!=="published"||current.task_id!==task.task_id||current.document_version!==task.version||
         current.document_fingerprint!==technicalDocumentFingerprint(DevelopmentDocumentSchema.parse(task.document))||
         current.artifact_set_id!==input.artifactRef.id||current.version!==input.artifactRef.version)return conflict("请先发布同一任务、同一原资料版本的纸样三件套");
@@ -174,7 +175,7 @@ export class FirstDevelopmentPaper{
         JOIN digital_production_task_access a USING(task_id)
         WHERE d.predecessor_id=$1 AND a.source_id=$2 AND a.task_kind='development_cutting'
         AND a.production_order_id IS NULL AND a.required_role='pattern_room_worker'
-        AND t.route_instance_id=$3 AND t.route_version=1 AND t.occurrence=1 FOR UPDATE OF t,a`,[task.task_id,source,task.route_instance_id])).rows;
+        AND t.route_instance_id=$3 AND t.route_version=$4 AND t.occurrence=1 FOR UPDATE OF t,a`,[task.task_id,source,task.route_instance_id,task.route_version])).rows;
       if(successors.length!==1||successors[0]?.state!=="pending")return conflict("原本轮没有唯一可交接的固定裁板");
       const next=successors[0],at=this.now().toISOString();
       if(!next.assignee_id||!await this.activeWorker(db,next.assignee_id,true)){

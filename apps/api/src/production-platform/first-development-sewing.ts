@@ -6,6 +6,7 @@ import {beijingCalendarDate,isCalendarDate} from "@dx-rework/contracts/first-dev
 import {ApplicationError} from "../platform/errors.js";
 import {authorizePatternOrder} from "../pattern-room/order-authority.js";
 import {OperationEventRepository,type TrustedActorContext} from "../tools/repositories.js";
+import {nativeBoardTask} from "./native-board-scope.js";
 import {assertNativeDevelopmentCutHandoff} from "./first-development-fixed-cutting.js";
 import {firstDevelopmentActiveRole} from "./first-development-settings.js";
 import {TaskLifecycleRepository} from "./task-lifecycle-repository.js";
@@ -24,7 +25,7 @@ export const NativeSewingCompleteSchema=z.object({taskId:z.uuid(),note:z.string(
  returnNodes:z.array(z.never()).max(0).optional(),problemCategories:z.array(z.never()).max(0).optional()}).strict();
 type Input=z.infer<typeof NativeSewingCompleteSchema>;
 type Actor=TrustedActorContext;
-type Scope={task_id:string;state:string;route_instance_id:string;entered_at:Date|null;order_id:string;round_id:string;segment_id:string;
+type Scope={task_id:string;state:string;route_instance_id:string;route_version:number;entered_at:Date|null;order_id:string;round_id:string;segment_id:string;
   cut_id:string;clerk_id:string;doc_version:number;document:unknown;design_style_no:string;worker_user_id:string;
   order_status:string;round_status:string;ended_at:Date|null;wage_eligible_at:Date|null;amount_same:boolean};
 const missing=():never=>{throw new ApplicationError("NOT_FOUND","任务或照片不在本人原车板范围内",404);};
@@ -36,7 +37,7 @@ export class FirstDevelopmentSewing{
   if(!actor.actorRoles.includes("pattern_room_worker")||!actor.authorizationCapabilities?.includes("todo:view")||
     !await firstDevelopmentActiveRole(db,actor.actorId,"pattern_room_worker",lock))return missing();
   await authorizePatternOrder(db,actor,"pattern_room:orders:complete",true);
-  const rows=(await db.query<Scope>(`SELECT t.task_id,t.state,t.route_instance_id,t.entered_at,o.order_id,r.round_id,g.segment_id,
+  const rows=(await db.query<Scope>(`SELECT t.task_id,t.state,t.route_instance_id,t.route_version,t.entered_at,o.order_id,r.round_id,g.segment_id,
     cut.task_id AS cut_id,d.task_id AS clerk_id,d.version AS doc_version,d.document,s.design_style_no,g.worker_user_id,
     o.status AS order_status,r.status AS round_status,g.ended_at,g.wage_eligible_at,g.amount=r.agreed_amount AS amount_same
    FROM digital_production_task_access a JOIN digital_production_tasks t ON t.task_id=a.task_id
@@ -44,7 +45,7 @@ export class FirstDevelopmentSewing{
    JOIN digital_development_documents d ON d.source_id=a.source_id AND d.status='published'
    JOIN digital_development_pattern_links l ON l.source_id=a.source_id
    JOIN pattern_room_orders o ON o.order_id=l.order_id AND o.kind='pattern' AND o.deleted_at IS NULL
-   JOIN pattern_room_rounds r ON r.round_id=o.current_round_id AND r.round_type='initial'
+   JOIN pattern_room_rounds r ON r.order_id=o.order_id AND r.round_type='initial' AND r.cancelled_at IS NULL
    JOIN pattern_room_segments g ON g.round_id=r.round_id AND g.segment_index=1 AND g.worker_user_id=a.assignee_id
    JOIN operation_events e ON e.entity_type='pattern_room_order' AND e.entity_id=o.order_id::text
      AND e.action='development.initial_execution_activated' AND e.after_state->>'taskId'=t.task_id::text
@@ -58,10 +59,26 @@ export class FirstDevelopmentSewing{
    WHERE a.source_id=$1 AND a.task_id=$2 AND a.assignee_id=$3 AND a.production_order_id IS NULL
      AND a.task_kind='development_sewing' AND a.required_role='pattern_room_worker'
      AND t.route_version=1 AND t.occurrence=1 AND t.state IN ('ready','completed')
+     AND (t.state='completed' OR r.round_id=o.current_round_id)
      AND NOT EXISTS(SELECT 1 FROM pattern_room_segments extra WHERE extra.round_id=r.round_id AND extra.segment_id<>g.segment_id)
    ${lock?"FOR UPDATE OF a,t,o,r,g":""}`,[source,id,actor.actorId])).rows;
-  if(rows.length!==1)return missing();
-  return rows[0]!;
+  if(rows.length===1)return rows[0]!;
+  if(rows.length)return missing();
+  const board=await nativeBoardTask(db,actor,source,id,"development_sewing",lock);
+  const execution=(await db.query<Scope>(`SELECT t.entered_at,o.order_id,r.round_id,g.segment_id,cut.task_id cut_id,
+      g.worker_user_id,o.status order_status,r.status round_status,g.ended_at,g.wage_eligible_at,g.amount=r.agreed_amount amount_same
+    FROM pattern_room_orders o JOIN pattern_room_rounds r ON r.order_id=o.order_id AND r.round_id=$2
+    JOIN pattern_room_segments g ON g.round_id=r.round_id AND g.worker_user_id=$3
+    JOIN digital_production_tasks t ON t.task_id=$4
+    JOIN digital_production_task_dependencies edge ON edge.task_id=t.task_id
+    JOIN digital_production_tasks cut ON cut.task_id=edge.predecessor_id AND cut.node_key='development_cutting'
+      AND cut.route_instance_id=t.route_instance_id AND cut.route_version=t.route_version AND cut.state='completed'
+    JOIN digital_development_execution_facts f ON f.task_id=cut.task_id AND f.source_id=$5 AND f.kind='裁板完成'
+    WHERE o.order_id=$1 AND r.cancelled_at IS NULL AND (t.state='completed' OR o.current_round_id=r.round_id)
+     AND NOT EXISTS(SELECT 1 FROM pattern_room_segments extra WHERE extra.round_id=r.round_id AND extra.segment_id<>g.segment_id)
+    ${lock?"FOR UPDATE OF o,r,g":""}`,[board.native_order_id,board.native_round_id,actor.actorId,id,source])).rows;
+  if(execution.length!==1)return missing();
+  return {...execution[0]!,...board,doc_version:board.version,clerk_id:board.material_task_id};
  }
  private ready(t:Scope){
   if(t.state!=="ready"||t.order_status!=="in_progress"||t.round_status!=="in_progress"||t.ended_at||t.wage_eligible_at||!t.amount_same)
@@ -111,6 +128,7 @@ export class FirstDevelopmentSewing{
     }
     this.ready(task);
     const document=DevelopmentDocumentSchema.parse(task.document);
+    if(task.route_version===1){
     if(document.craft!=="无"||document.craftSteps?.length||document.washing!=="免洗")conflict("当前不属于本轮原免洗车板路线");
     await assertNativeDevelopmentCutHandoff(db,source,{task_id:task.cut_id,route_instance_id:task.route_instance_id,
       clerk_id:task.clerk_id,version:task.doc_version},document);
@@ -118,6 +136,7 @@ export class FirstDevelopmentSewing{
       '[{"id":"development_tail_check","dependsOn":["development_sewing"]}]'::jsonb AS valid
       FROM digital_order_time_plan_versions WHERE source_id=$1 AND revision=1`,[source])).rows[0];
     if(!route?.valid)conflict("不是本轮车板后接尾查的原路线");
+    }
     const bound=await db.query<{attachment_id:string;entity_type:string|null;entity_id:string|null}>(`
       SELECT a.attachment_id,a.entity_type,a.entity_id FROM attachments a JOIN digital_development_upload_purposes p USING(attachment_id)
       WHERE a.attachment_id=ANY($1::uuid[]) AND p.source_id=$2 AND p.task_id=$3 AND p.purpose='车板成果' AND a.uploaded_by=$4
@@ -136,7 +155,7 @@ export class FirstDevelopmentSewing{
       await db.query("INSERT INTO digital_development_attachment_bindings(attachment_id,source_id,bound_by) VALUES($1,$2,$3)",[file.attachment_id,source,actor.actorId]);
     }
     const fact=await db.query(`INSERT INTO digital_development_route_facts(fact_id,source_id,task_id,route_version,kind,payload,actor_id)
-      VALUES($1,$2,$3,1,'车板完成',$4,$5)`,[randomUUID(),source,input.taskId,
+      VALUES($1,$2,$3,$4,'车板完成',$5,$6)`,[randomUUID(),source,input.taskId,task.route_version,
       JSON.stringify({...input,occurredAt,occurredDate,nativeRoundId:task.round_id}),actor.actorId]);
     if(fact.rowCount!==1)conflict("未登记同轮车板完工事实");
     await db.query("UPDATE pattern_room_segments SET ended_at=$2,worker_completed_at=$2 WHERE segment_id=$1",[task.segment_id,stamp]);
@@ -160,7 +179,7 @@ export class FirstDevelopmentSewing{
     const nextTaskId=randomUUID();
     await db.query(`INSERT INTO digital_production_task_access(task_id,source_id,task_kind,required_role,created_by)
       VALUES($1,$2,'development_tail_check','pattern_room_tail_inspector',$3)`,[nextTaskId,source,actor.actorId]);
-    await ledger.insertTask(nextTaskId,"development_tail_check",task.route_instance_id,1,1);
+    await ledger.insertTask(nextTaskId,"development_tail_check",task.route_instance_id,task.route_version,1);
     await ledger.addPredecessor(nextTaskId,input.taskId);
     await ledger.addCondition(nextTaskId,"washing_finished","activation");
     await ledger.addCondition(nextTaskId,"business_recorded","completion");
