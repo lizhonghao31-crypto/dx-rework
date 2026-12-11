@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "012b48d75c88f964711a63788be184b13b653354",
-  "sourceFingerprint": "b36c037248c7e8ec6dcfc5de9dcb9bab7d9ddaeaa538e0f27057dea4047357e3",
+  "sourceFingerprint": "bed9a4c3ad59d55c07b766d528343b5b336c1e9b7a67e67d171f737f60d15662",
   "risk": "full",
   "rules": [
     {
@@ -133,6 +133,26 @@
       "checks": [
         "tail-return-focused-pg"
       ]
+    },
+    {
+      "rule": "下一岗不可用时保留原补做或复检，不提交无人任务",
+      "source": "GitHub Codex Review 第 2 轮 discussion_r4890359993。原同轮补做后岗只接原尾查员、复检后只接原设计师，未授权新派工。",
+      "writes": [
+        "apps/api/src/production-platform/native-tail-patch.ts#complete"
+      ],
+      "reads": [
+        "apps/api/src/production-platform/first-development-settings.ts#firstDevelopmentActiveRole",
+        "apps/api/src/production-platform/first-development-todos.ts#assignedTailPatch"
+      ],
+      "oldTests": [
+        "tests/integration/m2b-first-development-postgres.test.ts#records an admitted stopped tail return"
+      ],
+      "initialization": "直接复用原同一合成单和已完成裁板前置。仅用实际员工管理 API 停用／恢复隔离账号验证，原岗执行原业务，管理员不代办。",
+      "dateAndPermission": "同事务锁定既有有效角色，不新增权限或其他收件人。原工人、原尾查员和原设计分别保持原读写资格。",
+      "expectation": "原尾查员或原设计师不可用均拒绝 409，原任务仍可办，不写新事实、下一岗或附件归属。恢复原账号后用同键只能接一次。",
+      "checks": [
+        "tail-return-focused-pg"
+      ]
     }
   ],
   "checks": [
@@ -144,20 +164,20 @@
       "passed": 3,
       "failed": 0,
       "skipped": 14,
-      "testedHead": "a2d129c8447fc48f432e06d398bda44c179a03c1",
-      "sourceFingerprint": "b36c037248c7e8ec6dcfc5de9dcb9bab7d9ddaeaa538e0f27057dea4047357e3",
-      "context": "当前 PostgreSQL 低权限隔离库和正常 stopped API。P1 修前已从实际同单补做到原尺寸复核却只有 pending，修后有效并索引精确复检票；错关连模拟数据库记录仍 pending，普通尾查照旧；三条定向。",
+      "testedHead": "51b0f45171f1d957ffe02e5acf26d10efa8f4b16",
+      "sourceFingerprint": "bed9a4c3ad59d55c07b766d528343b5b336c1e9b7a67e67d171f737f60d15662",
+      "context": "实际隔离业务服务和 PostgreSQL。前 P1 及原工序、权限及普通流程仍绿。P2 用正规账号停用／恢复复现，修前错报 200，修后无后岗 409 尚可重办。恢复后同键交唯一原后岗；本次三条定向。",
       "command": "NODE_ENV=test node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts tests/integration/m2b-first-development-postgres.test.ts --maxWorkers=1 --reporter=verbose --reporter=json -t 'records an admitted stopped tail return|stopped pure development lets|publishes one native same-order board revision'",
-      "log": "/dev/shm/dx-m4-14-local.CrUB6P/pr-14/p1-final-green.log",
-      "logSha256": "799aa98f1bc2776e47def14dcd2578a21f9be573eb0f8434fa09aad55c50ed58",
+      "log": "/dev/shm/dx-m4-14-local.CrUB6P/pr-14/p2-green.log",
+      "logSha256": "f486127605d60f4cef672ee50eed24723fefe97c8062a27365aa06a3f2320771",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "3a4ef7ae692b06ce82376d30ea530a0697e74959a1edaa8057fa887fa1c5d80a"
+          "sha256": "1a578af7d1e203df239ec5f3526832b5098c00f0d7e5ef9d7b6e25452ee7d7c0"
         }
       ],
-      "startedAt": "2026-12-11T16:03:18Z",
-      "endedAt": "2026-12-11T16:03:36Z"
+      "startedAt": "2026-12-11T16:11:17Z",
+      "endedAt": "2026-12-11T16:11:41.609Z"
     },
     {
       "id": "tail-maintenance-and-dialog-unit",
@@ -167,32 +187,20 @@
       "passed": 165,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "b503739ec978c5022a7a3fa9846974b42f8bd5db",
-      "sourceFingerprint": "8585ec10dd17435d217f20a00bf699c93ecff951e9fd8e8a5b4f0e6c58ae888b",
-      "context": "维护计划和禁用原生弹窗 165 项通过。其后只调整 PostgreSQL 反例夹具的外键插入顺序，已记录并核实维护、UI、脚本及单测相同输入，无需重复。",
+      "testedHead": "51b0f45171f1d957ffe02e5acf26d10efa8f4b16",
+      "sourceFingerprint": "bed9a4c3ad59d55c07b766d528343b5b336c1e9b7a67e67d171f737f60d15662",
+      "context": "维护计划和 UI 原生弹窗门禁共 165 项，无失败或跳过。迁移文件完全未变，复用前面正式隔离迁移报告。",
       "command": "node node_modules/vitest/vitest.mjs run tests/unit/main-maintenance-plan.test.ts tests/unit/system-dialog.test.ts --maxWorkers=1 --reporter=verbose --reporter=json",
-      "log": "/dev/shm/dx-m4-14-local.CrUB6P/pr-14/p1-units.log",
-      "logSha256": "2dac19226e034792564ae8071124053207017a5ceacfde68ed3fcce78acd1064",
+      "log": "/dev/shm/dx-m4-14-local.CrUB6P/pr-14/p2-units.log",
+      "logSha256": "3c1e53c0802335c8118dff7c2360cb024990e038d98932ea3ce0fd462093c9a6",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ac650f7ef0f43dbafae78e624a7ba0968d21001ea2b16377219305a00ff9fe77"
+          "sha256": "8c31a8b60f6f15bb46a9612edb3b0b3c0cf4e4a537ede26cca9e8ede5aafa2be"
         }
       ],
-      "startedAt": "2026-12-11T16:02:26Z",
-      "endedAt": "2026-12-11T16:02:37.011Z",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "scripts",
-        ".github",
-        "tests/unit",
-        "vitest.config.ts",
-        ".node-version",
-        "package.json",
-        "package-lock.json"
-      ],
-      "inputFingerprint": "47d1d9ba26ec9241026e658e58d6fc173d864164da747dfe4bbbd0f19574732e"
+      "startedAt": "2026-12-11T16:11:17Z",
+      "endedAt": "2026-12-11T16:11:27.657Z"
     }
   ]
 }
