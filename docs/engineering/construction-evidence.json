@@ -1,206 +1,221 @@
 {
   "version": 1,
-  "base": "012b48d75c88f964711a63788be184b13b653354",
-  "sourceFingerprint": "bed9a4c3ad59d55c07b766d528343b5b336c1e9b7a67e67d171f737f60d15662",
+  "base": "832cdcc3a9878cba73c9d6f7176e9a2f5a9dd4fb",
   "risk": "full",
+  "sourceFingerprint": "1182ad3234eb79ff09c44ee1a0ea5f1630c0b79fa915e8f7886ac8aa647eeba1",
   "rules": [
     {
-      "rule": "接纳已停收同单的原尾查退回，并由原板房主管按原依据分流",
-      "source": "第 14 条已批准；固定 Release 1faf2a03 的 development-execution-service.route、development-technical-service.decidePatch；仅统一临时分支。",
+      "rule": "带合法工艺或只外洗的纯开发仍从原接单办理",
+      "source": "已批准 PR4 审计 18、19，固定 Release 1faf2a03 的文员核配、开发纸样与定位、裁板原职责。",
       "writes": [
-        "apps/api/src/production-platform/first-development-tail-check.ts",
-        "apps/api/src/production-platform/native-tail-patch.ts",
+        "apps/api/src/production-platform/first-development-clerk.ts",
+        "apps/api/src/production-platform/first-development-fixed-cutting.ts",
+        "apps/api/src/production-platform/first-development-paper.ts",
+        "apps/api/src/production-platform/first-development-publication.ts",
         "apps/api/src/production-platform/first-development-reservation-routes.ts",
+        "apps/api/src/production-platform/first-development-reservation.ts",
         "apps/api/src/production-platform/first-development-todos.ts",
+        "apps/api/src/server.ts",
+        "apps/web/src/App.tsx",
+        "apps/web/src/development-document-fields.tsx",
+        "apps/web/src/digital-development-create-form.tsx",
         "apps/web/src/first-development-board-work.tsx",
         "apps/web/src/first-development-clerk-page.tsx",
-        "apps/api/src/server.ts",
+        "apps/web/src/first-development-craft-input.tsx",
         "tests/integration/m2b-first-development-postgres.test.ts"
       ],
       "reads": [
-        "apps/api/src/production-platform/first-development-tail-check.ts#recordReturn",
-        "apps/api/src/production-platform/first-development-todos.ts#assignedTailPatch",
+        "apps/api/src/production-platform/first-development-todos.ts",
         "apps/web/src/first-development-clerk-page.tsx"
       ],
       "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts#records an admitted stopped tail return",
-        "tests/integration/m2b-first-development-postgres.test.ts#publishes one native same-order board revision"
+        "tests/integration/m2b-first-development-postgres.test.ts"
       ],
-      "initialization": "复用原正式接纳、同轮已完成车板、原尾查任务与原合成 V3 检查点；未接新单和历史非技术单没有另开入口。",
-      "dateAndPermission": "保原时间口径，仅原尾查和原板房主管可办。原请求的事实和 task ID 绑定，同键重放不重复。不提前交设计。",
-      "expectation": "旧版原尾查 400，候选退回留一份记录；正常通过仍只交一次设计，原设计确认不代替客户认可或正式下单。",
+      "initialization": "仅正常启用且已发布的同源首轮；默认关闭，停收只能续原单，旧单和无工艺不进新工艺。",
+      "dateAndPermission": "委派由原岗，经角色和正式现行单核对，不代领、不改原工作日期或重发号。",
+      "expectation": "原裁板后派同一道正确工序，原无工艺依然进原车板；外洗单只接必要链。",
       "checks": [
-        "tail-return-focused-pg",
-        "tail-maintenance-and-dialog-unit"
+        "craft-original-postgres",
+        "wash-original-browser"
       ]
     },
     {
-      "rule": "关键依据可用才按原计件补做，不能沿用才同单另开，权限与旧路径不串",
-      "source": "第 14 条批准范围、Release 1faf2a03 的 completePatch/requestDevelopmentNewRoundAfterPatchDecision、前一 PR #1222 的同单复版。",
+      "rule": "逐道工艺交接和采用本次合法报价",
+      "source": "固定 Release 1faf2a03 与 #1196 的逐道报价、重做、原价及真实新批准。",
       "writes": [
-        "apps/api/src/production-platform/native-board-confirmation.ts",
-        "apps/api/src/production-platform/native-board-execution.ts",
-        "apps/api/src/production-platform/native-board-revision.ts",
         "apps/api/src/production-platform/c2-stopped-first-round-scope.ts",
-        "apps/api/src/pattern-room/order-service.ts"
+        "apps/api/src/production-platform/native-development-craft-basis.ts",
+        "apps/api/src/production-platform/native-development-craft-catalog.ts",
+        "apps/api/src/production-platform/native-development-craft-handoff.ts",
+        "apps/api/src/production-platform/native-development-craft-price.ts",
+        "apps/api/src/production-platform/native-initial-craft-flow.ts",
+        "apps/api/src/todos/deep-link.ts",
+        "apps/web/src/my-todos-page.tsx",
+        "apps/web/src/native-development-craft-page.tsx",
+        "apps/web/src/native-initial-craft-page.tsx",
+        "packages/contracts/package.json",
+        "packages/contracts/src/first-development/material-check.ts",
+        "packages/contracts/src/todos.ts",
+        "tests/unit/native-development-craft-basis.test.ts"
       ],
       "reads": [
-        "apps/api/src/production-platform/native-board-revision.ts#taskBasis",
-        "apps/api/src/production-platform/native-board-confirmation.ts#confirm",
-        "apps/web/src/native-board-revision.tsx"
+        "apps/api/src/production-platform/first-development-todos.ts",
+        "apps/api/src/production-platform/native-development-craft-service.ts",
+        "apps/web/src/first-development-clerk-page.tsx"
       ],
       "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts#publishes one native same-order board revision",
-        "tests/integration/m2b-first-development-postgres.test.ts#records an admitted stopped tail return"
+        "tests/integration/m2b-first-development-postgres.test.ts",
+        "tests/unit/native-development-craft-basis.test.ts"
       ],
-      "initialization": "同一合法尾查前检查点各自复用，真实原主管/补做工/尾查/设计岗；另开分支通过原文员分派给原纸样，不重号。",
-      "dateAndPermission": "锁本单原任务与计件执行，同轮补做不升原开发轮次，新轮不得使用原不合格成果；重放不派第二任务，不改变财务口径。",
-      "expectation": "Chromium + PostgreSQL 实办同轮 V3 到唯一设计确认；另一副本同单只生成第 2 轮 V4 并由原纸样打开。",
+      "initialization": "原草稿不覆盖已采用价格，同单原工序实际采用决定是依据；无效任务、错报价行或来源不能兜底。",
+      "dateAndPermission": "各岗位按原任务认证，图不串道、厂与价绑定对应批准，文员只实际接手一次。",
+      "expectation": "B 与两种改价、并行、C 旧草稿原始记录另附 211b941 检查点；本版本只补受影响定向回归。",
       "checks": [
-        "tail-return-focused-pg"
+        "craft-original-postgres",
+        "craft-maintenance-units"
       ]
     },
     {
-      "rule": "原尾查工序、类别、问题说明与原图交到真实接手人",
-      "source": "独审核出的第 14 条遗漏；对照 Release 1faf2a03 的技术判定、原板房返工事件及附件 technical scope。",
+      "rule": "同轮真实送洗回收及外洗的唯一原商业报价",
+      "source": "固定 Release 1faf2a03 的 development-route-service、development-execution-service、quotation-service、task-access-repository，物理与报价分别办理。",
       "writes": [
-        "apps/api/src/production-platform/native-tail-return-evidence.ts",
-        "apps/web/src/native-tail-patch-panel.tsx",
-        "apps/web/src/native-board-revision.tsx",
-        "apps/web/src/pattern-room-orders-page.tsx",
-        "apps/web/src/tail-return-evidence.tsx"
+        "apps/api/src/production-platform/first-development-order-time.ts",
+        "apps/api/src/production-platform/first-development-settings.ts",
+        "apps/api/src/production-platform/first-development-sewing-activation.ts",
+        "apps/api/src/production-platform/first-development-sewing.ts",
+        "apps/api/src/production-platform/first-development-tail-check.ts",
+        "apps/api/src/production-platform/native-development-craft-routes.ts",
+        "apps/api/src/production-platform/native-development-craft-service.ts",
+        "apps/api/src/production-platform/native-development-wash.ts",
+        "apps/web/src/first-development-settings-page.tsx",
+        "apps/web/src/native-development-wash-page.tsx",
+        "apps/web/src/native-wash-quote-assignment.tsx"
       ],
       "reads": [
-        "apps/api/src/production-platform/native-tail-patch.ts#supervisorPhotoSource",
-        "apps/api/src/production-platform/native-board-revision.ts#taskBasis",
-        "apps/api/src/production-platform/first-development-reservation-routes.ts",
-        "apps/web/src/tail-return-evidence.tsx"
+        "apps/api/src/production-platform/first-development-todos.ts",
+        "apps/web/src/first-development-clerk-page.tsx",
+        "apps/api/src/production-platform/native-development-wash.ts",
+        "apps/web/src/native-development-wash-page.tsx"
       ],
       "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts#records an admitted stopped tail return",
-        "tests/integration/m2b-first-development-postgres.test.ts#publishes one native same-order board revision"
+        "tests/integration/m2b-first-development-postgres.test.ts",
+        "tests/unit/native-development-craft-basis.test.ts"
       ],
-      "initialization": "复用原尾查实际附件与原绑定，依原来源、原任务、原目的读取，不复制到制造附件或客户评语图。",
-      "dateAndPermission": "主管路径和同一来源实际分派岗位各走原权；同源非尾查照片与无权限账号实际 404，不开放旧共用读取范围。",
-      "expectation": "真实浏览器核车板／车缝由原补做人员接到，纸样／版型由原新轮纸样接到，主管和接办人员实开同一原图。原客户评语图复版不误显示尾查域。",
+      "initialization": "已同轮原车板完成才产生洗前待办，后继严格依真实送洗和回收；报价只按该单原外洗行。",
+      "dateAndPermission": "原尾查岗实测、文员送洗回收、绣花洗水跟单报价选厂；执行岗位互不可替代，错轮或纸样版本拒绝。",
+      "expectation": "洗前 98、洗后 97，同纸样、双原图不串，唯一设计下岗。2.60 元每件原厂报价唯一批准，待审批不阻送洗。",
       "checks": [
-        "tail-return-focused-pg",
-        "tail-maintenance-and-dialog-unit"
+        "craft-original-postgres",
+        "wash-original-browser",
+        "wash-original-pg-readback"
       ]
     },
     {
-      "rule": "正式维护计划认证实际追加结构，不改历史和未采用旧单",
-      "source": "保持临时整合分支上已合 0268；第 14 条唯一新增迁移 0269 与正式清单、固定 SQL 摘要一一对应。",
+      "rule": "按实际前序维护升级并保留旧账本",
+      "source": "仓库原 Main 维护计划、部署只读前置、历史迁移不可改规则，PR4 只增加 0270–0274。",
       "writes": [
-        "apps/api/migrations/0269_m2c_native_tail_return.sql",
+        "apps/api/migrations/0270_m2c_native_development_craft_basis.sql",
+        "apps/api/migrations/0271_m2c_native_development_craft_actions.sql",
+        "apps/api/migrations/0272_m2c_native_special_craft_library.sql",
+        "apps/api/migrations/0273_m2c_native_initial_craft_handoff.sql",
+        "apps/api/migrations/0274_m2c_native_external_wash_handoff.sql",
         "apps/api/src/platform/migration-manifest.json",
+        "scripts/deploy/check-main-maintenance-plan.mjs",
         "scripts/deploy/main-maintenance-plans.json"
       ],
       "reads": [
         "scripts/deploy/check-main-maintenance-plan.mjs",
-        "scripts/migrate.mjs",
-        "apps/api/src/production-platform/native-tail-patch.ts#recordReturn"
+        "scripts/deploy/main-maintenance-plans.json"
       ],
       "oldTests": [
         "tests/unit/main-maintenance-plan.test.ts",
-        "tests/integration/m2b-first-development-postgres.test.ts#records an admitted stopped tail return"
+        "tests/integration/m2b-first-development-postgres.test.ts"
       ],
-      "initialization": "以含 267 条账本原阶段库的隔离低权限复制启动，正式预检后 0267→0269，旧 267 条执行时间和摘要均一致，没有回填。",
-      "dateAndPermission": "新表仅本单精确退回、判定、任务绑定；存历史不可改，不切共享库、生产或 Acceptance。",
-      "expectation": "维护计划定向和原隔离应用链同批真实验证，记录原校验、两套受控角色回执与保留的旧台账。",
+      "initialization": "现有正式 0269 历史作为前序，0270 创建报价修订表，0274 的触发器只接受准确前序声明。",
+      "dateAndPermission": "保留现有对象的所有权和触发器权限；隔离不接生产或共享站。",
+      "expectation": "五条结构正式工具落账，含时间的旧 269 条相同，最终 274 条且无待迁移。",
       "checks": [
-        "tail-return-focused-pg",
-        "tail-maintenance-and-dialog-unit"
-      ]
-    },
-    {
-      "rule": "制单的原技术依据只纳入本单同轮精确绑定的尾查复检，不新开正式制单入口",
-      "source": "GitHub Codex Review #1223 P1 discussion_r4890243751；现有 C2 制单按尾查、客户最终认可和有效尺寸复核原规则读取。",
-      "writes": [
-        "apps/api/src/production-platform/c2-native-technical-review.ts#effectiveInstructionBasis"
-      ],
-      "reads": [
-        "apps/api/src/production-platform/c2-native-instruction-readiness.ts#nativeInstructionReadiness",
-        "apps/api/src/production-platform/first-instruction-draft.ts"
-      ],
-      "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts#stopped pure development lets",
-        "tests/integration/m2b-first-development-postgres.test.ts#records an admitted stopped tail return"
-      ],
-      "initialization": "复用同一合成在途记录和原岗位命令。只定向补到原客户认可与技术复核，再从真实库读取；不发正式单。",
-      "dateAndPermission": "原普通尾查、客户和复核条件、后续验布限制不动。补做复检须对应原退回事项、同单同轮同版及原执行，名字相同的无关联任务不算。",
-      "expectation": "旧查询把合法补做复检误判缺依据；修后取原精确复检 fact ID。缺复核、无正当绑定仍 pending。原普通尾查同一读取仍正常。",
-      "checks": [
-        "tail-return-focused-pg"
-      ]
-    },
-    {
-      "rule": "下一岗不可用时保留原补做或复检，不提交无人任务",
-      "source": "GitHub Codex Review 第 2 轮 discussion_r4890359993。原同轮补做后岗只接原尾查员、复检后只接原设计师，未授权新派工。",
-      "writes": [
-        "apps/api/src/production-platform/native-tail-patch.ts#complete"
-      ],
-      "reads": [
-        "apps/api/src/production-platform/first-development-settings.ts#firstDevelopmentActiveRole",
-        "apps/api/src/production-platform/first-development-todos.ts#assignedTailPatch"
-      ],
-      "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts#records an admitted stopped tail return"
-      ],
-      "initialization": "直接复用原同一合成单和已完成裁板前置。仅用实际员工管理 API 停用／恢复隔离账号验证，原岗执行原业务，管理员不代办。",
-      "dateAndPermission": "同事务锁定既有有效角色，不新增权限或其他收件人。原工人、原尾查员和原设计分别保持原读写资格。",
-      "expectation": "原尾查员或原设计师不可用均拒绝 409，原任务仍可办，不写新事实、下一岗或附件归属。恢复原账号后用同键只能接一次。",
-      "checks": [
-        "tail-return-focused-pg"
+        "craft-maintenance-units",
+        "craft-formal-maintenance"
       ]
     }
   ],
   "checks": [
     {
-      "id": "tail-return-focused-pg",
+      "id": "craft-original-postgres",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 3,
-      "failed": 0,
-      "skipped": 14,
-      "testedHead": "51b0f45171f1d957ffe02e5acf26d10efa8f4b16",
-      "sourceFingerprint": "bed9a4c3ad59d55c07b766d528343b5b336c1e9b7a67e67d171f737f60d15662",
-      "context": "实际隔离业务服务和 PostgreSQL。前 P1 及原工序、权限及普通流程仍绿。P2 用正规账号停用／恢复复现，修前错报 200，修后无后岗 409 尚可重办。恢复后同键交唯一原后岗；本次三条定向。",
-      "command": "NODE_ENV=test node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts tests/integration/m2b-first-development-postgres.test.ts --maxWorkers=1 --reporter=verbose --reporter=json -t 'records an admitted stopped tail return|stopped pure development lets|publishes one native same-order board revision'",
-      "log": "/dev/shm/dx-m4-14-local.CrUB6P/pr-14/p2-green.log",
-      "logSha256": "f486127605d60f4cef672ee50eed24723fefe97c8062a27365aa06a3f2320771",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "1a578af7d1e203df239ec5f3526832b5098c00f0d7e5ef9d7b6e25452ee7d7c0"
-        }
-      ],
-      "startedAt": "2026-12-11T16:11:17Z",
-      "endedAt": "2026-12-11T16:11:41.609Z"
-    },
-    {
-      "id": "tail-maintenance-and-dialog-unit",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 165,
+      "passed": 20,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "51b0f45171f1d957ffe02e5acf26d10efa8f4b16",
-      "sourceFingerprint": "bed9a4c3ad59d55c07b766d528343b5b336c1e9b7a67e67d171f737f60d15662",
-      "context": "维护计划和 UI 原生弹窗门禁共 165 项，无失败或跳过。迁移文件完全未变，复用前面正式隔离迁移报告。",
-      "command": "node node_modules/vitest/vitest.mjs run tests/unit/main-maintenance-plan.test.ts tests/unit/system-dialog.test.ts --maxWorkers=1 --reporter=verbose --reporter=json",
-      "log": "/dev/shm/dx-m4-14-local.CrUB6P/pr-14/p2-units.log",
-      "logSha256": "3c1e53c0802335c8118dff7c2360cb024990e038d98932ea3ce0fd462093c9a6",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "8c31a8b60f6f15bb46a9612edb3b0b3c0cf4e4a537ede26cca9e8ede5aafa2be"
-        }
-      ],
-      "startedAt": "2026-12-11T16:11:17Z",
-      "endedAt": "2026-12-11T16:11:27.657Z"
+      "command": "node node_modules/vitest/vitest.mjs run tests/integration/m2b-first-development-postgres.test.ts --reporter=verbose --hookTimeout=180000 --testTimeout=120000",
+      "context": "常规 API 与隔离 PostgreSQL，普通工艺、免洗、旧板房和新增外洗入口。",
+      "startedAt": "2026-12-11T18:52:18.000Z",
+      "endedAt": "2026-12-11T18:53:29.582Z",
+      "testedHead": "1bfe93998ad39b6dd7f84d52a460dcefd91920cc",
+      "sourceFingerprint": "1182ad3234eb79ff09c44ee1a0ea5f1630c0b79fa915e8f7886ac8aa647eeba1",
+      "log": "/dev/shm/dx-m4-18-19/repo/../browser-wash/raw/postgres.log",
+      "logSha256": "53c8d9cbdc927ead7cd11e6daeb9cf7154a73a73c48aa19d8b933f5c5ba8a7ab"
+    },
+    {
+      "id": "craft-maintenance-units",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 167,
+      "failed": 0,
+      "skipped": 0,
+      "command": "node node_modules/vitest/vitest.mjs run tests/unit/native-development-craft-basis.test.ts tests/unit/main-maintenance-plan.test.ts --reporter=verbose",
+      "context": "原工艺报价依据、分流和维护权限单测。",
+      "startedAt": "2026-12-11T18:56:36.000Z",
+      "endedAt": "2026-12-11T18:56:41.761Z",
+      "testedHead": "1bfe93998ad39b6dd7f84d52a460dcefd91920cc",
+      "sourceFingerprint": "1182ad3234eb79ff09c44ee1a0ea5f1630c0b79fa915e8f7886ac8aa647eeba1",
+      "log": "/dev/shm/dx-m4-18-19/repo/../browser-wash/raw/unit-named.log",
+      "logSha256": "cc350544060375a2081fd6103b2482aad0fa5c3013cb6bb2ce6c91d08357d038"
+    },
+    {
+      "id": "wash-original-browser",
+      "kind": "command",
+      "status": "passed",
+      "exitCode": 0,
+      "command": "bash tools/run-browser.sh then CRAFT_CONTINUE=1 bash tools/run-browser.sh",
+      "context": "固定版本 Chromium 同单原角色真实办理，错角色、错误纸样版本与同键重放同测。",
+      "startedAt": "2026-12-11T18:53:00.000Z",
+      "endedAt": "2026-12-11T18:55:04.739Z",
+      "testedHead": "1bfe93998ad39b6dd7f84d52a460dcefd91920cc",
+      "sourceFingerprint": "1182ad3234eb79ff09c44ee1a0ea5f1630c0b79fa915e8f7886ac8aa647eeba1",
+      "log": "/dev/shm/dx-m4-18-19/repo/../browser-wash/raw/browser-evidence.json",
+      "logSha256": "27b13a521045d2508cfdac908b5a6f6045ea6aee1a20367649b9ab0d6e433e7b"
+    },
+    {
+      "id": "wash-original-pg-readback",
+      "kind": "command",
+      "status": "passed",
+      "exitCode": 0,
+      "command": "python3 -B tools/verify-wash.py",
+      "context": "读取同源任务、实际回收、两张原图 SHA、同一报价和批准。",
+      "startedAt": "2026-12-11T18:57:00.000Z",
+      "endedAt": "2026-12-11T18:57:15.369Z",
+      "testedHead": "1bfe93998ad39b6dd7f84d52a460dcefd91920cc",
+      "sourceFingerprint": "1182ad3234eb79ff09c44ee1a0ea5f1630c0b79fa915e8f7886ac8aa647eeba1",
+      "log": "/dev/shm/dx-m4-18-19/repo/../browser-wash/raw/verify-wash.log",
+      "logSha256": "b07ff8799a37050b9b3d71256e5dd3c1cc89cb112088f006689227699f4c0508"
+    },
+    {
+      "id": "craft-formal-maintenance",
+      "kind": "command",
+      "status": "passed",
+      "exitCode": 0,
+      "command": "bash tools/formal-wash-ledger.sh",
+      "context": "正式维护检查及迁移，原有 269 条含执行时间完整保留。",
+      "startedAt": "2026-12-11T18:57:00.000Z",
+      "endedAt": "2026-12-11T18:57:15.565Z",
+      "testedHead": "1bfe93998ad39b6dd7f84d52a460dcefd91920cc",
+      "sourceFingerprint": "1182ad3234eb79ff09c44ee1a0ea5f1630c0b79fa915e8f7886ac8aa647eeba1",
+      "log": "/dev/shm/dx-m4-18-19/repo/../browser-wash/raw/final-formal-upgrade.json",
+      "logSha256": "2f15793c9b7775f303ce069b75d030c4832d2d1b7179ca5bb34a39355982f390"
     }
   ]
 }
