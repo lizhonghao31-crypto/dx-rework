@@ -1,3 +1,4 @@
+import type {FirstDevelopmentClerkDispatch} from "./first-development-clerk-dispatch.js";
 import {C2NativeCommentInput,C2NativeReviewInput,type C2NativeTechnicalReview} from "./c2-native-technical-review.js";
 import {NativeTailPhotoSchema,NativeTailCheckSchema,type FirstDevelopmentTailCheck} from "./first-development-tail-check.js";
 import {NativeSewingCompleteSchema,NativeSewingPhotoSchema,type FirstDevelopmentSewing} from "./first-development-sewing.js";
@@ -31,6 +32,7 @@ export type FirstDevelopmentReservationDependencies = Readonly<{
   attachments?: AttachmentService;
   nativeTasks?:Pick<FirstDevelopmentTodoProvider,"readWorkItem">;
   clerk?:FirstDevelopmentClerk;
+  clerkDispatch?:FirstDevelopmentClerkDispatch;
   paper?:FirstDevelopmentPaper;
   fixedCutting?:FirstDevelopmentFixedCutting;
   sewing?:FirstDevelopmentSewing;
@@ -58,6 +60,24 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
     return tasks.readWorkItem(await actor(request,"todo:view"),input.data.taskId);
   });
   const key = (request: FastifyRequest) => typeof request.headers["idempotency-key"] === "string" ? request.headers["idempotency-key"] : "";
+  const dispatch=dependencies.clerkDispatch;
+  if(dispatch){
+    const taskPath="/digital-production/tasks/:taskId";
+    const taskId=(request:FastifyRequest)=>{
+      const result=z.object({taskId:z.uuid()}).strict().safeParse(request.params);
+      if(!result.success)throw new ApplicationError("VALIDATION_ERROR","无效任务标识",400);
+      return result.data.taskId;
+    };
+    app.get(taskPath+"/reassign-candidates",async(request,reply)=>{
+      reply.header("cache-control","private, no-store");
+      return dispatch.candidates(await actor(request,"todo:view"),taskId(request));
+    });
+    app.post(taskPath+"/reassign",async request=>{
+      const input=z.object({assigneeId:z.uuid()}).strict().safeParse(request.body);
+      if(!input.success)throw new ApplicationError("VALIDATION_ERROR","请选择原核料任务经办人",400);
+      return dispatch.assign(await actor(request,"todo:view"),taskId(request),input.data.assigneeId,key(request));
+    });
+  }
   app.get("/digital-production/options",async(request,reply)=>{
     const trusted=await actor(request);
     const query=z.object({sourceId:z.uuid().optional()}).strict().safeParse(request.query);

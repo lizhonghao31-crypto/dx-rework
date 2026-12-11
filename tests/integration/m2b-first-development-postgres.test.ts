@@ -235,21 +235,25 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     });
   }, 45_000);
 
-  it("never creates a material-check task if zero or several clerks can take it", async () => {
+  it("creates one unassigned material-check task for zero or several clerks and never re-resolves explicit null", async () => {
     const client = await db.connect();
     const actor = { actorId: candidate, actorRoles: ["sample_designer"], requestId: randomUUID(), authorizationCapability: "pattern_room:orders:create" };
     const assignees: Array<string | null> = [];
     const task = { async createWithClient(_client: typeof client, _actor: typeof actor, input: { assigneeId: string | null }) {
       assignees.push(input.assigneeId); return { taskId: randomUUID() };
     }, async setConditionWithClient() { return true; } };
-    const create = (active: string[]) => createFirstDevelopmentClerkTask(client, actor, task,
-      async id => active.includes(id), randomUUID(), randomUUID());
+    let lookups=0;
+    const create = (active: string[], resolved?:string|null) => createFirstDevelopmentClerkTask(client, actor, task,
+      async id => { lookups++; return active.includes(id); }, randomUUID(), randomUUID(), resolved);
     try {
       await client.query("BEGIN");
-      await expect.soft(create([])).rejects.toMatchObject({ code: "DEVELOPMENT_CLERK_CONFIGURATION" });
-      await expect.soft(create([retainedClerk, secondClerk])).rejects.toMatchObject({ code: "DEVELOPMENT_CLERK_CONFIGURATION" });
+      await expect.soft(create([])).resolves.toHaveProperty("taskId");
+      await expect.soft(create([retainedClerk, secondClerk])).resolves.toHaveProperty("taskId");
       await expect(create([retainedClerk])).resolves.toHaveProperty("taskId");
-      expect(assignees).toEqual([retainedClerk]);
+      const prior=lookups;
+      await expect.soft(create([retainedClerk],null)).resolves.toHaveProperty("taskId");
+      expect.soft(lookups).toBe(prior);
+      expect(assignees).toEqual([null,null,retainedClerk,null]);
     } finally { await client.query("ROLLBACK"); client.release(); }
   });
 
