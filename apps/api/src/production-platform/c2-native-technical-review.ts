@@ -13,8 +13,8 @@ import {firstDevelopmentActiveRole} from "./first-development-settings.js";
 import {technicalDocumentFingerprint} from "./first-development-paper.js";
 import {TaskLifecycleRepository} from "./task-lifecycle-repository.js";
 import {nativeChangesReviewScope,nativeRevisedForLatestFeedback} from "./c2-native-first-revision-scope.js";
-import {stoppedAdmittedFirstRound,stoppedFinalApprovalPending,stoppedFirstPublicationPending,stoppedOriginalConfirmation} from "./c2-stopped-first-round-scope.js";
-import {stoppedSizeReviewScope} from "./c2-stopped-size-review-scope.js";
+import {stoppedAdmittedFirstRound,stoppedPublishedPureFirstRound,stoppedFinalApprovalPending,stoppedFirstPublicationPending,stoppedOriginalConfirmation} from "./c2-stopped-first-round-scope.js";
+import {stoppedPureSizeReviewScope,stoppedSizeReviewScope} from "./c2-stopped-size-review-scope.js";
 
 const customerTime = z.discriminatedUnion("precision", [
   z.object({precision:z.literal("instant"),at:z.iso.datetime({offset:true})}).strict(),
@@ -65,6 +65,7 @@ export class C2NativeTechnicalReview {
     private readonly now = () => new Date(),
     private readonly adoptedOnly=false,
     private readonly stoppedContinuation=false,
+    private readonly stoppedPureDevelopment=false,
   ) {}
 
   private async command<T, S>(
@@ -134,6 +135,7 @@ export class C2NativeTechnicalReview {
         AND a.task_kind='development_materials'
         AND e.action='digital_development_first_published' AND e.entity_id=s.source_id::text
         AND e.after_state->>'workflowScope'=$2
+        ${this.stoppedPureDevelopment?`AND ${stoppedPublishedPureFirstRound}`:""}
         AND (NOT $3::boolean OR EXISTS(
           SELECT 1 FROM digital_preparation_rule_adoptions current_adoption
           WHERE current_adoption.resource_kind='order' AND current_adoption.resource_id=o.production_order_id
@@ -179,7 +181,7 @@ export class C2NativeTechnicalReview {
       JOIN digital_development_documents d ON d.source_id=s.source_id AND d.status='published'
       WHERE s.source_id=$1 AND t.route_instance_id=$2 AND a.assignee_id=$3
         AND a.production_order_id IS NULL AND a.task_kind='development_confirmation'
-        AND a.required_role='sample_designer' AND ${stoppedAdmittedFirstRound} AND ${stoppedOriginalConfirmation}
+        AND a.required_role='sample_designer' AND ${this.stoppedPureDevelopment?stoppedPublishedPureFirstRound:stoppedAdmittedFirstRound} AND ${stoppedOriginalConfirmation}
       ${lock?"FOR UPDATE OF t,a":""}`,[source,s.route_id,actor.actorId])).rows;
     if(rows.length!==1)return missing();
     return {...s,stoppedCanApprove:rows[0]!.can_approve};
@@ -368,7 +370,7 @@ export class C2NativeTechnicalReview {
        WHERE q.task_id=$1 AND q.source_id=$2 AND q.round_number=1 AND q.scope_ref='整款'
          AND a.source_id=q.source_id AND a.production_order_id IS NULL AND a.task_kind=$3 AND a.required_role=$4
          AND a.assignee_id=$5 AND t.route_instance_id=$6 AND t.route_version=1
-         ${this.stoppedContinuation?`AND (${stoppedSizeReviewScope} OR ${nativeChangesReviewScope})`:""}`,
+         ${this.stoppedPureDevelopment?`AND ${stoppedPureSizeReviewScope}`:this.stoppedContinuation?`AND (${stoppedSizeReviewScope} OR ${nativeChangesReviewScope})`:""}`,
        [taskId,source,kind,role,actor.actorId,s.route_id])).rows[0]??missing();
       const used=q.used_set_id?(await db.query<ArtifactRow>(`SELECT * FROM digital_development_artifact_versions
         WHERE artifact_set_id=$1 AND version=$2 AND source_id=$3 AND round_number=1 AND scope_ref='整款' AND status='published'`,
@@ -511,7 +513,7 @@ export class C2NativeTechnicalReview {
         WHERE q.task_id=$1 AND q.source_id=$2 AND q.round_number=1 AND q.scope_ref='整款'
           AND a.source_id=q.source_id AND a.production_order_id IS NULL AND a.task_kind=$3
           AND a.required_role=$4 AND a.assignee_id=$5 AND t.route_instance_id=$6 AND t.route_version=1
-         ${this.stoppedContinuation?`AND (${stoppedSizeReviewScope} OR ${nativeChangesReviewScope})`:""}
+         ${this.stoppedPureDevelopment?`AND ${stoppedPureSizeReviewScope}`:this.stoppedContinuation?`AND (${stoppedSizeReviewScope} OR ${nativeChangesReviewScope})`:""}
         FOR UPDATE OF t,a`, [input.taskId,source,kind,role,actor.actorId,s.route_id])).rows[0];
       if (!q || !actor.actorRoles.includes(role) || !actor.authorizationCapabilities?.includes("todo:view") ||
           !await firstDevelopmentActiveRole(db,actor.actorId,role,true)) return missing();

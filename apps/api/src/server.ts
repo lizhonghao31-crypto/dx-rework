@@ -177,10 +177,14 @@ const nativeTailReviewLocal = config.nodeEnv === "test" && process.env.DX_C2_TAI
 const nativeCutting = pilotMode!=="off" && config.firstFormalOrderPilotEnabled && config.firstCuttingDownstreamPilotEnabled;
 const nativeReviewAvailable=nativeTailReviewLocal||nativeInstructionPublish==="enabled";
 const continueAdmittedReview=!nativeReviewAvailable&&nativeInstructionPublish==="first-only";
+// This is existing stopped work, not a switch for new intake or formal orders.
+const continuePublishedPureReview=pilotMode==="stopped"&&!config.firstFormalOrderPilotEnabled&&!nativeReviewAvailable;
+const showOriginalReview=nativeReviewAvailable||continueAdmittedReview||continuePublishedPureReview;
 const nativeDevelopmentTodos = pilotMode === "off" ? undefined : new FirstDevelopmentTodoProvider(database,
-  nativeReviewAvailable||continueAdmittedReview,true,true,true,nativeReviewAvailable||continueAdmittedReview,nativeCutting,continueAdmittedReview);
-const nativeTechnicalReview = nativeReviewAvailable||continueAdmittedReview
-  ? new C2NativeTechnicalReview(database,{review:true,revise:!nativeTailReviewLocal},undefined,!nativeTailReviewLocal,continueAdmittedReview) : undefined;
+  showOriginalReview,true,true,true,showOriginalReview,nativeCutting,continueAdmittedReview,continuePublishedPureReview);
+const nativeTechnicalReview = showOriginalReview
+  ? new C2NativeTechnicalReview(database,{review:true,revise:!nativeTailReviewLocal&&!continuePublishedPureReview},
+    undefined,!nativeTailReviewLocal&&!continuePublishedPureReview,continueAdmittedReview||continuePublishedPureReview,continuePublishedPureReview) : undefined;
 const nativeInstructionBasis=nativeTechnicalReview;
 const garmentQuality = new C3GarmentQuality(database,nativeCutting);
 const digitalTodos = nativeDevelopmentTodos ? {
@@ -208,7 +212,8 @@ const firstDevelopmentReservation = pilotMode === "off" || !nativeDevelopmentTod
   clerk: new FirstDevelopmentClerk(database,undefined,true,true),
   fixedCutting: new FirstDevelopmentFixedCutting(database,undefined,true),
   sewing: new FirstDevelopmentSewing(database),
-  tail: new FirstDevelopmentTailCheck(database,undefined,nativeReviewAvailable||continueAdmittedReview,!nativeTailReviewLocal,continueAdmittedReview),
+  tail: new FirstDevelopmentTailCheck(database,undefined,showOriginalReview,!nativeTailReviewLocal&&!continuePublishedPureReview,
+    continueAdmittedReview,continuePublishedPureReview),
   ...(nativeTechnicalReview?{technicalReview:nativeTechnicalReview}:{}),
   paper: new FirstDevelopmentPaper(database),
   ...(config.firstFormalOrderPilotEnabled?{formal:{orders:new FormalOrderService(database),commercial:new FormalCommercialService(database,undefined,sourcingIntake),instruction:new FirstInstructionDraftService(database,nativeInstructionBasis,true,nativeInstructionPublish),

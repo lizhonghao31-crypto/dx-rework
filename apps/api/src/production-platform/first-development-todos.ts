@@ -6,9 +6,9 @@ import {OrderTimeRuleSchema} from "@dx-rework/contracts/first-development-order-
 import {ApplicationError} from "../platform/errors.js";
 import {readC2MaterialEvidence} from "./c2-native-cutting-readiness.js";
 import {nativeFirstDevelopmentScope} from "./first-development-publication.js";
-import {stoppedSizeReviewScope} from "./c2-stopped-size-review-scope.js";
+import {stoppedPureSizeReviewScope,stoppedSizeReviewScope} from "./c2-stopped-size-review-scope.js";
 import {nativeChangesReviewScope} from "./c2-native-first-revision-scope.js";
-import {stoppedAdmittedFirstRound,stoppedFirstPublicationPending,stoppedFinalApprovalPending,stoppedOriginalConfirmation} from "./c2-stopped-first-round-scope.js";
+import {stoppedAdmittedFirstRound,stoppedPublishedPureFirstRound,stoppedFirstPublicationPending,stoppedFinalApprovalPending,stoppedOriginalConfirmation} from "./c2-stopped-first-round-scope.js";
 
 const labels={
   development_materials:"文员核配委派",
@@ -51,7 +51,7 @@ type AssignedTask={
  * assignee and active role are both rechecked in this read snapshot. This
  * provider is independent of intake (stopping new designs cannot hide work). */
 export class FirstDevelopmentTodoProvider{
-  constructor(private readonly db:Pool,private readonly sizeReview=false,private readonly fixedCutting=false,private readonly nativeSewing=false,private readonly nativeTail=false,private readonly nativeTailReview=false,private readonly nativeBulk=false,private readonly stoppedContinuation=false){}
+  constructor(private readonly db:Pool,private readonly sizeReview=false,private readonly fixedCutting=false,private readonly nativeSewing=false,private readonly nativeTail=false,private readonly nativeTailReview=false,private readonly nativeBulk=false,private readonly stoppedContinuation=false,private readonly stoppedPureDevelopment=false){}
   private async assigned(client:Pick<PoolClient,"query">,actor:TrustedActorContext,id?:string,includeReviewHistory=false){
     const applicable=actor.actorRoles.filter(role=>role==="development_clerk"||role==="pattern_room_worker"||this.nativeTail&&role==="pattern_room_tail_inspector"||this.nativeTailReview&&role==="sample_designer");
     if(!applicable.length||!actor.authorizationCapabilities?.includes("todo:view"))return [];
@@ -113,7 +113,14 @@ export class FirstDevelopmentTodoProvider{
          AND e.action='digital_development_first_published' AND e.entity_id=s.source_id::text
          AND e.after_state->>'workflowScope'=$4
          AND (a.task_kind<>'development_materials' OR d.task_id=t.task_id)
-         ${this.stoppedContinuation?`AND CASE a.task_kind
+         ${this.stoppedPureDevelopment?`AND CASE a.task_kind
+           WHEN 'development_tail_check' THEN ${stoppedPublishedPureFirstRound}
+           WHEN 'development_confirmation' THEN ${stoppedPublishedPureFirstRound} AND ${stoppedOriginalConfirmation}
+             AND ($2::uuid IS NOT NULL OR ${stoppedFinalApprovalPending})
+           WHEN 'development_size_review' THEN EXISTS(
+             SELECT 1 FROM digital_development_size_review_requests q
+             WHERE q.task_id=t.task_id AND q.source_id=a.source_id AND ${stoppedPureSizeReviewScope})
+           ELSE TRUE END`:this.stoppedContinuation?`AND CASE a.task_kind
            WHEN 'development_size_review' THEN EXISTS(
              SELECT 1 FROM digital_development_size_review_requests q
              WHERE q.task_id=t.task_id AND q.source_id=a.source_id AND q.round_number=t.route_version

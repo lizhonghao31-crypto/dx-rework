@@ -1,3 +1,4 @@
+import {nativeFirstDevelopmentScope} from "./first-development-publication.js";
 import {nativeRevisedForLatestFeedback} from "./c2-native-first-revision-scope.js";
 
 // These predicates are embedded only in native first-round queries with the
@@ -8,6 +9,23 @@ export const stoppedAdmittedFirstRound = `EXISTS(
    AND adopted.resource_id=o.production_order_id AND adopted.creation_event_id=o.creation_event_id
    AND adopted.rule_version='production-readiness-20261101' AND adopted.revision=1
  WHERE o.source_id=s.source_id AND o.source_round=1 AND o.source_version=d.version)`;
+
+// Stopped intake must let an already published pure development source
+// continue its original route without inventing a formal-order adoption.
+export const stoppedPublishedPureFirstRound = `(
+ d.status='published' AND s.design_style_no IS NOT NULL AND d.document->>'craft'='无'
+ AND NOT EXISTS(SELECT 1 FROM digital_production_orders formal WHERE formal.source_id=s.source_id)
+ AND EXISTS(SELECT 1 FROM digital_development_first_publications first
+  JOIN audit_events e ON e.id=first.event_id
+  JOIN digital_production_task_access materials ON materials.task_id=d.task_id
+    AND materials.source_id=s.source_id AND materials.production_order_id IS NULL
+    AND materials.task_kind='development_materials'
+  JOIN digital_production_tasks origin ON origin.task_id=materials.task_id
+    AND origin.route_instance_id=t.route_instance_id AND origin.route_version=1 AND origin.occurrence=1
+    AND origin.node_key='development_materials' AND origin.state='completed'
+  WHERE first.source_id=s.source_id AND e.entity_id=s.source_id::text
+    AND e.action='digital_development_first_published'
+    AND e.after_state->>'workflowScope'='${nativeFirstDevelopmentScope}'))`;
 
 export const stoppedFirstPublicationPending = `NOT EXISTS(
  SELECT 1 FROM digital_production_orders o JOIN digital_instruction_documents doc USING(production_order_id)
