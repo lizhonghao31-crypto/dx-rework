@@ -2,7 +2,7 @@
   "version": 1,
   "base": "27992070e0b5ac3970642741f7ec1a45d066109f",
   "risk": "full",
-  "sourceFingerprint": "2b816b4347eb7ff28558d925968dca15c56812ea8edbdd2c775e6cfaa82eca77",
+  "sourceFingerprint": "f264475097229a535694938dccdf04c0c043675966f5c753eeb1697d2c26d6d2",
   "rules": [
     {
       "rule": "同一实收的质检可再登记，当前结果按登记顺序，不按补报业务时刻。",
@@ -26,13 +26,9 @@
         "tests/integration/m2b-first-development-postgres.test.ts"
       ],
       "checks": [
-        "qc58-unit",
         "qc58-postgres",
-        "qc58-browser-pack-prepare",
-        "qc58-browser-pack",
-        "qc58-browser-rework",
-        "qc58-browser-off",
-        "qc58-browser-version"
+        "qc58-p2-unit",
+        "qc58-p2-browser"
       ]
     },
     {
@@ -56,8 +52,7 @@
         "tests/unit/config.test.ts"
       ],
       "checks": [
-        "qc58-unit",
-        "qc58-browser-off"
+        "qc58-p2-unit"
       ]
     },
     {
@@ -82,35 +77,40 @@
       ],
       "checks": [
         "qc58-maintenance",
-        "qc58-unit",
-        "qc58-postgres"
+        "qc58-postgres",
+        "qc58-p2-unit"
+      ]
+    },
+    {
+      "rule": "保存回执不明确时不得用取消、刷新、编辑或新键重复复检。",
+      "source": "PR #1225 Codex Review P2 discussion_r4894273605 与获批的单项修复。",
+      "reads": [
+        "apps/api/src/receiving/c3-garment-quality.ts#canReinspect",
+        "apps/web/src/c3-garment-quality-panel.tsx#viewerId",
+        "apps/api/src/tools/repositories.ts#IdempotencyService"
+      ],
+      "writes": [
+        "apps/api/src/receiving/c3-garment-quality.ts",
+        "apps/web/src/c3-garment-quality-panel.tsx",
+        "tests/unit/c3-garment-reinspection-submit.test.ts"
+      ],
+      "initialization": "同一授权人及收货范围的待确认请求保存在原会话标签页；恢复时不自动写，也不以别人的当前检查冒充本次回执。",
+      "dateAndPermission": "仅已检查可复检的操作保留长期去重标识，首检仍原期限；确证重发时重新核验授权人，原角色及 ACL 不改。",
+      "expectation": "响应丢失使用原键和原始正文确认；确实未提交则按原请求只写一次。真实拒绝可回到已核的批次，仍能明确发起第三次。旧原图、历史、装箱及返工不改。",
+      "oldTests": [
+        "tests/unit/c3-garment-quality.test.ts"
+      ],
+      "newTests": [
+        "tests/unit/c3-garment-reinspection-submit.test.ts"
+      ],
+      "checks": [
+        "qc58-p2-unit",
+        "qc58-p2-browser",
+        "qc58-p2-unsaved"
       ]
     }
   ],
   "checks": [
-    {
-      "id": "qc58-unit",
-      "kind": "tests",
-      "command": "node node_modules/vitest/vitest.mjs run tests/unit/c3-garment-quality.test.ts tests/unit/config.test.ts tests/unit/main-maintenance-plan.test.ts --maxWorkers=1",
-      "status": "passed",
-      "exitCode": 0,
-      "log": "/dev/shm/dx-pr5-qc/raw/unit-tests.log",
-      "logSha256": "33b2029560d824a6298dfa825583ddf37f2c2efffb09e379628ac019a0426586",
-      "startedAt": "2026-12-11T21:14:28Z",
-      "endedAt": "2026-12-11T21:14:35Z",
-      "testedHead": "d67e83a4a4d1f881c8456211185215300261255c",
-      "sourceFingerprint": "2b816b4347eb7ff28558d925968dca15c56812ea8edbdd2c775e6cfaa82eca77",
-      "context": "Candidate unit tests with the exact current source and migration manifests; isolated Node 22.",
-      "passed": 201,
-      "failed": 0,
-      "skipped": 0,
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "9a69d742cdfd27e803080ac8ec49c23e3d7ee446137a35d96d6d651ff3e19bdb"
-        }
-      ]
-    },
     {
       "id": "qc58-postgres",
       "kind": "tests",
@@ -123,7 +123,7 @@
       "endedAt": "2026-12-11T21:14:28Z",
       "testedHead": "d67e83a4a4d1f881c8456211185215300261255c",
       "sourceFingerprint": "2b816b4347eb7ff28558d925968dca15c56812ea8edbdd2c775e6cfaa82eca77",
-      "context": "Canonical M2B PostgreSQL shard file, named QC case with all migrations in a test-owned schema; base fails on old unique index.",
+      "context": "Reused original actual PostgreSQL named migration-index case. It writes the two fixture events directly with SQL and reads registration order. The pinned migration, fixture, and assertion inputs are unchanged.",
       "passed": 1,
       "failed": 0,
       "skipped": 22,
@@ -132,7 +132,18 @@
           "format": "vitest-json",
           "sha256": "ca9272cd9e4107dccbcaef10cf9c9e6ee1399493752449917de0d1577f30f313"
         }
-      ]
+      ],
+      "inputPaths": [
+        "apps/api/migrations",
+        "apps/api/src/platform/migration-manifest.json",
+        "tests/integration/m2b-first-development-postgres.test.ts",
+        "tests/helpers/owned-postgres-schema.ts",
+        "scripts/test-resource-contract.mjs",
+        "scripts/test-database-safety.mjs",
+        "vitest.postgres-immediate.config.ts",
+        "scripts/test-execution-config.mjs"
+      ],
+      "inputFingerprint": "2f70a6ae085ea4caeb16a91eb3eb031d0858059fca8f65124824d99d58bf9586"
     },
     {
       "id": "qc58-maintenance",
@@ -146,91 +157,68 @@
       "endedAt": "2026-12-11T21:15:25Z",
       "testedHead": "d67e83a4a4d1f881c8456211185215300261255c",
       "sourceFingerprint": "2b816b4347eb7ff28558d925968dca15c56812ea8edbdd2c775e6cfaa82eca77",
-      "context": "Official public schema maintenance checker and migration runner on copied synthetic DB from the valid 0275 ledger; all prior timestamps and hash values unchanged."
+      "context": "Reused formal 0275 to 0276 maintenance receipt. Exact migration, manifest, index, runner, and preflight files have not changed.",
+      "inputPaths": [
+        "apps/api/migrations",
+        "apps/api/src/platform/migration-manifest.json",
+        "scripts/deploy/main-maintenance-plans.json",
+        "scripts/deploy/check-main-maintenance-plan.mjs",
+        "scripts/migrate.mjs",
+        "scripts/migration-lib.mjs",
+        "scripts/migration-history-policy.mjs"
+      ],
+      "inputFingerprint": "69b2f3f7e4163d0255139fe41152b55b8ceac53850aa38873cfc4ecf8e93f30d"
     },
     {
-      "id": "qc58-eslint",
-      "kind": "command",
-      "command": "node node_modules/eslint/bin/eslint.js --max-warnings=0 <seven changed TypeScript paths>",
+      "id": "qc58-p2-unit",
+      "kind": "tests",
+      "command": "node node_modules/vitest/vitest.mjs run tests/unit/c3-garment-reinspection-submit.test.ts tests/unit/c3-garment-quality.test.ts tests/unit/config.test.ts tests/unit/main-maintenance-plan.test.ts --maxWorkers=1 -t <targeted C3/P2/config/0276 filters>",
       "status": "passed",
       "exitCode": 0,
-      "log": "/dev/shm/dx-pr5-qc/raw/lint.log",
-      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "startedAt": "2026-12-11T21:20:39Z",
-      "endedAt": "2026-12-11T21:20:40Z",
-      "testedHead": "d67e83a4a4d1f881c8456211185215300261255c",
-      "sourceFingerprint": "2b816b4347eb7ff28558d925968dca15c56812ea8edbdd2c775e6cfaa82eca77",
-      "context": "Targeted ESLint in the exact final product and tests; no gate configuration modified."
+      "log": "/dev/shm/dx-pr5-qc/raw/p2-gate-unit.log",
+      "logSha256": "6729381be674d5eced7bb3c988975efe3ac35f06333e6f1c3191ba159b2248a2",
+      "startedAt": "2026-12-11T21:50:37Z",
+      "endedAt": "2026-12-11T21:50:39Z",
+      "testedHead": "748e0329d970885dabfa596ac683a10574716ab9",
+      "sourceFingerprint": "f264475097229a535694938dccdf04c0c043675966f5c753eeb1697d2c26d6d2",
+      "context": "Node 22 actual targeted Vitest run; legacy UI fixture fails two selected controls and first inspection still passes.",
+      "passed": 16,
+      "failed": 0,
+      "skipped": 188,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "5688a7a32da52b7d2a6b8d2a8b86569be89f9eb77e0e34374bd2f985993aca17"
+        }
+      ]
     },
     {
-      "id": "qc58-browser-pack-prepare",
+      "id": "qc58-p2-browser",
       "kind": "command",
-      "command": "python3 tools/real-qc.py pack-prepare <matching isolated fixture>",
+      "command": "python3 tools/reinspection-uncertain.py p2-green dx_rework_qc58_p2_green_test",
       "status": "passed",
       "exitCode": 0,
-      "log": "/dev/shm/dx-pr5-qc/lab/raw/pack-prepare.json",
-      "logSha256": "8d3c4ff73b22105d1052b1f5602e952e6a4faa03b483247e6481adeb61306c97",
-      "startedAt": "2026-12-11T21:16:42Z",
-      "endedAt": "2026-12-11T21:20:51Z",
-      "testedHead": "d67e83a4a4d1f881c8456211185215300261255c",
-      "sourceFingerprint": "2b816b4347eb7ff28558d925968dca15c56812ea8edbdd2c775e6cfaa82eca77",
-      "context": "Chromium original portal UI and normal app; synthetic PostgreSQL and local synthetic object storage. Source tests/proof changes separately tracked."
+      "log": "/dev/shm/dx-pr5-qc/lab/raw/p2-green.json",
+      "logSha256": "c9c894d54b87dc9bc1e0d2c07c35f29b0490fe104c212ad596746452915b6e00",
+      "startedAt": "2026-12-11T21:49:35Z",
+      "endedAt": "2026-12-11T21:49:49Z",
+      "testedHead": "748e0329d970885dabfa596ac683a10574716ab9",
+      "sourceFingerprint": "f264475097229a535694938dccdf04c0c043675966f5c753eeb1697d2c26d6d2",
+      "context": "Exact candidate and real browser/PG in the isolated checkpoint. Browser aborts only after original actual 201. Explicit same-body/key replay, original attachment byte hash, real third inspection and unchanged pack/rework verified."
     },
     {
-      "id": "qc58-browser-pack",
+      "id": "qc58-p2-unsaved",
       "kind": "command",
-      "command": "python3 tools/real-qc.py pack <matching isolated fixture>",
+      "command": "python3 tools/reinspection-uncertain.py p2-unsaved dx_rework_qc58_p2_invalid_test",
       "status": "passed",
       "exitCode": 0,
-      "log": "/dev/shm/dx-pr5-qc/lab/raw/pack.json",
-      "logSha256": "92dd5d721626b409cd052633cff8a4317e3f9497884b4662cdb89e25d927d230",
-      "startedAt": "2026-12-11T21:16:42Z",
-      "endedAt": "2026-12-11T21:20:51Z",
-      "testedHead": "d67e83a4a4d1f881c8456211185215300261255c",
-      "sourceFingerprint": "2b816b4347eb7ff28558d925968dca15c56812ea8edbdd2c775e6cfaa82eca77",
-      "context": "Chromium original portal UI and normal app; synthetic PostgreSQL and local synthetic object storage. Source tests/proof changes separately tracked."
-    },
-    {
-      "id": "qc58-browser-rework",
-      "kind": "command",
-      "command": "python3 tools/real-qc.py rework <matching isolated fixture>",
-      "status": "passed",
-      "exitCode": 0,
-      "log": "/dev/shm/dx-pr5-qc/lab/raw/rework.json",
-      "logSha256": "4ab2a6d8f514b74c75b2a665fb1de14ba146c5d2d42a93d724a15a0bad10d3d3",
-      "startedAt": "2026-12-11T21:16:42Z",
-      "endedAt": "2026-12-11T21:20:51Z",
-      "testedHead": "d67e83a4a4d1f881c8456211185215300261255c",
-      "sourceFingerprint": "2b816b4347eb7ff28558d925968dca15c56812ea8edbdd2c775e6cfaa82eca77",
-      "context": "Chromium original portal UI and normal app; synthetic PostgreSQL and local synthetic object storage. Source tests/proof changes separately tracked."
-    },
-    {
-      "id": "qc58-browser-off",
-      "kind": "command",
-      "command": "python3 tools/real-qc.py off <matching isolated fixture>",
-      "status": "passed",
-      "exitCode": 0,
-      "log": "/dev/shm/dx-pr5-qc/lab/raw/off.json",
-      "logSha256": "92cbe3015802c1477b8bfe03cf0aebac07de5a7869eee60b30827cec80aefd00",
-      "startedAt": "2026-12-11T21:16:42Z",
-      "endedAt": "2026-12-11T21:20:51Z",
-      "testedHead": "d67e83a4a4d1f881c8456211185215300261255c",
-      "sourceFingerprint": "2b816b4347eb7ff28558d925968dca15c56812ea8edbdd2c775e6cfaa82eca77",
-      "context": "Chromium original portal UI and normal app; synthetic PostgreSQL and local synthetic object storage. Source tests/proof changes separately tracked."
-    },
-    {
-      "id": "qc58-browser-version",
-      "kind": "command",
-      "command": "python3 tools/real-qc.py version <matching isolated fixture>",
-      "status": "passed",
-      "exitCode": 0,
-      "log": "/dev/shm/dx-pr5-qc/lab/raw/version.json",
-      "logSha256": "4be6c6891a8f7caa2b2ffde9e968813c72ef943c54ed24151f8b4cbb72ac312d",
-      "startedAt": "2026-12-11T21:16:42Z",
-      "endedAt": "2026-12-11T21:20:51Z",
-      "testedHead": "d67e83a4a4d1f881c8456211185215300261255c",
-      "sourceFingerprint": "2b816b4347eb7ff28558d925968dca15c56812ea8edbdd2c775e6cfaa82eca77",
-      "context": "Original Root receiving correction and QC HTTP through normal app, on independent synthetic clone."
+      "log": "/dev/shm/dx-pr5-qc/lab/raw/p2-unsaved.json",
+      "logSha256": "474f8c4b204061969a69b453b4853629cf00485b438e79523fdebac01cceb257",
+      "startedAt": "2026-12-11T21:49:35Z",
+      "endedAt": "2026-12-11T21:49:49Z",
+      "testedHead": "748e0329d970885dabfa596ac683a10574716ab9",
+      "sourceFingerprint": "f264475097229a535694938dccdf04c0c043675966f5c753eeb1697d2c26d6d2",
+      "context": "Separate isolated clone. Browser aborts first submit before contacting normal API; refresh does not write, explicit same-body/key confirms once."
     }
   ]
 }
