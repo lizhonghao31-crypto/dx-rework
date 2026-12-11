@@ -905,7 +905,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     const {source,path,payload,paper,plot}=await seedStoppedPureTail("board");
     const foreign=await seedStoppedPureTail("foreign");
     const roundPath=`/digital-production/sources/${source}/development`;
-    const draft={basedOnRound:1,basisVersion:2,expectedDraftVersion:0,brief:{note:"本轮重做说明",instructions:"第2轮独立制作说明",references:[] as unknown[]}};
+    const draft={basedOnRound:1,basisVersion:2,expectedDraftVersion:0,brief:{note:"本轮重做说明",instructions:"制".repeat(1000),references:[] as unknown[]}};
     await withApi("stopped",async origin=>{
       const tail=await request(origin,revisionTailInspector,path+"/route",payload,"board-original-tail");
       expect(tail.status).toBe(200);
@@ -922,6 +922,12 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       expect(opinion.status,await opinion.clone().text()).toBe(200);
       const {commentId}=await opinion.json();
       const ref={commentId,commentVersion:1,roundNumber:1,attachmentId:payload.attachmentIds[0]};
+      const overLimit=await request(origin,candidate,roundPath+"/round-draft",{
+        ...draft,brief:{...draft.brief,instructions:"制".repeat(1001)},
+      },"overlong-revision-instructions","PUT");
+      expect(overLimit.status,await overLimit.clone().text()).toBe(400);
+      expect(await (await request(origin,candidate,roundPath+"/rounds")).json()).toMatchObject({draft:null});
+
       expect((await request(origin,candidate,roundPath+"/round-draft",{...draft,brief:{...draft.brief,references:[{...ref,attachmentId:plot}]}},"unlisted-ref","PUT")).status).toBe(409);
       const foreignTail=await request(origin,revisionTailInspector,foreign.path+"/route",foreign.payload,"foreign-tail");
       expect(foreignTail.status,await foreignTail.clone().text()).toBe(200);

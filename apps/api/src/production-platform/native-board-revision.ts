@@ -15,7 +15,7 @@ const imageMime=["image/jpeg","image/png","image/webp"];
 const choiceSchema=z.object({commentId:z.uuid(),commentVersion:z.number().int().positive(),roundNumber:z.number().int().positive(),attachmentId:z.uuid()}).strict();
 const briefSchema=z.object({note:z.string().trim().max(4000),references:z.array(choiceSchema).max(20)
   .refine(refs=>refs.length===new Set(refs.map(ref=>ref.attachmentId)).size,"不能重复引用图片"),
-  instructions:z.string().max(4000)}).strict();
+  instructions:DevelopmentDocumentSchema.shape.instructions}).strict();
 export const NativeBoardDraftInput=z.object({basedOnRound:z.number().int().positive(),basisVersion:z.number().int().positive(),
   expectedDraftVersion:z.number().int().nonnegative(),brief:briefSchema}).strict();
 export const NativeBoardPublishInput=z.object({basedOnRound:z.number().int().positive(),basisVersion:z.number().int().positive(),

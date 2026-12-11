@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import {Button,Surface} from "@dx-rework/ui";
-import type {DevelopmentDocument} from "@dx-rework/contracts/first-development-form";
+import {DevelopmentDocumentSchema,type DevelopmentDocument} from "@dx-rework/contracts/first-development-form";
 import {createWebUrls} from "../url-contract.js";
 import {Header,Shell} from "./components.js";
 import {createClientRequestId} from "./client-request-id.js";
@@ -111,7 +111,7 @@ export function NativeBoardRevisionControl({sourceId,style}:{sourceId:string;sty
       {draft.brief.references.length>0&&<ul aria-label="本轮引用图片">{draft.brief.references.map(ref=><li key={refKey(ref)}>
        {view?.referenceChoices.find(item=>refKey(item)===refKey(ref))?.name??"引用原件"}
        <Button type="button" onClick={()=>changeReference(ref,false)}>移除引用</Button></li>)}</ul>}
-      <label>原制作说明<textarea aria-label="原制作说明" maxLength={4000} value={draft.brief.instructions} onChange={event=>update({instructions:event.currentTarget.value})}/></label>
+      <label>原制作说明<textarea aria-label="原制作说明" maxLength={DevelopmentDocumentSchema.shape.instructions.maxLength??undefined} value={draft.brief.instructions} onChange={event=>update({instructions:event.currentTarget.value})}/></label>
      </fieldset>}
      <footer>
       <Button type="button" disabled={busy||pending||pick} onClick={()=>save(draft,v=>setDraft(v.draft))}>保存草稿</Button>
