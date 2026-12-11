@@ -358,23 +358,27 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     expect((await db.query("SELECT count(*)::int total FROM digital_order_number_claims")).rows[0].total).toBe(0);
   });
 
-  it("saves and reopens the original numbered craft draft without creating a task or admitting it after stop", async()=>{
-    const input={developmentType:"头版",temporaryStyleNo:"M4-ORIGINAL-CRAFT-DRAFT",
+  it.each([
+    {label:"ordinary craft",temp:"M4-ORIGINAL-CRAFT-DRAFT",craft:"印花",washing:"免洗",washingMethod:"",steps:[{craftKind:"printing",sequence:1}],requirements:[{stepKey:"printing",part:"左胸",specification:"5cm",instructions:"沿原版",attachmentIds:[]}]},
+    {label:"external wash",temp:"M4-ORIGINAL-WASH-DRAFT",craft:"无",washing:"外洗",washingMethod:"普通水洗",steps:[],requirements:[]},
+  ])("keeps the original numbered $label draft without a task or admission after stop",async({label,temp,craft,washing,washingMethod,steps,requirements})=>{
+    const key="m4-original-draft-"+(label==="external wash"?"wash":"craft");
+    const input={developmentType:"头版",temporaryStyleNo:temp,
       numbering:{kind:"development",customerCode:null,productGroup:"男装",salesYear:2027,salesSeries:"P02"}};
     let source="";
     const document=DevelopmentDocumentSchema.parse({
       template:"上衣",quantity:1,sampleSize:"M",orderDate:"2027-01-09",returnDate:"2027-04-20",
-      unit:"cm",sizes:["M"],measurements:[{name:"胸围",values:["98"]}],craft:"印花",washing:"免洗",
-      craftSteps:[{craftKind:"printing",sequence:1}],craftRequirements:[{stepKey:"printing",part:"左胸",specification:"5cm",instructions:"沿原版",attachmentIds:[]}],
+      unit:"cm",sizes:["M"],measurements:[{name:"胸围",values:["98"]}],craft,washing,washingMethod,
+      craftSteps:steps,craftRequirements:requirements,
       interlining:"",placketInterlining:"",sewingThread:"",buttonholeThread:"",stitchDensity:"",washingIroning:"",packaging:"",
       formalSizes:"M",casualSizes:"",mainLabel:false,mainLabelMethod:"",sizeLabel:false,careLabel:false,instructions:"",
       materials:[],files:[],customerOrderDraft:{withOrder:false,order:{
-       customerCode:"",productGroup:"男装",designStyleNo:"",temporaryStyleNo:"M4-ORIGINAL-CRAFT-DRAFT",salesYear:2027,salesSeries:"P02",
+       customerCode:"",productGroup:"男装",designStyleNo:"",temporaryStyleNo:temp,salesYear:2027,salesSeries:"P02",
        orderDate:"2027-01-09",contractDeliveryDate:null,lines:[{poNumber:null,formalStyleNo:null,temporaryStyleNo:null,color:"蓝色",
        colorForeign:null,deliveryDate:null,sizes:[{size:"M",quantity:"1"}]}]}}
     });
     await withApi("accepting",async origin=>{
-      const reserved=await request(origin,candidate,prefix,input,"m4-original-craft-reserve");
+      const reserved=await request(origin,candidate,prefix,input,key+"-reserve");
       expect(reserved.status).toBe(200);
       source=(await reserved.json()).sourceId;
       const path="/digital-production/sources/"+source+"/development";
@@ -383,9 +387,9 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       const draftDate=(await opened.json()).draftDocumentDate;
       expect(draftDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       for(let i=0;i<2;i++){
-        const result=await request(origin,candidate,path,{expectedVersion:0,document:{...document,orderDate:draftDate}},"m4-original-craft-save","PUT");
+        const result=await request(origin,candidate,path,{expectedVersion:0,document:{...document,orderDate:draftDate}},key+"-save","PUT");
         expect(result.status,await result.clone().text()).toBe(200);
-        expect(await result.json()).toMatchObject({sourceId:source,version:1,status:"draft",document:{craft:"印花",craftSteps:document.craftSteps,craftRequirements:document.craftRequirements}});
+        expect(await result.json()).toMatchObject({sourceId:source,version:1,status:"draft",document:{craft,washing,craftSteps:document.craftSteps,craftRequirements:document.craftRequirements}});
       }
       expect([403,404]).toContain((await request(origin,retainedClerk,path)).status);
     });
@@ -393,11 +397,12 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     expect((await db.query(`SELECT COUNT(*)::int AS n FROM digital_development_first_publications WHERE source_id=$1`,[source])).rows[0]).toEqual({n:0});
     await withApi("stopped",async origin=>{
       const path="/digital-production/sources/"+source+"/development";
-      expect((await request(origin,candidate,prefix,input,"m4-original-craft-stop-new")).status).toBe(409);
+      expect((await request(origin,candidate,prefix,input,key+"-stop-new")).status).toBe(409);
       const result=await request(origin,candidate,path);
       expect(result.status).toBe(200);
-      expect(await result.json()).toMatchObject({sourceId:source,version:1,status:"draft",document:{craft:"印花"}});
+      expect(await result.json()).toMatchObject({sourceId:source,version:1,status:"draft",document:{craft,washing}});
       expect((await request(origin,retainedClerk,"/digital-production/sources/"+source+"/execution/craft-handoff/"+randomUUID())).status).toBe(404);
+      expect((await request(origin,retainedClerk,"/digital-production/sources/"+source+"/execution/washing/"+randomUUID())).status).toBe(404);
     });
   },45_000);
 

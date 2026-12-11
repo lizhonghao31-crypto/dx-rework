@@ -36,8 +36,8 @@ try {
       throw Error(`MIGRATION_PERMISSION_REQUIRED: ${table}; running service untouched`);
     }
     for (const table of plan.triggerTables ?? []) {
-      const result = await client.query("SELECT has_table_privilege(current_user,c.oid,'TRIGGER') allowed FROM pg_class c WHERE c.oid=to_regclass($1)", [table]);
-      if (!result.rowCount && tableCreatedInEarlierPlan(plan,table)) continue;
+      const result = await client.query("SELECT to_regclass($1) IS NOT NULL relation_exists, has_table_privilege(current_user,to_regclass($1),'TRIGGER') allowed", [table]);
+      if (result.rows[0]?.relation_exists === false && tableCreatedInEarlierPlan(plan,table)) continue;
       if (result.rows[0]?.allowed !== true) throw Error(`MIGRATION_PERMISSION_REQUIRED: table ${table} TRIGGER; running service untouched`);
     }
     if (plan.schema) {
