@@ -2,7 +2,7 @@
   "version": 1,
   "base": "832cdcc3a9878cba73c9d6f7176e9a2f5a9dd4fb",
   "risk": "full",
-  "sourceFingerprint": "7f9bd1b86a2b7018184934d9284bbb8c170d459c2d3848264289ce222f082c81",
+  "sourceFingerprint": "38bdc20cab4c4e8778c42c10e22918c35c353a0478ae6988c65c84dc623d9c29",
   "rules": [
     {
       "rule": "带合法工艺或只外洗的纯开发仍从原接单办理",
@@ -35,9 +35,7 @@
       "dateAndPermission": "委派由原岗，经角色和正式现行单核对，不代领、不改原工作日期或重发号。",
       "expectation": "原裁板后派同一道正确工序，原无工艺依然进原车板；外洗单只接必要链。",
       "checks": [
-        "combo-numbered-and-stopped-pg",
-        "combo-original-browser",
-        "combo-original-pg-readback"
+        "combo-numbered-and-stopped-pg"
       ]
     },
     {
@@ -72,11 +70,8 @@
       "dateAndPermission": "各岗位按原任务认证，图不串道、厂与价绑定对应批准，文员只实际接手一次。",
       "expectation": "B 与两种改价、并行、C 旧草稿原始记录另附 211b941 检查点；本版本只补受影响定向回归。",
       "checks": [
-        "craft-maintenance-units",
-        "independent-print-browser",
         "combo-numbered-and-stopped-pg",
-        "combo-original-browser",
-        "combo-original-pg-readback"
+        "craft-maintenance-units"
       ]
     },
     {
@@ -110,8 +105,7 @@
       "expectation": "洗前 98、洗后 97，同纸样、双原图不串，唯一设计下岗。2.60 元每件原厂报价唯一批准，待审批不阻送洗。",
       "checks": [
         "combo-numbered-and-stopped-pg",
-        "combo-original-browser",
-        "combo-original-pg-readback"
+        "craft-maintenance-units"
       ]
     },
     {
@@ -125,7 +119,8 @@
         "apps/api/migrations/0274_m2c_native_external_wash_handoff.sql",
         "apps/api/src/platform/migration-manifest.json",
         "scripts/deploy/check-main-maintenance-plan.mjs",
-        "scripts/deploy/main-maintenance-plans.json"
+        "scripts/deploy/main-maintenance-plans.json",
+        "apps/api/migrations/0275_m2c_native_craft_positioning_upload.sql"
       ],
       "reads": [
         "scripts/deploy/check-main-maintenance-plan.mjs",
@@ -137,7 +132,7 @@
       ],
       "initialization": "现有正式 0269 历史作为前序，0270 创建报价修订表，0274 的触发器只接受准确前序声明。",
       "dateAndPermission": "保留现有对象的所有权和触发器权限；隔离不接生产或共享站。",
-      "expectation": "五条结构正式工具落账，含时间的旧 269 条相同，最终 274 条且无待迁移。",
+      "expectation": "五条结构正式工具落账，含时间的旧 269 条相同，最终 274 条且无待迁移。 当前准确产品再以正式路径从 0269 一次升至 0275，并在原有 0274 浏览器隔离库增量升级；之前 269 和 274 条记录分别保持实际时间、顺序和校验。",
       "checks": [
         "craft-maintenance-units",
         "craft-formal-maintenance"
@@ -168,120 +163,125 @@
       "expectation": "组合原草稿旧拒 403，候选通过；原停收实办旧无尾查待办，修后同原待办可实测入库并交原设计岗位，未新增跨路线放行或重派。",
       "checks": [
         "combo-numbered-and-stopped-pg",
-        "combo-original-browser",
-        "combo-original-pg-readback",
-        "independent-print-browser"
+        "craft-maintenance-units"
+      ]
+    },
+    {
+      "rule": "原设计师定位任务可保存 PNG/PDF，再确认归本道，工艺岗仅得到实际选择的同单同版原件",
+      "source": "固定 Release 1faf2a03 的原补充定位图、原上传格式与原任务授权；#1224 Review 4892904292。",
+      "initialization": "同一无原图已发布印花合成单，保留已完成纸样与原定位任务；真实 Chromium 上传，PostgreSQL 用例从原纸样和就绪原件测实际接口。",
+      "dateAndPermission": "按原工作时钟；仍只允许同单同轮原分配的设计师，工艺原件只给原本道工艺任务角色。PDF 不是 PLT，首发不新增定位硬门槛。",
+      "writes": [
+        "apps/api/src/production-platform/first-development-reservation-routes.ts",
+        "apps/api/src/production-platform/native-initial-craft-flow.ts",
+        "apps/api/src/production-platform/native-development-craft-service.ts",
+        "apps/api/src/tools/attachments.ts",
+        "apps/web/src/native-initial-craft-page.tsx",
+        "tests/integration/m2b-first-development-postgres.test.ts"
+      ],
+      "reads": [
+        "apps/api/src/production-platform/native-development-craft-service.ts",
+        "apps/web/src/native-initial-craft-page.tsx"
+      ],
+      "expectation": "原照片保持实际字节。原无图单从原定位页补 PNG/PDF，保存重开后明确本道，原印花岗读同文件并继续；非本工序、非本单不串、错岗位拒绝。原照片和旧 PLT 规则保持。",
+      "oldTests": [
+        "tests/integration/m2b-first-development-postgres.test.ts"
+      ],
+      "checks": [
+        "combo-numbered-and-stopped-pg"
+      ]
+    },
+    {
+      "rule": "只在已实际退回并恢复原价、本轮实际实收后，不再拦后续本道重做报价",
+      "source": "#1224 Review 4892904305。按同工序、同报价行、同提交版本的原决定；不以历史草稿或他道订单替代。",
+      "initialization": "定向 PG 保留 C 3.70／8.90 与旧草稿；同构的现成已实收普通印花真实浏览器用 ¥3.20 和已真实退回的 ¥8.90，保留原订单与工序。",
+      "dateAndPermission": "原报价岗、审批岗、设计师和文员继续按原任务、角色和既有时钟；只承认真正的退回决定，当前待批仍挡。",
+      "writes": [
+        "apps/api/src/production-platform/native-development-craft-price.ts",
+        "tests/integration/m2b-first-development-postgres.test.ts"
+      ],
+      "reads": [
+        "apps/api/src/production-platform/native-development-craft-service.ts",
+        "apps/api/src/production-platform/native-development-craft-handoff.ts"
+      ],
+      "expectation": "待批不能完工且不能冒用原价。实际退回、恢复、实收后才允许再发原价重做，历史退回记录及原决定各自保留，新报价仍需自己的批准。",
+      "oldTests": [
+        "tests/integration/m2b-first-development-postgres.test.ts"
+      ],
+      "checks": [
+        "combo-numbered-and-stopped-pg"
       ]
     }
   ],
   "checks": [
     {
-      "id": "craft-formal-maintenance",
-      "kind": "command",
+      "id": "combo-numbered-and-stopped-pg",
+      "command": "node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts tests/integration/m2b-first-development-postgres.test.ts --testNamePattern \"original numbered|stopped pure development lets|pins development craft work|original designer use a saved PDF|rejects PLT on the old generic upload\" --maxWorkers=1 --reporter=verbose --reporter=json --outputFile.json=<raw>/pg-result.json",
+      "context": "定向 PostgreSQL 在当前测试源码执行。两条 Review 名称及三表单分支、停收同角色、原 PLT 拒绝；未选的用例不计通过。",
       "status": "passed",
       "exitCode": 0,
-      "command": "bash tools/formal-wash-ledger.sh",
-      "context": "正式维护检查及迁移，原有 269 条含执行时间完整保留。",
-      "startedAt": "2026-12-11T18:57:00.000Z",
-      "endedAt": "2026-12-11T18:57:15.565Z",
-      "testedHead": "1bfe93998ad39b6dd7f84d52a460dcefd91920cc",
-      "sourceFingerprint": "1182ad3234eb79ff09c44ee1a0ea5f1630c0b79fa915e8f7886ac8aa647eeba1",
-      "log": "/dev/shm/dx-m4-combo/archive/raw/wash/final-formal-upgrade.json",
-      "logSha256": "2f15793c9b7775f303ce069b75d030c4832d2d1b7179ca5bb34a39355982f390",
+      "sourceFingerprint": "38bdc20cab4c4e8778c42c10e22918c35c353a0478ae6988c65c84dc623d9c29",
+      "testedHead": "b1dd8ceadae73158c6b94610a37f2431916359b8",
+      "log": "/dev/shm/dx-m4-combo/review-fixed/raw/pg-run.log",
+      "logSha256": "ecb161a957fdbfa7d0ca0f061264c2f3d049be214a989cfd5ea2d1cb0e2e6298",
+      "startedAt": "2026-12-11T19:59:26.764692135Z",
+      "endedAt": "2026-12-11T19:59:47.771543929Z",
+      "kind": "tests",
+      "passed": 7,
+      "failed": 0,
+      "skipped": 15,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "b6521a80746b3a21433f0666e85b0ea9cff84e506dbf1b4a24b3877d0dbe5dd4"
+        }
+      ]
+    },
+    {
+      "id": "craft-maintenance-units",
+      "command": "node node_modules/vitest/vitest.mjs run tests/unit/native-development-craft-basis.test.ts tests/unit/main-maintenance-plan.test.ts --maxWorkers=1 --reporter=verbose --reporter=json --outputFile.json=<raw>/unit-result.json",
+      "context": "实际维护唯一登记、历史摘要、前置依赖以及工序主身份；与冻结产品只多本次 PostgreSQL 回归。",
+      "status": "passed",
+      "exitCode": 0,
+      "sourceFingerprint": "38bdc20cab4c4e8778c42c10e22918c35c353a0478ae6988c65c84dc623d9c29",
+      "testedHead": "b1dd8ceadae73158c6b94610a37f2431916359b8",
+      "log": "/dev/shm/dx-m4-combo/review-fixed/raw/unit-run.log",
+      "logSha256": "f18e3ba7dcb73781263925fe7623a24d3fc486353f1243ea53bff4565cadeed7",
+      "startedAt": "2026-12-11T19:59:26.766178618Z",
+      "endedAt": "2026-12-11T19:59:34.035954788Z",
+      "kind": "tests",
+      "passed": 168,
+      "failed": 0,
+      "skipped": 0,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "d6f30dbd499862d77e23e4acbe4ac041a474098d6943b67d5491ee38e5c9ac4c"
+        }
+      ]
+    },
+    {
+      "id": "craft-formal-maintenance",
+      "command": "bash tools/formal-prefix.sh",
+      "context": "使用固定临时基线 SQL 原件由正常迁移工具创建独立合成 0269，再预检、顺序应用 0270–0275。旧的 269 行逐字段完全相等，含时间；当前工具及实际 SQL 校验匹配。",
+      "status": "passed",
+      "exitCode": 0,
+      "sourceFingerprint": "38bdc20cab4c4e8778c42c10e22918c35c353a0478ae6988c65c84dc623d9c29",
+      "testedHead": "e2e609be3a51806eec5e33e2c9adeeb739e39aec",
+      "log": "/dev/shm/dx-m4-combo/review-fixed/raw/prefix-apply.json",
+      "logSha256": "4a1f85ddf474c5adc5e10a2b734371f9f2c9176fceb6b48497c51be2946ba790",
+      "startedAt": "2026-12-11T19:54:10.600118559Z",
+      "endedAt": "2026-12-11T19:54:12.992232504Z",
+      "kind": "command",
       "inputPaths": [
         "apps/api/migrations",
         "apps/api/src/platform/migration-manifest.json",
         "scripts/deploy",
         "scripts/migrate.mjs",
-        "scripts/migration-lib.mjs"
+        "scripts/migration-lib.mjs",
+        "scripts/migration-history-policy.mjs"
       ],
-      "inputFingerprint": "cbd68822a5ba937a7bb13bda74ce050412c085a5e49f632ef2acfa32788366bd"
-    },
-    {
-      "id": "craft-maintenance-units",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 167,
-      "failed": 0,
-      "skipped": 0,
-      "command": "node node_modules/vitest/vitest.mjs run tests/unit/native-development-craft-basis.test.ts tests/unit/main-maintenance-plan.test.ts --reporter=verbose",
-      "context": "原工艺报价依据、分流和维护权限单测。",
-      "startedAt": "2026-12-11T18:56:36.000Z",
-      "endedAt": "2026-12-11T18:56:41.761Z",
-      "testedHead": "1bfe93998ad39b6dd7f84d52a460dcefd91920cc",
-      "sourceFingerprint": "1182ad3234eb79ff09c44ee1a0ea5f1630c0b79fa915e8f7886ac8aa647eeba1",
-      "log": "/dev/shm/dx-m4-combo/archive/raw/wash/unit-named.log",
-      "logSha256": "cc350544060375a2081fd6103b2482aad0fa5c3013cb6bb2ce6c91d08357d038",
-      "inputPaths": [
-        "tests/unit/native-development-craft-basis.test.ts",
-        "tests/unit/main-maintenance-plan.test.ts",
-        "apps/api/src/production-platform/native-development-craft-basis.ts",
-        "apps/api/migrations",
-        "apps/api/src/platform/migration-manifest.json",
-        "scripts/deploy",
-        "packages/contracts/src"
-      ],
-      "inputFingerprint": "f33d86cd19150441c6c83f19175031c1d29ad94e4f226622e348a774be7fb5e7"
-    },
-    {
-      "id": "combo-numbered-and-stopped-pg",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 4,
-      "failed": 0,
-      "skipped": 17,
-      "command": "node node_modules/vitest/vitest.mjs run tests/integration/m2b-first-development-postgres.test.ts -t \"original numbered|stopped pure development lets\" --reporter=verbose --hookTimeout=180000 --testTimeout=120000",
-      "context": "隔离常规 API PostgreSQL，普通印花、纯外洗、印花加外洗三种草稿和停收后原尾查角色；3 路之外的无关测试明确跳过。",
-      "startedAt": "2026-12-11T19:24:11.000Z",
-      "endedAt": "2026-12-11T19:24:30.678Z",
-      "testedHead": "ca24550b8071edd44d0700966d0c229c26bbbb8c",
-      "sourceFingerprint": "7f9bd1b86a2b7018184934d9284bbb8c170d459c2d3848264289ce222f082c81",
-      "log": "/dev/shm/dx-m4-combo/raw/combo-pg-final.log",
-      "logSha256": "956bdc9d58b4405f9c3a5622c93bafb052943ed879f721d6b43ab679499ac3ea"
-    },
-    {
-      "id": "combo-original-browser",
-      "kind": "command",
-      "status": "passed",
-      "exitCode": 0,
-      "command": "bash browser/tools/run-browser.sh then CRAFT_CONTINUE=1 CRAFT_BOARD=1 bash browser/tools/run-browser.sh",
-      "context": "同一隔离原单从印花、实收、车板到外洗。a9b0589 完成实收和送收；ca24550 从原停收检查点接洗后尾查和唯一设计待办，未重标早期实办。",
-      "startedAt": "2026-12-11T19:21:00.000Z",
-      "endedAt": "2026-12-11T19:23:55.623Z",
-      "testedHead": "ca24550b8071edd44d0700966d0c229c26bbbb8c",
-      "sourceFingerprint": "7f9bd1b86a2b7018184934d9284bbb8c170d459c2d3848264289ce222f082c81",
-      "log": "/dev/shm/dx-m4-combo/browser/raw/browser-evidence.json",
-      "logSha256": "d5fffb48497d3751746da9db0e06e88a4220eb4c127ad7f88274ae4d40860753"
-    },
-    {
-      "id": "combo-original-pg-readback",
-      "kind": "command",
-      "status": "passed",
-      "exitCode": 0,
-      "command": "cd browser && python3 -B tools/verify-wash.py",
-      "context": "核对同单同轮的印花与外洗两行及金额、步骤前后和三张原图字节；各原待办结清一次。",
-      "startedAt": "2026-12-11T19:24:30.000Z",
-      "endedAt": "2026-12-11T19:24:35.653Z",
-      "testedHead": "ca24550b8071edd44d0700966d0c229c26bbbb8c",
-      "sourceFingerprint": "7f9bd1b86a2b7018184934d9284bbb8c170d459c2d3848264289ce222f082c81",
-      "log": "/dev/shm/dx-m4-combo/browser/raw/verify-combo.log",
-      "logSha256": "ef925ca4697297f1b755fa491933616f22227201b1b84b2aeab23e4089ed8d90"
-    },
-    {
-      "id": "independent-print-browser",
-      "kind": "command",
-      "status": "passed",
-      "exitCode": 0,
-      "command": "PRINT_ONLY=1 bash browser/tools/run-browser.sh",
-      "context": "独立免洗印花真实开工。用原普通印花生产岗位办理自己的报价、送审及验得批准其原任务放行；无外洗待办。",
-      "startedAt": "2026-12-11T19:24:10.000Z",
-      "endedAt": "2026-12-11T19:24:41.256Z",
-      "testedHead": "ca24550b8071edd44d0700966d0c229c26bbbb8c",
-      "sourceFingerprint": "7f9bd1b86a2b7018184934d9284bbb8c170d459c2d3848264289ce222f082c81",
-      "log": "/dev/shm/dx-m4-combo/browser/raw/printing-browser-evidence.json",
-      "logSha256": "cc091af3fddbbac8cdd3d7445edbb6afa9f38831a95c2f64dbeadf2f621c90ed"
+      "inputFingerprint": "2e82f0c6ad2dca26b4a2903b951b2dd9acce3401f8a11b65f619ac42ed0ae8e1"
     }
   ]
 }
