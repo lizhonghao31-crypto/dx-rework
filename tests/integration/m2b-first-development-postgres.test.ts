@@ -407,12 +407,12 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     });
   },45_000);
 
-  async function seedInstructionOrder(merchant: string, preConfirmation = false, revision = false, pureTail: boolean | "changes" | "board" | "return" | "foreign" = false, unassignedClerk = false, craftFixture?:{quoteId:string;rowId:string;foreign?:boolean;positioning?:boolean}) {
+  async function seedInstructionOrder(merchant: string, preConfirmation = false, revision = false, pureTail: boolean | "changes" | "board" | "return" | "foreign" = false, unassignedClerk = false, craftFixture?:{quoteId:string;rowId:string;foreign?:boolean;positioning?:boolean}, singletonTag = "") {
     const source = randomUUID(), order = randomUUID(), task = randomUUID(), route = randomUUID();
     const board = randomUUID(), round = randomUUID(), plan = randomUUID(), standard = randomUUID();
     const pureReviewSuffix=pureTail==="changes"?"57":pureTail==="return"?"14":pureTail==="board"?"16":pureTail==="foreign"?"16FOREIGN":"";
-    const style = craftFixture ? (craftFixture.positioning?"C2-SYNTHETIC-POSITION":craftFixture.foreign?"C2-SYNTHETIC-CRAFT-FOREIGN":"C2-SYNTHETIC-CRAFT") : unassignedClerk ? "M2B-STOPPED-CLERK-DISPATCH" : pureTail ? "M2B-STOPPED-TAIL-001"+pureReviewSuffix : revision ? "C2-REVISION-001" : preConfirmation ? "C2-PREPARATION-NEW" : "C2-CANONICAL-001";
-    const customer = craftFixture ? (craftFixture.positioning?"C2SYNTHETICPOSITION":craftFixture.foreign?"C2SYNTHETICCRAFTFOREIGN":"C2SYNTHETICCRAFT") : unassignedClerk ? "M2BCLERKDISPATCH" : pureTail ? "M2BSTOPPEDTAIL"+pureReviewSuffix : revision ? "C2REVISION" : preConfirmation ? "C2PREPARATION" : "C2CANONICAL", date = "2027-04-20";
+    const style = singletonTag ? "C2-"+singletonTag : craftFixture ? (craftFixture.positioning?"C2-SYNTHETIC-POSITION":craftFixture.foreign?"C2-SYNTHETIC-CRAFT-FOREIGN":"C2-SYNTHETIC-CRAFT") : unassignedClerk ? "M2B-STOPPED-CLERK-DISPATCH" : pureTail ? "M2B-STOPPED-TAIL-001"+pureReviewSuffix : revision ? "C2-REVISION-001" : preConfirmation ? "C2-PREPARATION-NEW" : "C2-CANONICAL-001";
+    const customer = singletonTag ? "SYNTHETIC"+singletonTag : craftFixture ? (craftFixture.positioning?"C2SYNTHETICPOSITION":craftFixture.foreign?"C2SYNTHETICCRAFTFOREIGN":"C2SYNTHETICCRAFT") : unassignedClerk ? "M2BCLERKDISPATCH" : pureTail ? "M2BSTOPPEDTAIL"+pureReviewSuffix : revision ? "C2REVISION" : preConfirmation ? "C2PREPARATION" : "C2CANONICAL", date = "2027-04-20";
     const time = { now: craftFixture?.positioning?new Date(Date.now()-180_000).toISOString():"2027-01-09T15:30:00.000Z", scenarioId: null, revision: 0 };
     const orderDraft = { customerCode: customer, productGroup: "男装", designStyleNo: "", temporaryStyleNo: null,
       orderDate: "2027-01-09", contractDeliveryDate: null, lines: [{
@@ -748,7 +748,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
   });
 
   it("appends a genuine second arrival inspection without replacing the first or ordering by reported time",async()=>{
-    const {order}=await seedInstructionOrder(merchandiser);
+    const {order}=await seedInstructionOrder(merchandiser,false,false,false,false,undefined,"QC58");
     const receipt=randomUUID(),next=randomUUID(),first=randomUUID();
     const event=async(id:string,qualified:number,occurred:string,registered:string)=>db.query(`
       INSERT INTO digital_production_task_events (event_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,payload,recorded_at)
