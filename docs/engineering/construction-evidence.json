@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "012b48d75c88f964711a63788be184b13b653354",
-  "sourceFingerprint": "4cff63573770e6c71b55b3c0864c7da2207e860ed52d2853dfb9020190d78e8d",
+  "sourceFingerprint": "b36c037248c7e8ec6dcfc5de9dcb9bab7d9ddaeaa538e0f27057dea4047357e3",
   "risk": "full",
   "rules": [
     {
@@ -112,6 +112,27 @@
         "tail-return-focused-pg",
         "tail-maintenance-and-dialog-unit"
       ]
+    },
+    {
+      "rule": "制单的原技术依据只纳入本单同轮精确绑定的尾查复检，不新开正式制单入口",
+      "source": "GitHub Codex Review #1223 P1 discussion_r4890243751；现有 C2 制单按尾查、客户最终认可和有效尺寸复核原规则读取。",
+      "writes": [
+        "apps/api/src/production-platform/c2-native-technical-review.ts#effectiveInstructionBasis"
+      ],
+      "reads": [
+        "apps/api/src/production-platform/c2-native-instruction-readiness.ts#nativeInstructionReadiness",
+        "apps/api/src/production-platform/first-instruction-draft.ts"
+      ],
+      "oldTests": [
+        "tests/integration/m2b-first-development-postgres.test.ts#stopped pure development lets",
+        "tests/integration/m2b-first-development-postgres.test.ts#records an admitted stopped tail return"
+      ],
+      "initialization": "复用同一合成在途记录和原岗位命令。只定向补到原客户认可与技术复核，再从真实库读取；不发正式单。",
+      "dateAndPermission": "原普通尾查、客户和复核条件、后续验布限制不动。补做复检须对应原退回事项、同单同轮同版及原执行，名字相同的无关联任务不算。",
+      "expectation": "旧查询把合法补做复检误判缺依据；修后取原精确复检 fact ID。缺复核、无正当绑定仍 pending。原普通尾查同一读取仍正常。",
+      "checks": [
+        "tail-return-focused-pg"
+      ]
     }
   ],
   "checks": [
@@ -120,23 +141,23 @@
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "passed": 2,
+      "passed": 3,
       "failed": 0,
-      "skipped": 15,
-      "testedHead": "a3f570d0ae7a7cb1cd81936e7b9aadbd318309de",
-      "sourceFingerprint": "4cff63573770e6c71b55b3c0864c7da2207e860ed52d2853dfb9020190d78e8d",
-      "context": "隔离真实 PostgreSQL、正常服务 stopped。新增回归原候选先红、冻结候选两项通过，其余 15 项未重复。精确同一合成单的两组 Chromium 及 PostgreSQL 原件已独立核实，见恢复包 M4-14-Tail-Return-Handoff-a3f570d.zip。",
-      "command": "NODE_ENV=test node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts tests/integration/m2b-first-development-postgres.test.ts --maxWorkers=1 --reporter=verbose --reporter=json -t 'records an admitted stopped tail return|publishes one native same-order board revision'",
-      "log": "/dev/shm/dx-m4-14-local.CrUB6P/followup-final-green.log",
-      "logSha256": "db41b18cf8c9acedcf2728a4e15ca4a06722217bfed11ad10793758f82ad82d5",
+      "skipped": 14,
+      "testedHead": "a2d129c8447fc48f432e06d398bda44c179a03c1",
+      "sourceFingerprint": "b36c037248c7e8ec6dcfc5de9dcb9bab7d9ddaeaa538e0f27057dea4047357e3",
+      "context": "当前 PostgreSQL 低权限隔离库和正常 stopped API。P1 修前已从实际同单补做到原尺寸复核却只有 pending，修后有效并索引精确复检票；错关连模拟数据库记录仍 pending，普通尾查照旧；三条定向。",
+      "command": "NODE_ENV=test node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts tests/integration/m2b-first-development-postgres.test.ts --maxWorkers=1 --reporter=verbose --reporter=json -t 'records an admitted stopped tail return|stopped pure development lets|publishes one native same-order board revision'",
+      "log": "/dev/shm/dx-m4-14-local.CrUB6P/pr-14/p1-final-green.log",
+      "logSha256": "799aa98f1bc2776e47def14dcd2578a21f9be573eb0f8434fa09aad55c50ed58",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "37382bb2bb004d2e3434e21a6e17254a37d184dd21cda73b807509fc7ef582bf"
+          "sha256": "3a4ef7ae692b06ce82376d30ea530a0697e74959a1edaa8057fa887fa1c5d80a"
         }
       ],
-      "startedAt": "2026-12-11T15:48:08.232Z",
-      "endedAt": "2026-12-11T15:48:26.535Z"
+      "startedAt": "2026-12-11T16:03:18Z",
+      "endedAt": "2026-12-11T16:03:36Z"
     },
     {
       "id": "tail-maintenance-and-dialog-unit",
@@ -146,20 +167,32 @@
       "passed": 165,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "a3f570d0ae7a7cb1cd81936e7b9aadbd318309de",
-      "sourceFingerprint": "4cff63573770e6c71b55b3c0864c7da2207e860ed52d2853dfb9020190d78e8d",
-      "context": "本地仓库原维护计划与 UI 禁用原生弹窗，两套件共 165 项，无失败或跳过。浏览器双分支的隔离库从正式 0267 迁至 0269，旧账本逐条保持。",
+      "testedHead": "b503739ec978c5022a7a3fa9846974b42f8bd5db",
+      "sourceFingerprint": "8585ec10dd17435d217f20a00bf699c93ecff951e9fd8e8a5b4f0e6c58ae888b",
+      "context": "维护计划和禁用原生弹窗 165 项通过。其后只调整 PostgreSQL 反例夹具的外键插入顺序，已记录并核实维护、UI、脚本及单测相同输入，无需重复。",
       "command": "node node_modules/vitest/vitest.mjs run tests/unit/main-maintenance-plan.test.ts tests/unit/system-dialog.test.ts --maxWorkers=1 --reporter=verbose --reporter=json",
-      "log": "/dev/shm/dx-m4-14-local.CrUB6P/pr-14/units.log",
-      "logSha256": "83cceb95653746020f44f7aea9bc0986ba9ef3a54198eb3c16d0a0c56b02d682",
+      "log": "/dev/shm/dx-m4-14-local.CrUB6P/pr-14/p1-units.log",
+      "logSha256": "2dac19226e034792564ae8071124053207017a5ceacfde68ed3fcce78acd1064",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "3222d6c5536aaeb15b1e762bc528c8a019527e0baa02f2501ebbe724a8a711c9"
+          "sha256": "ac650f7ef0f43dbafae78e624a7ba0968d21001ea2b16377219305a00ff9fe77"
         }
       ],
-      "startedAt": "2026-12-11T15:52:32Z",
-      "endedAt": "2026-12-11T15:52:38Z"
+      "startedAt": "2026-12-11T16:02:26Z",
+      "endedAt": "2026-12-11T16:02:37.011Z",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "scripts",
+        ".github",
+        "tests/unit",
+        "vitest.config.ts",
+        ".node-version",
+        "package.json",
+        "package-lock.json"
+      ],
+      "inputFingerprint": "47d1d9ba26ec9241026e658e58d6fc173d864164da747dfe4bbbd0f19574732e"
     }
   ]
 }
