@@ -4,6 +4,7 @@ import {DevelopmentDocumentSchema,type DevelopmentDocument} from "@dx-rework/con
 import {TechnicalArtifactBodySchema,type FirstPaperComplete,type SaveTechnicalArtifact,type TechnicalArtifact} from "@dx-rework/contracts/first-development-paper";
 import type {TrustedActorContext} from "../tools/repositories.js";
 import {ApplicationError} from "../platform/errors.js";
+import {prepareInitialCraftPosition} from "./native-initial-craft-flow.js";
 import {nativeBoardTask} from "./native-board-scope.js";
 import {nativeFirstDevelopmentScope} from "./first-development-publication.js";
 import {firstDevelopmentActiveRole,readFirstDevelopmentFixedCutter} from "./first-development-settings.js";
@@ -41,8 +42,6 @@ export class FirstDevelopmentPaper{
        ${lock?"FOR UPDATE OF s,d,t,a":""}`,[source,actor.actorId,task??null,nativeFirstDevelopmentScope])).rows[0];
     if(!current)return task?nativeBoardTask(db,actor,source,task,"development_pattern",lock):absent();
     if(!await this.activeWorker(db,actor.actorId,lock))return absent();
-    const d=DevelopmentDocumentSchema.parse(current.document);
-    if(d.craft!=="无")return conflict("本样板仅办理无二次工艺的原首轮");
     return current;
   }
 
@@ -213,6 +212,7 @@ export class FirstDevelopmentPaper{
           return true;
         },
       },task.task_id);
+      if(task.route_version===1)await prepareInitialCraftPosition(db,ledger,actor,source,task.route_instance_id,task.version,task.task_id,at);
       return {taskId:task.task_id,state:"completed"};
     });
   }

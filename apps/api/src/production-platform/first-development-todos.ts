@@ -9,7 +9,7 @@ import {readC2MaterialEvidence} from "./c2-native-cutting-readiness.js";
 import {nativeFirstDevelopmentScope} from "./first-development-publication.js";
 import {stoppedPureChangesReviewScope,stoppedPureSizeReviewScope,stoppedSizeReviewScope} from "./c2-stopped-size-review-scope.js";
 import {nativeChangesReviewScope} from "./c2-native-first-revision-scope.js";
-import {stoppedAdmittedFirstRound,stoppedPublishedPureFirstRound,stoppedFirstPublicationPending,stoppedFinalApprovalPending,stoppedOriginalConfirmation} from "./c2-stopped-first-round-scope.js";
+import {stoppedAdmittedFirstRound,stoppedPublishedPureFirstRound,stoppedPublishedCraftBoardFirstRound,stoppedFirstPublicationPending,stoppedFinalApprovalPending,stoppedOriginalConfirmation} from "./c2-stopped-first-round-scope.js";
 
 const labels={
   development_materials:"文员核配委派",
@@ -18,6 +18,15 @@ const labels={
   development_size_review:"纸样尺寸复核",
   development_sewing:"开发车板",
   development_tail_check:"板房尾查",
+  development_pre_wash_check:"洗前实测",
+  development_washing_dispatch:"登记实际送洗",
+  development_washing:"登记外洗回收",
+  development_positioning:"确认定位图",
+  development_craft_dispatch:"发工艺",
+  development_printing:"登记工艺完工",
+  development_embroidery:"登记工艺完工",
+  development_craft_confirmation:"确认工艺回样",
+  development_craft_clerk_receipt:"实收工艺样板",
   development_confirmation:"最终设计确认",
   bulk_pattern:"大货纸样与唛架",
 } as const;
@@ -25,6 +34,7 @@ type TaskKind=keyof typeof labels;
 type AssignedTask={
   task_id:string;
   task_kind:TaskKind;
+  craft_label?:string;
   required_role:string;
   occurrence:number;
   route_version?:number;
@@ -56,7 +66,7 @@ type AssignedTask={
 export class FirstDevelopmentTodoProvider{
   constructor(private readonly db:Pool,private readonly sizeReview=false,private readonly fixedCutting=false,private readonly nativeSewing=false,private readonly nativeTail=false,private readonly nativeTailReview=false,private readonly nativeBulk=false,private readonly stoppedContinuation=false,private readonly stoppedPureDevelopment=false,private readonly clerkDispatch?:FirstDevelopmentClerkDispatch,private readonly boardRevisions=false){}
   private async assigned(client:Pick<PoolClient,"query">,actor:TrustedActorContext,id?:string,includeReviewHistory=false){
-    const applicable=actor.actorRoles.filter(role=>role==="development_clerk"||role==="pattern_room_worker"||this.nativeTail&&role==="pattern_room_tail_inspector"||this.nativeTailReview&&role==="sample_designer");
+    const applicable=actor.actorRoles.filter(role=>role==="development_clerk"||role==="pattern_room_worker"||this.nativeTail&&role==="pattern_room_tail_inspector"||role==="sample_designer");
     if(!applicable.length||!actor.authorizationCapabilities?.includes("todo:view"))return [];
     // Reuse the same development task for the original technician, even after
     // paper was completed. Only an adopted, currently published version can
@@ -108,18 +118,20 @@ export class FirstDevelopmentTodoProvider{
              OR ($7::boolean AND a.task_kind='development_cutting' AND t.state='completed')
              OR ($8::boolean AND a.task_kind='development_sewing' AND t.state='completed')
              OR ($9::boolean AND a.task_kind='development_tail_check' AND t.state='completed')
-             OR ($10::boolean AND a.task_kind='development_confirmation' AND t.state='completed'))) ${technicalCarry})
+             OR ($10::boolean AND a.task_kind='development_confirmation' AND t.state='completed')
+             OR (a.task_kind IN ('development_positioning','development_craft_dispatch','development_pre_wash_check','development_washing_dispatch','development_washing') AND t.state='completed'))) ${technicalCarry})
          AND ((t.occurrence=1 AND a.task_kind IN ('development_materials','development_pattern','development_cutting'))
            OR ($5::boolean AND a.task_kind='development_size_review')
            OR ($8::boolean AND a.task_kind='development_sewing' AND t.occurrence=1)
            OR ($9::boolean AND a.task_kind='development_tail_check' AND t.occurrence=1)
-           OR ($10::boolean AND a.task_kind='development_confirmation' AND t.occurrence=1))
+           OR ($10::boolean AND a.task_kind='development_confirmation' AND t.occurrence=1)
+           OR (a.task_kind IN ('development_positioning','development_craft_dispatch','development_pre_wash_check','development_washing_dispatch','development_washing') AND t.occurrence=1))
          AND e.action='digital_development_first_published' AND e.entity_id=s.source_id::text
          AND e.after_state->>'workflowScope'=$4
          AND (a.task_kind<>'development_materials' OR d.task_id=t.task_id)
          ${this.stoppedPureDevelopment?`AND CASE a.task_kind
-           WHEN 'development_tail_check' THEN ${stoppedPublishedPureFirstRound}
-           WHEN 'development_confirmation' THEN ${stoppedPublishedPureFirstRound} AND ${stoppedOriginalConfirmation}
+           WHEN 'development_tail_check' THEN (${stoppedPublishedPureFirstRound} OR ${stoppedPublishedCraftBoardFirstRound})
+           WHEN 'development_confirmation' THEN (${stoppedPublishedPureFirstRound} OR ${stoppedPublishedCraftBoardFirstRound}) AND ${stoppedOriginalConfirmation}
              AND ($2::uuid IS NOT NULL OR t.state='ready' OR ${stoppedFinalApprovalPending})
            WHEN 'development_size_review' THEN EXISTS(
              SELECT 1 FROM digital_development_size_review_requests q
@@ -139,6 +151,32 @@ export class FirstDevelopmentTodoProvider{
          AND EXISTS(SELECT 1 FROM user_role_assignments r JOIN business_roles role USING(role_code)
           WHERE r.user_id=u.id AND r.role_code=a.required_role AND r.revoked_at IS NULL AND role.enabled)
        ORDER BY t.created_at,t.task_id`,[actor.actorId,id??null,applicable,nativeFirstDevelopmentScope,this.sizeReview,includeReviewHistory,this.fixedCutting,this.nativeSewing,this.nativeTail,this.nativeTailReview])).rows;
+  }
+  private async assignedCraft(actor:TrustedActorContext,id?:string,history=false){
+    if(!actor.authorizationCapabilities?.includes("todo:view"))return [];
+    const roles=actor.actorRoles.filter(role=>["pattern_room_worker","sample_designer","development_clerk"].includes(role));
+    if(!roles.length)return [];
+    return (await this.db.query<AssignedTask>(`SELECT t.task_id,a.task_kind,a.required_role,t.occurrence,t.route_version,
+      s.design_style_no,s.source_id,t.state,t.created_at,t.entered_at,t.completed_at,t.entered_quality,t.blocked_reason,s.customer_code,
+      u.display_name AS assignee_name,step.basis->>'label' AS craft_label,NULL::integer AS policy_version,NULL::jsonb AS plan_rule,
+      (SELECT jsonb_build_object('applicable',count(*)::integer,'completed',count(*) FILTER(WHERE phase_task.state='completed')::integer,
+        'cancelled',count(*) FILTER(WHERE phase_task.state='cancelled')::integer)
+       FROM digital_development_craft_task_positions phase_pos JOIN digital_production_tasks phase_task USING(task_id)
+       WHERE phase_pos.attempt_id=w.attempt_id) AS route_progress
+      FROM digital_development_craft_task_positions pos JOIN digital_development_craft_attempts w USING(attempt_id)
+      JOIN digital_development_craft_steps step USING(step_id) JOIN digital_production_sources s USING(source_id)
+      JOIN digital_development_first_publications pub USING(source_id)
+      JOIN audit_events e ON e.id=pub.event_id AND e.action='digital_development_first_published' AND e.entity_id=s.source_id::text
+        AND e.after_state->>'workflowScope'=$4
+      JOIN digital_production_tasks t ON t.task_id=pos.task_id AND t.route_instance_id=w.attempt_id AND t.route_version=step.round_number
+      JOIN digital_production_task_access a ON a.task_id=t.task_id AND a.source_id=s.source_id AND a.production_order_id IS NULL AND a.task_kind=t.node_key
+      JOIN app_users u ON u.id=a.assignee_id AND u.enabled AND NOT u.manual_access_disabled
+      WHERE a.assignee_id=$1 AND a.required_role=ANY($3::text[]) AND ($2::uuid IS NULL OR t.task_id=$2)
+       AND (w.ended_at IS NULL AND t.state='ready' OR $5 AND $2::uuid IS NOT NULL AND t.state='completed')
+       AND EXISTS(SELECT 1 FROM identity_mappings i WHERE i.user_id=u.id AND i.active AND i.employed)
+       AND EXISTS(SELECT 1 FROM user_role_assignments r JOIN business_roles rdef USING(role_code)
+         WHERE r.user_id=u.id AND r.role_code=a.required_role AND r.revoked_at IS NULL AND rdef.enabled)
+      ORDER BY t.created_at,t.task_id`,[actor.actorId,id??null,roles,nativeFirstDevelopmentScope,history])).rows;
   }
   private async assignedBulkPaper(actor:TrustedActorContext,id?:string){
     if(!this.nativeBulk||!actor.actorRoles.includes("pattern_room_worker")||!actor.authorizationCapabilities?.includes("todo:view"))return [];
@@ -220,7 +258,7 @@ export class FirstDevelopmentTodoProvider{
       if(task.task_kind==="development_cutting")return "复版裁板";
       if(task.task_kind==="development_sewing")return "复版车板";
     }
-    return labels[task.task_kind];
+    return labels[task.task_kind]+(task.craft_label?" · "+task.craft_label:"");
   }
   private toTodo(task:AssignedTask,actor:TrustedActorContext):TodoResponse{
     const at=task.created_at.toISOString();
@@ -250,7 +288,7 @@ export class FirstDevelopmentTodoProvider{
    * URL, the task title or source ownership alone. This is the same selected
    * task returned by the original My Tasks provider, not a second work item. */
   async readWorkItem(actor:TrustedActorContext,id:string){
-    const task=(await this.assigned(this.db,actor,id,true))[0]??(await this.assignedBoard(actor,id,true))[0]??(await this.assignedTailPatch(actor,id,true))[0]??(await this.assignedBulkPaper(actor,id))[0];
+    const task=(await this.assigned(this.db,actor,id,true))[0]??(await this.assignedBoard(actor,id,true))[0]??(await this.assignedTailPatch(actor,id,true))[0]??(await this.assignedBulkPaper(actor,id))[0]??(await this.assignedCraft(actor,id,true))[0];
     if(!task){
       const dispatch=(await this.clerkDispatch?.unassigned(actor,id))?.[0];
       if(!dispatch)throw new ApplicationError("NOT_FOUND","任务不存在或不在授权范围",404);
@@ -284,11 +322,11 @@ export class FirstDevelopmentTodoProvider{
       visible.push(task);
     }
     const dispatch=await this.clerkDispatch?.unassigned(actor)??[];
-    return [...Array.from(new Map([...visible,...await this.assignedBoard(actor),...await this.assignedTailPatch(actor),...await this.assignedBulkPaper(actor)].map(row=>[row.task_id,row])).values(),row=>this.toTodo(row,actor)),
+    return [...Array.from(new Map([...visible,...await this.assignedBoard(actor),...await this.assignedTailPatch(actor),...await this.assignedBulkPaper(actor),...await this.assignedCraft(actor)].map(row=>[row.task_id,row])).values(),row=>this.toTodo(row,actor)),
       ...dispatch.map(row=>this.dispatchTodo(row,actor))];
   }
   async todo(actor:TrustedActorContext,id:string){
-    const row=(await this.assigned(this.db,actor,id))[0]??(await this.assignedBoard(actor,id))[0]??(await this.assignedTailPatch(actor,id))[0]??(await this.assignedBulkPaper(actor,id))[0];
+    const row=(await this.assigned(this.db,actor,id))[0]??(await this.assignedBoard(actor,id))[0]??(await this.assignedTailPatch(actor,id))[0]??(await this.assignedBulkPaper(actor,id))[0]??(await this.assignedCraft(actor,id))[0];
     if(row)return this.toTodo(row,actor);
     const dispatch=(await this.clerkDispatch?.unassigned(actor,id))?.[0];
     return dispatch?this.dispatchTodo(dispatch,actor):null;

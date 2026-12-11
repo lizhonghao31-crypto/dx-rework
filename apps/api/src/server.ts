@@ -1,3 +1,5 @@
+import {NativeDevelopmentWash} from "./production-platform/native-development-wash.js";
+import {NativeDevelopmentCraftCatalog} from "./production-platform/native-development-craft-catalog.js";
 import { NativeTailPatch } from "./production-platform/native-tail-patch.js";
 import { C3GarmentQuality } from "./receiving/c3-garment-quality.js";
 import { C3GarmentReceiving } from "./receiving/c3-garment-receiving.js";
@@ -80,6 +82,8 @@ import {
   AliyunPrivateObjectStorage,
   DisabledObjectStorage,
 } from "./tools/storage.js";
+import {NativeInitialCraftFlow} from "./production-platform/native-initial-craft-flow.js";
+import {NativeDevelopmentCraftService} from "./production-platform/native-development-craft-service.js";
 import {FirstDevelopmentSettings} from "./production-platform/first-development-settings.js";
 import { FirstDevelopmentReservation } from "./production-platform/first-development-reservation.js";
 import { FirstDevelopmentTodoProvider } from "./production-platform/first-development-todos.js";
@@ -193,12 +197,13 @@ const nativeTechnicalReview = showOriginalReview
     undefined,!nativeTailReviewLocal&&!continuePublishedPureReview,continueAdmittedReview||continuePublishedPureReview,continuePublishedPureReview) : undefined;
 const nativeInstructionBasis=nativeTechnicalReview;
 const garmentQuality = new C3GarmentQuality(database,nativeCutting);
+const developmentCraft=pilotMode==="off"?undefined:new NativeDevelopmentCraftService(database);
 const digitalTodos = nativeDevelopmentTodos ? {
   todos: async (actor: Parameters<typeof nativeDevelopmentTodos.todos>[0]) => [
-    ...await nativeDevelopmentTodos.todos(actor),...await garmentQuality.todos(actor),
+    ...await nativeDevelopmentTodos.todos(actor),...await garmentQuality.todos(actor),...await developmentCraft?.approvalTodos(actor)??[],...await developmentCraft?.washPriceTodos(actor)??[],
   ],
   todo: async (actor: Parameters<typeof nativeDevelopmentTodos.todo>[0], id:string) =>
-    await nativeDevelopmentTodos.todo(actor,id) ?? (await garmentQuality.todos(actor,id))[0] ?? null,
+    await nativeDevelopmentTodos.todo(actor,id) ?? (await garmentQuality.todos(actor,id))[0] ?? (await developmentCraft?.approvalTodos(actor,id))?.[0] ?? (await developmentCraft?.washPriceTodos(actor,id))?.[0] ?? null,
 } : undefined;
 const todoService = new TodoService(database, undefined, undefined, productionClosure, digitalTodos);
 const todoProjection = new RootAwareTodoProjectionService(todoService);
@@ -211,11 +216,14 @@ const firstDevelopmentReservation = pilotMode === "off" || !nativeDevelopmentTod
   authenticate: (token: string | undefined) => auth.authenticate(token),
   root: rootAuthority,
   settings: new FirstDevelopmentSettings(database),
+  ...(developmentCraft?{craft:developmentCraft,craftCatalog:new NativeDevelopmentCraftCatalog(database)}:{}),
   service: new FirstDevelopmentReservation(database, {
     mode: async () => pilotMode,
     acceptsNewOrderTime: async client => Boolean(await currentFirstDevelopmentCompanyStandard(client)),
   }, undefined, { patternOrders }),
   attachments,
+  initialCraft:new NativeInitialCraftFlow(database),
+  wash:new NativeDevelopmentWash(database),
   boardConfirmation:new NativeBoardConfirmation(database,patternOrders),
   boardRevisions:nativeBoardRevisions,
   ...(nativeTailPatch?{tailPatch:nativeTailPatch}:{}),

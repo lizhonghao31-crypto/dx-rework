@@ -49,6 +49,12 @@ export function buildTodoDeepLink(
       path = "/ui/orders";
       query.set("qualityReceiptId",route.entityId);
       break;
+    case "digital_development_craft_quote":
+      path = "/ui/secondary-craft-quotation";
+      query.set("source", route.entityId);
+      if(route.craftRowId)query.set("row",route.craftRowId);
+      if(route.craftAttemptId)query.set("attempt",route.craftAttemptId);
+      break;
     case "digital_production_task":
       path = "/ui/digital-production";
       query.set("task", route.entityId);

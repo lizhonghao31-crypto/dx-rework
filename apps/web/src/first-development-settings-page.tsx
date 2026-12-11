@@ -9,8 +9,13 @@ const stages=[
  ["order_creation","建单","event"],["development_materials","文员核配委派","work"],["development_pattern","开发纸样","work"],
  ["development_cutting","固定裁板","work"],["development_sewing","开发车板","work"],["development_tail_check","最终尾查","work"],
  ["development_confirmation","设计确认","event"],["development_accessories","开发辅料实收（选填）","work"],
+ ["development_printing","印花（按需）","work"],["development_embroidery","绣花（按需）","work"],
+ ["development_craft_dispatch","发工艺（按需）","included"],["development_craft_return","回收工艺（按需）","included"],
+ ["development_pre_wash_check","洗前实测（按需）","work"],["development_washing","外洗（按需）","work"],
+ ["development_washing_dispatch","送洗（按需）","included"],
  ["development_sewing_transfer","转车板","included"],["development_cycle_normal","普通开发周期","supervision"],
 ] as const;
+const optionalMinutes=new Set(["development_accessories","development_printing","development_embroidery","development_craft_dispatch","development_craft_return","development_pre_wash_check","development_washing","development_washing_dispatch"]);
 const groups=["男装","女装","男童","女童"] as const;
 type Settings={
  version:number;
@@ -38,7 +43,7 @@ export function FirstDevelopmentSettingsPage(){
    const form=new FormData(e.currentTarget),value=(name:string)=>String(form.get(name)??"").trim();
    const optional=(name:string)=>value(name)||null;
    const nodes=Object.fromEntries(stages.flatMap(([key,,kind])=>{
-    if(key==="development_accessories"&&!value(key+"-minutes"))return [];
+    if(optionalMinutes.has(key)&&!value(key+"-minutes"))return [];
     return [[key,{kind,minutes:kind==="event"?0:Number(value(key+"-minutes")),
       calendar:kind==="event"?null:value(key+"-calendar"),
       reminder:{enabled:kind!=="event"&&form.has(key+"-remind"),percent:Number(value(key+"-percent")||"70")}}]];
@@ -67,7 +72,7 @@ export function FirstDevelopmentSettingsPage(){
    {stages.map(([key,label,kind])=>{
     const rule=data.values?.time.nodes[key];
     return kind==="event"?<p key={key}>{label} · 事件节点</p>:<fieldset key={key}><legend>{label}</legend>
-     <label>时长<input name={key+"-minutes"} type="number" min="0" max="525600" required={key!=="development_accessories"} defaultValue={rule?.minutes??""}/></label>
+     <label>时长<input name={key+"-minutes"} type="number" min="0" max="525600" required={!optionalMinutes.has(key)} defaultValue={rule?.minutes??""}/></label>
      <label>日历<select name={key+"-calendar"} defaultValue={rule?.calendar??"beijing_sunday_excluded"}>
       <option value="beijing_sunday_excluded">北京时间，周日除外</option><option value="natural_days">自然日</option><option value="continuous">连续</option>
      </select></label>

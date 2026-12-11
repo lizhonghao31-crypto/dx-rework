@@ -1,3 +1,8 @@
+import {nativeWashClerkInput,nativeWashPrecheckInput,type NativeDevelopmentWash} from "./native-development-wash.js";
+import {initialCraftPositionInput,initialCraftDispatchInput,type NativeInitialCraftFlow} from "./native-initial-craft-flow.js";
+import type {NativeDevelopmentCraftCatalog} from "./native-development-craft-catalog.js";
+import {registerNativeDevelopmentCraftRoutes} from "./native-development-craft-routes.js";
+import type {NativeDevelopmentCraftService} from "./native-development-craft-service.js";
 import {NativePatchPhoto,NativeTailPatchDecision,NativeTailPatchWork,type NativeTailPatch} from "./native-tail-patch.js";
 import type {NativeBoardExecution} from "./native-board-execution.js";
 import {NativeBoardArrangementInput,NativeBoardDraftInput,NativeBoardPublishInput,type NativeBoardRevisions} from "./native-board-revision.js";
@@ -34,6 +39,10 @@ export type FirstDevelopmentReservationDependencies = Readonly<{
   root?: RootAuthority;
   service: FirstDevelopmentReservation;
   attachments?: AttachmentService;
+  craft?: NativeDevelopmentCraftService;
+  initialCraft?: NativeInitialCraftFlow;
+  wash?:NativeDevelopmentWash;
+  craftCatalog?: NativeDevelopmentCraftCatalog;
   nativeTasks?:Pick<FirstDevelopmentTodoProvider,"readWorkItem">;
   clerk?:FirstDevelopmentClerk;
   clerkDispatch?:FirstDevelopmentClerkDispatch;
@@ -56,6 +65,40 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
   const actor = async (request: FastifyRequest, capability="pattern_room:orders:create") =>
     businessActor(dependencies.root, await dependencies.authenticate(sessionToken(request)), request.id, capability);
   if(dependencies.formal)registerFormalOrderRoutes(app,dependencies.formal,actor);
+  const initialCraft=dependencies.initialCraft;
+  if(initialCraft){
+    const path="/digital-production/sources/:sourceId/execution";
+    const id=(request:FastifyRequest)=>body(z.object({sourceId:z.uuid()}),request.params).sourceId;
+    app.get(path+"/craft-handoff/:taskId",async(request,reply)=>{
+      reply.header("cache-control","private, no-store");
+      return initialCraft.read(await actor(request,"todo:view"),id(request),body(z.object({taskId:z.uuid()}),request.params).taskId);
+    });
+    const photos=dependencies.attachments;
+    if(photos)app.get(path+"/craft-handoff/:taskId/photos/:attachmentId",async(request,reply)=>{
+      const source=id(request),trusted=await actor(request,"todo:view");
+      const ids=body(z.object({taskId:z.uuid(),attachmentId:z.uuid()}),request.params);
+      const visibility=await initialCraft.authorizeImage(trusted,source,ids.taskId,ids.attachmentId);
+      const grant=await photos.createDownloadIntent(trusted,ids.attachmentId,async row=>row.entityType==="digital_development"&&row.entityId===source,
+        "inline",undefined,visibility);
+      return reply.header("cache-control","private, no-store").redirect(grant.downloadUrl);
+    });
+    app.post(path+"/craft-position/complete",async request=>initialCraft.finishPosition(await actor(request,"todo:view"),id(request),body(initialCraftPositionInput,request.body),key(request)));
+    app.post(path+"/craft-dispatch/complete",async request=>initialCraft.send(await actor(request,"todo:view"),id(request),body(initialCraftDispatchInput,request.body),key(request)));
+  }
+  const wash=dependencies.wash;
+  if(wash){
+    const path="/digital-production/sources/:sourceId/execution";
+    const id=(request:FastifyRequest)=>body(z.object({sourceId:z.uuid()}),request.params).sourceId;
+    app.get(path+"/washing/:taskId",async(request,reply)=>{
+      reply.header("cache-control","private, no-store");
+      return wash.read(await actor(request,"todo:view"),id(request),body(z.object({taskId:z.uuid()}),request.params).taskId);
+    });
+    app.post(path+"/pre-wash-check",async request=>wash.complete(await actor(request,"todo:view"),id(request),body(nativeWashPrecheckInput,request.body),key(request),"development_pre_wash_check"));
+    app.post(path+"/send-washing",async request=>wash.complete(await actor(request,"todo:view"),id(request),body(nativeWashClerkInput,request.body),key(request),"development_washing_dispatch"));
+    app.post(path+"/receive-washing",async request=>wash.complete(await actor(request,"todo:view"),id(request),body(nativeWashClerkInput,request.body),key(request),"development_washing"));
+  }
+  if(dependencies.craft&&dependencies.attachments&&dependencies.craftCatalog)
+    registerNativeDevelopmentCraftRoutes(app,dependencies.craft,dependencies.attachments,dependencies.craftCatalog,actor);
   app.get("/digital-production/pilot-state", async (request, reply) => {
     await dependencies.authenticate(sessionToken(request));
     return reply.header("cache-control", "private, no-store").send({ mode: dependencies.mode, ...(dependencies.formal?{formalEnabled:true}:{}), ...(dependencies.formal?.warehouseFabric?{warehouseFabricEnabled:true}:{}) });
@@ -378,6 +421,10 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
     });
     app.post(`${baseExecution}/upload-intents`,async request=>{
       const trusted=await actor(request,"todo:view"),source=sourceId(request);
+      if(initialCraft&&(request.body as {purpose?:unknown}|null)?.purpose==="定位图"){
+        const {taskId,filename,mimeType,sizeBytes,sha256}=body(CreateUploadIntentSchema.extend({taskId:z.uuid(),purpose:z.literal("定位图")}).strict(),request.body);
+        return files.createDevelopmentPositionUploadIntent(trusted,{filename,mimeType,sizeBytes,sha256},initialCraft.positionUploadScope(trusted,source,taskId));
+      }
       if(tail?.passEnabled&&(request.body as {purpose?:unknown}|null)?.purpose==="尾查照片"){
         const input=body(NativeTailPhotoSchema,request.body);
         const {filename,mimeType,sizeBytes,sha256}=input;
@@ -396,7 +443,8 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
       const trusted=await actor(request,"todo:view"),source=sourceId(request);
       const ids=z.object({sourceId:z.uuid(),attachmentId:z.uuid()}).strict().safeParse(request.params);
       if(!ids.success)throw new ApplicationError("VALIDATION_ERROR","附件标识不正确",400);
-      const photoScope=await tail?.scopeForPhoto(trusted,source,ids.data.attachmentId)??await sewing?.scopeForPhoto(trusted,source,ids.data.attachmentId);
+      const photoScope=await initialCraft?.scopeForPositionUpload(trusted,source,ids.data.attachmentId)
+        ??await tail?.scopeForPhoto(trusted,source,ids.data.attachmentId)??await sewing?.scopeForPhoto(trusted,source,ids.data.attachmentId);
       return files.finalize(trusted,ids.data.attachmentId,photoScope??paper.uploadScope(trusted,source,body(z.object({taskId:z.uuid().optional()}).strict(),request.query).taskId));
     });
   }

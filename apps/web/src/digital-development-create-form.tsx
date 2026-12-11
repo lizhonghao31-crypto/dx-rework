@@ -1,3 +1,5 @@
+import {NativeWashQuoteAssignment} from "./native-wash-quote-assignment.js";
+import {FirstDevelopmentCraftInput} from "./first-development-craft-input.js";
 import {confirmInApp} from "./system-dialog.js";
 import {FirstDevelopmentTimeApplication} from "./order-time-application.js";
 import {designerAstryxCss} from "./designer-astryx.js";
@@ -46,7 +48,7 @@ function initialDevelopmentOrder(today:string):Order{
 
 /** The original design form restricted to the guided pure-development branch.
  * The native controls keep original source, documents and actions; order
- * confirmation, preorder, factory, positions and other craft are not mounted. */
+ * confirmation and preorder stay outside this original development entry. */
 function blankDevelopmentDocument():DevelopmentDocument{
  const data:DevelopmentDocument=initialGuidedDevelopmentDocument({template:"上衣",rush:false});
  delete data.templateConfirmed;
@@ -93,12 +95,17 @@ export function DevelopmentCreateForm({options,existingDraft,onCancel,onCreated}
  useEffect(()=>()=>picturesRef.current.forEach(picture=>URL.revokeObjectURL(picture.preview)),[]);
  const edit=(patch:Partial<DevelopmentDocument>)=>{editDocument(before=>({...before,...patch}));setDirty(true);setTiming(null);};
  const changeOrder=(patch:Partial<Order>)=>{setOrder(before=>({...before,...patch}));setDirty(true);setTiming(null);};
- const addFiles=async(files:File[],kind=fileKind)=>{
-   if(!["款图","局部图"].includes(kind)||writing.current)return;
+ const addFiles=async(files:File[],kind=fileKind,stepKey?:string)=>{
+   if(!["款图","局部图","工艺开发板"].includes(kind)||writing.current)return;
    if(files.some(f=>!["image/png","image/jpeg","image/webp"].includes(f.type))){setError("款图和局部图请使用 JPG、PNG 或 WebP");return;}
    if(document.files.length+files.length>30){setError("开发附件不能超过 30 个");return;}
    const appended=files.map(file=>({file,kind,id:createClientRequestId(),preview:URL.createObjectURL(file)}));
-   setPictures(before=>[...before,...appended]);edit({files:[...document.files,...appended.map(p=>({attachmentId:p.id,kind:p.kind}))]});
+   const requirements=document.craftRequirements??[];
+   const existing=stepKey&&requirements.find(item=>item.stepKey===stepKey);
+   const next=stepKey?{...(existing||{stepKey,part:"",specification:"",instructions:"",attachmentIds:[]}),
+      attachmentIds:[...(existing?existing.attachmentIds:[]),...appended.map(p=>p.id)]}:null;
+   setPictures(before=>[...before,...appended]);edit({files:[...document.files,...appended.map(p=>({attachmentId:p.id,kind:p.kind}))],
+     ...(next?{craftRequirements:[...requirements.filter(item=>item.stepKey!==stepKey),next]}:{})});
  };
  const ensureSource=async()=>{
    if(current.current)return current.current;
@@ -128,6 +135,7 @@ export function DevelopmentCreateForm({options,existingDraft,onCancel,onCreated}
    }
    const stable=(id:string)=>successfulUploads.current.get(id)??id;
    const next=draftDocument({...document,files:document.files.map(file=>({...file,attachmentId:stable(file.attachmentId)})),
+     craftRequirements:document.craftRequirements?.map(row=>({...row,attachmentIds:row.attachmentIds.map(stable)})),
      materials:document.materials.map(m=>m.sampleAttachmentId?{...m,sampleAttachmentId:stable(m.sampleAttachmentId)}:m),
      customerOrderDraft:{withOrder:false,order,wizardStep:step}});
    const body={expectedVersion:reserved.version,document:DevelopmentDocumentSchema.parse(next)};
@@ -214,6 +222,7 @@ export function DevelopmentCreateForm({options,existingDraft,onCancel,onCreated}
   {notice&&<p role="status">{notice}</p>}
   {published&&<p role="status">开发资料已发布，订单ID：<strong>{sheet.designStyleNo}</strong></p>}
   {published&&<PublishedCustomerFeedback key={sheet.sourceId} sourceId={sheet.sourceId} defaultEnabled={Boolean(options.technicalReviewEnabled)}/>}
+  {published&&sheet.document?.washing==="外洗"&&<NativeWashQuoteAssignment key={sheet.sourceId} sourceId={sheet.sourceId}/>}
   {published&&options.formalEnabled&&<ConfirmCustomerOrder sheet={sheet} customers={options.customers}/>}
   {timing&&<aside aria-label="本单时效结果"><p>{timing.feasibility==="sufficient"?"本单时效充足":"本单时效待处理"}，可用 {timing.availableMinutes??"待核"} 分钟，需 {timing.requiredMinutes??"待核"} 分钟</p></aside>}
   {timing?.feasibility==="insufficient"&&timeOperation&&
@@ -247,13 +256,14 @@ export function DevelopmentCreateForm({options,existingDraft,onCancel,onCreated}
     </section>
     {step===2&&<WorkbenchDevelopmentSheetFields sheet={document.workbenchSheet!} readonly={false} issue={()=>undefined}
       onChange={value=>edit({workbenchSheet:value})} creation part="sewing"/>}
+    {step===2&&<FirstDevelopmentCraftInput document={document} edit={edit} upload={addFiles} imageUrl={imageUrl}/>}
     <DevelopmentDocumentFields key={step} document={document} edit={edit} readonly={false} busy={busy} writing={writing}
       sizeQuantityInputs={sizeInputs} setSizeQuantityInputs={setSizeInputs} quantityInput={quantity} setQuantityInput={setQuantity}
       measurementIds={measurementIds} successfulUploads={successfulUploads} imageUrl={imageUrl} upload={addFiles}
       fileKind={fileKind} setFileKind={setFileKind}
       issue={id=>mainFabricIssues.find(x=>id===`development-${x.materialId}-${x.field}`)?.message} fileIdentity={fileIdentity}
       metadataPath={id=>pictures.some(p=>p.id===id)?undefined:pathFor(id)&&pathFor(id)+"/metadata"}
-      creationView={step===1?"sheet":"requirements"} materialSupplierCatalog allowMissingFabricWidth
+      creationView={step===1?"sheet":"requirements"} allowExternalWash materialSupplierCatalog allowMissingFabricWidth
       uploadHelp="选择后可预览，保存草稿或发布时上传；失败资料仍保留。"
       patternSection={step===2?<DevelopmentPatternLink busy={busy} preparing onSelection={selectPattern} selectedCategoryId={document.patternCategoryId??""}
         onCategoryChange={id=>edit({patternCategoryId:id||null})}/>:null}/>

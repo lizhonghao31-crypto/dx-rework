@@ -10,7 +10,7 @@ import {firstDevelopmentExecutionRequest,ExecutionResponseError,type FirstClerkT
 import {registerInternalNavigationGuard} from "./internal-navigation.js";
 
 const urls=createWebUrls(import.meta.env.BASE_URL);
-type Operation={path:string;body:unknown;key:string;committed:boolean;confirm:((value:unknown)=>boolean)|null};
+type Operation={path:string;method:string;body:unknown;key:string;committed:boolean;confirm:((value:unknown)=>boolean)|null};
 const message=(reason:unknown)=>reason instanceof Error?reason.message:"办理结果暂未核对";
 export function useOriginalReadback<T>(readPath:string,writePath:string,validate:(value:T)=>boolean,writeMethod="POST"){
   const [view,setView]=useState<T|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[pending,setPending]=useState(false);
@@ -32,15 +32,15 @@ export function useOriginalReadback<T>(readPath:string,writePath:string,validate
     window.addEventListener("beforeunload",before);
     return ()=>{dispose();window.removeEventListener("beforeunload",before);};
   },[]);
-  async function submit(body?:unknown,verify?:(value:T)=>boolean,operationPath=writePath){
+  async function submit(body?:unknown,verify?:(value:T)=>boolean,operationPath=writePath,operationMethod=writeMethod){
     if(running.current||(body!==undefined&&waiting.current))return false;
-    const op=waiting.current??(body===undefined?null:{path:operationPath,body,key:createClientRequestId(),committed:false,
+    const op=waiting.current??(body===undefined?null:{path:operationPath,method:operationMethod,body,key:createClientRequestId(),committed:false,
       confirm:verify?(value:unknown)=>verify(value as T):null});
     if(!op){try{await load();setError("");}catch(reason){setError(message(reason));}return false;}
     waiting.current=op;running.current=true;setBusy(true);setError("");
     try{
       if(!op.committed){
-        await firstDevelopmentExecutionRequest(op.path,writeMethod,op.body,op.key);
+        await firstDevelopmentExecutionRequest(op.path,op.method,op.body,op.key);
         op.committed=true;
       }
       const next=await load();

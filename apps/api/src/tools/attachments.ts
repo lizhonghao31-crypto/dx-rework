@@ -20,10 +20,12 @@ import { isJiashunClerk, JiashunContractClerkScope } from "../sourcing/jiashun-c
 type JiashunFileScope = Readonly<{sourcingCaseId:string;documentId:string}>;
 
 type PaperAttachmentScope=Readonly<{
-  kind?:"paper"|"development-photo"|"material-report";
+  kind?:"paper"|"development-photo"|"material-report"|"development-position";
   authorize(client:PoolClient,attachmentId?:string):Promise<void>;
   record(client:PoolClient,attachmentId:string):Promise<void>;
 }>;
+
+const isTechnicalPlotScope=(scope?:Pick<PaperAttachmentScope,"kind">)=>!!scope&&(scope.kind===undefined||scope.kind==="paper");
 
 const MIME_EXTENSIONS: Record<string, readonly string[]> = {
   "image/jpeg": ["jpg", "jpeg"],
@@ -131,6 +133,12 @@ export class AttachmentService {
     this.validate(input);
     return this.createIntent(actor,input,undefined,{...scope,kind:"development-photo"});
   }
+  async createDevelopmentPositionUploadIntent(actor:TrustedActorContext,input:CreateUploadIntent,scope:PaperAttachmentScope):Promise<UploadIntentResponse>{
+    if(isPmcOnly(actor.actorRoles)||isJiashunClerk(actor.actorRoles))
+      throw new ApplicationError("FORBIDDEN","当前账号不能上传本轮定位原件",403);
+    this.validate(input);
+    return this.createIntent(actor,input,undefined,{...scope,kind:"development-position"});
+  }
   async createMaterialReportUploadIntent(actor:TrustedActorContext,input:CreateUploadIntent,scope:PaperAttachmentScope):Promise<UploadIntentResponse>{
     if(isPmcOnly(actor.actorRoles)||isJiashunClerk(actor.actorRoles))
       throw new ApplicationError("FORBIDDEN","当前账号不能上传本轮物料技术报告",403);
@@ -140,7 +148,7 @@ export class AttachmentService {
   private async createIntent(actor:TrustedActorContext,input:Omit<CreateUploadIntent,"mimeType">&{mimeType:string},
     clerkScope?:JiashunFileScope,paper?:PaperAttachmentScope):Promise<UploadIntentResponse>{
     const attachmentId = randomUUID();
-    const objectKey = createPrivateObjectKey(this.options.prefix, input.filename,undefined,paper&&paper.kind!=="development-photo"&&paper.kind!=="material-report"?{technicalPlot:true}:{});
+    const objectKey = createPrivateObjectKey(this.options.prefix, input.filename,undefined,isTechnicalPlotScope(paper)?{technicalPlot:true}:{});
     const uploadGrant = await this.storageCall(() => this.storage.createExactSizeNonOverwritableUploadGrant(objectKey, {
       mimeType: input.mimeType,
       sizeBytes: input.sizeBytes,
@@ -218,12 +226,12 @@ export class AttachmentService {
     const scope = clerk ? await this.clerkUploadContext(actor.actorId, attachmentId) : null;
     if (clerk && !scope) throw new ApplicationError("FORBIDDEN", "附件不属于当前嘉顺合同上传", 403);
     const row = await this.owned(attachmentId, actor.actorId);
-    const isPlot=Boolean(paper&&paper.kind!=="development-photo"&&paper.kind!=="material-report");
+    const isPlot=isTechnicalPlotScope(paper);
     if((row.mime_type==="application/octet-stream")!==isPlot)
       throw new ApplicationError("FORBIDDEN","纸样原件只能从原任务确认",403);
     if(!paper&&["image/jpeg","image/png","image/webp","application/pdf"].includes(row.mime_type)&&
       (await this.pool.query("SELECT to_regclass('digital_development_upload_purposes') AS relation")).rows[0]?.relation&&
-      (await this.pool.query("SELECT 1 FROM digital_development_upload_purposes WHERE attachment_id=$1 AND purpose IN ('车板成果','尾查照片','面料报告')",[attachmentId])).rowCount)
+      (await this.pool.query("SELECT 1 FROM digital_development_upload_purposes WHERE attachment_id=$1 AND purpose IN ('车板成果','尾查照片','面料报告','定位图')",[attachmentId])).rowCount)
       throw new ApplicationError("FORBIDDEN","本任务成果只能从原办理入口确认",403);
     if(paper){
       const client=await this.pool.connect();
@@ -284,7 +292,7 @@ export class AttachmentService {
       await this.rejectVerification(actor, row, "content_sha256_mismatch", "Uploaded object digest does not match the upload intent");
     }
     try {
-      if(paper&&paper.kind!=="development-photo"&&paper.kind!=="material-report")validateOpaquePlotContent(content);else await validateStoredFileContent(content, row.mime_type);
+      if(isTechnicalPlotScope(paper))validateOpaquePlotContent(content);else await validateStoredFileContent(content, row.mime_type);
     } catch (error) {
       if (error instanceof InvalidStoredFileError) {
         await this.rejectVerification(actor, row, "content_invalid", "Uploaded object is not a valid file of the declared type");

@@ -9,6 +9,7 @@ import {firstDevelopmentActiveRole,firstDevelopmentNumberSettings,readFirstDevel
 import {fixedTimelineIdentity} from "./first-development-time-identity.js";
 import {fixedTimelineTargets} from "./first-development-time-calendar.js";
 import {TaskLifecycleRepository} from "./task-lifecycle-repository.js";
+import {nativeCraftRequirementFingerprint,plannedNativeDevelopmentCraft} from "./native-development-craft-basis.js";
 import type {buildFirstDevelopmentOrderTime} from "./first-development-order-time.js";
 
 export type FirstDevelopmentPublicationDependencies=Readonly<{patternOrders:PatternRoomOrderService}>;
@@ -95,7 +96,7 @@ export async function writeInitialAutomaticQuotation(db:PoolClient,input:{
   sourceId:string;designerId:string;actorId:string;document:DevelopmentDocument;version:number;now:string;
 }){
   const {sourceId,designerId,actorId,document,version,now}=input;
-  const technicalFingerprint=digest({unit:document.unit,sizes:document.sizes,measurements:document.measurements,craft:"无",washing:"免洗",
+  const technicalFingerprint=digest({unit:document.unit,sizes:document.sizes,measurements:document.measurements,craft:document.craft,washing:document.washing,
     interlining:document.interlining,placketInterlining:document.placketInterlining,stitchDensity:document.stitchDensity,
     materials:document.materials.map(m=>({id:m.materialId,category:m.category,name:m.name,specification:m.specification,
       width:m.width,weight:m.weight,composition:m.composition,color:m.color})).sort((a,b)=>a.id.localeCompare(b.id))});
@@ -114,6 +115,17 @@ export async function writeInitialAutomaticQuotation(db:PoolClient,input:{
   rows.push({rowId:ieId,section:"外发工序",category:"IE加工",name:"IE加工单价",specification:"",unit:"件",supplier:"",consumption:"1",unitPrice:""});
   refs[ieId]={kind:"ie",sourceRef:ieKey,basis:digest([ieKey,technicalFingerprint,null]),dependencyVersion:2,stage:"development"};
   assignments.push({rowId:ieId,technicalAssigneeId:null,priceAssigneeId:null,priceRole:"ie_reviewer"});
+  const plans=plannedNativeDevelopmentCraft(document);
+  if(!plans)return conflict("工艺项目与原制作要求不一致");
+  for(const step of plans){
+    const sourceRef=step.catalogId?"craft:special:"+step.catalogId:"craft:"+step.key;
+    const key=digest([sourceId,sourceRef]);
+    const rowId=`${key.slice(0,8)}-${key.slice(8,12)}-5${key.slice(13,16)}-a${key.slice(17,20)}-${key.slice(20,32)}`;
+    rows.push({rowId,section:"外发工序",category:"工艺",name:step.label,specification:"",unit:"件",supplier:"",consumption:"1",unitPrice:""});
+    refs[rowId]={kind:"craft",sourceRef,basis:nativeCraftRequirementFingerprint(step),dependencyVersion:2,stage:"development",
+      ...(step.catalogId?{craftRef:{libraryId:step.catalogId,libraryVersion:step.catalogVersion,stepId:null}}:{})};
+    assignments.push({rowId,technicalAssigneeId:null,priceAssigneeId:null,priceRole:step.kind==="external_wash"?"embroidery_washing_merchandiser":"pattern_room_worker"});
+  }
   const output={fabricType:"",productCategory:document.template,monthSeries:"",date:document.orderDate,currency:"人民币",
     rows,freight:"0",cm:"0",salePrice:"",outsourcingScope:"",outsourcingUnitPrice:"",imageAttachmentIds:[]};
   const assembly={schemaVersion:1,sourceVersion:version,roundNumber:1,fingerprint:digest([output,assignments,refs]),rows:refs};

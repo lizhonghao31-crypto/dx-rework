@@ -27,6 +27,34 @@ export const stoppedPublishedPureFirstRound = `(
     AND e.action='digital_development_first_published'
     AND e.after_state->>'workflowScope'='${nativeFirstDevelopmentScope}'))`;
 
+/** Only actual dispatched and received first-round craft may rejoin the
+ * original board tail/confirmation while intake is stopped. External wash
+ * also requires the completed same-route return. This predicate is
+ * not used to change the customer feedback, preparation or C2 admission gates. */
+export const stoppedPublishedCraftBoardFirstRound = `(
+ ${stoppedPublishedPureFirstRound.replace("d.document->>'craft'='无'","d.document->>'washing' IN ('免洗','外洗')")}
+ AND d.document->>'craft'<>'无'
+ AND (d.document->>'washing'='免洗' OR EXISTS(
+  SELECT 1 FROM digital_development_route_facts received
+  JOIN digital_production_tasks wash ON wash.task_id=received.task_id
+   AND wash.route_instance_id=t.route_instance_id AND wash.route_version=t.route_version
+   AND wash.node_key='development_washing' AND wash.state='completed'
+  JOIN digital_production_task_access wash_access ON wash_access.task_id=wash.task_id
+   AND wash_access.source_id=s.source_id AND wash_access.production_order_id IS NULL
+   AND wash_access.task_kind='development_washing' AND wash_access.required_role='development_clerk'
+  WHERE received.source_id=s.source_id AND received.route_version=t.route_version AND received.kind='洗水完成'))
+ AND EXISTS(SELECT 1 FROM digital_development_craft_steps steps WHERE steps.source_id=s.source_id
+   AND steps.document_version=d.version AND steps.round_number=1 AND steps.kind<>'external_wash')
+ AND NOT EXISTS(SELECT 1 FROM digital_development_craft_steps steps WHERE steps.source_id=s.source_id
+   AND steps.document_version=d.version AND steps.round_number=1 AND steps.kind<>'external_wash'
+   AND (NOT EXISTS(SELECT 1 FROM digital_production_tasks dispatch JOIN digital_production_task_access access USING(task_id)
+        WHERE access.source_id=s.source_id AND dispatch.route_instance_id=steps.step_id AND dispatch.node_key='development_craft_dispatch'
+         AND dispatch.route_version=1 AND dispatch.state='completed')
+     OR NOT EXISTS(SELECT 1 FROM digital_development_craft_attempts attempt
+        JOIN digital_development_route_facts received ON received.fact_id=attempt.settled_receipt_id AND received.source_id=s.source_id
+         AND received.route_version=1 AND received.kind='工艺文员实收'
+        WHERE attempt.step_id=steps.step_id AND attempt.attempt_no=0 AND attempt.ended_at IS NOT NULL))))`;
+
 export const stoppedFirstPublicationPending = `NOT EXISTS(
  SELECT 1 FROM digital_production_orders o JOIN digital_instruction_documents doc USING(production_order_id)
  WHERE o.source_id=s.source_id AND doc.published_version IS NOT NULL)`;

@@ -25,7 +25,7 @@ type Props = {
  creationView?:"sheet"|"requirements"|"preorder"|undefined;
  investmentOnly?:{existingIds:ReadonlySet<string>};
  showPreorderFabricWidth?:boolean|undefined; allowMissingFabricWidth?:boolean|undefined;
- materialSupplierCatalog?:boolean;
+ materialSupplierCatalog?:boolean;allowExternalWash?:boolean;
  designerInput?:boolean;
  writing:{current:boolean};quantityInput:string;setQuantityInput:(value:string)=>void;
  measurementIds:{current:string[]};successfulUploads:{current:Map<string,string>};
@@ -37,7 +37,7 @@ const material = (category: DevelopmentMaterial["category"], label: string): Dev
 const fileKinds=["款图","局部图","菲林","工艺开发板"] as const;
 const originalFileLabels:Record<FileKind,string>={款图:"主款图",局部图:"局部图",菲林:"菲林图",工艺开发板:"工艺开发板"};
 const labels = {interlining:"朴号",placketInterlining:"门筒朴",sewingThread:"车缝线",buttonholeThread:"纽门线",stitchDensity:"针距",washingMethod:"洗水方法",ironing:"整烫方法",packaging:"包装方法",formalSizes:"正装尺码",casualSizes:"休闲尺码",mainLabelMethod:"主唛车法",instructions:"制作说明"} as const;
-export function DevelopmentDocumentFields({materialFactsReadonly=false,boardRevision=false,boardMakingFromRows=false,document,edit,readonly,busy,writing,quantityInput,setQuantityInput,measurementIds,successfulUploads,imageUrl,upload,fileKind:storedFileKind,setFileKind,issue,patternSection,uploadHelp,templateResetKey,attachmentPageSize,fileIdentity,metadataPath,downloadFile,legacyFileLabels=false,sizeQuantityInputs,setSizeQuantityInputs,sectionStart=1,basicDetailsExternal=false,creationView,investmentOnly,showPreorderFabricWidth=false,allowMissingFabricWidth=false,materialSupplierCatalog=false,designerInput=false,locatingField}:Props){
+export function DevelopmentDocumentFields({materialFactsReadonly=false,boardRevision=false,boardMakingFromRows=false,document,edit,readonly,busy,writing,quantityInput,setQuantityInput,measurementIds,successfulUploads,imageUrl,upload,fileKind:storedFileKind,setFileKind,issue,patternSection,uploadHelp,templateResetKey,attachmentPageSize,fileIdentity,metadataPath,downloadFile,legacyFileLabels=false,sizeQuantityInputs,setSizeQuantityInputs,sectionStart=1,basicDetailsExternal=false,creationView,investmentOnly,showPreorderFabricWidth=false,allowMissingFabricWidth=false,materialSupplierCatalog=false,allowExternalWash=false,designerInput=false,locatingField}:Props){
   const [materialDialog,setMaterialDialog]=useState(false),[showAllPictures,setShowAllPictures]=useState(false);
   const [largePicture,setLargePicture]=useState<string|null>(null);
   const [requestedFocus,setRequestedFocus]=useState<{id:string}|null>(null);
@@ -54,8 +54,8 @@ export function DevelopmentDocumentFields({materialFactsReadonly=false,boardRevi
     const local=imageUrl(id);return local.startsWith('blob:')?local:undefined;
   };
   const changeWashing=(value:string)=>{
-    if(value!=='免洗')return;
-    edit({washing:value,...(document.craftRequirements?.some(item=>item.stepKey==='外洗')
+    if(value!=='免洗'&&!(allowExternalWash&&value==='外洗'))return;
+    edit({washing:value,...(value!=='外洗'&&document.craftRequirements?.some(item=>item.stepKey==='外洗')
       ?{craftRequirements:document.craftRequirements.filter(item=>item.stepKey!=='外洗')}:{})});
   };
   const materialPreviewCount=3;
@@ -452,12 +452,12 @@ export function DevelopmentDocumentFields({materialFactsReadonly=false,boardRevi
 {(!creationView||requirements)&&compactSection("制作要求",`已填 ${Object.keys(labels).filter(key=>Boolean(document[key as keyof typeof labels])).length} 项`,<DocumentSection id="development-craft" title={currentInput?"制作要求":`${sectionStart+2} · 工艺要求`}><div className="development-craft-groups">
             {currentInput&&!readonly?<div className="development-making-grid">
               <section><h3>朴料</h3><div>{field('interlining','朴号（选填）')}{field('placketInterlining','门筒朴（选填）')}</div>
-                <h3>洗水要求</h3><div>{boardRevision?<p>{document.washing}{document.washingMethod?` · ${document.washingMethod}`:''}</p>:<>{select('washing','洗水',['免洗'],changeWashing)}
+                <h3>洗水要求</h3><div>{boardRevision?<p>{document.washing}{document.washingMethod?` · ${document.washingMethod}`:''}</p>:<>{select('washing','洗水',allowExternalWash?['免洗','外洗']:['免洗'],changeWashing)}
                 {document.washing!=='免洗'&&field('washingMethod','洗水方法',1000,true)}</>}</div></section>
               <section><h3>车缝</h3><div>{field('sewingThread','车缝线（选填）')}{field('buttonholeThread','纽门线（选填）')}{field('stitchDensity','针距（选填）')}</div></section>
               <section><h3>整烫与包装</h3><div>{field('ironing','整烫方法（选填）',1000,true)}{field('packaging','包装方法（选填）',1000,true)}</div></section>
               <section><h3>尺码标识</h3><div>{field('formalSizes','正装尺码（选填）')}{field('casualSizes','休闲尺码（选填）')}</div></section>
-            </div>:<>{([{title:"洗水要求",keys:["washingMethod"]},{title:"整烫与包装",keys:["ironing","packaging"]},{title:"朴料",keys:["interlining","placketInterlining"]},{title:"车缝",keys:["sewingThread","buttonholeThread","stitchDensity"]},{title:"尺码标识",keys:["formalSizes","casualSizes"]}] as const).map(group=><section key={group.title}><h3>{group.title}</h3><div>{group.title==="洗水要求"&&select("washing","洗水",["免洗"],changeWashing)}{group.keys.map(key=>key==="washingMethod"&&document.washing==="免洗"?null:<div key={key}>{field(key,labels[key],key==="formalSizes"||key==="casualSizes"?100:1000,key==="washingMethod"||key==="ironing"||key==="packaging")}</div>)}</div></section>)}</>}
+            </div>:<>{([{title:"洗水要求",keys:["washingMethod"]},{title:"整烫与包装",keys:["ironing","packaging"]},{title:"朴料",keys:["interlining","placketInterlining"]},{title:"车缝",keys:["sewingThread","buttonholeThread","stitchDensity"]},{title:"尺码标识",keys:["formalSizes","casualSizes"]}] as const).map(group=><section key={group.title}><h3>{group.title}</h3><div>{group.title==="洗水要求"&&select("washing","洗水",allowExternalWash?["免洗","外洗"]:["免洗"],changeWashing)}{group.keys.map(key=>key==="washingMethod"&&document.washing==="免洗"?null:<div key={key}>{field(key,labels[key],key==="formalSizes"||key==="casualSizes"?100:1000,key==="washingMethod"||key==="ironing"||key==="packaging")}</div>)}</div></section>)}</>}
 
             {document.washingIroning&&<section><h3>原洗水整烫说明</h3><p className="dx-doc-readonly">{document.washingIroning}</p></section>}
 
