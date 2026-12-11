@@ -676,6 +676,20 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       const firstSample=await settle(initial,firstApproval);
       expect(await nativeCraftPreviousSamplePrice(client,initial.identity,firstSample)).toMatchObject({decisionId:firstApproval});
 
+
+      await client.query("SAVEPOINT returned_requote");
+      const returned=await addAttempt(1,"requote",firstSample,firstApproval);
+      await revise(returned.attempt,2,"8.90",true);
+      expect(await nativeCraftPreviousSamplePrice(client,initial.identity,firstSample)).toBeNull();
+      await client.query(`INSERT INTO digital_development_craft_quote_decisions
+         (decision_id,step_id,revision,decision,decided_by,decision_authority,decided_at,reason)
+         VALUES($1,$2,2,'returned',$3,'root_superuser',$4,'隔离样本原报价退回')`,[randomUUID(),stepId,root,at]);
+      await client.query("UPDATE digital_development_craft_attempts SET restored_at=$2 WHERE attempt_id=$1",[returned.attempt,at]);
+      expect(await nativeCraftWorkPrice(client,returned.identity)).toMatchObject({decisionId:firstApproval});
+      const receivedReturned=await settle(returned,firstApproval);
+      expect(await nativeCraftPreviousSamplePrice(client,returned.identity,receivedReturned)).toMatchObject({decisionId:firstApproval,unitPrice:"3.700000"});
+      await client.query("ROLLBACK TO SAVEPOINT returned_requote");
+
       const restored=await addAttempt(1,"requote",firstSample,firstApproval);
       await revise(restored.attempt,2,"8.90",false);
       await reject(()=>approve(2,"8.90"));

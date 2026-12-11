@@ -13,7 +13,7 @@ type Decision={
  decision_id:string;revision:number;attempt_id:string;basis_hash:string;unit_price:string;quoted_by:string;decided_by:string;
  decision_authority:"wu_yunfeng"|"root_superuser";submitted_to:string; supplier_id:string|null;supplier_version:number|null;
 };
-type DraftHead={revision:number;attempt_id:string;submitted_to:string|null};
+type DraftHead={revision:number;attempt_id:string;submitted_to:string|null;decision:"approved"|"returned"|null};
 
 const decimals=/^(?:0|[1-9]\d{0,9})(?:\.\d{1,6})?$/;
 function sameUnitPrice(left:string|null,right:string){
@@ -106,7 +106,7 @@ export async function nativeCraftWorkPrice(db:PoolClient,identity:CraftIdentity,
 }
 
 /** Base for a subsequent start uses the exact completed sample's adopted
- * decision. A newer unsubmitted revision is ignorable only when its own
+ * decision. A newer unsubmitted or returned revision is ignorable only when its own
  * exact attempt restored that decision and was really received. */
 export async function nativeCraftPreviousSamplePrice(db:PoolClient,identity:CraftIdentity,sampleFactId:string,lock=false){
  const t=await nativeCraftPricingTarget(db,identity,lock);
@@ -118,10 +118,11 @@ export async function nativeCraftPreviousSamplePrice(db:PoolClient,identity:Craf
  if(sample!==1)return null;
  const approved=await effectiveDecision(db,identity,t,{decision:t.applied_decision_id},lock);
  if(!approved||!sameUnitPrice(t.applied_price,approved.unitPrice))return null;
- const head=(await db.query<DraftHead>(`SELECT revision,attempt_id,submitted_to FROM digital_development_craft_quote_revisions
-  WHERE step_id=$1 ORDER BY revision DESC LIMIT 1`,[identity.stepId])).rows[0];
+ const head=(await db.query<DraftHead>(`SELECT r.revision,r.attempt_id,r.submitted_to,d.decision FROM digital_development_craft_quote_revisions r
+  LEFT JOIN digital_development_craft_quote_decisions d USING(step_id,revision)
+  WHERE r.step_id=$1 ORDER BY r.revision DESC LIMIT 1`,[identity.stepId])).rows[0];
  if(head&&head.revision!==approved.revision){
-  if(head.submitted_to)return null;
+  if(head.submitted_to&&head.decision!=="returned")return null;
   const restored=(await db.query(`SELECT 1 FROM digital_development_craft_attempts w
    JOIN digital_development_route_facts receipt ON receipt.fact_id=w.settled_receipt_id
    JOIN digital_development_route_facts sample ON sample.task_id=w.work_task_id
