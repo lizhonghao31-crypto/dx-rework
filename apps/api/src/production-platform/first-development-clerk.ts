@@ -1,9 +1,10 @@
+import {initialCraftSteps} from "./native-initial-craft-flow.js";
 import {activateFirstDevelopmentSewing} from "./first-development-sewing-activation.js";
 import {createHash,randomUUID} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import type {Pool,PoolClient} from "pg";
 import {DevelopmentDocumentSchema,type DevelopmentDocument} from "@dx-rework/contracts/first-development-form";
-import {MATERIAL_CHECK_FIELDS,MATERIAL_CHECK_LABELS,type DevelopmentArrangement,type DevelopmentArrangementInput,
+import {MATERIAL_CHECK_FIELDS,MATERIAL_CHECK_LABELS,arrangementEntryKey,type DevelopmentArrangement,type DevelopmentArrangementInput,
   type DevelopmentCheck,type MaterialVerification,type SaveMaterialVerification} from "@dx-rework/contracts/first-development-material";
 import {ApplicationError} from "../platform/errors.js";
 import type {TrustedActorContext} from "../tools/repositories.js";
@@ -81,9 +82,20 @@ export class FirstDevelopmentClerk {
       [scope.source_id,scope.route_instance_id,this.nativeSewing,this.nativeTail])).rows;
     const checked=scope.state==="completed"&&Boolean((await db.query(`SELECT 1 FROM digital_development_execution_facts
       WHERE source_id=$1 AND task_id=$2 AND kind='核配通过'`,[scope.source_id,scope.task_id])).rowCount);
+    const craft=await initialCraftSteps(db,scope.source_id,scope.version);
+    const craftRows=await Promise.all(craft.map(async step=>{
+      const kind="development_craft_dispatch" as const,key=arrangementEntryKey({kind,stepRef:step.step_id});
+      const assignee=plan?.entries[key]??null;
+      const completed=(await db.query<{state:string}>(`SELECT state FROM digital_production_tasks
+       WHERE node_key='development_craft_dispatch' AND route_instance_id=$1 AND route_version=1`,[step.step_id])).rows[0]?.state==="completed";
+      const name=assignee?(await db.query<{display_name:string}>("SELECT display_name FROM app_users WHERE id=$1",[assignee])).rows[0]?.display_name:null;
+      return {kind,stepRef:step.step_id,label:step.basis.label+" · 工艺经办",requiredRole:"pattern_room_worker",assigneeId:assignee,
+        assigneeName:name??null,valid:Boolean(assignee&&await this.active(db,assignee,"pattern_room_worker")),
+        taskId:null,state:null,editable:checked&&!completed,fixed:false};
+    }));
     return {roundNumber:1,documentVersion:scope.version,version:plan?.version??0,managerId:null,managerName:null,
       canEdit:checked,canTakeOver:false,readyToArrange:checked,unavailableReason:checked?null:"本轮核料尚未通过",
-      rows:await Promise.all((["development_pattern","development_cutting",...(this.nativeSewing?["development_sewing" as const]:[]),...(this.nativeTail&&tasks.some(t=>t.task_kind==="development_tail_check")?["development_tail_check" as const]:[])] as const).map(async kind=>{
+      rows:[...await Promise.all((["development_pattern","development_cutting",...(this.nativeSewing?["development_sewing" as const]:[]),...(this.nativeTail&&tasks.some(t=>t.task_kind==="development_tail_check")?["development_tail_check" as const]:[])] as const).map(async kind=>{
         const task=tasks.find(t=>t.task_kind===kind),fixed=kind==="development_cutting";
         const assignee=task?task.assignee_id:plan?.entries[kind]??null;
         const requiredRole=kind==="development_tail_check"?"pattern_room_tail_inspector":"pattern_room_worker";
@@ -91,7 +103,7 @@ export class FirstDevelopmentClerk {
         return {kind,label:fixed?"固定裁板":kind==="development_sewing"?"车板":kind==="development_tail_check"?"尾查":"开发纸样",requiredRole,assigneeId:assignee,assigneeName:name??null,
           valid:Boolean(assignee&&await this.active(db,assignee,requiredRole)),taskId:task?.task_id??null,
           state:task?.state??null,editable:!fixed&&(kind==="development_sewing"||kind==="development_tail_check"?(!task||task.state==="pending"):Boolean(task&&!["completed","cancelled"].includes(task.state))),fixed};
-      }))};
+      })),...craftRows]};
   }
 
   async read(actor:TrustedActorContext,source:string){
@@ -241,8 +253,8 @@ export class FirstDevelopmentClerk {
         return fail("本轮安排条件或版本已变化，请重新读取");
       if(input.management!=="keep"||input.entries.length!==before.rows.length)return fail("当前仅办理已核料的首轮人员安排");
       for(const known of before.rows){
-        const entry=input.entries.find(row=>row.kind===known.kind);
-        if(!entry||entry.stepRef||(known.taskId?
+        const entry=input.entries.find(row=>arrangementEntryKey(row)===arrangementEntryKey(known));
+        if(!entry||(known.taskId?
           !entry.expectedTask||entry.expectedTask.taskId!==known.taskId||entry.expectedTask.state!==known.state||
             entry.expectedTask.assigneeId!==known.assigneeId:entry.expectedTask!==null))
           return fail("本轮任务已变化，请重新读取");
@@ -270,7 +282,10 @@ export class FirstDevelopmentClerk {
           AND todo_user_has_direct_role(app_user_id,'pattern_room_worker','pattern_room:orders:complete') FOR SHARE`,[planned.assigneeId])).rows.length;
         if(qualifies!==1)return fail("车板经办没有唯一有效的原板房执行身份");
       }
-      const entries=Object.fromEntries(input.entries.map(row=>[row.kind,row.assigneeId])),version=before.version+1;
+      if(new Set(input.entries.map(arrangementEntryKey)).size!==before.rows.length)return fail("当前安排重复引用同一道工艺");
+      for(const row of input.entries)if(row.stepRef&&row.assigneeId&&!await this.active(db,row.assigneeId,"pattern_room_worker",true))
+        return fail("本道须安排在职有效的工艺经办人");
+      const entries=Object.fromEntries(input.entries.map(row=>[arrangementEntryKey(row),row.assigneeId])),version=before.version+1;
       const saved=await db.query(`INSERT INTO digital_development_round_arrangements(source_id,round_number,document_version,version,entries,changed_by)
         VALUES($1,1,$2,$3,$4,$5) ON CONFLICT(source_id,round_number) DO UPDATE
           SET entries=EXCLUDED.entries,version=EXCLUDED.version,changed_by=EXCLUDED.changed_by,changed_at=CURRENT_TIMESTAMP

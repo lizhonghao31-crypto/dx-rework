@@ -1,3 +1,4 @@
+import {initialCraftSteps,prepareInitialCraftDispatch} from "./native-initial-craft-flow.js";
 import {activateFirstDevelopmentSewing} from "./first-development-sewing-activation.js";
 import {createHash,randomUUID} from "node:crypto";
 import type {Pool,PoolClient} from "pg";
@@ -60,11 +61,11 @@ export class FirstDevelopmentFixedCutting {
       await ledger.holdLifecycleLock();
       const cut=(await db.query<{
         task_id:string;state:string;route_instance_id:string;clerk_id:string;
-        version:number;document:unknown;has_sewing_edge:boolean;
+        version:number;document:unknown;has_sewing_edge:boolean;plan:{work?:Array<{id:string;dependsOn:string[]}>};
       }>(`SELECT t.task_id,t.state,t.route_instance_id,d.task_id AS clerk_id,
             d.version,d.document,p.input_snapshot->'work' @>
               '[{"id":"development_sewing","dependsOn":["development_cutting"]}]'::jsonb
-              AS has_sewing_edge
+              AS has_sewing_edge,p.input_snapshot AS plan
           FROM digital_production_sources s
           JOIN digital_development_documents d USING(source_id)
           JOIN digital_development_first_publications f USING(source_id)
@@ -95,8 +96,13 @@ export class FirstDevelopmentFixedCutting {
       }
 
       const doc=DevelopmentDocumentSchema.parse(cut.document);
-      if(cut.state!=="ready" || doc.craft!=="无" || doc.craftSteps?.length ||
-         doc.washing!=="免洗" || !cut.has_sewing_edge)
+      const craft=await initialCraftSteps(db,source,cut.version);
+      const graph=new Map(cut.plan.work?.map(row=>[row.id,row.dependsOn])??[]);
+      const craftPath=craft.length>0&&craft.every((step,i)=>graph.get("development_craft:"+step.step_key)?.includes(
+        i===0?"development_cutting":"development_craft:"+craft[i-1]!.step_key))&&
+        graph.get("development_sewing")?.includes("development_craft:"+craft[craft.length-1]!.step_key);
+      if(cut.state!=="ready" || (doc.craft!=="无"&&!craft.length) ||
+         doc.washing!=="免洗" || !(cut.has_sewing_edge||craftPath))
         fail("当前不是可办理的原首轮固定裁板及车板路线");
       if(input.attachmentIds.length) fail("本地验证未接裁板图片办理，不能代用纸样附件");
 
@@ -119,6 +125,13 @@ export class FirstDevelopmentFixedCutting {
       await event(cut.task_id,"completed",{note:input.note});
       await ledger.markCompleted(cut.task_id,at,"现场登记");
 
+      const firstCraft=craft[0];
+      if(firstCraft){
+        const nextTaskId=await prepareInitialCraftDispatch(db,ledger,actor,source,cut.version,firstCraft,cut.task_id,at);
+        const result:Receipt={taskId:cut.task_id,state:"completed",nextTaskId};
+        await ledger.appendReceipt(actor.actorId,command,key,hash,result);
+        await db.query("COMMIT");return result;
+      }
       const nextTaskId=randomUUID();
       const planned=this.nativeSewing?(await db.query<{assignee:string|null}>(`
         SELECT entries->>'development_sewing' AS assignee FROM digital_development_round_arrangements

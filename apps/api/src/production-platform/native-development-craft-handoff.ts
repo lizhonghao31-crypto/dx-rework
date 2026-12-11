@@ -5,6 +5,7 @@ import {ApplicationError} from "../platform/errors.js";
 import {isRootActor} from "../access/business-authority.js";
 import {firstDevelopmentActiveRole,lockFirstDevelopmentIdentity} from "./first-development-settings.js";
 import {applicableNativeCraftBasis,nativeCraftRequirementFingerprint,type NativeCraftBasis} from "./native-development-craft-basis.js";
+import {continueInitialCraftAfterReceipt} from "./native-initial-craft-flow.js";
 import {nativeCraftWorkPrice} from "./native-development-craft-price.js";
 import {TaskLifecycleRepository} from "./task-lifecycle-repository.js";
 import {createNativeBoardTask} from "./native-board-revision.js";
@@ -13,7 +14,7 @@ import {nativeFirstDevelopmentScope} from "./first-development-publication.js";
 const kinds={work:["development_printing","development_embroidery"],confirmation:["development_craft_confirmation"],receipt:["development_craft_clerk_receipt"]} as const;
 const roles={work:"pattern_room_worker",confirmation:"sample_designer",receipt:"development_clerk"} as const;
 type Stage=keyof typeof kinds;
-type Work={attempt_id:string;step_id:string;work_task_id:string;previous_sample_id:string|null;ended_at:Date|null;
+type Work={attempt_no:number;attempt_id:string;step_id:string;work_task_id:string;previous_sample_id:string|null;ended_at:Date|null;
  state:string;entered_at:Date|null;round_number:number;document_version:number;step_key:string;basis:NativeCraftBasis;created_by:string};
 type Input={taskId:string;stepId:string;note:string};
 type TxInput<T>=Readonly<{db:PoolClient;actor:TrustedActorContext;source:string;key:string;input:T;now:string}>;
@@ -157,6 +158,7 @@ export function receiveNativeDevelopmentCraft(tx:TxInput<Input&{sampleFactId:str
   const closed=await db.query(`UPDATE digital_development_craft_attempts SET settled_receipt_id=$2,ended_at=$3
    WHERE attempt_id=$1 AND ended_at IS NULL`,[work.attempt_id,received,now]);
   if(closed.rowCount!==1)return conflict("本道实际接收已变化，请重新读取");
+  if(work.attempt_no===0)await continueInitialCraftAfterReceipt(db,ledger,actor,source,work.document_version,work.step_id,input.taskId,now);
   return {stepId:work.step_id,sampleFactId:input.sampleFactId,taskId:input.taskId,receiptFactId:received};
  });
 }

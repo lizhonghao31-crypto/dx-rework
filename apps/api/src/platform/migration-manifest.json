@@ -274,6 +274,7 @@
     {"version": "0269_m2c_native_tail_return", "checksum": "34e0935902229a98a2ba8ba0ea58ac31f6bf556c0d629fa61a785d0255a20cc7"},
     {"version": "0270_m2c_native_development_craft_basis", "checksum": "02efe9e7567f826c822670876eb2c905442c1925e2fd910941bbca87fa865af1"},
     {"version": "0271_m2c_native_development_craft_actions", "checksum": "b04a66fdb6761921f8d937649b48d1b76b467c6ad850f7f70fbacac0c9b877c0"},
-    {"version": "0272_m2c_native_special_craft_library", "checksum": "7e07ced11f9cf30db3630c9dc54acad5b6f029416bfc4ac3ba557b8fd5a40c3c"}
+    {"version": "0272_m2c_native_special_craft_library", "checksum": "7e07ced11f9cf30db3630c9dc54acad5b6f029416bfc4ac3ba557b8fd5a40c3c"},
+    {"version": "0273_m2c_native_initial_craft_handoff", "checksum": "57841777d03a54d1ec76cea5610186e4c20782d26590120e670336b9396d86d2"}
   ]
 }

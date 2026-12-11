@@ -81,6 +81,7 @@ import {
   AliyunPrivateObjectStorage,
   DisabledObjectStorage,
 } from "./tools/storage.js";
+import {NativeInitialCraftFlow} from "./production-platform/native-initial-craft-flow.js";
 import {NativeDevelopmentCraftService} from "./production-platform/native-development-craft-service.js";
 import {FirstDevelopmentSettings} from "./production-platform/first-development-settings.js";
 import { FirstDevelopmentReservation } from "./production-platform/first-development-reservation.js";
@@ -220,6 +221,7 @@ const firstDevelopmentReservation = pilotMode === "off" || !nativeDevelopmentTod
     acceptsNewOrderTime: async client => Boolean(await currentFirstDevelopmentCompanyStandard(client)),
   }, undefined, { patternOrders }),
   attachments,
+  initialCraft:new NativeInitialCraftFlow(database),
   boardConfirmation:new NativeBoardConfirmation(database,patternOrders),
   boardRevisions:nativeBoardRevisions,
   ...(nativeTailPatch?{tailPatch:nativeTailPatch}:{}),

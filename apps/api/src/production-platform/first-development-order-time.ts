@@ -3,6 +3,7 @@ import type {PoolClient} from "pg";
 import {isDevelopmentMaterialPlaceholder,type DevelopmentDocument} from "@dx-rework/contracts/first-development-form";
 import {FrozenOrderTimePlanSchema,OrderTimeStandardSchema,OrderTimeCheckResultSchema,
   type FirstDevelopmentOrderTimeOperation,type OrderTimeCheckResult,type OrderTimeRule} from "@dx-rework/contracts/first-development-order-time";
+import {plannedNativeDevelopmentCraft} from "./native-development-craft-basis.js";
 import {ApplicationError} from "../platform/errors.js";
 import {assessRemainingScope,fixedTimelineForward,orderTimeDependencyReserves,slaAnchorTime,
   type FixedTimelineWork,type SlaAnchor} from "./first-development-time-calendar.js";
@@ -69,8 +70,8 @@ export function buildFirstDevelopmentOrderTime(input:{
   const {operation,document,company,observedAt}=input;
   if(document.quotationMode!=="automatic_v1"||!document.customerOrderDraft
       ||document.customerOrderDraft.withOrder||document.customerOrderDraft.stage==="preorder"
-      ||document.craft!=="无"||document.craftSteps?.length||document.washing!=="免洗") {
-    throw new ApplicationError("DEVELOPMENT_PILOT_SCOPE","当前仅核算纯开发、无二次工艺的首轮样板",403);
+      ||document.washing!=="免洗") {
+    throw new ApplicationError("DEVELOPMENT_PILOT_SCOPE","当前只核算本阶段纯开发首轮样板",403);
   }
   const plan=FrozenOrderTimePlanSchema.parse({version:"order-time-plan-v1",company,overrides:{},revision:1});
   const identity=`source:${operation.sourceId}:round:1`;
@@ -86,8 +87,29 @@ export function buildFirstDevelopmentOrderTime(input:{
     const rule=plan.company.nodes[id];
     return {id,label,stage,parameterKey:id,dependsOn,
       canonicalWorkRef:id==="order_creation"?`creation:source:${operation.sourceId}`:`${identity}:work:${id}`,
-      ...(transfer?{includedIn:sewing,includedPosition:"start" as const}:{}),rule:rule??null};
+      ...(transfer?{includedIn:sewing,includedPosition:"start" as "start"|"end"}:{}),rule:rule??null};
   });
+  const steps=plannedNativeDevelopmentCraft(document);
+  if(!steps)throw new ApplicationError("DEVELOPMENT_CRAFT_BASIS_CONFLICT","工艺项目与原制作要求不一致",409);
+  let prior:string="development_cutting";
+  for(const step of steps){
+    if(step.kind==="external_wash")continue;
+    const id="development_craft:"+step.key;
+    const parameterKey=step.catalogId?"development_special_"+step.catalogId.replaceAll("-",""):"development_"+step.kind;
+    const catalog=document.craftSteps?.find(s=>s.specialCraft?.id===step.catalogId)?.specialCraft?.definition.development;
+    const rule:OrderTimeRule|null=plan.company.nodes[parameterKey]??(catalog&&catalog.minutes!==null&&catalog.calendar!==null
+      ?{kind:"work",minutes:catalog.minutes,calendar:catalog.calendar,reminder:catalog.reminder}:null);
+    for(const [key,label,position] of [["development_craft_dispatch","发工艺","start"],["development_craft_return","回收工艺","end"]] as const){
+      work.push({id:id+":"+key,label:step.label+" · "+label,stage:2,parameterKey:key,dependsOn:[],
+        canonicalWorkRef:`${identity}:work:${id}:${key}`,includedIn:id,includedPosition:position,rule:plan.company.nodes[key]??null});
+    }
+    work.push({id,label:step.label,stage:2,parameterKey,dependsOn:[prior],canonicalWorkRef:`${identity}:work:${id}`,rule});
+    prior=id;
+  }
+  if(prior!=="development_cutting"){
+    const row=work.find(value=>value.id===sewing)!;
+    row.dependsOn=row.dependsOn.map(id=>id==="development_cutting"?prior:id);
+  }
   const byId=new Map(work.map(node=>[node.id,node]));
   const schedule:FixedTimelineWork[]=work.map(({id,dependsOn,stage,rule,...node})=>{
     if(rule&&(rule.kind==="included")!==Boolean("includedIn"in node))throw Error("内含交接必须沿真实所属窗口，不能重复计入路径");
@@ -135,7 +157,7 @@ export function buildFirstDevelopmentOrderTime(input:{
     route:{complete:missingAccessories.length===0,missing:missingAccessories}};
   // Freeze raw included duration for backward B; only the preflight forward
   // projection zeros an already included handoff to avoid double counting.
-  const adopted=schedule.map(node=>node.includedIn?{...node,minutes:plan.company.nodes[node.id]?.minutes??null}:node);
+  const adopted=schedule.map(node=>node.includedIn?{...node,minutes:byId.get(node.id)?.rule?.minutes??null}:node);
   return {check,snapshot,scope,adopted};
 }
 

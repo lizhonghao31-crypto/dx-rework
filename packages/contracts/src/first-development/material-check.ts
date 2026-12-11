@@ -36,7 +36,7 @@ export type DevelopmentCheck=z.infer<typeof DevelopmentCheckSchema>;
 /** Personnel planning uses existing route kinds; it is not a production node. */
 export const DEVELOPMENT_ARRANGEABLE_KINDS = [
   "development_pattern", "development_cutting", "development_sewing",
-  "development_printing", "development_embroidery", "development_print_embroidery",
+  "development_craft_dispatch", "development_printing", "development_embroidery", "development_print_embroidery",
   "development_tail_check", "development_pre_wash_check", "development_washing_dispatch", "development_washing",
   "development_sewing_transfer",
 ] as const;

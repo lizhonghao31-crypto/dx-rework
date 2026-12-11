@@ -9,7 +9,7 @@ import {readC2MaterialEvidence} from "./c2-native-cutting-readiness.js";
 import {nativeFirstDevelopmentScope} from "./first-development-publication.js";
 import {stoppedPureChangesReviewScope,stoppedPureSizeReviewScope,stoppedSizeReviewScope} from "./c2-stopped-size-review-scope.js";
 import {nativeChangesReviewScope} from "./c2-native-first-revision-scope.js";
-import {stoppedAdmittedFirstRound,stoppedPublishedPureFirstRound,stoppedFirstPublicationPending,stoppedFinalApprovalPending,stoppedOriginalConfirmation} from "./c2-stopped-first-round-scope.js";
+import {stoppedAdmittedFirstRound,stoppedPublishedPureFirstRound,stoppedPublishedCraftBoardFirstRound,stoppedFirstPublicationPending,stoppedFinalApprovalPending,stoppedOriginalConfirmation} from "./c2-stopped-first-round-scope.js";
 
 const labels={
   development_materials:"文员核配委派",
@@ -18,6 +18,8 @@ const labels={
   development_size_review:"纸样尺寸复核",
   development_sewing:"开发车板",
   development_tail_check:"板房尾查",
+  development_positioning:"确认定位图",
+  development_craft_dispatch:"发工艺",
   development_printing:"登记工艺完工",
   development_embroidery:"登记工艺完工",
   development_craft_confirmation:"确认工艺回样",
@@ -61,7 +63,7 @@ type AssignedTask={
 export class FirstDevelopmentTodoProvider{
   constructor(private readonly db:Pool,private readonly sizeReview=false,private readonly fixedCutting=false,private readonly nativeSewing=false,private readonly nativeTail=false,private readonly nativeTailReview=false,private readonly nativeBulk=false,private readonly stoppedContinuation=false,private readonly stoppedPureDevelopment=false,private readonly clerkDispatch?:FirstDevelopmentClerkDispatch,private readonly boardRevisions=false){}
   private async assigned(client:Pick<PoolClient,"query">,actor:TrustedActorContext,id?:string,includeReviewHistory=false){
-    const applicable=actor.actorRoles.filter(role=>role==="development_clerk"||role==="pattern_room_worker"||this.nativeTail&&role==="pattern_room_tail_inspector"||this.nativeTailReview&&role==="sample_designer");
+    const applicable=actor.actorRoles.filter(role=>role==="development_clerk"||role==="pattern_room_worker"||this.nativeTail&&role==="pattern_room_tail_inspector"||role==="sample_designer");
     if(!applicable.length||!actor.authorizationCapabilities?.includes("todo:view"))return [];
     // Reuse the same development task for the original technician, even after
     // paper was completed. Only an adopted, currently published version can
@@ -113,18 +115,20 @@ export class FirstDevelopmentTodoProvider{
              OR ($7::boolean AND a.task_kind='development_cutting' AND t.state='completed')
              OR ($8::boolean AND a.task_kind='development_sewing' AND t.state='completed')
              OR ($9::boolean AND a.task_kind='development_tail_check' AND t.state='completed')
-             OR ($10::boolean AND a.task_kind='development_confirmation' AND t.state='completed'))) ${technicalCarry})
+             OR ($10::boolean AND a.task_kind='development_confirmation' AND t.state='completed')
+             OR (a.task_kind IN ('development_positioning','development_craft_dispatch') AND t.state='completed'))) ${technicalCarry})
          AND ((t.occurrence=1 AND a.task_kind IN ('development_materials','development_pattern','development_cutting'))
            OR ($5::boolean AND a.task_kind='development_size_review')
            OR ($8::boolean AND a.task_kind='development_sewing' AND t.occurrence=1)
            OR ($9::boolean AND a.task_kind='development_tail_check' AND t.occurrence=1)
-           OR ($10::boolean AND a.task_kind='development_confirmation' AND t.occurrence=1))
+           OR ($10::boolean AND a.task_kind='development_confirmation' AND t.occurrence=1)
+           OR (a.task_kind IN ('development_positioning','development_craft_dispatch') AND t.occurrence=1))
          AND e.action='digital_development_first_published' AND e.entity_id=s.source_id::text
          AND e.after_state->>'workflowScope'=$4
          AND (a.task_kind<>'development_materials' OR d.task_id=t.task_id)
          ${this.stoppedPureDevelopment?`AND CASE a.task_kind
-           WHEN 'development_tail_check' THEN ${stoppedPublishedPureFirstRound}
-           WHEN 'development_confirmation' THEN ${stoppedPublishedPureFirstRound} AND ${stoppedOriginalConfirmation}
+           WHEN 'development_tail_check' THEN (${stoppedPublishedPureFirstRound} OR ${stoppedPublishedCraftBoardFirstRound})
+           WHEN 'development_confirmation' THEN (${stoppedPublishedPureFirstRound} OR ${stoppedPublishedCraftBoardFirstRound}) AND ${stoppedOriginalConfirmation}
              AND ($2::uuid IS NOT NULL OR t.state='ready' OR ${stoppedFinalApprovalPending})
            WHEN 'development_size_review' THEN EXISTS(
              SELECT 1 FROM digital_development_size_review_requests q

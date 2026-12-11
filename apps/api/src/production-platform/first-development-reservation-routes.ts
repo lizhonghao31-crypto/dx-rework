@@ -1,3 +1,4 @@
+import {initialCraftPositionInput,initialCraftDispatchInput,type NativeInitialCraftFlow} from "./native-initial-craft-flow.js";
 import type {NativeDevelopmentCraftCatalog} from "./native-development-craft-catalog.js";
 import {registerNativeDevelopmentCraftRoutes} from "./native-development-craft-routes.js";
 import type {NativeDevelopmentCraftService} from "./native-development-craft-service.js";
@@ -38,6 +39,7 @@ export type FirstDevelopmentReservationDependencies = Readonly<{
   service: FirstDevelopmentReservation;
   attachments?: AttachmentService;
   craft?: NativeDevelopmentCraftService;
+  initialCraft?: NativeInitialCraftFlow;
   craftCatalog?: NativeDevelopmentCraftCatalog;
   nativeTasks?:Pick<FirstDevelopmentTodoProvider,"readWorkItem">;
   clerk?:FirstDevelopmentClerk;
@@ -61,6 +63,26 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
   const actor = async (request: FastifyRequest, capability="pattern_room:orders:create") =>
     businessActor(dependencies.root, await dependencies.authenticate(sessionToken(request)), request.id, capability);
   if(dependencies.formal)registerFormalOrderRoutes(app,dependencies.formal,actor);
+  const initialCraft=dependencies.initialCraft;
+  if(initialCraft){
+    const path="/digital-production/sources/:sourceId/execution";
+    const id=(request:FastifyRequest)=>body(z.object({sourceId:z.uuid()}),request.params).sourceId;
+    app.get(path+"/craft-handoff/:taskId",async(request,reply)=>{
+      reply.header("cache-control","private, no-store");
+      return initialCraft.read(await actor(request,"todo:view"),id(request),body(z.object({taskId:z.uuid()}),request.params).taskId);
+    });
+    const photos=dependencies.attachments;
+    if(photos)app.get(path+"/craft-handoff/:taskId/photos/:attachmentId",async(request,reply)=>{
+      const source=id(request),trusted=await actor(request,"todo:view");
+      const ids=body(z.object({taskId:z.uuid(),attachmentId:z.uuid()}),request.params);
+      await initialCraft.authorizeImage(trusted,source,ids.taskId,ids.attachmentId);
+      const grant=await photos.createDownloadIntent(trusted,ids.attachmentId,async row=>row.entityType==="digital_development"&&row.entityId===source,
+        "inline",undefined,{requireBound:true});
+      return reply.header("cache-control","private, no-store").redirect(grant.downloadUrl);
+    });
+    app.post(path+"/craft-position/complete",async request=>initialCraft.finishPosition(await actor(request,"todo:view"),id(request),body(initialCraftPositionInput,request.body),key(request)));
+    app.post(path+"/craft-dispatch/complete",async request=>initialCraft.send(await actor(request,"todo:view"),id(request),body(initialCraftDispatchInput,request.body),key(request)));
+  }
   if(dependencies.craft&&dependencies.attachments&&dependencies.craftCatalog)
     registerNativeDevelopmentCraftRoutes(app,dependencies.craft,dependencies.attachments,dependencies.craftCatalog,actor);
   app.get("/digital-production/pilot-state", async (request, reply) => {

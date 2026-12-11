@@ -12,7 +12,7 @@ import {firstDevelopmentActiveRole} from "./first-development-settings.js";
 import type {NativeTailPatch} from "./native-tail-patch.js";
 import {NativeTailProblemCategories,NativeTailReturnNodes} from "./native-tail-return-evidence.js";
 import {TaskLifecycleRepository} from "./task-lifecycle-repository.js";
-import {stoppedFirstPublicationPending,stoppedPublishedPureFirstRound} from "./c2-stopped-first-round-scope.js";
+import {stoppedFirstPublicationPending,stoppedPublishedPureFirstRound,stoppedPublishedCraftBoardFirstRound} from "./c2-stopped-first-round-scope.js";
 
 const mimes=["image/jpeg","image/png","image/webp"] as const;
 export const NativeTailPhotoSchema=z.object({filename:z.string().min(1).max(255),mimeType:z.enum(mimes),sizeBytes:z.number().int().positive(),
@@ -62,7 +62,7 @@ export class FirstDevelopmentTailCheck{
         ON a.resource_kind='order' AND a.resource_id=o.production_order_id AND a.creation_event_id=o.creation_event_id
        AND a.rule_version='production-readiness-20261101' AND a.revision=1
       WHERE o.source_id=s.source_id AND o.source_round=1 AND o.source_version=d.version))
-   ${this.stoppedPureDevelopment?`AND ${stoppedPublishedPureFirstRound}`:this.stoppedContinuation?`AND (t.state='completed' OR ${stoppedFirstPublicationPending})`:""}
+   ${this.stoppedPureDevelopment?`AND (${stoppedPublishedPureFirstRound} OR ${stoppedPublishedCraftBoardFirstRound})`:this.stoppedContinuation?`AND (t.state='completed' OR ${stoppedFirstPublicationPending})`:""}
    ${lock?"FOR UPDATE OF a,t":""}`,[source,id,actor.actorId,role,kind,this.adoptedOnly])).rows;
   if(rows.length===1)return rows[0]!;
   if(rows.length||!this.boardRevisions)return missing();

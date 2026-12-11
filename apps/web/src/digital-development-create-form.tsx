@@ -1,3 +1,4 @@
+import {FirstDevelopmentCraftInput} from "./first-development-craft-input.js";
 import {confirmInApp} from "./system-dialog.js";
 import {FirstDevelopmentTimeApplication} from "./order-time-application.js";
 import {designerAstryxCss} from "./designer-astryx.js";
@@ -46,7 +47,7 @@ function initialDevelopmentOrder(today:string):Order{
 
 /** The original design form restricted to the guided pure-development branch.
  * The native controls keep original source, documents and actions; order
- * confirmation, preorder, factory, positions and other craft are not mounted. */
+ * confirmation and preorder stay outside this original development entry. */
 function blankDevelopmentDocument():DevelopmentDocument{
  const data:DevelopmentDocument=initialGuidedDevelopmentDocument({template:"上衣",rush:false});
  delete data.templateConfirmed;
@@ -93,12 +94,17 @@ export function DevelopmentCreateForm({options,existingDraft,onCancel,onCreated}
  useEffect(()=>()=>picturesRef.current.forEach(picture=>URL.revokeObjectURL(picture.preview)),[]);
  const edit=(patch:Partial<DevelopmentDocument>)=>{editDocument(before=>({...before,...patch}));setDirty(true);setTiming(null);};
  const changeOrder=(patch:Partial<Order>)=>{setOrder(before=>({...before,...patch}));setDirty(true);setTiming(null);};
- const addFiles=async(files:File[],kind=fileKind)=>{
-   if(!["款图","局部图"].includes(kind)||writing.current)return;
+ const addFiles=async(files:File[],kind=fileKind,stepKey?:string)=>{
+   if(!["款图","局部图","工艺开发板"].includes(kind)||writing.current)return;
    if(files.some(f=>!["image/png","image/jpeg","image/webp"].includes(f.type))){setError("款图和局部图请使用 JPG、PNG 或 WebP");return;}
    if(document.files.length+files.length>30){setError("开发附件不能超过 30 个");return;}
    const appended=files.map(file=>({file,kind,id:createClientRequestId(),preview:URL.createObjectURL(file)}));
-   setPictures(before=>[...before,...appended]);edit({files:[...document.files,...appended.map(p=>({attachmentId:p.id,kind:p.kind}))]});
+   const requirements=document.craftRequirements??[];
+   const existing=stepKey&&requirements.find(item=>item.stepKey===stepKey);
+   const next=stepKey?{...(existing||{stepKey,part:"",specification:"",instructions:"",attachmentIds:[]}),
+      attachmentIds:[...(existing?existing.attachmentIds:[]),...appended.map(p=>p.id)]}:null;
+   setPictures(before=>[...before,...appended]);edit({files:[...document.files,...appended.map(p=>({attachmentId:p.id,kind:p.kind}))],
+     ...(next?{craftRequirements:[...requirements.filter(item=>item.stepKey!==stepKey),next]}:{})});
  };
  const ensureSource=async()=>{
    if(current.current)return current.current;
@@ -128,6 +134,7 @@ export function DevelopmentCreateForm({options,existingDraft,onCancel,onCreated}
    }
    const stable=(id:string)=>successfulUploads.current.get(id)??id;
    const next=draftDocument({...document,files:document.files.map(file=>({...file,attachmentId:stable(file.attachmentId)})),
+     craftRequirements:document.craftRequirements?.map(row=>({...row,attachmentIds:row.attachmentIds.map(stable)})),
      materials:document.materials.map(m=>m.sampleAttachmentId?{...m,sampleAttachmentId:stable(m.sampleAttachmentId)}:m),
      customerOrderDraft:{withOrder:false,order,wizardStep:step}});
    const body={expectedVersion:reserved.version,document:DevelopmentDocumentSchema.parse(next)};
@@ -247,6 +254,7 @@ export function DevelopmentCreateForm({options,existingDraft,onCancel,onCreated}
     </section>
     {step===2&&<WorkbenchDevelopmentSheetFields sheet={document.workbenchSheet!} readonly={false} issue={()=>undefined}
       onChange={value=>edit({workbenchSheet:value})} creation part="sewing"/>}
+    {step===2&&<FirstDevelopmentCraftInput document={document} edit={edit} upload={addFiles} imageUrl={imageUrl}/>}
     <DevelopmentDocumentFields key={step} document={document} edit={edit} readonly={false} busy={busy} writing={writing}
       sizeQuantityInputs={sizeInputs} setSizeQuantityInputs={setSizeInputs} quantityInput={quantity} setQuantityInput={setQuantity}
       measurementIds={measurementIds} successfulUploads={successfulUploads} imageUrl={imageUrl} upload={addFiles}

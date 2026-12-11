@@ -1,3 +1,4 @@
+import {initialCraftSteps,initialCraftReceiptsComplete} from "./native-initial-craft-flow.js";
 import {createHash,randomUUID} from "node:crypto";
 import type {Pool,PoolClient} from "pg";
 import {z} from "zod";
@@ -129,7 +130,8 @@ export class FirstDevelopmentSewing{
     this.ready(task);
     const document=DevelopmentDocumentSchema.parse(task.document);
     if(task.route_version===1){
-    if(document.craft!=="无"||document.craftSteps?.length||document.washing!=="免洗")conflict("当前不属于本轮原免洗车板路线");
+    if(document.washing!=="免洗"||((document.craft!=="无"||document.craftSteps?.length)&&
+     (!((await initialCraftSteps(db,source,task.doc_version)).length)||!await initialCraftReceiptsComplete(db,source,task.doc_version))))conflict("当前不属于本轮原免洗车板路线");
     await assertNativeDevelopmentCutHandoff(db,source,{task_id:task.cut_id,route_instance_id:task.route_instance_id,
       clerk_id:task.clerk_id,version:task.doc_version},document);
     const route=(await db.query<{valid:boolean}>(`SELECT input_snapshot->'work' @>

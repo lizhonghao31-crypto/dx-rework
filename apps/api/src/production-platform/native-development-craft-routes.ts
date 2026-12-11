@@ -27,6 +27,10 @@ export function registerNativeDevelopmentCraftRoutes(app:FastifyInstance,service
   reply.header("cache-control","private, no-store");
   return catalog.list(await who(request));
  });
+ app.get(catalogPath+"/choices",async(request,reply)=>{
+  reply.header("cache-control","private, no-store");
+  return catalog.list(await who(request),true);
+ });
  app.post(catalogPath,async request=>catalog.save(await who(request),parse(nativeSpecialCraftInput,request.body),key(request)));
  app.get(execution+"/craft-tasks/:taskId",async(request,reply)=>{
   reply.header("cache-control","private, no-store");

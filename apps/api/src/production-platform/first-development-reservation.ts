@@ -3,6 +3,8 @@ import {FirstDevelopmentOrderTimeOperationSchema,OrderTimeCheckResultSchema,type
 import { createHash, randomUUID } from "node:crypto";
 import type {FirstDevelopmentOrderTimeOperation} from "@dx-rework/contracts/first-development-order-time";
 import {checkFirstDevelopmentOrderTime,currentFirstDevelopmentCompanyStandard,buildFirstDevelopmentOrderTime,assertFirstDevelopmentTimeCanPublish} from "./first-development-order-time.js";
+import {captureNativeDevelopmentCraft,plannedNativeDevelopmentCraft} from "./native-development-craft-basis.js";
+import {validateNativeDevelopmentCraftSelection} from "./native-development-craft-catalog.js";
 import {bindPilotFirstDevelopmentNumber,prepareFirstDevelopmentHandoff,freezeInitialFirstDevelopmentTime,nativeFirstDevelopmentScope,writeInitialAutomaticQuotation,
   writeOriginalFirstClerk,type FirstDevelopmentPublicationDependencies} from "./first-development-publication.js";
 import { beijingCalendarDate } from "@dx-rework/contracts/first-development-calendar";
@@ -91,7 +93,7 @@ export class FirstDevelopmentReservation {
         await client.query("COMMIT");
         return saved;
       }
-      if (input.numbering.kind !== "development") throw new ApplicationError("DEVELOPMENT_PILOT_SCOPE", "当前仅接受纯开发、无二次工艺的首轮样板", 403);
+      if (input.numbering.kind !== "development") throw new ApplicationError("DEVELOPMENT_PILOT_SCOPE", "当前只办理本阶段纯开发首轮样板", 403);
       if (await this.admission.mode(client) !== "accepting") {
         throw new ApplicationError("DEVELOPMENT_INTAKE_STOPPED", "当前已停止接收新的开发单，已发布同轮继续办理", 409);
       }
@@ -346,10 +348,11 @@ export class FirstDevelopmentReservation {
       let incoming=input.document;
       const customerDraft=incoming.customerOrderDraft;
       // Do not silently coerce a non-pilot document into this profile.
-      if (!customerDraft||customerDraft.withOrder||customerDraft.stage==="preorder"||incoming.craft!=="无"||
-          incoming.craftSteps?.length||incoming.washing!=="免洗") {
-        throw new ApplicationError("DEVELOPMENT_PILOT_SCOPE","当前仅接受纯开发、无二次工艺的首轮样板",403);
+      if (!customerDraft||customerDraft.withOrder||customerDraft.stage==="preorder"||incoming.washing!=="免洗") {
+        throw new ApplicationError("DEVELOPMENT_PILOT_SCOPE","当前只办理本阶段纯开发首轮样板",403);
       }
+      if(!plannedNativeDevelopmentCraft(incoming))draftConflict("工艺项目与原制作要求不一致");
+      await validateNativeDevelopmentCraftSelection(db,incoming.craftSteps??[],previous?.craftSteps??[]);
       if(customerDraft.order.designStyleNo)draftConflict("新草稿发布之前不能填写正式订单ID");
       let draftBrandNormalized=false;
       if(customerDraft.order.customerCode){
@@ -543,6 +546,7 @@ export class FirstDevelopmentReservation {
         errors.push("制作数量与当前打板分行资料不一致，请在打板信息核对");
       if(sheet.unavailableDraftAttachments?.length)errors.push("原开发资料附件未就绪");
       if(errors.length)throw new ApplicationError("VALIDATION_ERROR",errors.join("；"),400);
+      await validateNativeDevelopmentCraftSelection(db,document.craftSteps??[],document.craftSteps??[]);
       await validateDevelopmentMaterialSuppliers(db,document,document,{catalog:true,publish:true});
       const clerkId=await prepareFirstDevelopmentHandoff(db);
       const numbered=await bindPilotFirstDevelopmentNumber(db,id,designerId,document);
@@ -573,6 +577,7 @@ export class FirstDevelopmentReservation {
         },
       });
       await writeInitialAutomaticQuotation(db,{sourceId:id,designerId,actorId:actor.actorId,document:publishedDocument,version,now:time.now});
+      if(plannedNativeDevelopmentCraft(publishedDocument)?.length)await captureNativeDevelopmentCraft(db,id,version);
       const planId=await freezeInitialFirstDevelopmentTime(db,{sourceId:id,actor,designerId,time,timing,
           ...(approval?{approval:{requestId:approval.row.request_id,requestVersion:approval.row.version,requestedBy:approval.row.requested_by}}:{})});
       if(approval){
