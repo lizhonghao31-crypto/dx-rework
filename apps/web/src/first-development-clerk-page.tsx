@@ -4,12 +4,13 @@ import {C2CuttingReadinessPanel} from "./c2-cutting-readiness-panel.js";
 import {C2BulkPaperPage} from "./c2-bulk-preparation-panel.js";
 import {FirstRoundOriginalPaperNode} from "./development-technical-workspace.js";
 import {useFirstDevelopmentPaper} from "./first-development-paper-client.js";
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
+import {createClientRequestId} from "./client-request-id.js";
 import {Button,Surface} from "@dx-rework/ui";
 import {Header,Shell} from "./components.js";
 import {DevelopmentMaterialCheck} from "./development-material-check.js";
 import {DevelopmentAssignmentTable} from "./development-assignment-table.js";
-import {firstDevelopmentExecutionRequest,useDevelopmentExecution,type FirstClerkTask} from "./first-development-execution-client.js";
+import {ExecutionResponseError,firstDevelopmentExecutionRequest,useDevelopmentExecution,type FirstClerkTask} from "./first-development-execution-client.js";
 import {createWebUrls} from "../url-contract.js";
 
 const urls=createWebUrls(import.meta.env.BASE_URL);
@@ -44,8 +45,54 @@ function ClerkOriginalTask({taskId}:{taskId:string}){
     </Surface></Shell>;
   }
   if(task?.taskKind==="development_pattern")return <PaperEntry task={task}/>;
+  if(task?.dispatchOnly)return <ClerkDispatchEntry key={task.taskId} task={task}/>;
   if(task)return <ClerkEntry sourceId={task.sourceId} task={task}/>;
   return <Shell active="我的待办"><Surface><p role={error?"alert":"status"}>{error||"正在读取原核料任务…"}</p></Surface></Shell>;
+}
+function ClerkDispatchEntry({task}:{task:FirstClerkTask}){
+  const [people,setPeople]=useState<Array<{id:string;displayName:string}>>([]);
+  const [selected,setSelected]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+  const [loading,setLoading]=useState(true),[saved,setSaved]=useState(false),[uncertain,setUncertain]=useState(false);
+  const op=useRef<{assigneeId:string;key:string}|null>(null),writing=useRef(false);
+  const path=`digital-production/tasks/${task.taskId}/reassign`;
+  useEffect(()=>{
+    const abort=new AbortController();
+    void firstDevelopmentExecutionRequest<typeof people>(path+"-candidates","GET",undefined,undefined,abort.signal)
+      .then(value=>{if(!abort.signal.aborted)setPeople(value);},
+        reason=>{if(!abort.signal.aborted)setError(reason instanceof Error?reason.message:"未能读取可分派文员");})
+      .finally(()=>{if(!abort.signal.aborted)setLoading(false);});
+    return ()=>abort.abort();
+  },[path]);
+  async function assign(){
+    if(writing.current||!selected||saved)return;
+    writing.current=true;setBusy(true);setError("");
+    if(op.current?.assigneeId!==selected)op.current={assigneeId:selected,key:createClientRequestId()};
+    const operation=op.current;
+    try{
+      const receipt=await firstDevelopmentExecutionRequest<{taskId:string;assigneeId:string}>(path,"POST",
+        {assigneeId:operation.assigneeId},operation.key);
+      if(receipt.taskId!==task.taskId||receipt.assigneeId!==operation.assigneeId)
+        throw new ExecutionResponseError("回执与原核料任务不符，请重试原操作",true);
+      setSaved(true);setUncertain(false);
+    }catch(reason){
+      const unclear=!(reason instanceof ExecutionResponseError)||reason.unclear;
+      setUncertain(unclear);if(!unclear)op.current=null;
+      setError(reason instanceof Error?reason.message:"分派结果未确认，请重试原操作");
+    }finally{writing.current=false;setBusy(false);}
+  }
+  return <Shell active="我的待办"><Header title="分派原核料任务" badge={task.identity?.designStyleNo??"开发"}/>
+    <Surface><a href={urls.pageUrl("ui/my-tasks")}>返回我的待办</a>
+      <p>仅分派本单第 1 轮原核料任务。经办文员在自己的待办办理。</p>
+      {error&&<p role="alert">{error}</p>}
+      {saved?<p role="status">原核料任务已分派。</p>:loading?<p role="status">正在读取可分派文员…</p>:people.length?
+        <form onSubmit={event=>{event.preventDefault();void assign();}}>
+          <label>当前岗位负责人<select value={selected} disabled={busy||uncertain} onChange={event=>setSelected(event.target.value)}>
+            <option value="">请选择</option>
+            {people.map(person=><option key={person.id} value={person.id}>{person.displayName}</option>)}
+          </select></label>
+          <Button type="submit" disabled={busy||!selected}>{uncertain?"重试原分派":"分派原核料"}</Button>
+        </form>:!error&&<p role="status">当前没有已具备资格的开发文员，原核料任务仍保留。</p>}
+    </Surface></Shell>;
 }
 function originalFileUrl(sourceId: string, attachmentId: string, technical = false) {
   return urls.apiUrl(`digital-production/sources/${sourceId}/execution${technical ? "/technical" : ""}/attachments/${attachmentId}/download`);

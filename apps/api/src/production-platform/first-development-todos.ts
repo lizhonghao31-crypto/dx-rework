@@ -1,3 +1,4 @@
+import type {FirstDevelopmentClerkDispatch} from "./first-development-clerk-dispatch.js";
 import type {TodoResponse} from "@dx-rework/contracts";
 import type {Pool,PoolClient} from "pg";
 import type {TrustedActorContext} from "../tools/repositories.js";
@@ -51,7 +52,7 @@ type AssignedTask={
  * assignee and active role are both rechecked in this read snapshot. This
  * provider is independent of intake (stopping new designs cannot hide work). */
 export class FirstDevelopmentTodoProvider{
-  constructor(private readonly db:Pool,private readonly sizeReview=false,private readonly fixedCutting=false,private readonly nativeSewing=false,private readonly nativeTail=false,private readonly nativeTailReview=false,private readonly nativeBulk=false,private readonly stoppedContinuation=false,private readonly stoppedPureDevelopment=false){}
+  constructor(private readonly db:Pool,private readonly sizeReview=false,private readonly fixedCutting=false,private readonly nativeSewing=false,private readonly nativeTail=false,private readonly nativeTailReview=false,private readonly nativeBulk=false,private readonly stoppedContinuation=false,private readonly stoppedPureDevelopment=false,private readonly clerkDispatch?:FirstDevelopmentClerkDispatch){}
   private async assigned(client:Pick<PoolClient,"query">,actor:TrustedActorContext,id?:string,includeReviewHistory=false){
     const applicable=actor.actorRoles.filter(role=>role==="development_clerk"||role==="pattern_room_worker"||this.nativeTail&&role==="pattern_room_tail_inspector"||this.nativeTailReview&&role==="sample_designer");
     if(!applicable.length||!actor.authorizationCapabilities?.includes("todo:view"))return [];
@@ -169,12 +170,29 @@ export class FirstDevelopmentTodoProvider{
       orderContext:{reworkNo:null,orderNo:null,styleNo:task.design_style_no,supplierName:null,status:task.state,updatedAt:at},
       unread:true,version:1,createdAt:at,updatedAt:at};
   }
+  private dispatchTodo(task:{task_id:string;created_at:Date;design_style_no:string;state:string},actor:TrustedActorContext):TodoResponse{
+    const at=task.created_at.toISOString();
+    return {todoId:task.task_id,taskTitle:"分派原核料任务",todoType:"business_action",category:"digital_task",
+      sourceEventId:task.task_id,sourceAction:"digital_task",entityType:"digital_task",entityId:task.task_id,
+      recipientUserId:actor.actorId,requiredRole:null,requiredCapability:"todo:view",
+      route:{routeName:"digital_production_task",entityId:task.task_id,todoId:task.task_id,developmentRound:1},
+      policyKey:null,dueAt:null,reminderCount:0,status:"pending",blockedReason:null,
+      orderContext:{reworkNo:null,orderNo:null,styleNo:task.design_style_no,supplierName:null,status:task.state,updatedAt:at},
+      unread:true,version:1,createdAt:at,updatedAt:at};
+  }
+
   /** Native current assigned task endpoint. Never infer permissions from the
    * URL, the task title or source ownership alone. This is the same selected
    * task returned by the original My Tasks provider, not a second work item. */
   async readWorkItem(actor:TrustedActorContext,id:string){
     const task=(await this.assigned(this.db,actor,id,true))[0]??(await this.assignedBulkPaper(actor,id))[0];
-    if(!task)throw new ApplicationError("NOT_FOUND","任务不存在或不在授权范围",404);
+    if(!task){
+      const dispatch=(await this.clerkDispatch?.unassigned(actor,id))?.[0];
+      if(!dispatch)throw new ApplicationError("NOT_FOUND","任务不存在或不在授权范围",404);
+      return {taskId:dispatch.task_id,sourceId:dispatch.source_id,taskKind:"development_materials",state:dispatch.state,
+        routeVersion:1,paused:false,dispatchOnly:true,canManage:true,canExecute:false,assigneeId:null,
+        identity:{designStyleNo:dispatch.design_style_no,customerCode:dispatch.customer_code}};
+    }
     const todo=this.toTodo(task,actor),adopted=task.plan_rule?OrderTimeRuleSchema.parse(task.plan_rule):null;
     const minutes=adopted?.kind==="work"?adopted.minutes:null;
     const warningAt=task.entered_at&&adopted?.kind==="work"&&adopted.minutes!==null&&adopted.calendar&&adopted.reminder.enabled?
@@ -199,10 +217,14 @@ export class FirstDevelopmentTodoProvider{
       }
       visible.push(task);
     }
-    return [...visible,...await this.assignedBulkPaper(actor)].map(row=>this.toTodo(row,actor));
+    const dispatch=await this.clerkDispatch?.unassigned(actor)??[];
+    return [...[...visible,...await this.assignedBulkPaper(actor)].map(row=>this.toTodo(row,actor)),
+      ...dispatch.map(row=>this.dispatchTodo(row,actor))];
   }
   async todo(actor:TrustedActorContext,id:string){
     const row=(await this.assigned(this.db,actor,id))[0]??(await this.assignedBulkPaper(actor,id))[0];
-    return row?this.toTodo(row,actor):null;
+    if(row)return this.toTodo(row,actor);
+    const dispatch=(await this.clerkDispatch?.unassigned(actor,id))?.[0];
+    return dispatch?this.dispatchTodo(dispatch,actor):null;
   }
 }

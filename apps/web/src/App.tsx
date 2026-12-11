@@ -371,6 +371,10 @@ function AppRoutes() {
       return <AuthGate requiredRole="sample_designer" requiredCapability="pattern_room:orders:create"><Shell active="我的待办"><Suspense fallback={<p role="status">正在进入设计工作台…</p>}><DigitalDesignerWorkspace key={search} search={search}/></Suspense></Shell></AuthGate>;
     if(nativeEntry.has("arrangement"))return <AuthGate requiredRole="development_clerk" requiredCapability="todo:view"><Suspense fallback={<PlatformEntryChecking />}><FirstDevelopmentClerkPage key={search} search={search}/></Suspense></AuthGate>;
     if(nativeEntry.has("task"))return <AuthGate requiredAnyOf={[
+      {requiredRole:"pattern_room_supervisor",requiredCapability:"todo:view"},
+      {requiredRole:"production_management",requiredCapability:"todo:view"},
+      {requiredRole:"owner_group",requiredCapability:"todo:view"},
+      {requiredRole:"root_superuser",requiredCapability:"todo:view"},
       {requiredRole:"development_clerk",requiredCapability:"todo:view"},
       {requiredRole:"pattern_room_worker",requiredCapability:"todo:view"},
       {requiredRole:"pattern_room_tail_inspector",requiredCapability:"todo:view"},

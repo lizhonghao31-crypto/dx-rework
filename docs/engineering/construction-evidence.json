@@ -1,95 +1,85 @@
 {
   "version": 1,
-  "base": "fdeb2eba6650577f90d8c0077f8deb5d112587dc",
-  "sourceFingerprint": "ab201447a148f9f010903481376abcd273a87a67bfa1eb8105c644180f4a427c",
+  "base": "32d5b9527c56c9cd68aac361199914d92e21c5ca",
+  "sourceFingerprint": "1f4a8e8d7363726fa56819a43ae694af861ca5e51840dd9fdc6103379f82912f",
   "rules": [
     {
-      "rule": "停收只给已发布纯开发首轮原尾查、认可及原技术复核；本张不得覆盖 Main 的独立热修/维护基础。",
-      "source": "用户批准的 Chat M4 PR1、59 条审计 #54 及两底版只读核验；只把六处 API 和一个定向回归原样移到临时底版。",
+      "rule": "审计第07条，仅恢复合法开发首发的核料自动分流和原有权岗位分派。零或多人保留未分派的一条原任务，唯一合格人才自动委派；首发与停收边界分开。",
+      "source": "Eric 本 Work 明确批准本地修首发，批准施工方案 PR2 和固定 Release 原入口同表单零文员及双文员首发/改派回执。无新角色授权，不改时效、固定裁板或迁移。",
       "writes": [
-        "apps/api/src/server.ts#continuePublishedPureReview",
-        "apps/api/src/production-platform/c2-native-technical-review.ts#recordComment",
-        "apps/api/src/production-platform/c2-stopped-first-round-scope.ts#stoppedPublishedPureFirstRound",
-        "apps/api/src/production-platform/c2-stopped-size-review-scope.ts#stoppedPureSizeReviewScope",
-        "apps/api/src/production-platform/first-development-tail-check.ts#FirstDevelopmentTailCheck",
-        "apps/api/src/production-platform/first-development-todos.ts#FirstDevelopmentTodoProvider",
-        "tests/integration/m2b-first-development-postgres.test.ts"
+        "apps/api/src/production-platform/development-first-handoffs.ts#resolveFirstDevelopmentClerk",
+        "apps/api/src/production-platform/first-development-publication.ts#writeOriginalFirstClerk",
+        "apps/api/src/production-platform/first-development-clerk-dispatch.ts#FirstDevelopmentClerkDispatch",
+        "apps/api/src/production-platform/first-development-reservation-routes.ts#reassign-candidates",
+        "apps/api/src/production-platform/first-development-todos.ts#dispatchTodo",
+        "apps/api/src/server.ts#nativeClerkDispatch",
+        "apps/web/src/App.tsx#FirstDevelopmentClerkPage",
+        "apps/web/src/first-development-clerk-page.tsx#ClerkDispatchEntry",
+        "apps/web/src/first-development-execution-client.ts#dispatchOnly",
+        "tests/integration/m2b-first-development-postgres.test.ts#uses the same published clerk task"
       ],
       "reads": [
-        "apps/api/src/production-platform/first-development-reservation-routes.ts#registerFirstDevelopmentReservationRoutes",
-        "apps/web/src/first-development-board-work.tsx#FirstDevelopmentTailCheckEntry",
-        "apps/web/src/first-development-clerk-page.tsx#ClerkOriginalTask",
-        "apps/web/src/first-development-size-review.tsx#approvalOnly"
+        "apps/api/src/production-platform/first-development-reservation.ts#prepareFirstDevelopmentHandoff",
+        "apps/api/src/production-platform/first-development-clerk.ts#private async scope",
+        "apps/api/src/production-platform/first-development-settings.ts#firstDevelopmentActiveRole",
+        "apps/api/src/todos/service.ts#listForActor",
+        "apps/web/src/my-todos-page.tsx#my-todo-row"
       ],
       "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts#default off hides the pilot role",
-        "tests/integration/m2b-first-development-postgres.test.ts#C2 normal formal confirmation, stopped publication",
-        "tests/integration/m2b-first-development-postgres.test.ts#C2 keeps the original changes-required review"
+        "tests/integration/m2b-first-development-postgres.test.ts#default off hides",
+        "tests/integration/m2b-first-development-postgres.test.ts#does not mistake an unnumbered draft",
+        "tests/integration/m2b-first-development-postgres.test.ts#C2 normal formal confirmation"
       ],
       "newTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts#stopped pure development lets the assigned original tail"
+        "tests/integration/m2b-first-development-postgres.test.ts#creates one unassigned material-check task",
+        "tests/integration/m2b-first-development-postgres.test.ts#uses the same published clerk task"
       ],
-      "initialization": "两底版同一 0267 结构、完整账本和正式应用配置加载器；不改 SQL 字节。临时线 0240 起维护预检失败属于独立冻结合成基础，未带进 PR。",
-      "dateAndPermission": "保原已发布来源、派工、纸样版本、权限、同键幂等和旧板房授权；错轮、未发稿、错人、退回及停收新增需修改不开放。",
-      "expectation": "原已派尾查读回和上传后只落一次通过，原设计师登记一次真实认可、原纸样岗看到唯一复核；临时线只用于代码整合，不能当最终 Main 维护包。",
+      "initialization": "以原 0267 账本与真实 PostgreSQL 合成库，角色只从原接口准备，首次发布采用原公司时效、报价、固定裁板与资料配置，不写迁移。",
+      "dateAndPermission": "保留原已发布来源、轮次、任务、权限和幂等。经理仅派已发布首轮未分派 ready 核料，本人不能自领，收单停用不开放新文员授权。",
+      "expectation": "零和双人由原设计师发布并留唯一未分派核料；一名自动委派。双人在停收后由非 Root 主管派原任务，原文员交出唯一原纸样待办，旧入口仍正常。",
       "checks": [
-        "retarget-tail-postgres",
-        "retarget-original-entry-http",
-        "retarget-original-old-board-off"
+        "m2b-canonical-postgres",
+        "original-entry-browser-readback"
       ]
     }
   ],
   "checks": [
     {
-      "id": "retarget-tail-postgres",
+      "id": "m2b-canonical-postgres",
       "kind": "tests",
-      "command": "node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts tests/integration/m2b-first-development-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-m4-tail54-retarget.dzDL1p/raw/pg-result.json --maxWorkers=1 -t 'default off hides|C2 normal formal confirmation|stopped pure development|C2 keeps the original changes-required'",
-      "context": "Actual Node 22.22.2, local PostgreSQL 16.14 guarded schema; the four selected regressions ran, nine unrelated cases intentionally did not run.",
+      "command": "node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts tests/integration/m2b-first-development-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-m4-pr07-impl.PUk1ov/raw/pg-final.json --maxWorkers=1",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "97118203f8a1850d086e203571d4210c3e2b5256",
-      "sourceFingerprint": "ab201447a148f9f010903481376abcd273a87a67bfa1eb8105c644180f4a427c",
-      "startedAt": "2026-12-11T06:02:08Z",
-      "endedAt": "2026-12-11T06:02:28Z",
-      "log": "/tmp/dx-m4-tail54-retarget.dzDL1p/raw/pg-test.log",
-      "logSha256": "81614f43547cc95bd69ee59c65f137c4e10ca01bed60277fd777940f6d586032",
-      "passed": 4,
+      "passed": 14,
       "failed": 0,
-      "skipped": 9,
+      "skipped": 0,
+      "testedHead": "1596a19bf448403a599457372ffed3df7d3b3f0c",
+      "sourceFingerprint": "1f4a8e8d7363726fa56819a43ae694af861ca5e51840dd9fdc6103379f82912f",
+      "context": "Node 22.22.2 / PostgreSQL 16.14, marked loopback test database, original API and prior C2 cases; no remote CI.",
+      "log": "/tmp/dx-m4-pr07-impl.PUk1ov/raw/pg-final.log",
+      "logSha256": "c63102529ffb49ceef84924a71762a37648d2e63081803f3a179501e68e31ea4",
+      "startedAt": "2026-12-11T07:07:02Z",
+      "endedAt": "2026-12-11T07:07:36Z",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "6a860f4c1c8b1a1e192b23ef160159ad56fe6ec698b3bab715cc98ea1c9ab04c"
+          "sha256": "bbe8eb107a8f6bb77333e1dc1f58fca3c6e0615356bb02c584684eace02df105"
         }
       ]
     },
     {
-      "id": "retarget-original-entry-http",
+      "id": "original-entry-browser-readback",
       "kind": "command",
-      "command": "TAIL54_HTTP_ONLY=1 python3 tools/retarget-original-http.py (stopped phase)",
-      "context": "Exact retargeted normal server under real load_app_config with the same published/assigned synthetic tail stage in PostgreSQL. Uses original UI endpoints and synthetic storage/identity, no Chromium retest claimed. No new flags.",
+      "command": "python3 -B /tmp/dx-m4-pr07-impl.PUk1ov/tools/verify-candidate.py",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "97118203f8a1850d086e203571d4210c3e2b5256",
-      "sourceFingerprint": "ab201447a148f9f010903481376abcd273a87a67bfa1eb8105c644180f4a427c",
-      "startedAt": "2026-12-11T06:01:47Z",
-      "endedAt": "2026-12-11T06:01:54Z",
-      "log": "/tmp/dx-m4-tail54-retarget.dzDL1p/raw/exact-retarget-http.json",
-      "logSha256": "bec314bbf0d5e021827f1fa709c7fc7b74b435a9b1df0c74986028e1c1a489f7"
-    },
-    {
-      "id": "retarget-original-old-board-off",
-      "kind": "command",
-      "command": "TAIL54_HTTP_ONLY=1 python3 tools/retarget-original-http.py (OFF phase)",
-      "context": "Same real server started OFF and queried the original old board detail and old attachment grant as assigned and unassigned roles. Cross-probe no native task.",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "97118203f8a1850d086e203571d4210c3e2b5256",
-      "sourceFingerprint": "ab201447a148f9f010903481376abcd273a87a67bfa1eb8105c644180f4a427c",
-      "startedAt": "2026-12-11T06:01:47Z",
-      "endedAt": "2026-12-11T06:01:54Z",
-      "log": "/tmp/dx-m4-tail54-retarget.dzDL1p/raw/exact-retarget-off-http.json",
-      "logSha256": "bd220c6fcdb6f23d447eb9542878ff12456d36763df20a708dd9b969ad4d42d3"
+      "testedHead": "1596a19bf448403a599457372ffed3df7d3b3f0c",
+      "sourceFingerprint": "1f4a8e8d7363726fa56819a43ae694af861ca5e51840dd9fdc6103379f82912f",
+      "context": "Independently verified actual Chromium 151 at aeb93abfd309e882efad530f22d2178731391683 and PostgreSQL 16.14 on identical runtime source. Current checkpoint delta contains only tests. Original inputs and SQL readback retained; capture-only final assertion corrected at the same clerk task without replaying actions.",
+      "log": "/tmp/dx-m4-pr07-impl.PUk1ov/raw/browser-verified.json",
+      "logSha256": "047a45f9a4bd1ca587edb91f31613ffdf19284327cb8800b5552f037a9958324",
+      "startedAt": "2026-12-11T07:10:05Z",
+      "endedAt": "2026-12-11T07:10:05Z"
     }
   ]
 }

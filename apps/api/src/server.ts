@@ -83,6 +83,7 @@ import {FirstDevelopmentSettings} from "./production-platform/first-development-
 import { FirstDevelopmentReservation } from "./production-platform/first-development-reservation.js";
 import { FirstDevelopmentTodoProvider } from "./production-platform/first-development-todos.js";
 import { FirstDevelopmentClerk } from "./production-platform/first-development-clerk.js";
+import {FirstDevelopmentClerkDispatch} from "./production-platform/first-development-clerk-dispatch.js";
 import { NativePreparationMaterialService } from "./production-platform/c2-native-preparation-material.js";
 import { C2NativeWarehouseFabric } from "./production-platform/c2-native-warehouse-fabric.js";
 import { C2NativeTechnicalReview } from "./production-platform/c2-native-technical-review.js";
@@ -180,8 +181,9 @@ const continueAdmittedReview=!nativeReviewAvailable&&nativeInstructionPublish===
 // This is existing stopped work, not a switch for new intake or formal orders.
 const continuePublishedPureReview=pilotMode==="stopped"&&!config.firstFormalOrderPilotEnabled&&!nativeReviewAvailable;
 const showOriginalReview=nativeReviewAvailable||continueAdmittedReview||continuePublishedPureReview;
+const nativeClerkDispatch = new FirstDevelopmentClerkDispatch(database);
 const nativeDevelopmentTodos = pilotMode === "off" ? undefined : new FirstDevelopmentTodoProvider(database,
-  showOriginalReview,true,true,true,showOriginalReview,nativeCutting,continueAdmittedReview,continuePublishedPureReview);
+  showOriginalReview,true,true,true,showOriginalReview,nativeCutting,continueAdmittedReview,continuePublishedPureReview,nativeClerkDispatch);
 const nativeTechnicalReview = showOriginalReview
   ? new C2NativeTechnicalReview(database,{review:true,revise:!nativeTailReviewLocal&&!continuePublishedPureReview},
     undefined,!nativeTailReviewLocal&&!continuePublishedPureReview,continueAdmittedReview||continuePublishedPureReview,continuePublishedPureReview) : undefined;
@@ -209,6 +211,7 @@ const firstDevelopmentReservation = pilotMode === "off" || !nativeDevelopmentTod
   }, undefined, { patternOrders }),
   attachments,
   nativeTasks: nativeDevelopmentTodos,
+  clerkDispatch: nativeClerkDispatch,
   clerk: new FirstDevelopmentClerk(database,undefined,true,true),
   fixedCutting: new FirstDevelopmentFixedCutting(database,undefined,true),
   sewing: new FirstDevelopmentSewing(database),

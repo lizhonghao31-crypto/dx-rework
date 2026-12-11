@@ -70,7 +70,7 @@ export async function prepareFirstDevelopmentHandoff(db:PoolClient){
   return clerk;
 }
 
-export async function writeOriginalFirstClerk(db:PoolClient,actor:TrustedActorContext,sourceId:string,now:string,clerkId:string){
+export async function writeOriginalFirstClerk(db:PoolClient,actor:TrustedActorContext,sourceId:string,now:string,clerkId:string|null){
   return createFirstDevelopmentClerkTask(db,actor,{
     async createWithClient(client,acting,input){
       if(client!==db||input.resource.id!==sourceId||input.kind!=="development_materials"||input.routeVersion!==1||input.occurrence!==1)
