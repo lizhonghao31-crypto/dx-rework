@@ -43,11 +43,18 @@ export const stoppedOriginalConfirmation = `(t.node_key='development_confirmatio
   SELECT 1 FROM digital_production_task_dependencies edge
   JOIN digital_production_tasks tail ON tail.task_id=edge.predecessor_id
     AND tail.route_instance_id=t.route_instance_id AND tail.route_version=1
-    AND tail.occurrence=1 AND tail.node_key='development_tail_check' AND tail.state='completed'
+    AND tail.occurrence=1 AND tail.node_key IN ('development_tail_check','development_patch_tail_check') AND tail.state='completed'
   JOIN digital_production_task_access tail_access ON tail_access.task_id=tail.task_id AND tail_access.source_id=s.source_id
-    AND tail_access.task_kind='development_tail_check' AND tail_access.production_order_id IS NULL
+    AND tail_access.task_kind=tail.node_key AND tail_access.production_order_id IS NULL
   JOIN digital_development_route_facts f ON f.task_id=tail.task_id AND f.source_id=s.source_id
     AND f.route_version=1 AND f.kind='尾查通过'
   JOIN digital_development_artifact_versions inspected ON inspected.artifact_set_id::text=f.payload#>>'{inspection,artifactRef,id}'
     AND inspected.version::text=f.payload#>>'{inspection,artifactRef,version}' AND inspected.document_version=d.version
-  WHERE edge.task_id=t.task_id))`;
+  WHERE edge.task_id=t.task_id AND (tail.node_key='development_tail_check' OR EXISTS(
+   SELECT 1 FROM digital_development_patch_tasks confirmation
+   JOIN digital_development_patch_tasks review ON review.issue_id=confirmation.issue_id AND review.task_id=tail.task_id AND review.purpose='tail'
+   JOIN digital_development_patch_issues issue ON issue.issue_id=confirmation.issue_id AND issue.source_id=s.source_id
+     AND issue.round_number=1 AND issue.document_version=d.version
+   JOIN digital_development_patch_decisions choice ON choice.issue_id=issue.issue_id AND choice.decision='patch'
+     AND choice.native_round_id::text=f.payload->>'nativeRoundId'
+   WHERE confirmation.task_id=t.task_id AND confirmation.purpose='confirmation'))))`;

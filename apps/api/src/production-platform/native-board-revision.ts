@@ -1,3 +1,4 @@
+import {tailReturnEvidence} from "./native-tail-return-evidence.js";
 import {createHash,randomUUID} from "node:crypto";
 import type {Pool,PoolClient} from "pg";
 import {z} from "zod";
@@ -60,10 +61,14 @@ export class NativeBoardRevisions {
     JOIN digital_development_pattern_links link ON link.source_id=s.source_id
     JOIN pattern_room_orders o ON o.order_id=link.order_id AND o.kind='pattern' AND o.deleted_at IS NULL AND o.created_by=s.created_by
     LEFT JOIN LATERAL (SELECT n.* FROM digital_development_rounds n WHERE n.source_id=s.source_id ORDER BY n.round_number DESC LIMIT 1) latest ON true
+    LEFT JOIN LATERAL (SELECT p.native_round_id,i.previous_native_round_id,i.issue_id
+      FROM digital_development_patch_decisions p JOIN digital_development_patch_issues i USING(issue_id)
+      WHERE i.source_id=s.source_id AND p.decision='patch' AND p.native_order_id=o.order_id
+        AND p.native_round_id=o.current_round_id AND i.round_number=coalesce(latest.round_number,1)) patch ON true
     LEFT JOIN pattern_room_rounds r ON r.round_id=o.current_round_id AND r.order_id=o.order_id AND r.cancelled_at IS NULL
-      AND (r.round_id=latest.native_round_id OR latest.round_number IS NULL AND EXISTS(SELECT 1 FROM operation_events origin
+      AND (coalesce(patch.previous_native_round_id,r.round_id)=latest.native_round_id OR latest.round_number IS NULL AND EXISTS(SELECT 1 FROM operation_events origin
         WHERE origin.action='pattern_room.order.submitted' AND origin.entity_type='pattern_room_order' AND origin.entity_id=o.order_id::text
-          AND origin.after_state->>'roundId'=r.round_id::text AND origin.after_state#>>'{value,developmentSourceId}'=s.source_id::text
+          AND origin.after_state->>'roundId'=coalesce(patch.previous_native_round_id,r.round_id)::text AND origin.after_state#>>'{value,developmentSourceId}'=s.source_id::text
           AND origin.after_state#>>'{value,developmentRound}'='1'))
     LEFT JOIN LATERAL (SELECT t.task_id FROM digital_development_route_facts f
       JOIN digital_production_tasks t ON t.task_id=f.task_id AND t.route_version=f.route_version AND t.state='completed'
@@ -71,16 +76,21 @@ export class NativeBoardRevisions {
       JOIN digital_production_task_access a ON a.task_id=t.task_id AND a.source_id=s.source_id AND a.task_kind='development_confirmation'
       JOIN digital_production_task_dependencies dep ON dep.task_id=t.task_id
       JOIN digital_production_tasks tc ON tc.task_id=dep.predecessor_id AND tc.route_instance_id=t.route_instance_id
-         AND tc.route_version=t.route_version AND tc.node_key='development_tail_check' AND tc.state='completed'
+         AND tc.route_version=t.route_version AND tc.node_key IN ('development_tail_check','development_patch_tail_check') AND tc.state='completed'
       JOIN digital_production_task_access ta ON ta.task_id=tc.task_id AND ta.source_id=s.source_id
       JOIN digital_development_route_facts tf ON tf.task_id=tc.task_id AND tf.source_id=s.source_id
          AND tf.kind='尾查通过' AND tf.route_version=t.route_version
       JOIN digital_development_route_facts sf ON sf.source_id=s.source_id AND sf.route_version=t.route_version
-         AND sf.kind='车板完成' AND sf.payload->>'nativeRoundId'=r.round_id::text
+         AND sf.kind IN ('车板完成','补做完成') AND sf.payload->>'nativeRoundId'=r.round_id::text
       JOIN digital_production_tasks st ON st.task_id=sf.task_id AND st.route_version=t.route_version
-         AND st.route_instance_id=t.route_instance_id AND st.node_key='development_sewing' AND st.state='completed'
+         AND st.route_instance_id=t.route_instance_id AND st.node_key IN ('development_sewing','development_patch') AND st.state='completed'
       JOIN digital_production_task_access sa ON sa.task_id=st.task_id AND sa.source_id=s.source_id
-      WHERE r.status='completed' AND r.completed_at IS NOT NULL AND r.handed_over_at IS NOT NULL
+      WHERE ((patch.issue_id IS NULL AND tc.node_key='development_tail_check' AND st.node_key='development_sewing' AND sf.kind='车板完成')
+        OR EXISTS(SELECT 1 FROM digital_development_patch_tasks pc
+          JOIN digital_development_patch_tasks pt ON pt.issue_id=pc.issue_id AND pt.purpose='tail' AND pt.task_id=tc.task_id
+          JOIN digital_development_patch_tasks pw ON pw.issue_id=pc.issue_id AND pw.purpose='work' AND pw.task_id=st.task_id
+          WHERE pc.issue_id=patch.issue_id AND pc.purpose='confirmation' AND pc.task_id=t.task_id AND sf.kind='补做完成'))
+        AND r.status='completed' AND r.completed_at IS NOT NULL AND r.handed_over_at IS NOT NULL
         AND f.kind='最终设计确认' AND f.source_id=s.source_id AND f.route_version=coalesce(latest.round_number,1)
         AND f.payload->>'nativeRoundId'=r.round_id::text) confirmed ON true
     WHERE s.source_id=$1 AND s.created_by=$2 AND s.design_style_no IS NOT NULL AND d.status='published'
@@ -133,8 +143,15 @@ export class NativeBoardRevisions {
       row.commentId===ref.commentId&&row.commentVersion===ref.commentVersion&&row.roundNumber===ref.roundNumber));
     if(selected.some(ref=>!ref))return conflict("本轮发布的说明原件尚未就绪，请核授权原件");
     const document=withoutDevelopmentPrices(DevelopmentDocumentSchema.parse(task.document));
+    const returnIssue=(await db.query<{tail_task_id:string;payload:unknown}>(`SELECT i.tail_task_id,f.payload
+      FROM digital_development_patch_decisions p JOIN digital_development_patch_issues i USING(issue_id)
+      JOIN digital_development_route_facts f ON f.fact_id=i.tail_fact_id AND f.source_id=i.source_id
+        AND f.task_id=i.tail_task_id AND f.route_version=i.round_number AND f.kind='尾查退回'
+      WHERE p.decision='new_round' AND i.source_id=$1 AND p.native_order_id=$2 AND p.native_round_id=$3
+        AND i.round_number=$4-1`,[source,task.native_order_id,task.native_round_id,task.route_version])).rows[0];
     return {sourceId:source,taskId,roundNumber:task.route_version,documentVersion:task.version,
-      note:brief.note,document,referenceImages:selected.map(img=>({attachmentId:img!.attachmentId,name:img!.name}))};
+      note:brief.note,document,referenceImages:selected.map(img=>({attachmentId:img!.attachmentId,name:img!.name})),
+      ...(returnIssue?{tailReturn:await tailReturnEvidence(db,source,returnIssue.tail_task_id,returnIssue.payload)}:{})};
   });
  }
  private async arrangementTask(db:PoolClient,actor:Actor,source:string,round:number,lock:boolean,taskId:string|null){
@@ -239,15 +256,43 @@ export class NativeBoardRevisions {
      board_brief,route_id,native_order_id,native_round_id,material_task_id,created_by,published_at)
      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,[source,round,b.round_number,version,b.version,JSON.stringify(document),
      JSON.stringify(brief),route,b.order_id,nativeRound,b.material_task_id,actor.actorId,at]);
-   const paper=await createNativeBoardTask(db,ledger,actor,source,route,round,"development_pattern","pattern_room_worker",null,b.material_task_id,at);
-   const cutting=await createNativeBoardTask(db,ledger,actor,source,route,round,"development_cutting","pattern_room_worker",fixed.assigneeId,paper,at);
-   await ledger.addCondition(cutting,"handover_received","activation");
+   const made=await this.dispatchPublishedRound(db,ledger,actor,source,route,round,version,b.material_task_id,fixed.assigneeId,at,nativeRound);
    await db.query("DELETE FROM digital_development_round_drafts WHERE source_id=$1",[source]);
+   return made;
+  });
+ }
+ /** Called only by the original technical supervisor's locked tail decision.
+     The same R2 publication/worker routing is used without fabricating customer approval. */
+ async publishTailRedo(db:PoolClient,ledger:TaskLifecycleRepository,actor:Actor,input:{
+   source:string;order:string;nativeRound:string;previousRound:number;version:number;document:unknown;materialTask:string;reason:string;
+ }){
+   const {source,order,nativeRound,previousRound,version,document,materialTask,reason}=input;
+   const proof=(await db.query(`SELECT 1 FROM digital_development_patch_decisions p JOIN digital_development_patch_issues i USING(issue_id)
+     JOIN pattern_room_orders o ON o.order_id=p.native_order_id AND o.current_round_id=p.native_round_id
+     WHERE i.source_id=$1 AND p.native_order_id=$2 AND p.native_round_id=$3 AND p.decision='new_round'
+      AND p.decided_by=$4 AND i.round_number=$5 AND i.document_version=$6 AND o.status='pending_assignment'`,
+     [source,order,nativeRound,actor.actorId,previousRound,version])).rowCount;
+   if(!proof)return missing();
+   const fixed=await readFirstDevelopmentFixedCutter(db,true);
+   if(!fixed.valid||!fixed.assigneeId)return conflict("固定裁板人已失效，未建立新轮");
+   if(await this.draft(db,source,true))return conflict("已有本单其他复版草稿，请先核对");
+   const original=DevelopmentDocumentSchema.parse(document),round=previousRound+1,newVersion=version+1,route=randomUUID(),at=this.now().toISOString();
+   const brief:Brief={note:reason,instructions:original.instructions,references:[]};
+   await db.query(`INSERT INTO digital_development_rounds(source_id,round_number,based_on_round,document_version,basis_version,document,
+     board_brief,route_id,native_order_id,native_round_id,material_task_id,created_by,published_at)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,[source,round,previousRound,newVersion,version,JSON.stringify(original),
+     JSON.stringify(brief),route,order,nativeRound,materialTask,actor.actorId,at]);
+   return this.dispatchPublishedRound(db,ledger,actor,source,route,round,newVersion,materialTask,fixed.assigneeId,at,nativeRound);
+ }
+ private async dispatchPublishedRound(db:PoolClient,ledger:TaskLifecycleRepository,actor:Actor,source:string,route:string,
+   round:number,version:number,materials:string,cutter:string,at:string,nativeRound:string){
+   const paper=await createNativeBoardTask(db,ledger,actor,source,route,round,"development_pattern","pattern_room_worker",null,materials,at);
+   const cutting=await createNativeBoardTask(db,ledger,actor,source,route,round,"development_cutting","pattern_room_worker",cutter,paper,at);
+   await ledger.addCondition(cutting,"handover_received","activation");
    await db.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state)
      VALUES($1,$2,$3,'development_round_published','digital_development',$4,$5)`,
     [randomUUID(),actor.requestId,actor.actorId,source,JSON.stringify({roundNumber:round,documentVersion:version,nativeRoundId:nativeRound,sameOrderBoardRevision:true})]);
    return {sourceId:source,roundNumber:round,documentVersion:version,taskId:paper};
-  });
  }
 }
 export async function createNativeBoardTask(db:PoolClient,ledger:TaskLifecycleRepository,actor:Actor,source:string,route:string,

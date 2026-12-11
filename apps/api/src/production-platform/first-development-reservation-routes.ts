@@ -1,3 +1,4 @@
+import {NativePatchPhoto,NativeTailPatchDecision,NativeTailPatchWork,type NativeTailPatch} from "./native-tail-patch.js";
 import type {NativeBoardExecution} from "./native-board-execution.js";
 import {NativeBoardArrangementInput,NativeBoardDraftInput,NativeBoardPublishInput,type NativeBoardRevisions} from "./native-board-revision.js";
 import {NativeBoardConfirmationInput,type NativeBoardConfirmation} from "./native-board-confirmation.js";
@@ -40,6 +41,7 @@ export type FirstDevelopmentReservationDependencies = Readonly<{
   fixedCutting?:FirstDevelopmentFixedCutting;
   sewing?:FirstDevelopmentSewing;
   tail?:FirstDevelopmentTailCheck;
+  tailPatch?:NativeTailPatch;
   technicalReview?:C2NativeTechnicalReview;
   boardConfirmation?:NativeBoardConfirmation;
   boardRevisions?:NativeBoardRevisions;
@@ -198,8 +200,11 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
         const trusted=await actor(request,"todo:view"),source=sourceId(request),id=ids(request);
         const basis=await board.taskBasis(trusted,source,taskId(request));
         if(basis.roundNumber!==round(request)||!basis.referenceImages.some(file=>file.attachmentId===id)&&
-          !basis.document.files.some(file=>file.attachmentId===id))throw new ApplicationError("NOT_FOUND","此原件不属于本任务发布的制作依据",404);
-        const grant=await files.createDownloadIntent(trusted,id,async row=>row.entityType==="digital_development"&&row.entityId===source,"inline");
+          !basis.document.files.some(file=>file.attachmentId===id)&&
+          !basis.tailReturn?.photos.some(file=>file.attachmentId===id))throw new ApplicationError("NOT_FOUND","此原件不属于本任务发布的制作依据",404);
+        const originalTailPhoto=Boolean(basis.tailReturn?.photos.some(file=>file.attachmentId===id));
+        const grant=await files.createDownloadIntent(trusted,id,async row=>row.entityType==="digital_development"&&row.entityId===source,"inline",undefined,
+          originalTailPhoto?{requireBound:true}:undefined);
         return reply.header("cache-control","private, no-store").redirect(grant.downloadUrl);
       });
     }
@@ -303,6 +308,49 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
         return Boolean((await tail.read(trusted,source,taskId)).result?.attachmentIds.includes(attachmentId));
       },"attachment",undefined,{requireBound:true});
       return reply.header("cache-control","private, no-store").redirect(grant.downloadUrl);
+    });
+  }
+  const patch=dependencies.tailPatch;
+  if(patch&&files){
+    const patternPath="/pattern-room/orders/:orderId/development-tail-return";
+    const orderId=(request:FastifyRequest)=>body(z.object({orderId:z.uuid()}),request.params).orderId;
+    app.get(patternPath,async(request,reply)=>reply.header("cache-control","private, no-store")
+      .send(await patch.list(await actor(request,"todo:view"),orderId(request))));
+    app.get(patternPath+"/:issueId/photos/:attachmentId",async(request,reply)=>{
+      const {issueId,attachmentId}=body(z.object({issueId:z.uuid(),attachmentId:z.uuid()}),request.params);
+      const trusted=await actor(request,"todo:view"),source=await patch.supervisorPhotoSource(trusted,orderId(request),issueId,attachmentId);
+      const grant=await files.createDownloadIntent(trusted,attachmentId,async row=>row.entityType==="digital_development"&&row.entityId===source,
+        "inline",undefined,{requireBound:true});
+      return reply.header("cache-control","private, no-store").redirect(grant.downloadUrl);
+    });
+    app.post(patternPath,async request=>patch.decide(await actor(request,"todo:view"),orderId(request),body(NativeTailPatchDecision,request.body),key(request)));
+    const patchPath=baseExecution+"/tail-patch/:stage/:taskId",params=z.object({stage:z.enum(["work","tail"]),taskId:z.uuid()});
+    app.get(patchPath,async(request,reply)=>{
+      const {stage,taskId}=body(params,request.params);
+      return reply.header("cache-control","private, no-store").send(await patch.read(await actor(request,"todo:view"),sourceId(request),taskId,stage));
+    });
+    app.get(patchPath+"/return-photos/:attachmentId",async(request,reply)=>{
+      const {stage,taskId,attachmentId}=body(params.extend({attachmentId:z.uuid()}),request.params);
+      const trusted=await actor(request,"todo:view"),source=sourceId(request);
+      await patch.taskReturnPhoto(trusted,source,stage,taskId,attachmentId);
+      const grant=await files.createDownloadIntent(trusted,attachmentId,async row=>row.entityType==="digital_development"&&row.entityId===source,
+        "inline",undefined,{requireBound:true});
+      return reply.header("cache-control","private, no-store").redirect(grant.downloadUrl);
+    });
+    app.post(patchPath,async request=>{
+      const {stage,taskId}=body(params,request.params),input=body(NativeTailPatchWork,request.body);
+      if(taskId!==input.taskId)throw new ApplicationError("NOT_FOUND","原补做任务不匹配",404);
+      return patch.complete(await actor(request,"todo:view"),sourceId(request),stage,input,key(request));
+    });
+    app.post(patchPath+"/upload-intents",async request=>{
+      const {stage,taskId}=body(params,request.params),input=body(NativePatchPhoto,request.body),trusted=await actor(request,"todo:view");
+      if(taskId!==input.taskId)throw new ApplicationError("NOT_FOUND","原补做附件任务不匹配",404);
+      const {filename,mimeType,sizeBytes,sha256}=input;
+      return files.createDevelopmentPhotoUploadIntent(trusted,{filename,mimeType,sizeBytes,sha256},patch.uploadScope(trusted,sourceId(request),taskId,stage));
+    });
+    app.post(patchPath+"/attachments/:attachmentId/finalize",async request=>{
+      const {stage,taskId,attachmentId}=body(params.extend({attachmentId:z.uuid()}),request.params),trusted=await actor(request,"todo:view");
+      return files.finalize(trusted,attachmentId,patch.uploadScope(trusted,sourceId(request),taskId,stage));
     });
   }
   if(paper&&files){

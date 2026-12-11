@@ -9,6 +9,8 @@ import type {TrustedActorContext} from "../tools/repositories.js";
 import {nativeBoardTask,nativeBoardTaskKind} from "./native-board-scope.js";
 import {technicalDocumentFingerprint} from "./first-development-paper.js";
 import {firstDevelopmentActiveRole} from "./first-development-settings.js";
+import type {NativeTailPatch} from "./native-tail-patch.js";
+import {NativeTailProblemCategories,NativeTailReturnNodes} from "./native-tail-return-evidence.js";
 import {TaskLifecycleRepository} from "./task-lifecycle-repository.js";
 import {stoppedFirstPublicationPending,stoppedPublishedPureFirstRound} from "./c2-stopped-first-round-scope.js";
 
@@ -20,12 +22,15 @@ const occurrence=z.discriminatedUnion("precision",[
  z.object({precision:z.literal("date"),date:z.iso.date()}).strict(),
  z.object({precision:z.literal("unknown")}).strict(),
 ]);
-export const NativeTailCheckSchema=z.object({taskId:z.uuid(),note:z.string().trim().max(1000),result:z.literal("通过"),
+export const NativeTailCheckSchema=z.object({taskId:z.uuid(),note:z.string().trim().max(1000),result:z.enum(["通过","退回"]),
  attachmentIds:z.array(z.uuid()).min(1).max(20).refine(v=>new Set(v).size===v.length,"照片不能重复"),
  measurements:z.array(z.object({name:z.string().trim().min(1),values:z.array(z.string().trim().min(1)).min(1).max(20)}).strict()).min(1).max(100),
  expectedArtifact:z.object({id:z.uuid(),version:z.number().int().positive()}).strict(),
  craftExecution:z.null(),nextAssigneeId:z.null(),sentDate:z.null(),trackingNo:z.null(),actualTime:occurrence.optional(),
- returnNodes:z.array(z.never()).max(0).optional(),problemCategories:z.array(z.never()).max(0).optional()}).strict();
+ returnNodes:z.array(z.enum(NativeTailReturnNodes)).max(6).optional(),problemCategories:z.array(z.enum(NativeTailProblemCategories)).max(8).optional()}).strict()
+ .refine(v=>v.result==="退回"?Boolean(v.note&&v.returnNodes?.length&&new Set(v.returnNodes).size===v.returnNodes.length&&
+   new Set(v.problemCategories).size===(v.problemCategories?.length??0)):!v.returnNodes?.length&&!v.problemCategories?.length,
+ "退回须说明问题并选择实际受影响工序，重复项不能登记");
 type NativeInput=z.infer<typeof NativeTailCheckSchema>;
 type Actor=TrustedActorContext;
 const role="pattern_room_tail_inspector",kind="development_tail_check";
@@ -36,7 +41,7 @@ type TailScope={task_id:string;state:string;route_instance_id:string;route_versi
 type TechnicalRow={artifact_set_id:string;version:number;document_version:number;document_fingerprint:string;body:unknown};
 
 export class FirstDevelopmentTailCheck{
- constructor(private readonly pool:Pool,private readonly now=()=>new Date(),private readonly localPassEnabled=false,private readonly adoptedOnly=false,private readonly stoppedContinuation=false,private readonly stoppedPureDevelopment=false,private readonly boardRevisions=false){}
+ constructor(private readonly pool:Pool,private readonly now=()=>new Date(),private readonly localPassEnabled=false,private readonly adoptedOnly=false,private readonly stoppedContinuation=false,private readonly stoppedPureDevelopment=false,private readonly boardRevisions=false,private readonly tailPatch?:NativeTailPatch){}
  private async scope(db:PoolClient,actor:Actor,source:string,id:string,lock:boolean):Promise<TailScope>{
   if(!actor.actorRoles.includes(role)||!actor.authorizationCapabilities?.includes("todo:view")||
     !await firstDevelopmentActiveRole(db,actor.actorId,role,lock))return missing();
@@ -95,11 +100,11 @@ export class FirstDevelopmentTailCheck{
    await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
    try{
     const t=await this.scope(db,actor,source,id,false);
-    const effect=(await db.query<{payload:{note:string;attachmentIds:string[];inspection:{unit:string;sizes:string[];measurements:Array<{name:string;values:string[]}>;artifactRef:{id:string;version:number}}}}>(`
-      SELECT payload FROM digital_development_route_facts WHERE source_id=$1 AND task_id=$2 AND kind='尾查通过'`,[source,id])).rows[0]?.payload??null;
+    const effect=(await db.query<{payload:{note:string;result:"通过"|"退回";attachmentIds:string[];inspection:{unit:string;sizes:string[];measurements:Array<{name:string;values:string[]}>;artifactRef:{id:string;version:number}}}}>(`
+      SELECT payload FROM digital_development_route_facts WHERE source_id=$1 AND task_id=$2 AND kind IN ('尾查通过','尾查退回')`,[source,id])).rows[0]?.payload??null;
     const current=effect?null:await this.technical(db,source,t);
     await db.query("COMMIT");
-    return {sourceId:source,taskId:id,designStyleNo:t.design_style_no,state:t.state,measurementBasis:current,result:effect,canSubmit:(this.localPassEnabled||t.route_version>1)&&t.state==="ready"};
+    return {sourceId:source,taskId:id,designStyleNo:t.design_style_no,state:t.state,measurementBasis:current,result:effect,canReturn:Boolean(this.tailPatch),canSubmit:(this.localPassEnabled||t.route_version>1)&&t.state==="ready"};
    }catch(error){await db.query("ROLLBACK");throw error;}
   });
  }
@@ -174,15 +179,22 @@ export class FirstDevelopmentTailCheck{
       await db.query("UPDATE attachments SET entity_type='digital_development',entity_id=$2,updated_at=CURRENT_TIMESTAMP WHERE attachment_id=$1",[file.attachment_id,source]);
       await db.query("INSERT INTO digital_development_attachment_bindings(attachment_id,source_id,bound_by) VALUES($1,$2,$3)",[file.attachment_id,source,actor.actorId]);
     }
-    const inspection={phase:"尾查",unit:table.unit,sizes:table.sizes,measurements:input.measurements,artifactRef:artifact};
+    if(input.result==="退回"&&!this.tailPatch)return conflict("该旧尾查入口当前不切换到原技术补做流程");
+    const inspection={phase:"尾查",unit:table.unit,sizes:table.sizes,measurements:input.measurements,artifactRef:artifact},fact=randomUUID();
     await db.query(`INSERT INTO digital_development_route_facts(fact_id,source_id,task_id,route_version,kind,payload,actor_id)
-      VALUES($1,$2,$3,$4,'尾查通过',$5,$6)`,[randomUUID(),source,input.taskId,t.route_version,JSON.stringify({...input,occurredAt,occurredDate,inspection}),actor.actorId]);
+      VALUES($1,$2,$3,$4,$5,$6,$7)`,[fact,source,input.taskId,t.route_version,input.result==="退回"?"尾查退回":"尾查通过",JSON.stringify({...input,occurredAt,occurredDate,inspection}),actor.actorId]);
     if(!await ledger.setCondition(input.taskId,"business_recorded",true,occurredAt)||!await ledger.conditionsReady(input.taskId,true))
       conflict("尾查办理的原前置未齐");
     const resource={kind:"source" as const,id:source};
     await ledger.markCompleted(input.taskId,occurredAt,occurredAt?"现场登记":"缺失");
     await ledger.appendEvent({actorId:actor.actorId,taskId:input.taskId,resource,kind:"completed",occurredAt,
       quality:occurredAt?"现场登记":"缺失",payload:{note:input.note,occurredDate},corrects:null});
+    if(input.result==="退回"){
+      const issueId=await this.tailPatch!.recordReturn(db,source,input.taskId,t.route_version,t.version,fact);
+      const result={taskId:input.taskId,state:"completed",issueId,nextTaskId:null};
+      await ledger.appendReceipt(actor.actorId,command,key,hash,result);
+      await db.query("COMMIT");return result;
+    }
     const nextTaskId=randomUUID(),designer=await firstDevelopmentActiveRole(db,t.designer_id,"sample_designer",true)?t.designer_id:null;
     await db.query(`INSERT INTO digital_production_task_access(task_id,source_id,task_kind,required_role,assignee_id,created_by)
       VALUES($1,$2,'development_confirmation','sample_designer',$3,$4)`,[nextTaskId,source,designer,actor.actorId]);

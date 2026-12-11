@@ -190,7 +190,30 @@ export class FirstDevelopmentTodoProvider{
             AND ua.revoked_at IS NULL AND role.enabled)
       ORDER BY t.created_at,t.task_id`,[actor.actorId,id??null,roles,history])).rows;
   }
+  private async assignedTailPatch(actor:TrustedActorContext,id?:string,history=false){
+    if(!this.boardRevisions||!actor.authorizationCapabilities?.includes("todo:view"))return [];
+    const roles=actor.actorRoles.filter(r=>r==="pattern_room_worker"||r==="pattern_room_tail_inspector"||r==="sample_designer");
+    if(!roles.length)return [];
+    return (await this.db.query<AssignedTask>(`SELECT t.task_id,a.task_kind,a.required_role,t.occurrence,t.route_version,s.design_style_no,
+      s.source_id,t.state,t.created_at,t.entered_at,t.completed_at,t.entered_quality,t.blocked_reason,s.customer_code,u.display_name assignee_name,
+      NULL::integer policy_version,NULL::jsonb plan_rule,NULL::jsonb route_progress
+      FROM digital_development_patch_tasks p JOIN digital_development_patch_issues issue USING(issue_id)
+      JOIN digital_development_patch_decisions d ON d.issue_id=issue.issue_id AND d.decision='patch'
+      JOIN digital_production_sources s ON s.source_id=issue.source_id
+      JOIN pattern_room_orders o ON o.order_id=d.native_order_id AND o.deleted_at IS NULL
+      JOIN digital_production_tasks t ON t.task_id=p.task_id AND t.route_version=issue.round_number
+      JOIN digital_production_task_access a ON a.task_id=t.task_id AND a.source_id=s.source_id AND a.production_order_id IS NULL
+      JOIN app_users u ON u.id=a.assignee_id AND u.enabled AND NOT coalesce((to_jsonb(u)->>'manual_access_disabled')::boolean,false)
+      WHERE a.assignee_id=$1 AND a.required_role=ANY($3::text[]) AND ($2::uuid IS NULL OR t.task_id=$2)
+       AND (t.state='ready' AND o.current_round_id=d.native_round_id OR $4::boolean AND t.state='completed')
+       AND EXISTS(SELECT 1 FROM identity_mappings i WHERE i.user_id=u.id AND i.active AND i.employed)
+       AND EXISTS(SELECT 1 FROM user_role_assignments ua JOIN business_roles role USING(role_code)
+         WHERE ua.user_id=u.id AND ua.role_code=a.required_role AND ua.revoked_at IS NULL AND role.enabled)
+      ORDER BY t.created_at,t.task_id`,[actor.actorId,id??null,roles,history])).rows;
+  }
   private taskTitle(task:AssignedTask){
+    if(String(task.task_kind)==="development_patch")return "原轮次局部补做";
+    if(String(task.task_kind)==="development_patch_tail_check")return "补做后原尾查复检";
     if(task.board_arrangement)return task.task_kind==="development_tail_check"?"本轮复版尾查安排":"本轮复版纸样安排";
     if(task.route_version&&task.route_version>1){
       if(task.task_kind==="development_pattern")return "复版纸样";
@@ -227,7 +250,7 @@ export class FirstDevelopmentTodoProvider{
    * URL, the task title or source ownership alone. This is the same selected
    * task returned by the original My Tasks provider, not a second work item. */
   async readWorkItem(actor:TrustedActorContext,id:string){
-    const task=(await this.assigned(this.db,actor,id,true))[0]??(await this.assignedBoard(actor,id,true))[0]??(await this.assignedBulkPaper(actor,id))[0];
+    const task=(await this.assigned(this.db,actor,id,true))[0]??(await this.assignedBoard(actor,id,true))[0]??(await this.assignedTailPatch(actor,id,true))[0]??(await this.assignedBulkPaper(actor,id))[0];
     if(!task){
       const dispatch=(await this.clerkDispatch?.unassigned(actor,id))?.[0];
       if(!dispatch)throw new ApplicationError("NOT_FOUND","任务不存在或不在授权范围",404);
@@ -261,11 +284,11 @@ export class FirstDevelopmentTodoProvider{
       visible.push(task);
     }
     const dispatch=await this.clerkDispatch?.unassigned(actor)??[];
-    return [...[...visible,...await this.assignedBoard(actor),...await this.assignedBulkPaper(actor)].map(row=>this.toTodo(row,actor)),
+    return [...Array.from(new Map([...visible,...await this.assignedBoard(actor),...await this.assignedTailPatch(actor),...await this.assignedBulkPaper(actor)].map(row=>[row.task_id,row])).values(),row=>this.toTodo(row,actor)),
       ...dispatch.map(row=>this.dispatchTodo(row,actor))];
   }
   async todo(actor:TrustedActorContext,id:string){
-    const row=(await this.assigned(this.db,actor,id))[0]??(await this.assignedBoard(actor,id))[0]??(await this.assignedBulkPaper(actor,id))[0];
+    const row=(await this.assigned(this.db,actor,id))[0]??(await this.assignedBoard(actor,id))[0]??(await this.assignedTailPatch(actor,id))[0]??(await this.assignedBulkPaper(actor,id))[0];
     if(row)return this.toTodo(row,actor);
     const dispatch=(await this.clerkDispatch?.unassigned(actor,id))?.[0];
     return dispatch?this.dispatchTodo(dispatch,actor):null;

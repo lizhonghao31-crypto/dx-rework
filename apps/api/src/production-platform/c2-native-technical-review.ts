@@ -377,8 +377,30 @@ export class C2NativeTechnicalReview {
         (SELECT f.fact_id FROM digital_development_route_facts f
           JOIN digital_production_tasks tail ON tail.task_id=f.task_id AND tail.route_version=f.route_version
           JOIN digital_production_task_access a ON a.task_id=tail.task_id AND a.source_id=f.source_id AND a.production_order_id IS NULL
-          WHERE f.source_id=c.source_id AND f.route_version=c.round_number AND a.task_kind='development_tail_check'
+          WHERE f.source_id=c.source_id AND f.route_version=c.round_number
             AND tail.state='completed' AND f.kind='尾查通过'
+            AND (a.task_kind='development_tail_check' OR (
+              a.task_kind='development_patch_tail_check' AND a.required_role='pattern_room_tail_inspector'
+              AND tail.node_key=a.task_kind AND EXISTS (
+                SELECT 1 FROM digital_development_patch_tasks recheck
+                JOIN digital_development_patch_issues issue USING(issue_id)
+                JOIN digital_development_patch_decisions choice USING(issue_id)
+                JOIN digital_development_route_facts prior ON prior.fact_id=issue.tail_fact_id
+                  AND prior.source_id=issue.source_id AND prior.task_id=issue.tail_task_id
+                  AND prior.route_version=issue.round_number AND prior.kind='尾查退回'
+                JOIN digital_production_tasks original ON original.task_id=prior.task_id
+                  AND original.route_instance_id=tail.route_instance_id AND original.state='completed'
+                JOIN digital_development_patch_tasks work ON work.issue_id=issue.issue_id AND work.purpose='work'
+                JOIN digital_production_task_dependencies edge ON edge.task_id=recheck.task_id AND edge.predecessor_id=work.task_id
+                JOIN pattern_room_rounds native ON native.round_id=choice.native_round_id AND native.order_id=issue.native_order_id
+                  AND native.cancelled_at IS NULL
+                WHERE recheck.task_id=tail.task_id AND recheck.purpose='tail'
+                  AND issue.source_id=f.source_id AND issue.round_number=f.route_version AND issue.document_version=$3
+                  AND choice.decision='patch' AND prior.sequence<f.sequence
+                  AND f.payload->>'issueId'=issue.issue_id::text AND f.payload->>'nativeRoundId'=native.round_id::text
+                  AND f.payload#>'{inspection,artifactRef}'=prior.payload#>'{inspection,artifactRef}'
+              )
+            ))
             AND NOT EXISTS(SELECT 1 FROM digital_development_route_facts newer
               WHERE newer.source_id=f.source_id AND newer.route_version=f.route_version
                 AND newer.kind IN ('尾查通过','尾查退回') AND newer.sequence>f.sequence)
@@ -389,7 +411,7 @@ export class C2NativeTechnicalReview {
       LEFT JOIN digital_development_size_review_results r ON r.review_id=q.review_id
       LEFT JOIN digital_production_tasks t ON t.task_id=q.task_id AND t.route_version=c.round_number AND t.node_key='development_size_review'
       WHERE c.source_id=$1 AND c.round_number=$2 AND c.scope_ref='整款' AND c.is_final
-      ORDER BY c.version DESC LIMIT 1`,[source,round])).rows[0];
+      ORDER BY c.version DESC LIMIT 1`,[source,round,documentVersion])).rows[0];
     if(!row||row.decision!=="approved"||row.customer_code!==customerCode||row.review_state!=="completed"||
        !row.review_id||!row.review_version||!row.artifact_set_id||!row.artifact_version||!row.tail_fact_id)return pending;
     const artifact=await C2NativeTechnicalReview.published(db,source,false);
