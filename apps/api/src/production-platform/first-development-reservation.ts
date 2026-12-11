@@ -348,7 +348,7 @@ export class FirstDevelopmentReservation {
       let incoming=input.document;
       const customerDraft=incoming.customerOrderDraft;
       // Do not silently coerce a non-pilot document into this profile.
-      if (!customerDraft||customerDraft.withOrder||customerDraft.stage==="preorder"||incoming.washing!=="免洗"&&(incoming.washing!=="外洗"||incoming.craft!=="无"||Boolean(incoming.craftSteps?.length))) {
+      if (!customerDraft||customerDraft.withOrder||customerDraft.stage==="preorder"||(incoming.washing!=="免洗"&&incoming.washing!=="外洗")) {
         throw new ApplicationError("DEVELOPMENT_PILOT_SCOPE","当前只办理本阶段纯开发首轮样板",403);
       }
       if(!plannedNativeDevelopmentCraft(incoming))draftConflict("工艺项目与原制作要求不一致");

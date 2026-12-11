@@ -30,10 +30,10 @@ export function FirstDevelopmentCraftInput({document,edit,upload,imageUrl}:Props
   apply([...selected,next]);setPending("");
  };
  return <DocumentSection title="工艺要求" id="development-craft-requirements">
-  {document.washing!=="外洗"&&<><label>选择工艺 <select aria-label="选择工艺" value={pending} onChange={event=>setPending(event.currentTarget.value)}>
+  <><label>选择工艺 <select aria-label="选择工艺" value={pending} onChange={event=>setPending(event.currentTarget.value)}>
    <option value="">请选择</option><option value="printing">印花</option><option value="embroidery">绣花</option>
    {choices.map(choice=><option key={choice.id} value={choice.id}>{choice.definition.name}</option>)}
-  </select></label> <Button type="button" disabled={!pending} onClick={add}>添加本道工艺</Button></>}
+  </select></label> <Button type="button" disabled={!pending} onClick={add}>添加本道工艺</Button></>
   {error&&<p role="status">{error}</p>}
   {selected.length===0&&<p>无二次工艺</p>}
   {developmentCraftRequirementOptions(document).map(({key,label},index)=>{

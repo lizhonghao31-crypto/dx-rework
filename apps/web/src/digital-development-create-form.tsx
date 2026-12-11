@@ -263,7 +263,7 @@ export function DevelopmentCreateForm({options,existingDraft,onCancel,onCreated}
       fileKind={fileKind} setFileKind={setFileKind}
       issue={id=>mainFabricIssues.find(x=>id===`development-${x.materialId}-${x.field}`)?.message} fileIdentity={fileIdentity}
       metadataPath={id=>pictures.some(p=>p.id===id)?undefined:pathFor(id)&&pathFor(id)+"/metadata"}
-      creationView={step===1?"sheet":"requirements"} allowExternalWash={document.craft==="无"&&!document.craftSteps?.length} materialSupplierCatalog allowMissingFabricWidth
+      creationView={step===1?"sheet":"requirements"} allowExternalWash materialSupplierCatalog allowMissingFabricWidth
       uploadHelp="选择后可预览，保存草稿或发布时上传；失败资料仍保留。"
       patternSection={step===2?<DevelopmentPatternLink busy={busy} preparing onSelection={selectPattern} selectedCategoryId={document.patternCategoryId??""}
         onCategoryChange={id=>edit({patternCategoryId:id||null})}/>:null}/>

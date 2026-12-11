@@ -70,7 +70,7 @@ export function buildFirstDevelopmentOrderTime(input:{
   const {operation,document,company,observedAt}=input;
   if(document.quotationMode!=="automatic_v1"||!document.customerOrderDraft
       ||document.customerOrderDraft.withOrder||document.customerOrderDraft.stage==="preorder"
-      ||document.washing!=="免洗"&&(document.washing!=="外洗"||document.craft!=="无"||Boolean(document.craftSteps?.length))) {
+      ||(document.washing!=="免洗"&&document.washing!=="外洗")) {
     throw new ApplicationError("DEVELOPMENT_PILOT_SCOPE","当前只核算本阶段纯开发首轮样板",403);
   }
   const plan=FrozenOrderTimePlanSchema.parse({version:"order-time-plan-v1",company,overrides:{},revision:1});
