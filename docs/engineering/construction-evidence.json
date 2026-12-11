@@ -2,7 +2,7 @@
   "version": 1,
   "base": "27992070e0b5ac3970642741f7ec1a45d066109f",
   "risk": "full",
-  "sourceFingerprint": "be865028a8dd2ad9f62f946906bad544730ebb17fee689c348dc0d75247a1b5d",
+  "sourceFingerprint": "09b560f69d4c81722d0309f4d75a6cf5d50a19fe960ccfe8eb6d6b7bffe22912",
   "rules": [
     {
       "rule": "同一实收的质检可再登记，当前结果按登记顺序，不按补报业务时刻。",
@@ -138,42 +138,51 @@
         "qc58-p2-browser",
         "qc58-p2-unsaved"
       ]
+    },
+    {
+      "rule": "复检数据库夹具不应在旧 C2 正式时效设置用例之前提交公司级时效标准。",
+      "source": "GitHub #1225 Full 48886878701 的映射 PostgreSQL 失败与同配置本地前后对照。",
+      "writes": [
+        "tests/integration/m2b-first-development-postgres.test.ts#isolatedFixture"
+      ],
+      "reads": [
+        "tests/integration/m2b-first-development-postgres.test.ts#formalStandards",
+        "apps/api/src/production-platform/formal-order-service.ts#saveSettings"
+      ],
+      "initialization": "复检的合成订单、合成时效标准和两条检查事件在一个回滚事务内，事务结束后验证标准集合完全不变。",
+      "dateAndPermission": "保持旧 C2 的 expectedVersion:0、接入身份和读写权限不变。仅测试夹具隔离，不改服务、迁移、并发预算或性能断言。",
+      "expectation": "旧版复检前标准为空、后为版本 1，C2 返回 409；底版 C2 首次设置成功。修复后同文件全 23 项通过，包括原登记顺序断言、旧 C2 的 200 及后续实办。",
+      "oldTests": [
+        "tests/integration/m2b-first-development-postgres.test.ts"
+      ],
+      "checks": [
+        "qc58-postgres"
+      ]
     }
   ],
   "checks": [
     {
       "id": "qc58-postgres",
       "kind": "tests",
-      "command": "bash tools/run-targeted-pg.sh pg repo",
+      "command": "bash tools/run-canonical.sh fixed-candidate (canonical --full-gate mapped runner restricted to the entire m2b-first-development-postgres.test.ts file; no test-name filter)",
       "status": "passed",
       "exitCode": 0,
-      "log": "/dev/shm/dx-pr5-qc/raw/pg-tests.log",
-      "logSha256": "610f686de7c03356016502472fba4235f1cb1c430f4266ade7cc9f326ca7d80a",
-      "startedAt": "2026-12-11T21:14:24Z",
-      "endedAt": "2026-12-11T21:14:28Z",
-      "testedHead": "d67e83a4a4d1f881c8456211185215300261255c",
-      "sourceFingerprint": "2b816b4347eb7ff28558d925968dca15c56812ea8edbdd2c775e6cfaa82eca77",
-      "context": "Reused original actual PostgreSQL named migration-index case. It writes the two fixture events directly with SQL and reads registration order. The pinned migration, fixture, and assertion inputs are unchanged.",
-      "passed": 1,
+      "passed": 23,
       "failed": 0,
-      "skipped": 22,
+      "skipped": 0,
+      "log": "/dev/shm/dx-pr5-qc/qc58-c2/raw/fixed-candidate.log",
+      "logSha256": "4f08b18f03fc60cd6554637b6dccfcb863b5f084d70593175956fd68899196bd",
+      "startedAt": "2026-12-11T22:40:08Z",
+      "endedAt": "2026-12-11T22:41:17Z",
+      "testedHead": "fc4924888c839cf54f8dea782a0ca973f43aed6e",
+      "sourceFingerprint": "09b560f69d4c81722d0309f4d75a6cf5d50a19fe960ccfe8eb6d6b7bffe22912",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ca9272cd9e4107dccbcaef10cf9c9e6ee1399493752449917de0d1577f30f313"
+          "sha256": "8c5d2a75cf35497994452e0d7ef2104975d172042ce2196db1d82140fadb9b57"
         }
       ],
-      "inputPaths": [
-        "apps/api/migrations",
-        "apps/api/src/platform/migration-manifest.json",
-        "tests/integration/m2b-first-development-postgres.test.ts",
-        "tests/helpers/owned-postgres-schema.ts",
-        "scripts/test-resource-contract.mjs",
-        "scripts/test-database-safety.mjs",
-        "vitest.postgres-immediate.config.ts",
-        "scripts/test-execution-config.mjs"
-      ],
-      "inputFingerprint": "2f70a6ae085ea4caeb16a91eb3eb031d0858059fca8f65124824d99d58bf9586"
+      "context": "Canonical mapped PostgreSQL runner, vitest.postgres-immediate.config.ts, Node 22.22.2, one worker, marked isolated PostgreSQL 16. The complete suite has 23 passes including arrival inspection and old C2 formal settings, with owned schema cleanup confirmed."
     },
     {
       "id": "qc58-maintenance",
@@ -187,7 +196,7 @@
       "endedAt": "2026-12-11T21:15:25Z",
       "testedHead": "d67e83a4a4d1f881c8456211185215300261255c",
       "sourceFingerprint": "2b816b4347eb7ff28558d925968dca15c56812ea8edbdd2c775e6cfaa82eca77",
-      "context": "Reused formal 0275 to 0276 maintenance receipt. Exact migration, manifest, index, runner, and preflight files have not changed.",
+      "context": "Reused formal 0275 to 0276 maintenance receipt. Exact migration, manifest, index, runner, and preflight files have not changed. Reused after the QC58 integration-test fixture change; the recorded inputs are byte-for-byte unchanged.",
       "inputPaths": [
         "apps/api/migrations",
         "apps/api/src/platform/migration-manifest.json",
@@ -211,7 +220,7 @@
       "endedAt": "2026-12-11T22:07:19Z",
       "testedHead": "1313e919ecfff32f6538159a09f2c8ab96cae351",
       "sourceFingerprint": "be865028a8dd2ad9f62f946906bad544730ebb17fee689c348dc0d75247a1b5d",
-      "context": "Node 22, targeted C3 legacy first hashes, action state, retention selection, existing recovery, configuration OFF and 0276 fingerprint.",
+      "context": "Node 22, targeted C3 legacy first hashes, action state, retention selection, existing recovery, configuration OFF and 0276 fingerprint. Reused after the QC58 integration-test fixture change; the recorded inputs are byte-for-byte unchanged.",
       "passed": 19,
       "failed": 0,
       "skipped": 188,
@@ -220,7 +229,19 @@
           "format": "vitest-json",
           "sha256": "df7e92b1a984fa292bd2c9c10daa8153b48ced3e93ed02a1db18eef50b81f24f"
         }
-      ]
+      ],
+      "inputPaths": [
+        "apps",
+        "packages",
+        "package.json",
+        "package-lock.json",
+        ".node-version",
+        "scripts/deploy/lib.sh",
+        "tests/unit",
+        "scripts",
+        "vitest.config.ts"
+      ],
+      "inputFingerprint": "f6e5dc9be016661cde1a1388359808a1672e66813b51008b20e744df7d6829ec"
     },
     {
       "id": "qc58-first-intent-browser",
@@ -234,7 +255,16 @@
       "endedAt": "2026-12-11T22:06:48Z",
       "testedHead": "1313e919ecfff32f6538159a09f2c8ab96cae351",
       "sourceFingerprint": "be865028a8dd2ad9f62f946906bad544730ebb17fee689c348dc0d75247a1b5d",
-      "context": "Chromium original UI and PostgreSQL. A committed first response is deliberately discarded, an edited new key is rejected, the original key replays, explicit reinspection adds exactly one."
+      "context": "Chromium original UI and PostgreSQL. A committed first response is deliberately discarded, an edited new key is rejected, the original key replays, explicit reinspection adds exactly one. Reused after the QC58 integration-test fixture change; the recorded inputs are byte-for-byte unchanged.",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "package.json",
+        "package-lock.json",
+        ".node-version",
+        "scripts/deploy/lib.sh"
+      ],
+      "inputFingerprint": "e164bff81984a0a054209c779e55cffee873eea65183a701158e073451ec7017"
     },
     {
       "id": "qc58-first-intent-legacy-replay",
@@ -248,7 +278,16 @@
       "endedAt": "2026-12-11T22:06:48Z",
       "testedHead": "1313e919ecfff32f6538159a09f2c8ab96cae351",
       "sourceFingerprint": "be865028a8dd2ad9f62f946906bad544730ebb17fee689c348dc0d75247a1b5d",
-      "context": "Normal authenticated API of the new exact candidate reads an original first receipt committed by the previous product head; live database confirms same event and zero writes."
+      "context": "Normal authenticated API of the new exact candidate reads an original first receipt committed by the previous product head; live database confirms same event and zero writes. Reused after the QC58 integration-test fixture change; the recorded inputs are byte-for-byte unchanged.",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "package.json",
+        "package-lock.json",
+        ".node-version",
+        "scripts/deploy/lib.sh"
+      ],
+      "inputFingerprint": "e164bff81984a0a054209c779e55cffee873eea65183a701158e073451ec7017"
     },
     {
       "id": "qc58-p2-browser",
@@ -262,7 +301,16 @@
       "endedAt": "2026-12-11T22:06:48Z",
       "testedHead": "1313e919ecfff32f6538159a09f2c8ab96cae351",
       "sourceFingerprint": "be865028a8dd2ad9f62f946906bad544730ebb17fee689c348dc0d75247a1b5d",
-      "context": "Previous P2 repeated on real Chromium/PG with explicit intent. Commit-before-loss, no refresh writes, same-key replay, intentional third check, prior photograph bytes and downstream facts unchanged."
+      "context": "Previous P2 repeated on real Chromium/PG with explicit intent. Commit-before-loss, no refresh writes, same-key replay, intentional third check, prior photograph bytes and downstream facts unchanged. Reused after the QC58 integration-test fixture change; the recorded inputs are byte-for-byte unchanged.",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "package.json",
+        "package-lock.json",
+        ".node-version",
+        "scripts/deploy/lib.sh"
+      ],
+      "inputFingerprint": "e164bff81984a0a054209c779e55cffee873eea65183a701158e073451ec7017"
     },
     {
       "id": "qc58-p2-unsaved",
@@ -276,7 +324,16 @@
       "endedAt": "2026-12-11T22:06:48Z",
       "testedHead": "1313e919ecfff32f6538159a09f2c8ab96cae351",
       "sourceFingerprint": "be865028a8dd2ad9f62f946906bad544730ebb17fee689c348dc0d75247a1b5d",
-      "context": "Previous P2 repeated with abort-before-arrival. Explicit same-body and same-key confirmation creates exactly one record, no new key."
+      "context": "Previous P2 repeated with abort-before-arrival. Explicit same-body and same-key confirmation creates exactly one record, no new key. Reused after the QC58 integration-test fixture change; the recorded inputs are byte-for-byte unchanged.",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "package.json",
+        "package-lock.json",
+        ".node-version",
+        "scripts/deploy/lib.sh"
+      ],
+      "inputFingerprint": "e164bff81984a0a054209c779e55cffee873eea65183a701158e073451ec7017"
     }
   ]
 }
