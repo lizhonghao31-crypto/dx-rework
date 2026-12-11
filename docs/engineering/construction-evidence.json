@@ -2,7 +2,7 @@
   "version": 1,
   "base": "832cdcc3a9878cba73c9d6f7176e9a2f5a9dd4fb",
   "risk": "full",
-  "sourceFingerprint": "38bdc20cab4c4e8778c42c10e22918c35c353a0478ae6988c65c84dc623d9c29",
+  "sourceFingerprint": "17e7e9bcb0e27a8525f9255fa625787e0a3d89fbbf863ad9f757b2c13b2d022d",
   "rules": [
     {
       "rule": "带合法工艺或只外洗的纯开发仍从原接单办理",
@@ -211,21 +211,42 @@
       "checks": [
         "combo-numbered-and-stopped-pg"
       ]
+    },
+    {
+      "rule": "同一仍合格的报价厂只改电话备注时继续采用已批原价，真实业务变更保留原拒绝",
+      "source": "PR #1224 Codex Review 4893322898 与本轮协调确认。固定 Release 的完工同样严格匹配目录版本，本处获准例外不冒称 Release 已支持；Main 选厂仍取真实启用加工厂。",
+      "initialization": "原合成印花外发从已实收检查点新办一笔 4.10 报价，原审批人批准，原许可供应商入口只改电话与备注。直接复用同一工序和原待办作红绿。",
+      "dateAndPermission": "只对已采用批准后的可用性作判断，不改报价送审和批准、采购权限、历史快照。供应商身份、加工厂类型和有效资格继续核查；所有非允许字段及中间版本仍严格。",
+      "writes": [
+        "apps/api/src/production-platform/native-development-craft-price.ts",
+        "tests/integration/m2b-first-development-postgres.test.ts"
+      ],
+      "reads": [
+        "apps/api/src/production-platform/native-development-craft-handoff.ts",
+        "apps/api/src/production-platform/native-development-craft-service.ts"
+      ],
+      "oldTests": [
+        "tests/integration/m2b-first-development-postgres.test.ts"
+      ],
+      "expectation": "无写报价或供应商快照。工人原待办采用同一价格同一厂家和已批决定完成，下一原设计确认，原文员收到同一回样。当前停用、支持工艺真的变更或中途曾停用仍拒。",
+      "checks": [
+        "combo-numbered-and-stopped-pg"
+      ]
     }
   ],
   "checks": [
     {
       "id": "combo-numbered-and-stopped-pg",
       "command": "node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts tests/integration/m2b-first-development-postgres.test.ts --testNamePattern \"original numbered|stopped pure development lets|pins development craft work|original designer use a saved PDF|rejects PLT on the old generic upload\" --maxWorkers=1 --reporter=verbose --reporter=json --outputFile.json=<raw>/pg-result.json",
-      "context": "定向 PostgreSQL 在当前测试源码执行。两条 Review 名称及三表单分支、停收同角色、原 PLT 拒绝；未选的用例不计通过。",
+      "context": "同一精确来源的 PostgreSQL。具名用例覆盖批准后的供应商电话备注、保持并实收，真实停用和非联系业务变化仍拒，另有同组原有退回及定位边界。",
       "status": "passed",
       "exitCode": 0,
-      "sourceFingerprint": "38bdc20cab4c4e8778c42c10e22918c35c353a0478ae6988c65c84dc623d9c29",
-      "testedHead": "b1dd8ceadae73158c6b94610a37f2431916359b8",
-      "log": "/dev/shm/dx-m4-combo/review-fixed/raw/pg-run.log",
-      "logSha256": "ecb161a957fdbfa7d0ca0f061264c2f3d049be214a989cfd5ea2d1cb0e2e6298",
-      "startedAt": "2026-12-11T19:59:26.764692135Z",
-      "endedAt": "2026-12-11T19:59:47.771543929Z",
+      "sourceFingerprint": "17e7e9bcb0e27a8525f9255fa625787e0a3d89fbbf863ad9f757b2c13b2d022d",
+      "testedHead": "cc8bb291a60512187b3ce4851a7c110c9853167c",
+      "log": "/dev/shm/dx-m4-combo/supplier-final/raw/pg-run.log",
+      "logSha256": "442386c6ab5ff53a49093e7b51e6fc0d5a5485e15671d277b5e1d2da37c3b369",
+      "startedAt": "2026-12-11T20:21:00.262898604Z",
+      "endedAt": "2026-12-11T20:21:20.556061410Z",
       "kind": "tests",
       "passed": 7,
       "failed": 0,
@@ -233,22 +254,22 @@
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "b6521a80746b3a21433f0666e85b0ea9cff84e506dbf1b4a24b3877d0dbe5dd4"
+          "sha256": "ab1a9735e6130072da0b65eda000d34f6de344a1c1b221bb8ec24ef184a0e5d7"
         }
       ]
     },
     {
       "id": "craft-maintenance-units",
       "command": "node node_modules/vitest/vitest.mjs run tests/unit/native-development-craft-basis.test.ts tests/unit/main-maintenance-plan.test.ts --maxWorkers=1 --reporter=verbose --reporter=json --outputFile.json=<raw>/unit-result.json",
-      "context": "实际维护唯一登记、历史摘要、前置依赖以及工序主身份；与冻结产品只多本次 PostgreSQL 回归。",
+      "context": "当前来源的 168 项原维护校验和工序身份。没有加迁移、调整历史 SQL，保留此前精确前序实测。",
       "status": "passed",
       "exitCode": 0,
-      "sourceFingerprint": "38bdc20cab4c4e8778c42c10e22918c35c353a0478ae6988c65c84dc623d9c29",
-      "testedHead": "b1dd8ceadae73158c6b94610a37f2431916359b8",
-      "log": "/dev/shm/dx-m4-combo/review-fixed/raw/unit-run.log",
-      "logSha256": "f18e3ba7dcb73781263925fe7623a24d3fc486353f1243ea53bff4565cadeed7",
-      "startedAt": "2026-12-11T19:59:26.766178618Z",
-      "endedAt": "2026-12-11T19:59:34.035954788Z",
+      "sourceFingerprint": "17e7e9bcb0e27a8525f9255fa625787e0a3d89fbbf863ad9f757b2c13b2d022d",
+      "testedHead": "cc8bb291a60512187b3ce4851a7c110c9853167c",
+      "log": "/dev/shm/dx-m4-combo/supplier-final/raw/unit-run.log",
+      "logSha256": "9036572ab268dc1c60de23c5631c049f427360aeff305c2766df3d22e475e2ea",
+      "startedAt": "2026-12-11T20:19:45.129211124Z",
+      "endedAt": "2026-12-11T20:19:50.881186592Z",
       "kind": "tests",
       "passed": 168,
       "failed": 0,
@@ -256,7 +277,7 @@
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "d6f30dbd499862d77e23e4acbe4ac041a474098d6943b67d5491ee38e5c9ac4c"
+          "sha256": "23d467985c628b149445e6f38b3af487d2bd9e3ec82d17532a42626e3e131a92"
         }
       ]
     },
