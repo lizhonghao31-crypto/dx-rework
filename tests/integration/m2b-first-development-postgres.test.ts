@@ -1,3 +1,6 @@
+import {completeNativeDevelopmentCraft,confirmNativeDevelopmentCraft,receiveNativeDevelopmentCraft} from "../../apps/api/src/production-platform/native-development-craft-handoff.js";
+import {captureNativeDevelopmentCraft,plannedNativeDevelopmentCraft,nativeCraftRequirementFingerprint} from "../../apps/api/src/production-platform/native-development-craft-basis.js";
+import {nativeCraftWorkPrice,nativeCraftPreviousSamplePrice} from "../../apps/api/src/production-platform/native-development-craft-price.js";
 import {C2NativeTechnicalReview} from "../../apps/api/src/production-platform/c2-native-technical-review.js";
 import { spawn, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -355,12 +358,12 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     expect((await db.query("SELECT count(*)::int total FROM digital_order_number_claims")).rows[0].total).toBe(0);
   });
 
-  async function seedInstructionOrder(merchant: string, preConfirmation = false, revision = false, pureTail: boolean | "changes" | "board" | "return" | "foreign" = false, unassignedClerk = false) {
+  async function seedInstructionOrder(merchant: string, preConfirmation = false, revision = false, pureTail: boolean | "changes" | "board" | "return" | "foreign" = false, unassignedClerk = false, craftFixture?:{quoteId:string;rowId:string}) {
     const source = randomUUID(), order = randomUUID(), task = randomUUID(), route = randomUUID();
     const board = randomUUID(), round = randomUUID(), plan = randomUUID(), standard = randomUUID();
     const pureReviewSuffix=pureTail==="changes"?"57":pureTail==="return"?"14":pureTail==="board"?"16":pureTail==="foreign"?"16FOREIGN":"";
-    const style = unassignedClerk ? "M2B-STOPPED-CLERK-DISPATCH" : pureTail ? "M2B-STOPPED-TAIL-001"+pureReviewSuffix : revision ? "C2-REVISION-001" : preConfirmation ? "C2-PREPARATION-NEW" : "C2-CANONICAL-001";
-    const customer = unassignedClerk ? "M2BCLERKDISPATCH" : pureTail ? "M2BSTOPPEDTAIL"+pureReviewSuffix : revision ? "C2REVISION" : preConfirmation ? "C2PREPARATION" : "C2CANONICAL", date = "2027-04-20";
+    const style = craftFixture ? "C2-SYNTHETIC-CRAFT" : unassignedClerk ? "M2B-STOPPED-CLERK-DISPATCH" : pureTail ? "M2B-STOPPED-TAIL-001"+pureReviewSuffix : revision ? "C2-REVISION-001" : preConfirmation ? "C2-PREPARATION-NEW" : "C2-CANONICAL-001";
+    const customer = craftFixture ? "C2SYNTHETICCRAFT" : unassignedClerk ? "M2BCLERKDISPATCH" : pureTail ? "M2BSTOPPEDTAIL"+pureReviewSuffix : revision ? "C2REVISION" : preConfirmation ? "C2PREPARATION" : "C2CANONICAL", date = "2027-04-20";
     const time = { now: "2027-01-09T15:30:00.000Z", scenarioId: null, revision: 0 };
     const orderDraft = { customerCode: customer, productGroup: "男装", designStyleNo: "", temporaryStyleNo: null,
       orderDate: "2027-01-09", contractDeliveryDate: null, lines: [{
@@ -375,7 +378,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       interlining: "", placketInterlining: "", sewingThread: "", buttonholeThread: "",
       stitchDensity: "", washingIroning: "", packaging: "", formalSizes: "M", casualSizes: "",
       mainLabel: false, mainLabelMethod: "", sizeLabel: false, careLabel: false,
-      instructions: "C2 original development source", craft: "无", washing: "免洗", materials: pureTail==="changes"||pureTail==="board"||pureTail==="return"?[main]:[], files: [],
+      instructions: "C2 original development source", craft: craftFixture?"印花":"无", washing: "免洗", materials: pureTail==="changes"||pureTail==="board"||pureTail==="return"?[main]:[], files: [],
       customerOrderDraft: { withOrder: false, order: orderDraft },
     });
     const reminder = { enabled: false, percent: 70 };
@@ -432,7 +435,10 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
         WHERE source_id=$1`, [source, time.now, task, JSON.stringify({ ...document,
         customerOrderDraft: { withOrder: false, order: { ...orderDraft, designStyleNo: style } } })]);
       await client.query(`INSERT INTO digital_quotation_documents(quote_id,source_id,version,document,assignments,assembly,updated_by)
-        VALUES($1,$2,1,'{}','[]','{"roundNumber":1,"sourceVersion":2}',$3)`, [randomUUID(), source, candidate]);
+        VALUES($1,$2,1,$4,$5,$6,$3)`, [craftFixture?.quoteId??randomUUID(), source, candidate,
+        craftFixture?{rows:[{rowId:craftFixture.rowId,unit:"件",unitPrice:""}]}:{},
+        JSON.stringify(craftFixture?[{rowId:craftFixture.rowId,technicalAssigneeId:null,priceAssigneeId:cutter,priceRole:"pattern_room_worker"}]:[]),
+        {roundNumber:1,sourceVersion:2,...(craftFixture?{rows:{[craftFixture.rowId]:{kind:"craft",stage:"development",sourceRef:"craft:printing",basis:"fixture"}}}:{})}]);
       if (preConfirmation) {
         // This is upstream fixture data only (prior development publication).
         // Neither formal confirmation nor preparation adoption is fixture-written.
@@ -475,6 +481,179 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       client.release();
     }
   }
+
+  it("pins development craft work and successive prices to the same published step, adopted approval and receipt", async () => {
+    const quoteId=randomUUID(),rowId=randomUUID(),bogusStepId=randomUUID();
+    const seeded=await seedInstructionOrder(merchandiser,true,false,false,false,{quoteId,rowId});
+    const other=await seedInstructionOrder(merchandiser,true);
+    const client=await db.connect();
+    const at="2027-01-10T07:00:00.000Z";
+    try{
+      await client.query("BEGIN");
+      await client.query("INSERT INTO access_security_policy(policy_key,dingtalk_corp_id) VALUES('primary',$1) ON CONFLICT DO NOTHING",[corp]);
+      expect((await client.query("SELECT access_is_root_actor($1) AS allowed",[root])).rows[0]?.allowed).toBe(true);
+      const original=(await client.query<{document:DevelopmentDocument}>(
+        "SELECT document FROM digital_development_documents WHERE source_id=$1",[seeded.source])).rows[0]!.document;
+      const basis=plannedNativeDevelopmentCraft(original)![0]!;
+      const hash=nativeCraftRequirementFingerprint(basis);
+      const reject=async (run:()=>Promise<unknown>,code="23514")=>{
+        await client.query("SAVEPOINT bad_craft");
+        try{await expect(run()).rejects.toMatchObject({code});}
+        finally{await client.query("ROLLBACK TO SAVEPOINT bad_craft");await client.query("RELEASE SAVEPOINT bad_craft");}
+      };
+      const capture=(source:string,row:string)=>client.query(`INSERT INTO digital_development_craft_steps
+        (step_id,source_id,round_number,document_version,position,step_key,kind,basis,quote_id,quote_row_id)
+        VALUES($1,$2,1,2,1,'printing','printing',$3,$4,$5)`,[bogusStepId,source,basis,quoteId,row]);
+      await reject(()=>capture(other.source,rowId));
+      await reject(()=>capture(seeded.source,randomUUID()));
+      const captured=await captureNativeDevelopmentCraft(client,seeded.source,2);
+      expect(captured).toHaveLength(1);
+      expect(captured[0]).toMatchObject({basis,quoteRowId:rowId});
+      expect(await captureNativeDevelopmentCraft(client,seeded.source,2)).toEqual(captured);
+      const stepId=captured[0]!.stepId;
+      await reject(()=>client.query("UPDATE digital_development_craft_steps SET position=2 WHERE step_id=$1",[stepId]),"55000");
+
+      const makeTask=async (attemptId:string,phase:"work"|"confirmation"|"receipt",source=seeded.source)=>{
+        const task=randomUUID();
+        const [kind,role,id]=phase==="work"?["development_printing","pattern_room_worker",cutter]:
+          phase==="confirmation"?["development_craft_confirmation","sample_designer",candidate]:
+          ["development_craft_clerk_receipt","development_clerk",retainedClerk];
+        await client.query(`INSERT INTO digital_production_task_access(task_id,source_id,task_kind,required_role,assignee_id,created_by)
+          VALUES($1,$2,$3,$4,$5,$5)`,[task,source,kind,role,id]);
+        await client.query(`INSERT INTO digital_production_tasks(task_id,node_key,route_version,occurrence,state,route_instance_id)
+          VALUES($1,$2,1,1,'ready',$3)`,[task,kind,attemptId]);
+        return task;
+      };
+      const addAttempt=async (n:number,choice:"initial"|"keep"|"requote",previousSample?:string,previousPrice?:string)=>{
+        const attempt=randomUUID(),task=await makeTask(attempt,"work");
+        await client.query(`INSERT INTO digital_development_craft_attempts
+          (attempt_id,step_id,attempt_no,work_task_id,previous_sample_id,price_choice,original_decision_id)
+          VALUES($1,$2,$3,$4,$5,$6,$7)`,[attempt,stepId,n,task,previousSample??null,choice,previousPrice??null]);
+        await client.query("INSERT INTO digital_development_craft_task_positions VALUES($1,$2,'work')",[task,attempt]);
+        return {attempt,task,identity:{sourceId:seeded.source,stepId,workTaskId:task}};
+      };
+      const revise=async (attempt:string,rev:number,amount:string,submitted:boolean)=>{
+        await client.query(`INSERT INTO digital_development_craft_quote_revisions
+          (step_id,revision,attempt_id,basis_hash,quoted_by,submitted_to,unit_price,recorded_at)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[stepId,rev,attempt,hash,cutter,submitted?root:null,amount,at]);
+      };
+      const approve=async (rev:number,price:string)=>{
+        const decision=randomUUID();
+        await client.query(`INSERT INTO digital_development_craft_quote_decisions
+          (decision_id,step_id,revision,decision,decided_by,decision_authority,decided_at)
+          VALUES($1,$2,$3,'approved',$4,'root_superuser',$5)`,[decision,stepId,rev,root,at]);
+        await client.query(`UPDATE digital_quotation_documents SET version=version+1,
+          document=jsonb_set(document,'{rows,0,unitPrice}',to_jsonb($2::text)),
+          price_sources=jsonb_build_object($3::text,jsonb_build_object('secondaryCraftDecisionId',$4::uuid))
+          WHERE quote_id=$1`,[quoteId,price,rowId,decision]);
+        return decision;
+      };
+      const fact=async (task:string,kind:string,body:Record<string,string>,actor:string)=>{
+        const id=randomUUID();
+        await client.query(`INSERT INTO digital_development_route_facts(fact_id,source_id,task_id,route_version,kind,payload,actor_id)
+           VALUES($1,$2,$3,1,$4,$5,$6)`,[id,seeded.source,task,kind,body,actor]);
+        return id;
+      };
+      const actor=(id:string,role:string)=>({actorId:id,actorRoles:[role],authorizationCapability:"todo:view",
+        authorizationCapabilities:["todo:view"],requestId:randomUUID()});
+      await client.query(`INSERT INTO digital_development_material_verifications
+        (source_id,round_number,version,document_version,task_id,entries,applied_entries,changed_by)
+        SELECT source_id,1,1,version,task_id,'[]','[]',$2 FROM digital_development_documents WHERE source_id=$1`,[seeded.source,retainedClerk]);
+      const settle=async (work:Awaited<ReturnType<typeof addAttempt>>,approval:string)=>{
+        await client.query(`INSERT INTO digital_production_task_conditions(task_id,condition_key,stage)
+          VALUES($1,'business_recorded','completion')`,[work.task]);
+        const photo=randomUUID();
+        await client.query(`INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at)
+          VALUES($1,$2,'synthetic-craft.png','image/png',1,repeat('a',64),$3,'ready',$4)`,[photo,"synthetic/"+photo,cutter,at]);
+        await client.query(`INSERT INTO digital_development_upload_purposes(attachment_id,source_id,task_id,purpose)
+          VALUES($1,$2,$3,'工艺回样照片')`,[photo,seeded.source,work.task]);
+        const params={db:client,actor:actor(cutter,"pattern_room_worker"),source:seeded.source,key:randomUUID(),now:at,
+          input:{taskId:work.task,stepId,note:"原本道完工",attachmentIds:[photo]}};
+        await expect(completeNativeDevelopmentCraft({...params,actor:actor(retainedClerk,"development_clerk")})).rejects.toMatchObject({statusCode:404});
+        const completed=await completeNativeDevelopmentCraft(params);
+        expect(completed).toMatchObject({taskId:work.task,approvalId:approval});
+        expect(await completeNativeDevelopmentCraft(params)).toEqual(completed);
+        const handoverParams={...params,key:randomUUID(),actor:actor(candidate,"sample_designer"),
+          input:{taskId:completed.reviewTaskId,stepId,note:"原设计确认",sampleFactId:completed.sampleFactId}};
+        await expect(confirmNativeDevelopmentCraft({...handoverParams,input:{...handoverParams.input,sampleFactId:randomUUID()}})).rejects.toMatchObject({statusCode:409});
+        const handed=await confirmNativeDevelopmentCraft(handoverParams);
+        const receiptParams={...params,key:randomUUID(),actor:actor(retainedClerk,"development_clerk"),
+          input:{taskId:handed.receiptTaskId,stepId,sampleFactId:completed.sampleFactId,handoverFactId:handed.handoverFactId,note:"原文员实收"}};
+        const result=await receiveNativeDevelopmentCraft(receiptParams);
+        expect(await receiveNativeDevelopmentCraft(receiptParams)).toEqual(result);
+        await reject(()=>fact(handed.receiptTaskId,"工艺接收前退回",{stepId,reworkId:work.attempt,
+          sampleFactId:completed.sampleFactId,handoverFactId:handed.handoverFactId},candidate),"23505");
+        expect((await client.query(`SELECT attachment_id FROM digital_development_attachment_bindings
+          WHERE source_id=$1 AND attachment_id=$2`,[seeded.source,photo])).rows).toEqual([{attachment_id:photo}]);
+        return completed.sampleFactId;
+      };
+
+      const initial=await addAttempt(0,"initial");
+      const wrong=await makeTask(randomUUID(),"receipt",other.source);
+      await reject(()=>client.query("INSERT INTO digital_development_craft_task_positions VALUES($1,$2,'receipt')",[wrong,initial.attempt]));
+      await revise(initial.attempt,1,"3.70",true);
+      expect(await nativeCraftWorkPrice(client,initial.identity)).toBeNull();
+      const firstApproval=await approve(1,"3.70");
+      expect(await nativeCraftWorkPrice(client,initial.identity)).toMatchObject({decisionId:firstApproval,revision:1,unitPrice:"3.700000"});
+      const board=(await client.query<{order_id:string;current_round_id:string;task_id:string}>(`SELECT o.order_id,o.current_round_id,d.task_id
+        FROM digital_development_pattern_links l JOIN pattern_room_orders o USING(order_id)
+        JOIN digital_development_documents d USING(source_id) WHERE l.source_id=$1`,[seeded.source])).rows[0]!;
+      const boardRevision=async (round:number,document:DevelopmentDocument,marker=true)=>{
+        const nativeRound=randomUUID();
+        await client.query(`INSERT INTO pattern_room_rounds(round_id,order_id,round_type,round_index,status,category_id,price_version,category_name,
+          unit,unit_price,quantity,agreed_amount,requested_by,request_reason,reason_category)
+         SELECT $1,order_id,'rework',NULL,'pending_assignment',category_id,price_version,'打板返工','轮',NULL,NULL,NULL,
+          requested_by,'本地合成版房复版','customer_change'
+         FROM pattern_room_rounds WHERE round_id=$2`,[nativeRound,board.current_round_id]);
+        await client.query(`INSERT INTO digital_development_rounds(source_id,round_number,based_on_round,document_version,basis_version,
+          document,board_brief,route_id,native_order_id,native_round_id,material_task_id,created_by,published_at)
+         VALUES($1,$2,$2-1,$2+1,$2,$3,'{}',$4,$5,$6,$7,$8,$9)`,[seeded.source,round,document,randomUUID(),board.order_id,nativeRound,board.task_id,candidate,at]);
+        if(marker)await client.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state)
+          VALUES($1,$2,$3,'development_round_published','digital_development',$4,$5)`,
+         [randomUUID(),randomUUID(),candidate,seeded.source,{roundNumber:round,documentVersion:round+1,nativeRoundId:nativeRound,sameOrderBoardRevision:true}]);
+      };
+      // Changes only to the pattern instruction don't replace B's work task or price.
+      await boardRevision(2,{...original,instructions:"只改板房胸围"});
+      expect(await nativeCraftWorkPrice(client,initial.identity)).toMatchObject({decisionId:firstApproval,revision:1});
+      await client.query("SAVEPOINT changed_craft");
+      await boardRevision(3,{...original,craftRequirements:[{stepKey:"printing",part:"袖",specification:"新增要求",instructions:"改印花范围",attachmentIds:[]}]});
+      expect(await nativeCraftWorkPrice(client,initial.identity)).toBeNull();
+      await client.query("ROLLBACK TO SAVEPOINT changed_craft");
+      await client.query("SAVEPOINT unproved_round");
+      await boardRevision(3,original,false);
+      expect(await nativeCraftWorkPrice(client,initial.identity)).toBeNull();
+      await client.query("ROLLBACK TO SAVEPOINT unproved_round");
+      expect(await nativeCraftWorkPrice(client,{...initial.identity,sourceId:other.source})).toBeNull();
+      const firstSample=await settle(initial,firstApproval);
+      expect(await nativeCraftPreviousSamplePrice(client,initial.identity,firstSample)).toMatchObject({decisionId:firstApproval});
+
+      const restored=await addAttempt(1,"requote",firstSample,firstApproval);
+      await revise(restored.attempt,2,"8.90",false);
+      await reject(()=>approve(2,"8.90"));
+      expect(await nativeCraftWorkPrice(client,restored.identity)).toBeNull();
+      await client.query("UPDATE digital_development_craft_attempts SET restored_at=$2 WHERE attempt_id=$1",[restored.attempt,at]);
+      expect(await nativeCraftWorkPrice(client,restored.identity)).toMatchObject({decisionId:firstApproval});
+      const restoredSample=await settle(restored,firstApproval);
+      expect(await nativeCraftPreviousSamplePrice(client,restored.identity,restoredSample)).toMatchObject({decisionId:firstApproval});
+      expect(await nativeCraftPreviousSamplePrice(client,restored.identity,firstSample)).toBeNull();
+
+      await client.query("SAVEPOINT keep_branch");
+      const keptAgain=await addAttempt(2,"keep",restoredSample,firstApproval);
+      expect(await nativeCraftWorkPrice(client,keptAgain.identity)).toMatchObject({decisionId:firstApproval,unitPrice:"3.700000"});
+      await client.query("ROLLBACK TO SAVEPOINT keep_branch");
+      const replacement=await addAttempt(2,"requote",restoredSample,firstApproval);
+      await revise(replacement.attempt,3,"4.10",true);
+      await reject(()=>fact(replacement.task,"工艺完成",{stepId,reworkId:replacement.attempt,approvalId:firstApproval},cutter));
+      expect(await nativeCraftWorkPrice(client,replacement.identity)).toBeNull();
+      const newApproval=await approve(3,"4.10");
+      expect(await nativeCraftWorkPrice(client,replacement.identity)).toMatchObject({decisionId:newApproval,revision:3,unitPrice:"4.100000"});
+      await settle(replacement,newApproval);
+      expect((await client.query(`SELECT revision,unit_price::text AS price,submitted_to IS NOT NULL AS submitted
+        FROM digital_development_craft_quote_revisions WHERE step_id=$1 ORDER BY revision`,[stepId])).rows).toEqual([
+        {revision:1,price:"3.700000",submitted:true},{revision:2,price:"8.900000",submitted:false},{revision:3,price:"4.100000",submitted:true},
+      ]);
+    }finally{await client.query("ROLLBACK");client.release();}
+  });
 
   it("uses the same published clerk task for authorized assignment after stopping, without self-claim or duplicates", async () => {
     const {source,style}=await seedInstructionOrder(merchandiser,true,false,false,true);
