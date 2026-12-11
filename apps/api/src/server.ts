@@ -185,7 +185,7 @@ const nativeClerkDispatch = new FirstDevelopmentClerkDispatch(database);
 const nativeDevelopmentTodos = pilotMode === "off" ? undefined : new FirstDevelopmentTodoProvider(database,
   showOriginalReview,true,true,true,showOriginalReview,nativeCutting,continueAdmittedReview,continuePublishedPureReview,nativeClerkDispatch);
 const nativeTechnicalReview = showOriginalReview
-  ? new C2NativeTechnicalReview(database,{review:true,revise:!nativeTailReviewLocal&&!continuePublishedPureReview},
+  ? new C2NativeTechnicalReview(database,{review:true,revise:!nativeTailReviewLocal},
     undefined,!nativeTailReviewLocal&&!continuePublishedPureReview,continueAdmittedReview||continuePublishedPureReview,continuePublishedPureReview) : undefined;
 const nativeInstructionBasis=nativeTechnicalReview;
 const garmentQuality = new C3GarmentQuality(database,nativeCutting);

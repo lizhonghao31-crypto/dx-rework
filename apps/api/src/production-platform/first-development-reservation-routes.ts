@@ -191,7 +191,7 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
         const grant=await reviewFiles.createDownloadIntent(trusted,attachmentId,async file=>{
           if(file.entityType!=="digital_development"||file.entityId!==source)return false;
           const view=await sizeReview.readReview(trusted,source,getTaskId(request));
-          return Boolean((view.used??view.candidate)?.pltAttachmentIds.includes(attachmentId));
+          return Boolean((view.used??view.candidate)?.pltAttachmentIds.includes(attachmentId)||view.revisionBasis?.pltAttachmentIds.includes(attachmentId));
         },"attachment",undefined,{firstDevelopmentPaper:true,requireBound:true});
         return reply.header("cache-control","private, no-store").redirect(grant.downloadUrl);
       });

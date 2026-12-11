@@ -7,7 +7,7 @@ import {OrderTimeRuleSchema} from "@dx-rework/contracts/first-development-order-
 import {ApplicationError} from "../platform/errors.js";
 import {readC2MaterialEvidence} from "./c2-native-cutting-readiness.js";
 import {nativeFirstDevelopmentScope} from "./first-development-publication.js";
-import {stoppedPureSizeReviewScope,stoppedSizeReviewScope} from "./c2-stopped-size-review-scope.js";
+import {stoppedPureChangesReviewScope,stoppedPureSizeReviewScope,stoppedSizeReviewScope} from "./c2-stopped-size-review-scope.js";
 import {nativeChangesReviewScope} from "./c2-native-first-revision-scope.js";
 import {stoppedAdmittedFirstRound,stoppedPublishedPureFirstRound,stoppedFirstPublicationPending,stoppedFinalApprovalPending,stoppedOriginalConfirmation} from "./c2-stopped-first-round-scope.js";
 
@@ -120,7 +120,7 @@ export class FirstDevelopmentTodoProvider{
              AND ($2::uuid IS NOT NULL OR ${stoppedFinalApprovalPending})
            WHEN 'development_size_review' THEN EXISTS(
              SELECT 1 FROM digital_development_size_review_requests q
-             WHERE q.task_id=t.task_id AND q.source_id=a.source_id AND ${stoppedPureSizeReviewScope})
+             WHERE q.task_id=t.task_id AND q.source_id=a.source_id AND (${stoppedPureSizeReviewScope} OR ${stoppedPureChangesReviewScope}))
            ELSE TRUE END`:this.stoppedContinuation?`AND CASE a.task_kind
            WHEN 'development_size_review' THEN EXISTS(
              SELECT 1 FROM digital_development_size_review_requests q

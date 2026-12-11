@@ -11,10 +11,10 @@ const urls=createWebUrls(import.meta.env.BASE_URL);
 type Feedback={commentId:string;version:number;decision:"approved"|"changes_required"|"noted";
   text:string;occurredAt:string|null;occurredDate:string|null;recordedAt:string};
 type FeedbackView={sourceId:string;latestVersion:number;latestNote:Feedback|null;latestFinal:Feedback|null;
-  approvalOnly?:boolean;canRecordApproval?:boolean};
+  approvalOnly?:boolean;canRecordApproval?:boolean;canRecordChangesRequired?:boolean};
 type Artifact={artifactSetId:string;version:number;baseSizeTable:TechnicalSizeTable;pltAttachmentIds:string[]};
 type Revision={expectedDocumentVersion:number;expectedVersion:number;publishedForTask:boolean;body:TechnicalArtifactBody};
-type ReviewView={sourceId:string;taskId:string;comment:Feedback;canReuse:boolean;used:Artifact|null;candidate:Artifact|null;revision?:Revision|null;
+type ReviewView={sourceId:string;taskId:string;comment:Feedback;canReuse:boolean;used:Artifact|null;candidate:Artifact|null;revision?:Revision|null;revisionBasis?:Artifact|null;
   result:{id:string;decision:"reuse"|"revise";note:string;reviewedAt:string}|null};
 const timeFormat=new Intl.DateTimeFormat("zh-CN",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Shanghai"});
 function OriginalFeedback({row}:{row:Feedback}){
@@ -34,7 +34,9 @@ export function FirstDevelopmentCustomerFeedback({sourceId}:{sourceId:string}){
     if(!original||ctl.busy||ctl.pending)return;
     const form=new FormData(event.currentTarget);
     const decision=(event.nativeEvent as SubmitEvent).submitter?.getAttribute("value")??"noted";
-    if(decision!=="noted"&&decision!=="approved"&&decision!=="changes_required"||original.approvalOnly&&decision!=="approved"||decision==="approved"&&original.canRecordApproval===false)return;
+    if(decision!=="noted"&&decision!=="approved"&&decision!=="changes_required"||original.approvalOnly&&
+      (decision==="noted"||decision==="changes_required"&&!original.canRecordChangesRequired)||
+      decision==="approved"&&original.canRecordApproval===false)return;
     if(decision!=="noted"&&!await confirmInApp("登记为最终批复，并发给纸样师复核？"))return;
     const input=String(form.get("occurrence")??"");
     if((precision==="date"||precision==="instant")&&!input)return;
@@ -52,7 +54,7 @@ export function FirstDevelopmentCustomerFeedback({sourceId}:{sourceId:string}){
     {(ctl.pending||(!ctl.view&&ctl.error))&&<Button type="button" disabled={ctl.busy}
       onClick={async()=>{if(await ctl.submit()){setMessageText("");setEvidenceNote("");}}}>重新核对原记录</Button>}
     {ctl.view?.latestFinal?.decision==="changes_required"&&ctl.view.canRecordApproval===false&&<p>原纸样修订未完成，尚不能登记客户再次认可。</p>}
-    {ctl.view&&(!ctl.view.approvalOnly||ctl.view.canRecordApproval!==false)&&<form onSubmit={event=>void save(event)}>
+    {ctl.view&&(!ctl.view.approvalOnly||ctl.view.canRecordApproval!==false||ctl.view.canRecordChangesRequired)&&<form onSubmit={event=>void save(event)}>
       <fieldset disabled={ctl.busy||ctl.pending}>
         <label>评语<textarea required value={messageText} maxLength={4000} onChange={e=>setMessageText(e.currentTarget.value)}/></label>
         <label>依据说明<input required value={evidenceNote} maxLength={2000} onChange={e=>setEvidenceNote(e.currentTarget.value)}/></label>
@@ -64,7 +66,7 @@ export function FirstDevelopmentCustomerFeedback({sourceId}:{sourceId:string}){
         {precision==="instant"&&<label>实际反馈时刻<input required name="occurrence" type="datetime-local"/></label>}
         <div>{!ctl.view.approvalOnly&&<Button type="submit" value="noted">保存评语</Button>}
           {ctl.view.canRecordApproval!==false&&<Button type="submit" value="approved">登记最终批复：认可</Button>}
-          {!ctl.view.approvalOnly&&<Button type="submit" value="changes_required">登记最终批复：需修改</Button>}</div>
+          {(!ctl.view.approvalOnly||ctl.view.canRecordChangesRequired)&&<Button type="submit" value="changes_required">登记最终批复：需修改</Button>}</div>
       </fieldset>
     </form>}
   </section>;
@@ -143,6 +145,14 @@ export function FirstDevelopmentSizeReviewEntry({task}:{task:FirstClerkTask}){
         <tbody>{artifact.baseSizeTable.measurements.map(row=><tr key={row.pointId}><th>{row.name}</th>{row.values.map((value,index)=><td key={artifact.baseSizeTable.sizes[index]}>{value}</td>)}</tr>)}</tbody></table>
         <ul>{artifact.pltAttachmentIds.map((id,index)=><li key={id}><a href={urls.apiUrl(`${reviewPath}/attachments/${id}/download`)}>下载原纸样 {index+1}</a></li>)}</ul>
       </section>}
+      {view?.revisionBasis&&view.revisionBasis.version!==artifact?.version&&<details>
+        <summary>查看改版前纸样 · 第 {view.revisionBasis.version} 版</summary>
+        <table><thead><tr><th>测量部位</th>{view.revisionBasis.baseSizeTable.sizes.map(size=><th key={size}>{size}</th>)}</tr></thead>
+          <tbody>{view.revisionBasis.baseSizeTable.measurements.map(row=><tr key={row.pointId}><th>{row.name}</th>
+            {row.values.map((value,index)=><td key={view.revisionBasis!.baseSizeTable.sizes[index]}>{value}</td>)}</tr>)}</tbody></table>
+        <ul>{view.revisionBasis.pltAttachmentIds.map((id,index)=><li key={id}>
+          <a href={urls.apiUrl(`${reviewPath}/attachments/${id}/download`)}>下载改版前纸样 {index+1}</a></li>)}</ul>
+      </details>}
       {view?.result?<p role="status">已复核：{view.result.note}</p>:view&&!view.canReuse&&!view.revision?<p>当前没有可办理的纸样成果。</p>:null}
       {view?.revision&&!view.result&&(!view.revision.publishedForTask||editing)&&
         <ReviewRevisionFields key={view.revision.expectedVersion} revision={view.revision} reviewPath={reviewPath}

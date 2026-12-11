@@ -350,24 +350,27 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     expect((await db.query("SELECT count(*)::int total FROM digital_order_number_claims")).rows[0].total).toBe(0);
   });
 
-  async function seedInstructionOrder(merchant: string, preConfirmation = false, revision = false, pureTail = false, unassignedClerk = false) {
+  async function seedInstructionOrder(merchant: string, preConfirmation = false, revision = false, pureTail: boolean | "changes" = false, unassignedClerk = false) {
     const source = randomUUID(), order = randomUUID(), task = randomUUID(), route = randomUUID();
     const board = randomUUID(), round = randomUUID(), plan = randomUUID(), standard = randomUUID();
-    const style = unassignedClerk ? "M2B-STOPPED-CLERK-DISPATCH" : pureTail ? "M2B-STOPPED-TAIL-001" : revision ? "C2-REVISION-001" : preConfirmation ? "C2-PREPARATION-NEW" : "C2-CANONICAL-001";
-    const customer = unassignedClerk ? "M2BCLERKDISPATCH" : pureTail ? "M2BSTOPPEDTAIL" : revision ? "C2REVISION" : preConfirmation ? "C2PREPARATION" : "C2CANONICAL", date = "2027-04-20";
+    const pureReviewSuffix=pureTail==="changes"?"57":"";
+    const style = unassignedClerk ? "M2B-STOPPED-CLERK-DISPATCH" : pureTail ? "M2B-STOPPED-TAIL-001"+pureReviewSuffix : revision ? "C2-REVISION-001" : preConfirmation ? "C2-PREPARATION-NEW" : "C2-CANONICAL-001";
+    const customer = unassignedClerk ? "M2BCLERKDISPATCH" : pureTail ? "M2BSTOPPEDTAIL"+pureReviewSuffix : revision ? "C2REVISION" : preConfirmation ? "C2PREPARATION" : "C2CANONICAL", date = "2027-04-20";
     const time = { now: "2027-01-09T15:30:00.000Z", scenarioId: null, revision: 0 };
     const orderDraft = { customerCode: customer, productGroup: "男装", designStyleNo: "", temporaryStyleNo: null,
       orderDate: "2027-01-09", contractDeliveryDate: null, lines: [{
         poNumber: null, formalStyleNo: null, temporaryStyleNo: null, color: "蓝色", colorForeign: null,
         deliveryDate: null, sizes: [{ size: "M", quantity: "3" }],
       }] };
+    const main:DevelopmentMaterial={materialId:randomUUID(),category:"主布",label:"原主布",name:"原主布",supplier:"隔离",
+      width:"",weight:"",composition:"",consumption:"",quantity:"",color:"",specification:"原规格",requiredThisRound:true,available:true,expectedDate:null};
     const document = DevelopmentDocumentSchema.parse({
       template: "上衣", quantity: 7, sampleSize: "M", orderDate: "2027-01-09", returnDate: date,
       unit: "cm", sizes: ["M"], measurements: [{ name: "胸围", values: ["88"] }],
       interlining: "", placketInterlining: "", sewingThread: "", buttonholeThread: "",
       stitchDensity: "", washingIroning: "", packaging: "", formalSizes: "M", casualSizes: "",
       mainLabel: false, mainLabelMethod: "", sizeLabel: false, careLabel: false,
-      instructions: "C2 original development source", craft: "无", washing: "免洗", materials: [], files: [],
+      instructions: "C2 original development source", craft: "无", washing: "免洗", materials: pureTail==="changes"?[main]:[], files: [],
       customerOrderDraft: { withOrder: false, order: orderDraft },
     });
     const reminder = { enabled: false, percent: 70 };
@@ -757,8 +760,8 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     },true,undefined,true);
   }, 90_000);
 
-  it("stopped pure development lets the assigned original tail and designer continue without a formal order", async () => {
-    const { source } = await seedInstructionOrder(merchandiser, true, false, true);
+  async function seedStoppedPureTail(branch: true | "changes"){
+    const { source } = await seedInstructionOrder(merchandiser, true, false, branch);
     const paper = randomUUID(), sewing = randomUUID(), tail = randomUUID(), artifact = randomUUID();
     const plot = randomUUID(), photo = randomUUID(), at = "2027-01-10T00:00:00.000Z";
     const initial = await db.connect();
@@ -797,9 +800,10 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       }
       await initial.query(`INSERT INTO digital_development_artifact_heads
         (artifact_set_id,source_id,round_number,scope_ref,current_version,published_version) VALUES($1,$2,1,'整款',1,1)`,[artifact,source]);
+      const material=DevelopmentDocumentSchema.parse(document).materials[0];
       const body = {baseSizeTable:{unit:"cm",sizes:["M"],baseSize:"M",gradingNote:"",templateRef:null,
         measurements:[{pointId:randomUUID(),name:"胸围",method:"平量",tolerance:"0.5",values:["98"]}]},
-        consumptionRows:[],pltAttachmentIds:[plot],basedOnFinalComment:null,note:""};
+        consumptionRows:material?[{materialId:material.materialId,unit:"米",consumption:"1.5"}]:[],pltAttachmentIds:[plot],basedOnFinalComment:null,note:""};
       await initial.query(`INSERT INTO digital_development_artifact_versions
         (artifact_set_id,version,source_id,round_number,scope_ref,task_id,status,document_version,document_fingerprint,body,created_by,created_at)
         VALUES($1,1,$2,1,'整款',$3,'published',2,$4,$5,$6,$7)`,
@@ -811,6 +815,11 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     const payload = { taskId: tail, result: "通过", note: "本轮原样衣实际尾查", attachmentIds: [photo],
       measurements:[{name:"胸围",values:["98"]}],expectedArtifact:{id:artifact,version:1},
       craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null,actualTime:{precision:"unknown"} };
+    return {source,path,payload,tail,artifact,plot};
+  }
+
+  it("stopped pure development lets the assigned original tail and designer continue without a formal order", async () => {
+    const {source,path,payload,tail,artifact}=await seedStoppedPureTail(true);
     const approval = {roundNumber:1,scopeRef:"整款",expectedVersion:0,isFinal:true,decision:"approved",
       text:"隔离客户认可",evidenceRefs:[],evidenceNote:"原设计师登记",occurredAt:null};
     await withApi("stopped", async origin => {
@@ -835,7 +844,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       expect(await (await request(origin,candidate,path+"/technical/comments",approval,"original-designer")).json()).toEqual(approved);
       const review=await request(origin,cutter,path+"/technical/size-reviews/"+approved.reviewTaskId);
       expect(await review.json()).toMatchObject({taskId:approved.reviewTaskId,canReuse:true,comment:{commentId:approved.commentId}});
-      expect((await request(origin,candidate,path+"/technical/comments",{...approval,decision:"changes_required"},"still-deferred")).status).toBe(404);
+      expect((await request(origin,candidate,path+"/technical/comments",{...approval,decision:"changes_required"},"not-a-new-first-comment")).status).toBe(409);
     });
     expect((await db.query(`SELECT
       (SELECT count(*)::int FROM digital_development_route_facts WHERE source_id=$1 AND kind='尾查通过') AS tail,
@@ -844,6 +853,82 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       (SELECT count(*)::int FROM digital_development_size_review_requests WHERE source_id=$1) AS review,
       (SELECT count(*)::int FROM digital_production_orders WHERE source_id=$1) AS formal`,[source])).rows[0])
       .toEqual({tail:1,confirmation:1,approval:1,review:1,formal:0});
+  },90_000);
+
+  it("stopped pure development records a new first changes-required and hands off its original paper revision", async () => {
+    const {source,path,payload,artifact,plot}=await seedStoppedPureTail("changes");
+    const comments=path+"/technical/comments", writeReview=path+"/technical/size-review";
+    const change={roundNumber:1,scopeRef:"整款",expectedVersion:0,isFinal:true,decision:"changes_required",
+      text:"本轮客户实际要求修改胸围",evidenceRefs:[],evidenceNote:"原设计师登记",occurredAt:null};
+    await withApi("stopped",async origin=>{
+      const tail=await request(origin,revisionTailInspector,path+"/route",payload,"57-ready-confirmation");
+      expect(tail.status).toBe(200);
+      const {nextTaskId}=await tail.json();
+      expect(await (await request(origin,candidate,"/digital-production/tasks/"+nextTaskId)).json()).toMatchObject({sourceId:source,state:"ready"});
+      const response=await request(origin,candidate,comments,change,"57-first-changes");
+      expect(response.status,"original designer can newly record the first pure stopped changes_required").toBe(200);
+      const opened=await response.json();
+      expect(opened).toMatchObject({version:1,commentId:expect.any(String),reviewTaskId:expect.any(String)});
+      expect(await (await request(origin,candidate,comments,change,"57-first-changes")).json()).toEqual(opened);
+      expect((await request(origin,candidate,comments,{...change,text:"不得覆盖原记录"},"57-first-changes")).status).toBe(409);
+      expect((await request(origin,candidate,comments,{...change,expectedVersion:1},"57-repeat-new-key")).status).toBe(409);
+      expect((await request(origin,manager,comments,change,"57-wrong-designer")).status).toBe(403);
+      expect((await request(origin,candidate,comments,{...change,roundNumber:2},"57-wrong-round")).status).toBe(400);
+      expect((await request(origin,candidate,comments,{...change,isFinal:false,decision:"noted"},"57-no-ordinary-comment")).status).toBe(404);
+      const approval={...change,expectedVersion:1,decision:"approved",text:"客户实际复批修订后的纸样"};
+      expect((await request(origin,candidate,comments,approval,"57-early-approval")).status).toBe(409);
+      const rpath=path+"/technical/size-reviews/"+opened.reviewTaskId;
+      const todo=await request(origin,cutter,"/todos/mine?module=digital_production");
+      expect(todo.status).toBe(200);
+      expect(JSON.stringify(await todo.json())).toContain(opened.reviewTaskId);
+      expect((await request(origin,revisionTailInspector,rpath)).status).toBe(404);
+      expect((await request(origin,cutter,rpath.replace(source,randomUUID()))).status).toBe(404);
+      const initial=await (await request(origin,cutter,rpath)).json();
+      expect(initial).toMatchObject({taskId:opened.reviewTaskId,canReuse:false,comment:{commentId:opened.commentId,decision:"changes_required"},
+        candidate:{artifactSetId:artifact,version:1,pltAttachmentIds:[plot]},revisionBasis:{artifactSetId:artifact,version:1}});
+      const use={taskId:opened.reviewTaskId,expectedReviewVersion:1,finalCommentId:opened.commentId,
+        finalCommentVersion:1,decision:"reuse",artifactSetId:artifact,artifactVersion:1,note:"不能冒用旧纸样"};
+      expect((await request(origin,cutter,writeReview,use,"57-false-reuse")).status).toBe(409);
+      const current=initial.revision.body;
+      const pub={taskId:opened.reviewTaskId,expectedDocumentVersion:2,expectedVersion:1,scopeRef:"整款",action:"publish",
+        body:{...current,basedOnFinalComment:{id:opened.commentId,version:1}}};
+      const revisePath=path+"/technical/artifacts";
+      const changedMeasure=(value:string)=>({...pub,body:{...pub.body,baseSizeTable:{...current.baseSizeTable,
+        measurements:current.baseSizeTable.measurements.map((row:{values:string[]})=>({...row,values:[value]}))}}});
+      const noChange=await request(origin,cutter,revisePath,changedMeasure("98.00"),"57-noop-revision");
+      expect(noChange.status).toBe(409);
+      expect((await noChange.json()).error.message).toContain("实际修改");
+      const v2=await request(origin,cutter,revisePath,changedMeasure("100"),"57-real-revision");
+      expect(v2.status).toBe(200);
+      expect(await v2.json()).toMatchObject({artifactSetId:artifact,version:2,status:"published"});
+      expect((await request(origin,candidate,comments,approval,"57-before-revision-completed")).status).toBe(409);
+      expect(await (await request(origin,cutter,rpath)).json()).toMatchObject({candidate:{version:2},revisionBasis:{version:1},
+        revision:{publishedForTask:true}});
+      const adopted=await request(origin,cutter,writeReview,{...use,decision:"revise",artifactVersion:2,note:"实际改为100，交原设计师复批"},"57-revision-complete");
+      expect(adopted.status).toBe(200);
+      expect(await (await request(origin,candidate,comments)).json()).toMatchObject({canRecordApproval:true,canRecordChangesRequired:false});
+      const second=await request(origin,candidate,comments,approval,"57-client-reapproval");
+      expect(second.status).toBe(200);
+      const approved=await second.json();
+      expect(approved.version).toBe(2);
+      expect(approved.reviewTaskId).not.toBe(opened.reviewTaskId);
+      expect(await (await request(origin,cutter,rpath)).json()).toMatchObject({used:{version:2},revisionBasis:{version:1},result:{decision:"revise"}});
+      const r2=path+"/technical/size-reviews/"+approved.reviewTaskId;
+      expect(await (await request(origin,cutter,r2)).json()).toMatchObject({canReuse:true,candidate:{version:2},comment:{commentId:approved.commentId}});
+      expect((await request(origin,cutter,writeReview,{...use,taskId:approved.reviewTaskId,finalCommentId:approved.commentId,
+        finalCommentVersion:2},"57-old-artifact")).status).toBe(409);
+      const final=await request(origin,cutter,writeReview,{...use,taskId:approved.reviewTaskId,finalCommentId:approved.commentId,
+        finalCommentVersion:2,artifactVersion:2,note:"按原复批采用胸围100"},"57-adopt-reviewed");
+      expect(final.status).toBe(200);
+      expect(await final.json()).toMatchObject({adoptedArtifactVersion:2});
+      expect(await (await request(origin,candidate,comments,change,"57-first-changes")).json()).toEqual(opened);
+    });
+    expect((await db.query(`SELECT
+      (SELECT count(*)::int FROM digital_development_final_comments WHERE source_id=$1) AS comments,
+      (SELECT count(*)::int FROM digital_development_size_review_requests WHERE source_id=$1) AS reviews,
+      (SELECT count(*)::int FROM digital_development_artifact_versions WHERE source_id=$1) AS artifact_versions,
+      (SELECT count(*)::int FROM digital_production_orders WHERE source_id=$1) AS formal`,[source])).rows[0])
+      .toEqual({comments:2,reviews:2,artifact_versions:2,formal:0});
   },90_000);
 
   it("C2 keeps the original changes-required review actionable and refuses reapproval before revision", async () => {

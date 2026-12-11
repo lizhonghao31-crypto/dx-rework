@@ -3,7 +3,7 @@ import type {Pool, PoolClient} from "pg";
 import {z} from "zod";
 import {DevelopmentDocumentSchema} from "@dx-rework/contracts/first-development-form";
 import {beijingCalendarDate,isCalendarDate} from "@dx-rework/contracts/first-development-calendar";
-import {TechnicalArtifactBodySchema,type SaveTechnicalArtifact} from "@dx-rework/contracts/first-development-paper";
+import {TechnicalArtifactBodySchema,type SaveTechnicalArtifact,type TechnicalArtifactBody} from "@dx-rework/contracts/first-development-paper";
 import type {NativeReviewedBasis} from "@dx-rework/contracts/first-development-instruction";
 import type {TrustedActorContext} from "../tools/repositories.js";
 import {ApplicationError} from "../platform/errors.js";
@@ -13,8 +13,8 @@ import {firstDevelopmentActiveRole} from "./first-development-settings.js";
 import {technicalDocumentFingerprint} from "./first-development-paper.js";
 import {TaskLifecycleRepository} from "./task-lifecycle-repository.js";
 import {nativeChangesReviewScope,nativeRevisedForLatestFeedback} from "./c2-native-first-revision-scope.js";
-import {stoppedAdmittedFirstRound,stoppedPublishedPureFirstRound,stoppedFinalApprovalPending,stoppedFirstPublicationPending,stoppedOriginalConfirmation} from "./c2-stopped-first-round-scope.js";
-import {stoppedPureSizeReviewScope,stoppedSizeReviewScope} from "./c2-stopped-size-review-scope.js";
+import {stoppedAdmittedFirstRound,stoppedPublishedPureFirstRound,stoppedFinalApprovalPending,stoppedFirstFinalCommentPending,stoppedFirstPublicationPending,stoppedOriginalConfirmation} from "./c2-stopped-first-round-scope.js";
+import {stoppedPureChangesReviewScope,stoppedPureSizeReviewScope,stoppedSizeReviewScope} from "./c2-stopped-size-review-scope.js";
 
 const customerTime = z.discriminatedUnion("precision", [
   z.object({precision:z.literal("instant"),at:z.iso.datetime({offset:true})}).strict(),
@@ -57,7 +57,7 @@ const conflict = (message: string): never => {
   throw new ApplicationError("DEVELOPMENT_TECHNICAL_CONFLICT", message, 409);
 };
 
-/** Native first-round feedback and size review. Stopped intake exposes only admitted original-task approval and review. */
+/** Native first-round feedback and size review. Stopped intake continues admitted original tasks only. */
 export class C2NativeTechnicalReview {
   constructor(
     private readonly pool: Pool,
@@ -172,10 +172,11 @@ export class C2NativeTechnicalReview {
     await authorizePatternOrder(db,actor,"pattern_room:orders:create",true);
     if(s.owner!==actor.actorId||!actor.actorRoles.includes("sample_designer")||
       !await firstDevelopmentActiveRole(db,actor.actorId,"sample_designer",lock))missing();
-    if(!this.stoppedContinuation)return {...s,stoppedCanApprove:false};
+    if(!this.stoppedContinuation)return {...s,stoppedCanApprove:false,stoppedCanRecordChanges:false};
     if(!actor.authorizationCapabilities?.includes("todo:view"))return missing();
-    const rows=(await db.query<{can_approve:boolean}>(`
-      SELECT (t.state='ready' AND ${stoppedFinalApprovalPending}) AS can_approve
+    const rows=(await db.query<{can_approve:boolean;can_change:boolean}>(`
+      SELECT (t.state='ready' AND ${stoppedFinalApprovalPending}) AS can_approve,
+             (t.state='ready' AND ${stoppedFirstFinalCommentPending}) AS can_change
       FROM digital_production_task_access a JOIN digital_production_tasks t USING(task_id)
       JOIN digital_production_sources s ON s.source_id=a.source_id
       JOIN digital_development_documents d ON d.source_id=s.source_id AND d.status='published'
@@ -184,7 +185,8 @@ export class C2NativeTechnicalReview {
         AND a.required_role='sample_designer' AND ${this.stoppedPureDevelopment?stoppedPublishedPureFirstRound:stoppedAdmittedFirstRound} AND ${stoppedOriginalConfirmation}
       ${lock?"FOR UPDATE OF t,a":""}`,[source,s.route_id,actor.actorId])).rows;
     if(rows.length!==1)return missing();
-    return {...s,stoppedCanApprove:rows[0]!.can_approve};
+    return {...s,stoppedCanApprove:rows[0]!.can_approve,
+      stoppedCanRecordChanges:this.stoppedPureDevelopment&&this.gates.revise&&rows[0]!.can_change};
   }
 
   readComments(actor:Actor,source:string){
@@ -200,7 +202,8 @@ export class C2NativeTechnicalReview {
         :latestFinal?.decision==="changes_required"?await this.revisionReadyForApproval(db,source):undefined;
       return {sourceId:source,latestVersion:rows[0]?.version??0,
         latestNote:this.stoppedContinuation?null:rows.find(r=>!r.isFinal)??null,latestFinal,
-        ...(this.stoppedContinuation?{approvalOnly:true}:{}),canRecordApproval};
+        ...(this.stoppedContinuation?{approvalOnly:true,canRecordChangesRequired:scope.stoppedCanRecordChanges}:{}),
+        canRecordApproval};
     });
   }
 
@@ -211,17 +214,53 @@ export class C2NativeTechnicalReview {
       WHERE s.source_id=$1 AND ${stoppedAdmittedFirstRound} AND ${stoppedFirstPublicationPending}`,[source])).rows[0]?.ready;
   }
 
+  private get changesReviewScope(){
+    return this.stoppedPureDevelopment?stoppedPureChangesReviewScope:nativeChangesReviewScope;
+  }
+
+  private static async reviewOrigin(db:PoolClient,source:string,documentVersion:number,
+    request:{requested_artifact_set_id:string|null;requested_artifact_version:number|null}){
+    return (await db.query<ArtifactRow>(`SELECT * FROM digital_development_artifact_versions
+      WHERE artifact_set_id=$1 AND version=$2 AND source_id=$3 AND round_number=1
+        AND scope_ref='整款' AND status='published' AND document_version=$4`,[
+      request.requested_artifact_set_id,request.requested_artifact_version,source,documentVersion])).rows[0]??missing();
+  }
+
+  private static async hasTechnicalChanges(db:PoolClient,original:TechnicalArtifactBody,candidate:TechnicalArtifactBody){
+    const number=(v:string)=>{
+      const fraction=v.match(/^(?:(\d+)\s+)?(\d+)\/(\d+)$/);
+      return fraction?Number(fraction[1]??0)+Number(fraction[2])/Number(fraction[3]):Number(v);
+    };
+    const facts=(body:TechnicalArtifactBody)=>JSON.stringify({
+      unit:body.baseSizeTable.unit,baseSize:body.baseSizeTable.baseSize,
+      sizes:[...body.baseSizeTable.sizes].sort(),
+      measurements:body.baseSizeTable.measurements.map(row=>[row.name,row.method,row.tolerance,
+        Object.fromEntries(body.baseSizeTable.sizes.map((size,i)=>[size,number(row.values[i]!)])
+          .sort(([a],[b])=>String(a).localeCompare(String(b))))]).sort(([a],[b])=>String(a).localeCompare(String(b))),
+      material:body.consumptionRows.map(row=>[row.materialId,row.unit,number(row.consumption)])
+        .sort(([a],[b])=>String(a).localeCompare(String(b))),
+    });
+    if(facts(original)!==facts(candidate))return true;
+    const {rows}=await db.query<{attachment_id:string;sha256:string}>(
+      "SELECT attachment_id,sha256 FROM attachments WHERE attachment_id=ANY($1::uuid[])",
+      [[...new Set([...original.pltAttachmentIds,...candidate.pltAttachmentIds])]]);
+    const digest=new Map(rows.map(file=>[file.attachment_id,file.sha256]));
+    const plots=(body:TechnicalArtifactBody)=>JSON.stringify([...new Set(body.pltAttachmentIds.map(id=>digest.get(id)))].sort());
+    return plots(original)!==plots(candidate);
+  }
+
   private async revisionRequest(db:PoolClient,actor:Actor,source:string,task:string){
     if(!this.gates.revise||!actor.actorRoles.includes(role)||!actor.authorizationCapabilities?.includes("todo:view")||
       !await firstDevelopmentActiveRole(db,actor.actorId,role,true))return missing();
     const s=await this.source(db,source);
-    const q=(await db.query<{commentId:string;commentVersion:number;state:string}>(`
-      SELECT q.final_comment_id AS "commentId",q.final_comment_version AS "commentVersion",t.state
+    const q=(await db.query<{commentId:string;commentVersion:number;state:string;requested_artifact_set_id:string|null;requested_artifact_version:number|null}>(`
+      SELECT q.final_comment_id AS "commentId",q.final_comment_version AS "commentVersion",t.state,
+        q.requested_artifact_set_id,q.requested_artifact_version
       FROM digital_development_size_review_requests q JOIN digital_production_tasks t USING(task_id)
       JOIN digital_production_task_access a USING(task_id)
       WHERE t.task_id=$1 AND q.source_id=$2 AND a.source_id=$2 AND a.production_order_id IS NULL
         AND a.assignee_id=$3 AND a.required_role='pattern_room_worker' AND a.task_kind='development_size_review'
-        AND t.route_instance_id=$4 AND ${nativeChangesReviewScope} FOR UPDATE OF t,a`,[task,source,actor.actorId,s.route_id])).rows[0]??missing();
+        AND t.route_instance_id=$4 AND ${this.changesReviewScope} FOR UPDATE OF t,a`,[task,source,actor.actorId,s.route_id])).rows[0]??missing();
     return {s,q};
   }
 
@@ -275,6 +314,11 @@ export class C2NativeTechnicalReview {
           await db.query("UPDATE attachments SET entity_type='digital_development',entity_id=$2,updated_at=CURRENT_TIMESTAMP WHERE attachment_id=$1",[id,source]);
           await db.query("INSERT INTO digital_development_attachment_bindings(attachment_id,source_id,bound_by) VALUES($1,$2,$3)",[id,source,actor.actorId]);
         }
+      }
+      if(this.stoppedPureDevelopment){
+        const original=await C2NativeTechnicalReview.reviewOrigin(db,source,s.doc_version,q);
+        if(!await C2NativeTechnicalReview.hasTechnicalChanges(db,TechnicalArtifactBodySchema.parse(original.body),input.body))
+          conflict("修订纸样须实际修改尺寸、用量或 PLT，不能只重新发布原成果");
       }
       const version=head.version+1,id=previous.artifact_set_id;
       await db.query("UPDATE digital_development_artifact_heads SET current_version=$2,published_version=$2 WHERE artifact_set_id=$1",[id,version]);
@@ -356,10 +400,10 @@ export class C2NativeTechnicalReview {
       const s=await this.source(db,source,false);
       if(!actor.actorRoles.includes(role)||!actor.authorizationCapabilities?.includes("todo:view")||
          !await firstDevelopmentActiveRole(db,actor.actorId,role,false))return missing();
-      const q=(await db.query<CommentView&{state:string;review_id:string;used_set_id:string|null;used_version:number|null;result_decision:Review["decision"]|null;result_note:string|null;reviewed_at:Date|null;current:boolean;revision_scope:boolean}>(`
+      const q=(await db.query<CommentView&{state:string;review_id:string;used_set_id:string|null;used_version:number|null;result_decision:Review["decision"]|null;result_note:string|null;reviewed_at:Date|null;current:boolean;revision_scope:boolean;requested_artifact_set_id:string|null;requested_artifact_version:number|null}>(`
        SELECT ${commentProjection},t.state,q.review_id,r.artifact_set_id used_set_id,r.artifact_version used_version,
-         r.decision result_decision,r.note result_note,r.reviewed_at,
-         ${this.gates.revise?nativeChangesReviewScope:"false"} AS revision_scope,
+         r.decision result_decision,r.note result_note,r.reviewed_at,q.requested_artifact_set_id,q.requested_artifact_version,
+         ${this.gates.revise?this.changesReviewScope:"false"} AS revision_scope,
          NOT EXISTS(SELECT 1 FROM digital_development_final_comments newer WHERE newer.source_id=c.source_id
            AND newer.round_number=c.round_number AND newer.scope_ref=c.scope_ref AND newer.is_final AND newer.version>c.version) AS current
        FROM digital_development_size_review_requests q JOIN digital_production_tasks t USING(task_id)
@@ -370,7 +414,7 @@ export class C2NativeTechnicalReview {
        WHERE q.task_id=$1 AND q.source_id=$2 AND q.round_number=1 AND q.scope_ref='整款'
          AND a.source_id=q.source_id AND a.production_order_id IS NULL AND a.task_kind=$3 AND a.required_role=$4
          AND a.assignee_id=$5 AND t.route_instance_id=$6 AND t.route_version=1
-         ${this.stoppedPureDevelopment?`AND ${stoppedPureSizeReviewScope}`:this.stoppedContinuation?`AND (${stoppedSizeReviewScope} OR ${nativeChangesReviewScope})`:""}`,
+         ${this.stoppedPureDevelopment?`AND (${stoppedPureSizeReviewScope} OR ${stoppedPureChangesReviewScope})`:this.stoppedContinuation?`AND (${stoppedSizeReviewScope} OR ${nativeChangesReviewScope})`:""}`,
        [taskId,source,kind,role,actor.actorId,s.route_id])).rows[0]??missing();
       const used=q.used_set_id?(await db.query<ArtifactRow>(`SELECT * FROM digital_development_artifact_versions
         WHERE artifact_set_id=$1 AND version=$2 AND source_id=$3 AND round_number=1 AND scope_ref='整款' AND status='published'`,
@@ -386,17 +430,21 @@ export class C2NativeTechnicalReview {
           expectedDocumentVersion:s.doc_version,expectedVersion:candidate.version,
           publishedForTask:candidate.task_id===taskId,body:TechnicalArtifactBodySchema.parse(candidate.body)
         }:null;
-      return {sourceId:source,taskId,comment,used:artifactView(used),candidate:artifactView(candidate),canReuse,revision,
+      const revisionBasis=this.stoppedPureDevelopment&&q.revision_scope
+        ?artifactView(await C2NativeTechnicalReview.reviewOrigin(db,source,s.doc_version,q)):null;
+      return {sourceId:source,taskId,comment,used:artifactView(used),candidate:artifactView(candidate),canReuse,revision,revisionBasis,
         result:used?{id:q.review_id,decision:q.result_decision,note:q.result_note,reviewedAt:q.reviewed_at}:null};
     });
   }
 
   recordComment(actor: Actor, source: string, input: Comment, key: string) {
-    if(this.stoppedContinuation&&(!input.isFinal||input.decision!=="approved"))return missing();
+    if(this.stoppedContinuation&&(!input.isFinal||input.decision!=="approved"&&
+      !(this.stoppedPureDevelopment&&this.gates.revise&&input.decision==="changes_required")))return missing();
     return this.command(actor, source, "comment", key, input, db=>this.authorizeDesigner(db,actor,source,true), async (db, ledger, s) => {
       // The original key is verified first. A fresh key cannot replace the
       // first approval after stopping, even using the new comment version.
-      if(this.stoppedContinuation&&!s.stoppedCanApprove)conflict("原最终认可已登记或当前不可办理");
+      if(this.stoppedContinuation&&!(input.decision==="changes_required"?s.stoppedCanRecordChanges:s.stoppedCanApprove))
+        conflict("原最终批复已登记或当前不可办理");
       if (input.roundNumber !== 1 || input.scopeRef !== "整款" ||
           (input.isFinal && input.decision === "noted")) conflict("请核对本轮最终批复");
       const {n} = (await db.query<{n: number}>(`SELECT coalesce(max(version),0)::int AS n
@@ -406,7 +454,7 @@ export class C2NativeTechnicalReview {
       if(input.isFinal&&input.decision==="approved"){
         const prior=(await db.query<{decision:Comment["decision"]}>(`SELECT decision FROM digital_development_final_comments
           WHERE source_id=$1 AND round_number=1 AND scope_ref='整款' AND is_final ORDER BY version DESC LIMIT 1`,[source])).rows[0];
-        if(prior?.decision==="changes_required"&&(await this.revisionReadyForApproval(db,source))===false)
+        if(!this.stoppedPureDevelopment&&prior?.decision==="changes_required"&&(await this.revisionReadyForApproval(db,source))===false)
           conflict("请先完成原待改版任务，再登记客户实际复批");
       }
       const now = this.now(), at = now.toISOString(), actual = input.actualTime;
@@ -505,7 +553,7 @@ export class C2NativeTechnicalReview {
         review_id: string; state: string; final_comment_id: string;
         final_comment_version: number; result_version: number | null; revision_scope:boolean;
       }>(`SELECT q.review_id,t.state,q.final_comment_id,q.final_comment_version,r.version AS result_version,
-         ${this.gates.revise?nativeChangesReviewScope:"false"} AS revision_scope
+         ${this.gates.revise?this.changesReviewScope:"false"} AS revision_scope
         FROM digital_development_size_review_requests q
         JOIN digital_production_tasks t USING(task_id)
         JOIN digital_production_task_access a USING(task_id)
@@ -513,7 +561,7 @@ export class C2NativeTechnicalReview {
         WHERE q.task_id=$1 AND q.source_id=$2 AND q.round_number=1 AND q.scope_ref='整款'
           AND a.source_id=q.source_id AND a.production_order_id IS NULL AND a.task_kind=$3
           AND a.required_role=$4 AND a.assignee_id=$5 AND t.route_instance_id=$6 AND t.route_version=1
-         ${this.stoppedPureDevelopment?`AND ${stoppedPureSizeReviewScope}`:this.stoppedContinuation?`AND (${stoppedSizeReviewScope} OR ${nativeChangesReviewScope})`:""}
+         ${this.stoppedPureDevelopment?`AND (${stoppedPureSizeReviewScope} OR ${stoppedPureChangesReviewScope})`:this.stoppedContinuation?`AND (${stoppedSizeReviewScope} OR ${nativeChangesReviewScope})`:""}
         FOR UPDATE OF t,a`, [input.taskId,source,kind,role,actor.actorId,s.route_id])).rows[0];
       if (!q || !actor.actorRoles.includes(role) || !actor.authorizationCapabilities?.includes("todo:view") ||
           !await firstDevelopmentActiveRole(db,actor.actorId,role,true)) return missing();
