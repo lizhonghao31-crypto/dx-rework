@@ -16,14 +16,17 @@ const absent=():never=>{throw new ApplicationError("NOT_FOUND","当前工作项�
 const conflict=(message:string):never=>{throw new ApplicationError("DEVELOPMENT_CRAFT_CONFLICT",message,409);};
 const note=z.string().trim().max(2000);
 const taskInput=z.object({taskId:z.uuid(),note}).strict();
+const positionFileKinds=["菲林","工艺开发板","局部图"];
+const positionMimeTypes=["image/jpeg","image/png","image/webp","application/pdf"];
 export const initialCraftPositionInput=taskInput.extend({artifactSetId:z.uuid(),artifactVersion:z.number().int().positive(),
- attachmentIds:z.array(z.uuid()).min(1).max(30).refine(values=>new Set(values).size===values.length)});
+ attachmentIds:z.array(z.uuid()).min(1).max(30).refine(values=>new Set(values).size===values.length),
+ uploadedPositioning:z.array(z.object({attachmentId:z.uuid(),stepId:z.uuid()}).strict()).max(30).optional()});
 export const initialCraftDispatchInput=taskInput.extend({craftExecution:z.enum(["内部","外发"])});
 type Step={step_id:string;document_version:number;position:number;step_key:string;basis:NativeCraftBasis;kind:string;quote_id:string;quote_row_id:string};
 type Task={task_id:string;route_instance_id:string;node_key:typeof position|typeof dispatch;state:string;version:number;document:unknown;
  design_style_no:string;source_id:string;entered_at:Date|null;assignee_id:string};
 type Artifact={id:string;version:number;paper_task:string};
-type PositionFact={fact_id:string;payload:{artifactSetId:string;artifactVersion:number;attachmentIds:string[]}};
+type PositionFact={fact_id:string;payload:{artifactSetId:string;artifactVersion:number;attachmentIds:string[];stepAttachments?:Record<string,string[]>}};
 const keyFor=(step:string)=>"development_craft_dispatch:"+step;
 
 export async function initialCraftSteps(db:Pick<PoolClient,"query">,source:string,version:number){
@@ -159,15 +162,47 @@ export class NativeInitialCraftFlow{
   [task.source_id,task.version,keyFor(step)])).rows[0];
   return v?.worker&&await firstDevelopmentActiveRole(db,v.worker,"pattern_room_worker",lock)?v:null;
  }
+ private async positionUploads(db:PoolClient,actor:Actor,t:Task){
+  return (await db.query<{id:string;name:string}>(`SELECT a.attachment_id AS id,a.original_filename AS name
+   FROM digital_development_upload_purposes p JOIN attachments a USING(attachment_id)
+   WHERE p.source_id=$1 AND p.task_id=$2 AND p.purpose='定位图' AND a.uploaded_by=$3
+    AND a.entity_id IS NULL AND a.entity_type IS NULL AND a.status='ready' AND a.mime_type=ANY($4::text[])
+   ORDER BY a.created_at,a.attachment_id LIMIT 50`,[t.source_id,t.task_id,actor.actorId,positionMimeTypes])).rows;
+ }
+ positionUploadScope(actor:Actor,source:string,id:string){
+  return {kind:"development-position" as const,authorize:async(db:PoolClient,attachmentId?:string)=>{
+   const t=await this.scope(db,actor,source,id,true);
+   if(t.node_key!==position||t.state!=="ready"||!await originalArtifact(db,source,t.version))return absent();
+   if(attachmentId&&!(await db.query(`SELECT 1 FROM digital_development_upload_purposes p JOIN attachments a USING(attachment_id)
+    WHERE p.attachment_id=$1 AND p.source_id=$2 AND p.task_id=$3 AND p.purpose='定位图' AND a.uploaded_by=$4
+    AND a.entity_type IS NULL AND a.entity_id IS NULL AND a.mime_type=ANY($5::text[])`,
+    [attachmentId,source,id,actor.actorId,positionMimeTypes])).rowCount)return absent();
+  },record:async(db:PoolClient,attachmentId:string)=>{
+   await db.query("INSERT INTO digital_development_upload_purposes(attachment_id,source_id,task_id,purpose) VALUES($1,$2,$3,'定位图')",
+    [attachmentId,source,id]);
+  }};
+ }
+ async scopeForPositionUpload(actor:Actor,source:string,attachmentId:string){
+  const upload=(await this.pool.query<{task_id:string;source_id:string;uploaded_by:string}>(`SELECT p.task_id,p.source_id,a.uploaded_by
+   FROM digital_development_upload_purposes p JOIN attachments a USING(attachment_id)
+   WHERE p.attachment_id=$1 AND p.purpose='定位图'`,[attachmentId])).rows[0];
+  if(!upload)return null;
+  if(upload.source_id!==source||upload.uploaded_by!==actor.actorId)return absent();
+  return this.positionUploadScope(actor,source,upload.task_id);
+ }
  async read(actor:Actor,source:string,id:string){
   const db=await this.pool.connect();try{
    const task=await this.scope(db,actor,source,id),artifact=await originalArtifact(db,source,task.version);
    const proof=artifact?await positioningFact(db,source,artifact):null;
-   const step=task.node_key===dispatch?(await initialCraftSteps(db,source,task.version)).find(step=>step.step_id===task.route_instance_id):null;
+   const steps=await initialCraftSteps(db,source,task.version);
+   const step=task.node_key===dispatch?steps.find(step=>step.step_id===task.route_instance_id):null;
    const assigned=step?await this.actorForStep(db,task,step.step_id):null;
-   const images=DevelopmentDocumentSchema.parse(task.document).files.filter(f=>["菲林","工艺开发板","局部图"].includes(f.kind)).map(f=>f.attachmentId);
+   const images=DevelopmentDocumentSchema.parse(task.document).files.filter(f=>positionFileKinds.includes(f.kind)).map(f=>f.attachmentId);
+   const staged=task.node_key===position&&task.state==="ready"?await this.positionUploads(db,actor,task):[];
    return {taskId:id,sourceId:source,kind:task.node_key,designStyleNo:task.design_style_no,state:task.state,
-    artifact:artifact?{id:artifact.id,version:artifact.version}:null,images,positionedImages:(proof?.payload.attachmentIds??[]).filter(id=>!step||step.basis.requirement?.attachmentIds.includes(id)),
+    artifact:artifact?{id:artifact.id,version:artifact.version}:null,images,staged,steps:task.node_key===position?steps.map(row=>({id:row.step_id,label:row.basis.label})):[],
+    positionedImages:(proof?.payload.attachmentIds??[]).filter(id=>!step||step.basis.requirement?.attachmentIds.includes(id)||
+     proof?.payload.stepAttachments?.[step.step_id]?.includes(id)),
     label:step?.basis.label??null,workerName:assigned?.name??null,canExecute:task.state==="ready"&&Boolean(artifact)&&(task.node_key===position||Boolean(assigned&&proof))};
   }finally{db.release();}
  }
@@ -176,12 +211,16 @@ export class NativeInitialCraftFlow{
    const task=await this.scope(db,actor,source,id);
    const artifact=await originalArtifact(db,source,task.version);
    const proof=artifact?await positioningFact(db,source,artifact):null;
+   if(task.node_key===position&&task.state==="ready"&&(await this.positionUploads(db,actor,task)).some(item=>item.id===file))
+    return {requireBound:false};
    const allowed=task.node_key===position?
-    DevelopmentDocumentSchema.parse(task.document).files.some(f=>f.attachmentId===file&&["菲林","工艺开发板","局部图"].includes(f.kind)):
+    DevelopmentDocumentSchema.parse(task.document).files.some(f=>f.attachmentId===file&&positionFileKinds.includes(f.kind))||Boolean(proof?.payload.attachmentIds.includes(file)):
     Boolean(proof?.payload.attachmentIds.includes(file)&&(await initialCraftSteps(db,source,task.version))
-     .some(step=>step.step_id===task.route_instance_id&&step.basis.requirement?.attachmentIds.includes(file)));
+     .some(step=>step.step_id===task.route_instance_id&&(step.basis.requirement?.attachmentIds.includes(file)||
+      proof.payload.stepAttachments?.[step.step_id]?.includes(file))));
    if(!allowed||!(await db.query("SELECT 1 FROM digital_development_attachment_bindings WHERE source_id=$1 AND attachment_id=$2",[source,file])).rowCount)
     return absent();
+   return {requireBound:true};
   }finally{db.release();}
  }
  private async command<T extends {taskId:string},R>(actor:Actor,source:string,input:T,key:string,kind:Task["node_key"],
@@ -215,14 +254,31 @@ export class NativeInitialCraftFlow{
   return this.command(actor,source,input,key,position,async(db,ledger,t,at)=>{
    const artifact=await originalArtifact(db,source,t.version);
    if(!artifact||artifact.id!==input.artifactSetId||artifact.version!==input.artifactVersion)return conflict("定位依据已变版，请核对当前 PLT 成果");
-   const images=DevelopmentDocumentSchema.parse(t.document).files.filter(f=>["菲林","工艺开发板","局部图"].includes(f.kind)).map(f=>f.attachmentId);
-   const bound=(await db.query(`SELECT a.attachment_id FROM attachments a
-    JOIN digital_development_attachment_bindings b USING(attachment_id)
-    WHERE b.source_id=$1 AND a.entity_id=$1::uuid::text AND a.entity_type='digital_development'
-     AND a.status='ready' AND a.attachment_id=ANY($2::uuid[]) AND a.attachment_id=ANY($3::uuid[]) FOR SHARE OF a`,
-    [source,input.attachmentIds,images])).rowCount;
-   if(bound!==input.attachmentIds.length)return conflict("请使用本轮本单已就绪的定位图");
-   const factId=await this.done(db,ledger,actor,t,at,"定位图确认",input);
+   const original=DevelopmentDocumentSchema.parse(t.document).files.filter(f=>positionFileKinds.includes(f.kind)).map(f=>f.attachmentId);
+   const assignments=input.uploadedPositioning??[];
+   const byFile=new Map(assignments.map(row=>[row.attachmentId,row.stepId]));
+   const stages=new Set((await initialCraftSteps(db,source,t.version)).map(step=>step.step_id));
+   if(byFile.size!==assignments.length||assignments.some(item=>!input.attachmentIds.includes(item.attachmentId)||!stages.has(item.stepId)))
+    return conflict("补充定位图须明确对应本轮的一道工艺");
+   const readyFiles=(await db.query<{id:string;original:boolean;staged:boolean}>(`SELECT a.attachment_id AS id,
+    (a.entity_id=$1::uuid::text AND a.entity_type='digital_development' AND a.attachment_id=ANY($3::uuid[])
+     AND EXISTS(SELECT 1 FROM digital_development_attachment_bindings b WHERE b.attachment_id=a.attachment_id AND b.source_id=$1)) AS original,
+    (a.entity_id IS NULL AND a.entity_type IS NULL AND a.uploaded_by=$6 AND EXISTS(
+     SELECT 1 FROM digital_development_upload_purposes p WHERE p.attachment_id=a.attachment_id AND p.source_id=$1
+      AND p.task_id=$4 AND p.purpose='定位图')) AS staged
+    FROM attachments a WHERE a.status='ready' AND a.attachment_id=ANY($2::uuid[]) AND a.mime_type=ANY($5::text[])
+    ORDER BY a.attachment_id FOR UPDATE OF a`,[source,input.attachmentIds,original,t.task_id,positionMimeTypes,actor.actorId])).rows;
+   if(readyFiles.length!==input.attachmentIds.length||readyFiles.some(file=>byFile.has(file.id)?!file.staged:!file.original))
+    return conflict("请使用本单本轮原件，补传图须由本定位任务保存并指定本道");
+   const stepAttachments:Record<string,string[]>={};
+   for(const file of readyFiles){
+    const stepId=byFile.get(file.id);if(!stepId)continue;
+    await db.query("UPDATE attachments SET entity_type='digital_development',entity_id=$2,updated_at=CURRENT_TIMESTAMP WHERE attachment_id=$1",[file.id,source]);
+    await db.query("INSERT INTO digital_development_attachment_bindings(attachment_id,source_id,bound_by) VALUES($1,$2,$3)",[file.id,source,actor.actorId]);
+    (stepAttachments[stepId]??=[]).push(file.id);
+   }
+   const factId=await this.done(db,ledger,actor,t,at,"定位图确认",{taskId:input.taskId,note:input.note,
+    artifactSetId:input.artifactSetId,artifactVersion:input.artifactVersion,documentVersion:t.version,attachmentIds:input.attachmentIds,stepAttachments});
    for(const successor of (await db.query<{task_id:string}>(`SELECT t.task_id FROM digital_production_task_dependencies d
      JOIN digital_production_tasks t USING(task_id) JOIN digital_production_task_access a USING(task_id)
      WHERE d.predecessor_id=$1 AND a.source_id=$2 AND t.node_key='development_craft_dispatch' AND t.route_version=1`,[t.task_id,source])).rows)

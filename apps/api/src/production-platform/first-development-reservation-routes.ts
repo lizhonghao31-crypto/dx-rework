@@ -77,9 +77,9 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
     if(photos)app.get(path+"/craft-handoff/:taskId/photos/:attachmentId",async(request,reply)=>{
       const source=id(request),trusted=await actor(request,"todo:view");
       const ids=body(z.object({taskId:z.uuid(),attachmentId:z.uuid()}),request.params);
-      await initialCraft.authorizeImage(trusted,source,ids.taskId,ids.attachmentId);
+      const visibility=await initialCraft.authorizeImage(trusted,source,ids.taskId,ids.attachmentId);
       const grant=await photos.createDownloadIntent(trusted,ids.attachmentId,async row=>row.entityType==="digital_development"&&row.entityId===source,
-        "inline",undefined,{requireBound:true});
+        "inline",undefined,visibility);
       return reply.header("cache-control","private, no-store").redirect(grant.downloadUrl);
     });
     app.post(path+"/craft-position/complete",async request=>initialCraft.finishPosition(await actor(request,"todo:view"),id(request),body(initialCraftPositionInput,request.body),key(request)));
@@ -421,6 +421,10 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
     });
     app.post(`${baseExecution}/upload-intents`,async request=>{
       const trusted=await actor(request,"todo:view"),source=sourceId(request);
+      if(initialCraft&&(request.body as {purpose?:unknown}|null)?.purpose==="定位图"){
+        const {taskId,filename,mimeType,sizeBytes,sha256}=body(CreateUploadIntentSchema.extend({taskId:z.uuid(),purpose:z.literal("定位图")}).strict(),request.body);
+        return files.createDevelopmentPositionUploadIntent(trusted,{filename,mimeType,sizeBytes,sha256},initialCraft.positionUploadScope(trusted,source,taskId));
+      }
       if(tail?.passEnabled&&(request.body as {purpose?:unknown}|null)?.purpose==="尾查照片"){
         const input=body(NativeTailPhotoSchema,request.body);
         const {filename,mimeType,sizeBytes,sha256}=input;
@@ -439,7 +443,8 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
       const trusted=await actor(request,"todo:view"),source=sourceId(request);
       const ids=z.object({sourceId:z.uuid(),attachmentId:z.uuid()}).strict().safeParse(request.params);
       if(!ids.success)throw new ApplicationError("VALIDATION_ERROR","附件标识不正确",400);
-      const photoScope=await tail?.scopeForPhoto(trusted,source,ids.data.attachmentId)??await sewing?.scopeForPhoto(trusted,source,ids.data.attachmentId);
+      const photoScope=await initialCraft?.scopeForPositionUpload(trusted,source,ids.data.attachmentId)
+        ??await tail?.scopeForPhoto(trusted,source,ids.data.attachmentId)??await sewing?.scopeForPhoto(trusted,source,ids.data.attachmentId);
       return files.finalize(trusted,ids.data.attachmentId,photoScope??paper.uploadScope(trusted,source,body(z.object({taskId:z.uuid().optional()}).strict(),request.query).taskId));
     });
   }

@@ -120,7 +120,11 @@ export class NativeDevelopmentCraftService{
     JOIN attachments file ON file.attachment_id=binding.attachment_id AND file.entity_type='digital_development'
           AND file.entity_id=step.source_id::text AND file.status='ready'
     WHERE step.source_id=$1 AND step.step_id=$2 AND p.payload->'attachmentIds' ? binding.attachment_id::text
-      AND step.basis#>'{requirement,attachmentIds}' ? binding.attachment_id::text
+      AND (step.basis#>'{requirement,attachmentIds}' ? binding.attachment_id::text
+       OR (p.payload->>'documentVersion'=step.document_version::text
+        AND p.payload->'stepAttachments'->(step.step_id::text) ? binding.attachment_id::text
+        AND EXISTS(SELECT 1 FROM digital_development_upload_purposes u WHERE u.attachment_id=binding.attachment_id
+           AND u.source_id=step.source_id AND u.task_id=position.task_id AND u.purpose='定位图')))
     GROUP BY binding.attachment_id ORDER BY binding.attachment_id`,[t.source_id,t.step_id])).rows.map(row=>row.id);
  }
  async readReference(actor:Actor,source:string,taskId:string,attachmentId:string){
