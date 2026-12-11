@@ -948,10 +948,34 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       expect((await request(origin,retainedClerk,scope)).status).toBe(404);
       expect((await request(origin,cutter,scope.replace("/rounds/2/","/rounds/3/"))).status).toBe(404);
       expect(await (await request(origin,cutter,path+"/technical?taskId="+paper)).json()).toMatchObject({sheet:{sourceId:source,roundNumber:1,version:2}});
+      // Stage only the native tail handoff premise. The browser proof drives actual cutting/sewing.
+      const tailId=randomUUID();
+      await db.query(`INSERT INTO digital_production_task_access(task_id,source_id,task_kind,required_role,created_by)
+        VALUES($1,$2,'development_tail_check','pattern_room_tail_inspector',$3)`,[tailId,source,cutter]);
+      await db.query(`INSERT INTO digital_production_tasks(task_id,node_key,route_instance_id,route_version,occurrence)
+        SELECT $1,'development_tail_check',route_id,round_number,1 FROM digital_development_rounds
+        WHERE source_id=$2 AND round_number=2`,[tailId,source]);
+      await db.query("INSERT INTO digital_production_task_conditions(task_id,condition_key,stage) VALUES($1,'washing_finished','activation')",[tailId]);
+      const tailPath=arrange+"?taskId="+tailId, taskPath="/digital-production/tasks/"+tailId;
+      const tailSet={taskId:tailId,roundNumber,documentVersion,assigneeId:revisionTailInspector};
+      expect(await (await request(origin,retainedClerk,taskPath)).json()).toMatchObject({taskId:tailId,routeVersion:2,boardArrangement:true});
+      expect(await (await request(origin,retainedClerk,tailPath)).json()).toMatchObject({taskId:tailId,documentVersion,
+        candidates:[{id:revisionTailInspector}]});
+      expect((await request(origin,secondClerk,tailPath)).status).toBe(404);
+      expect((await request(origin,secondClerk,arrange,tailSet,"other-clerk","PUT")).status).toBe(404);
+      expect((await request(origin,retainedClerk,arrange,tailSet,"before-ready","PUT")).status).toBe(409);
+      await db.query("UPDATE digital_production_task_conditions SET satisfied=true,occurred_at=CURRENT_TIMESTAMP WHERE task_id=$1 AND condition_key='washing_finished'",[tailId]);
+      expect((await request(origin,retainedClerk,arrange,{...tailSet,assigneeId:cutter},"wrong-tail-role","PUT")).status).toBe(409);
+      const assigned=await request(origin,retainedClerk,arrange,tailSet,"same-r2-tail","PUT");
+      expect(assigned.status,await assigned.clone().text()).toBe(200);
+      expect(await (await request(origin,retainedClerk,arrange,tailSet,"same-r2-tail","PUT")).json()).toEqual(await assigned.json());
+      expect(await (await request(origin,revisionTailInspector,taskPath)).json()).toMatchObject({taskId:tailId,sourceId:source,routeVersion:2,state:"ready"});
+      expect((await request(origin,retainedClerk,arrange,tailSet,"already-sent","PUT")).status).toBe(409);
+
     });
     expect((await db.query(`SELECT a.task_kind,t.route_version FROM digital_production_tasks t
        JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1 AND t.route_version=2 ORDER BY a.task_kind`,[source])).rows)
-      .toEqual([{task_kind:"development_cutting",route_version:2},{task_kind:"development_pattern",route_version:2}]);
+      .toEqual([{task_kind:"development_cutting",route_version:2},{task_kind:"development_pattern",route_version:2},{task_kind:"development_tail_check",route_version:2}]);
     expect((await db.query("SELECT round_number,document_version FROM digital_development_rounds WHERE source_id=$1",[source])).rows)
       .toEqual([{round_number:2,document_version:3}]);
   }, 120_000);

@@ -178,7 +178,7 @@ export class FirstDevelopmentTodoProvider{
       JOIN digital_production_tasks t ON t.route_instance_id=r.route_id AND t.route_version=r.round_number
       JOIN digital_production_task_access a ON a.source_id=s.source_id AND a.task_id=t.task_id AND a.task_kind=t.node_key
       JOIN digital_production_task_access clerk ON clerk.task_id=r.material_task_id AND clerk.source_id=s.source_id
-      JOIN LATERAL (SELECT t.state='pending' AND a.task_kind='development_pattern' AND a.assignee_id IS NULL AND clerk.assignee_id=$1
+      JOIN LATERAL (SELECT t.state='pending' AND a.task_kind IN ('development_pattern','development_tail_check') AND a.assignee_id IS NULL AND clerk.assignee_id=$1
         AND clerk.required_role='development_clerk' AND 'development_clerk'=ANY($3::text[]) AS can_arrange) management ON true
       JOIN app_users u ON u.id=$1 AND u.enabled AND NOT coalesce((to_jsonb(u)->>'manual_access_disabled')::boolean,false)
       WHERE ($2::uuid IS NULL OR t.task_id=$2) AND a.production_order_id IS NULL
@@ -191,7 +191,7 @@ export class FirstDevelopmentTodoProvider{
       ORDER BY t.created_at,t.task_id`,[actor.actorId,id??null,roles,history])).rows;
   }
   private taskTitle(task:AssignedTask){
-    if(task.board_arrangement)return "本轮复版纸样安排";
+    if(task.board_arrangement)return task.task_kind==="development_tail_check"?"本轮复版尾查安排":"本轮复版纸样安排";
     if(task.route_version&&task.route_version>1){
       if(task.task_kind==="development_pattern")return "复版纸样";
       if(task.task_kind==="development_cutting")return "复版裁板";

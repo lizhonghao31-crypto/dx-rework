@@ -137,35 +137,38 @@ export class NativeBoardRevisions {
       note:brief.note,document,referenceImages:selected.map(img=>({attachmentId:img!.attachmentId,name:img!.name}))};
   });
  }
- private async arrangementTask(db:PoolClient,actor:Actor,source:string,round:number,lock:boolean){
+ private async arrangementTask(db:PoolClient,actor:Actor,source:string,round:number,lock:boolean,taskId:string|null){
   if(!actor.authorizationCapabilities?.includes("todo:view")||!await active(db,actor,"development_clerk",lock))return missing();
-  const tasks=(await db.query<{taskId:string;documentVersion:number;assigneeId:string|null;state:string}>(`
-   SELECT t.task_id "taskId",r.document_version "documentVersion",p.assignee_id "assigneeId",t.state
+  const tasks=(await db.query<{taskId:string;documentVersion:number;assigneeId:string|null;state:string;role:"pattern_room_worker"|"pattern_room_tail_inspector"}>(`
+   SELECT t.task_id "taskId",r.document_version "documentVersion",p.assignee_id "assigneeId",t.state,p.required_role role
    FROM digital_development_rounds r JOIN digital_production_task_access clerk ON clerk.task_id=r.material_task_id AND clerk.source_id=r.source_id
-   JOIN digital_production_task_access p ON p.source_id=r.source_id AND p.task_kind='development_pattern'
-   JOIN digital_production_tasks t ON t.task_id=p.task_id AND t.route_instance_id=r.route_id AND t.route_version=r.round_number
+   JOIN digital_production_task_access p ON p.source_id=r.source_id AND
+     ((p.task_kind='development_pattern' AND p.required_role='pattern_room_worker') OR
+      (p.task_kind='development_tail_check' AND p.required_role='pattern_room_tail_inspector'))
+   JOIN digital_production_tasks t ON t.task_id=p.task_id AND t.route_instance_id=r.route_id AND t.route_version=r.round_number AND t.node_key=p.task_kind
    JOIN digital_production_tasks material ON material.task_id=clerk.task_id AND material.state='completed'
    WHERE r.source_id=$1 AND r.round_number=$2 AND clerk.assignee_id=$3 AND clerk.required_role='development_clerk'
-     AND p.production_order_id IS NULL AND p.required_role='pattern_room_worker'
-   ${lock?"FOR UPDATE OF t,p":""}`,[source,round,actor.actorId])).rows;
+     AND p.production_order_id IS NULL
+     AND (p.task_id=$4::uuid OR ($4::uuid IS NULL AND p.task_kind='development_pattern'))
+   ${lock?"FOR UPDATE OF t,p":""}`,[source,round,actor.actorId,taskId])).rows;
   if(tasks.length!==1)return missing();
   return tasks[0]!;
  }
- arrangement(actor:Actor,source:string,round:number){
+ arrangement(actor:Actor,source:string,round:number,taskId:string|null=null){
   return this.tx(false,async db=>{
-    const task=await this.arrangementTask(db,actor,source,round,false);
+    const task=await this.arrangementTask(db,actor,source,round,false,taskId);
     const candidates=(await db.query<{id:string;name:string}>(`SELECT DISTINCT u.id,u.display_name name
-     FROM app_users u JOIN user_role_assignments a ON a.user_id=u.id AND a.role_code='pattern_room_worker' AND a.revoked_at IS NULL
+     FROM app_users u JOIN user_role_assignments a ON a.user_id=u.id AND a.role_code=$1 AND a.revoked_at IS NULL
      JOIN business_roles role ON role.role_code=a.role_code AND role.enabled
      JOIN identity_mappings i ON i.user_id=u.id AND i.active AND i.employed
-     WHERE u.enabled AND NOT coalesce((to_jsonb(u)->>'manual_access_disabled')::boolean,false) ORDER BY name,u.id`)).rows;
+     WHERE u.enabled AND NOT coalesce((to_jsonb(u)->>'manual_access_disabled')::boolean,false) ORDER BY name,u.id`,[task.role])).rows;
     return {sourceId:source,roundNumber:round,...task,candidates};
   });
  }
- assignPaper(actor:Actor,source:string,input:z.infer<typeof NativeBoardArrangementInput>,key:string){
+ assignOriginalTask(actor:Actor,source:string,input:z.infer<typeof NativeBoardArrangementInput>,key:string){
   if(!/^[A-Za-z0-9._:-]{1,128}$/.test(key))return conflict("缺少有效操作标识");
   return this.tx(true,async(db,ledger)=>{
-    const task=await this.arrangementTask(db,actor,source,input.roundNumber,true);
+    const task=await this.arrangementTask(db,actor,source,input.roundNumber,true,input.taskId);
     const cmd=`development-round:${source}:arrange`,hash=createHash("sha256").update(JSON.stringify(input)).digest("hex");
     const prior=await ledger.readReceipt(actor.actorId,cmd,key);
     if(prior){
@@ -173,8 +176,8 @@ export class NativeBoardRevisions {
       return prior.response;
     }
     if(task.documentVersion!==input.documentVersion||task.taskId!==input.taskId||task.state!=="pending"||task.assigneeId||
-      !await firstDevelopmentActiveRole(db,input.assigneeId,"pattern_room_worker",true)||!await ledger.conditionsReady(input.taskId,false))
-      return conflict("本轮纸样安排已变化或办理人无有效岗位");
+      !await firstDevelopmentActiveRole(db,input.assigneeId,task.role,true)||!await ledger.conditionsReady(input.taskId,false))
+      return conflict("本轮原任务安排已变化或办理人无有效岗位");
     const at=this.now().toISOString(),resource={kind:"source" as const,id:source};
     await db.query("UPDATE digital_production_task_access SET assignee_id=$2 WHERE task_id=$1",[input.taskId,input.assigneeId]);
     await ledger.appendEvent({actorId:actor.actorId,taskId:input.taskId,resource,kind:"reassigned",occurredAt:at,

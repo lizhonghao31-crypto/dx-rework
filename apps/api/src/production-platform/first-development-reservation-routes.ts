@@ -172,12 +172,13 @@ export function registerFirstDevelopmentReservationRoutes(app: FastifyInstance, 
     app.post(path+"/round-publish",async request=>board.publish(await actor(request),sourceId(request),body(NativeBoardPublishInput,request.body),key(request)));
     app.get(path+"/rounds/:round/arrangement",async(request,reply)=>{
       reply.header("cache-control","private, no-store");
-      return board.arrangement(await actor(request,"todo:view"),sourceId(request),round(request));
+      const query=body(z.object({taskId:z.uuid().optional()}).strict(),request.query);
+      return board.arrangement(await actor(request,"todo:view"),sourceId(request),round(request),query.taskId??null);
     });
     app.put(path+"/rounds/:round/arrangement",async request=>{
       const input=body(NativeBoardArrangementInput,request.body);
       if(input.roundNumber!==round(request))throw new ApplicationError("VALIDATION_ERROR","本轮分派编号不符",400);
-      return board.assignPaper(await actor(request,"todo:view"),sourceId(request),input,key(request));
+      return board.assignOriginalTask(await actor(request,"todo:view"),sourceId(request),input,key(request));
     });
     app.get(path+"/rounds/:round/board-basis",async(request,reply)=>{
       const basis=await board.taskBasis(await actor(request,"todo:view"),sourceId(request),taskId(request));

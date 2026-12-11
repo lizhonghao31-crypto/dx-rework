@@ -125,22 +125,24 @@ export function NativeBoardRevisionControl({sourceId,style}:{sourceId:string;sty
 type Arrangement={sourceId:string;roundNumber:number;documentVersion:number;taskId:string;assigneeId:string|null;state:string;candidates:Array<{id:string;name:string}>};
 export function NativeBoardArrangementEntry({task}:{task:FirstClerkTask}){
  const path=sourcePath(task.sourceId)+`/rounds/${task.routeVersion}/arrangement`;
+ const label=task.taskKind==="development_tail_check"?"尾查":"纸样";
+ const query="?"+new URLSearchParams({taskId:task.taskId});
  const validate=useCallback((v:Arrangement)=>v.sourceId===task.sourceId&&v.roundNumber===task.routeVersion&&v.taskId===task.taskId,[task.sourceId,task.routeVersion,task.taskId]);
- const ctl=useOriginalReadback(path,path,validate,"PUT");
+ const ctl=useOriginalReadback(path+query,path,validate,"PUT");
  const [assignee,setAssignee]=useState("");
  function assign(event:FormEvent<HTMLFormElement>){
   event.preventDefault();
   if(!assignee||!ctl.view||ctl.pending||ctl.busy)return;
   void ctl.submit({taskId:task.taskId,roundNumber:task.routeVersion,documentVersion:ctl.view.documentVersion,assigneeId:assignee},v=>v.assigneeId===assignee);
  }
- return <Shell active="我的待办"><Header title="本轮复版纸样安排" badge={task.identity?.designStyleNo??"开发"}/>
+ return <Shell active="我的待办"><Header title={`本轮复版${label}安排`} badge={task.identity?.designStyleNo??"开发"}/>
   <Surface><a href={urls.pageUrl("ui/my-tasks")}>返回我的待办</a>
    {ctl.error&&<p role="alert">{ctl.error}</p>}
    {(ctl.pending||(!ctl.view&&ctl.error))&&<Button disabled={ctl.busy} onClick={()=>void ctl.submit()}>核对原安排</Button>}
-   {ctl.view?.assigneeId?<p role="status">第 {task.routeVersion} 轮原纸样待办已分派</p>:ctl.view&&<form onSubmit={assign}>
-     <label>原纸样岗位<select required value={assignee} disabled={ctl.busy||ctl.pending} onChange={e=>setAssignee(e.currentTarget.value)}>
+   {ctl.view?.assigneeId?<p role="status">第 {task.routeVersion} 轮原{label}待办已分派</p>:ctl.view&&<form onSubmit={assign}>
+     <label>原{label}岗位<select required value={assignee} disabled={ctl.busy||ctl.pending} onChange={e=>setAssignee(e.currentTarget.value)}>
       <option value="">请选择</option>{ctl.view.candidates.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-     <Button type="submit" disabled={!assignee||ctl.busy||ctl.pending}>保存本轮纸样安排</Button>
+     <Button type="submit" disabled={!assignee||ctl.busy||ctl.pending}>保存本轮{label}安排</Button>
    </form>}
   </Surface></Shell>;
 }
