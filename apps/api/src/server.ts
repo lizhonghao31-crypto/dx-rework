@@ -176,7 +176,6 @@ const attachments = new AttachmentService(database, storage, {
   ttlSeconds: config.objectStorage.signedUrlTtlSeconds,
   maxUploadBytes: config.objectStorage.maxUploadBytes,
 });
-const productionClosure = new ProductionClosureService(database,rootAuthority);
 const sampleFiles = new SampleAttachmentService(database);
 // Stopping intake can finish an already adopted order's first publication,
 // and can finish only its original first-round tail, approval and size review.
@@ -199,6 +198,7 @@ const nativeInstructionBasis=nativeTechnicalReview;
 // Warehouse arrival checks can be released for already-authorized receipts
 // without enabling new formal orders, sourcing, cutting or native rework.
 const warehouseArrivalQuality = pilotMode!=="off" && config.firstWarehouseArrivalQualityPilotEnabled;
+const productionClosure = new ProductionClosureService(database,rootAuthority,undefined,undefined,nativeCutting||warehouseArrivalQuality);
 const garmentQuality = new C3GarmentQuality(database,nativeCutting||warehouseArrivalQuality);
 const developmentCraft=pilotMode==="off"?undefined:new NativeDevelopmentCraftService(database);
 const digitalTodos = nativeDevelopmentTodos ? {

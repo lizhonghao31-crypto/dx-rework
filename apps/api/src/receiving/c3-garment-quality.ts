@@ -43,7 +43,7 @@ const denied = (): never => { throw new ApplicationError("FORBIDDEN","当前岗�
 const inspectionResult="f.payload || jsonb_build_object('eventId',f.event_id,'occurredAt',f.occurred_at,'recordedAt',f.recorded_at)";
 const inspectionReceipt=`f.resource_kind='order' AND f.resource_id=o.production_order_id AND f.event_kind='garment_receipt_qc'
     AND f.payload->>'receiptId'=r.receipt_id::text`;
-const receiptQuery = (withHistory=false) => `SELECT r.receipt_id AS "receiptId",e.event_id AS "eventId",o.production_order_id AS "orderId",
+const receiptQuery = (withHistory=false, withFactPresence=false) => `SELECT r.receipt_id AS "receiptId",e.event_id AS "eventId",o.production_order_id AS "orderId",
   upper(btrim(b.style_no)) AS "styleNo",po.line_id AS "lineId",o.design_style_no AS "orderNumber",po.po_number AS "poNumber",po.color,
   production.supplier_name_snapshot AS "supplierName",production.supplier_id AS "supplierId",o.source_id AS "sourceId",r.cutting_order_id AS "cuttingOrderId",
   o.created_by AS "createdBy",o.primary_merchandiser_id AS "merchandiserId",
@@ -53,7 +53,7 @@ const receiptQuery = (withHistory=false) => `SELECT r.receipt_id AS "receiptId",
   CASE WHEN fact.event_id IS NULL THEN inspection.after_state
        WHEN fact.result->>'quantityVersion'=coalesce(corrected.correction_id,r.receipt_id)::text
         AND fact.result->'quantity'=to_jsonb(coalesce(corrected.actual_quantity,r.actual_quantity)::bigint)
-       THEN fact.result END AS result${withHistory ? `,
+       THEN fact.result END AS result${withFactPresence ? `,fact.event_id IS NOT NULL AS "hasStructuredFact"` : ""}${withHistory ? `,
   coalesce((SELECT jsonb_agg(${inspectionResult} ORDER BY f.recorded_at DESC,f.event_id DESC)
     FROM digital_production_task_events f WHERE ${inspectionReceipt}),'[]'::jsonb) AS history` : ""}
  FROM receiving_receipts r JOIN receiving_batches b USING(receiving_batch_id)
@@ -82,6 +82,24 @@ const receiptQuery = (withHistory=false) => `SELECT r.receipt_id AS "receiptId",
    ORDER BY a.created_at DESC,a.event_id DESC LIMIT 1) inspection ON true
  WHERE b.deleted_at IS NULL AND coalesce(corrected.actual_quantity,r.actual_quantity)>0
  AND NOT EXISTS(SELECT 1 FROM sourcing_production_exclusions x WHERE x.production_order_id=production.production_order_id)`;
+
+/** Scalar coverage only; caller must authorize the production read and pass its
+ * exact cutting IDs. Reuse C3's original receipt identity and last-registration
+ * / current quantity version selection, without its legacy audit fallback. */
+export async function readC3PackingReceiptFacts(db: DB, cutIds: readonly string[]) {
+  if (!cutIds.length) return [];
+  return (await db.query<{
+    receiptId: string; orderId: string; productionId: string; lineId: string; poNumber: string;
+    cuttingOrderId: string; quantity: number; qualifiedQuantity: number | null;
+  }>(`SELECT "receiptId","orderId","productionId","lineId","poNumber","cuttingOrderId",quantity,
+    CASE WHEN "hasStructuredFact" AND result->>'quantityVersion'="quantityVersion"::text
+      AND result->'quantity'=to_jsonb(quantity)
+      AND jsonb_typeof(result->'qualifiedQuantity')='number'
+     THEN CASE WHEN (result->>'qualifiedQuantity')::numeric BETWEEN 0 AND quantity
+      AND trunc((result->>'qualifiedQuantity')::numeric)=(result->>'qualifiedQuantity')::numeric
+      THEN (result->>'qualifiedQuantity')::int END END AS "qualifiedQuantity"
+    FROM (${receiptQuery(false,true)} AND cut.cutting_order_id=ANY($1::uuid[])) receipt`,[cutIds])).rows;
+}
 
 export class C3GarmentQuality {
   constructor(private readonly pool: Pool, private readonly enabled: boolean,

@@ -1,4 +1,5 @@
 import { hasWarehouseReceivingRole } from "@dx-rework/contracts";
+import { readC3PackingDelivery } from "../receiving/c3-packing-delivery.js";
 import { productionNotExcluded } from "./production-visibility.js";
 import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
@@ -22,7 +23,7 @@ export function productionRiskKind(state:string):"behind"|"high_risk"|"stale"|nu
  return state==="behind"||state==="high_risk"||state==="stale"?state:null;
 }
 export class ProductionClosureService {
- constructor(private readonly database:Pool,private readonly root?:Pick<RootAuthority,"isRootUser">,private readonly clock?:()=>Date,private readonly events=new OperationEventRepository()) {}
+ constructor(private readonly database:Pool,private readonly root?:Pick<RootAuthority,"isRootUser">,private readonly clock?:()=>Date,private readonly events=new OperationEventRepository(),private readonly c3PackingDeliveryEnabled=false) {}
  private async rootActor(actor:TrustedActorContext) {return isRootActor(actor)||await this.root?.isRootUser(actor.actorId)===true;}
  private warehouse(actor:TrustedActorContext){return isRootActor(actor)||(hasWarehouseReceivingRole(actor.actorRoles)&&caps(actor).includes("receiving:create"));}
  async pilots(actor:TrustedActorContext){
@@ -133,11 +134,11 @@ export class ProductionClosureService {
   if(!shipment.style_matches||day<shipment.shipped_on)fail("收货款号或日期与所选发货单不符",409);
   await client.query("INSERT INTO sourcing_production_receipt_links(receipt_id,production_order_id,operation_event_id) VALUES($1,$2,$3)",[input.receiptId,input.productionOrderId,input.operationEventId]);
  }
- private async receipts(ids:string[]):Promise<ProductionReceivingSummary[]> {
-  const result=await this.database.query<{production_order_id:string;first_style_no:string;supplier_name_snapshot:string;contract_number:string;shipped_on:string;recorded_quantity:number}>(`SELECT shipment.*,sourcing_current_first_style(production.sourcing_case_id) AS first_style_no,shipment.shipped_on::text,production.supplier_name_snapshot,
+ private async receipts(ids:string[],db:Pick<PoolClient,"query">=this.database):Promise<ProductionReceivingSummary[]> {
+  const result=await db.query<{production_order_id:string;first_style_no:string;supplier_name_snapshot:string;contract_number:string;shipped_on:string;recorded_quantity:number}>(`SELECT shipment.*,sourcing_current_first_style(production.sourcing_case_id) AS first_style_no,shipment.shipped_on::text,production.supplier_name_snapshot,
    sourcing_contract_display_number(production.sourcing_contract_document_id,production.contract_number) AS contract_number
    FROM sourcing_production_shipments shipment JOIN sourcing_production_orders production USING(production_order_id) WHERE production_order_id=ANY($1::uuid[])`,[ids]);
-  const receipts=await this.database.query<{production_order_id:string;receipt_id:string;receiving_batch_id:string;actual_quantity:number;received_at:Date;archived:boolean}>(`SELECT link.production_order_id,receipt.receipt_id,receipt.receiving_batch_id,
+  const receipts=await db.query<{production_order_id:string;receipt_id:string;receiving_batch_id:string;actual_quantity:number;received_at:Date;archived:boolean}>(`SELECT link.production_order_id,receipt.receipt_id,receipt.receiving_batch_id,
    COALESCE(correction.actual_quantity,receipt.actual_quantity)::integer AS actual_quantity,receipt.received_at,batch.deleted_at IS NOT NULL AS archived
    FROM sourcing_production_receipt_links link JOIN receiving_receipts receipt USING(receipt_id) JOIN receiving_batches batch USING(receiving_batch_id)
    LEFT JOIN LATERAL (SELECT actual_quantity FROM receiving_receipt_corrections WHERE receipt_id=receipt.receipt_id ORDER BY created_at DESC,correction_id DESC LIMIT 1) correction ON true
@@ -159,9 +160,25 @@ export class ProductionClosureService {
  async receiptSummary(actor:TrustedActorContext,id:string){
   if(!z.string().uuid().safeParse(id).success)fail("生产订单编号无效",400);
   if(!canReadProductionReporting(actor))fail("无权查看生产回货");
-  const visible=await this.database.query(`SELECT 1 FROM sourcing_production_orders production JOIN sourcing_cases source_case USING(sourcing_case_id)
-   WHERE ${productionVisibility} AND production.production_order_id=$5`,[...productionVisibilityArgs(actor),id]);
-  if(!visible.rows[0])fail("订单不存在或不在负责范围内",404);
-  return {shipment:(await this.receipts([id]))[0]??null};
+  const read=async(db:Pick<PoolClient,"query">)=>{
+   const visible=await db.query(`SELECT 1 FROM sourcing_production_orders production JOIN sourcing_cases source_case USING(sourcing_case_id)
+    WHERE ${productionVisibility} AND production.production_order_id=$5`,[...productionVisibilityArgs(actor),id]);
+   if(!visible.rows[0])fail("订单不存在或不在负责范围内",404);
+   const shipment=(await this.receipts([id],db))[0]??null;
+   if(!this.c3PackingDeliveryEnabled||!shipment)return {shipment};
+   const packingDelivery=await readC3PackingDelivery(db,id,shipment.receipts.filter(r=>!r.archived).map(r=>r.receiptId));
+   return {shipment:packingDelivery.length?ProductionReceivingSummarySchema.parse({...shipment,packingDelivery}):shipment};
+  };
+  if(!this.c3PackingDeliveryEnabled)return read(this.database);
+  // Physical revision and effective QC must refer to the same committed
+  // observation. No packing or QC writes occur inside this read.
+  const client=await this.database.connect();
+  try {
+   await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+   const result=await read(client);
+   await client.query("COMMIT");
+   return result;
+  } catch(error) {await client.query("ROLLBACK");throw error;}
+  finally {client.release();}
  }
 }
