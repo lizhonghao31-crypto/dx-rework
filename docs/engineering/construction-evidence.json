@@ -2,7 +2,7 @@
   "version": 1,
   "base": "832cdcc3a9878cba73c9d6f7176e9a2f5a9dd4fb",
   "risk": "full",
-  "sourceFingerprint": "1182ad3234eb79ff09c44ee1a0ea5f1630c0b79fa915e8f7886ac8aa647eeba1",
+  "sourceFingerprint": "7f9bd1b86a2b7018184934d9284bbb8c170d459c2d3848264289ce222f082c81",
   "rules": [
     {
       "rule": "带合法工艺或只外洗的纯开发仍从原接单办理",
@@ -35,8 +35,9 @@
       "dateAndPermission": "委派由原岗，经角色和正式现行单核对，不代领、不改原工作日期或重发号。",
       "expectation": "原裁板后派同一道正确工序，原无工艺依然进原车板；外洗单只接必要链。",
       "checks": [
-        "craft-original-postgres",
-        "wash-original-browser"
+        "combo-numbered-and-stopped-pg",
+        "combo-original-browser",
+        "combo-original-pg-readback"
       ]
     },
     {
@@ -71,8 +72,11 @@
       "dateAndPermission": "各岗位按原任务认证，图不串道、厂与价绑定对应批准，文员只实际接手一次。",
       "expectation": "B 与两种改价、并行、C 旧草稿原始记录另附 211b941 检查点；本版本只补受影响定向回归。",
       "checks": [
-        "craft-original-postgres",
-        "craft-maintenance-units"
+        "craft-maintenance-units",
+        "independent-print-browser",
+        "combo-numbered-and-stopped-pg",
+        "combo-original-browser",
+        "combo-original-pg-readback"
       ]
     },
     {
@@ -105,9 +109,9 @@
       "dateAndPermission": "原尾查岗实测、文员送洗回收、绣花洗水跟单报价选厂；执行岗位互不可替代，错轮或纸样版本拒绝。",
       "expectation": "洗前 98、洗后 97，同纸样、双原图不串，唯一设计下岗。2.60 元每件原厂报价唯一批准，待审批不阻送洗。",
       "checks": [
-        "craft-original-postgres",
-        "wash-original-browser",
-        "wash-original-pg-readback"
+        "combo-numbered-and-stopped-pg",
+        "combo-original-browser",
+        "combo-original-pg-readback"
       ]
     },
     {
@@ -138,25 +142,60 @@
         "craft-maintenance-units",
         "craft-formal-maintenance"
       ]
+    },
+    {
+      "rule": "印花与外厂洗组合仍沿原印花实收、车板、洗后尾查路径",
+      "source": "固定 Release 1faf2a03 实际已登录设计师原 publish 200，及已批准审计第18+19条适用外洗。",
+      "writes": [
+        "apps/api/src/production-platform/c2-stopped-first-round-scope.ts",
+        "apps/api/src/production-platform/first-development-reservation.ts",
+        "apps/api/src/production-platform/first-development-order-time.ts",
+        "apps/web/src/first-development-craft-input.tsx",
+        "apps/web/src/digital-development-create-form.tsx",
+        "tests/integration/m2b-first-development-postgres.test.ts"
+      ],
+      "reads": [
+        "apps/api/src/production-platform/first-development-todos.ts",
+        "apps/api/src/production-platform/first-development-tail-check.ts",
+        "apps/api/src/production-platform/native-development-wash.ts"
+      ],
+      "oldTests": [
+        "tests/integration/m2b-first-development-postgres.test.ts",
+        "tests/unit/native-development-craft-basis.test.ts"
+      ],
+      "initialization": "必须是原正式接入的同一首轮和真实前驱。先有逐道印花实收才交车板；真洗水回收才能交洗后尾查。保不带工艺的外洗及免洗。",
+      "dateAndPermission": "停收不能新增准入，仅修原已接单的精确同源同轮原接续，仓库无权限或时间标准变更。保原印花与外洗的独立岗位、报价和审批。",
+      "expectation": "组合原草稿旧拒 403，候选通过；原停收实办旧无尾查待办，修后同原待办可实测入库并交原设计岗位，未新增跨路线放行或重派。",
+      "checks": [
+        "combo-numbered-and-stopped-pg",
+        "combo-original-browser",
+        "combo-original-pg-readback",
+        "independent-print-browser"
+      ]
     }
   ],
   "checks": [
     {
-      "id": "craft-original-postgres",
-      "kind": "tests",
+      "id": "craft-formal-maintenance",
+      "kind": "command",
       "status": "passed",
       "exitCode": 0,
-      "passed": 20,
-      "failed": 0,
-      "skipped": 0,
-      "command": "node node_modules/vitest/vitest.mjs run tests/integration/m2b-first-development-postgres.test.ts --reporter=verbose --hookTimeout=180000 --testTimeout=120000",
-      "context": "常规 API 与隔离 PostgreSQL，普通工艺、免洗、旧板房和新增外洗入口。",
-      "startedAt": "2026-12-11T18:52:18.000Z",
-      "endedAt": "2026-12-11T18:53:29.582Z",
+      "command": "bash tools/formal-wash-ledger.sh",
+      "context": "正式维护检查及迁移，原有 269 条含执行时间完整保留。",
+      "startedAt": "2026-12-11T18:57:00.000Z",
+      "endedAt": "2026-12-11T18:57:15.565Z",
       "testedHead": "1bfe93998ad39b6dd7f84d52a460dcefd91920cc",
       "sourceFingerprint": "1182ad3234eb79ff09c44ee1a0ea5f1630c0b79fa915e8f7886ac8aa647eeba1",
-      "log": "/dev/shm/dx-m4-18-19/repo/../browser-wash/raw/postgres.log",
-      "logSha256": "53c8d9cbdc927ead7cd11e6daeb9cf7154a73a73c48aa19d8b933f5c5ba8a7ab"
+      "log": "/dev/shm/dx-m4-combo/archive/raw/wash/final-formal-upgrade.json",
+      "logSha256": "2f15793c9b7775f303ce069b75d030c4832d2d1b7179ca5bb34a39355982f390",
+      "inputPaths": [
+        "apps/api/migrations",
+        "apps/api/src/platform/migration-manifest.json",
+        "scripts/deploy",
+        "scripts/migrate.mjs",
+        "scripts/migration-lib.mjs"
+      ],
+      "inputFingerprint": "cbd68822a5ba937a7bb13bda74ce050412c085a5e49f632ef2acfa32788366bd"
     },
     {
       "id": "craft-maintenance-units",
@@ -172,50 +211,77 @@
       "endedAt": "2026-12-11T18:56:41.761Z",
       "testedHead": "1bfe93998ad39b6dd7f84d52a460dcefd91920cc",
       "sourceFingerprint": "1182ad3234eb79ff09c44ee1a0ea5f1630c0b79fa915e8f7886ac8aa647eeba1",
-      "log": "/dev/shm/dx-m4-18-19/repo/../browser-wash/raw/unit-named.log",
-      "logSha256": "cc350544060375a2081fd6103b2482aad0fa5c3013cb6bb2ce6c91d08357d038"
+      "log": "/dev/shm/dx-m4-combo/archive/raw/wash/unit-named.log",
+      "logSha256": "cc350544060375a2081fd6103b2482aad0fa5c3013cb6bb2ce6c91d08357d038",
+      "inputPaths": [
+        "tests/unit/native-development-craft-basis.test.ts",
+        "tests/unit/main-maintenance-plan.test.ts",
+        "apps/api/src/production-platform/native-development-craft-basis.ts",
+        "apps/api/migrations",
+        "apps/api/src/platform/migration-manifest.json",
+        "scripts/deploy",
+        "packages/contracts/src"
+      ],
+      "inputFingerprint": "f33d86cd19150441c6c83f19175031c1d29ad94e4f226622e348a774be7fb5e7"
     },
     {
-      "id": "wash-original-browser",
+      "id": "combo-numbered-and-stopped-pg",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 17,
+      "command": "node node_modules/vitest/vitest.mjs run tests/integration/m2b-first-development-postgres.test.ts -t \"original numbered|stopped pure development lets\" --reporter=verbose --hookTimeout=180000 --testTimeout=120000",
+      "context": "隔离常规 API PostgreSQL，普通印花、纯外洗、印花加外洗三种草稿和停收后原尾查角色；3 路之外的无关测试明确跳过。",
+      "startedAt": "2026-12-11T19:24:11.000Z",
+      "endedAt": "2026-12-11T19:24:30.678Z",
+      "testedHead": "ca24550b8071edd44d0700966d0c229c26bbbb8c",
+      "sourceFingerprint": "7f9bd1b86a2b7018184934d9284bbb8c170d459c2d3848264289ce222f082c81",
+      "log": "/dev/shm/dx-m4-combo/raw/combo-pg-final.log",
+      "logSha256": "956bdc9d58b4405f9c3a5622c93bafb052943ed879f721d6b43ab679499ac3ea"
+    },
+    {
+      "id": "combo-original-browser",
       "kind": "command",
       "status": "passed",
       "exitCode": 0,
-      "command": "bash tools/run-browser.sh then CRAFT_CONTINUE=1 bash tools/run-browser.sh",
-      "context": "固定版本 Chromium 同单原角色真实办理，错角色、错误纸样版本与同键重放同测。",
-      "startedAt": "2026-12-11T18:53:00.000Z",
-      "endedAt": "2026-12-11T18:55:04.739Z",
-      "testedHead": "1bfe93998ad39b6dd7f84d52a460dcefd91920cc",
-      "sourceFingerprint": "1182ad3234eb79ff09c44ee1a0ea5f1630c0b79fa915e8f7886ac8aa647eeba1",
-      "log": "/dev/shm/dx-m4-18-19/repo/../browser-wash/raw/browser-evidence.json",
-      "logSha256": "27b13a521045d2508cfdac908b5a6f6045ea6aee1a20367649b9ab0d6e433e7b"
+      "command": "bash browser/tools/run-browser.sh then CRAFT_CONTINUE=1 CRAFT_BOARD=1 bash browser/tools/run-browser.sh",
+      "context": "同一隔离原单从印花、实收、车板到外洗。a9b0589 完成实收和送收；ca24550 从原停收检查点接洗后尾查和唯一设计待办，未重标早期实办。",
+      "startedAt": "2026-12-11T19:21:00.000Z",
+      "endedAt": "2026-12-11T19:23:55.623Z",
+      "testedHead": "ca24550b8071edd44d0700966d0c229c26bbbb8c",
+      "sourceFingerprint": "7f9bd1b86a2b7018184934d9284bbb8c170d459c2d3848264289ce222f082c81",
+      "log": "/dev/shm/dx-m4-combo/browser/raw/browser-evidence.json",
+      "logSha256": "d5fffb48497d3751746da9db0e06e88a4220eb4c127ad7f88274ae4d40860753"
     },
     {
-      "id": "wash-original-pg-readback",
+      "id": "combo-original-pg-readback",
       "kind": "command",
       "status": "passed",
       "exitCode": 0,
-      "command": "python3 -B tools/verify-wash.py",
-      "context": "读取同源任务、实际回收、两张原图 SHA、同一报价和批准。",
-      "startedAt": "2026-12-11T18:57:00.000Z",
-      "endedAt": "2026-12-11T18:57:15.369Z",
-      "testedHead": "1bfe93998ad39b6dd7f84d52a460dcefd91920cc",
-      "sourceFingerprint": "1182ad3234eb79ff09c44ee1a0ea5f1630c0b79fa915e8f7886ac8aa647eeba1",
-      "log": "/dev/shm/dx-m4-18-19/repo/../browser-wash/raw/verify-wash.log",
-      "logSha256": "b07ff8799a37050b9b3d71256e5dd3c1cc89cb112088f006689227699f4c0508"
+      "command": "cd browser && python3 -B tools/verify-wash.py",
+      "context": "核对同单同轮的印花与外洗两行及金额、步骤前后和三张原图字节；各原待办结清一次。",
+      "startedAt": "2026-12-11T19:24:30.000Z",
+      "endedAt": "2026-12-11T19:24:35.653Z",
+      "testedHead": "ca24550b8071edd44d0700966d0c229c26bbbb8c",
+      "sourceFingerprint": "7f9bd1b86a2b7018184934d9284bbb8c170d459c2d3848264289ce222f082c81",
+      "log": "/dev/shm/dx-m4-combo/browser/raw/verify-combo.log",
+      "logSha256": "ef925ca4697297f1b755fa491933616f22227201b1b84b2aeab23e4089ed8d90"
     },
     {
-      "id": "craft-formal-maintenance",
+      "id": "independent-print-browser",
       "kind": "command",
       "status": "passed",
       "exitCode": 0,
-      "command": "bash tools/formal-wash-ledger.sh",
-      "context": "正式维护检查及迁移，原有 269 条含执行时间完整保留。",
-      "startedAt": "2026-12-11T18:57:00.000Z",
-      "endedAt": "2026-12-11T18:57:15.565Z",
-      "testedHead": "1bfe93998ad39b6dd7f84d52a460dcefd91920cc",
-      "sourceFingerprint": "1182ad3234eb79ff09c44ee1a0ea5f1630c0b79fa915e8f7886ac8aa647eeba1",
-      "log": "/dev/shm/dx-m4-18-19/repo/../browser-wash/raw/final-formal-upgrade.json",
-      "logSha256": "2f15793c9b7775f303ce069b75d030c4832d2d1b7179ca5bb34a39355982f390"
+      "command": "PRINT_ONLY=1 bash browser/tools/run-browser.sh",
+      "context": "独立免洗印花真实开工。用原普通印花生产岗位办理自己的报价、送审及验得批准其原任务放行；无外洗待办。",
+      "startedAt": "2026-12-11T19:24:10.000Z",
+      "endedAt": "2026-12-11T19:24:41.256Z",
+      "testedHead": "ca24550b8071edd44d0700966d0c229c26bbbb8c",
+      "sourceFingerprint": "7f9bd1b86a2b7018184934d9284bbb8c170d459c2d3848264289ce222f082c81",
+      "log": "/dev/shm/dx-m4-combo/browser/raw/printing-browser-evidence.json",
+      "logSha256": "cc091af3fddbbac8cdd3d7445edbb6afa9f38831a95c2f64dbeadf2f621c90ed"
     }
   ]
 }
