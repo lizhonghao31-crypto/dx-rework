@@ -84,9 +84,19 @@ async function effectiveDecision(db:PoolClient,identity:CraftIdentity,t:NonNulla
    !await activeAuthority(db,saved,lock))return null;
  if(saved.supplier_id){
   if(lock)await db.query("SELECT supplier_id FROM supplier_catalog_items WHERE supplier_id=$1 FOR SHARE",[saved.supplier_id]);
-  const current=(await db.query<{version:number}>(`SELECT version FROM current_supplier_catalog
-    WHERE supplier_id=$1 AND supplier_type='factory' AND active`,[saved.supplier_id])).rows[0];
-  if(current?.version!==saved.supplier_version)return null;
+  // Keep the exact approved factory snapshot. Only phone/notes and their
+  // audit metadata may differ; an intervening business change never revives
+  // an old approval just because the current profile was changed back.
+  const metadata=["version","contact_phone","notes","change_reason","changed_by","created_at"];
+  const eligible=await db.query(`SELECT 1 FROM current_supplier_catalog current
+    JOIN supplier_catalog_versions approved ON approved.supplier_id=current.supplier_id AND approved.version=$2
+    WHERE current.supplier_id=$1 AND current.supplier_type='factory' AND current.active AND approved.active
+     AND NOT EXISTS (
+      SELECT 1 FROM supplier_catalog_versions edition
+      WHERE edition.supplier_id=approved.supplier_id AND edition.version>approved.version AND edition.version<=current.version
+       AND (to_jsonb(edition)-$3::text[]) IS DISTINCT FROM (to_jsonb(approved)-$3::text[]))`,
+    [saved.supplier_id,saved.supplier_version,metadata]);
+  if(!eligible.rowCount)return null;
  }
  return {decisionId:saved.decision_id,revision:saved.revision,unitPrice:saved.unit_price,attemptId:saved.attempt_id,rowId:t.quote_row_id};
 }

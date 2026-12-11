@@ -581,10 +581,11 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
         await client.query("INSERT INTO digital_development_craft_task_positions VALUES($1,$2,'work')",[task,attempt]);
         return {attempt,task,identity:{sourceId:seeded.source,stepId,workTaskId:task}};
       };
-      const revise=async (attempt:string,rev:number,amount:string,submitted:boolean)=>{
+      const revise=async (attempt:string,rev:number,amount:string,submitted:boolean,supplier?:string)=>{
         await client.query(`INSERT INTO digital_development_craft_quote_revisions
-          (step_id,revision,attempt_id,basis_hash,quoted_by,submitted_to,unit_price,recorded_at)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[stepId,rev,attempt,hash,cutter,submitted?root:null,amount,at]);
+          (step_id,revision,attempt_id,basis_hash,quoted_by,submitted_to,unit_price,recorded_at,supplier_id,supplier_version,mode)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,CASE WHEN $9::uuid IS NOT NULL THEN 1 END,CASE WHEN $9::uuid IS NOT NULL THEN 'outsourced' ELSE 'in_house' END)`,
+          [stepId,rev,attempt,hash,cutter,submitted?root:null,amount,at,supplier??null]);
       };
       const approve=async (rev:number,price:string)=>{
         const decision=randomUUID();
@@ -705,12 +706,40 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       expect(await nativeCraftWorkPrice(client,keptAgain.identity)).toMatchObject({decisionId:firstApproval,unitPrice:"3.700000"});
       await client.query("ROLLBACK TO SAVEPOINT keep_branch");
       const replacement=await addAttempt(2,"requote",restoredSample,firstApproval);
-      await revise(replacement.attempt,3,"4.10",true);
+      const supplier=randomUUID();
+      await client.query("INSERT INTO supplier_catalog_items(supplier_id,supplier_code,supplier_type) VALUES($1,'TEST-1224-FACTORY','factory')",[supplier]);
+      const supplierRevision=async(version:number,active:boolean,crafts:string[])=>{
+        await client.query(`SELECT set_config('dx_rework.supplier_version_event_id',$1,true),
+          set_config('dx_rework.supplier_version_request_id',$2,true),
+          set_config('dx_rework.supplier_version_authorization_capability','supplier_profile:write',true)`,[randomUUID(),randomUUID()]);
+        await client.query(`INSERT INTO supplier_catalog_versions
+          (supplier_id,version,supplier_name,active,contact_phone,notes,supported_crafts,change_reason,changed_by)
+          VALUES($1,$2,'合成 #1224 工艺厂',$3,$4,$5,$6,'隔离版本回归',$7)`,
+          [supplier,version,active,"000001"+version,"隔离备注 "+version,crafts,root]);
+      };
+      await supplierRevision(1,true,["印花"]);
+      await revise(replacement.attempt,3,"4.10",true,supplier);
       await reject(()=>fact(replacement.task,"工艺完成",{stepId,reworkId:replacement.attempt,approvalId:firstApproval},cutter));
       expect(await nativeCraftWorkPrice(client,replacement.identity)).toBeNull();
       const newApproval=await approve(3,"4.10");
       expect(await nativeCraftWorkPrice(client,replacement.identity)).toMatchObject({decisionId:newApproval,revision:3,unitPrice:"4.100000"});
+      // Contact-only changes must not strand the approved external work.
+      await supplierRevision(2,true,["印花"]);
+      expect(await nativeCraftWorkPrice(client,replacement.identity)).toMatchObject({decisionId:newApproval,revision:3,unitPrice:"4.100000"});
+      await client.query("SAVEPOINT lost_factory_eligibility");
+      await supplierRevision(3,false,["印花"]);
+      expect(await nativeCraftWorkPrice(client,replacement.identity)).toBeNull();
+      await supplierRevision(4,true,["印花"]);
+      expect(await nativeCraftWorkPrice(client,replacement.identity)).toBeNull();
+      await client.query("ROLLBACK TO SAVEPOINT lost_factory_eligibility");
+      await client.query("SAVEPOINT different_business_profile");
+      await supplierRevision(3,true,["绣花"]);
+      expect(await nativeCraftWorkPrice(client,replacement.identity)).toBeNull();
+      await client.query("ROLLBACK TO SAVEPOINT different_business_profile");
       await settle(replacement,newApproval);
+      expect((await client.query(`SELECT r.supplier_id,r.supplier_version,d.decision_id FROM digital_development_craft_quote_revisions r
+        JOIN digital_development_craft_quote_decisions d USING(step_id,revision) WHERE r.step_id=$1 AND r.revision=3`,[stepId])).rows)
+        .toEqual([{supplier_id:supplier,supplier_version:1,decision_id:newApproval}]);
       expect((await client.query(`SELECT revision,unit_price::text AS price,submitted_to IS NOT NULL AS submitted
         FROM digital_development_craft_quote_revisions WHERE step_id=$1 ORDER BY revision`,[stepId])).rows).toEqual([
         {revision:1,price:"3.700000",submitted:true},{revision:2,price:"8.900000",submitted:false},{revision:3,price:"4.100000",submitted:true},
