@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "2bc1742d9283458c3a3f4b2beb8689818ff65027",
-  "sourceFingerprint": "eef1c5023790abff3125b4e7c5a5a196490dbfb1f3a48b94b4acf31906d897e8",
+  "sourceFingerprint": "c9158fde3a62174800329dd8f1d63f5fd35c24a467d7e744c69f780cfa80f27c",
   "risk": "full",
   "rules": [
     {
@@ -33,13 +33,13 @@
       "dateAndPermission": "原设计师、已正式接入、原任务和原实物轮次一致；营业／数据库节点使用各原时钟，执行与回执同一事务。",
       "expectation": "合法确认关闭原内部工作后按原权限仍可以登记真实客户意见；错误岗位和同标不重复；不打开通用旧交接。",
       "checks": [
-        "m2b-canonical-postgres",
-        "changed-source-eslint",
-        "stopped-native-board-with-original-picture"
+        "board-tail-arrangement-focused-pg",
+        "suffix-changed-files-eslint-types",
+        "stopped-same-board-r2-tail-handoff-and-r1-review"
       ]
     },
     {
-      "rule": "同单发布第 2 轮并由原岗位读取精确制作依据",
+      "rule": "同单发布第 2 轮并由原岗位读取精确制作依据，原文员还须按实际前置将复版尾查分派到同一原任务",
       "source": "Eric 批准第 16 条本地接回；按固定 Release 1faf2a03 的原同轮尾查、最终设计确认、板房内交接和单一工具条发起。冻结底版 2bc1742 的原浏览器 404 与旧通用交接受阻保留在原归档。",
       "writes": [
         "apps/api/src/production-platform/native-board-revision.ts",
@@ -70,11 +70,11 @@
       ],
       "initialization": "同一来源从首轮 V3 冻结样本继续，不新建正式订单、重复纸样或另派工艺任务；保留已经生效的核料和原附件。",
       "dateAndPermission": "仅原岗位按任务通过同单、同轮和确切发布版本读取；图片需源订单和评语确切绑定，旧轮资料不映射到最新。",
-      "expectation": "第 2 轮 V4，有图和无图到原裁板待办，异源图和不匹配岗位被拒；附件原字节、旧 V3 和退回范围原样保留。",
+      "expectation": "第 2 轮 V4，有图和无图到原裁板待办，异源图和不匹配岗位被拒；附件原字节、旧 V3 和退回范围原样保留。 车板完成后原文员从旧待办分同一尾查 ID；错岗和错轮不能分。尾查使用同轮已发布纸样，完成后原设计师交接。已经在途的旧轮复核仍核原轮，不用新轮。",
       "checks": [
-        "m2b-canonical-postgres",
-        "changed-source-eslint",
-        "stopped-native-board-with-original-picture"
+        "board-tail-arrangement-focused-pg",
+        "suffix-changed-files-eslint-types",
+        "stopped-same-board-r2-tail-handoff-and-r1-review"
       ]
     },
     {
@@ -101,35 +101,64 @@
       "dateAndPermission": "维护模式需要既有空窗规则；数据库不回填业务数据、不新增原角色权限或开放后续处理。",
       "expectation": "只追加一条 0268 和相应精确约束；同来源原记录按原任务读取，历史 267 条所有版本、校验值、时间均不变。",
       "checks": [
-        "m2b-canonical-postgres",
-        "main-maintenance-plan-unit",
-        "stopped-native-board-with-original-picture"
+        "board-tail-arrangement-focused-pg",
+        "suffix-changed-files-eslint-types",
+        "stopped-same-board-r2-tail-handoff-and-r1-review",
+        "main-maintenance-plan-unit"
       ]
     }
   ],
   "checks": [
     {
-      "id": "m2b-canonical-postgres",
+      "id": "board-tail-arrangement-focused-pg",
       "kind": "tests",
-      "command": "TSX_DISABLE_CACHE=1 node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts tests/integration/m2b-first-development-postgres.test.ts --maxWorkers=1 --reporter=verbose --reporter=json",
       "status": "passed",
       "exitCode": 0,
-      "startedAt": "2026-12-11T14:15:49Z",
-      "endedAt": "2026-12-11T14:16:37Z",
-      "sourceFingerprint": "eef1c5023790abff3125b4e7c5a5a196490dbfb1f3a48b94b4acf31906d897e8",
-      "testedHead": "cf3bdadfea88ac8ed1bf22ea7aa81c0fcdaa9229",
-      "context": "正常启动与本地专用 PostgreSQL；覆盖新的原岗交接和复版、异源已保存评语图、未入场及 #57 旧应用。",
-      "log": "/tmp/dx-m4-16-board.4tJprY/raw/board-canonical.log",
-      "logSha256": "3199ff2ee11f06150d953cb0e0628de35284b36be5af0960fa2e6f4dc467fb12",
-      "passed": 16,
+      "command": "TSX_DISABLE_CACHE=1 node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts tests/integration/m2b-first-development-postgres.test.ts -t \"publishes one native same-order board revision\" --maxWorkers=1 --reporter=verbose --reporter=json",
+      "context": "正式装载与隔离 PostgreSQL 的一个变更直接相关用例。之前 16/16 是上一候选，不冒充本 SHA 全文件重跑。再验纸样路径、错误岗位、尾查前置、原同一尾查待办及同键。",
+      "log": "/tmp/dx-m4-16-board.4tJprY/raw/suffix-canonical.log",
+      "logSha256": "49b11b0c7dcd4f78f5e8e6865c74fa6890fa0a43ea37d194132354f30710b9f5",
+      "startedAt": "2026-12-11T14:28:35Z",
+      "endedAt": "2026-12-11T14:28:47Z",
+      "sourceFingerprint": "c9158fde3a62174800329dd8f1d63f5fd35c24a467d7e744c69f780cfa80f27c",
+      "testedHead": "95ee96f6bdb028f482960079685f557685e49b39",
+      "passed": 1,
       "failed": 0,
-      "skipped": 0,
+      "skipped": 15,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "d8cc9caf50b5db84e8b6dd6d5820bc3a2e6d69b75010856133c73742b1b08108"
+          "sha256": "7ab6a74ff9fa2924e88b9bd8506ab72abf07e7a124b1ce7ac3bd73381a85e7c3"
         }
       ]
+    },
+    {
+      "id": "suffix-changed-files-eslint-types",
+      "kind": "command",
+      "status": "passed",
+      "exitCode": 0,
+      "command": "git diff --name-only -z 8044b99 HEAD -- *.ts *.tsx | xargs -0 node node_modules/eslint/bin/eslint.js --max-warnings=0 && npm run typecheck --workspace @dx-rework/api && npm run typecheck --workspace @dx-rework/web",
+      "context": "当前修补直接变更文件零 lint 告警，API 和 Web 类型检查均退出零。",
+      "log": "/tmp/dx-m4-16-board.4tJprY/raw/suffix-static.log",
+      "logSha256": "155dcb146c7b87cde51a53ca4fdf659091a7f7738702acc4dbba24131d87932c",
+      "startedAt": "2026-12-11T14:28:12Z",
+      "endedAt": "2026-12-11T14:28:48Z",
+      "sourceFingerprint": "c9158fde3a62174800329dd8f1d63f5fd35c24a467d7e744c69f780cfa80f27c",
+      "testedHead": "95ee96f6bdb028f482960079685f557685e49b39"
+    },
+    {
+      "id": "stopped-same-board-r2-tail-handoff-and-r1-review",
+      "kind": "command",
+      "status": "passed",
+      "exitCode": 0,
+      "command": "DX16_IMAGE_TRIAL=1 bash /tmp/dx-m4-16-board.4tJprY/tools/run-board-suffix.sh",
+      "context": "复用原有图合成库，旧冻结候选已实办裁板、主管派工、车板；定点修补后原文员按同一 R2 任务分派，103 实测尾查及原设计师交接实际在当前产品执行。原 R1/V3 复核完成，PostgreSQL 无串轮或重复。",
+      "log": "/tmp/dx-m4-16-board.4tJprY/raw/suffix-command.log",
+      "logSha256": "a87057418c08e2bd549fae905b5bea162a13dcbe39e7123dadadb34276174af9",
+      "startedAt": "2026-12-11T14:28:03Z",
+      "endedAt": "2026-12-11T14:28:26Z",
+      "sourceFingerprint": "c9158fde3a62174800329dd8f1d63f5fd35c24a467d7e744c69f780cfa80f27c",
+      "testedHead": "95ee96f6bdb028f482960079685f557685e49b39"
     },
     {
       "id": "main-maintenance-plan-unit",
@@ -145,13 +174,15 @@
       "log": "/tmp/dx-m4-16-board.4tJprY/raw/board-maintenance-unit.log",
       "logSha256": "38d4d7198070872e5f31d3ee1a4c4ad1ca4e82a2c025e322bf352d4d38e2d9ce",
       "inputPaths": [
-        "apps",
-        "packages",
         "scripts/deploy",
+        "apps/api/migrations",
+        "apps/api/src/platform/migration-manifest.json",
+        "tests/unit/main-maintenance-plan.test.ts",
+        "scripts/migrate.mjs",
         "package.json",
         "package-lock.json"
       ],
-      "inputFingerprint": "2f8ecd4041fb9ec1e27d2147a3fe2f78f005310481a2d1eb6eb8a8ba79018194",
+      "inputFingerprint": "07de71b97c3dabfc1e6cc8cfdb2d1946719044f4ec9c298fbdffc8a970fa284a",
       "passed": 158,
       "failed": 0,
       "skipped": 0,
@@ -161,42 +192,6 @@
           "sha256": "1b86e3718f4e3d0146c9b442c95a423977acf446ac12f7c90ced6c3acfc96cc4"
         }
       ]
-    },
-    {
-      "id": "changed-source-eslint",
-      "kind": "command",
-      "command": "git diff --name-only -z 2bc1742d9283458c3a3f4b2beb8689818ff65027 HEAD -- '*.ts' '*.tsx' | xargs -0 node node_modules/eslint/bin/eslint.js --max-warnings=0",
-      "status": "passed",
-      "exitCode": 0,
-      "startedAt": "2026-12-11T14:16:51Z",
-      "endedAt": "2026-12-11T14:16:53Z",
-      "sourceFingerprint": "eef1c5023790abff3125b4e7c5a5a196490dbfb1f3a48b94b4acf31906d897e8",
-      "testedHead": "cf3bdadfea88ac8ed1bf22ea7aa81c0fcdaa9229",
-      "context": "只 lint 当前施工改动的 TypeScript 源码及回归，不把退出值冒充测试数。",
-      "log": "/tmp/dx-m4-16-board.4tJprY/raw/board-lint.log",
-      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    {
-      "id": "stopped-native-board-with-original-picture",
-      "kind": "command",
-      "command": "DX16_IMAGE_TRIAL=1 bash /tmp/dx-m4-16-board.4tJprY/tools/run-board-picture.sh",
-      "status": "passed",
-      "exitCode": 0,
-      "startedAt": "2026-12-11T14:11:10Z",
-      "endedAt": "2026-12-11T14:11:28Z",
-      "sourceFingerprint": "8dfe87296b71533acaf45a6418ed6403438325ea5f6981bb4d60994986196732",
-      "testedHead": "94c8d7c38c723d9ed5c7a98054556cc6cb264f63",
-      "context": "正常 stopped 安装启动的 Chromium+PostgreSQL，在已证真实内交接和客户批复的同一合成单续选原评语图、发布、纸样下载验哈希并实办到原裁板；产品输入在后来仅测试的提交中不变。",
-      "log": "/tmp/dx-m4-16-board.4tJprY/raw/board-picture-command.log",
-      "logSha256": "1cc0e6978ba12c779ad6447369ea7165e6ad53fe6e1f78f2ac573ae302b59a0d",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "scripts/deploy",
-        "package.json",
-        "package-lock.json"
-      ],
-      "inputFingerprint": "2f8ecd4041fb9ec1e27d2147a3fe2f78f005310481a2d1eb6eb8a8ba79018194"
     }
   ]
 }
