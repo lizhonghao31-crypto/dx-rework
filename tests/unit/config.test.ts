@@ -32,6 +32,23 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ ...validEnvironment, FIRST_DEVELOPMENT_PILOT_MODE: "true" })).toThrow(/FIRST_DEVELOPMENT_PILOT_MODE/);
   });
 
+  it("defaults warehouse arrival quality off and loads its setting separately", () => {
+    expect(loadConfig(validEnvironment).firstWarehouseArrivalQualityPilotEnabled).toBe(false);
+    const enabled = loadConfig({
+      ...validEnvironment,
+      FIRST_DEVELOPMENT_PILOT_MODE: "stopped",
+      FIRST_WAREHOUSE_ARRIVAL_QUALITY_PILOT_ENABLED: "true",
+    });
+    expect(enabled.firstDevelopmentPilotMode).toBe("stopped");
+    expect(enabled.firstWarehouseArrivalQualityPilotEnabled).toBe(true);
+    expect(enabled.firstFormalOrderPilotEnabled).toBe(false);
+    expect(enabled.firstCuttingDownstreamPilotEnabled).toBe(false);
+    expect(enabled.firstDigitalSourcingPilotEnabled).toBe(false);
+    expect(() => loadConfig({
+      ...validEnvironment, FIRST_WAREHOUSE_ARRIVAL_QUALITY_PILOT_ENABLED: "on",
+    })).toThrow(/FIRST_WAREHOUSE_ARRIVAL_QUALITY_PILOT_ENABLED/);
+  });
+
   it("allows the acceptance lab only in test mode with its dedicated secret and Root", () => {
     const config = loadConfig({
       ...validEnvironment,

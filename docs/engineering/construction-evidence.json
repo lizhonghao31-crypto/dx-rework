@@ -1,308 +1,339 @@
 {
   "version": 1,
-  "base": "832cdcc3a9878cba73c9d6f7176e9a2f5a9dd4fb",
+  "base": "27992070e0b5ac3970642741f7ec1a45d066109f",
   "risk": "full",
-  "sourceFingerprint": "17e7e9bcb0e27a8525f9255fa625787e0a3d89fbbf863ad9f757b2c13b2d022d",
+  "sourceFingerprint": "09b560f69d4c81722d0309f4d75a6cf5d50a19fe960ccfe8eb6d6b7bffe22912",
   "rules": [
     {
-      "rule": "带合法工艺或只外洗的纯开发仍从原接单办理",
-      "source": "已批准 PR4 审计 18、19，固定 Release 1faf2a03 的文员核配、开发纸样与定位、裁板原职责。",
+      "rule": "同一实收的质检可再登记，当前结果按登记顺序，不按补报业务时刻。",
+      "source": "已批准施工计划审计第58条；固定 Release 1faf2a03 的 garment-quality.ts 和 0267 原返工事实。",
       "writes": [
-        "apps/api/src/production-platform/first-development-clerk.ts",
-        "apps/api/src/production-platform/first-development-fixed-cutting.ts",
-        "apps/api/src/production-platform/first-development-paper.ts",
-        "apps/api/src/production-platform/first-development-publication.ts",
-        "apps/api/src/production-platform/first-development-reservation-routes.ts",
-        "apps/api/src/production-platform/first-development-reservation.ts",
-        "apps/api/src/production-platform/first-development-todos.ts",
+        "apps/api/src/receiving/c3-garment-quality.ts",
+        "apps/web/src/c3-garment-quality-panel.tsx",
+        "tests/integration/m2b-first-development-postgres.test.ts",
+        "tests/unit/c3-garment-quality.test.ts"
+      ],
+      "reads": [
+        "apps/api/src/receiving/c3-garment-quality.ts#receiptQuery",
+        "apps/web/src/c3-garment-quality-panel.tsx#再次检查本批",
+        "apps/api/migrations/0267_m2c_native_garment_qc_rework.sql#c4_garment_problem"
+      ],
+      "initialization": "保原收货、历史、事件和图片；同批数量被修正后旧检查仍可核，但不会成为当前有效检查。",
+      "dateAndPermission": "实际发生时间仍由原约束校验。读、写及图片仍需原角色、接单范围和 sourcing 写权限。",
+      "expectation": "复检新键追加；重复原键返回原回执，最新有效登记统一；新旧照片、装箱和原返工已办事实不被修改。",
+      "oldTests": [
+        "tests/unit/c3-garment-quality.test.ts",
+        "tests/integration/m2b-first-development-postgres.test.ts"
+      ],
+      "checks": [
+        "qc58-postgres",
+        "qc58-first-intent-unit",
+        "qc58-first-intent-browser",
+        "qc58-p2-browser"
+      ]
+    },
+    {
+      "rule": "仓库到仓质检有独立正式配置，默认 OFF，且 OFF 保原业务。",
+      "source": "已批准施工计划审计第53条，控制器正式 load_app_config 及既有生产启动。",
+      "writes": [
         "apps/api/src/server.ts",
-        "apps/web/src/App.tsx",
-        "apps/web/src/development-document-fields.tsx",
-        "apps/web/src/digital-development-create-form.tsx",
-        "apps/web/src/first-development-board-work.tsx",
-        "apps/web/src/first-development-clerk-page.tsx",
-        "apps/web/src/first-development-craft-input.tsx",
-        "tests/integration/m2b-first-development-postgres.test.ts"
+        "packages/config/src/index.ts",
+        "scripts/deploy/lib.sh",
+        "tests/unit/config.test.ts"
       ],
       "reads": [
-        "apps/api/src/production-platform/first-development-todos.ts",
-        "apps/web/src/first-development-clerk-page.tsx"
+        "apps/api/src/server.ts#warehouseArrivalQuality",
+        "scripts/deploy/lib.sh#load_app_config",
+        "apps/api/src/receiving/c3-garment-quality.ts#C3GarmentQuality"
       ],
+      "initialization": "用正式启动配置和正常服务读取，不启用测试入口，旧默认没有增加功能。",
+      "dateAndPermission": "启用仍沿既有开发 pilot 停收/关闭边界和同单质检权限；不启用其它模块或新增人员权限。",
+      "expectation": "默认无新增入口；已接收合成单的原岗位可办理，不连带放开正式转单、裁床、外发或返工。",
       "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts"
+        "tests/unit/config.test.ts"
       ],
-      "initialization": "仅正常启用且已发布的同源首轮；默认关闭，停收只能续原单，旧单和无工艺不进新工艺。",
-      "dateAndPermission": "委派由原岗，经角色和正式现行单核对，不代领、不改原工作日期或重发号。",
-      "expectation": "原裁板后派同一道正确工序，原无工艺依然进原车板；外洗单只接必要链。",
       "checks": [
-        "combo-numbered-and-stopped-pg"
+        "qc58-first-intent-unit"
       ]
     },
     {
-      "rule": "逐道工艺交接和采用本次合法报价",
-      "source": "固定 Release 1faf2a03 与 #1196 的逐道报价、重做、原价及真实新批准。",
+      "rule": "只追加 0276，以同批登记索引替换原单结果唯一索引，不改旧迁移。",
+      "source": "固定整合底版 27992070/0275；维护检查清单及现有 0266 成衣到仓交接。",
       "writes": [
-        "apps/api/src/production-platform/c2-stopped-first-round-scope.ts",
-        "apps/api/src/production-platform/native-development-craft-basis.ts",
-        "apps/api/src/production-platform/native-development-craft-catalog.ts",
-        "apps/api/src/production-platform/native-development-craft-handoff.ts",
-        "apps/api/src/production-platform/native-development-craft-price.ts",
-        "apps/api/src/production-platform/native-initial-craft-flow.ts",
-        "apps/api/src/todos/deep-link.ts",
-        "apps/web/src/my-todos-page.tsx",
-        "apps/web/src/native-development-craft-page.tsx",
-        "apps/web/src/native-initial-craft-page.tsx",
-        "packages/contracts/package.json",
-        "packages/contracts/src/first-development/material-check.ts",
-        "packages/contracts/src/todos.ts",
-        "tests/unit/native-development-craft-basis.test.ts"
-      ],
-      "reads": [
-        "apps/api/src/production-platform/first-development-todos.ts",
-        "apps/api/src/production-platform/native-development-craft-service.ts",
-        "apps/web/src/first-development-clerk-page.tsx"
-      ],
-      "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts",
-        "tests/unit/native-development-craft-basis.test.ts"
-      ],
-      "initialization": "原草稿不覆盖已采用价格，同单原工序实际采用决定是依据；无效任务、错报价行或来源不能兜底。",
-      "dateAndPermission": "各岗位按原任务认证，图不串道、厂与价绑定对应批准，文员只实际接手一次。",
-      "expectation": "B 与两种改价、并行、C 旧草稿原始记录另附 211b941 检查点；本版本只补受影响定向回归。",
-      "checks": [
-        "combo-numbered-and-stopped-pg",
-        "craft-maintenance-units"
-      ]
-    },
-    {
-      "rule": "同轮真实送洗回收及外洗的唯一原商业报价",
-      "source": "固定 Release 1faf2a03 的 development-route-service、development-execution-service、quotation-service、task-access-repository，物理与报价分别办理。",
-      "writes": [
-        "apps/api/src/production-platform/first-development-order-time.ts",
-        "apps/api/src/production-platform/first-development-settings.ts",
-        "apps/api/src/production-platform/first-development-sewing-activation.ts",
-        "apps/api/src/production-platform/first-development-sewing.ts",
-        "apps/api/src/production-platform/first-development-tail-check.ts",
-        "apps/api/src/production-platform/native-development-craft-routes.ts",
-        "apps/api/src/production-platform/native-development-craft-service.ts",
-        "apps/api/src/production-platform/native-development-wash.ts",
-        "apps/web/src/first-development-settings-page.tsx",
-        "apps/web/src/native-development-wash-page.tsx",
-        "apps/web/src/native-wash-quote-assignment.tsx"
-      ],
-      "reads": [
-        "apps/api/src/production-platform/first-development-todos.ts",
-        "apps/web/src/first-development-clerk-page.tsx",
-        "apps/api/src/production-platform/native-development-wash.ts",
-        "apps/web/src/native-development-wash-page.tsx"
-      ],
-      "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts",
-        "tests/unit/native-development-craft-basis.test.ts"
-      ],
-      "initialization": "已同轮原车板完成才产生洗前待办，后继严格依真实送洗和回收；报价只按该单原外洗行。",
-      "dateAndPermission": "原尾查岗实测、文员送洗回收、绣花洗水跟单报价选厂；执行岗位互不可替代，错轮或纸样版本拒绝。",
-      "expectation": "洗前 98、洗后 97，同纸样、双原图不串，唯一设计下岗。2.60 元每件原厂报价唯一批准，待审批不阻送洗。",
-      "checks": [
-        "combo-numbered-and-stopped-pg",
-        "craft-maintenance-units"
-      ]
-    },
-    {
-      "rule": "按实际前序维护升级并保留旧账本",
-      "source": "仓库原 Main 维护计划、部署只读前置、历史迁移不可改规则，PR4 只增加 0270–0274。",
-      "writes": [
-        "apps/api/migrations/0270_m2c_native_development_craft_basis.sql",
-        "apps/api/migrations/0271_m2c_native_development_craft_actions.sql",
-        "apps/api/migrations/0272_m2c_native_special_craft_library.sql",
-        "apps/api/migrations/0273_m2c_native_initial_craft_handoff.sql",
-        "apps/api/migrations/0274_m2c_native_external_wash_handoff.sql",
+        "apps/api/migrations/0276_m2c_native_garment_qc_reinspection.sql",
         "apps/api/src/platform/migration-manifest.json",
-        "scripts/deploy/check-main-maintenance-plan.mjs",
-        "scripts/deploy/main-maintenance-plans.json",
-        "apps/api/migrations/0275_m2c_native_craft_positioning_upload.sql"
-      ],
-      "reads": [
-        "scripts/deploy/check-main-maintenance-plan.mjs",
         "scripts/deploy/main-maintenance-plans.json"
       ],
+      "reads": [
+        "scripts/deploy/check-main-maintenance-plan.mjs",
+        "scripts/migrate.mjs",
+        "apps/api/src/receiving/c3-garment-quality.ts#inspectionReceipt"
+      ],
+      "initialization": "正式维护模式，实际 0275 账本验证只待跑 0276，原 275 条和应用时间原样保留。",
+      "dateAndPermission": "正常数据写权限不变；负载和权限只证合成隔离，不充当现场安装。",
+      "expectation": "支持 public 管理升级与测试私有 schema 从零安装；退回不撤销历史或后台。",
       "oldTests": [
         "tests/unit/main-maintenance-plan.test.ts",
         "tests/integration/m2b-first-development-postgres.test.ts"
       ],
-      "initialization": "现有正式 0269 历史作为前序，0270 创建报价修订表，0274 的触发器只接受准确前序声明。",
-      "dateAndPermission": "保留现有对象的所有权和触发器权限；隔离不接生产或共享站。",
-      "expectation": "五条结构正式工具落账，含时间的旧 269 条相同，最终 274 条且无待迁移。 当前准确产品再以正式路径从 0269 一次升至 0275，并在原有 0274 浏览器隔离库增量升级；之前 269 和 274 条记录分别保持实际时间、顺序和校验。",
       "checks": [
-        "craft-maintenance-units",
-        "craft-formal-maintenance"
+        "qc58-maintenance",
+        "qc58-postgres",
+        "qc58-first-intent-unit"
       ]
     },
     {
-      "rule": "印花与外厂洗组合仍沿原印花实收、车板、洗后尾查路径",
-      "source": "固定 Release 1faf2a03 实际已登录设计师原 publish 200，及已批准审计第18+19条适用外洗。",
-      "writes": [
-        "apps/api/src/production-platform/c2-stopped-first-round-scope.ts",
-        "apps/api/src/production-platform/first-development-reservation.ts",
-        "apps/api/src/production-platform/first-development-order-time.ts",
-        "apps/web/src/first-development-craft-input.tsx",
-        "apps/web/src/digital-development-create-form.tsx",
-        "tests/integration/m2b-first-development-postgres.test.ts"
-      ],
+      "rule": "保存回执不明确时不得用取消、刷新、编辑或新键重复复检。",
+      "source": "PR #1225 Codex Review P2 discussion_r4894273605 与获批的单项修复。",
       "reads": [
-        "apps/api/src/production-platform/first-development-todos.ts",
-        "apps/api/src/production-platform/first-development-tail-check.ts",
-        "apps/api/src/production-platform/native-development-wash.ts"
+        "apps/api/src/receiving/c3-garment-quality.ts#canReinspect",
+        "apps/web/src/c3-garment-quality-panel.tsx#viewerId",
+        "apps/api/src/tools/repositories.ts#IdempotencyService"
       ],
+      "writes": [
+        "apps/api/src/receiving/c3-garment-quality.ts",
+        "apps/web/src/c3-garment-quality-panel.tsx",
+        "tests/unit/c3-garment-reinspection-submit.test.ts"
+      ],
+      "initialization": "同一授权人及收货范围的待确认请求保存在原会话标签页；恢复时不自动写，也不以别人的当前检查冒充本次回执。",
+      "dateAndPermission": "仅已检查可复检的操作保留长期去重标识，首检仍原期限；确证重发时重新核验授权人，原角色及 ACL 不改。",
+      "expectation": "响应丢失使用原键和原始正文确认；确实未提交则按原请求只写一次。真实拒绝可回到已核的批次，仍能明确发起第三次。旧原图、历史、装箱及返工不改。",
       "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts",
-        "tests/unit/native-development-craft-basis.test.ts"
+        "tests/unit/c3-garment-quality.test.ts"
       ],
-      "initialization": "必须是原正式接入的同一首轮和真实前驱。先有逐道印花实收才交车板；真洗水回收才能交洗后尾查。保不带工艺的外洗及免洗。",
-      "dateAndPermission": "停收不能新增准入，仅修原已接单的精确同源同轮原接续，仓库无权限或时间标准变更。保原印花与外洗的独立岗位、报价和审批。",
-      "expectation": "组合原草稿旧拒 403，候选通过；原停收实办旧无尾查待办，修后同原待办可实测入库并交原设计岗位，未新增跨路线放行或重派。",
+      "newTests": [
+        "tests/unit/c3-garment-reinspection-submit.test.ts"
+      ],
       "checks": [
-        "combo-numbered-and-stopped-pg",
-        "craft-maintenance-units"
+        "qc58-first-intent-unit",
+        "qc58-p2-browser",
+        "qc58-p2-unsaved"
       ]
     },
     {
-      "rule": "原设计师定位任务可保存 PNG/PDF，再确认归本道，工艺岗仅得到实际选择的同单同版原件",
-      "source": "固定 Release 1faf2a03 的原补充定位图、原上传格式与原任务授权；#1224 Review 4892904292。",
-      "initialization": "同一无原图已发布印花合成单，保留已完成纸样与原定位任务；真实 Chromium 上传，PostgreSQL 用例从原纸样和就绪原件测实际接口。",
-      "dateAndPermission": "按原工作时钟；仍只允许同单同轮原分配的设计师，工艺原件只给原本道工艺任务角色。PDF 不是 PLT，首发不新增定位硬门槛。",
-      "writes": [
-        "apps/api/src/production-platform/first-development-reservation-routes.ts",
-        "apps/api/src/production-platform/native-initial-craft-flow.ts",
-        "apps/api/src/production-platform/native-development-craft-service.ts",
-        "apps/api/src/tools/attachments.ts",
-        "apps/web/src/native-initial-craft-page.tsx",
-        "tests/integration/m2b-first-development-postgres.test.ts"
-      ],
+      "rule": "后端区分首检与主动复检，先同键回放，再在现有锁内判定新写。",
+      "source": "GitHub #1225 第二轮 P2 discussion_r4894465691，已授权最小修复。",
       "reads": [
-        "apps/api/src/production-platform/native-development-craft-service.ts",
-        "apps/web/src/native-initial-craft-page.tsx"
+        "apps/api/src/receiving/c3-garment-quality.ts#C3GarmentInspectionInput",
+        "apps/api/src/tools/repositories.ts#IdempotencyService",
+        "apps/web/src/c3-garment-quality-panel.tsx#reinspectionBody"
       ],
-      "expectation": "原照片保持实际字节。原无图单从原定位页补 PNG/PDF，保存重开后明确本道，原印花岗读同文件并继续；非本工序、非本单不串、错岗位拒绝。原照片和旧 PLT 规则保持。",
+      "writes": [
+        "apps/api/src/receiving/c3-garment-quality.ts",
+        "apps/web/src/c3-garment-quality-panel.tsx",
+        "tests/unit/c3-garment-quality.test.ts",
+        "tests/unit/c3-garment-reinspection-submit.test.ts"
+      ],
+      "initialization": "缺失标识或 false 按旧首检语义和旧哈希。只有点再次检查本批才生成显式复检请求；保持旧数量版本的校验与相关权限。",
+      "dateAndPermission": "同一个授权账号、已授权的实收与原数量版本。保留期按显式动作决定，不读取锁前检查状态决定居留时间。首检仍用原期限。",
+      "expectation": "首检新键或修改后重提不新增；原键回放在状态判定之前。主动复检只新增一笔，旧复检断回执、第三次及原图片保护均仍成立。",
       "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts"
+        "tests/unit/c3-garment-quality.test.ts",
+        "tests/unit/c3-garment-reinspection-submit.test.ts"
       ],
       "checks": [
-        "combo-numbered-and-stopped-pg"
+        "qc58-first-intent-unit",
+        "qc58-first-intent-browser",
+        "qc58-first-intent-legacy-replay",
+        "qc58-p2-browser",
+        "qc58-p2-unsaved"
       ]
     },
     {
-      "rule": "只在已实际退回并恢复原价、本轮实际实收后，不再拦后续本道重做报价",
-      "source": "#1224 Review 4892904305。按同工序、同报价行、同提交版本的原决定；不以历史草稿或他道订单替代。",
-      "initialization": "定向 PG 保留 C 3.70／8.90 与旧草稿；同构的现成已实收普通印花真实浏览器用 ¥3.20 和已真实退回的 ¥8.90，保留原订单与工序。",
-      "dateAndPermission": "原报价岗、审批岗、设计师和文员继续按原任务、角色和既有时钟；只承认真正的退回决定，当前待批仍挡。",
+      "rule": "复检数据库夹具不应在旧 C2 正式时效设置用例之前提交公司级时效标准。",
+      "source": "GitHub #1225 Full 48886878701 的映射 PostgreSQL 失败与同配置本地前后对照。",
       "writes": [
-        "apps/api/src/production-platform/native-development-craft-price.ts",
-        "tests/integration/m2b-first-development-postgres.test.ts"
+        "tests/integration/m2b-first-development-postgres.test.ts#isolatedFixture"
       ],
       "reads": [
-        "apps/api/src/production-platform/native-development-craft-service.ts",
-        "apps/api/src/production-platform/native-development-craft-handoff.ts"
+        "tests/integration/m2b-first-development-postgres.test.ts#formalStandards",
+        "apps/api/src/production-platform/formal-order-service.ts#saveSettings"
       ],
-      "expectation": "待批不能完工且不能冒用原价。实际退回、恢复、实收后才允许再发原价重做，历史退回记录及原决定各自保留，新报价仍需自己的批准。",
+      "initialization": "复检的合成订单、合成时效标准和两条检查事件在一个回滚事务内，事务结束后验证标准集合完全不变。",
+      "dateAndPermission": "保持旧 C2 的 expectedVersion:0、接入身份和读写权限不变。仅测试夹具隔离，不改服务、迁移、并发预算或性能断言。",
+      "expectation": "旧版复检前标准为空、后为版本 1，C2 返回 409；底版 C2 首次设置成功。修复后同文件全 23 项通过，包括原登记顺序断言、旧 C2 的 200 及后续实办。",
       "oldTests": [
         "tests/integration/m2b-first-development-postgres.test.ts"
       ],
       "checks": [
-        "combo-numbered-and-stopped-pg"
-      ]
-    },
-    {
-      "rule": "同一仍合格的报价厂只改电话备注时继续采用已批原价，真实业务变更保留原拒绝",
-      "source": "PR #1224 Codex Review 4893322898 与本轮协调确认。固定 Release 的完工同样严格匹配目录版本，本处获准例外不冒称 Release 已支持；Main 选厂仍取真实启用加工厂。",
-      "initialization": "原合成印花外发从已实收检查点新办一笔 4.10 报价，原审批人批准，原许可供应商入口只改电话与备注。直接复用同一工序和原待办作红绿。",
-      "dateAndPermission": "只对已采用批准后的可用性作判断，不改报价送审和批准、采购权限、历史快照。供应商身份、加工厂类型和有效资格继续核查；所有非允许字段及中间版本仍严格。",
-      "writes": [
-        "apps/api/src/production-platform/native-development-craft-price.ts",
-        "tests/integration/m2b-first-development-postgres.test.ts"
-      ],
-      "reads": [
-        "apps/api/src/production-platform/native-development-craft-handoff.ts",
-        "apps/api/src/production-platform/native-development-craft-service.ts"
-      ],
-      "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts"
-      ],
-      "expectation": "无写报价或供应商快照。工人原待办采用同一价格同一厂家和已批决定完成，下一原设计确认，原文员收到同一回样。当前停用、支持工艺真的变更或中途曾停用仍拒。",
-      "checks": [
-        "combo-numbered-and-stopped-pg"
+        "qc58-postgres"
       ]
     }
   ],
   "checks": [
     {
-      "id": "combo-numbered-and-stopped-pg",
-      "command": "node node_modules/vitest/vitest.mjs run --config vitest.postgres-immediate.config.ts tests/integration/m2b-first-development-postgres.test.ts --testNamePattern \"original numbered|stopped pure development lets|pins development craft work|original designer use a saved PDF|rejects PLT on the old generic upload\" --maxWorkers=1 --reporter=verbose --reporter=json --outputFile.json=<raw>/pg-result.json",
-      "context": "同一精确来源的 PostgreSQL。具名用例覆盖批准后的供应商电话备注、保持并实收，真实停用和非联系业务变化仍拒，另有同组原有退回及定位边界。",
+      "id": "qc58-postgres",
+      "kind": "tests",
+      "command": "bash tools/run-canonical.sh fixed-candidate (canonical --full-gate mapped runner restricted to the entire m2b-first-development-postgres.test.ts file; no test-name filter)",
       "status": "passed",
       "exitCode": 0,
-      "sourceFingerprint": "17e7e9bcb0e27a8525f9255fa625787e0a3d89fbbf863ad9f757b2c13b2d022d",
-      "testedHead": "cc8bb291a60512187b3ce4851a7c110c9853167c",
-      "log": "/dev/shm/dx-m4-combo/supplier-final/raw/pg-run.log",
-      "logSha256": "442386c6ab5ff53a49093e7b51e6fc0d5a5485e15671d277b5e1d2da37c3b369",
-      "startedAt": "2026-12-11T20:21:00.262898604Z",
-      "endedAt": "2026-12-11T20:21:20.556061410Z",
-      "kind": "tests",
-      "passed": 7,
-      "failed": 0,
-      "skipped": 15,
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "ab1a9735e6130072da0b65eda000d34f6de344a1c1b221bb8ec24ef184a0e5d7"
-        }
-      ]
-    },
-    {
-      "id": "craft-maintenance-units",
-      "command": "node node_modules/vitest/vitest.mjs run tests/unit/native-development-craft-basis.test.ts tests/unit/main-maintenance-plan.test.ts --maxWorkers=1 --reporter=verbose --reporter=json --outputFile.json=<raw>/unit-result.json",
-      "context": "当前来源的 168 项原维护校验和工序身份。没有加迁移、调整历史 SQL，保留此前精确前序实测。",
-      "status": "passed",
-      "exitCode": 0,
-      "sourceFingerprint": "17e7e9bcb0e27a8525f9255fa625787e0a3d89fbbf863ad9f757b2c13b2d022d",
-      "testedHead": "cc8bb291a60512187b3ce4851a7c110c9853167c",
-      "log": "/dev/shm/dx-m4-combo/supplier-final/raw/unit-run.log",
-      "logSha256": "9036572ab268dc1c60de23c5631c049f427360aeff305c2766df3d22e475e2ea",
-      "startedAt": "2026-12-11T20:19:45.129211124Z",
-      "endedAt": "2026-12-11T20:19:50.881186592Z",
-      "kind": "tests",
-      "passed": 168,
+      "passed": 23,
       "failed": 0,
       "skipped": 0,
+      "log": "/dev/shm/dx-pr5-qc/qc58-c2/raw/fixed-candidate.log",
+      "logSha256": "4f08b18f03fc60cd6554637b6dccfcb863b5f084d70593175956fd68899196bd",
+      "startedAt": "2026-12-11T22:40:08Z",
+      "endedAt": "2026-12-11T22:41:17Z",
+      "testedHead": "fc4924888c839cf54f8dea782a0ca973f43aed6e",
+      "sourceFingerprint": "09b560f69d4c81722d0309f4d75a6cf5d50a19fe960ccfe8eb6d6b7bffe22912",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "23d467985c628b149445e6f38b3af487d2bd9e3ec82d17532a42626e3e131a92"
+          "sha256": "8c5d2a75cf35497994452e0d7ef2104975d172042ce2196db1d82140fadb9b57"
         }
-      ]
+      ],
+      "context": "Canonical mapped PostgreSQL runner, vitest.postgres-immediate.config.ts, Node 22.22.2, one worker, marked isolated PostgreSQL 16. The complete suite has 23 passes including arrival inspection and old C2 formal settings, with owned schema cleanup confirmed."
     },
     {
-      "id": "craft-formal-maintenance",
-      "command": "bash tools/formal-prefix.sh",
-      "context": "使用固定临时基线 SQL 原件由正常迁移工具创建独立合成 0269，再预检、顺序应用 0270–0275。旧的 269 行逐字段完全相等，含时间；当前工具及实际 SQL 校验匹配。",
+      "id": "qc58-maintenance",
+      "kind": "command",
+      "command": "node scripts/deploy/check-main-maintenance-plan.mjs repo && timeout 90 node scripts/migrate.mjs",
       "status": "passed",
       "exitCode": 0,
-      "sourceFingerprint": "38bdc20cab4c4e8778c42c10e22918c35c353a0478ae6988c65c84dc623d9c29",
-      "testedHead": "e2e609be3a51806eec5e33e2c9adeeb739e39aec",
-      "log": "/dev/shm/dx-m4-combo/review-fixed/raw/prefix-apply.json",
-      "logSha256": "4a1f85ddf474c5adc5e10a2b734371f9f2c9176fceb6b48497c51be2946ba790",
-      "startedAt": "2026-12-11T19:54:10.600118559Z",
-      "endedAt": "2026-12-11T19:54:12.992232504Z",
-      "kind": "command",
+      "log": "/dev/shm/dx-pr5-qc/raw/final-0275-0276-apply.json",
+      "logSha256": "3d10383d3f916a883a90544740be47d3ffbc55e6700792082effecdc7add186a",
+      "startedAt": "2026-12-11T21:15:25Z",
+      "endedAt": "2026-12-11T21:15:25Z",
+      "testedHead": "d67e83a4a4d1f881c8456211185215300261255c",
+      "sourceFingerprint": "2b816b4347eb7ff28558d925968dca15c56812ea8edbdd2c775e6cfaa82eca77",
+      "context": "Reused formal 0275 to 0276 maintenance receipt. Exact migration, manifest, index, runner, and preflight files have not changed. Reused after the QC58 integration-test fixture change; the recorded inputs are byte-for-byte unchanged.",
       "inputPaths": [
         "apps/api/migrations",
         "apps/api/src/platform/migration-manifest.json",
-        "scripts/deploy",
+        "scripts/deploy/main-maintenance-plans.json",
+        "scripts/deploy/check-main-maintenance-plan.mjs",
         "scripts/migrate.mjs",
         "scripts/migration-lib.mjs",
         "scripts/migration-history-policy.mjs"
       ],
-      "inputFingerprint": "2e82f0c6ad2dca26b4a2903b951b2dd9acce3401f8a11b65f619ac42ed0ae8e1"
+      "inputFingerprint": "69b2f3f7e4163d0255139fe41152b55b8ceac53850aa38873cfc4ecf8e93f30d"
+    },
+    {
+      "id": "qc58-first-intent-unit",
+      "kind": "tests",
+      "command": "node node_modules/vitest/vitest.mjs run tests/unit/c3-garment-quality.test.ts tests/unit/c3-garment-reinspection-submit.test.ts tests/unit/config.test.ts tests/unit/main-maintenance-plan.test.ts --maxWorkers=1 -t <targeted cases>",
+      "status": "passed",
+      "exitCode": 0,
+      "log": "/dev/shm/dx-pr5-qc/raw/first-intent-gate-unit.log",
+      "logSha256": "7ecf1e1ed326125b31400031bed7b59e80dc6c9c4d30b5f45dff5f559d982bf4",
+      "startedAt": "2026-12-11T22:07:15Z",
+      "endedAt": "2026-12-11T22:07:19Z",
+      "testedHead": "1313e919ecfff32f6538159a09f2c8ab96cae351",
+      "sourceFingerprint": "be865028a8dd2ad9f62f946906bad544730ebb17fee689c348dc0d75247a1b5d",
+      "context": "Node 22, targeted C3 legacy first hashes, action state, retention selection, existing recovery, configuration OFF and 0276 fingerprint. Reused after the QC58 integration-test fixture change; the recorded inputs are byte-for-byte unchanged.",
+      "passed": 19,
+      "failed": 0,
+      "skipped": 188,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "df7e92b1a984fa292bd2c9c10daa8153b48ced3e93ed02a1db18eef50b81f24f"
+        }
+      ],
+      "inputPaths": [
+        "apps",
+        "packages",
+        "package.json",
+        "package-lock.json",
+        ".node-version",
+        "scripts/deploy/lib.sh",
+        "tests/unit",
+        "scripts",
+        "vitest.config.ts"
+      ],
+      "inputFingerprint": "f6e5dc9be016661cde1a1388359808a1672e66813b51008b20e744df7d6829ec"
+    },
+    {
+      "id": "qc58-first-intent-browser",
+      "kind": "command",
+      "command": "python3 tools/first-inspection-intent.py first-intent-green dx_rework_qc58_first_p2_green",
+      "status": "passed",
+      "exitCode": 0,
+      "log": "/dev/shm/dx-pr5-qc/lab/raw/first-intent-green.json",
+      "logSha256": "336411624c26d869d1a3be4299f1e35abdcc38a170064461f90084635f714947",
+      "startedAt": "2026-12-11T22:05:33Z",
+      "endedAt": "2026-12-11T22:06:48Z",
+      "testedHead": "1313e919ecfff32f6538159a09f2c8ab96cae351",
+      "sourceFingerprint": "be865028a8dd2ad9f62f946906bad544730ebb17fee689c348dc0d75247a1b5d",
+      "context": "Chromium original UI and PostgreSQL. A committed first response is deliberately discarded, an edited new key is rejected, the original key replays, explicit reinspection adds exactly one. Reused after the QC58 integration-test fixture change; the recorded inputs are byte-for-byte unchanged.",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "package.json",
+        "package-lock.json",
+        ".node-version",
+        "scripts/deploy/lib.sh"
+      ],
+      "inputFingerprint": "e164bff81984a0a054209c779e55cffee873eea65183a701158e073451ec7017"
+    },
+    {
+      "id": "qc58-first-intent-legacy-replay",
+      "kind": "command",
+      "command": "python3 tools/first-inspection-intent.py first-intent-legacy-replay dx_rework_qc58_first_p2_red",
+      "status": "passed",
+      "exitCode": 0,
+      "log": "/dev/shm/dx-pr5-qc/lab/raw/first-intent-legacy-replay.json",
+      "logSha256": "d09a7bb2fc961b662b01edc7e88786b3d715d94b6ecb9aaa82e6098fd00485f2",
+      "startedAt": "2026-12-11T22:05:33Z",
+      "endedAt": "2026-12-11T22:06:48Z",
+      "testedHead": "1313e919ecfff32f6538159a09f2c8ab96cae351",
+      "sourceFingerprint": "be865028a8dd2ad9f62f946906bad544730ebb17fee689c348dc0d75247a1b5d",
+      "context": "Normal authenticated API of the new exact candidate reads an original first receipt committed by the previous product head; live database confirms same event and zero writes. Reused after the QC58 integration-test fixture change; the recorded inputs are byte-for-byte unchanged.",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "package.json",
+        "package-lock.json",
+        ".node-version",
+        "scripts/deploy/lib.sh"
+      ],
+      "inputFingerprint": "e164bff81984a0a054209c779e55cffee873eea65183a701158e073451ec7017"
+    },
+    {
+      "id": "qc58-p2-browser",
+      "kind": "command",
+      "command": "python3 tools/first-inspection-intent.py p2-green-intent dx_rework_qc58_first_p2_reinspection",
+      "status": "passed",
+      "exitCode": 0,
+      "log": "/dev/shm/dx-pr5-qc/lab/raw/p2-green-intent.json",
+      "logSha256": "2c3cf7bc3d94c4b25884b51ffe6f3b503b6f5a54551886fc8a17d390c31aa255",
+      "startedAt": "2026-12-11T22:05:33Z",
+      "endedAt": "2026-12-11T22:06:48Z",
+      "testedHead": "1313e919ecfff32f6538159a09f2c8ab96cae351",
+      "sourceFingerprint": "be865028a8dd2ad9f62f946906bad544730ebb17fee689c348dc0d75247a1b5d",
+      "context": "Previous P2 repeated on real Chromium/PG with explicit intent. Commit-before-loss, no refresh writes, same-key replay, intentional third check, prior photograph bytes and downstream facts unchanged. Reused after the QC58 integration-test fixture change; the recorded inputs are byte-for-byte unchanged.",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "package.json",
+        "package-lock.json",
+        ".node-version",
+        "scripts/deploy/lib.sh"
+      ],
+      "inputFingerprint": "e164bff81984a0a054209c779e55cffee873eea65183a701158e073451ec7017"
+    },
+    {
+      "id": "qc58-p2-unsaved",
+      "kind": "command",
+      "command": "python3 tools/first-inspection-intent.py p2-unsaved-intent dx_rework_qc58_first_p2_unsaved",
+      "status": "passed",
+      "exitCode": 0,
+      "log": "/dev/shm/dx-pr5-qc/lab/raw/p2-unsaved-intent.json",
+      "logSha256": "1edbc45da0a2a9f01e638df054ad1bd8e6bc635f70627e467cea49407d73d7cd",
+      "startedAt": "2026-12-11T22:05:33Z",
+      "endedAt": "2026-12-11T22:06:48Z",
+      "testedHead": "1313e919ecfff32f6538159a09f2c8ab96cae351",
+      "sourceFingerprint": "be865028a8dd2ad9f62f946906bad544730ebb17fee689c348dc0d75247a1b5d",
+      "context": "Previous P2 repeated with abort-before-arrival. Explicit same-body and same-key confirmation creates exactly one record, no new key. Reused after the QC58 integration-test fixture change; the recorded inputs are byte-for-byte unchanged.",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "package.json",
+        "package-lock.json",
+        ".node-version",
+        "scripts/deploy/lib.sh"
+      ],
+      "inputFingerprint": "e164bff81984a0a054209c779e55cffee873eea65183a701158e073451ec7017"
     }
   ]
 }

@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import type { Pool } from "pg";
 import { describe, expect, it, vi } from "vitest";
-import type { TrustedActorContext } from "../../apps/api/src/tools/repositories.js";
+import type { IdempotencyService, TrustedActorContext } from "../../apps/api/src/tools/repositories.js";
 import { C3GarmentQuality, C3GarmentInspectionInput, C3QualityLeadInput, GarmentReworkSourceSchema, type GarmentReworkLifecycle } from "../../apps/api/src/receiving/c3-garment-quality.js";
 
 const version="d41c0433-f666-466c-85e6-2f808e772531";
@@ -34,7 +35,7 @@ const receipt={receiptId:id,eventId:"arrival-task",orderId:"order",orderNumber:"
 const actor:TrustedActorContext={actorId:"member",actorRoles:["owner_group","quality_control"],
  authorizationCapability:"todo:view",authorizationCapabilities:["todo:view"],requestId:"policy-test"};
 
-function qualityFixture({moduleWrite=true,lead=null as string|null,recorded=false,lifecycle}:{moduleWrite?:boolean;lead?:string|null;recorded?:boolean;lifecycle?:GarmentReworkLifecycle}={}){
+function qualityFixture({moduleWrite=true,lead=null as string|null,recorded=false,lifecycle,idempotency}:{moduleWrite?:boolean;lead?:string|null;recorded?:boolean;lifecycle?:GarmentReworkLifecycle;idempotency?:IdempotencyService}={}){
  const query=vi.fn(async(sql:string)=>{
   if(sql.includes("to_regclass"))return {rows:[{available:true}]};
   if(sql.includes("member_module_can_write"))return {rows:[{allowed:moduleWrite}]};
@@ -42,12 +43,13 @@ function qualityFixture({moduleWrite=true,lead=null as string|null,recorded=fals
   if(sql.startsWith("SELECT quality_lead_id"))return {rows:lead?[{quality_lead_id:lead}]:[]};
   if(sql.includes(' AS "receiptId"'))return {rows:[recorded?{...receipt,sourceId:"source",result:{eventId:photo,quantity:2,qualifiedQuantity:1,problem:"一件缝线"}}:receipt]};
   if(sql.includes("FROM digital_production_task_events WHERE event_id="))return {rowCount:1,rows:[{}]};
-  if(sql==="BEGIN"||sql==="ROLLBACK"||sql.includes("pg_advisory_xact_lock")||sql.startsWith("SELECT id FROM identity_mappings"))return {rows:[]};
+  if(sql==="BEGIN"||sql==="ROLLBACK"||sql==="COMMIT"||sql.includes("pg_advisory_xact_lock")||sql.startsWith("SELECT id FROM identity_mappings")
+    ||sql.startsWith("SELECT 1 FROM")&&sql.endsWith("FOR UPDATE"))return {rows:[]};
   throw new Error("Unexpected database work");
  });
  const release=vi.fn();
  const pool={query,connect:async()=>({query,release})} as unknown as Pool;
- return {service:new C3GarmentQuality(pool,true,undefined,undefined,lifecycle),query,release};
+ return {service:new C3GarmentQuality(pool,true,undefined,idempotency,lifecycle),query,release};
 }
 
 describe("C3 到仓按原外发只读规则分开查看和办理",()=>{
@@ -66,6 +68,16 @@ describe("C3 到仓按原外发只读规则分开查看和办理",()=>{
   expect(query).toHaveBeenCalledWith("ROLLBACK");
   expect(release).toHaveBeenCalledOnce();
  });
+ it("已检查的原实收可另检，但不重开原待办、不把只读变成可办",async()=>{
+  const writable=qualityFixture({recorded:true});
+  expect(await writable.service.read(actor,id)).toMatchObject({canRecord:false,canReinspect:true,result:{qualifiedQuantity:1}});
+  expect(await writable.service.todos(actor)).toEqual([]);
+  await expect(writable.service.authorizeUpload(actor,id,version)).resolves.toBeUndefined();
+  await expect(writable.service.authorizeUpload(actor,id,photo)).rejects.toMatchObject({statusCode:409});
+  const readOnly=qualityFixture({recorded:true,moduleWrite:false});
+  expect(await readOnly.service.read(actor,id)).toMatchObject({canReinspect:false,result:{qualifiedQuantity:1}});
+  await expect(readOnly.service.authorizeUpload(actor,id,version)).rejects.toMatchObject({statusCode:403});
+ });
  it("当前独立负责人和 Root 可办，另一独立 QC 不因角色读到未分派收货",async()=>{
   const {service}=qualityFixture({lead:actor.actorId});
   const qc={...actor,actorRoles:["quality_control"]};
@@ -77,6 +89,34 @@ describe("C3 到仓按原外发只读规则分开查看和办理",()=>{
   const root=qualityFixture({moduleWrite:false});
   expect(await root.service.read({...actor,actorRoles:["root_superuser"]},id)).toMatchObject({canRecord:true});
   expect(root.query.mock.calls.some(([sql])=>sql.includes("member_module_can_write"))).toBe(false);
+ });
+});
+
+describe("C3 首检与复检在同键重放之后分流",()=>{
+ it("原首检键回放不受已检查状态阻挡，无标识和 false 都保留旧请求哈希",async()=>{
+  const originalInput=C3GarmentInspectionInput.parse(original);
+  const originalAck={statusCode:201,response:{eventId:photo,receiptId:id,quantityVersion:version},reused:true};
+  const execute=vi.fn(async()=>originalAck);
+  const {service}=qualityFixture({recorded:true,idempotency:{execute} as unknown as IdempotencyService});
+  const hash=createHash("sha256").update(JSON.stringify([id,originalInput])).digest("hex");
+  for(const input of [originalInput,C3GarmentInspectionInput.parse({...original,reinspection:false})]){
+   await expect(service.record(actor,id,input,"existing-first")).resolves.toEqual(originalAck);
+   expect(execute).toHaveBeenLastCalledWith(expect.anything(),expect.objectContaining({requestHash:hash,expiresAt:expect.any(Date)}),expect.any(Function));
+  }
+ });
+ it("已有有效首检时拒绝无标识的新键，仍以首检动作选择原回执期限",async()=>{
+  const execute=vi.fn((_,_options:{expiresAt:Date},work:()=>Promise<unknown>)=>work());
+  const {service}=qualityFixture({recorded:true,idempotency:{execute} as unknown as IdempotencyService});
+  await expect(service.record(actor,id,C3GarmentInspectionInput.parse(original),"different-first"))
+   .rejects.toMatchObject({statusCode:409,message:expect.stringContaining("本批已登记首检")});
+  expect(execute.mock.calls[0]![1].expiresAt.getTime()).toBeLessThan(Date.now()+2*86400000);
+ });
+ it("没有有效首检时拒绝新复检，仍以显式复检动作选择长期回执期限",async()=>{
+  const execute=vi.fn((_,_options:{expiresAt:Date},work:()=>Promise<unknown>)=>work());
+  const {service}=qualityFixture({idempotency:{execute} as unknown as IdempotencyService});
+  await expect(service.record(actor,id,C3GarmentInspectionInput.parse({...original,reinspection:true}),"different-reinspection"))
+   .rejects.toMatchObject({statusCode:409,message:expect.stringContaining("不能发起复检")});
+  expect(execute.mock.calls[0]![1].expiresAt.getUTCFullYear()).toBe(9999);
  });
 });
 

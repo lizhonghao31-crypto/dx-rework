@@ -277,6 +277,7 @@
     {"version": "0272_m2c_native_special_craft_library", "checksum": "7e07ced11f9cf30db3630c9dc54acad5b6f029416bfc4ac3ba557b8fd5a40c3c"},
     {"version": "0273_m2c_native_initial_craft_handoff", "checksum": "57841777d03a54d1ec76cea5610186e4c20782d26590120e670336b9396d86d2"},
     {"version": "0274_m2c_native_external_wash_handoff", "checksum": "226d659388233ed07ecd18f6e1345f81565cb69d32ab49c9c6ae43d83693073d"},
-    {"version": "0275_m2c_native_craft_positioning_upload", "checksum": "69b743778779b957a2537cc7f4044ec830c33a13e837e9bf572567720179e2b8"}
+    {"version": "0275_m2c_native_craft_positioning_upload", "checksum": "69b743778779b957a2537cc7f4044ec830c33a13e837e9bf572567720179e2b8"},
+    { "version": "0276_m2c_native_garment_qc_reinspection", "checksum": "e670992e1bbea59e3e2323626f0b004fbc4f77dcf84c86c5f2a6be58e8b6433b" }
   ]
 }
