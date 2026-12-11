@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "cd1eeddd058caaca0d8e855710a9c987de7e485c",
-  "sourceFingerprint": "63f3a116dc7a570391cea1a3b2f7ff0b9eae7b2db6ff7a7b34b7861f79accad5",
+  "sourceFingerprint": "b57f6046bc12254e4e171cd0f7ee0545bc1d34357d35320abb5ac60038e87727",
   "rules": [
     {
       "rule": "物理装箱沿原裁单累计、当前动作批次和原版本，不以质检结果替代录入或人为分配。",
@@ -80,96 +80,124 @@
         "qc43-lint",
         "qc43-scoped-types"
       ]
+    },
+    {
+      "rule": "Root 合法把同裁单已实收修正为零，生产管理仍读原物理装箱及原修订，有效交付待核。",
+      "source": "第六张审计 #43，正式审查 #1226 r4895391705；原 Main 0240 权限及 Release 的装箱有效合格规则。",
+      "writes": [
+        "apps/api/src/receiving/c3-garment-quality.ts#readC3PackingReceiptFacts",
+        "tests/integration/receiving-analysis-postgres.cases.ts"
+      ],
+      "reads": [
+        "apps/api/src/receiving/c3-packing-delivery.ts#readC3PackingDelivery",
+        "apps/api/src/receiving/receiving-service.ts#correctReceipt",
+        "apps/api/src/sourcing/production-closure-service.ts#receiptSummary",
+        "apps/web/src/production-closure-ui.tsx#ProductionReceiptSummary"
+      ],
+      "oldTests": [
+        "tests/integration/receiving-postgres.test.ts",
+        "tests/unit/c3-garment-quality.test.ts"
+      ],
+      "initialization": "不迁移、不需新配置，既有真实同执行、同裁单、同 PO 的金额与身份不动，零量不提供可计质量。",
+      "dateAndPermission": "仍由原 Root 修正，真实正量恢复有自己的最新数量版本，旧质检不可当新版本；对原 C3 质检页面零量仍是原有拒绝。",
+      "expectation": "原装箱数、修订、动作批、订单和实体事件不重写；两笔归零及恢复未重检都待核；新实际检查覆盖后同一原记录重新有效。邻 PO 不变。",
+      "checks": [
+        "qc43-postgres",
+        "qc43-unit",
+        "qc43-browser",
+        "qc43-lint",
+        "qc43-scoped-types"
+      ]
     }
   ],
   "checks": [
     {
       "id": "qc43-postgres",
       "kind": "tests",
-      "command": "MAPPED_POSTGRES_TESTS=tests/integration/receiving-postgres.test.ts,tests/integration/production-closure-postgres.test.ts node scripts/run-business-chain-gate.mjs --full-gate",
+      "command": "bash zero-review/run-targeted.sh green（canonical 映射整份 receiving-postgres.test.ts）",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "058447367f2e414462cd4b8c148a060bb6f84cd1",
-      "sourceFingerprint": "63f3a116dc7a570391cea1a3b2f7ff0b9eae7b2db6ff7a7b34b7861f79accad5",
-      "startedAt": "2026-12-11T23:31:37Z",
-      "endedAt": "2026-12-11T23:31:52Z",
-      "context": "完整两份 PostgreSQL 文件，Node 22.22.2、PG16、实际低权隔离库、canonical runner，56/56 无跳过且资源已清理。",
-      "log": "/dev/shm/dx-pr6-pack/raw/canonical-postgres-final.log",
-      "logSha256": "75b063f097d71174690d3e17b0b681492ed8afd1f98ee93e1417a18cbd779a4e",
-      "passed": 56,
+      "startedAt": "2026-12-11T23:52:34Z",
+      "endedAt": "2026-12-11T23:52:39Z",
+      "testedHead": "f5d87f3021cb1dd9db886d8337e45b716008f479",
+      "sourceFingerprint": "b57f6046bc12254e4e171cd0f7ee0545bc1d34357d35320abb5ac60038e87727",
+      "log": "/dev/shm/dx-pr6-pack/zero-review/pg-green.log",
+      "logSha256": "d3dada7f62ab8254b04256458cc433613527741bdbb8128aafbcb276f2dd255b",
+      "context": "Node 22.22.2，隔离 PG16 低权角色，整文件 41 项无跳过。原前置质量和动作批核查及新增零量、恢复正量、最新质检端到端 SQL，资源清理已确认。",
+      "passed": 41,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "fb1314b0e08a3e5d97fd531478706a41bd7d680a812a4843488d2d2960011d99"
+          "sha256": "2353bb16dce6980bfad2bdf13b02f4a636646654c17c998d4543b938f6adf569"
         }
       ]
     },
     {
       "id": "qc43-unit",
       "kind": "tests",
-      "command": "node node_modules/vitest/vitest.mjs run --config vitest.config.ts --maxWorkers=1 --reporter=default --reporter=json tests/unit/c3-packing-delivery.test.ts tests/unit/production-closure.test.ts",
+      "command": "vitest run --config vitest.config.ts --maxWorkers=1 tests/unit/c3-packing-delivery.test.ts tests/unit/c3-garment-quality.test.ts",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "058447367f2e414462cd4b8c148a060bb6f84cd1",
-      "sourceFingerprint": "63f3a116dc7a570391cea1a3b2f7ff0b9eae7b2db6ff7a7b34b7861f79accad5",
-      "startedAt": "2026-12-11T23:33:21Z",
-      "endedAt": "2026-12-11T23:33:23Z",
-      "context": "两组完整定向用例，17/17 无跳过，覆盖 C3 质量范围与原授权生产读路径。",
-      "log": "/dev/shm/dx-pr6-pack/raw/unit-final.log",
-      "logSha256": "ff66ac395d16dec161087e75be850d126fe181c1920b2f1955555148de57d2ab",
-      "passed": 17,
+      "startedAt": "2026-12-11T23:55:03Z",
+      "endedAt": "2026-12-11T23:55:05Z",
+      "testedHead": "f5d87f3021cb1dd9db886d8337e45b716008f479",
+      "sourceFingerprint": "b57f6046bc12254e4e171cd0f7ee0545bc1d34357d35320abb5ac60038e87727",
+      "log": "/dev/shm/dx-pr6-pack/zero-review/unit.log",
+      "logSha256": "94418f59ede0c761540665f7e32e2a93161646c8ed68693e953ed57e2fd65725",
+      "context": "两份相关质检及装箱定向单测，含已经验证的原检查、重复请求、合格覆盖、跨 PO/C3 来源约束。",
+      "passed": 18,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "392e7e8e9128b2769286b357d1a2dde35f3dec946d23d08ed7a37138b4d30c96"
+          "sha256": "57eaf0d1336fb9fe73b197deacb39c6223d84fb91f5c6a5c410706f76da615b5"
         }
       ]
     },
     {
       "id": "qc43-browser",
       "kind": "command",
-      "command": "python3 -B lab/tools/packing-browser.py verify-over dx_rework_pr6_over && python3 -B lab/tools/packing-browser.py verify-packed dx_rework_pr6_packed && python3 -B lab/tools/off-browser.py off dx_rework_pr6_partial",
+      "command": "python3 -B lab/tools/zero-packing-review.py zero-green dx_rework_pr6_zero_green（同精确版本由零量检查点继续）",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "058447367f2e414462cd4b8c148a060bb6f84cd1",
-      "sourceFingerprint": "63f3a116dc7a570391cea1a3b2f7ff0b9eae7b2db6ff7a7b34b7861f79accad5",
-      "startedAt": "2026-12-11T23:32:43Z",
-      "endedAt": "2026-12-11T23:32:59Z",
-      "context": "正式配置的真实 Chromium 151 与隔离 PG16；精确产品 0584473；Web 输入与已构建源码逐字一致。原角色对既有待核与恢复状态、OFF 原页面复验，不重写事实。",
-      "log": "/dev/shm/dx-pr6-pack/raw/browser-final.json",
-      "logSha256": "43f1d7a9064e5b325d85b4df54f776b9c88abecaea648fcccf68af27129fd42e"
+      "startedAt": "2026-12-11T23:53:43Z",
+      "endedAt": "2026-12-11T23:54:30Z",
+      "testedHead": "f5d87f3021cb1dd9db886d8337e45b716008f479",
+      "sourceFingerprint": "b57f6046bc12254e4e171cd0f7ee0545bc1d34357d35320abb5ac60038e87727",
+      "log": "/dev/shm/dx-pr6-pack/lab/raw/pr6-zero-green.json",
+      "logSha256": "4d3d3f2608a2abeacb2eb30fe9b3fb1340a48b7dc9c182469f5c58c5522d70cd",
+      "context": "真 Chromium 151 与合成隔离 PG16。原 Root 正常页面改两笔 2→0，生产管理读旧装箱2且待核；原资料量恢复未重检仍待核，原质检员真实登记新版本后同一物理修订生效。"
     },
     {
       "id": "qc43-lint",
       "kind": "command",
-      "command": "node node_modules/eslint/bin/eslint.js --max-warnings=0 -- <本提交所有变化的 TS/TSX 文件>",
+      "command": "eslint --max-warnings=0 apps/api/src/receiving/c3-garment-quality.ts tests/integration/receiving-analysis-postgres.cases.ts",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "058447367f2e414462cd4b8c148a060bb6f84cd1",
-      "sourceFingerprint": "63f3a116dc7a570391cea1a3b2f7ff0b9eae7b2db6ff7a7b34b7861f79accad5",
-      "startedAt": "2026-12-11T23:33:23Z",
-      "endedAt": "2026-12-11T23:33:25Z",
-      "context": "只检查本片全部变更文件；用仓库 ESLint，零警告和退出 0，不虚构测试数。",
-      "log": "/dev/shm/dx-pr6-pack/raw/lint-final.log",
-      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "startedAt": "2026-12-11T23:55:05Z",
+      "endedAt": "2026-12-11T23:55:06Z",
+      "testedHead": "f5d87f3021cb1dd9db886d8337e45b716008f479",
+      "sourceFingerprint": "b57f6046bc12254e4e171cd0f7ee0545bc1d34357d35320abb5ac60038e87727",
+      "log": "/dev/shm/dx-pr6-pack/zero-review/lint.log",
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "context": "只有本次正式审查涉及的可执行产品读口与 PostgreSQL 回归文件；ESLint 退出 0。"
     },
     {
       "id": "qc43-scoped-types",
       "kind": "command",
-      "command": "tsc --noEmit -p api-scoped-tsconfig.json && tsc --noEmit -p web-scoped-tsconfig.json",
+      "command": "tsc -p tmp/api-scoped-tsconfig.json --noEmit",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "058447367f2e414462cd4b8c148a060bb6f84cd1",
-      "sourceFingerprint": "63f3a116dc7a570391cea1a3b2f7ff0b9eae7b2db6ff7a7b34b7861f79accad5",
-      "startedAt": "2026-12-11T23:34:40Z",
-      "endedAt": "2026-12-11T23:35:07Z",
-      "context": "API 定向四个接线服务及 Web 变更组件通过。整工作区编译在隔离机内存上限中止，不作为通过或代替 CI。",
-      "log": "/dev/shm/dx-pr6-pack/raw/scoped-type-final.log",
-      "logSha256": "ba59156df8b17c58ba4ee1ddacc6bf3707e9bdbaf6c7dfaea291f330d2fbd410"
+      "startedAt": "2026-12-11T23:55:06Z",
+      "endedAt": "2026-12-11T23:55:10Z",
+      "testedHead": "f5d87f3021cb1dd9db886d8337e45b716008f479",
+      "sourceFingerprint": "b57f6046bc12254e4e171cd0f7ee0545bc1d34357d35320abb5ac60038e87727",
+      "log": "/dev/shm/dx-pr6-pack/zero-review/types.log",
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "context": "对原 C3 到仓质检和装箱读口及原消费者的定向 Typescript 复核为 0；不冒称全量工作区类型检查。"
     }
   ]
 }
