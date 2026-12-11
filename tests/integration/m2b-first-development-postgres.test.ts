@@ -407,7 +407,8 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     });
   },45_000);
 
-  async function seedInstructionOrder(merchant: string, preConfirmation = false, revision = false, pureTail: boolean | "changes" | "board" | "return" | "foreign" = false, unassignedClerk = false, craftFixture?:{quoteId:string;rowId:string;foreign?:boolean;positioning?:boolean}, singletonTag = "") {
+  async function seedInstructionOrder(merchant: string, preConfirmation = false, revision = false, pureTail: boolean | "changes" | "board" | "return" | "foreign" = false, unassignedClerk = false, craftFixture?:{quoteId:string;rowId:string;foreign?:boolean;positioning?:boolean}, isolatedFixture?: { tag: string; client: pg.PoolClient }) {
+    const singletonTag = isolatedFixture?.tag;
     const source = randomUUID(), order = randomUUID(), task = randomUUID(), route = randomUUID();
     const board = randomUUID(), round = randomUUID(), plan = randomUUID(), standard = randomUUID();
     const pureReviewSuffix=pureTail==="changes"?"57":pureTail==="return"?"14":pureTail==="board"?"16":pureTail==="foreign"?"16FOREIGN":"";
@@ -438,11 +439,11 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       work: [{ id: "development_materials", parameterKey: "development_materials", stage: 2, dependsOn: [] },
         { id: "development_confirmation", parameterKey: "development_confirmation", stage: 2, dependsOn: [pureTail ? "development_tail_check" : "development_materials"] }],
       scopes: [{ terminalIds: ["development_confirmation"] }] };
-    const client = await db.connect();
+    const client = isolatedFixture?.client ?? await db.connect();
     // Only an upstream synthetic source is staged for a new confirmation. The
     // other case retains its pre-existing formal-order fixture for draft-only tests.
     try {
-      await client.query("BEGIN");
+      if (!isolatedFixture) await client.query("BEGIN");
       const audit = async (action: string, subject: string, after: unknown = {}) => {
         const id = randomUUID();
         await client.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state)
@@ -500,7 +501,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
           revisionSource: null, independentRevisions: false, materialEvents: [], materialReadiness: [],
           numberedIdentity: { orderNumber: style }, firstPublishNumbering: true, orderTimeEnabled: true, timelineSchemaVersion: 2,
         }]);
-        await client.query("COMMIT");
+        if (!isolatedFixture) await client.query("COMMIT");
         return { order: null, source, date, style, customer };
       }
       await client.query("INSERT INTO production_order_roots(production_order_id,workflow_generation,created_by) VALUES($1,'digital_production_v1',$2)", [order, candidate]);
@@ -521,13 +522,13 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
           color,customer_warehouse_arrival_date,size_count) VALUES($1,$2,$3,$4,$4,$5,$6,1)`, [line, order, position, po, color, date]);
         await client.query("INSERT INTO digital_production_po_sizes(line_id,size,quantity) VALUES($1,'M',$2)", [line, quantity]);
       }
-      await client.query("COMMIT");
+      if (!isolatedFixture) await client.query("COMMIT");
       return { order, source, date, style, customer };
     } catch (error) {
-      await client.query("ROLLBACK");
+      if (!isolatedFixture) await client.query("ROLLBACK");
       throw error;
     } finally {
-      client.release();
+      if (!isolatedFixture) client.release();
     }
   }
 
@@ -748,19 +749,32 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
   });
 
   it("appends a genuine second arrival inspection without replacing the first or ordering by reported time",async()=>{
-    const {order}=await seedInstructionOrder(merchandiser,false,false,false,false,undefined,"QC58");
-    const receipt=randomUUID(),next=randomUUID(),first=randomUUID();
-    const event=async(id:string,qualified:number,occurred:string,registered:string)=>db.query(`
-      INSERT INTO digital_production_task_events (event_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,payload,recorded_at)
-      VALUES($1,'order',$2,'garment_receipt_qc',$3,$4,'补报未核实',$5,$6)`,
-     [id,order,revisionTailInspector,occurred,{receiptId:receipt,quantityVersion:receipt,quantity:2,qualifiedQuantity:qualified,
-       problem:qualified<2?"合成初检一件开线":"",attachmentIds:[]},registered]);
-    await event(first,1,"2027-01-10T06:45:00Z","2027-01-10T06:50:00Z");
-    await event(next,2,"2027-01-10T06:35:00Z","2027-01-10T06:55:00Z");
-    const events=await db.query(`SELECT event_id,payload->'qualifiedQuantity' AS qualified FROM digital_production_task_events
-      WHERE resource_kind='order' AND event_kind='garment_receipt_qc' AND resource_id=$1 AND payload->>'receiptId'=$2
-      ORDER BY recorded_at DESC,event_id DESC`,[order,receipt]);
-    expect(events.rows).toEqual([{event_id:next,qualified:2},{event_id:first,qualified:1}]);
+    const formalStandards=async()=> (await db.query(
+      "SELECT standard_id,version,nodes,reason FROM digital_formal_order_standards ORDER BY version")).rows;
+    const before=await formalStandards();
+    const client=await db.connect();
+    try{
+      // This fixture's order references a synthetic formal standard. Keep it
+      // invisible to the later C2 test that sets up the first company standard.
+      await client.query("BEGIN");
+      const {order}=await seedInstructionOrder(merchandiser,false,false,false,false,undefined,{tag:"QC58",client});
+      const receipt=randomUUID(),next=randomUUID(),first=randomUUID();
+      const event=async(id:string,qualified:number,occurred:string,registered:string)=>client.query(`
+        INSERT INTO digital_production_task_events (event_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,payload,recorded_at)
+        VALUES($1,'order',$2,'garment_receipt_qc',$3,$4,'补报未核实',$5,$6)`,
+       [id,order,revisionTailInspector,occurred,{receiptId:receipt,quantityVersion:receipt,quantity:2,qualifiedQuantity:qualified,
+         problem:qualified<2?"合成初检一件开线":"",attachmentIds:[]},registered]);
+      await event(first,1,"2027-01-10T06:45:00Z","2027-01-10T06:50:00Z");
+      await event(next,2,"2027-01-10T06:35:00Z","2027-01-10T06:55:00Z");
+      const events=await client.query(`SELECT event_id,payload->'qualifiedQuantity' AS qualified FROM digital_production_task_events
+        WHERE resource_kind='order' AND event_kind='garment_receipt_qc' AND resource_id=$1 AND payload->>'receiptId'=$2
+        ORDER BY recorded_at DESC,event_id DESC`,[order,receipt]);
+      expect(events.rows).toEqual([{event_id:next,qualified:2},{event_id:first,qualified:1}]);
+    }finally{
+      try{await client.query("ROLLBACK");}
+      finally{client.release();}
+    }
+    expect(await formalStandards()).toEqual(before);
   });
 
   it("uses the same published clerk task for authorized assignment after stopping, without self-claim or duplicates", async () => {
