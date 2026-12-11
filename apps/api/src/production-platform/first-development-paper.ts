@@ -153,7 +153,7 @@ export class FirstDevelopmentPaper{
       await this.files(db,actor,source,task.task_id,input.body.pltAttachmentIds,true);
       const id=prior?.artifact_set_id??randomUUID(),version=input.expectedVersion+1,published=input.action==="publish";
       if(prior)await db.query("UPDATE digital_development_artifact_heads SET current_version=$2,published_version=CASE WHEN $3 THEN $2 ELSE published_version END WHERE artifact_set_id=$1",[id,version,published]);
-      else await db.query("INSERT INTO digital_development_artifact_heads(artifact_set_id,source_id,round_number,scope_ref,current_version,published_version) VALUES($1,$2,1,'整款',$3,$4)",[id,source,version,published?version:null]);
+      else await db.query("INSERT INTO digital_development_artifact_heads(artifact_set_id,source_id,round_number,scope_ref,current_version,published_version) VALUES($1,$2,$3,'整款',$4,$5)",[id,source,task.route_version,version,published?version:null]);
       const status=published?"published":"draft";
       await db.query(`INSERT INTO digital_development_artifact_versions(artifact_set_id,version,source_id,round_number,scope_ref,task_id,status,document_version,document_fingerprint,body,created_by,created_at)
         VALUES($1,$2,$3,$4,'整款',$5,$6,$7,$8,$9,$10,$11)`,[id,version,source,task.route_version,task.task_id,status,task.version,technicalDocumentFingerprint(doc),JSON.stringify(input.body),actor.actorId,this.now().toISOString()]);
