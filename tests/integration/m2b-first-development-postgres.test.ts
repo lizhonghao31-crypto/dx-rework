@@ -350,11 +350,11 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     expect((await db.query("SELECT count(*)::int total FROM digital_order_number_claims")).rows[0].total).toBe(0);
   });
 
-  async function seedInstructionOrder(merchant: string, preConfirmation = false, revision = false, pureTail = false) {
+  async function seedInstructionOrder(merchant: string, preConfirmation = false, revision = false, pureTail = false, unassignedClerk = false) {
     const source = randomUUID(), order = randomUUID(), task = randomUUID(), route = randomUUID();
     const board = randomUUID(), round = randomUUID(), plan = randomUUID(), standard = randomUUID();
-    const style = pureTail ? "M2B-STOPPED-TAIL-001" : revision ? "C2-REVISION-001" : preConfirmation ? "C2-PREPARATION-NEW" : "C2-CANONICAL-001";
-    const customer = pureTail ? "M2BSTOPPEDTAIL" : revision ? "C2REVISION" : preConfirmation ? "C2PREPARATION" : "C2CANONICAL", date = "2027-04-20";
+    const style = unassignedClerk ? "M2B-STOPPED-CLERK-DISPATCH" : pureTail ? "M2B-STOPPED-TAIL-001" : revision ? "C2-REVISION-001" : preConfirmation ? "C2-PREPARATION-NEW" : "C2-CANONICAL-001";
+    const customer = unassignedClerk ? "M2BCLERKDISPATCH" : pureTail ? "M2BSTOPPEDTAIL" : revision ? "C2REVISION" : preConfirmation ? "C2PREPARATION" : "C2CANONICAL", date = "2027-04-20";
     const time = { now: "2027-01-09T15:30:00.000Z", scenarioId: null, revision: 0 };
     const orderDraft = { customerCode: customer, productGroup: "男装", designStyleNo: "", temporaryStyleNo: null,
       orderDate: "2027-01-09", contractDeliveryDate: null, lines: [{
@@ -408,7 +408,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
         VALUES($1,'source',$2,1,$3,'{}',repeat('a',64),'initial',$4,$5,$6,$7,$8)`,
       [plan, source, clockInput, "audit_events:" + clock, clock, time, candidate, "c2-source-clock:" + source]);
       await client.query(`INSERT INTO digital_production_task_access(task_id,source_id,task_kind,required_role,assignee_id,created_by)
-        VALUES($1,$2,'development_materials','development_clerk',$3,$4)`, [task, source, retainedClerk, candidate]);
+        VALUES($1,$2,'development_materials','development_clerk',$3,$4)`, [task, source, unassignedClerk?null:retainedClerk, candidate]);
       await client.query(`INSERT INTO digital_production_tasks(task_id,node_key,state,route_version,occurrence,route_instance_id,entered_at)
         VALUES($1,'development_materials','ready',1,1,$2,$3)`, [task, route, time.now]);
       await client.query(`INSERT INTO pattern_room_orders(order_id,status,current_round_id,created_by,creator_name,style_no)
@@ -467,6 +467,43 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       client.release();
     }
   }
+
+  it("uses the same published clerk task for authorized assignment after stopping, without self-claim or duplicates", async () => {
+    const {source,style}=await seedInstructionOrder(merchandiser,true,false,false,true);
+    const task=(await db.query<{task_id:string}>("SELECT task_id FROM digital_development_documents WHERE source_id=$1",[source])).rows[0]!.task_id;
+    const path="/digital-production/tasks/"+task;
+    const before=async()=> (await db.query(`SELECT a.assignee_id,t.state,
+      (SELECT count(*)::int FROM digital_production_task_access WHERE source_id=$1 AND task_kind='development_materials') AS tasks,
+      (SELECT count(*)::int FROM digital_production_task_events WHERE task_id=t.task_id AND event_kind='reassigned') AS dispatches,
+      (SELECT count(*)::int FROM digital_quotation_documents WHERE source_id=$1) AS quotes,
+      (SELECT count(*)::int FROM digital_order_time_plan_versions WHERE source_id=$1) AS plans
+      FROM digital_production_task_access a JOIN digital_production_tasks t USING(task_id) WHERE t.task_id=$2`,[source,task])).rows[0];
+    expect(await before()).toEqual({assignee_id:null,state:"ready",tasks:1,dispatches:0,quotes:1,plans:1});
+    await withApi("stopped",async origin=>{
+      const managerTask=await request(origin,manager,path);
+      expect(managerTask.status).toBe(200);
+      expect(await managerTask.json()).toMatchObject({taskId:task,sourceId:source,dispatchOnly:true,canExecute:false,identity:{designStyleNo:style}});
+      for(const who of [retainedClerk,secondClerk,unrelatedMerchandiser]){
+        expect((await request(origin,who,path)).status).toBe(404);
+        expect((await request(origin,who,path+"/reassign",{assigneeId:who},"pr07-self-claim")).status).toBe(404);
+      }
+      expect((await request(origin,manager,path+"/reassign",{assigneeId:cutter},"pr07-wrong-role")).status).toBe(409);
+      const otherPath="/digital-production/tasks/"+randomUUID()+"/reassign";
+      expect((await request(origin,manager,otherPath,{assigneeId:retainedClerk},"pr07-wrong-task")).status).toBe(404);
+      for(const key of ["pr07-dispatch","pr07-dispatch"]){
+        const result=await request(origin,manager,path+"/reassign",{assigneeId:retainedClerk},key);
+        expect(result.status).toBe(200);
+        expect(await result.json()).toEqual({taskId:task,assigneeId:retainedClerk});
+      }
+      expect((await request(origin,manager,path+"/reassign",{assigneeId:secondClerk},"pr07-dispatch")).status).toBe(409);
+      expect((await request(origin,manager,path+"/reassign",{assigneeId:secondClerk},"pr07-late-change")).status).toBe(409);
+      expect((await request(origin,secondClerk,path)).status).toBe(404);
+      const clerkTask=await request(origin,retainedClerk,path);
+      expect(clerkTask.status).toBe(200);
+      expect(await clerkTask.json()).toMatchObject({taskId:task,sourceId:source,canExecute:true,assigneeId:retainedClerk});
+    });
+    expect(await before()).toEqual({assignee_id:retainedClerk,state:"ready",tasks:1,dispatches:1,quotes:1,plans:1});
+  },30_000);
 
   async function confirmInChromium(origin: string, sourceId: string, due: string, webPort: number | undefined) {
     const dir = process.env.DX_C2_ADOPTION_BROWSER_EVIDENCE;
