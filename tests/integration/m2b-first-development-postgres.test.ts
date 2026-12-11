@@ -1000,10 +1000,10 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
         try{
           await mismatch.query("BEGIN");
           const unlinked=randomUUID();
-          await mismatch.query(`INSERT INTO digital_production_tasks(task_id,route_instance_id,node_key,state,route_version,occurrence)
-            VALUES($1,$2,'development_patch_tail_check','completed',1,1)`,[unlinked,randomUUID()]);
           await mismatch.query(`INSERT INTO digital_production_task_access(task_id,source_id,task_kind,required_role,assignee_id,created_by)
             VALUES($1,$2,'development_patch_tail_check','pattern_room_tail_inspector',$3,$3)`,[unlinked,source,revisionTailInspector]);
+          await mismatch.query(`INSERT INTO digital_production_tasks(task_id,route_instance_id,node_key,state,route_version,occurrence)
+            VALUES($1,$2,'development_patch_tail_check','completed',1,1)`,[unlinked,randomUUID()]);
           // Equal-looking pass fields and inspector do not make a different task the issue-linked reinspection.
           await mismatch.query(`INSERT INTO digital_development_route_facts(fact_id,source_id,task_id,route_version,kind,payload,actor_id)
             SELECT $1,source_id,$2,route_version,kind,payload,actor_id FROM digital_development_route_facts WHERE fact_id=$3`,
