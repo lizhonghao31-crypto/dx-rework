@@ -31,7 +31,11 @@ export const C3GarmentInspectionInput = z.object({
 export const GarmentReworkSourceSchema=z.object({orderId:z.uuid(),receiptId:z.uuid(),quantityVersion:z.uuid(),eventId:z.uuid()}).strict();
 export type GarmentReworkSource=z.infer<typeof GarmentReworkSourceSchema>;
 // Without the authoritative lifecycle both creation and first submission stay disabled.
-export type GarmentReworkLifecycle=(db:DB,scope:{orderId:string;sourceId:string})=>Promise<"active"|"inactive"|"unknown">;
+export type GarmentLifecycleScope=Readonly<{
+  orderId:string;sourceId:string;
+  inspection?:Readonly<{eventId:string;receiptId:string;quantityVersion:string}>;
+}>;
+export type GarmentReworkLifecycle=(db:DB,scope:GarmentLifecycleScope)=>Promise<"active"|"inactive"|"unknown">;
 export const C3QualityLeadInput=z.object({expectedVersion:z.number().int().nonnegative(),qualityLeadId:z.uuid().nullable()}).strict();
 export const c3ArrivalQualityPhoto="digital_garment_receipt_qc";
 const conflict=(message:string):never=>{throw new ApplicationError("CONFLICT",message,409);};
@@ -114,7 +118,8 @@ export class C3GarmentQuality {
   private async canStartRework(db:DB,actor:TrustedActorContext,r:Receipt){
     return this.garmentReworkConfigured&&!!r.result?.eventId&&r.result.quantity===r.quantity
       &&r.result.qualifiedQuantity<r.quantity&&Boolean(r.result.problem.trim())&&await this.writeAllowed(db,actor)
-      &&await this.reworkLifecycle?.(db,{orderId:r.orderId,sourceId:r.sourceId})==="active";
+      &&await this.reworkLifecycle?.(db,{orderId:r.orderId,sourceId:r.sourceId,
+        inspection:{eventId:r.result.eventId,receiptId:r.receiptId,quantityVersion:r.quantityVersion}})==="active";
   }
   async lockReworkSource(db:PoolClient,actor:TrustedActorContext,input:GarmentReworkSource){
     if(!this.garmentReworkConfigured)return conflict("成衣原返工入口未启用");

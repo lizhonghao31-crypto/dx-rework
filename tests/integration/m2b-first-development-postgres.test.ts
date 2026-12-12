@@ -836,6 +836,57 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     } finally { await settled(browser); }
   }
 
+  it("C3 legacy rework requires the original publication, order audit and this receipt check, with stops taking priority",async()=>{
+    const client=await db.connect();
+    const orderId=randomUUID(),sourceId=randomUUID(),eventId=randomUUID(),receiptId=randomUUID();
+    const scope={orderId,sourceId,inspection:{eventId,receiptId,quantityVersion:receiptId}};
+    const read=()=>readC3ResourceLifecycle(client,scope);
+    try{
+      await client.query("BEGIN");
+      // Projection-only fixtures isolate missing and mismatched historical evidence.
+      // No changes to the suite's actual append-only audit or QC tables.
+      for(const name of ["digital_production_orders","digital_development_first_publications","audit_events",
+        "digital_production_resource_lifecycle","digital_order_closures","digital_production_task_events"]){
+        await client.query(`CREATE TEMP TABLE ${name} ON COMMIT DROP AS SELECT * FROM ${name} WITH NO DATA`);
+      }
+      const publication=randomUUID(),creation=randomUUID();
+      await client.query("INSERT INTO digital_production_orders(production_order_id,source_id,creation_event_id,created_by,source_version) VALUES($1,$2,$3,$4,3)",
+        [orderId,sourceId,creation,candidate]);
+      await client.query("INSERT INTO digital_development_first_publications(source_id,event_id) VALUES($1,$2)",[sourceId,publication]);
+      await client.query(`INSERT INTO digital_production_task_events(event_id,resource_kind,resource_id,event_kind,payload)
+        VALUES($1,'order',$2,'garment_receipt_qc',$3)`,[eventId,orderId,{receiptId,quantityVersion:receiptId}]);
+      const audit=async(id:string,action:string,subject:string,details:object)=>client.query(`INSERT INTO audit_events
+        (id,actor_id,entity_type,entity_id,action,after_state) VALUES($1,$2,'digital_production',$3,$4,$5)`,
+      [id,candidate,subject,action,details]);
+      await audit(publication,"digital_development_first_published",sourceId,{createdBy:candidate,workflowScope:"development_through_paper_v1"});
+      expect(await read()).toBe("unknown");
+      await audit(creation,"digital_order_created",orderId,{sourceId,sourceVersion:3});
+      expect(await read()).toBe("active");
+      expect(await readC3ResourceLifecycle(client,{orderId,sourceId})).toBe("unknown");
+      expect(await readC3ResourceLifecycle(client,{...scope,sourceId:randomUUID()})).toBe("unknown");
+      for(const field of ["eventId","receiptId","quantityVersion"]){
+        expect(await readC3ResourceLifecycle(client,{...scope,inspection:{...scope.inspection,[field]:randomUUID()}})).toBe("unknown");
+      }
+      for(const id of [publication,creation]){
+        await client.query("SAVEPOINT valid_audits");
+        await client.query("UPDATE audit_events SET entity_id=$1 WHERE id=$2",[randomUUID(),id]);
+        expect(await read()).toBe("unknown");
+        await client.query("DELETE FROM audit_events WHERE id=$1",[id]);
+        expect(await read()).toBe("unknown");
+        await client.query("ROLLBACK TO valid_audits");
+      }
+      await client.query("INSERT INTO digital_production_resource_lifecycle(source_id,state) VALUES($1,'paused')",[sourceId]);
+      expect(await read()).toBe("inactive");
+      await client.query("UPDATE digital_production_resource_lifecycle SET state='active'");
+      expect(await read()).toBe("active");
+      await client.query("INSERT INTO digital_production_resource_lifecycle(order_id,state) VALUES($1,'cancelled')",[orderId]);
+      expect(await read()).toBe("inactive");
+      await client.query("DELETE FROM digital_production_resource_lifecycle");
+      await client.query("INSERT INTO digital_order_closures(production_order_id) VALUES($1)",[orderId]);
+      expect(await read()).toBe("inactive");
+    }finally{await client.query("ROLLBACK");client.release();}
+  },30_000);
+
   it("C2 normal formal confirmation, stopped publication, and publication-only merchant lookup", async () => {
     const { source, style, customer } = await seedInstructionOrder(merchandiser, true);
     const base = "/digital-production/sources/" + source;

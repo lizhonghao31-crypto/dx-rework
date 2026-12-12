@@ -1,3 +1,5 @@
+import type {GarmentLifecycleScope} from "../receiving/c3-garment-quality.js";
+import {nativeFirstDevelopmentScope} from "./first-development-publication.js";
 import {ContextBusinessClock} from "../acceptance-clock/business-time.js";
 import {createHash,randomUUID} from "node:crypto";
 import type {Pool,PoolClient} from "pg";
@@ -8,22 +10,42 @@ import {TaskLifecycleRepository} from "./task-lifecycle-repository.js";
 
 type DB = Pick<PoolClient,"query">;
 type State = "active" | "paused" | "cancelled";
-type LifecyclePair = Readonly<{ orderId:string;sourceId:string }>;
 type Authority = "active" | "inactive" | "unknown";
 
 /** Exact mother order and its own source. Missing authority is never active. */
-export async function readC3ResourceLifecycle(db:DB,scope:LifecyclePair):Promise<Authority> {
-  const row=(await db.query<{ order_state:State|null;source_state:State|null;closed:boolean }>(`
-    SELECT os.state AS order_state,ss.state AS source_state,closed.production_order_id IS NOT NULL AS closed
+export async function readC3ResourceLifecycle(db:DB,scope:GarmentLifecycleScope):Promise<Authority> {
+  // Only canStartRework supplies the current inspection, from an authorized
+  // native receipt. A missing lifecycle row alone never proves a live resource.
+  const qc=scope.inspection;
+  const row=(await db.query<{ order_state:State|null;source_state:State|null;closed:boolean;original:boolean }>(`
+    SELECT os.state AS order_state,ss.state AS source_state,closed.production_order_id IS NOT NULL AS closed,
+      EXISTS(
+        SELECT 1 FROM audit_events first_pub
+        JOIN audit_events created ON created.id=o.creation_event_id
+        JOIN digital_production_task_events checked ON checked.event_id=$3
+        WHERE first_pub.id=published.event_id AND first_pub.entity_type='digital_production'
+          AND first_pub.action='digital_development_first_published' AND first_pub.entity_id=o.source_id::text
+          AND first_pub.after_state->>'workflowScope'=$4 AND first_pub.after_state->>'createdBy'=o.created_by::text
+          AND created.entity_type='digital_production' AND created.action='digital_order_created'
+          AND created.entity_id=o.production_order_id::text AND created.after_state->>'sourceId'=o.source_id::text
+          AND created.after_state->>'sourceVersion'=o.source_version::text
+          AND checked.resource_kind='order' AND checked.resource_id=o.production_order_id
+          AND checked.event_kind='garment_receipt_qc' AND checked.payload->>'receiptId'=$5
+          AND checked.payload->>'quantityVersion'=$6
+      ) AS original
       FROM digital_production_orders o
       JOIN digital_development_first_publications published ON published.source_id=o.source_id
       LEFT JOIN digital_production_resource_lifecycle os ON os.order_id=o.production_order_id
       LEFT JOIN digital_production_resource_lifecycle ss ON ss.source_id=o.source_id
       LEFT JOIN digital_order_closures closed ON closed.production_order_id=o.production_order_id
-     WHERE o.production_order_id=$1 AND o.source_id=$2`,[scope.orderId,scope.sourceId])).rows[0];
+     WHERE o.production_order_id=$1 AND o.source_id=$2`,
+  [scope.orderId,scope.sourceId,qc?.eventId??null,nativeFirstDevelopmentScope,qc?.receiptId??null,qc?.quantityVersion??null])).rows[0];
   if (!row) return "unknown";
   if (row.closed || row.order_state==="paused" || row.order_state==="cancelled" ||
       row.source_state==="paused" || row.source_state==="cancelled") return "inactive";
+  // Before 0277 the immutable publication and creation were the initial
+  // evidence. The same lock protects later stops; never insert a state on read.
+  if(qc)return row.original?"active":"unknown";
   return row.order_state==="active" && row.source_state==="active" ? "active" : "unknown";
 }
 

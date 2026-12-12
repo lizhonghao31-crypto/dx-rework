@@ -149,7 +149,8 @@ describe("C4 原检查边界",()=>{
   expect(await denied.read(actor,id)).not.toHaveProperty("originalRework");
   const allowed=qualityFixture({recorded:true,lead:actor.actorId,lifecycle}).service;
   expect(await allowed.read(actor,id)).toMatchObject({originalRework:{receiptId:id,quantityVersion:version,eventId:photo,maximum:1}});
-  expect(lifecycle).toHaveBeenCalledWith(expect.anything(),{orderId:"order",sourceId:"source"});
+  expect(lifecycle).toHaveBeenCalledWith(expect.anything(),{orderId:"order",sourceId:"source",
+    inspection:{eventId:photo,receiptId:id,quantityVersion:version}});
  });
  it("原入口只信检查身份，禁止前端指定件数和工厂",()=>{
   const proof={orderId:id,receiptId:version,quantityVersion:version,eventId:photo};
