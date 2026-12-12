@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "4dc602ba5637cd158cdb6b044b07c63ec3d69190",
-  "sourceFingerprint": "254a681e7876d1267d3cec7d5da639f75e58a699b1e8817af5e54b12f28dbb9d",
+  "sourceFingerprint": "150b439043767148c22e6cc7a8e10a8a0ab5c334c886fc81deaec4b3fe20a91c",
   "risk": "full",
   "rules": [
     {
@@ -65,7 +65,8 @@
       "dateAndPermission": "沿用该分支已核的时钟与岗位校验，开关默认关闭。合成未授权任何用户，未运行实际发布。",
       "expectation": "清单逐条相符，保历史和属主校验，缺依据拒绝。",
       "checks": [
-        "m4-source-and-receipts"
+        "m4-receipt-delta",
+        "supervisor-receipt-tests"
       ]
     },
     {
@@ -117,7 +118,7 @@
       "dateAndPermission": "沿用该分支已核的时钟与岗位校验，开关默认关闭。合成未授权任何用户，未运行实际发布。",
       "expectation": "JPG 及同版三件回读保留，原提交确认不重传，员工原路径仍可用。",
       "checks": [
-        "m4-source-and-receipts"
+        "m4-receipt-delta"
       ]
     },
     {
@@ -152,7 +153,7 @@
       "dateAndPermission": "沿用该分支已核的时钟与岗位校验，开关默认关闭。合成未授权任何用户，未运行实际发布。",
       "expectation": "原价与两种改价时点各自绑定原任务、审批和实收。",
       "checks": [
-        "m4-source-and-receipts"
+        "m4-receipt-delta"
       ]
     },
     {
@@ -210,7 +211,8 @@
       "dateAndPermission": "沿用该分支已核的时钟与岗位校验，开关默认关闭。合成未授权任何用户，未运行实际发布。",
       "expectation": "复检不改历史实物，旧草稿按范围继续，原财务仍能读到报数。",
       "checks": [
-        "m4-source-and-receipts"
+        "m4-receipt-delta",
+        "supervisor-receipt-tests"
       ]
     },
     {
@@ -272,7 +274,7 @@
       "dateAndPermission": "沿用该分支已核的时钟与岗位校验，开关默认关闭。合成未授权任何用户，未运行实际发布。",
       "expectation": "仅合成已核原版本，无新增放行或开关，旧业务量价一致。",
       "checks": [
-        "m4-source-and-receipts"
+        "m4-receipt-delta"
       ]
     },
     {
@@ -421,31 +423,85 @@
       "dateAndPermission": "沿用该分支已核的时钟与岗位校验，开关默认关闭。合成未授权任何用户，未运行实际发布。",
       "expectation": "不增首发号，原待办交纸样，历史版本与同轮补做去向保留。",
       "checks": [
-        "m4-source-and-receipts"
+        "m4-receipt-delta",
+        "supervisor-receipt-tests"
+      ]
+    },
+    {
+      "rule": "原仓库主管与仓管按现有角色和收货能力查询、选择及同批收货。",
+      "source": "PR #1229 r4897430694、0225 仓库主管收货规则与 0265 成衣收货原审计。",
+      "writes": [
+        "apps/api/migrations/0278_m2c_c3_garment_receipt_supervisor.sql",
+        "apps/api/src/platform/migration-manifest.json",
+        "apps/api/src/receiving/c3-garment-receiving.ts",
+        "apps/web/src/order-board-page.tsx",
+        "scripts/deploy/main-maintenance-plans.json",
+        "tests/unit/c3-garment-receiving.test.ts"
+      ],
+      "reads": [
+        "apps/api/src/receiving/receiving-routes.ts#hasWarehouseReceivingRole",
+        "packages/contracts/src/warehouse-access.ts#WAREHOUSE_RECEIVING_ROLES",
+        "apps/api/src/production-platform/first-development-settings.ts#firstDevelopmentActiveRole",
+        "apps/api/src/receiving/receiving-service.ts"
+      ],
+      "oldTests": [
+        "tests/unit/c3-garment-receiving.test.ts",
+        "tests/unit/warehouse-supervisor-access.test.ts",
+        "tests/unit/main-maintenance-plan.test.ts"
+      ],
+      "initialization": "低权限隔离库从 0240、0277 升至 0278，历史账本含时间不变。新版本须重新匹配安装与回退制品。",
+      "dateAndPermission": "原开关、日期、Root、当前有效角色、收货能力、原裁单和锁顺序保留。",
+      "expectation": "仅主管原入口首收 1 续收 2，同键不增写，两笔各交一条到仓质检，邻 PO 不变。",
+      "checks": [
+        "supervisor-receipt-tests",
+        "m4-receipt-delta"
       ]
     }
   ],
   "checks": [
     {
-      "id": "m4-source-and-receipts",
+      "id": "m4-receipt-delta",
       "kind": "tests",
-      "command": "node --max-old-space-size=32 ../delivery/lineage.test.mjs",
+      "command": "node --max-old-space-size=48 ../p2/delta.test.mjs",
       "status": "passed",
       "exitCode": 0,
-      "passed": 7,
+      "passed": 10,
       "failed": 0,
       "skipped": 0,
-      "testedHead": "41ad1775ad69647d41bc2df097ea652340b36962",
-      "sourceFingerprint": "254a681e7876d1267d3cec7d5da639f75e58a699b1e8817af5e54b12f28dbb9d",
-      "context": "Node 22.22.2 Linux, node:test single process. External verifier SHA256 dd601cd2464050bbc2033600bf7a5772ac000c02e80487a86a9c88e0a7fac1aa. Checks exact source equivalence, SQL, archived synthetic PostgreSQL and UI evidence from 37a82b53 and e012f073. No new live DB, browser or deployment run.",
-      "startedAt": "2026-12-12T06:50:16.196Z",
-      "endedAt": "2026-12-12T06:50:16.530Z",
-      "log": "lineage.tap",
-      "logSha256": "b58bb762836ac36c379131b882397ee36c38534ba4570535903aaf924f51c15a",
+      "testedHead": "f83ea0358fc34ddfd9af6436dc679a23a9fa7594",
+      "sourceFingerprint": "150b439043767148c22e6cc7a8e10a8a0ab5c334c886fc81deaec4b3fe20a91c",
+      "context": "原 442a5ebf 的 7 项核对及当时原始凭据保留在父提交与归档。当前按文件对照未变范围，不将旧报告当作本版整包演练。 Node 22.22.2 / Chromium 151 / PG16。核对 0240 与 0277 升级回执、授权、原页面同批两次收货及下游读回。外部脚本 SHA256 936f830d17a970021aff29473a1edeadfbf17b4fb6bd36d21a7d16e8c93afb8b",
+      "startedAt": "2026-12-12T07:17:38.096Z",
+      "endedAt": "2026-12-12T07:17:38.294Z",
+      "log": "delta.tap",
+      "logSha256": "94af2b551491d6d0de605376b78056256a22ebfe1212003954e7b165ee7a6506",
       "resultReports": [
         {
           "format": "node-tap",
-          "sha256": "b58bb762836ac36c379131b882397ee36c38534ba4570535903aaf924f51c15a"
+          "sha256": "94af2b551491d6d0de605376b78056256a22ebfe1212003954e7b165ee7a6506"
+        }
+      ]
+    },
+    {
+      "id": "supervisor-receipt-tests",
+      "kind": "tests",
+      "command": "node --max-old-space-size=116 node_modules/vitest/vitest.mjs run tests/unit/c3-garment-receiving.test.ts tests/unit/warehouse-supervisor-access.test.ts tests/unit/receiving-board-operations-contract.test.ts tests/unit/main-maintenance-plan.test.ts --pool=threads --maxWorkers=1 --reporter=default --reporter=json --outputFile.json=../p2/proof/receipt.json",
+      "status": "passed",
+      "exitCode": 0,
+      "passed": 187,
+      "failed": 0,
+      "skipped": 0,
+      "testedHead": "f83ea0358fc34ddfd9af6436dc679a23a9fa7594",
+      "sourceFingerprint": "150b439043767148c22e6cc7a8e10a8a0ab5c334c886fc81deaec4b3fe20a91c",
+      "context": "Node 22.22.2 / Vitest 4.1.10 单 worker。主管与仓管、收货台账及维护方案四文件。",
+      "startedAt": "2026-12-12T07:15:05.634Z",
+      "endedAt": "2026-12-12T07:15:13.238Z",
+      "log": "receipt.log",
+      "logSha256": "1a5efb6d3edf725ec097a7c74875ac3e89d16a25e9d217ef1ca85db5ebfe98aa",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "1ec8fa70e79f3dca6a1e235d5e6fa573b8a7d1049effcfded6e536ffe764dead"
         }
       ]
     }
