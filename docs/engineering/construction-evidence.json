@@ -1,339 +1,203 @@
 {
   "version": 1,
-  "base": "27992070e0b5ac3970642741f7ec1a45d066109f",
-  "risk": "full",
-  "sourceFingerprint": "09b560f69d4c81722d0309f4d75a6cf5d50a19fe960ccfe8eb6d6b7bffe22912",
+  "base": "cd1eeddd058caaca0d8e855710a9c987de7e485c",
+  "sourceFingerprint": "b57f6046bc12254e4e171cd0f7ee0545bc1d34357d35320abb5ac60038e87727",
   "rules": [
     {
-      "rule": "同一实收的质检可再登记，当前结果按登记顺序，不按补报业务时刻。",
-      "source": "已批准施工计划审计第58条；固定 Release 1faf2a03 的 garment-quality.ts 和 0267 原返工事实。",
+      "rule": "物理装箱沿原裁单累计、当前动作批次和原版本，不以质检结果替代录入或人为分配。",
+      "source": "固定 Main 4dc602ba 的 ReceivingService.styleOperationSnapshot 及 0240 原装箱授权；Release 1faf2a03 的原 readNativePackingHeads。",
       "writes": [
-        "apps/api/src/receiving/c3-garment-quality.ts",
-        "apps/web/src/c3-garment-quality-panel.tsx",
-        "tests/integration/m2b-first-development-postgres.test.ts",
-        "tests/unit/c3-garment-quality.test.ts"
+        "apps/api/src/receiving/receiving-service.ts#readCurrentPackingForCuts",
+        "tests/integration/receiving-analysis-postgres.cases.ts"
+      ],
+      "reads": [
+        "apps/api/src/receiving/receiving-service.ts#styleOperationSnapshot",
+        "apps/api/src/receiving/receiving-routes.ts"
+      ],
+      "oldTests": [
+        "tests/integration/receiving-postgres.test.ts",
+        "tests/integration/production-closure-postgres.test.ts"
+      ],
+      "initialization": "精确裁单的新读口用裁单 ID 去重；只有旧 Main 原动作的无裁单历史仍由其原款号 fallback。无 SQL 迁移或新事实。",
+      "dateAndPermission": "沿原代码锁 cutting:ID，尾部主管原权限、首次记录模式、Root 更正和旧回执幂等不变。无新增办理岗。",
+      "expectation": "旧别名不重复；相同款名另一裁单看不到；原动作批从最新到货取物理修订；覆盖不足不影响物理录入。",
+      "checks": [
+        "qc43-postgres",
+        "qc43-browser"
+      ]
+    },
+    {
+      "rule": "交付只在当前有效的原质检覆盖下认原物理装箱数；覆盖不足标待核而不减少或改写原数。",
+      "source": "审计第43条；固定 Release 1faf2a03 packing-quality-coverage.ts 与 delivery-calendar-facts.ts；当前 C3 精确实收版本规则。",
+      "writes": [
+        "apps/api/src/receiving/c3-garment-quality.ts#readC3PackingReceiptFacts",
+        "apps/api/src/receiving/c3-packing-delivery.ts",
+        "tests/unit/c3-packing-delivery.test.ts"
       ],
       "reads": [
         "apps/api/src/receiving/c3-garment-quality.ts#receiptQuery",
-        "apps/web/src/c3-garment-quality-panel.tsx#再次检查本批",
-        "apps/api/migrations/0267_m2c_native_garment_qc_rework.sql#c4_garment_problem"
+        "apps/api/src/receiving/c3-packing-delivery.ts#readC3PackingDelivery",
+        "apps/api/src/sourcing/production-closure-service.ts#receiptSummary"
       ],
-      "initialization": "保原收货、历史、事件和图片；同批数量被修正后旧检查仍可核，但不会成为当前有效检查。",
-      "dateAndPermission": "实际发生时间仍由原约束校验。读、写及图片仍需原角色、接单范围和 sourcing 写权限。",
-      "expectation": "复检新键追加；重复原键返回原回执，最新有效登记统一；新旧照片、装箱和原返工已办事实不被修改。",
       "oldTests": [
-        "tests/unit/c3-garment-quality.test.ts",
-        "tests/integration/m2b-first-development-postgres.test.ts"
+        "tests/unit/production-closure.test.ts"
       ],
+      "initialization": "按正式 C3 收货写入的实际同裁单及 PO 范围，只读当前数量版本；旧未归属回货不借质检，现有包装和返工不改。",
+      "dateAndPermission": "仍按登记顺序不是业务补报时刻，复检和装箱沿共享的原裁单事务锁；原后台新读在同一已提交快照，无质检写面。",
+      "expectation": "同 PO 实收两次共4、一次检查2合格1；原装2时待核，原装1有效；真实合格覆盖恢复时同一原2重新有效不重装。",
       "checks": [
-        "qc58-postgres",
-        "qc58-first-intent-unit",
-        "qc58-first-intent-browser",
-        "qc58-p2-browser"
+        "qc43-unit",
+        "qc43-postgres",
+        "qc43-browser"
       ]
     },
     {
-      "rule": "仓库到仓质检有独立正式配置，默认 OFF，且 OFF 保原业务。",
-      "source": "已批准施工计划审计第53条，控制器正式 load_app_config 及既有生产启动。",
+      "rule": "只在已有合法生产详情回货区展示同一已授权执行的装箱交付判断，关闭时原路径原样。",
+      "source": "审计第43条和第53条已提交的正式配置；临时底版原 production-closure/orders/:id/receipts 的可见性。",
       "writes": [
+        "apps/api/src/sourcing/production-closure-service.ts#receiptSummary",
         "apps/api/src/server.ts",
-        "packages/config/src/index.ts",
-        "scripts/deploy/lib.sh",
-        "tests/unit/config.test.ts"
+        "packages/contracts/src/production-closure.ts",
+        "apps/web/src/production-closure-ui.tsx",
+        "tests/integration/production-closure-postgres.test.ts"
       ],
       "reads": [
-        "apps/api/src/server.ts#warehouseArrivalQuality",
-        "scripts/deploy/lib.sh#load_app_config",
-        "apps/api/src/receiving/c3-garment-quality.ts#C3GarmentQuality"
+        "apps/api/src/sourcing/production-closure-routes.ts",
+        "apps/web/src/production-dashboard-page.tsx#ProductionReceiptSummary"
       ],
-      "initialization": "用正式启动配置和正常服务读取，不启用测试入口，旧默认没有增加功能。",
-      "dateAndPermission": "启用仍沿既有开发 pilot 停收/关闭边界和同单质检权限；不启用其它模块或新增人员权限。",
-      "expectation": "默认无新增入口；已接收合成单的原岗位可办理，不连带放开正式转单、裁床、外发或返工。",
       "oldTests": [
-        "tests/unit/config.test.ts"
+        "tests/integration/receiving-postgres.test.ts",
+        "tests/integration/production-closure-postgres.test.ts",
+        "tests/unit/production-closure.test.ts"
       ],
+      "initialization": "使用原 0276 的既有应用配置和原生产读口；OFF 时不读新版投影，无回填数据库，无自动关单。",
+      "dateAndPermission": "原生产读权限先校，跨执行不取材料，不返回照片或人员信息，也不产生待办、财务或返工写入。",
+      "expectation": "原生产管理读到同 PO 物理／有效或待核，旧 Main 原入场无新增字段，关闭时尾部依据不变。",
       "checks": [
-        "qc58-first-intent-unit"
+        "qc43-postgres",
+        "qc43-unit",
+        "qc43-browser",
+        "qc43-lint",
+        "qc43-scoped-types"
       ]
     },
     {
-      "rule": "只追加 0276，以同批登记索引替换原单结果唯一索引，不改旧迁移。",
-      "source": "固定整合底版 27992070/0275；维护检查清单及现有 0266 成衣到仓交接。",
+      "rule": "Root 合法把同裁单已实收修正为零，生产管理仍读原物理装箱及原修订，有效交付待核。",
+      "source": "第六张审计 #43，正式审查 #1226 r4895391705；原 Main 0240 权限及 Release 的装箱有效合格规则。",
       "writes": [
-        "apps/api/migrations/0276_m2c_native_garment_qc_reinspection.sql",
-        "apps/api/src/platform/migration-manifest.json",
-        "scripts/deploy/main-maintenance-plans.json"
+        "apps/api/src/receiving/c3-garment-quality.ts#readC3PackingReceiptFacts",
+        "tests/integration/receiving-analysis-postgres.cases.ts"
       ],
       "reads": [
-        "scripts/deploy/check-main-maintenance-plan.mjs",
-        "scripts/migrate.mjs",
-        "apps/api/src/receiving/c3-garment-quality.ts#inspectionReceipt"
+        "apps/api/src/receiving/c3-packing-delivery.ts#readC3PackingDelivery",
+        "apps/api/src/receiving/receiving-service.ts#correctReceipt",
+        "apps/api/src/sourcing/production-closure-service.ts#receiptSummary",
+        "apps/web/src/production-closure-ui.tsx#ProductionReceiptSummary"
       ],
-      "initialization": "正式维护模式，实际 0275 账本验证只待跑 0276，原 275 条和应用时间原样保留。",
-      "dateAndPermission": "正常数据写权限不变；负载和权限只证合成隔离，不充当现场安装。",
-      "expectation": "支持 public 管理升级与测试私有 schema 从零安装；退回不撤销历史或后台。",
       "oldTests": [
-        "tests/unit/main-maintenance-plan.test.ts",
-        "tests/integration/m2b-first-development-postgres.test.ts"
-      ],
-      "checks": [
-        "qc58-maintenance",
-        "qc58-postgres",
-        "qc58-first-intent-unit"
-      ]
-    },
-    {
-      "rule": "保存回执不明确时不得用取消、刷新、编辑或新键重复复检。",
-      "source": "PR #1225 Codex Review P2 discussion_r4894273605 与获批的单项修复。",
-      "reads": [
-        "apps/api/src/receiving/c3-garment-quality.ts#canReinspect",
-        "apps/web/src/c3-garment-quality-panel.tsx#viewerId",
-        "apps/api/src/tools/repositories.ts#IdempotencyService"
-      ],
-      "writes": [
-        "apps/api/src/receiving/c3-garment-quality.ts",
-        "apps/web/src/c3-garment-quality-panel.tsx",
-        "tests/unit/c3-garment-reinspection-submit.test.ts"
-      ],
-      "initialization": "同一授权人及收货范围的待确认请求保存在原会话标签页；恢复时不自动写，也不以别人的当前检查冒充本次回执。",
-      "dateAndPermission": "仅已检查可复检的操作保留长期去重标识，首检仍原期限；确证重发时重新核验授权人，原角色及 ACL 不改。",
-      "expectation": "响应丢失使用原键和原始正文确认；确实未提交则按原请求只写一次。真实拒绝可回到已核的批次，仍能明确发起第三次。旧原图、历史、装箱及返工不改。",
-      "oldTests": [
+        "tests/integration/receiving-postgres.test.ts",
         "tests/unit/c3-garment-quality.test.ts"
       ],
-      "newTests": [
-        "tests/unit/c3-garment-reinspection-submit.test.ts"
-      ],
+      "initialization": "不迁移、不需新配置，既有真实同执行、同裁单、同 PO 的金额与身份不动，零量不提供可计质量。",
+      "dateAndPermission": "仍由原 Root 修正，真实正量恢复有自己的最新数量版本，旧质检不可当新版本；对原 C3 质检页面零量仍是原有拒绝。",
+      "expectation": "原装箱数、修订、动作批、订单和实体事件不重写；两笔归零及恢复未重检都待核；新实际检查覆盖后同一原记录重新有效。邻 PO 不变。",
       "checks": [
-        "qc58-first-intent-unit",
-        "qc58-p2-browser",
-        "qc58-p2-unsaved"
-      ]
-    },
-    {
-      "rule": "后端区分首检与主动复检，先同键回放，再在现有锁内判定新写。",
-      "source": "GitHub #1225 第二轮 P2 discussion_r4894465691，已授权最小修复。",
-      "reads": [
-        "apps/api/src/receiving/c3-garment-quality.ts#C3GarmentInspectionInput",
-        "apps/api/src/tools/repositories.ts#IdempotencyService",
-        "apps/web/src/c3-garment-quality-panel.tsx#reinspectionBody"
-      ],
-      "writes": [
-        "apps/api/src/receiving/c3-garment-quality.ts",
-        "apps/web/src/c3-garment-quality-panel.tsx",
-        "tests/unit/c3-garment-quality.test.ts",
-        "tests/unit/c3-garment-reinspection-submit.test.ts"
-      ],
-      "initialization": "缺失标识或 false 按旧首检语义和旧哈希。只有点再次检查本批才生成显式复检请求；保持旧数量版本的校验与相关权限。",
-      "dateAndPermission": "同一个授权账号、已授权的实收与原数量版本。保留期按显式动作决定，不读取锁前检查状态决定居留时间。首检仍用原期限。",
-      "expectation": "首检新键或修改后重提不新增；原键回放在状态判定之前。主动复检只新增一笔，旧复检断回执、第三次及原图片保护均仍成立。",
-      "oldTests": [
-        "tests/unit/c3-garment-quality.test.ts",
-        "tests/unit/c3-garment-reinspection-submit.test.ts"
-      ],
-      "checks": [
-        "qc58-first-intent-unit",
-        "qc58-first-intent-browser",
-        "qc58-first-intent-legacy-replay",
-        "qc58-p2-browser",
-        "qc58-p2-unsaved"
-      ]
-    },
-    {
-      "rule": "复检数据库夹具不应在旧 C2 正式时效设置用例之前提交公司级时效标准。",
-      "source": "GitHub #1225 Full 48886878701 的映射 PostgreSQL 失败与同配置本地前后对照。",
-      "writes": [
-        "tests/integration/m2b-first-development-postgres.test.ts#isolatedFixture"
-      ],
-      "reads": [
-        "tests/integration/m2b-first-development-postgres.test.ts#formalStandards",
-        "apps/api/src/production-platform/formal-order-service.ts#saveSettings"
-      ],
-      "initialization": "复检的合成订单、合成时效标准和两条检查事件在一个回滚事务内，事务结束后验证标准集合完全不变。",
-      "dateAndPermission": "保持旧 C2 的 expectedVersion:0、接入身份和读写权限不变。仅测试夹具隔离，不改服务、迁移、并发预算或性能断言。",
-      "expectation": "旧版复检前标准为空、后为版本 1，C2 返回 409；底版 C2 首次设置成功。修复后同文件全 23 项通过，包括原登记顺序断言、旧 C2 的 200 及后续实办。",
-      "oldTests": [
-        "tests/integration/m2b-first-development-postgres.test.ts"
-      ],
-      "checks": [
-        "qc58-postgres"
+        "qc43-postgres",
+        "qc43-unit",
+        "qc43-browser",
+        "qc43-lint",
+        "qc43-scoped-types"
       ]
     }
   ],
   "checks": [
     {
-      "id": "qc58-postgres",
+      "id": "qc43-postgres",
       "kind": "tests",
-      "command": "bash tools/run-canonical.sh fixed-candidate (canonical --full-gate mapped runner restricted to the entire m2b-first-development-postgres.test.ts file; no test-name filter)",
+      "command": "bash zero-review/run-targeted.sh green（canonical 映射整份 receiving-postgres.test.ts）",
       "status": "passed",
       "exitCode": 0,
-      "passed": 23,
+      "startedAt": "2026-12-11T23:52:34Z",
+      "endedAt": "2026-12-11T23:52:39Z",
+      "testedHead": "f5d87f3021cb1dd9db886d8337e45b716008f479",
+      "sourceFingerprint": "b57f6046bc12254e4e171cd0f7ee0545bc1d34357d35320abb5ac60038e87727",
+      "log": "/dev/shm/dx-pr6-pack/zero-review/pg-green.log",
+      "logSha256": "d3dada7f62ab8254b04256458cc433613527741bdbb8128aafbcb276f2dd255b",
+      "context": "Node 22.22.2，隔离 PG16 低权角色，整文件 41 项无跳过。原前置质量和动作批核查及新增零量、恢复正量、最新质检端到端 SQL，资源清理已确认。",
+      "passed": 41,
       "failed": 0,
       "skipped": 0,
-      "log": "/dev/shm/dx-pr5-qc/qc58-c2/raw/fixed-candidate.log",
-      "logSha256": "4f08b18f03fc60cd6554637b6dccfcb863b5f084d70593175956fd68899196bd",
-      "startedAt": "2026-12-11T22:40:08Z",
-      "endedAt": "2026-12-11T22:41:17Z",
-      "testedHead": "fc4924888c839cf54f8dea782a0ca973f43aed6e",
-      "sourceFingerprint": "09b560f69d4c81722d0309f4d75a6cf5d50a19fe960ccfe8eb6d6b7bffe22912",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "8c5d2a75cf35497994452e0d7ef2104975d172042ce2196db1d82140fadb9b57"
+          "sha256": "2353bb16dce6980bfad2bdf13b02f4a636646654c17c998d4543b938f6adf569"
         }
-      ],
-      "context": "Canonical mapped PostgreSQL runner, vitest.postgres-immediate.config.ts, Node 22.22.2, one worker, marked isolated PostgreSQL 16. The complete suite has 23 passes including arrival inspection and old C2 formal settings, with owned schema cleanup confirmed."
+      ]
     },
     {
-      "id": "qc58-maintenance",
-      "kind": "command",
-      "command": "node scripts/deploy/check-main-maintenance-plan.mjs repo && timeout 90 node scripts/migrate.mjs",
-      "status": "passed",
-      "exitCode": 0,
-      "log": "/dev/shm/dx-pr5-qc/raw/final-0275-0276-apply.json",
-      "logSha256": "3d10383d3f916a883a90544740be47d3ffbc55e6700792082effecdc7add186a",
-      "startedAt": "2026-12-11T21:15:25Z",
-      "endedAt": "2026-12-11T21:15:25Z",
-      "testedHead": "d67e83a4a4d1f881c8456211185215300261255c",
-      "sourceFingerprint": "2b816b4347eb7ff28558d925968dca15c56812ea8edbdd2c775e6cfaa82eca77",
-      "context": "Reused formal 0275 to 0276 maintenance receipt. Exact migration, manifest, index, runner, and preflight files have not changed. Reused after the QC58 integration-test fixture change; the recorded inputs are byte-for-byte unchanged.",
-      "inputPaths": [
-        "apps/api/migrations",
-        "apps/api/src/platform/migration-manifest.json",
-        "scripts/deploy/main-maintenance-plans.json",
-        "scripts/deploy/check-main-maintenance-plan.mjs",
-        "scripts/migrate.mjs",
-        "scripts/migration-lib.mjs",
-        "scripts/migration-history-policy.mjs"
-      ],
-      "inputFingerprint": "69b2f3f7e4163d0255139fe41152b55b8ceac53850aa38873cfc4ecf8e93f30d"
-    },
-    {
-      "id": "qc58-first-intent-unit",
+      "id": "qc43-unit",
       "kind": "tests",
-      "command": "node node_modules/vitest/vitest.mjs run tests/unit/c3-garment-quality.test.ts tests/unit/c3-garment-reinspection-submit.test.ts tests/unit/config.test.ts tests/unit/main-maintenance-plan.test.ts --maxWorkers=1 -t <targeted cases>",
+      "command": "vitest run --config vitest.config.ts --maxWorkers=1 tests/unit/c3-packing-delivery.test.ts tests/unit/c3-garment-quality.test.ts",
       "status": "passed",
       "exitCode": 0,
-      "log": "/dev/shm/dx-pr5-qc/raw/first-intent-gate-unit.log",
-      "logSha256": "7ecf1e1ed326125b31400031bed7b59e80dc6c9c4d30b5f45dff5f559d982bf4",
-      "startedAt": "2026-12-11T22:07:15Z",
-      "endedAt": "2026-12-11T22:07:19Z",
-      "testedHead": "1313e919ecfff32f6538159a09f2c8ab96cae351",
-      "sourceFingerprint": "be865028a8dd2ad9f62f946906bad544730ebb17fee689c348dc0d75247a1b5d",
-      "context": "Node 22, targeted C3 legacy first hashes, action state, retention selection, existing recovery, configuration OFF and 0276 fingerprint. Reused after the QC58 integration-test fixture change; the recorded inputs are byte-for-byte unchanged.",
-      "passed": 19,
+      "startedAt": "2026-12-11T23:55:03Z",
+      "endedAt": "2026-12-11T23:55:05Z",
+      "testedHead": "f5d87f3021cb1dd9db886d8337e45b716008f479",
+      "sourceFingerprint": "b57f6046bc12254e4e171cd0f7ee0545bc1d34357d35320abb5ac60038e87727",
+      "log": "/dev/shm/dx-pr6-pack/zero-review/unit.log",
+      "logSha256": "94418f59ede0c761540665f7e32e2a93161646c8ed68693e953ed57e2fd65725",
+      "context": "两份相关质检及装箱定向单测，含已经验证的原检查、重复请求、合格覆盖、跨 PO/C3 来源约束。",
+      "passed": 18,
       "failed": 0,
-      "skipped": 188,
+      "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "df7e92b1a984fa292bd2c9c10daa8153b48ced3e93ed02a1db18eef50b81f24f"
+          "sha256": "57eaf0d1336fb9fe73b197deacb39c6223d84fb91f5c6a5c410706f76da615b5"
         }
-      ],
-      "inputPaths": [
-        "apps",
-        "packages",
-        "package.json",
-        "package-lock.json",
-        ".node-version",
-        "scripts/deploy/lib.sh",
-        "tests/unit",
-        "scripts",
-        "vitest.config.ts"
-      ],
-      "inputFingerprint": "f6e5dc9be016661cde1a1388359808a1672e66813b51008b20e744df7d6829ec"
+      ]
     },
     {
-      "id": "qc58-first-intent-browser",
+      "id": "qc43-browser",
       "kind": "command",
-      "command": "python3 tools/first-inspection-intent.py first-intent-green dx_rework_qc58_first_p2_green",
+      "command": "python3 -B lab/tools/zero-packing-review.py zero-green dx_rework_pr6_zero_green（同精确版本由零量检查点继续）",
       "status": "passed",
       "exitCode": 0,
-      "log": "/dev/shm/dx-pr5-qc/lab/raw/first-intent-green.json",
-      "logSha256": "336411624c26d869d1a3be4299f1e35abdcc38a170064461f90084635f714947",
-      "startedAt": "2026-12-11T22:05:33Z",
-      "endedAt": "2026-12-11T22:06:48Z",
-      "testedHead": "1313e919ecfff32f6538159a09f2c8ab96cae351",
-      "sourceFingerprint": "be865028a8dd2ad9f62f946906bad544730ebb17fee689c348dc0d75247a1b5d",
-      "context": "Chromium original UI and PostgreSQL. A committed first response is deliberately discarded, an edited new key is rejected, the original key replays, explicit reinspection adds exactly one. Reused after the QC58 integration-test fixture change; the recorded inputs are byte-for-byte unchanged.",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "package.json",
-        "package-lock.json",
-        ".node-version",
-        "scripts/deploy/lib.sh"
-      ],
-      "inputFingerprint": "e164bff81984a0a054209c779e55cffee873eea65183a701158e073451ec7017"
+      "startedAt": "2026-12-11T23:53:43Z",
+      "endedAt": "2026-12-11T23:54:30Z",
+      "testedHead": "f5d87f3021cb1dd9db886d8337e45b716008f479",
+      "sourceFingerprint": "b57f6046bc12254e4e171cd0f7ee0545bc1d34357d35320abb5ac60038e87727",
+      "log": "/dev/shm/dx-pr6-pack/lab/raw/pr6-zero-green.json",
+      "logSha256": "4d3d3f2608a2abeacb2eb30fe9b3fb1340a48b7dc9c182469f5c58c5522d70cd",
+      "context": "真 Chromium 151 与合成隔离 PG16。原 Root 正常页面改两笔 2→0，生产管理读旧装箱2且待核；原资料量恢复未重检仍待核，原质检员真实登记新版本后同一物理修订生效。"
     },
     {
-      "id": "qc58-first-intent-legacy-replay",
+      "id": "qc43-lint",
       "kind": "command",
-      "command": "python3 tools/first-inspection-intent.py first-intent-legacy-replay dx_rework_qc58_first_p2_red",
+      "command": "eslint --max-warnings=0 apps/api/src/receiving/c3-garment-quality.ts tests/integration/receiving-analysis-postgres.cases.ts",
       "status": "passed",
       "exitCode": 0,
-      "log": "/dev/shm/dx-pr5-qc/lab/raw/first-intent-legacy-replay.json",
-      "logSha256": "d09a7bb2fc961b662b01edc7e88786b3d715d94b6ecb9aaa82e6098fd00485f2",
-      "startedAt": "2026-12-11T22:05:33Z",
-      "endedAt": "2026-12-11T22:06:48Z",
-      "testedHead": "1313e919ecfff32f6538159a09f2c8ab96cae351",
-      "sourceFingerprint": "be865028a8dd2ad9f62f946906bad544730ebb17fee689c348dc0d75247a1b5d",
-      "context": "Normal authenticated API of the new exact candidate reads an original first receipt committed by the previous product head; live database confirms same event and zero writes. Reused after the QC58 integration-test fixture change; the recorded inputs are byte-for-byte unchanged.",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "package.json",
-        "package-lock.json",
-        ".node-version",
-        "scripts/deploy/lib.sh"
-      ],
-      "inputFingerprint": "e164bff81984a0a054209c779e55cffee873eea65183a701158e073451ec7017"
+      "startedAt": "2026-12-11T23:55:05Z",
+      "endedAt": "2026-12-11T23:55:06Z",
+      "testedHead": "f5d87f3021cb1dd9db886d8337e45b716008f479",
+      "sourceFingerprint": "b57f6046bc12254e4e171cd0f7ee0545bc1d34357d35320abb5ac60038e87727",
+      "log": "/dev/shm/dx-pr6-pack/zero-review/lint.log",
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "context": "只有本次正式审查涉及的可执行产品读口与 PostgreSQL 回归文件；ESLint 退出 0。"
     },
     {
-      "id": "qc58-p2-browser",
+      "id": "qc43-scoped-types",
       "kind": "command",
-      "command": "python3 tools/first-inspection-intent.py p2-green-intent dx_rework_qc58_first_p2_reinspection",
+      "command": "tsc -p tmp/api-scoped-tsconfig.json --noEmit",
       "status": "passed",
       "exitCode": 0,
-      "log": "/dev/shm/dx-pr5-qc/lab/raw/p2-green-intent.json",
-      "logSha256": "2c3cf7bc3d94c4b25884b51ffe6f3b503b6f5a54551886fc8a17d390c31aa255",
-      "startedAt": "2026-12-11T22:05:33Z",
-      "endedAt": "2026-12-11T22:06:48Z",
-      "testedHead": "1313e919ecfff32f6538159a09f2c8ab96cae351",
-      "sourceFingerprint": "be865028a8dd2ad9f62f946906bad544730ebb17fee689c348dc0d75247a1b5d",
-      "context": "Previous P2 repeated on real Chromium/PG with explicit intent. Commit-before-loss, no refresh writes, same-key replay, intentional third check, prior photograph bytes and downstream facts unchanged. Reused after the QC58 integration-test fixture change; the recorded inputs are byte-for-byte unchanged.",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "package.json",
-        "package-lock.json",
-        ".node-version",
-        "scripts/deploy/lib.sh"
-      ],
-      "inputFingerprint": "e164bff81984a0a054209c779e55cffee873eea65183a701158e073451ec7017"
-    },
-    {
-      "id": "qc58-p2-unsaved",
-      "kind": "command",
-      "command": "python3 tools/first-inspection-intent.py p2-unsaved-intent dx_rework_qc58_first_p2_unsaved",
-      "status": "passed",
-      "exitCode": 0,
-      "log": "/dev/shm/dx-pr5-qc/lab/raw/p2-unsaved-intent.json",
-      "logSha256": "1edbc45da0a2a9f01e638df054ad1bd8e6bc635f70627e467cea49407d73d7cd",
-      "startedAt": "2026-12-11T22:05:33Z",
-      "endedAt": "2026-12-11T22:06:48Z",
-      "testedHead": "1313e919ecfff32f6538159a09f2c8ab96cae351",
-      "sourceFingerprint": "be865028a8dd2ad9f62f946906bad544730ebb17fee689c348dc0d75247a1b5d",
-      "context": "Previous P2 repeated with abort-before-arrival. Explicit same-body and same-key confirmation creates exactly one record, no new key. Reused after the QC58 integration-test fixture change; the recorded inputs are byte-for-byte unchanged.",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "package.json",
-        "package-lock.json",
-        ".node-version",
-        "scripts/deploy/lib.sh"
-      ],
-      "inputFingerprint": "e164bff81984a0a054209c779e55cffee873eea65183a701158e073451ec7017"
+      "startedAt": "2026-12-11T23:55:06Z",
+      "endedAt": "2026-12-11T23:55:10Z",
+      "testedHead": "f5d87f3021cb1dd9db886d8337e45b716008f479",
+      "sourceFingerprint": "b57f6046bc12254e4e171cd0f7ee0545bc1d34357d35320abb5ac60038e87727",
+      "log": "/dev/shm/dx-pr6-pack/zero-review/types.log",
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "context": "对原 C3 到仓质检和装箱读口及原消费者的定向 Typescript 复核为 0；不冒称全量工作区类型检查。"
     }
   ]
 }
