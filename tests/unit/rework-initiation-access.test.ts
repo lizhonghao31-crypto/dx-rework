@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
-import { publishReworkNodeRefresh, reworkInitiationAccess } from "../../apps/web/src/rework-initiation-access.js";
+import { isOriginalGarmentDraft, publishReworkNodeRefresh, reworkInitiationAccess } from "../../apps/web/src/rework-initiation-access.js";
 
 const access = (overrides: Partial<Parameters<typeof reworkInitiationAccess>[0]> = {}) => reworkInitiationAccess({
   canHandleInitiation: true, currentUserId: "qc-a", createdByUserId: "qc-a",
@@ -30,6 +30,15 @@ describe("QC withdrawal ownership and editable-node refresh", () => {
       expect(access({ status })).toMatchObject({ canWithdraw: false, canCancel: false });
     },
   );
+
+  it("offers native-draft cancellation only for an original QC bound draft, even without its image", () => {
+    expect(isOriginalGarmentDraft({ status: "draft", originalGarmentImageAvailable: true })).toBe(true);
+    expect(isOriginalGarmentDraft({ status: "draft", originalGarmentImageAvailable: false })).toBe(true);
+    expect(isOriginalGarmentDraft({ status: "draft" })).toBe(false);
+    expect(isOriginalGarmentDraft({ status: "pending_process_configuration", originalGarmentImageAvailable: true })).toBe(false);
+    expect(isOriginalGarmentDraft({ status: "cancelled", originalGarmentImageAvailable: false })).toBe(false);
+    expect(isOriginalGarmentDraft(null)).toBe(false);
+  });
 
   it("retains missing-session, role/capability and module-read-only restrictions", () => {
     expect(access({ currentUserId: null })).toMatchObject({ canWithdraw: false, canEditDraft: false });

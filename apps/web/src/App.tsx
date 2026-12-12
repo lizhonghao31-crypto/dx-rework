@@ -10,13 +10,14 @@ import { patternPagePath } from "./pattern-order-query.js";
 import { financePageRequirements } from "./finance-access.js";
 import { installInternalNavigation } from "./internal-navigation.js";
 import { ProductionDashboardPage } from "./production-dashboard-page.js";
+import { readProductionMotherProgressRoute } from "./production-mother-progress-route.js";
 import { SampleWorkspacePage } from "./sample-workspace-page.js";
 import { SampleHandoffPage } from "./sample-workflow-page.js";
 import { SampleCreatePage } from "./sample-create-page.js";
 import { ProductionReportingPage } from "./production-reporting-page.js";
 import { frontlinePageRequirements, frontlineTaskKind, frontlineTaskRequirements, receivingPageRequirements } from "./landing-target.js";
 import { StatusBadge, Surface } from "@dx-rework/ui";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
 import { createWebUrls } from "../url-contract.js";
 import { Foundation } from "./pages.js";
@@ -31,7 +32,7 @@ import {
   verifySessionResult,
   SessionBoundary,
 } from "./auth.js";
-import { Shell } from "./components.js";
+import { Header, Shell } from "./components.js";
 import { ReworkInitiationV2Form } from "./rework-v2-form.js";
 import { ReworkDetailPage } from "./rework-detail-page.js";
 import { ProcessConfigurationForm } from "./process-configuration-form.js";
@@ -64,7 +65,41 @@ import {
 } from "./platform-modules.js";
 import { SourcingWorkspacePage } from "./sourcing-workspace-page.js";
 
-const { pageUrl } = createWebUrls(import.meta.env.BASE_URL);
+const { pageUrl, apiUrl } = createWebUrls(import.meta.env.BASE_URL);
+const FirstDevelopmentClerkPage = lazy(() => import("./first-development-clerk-page.js")
+  .then(module => ({ default: module.FirstDevelopmentClerkPage })));
+
+const C2WarehouseFabricPage=lazy(()=>import("./c2-warehouse-fabric-page.js").then(m=>({default:m.C2WarehouseFabricPage})));
+const ProductionInstructionPanel=lazy(()=>import("./production-instruction-panel.js").then(m=>({default:m.ProductionInstructionPanel})));
+const MerchandiserOrderLookup=lazy(()=>import("./merchandiser-order-lookup.js").then(m=>({default:m.MerchandiserOrderLookup})));
+const ProductionMotherProgressPage=lazy(()=>import("./production-mother-progress-page.js").then(m=>({default:m.ProductionMotherProgressPage})));
+const FormalOrderSettingsPage=lazy(()=>import("./formal-order-workspace.js").then(m=>({default:m.FormalOrderSettingsPage})));
+const FormalQuotationWorkspace=lazy(()=>import("./formal-order-workspace.js").then(m=>({default:m.FormalQuotationWorkspace})));
+const FormalTimeRequestPage=lazy(()=>import("./formal-order-workspace.js").then(m=>({default:m.FormalTimeRequestPage})));
+
+function useFirstDevelopmentPilotRoute(active: boolean) {
+  const [state, setState] = useState<"pending" | "mounted" | "formal" | "formal-warehouse" | "off">("pending");
+  useEffect(() => {
+    if (!active) { setState("pending"); return; }
+    const controller = new AbortController();
+    setState("pending");
+    void (async () => {
+      try {
+        const response = await fetch(apiUrl("digital-production/pilot-state"), {
+          credentials: "include", cache: "no-store", signal: controller.signal,
+        });
+        const value = response.ok ? await response.json() as { mode?: unknown; formalEnabled?: unknown; warehouseFabricEnabled?: unknown } : undefined;
+        if (!controller.signal.aborted) {
+          setState(value?.mode === "accepting" || value?.mode === "stopped" ? (value.formalEnabled===true?(value.warehouseFabricEnabled===true?"formal-warehouse":"formal"):"mounted") : "off");
+        }
+      } catch {
+        if (!controller.signal.aborted) setState("off");
+      }
+    })();
+    return () => controller.abort();
+  }, [active]);
+  return state;
+}
 
 const PROCESS_QUEUE_STATUSES = [
   "pending_process_configuration",
@@ -128,6 +163,11 @@ function skipsInitialPlatformEntryCheck(path: string): boolean {
     || path.startsWith("/ui/samples")
     || path.startsWith("/auth/");
 }
+
+const NativeDevelopmentCraftQuotation=lazy(()=>import("./native-development-craft-page.js").then(m=>({default:m.NativeDevelopmentCraftQuotation})));
+const FirstDevelopmentSettingsPage=lazy(()=>import("./first-development-settings-page.js").then(m=>({default:m.FirstDevelopmentSettingsPage})));
+const DigitalDesignerWorkspace=lazy(()=>import("./digital-development-create-form.js").then(m=>({default:m.DigitalDesignerWorkspace})));
+const OrderTimeRequestPage=lazy(()=>import("./order-time-request-page.js").then(m=>({default:m.OrderTimeRequestPage})));
 
 function useInitialPlatformEntryCheck(path: string, search: string): boolean {
   const initialLocation = useRef({ path, search }).current;
@@ -273,6 +313,9 @@ function AppRoutes() {
   const { path: requestedPath, search } = useInternalLocation(basePath);
   const path = patternPagePath(requestedPath, search);
   const platformEntryReady = useInitialPlatformEntryCheck(path, search);
+  const craftQuoteEntry=path==="/ui/secondary-craft-quotation";
+  const pilotEntry = path === "/ui/digital-production"||craftQuoteEntry;
+  const pilotRoute = useFirstDevelopmentPilotRoute(pilotEntry);
   const hasReworkContext = new URLSearchParams(search).has("rework");
   const receivingEntryBatchId = new URLSearchParams(search).get("receivingBatchId")?.trim() ?? "";
   if (!platformEntryReady) return <PlatformEntryChecking />;
@@ -285,6 +328,67 @@ function AppRoutes() {
   const sourcingOrderMatch = path.match(/^\/ui\/sourcing\/orders\/([0-9a-f-]{36})$/i);
   const cuttingOrderMatch = path.match(/^\/ui\/cutting\/orders\/([0-9a-f-]{36})$/i);
   let page;
+  if (pilotEntry && pilotRoute === "pending") return <PlatformEntryChecking />;
+  if (pilotEntry && (pilotRoute === "mounted" || pilotRoute === "formal" || pilotRoute === "formal-warehouse")) {
+    const nativeEntry=new URLSearchParams(search);
+    if(craftQuoteEntry)return <AuthGate requiredAnyOf={[
+      {requiredRole:"pattern_room_worker",requiredCapability:"todo:view"},
+      {requiredRole:"embroidery_washing_merchandiser",requiredCapability:"todo:view"},
+      {requiredRole:"owner_group",requiredCapability:"todo:view"},
+      {requiredRole:"root_superuser",requiredCapability:"todo:view"},
+    ]}><Suspense fallback={<PlatformEntryChecking />}><NativeDevelopmentCraftQuotation key={search} search={search}/></Suspense></AuthGate>;
+    if(pilotRoute==="formal-warehouse"){
+      const preshrink=nativeEntry.get("workspace")==="warehouse"&&nativeEntry.get("tab")==="preshrink";
+      const warehouse=nativeEntry.get("workspace")==="warehouse"&&(!nativeEntry.has("tab")||nativeEntry.get("tab")==="receive"||preshrink);
+      const orderId=nativeEntry.get("bulk")??(warehouse?nativeEntry.get("order"):null);
+      if(warehouse||orderId&&/^[0-9a-f-]{36}$/i.test(orderId))return <AuthGate requiredAnyOf={[
+        {requiredRole:"warehouse_receiver"},{requiredRole:"warehouse_supervisor"},{requiredRole:"production_management"},{requiredRole:"owner_group"},{requiredRole:"root_superuser"},
+      ]}><Shell active="仓库中心"><Suspense fallback={<PlatformEntryChecking/>}><C2WarehouseFabricPage key={search} receiptMode={warehouse} orderId={orderId} preshrink={preshrink} taskId={nativeEntry.get("task")}/></Suspense></Shell></AuthGate>;
+    }
+    if(pilotRoute==="formal"||pilotRoute==="formal-warehouse"){
+      if(nativeEntry.get("workspace")==="merchandiser")return <AuthGate requiredRole="order_merchandiser" requiredCapability="todo:view">
+       <Shell active="跟单工作区"><Suspense fallback={<PlatformEntryChecking/>}>
+        <MerchandiserOrderLookup key={search} search={search}/>
+       </Suspense></Shell></AuthGate>;
+      const instructionId=nativeEntry.get("instruction");
+      if(instructionId&&/^[0-9a-f-]{36}$/i.test(instructionId))return <AuthGate requiredAnyOf={[
+        {requiredRole:"order_merchandiser"},{requiredRole:"root_superuser"},
+      ]}><Shell active="我的待办"><Suspense fallback={<PlatformEntryChecking/>}><ProductionInstructionPanel key={instructionId} orderId={instructionId}/></Suspense></Shell></AuthGate>;
+      const formalApproval=nativeEntry.get("formalTimeRequest");
+      if(nativeEntry.get("settings")==="first-formal")return <AuthGate requiredAnyOf={[
+        {requiredRole:"production_management",requiredCapability:"todo:view"},{requiredRole:"owner_group",requiredCapability:"todo:view"},
+      ]}><Shell active="我的待办"><Suspense fallback={<PlatformEntryChecking/>}><FormalOrderSettingsPage/></Suspense></Shell></AuthGate>;
+      if(formalApproval)return <AuthGate requiredAnyOf={[
+        {requiredRole:"production_management",requiredCapability:"todo:view"},{requiredRole:"owner_group",requiredCapability:"todo:view"},
+        {requiredRole:"sample_designer",requiredCapability:"todo:view"},
+      ]}><Shell active="我的待办"><Suspense fallback={<PlatformEntryChecking/>}><FormalTimeRequestPage key={formalApproval} requestId={formalApproval}/></Suspense></Shell></AuthGate>;
+      if(nativeEntry.get("workspace")==="quotation")return <AuthGate requiredAnyOf={[
+        {requiredRole:"sample_designer"},{requiredRole:"ie_reviewer"},{requiredRole:"order_merchandiser"},
+      ]}><Shell active="我的待办"><Suspense fallback={<PlatformEntryChecking/>}><FormalQuotationWorkspace key={search} sourceId={nativeEntry.get("source")}/></Suspense></Shell></AuthGate>;
+    }
+    if(nativeEntry.get("settings")==="first-development")return <AuthGate requiredAnyOf={[
+      {requiredRole:"production_management",requiredCapability:"todo:view"},
+      {requiredRole:"owner_group",requiredCapability:"todo:view"},{requiredRole:"root_superuser",requiredCapability:"todo:view"},
+    ]}><Shell active="我的待办"><Suspense fallback={<PlatformEntryChecking />}><FirstDevelopmentSettingsPage/></Suspense></Shell></AuthGate>;
+    const timeRequest=nativeEntry.get("timeRequest");
+    if(timeRequest)return <AuthGate requiredAnyOf={[
+      {requiredRole:"sample_designer",requiredCapability:"todo:view"},{requiredRole:"production_management",requiredCapability:"todo:view"},
+      {requiredRole:"owner_group",requiredCapability:"todo:view"},{requiredRole:"root_superuser",requiredCapability:"todo:view"},
+    ]}><Shell active="我的待办"><Suspense fallback={<p role="status">正在读取时效申请…</p>}><OrderTimeRequestPage key={timeRequest} requestId={timeRequest}/></Suspense></Shell></AuthGate>;
+    if(nativeEntry.get("workspace")==="designer"&&nativeEntry.get("section")==="create")
+      return <AuthGate requiredRole="sample_designer" requiredCapability="pattern_room:orders:create"><Shell active="我的待办"><Suspense fallback={<p role="status">正在进入设计工作台…</p>}><DigitalDesignerWorkspace key={search} search={search}/></Suspense></Shell></AuthGate>;
+    if(nativeEntry.has("arrangement"))return <AuthGate requiredRole="development_clerk" requiredCapability="todo:view"><Suspense fallback={<PlatformEntryChecking />}><FirstDevelopmentClerkPage key={search} search={search}/></Suspense></AuthGate>;
+    if(nativeEntry.has("task"))return <AuthGate requiredAnyOf={[
+      {requiredRole:"pattern_room_supervisor",requiredCapability:"todo:view"},
+      {requiredRole:"production_management",requiredCapability:"todo:view"},
+      {requiredRole:"owner_group",requiredCapability:"todo:view"},
+      {requiredRole:"root_superuser",requiredCapability:"todo:view"},
+      {requiredRole:"development_clerk",requiredCapability:"todo:view"},
+      {requiredRole:"pattern_room_worker",requiredCapability:"todo:view"},
+      {requiredRole:"pattern_room_tail_inspector",requiredCapability:"todo:view"},
+      {requiredRole:"sample_designer",requiredCapability:"todo:view"},
+    ]}><Suspense fallback={<PlatformEntryChecking />}><FirstDevelopmentClerkPage key={search} search={search}/></Suspense></AuthGate>;
+  }
   if (path === "/ui/home") page = <HomeLanding />;
   else if (path === "/ui/sourcing" || path === "/ui/sourcing/pending") page = <SourcingWorkspacePage view="pending" />;
   else if (path === "/ui/samples/handoff") page = <SampleHandoffPage />;
@@ -309,7 +413,17 @@ function AppRoutes() {
   }
   else if (path === "/ui/employee-access") page = <EmployeeAccessPage />;
   else if (path === "/ui/contract-template") page = <Shell active="合同模板设置"><ContractTemplateSettingsPage /></Shell>;
-  else if (path === "/ui/production-dashboard" || /^\/ui\/production-dashboard\/[0-9a-f-]+$/i.test(path)) page = <ProductionDashboardPage productionOrderId={path.split("/")[3]} />;
+  else if (path === "/ui/production-dashboard" || /^\/ui\/production-dashboard\/[0-9a-f-]+$/i.test(path)) {
+    const executionId=path.split("/")[3];
+    const scoped=readProductionMotherProgressRoute(search,executionId);
+    page=scoped.kind==="unscoped"?<ProductionDashboardPage productionOrderId={executionId}/>:
+      <Shell active="实时生产看板"><div className="sourcing-workspace production-dashboard production-board">
+        <Header iconRoute="/ui/production-dashboard" title="本单生产进度" subtitle="仅显示当前母单的正式生产执行与工厂决定。" badge="母单范围"/>
+        {scoped.kind==="valid"?<Suspense fallback={<p role="status">正在读取本单生产进度…</p>}>
+          <ProductionMotherProgressPage key={path+search} route={scoped.route} executionId={executionId}/>
+        </Suspense>:<p role="alert">母单或工厂决定不正确，无法查看本单生产进度。</p>}
+      </div></Shell>;
+  }
   else if (path === "/ui/production-reporting" || /^\/ui\/production-reporting\/[0-9a-f-]+$/i.test(path)) page = <ProductionReportingPage productionOrderId={path.split("/")[3]} />;
   else if (path === "/ui/suppliers/requests") page = <SupplierOnboardingPage key="requests" />;
   else if (/^\/ui\/suppliers\/requests\/(new|[0-9a-f-]{36})$/i.test(path)) page = <SupplierOnboardingPage key={path} requestId={path.split("/")[4]!} />;

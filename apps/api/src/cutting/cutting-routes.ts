@@ -27,7 +27,9 @@ export type CuttingHttpDependencies = {
 const orderParams = z.object({ cuttingOrderId: z.string().uuid() }).strict();
 const imageQuery = z.object({
   mode: z.enum(["thumbnail", "preview", "download"]).default("preview"),
-}).strict();
+  warehouseOrderId:z.uuid().optional(),
+  warehouseLineId:z.uuid().optional(),
+}).strict().refine(query=>Boolean(query.warehouseOrderId)===Boolean(query.warehouseLineId),"读取仓管原图须指定本单及原 PO");
 const cookieToken = (request: FastifyRequest): string | undefined =>
   request.headers.cookie
     ?.split(";")
@@ -54,7 +56,7 @@ export function registerCuttingRoutes(
   app: FastifyInstance,
   dependencies: CuttingHttpDependencies,
 ): void {
-  const actor = async (request: FastifyRequest, capability: CuttingCapability) =>
+  const actor = async (request: FastifyRequest, capability: CuttingCapability|"digital_production:view") =>
     businessActor(
       dependencies.root,
       await dependencies.authenticate(cookieToken(request)),
@@ -119,14 +121,26 @@ export function registerCuttingRoutes(
     return reply.code(200).send(result.value);
   });
 
-  app.get("/cutting/attachments/:attachmentId/download", async (request, reply) => {
+  app.get("/cutting/orders/:cuttingOrderId/preparation/attachments/:attachmentId", async (request, reply) => {
     const trusted = await actor(request, "cutting:orders:view");
+    const { cuttingOrderId, attachmentId } = parse(orderParams.extend(AttachmentParamsSchema.shape), request.params);
+    const grant = await dependencies.attachments.createDownloadIntent(trusted, attachmentId,
+      (binding) => dependencies.service.canDownloadPreparedImage(trusted, cuttingOrderId, binding.attachmentId),
+      "attachment", undefined, { requireBound: true });
+    reply.header("cache-control", "no-store");
+    return reply.redirect(grant.downloadUrl);
+  });
+
+  app.get("/cutting/attachments/:attachmentId/download", async (request, reply) => {
     const { attachmentId } = parse(AttachmentParamsSchema, request.params);
-    const { mode } = parse(imageQuery, request.query);
+    const { mode,warehouseOrderId,warehouseLineId } = parse(imageQuery, request.query);
+    const warehouse=warehouseOrderId&&warehouseLineId?{warehouseOrderId,warehouseLineId}:null;
+    const trusted = await actor(request, warehouse?"digital_production:view":"cutting:orders:view");
     const grant = await dependencies.attachments.createDownloadIntent(
       trusted,
       attachmentId,
-      (binding) => dependencies.service.canDownload(trusted, binding),
+      (binding) => warehouse?dependencies.service.canDownloadWarehouseCuttingPhoto(trusted,warehouse,binding)
+        :dependencies.service.canDownload(trusted, binding),
       mode === "download" ? "attachment" : "inline",
       mode === "thumbnail" ? "thumbnail" : undefined,
       { requireBound: true },

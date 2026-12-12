@@ -19,6 +19,15 @@ export function reworkInitiationAccess(input: InitiationAccessInput) {
   };
 }
 
+// The draft response includes this flag only for a draft bound to an original
+// garment inspection. A missing original image does not lose its source binding.
+export function isOriginalGarmentDraft(order: {
+  status: string;
+  originalGarmentImageAvailable?: boolean | undefined;
+} | null): boolean {
+  return order?.status === "draft" && typeof order.originalGarmentImageAvailable === "boolean";
+}
+
 /** Select the latest node before publishing state, so render cannot retain the old URL node. */
 export function publishReworkNodeRefresh<T>(
   latest: T,

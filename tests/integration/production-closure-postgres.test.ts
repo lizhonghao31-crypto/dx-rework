@@ -168,6 +168,13 @@ const url=process.env.TEST_DATABASE_URL??process.env.DATABASE_URL;
   await expect(receiving.create(receiver(),{...payload,productionOrderId:off.productionOrderId},key)).rejects.toMatchObject({code:"IDEMPOTENCY_CONFLICT"});
   const second=await receiving.createRepeated(receiver(),{receivingBatchId:first.value.receivingBatchId,source:"other_factory",documentQuantity:1,actualQuantity:1,productionOrderId:order.productionOrderId},randomUUID());
   expect((await closure.receiptSummary(root(),order.productionOrderId)).shipment?.receipts.map(r=>r.actualQuantity)).toEqual([24,1]);
+  // Native packing is an optional production read and must not reinterpret the
+  // original Main shipment/receipt linkage as native QA, even when enabled.
+  const packingEnabled=new ProductionClosureService(database,undefined,undefined,undefined,true);
+  const originalSummary=await closure.receiptSummary(root(),order.productionOrderId);
+  expect(await packingEnabled.receiptSummary(root(),order.productionOrderId)).toEqual(originalSummary);
+  expect(originalSummary.shipment).not.toHaveProperty("packingDelivery");
+
   expect(second.value.styleNo).toBe(order.firstStyleNo);
   const summary=JSON.stringify(await closure.receiptSummary(root(),order.productionOrderId));expect(summary).not.toMatch(/777\.1234|daxing|unitPrice|bankAccount/);
   await closure.setPilot(root(),{supplierId:factories[1],enabled:false});

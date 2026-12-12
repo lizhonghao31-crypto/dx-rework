@@ -8,7 +8,8 @@ describe("mobile sourcing workspace", () => {
     expect(page).not.toContain("isMobileClient");
     expect(page).not.toContain("该模块当前仅开放电脑端");
     expect(page).not.toContain("请在电脑端打开");
-    expect(page).toContain('view === "create" ? <CreateOrderPage');
+    expect(page).toMatch(/const budgetOrder\s*=\s*view\s*===\s*"create"\s*\?\s*new URLSearchParams\(window.location.search\)\.get\("budgetOrder"\)\s*:\s*null/);
+    expect(page).toMatch(/view\s*===\s*"create"\s*\?\s*\(\s*budgetOrder\s*!==\s*null\s*\?\s*<DigitalBudgetCreateGate[^>]*\/\s*>\s*:\s*<CreateOrderPage user=\{user\}\s*\/\s*>/);
     expect(page).toContain('view === "pending" ? <OrderListPage');
     expect(page).toContain('view === "history" ? <OrderListPage');
     expect(page).toContain('view === "detail" && sourcingCaseId');

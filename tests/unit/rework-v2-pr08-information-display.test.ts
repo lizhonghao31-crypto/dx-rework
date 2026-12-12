@@ -27,7 +27,18 @@ describe("PR-08 information display", () => {
     expect(page).toContain("<ReceivedQuantityLabel>累计实收</ReceivedQuantityLabel>");
     expect(page).toContain('className="received-quantity-value">{quantity(item.cumulativeActualQuantity)}件');
     expect(page).toContain("historyDateTime(item.receivedAt)");
-    expect(page).not.toContain("待收");
+    // The separately authorized C3 link is navigation, not a legacy result,
+    // status filter, KPI, or receipt-history label.
+    const actionsStart = page.indexOf('<div className="order-board-heading__action">');
+    const resultsStart = page.indexOf('<div className="order-board-kpis">');
+    expect(actionsStart).toBeGreaterThanOrEqual(0);
+    expect(resultsStart).toBeGreaterThan(actionsStart);
+    const actions = page.slice(actionsStart, resultsStart);
+    const pendingNavigation = /\{canSeePending\s*&&\s*<a className="order-board-receiving-link" href=\{pageUrl\("\/ui\/orders"\)\s*\+\s*"\?view=pending"\}>待收货<\/a>\}/;
+    expect(actions).toMatch(pendingNavigation);
+    expect(page.slice(0, actionsStart)).not.toContain("待收");
+    expect(actions.replace(pendingNavigation, "")).not.toContain("待收");
+    expect(page.slice(resultsStart)).not.toContain("待收");
   });
 
   it("keeps supplier and temporary-worker wage facts visible without changing deduction math", async () => {

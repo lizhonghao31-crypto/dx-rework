@@ -8,6 +8,46 @@
       "types": "./src/compat-index.ts",
       "import": "./dist/compat-index.js"
     },
+    "./first-development-craft": {
+      "types": "./src/first-development/digital-craft.ts",
+      "default": "./dist/first-development/digital-craft.js"
+    },
+    "./first-development-order-time": {
+      "types": "./src/first-development/order-time.ts",
+      "default": "./dist/first-development/order-time.js"
+    },
+    "./first-development-paper": {
+      "types": "./src/first-development/paper.ts",
+      "import": "./dist/first-development/paper.js"
+    },
+    "./first-development-material": {
+      "types": "./src/first-development/material-check.ts",
+      "default": "./dist/first-development/material-check.js"
+    },
+    "./first-development-form": {
+      "types": "./src/first-development/digital-development.ts",
+      "default": "./dist/first-development/digital-development.js"
+    },
+    "./first-development-calendar": {
+      "types": "./src/first-development/digital-production.ts",
+      "default": "./dist/first-development/digital-production.js"
+    },
+    "./first-development-instruction": {
+      "types": "./src/first-development/production-instruction.ts",
+      "default": "./dist/first-development/production-instruction.js"
+    },
+    "./first-development-formal": {
+      "types": "./src/first-development/formal-order.ts",
+      "default": "./dist/first-development/formal-order.js"
+    },
+    "./first-development-budget": {
+      "types": "./src/first-development/digital-budget.ts",
+      "default": "./dist/first-development/digital-budget.js"
+    },
+    "./first-development-quotation": {
+      "types": "./src/first-development/digital-quotation.ts",
+      "default": "./dist/first-development/digital-quotation.js"
+    },
     "./business-person-id": {
       "types": "./src/business-person-id.ts",
       "import": "./dist/business-person-id.js"

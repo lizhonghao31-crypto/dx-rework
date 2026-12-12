@@ -1,3 +1,5 @@
+import { C3QualityLead } from "./c3-quality-lead.js";
+import { moduleCanWrite } from "./member-module-policy.js";
 import { SearchableSelect } from "./search-select.js";
 import { todoReturnPath } from "./todo-query-state.js";
 import { ProductionExclusionControls } from "./production-exclusion-controls.js";
@@ -42,8 +44,8 @@ export function ProductionDashboardPage({productionOrderId}:{productionOrderId?:
   const [page,setPage]=useState(1),[loading,setLoading]=useState(true),[error,setError]=useState("");
   const [changed,setChanged]=useState<string[]>([]),[paused,setPaused]=useState(false),[hovered,setHovered]=useState(false),[focused,setFocused]=useState(false),[reduced,setReduced]=useState(false);
   const [visible,setVisible]=useState(!document.hidden),[overflow,setOverflow]=useState(false),[now,setNow]=useState(Date.now()),[filtersOpen,setFiltersOpen]=useState(false),[touchReading,setTouchReading]=useState(false);
-  const [canControlMotion,setCanControlMotion]=useState(false),[canOpenReporting,setCanOpenReporting]=useState(false);
-  useEffect(()=>{let live=true;void verifySession().then(session=>{if(!live)return;if(session==="denied"){setCanControlMotion(false);setCanOpenReporting(false);return;}setRoot(session.user.isRoot===true);setCanControlMotion(canControlProductionMotion(session.user));setCanOpenReporting(canAccessProductionReporting(session.user));}).catch(()=>{if(live){setCanControlMotion(false);setCanOpenReporting(false);}});return()=>{live=false;};},[]);
+  const [canAssignQuality,setCanAssignQuality]=useState(false),[canControlMotion,setCanControlMotion]=useState(false),[canOpenReporting,setCanOpenReporting]=useState(false);
+  useEffect(()=>{let live=true;void verifySession().then(session=>{if(!live)return;if(session==="denied"){setCanControlMotion(false);setCanOpenReporting(false);return;}setRoot(session.user.isRoot===true);setCanAssignQuality(session.user.isRoot===true||(moduleCanWrite(session.user,"sourcing")&&session.user.businessRoles?.some(r=>r==="owner_group"||r==="production_management")===true));setCanControlMotion(canControlProductionMotion(session.user));setCanOpenReporting(canAccessProductionReporting(session.user));}).catch(()=>{if(live){setCanControlMotion(false);setCanOpenReporting(false);}});return()=>{live=false;};},[]);
   const sequence=useRef(0),last=useRef<ProductionDashboard|null>(null),belt=useRef<HTMLDivElement|null>(null);
   const load=async(manual=false)=>{
     const version=++sequence.current;setLoading(true);setError("");
@@ -141,6 +143,7 @@ export function ProductionDashboardPage({productionOrderId}:{productionOrderId?:
         <p>工艺：{detail.detail.order.processes.join("、")}</p>
         {detail.progress.frozen?<p>进度保留完成时事实；以下明细和历史保留后续修正。</p>:null}
         <div className="sourcing-order-list">{detail.detail.order.lines.map(line=><div key={line.position} className="production-dashboard__line"><strong>{line.position}. {line.styleNo} · {line.color??"未记录颜色"}</strong><span>{number(line.completedQuantity)} / {number(line.quantity)} 件</span></div>)}</div>
+        {canAssignQuality&&detail.detail.order.nativeDispatch&&<C3QualityLead key={detail.detail.order.nativeDispatch.orderId} orderId={detail.detail.order.nativeDispatch.orderId}/>}
         {detail.detail.canReport||detail.detail.canCorrect?<a href={pageUrl(`ui/production-reporting/${productionOrderId}`)}>进入生产填报与修正</a>:null}
       </Surface>
       <Surface className="sourcing-list-card"><details><summary>生产上报与修正历史（{detail.detail.history.length} 条）</summary>

@@ -1,3 +1,4 @@
+import { originalGarmentImage } from "./native-garment-source.js";
 import { createHash } from "node:crypto";
 
 import type { ReworkOrderResponse } from "@dx-rework/contracts";
@@ -43,6 +44,7 @@ type OrderRow = Readonly<{
   other_craft_description?: string | null;
   tail_inspection_cost_bearer: "own_factory" | "processing_factory" | null;
   tail_inspection_cost_bearer_source: "legacy_default" | "quality_inspection" | "production_override" | null;
+  source_garment_qc_event_id?:string|null;
   inspection_report: ReworkOrderResponse["inspectionReport"];
   created_by: string;
   updated_by: string;
@@ -397,6 +399,7 @@ export class ReworkV2DraftService {
       tailInspectionCostBearer: row.tail_inspection_cost_bearer,
       tailInspectionCostBearerSource: row.tail_inspection_cost_bearer_source,
       inspectionReport: row.inspection_report,
+      ...(row.source_garment_qc_event_id?{originalGarmentImageAvailable:await originalGarmentImage(client,row.source_garment_qc_event_id)}:{}),
       attachmentIds: await this.attachmentIds(client, row.rework_order_id),
       hasOtherOpenStyleOrder: Boolean(row.has_other_open_style_order),
       version: row.version,

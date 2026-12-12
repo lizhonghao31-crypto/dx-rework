@@ -1,3 +1,4 @@
+import type { C3GarmentReceiving } from "./c3-garment-receiving.js";
 import { RECEIVING_BOARD_FILTERS_SQL } from "./receiving-board-filters.js";
 import { compareDeliveryNotes, deliveryNoteBasisSql, isDeliveryNoteBasis, loadDeliveryNotes, readDeliveryNoteBasis } from "./receiving-delivery-note.js";
 import type { DeliveryNoteBasis, DeliveryNoteBasisChange, ReceivingDeliveryNote } from "@dx-rework/contracts";
@@ -50,6 +51,7 @@ type DifferenceResolution = Readonly<{
 }>;
 
 type CreateRepeatedReceivingInput = Readonly<{
+  scope?: string;
   deliveryNoteBasis?: DeliveryNoteBasis;
   deliveryNoteReceiptId?: string;
   cuttingOrderId?: string;
@@ -62,6 +64,7 @@ type CreateRepeatedReceivingInput = Readonly<{
 }>;
 
 type CreateReceivingInput = Readonly<{
+  scope?: string;
   deliveryNoteBasis?: DeliveryNoteBasis;
   cuttingOrderId?: string;
   productionOrderId?: string;
@@ -74,6 +77,7 @@ type CreateReceivingInput = Readonly<{
 }>;
 
 type NormalizedCreateReceivingInput = Readonly<{
+  scope?: string;
   deliveryNoteBasis?: DeliveryNoteBasis;
   deliveryNoteReceiptId?: string;
   cuttingOrderId?: string;
@@ -300,23 +304,23 @@ const normalizeOptionalUuid = (value: string | null | undefined, label: string):
   return value;
 };
 
-const RECEIVING_BOARD_BASE_SQL = `WITH scoped_groups AS (
+const receivingBoardBaseSql = (exactCuts = false) => `WITH scoped_groups AS (
          SELECT DISTINCT
                 COALESCE('cut:'||batch.cutting_order_id::text,
                   'style:'||upper(btrim(batch.style_no))) AS group_key,
-                upper(btrim(batch.style_no)) AS style_key
+                ${exactCuts ? 'batch.cutting_order_id::text' : 'upper(btrim(batch.style_no))'} AS style_key
          FROM receiving_receipts receipt
          JOIN receiving_batches batch
            ON batch.receiving_batch_id=receipt.receiving_batch_id
           AND batch.deleted_at IS NULL
-         WHERE (
+         WHERE ${exactCuts ? 'batch.cutting_order_id=ANY($4::uuid[]) AND' : ''} ( (
            $3::text<>''
            AND strpos(upper(btrim(batch.style_no)),$3)>0
          ) OR (
            $3::text=''
            AND receipt.received_at>=($1::date::timestamp AT TIME ZONE 'Asia/Shanghai')
            AND receipt.received_at<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai')
-         )
+         ) )
        ), scoped_batches AS (
          SELECT batch.receiving_batch_id,
                 scope.group_key,
@@ -552,6 +556,54 @@ const RECEIVING_BOARD_BASE_SQL = `WITH scoped_groups AS (
          GROUP BY totals.group_key,totals.style_key
        )`;
 
+export const RECEIVING_BOARD_BASE_SQL = receivingBoardBaseSql();
+
+// Current action batch and physical revision are the original Main choices.
+// Exact native consumers pass cutting IDs, never a style fallback or a QC ID.
+const currentPackingJoins = `JOIN LATERAL (
+ SELECT item.receiving_batch_id,item.version FROM batch_totals item
+ WHERE item.group_key=totals.group_key
+ ORDER BY item.last_all_received_at DESC NULLS LAST,item.receiving_batch_id DESC LIMIT 1
+) action ON true
+LEFT JOIN LATERAL (
+ SELECT revision.packing_revision_id,revision.packing_quantity FROM receiving_packing_revisions revision
+ WHERE revision.receiving_batch_id=action.receiving_batch_id
+ ORDER BY revision.created_at DESC,revision.packing_revision_id DESC LIMIT 1
+) packing ON true`;
+
+export async function readCurrentPackingForCuts(db: Pick<PoolClient,"query">, cutIds: readonly string[]) {
+  if (!cutIds.length) return [];
+  return (await db.query<{
+    cuttingOrderId: string; receivingBatchId: string; receivedQuantity: number;
+    packingRevisionId: string | null; packingQuantity: number | null;
+  }>(`${receivingBoardBaseSql(true)}
+   SELECT substring(totals.group_key from 5) AS "cuttingOrderId",action.receiving_batch_id AS "receivingBatchId",
+    totals.current_actual_quantity::int AS "receivedQuantity",packing.packing_revision_id AS "packingRevisionId",
+    packing.packing_quantity::int AS "packingQuantity"
+   FROM style_totals totals ${currentPackingJoins}`,
+   ["2000-01-01","2999-12-31","",cutIds])).rows;
+}
+
+/** Reuse Main's exact current scope, delivery-note denominator, and resolution snapshots. */
+export async function readCurrentC3ClosureTotals(db: Pick<PoolClient,"query">,cutIds:readonly string[]){
+  return (await db.query(`${receivingBoardBaseSql(true)}
+    SELECT substring(totals.group_key from 5) AS "cuttingOrderId",action.receiving_batch_id AS "batch",
+      totals.current_actual_quantity::int AS "receivedQuantity",totals.document_quantity::int AS "documentQuantity",
+      totals.current_defective_quantity::int AS "defectiveQuantity",packing.packing_revision_id AS "packingRevisionId",
+      packing.packing_quantity::int AS "packingQuantity",
+      (SELECT r.resolution_id FROM receiving_difference_resolutions r WHERE r.receiving_batch_id=action.receiving_batch_id
+        AND r.difference_type='receiving' AND r.document_quantity_snapshot=totals.document_quantity
+        AND r.actual_quantity_snapshot=totals.current_actual_quantity
+        AND r.difference_quantity_snapshot=totals.current_actual_quantity-totals.document_quantity
+        ORDER BY r.created_at DESC,r.resolution_id DESC LIMIT 1) AS "receivingResolution",
+      (SELECT r.resolution_id FROM receiving_difference_resolutions r WHERE r.receiving_batch_id=action.receiving_batch_id
+        AND r.difference_type='packing' AND r.packing_revision_id=packing.packing_revision_id
+        AND r.packing_quantity_snapshot=packing.packing_quantity AND r.actual_quantity_snapshot=totals.current_actual_quantity
+        AND r.difference_quantity_snapshot=packing.packing_quantity-totals.current_actual_quantity
+        ORDER BY r.created_at DESC,r.resolution_id DESC LIMIT 1) AS "packingResolution"
+    FROM style_totals totals ${currentPackingJoins} ORDER BY totals.group_key`,["2000-01-01","2999-12-31","",cutIds])).rows;
+}
+
 const validateQuantity = (value: number, label: string, allowZero: boolean): number => {
   if (!Number.isInteger(value) || value < (allowZero ? 0 : 1) || value > 10_000_000) {
     fail(`${label}必须是${allowZero ? "大于等于0" : "大于0"}的整数`);
@@ -629,7 +681,7 @@ export class ReceivingService {
     private readonly idempotency = new IdempotencyService(),
     private readonly events = new OperationEventRepository(),
     private readonly production?: Pick<ProductionClosureService,"linkReceiptByCuttingOrder"|"linkReceipt">,
-    private readonly options: Readonly<{ allowLegacyStyleInput?: boolean }> = {},
+    private readonly options: Readonly<{ allowLegacyStyleInput?: boolean; garmentReceiving?: C3GarmentReceiving }> = {},
   ) {}
 
   async canDownloadBoundAttachment(
@@ -675,6 +727,7 @@ export class ReceivingService {
     }
     const receivingSource: "initial" | "backfill" = input.receivedDate === undefined ? "initial" : "backfill";
     const normalized = {
+      ...(input.scope === undefined ? {} : { scope: input.scope }),
       ...(input.cuttingOrderId ? { cuttingOrderId: input.cuttingOrderId } : {}),
       ...(input.productionOrderId ? { productionOrderId: input.productionOrderId } : {}),
       ...(input.styleNo ? { styleNo: normalizeStyleNo(input.styleNo) } : {}),
@@ -697,6 +750,7 @@ export class ReceivingService {
         requestHash: hash(scope, normalized),
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       }, async () => {
+        if (normalized.scope !== undefined) await this.options.garmentReceiving?.lockScope(client,actor,normalized.scope,normalized.cuttingOrderId);
         const cutting = normalized.cuttingOrderId
           ? await this.resolveCuttingSelection(client, normalized.cuttingOrderId)
           : normalized.styleNo && !normalized.productionOrderId && this.options.allowLegacyStyleInput
@@ -753,6 +807,7 @@ export class ReceivingService {
         actorKey: actor.actorId,
         key: idempotencyKey,
         requestHash: hash(scope, {
+          ...(input.scope === undefined ? {} : { scope: input.scope }),
           ...(input.cuttingOrderId ? { cuttingOrderId: input.cuttingOrderId } : {}),
           ...(input.productionOrderId ? { productionOrderId: input.productionOrderId } : {}),
           receivingBatchId: input.receivingBatchId,
@@ -765,6 +820,7 @@ export class ReceivingService {
         }),
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       }, async () => {
+        if (input.scope !== undefined) await this.options.garmentReceiving?.lockScope(client,actor,input.scope,input.cuttingOrderId);
         const storedBatch = await client.query<{ cutting_order_id: string | null }>(
           `SELECT cutting_order_id
            FROM receiving_batches
@@ -807,6 +863,7 @@ export class ReceivingService {
         return {
           statusCode: 201,
           response: await this.createInTransaction(client, actor, {
+            ...(input.scope === undefined ? {} : { scope: input.scope }),
             ...(cutting ? { cuttingOrderId: cutting.cuttingOrderId } : {}),
             ...(input.productionOrderId ? { productionOrderId: input.productionOrderId } : {}),
             styleNo: cutting?.styleNo ?? target.styleNo,
@@ -960,20 +1017,7 @@ export class ReceivingService {
               totals.current_actual_quantity AS actual_quantity,
               packing.packing_revision_id,packing.packing_quantity
        FROM style_totals totals
-       JOIN LATERAL (
-         SELECT item.receiving_batch_id,item.version
-         FROM batch_totals item
-         WHERE item.group_key=totals.group_key
-         ORDER BY item.last_all_received_at DESC NULLS LAST,item.receiving_batch_id DESC
-         LIMIT 1
-       ) action ON true
-       LEFT JOIN LATERAL (
-         SELECT revision.packing_revision_id,revision.packing_quantity
-         FROM receiving_packing_revisions revision
-         WHERE revision.receiving_batch_id=action.receiving_batch_id
-         ORDER BY revision.created_at DESC,revision.packing_revision_id DESC
-         LIMIT 1
-       ) packing ON true
+       ${currentPackingJoins}
        WHERE totals.group_key=COALESCE('cut:'||$4::uuid::text,'style:'||$3)`,
       ["2000-01-01", "2999-12-31", styleNo, batch.cutting_order_id],
     );
@@ -1790,6 +1834,7 @@ export class ReceivingService {
     input: NormalizedCreateReceivingInput,
     targetReceivingBatchId?: string,
   ): Promise<ReceivingReceipt> {
+    const garment = await this.options.garmentReceiving?.admit(client, actor, input, targetReceivingBatchId ?? null);
     const receivingBatchId = targetReceivingBatchId ?? (await this.resolveReceivingBatch(
       client,
       actor,
@@ -1807,6 +1852,7 @@ export class ReceivingService {
       after: {
         ...(input.cuttingOrderId ? { cuttingOrderId: input.cuttingOrderId } : {}),
         ...(input.productionOrderId ? { productionOrderId: input.productionOrderId } : {}),
+        ...(garment ? { garmentReceiptScope: garment, productionOrderId: garment.executionId } : {}),
         receiptId,
         receivingBatchId,
         styleNo: input.styleNo,
@@ -1893,7 +1939,14 @@ export class ReceivingService {
       if (updated.rowCount !== 1) fail("该订单已不可追加收货，请重新搜索选择", 409, "INVALID_STATE_TRANSITION");
     }
     const row = inserted.rows[0]!;
-    if (this.production && input.cuttingOrderId) {
+    if (garment) {
+      // Exact dispatch, shipment and PO were rechecked above. The same original
+      // receiving/production-link trigger still checks this insert.
+      await client.query(
+        "INSERT INTO sourcing_production_receipt_links(receipt_id,production_order_id,operation_event_id) VALUES($1,$2,$3)",
+        [receiptId, garment.executionId, eventId],
+      );
+    } else if (this.production && input.cuttingOrderId) {
       await this.production.linkReceiptByCuttingOrder(client,actor,{
         cuttingOrderId:input.cuttingOrderId,receiptId,
         styleNo:input.styleNo,operationEventId:eventId,receivedAt:row.received_at.toISOString(),

@@ -1,11 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
 import { SourcingContractReturnUploadSchema } from "../../packages/contracts/src/sourcing.js";
-import { CONTRACT_RETURN_MAX_BYTES, confirmedContractReturnFiles, confirmedContractReturnVersionFiles, confirmContractReturnSubmission, contractReturnFileError, contractReturnSelectionError, contractReturnUploadFailure, isContractReturnSaveRejected, uploadContractReturnBatch, formatContractReturnSize, isContractReturnVersionConflict } from "../../apps/web/src/sourcing-contract-return-upload.js";
+import { CONTRACT_RETURN_MAX_BYTES, canConfirmContractReturnSave, confirmedContractReturnFiles, confirmedContractReturnVersionFiles, confirmContractReturnSubmission, contractReturnFileError, contractReturnSelectionError, contractReturnUploadFailure, isContractReturnSaveRejected, uploadContractReturnBatch, formatContractReturnSize, isContractReturnVersionConflict } from "../../apps/web/src/sourcing-contract-return-upload.js";
 import { SubmissionRequestError } from "../../apps/web/src/submission-validation.js";
 
 describe("contract return three-file upload", () => {
   const ids = [1, 2, 3, 4].map(n => `00000000-0000-4000-8000-00000000000${n}`);
   const pdf = () => new File(["pdf"], "合同.pdf", { type: "application/pdf" });
+  it("keeps an authorized original save confirmable at quota, but not for a revoked role or different version", () => {
+    const pending={attachmentIds:[ids[1]!],key:"original-key",expectedContractDocumentId:ids[0]!};
+    const full={currentContractDocumentId:ids[0]!,canUpload:false,canConfirmSave:true};
+    expect(canConfirmContractReturnSave(full,ids[0],pending)).toBe(true);
+    expect(canConfirmContractReturnSave({...full,canConfirmSave:false},ids[0],pending)).toBe(false);
+    expect(canConfirmContractReturnSave({...full,currentContractDocumentId:ids[2]!},ids[0],pending)).toBe(false);
+    expect(canConfirmContractReturnSave(full,ids[2],pending)).toBe(false);
+    expect(canConfirmContractReturnSave(full,ids[0],null)).toBe(false);
+    expect(canConfirmContractReturnSave({currentContractDocumentId:ids[0]!,canUpload:true},ids[0],pending)).toBe(true);
+  });
   it("accepts one to three files and rejects zero, four, duplicate IDs, wrong type and excess combined size", () => {
     for (const count of [0, 1, 2, 3, 4]) {
       expect(SourcingContractReturnUploadSchema.safeParse({ attachmentIds: ids.slice(0, count) }).success).toBe(count >= 1 && count <= 3);

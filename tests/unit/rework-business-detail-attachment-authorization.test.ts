@@ -82,3 +82,46 @@ describe("receiving attachment authorization", () => {
     expect(source).toContain('binding.entityType === "rework_order" || binding.entityType === "receiving_batch"');
   });
 });
+
+describe("submitted garment rework report authorization", () => {
+  const tail = { ...actor, actorRoles: ["tail_supervisor"], authorizationCapability: "process:configure" } as TrustedActorContext;
+  const photo = { attachmentId: randomUUID(), entityId: randomUUID(), entityType: "digital_garment_receipt_qc", mimeType: "image/png" };
+  const linked = randomUUID();
+  const orderDetail = (attachmentId: string) => ({
+    canReadBusinessDetails: true,
+    attachments: [{ attachmentId, entityType: photo.entityType }],
+  }) as Awaited<ReturnType<ReworkBusinessDetailService["get"]>>;
+
+  it("uses the submitted order's existing read authority for the exact ready original QC image", async () => {
+    const query = vi.fn<(sql: string, params: string[]) => Promise<{ rows: { rework_order_id: string }[] }>>(async () => ({ rows: [{ rework_order_id: linked }] }));
+    const service = new ReworkBusinessDetailService({ query } as unknown as Pool);
+    const get = vi.spyOn(service, "get").mockResolvedValue(orderDetail(photo.attachmentId));
+
+    await expect(service.canDownloadBoundAttachment(tail, photo)).resolves.toBe(true);
+    expect(query.mock.calls[0]?.[1]).toEqual([photo.entityId, photo.attachmentId]);
+    expect(get).toHaveBeenCalledOnce();
+    expect(get).toHaveBeenCalledWith(tail, linked);
+  });
+
+  it("does not read an unrelated order when the exact event and physical image are not linked", async () => {
+    const query = vi.fn(async () => ({ rows: [] }));
+    const service = new ReworkBusinessDetailService({ query } as unknown as Pool);
+    const get = vi.spyOn(service, "get");
+
+    await expect(service.canDownloadBoundAttachment(tail, photo)).resolves.toBe(false);
+    expect(query).toHaveBeenCalledOnce();
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it("does not grant QC access to an unauthorized reader or a different image in an authorized order", async () => {
+    const query = vi.fn(async () => ({ rows: [{ rework_order_id: linked }] }));
+    const service = new ReworkBusinessDetailService({ query } as unknown as Pool);
+    const get = vi.spyOn(service, "get")
+      .mockRejectedValueOnce(new ApplicationError("FORBIDDEN", "forbidden", 403))
+      .mockResolvedValueOnce(orderDetail(randomUUID()));
+
+    await expect(service.canDownloadBoundAttachment(actor, photo)).resolves.toBe(false);
+    expect(get).toHaveBeenCalledWith(actor, linked);
+    await expect(service.canDownloadBoundAttachment(tail, photo)).resolves.toBe(false);
+  });
+});

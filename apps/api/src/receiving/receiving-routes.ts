@@ -1,5 +1,10 @@
+import type {C3CompletedResourceControl,C3SpecialClosurePersistence} from "../production-platform/c3-resource-lifecycle.js";
+import { z } from "zod";
+import type { AttachmentService } from "../tools/attachments.js";
+import { c3ArrivalQualityPhoto, C3QualityLeadInput, C3GarmentInspectionInput, type C3GarmentQuality } from "./c3-garment-quality.js";
+import type { C3GarmentReceiving } from "./c3-garment-receiving.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { hasReceivingPackingRole, hasWarehouseReceivingRole } from "@dx-rework/contracts";
+import { CreateUploadIntentSchema, hasReceivingPackingRole, hasWarehouseReceivingRole } from "@dx-rework/contracts";
 import type { DeliveryNoteBasis, DeliveryNoteBasisChange } from "@dx-rework/contracts";
 import { isDeliveryNoteBasis } from "./receiving-delivery-note.js";
 
@@ -57,8 +62,16 @@ const basisChangeField = (value: unknown): { deliveryNoteBasisChange?: DeliveryN
   return { deliveryNoteBasisChange: { receiptId: batchId(receiptId), expectedBasis, basis } };
 };
 
+const scopeField = (value: unknown): { scope?: string } => {
+  if (value === undefined) return {};
+  if (typeof value !== "string" || !value || value.length > 200)
+    throw new ApplicationError("VALIDATION_ERROR", "原待收范围无效", 400);
+  return { scope: value };
+};
+
 const createBody = (input: unknown): {
   cuttingOrderId?: string;
+  scope?: string;
   styleNo?: string;
   documentQuantity: number;
   actualQuantity: number;
@@ -86,6 +99,7 @@ const createBody = (input: unknown): {
     throw new ApplicationError("VALIDATION_ERROR", "补录日期无效", 400);
   }
   return {
+    ...scopeField(body.pendingAllocation),
     ...(hasCuttingOrder ? { cuttingOrderId: batchId(body.cuttingOrderId as string) } : {}),
     ...(hasStyleNo ? { styleNo: (body.styleNo as string).trim() } : {}),
     documentQuantity: Number(body.documentQuantity),
@@ -226,6 +240,7 @@ const batchId = (input: string): string => {
 
 const repeatBody = (input: unknown): {
   cuttingOrderId?: string;
+  scope?: string;
   receivingBatchId: string;
   source: "jiashun" | "other_factory";
   documentQuantity?: number;
@@ -255,6 +270,7 @@ const repeatBody = (input: unknown): {
     throw new ApplicationError("VALIDATION_ERROR", "请填写本次送货单数量", 400);
   }
   return {
+    ...scopeField(body.pendingAllocation),
     ...(typeof body.cuttingOrderId === "string"
       ? { cuttingOrderId: batchId(body.cuttingOrderId) }
       : {}),
@@ -271,6 +287,11 @@ const repeatBody = (input: unknown): {
 export type ReceivingHttpDependencies = Readonly<{
   authenticate(value: string | undefined): Promise<AuthUser>;
   service: ReceivingService;
+  garmentReceiving?: C3GarmentReceiving;
+  garmentQuality?: C3GarmentQuality;
+  arrivalControl?:C3CompletedResourceControl;
+  arrivalClosure?:C3SpecialClosurePersistence;
+  garmentQualityFiles?: AttachmentService;
   root?: RootAuthority;
 }>;
 
@@ -340,6 +361,91 @@ export function registerReceivingRoutes(app: FastifyInstance, dependencies: Rece
     return trusted;
   };
 
+  if (dependencies.garmentQuality) {
+    const service = dependencies.garmentQuality;
+    const qualityActor = async (request:FastifyRequest) => businessActor(dependencies.root,
+      await readUser(request),request.id,"todo:view");
+    const {arrivalControl,arrivalClosure}=dependencies;
+    if(arrivalControl&&arrivalClosure){
+      const actor=async(request:FastifyRequest)=>businessActor(dependencies.root,await readUser(request),request.id,"digital_production:view");
+      app.post<{Params:{kind:string;resourceId:string}}>("/digital-production/lifecycle/:kind/:resourceId",async request=>{
+        const input=z.object({action:z.enum(["pause","resume","cancel"]),reason:z.string().trim().min(1).max(1000)}).strict().safeParse(request.body);
+        const {kind,resourceId}=request.params;
+        if(!input.success||(kind!=="order"&&kind!=="source"))throw new ApplicationError("VALIDATION_ERROR","请核对业务范围、动作与原因",400);
+        return arrivalControl.control(await actor(request),{kind,id:batchId(resourceId)},input.data.action,input.data.reason,idempotencyKey(request));
+      });
+      const closure="/digital-production/orders/:orderId/closure";
+      app.get<{Params:{orderId:string}}>(closure,async(request,reply)=>{
+        void reply.header("Cache-Control","no-store");
+        return arrivalClosure.read(await actor(request),batchId(request.params.orderId));
+      });
+      app.post<{Params:{orderId:string}}>(closure,async request=>{
+        const data=z.object({expectedRevision:z.string().regex(/^[0-9a-f]{64}$/),reason:z.string().trim().min(1).max(2000)}).strict().safeParse(request.body);
+        if(!data.success)throw new ApplicationError("VALIDATION_ERROR","须核对原结案版本和未清事项",400);
+        return arrivalClosure.close(await actor(request),batchId(request.params.orderId),data.data,idempotencyKey(request));
+      });
+    }
+    const settings="/digital-production/orders/:orderId/qc-progress/settings";
+    app.get<{Params:{orderId:string}}>(settings,async(request,reply)=>{
+      void reply.header("Cache-Control","no-store");
+      return service.settings(await qualityActor(request),batchId(request.params.orderId));
+    });
+    app.post<{Params:{orderId:string}}>(settings,async request=>{
+      const input=C3QualityLeadInput.safeParse(request.body);
+      if(!input.success)throw new ApplicationError("VALIDATION_ERROR","请核对质检负责人配置版本",400);
+      return service.assign(await qualityActor(request),batchId(request.params.orderId),input.data,idempotencyKey(request));
+    });
+    const path="/receiving/receipts/:receiptId/quality";
+    const files=dependencies.garmentQualityFiles;
+    if(files){
+      const target=z.object({quantityVersion:z.uuid()}).strict();
+      const upload=target.extend({upload:CreateUploadIntentSchema});
+      const invalid=()=>new ApplicationError("VALIDATION_ERROR","请核对原质检批次及图片",400);
+      app.post<{Params:{receiptId:string}}>(path+"/upload-intents",async(request,reply)=>{
+        const data=upload.safeParse(request.body);
+        if(!data.success||!["image/jpeg","image/png","image/webp"].includes(data.data.upload.mimeType))throw invalid();
+        const actor=await qualityActor(request);
+        await service.authorizeUpload(actor,batchId(request.params.receiptId),data.data.quantityVersion);
+        return reply.code(201).send(await files.createUploadIntent(actor,data.data.upload));
+      });
+      app.post<{Params:{receiptId:string;attachmentId:string}}>(path+"/photos/:attachmentId/finalize",async request=>{
+        const data=target.safeParse(request.body);
+        if(!data.success)throw invalid();
+        const actor=await qualityActor(request);
+        await service.authorizeUpload(actor,batchId(request.params.receiptId),data.data.quantityVersion);
+        return files.finalize(actor,batchId(request.params.attachmentId));
+      });
+      app.get<{Params:{receiptId:string;eventId:string;attachmentId:string}}>(path+"/:eventId/photos/:attachmentId",async(request,reply)=>{
+        void reply.header("Cache-Control","no-store");
+        const actor=await qualityActor(request),receipt=batchId(request.params.receiptId),event=batchId(request.params.eventId),attachment=batchId(request.params.attachmentId);
+        const grant=await files.createDownloadIntent(actor,attachment,binding=>binding.entityType===c3ArrivalQualityPhoto
+          &&binding.entityId===event?service.canReadPhoto(actor,receipt,event,attachment):Promise.resolve(false),"inline",undefined,{requireBound:true});
+        return reply.redirect(grant.downloadUrl);
+      });
+    }
+    app.get<{Params:{receiptId:string}}>(path,async(request,reply)=>{
+      void reply.header("Cache-Control","no-store");
+      return service.read(await qualityActor(request),batchId(request.params.receiptId));
+    });
+    app.post<{Params:{receiptId:string}}>(path,async(request,reply)=>{
+      const input=C3GarmentInspectionInput.safeParse(request.body);
+      if(!input.success)throw new ApplicationError("VALIDATION_ERROR","请填写本批合格数量和质量问题",400);
+      const outcome=await service.record(await qualityActor(request),batchId(request.params.receiptId),input.data,idempotencyKey(request));
+      if(outcome.reused)void reply.header("idempotency-replayed","true");
+      return reply.code(201).send(outcome.response);
+    });
+  }
+  if (dependencies.garmentReceiving) {
+    const service = dependencies.garmentReceiving;
+    app.get<{ Querystring: { q?: string; page?: string; status?: string } }>("/receiving/pending", async (request, reply) => {
+      void reply.header("Cache-Control", "no-store");
+      return service.pending(await creator(request), request.query.q ?? "", Number(request.query.page ?? "1"), request.query.status ?? "open");
+    });
+    app.get<{ Querystring: { scope?: string } }>("/receiving/pending/selection", async (request, reply) => {
+      void reply.header("Cache-Control", "no-store");
+      return service.selection(await creator(request), request.query.scope ?? "");
+    });
+  }
   app.get<{ Querystring: { q?: string } }>("/receiving/cutting-options", async (request) => {
     await creator(request);
     return { orders: await dependencies.service.listCuttingOptions(request.query.q ?? "") };

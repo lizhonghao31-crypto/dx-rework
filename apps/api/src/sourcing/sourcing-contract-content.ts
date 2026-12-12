@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import {quotationExact} from "@dx-rework/contracts/first-development-quotation";
 import type { Pool, PoolClient } from "pg";
 import { ContractContentSchema, sourcingDatesValid, SOURCING_DATE_ORDER_ERROR, type ContractContent, type ContractContentState, type SaveContractContent } from "@dx-rework/contracts";
 import type { TodoProjectionService } from "../todos/projection-service.js";
@@ -38,6 +39,7 @@ export async function loadContractContent(db:Queryable,documentId:string):Promis
     processes:Array.isArray(approval.processes)?approval.processes.map(String):[],
     lines:lines.map(line=>({position:Number(line.position),styleNo:String(line.styleNo ?? ""),alternateStyleNo:line.alternateStyleNo?String(line.alternateStyleNo):null,
       color:line.color?String(line.color):null,quantity:Number(line.quantity),unitPrice:String(line.unitPrice),totalAmount:String(line.totalAmount),
+      ...(typeof line.factoryDeliveryDate==="string"?{factoryDeliveryDate:line.factoryDeliveryDate}:{}),
       ...(typeof line.imageAttachmentId==="string"?{imageAttachmentId:line.imageAttachmentId,...(typeof line.imageSha256==="string"?{imageSha256:line.imageSha256}:{})}:{})})),
     totalQuantity:Number(approval.quantity),totalAmount:String(approval.totalAmount),terms:row.terms,
   };
@@ -104,6 +106,23 @@ export class SourcingContractContentService {
     }
     return {...content,lines:content.lines.map(line=>({...line,...(line.imageAttachmentId?{imageSha256:hashes.get(line.imageAttachmentId)!}:{imageSha256:undefined})}))};
   }
+  private preserveFrozenNativeLines(row:{approval_snapshot:Record<string,unknown>},content:ContractContent){
+    const frozen=Array.isArray(row.approval_snapshot.lines)?row.approval_snapshot.lines:[];
+    if (!frozen.some(line=>typeof line?.factoryDeliveryDate==="string")) return;
+    const sameMoney=(actual:string,source:unknown)=>typeof source==="string"&&/^\d+(?:\.\d{1,12})?$/.test(source)&&quotationExact(actual)===quotationExact(source);
+    if (content.lines.length!==frozen.length||content.totalQuantity!==Number(row.approval_snapshot.quantity)
+      || !sameMoney(content.totalAmount,row.approval_snapshot.totalAmount)
+      || content.deliveryDate!==row.approval_snapshot.deliveryDate
+      || content.estimatedCutPieceSendDate!==row.approval_snapshot.estimatedCutPieceSendDate
+      || frozen.some((line,index)=>{
+        const candidate=content.lines[index];
+        return !candidate||candidate.position!==line.position||candidate.styleNo!==String(line.styleNo??"")
+          || candidate.alternateStyleNo!==(line.alternateStyleNo?String(line.alternateStyleNo):null)
+          || candidate.color!==line.color||candidate.quantity!==Number(line.quantity)
+          || !sameMoney(candidate.unitPrice,line.unitPrice)||!sameMoney(candidate.totalAmount,line.totalAmount)
+          || candidate.factoryDeliveryDate!==line.factoryDeliveryDate;
+      }))throw new ApplicationError("INVALID_STATE_TRANSITION","原合同的逐 PO 款号、件数、价款和交期不可通过旧合同编辑覆盖",409);
+  }
   async save(actor:TrustedActorContext,caseId:string,input:SaveContractContent,key:string):Promise<string> {
     assertRoot(actor);
     const client = await this.database.connect();
@@ -116,7 +135,7 @@ export class SourcingContractContentService {
         const row = await this.current(client,actor,caseId);
         if (row.sourcing_contract_document_id!==input.sourcingContractDocumentId || row.snapshot_fingerprint!==input.informationFingerprint)
           throw new ApplicationError("INVALID_STATE_TRANSITION","合同已更新，请重新打开后修改",409);
-        if (!sourcingDatesValid(row.applicable_send_date,input.content.deliveryDate))
+        this.preserveFrozenNativeLines(row,input.content);        if (!sourcingDatesValid(row.applicable_send_date,input.content.deliveryDate))
           throw new ApplicationError("VALIDATION_ERROR",SOURCING_DATE_ORDER_ERROR,422);
         await client.query("SELECT sourcing_case_id FROM sourcing_contract_return_monitors WHERE sourcing_case_id=$1 FOR UPDATE",[caseId]);
         await client.query("LOCK TABLE sourcing_contract_template_versions IN SHARE MODE");
@@ -163,7 +182,7 @@ export class SourcingContractContentService {
     try {
       await client.query("BEGIN");
       const row=await this.current(client,actor,caseId);
-      if (!sourcingDatesValid(row.applicable_send_date,input.content.deliveryDate))
+      this.preserveFrozenNativeLines(row,input.content);      if (!sourcingDatesValid(row.applicable_send_date,input.content.deliveryDate))
         throw new ApplicationError("VALIDATION_ERROR",SOURCING_DATE_ORDER_ERROR,422);
       if (row.sourcing_contract_document_id!==input.sourcingContractDocumentId || row.snapshot_fingerprint!==input.informationFingerprint)
         throw new ApplicationError("INVALID_STATE_TRANSITION","合同已更新，请重新打开后修改",409);

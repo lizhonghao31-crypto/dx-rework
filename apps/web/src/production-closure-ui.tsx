@@ -49,6 +49,11 @@ export function ProductionReceiptSummary({productionOrderId,refreshKey}:{product
  return <Surface className="sourcing-list-card"><h2>发货与实际回货</h2><p>{data.shippedOn} 已发货 · 首款 {data.firstStyleNo} · 预计 {data.expectedQuantity} 件</p>
   <p>发货不代表仓库已收货。以下为仓库关联的实收记录；批次汇总调整仍以订单回货页面为准。</p>
   {data.receipts.length?data.receipts.map(r=><p key={r.receiptId}>{new Date(r.receivedAt).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai"})} · <ReceivedQuantityLabel>实收</ReceivedQuantityLabel> {r.actualQuantity} 件{r.archived?" · 批次已归档":""}</p>):<p>尚无关联的实际收货记录。</p>}
+  {data.packingDelivery?.map(row=><section key={row.cuttingOrderId} aria-label={`${row.poNumber} 装箱交付`}>
+    <h3>{row.poNumber} · 装箱交付</h3>
+    <p>实收 {row.receivedQuantity} 件 · 已检 {row.inspectedQuantity} 件 · 有效合格 {row.qualifiedQuantity} 件</p>
+    <p>{row.packingQuantity===null?"原装箱未录入":`原装箱 ${row.packingQuantity} 件`} · {row.status==="pending_review"?"交付数量待核对":row.status==="covered"?`有效装箱交付 ${row.effectiveQuantity} 件`:"尚未登记装箱交付"}</p>
+  </section>)}
  </Surface>;
 }
 

@@ -1,3 +1,16 @@
+import {NativeDevelopmentWash} from "./production-platform/native-development-wash.js";
+import {NativeDevelopmentCraftCatalog} from "./production-platform/native-development-craft-catalog.js";
+import { NativeTailPatch } from "./production-platform/native-tail-patch.js";
+import {C3CompletedResourceControl,C3SpecialClosurePersistence,readC3ResourceLifecycle} from "./production-platform/c3-resource-lifecycle.js";
+import {projectC3Closure} from "./receiving/c3-closure-basis.js";
+import { C3GarmentQuality,hasC3Arrival } from "./receiving/c3-garment-quality.js";
+import { C3GarmentReceiving } from "./receiving/c3-garment-receiving.js";
+import { C2NativeBulkPreparation, syncC2WarehousePreshrink } from "./production-platform/c2-native-bulk-preparation.js";
+import { C2NativeCuttingReadiness } from "./production-platform/c2-native-cutting-readiness.js";
+import { C2NativeAccessoryReadiness } from "./production-platform/c2-native-accessory-readiness.js";
+import {FirstInstructionDraftService} from "./production-platform/first-instruction-draft.js";
+import {FormalOrderService} from "./production-platform/formal-order-service.js";
+import {FormalCommercialService} from "./production-platform/formal-commercial-service.js";
 import { SourcingTransferContractReconciliation } from "./sourcing/sourcing-transfer-contract-reconciliation.js";
 import { SupplierOnboardingService } from "./access/supplier-onboarding-service.js";
 import { BackgroundLease } from "./platform/background-lease.js";
@@ -71,6 +84,24 @@ import {
   AliyunPrivateObjectStorage,
   DisabledObjectStorage,
 } from "./tools/storage.js";
+import {NativeInitialCraftFlow} from "./production-platform/native-initial-craft-flow.js";
+import {NativeDevelopmentCraftService} from "./production-platform/native-development-craft-service.js";
+import {FirstDevelopmentSettings} from "./production-platform/first-development-settings.js";
+import { FirstDevelopmentReservation } from "./production-platform/first-development-reservation.js";
+import { FirstDevelopmentTodoProvider } from "./production-platform/first-development-todos.js";
+import { FirstDevelopmentClerk } from "./production-platform/first-development-clerk.js";
+import {FirstDevelopmentClerkDispatch} from "./production-platform/first-development-clerk-dispatch.js";
+import { NativePreparationMaterialService } from "./production-platform/c2-native-preparation-material.js";
+import { C2NativeWarehouseFabric } from "./production-platform/c2-native-warehouse-fabric.js";
+import { C2NativeTechnicalReview } from "./production-platform/c2-native-technical-review.js";
+import { NativeBoardExecution } from "./production-platform/native-board-execution.js";
+import { NativeBoardRevisions } from "./production-platform/native-board-revision.js";
+import { NativeBoardConfirmation } from "./production-platform/native-board-confirmation.js";
+import { FirstDevelopmentTailCheck } from "./production-platform/first-development-tail-check.js";
+import { FirstDevelopmentSewing } from "./production-platform/first-development-sewing.js";
+import { FirstDevelopmentFixedCutting } from "./production-platform/first-development-fixed-cutting.js";
+import { FirstDevelopmentPaper } from "./production-platform/first-development-paper.js";
+import { currentFirstDevelopmentCompanyStandard } from "./production-platform/first-development-order-time.js";
 import { canDownloadWageAttachment } from "./wages/wage-attachment-access.js";
 import { WageExportService } from "./wages/wage-export-service.js";
 import { WageService } from "./wages/wage-service.js";
@@ -103,7 +134,11 @@ const authStore = new PostgresAuthStore(
   config.dingtalk.corpId,
   config.rootDingtalkUserId,
 );
-const accessService = new WorkerAwareAccessMasterDataService(database, config.dingtalk.corpId);
+const pilotMode = config.firstDevelopmentPilotMode;
+const sourcingIntake = pilotMode==="accepting" && config.firstFormalOrderPilotEnabled && config.firstDigitalSourcingPilotEnabled;
+const accessService = new WorkerAwareAccessMasterDataService(database, config.dingtalk.corpId, {
+  firstDevelopmentClerkAssignable: pilotMode === "accepting",
+});
 await accessService.ensureOrganizationPolicy();
 await rootAuthority.assertConfigurationConsistency();
 const dingtalkProvider = config.acceptanceLab.enabled
@@ -143,19 +178,89 @@ const attachments = new AttachmentService(database, storage, {
   ttlSeconds: config.objectStorage.signedUrlTtlSeconds,
   maxUploadBytes: config.objectStorage.maxUploadBytes,
 });
-const productionClosure = new ProductionClosureService(database,rootAuthority);
 const sampleFiles = new SampleAttachmentService(database);
-const todoService = new TodoService(database,undefined,undefined,productionClosure);
+// Stopping intake can finish an already adopted order's first publication,
+// and can finish only its original first-round tail, approval and size review.
+const nativeInstructionPublish=pilotMode!=="off" && config.firstFormalOrderPilotEnabled && config.firstInstructionPublishPilotEnabled
+  ? (pilotMode==="stopped" ? "first-only" : "enabled") : "off";
+const nativeTailReviewLocal = config.nodeEnv === "test" && process.env.DX_C2_TAIL_REVIEW_LOCAL === "true";
+const nativeCutting = pilotMode!=="off" && config.firstFormalOrderPilotEnabled && config.firstCuttingDownstreamPilotEnabled;
+const nativeReviewAvailable=nativeTailReviewLocal||nativeInstructionPublish==="enabled";
+const continueAdmittedReview=!nativeReviewAvailable&&nativeInstructionPublish==="first-only";
+// This is existing stopped work, not a switch for new intake or formal orders.
+const continuePublishedPureReview=pilotMode==="stopped"&&!config.firstFormalOrderPilotEnabled&&!nativeReviewAvailable;
+const showOriginalReview=nativeReviewAvailable||continueAdmittedReview||continuePublishedPureReview;
+const nativeClerkDispatch = new FirstDevelopmentClerkDispatch(database);
+const nativeDevelopmentTodos = pilotMode === "off" ? undefined : new FirstDevelopmentTodoProvider(database,
+  showOriginalReview,true,true,true,showOriginalReview,nativeCutting,continueAdmittedReview,continuePublishedPureReview,nativeClerkDispatch,true);
+const nativeTechnicalReview = showOriginalReview
+  ? new C2NativeTechnicalReview(database,{review:true,revise:!nativeTailReviewLocal},
+    undefined,!nativeTailReviewLocal&&!continuePublishedPureReview,continueAdmittedReview||continuePublishedPureReview,continuePublishedPureReview) : undefined;
+const nativeInstructionBasis=nativeTechnicalReview;
+// Warehouse arrival checks can be released for already-authorized receipts
+// without enabling new formal orders, sourcing or cutting.
+const warehouseArrivalQuality = pilotMode!=="off" && config.firstWarehouseArrivalQualityPilotEnabled;
+const productionClosure = new ProductionClosureService(database,rootAuthority,undefined,undefined,nativeCutting||warehouseArrivalQuality);
+const garmentQuality = new C3GarmentQuality(database,nativeCutting||warehouseArrivalQuality,
+  undefined,undefined,warehouseArrivalQuality?readC3ResourceLifecycle:undefined);
+// Both native draft creation and its first V2 submission must use the same
+// configured C3 authority. Until it has a real lifecycle resolver both stay off.
+const garmentReworkAuthority = garmentQuality.garmentReworkConfigured ? garmentQuality : undefined;
+const developmentCraft=pilotMode==="off"?undefined:new NativeDevelopmentCraftService(database);
+const digitalTodos = nativeDevelopmentTodos ? {
+  todos: async (actor: Parameters<typeof nativeDevelopmentTodos.todos>[0]) => [
+    ...await nativeDevelopmentTodos.todos(actor),...await garmentQuality.todos(actor),...await developmentCraft?.approvalTodos(actor)??[],...await developmentCraft?.washPriceTodos(actor)??[],
+  ],
+  todo: async (actor: Parameters<typeof nativeDevelopmentTodos.todo>[0], id:string) =>
+    await nativeDevelopmentTodos.todo(actor,id) ?? (await garmentQuality.todos(actor,id))[0] ?? (await developmentCraft?.approvalTodos(actor,id))?.[0] ?? (await developmentCraft?.washPriceTodos(actor,id))?.[0] ?? null,
+} : undefined;
+const todoService = new TodoService(database, undefined, undefined, productionClosure, digitalTodos);
 const todoProjection = new RootAwareTodoProjectionService(todoService);
 const patternOrders = new PatternRoomOrderService(database, todoProjection);
-const cuttingService = new CuttingService(database);
-const receivingService = new ReceivingService(database,undefined,undefined,productionClosure,{allowLegacyStyleInput:true});
+const nativeBoardRevisions=new NativeBoardRevisions(database,patternOrders);
+const nativeTailPatch=pilotMode==="off"?undefined:new NativeTailPatch(database,patternOrders,nativeBoardRevisions);
 const sourcingProductionService = new SourcingProductionService(database);
+const firstDevelopmentReservation = pilotMode === "off" || !nativeDevelopmentTodos ? undefined : {
+  mode: pilotMode,
+  authenticate: (token: string | undefined) => auth.authenticate(token),
+  root: rootAuthority,
+  settings: new FirstDevelopmentSettings(database),
+  ...(developmentCraft?{craft:developmentCraft,craftCatalog:new NativeDevelopmentCraftCatalog(database)}:{}),
+  service: new FirstDevelopmentReservation(database, {
+    mode: async () => pilotMode,
+    acceptsNewOrderTime: async client => Boolean(await currentFirstDevelopmentCompanyStandard(client)),
+  }, undefined, { patternOrders, recordC3LifecycleBirth:warehouseArrivalQuality }),
+  attachments,
+  initialCraft:new NativeInitialCraftFlow(database),
+  wash:new NativeDevelopmentWash(database),
+  boardConfirmation:new NativeBoardConfirmation(database,patternOrders),
+  boardRevisions:nativeBoardRevisions,
+  ...(nativeTailPatch?{tailPatch:nativeTailPatch}:{}),
+  boardExecution:new NativeBoardExecution(database),
+  nativeTasks: nativeDevelopmentTodos,
+  clerkDispatch: nativeClerkDispatch,
+  clerk: new FirstDevelopmentClerk(database,undefined,true,true),
+  fixedCutting: new FirstDevelopmentFixedCutting(database,undefined,true),
+  sewing: new FirstDevelopmentSewing(database),
+  tail: new FirstDevelopmentTailCheck(database,undefined,showOriginalReview,!nativeTailReviewLocal&&!continuePublishedPureReview,
+    continueAdmittedReview,continuePublishedPureReview,true,nativeTailPatch),
+  ...(nativeTechnicalReview?{technicalReview:nativeTechnicalReview}:{}),
+  paper: new FirstDevelopmentPaper(database),
+  ...(config.firstFormalOrderPilotEnabled?{formal:{orders:new FormalOrderService(database,undefined,warehouseArrivalQuality),commercial:new FormalCommercialService(database,undefined,sourcingIntake),instruction:new FirstInstructionDraftService(database,nativeInstructionBasis,true,nativeInstructionPublish),
+    preparationMaterial:new NativePreparationMaterialService(database),warehouseFabric:new C2NativeWarehouseFabric(database,undefined,nativeCutting?syncC2WarehousePreshrink:undefined),
+    ...(nativeCutting?{bulkPreparation:new C2NativeBulkPreparation(database,true),cuttingReadiness:new C2NativeCuttingReadiness(database),technicalReportFiles:attachments,
+      warehouseCuttingReadback:true,warehouseDispatch:sourcingProductionService,accessories:new C2NativeAccessoryReadiness(database)}:{})}}:{}),
+};
+const cuttingService = new CuttingService(database,undefined,undefined,nativeCutting,nativeCutting);
+const garmentReceiving = new C3GarmentReceiving(database, nativeCutting);
+const receivingService = new ReceivingService(database,undefined,undefined,productionClosure,{allowLegacyStyleInput:true,garmentReceiving});
 const sourcingContractService = new SourcingContractService(database, attachments,undefined,undefined,todoProjection);
 const jiashunClerkScope = new JiashunContractClerkScope(database);
 const sourcingService = new SourcingService(
   database,undefined,undefined,todoProjection,sourcingContractService,
   (diagnostic): void => { app.log.warn({ factoryChangeFailure: diagnostic }, "factory change request failed"); },
+  sourcingIntake,
+  nativeCutting,
 );
 const reworkService = new ReworkInitiationService(
   database,
@@ -165,6 +270,7 @@ const reworkService = new ReworkInitiationService(
   undefined,
   todoProjection,
   todoService,
+  garmentReworkAuthority,
 );
 const reworkSupplyContextService = new ReworkSupplyContextService(
   database,
@@ -181,6 +287,7 @@ const reworkV2SubmissionService = new ReworkV2SubmissionService(
   undefined,
   undefined,
   todoProjection,
+  garmentReworkAuthority,
 );
 const reworkBusinessDetailService = new ReworkBusinessDetailService(database);
 const inspectionImageExtractor = new InspectionImageExtractionService({
@@ -230,6 +337,7 @@ const wageService = new WageService(database, undefined, undefined, todoProjecti
 const reportingService = new ManagementReportingService(database);
 const app = buildApp({
   operationDiagnostics: (row) => recordOperationDiagnostic(database,row),
+  ...(firstDevelopmentReservation ? { firstDevelopmentReservation } : {}),
   config,
   checkDatabase: () => checkDatabase(database),
   getAppliedSchemaHistory: () => getAppliedSchemaHistory(database),
@@ -247,6 +355,11 @@ const app = buildApp({
   receiving: {
     authenticate: (token) => auth.authenticate(token),
     service: receivingService,
+    garmentReceiving,
+    garmentQuality,
+    ...(warehouseArrivalQuality?{arrivalControl:new C3CompletedResourceControl(database,hasC3Arrival),
+      arrivalClosure:new C3SpecialClosurePersistence(database,projectC3Closure)}:{}),
+    garmentQualityFiles: attachments,
     root: rootAuthority,
   },
   cutting: {
@@ -279,7 +392,8 @@ const app = buildApp({
     production: sourcingProductionService,
     reporting: new ProductionReportingService(database,undefined,undefined,productionClosure),
     closure: productionClosure,
-    dashboard: new ProductionDashboardService(database, new ProductionReportingService(database)),
+    dashboard: new ProductionDashboardService(database, new ProductionReportingService(database),undefined,
+      pilotMode!=="off"&&config.firstFormalOrderPilotEnabled),
     root: rootAuthority,
   },
   tools: {
@@ -310,9 +424,9 @@ const app = buildApp({
       }
       if (isRoot && binding.mimeType.startsWith("image/")
         && (binding.entityType === "rework_order" || binding.entityType === "receiving_batch")) return true;
-      if (sourcingService.canDownloadBoundAttachment({
+      if (await sourcingService.canDownloadScopedAttachment({
         actorId: actor.actorId,
-        actorRoles: actor.actorRoles,
+        actorRoles: effectiveRoles,
         authorizationCapability: "sourcing:view",
         authorizationCapabilities: actor.capabilities,
         requestId: "sourcing-attachment-download",

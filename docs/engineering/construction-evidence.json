@@ -1,206 +1,60 @@
 {
   "version": 1,
-  "base": "8ddb351fc94d1a4c80a3328e2c3d68821f78274b",
-  "sourceFingerprint": "eb6e1eee7ba168bc0c9fe20c9849abd44b1237e7fafa10b8f4f73b27ff24b545",
+  "base": "c3826c4b42548f5ff63fd054a61c960649b186d2",
+  "sourceFingerprint": "ecbdfc5003f23f8509e2dbdeab6ee4a05cb69d5ac1e235920f579bb5c327d651",
   "risk": "full",
-  "testedSource": {
-    "base": "8ddb351fc94d1a4c80a3328e2c3d68821f78274b",
-    "scope": "Pre-commit candidate files via sourceFingerprint. Browser production build and local candidate API, isolated PostgreSQL and loopback object store; no sample bytes in the repository."
-  },
-  "evidenceBoundary": "Local pre-PR checkpoint. Hosted CI, actual DingTalk, and Aliyun production storage were not exercised or authorized.",
   "rules": [
     {
-      "rule": "仅兼容结构边界准确、头部一致且 MD5 校验一致的 24 字节已识别 JPEG 尾段，原对象、字节和 SHA-256 不变。",
-      "source": "2026-12-10 经批准的独立施工方案 A1-A3；已部署 23461453 对原件拒绝，同一 JPEG 图像区段可通过。",
+      "rule": "在 0240 直升 0277 预检中，仅承认本次待执行且校验有效的前序表和触发器函数依赖。已有函数仍核属主。",
+      "source": "已批准的 Main 整合维护升级预检修正。依据 AGENTS.md §6 和已验证的 e012f073 维护计划。",
       "writes": [
-        "apps/api/src/tools/file-content-validation.ts#validateJpegWithKnownTrailer",
-        "tests/fixtures/jpeg-known-trailer.ts",
-        "tests/unit/file-content-validation.test.ts",
-        "tests/unit/attachment-service-failures.test.ts"
+        "scripts/deploy/check-main-maintenance-plan.mjs",
+        "scripts/deploy/main-maintenance-plans.json",
+        "tests/unit/main-maintenance-plan.test.ts"
       ],
       "reads": [
-        "apps/api/src/tools/attachments.ts#finalizePending",
-        "apps/api/src/tools/routes.ts",
-        "apps/api/src/pattern-room/order-routes.ts",
-        "apps/web/src/receiving-page.tsx"
+        "scripts/deploy/prepare-online-candidate.sh#check-main-maintenance-plan.mjs",
+        "scripts/deploy/apply-main-maintenance.sh#check-main-maintenance-plan.mjs",
+        "apps/api/src/platform/migration-manifest.json",
+        "scripts/deploy/check-main-maintenance-plan.mjs#ownsEarlierTriggerFunction"
       ],
+      "initialization": "沿用原始 0240 账本和所有迁移校验值，不创建新结构或修改 SQL。预检在只读事务内检查本次待运行链。",
+      "dateAndPermission": "不更改时钟和授权。已有函数非本角色所有、缺失声明、来源不匹配和依赖不明确时拒绝。",
       "oldTests": [
-        "tests/unit/file-content-validation.test.ts",
-        "tests/integration/public-tools-postgres.test.ts"
+        "tests/unit/main-maintenance-plan.test.ts#supported main maintenance plan coverage"
       ],
-      "initialization": "从实际 main 的完整迁移账本初始化隔离 schema；既有 PNG/PDF/WebP、末尾 EOI 和图片尺寸规则保持。",
-      "dateAndPermission": "模拟跟单、仓管及板房身份依原权限进入；不触及真实合同、用户、日期、生产库或对象。",
-      "expectation": "旧版拒原件；候选支持原件和另一份匹配签名的合成图，拒坏签名、结构损坏及未知尾段；证据下载逐字节一致。",
+      "newTests": [
+        "tests/unit/main-maintenance-plan.test.ts#0240 to current main direct maintenance admission"
+      ],
+      "expectation": "完整待执行链通过原维护校验，漏声明和已有函数属主不符仍被拒绝，线上升级标记保持关闭。",
       "checks": [
-        "contract-jpeg-unit",
-        "contract-jpeg-postgres",
-        "contract-jpeg-real-browser",
-        "contract-jpeg-consumers",
-        "contract-jpeg-baseline",
-        "contract-jpeg-final-scope"
-      ]
-    },
-    {
-      "rule": "移除合同专用上传阶段续传；未提交的批次清理页面状态，确认保存结果只复用原凭证。",
-      "source": "2026-12-10 经批准的独立施工方案 B1-B3；既有保存事务和回读口径不改。",
-      "writes": [
-        "apps/web/src/sourcing-workspace-page.tsx#uploadContractReturn",
-        "apps/web/src/sourcing-contract-return-upload.ts#uploadContractReturnBatch",
-        "docs/requirements/sourcing-supplier-production-v1.0.md",
-        "tests/unit/sourcing-contract-return-upload.test.ts",
-        "tests/acceptance/contract-return-files-browser.mjs"
-      ],
-      "reads": [
-        "apps/api/src/sourcing/sourcing-contract-return-service.ts",
-        "apps/web/src/sourcing-contract-return-files.tsx",
-        "apps/api/src/sourcing/jiashun-contract-clerk-scope.ts"
-      ],
-      "oldTests": [
-        "tests/integration/sourcing-pr03-postgres.test.ts",
-        "tests/integration/jiashun-contract-clerk-postgres.test.ts"
-      ],
-      "initialization": "分订单用真实 PostgreSQL 服务走创建、报价、决定、批准和生成合同；从旧版到新版时保留原附件。",
-      "dateAndPermission": "保持账号、厂别、合同版本、首次时钟与历史权限；只使用隔离测试身份，没有任何业务历史重写。",
-      "expectation": "传输或 finalize 失败不计数，原入口可重选；已提交但回执丢失不重传，真实失败可重选，原量、分批上限和旧版下载保持。",
-      "checks": [
-        "contract-jpeg-unit",
-        "contract-jpeg-postgres",
-        "contract-jpeg-real-browser",
-        "contract-viewer-browser",
-        "contract-jpeg-build",
-        "contract-jpeg-final-scope"
+        "main-maintenance-0277"
       ]
     }
   ],
   "checks": [
     {
-      "id": "contract-jpeg-unit",
+      "id": "main-maintenance-0277",
       "kind": "tests",
-      "command": "Vitest stored-file content, attachment service failures, and contract return upload, files, state and list query units",
+      "command": "node --max-old-space-size=70 node_modules/vitest/vitest.mjs run tests/unit/main-maintenance-plan.test.ts --pool=threads --reporter=default --reporter=json --outputFile.json=../proof/main-plan.json >../proof/main-plan.log 2>&1",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "8ddb351fc94d1a4c80a3328e2c3d68821f78274b",
-      "sourceFingerprint": "eb6e1eee7ba168bc0c9fe20c9849abd44b1237e7fafa10b8f4f73b27ff24b545",
-      "context": "Node 22.22.2, six files and synthetic buffers only. Tested candidate working tree identified by sourceFingerprint over the recorded base.",
-      "logSha256": "a8b25e5e586fe047d63282c7f5ff5fe4c3242ed4e4668b0089d32721d80408d7",
-      "startedAt": "2026-12-10T09:10:15Z",
-      "endedAt": "2026-12-10T09:10:21Z",
-      "passed": 58,
+      "passed": 174,
       "failed": 0,
-      "skipped": 0
-    },
-    {
-      "id": "contract-jpeg-postgres",
-      "kind": "tests",
-      "command": "DX_REWORK_TEST_SUITE_KIND=postgres Vitest sourcing-pr03, Jiashun contract clerk, receiving and public tools with 60000ms test and 120000ms hook timeouts",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "8ddb351fc94d1a4c80a3328e2c3d68821f78274b",
-      "sourceFingerprint": "eb6e1eee7ba168bc0c9fe20c9849abd44b1237e7fafa10b8f4f73b27ff24b545",
-      "context": "Loopback PostgreSQL 16.14, isolated schemas, restricted dx_rework_test role and original business assertions. Tested staged source, not production.",
-      "logSha256": "7bd82e0117c33e1ac8c2437349be315a22d6a7dc9ce047d34c8f702094623211",
-      "startedAt": "2026-12-10T09:10:15Z",
-      "endedAt": "2026-12-10T09:11:56Z",
-      "passed": 148,
-      "failed": 0,
-      "skipped": 0
-    },
-    {
-      "id": "contract-jpeg-real-browser",
-      "kind": "tests",
-      "command": "Approved private sample: eight Chromium workflows through contract detail and actual API plus immutable disk-backed local object HTTP store",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "8ddb351fc94d1a4c80a3328e2c3d68821f78274b",
-      "sourceFingerprint": "eb6e1eee7ba168bc0c9fe20c9849abd44b1237e7fafa10b8f4f73b27ff24b545",
-      "context": "Chromium on two separate V1 contracts, desktop 1440 and mobile 390, synthetic normal formats, isolated PostgreSQL and test identities; no DingTalk or remote production object storage.",
-      "logSha256": "c42facc491a7f5e44a7d83f47c4d00308f7488079c12469d00df354fca2de230",
-      "startedAt": "2026-12-10T09:10:14Z",
-      "endedAt": "2026-12-10T09:11:18Z",
-      "passed": 8,
-      "failed": 0,
-      "skipped": 0
-    },
-    {
-      "id": "contract-jpeg-consumers",
-      "kind": "tests",
-      "command": "Chromium receiving and pattern-room from existing pages against candidate API and local object storage",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "8ddb351fc94d1a4c80a3328e2c3d68821f78274b",
-      "sourceFingerprint": "eb6e1eee7ba168bc0c9fe20c9849abd44b1237e7fafa10b8f4f73b27ff24b545",
-      "context": "Independent fixture warehouse and sample designer, synthetic JPEG, original finalize and saved business flows, same isolated test PostgreSQL.",
-      "logSha256": "6423070710ed982c6e4242b1f7eac15061e0517120b4415758b35f80a07af74a",
-      "startedAt": "2026-12-10T09:13:22Z",
-      "endedAt": "2026-12-10T09:13:28Z",
-      "passed": 2,
-      "failed": 0,
-      "skipped": 0
-    },
-    {
-      "id": "contract-viewer-browser",
-      "kind": "tests",
-      "command": "node --test tests/acceptance/contract-return-files-browser.mjs",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "8ddb351fc94d1a4c80a3328e2c3d68821f78274b",
-      "sourceFingerprint": "eb6e1eee7ba168bc0c9fe20c9849abd44b1237e7fafa10b8f4f73b27ff24b545",
-      "context": "Chromium fixture only, no claim of real upload here. Responsive preview, history, download links, and keyboard close.",
-      "logSha256": "49243219ea8d00885c2bada1e2a49b907f9576f34406fdf07fe78dfd06386fbb",
-      "startedAt": "2026-12-10T09:10:56Z",
-      "endedAt": "2026-12-10T09:11:03Z",
-      "passed": 1,
-      "failed": 0,
-      "skipped": 0
-    },
-    {
-      "id": "contract-jpeg-baseline",
-      "kind": "command",
-      "command": "Replay the unchanged deployed validator and candidate validator in isolation using the authorized original; original rejects only before the fix",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "8ddb351fc94d1a4c80a3328e2c3d68821f78274b",
-      "sourceFingerprint": "eb6e1eee7ba168bc0c9fe20c9849abd44b1237e7fafa10b8f4f73b27ff24b545",
-      "context": "Pinned deployed SHA 234614533dc26041aaa2c652c15bf165da698b46; exactly 462002 original bytes; no original included in repository, CI or logs.",
-      "logSha256": "350fc2d3b655048b2a535e80de63e81f8c23528867718fdf0d811595da4d361a",
-      "startedAt": "2026-12-10T09:12:18Z",
-      "endedAt": "2026-12-10T09:12:18Z"
-    },
-    {
-      "id": "contract-jpeg-build",
-      "kind": "command",
-      "command": "npm run build --workspaces --if-present",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "8ddb351fc94d1a4c80a3328e2c3d68821f78274b",
-      "sourceFingerprint": "eb6e1eee7ba168bc0c9fe20c9849abd44b1237e7fafa10b8f4f73b27ff24b545",
-      "context": "Node 22.22.2 workspace build; compiled candidate web used for local browser verification.",
-      "logSha256": "635e5c2e7c09394ead72e7c7a33e38d3356c728862cbb22d63e75aa477fb34fb",
-      "startedAt": "2026-12-10T09:12:18Z",
-      "endedAt": "2026-12-10T09:12:36Z"
-    },
-    {
-      "id": "contract-jpeg-final-scope",
-      "kind": "tests",
-      "command": "node node_modules/vitest/vitest.mjs run tests/unit/file-content-validation.test.ts tests/unit/attachment-service-failures.test.ts tests/unit/sourcing-contract-return-upload.test.ts -t 'accepts actual progressive|identifies segments|rejects incorrect header|rejects structural damage|uses whole-object length|abandons the entire|allows a new selection|reconciles a committed save|wrong contract version' --reporter=default --reporter=json --outputFile.json <private-report>",
-      "status": "passed",
-      "exitCode": 0,
-      "testedHead": "dbff8dac70b28c742e818496283bd6ee579d6111",
-      "sourceFingerprint": "eb6e1eee7ba168bc0c9fe20c9849abd44b1237e7fafa10b8f4f73b27ff24b545",
-      "context": "Narrow gate closeout on the exact reviewed product source, Node 22.22.2; filter selects nine preexisting assertions, with the original isolated browser and PostgreSQL verification recorded separately.",
-      "log": "/workspace/scratch/dx-contract-jpg-final-gate/targeted-vitest.log",
-      "logSha256": "45b807612cfb65f39de575d3890feed643925fafa3f7729510983a6f4f11075c",
-      "startedAt": "2026-12-10T09:25:42Z",
-      "endedAt": "2026-12-10T09:25:44Z",
+      "skipped": 0,
+      "testedHead": "816cf569a1819d0b4cde6e6a371e6e844a67e8e2",
+      "sourceFingerprint": "ecbdfc5003f23f8509e2dbdeab6ee4a05cb69d5ac1e235920f579bb5c327d651",
+      "context": "Linux x86_64, Node 22.22.2, Vitest 4.1.10, vitest.config.ts, nonDatabase=1, pool=threads, RAYON_NUM_THREADS=1, existing local dependencies, PostgreSQL fixture doubles. No live DB, remote CI or business flow executed.",
+      "startedAt": "2026-12-12T06:27:39.314Z",
+      "endedAt": "2026-12-12T06:27:46.525Z",
+      "log": "main-plan.log",
+      "logSha256": "61b5310b4067804482bb270f976f5668bb9681c84c6899251697ed35410d661e",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ad5dc005fe3317cad98f2dd5fd15cfdf0639cb4431c814ba184f92bb72e4666b"
+          "sha256": "4cb5b494213d6387f158e490728844b595308614437a6a42ab4b08dee52c56e1"
         }
-      ],
-      "passed": 9,
-      "failed": 0,
-      "skipped": 39
+      ]
     }
   ]
 }

@@ -44,6 +44,12 @@ const EnvironmentSchema = z
     OWNER_BOOTSTRAP_SECRET: z.string().min(32).max(1024).optional(),
     ACCEPTANCE_LAB_ENABLED: BooleanTextSchema,
     ACCEPTANCE_LAB_SECRET: z.string().min(32).max(1024).optional(),
+    FIRST_DEVELOPMENT_PILOT_MODE: z.enum(["off", "accepting", "stopped"]).default("off"),
+    FIRST_FORMAL_ORDER_PILOT_ENABLED: BooleanTextSchema,
+    FIRST_INSTRUCTION_PUBLISH_PILOT_ENABLED: BooleanTextSchema,
+    FIRST_CUTTING_DOWNSTREAM_PILOT_ENABLED: BooleanTextSchema,
+    FIRST_WAREHOUSE_ARRIVAL_QUALITY_PILOT_ENABLED: BooleanTextSchema,
+    FIRST_DIGITAL_SOURCING_PILOT_ENABLED: BooleanTextSchema,
     TODO_RUNTIME_ENABLED: BooleanTextSchema,
     TODO_DELIVERY_ENABLED: z.enum(["true", "false"]).optional(),
     TODO_TIMING_ENABLED: z.enum(["true", "false"]).optional(),
@@ -180,6 +186,12 @@ export type AppConfig = Readonly<{
     enabled: boolean;
     secret: string | undefined;
   }>;
+  firstDevelopmentPilotMode: "off" | "accepting" | "stopped";
+  firstFormalOrderPilotEnabled: boolean;
+  firstInstructionPublishPilotEnabled: boolean;
+  firstCuttingDownstreamPilotEnabled: boolean;
+  firstWarehouseArrivalQualityPilotEnabled: boolean;
+  firstDigitalSourcingPilotEnabled: boolean;
   todoRuntime: Readonly<{
     enabled: boolean;
     deliveryEnabled: boolean;
@@ -226,6 +238,12 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
       enabled: result.data.ACCEPTANCE_LAB_ENABLED === "true",
       secret: result.data.ACCEPTANCE_LAB_SECRET,
     },
+    firstDevelopmentPilotMode: result.data.FIRST_DEVELOPMENT_PILOT_MODE,
+    firstFormalOrderPilotEnabled: result.data.FIRST_FORMAL_ORDER_PILOT_ENABLED === "true",
+    firstInstructionPublishPilotEnabled: result.data.FIRST_INSTRUCTION_PUBLISH_PILOT_ENABLED === "true",
+    firstCuttingDownstreamPilotEnabled: result.data.FIRST_CUTTING_DOWNSTREAM_PILOT_ENABLED === "true",
+    firstWarehouseArrivalQualityPilotEnabled: result.data.FIRST_WAREHOUSE_ARRIVAL_QUALITY_PILOT_ENABLED === "true",
+    firstDigitalSourcingPilotEnabled: result.data.FIRST_DIGITAL_SOURCING_PILOT_ENABLED === "true",
     todoRuntime: {
       enabled: (result.data.TODO_DELIVERY_ENABLED ?? result.data.TODO_RUNTIME_ENABLED) === "true"
         || (result.data.TODO_TIMING_ENABLED ?? result.data.TODO_RUNTIME_ENABLED) === "true",
