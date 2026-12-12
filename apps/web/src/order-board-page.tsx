@@ -319,7 +319,7 @@ function OrderBoardOriginal() {
         const qualityControl = roles.includes("quality_control")
           && capabilities.includes("rework:initiate");
         setCanReceive(isRoot || warehouseReceiver);
-        if (isRoot || (warehouseReceiver && roles.includes("warehouse_receiver"))) {
+        if (isRoot || warehouseReceiver) {
           void fetch(apiUrl("receiving/pending?page=1"), {credentials:"include"})
             .then(response=>{if(active && response.ok)setCanSeePending(true);})
             .catch(()=>undefined);
