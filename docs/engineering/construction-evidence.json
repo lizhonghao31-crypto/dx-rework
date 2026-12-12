@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "e90c2dcf42d0efd4a4adcd869b2d9eabe63b4407",
-  "sourceFingerprint": "e7f8fa3487ea6be39aeee35a95bff667a66a050bbcc4cb117fbc816c5d59b06c",
+  "sourceFingerprint": "726a31d46bcca666431fd1296c73618f51f5ef71f6c267b2fbfb9def3382fe8a",
   "rules": [
     {
       "rule": "旧质检草稿从原 N01 节点用既有取消动作，仅本人或原权限允许者办理，取消留原记录，不影响旧返工或其它草稿。",
@@ -47,7 +47,8 @@
         "tests/integration/m2b-first-development-postgres.test.ts",
         "tests/unit/c3-garment-quality.test.ts",
         "apps/api/src/acceptance-clock/business-time.ts",
-        "tests/unit/c3-special-closure-time.test.ts"
+        "tests/unit/c3-special-closure-time.test.ts",
+        "apps/api/src/receiving/c3-garment-receiving.ts"
       ],
       "reads": [
         "apps/api/src/rework/service.ts",
@@ -62,11 +63,10 @@
       ],
       "initialization": "仓库到仓质检默认关闭。只在原实收、本批数量版本和当前检查都核对通过的返工入口，读取正式首发及原建单凭据。既有暂停、取消和结案优先，未提供检查时不以空状态为可办。",
       "dateAndPermission": "原管理、主跟单、创建来源的设计师按各自资源授权。特殊结案仅原有权管理岗。检查沿原 QC 和只读限制，保留历史图及已提交单。 特殊结案时间沿原订单业务时钟，拒绝错单时间上下文。",
-      "expectation": "暂停、取消、结案及来源或版本失配不可新办。恢复后保留原待办时点，旧草稿提交冲突后原人取消，当前检查送审仅产生一条尾部任务。 已明确停办不能新增质检，原键重放在前。历史无状态单仍可复检，缺任一活动凭据不允许新返工。 来源与建单审计缺失或串单时拒绝。有效旧单可在原质检发起并送审，不写入生命周期状态。",
+      "expectation": "暂停、取消、结案及来源或版本失配不可新办。恢复后保留原待办时点，旧草稿提交冲突后原人取消，当前检查送审仅产生一条尾部任务。 已明确停办不能新增质检，原键重放在前。历史无状态单仍可复检，缺任一活动凭据不允许新返工。 来源与建单审计缺失或串单时拒绝。有效旧单可在原质检发起并送审，不写入生命周期状态。 只读管理账号可查看原结案依据，不能暂停、恢复、取消或结案。待收和实收事务按同一正式单及其来源排除停办和结案，旧键只回原记录。原两次收货合计 2 件，结案后旧页面未新增。裁床关闭时原多次收货页面对已采用单仍要求数字待收范围，结案前后均拒绝新写。",
       "checks": [
         "qc44-delta-unit",
         "qc44-delta-pg",
-        "qc44-delta-prior",
         "qc44-delta-lint",
         "qc44-delta-types"
       ]
@@ -94,7 +94,7 @@
       "expectation": "不允许缺原审计启用、终态恢复、越权关闭或无实据结案。既有迁移原样保留。",
       "checks": [
         "qc44-unit",
-        "qc44-delta-prior"
+        "qc44-delta-pg"
       ]
     }
   ],
@@ -136,99 +136,76 @@
     {
       "id": "qc44-delta-unit",
       "kind": "tests",
-      "command": "node node_modules/vitest/vitest.mjs run tests/unit/c3-garment-quality.test.ts tests/unit/c3-special-closure-time.test.ts --maxWorkers=1 --reporter=verbose --reporter=json --outputFile.json=/dev/shm/dx-pr7-wage/lifecycle-candidate/legacy-check/raw/unit.json",
+      "command": "node node_modules/vitest/vitest.mjs run tests/unit/c3-garment-quality.test.ts tests/unit/c3-garment-receiving.test.ts tests/unit/c3-special-closure-time.test.ts --maxWorkers=1 --reporter=verbose --reporter=json --outputFile.json=/dev/shm/dx-pr7-wage/pr7-final/raw/unit.json",
       "status": "passed",
       "exitCode": 0,
-      "startedAt": "2026-12-12T02:17:42Z",
-      "endedAt": "2026-12-12T02:17:44Z",
-      "testedHead": "2d4b13b0f3a37af9c6d426ae84d55ec65e5ca86c",
-      "sourceFingerprint": "e7f8fa3487ea6be39aeee35a95bff667a66a050bbcc4cb117fbc816c5d59b06c",
-      "log": "/dev/shm/dx-pr7-wage/lifecycle-candidate/legacy-check/raw/unit.log",
-      "logSha256": "ec3649583fc65e864c1107b719f778b2f69aa9565444ccfd3b3a9888a3d80153",
-      "context": "暂存源码和回归树 5d5a2f9e43136e938a5fcdc5013c523a9d8042fd。本轮到仓质检原权限、原检查身份传入、同键和特殊结案时间。",
-      "passed": 18,
+      "startedAt": "2026-12-12T02:39:54Z",
+      "endedAt": "2026-12-12T02:39:56Z",
+      "testedHead": "98ec2c8464508c338bda1d7fe1501ff1418e1a7d",
+      "sourceFingerprint": "726a31d46bcca666431fd1296c73618f51f5ef71f6c267b2fbfb9def3382fe8a",
+      "log": "/dev/shm/dx-pr7-wage/pr7-final/raw/unit.log",
+      "logSha256": "968a0c7d87a993430e559e74c9678e00d210b36b39865aac3f0e980487b9cae1",
+      "context": "暂存源码和回归树 65c82e8e69cd60d61bc5073406d15d82e082830c。收货原范围与余量、质检权限、原键重放与 Root 结案时钟。",
+      "passed": 22,
       "failed": 0,
       "skipped": 0,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "c0fe6d2bf80f063a008ddc5b2b306647739921e17bfb71be1df50f79d62e2b4b"
+          "sha256": "055247fc14639a422aee43a5498d36538d3efc3cf66b72b5449d0bcc1cd7b230"
         }
       ]
     },
     {
       "id": "qc44-delta-pg",
       "kind": "tests",
-      "command": "node node_modules/vitest/vitest.mjs run tests/integration/m2b-first-development-postgres.test.ts --maxWorkers=1 --reporter=verbose --reporter=json --outputFile.json=/dev/shm/dx-pr7-wage/lifecycle-candidate/legacy-check/raw/pg.json -t C3\\ legacy\\ rework",
+      "command": "node node_modules/vitest/vitest.mjs run tests/integration/m2b-first-development-postgres.test.ts --maxWorkers=1 --reporter=verbose --reporter=json --outputFile.json=/dev/shm/dx-pr7-wage/pr7-final/raw/pg.json -t C3\\ read-only\\ sourcing\\|C3\\ receiving\\ rechecks\\|C3\\ legacy\\ rework\\|C2\\ normal\\ formal\\ confirmation",
       "status": "passed",
       "exitCode": 0,
-      "startedAt": "2026-12-12T02:17:38Z",
-      "endedAt": "2026-12-12T02:17:42Z",
-      "testedHead": "2d4b13b0f3a37af9c6d426ae84d55ec65e5ca86c",
-      "sourceFingerprint": "e7f8fa3487ea6be39aeee35a95bff667a66a050bbcc4cb117fbc816c5d59b06c",
-      "log": "/dev/shm/dx-pr7-wage/lifecycle-candidate/legacy-check/raw/pg.log",
-      "logSha256": "096fc61021108ad018d0d7166219720275b375afe76788354f03a718820f6ecd",
-      "context": "暂存源码和回归树 5d5a2f9e43136e938a5fcdc5013c523a9d8042fd。隔离 PG 旧单原凭据、错配、暂停、取消与结案。按名称只选 1 项，另 23 项未选。",
-      "passed": 1,
+      "startedAt": "2026-12-12T02:39:40Z",
+      "endedAt": "2026-12-12T02:39:54Z",
+      "testedHead": "98ec2c8464508c338bda1d7fe1501ff1418e1a7d",
+      "sourceFingerprint": "726a31d46bcca666431fd1296c73618f51f5ef71f6c267b2fbfb9def3382fe8a",
+      "log": "/dev/shm/dx-pr7-wage/pr7-final/raw/pg.log",
+      "logSha256": "622541564b07b96a3df1829d2e3b6f56a260b755dcb95b2adc37f56aa569acb7",
+      "context": "暂存源码和回归树 65c82e8e69cd60d61bc5073406d15d82e082830c。新增两条 PostgreSQL 反例修前失败，修后通过。另验原单审计和停办优先、原正式建单。定向选 4，未选 22。",
+      "passed": 4,
       "failed": 0,
-      "skipped": 23,
+      "skipped": 22,
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "5eb1963e71d95be3872d1fad7834077d9957c57247d3b32bf2b7e5b1c9476e45"
-        }
-      ]
-    },
-    {
-      "id": "qc44-delta-prior",
-      "kind": "tests",
-      "command": "node node_modules/vitest/vitest.mjs run tests/integration/m2b-first-development-postgres.test.ts --maxWorkers=1 --reporter=verbose --reporter=json --outputFile.json=/dev/shm/dx-pr7-wage/lifecycle-candidate/legacy-check/raw/prior.json -t C2\\ normal\\ formal\\ confirmation",
-      "status": "passed",
-      "exitCode": 0,
-      "startedAt": "2026-12-12T02:21:47Z",
-      "endedAt": "2026-12-12T02:22:02Z",
-      "testedHead": "2d4b13b0f3a37af9c6d426ae84d55ec65e5ca86c",
-      "sourceFingerprint": "e7f8fa3487ea6be39aeee35a95bff667a66a050bbcc4cb117fbc816c5d59b06c",
-      "log": "/dev/shm/dx-pr7-wage/lifecycle-candidate/legacy-check/raw/prior.log",
-      "logSha256": "4486bcb72e02cdf96e76c2d20c7585ea9fdf53855301fd1d391547e9aa066593",
-      "context": "暂存源码和回归树 5d5a2f9e43136e938a5fcdc5013c523a9d8042fd。隔离 PG 原正式建单正例、无成衣检查的状态仍未确定，暂停及取消优先。按名称只选 1 项，另 23 项未选。",
-      "passed": 1,
-      "failed": 0,
-      "skipped": 23,
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "45eef2bab01f04fac806f0a2846934bfcf5028af981c44e154a41e0b83a34fdb"
+          "sha256": "fdc8482d45676de053bd49332629e9f6020dfead9a598f67b25957c2a370a03c"
         }
       ]
     },
     {
       "id": "qc44-delta-lint",
       "kind": "command",
-      "command": "node node_modules/eslint/bin/eslint.js apps/api/src/production-platform/c3-resource-lifecycle.ts apps/api/src/receiving/c3-garment-quality.ts tests/integration/m2b-first-development-postgres.test.ts tests/unit/c3-garment-quality.test.ts",
+      "command": "node node_modules/eslint/bin/eslint.js apps/api/src/production-platform/c3-resource-lifecycle.ts apps/api/src/receiving/c3-garment-receiving.ts tests/integration/m2b-first-development-postgres.test.ts",
       "status": "passed",
       "exitCode": 0,
-      "startedAt": "2026-12-12T02:21:13Z",
-      "endedAt": "2026-12-12T02:21:15Z",
-      "testedHead": "2d4b13b0f3a37af9c6d426ae84d55ec65e5ca86c",
-      "sourceFingerprint": "e7f8fa3487ea6be39aeee35a95bff667a66a050bbcc4cb117fbc816c5d59b06c",
-      "log": "/dev/shm/dx-pr7-wage/lifecycle-candidate/legacy-check/raw/lint.log",
+      "startedAt": "2026-12-12T02:39:56Z",
+      "endedAt": "2026-12-12T02:39:57Z",
+      "testedHead": "98ec2c8464508c338bda1d7fe1501ff1418e1a7d",
+      "sourceFingerprint": "726a31d46bcca666431fd1296c73618f51f5ef71f6c267b2fbfb9def3382fe8a",
+      "log": "/dev/shm/dx-pr7-wage/pr7-final/raw/lint.log",
       "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "context": "暂存源码和回归树 5d5a2f9e43136e938a5fcdc5013c523a9d8042fd。本次四个变更的 TS 源文件和测试文件。"
+      "context": "暂存源码和回归树 65c82e8e69cd60d61bc5073406d15d82e082830c。两项修复的两个产品文件及同一回归文件。"
     },
     {
       "id": "qc44-delta-types",
       "kind": "command",
-      "command": "node --max-old-space-size=398 --max-semi-space-size=4 /dev/shm/dx-pr7-wage/lifecycle-candidate/legacy-check/type.cjs",
+      "command": "node --max-old-space-size=398 --max-semi-space-size=4 /dev/shm/dx-pr7-wage/pr7-final/type.cjs",
       "status": "passed",
       "exitCode": 0,
-      "startedAt": "2026-12-12T02:21:15Z",
-      "endedAt": "2026-12-12T02:21:17Z",
-      "testedHead": "2d4b13b0f3a37af9c6d426ae84d55ec65e5ca86c",
-      "sourceFingerprint": "e7f8fa3487ea6be39aeee35a95bff667a66a050bbcc4cb117fbc816c5d59b06c",
-      "log": "/dev/shm/dx-pr7-wage/lifecycle-candidate/legacy-check/raw/types.log",
-      "logSha256": "aa535883303bda0811d2615dac29c95ec5a2561b59a38b32ad70e2cd7f4460c9",
-      "context": "暂存源码和回归树 5d5a2f9e43136e938a5fcdc5013c523a9d8042fd。按原 API tsconfig 校验两个变化的产品文件。"
+      "startedAt": "2026-12-12T02:39:57Z",
+      "endedAt": "2026-12-12T02:39:59Z",
+      "testedHead": "98ec2c8464508c338bda1d7fe1501ff1418e1a7d",
+      "sourceFingerprint": "726a31d46bcca666431fd1296c73618f51f5ef71f6c267b2fbfb9def3382fe8a",
+      "log": "/dev/shm/dx-pr7-wage/pr7-final/raw/types.log",
+      "logSha256": "ffc00e8f3e2df8d14037b9c04d3055d1db02f2f80b493bff6165bfff08e13f81",
+      "context": "暂存源码和回归树 65c82e8e69cd60d61bc5073406d15d82e082830c。实际 API 配置校验本次两个改动模块。"
     }
   ],
   "risk": "full"

@@ -1,3 +1,4 @@
+import {memberCanWriteModule} from "../access/member-module-policy.js";
 import type {GarmentLifecycleScope} from "../receiving/c3-garment-quality.js";
 import {nativeFirstDevelopmentScope} from "./first-development-publication.js";
 import {ContextBusinessClock} from "../acceptance-clock/business-time.js";
@@ -145,7 +146,8 @@ export class C3CompletedResourceControl {
     const original=kind==="order"&&scope.merchant===a.actorId?"order_merchandiser":
       kind==="source"&&scope.designer===a.actorId?"sample_designer":null;
     for(const role of ["production_management","owner_group",...(original?[original]:[])]){
-      if(a.actorRoles.includes(role)&&await firstDevelopmentActiveRole(db,a.actorId,role,true))return true;
+      if(a.actorRoles.includes(role)&&await firstDevelopmentActiveRole(db,a.actorId,role,true))
+        return memberCanWriteModule(db,a.actorId,"sourcing");
     }
     return false;
   }
@@ -181,12 +183,13 @@ export class C3SpecialClosurePersistence {
     const db=await this.database.connect();
     try{
       await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-      if(!await this.canClose(db,actor,false))throw new ApplicationError("FORBIDDEN","当前岗位不能特殊结案",403);
+      const access=await this.closureAccess(db,actor,false);
+      if(!access)throw new ApplicationError("FORBIDDEN","当前岗位不能特殊结案",403);
       const projection=await this.project(db,orderId);
       if(!projection)throw new ApplicationError("CONFLICT","无法确认同单生产、收货和原未清事项",409);
       const {now}=await new ContextBusinessClock(this.database,db).read({kind:"order",id:orderId});
       await db.query("COMMIT");
-      return {...projection,businessTime:now};
+      return {...projection,canClose:projection.canClose && access==="write",businessTime:now};
     }catch(error){await db.query("ROLLBACK");throw error;}finally{db.release();}
   }
 
@@ -197,7 +200,7 @@ export class C3SpecialClosurePersistence {
     const db=await this.database.connect(),ledger=new TaskLifecycleRepository(db);
     try{
       await db.query("BEGIN");await ledger.holdLifecycleLock();
-      if(!await this.canClose(db,actor))
+      if(await this.closureAccess(db,actor,true)!=="write")
         throw new ApplicationError("FORBIDDEN","当前岗位不能特殊结案",403);
       const command=`closure:${orderId}`;
       const hash=createHash("sha256").update(JSON.stringify([input.expectedRevision,reason])).digest("hex");
@@ -237,14 +240,15 @@ export class C3SpecialClosurePersistence {
     }catch(error){await db.query("ROLLBACK");throw error;}finally{db.release();}
   }
 
-  private async canClose(db:PoolClient,actor:TrustedActorContext,lock=true){
+  private async closureAccess(db:PoolClient,actor:TrustedActorContext,lock:boolean){
     if(actor.actorRoles.includes("root_superuser")){
       if(lock)await lockFirstDevelopmentIdentity(db,actor.actorId);
-      if((await db.query<{valid:boolean}>("SELECT access_is_root_actor($1) AS valid",[actor.actorId])).rows[0]?.valid)return true;
+      if((await db.query<{valid:boolean}>("SELECT access_is_root_actor($1) AS valid",[actor.actorId])).rows[0]?.valid)return "write";
     }
     for(const role of ["production_management","owner_group"]){
-      if(actor.actorRoles.includes(role)&&await firstDevelopmentActiveRole(db,actor.actorId,role,lock))return true;
+      if(actor.actorRoles.includes(role)&&await firstDevelopmentActiveRole(db,actor.actorId,role,lock))
+        return await memberCanWriteModule(db,actor.actorId,"sourcing")?"write":"read";
     }
-    return false;
+    return null;
   }
 }

@@ -1,3 +1,4 @@
+import {C3GarmentReceiving} from "../../apps/api/src/receiving/c3-garment-receiving.js";
 import {projectC3Closure} from "../../apps/api/src/receiving/c3-closure-basis.js";
 import {C3CompletedResourceControl,C3SpecialClosurePersistence,readC3ResourceLifecycle} from "../../apps/api/src/production-platform/c3-resource-lifecycle.js";
 import {completeNativeDevelopmentCraft,confirmNativeDevelopmentCraft,receiveNativeDevelopmentCraft} from "../../apps/api/src/production-platform/native-development-craft-handoff.js";
@@ -835,6 +836,81 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       return JSON.parse(Buffer.concat(chunks).toString("utf8")) as { order: FormalOrderReceipt; command: unknown; key: string };
     } finally { await settled(browser); }
   }
+
+  it("C3 read-only sourcing managers retain closure reads but cannot stop or close an order",async()=>{
+    const pool=new pg.Pool({connectionString:scopedUrl.href,max:1});
+    const order=randomUUID(),source=randomUUID(),revision="a".repeat(64);
+    const actor={actorId:manager,actorRoles:["production_management"],requestId:randomUUID(),authorizationCapability:"digital_production:view"};
+    try{
+      // Session-local inputs only. Use the installed role and module-policy functions.
+      for(const name of ["business_module_owner_bindings","digital_production_orders","digital_production_sources","digital_development_first_publications"])
+        await pool.query(`CREATE TEMP TABLE ${name} AS SELECT * FROM ${name} WITH NO DATA`);
+      await pool.query("INSERT INTO business_module_owner_bindings(member_key,user_id) VALUES('wu_yunfeng',$1)",[manager]);
+      await pool.query("INSERT INTO digital_production_sources(source_id,created_by) VALUES($1,$2)",[source,candidate]);
+      await pool.query("INSERT INTO digital_development_first_publications(source_id) VALUES($1)",[source]);
+      await pool.query("INSERT INTO digital_production_orders(production_order_id,source_id) VALUES($1,$2)",[order,source]);
+      expect((await pool.query("SELECT member_module_can_write($1,'sourcing') AS allowed",[manager])).rows[0].allowed).toBe(false);
+      const control=new C3CompletedResourceControl(pool,async()=>false);
+      const closure=new C3SpecialClosurePersistence(pool,async()=>({orderId:order,revision,canClose:false,outstanding:[]}));
+      expect((await closure.read(actor,order)).orderId).toBe(order);
+      for(const resource of [{kind:"order",id:order},{kind:"source",id:source}] as const)
+        await expect.soft(control.control(actor,resource,"pause","只读管理岗不可停办","read-only")).rejects.toMatchObject({statusCode:403});
+      await expect(closure.close(actor,order,{reason:"只读管理岗不可结案",expectedRevision:revision},"read-only")).rejects.toMatchObject({statusCode:403});
+    }finally{await pool.end();}
+  },30_000);
+
+  it("C3 receiving rechecks the exact source and closure under lock even with an old selection",async()=>{
+    const client=await db.connect();
+    const [order,execution,supplier,line,cut,source,caseId,event,record,snapshot,shipment,creation]=[
+      randomUUID(),randomUUID(),randomUUID(),randomUUID(),randomUUID(),randomUUID(),
+      randomUUID(),randomUUID(),randomUUID(),randomUUID(),randomUUID(),randomUUID()] as const;
+    const scope=JSON.stringify([order,execution,supplier,line,cut]);
+    const input={scope,cuttingOrderId:cut,receivedDate:null};
+    const actor={actorId:root,actorRoles:["root_superuser"],requestId:randomUUID(),authorizationCapability:"receiving:create"};
+    const receiving=new C3GarmentReceiving(db,true);
+    const admit=()=>receiving.admit(client,actor,input,null);
+    try{
+      await client.query("BEGIN");
+      // Single issued PO, immutable dispatch and actual shipment. No production facts are changed.
+      for(const name of ["digital_sourcing_po_bindings","digital_production_orders","digital_preparation_rule_adoptions",
+        "digital_production_po_lines","sourcing_cases","sourcing_production_orders","sourcing_production_lines",
+        "sourcing_approval_snapshot_lines","cutting_orders","current_cutting_style_options","operation_events",
+        "sourcing_production_transitions","cutting_records","sourcing_production_shipments","digital_production_resource_lifecycle","digital_order_closures"])
+        await client.query(`CREATE TEMP TABLE ${name} ON COMMIT DROP AS SELECT * FROM ${name} WITH NO DATA`);
+      await client.query("INSERT INTO digital_sourcing_po_bindings(production_order_id,line_id,sourcing_case_id,position) VALUES($1,$2,$3,1)",[order,line,caseId]);
+      await client.query("INSERT INTO digital_production_orders(production_order_id,source_id,creation_event_id) VALUES($1,$2,$3)",[order,source,creation]);
+      await client.query(`INSERT INTO digital_preparation_rule_adoptions(resource_kind,resource_id,creation_event_id,rule_version,revision)
+        VALUES('order',$1,$2,'production-readiness-20261101',1)`,[order,creation]);
+      await client.query("INSERT INTO digital_production_po_lines(production_order_id,line_id) VALUES($1,$2)",[order,line]);
+      await client.query("INSERT INTO sourcing_cases(sourcing_case_id) VALUES($1)",[caseId]);
+      await client.query(`INSERT INTO sourcing_production_orders(sourcing_case_id,production_order_id,supplier_id,sourcing_approval_snapshot_id,operation_event_id,dispatched_at)
+        VALUES($1,$2,$3,$4,$5,now())`,[caseId,execution,supplier,snapshot,event]);
+      await client.query("INSERT INTO sourcing_production_lines(production_order_id,position,quantity) VALUES($1,1,3)",[execution]);
+      await client.query("INSERT INTO sourcing_approval_snapshot_lines(sourcing_approval_snapshot_id,position,quantity) VALUES($1,1,3)",[snapshot]);
+      await client.query("INSERT INTO cutting_orders(cutting_order_id,sourcing_case_id,sourcing_line_position) VALUES($1,$2,1)",[cut,caseId]);
+      await client.query("INSERT INTO current_cutting_style_options(cutting_order_id,actual_cut_count) VALUES($1,3)",[cut]);
+      await client.query("INSERT INTO cutting_records(cutting_order_id,cutting_record_id) VALUES($1,$2)",[cut,record]);
+      await client.query(`INSERT INTO operation_events(event_id,action,entity_id,entity_type,after_state)
+        VALUES($1,'sourcing.production.dispatch',$2,'sourcing_production_order',jsonb_build_object('nativeDispatch',
+          jsonb_build_object('orderId',$3::uuid,'occurredAt',now(),'lines',$4::jsonb)))`,
+        [event,execution,order,JSON.stringify([{lineId:line,position:1,quantity:3,cuttingRecordId:record}])]);
+      await client.query(`INSERT INTO sourcing_production_transitions(production_order_id,sequence,operation_event_id,status)
+        VALUES($1,1,$2,'in_production'),($1,2,$3,'shipped')`,[execution,event,shipment]);
+      await client.query(`INSERT INTO sourcing_production_shipments(production_order_id,operation_event_id,recorded_quantity,shipped_on)
+        VALUES($1,$2,3,(now() AT TIME ZONE 'Asia/Shanghai')::date)`,[execution,shipment]);
+      await client.query("INSERT INTO digital_order_closures(production_order_id) VALUES($1)",[randomUUID()]);
+      expect(await admit()).toMatchObject({lineId:line});
+      await client.query("INSERT INTO digital_production_resource_lifecycle(source_id,state) VALUES($1,'paused')",[source]);
+      await expect.soft(admit()).rejects.toMatchObject({statusCode:409});
+      await client.query("UPDATE digital_production_resource_lifecycle SET state='active'");
+      expect(await admit()).toMatchObject({lineId:line});
+      await client.query("INSERT INTO digital_production_resource_lifecycle(order_id,state) VALUES($1,'cancelled')",[order]);
+      await expect.soft(admit()).rejects.toMatchObject({statusCode:409});
+      await client.query("DELETE FROM digital_production_resource_lifecycle");
+      await client.query("INSERT INTO digital_order_closures(production_order_id) VALUES($1)",[order]);
+      await expect(admit()).rejects.toMatchObject({statusCode:409});
+    }finally{await client.query("ROLLBACK");client.release();}
+  },30_000);
 
   it("C3 legacy rework requires the original publication, order audit and this receipt check, with stops taking priority",async()=>{
     const client=await db.connect();
