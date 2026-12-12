@@ -1,3 +1,4 @@
+import { ReworkV2SubmissionService } from "../../apps/api/src/rework/v2-submission-service.js";
 import { createHash } from "node:crypto";
 import type { Pool } from "pg";
 import { describe, expect, it, vi } from "vitest";
@@ -41,6 +42,9 @@ function qualityFixture({moduleWrite=true,lead=null as string|null,recorded=fals
   if(sql.includes("member_module_can_write"))return {rows:[{allowed:moduleWrite}]};
   if(sql.includes('SELECT 1 FROM app_users'))return {rowCount:1,rows:[{}]};
   if(sql.startsWith("SELECT quality_lead_id"))return {rows:lead?[{quality_lead_id:lead}]:[]};
+  if(sql.includes("source_garment_qc_event_id' AS binding"))return {rows:[{binding:photo}]};
+  if(sql.includes("FROM digital_production_task_events WHERE event_id=$1 AND event_kind='garment_receipt_qc'"))
+    return {rows:[{orderId:"order",receiptId:id,quantityVersion:version,eventId:photo}]};
   if(sql.includes(' AS "receiptId"'))return {rows:[recorded?{...receipt,sourceId:"source",result:{eventId:photo,quantity:2,qualifiedQuantity:1,problem:"一件缝线"}}:receipt]};
   if(sql.includes("FROM digital_production_task_events WHERE event_id="))return {rowCount:1,rows:[{}]};
   if(sql==="BEGIN"||sql==="ROLLBACK"||sql==="COMMIT"||sql.includes("pg_advisory_xact_lock")||sql.startsWith("SELECT id FROM identity_mappings")
@@ -172,5 +176,26 @@ describe("到仓业务停办时的提交边界",()=>{
   });
   await expect(service.record(actor,id,input,"replay")).resolves.toEqual(originalAck);
   expect(query.mock.calls.some(([sql])=>sql.includes("INSERT INTO digital_production_task_events"))).toBe(false);
+ });
+});
+
+describe("成衣返工首次送审回执",()=>{
+ const submitter={...actor,authorizationCapability:"rework:initiate"};
+ const saved={reworkOrderId:version,version:4,status:"pending_process_configuration"};
+ function replay(moduleWrite:boolean,recorded:boolean) {
+  const lifecycle=vi.fn(async()=>"inactive" as const);
+  const {pool,service}=qualityFixture({moduleWrite,recorded,lifecycle});
+  const execute=vi.fn(async()=>({statusCode:200,response:saved,reused:true}));
+  const submission=new ReworkV2SubmissionService(pool,"isolated",{execute} as unknown as IdempotencyService,
+    undefined,undefined,undefined,service);
+  return {lifecycle,run:()=>submission.submit(submitter,version,{expectedVersion:3},"original")};
+ }
+ it("原回执不重验当前结案或已变化的检查，仍核同账号原岗位和模块写权限",async()=>{
+  for(const recorded of [true,false]){
+   const {run,lifecycle}=replay(true,recorded);
+   await expect(run()).resolves.toEqual({value:saved,reused:true});
+   expect(lifecycle).not.toHaveBeenCalled();
+  }
+  await expect(replay(false,true).run()).rejects.toMatchObject({statusCode:403});
  });
 });

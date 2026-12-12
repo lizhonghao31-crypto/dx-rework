@@ -121,7 +121,6 @@ export class ReworkV2SubmissionService {
     const client = await this.database.connect();
     try {
       await client.query("BEGIN");
-      const checked=this.garmentQuality?await lockBoundGarmentSource(client,actor,reworkOrderId,this.garmentQuality):null;
       const scope = kind === "inhouse_finishing" ? "rework.finishing.submit.v2" : "rework.submit.v2";
       const result = await this.idempotency.execute<ReworkOrderResponse>(client, {
         scope,
@@ -129,10 +128,13 @@ export class ReworkV2SubmissionService {
         key: idempotencyKey,
         requestHash: requestHash(scope, { reworkOrderId, kind, ...input }),
         expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-      }, async () => ({
-        statusCode: 200,
-        response: await this.submitOnce(client, actor, reworkOrderId, input, kind,checked),
-      }));
+      }, async () => {
+        const checked=this.garmentQuality
+          ? await lockBoundGarmentSource(client,actor,reworkOrderId,this.garmentQuality,"submit") : null;
+        return {statusCode:200,response:await this.submitOnce(client,actor,reworkOrderId,input,kind,checked)};
+      });
+      if(result.reused && this.garmentQuality)
+        await lockBoundGarmentSource(client,actor,reworkOrderId,this.garmentQuality,"replay");
       await client.query("COMMIT");
       return { value: result.response, reused: result.reused };
     } catch (error: unknown) {

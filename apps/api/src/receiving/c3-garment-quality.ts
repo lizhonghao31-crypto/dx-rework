@@ -121,10 +121,20 @@ export class C3GarmentQuality {
       &&await this.reworkLifecycle?.(db,{orderId:r.orderId,sourceId:r.sourceId,
         inspection:{eventId:r.result.eventId,receiptId:r.receiptId,quantityVersion:r.quantityVersion}})==="active";
   }
-  async lockReworkSource(db:PoolClient,actor:TrustedActorContext,input:GarmentReworkSource){
+  private async lockReworkActor(db:PoolClient,actor:TrustedActorContext){
     if(!this.garmentReworkConfigured)return conflict("成衣原返工入口未启用");
     await new TaskLifecycleRepository(db).holdLifecycleLock();
     if(!await this.role(db,actor,true)||!await this.writeAllowed(db,actor))return denied();
+  }
+  async authorizeReworkReplay(db:PoolClient,actor:TrustedActorContext,input:GarmentReworkSource){
+    await this.lockReworkActor(db,actor);
+    // Retain the original receipt and access boundary even after a correction
+    // to zero. A completed submission does not need a currently open defect.
+    const original=(await db.query<Receipt>(receiptQuery(false,true)+" AND r.receipt_id=$1",[input.receiptId])).rows[0];
+    if(!original||original.orderId!==input.orderId||!await this.technicalScope(db,actor,original))return denied();
+  }
+  async lockReworkSource(db:PoolClient,actor:TrustedActorContext,input:GarmentReworkSource){
+    await this.lockReworkActor(db,actor);
     const prior=await this.authorizedReceipt(db,actor,input.receiptId);
     await db.query("SELECT pg_advisory_xact_lock(hashtext($1))",[`cutting:${prior.cuttingOrderId}`]);
     await db.query("SELECT 1 FROM sourcing_cases WHERE sourcing_case_id=$1 FOR UPDATE",[prior.caseId]);
