@@ -1,3 +1,4 @@
+import { TaskLifecycleRepository } from "../production-platform/task-lifecycle-repository.js";
 import type { Pool, PoolClient } from "pg";
 import type { TrustedActorContext } from "../tools/repositories.js";
 import { ApplicationError } from "../platform/errors.js";
@@ -82,6 +83,9 @@ async function allocations(db: DB, cutId: string | null = null, search = "", ord
        WHERE r.cutting_order_id=cut.cutting_order_id AND b.deleted_at IS NULL) receipts ON true
     WHERE source.deleted_at IS NULL AND ($1::uuid IS NULL OR cut.cutting_order_id=$1)
      AND ($3::uuid IS NULL OR o.production_order_id=$3)
+     AND NOT EXISTS(SELECT 1 FROM digital_production_resource_lifecycle life
+       WHERE life.state<>'active' AND (life.order_id=o.production_order_id OR life.source_id=o.source_id))
+     AND NOT EXISTS(SELECT 1 FROM digital_order_closures closed WHERE closed.production_order_id=o.production_order_id)
      AND NOT EXISTS(SELECT 1 FROM sourcing_production_exclusions excluded WHERE excluded.production_order_id=production.production_order_id)
      AND ($2='' OR strpos(upper(o.design_style_no),$2)>0 OR strpos(upper(po.po_number),$2)>0 OR
        strpos(upper(production.supplier_name_snapshot),$2)>0)
@@ -146,6 +150,9 @@ export class C3GarmentReceiving {
     const ids=c3ReceivingKey(scope);
     if(!this.enabled || !ids || ids[4]!==cuttingOrderId)
       return conflict("本次收货与原待收范围不同，请重选");
+    // Serialize with pause/closure before locking the cutting group or batch.
+    // admit() re-reads the exact allocation inside this transaction.
+    await new TaskLifecycleRepository(db).holdLifecycleLock();
     await this.receiver(db,actor,true);
     // Take the original group lock before a repeated receipt locks its batch.
     await db.query("SELECT pg_advisory_xact_lock(hashtext($1))",[`cutting:${ids[4]}`]);

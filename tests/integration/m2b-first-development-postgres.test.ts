@@ -1,3 +1,6 @@
+import {C3GarmentReceiving} from "../../apps/api/src/receiving/c3-garment-receiving.js";
+import {projectC3Closure} from "../../apps/api/src/receiving/c3-closure-basis.js";
+import {C3CompletedResourceControl,C3SpecialClosurePersistence,readC3ResourceLifecycle} from "../../apps/api/src/production-platform/c3-resource-lifecycle.js";
 import {completeNativeDevelopmentCraft,confirmNativeDevelopmentCraft,receiveNativeDevelopmentCraft} from "../../apps/api/src/production-platform/native-development-craft-handoff.js";
 import {captureNativeDevelopmentCraft,plannedNativeDevelopmentCraft,nativeCraftRequirementFingerprint} from "../../apps/api/src/production-platform/native-development-craft-basis.js";
 import {nativeCraftWorkPrice,nativeCraftPreviousSamplePrice} from "../../apps/api/src/production-platform/native-development-craft-price.js";
@@ -117,7 +120,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     await admin.end();
   });
 
-  async function withApi(mode: "accepting" | "stopped" | undefined, run: (origin: string, browserOrigin: string) => Promise<void>, formal = false, webPort?: number, publication = false) {
+  async function withApi(mode: "accepting" | "stopped" | undefined, run: (origin: string, browserOrigin: string) => Promise<void>, formal = false, webPort?: number, publication = false, c3Warehouse = false) {
     const port = await loopbackPort();
     const origin = "http://127.0.0.1:" + port;
     const browserOrigin = webPort === undefined ? origin : "http://127.0.0.1:" + webPort;
@@ -132,6 +135,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
         ...(mode ? { FIRST_DEVELOPMENT_PILOT_MODE: mode } : {}),
         ...(formal ? { FIRST_FORMAL_ORDER_PILOT_ENABLED: "true" } : {}),
         ...(publication ? { FIRST_INSTRUCTION_PUBLISH_PILOT_ENABLED: "true" } : {}),
+        ...(c3Warehouse ? { FIRST_WAREHOUSE_ARRIVAL_QUALITY_PILOT_ENABLED: "true" } : {}),
       },
     });
     const failures: string[] = [];
@@ -833,6 +837,132 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     } finally { await settled(browser); }
   }
 
+  it("C3 read-only sourcing managers retain closure reads but cannot stop or close an order",async()=>{
+    const pool=new pg.Pool({connectionString:scopedUrl.href,max:1});
+    const order=randomUUID(),source=randomUUID(),revision="a".repeat(64);
+    const actor={actorId:manager,actorRoles:["production_management"],requestId:randomUUID(),authorizationCapability:"digital_production:view"};
+    try{
+      // Session-local inputs only. Use the installed role and module-policy functions.
+      for(const name of ["business_module_owner_bindings","digital_production_orders","digital_production_sources","digital_development_first_publications"])
+        await pool.query(`CREATE TEMP TABLE ${name} AS SELECT * FROM ${name} WITH NO DATA`);
+      await pool.query("INSERT INTO business_module_owner_bindings(member_key,user_id) VALUES('wu_yunfeng',$1)",[manager]);
+      await pool.query("INSERT INTO digital_production_sources(source_id,created_by) VALUES($1,$2)",[source,candidate]);
+      await pool.query("INSERT INTO digital_development_first_publications(source_id) VALUES($1)",[source]);
+      await pool.query("INSERT INTO digital_production_orders(production_order_id,source_id) VALUES($1,$2)",[order,source]);
+      expect((await pool.query("SELECT member_module_can_write($1,'sourcing') AS allowed",[manager])).rows[0].allowed).toBe(false);
+      const control=new C3CompletedResourceControl(pool,async()=>false);
+      const closure=new C3SpecialClosurePersistence(pool,async()=>({orderId:order,revision,canClose:false,outstanding:[]}));
+      expect((await closure.read(actor,order)).orderId).toBe(order);
+      for(const resource of [{kind:"order",id:order},{kind:"source",id:source}] as const)
+        await expect.soft(control.control(actor,resource,"pause","只读管理岗不可停办","read-only")).rejects.toMatchObject({statusCode:403});
+      await expect(closure.close(actor,order,{reason:"只读管理岗不可结案",expectedRevision:revision},"read-only")).rejects.toMatchObject({statusCode:403});
+    }finally{await pool.end();}
+  },30_000);
+
+  it("C3 receiving rechecks the exact source and closure under lock even with an old selection",async()=>{
+    const client=await db.connect();
+    const [order,execution,supplier,line,cut,source,caseId,event,record,snapshot,shipment,creation]=[
+      randomUUID(),randomUUID(),randomUUID(),randomUUID(),randomUUID(),randomUUID(),
+      randomUUID(),randomUUID(),randomUUID(),randomUUID(),randomUUID(),randomUUID()] as const;
+    const scope=JSON.stringify([order,execution,supplier,line,cut]);
+    const input={scope,cuttingOrderId:cut,receivedDate:null};
+    const actor={actorId:root,actorRoles:["root_superuser"],requestId:randomUUID(),authorizationCapability:"receiving:create"};
+    const receiving=new C3GarmentReceiving(db,true);
+    const admit=()=>receiving.admit(client,actor,input,null);
+    try{
+      await client.query("BEGIN");
+      // Single issued PO, immutable dispatch and actual shipment. No production facts are changed.
+      for(const name of ["digital_sourcing_po_bindings","digital_production_orders","digital_preparation_rule_adoptions",
+        "digital_production_po_lines","sourcing_cases","sourcing_production_orders","sourcing_production_lines",
+        "sourcing_approval_snapshot_lines","cutting_orders","current_cutting_style_options","operation_events",
+        "sourcing_production_transitions","cutting_records","sourcing_production_shipments","digital_production_resource_lifecycle","digital_order_closures"])
+        await client.query(`CREATE TEMP TABLE ${name} ON COMMIT DROP AS SELECT * FROM ${name} WITH NO DATA`);
+      await client.query("INSERT INTO digital_sourcing_po_bindings(production_order_id,line_id,sourcing_case_id,position) VALUES($1,$2,$3,1)",[order,line,caseId]);
+      await client.query("INSERT INTO digital_production_orders(production_order_id,source_id,creation_event_id) VALUES($1,$2,$3)",[order,source,creation]);
+      await client.query(`INSERT INTO digital_preparation_rule_adoptions(resource_kind,resource_id,creation_event_id,rule_version,revision)
+        VALUES('order',$1,$2,'production-readiness-20261101',1)`,[order,creation]);
+      await client.query("INSERT INTO digital_production_po_lines(production_order_id,line_id) VALUES($1,$2)",[order,line]);
+      await client.query("INSERT INTO sourcing_cases(sourcing_case_id) VALUES($1)",[caseId]);
+      await client.query(`INSERT INTO sourcing_production_orders(sourcing_case_id,production_order_id,supplier_id,sourcing_approval_snapshot_id,operation_event_id,dispatched_at)
+        VALUES($1,$2,$3,$4,$5,now())`,[caseId,execution,supplier,snapshot,event]);
+      await client.query("INSERT INTO sourcing_production_lines(production_order_id,position,quantity) VALUES($1,1,3)",[execution]);
+      await client.query("INSERT INTO sourcing_approval_snapshot_lines(sourcing_approval_snapshot_id,position,quantity) VALUES($1,1,3)",[snapshot]);
+      await client.query("INSERT INTO cutting_orders(cutting_order_id,sourcing_case_id,sourcing_line_position) VALUES($1,$2,1)",[cut,caseId]);
+      await client.query("INSERT INTO current_cutting_style_options(cutting_order_id,actual_cut_count) VALUES($1,3)",[cut]);
+      await client.query("INSERT INTO cutting_records(cutting_order_id,cutting_record_id) VALUES($1,$2)",[cut,record]);
+      await client.query(`INSERT INTO operation_events(event_id,action,entity_id,entity_type,after_state)
+        VALUES($1,'sourcing.production.dispatch',$2,'sourcing_production_order',jsonb_build_object('nativeDispatch',
+          jsonb_build_object('orderId',$3::uuid,'occurredAt',now(),'lines',$4::jsonb)))`,
+        [event,execution,order,JSON.stringify([{lineId:line,position:1,quantity:3,cuttingRecordId:record}])]);
+      await client.query(`INSERT INTO sourcing_production_transitions(production_order_id,sequence,operation_event_id,status)
+        VALUES($1,1,$2,'in_production'),($1,2,$3,'shipped')`,[execution,event,shipment]);
+      await client.query(`INSERT INTO sourcing_production_shipments(production_order_id,operation_event_id,recorded_quantity,shipped_on)
+        VALUES($1,$2,3,(now() AT TIME ZONE 'Asia/Shanghai')::date)`,[execution,shipment]);
+      await client.query("INSERT INTO digital_order_closures(production_order_id) VALUES($1)",[randomUUID()]);
+      expect(await admit()).toMatchObject({lineId:line});
+      await client.query("INSERT INTO digital_production_resource_lifecycle(source_id,state) VALUES($1,'paused')",[source]);
+      await expect.soft(admit()).rejects.toMatchObject({statusCode:409});
+      await client.query("UPDATE digital_production_resource_lifecycle SET state='active'");
+      expect(await admit()).toMatchObject({lineId:line});
+      await client.query("INSERT INTO digital_production_resource_lifecycle(order_id,state) VALUES($1,'cancelled')",[order]);
+      await expect.soft(admit()).rejects.toMatchObject({statusCode:409});
+      await client.query("DELETE FROM digital_production_resource_lifecycle");
+      await client.query("INSERT INTO digital_order_closures(production_order_id) VALUES($1)",[order]);
+      await expect(admit()).rejects.toMatchObject({statusCode:409});
+    }finally{await client.query("ROLLBACK");client.release();}
+  },30_000);
+
+  it("C3 legacy rework requires the original publication, order audit and this receipt check, with stops taking priority",async()=>{
+    const client=await db.connect();
+    const orderId=randomUUID(),sourceId=randomUUID(),eventId=randomUUID(),receiptId=randomUUID();
+    const scope={orderId,sourceId,inspection:{eventId,receiptId,quantityVersion:receiptId}};
+    const read=()=>readC3ResourceLifecycle(client,scope);
+    try{
+      await client.query("BEGIN");
+      // Projection-only fixtures isolate missing and mismatched historical evidence.
+      // No changes to the suite's actual append-only audit or QC tables.
+      for(const name of ["digital_production_orders","digital_development_first_publications","audit_events",
+        "digital_production_resource_lifecycle","digital_order_closures","digital_production_task_events"]){
+        await client.query(`CREATE TEMP TABLE ${name} ON COMMIT DROP AS SELECT * FROM ${name} WITH NO DATA`);
+      }
+      const publication=randomUUID(),creation=randomUUID();
+      await client.query("INSERT INTO digital_production_orders(production_order_id,source_id,creation_event_id,created_by,source_version) VALUES($1,$2,$3,$4,3)",
+        [orderId,sourceId,creation,candidate]);
+      await client.query("INSERT INTO digital_development_first_publications(source_id,event_id) VALUES($1,$2)",[sourceId,publication]);
+      await client.query(`INSERT INTO digital_production_task_events(event_id,resource_kind,resource_id,event_kind,payload)
+        VALUES($1,'order',$2,'garment_receipt_qc',$3)`,[eventId,orderId,{receiptId,quantityVersion:receiptId}]);
+      const audit=async(id:string,action:string,subject:string,details:object)=>client.query(`INSERT INTO audit_events
+        (id,actor_id,entity_type,entity_id,action,after_state) VALUES($1,$2,'digital_production',$3,$4,$5)`,
+      [id,candidate,subject,action,details]);
+      await audit(publication,"digital_development_first_published",sourceId,{createdBy:candidate,workflowScope:"development_through_paper_v1"});
+      expect(await read()).toBe("unknown");
+      await audit(creation,"digital_order_created",orderId,{sourceId,sourceVersion:3});
+      expect(await read()).toBe("active");
+      expect(await readC3ResourceLifecycle(client,{orderId,sourceId})).toBe("unknown");
+      expect(await readC3ResourceLifecycle(client,{...scope,sourceId:randomUUID()})).toBe("unknown");
+      for(const field of ["eventId","receiptId","quantityVersion"]){
+        expect(await readC3ResourceLifecycle(client,{...scope,inspection:{...scope.inspection,[field]:randomUUID()}})).toBe("unknown");
+      }
+      for(const id of [publication,creation]){
+        await client.query("SAVEPOINT valid_audits");
+        await client.query("UPDATE audit_events SET entity_id=$1 WHERE id=$2",[randomUUID(),id]);
+        expect(await read()).toBe("unknown");
+        await client.query("DELETE FROM audit_events WHERE id=$1",[id]);
+        expect(await read()).toBe("unknown");
+        await client.query("ROLLBACK TO valid_audits");
+      }
+      await client.query("INSERT INTO digital_production_resource_lifecycle(source_id,state) VALUES($1,'paused')",[sourceId]);
+      expect(await read()).toBe("inactive");
+      await client.query("UPDATE digital_production_resource_lifecycle SET state='active'");
+      expect(await read()).toBe("active");
+      await client.query("INSERT INTO digital_production_resource_lifecycle(order_id,state) VALUES($1,'cancelled')",[orderId]);
+      expect(await read()).toBe("inactive");
+      await client.query("DELETE FROM digital_production_resource_lifecycle");
+      await client.query("INSERT INTO digital_order_closures(production_order_id) VALUES($1)",[orderId]);
+      expect(await read()).toBe("inactive");
+    }finally{await client.query("ROLLBACK");client.release();}
+  },30_000);
+
   it("C2 normal formal confirmation, stopped publication, and publication-only merchant lookup", async () => {
     const { source, style, customer } = await seedInstructionOrder(merchandiser, true);
     const base = "/digital-production/sources/" + source;
@@ -927,6 +1057,17 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       expect(preparation.status).toBe(200);
       expect(await preparation.json()).not.toHaveProperty("publishedInstruction");
       expect(await rows()).toEqual(first);
+      // Birth is signed by the actual formal confirmation above. The source
+      // fixture existed before the flag; it must not acquire invented state.
+      const authority=(await db.query(`SELECT resource_kind,resource_id,state,change_event_id FROM digital_production_resource_lifecycle
+        WHERE resource_id IN ($1,$2) ORDER BY resource_kind`,[formalOrderId,source])).rows;
+      expect(authority).toEqual([{resource_kind:"order",resource_id:formalOrderId,state:"active",change_event_id:first[0].event_id}]);
+      expect(await readC3ResourceLifecycle(db,{orderId:formalOrderId,sourceId:source})).toBe("unknown");
+      expect(await readC3ResourceLifecycle(db,{orderId:formalOrderId,sourceId:randomUUID()})).toBe("unknown");
+      await expect(db.query(`INSERT INTO digital_production_resource_lifecycle(resource_kind,resource_id,state,changed_by,change_event_id,reason)
+        VALUES('source',$1,'active',$2,$3,'不得挪用同单正式建单证据')`,[source,candidate,first[0].event_id]))
+        .rejects.toMatchObject({code:"23514"});
+      expect((await request(origin,manager,"/digital-production/lifecycle/order/"+formalOrderId,{action:"pause",reason:"不能提前开放公共办理"},"still-unregistered")).status).toBe(404);
       const after = await absence();
       expect(after).toEqual({ ...before, orders: 1 });
       if (chromium && process.env.DX_C2_ADOPTION_BROWSER_EVIDENCE) {
@@ -934,7 +1075,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
           JSON.stringify({ order, adoption: first[0], before, after, originalReplay: true,
             foreignAuditRejected: true, updateRejected: true, publishingAndReadbackClosed: true }, null, 2) + "\n", { mode: 0o600 });
       }
-    }, true, webPort);
+    }, true, webPort, false, true);
     await withApi("accepting",async origin=>{
       expect(formalOrderId).not.toBe("");
       const path="/digital-production/orders/"+formalOrderId+"/instruction";
@@ -1064,6 +1205,54 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       expect((await db.query(`SELECT version FROM digital_instruction_versions WHERE production_order_id=$1`,[formalOrderId])).rows)
         .toEqual([{version:1}]);
     },true,undefined,true);
+
+    // At this point original order tasks are all terminal/absent. This
+    // exercises the guarded write primitive, without exposing the general
+    // Release route before its open-task activation and closure projection.
+    const scope={orderId:formalOrderId,sourceId:source};
+    const resource={kind:"order",id:formalOrderId} as const;
+    const actor=(actorId:string,role:string)=>({actorId,actorRoles:[role],requestId:randomUUID(),authorizationCapability:"sourcing:view"});
+    const writes=new C3CompletedResourceControl(db);
+    const unrelated=actor(unrelatedMerchandiser,"order_merchandiser"),lead=actor(manager,"production_management");
+    const own=actor(merchandiser,"order_merchandiser");
+    expect(await readC3ResourceLifecycle(db,scope)).toBe("unknown");
+    await expect(writes.control(lead,resource,"resume","缺少原暂停不能直接恢复","no-signed-pause"))
+      .rejects.toMatchObject({statusCode:409});
+    expect(await readC3ResourceLifecycle(db,scope)).toBe("unknown");
+    await expect(writes.control(unrelated,resource,"pause","错单跟单拒绝","c3-denied")).rejects.toMatchObject({statusCode:403});
+    expect(await writes.control(lead,resource,"pause","原晚段暂停","c3-pause")).toEqual({...resource,state:"paused"});
+    expect(await writes.control(lead,resource,"pause","原晚段暂停","c3-pause")).toEqual({...resource,state:"paused"});
+    await expect(writes.control(lead,resource,"pause","不允许同键变更原因","c3-pause")).rejects.toMatchObject({statusCode:409});
+    expect(await readC3ResourceLifecycle(db,scope)).toBe("inactive");
+    expect(await writes.control(own,resource,"resume","原跟单恢复","c3-resume")).toEqual({...resource,state:"active"});
+    expect(await readC3ResourceLifecycle(db,scope)).toBe("unknown");
+    expect(await writes.control(lead,resource,"cancel","原晚段取消","c3-cancel")).toEqual({...resource,state:"cancelled"});
+    await expect(writes.control(lead,resource,"resume","终态不能恢复","c3-terminal")).rejects.toMatchObject({statusCode:409});
+    expect(await readC3ResourceLifecycle(db,scope)).toBe("inactive");
+    // This order has no eligible native dispatch or C3 receipt.
+    // A genuine manager with no original proof must not produce a terminal fact.
+    const closure=new C3SpecialClosurePersistence(db,projectC3Closure);
+    await expect(closure.close(own,formalOrderId,{reason:"无权原跟单",expectedRevision:"a".repeat(64)},"deny-close"))
+      .rejects.toMatchObject({statusCode:403});
+    await expect(closure.close(lead,formalOrderId,{reason:"必须先核原结案依据",expectedRevision:"a".repeat(64)},"no-closure-basis"))
+      .rejects.toMatchObject({statusCode:409});
+    expect((await db.query("SELECT 1 FROM digital_order_closures WHERE production_order_id=$1",[formalOrderId])).rowCount).toBe(0);
+    const rejected=await db.connect();
+    try{
+      await rejected.query("BEGIN");
+      const forgedAudit=randomUUID(),revision="a".repeat(64),reason="隔离反例：无权角色直接写结案";
+      const missing=["原实收未齐"];
+      await rejected.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state)
+        VALUES($1,$2,$3,'digital.order.special_close','digital_production_order',$4,$5)`,
+        [forgedAudit,randomUUID(),merchandiser,formalOrderId,JSON.stringify({revision,reason,outstanding:missing})]);
+      await expect(rejected.query(`INSERT INTO digital_order_closures(production_order_id,reason,outstanding,source_revision,closed_by,audit_event_id)
+        VALUES($1,$2,$3,$4,$5,$6)`,[formalOrderId,reason,JSON.stringify(missing),revision,merchandiser,forgedAudit]))
+        .rejects.toMatchObject({code:"42501"});
+    }finally{await rejected.query("ROLLBACK");rejected.release();}
+    expect((await db.query("SELECT 1 FROM digital_order_closures WHERE production_order_id=$1",[formalOrderId])).rowCount).toBe(0);
+    expect((await db.query(`SELECT action FROM audit_events WHERE entity_id=$1
+      AND action LIKE 'digital.resource.lifecycle.%' ORDER BY action`,[formalOrderId])).rows)
+      .toEqual(["cancel","pause","resume"].map(action=>({action:"digital.resource.lifecycle."+action})));
   }, 90_000);
 
   async function seedStoppedPureTail(branch: true | "changes" | "board" | "return" | "foreign" | "position"){

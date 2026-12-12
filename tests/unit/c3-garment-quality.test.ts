@@ -1,3 +1,4 @@
+import { ReworkV2SubmissionService } from "../../apps/api/src/rework/v2-submission-service.js";
 import { createHash } from "node:crypto";
 import type { Pool } from "pg";
 import { describe, expect, it, vi } from "vitest";
@@ -41,6 +42,9 @@ function qualityFixture({moduleWrite=true,lead=null as string|null,recorded=fals
   if(sql.includes("member_module_can_write"))return {rows:[{allowed:moduleWrite}]};
   if(sql.includes('SELECT 1 FROM app_users'))return {rowCount:1,rows:[{}]};
   if(sql.startsWith("SELECT quality_lead_id"))return {rows:lead?[{quality_lead_id:lead}]:[]};
+  if(sql.includes("source_garment_qc_event_id' AS binding"))return {rows:[{binding:photo}]};
+  if(sql.includes("FROM digital_production_task_events WHERE event_id=$1 AND event_kind='garment_receipt_qc'"))
+    return {rows:[{orderId:"order",receiptId:id,quantityVersion:version,eventId:photo}]};
   if(sql.includes(' AS "receiptId"'))return {rows:[recorded?{...receipt,sourceId:"source",result:{eventId:photo,quantity:2,qualifiedQuantity:1,problem:"一件缝线"}}:receipt]};
   if(sql.includes("FROM digital_production_task_events WHERE event_id="))return {rowCount:1,rows:[{}]};
   if(sql==="BEGIN"||sql==="ROLLBACK"||sql==="COMMIT"||sql.includes("pg_advisory_xact_lock")||sql.startsWith("SELECT id FROM identity_mappings")
@@ -49,7 +53,7 @@ function qualityFixture({moduleWrite=true,lead=null as string|null,recorded=fals
  });
  const release=vi.fn();
  const pool={query,connect:async()=>({query,release})} as unknown as Pool;
- return {service:new C3GarmentQuality(pool,true,undefined,idempotency,lifecycle),query,release};
+ return {pool,service:new C3GarmentQuality(pool,true,undefined,idempotency,lifecycle),query,release};
 }
 
 describe("C3 到仓按原外发只读规则分开查看和办理",()=>{
@@ -131,6 +135,17 @@ describe("C4 原检查边界",()=>{
    expect(await service.read(root,id)).not.toHaveProperty("originalRework");
   }
  });
+ it("原业务停办时能查原图，但不能复检、上传或通过旧请求新建返工",async()=>{
+  const {service,pool}=qualityFixture({recorded:true,lead:actor.actorId,lifecycle:async()=>"inactive"});
+  expect(await service.read(actor,id)).toMatchObject({result:{eventId:photo},canRecord:false,canReinspect:false});
+  expect(await service.canReadPhoto(actor,id,photo,photo)).toBe(true);
+  await expect(service.authorizeUpload(actor,id,version)).rejects.toMatchObject({statusCode:409});
+  const client=await pool.connect();
+  try {
+   await expect(service.lockReworkSource(client,actor,{receiptId:id,orderId:"order",quantityVersion:version,eventId:photo}))
+    .rejects.toMatchObject({statusCode:409});
+  } finally {client.release();}
+ });
  it("权威状态可办但 sourcing 只读时保留检查，不给发起权限",async()=>{
   const lifecycle:GarmentReworkLifecycle=vi.fn(async()=>"active" as const);
   const denied=qualityFixture({moduleWrite:false,recorded:true,lead:actor.actorId,lifecycle}).service;
@@ -138,11 +153,49 @@ describe("C4 原检查边界",()=>{
   expect(await denied.read(actor,id)).not.toHaveProperty("originalRework");
   const allowed=qualityFixture({recorded:true,lead:actor.actorId,lifecycle}).service;
   expect(await allowed.read(actor,id)).toMatchObject({originalRework:{receiptId:id,quantityVersion:version,eventId:photo,maximum:1}});
-  expect(lifecycle).toHaveBeenCalledWith(expect.anything(),{orderId:"order",sourceId:"source"});
+  expect(lifecycle).toHaveBeenCalledWith(expect.anything(),{orderId:"order",sourceId:"source",
+    inspection:{eventId:photo,receiptId:id,quantityVersion:version}});
  });
  it("原入口只信检查身份，禁止前端指定件数和工厂",()=>{
   const proof={orderId:id,receiptId:version,quantityVersion:version,eventId:photo};
   expect(GarmentReworkSourceSchema.safeParse(proof).success).toBe(true);
   expect(GarmentReworkSourceSchema.safeParse({...proof,quantity:2,supplierId:id}).success).toBe(false);
+ });
+});
+
+describe("到仓业务停办时的提交边界",()=>{
+ it.each([false,true])("旧页面提交仍核状态，原键按原回执重放，复检标识 %s",async recorded=>{
+  const originalAck={statusCode:201,response:{eventId:photo,receiptId:id,quantityVersion:version}};
+  const execute=vi.fn((_:unknown,input:{key:string},work:()=>Promise<unknown>)=>
+   input.key==="replay"?Promise.resolve(originalAck):work());
+  const {service,query}=qualityFixture({recorded,lead:actor.actorId,lifecycle:async()=>"inactive",
+   idempotency:{execute} as unknown as IdempotencyService});
+  const input=C3GarmentInspectionInput.parse({...original,reinspection:recorded});
+  await expect(service.record(actor,id,input,"stale-page")).rejects.toMatchObject({
+   statusCode:409,message:expect.stringContaining("已暂停、取消或结案"),
+  });
+  await expect(service.record(actor,id,input,"replay")).resolves.toEqual(originalAck);
+  expect(query.mock.calls.some(([sql])=>sql.includes("INSERT INTO digital_production_task_events"))).toBe(false);
+ });
+});
+
+describe("成衣返工首次送审回执",()=>{
+ const submitter={...actor,authorizationCapability:"rework:initiate"};
+ const saved={reworkOrderId:version,version:4,status:"pending_process_configuration"};
+ function replay(moduleWrite:boolean,recorded:boolean) {
+  const lifecycle=vi.fn(async()=>"inactive" as const);
+  const {pool,service}=qualityFixture({moduleWrite,recorded,lifecycle});
+  const execute=vi.fn(async()=>({statusCode:200,response:saved,reused:true}));
+  const submission=new ReworkV2SubmissionService(pool,"isolated",{execute} as unknown as IdempotencyService,
+    undefined,undefined,undefined,service);
+  return {lifecycle,run:()=>submission.submit(submitter,version,{expectedVersion:3},"original")};
+ }
+ it("原回执不重验当前结案或已变化的检查，仍核同账号原岗位和模块写权限",async()=>{
+  for(const recorded of [true,false]){
+   const {run,lifecycle}=replay(true,recorded);
+   await expect(run()).resolves.toEqual({value:saved,reused:true});
+   expect(lifecycle).not.toHaveBeenCalled();
+  }
+  await expect(replay(false,true).run()).rejects.toMatchObject({statusCode:403});
  });
 });

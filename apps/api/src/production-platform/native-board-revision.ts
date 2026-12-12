@@ -1,3 +1,4 @@
+import {assertSourceCanContinue} from "./c3-resource-lifecycle.js";
 import {tailReturnEvidence} from "./native-tail-return-evidence.js";
 import {createHash,randomUUID} from "node:crypto";
 import type {Pool,PoolClient} from "pg";
@@ -48,6 +49,7 @@ export class NativeBoardRevisions {
   }catch(e){await db.query("ROLLBACK");throw e;}finally{db.release();}
  }
  private async basis(db:PoolClient,actor:Actor,source:string,lock:boolean):Promise<Basis>{
+  if(lock)await assertSourceCanContinue(db,source);
   if(!await active(db,actor,"sample_designer",lock))return missing();
   const rows=(await db.query<Basis>(`SELECT coalesce(latest.round_number,1) round_number,coalesce(latest.document_version,d.version) version,
       coalesce(latest.document,d.document) document,coalesce(latest.material_task_id,d.task_id) material_task_id,o.order_id,

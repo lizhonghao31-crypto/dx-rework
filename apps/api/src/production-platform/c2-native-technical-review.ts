@@ -1,3 +1,4 @@
+import {assertSourceCanContinue} from "./c3-resource-lifecycle.js";
 import {createHash, randomUUID} from "node:crypto";
 import type {Pool, PoolClient} from "pg";
 import {z} from "zod";
@@ -87,6 +88,7 @@ export class C2NativeTechnicalReview {
       const hash = createHash("sha256").update(JSON.stringify(input)).digest("hex");
       const prior = await ledger.readReceipt(actor.actorId, command, key);
       if (prior && prior.payload_hash !== hash) conflict("原操作标识不能用于不同内容");
+      if(!prior)await assertSourceCanContinue(db,source);
       const result = prior ? prior.response as T : await run(db, ledger, scope);
       if (!prior) await ledger.appendReceipt(actor.actorId, command, key, hash, result);
       await db.query("COMMIT");

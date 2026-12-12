@@ -584,6 +584,26 @@ export async function readCurrentPackingForCuts(db: Pick<PoolClient,"query">, cu
    ["2000-01-01","2999-12-31","",cutIds])).rows;
 }
 
+/** Reuse Main's exact current scope, delivery-note denominator, and resolution snapshots. */
+export async function readCurrentC3ClosureTotals(db: Pick<PoolClient,"query">,cutIds:readonly string[]){
+  return (await db.query(`${receivingBoardBaseSql(true)}
+    SELECT substring(totals.group_key from 5) AS "cuttingOrderId",action.receiving_batch_id AS "batch",
+      totals.current_actual_quantity::int AS "receivedQuantity",totals.document_quantity::int AS "documentQuantity",
+      totals.current_defective_quantity::int AS "defectiveQuantity",packing.packing_revision_id AS "packingRevisionId",
+      packing.packing_quantity::int AS "packingQuantity",
+      (SELECT r.resolution_id FROM receiving_difference_resolutions r WHERE r.receiving_batch_id=action.receiving_batch_id
+        AND r.difference_type='receiving' AND r.document_quantity_snapshot=totals.document_quantity
+        AND r.actual_quantity_snapshot=totals.current_actual_quantity
+        AND r.difference_quantity_snapshot=totals.current_actual_quantity-totals.document_quantity
+        ORDER BY r.created_at DESC,r.resolution_id DESC LIMIT 1) AS "receivingResolution",
+      (SELECT r.resolution_id FROM receiving_difference_resolutions r WHERE r.receiving_batch_id=action.receiving_batch_id
+        AND r.difference_type='packing' AND r.packing_revision_id=packing.packing_revision_id
+        AND r.packing_quantity_snapshot=packing.packing_quantity AND r.actual_quantity_snapshot=totals.current_actual_quantity
+        AND r.difference_quantity_snapshot=packing.packing_quantity-totals.current_actual_quantity
+        ORDER BY r.created_at DESC,r.resolution_id DESC LIMIT 1) AS "packingResolution"
+    FROM style_totals totals ${currentPackingJoins} ORDER BY totals.group_key`,["2000-01-01","2999-12-31","",cutIds])).rows;
+}
+
 const validateQuantity = (value: number, label: string, allowZero: boolean): number => {
   if (!Number.isInteger(value) || value < (allowZero ? 0 : 1) || value > 10_000_000) {
     fail(`${label}必须是${allowZero ? "大于等于0" : "大于0"}的整数`);

@@ -30,9 +30,12 @@ export const C3GarmentInspectionInput = z.object({
 });
 export const GarmentReworkSourceSchema=z.object({orderId:z.uuid(),receiptId:z.uuid(),quantityVersion:z.uuid(),eventId:z.uuid()}).strict();
 export type GarmentReworkSource=z.infer<typeof GarmentReworkSourceSchema>;
-// No production lifecycle implementation exists on this integration base. An
-// unconfigured instance has no native rework entry or permission to submit it.
-export type GarmentReworkLifecycle=(db:DB,scope:{orderId:string;sourceId:string})=>Promise<"active"|"inactive"|"unknown">;
+// Without the authoritative lifecycle both creation and first submission stay disabled.
+export type GarmentLifecycleScope=Readonly<{
+  orderId:string;sourceId:string;
+  inspection?:Readonly<{eventId:string;receiptId:string;quantityVersion:string}>;
+}>;
+export type GarmentReworkLifecycle=(db:DB,scope:GarmentLifecycleScope)=>Promise<"active"|"inactive"|"unknown">;
 export const C3QualityLeadInput=z.object({expectedVersion:z.number().int().nonnegative(),qualityLeadId:z.uuid().nullable()}).strict();
 export const c3ArrivalQualityPhoto="digital_garment_receipt_qc";
 const conflict=(message:string):never=>{throw new ApplicationError("CONFLICT",message,409);};
@@ -103,6 +106,10 @@ export async function readC3PackingReceiptFacts(db: DB, cutIds: readonly string[
     FROM (${receiptQuery(false,true)} AND cut.cutting_order_id=ANY($1::uuid[])) receipt`,[cutIds])).rows;
 }
 
+export async function hasC3Arrival(db:DB,orderId:string){
+  return Boolean((await db.query(receiptQuery(false,true)+" AND o.production_order_id=$1 LIMIT 1",[orderId])).rowCount);
+}
+
 export class C3GarmentQuality {
   constructor(private readonly pool: Pool, private readonly enabled: boolean,
     private readonly events = new OperationEventRepository(), private readonly idempotency = new IdempotencyService(),
@@ -111,12 +118,23 @@ export class C3GarmentQuality {
   private async canStartRework(db:DB,actor:TrustedActorContext,r:Receipt){
     return this.garmentReworkConfigured&&!!r.result?.eventId&&r.result.quantity===r.quantity
       &&r.result.qualifiedQuantity<r.quantity&&Boolean(r.result.problem.trim())&&await this.writeAllowed(db,actor)
-      &&await this.reworkLifecycle?.(db,{orderId:r.orderId,sourceId:r.sourceId})==="active";
+      &&await this.reworkLifecycle?.(db,{orderId:r.orderId,sourceId:r.sourceId,
+        inspection:{eventId:r.result.eventId,receiptId:r.receiptId,quantityVersion:r.quantityVersion}})==="active";
   }
-  async lockReworkSource(db:PoolClient,actor:TrustedActorContext,input:GarmentReworkSource){
+  private async lockReworkActor(db:PoolClient,actor:TrustedActorContext){
     if(!this.garmentReworkConfigured)return conflict("成衣原返工入口未启用");
     await new TaskLifecycleRepository(db).holdLifecycleLock();
     if(!await this.role(db,actor,true)||!await this.writeAllowed(db,actor))return denied();
+  }
+  async authorizeReworkReplay(db:PoolClient,actor:TrustedActorContext,input:GarmentReworkSource){
+    await this.lockReworkActor(db,actor);
+    // Retain the original receipt and access boundary even after a correction
+    // to zero. A completed submission does not need a currently open defect.
+    const original=(await db.query<Receipt>(receiptQuery(false,true)+" AND r.receipt_id=$1",[input.receiptId])).rows[0];
+    if(!original||original.orderId!==input.orderId||!await this.technicalScope(db,actor,original))return denied();
+  }
+  async lockReworkSource(db:PoolClient,actor:TrustedActorContext,input:GarmentReworkSource){
+    await this.lockReworkActor(db,actor);
     const prior=await this.authorizedReceipt(db,actor,input.receiptId);
     await db.query("SELECT pg_advisory_xact_lock(hashtext($1))",[`cutting:${prior.cuttingOrderId}`]);
     await db.query("SELECT 1 FROM sourcing_cases WHERE sourcing_case_id=$1 FOR UPDATE",[prior.caseId]);
@@ -219,9 +237,13 @@ export class C3GarmentQuality {
     if(!receipt||!await this.technicalScope(db,actor,receipt))return denied();
     return receipt;
   }
+  private async stopped(db:DB,r:Receipt) {
+    return await this.reworkLifecycle?.(db,{orderId:r.orderId,sourceId:r.sourceId})==="inactive";
+  }
   async authorizeUpload(actor:TrustedActorContext,id:string,quantityVersion:string){
     if(!await this.role(this.pool,actor)||!await this.writeAllowed(this.pool,actor))return denied();
     const r=await this.authorizedReceipt(this.pool,actor,id);
+    if(await this.stopped(this.pool,r))conflict("订单或开发来源已暂停、取消或结案");
     if(r.quantityVersion!==quantityVersion)conflict("本批实收数量版本已变，请重新读取");
   }
   async canReadPhoto(actor:TrustedActorContext,id:string,eventId:string,attachmentId:string){
@@ -235,7 +257,7 @@ export class C3GarmentQuality {
   async read(actor: TrustedActorContext,id:string){
     if(!await this.role(this.pool,actor))return denied();
     const r=await this.authorizedReceipt(this.pool,actor,id,true);
-    const writable=await this.writeAllowed(this.pool,actor);
+    const writable=await this.writeAllowed(this.pool,actor)&&!await this.stopped(this.pool,r);
     return { receiptId:r.receiptId,viewerId:actor.actorId,quantityVersion:r.quantityVersion,orderNumber:r.orderNumber,poNumber:r.poNumber,
       color:r.color,supplierName:r.supplierName,quantity:r.quantity,receivedAt:r.receivedDate?null:r.receivedAt,receivedDate:r.receivedDate,
       result:r.result,canRecord:!r.result&&writable,canReinspect:!!r.result&&writable,
@@ -266,6 +288,7 @@ export class C3GarmentQuality {
         await db.query("SELECT 1 FROM receiving_receipts WHERE receipt_id=$1 FOR UPDATE",[id]);
         await db.query("SELECT 1 FROM receiving_batches WHERE receiving_batch_id=$1 FOR UPDATE",[prior.batchId]);
         const current=await this.authorizedReceipt(db,actor,id);
+        if(await this.stopped(db,current))conflict("订单或开发来源已暂停、取消或结案");
         if(current.quantityVersion!==input.quantityVersion)
           throw new ApplicationError("CONFLICT","本批实收数量版本已变，请重新读取",409);
         // Only a new write reaches this guard, under the existing receipt locks.
@@ -309,7 +332,7 @@ export class C3GarmentQuality {
     const rows=(await this.pool.query<Receipt>(receiptQuery()+(todoId?" AND e.event_id=$1":"")+" ORDER BY r.received_at DESC,r.receipt_id",params)).rows;
     const pending:TodoResponse[]=[];
     for(const row of rows){
-      if(row.result||!await this.technicalScope(this.pool,actor,row))continue;
+      if(row.result||!await this.technicalScope(this.pool,actor,row)||await this.stopped(this.pool,row))continue;
       const now=row.receivedAt.toISOString();
       pending.push({todoId:row.eventId,sourceEventId:row.eventId,sourceAction:"receiving.receipt.create",
         category:"digital_garment_quality",taskTitle:"办理成衣到仓质检",todoType:"business_action",

@@ -1,7 +1,9 @@
 import {NativeDevelopmentWash} from "./production-platform/native-development-wash.js";
 import {NativeDevelopmentCraftCatalog} from "./production-platform/native-development-craft-catalog.js";
 import { NativeTailPatch } from "./production-platform/native-tail-patch.js";
-import { C3GarmentQuality } from "./receiving/c3-garment-quality.js";
+import {C3CompletedResourceControl,C3SpecialClosurePersistence,readC3ResourceLifecycle} from "./production-platform/c3-resource-lifecycle.js";
+import {projectC3Closure} from "./receiving/c3-closure-basis.js";
+import { C3GarmentQuality,hasC3Arrival } from "./receiving/c3-garment-quality.js";
 import { C3GarmentReceiving } from "./receiving/c3-garment-receiving.js";
 import { C2NativeBulkPreparation, syncC2WarehousePreshrink } from "./production-platform/c2-native-bulk-preparation.js";
 import { C2NativeCuttingReadiness } from "./production-platform/c2-native-cutting-readiness.js";
@@ -196,10 +198,14 @@ const nativeTechnicalReview = showOriginalReview
     undefined,!nativeTailReviewLocal&&!continuePublishedPureReview,continueAdmittedReview||continuePublishedPureReview,continuePublishedPureReview) : undefined;
 const nativeInstructionBasis=nativeTechnicalReview;
 // Warehouse arrival checks can be released for already-authorized receipts
-// without enabling new formal orders, sourcing, cutting or native rework.
+// without enabling new formal orders, sourcing or cutting.
 const warehouseArrivalQuality = pilotMode!=="off" && config.firstWarehouseArrivalQualityPilotEnabled;
 const productionClosure = new ProductionClosureService(database,rootAuthority,undefined,undefined,nativeCutting||warehouseArrivalQuality);
-const garmentQuality = new C3GarmentQuality(database,nativeCutting||warehouseArrivalQuality);
+const garmentQuality = new C3GarmentQuality(database,nativeCutting||warehouseArrivalQuality,
+  undefined,undefined,warehouseArrivalQuality?readC3ResourceLifecycle:undefined);
+// Both native draft creation and its first V2 submission must use the same
+// configured C3 authority. Until it has a real lifecycle resolver both stay off.
+const garmentReworkAuthority = garmentQuality.garmentReworkConfigured ? garmentQuality : undefined;
 const developmentCraft=pilotMode==="off"?undefined:new NativeDevelopmentCraftService(database);
 const digitalTodos = nativeDevelopmentTodos ? {
   todos: async (actor: Parameters<typeof nativeDevelopmentTodos.todos>[0]) => [
@@ -223,7 +229,7 @@ const firstDevelopmentReservation = pilotMode === "off" || !nativeDevelopmentTod
   service: new FirstDevelopmentReservation(database, {
     mode: async () => pilotMode,
     acceptsNewOrderTime: async client => Boolean(await currentFirstDevelopmentCompanyStandard(client)),
-  }, undefined, { patternOrders }),
+  }, undefined, { patternOrders, recordC3LifecycleBirth:warehouseArrivalQuality }),
   attachments,
   initialCraft:new NativeInitialCraftFlow(database),
   wash:new NativeDevelopmentWash(database),
@@ -240,7 +246,7 @@ const firstDevelopmentReservation = pilotMode === "off" || !nativeDevelopmentTod
     continueAdmittedReview,continuePublishedPureReview,true,nativeTailPatch),
   ...(nativeTechnicalReview?{technicalReview:nativeTechnicalReview}:{}),
   paper: new FirstDevelopmentPaper(database),
-  ...(config.firstFormalOrderPilotEnabled?{formal:{orders:new FormalOrderService(database),commercial:new FormalCommercialService(database,undefined,sourcingIntake),instruction:new FirstInstructionDraftService(database,nativeInstructionBasis,true,nativeInstructionPublish),
+  ...(config.firstFormalOrderPilotEnabled?{formal:{orders:new FormalOrderService(database,undefined,warehouseArrivalQuality),commercial:new FormalCommercialService(database,undefined,sourcingIntake),instruction:new FirstInstructionDraftService(database,nativeInstructionBasis,true,nativeInstructionPublish),
     preparationMaterial:new NativePreparationMaterialService(database),warehouseFabric:new C2NativeWarehouseFabric(database,undefined,nativeCutting?syncC2WarehousePreshrink:undefined),
     ...(nativeCutting?{bulkPreparation:new C2NativeBulkPreparation(database,true),cuttingReadiness:new C2NativeCuttingReadiness(database),technicalReportFiles:attachments,
       warehouseCuttingReadback:true,warehouseDispatch:sourcingProductionService,accessories:new C2NativeAccessoryReadiness(database)}:{})}}:{}),
@@ -264,6 +270,7 @@ const reworkService = new ReworkInitiationService(
   undefined,
   todoProjection,
   todoService,
+  garmentReworkAuthority,
 );
 const reworkSupplyContextService = new ReworkSupplyContextService(
   database,
@@ -280,6 +287,7 @@ const reworkV2SubmissionService = new ReworkV2SubmissionService(
   undefined,
   undefined,
   todoProjection,
+  garmentReworkAuthority,
 );
 const reworkBusinessDetailService = new ReworkBusinessDetailService(database);
 const inspectionImageExtractor = new InspectionImageExtractionService({
@@ -349,6 +357,8 @@ const app = buildApp({
     service: receivingService,
     garmentReceiving,
     garmentQuality,
+    ...(warehouseArrivalQuality?{arrivalControl:new C3CompletedResourceControl(database,hasC3Arrival),
+      arrivalClosure:new C3SpecialClosurePersistence(database,projectC3Closure)}:{}),
     garmentQualityFiles: attachments,
     root: rootAuthority,
   },
