@@ -40,7 +40,8 @@ import {
   type PendingSubmitAttempt,
 } from "./rework-submission.js";
 import { SearchSelect } from "./search-select.js";
-import { alertInApp, confirmInApp } from "./system-dialog.js";
+import { alertInApp, confirmInApp, promptInApp } from "./system-dialog.js";
+import { isOriginalGarmentDraft } from "./rework-initiation-access.js";
 import "./rework-v2-form.css";
 
 const { apiUrl, pageUrl } = createWebUrls(import.meta.env.BASE_URL);
@@ -413,6 +414,29 @@ export function ReworkInitiationV2Form({
     ? order?.attachmentIds.length ?? existingAttachmentCount
     : images.length;
   const historicalValue=(label:string)=>history?.find(field=>field.label===label)?.value ?? "—";
+  const canCancelOriginalDraft = embedded && !history && moduleWritable === true
+    && order?.reworkOrderId === reworkOrderId && isOriginalGarmentDraft(order);
+  const cancelOriginalDraft = async () => {
+    if (!canCancelOriginalDraft || !order || busy || uploading) return;
+    setBusy(true);
+    try {
+      const reason = (await promptInApp("请输入取消原因"))?.trim();
+      if (!reason) return;
+      const cancelled = await request(`rework-orders/${order.reworkOrderId}/cancel`, ReworkOrderResponseSchema, {
+        method: "POST",
+        headers: { "idempotency-key": createClientRequestId() },
+        body: JSON.stringify({ expectedVersion: order.version, reason }),
+      });
+      setOrder(cancelled);
+      pendingSubmit.current = null;
+      setMessage("原质检返工草稿已取消，历史记录继续保留。");
+      await onOrderChanged?.();
+    } catch (error: unknown) {
+      setMessage(error instanceof Error ? error.message : "取消原质检返工草稿失败");
+    } finally {
+      setBusy(false);
+    }
+  };
   const canUseOtherCraft = !isFinishing && ((!reworkOrderId && !order) || order?.specialProcessType != null);
   const displayedMode = history
     ? historicalValue("工艺类型") === "其他工艺" ? "other_craft" : historicalValue("需要整查") === "是" ? "inspection" : "none"
@@ -823,6 +847,8 @@ export function ReworkInitiationV2Form({
 
     {!history && <div className="rework-v2-action-area">
       <div className="rework-v2-actions">
+        {canCancelOriginalDraft ? <Button type="button" disabled={busy || uploading}
+          onClick={() => void cancelOriginalDraft()}>取消原质检返工草稿</Button> : null}
         {!isFinishing ? <Button
           type="button"
           disabled={busy || uploading || (Boolean(reworkOrderId) && !order)}

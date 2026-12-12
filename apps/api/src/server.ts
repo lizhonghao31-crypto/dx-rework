@@ -200,6 +200,9 @@ const nativeInstructionBasis=nativeTechnicalReview;
 const warehouseArrivalQuality = pilotMode!=="off" && config.firstWarehouseArrivalQualityPilotEnabled;
 const productionClosure = new ProductionClosureService(database,rootAuthority,undefined,undefined,nativeCutting||warehouseArrivalQuality);
 const garmentQuality = new C3GarmentQuality(database,nativeCutting||warehouseArrivalQuality);
+// Both native draft creation and its first V2 submission must use the same
+// configured C3 authority. Until it has a real lifecycle resolver both stay off.
+const garmentReworkAuthority = garmentQuality.garmentReworkConfigured ? garmentQuality : undefined;
 const developmentCraft=pilotMode==="off"?undefined:new NativeDevelopmentCraftService(database);
 const digitalTodos = nativeDevelopmentTodos ? {
   todos: async (actor: Parameters<typeof nativeDevelopmentTodos.todos>[0]) => [
@@ -264,6 +267,7 @@ const reworkService = new ReworkInitiationService(
   undefined,
   todoProjection,
   todoService,
+  garmentReworkAuthority,
 );
 const reworkSupplyContextService = new ReworkSupplyContextService(
   database,
@@ -280,6 +284,7 @@ const reworkV2SubmissionService = new ReworkV2SubmissionService(
   undefined,
   undefined,
   todoProjection,
+  garmentReworkAuthority,
 );
 const reworkBusinessDetailService = new ReworkBusinessDetailService(database);
 const inspectionImageExtractor = new InspectionImageExtractionService({
