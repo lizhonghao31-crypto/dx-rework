@@ -16,12 +16,18 @@ export const TodoRouteDescriptorSchema = z.object({
     "sample_detail",
     "pattern_room_order",
     "supplier_onboarding",
+    "digital_production_task",
+    "digital_development_craft_quote",
+    "garment_receipt_quality",
   ]),
   entityId: TodoIdSchema,
   /** External-responsibility routes name a case but open in its rework order. */
   reworkOrderId: TodoIdSchema.optional(),
   todoId: TodoIdSchema,
   roundId: TodoIdSchema.optional(),
+  developmentRound: z.number().int().positive().optional(),
+  craftRowId:TodoIdSchema.optional(),
+  craftAttemptId:TodoIdSchema.optional(),
   contractReturn: z.object({
     documentId: TodoIdSchema,version:z.number().int().positive(),supplierName:z.string().min(1),source:z.enum(["price_reapplication","schedule_change"]),
   }).strict().optional(),
@@ -82,6 +88,7 @@ export const TodoOrderContextSchema = z.object({
 
 export const TodoResponseSchema = z.object({
   todoId: TodoIdSchema,
+  taskTitle: z.string().min(1).max(200).optional(),
   todoType: TodoTypeSchema,
   category: z.string().min(1).max(120),
   sourceEventId: TodoIdSchema,
@@ -135,7 +142,7 @@ export const TodoRoutingExceptionSchema = z.object({
   updatedAt: z.string().datetime(),
 }).strict();
 
-export const TodoModuleSchema = z.enum(["rework", "sourcing", "production", "samples", "pattern_room", "suppliers"]);
+export const TodoModuleSchema = z.enum(["rework", "sourcing", "production", "samples", "pattern_room", "suppliers", "digital_production"]);
 
 export const TodoModuleCountsSchema = z.object({
   rework: z.number().int().nonnegative(),
@@ -144,6 +151,7 @@ export const TodoModuleCountsSchema = z.object({
   samples: z.number().int().nonnegative().optional(),
   pattern_room: z.number().int().nonnegative().optional(),
   suppliers: z.number().int().nonnegative().optional(),
+  digital_production: z.number().int().nonnegative().optional(),
 }).strict();
 
 export const TodoListResponseSchema = z.object({

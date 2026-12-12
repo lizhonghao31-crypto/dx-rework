@@ -52,6 +52,10 @@ type RepeatOrder = Readonly<{
   actualCutCount?: number;
   styleConflictCount?: number;
 }>;
+type PendingSelection = CuttingOption & {
+  receivingBatchId: string | null; documentQuantity: number | null; deliveryNotes: ReceivingDeliveryNote[];
+  orderNumber: string; poNumber: string; executionId: string;
+};
 type RepeatOptions = Readonly<{ orders: readonly RepeatOrder[] }>;
 type Receipt = Readonly<{
   receiptId: string;
@@ -140,6 +144,12 @@ const uploadReceivingImage = async (source: File): Promise<string> => {
 };
 
 export function ReceivingPage() {
+  const [pendingAllocation] = useState(() => new URLSearchParams(window.location.search).get("pendingAllocation"));
+  const [pendingSelection,setPendingSelection] = useState<PendingSelection|null>(null);
+  const [pendingError,setPendingError] = useState("");
+  const pendingBoard=pageUrl("/ui/orders")+"?view=pending";
+  const from=new URLSearchParams(window.location.search).get("returnTo");
+  const pendingReturn=from?.startsWith(pendingBoard+"&") ? from : pendingBoard;
   const [open, setOpen] = useState(false);
   const [backfill, setBackfill] = useState(false);
   const [repeat, setRepeat] = useState(false);
@@ -179,6 +189,28 @@ export function ReceivingPage() {
   const previewUrls = useRef(new Set<string>());
 
   useEffect(() => {
+    if (!pendingAllocation) return;
+    const abort = new AbortController();
+    void requestJson<PendingSelection>("receiving/pending/selection?"+new URLSearchParams({scope:pendingAllocation}),{method:"GET",signal:abort.signal})
+      .then(selection=>{
+        if(abort.signal.aborted) return;
+        setPendingSelection(selection);
+        setStyleNo(selection.styleNo);
+        setOpen(true);
+        if(selection.receivingBatchId) {
+          setRepeat(true);
+          setRepeatQuery(selection.styleNo);
+          setSelectedRepeatOrder({...selection,receivingBatchId:selection.receivingBatchId,documentQuantity:selection.documentQuantity??0});
+          setNoteReceiptId(selection.deliveryNotes[0]?.receiptId??"");
+        } else {
+          setSelectedCutting(selection);
+        }
+      }).catch((cause: unknown)=>{if(!abort.signal.aborted)setPendingError(cause instanceof Error?cause.message:"原待收范围未读到");});
+    return () => abort.abort();
+  },[pendingAllocation]);
+
+  useEffect(() => {
+    if (pendingAllocation) return;
     const needle = debouncedRepeatQuery.trim();
     if (!repeat || !repeatSource || needle.length < 4) {
       setRepeatOrders([]);
@@ -214,8 +246,9 @@ export function ReceivingPage() {
       })
       .finally(() => { if (!controller.signal.aborted) setRepeatSearching(false); });
     return () => { controller.abort(); };
-  }, [repeat, repeatSource, debouncedRepeatQuery]);
+  }, [pendingAllocation, repeat, repeatSource, debouncedRepeatQuery]);
   useEffect(() => {
+    if (pendingAllocation) return;
     const needle = debouncedStyleNo.trim();
     if (!open || repeat || needle.length < 4) {
       setCuttingOptions([]);
@@ -249,7 +282,7 @@ export function ReceivingPage() {
       if (!controller.signal.aborted) setCuttingSearching(false);
     });
     return () => controller.abort();
-  }, [open, repeat, debouncedStyleNo]);
+  }, [pendingAllocation, open, repeat, debouncedStyleNo]);
 
   useEffect(() => () => {
     for (const previewUrl of previewUrls.current) URL.revokeObjectURL(previewUrl);
@@ -337,6 +370,7 @@ export function ReceivingPage() {
           ...(selectedRepeatOrder.cuttingOrderId
             ? { cuttingOrderId: selectedRepeatOrder.cuttingOrderId }
             : {}),
+          ...(pendingAllocation ? { pendingAllocation } : {}),
           receivingBatchId: selectedRepeatOrder.receivingBatchId,
           source: repeatSource,
           ...(selectedNote ? { deliveryNoteReceiptId: selectedNote.receiptId } : {}),
@@ -380,7 +414,7 @@ export function ReceivingPage() {
     if (submitting.current) return;
     submitting.current = true;
     setBusy(true);
-    if (!backfill && trimmedStyle.length >= 4) {
+    if (!pendingAllocation && !backfill && trimmedStyle.length >= 4) {
       try {
         const options = await requestJson<RepeatOptions>(`receiving/repeat-options?${new URLSearchParams({ q: trimmedStyle }).toString()}`, { method: "GET" });
         if (options.orders.some((order) => order.styleNo.trim().toUpperCase() === trimmedStyle.toUpperCase())) {
@@ -425,6 +459,7 @@ export function ReceivingPage() {
           ...(selectedCutting
             ? { cuttingOrderId: selectedCutting.cuttingOrderId }
             : { styleNo: trimmedStyle }),
+          ...(pendingAllocation ? { pendingAllocation } : {}),
           documentQuantity: documentCount,
           goodQuantity: goodCount,
           defectiveQuantity: defectiveCount,
@@ -470,7 +505,10 @@ export function ReceivingPage() {
     <a className="dx-button dx-button--secondary receiving-order-link" href={pageUrl("/ui/orders?returnTo=%2Fui%2Freceiving")}>查看订货回货</a>
     <section className="receiving-hero">
       <div className="receiving-brand">达兴 · 仓库收货</div>
-      {!open ? (
+      {pendingAllocation && <a href={pendingReturn}>返回待收货</a>}
+      {pendingSelection && <p>{pendingSelection.orderNumber} · PO {pendingSelection.poNumber} · {pendingSelection.supplierName}</p>}
+      {pendingAllocation && !open ? (pendingError ? <p role="alert">{pendingError}</p> : !pendingSelection ? <p role="status">读取原待收范围…</p> : null)
+        : !open ? (
         <div className="receiving-entry-actions">
           <button className="receiving-start" type="button" onClick={() => { setRepeat(false); setRepeatSource(null); setBackfill(false); setOpen(true); setMessage(""); }}>
             <span aria-hidden="true">＋</span>
@@ -519,7 +557,7 @@ export function ReceivingPage() {
                 inputMode="text"
                 placeholder="输入完整款号或末尾至少4位"
                 value={repeatQuery}
-                disabled={busy}
+                disabled={busy||Boolean(pendingAllocation)}
                 onFocus={() => setRepeatMenuOpen(true)}
                 onBlur={() => window.setTimeout(() => setRepeatMenuOpen(false), 120)}
                 onChange={(event) => {
@@ -613,7 +651,7 @@ export function ReceivingPage() {
                 inputMode="text"
                 placeholder="输入完整款号或末尾至少4位"
                 value={styleNo}
-                disabled={busy}
+                disabled={busy||Boolean(pendingAllocation)}
                 onFocus={() => setStyleMenuOpen(true)}
                 onBlur={() => window.setTimeout(() => setStyleMenuOpen(false), 120)}
                 onChange={(event) => {

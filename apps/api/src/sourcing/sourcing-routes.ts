@@ -8,7 +8,7 @@ import { registerProductionReportingRoutes } from "./production-reporting-routes
 import type { ProductionReportingService } from "./production-reporting-service.js";
 import {
   CorrectSourcingCaseSchema, ReturnSourcingCaseSchema,
-  CreateSourcingCaseSchema,
+  CreateSourcingCaseSchema, SourcingDigitalBudgetPreviewSchema,
   CorrectSourcingBudgetPriceSchema,
   SourcingHistoryNodeSchema,
   ReviseSourcingStylesSchema,
@@ -109,12 +109,9 @@ export function registerSourcingRoutes(
     if (!root && !user.capabilities.includes("sourcing:view")) {
       throw new ApplicationError("FORBIDDEN", "无权查看报价选厂数据", 403);
     }
-    return businessActor(
-      dependencies.root,
-      user,
-      request.id,
-      "sourcing:view",
-    );
+    const actor=await businessActor(dependencies.root,user,request.id,"sourcing:view");
+    if(scopedCaseId)await dependencies.service.assertC1CaseScope(actor,scopedCaseId);
+    return actor;
   };
 
   const regularReader = async (request: FastifyRequest) => {
@@ -386,6 +383,11 @@ export function registerSourcingRoutes(
       typeof request.query.q === "string" ? request.query.q : "",
     ));
 
+  app.get<{Params:{productionOrderId:string}}>("/sourcing/digital-budgets/:productionOrderId",async request =>
+    SourcingDigitalBudgetPreviewSchema.parse(await dependencies.service.previewDigitalBudget(
+      await actionActor(request,"order_merchandiser","sourcing:inquiry:create"),caseId(request.params.productionOrderId),
+    )));
+
   app.post("/sourcing/cases", async (request, reply) => {
     const parsed = CreateSourcingCaseSchema.safeParse(request.body);
     const data = parsed.success
@@ -597,20 +599,23 @@ export function registerSourcingRoutes(
 
     app.post<{ Params: { sourcingCaseId: string } }>(
       "/sourcing/cases/:sourcingCaseId/contract/generate",
-      async (request) => SourcingContractStateResponseSchema.parse(
-        await dependencies.contracts!.generateIfReady(
-          await actionActor(request, "order_merchandiser", "sourcing:contract:record"),
-          caseId(request.params.sourcingCaseId),
-        ),
-      ),
+      async (request) => {
+        const parsed=z.object({expectedContractDocumentId:z.string().uuid()}).strict().safeParse(request.body);
+        if (!parsed.success) return validationError("请指定页面显示的失败合同版本");
+        return SourcingContractStateResponseSchema.parse(await dependencies.contracts!.retryFailed(
+          await actionActor(request,"order_merchandiser","sourcing:contract:record"),
+          caseId(request.params.sourcingCaseId),parsed.data.expectedContractDocumentId,
+        ));
+      },
     );
   }
 
   if (dependencies.contractReturns) {
-    app.get<{ Params: { sourcingCaseId: string } }>(
+    app.get<{ Params: { sourcingCaseId: string }; Querystring: { includeSaveConfirmation?: string } }>(
       "/sourcing/cases/:sourcingCaseId/contract-return",
       async (request) => SourcingContractReturnResponseSchema.parse(
-        await dependencies.contractReturns!.get(await readActor(request,caseId(request.params.sourcingCaseId)),caseId(request.params.sourcingCaseId)),
+        await dependencies.contractReturns!.get(await readActor(request,caseId(request.params.sourcingCaseId)),
+          caseId(request.params.sourcingCaseId),request.query.includeSaveConfirmation==="1"),
       ),
     );
     app.post<{ Params: { sourcingCaseId: string } }>(

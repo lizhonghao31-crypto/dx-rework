@@ -4,6 +4,17 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { build } from 'vite';
 
+async function mountContractWorkspace(app,output) {
+  await build({ configFile: false, logLevel: 'error', oxc: { jsx: { runtime: 'automatic', development: false } },
+    define: { 'import.meta.env.BASE_URL': '"/"', 'process.env.NODE_ENV': '"production"' },
+    build: { outDir: output, lib: { entry: resolve('tests/fixtures/contract-transfer-delivery.tsx'), name: 'ContractTransfer', formats: ['iife'] } } });
+  const files = await readdir(output);
+  const js = await readFile(join(output, files.find(name => name.endsWith('.js'))), 'utf8');
+  const css = await readFile(join(output, files.find(name => name.endsWith('.css'))), 'utf8');
+  app.get('/ui/sourcing/orders/:id', (_request, reply) => reply.type('text/html; charset=utf-8').send(
+    `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><div id="root"></div><script>${js.replace(/<\/script/gi, '<\\/script')}</script></html>`));
+}
+
 // Called by the PostgreSQL sourcing suite. Only test login is supplied by the fixture.
 export async function checkContractScheduleInBrowser(app, caseId, previous, stored, release) {
   const { chromium } = await import(process.env.PLAYWRIGHT_IMPORT || 'playwright');
@@ -11,14 +22,7 @@ export async function checkContractScheduleInBrowser(app, caseId, previous, stor
   const evidence = process.env.SOURCING_SCHEDULE_EVIDENCE_DIR;
   let browser;
   try {
-    await build({ configFile: false, logLevel: 'error', oxc: { jsx: { runtime: 'automatic', development: false } },
-      define: { 'import.meta.env.BASE_URL': '"/"', 'process.env.NODE_ENV': '"production"' },
-      build: { outDir: output, lib: { entry: resolve('tests/fixtures/contract-transfer-delivery.tsx'), name: 'ContractTransfer', formats: ['iife'] } } });
-    const files = await readdir(output);
-    const js = await readFile(join(output, files.find(name => name.endsWith('.js'))), 'utf8');
-    const css = await readFile(join(output, files.find(name => name.endsWith('.css'))), 'utf8');
-    app.get('/ui/sourcing/orders/:id', (_request, reply) => reply.type('text/html; charset=utf-8').send(
-      `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><div id="root"></div><script>${js.replace(/<\/script/gi, '<\\/script')}</script></html>`));
+    await mountContractWorkspace(app,output);
     const origin = await app.listen({ host: '127.0.0.1', port: 0 });
     browser = await chromium.launch({ headless: true,
       ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ['--no-sandbox'] });
@@ -145,5 +149,41 @@ export async function checkContractScheduleInBrowser(app, caseId, previous, stor
     release();
     await browser?.close();
     await rm(output, { recursive: true, force: true });
+  }
+}
+
+export async function checkContractRetryInBrowser(app,caseId,expectedContractDocumentId,assertStaleUnchanged) {
+  const { chromium }=await import(process.env.PLAYWRIGHT_IMPORT||'playwright');
+  const output=await mkdtemp(join(tmpdir(),'dx-contract-exact-retry-'));
+  let browser;
+  try {
+    await mountContractWorkspace(app,output);
+    const origin=await app.listen({host:'127.0.0.1',port:0});
+    await assertStaleUnchanged();
+    browser=await chromium.launch({headless:true,
+      ...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
+    const detail=origin+'/ui/sourcing/orders/'+caseId+'?nativeCase='+caseId;
+    const open=async(role)=>{
+      const context=await browser.newContext();
+      await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+      await context.addCookies([{name:'dx_rework_session',value:role,url:origin}]);
+      const page=await context.newPage();
+      await page.goto(detail);
+      await page.locator('.sourcing-contract-bar').waitFor();
+      return page;
+    };
+    const management=await open('management');
+    assert.equal(await management.getByRole('button',{name:'重试生成',exact:true}).count(),0);
+    const merch=await open('merch');
+    const post=merch.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/contract/generate'));
+    await merch.getByRole('button',{name:'重试生成',exact:true}).click();
+    const recovered=await post;
+    assert.deepEqual(recovered.request().postDataJSON(),{expectedContractDocumentId});
+    assert.equal(recovered.status(),200,await recovered.text());
+    assert.equal((await recovered.json()).item.sourcingContractDocumentId,expectedContractDocumentId);
+    await merch.getByRole('link',{name:'下载合同',exact:true}).waitFor();
+  } finally {
+    await browser?.close();
+    await rm(output,{recursive:true,force:true});
   }
 }

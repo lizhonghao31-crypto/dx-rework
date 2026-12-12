@@ -30,8 +30,9 @@ export class WorkerAwareAccessMasterDataService extends AccessMasterDataService 
   constructor(
     private readonly operationalDatabase: Pool,
     corporationId: string,
+    options: { firstDevelopmentClerkAssignable?: boolean } = {},
   ) {
-    super(operationalDatabase, corporationId);
+    super(operationalDatabase, corporationId, undefined, options.firstDevelopmentClerkAssignable);
   }
 
   override async assignRole(

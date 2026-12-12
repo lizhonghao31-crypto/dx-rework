@@ -4761,6 +4761,56 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     expect((await database.query("SELECT * FROM sourcing_decisions WHERE sourcing_case_id=$1 AND decision_version>1",[other])).rows).toHaveLength(1);
   });
 
+  it("retries exactly the originally displayed failed contract through the original browser action", async () => {
+    const failedWrite=vi.spyOn(contractStorage,"writeImmutable").mockRejectedValueOnce(new Error("TEST first contract write interrupted"));
+    let id:string;
+    try { id=await reviewedContractCase("EXACT-ORIGINAL-CONTRACT-RETRY"); }
+    finally { failedWrite.mockRestore(); }
+    const failed=(await contractService.getCurrent(rootActor(),id)).item!;
+    expect(failed.status).toBe("generation_failed");
+    const snapshot=async()=>({
+      docs:(await database.query("SELECT sourcing_contract_document_id,contract_number,contract_version,status,pdf_attachment_id FROM sourcing_contract_documents WHERE sourcing_case_id=$1",[id])).rows,
+      approvals:(await database.query("SELECT sourcing_approval_snapshot_id FROM sourcing_approval_snapshots WHERE sourcing_case_id=$1",[id])).rows,
+      cuts:(await database.query("SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1 ORDER BY cutting_order_id",[id])).rows,
+    });
+    const before=await snapshot();
+    const app=Fastify();
+    const authenticate=async(token:string|undefined)=>{
+      const actor=token==="merch"?contractActor():token==="management"?managerActor():null;
+      if (!actor) throw new ApplicationError("FORBIDDEN","TEST session required",403);
+      return {id:actor.actorId,displayName:"TEST original role",businessRoles:actor.actorRoles,
+        capabilities:[...actor.authorizationCapabilities!,"supplier_contract_data:read","tools:read"]};
+    };
+    app.setErrorHandler((error,request,reply)=>reply.code(error instanceof ApplicationError?error.statusCode:500)
+      .send({error:{code:error instanceof ApplicationError?error.code:"INTERNAL_ERROR",message:error.message,requestId:request.id}}));
+    await app.register(async scope=>{
+      scope.get("/auth/me",async request=>({status:"authorized",user:await authenticate(request.headers.cookie?.match(/dx_rework_session=([^;]+)/)?.[1])}));
+      registerSourcingRoutes(scope,{authenticate,service,contracts:contractService,contractReturns,production});
+    },{prefix:"/api"});
+    try {
+      const path="/api/sourcing/cases/"+id+"/contract/generate";
+      const action=(expectedContractDocumentId:string)=>app.inject({method:"POST",url:path,
+        headers:{cookie:"dx_rework_session=merch"},payload:{expectedContractDocumentId}});
+      const assertStaleUnchanged=async()=>{
+        expect((await action(randomUUID())).statusCode).toBe(409);
+        expect(await snapshot()).toEqual(before);
+      };
+      if (process.env.SOURCING_SCHEDULE_BROWSER==="1") {
+        const {checkContractRetryInBrowser}=await import("../acceptance/contract-schedule-native-browser.mjs");
+        await checkContractRetryInBrowser(app,id,failed.sourcingContractDocumentId,assertStaleUnchanged);
+      } else {
+        await assertStaleUnchanged();
+        expect((await action(failed.sourcingContractDocumentId)).statusCode).toBe(200);
+      }
+      expect((await action(failed.sourcingContractDocumentId)).statusCode).toBe(200);
+      const after=await snapshot();
+      expect(after).toEqual({...before,docs:[{...before.docs[0],status:"ready",pdf_attachment_id:expect.any(String)}]});
+      expect(after.approvals).toHaveLength(1);
+      expect(after.cuts).toHaveLength(1);
+      expect((await database.query("SELECT count(*)::int AS n FROM attachments WHERE entity_type='sourcing_contract_document' AND entity_id=$1",[failed.sourcingContractDocumentId])).rows[0].n).toBe(1);
+    } finally { await app.close(); }
+  },90000);
+
   it("recovers price PDF generation on the same approved request without applying it again",async()=>{
     const id=await reviewedContractCase("PRICE-GENERATION-RETRY");
     const input=await priceInput(id,"15"),key=randomUUID();
@@ -4938,6 +4988,10 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     const oldFiles=[await makeFile(10*1024*1024),await makeFile(10*1024*1024)];
     const first=await contractReturns.submit(contractActor(),id,oldFiles,randomUUID(),old.sourcingContractDocumentId);
     expect(first).toMatchObject({uploadedFileCount:2,uploadedTotalBytes:20*1024*1024,canUpload:false});
+    expect(first).not.toHaveProperty("canConfirmSave");
+    const merchConfirm={...contractActor(),authorizationCapability:"sourcing:view"};
+    expect(await contractReturns.get(merchConfirm,id,true)).toMatchObject({canUpload:false,canConfirmSave:true,
+      currentContractDocumentId:old.sourcingContractDocumentId});
     const history=(await database.query("SELECT * FROM sourcing_contract_return_submissions WHERE sourcing_case_id=$1 ORDER BY revision",[id])).rows;
     await service.requestFactoryChange(managerActor(),id,{supplierId:replacementFactoryId,unitPrice:"15.5",changeReason:"TEST-version-quota"},randomUUID());
     const current=(await contractService.getCurrent(rootActor(),id)).item!;
@@ -4953,6 +5007,8 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     await contractReturns.submit(contractActor(),id,[fresh[1]!],randomUUID(),current.sourcingContractDocumentId);
     const finished=await contractReturns.submit(contractActor(),id,[await makeFile(512*1024)],randomUUID(),current.sourcingContractDocumentId);
     expect(finished).toMatchObject({uploadedFileCount:3,uploadedTotalBytes:20*1024*1024,canUpload:false,currentContractReturned:true,contractReturnedAt:firstCurrentReturn.contractReturnedAt});
+    expect(await contractReturns.get(merchConfirm,id,true)).toMatchObject({canUpload:false,canConfirmSave:true,
+      currentContractDocumentId:current.sourcingContractDocumentId});
     expect((await database.query("SELECT * FROM sourcing_contract_return_submissions WHERE submission_id=$1",[history[0].submission_id])).rows[0]).toEqual(history[0]);
     expect((await contractReturns.get({...rootActor(),authorizationCapability:"sourcing:view"},id)).history.flatMap(version=>version.attachments).map(file=>file.attachmentId)).toEqual(expect.arrayContaining(oldFiles));
     expect((await database.query("SELECT count(*)::int AS n FROM sourcing_contract_return_attachments link JOIN sourcing_contract_return_submissions submission USING(submission_id) WHERE submission.sourcing_case_id=$1",[id])).rows[0].n).toBe(5);

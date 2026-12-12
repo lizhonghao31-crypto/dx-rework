@@ -59,6 +59,7 @@ const create = (
   isRoot = false,
 ) => {
   const service = {
+    assertC1CaseScope: vi.fn(async () => undefined),
     returnToMerchandiser:vi.fn(async()=>({value:caseSummary,reused:false})),
     correctCase:vi.fn(async()=>({value:caseSummary,reused:false})),
     nodeHistory: vi.fn(async () => ({ item: caseSummary })),
@@ -186,6 +187,9 @@ describe("sourcing contract return routes", () => {
     const reader=create(["sourcing:view"],["factory_payables"]);
     expect((await reader.app.inject({method:"GET",url:`/sourcing/cases/${id}/contract-return`,
       headers:{cookie:"dx_rework_session=trusted"}})).statusCode).toBe(200);
+    expect(reader.service.assertC1CaseScope).toHaveBeenCalledWith(
+      expect.objectContaining({authorizationCapability:"sourcing:view"}),id,
+    );
     expect((await reader.app.inject({method:"POST",url:`/sourcing/cases/${id}/contract-return`,
       headers:{cookie:"dx_rework_session=trusted","idempotency-key":"return-a"},
       payload:{attachmentIds:[attachmentId]}})).statusCode).toBe(403);
@@ -247,6 +251,25 @@ describe("sourcing PR03 routes", () => {
     const forbidden = create([], ["order_merchandiser"]);
     expect((await forbidden.app.inject({ method: "GET", url, headers: { cookie: "dx_rework_session=trusted" } })).statusCode).toBe(403);
     expect(forbidden.service.nodeHistory).not.toHaveBeenCalled();
+  });
+
+  it("does not read contract or history when the case-scope service rejects the viewer", async () => {
+    const otherMerchandiser = create(["sourcing:view"], ["order_merchandiser"]);
+    otherMerchandiser.service.assertC1CaseScope.mockRejectedValue(new ApplicationError("NOT_FOUND", "本单不在原经办范围", 404));
+    const id = caseSummary.sourcingCaseId;
+    for (const path of ["/contract", "/contract-return", `/history/ie_quote?entryId=${id}`]) {
+      expect((await otherMerchandiser.app.inject({
+        method:"GET", url:`/sourcing/cases/${id}${path}`, headers:{cookie:"dx_rework_session=trusted"},
+      })).statusCode).toBe(404);
+    }
+    expect(otherMerchandiser.service.assertC1CaseScope).toHaveBeenCalledTimes(3);
+    expect(otherMerchandiser.service.assertC1CaseScope).toHaveBeenCalledWith(
+      expect.objectContaining({authorizationCapability:"sourcing:view",actorRoles:["order_merchandiser"]}),id,
+    );
+    expect(otherMerchandiser.contracts.getCurrent).not.toHaveBeenCalled();
+    expect(otherMerchandiser.contractReturns.get).not.toHaveBeenCalled();
+    expect(otherMerchandiser.service.nodeHistory).not.toHaveBeenCalled();
+    expect(otherMerchandiser.contractReturns.submit).not.toHaveBeenCalled();
   });
 
   it("rejects missing images and excessive new quote precision before any service write", async () => {

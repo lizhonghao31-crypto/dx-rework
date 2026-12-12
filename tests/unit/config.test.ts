@@ -21,7 +21,32 @@ describe("loadConfig", () => {
     expect(config.host).toBe("127.0.0.1");
     expect(config.databaseUrl).toBe(validEnvironment.DATABASE_URL);
     expect(config.acceptanceLab).toEqual({ enabled: false, secret: undefined });
+    expect(config.firstDevelopmentPilotMode).toBe("off");
     expect(Object.isFrozen(config)).toBe(true);
+  });
+
+  it("distinguishes intake from continued development work", () => {
+    for (const mode of ["off", "accepting", "stopped"] as const) {
+      expect(loadConfig({ ...validEnvironment, FIRST_DEVELOPMENT_PILOT_MODE: mode }).firstDevelopmentPilotMode).toBe(mode);
+    }
+    expect(() => loadConfig({ ...validEnvironment, FIRST_DEVELOPMENT_PILOT_MODE: "true" })).toThrow(/FIRST_DEVELOPMENT_PILOT_MODE/);
+  });
+
+  it("defaults warehouse arrival quality off and loads its setting separately", () => {
+    expect(loadConfig(validEnvironment).firstWarehouseArrivalQualityPilotEnabled).toBe(false);
+    const enabled = loadConfig({
+      ...validEnvironment,
+      FIRST_DEVELOPMENT_PILOT_MODE: "stopped",
+      FIRST_WAREHOUSE_ARRIVAL_QUALITY_PILOT_ENABLED: "true",
+    });
+    expect(enabled.firstDevelopmentPilotMode).toBe("stopped");
+    expect(enabled.firstWarehouseArrivalQualityPilotEnabled).toBe(true);
+    expect(enabled.firstFormalOrderPilotEnabled).toBe(false);
+    expect(enabled.firstCuttingDownstreamPilotEnabled).toBe(false);
+    expect(enabled.firstDigitalSourcingPilotEnabled).toBe(false);
+    expect(() => loadConfig({
+      ...validEnvironment, FIRST_WAREHOUSE_ARRIVAL_QUALITY_PILOT_ENABLED: "on",
+    })).toThrow(/FIRST_WAREHOUSE_ARRIVAL_QUALITY_PILOT_ENABLED/);
   });
 
   it("allows the acceptance lab only in test mode with its dedicated secret and Root", () => {

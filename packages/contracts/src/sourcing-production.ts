@@ -31,6 +31,10 @@ export const SourcingProductionOrderSchema = SourcingDispatchSummarySchema.exten
   deliveryDate: z.string().nullable(),
   firstStyleNo: z.string(),
   dispatchedBy: z.string().uuid(),
+  nativeDispatch: z.object({
+    orderId:z.uuid(),instructionVersion:z.number().int().positive(),
+    lines:z.array(z.object({position:z.number().int().positive(),poNumber:z.string().nullable(),quantity:z.number().int().positive()}).strict()).min(1).max(20),
+  }).strict().optional(),
   firstReportedOn: z.string().nullable(),
   reportingState: z.literal("pending_first_report").nullable(),
   timeProgress: z.null(),

@@ -40,7 +40,8 @@ import {
   type PendingSubmitAttempt,
 } from "./rework-submission.js";
 import { SearchSelect } from "./search-select.js";
-import { alertInApp, confirmInApp } from "./system-dialog.js";
+import { alertInApp, confirmInApp, promptInApp } from "./system-dialog.js";
+import { isOriginalGarmentDraft } from "./rework-initiation-access.js";
 import "./rework-v2-form.css";
 
 const { apiUrl, pageUrl } = createWebUrls(import.meta.env.BASE_URL);
@@ -352,7 +353,8 @@ export function ReworkInitiationV2Form({
           fabricSupplierId: context.fabricSupplier?.supplierId ?? "",
           embroideryMerchandiserUserId: context.embroideryMerchandiserUserId ?? "",
         });
-        setMessage(`草稿已读取 · 当前已有 ${formatBusinessDecimal(draft.attachmentIds.length)} 份报告`);
+        setMessage(draft.originalGarmentImageAvailable ? "草稿已读取 · 可沿用原质检报告"
+          : `草稿已读取 · 当前已有 ${formatBusinessDecimal(draft.attachmentIds.length)} 份报告`);
       }).catch((error: unknown) => {
         if (!active || (error instanceof DOMException && error.name === "AbortError")) return;
         setMessage(error instanceof Error ? error.message : "返工草稿加载失败");
@@ -412,6 +414,29 @@ export function ReworkInitiationV2Form({
     ? order?.attachmentIds.length ?? existingAttachmentCount
     : images.length;
   const historicalValue=(label:string)=>history?.find(field=>field.label===label)?.value ?? "—";
+  const canCancelOriginalDraft = embedded && !history && moduleWritable === true
+    && order?.reworkOrderId === reworkOrderId && isOriginalGarmentDraft(order);
+  const cancelOriginalDraft = async () => {
+    if (!canCancelOriginalDraft || !order || busy || uploading) return;
+    setBusy(true);
+    try {
+      const reason = (await promptInApp("请输入取消原因"))?.trim();
+      if (!reason) return;
+      const cancelled = await request(`rework-orders/${order.reworkOrderId}/cancel`, ReworkOrderResponseSchema, {
+        method: "POST",
+        headers: { "idempotency-key": createClientRequestId() },
+        body: JSON.stringify({ expectedVersion: order.version, reason }),
+      });
+      setOrder(cancelled);
+      pendingSubmit.current = null;
+      setMessage("原质检返工草稿已取消，历史记录继续保留。");
+      await onOrderChanged?.();
+    } catch (error: unknown) {
+      setMessage(error instanceof Error ? error.message : "取消原质检返工草稿失败");
+    } finally {
+      setBusy(false);
+    }
+  };
   const canUseOtherCraft = !isFinishing && ((!reworkOrderId && !order) || order?.specialProcessType != null);
   const displayedMode = history
     ? historicalValue("工艺类型") === "其他工艺" ? "other_craft" : historicalValue("需要整查") === "是" ? "inspection" : "none"
@@ -431,7 +456,7 @@ export function ReworkInitiationV2Form({
           ? "请填写其他工艺内容。"
         : !isFinishing && form.tailInspectionRequired && !form.tailInspectionCostBearer
           ? `请选择${specialLabel}费用承担方。`
-          : !isFinishing && availableImageCount <= 0
+          : !isFinishing && availableImageCount <= 0 && order?.originalGarmentImageAvailable!==true
             ? "请至少上传 1 张返工报告图片。"
             : null;
   const complete = submissionIssue === null;
@@ -765,7 +790,9 @@ export function ReworkInitiationV2Form({
     <Surface className="rework-v2-core">
       <div className="rework-v2-section-heading">
         <div><h2>{embedded ? "返工核心资料" : "核心资料"}</h2><p><strong>*</strong> 为必填；其他资料按实际情况补充。</p></div>
-        {embedded ? <StatusBadge tone={availableImageCount ? "success" : "info"}>{formatBusinessDecimal(availableImageCount)} 份报告</StatusBadge> : null}
+        {embedded ? <StatusBadge tone={availableImageCount || order?.originalGarmentImageAvailable ? "success" : "info"}>
+          {order?.originalGarmentImageAvailable ? "可沿用原质检报告" : `${formatBusinessDecimal(availableImageCount)} 份报告`}
+        </StatusBadge> : null}
       </div>
       <div className="rework-v2-grid">
         <label><span>款号 <b>*</b></span><input value={history ? historicalValue("款号") : form.styleNo} disabled={Boolean(history) || busy || Boolean(receivingBatchId || order?.receivingBatchId)} readOnly={Boolean(receivingBatchId || order?.receivingBatchId)} onChange={(event) => { setForm({ ...form, styleNo: event.target.value }); pendingSubmit.current = null; }} placeholder="从订单回货自动带入" /></label>
@@ -820,6 +847,8 @@ export function ReworkInitiationV2Form({
 
     {!history && <div className="rework-v2-action-area">
       <div className="rework-v2-actions">
+        {canCancelOriginalDraft ? <Button type="button" disabled={busy || uploading}
+          onClick={() => void cancelOriginalDraft()}>取消原质检返工草稿</Button> : null}
         {!isFinishing ? <Button
           type="button"
           disabled={busy || uploading || (Boolean(reworkOrderId) && !order)}

@@ -34,6 +34,26 @@ const visible = `${productionNotExcluded} AND ($1::boolean OR ($2::boolean AND s
   OR ($4::boolean AND source_case.created_by=$3))`;
 const visibility = (actor: TrustedActorContext) => [manager(actor), isProductionReporter(actor), actor.actorId, actor.actorRoles.includes("order_merchandiser") && (actor.authorizationCapabilities ?? [actor.authorizationCapability]).includes("sourcing:view")];
 
+/** Shared projection only. Callers supply an already authorized production row. */
+export async function readProductionReportingFacts(client:Query,order:ReturnType<typeof toOrder>) {
+  const id=order.productionOrderId;
+  const history=await client.query<{report_id:string;root_report_id:string;revision:number;position:number;business_date:string;quantity:number;actor_name:string;created_at:Date;reason:string|null;effective:boolean}>(
+    `SELECT report.report_id,report.root_report_id,report.revision,report.position,report.business_date::text,report.quantity,
+     report.actor_name,report.created_at,report.reason,NOT EXISTS(SELECT 1 FROM sourcing_production_reports later
+      WHERE later.root_report_id=report.root_report_id AND later.revision>report.revision) AS effective
+     FROM sourcing_production_reports report WHERE production_order_id=$1 ORDER BY created_at DESC,revision DESC,report_id`,[id]);
+  const transitions=await client.query<{status:string;business_date:string;display_name:string;created_at:Date}>(
+    `SELECT transition.status,transition.business_date::text,person.display_name,transition.created_at FROM sourcing_production_transitions transition
+     JOIN app_users person ON person.id=transition.actor_id WHERE production_order_id=$1 ORDER BY sequence`,[id]);
+  const shipment=await client.query<{first_style_no:string;shipped_on:string;recorded_quantity:number}>(
+    "SELECT sourcing_current_first_style(production.sourcing_case_id) AS first_style_no,shipment.shipped_on::text,shipment.recorded_quantity FROM sourcing_production_shipments shipment JOIN sourcing_production_orders production USING(production_order_id) WHERE production_order_id=$1",[id]);
+  return {
+    history:history.rows.map(r=>({reportId:r.report_id,rootReportId:r.root_report_id,revision:r.revision,position:r.position,businessDate:r.business_date,
+      quantity:r.quantity,actorName:r.actor_name,createdAt:asIso(r.created_at),reason:r.reason,effective:r.effective})),
+    transitions:transitions.rows.map(r=>({status:r.status,businessDate:r.business_date,actorName:r.display_name,createdAt:asIso(r.created_at)})),
+    shipment:shipment.rows[0]?{firstStyleNo:shipment.rows[0].first_style_no,shippedOn:shipment.rows[0].shipped_on,recordedQuantity:shipment.rows[0].recorded_quantity}:null};
+}
+
 export class ProductionReportingService {
   constructor(private readonly database: Pool, private readonly idempotency = new IdempotencyService(), private readonly events = new OperationEventRepository(), private readonly closure?: Pick<ProductionClosureService,"refreshOrder">) {}
   previewExclusion(actor: TrustedActorContext, id: string) { return new ProductionExclusionService(this.database, this.idempotency, this.events).preview(actor, id); }
@@ -70,22 +90,9 @@ export class ProductionReportingService {
   }
   async detail(actor: TrustedActorContext, id: string, client: Query = this.database) {
     const order=await this.order(client,actor,id);
-    const history=await client.query<{report_id:string;root_report_id:string;revision:number;position:number;business_date:string;quantity:number;actor_name:string;created_at:Date;reason:string|null;effective:boolean}>(
-      `SELECT report.report_id,report.root_report_id,report.revision,report.position,report.business_date::text,report.quantity,
-       report.actor_name,report.created_at,report.reason,NOT EXISTS(SELECT 1 FROM sourcing_production_reports later
-        WHERE later.root_report_id=report.root_report_id AND later.revision>report.revision) AS effective
-       FROM sourcing_production_reports report WHERE production_order_id=$1 ORDER BY created_at DESC,revision DESC,report_id`,[id]);
-    const transitions=await client.query<{status:string;business_date:string;display_name:string;created_at:Date}>(
-      `SELECT transition.status,transition.business_date::text,person.display_name,transition.created_at FROM sourcing_production_transitions transition
-       JOIN app_users person ON person.id=transition.actor_id WHERE production_order_id=$1 ORDER BY sequence`,[id]);
-    const shipment=await client.query<{first_style_no:string;shipped_on:string;recorded_quantity:number}>(
-      "SELECT sourcing_current_first_style(production.sourcing_case_id) AS first_style_no,shipment.shipped_on::text,shipment.recorded_quantity FROM sourcing_production_shipments shipment JOIN sourcing_production_orders production USING(production_order_id) WHERE production_order_id=$1",[id]);
+    const facts=await readProductionReportingFacts(client,order);
     const allowed=await client.query<{allowed:boolean}>("SELECT sourcing_production_reporter_allowed($1,$2) AS allowed",[actor.actorId,id]);
-    return ProductionReportingDetailSchema.parse({order,canReport:await memberCanWriteModule(client,actor.actorId,"sourcing")&&isProductionReporter(actor)&&(isRoot(actor)||allowed.rows[0]?.allowed===true),canCorrect:isRoot(actor),
-      history:history.rows.map(r=>({reportId:r.report_id,rootReportId:r.root_report_id,revision:r.revision,position:r.position,businessDate:r.business_date,
-        quantity:r.quantity,actorName:r.actor_name,createdAt:asIso(r.created_at),reason:r.reason,effective:r.effective})),
-      transitions:transitions.rows.map(r=>({status:r.status,businessDate:r.business_date,actorName:r.display_name,createdAt:asIso(r.created_at)})),
-      shipment:shipment.rows[0]?{firstStyleNo:shipment.rows[0].first_style_no,shippedOn:shipment.rows[0].shipped_on,recordedQuantity:shipment.rows[0].recorded_quantity}:null});
+    return ProductionReportingDetailSchema.parse({order,...facts,canReport:await memberCanWriteModule(client,actor.actorId,"sourcing")&&isProductionReporter(actor)&&(isRoot(actor)||allowed.rows[0]?.allowed===true),canCorrect:isRoot(actor)});
   }
   private async write<T>(actor: TrustedActorContext,id:string,key:string,action:string,input:unknown,execute:(client:PoolClient)=>Promise<T>) {
     if (!/^[A-Za-z0-9._:-]{1,200}$/.test(key)) fail("提交缺少有效请求标识",400);

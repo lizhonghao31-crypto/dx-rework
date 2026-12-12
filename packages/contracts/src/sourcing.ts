@@ -150,7 +150,25 @@ export const SOURCING_DATE_ORDER_ERROR = "预计裁片发出日期不能晚于�
 export const sourcingDatesValid = (send: string | null, delivery: string | null): boolean => !send || !delivery || send <= delivery;
 const validLineImages = (order: { lineItems: readonly { imageAttachmentId?: string | undefined }[]; attachmentIds: readonly string[] }) =>
   order.lineItems.every(line => !line.imageAttachmentId || order.attachmentIds.includes(line.imageAttachmentId));
-export const CreateSourcingCaseSchema = SourcingCaseInputSchema
+export const SourcingDigitalBudgetReferenceSchema=z.object({
+ productionOrderId:IdSchema, orderVersion:z.number().int().positive(), budgetVersion:z.number().int().positive(),
+ quoteId:IdSchema, quoteVersion:z.number().int().positive(),
+}).strict();
+const SourcingDigitalPoIdentitySchema=z.object({
+ lineId:IdSchema,poNumber:ShortTextSchema.nullable(),color:ShortTextSchema,quantity:z.number().int().positive(),
+});
+export const SourcingDigitalBudgetPreviewSchema=z.object({
+ reference:SourcingDigitalBudgetReferenceSchema,gender:z.enum(["男装","女装"]),styleName:ShortTextSchema,
+ unitPrice:SourcingNewUnitPriceSchema,lines:z.array(SourcingDigitalPoIdentitySchema.extend({
+  alternateStyleNo:ShortTextSchema,customerDeliveryDate:BusinessDateSchema,
+ })).min(1).max(MAX_SOURCING_LINE_ITEMS),
+}).strict();
+export type SourcingDigitalBudgetPreview=z.infer<typeof SourcingDigitalBudgetPreviewSchema>;
+export const CreateSourcingCaseSchema = SourcingCaseInputSchema.extend({
+ digitalBudget:SourcingDigitalBudgetReferenceSchema.extend({
+  po:SourcingDigitalPoIdentitySchema.extend({factoryDeliveryDate:BusinessDateSchema}).strict().array().min(1).max(MAX_SOURCING_LINE_ITEMS),
+ }).strict().optional(),
+}).strict()
   .refine(validLineImages, "款图必须包含在订单图片中")
   .refine(order => sourcingDatesValid(order.estimatedCutPieceSendDate, order.deliveryDate), { path: ["deliveryDate"], message: SOURCING_DATE_ORDER_ERROR });
 export const ReturnSourcingCaseSchema = z.object({ expectedVersion: z.number().int().positive(), reason: z.string().trim().min(1).max(500) }).strict();
@@ -332,6 +350,7 @@ export const SourcingContractReturnResponseSchema = z.object({
   contractReturnOverdueHours: z.number().int().nonnegative().nullable(),
   uploadedByName: z.string().nullable(),
   canUpload: z.boolean(),
+  canConfirmSave: z.boolean().optional(),
   uploadedFileCount: z.number().int().nonnegative().optional(),
   uploadedTotalBytes: z.number().int().nonnegative().optional(),
   currentContractReturned: z.boolean().default(false),

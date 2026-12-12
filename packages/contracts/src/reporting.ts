@@ -297,7 +297,7 @@ export const ReworkNodeHistorySchema = z.object({
   versions: z.array(ReworkHistoryEntrySchema),
   fields: z.array(z.object({ label: z.string(), value: z.string().nullable() }).strict()),
   sections: z.array(z.object({ title: z.string(), columns: z.array(z.string()), rows: z.array(z.array(z.string().nullable())) }).strict()),
-  attachments: z.array(z.object({ attachmentId: z.string().uuid(), filename: z.string(), mimeType: z.string() }).strict()),
+  attachments: z.array(z.object({ attachmentId: z.string().uuid(), filename: z.string(), mimeType: z.string(), originalGarmentReport: z.literal(true).optional() }).strict()),
   notices: z.array(z.string()),
 }).strict();
 export type ReworkNodeHistory = z.infer<typeof ReworkNodeHistorySchema>;

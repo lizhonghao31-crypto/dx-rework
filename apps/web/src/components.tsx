@@ -22,6 +22,7 @@ import { canAccessSourcing, canAccessSupplierCenter, canAccessProduction, canAcc
 import { mobileFrontlineTaskEntries, showMobileReceivingModule } from "./landing-target.js";
 import { installTodoIndicatorRefresh } from "./todo-indicator-refresh.js";
 import { formatTodoBadgeCount } from "./todo-new-indicator.js";
+import { canOpenC2WarehouseMenu, c2WarehouseMenuEnabled, c2WarehouseMenuEntry } from "./c2-warehouse-navigation.js";
 
 import { NavigationIcon } from "./navigation-icons.js";
 
@@ -75,7 +76,7 @@ const ROLE_LABELS: Record<string, string> = {
   worker: "员工",
 };
 
-const roleLabel = (role: string): string => ROLE_LABELS[role] ?? role;
+export const roleLabel = (role: string): string => ROLE_LABELS[role] ?? role;
 
 async function loadShellMe() {
   // My Todos can refresh the session while the Shell is mounting. Follow the
@@ -302,6 +303,8 @@ export function Shell({
   const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
   const [canManageEmployeeAccess, setCanManageEmployeeAccess] = useState(false);
   const [currentUser, setCurrentUser] = useState<AuthorizedUser | null>(null);
+  const [warehousePilotUserId, setWarehousePilotUserId] = useState<string | null>(null);
+  const [merchandiserPilotUserId,setMerchandiserPilotUserId]=useState<string|null>(null);
   const [pendingTodoCount, setPendingTodoCount] = useState(0);
   const [pullDistance, setPullDistance] = useState(0);
   const pullStartY = useRef<number | null>(null);
@@ -318,6 +321,35 @@ export function Shell({
       mounted = false;
     };
   }, []);
+
+  const warehouseMenuUserId = canOpenC2WarehouseMenu(currentUser) ? currentUser?.id : undefined;
+  useEffect(() => {
+    if (!warehouseMenuUserId) return;
+    const controller = new AbortController();
+    void fetch(apiUrl("digital-production/pilot-state"), {
+      credentials: "include", cache: "no-store", signal: controller.signal,
+    }).then(async response => response.ok ? await response.json() as unknown : null)
+      .then(value => {
+        if (!controller.signal.aborted) setWarehousePilotUserId(c2WarehouseMenuEnabled(value) ? warehouseMenuUserId : null);
+      }).catch(() => {
+        if (!controller.signal.aborted) setWarehousePilotUserId(null);
+      });
+    return () => controller.abort();
+  }, [warehouseMenuUserId]);
+
+  const merchandiserUserId=currentUser?.businessRoles?.includes("order_merchandiser")&&
+    currentUser.capabilities.includes("todo:view")?currentUser.id:null;
+  useEffect(()=>{
+    if(!merchandiserUserId)return;
+    const controller=new AbortController();
+    void fetch(apiUrl("digital-production/pilot-state"), {credentials:"include",cache:"no-store",signal:controller.signal})
+      .then(async response=>response.ok?await response.json() as {mode?:string;formalEnabled?:boolean}:null)
+      .then(value=>{
+        if(!controller.signal.aborted)setMerchandiserPilotUserId(value?.formalEnabled===true&&
+          (value.mode==="accepting"||value.mode==="stopped")?merchandiserUserId:null);
+      }).catch(()=>{if(!controller.signal.aborted)setMerchandiserPilotUserId(null);});
+    return()=>controller.abort();
+  },[merchandiserUserId]);
 
   useEffect(() => {
     if (!currentUser?.capabilities.includes("todo:view")) {
@@ -425,6 +457,9 @@ export function Shell({
       description: "查看所有模块当前轮到你的事项",
       href: "/ui/my-tasks",
     });
+    if(merchandiserUserId&&merchandiserPilotUserId===merchandiserUserId)globalNavigation.push({
+      name:"跟单工作区",description:"查找本人负责的正式订单与原制单",href:"/ui/digital-production?workspace=merchandiser",
+    });
   }
   if (currentUser && canAccessProduction(currentUser)) {
     globalNavigation.push({
@@ -438,6 +473,9 @@ export function Shell({
     description: "查看每日收货与数量差异",
     href: "/ui/orders",
   });
+  if (warehouseMenuUserId && warehousePilotUserId === warehouseMenuUserId) {
+    globalNavigation.push(c2WarehouseMenuEntry);
+  }
 
   const reworkNavigation: NavigationEntry[] = [];
   if (reworkBoardAccess) {

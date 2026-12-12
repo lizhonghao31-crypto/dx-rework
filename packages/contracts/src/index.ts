@@ -559,6 +559,7 @@ export const ReworkOrderResponseSchema = z.object({
   tailInspectionCostBearerSource:
     TailInspectionCostBearerSourceSchema.nullable().default(null),
   inspectionReport: InspectionReportDraftSchema.nullable(),
+  originalGarmentImageAvailable: z.boolean().optional(),
   attachmentIds: z.array(IdSchema),
   hasOtherOpenStyleOrder: z.boolean(),
   version: z.number().int().positive(),

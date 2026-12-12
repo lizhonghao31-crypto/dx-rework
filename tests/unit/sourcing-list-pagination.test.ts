@@ -59,28 +59,54 @@ const row = (index: number, totalCount = 16) => ({
   owner_decided_at: null,
 });
 
+const c1BindingsLookup = "SELECT to_regclass('digital_sourcing_budget_bindings') IS NOT NULL present";
+
+function listFixture(bindingsPresent: boolean) {
+  const list = vi.fn<(statement: string, parameters?: readonly unknown[]) => Promise<{ rows: unknown[] }>>();
+  const query = vi.fn(async (statement: string, parameters?: readonly unknown[]) => {
+    if (statement === c1BindingsLookup) return { rows: [{ present: bindingsPresent }] };
+    if (!statement.startsWith("WITH filtered_cases AS MATERIALIZED (")) throw Error("Unexpected sourcing list SQL");
+    return list(statement, parameters);
+  });
+  return { query, list, service: new SourcingService({ query } as unknown as Pool) };
+}
+
 describe("sourcing list pagination", () => {
   it("returns true 15-row numbered pages and the total page count", async () => {
-    const query = vi.fn()
-      .mockResolvedValueOnce({ rows: Array.from({ length: 15 }, (_, index) => row(index + 1)) })
+    const { query, list, service } = listFixture(false);
+    list.mockResolvedValueOnce({ rows: Array.from({ length: 15 }, (_, index) => row(index + 1)) })
       .mockResolvedValueOnce({ rows: [row(16)] });
-    const service = new SourcingService({ query } as unknown as Pool);
 
     const first = await service.listCases(actor, "", "pending", 1);
     expect(first.items).toHaveLength(15);
     expect(first).toMatchObject({ page: 1, pageSize: 15, totalCount: 16, totalPages: 2 });
     expect(first.totalOrderQuantity).toBe(1600);
-    expect(query.mock.calls[0]?.[0]).toContain("LIMIT 15 OFFSET $7");
-    expect(query.mock.calls[0]?.[0]).toContain(
+    expect(list.mock.calls[0]?.[0]).toContain("LIMIT 15 OFFSET $7");
+    expect(list.mock.calls[0]?.[0]).toContain(
       "ORDER BY created_at DESC,sourcing_case_id DESC",
     );
-    expect(query.mock.calls[0]?.[1]).toEqual(["", "pending", "all", "all", "", null, 0]);
+    expect(list.mock.calls[0]?.[1]).toEqual(["", "pending", "all", "all", "", null, 0]);
 
     const second = await service.listCases(actor, "", "pending", 2);
     expect(second.items).toHaveLength(1);
     expect(second.totalOrderQuantity).toBe(1600);
     expect(second).toMatchObject({ page: 2, pageSize: 15, totalCount: 16, totalPages: 2 });
-    expect(query.mock.calls[1]?.[1]).toEqual(["", "pending", "all", "all", "", null, 15]);
+    expect(list.mock.calls[1]?.[1]).toEqual(["", "pending", "all", "all", "", null, 15]);
+    expect(query.mock.calls.filter(([statement]) => statement === c1BindingsLookup)).toHaveLength(2);
+    expect(list.mock.calls[0]?.[0]).not.toContain("digital_sourcing_budget_bindings");
+  });
+
+  it("keeps the page offsets and binds the current actor when C1 scoped rows are installed", async () => {
+    const { query, list, service } = listFixture(true);
+    list.mockResolvedValueOnce({ rows: [row(16)] });
+    const second = await service.listCases(actor, "", "pending", 2);
+    expect(second).toMatchObject({ page: 2, pageSize: 15, totalCount: 16, totalPages: 2 });
+    expect(second.items).toHaveLength(1);
+    expect(query).toHaveBeenNthCalledWith(1, c1BindingsLookup);
+    expect(list.mock.calls[0]?.[0]).toContain("LIMIT 15 OFFSET $7");
+    expect(list.mock.calls[0]?.[0]).toContain("FROM digital_sourcing_budget_bindings link");
+    expect(list.mock.calls[0]?.[0]).toContain("case_view.created_by=$8");
+    expect(list.mock.calls[0]?.[1]).toEqual(["", "pending", "all", "all", "", null, 15, actor.actorId]);
   });
 
   it("rejects invalid page numbers before querying PostgreSQL", async () => {
@@ -96,22 +122,21 @@ describe("sourcing list pagination", () => {
 
   it("returns the order's first ready image and merchandiser in the existing paginated list", async () => {
     const firstImage = "00000000-0000-4000-8000-000000000099";
-    const query = vi.fn().mockResolvedValue({ rows: [{ ...row(1, 1), merchandiser_name: "原跟单/协同跟单", first_image_attachment_id: firstImage }] });
-    const service = new SourcingService({ query } as unknown as Pool);
+    const { list, service } = listFixture(true);
+    list.mockResolvedValue({ rows: [{ ...row(1, 1), merchandiser_name: "原跟单/协同跟单", first_image_attachment_id: firstImage }] });
 
     const result = await service.listCases(actor, "", "pending", 1);
     expect(result.items[0]).toMatchObject({ merchandiserName: "原跟单/协同跟单", firstImageAttachmentId: firstImage });
-    expect(query.mock.calls[0]?.[0]).toContain("concat_ws('/',creator_user.display_name,additional_user.display_name) AS merchandiser_name");
-    expect(query.mock.calls[0]?.[0]).toContain("LEFT JOIN app_users additional_user");
-    expect(query.mock.calls[0]?.[0]).toContain("image.entity_id=case_view.sourcing_case_id::text");
-    expect(query.mock.calls[0]?.[0]).toContain("image.status='ready'");
-    expect(query.mock.calls[0]?.[0]).toContain("ORDER BY image.created_at,image.attachment_id LIMIT 1");
+    expect(list.mock.calls[0]?.[0]).toContain("concat_ws('/',creator_user.display_name,additional_user.display_name) AS merchandiser_name");
+    expect(list.mock.calls[0]?.[0]).toContain("LEFT JOIN app_users additional_user");
+    expect(list.mock.calls[0]?.[0]).toContain("image.entity_id=case_view.sourcing_case_id::text");
+    expect(list.mock.calls[0]?.[0]).toContain("image.status='ready'");
+    expect(list.mock.calls[0]?.[0]).toContain("ORDER BY image.created_at,image.attachment_id LIMIT 1");
   });
   it("retains full totals on an empty out-of-range page and returns zero for no matches", async () => {
-    const query = vi.fn()
-      .mockResolvedValueOnce({ rows: [{ sourcing_case_id: null, total_count: "16", total_order_quantity: "1600" }] })
+    const { list, service } = listFixture(true);
+    list.mockResolvedValueOnce({ rows: [{ sourcing_case_id: null, total_count: "16", total_order_quantity: "1600" }] })
       .mockResolvedValueOnce({ rows: [{ sourcing_case_id: null, total_count: "0", total_order_quantity: "0" }] });
-    const service = new SourcingService({ query } as unknown as Pool);
     expect(await service.listCases(actor, "", "pending", 3)).toMatchObject({ items: [], totalCount: 16, totalOrderQuantity: 1600, totalPages: 2 });
     expect(await service.listCases(actor, "not found")).toMatchObject({ items: [], totalCount: 0, totalOrderQuantity: 0 });
   });

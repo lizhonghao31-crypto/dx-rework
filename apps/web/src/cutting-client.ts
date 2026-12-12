@@ -41,8 +41,9 @@ export async function cuttingRequest<T>(
 export const cuttingImageUrl = (
   attachmentId: string,
   mode: "thumbnail" | "preview" | "download" = "preview",
+  warehouseScope?:{warehouseOrderId:string;warehouseLineId:string},
 ): string => cuttingUrls.apiUrl(
-  `cutting/attachments/${attachmentId}/download?mode=${mode}`,
+  `cutting/attachments/${attachmentId}/download?${new URLSearchParams({mode,...warehouseScope})}`,
 );
 
 export const cuttingTime = (value: string | null): string =>

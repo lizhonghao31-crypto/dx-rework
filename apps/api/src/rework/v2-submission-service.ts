@@ -1,3 +1,5 @@
+import type { C3GarmentQuality } from "../receiving/c3-garment-quality.js";
+import { lockBoundGarmentSource, originalGarmentImage } from "./native-garment-source.js";
 import { createHash } from "node:crypto";
 
 import type { ReworkOrderResponse, SubmitReworkOrder } from "@dx-rework/contracts";
@@ -38,6 +40,7 @@ type OrderRow = Readonly<{
   other_craft_description?: string | null;
   tail_inspection_cost_bearer: "own_factory" | "processing_factory" | null;
   tail_inspection_cost_bearer_source: "legacy_default" | "quality_inspection" | "production_override" | null;
+  source_garment_qc_event_id?:string|null;
   inspection_report: ReworkOrderResponse["inspectionReport"];
   created_by: string;
   updated_by: string;
@@ -103,6 +106,7 @@ export class ReworkV2SubmissionService {
     private readonly events = new OperationEventRepository(),
     private readonly outbox = new MessageOutboxRepository(),
     private readonly todos?: TodoProjectionService,
+    private readonly garmentQuality?: C3GarmentQuality,
   ) {}
 
   async submit(
@@ -124,10 +128,13 @@ export class ReworkV2SubmissionService {
         key: idempotencyKey,
         requestHash: requestHash(scope, { reworkOrderId, kind, ...input }),
         expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-      }, async () => ({
-        statusCode: 200,
-        response: await this.submitOnce(client, actor, reworkOrderId, input, kind),
-      }));
+      }, async () => {
+        const checked=this.garmentQuality
+          ? await lockBoundGarmentSource(client,actor,reworkOrderId,this.garmentQuality,"submit") : null;
+        return {statusCode:200,response:await this.submitOnce(client,actor,reworkOrderId,input,kind,checked)};
+      });
+      if(result.reused && this.garmentQuality)
+        await lockBoundGarmentSource(client,actor,reworkOrderId,this.garmentQuality,"replay");
       await client.query("COMMIT");
       return { value: result.response, reused: result.reused };
     } catch (error: unknown) {
@@ -144,8 +151,11 @@ export class ReworkV2SubmissionService {
     reworkOrderId: string,
     input: SubmitReworkOrder,
     kind: "qc_rework" | "inhouse_finishing",
+    checked:string|null,
   ): Promise<ReworkOrderResponse> {
     const current = await this.lockOwnedDraft(client, actor, reworkOrderId);
+    if(current.source_garment_qc_event_id&&current.source_garment_qc_event_id!==checked)
+      throw new ApplicationError("CONFLICT","成衣原返工状态或来源不可核验",409);
     ensureOtherCraftComplete(current);
     if (current.rework_kind !== kind) {
       throw new ApplicationError("FORBIDDEN", "返工类别与提交入口不一致", 403);
@@ -176,7 +186,8 @@ export class ReworkV2SubmissionService {
     await this.ensureActiveMerchandiser(client, current.merchandiser_user_id);
     await this.ensureFactoryStillAvailable(client, factoryFromRow(current));
     const attachmentIds = await this.attachmentIds(client, reworkOrderId);
-    if (kind === "qc_rework") await this.ensureReadyBoundImage(client, actor, reworkOrderId, attachmentIds);
+    if(kind==="qc_rework"&&(attachmentIds.length>0||!await originalGarmentImage(client,checked)))
+      await this.ensureReadyBoundImage(client,actor,reworkOrderId,attachmentIds);
 
     const numberResult = current.rework_no
       ? { rows: [{ rework_no: current.rework_no }] }

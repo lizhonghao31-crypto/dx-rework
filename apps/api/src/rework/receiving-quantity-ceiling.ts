@@ -9,8 +9,8 @@ export const sourceReceivingActualQuantity = async (
   client: QueryClient,
   reworkOrderId: string,
 ): Promise<number | null> => {
-  const result = await client.query<{ quantity: string | null }>(
-    `SELECT CASE WHEN orders.source_receiving_batch_id IS NULL THEN NULL
+  const result = await client.query<{ quantity: string | null; native_source?: string | null }>(
+    `SELECT to_jsonb(orders)->>'source_garment_qc_event_id' AS native_source, CASE WHEN orders.source_receiving_batch_id IS NULL THEN NULL
               ELSE COALESCE(receiving.actual_quantity,0)::text
             END AS quantity
      FROM rework_orders orders
@@ -25,7 +25,9 @@ export const sourceReceivingActualQuantity = async (
      WHERE orders.rework_order_id=$1 AND orders.status<>'deleted'`,
     [reworkOrderId],
   );
-  const quantity = result.rows[0]?.quantity ?? null;
+  const quantity = result.rows[0]?.native_source
+    ? (await client.query<{quantity:string}>("SELECT rework_source_receiving_actual_quantity($1)::text AS quantity",[reworkOrderId])).rows[0]?.quantity ?? "0"
+    : result.rows[0]?.quantity ?? null;
   return quantity === null ? null : Number(quantity);
 };
 

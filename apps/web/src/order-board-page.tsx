@@ -1,3 +1,5 @@
+import { C3GarmentQualityPanel } from "./c3-garment-quality-panel.js";
+import { C3PendingReceivingBoard } from "./c3-pending-receiving-board.js";
 import { ReceivingDeliveryNoteField } from "./receiving-delivery-note-field.js";
 import { hasReceivingPackingRole, hasWarehouseReceivingRole, deliveryNoteBasisLabels, type DeliveryNoteBasis, type ReceivingDeliveryNote } from "@dx-rework/contracts";
 import { moduleCanWrite } from "./member-module-policy.js";
@@ -209,6 +211,14 @@ const uploadReplacementImage = async (source: File): Promise<string> => {
 };
 
 export function OrderBoardPage() {
+  const params=new URLSearchParams(window.location.search);
+  const qualityReceiptId=params.get("qualityReceiptId");
+  if(qualityReceiptId)return <C3GarmentQualityPanel receiptId={qualityReceiptId}/>;
+  return params.get("view")==="pending"
+    ? <C3PendingReceivingBoard/> : <OrderBoardOriginal/>;
+}
+
+function OrderBoardOriginal() {
   const [startDate, setStartDate] = useState(localDate);
   const [endDate, setEndDate] = useState(localDate);
   const [query, setQuery] = useState("");
@@ -218,6 +228,7 @@ export function OrderBoardPage() {
   const [message, setMessage] = useState("正在加载订单回货…");
   const [pageLoading, setPageLoading] = useState(false);
   const [canReceive, setCanReceive] = useState(false);
+  const [canSeePending, setCanSeePending] = useState(false);
   const [canInitiate, setCanInitiate] = useState(false);
   const [canInitiateFinishing, setCanInitiateFinishing] = useState(false);
   const [canExport, setCanExport] = useState(false);
@@ -308,6 +319,11 @@ export function OrderBoardPage() {
         const qualityControl = roles.includes("quality_control")
           && capabilities.includes("rework:initiate");
         setCanReceive(isRoot || warehouseReceiver);
+        if (isRoot || warehouseReceiver) {
+          void fetch(apiUrl("receiving/pending?page=1"), {credentials:"include"})
+            .then(response=>{if(active && response.ok)setCanSeePending(true);})
+            .catch(()=>undefined);
+        }
         setCanInitiate(moduleCanWrite(session.user, "rework") && (isRoot || roles.includes("owner_group") || qualityControl));
         setCanInitiateFinishing(moduleCanWrite(session.user, "rework") && (isRoot || roles.includes("owner_group")
           || (roles.includes("tail_supervisor") && capabilities.includes("process:configure"))));
@@ -749,6 +765,7 @@ export function OrderBoardPage() {
         </select></label>
       </div>
       <div className="order-board-heading__action">
+        {canSeePending && <a className="order-board-receiving-link" href={pageUrl("/ui/orders")+"?view=pending"}>待收货</a>}
         {canReceive ? <a className="order-board-receiving-link" href={pageUrl("ui/receiving")}>＋ 仓库收货</a> : null}
       </div>
     </div>

@@ -84,6 +84,8 @@ export const CuttingCorrectionSchema = z.object({
   correctedAt: z.string().datetime(),
 }).strict();
 
+const NativePreparationSelection = z.object({taskId:z.uuid(),instructionVersion:z.number().int().positive(),lineId:z.uuid()}).strict();
+
 export const CuttingRecordSchema = z.object({
   cuttingRecordId: z.string().uuid(),
   version: z.number().int().positive(),
@@ -97,6 +99,7 @@ export const CuttingRecordSchema = z.object({
   corrected: z.boolean(),
   cuttingSheetPhotos: z.array(CuttingPhotoSchema).max(MAX_CUTTING_SHEET_ATTACHMENTS),
   corrections: z.array(CuttingCorrectionSchema),
+  preparation:NativePreparationSelection.extend({productionOrderId:z.uuid(),sourceRound:z.number().int().positive()}).strict().optional(),
 }).strict();
 
 export const CuttingOrderListItemSchema = z.object({
@@ -144,11 +147,22 @@ export const CuttingOrderDetailSchema = CuttingOrderListItemSchema.extend({
   record: CuttingRecordSchema.nullable(),
   canRecord: z.boolean(),
   canCorrect: z.boolean(),
+  prepared:NativePreparationSelection.extend({productionOrderId:z.uuid(),
+    sourceRound:z.number().int().positive(),poNumber:z.string().nullable(),styleName:z.string(),preshrink:z.enum(["无需预缩","需要预缩"]),
+    preshrinkResult:z.object({fabric:z.object({reportId:z.uuid(),reportVersion:z.number().int().positive()}).strict(),
+      sourceVersion:z.number().int().positive(),instructionVersion:z.number().int().positive()}).strict().optional(),
+    unit:z.enum(["cm","inch"]),sizes:z.array(z.string()),measurements:z.array(z.object({
+      id:z.uuid(),name:z.string(),tolerance:z.string(),method:z.string(),values:z.array(z.string()),
+    }).strict()),
+    images:z.array(z.object({attachmentId:z.uuid(),filename:z.string()}).strict()),
+    recordingReason:z.string().optional(),
+  }).strict().optional(),
 }).strict();
 
 export const CreateCuttingRecordSchema = z.object({
   pieceCount: CuttingCountSchema,
   actualCutCount: CuttingCountSchema,
+  expectedPreparation:NativePreparationSelection.optional(),
   attachmentIds: z.array(z.string().uuid())
     .min(1, "请上传裁床单")
     .max(MAX_CUTTING_SHEET_ATTACHMENTS, "裁床单最多上传3张")
