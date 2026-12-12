@@ -11,7 +11,14 @@ const manifest = JSON.parse(readFileSync("apps/api/src/platform/migration-manife
 const supportedMigrations: { version: string; checksum: string }[] = manifest.migrations.filter((row: { version: string }) => row.version >= "0222_");
 const versions = ["0223_sourcing_factory_change_craft_names","0224_contract_version_review_transfer_delivery","0225_warehouse_supervisor_cutting_read","0226_external_revision_preserve_handler","0227_qc_other_craft","0230_sourcing_factory_change_current_quantity","0231_temporary_special_process_proxy_reporting"] as const;
 
-function check(version: string, mode = "allowed", oldPlans = false, drift = false, options: { deniedObject?: string; planChecksumDrift?: boolean } = {}) {
+type FixtureOptions = {
+  deniedObject?: string;
+  planChecksumDrift?: boolean;
+  from?: string;
+  missingFunctions?: readonly string[];
+  omitDependency?: {version: string; object: string; kind: "tablesCreatedEarlier" | "functionsCreatedEarlier"};
+};
+function check(version: string, mode = "allowed", oldPlans = false, drift = false, options: FixtureOptions = {}) {
   const selectedManifest={...manifest,migrations:manifest.migrations.filter((row: {version:string})=>row.version<=version)};
   const fixture = mkdtempSync(join(tmpdir(), "main-plan-"));
   try {
@@ -19,12 +26,28 @@ function check(version: string, mode = "allowed", oldPlans = false, drift = fals
     for (const file of ["deploy/check-main-maintenance-plan.mjs", "migration-history-policy.mjs", "migration-branches.json", "migration-main-extensions.json"]) {
       cpSync(join(root, "scripts", file), join(fixture, "scripts", file));
     }
-    const installedPlans = oldPlans ? plans.filter((p: { version: string }) => p.version !== version) : plans;
-    writeFileSync(join(fixture, "scripts/deploy/main-maintenance-plans.json"), JSON.stringify(options.planChecksumDrift ? installedPlans.map((plan: { version: string; checksum: string }) => plan.version === version ? { ...plan, checksum: "0".repeat(64) } : plan) : installedPlans));
+    const installedPlans = (oldPlans ? plans.filter((p: { version: string }) => p.version !== version) : plans)
+      .map((plan: { version: string; checksum: string; tablesCreatedEarlier?: Record<string,string>; functionsCreatedEarlier?: Record<string,string> }) => {
+        let selected = options.planChecksumDrift && plan.version === version ? { ...plan, checksum: "0".repeat(64) } : plan;
+        const omission = options.omitDependency;
+        if (omission && plan.version === omission.version) {
+          const declarations = { ...selected[omission.kind] };
+          delete declarations[omission.object];
+          selected = { ...selected, [omission.kind]: declarations };
+        }
+        return selected;
+      });
+    writeFileSync(join(fixture, "scripts/deploy/main-maintenance-plans.json"), JSON.stringify(installedPlans));
     mkdirSync(join(fixture, "node_modules/pg"), { recursive: true });
     writeFileSync(join(fixture, "node_modules/pg/package.json"), '{"type":"module","exports":"./index.js"}');
-    const history = mode === "current" ? selectedManifest.migrations : selectedManifest.migrations.slice(0, -1);
-    writeFileSync(join(fixture, "data.json"), JSON.stringify({ mode, history, deniedObject: options.deniedObject }));
+    const history = mode === "current" ? selectedManifest.migrations : options.from
+      ? selectedManifest.migrations.filter((row: {version: string}) => row.version <= options.from!)
+      : selectedManifest.migrations.slice(0, -1);
+    const pending = selectedManifest.migrations.slice(history.length) as {version: string; checksum: string}[];
+    const sqlByVersion = new Map(pending.map(row => [row.version, readFileSync(`apps/api/migrations/${row.version}.sql`, "utf8")]));
+    const missingTables = options.from ? [...sqlByVersion.values()].flatMap(sql =>
+      [...sql.matchAll(/^CREATE TABLE (?:public\.)?([a-z_][a-z_0-9]*)[ \t]*\(/gm)].map(match => `public.${match[1]}`)) : [];
+    writeFileSync(join(fixture, "data.json"), JSON.stringify({ mode, history, deniedObject: options.deniedObject, missingTables, missingFunctions: options.missingFunctions ?? [] }));
     writeFileSync(join(fixture, "node_modules/pg/index.js"), `
       import { readFileSync, appendFileSync } from 'node:fs';
       const data=JSON.parse(readFileSync(process.env.PLAN_FIXTURE+'/data.json'));
@@ -34,10 +57,17 @@ function check(version: string, mode = "allowed", oldPlans = false, drift = fals
         async query(sql, params) {
           appendFileSync(process.env.PLAN_FIXTURE+'/queries.jsonl',JSON.stringify(sql)+'\\n');
           if(sql.includes('FROM schema_migrations')) return {rows:data.history};
-          if(sql.includes('FROM pg_class')) return {rows:[{owns:!denied('table',params[0]) && !(data.mode==='table-second' && params[0].includes('rework_process_configuration_items'))}]};
+          if(sql.includes('FROM pg_class')) {
+            if(denied('table',params[0])) return {rowCount:1,rows:[{owns:false}]};
+            return data.missingTables.includes(params[0]) ? {rowCount:0,rows:[]} : {rowCount:1,rows:[{owns:!(data.mode==='table-second' && params[0].includes('rework_process_configuration_items'))}]};
+          }
+          if(sql.includes('has_table_privilege') && data.missingTables.includes(params[0])) return {rows:[{relation_exists:false,allowed:null}]};
           if(sql.includes('has_table_privilege')) return {rows:[{allowed:!denied('trigger',params[0]) && !(data.mode==='trigger-second' && params[0].includes('rework_process_configuration_items'))}]};
           if(sql.includes('current_schema()')) return {rows:[{allowed:!['schema','shadow-schema'].includes(data.mode)}]};
-          if(sql.includes('FROM pg_proc')) return {rows:denied('missing-function',params[0])?[]:[{allowed:!denied('function',params[0])}]};
+          if(sql.includes('FROM pg_proc')) {
+            if(denied('function',params[0])) return {rows:[{allowed:false}]};
+            return {rows:denied('missing-function',params[0]) || data.missingFunctions.includes(params[0]) ? [] : [{allowed:true}]};
+          }
           if(sql.includes('has_language_privilege')) return {rows:[{allowed:!denied('language',params[0]) && !(data.mode==='plpgsql' && params[0]==='plpgsql')}]};
           return {rows:[]};
         }
@@ -47,7 +77,7 @@ function check(version: string, mode = "allowed", oldPlans = false, drift = fals
     mkdirSync(join(source, "apps/api/src/platform"), { recursive: true });
     mkdirSync(join(source, "apps/api/migrations"), { recursive: true });
     writeFileSync(join(source, "apps/api/src/platform/migration-manifest.json"), JSON.stringify(selectedManifest));
-    writeFileSync(join(source, `apps/api/migrations/${version}.sql`), readFileSync(`apps/api/migrations/${version}.sql`, "utf8") + (drift ? "\n" : ""));
+    for (const [sqlVersion, sql] of sqlByVersion) writeFileSync(join(source, `apps/api/migrations/${sqlVersion}.sql`), sql + (drift && sqlVersion===version ? "\n" : ""));
     const result = spawnSync(process.execPath, [join(fixture, "scripts/deploy/check-main-maintenance-plan.mjs"), source], {
       encoding: "utf8", env: { ...process.env, PLAN_FIXTURE: fixture },
     });
@@ -59,6 +89,38 @@ function check(version: string, mode = "allowed", oldPlans = false, drift = fals
     return result;
   } finally { rmSync(fixture, { recursive: true, force: true }); }
 }
+
+describe("0240 to current main direct maintenance admission", () => {
+  const from = "0240_receiving_packing_roles";
+  const tip = supportedMigrations.at(-1)!.version;
+  const routine = "public.guard_c2_material_append()";
+  const boardRoutine = "public.guard_native_development_board_round()";
+  const fixture = {from, missingFunctions:[routine, boardRoutine]};
+  it("admits the full pending chain from 0240 without assuming future tables and the trigger function already exist", () => {
+    const result = check(tip, "allowed", false, false, fixture);
+    expect(result.status, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({
+      pending: supportedMigrations.filter(row=>row.version>from).map(row=>row.version),
+      onlineAllowed: false, strategy: "quiesce-backup-transactional-ddl",
+    });
+  });
+  it.each([
+    {version:"0243_m2b_development_draft_box",kind:"tablesCreatedEarlier",object:"public.digital_production_sources",error:"public.digital_production_sources"},
+    {version:"0263_m2c_native_accessory_readiness",kind:"functionsCreatedEarlier",object:routine,error:`function ${routine} owner`},
+    {version:"0268_m2c_native_board_revisions",kind:"tablesCreatedEarlier",object:"public.digital_production_tasks",error:"public.digital_production_tasks"},
+    {version:"0270_m2c_native_development_craft_basis",kind:"functionsCreatedEarlier",object:boardRoutine,error:`function ${boardRoutine} owner`},
+    {version:"0277_m2c_c3_resource_lifecycle",kind:"tablesCreatedEarlier",object:"public.digital_production_orders",error:"public.digital_production_orders"},
+  ] as const)("rejects an undeclared earlier dependency: $object", ({version, kind, object, error}) => {
+    const result = check(tip, "allowed", false, false, {...fixture, omitDependency:{version,kind,object}});
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain(`MIGRATION_PERMISSION_REQUIRED: ${error}`);
+  });
+  it("does not use a future creation plan to excuse an existing function owned by another role", () => {
+    const result = check(tip,"function",false,false,{...fixture,deniedObject:routine});
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain(`MIGRATION_PERMISSION_REQUIRED: function ${routine} owner`);
+  });
+});
 
 describe("supported main maintenance plan coverage", () => {
   it("has no duplicate plan versions", () => {
