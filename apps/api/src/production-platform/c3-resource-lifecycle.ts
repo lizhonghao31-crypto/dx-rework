@@ -1,3 +1,4 @@
+import {ContextBusinessClock} from "../acceptance-clock/business-time.js";
 import {createHash,randomUUID} from "node:crypto";
 import type {Pool,PoolClient} from "pg";
 import {ApplicationError} from "../platform/errors.js";
@@ -136,7 +137,6 @@ export async function assertSourceCanContinue(db:DB,source:string){
 export type ClosureBasis = Readonly<{
   orderId:string;
   revision:string;
-  businessTime:string;
   // The original production scope and complete outstanding-fact proof.
   canClose:boolean;
   outstanding:readonly string[];
@@ -162,8 +162,9 @@ export class C3SpecialClosurePersistence {
       if(!await this.canClose(db,actor,false))throw new ApplicationError("FORBIDDEN","当前岗位不能特殊结案",403);
       const projection=await this.project(db,orderId);
       if(!projection)throw new ApplicationError("CONFLICT","无法确认同单生产、收货和原未清事项",409);
+      const {now}=await new ContextBusinessClock(this.database,db).read({kind:"order",id:orderId});
       await db.query("COMMIT");
-      return projection;
+      return {...projection,businessTime:now};
     }catch(error){await db.query("ROLLBACK");throw error;}finally{db.release();}
   }
 
@@ -193,8 +194,7 @@ export class C3SpecialClosurePersistence {
       if((await db.query("SELECT 1 FROM digital_order_closures WHERE production_order_id=$1",[orderId])).rowCount)
         throw new ApplicationError("CONFLICT","原正式单已经特殊结案",409);
       const facts=await this.project(db,orderId);
-      if(!facts || facts.orderId!==orderId || !facts.canClose || !facts.outstanding.length || facts.revision!==input.expectedRevision ||
-          !Number.isFinite(Date.parse(facts.businessTime)))
+      if(!facts || facts.orderId!==orderId || !facts.canClose || !facts.outstanding.length || facts.revision!==input.expectedRevision)
         throw new ApplicationError("CONFLICT","原生产或未清事项不能核验，或原结案版本已变化",409);
       if((await db.query(`SELECT t.task_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id)
         WHERE a.production_order_id=$1 AND t.state NOT IN ('completed','cancelled') FOR UPDATE OF t`,[orderId])).rowCount)
@@ -203,10 +203,12 @@ export class C3SpecialClosurePersistence {
       await db.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state)
         VALUES($1,$2,$3,'digital.order.special_close','digital_production_order',$4,$5)`,
       [eventId,actor.requestId,actor.actorId,orderId,JSON.stringify({reason,revision:facts.revision,outstanding:facts.outstanding})]);
+      const {now:closedAt}=await new ContextBusinessClock(this.database,db).read({kind:"order",id:orderId});
+      if(!Number.isFinite(Date.parse(closedAt)))throw new ApplicationError("CONFLICT","无法核对结案业务时间",409);
       const written=(await db.query<{closed_at:Date}>(`INSERT INTO digital_order_closures
         (production_order_id,reason,outstanding,source_revision,closed_by,audit_event_id,closed_at)
         VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING closed_at`,
-      [orderId,reason,JSON.stringify(facts.outstanding),facts.revision,actor.actorId,eventId,facts.businessTime])).rows[0];
+      [orderId,reason,JSON.stringify(facts.outstanding),facts.revision,actor.actorId,eventId,closedAt])).rows[0];
       const value={orderId,auditEventId:eventId,revision:facts.revision,closedAt:written!.closed_at.toISOString()};
       await ledger.appendReceipt(actor.actorId,command,key,hash,value);
       await db.query("COMMIT");return value;

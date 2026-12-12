@@ -42,7 +42,7 @@ export async function projectC3Closure(db:PoolClient,id:string):Promise<ClosureB
     (SELECT count(*)::int FROM rework_wage_items w WHERE w.rework_order_id=r.rework_order_id) wages
     FROM rework_orders r WHERE r.source_receiving_batch_id=ANY($1::uuid[]) AND status<>'deleted'
     ORDER BY r.rework_order_id`,[receipts.map(r=>r.batch)])).rows;
-  const state=(await db.query(`SELECT c.source_revision,clock_timestamp() AS now,
+  const state=(await db.query(`SELECT c.source_revision,
     EXISTS(SELECT 1 FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id)
       WHERE a.production_order_id=o.production_order_id AND t.state NOT IN ('completed','cancelled')) AS pending
     FROM digital_production_orders o LEFT JOIN digital_order_closures c USING(production_order_id)
@@ -74,5 +74,5 @@ export async function projectC3Closure(db:PoolClient,id:string):Promise<ClosureB
       outstanding.push(label+"原次品"+head.defectiveQuantity+"，未见已完成返工依据");
   }
   const revision=createHash("sha256").update(JSON.stringify({lines,receipts,heads,work,closed:state.source_revision})).digest("hex");
-  return {orderId:id,revision,businessTime:state.now.toISOString(),outstanding,canClose:!state.source_revision&&outstanding.length>0};
+  return {orderId:id,revision,outstanding,canClose:!state.source_revision&&outstanding.length>0};
 }

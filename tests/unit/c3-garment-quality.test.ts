@@ -157,3 +157,19 @@ describe("C4 原检查边界",()=>{
   expect(GarmentReworkSourceSchema.safeParse({...proof,quantity:2,supplierId:id}).success).toBe(false);
  });
 });
+
+describe("到仓业务停办时的提交边界",()=>{
+ it.each([false,true])("旧页面提交仍核状态，原键按原回执重放，复检标识 %s",async recorded=>{
+  const originalAck={statusCode:201,response:{eventId:photo,receiptId:id,quantityVersion:version}};
+  const execute=vi.fn((_:unknown,input:{key:string},work:()=>Promise<unknown>)=>
+   input.key==="replay"?Promise.resolve(originalAck):work());
+  const {service,query}=qualityFixture({recorded,lead:actor.actorId,lifecycle:async()=>"inactive",
+   idempotency:{execute} as unknown as IdempotencyService});
+  const input=C3GarmentInspectionInput.parse({...original,reinspection:recorded});
+  await expect(service.record(actor,id,input,"stale-page")).rejects.toMatchObject({
+   statusCode:409,message:expect.stringContaining("已暂停、取消或结案"),
+  });
+  await expect(service.record(actor,id,input,"replay")).resolves.toEqual(originalAck);
+  expect(query.mock.calls.some(([sql])=>sql.includes("INSERT INTO digital_production_task_events"))).toBe(false);
+ });
+});
