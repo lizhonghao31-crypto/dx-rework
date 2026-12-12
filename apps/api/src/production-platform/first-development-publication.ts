@@ -12,7 +12,7 @@ import {TaskLifecycleRepository} from "./task-lifecycle-repository.js";
 import {nativeCraftRequirementFingerprint,plannedNativeDevelopmentCraft} from "./native-development-craft-basis.js";
 import type {buildFirstDevelopmentOrderTime} from "./first-development-order-time.js";
 
-export type FirstDevelopmentPublicationDependencies=Readonly<{patternOrders:PatternRoomOrderService}>;
+export type FirstDevelopmentPublicationDependencies=Readonly<{patternOrders:PatternRoomOrderService;recordC3LifecycleBirth?:boolean}>;
 export const nativeFirstDevelopmentScope="development_through_paper_v1";
 const digest=(x:unknown)=>createHash("sha256").update(JSON.stringify(x)).digest("hex");
 const conflict=(message:string):never=>{throw new ApplicationError("DIGITAL_ORDER_NUMBER_CONFLICT",message,409);};

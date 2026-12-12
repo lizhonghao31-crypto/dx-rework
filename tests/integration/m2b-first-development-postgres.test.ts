@@ -1,3 +1,5 @@
+import {projectC3Closure} from "../../apps/api/src/receiving/c3-closure-basis.js";
+import {C3CompletedResourceControl,C3SpecialClosurePersistence,readC3ResourceLifecycle} from "../../apps/api/src/production-platform/c3-resource-lifecycle.js";
 import {completeNativeDevelopmentCraft,confirmNativeDevelopmentCraft,receiveNativeDevelopmentCraft} from "../../apps/api/src/production-platform/native-development-craft-handoff.js";
 import {captureNativeDevelopmentCraft,plannedNativeDevelopmentCraft,nativeCraftRequirementFingerprint} from "../../apps/api/src/production-platform/native-development-craft-basis.js";
 import {nativeCraftWorkPrice,nativeCraftPreviousSamplePrice} from "../../apps/api/src/production-platform/native-development-craft-price.js";
@@ -117,7 +119,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     await admin.end();
   });
 
-  async function withApi(mode: "accepting" | "stopped" | undefined, run: (origin: string, browserOrigin: string) => Promise<void>, formal = false, webPort?: number, publication = false) {
+  async function withApi(mode: "accepting" | "stopped" | undefined, run: (origin: string, browserOrigin: string) => Promise<void>, formal = false, webPort?: number, publication = false, c3Warehouse = false) {
     const port = await loopbackPort();
     const origin = "http://127.0.0.1:" + port;
     const browserOrigin = webPort === undefined ? origin : "http://127.0.0.1:" + webPort;
@@ -132,6 +134,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
         ...(mode ? { FIRST_DEVELOPMENT_PILOT_MODE: mode } : {}),
         ...(formal ? { FIRST_FORMAL_ORDER_PILOT_ENABLED: "true" } : {}),
         ...(publication ? { FIRST_INSTRUCTION_PUBLISH_PILOT_ENABLED: "true" } : {}),
+        ...(c3Warehouse ? { FIRST_WAREHOUSE_ARRIVAL_QUALITY_PILOT_ENABLED: "true" } : {}),
       },
     });
     const failures: string[] = [];
@@ -927,6 +930,17 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       expect(preparation.status).toBe(200);
       expect(await preparation.json()).not.toHaveProperty("publishedInstruction");
       expect(await rows()).toEqual(first);
+      // Birth is signed by the actual formal confirmation above. The source
+      // fixture existed before the flag; it must not acquire invented state.
+      const authority=(await db.query(`SELECT resource_kind,resource_id,state,change_event_id FROM digital_production_resource_lifecycle
+        WHERE resource_id IN ($1,$2) ORDER BY resource_kind`,[formalOrderId,source])).rows;
+      expect(authority).toEqual([{resource_kind:"order",resource_id:formalOrderId,state:"active",change_event_id:first[0].event_id}]);
+      expect(await readC3ResourceLifecycle(db,{orderId:formalOrderId,sourceId:source})).toBe("unknown");
+      expect(await readC3ResourceLifecycle(db,{orderId:formalOrderId,sourceId:randomUUID()})).toBe("unknown");
+      await expect(db.query(`INSERT INTO digital_production_resource_lifecycle(resource_kind,resource_id,state,changed_by,change_event_id,reason)
+        VALUES('source',$1,'active',$2,$3,'不得挪用同单正式建单证据')`,[source,candidate,first[0].event_id]))
+        .rejects.toMatchObject({code:"23514"});
+      expect((await request(origin,manager,"/digital-production/lifecycle/order/"+formalOrderId,{action:"pause",reason:"不能提前开放公共办理"},"still-unregistered")).status).toBe(404);
       const after = await absence();
       expect(after).toEqual({ ...before, orders: 1 });
       if (chromium && process.env.DX_C2_ADOPTION_BROWSER_EVIDENCE) {
@@ -934,7 +948,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
           JSON.stringify({ order, adoption: first[0], before, after, originalReplay: true,
             foreignAuditRejected: true, updateRejected: true, publishingAndReadbackClosed: true }, null, 2) + "\n", { mode: 0o600 });
       }
-    }, true, webPort);
+    }, true, webPort, false, true);
     await withApi("accepting",async origin=>{
       expect(formalOrderId).not.toBe("");
       const path="/digital-production/orders/"+formalOrderId+"/instruction";
@@ -1064,6 +1078,54 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       expect((await db.query(`SELECT version FROM digital_instruction_versions WHERE production_order_id=$1`,[formalOrderId])).rows)
         .toEqual([{version:1}]);
     },true,undefined,true);
+
+    // At this point original order tasks are all terminal/absent. This
+    // exercises the guarded write primitive, without exposing the general
+    // Release route before its open-task activation and closure projection.
+    const scope={orderId:formalOrderId,sourceId:source};
+    const resource={kind:"order",id:formalOrderId} as const;
+    const actor=(actorId:string,role:string)=>({actorId,actorRoles:[role],requestId:randomUUID(),authorizationCapability:"sourcing:view"});
+    const writes=new C3CompletedResourceControl(db);
+    const unrelated=actor(unrelatedMerchandiser,"order_merchandiser"),lead=actor(manager,"production_management");
+    const own=actor(merchandiser,"order_merchandiser");
+    expect(await readC3ResourceLifecycle(db,scope)).toBe("unknown");
+    await expect(writes.control(lead,resource,"resume","缺少原暂停不能直接恢复","no-signed-pause"))
+      .rejects.toMatchObject({statusCode:409});
+    expect(await readC3ResourceLifecycle(db,scope)).toBe("unknown");
+    await expect(writes.control(unrelated,resource,"pause","错单跟单拒绝","c3-denied")).rejects.toMatchObject({statusCode:403});
+    expect(await writes.control(lead,resource,"pause","原晚段暂停","c3-pause")).toEqual({...resource,state:"paused"});
+    expect(await writes.control(lead,resource,"pause","原晚段暂停","c3-pause")).toEqual({...resource,state:"paused"});
+    await expect(writes.control(lead,resource,"pause","不允许同键变更原因","c3-pause")).rejects.toMatchObject({statusCode:409});
+    expect(await readC3ResourceLifecycle(db,scope)).toBe("inactive");
+    expect(await writes.control(own,resource,"resume","原跟单恢复","c3-resume")).toEqual({...resource,state:"active"});
+    expect(await readC3ResourceLifecycle(db,scope)).toBe("unknown");
+    expect(await writes.control(lead,resource,"cancel","原晚段取消","c3-cancel")).toEqual({...resource,state:"cancelled"});
+    await expect(writes.control(lead,resource,"resume","终态不能恢复","c3-terminal")).rejects.toMatchObject({statusCode:409});
+    expect(await readC3ResourceLifecycle(db,scope)).toBe("inactive");
+    // This order has no eligible native dispatch or C3 receipt.
+    // A genuine manager with no original proof must not produce a terminal fact.
+    const closure=new C3SpecialClosurePersistence(db,projectC3Closure);
+    await expect(closure.close(own,formalOrderId,{reason:"无权原跟单",expectedRevision:"a".repeat(64)},"deny-close"))
+      .rejects.toMatchObject({statusCode:403});
+    await expect(closure.close(lead,formalOrderId,{reason:"必须先核原结案依据",expectedRevision:"a".repeat(64)},"no-closure-basis"))
+      .rejects.toMatchObject({statusCode:409});
+    expect((await db.query("SELECT 1 FROM digital_order_closures WHERE production_order_id=$1",[formalOrderId])).rowCount).toBe(0);
+    const rejected=await db.connect();
+    try{
+      await rejected.query("BEGIN");
+      const forgedAudit=randomUUID(),revision="a".repeat(64),reason="隔离反例：无权角色直接写结案";
+      const missing=["原实收未齐"];
+      await rejected.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state)
+        VALUES($1,$2,$3,'digital.order.special_close','digital_production_order',$4,$5)`,
+        [forgedAudit,randomUUID(),merchandiser,formalOrderId,JSON.stringify({revision,reason,outstanding:missing})]);
+      await expect(rejected.query(`INSERT INTO digital_order_closures(production_order_id,reason,outstanding,source_revision,closed_by,audit_event_id)
+        VALUES($1,$2,$3,$4,$5,$6)`,[formalOrderId,reason,JSON.stringify(missing),revision,merchandiser,forgedAudit]))
+        .rejects.toMatchObject({code:"42501"});
+    }finally{await rejected.query("ROLLBACK");rejected.release();}
+    expect((await db.query("SELECT 1 FROM digital_order_closures WHERE production_order_id=$1",[formalOrderId])).rowCount).toBe(0);
+    expect((await db.query(`SELECT action FROM audit_events WHERE entity_id=$1
+      AND action LIKE 'digital.resource.lifecycle.%' ORDER BY action`,[formalOrderId])).rows)
+      .toEqual(["cancel","pause","resume"].map(action=>({action:"digital.resource.lifecycle."+action})));
   }, 90_000);
 
   async function seedStoppedPureTail(branch: true | "changes" | "board" | "return" | "foreign" | "position"){

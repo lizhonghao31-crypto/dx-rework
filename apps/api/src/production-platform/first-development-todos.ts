@@ -113,6 +113,8 @@ export class FirstDevelopmentTodoProvider{
        ${materialJoin}
        WHERE a.assignee_id=$1 AND ($2::uuid IS NULL OR t.task_id=$2) AND a.required_role=ANY($3::text[])
          AND a.production_order_id IS NULL AND t.route_version=1
+         AND NOT EXISTS(SELECT 1 FROM digital_production_resource_lifecycle stopped
+           WHERE stopped.source_id=a.source_id AND stopped.state<>'active' AND t.state IN ('ready','blocked'))
          AND (t.state IN ('ready','blocked') OR ($6::boolean AND $2::uuid IS NOT NULL
            AND (($5::boolean AND a.task_kind='development_size_review' AND t.state IN ('completed','cancelled'))
              OR ($7::boolean AND a.task_kind='development_cutting' AND t.state='completed')

@@ -20,6 +20,7 @@ import { authorizePatternOrder, isPatternRoot } from "../pattern-room/order-auth
 import { ApplicationError } from "../platform/errors.js";
 import type { TrustedActorContext } from "../tools/repositories.js";
 import { TaskLifecycleRepository } from "./task-lifecycle-repository.js";
+import { recordC3ResourceBirth } from "./c3-resource-lifecycle.js";
 
 // The original NumberedDraftInputSchema and SalesSeriesSchema fields, scoped
 // at the command (not by silently dropping original fields at the transport).
@@ -556,6 +557,7 @@ export class FirstDevelopmentReservation {
         VALUES($1,$2,$3,'digital_development_first_published','digital_production',$4,$5)`,
       [eventId,actor.requestId,actor.actorId,id,JSON.stringify({businessTime:time,createdBy:designerId,workflowScope:nativeFirstDevelopmentScope})]);
       await db.query("INSERT INTO digital_development_first_publications(source_id,event_id,business_time) VALUES($1,$2,$3)",[id,eventId,JSON.stringify(time)]);
+      if(publication.recordC3LifecycleBirth)await recordC3ResourceBirth(db,"source",id,actor.actorId,eventId);
       await db.query(`INSERT INTO digital_order_time_subjects(resource_kind,source_id,effective,created_by,created_business_time,creation_event_ref)
         VALUES('source',$1,true,$2,$3,$4)`,[id,actor.actorId,JSON.stringify(time),"audit_events:"+eventId]);
       const {taskId}=await writeOriginalFirstClerk(db,actor,id,time.now,clerkId);

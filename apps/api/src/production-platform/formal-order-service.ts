@@ -1,3 +1,4 @@
+import { recordC3ResourceBirth } from "./c3-resource-lifecycle.js";
 import {randomUUID} from "node:crypto";
 import type { Pool,PoolClient } from "pg";
 import {ApplicationError} from "../platform/errors.js";
@@ -22,7 +23,8 @@ const resourceMissing=()=>fail("正式下单来源不存在或不在授权范围
 const timestamp=(now:()=>Date)=>now().toISOString();
 
 export class FormalOrderService {
- constructor(private readonly database:Pool,private readonly now:()=>Date=()=>new Date()){}
+ constructor(private readonly database:Pool,private readonly now:()=>Date=()=>new Date(),
+  private readonly recordC3LifecycleBirth=false){}
  private async transact<T>(write:boolean,work:(db:PoolClient,ledger:TaskLifecycleRepository)=>Promise<T>) {
   const db=await this.database.connect(),ledger=new TaskLifecycleRepository(db);
   try{
@@ -185,6 +187,7 @@ export class FormalOrderService {
     primary_merchandiser_id,created_by,creation_hash,creation_event_id,line_count)
    VALUES($1,$2,$3,1,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,[id,source.source_id,source.version,o.customerCode,o.productGroup,o.designStyleNo,
    o.temporaryStyleNo,o.orderDate,result.customerDate,o.salesYear??null,o.salesSeries??null,o.requiresColorMatching??null,result.merch,source.created_by,this.orderHash(input),created,o.lines.length]);
+  if(this.recordC3LifecycleBirth)await recordC3ResourceBirth(db,"order",id,actor.actorId,created);
   for(const [index,line] of o.lines.entries()){
    const lineId=randomUUID(),answer=digitalFormalPoNo(line);
    await db.query(`INSERT INTO digital_production_po_lines(line_id,production_order_id,position,po_number,formal_style_no,temporary_style_no,color,color_foreign,delivery_date,

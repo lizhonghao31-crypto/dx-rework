@@ -49,7 +49,7 @@ function qualityFixture({moduleWrite=true,lead=null as string|null,recorded=fals
  });
  const release=vi.fn();
  const pool={query,connect:async()=>({query,release})} as unknown as Pool;
- return {service:new C3GarmentQuality(pool,true,undefined,idempotency,lifecycle),query,release};
+ return {pool,service:new C3GarmentQuality(pool,true,undefined,idempotency,lifecycle),query,release};
 }
 
 describe("C3 到仓按原外发只读规则分开查看和办理",()=>{
@@ -130,6 +130,17 @@ describe("C4 原检查边界",()=>{
    const {service}=qualityFixture({recorded:true,lifecycle:async()=>state});
    expect(await service.read(root,id)).not.toHaveProperty("originalRework");
   }
+ });
+ it("原业务停办时能查原图，但不能复检、上传或通过旧请求新建返工",async()=>{
+  const {service,pool}=qualityFixture({recorded:true,lead:actor.actorId,lifecycle:async()=>"inactive"});
+  expect(await service.read(actor,id)).toMatchObject({result:{eventId:photo},canRecord:false,canReinspect:false});
+  expect(await service.canReadPhoto(actor,id,photo,photo)).toBe(true);
+  await expect(service.authorizeUpload(actor,id,version)).rejects.toMatchObject({statusCode:409});
+  const client=await pool.connect();
+  try {
+   await expect(service.lockReworkSource(client,actor,{receiptId:id,orderId:"order",quantityVersion:version,eventId:photo}))
+    .rejects.toMatchObject({statusCode:409});
+  } finally {client.release();}
  });
  it("权威状态可办但 sourcing 只读时保留检查，不给发起权限",async()=>{
   const lifecycle:GarmentReworkLifecycle=vi.fn(async()=>"active" as const);

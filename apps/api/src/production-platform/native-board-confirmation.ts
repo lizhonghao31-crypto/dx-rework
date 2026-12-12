@@ -1,3 +1,4 @@
+import {assertSourceCanContinue} from "./c3-resource-lifecycle.js";
 import {createHash,randomUUID} from "node:crypto";
 import type {Pool,PoolClient} from "pg";
 import {z} from "zod";
@@ -87,6 +88,7 @@ export class NativeBoardConfirmation {
         if(prior.payload_hash!==hash)return conflict("原操作标识不能用于不同内容");
         return prior.response;
       }
+      if(!prior)await assertSourceCanContinue(db,source);
       if(row.route_version!==input.roundNumber||row.document_version!==input.documentVersion||row.state!=="ready"||
         row.confirmed||row.order_status!=="pending_confirmation"||row.round_status!=="pending_confirmation")
         return conflict("原设计确认或打板执行已变化，请刷新");

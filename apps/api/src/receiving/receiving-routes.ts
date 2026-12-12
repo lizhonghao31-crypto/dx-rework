@@ -1,3 +1,4 @@
+import type {C3CompletedResourceControl,C3SpecialClosurePersistence} from "../production-platform/c3-resource-lifecycle.js";
 import { z } from "zod";
 import type { AttachmentService } from "../tools/attachments.js";
 import { c3ArrivalQualityPhoto, C3QualityLeadInput, C3GarmentInspectionInput, type C3GarmentQuality } from "./c3-garment-quality.js";
@@ -288,6 +289,8 @@ export type ReceivingHttpDependencies = Readonly<{
   service: ReceivingService;
   garmentReceiving?: C3GarmentReceiving;
   garmentQuality?: C3GarmentQuality;
+  arrivalControl?:C3CompletedResourceControl;
+  arrivalClosure?:C3SpecialClosurePersistence;
   garmentQualityFiles?: AttachmentService;
   root?: RootAuthority;
 }>;
@@ -362,6 +365,26 @@ export function registerReceivingRoutes(app: FastifyInstance, dependencies: Rece
     const service = dependencies.garmentQuality;
     const qualityActor = async (request:FastifyRequest) => businessActor(dependencies.root,
       await readUser(request),request.id,"todo:view");
+    const {arrivalControl,arrivalClosure}=dependencies;
+    if(arrivalControl&&arrivalClosure){
+      const actor=async(request:FastifyRequest)=>businessActor(dependencies.root,await readUser(request),request.id,"digital_production:view");
+      app.post<{Params:{kind:string;resourceId:string}}>("/digital-production/lifecycle/:kind/:resourceId",async request=>{
+        const input=z.object({action:z.enum(["pause","resume","cancel"]),reason:z.string().trim().min(1).max(1000)}).strict().safeParse(request.body);
+        const {kind,resourceId}=request.params;
+        if(!input.success||(kind!=="order"&&kind!=="source"))throw new ApplicationError("VALIDATION_ERROR","请核对业务范围、动作与原因",400);
+        return arrivalControl.control(await actor(request),{kind,id:batchId(resourceId)},input.data.action,input.data.reason,idempotencyKey(request));
+      });
+      const closure="/digital-production/orders/:orderId/closure";
+      app.get<{Params:{orderId:string}}>(closure,async(request,reply)=>{
+        void reply.header("Cache-Control","no-store");
+        return arrivalClosure.read(await actor(request),batchId(request.params.orderId));
+      });
+      app.post<{Params:{orderId:string}}>(closure,async request=>{
+        const data=z.object({expectedRevision:z.string().regex(/^[0-9a-f]{64}$/),reason:z.string().trim().min(1).max(2000)}).strict().safeParse(request.body);
+        if(!data.success)throw new ApplicationError("VALIDATION_ERROR","须核对原结案版本和未清事项",400);
+        return arrivalClosure.close(await actor(request),batchId(request.params.orderId),data.data,idempotencyKey(request));
+      });
+    }
     const settings="/digital-production/orders/:orderId/qc-progress/settings";
     app.get<{Params:{orderId:string}}>(settings,async(request,reply)=>{
       void reply.header("Cache-Control","no-store");
