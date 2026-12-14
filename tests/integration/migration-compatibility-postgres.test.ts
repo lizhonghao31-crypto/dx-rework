@@ -1,13 +1,14 @@
-import { releaseManifest, releaseMigrations, releaseSqlUrl } from '../helpers/release-history.mjs';
+import { releaseRoot, releaseManifest, releaseMigrations, releaseSqlUrl } from '../helpers/release-history.mjs';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import {migrationExecutionSql} from '../../scripts/deploy/migration-execution-compatibility.mjs';
 import {randomUUID} from 'node:crypto';
-import {mkdtemp,mkdir,readFile,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,readFile,writeFile,rm,symlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {dirname,join} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import pg from 'pg';
-import {describe,it,expect} from 'vitest';
+import {beforeAll,describe,it,expect} from 'vitest';
 import {applyMigrations,discoverValidatedMigrations,discoverMigrations} from '../../scripts/migration-lib.mjs';
 import {assertTestDatabaseTarget} from '../../scripts/test-database-safety.mjs';
 import {ownedPostgresSchema,createOwnedPostgresSchema,dropOwnedPostgresSchema} from '../helpers/owned-postgres-schema.js';
@@ -20,6 +21,14 @@ type Entry={version:string;checksum:string};
 const url=process.env.TEST_DATABASE_URL;
 const suite=url?describe:describe.skip;
 suite('main and digital historical PostgreSQL upgrades',()=>{
+ // Only the frozen verifier understands the split Release ledger. Keep
+ // dependencies outside the archived tree and use the real PostgreSQL driver.
+ const legacyState=join(releaseRoot,'scripts/deploy/database-state.mjs');
+ beforeAll(async()=>{
+  const driver=dirname(createRequire(import.meta.url).resolve('pg/package.json'));
+  await mkdir(join(releaseRoot,'node_modules'),{recursive:true});
+  await symlink(driver,join(releaseRoot,'node_modules/pg'),'dir');
+ });
  const lanes=['main','main-219-derived','acceptance-prefix','a3','empty','interrupted-main','main-221','main-222','acceptance-236','integrated-237','main-229','acceptance-260','main-232','release-265','release-266'] as const;
  const upgrade=async(lane:typeof lanes[number]|'installed-240',checkInstalled?:(tx:pg.PoolClient)=>Promise<void>)=>{
   await assertTestDatabaseTarget(url!);
@@ -118,7 +127,18 @@ suite('main and digital historical PostgreSQL upgrades',()=>{
     await client.query("INSERT INTO digital_budget_versions(production_order_id,version,document,totals,published_by) VALUES($1,1,$2,$3,$4)",[retainedBudgetId,JSON.stringify(retainedDocument),JSON.stringify({cost:'8'}),sentinel]);
    }
    const env={...process.env,DATABASE_URL:scoped.toString()};
-   const run=(command:string)=>JSON.parse(execFileSync(process.execPath,['scripts/deploy/database-state.mjs',command,manifest],{env,encoding:'utf8'}));
+   const currentState='scripts/deploy/database-state.mjs';
+   const run=(command:string,tool=historical?legacyState:currentState,file=manifest)=>
+    JSON.parse(execFileSync(process.execPath,[tool,command,file],{env,encoding:'utf8',stdio:'pipe'}));
+   if(historical){
+    // The installed 0240 line must reject every foreign history, including
+    // complete Release ledgers that pass their own historical prefix check.
+    const mismatch=before.findIndex((row,i)=>row.version!==active[i]?.version||row.checksum!==active[i]?.checksum);
+    expect(mismatch).toBeGreaterThanOrEqual(0);
+    expect(()=>run('verify-prefix',currentState,'apps/api/src/platform/migration-manifest.json'))
+     .toThrow(before.length>active.length?'database history exceeds target manifest':'migration history diverged at '+(mismatch+1));
+    expect((await client.query('SELECT version,checksum,applied_at FROM schema_migrations ORDER BY version')).rows).toEqual(before);
+   }
    expect(run('verify-prefix').status).toBe('pass');
    expect(run('export-history').migrations).toEqual(before.map(r=>({version:r.version,checksum:r.checksum})));
    if(lane==='interrupted-main'){

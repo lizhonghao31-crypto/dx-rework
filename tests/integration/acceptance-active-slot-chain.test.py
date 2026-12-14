@@ -28,9 +28,9 @@ REAL_PYTHON = sys.executable
 REAL_GIT = shutil.which("git")
 MAIN_TOOLS = REPOSITORY / "tests/fixtures/main-tools"
 SHA0 = "1" * 40
-SHA1 = "2" * 40
-SHA2 = "3" * 40
-SCHEMA = "0001_fixture"
+INSTALLED = "4dc602ba5637cd158cdb6b044b07c63ec3d69190"
+SCHEMA = "0240_receiving_packing_roles"
+INTEGRATION = "integration/release-recovery"
 
 
 def write(path, content, mode=0o644):
@@ -150,23 +150,43 @@ class Fixture:
             if not source.is_file():
                 raise AssertionError("Required real source is missing: " + str(source))
             write(self.repo / relative, self.mapped(source.read_text()), source.stat().st_mode & 0o777)
-        sql = "-- fixture migration, never executed\n"
-        checksum = hashlib.sha256(sql.encode()).hexdigest()
-        self.manifest = {"migrations": [{"version": SCHEMA, "checksum": checksum}]}
-        self.history = {"database": "dx_rework", "migrations": self.manifest["migrations"]}
+        # The controller checks the actual installed Git object, including
+        # every SQL byte. Use the approved ledger, never a fabricated SHA.
+        manifest = "apps/api/src/platform/migration-manifest.json"
+        archive = subprocess.check_output([REAL_GIT, "-C", str(REPOSITORY), "archive", INSTALLED,
+                                           "apps/api/migrations", manifest])
+        subprocess.run(["tar", "-xf", "-", "-C", str(self.repo)], input=archive, check=True)
+        self.manifest = json.loads((self.repo / manifest).read_text())
+        self.history = {"database": "dx_rework", "migrations": self.manifest["migrations"].copy()}
         self.acceptance_ledger = self.directory/'acceptance-ledger.json'
         write(self.acceptance_ledger,json.dumps({'database':'dx_rework_acceptance','migrations':self.manifest['migrations']}))
+        command([REAL_GIT, "init", "-q", "-b", "offline-fixture", str(self.repo)])
+        command([REAL_GIT, "-C", str(self.repo), "config", "user.name", "Offline Fixture"])
+        command([REAL_GIT, "-C", str(self.repo), "config", "user.email", "fixture@example.invalid"])
+        command([REAL_GIT, "-C", str(self.repo), "add", "apps"])
+        command([REAL_GIT, "-C", str(self.repo), "commit", "-qm", "Installed 0240"])
+        self.installed = command([REAL_GIT, "-C", str(self.repo), "rev-parse", "HEAD"]).stdout.strip()
+        command([REAL_GIT, "-C", str(self.repo), "commit", "--allow-empty", "-qm", "Same ledger in other slot"])
+        self.other_slot = command([REAL_GIT, "-C", str(self.repo), "rev-parse", "HEAD"]).stdout.strip()
+        inventory = "scripts/deploy/acceptance-migration-requirements.json"
+        requirements = json.loads((REPOSITORY / inventory).read_text())
+        entries = {r["version"]:requirements[r["version"]] for r in self.history["migrations"][217:]}
         if self.pending:
             extra = "ALTER TABLE fixture_rows ADD COLUMN volatile_marker double precision DEFAULT random();\n"
-            version = "0002_unknown_rewrite"
+            version = "0241_unknown_rewrite"
             write(self.repo / "apps/api/migrations" / (version + ".sql"), extra)
-            self.manifest["migrations"].append({"version": version, "checksum": hashlib.sha256(extra.encode()).hexdigest()})
-
-        write(self.repo / "apps/api/migrations" / (SCHEMA + ".sql"), sql)
-        write(self.repo / "apps/api/src/platform/migration-manifest.json", json.dumps(self.manifest) + "\n")
-        write(self.repo / "scripts/migration-main-extensions.json", "[]\n")
-        write(self.repo / "scripts/migration-branches.json", json.dumps({"main":[],"digital":[]})+"\n")
-        write(self.repo / "scripts/deploy/acceptance-migration-requirements.json", "{}\n")
+            checksum = hashlib.sha256(extra.encode()).hexdigest()
+            self.manifest["migrations"].append({"version": version, "checksum": checksum})
+            write(self.repo / manifest, json.dumps(self.manifest) + "\n")
+            entries[version] = dict(checksum=checksum,tables=[],functions=[],references=[],insert=[],update=[],creates=[],execute=[],sequences=[])
+        write(self.repo / inventory, json.dumps(entries)+"\n")
+        # This fixture has only one lane. Keep the exact installed main
+        # identities instead of registering any uninstalled digital history.
+        branches = "scripts/migration-branches.json"
+        main = json.loads((REPOSITORY / branches).read_text())["main"]
+        write(self.repo / branches, json.dumps({"main":main,"digital":[]})+"\n")
+        extensions = self.history["migrations"][217+len(main):]
+        write(self.repo / "scripts/migration-main-extensions.json", json.dumps(extensions)+"\n")
         write(self.repo / "package.json", '{"name":"offline-slot-fixture","private":true}\n')
         write(self.repo / "package-lock.json", '{"name":"offline-slot-fixture","lockfileVersion":3}\n')
         write(self.repo / "infra/pm2/ecosystem.acceptance.config.cjs", self.mapped((REPOSITORY / 'infra/pm2/ecosystem.acceptance.config.cjs').read_text()))
@@ -230,7 +250,13 @@ class Fixture:
             [[ "$*" == -t || "$*" == '-s reload' ]]
         """ % self.trace, 0o755)
         # A local git repository supplies all objects; no SSH program is used.
-        write(self.bin / "git", """#!/usr/bin/env python3
+        # Hundreds of fixed SQL blobs are read per source check. Avoid
+        # starting a Python transport double for a local, read-only git show.
+        write(self.bin / "git", """#!/bin/sh
+            if [ "$1" = -C ] && [ "$3" = show ]; then exec '%s' "$@"; fi
+            exec '%s' '%s/git-transport.py' "$@"
+        """ % (REAL_GIT, REAL_PYTHON, self.bin), 0o755)
+        write(self.bin / "git-transport.py", """#!/usr/bin/env python3
             import subprocess,sys,json
             args=sys.argv[1:]
             with open(%r,'a') as f:f.write(json.dumps({'kind':'git','args':args})+'\\n')
@@ -376,7 +402,9 @@ class Fixture:
             urllib.request.OpenerDirector.open=lambda self,request,*args,**kwargs:urlopen(request,*args,**kwargs)
             file=sys.argv[1];sys.argv=sys.argv[1:]
             if file=='-':exec(compile(sys.stdin.read(),'<stdin>','exec'))
-            elif file=='-c':exec(sys.argv[1])
+            elif file=='-c':
+                code=sys.argv.pop(1)
+                exec(code)
             elif file.endswith('/production-runtime-health.py'):
                 spec=importlib.util.spec_from_file_location('production_guard',file)
                 module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
@@ -447,7 +475,9 @@ class Fixture:
         write(frontend / "release-manifest.json", json.dumps(version) + "\n")
         write(frontend / "index.html", '<html><script src="/acceptance/assets/fixture.js"></script></html>\n')
         write(frontend / "assets/fixture.js", "console.log('offline fixture')\n")
-        write(api / "apps/api/src/platform/migration-manifest.json", json.dumps(self.manifest) + "\n")
+        manifest = "apps/api/src/platform/migration-manifest.json"
+        (api / manifest).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(self.repo / manifest, api / manifest)
         write(api / "package-lock.json", (self.repo / "package-lock.json").read_text())
         write(root / "release-manifest.json", json.dumps(version) + "\n")
         for script in ("database-state.mjs", "verify-database-readiness.mjs"):
@@ -502,7 +532,7 @@ class Fixture:
         write(self.acceptance / "shared/deploy.env",
               "DX_REWORK_NODE_BIN=" + str(self.bin / "node") + "\nDX_REWORK_PG_BIN_DIR=" + str(self.bin) + "\n", 0o600)
         write(self.runtime / "shared/deploy.env", "DX_REWORK_NODE_BIN=" + str(self.bin / "node") + "\n", 0o600)
-        self.set_production(SHA0, 3201)
+        self.set_production(self.installed, 3201)
         write(self.state / "node-binary", str(self.bin / "node") + "\n")
         config = self.directory / "nginx/site.conf"
         write(self.state / (SHA0 + ".conf"), "proxy_pass http://127.0.0.1:3201;\n")
@@ -529,12 +559,10 @@ class Fixture:
         write(self.network, json.dumps(model) + "\n")
 
     def commit_source(self):
-        command([REAL_GIT, "init", "-q", str(self.repo)])
-        command([REAL_GIT, "-C", str(self.repo), "config", "user.name", "Offline Fixture"])
-        command([REAL_GIT, "-C", str(self.repo), "config", "user.email", "fixture@example.invalid"])
         command([REAL_GIT, "-C", str(self.repo), "add", "."])
         command([REAL_GIT, "-C", str(self.repo), "commit", "-qm", "New audited tool fixture"])
         self.sha = command([REAL_GIT, "-C", str(self.repo), "rev-parse", "HEAD"]).stdout.strip()
+        command([REAL_GIT, "-C", str(self.repo), "branch", INTEGRATION])
         command([REAL_GIT, "-C", str(self.repo), "branch", "release/digital-production-v1"])
         command([REAL_GIT, "-C", str(self.repo), "branch", "main"])
         command([REAL_GIT, "-C", str(self.repo), "remote", "add", "origin", str(self.repo)])
@@ -555,7 +583,8 @@ class Fixture:
         return self.run(self.repo / "scripts/dx-acceptance.sh", "install",check=check)
 
     def update(self, check=True):
-        return self.run(self.launch / "dx-rework-update", "acceptance", check=check)
+        return command(["bash", str(self.launch / "dx-rework-update"), "acceptance"],
+                       env={**self.env, "COMMIT_SHA": self.sha}, check=check)
 
     def production_fingerprint(self):
         return {"state": fingerprint(self.state), "runtime": fingerprint(self.runtime),
@@ -656,7 +685,7 @@ class ActiveSlotChainTests(unittest.TestCase):
         before=f.production_fingerprint()
         f.install()
         self.assertEqual(before,f.production_fingerprint(),"Explicit tool install changed production")
-        for port,sha in ((3203,SHA1),(3201,SHA2)):
+        for port,sha in ((3203,f.installed),(3201,f.other_slot)):
             f.set_production(sha,port)
             before=f.production_fingerprint()
             result=f.update()
@@ -677,7 +706,7 @@ class ActiveSlotChainTests(unittest.TestCase):
         f=self.fixture;f.install()
         for phase,health in (("prepared",200),("switching",200),("rolling-back",200),("completed",503)):
             with self.subTest(phase=phase,health=health):
-                f.set_production(SHA1,3203,phase,health)
+                f.set_production(f.installed,3203,phase,health)
                 before=f.production_fingerprint();f.trace.unlink(missing_ok=True)
                 result=f.update(check=False)
                 self.assertNotEqual(result.returncode,0)
@@ -685,8 +714,8 @@ class ActiveSlotChainTests(unittest.TestCase):
                 self.assertFalse(any(x['kind'] in ('database','database-state','pm2','maintenance') for x in f.calls()))
 
     def test_production_version_mismatch_is_rejected_before_worker(self):
-        f=self.fixture;f.install();f.set_production(SHA1,3203)
-        model=json.loads(f.network.read_text());model['3203']['version']['gitSha']=SHA2
+        f=self.fixture;f.install();f.set_production(f.installed,3203)
+        model=json.loads(f.network.read_text());model['3203']['version']['gitSha']=f.other_slot
         write(f.network,json.dumps(model));before=f.production_fingerprint()
         result=f.update(check=False)
         self.assertNotEqual(result.returncode,0);self.assertEqual(before,f.production_fingerprint())
@@ -694,12 +723,12 @@ class ActiveSlotChainTests(unittest.TestCase):
 
     def test_old_fixed_tools_require_explicit_install_before_new_acceptance_update(self):
         f=self.fixture;f.old_fixed_tools()
-        f.set_production(SHA1,3203)
+        f.set_production(f.installed,3203)
         before=f.production_fingerprint();old=(f.launch/'dx-acceptance').read_bytes()
         result=f.update(check=False)
         self.assertNotEqual(result.returncode,0)
         self.assertEqual(before,f.production_fingerprint())
-        f.set_production(SHA1,3201)
+        f.set_production(f.installed,3201)
         before=f.production_fingerprint();result=f.update(check=False)
         self.assertNotEqual(result.returncode,0)
         self.assertIn('TOOL_CODE_UPGRADE_REQUIRED',result.stderr)
@@ -714,7 +743,7 @@ class ActiveSlotChainTests(unittest.TestCase):
         self.assertEqual(before,f.production_fingerprint())
         self.assertIn('ACCEPTANCE_DIAGNOSTICS_FINISHED',f.run(handoff,'diagnose',f.sha).stdout)
         self.assertEqual(before,f.production_fingerprint())
-        f.set_production(SHA1,3203);before=f.production_fingerprint()
+        f.set_production(f.installed,3203);before=f.production_fingerprint()
         self.assertIn('ACCEPTANCE_UPDATE_FINISHED',f.run(handoff,'update',f.sha).stdout)
         self.assertEqual(before,f.production_fingerprint())
 
@@ -723,13 +752,17 @@ class ActiveSlotChainTests(unittest.TestCase):
         command([REAL_GIT,'-C',str(f.repo),'checkout','-q','main'])
         sql='-- TEST next main migration, never executed\n'
         checksum=hashlib.sha256(sql.encode()).hexdigest()
-        write(f.repo/'apps/api/migrations/0002_main_advanced.sql',sql)
-        write(f.repo/'apps/api/src/platform/migration-manifest.json',json.dumps({'migrations':f.manifest['migrations']+[{'version':'0002_main_advanced','checksum':checksum}]})+'\n')
+        write(f.repo/'apps/api/migrations/0241_main_advanced.sql',sql)
+        write(f.repo/'apps/api/src/platform/migration-manifest.json',json.dumps({'migrations':f.manifest['migrations']+[{'version':'0241_main_advanced','checksum':checksum}]})+'\n')
         command([REAL_GIT,'-C',str(f.repo),'add','.']);command([REAL_GIT,'-C',str(f.repo),'commit','-qm','TEST main advanced'])
         command([REAL_GIT,'-C',str(f.repo),'checkout','-q','release/digital-production-v1'])
         handoff=f.repo/'docs/operations/g1-acceptance-compat-update.sh'
         checked=f.run(handoff,'check',f.sha)
         self.assertIn('CHECK_FINISHED',checked.stdout);self.assertIn('PENDING_RELEASE_INTEGRATION',checked.stdout)
+        # The G1 source check reports the remote Main delta. The actual
+        # update independently checks the active 0240 commit, not remote Main.
+        self.assertIn('MISSING_MAIN_IDENTITY',checked.stdout)
+        self.assertIn('0241_main_advanced',checked.stdout)
         self.assertEqual(old,(f.launch/'dx-acceptance').read_bytes())
         installed=f.run(handoff,'install',f.sha)
         self.assertIn('INSTALLED_TOOL_VERIFIED',installed.stdout);self.assertIn('PENDING_RELEASE_INTEGRATION',installed.stdout)
@@ -744,8 +777,9 @@ class ActiveSlotChainTests(unittest.TestCase):
             self.assertFalse(any(x['kind'] in ('backup','pm2') for x in f.calls()))
         write(f.acceptance_ledger,json.dumps(valid))
         f.trace.unlink(missing_ok=True);result=f.run(handoff,'update',f.sha,check=False)
-        self.assertEqual(result.returncode,0,result.stderr);self.assertIn('MISSING_MAIN_IDENTITY',result.stdout)
-        self.assertIn('PENDING_RELEASE_INTEGRATION',result.stdout)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn('"mainSha": "'+f.installed+'"',result.stdout)
+        self.assertIn('SOURCE_COMPATIBLE_RUNTIME_UNVERIFIED',result.stdout)
         self.assertIn('\"productionPromotionVerified\": false',result.stdout)
         self.assertEqual(before,f.production_fingerprint())
         self.assertTrue(any(x['kind']=='maintenance' for x in f.calls()))
@@ -759,6 +793,16 @@ class ActiveSlotChainTests(unittest.TestCase):
                 self.assertIn('BEGIN READ ONLY',sql)
                 self.assertIn("current_database()='dx_rework_acceptance'",sql)
             self.assertFalse(any(word in sql.upper() for word in ('INSERT ', 'UPDATE ', 'DELETE ', 'ALTER ', 'GRANT ')))
+
+        advanced=command([REAL_GIT,'-C',str(f.repo),'rev-parse','main']).stdout.strip()
+        f.set_production(advanced,3201)
+        before=f.production_fingerprint()
+        write(f.trace,'')
+        rejected=f.update(check=False)
+        self.assertNotEqual(rejected.returncode,0)
+        self.assertIn('Unapproved installed history',rejected.stderr)
+        self.assertFalse(any(x['kind'] in ('backup','pm2','maintenance') for x in f.calls()))
+        self.assertEqual(before,f.production_fingerprint())
 
     def test_real_main_then_acceptance_then_main_controller_chain(self):
         f=self.fixture;f.install();f.setup_main_controller()
@@ -802,7 +846,7 @@ class ActiveSlotChainTests(unittest.TestCase):
             with self.subTest(phase=phase):
                 write(f.trace,'')
                 if phase=='install':write(f.directory/'capacity-state.json',json.dumps({'failPhase':'install'}))
-                result=f.run(f.repo/'scripts/dx-acceptance.sh','install',SHA2 if phase=='wrong-sha' else f.sha,check=False)
+                result=f.run(f.repo/'scripts/dx-acceptance.sh','install',f.other_slot if phase=='wrong-sha' else f.sha,check=False)
                 self.assertNotEqual(result.returncode,0)
                 self.assertEqual(entries,{name:(f.launch/name).read_bytes() for name in entries})
                 self.assertEqual(before,f.production_fingerprint())
@@ -826,10 +870,16 @@ class ActiveSlotChainTests(unittest.TestCase):
 
     def test_data_only_refresh_remains_exactly_reinstallable_without_runtime_evidence(self):
         f=self.fixture;f.install();original=f.sha;before=f.production_fingerprint()
-        command([REAL_GIT,'-C',str(f.repo),'checkout','-q','release/digital-production-v1'])
+        command([REAL_GIT,'-C',str(f.repo),'checkout','-q',INTEGRATION])
         write(f.repo/'apps/fixture-data-only','TEST candidate with identical executable tool policy\n')
         command([REAL_GIT,'-C',str(f.repo),'add','apps/fixture-data-only'])
         command([REAL_GIT,'-C',str(f.repo),'commit','-qm','TEST data-only tool refresh'])
+        # Old approved SHA is still on the legacy release branch, but no
+        # longer the exact integration tip. It cannot activate a stale build.
+        write(f.trace,'')
+        self.assertEqual(65,f.update(check=False).returncode)
+        self.assertFalse(any(x['kind'] in ('backup','pm2','maintenance') for x in f.calls()))
+        self.assertEqual(before,f.production_fingerprint())
         f.sha=command([REAL_GIT,'-C',str(f.repo),'rev-parse','HEAD']).stdout.strip()
         f.candidate=f.acceptance/'candidates'/f.sha;f.release(f.candidate,f.sha,True)
         model=json.loads(f.network.read_text());model['acceptanceCandidate']=str(f.candidate);write(f.network,json.dumps(model))
@@ -892,7 +942,7 @@ class ActiveSlotChainTests(unittest.TestCase):
                     'build':7221485568, 'release-install':7221485568,
                     'backup':7221485568, 'stop':9000000000 if ample else 3054732434}}))
                 result=f.update(check=False);calls=f.calls()
-                self.assertIn('0002_unknown_rewrite unclassified data/index/temp growth',result.stdout)
+                self.assertIn('0241_unknown_rewrite unclassified data/index/temp growth',result.stdout)
                 self.assertTrue(any(x['kind']=='backup' for x in calls))
                 stopped=any(x['kind']=='pm2' and x['args'][0]=='stop' for x in calls)
                 applied=any(x['kind']=='maintenance' and x['action']=='apply' for x in calls)
