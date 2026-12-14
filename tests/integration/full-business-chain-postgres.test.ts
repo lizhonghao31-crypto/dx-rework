@@ -316,12 +316,42 @@ runWithPostgres("current-schema N01-N11 business chain", () => {
         "INSERT INTO schema_migrations (version, checksum) VALUES ($1, $2)",
         [migration.version, migration.checksum],
       );
+      // The five pre-SLA route cases need the actual V1 → V2 boundary. Seed only
+      // this owned test schema with Release 0220, 0223, 0224 and the 0248 rename.
+      // 0242 preserves existing keys. A clean installation has no such old orders.
+      if (migration.version === "0241_release_recovery_structure") {
+        await database.query(`INSERT INTO digital_production_deadline_policies
+          (node_key,version,label,sla_seconds,warning_ratio) VALUES
+          ('development_materials',1,'开发核配委派',14400,0.8),
+          ('development_pattern',1,'开发纸样',172800,0.8),
+          ('development_cutting',1,'开发裁板',14400,0.8),
+          ('development_printing',1,'开发印花',345600,0.8),
+          ('development_embroidery',1,'开发绣花',345600,0.8),
+          ('development_print_embroidery',1,'开发印绣花',604800,0.8),
+          ('development_washing',1,'开发洗水',86400,0.8),
+          ('development_sewing',1,'开发车板',86400,0.8),
+          ('development_tail_check',1,'板房尾查',14400,0.8),
+          ('development_shipping',1,'开发寄样',NULL,0.8),
+          ('development_confirmation',1,'设计确认',NULL,0.8),
+          ('development_material_supply',1,'开发缺料补齐',NULL,0.8),
+          ('development_material_recheck',1,'开发缺项复核',NULL,0.8),
+          ('development_washing_dispatch',1,'文员送洗登记',NULL,0.8),
+          ('development_craft_dispatch',1,'设计师发工艺',NULL,0.8),
+          ('development_craft_confirmation',1,'设计师工艺确认',NULL,0.8),
+          ('development_sewing_transfer',1,'文员转交车板',NULL,0.8)`);
+        await database.query(`INSERT INTO digital_production_deadline_policies
+          (node_key,version,label,sla_seconds,warning_ratio) VALUES
+          ('development_material_supply',2,'开发资料补正 / 补料',NULL,0.8),
+          ('development_material_recheck',2,'开发资料与材料复核',NULL,0.8)`);
+      }
     }
       stageStatus='completed';
     }finally {process.stdout.write(JSON.stringify({suite:'full-business-chain-postgres',phase:'schema_migration_ms',ms:Math.round(performance.now()-stageStart),status:stageStatus})+'\n');}}
 
     {const stageStart=performance.now();let stageStatus='failed';try {
 
+
+    await database.query("INSERT INTO digital_production_customers(code,name,product_groups) VALUES('PD','TEST 合成品牌 PD',ARRAY['男装','女装'])");
 
     // Role seeding happens before the corporation policy exists. This is the
     // reviewed bootstrap path used by integration fixtures; all later actions
@@ -443,7 +473,7 @@ runWithPostgres("current-schema N01-N11 business chain", () => {
 });
 
   it("separates all merchandisers' discrepancy handling from warehouse facts and Root-only corrections", async () => {
-    await exerciseReceivingDifferenceAuthority({database,rootId:ids.patternRoot,warehouseId:ids.receivingWarehouse,
+    await exerciseReceivingDifferenceAuthority({database,rootId:ids.patternRoot,warehouseId:ids.receivingWarehouse,tailId:ids.tail,
       merchants:[ids.merchandiser,ids.secondOrderMerchant],deniedIds:[ids.tail,ids.financeRead,ids.embroideryMerchandiser,ids.worker]});
   });
 

@@ -173,6 +173,23 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  };
  const comment=(version=0,isFinal=true):RecordFinalComment=>({roundNumber:1,scopeRef:'整款',expectedVersion:version,isFinal,decision:'approved',text:'TEST客户最终批复，技术仍须核对或沿用',evidenceRefs:[],evidenceNote:'TEST客户邮件文字记录，非报价确认',occurredAt:null});
 
+ it('resolves every deferred preorder handoff before any company standard is published',async()=>{
+  // A numbered preorder may be the first order. Never initialize the standard for this check.
+  const required=[
+   'development_materials','development_material_supply','development_material_recheck',
+   'development_pattern','development_external_pattern','development_cutting','development_positioning',
+   'development_craft_dispatch','development_printing','development_embroidery',
+   'development_craft_confirmation','development_craft_clerk_receipt','development_sewing',
+   'development_pre_wash_check','development_washing_dispatch','development_washing',
+   'development_tail_check','development_confirmation','development_shipping','development_size_review',
+   'development_patch','development_patch_tail_check','development_patch_confirmation',
+  ];
+  expect((await f.db.query('SELECT 1 FROM digital_sla_configurations')).rowCount).toBe(0);
+  const missing=await f.db.query(`SELECT kind FROM unnest($1::text[]) AS required(kind)
+    WHERE NOT EXISTS (SELECT FROM digital_production_deadline_policies p WHERE p.node_key=kind)
+    ORDER BY kind`,[required]);
+  expect(missing.rows.map(row=>row.kind)).toEqual([]);
+ });
  it('keeps the original technical artifact and pre-wash route on a numbered preorder without adopting an SLA',async()=>{
   const p=await prepare('无',{numberedPreorder:true,useClerk:true,washing:'外洗'}),source={kind:'source' as const,id:p.sourceId};
   expect(p.paper).toMatchObject({state:'ready',dueAt:null,warningAt:null,slaHours:null});

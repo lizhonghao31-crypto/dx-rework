@@ -7,8 +7,8 @@ import { RootAuthority } from "../../../apps/api/src/access/root-authority.js";
 import { registerReceivingRoutes } from "../../../apps/api/src/receiving/receiving-routes.js";
 import { ReceivingService } from "../../../apps/api/src/receiving/receiving-service.js";
 
-export async function exerciseReceivingDifferenceAuthority(input:{database:Pool;rootId:string;warehouseId:string;merchants:[string,string];deniedIds:string[]}) {
-  const {database,rootId,warehouseId,merchants}=input;
+export async function exerciseReceivingDifferenceAuthority(input:{database:Pool;rootId:string;warehouseId:string;tailId:string;merchants:[string,string];deniedIds:string[]}) {
+  const {database,rootId,warehouseId,tailId,merchants}=input;
   const service=new ReceivingService(database,undefined,undefined,undefined,{allowLegacyStyleInput:true}),app=Fastify();
   let userId=warehouseId,stale=false;
   registerReceivingRoutes(app,{service,root:new RootAuthority(database,"corp",undefined),authenticate:async()=>{
@@ -33,7 +33,12 @@ export async function exerciseReceivingDifferenceAuthority(input:{database:Pool;
     const base=`/receiving/batches/${row.receivingBatchId}`;
     const packingInput={expectedVersion:row.version,expectedPackingRevisionId:null,packingQuantity:80};
     const packingKey=randomUUID();
-    expect((await post(`${base}/packing-revisions`,packingInput,packingKey)).statusCode).toBe(201);
+    expect((await post(`${base}/packing-revisions`,packingInput)).statusCode).toBe(403);
+    expect((await board()).packingRevisionId).toBeNull();
+    userId=tailId;
+    const packing=await post(`${base}/packing-revisions`,packingInput,packingKey);
+    expect(packing.statusCode,packing.body).toBe(201);
+    expect(packing.json().recordedBy).toBe(tailId);
     expect((await post(`${base}/packing-revisions`,packingInput,packingKey)).headers["idempotency-replayed"]).toBe("true");
     row=await board();
     const resolutionInput=(differenceType:"receiving"|"packing")=>({expectedVersion:row.version,expectedDocumentQuantity:row.documentQuantity,
