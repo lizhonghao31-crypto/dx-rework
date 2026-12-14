@@ -2,117 +2,52 @@
   "version": 1,
   "base": "9fd8ac81039eaae18d5754ab2e262bb254918e9c",
   "risk": "full",
-  "sourceFingerprint": "582993e344df415fba8f0227a709e7c6d144cfb6791338b693a15e26b53c7837",
+  "sourceFingerprint": "adfd2b7f11725cb3f1b7b530d6ae741baa8a18e72129ac15193c29d6699e6084",
   "checks": [
     {
       "id": "deployment-contracts",
       "log": "PR04/impact.json",
-      "logSha256": "cf338a6f7d05288a0568708768320f8e778c8e6c6b138a331ea24c74b0621a0b",
-      "command": "vitest run --maxWorkers=1 --reporter=json tests/unit/acceptance-capacity.test.ts tests/unit/acceptance-update-policy.test.ts tests/unit/backup-script.test.ts tests/unit/ecs-deploy-entry.test.ts tests/unit/employee-access.test.ts tests/unit/fixed-timeline-runtime-config.test.ts tests/unit/full-gate-risk-map.test.ts tests/unit/main-release-runtime-gate.test.ts tests/unit/pr-17-deployment.test.ts tests/unit/pr-17-operations.test.ts tests/unit/pr-17-shared-vhost.test.ts tests/unit/production-runtime-health.test.ts tests/unit/scheduled-backup.test.ts tests/unit/sourcing-migration-tool-relocation.test.ts tests/integration/pr-17-release-lifecycle.test.ts tests/integration/backup-runtime-topology.test.ts tests/integration/acceptance-deployment-contract.test.ts",
-      "startedAt": "2026-12-14T10:18:34.512Z",
-      "endedAt": "2026-12-14T10:18:42.964Z",
-      "sourceFingerprint": "c027731ab626e97fac038109d5f15840df148cf70e6816890b1c8afc56193c60",
-      "testedHead": "4b40a84eea0ecc0243dd7ddf686fa5578f888975",
+      "logSha256": "3f29b5923c321220b2839e5826708774d5baf6fdd87c53210b46fa9397ea22eb",
+      "command": "vitest run --maxWorkers=1 --reporter=json --outputFile=PR04/impact.json tests/unit/acceptance-capacity.test.ts tests/unit/acceptance-update-policy.test.ts tests/unit/backup-script.test.ts tests/unit/ecs-deploy-entry.test.ts tests/unit/employee-access.test.ts tests/unit/fixed-timeline-runtime-config.test.ts tests/unit/full-gate-risk-map.test.ts tests/unit/main-release-runtime-gate.test.ts tests/unit/pr-17-deployment.test.ts tests/unit/pr-17-operations.test.ts tests/unit/pr-17-shared-vhost.test.ts tests/unit/production-runtime-health.test.ts tests/unit/scheduled-backup.test.ts tests/unit/sourcing-migration-tool-relocation.test.ts tests/integration/pr-17-release-lifecycle.test.ts tests/integration/backup-runtime-topology.test.ts tests/integration/acceptance-deployment-contract.test.ts tests/integration/frontend-asset-compat.test.ts",
+      "sourceFingerprint": "adfd2b7f11725cb3f1b7b530d6ae741baa8a18e72129ac15193c29d6699e6084",
+      "testedHead": "44b01fe6b76fb491f8e653fed9bdc0920e2a168c",
       "status": "passed",
       "exitCode": 0,
-      "context": "Node 22.22.2, Vitest 4.1.10. Local deployment, installation, source and recovery contracts. No production access. Historical check on 4b40a84e. Only unchanged inputs reused. Workflow and changed test rerun in dispatch checks.",
+      "context": "Node 22.22.2 and Vitest, with local Nginx enabled. Includes both dispatch workflows, the online cutover branches and capacity checks.",
       "kind": "tests",
-      "passed": 234,
-      "failed": 0,
-      "skipped": 0,
-      "inputPaths": [
-        "apps",
-        "scripts",
-        "infra",
-        "packages",
-        "package-lock.json",
-        "package.json",
-        "tests/unit/acceptance-capacity.test.ts",
-        "tests/unit/acceptance-update-policy.test.ts",
-        "tests/unit/backup-script.test.ts",
-        "tests/unit/employee-access.test.ts",
-        "tests/unit/fixed-timeline-runtime-config.test.ts",
-        "tests/unit/full-gate-risk-map.test.ts",
-        "tests/unit/main-release-runtime-gate.test.ts",
-        "tests/unit/pr-17-deployment.test.ts",
-        "tests/unit/pr-17-operations.test.ts",
-        "tests/unit/pr-17-shared-vhost.test.ts",
-        "tests/unit/production-runtime-health.test.ts",
-        "tests/unit/scheduled-backup.test.ts",
-        "tests/unit/sourcing-migration-tool-relocation.test.ts",
-        "tests/integration/pr-17-release-lifecycle.test.ts",
-        "tests/integration/backup-runtime-topology.test.ts",
-        "tests/integration/acceptance-deployment-contract.test.ts"
-      ],
-      "inputFingerprint": "1b41274400bd421654cefc564e5cc0ece4f8edae920c2e3311915ba723356209"
-    },
-    {
-      "id": "identity-and-history",
-      "log": "PR04/compat.log",
-      "logSha256": "a18c1de2ffd5bd897fcc9eb398b894cc6ff4418e18e239098d61910d33273f7b",
-      "command": "bash compat 4dc602ba5637cd158cdb6b044b07c63ec3d69190 9fd8ac81039eaae18d5754ab2e262bb254918e9c",
-      "startedAt": "2026-12-14T10:18:45.864Z",
-      "endedAt": "2026-12-14T10:18:51.078Z",
-      "sourceFingerprint": "c027731ab626e97fac038109d5f15840df148cf70e6816890b1c8afc56193c60",
-      "testedHead": "4b40a84eea0ecc0243dd7ddf686fa5578f888975",
-      "status": "passed",
-      "exitCode": 0,
-      "context": "Local immutable Git objects. Accepted the original 240-row history and 244 candidate. Rejected wrong runtime and stale tool. Checks byte identity of active tools versus isolated job 151559595360. Historical check on 4b40a84e. Only unchanged inputs reused. Workflow and changed test rerun in dispatch checks.",
-      "kind": "command",
-      "inputPaths": [
-        "apps",
-        "scripts",
-        "infra",
-        "packages",
-        "package-lock.json",
-        "package.json"
-      ],
-      "inputFingerprint": "35df065395b4cbd37ceedceda14bacd344696ea8d8c3fd88d5587315fd22092a"
-    },
-    {
-      "id": "dispatch-tests",
-      "log": "entry/test.json",
-      "command": "vitest run --maxWorkers=1 --reporter=json tests/unit/{ecs-deploy-entry,pr-17-operations,pr-17-shared-vhost}.test.ts tests/integration/{pr-17-release-lifecycle,acceptance-deployment-contract}.test.ts",
-      "sourceFingerprint": "582993e344df415fba8f0227a709e7c6d144cfb6791338b693a15e26b53c7837",
-      "testedHead": "050b7b3a540cc8526c15250cf6c09c31cc1a1ee4",
-      "startedAt": "2026-12-14T10:26:38.893Z",
-      "endedAt": "2026-12-14T10:26:43.550Z",
-      "context": "Node 22 / Vitest 4.1.10, real YAML and first-step shell with no credentials. No deploy work started.",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "logSha256": "de77100fa8f8547bfe49dd56f6e5d9818c6b780590706974c588ee0f30ecfe76",
-      "passed": 50,
+      "startedAt": "2026-12-14T10:55:59.747Z",
+      "endedAt": "2026-12-14T10:56:14.706Z",
+      "passed": 251,
       "failed": 0,
       "skipped": 0
     },
     {
-      "id": "dispatch-guard",
-      "log": "entry/dispatch.log",
-      "command": "python3 ../entry/dispatch.py && node scripts/ci/verify-actions-policy.mjs && eslint tests/unit/ecs-deploy-entry.test.ts",
-      "sourceFingerprint": "582993e344df415fba8f0227a709e7c6d144cfb6791338b693a15e26b53c7837",
-      "testedHead": "050b7b3a540cc8526c15250cf6c09c31cc1a1ee4",
-      "startedAt": "2026-12-14T10:27:13.259Z",
-      "endedAt": "2026-12-14T10:27:14.562Z",
-      "context": "Local temporary Git remote. Both original build sections compared byte for byte with 1f9233c9. No hosted builds or SSH.",
-      "kind": "command",
+      "id": "identity-and-history",
+      "log": "PR04/compat.log",
+      "logSha256": "a9b79068bec45984ff922e0f788a099c44cfa7e37810fb49cab6effba2aeb084",
+      "command": "bash PR04/local.sh",
+      "sourceFingerprint": "adfd2b7f11725cb3f1b7b530d6ae741baa8a18e72129ac15193c29d6699e6084",
+      "testedHead": "44b01fe6b76fb491f8e653fed9bdc0920e2a168c",
       "status": "passed",
       "exitCode": 0,
-      "logSha256": "ce2c78049a07536991d05c90d47a2a776f8b1d818b7eaa4f839c215e480e78f6"
+      "context": "Local compatibility and checksum checks, both workflow entry fragments, immutable selectors, ESLint, time inventory and Actions policy. No deployment.",
+      "kind": "command",
+      "startedAt": "2026-12-14T10:56:28.802Z",
+      "endedAt": "2026-12-14T10:56:36.323Z"
     },
     {
-      "id": "pinned-source",
-      "log": "entry/selectors.log",
-      "command": "python3 ../entry/pin-check.py",
-      "sourceFingerprint": "582993e344df415fba8f0227a709e7c6d144cfb6791338b693a15e26b53c7837",
-      "testedHead": "050b7b3a540cc8526c15250cf6c09c31cc1a1ee4",
-      "startedAt": "2026-12-14T10:28:03.321Z",
-      "endedAt": "2026-12-14T10:28:03.535Z",
-      "context": "Exact source selector snippets with synthetic unrelated histories and file-only Git protocol. Prior installed controller proof retained separately.",
-      "kind": "command",
+      "id": "p2-local-receipts",
+      "log": "PR04/reconcile.log",
+      "logSha256": "770dd8513e91c5dc0ba3486e497995d6716f5a78d221706da3e72920d45eb2aa",
+      "command": "python3 PR04/reconcile.py",
+      "sourceFingerprint": "adfd2b7f11725cb3f1b7b530d6ae741baa8a18e72129ac15193c29d6699e6084",
+      "testedHead": "44b01fe6b76fb491f8e653fed9bdc0920e2a168c",
       "status": "passed",
       "exitCode": 0,
-      "logSha256": "2cf497ef626eae9179514da95a656e6db6996d298686ff2f6136b6db25b56cd6"
+      "context": "Digest and result check of isolated Chromium, Nginx TLS, PM2 and PG15 ledger logs. Synthetic slots and modules. No live requests, migrations or physical restore.",
+      "kind": "command",
+      "startedAt": "2026-12-14T10:57:41.751Z",
+      "endedAt": "2026-12-14T10:57:41.833Z"
     }
   ],
   "rules": [
@@ -142,8 +77,7 @@
       ],
       "checks": [
         "deployment-contracts",
-        "identity-and-history",
-        "dispatch-tests"
+        "identity-and-history"
       ]
     },
     {
@@ -231,9 +165,57 @@
         "tests/unit/ecs-deploy-entry.test.ts"
       ],
       "checks": [
-        "dispatch-tests",
-        "dispatch-guard",
-        "pinned-source"
+        "deployment-contracts",
+        "identity-and-history"
+      ]
+    },
+    {
+      "rule": "在线切换只兼容上一版，失败时恢复原指针",
+      "source": "https://github.com/lizhonghao31-crypto/dx-rework/pull/1232#discussion_r4911635242",
+      "initialization": "预先打开 A，切换至 B 后首次加载 A。下一轮候选 C 对外版本探针失败，再切 D。",
+      "dateAndPermission": "隔离容器中由控制器管理 Nginx，发布用户执行制品操作。仅核对已有账本，未接生产。",
+      "expectation": "切换后 A 与 B 可读。失败后仍为 B 与 A，下一次只可读 D 与 B。",
+      "writes": [
+        "scripts/deploy/online-frontend-assets.sh",
+        "scripts/deploy/update-main-online.sh",
+        "tests/integration/frontend-asset-compat.test.ts"
+      ],
+      "reads": [
+        "scripts/deploy/lib.sh",
+        "scripts/deploy/render-online-nginx.mjs",
+        "scripts/deploy/commit-online-generation.sh"
+      ],
+      "oldTests": [
+        "tests/integration/frontend-asset-compat.test.ts"
+      ],
+      "checks": [
+        "deployment-contracts",
+        "p2-local-receipts"
+      ]
+    },
+    {
+      "rule": "在线准备按卷检查阶段峰值",
+      "source": "https://github.com/lizhonghao31-crypto/dx-rework/pull/1232#discussion_r4911635255",
+      "initialization": "小容量 npm 缓存卷和正常容量各执行一次。另用同卷夹具核对余量及阶段最大值。",
+      "dateAndPermission": "隔离容器中由控制器管理 Nginx，发布用户执行制品操作。仅核对已有账本，未接生产。",
+      "expectation": "空间不足在复制依赖前退出，原指针、服务和账本不动。正常环境保留安装前核验。",
+      "writes": [
+        "scripts/deploy/prepare-online-candidate.sh",
+        "scripts/deploy/release-capacity.py",
+        "tests/unit/acceptance-capacity.test.ts"
+      ],
+      "reads": [
+        "scripts/deploy/acceptance-capacity.py",
+        "scripts/deploy/prepare-build-dependencies.sh",
+        "scripts/deploy/package-release.sh",
+        "scripts/deploy/install-release.sh"
+      ],
+      "oldTests": [
+        "tests/unit/acceptance-capacity.test.ts"
+      ],
+      "checks": [
+        "deployment-contracts",
+        "p2-local-receipts"
       ]
     }
   ]
