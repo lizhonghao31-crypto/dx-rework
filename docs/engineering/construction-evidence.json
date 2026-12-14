@@ -2,7 +2,7 @@
   "version": 1,
   "base": "9fd8ac81039eaae18d5754ab2e262bb254918e9c",
   "risk": "full",
-  "sourceFingerprint": "c027731ab626e97fac038109d5f15840df148cf70e6816890b1c8afc56193c60",
+  "sourceFingerprint": "582993e344df415fba8f0227a709e7c6d144cfb6791338b693a15e26b53c7837",
   "checks": [
     {
       "id": "deployment-contracts",
@@ -15,11 +15,36 @@
       "testedHead": "4b40a84eea0ecc0243dd7ddf686fa5578f888975",
       "status": "passed",
       "exitCode": 0,
-      "context": "Node 22.22.2, Vitest 4.1.10. Local deployment, installation, source and recovery contracts. No production access.",
+      "context": "Node 22.22.2, Vitest 4.1.10. Local deployment, installation, source and recovery contracts. No production access. Historical check on 4b40a84e. Only unchanged inputs reused. Workflow and changed test rerun in dispatch checks.",
       "kind": "tests",
       "passed": 234,
       "failed": 0,
-      "skipped": 0
+      "skipped": 0,
+      "inputPaths": [
+        "apps",
+        "scripts",
+        "infra",
+        "packages",
+        "package-lock.json",
+        "package.json",
+        "tests/unit/acceptance-capacity.test.ts",
+        "tests/unit/acceptance-update-policy.test.ts",
+        "tests/unit/backup-script.test.ts",
+        "tests/unit/employee-access.test.ts",
+        "tests/unit/fixed-timeline-runtime-config.test.ts",
+        "tests/unit/full-gate-risk-map.test.ts",
+        "tests/unit/main-release-runtime-gate.test.ts",
+        "tests/unit/pr-17-deployment.test.ts",
+        "tests/unit/pr-17-operations.test.ts",
+        "tests/unit/pr-17-shared-vhost.test.ts",
+        "tests/unit/production-runtime-health.test.ts",
+        "tests/unit/scheduled-backup.test.ts",
+        "tests/unit/sourcing-migration-tool-relocation.test.ts",
+        "tests/integration/pr-17-release-lifecycle.test.ts",
+        "tests/integration/backup-runtime-topology.test.ts",
+        "tests/integration/acceptance-deployment-contract.test.ts"
+      ],
+      "inputFingerprint": "1b41274400bd421654cefc564e5cc0ece4f8edae920c2e3311915ba723356209"
     },
     {
       "id": "identity-and-history",
@@ -32,8 +57,62 @@
       "testedHead": "4b40a84eea0ecc0243dd7ddf686fa5578f888975",
       "status": "passed",
       "exitCode": 0,
-      "context": "Local immutable Git objects. Accepted the original 240-row history and 244 candidate. Rejected wrong runtime and stale tool. Checks byte identity of active tools versus isolated job 151559595360.",
-      "kind": "command"
+      "context": "Local immutable Git objects. Accepted the original 240-row history and 244 candidate. Rejected wrong runtime and stale tool. Checks byte identity of active tools versus isolated job 151559595360. Historical check on 4b40a84e. Only unchanged inputs reused. Workflow and changed test rerun in dispatch checks.",
+      "kind": "command",
+      "inputPaths": [
+        "apps",
+        "scripts",
+        "infra",
+        "packages",
+        "package-lock.json",
+        "package.json"
+      ],
+      "inputFingerprint": "35df065395b4cbd37ceedceda14bacd344696ea8d8c3fd88d5587315fd22092a"
+    },
+    {
+      "id": "dispatch-tests",
+      "log": "entry/test.json",
+      "command": "vitest run --maxWorkers=1 --reporter=json tests/unit/{ecs-deploy-entry,pr-17-operations,pr-17-shared-vhost}.test.ts tests/integration/{pr-17-release-lifecycle,acceptance-deployment-contract}.test.ts",
+      "sourceFingerprint": "582993e344df415fba8f0227a709e7c6d144cfb6791338b693a15e26b53c7837",
+      "testedHead": "050b7b3a540cc8526c15250cf6c09c31cc1a1ee4",
+      "startedAt": "2026-12-14T10:26:38.893Z",
+      "endedAt": "2026-12-14T10:26:43.550Z",
+      "context": "Node 22 / Vitest 4.1.10, real YAML and first-step shell with no credentials. No deploy work started.",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "logSha256": "de77100fa8f8547bfe49dd56f6e5d9818c6b780590706974c588ee0f30ecfe76",
+      "passed": 50,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "id": "dispatch-guard",
+      "log": "entry/dispatch.log",
+      "command": "python3 ../entry/dispatch.py && node scripts/ci/verify-actions-policy.mjs && eslint tests/unit/ecs-deploy-entry.test.ts",
+      "sourceFingerprint": "582993e344df415fba8f0227a709e7c6d144cfb6791338b693a15e26b53c7837",
+      "testedHead": "050b7b3a540cc8526c15250cf6c09c31cc1a1ee4",
+      "startedAt": "2026-12-14T10:27:13.259Z",
+      "endedAt": "2026-12-14T10:27:14.562Z",
+      "context": "Local temporary Git remote. Both original build sections compared byte for byte with 1f9233c9. No hosted builds or SSH.",
+      "kind": "command",
+      "status": "passed",
+      "exitCode": 0,
+      "logSha256": "ce2c78049a07536991d05c90d47a2a776f8b1d818b7eaa4f839c215e480e78f6"
+    },
+    {
+      "id": "pinned-source",
+      "log": "entry/selectors.log",
+      "command": "python3 ../entry/pin-check.py",
+      "sourceFingerprint": "582993e344df415fba8f0227a709e7c6d144cfb6791338b693a15e26b53c7837",
+      "testedHead": "050b7b3a540cc8526c15250cf6c09c31cc1a1ee4",
+      "startedAt": "2026-12-14T10:28:03.321Z",
+      "endedAt": "2026-12-14T10:28:03.535Z",
+      "context": "Exact source selector snippets with synthetic unrelated histories and file-only Git protocol. Prior installed controller proof retained separately.",
+      "kind": "command",
+      "status": "passed",
+      "exitCode": 0,
+      "logSha256": "2cf497ef626eae9179514da95a656e6db6996d298686ff2f6136b6db25b56cd6"
     }
   ],
   "rules": [
@@ -63,7 +142,8 @@
       ],
       "checks": [
         "deployment-contracts",
-        "identity-and-history"
+        "identity-and-history",
+        "dispatch-tests"
       ]
     },
     {
@@ -125,6 +205,35 @@
       "checks": [
         "deployment-contracts",
         "identity-and-history"
+      ]
+    },
+    {
+      "rule": "旧归档入口构建前拒绝直发，保留原构建合同",
+      "source": "第二版施工方案第 04 节、验收运维手册第 2 节及固定更新入口",
+      "initialization": "只允许显式的 dry_run=true 继续到原第一步。旧发布任务禁用，不授予新权限。",
+      "dateAndPermission": "本地执行工作流第一步，不签发任何凭据，原 CI 只读权限与受保护环境不变。",
+      "expectation": "两个入口在检出前拒绝直发。保留原构建、提交核验和打包步骤。已核来源才能进入各自更新路径。",
+      "writes": [
+        ".github/workflows/acceptance-release.yml",
+        ".github/workflows/pr-17-release.yml",
+        "tests/unit/ecs-deploy-entry.test.ts"
+      ],
+      "reads": [
+        "scripts/dx-acceptance.sh",
+        "scripts/dx-update.sh",
+        "scripts/deploy/prepare-online-candidate.sh",
+        "scripts/deploy/remote-release.sh",
+        "scripts/deploy/acceptance-remote-release.sh"
+      ],
+      "oldTests": [
+        "tests/unit/pr-17-operations.test.ts",
+        "tests/integration/acceptance-deployment-contract.test.ts",
+        "tests/unit/ecs-deploy-entry.test.ts"
+      ],
+      "checks": [
+        "dispatch-tests",
+        "dispatch-guard",
+        "pinned-source"
       ]
     }
   ]
