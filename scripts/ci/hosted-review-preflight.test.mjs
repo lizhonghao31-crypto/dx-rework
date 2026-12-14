@@ -199,3 +199,82 @@ test('hosted GitHub read client paginates REST and never allows mutation or othe
   await assert.rejects(api.request('/graphql',{method:'POST',body:{query:'mutation{anything}'}}),/Unexpected hosted Review read/);
   await assert.rejects(api.request('/repos/not/our-repo/pulls/901'),/Unexpected hosted Review read/);
 });
+
+const anchorSql='apps/api/migrations/0111_structure.sql';
+const seedSql='apps/api/migrations/0112_defaults.sql';
+const migrated='tests/integration/upgrade-postgres.test.ts';
+const seedCase='preserves the installed role and restores missing task defaults';
+function migrationFixture(same=false){
+  const f=fixture(), {state}=f;
+  const item={...secondFinding,path:same?seedSql:anchorSql,original_line:1,side:'RIGHT',body:"P1 missing `sample_permission` grant"};
+  const consumer="SELECT 1 FROM roles WHERE capability='sample_permission';";
+  const prior="INSERT INTO roles VALUES('previous');";
+  const repair=prior+"\nINSERT INTO roles VALUES('sample_permission');";
+  const suiteText=["const url=process.env.TEST_DATABASE_URL;",declared(seedCase,[
+    "  const grants=await upgrade(url);","  expect(grants).toEqual(['sample_permission']);"
+  ])].join('\n');
+  state.findings=[item];state.threads=[thread('r2',item.id)];
+  state.before=[seedSql,migrated];
+  const rule={anchor:item.path,repair:seedSql,keys:['sample_permission'],file:migrated,name:seedCase,
+    sqlSha256:sha(repair),testSha256:sha(suiteText)};
+  const files={[anchorSql]:consumer,[seedSql]:repair,[migrated]:suiteText};
+  const originals={[anchorSql]:consumer,[seedSql]:prior};
+  return {state,files,originals,item,rule,check:(rules=[rule])=>readHostedReview(f.api,plan,
+    {...registry,migrationSeeds:rules},async()=>state.before,async(rev,file)=>(rev===head?files:originals)[file]??null)};
+}
+
+test('a reviewed consumer and its separately seeded missing grant require a real changed PostgreSQL case',async()=>{
+  const f=migrationFixture(),review=await f.check();
+  const [proof]=review.findings;
+  assert.equal(proof.id,f.item.id);
+  assert.equal(proof.path,anchorSql);
+  assert.equal(proof.seed.repair,seedSql);
+  assert.equal(proof.seed.line,1);
+  assert.equal(proof.threadId,'r2');
+  assert.equal(proof.proofs[0].name,seedCase);
+  const selected=affectedCasesWithReview([],review),run={id:42,run_attempt:1};
+  const old=affectedReceipt(plan,run,selected,'a'.repeat(64),reviewDigest(review));
+  const log=AFFECTED_PREFIX+JSON.stringify(old);
+  assert.throws(()=>requireAffectedCases(selected,[{file:migrated,name:seedCase,status:'skipped'}]),/MISSING/);
+  for(const delta of [{base:first},{head:second},{pr:902}]){
+    assert.throws(()=>parseAffectedReceipt(log,{...plan,...delta},run,selected,reviewDigest(review)),/stale/);
+  }
+  assert.throws(()=>parseAffectedReceipt(log,plan,run,selected,reviewDigest({...review,findings:[]})),/stale/);
+});
+
+test('same-file seeds still need substantive changes and a pinned named case',async()=>{
+  const f=migrationFixture(true);
+  const [proof]=(await f.check()).findings;
+  assert.equal(proof.path,seedSql);
+  assert.equal(proof.proofs[0].file,migrated);
+  f.state.before=[migrated];
+  await assert.rejects(f.check(),/REVIEW_FIX_NOT_ON_HEAD/);
+});
+
+test('unrelated SQL, altered anchors, old tests and candidate-only mappings cannot replace a fix',async()=>{
+  const invalid=[
+    f=>{f.state.before=[unrelated,migrated];},
+    f=>{f.files[seedSql]=f.originals[seedSql]+"\n-- 'sample_permission'";f.rule.sqlSha256=sha(f.files[seedSql]);},
+    f=>{f.files[seedSql]+="\nDELETE FROM roles;";},
+    f=>{f.files[seedSql]=f.originals[seedSql]+"/* INSERT INTO roles VALUES('sample_permission'); */";f.rule.sqlSha256=sha(f.files[seedSql]);},
+    f=>{f.item.original_line=2;},
+    f=>{f.item.body='P1 an unrelated problem';},
+    f=>{f.files[anchorSql]+='\nSELECT 1;';},
+    f=>{f.originals[migrated]=f.files[migrated];},
+    f=>{f.originals[migrated]=f.files[migrated].replace(seedCase,'renamed');},
+    f=>{f.files[migrated]+='\n// stale';},
+    f=>{f.files[migrated]=f.files[migrated].replace('sample_permission','other');f.rule.testSha256=sha(f.files[migrated]);},
+    f=>{f.state.before=[seedSql];},
+    f=>{f.rule.name='unrelated';},
+    f=>{f.rule.repair=unrelated;},
+  ];
+  for(const mutation of invalid){
+    const f=migrationFixture();mutation(f);
+    await assert.rejects(f.check(),/REVIEW_FIX_NOT_ON_HEAD|REVIEW_CASE_EVIDENCE_MISSING|REVIEW_SEED/,String(mutation));
+  }
+  const f=migrationFixture();
+  await assert.rejects(f.check([]),/REVIEW_FIX_NOT_ON_HEAD/);
+  await assert.rejects(f.check([f.rule,f.rule]),/REVIEW_SEED/);
+  f.state.before.push(...Array.from({length:25},(_,i)=>'tests/integration/other'+i+'-postgres.test.ts'));
+  await assert.rejects(f.check(),/REVIEW_PROOF_SCOPE_TOO_LARGE/);
+});

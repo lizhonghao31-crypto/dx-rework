@@ -142,6 +142,44 @@ function directlyConsumes(text,file,reviewPath){
   return false;
 }
 
+// SQL fixtures are loaded via the migration runner, not a JS import. Only the
+// frozen target map may bind a reviewed consumer to an independently checked
+// seed and regression. Never use a changed PR map, reply, or claimed result.
+const migration=/^apps\/api\/migrations\/\d{4}_[a-z0-9_]+\.sql$/;
+async function migrationProof(registry,item,earlier,head,changed,read){
+  if(!migration.test(item.path))return null;
+  const rules=registry?.migrationSeeds??[];
+  const matches=rules.filter(r=>r.anchor===item.path&&r.keys.length&&
+    r.keys.every(k=>/^[a-z][a-z0-9_-]+$/.test(k)&&item.body.includes('`'+k+'`')));
+  if(!matches.length)return null;
+  const {repair,keys,file,name,sqlSha256,testSha256}=matches[0];
+  const reject=()=>{throw Error('REVIEW_SEED_PROOF_MISMATCH: finding '+item.id);};
+  if(repair===item.path&&!changed.includes(item.path))return null;
+  if(changed.filter(p=>nativeSuite.test(p)).length>25)throw Error('REVIEW_PROOF_SCOPE_TOO_LARGE: finding '+item.id);
+  if(matches.length!==1||!migration.test(repair)||!nativeSuite.test(file)||
+    !changed.includes(repair)||!changed.includes(file)||item.side!=='RIGHT'||
+    !Number.isSafeInteger(item.original_line)||item.original_line<1)reject();
+  const original=await read(earlier,item.path);
+  const line=original?.split(/\r?\n/)[item.original_line-1];
+  if(!line?.trim())reject();
+  if(repair!==item.path&&(original!==await read(head,item.path)||changed.includes(item.path)||
+    !keys.every(k=>line.includes("'"+k+"'"))))reject();
+  const before=await read(earlier,repair),sql=await read(head,repair),text=await read(head,file);
+  if(!before||!sql||sha(sql)!==sqlSha256||!text?.includes('TEST_DATABASE_URL')||sha(text)!==testSha256)reject();
+  const body=namedCases(text).get(name);
+  if(!body||[...namedCases(await read(earlier,file)).values()].includes(body))reject();
+  // Only missing keys inserted by the reviewed seed, never changed values,
+  // comments, renamed tests or a known test that already passed before.
+  const statements=sql.replace(/\/\*[\s\S]*?\*\//g,' ').replace(/--[^\r\n]*/g,'').split(';');
+  for(const key of keys){
+    const literal="'"+key+"'";
+    if(before.includes(literal)||!body.includes(literal)||
+      !statements.some(s=>/\bINSERT\s+INTO\b/i.test(s)&&s.includes(literal)))reject();
+  }
+  return {seed:{line:item.original_line,anchorSha256:sha(original),repair,keys,sqlSha256,testSha256},
+    proofs:[{id:'review-'+sha(JSON.stringify([file,name])).slice(0,24),file,name,leaf:true}]};
+}
+
 async function evidenceCases(registry,item,earlier,head,changed,readText){
   const files=changed.filter(file=>nativeSuite.test(file));
   if(files.length>25)throw Error('REVIEW_PROOF_SCOPE_TOO_LARGE: finding '+item.id);
@@ -215,10 +253,14 @@ export async function readHostedReview(api,plan,registry,compare,readText){
       }
     }
     const actual=await after(submission.commit_id);
-    if(!actual.includes(item.path)||meaning((await read(submission.commit_id,item.path))??'')===meaning((await read(plan.head,item.path))??''))
+    if(actual.includes(item.path)&&meaning((await read(submission.commit_id,item.path))??'')===meaning((await read(plan.head,item.path))??''))
       throw Error('REVIEW_FIX_NOT_ON_HEAD: finding '+item.id+' '+item.path);
-    const proofs=await evidenceCases(registry,item,submission.commit_id,plan.head,actual,read);
-    findings.push({id:item.id,path:item.path,digest,reviewedHead:submission.commit_id,threadId,cases:proofs.map(test=>test.id),proofs});
+    const mapped=await migrationProof(registry,item,submission.commit_id,plan.head,actual,read);
+    if(!actual.includes(item.path)&&!mapped)
+      throw Error('REVIEW_FIX_NOT_ON_HEAD: finding '+item.id+' '+item.path);
+    const proofs=mapped?.proofs??await evidenceCases(registry,item,submission.commit_id,plan.head,actual,read);
+    findings.push({id:item.id,path:item.path,digest,reviewedHead:submission.commit_id,threadId,
+      ...(mapped?{seed:mapped.seed}:{}),cases:proofs.map(test=>test.id),proofs});
   }
   // Even a fix submitted after round two does not need a new bot summary.
   // The recorded reviewed revision, actual fix and same-run
