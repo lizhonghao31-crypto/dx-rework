@@ -7,6 +7,13 @@ export DX_REWORK_ROOT="$DX_ROOT"
 mode="${1:-}"
 shift || true
 
+# The former SSH transport accepted an archive with no proof of its source.
+# Refuse before preparing the incoming directory or unpacking a payload.
+if [[ "$mode" == prepare || "$mode" == apply ]]; then
+  echo 'Retired archive entry. Use the installed, source-pinned update controller.' >&2
+  exit 64
+fi
+
 fail() {
   printf '%s\n' "$1" >&2
   exit "${2:-1}"

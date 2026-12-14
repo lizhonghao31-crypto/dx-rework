@@ -1,24 +1,66 @@
-import { execFileSync } from "node:child_process";
-import { readFile } from "node:fs/promises";
-import { describe, expect, it } from "vitest";
+import {createRequire} from "node:module";
+import {spawnSync} from "node:child_process";
+import {readFileSync} from "node:fs";
+import {describe, expect, it} from "vitest";
 
-describe("ECS one-command deployment entry", () => {
-  it("uses an ERP-style persistent source build and direct runtime switch", async () => {
-    execFileSync("bash", ["-n", "scripts/deploy-ecs.sh"]);
-    const script = await readFile("scripts/deploy-ecs.sh", "utf8");
-    expect(script).toContain("EXPECTED_ORIGIN='git@github.com:lizhonghao31-crypto/dx-rework.git'");
-    expect(script).toContain("git fetch origin main");
-    expect(script).toContain('[[ "$sha" == "$remote_sha" ]]');
-    expect(script).toContain('DEPS_MARKER="$DX_ROOT/shared/build-package-lock.sha256"');
-    expect(script).toContain("reuse persistent source node_modules");
-    expect(script).toContain("bootstrap source build dependencies from local current release");
-    expect(script).toContain("npm run build");
-    expect(script).toContain("scripts/migrate.mjs");
-    expect(script).toContain('ln -sfn "$SOURCE_ROOT" "$DX_ROOT/current"');
-    expect(script).toContain('ln -sfn "$web_target" "$DX_ROOT/frontend/current"');
-    expect(script).toContain("pm2 startOrReload");
-    expect(script).toContain("http://127.0.0.1:3201/health/ready");
-    expect(script).not.toContain("package-release.sh");
-    expect(script).not.toContain("scripts/deploy/release.sh");
+describe("Source-pinned updates", () => {
+  const sha = "b".repeat(40);
+  const run = (path: string, args: string[], env: Record<string, string> = {}) =>
+    spawnSync("bash", [path, ...args], {env: {PATH: "/usr/bin:/bin", ...env}, encoding: "utf8"});
+
+  it("refuses the retired source deploy even when both identities are supplied", () => {
+    const path = "scripts/deploy-ecs.sh";
+    const script = readFileSync(path, "utf8");
+    expect(script).toContain("Retired source deploy");
+    expect(script).not.toMatch(/sudo|git fetch|npm run|migrate\.mjs|pm2|ln -sfn/);
+    for (const [COMMIT_SHA, EXPECTED_ACTIVE_SHA] of [[sha, sha], ["", sha], [sha, ""], ["main", sha], [sha, "HEAD"]]) {
+      const r = run(path, [], {COMMIT_SHA, EXPECTED_ACTIVE_SHA});
+      expect(r.status).toBe(64);
+      expect(r.stderr).toContain("COMMIT_SHA and EXPECTED_ACTIVE_SHA");
+    }
+  });
+
+  it.each(["remote-release.sh", "acceptance-remote-release.sh"])("rejects the old %s transport before writes", file => {
+    for (const mode of ["prepare", "apply"]) {
+      const r = run("scripts/deploy/" + file, [mode, "invalid"]);
+      expect(r.status).toBe(64);
+      expect(r.stderr).toContain("Retired archive entry");
+    }
+  });
+
+  it("blocks direct archive activation at the original deployment root", () => {
+    const r = run("scripts/deploy/release.sh", [sha, "/nonexistent"], {DX_REWORK_APPLY: "true"});
+    expect(r.status).not.toBe(0);
+    expect(r.stderr + r.stdout).toContain("Retired archive entry");
+  });
+});
+
+describe("Manual archive workflows", () => {
+  // Parse the actual workflow and execute its first step without a checkout or secrets.
+  const {load} = createRequire(import.meta.url)("js-yaml");
+  it.each([
+    ["acceptance-release.yml", "dx-acceptance update", "Validate requested SHA"],
+    ["pr-17-release.yml", "dx-rework-maintenance-update", "Checkout exact requested SHA"],
+  ])("keeps %s build-only and rejects real execution before checkout", (path, entry, originalStart) => {
+    const workflow = load(readFileSync(".github/workflows/" + path, "utf8"));
+    const {gate, deploy} = workflow.jobs;
+    const first = gate.steps[0];
+    expect(workflow.on.workflow_dispatch.inputs.dry_run).toMatchObject({type: "boolean", required: true, default: true});
+    expect(first.env?.DRY_RUN).toBe("${{ inputs.dry_run }}");
+    expect(first.if).toBeUndefined();
+    expect(first["continue-on-error"]).toBeUndefined();
+    expect(first.shell).toBe("bash");
+    expect(gate.steps[1].name).toBe(originalStart);
+    expect(deploy.needs).toBe("gate");
+    expect(deploy.if).toBe("${{ false }}");
+    const execute = (value: string) => spawnSync("bash", ["-eo", "pipefail", "-c", first.run], {
+      env: {PATH: "/usr/bin:/bin", DRY_RUN: value}, encoding: "utf8",
+    });
+    for (const value of ["false", ""]) {
+      const result = execute(value);
+      expect(result.status).toBe(64);
+      expect(result.stdout + result.stderr).toContain(entry);
+    }
+    expect(execute("true").status).toBe(0);
   });
 });

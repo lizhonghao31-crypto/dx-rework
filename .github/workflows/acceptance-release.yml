@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       dry_run:
-        description: Build and package only; do not connect to Acceptance ECS
+        description: 仅支持构建检查。取消勾选会在构建前停止，旧归档发布已停用。
         required: true
         type: boolean
         default: true
@@ -31,6 +31,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Require a build-only request before checkout
+        shell: bash
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [[ "$DRY_RUN" != true ]]; then
+            echo '::error::旧归档发布已停用。验收站请使用已审核安装的 dx-acceptance update <整合分支完整 SHA>，仅接受 integration/release-recovery 的准确分支头。'
+            exit 64
+          fi
+
       - name: Validate requested SHA
         shell: bash
         env:
@@ -105,7 +116,8 @@ jobs:
   deploy:
     name: Deploy isolated Acceptance/UAT
     needs: gate
-    if: ${{ inputs.dry_run == false }}
+    # Never fetch an older transport script or request environment secrets.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: dx-rework-acceptance

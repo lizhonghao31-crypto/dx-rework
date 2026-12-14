@@ -1,3 +1,4 @@
+import { BackgroundLease } from "./platform/background-lease.js";
 import {readIntegratedIeDirectory} from "./production-platform/ie-directory-reader.js";
 import {JourneyFactUpdates,JourneyFactRuntime} from './production-platform/journey-fact-updates.js';
 import {configureTimelineAdoption} from './production-platform/fixed-timeline-mode.js';
@@ -506,6 +507,7 @@ const runAttachmentCleanup = async (): Promise<void> => {
   }
 };
 
+let attachmentCleanup: Promise<void> | undefined;
 let shuttingDown = false;
 const sourcingContractRecovery = new SourcingContractRecovery(
   sourcingContractService, app.log, process.env.SOURCING_CONTRACT_AUTO_RECOVERY_ENABLED === "true", acceptanceClock,
@@ -520,33 +522,45 @@ async function shutdown(signal: string): Promise<void> {
   await todoRuntime.stop();
   await digitalNotificationRuntime?.stop();
   await journeyFactRuntime?.stop();
+  await attachmentCleanup;
   await app.close();
   await database.end();
+  backgroundLease?.close();
 }
 
 process.once("SIGTERM", () => void shutdown("SIGTERM"));
 process.once("SIGINT", () => void shutdown("SIGINT"));
 
-try {
-  await app.listen({ host: config.host, port: config.port });
+const startBackground = (): void => {
+  if (shuttingDown) return;
   sourcingContractRecovery.start();
   runtimeOperationalMonitor.start();
   todoRuntime.start();
   digitalNotificationRuntime?.start();
   journeyFactRuntime?.start();
-  void runAttachmentCleanup();
+  attachmentCleanup = runAttachmentCleanup().finally(() => { attachmentCleanup = undefined; });
   attachmentCleanupTimer = setInterval(
-    () => void runAttachmentCleanup(),
+    () => {
+      attachmentCleanup ??= runAttachmentCleanup().finally(() => { attachmentCleanup = undefined; });
+    },
     ATTACHMENT_CLEANUP_INTERVAL_MS,
   );
   attachmentCleanupTimer.unref();
+};
+const backgroundLease = process.env.DX_REWORK_BACKGROUND_LOCK
+  ? new BackgroundLease(process.env.DX_REWORK_BACKGROUND_LOCK, startBackground, error => {
+      app.log.fatal({ err: error }, "background lease failed");
+      process.exitCode = 1;
+      void shutdown("background lease failure");
+    })
+  : undefined;
+
+try {
+  await app.listen({ host: config.host, port: config.port });
+  if (backgroundLease) backgroundLease.acquire();
+  else startBackground();
 } catch (error: unknown) {
   app.log.fatal({ err: error }, "API startup failed");
-  await sourcingContractRecovery.stop();
-  await runtimeOperationalMonitor.stop();
-  await todoRuntime.stop();
-  await digitalNotificationRuntime?.stop();
-  await journeyFactRuntime?.stop();
-  await database.end();
   process.exitCode = 1;
+  await shutdown("startup failure");
 }

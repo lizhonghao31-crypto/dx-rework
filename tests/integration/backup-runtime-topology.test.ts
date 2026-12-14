@@ -67,12 +67,12 @@ describe("backup runtime production topology", () => {
     expect(result.stdout.trim()).toBe("source|" + sha + "|" + source);
   });
 
-  it("keeps the backup resolver aligned with the actual ECS deploy script", () => {
+  it("preserves source-mode backup discovery after retirement of direct ECS publishing", () => {
     const deploy = readFileSync(join(repoRoot, "scripts/deploy-ecs.sh"), "utf8");
     const resolver = readFileSync(join(repoRoot, "scripts/deploy/backup-runtime.sh"), "utf8");
 
-    expect(deploy).toContain('ln -sfn "$SOURCE_ROOT" "$DX_ROOT/current"');
-    expect(deploy).toContain('WEB_RELEASE_ROOT="$DX_ROOT/frontend/source-releases"');
+    expect(deploy).toContain("Retired source deploy");
+    expect(deploy).not.toContain("ln -sfn");
     expect(resolver).toContain('if [[ "$active_api" == "$DX_ROOT/source" ]]');
     expect(resolver).toContain('$DX_ROOT/frontend/source-releases/$active_sha');
     expect(resolver).toContain("active_mode=source");

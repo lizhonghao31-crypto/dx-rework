@@ -83,7 +83,7 @@ TODO_TIMING_ENABLED=false
 
 经审核的 `bash scripts/dx-acceptance.sh install <已核准的40位工具SHA>` 安装完整、不可变的工具版本到 `/opt/dx-rework-acceptance-tools/<工具SHA>`，并原子替换 `/usr/local/bin/dx-acceptance` 与 `/usr/local/bin/dx-rework-update` 两个入口；第二入口失败会恢复两者。安装来源必须为干净且经 Gate/Review 核准的完整远端 checkout，预期 SHA 不符时不得安装。安装或升级工具是显式运维步骤，不由常规更新偷偷执行。工具版本与业务候选版本分别记录；工具不再从旧业务候选中寻找新维护脚本。
 
-后续单一入口为 `dx-acceptance update <已核准的40位候选SHA>`。省略参数时先解析集成分支当前 SHA 并固定该次运行；生产源码只用于既有认证的 fetch/archive，不 checkout、不构建、不部署生产。只有此前通过 Gate 的集成候选才可交付执行。
+后续单一入口为 `dx-acceptance update <已核准的40位候选SHA>`。PR04 工具要求显式指定整合分支当前头，省略即拒绝。旧归档工作流只保留构建检查，详见[固定更新入口](fixed-update-entry.md)。生产源码只用于既有认证的 fetch/archive，不 checkout、不构建、不部署生产。只有此前通过 Gate 的集成候选才可交付执行。
 
 顺序固定为：生产实际运行保护 → 本机 Acceptance 配置/实际 DB 身份及下载前容量预检 → 固定候选下载与解包前复核 → 明确 Acceptance 意图的候选源码完整性检查（main 差异列为未验证发布待办） → 依赖/构建前容量复核与完整性校验 → Acceptance 自身实际历史与配置检查 → 实际维护角色只读权限预检 → 备份前容量复核与数据库备份 → 停服前容量复核 → 停止Acceptance → 重新检查历史/身份/权限并迁移 → 同代前后端切换 → 本机/公网及 PM2 持久化验收。任何构建、配置、权限、备份失败都不得先停止原服务。
 

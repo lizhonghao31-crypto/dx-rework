@@ -4,6 +4,13 @@ set -euo pipefail
 mode="${1:-}"
 shift || true
 
+# The former SSH transport accepted an archive with no proof of its source.
+# Refuse before preparing the incoming directory or unpacking a payload.
+if [[ "$mode" == prepare || "$mode" == apply ]]; then
+  echo 'Retired archive entry. Use the installed, source-pinned update controller.' >&2
+  exit 64
+fi
+
 prepare_incoming() {
   [[ $# == 1 ]] || { echo 'usage: remote-release.sh prepare INCOMING' >&2; exit 64; }
   local incoming="$1" current_user

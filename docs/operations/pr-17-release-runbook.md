@@ -5,6 +5,8 @@
 > `APP_BASE_PATH=/`。旧 `staging-api.dxerp.org.cn/rework/**` 仅作为迁移兼容入口；
 > `staging-api.dxerp.org.cn/acceptance/**` 继续承载独立验收环境。
 
+> PR04 候选只保留 GitHub 的构建检查。下列旧归档直发和工作树直发步骤是历史说明。实际更新见[固定更新入口](fixed-update-entry.md)。
+
 ## 1. 固定边界
 
 返工系统运行时只操作 `/opt/dx-rework`、PM2 进程 `dx-rework-api`、本机监听 `127.0.0.1:3201`、返工独立 PostgreSQL 数据库/迁移、独立日志/备份/release/generation。禁止修改或重启 ERP、样衣系统的目录、进程、数据库和运行配置。

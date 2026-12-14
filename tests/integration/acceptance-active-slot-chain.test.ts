@@ -20,13 +20,18 @@ const capacityCases = [
   'test_actual_update_rechecks_drop_at_stop_and_does_not_require_unknown_migration_approval',
 ];
 const originalCases = allCases.filter(name => ![...activationCases, ...capacityCases].includes(name));
+// Each group builds isolated repos and checks the actual 0240 SQL blobs
+// for the runtime, candidate and tools. Only the fixture budget changes.
+const groupTimeout = 360_000;
 function runCases(cases: string[], count: number) {
   const result = spawnSync('python3', [script, ...cases.map(name => `ActiveSlotChainTests.${name}`)], {
-    encoding: 'utf8', timeout: 180000,
+    encoding: 'utf8', timeout: groupTimeout,
   });
   expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
   expect(result.stderr).toContain(`Ran ${count} tests`);
   expect(result.stderr).toContain('OK');
+  const passed = [...result.stderr.matchAll(/^(test_\w+) \([^\n]+\) \.\.\. ok$/gm)].map(match => match[1]);
+  expect(passed).toEqual(cases);
 }
 
 describe('offline Acceptance active-slot script chain', () => {
@@ -38,11 +43,11 @@ describe('offline Acceptance active-slot script chain', () => {
     expect(capacityCases).toHaveLength(3);
     expect([...originalCases, ...activationCases, ...capacityCases].sort()).toEqual([...allCases].sort());
     runCases(originalCases, 12);
-  }, 190000);
+  }, groupTimeout + 10_000);
   it('runs stage capacity rechecks and refusal through the original update controller', () => {
     runCases(capacityCases, 3);
-  }, 190000);
+  }, groupTimeout + 10_000);
   it('runs every added PM2 interruption and persistence case within the same bounded timeout', () => {
     runCases(activationCases, 8);
-  }, 190000);
+  }, groupTimeout + 10_000);
 });
