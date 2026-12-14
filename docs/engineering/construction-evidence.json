@@ -2,7 +2,7 @@
   "version": 1,
   "base": "9fd8ac81039eaae18d5754ab2e262bb254918e9c",
   "risk": "full",
-  "sourceFingerprint": "6c2c21953704d1a1548f1c440682a818a7aaa9bfe70bf4ca22557df15447409b",
+  "sourceFingerprint": "28bc09a608b4fd96ae9226bddc107756a939df2c5458975282d5db100b09eb76",
   "checks": [
     {
       "id": "deployment-contracts",
@@ -13,7 +13,7 @@
       "testedHead": "44b01fe6b76fb491f8e653fed9bdc0920e2a168c",
       "status": "passed",
       "exitCode": 0,
-      "context": "Node 22.22.2 and Vitest, with local Nginx enabled. Includes both dispatch workflows, the online cutover branches and capacity checks. Historical result for unchanged inputs only. Alias conversion is checked separately.",
+      "context": "Node 22.22.2 and Vitest, with local Nginx enabled. Includes both dispatch workflows, the online cutover branches and capacity checks. Historical result for unchanged inputs only. Alias conversion is checked separately. Prior receipts only. The release-history helper archive list changed. Its affected acceptance-update-policy suite is separately recorded on this revision.",
       "kind": "tests",
       "startedAt": "2026-12-14T10:55:59.747Z",
       "endedAt": "2026-12-14T10:56:14.706Z",
@@ -65,14 +65,57 @@
         "scripts/deploy/verify-tool-refresh.py",
         "scripts/dx-acceptance.sh",
         "scripts/dx-update.sh",
-        "tests/helpers",
+        "tests/helpers/acceptance-sourcing-approval-fixture.ts",
+        "tests/helpers/attachment-recovery-fixture.ts",
+        "tests/helpers/bulk-preparation-fixture.ts",
+        "tests/helpers/bulk-preshrink-correction-fixture.ts",
+        "tests/helpers/business-anchor-fixture.ts",
+        "tests/helpers/current-task-plan-fixture.ts",
+        "tests/helpers/customer-quotation-fixture.ts",
+        "tests/helpers/development-arrangement-fixture.ts",
+        "tests/helpers/development-arrangement-guards.ts",
+        "tests/helpers/development-sla-native-fixture.ts",
+        "tests/helpers/development-task-result-fixture.ts",
+        "tests/helpers/development-technical-fixture.ts",
+        "tests/helpers/development-transfer-guards.ts",
+        "tests/helpers/digital-development-craft-revision-fixture.ts",
+        "tests/helpers/digital-development-round-fixture.ts",
+        "tests/helpers/digital-development-route-fixture.ts",
+        "tests/helpers/digital-po-date-fixture.ts",
+        "tests/helpers/g8-sourcing-style-conflicts.ts",
+        "tests/helpers/historical-board-publication-fixture.ts",
+        "tests/helpers/historical-digital-order-fixture.ts",
+        "tests/helpers/historical-pattern-fixture.ts",
+        "tests/helpers/legacy-erp-history-fixture.ts",
+        "tests/helpers/master-data-page-fixture.ts",
+        "tests/helpers/material-verification-guards.ts",
+        "tests/helpers/node-materials-fixture.ts",
+        "tests/helpers/normal-fixture-api.ts",
+        "tests/helpers/numbered-development-document-fixture.ts",
+        "tests/helpers/order-closure-fixture.ts",
+        "tests/helpers/order-merchandiser-fixture.ts",
+        "tests/helpers/order-time-rewash-fixture.ts",
+        "tests/helpers/owned-postgres-schema.ts",
+        "tests/helpers/production-instruction-fixture.ts",
+        "tests/helpers/production-readiness-fixture.ts",
+        "tests/helpers/r5-order-time-fixture.ts",
+        "tests/helpers/r5-role-fixture.ts",
+        "tests/helpers/render-authorized-quotation-images.ts",
+        "tests/helpers/responsibility-queue-fixture.ts",
+        "tests/helpers/secondary-craft-approval-fixture.ts",
+        "tests/helpers/sla-policy-fixture.ts",
+        "tests/helpers/sourcing-contract-crash-worker.ts",
+        "tests/helpers/sourcing-owner-approval-fixture.ts",
+        "tests/helpers/supplier-maintenance-fixture.ts",
+        "tests/helpers/wage-page-fixture.ts",
+        "tests/helpers/warehouse-original-issue-fixture.ts",
         "tests/integration/acceptance-deployment-contract.test.ts",
         "tests/integration/backup-runtime-topology.test.ts",
         "tests/integration/frontend-asset-compat.test.ts",
         "tests/integration/pr-17-release-lifecycle.test.ts",
         "tests/unit"
       ],
-      "inputFingerprint": "e8c34b00d45576aeba25d93da15ff7c0446f1104748e5bcaf7b218c61c46ec89"
+      "inputFingerprint": "94ed3e14b04a8c55affa695e05bd11f30477d0b5fe46c7910c86555fb27b66c0"
     },
     {
       "id": "identity-and-history",
@@ -145,14 +188,26 @@
       "testedHead": "8478f05600f61f7292803316ba60e4a0f4f1ed76",
       "status": "passed",
       "exitCode": 0,
-      "context": "PostgreSQL and Bash. Raw shell import checked against the file. Interrupted aliases, ledger access via current/node_modules, retries and wrong identity.",
+      "context": "PostgreSQL and Bash. Raw shell import checked against the file. Interrupted aliases, ledger access via current/node_modules, retries and wrong identity. Prior unchanged alias inputs. Both named alias cases are also included in compat-current.",
       "startedAt": "2026-12-14T11:16:38.019Z",
       "endedAt": "2026-12-14T11:16:41.350Z",
       "kind": "tests",
       "cwd": "/tmp/dx-recov04-9fd8ac81/open/verify-2",
       "passed": 2,
       "failed": 0,
-      "skipped": 0
+      "skipped": 0,
+      "inputPaths": [
+        ".github/workflows",
+        "apps",
+        "infra",
+        "package-lock.json",
+        "package.json",
+        "packages",
+        "scripts",
+        "tests/helpers/owned-postgres-schema.ts",
+        "tests/integration/maintenance-alias-postgres.test.ts"
+      ],
+      "inputFingerprint": "0a93e1aeec5fb5e3ed5c16c1d9384c1fc5934128cac5bab81b09ed234b25bd38"
     },
     {
       "id": "alias-maintenance",
@@ -163,10 +218,76 @@
       "testedHead": "8478f05600f61f7292803316ba60e4a0f4f1ed76",
       "status": "passed",
       "exitCode": 0,
-      "context": "Reconcile isolated maintenance entry logs, pinned scripts, both original failures, three interruption retries, uninterrupted upgrade and two rejections. Synthetic TLS endpoints and real 240 to 244 SQL. Includes static and compatibility checks.",
+      "context": "Reconcile isolated maintenance entry logs, pinned scripts, both original failures, three interruption retries, uninterrupted upgrade and two rejections. Synthetic TLS endpoints and real 240 to 244 SQL. Includes static and compatibility checks. Prior unchanged alias inputs. Both named alias cases are also included in compat-current.",
       "startedAt": "2026-12-14T11:21:00.188Z",
       "endedAt": "2026-12-14T11:21:04.636Z",
-      "kind": "command"
+      "kind": "command",
+      "inputPaths": [
+        ".github/workflows",
+        "apps",
+        "infra",
+        "package-lock.json",
+        "package.json",
+        "packages",
+        "scripts",
+        "tests/helpers/owned-postgres-schema.ts",
+        "tests/integration/maintenance-alias-postgres.test.ts"
+      ],
+      "inputFingerprint": "0a93e1aeec5fb5e3ed5c16c1d9384c1fc5934128cac5bab81b09ed234b25bd38"
+    },
+    {
+      "id": "compat-current",
+      "log": "failed/green-pg.json",
+      "logSha256": "957d27130d58f0aed25266029955f3415ce76ae1f5296b8e35d53f1a994824b4",
+      "command": "DX_REWORK_TEST_SUITE_KIND=postgres vitest run --config vitest.business-chain.config.ts --maxWorkers=1 --reporter=json --outputFile=failed/green-pg.json tests/integration/migration-compatibility-postgres.test.ts tests/integration/maintenance-alias-postgres.test.ts",
+      "sourceFingerprint": "28bc09a608b4fd96ae9226bddc107756a939df2c5458975282d5db100b09eb76",
+      "testedHead": "08b8e96a96b9af958f5d5f5bdbf88509aab086dc",
+      "status": "passed",
+      "exitCode": 0,
+      "context": "PostgreSQL 16 isolated schemas. 16 migration cases including seven foreign history refusals, plus two named maintenance alias cases.",
+      "startedAt": "2026-12-14T11:50:27.770Z",
+      "endedAt": "2026-12-14T11:51:47.319Z",
+      "kind": "tests",
+      "cwd": "/tmp/dx-recov04-9fd8ac81/open/verify-2",
+      "passed": 18,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "id": "slots-current",
+      "log": "failed/green-slots.json",
+      "logSha256": "75fe7f33c31905803c5d2b1b69437bfa0886e43d6efe89c882fe7d22a025f660",
+      "command": "vitest run --config vitest.config.ts --maxWorkers=1 --reporter=json --outputFile=failed/green-slots.json tests/integration/acceptance-active-slot-chain.test.ts",
+      "sourceFingerprint": "28bc09a608b4fd96ae9226bddc107756a939df2c5458975282d5db100b09eb76",
+      "testedHead": "08b8e96a96b9af958f5d5f5bdbf88509aab086dc",
+      "status": "passed",
+      "exitCode": 0,
+      "context": "Three real shell-chain groups. All 23 offline Python tests required by name. Local transport, PM2 and endpoint fixtures. Installed SQL from fixed Main and a pinned integration branch.",
+      "startedAt": "2026-12-14T11:48:15.226Z",
+      "endedAt": "2026-12-14T11:53:37.763Z",
+      "kind": "tests",
+      "cwd": "/tmp/dx-recov04-9fd8ac81/open/verify-2",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "id": "helper-current",
+      "log": "failed/helper.json",
+      "logSha256": "2db15b26ffb9cb71f6f8b24fe36e36db7a7eee7df00a38c8a034f65cd1706a20",
+      "command": "vitest run --maxWorkers=1 --reporter=json --outputFile=failed/helper.json tests/unit/acceptance-update-policy.test.ts",
+      "sourceFingerprint": "28bc09a608b4fd96ae9226bddc107756a939df2c5458975282d5db100b09eb76",
+      "testedHead": "08b8e96a96b9af958f5d5f5bdbf88509aab086dc",
+      "status": "passed",
+      "exitCode": 0,
+      "context": "Affected historical policy suite with frozen archive helper.",
+      "startedAt": "2026-12-14T11:50:49.876Z",
+      "endedAt": "2026-12-14T11:50:50.472Z",
+      "kind": "tests",
+      "cwd": "/tmp/dx-recov04-9fd8ac81/open/verify-2",
+      "passed": 9,
+      "failed": 0,
+      "skipped": 0
     }
   ],
   "rules": [
@@ -366,6 +487,60 @@
       "checks": [
         "alias-retry",
         "alias-maintenance"
+      ]
+    },
+    {
+      "rule": "验收站离线更新使用选定的整合版本和实际在用主站清单",
+      "source": "https://github.com/lizhonghao31-crypto/dx-rework/actions/runs/49275515550/job/151607226694",
+      "initialization": "构造本地两个运行槽，使用已核 0240 清单、原 SQL 和固定整合提交。",
+      "dateAndPermission": "只调整离线夹具组装的超时，保留原身份及权限检查。",
+      "expectation": "维护原容量、PM2 中断、版本与指针保护；拒绝过时的整合提交及错误的运行清单。",
+      "reads": [
+        "scripts/dx-update.sh",
+        "scripts/dx-acceptance.sh",
+        "scripts/deploy/fetch-update-source.sh",
+        "scripts/check-main-release-compat.mjs"
+      ],
+      "writes": [
+        "tests/integration/acceptance-active-slot-chain.test.py",
+        "tests/integration/acceptance-active-slot-chain.test.ts"
+      ],
+      "oldTests": [
+        "tests/integration/acceptance-active-slot-chain.test.ts"
+      ],
+      "newTests": [
+        "tests/integration/acceptance-active-slot-chain.test.py",
+        "tests/integration/acceptance-active-slot-chain.test.ts"
+      ],
+      "checks": [
+        "slots-current"
+      ]
+    },
+    {
+      "rule": "历史 Release 的分支校验与在用 0240 的直线升级分别验证",
+      "source": "https://github.com/lizhonghao31-crypto/dx-rework/actions/runs/49275515550/job/151607226768",
+      "initialization": "从冻结 Release 取原校验器和原策略。当前恢复入口仍执行原 0240 校验。",
+      "dateAndPermission": "拒绝外来账本前后逐项核对迁移名、摘要及执行时间，保留权限检查。",
+      "expectation": "原版校验器接受自己的合法历史，恢复入口拒绝其他分支历史，当前 0240 可升级到 0244。",
+      "reads": [
+        "scripts/deploy/database-state.mjs",
+        "scripts/migration-lib.mjs",
+        "apps/api/src/platform/migration-manifest.json"
+      ],
+      "writes": [
+        "tests/helpers/release-history.mjs",
+        "tests/integration/migration-compatibility-postgres.test.ts"
+      ],
+      "oldTests": [
+        "tests/integration/migration-compatibility-postgres.test.ts",
+        "tests/unit/acceptance-update-policy.test.ts"
+      ],
+      "newTests": [
+        "tests/integration/migration-compatibility-postgres.test.ts"
+      ],
+      "checks": [
+        "compat-current",
+        "helper-current"
       ]
     }
   ]
