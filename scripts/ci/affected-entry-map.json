@@ -1,5 +1,30 @@
 {
   "version": 1,
+  "migrationSeeds": [
+    {
+      "anchor": "apps/api/migrations/0241_release_recovery_structure.sql",
+      "repair": "apps/api/migrations/0244_release_auxiliary_catalog_access.sql",
+      "keys": [
+        "qc-production-progress"
+      ],
+      "file": "tests/integration/migration-compatibility-postgres.test.ts",
+      "name": "upgrades installed-240 preserving identities, checksums, timestamps and business rows",
+      "sqlSha256": "7a7eaab1e973b5288bca12b91f238e7a4dc6c80d1595ba6afd54e591f372fb3c",
+      "testSha256": "04a645b1cdd1164953c43ab2d077f9eaf1fab9e25aa88e081bb6fe18effe160e"
+    },
+    {
+      "anchor": "apps/api/migrations/0242_release_development_initial.sql",
+      "repair": "apps/api/migrations/0242_release_development_initial.sql",
+      "keys": [
+        "development_material_supply",
+        "bulk_cutting_external"
+      ],
+      "file": "tests/integration/migration-compatibility-postgres.test.ts",
+      "name": "upgrades installed-240 preserving identities, checksums, timestamps and business rows",
+      "sqlSha256": "e69c3970906ee8cc31abcc0b68a4afa2d7e4ef0def14a36e87a0695f54427078",
+      "testSha256": "04a645b1cdd1164953c43ab2d077f9eaf1fab9e25aa88e081bb6fe18effe160e"
+    }
+  ],
   "entries": [
     {
       "id": "original-numbered-creation",
