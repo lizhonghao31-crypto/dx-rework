@@ -1,104 +1,58 @@
 {
   "version": 1,
-  "base": "09935acdc0656755a02b3dfe476839a9f2696090",
-  "sourceFingerprint": "1a81c5adfdab30b3c110d836b6a301f9fa0fa4d203485ad6e44088aebf4f3558",
+  "base": "1faf2a03aea5ffec2523b7064fe8c49c4871983a",
   "risk": "full",
+  "sourceFingerprint": "732494bc4ca43519777ec17d93e939db9a48b7f5e8163b24cd16f7407b8b0b7e",
   "rules": [
     {
-      "rule": "Use the same original authorized development craft requirement, attempt and actual applicable approval for work and in-flight quotations after board revisions",
-      "source": "Eric-approved Module 02 craft completion simplification plan, Library v2, sections 3 and 4 (A–F), read in full on the release baseline",
-      "initialization": "Isolated migrated PostgreSQL 16.14 and Chromium 151 with current original application, work designer, responsible maker, real assigned approval owner and clerk. The test reproduces a real legacy missing quote step reference after R2 assembly and an independent board R3, without writing Acceptance data. Older actual sewing-only publication must contain an explicit same-source inherited task with this exact original step. The obsolete bare rework fixture now uses the normal design command, approved row and real task.",
-      "dateAndPermission": "Preserve business timestamps, actor role checks, original working and approval todo, exact quote revision and idempotency. Actual requirements on the original craft step, not unrelated board metadata, decide applicability. This PR does not add roles, migrations or write commands.",
-      "expectation": "Same-order same exact craft continuation uses captured original approval or this requote approval, with intact photos and one real receipt. Unapproved, wrong-role or changed craft remains refused in the same original read and write entry. Legacy washing, bundled print/embroidery, original approval and frozen commercial price behavior remain distinguishable.",
+      "rule": "Require a real named PostgreSQL migration proof for reviewed consumers that depend on separately seeded missing keys.",
+      "source": "Independent review of the trusted target policy for PR01. Existing GitHub finding, thread and final receipt requirements remain enforced.",
+      "initialization": "Read only the target map. Without a matching rule preserve the existing review checks. No database migration or production write.",
+      "dateAndPermission": "No change to user permissions, clocks or workflows. Untrusted candidate changes cannot nominate their own proof.",
+      "expectation": "Accept only verified anchor, source and named test bindings. Reject unrelated files, stale reports, changed SQL, missing tests and skipped cases.",
       "writes": [
-        "apps/api/src/production-platform/development-board-craft-continuity.ts",
-        "apps/api/src/production-platform/development-craft-handover-repository.ts",
-        "apps/api/src/production-platform/development-craft-pricing-target.ts",
-        "apps/api/src/production-platform/development-execution-service.ts",
-        "apps/api/src/production-platform/development-independent-craft-handover.ts",
-        "apps/api/src/production-platform/development-independent-craft-start.ts",
-        "apps/api/src/production-platform/development-native-craft-handover.ts",
-        "apps/api/src/production-platform/quotation-service.ts",
-        "apps/api/src/production-platform/secondary-craft-development-basis.ts",
-        "apps/api/src/production-platform/secondary-craft-order-history.ts",
-        "apps/api/src/production-platform/secondary-craft-quotation.ts",
-        "apps/api/src/production-platform/secondary-craft-rework-basis.ts",
-        "apps/api/src/production-platform/special-craft-quotation-todos.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/integration/special-craft-native-postgres.test.ts"
+        "scripts/ci/affected-entry-map.json",
+        "scripts/ci/hosted-review-preflight.mjs",
+        "scripts/ci/hosted-review-preflight.test.mjs"
       ],
       "reads": [
-        "apps/api/src/production-platform/development-craft-completion-basis.ts#developmentCraftCompletionBasis",
-        "apps/api/src/production-platform/development-execution-read.ts",
-        "apps/api/src/production-platform/development-route-service.ts",
-        "apps/api/src/production-platform/secondary-craft-approval-todos.ts",
-        "apps/web/src/digital-development-execution-panel.tsx",
-        "apps/web/src/secondary-craft-completion-region.tsx"
+        "scripts/ci/pr-gate-controller.mjs",
+        "scripts/ci/affected-entry-preflight.mjs",
+        "scripts/ci/final-closeout.mjs",
+        ".github/workflows/ci.yml"
       ],
       "oldTests": [
-        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts#shows the original exact craft task",
-        "tests/integration/development-technical-postgres.test.ts#PR2 keeps the exact original craft",
-        "tests/integration/special-craft-native-postgres.test.ts#keeps separate signed craft samples",
-        "tests/integration/special-craft-native-postgres.test.ts#retains explicitly adopted craft completion"
-      ],
-      "newTests": [
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#keeps the exact original or replacement craft approval",
-        "tests/integration/special-craft-native-postgres.test.ts#binds candidate quotation revisions"
+        "scripts/ci/hosted-review-preflight.test.mjs",
+        "scripts/ci/pr-gate-controller.test.mjs"
       ],
       "checks": [
-        "legacy-all-final",
-        "legacy-mapped-entry-final"
+        "review-gate"
       ]
     }
   ],
   "checks": [
     {
-      "id": "legacy-all-final",
+      "id": "review-gate",
       "kind": "tests",
+      "context": "Node 22.22.2 local trusted policy and review controller suites on the exact three-file tree. No hosted Full or application operations claimed.",
+      "command": "node --test scripts/ci/{hosted-review-preflight,affected-entry-preflight,pr-gate-controller,final-closeout,pr-gate-protocol,review-final-gate}.test.mjs",
+      "startedAt": "2026-12-14T06:33:22.205Z",
+      "endedAt": "2026-12-14T06:33:24.169Z",
+      "testedHead": "322515bf9112ce6c27208eb1df17e079c3a5473b",
+      "sourceFingerprint": "732494bc4ca43519777ec17d93e939db9a48b7f5e8163b24cd16f7407b8b0b7e",
       "status": "passed",
-      "exitCode": 0,
-      "passed": 7,
+      "passed": 135,
       "failed": 0,
       "skipped": 0,
-      "command": "bash /tmp/dx-craft-completion-v2/native.sh legacy-all-final 55538 tests/integration/special-craft-native-postgres.test.ts --maxWorkers 1",
-      "testedHead": "e81897261b0da77f9092e4b216a1c8c7d3f81177",
-      "sourceFingerprint": "1a81c5adfdab30b3c110d836b6a301f9fa0fa4d203485ad6e44088aebf4f3558",
-      "cwd": "/tmp/dx-craft-completion-v2/work",
-      "log": "/tmp/dx-craft-completion-v2/evidence/legacy-all-final.log",
-      "startedAt": "2026-12-07T10:35:28Z",
-      "endedAt": "2026-12-07T10:37:28Z",
-      "logSha256": "c4fef06f27b996e73386f16abc107abddf3a2cd6ef5148d01dca5800351b58cf",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "e611158433fa2078ba4c9683601aa974d3f45042e236b149b901f95760a1f53b"
-        }
-      ],
-      "context": "Real PostgreSQL 16.14 complete 7-case native suite, exact regression for both observed full PG2 failures. Real origin task and price are required; old sewing-only round uses the recorded inherited completed craft and its historic active author without granting quote editing. Requote transitions, restore price, bulk and exact neighboring step remain checked."
-    },
-    {
-      "id": "legacy-mapped-entry-final",
-      "kind": "tests",
-      "status": "passed",
       "exitCode": 0,
-      "passed": 2,
-      "failed": 0,
-      "skipped": 58,
-      "command": "bash /tmp/dx-craft-completion-v2/native.sh legacy-mapped-entry-final 55539 tests/integration/development-creation-draft-native-browser-postgres.test.ts --maxWorkers 1 -t 'C2 G2 numbered preorder native entry resumes an unnumbered draft|keeps the exact original or replacement craft approval.*工艺先发'",
-      "testedHead": "e81897261b0da77f9092e4b216a1c8c7d3f81177",
-      "sourceFingerprint": "1a81c5adfdab30b3c110d836b6a301f9fa0fa4d203485ad6e44088aebf4f3558",
-      "cwd": "/tmp/dx-craft-completion-v2/work",
-      "log": "/tmp/dx-craft-completion-v2/evidence/legacy-mapped-entry-final.log",
-      "startedAt": "2026-12-07T10:35:28Z",
-      "endedAt": "2026-12-07T10:37:34Z",
-      "logSha256": "1576024cb6be854a7cdd5190347710d05399dd51ecd9ab42a706c6985d6edef0",
+      "log": "logs/rules.tap",
+      "logSha256": "aa27fabae641a90a16dbdac3f61d0d96d86e5c2bf42e543626555e98c7cad9d8",
       "resultReports": [
         {
-          "format": "vitest-json",
-          "sha256": "1f6d1c0ad775abdbeb991b47a3409ee02ba8cdbb8b4749db1ff0308057019d5a"
+          "format": "node-tap",
+          "sha256": "aa27fabae641a90a16dbdac3f61d0d96d86e5c2bf42e543626555e98c7cad9d8"
         }
-      ],
-      "context": "Final candidate in actual Chromium 151 and PostgreSQL 16.14. Mapped original numbered preorder through formal confirmation; actual original worker uploads and completes using 3.2 after same-order board publication, repeat-key and wrong-role checks, actual designer confirmation and clerk receipt."
+      ]
     }
   ]
 }
