@@ -1,3 +1,4 @@
+import {createRequire} from "node:module";
 import {spawnSync} from "node:child_process";
 import {readFileSync} from "node:fs";
 import {describe, expect, it} from "vitest";
@@ -31,5 +32,35 @@ describe("Source-pinned updates", () => {
     const r = run("scripts/deploy/release.sh", [sha, "/nonexistent"], {DX_REWORK_APPLY: "true"});
     expect(r.status).not.toBe(0);
     expect(r.stderr + r.stdout).toContain("Retired archive entry");
+  });
+});
+
+describe("Manual archive workflows", () => {
+  // Parse the actual workflow and execute its first step without a checkout or secrets.
+  const {load} = createRequire(import.meta.url)("js-yaml");
+  it.each([
+    ["acceptance-release.yml", "dx-acceptance update", "Validate requested SHA"],
+    ["pr-17-release.yml", "dx-rework-maintenance-update", "Checkout exact requested SHA"],
+  ])("keeps %s build-only and rejects real execution before checkout", (path, entry, originalStart) => {
+    const workflow = load(readFileSync(".github/workflows/" + path, "utf8"));
+    const {gate, deploy} = workflow.jobs;
+    const first = gate.steps[0];
+    expect(workflow.on.workflow_dispatch.inputs.dry_run).toMatchObject({type: "boolean", required: true, default: true});
+    expect(first.env?.DRY_RUN).toBe("${{ inputs.dry_run }}");
+    expect(first.if).toBeUndefined();
+    expect(first["continue-on-error"]).toBeUndefined();
+    expect(first.shell).toBe("bash");
+    expect(gate.steps[1].name).toBe(originalStart);
+    expect(deploy.needs).toBe("gate");
+    expect(deploy.if).toBe("${{ false }}");
+    const execute = (value: string) => spawnSync("bash", ["-eo", "pipefail", "-c", first.run], {
+      env: {PATH: "/usr/bin:/bin", DRY_RUN: value}, encoding: "utf8",
+    });
+    for (const value of ["false", ""]) {
+      const result = execute(value);
+      expect(result.status).toBe(64);
+      expect(result.stdout + result.stderr).toContain(entry);
+    }
+    expect(execute("true").status).toBe(0);
   });
 });

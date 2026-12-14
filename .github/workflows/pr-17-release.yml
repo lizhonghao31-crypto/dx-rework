@@ -15,7 +15,7 @@ on:
           - dx-rework-pilot
           - dx-rework-production
       dry_run:
-        description: Build package only; do not connect to ECS
+        description: 仅支持构建检查。取消勾选会在构建前停止，旧归档发布已停用。
         required: true
         type: boolean
         default: true
@@ -38,6 +38,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Require a build-only request before checkout
+        shell: bash
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [[ "$DRY_RUN" != true ]]; then
+            echo '::error::旧归档发布已停用。正式站请在获准后用已安装的 dx-rework-update main，涉及迁移用 dx-rework-maintenance-update。两者都需 COMMIT_SHA 和 EXPECTED_ACTIVE_SHA。禁止把 Pilot 请求转到正式站。'
+            exit 64
+          fi
+
       - name: Checkout exact requested SHA
         uses: actions/checkout@v4
         with:
@@ -126,7 +137,8 @@ jobs:
   deploy:
     name: Deploy isolated ECS release
     needs: gate
-    if: ${{ inputs.dry_run == false }}
+    # Never fetch an older transport script or request environment secrets.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: ${{ inputs.target_environment }}
