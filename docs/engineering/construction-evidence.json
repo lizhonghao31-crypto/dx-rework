@@ -1,104 +1,1289 @@
 {
   "version": 1,
-  "base": "09935acdc0656755a02b3dfe476839a9f2696090",
-  "sourceFingerprint": "1a81c5adfdab30b3c110d836b6a301f9fa0fa4d203485ad6e44088aebf4f3558",
+  "base": "1faf2a03aea5ffec2523b7064fe8c49c4871983a",
   "risk": "full",
-  "rules": [
+  "sourceFingerprint": "e25aca6e4e4fa35e68f26162278d1cc766ac01dcfbc63ca6bc65c50b4ea1487b",
+  "checks": [
     {
-      "rule": "Use the same original authorized development craft requirement, attempt and actual applicable approval for work and in-flight quotations after board revisions",
-      "source": "Eric-approved Module 02 craft completion simplification plan, Library v2, sections 3 and 4 (A–F), read in full on the release baseline",
-      "initialization": "Isolated migrated PostgreSQL 16.14 and Chromium 151 with current original application, work designer, responsible maker, real assigned approval owner and clerk. The test reproduces a real legacy missing quote step reference after R2 assembly and an independent board R3, without writing Acceptance data. Older actual sewing-only publication must contain an explicit same-source inherited task with this exact original step. The obsolete bare rework fixture now uses the normal design command, approved row and real task.",
-      "dateAndPermission": "Preserve business timestamps, actor role checks, original working and approval todo, exact quote revision and idempotency. Actual requirements on the original craft step, not unrelated board metadata, decide applicability. This PR does not add roles, migrations or write commands.",
-      "expectation": "Same-order same exact craft continuation uses captured original approval or this requote approval, with intact photos and one real receipt. Unapproved, wrong-role or changed craft remains refused in the same original read and write entry. Legacy washing, bundled print/embroidery, original approval and frozen commercial price behavior remain distinguishable.",
-      "writes": [
-        "apps/api/src/production-platform/development-board-craft-continuity.ts",
-        "apps/api/src/production-platform/development-craft-handover-repository.ts",
-        "apps/api/src/production-platform/development-craft-pricing-target.ts",
-        "apps/api/src/production-platform/development-execution-service.ts",
-        "apps/api/src/production-platform/development-independent-craft-handover.ts",
-        "apps/api/src/production-platform/development-independent-craft-start.ts",
-        "apps/api/src/production-platform/development-native-craft-handover.ts",
-        "apps/api/src/production-platform/quotation-service.ts",
-        "apps/api/src/production-platform/secondary-craft-development-basis.ts",
-        "apps/api/src/production-platform/secondary-craft-order-history.ts",
-        "apps/api/src/production-platform/secondary-craft-quotation.ts",
-        "apps/api/src/production-platform/secondary-craft-rework-basis.ts",
-        "apps/api/src/production-platform/special-craft-quotation-todos.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/integration/special-craft-native-postgres.test.ts"
-      ],
-      "reads": [
-        "apps/api/src/production-platform/development-craft-completion-basis.ts#developmentCraftCompletionBasis",
-        "apps/api/src/production-platform/development-execution-read.ts",
-        "apps/api/src/production-platform/development-route-service.ts",
-        "apps/api/src/production-platform/secondary-craft-approval-todos.ts",
-        "apps/web/src/digital-development-execution-panel.tsx",
-        "apps/web/src/secondary-craft-completion-region.tsx"
-      ],
-      "oldTests": [
-        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts#shows the original exact craft task",
-        "tests/integration/development-technical-postgres.test.ts#PR2 keeps the exact original craft",
-        "tests/integration/special-craft-native-postgres.test.ts#keeps separate signed craft samples",
-        "tests/integration/special-craft-native-postgres.test.ts#retains explicitly adopted craft completion"
-      ],
-      "newTests": [
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts#keeps the exact original or replacement craft approval",
-        "tests/integration/special-craft-native-postgres.test.ts#binds candidate quotation revisions"
-      ],
-      "checks": [
-        "legacy-all-final",
-        "legacy-mapped-entry-final"
+      "id": "source",
+      "sourceFingerprint": "e25aca6e4e4fa35e68f26162278d1cc766ac01dcfbc63ca6bc65c50b4ea1487b",
+      "testedHead": "63082d845d5dddf9f0cba75fd31d3c52a96dc692",
+      "status": "passed",
+      "exitCode": 0,
+      "context": "Linux x64, Node 22.22.2, isolated Git checkout, synthetic and immutable source fixtures only",
+      "command": "node scripts/recovery-seed-source.mjs 1faf2a03aea5ffec2523b7064fe8c49c4871983a 63082d845d5dddf9f0cba75fd31d3c52a96dc692",
+      "startedAt": "2026-12-14T04:51:06+00:00",
+      "endedAt": "2026-12-14T04:51:06+00:00",
+      "log": "logs/source.log",
+      "logSha256": "45fee084977d95e42af4a5197849db13a90df46532f7d8d0f3f711f8b43c1f1f",
+      "kind": "command"
+    },
+    {
+      "id": "lint",
+      "sourceFingerprint": "e25aca6e4e4fa35e68f26162278d1cc766ac01dcfbc63ca6bc65c50b4ea1487b",
+      "testedHead": "63082d845d5dddf9f0cba75fd31d3c52a96dc692",
+      "status": "passed",
+      "exitCode": 0,
+      "context": "Linux x64, Node 22.22.2, isolated Git checkout, synthetic and immutable source fixtures only",
+      "command": "npm run db:migrate:lint",
+      "startedAt": "2026-12-14T04:51:06+00:00",
+      "endedAt": "2026-12-14T04:51:06+00:00",
+      "log": "logs/lint.log",
+      "logSha256": "881ec9c0c3a149372c8428f0b22057837948d268c7074c1d3c2fa3254d271672",
+      "kind": "command"
+    },
+    {
+      "id": "sites",
+      "sourceFingerprint": "e25aca6e4e4fa35e68f26162278d1cc766ac01dcfbc63ca6bc65c50b4ea1487b",
+      "testedHead": "63082d845d5dddf9f0cba75fd31d3c52a96dc692",
+      "status": "passed",
+      "exitCode": 0,
+      "context": "Linux x64, Node 22.22.2, isolated Git checkout, synthetic and immutable source fixtures only",
+      "command": "node scripts/acceptance/time-site-inventory.mjs",
+      "startedAt": "2026-12-14T04:51:06+00:00",
+      "endedAt": "2026-12-14T04:51:07+00:00",
+      "log": "logs/sites.log",
+      "logSha256": "114d19b3f81e82ca812ccaf79d465b9eac16b584f779c9b621a2e15595e62be6",
+      "kind": "command"
+    },
+    {
+      "id": "policy",
+      "sourceFingerprint": "e25aca6e4e4fa35e68f26162278d1cc766ac01dcfbc63ca6bc65c50b4ea1487b",
+      "testedHead": "63082d845d5dddf9f0cba75fd31d3c52a96dc692",
+      "status": "passed",
+      "exitCode": 0,
+      "context": "Linux x64, Node 22.22.2, isolated Git checkout, synthetic and immutable source fixtures only",
+      "command": "node scripts/ci/verify-actions-policy.mjs",
+      "startedAt": "2026-12-14T04:51:06+00:00",
+      "endedAt": "2026-12-14T04:51:06+00:00",
+      "log": "logs/policy.log",
+      "logSha256": "c0153a744a422c030f99059e529aa2066d7153ecc058ddcd2355699dbdaf0079",
+      "kind": "command"
+    },
+    {
+      "id": "eslint",
+      "sourceFingerprint": "e25aca6e4e4fa35e68f26162278d1cc766ac01dcfbc63ca6bc65c50b4ea1487b",
+      "testedHead": "63082d845d5dddf9f0cba75fd31d3c52a96dc692",
+      "status": "passed",
+      "exitCode": 0,
+      "context": "Linux x64, Node 22.22.2, isolated Git checkout, synthetic and immutable source fixtures only",
+      "command": "node node_modules/eslint/bin/eslint.js scripts/check-main-release-compat.mjs scripts/ci/acceptance-maintenance-drill.mjs scripts/ci/test-execution-contract.test.mjs scripts/deploy/check-main-maintenance-plan.mjs scripts/migration-lib.mjs scripts/recovery-seed-source.mjs tests/helpers/business-anchor-fixture.ts tests/helpers/digital-po-date-fixture.ts tests/helpers/order-merchandiser-fixture.ts tests/helpers/release-history.mjs tests/helpers/sla-policy-fixture.ts tests/integration/acceptance-maintenance-postgres.test.ts tests/integration/customer-quotation-postgres.test.ts tests/integration/development-amendment-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/development-sla-enrollment-postgres.test.ts tests/integration/digital-budget-shared-postgres.test.ts tests/integration/digital-development-execution-postgres.test.ts tests/integration/digital-development-postgres.test.ts tests/integration/digital-po-foundation-postgres.test.ts tests/integration/digital-production-identity-postgres.test.ts tests/integration/digital-production-notifications-postgres.test.ts tests/integration/digital-production-tasks-postgres.test.ts tests/integration/digital-sla-configuration-postgres.test.ts tests/integration/digital-sla-plan-postgres.test.ts tests/integration/fixed-timeline-postgres.test.ts tests/integration/migration-compatibility-postgres.test.ts tests/integration/production-analysis-postgres.cases.ts tests/integration/qc-progress-retirement-postgres.test.ts tests/integration/receiving-postgres.test.ts tests/unit/acceptance-maintenance-generator.test.ts tests/unit/acceptance-update-policy.test.ts tests/unit/main-release-compat.test.ts tests/unit/main-sync-release-history.test.ts tests/unit/migration-branch-compatibility.test.ts tests/unit/migration-execution-compatibility.test.ts tests/unit/migration-history.test.ts tests/unit/production-reporting-clock-contract.test.ts tests/unit/recovery-installation.test.ts tests/unit/sourcing-migration-extension.test.ts",
+      "startedAt": "2026-12-14T04:51:07+00:00",
+      "endedAt": "2026-12-14T04:51:11+00:00",
+      "log": "logs/eslint.log",
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "kind": "command"
+    },
+    {
+      "id": "registration",
+      "sourceFingerprint": "e25aca6e4e4fa35e68f26162278d1cc766ac01dcfbc63ca6bc65c50b4ea1487b",
+      "testedHead": "63082d845d5dddf9f0cba75fd31d3c52a96dc692",
+      "status": "passed",
+      "exitCode": 0,
+      "context": "Linux x64, Node 22.22.2, isolated Git checkout, synthetic and immutable source fixtures only",
+      "command": "env BASE_SHA=1faf2a03aea5ffec2523b7064fe8c49c4871983a node --input-type=module -e import\\ \\{checkResourceRegistration\\}\\ from\\ \\'./scripts/test-preflight.mjs\\'\\;checkResourceRegistration\\(\\)\\;console.log\\(\\'registered\\ creation\\ and\\ cleanup\\ checked\\'\\)",
+      "startedAt": "2026-12-14T04:51:18+00:00",
+      "endedAt": "2026-12-14T04:51:19+00:00",
+      "log": "logs/registration.log",
+      "logSha256": "12dd9bbbca3656f8f87f63ec42bd7c5a01cbd690715cf1552b3f80bad3f16005",
+      "kind": "command"
+    },
+    {
+      "id": "migration-unit",
+      "sourceFingerprint": "e25aca6e4e4fa35e68f26162278d1cc766ac01dcfbc63ca6bc65c50b4ea1487b",
+      "testedHead": "63082d845d5dddf9f0cba75fd31d3c52a96dc692",
+      "status": "passed",
+      "exitCode": 0,
+      "context": "Linux x64, Node 22.22.2, isolated Git checkout, synthetic and immutable source fixtures only",
+      "command": "node node_modules/vitest/vitest.mjs run tests/unit/acceptance-maintenance-generator.test.ts tests/unit/acceptance-update-policy.test.ts tests/unit/main-release-compat.test.ts tests/unit/main-sync-release-history.test.ts tests/unit/migration-branch-compatibility.test.ts tests/unit/migration-execution-compatibility.test.ts tests/unit/migration-history.test.ts tests/unit/production-reporting-clock-contract.test.ts tests/unit/recovery-installation.test.ts tests/unit/sourcing-migration-extension.test.ts --maxWorkers=2 --reporter=default --reporter=json --outputFile.json=../log/63082d845d/migration-unit.json",
+      "startedAt": "2026-12-14T04:51:11+00:00",
+      "endedAt": "2026-12-14T04:51:18+00:00",
+      "log": "logs/migration-unit.log",
+      "logSha256": "ff789af9a64d55238f12cd82488184332e6c877836cb2282302f4e7593f7ba6e",
+      "kind": "tests",
+      "passed": 54,
+      "failed": 0,
+      "skipped": 0,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "3809b80d9bacb0c2f558519b8f830ffc6a36abb7724a4d2967db4aba7f6aeff5"
+        }
+      ]
+    },
+    {
+      "id": "protocol",
+      "sourceFingerprint": "e25aca6e4e4fa35e68f26162278d1cc766ac01dcfbc63ca6bc65c50b4ea1487b",
+      "testedHead": "63082d845d5dddf9f0cba75fd31d3c52a96dc692",
+      "status": "passed",
+      "exitCode": 0,
+      "context": "Linux x64, Node 22.22.2, isolated Git checkout, synthetic and immutable source fixtures only",
+      "command": "node --test scripts/ci/test-execution-contract.test.mjs",
+      "startedAt": "2026-12-14T04:51:19+00:00",
+      "endedAt": "2026-12-14T04:51:39+00:00",
+      "log": "logs/protocol.log",
+      "logSha256": "d59c1b0c01c151c84b1dbcf3f918de49465d3183bd3e70b8f3484dfcf7680711",
+      "kind": "tests",
+      "passed": 22,
+      "failed": 0,
+      "skipped": 0,
+      "resultReports": [
+        {
+          "format": "node-tap",
+          "sha256": "d59c1b0c01c151c84b1dbcf3f918de49465d3183bd3e70b8f3484dfcf7680711"
+        }
+      ]
+    },
+    {
+      "id": "original-numbered-creation",
+      "sourceFingerprint": "e25aca6e4e4fa35e68f26162278d1cc766ac01dcfbc63ca6bc65c50b4ea1487b",
+      "testedHead": "63082d845d5dddf9f0cba75fd31d3c52a96dc692",
+      "status": "passed",
+      "exitCode": 0,
+      "context": "Ubuntu 24.04, Node 22, isolated PostgreSQL 16 and Chromium; pinned original-numbered-creation through the original browser entry",
+      "command": "node --input-type=module -e 'import {pinnedSelection,runSelectedCases} from \"./scripts/ci/affected-entry-preflight.mjs\";const tests=pinnedSelection(process.env.BASE_SHA,process.env.HEAD_SHA);if(tests.length!==1||tests[0].id!==\"original-numbered-creation\")throw Error(\"selection mismatch\");console.log(\"PROOF_SHA=\"+runSelectedCases(tests,process.env.RUNNER_TEMP+\"/native.json\"));'",
+      "cwd": "/home/runner/work/dx-rework-rehearsal/dx-rework-rehearsal",
+      "startedAt": "2026-12-14T04:51:52Z",
+      "endedAt": "2026-12-14T04:52:53Z",
+      "log": "logs/native.log",
+      "logSha256": "13a22403d233dcdf66fe65323b8daa159d6ec2236bf8ec1b18d5234e5f0eff2a",
+      "kind": "tests",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 59,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "2ef7e3e3a1d37d24973e502f842dd87dcc4c45386eb85e91fd4599c86131af2d"
+        }
       ]
     }
   ],
-  "checks": [
+  "rules": [
     {
-      "id": "legacy-all-final",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 7,
-      "failed": 0,
-      "skipped": 0,
-      "command": "bash /tmp/dx-craft-completion-v2/native.sh legacy-all-final 55538 tests/integration/special-craft-native-postgres.test.ts --maxWorkers 1",
-      "testedHead": "e81897261b0da77f9092e4b216a1c8c7d3f81177",
-      "sourceFingerprint": "1a81c5adfdab30b3c110d836b6a301f9fa0fa4d203485ad6e44088aebf4f3558",
-      "cwd": "/tmp/dx-craft-completion-v2/work",
-      "log": "/tmp/dx-craft-completion-v2/evidence/legacy-all-final.log",
-      "startedAt": "2026-12-07T10:35:28Z",
-      "endedAt": "2026-12-07T10:37:28Z",
-      "logSha256": "c4fef06f27b996e73386f16abc107abddf3a2cd6ef5148d01dca5800351b58cf",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "e611158433fa2078ba4c9683601aa974d3f45042e236b149b901f95760a1f53b"
-        }
+      "rule": "保留 0240 原始账本，只增加 0241 至 0244。",
+      "source": "实际安装基线 4dc602ba 与 Release 1faf2a03 分别提供结构起点和业务定义。",
+      "initialization": "空库从原始历史开始。已安装库按逐项原校验和继续，拒绝异源和缺项。",
+      "dateAndPermission": "历史登记时间、业务日期和用户授权保持原状。隔离用例只管理本进程登记的临时对象。",
+      "expectation": "不导入测试数据，旧 345 行和后续 278 行账本均不得误入本路径。",
+      "writes": [
+        "apps/api/migrations/0218_digital_production_identity.sql",
+        "apps/api/migrations/0219_digital_production_access.sql",
+        "apps/api/migrations/0220_digital_production_tasks.sql",
+        "apps/api/migrations/0221_digital_production_notifications.sql",
+        "apps/api/migrations/0222_digital_development_documents.sql",
+        "apps/api/migrations/0223_digital_development_execution.sql",
+        "apps/api/migrations/0224_digital_development_route.sql",
+        "apps/api/migrations/0225_digital_development_rounds.sql",
+        "apps/api/migrations/0226_digital_production_budgets.sql",
+        "apps/api/migrations/0227_digital_production_instructions.sql",
+        "apps/api/migrations/0228_digital_bulk_preparation.sql",
+        "apps/api/migrations/0229_digital_bulk_cutting.sql",
+        "apps/api/migrations/0230_digital_factory_flow.sql",
+        "apps/api/migrations/0231_digital_order_closure.sql",
+        "apps/api/migrations/0232_reconcile_contract_and_digital_histories.sql",
+        "apps/api/migrations/0233_jiashun_contract_clerk.sql",
+        "apps/api/migrations/0233_manual_contract_template_provenance.sql",
+        "apps/api/migrations/0234_finance_cutting_readonly.sql",
+        "apps/api/migrations/0234_receiving_packing_cutting_group.sql",
+        "apps/api/migrations/0235_factory_change_contract_content.sql",
+        "apps/api/migrations/0235_sourcing_formal_style_uniqueness.sql",
+        "apps/api/migrations/0236_factory_remainder_executions.sql",
+        "apps/api/migrations/0236_sourcing_contract_schedule_dates.sql",
+        "apps/api/migrations/0237_digital_po_identity_dates.sql",
+        "apps/api/migrations/0237_qc_independent_craft_quantities.sql",
+        "apps/api/migrations/0238_digital_po_customer_requests.sql",
+        "apps/api/migrations/0238_qc_frozen_wage_process_name.sql",
+        "apps/api/migrations/0239_qc_craft_receiving_quantity_priority.sql",
+        "apps/api/migrations/0239_sourcing_po_factory_dates.sql",
+        "apps/api/migrations/0240_digital_merchandiser_handover.sql",
+        "apps/api/migrations/0240_receiving_packing_roles.sql",
+        "apps/api/migrations/0241_contract_version_review_transfer_delivery.sql",
+        "apps/api/migrations/0241_release_recovery_structure.sql",
+        "apps/api/migrations/0242_release_development_initial.sql",
+        "apps/api/migrations/0242_warehouse_supervisor_digital_dispatch.sql",
+        "apps/api/migrations/0243_misc_order_stable_association.sql",
+        "apps/api/migrations/0243_release_handoff_initial.sql",
+        "apps/api/migrations/0244_development_sewing_result_attachments.sql",
+        "apps/api/migrations/0244_release_auxiliary_catalog_access.sql",
+        "apps/api/migrations/0245_development_pattern_result_attachments.sql",
+        "apps/api/migrations/0246_development_round_arrangements.sql",
+        "apps/api/migrations/0247_development_material_verification.sql",
+        "apps/api/migrations/0248_development_document_amendments.sql",
+        "apps/api/migrations/0249_shared_auxiliary_catalog.sql",
+        "apps/api/migrations/0250_todo_content_reads.sql",
+        "apps/api/migrations/0251_contract_price_acceptance_bridge.sql",
+        "apps/api/migrations/0252_digital_sla_configuration_snapshots.sql",
+        "apps/api/migrations/0253_digital_sla_plan_history.sql",
+        "apps/api/migrations/0254_digital_sla_policy_references.sql",
+        "apps/api/migrations/0255_development_sla_enrollment.sql",
+        "apps/api/migrations/0256_bulk_parallel_preparation.sql",
+        "apps/api/migrations/0257_factory_batch_scope.sql",
+        "apps/api/migrations/0258_ship_sample_date_target.sql",
+        "apps/api/migrations/0259_factory_production_qc_task.sql",
+        "apps/api/migrations/0260_digital_closure_owner_authority.sql",
+        "apps/api/migrations/0261_factory_change_guard_history_convergence.sql",
+        "apps/api/migrations/0262_acceptance_sla_clock.sql",
+        "apps/api/migrations/0263_contract_business_ready_facts.sql",
+        "apps/api/migrations/0264_production_reporting_business_calendar.sql",
+        "apps/api/migrations/0265_contract_return_business_time.sql",
+        "apps/api/migrations/0266_new_flow_creation_context.sql",
+        "apps/api/migrations/0267_customer_quotation_budget_basis.sql",
+        "apps/api/migrations/0268_development_technical_evidence.sql",
+        "apps/api/migrations/0269_series_plans_short_lead.sql",
+        "apps/api/migrations/0270_production_readiness_materials.sql",
+        "apps/api/migrations/0271_qc_production_progress.sql",
+        "apps/api/migrations/0272_bulk_preshrink_instruction_choice.sql",
+        "apps/api/migrations/0273_bulk_preshrink_scoped_correction.sql",
+        "apps/api/migrations/0274_production_analysis_results.sql",
+        "apps/api/migrations/0275_acceptance_control_sessions.sql",
+        "apps/api/migrations/0276_sla_settings_drafts.sql",
+        "apps/api/migrations/0277_sla_draft_source_version.sql",
+        "apps/api/migrations/0278_journey_fact_read_model.sql",
+        "apps/api/migrations/0279_journey_fact_incremental_updates.sql",
+        "apps/api/migrations/0280_journey_selection_facts.sql",
+        "apps/api/migrations/0281_fixed_timeline_adoptions.sql",
+        "apps/api/migrations/0282_journey_fixed_progress_selectors.sql",
+        "apps/api/migrations/0283_sla_settings_sets.sql",
+        "apps/api/migrations/0284_order_time_plan_versions.sql",
+        "apps/api/migrations/0285_order_time_settings_and_merchandisers.sql",
+        "apps/api/migrations/0286_order_time_requests.sql",
+        "apps/api/migrations/0287_whole_order_deletion.sql",
+        "apps/api/migrations/0288_automatic_quotation_sources.sql",
+        "apps/api/migrations/0289_special_craft_library.sql",
+        "apps/api/migrations/0290_bulk_washing.sql",
+        "apps/api/migrations/0291_receiving_without_production_pilot.sql",
+        "apps/api/migrations/0292_customer_comment_occurrences.sql",
+        "apps/api/migrations/0293_budget_washing_fee_supplements.sql",
+        "apps/api/migrations/0294_receiving_correction_provenance.sql",
+        "apps/api/migrations/0295_order_time_rewash_input.sql",
+        "apps/api/migrations/0296_development_first_publication.sql",
+        "apps/api/migrations/0297_preorder_preparation_material_evidence.sql",
+        "apps/api/migrations/0298_designer_workbench_commercial_policy.sql",
+        "apps/api/migrations/0299_auxiliary_catalog_reference_pricing.sql",
+        "apps/api/migrations/0300_workbench_quotation_review.sql",
+        "apps/api/migrations/0301_secondary_craft_quotation_approval.sql",
+        "apps/api/migrations/0302_digital_order_number_identity.sql",
+        "apps/api/migrations/0303_workbench_preorder_publication.sql",
+        "apps/api/migrations/0304_development_draft_discard.sql",
+        "apps/api/migrations/0305_secondary_craft_decision_authority.sql",
+        "apps/api/migrations/0306_development_revision_comment_adoptions.sql",
+        "apps/api/migrations/0307_craft_quality_quantity_scope.sql",
+        "apps/api/migrations/0308_rework_original_craft_quality_source.sql",
+        "apps/api/migrations/0309_original_external_craft_configuration.sql",
+        "apps/api/migrations/0310_original_external_craft_final_quantity.sql",
+        "apps/api/migrations/0311_internal_craft_quality_reinspection.sql",
+        "apps/api/migrations/0312_original_garment_quality_rework.sql",
+        "apps/api/migrations/0313_external_craft_repair_continuation.sql",
+        "apps/api/migrations/0314_sourcing_adopt_confirmed_ie_basis.sql",
+        "apps/api/migrations/0315_development_comment_revision_lineage.sql",
+        "apps/api/migrations/0316_sourcing_contract_generation_attempts.sql",
+        "apps/api/migrations/0317_development_draft_discard_ownership.sql",
+        "apps/api/migrations/0318_development_designer_corrections.sql",
+        "apps/api/migrations/0319_warehouse_receipt_reconciliation.sql",
+        "apps/api/migrations/0320_warehouse_receipt_cutover.sql",
+        "apps/api/migrations/0321_development_draft_review_inbox.sql",
+        "apps/api/migrations/0322_development_draft_withdraw_discard.sql",
+        "apps/api/migrations/0323_development_draft_discard_policy.sql",
+        "apps/api/migrations/0324_secondary_craft_rework_pricing.sql",
+        "apps/api/migrations/0325_development_craft_handover.sql",
+        "apps/api/migrations/0326_development_print_sheets.sql",
+        "apps/api/migrations/0327_factory_return_qc_photo_scope.sql",
+        "apps/api/migrations/0328_development_first_publish_numbering.sql",
+        "apps/api/migrations/0329_development_preorder_conversion.sql",
+        "apps/api/migrations/0330_development_same_order_board_brief.sql",
+        "apps/api/src/platform/migration-manifest.json"
       ],
-      "context": "Real PostgreSQL 16.14 complete 7-case native suite, exact regression for both observed full PG2 failures. Real origin task and price are required; old sewing-only round uses the recorded inherited completed craft and its historic active author without granting quote editing. Requote transitions, restore price, bulk and exact neighboring step remain checked."
+      "reads": [
+        "scripts/migration-lib.mjs",
+        "scripts/check-migrations.mjs"
+      ],
+      "oldTests": [
+        "tests/unit/migration-history.test.ts",
+        "tests/integration/migration-compatibility-postgres.test.ts"
+      ],
+      "checks": [
+        "migration-unit",
+        "source",
+        "lint"
+      ]
     },
     {
-      "id": "legacy-mapped-entry-final",
-      "kind": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "passed": 2,
-      "failed": 0,
-      "skipped": 58,
-      "command": "bash /tmp/dx-craft-completion-v2/native.sh legacy-mapped-entry-final 55539 tests/integration/development-creation-draft-native-browser-postgres.test.ts --maxWorkers 1 -t 'C2 G2 numbered preorder native entry resumes an unnumbered draft|keeps the exact original or replacement craft approval.*工艺先发'",
-      "testedHead": "e81897261b0da77f9092e4b216a1c8c7d3f81177",
-      "sourceFingerprint": "1a81c5adfdab30b3c110d836b6a301f9fa0fa4d203485ad6e44088aebf4f3558",
-      "cwd": "/tmp/dx-craft-completion-v2/work",
-      "log": "/tmp/dx-craft-completion-v2/evidence/legacy-mapped-entry-final.log",
-      "startedAt": "2026-12-07T10:35:28Z",
-      "endedAt": "2026-12-07T10:37:34Z",
-      "logSha256": "1576024cb6be854a7cdd5190347710d05399dd51ecd9ab42a706c6985d6edef0",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "1f6d1c0ad775abdbeb991b47a3409ee02ba8cdbb8b4749db1ff0308057019d5a"
-        }
+      "rule": "维护工具按清单核对实际结构和版本。",
+      "source": "沿用原所有权校验、兼容性检查和安装锁，升级前验证安装来源。",
+      "initialization": "仅 PR01 从指定 Release 提交起算时比对实际生产起点的 240 条 SQL。",
+      "dateAndPermission": "历史登记时间、业务日期和用户授权保持原状。隔离用例只管理本进程登记的临时对象。",
+      "expectation": "保留 PostgreSQL 13 的等效唯一约束，拒绝未知摘要、重复安装和不连续历史。",
+      "writes": [
+        "docs/engineering/acceptance-time-sites-20261027.json",
+        "scripts/check-main-release-compat.mjs",
+        "scripts/deploy/acceptance-migration-requirements.json",
+        "scripts/deploy/check-main-maintenance-plan.mjs",
+        "scripts/deploy/main-maintenance-plans.json",
+        "scripts/deploy/migration-execution-compatibility.json",
+        "scripts/deploy/prepare-acceptance-migration.py",
+        "scripts/migration-lib.mjs",
+        "scripts/recovery-seed-source.mjs",
+        "scripts/seed-base-migrations.sh"
       ],
-      "context": "Final candidate in actual Chromium 151 and PostgreSQL 16.14. Mapped original numbered preorder through formal confirmation; actual original worker uploads and completes using 3.2 after same-order board publication, repeat-key and wrong-role checks, actual designer confirmation and clerk receipt."
+      "reads": [
+        "scripts/migrate.mjs",
+        "scripts/deploy/database-state.mjs"
+      ],
+      "oldTests": [
+        "tests/unit/main-release-compat.test.ts",
+        "tests/unit/acceptance-maintenance-generator.test.ts"
+      ],
+      "checks": [
+        "migration-unit",
+        "protocol",
+        "sites",
+        "policy"
+      ]
+    },
+    {
+      "rule": "将冻结历史作为测试输入，当前安装保持真实的升级起点。",
+      "source": "原 Release 历史测试读取不可变的原 SQL，候选安装测试读取实际升级目录。",
+      "initialization": "先核对旧测试账本在当前安装流程被拒，再在独立测试结构核查原历史。",
+      "dateAndPermission": "历史登记时间、业务日期和用户授权保持原状。隔离用例只管理本进程登记的临时对象。",
+      "expectation": "不得因替换清单丢失原回归检查，测试数据库由已登记的资源接口创建和回收。",
+      "writes": [
+        "scripts/ci/acceptance-maintenance-drill.mjs",
+        "scripts/ci/test-execution-contract.test.mjs",
+        "tests/helpers/business-anchor-fixture.ts",
+        "tests/helpers/digital-po-date-fixture.ts",
+        "tests/helpers/order-merchandiser-fixture.ts",
+        "tests/helpers/release-history.mjs",
+        "tests/helpers/sla-policy-fixture.ts",
+        "tests/integration/acceptance-maintenance-postgres.test.ts",
+        "tests/integration/customer-quotation-postgres.test.ts",
+        "tests/integration/development-amendment-postgres.test.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/development-sla-enrollment-postgres.test.ts",
+        "tests/integration/digital-budget-shared-postgres.test.ts",
+        "tests/integration/digital-development-execution-postgres.test.ts",
+        "tests/integration/digital-development-postgres.test.ts",
+        "tests/integration/digital-po-foundation-postgres.test.ts",
+        "tests/integration/digital-production-identity-postgres.test.ts",
+        "tests/integration/digital-production-notifications-postgres.test.ts",
+        "tests/integration/digital-production-tasks-postgres.test.ts",
+        "tests/integration/digital-sla-configuration-postgres.test.ts",
+        "tests/integration/digital-sla-plan-postgres.test.ts",
+        "tests/integration/fixed-timeline-postgres.test.ts",
+        "tests/integration/migration-compatibility-postgres.test.ts",
+        "tests/integration/production-analysis-postgres.cases.ts",
+        "tests/integration/qc-progress-retirement-postgres.test.ts",
+        "tests/integration/receiving-postgres.test.ts",
+        "tests/unit/acceptance-maintenance-generator.test.ts",
+        "tests/unit/acceptance-update-policy.test.ts",
+        "tests/unit/main-release-compat.test.ts",
+        "tests/unit/main-sync-release-history.test.ts",
+        "tests/unit/migration-branch-compatibility.test.ts",
+        "tests/unit/migration-execution-compatibility.test.ts",
+        "tests/unit/migration-history.test.ts",
+        "tests/unit/production-reporting-clock-contract.test.ts",
+        "tests/unit/recovery-installation.test.ts",
+        "tests/unit/sourcing-migration-extension.test.ts"
+      ],
+      "reads": [
+        "tests/helpers/release-history.mjs",
+        "scripts/test-resource-contract.mjs"
+      ],
+      "oldTests": [
+        "tests/unit/migration-history.test.ts",
+        "tests/integration/migration-compatibility-postgres.test.ts"
+      ],
+      "checks": [
+        "registration",
+        "protocol",
+        "migration-unit",
+        "eslint",
+        "original-numbered-creation"
+      ]
+    }
+  ],
+  "authorizationScope": [
+    {
+      "path": "apps/api/migrations/0218_digital_production_identity.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0219_digital_production_access.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0220_digital_production_tasks.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0221_digital_production_notifications.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0222_digital_development_documents.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0223_digital_development_execution.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0224_digital_development_route.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0225_digital_development_rounds.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0226_digital_production_budgets.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0227_digital_production_instructions.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0228_digital_bulk_preparation.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0229_digital_bulk_cutting.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0230_digital_factory_flow.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0231_digital_order_closure.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0232_reconcile_contract_and_digital_histories.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0233_jiashun_contract_clerk.sql",
+      "action": "added",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "保留实际安装基准 4dc602ba 的原迁移字节，已登记项不得重做。"
+    },
+    {
+      "path": "apps/api/migrations/0233_manual_contract_template_provenance.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0234_finance_cutting_readonly.sql",
+      "action": "added",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "保留实际安装基准 4dc602ba 的原迁移字节，已登记项不得重做。"
+    },
+    {
+      "path": "apps/api/migrations/0234_receiving_packing_cutting_group.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0235_factory_change_contract_content.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0235_sourcing_formal_style_uniqueness.sql",
+      "action": "added",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "保留实际安装基准 4dc602ba 的原迁移字节，已登记项不得重做。"
+    },
+    {
+      "path": "apps/api/migrations/0236_factory_remainder_executions.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0236_sourcing_contract_schedule_dates.sql",
+      "action": "added",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "保留实际安装基准 4dc602ba 的原迁移字节，已登记项不得重做。"
+    },
+    {
+      "path": "apps/api/migrations/0237_digital_po_identity_dates.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0237_qc_independent_craft_quantities.sql",
+      "action": "added",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "保留实际安装基准 4dc602ba 的原迁移字节，已登记项不得重做。"
+    },
+    {
+      "path": "apps/api/migrations/0238_digital_po_customer_requests.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0238_qc_frozen_wage_process_name.sql",
+      "action": "added",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "保留实际安装基准 4dc602ba 的原迁移字节，已登记项不得重做。"
+    },
+    {
+      "path": "apps/api/migrations/0239_qc_craft_receiving_quantity_priority.sql",
+      "action": "added",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "保留实际安装基准 4dc602ba 的原迁移字节，已登记项不得重做。"
+    },
+    {
+      "path": "apps/api/migrations/0239_sourcing_po_factory_dates.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0240_digital_merchandiser_handover.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0240_receiving_packing_roles.sql",
+      "action": "added",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "保留实际安装基准 4dc602ba 的原迁移字节，已登记项不得重做。"
+    },
+    {
+      "path": "apps/api/migrations/0241_contract_version_review_transfer_delivery.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0241_release_recovery_structure.sql",
+      "action": "added",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "按现网起点创建缺少的结构及约束，保留既有数据和已生效的同名定义。"
+    },
+    {
+      "path": "apps/api/migrations/0242_release_development_initial.sql",
+      "action": "added",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "仅补原岗位、能力和开发配置所缺的初值，禁止给既有用户授岗或改写已有值。"
+    },
+    {
+      "path": "apps/api/migrations/0242_warehouse_supervisor_digital_dispatch.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0243_misc_order_stable_association.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0243_release_handoff_initial.sql",
+      "action": "added",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "补交接所需原始定义，保留原有角色和业务关联。"
+    },
+    {
+      "path": "apps/api/migrations/0244_development_sewing_result_attachments.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0244_release_auxiliary_catalog_access.sql",
+      "action": "added",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "按原辅料目录访问规则补齐角色能力，保留个人既有授权。"
+    },
+    {
+      "path": "apps/api/migrations/0245_development_pattern_result_attachments.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0246_development_round_arrangements.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0247_development_material_verification.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0248_development_document_amendments.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0249_shared_auxiliary_catalog.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0250_todo_content_reads.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0251_contract_price_acceptance_bridge.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0252_digital_sla_configuration_snapshots.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0253_digital_sla_plan_history.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0254_digital_sla_policy_references.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0255_development_sla_enrollment.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0256_bulk_parallel_preparation.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0257_factory_batch_scope.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0258_ship_sample_date_target.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0259_factory_production_qc_task.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0260_digital_closure_owner_authority.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0261_factory_change_guard_history_convergence.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0262_acceptance_sla_clock.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0263_contract_business_ready_facts.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0264_production_reporting_business_calendar.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0265_contract_return_business_time.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0266_new_flow_creation_context.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0267_customer_quotation_budget_basis.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0268_development_technical_evidence.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0269_series_plans_short_lead.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0270_production_readiness_materials.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0271_qc_production_progress.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0272_bulk_preshrink_instruction_choice.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0273_bulk_preshrink_scoped_correction.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0274_production_analysis_results.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0275_acceptance_control_sessions.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0276_sla_settings_drafts.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0277_sla_draft_source_version.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0278_journey_fact_read_model.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0279_journey_fact_incremental_updates.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0280_journey_selection_facts.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0281_fixed_timeline_adoptions.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0282_journey_fixed_progress_selectors.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0283_sla_settings_sets.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0284_order_time_plan_versions.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0285_order_time_settings_and_merchandisers.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0286_order_time_requests.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0287_whole_order_deletion.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0288_automatic_quotation_sources.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0289_special_craft_library.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0290_bulk_washing.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0291_receiving_without_production_pilot.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0292_customer_comment_occurrences.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0293_budget_washing_fee_supplements.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0294_receiving_correction_provenance.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0295_order_time_rewash_input.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0296_development_first_publication.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0297_preorder_preparation_material_evidence.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0298_designer_workbench_commercial_policy.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0299_auxiliary_catalog_reference_pricing.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0300_workbench_quotation_review.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0301_secondary_craft_quotation_approval.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0302_digital_order_number_identity.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0303_workbench_preorder_publication.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0304_development_draft_discard.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0305_secondary_craft_decision_authority.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0306_development_revision_comment_adoptions.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0307_craft_quality_quantity_scope.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0308_rework_original_craft_quality_source.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0309_original_external_craft_configuration.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0310_original_external_craft_final_quantity.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0311_internal_craft_quality_reinspection.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0312_original_garment_quality_rework.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0313_external_craft_repair_continuation.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0314_sourcing_adopt_confirmed_ie_basis.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0315_development_comment_revision_lineage.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0316_sourcing_contract_generation_attempts.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0317_development_draft_discard_ownership.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0318_development_designer_corrections.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0319_warehouse_receipt_reconciliation.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0320_warehouse_receipt_cutover.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0321_development_draft_review_inbox.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0322_development_draft_withdraw_discard.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0323_development_draft_discard_policy.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0324_secondary_craft_rework_pricing.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0325_development_craft_handover.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0326_development_print_sheets.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0327_factory_return_qc_photo_scope.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0328_development_first_publish_numbering.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0329_development_preorder_conversion.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/migrations/0330_development_same_order_board_brief.sql",
+      "action": "deleted",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "从本候选执行清单移出测试库专属历史，原 Release 提交仍保留该文件，既有库不执行删除或降级。"
+    },
+    {
+      "path": "apps/api/src/platform/migration-manifest.json",
+      "action": "modified",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "绑定完整的 240 条原安装记录及 4 条增量，版本和校验和都须一致。"
     }
   ]
 }
