@@ -1,0 +1,668 @@
+[
+  {
+    "version": "0222_sourcing_cutting_approved_line_identity",
+    "checksum": "b0bc27988643de5583e8aeb0901bf3879bdd8babe46fca9c40b9368fc3c3555a",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "tables": [
+      "cutting_orders",
+      "sourcing_approval_snapshots",
+      "sourcing_case_lines"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0223_sourcing_factory_change_craft_names",
+    "checksum": "a374629a47ed1c233816ad98083f6de924f0964eb7c3ef2dbca184dc1d8b44d0",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "tables": [
+      "public.craft_catalog_versions"
+    ],
+    "triggerTables": [
+      "public.craft_catalog_versions"
+    ],
+    "schema": "public",
+    "functions": [
+      "public.guard_craft_catalog_version_creation()"
+    ],
+    "languages": [
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0224_contract_version_review_transfer_delivery",
+    "checksum": "c1005533652409d4b8b912b7399490b7926af417ce3eaf3b9388b46fc424bc53",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "tables": [
+      "public.sourcing_case_transitions"
+    ],
+    "triggerTables": [
+      "public.sourcing_factory_change_requests",
+      "public.sourcing_approval_snapshots"
+    ],
+    "schema": "public",
+    "functions": [
+      "public.guard_sourcing_contract_content_creation()",
+      "public.guard_sourcing_transition_insert()",
+      "public.sourcing_effective_delivery_date(uuid,date,timestamp with time zone)"
+    ],
+    "languages": [
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0225_warehouse_supervisor_cutting_read",
+    "checksum": "85ce0adb63cdba755011a53455bd9f7c762d9e5f0d5dd0157111c375b1d0d4b1",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "tables": [
+      "public.business_roles",
+      "public.role_capabilities"
+    ],
+    "triggerTables": [
+      "public.business_roles",
+      "public.role_capabilities"
+    ],
+    "schema": "public",
+    "functions": [
+      "public.receiving_authorized_board_operator(uuid,text)",
+      "public.cutting_authorized_roles(uuid,text)"
+    ],
+    "languages": [
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0226_external_revision_preserve_handler",
+    "checksum": "fe2f6270307f7e80c47dfde4df1d8260b5166432a39256875b675e7444364a9e",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "tables": [],
+    "triggerTables": [],
+    "schema": "public",
+    "functions": [
+      "public.guard_determination_insert()"
+    ],
+    "languages": [
+      "sql",
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0227_qc_other_craft",
+    "checksum": "2b4ee5e688926de2d9195e762140fe80ef6dba2ccdaa0cae6575c321426b0748",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "tables": [
+      "public.rework_orders",
+      "public.rework_process_configuration_items"
+    ],
+    "triggerTables": [
+      "public.rework_orders",
+      "public.rework_process_configuration_items"
+    ],
+    "schema": "public",
+    "functions": [
+      "public.guard_rework_order_write()"
+    ],
+    "languages": [
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0228_sourcing_contract_return_cycles",
+    "checksum": "86eec9b3696bade0d7eda97773f9f5a4636f6b38e891879e6882437c7f16cb4c",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "tables": [],
+    "triggerTables": [
+      "public.sourcing_approval_snapshots",
+      "public.sourcing_contract_documents"
+    ],
+    "schema": "public",
+    "functions": [],
+    "languages": [
+      "plpgsql",
+      "sql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0229_sourcing_price_reapplications",
+    "checksum": "633964acebe30386ae7d3877268dcb7519944e387ffeb9707fa4d92e3b3cc857",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "tables": [
+      "public.sourcing_decisions",
+      "public.sourcing_case_transitions"
+    ],
+    "triggerTables": [
+      "public.sourcing_approval_snapshots"
+    ],
+    "schema": "public",
+    "functions": [
+      "public.guard_sourcing_decision_insert()",
+      "public.guard_sourcing_decision_crafts()",
+      "public.guard_sourcing_cutting_process()",
+      "public.guard_sourcing_transition_insert()"
+    ],
+    "languages": [
+      "sql",
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0230_sourcing_factory_change_current_quantity",
+    "checksum": "4091340fdb842e866aec8b9f124c73c9d5e7086bd122677c144864355052e6bf",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "tables": [],
+    "triggerTables": [],
+    "schema": "public",
+    "functions": [
+      "public.guard_sourcing_factory_change_request_insert()"
+    ],
+    "languages": [
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0231_temporary_special_process_proxy_reporting",
+    "checksum": "39a9c918c6589c9905ab0cf32de1f7cc304119fd4840a3fa8da34ddfb3e3d6b4",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "tables": [],
+    "triggerTables": [],
+    "schema": "public",
+    "functions": [
+      "public.guard_rework_work_report_insert()"
+    ],
+    "languages": [
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0232_pmc_readonly_role",
+    "checksum": "31d01d06ce698735c21b2e8b9ab5f2f1da29d2ceb0838a130320e32e2bbe6547",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "tables": [
+      "public.business_roles",
+      "public.capability_catalog",
+      "public.role_capabilities"
+    ],
+    "triggerTables": [
+      "public.attachments"
+    ],
+    "schema": "public",
+    "functions": [
+      "public.access_authorized_actor_roles(uuid,text)",
+      "public.pattern_room_authorized_order_roles(uuid,text)",
+      "public.pattern_room_authorized_price_roles(uuid,text)",
+      "public.cutting_authorized_roles(uuid,text)",
+      "public.finance_authorized_wage_roles(uuid,text)",
+      "public.external_responsibility_can_view_all(uuid)",
+      "public.own_factory_approval_can_view(uuid,uuid)",
+      "public.supplier_onboarding_authorized_roles(uuid,text)"
+    ],
+    "languages": [
+      "sql",
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0233_jiashun_contract_clerk",
+    "checksum": "39d8d12d3e70ee7f5b885299e87258c55fbc7ddafbadb198d2e03ac16597d7e2",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "tables": [
+      "public.business_roles",
+      "public.capability_catalog",
+      "public.role_capabilities"
+    ],
+    "triggerTables": [
+      "public.user_role_assignments",
+      "public.delegated_authorizations",
+      "public.owner_bootstrap_consumptions"
+    ],
+    "schema": "public",
+    "functions": [],
+    "languages": [
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0234_finance_cutting_readonly",
+    "checksum": "0b21e9a2494daf623836ebe0c0781936c20ae48391417ed96e0204b73c75d63a",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "tables": [
+      "public.role_capabilities"
+    ],
+    "triggerTables": [
+      "public.role_capabilities"
+    ],
+    "schema": "public",
+    "functions": [
+      "public.cutting_authorized_roles(uuid,text)"
+    ],
+    "languages": [
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0235_sourcing_formal_style_uniqueness",
+    "checksum": "0590b9ff496a30fc6cfa4f325bec37c92acc8ae7997d7170ba308e7592e788fd",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "tables": [],
+    "triggerTables": [
+      "public.sourcing_case_corrections"
+    ],
+    "schema": "public",
+    "functions": [
+      "public.guard_sourcing_line_duplicate()",
+      "public.guard_sourcing_revision_duplicate()",
+      "public.guard_sourcing_style_revision()"
+    ],
+    "languages": [
+      "sql",
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0236_sourcing_contract_schedule_dates",
+    "checksum": "6354ce2c2e6d7e0bbdb4c7c983219e2bac44672206a6d41931e51ea532f0e2b4",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "tables": [],
+    "triggerTables": [
+      "public.sourcing_contract_documents",
+      "public.sourcing_finance_reconciliations"
+    ],
+    "schema": "public",
+    "functions": [
+      "public.guard_sourcing_contract_information_refresh()",
+      "public.guard_sourcing_contract_content_creation()",
+      "public.guard_sourcing_transfer_delivery_request()",
+      "public.guard_sourcing_price_snapshot()",
+      "public.guard_sourcing_transition_insert()",
+      "public.sourcing_contract_return_facts(uuid)"
+    ],
+    "languages": [
+      "plpgsql",
+      "sql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0237_qc_independent_craft_quantities",
+    "checksum": "77ad0cc61d29ed8375f49ab6a1e50bd8a644c129e96735fa6eeedc29eb4f63d5",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "tables": [
+      "public.rework_tail_completion_confirmations"
+    ],
+    "triggerTables": [],
+    "schema": "public",
+    "functions": [
+      "public.guard_rework_order_review_insert()",
+      "public.guard_rework_order_review_price_snapshot()",
+      "public.guard_rework_tail_completion_price_insert()",
+      "public.guard_rework_tail_completion_quantity()"
+    ],
+    "languages": [
+      "sql",
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0238_qc_frozen_wage_process_name",
+    "checksum": "2e7eb41120a1e3749f1aab96677e8eb61f7bff472c4e7527ac133642d53c9a9d",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "tables": [],
+    "triggerTables": [],
+    "schema": "public",
+    "functions": [
+      "public.guard_wage_item_insert()",
+      "public.materialize_rework_wages_from_order_review_event_review_legacy(uuid,uuid,text)"
+    ],
+    "languages": [
+      "sql",
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0239_qc_craft_receiving_quantity_priority",
+    "checksum": "cd89ee8ffa4855726f429c3560ea9601420d225028d89a717a1254947c74f7f7",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "tables": [],
+    "triggerTables": [],
+    "schema": "public",
+    "functions": [
+      "public.guard_rework_source_receiving_quantity_ceiling()"
+    ],
+    "languages": [
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0240_receiving_packing_roles",
+    "checksum": "e6480ff14564db9e378c9c777ef19ad4f0a9225c37c2721b11a4b871c119c000",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "tables": [
+      "public.business_roles",
+      "public.role_capabilities",
+      "public.capability_catalog"
+    ],
+    "triggerTables": [
+      "public.business_roles",
+      "public.role_capabilities",
+      "public.capability_catalog"
+    ],
+    "schema": "public",
+    "functions": [
+      "public.receiving_authorized_board_operator(uuid,text)"
+    ],
+    "languages": [
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0241_release_recovery_structure",
+    "checksum": "8837ae8b1792f1016788cf6f3188c22e8b9f671a17e09be578d568b252ceda23",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "schema": "public",
+    "tables": [
+      "public.app_users",
+      "public.attachments",
+      "public.audit_events",
+      "public.business_roles",
+      "public.cutting_orders",
+      "public.cutting_record_corrections",
+      "public.cutting_records",
+      "public.effective_sourcing_production_reports",
+      "public.identity_mappings",
+      "public.operation_events",
+      "public.pattern_room_node_times",
+      "public.pattern_room_orders",
+      "public.pattern_room_rounds",
+      "public.pattern_room_segments",
+      "public.pattern_room_wage_items",
+      "public.production_order_node_clocks",
+      "public.production_order_roots",
+      "public.receiving_batches",
+      "public.receiving_difference_resolutions",
+      "public.receiving_packing_revisions",
+      "public.receiving_receipt_corrections",
+      "public.receiving_receipts",
+      "public.rework_custom_process_promotions",
+      "public.rework_external_business_signoffs",
+      "public.rework_ie_precount_entries",
+      "public.rework_order_reviews",
+      "public.rework_orders",
+      "public.rework_own_factory_approval_decisions",
+      "public.rework_own_tail_responsibility_corrections",
+      "public.rework_process_configuration_items",
+      "public.rework_process_configurations",
+      "public.rework_process_quantity_adjustments",
+      "public.rework_process_worker_plan_members",
+      "public.rework_process_worker_plans",
+      "public.rework_responsibility_amount_lines",
+      "public.rework_responsibility_business_corrections",
+      "public.rework_responsibility_determinations",
+      "public.rework_responsibility_handler_events",
+      "public.rework_responsibility_high_multiplier_confirmations",
+      "public.rework_responsibility_owner_multiplier_adjustments",
+      "public.rework_responsibility_owner_signatures",
+      "public.rework_responsibility_rounding_adjustments",
+      "public.rework_tail_completion_confirmations",
+      "public.rework_tail_completion_quantities",
+      "public.rework_tail_completion_reviews",
+      "public.rework_tail_defective_quantity_entries",
+      "public.rework_tail_inspection_assignments",
+      "public.rework_tail_inspection_report_items",
+      "public.rework_tail_inspection_reports",
+      "public.rework_todos",
+      "public.rework_wage_items",
+      "public.rework_work_report_member_shares",
+      "public.rework_work_report_quantity_revisions",
+      "public.rework_work_report_rejections",
+      "public.rework_work_reports",
+      "public.rework_work_task_members",
+      "public.rework_work_tasks",
+      "public.sourcing_approval_snapshot_lines",
+      "public.sourcing_approval_snapshots",
+      "public.sourcing_budget_price_corrections",
+      "public.sourcing_case_corrections",
+      "public.sourcing_case_lines",
+      "public.sourcing_case_transitions",
+      "public.sourcing_cases",
+      "public.sourcing_contract_content_overrides",
+      "public.sourcing_contract_documents",
+      "public.sourcing_contract_executions",
+      "public.sourcing_contract_return_cycles",
+      "public.sourcing_contract_return_submissions",
+      "public.sourcing_decision_lines",
+      "public.sourcing_decisions",
+      "public.sourcing_factory_change_decisions",
+      "public.sourcing_factory_change_requests",
+      "public.sourcing_finance_reconciliations",
+      "public.sourcing_ie_quote_lines",
+      "public.sourcing_ie_quotes",
+      "public.sourcing_owner_decisions",
+      "public.sourcing_price_reapplications",
+      "public.sourcing_price_reviews",
+      "public.sourcing_production_exclusions",
+      "public.sourcing_production_lines",
+      "public.sourcing_production_orders",
+      "public.sourcing_production_progress_snapshots",
+      "public.sourcing_production_receipt_links",
+      "public.sourcing_production_reports",
+      "public.sourcing_production_shipments",
+      "public.sourcing_production_transitions",
+      "public.sourcing_style_revisions",
+      "public.user_role_assignments"
+    ],
+    "triggerTables": [
+      "public.app_users",
+      "public.attachments",
+      "public.audit_events",
+      "public.business_roles",
+      "public.cutting_orders",
+      "public.cutting_record_corrections",
+      "public.cutting_records",
+      "public.identity_mappings",
+      "public.operation_events",
+      "public.pattern_room_node_times",
+      "public.pattern_room_orders",
+      "public.pattern_room_rounds",
+      "public.pattern_room_segments",
+      "public.pattern_room_wage_items",
+      "public.production_order_node_clocks",
+      "public.production_order_roots",
+      "public.receiving_batches",
+      "public.receiving_difference_resolutions",
+      "public.receiving_packing_revisions",
+      "public.receiving_receipt_corrections",
+      "public.receiving_receipts",
+      "public.rework_custom_process_promotions",
+      "public.rework_external_business_signoffs",
+      "public.rework_ie_precount_entries",
+      "public.rework_order_reviews",
+      "public.rework_orders",
+      "public.rework_own_factory_approval_decisions",
+      "public.rework_own_tail_responsibility_corrections",
+      "public.rework_process_configuration_items",
+      "public.rework_process_configurations",
+      "public.rework_process_quantity_adjustments",
+      "public.rework_process_worker_plan_members",
+      "public.rework_process_worker_plans",
+      "public.rework_responsibility_amount_lines",
+      "public.rework_responsibility_business_corrections",
+      "public.rework_responsibility_determinations",
+      "public.rework_responsibility_handler_events",
+      "public.rework_responsibility_high_multiplier_confirmations",
+      "public.rework_responsibility_owner_multiplier_adjustments",
+      "public.rework_responsibility_owner_signatures",
+      "public.rework_responsibility_rounding_adjustments",
+      "public.rework_tail_completion_confirmations",
+      "public.rework_tail_completion_quantities",
+      "public.rework_tail_completion_reviews",
+      "public.rework_tail_defective_quantity_entries",
+      "public.rework_tail_inspection_assignments",
+      "public.rework_tail_inspection_report_items",
+      "public.rework_tail_inspection_reports",
+      "public.rework_todos",
+      "public.rework_wage_items",
+      "public.rework_work_report_member_shares",
+      "public.rework_work_report_quantity_revisions",
+      "public.rework_work_report_rejections",
+      "public.rework_work_reports",
+      "public.rework_work_task_members",
+      "public.rework_work_tasks",
+      "public.sourcing_approval_snapshot_lines",
+      "public.sourcing_approval_snapshots",
+      "public.sourcing_budget_price_corrections",
+      "public.sourcing_case_corrections",
+      "public.sourcing_case_lines",
+      "public.sourcing_case_transitions",
+      "public.sourcing_cases",
+      "public.sourcing_contract_content_overrides",
+      "public.sourcing_contract_documents",
+      "public.sourcing_contract_executions",
+      "public.sourcing_contract_return_cycles",
+      "public.sourcing_contract_return_submissions",
+      "public.sourcing_decision_lines",
+      "public.sourcing_decisions",
+      "public.sourcing_factory_change_decisions",
+      "public.sourcing_factory_change_requests",
+      "public.sourcing_ie_quote_lines",
+      "public.sourcing_ie_quotes",
+      "public.sourcing_owner_decisions",
+      "public.sourcing_price_reapplications",
+      "public.sourcing_price_reviews",
+      "public.sourcing_production_exclusions",
+      "public.sourcing_production_lines",
+      "public.sourcing_production_orders",
+      "public.sourcing_production_receipt_links",
+      "public.sourcing_production_reports",
+      "public.sourcing_production_shipments",
+      "public.sourcing_production_transitions",
+      "public.sourcing_style_revisions",
+      "public.user_role_assignments"
+    ],
+    "functions": [
+      "public.capture_sourcing_production_progress()",
+      "public.guard_cutting_record_creation()",
+      "public.guard_receiving_batch_root_update()",
+      "public.guard_receiving_packing_revision_insert()",
+      "public.guard_rework_order_review_insert()",
+      "public.guard_rework_order_write()",
+      "public.guard_rework_process_configuration_write()",
+      "public.guard_rework_source_receiving_quantity_ceiling()",
+      "public.guard_rework_submission_requires_image()",
+      "public.guard_rework_tail_completion_confirmation()",
+      "public.guard_rework_todos_update()",
+      "public.guard_sourcing_budget_price_correction()",
+      "public.guard_sourcing_case_correction()",
+      "public.guard_sourcing_contract_content_creation()",
+      "public.guard_sourcing_contract_information_refresh()",
+      "public.guard_sourcing_current_contract()",
+      "public.guard_sourcing_decision_insert()",
+      "public.guard_sourcing_factory_change_request_insert()",
+      "public.guard_sourcing_ie_quote_insert()",
+      "public.guard_sourcing_production_creation()",
+      "public.guard_sourcing_production_execution()",
+      "public.guard_sourcing_production_progress_snapshot()",
+      "public.guard_sourcing_production_receipt_link()",
+      "public.guard_sourcing_production_report()",
+      "public.guard_sourcing_production_shipment()",
+      "public.guard_sourcing_production_transition()",
+      "public.guard_sourcing_reconciliation_insert()",
+      "public.guard_sourcing_style_revision()",
+      "public.guard_sourcing_transition_insert()",
+      "public.project_todo_external_lifecycle()",
+      "public.require_sourcing_case_initial_transition()",
+      "public.sourcing_effective_delivery_date(uuid,date,timestamp with time zone)",
+      "public.validate_responsibility_version(uuid)"
+    ],
+    "languages": [
+      "plpgsql",
+      "sql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0242_release_development_initial",
+    "checksum": "019e56e36eb710717fbf50120b09a25839acfae028653a29527e7bbe32c154e7",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "schema": "public",
+    "tables": [
+      "public.business_roles",
+      "public.role_capabilities"
+    ],
+    "triggerTables": [
+      "public.business_roles",
+      "public.role_capabilities"
+    ],
+    "languages": [
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0243_release_handoff_initial",
+    "checksum": "257311a5f47faf7ded825dab80e891d6080855f03046586772a3ef0423a37376",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "schema": "public",
+    "tables": [],
+    "tablesCreatedEarlier": [
+      "public.digital_production_deadline_policies"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0244_release_auxiliary_catalog_access",
+    "checksum": "d294b62c718ba095a064ce75866f340cc762f598bbc06e9dbacf4c68702a05ab",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "schema": "public",
+    "tables": [
+      "public.capability_catalog",
+      "public.role_capabilities"
+    ],
+    "triggerTables": [
+      "public.capability_catalog",
+      "public.role_capabilities"
+    ],
+    "languages": [
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
+  }
+]

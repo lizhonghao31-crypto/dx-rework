@@ -1,3 +1,4 @@
+import { releaseManifest, releaseSqlUrl } from '../helpers/release-history.mjs';
 import {vi as correctnessBudget} from 'vitest';
 import {testExecutionConfig} from '../../scripts/test-execution-config.mjs';
 // Scoped to this heavy PG correctness file; global ordinary/performance defaults stay strict.
@@ -40,10 +41,10 @@ const url=process.env.TEST_DATABASE_URL;
  const forms=new DigitalDevelopmentService(db,true),execution=new DevelopmentExecutionService(db,true),amendments=new DevelopmentAmendmentService(db,true),identity=new DigitalProductionIdentityService(db,true),tasks=new DigitalProductionTaskService(db),notices=new DigitalProductionNotificationService(db);
  beforeAll(async()=>{
   await createOwnedPostgresSchema(admin,schema);await db.query("CREATE TABLE schema_migrations(version text PRIMARY KEY,checksum char(64) NOT NULL,applied_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP)");
-  const manifest=JSON.parse(await readFile(new URL("../../apps/api/src/platform/migration-manifest.json",import.meta.url),"utf8"));
+  const manifest=JSON.parse(await readFile(releaseManifest,"utf8"));
   const amendmentIndex=manifest.migrations.findIndex((row:{version:string})=>row.version==="0248_development_document_amendments");
   if(amendmentIndex<0)throw new Error("Missing development amendment migration");
-  const migrate=async(rows:Array<{version:string;checksum:string}>)=>{for(const row of rows){await db.query(await readFile(new URL(`../../apps/api/migrations/${row.version}.sql`,import.meta.url),"utf8"));await db.query("INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)",[row.version,row.checksum]);}};
+  const migrate=async(rows:Array<{version:string;checksum:string}>)=>{for(const row of rows){await db.query(await readFile(releaseSqlUrl(`${row.version}.sql`),"utf8"));await db.query("INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)",[row.version,row.checksum]);}};
   // Create the historical return before 0248, then upgrade in the real order.
   // Later migrations can depend on the amendment tables and must not run first.
   await migrate(manifest.migrations.slice(0,amendmentIndex));

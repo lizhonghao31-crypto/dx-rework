@@ -1,10 +1,11 @@
+import { releaseManifest } from '../helpers/release-history.mjs';
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { checkHistory } from "../../scripts/deploy/acceptance-update-policy.mjs";
 import { assertMigrationSequence } from "../../scripts/migration-history-policy.mjs";
 import { hasRequiredWarehouseRole } from "@dx-rework/contracts";
 
-const manifest = JSON.parse(readFileSync("apps/api/src/platform/migration-manifest.json", "utf8"));
+const manifest = JSON.parse(readFileSync(releaseManifest, "utf8"));
 const branches = JSON.parse(readFileSync("scripts/migration-branches.json", "utf8"));
 const extensions = JSON.parse(readFileSync("scripts/migration-main-extensions.json", "utf8"));
 const frozenMain225Extensions = extensions.filter((row: {version:string})=>Number(row.version.slice(0,4))<=225);

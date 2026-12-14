@@ -1,3 +1,4 @@
+import { releaseSqlUrl } from '../helpers/release-history.mjs';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import pg from 'pg';
@@ -30,7 +31,7 @@ const url=process.env.TEST_DATABASE_URL;
  beforeAll(async()=>{
  await createOwnedPostgresSchema(admin,schema);
     for (const name of ["0001_platform_foundation.sql", "0002_dingtalk_identity_access.sql", "0004_public_tools_foundation.sql", "0216_digital_production_order_roots.sql", "0217_digital_production_node_clocks.sql"])
-      await database.query(await readFile(new URL(`../../apps/api/migrations/${name}`, import.meta.url), "utf8"));
+      await database.query(await readFile(releaseSqlUrl(`${name}`), "utf8"));
     // Existing-domain tables are represented only by referenced identity columns in this isolated fixture.
     // Full Gate separately replays the full real schema and original business chain.
     await database.query(`CREATE TABLE sourcing_cases(sourcing_case_id uuid PRIMARY KEY);
@@ -39,7 +40,7 @@ const url=process.env.TEST_DATABASE_URL;
       CREATE TABLE receiving_receipts(receipt_id uuid PRIMARY KEY);
       CREATE TABLE rework_orders(rework_order_id uuid PRIMARY KEY);
       CREATE TABLE pattern_room_orders(order_id uuid PRIMARY KEY);`);
-    await database.query(await readFile(new URL("../../apps/api/migrations/0218_digital_production_identity.sql", import.meta.url), "utf8"));
+    await database.query(await readFile(releaseSqlUrl("0218_digital_production_identity.sql"), "utf8"));
     await applyDigitalPoDateFixture(database);
     await database.query(`CREATE TABLE business_roles(role_code text PRIMARY KEY,display_name text,description text,enabled boolean DEFAULT true,updated_at timestamptz);
       CREATE FUNCTION fixture_role_guard() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
@@ -51,27 +52,27 @@ const url=process.env.TEST_DATABASE_URL;
       CREATE TRIGGER role_capabilities_no_insert BEFORE INSERT ON role_capabilities FOR EACH ROW EXECUTE FUNCTION fixture_role_guard();
       CREATE TABLE user_role_assignments(user_id uuid,role_code text,revoked_at timestamptz);
       INSERT INTO business_roles(role_code) VALUES('sample_designer'),('order_merchandiser'),('pattern_room_supervisor'),('pattern_room_worker'),('production_management'),('quality_control'),('embroidery_washing_merchandiser'),('warehouse_receiver'),('ie_reviewer');`);
-    await database.query(await readFile(new URL("../../apps/api/migrations/0219_digital_production_access.sql", import.meta.url), "utf8"));
+    await database.query(await readFile(releaseSqlUrl("0219_digital_production_access.sql"), "utf8"));
     await database.query(`CREATE FUNCTION fixture_identity() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
       INSERT INTO identity_mappings(id,user_id,provider,corp_id,provider_user_id,union_id,active,employed,last_verified_at)
       VALUES(NEW.id,NEW.id,'dingtalk','TEST',NEW.id::text,NEW.id::text,true,true,CURRENT_TIMESTAMP); RETURN NEW; END $$;
       CREATE TRIGGER fixture_user_identity AFTER INSERT ON app_users FOR EACH ROW EXECUTE FUNCTION fixture_identity();`);
     for (const id of [designer, other, root,tech,ie]) await database.query("INSERT INTO app_users(id,display_name,enabled) VALUES($1,'TEST P01',true)", [id]);
     for (const id of [designer, other]) await database.query("INSERT INTO user_role_assignments(user_id,role_code) VALUES($1,'sample_designer')", [id]);
-    await database.query(await readFile(new URL("../../apps/api/migrations/0220_digital_production_tasks.sql", import.meta.url), "utf8"));
+    await database.query(await readFile(releaseSqlUrl("0220_digital_production_tasks.sql"), "utf8"));
 
- await database.query(await readFile(new URL('../../apps/api/migrations/0226_digital_production_budgets.sql',import.meta.url),'utf8'));
+ await database.query(await readFile(releaseSqlUrl('0226_digital_production_budgets.sql'),'utf8'));
  await database.query("INSERT INTO app_users(id,display_name,enabled) VALUES($1,'TEST merch',true)",[merch]);
  await database.query("INSERT INTO user_role_assignments(user_id,role_code) VALUES($1,'order_merchandiser')",[merch]);
  await database.query("INSERT INTO user_role_assignments(user_id,role_code) VALUES($1,'pattern_room_worker'),($2,'ie_reviewer')",[tech,ie]);
  legacyId=await order();await budget.save(actor(),legacyId,{expectedVersion:0,document:baseDocument()},randomUUID());
  legacyCraftId=await order();await budget.save(actor(),legacyCraftId,{expectedVersion:0,document:baseDocument()},randomUUID());
- await database.query(await readFile(new URL('../../apps/api/migrations/0267_customer_quotation_budget_basis.sql',import.meta.url),'utf8'));
- for(const name of ['0221_digital_production_notifications.sql','0222_digital_development_documents.sql'])await database.query(await readFile(new URL(`../../apps/api/migrations/${name}`,import.meta.url),'utf8'));
+ await database.query(await readFile(releaseSqlUrl('0267_customer_quotation_budget_basis.sql'),'utf8'));
+ for(const name of ['0221_digital_production_notifications.sql','0222_digital_development_documents.sql'])await database.query(await readFile(releaseSqlUrl(`${name}`),'utf8'));
  olderStyle=`TEST-BEFORE-WORKBENCH-${randomUUID()}`;
  olderSource=await identity.createSource(actor(),{developmentType:'头版',designStyleNo:olderStyle,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
- await database.query(await readFile(new URL('../../apps/api/migrations/0298_designer_workbench_commercial_policy.sql',import.meta.url),'utf8'));
- await database.query(await readFile(new URL('../../apps/api/migrations/0300_workbench_quotation_review.sql',import.meta.url),'utf8'));
+ await database.query(await readFile(releaseSqlUrl('0298_designer_workbench_commercial_policy.sql'),'utf8'));
+ await database.query(await readFile(releaseSqlUrl('0300_workbench_quotation_review.sql'),'utf8'));
  });
  afterAll(async()=>{await database.end();await releaseOwnedPostgresSchema(admin,schema);await admin.end();});
  it('enrols every new formal order at database boundary and preserves historical budgets without fabricated quotes',async()=>{

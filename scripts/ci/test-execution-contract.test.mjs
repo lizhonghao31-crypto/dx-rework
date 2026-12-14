@@ -8,7 +8,7 @@ import {createHash} from 'node:crypto';
 import {postgresPlan,configForSuite,assertSuiteResults,assertExecutionReceipt,executionFingerprint,fullGatePostgresPlan,POSTGRES_CHAIN_TESTS,ROOT_AUDIT_TESTS} from '../test-suite-plan.mjs';
 import {ownedPostgresSchema,createOwnedPostgresSchema,readOwnedResources,SCHEMA_PREFIXES} from '../test-resource-contract.mjs';
 import {classifyFullGatePaths} from './full-gate-risk-map.mjs';
-import {worktreeSnapshot,inspectCompatibility} from '../check-main-release-compat.mjs';
+import {worktreeSnapshot,inspectCompatibility,gitSnapshot} from '../check-main-release-compat.mjs';
 import {assertManagedSchemaCreation,resourceChangedPaths} from '../test-preflight.mjs';
 import {settingsBrowserRequired,isNativeBrowserSuite,prepareSettingsBrowser} from './prepare-settings-browser.mjs';
 import {reconcileTimeInventory} from '../acceptance/time-site-inventory.mjs';
@@ -60,7 +60,9 @@ test('migration inventory retains real DB/ACL checks without simulated recovery;
  assert.equal(classifyFullGatePaths(['scripts/deploy/activate-release.sh']).activationSensitive,true);
 });
 test('main additions are explicit unverified release work; actual source unknown identity/checksum/history still rejects',async()=>{
- const candidate=worktreeSnapshot(process.cwd()),manifest='apps/api/src/platform/migration-manifest.json',rows=JSON.parse(candidate.read(manifest)).migrations;
+ // This fixture exercises the original two-lane Release policy, including the
+ // verified digital lane. The deployed 0240 path is tested separately below.
+ const candidate=gitSnapshot(process.cwd(),'1faf2a03aea5ffec2523b7064fe8c49c4871983a'),manifest='apps/api/src/platform/migration-manifest.json',rows=JSON.parse(candidate.read(manifest)).migrations;
  const mainLane=new Set([...JSON.parse(candidate.read('scripts/migration-branches.json')).main,...JSON.parse(candidate.read('scripts/migration-main-extensions.json'))].map(r=>r.version));
  const sql='-- isolated future main fixture\nSELECT 1;\n',version='0999_future_main_fixture',extra={version,checksum:createHash('sha256').update(sql).digest('hex')};
  const mainRows=[...rows.filter(r=>Number(r.version.slice(0,4))<=217||mainLane.has(r.version)),extra];
@@ -72,6 +74,17 @@ test('main additions are explicit unverified release work; actual source unknown
   const baseline={...candidate,read:path=>path===manifest?JSON.stringify({migrations:history}):candidate.read(path),paths:()=>history.map(r=>'apps/api/migrations/'+r.version+'.sql')};
   let rejected=false;try{rejected=!(await inspectCompatibility({main,candidate,baseline,intent:'integration'})).passed;}catch{rejected=true;}assert.equal(rejected,true);
  }
+});
+test('recovery admits only the installed prefix and rejects the Release test ledger',async()=>{
+ const candidate=worktreeSnapshot(process.cwd());
+ const main=gitSnapshot(process.cwd(),'4dc602ba5637cd158cdb6b044b07c63ec3d69190');
+ const original=gitSnapshot(process.cwd(),'1faf2a03aea5ffec2523b7064fe8c49c4871983a');
+ const report=await inspectCompatibility({main,candidate,intent:'acceptance'});
+ assert.equal(report.passed,true,JSON.stringify(report.issues));
+ assert.equal(report.commonCount,240);
+ const wrong=await inspectCompatibility({main,candidate,baseline:original,intent:'integration'});
+ assert.equal(wrong.passed,false);
+ assert.ok(wrong.issues.some(item=>item.kind==='POLICY_REJECTION'&&item.check==='existing_release_to_candidate'));
 });
 test('inventory reconciliation preserves every unchanged manual semantic field',()=>{
  const old={sourceBase:'exact-source',entries:[{path:'unchanged',owner:'human',semanticStatus:'reviewed',evidence:'retained',sites:[[1,'wall','hash']]}]};

@@ -1,3 +1,4 @@
+import { releaseSqlUrl } from '../helpers/release-history.mjs';
 import { applySlaPolicyFixture } from "../helpers/sla-policy-fixture.js";
 import {historicalDigitalOrder} from "../helpers/historical-digital-order-fixture.js";
 import { PoCustomerDateService } from "../../apps/api/src/production-platform/po-customer-date-service.js";
@@ -47,7 +48,7 @@ run("digital production P01 identities", () => {
     // is exercised without this adapter by the full-schema native suites.
     await createOwnedPostgresSchema(admin,schema);
     for (const name of ["0001_platform_foundation.sql", "0002_dingtalk_identity_access.sql", "0216_digital_production_order_roots.sql", "0252_digital_sla_configuration_snapshots.sql", "0253_digital_sla_plan_history.sql"])
-      await database.query(await readFile(new URL(`../../apps/api/migrations/${name}`, import.meta.url), "utf8"));
+      await database.query(await readFile(releaseSqlUrl(`${name}`), "utf8"));
     await applySlaPolicyFixture(database);
     // Existing-domain tables are represented only by referenced identity columns in this isolated fixture.
     // Full Gate separately replays the full real schema and original business chain.
@@ -57,10 +58,10 @@ run("digital production P01 identities", () => {
       CREATE TABLE receiving_receipts(receipt_id uuid PRIMARY KEY);
       CREATE TABLE rework_orders(rework_order_id uuid PRIMARY KEY);
       CREATE TABLE pattern_room_orders(order_id uuid PRIMARY KEY);`);
-    await database.query(await readFile(new URL("../../apps/api/migrations/0218_digital_production_identity.sql", import.meta.url), "utf8"));
+    await database.query(await readFile(releaseSqlUrl("0218_digital_production_identity.sql"), "utf8"));
     await applyDigitalPoDateFixture(database);
     await database.query("CREATE TABLE digital_development_documents(source_id uuid PRIMARY KEY REFERENCES digital_production_sources,status text NOT NULL)");
-    const lifecycleSql=await readFile(new URL("../../apps/api/migrations/0220_digital_production_tasks.sql",import.meta.url),"utf8");
+    const lifecycleSql=await readFile(releaseSqlUrl("0220_digital_production_tasks.sql"),"utf8");
     await database.query(lifecycleSql.match(/CREATE TABLE digital_production_resource_lifecycle[\s\S]*?\n\);/)![0]);
     await database.query(`CREATE TABLE business_roles(role_code text PRIMARY KEY,display_name text,description text,enabled boolean DEFAULT true,updated_at timestamptz);
       CREATE FUNCTION fixture_role_guard() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
@@ -72,7 +73,7 @@ run("digital production P01 identities", () => {
       CREATE TRIGGER role_capabilities_no_insert BEFORE INSERT ON role_capabilities FOR EACH ROW EXECUTE FUNCTION fixture_role_guard();
       CREATE TABLE user_role_assignments(user_id uuid,role_code text,revoked_at timestamptz);
       INSERT INTO business_roles(role_code) VALUES('sample_designer'),('order_merchandiser'),('pattern_room_supervisor'),('pattern_room_worker'),('production_management'),('quality_control'),('embroidery_washing_merchandiser'),('warehouse_receiver');`);
-    await database.query(await readFile(new URL("../../apps/api/migrations/0219_digital_production_access.sql", import.meta.url), "utf8"));
+    await database.query(await readFile(releaseSqlUrl("0219_digital_production_access.sql"), "utf8"));
     await database.query("INSERT INTO role_capabilities(role_code,capability) VALUES('order_merchandiser','sourcing:view'),('order_merchandiser','sourcing:inquiry:create'),('order_merchandiser','sourcing:contract:record')");
     await database.query(`CREATE FUNCTION fixture_identity() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
       INSERT INTO identity_mappings(id,user_id,provider,corp_id,provider_user_id,union_id,active,employed,last_verified_at)

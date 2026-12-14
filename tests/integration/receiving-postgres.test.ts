@@ -1,3 +1,4 @@
+import { releaseSqlUrl } from '../helpers/release-history.mjs';
 import { ownedPostgresSchema, createOwnedPostgresSchema, releaseOwnedPostgresSchema } from "../helpers/owned-postgres-schema.js";
 import "./receiving-analysis-postgres.cases.js";
 import { randomUUID } from "node:crypto";
@@ -92,7 +93,7 @@ runWithPostgres("receiving fact PostgreSQL contracts", () => {
 
   const migration = async (name: string): Promise<void> => {
     await database.query(await readFile(
-      new URL(`../../apps/api/migrations/${name}`, import.meta.url),
+      releaseSqlUrl(`${name}`),
       "utf8",
     ));
   };

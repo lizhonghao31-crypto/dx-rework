@@ -1,5 +1,4 @@
 import {execFileSync} from 'node:child_process';
-import {readFile} from 'node:fs/promises';
 import pg from 'pg';
 import {describe,it,expect} from 'vitest';
 import {discoverValidatedMigrations,applyMigrations} from '../../scripts/migration-lib.mjs';
@@ -16,13 +15,13 @@ suite('Acceptance maintenance permissions on isolated PostgreSQL',()=>{
   const target=new URL(url!);target.searchParams.set('options',`-c search_path=${schema} -c role=dx_rework_acceptance`);
   const client=new pg.Client({connectionString:target.toString()});
   const catalog=await discoverValidatedMigrations();
-  const digital=JSON.parse(await readFile('tests/fixtures/migration-histories/digital-da6590cc.json','utf8')).migrations.slice(0,225) as {version:string;checksum:string}[];
+  const prefix=catalog.slice(0,217);
   try{
    await createOwnedPostgresSchema(admin,schema);
    await admin.query(`GRANT USAGE,CREATE ON SCHEMA ${schema} TO dx_rework_acceptance,dx_rework_acceptance_app`);
    await client.connect();
    await client.query('CREATE TABLE schema_migrations(version text PRIMARY KEY,checksum char(64) NOT NULL,applied_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP)');
-   for(const row of digital){
+   for(const row of prefix){
     const m=catalog.find(x=>x.version===row.version)!;
     expect(m.checksum).toBe(row.checksum);
     await client.query('BEGIN');await client.query(m.sql);
@@ -30,7 +29,7 @@ suite('Acceptance maintenance permissions on isolated PostgreSQL',()=>{
    }
    const before=(await client.query('SELECT * FROM schema_migrations ORDER BY version')).rows;
    await admin.query(`ALTER TABLE ${schema}.sourcing_contract_return_submissions OWNER TO dx_rework_acceptance_app`);
-   const pending=catalog.filter(x=>!digital.some(r=>r.version===x.version)).map(({version,checksum})=>({version,checksum}));
+   const pending=catalog.filter(x=>!prefix.some(r=>r.version===x.version)).map(({version,checksum})=>({version,checksum}));
    const diagnosticQuery=JSON.parse(execFileSync('python3',['-B','-c',`
 import importlib.util,json,sys
 s=importlib.util.spec_from_file_location('maintenance','scripts/deploy/prepare-acceptance-migration.py')
@@ -66,36 +65,17 @@ print(json.dumps(m.permission_query(json.loads(sys.argv[1]),r)))
    await admin.query(`ALTER FUNCTION ${schema}.guard_cutting_record_creation() OWNER TO dx_rework_acceptance_app`);
    await expect(preflight()).rejects.toThrow('guard_cutting_record_creation');
    await admin.query(`ALTER FUNCTION ${schema}.guard_cutting_record_creation() OWNER TO dx_rework_acceptance`);
-   // Under the unchanged earlier history, the view is absent but the
-   // checksum-bound 0296 creation precedes its consumers. Once it exists,
-   // 0303 must still enforce its real owner before replacing the view.
-   expect((await client.query("SELECT to_regclass('digital_development_source_lifecycle') AS view")).rows[0]?.view).toBeNull();
-   const firstPublication='0296_development_first_publication';
-   for(const next of pending.filter(row=>row.version<=firstPublication)){
-    const migration=catalog.find(entry=>entry.version===next.version)!;
-    await client.query('BEGIN');await client.query(migration.sql);
-    await client.query('INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)',[next.version,next.checksum]);await client.query('COMMIT');
+   // Both views now originate in the same checksum-bound 0241 transaction.
+   // Preflight must reject a name collision, even when the migration role owns it.
+   for(const name of ['digital_development_source_lifecycle','digital_development_effective_documents']){
+    expect((await client.query('SELECT to_regclass($1) AS view',[name])).rows[0]?.view).toBeNull();
+    await client.query(`CREATE VIEW ${name} AS SELECT 1 AS fixture`);
+    await expect(preflight()).rejects.toThrow(name);
+    await admin.query(`ALTER VIEW ${schema}.${name} OWNER TO dx_rework_acceptance_app`);
+    await expect(preflight()).rejects.toThrow(name);
+    await admin.query(`DROP VIEW ${schema}.${name}`);
+    await expect(preflight()).resolves.toBeUndefined();
    }
-   await expect(preflight()).resolves.toBeUndefined();
-   await client.query('ALTER VIEW digital_development_source_lifecycle RENAME TO relocated_lifecycle_fixture');
-   await expect(preflight()).rejects.toThrow('digital_development_source_lifecycle');
-   await client.query('ALTER VIEW relocated_lifecycle_fixture RENAME TO digital_development_source_lifecycle');
-   await admin.query(`ALTER VIEW ${schema}.digital_development_source_lifecycle OWNER TO dx_rework_acceptance_app`);
-   await expect(preflight()).rejects.toThrow('digital_development_source_lifecycle');
-   await admin.query(`ALTER VIEW ${schema}.digital_development_source_lifecycle OWNER TO dx_rework_acceptance`);
-   await expect(preflight()).resolves.toBeUndefined();
-   // Designer corrections replace the existing effective documents view, not a new view.
-   const beforeDesignerCorrection='0317_development_draft_discard_ownership';
-   for(const next of pending.filter(row=>row.version>firstPublication&&row.version<=beforeDesignerCorrection)){
-    const migration=catalog.find(entry=>entry.version===next.version)!;
-    await client.query('BEGIN');await client.query(migration.sql);
-    await client.query('INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)',[next.version,next.checksum]);await client.query('COMMIT');
-   }
-   await expect(preflight()).resolves.toBeUndefined();
-   await admin.query(`ALTER VIEW ${schema}.digital_development_effective_documents OWNER TO dx_rework_acceptance_app`);
-   await expect(preflight()).rejects.toThrow('digital_development_effective_documents');
-   await admin.query(`ALTER VIEW ${schema}.digital_development_effective_documents OWNER TO dx_rework_acceptance`);
-   await expect(preflight()).resolves.toBeUndefined();
    const upgraded=await applyMigrations(target.toString());
    expect(upgraded.currentVersion).toBe(catalog.at(-1)!.version);
    expect((await applyMigrations(target.toString())).applied).toEqual([]);

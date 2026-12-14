@@ -1,8 +1,9 @@
+import { releaseManifest, releaseSqlUrl } from '../helpers/release-history.mjs';
 import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll,beforeAll,describe,expect,it } from "vitest";
-import { ownedPostgresSchema } from "../helpers/owned-postgres-schema.js";
+import { ownedPostgresSchema, createOwnedPostgresSchema, dropOwnedPostgresSchema } from "../helpers/owned-postgres-schema.js";
 import { migrationExecutionSql } from "../../scripts/deploy/migration-execution-compatibility.mjs";
 import { applyMigrations } from "../../scripts/migration-lib.mjs";
 
@@ -12,15 +13,15 @@ const url=process.env.TEST_DATABASE_URL??process.env.DATABASE_URL;
   const database=new pg.Pool({connectionString:url!,options:`-c search_path=${schema}`});
   const actor=randomUUID(),order=randomUUID(),line=randomUUID();let history:unknown[]=[];
   beforeAll(async()=>{
-    await admin.query(`CREATE SCHEMA ${schema}`);
-    const manifest=JSON.parse(await readFile(new URL("../../apps/api/src/platform/migration-manifest.json",import.meta.url),"utf8")) as {migrations:{version:string;checksum:string}[]};
+    await createOwnedPostgresSchema(admin, schema);
+    const manifest=JSON.parse(await readFile(releaseManifest,"utf8")) as {migrations:{version:string;checksum:string}[]};
     await database.query("CREATE TABLE schema_migrations(version text PRIMARY KEY,checksum char(64) NOT NULL,applied_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP)");
     const client=await database.connect();
     try{
       const serverVersion=Number((await client.query("SHOW server_version_num")).rows[0].server_version_num);
       const additions=manifest.migrations.filter(row=>row.version==="0223_sourcing_factory_change_craft_names"||row.version>="0237").map(row=>row.version);
       const apply=async(row:{version:string;checksum:string})=>{
-        const sql=await readFile(new URL(`../../apps/api/migrations/${row.version}.sql`,import.meta.url),"utf8");
+        const sql=await readFile(releaseSqlUrl(`${row.version}.sql`),"utf8");
         await client.query("BEGIN");try{await client.query(migrationExecutionSql({...row,sql},serverVersion));
           await client.query("INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)",[row.version,row.checksum]);await client.query("COMMIT");}
         catch(error){await client.query("ROLLBACK");throw error;}
@@ -39,7 +40,7 @@ const url=process.env.TEST_DATABASE_URL??process.env.DATABASE_URL;
       for(const row of manifest.migrations.filter(row=>additions.includes(row.version)))await apply(row);
     }finally{client.release();}
   },120000);
-  afterAll(async()=>{await database.end();await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);await admin.end();});
+  afterAll(async()=>{await database.end();await dropOwnedPostgresSchema(admin, schema);await admin.end();});
   it("keeps prior hashes/timestamps, identities, legacy dates, quantities and conflicting formal aliases",async()=>{
     expect((await database.query("SELECT version,checksum,applied_at::text FROM schema_migrations WHERE version< '0237' AND version<>'0223_sourcing_factory_change_craft_names' ORDER BY version")).rows).toEqual(history);
     expect((await database.query("SELECT line_id,po_number,formal_style_no,delivery_date::text,customer_warehouse_arrival_date,factory_delivery_date,customer_date_version,factory_date_version FROM digital_production_po_lines WHERE line_id=$1",[line])).rows[0])
@@ -66,7 +67,7 @@ const url=process.env.TEST_DATABASE_URL??process.env.DATABASE_URL;
   });
   it("upgrades the frozen main prefix through the same craft migration into release without rewriting either ledger",async()=>{
     const mainSchema=ownedPostgresSchema("po_main_switch");
-    await admin.query(`CREATE SCHEMA ${mainSchema}`);
+    await createOwnedPostgresSchema(admin, mainSchema);
     const main=new pg.Pool({connectionString:url!,options:`-c search_path=${mainSchema}`});
     try {
       const manifest=JSON.parse(await readFile(new URL("../../apps/api/src/platform/migration-manifest.json",import.meta.url),"utf8")) as {migrations:{version:string;checksum:string}[]};
@@ -102,7 +103,7 @@ const url=process.env.TEST_DATABASE_URL??process.env.DATABASE_URL;
       expect(await snapshot()).toEqual(release);
     } finally {
       await main.end();
-      await admin.query(`DROP SCHEMA IF EXISTS ${mainSchema} CASCADE`);
+      await dropOwnedPostgresSchema(admin, mainSchema);
     }
   },120000);
 });

@@ -34,7 +34,9 @@ assert 'GRANT SELECT ON SEQUENCE public.digital_factory_qc_sequence_seq' in sql
 assert 'GRANT USAGE' not in sql
 assert 'Created relations differ from checksum-bound grant inventory' in sql
 assert "'kind','new_view','object','digital_development_source_lifecycle','required','ABSENT_BEFORE_MIGRATION'" in sql
-assert "'digital_development_source_lifecycle','required','OWNER'" in sql
+# The consolidated migration creates this view once. Check owner before granting read access.
+assert "GRANT SELECT ON public.digital_development_source_lifecycle TO dx_rework_acceptance_app;" in sql
+assert "relkind='v' AND relowner=current_user::regrole" in sql
 assert "Expected owner view and original SELECT grant were not created: digital_development_source_lifecycle" in sql
 assert "GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE public.digital_development_source_lifecycle" not in sql
 

@@ -1,3 +1,4 @@
+import { releaseSqlUrl } from '../helpers/release-history.mjs';
 import {DevelopmentRoundService} from "../../apps/api/src/production-platform/development-round-service.js";
 import {businessNow as currentBusinessNow} from '../../apps/api/src/acceptance-clock/business-time.js';
 import {beijingCalendarDate} from '@dx-rework/contracts/digital-production';
@@ -40,7 +41,7 @@ run("development SLA enrollment and legacy isolation",()=>{
   beforeAll(async () => {
     await createOwnedPostgresSchema(admin,schema);
     for (const name of ["0001_platform_foundation.sql", "0002_dingtalk_identity_access.sql", "0004_public_tools_foundation.sql", "0216_digital_production_order_roots.sql", "0217_digital_production_node_clocks.sql"])
-      await database.query(await readFile(new URL(`../../apps/api/migrations/${name}`, import.meta.url), "utf8"));
+      await database.query(await readFile(releaseSqlUrl(`${name}`), "utf8"));
     // Existing-domain tables are represented only by referenced identity columns in this isolated fixture.
     // Full Gate separately replays the full real schema and original business chain.
     await database.query(`CREATE TABLE sourcing_cases(sourcing_case_id uuid PRIMARY KEY);
@@ -49,7 +50,7 @@ run("development SLA enrollment and legacy isolation",()=>{
       CREATE TABLE receiving_receipts(receipt_id uuid PRIMARY KEY);
       CREATE TABLE rework_orders(rework_order_id uuid PRIMARY KEY);
       CREATE TABLE pattern_room_orders(order_id uuid PRIMARY KEY);`);
-    await database.query(await readFile(new URL("../../apps/api/migrations/0218_digital_production_identity.sql", import.meta.url), "utf8"));
+    await database.query(await readFile(releaseSqlUrl("0218_digital_production_identity.sql"), "utf8"));
     await applyDigitalPoDateFixture(database);
     await database.query(`CREATE TABLE business_roles(role_code text PRIMARY KEY,display_name text,description text,enabled boolean DEFAULT true,updated_at timestamptz);
       CREATE FUNCTION fixture_role_guard() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
@@ -61,21 +62,21 @@ run("development SLA enrollment and legacy isolation",()=>{
       CREATE TRIGGER role_capabilities_no_insert BEFORE INSERT ON role_capabilities FOR EACH ROW EXECUTE FUNCTION fixture_role_guard();
       CREATE TABLE user_role_assignments(user_id uuid,role_code text,revoked_at timestamptz);
       INSERT INTO business_roles(role_code) VALUES('sample_designer'),('order_merchandiser'),('pattern_room_supervisor'),('pattern_room_worker'),('production_management'),('quality_control'),('embroidery_washing_merchandiser'),('warehouse_receiver'),('owner_group');`);
-    await database.query(await readFile(new URL("../../apps/api/migrations/0219_digital_production_access.sql", import.meta.url), "utf8"));
+    await database.query(await readFile(releaseSqlUrl("0219_digital_production_access.sql"), "utf8"));
     await database.query(`CREATE FUNCTION fixture_identity() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
       INSERT INTO identity_mappings(id,user_id,provider,corp_id,provider_user_id,union_id,active,employed,last_verified_at)
       VALUES(NEW.id,NEW.id,'dingtalk','TEST',NEW.id::text,NEW.id::text,true,true,CURRENT_TIMESTAMP); RETURN NEW; END $$;
       CREATE TRIGGER fixture_user_identity AFTER INSERT ON app_users FOR EACH ROW EXECUTE FUNCTION fixture_identity();`);
     for (const id of [designer, other, root]) await database.query("INSERT INTO app_users(id,display_name,enabled) VALUES($1,'TEST P01',true)", [id]);
     for (const id of [designer, other]) await database.query("INSERT INTO user_role_assignments(user_id,role_code) VALUES($1,'sample_designer')", [id]);
-    await database.query(await readFile(new URL("../../apps/api/migrations/0220_digital_production_tasks.sql", import.meta.url), "utf8"));
-    await database.query(await readFile(new URL("../../apps/api/migrations/0221_digital_production_notifications.sql", import.meta.url), "utf8"));
-    await database.query(await readFile(new URL("../../apps/api/migrations/0222_digital_development_documents.sql", import.meta.url), "utf8"));
+    await database.query(await readFile(releaseSqlUrl("0220_digital_production_tasks.sql"), "utf8"));
+    await database.query(await readFile(releaseSqlUrl("0221_digital_production_notifications.sql"), "utf8"));
+    await database.query(await readFile(releaseSqlUrl("0222_digital_development_documents.sql"), "utf8"));
     legacyId=(await service.createSource(actor(),{developmentType:"头版",designStyleNo:`TEST-LEGACY-${randomUUID()}`,temporaryStyleNo:null,customerCode:null},randomUUID())).sourceId;
     // These sources really exist before SLA enrollment is installed; no historical timestamp is rewritten.
     for(const timing of ['before','after'])legacyPolicySources.set(timing,(await service.createSource(actor(),{developmentType:"头版",designStyleNo:`TEST-LEGACY-POLICY-${randomUUID()}`,temporaryStyleNo:null,customerCode:null},randomUUID())).sourceId);
     for(const name of ["0223_digital_development_execution.sql","0224_digital_development_route.sql","0225_digital_development_rounds.sql","0244_development_sewing_result_attachments.sql","0245_development_pattern_result_attachments.sql","0252_digital_sla_configuration_snapshots.sql", "0253_digital_sla_plan_history.sql","0254_digital_sla_policy_references.sql","0255_development_sla_enrollment.sql","0258_ship_sample_date_target.sql"])
-      await database.query(await readFile(new URL(`../../apps/api/migrations/${name}`,import.meta.url),"utf8"));
+      await database.query(await readFile(releaseSqlUrl(`${name}`),"utf8"));
     // Actual management authority and the native0230 policy are required even in
     // this intentionally historical partial-schema fixture. Do not bypass either guard.
     await database.query("INSERT INTO user_role_assignments(user_id,role_code) VALUES($1,'owner_group')",[root]);

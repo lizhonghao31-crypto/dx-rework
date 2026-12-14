@@ -1,3 +1,4 @@
+import { releaseManifest, releaseRoot } from '../helpers/release-history.mjs';
 import {readFileSync,mkdtempSync,mkdirSync,writeFileSync,symlinkSync,realpathSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
@@ -5,12 +6,12 @@ import {execFileSync,spawnSync} from 'node:child_process';
 import {describe,it,expect} from 'vitest';
 import {checkHistory,assertVersion,capacityPlan,assertBudgetedHistory,assertSameCapacityBasis} from '../../scripts/deploy/acceptance-update-policy.mjs';
 
-const manifest=JSON.parse(readFileSync('apps/api/src/platform/migration-manifest.json','utf8'));
+const manifest=JSON.parse(readFileSync(releaseManifest,'utf8'));
 const main=JSON.parse(readFileSync('tests/fixtures/migration-histories/main-99db5239.json','utf8'));
 const digital=JSON.parse(readFileSync('tests/fixtures/migration-histories/digital-da6590cc.json','utf8'));
 
 const capacityInventory=JSON.parse(readFileSync('scripts/deploy/acceptance-migration-capacity.json','utf8'));
-const source=resolve('.');
+const source=releaseRoot;
 const historicalBoundary='0323_development_draft_discard_policy',beforeMeasured='0327_factory_return_qc_photo_scope';
 const numbered='0328_development_first_publish_numbering',converted='0329_development_preorder_conversion',boardBrief='0330_development_same_order_board_brief';
 const appliedThrough=(version:string)=>{

@@ -1,3 +1,4 @@
+import { releaseSqlUrl } from '../helpers/release-history.mjs';
 import {ContextBusinessClock} from '../../apps/api/src/acceptance-clock/business-time.js';
 import {minimumInitialCustomerDate} from "@dx-rework/contracts/digital-production";
 import { applyDigitalPoDateFixture } from "../helpers/digital-po-date-fixture.js";
@@ -40,7 +41,7 @@ run("P04 in-app notifications PostgreSQL", () => {
   beforeAll(async () => {
     await createOwnedPostgresSchema(admin,schema);
     for (const name of ["0001_platform_foundation.sql", "0002_dingtalk_identity_access.sql", "0004_public_tools_foundation.sql", "0216_digital_production_order_roots.sql", "0217_digital_production_node_clocks.sql"])
-      await database.query(await readFile(new URL(`../../apps/api/migrations/${name}`, import.meta.url), "utf8"));
+      await database.query(await readFile(releaseSqlUrl(`${name}`), "utf8"));
     // Existing-domain tables are represented only by referenced identity columns in this isolated fixture.
     // Full Gate separately replays the full real schema and original business chain.
     await database.query(`CREATE TABLE sourcing_cases(sourcing_case_id uuid PRIMARY KEY);
@@ -49,7 +50,7 @@ run("P04 in-app notifications PostgreSQL", () => {
       CREATE TABLE receiving_receipts(receipt_id uuid PRIMARY KEY);
       CREATE TABLE rework_orders(rework_order_id uuid PRIMARY KEY);
       CREATE TABLE pattern_room_orders(order_id uuid PRIMARY KEY);`);
-    await database.query(await readFile(new URL("../../apps/api/migrations/0218_digital_production_identity.sql", import.meta.url), "utf8"));
+    await database.query(await readFile(releaseSqlUrl("0218_digital_production_identity.sql"), "utf8"));
     await applyDigitalPoDateFixture(database);
     await database.query(`CREATE TABLE business_roles(role_code text PRIMARY KEY,display_name text,description text,enabled boolean DEFAULT true,updated_at timestamptz);
       CREATE FUNCTION fixture_role_guard() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
@@ -61,16 +62,16 @@ run("P04 in-app notifications PostgreSQL", () => {
       CREATE TRIGGER role_capabilities_no_insert BEFORE INSERT ON role_capabilities FOR EACH ROW EXECUTE FUNCTION fixture_role_guard();
       CREATE TABLE user_role_assignments(user_id uuid,role_code text,revoked_at timestamptz);
       INSERT INTO business_roles(role_code) VALUES('sample_designer'),('order_merchandiser'),('pattern_room_supervisor'),('pattern_room_worker'),('production_management'),('quality_control'),('embroidery_washing_merchandiser'),('warehouse_receiver');`);
-    await database.query(await readFile(new URL("../../apps/api/migrations/0219_digital_production_access.sql", import.meta.url), "utf8"));
+    await database.query(await readFile(releaseSqlUrl("0219_digital_production_access.sql"), "utf8"));
     await database.query(`CREATE FUNCTION fixture_identity() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
       INSERT INTO identity_mappings(id,user_id,provider,corp_id,provider_user_id,union_id,active,employed,last_verified_at)
       VALUES(NEW.id,NEW.id,'dingtalk','TEST',NEW.id::text,NEW.id::text,true,true,CURRENT_TIMESTAMP); RETURN NEW; END $$;
       CREATE TRIGGER fixture_user_identity AFTER INSERT ON app_users FOR EACH ROW EXECUTE FUNCTION fixture_identity();`);
     for (const id of [designer, other, root]) await database.query("INSERT INTO app_users(id,display_name,enabled) VALUES($1,'TEST P01',true)", [id]);
     for (const id of [designer, other]) await database.query("INSERT INTO user_role_assignments(user_id,role_code) VALUES($1,'sample_designer')", [id]);
-    await database.query(await readFile(new URL("../../apps/api/migrations/0220_digital_production_tasks.sql", import.meta.url), "utf8"));
-    await database.query(await readFile(new URL("../../apps/api/migrations/0221_digital_production_notifications.sql", import.meta.url), "utf8"));
-    await database.query(await readFile(new URL("../../apps/api/migrations/0231_digital_order_closure.sql",import.meta.url),"utf8"));
+    await database.query(await readFile(releaseSqlUrl("0220_digital_production_tasks.sql"), "utf8"));
+    await database.query(await readFile(releaseSqlUrl("0221_digital_production_notifications.sql"), "utf8"));
+    await database.query(await readFile(releaseSqlUrl("0231_digital_order_closure.sql"),"utf8"));
     app.setErrorHandler((error, _request, reply) => { const known = error as ApplicationError; reply.code(known.statusCode ?? 500).send({ error: { code: known.code, message: known.message } }); });
     registerDigitalIdentityRoutes(app, { service, notificationService:notifications, taskService: tasks, accessService: new DigitalProductionAccessService(database), creationEnabled: true, authenticate: async token => {
       if (token !== designer && token !== other) throw new ApplicationError("UNAUTHORIZED", "请登录", 401);

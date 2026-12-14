@@ -1,3 +1,4 @@
+import { releaseManifest, releaseSqlUrl } from './release-history.mjs';
 import {RootAuthority} from '../../apps/api/src/access/root-authority.js';
 import {seenSourcingOwnerDecision} from './sourcing-owner-approval-fixture.js';
 import type {CraftStepChoice} from '@dx-rework/contracts/digital-craft';
@@ -54,10 +55,10 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
  const dispose=async()=>{await db.end();await releaseOwnedPostgresSchema(admin, schema);await admin.end();};
  try{
   const version=Number((await db.query('SHOW server_version_num')).rows[0].server_version_num);
-  const manifest=JSON.parse(await readFile(new URL('../../apps/api/src/platform/migration-manifest.json',import.meta.url),'utf8'));
+  const manifest=JSON.parse(await readFile(options?.throughVersion ? releaseManifest : new URL('../../apps/api/src/platform/migration-manifest.json',import.meta.url),'utf8'));
   if(options?.throughVersion&&!manifest.migrations.some((row:{version:string})=>row.version===options.throughVersion))throw Error('Exact historical fixture migration required');
   await db.query('CREATE TABLE schema_migrations(version text PRIMARY KEY,checksum char(64) NOT NULL,applied_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP)');
-  for(const migration of manifest.migrations.filter((row:{version:string})=>!options?.throughVersion||row.version<=options.throughVersion)){const sql=await readFile(new URL(`../../apps/api/migrations/${migration.version}.sql`,import.meta.url),'utf8');await db.query(migrationExecutionSql({...migration,sql},version));await db.query('INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)',[migration.version,migration.checksum]);}
+  for(const migration of manifest.migrations.filter((row:{version:string})=>!options?.throughVersion||row.version<=options.throughVersion)){const sql=await readFile(options?.throughVersion ? releaseSqlUrl(migration.version+".sql") : new URL(`../../apps/api/migrations/${migration.version}.sql`,import.meta.url),'utf8');await db.query(migrationExecutionSql({...migration,sql},version));await db.query('INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)',[migration.version,migration.checksum]);}
   const scoped=new URL(url);scoped.searchParams.set('options',`-c search_path=${schema}`);
   const env={...process.env,DATABASE_URL:'',TEST_DATABASE_URL:url,NODE_ENV:'test',ACCEPTANCE_LAB_ENABLED:'true',ROOT_DINGTALK_USER_ID:'uat-root',DINGTALK_CORP_ID:'anchor-test',ACCEPTANCE_DATABASE_URL:scoped.toString()};
   await promisify(execFile)(process.execPath,['--import','tsx','scripts/acceptance/seed-role-users.ts'],{cwd:process.cwd(),env});
@@ -67,6 +68,9 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
    people[row.provider_user_id.slice(4)]={actorId:row.user_id,actorRoles:row.provider_user_id==='uat-root'?['root_superuser','owner_group']:[row.role_code],authorizationCapability:'digital_production:view',authorizationCapabilities:['digital_production:view','pattern_room:orders:create','sourcing:view','sourcing:inquiry:create','sourcing:price:quote','sourcing:decision:record','sourcing:owner:approve'],requestId:randomUUID()};
   }
   for(const [alias,capability] of Object.entries({'production-management':'sourcing:decision:record',owner:'sourcing:owner:approve',ie:'sourcing:price:quote',merchandiser:'sourcing:inquiry:create'}))people[alias]={...people[alias]!,authorizationCapability:capability};
+  // Current installation intentionally contains no customer data. Only the
+  // owned test schema needs the sample brand used by the original UI cases.
+  if(!options?.throughVersion)await db.query("INSERT INTO digital_production_customers(code,name,product_groups) VALUES('PD','TEST 合成品牌',ARRAY['男装','女装'])");
   await db.query("UPDATE digital_production_customers SET default_merchandiser_id=$1 WHERE code='PD'",[people.merchandiser!.actorId]);
   const root=people.root!,runtime=new AcceptanceClockRuntime(db,await verifyAcceptanceClockServer(db,url,env),'TEST-only-business-anchor-'.repeat(3),true);
   const storage=new FakeObjectStorage(),attachments=new AttachmentService(db,storage,{prefix:'TEST',ttlSeconds:60,maxUploadBytes:1000000});

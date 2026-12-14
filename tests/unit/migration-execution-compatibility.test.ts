@@ -1,10 +1,11 @@
+import { releaseInventory, releaseManifest, releaseSqlUrl } from '../helpers/release-history.mjs';
 import {readFileSync} from 'node:fs';
 import {describe,it,expect} from 'vitest';
 import {migrationExecutionSql} from '../../scripts/deploy/migration-execution-compatibility.mjs';
 import policy from '../../scripts/deploy/migration-execution-compatibility.json';
 
 const version='0236_factory_remainder_executions';
-const sql=readFileSync(`apps/api/migrations/${version}.sql`,'utf8');
+const sql=readFileSync(releaseSqlUrl(version+'.sql'),'utf8');
 const migration={version,checksum:policy[version].checksum,sql};
 describe('frozen PG13 migration execution compatibility',()=>{
  it('changes only the exact unsupported statement on PG13/14',()=>{
@@ -17,8 +18,8 @@ describe('frozen PG13 migration execution compatibility',()=>{
   for(const server of [NaN,120000])expect(()=>migrationExecutionSql(migration,server)).toThrow('server version');
  });
  it('keeps existing SQL, manifest and permission fingerprint identical',()=>{
-  const manifest=JSON.parse(readFileSync('apps/api/src/platform/migration-manifest.json','utf8'));
-  const permissions=JSON.parse(readFileSync('scripts/deploy/acceptance-migration-requirements.json','utf8'));
+  const manifest=JSON.parse(readFileSync(releaseManifest,'utf8'));
+  const permissions=JSON.parse(readFileSync(releaseInventory,'utf8'));
   expect(manifest.migrations.find((row:{version:string})=>row.version===version).checksum).toBe(migration.checksum);
   expect(permissions[version].checksum).toBe(migration.checksum);
  });

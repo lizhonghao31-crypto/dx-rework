@@ -85,7 +85,7 @@ try {
  report('Python3.6 fixed storage query: actual identity/metrics/paths; wrong OID/port and app access/write denied without grants');
  await db.query('CREATE TABLE schema_migrations(version text PRIMARY KEY,checksum char(64) NOT NULL,applied_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP)');
  const catalog=await discoverValidatedMigrations();
- const historical=JSON.parse(readFileSync(join(repo,'tests/fixtures/migration-histories/digital-da6590cc.json'))).migrations.slice(0,225);
+ const historical=catalog.slice(0,217);
  for(const row of historical) {
   const migration=catalog.find(x=>x.version===row.version);assert.equal(migration.checksum,row.checksum);
   await db.query('BEGIN');await db.query(migration.sql);await db.query('INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)',[row.version,row.checksum]);await db.query('COMMIT');
@@ -95,7 +95,7 @@ try {
  for(const {name} of (await db.query("SELECT relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p','v') AND relname<>'sourcing_contract_return_submissions'")).rows)await db.query(`GRANT SELECT,INSERT,UPDATE,DELETE ON "${name}" TO ${app}`);
  await db.query(`GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO ${app}`);
  await db.query('RESET ROLE');
- await db.query(`ALTER TABLE sourcing_contract_return_submissions OWNER TO ${app}; ALTER TABLE digital_production_notification_events OWNER TO ${app}; ALTER FUNCTION guard_cutting_record_creation() OWNER TO ${app}`);
+ await db.query(`ALTER TABLE sourcing_contract_return_submissions OWNER TO ${app}; ALTER TABLE cutting_orders OWNER TO ${app}; ALTER FUNCTION guard_cutting_record_creation() OWNER TO ${app}`);
  const before=(await db.query('SELECT version,checksum,applied_at::text AS applied_at FROM schema_migrations ORDER BY version')).rows;
  assert.equal((await db.query('SELECT count(*)::int n FROM pg_default_acl')).rows[0].n,0);
  assert.equal((await db.query(`SELECT pg_has_role('${app}','${owner}','USAGE') allowed`)).rows[0].allowed,false);
@@ -124,15 +124,15 @@ try {
  assert.equal((await db.query(`SELECT pg_has_role('${app}','diagnostic_probe','USAGE') allowed`)).rows[0].allowed,false);
  const diagnostics=rejected.stdout.split('\n').filter(x=>x.startsWith('[{')).map(x=>JSON.parse(x)).find(x=>x[0]?.kind);
  assert.ok(diagnostics);
- for(const object of ['sourcing_contract_return_submissions','digital_production_notification_events','guard_cutting_record_creation'])assert.ok(diagnostics.some(x=>x.object===object&&!x.ok),`Missing simultaneous finding ${object}`);
+ for(const object of ['sourcing_contract_return_submissions','cutting_orders','guard_cutting_record_creation'])assert.ok(diagnostics.some(x=>x.object===object&&!x.ok),`Missing simultaneous finding ${object}`);
  assert.deepEqual((await db.query('SELECT version,checksum,applied_at::text AS applied_at FROM schema_migrations ORDER BY version')).rows,before);
  assert.equal((await db.query("SELECT to_regclass('digital_budget_documents') AS relation")).rows[0].relation,null);
- report('225 history; three mixed-owner findings returned together; read-only rejection preserved history');
+ report('217 history; three mixed-owner findings returned together; read-only rejection preserved history');
  // End the membership-report fixture before exercising the original runtime
  // and restore fixtures (PG15 NOINHERIT also affects pg_database_owner).
  await admin.query(`REVOKE diagnostic_probe FROM ${app}; ALTER ROLE ${app} INHERIT; DROP ROLE diagnostic_probe`);
  // Explicit fixture repair, never an automatic updater operation.
- await db.query(`BEGIN; ALTER TABLE sourcing_contract_return_submissions OWNER TO ${owner}; GRANT SELECT,INSERT,UPDATE,DELETE ON sourcing_contract_return_submissions TO ${app}; ALTER TABLE digital_production_notification_events OWNER TO ${owner}; GRANT SELECT,INSERT,UPDATE,DELETE ON digital_production_notification_events TO ${app}; ALTER FUNCTION guard_cutting_record_creation() OWNER TO ${owner}; COMMIT;`);
+ await db.query(`BEGIN; ALTER TABLE sourcing_contract_return_submissions OWNER TO ${owner}; GRANT SELECT,INSERT,UPDATE,DELETE ON sourcing_contract_return_submissions TO ${app}; ALTER TABLE cutting_orders OWNER TO ${owner}; GRANT SELECT,INSERT,UPDATE,DELETE ON cutting_orders TO ${app}; ALTER FUNCTION guard_cutting_record_creation() OWNER TO ${owner}; COMMIT;`);
  await db.query("SELECT pg_advisory_lock(hashtext('dx-rework-schema-migrations'))");
  try { const locked=execute(preflight,'concurrent-maintenance',false);assert.match(locked.stderr,/lock timeout/); }
  finally { await db.query("SELECT pg_advisory_unlock(hashtext('dx-rework-schema-migrations'))"); }
@@ -151,14 +151,14 @@ try {
  db=new pg.Client({connectionString:url('postgres',database)});await db.connect();
  // A checksum-bound but accidentally incomplete object inventory must roll back
  // the DDL and grants of that transaction, not silently miss a new table.
- const altered=structuredClone(requirements);altered['0226_digital_production_budgets'].creates=altered['0226_digital_production_budgets'].creates.filter(x=>x!=='digital_budget_image_copies');
+ const altered=structuredClone(requirements);altered['0241_release_recovery_structure'].creates=altered['0241_release_recovery_structure'].creates.filter(x=>x!=='digital_budget_image_copies');
  const alteredTool=join(scratch,'altered-tool');mkdirSync(join(alteredTool,'scripts/deploy'),{recursive:true});
  for(const file of ['scripts/migration-history-policy.mjs','scripts/migration-branches.json','scripts/migration-main-extensions.json','scripts/deploy/acceptance-update-policy.mjs','scripts/deploy/migration-execution-compatibility.json'])writeFileSync(join(alteredTool,file),readFileSync(join(repo,file)));
  writeFileSync(join(alteredTool,'scripts/deploy/acceptance-migration-requirements.json'),JSON.stringify(altered));
  const missing=execute(await generate('apply',alteredTool),'inventory-omission',false);
  assert.match(missing.stderr,/Created relations differ/);
  assert.equal((await db.query("SELECT to_regclass('digital_budget_documents') AS relation")).rows[0].relation,null);
- assert.equal((await db.query('SELECT count(*)::int n FROM schema_migrations')).rows[0].n,catalog.filter(x=>x.version<'0226_digital_budget_documents').length);
+ assert.equal((await db.query('SELECT count(*)::int n FROM schema_migrations')).rows[0].n,catalog.filter(x=>x.version<'0241_release_recovery_structure').length);
  await db.end();db=null;await admin.query(`DROP DATABASE ${database}`);await admin.query(`CREATE DATABASE ${database} TEMPLATE dx_rework_drill_baseline OWNER ${owner}`);
  db=new pg.Client({connectionString:url('postgres',database)});await db.connect();
  // This fixture deliberately replaced the database. Its old OID must remain
@@ -177,12 +177,12 @@ try {
  report('explicit fixture database replacement rejects stale OID and records its new identity');
  const oldRelations=(await db.query("SELECT c.relname,c.relowner,c.relacl FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p','S') ORDER BY c.relname")).rows;
  const apply=await generate();
- await db.query("CREATE FUNCTION test_interrupt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.version='0227_digital_production_instructions' THEN RAISE EXCEPTION 'TEST intentional interruption'; END IF; RETURN NEW; END $$; CREATE TRIGGER test_interrupt BEFORE INSERT ON schema_migrations FOR EACH ROW EXECUTE FUNCTION test_interrupt()");
+ await db.query("CREATE FUNCTION test_interrupt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.version='0240_receiving_packing_roles' THEN RAISE EXCEPTION 'TEST intentional interruption'; END IF; RETURN NEW; END $$; CREATE TRIGGER test_interrupt BEFORE INSERT ON schema_migrations FOR EACH ROW EXECUTE FUNCTION test_interrupt()");
  const partial=execute(apply,'partial-commit',false);assert.match(partial.stderr,/TEST intentional interruption/);
- assert.equal((await db.query('SELECT count(*)::int n FROM schema_migrations')).rows[0].n,catalog.filter(x=>x.version<'0227_digital_production_instructions').length);
+ assert.equal((await db.query('SELECT count(*)::int n FROM schema_migrations')).rows[0].n,catalog.filter(x=>x.version<'0240_receiving_packing_roles').length);
  assert.equal((await db.query("SELECT to_regclass('digital_instruction_documents') AS relation")).rows[0].relation,null);
- await db.query("CREATE OR REPLACE FUNCTION test_interrupt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.version='0236_factory_remainder_executions' THEN RAISE EXCEPTION 'TEST intentional 0236 interruption'; END IF; RETURN NEW; END $$");
- const failed236=execute(apply,'0236-rollback',false);assert.match(failed236.stderr,/TEST intentional 0236 interruption/);
+ await db.query("CREATE OR REPLACE FUNCTION test_interrupt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.version='0241_release_recovery_structure' THEN RAISE EXCEPTION 'TEST intentional 0241 interruption'; END IF; RETURN NEW; END $$");
+ const failed241=execute(apply,'0241-rollback',false);assert.match(failed241.stderr,/TEST intentional 0241 interruption/);
  assert.equal((await db.query("SELECT to_regclass('sourcing_production_factory_transfers') AS relation")).rows[0].relation,null);
  assert.equal((await db.query("SELECT count(*)::int n FROM pg_constraint WHERE conrelid='sourcing_production_transitions'::regclass AND pg_get_constraintdef(oid)='UNIQUE (production_order_id, sequence)'" )).rows[0].n,1);
  await db.query('DROP TRIGGER test_interrupt ON schema_migrations; DROP FUNCTION test_interrupt()');
@@ -231,7 +231,7 @@ try {
  }
  await db.query('DROP TABLE test_factory_sequence');
  report('actual uniqueness definitions reject duplicate NULL/actual factory sequences and concurrent duplicates; different factories/orders allowed');
- report('catalog omission rolled back; partial commit before 0227 then retry to current catalog/0236; 0236 rollback restored original uniqueness; repeat preserved all timestamps; no default ACL');
+ report('catalog omission rolled back; partial commit before 0240 then retry through 0241; 0241 rollback restored original uniqueness; repeat preserved all timestamps; no default ACL');
  appDb=new pg.Pool({connectionString:url(app,database)});
  const tables=[...new Set(catalog.filter(x=>!historical.some(r=>r.version===x.version)).flatMap(x=>requirements[x.version].creates))];
  for(const table of tables)await appDb.query(`SELECT * FROM ${table} LIMIT 0`);
@@ -242,6 +242,8 @@ try {
  await assert.rejects(appDb.query("INSERT INTO digital_factory_qc(check_id,preparation_id,return_fact_id,line_id,result,problem,treatment,checked_by) VALUES($1,$2,$3,$4,'合格','','',$5)",[randomUUID(),randomUUID(),randomUUID(),randomUUID(),sentinel]),error=>error.code==='23503');
  const actorId=randomUUID();await db.query("INSERT INTO app_users(id,display_name,enabled) VALUES($1,'TEST budget actor',true)",[actorId]);
  const actor={actorId,actorRoles:['root_superuser'],authorizationCapability:'pattern_room:orders:create',authorizationCapabilities:['pattern_room:orders:create'],requestId:randomUUID()};
+ // Recovery never copies Release customer data into the active ledger.
+ await db.query("INSERT INTO digital_production_customers(code,name,product_groups) VALUES('PD','TEST-DRILL',ARRAY['男装'])");
  // Fixed fixture clock: order today, PO one natural month later. This drill validates privileges/idempotency.
  const service=new DigitalProductionIdentityService(appDb,true,undefined,()=>new Date('2026-10-03T00:00:00Z')),budget=new DigitalBudgetService(appDb,true);
  const order=await service.createOrder(actor,{customerCode:'PD',productGroup:'男装',designStyleNo:'TEST-MIGRATION',temporaryStyleNo:'TEST-MIGRATION',orderDate:'2026-10-03',lines:[{color:'黑',sizes:[{size:'M',quantity:10}],deliveryDate:'2026-11-03'}]},randomUUID());

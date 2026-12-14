@@ -69,11 +69,21 @@ export async function inspectCompatibility({main,candidate,tool=candidate,baseli
   if(JSON.stringify(c.rows)!==JSON.stringify(t.rows))issues.push({kind:'TOOL_CANDIDATE_MANIFEST_MISMATCH'});
   for(const row of m.rows){if(!c.map.has(row.version))(intent==='production'?issues:releaseTodos).push({kind:'MISSING_MAIN_IDENTITY',...row});else if(c.map.get(row.version)!==row.checksum)issues.push({kind:'MAIN_CHECKSUM_DRIFT',...row,actual:c.map.get(row.version)});}
   const branches=JSON.parse(tool.read(policyPaths[1])),extensions=JSON.parse(tool.read(policyPaths[2]));
+  // The 240-row installation and its hotfixes have one contiguous ledger.
+  // Keep the previous fork rules for true dual-history builds.
+  const fromInstalled = sha256(main.read(manifestPath)) === '95956da79bce0939e9769d901fef2e497b5d0ff7ff884c30cf0309d789de9024';
   const lane=[...branches.main,...extensions];
+  if(fromInstalled) {
+    if (m.rows.some((row,i)=>row.version!==c.rows[i]?.version || row.checksum!==c.rows[i]?.checksum))
+      issues.push({kind:'INSTALLED_PREFIX_MISMATCH'});
+    if (lane.some((row,i)=>m.rows[217+i]?.version!==row.version || m.map.get(row.version)!==row.checksum))
+      issues.push({kind:'FROZEN_MAIN_EXTENSION_DRIFT'});
+    lane.push(...m.rows.slice(217+lane.length));
+  }
   const expectedMain=m.rows.filter(row=>Number(row.version.slice(0,4))>217&&(intent==='production'||c.map.has(row.version)));
   if(!sameSet(lane.map(row=>row.version),expectedMain.map(row=>row.version)))issues.push({kind:'MAIN_LANE_IDENTITY_SET_MISMATCH'});
   for(const row of lane)if(m.map.get(row.version)!==row.checksum||c.map.get(row.version)!==row.checksum)issues.push({kind:'MAIN_LANE_CHECKSUM_MISMATCH',version:row.version});
-  for(const row of branches.digital)if(c.map.get(row.version)!==row.checksum)issues.push({kind:'DIGITAL_LANE_CHECKSUM_MISMATCH',version:row.version});
+  for(const row of branches.digital)if((!fromInstalled||c.map.has(row.version))&&c.map.get(row.version)!==row.checksum)issues.push({kind:'DIGITAL_LANE_CHECKSUM_MISMATCH',version:row.version});
   const inventory=JSON.parse(tool.read(inventoryPath));
   const expectedInventory=c.rows.filter(row=>Number(row.version.slice(0,4))>217).map(row=>row.version);
   if(!sameSet(Object.keys(inventory),expectedInventory))issues.push({kind:'INVENTORY_IDENTITY_SET_MISMATCH'});
@@ -95,11 +105,19 @@ export async function inspectCompatibility({main,candidate,tool=candidate,baseli
 
 export async function runCompatibilityCheck(argv=process.argv.slice(2)) {
   const args=new Map();
-  for(let i=0;i<argv.length;i++){const key=argv[i];if(key==='--worktree'){args.set(key,true);continue;}if(!['--intent','--repo','--candidate-ref','--tool-ref','--baseline-ref','--expected-main-sha','--output'].includes(key)||!argv[i+1])throw Error('Invalid compatibility checker arguments');args.set(key,argv[++i]);}
+  for(let i=0;i<argv.length;i++){const key=argv[i];if(key==='--worktree'){args.set(key,true);continue;}if(!['--intent','--repo','--candidate-ref','--tool-ref','--baseline-ref','--runtime-sha','--expected-main-sha','--output'].includes(key)||!argv[i+1])throw Error('Invalid compatibility checker arguments');args.set(key,argv[++i]);}
   if(args.has('--output'))writeFileSync(args.get('--output'),JSON.stringify({passed:false,status:'NOT_VERIFIED'})+'\n');
   const repo=resolve(args.get('--repo')??'.');
   const resolveCommit=ref=>{if(ref!=='HEAD'&&!shaPattern.test(ref))throw Error('Expected HEAD or a full SHA');const sha=git(repo,['rev-parse','--verify',`${ref}^{commit}`]).trim();if(!shaPattern.test(sha))throw Error('Invalid commit');return sha;};
-  const mainSha=resolveRemoteMain(repo,args.get('--expected-main-sha'));
+  let mainSha;
+  if(args.has('--runtime-sha')) {
+    const runtime = args.get('--runtime-sha');
+    if(!shaPattern.test(runtime)||args.get('--intent')!=='acceptance'||args.has('--expected-main-sha')||args.has('--worktree'))
+      throw Error('Runtime reference requires an immutable Acceptance candidate');
+    mainSha=resolveCommit(runtime);
+    if(sha256(gitSnapshot(repo,mainSha).read(manifestPath))!=='95956da79bce0939e9769d901fef2e497b5d0ff7ff884c30cf0309d789de9024')
+      throw Error('Unapproved installed history. Review the new baseline.');
+  } else mainSha=resolveRemoteMain(repo,args.get('--expected-main-sha'));
   const candidate=args.has('--worktree')?worktreeSnapshot(repo):gitSnapshot(repo,resolveCommit(args.get('--candidate-ref')??'HEAD'));
   const tool=args.has('--tool-ref')?gitSnapshot(repo,resolveCommit(args.get('--tool-ref'))):candidate;
   const baseline=args.has('--baseline-ref')?gitSnapshot(repo,resolveCommit(args.get('--baseline-ref'))):undefined;
