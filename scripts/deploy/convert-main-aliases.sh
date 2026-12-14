@@ -5,14 +5,17 @@ source "$(dirname "$0")/lib.sh"
 [[ "$(id -un)" == dxrework && $# == 1 ]] || die 'alias conversion requires dxrework and frozen previous sha'
 require_sha "$1"
 acquire_lock "$DX_ROOT/locks/release.lock"
+bash "$(dirname "$0")/check-main-layout.sh" "$1"
 generation="$(ensure_generation "$1")"
-api="$(readlink -f "$DX_ROOT/current")"
-web="$(readlink -f "$DX_ROOT/frontend/current")"
-[[ "$api" == "$DX_ROOT/source" || "$api" == "$DX_ROOT/releases/$1" ]] || die 'unknown previous API layout; aliases retained'
-[[ "$web" == "$DX_ROOT/frontend/source-releases/$1" || "$web" == "$DX_ROOT/frontend/releases/$1" ]] || die 'unknown previous frontend layout; aliases retained'
-for pair in "current:api" "frontend/current:frontend"; do
-  alias="${pair%:*}"; target="${pair#*:}"
-  ln -s "$DX_ROOT/active/$target" "$DX_ROOT/$alias.tmp.$$"
-  mv -Tf "$DX_ROOT/$alias.tmp.$$" "$DX_ROOT/$alias"
-done
+# The maintenance tools load pg via current/node_modules on every retry.
+# Publish the verified old pair first, so neither rename can break that path.
 atomic_link "$generation" "$DX_ROOT/active"
+ensure_current_alias() {
+  local alias="$1" target="$2"
+  if [[ "$(readlink "$alias")" != "$target" ]]; then
+    atomic_link "$target" "$alias"
+  fi
+}
+ensure_current_alias "$DX_ROOT/current" "$DX_ROOT/active/api"
+ensure_current_alias "$DX_ROOT/frontend/current" "$DX_ROOT/active/frontend"
+assert_active_release "$1"
