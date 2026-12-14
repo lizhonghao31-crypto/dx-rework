@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { assertAppliedMigrationHistory, discoverValidatedMigrations } from '../../scripts/migration-lib.mjs';
 import { migrationExecutionSql } from '../../scripts/deploy/migration-execution-compatibility.mjs';
+import { finalRef } from '../../scripts/ci/pr-gate-protocol.mjs';
 import { recoverySeedSource } from '../../scripts/recovery-seed-source.mjs';
 import { releaseManifest } from '../helpers/release-history.mjs';
 
@@ -35,6 +36,20 @@ describe('original Release code over the installed database', () => {
     expect(recoverySeedSource(runtime,release)).toBe(runtime);
     expect(recoverySeedSource(release,release)).toBe(release);
     expect(() => recoverySeedSource(release,runtime)).toThrow();
+  });
+  it('seeds installed 0240 only for the verified recovery target even after independent CI changes',()=>{
+    const base='dd439156867e3475d1a9944c85005bfbe625507c';
+    const head=execFileSync('git',['rev-list','--reverse','--ancestry-path',base+'..HEAD'],{encoding:'utf8'}).trim().split('\n')[0]!;
+    const ref=(b=base,h=head,baseRef='unified-p-release-recovery-20261214')=>finalRef({kind:'full',pr:1230,base:b,head:h,baseRef});
+    expect(recoverySeedSource(base,head,ref())).toBe(runtime);
+    expect(recoverySeedSource(release,head,ref(release))).toBe(runtime);
+    expect(()=>recoverySeedSource(base,head,ref(base,head,'main'))).toThrow();
+    expect(()=>recoverySeedSource(base,head,ref(release))).toThrow();
+    expect(()=>recoverySeedSource(base,head,ref(base,runtime))).toThrow();
+    expect(()=>recoverySeedSource(base,head)).toThrow();
+    const later='18f465c3989d6e76c3df9d70b2d5a05a330f02f6';
+    expect(()=>recoverySeedSource(later,head,ref(later))).toThrow();
+    expect(()=>recoverySeedSource(base,later,ref(base,later))).toThrow();
   });
   it('keeps the original uniqueness rule on PostgreSQL 13/14 and native SQL on 15/16',async()=>{
     const row = (await discoverValidatedMigrations())[240]!;
