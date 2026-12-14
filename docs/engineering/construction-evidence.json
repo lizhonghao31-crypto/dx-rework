@@ -2,7 +2,7 @@
   "version": 1,
   "base": "9fd8ac81039eaae18d5754ab2e262bb254918e9c",
   "risk": "full",
-  "sourceFingerprint": "adfd2b7f11725cb3f1b7b530d6ae741baa8a18e72129ac15193c29d6699e6084",
+  "sourceFingerprint": "6c2c21953704d1a1548f1c440682a818a7aaa9bfe70bf4ca22557df15447409b",
   "checks": [
     {
       "id": "deployment-contracts",
@@ -13,13 +13,66 @@
       "testedHead": "44b01fe6b76fb491f8e653fed9bdc0920e2a168c",
       "status": "passed",
       "exitCode": 0,
-      "context": "Node 22.22.2 and Vitest, with local Nginx enabled. Includes both dispatch workflows, the online cutover branches and capacity checks.",
+      "context": "Node 22.22.2 and Vitest, with local Nginx enabled. Includes both dispatch workflows, the online cutover branches and capacity checks. Historical result for unchanged inputs only. Alias conversion is checked separately.",
       "kind": "tests",
       "startedAt": "2026-12-14T10:55:59.747Z",
       "endedAt": "2026-12-14T10:56:14.706Z",
       "passed": 251,
       "failed": 0,
-      "skipped": 0
+      "skipped": 0,
+      "inputPaths": [
+        ".github/workflows",
+        "apps",
+        "infra",
+        "package-lock.json",
+        "package.json",
+        "packages",
+        "scripts/check-main-release-compat.mjs",
+        "scripts/deploy-ecs.sh",
+        "scripts/deploy/acceptance-remote-release.sh",
+        "scripts/deploy/apply-main-maintenance.sh",
+        "scripts/deploy/backup-main-maintenance.sh",
+        "scripts/deploy/check-main-hotfix-source.sh",
+        "scripts/deploy/commit-online-generation.sh",
+        "scripts/deploy/database-state.mjs",
+        "scripts/deploy/dependency-bins.mjs",
+        "scripts/deploy/drain-nginx-workers.mjs",
+        "scripts/deploy/fetch-update-source.sh",
+        "scripts/deploy/install-online-entry.sh",
+        "scripts/deploy/install-release.sh",
+        "scripts/deploy/lib.sh",
+        "scripts/deploy/main-hotfix-approval.mjs",
+        "scripts/deploy/nginx-workers.mjs",
+        "scripts/deploy/online-frontend-assets.sh",
+        "scripts/deploy/package-release.sh",
+        "scripts/deploy/prepare-build-dependencies.sh",
+        "scripts/deploy/prepare-online-candidate.sh",
+        "scripts/deploy/release-capacity.py",
+        "scripts/deploy/release-protocol.json",
+        "scripts/deploy/release.sh",
+        "scripts/deploy/remote-release.sh",
+        "scripts/deploy/render-main-maintenance.mjs",
+        "scripts/deploy/render-online-nginx.mjs",
+        "scripts/deploy/save-online-processes.sh",
+        "scripts/deploy/start-api.sh",
+        "scripts/deploy/start-online-slot.sh",
+        "scripts/deploy/static-release.py",
+        "scripts/deploy/stop-main-runtime.sh",
+        "scripts/deploy/update-main-hotfix.sh",
+        "scripts/deploy/update-main-maintenance.sh",
+        "scripts/deploy/update-main-online.sh",
+        "scripts/deploy/verify-main-hotfix.sh",
+        "scripts/deploy/verify-tool-refresh.py",
+        "scripts/dx-acceptance.sh",
+        "scripts/dx-update.sh",
+        "tests/helpers",
+        "tests/integration/acceptance-deployment-contract.test.ts",
+        "tests/integration/backup-runtime-topology.test.ts",
+        "tests/integration/frontend-asset-compat.test.ts",
+        "tests/integration/pr-17-release-lifecycle.test.ts",
+        "tests/unit"
+      ],
+      "inputFingerprint": "e8c34b00d45576aeba25d93da15ff7c0446f1104748e5bcaf7b218c61c46ec89"
     },
     {
       "id": "identity-and-history",
@@ -30,10 +83,27 @@
       "testedHead": "44b01fe6b76fb491f8e653fed9bdc0920e2a168c",
       "status": "passed",
       "exitCode": 0,
-      "context": "Local compatibility and checksum checks, both workflow entry fragments, immutable selectors, ESLint, time inventory and Actions policy. No deployment.",
+      "context": "Local compatibility and checksum checks, both workflow entry fragments, immutable selectors, ESLint, time inventory and Actions policy. No deployment. Historical result for unchanged inputs only. Alias conversion is checked separately.",
       "kind": "command",
       "startedAt": "2026-12-14T10:56:28.802Z",
-      "endedAt": "2026-12-14T10:56:36.323Z"
+      "endedAt": "2026-12-14T10:56:36.323Z",
+      "inputPaths": [
+        ".github/workflows",
+        "apps",
+        "infra",
+        "package-lock.json",
+        "package.json",
+        "packages",
+        "scripts/acceptance",
+        "scripts/check-main-release-compat.mjs",
+        "scripts/ci",
+        "scripts/deploy-ecs.sh",
+        "scripts/deploy/release-protocol.json",
+        "scripts/deploy/verify-tool-refresh.py",
+        "scripts/dx-acceptance.sh",
+        "scripts/dx-update.sh"
+      ],
+      "inputFingerprint": "ae120ff8affaa4918f8aab54cec309532aed2203082bdd8860ea68b659948bb8"
     },
     {
       "id": "p2-local-receipts",
@@ -44,10 +114,59 @@
       "testedHead": "44b01fe6b76fb491f8e653fed9bdc0920e2a168c",
       "status": "passed",
       "exitCode": 0,
-      "context": "Digest and result check of isolated Chromium, Nginx TLS, PM2 and PG15 ledger logs. Synthetic slots and modules. No live requests, migrations or physical restore.",
+      "context": "Digest and result check of isolated Chromium, Nginx TLS, PM2 and PG15 ledger logs. Synthetic slots and modules. No live requests, migrations or physical restore. Historical result for unchanged inputs only. Alias conversion is checked separately.",
       "kind": "command",
       "startedAt": "2026-12-14T10:57:41.751Z",
-      "endedAt": "2026-12-14T10:57:41.833Z"
+      "endedAt": "2026-12-14T10:57:41.833Z",
+      "inputPaths": [
+        ".github/workflows",
+        "apps",
+        "infra",
+        "package-lock.json",
+        "package.json",
+        "packages",
+        "scripts/check-main-release-compat.mjs",
+        "scripts/deploy/lib.sh",
+        "scripts/deploy/online-frontend-assets.sh",
+        "scripts/deploy/prepare-online-candidate.sh",
+        "scripts/deploy/release-capacity.py",
+        "scripts/deploy/update-main-maintenance.sh",
+        "scripts/deploy/update-main-online.sh",
+        "scripts/deploy/verify-tool-refresh.py"
+      ],
+      "inputFingerprint": "2dc8a6f383548758b7e9d75d504d3018b99172e469eadd0bbe1b8a237003a806"
+    },
+    {
+      "id": "alias-retry",
+      "log": "alias/after.json",
+      "logSha256": "ad88abf794e89cb94de181dde9ec1deca3ec208f77de883ffd3e03c38264d7be",
+      "command": "DX_REWORK_TEST_SUITE_KIND=postgres vitest run --config vitest.business-chain.config.ts --maxWorkers=1 --reporter=json --outputFile=alias/after.json tests/integration/maintenance-alias-postgres.test.ts",
+      "sourceFingerprint": "6c2c21953704d1a1548f1c440682a818a7aaa9bfe70bf4ca22557df15447409b",
+      "testedHead": "8478f05600f61f7292803316ba60e4a0f4f1ed76",
+      "status": "passed",
+      "exitCode": 0,
+      "context": "PostgreSQL and Bash. Raw shell import checked against the file. Interrupted aliases, ledger access via current/node_modules, retries and wrong identity.",
+      "startedAt": "2026-12-14T11:16:38.019Z",
+      "endedAt": "2026-12-14T11:16:41.350Z",
+      "kind": "tests",
+      "cwd": "/tmp/dx-recov04-9fd8ac81/open/verify-2",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "id": "alias-maintenance",
+      "log": "alias/audit.log",
+      "logSha256": "920b724f21febd85dfd9e56e68d5650b7abfc6141b561cb0fe58611e1a233a72",
+      "command": "bash alias/check.sh",
+      "sourceFingerprint": "6c2c21953704d1a1548f1c440682a818a7aaa9bfe70bf4ca22557df15447409b",
+      "testedHead": "8478f05600f61f7292803316ba60e4a0f4f1ed76",
+      "status": "passed",
+      "exitCode": 0,
+      "context": "Reconcile isolated maintenance entry logs, pinned scripts, both original failures, three interruption retries, uninterrupted upgrade and two rejections. Synthetic TLS endpoints and real 240 to 244 SQL. Includes static and compatibility checks.",
+      "startedAt": "2026-12-14T11:21:00.188Z",
+      "endedAt": "2026-12-14T11:21:04.636Z",
+      "kind": "command"
     }
   ],
   "rules": [
@@ -138,7 +257,9 @@
       ],
       "checks": [
         "deployment-contracts",
-        "identity-and-history"
+        "identity-and-history",
+        "alias-retry",
+        "alias-maintenance"
       ]
     },
     {
@@ -216,6 +337,35 @@
       "checks": [
         "deployment-contracts",
         "p2-local-receipts"
+      ]
+    },
+    {
+      "rule": "首次旧目录转换中断后可由原维护命令继续",
+      "source": "https://github.com/lizhonghao31-crypto/dx-rework/pull/1232#discussion_r4912011146",
+      "initialization": "核验旧版 API 和前端的入口及实际版本，校验旧制品后先建立 active，再分别原子切换入口。",
+      "dateAndPermission": "沿用原发布锁、运行身份与维护窗口。转换前后原 240 项执行时间不变。",
+      "expectation": "中断期间保持维护状态，同一旧版中间布局可续办。错版本和间接入口拒绝。",
+      "reads": [
+        "scripts/deploy/lib.sh",
+        "scripts/deploy/update-main-maintenance.sh",
+        "scripts/deploy/install-online-entry.sh",
+        "scripts/deploy/database-state.mjs"
+      ],
+      "writes": [
+        "scripts/deploy/check-main-layout.sh",
+        "scripts/deploy/convert-main-aliases.sh",
+        "tests/integration/maintenance-alias-postgres.test.ts"
+      ],
+      "oldTests": [
+        "tests/integration/backup-runtime-topology.test.ts",
+        "tests/integration/pr-17-release-lifecycle.test.ts"
+      ],
+      "newTests": [
+        "tests/integration/maintenance-alias-postgres.test.ts"
+      ],
+      "checks": [
+        "alias-retry",
+        "alias-maintenance"
       ]
     }
   ]
