@@ -332,6 +332,22 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
           await migrationClient.query(migrationExecutionSql({...migration,sql},serverVersion));
           await migrationClient.query("INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)", [migration.version, migration.checksum]);
           await migrationClient.query("COMMIT");
+          // P11's two legacyDevelopment cases require a real pre-SLA history.
+          // Only this disposable schema has the original 0220/0223 V1 rows
+          // followed by 0248 V2. Production upgrade must not invent that history.
+          if (migration.version === "0241_release_recovery_structure") {
+            await migrationClient.query(`INSERT INTO digital_production_deadline_policies
+              (node_key,version,label,sla_seconds,warning_ratio) VALUES
+              ('development_materials',1,'开发核配委派',14400,0.8),('development_pattern',1,'开发纸样',172800,0.8),
+              ('development_cutting',1,'开发裁板',14400,0.8),('development_sewing',1,'开发车板',86400,0.8),
+              ('development_tail_check',1,'板房尾查',14400,0.8),('development_confirmation',1,'设计确认',NULL,0.8),
+              ('development_shipping',1,'开发寄样',NULL,0.8),('development_material_supply',1,'开发缺料补齐',NULL,0.8),
+              ('development_material_recheck',1,'开发缺项复核',NULL,0.8)`);
+            await migrationClient.query(`INSERT INTO digital_production_deadline_policies
+              (node_key,version,label,sla_seconds,warning_ratio) VALUES
+              ('development_material_supply',2,'开发资料补正 / 补料',NULL,0.8),
+              ('development_material_recheck',2,'开发资料与材料复核',NULL,0.8)`);
+          }
         } catch (error) { await migrationClient.query("ROLLBACK"); throw error; }
       }
     } finally { migrationClient.release(); }
@@ -346,6 +362,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
        ($3,'生产管理',true),($4,'老板',true),($5,'应付财务',true)`,
       [merchandiserId, ieId, managerId, ownerId, financeId],
     );
+    await database.query("INSERT INTO digital_production_customers(code,name,product_groups) VALUES('PD','TEST 合成品牌 PD',ARRAY['男装','女装'])");
     const craftFixtures = await craftService.ensureCrafts(managerActor("sourcing-craft-fixtures"), {
       craftNames: [
         "净色车缝",
@@ -2796,7 +2813,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     expect(JSON.stringify(snapshot)).not.toMatch(/987\.65|IMAGE-INTERNAL-CUT|cuttingProcess|daxing/);
     await service.reviseStyles(merchandiserActor(), id, { expectedRevision: 0, lines: [
       { position: 1, styleNo: "FINAL-PIC-A", alternateStyleNo: "PIC-A" },
-      { position: 2, styleNo: "FINAL-PIC-A", alternateStyleNo: "PIC-A" },
+      { position: 2, styleNo: "FINAL-PIC-A-02", alternateStyleNo: "PIC-A" },
       { position: 3, styleNo: "FINAL-PIC-B", alternateStyleNo: null },
     ] }, randomUUID());
     const revised = (await contractService.getCurrent(readerActor(), id)).item!;
@@ -2804,7 +2821,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     expect(revised.pdfAttachmentId).not.toBe(original.pdfAttachmentId);
     const updated = (await database.query(query, [revised.sourcingContractDocumentId])).rows[0]!.approval_snapshot;
     expect(updated.lines.map((line: { imageAttachmentId: string }) => line.imageAttachmentId)).toEqual(snapshot.lines.map((line: { imageAttachmentId: string }) => line.imageAttachmentId));
-    expect(updated.lines.map((line: { styleNo: string }) => line.styleNo)).toEqual(["FINAL-PIC-A", "FINAL-PIC-A", "FINAL-PIC-B"]);
+    expect(updated.lines.map((line: { styleNo: string }) => line.styleNo)).toEqual(["FINAL-PIC-A", "FINAL-PIC-A-02", "FINAL-PIC-B"]);
     expect(updated.totalAmount).toBe(snapshot.totalAmount);
     await expect(database.query("UPDATE sourcing_case_lines SET image_attachment_id=$2 WHERE sourcing_case_id=$1", [id, imageIds[1]])).rejects.toBeDefined();
   });
@@ -2982,16 +2999,23 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     await expect(database.query("UPDATE sourcing_contract_documents SET identity_version=99 WHERE sourcing_case_id=$1",[id])).rejects.toBeDefined();
   });
 
-  it("checks formal/alternate duplicates, permits colors and audits confirmed repeat orders", async () => {
+  it("blocks repeated formal styles across colors and audits confirmed repeat orders", async () => {
     const input={gender:"男装" as const,styleName:"查重测试",estimatedCutPieceSendDate:"2026-10-01",deliveryDate:"2026-10-10",
       lineItems:[{styleNo:"DUP-GUARD-A",alternateStyleNo:"TEMP-DUP-GUARD",color:"黑",quantity:5},
-        {styleNo:"DUP-GUARD-A",alternateStyleNo:"TEMP-DUP-GUARD",color:"白",quantity:7}],daxingUnitPrice:"7.00",attachmentIds:[]};
+        {styleNo:"DUP-GUARD-B",alternateStyleNo:"TEMP-DUP-GUARD",color:"白",quantity:7}],daxingUnitPrice:"7.00",attachmentIds:[]};
+    const duplicateMessage="第1行与第2行正式款号重复，请核对后修改。";
+    const creationKey=randomUUID();
+    await expect(service.createCase(merchandiserActor(),{...input,confirmedDuplicateStyles:["DUP-GUARD-A"],
+      lineItems:[input.lineItems[0]!,{...input.lineItems[1]!,styleNo:"\t dup-guard-a \u00a0"}]},creationKey))
+      .rejects.toMatchObject({statusCode:400,message:duplicateMessage});
     await expect(service.createCase(merchandiserActor(),{...input,lineItems:input.lineItems.map(line => ({...line,color:"黑"}))},randomUUID()))
       .rejects.toMatchObject({statusCode:400,message:expect.stringContaining("第 1 行与第 2 行")});
-    const original=await service.createCase(merchandiserActor(),input,randomUUID());
+    const original=await service.createCase(merchandiserActor(),input,creationKey);
     const id=original.value.sourcingCaseId;
     await expect(database.query(`INSERT INTO sourcing_case_lines(sourcing_case_id,position,style_no,color,quantity)
-      VALUES($1,3,' dup-guard-a ','黑',1)`,[id])).rejects.toMatchObject({code:"23505",message:expect.stringContaining("duplicate style identity")});
+      VALUES($1,3,$2,'绿',1)`,[id,"\t DUP-guard-a \u00a0"])).rejects.toMatchObject({code:"23505",message:expect.stringContaining("duplicate formal style number")});
+    await expect(database.query(`INSERT INTO sourcing_case_lines(sourcing_case_id,position,style_no,color,quantity)
+      VALUES($1,3,' temp-dup-guard ','黑',1)`,[id])).rejects.toMatchObject({code:"23505",message:expect.stringContaining("duplicate style identity")});
     const repeat={...input,lineItems:[{styleNo:"NEW-DUP-GUARD",alternateStyleNo:"temp-dup-guard",color:"蓝",quantity:3}]};
     const key=randomUUID();
     await expect(service.createCase(merchandiserActor(),repeat,key)).rejects.toMatchObject({code:"STYLE_NUMBER_EXISTS"});
@@ -3004,7 +3028,15 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     await service.quoteIePrice(ieActor(),id,{linePrices},randomUUID());
     await service.recordManagementDecision(managerActor(),id,{supplierId:factoryId,craftIds:[craftId("净色车缝")],linePrices},randomUUID());
     await decideSeenSourcingOwner(service,ownerActor(),id,{decision:"approved"},randomUUID());
-    await service.reviseStyles(managerActor(),id,{expectedRevision:0,lines:[1,2].map(position=>({position,styleNo:"FINAL-DUP-GUARD",alternateStyleNo:null}))},randomUUID());
+    const revisionKey=randomUUID();
+    const lines=[1,2].map(position=>({position,styleNo:position===1?"FINAL-DUP-GUARD":" final-dup-guard ",alternateStyleNo:null}));
+    await expect(service.reviseStyles(managerActor(),id,{expectedRevision:0,lines,confirmedDuplicateStyles:["FINAL-DUP-GUARD"]},revisionKey))
+      .rejects.toMatchObject({statusCode:400,message:duplicateMessage});
+    await expect(database.query(`INSERT INTO sourcing_style_revisions(sourcing_case_id,revision,lines,changed_by,operation_event_id,request_id)
+      VALUES($1,1,$2::jsonb,$3,$4,'test-duplicate')`,[id,JSON.stringify(lines),managerId,randomUUID()]))
+      .rejects.toMatchObject({code:"23505",message:expect.stringContaining("duplicate formal style number")});
+    expect((await contractService.getCurrent(readerActor(),id)).item!.contractVersion).toBe(1);
+    await service.reviseStyles(managerActor(),id,{expectedRevision:0,lines:[lines[0]!,{...lines[1]!,styleNo:"FINAL-DUP-GUARD-02"}]},revisionKey);
     await expect(service.createCase(merchandiserActor(),{...input,lineItems:[{styleNo:"dup-guard-a",color:"绿",quantity:1}]},randomUUID()))
       .rejects.toMatchObject({code:"STYLE_NUMBER_EXISTS"});
   });
@@ -4452,7 +4484,12 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
       .toEqual(before.lines.map((line,index)=>[line.lineId,changes[index]!.styleNo,changes[index]!.styleNo,line.sizes,line.customerWarehouseArrivalDate,line.factoryDeliveryDate]));
     expect(revised.value.approvalSnapshot).toEqual(sourceBefore.approvalSnapshot);
     expect(await snapshot()).toEqual(factsBefore);
-    await expect(service.reviseStyles(primary,ready.caseId,{expectedRevision:revised.value.identityRevision!,lines:changes.map(line=>({...line,styleNo:`${number}-DUP`}))},randomUUID())).rejects.toMatchObject({code:"23505"});
+    const duplicateLines=changes.map(line=>({...line,styleNo:`${number}-DUP`}));
+    await expect(service.reviseStyles(primary,ready.caseId,{expectedRevision:revised.value.identityRevision!,lines:duplicateLines},randomUUID()))
+      .rejects.toMatchObject({statusCode:400,code:"VALIDATION_ERROR",message:"第1行与第2行正式款号重复，请核对后修改。"});
+    await expect(database.query(`INSERT INTO sourcing_style_revisions(sourcing_case_id,revision,lines,changed_by,operation_event_id,request_id)
+      VALUES($1,$2,$3::jsonb,$4,$5,'test-duplicate-po')`,[ready.caseId,revised.value.identityRevision!+1,JSON.stringify(duplicateLines),primary.actorId,randomUUID()]))
+      .rejects.toMatchObject({code:"23505",message:expect.stringContaining("duplicate formal style number")});
     expect(await identity.read(root,ready.id)).toEqual(after);
     expect((await service.getCase(readerActor(),ready.caseId)).identityRevision).toBe(revised.value.identityRevision);
     expect(await snapshot()).toEqual(factsBefore);
@@ -7006,16 +7043,16 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
       active: true, employed: true, displayName: "TEST仓库角色" });
     const supervisor = await user(supervisorId), mixed = await user(mixedId), receiver = await user(receiverId);
     expect(supervisor.businessRoles).toEqual(["warehouse_supervisor"]);
-    expect(supervisor.capabilities).toEqual(["cutting:orders:view", "receiving:create", "receiving:packing_manage", "tools:user"]);
+    expect(supervisor.capabilities).toEqual(["cutting:orders:view", "receiving:create", "tools:user"]);
     const actor = (capability: string): TrustedActorContext => ({ actorId: supervisorId, actorRoles: supervisor.businessRoles!,
       authorizationCapability: capability, authorizationCapabilities: supervisor.capabilities, requestId: randomUUID() });
     expect((await database.query("SELECT cutting_authorized_roles($1,'cutting:orders:view') roles", [supervisorId])).rows[0].roles).toEqual(["warehouse_supervisor"]);
-    expect((await database.query("SELECT receiving_authorized_board_operator($1,'receiving:packing_manage') roles", [supervisorId])).rows[0].roles).toEqual(["warehouse_supervisor"]);
     for (const [functionName, capability, id] of [
       ["cutting_authorized_roles", "cutting:records:create", supervisorId],
       ["cutting_authorized_roles", "cutting:records:correct", supervisorId],
       ["cutting_authorized_roles", "cutting:orders:view", receiverId],
       ["receiving_authorized_board_operator", "receiving:resolve_difference", supervisorId],
+      ["receiving_authorized_board_operator", "receiving:packing_manage", supervisorId],
     ]) await expect(database.query(`SELECT ${functionName}($1,$2)`, [id, capability])).rejects.toMatchObject({ code: "42501" });
     const detail = await cutting.get(actor("cutting:orders:view"), order.cuttingOrderId);
     expect(detail).toMatchObject({ canRecord: false, canCorrect: false, record: null });
@@ -7067,9 +7104,8 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
       const row = board.rows.find(item => item.receivingBatchId === receiptData.receivingBatchId)!;
       const packing = await app.inject({ method: "POST", url: `/receiving/batches/${row.receivingBatchId}/packing-revisions`, headers: { "idempotency-key": randomUUID() },
         payload: { expectedVersion: row.version, expectedPackingRevisionId: null, packingQuantity: 19 } });
-      expect(packing.statusCode, packing.body).toBe(201);
-      expect((await app.inject({ method: "POST", url: `/receiving/batches/${row.receivingBatchId}/packing-revisions`, headers: { "idempotency-key": randomUUID() },
-        payload: { expectedVersion: row.version, expectedPackingRevisionId: packing.json().packingRevisionId, packingQuantity: 20 } })).statusCode).toBe(403);
+      expect(packing.statusCode, packing.body).toBe(403);
+      expect((await receiving.board(today, today, "TEST-WAREHOUSE-SUPERVISOR")).rows.find(item => item.receivingBatchId === row.receivingBatchId)).toMatchObject({ packingQuantity: null });
       expect((await app.inject({ method: "POST", url: `/receiving/batches/${row.receivingBatchId}/difference-resolutions`, payload: {
         expectedVersion: row.version, expectedDocumentQuantity: 20, expectedActualQuantity: 19,
         differenceType: "receiving", result: "TEST forged", attachmentIds: [],
@@ -7088,7 +7124,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
         estimatedCutPieceSendDate: "2026-10-01", deliveryDate: "2026-10-22",
         lineItems: [
           { styleNo: `SUMMARY-PAGE-${index}`, color: "蓝", quantity: 40 },
-          { styleNo: `SUMMARY-PAGE-${index}`, color: "白", quantity: 60 + index },
+          { styleNo: `SUMMARY-PAGE-${index}-02`, color: "白", quantity: 60 + index },
         ], daxingUnitPrice: "8", attachmentIds: [],
       }, randomUUID());
     }

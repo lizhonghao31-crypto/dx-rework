@@ -12,7 +12,7 @@ import {parsePendingReceivingIdentity,pendingReceivingSelection,pendingReceiving
 import {admitNativeReceipt} from './native-receipt-admission.js';
 import {nativeExceptionsForBatchGroup} from './native-receipt-qualification.js';
 import {DigitalProductionAccessPolicy} from '../production-platform/access-policy.js';
-import { hasWarehouseReceivingRole } from "@dx-rework/contracts";
+import { hasReceivingPackingRole, hasWarehouseReceivingRole } from "@dx-rework/contracts";
 import { readReceivingAnalysis } from "./receiving-analysis.js";
 import { correctSourceBatchStyle } from "../rework/correct-source-batch-style.js";
 import type { ProductionClosureService } from "../sourcing/production-closure-service.js";
@@ -531,13 +531,13 @@ export class ReceivingService {
   private assertBoardOperator(
     actor: TrustedActorContext,
     capability: "receiving:packing_manage" | "receiving:resolve_difference" | "receiving:export",
-    role?: "tail_supervisor" | "warehouse_receiver" | "order_merchandiser",
   ): void {
     const root = actor.actorRoles.includes("root_superuser");
     if (!root && (
       actor.authorizationCapability !== capability
       || !actor.authorizationCapabilities?.includes(capability)
-      || (role !== undefined && !(role === "warehouse_receiver" ? hasWarehouseReceivingRole(actor.actorRoles) : actor.actorRoles.includes(role)))
+      || (capability === "receiving:packing_manage" && !hasReceivingPackingRole(actor.actorRoles))
+      || (capability === "receiving:resolve_difference" && !actor.actorRoles.includes("order_merchandiser"))
     )) {
       fail("没有权限执行此订单回货操作", 403, "FORBIDDEN");
     }
@@ -1969,7 +1969,7 @@ export class ReceivingService {
     input: RecordPackingInput,
     idempotencyKey: string,
   ): Promise<Result<PackingRevisionResult>> {
-    this.assertBoardOperator(actor, "receiving:packing_manage", "warehouse_receiver");
+    this.assertBoardOperator(actor, "receiving:packing_manage");
     const normalized = {
       receivingBatchId: input.receivingBatchId,
       expectedVersion: this.validateExpectedVersion(input.expectedVersion),
@@ -2091,7 +2091,7 @@ export class ReceivingService {
     idempotencyKey: string,
   ): Promise<Result<DifferenceResolutionResult>> {
     const differenceType = normalizeDifferenceType(input.differenceType);
-    this.assertBoardOperator(actor,"receiving:resolve_difference","order_merchandiser");
+    this.assertBoardOperator(actor,"receiving:resolve_difference");
     const normalized = {
       receivingBatchId: input.receivingBatchId,
       expectedVersion: this.validateExpectedVersion(input.expectedVersion),

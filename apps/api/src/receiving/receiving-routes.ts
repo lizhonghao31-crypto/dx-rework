@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { hasWarehouseReceivingRole } from "@dx-rework/contracts";
+import { hasReceivingPackingRole, hasWarehouseReceivingRole } from "@dx-rework/contracts";
 import type {PackingTimeInput,PackingAllocationInput} from '@dx-rework/contracts';
 
 import { businessActor, isRootUser } from "../access/business-authority.js";
@@ -297,18 +297,19 @@ export function registerReceivingRoutes(app: FastifyInstance, dependencies: Rece
 
   const boardOperator = async (
     request: FastifyRequest,
-    role: "warehouse_receiver" | "tail_supervisor" | "order_merchandiser" | null,
     capability: "receiving:resolve_difference" | "receiving:packing_manage" | "receiving:export",
   ) => {
     const user = await dependencies.authenticate(token(request));
     const root = await isRootUser(dependencies.root, user.id);
+    const roles = user.businessRoles ?? [];
     const permitted = user.capabilities.includes(capability)
-      && (role === null || (role === "warehouse_receiver"
-        ? hasWarehouseReceivingRole(user.businessRoles ?? []) : user.businessRoles?.includes(role) === true));
+      && (capability === "receiving:export" || (capability === "receiving:packing_manage"
+        ? hasReceivingPackingRole(roles) : roles.includes("order_merchandiser")));
     if (!root && !permitted) {
       throw new ApplicationError("FORBIDDEN", "没有权限执行此订单回货操作", 403);
     }
-    const trusted = await businessActor(dependencies.root, user, request.id, capability, root && role ? role : undefined);
+    const trusted = await businessActor(dependencies.root, user, request.id, capability,
+      root && capability === "receiving:resolve_difference" ? "order_merchandiser" : undefined);
     if (capability === "receiving:export") assertDataExportPolicy(trusted, "general");
     return trusted;
   };
@@ -392,7 +393,7 @@ export function registerReceivingRoutes(app: FastifyInstance, dependencies: Rece
     const startDate = request.query.startDate ?? request.query.date ?? today;
     const endDate = request.query.endDate ?? request.query.date ?? startDate;
     const board = await dependencies.service.exportBoard(
-      await boardOperator(request, null, "receiving:export"),
+      await boardOperator(request, "receiving:export"),
       startDate,
       endDate,
       request.query.q ?? "",
@@ -445,7 +446,7 @@ export function registerReceivingRoutes(app: FastifyInstance, dependencies: Rece
     async (request, reply) => {
       const input = packingBody(request.body);
       const result = await dependencies.service.recordPacking(
-        await boardOperator(request, "warehouse_receiver", "receiving:packing_manage"),
+        await boardOperator(request, "receiving:packing_manage"),
         { receivingBatchId: batchId(request.params.receivingBatchId), ...input },
         idempotencyKey(request),
       );
@@ -459,7 +460,7 @@ export function registerReceivingRoutes(app: FastifyInstance, dependencies: Rece
     async (request, reply) => {
       const input = resolutionBody(request.body);
       const result = await dependencies.service.resolveDifference(
-        await boardOperator(request, "order_merchandiser", "receiving:resolve_difference"),
+        await boardOperator(request, "receiving:resolve_difference"),
         { receivingBatchId: batchId(request.params.receivingBatchId), ...input },
         idempotencyKey(request),
       );

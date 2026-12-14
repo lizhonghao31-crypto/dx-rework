@@ -29,7 +29,7 @@ import type { TrustedActorContext } from "../../apps/api/src/tools/repositories.
 const url=process.env.TEST_DATABASE_URL??process.env.DATABASE_URL;
 (url?describe:describe.skip)("SSP09 full-schema dispatch to actual receipt",()=>{
  const schema=ownedPostgresSchema("sourcing"),admin=new pg.Pool({connectionString:url!}),database=new pg.Pool({connectionString:url!,options:`-c search_path=${schema}`});
- const user=randomUUID(),owner=randomUUID(),warehouse=randomUUID();
+ const user=randomUUID(),owner=randomUUID(),warehouse=randomUUID(),packerId=randomUUID();
  const actor=(id:string,roles:string[],capabilities:string[]):TrustedActorContext=>({actorId:id,actorRoles:roles,authorizationCapability:capabilities[0]!,authorizationCapabilities:capabilities,requestId:randomUUID()});
  const root=(capability="sourcing:view")=>actor(user,["root_superuser"],[capability,"sourcing:view","todo:view","receiving:create"]);
  const merch=()=>actor(user,["order_merchandiser"],["sourcing:inquiry:create","sourcing:view","todo:view"]);
@@ -78,6 +78,7 @@ const url=process.env.TEST_DATABASE_URL??process.env.DATABASE_URL;
     [user,"SSP09跟单",["order_merchandiser","ie_reviewer","production_management","system_admin"]],
     [owner,"SSP09老板",["owner_group"]],
     [warehouse,"SSP09仓库",["warehouse_receiver"]],
+    [packerId,"SSP09包装",["packing_worker"]],
   ] as const) {
     await database.query("INSERT INTO app_users(id,display_name,enabled) VALUES($1,$2,true)",[id,name]);
     await database.query(`INSERT INTO identity_mappings(id,user_id,provider,corp_id,provider_user_id,union_id,active,employed,last_verified_at)
@@ -341,12 +342,13 @@ const url=process.env.TEST_DATABASE_URL??process.env.DATABASE_URL;
    receipts.push((await strictReceiving.create(receiver(),{cuttingOrderId:cut.cuttingOrderId,
     documentQuantity:quantity,actualQuantity:quantity,attachmentIds:[await readyImage()]},randomUUID())).value);
   }
-  const packer=()=>actor(warehouse,["warehouse_receiver"],["receiving:packing_manage"]);
+  const packer=()=>actor(packerId,["packing_worker"],["receiving:packing_manage"]);
   const input=async(index:number)=>{
    const row=(await strictReceiving.board(today(),today(),styleNo)).rows.find(item=>item.receivingBatchId===receipts[index]!.receivingBatchId)!;
    return {receivingBatchId:row.receivingBatchId,expectedVersion:row.version,expectedPackingRevisionId:row.packingRevisionId,packingQuantity:index===0?40:60};
   };
   const redInput=await input(0),redKey=randomUUID(),redActor=packer();
+  await expect(strictReceiving.recordPacking(actor(warehouse,["warehouse_receiver"],["receiving:packing_manage"]),redInput,randomUUID())).rejects.toMatchObject({statusCode:403});
   const red=await strictReceiving.recordPacking(redActor,redInput,redKey);
   expect((await strictReceiving.recordPacking(redActor,redInput,redKey))).toMatchObject({reused:true,value:red.value});
   const blueInput=await input(1);

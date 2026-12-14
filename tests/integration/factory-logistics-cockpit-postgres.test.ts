@@ -105,20 +105,24 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect((await todos.merchandiserActionPage(merch,{state:'waiting',search,page:1})).items.map(row=>row.itemId)).not.toContain(shipped);
   });
  });
- it('does not treat earlier native factory QC as production completion',async()=>f.runtime.run(sundayScene,f.root,async()=>{
+ it('does not treat earlier native factory QC as production completion',async()=>{
+  await f.runtime.run(sundayScene,f.root,async()=>{
   const factory=new FactoryFlowService(f.db),dispatched=await factory.read(f.root,sundayReady.id),lineId=dispatched.batchTotals![0]!.lineId;
   await factory.productionQc(f.root,sundayReady.id,{expectedRevision:dispatched.revision,factoryDecisionId:null,occurredAt:businessNow().toISOString(),checks:[{lineId,result:'合格',problem:''}],note:'TEST QC before native production completion'},randomUUID());
   const before=await new SlaCalculationService(f.db).preview(f.root,{selection:{mode:'instance',kind:'order',id:sundayReady.id,range:'delivery'}});
   expect(before.context.graph.anchors[`${lineId}/factory_production_finished`]).toBeUndefined();expect(before.current.rows.find(n=>n.id===`${lineId}/factory_finished`)!.end.at).toBeNull();
   const timeline=await nativeFactoryTimeline(f.db,sundayReady.id);
   expect(timeline).toHaveLength(1);expect(timeline[0]).toMatchObject({lineId,completedDate:null,completionTransitionRef:null});
+  });
+  // Factory search is a current staff read. Its dispatch was recorded at DB time,
+  // after the frozen Sunday in the preceding historical QC scenario.
   const factoryName=(await f.db.query('SELECT supplier_name_snapshot FROM sourcing_production_factory_orders WHERE production_order_id=$1',[sundayReady.productionId])).rows[0]?.supplier_name_snapshot;
   expect(factoryName).toEqual(expect.any(String));
   const merch={...f.people.merchandiser!,authorizationCapability:'todo:view',authorizationCapabilities:['todo:view','sourcing:view']};
   const orders=new TodoService(f.db);
   expect(await orders.merchandiserOrderPage(merch,{search:factoryName,page:1})).toMatchObject({total:1,items:[{id:sundayReady.id,factories:[factoryName]}]});
   expect(await orders.merchandiserOrderPage({...merch,authorizationCapabilities:['todo:view']},{search:factoryName,page:1})).toEqual({items:[],page:1,total:0});
- }));
+ });
  const ship=async(r:{productionId:string;day:string},factoryDecisionId:string|null=null,quantities=[10])=>{
   const reports=new ProductionReportingService(f.db);
   for(const [index,quantity] of quantities.entries())if(quantity)await reports.report(f.root,r.productionId,{position:index+1,factoryDecisionId,businessDate:r.day,quantity},randomUUID());

@@ -1,7 +1,7 @@
 import {beginForegroundWait} from "./foreground-loading.js";
 import {registerSessionInvalidator} from "./auth-session.js";
 import {useEffect,useRef,useState} from "react";
-import {hasWarehouseReceivingRole} from "@dx-rework/contracts";
+import {hasReceivingPackingRole,hasWarehouseReceivingRole} from "@dx-rework/contracts";
 import {createWebUrls} from "../url-contract.js";
 import {moduleCanWrite} from "./member-module-policy.js";
 import {verifySession} from "./auth.js";
@@ -86,7 +86,7 @@ export function useReceivingBoardRead(targetBatchId:string|undefined,invalidTarg
           roles.includes("order_merchandiser") && capabilities.includes("receiving:resolve_difference")
         ));
         setCanManagePacking(isRoot || (
-          hasWarehouseReceivingRole(roles) && capabilities.includes("receiving:packing_manage")
+          hasReceivingPackingRole(roles) && capabilities.includes("receiving:packing_manage")
         ));
         setIsRoot(isRoot);
       })

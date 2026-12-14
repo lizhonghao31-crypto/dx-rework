@@ -1,4 +1,4 @@
-import { PMC_READ_CAPABILITIES } from "@dx-rework/contracts";
+import { hasReceivingPackingRole, PMC_READ_CAPABILITIES } from "@dx-rework/contracts";
 import type { AuthorizedUser } from "./auth.js";
 import { accessiblePlatformModules } from "./platform-modules.js";
 
@@ -636,7 +636,7 @@ const LEGACY_ACCEPTANCE_ROLE_MATRIX: readonly AcceptanceRoleExpectation[] = EXIS
     ]) },
   };
  }).map(entry => {
-  const allowed = {"receiving:resolve_difference": entry.expectedRole === "order_merchandiser", "receiving:packing_manage": entry.expectedRole === "warehouse_receiver"};
+  const allowed = {"receiving:resolve_difference": entry.expectedRole === "order_merchandiser", "receiving:packing_manage": hasReceivingPackingRole([entry.expectedRole])};
   const required = entry.expectedRoot ? [] : Object.entries(allowed).filter(([,value])=>value).map(([cap])=>cap);
   const forbidden = entry.expectedRoot ? [] : Object.entries(allowed).filter(([,value])=>!value).map(([cap])=>cap);
   return {...entry,requiredCapabilities:[...(entry.requiredCapabilities??[]),...required],forbiddenCapabilities:[...(entry.forbiddenCapabilities??[]),...forbidden],

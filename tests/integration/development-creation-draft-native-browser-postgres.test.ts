@@ -784,6 +784,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    await prepareRewashSettings(h.f);
    const actor=h.f.people['sample-designer']!,identity=new DigitalProductionIdentityService(h.db,true);
    const {actor:previousMerchandiser}=await r5RoleFixture(h.db,h.f.access,h.f.root,'order_merchandiser');
+   await h.db.query("INSERT INTO digital_production_customers(code,name,product_groups) VALUES('PA','TEST 合成品牌 PA',ARRAY['男装','女装'])");
    expect((await h.db.query("UPDATE digital_production_customers SET name='TEST 原正式品牌 A',product_groups=ARRAY['男装'],default_merchandiser_id=$1 WHERE code='PA'",[previousMerchandiser.actorId])).rowCount).toBe(1);
    const settings=await identity.orderNumberSettings(h.f.root);
    await identity.saveOrderNumberSettings(h.f.root,{...settings.values,expectedVersion:settings.version,designers:[{userId:actor.actorId,code:'LH'}]},randomUUID());
