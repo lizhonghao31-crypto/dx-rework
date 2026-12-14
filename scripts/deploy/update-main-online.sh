@@ -182,6 +182,17 @@ case "$(cat "$state/phase")" in
     static_readable "$active_sha"
     ;;
 esac
+# Keep the pre-switch fallback across retries. Never resnapshot once the
+# compatibility link may already have been advanced.
+asset_receipt="$state/previous-assets"
+if [[ "$(cat "$state/phase")" == prepared ]]; then
+  worker online-frontend-assets.sh snapshot "$active_sha" "$candidate_sha" > "$asset_receipt.tmp"
+  mv -Tf "$asset_receipt.tmp" "$asset_receipt"
+fi
+read -r saved_active saved_candidate saved_assets < "$asset_receipt"
+[[ "$saved_active" == "$active_sha" && "$saved_candidate" == "$candidate_sha" && -n "$saved_assets" ]] ||
+  die 'previous asset receipt does not match this transition'
+
 if [[ "$(cat "$state/phase")" == prepared ]]; then
   worker start-online-slot.sh start "$candidate_sha" "$candidate_port"
   if ! warm "$candidate_port" "$candidate_sha"; then
@@ -194,12 +205,14 @@ if [[ "$(cat "$state/phase")" == prepared ]]; then
   phase switching
 fi
 if [[ "$(cat "$state/phase")" == switching ]]; then
+  worker online-frontend-assets.sh retain "$active_sha" "$candidate_sha"
   link_config "$state/$candidate_sha.conf"
   if ! nginx -t || ! nginx -s reload; then
     node "$tool/scripts/deploy/nginx-workers.mjs" > "$state/rejected-workers.json"
     link_config "$(cat "$state/previous-config")"
     nginx -t && nginx -s reload || die 'switch routing recovery remains pending; both slots retained'
     public_verify "$active_sha" || die 'previous public generation verification remains pending; both slots retained'
+    worker online-frontend-assets.sh restore "$active_sha" "$saved_assets"
     node "$tool/scripts/deploy/drain-nginx-workers.mjs" "$state/rejected-workers.json"
     worker start-online-slot.sh stop "$candidate_sha" "$candidate_port"
     phase reverted
@@ -218,6 +231,7 @@ rollback() {
   link_config "$(cat "$state/previous-config")"
   nginx -t && nginx -s reload || return
   public_verify "$active_sha" || return
+  worker online-frontend-assets.sh restore "$active_sha" "$saved_assets" || return
   node "$tool/scripts/deploy/drain-nginx-workers.mjs" "$state/rollback-workers.json" || return
   worker start-online-slot.sh stop "$candidate_sha" "$candidate_port" || return
   worker commit-online-generation.sh "$active_sha" || return

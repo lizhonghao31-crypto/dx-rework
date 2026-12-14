@@ -66,4 +66,62 @@ acceptance_update_flow
   }finally{rmSync(directory,{recursive:true,force:true});}
  });
 
+ it('stops online candidate allocation before dependency copy on a low shared cache volume',()=>{
+  const directory=mkdtempSync(join(tmpdir(),'candidate-headroom-'));
+  try{
+   const script=readFileSync('scripts/deploy/prepare-online-candidate.sh','utf8');
+   const start=script.indexOf('if [[ ! -d "$bundle" ]]; then'),end=script.indexOf('assert_release "$bundle/api"');
+   expect(start).toBeGreaterThan(0);expect(end).toBeGreaterThan(start);
+   writeFileSync(join(directory,'package-lock.json'),'{}');
+   writeFileSync(join(directory,'probe.py'),`
+import os,runpy,sys
+from types import SimpleNamespace
+os.statvfs=lambda path: SimpleNamespace(f_frsize=1,f_blocks=10**11,f_bavail=1000)
+sys.argv=sys.argv[1:]
+runpy.run_path(sys.argv[0],run_name='__main__')
+`);
+   const result=spawnSync('bash',['-euo','pipefail','-c',`
+    out=$1; DX_ROOT=$1; kernel=$2; sha=$3; bundle="$1/candidates/$sha"; budget="$kernel/scripts/deploy/release-capacity.py"
+    npm(){ echo "$out/cache"; }
+    python3(){ command python3 -B "$out/probe.py" "$@"; }
+    bash(){ touch "$out/allocated"; exit 91; }
+   `+script.slice(start,end),'fixture',directory,process.cwd(),'a'.repeat(40)],{encoding:'utf8'});
+   expect(existsSync(join(directory,'allocated'))).toBe(false);
+   expect(result.status,result.stderr).toBe(1);
+   const report=JSON.parse(result.stdout);
+   expect(report).toMatchObject({status:'capacity_insufficient',phase:'candidate'});
+   expect(report.filesystems).toHaveLength(1);
+   const fs=report.filesystems[0];
+   expect(fs.components.filter((x:{name:string})=>x.name==='filesystem operating headroom')).toHaveLength(1);
+   expect(fs.requiredAdditionalBytes).toBe(Math.max(fs.stageAdditionalBytes.build,fs.stageAdditionalBytes.install));
+   expect(fs.stageAdditionalBytes.install).toBeGreaterThan(fs.stageAdditionalBytes.build);
+  }finally{rmSync(directory,{recursive:true,force:true});}
+ });
+ it('charges the candidate bundle and dereferenced workspace files to the actual package mount',()=>{
+  const result=spawnSync('python3',['-B','-c',`
+import runpy,tempfile
+from pathlib import Path
+m=runpy.run_path('scripts/deploy/release-capacity.py')
+with tempfile.TemporaryDirectory() as d:
+ root=Path(d); deps=root/'node_modules'; deps.mkdir()
+ (root/'package-lock.json').write_text('{}')
+ (root/'workspace').mkdir()
+ (root/'workspace/file').write_bytes(b'X'*8192)
+ (deps/'linked').symlink_to(root/'workspace')
+ def probe(path):
+  device='bundle' if path.startswith('/out/') else 'source'
+  return dict(device=device,probe=path,available=512*1024**2+8192 if device=='bundle' else 10**11,total=1024**3 if device=='bundle' else 10**11)
+ for phase in ('candidate','compile','package'):
+  items=m['allocations'](phase,root,root,'a'*40,'/cache','/temp','/out/hotfix/bundle')
+  rows=m['capacity'].plan(items,probe)
+  bydev={r['device']:r for r in rows}
+  assert bydev['bundle']['shortfallBytes']>0
+  if phase=='package':
+   assert len(rows)==1
+   assert items[0]['bytesPerFilesystem']>=16384
+  else: assert bydev['source']['shortfallBytes']==0
+`],{encoding:'utf8'});
+  expect(result.status,result.stderr).toBe(0);
+ });
+
 });

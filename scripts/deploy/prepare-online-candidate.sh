@@ -16,6 +16,8 @@ export npm_config_fetch_retries=1 npm_config_fetch_timeout=30000 npm_config_fetc
 [[ "$(node -p 'process.versions.node.split(".")[0]')" == 22 && "$(npm --version | cut -d. -f1)" == 10 ]] || die 'Node22/npm10 required'
 repository="$(mktemp -d /tmp/dx-main-git.XXXXXX)"
 trap 'rm -rf -- "$repository" ${hotfix_build:+"$hotfix_build"}' EXIT
+budget="$kernel/scripts/deploy/release-capacity.py"
+python3 "$budget" fetch "$repository" "$DX_ROOT" "${requested:-${DX_REWORK_EXPECTED_MAIN_SHA:-}}"
 git -C "$repository" init --quiet
 git -C "$repository" config core.sshCommand 'ssh -i /home/dxrework/.ssh/github_dx_rework -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15'
 git -C "$repository" remote add origin git@github.com:lizhonghao31-crypto/dx-rework.git
@@ -37,6 +39,8 @@ else
 fi
 require_sha "$sha"
 git -C "$repository" fsck --full --no-reflogs >/dev/null
+git -C "$repository" ls-tree -rl "$sha" > "$repository/tree-sizes"
+python3 "$budget" archive "$out" "$DX_ROOT" "$sha" "$repository/tree-sizes"
 git -C "$repository" archive "$sha" | tar -x -C "$out"
 
 # Online release admits identical full histories only. No skip-current flag,
@@ -77,11 +81,15 @@ if [[ "$mode" == hotfix ]]; then
 fi
 if [[ ! -d "$bundle" ]]; then
   cd "$out"
+  cache="$(npm config get cache)"
+  python3 "$budget" candidate "$out" "$DX_ROOT" "$sha" "$cache" "${TMPDIR:-/tmp}" "$bundle"
   bash "$kernel/scripts/deploy/prepare-build-dependencies.sh" "$out" "$DX_ROOT/current"
+  python3 "$budget" compile "$out" "$DX_ROOT" "$sha" "$bundle"
   export VITE_BASE_PATH="$APP_BASE_PATH"
   timeout 300 npm run build:packages
   timeout 300 npm run build --workspace @dx-rework/api
   timeout 300 npm run build --workspace @dx-rework/web
+  python3 "$budget" package "$out" "$DX_ROOT" "$sha" "$bundle"
   DX_REWORK_BUILD_ROOT="$DX_ROOT/candidates" bash "$kernel/scripts/deploy/package-release.sh" "$sha" "${build_time:-$(date -u +%FT%TZ)}" "$bundle"
 fi
 assert_release "$bundle/api" "$sha" "$DX_ROOT/candidates"

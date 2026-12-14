@@ -66,6 +66,51 @@ describe('bounded previous public frontend assets',()=>{
   expect(existsSync(join(directory,'frontend/previous-assets'))).toBe(false);expect(existsSync(join(directory,'frontend/source-releases',a,'SHA256SUMS'))).toBe(false);
   expect(readFileSync(join(directory,'frontend/current/assets/page.js'),'utf8')).toBe('legacy served source module');
  });
+ for(const failure of ['none','reload','health'])it('online nginx retains the outgoing lazy chunk and rolls back one generation: '+failure,()=>{
+  const directory=root();
+  for(const sha of [a,b,c])release(directory,sha,{['lazy-'+sha[0]+'.js']:sha});
+  active(directory,a);
+  expect(bash(directory,'retain_previous_frontend_assets "$1"',b).status).toBe(0);
+  active(directory,b);
+  const controller=readFileSync('scripts/deploy/update-main-online.sh','utf8');
+  const offset=controller.indexOf('case "$(cat "$state/phase")" in');
+  expect(offset).toBeGreaterThan(0);
+  // Drive the real cutover branches. Only the external processes and user
+  // boundary are simulated here; checksums, receipts and links are real.
+  const result=bash(directory,`
+   tool=$1; active_sha=$2; candidate_sha=$3; failure=$4; state="$DX_ROOT/state"
+   mkdir "$state"; echo prior > "$state/previous-config"; echo '{}' > "$state/previous-active.json"
+   active_port=3201; candidate_port=3203; hotfix=false; reloads=0
+   phase(){ echo "$1" > "$state/phase"; }; phase prepared
+   warm(){ :; }; static_readable(){ :; }; verify(){ :; }; link_config(){ :; }
+   export DX_REWORK_NODE_BIN="$(readlink -f "$(command -v node)")"
+   node(){ case "$1" in */deploy/*.mjs) return 0;; *) command node "$@";; esac; }
+   worker(){
+     if [[ "$1" == online-frontend-assets.sh ]];then
+       shift
+       bash -c 'id(){ echo dxrework; }; source "$0"' "$tool/scripts/deploy/online-frontend-assets.sh" "$@"
+     elif [[ "$1" == commit-online-generation.sh ]];then
+       atomic_link "$(ensure_generation "$2")" "$DX_ROOT/active"
+     fi
+   }
+   nginx(){
+     if [[ "$1" == -s ]];then
+       reloads=$((reloads+1))
+       if [[ "$reloads" == 1 ]];then
+         test "$(cat "$DX_ROOT/frontend/previous-assets/lazy-b.js")" = "$active_sha" || exit 78
+         [[ "$failure" != reload ]] || return 1
+       fi
+     fi
+   }
+   public_verify(){ [[ "$failure" != health || "$1" != "$candidate_sha" ]]; }
+  `+controller.slice(offset),process.cwd(),b,c,failure);
+  expect(result.status,result.stdout+result.stderr).toBe(failure==='none'?0:64);
+  expect(readFileSync(join(directory,'state/phase'),'utf8').trim()).toBe(failure==='none'?'completed':'reverted');
+  const previous=failure==='none'?b:a;
+  expect(readlinkSync(join(directory,'frontend/previous-assets'))).toBe(join(directory,'frontend/releases',previous,'assets'));
+  expect(readlinkSync(join(directory,'active'))).toBe(join(directory,'generations',failure==='none'?c:b));
+ });
+
 });
 
 const nginx=process.env.DX_REWORK_TEST_NGINX??(existsSync('/usr/sbin/nginx')?'/usr/sbin/nginx':null);
