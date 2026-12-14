@@ -1,3 +1,4 @@
+import { releaseSqlUrl } from '../helpers/release-history.mjs';
 import { ownedPostgresSchema, createOwnedPostgresSchema, dropOwnedPostgresSchema } from "../helpers/owned-postgres-schema.js";
 import { readProductionDays } from "../../apps/api/src/sourcing/production-chase.js";
 import {randomUUID} from "node:crypto";
@@ -37,7 +38,7 @@ const url=process.env.TEST_DATABASE_URL??process.env.DATABASE_URL;
       CREATE TABLE sourcing_production_reports(production_order_id uuid,report_id uuid,created_at timestamptz,business_date date,root_report_id uuid,revision int DEFAULT 1,quantity int DEFAULT 0,position int DEFAULT 1,factory_decision_id uuid);
       CREATE TABLE rework_orders(rework_order_id uuid,rework_no text,rework_quantity bigint,status text,source_receiving_batch_id uuid);`);
     // This read-only fact fixture uses the actual current migration functions, rather than stubbing factory completion.
-    const factoryMigration=await readFile(new URL('../../apps/api/migrations/0236_factory_remainder_executions.sql',import.meta.url),'utf8');
+    const factoryMigration=await readFile(releaseSqlUrl('0236_factory_remainder_executions.sql'),'utf8');
     for(const name of ['sourcing_factory_execution_lines','sourcing_factory_order_status']){
       const definition=factoryMigration.match(new RegExp(`CREATE FUNCTION ${name}\\([\\s\\S]*?\\$\\$;`))?.[0];
       if(!definition)throw new Error(`Missing actual migration function ${name}`);

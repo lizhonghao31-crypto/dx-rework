@@ -1,3 +1,4 @@
+import { releaseSqlUrl } from '../helpers/release-history.mjs';
 import { ownedPostgresSchema, createOwnedPostgresSchema, releaseOwnedPostgresSchema } from "../helpers/owned-postgres-schema.js";
 import "./receiving-analysis-postgres.cases.js";
 import { randomUUID } from "node:crypto";
@@ -49,6 +50,7 @@ runWithPostgres("receiving fact PostgreSQL contracts", () => {
   const service = new ReceivingService(database, undefined, undefined, undefined, { allowLegacyStyleInput: true });
   const reworkService = new ReworkInitiationService(database, "corp");
   const receiverId = randomUUID();
+  const packerId = randomUUID();
 
   const receiver = (): TrustedActorContext => ({
     actorId: receiverId,
@@ -75,8 +77,8 @@ runWithPostgres("receiving fact PostgreSQL contracts", () => {
   });
 
   const packingRecorder = (): TrustedActorContext => ({
-    actorId: receiverId,
-    actorRoles: ["warehouse_receiver"],
+    actorId: packerId,
+    actorRoles: ["packing_worker"],
     authorizationCapability: "receiving:packing_manage",
     authorizationCapabilities: ["receiving:packing_manage"],
     requestId: randomUUID(),
@@ -92,7 +94,7 @@ runWithPostgres("receiving fact PostgreSQL contracts", () => {
 
   const migration = async (name: string): Promise<void> => {
     await database.query(await readFile(
-      new URL(`../../apps/api/migrations/${name}`, import.meta.url),
+      releaseSqlUrl(`${name}`),
       "utf8",
     ));
   };
@@ -335,6 +337,10 @@ runWithPostgres("receiving fact PostgreSQL contracts", () => {
     // fixture stays intentionally legacy, so add only the nullable projection surface it needs.
     await database.query("ALTER TABLE receiving_batches ADD COLUMN cutting_order_id uuid");
     await migration("0234_receiving_packing_cutting_group.sql");
+    await database.query(await readFile(new URL("../../apps/api/migrations/0240_receiving_packing_roles.sql",import.meta.url),"utf8"));
+    await database.query("INSERT INTO app_users(id,display_name,enabled) VALUES($1,'包装测试',true)",[packerId]);
+    await database.query("INSERT INTO identity_mappings(id,user_id,provider,corp_id,provider_user_id,union_id,active,employed,last_verified_at) VALUES($1,$2,'dingtalk','corp',$3,$3,true,true,CURRENT_TIMESTAMP)",[randomUUID(),packerId,`test-${packerId}`]);
+    await database.query("INSERT INTO user_role_assignments(assignment_id,user_id,role_code,granted_by,grant_reason) VALUES($1,$2,'packing_worker',$2,'receiving fixture')",[randomUUID(),packerId]);
     await database.query(`CREATE TABLE current_cutting_records(
       cutting_order_id uuid,
       actual_cut_count bigint,
@@ -2058,7 +2064,7 @@ runG9WithPostgres("G9 receiving correction over PostgreSQL", () => {
   it("updates only source-batch rework rows with a different style and preserves wage and packing history", async () => {
     const target = "TEST-G9-STYLE-ONLY";
     const x = await receive(originalStyle);
-    const actor = { ...fixture.people.warehouse!, authorizationCapability: "receiving:packing_manage",
+    const actor = { ...fixture.people["tail-supervisor"]!, authorizationCapability: "receiving:packing_manage",
       authorizationCapabilities: ["receiving:packing_manage"], requestId: randomUUID() };
     await service.recordPacking(actor, { receivingBatchId: x, expectedVersion: 1, packingQuantity: 39 }, randomUUID());
     const needsChange = await seedHistory(x);

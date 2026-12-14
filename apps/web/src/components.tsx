@@ -72,6 +72,7 @@ const ROLE_LABELS: Record<string, string> = {
   warehouse_receiver: "仓管人员",
   warehouse_supervisor: "仓库主管",
   tail_supervisor: "尾部主管",
+  packing_worker: "包装人员",
   ie_reviewer: "IE 审核",
   order_merchandiser: "订单跟单",
   embroidery_washing_merchandiser: "印绣花/洗水跟单",

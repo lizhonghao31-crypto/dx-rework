@@ -41,7 +41,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const receiving=new ReceivingService(f.db,undefined,undefined,new ProductionClosureService(f.db),{allowLegacyStyleInput:true});
   app=buildApp({config,auth,checkDatabase:async()=>undefined,getAppliedSchemaHistory:async()=>null,access:{authenticate,root,service:f.access},receiving:{authenticate,root,service:receiving},rework:{authenticate,root,service:new ReworkInitiationService(f.db,"anchor-test")},
    tools:{authenticate,isRootUser:id=>root.isRootUser(id),attachments:f.attachments,exports:new ExportJobService(f.db),canDownloadBoundAttachment:(actor,binding)=>receiving.canDownloadBoundAttachment(actor,binding)}});await app.ready();
-  for(const role of ["root","warehouse"])tokens.set(role,(await auth.loginMobile(mintAcceptanceLoginCode(role,secret))).token);
+  for(const role of ["root","warehouse","tail-supervisor"])tokens.set(role,(await auth.loginMobile(mintAcceptanceLoginCode(role,secret))).token);
   const warehouse={...f.people.warehouse!,authorizationCapability:"receiving:create",authorizationCapabilities:["receiving:create"]};
   for(let index=0;index<4;index++){
    const receipt=await receiving.create(warehouse,{styleNo:"TEST-ARCH-F4-"+index+"-"+randomUUID(),documentQuantity:10,actualQuantity:9,attachmentIds:[await f.image(warehouse)]},randomUUID());ids.push(receipt.value.receivingBatchId);
@@ -199,7 +199,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  it('records explicit receipt allocations in the original warehouse packing dialog and restores them for Root review at desktop and narrow widths',async()=>{
   const receiving=new ReceivingService(f.db,undefined,undefined,undefined,{allowLegacyStyleInput:true}),warehouse={...f.people.warehouse!,authorizationCapability:'receiving:create',authorizationCapabilities:['receiving:create']};
   await receiving.createRepeated(warehouse,{receivingBatchId:ids[3]!,source:'jiashun',actualQuantity:1,defectiveQuantity:0},randomUUID());
-  const tab=await open(3,'warehouse',390);
+  const reader=await open(3,'warehouse',390);
+  try{expect(await reader.page.getByRole('button',{name:'录入',exact:true}).count()).toBe(0);}finally{await reader.context.close();}
+  const tab=await open(3,'tail-supervisor',390);
   try{
    const {page}=tab;await page.getByRole('button',{name:'录入',exact:true}).click();const dialog=page.getByRole('dialog');
    await dialog.getByLabel('当前累计已装箱数量',{exact:true}).fill('10');

@@ -15,10 +15,14 @@ fi
 base_dir="$(mktemp -d)"
 trap 'rm -rf -- "${base_dir}"' EXIT
 
-git archive "${BASE_SHA}" apps/api/migrations "${manifest_path}" | tar -x -C "${base_dir}"
+seed_sha="$(node scripts/recovery-seed-source.mjs "$BASE_SHA" "$head_sha")"
+if [[ "$seed_sha" != "$BASE_SHA" ]]; then
+  printf '{"baseSha":"%s","seedSha":"%s","reason":"Release source; verified installed database prefix; original test ledger rejected"}\n' "$BASE_SHA" "$seed_sha"
+fi
+git archive "${seed_sha}" apps/api/migrations "${manifest_path}" | tar -x -C "${base_dir}"
 
 mapfile -t rewritten_base_migrations < <(
-  git diff --name-only --diff-filter=M "${BASE_SHA}" "${head_sha}" -- 'apps/api/migrations/*.sql' \
+  git diff --name-only --diff-filter=M "${seed_sha}" "${head_sha}" -- 'apps/api/migrations/*.sql' \
     | sed -nE 's#^apps/api/migrations/([0-9]{4}_[a-z0-9_]+)\.sql$#\1#p'
 )
 
@@ -65,4 +69,4 @@ DX_REWORK_MIGRATIONS_DIR="${base_dir}/apps/api/migrations" \
 DX_REWORK_MIGRATION_MANIFEST="${base_dir}/${manifest_path}" \
 DATABASE_URL="$TEST_DATABASE_URL" node scripts/migrate.mjs
 
-printf '{"success":true,"baseSha":"%s","seeded":true}\n' "${BASE_SHA}"
+printf '{"success":true,"baseSha":"%s","seedSha":"%s","seeded":true}\n' "${BASE_SHA}" "$seed_sha"

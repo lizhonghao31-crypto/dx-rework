@@ -1,3 +1,4 @@
+import { releaseSqlUrl } from '../helpers/release-history.mjs';
 import { applySlaPolicyFixture } from "../helpers/sla-policy-fixture.js";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -5,7 +6,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { digitalSlaDefaults, resolveDigitalSlaSnapshot } from "../../packages/contracts/src/digital-sla.js";
 import { SlaConfigurationRepository, SlaIdempotencyConflict, SlaVersionConflict } from "../../apps/api/src/production-platform/sla-configuration-repository.js";
-import { ownedPostgresSchema } from "../helpers/owned-postgres-schema.js";
+import { ownedPostgresSchema, createOwnedPostgresSchema, dropOwnedPostgresSchema } from "../helpers/owned-postgres-schema.js";
 import { SlaConfigurationService } from "../../apps/api/src/production-platform/sla-configuration-service.js";
 import { readSlaPolicyValues } from "../../apps/api/src/production-platform/sla-policy-values.js";
 import type { TrustedActorContext } from "../../apps/api/src/tools/repositories.js";
@@ -24,9 +25,9 @@ run("SLA immutable standards and order snapshots", () => {
     finally { c.release(); }
   }
   beforeAll(async () => {
-    await admin.query(`CREATE SCHEMA ${schema}`);
+    await createOwnedPostgresSchema(admin, schema);
     for (const name of ["0001_platform_foundation.sql", "0002_dingtalk_identity_access.sql", "0004_public_tools_foundation.sql", "0005_access_master_data.sql", "0216_digital_production_order_roots.sql", "0252_digital_sla_configuration_snapshots.sql"]) {
-      await db.query(await readFile(new URL(`../../apps/api/migrations/${name}`, import.meta.url), "utf8"));
+      await db.query(await readFile(releaseSqlUrl(`${name}`), "utf8"));
     }
     await applySlaPolicyFixture(db);
     await db.query("INSERT INTO app_users(id,display_name,enabled) VALUES($1,'SLA fixture',true)", [actorId]);
@@ -36,7 +37,7 @@ run("SLA immutable standards and order snapshots", () => {
     finally{await db.query('ALTER TABLE user_role_assignments ENABLE TRIGGER user_role_assignments_guard_creation');}
     await db.query("INSERT INTO production_order_roots(production_order_id,workflow_generation,created_by) VALUES($1,'digital_production_v1',$2)", [orderId, actorId]);
   });
-  afterAll(async () => { await db.end(); await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); await admin.end(); });
+  afterAll(async () => { await db.end(); await dropOwnedPostgresSchema(admin, schema); await admin.end(); });
   it("serializes concurrent publications, rejects stale version, and returns the exact retry", async () => {
     const input = { expectedVersion: 0, values: digitalSlaDefaults(), actorId, reason: "confirmed initial standard", requestKey: randomUUID() };
     const attempts = await Promise.allSettled([

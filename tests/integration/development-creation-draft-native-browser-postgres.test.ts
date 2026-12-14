@@ -1,3 +1,4 @@
+import { releaseMigrations, releaseSqlUrl } from '../helpers/release-history.mjs';
 import {MemberModuleBindingService} from '../../apps/api/src/access/member-module-binding-service.js';
 import {acceptNativeCraftSample,exerciseDevelopmentSlaNative} from '../helpers/development-sla-native-fixture.js';
 import {TodoProjectionService} from '../../apps/api/src/todos/projection-service.js';
@@ -178,7 +179,7 @@ async function boardOutputSteps(h:BoardOutputBrowser,sourceId:string,round:numbe
  }finally{await workerTab.close();}
 }
 async function applyDraftTestMigrations(h:Awaited<ReturnType<typeof supplychainSettingsBrowser>>,from:number){
- const migrationDir=new URL('../../apps/api/migrations/',import.meta.url);
+ const migrationDir=releaseMigrations;
  const tail=(await readdir(migrationDir)).filter(m=>m.endsWith('.sql')&&Number(m.slice(0,4))>=from&&Number(m.slice(0,4))<=323).sort();
  expect(tail.at(-1)).toBe('0323_development_draft_discard_policy.sql');
  const db=await h.db.connect();
@@ -783,6 +784,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    await prepareRewashSettings(h.f);
    const actor=h.f.people['sample-designer']!,identity=new DigitalProductionIdentityService(h.db,true);
    const {actor:previousMerchandiser}=await r5RoleFixture(h.db,h.f.access,h.f.root,'order_merchandiser');
+   await h.db.query("INSERT INTO digital_production_customers(code,name,product_groups) VALUES('PA','TEST 合成品牌 PA',ARRAY['男装','女装'])");
    expect((await h.db.query("UPDATE digital_production_customers SET name='TEST 原正式品牌 A',product_groups=ARRAY['男装'],default_merchandiser_id=$1 WHERE code='PA'",[previousMerchandiser.actorId])).rowCount).toBe(1);
    const settings=await identity.orderNumberSettings(h.f.root);
    await identity.saveOrderNumberSettings(h.f.root,{...settings.values,expectedVersion:settings.version,designers:[{userId:actor.actorId,code:'LH'}]},randomUUID());
@@ -1161,7 +1163,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const eligible=async()=>(await h.db.query('SELECT digital_development_draft_discardable($1,$2,$3) AS eligible',[sourceId,designer.actorId,draft.version])).rows[0]?.eligible;
    expect(await eligible()).toBe(false);
    const version='0317_development_draft_discard_ownership';
-   const sql=await readFile(new URL('../../apps/api/migrations/'+version+'.sql',import.meta.url),'utf8');
+   const sql=await readFile(releaseSqlUrl(version+'.sql'),'utf8');
    const client=await h.db.connect();
    try{await client.query('BEGIN');await client.query(sql);await client.query('INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)',[version,createHash('sha256').update(sql).digest('hex')]);await client.query('COMMIT');}
    catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
@@ -4808,7 +4810,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const beforePublished=await snapshot(published),beforeFrozen=await snapshot(frozen);
    const oldOrigin=await orderTimeCreated(legacy.db,{kind:'source',id:provisional});
    expect(oldOrigin).toBeTruthy();
-   const migration=await readFile(new URL('../../apps/api/migrations/0296_development_first_publication.sql',import.meta.url),'utf8');
+   const migration=await readFile(releaseSqlUrl('0296_development_first_publication.sql'),'utf8');
    await legacy.db.query(migration);
    expect(await orderTimeCreated(legacy.db,{kind:'source',id:provisional})).toBeNull();
    expect(await orderTimeCreated(legacy.db,{kind:'source',id:frozen})).toBeNull();

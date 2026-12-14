@@ -92,7 +92,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  });
  it('keeps cross-page customer selection and saves primary plus every secondary after a lost modal receipt',async()=>{
   const path='/api/digital-production/customers/default-merchandisers',{page,context,session}=await h.open(undefined,1586,{losePath:path});try{
-   await ready(page);await page.getByRole('tab',{name:'客户跟单',exact:true}).click();await page.getByRole('searchbox',{name:'搜索客户',exact:true}).fill('TEST-R5-UI-');await page.getByLabel('选择客户TEST-R5-UI-001',{exact:true}).check();
+   await ready(page);await page.getByRole('tab',{name:'客户跟单',exact:true}).click();await page.getByRole('searchbox',{name:'搜索客户',exact:true}).fill('TEST-R5-UI-');
+   // 001 also appears before the debounced search. Wait for the filtered page before paging.
+   await page.getByText('共 31 条 · 第 1 页',{exact:true}).waitFor();
+   await page.getByLabel('选择客户TEST-R5-UI-001',{exact:true}).check();
    await page.getByRole('button',{name:'下一页',exact:true}).last().click();await page.getByLabel('选择客户TEST-R5-UI-016',{exact:true}).waitFor();await page.getByRole('button',{name:'下一页',exact:true}).last().click();await page.getByLabel('选择客户TEST-R5-UI-031',{exact:true}).check();
    await page.getByRole('button',{name:'批量设置',exact:true}).click();const dialog=page.getByRole('dialog',{name:'批量设置默认跟单',exact:true});await selectPerson(dialog,'主跟单',h.f.people.merchandiser!.actorId);await dialog.getByRole('button',{name:'＋ 新增副跟单',exact:true}).click();await selectPerson(dialog,'副跟单1',secondaryA.id);await dialog.getByRole('button',{name:'＋ 新增副跟单',exact:true}).click();await selectPerson(dialog,'副跟单2',secondaryB.id);
    await page.screenshot({path:join(h.evidence,'r5-customers-dialog-1586.png'),fullPage:true});await dialog.getByRole('button',{name:'保存设置',exact:true}).click();await dialog.getByRole('button',{name:'核对上次保存结果',exact:true}).click();await dialog.waitFor({state:'detached'});

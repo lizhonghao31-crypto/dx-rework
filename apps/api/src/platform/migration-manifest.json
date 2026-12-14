@@ -873,14 +873,6 @@
       "checksum": "7c121772680f272520fbf8dc9247499657dc3e09e3eab154007549ea38769de3"
     },
     {
-      "version": "0218_digital_production_identity",
-      "checksum": "f8b0d57fea1690f35a73d1f96660f9418f3984f708a89ffa5ee0c8625bbff1e0"
-    },
-    {
-      "version": "0219_digital_production_access",
-      "checksum": "c658d487c51af50a685a74ee2e171c2f1f36d9441e53cda73d6b0e5cad194274"
-    },
-    {
       "version": "0219_root_contract_content_edit",
       "checksum": "9b8a33ddc5b7b321138626edd1a93063260aa1c558ba5aaf0e79810cdc77b9b1"
     },
@@ -889,28 +881,12 @@
       "checksum": "0d9a6181b62b739a33f2e418adcddcd2ee6bf968b562ff7f82b16216e1e449d3"
     },
     {
-      "version": "0220_digital_production_tasks",
-      "checksum": "33c2091888b53ae3e386c448b9c10651fac59fbd047003894faa67c86db45f0c"
-    },
-    {
-      "version": "0221_digital_production_notifications",
-      "checksum": "f97b46f3e3bd86bf764e7a2d8d2f523c2d0ef07a207c35d7bed62c9f222d1bda"
-    },
-    {
       "version": "0221_sourcing_factory_change_crafts",
       "checksum": "0c4b9492ab5d6ac9ba813854dc048aadbfb71784ddd9a62b3a49346d7b2f9438"
     },
     {
-      "version": "0222_digital_development_documents",
-      "checksum": "d8f21da27b906eb9619ce651fb70cffd43dbc2be88c32bab4c5190855a248feb"
-    },
-    {
       "version": "0222_sourcing_cutting_approved_line_identity",
       "checksum": "b0bc27988643de5583e8aeb0901bf3879bdd8babe46fca9c40b9368fc3c3555a"
-    },
-    {
-      "version": "0223_digital_development_execution",
-      "checksum": "ee3427ba4cce450d3cffc464ddd5701fd651604a450a88e64087de5be54b14b7"
     },
     {
       "version": "0223_sourcing_factory_change_craft_names",
@@ -921,60 +897,28 @@
       "checksum": "c1005533652409d4b8b912b7399490b7926af417ce3eaf3b9388b46fc424bc53"
     },
     {
-      "version": "0224_digital_development_route",
-      "checksum": "5f57dc1202b50b172f2db8347647dfcda4c8c76c9ed17b634cf11a2799871244"
-    },
-    {
-      "version": "0225_digital_development_rounds",
-      "checksum": "299ac4b17ef8a618a4b740b8ffcc30d377b4c51ca6b1880dbe1e19d49514a6f3"
-    },
-    {
       "version": "0225_warehouse_supervisor_cutting_read",
       "checksum": "85ce0adb63cdba755011a53455bd9f7c762d9e5f0d5dd0157111c375b1d0d4b1"
-    },
-    {
-      "version": "0226_digital_production_budgets",
-      "checksum": "83432181bd2ee6d48ce44abb854edc554d4a0213a4a2b95301243226b35bd144"
     },
     {
       "version": "0226_external_revision_preserve_handler",
       "checksum": "fe2f6270307f7e80c47dfde4df1d8260b5166432a39256875b675e7444364a9e"
     },
     {
-      "version": "0227_digital_production_instructions",
-      "checksum": "bd40ce060768ee0449d9178113e4673002cdee6bf7c8ffd58cdca354ce0ca685"
-    },
-    {
       "version": "0227_qc_other_craft",
       "checksum": "2b4ee5e688926de2d9195e762140fe80ef6dba2ccdaa0cae6575c321426b0748"
-    },
-    {
-      "version": "0228_digital_bulk_preparation",
-      "checksum": "c50f93ea731b5e9e2b8cab781ad870bb53a1bef8271b913720d63d6efb5e7bb6"
     },
     {
       "version": "0228_sourcing_contract_return_cycles",
       "checksum": "86eec9b3696bade0d7eda97773f9f5a4636f6b38e891879e6882437c7f16cb4c"
     },
     {
-      "version": "0229_digital_bulk_cutting",
-      "checksum": "be60e800d1c513da9ae9e25463eba2a92d9ca69b86489f847269743d0e1672bb"
-    },
-    {
       "version": "0229_sourcing_price_reapplications",
       "checksum": "633964acebe30386ae7d3877268dcb7519944e387ffeb9707fa4d92e3b3cc857"
     },
     {
-      "version": "0230_digital_factory_flow",
-      "checksum": "1d1fe7d53d4f84f8d0fc28b3b4bd309928f99e2df3e589f749ce5948e3b4ed18"
-    },
-    {
       "version": "0230_sourcing_factory_change_current_quantity",
       "checksum": "4091340fdb842e866aec8b9f124c73c9d5e7086bd122677c144864355052e6bf"
-    },
-    {
-      "version": "0231_digital_order_closure",
-      "checksum": "b1698097af226f2c0a2a52fe5463f54365dde375fe45e40f4b11677b778ba782"
     },
     {
       "version": "0231_temporary_special_process_proxy_reporting",
@@ -985,400 +929,52 @@
       "checksum": "31d01d06ce698735c21b2e8b9ab5f2f1da29d2ceb0838a130320e32e2bbe6547"
     },
     {
-      "version": "0232_reconcile_contract_and_digital_histories",
-      "checksum": "e80fa66d9ae060a43430a8bed70513ecac17ae6daed729e307921fcae66b56c3"
+      "version": "0233_jiashun_contract_clerk",
+      "checksum": "39d8d12d3e70ee7f5b885299e87258c55fbc7ddafbadb198d2e03ac16597d7e2"
     },
     {
-      "version": "0233_manual_contract_template_provenance",
-      "checksum": "0e32998f7fabaf770e7a0eaaa7e9ef44063f3c5f0089f9a9672f1201407d7194"
+      "version": "0234_finance_cutting_readonly",
+      "checksum": "0b21e9a2494daf623836ebe0c0781936c20ae48391417ed96e0204b73c75d63a"
     },
     {
-      "version": "0234_receiving_packing_cutting_group",
-      "checksum": "626a799a577829a078f9d1993c5141e1f988b936d7800e159d36da08516cd635"
+      "version": "0235_sourcing_formal_style_uniqueness",
+      "checksum": "0590b9ff496a30fc6cfa4f325bec37c92acc8ae7997d7170ba308e7592e788fd"
     },
     {
-      "version": "0235_factory_change_contract_content",
-      "checksum": "997e7ae755456834d6818d259cd8dd2f864c6404a8fb476da3e7a4dcd4e98573"
+      "version": "0236_sourcing_contract_schedule_dates",
+      "checksum": "6354ce2c2e6d7e0bbdb4c7c983219e2bac44672206a6d41931e51ea532f0e2b4"
     },
     {
-      "version": "0236_factory_remainder_executions",
-      "checksum": "202f1392b72b22b5e011025c16b4a82d727260b8bcc27a989d768c1b241798c8"
+      "version": "0237_qc_independent_craft_quantities",
+      "checksum": "77ad0cc61d29ed8375f49ab6a1e50bd8a644c129e96735fa6eeedc29eb4f63d5"
     },
     {
-      "version": "0237_digital_po_identity_dates",
-      "checksum": "ec37ddecdd1d903f7fdd86f1c064d5186cfe15707462bcc7c2cca1099e2e43b2"
+      "version": "0238_qc_frozen_wage_process_name",
+      "checksum": "2e7eb41120a1e3749f1aab96677e8eb61f7bff472c4e7527ac133642d53c9a9d"
     },
     {
-      "version": "0238_digital_po_customer_requests",
-      "checksum": "536b93f7228d41103d39aa612aa9171a8387633dc4acbc46c3382a7aa1ae7b7f"
+      "version": "0239_qc_craft_receiving_quantity_priority",
+      "checksum": "cd89ee8ffa4855726f429c3560ea9601420d225028d89a717a1254947c74f7f7"
     },
     {
-      "version": "0239_sourcing_po_factory_dates",
-      "checksum": "709cc28049ca610a56cc98c2a55e4791eb7b3f4f192da1599b76eae45e1ca93d"
+      "version": "0240_receiving_packing_roles",
+      "checksum": "e6480ff14564db9e378c9c777ef19ad4f0a9225c37c2721b11a4b871c119c000"
     },
     {
-      "version": "0240_digital_merchandiser_handover",
-      "checksum": "ee01893516d6946d5d5c9dfeb97cb5b0458502581b1657425afa881deb9e5d3a"
+      "version": "0241_release_recovery_structure",
+      "checksum": "8837ae8b1792f1016788cf6f3188c22e8b9f671a17e09be578d568b252ceda23"
     },
     {
-      "version": "0241_contract_version_review_transfer_delivery",
-      "checksum": "70761c9c3011af9660d2a7bac0434eb862d907404de2a68ff6386c632eb9230e"
+      "version": "0242_release_development_initial",
+      "checksum": "e69c3970906ee8cc31abcc0b68a4afa2d7e4ef0def14a36e87a0695f54427078"
     },
     {
-      "version": "0242_warehouse_supervisor_digital_dispatch",
-      "checksum": "970d9bfac3cd416b6f600890bf99c7ccc7565614db65caa6a7d7618d02845104"
+      "version": "0243_release_handoff_initial",
+      "checksum": "09d7c11979969eb32dd458608f6539a58354e2f451f6a5d7f0ffb2c3ce6d3834"
     },
     {
-      "version": "0243_misc_order_stable_association",
-      "checksum": "da197c78527196f9dd70909433a16f3b358c00eb424d2e9bf2b7872181a615a5"
-    },
-    {
-      "version": "0244_development_sewing_result_attachments",
-      "checksum": "2ffcf0e87fce2365db8ddd1b5392059c49dd157e88b56d6e87041cdebdcde1b9"
-    },
-    {
-      "version": "0245_development_pattern_result_attachments",
-      "checksum": "0d0b85f6f13ba9962c9f4b6fad4bdb73bceafd5ced2202b32ae343a25083d695"
-    },
-    {
-      "version": "0246_development_round_arrangements",
-      "checksum": "13abe894f8ca7ddb532565cd939a591d6e6dc7e79db802157764c486a761dfd6"
-    },
-    {
-      "version": "0247_development_material_verification",
-      "checksum": "2b70ce27f139d95597ca06cad847e419f56e856a7fcaf8c1fe8ed80a8a3b3577"
-    },
-    {
-      "version": "0248_development_document_amendments",
-      "checksum": "5e7181b85079649a866a962848477997874c7b86ff9e2178db0e90cf352bdd08"
-    },
-    {
-      "version": "0249_shared_auxiliary_catalog",
-      "checksum": "6644394f11095233560b233ac22472f1b8cdb321a2b8999f8c666a4abde3df17"
-    },
-    {
-      "version": "0250_todo_content_reads",
-      "checksum": "146cc69ba897d7beafef88e3a4fd9d3e8411441fd672124db4c6c4576c79a038"
-    },
-    {
-      "version": "0251_contract_price_acceptance_bridge",
-      "checksum": "fcaddd8b378656f7ff65e994c809c6e981d093f0a27d108ed0e9877a2806ff11"
-    },
-    {
-      "version": "0252_digital_sla_configuration_snapshots",
-      "checksum": "2cc2dceefe7fc33ebab4e2fc5c05acf14164cbb8dd6456f45e181b2fa3ecffa7"
-    },
-    {
-      "version": "0253_digital_sla_plan_history",
-      "checksum": "cf60cfc2f2d1261550d38e14352596925bddd27c14218b08a9483ba412f1cc7c"
-    },
-    {
-      "version": "0254_digital_sla_policy_references",
-      "checksum": "791c0cb1f2d43297995560cc3716344d4907ca781738cb36a50c4165aeb3eee9"
-    },
-    {
-      "version": "0255_development_sla_enrollment",
-      "checksum": "b18621d1203982798c64ebbe88ea56c31bf7a04b09f886ceac697e1bee0aeec6"
-    },
-    {
-      "version": "0256_bulk_parallel_preparation",
-      "checksum": "b5cce8b4e7fec581356297f66132be3294640f46dcef24242df3e352cf08d35d"
-    },
-    {
-      "version": "0257_factory_batch_scope",
-      "checksum": "1b4757e82e72f455358a55aa1d64bea801b44cff67e8c2553f91e74f97cec45a"
-    },
-    {
-      "version": "0258_ship_sample_date_target",
-      "checksum": "80981f294af226fc562c2ac55d2f025eaf1a1f39c89bd32c5453b57b393d16e7"
-    },
-    {
-      "version": "0259_factory_production_qc_task",
-      "checksum": "96eb14ed8575fdc96dfb20741e4a52d7abb0936e6c831fe6c67bed48ae6ce5a5"
-    },
-    {
-      "version": "0260_digital_closure_owner_authority",
-      "checksum": "e1299660700d0718eb67ac8356117841327b05c91cfa01874dfbc71e76c6b371"
-    },
-    {
-      "version": "0261_factory_change_guard_history_convergence",
-      "checksum": "76b674ea3650ae8a73a346df323f4fb347b4b3fb3a7eab3c7337831c905b4703"
-    },
-    {
-      "version": "0262_acceptance_sla_clock",
-      "checksum": "3e690cf4e34bb8429692592685fe6b2d23f67d45616486ff2c8d93da8d73a98c"
-    },
-    {
-      "version": "0263_contract_business_ready_facts",
-      "checksum": "ddeacbaf10de93863201f46a3c62a85296aaee8d42d650863e4561fd7391fa96"
-    },
-    {
-      "version": "0264_production_reporting_business_calendar",
-      "checksum": "f28584627d1d587ca7bc29e98602977fb4161f1f012ba4c965db9377a8cef4a5"
-    },
-    {
-      "version": "0265_contract_return_business_time",
-      "checksum": "ea102e436b5d9c11350e72ca43ade97f976125014ad570baff5c081acd9932aa"
-    },
-    {
-      "version": "0266_new_flow_creation_context",
-      "checksum": "9683e62e89bcc0107d095983175e9d0e53ff07b64185429a2070bae45e27e528"
-    },
-    {
-      "version": "0267_customer_quotation_budget_basis",
-      "checksum": "a479699de440210e1ba7a5682e1f6e5d4f8e7a8d99f390b61bf7fdc9b891573f"
-    },
-    {
-      "version": "0268_development_technical_evidence",
-      "checksum": "151ef7cbe0208d5a657f3e3e21ee5f2e8fcea0f35cc16703be4ba5c5bae7b979"
-    },
-    {
-      "version": "0269_series_plans_short_lead",
-      "checksum": "879a472aea12a3eb1ab028ebd0615869537a6d598491c9b75877d19c5f795d5e"
-    },
-    {
-      "version": "0270_production_readiness_materials",
-      "checksum": "214566f2a63a79caa2c2fc024ee040ddd2b2a0dee05f26a617b45624f0ea2a6d"
-    },
-    {
-      "version": "0271_qc_production_progress",
-      "checksum": "cc03c853371ccdb7727564aaf332d7035143499f17a3ef15c44732e271b9d5b3"
-    },
-    {
-      "version": "0272_bulk_preshrink_instruction_choice",
-      "checksum": "de22f11faf29ec58c877278440ace0ec6852416f4a039125e822ddce7e1bd47f"
-    },
-    {
-      "version": "0273_bulk_preshrink_scoped_correction",
-      "checksum": "2e791df368bb48660b7970f6d6061edcb7598d8efc647be939cfe223d461a67a"
-    },
-    {
-      "version": "0274_production_analysis_results",
-      "checksum": "e1959ee9a29226808fe891b1903bb4c55facc3270abee8f21b01c58cfb1514fc"
-    },
-    {
-      "version": "0275_acceptance_control_sessions",
-      "checksum": "ccd793e5801fcd61010eaf83f8143e0640490879d643bcd7e7625e346db7fafc"
-    },
-    {
-      "version": "0276_sla_settings_drafts",
-      "checksum": "b7eeee181bc627aa00bed358f808888663643aee7d166908e6c9a6a85988046d"
-    },
-    {
-      "version": "0277_sla_draft_source_version",
-      "checksum": "3e4f96e66fdf6377dc1c9478f1f4c94907d3de432af0da67ed6d14c9eec8a7e9"
-    },
-    {
-      "version": "0278_journey_fact_read_model",
-      "checksum": "4dabefff025c63876f4678009e85d3636fe955c1725c34850ca10398f527cf72"
-    },
-    {
-      "version": "0279_journey_fact_incremental_updates",
-      "checksum": "199bf92cde8b5181aeef78ba1e04e9a0590cee3eb89fe8ef86fac4c46ef5bd0c"
-    },
-    {
-      "version": "0280_journey_selection_facts",
-      "checksum": "dfd64e16dec3de921b34aad2143295e8880bbde2bad6c77b5d8227e95720429e"
-    },
-    {
-      "version": "0281_fixed_timeline_adoptions",
-      "checksum": "01b13784d4df01c502051eb3c67ea1435ece301a6f9b871ec160ade40a02f4bc"
-    },
-    {
-      "version": "0282_journey_fixed_progress_selectors",
-      "checksum": "9d6029e6c8d4e1de7807ae1d0491f459ff76eedf935e4f4585ef31db4c6d9c76"
-    },
-    {
-      "version": "0283_sla_settings_sets",
-      "checksum": "e7b11b60ea8246b5676a2c5be42687344146b5e23fa15dfcfa70c59623dabf24"
-    },
-    {
-      "version": "0284_order_time_plan_versions",
-      "checksum": "6ef5d4698fc3d0de8f8fa190ea6f41ccd7b68e1317b51b51c4b72a83018a91a8"
-    },
-    {
-      "version": "0285_order_time_settings_and_merchandisers",
-      "checksum": "3c0377e586a2332d9699b389f8fbb491995e99a73377514715edca70de2feeab"
-    },
-    {
-      "version": "0286_order_time_requests",
-      "checksum": "9baea9ab2d0d44669bfeb3cb0a4dc2111594bcaa16b8bd5c8ee8272de8090d36"
-    },
-    {
-      "version": "0287_whole_order_deletion",
-      "checksum": "5581dcf209cb437df6aab5d3088cf18a3fc2f0572f7aa58708fc5348ed27ad4e"
-    },
-    {
-      "version": "0288_automatic_quotation_sources",
-      "checksum": "08f0097258194c19aaa42b215a5ea6dfafd7756e76d69a4bce203ebae930dce1"
-    },
-    {
-      "version": "0289_special_craft_library",
-      "checksum": "64d112ad1624be4fd0908b19ae62601178f9f84b34e0ef4fd1d23685f020d65e"
-    },
-    {
-      "version": "0290_bulk_washing",
-      "checksum": "34f0bfe7ef60ddf75cfc7c70dfa073107f035690d2533eafdf2be12316fa8eee"
-    },
-    {
-      "version": "0291_receiving_without_production_pilot",
-      "checksum": "7e7df6b9501ab0d967ff6f84f1bdebe12a6a096ceca08390a2e009e26d5c36f0"
-    },
-    {
-      "version": "0292_customer_comment_occurrences",
-      "checksum": "5c0098eadadbf3556f725d7c0972638e2c7ece4be8060ea141aee7a6be251a8b"
-    },
-    {
-      "version": "0293_budget_washing_fee_supplements",
-      "checksum": "e46efe87f57b35f394ad975964eb6a51f3c30874914c53873f1964a8e9bc82a7"
-    },
-    {
-      "version": "0294_receiving_correction_provenance",
-      "checksum": "109b9cfdafdd471cf89b40129b6a96c1d501bdefd046d69983aca2d726f83168"
-    },
-    {
-      "version": "0295_order_time_rewash_input",
-      "checksum": "ae1c5deffe295987716fd5792b0247b946f2aac4ac94a273938ec08101d0faae"
-    },
-    {
-      "version": "0296_development_first_publication",
-      "checksum": "c6ae660cfc41c3f8174df90f9e695c12ddee794f39600bfc765142ae18e297d5"
-    },
-    {
-      "version": "0297_preorder_preparation_material_evidence",
-      "checksum": "f188b2cf2693f61931c82b104f83dc3453434792c11f319491b1abaab7f82a4f"
-    },
-    {
-      "version": "0298_designer_workbench_commercial_policy",
-      "checksum": "fa5279cb377bc0e99df0eb72842188538d73b817f82b74747888ece961351896"
-    },
-    {
-      "version": "0299_auxiliary_catalog_reference_pricing",
-      "checksum": "755456b91d30fa6087540bab940d9da8d24c615da3619637dc28e596ea930f24"
-    },
-    {
-      "version": "0300_workbench_quotation_review",
-      "checksum": "db9558b3ca328b786104ce3e153a4e6bda0233bd685d9b1f31400a0631ae693a"
-    },
-    {
-      "version": "0301_secondary_craft_quotation_approval",
-      "checksum": "5b95f261516b20be6be19616bf3d3833a7a1a8fe8773ab18ac793ccc8ab5a60c"
-    },
-    {
-      "version": "0302_digital_order_number_identity",
-      "checksum": "94fd8957f69a41ab8c37a098a0a3413afcb5ed08cf7270171087a0a7808f498e"
-    },
-    {
-      "version": "0303_workbench_preorder_publication",
-      "checksum": "464cecb0116dcfad25b6b39f0ad34b5aac3465b02c73b205f7c5ac36c882528a"
-    },
-    {
-      "version": "0304_development_draft_discard",
-      "checksum": "a094213bd8c0d25047dd2622b1221f614d11782e3feeb7202e9418c707f1bad5"
-    },
-    {
-      "version": "0305_secondary_craft_decision_authority",
-      "checksum": "61b95671c30399e24607976bfd6482c89f2f4c0d054e2ceed1af06449025721d"
-    },
-    {
-      "version": "0306_development_revision_comment_adoptions",
-      "checksum": "64cf8e49214db110cb14e82125dff0175b782efa6118d5ef2126db96018dbe4f"
-    },
-    {
-      "version": "0307_craft_quality_quantity_scope",
-      "checksum": "f228ff036180c738c3ba49b0492d8ec78fea3813e136afebbc6932e87fedcf92"
-    },
-    {
-      "version": "0308_rework_original_craft_quality_source",
-      "checksum": "5bf02a80748d37b4b704f59ac4591f33c0f0a768e16f24a3a772d95f5a347fe0"
-    },
-    {
-      "version": "0309_original_external_craft_configuration",
-      "checksum": "dec944ce2860cb8e3ab4ea1390a192a3b0c2a1c2559ba1aaf73ec7c1e8820689"
-    },
-    {
-      "version": "0310_original_external_craft_final_quantity",
-      "checksum": "1b3318acb4c3404ef031dfccf60e9ff42ad982b511bcc1eb97c8a84d263e4949"
-    },
-    {
-      "version": "0311_internal_craft_quality_reinspection",
-      "checksum": "a48d22d7729b3c460ddfaa8308c5172b814bdfc979e6167d3e3a8f4a90f3a27f"
-    },
-    {
-      "version": "0312_original_garment_quality_rework",
-      "checksum": "b9739700ff20970d5ae5a483d5f73178861a6ffe2436c036694ec09a1ceae954"
-    },
-    {
-      "version": "0313_external_craft_repair_continuation",
-      "checksum": "dbaaacbc6a45910c2d4a6a179573f0ff44d2253990e33374936de97f74ea9587"
-    },
-    {
-      "version": "0314_sourcing_adopt_confirmed_ie_basis",
-      "checksum": "c01f37f79a1b98b9dfbe59f578c922ac083c50d36c3bf8e39541479f93867617"
-    },
-    {
-      "version": "0315_development_comment_revision_lineage",
-      "checksum": "d4cda855dcf22b3068205f94b0f079dfed07a910ae38be18fc643eaa2c6fe082"
-    },
-    {
-      "version": "0316_sourcing_contract_generation_attempts",
-      "checksum": "6cb9d8181ba45e3118195d5f91d636687e35f1a530687c041ce685ef3c886d56"
-    },
-    {
-      "version": "0317_development_draft_discard_ownership",
-      "checksum": "efa65d62b825972ac82f9db2c4ef4aac4c15b47f3c2ff6e29dabfb54b4730a87"
-    },
-    {
-      "version": "0318_development_designer_corrections",
-      "checksum": "2977a62217d56de4731444a16e4db32535b3e590d833fc913ee668680411e44d"
-    },
-    {
-      "version": "0319_warehouse_receipt_reconciliation",
-      "checksum": "ba29fc32cf8cc11f524488b0e369c2c92d0f52b1fd5d41860943ff89327eca5d"
-    },
-    {
-      "version": "0320_warehouse_receipt_cutover",
-      "checksum": "426a59c94a9f7a6619c5e8626330ee245b12284e83d158a093a87e8a616803f3"
-    },
-    {
-      "version": "0321_development_draft_review_inbox",
-      "checksum": "db5b41e1384f5772d74f25d1f705d8852f2b3229381ab2b181304c359b1e6916"
-    },
-    {
-      "version": "0322_development_draft_withdraw_discard",
-      "checksum": "733cdac9dd5e11ba7a7a43c5d45ea35c7030fb40e9cae659900f1f798b7ffecf"
-    },
-    {
-      "version": "0323_development_draft_discard_policy",
-      "checksum": "faa4c3565140514b75eb1566b637f77b462363705d3ed8fc21b2a719778ad458"
-    },
-    {
-      "version": "0324_secondary_craft_rework_pricing",
-      "checksum": "16a1488c5c21b1eab369f14827908712a163eff1aa7c884525aa7ebd7a0fd30c"
-    },
-    {
-      "version": "0325_development_craft_handover",
-      "checksum": "f235c1e12e2726385f882db6a2b13fa83e943563c5952eddaf9a055b34179e4e"
-    },
-    {
-      "version": "0326_development_print_sheets",
-      "checksum": "364af3ca877e12ecc6ffbfbe08ffaa838c698a9989c006811132779dd1494438"
-    },
-    {
-      "version": "0327_factory_return_qc_photo_scope",
-      "checksum": "6b3d86132e26c742c5b0131884922fb65c27d98df2a906496770c7fbe9bc5e93"
-    },
-    {
-      "version": "0328_development_first_publish_numbering",
-      "checksum": "50f98cf2d9ea8748bae2d25e69e9ebc83d14a6ebbc565496eea585d8ef735a6c"
-    },
-    {
-      "version": "0329_development_preorder_conversion",
-      "checksum": "07749718a32f113b680eee337e663ec2a4624dba358c0a72c036c4afdae57cf4"
-    },
-    {
-      "version": "0330_development_same_order_board_brief",
-      "checksum": "79836b89ea476baed6e4cd33950154794ce5663ac92ac75415a713c5b097c35e"
+      "version": "0244_release_auxiliary_catalog_access",
+      "checksum": "7a7eaab1e973b5288bca12b91f238e7a4dc6c80d1595ba6afd54e591f372fb3c"
     }
   ]
 }

@@ -1,3 +1,4 @@
+import { releaseSqlUrl } from '../helpers/release-history.mjs';
 import { applySlaPolicyFixture } from "../helpers/sla-policy-fixture.js";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -7,7 +8,7 @@ import { digitalSlaDefaults, resolveDigitalSlaSnapshot } from "../../packages/co
 import { evaluateSlaPlan, type SlaPlan } from "../../packages/domain/src/digital-sla-plan.js";
 import { SlaConfigurationRepository, SlaVersionConflict } from "../../apps/api/src/production-platform/sla-configuration-repository.js";
 import { SlaPlanRepository } from "../../apps/api/src/production-platform/sla-plan-repository.js";
-import { ownedPostgresSchema } from "../helpers/owned-postgres-schema.js";
+import { ownedPostgresSchema, createOwnedPostgresSchema, dropOwnedPostgresSchema } from "../helpers/owned-postgres-schema.js";
 import { applyOrderCreationEvidence, orderCreationSlaEvidence } from "../../apps/api/src/production-platform/sla-order-evidence.js";
 
 const url = process.env.TEST_DATABASE_URL, run = url ? describe : describe.skip;
@@ -29,9 +30,9 @@ run("SLA P0, formal versions and observed facts", () => {
     catch (error) { await c.query("ROLLBACK"); throw error; } finally { c.release(); }
   };
   beforeAll(async () => {
-    await admin.query(`CREATE SCHEMA ${schema}`);
+    await createOwnedPostgresSchema(admin, schema);
     for (const name of ["0001_platform_foundation.sql", "0002_dingtalk_identity_access.sql", "0216_digital_production_order_roots.sql", "0252_digital_sla_configuration_snapshots.sql", "0253_digital_sla_plan_history.sql"])
-      await db.query(await readFile(new URL(`../../apps/api/migrations/${name}`, import.meta.url), "utf8"));
+      await db.query(await readFile(releaseSqlUrl(`${name}`), "utf8"));
     await applySlaPolicyFixture(db);
     await db.query("INSERT INTO app_users(id,display_name,enabled) VALUES($1,'isolated plan fixture',true)", [actorId]);
     await db.query("INSERT INTO production_order_roots(production_order_id,workflow_generation,created_by) VALUES($1,'digital_production_v1',$2)", [orderId, actorId]);
@@ -40,7 +41,7 @@ run("SLA P0, formal versions and observed facts", () => {
     snapshotId = (await tx(c => new SlaConfigurationRepository(c).appendOrder({ orderId, expectedRevision: 0, configurationId: config.configurationId,
       snapshot: resolveDigitalSlaSnapshot({ version: config.version, values: config.values }), actorId, reason: "fixture enrollment", requestKey: randomUUID() }))).snapshotId;
   });
-  afterAll(async () => { await db.end(); await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); await admin.end(); });
+  afterAll(async () => { await db.end(); await dropOwnedPostgresSchema(admin, schema); await admin.end(); });
   it("saves exactly one P0 under concurrency, with retry and immutable real audit time", async () => {
     const input = { orderId, expectedRevision: 0, snapshotId, plan: p, time: time(0), actorId, reason: "first plan", requestKey: randomUUID() };
     const attempts = await Promise.allSettled([tx(c => new SlaPlanRepository(c).appendPlan(input)), tx(c => new SlaPlanRepository(c).appendPlan({ ...input, requestKey: randomUUID() }))]);

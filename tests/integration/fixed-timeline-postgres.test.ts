@@ -1,3 +1,4 @@
+import { releaseSqlUrl } from '../helpers/release-history.mjs';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import type {PoolClient} from 'pg';
@@ -58,11 +59,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  beforeAll(async()=>{
   f=await businessAnchorFixture(url!,{throughVersion:'0280_journey_selection_facts'});
   await applyOrderMerchandiserFixture(f.db,true);
-  await f.db.query(await readFile(new URL('../../apps/api/migrations/0281_fixed_timeline_adoptions.sql',import.meta.url),'utf8'));
-  await f.db.query(await readFile(new URL('../../apps/api/migrations/0282_journey_fixed_progress_selectors.sql',import.meta.url),'utf8'));
+  await f.db.query(await readFile(releaseSqlUrl('0281_fixed_timeline_adoptions.sql'),'utf8'));
+  await f.db.query(await readFile(releaseSqlUrl('0282_journey_fixed_progress_selectors.sql'),'utf8'));
   // The old timeline schema is intentional, but its terminal-dispatch cases
   // still use the current original approval and contract generation service.
-  await f.db.query(await readFile(new URL('../../apps/api/migrations/0316_sourcing_contract_generation_attempts.sql',import.meta.url),'utf8'));
+  await f.db.query(await readFile(releaseSqlUrl('0316_sourcing_contract_generation_attempts.sql'),'utf8'));
   expect((await f.db.query("SELECT current_setting('is_superuser') AS superuser")).rows[0].superuser).toBe('off');
   scene=await f.scene('2026-11-09T08:00:00.000Z');
  });

@@ -1039,7 +1039,7 @@ export class SourcingService {
   }
   async reviseStyles(actor: TrustedActorContext, sourcingCaseId: string, input: ReviseSourcingStyles, key: string): Promise<Result<SourcingCaseSummary>> {
     const parsed = ReviseSourcingStylesSchema.safeParse(input);
-    if (!parsed.success || !UUID_PATTERN.test(sourcingCaseId)) fail("款号修改信息无效");
+    if (!parsed.success || !UUID_PATTERN.test(sourcingCaseId)) fail(parsed.error?.issues[0]?.message ?? "款号修改信息无效");
     const root = actor.actorRoles.includes(ROOT_ROLE);
     const caps = actor.authorizationCapabilities ?? [actor.authorizationCapability];
     const manager = actor.actorRoles.includes(MANAGEMENT_DECISION_ROLE) && caps.includes(MANAGEMENT_DECISION_CAPABILITY);

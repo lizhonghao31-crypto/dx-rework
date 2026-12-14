@@ -23,95 +23,6 @@
     ],
     "sequences": []
   },
-  "0218_digital_production_identity": {
-    "checksum": "f8b0d57fea1690f35a73d1f96660f9418f3984f708a89ffa5ee0c8625bbff1e0",
-    "tables": [
-      "digital_production_child_lines",
-      "digital_production_child_links",
-      "digital_production_commands",
-      "digital_production_orders",
-      "digital_production_po_lines",
-      "digital_production_sources"
-    ],
-    "functions": [],
-    "references": [
-      "app_users",
-      "cutting_orders",
-      "digital_production_child_links",
-      "digital_production_customers",
-      "digital_production_orders",
-      "digital_production_po_lines",
-      "digital_production_sources",
-      "pattern_room_orders",
-      "production_order_roots",
-      "receiving_receipts",
-      "rework_orders",
-      "sourcing_cases",
-      "sourcing_production_orders"
-    ],
-    "insert": [
-      "digital_production_customers"
-    ],
-    "update": [],
-    "creates": [
-      "digital_production_child_lines",
-      "digital_production_child_links",
-      "digital_production_commands",
-      "digital_production_customers",
-      "digital_production_orders",
-      "digital_production_po_lines",
-      "digital_production_po_sizes",
-      "digital_production_sources"
-    ],
-    "execute": [
-      "guard_digital_child_sourcing",
-      "guard_digital_order_identity",
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": []
-  },
-  "0219_digital_production_access": {
-    "checksum": "c658d487c51af50a685a74ee2e171c2f1f36d9441e53cda73d6b0e5cad194274",
-    "tables": [
-      "business_roles",
-      "capability_catalog",
-      "digital_production_customers",
-      "digital_production_delegations",
-      "digital_production_delivery_decisions",
-      "digital_production_delivery_requests",
-      "digital_production_task_access",
-      "role_capabilities"
-    ],
-    "functions": [],
-    "references": [
-      "app_users",
-      "business_roles",
-      "digital_production_delivery_requests",
-      "digital_production_orders",
-      "digital_production_sources",
-      "digital_production_task_access"
-    ],
-    "insert": [
-      "business_roles",
-      "role_capabilities"
-    ],
-    "update": [
-      "business_roles",
-      "capability_catalog"
-    ],
-    "creates": [
-      "digital_production_delegations",
-      "digital_production_delivery_decisions",
-      "digital_production_delivery_requests",
-      "digital_production_task_access"
-    ],
-    "execute": [
-      "digital_delegation_revoke_only",
-      "digital_task_access_identity_guard",
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": []
-  },
   "0219_root_contract_content_edit": {
     "checksum": "9b8a33ddc5b7b321138626edd1a93063260aa1c558ba5aaf0e79810cdc77b9b1",
     "tables": [
@@ -144,85 +55,6 @@
     "execute": [],
     "sequences": []
   },
-  "0220_digital_production_tasks": {
-    "checksum": "33c2091888b53ae3e386c448b9c10651fac59fbd047003894faa67c86db45f0c",
-    "tables": [
-      "digital_production_deadline_policies",
-      "digital_production_deadline_revisions",
-      "digital_production_event_intents",
-      "digital_production_task_access",
-      "digital_production_task_events",
-      "digital_production_tasks"
-    ],
-    "functions": [],
-    "references": [
-      "app_users",
-      "digital_production_deadline_policies",
-      "digital_production_orders",
-      "digital_production_sources",
-      "digital_production_task_access",
-      "digital_production_task_events",
-      "digital_production_tasks",
-      "production_order_node_clocks"
-    ],
-    "insert": [
-      "digital_production_deadline_policies"
-    ],
-    "update": [],
-    "creates": [
-      "digital_production_deadline_policies",
-      "digital_production_deadline_revisions",
-      "digital_production_event_intents",
-      "digital_production_resource_lifecycle",
-      "digital_production_task_conditions",
-      "digital_production_task_dependencies",
-      "digital_production_task_events",
-      "digital_production_tasks"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": [
-      {
-        "name": "digital_production_deadline_revisions_revision_id_seq",
-        "table": "digital_production_deadline_revisions",
-        "column": "revision_id"
-      }
-    ]
-  },
-  "0221_digital_production_notifications": {
-    "checksum": "f97b46f3e3bd86bf764e7a2d8d2f523c2d0ef07a207c35d7bed62c9f222d1bda",
-    "tables": [
-      "digital_production_event_intents",
-      "digital_production_notification_events",
-      "digital_production_notification_receipts"
-    ],
-    "functions": [],
-    "references": [
-      "app_users",
-      "digital_production_deadline_revisions",
-      "digital_production_event_intents",
-      "digital_production_notification_events",
-      "digital_production_tasks"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_production_notification_events",
-      "digital_production_notification_projection",
-      "digital_production_notification_receipts"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": [
-      {
-        "name": "digital_production_event_intents_notification_sequence_seq",
-        "table": "digital_production_event_intents",
-        "column": "notification_sequence"
-      }
-    ]
-  },
   "0221_sourcing_factory_change_crafts": {
     "checksum": "0c4b9492ab5d6ac9ba813854dc048aadbfb71784ddd9a62b3a49346d7b2f9438",
     "tables": [
@@ -237,43 +69,6 @@
     "creates": [],
     "execute": [],
     "sequences": []
-  },
-  "0222_digital_development_documents": {
-    "checksum": "d8f21da27b906eb9619ce651fb70cffd43dbc2be88c32bab4c5190855a248feb",
-    "tables": [
-      "digital_development_attachment_bindings",
-      "digital_development_documents",
-      "digital_development_material_events",
-      "digital_production_notification_events"
-    ],
-    "functions": [],
-    "references": [
-      "app_users",
-      "attachments",
-      "digital_development_documents",
-      "digital_production_notification_events",
-      "digital_production_sources",
-      "digital_production_tasks"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_development_attachment_bindings",
-      "digital_development_documents",
-      "digital_development_material_events",
-      "digital_development_notices"
-    ],
-    "execute": [
-      "guard_digital_development_publication",
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": [
-      {
-        "name": "digital_development_material_events_sequence_seq",
-        "table": "digital_development_material_events",
-        "column": "sequence"
-      }
-    ]
   },
   "0222_sourcing_cutting_approved_line_identity": {
     "checksum": "b0bc27988643de5583e8aeb0901bf3879bdd8babe46fca9c40b9368fc3c3555a",
@@ -290,39 +85,6 @@
     "creates": [],
     "execute": [],
     "sequences": []
-  },
-  "0223_digital_development_execution": {
-    "checksum": "ee3427ba4cce450d3cffc464ddd5701fd651604a450a88e64087de5be54b14b7",
-    "tables": [
-      "digital_development_execution_facts",
-      "digital_development_upload_purposes"
-    ],
-    "functions": [],
-    "references": [
-      "app_users",
-      "attachments",
-      "digital_production_sources",
-      "digital_production_tasks"
-    ],
-    "insert": [
-      "digital_production_deadline_policies"
-    ],
-    "update": [],
-    "creates": [
-      "digital_development_dispatch",
-      "digital_development_execution_facts",
-      "digital_development_upload_purposes"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": [
-      {
-        "name": "digital_development_execution_facts_sequence_seq",
-        "table": "digital_development_execution_facts",
-        "column": "sequence"
-      }
-    ]
   },
   "0223_sourcing_factory_change_craft_names": {
     "checksum": "a374629a47ed1c233816ad98083f6de924f0964eb7c3ef2dbca184dc1d8b44d0",
@@ -363,62 +125,6 @@
     ],
     "sequences": []
   },
-  "0224_digital_development_route": {
-    "checksum": "5f57dc1202b50b172f2db8347647dfcda4c8c76c9ed17b634cf11a2799871244",
-    "tables": [
-      "digital_development_pattern_links",
-      "digital_development_route_facts"
-    ],
-    "functions": [],
-    "references": [
-      "app_users",
-      "digital_production_sources",
-      "digital_production_tasks",
-      "pattern_room_orders"
-    ],
-    "insert": [
-      "digital_production_deadline_policies"
-    ],
-    "update": [],
-    "creates": [
-      "digital_development_pattern_links",
-      "digital_development_route_facts"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": [
-      {
-        "name": "digital_development_route_facts_sequence_seq",
-        "table": "digital_development_route_facts",
-        "column": "sequence"
-      }
-    ]
-  },
-  "0225_digital_development_rounds": {
-    "checksum": "299ac4b17ef8a618a4b740b8ffcc30d377b4c51ca6b1880dbe1e19d49514a6f3",
-    "tables": [
-      "digital_development_material_events",
-      "digital_development_notices",
-      "digital_development_rounds"
-    ],
-    "functions": [],
-    "references": [
-      "app_users",
-      "digital_production_sources",
-      "digital_production_tasks"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_development_round_drafts",
-      "digital_development_rounds"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": []
-  },
   "0225_warehouse_supervisor_cutting_read": {
     "checksum": "85ce0adb63cdba755011a53455bd9f7c762d9e5f0d5dd0157111c375b1d0d4b1",
     "tables": [
@@ -439,38 +145,6 @@
     "execute": [],
     "sequences": []
   },
-  "0226_digital_production_budgets": {
-    "checksum": "83432181bd2ee6d48ce44abb854edc554d4a0213a4a2b95301243226b35bd144",
-    "tables": [
-      "digital_budget_attachment_bindings",
-      "digital_budget_versions",
-      "sourcing_cases"
-    ],
-    "functions": [],
-    "references": [
-      "app_users",
-      "attachments",
-      "digital_budget_versions",
-      "digital_production_orders",
-      "digital_production_tasks"
-    ],
-    "insert": [
-      "digital_production_deadline_policies"
-    ],
-    "update": [],
-    "creates": [
-      "digital_budget_attachment_bindings",
-      "digital_budget_documents",
-      "digital_budget_image_copies",
-      "digital_budget_preparations",
-      "digital_budget_versions"
-    ],
-    "execute": [
-      "guard_budget_sourcing_generation",
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": []
-  },
   "0226_external_revision_preserve_handler": {
     "checksum": "fe2f6270307f7e80c47dfde4df1d8260b5166432a39256875b675e7444364a9e",
     "tables": [],
@@ -483,38 +157,6 @@
     "update": [],
     "creates": [],
     "execute": [],
-    "sequences": []
-  },
-  "0227_digital_production_instructions": {
-    "checksum": "bd40ce060768ee0449d9178113e4673002cdee6bf7c8ffd58cdca354ce0ca685",
-    "tables": [
-      "digital_instruction_attachment_bindings",
-      "digital_instruction_date_decisions",
-      "digital_instruction_date_requests",
-      "digital_instruction_versions",
-      "digital_production_notification_events"
-    ],
-    "functions": [],
-    "references": [
-      "app_users",
-      "attachments",
-      "digital_instruction_date_requests",
-      "digital_production_notification_events",
-      "digital_production_orders"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_instruction_attachment_bindings",
-      "digital_instruction_date_decisions",
-      "digital_instruction_date_requests",
-      "digital_instruction_documents",
-      "digital_instruction_notices",
-      "digital_instruction_versions"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
     "sequences": []
   },
   "0227_qc_other_craft": {
@@ -533,500 +175,6 @@
     "update": [],
     "creates": [],
     "execute": [],
-    "sequences": []
-  },
-  "0228_digital_bulk_preparation": {
-    "checksum": "c50f93ea731b5e9e2b8cab781ad870bb53a1bef8271b913720d63d6efb5e7bb6",
-    "tables": [
-      "digital_bulk_preparation_facts",
-      "digital_bulk_preparations"
-    ],
-    "functions": [
-      "guard_cutting_record_creation"
-    ],
-    "references": [
-      "app_users",
-      "digital_bulk_preparations",
-      "digital_instruction_versions",
-      "digital_production_orders",
-      "digital_production_sources",
-      "digital_production_tasks",
-      "sourcing_approval_snapshots"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_bulk_dispatch",
-      "digital_bulk_preparation_facts",
-      "digital_bulk_preparations"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": []
-  },
-  "0229_digital_bulk_cutting": {
-    "checksum": "be60e800d1c513da9ae9e25463eba2a92d9ca69b86489f847269743d0e1672bb",
-    "tables": [
-      "digital_bulk_cutting_completions"
-    ],
-    "functions": [
-      "guard_cutting_record_creation",
-      "guard_sourcing_style_revision"
-    ],
-    "references": [
-      "app_users",
-      "digital_bulk_preparations",
-      "digital_production_orders",
-      "digital_production_tasks"
-    ],
-    "insert": [
-      "digital_production_deadline_policies"
-    ],
-    "update": [],
-    "creates": [
-      "digital_bulk_cutting_completions"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": []
-  },
-  "0230_digital_factory_flow": {
-    "checksum": "1d1fe7d53d4f84f8d0fc28b3b4bd309928f99e2df3e589f749ce5948e3b4ed18",
-    "tables": [
-      "digital_factory_facts",
-      "digital_factory_qc",
-      "digital_factory_routes"
-    ],
-    "functions": [
-      "guard_sourcing_production_creation"
-    ],
-    "references": [
-      "app_users",
-      "digital_bulk_cutting_completions",
-      "digital_factory_facts",
-      "digital_factory_routes",
-      "digital_production_orders",
-      "digital_production_po_lines"
-    ],
-    "insert": [
-      "digital_production_deadline_policies"
-    ],
-    "update": [],
-    "creates": [
-      "digital_factory_facts",
-      "digital_factory_qc",
-      "digital_factory_routes"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": [
-      {
-        "name": "digital_factory_qc_sequence_seq",
-        "table": "digital_factory_qc",
-        "column": "sequence"
-      }
-    ]
-  },
-  "0231_digital_order_closure": {
-    "checksum": "b1698097af226f2c0a2a52fe5463f54365dde375fe45e40f4b11677b778ba782",
-    "tables": [
-      "digital_order_closures"
-    ],
-    "functions": [],
-    "references": [
-      "app_users",
-      "audit_events",
-      "digital_production_orders"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_order_closures"
-    ],
-    "execute": [
-      "guard_digital_special_closure",
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": []
-  },
-  "0232_reconcile_contract_and_digital_histories": {
-    "checksum": "e80fa66d9ae060a43430a8bed70513ecac17ae6daed729e307921fcae66b56c3",
-    "tables": [],
-    "functions": [],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0233_manual_contract_template_provenance": {
-    "checksum": "0e32998f7fabaf770e7a0eaaa7e9ef44063f3c5f0089f9a9672f1201407d7194",
-    "tables": [],
-    "functions": [
-      "guard_sourcing_contract_information_refresh"
-    ],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0234_receiving_packing_cutting_group": {
-    "checksum": "626a799a577829a078f9d1993c5141e1f988b936d7800e159d36da08516cd635",
-    "tables": [],
-    "functions": [
-      "guard_receiving_packing_revision_insert"
-    ],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0235_factory_change_contract_content": {
-    "checksum": "997e7ae755456834d6818d259cd8dd2f864c6404a8fb476da3e7a4dcd4e98573",
-    "tables": [],
-    "functions": [
-      "guard_sourcing_contract_content_creation"
-    ],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0236_factory_remainder_executions": {
-    "checksum": "202f1392b72b22b5e011025c16b4a82d727260b8bcc27a989d768c1b241798c8",
-    "tables": [
-      "sourcing_production_reports",
-      "sourcing_production_transitions",
-      "sourcing_production_shipments",
-      "sourcing_production_progress_snapshots",
-      "sourcing_production_receipt_links",
-      "sourcing_finance_reconciliations",
-      "sourcing_case_transitions"
-    ],
-    "functions": [
-      "guard_sourcing_factory_change_request_insert",
-      "guard_sourcing_decision_insert",
-      "guard_sourcing_production_report",
-      "guard_sourcing_production_execution",
-      "guard_sourcing_production_transition",
-      "guard_sourcing_production_shipment",
-      "capture_sourcing_production_progress",
-      "guard_sourcing_production_progress_snapshot",
-      "guard_sourcing_production_receipt_link",
-      "guard_sourcing_reconciliation_insert",
-      "guard_sourcing_current_contract"
-    ],
-    "references": [
-      "sourcing_decisions",
-      "sourcing_production_orders",
-      "sourcing_production_factory_transfers",
-      "sourcing_production_shipments",
-      "sourcing_approval_snapshots",
-      "sourcing_approval_snapshot_lines",
-      "sourcing_contract_documents",
-      "sourcing_contract_content_overrides",
-      "sourcing_production_lines"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "sourcing_production_factory_transfers",
-      "sourcing_production_factory_transfer_lines"
-    ],
-    "execute": [
-      "reject_operation_event_mutation"
-    ],
-    "sequences": []
-  },
-  "0237_digital_po_identity_dates": {
-    "checksum": "ec37ddecdd1d903f7fdd86f1c064d5186cfe15707462bcc7c2cca1099e2e43b2",
-    "tables": [
-      "digital_production_po_lines"
-    ],
-    "functions": [],
-    "references": [
-      "audit_events",
-      "app_users",
-      "digital_production_po_lines"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_po_date_changes"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable",
-      "guard_digital_po_number_identity",
-      "guard_digital_po_date_change",
-      "guard_digital_po_date_commit",
-      "guard_digital_po_date_effective"
-    ],
-    "sequences": []
-  },
-  "0238_digital_po_customer_requests": {
-    "checksum": "536b93f7228d41103d39aa612aa9171a8387633dc4acbc46c3382a7aa1ae7b7f",
-    "tables": [],
-    "functions": [],
-    "references": [
-      "digital_production_orders",
-      "app_users",
-      "audit_events",
-      "digital_production_po_lines"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_po_customer_requests",
-      "digital_po_customer_request_lines",
-      "digital_po_customer_decisions"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable",
-      "guard_digital_po_customer_request_commit",
-      "guard_digital_po_customer_line_insert",
-      "guard_digital_po_customer_decision_commit"
-    ],
-    "sequences": []
-  },
-  "0239_sourcing_po_factory_dates": {
-    "checksum": "709cc28049ca610a56cc98c2a55e4791eb7b3f4f192da1599b76eae45e1ca93d",
-    "tables": [
-      "sourcing_contract_content_overrides"
-    ],
-    "functions": [
-      "sourcing_effective_delivery_date",
-      "sourcing_contract_content_for_factory_change"
-    ],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [
-      "guard_sourcing_contract_po_dates"
-    ],
-    "sequences": []
-  },
-  "0240_digital_merchandiser_handover": {
-    "checksum": "ee01893516d6946d5d5c9dfeb97cb5b0458502581b1657425afa881deb9e5d3a",
-    "tables": [],
-    "functions": [
-      "guard_rework_todos_update",
-      "project_todo_external_lifecycle",
-      "guard_sourcing_case_correction",
-      "guard_sourcing_style_revision"
-    ],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [
-      "digital_merchandiser_todo_transfer",
-      "digital_sourcing_current_merchandiser",
-      "digital_sourcing_actor_can_write"
-    ],
-    "sequences": []
-  },
-  "0241_contract_version_review_transfer_delivery": {
-    "checksum": "70761c9c3011af9660d2a7bac0434eb862d907404de2a68ff6386c632eb9230e",
-    "tables": [
-      "sourcing_case_transitions",
-      "sourcing_factory_change_requests",
-      "sourcing_approval_snapshots"
-    ],
-    "functions": [
-      "guard_sourcing_contract_content_creation",
-      "guard_sourcing_transition_insert",
-      "sourcing_effective_delivery_date",
-      "sourcing_contract_content_for_factory_change",
-      "guard_digital_po_date_change",
-      "guard_sourcing_contract_information_refresh"
-    ],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [
-      "guard_sourcing_transfer_delivery_request",
-      "guard_sourcing_transfer_delivery_approval",
-      "sourcing_authorized_transfer_po_snapshot",
-      "sourcing_po_factory_date_locked"
-    ],
-    "sequences": []
-  },
-  "0242_warehouse_supervisor_digital_dispatch": {
-    "checksum": "970d9bfac3cd416b6f600890bf99c7ccc7565614db65caa6a7d7618d02845104",
-    "tables": [],
-    "functions": [
-      "guard_sourcing_production_creation"
-    ],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0243_misc_order_stable_association": {
-    "checksum": "da197c78527196f9dd70909433a16f3b358c00eb424d2e9bf2b7872181a615a5",
-    "tables": [
-      "pattern_room_orders"
-    ],
-    "functions": [],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0244_development_sewing_result_attachments": {
-    "checksum": "2ffcf0e87fce2365db8ddd1b5392059c49dd157e88b56d6e87041cdebdcde1b9",
-    "tables": [
-      "digital_development_upload_purposes"
-    ],
-    "functions": [],
-    "references": [
-      "digital_production_tasks"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0245_development_pattern_result_attachments": {
-    "checksum": "0d0b85f6f13ba9962c9f4b6fad4bdb73bceafd5ced2202b32ae343a25083d695",
-    "tables": [
-      "digital_development_upload_purposes"
-    ],
-    "functions": [],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0246_development_round_arrangements": {
-    "checksum": "13abe894f8ca7ddb532565cd939a591d6e6dc7e79db802157764c486a761dfd6",
-    "tables": [
-      "digital_development_round_arrangements"
-    ],
-    "functions": [],
-    "references": [
-      "app_users",
-      "digital_production_sources"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_development_round_arrangements"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": []
-  },
-  "0247_development_material_verification": {
-    "checksum": "2b70ce27f139d95597ca06cad847e419f56e856a7fcaf8c1fe8ed80a8a3b3577",
-    "tables": [
-      "digital_development_material_verifications"
-    ],
-    "functions": [],
-    "references": [
-      "app_users",
-      "digital_production_sources",
-      "digital_production_tasks"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_development_material_verifications"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": []
-  },
-  "0248_development_document_amendments": {
-    "checksum": "5e7181b85079649a866a962848477997874c7b86ff9e2178db0e90cf352bdd08",
-    "tables": [
-      "digital_development_material_verifications"
-    ],
-    "functions": [],
-    "references": [
-      "app_users",
-      "digital_development_documents",
-      "digital_development_rounds",
-      "digital_production_tasks"
-    ],
-    "insert": [
-      "digital_production_deadline_policies"
-    ],
-    "update": [],
-    "creates": [
-      "digital_development_amendment_drafts",
-      "digital_development_amendments"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": [],
-    "createsViews": [
-      "digital_development_effective_documents"
-    ]
-  },
-  "0249_shared_auxiliary_catalog": {
-    "checksum": "6644394f11095233560b233ac22472f1b8cdb321a2b8999f8c666a4abde3df17",
-    "tables": [
-      "capability_catalog",
-      "role_capabilities"
-    ],
-    "functions": [],
-    "references": [
-      "app_users",
-      "operation_events"
-    ],
-    "insert": [
-      "capability_catalog",
-      "role_capabilities"
-    ],
-    "update": [],
-    "creates": [
-      "auxiliary_catalog_items",
-      "auxiliary_catalog_versions",
-      "auxiliary_catalog_merges"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": []
-  },
-  "0250_todo_content_reads": {
-    "checksum": "146cc69ba897d7beafef88e3a4fd9d3e8411441fd672124db4c6c4576c79a038",
-    "tables": [],
-    "functions": [],
-    "references": [
-      "app_users"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "todo_content_reads"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
     "sequences": []
   },
   "0228_sourcing_contract_return_cycles": {
@@ -1096,181 +244,6 @@
     "sequences": [],
     "checksum": "633964acebe30386ae7d3877268dcb7519944e387ffeb9707fa4d92e3b3cc857"
   },
-  "0251_contract_price_acceptance_bridge": {
-    "checksum": "fcaddd8b378656f7ff65e994c809c6e981d093f0a27d108ed0e9877a2806ff11",
-    "tables": [],
-    "functions": [
-      "digital_merchandiser_todo_transfer",
-      "guard_sourcing_decision_insert",
-      "guard_sourcing_factory_execution",
-      "guard_sourcing_transition_insert",
-      "sourcing_factory_remaining_lines"
-    ],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0252_digital_sla_configuration_snapshots": {
-    "checksum": "2cc2dceefe7fc33ebab4e2fc5c05acf14164cbb8dd6456f45e181b2fa3ecffa7",
-    "tables": [],
-    "functions": [],
-    "references": [
-      "app_users",
-      "production_order_roots",
-      "digital_sla_configurations"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_sla_configurations",
-      "digital_sla_order_snapshots"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": []
-  },
-  "0253_digital_sla_plan_history": {
-    "checksum": "cf60cfc2f2d1261550d38e14352596925bddd27c14218b08a9483ba412f1cc7c",
-    "tables": [],
-    "functions": [],
-    "references": [
-      "app_users",
-      "production_order_roots",
-      "digital_sla_order_snapshots",
-      "digital_sla_plans"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_sla_plans",
-      "digital_sla_node_facts"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": []
-  },
-  "0255_development_sla_enrollment": {
-    "checksum": "b18621d1203982798c64ebbe88ea56c31bf7a04b09f886ceac697e1bee0aeec6",
-    "tables": [
-      "digital_development_notices",
-      "digital_production_deadline_revisions",
-      "digital_development_route_facts",
-      "digital_development_upload_purposes"
-    ],
-    "functions": [],
-    "references": [
-      "app_users",
-      "digital_production_sources",
-      "digital_sla_configurations",
-      "digital_development_external_patterns",
-      "digital_development_revision_sources",
-      "attachments"
-    ],
-    "insert": [
-      "digital_production_deadline_policies"
-    ],
-    "update": [],
-    "creates": [
-      "digital_development_sla_plans",
-      "digital_development_fixed_cutting",
-      "digital_development_external_patterns",
-      "digital_development_external_pattern_receipts",
-      "digital_development_revision_sources",
-      "digital_development_inherited_files"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": []
-  },
-  "0254_digital_sla_policy_references": {
-    "checksum": "791c0cb1f2d43297995560cc3716344d4907ca781738cb36a50c4165aeb3eee9",
-    "tables": [
-      "digital_sla_configurations",
-      "digital_production_deadline_policies"
-    ],
-    "functions": [],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0256_bulk_parallel_preparation": {
-    "checksum": "b5cce8b4e7fec581356297f66132be3294640f46dcef24242df3e352cf08d35d",
-    "tables": [
-      "digital_bulk_preparations"
-    ],
-    "functions": [],
-    "references": [
-      "digital_sla_order_snapshots"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0257_factory_batch_scope": {
-    "checksum": "1b4757e82e72f455358a55aa1d64bea801b44cff67e8c2553f91e74f97cec45a",
-    "tables": [
-      "digital_factory_routes",
-      "digital_factory_facts",
-      "digital_factory_qc"
-    ],
-    "functions": [],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0258_ship_sample_date_target": {
-    "checksum": "80981f294af226fc562c2ac55d2f025eaf1a1f39c89bd32c5453b57b393d16e7",
-    "tables": [
-      "digital_production_deadline_revisions"
-    ],
-    "functions": [],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0259_factory_production_qc_task": {
-    "checksum": "96eb14ed8575fdc96dfb20741e4a52d7abb0936e6c831fe6c67bed48ae6ce5a5",
-    "tables": [],
-    "functions": [],
-    "references": [],
-    "insert": [
-      "digital_production_deadline_policies"
-    ],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0260_digital_closure_owner_authority": {
-    "checksum": "e1299660700d0718eb67ac8356117841327b05c91cfa01874dfbc71e76c6b371",
-    "tables": [],
-    "functions": [
-      "guard_digital_special_closure"
-    ],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
   "0230_sourcing_factory_change_current_quantity": {
     "checksum": "4091340fdb842e866aec8b9f124c73c9d5e7086bd122677c144864355052e6bf",
     "tables": [],
@@ -1284,97 +257,6 @@
     "execute": [],
     "sequences": []
   },
-  "0261_factory_change_guard_history_convergence": {
-    "checksum": "76b674ea3650ae8a73a346df323f4fb347b4b3fb3a7eab3c7337831c905b4703",
-    "tables": [],
-    "functions": [
-      "guard_sourcing_factory_change_request_insert"
-    ],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0262_acceptance_sla_clock": {
-    "checksum": "3e690cf4e34bb8429692592685fe6b2d23f67d45616486ff2c8d93da8d73a98c",
-    "tables": [],
-    "functions": [],
-    "references": [
-      "app_users",
-      "digital_sla_configurations",
-      "audit_events",
-      "acceptance_sla_clock_scenarios"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "acceptance_sla_clock_scenarios",
-      "acceptance_sla_clock_resources",
-      "acceptance_sla_clock_events",
-      "acceptance_sla_clock_scans",
-      "acceptance_sla_clock_receipts"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": []
-  },
-  "0263_contract_business_ready_facts": {
-    "checksum": "ddeacbaf10de93863201f46a3c62a85296aaee8d42d650863e4561fd7391fa96",
-    "tables": [],
-    "functions": [],
-    "references": [
-      "sourcing_contract_documents",
-      "sourcing_cases",
-      "attachments",
-      "operation_events"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "sourcing_contract_business_ready_facts"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": []
-  },
-  "0264_production_reporting_business_calendar": {
-    "checksum": "f28584627d1d587ca7bc29e98602977fb4161f1f012ba4c965db9377a8cef4a5",
-    "tables": [],
-    "functions": [
-      "guard_sourcing_production_report",
-      "guard_sourcing_production_execution",
-      "guard_sourcing_production_transition"
-    ],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0265_contract_return_business_time": {
-    "checksum": "ea102e436b5d9c11350e72ca43ade97f976125014ad570baff5c081acd9932aa",
-    "tables": [],
-    "functions": [],
-    "references": [
-      "sourcing_contract_return_submissions",
-      "sourcing_cases",
-      "operation_events"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "sourcing_contract_return_business_facts"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": []
-  },
   "0231_temporary_special_process_proxy_reporting": {
     "checksum": "39a9c918c6589c9905ab0cf32de1f7cc304119fd4840a3fa8da34ddfb3e3d6b4",
     "tables": [],
@@ -1386,24 +268,6 @@
     "insert": [],
     "update": [],
     "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0266_new_flow_creation_context": {
-    "checksum": "9683e62e89bcc0107d095983175e9d0e53ff07b64185429a2070bae45e27e528",
-    "tables": [
-      "digital_production_orders"
-    ],
-    "functions": [],
-    "references": [
-      "app_users",
-      "digital_production_sources"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_design_code_registry"
-    ],
     "execute": [],
     "sequences": []
   },
@@ -1432,301 +296,158 @@
     "execute": [],
     "sequences": []
   },
-  "0267_customer_quotation_budget_basis": {
-    "checksum": "a479699de440210e1ba7a5682e1f6e5d4f8e7a8d99f390b61bf7fdc9b891573f",
+  "0233_jiashun_contract_clerk": {
+    "checksum": "39d8d12d3e70ee7f5b885299e87258c55fbc7ddafbadb198d2e03ac16597d7e2",
     "tables": [
-      "digital_production_orders",
-      "digital_budget_documents",
-      "digital_budget_versions"
-    ],
-    "functions": [],
-    "references": [
-      "app_users",
-      "digital_production_orders",
-      "digital_production_sources",
-      "digital_production_customers"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_commercial_order_rules",
-      "digital_quotation_documents",
-      "digital_quotation_versions",
-      "digital_budget_quote_conversions"
-    ],
-    "execute": [],
-    "sequences": []
-  },
-  "0268_development_technical_evidence": {
-    "checksum": "151ef7cbe0208d5a657f3e3e21ee5f2e8fcea0f35cc16703be4ba5c5bae7b979",
-    "tables": [
-      "attachments",
-      "digital_development_upload_purposes",
-      "digital_development_route_facts"
-    ],
-    "functions": [],
-    "references": [
-      "app_users",
-      "digital_production_sources",
-      "digital_production_tasks",
-      "pattern_room_rounds"
-    ],
-    "insert": [
-      "digital_production_deadline_policies"
-    ],
-    "update": [],
-    "creates": [
-      "digital_development_cycle_standards",
-      "digital_development_technical_enrollments",
-      "digital_development_cycle_rounds",
-      "digital_development_urgent_events",
-      "digital_development_artifact_heads",
-      "digital_development_artifact_versions",
-      "digital_development_artifact_inheritances",
-      "digital_development_final_comments",
-      "digital_development_size_review_requests",
-      "digital_development_size_review_results",
-      "digital_development_technical_templates",
-      "digital_development_technical_material_decisions",
-      "digital_development_external_intervals",
-      "digital_development_patch_issues",
-      "digital_development_patch_decisions",
-      "digital_development_patch_native_rounds",
-      "digital_development_patch_tasks",
-      "digital_development_preparation_basis"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": []
-  },
-  "0269_series_plans_short_lead": {
-    "checksum": "879a472aea12a3eb1ab028ebd0615869537a6d598491c9b75877d19c5f795d5e",
-    "tables": [
-      "digital_production_orders"
-    ],
-    "functions": [],
-    "references": [
-      "digital_production_customers",
-      "production_order_roots",
-      "app_users",
-      "audit_events",
-      "digital_production_sources"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_series_profiles",
-      "digital_series_context_changes",
-      "digital_series_plans",
-      "digital_series_requests",
-      "digital_series_request_decisions",
-      "digital_series_source_events",
-      "digital_short_lead_requests",
-      "digital_short_lead_decisions",
-      "digital_short_lead_consumptions"
-    ],
-    "execute": [],
-    "sequences": []
-  },
-  "0270_production_readiness_materials": {
-    "checksum": "214566f2a63a79caa2c2fc024ee040ddd2b2a0dee05f26a617b45624f0ea2a6d",
-    "tables": [
-      "digital_development_technical_material_decisions",
-      "digital_series_source_events",
-      "digital_bulk_preparations"
-    ],
-    "functions": [],
-    "references": [
-      "production_order_roots",
-      "app_users",
-      "audit_events",
       "business_roles",
-      "digital_instruction_versions",
-      "digital_bulk_preparations",
-      "digital_production_tasks"
+      "capability_catalog",
+      "delegated_authorizations",
+      "owner_bootstrap_consumptions",
+      "role_capabilities",
+      "user_role_assignments"
+    ],
+    "functions": [],
+    "references": [
+      "app_users",
+      "attachments",
+      "sourcing_cases",
+      "sourcing_contract_documents",
+      "supplier_catalog_items"
     ],
     "insert": [],
     "update": [],
     "creates": [
-      "digital_preparation_rule_adoptions",
-      "digital_preparation_adoption_acknowledgements",
-      "digital_preparation_responsibilities",
-      "digital_preparation_material_versions",
-      "digital_preparation_windows",
-      "digital_preparation_instruction_events",
-      "digital_instruction_preparation_bases",
-      "digital_instruction_deliveries",
-      "digital_bulk_work_ranges"
+      "sourcing_jiashun_allowed_factories",
+      "sourcing_jiashun_contract_uploads"
     ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
+    "execute": [],
     "sequences": []
   },
-  "0271_qc_production_progress": {
-    "checksum": "cc03c853371ccdb7727564aaf332d7035143499f17a3ef15c44732e271b9d5b3",
+  "0234_finance_cutting_readonly": {
+    "checksum": "0b21e9a2494daf623836ebe0c0781936c20ae48391417ed96e0204b73c75d63a",
     "tables": [
-      "capability_catalog",
-      "role_capabilities",
-      "digital_production_tasks",
-      "digital_production_task_access",
-      "digital_factory_facts"
+      "role_capabilities"
     ],
     "functions": [
-      "guard_sourcing_production_report"
+      "cutting_authorized_roles"
+    ],
+    "references": [],
+    "insert": [],
+    "update": [],
+    "creates": [],
+    "execute": [],
+    "sequences": []
+  },
+  "0235_sourcing_formal_style_uniqueness": {
+    "checksum": "0590b9ff496a30fc6cfa4f325bec37c92acc8ae7997d7170ba308e7592e788fd",
+    "tables": [
+      "sourcing_case_corrections"
+    ],
+    "functions": [
+      "guard_sourcing_line_duplicate",
+      "guard_sourcing_revision_duplicate",
+      "guard_sourcing_style_revision"
+    ],
+    "references": [],
+    "insert": [],
+    "update": [],
+    "creates": [],
+    "execute": [],
+    "sequences": []
+  },
+  "0236_sourcing_contract_schedule_dates": {
+    "checksum": "6354ce2c2e6d7e0bbdb4c7c983219e2bac44672206a6d41931e51ea532f0e2b4",
+    "tables": [
+      "sourcing_contract_documents",
+      "sourcing_finance_reconciliations"
+    ],
+    "functions": [
+      "guard_sourcing_contract_content_creation",
+      "guard_sourcing_contract_information_refresh",
+      "guard_sourcing_price_snapshot",
+      "guard_sourcing_transfer_delivery_request",
+      "guard_sourcing_transition_insert",
+      "sourcing_contract_return_facts"
     ],
     "references": [
-      "digital_production_tasks",
-      "digital_production_orders",
-      "sourcing_production_orders",
-      "sourcing_decisions",
-      "digital_factory_facts",
       "app_users",
-      "attachments",
-      "audit_events"
+      "operation_events",
+      "sourcing_cases",
+      "sourcing_contract_documents"
     ],
-    "insert": [
+    "insert": [],
+    "update": [],
+    "creates": [
+      "sourcing_contract_schedule_changes"
+    ],
+    "execute": [],
+    "sequences": []
+  },
+  "0237_qc_independent_craft_quantities": {
+    "checksum": "77ad0cc61d29ed8375f49ab6a1e50bd8a644c129e96735fa6eeedc29eb4f63d5",
+    "tables": [
+      "rework_tail_completion_confirmations"
+    ],
+    "functions": [
+      "guard_rework_order_review_insert",
+      "guard_rework_order_review_price_snapshot",
+      "guard_rework_tail_completion_price_insert",
+      "guard_rework_tail_completion_quantity"
+    ],
+    "references": [],
+    "insert": [],
+    "update": [],
+    "creates": [],
+    "execute": [],
+    "sequences": []
+  },
+  "0238_qc_frozen_wage_process_name": {
+    "checksum": "2e7eb41120a1e3749f1aab96677e8eb61f7bff472c4e7527ac133642d53c9a9d",
+    "tables": [],
+    "functions": [
+      "guard_wage_item_insert",
+      "materialize_rework_wages_from_order_review_event_review_legacy"
+    ],
+    "references": [],
+    "insert": [],
+    "update": [],
+    "creates": [],
+    "execute": [],
+    "sequences": []
+  },
+  "0239_qc_craft_receiving_quantity_priority": {
+    "checksum": "cd89ee8ffa4855726f429c3560ea9601420d225028d89a717a1254947c74f7f7",
+    "tables": [],
+    "functions": [
+      "guard_rework_source_receiving_quantity_ceiling"
+    ],
+    "references": [],
+    "insert": [],
+    "update": [],
+    "creates": [],
+    "execute": [],
+    "sequences": []
+  },
+  "0240_receiving_packing_roles": {
+    "checksum": "e6480ff14564db9e378c9c777ef19ad4f0a9225c37c2721b11a4b871c119c000",
+    "tables": [
+      "business_roles",
       "capability_catalog",
       "role_capabilities"
     ],
-    "update": [
-      "digital_production_tasks"
-    ],
-    "creates": [
-      "digital_factory_task_retirements",
-      "digital_qc_tracking_starts",
-      "digital_qc_progress_records",
-      "digital_qc_supervision_settings",
-      "digital_qc_progress_uploads"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": []
-  },
-  "0272_bulk_preshrink_instruction_choice": {
-    "checksum": "de22f11faf29ec58c877278440ace0ec6852416f4a039125e822ddce7e1bd47f",
-    "tables": [
-      "digital_bulk_preparations"
-    ],
-    "functions": [],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0273_bulk_preshrink_scoped_correction": {
-    "checksum": "2e791df368bb48660b7970f6d6061edcb7598d8efc647be939cfe223d461a67a",
-    "tables": [],
-    "functions": [],
-    "references": [
-      "app_users",
-      "audit_events",
-      "digital_bulk_preparation_facts",
-      "digital_bulk_preparations",
-      "digital_bulk_work_ranges",
-      "digital_instruction_versions",
-      "digital_production_orders",
-      "digital_production_sources",
-      "digital_production_task_events",
-      "digital_production_tasks",
-      "digital_sla_order_snapshots"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_bulk_preshrink_corrections",
-      "digital_bulk_preshrink_correction_ranges"
-    ],
-    "execute": [],
-    "sequences": []
-  },
-  "0274_production_analysis_results": {
-    "checksum": "e1959ee9a29226808fe891b1903bb4c55facc3270abee8f21b01c58cfb1514fc",
-    "tables": [],
     "functions": [
-      "guard_digital_analysis_result_update"
+      "receiving_authorized_board_operator"
     ],
-    "references": [
-      "app_users"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_production_analysis_results"
-    ],
-    "execute": [],
-    "sequences": []
-  },
-  "0275_acceptance_control_sessions": {
-    "checksum": "ccd793e5801fcd61010eaf83f8143e0640490879d643bcd7e7625e346db7fafc",
-    "tables": [],
-    "functions": [],
     "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "acceptance_control_sessions"
-    ],
-    "execute": [],
-    "sequences": []
-  },
-  "0276_sla_settings_drafts": {
-    "checksum": "b7eeee181bc627aa00bed358f808888663643aee7d166908e6c9a6a85988046d",
-    "tables": [],
-    "functions": [],
-    "references": [
-      "app_users"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_sla_settings_drafts"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": []
-  },
-  "0277_sla_draft_source_version": {
-    "checksum": "3e4f96e66fdf6377dc1c9478f1f4c94907d3de432af0da67ed6d14c9eec8a7e9",
-    "tables": [
-      "digital_sla_settings_drafts"
-    ],
-    "functions": [],
-    "references": [
-      "digital_sla_configurations"
-    ],
     "insert": [],
     "update": [],
     "creates": [],
     "execute": [],
     "sequences": []
   },
-  "0278_journey_fact_read_model": {
-    "checksum": "4dabefff025c63876f4678009e85d3636fe955c1725c34850ca10398f527cf72",
-    "tables": [],
-    "functions": [],
-    "references": [
-      "digital_production_sources",
-      "digital_production_orders"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_journey_fact_models"
-    ],
-    "execute": [],
-    "sequences": []
-  },
-  "0279_journey_fact_incremental_updates": {
-    "checksum": "199bf92cde8b5181aeef78ba1e04e9a0590cee3eb89fe8ef86fac4c46ef5bd0c",
+  "0241_release_recovery_structure": {
+    "checksum": "8837ae8b1792f1016788cf6f3188c22e8b9f671a17e09be578d568b252ceda23",
     "tables": [
-      "acceptance_sla_clock_resources",
-      "acceptance_sla_clock_scenarios",
       "app_users",
       "attachments",
       "audit_events",
@@ -1734,102 +455,7 @@
       "cutting_orders",
       "cutting_record_corrections",
       "cutting_records",
-      "digital_budget_documents",
-      "digital_budget_versions",
-      "digital_bulk_cutting_completions",
-      "digital_bulk_dispatch",
-      "digital_bulk_preparation_facts",
-      "digital_bulk_preparations",
-      "digital_bulk_preshrink_correction_ranges",
-      "digital_bulk_preshrink_corrections",
-      "digital_bulk_work_ranges",
-      "digital_commercial_order_rules",
-      "digital_development_amendments",
-      "digital_development_artifact_heads",
-      "digital_development_artifact_inheritances",
-      "digital_development_artifact_versions",
-      "digital_development_cycle_rounds",
-      "digital_development_dispatch",
-      "digital_development_documents",
-      "digital_development_execution_facts",
-      "digital_development_external_intervals",
-      "digital_development_external_pattern_receipts",
-      "digital_development_external_patterns",
-      "digital_development_final_comments",
-      "digital_development_inherited_files",
-      "digital_development_material_events",
-      "digital_development_material_verifications",
-      "digital_development_patch_decisions",
-      "digital_development_patch_issues",
-      "digital_development_patch_native_rounds",
-      "digital_development_patch_tasks",
-      "digital_development_pattern_links",
-      "digital_development_preparation_basis",
-      "digital_development_revision_sources",
-      "digital_development_round_arrangements",
-      "digital_development_rounds",
-      "digital_development_route_facts",
-      "digital_development_size_review_requests",
-      "digital_development_size_review_results",
-      "digital_development_sla_plans",
-      "digital_development_technical_enrollments",
-      "digital_development_technical_material_decisions",
-      "digital_development_urgent_events",
-      "digital_factory_facts",
-      "digital_factory_qc",
-      "digital_factory_routes",
-      "digital_factory_task_retirements",
-      "digital_instruction_date_decisions",
-      "digital_instruction_date_requests",
-      "digital_instruction_deliveries",
-      "digital_instruction_documents",
-      "digital_instruction_preparation_bases",
-      "digital_instruction_versions",
-      "digital_order_closures",
-      "digital_po_customer_decisions",
-      "digital_po_customer_request_lines",
-      "digital_po_customer_requests",
-      "digital_po_date_changes",
-      "digital_preparation_adoption_acknowledgements",
-      "digital_preparation_instruction_events",
-      "digital_preparation_material_versions",
-      "digital_preparation_responsibilities",
-      "digital_preparation_rule_adoptions",
-      "digital_preparation_windows",
-      "digital_production_child_lines",
-      "digital_production_child_links",
-      "digital_production_deadline_policies",
-      "digital_production_deadline_revisions",
-      "digital_production_delegations",
-      "digital_production_delivery_decisions",
-      "digital_production_delivery_requests",
-      "digital_production_orders",
-      "digital_production_po_lines",
-      "digital_production_po_sizes",
-      "digital_production_resource_lifecycle",
-      "digital_production_sources",
-      "digital_production_task_access",
-      "digital_production_task_conditions",
-      "digital_production_task_dependencies",
-      "digital_production_task_events",
-      "digital_production_tasks",
-      "digital_qc_progress_records",
-      "digital_qc_progress_uploads",
-      "digital_qc_supervision_settings",
-      "digital_qc_tracking_starts",
-      "digital_quotation_documents",
-      "digital_quotation_versions",
-      "digital_series_context_changes",
-      "digital_series_plans",
-      "digital_series_request_decisions",
-      "digital_series_requests",
-      "digital_series_source_events",
-      "digital_short_lead_consumptions",
-      "digital_short_lead_decisions",
-      "digital_short_lead_requests",
-      "digital_sla_node_facts",
-      "digital_sla_order_snapshots",
-      "digital_sla_plans",
+      "effective_sourcing_production_reports",
       "identity_mappings",
       "operation_events",
       "pattern_room_node_times",
@@ -1886,26 +512,25 @@
       "sourcing_case_lines",
       "sourcing_case_transitions",
       "sourcing_cases",
-      "sourcing_contract_business_ready_facts",
+      "sourcing_contract_content_overrides",
       "sourcing_contract_documents",
       "sourcing_contract_executions",
-      "sourcing_contract_return_business_facts",
       "sourcing_contract_return_cycles",
       "sourcing_contract_return_submissions",
       "sourcing_decision_lines",
       "sourcing_decisions",
       "sourcing_factory_change_decisions",
       "sourcing_factory_change_requests",
+      "sourcing_finance_reconciliations",
       "sourcing_ie_quote_lines",
       "sourcing_ie_quotes",
       "sourcing_owner_decisions",
       "sourcing_price_reapplications",
       "sourcing_price_reviews",
       "sourcing_production_exclusions",
-      "sourcing_production_factory_transfer_lines",
-      "sourcing_production_factory_transfers",
       "sourcing_production_lines",
       "sourcing_production_orders",
+      "sourcing_production_progress_snapshots",
       "sourcing_production_receipt_links",
       "sourcing_production_reports",
       "sourcing_production_shipments",
@@ -1913,1104 +538,315 @@
       "sourcing_style_revisions",
       "user_role_assignments"
     ],
-    "functions": [],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_journey_fact_changes",
-      "digital_journey_fact_retries"
-    ],
-    "execute": [],
-    "sequences": []
-  },
-  "0280_journey_selection_facts": {
-    "checksum": "dfd64e16dec3de921b34aad2143295e8880bbde2bad6c77b5d8227e95720429e",
-    "tables": [
-      "digital_journey_fact_models"
-    ],
-    "functions": [],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0281_fixed_timeline_adoptions": {
-    "checksum": "01b13784d4df01c502051eb3c67ea1435ece301a6f9b871ec160ade40a02f4bc",
-    "tables": [
-      "digital_development_sla_plans",
-      "digital_sla_plans",
-      "digital_factory_routes"
-    ],
-    "functions": [],
-    "references": [
-      "app_users",
-      "digital_sla_configurations",
-      "digital_development_cycle_standards",
-      "digital_production_sources",
-      "digital_production_orders",
-      "digital_production_po_lines",
-      "digital_production_tasks",
-      "digital_bulk_preparations"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_timeline_standard_versions",
-      "digital_timeline_adoptions",
-      "digital_timeline_target_revisions",
-      "digital_timeline_craft_steps",
-      "digital_timeline_task_positions",
-      "digital_timeline_order_routes"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable",
-      "digital_journey_register_change"
-    ],
-    "sequences": []
-  },
-  "0282_journey_fixed_progress_selectors": {
-    "checksum": "9d6029e6c8d4e1de7807ae1d0491f459ff76eedf935e4f4585ef31db4c6d9c76",
-    "tables": [
-      "digital_journey_fact_models"
-    ],
-    "functions": [],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0283_sla_settings_sets": {
-    "checksum": "e7b11b60ea8246b5676a2c5be42687344146b5e23fa15dfcfa70c59623dabf24",
-    "tables": [
-      "digital_timeline_standard_versions",
-      "digital_sla_settings_drafts"
-    ],
-    "functions": [],
-    "references": [
-      "digital_timeline_standard_versions"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0284_order_time_plan_versions": {
-    "checksum": "6ef5d4698fc3d0de8f8fa190ea6f41ccd7b68e1317b51b51c4b72a83018a91a8",
-    "tables": [],
-    "functions": [],
-    "references": [
-      "digital_production_sources",
-      "digital_production_orders",
-      "app_users"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_order_time_plan_versions"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable",
-      "digital_journey_register_change"
-    ],
-    "sequences": []
-  },
-  "0285_order_time_settings_and_merchandisers": {
-    "checksum": "3c0377e586a2332d9699b389f8fbb491995e99a73377514715edca70de2feeab",
-    "tables": [
-      "digital_production_customers"
-    ],
-    "functions": [],
-    "references": [
-      "digital_order_time_standards",
-      "app_users",
-      "digital_production_customers",
-      "digital_production_orders",
-      "sourcing_cases"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_order_time_standards",
-      "digital_order_time_history_events",
-      "digital_customer_secondary_merchandisers",
-      "digital_order_secondary_merchandisers",
-      "sourcing_case_secondary_merchandisers"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable",
-      "digital_journey_register_change"
-    ],
-    "sequences": []
-  },
-  "0286_order_time_requests": {
-    "checksum": "9baea9ab2d0d44669bfeb3cb0a4dc2111594bcaa16b8bd5c8ee8272de8090d36",
-    "tables": [
-      "digital_production_sources",
-      "digital_production_orders"
-    ],
-    "functions": [],
-    "references": [
-      "digital_production_sources",
-      "digital_production_orders",
-      "app_users",
-      "digital_order_time_plan_versions"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_order_time_subjects",
-      "digital_order_time_requests",
-      "digital_order_time_request_events"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": []
-  },
-  "0287_whole_order_deletion": {
-    "checksum": "5581dcf209cb437df6aab5d3088cf18a3fc2f0572f7aa58708fc5348ed27ad4e",
-    "tables": [],
     "functions": [
-      "guard_receiving_batch_root_update"
+      "capture_sourcing_production_progress",
+      "guard_cutting_record_creation",
+      "guard_receiving_batch_root_update",
+      "guard_receiving_packing_revision_insert",
+      "guard_rework_order_review_insert",
+      "guard_rework_order_write",
+      "guard_rework_process_configuration_write",
+      "guard_rework_source_receiving_quantity_ceiling",
+      "guard_rework_submission_requires_image",
+      "guard_rework_tail_completion_confirmation",
+      "guard_rework_todos_update",
+      "guard_sourcing_budget_price_correction",
+      "guard_sourcing_case_correction",
+      "guard_sourcing_contract_content_creation",
+      "guard_sourcing_contract_information_refresh",
+      "guard_sourcing_current_contract",
+      "guard_sourcing_decision_insert",
+      "guard_sourcing_factory_change_request_insert",
+      "guard_sourcing_ie_quote_insert",
+      "guard_sourcing_production_creation",
+      "guard_sourcing_production_execution",
+      "guard_sourcing_production_progress_snapshot",
+      "guard_sourcing_production_receipt_link",
+      "guard_sourcing_production_report",
+      "guard_sourcing_production_shipment",
+      "guard_sourcing_production_transition",
+      "guard_sourcing_reconciliation_insert",
+      "guard_sourcing_style_revision",
+      "guard_sourcing_transition_insert",
+      "project_todo_external_lifecycle",
+      "require_sourcing_case_initial_transition",
+      "sourcing_effective_delivery_date",
+      "validate_responsibility_version"
     ],
     "references": [
-      "digital_production_sources",
-      "digital_production_orders",
       "app_users",
-      "operation_events"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_whole_order_deletions",
-      "digital_whole_order_deleted_objects",
-      "digital_whole_order_delete_requests"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": []
-  },
-  "0288_automatic_quotation_sources": {
-    "checksum": "08f0097258194c19aaa42b215a5ea6dfafd7756e76d69a4bce203ebae930dce1",
-    "tables": [
-      "digital_quotation_documents",
-      "digital_quotation_versions"
-    ],
-    "functions": [],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0289_special_craft_library": {
-    "checksum": "64d112ad1624be4fd0908b19ae62601178f9f84b34e0ef4fd1d23685f020d65e",
-    "tables": [
-      "digital_timeline_craft_steps",
-      "digital_factory_routes"
-    ],
-    "functions": [],
-    "references": [
-      "app_users"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_special_craft_versions",
-      "digital_special_craft_heads"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": []
-  },
-  "0290_bulk_washing": {
-    "checksum": "34f0bfe7ef60ddf75cfc7c70dfa073107f035690d2533eafdf2be12316fa8eee",
-    "tables": [
-      "digital_production_po_lines"
-    ],
-    "functions": [],
-    "references": [
-      "digital_production_orders",
-      "digital_production_po_lines",
-      "app_users",
-      "receiving_receipts"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_bulk_washing_plans",
-      "digital_bulk_washing_events",
-      "digital_bulk_washing_receipt_coverage"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable",
-      "digital_journey_register_change"
-    ],
-    "sequences": []
-  },
-  "0291_receiving_without_production_pilot": {
-    "checksum": "7e7df6b9501ab0d967ff6f84f1bdebe12a6a096ceca08390a2e009e26d5c36f0",
-    "tables": [],
-    "functions": [
-      "guard_sourcing_production_receipt_link"
-    ],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0292_customer_comment_occurrences": {
-    "checksum": "5c0098eadadbf3556f725d7c0972638e2c7ece4be8060ea141aee7a6be251a8b",
-    "tables": [],
-    "functions": [],
-    "references": [
-      "digital_development_final_comments",
-      "app_users"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_development_comment_times"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable",
-      "digital_journey_register_change"
-    ],
-    "sequences": []
-  },
-  "0293_budget_washing_fee_supplements": {
-    "checksum": "e46efe87f57b35f394ad975964eb6a51f3c30874914c53873f1964a8e9bc82a7",
-    "tables": [
-      "digital_budget_versions"
-    ],
-    "functions": [
-      "guard_customer_quotation_budget_publication"
-    ],
-    "references": [
-      "digital_budget_versions",
-      "digital_production_po_lines",
-      "digital_bulk_washing_plans",
-      "digital_commercial_order_rules",
-      "digital_quotation_versions",
-      "digital_production_orders"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0294_receiving_correction_provenance": {
-    "checksum": "109b9cfdafdd471cf89b40129b6a96c1d501bdefd046d69983aca2d726f83168",
-    "tables": [
-      "receiving_receipt_corrections"
-    ],
-    "functions": [],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0295_order_time_rewash_input": {
-    "checksum": "ae1c5deffe295987716fd5792b0247b946f2aac4ac94a273938ec08101d0faae",
-    "tables": [
-      "digital_order_time_plan_versions"
-    ],
-    "functions": [],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0296_development_first_publication": {
-    "checksum": "c6ae660cfc41c3f8174df90f9e695c12ddee794f39600bfc765142ae18e297d5",
-    "tables": [
-      "digital_production_sources",
-      "digital_development_documents",
-      "digital_development_revision_sources",
-      "digital_production_orders",
-      "audit_events"
-    ],
-    "functions": [
-      "acceptance_sla_clock_guard_resource",
-      "guard_preparation_evidence_identity"
-    ],
-    "references": [
-      "digital_production_sources",
-      "audit_events"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_development_first_publications"
-    ],
-    "createsViews": [
-      "digital_development_source_lifecycle"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": []
-  },
-  "0297_preorder_preparation_material_evidence": {
-    "checksum": "f188b2cf2693f61931c82b104f83dc3453434792c11f319491b1abaab7f82a4f",
-    "tables": [
-      "digital_production_orders",
-      "digital_production_sources",
-      "digital_development_source_lifecycle",
-      "digital_development_documents",
-      "digital_preparation_material_versions",
+      "attachments",
       "audit_events",
-      "digital_development_first_publications"
-    ],
-    "functions": [
-      "guard_preparation_evidence_identity"
-    ],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0298_designer_workbench_commercial_policy": {
-    "checksum": "fa5279cb377bc0e99df0eb72842188538d73b817f82b74747888ece961351896",
-    "tables": [
-      "digital_production_sources",
-      "digital_commercial_order_rules"
-    ],
-    "functions": [
-      "enrol_customer_quotation_policy"
-    ],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0299_auxiliary_catalog_reference_pricing": {
-    "checksum": "755456b91d30fa6087540bab940d9da8d24c615da3619637dc28e596ea930f24",
-    "tables": [
-      "auxiliary_catalog_items",
-      "auxiliary_catalog_versions"
-    ],
-    "functions": [],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0300_workbench_quotation_review": {
-    "checksum": "db9558b3ca328b786104ce3e153a4e6bda0233bd685d9b1f31400a0631ae693a",
-    "tables": [
-      "digital_quotation_versions"
-    ],
-    "functions": [],
-    "references": [
-      "digital_quotation_documents",
-      "app_users"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_quotation_pricing_drafts",
-      "digital_quotation_line_reviews"
-    ],
-    "execute": [],
-    "sequences": []
-  },
-  "0301_secondary_craft_quotation_approval": {
-    "checksum": "5b95f261516b20be6be19616bf3d3833a7a1a8fe8773ab18ac793ccc8ab5a60c",
-    "tables": [
-      "digital_quotation_versions",
-      "digital_production_notification_receipts"
-    ],
-    "functions": [],
-    "references": [
-      "digital_quotation_documents",
-      "app_users",
+      "business_roles",
+      "cutting_orders",
+      "operation_events",
+      "pattern_room_orders",
+      "pattern_room_rounds",
+      "production_order_node_clocks",
+      "production_order_roots",
+      "receiving_receipts",
+      "rework_orders",
+      "sourcing_approval_snapshots",
+      "sourcing_cases",
+      "sourcing_contract_documents",
+      "sourcing_contract_return_submissions",
+      "sourcing_decisions",
+      "sourcing_production_orders",
+      "sourcing_production_shipments",
       "supplier_catalog_items",
       "supplier_catalog_versions"
     ],
     "insert": [],
     "update": [],
     "creates": [
-      "digital_secondary_craft_quote_revisions",
-      "digital_secondary_craft_quote_decisions"
-    ],
-    "execute": [
-      "reject_operation_event_mutation",
-      "guard_secondary_craft_approval_notification",
-      "guard_secondary_craft_approver"
-    ],
-    "sequences": []
-  },
-  "0302_digital_order_number_identity": {
-    "checksum": "94fd8957f69a41ab8c37a098a0a3413afcb5ed08cf7270171087a0a7808f498e",
-    "tables": [
+      "acceptance_control_sessions",
+      "acceptance_sla_clock_events",
+      "acceptance_sla_clock_receipts",
+      "acceptance_sla_clock_resources",
+      "acceptance_sla_clock_scans",
+      "acceptance_sla_clock_scenarios",
+      "auxiliary_catalog_items",
+      "auxiliary_catalog_merges",
+      "auxiliary_catalog_versions",
+      "digital_budget_attachment_bindings",
+      "digital_budget_documents",
+      "digital_budget_image_copies",
+      "digital_budget_preparations",
+      "digital_budget_quote_conversions",
+      "digital_budget_versions",
+      "digital_bulk_cutting_completions",
+      "digital_bulk_dispatch",
+      "digital_bulk_preparation_facts",
+      "digital_bulk_preparations",
+      "digital_bulk_preshrink_correction_ranges",
+      "digital_bulk_preshrink_corrections",
+      "digital_bulk_washing_events",
+      "digital_bulk_washing_plans",
+      "digital_bulk_washing_receipt_coverage",
+      "digital_bulk_work_ranges",
+      "digital_commercial_order_rules",
+      "digital_customer_secondary_merchandisers",
       "digital_design_code_registry",
-      "digital_production_orders",
-      "digital_production_sources"
-    ],
-    "functions": [],
-    "references": [
-      "app_users",
-      "digital_production_sources"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_order_number_settings",
-      "digital_order_number_series",
-      "digital_order_number_claims"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable",
-      "guard_digital_order_number_claim",
-      "guard_digital_source_number_binding",
-      "guard_digital_order_number_history"
-    ],
-    "sequences": []
-  },
-  "0303_workbench_preorder_publication": {
-    "checksum": "464cecb0116dcfad25b6b39f0ad34b5aac3465b02c73b205f7c5ac36c882528a",
-    "tables": [
-      "digital_production_sources",
-      "audit_events",
+      "digital_development_amendment_drafts",
+      "digital_development_amendments",
+      "digital_development_artifact_heads",
+      "digital_development_artifact_inheritances",
+      "digital_development_artifact_versions",
+      "digital_development_attachment_bindings",
+      "digital_development_comment_times",
+      "digital_development_craft_reworks",
+      "digital_development_cycle_rounds",
+      "digital_development_cycle_standards",
+      "digital_development_dispatch",
       "digital_development_documents",
-      "digital_development_revision_sources",
-      "digital_production_orders",
+      "digital_development_draft_discards",
+      "digital_development_execution_facts",
+      "digital_development_external_intervals",
+      "digital_development_external_pattern_receipts",
+      "digital_development_external_patterns",
+      "digital_development_final_comments",
       "digital_development_first_publications",
-      "digital_development_source_lifecycle",
-      "digital_preparation_material_versions",
-      "digital_production_task_access"
-    ],
-    "functions": [],
-    "references": [
-      "digital_production_sources",
-      "audit_events",
-      "app_users"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_development_preorder_publications"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable",
-      "guard_workbench_preorder_publication",
-      "guard_workbench_preorder_publication_handover",
-      "workbench_source_is_numbered_draft",
-      "guard_workbench_preorder_draft_evidence",
-      "guard_workbench_draft_task"
-    ],
-    "sequences": []
-  },
-  "0304_development_draft_discard": {
-    "checksum": "a094213bd8c0d25047dd2622b1221f614d11782e3feeb7202e9418c707f1bad5",
-    "tables": [
-      "audit_events",
-      "digital_development_documents",
-      "digital_development_execution_facts",
+      "digital_development_fixed_cutting",
+      "digital_development_formal_handover_enrollments",
+      "digital_development_inherited_files",
       "digital_development_material_events",
+      "digital_development_material_verifications",
+      "digital_development_notices",
+      "digital_development_patch_decisions",
+      "digital_development_patch_issues",
+      "digital_development_patch_native_rounds",
+      "digital_development_patch_tasks",
       "digital_development_pattern_links",
+      "digital_development_preorder_publications",
+      "digital_development_preparation_basis",
+      "digital_development_print_sheet_files",
+      "digital_development_print_sheets",
+      "digital_development_revision_comment_adoptions",
       "digital_development_revision_sources",
+      "digital_development_round_arrangements",
+      "digital_development_round_drafts",
       "digital_development_rounds",
       "digital_development_route_facts",
+      "digital_development_size_review_requests",
+      "digital_development_size_review_results",
       "digital_development_sla_plans",
-      "digital_development_source_lifecycle",
       "digital_development_technical_enrollments",
-      "digital_order_time_plan_versions",
-      "digital_order_time_requests",
-      "digital_order_time_subjects",
-      "digital_preparation_material_versions",
-      "digital_preparation_rule_adoptions",
-      "digital_production_resource_lifecycle",
-      "digital_production_sources",
-      "digital_production_task_access",
-      "digital_quotation_documents",
-      "digital_short_lead_requests",
-      "digital_timeline_adoptions",
-      "digital_whole_order_deleted_objects"
-    ],
-    "functions": [
-      "digital_whole_order_active"
-    ],
-    "references": [
-      "digital_production_sources",
-      "app_users",
-      "audit_events"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_development_draft_discards"
-    ],
-    "execute": [
-      "guard_production_order_root_immutable",
-      "digital_whole_order_active",
-      "digital_development_draft_discardable",
-      "guard_development_draft_discard"
-    ],
-    "sequences": []
-  },
-  "0305_secondary_craft_decision_authority": {
-    "checksum": "61b95671c30399e24607976bfd6482c89f2f4c0d054e2ceed1af06449025721d",
-    "tables": [
-      "digital_secondary_craft_quote_decisions"
-    ],
-    "functions": [
-      "guard_secondary_craft_approver"
-    ],
-    "references": [
-      "digital_secondary_craft_quote_revisions",
-      "app_users"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [
-      "guard_secondary_craft_approver"
-    ],
-    "sequences": []
-  },
-  "0306_development_revision_comment_adoptions": {
-    "checksum": "64cf8e49214db110cb14e82125dff0175b782efa6118d5ef2126db96018dbe4f",
-    "tables": [
-      "digital_development_final_comments"
-    ],
-    "functions": [],
-    "references": [
-      "app_users",
-      "audit_events",
-      "digital_development_final_comments",
-      "digital_production_orders",
-      "digital_production_sources"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_development_revision_comment_adoptions",
-      "digital_development_formal_handover_enrollments"
-    ],
-    "execute": [
-      "reject_operation_event_mutation"
-    ],
-    "sequences": []
-  },
-  "0307_craft_quality_quantity_scope": {
-    "checksum": "f228ff036180c738c3ba49b0492d8ec78fea3813e136afebbc6932e87fedcf92",
-    "tables": [
+      "digital_development_technical_material_decisions",
+      "digital_development_technical_templates",
+      "digital_development_upload_purposes",
+      "digital_development_urgent_events",
       "digital_factory_facts",
       "digital_factory_qc",
+      "digital_factory_qc_upload_scopes",
       "digital_factory_routes",
-      "digital_production_po_lines"
-    ],
-    "functions": [],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [
-      "guard_native_craft_quality_quantity_scope"
-    ],
-    "sequences": []
-  },
-  "0308_rework_original_craft_quality_source": {
-    "checksum": "5bf02a80748d37b4b704f59ac4591f33c0f0a768e16f24a3a772d95f5a347fe0",
-    "tables": [
-      "attachments",
-      "digital_factory_facts",
-      "digital_factory_qc",
-      "rework_orders",
-      "rework_process_configurations",
-      "rework_tail_completion_confirmations"
-    ],
-    "functions": [
-      "guard_rework_submission_requires_image",
-      "guard_rework_source_receiving_quantity_ceiling",
-      "rework_source_receiving_actual_quantity"
-    ],
-    "references": [
-      "digital_factory_qc"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [
-      "guard_rework_original_craft_quality_source",
-      "craft_rework_has_original_report",
-      "guard_rework_submission_requires_image",
-      "rework_original_quantity_bound",
-      "guard_rework_source_receiving_quantity_ceiling",
-      "rework_source_receiving_actual_quantity"
-    ],
-    "sequences": []
-  },
-  "0309_original_external_craft_configuration": {
-    "checksum": "dec944ce2860cb8e3ab4ea1390a192a3b0c2a1c2559ba1aaf73ec7c1e8820689",
-    "tables": [
-      "rework_orders",
-      "rework_process_configurations",
-      "rework_process_configuration_items",
-      "rework_work_tasks"
-    ],
-    "functions": [
-      "guard_rework_order_write",
-      "guard_rework_process_configuration_write"
-    ],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [
-      "original_external_craft_configuration_matches",
-      "guard_rework_order_write",
-      "guard_rework_process_configuration_write",
-      "guard_original_external_craft_worker_task",
-      "guard_original_external_craft_item"
-    ],
-    "sequences": []
-  },
-  "0310_original_external_craft_final_quantity": {
-    "checksum": "1b3318acb4c3404ef031dfccf60e9ff42ad982b511bcc1eb97c8a84d263e4949",
-    "tables": [
-      "digital_factory_facts",
-      "digital_factory_qc",
-      "operation_events",
-      "rework_orders",
-      "rework_process_configurations",
-      "rework_process_configuration_items",
-      "rework_tail_completion_confirmations"
-    ],
-    "functions": [
-      "guard_rework_tail_completion_confirmation",
-      "guard_rework_order_review_insert",
-      "validate_responsibility_version"
-    ],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [
-      "original_external_craft_return_snapshot_matches",
-      "guard_original_external_craft_finish_facts",
-      "guard_original_external_craft_confirmation_facts",
-      "guard_rework_tail_completion_confirmation",
-      "guard_rework_order_review_insert",
-      "validate_responsibility_version"
-    ],
-    "sequences": []
-  },
-  "0311_internal_craft_quality_reinspection": {
-    "checksum": "a48d22d7729b3c460ddfaa8308c5172b814bdfc979e6167d3e3a8f4a90f3a27f",
-    "tables": [
-      "digital_factory_qc",
-      "operation_events",
-      "rework_orders"
-    ],
-    "functions": [],
-    "references": [
-      "digital_factory_qc",
-      "rework_orders"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [
-      "guard_internal_craft_reinspection"
-    ],
-    "sequences": []
-  },
-  "0312_original_garment_quality_rework": {
-    "checksum": "b9739700ff20970d5ae5a483d5f73178861a6ffe2436c036694ec09a1ceae954",
-    "tables": [
-      "attachments",
+      "digital_factory_task_retirements",
+      "digital_instruction_attachment_bindings",
+      "digital_instruction_date_decisions",
+      "digital_instruction_date_requests",
+      "digital_instruction_deliveries",
+      "digital_instruction_documents",
+      "digital_instruction_notices",
+      "digital_instruction_preparation_bases",
+      "digital_instruction_versions",
+      "digital_journey_fact_changes",
+      "digital_journey_fact_models",
+      "digital_journey_fact_retries",
       "digital_order_closures",
+      "digital_order_number_claims",
+      "digital_order_number_series",
+      "digital_order_number_settings",
+      "digital_order_secondary_merchandisers",
+      "digital_order_time_history_events",
+      "digital_order_time_plan_versions",
+      "digital_order_time_request_events",
+      "digital_order_time_requests",
+      "digital_order_time_standards",
+      "digital_order_time_subjects",
+      "digital_po_customer_decisions",
+      "digital_po_customer_request_lines",
+      "digital_po_customer_requests",
+      "digital_po_date_changes",
+      "digital_preparation_adoption_acknowledgements",
+      "digital_preparation_instruction_events",
+      "digital_preparation_material_versions",
+      "digital_preparation_responsibilities",
+      "digital_preparation_rule_adoptions",
+      "digital_preparation_windows",
+      "digital_production_analysis_results",
       "digital_production_child_lines",
+      "digital_production_child_links",
+      "digital_production_commands",
+      "digital_production_customers",
+      "digital_production_deadline_policies",
+      "digital_production_deadline_revisions",
+      "digital_production_delegations",
+      "digital_production_delivery_decisions",
+      "digital_production_delivery_requests",
+      "digital_production_event_intents",
+      "digital_production_notification_events",
+      "digital_production_notification_projection",
+      "digital_production_notification_receipts",
       "digital_production_orders",
+      "digital_production_po_lines",
+      "digital_production_po_sizes",
       "digital_production_resource_lifecycle",
+      "digital_production_sources",
+      "digital_production_task_access",
+      "digital_production_task_conditions",
+      "digital_production_task_dependencies",
       "digital_production_task_events",
-      "receiving_batches",
-      "receiving_receipt_corrections",
-      "receiving_receipts",
-      "rework_orders"
-    ],
-    "functions": [
-      "guard_rework_submission_requires_image",
-      "rework_original_quantity_bound"
-    ],
-    "references": [
-      "digital_production_task_events"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [
-      "craft_rework_has_original_report",
-      "garment_rework_has_original_report",
-      "guard_original_garment_quality_rework",
-      "original_garment_qc_problem_quantity",
-      "rework_source_receiving_actual_quantity"
-    ],
-    "sequences": []
-  },
-  "0313_external_craft_repair_continuation": {
-    "checksum": "dbaaacbc6a45910c2d4a6a179573f0ff44d2253990e33374936de97f74ea9587",
-    "tables": [
-      "digital_factory_facts",
-      "digital_factory_qc",
-      "operation_events",
-      "rework_orders"
-    ],
-    "functions": [
-      "guard_rework_original_craft_quality_source"
-    ],
-    "references": [
-      "rework_orders"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [
-      "craft_repair_can_continue",
-      "craft_repair_unallocated",
-      "original_external_craft_return_snapshot_matches"
-    ],
-    "sequences": []
-  },
-  "0314_sourcing_adopt_confirmed_ie_basis": {
-    "checksum": "c01f37f79a1b98b9dfbe59f578c922ac083c50d36c3bf8e39541479f93867617",
-    "tables": [
-      "sourcing_case_transitions",
-      "sourcing_ie_quotes",
-      "sourcing_budget_price_corrections"
-    ],
-    "functions": [
-      "guard_sourcing_decision_insert",
-      "guard_sourcing_ie_quote_insert",
-      "guard_sourcing_transition_insert",
-      "guard_sourcing_budget_price_correction"
-    ],
-    "references": [
-      "digital_budget_versions"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0315_development_comment_revision_lineage": {
-    "checksum": "d4cda855dcf22b3068205f94b0f079dfed07a910ae38be18fc643eaa2c6fe082",
-    "tables": [
-      "digital_development_revision_comment_adoptions",
-      "digital_development_documents",
-      "digital_development_revision_sources"
-    ],
-    "functions": [],
-    "references": [
-      "digital_development_revision_comment_adoptions"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [
-      "guard_development_revision_comment_lineage"
-    ],
-    "sequences": []
-  },
-  "0316_sourcing_contract_generation_attempts": {
-    "checksum": "6cb9d8181ba45e3118195d5f91d636687e35f1a530687c041ce685ef3c886d56",
-    "tables": [
-      "sourcing_contract_documents"
-    ],
-    "functions": [],
-    "references": [
-      "attachments",
-      "sourcing_contract_documents"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "sourcing_contract_generation_staging"
-    ],
-    "execute": [],
-    "sequences": []
-  },
-  "0317_development_draft_discard_ownership": {
-    "checksum": "efa65d62b825972ac82f9db2c4ef4aac4c15b47f3c2ff6e29dabfb54b4730a87",
-    "tables": [
-      "audit_events",
-      "digital_development_amendment_drafts",
-      "digital_development_amendments",
-      "digital_development_artifact_heads",
-      "digital_development_cycle_rounds",
-      "digital_development_dispatch",
-      "digital_development_documents",
-      "digital_development_execution_facts",
-      "digital_development_final_comments",
-      "digital_development_material_events",
-      "digital_development_pattern_links",
-      "digital_development_revision_sources",
-      "digital_development_rounds",
-      "digital_development_route_facts",
-      "digital_development_sla_plans",
-      "digital_development_source_lifecycle",
-      "digital_development_technical_enrollments",
-      "digital_order_time_plan_versions",
-      "digital_order_time_requests",
-      "digital_order_time_subjects",
-      "digital_preparation_material_versions",
-      "digital_preparation_responsibilities",
-      "digital_preparation_rule_adoptions",
-      "digital_production_resource_lifecycle",
-      "digital_production_sources",
-      "digital_production_task_access",
-      "digital_quotation_documents",
-      "digital_short_lead_requests",
-      "digital_timeline_adoptions"
-    ],
-    "functions": [
-      "digital_development_draft_discardable",
-      "guard_development_draft_discard"
-    ],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [
-      "access_is_root_actor",
-      "digital_development_draft_creation_shell",
-      "digital_development_draft_discardable",
-      "digital_whole_order_active"
-    ],
-    "sequences": []
-  },
-  "0318_development_designer_corrections": {
-    "checksum": "2977a62217d56de4731444a16e4db32535b3e590d833fc913ee668680411e44d",
-    "tables": [
-      "digital_development_amendments",
-      "digital_development_effective_documents"
-    ],
-    "functions": [
-      "guard_development_designer_correction"
-    ],
-    "references": [
-      "audit_events"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [
-      "access_is_root_actor"
-    ],
-    "sequences": []
-  },
-  "0319_warehouse_receipt_reconciliation": {
-    "checksum": "ba29fc32cf8cc11f524488b0e369c2c92d0f52b1fd5d41860943ff89327eca5d",
-    "tables": [],
-    "functions": [],
-    "references": [
-      "app_users",
-      "digital_preparation_material_versions"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_warehouse_receipt_reconciliations"
-    ],
-    "execute": [
-      "digital_journey_register_change",
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": []
-  },
-  "0320_warehouse_receipt_cutover": {
-    "checksum": "426a59c94a9f7a6619c5e8626330ee245b12284e83d158a093a87e8a616803f3",
-    "tables": [],
-    "functions": [],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_warehouse_receipt_cutovers"
-    ],
-    "execute": [
-      "digital_journey_register_change",
-      "guard_production_order_root_immutable"
-    ],
-    "sequences": []
-  },
-  "0321_development_draft_review_inbox": {
-    "checksum": "db5b41e1384f5772d74f25d1f705d8852f2b3229381ab2b181304c359b1e6916",
-    "tables": [
-      "audit_events",
-      "digital_development_amendment_drafts",
-      "digital_development_amendments",
-      "digital_development_artifact_heads",
-      "digital_development_cycle_rounds",
-      "digital_development_dispatch",
-      "digital_development_documents",
-      "digital_development_execution_facts",
-      "digital_development_final_comments",
-      "digital_development_material_events",
-      "digital_development_pattern_links",
-      "digital_development_revision_sources",
-      "digital_development_rounds",
-      "digital_development_route_facts",
-      "digital_development_sla_plans",
-      "digital_development_source_lifecycle",
-      "digital_development_technical_enrollments",
-      "digital_order_time_plan_versions",
-      "digital_order_time_requests",
-      "digital_order_time_subjects",
-      "digital_preparation_material_versions",
-      "digital_preparation_responsibilities",
-      "digital_preparation_rule_adoptions",
-      "digital_production_resource_lifecycle",
-      "digital_production_sources",
-      "digital_production_task_access",
-      "digital_quotation_documents",
-      "digital_short_lead_requests",
-      "digital_timeline_adoptions"
-    ],
-    "functions": [
-      "digital_development_draft_discardable",
-      "guard_development_draft_discard"
-    ],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [
-      "access_authorized_actor_roles",
-      "access_is_root_actor",
-      "digital_development_draft_creation_shell",
-      "digital_development_draft_discardable",
-      "digital_whole_order_active"
-    ],
-    "sequences": []
-  },
-  "0322_development_draft_withdraw_discard": {
-    "checksum": "733cdac9dd5e11ba7a7a43c5d45ea35c7030fb40e9cae659900f1f798b7ffecf",
-    "tables": [
-      "audit_events",
-      "digital_development_amendment_drafts",
-      "digital_development_amendments",
-      "digital_development_artifact_heads",
-      "digital_development_cycle_rounds",
-      "digital_development_dispatch",
-      "digital_development_documents",
-      "digital_development_execution_facts",
-      "digital_development_final_comments",
-      "digital_development_material_events",
-      "digital_development_pattern_links",
-      "digital_development_revision_sources",
-      "digital_development_rounds",
-      "digital_development_route_facts",
-      "digital_development_sla_plans",
-      "digital_development_source_lifecycle",
-      "digital_development_technical_enrollments",
-      "digital_order_time_plan_versions",
-      "digital_order_time_requests",
-      "digital_order_time_subjects",
-      "digital_preparation_material_versions",
-      "digital_preparation_responsibilities",
-      "digital_preparation_rule_adoptions",
-      "digital_production_resource_lifecycle",
-      "digital_production_sources",
-      "digital_production_task_access",
-      "digital_quotation_documents",
-      "digital_short_lead_requests",
-      "digital_timeline_adoptions"
-    ],
-    "functions": [
-      "digital_development_draft_discardable"
-    ],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [
-      "digital_development_draft_creation_shell",
-      "digital_whole_order_active"
-    ],
-    "sequences": []
-  },
-  "0323_development_draft_discard_policy": {
-    "checksum": "faa4c3565140514b75eb1566b637f77b462363705d3ed8fc21b2a719778ad458",
-    "tables": [
-      "digital_development_documents",
-      "digital_development_source_lifecycle",
-      "digital_order_time_requests",
-      "digital_production_sources"
-    ],
-    "functions": [
-      "digital_development_draft_discardable"
-    ],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [
-      "digital_whole_order_active"
-    ],
-    "sequences": []
-  },
-  "0324_secondary_craft_rework_pricing": {
-    "checksum": "16a1488c5c21b1eab369f14827908712a163eff1aa7c884525aa7ebd7a0fd30c",
-    "tables": [
-      "digital_secondary_craft_quote_revisions"
-    ],
-    "functions": [],
-    "references": [
-      "app_users",
-      "digital_development_route_facts",
-      "digital_production_sources",
       "digital_production_tasks",
+      "digital_qc_progress_records",
+      "digital_qc_progress_uploads",
+      "digital_qc_supervision_settings",
+      "digital_qc_tracking_starts",
       "digital_quotation_documents",
+      "digital_quotation_line_reviews",
+      "digital_quotation_pricing_drafts",
+      "digital_quotation_versions",
       "digital_secondary_craft_quote_decisions",
-      "digital_timeline_craft_steps"
+      "digital_secondary_craft_quote_revisions",
+      "digital_series_context_changes",
+      "digital_series_plans",
+      "digital_series_profiles",
+      "digital_series_request_decisions",
+      "digital_series_requests",
+      "digital_series_source_events",
+      "digital_short_lead_consumptions",
+      "digital_short_lead_decisions",
+      "digital_short_lead_requests",
+      "digital_sla_configurations",
+      "digital_sla_node_facts",
+      "digital_sla_order_snapshots",
+      "digital_sla_plans",
+      "digital_sla_settings_drafts",
+      "digital_special_craft_heads",
+      "digital_special_craft_versions",
+      "digital_timeline_adoptions",
+      "digital_timeline_craft_steps",
+      "digital_timeline_order_routes",
+      "digital_timeline_standard_versions",
+      "digital_timeline_target_revisions",
+      "digital_timeline_task_positions",
+      "digital_warehouse_receipt_cutovers",
+      "digital_warehouse_receipt_reconciliations",
+      "digital_whole_order_delete_requests",
+      "digital_whole_order_deleted_objects",
+      "digital_whole_order_deletions",
+      "sourcing_case_secondary_merchandisers",
+      "sourcing_contract_business_ready_facts",
+      "sourcing_contract_generation_staging",
+      "sourcing_contract_return_business_facts",
+      "sourcing_production_factory_transfer_lines",
+      "sourcing_production_factory_transfers",
+      "todo_content_reads"
     ],
-    "insert": [],
+    "execute": [],
+    "sequences": [
+      {
+        "name": "digital_production_deadline_revisions_revision_id_seq",
+        "table": "digital_production_deadline_revisions",
+        "column": "revision_id"
+      },
+      {
+        "name": "digital_production_event_intents_notification_sequence_seq",
+        "table": "digital_production_event_intents",
+        "column": "notification_sequence"
+      },
+      {
+        "name": "digital_development_material_events_sequence_seq",
+        "table": "digital_development_material_events",
+        "column": "sequence"
+      },
+      {
+        "name": "digital_development_execution_facts_sequence_seq",
+        "table": "digital_development_execution_facts",
+        "column": "sequence"
+      },
+      {
+        "name": "digital_development_route_facts_sequence_seq",
+        "table": "digital_development_route_facts",
+        "column": "sequence"
+      },
+      {
+        "name": "digital_factory_qc_sequence_seq",
+        "table": "digital_factory_qc",
+        "column": "sequence"
+      }
+    ],
+    "createsViews": [
+      "digital_development_amended_current_documents",
+      "digital_development_current_documents",
+      "digital_development_effective_documents",
+      "digital_development_effective_rounds",
+      "digital_development_source_lifecycle",
+      "sourcing_production_factory_orders"
+    ]
+  },
+  "0242_release_development_initial": {
+    "checksum": "e69c3970906ee8cc31abcc0b68a4afa2d7e4ef0def14a36e87a0695f54427078",
+    "tables": [
+      "business_roles",
+      "role_capabilities"
+    ],
+    "functions": [],
+    "references": [],
+    "insert": [
+      "digital_production_deadline_policies",
+      "digital_development_cycle_standards"
+    ],
     "update": [],
-    "creates": [
-      "digital_development_craft_reworks"
-    ],
+    "creates": [],
     "execute": [],
     "sequences": []
   },
-  "0325_development_craft_handover": {
-    "checksum": "f235c1e12e2726385f882db6a2b13fa83e943563c5952eddaf9a055b34179e4e",
+  "0243_release_handoff_initial": {
+    "checksum": "09d7c11979969eb32dd458608f6539a58354e2f451f6a5d7f0ffb2c3ce6d3834",
     "tables": [
-      "digital_development_revision_sources",
-      "digital_development_rounds",
-      "digital_development_route_facts",
-      "digital_development_craft_reworks"
+      "digital_production_deadline_policies"
     ],
     "functions": [],
-    "references": [
-      "digital_production_tasks"
-    ],
+    "references": [],
     "insert": [
       "digital_production_deadline_policies"
     ],
@@ -3019,78 +855,11 @@
     "execute": [],
     "sequences": []
   },
-  "0326_development_print_sheets": {
-    "checksum": "364af3ca877e12ecc6ffbfbe08ffaa838c698a9989c006811132779dd1494438",
-    "tables": [],
-    "functions": [],
-    "references": [
-      "app_users",
-      "attachments",
-      "digital_production_sources"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_development_print_sheet_files",
-      "digital_development_print_sheets"
-    ],
-    "execute": [],
-    "sequences": []
-  },
-  "0327_factory_return_qc_photo_scope": {
-    "checksum": "6b3d86132e26c742c5b0131884922fb65c27d98df2a906496770c7fbe9bc5e93",
-    "tables": [],
-    "functions": [],
-    "references": [
-      "app_users",
-      "attachments",
-      "digital_factory_facts",
-      "digital_factory_routes",
-      "digital_production_orders",
-      "digital_production_po_lines",
-      "digital_timeline_craft_steps"
-    ],
-    "insert": [],
-    "update": [],
-    "creates": [
-      "digital_factory_qc_upload_scopes"
-    ],
-    "execute": [],
-    "sequences": []
-  },
-  "0328_development_first_publish_numbering": {
-    "checksum": "50f98cf2d9ea8748bae2d25e69e9ebc83d14a6ebbc565496eea585d8ef735a6c",
+  "0244_release_auxiliary_catalog_access": {
+    "checksum": "7a7eaab1e973b5288bca12b91f238e7a4dc6c80d1595ba6afd54e591f372fb3c",
     "tables": [
-      "digital_production_sources"
-    ],
-    "functions": [
-      "guard_digital_source_number_binding"
-    ],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0329_development_preorder_conversion": {
-    "checksum": "07749718a32f113b680eee337e663ec2a4624dba358c0a72c036c4afdae57cf4",
-    "tables": [],
-    "functions": [
-      "guard_workbench_preorder_publication",
-      "guard_workbench_preorder_publication_handover"
-    ],
-    "references": [],
-    "insert": [],
-    "update": [],
-    "creates": [],
-    "execute": [],
-    "sequences": []
-  },
-  "0330_development_same_order_board_brief": {
-    "checksum": "79836b89ea476baed6e4cd33950154794ce5663ac92ac75415a713c5b097c35e",
-    "tables": [
-      "digital_development_rounds"
+      "capability_catalog",
+      "role_capabilities"
     ],
     "functions": [],
     "references": [],

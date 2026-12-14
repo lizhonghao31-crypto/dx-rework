@@ -4,5 +4,11 @@
     "replace": "ALTER TABLE sourcing_production_transitions ADD CONSTRAINT sourcing_production_factory_sequence\n UNIQUE NULLS NOT DISTINCT(production_order_id,factory_decision_id,sequence);",
     "with": "CREATE UNIQUE INDEX sourcing_production_original_factory_sequence\n ON sourcing_production_transitions(production_order_id,sequence) WHERE factory_decision_id IS NULL;\nCREATE UNIQUE INDEX sourcing_production_transferred_factory_sequence\n ON sourcing_production_transitions(production_order_id,factory_decision_id,sequence) WHERE factory_decision_id IS NOT NULL;",
     "executionChecksum": "503d5f678347f918959728fab0728fd34cc367e2503540108ab7c3a12766729d"
+  },
+  "0241_release_recovery_structure": {
+    "checksum": "8837ae8b1792f1016788cf6f3188c22e8b9f671a17e09be578d568b252ceda23",
+    "replace": "ALTER TABLE sourcing_production_transitions ADD CONSTRAINT sourcing_production_factory_sequence\n UNIQUE NULLS NOT DISTINCT(production_order_id,factory_decision_id,sequence);",
+    "with": "CREATE UNIQUE INDEX sourcing_production_original_factory_sequence\n ON sourcing_production_transitions(production_order_id,sequence) WHERE factory_decision_id IS NULL;\nCREATE UNIQUE INDEX sourcing_production_transferred_factory_sequence\n ON sourcing_production_transitions(production_order_id,factory_decision_id,sequence) WHERE factory_decision_id IS NOT NULL;",
+    "executionChecksum": "f733936f20bd19bc277cb7eb32de533bb0fa3f139b90aba86412f3efaf5f7aad"
   }
 }

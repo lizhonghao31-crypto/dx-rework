@@ -1,3 +1,4 @@
+import { releaseManifest } from '../helpers/release-history.mjs';
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 
@@ -38,7 +39,7 @@ describe("applied migration history", () => {
   });
 
   it("accepts both frozen source histories and rejects a bridge receipt missing either main prerequisite", () => {
-    const target = JSON.parse(readFileSync("apps/api/src/platform/migration-manifest.json", "utf8")).migrations as typeof expected;
+    const target = JSON.parse(readFileSync(releaseManifest, "utf8")).migrations as typeof expected;
     for (const name of ["main-ecaf6999", "release-4c731753"]) {
       const history = JSON.parse(readFileSync(`tests/fixtures/migration-histories/${name}.json`, "utf8")).migrations;
       expect(() => assertAppliedMigrationHistory(history, target)).not.toThrow();

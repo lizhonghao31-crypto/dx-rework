@@ -91,7 +91,12 @@ def grant_sql(checks):
         result.append("GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE public.{} TO dx_rework_acceptance_app;".format(name))
         allowed = ' AND '.join("has_table_privilege('dx_rework_acceptance_app','public.{}','{}')".format(name, privilege) for privilege in ['SELECT', 'INSERT', 'UPDATE', 'DELETE'])
         result.append("DO $$ BEGIN IF NOT ({}) THEN RAISE EXCEPTION 'New table application grant failed'; END IF; END $$;".format(allowed))
-    # The original view DDL owns its grants. Verify what it actually created;
+    # The consolidated DDL contains no environment-specific permissions.
+    # Only these newly created, checksum-bound test views need the original SELECT.
+    if checks['checksum'] == "8837ae8b1792f1016788cf6f3188c22e8b9f671a17e09be578d568b252ceda23":
+        for name in checks['createsViews']:
+            result.append("GRANT SELECT ON public.{} TO dx_rework_acceptance_app;".format(name))
+    # For all other migrations the original view DDL owns its grants;
     # do not add to the existing table/sequence grant set or grant view DML.
     for name in checks.get('createsViews', []):
         result.append("DO $$ BEGIN IF NOT EXISTS(SELECT 1 FROM pg_class WHERE oid=to_regclass('public.{0}') "

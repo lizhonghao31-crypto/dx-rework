@@ -1,9 +1,10 @@
+import { releaseManifest } from '../helpers/release-history.mjs';
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { assertAppliedMigrationHistory, assertMigrationSequence } from "../../scripts/migration-history-policy.mjs";
 
 type Entry={version:string;checksum:string};
-const head:Entry[]=JSON.parse(readFileSync("apps/api/src/platform/migration-manifest.json","utf8")).migrations;
+const head:Entry[]=JSON.parse(readFileSync(releaseManifest,"utf8")).migrations;
 const branches:{main:Entry[];digital:Entry[]}=JSON.parse(readFileSync("scripts/migration-branches.json","utf8"));
 const extension:Entry[]=JSON.parse(readFileSync("scripts/migration-main-extensions.json","utf8"));
 const common=head.slice(0,217);

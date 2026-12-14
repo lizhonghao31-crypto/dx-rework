@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { duplicateSourcingLineMessage } from "./sourcing-style-identity.js";
+import { duplicateSourcingLineMessage, findDuplicateSourcingFormalStyle } from "./sourcing-style-identity.js";
 
 const IdSchema = z.string().uuid();
 const ShortTextSchema = z.string().trim().min(1).max(100);
@@ -105,7 +105,11 @@ export const ReviseSourcingStylesSchema = z.object({
     alternateStyleNo: ShortTextSchema.nullable(),
   }).strict().refine(line => !!line.styleNo || !!line.alternateStyleNo, "正式款号与代用款号至少填写一个"))
     .min(1).max(MAX_SOURCING_LINE_ITEMS)
-    .refine(lines => new Set(lines.map(line => line.position)).size === lines.length, "款色行不能重复"),
+    .refine(lines => new Set(lines.map(line => line.position)).size === lines.length, "款色行不能重复")
+    .superRefine((lines, context) => {
+      const duplicate = findDuplicateSourcingFormalStyle(lines);
+      if (duplicate) context.addIssue({ code: z.ZodIssueCode.custom, message: duplicate.message, path: [duplicate.index, "styleNo"] });
+    }),
 }).strict();
 export type ReviseSourcingStyles = z.infer<typeof ReviseSourcingStylesSchema>;
 
