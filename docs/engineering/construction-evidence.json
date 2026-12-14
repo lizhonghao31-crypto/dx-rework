@@ -2,104 +2,104 @@
   "version": 1,
   "base": "1faf2a03aea5ffec2523b7064fe8c49c4871983a",
   "risk": "full",
-  "sourceFingerprint": "e25aca6e4e4fa35e68f26162278d1cc766ac01dcfbc63ca6bc65c50b4ea1487b",
+  "sourceFingerprint": "959b8564d01256f5203f404f2360b26b47fa9c1e1ad44edb4c9f29970f5825c0",
   "checks": [
     {
       "id": "source",
-      "sourceFingerprint": "e25aca6e4e4fa35e68f26162278d1cc766ac01dcfbc63ca6bc65c50b4ea1487b",
-      "testedHead": "63082d845d5dddf9f0cba75fd31d3c52a96dc692",
+      "sourceFingerprint": "959b8564d01256f5203f404f2360b26b47fa9c1e1ad44edb4c9f29970f5825c0",
+      "testedHead": "cb6af6ecee9d3ab2be4692c664dba5b4624b158c",
       "status": "passed",
       "exitCode": 0,
       "context": "Linux x64, Node 22.22.2, isolated Git checkout, synthetic and immutable source fixtures only",
-      "command": "node scripts/recovery-seed-source.mjs 1faf2a03aea5ffec2523b7064fe8c49c4871983a 63082d845d5dddf9f0cba75fd31d3c52a96dc692",
-      "startedAt": "2026-12-14T04:51:06+00:00",
-      "endedAt": "2026-12-14T04:51:06+00:00",
+      "command": "node scripts/recovery-seed-source.mjs 1faf2a03aea5ffec2523b7064fe8c49c4871983a cb6af6ecee9d3ab2be4692c664dba5b4624b158c",
+      "startedAt": "2026-12-14T05:19:24+00:00",
+      "endedAt": "2026-12-14T05:19:24+00:00",
       "log": "logs/source.log",
       "logSha256": "45fee084977d95e42af4a5197849db13a90df46532f7d8d0f3f711f8b43c1f1f",
       "kind": "command"
     },
     {
       "id": "lint",
-      "sourceFingerprint": "e25aca6e4e4fa35e68f26162278d1cc766ac01dcfbc63ca6bc65c50b4ea1487b",
-      "testedHead": "63082d845d5dddf9f0cba75fd31d3c52a96dc692",
+      "sourceFingerprint": "959b8564d01256f5203f404f2360b26b47fa9c1e1ad44edb4c9f29970f5825c0",
+      "testedHead": "cb6af6ecee9d3ab2be4692c664dba5b4624b158c",
       "status": "passed",
       "exitCode": 0,
       "context": "Linux x64, Node 22.22.2, isolated Git checkout, synthetic and immutable source fixtures only",
       "command": "npm run db:migrate:lint",
-      "startedAt": "2026-12-14T04:51:06+00:00",
-      "endedAt": "2026-12-14T04:51:06+00:00",
+      "startedAt": "2026-12-14T05:19:24+00:00",
+      "endedAt": "2026-12-14T05:19:24+00:00",
       "log": "logs/lint.log",
       "logSha256": "881ec9c0c3a149372c8428f0b22057837948d268c7074c1d3c2fa3254d271672",
       "kind": "command"
     },
     {
       "id": "sites",
-      "sourceFingerprint": "e25aca6e4e4fa35e68f26162278d1cc766ac01dcfbc63ca6bc65c50b4ea1487b",
-      "testedHead": "63082d845d5dddf9f0cba75fd31d3c52a96dc692",
+      "sourceFingerprint": "959b8564d01256f5203f404f2360b26b47fa9c1e1ad44edb4c9f29970f5825c0",
+      "testedHead": "cb6af6ecee9d3ab2be4692c664dba5b4624b158c",
       "status": "passed",
       "exitCode": 0,
       "context": "Linux x64, Node 22.22.2, isolated Git checkout, synthetic and immutable source fixtures only",
       "command": "node scripts/acceptance/time-site-inventory.mjs",
-      "startedAt": "2026-12-14T04:51:06+00:00",
-      "endedAt": "2026-12-14T04:51:07+00:00",
+      "startedAt": "2026-12-14T05:19:24+00:00",
+      "endedAt": "2026-12-14T05:19:25+00:00",
       "log": "logs/sites.log",
       "logSha256": "114d19b3f81e82ca812ccaf79d465b9eac16b584f779c9b621a2e15595e62be6",
       "kind": "command"
     },
     {
       "id": "policy",
-      "sourceFingerprint": "e25aca6e4e4fa35e68f26162278d1cc766ac01dcfbc63ca6bc65c50b4ea1487b",
-      "testedHead": "63082d845d5dddf9f0cba75fd31d3c52a96dc692",
+      "sourceFingerprint": "959b8564d01256f5203f404f2360b26b47fa9c1e1ad44edb4c9f29970f5825c0",
+      "testedHead": "cb6af6ecee9d3ab2be4692c664dba5b4624b158c",
       "status": "passed",
       "exitCode": 0,
       "context": "Linux x64, Node 22.22.2, isolated Git checkout, synthetic and immutable source fixtures only",
       "command": "node scripts/ci/verify-actions-policy.mjs",
-      "startedAt": "2026-12-14T04:51:06+00:00",
-      "endedAt": "2026-12-14T04:51:06+00:00",
+      "startedAt": "2026-12-14T05:19:24+00:00",
+      "endedAt": "2026-12-14T05:19:24+00:00",
       "log": "logs/policy.log",
       "logSha256": "c0153a744a422c030f99059e529aa2066d7153ecc058ddcd2355699dbdaf0079",
       "kind": "command"
     },
     {
       "id": "eslint",
-      "sourceFingerprint": "e25aca6e4e4fa35e68f26162278d1cc766ac01dcfbc63ca6bc65c50b4ea1487b",
-      "testedHead": "63082d845d5dddf9f0cba75fd31d3c52a96dc692",
+      "sourceFingerprint": "959b8564d01256f5203f404f2360b26b47fa9c1e1ad44edb4c9f29970f5825c0",
+      "testedHead": "cb6af6ecee9d3ab2be4692c664dba5b4624b158c",
       "status": "passed",
       "exitCode": 0,
       "context": "Linux x64, Node 22.22.2, isolated Git checkout, synthetic and immutable source fixtures only",
       "command": "node node_modules/eslint/bin/eslint.js scripts/check-main-release-compat.mjs scripts/ci/acceptance-maintenance-drill.mjs scripts/ci/test-execution-contract.test.mjs scripts/deploy/check-main-maintenance-plan.mjs scripts/migration-lib.mjs scripts/recovery-seed-source.mjs tests/helpers/business-anchor-fixture.ts tests/helpers/digital-po-date-fixture.ts tests/helpers/order-merchandiser-fixture.ts tests/helpers/release-history.mjs tests/helpers/sla-policy-fixture.ts tests/integration/acceptance-maintenance-postgres.test.ts tests/integration/customer-quotation-postgres.test.ts tests/integration/development-amendment-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/development-sla-enrollment-postgres.test.ts tests/integration/digital-budget-shared-postgres.test.ts tests/integration/digital-development-execution-postgres.test.ts tests/integration/digital-development-postgres.test.ts tests/integration/digital-po-foundation-postgres.test.ts tests/integration/digital-production-identity-postgres.test.ts tests/integration/digital-production-notifications-postgres.test.ts tests/integration/digital-production-tasks-postgres.test.ts tests/integration/digital-sla-configuration-postgres.test.ts tests/integration/digital-sla-plan-postgres.test.ts tests/integration/fixed-timeline-postgres.test.ts tests/integration/migration-compatibility-postgres.test.ts tests/integration/production-analysis-postgres.cases.ts tests/integration/qc-progress-retirement-postgres.test.ts tests/integration/receiving-postgres.test.ts tests/unit/acceptance-maintenance-generator.test.ts tests/unit/acceptance-update-policy.test.ts tests/unit/main-release-compat.test.ts tests/unit/main-sync-release-history.test.ts tests/unit/migration-branch-compatibility.test.ts tests/unit/migration-execution-compatibility.test.ts tests/unit/migration-history.test.ts tests/unit/production-reporting-clock-contract.test.ts tests/unit/recovery-installation.test.ts tests/unit/sourcing-migration-extension.test.ts",
-      "startedAt": "2026-12-14T04:51:07+00:00",
-      "endedAt": "2026-12-14T04:51:11+00:00",
+      "startedAt": "2026-12-14T05:19:25+00:00",
+      "endedAt": "2026-12-14T05:19:31+00:00",
       "log": "logs/eslint.log",
       "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "kind": "command"
     },
     {
       "id": "registration",
-      "sourceFingerprint": "e25aca6e4e4fa35e68f26162278d1cc766ac01dcfbc63ca6bc65c50b4ea1487b",
-      "testedHead": "63082d845d5dddf9f0cba75fd31d3c52a96dc692",
+      "sourceFingerprint": "959b8564d01256f5203f404f2360b26b47fa9c1e1ad44edb4c9f29970f5825c0",
+      "testedHead": "cb6af6ecee9d3ab2be4692c664dba5b4624b158c",
       "status": "passed",
       "exitCode": 0,
       "context": "Linux x64, Node 22.22.2, isolated Git checkout, synthetic and immutable source fixtures only",
       "command": "env BASE_SHA=1faf2a03aea5ffec2523b7064fe8c49c4871983a node --input-type=module -e import\\ \\{checkResourceRegistration\\}\\ from\\ \\'./scripts/test-preflight.mjs\\'\\;checkResourceRegistration\\(\\)\\;console.log\\(\\'registered\\ creation\\ and\\ cleanup\\ checked\\'\\)",
-      "startedAt": "2026-12-14T04:51:18+00:00",
-      "endedAt": "2026-12-14T04:51:19+00:00",
+      "startedAt": "2026-12-14T05:19:40+00:00",
+      "endedAt": "2026-12-14T05:19:40+00:00",
       "log": "logs/registration.log",
       "logSha256": "12dd9bbbca3656f8f87f63ec42bd7c5a01cbd690715cf1552b3f80bad3f16005",
       "kind": "command"
     },
     {
       "id": "migration-unit",
-      "sourceFingerprint": "e25aca6e4e4fa35e68f26162278d1cc766ac01dcfbc63ca6bc65c50b4ea1487b",
-      "testedHead": "63082d845d5dddf9f0cba75fd31d3c52a96dc692",
+      "sourceFingerprint": "959b8564d01256f5203f404f2360b26b47fa9c1e1ad44edb4c9f29970f5825c0",
+      "testedHead": "cb6af6ecee9d3ab2be4692c664dba5b4624b158c",
       "status": "passed",
       "exitCode": 0,
       "context": "Linux x64, Node 22.22.2, isolated Git checkout, synthetic and immutable source fixtures only",
-      "command": "node node_modules/vitest/vitest.mjs run tests/unit/acceptance-maintenance-generator.test.ts tests/unit/acceptance-update-policy.test.ts tests/unit/main-release-compat.test.ts tests/unit/main-sync-release-history.test.ts tests/unit/migration-branch-compatibility.test.ts tests/unit/migration-execution-compatibility.test.ts tests/unit/migration-history.test.ts tests/unit/production-reporting-clock-contract.test.ts tests/unit/recovery-installation.test.ts tests/unit/sourcing-migration-extension.test.ts --maxWorkers=2 --reporter=default --reporter=json --outputFile.json=../log/63082d845d/migration-unit.json",
-      "startedAt": "2026-12-14T04:51:11+00:00",
-      "endedAt": "2026-12-14T04:51:18+00:00",
+      "command": "node node_modules/vitest/vitest.mjs run tests/unit/acceptance-maintenance-generator.test.ts tests/unit/acceptance-update-policy.test.ts tests/unit/main-release-compat.test.ts tests/unit/main-sync-release-history.test.ts tests/unit/migration-branch-compatibility.test.ts tests/unit/migration-execution-compatibility.test.ts tests/unit/migration-history.test.ts tests/unit/production-reporting-clock-contract.test.ts tests/unit/recovery-installation.test.ts tests/unit/sourcing-migration-extension.test.ts --maxWorkers=2 --reporter=default --reporter=json --outputFile.json=../log/cb6af6ecee/migration-unit.json",
+      "startedAt": "2026-12-14T05:19:31+00:00",
+      "endedAt": "2026-12-14T05:19:40+00:00",
       "log": "logs/migration-unit.log",
-      "logSha256": "ff789af9a64d55238f12cd82488184332e6c877836cb2282302f4e7593f7ba6e",
+      "logSha256": "38488ef25106c37b2d1b0a315fb7253f6a15f8853c5b885abd6b14297a401afc",
       "kind": "tests",
       "passed": 54,
       "failed": 0,
@@ -107,22 +107,22 @@
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "3809b80d9bacb0c2f558519b8f830ffc6a36abb7724a4d2967db4aba7f6aeff5"
+          "sha256": "e8eea2bd91f9a6b69a0cac28a8f773a166444c4c701ee3f05e67d82f7d91721b"
         }
       ]
     },
     {
       "id": "protocol",
-      "sourceFingerprint": "e25aca6e4e4fa35e68f26162278d1cc766ac01dcfbc63ca6bc65c50b4ea1487b",
-      "testedHead": "63082d845d5dddf9f0cba75fd31d3c52a96dc692",
+      "sourceFingerprint": "959b8564d01256f5203f404f2360b26b47fa9c1e1ad44edb4c9f29970f5825c0",
+      "testedHead": "cb6af6ecee9d3ab2be4692c664dba5b4624b158c",
       "status": "passed",
       "exitCode": 0,
       "context": "Linux x64, Node 22.22.2, isolated Git checkout, synthetic and immutable source fixtures only",
       "command": "node --test scripts/ci/test-execution-contract.test.mjs",
-      "startedAt": "2026-12-14T04:51:19+00:00",
-      "endedAt": "2026-12-14T04:51:39+00:00",
+      "startedAt": "2026-12-14T05:19:40+00:00",
+      "endedAt": "2026-12-14T05:20:01+00:00",
       "log": "logs/protocol.log",
-      "logSha256": "d59c1b0c01c151c84b1dbcf3f918de49465d3183bd3e70b8f3484dfcf7680711",
+      "logSha256": "364a145acef98fed60bea86a60ed6c0853fde620bff2924360280cd13f176d56",
       "kind": "tests",
       "passed": 22,
       "failed": 0,
@@ -130,23 +130,23 @@
       "resultReports": [
         {
           "format": "node-tap",
-          "sha256": "d59c1b0c01c151c84b1dbcf3f918de49465d3183bd3e70b8f3484dfcf7680711"
+          "sha256": "364a145acef98fed60bea86a60ed6c0853fde620bff2924360280cd13f176d56"
         }
       ]
     },
     {
       "id": "original-numbered-creation",
-      "sourceFingerprint": "e25aca6e4e4fa35e68f26162278d1cc766ac01dcfbc63ca6bc65c50b4ea1487b",
-      "testedHead": "63082d845d5dddf9f0cba75fd31d3c52a96dc692",
+      "sourceFingerprint": "959b8564d01256f5203f404f2360b26b47fa9c1e1ad44edb4c9f29970f5825c0",
+      "testedHead": "cb6af6ecee9d3ab2be4692c664dba5b4624b158c",
       "status": "passed",
       "exitCode": 0,
       "context": "Ubuntu 24.04, Node 22, isolated PostgreSQL 16 and Chromium; pinned original-numbered-creation through the original browser entry",
       "command": "node --input-type=module -e 'import {pinnedSelection,runSelectedCases} from \"./scripts/ci/affected-entry-preflight.mjs\";const tests=pinnedSelection(process.env.BASE_SHA,process.env.HEAD_SHA);if(tests.length!==1||tests[0].id!==\"original-numbered-creation\")throw Error(\"selection mismatch\");console.log(\"PROOF_SHA=\"+runSelectedCases(tests,process.env.RUNNER_TEMP+\"/native.json\"));'",
       "cwd": "/home/runner/work/dx-rework-rehearsal/dx-rework-rehearsal",
-      "startedAt": "2026-12-14T04:51:52Z",
-      "endedAt": "2026-12-14T04:52:53Z",
+      "startedAt": "2026-12-14T05:21:42Z",
+      "endedAt": "2026-12-14T05:22:45Z",
       "log": "logs/native.log",
-      "logSha256": "13a22403d233dcdf66fe65323b8daa159d6ec2236bf8ec1b18d5234e5f0eff2a",
+      "logSha256": "799d2b0dcecf74ff275403edb084eaca3be7aa394cb57675778c46703fcbe55a",
       "kind": "tests",
       "passed": 1,
       "failed": 0,
@@ -154,7 +154,31 @@
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "2ef7e3e3a1d37d24973e502f842dd87dcc4c45386eb85e91fd4599c86131af2d"
+          "sha256": "12d0db8613c1e9ba6e4697ef10ce95149eaff3b7c2b22e7100f246ee69083d25"
+        }
+      ]
+    },
+    {
+      "id": "qc-http-binding",
+      "sourceFingerprint": "959b8564d01256f5203f404f2360b26b47fa9c1e1ad44edb4c9f29970f5825c0",
+      "testedHead": "cb6af6ecee9d3ab2be4692c664dba5b4624b158c",
+      "status": "passed",
+      "exitCode": 0,
+      "context": "Ubuntu 24.04, Node 22 and isolated PostgreSQL 16. Native QC HTTP upload, current assignment, original photo and replay.",
+      "command": "node node_modules/vitest/vitest.mjs run --config vitest.business-chain.config.ts --maxWorkers 1 --reporter=default --reporter=json --outputFile.json=\"$RUNNER_TEMP/qc.json\" --testNamePattern 'uses the real HTTP upload' tests/integration/qc-progress-retirement-postgres.test.ts",
+      "cwd": "/home/runner/work/dx-rework-rehearsal/dx-rework-rehearsal",
+      "startedAt": "2026-12-14T05:28:25Z",
+      "endedAt": "2026-12-14T05:28:46Z",
+      "log": "logs/qc.log",
+      "logSha256": "8242457f7ec300c6e7189b182ee91c3bdf127f65e94562f8c35d01b51281f02e",
+      "kind": "tests",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 9,
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "33b00c3efbc0f8037a71a4f42fdec00c183237ebf7682068738a71e6fa11f3ad"
         }
       ]
     }
@@ -162,10 +186,10 @@
   "rules": [
     {
       "rule": "保留 0240 原始账本，只增加 0241 至 0244。",
-      "source": "实际安装基线 4dc602ba 与 Release 1faf2a03 分别提供结构起点和业务定义。",
+      "source": "实际安装基线 4dc602ba 与 Release 1faf2a03 分别提供结构起点和业务定义。 Release 0271 定义 QC 生产进度能力与唯一原岗位授权。",
       "initialization": "空库从原始历史开始。已安装库按逐项原校验和继续，拒绝异源和缺项。",
       "dateAndPermission": "历史登记时间、业务日期和用户授权保持原状。隔离用例只管理本进程登记的临时对象。",
-      "expectation": "不导入测试数据，旧 345 行和后续 278 行账本均不得误入本路径。",
+      "expectation": "不导入测试数据，旧 345 行和后续 278 行账本均不得误入本路径。 仅当前获派 QC 在有效厂单范围记录进度和照片，生产管理从原页面读取同笔。",
       "writes": [
         "apps/api/migrations/0218_digital_production_identity.sql",
         "apps/api/migrations/0219_digital_production_access.sql",
@@ -296,16 +320,21 @@
       ],
       "reads": [
         "scripts/migration-lib.mjs",
-        "scripts/check-migrations.mjs"
+        "scripts/check-migrations.mjs",
+        "apps/api/src/production-platform/qc-production-progress-service.ts",
+        "apps/api/src/production-platform/qc-production-progress-routes.ts",
+        "apps/web/src/qc-production-progress-panel.tsx"
       ],
       "oldTests": [
         "tests/unit/migration-history.test.ts",
-        "tests/integration/migration-compatibility-postgres.test.ts"
+        "tests/integration/migration-compatibility-postgres.test.ts",
+        "tests/integration/qc-progress-retirement-postgres.test.ts"
       ],
       "checks": [
         "migration-unit",
         "source",
-        "lint"
+        "lint",
+        "qc-http-binding"
       ]
     },
     {
@@ -316,6 +345,7 @@
       "expectation": "保留 PostgreSQL 13 的等效唯一约束，拒绝未知摘要、重复安装和不连续历史。",
       "writes": [
         "docs/engineering/acceptance-time-sites-20261027.json",
+        "docs/engineering/construction-evidence.json",
         "scripts/check-main-release-compat.mjs",
         "scripts/deploy/acceptance-migration-requirements.json",
         "scripts/deploy/check-main-maintenance-plan.mjs",
@@ -674,7 +704,7 @@
       "action": "added",
       "kind": "migration",
       "symbols": [],
-      "behavior": "按原辅料目录访问规则补齐角色能力，保留个人既有授权。"
+      "behavior": "依 Release 0249 保留辅料目录权限，依 0271 补回 QC 生产进度及现场照片定义，仅授予 quality_control 岗位，不修改个人授权。"
     },
     {
       "path": "apps/api/migrations/0245_development_pattern_result_attachments.sql",
