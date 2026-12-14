@@ -20,7 +20,8 @@ type Entry={version:string;checksum:string};
 const url=process.env.TEST_DATABASE_URL;
 const suite=url?describe:describe.skip;
 suite('main and digital historical PostgreSQL upgrades',()=>{
- it.each(['main','main-219-derived','acceptance-prefix','a3','empty','interrupted-main','main-221','main-222','acceptance-236','integrated-237','main-229','acceptance-260','main-232','release-265','release-266','installed-240'] as const)('upgrades %s preserving identities, checksums, timestamps and business rows',async lane=>{
+ const lanes=['main','main-219-derived','acceptance-prefix','a3','empty','interrupted-main','main-221','main-222','acceptance-236','integrated-237','main-229','acceptance-260','main-232','release-265','release-266'] as const;
+ const upgrade=async(lane:typeof lanes[number]|'installed-240',checkInstalled?:(tx:pg.PoolClient)=>Promise<void>)=>{
   await assertTestDatabaseTarget(url!);
   const active=await discoverValidatedMigrations();
   const historical=['a3','acceptance-prefix','acceptance-236','acceptance-260','release-265','release-266','integrated-237'].includes(lane);
@@ -137,6 +138,7 @@ suite('main and digital historical PostgreSQL upgrades',()=>{
      await tx.query('BEGIN');
      if(!history.length)await tx.query("INSERT INTO app_users(id,display_name,enabled) VALUES($1,'TEST bootstrap',true)",[sentinel]);
      await new SlaConfigurationRepository(tx).initialStandard(sentinel);
+     if(checkInstalled)await checkInstalled(tx);
      const activeKinds=Object.keys(DIGITAL_TASK_ROLES).filter(kind=>!isRetiredFactoryTask(kind));
      const missing=await tx.query(`SELECT kind FROM unnest($1::text[]) AS task(kind)
        WHERE NOT EXISTS (SELECT FROM digital_production_deadline_policies p WHERE p.node_key=task.kind)
@@ -213,5 +215,21 @@ suite('main and digital historical PostgreSQL upgrades',()=>{
    await client.query("INSERT INTO schema_migrations(version,checksum) VALUES('9999_unknown_test',$1)",['f'.repeat(64)]);
    await expect(migrate(scoped.toString())).rejects.toThrow('absent from Head');
   }finally{await client.end();await dropOwnedPostgresSchema(admin,schema);await admin.end();}
+ };
+ it.each(lanes)('upgrades %s preserving identities, checksums, timestamps and business rows',async lane=>upgrade(lane),120000);
+ it('upgrades installed-240 preserving identities, checksums, timestamps and business rows',async()=>{
+  await upgrade('installed-240',async tx=>{
+   const grants=await tx.query(`SELECT role_code FROM role_capabilities JOIN capability_catalog USING(capability)
+     WHERE capability='qc-production-progress'`);
+   expect(grants.rows).toEqual([{role_code:'quality_control'}]);
+   const policies=await tx.query(`SELECT node_key,version,label,sla_seconds,warning_ratio::float8 AS warning_ratio
+     FROM digital_production_deadline_policies WHERE node_key IN ('development_material_supply','bulk_cutting_external')
+     ORDER BY node_key,version`);
+   expect(policies.rows).toEqual([
+    {node_key:'bulk_cutting_external',version:1,label:'外厂整款开裁',sla_seconds:null,warning_ratio:0.8},
+    {node_key:'development_material_supply',version:1,label:'开发缺料补齐',sla_seconds:null,warning_ratio:0.8},
+    {node_key:'development_material_supply',version:2,label:'开发资料补正 / 补料',sla_seconds:null,warning_ratio:0.8},
+   ]);
+  });
  },120000);
 });
