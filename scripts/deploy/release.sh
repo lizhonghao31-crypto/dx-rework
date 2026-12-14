@@ -8,6 +8,9 @@ bundle="$2"
 require_sha "$sha"
 
 script_root="$(cd "$(dirname "$0")/../.." && pwd -P)"
+if [[ "${DX_REWORK_APPLY:-false}" == true && "$DX_ROOT" == /opt/dx-rework ]]; then
+  die 'Retired archive entry. Use the installed, source-pinned update controller.'
+fi
 load_release_config
 acquire_lock "$DX_ROOT/locks/release.lock"
 

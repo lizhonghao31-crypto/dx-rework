@@ -7,13 +7,14 @@ tool_root="$(cd "$(dirname "$0")/.." && pwd -P)"
 command="${1:-help}"
 case "$command" in
   install|update|diagnose|warehouse-receipt) ;;
-  *) echo 'Usage: dx-acceptance update [40-character SHA] | diagnose [40-character SHA] | install | warehouse-receipt <status|activate|safe-read> <SHA> <scope-file>'; exit 64 ;;
+  *) echo 'Usage: dx-acceptance update <40-character SHA> | diagnose <40-character SHA> | install | warehouse-receipt <status|activate|safe-read> <SHA> <scope-file>'; exit 64 ;;
 esac
 if [[ "$command" == warehouse-receipt ]]; then
   [[ $# == 4 && "$2" =~ ^(status|activate|safe-read)$ && "$3" =~ ^[0-9a-f]{40}$ ]] || exit 64
 fi
 if [[ "$command" == update || "$command" == diagnose || "$command" == install ]]; then
   [[ $# -le 2 ]] || exit 64
+  if [[ "$command" != install ]]; then [[ $# == 2 && -n "$2" ]] || exit 64; fi
   [[ -z "${2:-}" || "$2" =~ ^[0-9a-f]{40}$ ]] || exit 64
 fi
 [[ "$(id -u)" == 0 ]] || { echo 'Run this command as root.' >&2; exit 1; }
@@ -125,6 +126,9 @@ git_source() { runuser -u dxrework -- git -C "$src" "$@"; }
 origin="$(git_source remote get-url origin)"
 [[ "$origin" == git@github.com:lizhonghao31-crypto/dx-rework.git || "$origin" == https://github.com/lizhonghao31-crypto/dx-rework.git ]]
 production_guard="$(python3 "$tool_root/scripts/deploy/production-runtime-health.py" check)"
+runtime_sha="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["sha"])' "$production_guard")"
+[[ "$runtime_sha" =~ ^[0-9a-f]{40}$ ]] || exit 65
+git_source cat-file -e "$runtime_sha^{commit}" || git_source fetch --no-tags origin "$runtime_sha"
 nginx -t
 snapshot="$(mktemp -d /tmp/dx-acceptance-source.XXXXXX)"
 chmod 0755 "$snapshot"
@@ -174,10 +178,10 @@ capacity_check() {
   python3 "$tool_root/scripts/deploy/acceptance-capacity.py" "$phase" "$source_dir" "$tool_root" "$target_sha" "${storage[@]}" "${budget[@]}" | tee "$metadata/capacity-$phase.json"
 }
 if [[ "$command" == update ]]; then capacity_check download "${requested:--}"; else capacity_check diagnose-download "${requested:--}"; fi
-git_source fetch --quiet origin refs/heads/release/digital-production-v1:refs/remotes/origin/release/digital-production-v1
-sha="${requested:-$(git_source rev-parse refs/remotes/origin/release/digital-production-v1)}"
+git_source fetch --quiet origin refs/heads/integration/release-recovery:refs/remotes/origin/integration/release-recovery
+sha="$requested"
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
-git_source merge-base --is-ancestor "$sha" refs/remotes/origin/release/digital-production-v1
+[[ "$sha" == "$(git_source rev-parse --verify refs/remotes/origin/integration/release-recovery^{commit})" ]] || exit 65
 bash "$tool_root/scripts/deploy/fetch-update-source.sh" "$sha" "$snapshot" "$command"
 cp "$metadata/identity-first.json" "$snapshot/acceptance-identity.json"
 chmod 0444 "$snapshot/acceptance-identity.json"
@@ -219,8 +223,8 @@ if ! runuser -u dxrework -- env -i HOME=/home/dxrework USER=dxrework PATH="$PATH
     set -euo pipefail
     source "$1/scripts/deploy/lib.sh"
     load_node_config
-    node_exec "$1/scripts/check-main-release-compat.mjs" --intent acceptance --repo "$2" --candidate-ref "$3" --tool-ref "$4"
-  ' _ "$tool_root" "$src" "$sha" "$(cat "$tool_root/TOOL_SHA")" > "$snapshot/main-release-compat.json"; then
+    node_exec "$1/scripts/check-main-release-compat.mjs" --intent acceptance --repo "$2" --candidate-ref "$3" --tool-ref "$4" --runtime-sha "$5"
+  ' _ "$tool_root" "$src" "$sha" "$(cat "$tool_root/TOOL_SHA")" "$runtime_sha" > "$snapshot/main-release-compat.json"; then
   cat "$snapshot/main-release-compat.json" >&2
   exit 1
 fi

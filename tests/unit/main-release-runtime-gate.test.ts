@@ -14,9 +14,9 @@ describe('source compatibility gate in existing Acceptance controller',()=>{
   const root=mkdtempSync(join(tmpdir(),'dx-compat-controller-'));try{
    const tool=join(root,'tool'),snapshot=join(root,'snapshot');mkdirSync(join(tool,'scripts'),{recursive:true});mkdirSync(snapshot);
    mkdirSync(join(tool,'scripts/deploy'),{recursive:true});writeFileSync(join(tool,'TOOL_SHA'),'a'.repeat(40));writeFileSync(join(tool,'scripts/deploy/lib.sh'),'load_node_config(){ :; }\nnode_exec(){ node "$@"; }\n');
-   writeFileSync(join(tool,'scripts/check-main-release-compat.mjs'),`import assert from 'node:assert/strict';assert.equal(process.env.DATABASE_URL,undefined);assert.equal(process.env.TEST_DATABASE_URL,undefined);assert.deepEqual(process.argv.slice(-2),['--tool-ref','${'a'.repeat(40)}']);console.log(JSON.stringify({passed:${exitCode===0}}));process.exitCode=${exitCode};`);
+   writeFileSync(join(tool,'scripts/check-main-release-compat.mjs'),`import assert from 'node:assert/strict';assert.equal(process.env.DATABASE_URL,undefined);assert.equal(process.env.TEST_DATABASE_URL,undefined);assert.deepEqual(process.argv.slice(-6),['--candidate-ref','${'b'.repeat(40)}','--tool-ref','${'a'.repeat(40)}','--runtime-sha','${'c'.repeat(40)}']);console.log(JSON.stringify({passed:${exitCode===0}}));process.exitCode=${exitCode};`);
    const hook=source.slice(start,end);
-   const script=`set -euo pipefail\ntool_root='${tool}'\nsnapshot='${snapshot}'\nsrc='${root}'\nsha='${'a'.repeat(40)}'\nexport DATABASE_URL=TEST_PRIVATE TEST_DATABASE_URL=TEST_PRIVATE\nrunuser(){ while [[ "$1" != -- ]]; do shift; done; shift; "$@"; }\n${hook}\necho MAINTENANCE_REACHED\n`;
+   const script=`set -euo pipefail\ntool_root='${tool}'\nsnapshot='${snapshot}'\nsrc='${root}'\nsha='${'b'.repeat(40)}'\nruntime_sha='${'c'.repeat(40)}'\nexport DATABASE_URL=TEST_PRIVATE TEST_DATABASE_URL=TEST_PRIVATE\nrunuser(){ while [[ "$1" != -- ]]; do shift; done; shift; "$@"; }\n${hook}\necho MAINTENANCE_REACHED\n`;
    const result=spawnSync('bash',['-c',script],{encoding:'utf8'});expect(result.status,result.stderr).toBe(exitCode);expect(result.stdout.includes('MAINTENANCE_REACHED')).toBe(exitCode===0);expect(result.stdout+result.stderr).toContain(JSON.stringify({passed:exitCode===0}));
   }finally{rmSync(root,{recursive:true,force:true});}
  });

@@ -18,8 +18,8 @@ git_remote remote add origin git@github.com:lizhonghao31-crypto/dx-rework.git
 fetch_phase=diagnose-fetch
 if [[ "$mode" == update ]]; then fetch_phase=fetch; fi
 python3 "$tool_root/scripts/deploy/acceptance-capacity.py" "$fetch_phase" "$repository" "$tool_root" "$sha" | tee "$metadata/capacity-$fetch_phase.json"
-git_remote fetch --quiet --no-tags origin refs/heads/release/digital-production-v1:refs/remotes/origin/release/digital-production-v1
-git_remote merge-base --is-ancestor "$sha" refs/remotes/origin/release/digital-production-v1
+git_remote fetch --quiet --no-tags origin refs/heads/integration/release-recovery:refs/remotes/origin/integration/release-recovery
+[[ "$sha" == "$(git_remote rev-parse --verify refs/remotes/origin/integration/release-recovery^{commit})" ]] || exit 65
 git_remote fsck --full --no-reflogs >/dev/null
 [[ -z "$(git_remote ls-tree --name-only "$sha" -- .acceptance-preflight acceptance-identity.json production-runtime.json production-history.json worker-evidence)" ]] || { echo 'Source collides with reserved update evidence.' >&2; exit 1; }
 git_remote ls-tree -rl "$sha" > "$metadata/tree-sizes.txt"
