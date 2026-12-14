@@ -12,6 +12,10 @@ import {applyMigrations,discoverValidatedMigrations,discoverMigrations} from '..
 import {assertTestDatabaseTarget} from '../../scripts/test-database-safety.mjs';
 import {ownedPostgresSchema,createOwnedPostgresSchema,dropOwnedPostgresSchema} from '../helpers/owned-postgres-schema.js';
 
+import {DIGITAL_TASK_ROLES} from '../../apps/api/src/production-platform/task-access-repository.js';
+import {isRetiredFactoryTask} from '../../apps/api/src/production-platform/retired-factory-nodes.js';
+import {SlaConfigurationRepository} from '../../apps/api/src/production-platform/sla-configuration-repository.js';
+
 type Entry={version:string;checksum:string};
 const url=process.env.TEST_DATABASE_URL;
 const suite=url?describe:describe.skip;
@@ -125,6 +129,23 @@ suite('main and digital historical PostgreSQL upgrades',()=>{
     await client.query('DROP TRIGGER test_stop ON schema_migrations');
    }
    const result=await migrate(scoped.toString());expect(result.currentVersion).toBe(catalog.at(-1)!.version);
+   if(lane==='installed-240'||lane==='empty'){
+    // Exercise first-use publication, then the exact-key fallback for tasks without a frozen plan.
+    const pool=new pg.Pool({connectionString:scoped.toString()});
+    const tx=await pool.connect();
+    try{
+     await tx.query('BEGIN');
+     if(!history.length)await tx.query("INSERT INTO app_users(id,display_name,enabled) VALUES($1,'TEST bootstrap',true)",[sentinel]);
+     await new SlaConfigurationRepository(tx).initialStandard(sentinel);
+     const activeKinds=Object.keys(DIGITAL_TASK_ROLES).filter(kind=>!isRetiredFactoryTask(kind));
+     const missing=await tx.query(`SELECT kind FROM unnest($1::text[]) AS task(kind)
+       WHERE NOT EXISTS (SELECT FROM digital_production_deadline_policies p WHERE p.node_key=task.kind)
+       ORDER BY kind`,[activeKinds]);
+     expect(missing.rows.map(row=>row.kind)).toEqual([]);
+    }finally{
+     try{await tx.query('ROLLBACK');}finally{tx.release();await pool.end();}
+    }
+   }
    // A missing lower-numbered main migration must not leave old integrated databases
    // with a different guard from a clean replay: only unfinished quantity moves.
    const effectiveGuard=(await client.query("SELECT pg_get_functiondef('guard_sourcing_factory_change_request_insert()'::regprocedure) AS definition")).rows[0].definition;

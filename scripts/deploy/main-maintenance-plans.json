@@ -617,7 +617,7 @@
   },
   {
     "version": "0242_release_development_initial",
-    "checksum": "019e56e36eb710717fbf50120b09a25839acfae028653a29527e7bbe32c154e7",
+    "checksum": "e69c3970906ee8cc31abcc0b68a4afa2d7e4ef0def14a36e87a0695f54427078",
     "strategy": "quiesce-backup-transactional-ddl",
     "schema": "public",
     "tables": [

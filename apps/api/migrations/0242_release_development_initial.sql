@@ -34,10 +34,21 @@ INSERT INTO digital_development_cycle_standards(version,values_json,reason)
 SELECT 1,'{"normalDays":7,"urgentDays":5,"sizeReviewHours":24,"externalWashDays":3}','2026-10-31 approved development defaults; new sources only'
 WHERE NOT EXISTS (SELECT FROM digital_development_cycle_standards);
 
--- 0230, 0268, 0325, 0220. These four task keys have no global SLA parameter.
+-- Preserve Release policies used by task activation without a global parameter
+-- or a frozen plan. 0223 and 0248 supply both the original and revised labels.
+-- A pre-existing key (any version) excludes the entire history for that key.
 INSERT INTO digital_production_deadline_policies(node_key,version,label,sla_seconds,warning_ratio)
 SELECT v.node_key,v.version,v.label,v.seconds::numeric,v.ratio
 FROM (VALUES
+ ('development_material_supply',1,'开发缺料补齐',NULL,0.8),
+ ('development_material_supply',2,'开发资料补正 / 补料',NULL,0.8),
+ ('development_material_recheck',1,'开发缺项复核',NULL,0.8),
+ ('development_material_recheck',2,'开发资料与材料复核',NULL,0.8),
+ ('bulk_cutting_external',1,'外厂整款开裁',NULL,0.8),
+ ('process_logistics',1,'工艺中转',NULL,0.8),
+ ('development_patch',1,'原轮次局部补做',NULL,0.7),
+ ('development_patch_tail_check',1,'补做尾查',1800,0.7),
+ ('development_patch_confirmation',1,'补做设计确认',NULL,0.7),
  ('bulk_ship_sample',1,'大货船样寄出',NULL,0.8),
  ('development_positioning',1,'设计定位图',NULL,0.7),
  ('development_craft_clerk_receipt',1,'文员实收工艺样板',NULL,0.8),
