@@ -2,9 +2,9 @@
 
 长期规则见[根 AGENTS 的执行入口](../../AGENTS.md#日用顺序)。本文件说明实现边界；历史单次授权、分组发布与旧预算不再作为默认规则。
 
-- 每PR首次opened只跑一次light；后续push、重开、编辑及重试不再跑light；必要 Review 后冻结候选，显式选择最终 Quick 或 Full。无关正文/同模式标题编辑不分配校验 runner，也不取消已有最终请求。
+- [每 PR 一次 Light](review-first-final-head-20261027.md#每pr一次light)。无关正文或同模式标题调整不分配 runner，不取消已有最终请求。
 - Quick 不运行 PostgreSQL、恢复、打包或现场验收；Full 按实际 base→candidate 风险执行所需领域。未知执行风险不能当无风险。最终批准绑定准确 Head/base、等级、run/job/attempt 及实际回执。
-- 请求 ref 不可变，不删除重建、force、更换nonce或用noop触发。相同请求先 reconcile。过期 Head、失败、取消、全skip、空计划和缺阶段均不能签成功。
+- 按[请求与核证](review-first-final-head-20261027.md#请求与核证)核唯一请求，失败、取消、全跳过、空计划或缺阶段均不签成功。
 - 实际预算由 `.github/workflows/ci.yml` 和 `full-gate.yml` 维护，文档不复制另一组值。超时先定位阶段和资源，不直接加大全局限制。
 
 ## 同Head light→Full复用
@@ -29,9 +29,7 @@
 
 2026-11-15 中文浏览器验收修正：Linux 原生浏览器准备复用仓库已提交、带 OFL 许可的合同中文字体，在本 job 临时目录通过 Fontconfig 补充字形，保留原系统配置。配置沿原 `GITHUB_ENV` 传给同 job 后续浏览器；不依赖 APT、网络字体、Root 安装或产品 CSS 字体替换。真实 Chromium 除原启动检查外，须用 CDP 确认八个中文探针字符实际使用该字体，否则准备失败。临时字体和缓存只归本 job，非 Linux 保留原平台配置；不修改仓库外持久系统字体。机制依据 [Fontconfig 配置文档](https://fontconfig.pages.freedesktop.org/fontconfig/fontconfig-user.html) 及 [Chrome 字体使用查询](https://chromedevtools.github.io/devtools-protocol/tot/CSS/#method-getPlatformFontsForNode)。原首页190px密度、无溢出及对齐断言保留，不能用缺字方框或放宽阈值代替真实中文验收。
 
-summary按实际outcome列成功、失败、取消、不适用及未执行。render/清理成功不等于Gate成功。操作者核证不是平台保护；未知服务器设置保持未知，不擅改required checks。用户明确接受某PR剩余风险而直接合并时，保留失败、未验范围和原文来源，绝不伪造Gate成功；该单次决定不扩大成长期豁免。
-
-Review服务恢复、连接器/CLI传输差异及有效授权按[协议](review-first-final-head-20261027.md)处理，不为无关平台波动重复跑全部业务检查。
+summary 按实际结果分列成功、失败、取消、不适用及未执行。渲染或清理成功不代表 Gate 通过。[人工决定](review-first-final-head-20261027.md#自动验收与人工决定)不改变平台保护或检查结果。
 
 ## 完整非DB与四片PG独立执行
 
@@ -60,7 +58,7 @@ PG 固定四片，仅非空片按原普通、immediate、long 配置在各自独
 - 创建、注册、清理使用同一资源契约；未知前缀/目标在创建前拒绝。只清本run精确manifest和已核实际隔离库身份的资源，不扫描猜归属或通配清库。
 - 受管并行重型schema由worker明确交回，全部worker退出后父runner精确顺序清理；交回不等于已删除。立即删除契约与无受管runner本地模式保持真实删除。失败、异常退出和中断须保留manifest直到实际验证清理完成。
 - mapped/chain/Root在同Head/base、run/attempt、Node/PG版本、角色、库身份、配置和资源契约下取并集执行一次；PG13/PG16、恢复/权限上下文不能互相替代。空计划、缺套件、失败或未清理不能签passed。
-- 同Head的light检查/构建复用必须校验实际成功run/job、准确base、工具链/锁文件/环境指纹及产物完整性，记录原执行来源。指纹改变就执行受影响检查；失败、缺项或无法可靠验证时不复用。不支持的跨Head复用明确拒绝，不拿缓存当成功证据。
+- 复用条件见[同 Head 产物](#同head-lightfull复用)。拒绝跨 Head 复用，记录实际来源，指纹变化重验受影响项。
 - 发现缺口补最小反例和现有便宜预检，不另造重复完整Review/Full平台；静态校验不能宣称保证所有动态资源或业务遗漏为零。
 
 ## 精确选测
@@ -79,9 +77,9 @@ PG 固定四片，仅非空片按原普通、immediate、long 配置在各自独
 - 初始化、seed、迁移、fixture变化先验证新鲜、带安全标记的低权限隔离库及失败清理，再跑受影响旧新组合。mock不能替代必要真实DB。
 - 风险按冻结实际 base→候选差异计算，不手填低风险 flags 缩范围。未执行、环境缺失、空计划和全skip记未验证，不记通过。
 - 所有 PR 创建前选 `[QUICK]` 或 `[FULL]`；权限、财务数量、迁移、核心状态、关键跨模块、Actions/部署/共享平台、P0/P1及明确要求用FULL。最终只选所需一种等级，不重复跑Quick和Full。
-- 每个自动验收批准绑定完整Head、实际base、模式、run/job/attempt及执行回执。旧Head、skipped同名检查、缺阶段、拼接不同运行不能批准新tuple。两条路径合并均使用expected Head，并核实际merge/tree。
-- 不可变最终请求只创建一次；发送不确定先核存在/结果，不force/update/delete、不加nonce绕失败。不造noop commit。
-- 已查明瞬态原因后，同一Head最多重试一次；断言失败先读完整日志和同类消费者，集中修正。没有根因不盲重跑，不直接增加全局timeout或删除断言。
-- 工具凭证/日志通道失败先读支持能力和准确错误；复用授权连接器的可读证据可以，但不伪称原CLI成功，不索要/替换令牌或规避拒绝。不反复尝试已知不支持的端点。
+- 核证见[执行与复用证据](review-first-final-head-20261027.md#执行与复用证据)。禁止拼接不同运行。
 
-CI 和浏览器执行预算保留合理波动余量，依据实际阶段耗时与外层预算一起处理，避免过短包装超时造成反复全量重跑；业务 SLA、产品性能断言及有界终止和清理保持独立。综合多角色、多宽度、规模性能在代表集成版本集中验证，各 PR 只主动增加受影响的必要检查，并复用满足原条件的有效结果。
+- 已查明瞬态原因后，同一Head最多重试一次；断言失败先读完整日志和同类消费者，集中修正。没有根因不盲重跑，不直接增加全局timeout或删除断言。
+- 凭证和日志通道失败按[停止与续接](chatgpt-codex-construction-workflow-v1.0.md#停止与续接)处理。
+
+CI 和浏览器执行预算保留合理波动余量，依据实际阶段耗时与外层预算一起处理，避免过短包装超时造成反复全量重跑；业务 SLA、产品性能断言及有界终止和清理保持独立。开 Full 前，对大量造数、数据库初始化等耗时用例按实测主动给该用例或准备步骤留足超时余量，业务性能断言不变，不放宽全局上限。综合多角色、多宽度、规模性能在代表集成版本集中验证，各 PR 只主动增加受影响的必要检查，并复用满足原条件的有效结果。
