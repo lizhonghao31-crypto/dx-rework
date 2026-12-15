@@ -1341,7 +1341,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
  it('limits the warehouse supervisor to the assigned dispatch, rejects a stale page and never reissues the same shipment',async()=>{
   const f=h.f,warehouse=f.people.warehouse!,manager=f.people['production-management']!;
   const supervisor=await h.dedicated('warehouse_supervisor','TEST 仓库主管单岗');
-  const ready=await f.bulkReady('无',undefined,1,f.sourcing,{quantity:10});
+  const ready=await f.bulkReady('无',undefined,1,f.sourcing,{quantity:10,orderPlan:{requiresColorMatching:false,productionPlanning:{craftSteps:[],preshrink:true}}});
   const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0]!;
   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
   await ready.cutting.record(cutter,cut.cutting_order_id,{pieceCount:1,actualCutCount:10,attachmentIds:[await f.image(cutter)]},randomUUID());
@@ -1398,7 +1398,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const supervisor=await h.dedicated('warehouse_supervisor','TEST 仓库主管单岗');
   const packer=await h.dedicated('packing_worker','TEST 包装人员单岗');
   const make=async()=>{
-   const ready=await f.bulkReady('无',undefined,1,f.sourcing,{quantity:10});
+   const ready=await f.bulkReady('无',undefined,1,f.sourcing,{quantity:10,orderPlan:{requiresColorMatching:false,productionPlanning:{craftSteps:[],preshrink:true}}});
    const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0]!.cutting_order_id;
    const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
    await ready.cutting.record(cutter,cut,{pieceCount:1,actualCutCount:10,attachmentIds:[await f.image(cutter)]},randomUUID());
