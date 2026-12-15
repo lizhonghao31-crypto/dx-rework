@@ -20,6 +20,23 @@
       "passed": 2,
       "failed": 0,
       "skipped": 10
+    },
+    {
+      "id": "pr03-ancestry",
+      "log": "PR03/proof/ancestry.tap",
+      "logSha256": "45d6cd47c6c5eb3131fd39c618482f6a517042192b17bfc07e26b7ee1ce7453a",
+      "command": "node --test --test-reporter=tap --test-name-pattern='a real shallow CI clone|actual CI base fetch' scripts/ci/construction-evidence.test.mjs",
+      "sourceFingerprint": "cfee26bfd8125815e30a7826fce0b4fe21b45083988643c3132778a53944a1c4",
+      "testedHead": "3dcf6a311c9b82aa35575750a330f718c89d28bf",
+      "status": "passed",
+      "exitCode": 0,
+      "context": "Clean full checkout. GitHub comparison and git merge-base --is-ancestor confirm cfcf21ef is the direct parent of 3dcf6a31. The diff contains only construction-evidence.json. Light job 152237442555 step 9 and local verify-change against 37a1ee87 succeeded. These tests cover missing and complete ancestry, not another browser run.",
+      "kind": "tests",
+      "startedAt": "2026-12-15T03:31:08.892Z",
+      "endedAt": "2026-12-15T03:31:09.233Z",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
     }
   ],
   "rules": [
