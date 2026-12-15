@@ -1,210 +1,129 @@
 {
   "version": 1,
-  "base": "4d811473659a2faeb05a738a9638153a75b5c985",
+  "base": "37a1ee873f2bd0e5c43b0e83a44dcd651eaa5382",
   "risk": "full",
-  "sourceFingerprint": "2a59fd4b58f69196cc4e92ee2d5ddda076069d2c6a9187dfe69680b62e2cd41e",
+  "sourceFingerprint": "321274cab66c672a2a7f7ff5654e7d0cc8bb0a1d2df8af3872cc5046c4504a88",
   "checks": [
     {
-      "id": "login-tests",
-      "log": "PR02/reports/units/login.json",
-      "logSha256": "12f88a138dfe843a6335ae69cbb95dbfa48aebe724e50f9348b1a24f4d5d8f1d",
-      "command": "vitest run --maxWorkers=1 --reporter=json --outputFile=PR02/login.json tests/unit/login-landing.test.ts tests/unit/auth-session-entry.test.ts tests/unit/dingtalk-login-entry.test.ts tests/unit/landing-target.test.ts tests/unit/po-customer-dates.test.ts tests/unit/po-date-input-defaults.test.ts tests/unit/po-delivery-dates.test.ts tests/unit/initial-customer-order-date.test.ts tests/unit/acceptance-authorization-guard.test.ts tests/integration/auth.test.ts tests/integration/auth-embedded-qr.test.ts",
-      "sourceFingerprint": "2a59fd4b58f69196cc4e92ee2d5ddda076069d2c6a9187dfe69680b62e2cd41e",
-      "testedHead": "9370ab95f99956246cbeebc9448e77598c5ce336",
+      "id": "pr03-warehouse-browser",
+      "log": "PR03/proof/green13.json",
+      "logSha256": "b23ee32f1e9f5ce2ef01cce0a7b08617b83412daf4656b83176bbb274ae1534b",
+      "sourceFingerprint": "321274cab66c672a2a7f7ff5654e7d0cc8bb0a1d2df8af3872cc5046c4504a88",
+      "testedHead": "0272db3e3e9d067088d1eee70c3ccc01a35e920d",
       "status": "passed",
       "exitCode": 0,
-      "context": "Node 22.22.2. Login page, QR binding and revocation paths, PO dates, initial customer dates, routes and isolation.",
       "kind": "tests",
-      "startedAt": "2026-12-15T02:34:28.779Z",
-      "endedAt": "2026-12-15T02:34:41.849Z",
-      "passed": 113,
+      "startedAt": "2026-12-15T03:56:52.771Z",
+      "endedAt": "2026-12-15T04:02:50.255Z",
       "failed": 0,
-      "skipped": 0
+      "skipped": 0,
+      "command": "node node_modules/vitest/vitest.mjs run --config vitest.business-chain.config.ts --reporter=default --reporter=json --outputFile=green13.json tests/integration/acceptance-worker-people-postgres.test.ts tests/integration/development-technical-postgres.test.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts tests/integration/production-closure-postgres.test.ts tests/integration/rework-v2-n01-postgres.test.ts tests/integration/rework-v2-process-worker-preassignment-postgres.test.ts tests/integration/root-single-account-two-pass-postgres.test.ts tests/integration/sample-create-postgres.test.ts tests/integration/sample-disposal-postgres.test.ts tests/integration/sample-foundation-postgres.test.ts tests/integration/sample-read-postgres.test.ts tests/integration/series-plan-postgres.test.ts tests/integration/special-craft-browser-postgres.test.ts",
+      "passed": 175,
+      "context": "Local isolated Node 22.22.2, PostgreSQL 16.14, 128 max locks, two marked test databases, 0244, synthetic fixtures. Original Vitest configs, repository-owned resource lifecycle, file and case verification. Original pg-3 file list including the entire Chromium suite in sequence."
     },
     {
-      "id": "session-pg",
-      "log": "PR02/reports/units/sessions.json",
-      "logSha256": "34cf6328ddb5e9d815b3d30f1edaf92dd1b37ef463bf6a8fed8c1be5aa0a5487",
-      "command": "vitest run --maxWorkers=1 --reporter=json --outputFile=../reports/units/sessions.json tests/integration/acceptance-role-session-postgres.test.ts tests/integration/auth-session-revocation-postgres.test.ts",
-      "sourceFingerprint": "2a59fd4b58f69196cc4e92ee2d5ddda076069d2c6a9187dfe69680b62e2cd41e",
-      "testedHead": "9370ab95f99956246cbeebc9448e77598c5ce336",
+      "id": "pr03-anchor-mapped",
+      "log": "PR03/proof/added3.json",
+      "logSha256": "e950bb393c693963fee31054f01b3d82623ea55b9432351d4a938b336a50b988",
+      "sourceFingerprint": "321274cab66c672a2a7f7ff5654e7d0cc8bb0a1d2df8af3872cc5046c4504a88",
+      "testedHead": "0272db3e3e9d067088d1eee70c3ccc01a35e920d",
       "status": "passed",
       "exitCode": 0,
-      "context": "Node 22.22.2. Isolated PG 16.14. Two dedicated synthetic test databases with separate clock test URL, real session revocation and role restriction.",
       "kind": "tests",
-      "startedAt": "2026-12-15T02:35:41.747Z",
-      "endedAt": "2026-12-15T02:36:01.512Z",
-      "passed": 13,
+      "startedAt": "2026-12-15T04:02:54.251Z",
+      "endedAt": "2026-12-15T04:06:23.603Z",
       "failed": 0,
-      "skipped": 0
+      "skipped": 0,
+      "command": "node node_modules/vitest/vitest.mjs run --config vitest.config.ts --reporter=default --reporter=json --outputFile=added3.json tests/integration/bulk-preshrink-correction-postgres.test.ts tests/integration/business-anchors-clock-postgres.test.ts tests/integration/time-reading-clock-postgres.test.ts",
+      "passed": 50,
+      "context": "Local isolated Node 22.22.2, PostgreSQL 16.14, 128 max locks, two marked test databases, 0244, synthetic fixtures. Original Vitest configs, repository-owned resource lifecycle, file and case verification. Additional suite selection after the optional fixture input. No overlap with the original pg-3 run."
     },
     {
-      "id": "production-config",
-      "log": "PR02/reports/units/config.json",
-      "logSha256": "ba33daafb33cbd12b93d91d2f3b5853c62cf870d13207a3317186cdbb0a6f9e5",
-      "command": "vitest run tests/unit/config.test.ts --maxWorkers=1 --reporter=json --outputFile=../reports/units/config.json",
-      "sourceFingerprint": "2a59fd4b58f69196cc4e92ee2d5ddda076069d2c6a9187dfe69680b62e2cd41e",
-      "testedHead": "9370ab95f99956246cbeebc9448e77598c5ce336",
+      "id": "pr03-pg3-additional",
+      "log": "PR03/proof/moved3.json",
+      "logSha256": "9ce2154920a97571e386d2b98af67c89952852f0b536f1bc54c526edb999902d",
+      "sourceFingerprint": "321274cab66c672a2a7f7ff5654e7d0cc8bb0a1d2df8af3872cc5046c4504a88",
+      "testedHead": "0272db3e3e9d067088d1eee70c3ccc01a35e920d",
       "status": "passed",
       "exitCode": 0,
-      "context": "Node 22.22.2. Default production configuration rejects the isolated Acceptance login mode. No live accounts.",
       "kind": "tests",
-      "startedAt": "2026-12-15T02:37:48.498Z",
-      "endedAt": "2026-12-15T02:37:48.968Z",
+      "startedAt": "2026-12-15T04:06:23.615Z",
+      "endedAt": "2026-12-15T04:07:37.739Z",
+      "failed": 0,
+      "skipped": 0,
+      "command": "node node_modules/vitest/vitest.mjs run --config vitest.business-chain.config.ts --reporter=default --reporter=json --outputFile=moved3.json tests/integration/customer-quotation-postgres.test.ts tests/integration/own-tail-responsibility-history-postgres.test.ts tests/integration/qc-progress-retirement-postgres.test.ts",
       "passed": 28,
-      "failed": 0,
-      "skipped": 0
+      "context": "Local isolated Node 22.22.2, PostgreSQL 16.14, 128 max locks, two marked test databases, 0244, synthetic fixtures. Original Vitest configs, repository-owned resource lifecycle, file and case verification. Additional suite selection after the optional fixture input. No overlap with the original pg-3 run."
     },
     {
-      "id": "old-delivery",
-      "log": "PR02/reports/units/old-dates.json",
-      "logSha256": "8ac538e0997e05fba16f45e9e52c0b38b216faba95a02299767f622de09b5bc9",
-      "command": "vitest run tests/integration/sourcing-pr03-postgres.test.ts --maxWorkers=1 --reporter=json --outputFile=../reports/units/old-dates.json -t 'preserves the Root-edited delivery date|freezes increased-price delivery proposals'",
-      "sourceFingerprint": "2a59fd4b58f69196cc4e92ee2d5ddda076069d2c6a9187dfe69680b62e2cd41e",
-      "testedHead": "9370ab95f99956246cbeebc9448e77598c5ce336",
+      "id": "pr03-ancestry",
+      "log": "PR03/proof/ancestry.tap",
+      "logSha256": "b911fc464b5c63828b3736f4af1a38770fda8ba53edb5d8f293e785fae6053a2",
+      "sourceFingerprint": "321274cab66c672a2a7f7ff5654e7d0cc8bb0a1d2df8af3872cc5046c4504a88",
+      "testedHead": "0272db3e3e9d067088d1eee70c3ccc01a35e920d",
       "status": "passed",
       "exitCode": 0,
-      "context": "Node 22.22.2. Only the original two legacy contract date cases were selected. Synthetic PostgreSQL. No real order was modified.",
       "kind": "tests",
-      "startedAt": "2026-12-15T02:36:44.053Z",
-      "endedAt": "2026-12-15T02:36:54.222Z",
+      "startedAt": "2026-12-15T03:57:46.056Z",
+      "endedAt": "2026-12-15T03:57:46.419Z",
+      "failed": 0,
+      "skipped": 0,
+      "command": "node --test --test-reporter=tap --test-name-pattern='a real shallow CI clone|actual CI base fetch' scripts/ci/construction-evidence.test.mjs",
       "passed": 2,
-      "failed": 0,
-      "skipped": 140
-    },
-    {
-      "id": "landing-browser",
-      "log": "PR02/reports/green-ui/result.json",
-      "logSha256": "7e351347089be244fd8c5850dc1562de8700c46f541892f09d747f19b48721cf",
-      "command": "bash login.sh green",
-      "sourceFingerprint": "2a59fd4b58f69196cc4e92ee2d5ddda076069d2c6a9187dfe69680b62e2cd41e",
-      "testedHead": "9370ab95f99956246cbeebc9448e77598c5ce336",
-      "status": "passed",
-      "exitCode": 0,
-      "context": "Node 22.22.2. External runner, Chromium, original tests/acceptance/login-homepage-browser.mjs. Root and /rework builds, simulated DingTalk. Executed before committing the identical six product and test files.",
-      "kind": "tests",
-      "startedAt": "2026-12-15T02:28:42.090Z",
-      "endedAt": "2026-12-15T02:29:09.735Z",
-      "passed": 30,
-      "failed": 0,
-      "skipped": 0
-    },
-    {
-      "id": "designer-print",
-      "log": "PR02/reports/print.json",
-      "logSha256": "e8c58bf7a2756532038dbfb4c88cbed43a90fe215794b062e9cb129da34e02ec",
-      "command": "bash run-print.sh",
-      "sourceFingerprint": "2a59fd4b58f69196cc4e92ee2d5ddda076069d2c6a9187dfe69680b62e2cd41e",
-      "testedHead": "9370ab95f99956246cbeebc9448e77598c5ce336",
-      "status": "passed",
-      "exitCode": 0,
-      "context": "Node 22.22.2. Isolated synthetic PG, one original designer through primary merchandiser case. External evidence probe, including role API transitions and browser. Instruction version zero read only.",
-      "kind": "tests",
-      "startedAt": "2026-12-15T02:33:08.740Z",
-      "endedAt": "2026-12-15T02:34:15.760Z",
-      "passed": 1,
-      "failed": 0,
-      "skipped": 0
-    },
-    {
-      "id": "business-links",
-      "log": "PR02/reports/nav.json",
-      "logSha256": "1ffe6c0f1065174ad62244ad66dfd577c32d547d145149d01ad8a9c2541c267c",
-      "command": "bash run-nav.sh",
-      "sourceFingerprint": "2a59fd4b58f69196cc4e92ee2d5ddda076069d2c6a9187dfe69680b62e2cd41e",
-      "testedHead": "9370ab95f99956246cbeebc9448e77598c5ce336",
-      "status": "passed",
-      "exitCode": 0,
-      "context": "Node 22.22.2. Isolated normalFixtureApi with Chromium. Original seven menu targets, links and Back, plus designer workspace and creation. One named case.",
-      "kind": "tests",
-      "startedAt": "2026-12-15T02:33:52.482Z",
-      "endedAt": "2026-12-15T02:35:06.160Z",
-      "passed": 1,
-      "failed": 0,
-      "skipped": 0
-    },
-    {
-      "id": "po-comparison",
-      "log": "PR02/reports/dates.json",
-      "logSha256": "5ed4016bac1b6201e2abcd39a1e47263bdfb569037d56662bfb471ab003754a8",
-      "command": "bash run-dates.sh",
-      "sourceFingerprint": "2a59fd4b58f69196cc4e92ee2d5ddda076069d2c6a9187dfe69680b62e2cd41e",
-      "testedHead": "9370ab95f99956246cbeebc9448e77598c5ce336",
-      "status": "passed",
-      "exitCode": 0,
-      "context": "Node 22.22.2. External PostgreSQL probe. Two PO promises same or different, prior open request stable and confirmed order unchanged. Synthetic manager approval and version-zero instruction.",
-      "kind": "tests",
-      "startedAt": "2026-12-15T02:36:39.799Z",
-      "endedAt": "2026-12-15T02:36:49.180Z",
-      "passed": 1,
-      "failed": 0,
-      "skipped": 0
+      "context": "Clean test-source checkout. Revalidated both original ancestry checks after the synthetic fixture fix. Actual prior chain cfcf21ef -> 3dcf6a31 -> e5a2007b remains intact."
     }
   ],
   "rules": [
     {
-      "rule": "按 Main 定稿保留生产登录与备案，保留原账号和会话校验",
-      "source": "达兴 Release 整合施工方案第二版第 03、05 节，Main 4dc602ba5637cd158cdb6b044b07c63ec3d69190 的登录页及首页入口。",
-      "initialization": "原首页仍先核对已有会话，无需申请新角色或改写历史。保留生产和隔离验收的登录分界。",
-      "dateAndPermission": "不修改服务器时间、登录权限或测试账号规则。会话失效、无角色与网络异常分别按原路径处理。",
-      "expectation": "首页加载保持原画面，电脑二维码、手机和带前缀路径使用既有入口，生产拒绝测试身份配置。",
       "writes": [
-        "apps/web/src/App.tsx",
-        "apps/web/src/assets/public-security-filing.png",
-        "apps/web/src/login-landing.css",
-        "apps/web/src/login-landing.tsx",
-        "tests/acceptance/login-homepage-browser.mjs",
-        "tests/unit/login-landing.test.ts"
-      ],
-      "reads": [
-        "apps/web/src/auth.tsx",
-        "apps/web/src/App.tsx#HomeLanding",
-        "apps/api/src/server.ts"
-      ],
-      "oldTests": [
-        "tests/unit/login-landing.test.ts",
-        "tests/acceptance/login-homepage-browser.mjs",
-        "tests/unit/auth-session-entry.test.ts",
-        "tests/integration/auth-session-revocation-postgres.test.ts"
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
+        "tests/helpers/business-anchor-fixture.ts"
       ],
       "newTests": [
-        "tests/unit/login-landing.test.ts",
-        "tests/acceptance/login-homepage-browser.mjs"
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
       ],
       "checks": [
-        "login-tests",
-        "session-pg",
-        "production-config",
-        "landing-browser"
+        "pr03-warehouse-browser"
+      ],
+      "rule": "仓库主管单岗仅按本人当前指派发裁片，改派后原页不得提交",
+      "source": "达兴 Release 整合施工方案第二版第 03、05 节 PR03 仓库权限专项，沿用原 Release 任务授权。",
+      "initialization": "沿用测试隔离库和原岗位配置，生产管理经原派工服务指派同一发厂任务，未变更业务实现。仅本例明确无需对色、无大货工艺、需要预缩。未提供订单计划的既有夹具保持原输入。",
+      "dateAndPermission": "不调整业务时间，仓库主管只有自身岗位，不添加仓管角色。",
+      "expectation": "未指派与被改派后提交拒绝，重新指派后从原队列进入发出 4 件，同键重放总计一条发厂事实。",
+      "reads": [
+        "apps/api/src/production-platform/factory-flow-service.ts",
+        "apps/api/src/production-platform/access-policy.ts",
+        "apps/web/src/factory-flow-panel.tsx"
+      ],
+      "oldTests": [
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
+        "tests/integration/sourcing-pr03-postgres.test.ts"
       ]
     },
     {
-      "rule": "保留 Release 登录后菜单与同一张印花单的岗位接力",
-      "source": "达兴 Release 整合施工方案第二版 PR02 及固定 Release 1faf2a03aea5ffec2523b7064fe8c49c4871983a。",
-      "initialization": "复用当前 0244 结构和独立合成品牌。合成工厂时长仅为夹具设置，原合同与待批申请保留。",
-      "dateAndPermission": "两行客户交期分别核对，兼验同日。设计、印花、文员、主跟单按原有权限办理，未改任何后台权限。",
-      "expectation": "原入口可直达和返回。客户确认 42 元版本 6，唯一有效交接，主跟单记录主布 20 米并读回。仅核制单草稿，不作正式下达。",
       "writes": [
-        "apps/web/src/App.tsx"
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
+        "tests/helpers/business-anchor-fixture.ts"
       ],
-      "reads": [
-        "apps/web/src/components.tsx",
-        "apps/web/src/merchandiser-workbench.tsx",
-        "apps/api/src/production-platform/identity-service.ts",
-        "apps/api/src/production-platform/production-readiness-service.ts"
-      ],
-      "oldTests": [
-        "tests/unit/po-customer-dates.test.ts",
-        "tests/integration/order-time-requests-postgres.test.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/integration/sourcing-pr03-postgres.test.ts"
+      "newTests": [
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
       ],
       "checks": [
-        "login-tests",
-        "designer-print",
-        "business-links",
-        "po-comparison",
-        "old-delivery"
+        "pr03-warehouse-browser"
+      ],
+      "rule": "装箱继续按 0240 分开首录与更正",
+      "source": "达兴 Release 整合施工方案第二版第 05 节 PR03 及原 Main 0240_receiving_packing_roles。",
+      "initialization": "同版本合成库通过原裁剪、发厂、报工、发货和收货命令生成独立批次，未更改生产脚本和账号。仅本例明确无需对色、无大货工艺、需要预缩。未提供订单计划的既有夹具保持原输入。",
+      "dateAndPermission": "不调整业务时间，仓库主管和仓管不能首录，非 Root 不能更正。",
+      "expectation": "原订单回货页由包装人员、尾部主管、Root 分批首录，包装与尾部主管更正返回 403，Root 更正保留两版。",
+      "reads": [
+        "apps/api/src/receiving/receiving-routes.ts",
+        "apps/api/src/receiving/receiving-service.ts",
+        "apps/web/src/order-board-page.tsx"
+      ],
+      "oldTests": [
+        "tests/integration/receiving-postgres.test.ts",
+        "tests/integration/sourcing-pr03-postgres.test.ts"
       ]
     }
   ]

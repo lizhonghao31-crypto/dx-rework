@@ -1338,4 +1338,129 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    expect((await originalLots()).map(row=>[row.recordId,row.version])).toEqual([[actual.recordId,actual.version]]);
   }finally{await tab.close();}
  });
+ it('limits the warehouse supervisor to the assigned dispatch, rejects a stale page and never reissues the same shipment',async()=>{
+  const f=h.f,warehouse=f.people.warehouse!,manager=f.people['production-management']!;
+  const supervisor=await h.dedicated('warehouse_supervisor','TEST 仓库主管单岗');
+  const ready=await f.bulkReady('无',undefined,1,f.sourcing,{quantity:10,orderPlan:{requiresColorMatching:false,productionPlanning:{craftSteps:[],preshrink:true}}});
+  const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0]!;
+  const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
+  await ready.cutting.record(cutter,cut.cutting_order_id,{pieceCount:1,actualCutCount:10,attachmentIds:[await f.image(cutter)]},randomUUID());
+  const flow=new FactoryFlowService(f.db),tasks=new DigitalProductionTaskService(f.db);
+  const original=await flow.read(warehouse,ready.id),task=original.tasks.find(row=>row.taskKind==='warehouse_dispatch')!;
+  const path='/ui/digital-production?workspace=warehouse&tab=dispatch&search='+encodeURIComponent(task.identity!.designStyleNo!);
+  const tab=await h.open(supervisor.id,1165,{},path,true);
+  try{
+   const {page}=tab,api=h.base+'/api/digital-production/orders/'+ready.id+'/factory-flow/dispatch';
+   const me=await tab.context.request.get(h.base+'/api/auth/me');
+   expect((await me.json()).user.businessRoles).toEqual(['warehouse_supervisor']);
+   const queue=page.getByRole('region',{name:'待发料及发厂',exact:true}),link=queue.getByRole('link',{name:'进入原任务',exact:true});
+   const facts=async()=>Number((await f.db.query("SELECT count(*) FROM digital_factory_facts WHERE preparation_id=$1 AND kind='仓库实际发厂'",[original.preparationId])).rows[0].count);
+   const post=(data:Record<string,unknown>,key:string)=>tab.context.request.post(api,{data,headers:{'idempotency-key':key}});
+   const input={expectedRevision:original.revision,supplierId:f.supplierId,lines:[{lineId:original.lines[0]!.lineId,quantity:4}],note:'TEST warehouse'};
+   await queue.waitFor();
+   expect(await link.count()).toBe(0);
+   const denied=await post(input,randomUUID());
+   expect(denied.status()).toBe(404);
+   const work=page.getByRole('region',{name:'仓库实际发厂',exact:true});
+   const openAssigned=async()=>{
+    await tasks.reassign(manager,task.taskId,supervisor.id,randomUUID());
+    await page.goto(h.base+path);
+    expect(new URL((await link.getAttribute('href'))!,page.url()).searchParams.get('task')).toBe(task.taskId);
+    await link.click();
+    await work.locator('input[name="quantity:'+original.lines[0]!.lineId+'"]').fill('4');
+    await work.getByRole('textbox',{name:'发厂说明',exact:true}).fill(input.note);
+   };
+   const submit=async()=>{
+    const reply=page.waitForResponse(r=>r.request().method()==='POST'&&r.url()===api);
+    await work.getByRole('button',{name:'保存本批实际发厂',exact:true}).click();
+    return reply;
+   };
+   await openAssigned();
+   await tasks.reassign(manager,task.taskId,warehouse.actorId,randomUUID());
+   const stale=await submit();
+   expect(stale.status()).toBe(404);
+   expect(await facts()).toBe(0);
+   await openAssigned();
+   const saved=await submit();
+   expect(saved.status(),await saved.text()).toBe(200);
+   await work.getByText(/裁片已发 4 \/ 应发 10/).waitFor();
+   const sent=saved.request();
+   const replay=await post(sent.postDataJSON(),sent.headers()['idempotency-key']!);
+   expect(replay.status()).toBe(200);
+   expect(await replay.json()).toEqual(await saved.json());
+   expect(sent.postDataJSON().lines).toEqual(input.lines);
+   expect(await facts()).toBe(1);
+   expect((await flow.read(f.root,ready.id)).facts.filter(row=>row.kind==='仓库实际发厂')).toHaveLength(1);
+  }finally{await tab.close();}
+ });
+ it('retains 0240 first packing rights and only Root corrects on the original order board',async()=>{
+  const f=h.f,warehouse=f.people.warehouse!,tail=f.people['tail-supervisor']!;
+  const supervisor=await h.dedicated('warehouse_supervisor','TEST 仓库主管单岗');
+  const packer=await h.dedicated('packing_worker','TEST 包装人员单岗');
+  const make=async()=>{
+   const ready=await f.bulkReady('无',undefined,1,f.sourcing,{quantity:10,orderPlan:{requiresColorMatching:false,productionPlanning:{craftSteps:[],preshrink:true}}});
+   const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0]!.cutting_order_id;
+   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
+   await ready.cutting.record(cutter,cut,{pieceCount:1,actualCutCount:10,attachmentIds:[await f.image(cutter)]},randomUUID());
+   const flow=new FactoryFlowService(f.db),state=await flow.read(warehouse,ready.id);
+   const sent=await flow.dispatch(warehouse,ready.id,{expectedRevision:state.revision,supplierId:f.supplierId,note:'TEST original factory dispatch'},randomUUID());
+   const day=beijingCalendarDate(businessNow()),production=sent.currentProduction!.productionId,reports=new ProductionReportingService(f.db);
+   await reports.report(f.root,production,{position:1,businessDate:day,quantity:10},randomUUID());
+   await reports.execute(f.root,production,'complete',{businessDate:day,confirmed:true},randomUUID());
+   await reports.execute(f.root,production,'ship',{businessDate:day,confirmed:true},randomUUID());
+   const receiving=new ReceivingService(f.db,undefined,undefined,new ProductionClosureService(f.db));
+   const receiver={...warehouse,authorizationCapability:'receiving:create',authorizationCapabilities:['receiving:create']};
+   const intake=await receiving.create(receiver,{cuttingOrderId:cut,productionOrderId:production,factoryDecisionId:null,documentQuantity:10,actualQuantity:10,attachmentIds:[await f.image(receiver)]},randomUUID());
+   const row=(await receiving.board(day,day,ready.input.lineItems[0]!.styleNo!)).rows.find(item=>item.receivingBatchId===intake.value.receivingBatchId)!;
+   expect(row.packingQuantity).toBeNull();
+   return row;
+  };
+  // Each role needs a fresh batch for a genuine first entry.
+  const rows=[await make(),await make(),await make()];
+  const tabs:Awaited<ReturnType<typeof h.open>>[]=[];
+  const view=async(id:string)=>{
+   const t=await h.open(id,1440,{},'/ui/orders',true);
+   tabs.push(t);
+   return t;
+  };
+  type Tab=Awaited<ReturnType<typeof view>>;
+  const rowFor=(t:Tab,i:number)=>t.page.locator('.order-board-row').filter({hasText:rows[i]!.styleNo});
+  const uri=(i:number)=>h.base+'/api/receiving/batches/'+rows[i]!.receivingBatchId+'/packing-revisions';
+  const save=async(t:Tab,i:number,qty:number)=>{
+   await t.page.reload();
+   // The Root notification toast can cover this cell. Use the native button by keyboard.
+   await rowFor(t,i).locator('.order-board-packing-button').press('Enter');
+   const form=t.page.getByRole('form',{name:'录入装箱数量',exact:true});
+   await form.getByRole('spinbutton').fill(String(qty));
+   const pending=t.page.waitForResponse(r=>r.request().method()==='POST'&&r.url()===uri(i));
+   await form.getByRole('button',{name:'保存',exact:true}).click();
+   const reply=await pending;
+   expect(reply.status(),await reply.text()).toBe(201);
+   const value=await reply.json();
+   expect(value).toMatchObject({receivingBatchId:rows[i]!.receivingBatchId,packingQuantity:qty});
+   await rowFor(t,i).locator('.order-board-row__packing').getByText(qty+'件',{exact:true}).waitFor();
+   return value;
+  };
+  const deny=async(t:Tab,revision:string|null)=>{
+   await t.page.reload();
+   await rowFor(t,0).waitFor();
+   expect(await rowFor(t,0).locator('.order-board-packing-button').count()).toBe(0);
+   const result=await t.context.request.post(uri(0),{headers:{'idempotency-key':randomUUID()},data:{expectedVersion:rows[0]!.version,expectedPackingRevisionId:revision,packingQuantity:6}});
+   expect(result.status(),await result.text()).toBe(403);
+  };
+  try{
+   for(const id of [supervisor.id,warehouse.actorId]){
+    const tab=await h.open(id,1440,{},'/ui/orders',true);
+    try{await deny(tab,null);}finally{await tab.close();}
+   }
+   const pack=await view(packer.id),leader=await view(tail.actorId),root=await view(f.root.actorId);
+   const first=await save(pack,0,7);
+   await deny(pack,first.packingRevisionId);
+   await deny(leader,first.packingRevisionId);
+   const corrected=await save(root,0,8);
+   const second=await save(leader,1,9),third=await save(root,2,10);
+   const saved=(await f.db.query('SELECT packing_revision_id,recorded_by,packing_quantity::int FROM receiving_packing_revisions WHERE receiving_batch_id=ANY($1::uuid[]) ORDER BY packing_quantity',[rows.map(row=>row.receivingBatchId)])).rows;
+   expect(saved).toEqual([first,corrected,second,third].map((r,i)=>({packing_revision_id:r.packingRevisionId,recorded_by:[packer.id,f.root.actorId,tail.actorId,f.root.actorId][i],packing_quantity:7+i})));
+  }finally{for(const t of tabs)await t.close();}
+ });
 });
