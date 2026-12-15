@@ -1,240 +1,49 @@
 {
   "version": 1,
-  "base": "31740940336a6f869598cb0879c215bdb3cf1e58",
-  "risk": "full",
-  "sourceFingerprint": "a76534e731eb250add3cde81256a82ae86b6975a03e6c0107817d205e7fb2f51",
-  "rules": [
-    {
-      "rule": "合并重复工作指令，保留核心验收、权限和停止边界",
-      "source": "整合施工方案第3版 PR05，按 MD 精简稿适配临时线已有协议",
-      "writes": [
-        "AGENTS.md",
-        "docs/governance/construction-evidence-v1.md",
-        "docs/governance/final-closeout-v1.md",
-        "docs/governance/review-first-final-head-20261027.md",
-        "docs/governance/chatgpt-codex-construction-workflow-v1.0.md",
-        "docs/governance/github-actions-usage-policy-v1.0.md",
-        "README.md",
-        ".github/pull_request_template.md",
-        "docs/roadmap/platform-2.0-rules-index-v1.0.md",
-        "docs/requirements/platform-permission-golden-source-v1.0.md",
-        "docs/requirements/sample-system-migration-v1.0.md",
-        "docs/requirements/sourcing-supplier-production-v1.0.md",
-        "docs/requirements/rework-ui-golden-source-v1.0.md"
-      ],
-      "reads": [
-        "AGENTS.md",
-        "docs/governance/runtime-compatibility-and-safety.md",
-        ".github/pull_request_template.md"
-      ],
-      "oldTests": [
-        "scripts/ci/governance-policy.test.mjs"
-      ],
-      "initialization": "仅维护文档，不改变业务或角色初始化",
-      "dateAndPermission": "保留当前授权和停止边界，不延续历史批次或修改工作原则",
-      "expectation": "根入口保留 Full 前原岗浏览器与 PostgreSQL 实办至下一岗，现场待验和部署后 Acceptance 复核。13 份文档的本地链接和领域表格已核。",
-      "checks": [
-        "protocol",
-        "docs"
-      ]
-    },
-    {
-      "rule": "在纯文档豁免前保护原迁移和清单，提示新增 SQL 与大文件增量",
-      "source": "整合施工方案第3版 PR05，仓库原 verify-change 与迁移静态检查",
-      "writes": [
-        "scripts/ci/construction-evidence.mjs",
-        "scripts/ci/scope-guard.mjs#checkScope",
-        "scripts/ci/scope-guard.test.mjs"
-      ],
-      "reads": [
-        ".github/workflows/ci.yml",
-        ".github/workflows/full-gate.yml",
-        "scripts/check-migrations.mjs",
-        "scripts/migration-lib.mjs"
-      ],
-      "oldTests": [
-        "scripts/ci/construction-evidence.test.mjs"
-      ],
-      "newTests": [
-        "scripts/ci/scope-guard.test.mjs"
-      ],
-      "initialization": "在隔离 Git 仓以真实底版校验差异，不执行合成 SQL",
-      "dateAndPermission": "不增审批或授予权限。提示供审查，不能替代批准。",
-      "expectation": "原迁移改删、改名移入文档、联合改摘要、调序和清单差异均拦。合法追加和必要小改提示后可继续。",
-      "checks": [
-        "protocol",
-        "policy",
-        "migrations",
-        "lint"
-      ]
-    },
-    {
-      "rule": "生产维护前按实际待执行项核候选和已安装工具两份计划",
-      "source": "整合施工方案第3版 PR05 的生产维护双自动核对",
-      "writes": [
-        "scripts/deploy/check-main-maintenance-plan.mjs",
-        "scripts/deploy/maintenance-plan-coverage.mjs#pendingPlans",
-        "scripts/ci/maintenance-plan-coverage.test.mjs"
-      ],
-      "reads": [
-        "scripts/deploy/prepare-online-candidate.sh",
-        "scripts/deploy/apply-main-maintenance.sh",
-        "scripts/deploy/package-release.sh",
-        "scripts/deploy/main-maintenance-plans.json"
-      ],
-      "oldTests": [],
-      "noExistingTestsReason": "已有迁移兼容性验证未覆盖两份计划各自缺项及排序，本次补专用用例。",
-      "newTests": [
-        "scripts/ci/maintenance-plan-coverage.test.mjs"
-      ],
-      "initialization": "仅私有 Unix socket 合成 PostgreSQL 16.14，应用原 240 条建立起点。检查器对真实候选 244 条只读预检。",
-      "dateAndPermission": "非超级用户，保留原属主、触发器等检查，前后账本含执行时间不变。未操作真实环境。",
-      "expectation": "计划均齐时只报四条待执行，禁止在线直接更新。任一缺项、错序、重复、摘要不符或不可读取都拒绝。",
-      "checks": [
-        "plans",
-        "protocol",
-        "lint"
-      ]
-    }
-  ],
+  "base": "3ccb739049ddd48a1d6dae76ce9d036fc3ea74f1",
+  "sourceFingerprint": "54bc50d5e8f7361eae100cf8aacf3b5b09d629f336e0fed4f80fda277a9c11da",
   "checks": [
     {
-      "id": "policy",
-      "command": "node scripts/ci/verify-actions-policy.mjs",
-      "status": "passed",
-      "exitCode": 0,
-      "kind": "command",
-      "log": "evidence/policy.log",
-      "logSha256": "c0153a744a422c030f99059e529aa2066d7153ecc058ddcd2355699dbdaf0079",
-      "sourceFingerprint": "5b4798fb65fff8fb3ddc53b50dd7a42e5a4b8c185f0991e798d89d51cfb5741c",
-      "testedHead": "74d6dd867ebc5fc00ab31fb599ece199c8d28116",
-      "startedAt": "2026-12-15T06:04:43.515Z",
-      "endedAt": "2026-12-15T06:04:43.561Z",
-      "context": "Isolated Node 22.22.2 on Linux, clean candidate. Local only. No remote CI or live system.",
-      "inputPaths": [
-        "scripts",
-        "apps",
-        "packages",
-        ".github",
-        ".node-version",
-        "package.json",
-        "package-lock.json",
-        "eslint.config.js",
-        "tsconfig.base.json"
-      ],
-      "inputFingerprint": "388f80ed4c7714e71080c96095b5a79fae507b85cfc76e00b5c812316109f0ef"
-    },
-    {
-      "id": "migrations",
-      "command": "node scripts/check-migrations.mjs",
-      "status": "passed",
-      "exitCode": 0,
-      "kind": "command",
-      "log": "evidence/migrations.log",
-      "logSha256": "1841eea328b9df3ecc82dbbe1728a11cee84250f752d42d3c0fde8f35f0d1efb",
-      "sourceFingerprint": "5b4798fb65fff8fb3ddc53b50dd7a42e5a4b8c185f0991e798d89d51cfb5741c",
-      "testedHead": "74d6dd867ebc5fc00ab31fb599ece199c8d28116",
-      "startedAt": "2026-12-15T06:04:43.562Z",
-      "endedAt": "2026-12-15T06:04:43.714Z",
-      "context": "Isolated Node 22.22.2 on Linux, clean candidate. Local only. No remote CI or live system.",
-      "inputPaths": [
-        "scripts",
-        "apps",
-        "packages",
-        ".github",
-        ".node-version",
-        "package.json",
-        "package-lock.json",
-        "eslint.config.js",
-        "tsconfig.base.json"
-      ],
-      "inputFingerprint": "388f80ed4c7714e71080c96095b5a79fae507b85cfc76e00b5c812316109f0ef"
-    },
-    {
-      "id": "docs",
-      "command": "python3 ../source/check-docs.py",
-      "status": "passed",
-      "exitCode": 0,
-      "kind": "command",
-      "log": "evidence/docs-05.log",
-      "logSha256": "27f224ea2df04315bfc85cabd695188b7d80f49f514d20254b2dc73ab583c253",
-      "sourceFingerprint": "a76534e731eb250add3cde81256a82ae86b6975a03e6c0107817d205e7fb2f51",
-      "testedHead": "9a204c0e3d37866b5ac7a66825f16a693d4c30cc",
-      "startedAt": "2026-12-15T06:12:26.160Z",
-      "endedAt": "2026-12-15T06:12:26.237Z",
-      "context": "Isolated Node 22.22.2 on Linux, clean candidate. Local only. No remote CI or live system."
-    },
-    {
-      "id": "lint",
-      "command": "node_modules/.bin/eslint scripts/ci/{scope-guard.mjs,scope-guard.test.mjs,maintenance-plan-coverage.test.mjs,construction-evidence.mjs} scripts/deploy/{check-main-maintenance-plan,maintenance-plan-coverage}.mjs --max-warnings=0",
-      "status": "passed",
-      "exitCode": 0,
-      "kind": "command",
-      "log": "evidence/lint.log",
-      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "sourceFingerprint": "5b4798fb65fff8fb3ddc53b50dd7a42e5a4b8c185f0991e798d89d51cfb5741c",
-      "testedHead": "74d6dd867ebc5fc00ab31fb599ece199c8d28116",
-      "startedAt": "2026-12-15T06:04:43.808Z",
-      "endedAt": "2026-12-15T06:04:45.368Z",
-      "context": "Isolated Node 22.22.2 on Linux, clean candidate. Local only. No remote CI or live system.",
-      "inputPaths": [
-        "scripts",
-        "apps",
-        "packages",
-        ".github",
-        ".node-version",
-        "package.json",
-        "package-lock.json",
-        "eslint.config.js",
-        "tsconfig.base.json"
-      ],
-      "inputFingerprint": "388f80ed4c7714e71080c96095b5a79fae507b85cfc76e00b5c812316109f0ef"
-    },
-    {
-      "id": "plans",
-      "command": "source ../local && node --test ../source/pg-probe.mjs",
-      "status": "passed",
-      "exitCode": 0,
+      "id": "pr06-todo-244",
       "kind": "tests",
-      "log": "evidence/plans.log",
-      "logSha256": "0a60fbfd74e42fadc9681f2ff1a396a3d04bfe8e83376ce89f9265971e2beed8",
-      "sourceFingerprint": "5b4798fb65fff8fb3ddc53b50dd7a42e5a4b8c185f0991e798d89d51cfb5741c",
-      "testedHead": "74d6dd867ebc5fc00ab31fb599ece199c8d28116",
-      "startedAt": "2026-12-15T06:04:45.369Z",
-      "endedAt": "2026-12-15T06:04:47.364Z",
-      "context": "Isolated Node 22.22.2 on Linux, clean candidate. PostgreSQL 16.14, synthetic 0240 on private Unix socket, non-superuser. Harness and seed instructions in review package.",
-      "passed": 12,
+      "command": "vitest run tests/integration/digital-my-todo-context-postgres.test.ts --maxWorkers=1 --reporter=verbose --reporter=json --outputFile.json=../out/committed.json --no-color",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "3f83b322cc11b5ff0bd16d5e87d5ec41d8463621",
+      "sourceFingerprint": "54bc50d5e8f7361eae100cf8aacf3b5b09d629f336e0fed4f80fda277a9c11da",
+      "passed": 13,
       "failed": 0,
       "skipped": 0,
-      "inputPaths": [
-        "scripts",
-        "apps",
-        "packages",
-        ".github",
-        ".node-version",
-        "package.json",
-        "package-lock.json",
-        "eslint.config.js",
-        "tsconfig.base.json"
-      ],
-      "inputFingerprint": "388f80ed4c7714e71080c96095b5a79fae507b85cfc76e00b5c812316109f0ef"
-    },
+      "startedAt": "2026-12-15T06:54:06.354Z",
+      "endedAt": "2026-12-15T06:54:22.155Z",
+      "log": "out/committed.json",
+      "logSha256": "cc4ca9164c444ba62356514971becedaf531f196e46d7bfefec984506e32043e",
+      "context": "Isolated PostgreSQL 16.14 on a private Unix socket, non-superuser, 0244. All 13 existing todo cases. Only the test schema receives a synthetic customer. No business code, migration, or site change."
+    }
+  ],
+  "rules": [
     {
-      "id": "protocol",
-      "command": "node --test scripts/ci/governance-policy.test.mjs scripts/ci/construction-evidence.test.mjs scripts/ci/scope-guard.test.mjs scripts/ci/maintenance-plan-coverage.test.mjs",
-      "status": "passed",
-      "exitCode": 0,
-      "kind": "tests",
-      "log": "evidence/protocol-05.log",
-      "logSha256": "f8f60e7fdac0b4c02e9b7b42065b4b02beacb1b74bf8607eea7245d0939d91c6",
-      "sourceFingerprint": "a76534e731eb250add3cde81256a82ae86b6975a03e6c0107817d205e7fb2f51",
-      "testedHead": "9a204c0e3d37866b5ac7a66825f16a693d4c30cc",
-      "startedAt": "2026-12-15T06:12:26.237Z",
-      "endedAt": "2026-12-15T06:12:28.020Z",
-      "context": "Isolated Node 22.22.2 on Linux, clean candidate. Local only. No remote CI or live system.",
-      "passed": 39,
-      "failed": 0,
-      "skipped": 0
+      "rule": "待办查询、已读、改派和越权测试须在无客户初值的 0244 库中独立运行",
+      "source": "达兴 Release 整合施工方案第 3 版 PR06 共用入口与权限。复用原 Release 待办用例，隔离准备同名合成品牌。",
+      "writes": [
+        "tests/integration/digital-my-todo-context-postgres.test.ts"
+      ],
+      "reads": [
+        "apps/api/src/production-platform/identity-service.ts",
+        "apps/api/src/todos/service.ts",
+        "apps/api/src/todos/routes.ts",
+        "apps/api/src/production-platform/task-service.ts",
+        "apps/web/src/my-todos-page.tsx"
+      ],
+      "oldTests": [
+        "tests/integration/digital-my-todo-context-postgres.test.ts"
+      ],
+      "initialization": "在测试独占 schema 完成迁移后补测试指定的 PD 品牌与原分组。运行库和生产资料不变。",
+      "dateAndPermission": "不改时钟、业务角色、权限、触发器和已读规则，原有断言全部保留。",
+      "expectation": "原 Release 13 项通过。0244 原有 11 项在建单准备时失败。补齐合成品牌后，原文件 13 项全部执行通过。",
+      "checks": [
+        "pr06-todo-244"
+      ]
     }
   ]
 }
