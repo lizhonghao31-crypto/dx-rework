@@ -1,10 +1,10 @@
 # Review-first 与最终Head协议 V3
 
-现行执行政策见[根 AGENTS](../../AGENTS.md)。本文件是已实现协议说明，不是某轮PR、暂停或历史豁免的授权。
+按[根入口](../../AGENTS.md)执行。历史批次与豁免不自动生效。
 
 ## 自动验收与人工决定
 
-本节区分默认自动验收和用户明确指令的人工合并。下面的最终Gate成功前置属于默认自动验收，不是对用户人工决定的额外审批权。
+默认自动验收须通过最终 Gate。人工决定按下列边界办理。
 
 用户已知检查现状后，明确要求合并指定PR或上下文中清楚的当前PR时：
 
@@ -30,7 +30,7 @@
 
 ## Review与恢复
 
-本地受影响真实入口验证及完整 diff 组装完成、PR 创建后，首次 Light 与必要 GitHub Codex Review 并行启动：Light 由 opened 自动启动；单一控制者核已有同 Head 请求后，按已有授权请求一次 Review，不等待 Light 结论。Review 不是额外 Actions job，不新增 runner、凭据或写权限。两路结果集中处理，确认事项修完并在最终候选和实际基线上通过受影响原入口定向用例，再请求最终 Quick/Full；记录 Light SHA、被审SHA与最终SHA，不冒称后者又审过。源码/模式/权限的新风险按实际授权处理，不把纯偏好扩大成新增工程。已采用原入口策略的 Full 还需先通过同 run/attempt 的托管受影响原入口检查；同一候选三元组仅创建一个请求，已有请求默认只观察。不动引用、不换 run；原因已查实为瞬态且已获原授权时，用同一个 GitHub run 完整重试一次，让托管定向和 Full 在同一新 attempt 留证。禁止自动重试，失败的业务断言须修源码后用新 Head。
+首轮安排见[根入口](../../AGENTS.md#日用顺序)。单一控制者先查同 Head 请求，按授权发起 Review。集中修复两路发现后，在最终候选及实际基线上复验受影响原入口。记录 Light SHA、被审 SHA、最终 SHA 及仍未验证的风险。每组候选只建一次请求。仅在已查实瞬态故障且已获授权时，完整重试原 run 一次，托管定向和 Full 使用同一新 attempt。业务断言失败须修复后用新 Head。
 
 `watch-review --pr <N> --head <Head40> --request-id <ID> --watch --apply --review-retry-authorized --state-dir <private-dir>`使用已存在的15分钟恢复授权。时间从请求的服务端created_at起，先核已完成/新请求/在途状态，防重复发送；本地锁只对同一控制者有效，不能冒充跨机器互斥。拒绝和不确定写入保留journal，先只读reconcile，不删除锁或另换发送通道。每张 PR 默认至少一轮、最多两轮，不例行重复。治理两张均至少一轮。达到两轮时恢复工具不发第三轮。第二轮确认事项有逐条修复、定向证据及线程闭环后，直接申请新 Head 的 Full，不等 bot 改写已审提交。
 
@@ -38,20 +38,19 @@
 
 ## 并行边界与最终收口
 
-`ci.yml` 的 Light 仅受 PR opened/首次 attempt 条件约束；Codex Review 由现有 GitHub Review 服务独立处理，不在该 workflow 的 job 依赖图内。`pr-gate-controller.mjs` 的 `reviewStep` 不读取 Light job，`requestFinal`/`verifyMerge` 仍调用必要 Review 核证及线程闭环。无需修改 workflow concurrency；现有 Light 与最终 Gate 的同 PR 排队保持，防止重复资源消耗。
+Review 独立于 Actions。`reviewStep` 不等 Light，`requestFinal` 与 `verifyMerge` 仍核必要审查和线程闭环。同 PR 排队规则不变，不增加凭据、权限或 runner。
 
-并行只缩短 Light 与 Review 的串行等待，不减少任何检查。已知 Light/Review 发现进入同一修复及外置收口包；不得把运行中、失败、旧 SHA 或未闭合 Review 当作通过。新实质风险沿原协议处理；正常一轮已足够时不另开，恢复防重复规则保留。Full 复用 Light 仍要求最终 Head/base 与源成功产物完全匹配；发生修复导致不匹配时执行原检查，不为复用补跑 Light。
+Light 和 Review 的发现一并写入[收口包](final-closeout-v1.md)。未闭合、运行中、失败或旧 SHA 不计通过。
 
 ## 执行与复用证据
 
 `Final Gate exact Head`来自实际选择worker成功及结构化回执，旧Head、skipped、空跑或失败不能作为自动验收批准。普通检查记录`executed`；同Head采用已成功light检查时记录`verified_reuse`及源run/job/attempt、上下文与产物指纹，操作者与当前已核light再对照。仅复用真实同语义项，详见[Actions政策](github-actions-usage-policy-v1.0.md)。最终Gate本身仍在当前请求中真实认证；用户人工决定不改变这些检查事实。
 
-CLI使用现有授权身份，日志重定向/凭证失败保持原错误。支持的连接器可读取原始GitHub事实，再调用相同纯协议核验，但必须分别记录该证据路径，不能声称CLI已经成功；不得更改代理、凭证、安装权限来绕拒绝。只读GraphQL的POST传输不等于写Review。
+工具失败见[停止与续接](chatgpt-codex-construction-workflow-v1.0.md#停止与续接)。只读 GraphQL 的 POST 不等于写 Review，读取原始事实后仍用同一协议核证。
 
 集成以本任务真实base→candidate为准；Acceptance以真实独立DB→candidate，生产晋级另核准确main与实际生产ledger/应用语义。旧strict comparator自举、旧批次审批与旧环境重建仅保留在历史记录，不作为以后普通PR的强制前置。
 
-工具版本、worker与预算读取本分支权威配置，不在本说明复制数值。收到暂停后记录在途实际状态并安全停止；恢复从短状态和真实Head/运行续接，不重开同一分支、Review或CI。交付注明实际merge/tree和失败/未测范围，不把现场历史只读结果当作当前新写链验收。
-
+暂停后从真实 Head 与运行续接，不重开分支、Review 或 CI。现场历史只读结果不能证明新写入。
 
 ## 高风险范围核对
 

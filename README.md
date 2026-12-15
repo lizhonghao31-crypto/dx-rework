@@ -2,9 +2,9 @@
 
 内部计件返工上数系统，独立处理人工创建与本系统业务流程。旧外部 ERP 对接已退役，见[退役范围与历史兼容](docs/engineering/legacy-erp-retirement.md)。
 
-## 当前阶段
+## 维护入口
 
-业务需求以 `docs/requirements/startup-requirements-v1.2.md` 为确认基线。前端新增、维护、迁移与验收统一查阅[达兴 Astryx UI 规范 1.0](docs/ui/ASTRYX_UI_SPEC.md)。已批准的 Figma 页面作为对应页面的视觉验收证据。
+先读 [AGENTS.md](AGENTS.md) 和[领域索引](docs/roadmap/platform-2.0-rules-index-v1.0.md)。按授权目标的实际远端版本施工，需求变化先记入版本化规范或 ADR。[返工基线](docs/requirements/startup-requirements-v1.2.md)与[界面规范](docs/ui/ASTRYX_UI_SPEC.md)按领域使用，已批准 Figma 稿作为对应页面的视觉验收证据。
 
 ## 工程结构
 
@@ -36,10 +36,3 @@ API 环境变量名见 `.env.example`。真实值不得进入仓库、日志或 
 - `GET /health/live`：只验证进程存活，不依赖数据库；
 - `GET /health/ready`：验证数据库与 migration schema；
 - `GET /version`：返回 Git SHA、构建时间、已应用/预期 schema 版本。
-
-## Golden Source
-
-- GitHub `main`：唯一代码 Golden Source；
-- `docs/requirements/startup-requirements-v1.2.md`：业务规则基线；
-- Figma Product：页面和交互验收载体；
-- 需求变化先进入版本化文档或 ADR，再施工。

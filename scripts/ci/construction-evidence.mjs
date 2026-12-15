@@ -142,6 +142,8 @@ if(import.meta.url===pathToFileURL(process.argv[1]??'').href){
  else if(mode==='verify-change'){
   assertCandidateIndex();
   const actualBase=path??process.env.BASE_SHA;if(!/^[0-9a-f]{40}$/.test(actualBase??''))throw Error('EVIDENCE_BASE_REQUIRED');
+  const {checkScope}=await import('./scope-guard.mjs');
+  await checkScope(actualBase);
   const changed=lines(git('.','diff','--name-only',actualBase)).filter(sourcePath);
   if(changed.length)console.log(JSON.stringify(validateEvidence(JSON.parse(readFileSync('docs/engineering/construction-evidence.json','utf8')),{base:actualBase})));
   else console.log('CONSTRUCTION_EVIDENCE_NOT_APPLICABLE: documentation-only diff');
