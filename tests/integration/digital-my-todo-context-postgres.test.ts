@@ -49,6 +49,7 @@ const url = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
         await client.query("INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)",[migration.version,migration.checksum]);
       });
     }
+    await db.query("INSERT INTO digital_production_customers(code,name,product_groups) VALUES('PD','TEST 合成品牌 PD',ARRAY['男装','女装'])");
     // Identities exist only in this owned test schema. Runtime policies and delegation services are real.
     await tx(async c => {
       await c.query("ALTER TABLE user_role_assignments DISABLE TRIGGER user_role_assignments_guard_creation");
