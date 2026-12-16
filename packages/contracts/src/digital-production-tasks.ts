@@ -32,6 +32,8 @@ export type DigitalTask = {
   /** Present only for a server-verified isolated Acceptance resource. */
   acceptanceBusinessNow?:string;
   deadlineExclusive?:boolean;
+  preorderNonAssessable?:boolean;
+  deadlineHint?:string;
   deadlineMode?:"duration"|"date_target"|"unlimited";
   unmetConditions?:DigitalTaskBlocker[];
   identity?: { designStyleNo: string; customerCode: string | null } | null;

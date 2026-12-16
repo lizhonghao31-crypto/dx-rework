@@ -672,6 +672,7 @@ export class DigitalJourneyQuery {
       node.expectedAt=task.dueAt;node.expectedPrecision=task.dueAt?task.deadlineMode==='date_target'?'date':'instant':"missing";node.expectedKind=task.dueAt?"sla":"unset";node.enteredAt=task.enteredAt;
       if(raw.accessory_receipt)node.progressApplicability='not_applicable';
       if(task.deadlineMode!==undefined)node.deadlineMode=task.deadlineMode;
+      if(task.deadlineHint)node.deadlineHint=task.deadlineHint;
       if(task.deadlineExclusive!==undefined)node.deadlineExclusive=task.deadlineExclusive;
       node.sla=task.slaHours===null?"not_set":["completed","cancelled"].includes(state)?"finished":task.enteredAt?"running":"not_started";
       // Native ship samples belong to the order from confirmation onward,
@@ -724,7 +725,8 @@ export class DigitalJourneyQuery {
         if(state==="blocked")node.risks.push("blocked");
         // A date target (e.g. ship sample) deliberately has no duration start.
         // Its known deadline is sufficient for the original date supervision.
-        if(!task.enteredAt&&!(task.deadlineMode==='date_target'&&task.dueAt))node.risks.push("unknown");
+        if(task.deadlineMode!=='unlimited'&&!task.dueAt&&task.state==='ready'&&task.deadlineHint&&!task.preorderNonAssessable)node.risks.push("unknown");
+        else if(!task.deadlineHint&&!task.enteredAt&&!(task.deadlineMode==='date_target'&&task.dueAt))node.risks.push("unknown");
       }
       if(state==="completed"&&node.actualQuality!=="verified")node.risks.push("unknown");
       node.countsInProgress=definition.count&&!raw.returned;

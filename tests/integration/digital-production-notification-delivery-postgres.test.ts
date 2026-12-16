@@ -34,6 +34,8 @@ const url=process.env.TEST_DATABASE_URL??process.env.DATABASE_URL;
     await database.query("CREATE TABLE schema_migrations(version text PRIMARY KEY,checksum text NOT NULL,applied_at timestamptz DEFAULT CURRENT_TIMESTAMP)");
     const directory=new URL("../../apps/api/migrations/",import.meta.url);
     for(const file of (await readdir(directory)).filter(f=>f.endsWith(".sql")).sort())await database.query(await readFile(new URL(file,directory),"utf8"));
+    // The clean installation has no customers. Keep the original P04 orders in this owned test schema.
+    await database.query("INSERT INTO digital_production_customers(code,name,product_groups) VALUES('PD','TEST P04 合成品牌',ARRAY['男装'])");
     await database.query("INSERT INTO app_users(id,display_name,enabled) VALUES($1,'TEST P04',true)",[user]);
     await database.query("INSERT INTO identity_mappings(id,user_id,provider,corp_id,provider_user_id,union_id,active,employed,last_verified_at) VALUES($1,$2,'dingtalk','P04',$2::uuid::text,$2::uuid::text,true,true,CURRENT_TIMESTAMP)",[randomUUID(),user]);
     await database.query("INSERT INTO user_role_assignments(assignment_id,user_id,role_code,granted_by,grant_reason) VALUES($1,$2,'order_merchandiser',$2,'TEST')",[randomUUID(),user]);

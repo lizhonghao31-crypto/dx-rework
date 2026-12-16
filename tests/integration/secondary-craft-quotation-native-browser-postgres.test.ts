@@ -934,6 +934,9 @@ check('shows the original exact craft task alongside the authorized quote and lo
     await receiptPage.goto(`${h.base}/ui/digital-production?task=${receipt.receiptTaskId}`);
     const receiveSample=receiptPage.getByRole('button',{name:'确认实际收到本道回样',exact:true});
     await receiveSample.waitFor();
+    const receiptTask=pending.tasks.find(task=>task.taskId===receipt.receiptTaskId)!;
+    expect(receiptTask).toMatchObject({dueAt:null,deadlineHint:'未设置本岗位时限，暂不判逾期'});
+    expect(await receiptPage.locator('body').innerText()).toContain(receiptTask.deadlineHint);
     expect(await receiptPage.locator('select[name="action"] option[value="complete"]').count()).toBe(0);
     const [received]=await Promise.all([receiptPage.waitForResponse(response=>response.url().endsWith('/craft-samples/receive')&&response.request().method()==='POST'),
      receiveSample.click()]);

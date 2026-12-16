@@ -69,6 +69,8 @@ export function calculateSlaPreview(graph:CalculationGraph):SlaCalculationResult
    if(n.completedAt){
     end=startAnchor(n.completedAt,`${n.label}完成依据`);basis=end.at?graph.observationMode==='instance'?'actual':'reference':'unknown';determiningPredecessors=[];
    }else if(n.waitingFor){end=unknown(n.waitingFor);basis='unknown';}
+   else if(n.adoptedDueAt&&start.at){end=known(Date.parse(n.adoptedDueAt));}
+   else if(n.kind==='unknown'){end=unknown(n.label+'缺少时限依据');basis='unknown';}
    else if(n.kind==='included'){
     const parent=rows.get(n.includedIn!)!;
     start=n.includedPosition==='start'?parent.start:plus(parent.end,-n.minutes!);
@@ -127,6 +129,7 @@ export function calculationDraftGraph(graph:CalculationGraph,current:{unified:Di
   if(n.binding.group==='unified'){
    const key=n.binding.key,value=draft.unified[key];
    if(!value||JSON.stringify(value)===JSON.stringify(current.unified[key]))continue;
+   delete n.adoptedDueAt;
    if(n.kind!==value.kind)throw Error(`草稿时限类型不符：${n.label}`);
    if(n.estimateRange&&'minutes'in value&&n.minutes!==null){const shift=Math.round((value.minutes-n.minutes)*MINUTE);n.estimateRange={...n.estimateRange,fromInclusive:known(Date.parse(n.estimateRange.fromInclusive)+shift).at!,toExclusive:known(Date.parse(n.estimateRange.toExclusive)+shift).at!};}
    n.minutes='minutes' in value?value.minutes:null;n.offsetDays='days' in value?value.days:null;n.source=`本次未发布草稿 · ${n.label}`;

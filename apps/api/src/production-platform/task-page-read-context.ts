@@ -13,7 +13,7 @@ export const taskWithParentsSql=`SELECT t.*,a.production_order_id,a.source_id,a.
  LEFT JOIN digital_production_orders o ON o.production_order_id=a.production_order_id
  LEFT JOIN digital_production_sources s ON s.source_id=a.source_id`;
 
-export const effectiveTaskDeadlineSql=`r.entered_at,r.warning_at,r.due_at,p.version,
+export const effectiveTaskDeadlineSql=`r.entered_at,r.warning_at,r.due_at,p.version,p.changed_by IS NOT NULL AS policy_edited,
  CASE WHEN NULLIF(to_jsonb(r)->'sla_basis','null'::jsonb) IS NOT NULL THEN (to_jsonb(r)->'sla_basis'->>'seconds')::numeric ELSE p.sla_seconds END AS sla_seconds,
  to_jsonb(r)->'sla_basis' AS sla_basis,to_jsonb(r)->>'deadline_kind' AS timing_mode,p.label,
  ${developmentResponsibilityProofSql('a',"to_jsonb(r)->'sla_basis'")} AS responsibility_proof,

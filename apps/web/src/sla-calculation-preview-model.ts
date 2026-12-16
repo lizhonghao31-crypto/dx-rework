@@ -2,7 +2,7 @@ import type {DigitalSlaValues} from '@dx-rework/contracts/digital-sla';
 import type {DevelopmentCycleValues} from '@dx-rework/contracts/digital-development-technical';
 import type {CalculationGraph,SlaCalculationContext,SlaCalculationResult} from '@dx-rework/contracts/sla-calculation';
 import {calculationDraftGraph,calculateSlaPreview,calculateRelativeSlaSummary,SlaCalculationInputError} from '@dx-rework/domain/sla-calculation';
-import type {SlaDraftSnapshot} from './sla-settings-draft.js';
+import {readableSlaMinutes,type SlaDraftSnapshot} from './sla-settings-draft.js';
 
 /** Invalid text has no numeric value. Only its actual dependent branches become unknown. */
 export function settingsCalculation(context:SlaCalculationContext,unified:SlaDraftSnapshot<DigitalSlaValues>|null,development:SlaDraftSnapshot<DevelopmentCycleValues>|null){
@@ -28,6 +28,13 @@ export function settingsCalculation(context:SlaCalculationContext,unified:SlaDra
   }
  }
  throw Error('本次草稿仍有无法归属的演算输入，请核对具体节点');
+}
+export function calculationWindowLabel(row:Pick<SlaCalculationResult['rows'][number],'minutes'|'offsetDays'|'kind'>|undefined){
+ if(!row)return '—';
+ if(row.minutes!==null)return readableSlaMinutes(row.minutes);
+ if(row.offsetDays!==null)return `提前${row.offsetDays}天`;
+ if(row.kind==='unknown')return '时限待核实';
+ return row.kind==='unlimited'?'按业务事件':'按目标日期';
 }
 export function calculationSpanLabel(ms:number|null,format:(minutes:number)=>string){return ms===null?'尚不能确定':format(ms/60000);}
 

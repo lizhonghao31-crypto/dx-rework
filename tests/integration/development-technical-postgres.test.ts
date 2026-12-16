@@ -195,7 +195,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  });
  it('keeps the original technical artifact and pre-wash route on a numbered preorder without adopting an SLA',async()=>{
   const p=await prepare('无',{numberedPreorder:true,useClerk:true,washing:'外洗'}),source={kind:'source' as const,id:p.sourceId};
-  expect(p.paper).toMatchObject({state:'ready',dueAt:null,warningAt:null,slaHours:null});
+  expect(p.paper).toMatchObject({state:'ready',dueAt:null,warningAt:null,slaHours:null,deadlineHint:'预下单暂不考核'});
+  expect(await new DigitalProductionNotificationService(f.db).todo(p.worker,p.paper.taskId)).toMatchObject({dueAt:null,timing:{status:'not_assessed',reason:'预下单暂不考核'}});
   expect(await technical.read(p.worker,p.sourceId)).toMatchObject({enrolled:true,cycle:null});
   const published=await artifact(p);
   await execution.complete(p.worker,p.sourceId,{taskId:p.paper.taskId,attachmentIds:[],
@@ -1012,7 +1013,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const saveSupplement=async(priorTaskId:string,arrived:readonly string[])=>{
    const check=await execution.supplementCheck(clerk,p.sourceId,priorTaskId,randomUUID());
    expect(await execution.supplementCheck(clerk,p.sourceId,priorTaskId,randomUUID())).toEqual(check);
-   expect(await tasks.read(clerk,check.taskId)).toMatchObject({state:'ready',dueAt:null,warningAt:null});
+   expect(await tasks.read(clerk,check.taskId)).toMatchObject({state:'ready',dueAt:null,warningAt:null,deadlineMode:'unlimited',deadlineHint:'本轮辅料补收不单独计时'});
+   const preview=await new SlaCalculationService(f.db).preview(f.root,{selection:{mode:'instance',kind:'source',id:p.sourceId,range:'development'}});
+   expect(preview.current.rows.find(row=>row.id==='accessory-receipt:'+check.taskId)).toMatchObject({kind:'unlimited',minutes:null,independent:true});
    expect(await notices.todo(clerk,check.taskId)).toMatchObject({dueAt:null,timing:{status:'unlimited'}});
    expect(await notices.todo(p.designer,check.taskId)).toBeNull();
    const state=await execution.read(clerk,p.sourceId);
@@ -1269,7 +1272,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  };
  it.each(['worker','root'] as const)('keeps local patch in the original development round and pays only actual added work (%s)',async recipient=>{
   const {p,executor,patch,order}=await startPatch(recipient);
-  const pendingCalculation=await new SlaCalculationService(f.db).preview(f.root,{selection:{mode:'instance',kind:'source',id:p.sourceId,range:'development'}});expect(pendingCalculation.current.rows.find(row=>row.id===`patch-task:${patch.taskId}`)).toMatchObject({kind:'unlimited',minutes:null});
+  const pendingCalculation=await new SlaCalculationService(f.db).preview(f.root,{selection:{mode:'instance',kind:'source',id:p.sourceId,range:'development'}});expect(pendingCalculation.current.rows.find(row=>row.id===`patch-task:${patch.taskId}`)).toMatchObject({kind:'unknown',minutes:null,start:{at:patch.enteredAt},end:{at:null,reasons:['未设置本岗位时限，暂不判逾期']}});
+  expect(patch).toMatchObject({deadlineHint:'未设置本岗位时限，暂不判逾期',dueAt:null});
+  const recorded=(await tasks.history(f.root,patch.taskId)).revisions.at(-1);
+  expect(recorded).toMatchObject({dueAt:null,deadlineHint:patch.deadlineHint});
+  expect(recorded).not.toHaveProperty('sla_basis');
+  const personal=await new DigitalProductionNotificationService(f.db).todo(executor,patch.taskId);
+  if(recipient==='root')expect(personal).toBeNull();
+  else expect(personal).toMatchObject({timing:{status:'unknown',reason:patch.deadlineHint}});
   if(recipient==='root')expect((await f.db.query("SELECT count(*)::int n FROM user_role_assignments WHERE user_id=$1 AND role_code='pattern_room_worker' AND revoked_at IS NULL",[f.root.actorId])).rows[0].n).toBe(0);
   await expect(tasks.reassign(f.root,patch.taskId,p.worker.actorId,randomUUID())).rejects.toMatchObject({statusCode:409});
   const workPhoto=await f.image(executor);await execution.recordUploadPurpose(executor,p.sourceId,workPhoto,'补做成果',patch.taskId);
@@ -1587,12 +1597,49 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const completion=(await tasks.history(f.root,workId)).events.find(e=>e.kind==='completed')!;
    for(const occurredAt of [null,at]){
     await tasks.correctTime(f.root,workId,{eventId:completion.eventId,occurredAt,reason:'TEST 核实补做完成时间'},randomUUID());
-    expect(await tasks.read(inspector,tailId)).toMatchObject(occurredAt?expected:{enteredAt:null,dueAt:null,warningAt:null});
+    expect(await tasks.read(inspector,tailId)).toMatchObject(occurredAt?expected:{enteredAt:null,dueAt:null,warningAt:null,deadlineHint:'缺少可信起算时间，暂不判逾期'});
+    const preview=await new SlaCalculationService(f.db).preview(f.root,{selection:{mode:'instance',kind:'source',id:sourceId,range:'development'}});
+    expect(preview.current.rows.find(row=>row.id==='patch-task:'+tailId)).toMatchObject({start:{at:occurredAt},end:{at:occurredAt?expected.dueAt:null}});
    }
    const photo=await f.image(inspector);await execution.recordUploadPurpose(inspector,sourceId,photo,'尾查照片',tailId);
    await technical.completePatch(inspector,sourceId,{taskId:tailId,note:'TEST补做尾查合格',attachmentIds:[photo],measurements:[{name:'胸围',values:['48']}]},randomUUID());
    expect(await tasks.read(inspector,tailId)).toMatchObject({...expected,state:'completed'});
   });
+ });
+
+ it('reads each adopted role window after a default edit and distinguishes an explicit unlimited policy',async()=>{
+  const change=async(slaHours:number|null)=>{
+   for(const key of ['development_patch','development_patch_confirmation']){
+    const prior=(await f.db.query('SELECT version FROM digital_production_deadline_policies WHERE node_key=$1 ORDER BY version DESC LIMIT 1',[key])).rows[0];
+    await tasks.changePolicy(f.root,key,{expectedVersion:prior.version,slaHours,warningRatio:0.6,note:'TEST 核实本轮采用的岗位时限'},randomUUID());
+   }
+  };
+  const notices=new DigitalProductionNotificationService(f.db);
+  const row=async(id:string,taskId:string)=>(await new SlaCalculationService(f.db).preview(f.root,{selection:{mode:'instance',kind:'source',id,range:'development'}})).current.rows.find(r=>r.id==='patch-task:'+taskId);
+  await change(1.5);
+  const {p,patch,executor}=await startPatch('worker');
+  const check=async(task:typeof patch)=>{
+   const dueAt=new Date(Date.parse(task.enteredAt!)+90*60000).toISOString();
+   expect(task).toMatchObject({dueAt,slaHours:1.5,warningAt:new Date(Date.parse(task.enteredAt!)+54*60000).toISOString()});
+   expect(await row(p.sourceId,task.taskId)).toMatchObject({kind:'duration',minutes:90,start:{at:task.enteredAt},end:{at:dueAt}});
+  };
+  await check(patch);
+  expect(await notices.todo(executor,patch.taskId)).toMatchObject({dueAt:patch.dueAt,timing:{status:'normal',warningAt:patch.warningAt}});
+  const workPhoto=await f.image(executor);await execution.recordUploadPurpose(executor,p.sourceId,workPhoto,'补做成果',patch.taskId);
+  await technical.completePatch(executor,p.sourceId,{taskId:patch.taskId,note:'TEST 完成补做',attachmentIds:[workPhoto]},randomUUID());
+  const tail=(await execution.read(f.root,p.sourceId)).tasks.find(t=>t.taskKind==='development_patch_tail_check')!,photo=await f.image(f.root);
+  await execution.recordUploadPurpose(f.root,p.sourceId,photo,'尾查照片',tail.taskId);
+  await technical.completePatch(f.root,p.sourceId,{taskId:tail.taskId,note:'TEST补做尾查合格',attachmentIds:[photo],measurements:[{name:'胸围',values:['48']}]},randomUUID());
+  const confirmation=(await execution.read(p.designer,p.sourceId)).tasks.find(t=>t.taskKind==='development_patch_confirmation')!;
+  await check(confirmation);
+  await change(null);
+  expect(await tasks.read(p.designer,confirmation.taskId)).toMatchObject({deadlineMode:'unlimited',dueAt:null,enteredAt:confirmation.enteredAt});
+  expect(await row(p.sourceId,confirmation.taskId)).toMatchObject({kind:'unlimited',minutes:null,start:{at:confirmation.enteredAt}});
+  expect(await row(p.sourceId,patch.taskId)).toMatchObject({minutes:90,basis:'actual',end:{at:tail.enteredAt}});
+  const next=await startPatch('worker');
+  expect(next.patch).toMatchObject({deadlineMode:'unlimited',dueAt:null,warningAt:null});
+  expect(await notices.todo(next.executor,next.patch.taskId)).toMatchObject({timing:{status:'unlimited'}});
+  expect(await row(next.p.sourceId,next.patch.taskId)).toMatchObject({kind:'unlimited',minutes:null});
  });
 
 });

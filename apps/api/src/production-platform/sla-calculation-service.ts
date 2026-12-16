@@ -1,3 +1,5 @@
+import {developmentResponsibilityWindow,developmentReadyCorrectionSql,developmentNativeReadySql,developmentResponsibilityProofSql} from './development-responsibility-window.js';
+import {developmentClockReading} from './development-clock-reading.js';
 import {accessoryReceiptSql} from './development-accessory-supplement.js';
 import {createHash} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
@@ -137,14 +139,22 @@ export class SlaCalculationService{
   const native:NonNullable<CalculationRouteInput['native']>={},anchors:Record<string,CalculationAnchor>={};
   if(document.published_at)anchors.development_published=instant(iso(document.published_at)!,`development:${source.source_id}:round:${round}:published`);
   const tasks=(await db.query(`SELECT t.*,a.source_id,a.task_kind,
-    CASE WHEN a.task_kind='development_patch_tail_check' THEN
-     (SELECT to_jsonb(r)->'sla_basis' FROM digital_production_deadline_revisions r WHERE r.task_id=t.task_id ORDER BY r.revision_id DESC LIMIT 1)
-    END AS patch_window,
+    ${accessoryReceiptSql('t')} AS accessory_receipt,
+    clock.*, ${developmentReadyCorrectionSql('t.task_id')} AS ready_correction,
+    ${developmentNativeReadySql('t.task_id','clock.sla_basis')} AS native_readiness,
+    ${developmentResponsibilityProofSql('a','clock.sla_basis')} AS responsibility_proof,
     EXISTS(SELECT 1 FROM digital_production_task_events e WHERE e.task_id=t.task_id AND e.event_kind='material_returned') AS material_returned,
     EXISTS(SELECT 1 FROM digital_development_route_facts f WHERE f.task_id=t.task_id AND f.kind='尾查退回') AS tail_returned
-    FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1 AND t.route_version=$2 AND NOT ${accessoryReceiptSql('t')} ORDER BY t.created_at,t.task_id`,[source.source_id,round])).rows;
+    FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id)
+    LEFT JOIN LATERAL (SELECT r.entered_at AS clock_start,r.due_at,r.policy_version,
+      to_jsonb(r)->'sla_basis' AS sla_basis,p.sla_seconds,p.changed_by IS NOT NULL AS policy_edited
+      FROM digital_production_deadline_revisions r JOIN digital_production_deadline_policies p
+        ON p.node_key=r.policy_node_key AND p.version=r.policy_version
+      WHERE r.task_id=t.task_id ORDER BY r.revision_id DESC LIMIT 1) clock ON true
+    WHERE a.source_id=$1 AND t.route_version=$2 ORDER BY t.created_at,t.task_id`,[source.source_id,round])).rows;
   const timingByTask=new Map<string,Awaited<ReturnType<typeof developmentTaskTiming>>>();
   for(const task of tasks){
+   if(task.accessory_receipt)continue;
    const timing=await developmentTaskTiming(db,task),key=task.task_kind==='development_material_recheck'?'development_materials':task.task_kind==='development_external_pattern'?'external_pattern':task.task_kind==='development_craft_confirmation'?'development_craft_return':task.task_kind;
    timingByTask.set(task.task_id,timing);
    const credible=task.completed_at&&['现场登记','已核实'].includes(task.completed_quality)&&!task.material_returned&&!task.tail_returned;
@@ -170,14 +180,36 @@ export class SlaCalculationService{
   const reviews=(await db.query('SELECT q.review_id,q.task_id,q.requested_at,q.final_comment_id,t.state,t.completed_at,t.completed_quality FROM digital_development_size_review_requests q JOIN digital_production_tasks t ON t.task_id=q.task_id JOIN digital_production_task_access a ON a.task_id=t.task_id WHERE a.source_id=$1 AND t.route_version=$2 ORDER BY q.requested_at,q.review_id',[source.source_id,round])).rows;
   const review=context.graph.nodes.find(n=>n.id==='final_comment_review')!;
   if(reviews.length){context.graph.nodes=context.graph.nodes.filter(n=>n!==review);for(const r of reviews){const key=`final-comment:${r.final_comment_id}:review:${r.review_id}`,timing=timingByTask.get(r.task_id),minutes=timing?.seconds!==null&&timing?.seconds!==undefined?timing.seconds/60:null;context.graph.anchors[key]=instant(iso(r.requested_at)!,key);context.graph.nodes.push({...review,id:key,anchorKey:key,minutes,kind:minutes===null?'unlimited':'duration',binding:minutes===null?null:review.binding,source:`task:${r.task_id}:final-comment:${r.final_comment_id}`,...(r.state==='completed'&&r.completed_at&&['现场登记','已核实'].includes(r.completed_quality)?{completedAt:instant(iso(r.completed_at)!,`task:${r.task_id}:completed`)}:{})});}}
-  const patches=tasks.filter(t=>['development_patch','development_patch_tail_check','development_patch_confirmation'].includes(t.task_kind));
-  for(const task of patches){
-   // Read the adopted window, including corrections, without applying a later arrangement to a started task.
-   const window=task.patch_window as {orderTimePlanRef?:string;enteredAt:string|null;seconds:number|null;basis:string[];calendarRef?:CalculationNode['calendar']}|null;
-   const adopted=window?.orderTimePlanRef?window:null;
-   const timing=adopted??timingByTask.get(task.task_id),minutes=timing?.seconds!==null&&timing?.seconds!==undefined?timing.seconds/60:null,key=`patch-task:${task.task_id}`,credible=task.state==='completed'&&task.completed_at&&['现场登记','已核实'].includes(task.completed_quality);
-   if(timing?.enteredAt)context.graph.anchors[key]=instant(timing.enteredAt,`task:${task.task_id}:native-start`);
-   const node:CalculationNode={id:key,label:task.task_kind==='development_patch'?'本轮原生局部补做':task.task_kind==='development_patch_tail_check'?'本次补做尾查':'本次补做原设计确认',stage:2,parameterKey:task.task_kind,applicable:'yes',countsProgress:false,kind:minutes===null?'unlimited':'duration',minutes,offsetDays:null,dependsOn:[],anchorKey:key,targetKey:null,includedIn:null,includedPosition:'start',calendar:adopted?.calendarRef??'continuous',source:`task:${task.task_id}:round:${round} · ${timing?.basis.join(';')??'本次补做未冻结独立时长'}`,binding:task.task_kind==='development_patch_tail_check'&&minutes!==null?{group:'unified',key:'development_tail_check'}:null,independent:task.task_kind==='development_patch_confirmation',...(credible?{completedAt:instant(iso(task.completed_at)!,`task:${task.task_id}:completed`)}:{})};context.graph.nodes.push(node);if(!node.independent)context.graph.endIds.push(node.id);
+  // These tasks do not share their parent's window. Retain each occurrence and
+  // its evaluated revision even if the current role default has since changed.
+  const labels:Record<string,string>={
+   development_patch:'本轮原生局部补做',development_patch_tail_check:'本次补做尾查',
+   development_patch_confirmation:'本次补做原设计确认',development_craft_clerk_receipt:'文员实收工艺样板',
+  };
+  for(const task of tasks){
+   const label=task.accessory_receipt?'本轮辅料补收':labels[task.task_kind];
+   if(!label)continue;
+   const key=(task.accessory_receipt?'accessory-receipt:':task.task_kind==='development_craft_clerk_receipt'?'craft-receipt:':'patch-task:')+task.task_id;
+   const window=task.sla_basis;
+   const start=developmentResponsibilityWindow(task,window?task.clock_start:task.entered_at,window,task.responsibility_proof).at;
+   const reading=developmentClockReading(task.state,start,task.policy_version?task:undefined);
+   const seconds=window?window.seconds:task.sla_seconds;
+   const minutes=seconds>0?Number(seconds)/60:null;
+   const credible=task.state==='completed'&&task.completed_at&&['现场登记','已核实'].includes(task.completed_quality);
+   if(start)context.graph.anchors[key]=instant(start,`task:${task.task_id}:native-start`);
+   const node:CalculationNode={
+    id:key,label,stage:2,parameterKey:task.accessory_receipt?'development_accessories':task.task_kind,applicable:'yes',countsProgress:false,
+    kind:minutes!==null?'duration':reading.deadlineMode==='unlimited'?'unlimited':'unknown',
+    minutes,offsetDays:null,dependsOn:[],anchorKey:key,targetKey:null,includedIn:null,includedPosition:'start',
+    calendar:window?.calendarRef??'continuous',
+    source:`task:${task.task_id}:round:${round} · ${reading.deadlineHint??window?.basis?.join(';')??'任务时限版本 '+task.policy_version}`,
+    binding:task.task_kind==='development_patch_tail_check'&&minutes!==null?{group:'unified',key:'development_tail_check'}:null,
+    independent:task.accessory_receipt||['development_patch_confirmation','development_craft_clerk_receipt'].includes(task.task_kind),
+    ...(credible?{completedAt:instant(iso(task.completed_at)!,`task:${task.task_id}:completed`)}:{}),
+    ...(start&&task.due_at?{adoptedDueAt:iso(task.due_at)!}:reading.deadlineHint?{waitingFor:reading.deadlineHint}:{}),
+   };
+   context.graph.nodes.push(node);
+   if(!node.independent)context.graph.endIds.push(node.id);
   }
   context.identity={kind:selection.kind,id:selection.id,sourceId:source.source_id,orderId:selection.kind==='order'?selection.id:mothers.length===1?mothers[0].production_order_id:null,round,label:`${source.design_style_no} · 第${round}轮`};
   context.bindings.motherOrders=mothers;
