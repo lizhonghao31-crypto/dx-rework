@@ -7,15 +7,15 @@ export function slaTargetLabel(value:JourneyTiming['target']){
  if(value.exclusive)return new Date(Date.parse(value.at)-1).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'})+' 当天结束';
  return journeyTime(value.at);
 }
-type NodeDeadline=Pick<JourneyNode,'expectedAt'|'expectedKind'|'expectedPrecision'|'records'|'instanceId'|'timing'|'deadlineMode'|'deadlineExclusive'|'nativeWindows'>;
+type NodeDeadline=Pick<JourneyNode,'expectedAt'|'expectedKind'|'expectedPrecision'|'records'|'instanceId'|'timing'|'deadlineHint'|'deadlineMode'|'deadlineExclusive'|'nativeWindows'>;
 export const hasOriginalTaskDeadline=(node:NodeDeadline)=>Boolean(node.expectedAt&&node.expectedKind==='sla'&&node.records.some(record=>record.domain==='task'&&record.id===node.instanceId));
 export const hasDateOnlyTarget=(node:NodeDeadline)=>Boolean(hasOriginalTaskDeadline(node)?node.deadlineMode==='date_target'&&node.deadlineExclusive===true:node.timing?.target.exclusive&&node.expectedAt===node.timing.target.at);
-export const nodeTargetLabel=(node:NodeDeadline)=>node.nativeWindows?.length?node.nativeWindows.length===1?journeyTime(node.nativeWindows[0]!.deadline,'instant','本批无可信截止'):'各批原截止见节点':hasDateOnlyTarget(node)?slaTargetLabel({at:node.expectedAt,exclusive:true,reasons:[]}):journeyTime(node.expectedAt,node.expectedPrecision,'尚无可信截止');
+export const nodeTargetLabel=(node:NodeDeadline)=>node.nativeWindows?.length?node.nativeWindows.length===1?journeyTime(node.nativeWindows[0]!.deadline,'instant','本批无可信截止'):'各批原截止见节点':hasDateOnlyTarget(node)?slaTargetLabel({at:node.expectedAt,exclusive:true,reasons:[]}):journeyTime(node.expectedAt,node.expectedPrecision,node.deadlineHint??'尚无可信截止');
 /** A missing common D can mean distinct native batch deadlines, not no start. */
 export function scopedDeadlineFallback(node:JourneyNode,target:NonNullable<JourneyNode['fixedTargets']>[number]){
  const refs=new Set(target.progress.ownSla.sourceRef?.split(';')??[]);
  const windows=[...(node.nativeWindows??[]),...(node.timing?.windows??[]),...(node.timings??[]).flatMap(timing=>timing.windows??[])].filter(window=>refs.has(window.evidence)&&window.startedAt&&window.deadline);
- return new Set(windows.map(window=>window.evidence)).size>1?'各批原截止见节点':'责任计时未开始或待核';
+ return new Set(windows.map(window=>window.evidence)).size>1?'各批原截止见节点':node.deadlineHint??'责任计时未开始或待核';
 }
 /** Original D is preserved separately before the rich v2 node adopts B. */
 export function originalNodeDeadlineLabel(node:JourneyNode){

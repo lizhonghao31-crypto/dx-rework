@@ -3,7 +3,7 @@ import {digitalSlaDefaults} from '@dx-rework/contracts/digital-sla';
 import {DEVELOPMENT_CYCLE_DEFAULTS} from '@dx-rework/contracts/digital-development-technical';
 import type {SlaCalculationContext} from '@dx-rework/contracts/sla-calculation';
 import {buildSlaCalculationRoute} from '@dx-rework/domain/sla-calculation-routes';
-import {settingsCalculation,settingsStandardTimes} from '../../apps/web/src/sla-calculation-preview-model.js';
+import {calculationWindowLabel,settingsCalculation,settingsStandardTimes} from '../../apps/web/src/sla-calculation-preview-model.js';
 import {readableSlaMinutes,slaInputValue,slaDraftErrors,developmentDraftErrors,type SlaDraftSnapshot} from '../../apps/web/src/sla-settings-draft.js';
 const origin='2026-11-02T00:00:00.000Z',reference={precision:'instant' as const,value:origin,source:'TEST explicit reference, no live snapshot'};
 const context=(range:'preparation'|'development'='preparation'):SlaCalculationContext=>{
@@ -59,4 +59,10 @@ it('R3-04 whole standard view retains unknown actual-event gates but directly di
  const c=context('development'),conditions=c.selection.mode==='example'?c.selection.conditions:null;if(!conditions)throw Error('TEST original example required');
  c.graph=buildSlaCalculationRoute({range:'whole',conditions,anchors:{},values:c.unified.values,development:c.development.values,unifiedSource:'TEST actual existing defaults',developmentSource:'TEST actual existing independent defaults'});
  const raw=settingsCalculation(c,draft(c),null),view=settingsStandardTimes(raw.graph,raw.result);expect(view.overallMs).toBeNull();expect(view.knownPathMs).toBeGreaterThan(0);expect(view.stages.find(stage=>stage.stage===2)).toMatchObject({spanMs:null,partial:true,knownPathMs:expect.any(Number)});expect(Object.keys(c.graph.anchors)).toEqual([]);expect(raw.result.rows.every(row=>row.start.at===null&&row.end.at===null)).toBe(true);
+});
+
+it('distinguishes an unknown role allowance from an explicit event-only node in both preview tables',()=>{
+ expect(calculationWindowLabel({kind:'unknown',minutes:null,offsetDays:null})).toBe('时限待核实');
+ expect(calculationWindowLabel({kind:'unlimited',minutes:null,offsetDays:null})).toBe('按业务事件');
+ expect(calculationWindowLabel({kind:'duration',minutes:90,offsetDays:null})).toBe(readableSlaMinutes(90));
 });

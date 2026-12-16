@@ -111,7 +111,8 @@ const formatDueAt = (value: string | null,exclusive=false): string => {
 };
 
 const formatNodeDuration = (value: string,timing?:TodoResponse["timing"]): string => {
-  if(timing?.status==="unlimited")return "不单独计时";
+  if(timing?.status==="not_assessed"&&timing.elapsedSeconds===null)return "预下单暂不考核";
+  if(timing?.status==="unlimited"&&timing.elapsedSeconds===null)return "不单独计时";
   if(timing&&timing.elapsedSeconds===null)return "开始时间未知";
   const elapsed = timing?timing.elapsedSeconds!*1000:Math.max(0, Date.now() - new Date(value).getTime());
   const minutes = Math.floor(elapsed / 60_000);
@@ -372,16 +373,16 @@ export function MyTodosPage() {
                       <div className="my-todo-title">
                         <h2>{taskTitle(todo)}</h2>
                         <OrderRushBadge value={todo.orderRush}/>
-                        {todo.timing&&<StatusBadge tone={todo.timing.status==="overdue"?"danger":todo.timing.status==="warning"?"warning":"neutral"}>{({overdue:"逾期",warning:"临期",normal:"时效正常",unknown:"时效未定",unlimited:"无独立时限"})[todo.timing.status]}</StatusBadge>}
+                        {todo.timing&&<StatusBadge tone={todo.timing.status==="overdue"?"danger":todo.timing.status==="warning"?"warning":"neutral"}>{({overdue:"逾期",warning:"临期",normal:"时效正常",unknown:"时效未定",unlimited:"无独立时限",not_assessed:"暂不考核"})[todo.timing.status]}</StatusBadge>}
                         <StatusBadge tone="warning">{todo.unread === undefined ? "待处理" : todo.unread ? "未读" : todo.entityType==="production_order" ? "已读 · 风险仍在" : "已读"}</StatusBadge>
                       </div>
-                      <p>{orderSummary}</p>{todo.timing?.reason&&<small>{todo.timing.reason}</small>}
+                      <p>{orderSummary}</p>{todo.timing?.reason&&(todo.entityType!=="digital_task"||todo.dueAt)&&<small>{todo.timing.reason}</small>}
                     </div>
                     <div className="my-todo-metrics" aria-label="待办业务信息">
                       <span><small>当前节点</small>{categoryLabel(todo)}</span>
                       <span><small>{todo.entityType === "production_order" ? "风险持续" : "节点停留"}</small>{formatNodeDuration(todo.createdAt,todo.timing)}</span>
                       {todo.entityType === "production_order" ? <span><small>生产进度</small>{formatBusinessDecimal(todo.productionProgress ?? 0)}%</span> : ["sample", "pattern_room_order", "supplier_onboarding", "digital_task"].includes(todo.entityType) ? null : <span><small>相关金额</small>待核定</span>}
-                      <span><small>截止</small>{["sourcing_contract_return","sourcing_transfer_contract_return","sourcing_price_contract_return"].includes(todo.category) ? "见订单回签状态" : formatDueAt(todo.dueAt,todo.timing?.exclusive)}</span>
+                      <span><small>截止</small>{["sourcing_contract_return","sourcing_transfer_contract_return","sourcing_price_contract_return"].includes(todo.category) ? "见订单回签状态" : todo.entityType==="digital_task"&&!todo.dueAt&&todo.timing?todo.timing.status==="unlimited"?"无独立时限":todo.timing.reason??"截止待核实":formatDueAt(todo.dueAt,todo.timing?.exclusive)}</span>
                     </div>
                   </a>
                 )}

@@ -4,7 +4,7 @@ import {createPortal} from 'react-dom';
 import {JOURNEY_STAGES} from '@dx-rework/contracts/digital-production-journey';
 import type {CalculationGraph,SlaCalculationResult} from '@dx-rework/contracts/sla-calculation';
 import {CockpitHomeDialog} from './cockpit-home-dialog.js';
-import {type settingsStandardTimes,calculationSpanLabel} from './sla-calculation-preview-model.js';
+import {type settingsStandardTimes,calculationSpanLabel,calculationWindowLabel as nodeSpan} from './sla-calculation-preview-model.js';
 import {readableSlaMinutes} from './sla-settings-draft.js';
 import {slaTargetLabel} from './journey-sla-details.js';
 
@@ -15,7 +15,6 @@ export type SlaAdjustmentComparison={
 export const SlaAdjustmentPreviewHost=createContext<{element:HTMLDivElement|null;setActive:Dispatch<SetStateAction<boolean>>;conditionsElement:HTMLDivElement|null;setConditionsElement:Dispatch<SetStateAction<HTMLDivElement|null>>;calculationError:string;setCalculationError:Dispatch<SetStateAction<string>>}|null>(null);
 const span=(value:number|null)=>calculationSpanLabel(value,readableSlaMinutes);
 const difference=(a:number|null,b:number|null)=>a===null||b===null?'—':a===b?'不变':(b>a?'+':'−')+span(Math.abs(b-a));
-const nodeSpan=(row:SlaCalculationResult['rows'][number]|undefined)=>!row?'—':row.minutes!==null?span(row.minutes*60000):row.offsetDays!==null?`提前${row.offsetDays}天`:row.kind==='unlimited'?'按业务事件':'按目标日期';
 export function SlaAdjustmentPreview({comparison,stage,busy,disabled=false,error,onClose,onSave}:{comparison:SlaAdjustmentComparison|null;stage:number;busy:boolean;disabled?:boolean;error:string;onClose():void;onSave():Promise<boolean>}){
  const host=useContext(SlaAdjustmentPreviewHost),header=useRef<HTMLElement>(null),setActive=host?.setActive;
  useEffect(()=>{if(!setActive)return;const trigger=document.activeElement as HTMLElement|null;setActive(true);const frame=requestAnimationFrame(()=>header.current?.querySelector<HTMLButtonElement>('button')?.focus());return()=>{cancelAnimationFrame(frame);setActive(false);requestAnimationFrame(()=>{if(trigger?.isConnected)trigger.focus();});};},[setActive]);

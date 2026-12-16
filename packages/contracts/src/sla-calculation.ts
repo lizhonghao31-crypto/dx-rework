@@ -43,12 +43,13 @@ export type SlaCalculationSelection=z.infer<typeof SlaCalculationSelectionSchema
 export type CalculationNode={
  id:string;label:string;stage:number;parameterKey:string;
  applicable:'yes'|'no'|'unknown';countsProgress:boolean;
- kind:'duration'|'included'|'estimate'|'order_date'|'unlimited'|'offset';
+ kind:'duration'|'included'|'estimate'|'order_date'|'unlimited'|'offset'|'unknown';
  minutes:number|null;offsetDays:number|null;dependsOn:string[];anchorKey:string|null;targetKey:string|null;
  includedIn:string|null;includedPosition:'start'|'end';
  calendar:'continuous'|'natural_days'|'beijing_sunday_excluded';
  source:string;binding:{group:'unified'|'development';key:string}|null;
  completedAt?:CalculationAnchor;
+ adoptedDueAt?:string;
  waitingFor?:string;
  independent?:boolean;
  /** The receiving node's original frozen cross-stage buffer in a combined graph. */

@@ -83,12 +83,12 @@ function maximum(times: SlaTime[], emptyReason: string): SlaTime {
   return times.reduce((a, b) => instant(a.at!) >= instant(b.at!) ? a : b);
 }
 /** Code-owned dependency graph. There is no user graph editor or business gate switch. */
-export function orderedSlaNodes(plan: SlaPlan): SlaPlanNode[] {
+export function orderedSlaNodes<T extends Omit<SlaPlanNode,"kind"> & {kind:SlaPlanNode["kind"]|"unknown"}>(plan: Omit<SlaPlan,"nodes"> & {nodes:T[]}): T[] {
   if (!Number.isInteger(plan.warningPercent) || plan.warningPercent < 1 || plan.warningPercent > 99) throw new Error("Invalid warning ratio");
   if (!Number.isSafeInteger(plan.stageBufferMinutes) || plan.stageBufferMinutes < 0) throw new Error("Invalid stage buffer");
   const nodes = new Map(plan.nodes.map(n => [n.id, n]));
   if (nodes.size !== plan.nodes.length) throw new Error("Duplicate SLA node");
-  const ordered: SlaPlanNode[] = [], state = new Map<string, number>();
+  const ordered: T[] = [], state = new Map<string, number>();
   function visit(id: string) {
     const n = nodes.get(id);
     if (!n) throw new Error(`Unknown SLA dependency: ${id}`);

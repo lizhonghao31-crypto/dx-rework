@@ -17,6 +17,19 @@ const row=(r:ReturnType<typeof calculateSlaPreview>,id:string)=>r.rows.find(n=>n
 const conditions:SlaCalculationConditions={craft:'none',craftExecution:'internal',pattern:'internal',washing:'none',preshrink:'yes',preparation:'adopted',developmentMode:'normal',rework:'no'};
 const route=(range:CalculationRouteInput['range'],extra:Partial<CalculationRouteInput>={})=>buildSlaCalculationRoute({range,conditions,values:digitalSlaDefaults(),unifiedSource:'TEST named v7 values, not a live snapshot',development:{...DEVELOPMENT_CYCLE_DEFAULTS},developmentSource:'TEST independent v1',anchors:{development_published:anchor(),instruction_published:anchor(),whole_fabric_arrived:anchor(),cut_craft_dispatched:anchor(),sourcing_decided:anchor()},...extra});
 describe('M01 shared standard-window calculation',()=>{
+ it('keeps an adopted deadline until its own duration is simulated and preserves a completed occurrence',()=>{
+  const p=graph([node('patch',50,{adoptedDueAt:at(2),binding:{group:'unified',key:'development_tail_check'}})]);
+  p.observationMode='instance';
+  const current={unified:digitalSlaDefaults(),development:{...DEVELOPMENT_CYCLE_DEFAULTS}};
+  const draft=structuredClone(current);
+  draft.unified.development_tail_check={kind:'duration',minutes:90};
+  expect(row(calculateSlaPreview(calculationDraftGraph(p,current,current)),'patch').end.at).toBe(at(2));
+  expect(row(calculateSlaPreview(calculationDraftGraph(p,current,draft)),'patch')).toMatchObject({minutes:90,end:{at:at(1.5)},source:expect.stringContaining('未发布草稿')});
+  expect(row(calculateSlaPreview(p),'patch').end.at).toBe(at(2));
+  p.nodes[0]!.completedAt=anchor(1);
+  expect(row(calculateSlaPreview(calculationDraftGraph(p,current,draft)),'patch')).toMatchObject({basis:'actual',end:{at:at(1)}});
+ });
+
  it('R2-03: mixed development and production freezes keep their own cross-stage buffers until an explicit buffer draft',()=>{
   const values=digitalSlaDefaults();values.stage_buffer={kind:'buffer',minutes:180};
   const input:CalculationRouteInput={range:'whole',conditions:{...conditions,craft:'printing'},values,unifiedSource:'TEST frozen order',development:{...DEVELOPMENT_CYCLE_DEFAULTS},developmentSource:'TEST frozen source',anchors:Object.fromEntries(SLA_REFERENCE_KEYS.filter(k=>k!=='whole_cutting_completed').map(key=>[key,anchor()]))};
