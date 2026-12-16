@@ -13,7 +13,7 @@ import {shiftFixedTimeline} from './fixed-timeline-targets.js';
 import {orderTimePolicyAt} from './order-time-native-timing.js';
 import {orderTimeCreated} from './order-time-created.js';
 
-const cycleValues=(value:Record<string,unknown>)=>DevelopmentCycleValuesSchema.parse(Object.fromEntries(Object.entries(value).filter(([key])=>key!=='orderTimeCycle'&&key!=='deferredPreorder')));
+export const cycleValues=(value:Record<string,unknown>)=>DevelopmentCycleValuesSchema.parse(Object.fromEntries(Object.entries(value).filter(([key])=>key!=='orderTimeCycle'&&key!=='deferredPreorder')));
 
 export async function captureTechnicalEnrollment(db:PoolClient,actorId:string,sourceId:string,eventKey:string,preorder=false){
  if(!(await db.query("SELECT to_regclass('digital_development_technical_enrollments') AS relation")).rows[0]?.relation)return;
@@ -109,10 +109,13 @@ export async function technicalDevelopmentTiming(db:TechnicalDB,task:{task_id:st
  }else if(task.task_kind==='development_patch_tail_check'){
   const prior=(await db.query(`SELECT t.completed_at,t.task_id FROM digital_development_patch_tasks p
    JOIN digital_development_patch_tasks work ON work.issue_id=p.issue_id AND work.purpose='work'
-   JOIN digital_production_tasks t ON t.task_id=work.task_id WHERE p.task_id=$1 AND t.state='completed' AND t.completed_quality IN ('现场登记','已核实')`,[task.task_id])).rows[0];
-  if(prior){enteredAt=new Date(prior.completed_at).toISOString();basis.push(`patch-work:${prior.task_id}`);}
+   JOIN digital_production_tasks t ON t.task_id=work.task_id
+   WHERE p.task_id=$1 AND p.purpose='tail' AND t.state='completed' AND t.completed_at IS NOT NULL
+    AND t.completed_quality IN ('现场登记','已核实')`,[task.task_id])).rows[0];
+  if(prior){enteredAt=new Date(prior.completed_at).toISOString();basis.push(`patch-work:${prior.task_id}`,`task:${prior.task_id}:completed`);}
   const original=(await db.query(`SELECT p.parameters_json FROM digital_development_sla_plans p WHERE p.source_id=$1 ORDER BY revision DESC LIMIT 1`,[task.source_id])).rows[0];
-  seconds=(original?.parameters_json?.development_tail_check?.value?.minutes??30)*60;
+  const minutes=original?.parameters_json?.development_tail_check?.value?.minutes;
+  if(minutes!=null)seconds=minutes*60;
  }else{
   const doc=await developmentDocumentRow(db,task.source_id,task.route_version);
   if(doc?.document.washing!=='外洗')return null;
@@ -121,6 +124,8 @@ export async function technicalDevelopmentTiming(db:TechnicalDB,task:{task_id:st
   if(before){enteredAt=new Date(before.completed_at).toISOString();basis.push(`pre-wash:${before.task_id}`);}seconds=values.externalWashDays*86400;
  }
  const original=(await db.query('SELECT configuration_id FROM digital_development_sla_plans WHERE source_id=$1 ORDER BY revision DESC LIMIT 1',[task.source_id])).rows[0];
- return {sourceId:task.source_id,sourceRevision:saved.round_number,configurationId:original?.configuration_id??`${DEVELOPMENT_TECHNICAL_RULE}:${saved.policy_version}`,parameterKey:task.task_kind,
+ return {sourceId:task.source_id,sourceRevision:saved.round_number,configurationId:original?.configuration_id??`${DEVELOPMENT_TECHNICAL_RULE}:${saved.policy_version}`,
+  // Only the rule is shared. The patch has its own task and actual start.
+  parameterKey:task.task_kind==='development_patch_tail_check'?'development_tail_check':task.task_kind,
   enteredAt,seconds,warningRatio:Number(saved.warning_ratio),basis};
 }

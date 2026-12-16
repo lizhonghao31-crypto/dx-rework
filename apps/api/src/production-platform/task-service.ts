@@ -399,6 +399,17 @@ export class DigitalProductionTaskService {
     await client.query("INSERT INTO digital_production_tasks(task_id,node_key,route_instance_id,route_version,occurrence) VALUES($1,$2,$3,$4,$5)", [id, input.kind, input.routeId, input.routeVersion, occurrence]);
     if(fixed)await insertFixedTaskPosition(client,id,fixed);
     for (const prior of input.predecessors ?? []) await client.query("INSERT INTO digital_production_task_dependencies(task_id,predecessor_id) VALUES($1,$2)", [id, prior]);
+    // Activation reads the patch issue to locate the actual completion. Bind it
+    // before the first deadline revision, including when assignment is pending.
+    if(input.kind==='development_patch_tail_check'){
+      const linked=await client.query(`INSERT INTO digital_development_patch_tasks(issue_id,purpose,task_id)
+        SELECT work.issue_id,'tail',$1 FROM digital_development_patch_tasks work
+        JOIN digital_development_patch_issues i USING(issue_id)
+        JOIN digital_production_task_dependencies d ON d.predecessor_id=work.task_id
+        WHERE d.task_id=$1 AND work.task_id=$2 AND work.purpose='work'
+          AND i.source_id=$3 AND i.round_number=$4`,[id,input.authorizingTaskId,input.resource.id,input.routeVersion]);
+      if(!linked.rowCount)fail('补做尾查缺少本轮原补做任务依据');
+    }
     let activation=REQUIRED_ACTIVATION[input.kind]??[];
     if(input.resource.kind==='order'&&['bulk_pattern','warehouse_preshrink'].includes(input.kind)){
       const prep=(await client.query('SELECT preparation_id,workflow_version,preshrink FROM digital_bulk_preparations WHERE preparation_id=$1 AND production_order_id=$2',[input.routeId,input.resource.id])).rows[0];
