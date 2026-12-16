@@ -18,7 +18,7 @@ import {DigitalBudgetService} from '../../apps/api/src/production-platform/budge
 import {randomUUID} from 'node:crypto';
 import {beforeAll,afterAll,describe,it,expect,vi} from 'vitest';
 import {businessAnchorFixture} from '../helpers/business-anchor-fixture.js';
-import {approveFixtureCraftPrice,bindFixtureCraftApprover,submitFixtureCraftPrice} from '../helpers/secondary-craft-approval-fixture.js';
+import {createCraftSupplier,approveFixtureCraftPrice,bindFixtureCraftApprover,submitFixtureCraftPrice} from '../helpers/secondary-craft-approval-fixture.js';
 import {inheritedCraftPriceOrigin} from '../../apps/api/src/production-platform/quotation-assembly.js';
 import {acceptNativeCraftSample,exerciseDevelopmentSlaNative} from '../helpers/development-sla-native-fixture.js';
 import {taskResult} from '../helpers/development-task-result-fixture.js';
@@ -301,6 +301,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await verifyNativeCraftRoute('craft first');
  },90000);
  it('assigns and completes multiple distinct special tasks through dispatch, work and return confirmation',async()=>{
+  const craftSupplierId=await createCraftSupplier(f);
   const library=new SpecialCraftLibraryService(f.db),steps:CraftStepChoice[]=[];
   for(const [index,name]of ['TEST 激光','TEST 烫钻'].entries()){
    const saved=await library.save(f.root,{id:null,expectedVersion:0,definition:{name,enabled:true,development:{minutes:60*(index+1),calendar:'continuous',reminder:{enabled:true,percent:70}},bulk:{minutes:240*(index+1),calendar:'continuous',reminder:{enabled:false,percent:80}}}},randomUUID());
@@ -347,7 +348,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    else{
     const basis=await quotes.readSecondaryCraft(worker,resource,row.rowId);
     const submitted=await quotes.writeSecondaryCraft(worker,resource,row.rowId,'submit',{expectedVersion:basis.version,
-     mode:'outsourced',supplierId:f.supplierId,unit:'件',unitPrice:'4',applicableQuantity:null,note:'TEST outsourced stones',attachmentIds:basis.target.attachmentIds},randomUUID());
+     mode:'outsourced',supplierId:craftSupplierId,unit:'件',unitPrice:'4',applicableQuantity:null,note:'TEST outsourced stones',attachmentIds:basis.target.attachmentIds},randomUUID());
     await quotes.writeSecondaryCraft(approver,resource,row.rowId,'decision',{decision:'approved',expectedVersion:submitted.receipt.appliedVersion},randomUUID());
    }
    quote=await quotes.read(worker,resource);
@@ -431,7 +432,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(await quotes.readSecondaryCraft(worker,bulkResource,inherited.rowId,{version:appliedDetail.versions![0]})).toMatchObject({
    historical:true,canEdit:false,canDecide:false,state:'approved',draft:{unitPrice:'3'},
   });
-  expect(await quotes.readSecondaryCraft(worker,bulkResource,outsourced.rowId)).toMatchObject({state:'approved',supplier:{supplierId:f.supplierId},draft:{mode:'outsourced',unitPrice:'4'}});
+  expect(await quotes.readSecondaryCraft(worker,bulkResource,outsourced.rowId)).toMatchObject({state:'approved',supplier:{supplierId:craftSupplierId},draft:{mode:'outsourced',unitPrice:'4'}});
   const directory=await quotes.secondaryCraftDirectory(worker);
   expect(directory.items.find(item=>item.resource.id===order.productionOrderId&&item.rowId===inherited.rowId)).toMatchObject({state:'approved',savedPricing:{amount:'3',unit:'件'}});
   const notifications=new DigitalProductionNotificationService(f.db);

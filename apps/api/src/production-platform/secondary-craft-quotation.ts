@@ -24,7 +24,7 @@ import {readInstructionCraftPriceLineage} from './secondary-craft-instruction-li
 import {matchedBoardCraftApprovalBasis,matchedCraftApprovalRequirements,originalBoardCraftStep} from './secondary-craft-board-lineage.js';
 import {developmentDocumentSnapshot} from './development-document-snapshot.js';
 import {lockSecondaryCraftApprover,readSecondaryCraftApprover,readSecondaryCraftRoot} from './secondary-craft-approval-authority.js';
-import {lockSecondaryCraftSupplier,readSecondaryCraftSupplierOptions} from './secondary-craft-suppliers.js';
+import {lockSecondaryCraftSupplier,readSecondaryCraftSupplierOptions,currentCraftSupplier,validApprovedCraftSupplier} from './secondary-craft-suppliers.js';
 
 const conflict=(message:string):never=>{throw new ApplicationError('SECONDARY_CRAFT_CONFLICT',message,409);};
 const fingerprint=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -310,11 +310,7 @@ async function approvedDevelopmentCraftRecord(db:Pick<PoolClient,'query'>,quote:
  if(row.decision_actor!==approver||!root&&row.approver_id!==approver&&!row.root_recipient)return null;
  const policy=new DigitalProductionAccessPolicy(db);
  if(!await (lock?policy.lockActiveRole(row.author_id,target.role):policy.activeRole(row.author_id,target.role)))return null;
- if(row.supplier_id){
-  const supplier=lock?await lockSecondaryCraftSupplier(db,row.supplier_id):(await db.query(
-   "SELECT version FROM current_supplier_catalog WHERE supplier_id=$1 AND supplier_type='factory' AND active=true",[row.supplier_id])).rows[0];
-  if(supplier?.version!==row.supplier_version)return null;
- }
+ if(!await validApprovedCraftSupplier(db,row,lock))return null;
  return {...row,decision_id:row.decision_id,decision_actor:row.decision_actor};
 }
 
@@ -411,6 +407,8 @@ export async function secondaryCraftDetail(db:PoolClient,actor:TrustedActorConte
  const inherited=original&&(maker||designerHistory||canReview(approver,actor.actorId,original))?original:undefined;
  const versions=[...new Set([...readable.map(row=>row.revision),...(inherited?[inherited.revision]:[])])].sort((left,right)=>right-left);
  if(query.version===undefined){
+  const selection=async(row:Revision|undefined)=>row?.supplier_id&&!await currentCraftSupplier(db,row.supplier_id,row.supplier_version)
+   ?{requiresCraftSupplier:true as const}:{};
   const work=target&&(maker||designerHistory)?(await activeCraftReworkPricing(db,quote.quote_id)).get(rowId):undefined;
   const requested=target?currentReworkQuotation(target,work,history[0],Boolean(maker),versions):null;
   if(requested)return requested;
@@ -419,9 +417,9 @@ export async function secondaryCraftDetail(db:PoolClient,actor:TrustedActorConte
    const approved=await keptDevelopmentCraftRecord(db,quote,work);
    const effective=approved?readable.find(row=>row.decision_id===approved.decision_id)??inherited:undefined;
    if(effective?.decision_id===work.original_decision_id)
-    return {...inheritedCraftDetail(target,effective,localVersion,versions,Boolean(maker),false),keptOriginalPrice:true as const};
+    return {...inheritedCraftDetail(target,effective,localVersion,versions,Boolean(maker),false),keptOriginalPrice:true as const,...await selection(effective)};
   }
-  if(target&&inherited&&!current(target,history[0]))return inheritedCraftDetail(target,inherited,localVersion,versions,Boolean(maker),false);
+  if(target&&inherited&&!current(target,history[0]))return {...inheritedCraftDetail(target,inherited,localVersion,versions,Boolean(maker),false),...await selection(inherited)};
   const detail=target?detailFor(actor,roles,approver,target,history[0]):null;
   if(detail){
    const saved=history[0];
@@ -429,7 +427,7 @@ export async function secondaryCraftDetail(db:PoolClient,actor:TrustedActorConte
    // when the editable target has not commercially changed. Display the
    // submitted evidence, not the latest design. Write guards retain target.
    const frozen=target&&current(target,saved)&&saved.submitted?saved:null;
-   return {...detail,versions,...(frozen?{target:{...detail.target,scopeId:frozen.scope_id,round:frozen.round_number,
+   return {...detail,versions,...await selection(detail.supplier?saved:undefined),...(frozen?{target:{...detail.target,scopeId:frozen.scope_id,round:frozen.round_number,
     sourceVersion:frozen.source_version,...frozen.requirement}}:{})};
   }
  }
@@ -529,7 +527,7 @@ export async function saveSecondaryCraft(db:PoolClient,actor:TrustedActorContext
  const approver=submit?(await lockSecondaryCraftApprover(db)??await readSecondaryCraftRoot(db,true)):null;
  if(submit&&!approver)conflict('审批人待配置');
  const supplier=input.supplierId?await lockSecondaryCraftSupplier(db,input.supplierId):null;
- if(input.supplierId&&!supplier)conflict('请选择当前有效的加工厂');
+ if(input.supplierId&&!supplier)conflict('请选择已启用的印绣花 / 洗水厂');
  const {expectedVersion,...payload}=input;
  const reworkId=inCraftRequote(work)?work.rework_id:null;
  const revisionId=randomUUID(),at=businessNow().toISOString();
@@ -562,7 +560,7 @@ export async function decideSecondaryCraft(db:PoolClient,actor:TrustedActorConte
  if(work&&input.decision==='approved'&&row.payload.unit!==target.pricingUnit)conflict('本次工艺报价的计价单位与采用范围不一致');
  if(!target.authorId||!await new DigitalProductionAccessPolicy(db).lockActiveRole(target.authorId,target.role))conflict('原报价师傅已失权，请重新指派');
  if(input.decision==='approved'&&row.supplier_id&&(await lockSecondaryCraftSupplier(db,row.supplier_id))?.version!==row.supplier_version)
-  conflict('加工厂已停用或资料已变，请重新选厂并送审');
+  conflict('工艺厂类型不符、已停用或资料已变，请退回重新选厂并送审');
  const at=businessNow().toISOString(),decisionId=randomUUID();
  await db.query(`INSERT INTO digital_secondary_craft_quote_decisions(decision_id,quote_id,row_id,revision,actor_id,decision,reason,decided_at)
   VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[decisionId,quote.quote_id,rowId,row.revision,actor.actorId,input.decision,input.reason??'',at]);
@@ -648,11 +646,7 @@ async function resolveSecondaryCraftApprovals(db:Pick<PoolClient,'query'>,quote:
   if(row.decision_actor!==approver||(approver===wu&&row.approver_id!==wu&&!row.root_recipient))continue;
   const author=origin?row.author_id:target.authorId;
   if(!author||!await (lock?access.lockActiveRole(author,target.role):access.activeRole(author,target.role)))continue;
-  if(row.supplier_id){
-   const supplier=lock?await lockSecondaryCraftSupplier(db,row.supplier_id):(await db.query(
-    "SELECT version FROM current_supplier_catalog WHERE supplier_id=$1 AND supplier_type='factory' AND active=true",[row.supplier_id])).rows[0];
-   if(supplier?.version!==row.supplier_version)continue;
-  }
+  if(!await validApprovedCraftSupplier(db,row,lock))continue;
   confirmed.set(target.rowId,{rowId:target.rowId,revision:row.revision,decisionId:row.decision_id,actorId:row.decision_actor});
   if(origin)inherited.set(target.rowId,row);
  }

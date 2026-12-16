@@ -1,3 +1,4 @@
+import {approvedSecondaryCraftRows} from '../../apps/api/src/production-platform/secondary-craft-quotation.js';
 import {businessNow} from '../../apps/api/src/acceptance-clock/business-time.js';
 import {createHash,randomUUID} from 'node:crypto';
 import {join} from 'node:path';
@@ -30,7 +31,7 @@ import {publishedTechnicalFixture} from '../helpers/development-technical-fixtur
 import {taskResult} from '../helpers/development-task-result-fixture.js';
 import {createIndependentDevelopmentRevision} from '../../apps/api/src/production-platform/development-revision-source.js';
 import {SpecialCraftLibraryService} from '../../apps/api/src/production-platform/special-craft-library.js';
-import {approveFixtureCraftPrice,bindFixtureCraftApprover} from '../helpers/secondary-craft-approval-fixture.js';
+import {createCraftSupplier,approveFixtureCraftPrice,bindFixtureCraftApprover} from '../helpers/secondary-craft-approval-fixture.js';
 import {todoDestination} from '@dx-rework/contracts/todo-destination';
 
 const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATABASE_URL;
@@ -112,10 +113,12 @@ check('enforces the joint R4/R6 workflow on actual signed roles and original con
     templateVersion:'online-quotation-v1',evidenceNote:'TEST 客户确认',confirmedAt:new Date().toISOString(),...extra});
   };
   const external=craft(embroidery.rowId),internal=craft(printing.rowId);
+  const craftSupplierId=await createCraftSupplier(f);
   const options=await makerSession.get(external+'?supplierSearch=');
   expect(options.status()).toBe(200);
   const factories=(await options.json()).items;
-  expect(factories).toContainEqual(expect.objectContaining({supplierId:f.supplierId}));
+  expect(factories).toContainEqual(expect.objectContaining({supplierId:craftSupplierId}));
+  expect(factories.some((value:{supplierId:string})=>value.supplierId===f.supplierId)).toBe(false);
   expect(Object.keys(factories[0]).sort()).toEqual(['code','name','supplierId']);
   expect(await currentDirectory(approvalSession)).toEqual([]);
   expect(await currentDirectory(rootSession)).toEqual([]);
@@ -131,9 +134,17 @@ check('enforces the joint R4/R6 workflow on actual signed roles and original con
   expect((await makerSession.get(exactStyleImage.replace(photo,board),{maxRedirects:0})).status()).toBe(404);
   expect((await makerSession.get(exactStyleImage.replace(/documentVersion=\d+$/,'documentVersion=99999'),{maxRedirects:0})).status()).toBe(404);
   await write(makerSession,403,h.base+'/api/master-data/suppliers',{supplierCode:'TEST-R6-DENIED'});
-  await write(makerSession,403,h.base+`/api/master-data/suppliers/${f.supplierId}/versions`,{active:false});
+  await write(makerSession,403,h.base+`/api/master-data/suppliers/${craftSupplierId}/versions`,{active:false});
   const terms={expectedVersion:0,unitPrice:'2.125',unit:'件',applicableQuantity:null,note:'',attachmentIds:[board],
-   mode:'outsourced',supplierId:f.supplierId};
+   mode:'outsourced',supplierId:craftSupplierId};
+  for(const denied of [f.supplierId,await createCraftSupplier(f)]){
+   if(denied!==f.supplierId){
+    expect((await (await makerSession.get(external+'?supplierSearch=')).json()).items).toContainEqual(expect.objectContaining({supplierId:denied}));
+    await f.access.reviseSupplier(f.root,denied,{expectedVersion:1,active:false,changeReason:'TEST disabled before submit'});
+   }
+   await write(makerSession,409,external+'/draft',{...terms,supplierId:denied},key(),'PUT');
+   await write(makerSession,409,external+'/submit',{...terms,supplierId:denied});
+  }
   await write(makerSession,409,quotation+`/rows/${embroidery.rowId}`,{expectedVersion:sheet.version,unitPrice:'2'});
   await write(makerSession,403,external+'/draft',{...terms,attachmentIds:[photo]},key(),'PUT');
   await renderAuthorizedQuotationImages(makerTab.context,f.storage);
@@ -204,8 +215,8 @@ check('enforces the joint R4/R6 workflow on actual signed roles and original con
   await makerPage.getByRole('heading',{name:'绣花报价',exact:true}).waitFor();
   await makerPage.getByRole('combobox',{name:'制作方式'}).click();
   await makerPage.getByRole('option',{name:'外发',exact:true}).click();
-  await makerPage.getByRole('combobox',{name:'加工厂',exact:true}).click();
-  await makerPage.getByRole('option',{name:new RegExp(factories.find((item:{supplierId:string})=>item.supplierId===f.supplierId).code)}).click();
+  await makerPage.getByRole('combobox',{name:'工艺厂',exact:true}).click();
+  await makerPage.getByRole('option',{name:new RegExp(factories.find((item:{supplierId:string})=>item.supplierId===craftSupplierId).code)}).click();
   await makerPage.getByRole('textbox',{name:'工艺单价'}).fill(terms.unitPrice);
   const draftReceipt=makerPage.waitForResponse(response=>response.url()===external+'/draft'&&response.request().method()==='PUT');
   await makerPage.getByRole('button',{name:'保存工艺报价草稿'}).click();
@@ -216,13 +227,14 @@ check('enforces the joint R4/R6 workflow on actual signed roles and original con
   await confirm(409);
   await write(budgetSession,409,budget,{expectedVersion:0,document:sheet.document},key(),'PUT');
   await write(makerSession,400,internal+'/submit',{...terms,mode:'in_house',attachmentIds:[]});
+  const beforeSubmit=h.requests.length;
   h.faults.get(makerTab.session)!.losePath=new URL(external+'/submit').pathname;
   await makerPage.getByRole('button',{name:'提交工艺报价审批'}).click();
   await makerPage.getByRole('button',{name:'重试原请求'}).waitFor();
   const recovered=makerPage.waitForResponse(response=>response.url()===external+'/submit'&&response.status()===200);
   await makerPage.getByRole('button',{name:'重试原请求'}).click();
   expect(await (await recovered).json()).toMatchObject({state:'submitted',receipt:{action:'submit',appliedVersion:2}});
-  const sends=h.requests.filter(request=>request.path===new URL(external+'/submit').pathname);
+  const sends=h.requests.slice(beforeSubmit).filter(request=>request.path===new URL(external+'/submit').pathname);
   expect(sends).toHaveLength(2);
   expect(sends[0]?.key).toBeTruthy();
   expect(sends[0]?.key).toBe(sends[1]?.key);
@@ -305,7 +317,7 @@ check('enforces the joint R4/R6 workflow on actual signed roles and original con
   const historical=await designSession.get(external+'?version=2');
   expect(historical.status(),await historical.text()).toBe(200);
   expect(await historical.json()).toMatchObject({historical:true,state:'approved',version:2,canEdit:false,canDecide:false,
-   draft:{unitPrice:'2.125',supplierId:f.supplierId},target:{attachmentIds:[board]}});
+   draft:{unitPrice:'2.125',supplierId:craftSupplierId},target:{attachmentIds:[board]}});
   expect((await designSession.get(external+'/attachments/'+board+'?version=2',{maxRedirects:0})).status()).toBe(302);
   expect((await otherSession.get(external+'?version=2')).status()).toBe(404);
   await write(budgetSession,409,budget,{expectedVersion:updated.version,document:updated.document},key(),'PUT');
@@ -339,6 +351,50 @@ check('enforces the joint R4/R6 workflow on actual signed roles and original con
    workbenchPricing:{field:'customerUnitPrice',value:'30'}});
   expect((await db.query('SELECT secondary_craft_approvals FROM digital_quotation_versions WHERE quote_id=$1',[manualQuote.quoteId])).rows[0])
    .toMatchObject({secondary_craft_approvals:[{rowId:manualRow,revision:1,actorId:wu.actorId}]});
+  // Synthetic pre-change revisions. Do not edit an existing quote revision or its approval.
+  const legacyRevision=async(revision:number,submitted:boolean)=>db.query(`INSERT INTO digital_secondary_craft_quote_revisions
+   (revision_id,quote_id,row_id,revision,round_number,stage,scope_id,source_version,basis,author_id,submitted,approver_id,
+    supplier_id,supplier_version,payload,requirement,recorded_at)
+   SELECT $1,quote_id,row_id,$2,round_number,stage,scope_id,source_version,basis,author_id,$3,
+    CASE WHEN $3 THEN approver_id END,$4,1,payload||jsonb_build_object('mode','outsourced','supplierId',$4::uuid),requirement,now()
+   FROM digital_secondary_craft_quote_revisions WHERE quote_id=$5 AND row_id=$6 AND revision=1`,
+   [key(),revision,submitted,f.supplierId,manualQuote.quoteId,manualRow]);
+  await legacyRevision(2,true);
+  const oldDecision=key();
+  await db.query(`INSERT INTO digital_secondary_craft_quote_decisions(decision_id,quote_id,row_id,revision,actor_id,decision,reason,decided_at)
+   VALUES($1,$2,$3,2,$4,'approved','',now())`,[oldDecision,manualQuote.quoteId,manualRow,wu.actorId]);
+  const oldQuote=(await db.query('SELECT * FROM digital_quotation_documents WHERE quote_id=$1',[manualQuote.quoteId])).rows[0];
+  oldQuote.price_sources[manualRow].secondaryCraftDecisionId=oldDecision;
+  for(const lock of [false,true]){
+   const approved=await approvedSecondaryCraftRows(db,oldQuote,lock);
+   expect(approved.confirmed.get(manualRow)).toMatchObject({revision:2,decisionId:oldDecision});
+  }
+  const readManual=async()=> (await makerSession.get(manualCraft)).json();
+  expect(await readManual()).toMatchObject({state:'approved',draft:{supplierId:f.supplierId,unitPrice:'7'}});
+  await legacyRevision(3,false);
+  expect(await readManual()).toMatchObject({state:'draft',requiresCraftSupplier:true,draft:{supplierId:f.supplierId}});
+  const legacyUrl=center+'?kind=order&id='+manual.productionOrderId+'&craft='+manualRow;
+  await makerPage.goto(legacyUrl);
+  await makerPage.getByText(/新报价请重新选择印绣花/).waitFor();
+  await makerPage.getByRole('combobox',{name:'工艺厂',exact:true}).click();
+  await makerPage.getByRole('option',{name:/TEST-CRAFT-/}).first().waitFor();
+  expect(await makerPage.getByRole('option',{name:/TEST-ANCHOR-FACTORY/}).count()).toBe(0);
+  await legacyRevision(4,true);
+  await ownerPage.goto(legacyUrl);
+  await ownerPage.getByText(/请退回报价，由原报价人/).waitFor();
+  expect(await ownerPage.getByRole('button',{name:'批准本版工艺报价'}).isDisabled()).toBe(true);
+  expect(await ownerPage.getByRole('button',{name:'退回本版工艺报价'}).isEnabled()).toBe(true);
+  const review=await (await approvalSession.get(manualCraft)).json();
+  expect(review).toMatchObject({state:'submitted',requiresCraftSupplier:true,canDecide:true});
+  await write(approvalSession,409,manualCraft+'/decision',{expectedVersion:4,decision:'approved'});
+  await write(approvalSession,200,manualCraft+'/decision',{expectedVersion:4,decision:'returned',reason:'请重新选厂'});
+  const revised={...review.draft,expectedVersion:4,supplierId:craftSupplierId};
+  await write(makerSession,200,manualCraft+'/submit',revised);
+  await f.access.reviseSupplier(f.root,craftSupplierId,{expectedVersion:1,active:false,changeReason:'TEST before approval'});
+  expect(await readManual()).toMatchObject({state:'submitted',requiresCraftSupplier:true});
+  await write(approvalSession,409,manualCraft+'/decision',{expectedVersion:5,decision:'approved'});
+  expect(await (await makerSession.get(manualCraft+'?version=2')).json()).toMatchObject({
+   historical:true,state:'approved',supplier:{supplierId:f.supplierId},draft:{unitPrice:'7'}});
  }finally{
   await Promise.all(sessions.map(session=>session.close()));
   await h.writeEvidence();
@@ -421,7 +477,8 @@ check('keeps an approved external wash quote and its exact positioning file whil
   expect((await tab.page.request.get(at(old,original.version+1),{maxRedirects:0})).status()).toBe(404);
   expect((await tab.page.request.get(at(old,original.version),{maxRedirects:0})).status()).toBe(302);
   expect((await tab.page.request.get(at(pdf,original.version),{maxRedirects:0})).status()).toBe(302);
-  const terms={expectedVersion:0,mode:'outsourced',supplierId:f.supplierId,unit:'件',unitPrice:'3.8',applicableQuantity:'40',note:'TEST 原外洗说明',attachmentIds:[]};
+  const craftSupplierId=await createCraftSupplier(f);
+  const terms={expectedVersion:0,mode:'outsourced',supplierId:craftSupplierId,unit:'件',unitPrice:'3.8',applicableQuantity:'40',note:'TEST 原外洗说明',attachmentIds:[]};
   const post=async(context:APIRequestContext,path:string,data:unknown)=>{
    const response=await context.post(api+path,{headers:{'idempotency-key':key()},data});
    expect(response.status(),await response.text()).toBe(200);return response.json();
@@ -737,7 +794,8 @@ check('keeps explicitly inherited wash positioning on its own quote snapshot and
   const api=`${h.base}/api/digital-production/sources/${id}/quotation/secondary-craft/`;
   const file=(rowId:string,attachmentId:string,doc=child.version,extra='')=>`${api}${rowId}/positioning-file/${attachmentId}?documentVersion=${doc}${extra}`;
   const approver=await bindFixtureCraftApprover(f);
-  const submitted=await quotes.writeSecondaryCraft(maker,resource,wash.rowId,'submit',{expectedVersion:0,mode:'outsourced',supplierId:f.supplierId,
+  const craftSupplierId=await createCraftSupplier(f);
+  const submitted=await quotes.writeSecondaryCraft(maker,resource,wash.rowId,'submit',{expectedVersion:0,mode:'outsourced',supplierId:craftSupplierId,
    unit:'件',unitPrice:'3.8',applicableQuantity:null,note:'TEST 父图报价',attachmentIds:[]},key());
   const versionId=submitted.receipt.appliedVersion!;
   await quotes.writeSecondaryCraft(approver,resource,wash.rowId,'decision',{expectedVersion:versionId,decision:'approved'},key());

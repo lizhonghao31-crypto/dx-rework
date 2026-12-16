@@ -1,9 +1,20 @@
+import {CreateSupplierSchema} from '@dx-rework/contracts';
 import {randomUUID} from 'node:crypto';
 import type {QuotationResource} from '@dx-rework/contracts/digital-quotation';
 import {MemberModuleBindingService} from '../../apps/api/src/access/member-module-binding-service.js';
 import type {DigitalQuotationService} from '../../apps/api/src/production-platform/quotation-service.js';
 import type {TrustedActorContext} from '../../apps/api/src/tools/repositories.js';
 import type {businessAnchorFixture} from './business-anchor-fixture.js';
+
+export async function createCraftSupplier(f:Awaited<ReturnType<typeof businessAnchorFixture>>){
+ const suffix=randomUUID().slice(0,8).toUpperCase();
+ const result=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({
+  supplierCode:'TEST-CRAFT-'+suffix,supplierName:'TEST craft '+suffix,supplierType:'embroidery_washing',
+  changeReason:'TEST approved external craft',address:'TEST',contractEntityName:'TEST',partyBRepresentative:'TEST',
+  payeeName:'TEST',bankAccount:'TEST0002',bankName:'TEST',
+ }));
+ return result.supplierId;
+}
 
 export async function bindFixtureCraftApprover(fixture:Awaited<ReturnType<typeof businessAnchorFixture>>){
  const current=(await fixture.db.query("SELECT user_id FROM business_module_owner_bindings WHERE member_key='wu_yunfeng'")).rows[0];
