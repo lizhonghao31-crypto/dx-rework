@@ -1,28 +1,28 @@
 {
   "version": 1,
   "base": "c3cc22d012a9a4f13916c55a20a0793a92f7449a",
-  "sourceFingerprint": "3f797468fec6ec981fd34f0858ac3e8a9a9468b11beabfe119b09946354ab2ae",
+  "sourceFingerprint": "5823ad01451decfe049dc8331575823c92650c804ea7c7f128ff12d19d910f41",
   "checks": [
     {
       "id": "units",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run tests/unit/workbench-creation-data.test.ts tests/unit/workbench-material-amount.test.ts tests/unit/auxiliary-catalog-price.test.ts tests/unit/quotation-material-unit.test.ts tests/unit/quotation-amount-display.test.ts tests/unit/development-material-readiness.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/Bfix244/units.json",
-      "testedHead": "c3cc22d012a9a4f13916c55a20a0793a92f7449a",
-      "sourceFingerprint": "3f797468fec6ec981fd34f0858ac3e8a9a9468b11beabfe119b09946354ab2ae",
+      "command": "node_modules/.bin/vitest run tests/unit/workbench-creation-data.test.ts tests/unit/workbench-material-amount.test.ts tests/unit/auxiliary-catalog-price.test.ts tests/unit/quotation-material-unit.test.ts tests/unit/quotation-amount-display.test.ts tests/unit/development-material-readiness.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/Bfix244/final/units.json",
+      "testedHead": "d50ab7562c16afc7d536330363b699ca62facdd1",
+      "sourceFingerprint": "5823ad01451decfe049dc8331575823c92650c804ea7c7f128ff12d19d910f41",
       "cwd": "/workspace/Bfix244",
-      "startedAt": "2026-12-16T08:54:49.973Z",
-      "endedAt": "2026-12-16T08:54:53.617Z",
+      "startedAt": "2026-12-16T09:32:44.900Z",
+      "endedAt": "2026-12-16T09:32:49.891Z",
       "exitCode": 0,
       "passed": 43,
       "failed": 0,
       "skipped": 0,
-      "log": "Bfix244/units.log",
-      "logSha256": "818e8e862b333c3639d6bcb893440c3dd8a0c227e2588181a9d8b282d1b48d51",
+      "log": "Bfix244/final/units.log",
+      "logSha256": "41f84e67e4763fc88f6facb1968a71c5b839db52d41897f25f206bbbe978e13d",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "2a8821dccdca3dd1cf87f364bb3e0e2f077651eea2fbb3091f8489eb2f3c8cf8"
+          "sha256": "9f136022ee75b2ab68ccf44ce03d17691825c7a16b9e573ac426b2546b61fedf"
         }
       ],
       "context": "Node 22.22.2。行金额、精确计价单位、原报价显示、价格隐藏、禁止换算。"
@@ -31,46 +31,46 @@
       "id": "pg",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/auxiliary-catalog-native-browser-postgres.test.ts -t fills\\ missing\\ procurement\\ quantity\\ from\\ the\\ original\\ customer-order\\|uses\\ the\\ signed\\ original\\ development\\ routes\\ for\\ precise\\|downloads\\ the\\ exact\\ full\\ PDF\\ from\\ the\\ original\\ toolbar\\|saves\\ the\\ numbered\\ C2\\ draft\\|corrects\\ required\\ original\\ data\\ through\\ the\\ published\\ resume-confirmation\\|keeps\\ the\\ current\\ designer\\ correction\\ in\\ place --maxWorkers=1 --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/Bfix244/pg.json",
-      "testedHead": "c3cc22d012a9a4f13916c55a20a0793a92f7449a",
-      "sourceFingerprint": "3f797468fec6ec981fd34f0858ac3e8a9a9468b11beabfe119b09946354ab2ae",
+      "command": "node_modules/.bin/vitest run tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/auxiliary-catalog-native-browser-postgres.test.ts -t submits\\,\\ withdraws\\ and\\ discards\\ a\\ development\\ draft\\ with\\ an\\ automatic\\ quotation\\|fills\\ missing\\ procurement\\ quantity\\ from\\ the\\ original\\ customer-order\\|uses\\ the\\ signed\\ original\\ development\\ routes\\ for\\ precise\\|downloads\\ the\\ exact\\ full\\ PDF\\ from\\ the\\ original\\ toolbar\\|saves\\ the\\ numbered\\ C2\\ draft\\|corrects\\ required\\ original\\ data\\ through\\ the\\ published\\ resume-confirmation\\|keeps\\ the\\ current\\ designer\\ correction\\ in\\ place --maxWorkers=1 --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/Bfix244/final/pg.json",
+      "testedHead": "d50ab7562c16afc7d536330363b699ca62facdd1",
+      "sourceFingerprint": "5823ad01451decfe049dc8331575823c92650c804ea7c7f128ff12d19d910f41",
       "cwd": "/workspace/Bfix244",
-      "startedAt": "2026-12-16T08:54:42.963Z",
-      "endedAt": "2026-12-16T08:56:44.821Z",
+      "startedAt": "2026-12-16T09:32:31.589Z",
+      "endedAt": "2026-12-16T09:34:51.994Z",
       "exitCode": 0,
-      "passed": 6,
+      "passed": 7,
       "failed": 0,
-      "skipped": 107,
-      "log": "Bfix244/pg.log",
-      "logSha256": "cd4a9c75628e5a34665ec3ee519f408d7be3c3e02e27318174b85de4399d3f93",
+      "skipped": 106,
+      "log": "Bfix244/final/pg.log",
+      "logSha256": "47a764131c66f30b89cce5bc217c37c14ad8e42817a3ffe8345a4b5b68c98318",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "5e8a923dee00453fef2fd94363fccd9d77ada78fd4f5d00761e01a686658759b"
+          "sha256": "943ece51779e0fee2619a4adca7aabd412d84266e2f562397ad7ad5af0c44a5b"
         }
       ],
-      "context": "Node 22.22.2。隔离 PostgreSQL 16.14，0244，Chromium，原设计师客户确认下单、转正前补齐、正式转单、原版与新版本的 PDF、旧版读取和共享目录。其余未入选。"
+      "context": "Node 22.22.2。隔离 PostgreSQL 16.14，0244，Chromium，原设计师客户确认下单、转正前补齐、正式转单、原版与新版本的 PDF、旧版读取和共享目录。原时效申请页跳转前用 Playwright route.fetch 读取服务端真实回执，再原样交给浏览器，核撤回、删除草稿和报价历史。其余未入选。"
     },
     {
       "id": "affected",
       "kind": "tests",
       "status": "passed",
-      "command": "node --input-type=module -e \"import {pinnedSelection,runSelectedCases} from './scripts/ci/affected-entry-preflight.mjs';const s=pinnedSelection('c3cc22d012a9a4f13916c55a20a0793a92f7449a','ffe8ed30d749c375e3c18d092be2a002a6e5122c');console.log(s);console.log(runSelectedCases(s,'/tmp/Bfix244/affected.json'))\"",
-      "testedHead": "c3cc22d012a9a4f13916c55a20a0793a92f7449a",
-      "sourceFingerprint": "3f797468fec6ec981fd34f0858ac3e8a9a9468b11beabfe119b09946354ab2ae",
+      "command": "node --input-type=module -e \"import {pinnedSelection,runSelectedCases} from './scripts/ci/affected-entry-preflight.mjs';const s=pinnedSelection('c3cc22d012a9a4f13916c55a20a0793a92f7449a','09959cae4f2e58260b2b94b9a1e7c4d17ba78999');console.log(s);console.log(runSelectedCases(s,'/tmp/Bfix244/final/affected.json'))\"",
+      "testedHead": "d50ab7562c16afc7d536330363b699ca62facdd1",
+      "sourceFingerprint": "5823ad01451decfe049dc8331575823c92650c804ea7c7f128ff12d19d910f41",
       "cwd": "/workspace/Bfix244",
-      "startedAt": "2026-12-16T08:55:17.124Z",
-      "endedAt": "2026-12-16T08:57:17.624Z",
+      "startedAt": "2026-12-16T09:32:44.004Z",
+      "endedAt": "2026-12-16T09:34:49.234Z",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
       "skipped": 63,
-      "log": "Bfix244/affected.json",
-      "logSha256": "a50a6840186d5d349e38ae599a68b5b6bc37e45de87a0f0ad873dfec3cef4ed9",
+      "log": "Bfix244/final/affected.json",
+      "logSha256": "b6e220a0ed093c09d7f02732cd6046853bc6c57b6783ee3bab87b42f1059157a",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "a50a6840186d5d349e38ae599a68b5b6bc37e45de87a0f0ad873dfec3cef4ed9"
+          "sha256": "b6e220a0ed093c09d7f02732cd6046853bc6c57b6783ee3bab87b42f1059157a"
         }
       ],
       "context": "Node 22.22.2。使用基线原生入口选择器按本次暂存树选中四项，原命令隔离运行。"

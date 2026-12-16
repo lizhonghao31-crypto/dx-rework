@@ -4425,10 +4425,20 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    await fillRequiredCraft(page);
    await page.getByRole('button',{name:'提交开发单',exact:true}).click();
    await page.getByLabel('本单时效申请说明',{exact:true}).fill('TEST 本轮原设计师提出时效申请');
+   // The App navigates immediately on success. Capture the real server body before
+   // forwarding that same response, while it is still available to Chromium.
+   const path='**/api/digital-production/order-time/requests';
+   let submittedBody='';
+   await page.route(path,async route=>{
+    if(route.request().method()!=='POST'){await route.continue();return;}
+    const response=await route.fetch({maxRedirects:0});
+    submittedBody=await response.text();
+    await route.fulfill({response});
+   });
    const submit=page.waitForResponse(response=>response.request().method()==='POST'&&response.url().endsWith('/order-time/requests'));
    await page.getByRole('button',{name:'提交时效调整申请',exact:true}).click();
-   const submitted=await submit;expect(submitted.status(),await submitted.text()).toBe(200);
-   const review=await submitted.json();expect(review).toMatchObject({state:'pending',operation:{kind:'development_publish',sourceId:prepared.sourceId}});
+   const submitted=await submit;expect(submitted.status(),submittedBody).toBe(200);
+   const review=JSON.parse(submittedBody);expect(review).toMatchObject({state:'pending',operation:{kind:'development_publish',sourceId:prepared.sourceId}});
    const requestId:string=review.requestId,requestPath='/order-time/requests/'+requestId;
    await page.waitForURL(url=>url.searchParams.get('timeRequest')===requestId);
    const withdraw=page.waitForResponse(response=>response.request().method()==='POST'&&response.url().endsWith(requestPath+'/withdraw'));
