@@ -37,6 +37,14 @@ export function effectiveMaterials(document:DevelopmentDocument,evidence:readonl
   });
 }
 
+// Only an explicit missing receipt accepted for the earlier stages identifies
+// a supply hold. Unchecked or rejected items keep their own verification issues.
+export function materialBlockerReason(material:MaterialReadiness,taskKind:string){
+  const missing=material.missing.join('、');
+  return taskKind==='development_sewing'&&material.earlyAllowed&&!material.supplyAvailable
+    ?`辅料尚未确认实收，车板暂不能开工（${missing}）`:missing;
+}
+
 export function materialCheckError(material:DevelopmentDocument['materials'][number],row:CheckRow|undefined,note:string,expectedDate:string|null,clerkReceiptRequired=false):string|null {
   const name=material.label||material.name||'未命名物料';
   if(!row)return `${name}须登记本轮核验结果`;

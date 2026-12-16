@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {DevelopmentMaterialSchema,isEarlyMaterialException,type DevelopmentDocument,type DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
-import {effectiveMaterials,materialCheckError} from '../../apps/api/src/production-platform/development-material-readiness.js';
+import {effectiveMaterials,materialBlockerReason,materialCheckError} from '../../apps/api/src/production-platform/development-material-readiness.js';
 const material=(patch:Partial<DevelopmentMaterial>={}):DevelopmentMaterial=>({materialId:'00000000-0000-4000-8000-000000000001',category:'主布',label:'主布A',supplier:'',name:'棉布',width:'',weight:'',composition:'',consumption:'',color:'黑',specification:'',quantity:'1',requiredThisRound:true,available:false,expectedDate:null,...patch});
 const doc=(row:DevelopmentMaterial)=>({materials:[row]} as DevelopmentDocument);
 const checked=(row:DevelopmentMaterial,physical=true)=>({materialId:row.materialId,physical,quantity:true,color:true,specification:true});
@@ -8,6 +8,10 @@ describe('R2 material evidence',()=>{
   it('requires submitted clerk receipt for new-model accessories; designer arrival never releases sewing',()=>{
     const row=material({category:'辅料',name:'纽扣',available:true,expectedDate:'2026-10-16'}),items=[checked(row,false)];
     const check={id:'check',kind:'核配通过',items,at:'2026-10-15T01:00:00Z'};
+    const waiting=effectiveMaterials(doc(row),[check],true)[0]!;
+    expect(materialBlockerReason(waiting,'development_sewing')).toBe('辅料尚未确认实收，车板暂不能开工（实物未核实）');
+    expect(materialBlockerReason(waiting,'development_cutting')).toBe('实物未核实');
+    expect(materialBlockerReason(effectiveMaterials(doc(row),[],true)[0]!,'development_sewing')).toBe('尚未逐项核验');
     expect(materialCheckError(row,items[0],'辅料待到，由设计师跟进',row.expectedDate,true)).toBeNull();
     for(const kind of ['到货','确认代用'])expect(effectiveMaterials(doc(row),[check,{id:'arrival',kind,materialId:row.materialId,at:'2026-10-15T02:00:00Z'}],true)[0]).toMatchObject({earlyAllowed:true,available:false,supplyAvailable:false,evidenceId:'check'});
     expect(effectiveMaterials(doc(row),[check,{id:'clerk',kind:'核配通过',items:[checked(row)],at:'2026-10-15T03:00:00Z'}],true)[0]).toMatchObject({available:true,supplyAvailable:true,evidenceId:'clerk'});

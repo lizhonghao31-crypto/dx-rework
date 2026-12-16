@@ -184,11 +184,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect((await requests.check(row.actor,{kind:'direct_order',input:unknownPo,route:{craftSteps:[],preshrink:false}})).feasibility).toBe('unknown');
   });
  });
- it('Acceptance R2 publishes a numbered draft with unconfirmed fabric and uses required accessory estimates only for sewing',async()=>{
+ it('Acceptance R2 publishes a numbered draft with unconfirmed fabric and keeps accessory estimates out of the schedule',async()=>{
   const actor=f.people['sample-designer']!,settings=await identity.orderNumberSettings(f.root);
   await identity.saveOrderNumberSettings(f.root,{...settings.values,expectedVersion:settings.version,
    designers:[...settings.values.designers.filter(row=>row.userId!==actor.actorId),{userId:actor.actorId,code:'LH'}]},randomUUID());
-  const scene=await f.scene('2027-01-08T00:00:00.000Z');
+  // Leave only one minute before the short sample deadline, independent of supply.
+  const scene=await f.scene('2027-01-08T15:59:00.000Z');
   await f.runtime.run(scene,f.root,async()=>{
    const draft=await make(null,true,'免洗',true),sheet=await forms.read(draft.actor,draft.sourceId);
    if(draft.operation.kind!=='development_publish'||!sheet.document)throw Error('TEST expects a real numbered draft');
@@ -209,12 +210,13 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    operation=await save(operation.input.expectedVersion,'2027-01-20',null);
    const checked=await requests.check(draft.actor,operation);
    expect(checked).toMatchObject({feasibility:'unknown',forecastQuality:'lower_bound',lateMinutes:null,
-    publicationMayProceedWithUnconfirmedFabric:true,sourceVersion:{materialBounds:{development_sewing:{value:'2027-01-20'}}}});
+    publicationMayProceedWithUnconfirmedFabric:true});
+   expect(checked.sourceVersion.materialBounds).not.toHaveProperty('development_sewing');
    expect(checked.sourceVersion.materialBounds).not.toHaveProperty('development_materials');
    const published=await forms.publish(draft.actor,draft.sourceId,operation.input.expectedVersion,randomUUID(),operation.input.patternOrder);
    expect(published).toMatchObject({status:'published',document:{materials:[{expectedDate:null,available:false},{expectedDate:'2027-01-20'}, {requiredThisRound:false}]}});
    const materialTask=await new DigitalProductionTaskService(f.db).read(draft.actor,published.taskId!);
-   expect(materialTask).toMatchObject({taskKind:'development_materials',enteredAt:'2027-01-08T00:00:00.000Z'});
+   expect(materialTask).toMatchObject({taskKind:'development_materials',enteredAt:'2027-01-08T15:59:00.000Z'});
    const short=await make('2027-01-08',true,'免洗',true),shortSheet=await forms.read(short.actor,short.sourceId);
    if(short.operation.kind!=='development_publish')throw Error('TEST expects a development publication');
    const tight=await forms.save(short.actor,short.sourceId,{expectedVersion:shortSheet.version,document:{...shortSheet.document!,
@@ -1392,4 +1394,75 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   });
  });
 
+ it('keeps sewing fixed when the accessory estimate changes with and without a sample goal',async()=>{
+  const settings=new OrderTimeSettingsService(f.db,true,true),standard=await settings.read(f.root);
+  const values=prepareTimeFrameworkConfiguration(r5OneHourConfiguration()),receipt=values.nodes.development_accessories!;
+  if(receipt.kind!=='forecast')throw Error('TEST expects accessory forecast');
+  await settings.save(f.root,{expectedVersion:standard.version,values:{...values,stageBufferMinutes:0,nodes:{...values.nodes,development_accessories:{...receipt,minutes:null}}}},randomUUID());
+  const actor=f.people['sample-designer']!,numbers=await identity.orderNumberSettings(f.root);
+  await identity.saveOrderNumberSettings(f.root,{...numbers.values,expectedVersion:numbers.version,
+   designers:[...numbers.values.designers.filter(row=>row.userId!==actor.actorId),{userId:actor.actorId,code:'LH'}]},randomUUID());
+  const scene=await f.scene('2026-12-16T00:00:00.000Z');
+  const samples:string[]=[];
+  await f.runtime.run(scene,f.root,async()=>{
+   for(const date of [null,'2026-12-20']){
+    const row=await make(date,true,'免洗',true),sheet=await forms.read(row.actor,row.sourceId);
+    if(row.operation.kind!=='development_publish'||!sheet.document)throw Error('TEST expects numbered draft');
+    samples.push(row.sourceId);
+    const fabric=sheet.document.materials[0]!,operation=row.operation;
+    const accessory=(name:string,expectedDate:string)=>({...fabric,materialId:randomUUID(),category:'辅料' as const,
+     label:name,name,quantityUnit:'个',pricingUnit:'个',designerHasMaterial:false,requiredThisRound:true,expectedDate});
+    const tag=accessory('挂牌','2026-12-24'),button=accessory('钮扣','2026-12-22');
+    const save=async(version:number,expectedDate:string)=>{
+     const draft=await forms.save(row.actor,row.sourceId,{expectedVersion:version,document:{...sheet.document!,
+      materials:[{...fabric,requiredThisRound:false},{...tag,expectedDate},button]}},randomUUID());
+     return {...operation,input:{...operation.input,expectedVersion:draft.version}};
+    };
+    const first=await save(sheet.version,'2026-12-17'),preview=await requests.check(row.actor,first);
+    const later=await save(first.input.expectedVersion,tag.expectedDate),check=await requests.check(row.actor,later);
+    expect(preview.expectedEnd).toBeTruthy();
+    expect(check.expectedEnd).toBe(preview.expectedEnd);
+    expect(check.feasibility).toBe(date?'sufficient':'not_applicable');
+    expect(check.sourceVersion.materialBounds).toEqual({});
+    const published=await forms.publish(row.actor,row.sourceId,later.input.expectedVersion,randomUUID(),row.operation.input.patternOrder);
+    const resource={kind:'source' as const,id:row.sourceId},repo=new OrderTimePlanRepository(f.db),saved=(await repo.current(resource))!;
+    expect(saved.revision).toBe(1);
+    expect(saved.input.scopes[0]!.customerGoal).toMatchObject(date?{precision:'date',value:date}:{precision:'unknown'});
+    const journey=new DigitalJourneyQuery(f.db);
+    for(const expectedDate of ['2026-12-24','2026-12-30']){
+     if(expectedDate!==tag.expectedDate)await forms.materialEvent(row.actor,row.sourceId,tag.materialId,{action:'修改预计日期',expectedVersion:published.version,
+      expectedRound:1,expectedMaterialRevision:0,expectedDate,note:'TEST 仅修改辅料预计日期'},randomUUID());
+     const refreshed=await requests.check(row.actor,{kind:'arrangement',resource});
+     expect(refreshed.sourceVersion.materialBounds).toEqual({});
+     expect(refreshed.expectedEnd).toBe(check.expectedEnd);
+     const detail=await journey.read(f.root,row.sourceId,undefined,true);
+     const supply=detail.stages.flatMap(stage=>stage.nodes).find(node=>node.instanceId===`material:${tag.materialId}:1`);
+     expect(supply).toMatchObject({expectedAt:expectedDate,state:'pending'});
+     const sewing=detail.supervision!.nodes.find(node=>node.id==='development_sewing')!;
+     // Four one-hour steps from publication, regardless of the two outstanding receipts.
+     const finish={at:'2026-12-16T04:00:00.000Z'};
+     expect(sewing).toMatchObject({original:finish,current:finish,forecast:finish,actualStart:null,actualEnd:null});
+     expect((await repo.current(resource))!.identityHash).toBe(saved.identityHash);
+    }
+   }
+   const legacy=await make(null,true),sheet=await forms.read(legacy.actor,legacy.sourceId);
+   if(legacy.operation.kind!=='development_publish'||!sheet.document)throw Error('TEST expects unnumbered draft');
+   const fabric=sheet.document.materials[0]!;
+   const draft=await forms.save(legacy.actor,legacy.sourceId,{expectedVersion:sheet.version,document:{...sheet.document,
+    materials:[fabric,{...fabric,materialId:randomUUID(),category:'辅料',label:'拉链',name:'TEST 拉链',available:false,expectedDate:'2026-12-30'}]}},randomUUID());
+   const check=await requests.check(legacy.actor,{...legacy.operation,input:{...legacy.operation.input,expectedVersion:draft.version}});
+   expect(check.sourceVersion.materialBounds).toEqual({});
+  });
+  await f.advance(scene,'2026-12-23T00:00:00.000Z');
+  await f.runtime.run(scene,f.root,async()=>{
+   for(const id of samples){
+    const detail=await new DigitalJourneyQuery(f.db).read(f.root,id,undefined,true);
+    const supply=detail.stages.flatMap(stage=>stage.nodes).filter(node=>node.key==='development_material_supply');
+    expect(supply.find(node=>node.expectedAt==='2026-12-22')?.risks).toContain('overdue');
+    expect(supply.find(node=>node.expectedAt==='2026-12-30')?.risks).not.toContain('overdue');
+    const sewing=detail.supervision!.nodes.find(node=>node.id==='development_sewing')!;
+    expect(sewing).toMatchObject({current:{at:'2026-12-16T04:00:00.000Z'},actualStart:null,target:{at:null}});
+   }
+  });
+ });
 });

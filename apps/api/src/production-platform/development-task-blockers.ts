@@ -2,7 +2,7 @@ import {DEVELOPMENT_ARRANGEABLE_KINDS} from "@dx-rework/contracts/development-ar
 import {DigitalProductionAccessPolicy} from "./access-policy.js";
 import type {Pool} from 'pg';
 import {digitalConditionGuidance,type DigitalTaskBlocker} from '@dx-rework/contracts/digital-production-tasks';
-import {materialReadiness} from './development-material-readiness.js';
+import {materialBlockerReason,materialReadiness} from './development-material-readiness.js';
 
 export function taskAssigneeBlocker(task:{source_id:string|null;task_kind:string;assignee_id:string|null},planned:boolean):DigitalTaskBlocker {
   return {condition:'assignee',name:'办理人',missing:task.assignee_id?'原安排人员当前不可办理':'尚未安排办理人',responsibleRole:task.source_id||task.task_kind==='bulk_pattern'?'development_clerk':'production_management',action:planned?'请开发文员在本单总委派安排有效人员；技术主管可接管':task.source_id?'请开发文员或技术主管在本任务当前办理页核对有效人员安排':task.task_kind==='bulk_pattern'?'请开发文员在本单产前准备「预派与交付」安排有效纸样师':'请供应链总监在本任务当前办理页改派有效人员；主跟单跟进实际工序',evidenceId:null,verified:true};
@@ -50,7 +50,7 @@ export async function developmentTaskBlockers(db:Pick<Pool,'query'>,task:{task_i
     const ready=await materialReadiness(db,task.source_id,task.route_version);
     if(ready.documentMissing)add('development_document','本轮开发资料','尚无本轮可核验开发资料','sample_designer','请设计师在本单开发资料核对当前轮次并发布有效资料');
     for(const material of task.task_kind==='development_sewing'?ready.sewingMissing:ready.earlyMissing){
-      add(`materials_ready:${material.materialId}`,material.name,material.missing.join('、'),material.earlyException?'sample_designer':'development_clerk',material.earlyException?'请设计师在本单材料记录跟进到料，文员在核料／复核任务核对实际可用情况':'请开发文员在本单核料／复核任务逐项处理上述缺项',material.evidenceId,material.verified);
+      add(`materials_ready:${material.materialId}`,material.name,materialBlockerReason(material,task.task_kind),material.earlyException?'sample_designer':'development_clerk',material.earlyException?'请设计师在本单材料记录跟进到料，文员在核料／复核任务核对实际可用情况':'请开发文员在本单核料／复核任务逐项处理上述缺项',material.evidenceId,material.verified);
     }
     for(const report of ready.quality)add('fabric_quality','面料停用／质量决定','建议停用尚未取得允许使用决定','production_management','请供应链总监在本单核料／开发办理页「问题面料报告与决定」明确允许使用或停止使用；到货不能解除质量阻断',report.id);
   }
