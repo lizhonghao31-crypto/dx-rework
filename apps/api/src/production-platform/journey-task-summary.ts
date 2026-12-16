@@ -1,3 +1,4 @@
+import {accessoryReceiptSql} from './development-accessory-supplement.js';
 import {attachFactoryTaskCompletions} from './factory-task-completion.js';
 import {attachDevelopmentRegistrations,developmentResponsibilityWindow,developmentResponsibilityProofSql,developmentReadyCorrectionSql,developmentNativeReadySql} from './development-responsibility-window.js';
 import {taskCraftDisplay} from './task-craft-display.js';
@@ -46,7 +47,7 @@ export async function journeyTaskSummaries(db:Pick<Pool|PoolClient,'query'>,ids:
    AND (craft.source_id=a.source_id AND craft.round_number=t.route_version AND craft.route_ref=t.route_instance_id OR craft.production_order_id=a.production_order_id)`:''}
   LEFT JOIN LATERAL(SELECT version,sla_seconds,label FROM digital_production_deadline_policies WHERE node_key=a.task_kind ORDER BY version DESC LIMIT 1)policy ON true
   LEFT JOIN LATERAL(SELECT json_agg(json_build_object('node',CASE WHEN node_key='development_material_recheck' THEN 'development_materials' ELSE node_key END,'key',node_key,'state',state)) AS tasks
-    FROM digital_production_tasks prior WHERE prior.route_instance_id=t.route_instance_id AND NOT(prior.task_id=ANY($2::uuid[]))
+    FROM digital_production_tasks prior WHERE prior.route_instance_id=t.route_instance_id AND NOT ${accessoryReceiptSql('prior')} AND NOT(prior.task_id=ANY($2::uuid[]))
     AND NOT EXISTS(SELECT 1 FROM digital_production_task_events event WHERE event.task_id=prior.task_id AND event.event_kind='material_returned'))route ON true
   LEFT JOIN digital_development_documents document ON document.source_id=a.source_id AND document.status='published'
   LEFT JOIN digital_development_rounds revision ON revision.source_id=a.source_id AND revision.round_number=t.route_version

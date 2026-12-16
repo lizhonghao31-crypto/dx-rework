@@ -1,3 +1,4 @@
+import {type AccessoryReceipt,accessoryReceiptSql} from './development-accessory-supplement.js';
 import {workbenchBoardLabel} from './development-workbench-board-brief.js';
 import {ProductionReadinessService} from './production-readiness-service.js';
 import {continuingNativeCraftTasks,craftDisplayKinds,visibleDevelopmentCraftSteps} from './development-board-craft-continuity.js';
@@ -374,7 +375,7 @@ export class DigitalProductionTaskService {
     return true;
   }
   // Called by fixed business adapters inside their own transaction; no public task-builder route.
-  async createWithClient(client: PoolClient, actor: TrustedActorContext, input: { resource: Resource; authorizingTaskId?: string; kind: DigitalTaskKind; routeId: string; routeVersion: number; occurrence: number; routePosition?:number; craftAttempt?:CraftAttemptPosition; assigneeId: string | null; predecessors?: string[]; conditions?: typeof DIGITAL_CONDITION_KEYS[number][]; occurredAt?: string | null }) {
+  async createWithClient(client: PoolClient, actor: TrustedActorContext, input: { resource: Resource; authorizingTaskId?: string; accessoryReceipt?:AccessoryReceipt|null; kind: DigitalTaskKind; routeId: string; routeVersion: number; occurrence: number; routePosition?:number; craftAttempt?:CraftAttemptPosition; assigneeId: string | null; predecessors?: string[]; conditions?: typeof DIGITAL_CONDITION_KEYS[number][]; occurredAt?: string | null }) {
     assertCurrentFactoryTask(input.kind);
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended('digital-production-task-lifecycle-v1',0))");
     await this.active(client, input.resource);
@@ -429,7 +430,10 @@ export class DigitalProductionTaskService {
       ?input.resource.kind==='source'&&Boolean(await developmentSlaPlan(client,input.resource.id))
       :input.resource.kind==='order'&&Boolean((await client.query("SELECT to_regclass('digital_bulk_preparations') AS relation")).rows[0]?.relation)
        &&Boolean((await client.query('SELECT 1 FROM digital_bulk_preparations WHERE preparation_id=$1 AND production_order_id=$2 AND workflow_version=2 AND sla_snapshot_id IS NOT NULL',[input.routeId,input.resource.id])).rowCount));
-    const createdEvent=await this.event(client, actor, id, input.resource, "created", businessNow().toISOString(), "现场登记",trackReadiness?{readinessCaptureVersion:1}:{});
+    const createdEvent=await this.event(client, actor, id, input.resource, "created", businessNow().toISOString(), "现场登记",{
+      ...(trackReadiness?{readinessCaptureVersion:1}:{}),
+      ...(input.kind==='development_material_recheck'&&input.accessoryReceipt?{accessoryReceipt:input.accessoryReceipt}:{}),
+    });
     const activated=await this.activate(client, actor, id, input.occurredAt === undefined ? businessNow().toISOString() : input.occurredAt, input.occurredAt === null ? "缺失" : input.occurredAt === undefined ? "现场登记" : "补报未核实");
     if(!activated&&(await developmentTaskTiming(client,await this.task(client,id))||await bulkTaskTiming(client,await this.task(client,id))||await factoryTaskTiming(client,await this.task(client,id))))
       await this.revision(client,actor,id,await this.policy(client,input.kind,id),null,'activation',createdEvent);
@@ -885,7 +889,7 @@ export class DigitalProductionTaskService {
       if(document){
         const nodes:string[]=task.route_version===1?["development_materials",...await savedDevelopmentRoute(db,task.source_id,document.document)]:(await db.query("SELECT route_nodes FROM digital_development_rounds WHERE source_id=$1 AND round_number=$2",[task.source_id,task.route_version])).rows[0]?.route_nodes??[];
         const business=nodes.filter(node=>!["development_material_supply","development_craft_dispatch","development_sewing_transfer","development_washing_dispatch"].includes(node));
-        const rows=(await db.query("SELECT DISTINCT CASE WHEN node_key='development_material_recheck' THEN 'development_materials' ELSE node_key END AS node,state FROM digital_production_tasks t WHERE route_instance_id=$1 AND NOT EXISTS(SELECT 1 FROM digital_production_task_events e WHERE e.task_id=t.task_id AND e.event_kind='material_returned')",[task.route_instance_id])).rows;
+        const rows=(await db.query(`SELECT DISTINCT CASE WHEN node_key='development_material_recheck' THEN 'development_materials' ELSE node_key END AS node,state FROM digital_production_tasks t WHERE route_instance_id=$1 AND NOT EXISTS(SELECT 1 FROM digital_production_task_events e WHERE e.task_id=t.task_id AND e.event_kind='material_returned') AND NOT ${accessoryReceiptSql('t')}`,[task.route_instance_id])).rows;
         route={applicable:business.length,completed:business.filter(node=>rows.some(row=>row.node===node&&row.state==='completed')).length,cancelled:business.filter(node=>rows.some(row=>row.node===node&&row.state==='cancelled')&&!rows.some(row=>row.node===node&&row.state==='completed')).length};
         const workflow=await developmentWorkflowVersion(db,task.source_id);
         if(workflow===2){

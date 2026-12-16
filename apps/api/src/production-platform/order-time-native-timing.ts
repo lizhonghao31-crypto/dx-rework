@@ -65,6 +65,7 @@ export async function orderTimeNativeTiming(db:DB,task:{task_id:string;task_kind
   }
   resource=order;
  }
+ if(task.task_kind==='development_material_recheck'&&base?.parameterKey==='development_accessories')return base;
  if(!task.order_time_managed&&!orderTimeAdmission(db)&&!await new OrderTimePlanRepository(db).current(resource))return base;
  const original=(await db.query(`SELECT entered_at,sla_basis,due_at,warning_at,ready_quality,
   (SELECT sla_basis FROM digital_production_deadline_revisions WHERE task_id=$1 ORDER BY revision_id DESC LIMIT 1) AS current_basis

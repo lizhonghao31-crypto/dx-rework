@@ -1,3 +1,4 @@
+import {accessoryReceiptSql} from './development-accessory-supplement.js';
 import {createHash} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import {DIGITAL_SLA_PARAMETERS,validateDigitalSlaSnapshot,validateDigitalSlaValues,type DigitalSlaValues} from '@dx-rework/contracts/digital-sla';
@@ -141,7 +142,7 @@ export class SlaCalculationService{
     END AS patch_window,
     EXISTS(SELECT 1 FROM digital_production_task_events e WHERE e.task_id=t.task_id AND e.event_kind='material_returned') AS material_returned,
     EXISTS(SELECT 1 FROM digital_development_route_facts f WHERE f.task_id=t.task_id AND f.kind='尾查退回') AS tail_returned
-    FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1 AND t.route_version=$2 ORDER BY t.created_at,t.task_id`,[source.source_id,round])).rows;
+    FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1 AND t.route_version=$2 AND NOT ${accessoryReceiptSql('t')} ORDER BY t.created_at,t.task_id`,[source.source_id,round])).rows;
   const timingByTask=new Map<string,Awaited<ReturnType<typeof developmentTaskTiming>>>();
   for(const task of tasks){
    const timing=await developmentTaskTiming(db,task),key=task.task_kind==='development_material_recheck'?'development_materials':task.task_kind==='development_external_pattern'?'external_pattern':task.task_kind==='development_craft_confirmation'?'development_craft_return':task.task_kind;

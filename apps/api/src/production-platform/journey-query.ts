@@ -1,3 +1,4 @@
+import {accessoryReceiptSql} from './development-accessory-supplement.js';
 import {publishedInstructionRoundSql} from './development-board-published-basis.js';
 import {readCockpitDevelopmentSupply,readCockpitMaterialActions,readCockpitMaterialSupplements,readCockpitOwnerApprovals,readCockpitInstructionActions} from './cockpit-actionable.js';
 import {cockpitHomeFacts,readCockpitFactoryScopes} from './cockpit-home-facts.js';
@@ -532,6 +533,7 @@ export class DigitalJourneyQuery {
   private async visibleTaskRows(db:PoolClient,policy:DigitalProductionAccessPolicy,actor:TrustedActorContext|null,row:Candidate,visibility:Awaited<ReturnType<typeof readJourneyCandidateVisibility>>,patternKinds:string[]|null){
     const {sourceAccess,fullOrder}=visibility,sid=row.source?.source_id??null,oid=row.order?.production_order_id??null;
     const tasks=(await db.query(`SELECT a.task_id,a.task_kind,a.source_id,a.production_order_id,a.assignee_id,a.required_role,t.route_version,t.occurrence,t.completed_quality,t.route_instance_id,t.state AS original_state,
+      ${accessoryReceiptSql('t')} AS accessory_receipt,
       EXISTS(SELECT 1 FROM digital_production_task_events e WHERE e.task_id=t.task_id AND e.event_kind='material_returned') AS returned
       FROM digital_production_task_access a JOIN digital_production_tasks t USING(task_id)
       WHERE a.task_kind<>'factory_material_count' AND (a.source_id=$1 OR a.production_order_id=$2) ORDER BY t.route_version,t.created_at,t.task_id`,[sid,oid])).rows;
@@ -668,6 +670,7 @@ export class DigitalJourneyQuery {
       if(['development_craft_dispatch','development_printing','development_embroidery','development_print_embroidery','development_craft_confirmation'].includes(raw.task_kind))node.label=task.label;
       if(task.stepRef&&raw.source_id&&task.craftSequence)craftOrder.set(task.taskId,{sequence:task.craftSequence,phase:raw.task_kind==='development_craft_dispatch'?0:raw.task_kind==='development_craft_confirmation'?2:1});
       node.expectedAt=task.dueAt;node.expectedPrecision=task.dueAt?task.deadlineMode==='date_target'?'date':'instant':"missing";node.expectedKind=task.dueAt?"sla":"unset";node.enteredAt=task.enteredAt;
+      if(raw.accessory_receipt)node.progressApplicability='not_applicable';
       if(task.deadlineMode!==undefined)node.deadlineMode=task.deadlineMode;
       if(task.deadlineExclusive!==undefined)node.deadlineExclusive=task.deadlineExclusive;
       node.sla=task.slaHours===null?"not_set":["completed","cancelled"].includes(state)?"finished":task.enteredAt?"running":"not_started";
@@ -770,7 +773,7 @@ export class DigitalJourneyQuery {
         if (placeholder >= 0) baseNodes.splice(placeholder, 1, node); else baseNodes.push(node);
       });
     }
-    if(baseNodes.some(node=>node.key==="development_material_recheck"&&node.current&&node.state!=="not_applicable")) {
+    if(baseNodes.some(node=>node.key==="development_material_recheck"&&node.progressApplicability!=="not_applicable"&&node.current&&node.state!=="not_applicable")) {
       const replaced=baseNodes.findIndex(node=>node.key==="development_materials"&&node.instanceId===`development_materials:${round??0}`);
       if(replaced>=0)baseNodes.splice(replaced,1);
     }

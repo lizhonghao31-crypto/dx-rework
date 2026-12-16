@@ -1,3 +1,4 @@
+import {readAccessoryReceipt,accessoryReceiptSql} from './development-accessory-supplement.js';
 import type {FixedTimelineCalendar} from './fixed-timeline-targets.js';
 import {slaApplications,appliedSlaWindow} from './sla-applied-window.js';
 import {externalPatternRecords} from "./development-external-pattern-facts.js";
@@ -36,6 +37,12 @@ export async function developmentTaskTiming(db:DB,task:Task,options:{prerequisit
   if(!parameter)return null;
   const warning=snapshot.parameters.warning_ratio!.value;
   if(warning.kind!=='ratio')throw new Error('Invalid development warning standard');
+  if(kind==='development_material_recheck'){
+    const receipt=await readAccessoryReceipt(db,task.task_id);
+    if(receipt)return {sourceId:task.source_id,sourceRevision:task.route_version,configurationId:saved.configuration_id,
+      parameterKey:'development_accessories',enteredAt:null,seconds:null,warningRatio:warning.percent/100,notificationEnabled:false,
+      basis:[`accessory-receipt:${receipt.priorTaskId}`,`accessory-rule:${receipt.ruleRef}`]};
+  }
   let seconds=parameter.kind==='duration'||parameter.kind==='included'?parameter.minutes*60:null;
   const inherited:Record<string,{taskId:string}>=document.revision?.inherited??{};
   const position=saved.route_schema_version===2?await fixedTaskPosition(db,task.task_id):null;
@@ -43,7 +50,7 @@ export async function developmentTaskTiming(db:DB,task:Task,options:{prerequisit
     JOIN digital_production_task_access a USING(task_id)
     WHERE a.source_id=$1 AND t.state='completed' AND t.completed_at IS NOT NULL
       AND t.completed_quality IN ('现场登记','已核实')
-      AND (t.route_version=$2 OR t.task_id=ANY($3::uuid[]))
+      AND (t.route_version=$2 OR t.task_id=ANY($3::uuid[])) AND NOT ${accessoryReceiptSql('t')}
       AND NOT EXISTS(SELECT 1 FROM digital_production_task_events e WHERE e.task_id=t.task_id AND e.event_kind='material_returned')
     ORDER BY t.completed_at,t.task_id`,[task.source_id,task.route_version,Object.values(inherited).map(f=>f.taskId)])).rows;
   const published=task.route_version===1?saved.plan_json.anchors.development_published?.value:document.published_at;

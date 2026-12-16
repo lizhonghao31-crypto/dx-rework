@@ -1007,8 +1007,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(afterDate.state).toBe('pending');
   expect(materialBlockers(afterDate)).toEqual(materialBlockers(waiting));
 
+  const initial=await tasks.read(clerk,p.checkTaskId),notices=new DigitalProductionNotificationService(f.db);
+  expect(initial.dueAt).not.toBeNull();
   const saveSupplement=async(priorTaskId:string,arrived:readonly string[])=>{
    const check=await execution.supplementCheck(clerk,p.sourceId,priorTaskId,randomUUID());
+   expect(await execution.supplementCheck(clerk,p.sourceId,priorTaskId,randomUUID())).toEqual(check);
+   expect(await tasks.read(clerk,check.taskId)).toMatchObject({state:'ready',dueAt:null,warningAt:null});
+   expect(await notices.todo(clerk,check.taskId)).toMatchObject({dueAt:null,timing:{status:'unlimited'}});
+   expect(await notices.todo(p.designer,check.taskId)).toBeNull();
    const state=await execution.read(clerk,p.sourceId);
    const items=[p.materialId,firstAccessory!,secondAccessory!].map(materialId=>({materialId,physical:materialId===p.materialId||arrived.includes(materialId),quantity:true,color:true,specification:true}));
    const note='TEST文员核对本轮材料，仍未到的辅料按原预计跟进';
@@ -1035,6 +1041,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(await received()).toEqual(new Set([firstAccessory]));
   expect((await readSewing()).state).toBe('pending');
   await second.submit();
+  expect(await tasks.read(clerk,p.checkTaskId)).toMatchObject({enteredAt:initial.enteredAt,dueAt:initial.dueAt,completedAt:initial.completedAt});
+  for(const receipt of [first,second]){
+   const revisions=await f.db.query('SELECT due_at,warning_at,sla_basis FROM digital_production_deadline_revisions WHERE task_id=$1',[receipt.taskId]);
+   expect(revisions.rows.length).toBeGreaterThan(0);
+   for(const revision of revisions.rows)expect(revision).toMatchObject({due_at:null,warning_at:null,sla_basis:{parameterKey:'development_accessories',seconds:null,notificationEnabled:false}});
+  }
   expect(await accessoryReadiness()).toEqual([true,true]);
   expect(await received()).toEqual(new Set([firstAccessory,secondAccessory]));
   expect(await readSewing()).toMatchObject({state:'ready',assigneeId:p.worker.actorId});

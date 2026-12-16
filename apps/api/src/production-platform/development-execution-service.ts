@@ -1,3 +1,4 @@
+import {accessoryReceipt} from './development-accessory-supplement.js';
 import {developmentDocumentRow} from './development-round-repository.js';
 import {craftDocumentForConfirmation} from './development-board-craft-continuity.js';
 import {canContinueBoardWork,workbenchBoardBrief} from './development-workbench-board-brief.js';
@@ -296,7 +297,7 @@ export class DevelopmentExecutionService {
       const readiness=await materialReadiness(db,sourceId,prior.route_version);
       if(!readiness.sewingMissing.length)fail("本轮材料已有有效核验，无需重复补核");
       const occurrence=Number((await db.query("SELECT GREATEST(COALESCE(max(t.occurrence),0)+1,$2::integer) AS n FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1 AND a.task_kind='development_material_recheck'",[sourceId,prior.route_version])).rows[0].n);
-      const next=await this.tasks().createWithClient(db,actor,{resource:{kind:"source",id:sourceId},authorizingTaskId:taskId,kind:"development_material_recheck",routeId:prior.route_instance_id,routeVersion:prior.route_version,occurrence,assigneeId:prior.assignee_id});
+      const next=await this.tasks().createWithClient(db,actor,{resource:{kind:"source",id:sourceId},authorizingTaskId:taskId,kind:"development_material_recheck",accessoryReceipt:await accessoryReceipt(db,sourceId,prior.route_version,taskId,sheet.document!,readiness),routeId:prior.route_instance_id,routeVersion:prior.route_version,occurrence,assigneeId:prior.assignee_id});
       await this.fact(db,actor,sourceId,next.taskId,"补料复核",{supplemental:true,note:"补充核验本轮材料",priorTaskId:taskId});
       return next;
     });
