@@ -1,121 +1,87 @@
 {
   "version": 1,
-  "base": "b02d6dfb800bc6d90462b99c29b7dfbe5142a85d",
-  "sourceFingerprint": "7004731cbd472b8029952dc6b81db81adb2aea33f03c9c3b73ad4e60ee0ce325",
+  "base": "5c208b82431b445c872d5c87b154f70c16030be5",
+  "sourceFingerprint": "9af446019683d70286a013bc7ef0ac8cbd43cbdf0ef3ae1ccb7ffdb1f773be6b",
+  "risk": "full",
   "checks": [
     {
-      "id": "units",
+      "id": "cases",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run tests/unit/workbench-creation-data.test.ts tests/unit/workbench-material-amount.test.ts tests/unit/auxiliary-catalog-price.test.ts tests/unit/quotation-material-unit.test.ts tests/unit/quotation-amount-display.test.ts tests/unit/development-material-readiness.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/B244/units.json",
-      "testedHead": "b02d6dfb800bc6d90462b99c29b7dfbe5142a85d",
-      "sourceFingerprint": "7004731cbd472b8029952dc6b81db81adb2aea33f03c9c3b73ad4e60ee0ce325",
-      "cwd": "/workspace/B244",
-      "startedAt": "2026-12-16T06:37:15.466Z",
-      "endedAt": "2026-12-16T06:37:19.344Z",
+      "command": "node_modules/.bin/vitest run tests/unit/recovery244-update.test.ts tests/unit/acceptance-update-policy.test.ts tests/unit/acceptance-control.test.ts tests/unit/config.test.ts tests/unit/acceptance-switch-race.test.ts tests/integration/acceptance-control-routes.test.ts tests/integration/acceptance-session-retention-postgres.test.ts -t '^(?!.*retains two independent Chromium cookie stores)' --maxWorkers=1 --testTimeout=180000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/U244/cases.json",
+      "testedHead": "5c208b82431b445c872d5c87b154f70c16030be5",
+      "sourceFingerprint": "9af446019683d70286a013bc7ef0ac8cbd43cbdf0ef3ae1ccb7ffdb1f773be6b",
+      "cwd": "/workspace/Update244",
+      "startedAt": "2026-12-16T07:56:22.923Z",
+      "endedAt": "2026-12-16T07:56:24.968Z",
       "exitCode": 0,
-      "passed": 43,
+      "passed": 59,
       "failed": 0,
       "skipped": 0,
-      "log": "B244/units.log",
-      "logSha256": "b95dc28dae76e16670dfae0d6f1b00a707c05f9a4ca5991ecc11fbfbd43c3379",
+      "log": "U244/cases.log",
+      "logSha256": "294cba152f1761208958715ccff453999221f3bd5f0a21941ae78fcbe27fac8c",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "575e76c99bbad559827b35624d36b20ce0a70e9b9c48fd6229fe35e5750f0a95"
+          "sha256": "95f6204283c91e8b2117aace28600a84c1dc7705dfa38209b2d853546c46ee81"
         }
       ],
-      "context": "Node 22.22.2。数量、旧文本、报价单位、金额、目录及原辅料实收门槛单测。"
+      "context": "Node 22，原更新策略、控制登录、配置及 0244 原入口拒绝路径。默认 Vitest 配置不含数据库长测，另行实跑。"
     },
     {
       "id": "pg",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run tests/integration/order-time-requests-postgres.test.ts tests/integration/auxiliary-catalog-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t keeps\\ sewing\\ fixed\\ when\\|publishes\\ a\\ numbered\\ draft\\ with\\ unconfirmed\\ fabric\\|saves\\ the\\ numbered\\ C2\\ draft\\|fills\\ missing\\ procurement\\ quantity\\ from\\ the\\ original\\ customer-order --maxWorkers=1 --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/B244/pg.json",
-      "testedHead": "b02d6dfb800bc6d90462b99c29b7dfbe5142a85d",
-      "sourceFingerprint": "7004731cbd472b8029952dc6b81db81adb2aea33f03c9c3b73ad4e60ee0ce325",
-      "cwd": "/workspace/B244",
-      "startedAt": "2026-12-16T06:37:19.355Z",
-      "endedAt": "2026-12-16T06:38:24.388Z",
+      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts tests/integration/acceptance-session-retention-postgres.test.ts -t '^(?!.*retains two independent Chromium cookie stores)' --reporter=verbose --reporter=json --outputFile.json=/tmp/U244/pg.json",
+      "testedHead": "5c208b82431b445c872d5c87b154f70c16030be5",
+      "sourceFingerprint": "9af446019683d70286a013bc7ef0ac8cbd43cbdf0ef3ae1ccb7ffdb1f773be6b",
+      "cwd": "/workspace/Update244",
+      "startedAt": "2026-12-16T07:56:42.872Z",
+      "endedAt": "2026-12-16T07:56:52.647Z",
       "exitCode": 0,
-      "passed": 4,
+      "passed": 8,
       "failed": 0,
-      "skipped": 107,
-      "log": "B244/pg.log",
-      "logSha256": "5bf5c7129f6c152aacba3a67ded9299fea3b8038699590d05e913653c35722d5",
+      "skipped": 1,
+      "log": "U244/pg.log",
+      "logSha256": "241c453b32996c453c4dc7420310d78fe811cc5564b6204fdf5788cc9986dd29",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "8ca3b5bfd6915bb2e002d1c735b1cb0a3ab722530b865c10b745361d50ba1897"
+          "sha256": "14600f2e80475af1e269a5bf54df26111665b027f64cafcf6591f60c1b5010e3"
         }
       ],
-      "context": "Node 22.22.2。隔离 PostgreSQL 16.14、0244 和 Chromium，签名会话走共享目录、开发建单、补正和转单。A 的个数样本核原计划及面料前置。过滤器仅选本次关联用例。"
-    },
-    {
-      "id": "affected",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node --input-type=module -e \"import {pinnedSelection,runSelectedCases} from './scripts/ci/affected-entry-preflight.mjs';const s=pinnedSelection('b02d6dfb800bc6d90462b99c29b7dfbe5142a85d','0965cd1a0cb84d963f8227c26419ea87b27ce6e6');console.log(s);console.log(runSelectedCases(s,'/tmp/B244/affected.json'))\"",
-      "testedHead": "0965cd1a0cb84d963f8227c26419ea87b27ce6e6",
-      "sourceFingerprint": "7004731cbd472b8029952dc6b81db81adb2aea33f03c9c3b73ad4e60ee0ce325",
-      "cwd": "/workspace/B244",
-      "startedAt": "2026-12-16T06:42:37.069Z",
-      "endedAt": "2026-12-16T06:44:42.119Z",
-      "exitCode": 0,
-      "passed": 4,
-      "failed": 0,
-      "skipped": 63,
-      "log": "B244/affected.json",
-      "logSha256": "e77edc449cb8b0ea923f6580fe667af5de835d48b65b12412befc5e7c76a4c36",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "e77edc449cb8b0ea923f6580fe667af5de835d48b65b12412befc5e7c76a4c36"
-        }
-      ],
-      "context": "按冻结基线 affected-entry-map.json 由原 runSelectedCases 选中四条原入口，Chromium 和 PostgreSQL 16.14 隔离实办。其余按仓库原过滤器未选。 主日志采用同次 Vitest 原始 JSON。含 Node 多行选择列表的终端原稿另存 B244/affected.log，SHA256 cd4bb7890532e5c19e8ebc3586fa56bf707f06db46e6d42e4d6bd356a72f5c56。"
+      "context": "原 #921 会话套件在隔离 PostgreSQL 中复验。未打开浏览器，保留原独立双浏览器测试，按名称排除一项。"
     }
   ],
   "rules": [
     {
-      "rule": "开发单辅料能按粒记数量，和按个的挂牌在同一张单据中分别保存。目录参考价不决定实物计量，禁止个粒互换。",
-      "source": "达兴0244 六张PR施工方案 B01–B04。既有生产实收、发料和原单读取中均有按粒计量的辅料，原报价按明确计价单位匹配技术用量。",
+      "rule": "仅在已有 0244 测试站复用 PR04 原仓库身份、准确来源、原构建步骤和 #1238 服务验证恢复，沿用 #921 两层登录保持。完整目标必须是获准临时整合分支当前提交。",
+      "source": "Eric 2026-12-16 要求恢复一行更新、更新不重复输入通行码、30 天保持。只动专用命令，不改变通用工具、生产、现有迁移与业务代码。",
+      "initialization": "仅接入现有 b02d6dfb 和经本工具更新的 0244 站。拒绝错库、不同服务和基础依赖或迁移变化。保留 27 个身份、附件、原密钥、账本和旧页面资源。",
+      "dateAndPermission": "现场由 Eric 执行，原 Git 身份只取已核源码，dxacceptance 构建并切换。仅隔离 Acceptance 启用 SESSION_TTL_SECONDS=2592000，撤销与首次授权到期沿用既有机制。",
       "writes": [
-        "apps/web/src/development-document-fields.tsx",
-        "packages/contracts/src/digital-development.ts",
-        "tests/integration/auxiliary-catalog-native-browser-postgres.test.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/unit/workbench-creation-data.test.ts"
+        "scripts/deploy/update-recovery244.sh",
+        "tests/unit/recovery244-update.test.ts"
       ],
       "reads": [
-        "apps/web/src/development-designer-correction.tsx",
-        "apps/web/src/workbench-material-amount.ts",
-        "apps/api/src/production-platform/development-service.ts",
-        "apps/api/src/production-platform/identity-service.ts",
-        "apps/api/src/production-platform/quotation-assembly.ts",
-        "apps/api/src/production-platform/development-full-pdf.ts",
-        "apps/api/src/production-platform/development-material-readiness.ts"
+        "scripts/dx-acceptance.sh",
+        "scripts/deploy/fetch-update-source.sh",
+        "scripts/deploy/prepare-acceptance-dependencies.mjs",
+        "apps/api/src/auth/acceptance-control.ts",
+        "packages/config/src/index.ts"
       ],
+      "expectation": "隔离实测从原 #1238 进程、数据库与原入口升级 #1239，旧控制与业务 Cookie 继续可用，新会话两层 30 天。测试版本错误拒绝、重复不重启和重启失败恢复。非现场部署，未测实际 Nginx / systemd 及 ECS 构建网络。",
       "oldTests": [
-        "tests/integration/auxiliary-catalog-native-browser-postgres.test.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/unit/workbench-creation-data.test.ts",
-        "tests/integration/production-readiness-postgres.test.ts",
-        "tests/integration/m01-production-statistics-postgres.test.ts",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/integration/order-time-requests-postgres.test.ts",
-        "tests/unit/workbench-material-amount.test.ts",
-        "tests/unit/quotation-material-unit.test.ts",
-        "tests/integration/fixed-timeline-native-browser-postgres.test.ts",
-        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts"
+        "tests/unit/acceptance-update-policy.test.ts",
+        "tests/unit/config.test.ts",
+        "tests/integration/acceptance-session-retention-postgres.test.ts"
       ],
-      "initialization": "不加迁移或种子。复用既有目录和材料字段。补正只填缺失值，已存个、米、条、箱及旧文本不回写，不推断换算。",
-      "dateAndPermission": "保留原设计师建单和订正权限、原文员实收、缺日期校验与板房计时。只改开发辅料数量单位集合，不动面料、价格或工时算法。",
-      "expectation": "修前目录允许元/粒，但建单只列个米条箱，提交校验拒绝粒。修后同单保存重开、补正、发布、报价、打印和文员逐项实收保留单位。合成单12粒×0.35=4.2、3个×0.8=2.4，纸样4粒和1个分别计1.4和0.8，错单位不套用；实收第一项仍阻断，第二项后同任务开放。隔离实办日志 SHA256 debed4b4806e821f2571d830e58e91d70125a9c124bcd474d363736b630778f3。共享站待验。",
+      "newTests": [
+        "tests/unit/recovery244-update.test.ts"
+      ],
       "checks": [
-        "units",
-        "pg",
-        "affected"
+        "cases",
+        "pg"
       ]
     }
   ]
