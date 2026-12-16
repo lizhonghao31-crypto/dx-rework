@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "8a5ec5669ecc45288cf32b16603668ccf366514e",
-  "sourceFingerprint": "96800f88b324ee54589793ca93aaa6dafc82e4bf298504f1907a3a2e9e526ef9",
+  "sourceFingerprint": "92d1464e9c7d0b97592e458b8fc347c97c5dc67d8e8c8a9a4372f363bd6e332c",
   "checks": [
     {
       "id": "fixed-unit",
@@ -25,7 +25,24 @@
           "sha256": "b259f5a823b504987122e41a9a517fbfc93d66ca7b1451fec6fd2e6b73311f7a"
         }
       ],
-      "context": "Node 22.22.2，开发路线、材料实收和时效计算定向单测。按本次改动的源码指纹绑定。"
+      "context": "Node 22.22.2，开发路线、材料实收和时效计算定向单测。按本次改动的源码指纹绑定。",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "package.json",
+        "package-lock.json",
+        "tsconfig.base.json",
+        "vitest.config.ts",
+        "scripts/test-suite-plan.mjs",
+        "scripts/test-execution-config.mjs",
+        "scripts/test-database-safety.mjs",
+        "scripts/test-resource-contract.mjs",
+        "scripts/deploy",
+        "tests/helpers",
+        "tests/fixtures",
+        "tests/unit"
+      ],
+      "inputFingerprint": "950c8ccd7c1f8468da57c3d0ad89d1fd1b89614ff0ec5d5e6233ec4bd61d17fb"
     },
     {
       "id": "fixed-pg",
@@ -49,7 +66,55 @@
           "sha256": "6391edb8b46460bfe98a8e00279b6724a1031c2f7c9f90c08b0f9301368efb55"
         }
       ],
-      "context": "Node 22.22.2，本地隔离 PostgreSQL 16.14，合成单据，按名称定向验证，未匹配的测试跳过。按本次改动的源码指纹绑定。"
+      "context": "Node 22.22.2，本地隔离 PostgreSQL 16.14，合成单据，按名称定向验证，未匹配的测试跳过。按本次改动的源码指纹绑定。",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "package.json",
+        "package-lock.json",
+        "tsconfig.base.json",
+        "vitest.config.ts",
+        "scripts/test-suite-plan.mjs",
+        "scripts/test-execution-config.mjs",
+        "scripts/test-database-safety.mjs",
+        "scripts/test-resource-contract.mjs",
+        "scripts/deploy",
+        "tests/helpers",
+        "tests/fixtures",
+        "tests/unit",
+        "tests/integration/digital-development-execution-postgres.test.ts",
+        "tests/integration/digital-development-postgres.test.ts",
+        "tests/integration/order-time-requests-postgres.test.ts"
+      ],
+      "inputFingerprint": "848803ee55e5d0651f746ce7901eec7481880558d8185b1a62ed053e0522c5f8"
+    },
+    {
+      "id": "journey-pg3",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node scripts/run-business-chain-gate.mjs --full-gate",
+      "testedHead": "0a4aa52cc1a1b0da72171ec560ad3ef0a419c580",
+      "sourceFingerprint": "92d1464e9c7d0b97592e458b8fc347c97c5dc67d8e8c8a9a4372f363bd6e332c",
+      "cwd": "/workspace/AA",
+      "startedAt": "2026-12-16T04:41:01.068Z",
+      "endedAt": "2026-12-16T04:46:03.012Z",
+      "exitCode": 0,
+      "passed": 206,
+      "failed": 0,
+      "skipped": 0,
+      "log": "AA/journey-fix/pg3.log",
+      "logSha256": "47df0922e32f884d6729d75d420c328b5e44aace0464be104c8d522b6782152c",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "6779ba945380074509e68c597b6b2308292dba961a8357b1c3916a1dbc597927"
+        },
+        {
+          "format": "vitest-json",
+          "sha256": "6c372042344746366f568cc78d148f0f105be8c952e461c45d735a937b0968c9"
+        }
+      ],
+      "context": "Node 22.22.2，隔离 PostgreSQL 16.16，按 Full 49715997238 的 pg-3 分组运行 14 个文件，原生报告逐例核对并完成资源清理。"
     }
   ],
   "rules": [
@@ -89,6 +154,28 @@
       "checks": [
         "fixed-unit",
         "fixed-pg"
+      ]
+    },
+    {
+      "rule": "Journey 原入口须在全迁移后的空库独立运行，单独的 PG13 兼容性容器应能清理本套件的完整 schema。",
+      "source": "PR #1238 Full 49715997238 的 pg-1 兼容性步骤及 pg-3 共用 Journey 测试。",
+      "writes": [
+        "tests/integration/digital-journey-postgres.test.ts",
+        "scripts/ci/journey-pg13-regression.mjs"
+      ],
+      "reads": [
+        "scripts/test-resource-contract.mjs",
+        ".github/workflows/full-gate.yml",
+        "scripts/run-business-chain-gate.mjs"
+      ],
+      "oldTests": [
+        "tests/integration/digital-journey-postgres.test.ts"
+      ],
+      "initialization": "只在 Journey 自有测试 schema 新增合成 PD 客户和男装分组。独立 PG13 测试容器沿用 PG16 锁配额 128。",
+      "dateAndPermission": "测试日期、低权限数据库角色、业务校验、清理流程和性能限时不变。",
+      "expectation": "完整 pg-3 按冻结清单执行。另验 NODE_ENV=test node scripts/ci/journey-pg13-regression.mjs，原配置补客户后 38 项通过但清理失败，锁配额 128 后 38 项及清理均通过。PG13 独立日志 SHA-256 为 e53669961c0e67607dad568d3551f56580d78303c7db1f97b4094d92ac858ef4。",
+      "checks": [
+        "journey-pg3"
       ]
     }
   ]
