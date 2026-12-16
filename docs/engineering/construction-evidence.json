@@ -6,36 +6,50 @@
     {
       "id": "a244-unit",
       "kind": "tests",
-      "command": "node_modules/.bin/vitest run tests/unit/{order-time-framework-settings,order-time-plan,order-time-settings,order-time-craft-contract,sla-settings-calculation,development-material-readiness,fixed-timeline-targets}.test.ts --reporter=verbose",
+      "command": "node_modules/.bin/vitest run tests/unit/{order-time-framework-settings,order-time-plan,order-time-settings,order-time-craft-contract,sla-settings-calculation,development-material-readiness,fixed-timeline-targets}.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/A1237/a244-unit.json",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "8fcb3527990632c1e75dc9227e9c36912587c587",
+      "testedHead": "f3e0127830dcc9fa6722a2d1f5b3105962dfac40",
       "sourceFingerprint": "fdab3c34b1d0e01f06cf73fef688e1149ff2ad8d6732f97cf55e4deb2b026449",
       "passed": 80,
       "failed": 0,
       "skipped": 0,
-      "startedAt": "2026-12-16T02:21:13Z",
-      "endedAt": "2026-12-16T02:21:17Z",
-      "log": "A/unitfinal.log",
-      "logSha256": "eac823dd1e8432b56900adf0730df05ed76911a8e2decbc1e10a7b4cd03baa2b",
-      "context": "Node 22.22.2，0244 基线加本次暂存差异，按源码指纹绑定。时效、开发路线、到料与日历定向单测，含原错误的回归断言。"
+      "startedAt": "2026-12-16T02:37:44.497Z",
+      "endedAt": "2026-12-16T02:37:49.161Z",
+      "log": "A1237/a244-unit.log",
+      "logSha256": "dd688111b157139b4b74fd8bb0f6013385a17de624451f0b3a226ef980c52815",
+      "context": "Node 22.22.2，在已审提交上同时采集详细日志与 Vitest JSON。时效、开发路线、到料与日历定向单测，含原错误的回归断言。",
+      "cwd": "/workspace/dx-rework",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "f377c1c5448dc01936761a99cc80041094d2ea29e4a838b2aabb0e21634045f2"
+        }
+      ]
     },
     {
       "id": "a244-pg",
       "kind": "tests",
-      "command": "export DX_REWORK_TEST_SUITE_KIND=postgres ACCEPTANCE_CLOCK_TEST_DATABASE_URL=\"${TEST_DATABASE_URL%/*}/dx_a244_test\"\nnode_modules/.bin/vitest run tests/integration/{order-time-requests,digital-development-execution,digital-development}-postgres.test.ts -t 'Acceptance R2 (publishes a numbered|ignores an original)|reads the adopted source washing duration|supplements an omitted legacy|preassigns without starting|revokes material readiness|inherits an independent development policy|enforces preorder draft-only|keeps published .* editable for strict formal confirmation' --reporter=verbose --testTimeout=180000 --hookTimeout=180000",
+      "command": "export DX_REWORK_TEST_SUITE_KIND=postgres ACCEPTANCE_CLOCK_TEST_DATABASE_URL=\"${TEST_DATABASE_URL%/*}/dx_a244_test\"\nnode_modules/.bin/vitest run tests/integration/{order-time-requests,digital-development-execution,digital-development}-postgres.test.ts -t 'Acceptance R2 (publishes a numbered|ignores an original)|reads the adopted source washing duration|supplements an omitted legacy|preassigns without starting|revokes material readiness|inherits an independent development policy|enforces preorder draft-only|keeps published .* editable for strict formal confirmation' --reporter=verbose --testTimeout=180000 --hookTimeout=180000 --reporter=json --outputFile.json=/tmp/A1237/a244-pg.json",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "8fcb3527990632c1e75dc9227e9c36912587c587",
+      "testedHead": "f3e0127830dcc9fa6722a2d1f5b3105962dfac40",
       "sourceFingerprint": "fdab3c34b1d0e01f06cf73fef688e1149ff2ad8d6732f97cf55e4deb2b026449",
       "passed": 13,
       "failed": 0,
       "skipped": 75,
-      "startedAt": "2026-12-16T02:20:41Z",
-      "endedAt": "2026-12-16T02:21:01Z",
-      "log": "A/pgfinal.log",
-      "logSha256": "3eb58742e9d8031416877bd5733b4fecd9ece99757735004c750dceddc2c8f40",
-      "context": "Node 22.22.2，0244 基线加本次暂存差异，按源码指纹绑定。本地隔离 PostgreSQL 16.14，使用合成数据，按名称仅选 13 项，其他 75 项未执行。"
+      "startedAt": "2026-12-16T02:37:49.295Z",
+      "endedAt": "2026-12-16T02:38:07.921Z",
+      "log": "A1237/a244-pg.log",
+      "logSha256": "fdc1148bd6d477a0713918bcaa0aabecdcb9e0c6994d6c84406f26f2f0174f77",
+      "context": "Node 22.22.2，在已审提交上同时采集详细日志与 Vitest JSON。本地隔离 PostgreSQL 16.14，使用合成数据，按名称仅选 13 项，其他 75 项未执行。",
+      "cwd": "/workspace/dx-rework",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "a41f4781e20a2db3e67b55d6121fda2aea9f37f2c18cf56f8e120d84fb846eba"
+        }
+      ]
     }
   ],
   "rules": [
