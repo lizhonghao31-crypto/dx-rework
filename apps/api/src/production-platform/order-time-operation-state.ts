@@ -343,15 +343,13 @@ export async function loadOrderTimeOperation(database:Pool,db:DB,actor:TrustedAc
    const accessories=bounds.filter(row=>row.material.category==='辅料'&&row.material.designerHasMaterial===false&&!isDevelopmentMaterialPlaceholder(row.material));
    for(const row of fabric)if(!row.date)unconfirmedFabric.push(row.name);
    for(const row of accessories)if(!row.date)addSharedRouteGap(`${row.name}选择了没有实物，请填写预计日期`);
-   const setBound=(parameterKey:string,rows:typeof bounds,label:string)=>{
-    const work=value.work.find(item=>item.parameterKey===parameterKey);
-    const latest=rows.flatMap(row=>row.date?[row.date]:[]).sort().at(-1);
-    if(work&&latest)notBefore[work.id]={precision:'date',value:latest,source:label};
-   };
-   setBound('development_materials',fabric,'本单已登记的最晚面料预计');
-   setBound('development_sewing',accessories,'本单已登记的最晚辅料预计，实际车板仍以文员补核为准');
+   // Accessory ETAs track supply delays. Only actual receipt gates sewing,
+   // and changing an ETA must never shift the sample room's schedule.
+   const work=value.work.find(item=>item.parameterKey==='development_materials');
+   const latest=fabric.flatMap(row=>row.date?[row.date]:[]).sort().at(-1);
+   if(work&&latest)notBefore[work.id]={precision:'date',value:latest,source:'本单已登记的最晚面料预计'};
   }else{
-   const dates=bounds.flatMap(row=>row.date?[row.date]:[]).sort();
+   const dates=bounds.flatMap(row=>row.material.category!=='辅料'&&row.date?[row.date]:[]).sort();
    for(const row of bounds.filter(row=>!row.date))addSharedRouteGap(`${row.name}尚未到位，请在原单填写预计到位日`);
    if(dates.length){const first=value.work.find(work=>work.parameterKey==='development_materials');if(first)notBefore[first.id]={precision:'date',value:dates.at(-1)!,source:'本单已登记的最晚物料到位日'};}
   }

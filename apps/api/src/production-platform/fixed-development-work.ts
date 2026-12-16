@@ -4,8 +4,8 @@ import type {DigitalTaskKind} from './task-access-repository.js';
 import type {FixedTimelineInput} from './fixed-timeline-adoptions.js';
 import {frozenWorkDefinition as definition,frozenCraftDefinition,frozenCraftChoice,craftParameterKey,withOrderTimeStageReserves,type FixedWorkInputs} from './fixed-work-definition.js';
 type Work=FixedTimelineInput['work'][number];
-// An untimed receipt constrains sewing through material readiness and expected
-// arrival dates. Missing rules and explicit durations (including zero) stay in the graph.
+// Untimed accessories gate actual sewing through material readiness only.
+// Missing rules and explicit durations (including zero) stay in the graph.
 function untimedAccessoryReceipt(initial:FixedWorkInputs){
  const {data}=initial;
  const key='development_accessories';

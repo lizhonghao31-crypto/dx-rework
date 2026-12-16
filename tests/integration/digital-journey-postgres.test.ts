@@ -75,6 +75,7 @@ const databaseUrl=process.env.TEST_DATABASE_URL;
     await db.query("CREATE TABLE schema_migrations(version text PRIMARY KEY,checksum char(64) NOT NULL,applied_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP)");
     const serverVersion=Number((await db.query("SHOW server_version_num")).rows[0].server_version_num);
     for(const migration of manifest.migrations){const sql=await readFile(new URL(`../../apps/api/migrations/${migration.version}.sql`,import.meta.url),"utf8");await db.query(migrationExecutionSql({...migration,sql},serverVersion));await db.query("INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)",[migration.version,migration.checksum]);}
+    await db.query("INSERT INTO digital_production_customers(code,name,product_groups) VALUES('PD','TEST Journey 合成品牌',ARRAY['男装'])");
     for(const [id,role] of [[root,"owner_group"],[designer,"sample_designer"],[stranger,"sample_designer"],[worker,"pattern_room_worker"],[clerk,"development_clerk"],[tail,"pattern_room_tail_inspector"],[merchandiser,"order_merchandiser"],[pmc,"pmc"],[manager,"production_management"]]){
       await db.query("INSERT INTO app_users(id,display_name,enabled) VALUES($1,$2,true)",[id,`TEST-J ${role}`]);
       await db.query("INSERT INTO identity_mappings(id,user_id,provider,corp_id,provider_user_id,union_id,active,employed,last_verified_at) VALUES($1,$2::uuid,'dingtalk','TEST',$2::text,$2::text,true,true,CURRENT_TIMESTAMP)",[randomUUID(),id]);

@@ -15,7 +15,7 @@ const command=(args)=>{
 };
 let started=false,admin;
 try{
- command(["run","--rm","-d","--name",container,"--label","dx-rework.test=journey-pg13-v1","-e",`POSTGRES_PASSWORD=${password}`,"-p","127.0.0.1::5432","postgres:13.23"]);started=true;
+ command(["run","--rm","-d","--name",container,"--label","dx-rework.test=journey-pg13-v1","-e",`POSTGRES_PASSWORD=${password}`,"-p","127.0.0.1::5432","postgres:13.23","-c","max_locks_per_transaction=128"]);started=true;
  let ready=false;
  for(let attempt=0;attempt<60;attempt++){
   // The entrypoint's initialization server accepts Unix sockets before final TCP startup.

@@ -29,7 +29,7 @@ import {readDesignerStyleNames} from './development-workbench-business-roots.js'
 import {digitalConditionGuidance} from "@dx-rework/contracts/digital-production-tasks";
 import {businessRoleLabel} from "@dx-rework/contracts/business-display";
 import {PATTERN_GROUPS} from "@dx-rework/contracts/digital-development-workspace";
-import {materialReadiness} from "./development-material-readiness.js";
+import {materialBlockerReason,materialReadiness} from "./development-material-readiness.js";
 import {reuseJourneySnapshotReads,prepareJourneySnapshotBatches} from "./journey-snapshot-reads.js";
 import {journeyTaskSummaries} from './journey-task-summary.js';
 import type { Pool, PoolClient } from "pg";
@@ -709,7 +709,7 @@ export class DigitalJourneyQuery {
         const materialState=await materialsFor(raw.route_version),missing=raw.task_kind==='development_sewing'?materialState.sewingMissing:materialState.earlyMissing;
         node.blockers=node.blockers.filter(blocker=>blocker.key!=='materials_ready');
         if(materialState.documentMissing)node.blockers.push({key:'development_document',label:'尚无本轮可核验开发资料；负责岗位：设计师；请设计师在本单开发资料核对当前轮次并发布有效资料',ownerId:null,record:node.records[0]!});
-        for(const item of missing)node.blockers.push({key:`materials_ready:${item.materialId}`,label:`${item.name}：${item.missing.join('、')}`,ownerId:null,record:node.records[0]!});
+        for(const item of missing)node.blockers.push({key:`materials_ready:${item.materialId}`,label:`${item.name}：${materialBlockerReason(item,raw.task_kind)}`,ownerId:null,record:node.records[0]!});
         for(const issue of materialState.quality)node.blockers.push({key:`fabric_quality:${issue.id}`,label:'问题面料尚未允许使用：请供应链总监在本单核料／开发办理页「问题面料报告与决定」明确处理；到料不能解除质量阻断',ownerId:null,record:node.records[0]!});
       }
       if(task.paused)node.blockers.push({key:"resource_paused",label:"原业务已暂停",ownerId:null,record:node.records[0]!});
