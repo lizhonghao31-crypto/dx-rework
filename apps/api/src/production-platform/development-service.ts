@@ -8,7 +8,7 @@ import {boardRevisionRoute,isBoardRevisionRound} from './development-board-revis
 import {acceptanceBusinessContext,assertAcceptanceAssignee,observedBusinessTime,businessNow,ContextBusinessClock} from '../acceptance-clock/business-time.js';
 import {validateAuxiliaryReferences} from '../access/auxiliary-catalog-service.js';
 import {DevelopmentAmendmentService} from "./development-amendment-service.js";
-import {developmentDraftForSave,validateDevelopmentMaterialPlan,withDevelopmentMaterialLineTotals} from "./development-document-format.js";
+import {developmentDraftForSave,validateDevelopmentMaterialPlan,withDevelopmentMaterialLineTotal,withDevelopmentMaterialLineTotals} from "./development-document-format.js";
 import type {SaveDevelopmentAmendment,SubmitDevelopmentAmendment} from "@dx-rework/contracts/digital-development-amendments";
 import {effectiveVerificationDocument} from "./development-material-verification.js";
 import {documentMetadata} from "./document-metadata.js";
@@ -215,7 +215,11 @@ export class DigitalDevelopmentService {
           [sourceId,selected.materialId,next.quantityUnit])).rowCount;
           if(mismatch)conflict('原投料已登记不同的实际单位，请走原投料更正；未改变原批次');
         }
-        document.materials[index]=withDevelopmentMaterialLineTotals({...document,materials:[next]}).materials[0]!;
+        // Older sheets can carry an exact accessory price without a supplier catalog.
+        // Calculate only the newly completed line, never other rows or the original version.
+        if(next.quantity!==previous.quantity||next.quantityUnit!==previous.quantityUnit){
+          document.materials[index]=withDevelopmentMaterialLineTotal(next,!!document.materialSupplierCatalog||next.category==='辅料');
+        }
       }
       if(!changes.length)conflict('没有可保存的资料订正');
       const id=randomUUID(),eventId=randomUUID(),version=(await db.query(`SELECT greatest(
