@@ -1,162 +1,194 @@
 {
   "version": 1,
-  "base": "34e32dc908e0a2cf413f7eec5c76bba2af05fe99",
-  "sourceFingerprint": "fcb1bc597eb68a43f91077470303a7c389b0cc73d85baf66fa16476af4ba5b29",
+  "base": "9bc0197c8f1825ba149923ac0796759b2d245600",
+  "sourceFingerprint": "a20cc06f9ead42ffe2ac4f204b05283d264349f3c8d1c997f42f83317c39617b",
   "checks": [
     {
       "id": "units",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run tests/unit/secondary-craft-directory-view.test.ts tests/unit/secondary-craft-order-directory.test.ts tests/unit/secondary-craft-rework-basis.test.ts tests/unit/special-craft-steps.test.ts tests/unit/warehouse-craft-factory-basis.test.ts tests/unit/warehouse-craft-movement.test.ts tests/unit/warehouse-craft-rework-return.test.ts tests/unit/sourcing-supplier-profile-contract.test.ts tests/unit/supplier-center-model.test.ts tests/unit/supplier-profile-draft.test.ts tests/unit/responsibility-supplier-options.test.ts tests/unit/rework-source-link-foundation.test.ts --maxWorkers=1 --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/C244/units.json",
-      "testedHead": "34e32dc908e0a2cf413f7eec5c76bba2af05fe99",
-      "sourceFingerprint": "fcb1bc597eb68a43f91077470303a7c389b0cc73d85baf66fa16476af4ba5b29",
-      "cwd": "/workspace/C244",
-      "startedAt": "2026-12-16T11:00:37.196Z",
-      "endedAt": "2026-12-16T11:00:43.513Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/digital-task-deadline.test.ts tests/unit/order-time-responsibility-start.test.ts tests/unit/order-time-plan.test.ts tests/unit/sla-calculation.test.ts tests/unit/development-cycle.test.ts tests/unit/digital-sla-plan.test.ts tests/unit/development-responsibility-window.test.ts tests/unit/current-task-plan.test.ts tests/unit/order-time-reading.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/D1244/units.json",
+      "testedHead": "9bc0197c8f1825ba149923ac0796759b2d245600",
+      "sourceFingerprint": "a20cc06f9ead42ffe2ac4f204b05283d264349f3c8d1c997f42f83317c39617b",
+      "cwd": "/workspace/D1244",
+      "startedAt": "2026-12-16T14:25:20.641Z",
+      "endedAt": "2026-12-16T14:25:33.854Z",
       "exitCode": 0,
-      "passed": 50,
+      "passed": 202,
       "failed": 0,
       "skipped": 0,
-      "log": "C244/units.log",
-      "logSha256": "a4a4ff9bcc1903ea5de9128fd898eff68d06b9df59cfe9968d9ee144db212ccc",
+      "log": "D1244/units.log",
+      "logSha256": "1373439fffc41e57a60630831422cc188a756642ce4ff21939988d36067d5e43",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "b8fd71e9f4b58afe32699f424a44a3da63b6d75d9bd41e9fe914b39682935735"
+          "sha256": "32140b049c3f8e01dea71a5c7939bb0245d721c60c7ba0f5e7a8153293bbc862"
         }
       ],
-      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，浏览器用 Chromium。原工艺报价目录、改价、工艺步骤、仓库原厂依据、供应商档案和外发合同单元测试。"
+      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，浏览器用 Chromium。计时、责任起点、本单计划、试算、开发周期与当前任务读取。"
     },
     {
-      "id": "pg",
+      "id": "technical",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts tests/integration/special-craft-native-postgres.test.ts tests/integration/original-quality-rework-startup-browser-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/C244/pg.json",
-      "testedHead": "34e32dc908e0a2cf413f7eec5c76bba2af05fe99",
-      "sourceFingerprint": "fcb1bc597eb68a43f91077470303a7c389b0cc73d85baf66fa16476af4ba5b29",
-      "cwd": "/workspace/C244",
-      "startedAt": "2026-12-16T11:00:31.771Z",
-      "endedAt": "2026-12-16T11:06:58.025Z",
+      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/development-technical-postgres.test.ts tests/integration/development-responsibility-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/D1244/technical.json",
+      "testedHead": "9bc0197c8f1825ba149923ac0796759b2d245600",
+      "sourceFingerprint": "a20cc06f9ead42ffe2ac4f204b05283d264349f3c8d1c997f42f83317c39617b",
+      "cwd": "/workspace/D1244",
+      "startedAt": "2026-12-16T14:24:30.825Z",
+      "endedAt": "2026-12-16T14:28:08.829Z",
       "exitCode": 0,
-      "passed": 16,
+      "passed": 57,
       "failed": 0,
       "skipped": 0,
-      "log": "C244/pg.log",
-      "logSha256": "25a3dcff8d923997e1f7f64f4a9346b6a82f65e97bd9b2580ca6ddd13a5b497d",
+      "log": "D1244/technical.log",
+      "logSha256": "fef13fd47846dd5d89a039965812f998856c0533ff4b56bc0bfd507e2d25cab1",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "249e0c38f8f6aa4a56adebc870bc8e306b2013e3b636aaa083a0c3f4bc560f6e"
+          "sha256": "13df4151006a597b492e41d9d571498a8d2c20c8edb4f85e9b57d7d381e0b2f1"
         }
       ],
-      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，浏览器用 Chromium。二次工艺原生页面、特殊工艺实办与原检查返修全文件。历史已批加工厂沿用原决定，新报价拒绝普通厂，待批旧单可退回，停用、失效报价不能批准。"
+      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，浏览器用 Chromium。开发技术与责任全文件。补做实办覆盖默认30分钟、本单50分钟、60%临期、跨北京周日、提醒开关、去重、撤销与核实完工时刻及原设计确认计件。"
     },
     {
-      "id": "chain",
+      "id": "enroll",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/full-business-chain-postgres.test.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts tests/integration/special-craft-browser-postgres.test.ts -t reads\\ only\\ active\\ secondary\\ craft\\ factories\\|posts\\ two\\ exact\\ warehouse\\ craft\\ stages\\|enforces\\ zero\\ versus\\ eight\\ on\\ the\\ selected\\ return\\|keeps\\ an\\ outside-wash-only\\ sample --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/C244/chain.json",
-      "testedHead": "34e32dc908e0a2cf413f7eec5c76bba2af05fe99",
-      "sourceFingerprint": "fcb1bc597eb68a43f91077470303a7c389b0cc73d85baf66fa16476af4ba5b29",
-      "cwd": "/workspace/C244",
-      "startedAt": "2026-12-16T11:00:54.408Z",
-      "endedAt": "2026-12-16T11:03:12.556Z",
+      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/development-sla-enrollment-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/D1244/enroll.json",
+      "testedHead": "9bc0197c8f1825ba149923ac0796759b2d245600",
+      "sourceFingerprint": "a20cc06f9ead42ffe2ac4f204b05283d264349f3c8d1c997f42f83317c39617b",
+      "cwd": "/workspace/D1244",
+      "startedAt": "2026-12-16T14:26:00.816Z",
+      "endedAt": "2026-12-16T14:26:23.592Z",
       "exitCode": 0,
-      "passed": 4,
+      "passed": 17,
       "failed": 0,
-      "skipped": 80,
-      "log": "C244/chain.log",
-      "logSha256": "167a4cb9c1b256048c893267c14ebd994ea6dd5ce72acc50690f99b30952af00",
+      "skipped": 0,
+      "log": "D1244/enroll.log",
+      "logSha256": "c1c8fdcd3c95f00f7b54c82e1dbeb2ea6cb2e8347464f0b1572e41c1f11d3a5d",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "3ba94aa33ff126b21c6330ea7dc99431eff557b742598a92f023eb55132d5b8a"
+          "sha256": "7a64094248d7fbe02477b0308f5f7aa808d3730e211892321dc136ea8839b58a"
         }
       ],
-      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，浏览器用 Chromium。同名厂家区分、原文员送洗回收与尾查、同单两道仓库实收和原厂返修、后续加工发厂。按用例名称选中四项，其余未入选。"
+      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，浏览器用 Chromium。开发时效登记及历史来源隔离。"
     },
     {
-      "id": "rework",
+      "id": "reading",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/rework-v2-n01-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/C244/rework.json",
-      "testedHead": "34e32dc908e0a2cf413f7eec5c76bba2af05fe99",
-      "sourceFingerprint": "fcb1bc597eb68a43f91077470303a7c389b0cc73d85baf66fa16476af4ba5b29",
-      "cwd": "/workspace/C244",
-      "startedAt": "2026-12-16T11:01:40.537Z",
-      "endedAt": "2026-12-16T11:01:55.949Z",
+      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/order-time-reading-postgres.test.ts tests/integration/sla-calculation-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/D1244/reading.json",
+      "testedHead": "9bc0197c8f1825ba149923ac0796759b2d245600",
+      "sourceFingerprint": "a20cc06f9ead42ffe2ac4f204b05283d264349f3c8d1c997f42f83317c39617b",
+      "cwd": "/workspace/D1244",
+      "startedAt": "2026-12-16T14:32:05.592Z",
+      "endedAt": "2026-12-16T14:34:12.652Z",
+      "exitCode": 0,
+      "passed": 32,
+      "failed": 0,
+      "skipped": 0,
+      "log": "D1244/reading.log",
+      "logSha256": "7c666d182f511fa805490c28c1c3621391acfa1a72967daed3389485ed1b7a8c",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "625df37bdc6203a2c6d2fc255fca20badb7694fbb62aeb4895a3831556f580e1"
+        }
+      ],
+      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，浏览器用 Chromium。本单时间读取与时效试算全文件。"
+    },
+    {
+      "id": "current",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/current-task-plan-browser-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/D1244/current.json",
+      "testedHead": "9bc0197c8f1825ba149923ac0796759b2d245600",
+      "sourceFingerprint": "a20cc06f9ead42ffe2ac4f204b05283d264349f3c8d1c997f42f83317c39617b",
+      "cwd": "/workspace/D1244",
+      "startedAt": "2026-12-16T14:31:39.464Z",
+      "endedAt": "2026-12-16T14:34:43.959Z",
       "exitCode": 0,
       "passed": 9,
       "failed": 0,
       "skipped": 0,
-      "log": "C244/rework.log",
-      "logSha256": "294d33410e0533c94251b963a894551c1ccdeed3bd4d80de55f9f20f300740cc",
+      "log": "D1244/current.log",
+      "logSha256": "1b0688726f4177e8628fcb719d11762f6107e4d8f06d6237f213b4e33a42102b",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "5415dd2d0744e7541a8b8216096bb23dec7ee6b051026a391f4e9d924f878135"
+          "sha256": "d3bcfc7e03997f2b97ce204e46ae43177a6c956755b63b26b2f14dc5b964201d"
         }
       ],
-      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，浏览器用 Chromium。原普通返工草稿、提交、加工厂、洗水供应商、授权及已办保护回归。"
+      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，浏览器用 Chromium。当前任务计划原生浏览器全文件。"
+    },
+    {
+      "id": "crafts",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/D1244/crafts.json",
+      "testedHead": "9bc0197c8f1825ba149923ac0796759b2d245600",
+      "sourceFingerprint": "a20cc06f9ead42ffe2ac4f204b05283d264349f3c8d1c997f42f83317c39617b",
+      "cwd": "/workspace/D1244",
+      "startedAt": "2026-12-16T14:31:26.621Z",
+      "endedAt": "2026-12-16T14:35:19.221Z",
+      "exitCode": 0,
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0,
+      "log": "D1244/crafts.log",
+      "logSha256": "eee24f91d4422f2381447fce910831af2812e7d5b10381308d0bd3a09d45d3f6",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "1153237ac47ca4767039818a82f82870ddf170081de3cdb3efd6233c27645b31"
+        }
+      ],
+      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，浏览器用 Chromium。工艺报价原生浏览器全文件。"
     }
   ],
   "rules": [
     {
-      "rule": "二次工艺外发新报价只选启用的印绣花 / 洗水厂。已批旧加工厂仅沿原批准及有效版本使用。原工艺检查返修限定原收发厂家，普通加工厂入口不扩大。",
-      "source": "Eric 审定 0244 C 选厂规则及 C01–C12。沿用供应商建档类型，不以工艺标签或名称推断。按原职责校验，原有内做与大货外发分开。",
+      "rule": "同单本轮本次补做完工后，补做尾查按原生真实完成时刻和本单适用尾查标准计时。沿用原日历和提醒，试算读取已采用的本次时段。",
+      "source": "Eric 审定 0244 D1 补做尾查。只修本次补做尾查的依据和时效，不改辅料补收和其他岗位规则。",
       "writes": [
-        "apps/api/src/production-platform/secondary-craft-quotation.ts",
-        "apps/api/src/production-platform/secondary-craft-suppliers.ts",
-        "apps/api/src/rework/original-craft-supplier.ts",
-        "apps/api/src/rework/service.ts",
-        "apps/api/src/rework/v2-draft-service.ts",
-        "apps/api/src/rework/v2-submission-service.ts",
-        "apps/web/src/secondary-craft-quotation-page.tsx",
-        "packages/contracts/src/secondary-craft-quotation.ts",
-        "tests/helpers/secondary-craft-approval-fixture.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
-        "tests/integration/member-module-policy-postgres.cases.ts",
-        "tests/integration/original-quality-rework-startup-browser-postgres.test.ts",
-        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
-        "tests/integration/special-craft-native-postgres.test.ts"
+        "apps/api/src/production-platform/development-cycle-evidence.ts",
+        "apps/api/src/production-platform/development-technical-service.ts",
+        "apps/api/src/production-platform/sla-calculation-service.ts",
+        "apps/api/src/production-platform/task-service.ts",
+        "tests/integration/development-technical-postgres.test.ts"
       ],
       "reads": [
-        "apps/web/src/supplier-profile-form.tsx",
-        "apps/web/src/supplier-center-model.ts",
-        "apps/api/src/access/service.ts",
-        "apps/api/src/production-platform/quotation-service.ts",
-        "apps/api/src/production-platform/warehouse-craft-factory-basis.ts",
-        "apps/api/src/production-platform/quality-craft-problem-scope.ts",
-        "apps/api/src/sourcing/sourcing-service.ts",
-        "tests/helpers/business-anchor-fixture.ts"
+        "apps/api/src/production-platform/order-time-native-timing.ts",
+        "apps/api/src/production-platform/fixed-timeline-targets.ts",
+        "apps/web/src/development-technical-workspace.tsx",
+        "packages/domain/src/sla-calculation.ts",
+        "apps/api/migrations/0241_release_recovery_structure.sql"
       ],
       "oldTests": [
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
-        "tests/integration/member-module-policy-postgres.cases.ts",
-        "tests/integration/original-quality-rework-startup-browser-postgres.test.ts",
+        "tests/integration/development-technical-postgres.test.ts",
+        "tests/integration/development-responsibility-postgres.test.ts",
+        "tests/integration/development-sla-enrollment-postgres.test.ts",
+        "tests/integration/sla-calculation-postgres.test.ts",
+        "tests/integration/order-time-reading-postgres.test.ts",
+        "tests/integration/current-task-plan-browser-postgres.test.ts",
         "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
-        "tests/integration/special-craft-native-postgres.test.ts",
-        "tests/integration/full-business-chain-postgres.test.ts",
-        "tests/integration/rework-v2-n01-postgres.test.ts",
-        "tests/integration/special-craft-browser-postgres.test.ts",
-        "tests/unit/special-craft-steps.test.ts",
-        "tests/unit/warehouse-craft-factory-basis.test.ts"
+        "tests/unit/digital-task-deadline.test.ts"
       ],
       "newTests": [
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
-        "tests/integration/member-module-policy-postgres.cases.ts",
-        "tests/integration/original-quality-rework-startup-browser-postgres.test.ts",
-        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
-        "tests/integration/special-craft-native-postgres.test.ts"
+        "tests/integration/development-technical-postgres.test.ts"
       ],
-      "initialization": "隔离合成供应商区分普通加工厂与工艺厂，以原供应商服务建档。通过既有报价资料构造原加工厂已批、草稿和在审的独立历史版本。无迁移或现场回填。",
-      "dateAndPermission": "只由本道受派人选厂并由原权限审批。新报与原批准的读取分开，供应商停用和版本变更照常拦截。原收发决定返修厂，任务和时效规则不动。",
-      "expectation": "修前准确编码查不到工艺厂，同名误选普通厂，单改报价后原厂返修实测 404。修后允许工艺厂并拒绝错误类型，保存审批和后继读回一致，原工艺返修沿物理记录办理。现场待验。",
+      "initialization": "隔离 PostgreSQL，原技术证据、补做派工和本单安排使用合成样本与可控时钟。无迁移或历史回填。",
+      "dateAndPermission": "只沿同单同轮同问题的真实完工和已核实时间。原经办、待办权限、提醒开关、计件批准条件不变。撤销可信起点则不推算期限。",
+      "expectation": "修前尾查已可办却无截止，跨周日演算与真实时段相差一天。修后首次激活即保留起点和采用依据，跨日临期和截止与提醒、试算一致，重复提交只建一条。现场待验。",
       "checks": [
         "units",
-        "pg",
-        "chain",
-        "rework"
+        "technical",
+        "enroll",
+        "reading",
+        "current",
+        "crafts"
       ]
     }
   ]

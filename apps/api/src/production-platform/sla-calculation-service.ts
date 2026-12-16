@@ -18,7 +18,7 @@ import {developmentDocumentRow} from './development-round-repository.js';
 import {developmentTaskTiming} from './development-task-timing.js';
 import {materialReadiness} from './development-material-readiness.js';
 import {externalPatternRecords} from './development-external-pattern-facts.js';
-import {developmentCycleEvidence} from './development-cycle-evidence.js';
+import {cycleValues,developmentCycleEvidence} from './development-cycle-evidence.js';
 import {preparationAdoption} from './preparation-material-repository.js';
 import {productionReadiness,preparationWindow} from './production-readiness-repository.js';
 import {SlaOrderService} from './sla-order-service.js';
@@ -136,6 +136,9 @@ export class SlaCalculationService{
   const native:NonNullable<CalculationRouteInput['native']>={},anchors:Record<string,CalculationAnchor>={};
   if(document.published_at)anchors.development_published=instant(iso(document.published_at)!,`development:${source.source_id}:round:${round}:published`);
   const tasks=(await db.query(`SELECT t.*,a.source_id,a.task_kind,
+    CASE WHEN a.task_kind='development_patch_tail_check' THEN
+     (SELECT to_jsonb(r)->'sla_basis' FROM digital_production_deadline_revisions r WHERE r.task_id=t.task_id ORDER BY r.revision_id DESC LIMIT 1)
+    END AS patch_window,
     EXISTS(SELECT 1 FROM digital_production_task_events e WHERE e.task_id=t.task_id AND e.event_kind='material_returned') AS material_returned,
     EXISTS(SELECT 1 FROM digital_development_route_facts f WHERE f.task_id=t.task_id AND f.kind='尾查退回') AS tail_returned
     FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1 AND t.route_version=$2 ORDER BY t.created_at,t.task_id`,[source.source_id,round])).rows;
@@ -158,7 +161,7 @@ export class SlaCalculationService{
   const materials=await materialReadiness(db,source.source_id,round);
   if(!materials.earlyReady)native.development_pattern={...native.development_pattern,evidence:native.development_pattern?.evidence??`source:${source.source_id}:round:${round}:materials`,waitingFor:`本轮纸样前物料条件尚未满足：${materials.earlyMissing.map(m=>m.name).join('、')||'原核配与质量依据待核'}`};
   if(!materials.sewingReady)native.development_sewing={...native.development_sewing,evidence:native.development_sewing?.evidence??`source:${source.source_id}:round:${round}:sewing-materials`,waitingFor:`本轮车板前物料条件尚未满足：${materials.sewingMissing.map(m=>m.name).join('、')||'原核配与质量依据待核'}`};
-  context.graph=buildSlaCalculationRoute({observationMode:'instance',range:'development',conditions,values,unifiedSource:saved?`来源冻结标准 ${saved.configuration_id} · revision ${saved.revision}`:'历史来源未冻结；现行值仅作明示参考',development:cycle?DevelopmentCycleValuesSchema.parse(cycle.values_json):context.development.values,developmentSource:cycle?`本轮冻结开发独立标准 v${cycle.policy_version}`:`开发独立标准 v${context.development.version} · 参考`,anchors,native,...(routeKinds?{routeKinds}:{}),outputKind:document.revision?.output_kind??'整件样板'});
+  context.graph=buildSlaCalculationRoute({observationMode:'instance',range:'development',conditions,values,unifiedSource:saved?`来源冻结标准 ${saved.configuration_id} · revision ${saved.revision}`:'历史来源未冻结；现行值仅作明示参考',development:cycle?cycleValues(cycle.values_json):context.development.values,developmentSource:cycle?`本轮冻结开发独立标准 v${cycle.policy_version}`:`开发独立标准 v${context.development.version} · 参考`,anchors,native,...(routeKinds?{routeKinds}:{}),outputKind:document.revision?.output_kind??'整件样板'});
   const supervision=context.graph.nodes.find(n=>n.id==='development_cycle');
   if(supervision&&cycleStatus)supervision.exclusion={knownMs:cycleStatus.dueAt!==null?Math.round(cycleStatus.excludedSeconds*1000):null,reasons:cycleStatus.precisionReasons.length?cycleStatus.precisionReasons:['真实外发尚未完成，内部周期自然截止须待实际回收核定']};
   // External paper is an existing independent request. It does not replace the internal pattern's native route.
@@ -168,9 +171,12 @@ export class SlaCalculationService{
   if(reviews.length){context.graph.nodes=context.graph.nodes.filter(n=>n!==review);for(const r of reviews){const key=`final-comment:${r.final_comment_id}:review:${r.review_id}`,timing=timingByTask.get(r.task_id),minutes=timing?.seconds!==null&&timing?.seconds!==undefined?timing.seconds/60:null;context.graph.anchors[key]=instant(iso(r.requested_at)!,key);context.graph.nodes.push({...review,id:key,anchorKey:key,minutes,kind:minutes===null?'unlimited':'duration',binding:minutes===null?null:review.binding,source:`task:${r.task_id}:final-comment:${r.final_comment_id}`,...(r.state==='completed'&&r.completed_at&&['现场登记','已核实'].includes(r.completed_quality)?{completedAt:instant(iso(r.completed_at)!,`task:${r.task_id}:completed`)}:{})});}}
   const patches=tasks.filter(t=>['development_patch','development_patch_tail_check','development_patch_confirmation'].includes(t.task_kind));
   for(const task of patches){
-   const timing=timingByTask.get(task.task_id),minutes=timing?.seconds!==null&&timing?.seconds!==undefined?timing.seconds/60:null,key=`patch-task:${task.task_id}`,credible=task.state==='completed'&&task.completed_at&&['现场登记','已核实'].includes(task.completed_quality);
+   // Read the adopted window, including corrections, without applying a later arrangement to a started task.
+   const window=task.patch_window as {orderTimePlanRef?:string;enteredAt:string|null;seconds:number|null;basis:string[];calendarRef?:CalculationNode['calendar']}|null;
+   const adopted=window?.orderTimePlanRef?window:null;
+   const timing=adopted??timingByTask.get(task.task_id),minutes=timing?.seconds!==null&&timing?.seconds!==undefined?timing.seconds/60:null,key=`patch-task:${task.task_id}`,credible=task.state==='completed'&&task.completed_at&&['现场登记','已核实'].includes(task.completed_quality);
    if(timing?.enteredAt)context.graph.anchors[key]=instant(timing.enteredAt,`task:${task.task_id}:native-start`);
-   const node:CalculationNode={id:key,label:task.task_kind==='development_patch'?'本轮原生局部补做':task.task_kind==='development_patch_tail_check'?'本次补做尾查':'本次补做原设计确认',stage:2,parameterKey:task.task_kind,applicable:'yes',countsProgress:false,kind:minutes===null?'unlimited':'duration',minutes,offsetDays:null,dependsOn:[],anchorKey:key,targetKey:null,includedIn:null,includedPosition:'start',calendar:'continuous',source:`task:${task.task_id}:round:${round} · ${timing?.basis.join(';')??'本次补做未冻结独立时长'}`,binding:task.task_kind==='development_patch_tail_check'&&minutes!==null?{group:'unified',key:'development_tail_check'}:null,independent:task.task_kind==='development_patch_confirmation',...(credible?{completedAt:instant(iso(task.completed_at)!,`task:${task.task_id}:completed`)}:{})};context.graph.nodes.push(node);if(!node.independent)context.graph.endIds.push(node.id);
+   const node:CalculationNode={id:key,label:task.task_kind==='development_patch'?'本轮原生局部补做':task.task_kind==='development_patch_tail_check'?'本次补做尾查':'本次补做原设计确认',stage:2,parameterKey:task.task_kind,applicable:'yes',countsProgress:false,kind:minutes===null?'unlimited':'duration',minutes,offsetDays:null,dependsOn:[],anchorKey:key,targetKey:null,includedIn:null,includedPosition:'start',calendar:adopted?.calendarRef??'continuous',source:`task:${task.task_id}:round:${round} · ${timing?.basis.join(';')??'本次补做未冻结独立时长'}`,binding:task.task_kind==='development_patch_tail_check'&&minutes!==null?{group:'unified',key:'development_tail_check'}:null,independent:task.task_kind==='development_patch_confirmation',...(credible?{completedAt:instant(iso(task.completed_at)!,`task:${task.task_id}:completed`)}:{})};context.graph.nodes.push(node);if(!node.independent)context.graph.endIds.push(node.id);
   }
   context.identity={kind:selection.kind,id:selection.id,sourceId:source.source_id,orderId:selection.kind==='order'?selection.id:mothers.length===1?mothers[0].production_order_id:null,round,label:`${source.design_style_no} · 第${round}轮`};
   context.bindings.motherOrders=mothers;

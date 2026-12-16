@@ -1,3 +1,6 @@
+import {OrderTimeSettingsService} from '../../apps/api/src/production-platform/order-time-settings-service.js';
+import {OrderTimeRequestService} from '../../apps/api/src/production-platform/order-time-request-service.js';
+import {orderTimeNativeExecutor} from '../../apps/api/src/production-platform/order-time-native-commands.js';
 import {historicalBoardPublicationFixture} from '../helpers/historical-board-publication-fixture.js';
 import {boardSampleGate} from '../../apps/api/src/production-platform/development-board-sample-gate.js';
 import {continuingNativeCraftTasks} from '../../apps/api/src/production-platform/development-board-craft-continuity.js';
@@ -1226,7 +1229,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(page.rows).toHaveLength(amount==='0'?1:2);expect(exported.data.rows).toHaveLength(page.rows.length);
   expect(page.totals).toEqual(exported.data.totals);expect(page.totals.wageAmount).toBe(total);
  });
- it.each(['worker','root'] as const)('keeps local patch in the original development round and pays only actual added work (%s)',async recipient=>{
+ const startPatch=async(recipient:'worker'|'root')=>{
   const p=await sampleToTail(),photo=await f.image(f.root);await execution.recordUploadPurpose(f.root,p.sourceId,photo,'尾查照片',p.tail.taskId);
   await execution.route(f.root,p.sourceId,{taskId:p.tail.taskId,note:'TEST局部袖片破损，原纸样可复用',result:'退回',craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null,attachmentIds:[photo],returnNodes:['车板'],problemCategories:['其他'],measurements:[{name:'胸围',values:['48']}]},randomUUID());
   const pending=await technical.read(f.root,p.sourceId),issue=pending.patches[0]!;expect(issue.decision).toBeNull();expect((await forms.read(f.root,p.sourceId)).roundNumber).toBe(1);
@@ -1238,12 +1241,18 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const workerPerson=recipient==='root'?(await f.access.createPerson({...f.root,authorizationCapability:'master_data:manage'},{personType:'internal',appUserId:f.root.actorId,displayName:'TEST Root补片本人',aliases:[],reason:'TEST native Root self-work'})).personId:(await f.db.query('SELECT person_id FROM business_people WHERE app_user_id=$1',[p.worker.actorId])).rows[0].person_id;
   order=await native.assign(f.root,order.orderId,{roundId:order.currentRoundId,version:order.version,personId:workerPerson,amount:'3'},randomUUID());
   const patch=(await execution.read(executor,p.sourceId)).tasks.find(t=>t.taskKind==='development_patch')!;expect(patch.state).toBe('ready');
+  return {p,executor,patch,order};
+ };
+ it.each(['worker','root'] as const)('keeps local patch in the original development round and pays only actual added work (%s)',async recipient=>{
+  const {p,executor,patch,order}=await startPatch(recipient);
   const pendingCalculation=await new SlaCalculationService(f.db).preview(f.root,{selection:{mode:'instance',kind:'source',id:p.sourceId,range:'development'}});expect(pendingCalculation.current.rows.find(row=>row.id===`patch-task:${patch.taskId}`)).toMatchObject({kind:'unlimited',minutes:null});
   if(recipient==='root')expect((await f.db.query("SELECT count(*)::int n FROM user_role_assignments WHERE user_id=$1 AND role_code='pattern_room_worker' AND revoked_at IS NULL",[f.root.actorId])).rows[0].n).toBe(0);
   await expect(tasks.reassign(f.root,patch.taskId,p.worker.actorId,randomUUID())).rejects.toMatchObject({statusCode:409});
   const workPhoto=await f.image(executor);await execution.recordUploadPurpose(executor,p.sourceId,workPhoto,'补做成果',patch.taskId);
   await technical.completePatch(executor,p.sourceId,{taskId:patch.taskId,note:'TEST实际新增补片完成',attachmentIds:[workPhoto]},randomUUID());
   const tail=(await execution.read(f.root,p.sourceId)).tasks.find(t=>t.taskKind==='development_patch_tail_check')!,tailPhoto=await f.image(f.root);await execution.recordUploadPurpose(f.root,p.sourceId,tailPhoto,'尾查照片',tail.taskId);
+  const done=(await tasks.read(f.root,patch.taskId)).completedAt!;
+  expect(tail).toMatchObject({state:'ready',enteredAt:done,warningAt:new Date(Date.parse(done)+21*60000).toISOString(),dueAt:new Date(Date.parse(done)+30*60000).toISOString()});
   const tailCalculation=await new SlaCalculationService(f.db).preview(f.root,{selection:{mode:'instance',kind:'source',id:p.sourceId,range:'development'}});expect(tailCalculation.current.rows.find(row=>row.id===`patch-task:${tail.taskId}`)).toMatchObject({kind:'duration',minutes:30});
   await technical.completePatch(f.root,p.sourceId,{taskId:tail.taskId,note:'TEST补做尾查合格',attachmentIds:[tailPhoto],measurements:[{name:'胸围',values:['48']}]},randomUUID());
   expect(await boardSampleGate(f.db,p.sourceId,1)).toMatchObject({ready:false,message:expect.stringContaining('内部交接')});
@@ -1507,6 +1516,59 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   try{const path=`/digital-production/sources/${p.sourceId}/execution/technical/history?roundNumber=2&scopeRef=${encodeURIComponent('整款')}&kind=artifacts&version=${inherited.version}&adoptedArtifactId=${inherited.artifactSetId}&view=directory`,headers={cookie:'dx_rework_session=designer'},response=await app.inject({method:'GET',url:path,headers});expect(response.statusCode).toBe(200);expect(response.json().items[0].inheritedAt).toBe(new Date(recorded.created_at).toISOString());expect(Object.hasOwn(response.json().items[0],'body')).toBe(false);expect((await app.inject({method:'GET',url:path})).statusCode).toBe(401);expect((await app.inject({method:'GET',url:path.replace(inherited.artifactSetId,randomUUID()),headers})).statusCode).toBe(404);}finally{await app.close();}
   await expect(technical.history(p.designer,p.sourceId,{roundNumber:2,scopeRef:'整款',kind:'artifacts',version:inherited.version,adoptedArtifactId:randomUUID()})).rejects.toMatchObject({statusCode:404});
   const unchanged=await technical.history(p.designer,p.sourceId,{roundNumber:2,scopeRef:'整款',kind:'artifacts',view:'directory'});expect(unchanged.effective).toEqual(metadata.effective);
+ });
+ it.each([true,false])('starts the patch tail at completion and retains the adopted calendar and reminders (warning %s)',async enabled=>{
+  const settings=new OrderTimeSettingsService(f.db,true,false),current=await settings.read(f.root);
+  const rule={kind:'work' as const,minutes:50,calendar:'beijing_sunday_excluded' as const,reminder:{enabled,percent:60}};
+  await settings.save(f.root,{expectedVersion:current.version,values:{...current.current,nodes:{...current.current.nodes,development_tail_check:rule}}},randomUUID());
+  const at='2027-01-09T15:50:00.000Z',scene=await f.scene(at);
+  const inspector=Object.values(f.people).find(p=>p.actorRoles.includes('pattern_room_tail_inspector'))!;
+  const notices=new DigitalProductionNotificationService(f.db);
+  const expected={enteredAt:at,warningAt:'2027-01-10T16:20:00.000Z',dueAt:'2027-01-10T16:40:00.000Z'};
+  const {tailId,workId,sourceId}=await f.runtime.run(scene,f.root,async()=>{
+   const {p,patch,executor}=await startPatch('worker');
+   const requests=new OrderTimeRequestService(f.db,orderTimeNativeExecutor(f.db,true)),resource={kind:'source' as const,id:p.sourceId};
+   const overrides={development_tail_check:rule},check=await requests.check(f.root,{kind:'arrangement',resource},overrides);
+   await requests.arrange(f.root,{resource,fingerprint:check.fingerprint,overrides,acceptLate:true},randomUUID());
+   const photo=await f.image(executor);await execution.recordUploadPurpose(executor,p.sourceId,photo,'补做成果',patch.taskId);
+   const input={taskId:patch.taskId,note:'TEST actual patch work',attachmentIds:[photo]},key=randomUUID();
+   await technical.completePatch(executor,p.sourceId,input,key);
+   await technical.completePatch(executor,p.sourceId,input,key);
+   const tails=(await execution.read(inspector,p.sourceId)).tasks.filter(t=>t.taskKind==='development_patch_tail_check');
+   expect(tails).toHaveLength(1);
+   const tailId=tails[0]!.taskId;
+   expect(tails[0]).toMatchObject({...expected,state:'ready',canExecute:true});
+   expect(await notices.todo(inspector,tailId)).toMatchObject({dueAt:expected.dueAt,timing:{status:'normal',warningAt:expected.warningAt}});
+   expect(await notices.todo(executor,tailId)).toBeNull();
+   const windows=await f.db.query('SELECT sla_basis FROM digital_production_deadline_revisions WHERE task_id=$1',[tailId]);
+   expect(windows.rows).toHaveLength(1);
+   expect(windows.rows[0].sla_basis).toMatchObject({seconds:3000,calendarRef:rule.calendar,warningRatio:0.6,notificationEnabled:enabled,orderTimePlanRef:expect.any(String)});
+   const preview=await new SlaCalculationService(f.db).preview(f.root,{selection:{mode:'instance',kind:'source',id:p.sourceId,range:'development'}});
+   expect(preview.current.rows.find(row=>row.id==='patch-task:'+tailId)).toMatchObject({
+    start:{at},end:{at:expected.dueAt},calendar:rule.calendar,minutes:rule.minutes,
+   });
+   return {tailId,workId:patch.taskId,sourceId:p.sourceId};
+  });
+  for(const [when,status] of [['2027-01-10T02:00:00.000Z','normal'],['2027-01-10T16:21:00.000Z','warning'],['2027-01-10T16:41:00.000Z','overdue']] as const){
+   await f.advance(scene,when);
+   await f.runtime.run(scene,f.root,async()=>{
+    await notices.runOnce();await notices.runOnce();
+    expect(await notices.todo(inspector,tailId)).toMatchObject({dueAt:expected.dueAt,timing:{status}});
+    const alerts=await f.db.query("SELECT event_kind FROM digital_production_notification_events WHERE task_id=$1 AND event_kind IN ('warning','overdue') ORDER BY event_kind",[tailId]);
+    const kinds=status==='normal'?[]:status==='warning'?['warning']:['overdue','warning'];
+    expect(alerts.rows.map(row=>row.event_kind)).toEqual(kinds.filter(kind=>enabled||kind!=='warning'));
+   });
+  }
+  await f.runtime.run(scene,f.root,async()=>{
+   const completion=(await tasks.history(f.root,workId)).events.find(e=>e.kind==='completed')!;
+   for(const occurredAt of [null,at]){
+    await tasks.correctTime(f.root,workId,{eventId:completion.eventId,occurredAt,reason:'TEST 核实补做完成时间'},randomUUID());
+    expect(await tasks.read(inspector,tailId)).toMatchObject(occurredAt?expected:{enteredAt:null,dueAt:null,warningAt:null});
+   }
+   const photo=await f.image(inspector);await execution.recordUploadPurpose(inspector,sourceId,photo,'尾查照片',tailId);
+   await technical.completePatch(inspector,sourceId,{taskId:tailId,note:'TEST补做尾查合格',attachmentIds:[photo],measurements:[{name:'胸围',values:['48']}]},randomUUID());
+   expect(await tasks.read(inspector,tailId)).toMatchObject({...expected,state:'completed'});
+  });
  });
 
 });

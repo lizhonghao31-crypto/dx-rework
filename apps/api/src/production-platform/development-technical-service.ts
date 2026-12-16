@@ -358,12 +358,13 @@ export class DevelopmentTechnicalService {
    await this.tasks().setConditionWithClient(db,actor,input.taskId,'business_recorded',true,undefined,input.note);
    await this.tasks().completeWithClient(db,actor,input.taskId,{note:input.note},`patch-complete:${createHash('sha256').update(key).digest('hex')}`);
    if(task.task_kind!=='development_patch_confirmation'){
-    const tailNext=task.task_kind==='development_patch',nextKind=tailNext?'development_patch_tail_check':'development_patch_confirmation',purpose=tailNext?'tail':'confirmation';
+    const tailNext=task.task_kind==='development_patch',nextKind=tailNext?'development_patch_tail_check':'development_patch_confirmation';
     const person=tailNext?(await db.query('SELECT assignee_id FROM digital_production_task_access WHERE task_id=$1',[linked.tail_task_id])).rows[0]?.assignee_id:(await db.query('SELECT created_by FROM digital_production_sources WHERE source_id=$1',[sourceId])).rows[0]?.created_by;
     const assigneeId=person&&await new DigitalProductionAccessPolicy(db).activeRole(person,tailNext?'pattern_room_tail_inspector':'sample_designer')?person:null;
     const occurrence=(await db.query('SELECT coalesce(max(t.occurrence),0)+1 AS n FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1 AND a.task_kind=$2',[sourceId,nextKind])).rows[0].n;
     const next=await this.tasks().createWithClient(db,actor,{resource:{kind:'source',id:sourceId},authorizingTaskId:input.taskId,kind:nextKind,routeId:task.route_instance_id,routeVersion:task.route_version,occurrence,assigneeId,predecessors:[input.taskId]});
-    await db.query('INSERT INTO digital_development_patch_tasks(issue_id,purpose,task_id) VALUES($1,$2,$3)',[linked.issue_id,purpose,next.taskId]);
+    // A tail is already linked to its authorizing work before its clock starts.
+    if(!tailNext)await db.query("INSERT INTO digital_development_patch_tasks(issue_id,purpose,task_id) VALUES($1,'confirmation',$2)",[linked.issue_id,next.taskId]);
    }
    return {taskId:input.taskId,state:'completed'};
   });
