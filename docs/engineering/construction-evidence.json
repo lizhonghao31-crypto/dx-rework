@@ -1,181 +1,121 @@
 {
   "version": 1,
-  "base": "8a5ec5669ecc45288cf32b16603668ccf366514e",
-  "sourceFingerprint": "92d1464e9c7d0b97592e458b8fc347c97c5dc67d8e8c8a9a4372f363bd6e332c",
+  "base": "b02d6dfb800bc6d90462b99c29b7dfbe5142a85d",
+  "sourceFingerprint": "7004731cbd472b8029952dc6b81db81adb2aea33f03c9c3b73ad4e60ee0ce325",
   "checks": [
     {
-      "id": "fixed-unit",
+      "id": "units",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run tests/unit/{order-time-framework-settings,order-time-plan,order-time-settings,order-time-craft-contract,sla-settings-calculation,development-material-readiness,fixed-timeline-targets}.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/AA/fixed-unit.json",
-      "testedHead": "8a5ec5669ecc45288cf32b16603668ccf366514e",
-      "sourceFingerprint": "96800f88b324ee54589793ca93aaa6dafc82e4bf298504f1907a3a2e9e526ef9",
-      "cwd": "/workspace/AA",
-      "startedAt": "2026-12-16T03:56:32.720Z",
-      "endedAt": "2026-12-16T03:56:36.549Z",
+      "command": "node_modules/.bin/vitest run tests/unit/workbench-creation-data.test.ts tests/unit/workbench-material-amount.test.ts tests/unit/auxiliary-catalog-price.test.ts tests/unit/quotation-material-unit.test.ts tests/unit/quotation-amount-display.test.ts tests/unit/development-material-readiness.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/B244/units.json",
+      "testedHead": "b02d6dfb800bc6d90462b99c29b7dfbe5142a85d",
+      "sourceFingerprint": "7004731cbd472b8029952dc6b81db81adb2aea33f03c9c3b73ad4e60ee0ce325",
+      "cwd": "/workspace/B244",
+      "startedAt": "2026-12-16T06:37:15.466Z",
+      "endedAt": "2026-12-16T06:37:19.344Z",
       "exitCode": 0,
-      "passed": 80,
+      "passed": 43,
       "failed": 0,
       "skipped": 0,
-      "log": "AA/fixed-unit.log",
-      "logSha256": "4ea24967e9e067cf2cf9f7f5d7db7e30744bddf1ae32478551a4212da38da5d1",
+      "log": "B244/units.log",
+      "logSha256": "b95dc28dae76e16670dfae0d6f1b00a707c05f9a4ca5991ecc11fbfbd43c3379",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "b259f5a823b504987122e41a9a517fbfc93d66ca7b1451fec6fd2e6b73311f7a"
+          "sha256": "575e76c99bbad559827b35624d36b20ce0a70e9b9c48fd6229fe35e5750f0a95"
         }
       ],
-      "context": "Node 22.22.2，开发路线、材料实收和时效计算定向单测。按本次改动的源码指纹绑定。",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "package.json",
-        "package-lock.json",
-        "tsconfig.base.json",
-        "vitest.config.ts",
-        "scripts/test-suite-plan.mjs",
-        "scripts/test-execution-config.mjs",
-        "scripts/test-database-safety.mjs",
-        "scripts/test-resource-contract.mjs",
-        "scripts/deploy",
-        "tests/helpers",
-        "tests/fixtures",
-        "tests/unit"
-      ],
-      "inputFingerprint": "950c8ccd7c1f8468da57c3d0ad89d1fd1b89614ff0ec5d5e6233ec4bd61d17fb"
+      "context": "Node 22.22.2。数量、旧文本、报价单位、金额、目录及原辅料实收门槛单测。"
     },
     {
-      "id": "fixed-pg",
+      "id": "pg",
       "kind": "tests",
       "status": "passed",
-      "command": "export DX_REWORK_TEST_SUITE_KIND=postgres ACCEPTANCE_CLOCK_TEST_DATABASE_URL=\"${TEST_DATABASE_URL%/*}/dx_a244_test\"\nnode_modules/.bin/vitest run tests/integration/{order-time-requests,digital-development-execution,digital-development}-postgres.test.ts -t 'R5 native first-effective order time|reads the adopted source washing duration|supplements an omitted legacy|preassigns without starting|revokes material readiness|inherits an independent development policy|enforces preorder draft-only|keeps published .* editable for strict formal confirmation' --reporter=verbose --testTimeout=180000 --hookTimeout=180000 --reporter=json --outputFile.json=/tmp/AA/fixed-pg.json",
-      "testedHead": "8a5ec5669ecc45288cf32b16603668ccf366514e",
-      "sourceFingerprint": "96800f88b324ee54589793ca93aaa6dafc82e4bf298504f1907a3a2e9e526ef9",
-      "cwd": "/workspace/AA",
-      "startedAt": "2026-12-16T03:58:57.017Z",
-      "endedAt": "2026-12-16T04:00:01.821Z",
+      "command": "node_modules/.bin/vitest run tests/integration/order-time-requests-postgres.test.ts tests/integration/auxiliary-catalog-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t keeps\\ sewing\\ fixed\\ when\\|publishes\\ a\\ numbered\\ draft\\ with\\ unconfirmed\\ fabric\\|saves\\ the\\ numbered\\ C2\\ draft\\|fills\\ missing\\ procurement\\ quantity\\ from\\ the\\ original\\ customer-order --maxWorkers=1 --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/B244/pg.json",
+      "testedHead": "b02d6dfb800bc6d90462b99c29b7dfbe5142a85d",
+      "sourceFingerprint": "7004731cbd472b8029952dc6b81db81adb2aea33f03c9c3b73ad4e60ee0ce325",
+      "cwd": "/workspace/B244",
+      "startedAt": "2026-12-16T06:37:19.355Z",
+      "endedAt": "2026-12-16T06:38:24.388Z",
       "exitCode": 0,
-      "passed": 53,
+      "passed": 4,
       "failed": 0,
-      "skipped": 36,
-      "log": "AA/fixed-pg.log",
-      "logSha256": "850b8953dd9cb85a8581c77b820790c72bf1027c3cda0bdb1cac69241a0e86cc",
+      "skipped": 107,
+      "log": "B244/pg.log",
+      "logSha256": "5bf5c7129f6c152aacba3a67ded9299fea3b8038699590d05e913653c35722d5",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "6391edb8b46460bfe98a8e00279b6724a1031c2f7c9f90c08b0f9301368efb55"
+          "sha256": "8ca3b5bfd6915bb2e002d1c735b1cb0a3ab722530b865c10b745361d50ba1897"
         }
       ],
-      "context": "Node 22.22.2，本地隔离 PostgreSQL 16.14，合成单据，按名称定向验证，未匹配的测试跳过。按本次改动的源码指纹绑定。",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "package.json",
-        "package-lock.json",
-        "tsconfig.base.json",
-        "vitest.config.ts",
-        "scripts/test-suite-plan.mjs",
-        "scripts/test-execution-config.mjs",
-        "scripts/test-database-safety.mjs",
-        "scripts/test-resource-contract.mjs",
-        "scripts/deploy",
-        "tests/helpers",
-        "tests/fixtures",
-        "tests/unit",
-        "tests/integration/digital-development-execution-postgres.test.ts",
-        "tests/integration/digital-development-postgres.test.ts",
-        "tests/integration/order-time-requests-postgres.test.ts"
-      ],
-      "inputFingerprint": "848803ee55e5d0651f746ce7901eec7481880558d8185b1a62ed053e0522c5f8"
+      "context": "Node 22.22.2。隔离 PostgreSQL 16.14、0244 和 Chromium，签名会话走共享目录、开发建单、补正和转单。A 的个数样本核原计划及面料前置。过滤器仅选本次关联用例。"
     },
     {
-      "id": "journey-pg3",
+      "id": "affected",
       "kind": "tests",
       "status": "passed",
-      "command": "node scripts/run-business-chain-gate.mjs --full-gate",
-      "testedHead": "0a4aa52cc1a1b0da72171ec560ad3ef0a419c580",
-      "sourceFingerprint": "92d1464e9c7d0b97592e458b8fc347c97c5dc67d8e8c8a9a4372f363bd6e332c",
-      "cwd": "/workspace/AA",
-      "startedAt": "2026-12-16T04:41:01.068Z",
-      "endedAt": "2026-12-16T04:46:03.012Z",
+      "command": "node --input-type=module -e \"import {pinnedSelection,runSelectedCases} from './scripts/ci/affected-entry-preflight.mjs';const s=pinnedSelection('b02d6dfb800bc6d90462b99c29b7dfbe5142a85d','0965cd1a0cb84d963f8227c26419ea87b27ce6e6');console.log(s);console.log(runSelectedCases(s,'/tmp/B244/affected.json'))\"",
+      "testedHead": "0965cd1a0cb84d963f8227c26419ea87b27ce6e6",
+      "sourceFingerprint": "7004731cbd472b8029952dc6b81db81adb2aea33f03c9c3b73ad4e60ee0ce325",
+      "cwd": "/workspace/B244",
+      "startedAt": "2026-12-16T06:42:37.069Z",
+      "endedAt": "2026-12-16T06:44:42.119Z",
       "exitCode": 0,
-      "passed": 206,
+      "passed": 4,
       "failed": 0,
-      "skipped": 0,
-      "log": "AA/journey-fix/pg3.log",
-      "logSha256": "47df0922e32f884d6729d75d420c328b5e44aace0464be104c8d522b6782152c",
+      "skipped": 63,
+      "log": "B244/affected.json",
+      "logSha256": "e77edc449cb8b0ea923f6580fe667af5de835d48b65b12412befc5e7c76a4c36",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "6779ba945380074509e68c597b6b2308292dba961a8357b1c3916a1dbc597927"
-        },
-        {
-          "format": "vitest-json",
-          "sha256": "6c372042344746366f568cc78d148f0f105be8c952e461c45d735a937b0968c9"
+          "sha256": "e77edc449cb8b0ea923f6580fe667af5de835d48b65b12412befc5e7c76a4c36"
         }
       ],
-      "context": "Node 22.22.2，隔离 PostgreSQL 16.16，按 Full 49715997238 的 pg-3 分组运行 14 个文件，原生报告逐例核对并完成资源清理。"
+      "context": "按冻结基线 affected-entry-map.json 由原 runSelectedCases 选中四条原入口，Chromium 和 PostgreSQL 16.14 隔离实办。其余按仓库原过滤器未选。 主日志采用同次 Vitest 原始 JSON。含 Node 多行选择列表的终端原稿另存 B244/affected.log，SHA256 cd4bb7890532e5c19e8ebc3586fa56bf707f06db46e6d42e4d6bd356a72f5c56。"
     }
   ],
   "rules": [
     {
-      "rule": "开发辅料预计日期只跟进到料，无论首发、复算或修改预计日均不顺延板房计划。欠料核配通过后，车板显示未确认实收的具体辅料，原实收条件继续生效。",
-      "source": "Eric 在 0244 A 验收中的明确纠正，见 docs/requirements/digital-sla-golden-source-20261023.md 的开发辅料到料与车板计划。",
+      "rule": "开发单辅料能按粒记数量，和按个的挂牌在同一张单据中分别保存。目录参考价不决定实物计量，禁止个粒互换。",
+      "source": "达兴0244 六张PR施工方案 B01–B04。既有生产实收、发料和原单读取中均有按粒计量的辅料，原报价按明确计价单位匹配技术用量。",
       "writes": [
-        "apps/api/src/production-platform/development-material-readiness.ts",
-        "apps/api/src/production-platform/development-task-blockers.ts",
-        "apps/api/src/production-platform/fixed-development-work.ts",
-        "apps/api/src/production-platform/journey-query.ts",
-        "apps/api/src/production-platform/order-time-operation-state.ts",
-        "tests/integration/order-time-requests-postgres.test.ts",
-        "tests/unit/development-material-readiness.test.ts"
+        "apps/web/src/development-document-fields.tsx",
+        "packages/contracts/src/digital-development.ts",
+        "tests/integration/auxiliary-catalog-native-browser-postgres.test.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/unit/workbench-creation-data.test.ts"
       ],
       "reads": [
-        "apps/api/src/production-platform/order-time-request-plan.ts",
-        "apps/api/src/production-platform/order-time-plan-repository.ts",
-        "apps/api/src/production-platform/development-sla-enrollment.ts",
-        "apps/api/src/production-platform/development-route-service.ts",
+        "apps/web/src/development-designer-correction.tsx",
+        "apps/web/src/workbench-material-amount.ts",
         "apps/api/src/production-platform/development-service.ts",
-        "apps/api/src/production-platform/journey-supervision.ts",
-        "apps/api/src/production-platform/fixed-development-adoption.ts",
-        "apps/web/src/task-workbench-sample.tsx",
-        "apps/web/src/digital-development-execution-panel.tsx"
+        "apps/api/src/production-platform/identity-service.ts",
+        "apps/api/src/production-platform/quotation-assembly.ts",
+        "apps/api/src/production-platform/development-full-pdf.ts",
+        "apps/api/src/production-platform/development-material-readiness.ts"
       ],
       "oldTests": [
-        "tests/unit/development-material-readiness.test.ts",
-        "tests/unit/order-time-framework-settings.test.ts",
+        "tests/integration/auxiliary-catalog-native-browser-postgres.test.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/unit/workbench-creation-data.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/integration/m01-production-statistics-postgres.test.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
         "tests/integration/order-time-requests-postgres.test.ts",
-        "tests/integration/digital-development-execution-postgres.test.ts",
-        "tests/integration/digital-journey-postgres.test.ts"
+        "tests/unit/workbench-material-amount.test.ts",
+        "tests/unit/quotation-material-unit.test.ts",
+        "tests/integration/fixed-timeline-native-browser-postgres.test.ts",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts"
       ],
-      "initialization": "无迁移、初始化或历史回填。既有采用版本及任务责任窗口保持原样，不写入推算的实收事实。",
-      "dateAndPermission": "保留必用且明确无实物时的缺日期拦截、面料规则、原工时和日历、设计师跟进及文员实收权限。仍以原任务真实可办理时点起算责任。",
-      "expectation": "修前同一草稿只改挂牌预计到料日即推迟试算两天。修后选填样板目标有无两种情况均按原路线排程，辅料单独显示到料风险，文员部分收仍挡车板，收齐后同一任务放行。",
+      "initialization": "不加迁移或种子。复用既有目录和材料字段。补正只填缺失值，已存个、米、条、箱及旧文本不回写，不推断换算。",
+      "dateAndPermission": "保留原设计师建单和订正权限、原文员实收、缺日期校验与板房计时。只改开发辅料数量单位集合，不动面料、价格或工时算法。",
+      "expectation": "修前目录允许元/粒，但建单只列个米条箱，提交校验拒绝粒。修后同单保存重开、补正、发布、报价、打印和文员逐项实收保留单位。合成单12粒×0.35=4.2、3个×0.8=2.4，纸样4粒和1个分别计1.4和0.8，错单位不套用；实收第一项仍阻断，第二项后同任务开放。隔离实办日志 SHA256 debed4b4806e821f2571d830e58e91d70125a9c124bcd474d363736b630778f3。共享站待验。",
       "checks": [
-        "fixed-unit",
-        "fixed-pg"
-      ]
-    },
-    {
-      "rule": "Journey 原入口须在全迁移后的空库独立运行，单独的 PG13 兼容性容器应能清理本套件的完整 schema。",
-      "source": "PR #1238 Full 49715997238 的 pg-1 兼容性步骤及 pg-3 共用 Journey 测试。",
-      "writes": [
-        "tests/integration/digital-journey-postgres.test.ts",
-        "scripts/ci/journey-pg13-regression.mjs"
-      ],
-      "reads": [
-        "scripts/test-resource-contract.mjs",
-        ".github/workflows/full-gate.yml",
-        "scripts/run-business-chain-gate.mjs"
-      ],
-      "oldTests": [
-        "tests/integration/digital-journey-postgres.test.ts"
-      ],
-      "initialization": "只在 Journey 自有测试 schema 新增合成 PD 客户和男装分组。独立 PG13 测试容器沿用 PG16 锁配额 128。",
-      "dateAndPermission": "测试日期、低权限数据库角色、业务校验、清理流程和性能限时不变。",
-      "expectation": "完整 pg-3 按冻结清单执行。另验 NODE_ENV=test node scripts/ci/journey-pg13-regression.mjs，原配置补客户后 38 项通过但清理失败，锁配额 128 后 38 项及清理均通过。PG13 独立日志 SHA-256 为 e53669961c0e67607dad568d3551f56580d78303c7db1f97b4094d92ac858ef4。",
-      "checks": [
-        "journey-pg3"
+        "units",
+        "pg",
+        "affected"
       ]
     }
   ]

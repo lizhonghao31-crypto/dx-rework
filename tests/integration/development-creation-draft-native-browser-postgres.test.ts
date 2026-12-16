@@ -1430,6 +1430,9 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     workbenchSheet:{version:1,styleName:'TEST 开发品名',brand:'TEST 原品牌',gender:'男装',boardType:'头版',processingSelected:true,referenceNote:'',
      sewingRows:[{rowId:randomUUID(),color:'黑',size:'M',quantity:2}]},files:[{attachmentId:await h.f.image(designer),kind:'款图'},{attachmentId:craftBoard,kind:'工艺开发板'}]});
    doc.materials=[{...doc.materials[0]!,materialId,name:'TEST 原主料',specification:'40支',supplier:'原供应商',width:'150',composition:'棉'}];
+   const buttonId=randomUUID();
+   doc.materials.push({...doc.materials[0]!,category:'辅料',label:'纽扣',materialId:buttonId,name:'TEST 原纽扣',
+    pricingUnit:'粒',unitPrice:'0.35',quantity:'',quantityUnit:''});
    const saved=await forms.save(designer,sourceId,{expectedVersion:0,document:doc},randomUUID());
    const published=await forms.publish(designer,sourceId,saved.version,randomUUID());
    await forms.saveWorkbenchBasics(designer,sourceId,{roundNumber:1,documentVersion:published.version,expectedRevision:0,brand:'TEST 原品牌',referenceNote:'TEST 原参考说明'},randomUUID());
@@ -1446,11 +1449,15 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const correction=form.getByRole('group',{name:'转正前补齐原开发资料',exact:true});
     await correction.waitFor();expect(await submit.isDisabled()).toBe(true);
     await correction.getByRole('textbox',{name:/TEST 原主料 备料数量/}).fill('500');
+    await correction.getByRole('textbox',{name:/TEST 原纽扣 备料数量/}).fill('12');
+    await correction.getByRole('combobox',{name:/TEST 原纽扣 数量单位/}).click();
+    await page.getByRole('option',{name:'粒',exact:true}).click();
     await correction.getByRole('textbox',{name:/本次订正理由/}).fill('TEST 同一原材料补齐真实数量');
     const updated=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith('/designer-correction'));
     await correction.getByRole('button',{name:'保存本轮资料订正',exact:true}).click();
     const response=await updated;expect(response.status(),await response.text()).toBe(200);
-    expect(response.request().postDataJSON()).toMatchObject({expectedDocumentVersion:published.version,materialQuantities:[{materialId,quantity:'500',quantityUnit:'米'}]});
+    expect(response.request().postDataJSON()).toMatchObject({expectedDocumentVersion:published.version,materialQuantities:[{materialId,quantity:'500',quantityUnit:'米'},
+      {materialId:buttonId,quantity:'12',quantityUnit:'粒'}]});
     await correction.waitFor({state:'hidden'});
     await form.getByRole('textbox',{name:'PO 1 正式款号 / PO',exact:true}).fill(style+'-PO');
     await form.getByRole('textbox',{name:'PO 1 颜色',exact:true}).fill('黑');
@@ -1471,9 +1478,11 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect((await forms.read(designer,sourceId)).document?.craftRequirements).toEqual(published.document?.craftRequirements);
     const exact=await forms.publishedVersion(designer,sourceId,1,published.version);
     expect(exact.document).toEqual(published.document);
+    expect(exact.document.materials[1]).toMatchObject({quantity:'',quantityUnit:'',pricingUnit:'粒',unitPrice:'0.35'});
     const current=await forms.read(designer,sourceId);
     expect(current).toMatchObject({roundNumber:1,version:published.version+1,document:{workbenchSheet:{referenceNote:'TEST 原参考说明'},
-     materials:[{materialId,quantity:'500',quantityUnit:'米'}],craftSteps:craftCoverageSteps,craftOrderConfirmed:true}});
+     materials:[{materialId,quantity:'500',quantityUnit:'米'},
+      {materialId:buttonId,quantity:'12',quantityUnit:'粒',pricingUnit:'粒',unitPrice:'0.35'}],craftSteps:craftCoverageSteps,craftOrderConfirmed:true}});
    }catch(error){await writeFile(join(h.evidence,'ui02-original-conversion-failure.txt'),await tab.page.locator('body').innerText());throw error;}
    finally{await tab.close();}
   }finally{await h.writeEvidence();await h.dispose();}
