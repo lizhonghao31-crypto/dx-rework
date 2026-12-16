@@ -1,194 +1,201 @@
 {
   "version": 1,
-  "base": "9bc0197c8f1825ba149923ac0796759b2d245600",
-  "sourceFingerprint": "a20cc06f9ead42ffe2ac4f204b05283d264349f3c8d1c997f42f83317c39617b",
+  "base": "8c3377649723081df75740a7902a2506241d5a96",
+  "sourceFingerprint": "97525de6138000f3c0b50a980efa7acfad3d0f37f939c9eea764798d565ff458",
   "checks": [
     {
       "id": "units",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/digital-task-deadline.test.ts tests/unit/order-time-responsibility-start.test.ts tests/unit/order-time-plan.test.ts tests/unit/sla-calculation.test.ts tests/unit/development-cycle.test.ts tests/unit/digital-sla-plan.test.ts tests/unit/development-responsibility-window.test.ts tests/unit/current-task-plan.test.ts tests/unit/order-time-reading.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/D1244/units.json",
-      "testedHead": "9bc0197c8f1825ba149923ac0796759b2d245600",
-      "sourceFingerprint": "a20cc06f9ead42ffe2ac4f204b05283d264349f3c8d1c997f42f83317c39617b",
-      "cwd": "/workspace/D1244",
-      "startedAt": "2026-12-16T14:25:20.641Z",
-      "endedAt": "2026-12-16T14:25:33.854Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/development-material-predecessor-timing.test.ts tests/unit/development-material-readiness.test.ts tests/unit/development-material-refresh.test.ts tests/unit/material-bulk-checks.test.ts tests/unit/material-verification.test.ts tests/unit/current-task-plan.test.ts tests/unit/journey-business-progress.test.ts tests/unit/journey-instance-replacement.test.ts tests/unit/journey-native-times.test.ts tests/unit/journey-sla-supervision.test.ts tests/unit/digital-task-deadline.test.ts tests/unit/order-time-responsibility-start.test.ts tests/unit/order-time-plan.test.ts tests/unit/sla-calculation.test.ts tests/unit/development-cycle.test.ts tests/unit/digital-sla-plan.test.ts tests/unit/development-responsibility-window.test.ts tests/unit/order-time-reading.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/D2244/units.json",
+      "testedHead": "e8f790a655057ada3c27dd999a9316c37812756c",
+      "sourceFingerprint": "97525de6138000f3c0b50a980efa7acfad3d0f37f939c9eea764798d565ff458",
+      "cwd": "/workspace/D2244",
+      "startedAt": "2026-12-16T15:21:21.199Z",
+      "endedAt": "2026-12-16T15:21:40.196Z",
       "exitCode": 0,
-      "passed": 202,
+      "passed": 289,
       "failed": 0,
       "skipped": 0,
-      "log": "D1244/units.log",
-      "logSha256": "1373439fffc41e57a60630831422cc188a756642ce4ff21939988d36067d5e43",
+      "log": "D2244/units.log",
+      "logSha256": "8267472b82407e1d8c8e7477e8e3a1ecb0ab8d9795852d14fa90b9cbb19fa513",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "32140b049c3f8e01dea71a5c7939bb0245d721c60c7ba0f5e7a8153293bbc862"
+          "sha256": "c53fcdfd794db1c788346cf89c451e064504ee7e1d3dbdbba2e4125cb15104ec"
         }
       ],
-      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，浏览器用 Chromium。计时、责任起点、本单计划、试算、开发周期与当前任务读取。"
+      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，浏览器用 Chromium。开发用料、当前任务、时效及进度单元回归。"
+    },
+    {
+      "id": "supply",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/development-amendment-postgres.test.ts tests/integration/digital-development-execution-postgres.test.ts tests/integration/development-sla-enrollment-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/D2244/supply.json",
+      "testedHead": "e8f790a655057ada3c27dd999a9316c37812756c",
+      "sourceFingerprint": "97525de6138000f3c0b50a980efa7acfad3d0f37f939c9eea764798d565ff458",
+      "cwd": "/workspace/D2244",
+      "startedAt": "2026-12-16T15:20:38.979Z",
+      "endedAt": "2026-12-16T15:22:33.384Z",
+      "exitCode": 0,
+      "passed": 69,
+      "failed": 0,
+      "skipped": 0,
+      "log": "D2244/supply.log",
+      "logSha256": "070426c02c1aaed716106538a2a11b6e2be2287fd43077117b32f2e72e370e4c",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "a8157ec51af5f8ac7bd8228ccae5cf4b3481eb85c74088207e162b70ea28f206"
+        }
+      ],
+      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，浏览器用 Chromium。资料补正、文员接回、旧核配和时效登记，面料质量复核保留原处理。"
     },
     {
       "id": "technical",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/development-technical-postgres.test.ts tests/integration/development-responsibility-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/D1244/technical.json",
-      "testedHead": "9bc0197c8f1825ba149923ac0796759b2d245600",
-      "sourceFingerprint": "a20cc06f9ead42ffe2ac4f204b05283d264349f3c8d1c997f42f83317c39617b",
-      "cwd": "/workspace/D1244",
-      "startedAt": "2026-12-16T14:24:30.825Z",
-      "endedAt": "2026-12-16T14:28:08.829Z",
+      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/development-technical-postgres.test.ts tests/integration/development-responsibility-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/D2244/technical.json",
+      "testedHead": "e8f790a655057ada3c27dd999a9316c37812756c",
+      "sourceFingerprint": "97525de6138000f3c0b50a980efa7acfad3d0f37f939c9eea764798d565ff458",
+      "cwd": "/workspace/D2244",
+      "startedAt": "2026-12-16T15:20:30.973Z",
+      "endedAt": "2026-12-16T15:25:25.034Z",
       "exitCode": 0,
       "passed": 57,
       "failed": 0,
       "skipped": 0,
-      "log": "D1244/technical.log",
-      "logSha256": "fef13fd47846dd5d89a039965812f998856c0533ff4b56bc0bfd507e2d25cab1",
+      "log": "D2244/technical.log",
+      "logSha256": "fdbb97516c5d057b5ac56976f4329ef9bcbfab5cfd778843db087e08ef4e89a6",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "13df4151006a597b492e41d9d571498a8d2c20c8edb4f85e9b57d7d381e0b2f1"
+          "sha256": "22402cd5ce1e1da3eb869aec51d2e5b482b46d63c0cbca748983ada17aadd705"
         }
       ],
-      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，浏览器用 Chromium。开发技术与责任全文件。补做实办覆盖默认30分钟、本单50分钟、60%临期、跨北京周日、提醒开关、去重、撤销与核实完工时刻及原设计确认计件。"
-    },
-    {
-      "id": "enroll",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/development-sla-enrollment-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/D1244/enroll.json",
-      "testedHead": "9bc0197c8f1825ba149923ac0796759b2d245600",
-      "sourceFingerprint": "a20cc06f9ead42ffe2ac4f204b05283d264349f3c8d1c997f42f83317c39617b",
-      "cwd": "/workspace/D1244",
-      "startedAt": "2026-12-16T14:26:00.816Z",
-      "endedAt": "2026-12-16T14:26:23.592Z",
-      "exitCode": 0,
-      "passed": 17,
-      "failed": 0,
-      "skipped": 0,
-      "log": "D1244/enroll.log",
-      "logSha256": "c1c8fdcd3c95f00f7b54c82e1dbeb2ea6cb2e8347464f0b1572e41c1f11d3a5d",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "7a64094248d7fbe02477b0308f5f7aa808d3730e211892321dc136ea8839b58a"
-        }
-      ],
-      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，浏览器用 Chromium。开发时效登记及历史来源隔离。"
+      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，浏览器用 Chromium。开发技术与责任全文件。两次补收都保留正常待办和实收条件，不产生原核配时限。覆盖 D1 补做及计件，M05 在第二轮重做纸样时沿用上轮确切的补收依据并核实纸样起点及截止。"
     },
     {
       "id": "reading",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/order-time-reading-postgres.test.ts tests/integration/sla-calculation-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/D1244/reading.json",
-      "testedHead": "9bc0197c8f1825ba149923ac0796759b2d245600",
-      "sourceFingerprint": "a20cc06f9ead42ffe2ac4f204b05283d264349f3c8d1c997f42f83317c39617b",
-      "cwd": "/workspace/D1244",
-      "startedAt": "2026-12-16T14:32:05.592Z",
-      "endedAt": "2026-12-16T14:34:12.652Z",
+      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/current-task-plan-postgres.test.ts tests/integration/order-time-reading-postgres.test.ts tests/integration/sla-calculation-postgres.test.ts tests/integration/journey-fact-model-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/D2244/reading.json",
+      "testedHead": "e8f790a655057ada3c27dd999a9316c37812756c",
+      "sourceFingerprint": "97525de6138000f3c0b50a980efa7acfad3d0f37f939c9eea764798d565ff458",
+      "cwd": "/workspace/D2244",
+      "startedAt": "2026-12-16T15:20:34.479Z",
+      "endedAt": "2026-12-16T15:25:15.238Z",
       "exitCode": 0,
-      "passed": 32,
+      "passed": 57,
       "failed": 0,
       "skipped": 0,
-      "log": "D1244/reading.log",
-      "logSha256": "7c666d182f511fa805490c28c1c3621391acfa1a72967daed3389485ed1b7a8c",
+      "log": "D2244/reading.log",
+      "logSha256": "95e4b080ef809f9af2724a669b889609286664330355ee9c931be30b7fe070ca",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "625df37bdc6203a2c6d2fc255fca20badb7694fbb62aeb4895a3831556f580e1"
+          "sha256": "89a911161b546abbaeb0dbbf0ce013d7ff1b80643c847a9fc80b6d40bd2a16cb"
         }
       ],
-      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，浏览器用 Chromium。本单时间读取与时效试算全文件。"
+      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，浏览器用 Chromium。任务计划、订单时间、时效演算及进度事实回归。"
     },
     {
-      "id": "current",
+      "id": "protocol",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/current-task-plan-browser-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/D1244/current.json",
-      "testedHead": "9bc0197c8f1825ba149923ac0796759b2d245600",
-      "sourceFingerprint": "a20cc06f9ead42ffe2ac4f204b05283d264349f3c8d1c997f42f83317c39617b",
-      "cwd": "/workspace/D1244",
-      "startedAt": "2026-12-16T14:31:39.464Z",
-      "endedAt": "2026-12-16T14:34:43.959Z",
+      "command": "node --test scripts/ci/*.test.mjs",
+      "testedHead": "e8f790a655057ada3c27dd999a9316c37812756c",
+      "sourceFingerprint": "97525de6138000f3c0b50a980efa7acfad3d0f37f939c9eea764798d565ff458",
+      "cwd": "/workspace/D2244",
+      "startedAt": "2026-12-16T15:20:48.121Z",
+      "endedAt": "2026-12-16T15:21:21.191Z",
       "exitCode": 0,
-      "passed": 9,
+      "passed": 386,
       "failed": 0,
       "skipped": 0,
-      "log": "D1244/current.log",
-      "logSha256": "1b0688726f4177e8628fcb719d11762f6107e4d8f06d6237f213b4e33a42102b",
+      "log": "D2244/protocol.tap",
+      "logSha256": "f63606d07a73c44c18b9d9ceca88305c462c933f7ebd5b608af9bac9f6d1f119",
       "resultReports": [
         {
-          "format": "vitest-json",
-          "sha256": "d3bcfc7e03997f2b97ce204e46ae43177a6c956755b63b26b2f14dc5b964201d"
+          "format": "node-tap",
+          "sha256": "f63606d07a73c44c18b9d9ceca88305c462c933f7ebd5b608af9bac9f6d1f119"
         }
       ],
-      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，浏览器用 Chromium。当前任务计划原生浏览器全文件。"
-    },
-    {
-      "id": "crafts",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts --maxWorkers=1 tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/D1244/crafts.json",
-      "testedHead": "9bc0197c8f1825ba149923ac0796759b2d245600",
-      "sourceFingerprint": "a20cc06f9ead42ffe2ac4f204b05283d264349f3c8d1c997f42f83317c39617b",
-      "cwd": "/workspace/D1244",
-      "startedAt": "2026-12-16T14:31:26.621Z",
-      "endedAt": "2026-12-16T14:35:19.221Z",
-      "exitCode": 0,
-      "passed": 5,
-      "failed": 0,
-      "skipped": 0,
-      "log": "D1244/crafts.log",
-      "logSha256": "eee24f91d4422f2381447fce910831af2812e7d5b10381308d0bd3a09d45d3f6",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "1153237ac47ca4767039818a82f82870ddf170081de3cdb3efd6233c27645b31"
-        }
-      ],
-      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，浏览器用 Chromium。工艺报价原生浏览器全文件。"
+      "context": "首次 Light 49830181129 报告时间来源清单变化。核对新增业务时钟只查原单当时规则，以及创建事件只多记实收依据，刷新两处登记。原 CI 协议全文件通过。"
     }
   ],
   "rules": [
     {
-      "rule": "同单本轮本次补做完工后，补做尾查按原生真实完成时刻和本单适用尾查标准计时。沿用原日历和提醒，试算读取已采用的本次时段。",
-      "source": "Eric 审定 0244 D1 补做尾查。只修本次补做尾查的依据和时效，不改辅料补收和其他岗位规则。",
+      "rule": "原核配已通过且本轮只剩明确不独立计时的辅料补收时，不给文员重套核配时限。面料、资料、混合问题沿原规则。",
+      "source": "Eric 批准 0244 D2。仅修辅料补收的计时和首核归属，预计日、实收、车板阻断和放行保持 A 的规则。",
       "writes": [
-        "apps/api/src/production-platform/development-cycle-evidence.ts",
-        "apps/api/src/production-platform/development-technical-service.ts",
+        "apps/api/src/production-platform/current-task-plan-targets.ts",
+        "apps/api/src/production-platform/development-accessory-supplement.ts",
+        "apps/api/src/production-platform/development-execution-service.ts",
+        "apps/api/src/production-platform/development-material-reopen.ts",
+        "apps/api/src/production-platform/development-sla-evidence.ts",
+        "apps/api/src/production-platform/development-supply.ts",
+        "apps/api/src/production-platform/development-task-timing.ts",
+        "apps/api/src/production-platform/journey-query.ts",
+        "apps/api/src/production-platform/journey-task-summary.ts",
+        "apps/api/src/production-platform/order-time-native-timing.ts",
         "apps/api/src/production-platform/sla-calculation-service.ts",
         "apps/api/src/production-platform/task-service.ts",
+        "tests/integration/development-amendment-postgres.test.ts",
         "tests/integration/development-technical-postgres.test.ts"
       ],
       "reads": [
-        "apps/api/src/production-platform/order-time-native-timing.ts",
-        "apps/api/src/production-platform/fixed-timeline-targets.ts",
-        "apps/web/src/development-technical-workspace.tsx",
-        "packages/domain/src/sla-calculation.ts",
-        "apps/api/migrations/0241_release_recovery_structure.sql"
+        "apps/api/src/production-platform/development-material-readiness.ts",
+        "apps/api/src/production-platform/development-material-check-rules.ts",
+        "apps/api/src/production-platform/development-accessory-receipts.ts",
+        "apps/api/src/production-platform/fixed-development-work.ts",
+        "apps/api/src/production-platform/notification-service.ts",
+        "apps/api/src/production-platform/journey-business-progress.ts",
+        "apps/api/src/production-platform/journey-display.ts",
+        "apps/api/src/todos/sla-presentation.ts"
       ],
       "oldTests": [
-        "tests/integration/development-technical-postgres.test.ts",
+        "tests/integration/current-task-plan-postgres.test.ts",
+        "tests/integration/development-amendment-postgres.test.ts",
         "tests/integration/development-responsibility-postgres.test.ts",
         "tests/integration/development-sla-enrollment-postgres.test.ts",
-        "tests/integration/sla-calculation-postgres.test.ts",
+        "tests/integration/development-technical-postgres.test.ts",
+        "tests/integration/digital-development-execution-postgres.test.ts",
+        "tests/integration/journey-fact-model-postgres.test.ts",
         "tests/integration/order-time-reading-postgres.test.ts",
-        "tests/integration/current-task-plan-browser-postgres.test.ts",
-        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
-        "tests/unit/digital-task-deadline.test.ts"
+        "tests/integration/sla-calculation-postgres.test.ts",
+        "tests/unit/current-task-plan.test.ts",
+        "tests/unit/development-cycle.test.ts",
+        "tests/unit/development-material-predecessor-timing.test.ts",
+        "tests/unit/development-material-readiness.test.ts",
+        "tests/unit/development-material-refresh.test.ts",
+        "tests/unit/development-responsibility-window.test.ts",
+        "tests/unit/digital-sla-plan.test.ts",
+        "tests/unit/digital-task-deadline.test.ts",
+        "tests/unit/journey-business-progress.test.ts",
+        "tests/unit/journey-instance-replacement.test.ts",
+        "tests/unit/journey-native-times.test.ts",
+        "tests/unit/journey-sla-supervision.test.ts",
+        "tests/unit/material-bulk-checks.test.ts",
+        "tests/unit/material-verification.test.ts",
+        "tests/unit/order-time-plan.test.ts",
+        "tests/unit/order-time-reading.test.ts",
+        "tests/unit/order-time-responsibility-start.test.ts",
+        "tests/unit/sla-calculation.test.ts"
       ],
       "newTests": [
+        "tests/integration/development-amendment-postgres.test.ts",
         "tests/integration/development-technical-postgres.test.ts"
       ],
-      "initialization": "隔离 PostgreSQL，原技术证据、补做派工和本单安排使用合成样本与可控时钟。无迁移或历史回填。",
-      "dateAndPermission": "只沿同单同轮同问题的真实完工和已核实时间。原经办、待办权限、提醒开关、计件批准条件不变。撤销可信起点则不推算期限。",
-      "expectation": "修前尾查已可办却无截止，跨周日演算与真实时段相差一天。修后首次激活即保留起点和采用依据，跨日临期和截止与提醒、试算一致，重复提交只建一条。现场待验。",
+      "initialization": "隔离 PostgreSQL，原开发单发布、核配与两项欠辅料分批补收，保留旧核配及补正样本。无迁移或回填。",
+      "dateAndPermission": "任务创建事件保存本轮实收用途。保留本人任务和车板开工门槛，正常核配与补正不变。",
+      "expectation": "原核配12时截止，修前12:10、13:00补收各错报一次逾期，修后只有就绪，待办、截止及实收交接一致。合并后待三项统一现场复核。",
       "checks": [
         "units",
+        "supply",
         "technical",
-        "enroll",
         "reading",
-        "current",
-        "crafts"
+        "protocol"
       ]
     }
   ]

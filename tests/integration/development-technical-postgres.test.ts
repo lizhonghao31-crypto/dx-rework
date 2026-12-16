@@ -1007,8 +1007,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(afterDate.state).toBe('pending');
   expect(materialBlockers(afterDate)).toEqual(materialBlockers(waiting));
 
+  const initial=await tasks.read(clerk,p.checkTaskId),notices=new DigitalProductionNotificationService(f.db);
+  expect(initial.dueAt).not.toBeNull();
   const saveSupplement=async(priorTaskId:string,arrived:readonly string[])=>{
    const check=await execution.supplementCheck(clerk,p.sourceId,priorTaskId,randomUUID());
+   expect(await execution.supplementCheck(clerk,p.sourceId,priorTaskId,randomUUID())).toEqual(check);
+   expect(await tasks.read(clerk,check.taskId)).toMatchObject({state:'ready',dueAt:null,warningAt:null});
+   expect(await notices.todo(clerk,check.taskId)).toMatchObject({dueAt:null,timing:{status:'unlimited'}});
+   expect(await notices.todo(p.designer,check.taskId)).toBeNull();
    const state=await execution.read(clerk,p.sourceId);
    const items=[p.materialId,firstAccessory!,secondAccessory!].map(materialId=>({materialId,physical:materialId===p.materialId||arrived.includes(materialId),quantity:true,color:true,specification:true}));
    const note='TEST文员核对本轮材料，仍未到的辅料按原预计跟进';
@@ -1035,6 +1041,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(await received()).toEqual(new Set([firstAccessory]));
   expect((await readSewing()).state).toBe('pending');
   await second.submit();
+  expect(await tasks.read(clerk,p.checkTaskId)).toMatchObject({enteredAt:initial.enteredAt,dueAt:initial.dueAt,completedAt:initial.completedAt});
+  for(const receipt of [first,second]){
+   const revisions=await f.db.query('SELECT due_at,warning_at,sla_basis FROM digital_production_deadline_revisions WHERE task_id=$1',[receipt.taskId]);
+   expect(revisions.rows.length).toBeGreaterThan(0);
+   for(const revision of revisions.rows)expect(revision).toMatchObject({due_at:null,warning_at:null,sla_basis:{parameterKey:'development_accessories',seconds:null,notificationEnabled:false}});
+  }
   expect(await accessoryReadiness()).toEqual([true,true]);
   expect(await received()).toEqual(new Set([firstAccessory,secondAccessory]));
   expect(await readSewing()).toMatchObject({state:'ready',assigneeId:p.worker.actorId});
@@ -1042,6 +1054,18 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await execution.recordUploadPurpose(p.worker,p.sourceId,photo,'车板成果',sewing.taskId);
   await execution.route(p.worker,p.sourceId,{taskId:sewing.taskId,note:'TEST actual sewing after both accessory checks',result:'通过',craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null,attachmentIds:[photo]},randomUUID());
   expect((await readSewing()).state).toBe('completed');
+  // An explicitly inherited receipt may enable a later paper round without
+  // replacing the original round's timed check or starting before publication.
+  const firstDocument=await forms.read(p.designer,p.sourceId);
+  const revision={basedOnRound:1,document:{...firstDocument.document!,instructions:'TEST 新一轮重做纸样，沿用实收'},origin:'客户新增要求' as const,customerComment:'',internalProblem:'',explanation:'',
+   categories:['尺寸' as const],affectedNodes:['纸样' as const,'裁板' as const,'车板' as const],outputKind:'整件样板' as const,
+   boardBrief:{basisVersion:firstDocument.version,note:'TEST 原轮材料已齐',references:[],uploads:[]}};
+  expect((await readDevelopmentRevisionPlan(f.db,p.sourceId,revision,firstDocument.document!)).inherited.development_materials?.taskId).toBe(second.taskId);
+  await historicalBoardPublicationFixture(f.db,p.designer,p.sourceId,revision);
+  const paper=(await execution.read(f.root,p.sourceId)).tasks.find(t=>t.routeVersion===2&&t.taskKind==='development_pattern')!;
+  const publishedAt=(await f.db.query('SELECT published_at FROM digital_development_rounds WHERE source_id=$1 AND round_number=2',[p.sourceId])).rows[0].published_at.toISOString();
+  expect(paper.enteredAt).toBe(publishedAt);
+  expect(paper.dueAt).not.toBeNull();
  });
  it('PR03 retains completed material verification on a supervisor sewing-only remake while prices stay hidden and persisted',async()=>{
   const p=await sampleToTail({automatic:true}),supervisor=person('pattern-room-supervisor');

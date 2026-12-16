@@ -1,3 +1,4 @@
+import {accessoryReceiptSql,readAccessoryReceipt} from './development-accessory-supplement.js';
 import type {Pool,PoolClient} from 'pg';
 import type {BusinessTime,BusinessTimeScope} from '@dx-rework/domain/business-clock';
 import type {DigitalTaskCurrentPlan} from '@dx-rework/contracts/digital-production-tasks';
@@ -64,7 +65,7 @@ async function nativeRoundBinding(db:Pick<Pool|PoolClient,'query'>,task:Task,sav
  const kinds=task.kind==='development_material_recheck'||task.kind==='development_materials'?['development_materials','development_material_recheck']:[task.kind];
  const peers=(await db.query(`SELECT t.task_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id)
   LEFT JOIN LATERAL(SELECT r.sla_basis FROM digital_production_deadline_revisions r WHERE r.task_id=t.task_id ORDER BY revision_id DESC LIMIT 1) adopted ON true
-  WHERE a.source_id=$1 AND t.route_version=$2 AND t.route_instance_id=$3 AND a.task_kind=ANY($4::text[]) AND t.state<>'cancelled'
+  WHERE a.source_id=$1 AND t.route_version=$2 AND t.route_instance_id=$3 AND a.task_kind=ANY($4::text[]) AND NOT ${accessoryReceiptSql('t')} AND t.state<>'cancelled'
    AND ($5::text IS NULL OR adopted.sla_basis->'basis' @> jsonb_build_array('craft-step:'||$5::text))
    AND NOT EXISTS(SELECT 1 FROM digital_production_task_events e WHERE e.task_id=t.task_id AND e.event_kind='material_returned')
    AND NOT EXISTS(SELECT 1 FROM digital_development_route_facts f WHERE f.task_id=t.task_id AND f.kind='尾查退回')`,[task.resource.id,task.round,task.routeRef,kinds,task.stepRef])).rows;
@@ -79,6 +80,7 @@ async function nativeRoundBinding(db:Pick<Pool|PoolClient,'query'>,task:Task,sav
  * confirmed P, never an executable Journey, another work or a historical/latest
  * kind fallback. The original fixed-B read supplies the captured binding. */
 export async function currentTaskPlanTargets(db:Pick<Pool|PoolClient,'query'>,task:Task,time:BusinessTime,binding?:FixedTaskWorkBinding):Promise<DigitalTaskCurrentPlan>{
+ if(task.kind==='development_material_recheck'&&await readAccessoryReceipt(db,task.taskId))return unavailable('本轮辅料补收不单独计时',undefined,'not_applicable');
  if(task.retired||task.state==='cancelled')return unavailable('原任务已退出当前有效范围',undefined,'not_applicable');
  const repository=new OrderTimePlanRepository(db);
  if(!await repository.available())return unavailable('本单尚无已生效的当前计划');

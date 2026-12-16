@@ -1,3 +1,4 @@
+import {continuedAccessoryReceipt} from './development-accessory-supplement.js';
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import {developmentReturnNeed,type DevelopmentReturnIssue} from '@dx-rework/contracts/digital-development-amendments';
@@ -32,7 +33,7 @@ export async function reopenDevelopmentMaterials(db:PoolClient,pool:Pool,actor:T
  if(active.length)fail('本轮已有其他补正或核料待办，请先重新读取并办理当前任务，未重复建立核料');
  const occurrence=Number((await db.query(`SELECT coalesce(max(t.occurrence),0)+1 AS n FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1 AND a.task_kind='development_material_recheck'`,[sourceId])).rows[0].n);
  const assignee=check.assignee_id&&await policy.activeRole(check.assignee_id,'development_clerk')?check.assignee_id:await policy.activeRole(actor.actorId,'development_clerk')?actor.actorId:null;
- const next=await new DigitalProductionTaskService(pool).createWithClient(db,actor,{resource:{kind:'source',id:sourceId},authorizingTaskId:input.taskId,kind:'development_material_recheck',routeId:check.route_instance_id,routeVersion:current.roundNumber,occurrence,assigneeId:assignee});
+ const next=await new DigitalProductionTaskService(pool).createWithClient(db,actor,{resource:{kind:'source',id:sourceId},authorizingTaskId:input.taskId,kind:'development_material_recheck',accessoryReceipt:await continuedAccessoryReceipt(db,requirements),routeId:check.route_instance_id,routeVersion:current.roundNumber,occurrence,assigneeId:assignee});
  const supplemental=Boolean((await db.query(`SELECT 1 FROM digital_development_execution_facts WHERE source_id=$1 AND task_id=$2 AND kind='补料复核' AND payload->>'supplemental'='true'`,[sourceId,input.taskId])).rowCount);
  await db.query(`UPDATE digital_production_tasks SET state='cancelled',blocked_reason='文员已主动接回用途重核，原补正／补料记录保留',terminal_recorded_at=CURRENT_TIMESTAMP WHERE task_id=$1`,[input.supplyTaskId]);
  await db.query(`INSERT INTO digital_production_task_events(event_id,task_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,payload) VALUES($1,$2,'source',$3,'cancelled',$4,CURRENT_TIMESTAMP,'现场登记',$5)`,[randomUUID(),input.supplyTaskId,sourceId,actor.actorId,JSON.stringify({reason:'clerk_material_recheck',nextTaskId:next.taskId,note:input.note})]);

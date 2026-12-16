@@ -1,3 +1,4 @@
+import {continuedAccessoryReceipt} from './development-accessory-supplement.js';
 import {createHash,randomUUID} from "node:crypto";
 import type {Pool,PoolClient} from "pg";
 import type {DevelopmentDocument} from "@dx-rework/contracts/digital-development";
@@ -81,7 +82,7 @@ export async function submitDevelopmentSupply(db:PoolClient,pool:Pool,actor:Trus
   WHERE a.source_id=$1 AND t.route_version=$2 AND a.task_kind IN ('development_materials','development_material_recheck')
   ORDER BY (t.task_id=$3::uuid) DESC,t.created_at DESC LIMIT 1`,[sourceId,task.route_version,requirements?.checkTaskId??null])).rows[0]?.assignee_id;
  const occurrence=Number((await db.query("SELECT GREATEST(COALESCE(max(t.occurrence),0)+1,$2::integer) AS n FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1 AND a.task_kind='development_material_recheck'",[sourceId,task.occurrence+1])).rows[0].n);
- const tasks=new DigitalProductionTaskService(pool),next=await tasks.createWithClient(db,actor,{resource:{kind:"source",id:sourceId},authorizingTaskId:taskId,kind:"development_material_recheck",routeId:task.route_instance_id,routeVersion:task.route_version,occurrence,assigneeId:clerk&&await policy.activeRole(clerk,"development_clerk")?clerk:null});
+ const tasks=new DigitalProductionTaskService(pool),next=await tasks.createWithClient(db,actor,{resource:{kind:"source",id:sourceId},authorizingTaskId:taskId,kind:"development_material_recheck",accessoryReceipt:await continuedAccessoryReceipt(db,requirements),routeId:task.route_instance_id,routeVersion:task.route_version,occurrence,assigneeId:clerk&&await policy.activeRole(clerk,"development_clerk")?clerk:null});
  const supplemental=Boolean((await db.query("SELECT 1 FROM digital_development_execution_facts WHERE source_id=$1 AND task_id=$2 AND kind='补料复核' AND payload->>'supplemental'='true'",[sourceId,taskId])).rowCount);
  if(supplemental||receiptMaterialIds.length)await db.query("INSERT INTO digital_development_execution_facts(fact_id,source_id,task_id,kind,payload,actor_id) VALUES($1,$2,$3,'补料复核',$4,$5)",[randomUUID(),sourceId,next.taskId,JSON.stringify({
   priorTaskId:taskId,...(supplemental?{supplemental:true,note:"补充核验本轮材料"}:{}),...(receiptMaterialIds.length?{receiptMaterialIds,receiptDocumentVersion:sheet!.version}:{}),

@@ -1,3 +1,4 @@
+import {accessoryReceiptSql} from './development-accessory-supplement.js';
 import {attachDevelopmentRegistrations,developmentResponsibilityWindow,developmentReadyCorrectionSql,developmentNativeReadySql} from './development-responsibility-window.js';
 import {developmentCraftInstances,craftInstanceAggregates,continuingCraftPlanInstances,type CraftPlanContinuation} from './development-craft-instance-evidence.js';
 import {boardRevisionAvailable} from './development-board-revision-route.js';
@@ -79,7 +80,7 @@ export async function developmentSlaEvidence(db: DB, sourceId: string, time: Bus
     LEFT JOIN LATERAL(SELECT r.* FROM digital_production_deadline_revisions r WHERE r.task_id=t.task_id
       ORDER BY CASE WHEN t.state='completed' AND r.reason='completion' THEN 0 ELSE 1 END,r.revision_id DESC LIMIT 1)d ON true
     LEFT JOIN LATERAL(SELECT r.entered_at,r.due_at,r.warning_at,r.sla_basis FROM digital_production_deadline_revisions r WHERE r.task_id=t.task_id ORDER BY r.revision_id DESC LIMIT 1)current_window ON true
-    WHERE a.source_id=$1 ORDER BY t.route_version,t.created_at,t.task_id`, [sourceId])).rows;
+    WHERE a.source_id=$1 AND NOT ${accessoryReceiptSql('t')} ORDER BY t.route_version,t.created_at,t.task_id`, [sourceId])).rows;
   await attachDevelopmentRegistrations(db,rows);
   const responsibility=(row:typeof rows[number])=>developmentResponsibilityWindow({...row,entered_at:Object.hasOwn(row,'task_entered_at')?row.task_entered_at:row.entered_at},Object.hasOwn(row,'instance_entered_at')?row.instance_entered_at:row.entered_at,Object.hasOwn(row,'instance_sla_basis')?row.instance_sla_basis:row.sla_basis,rows);
   const responsibilityBasis=(row:typeof rows[number])=>row.instance_sla_basis??row.sla_basis;
