@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {digitalSlaDefaults} from '@dx-rework/contracts/digital-sla';
+import {digitalSlaDefaults,resolveDigitalSlaSnapshot} from '@dx-rework/contracts/digital-sla';
 import {DEVELOPMENT_CYCLE_DEFAULTS} from '@dx-rework/contracts/digital-development-technical';
 import {SERIES_MILESTONE_OFFSETS,SeriesMilestoneOffsetsSchema} from '@dx-rework/contracts/digital-series-plan';
 import {orderTimeConfigurationFromLegacy,prepareTimeFrameworkConfiguration,OrderTimeConfigurationSchema} from '@dx-rework/contracts/order-time-settings';
@@ -36,6 +36,47 @@ describe('explicit three-layer company standard and original development graph',
   next.nodes.development_positioning={...next.nodes.development_positioning!,minutes:180};
   expect(prepareTimeFrameworkConfiguration(next).nodes.development_positioning?.minutes).toBe(180);
   expect(OrderTimeConfigurationSchema.safeParse({...next,nodes:{...next.nodes,development_confirmation:legacy().nodes.development_confirmation}}).success).toBe(false);
+ });
+ it.each(['免洗','外洗'] as const)('keeps untimed accessories out of the embroidery graph (%s) while respecting the sewing arrival bound',washing=>{
+  const initial=inputs(),steps=[{craftKind:'embroidery' as const,sequence:1,stepId:'TEST embroidery'}];
+  const build=(accessories:boolean)=>fixedDevelopmentWork(initial,'TEST source',1,[
+   'development_pattern','development_cutting','development_craft_dispatch','development_embroidery','development_craft_confirmation','development_sewing',
+   ...(washing==='外洗'?['development_pre_wash_check','development_washing_dispatch','development_washing'] as const:[]),'development_tail_check','development_confirmation',
+  ],steps,false,washing,accessories);
+  const result=build(true);
+  expect(result).toEqual(build(false));
+  const targets=fixedTimelineForward(result.work,{precision:'instant',value:'2026-11-02T08:00:00+08:00',source:'TEST start'},
+   {development_sewing:{precision:'instant',value:'2026-11-20T08:00:00+08:00',source:'TEST latest arrival'}});
+  expect(targets.find(t=>t.id==='development_sewing')?.start.at).toBe('2026-11-20T00:00:00.000Z');
+  expect(targets.find(t=>t.id==='development_confirmation')?.end.at).toBeTruthy();
+ });
+ it('keeps zero, timed overrides and missing work or rule evidence distinct',()=>{
+  const initial=inputs(),plan=initial.data.orderTimePlan!,key='development_accessories';
+  const build=()=>fixedDevelopmentWork(initial,'TEST source',1,['development_cutting','development_sewing'],[],false,'免洗',true).work;
+  for(const minutes of [0,90]){
+   plan.overrides[key]={kind:'forecast',minutes,calendar:'continuous',reminder:{enabled:false,percent:70}};
+   expect(build().find(row=>row.id===key)).toMatchObject({minutes,planningParameterRef:expect.stringContaining(':order:'+key)});
+   expect(build().find(row=>row.id==='development_sewing')?.dependsOn).toContain(key);
+  }
+  delete plan.overrides[key];
+  plan.company.nodes.development_cutting!.minutes=null;
+  const targets=fixedTimelineForward(build(),{precision:'instant',value:'2026-11-02T08:00:00+08:00',source:'TEST start'});
+  expect(targets.find(t=>t.id==='development_sewing')!.end.at).toBeNull();
+  delete plan.company.nodes[key];
+  expect(build().find(row=>row.id===key)).toMatchObject({minutes:null,planningParameterRef:null});
+ });
+ it('honours an explicit unlimited SLA in the split settings calculator only when no duration was adopted',()=>{
+  const initial=inputs(),key='development_accessories';
+  delete initial.data.orderTimePlan;
+  const build=()=>fixedDevelopmentWork(initial,'TEST source',1,['development_sewing'],[],false,'免洗',true).work.find(row=>row.id===key);
+  expect(build()?.minutes).toBeNull();
+  initial.data.unified.values=resolveDigitalSlaSnapshot({version:1,values:digitalSlaDefaults()});
+  expect(build()).toBeUndefined();
+  for(const minutes of [null,0,90]){
+   initial.data.planning={standardRef:'TEST planning',version:1,values:{[key]:{minutes,calendar:'continuous'}}};
+   if(minutes===null)expect(build()).toBeUndefined();
+   else expect(build()).toMatchObject({minutes,planningParameterRef:'TEST planning:'+key});
+  }
  });
  it('positions after pattern in parallel with cutting and joins before the first craft, without double counting',()=>{
   const initial=inputs();initial.data.orderTimePlan!.company.stageBufferMinutes=0;
