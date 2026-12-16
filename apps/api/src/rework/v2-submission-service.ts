@@ -1,3 +1,4 @@
+import {activeReworkFactory,originalCraftSupplierId} from "./original-craft-supplier.js";
 import { createHash } from "node:crypto";
 
 import type { ReworkOrderResponse, SubmitReworkOrder } from "@dx-rework/contracts";
@@ -192,7 +193,7 @@ export class ReworkV2SubmissionService {
       throw new ApplicationError("VALIDATION_ERROR", "加工厂承担整查费用时必须选择外发加工厂", 400);
     }
     await this.ensureActiveMerchandiser(client, current.merchandiser_user_id);
-    await this.ensureFactoryStillAvailable(client, factoryFromRow(current));
+    await this.ensureFactoryStillAvailable(client, factoryFromRow(current), originalCraftSupplierId(current));
     const attachmentIds = await this.attachmentIds(client, reworkOrderId);
     if (kind === "qc_rework"){
       const hasOriginalReport=attachmentIds.length===0&&(originalGarment?(await client.query<{ready:boolean}>(
@@ -309,15 +310,10 @@ export class ReworkV2SubmissionService {
     }
   }
 
-  private async ensureFactoryStillAvailable(client: PoolClient, factory: FactoryState): Promise<void> {
+  private async ensureFactoryStillAvailable(client: PoolClient, factory: FactoryState, originalId: string | null): Promise<void> {
     if (!factory) throw new ApplicationError("VALIDATION_ERROR", "请选择加工厂", 400);
     if (factory.type === "own_factory") return;
-    const result = await client.query(
-      `SELECT 1 FROM current_supplier_catalog
-       WHERE supplier_id=$1 AND supplier_type='factory' AND active=true`,
-      [factory.supplierId],
-    );
-    if (!result.rows[0]) {
+    if (!await activeReworkFactory(client,factory.supplierId,originalId)) {
       throw new ApplicationError("NOT_FOUND", "草稿中的加工厂已停用，请重新选择", 404);
     }
   }

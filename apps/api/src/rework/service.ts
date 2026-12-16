@@ -1,3 +1,4 @@
+import {activeReworkFactory,originalCraftSupplierId} from "./original-craft-supplier.js";
 import {reworkTransitionRejection} from "../platform/business-rejection-guidance.js";
 import {linkDigitalRework} from "../production-platform/receiving-link-adapter.js";
 import {linkNewDigitalChild} from "../production-platform/child-link-repository.js";
@@ -311,7 +312,7 @@ export class ReworkInitiationService {
       const merchandiserUserId=craft?craft.source.merchandiserId:garment?garment.merchandiserId:input.merchandiserUserId??null;
       const factoryInput=craft?(originalCraft?.execution==="factory"?{type:"supplier" as const,supplierId:craft.evidence.factoryId}:{type:"own_factory" as const}):
         garment?.factorySupplierId?{type:'supplier' as const,supplierId:garment.factorySupplierId}:input.processingFactory??null;
-      const factory = await this.resolveFactory(client, factoryInput);
+      const factory = await this.resolveFactory(client, factoryInput, craft?.evidence.factoryId??null);
       if (merchandiserUserId) {
         await this.ensureActiveMerchandiser(client, merchandiserUserId);
       }
@@ -495,7 +496,7 @@ export class ReworkInitiationService {
       if (merchandiserUserId) await this.ensureActiveMerchandiser(client, merchandiserUserId);
       const factory = input.processingFactory === undefined
         ? factoryFromRow(current)
-        : await this.resolveFactory(client, input.processingFactory);
+        : await this.resolveFactory(client, input.processingFactory, originalCraftSupplierId(current));
       const exactCraft=Boolean(current.source_craft_qc_check_id);
       if (
         (current.source_receiving_batch_id||exactCraft)
@@ -935,7 +936,7 @@ export class ReworkInitiationService {
       if (current.merchandiser_user_id) {
         await this.ensureActiveMerchandiser(client, current.merchandiser_user_id);
       }
-      await this.ensureFactoryStillAvailable(client, factoryFromRow(current)!);
+      await this.ensureFactoryStillAvailable(client, factoryFromRow(current)!, originalCraftSupplierId(current));
       const attachmentIds = await this.attachmentIds(client, reworkOrderId);
       const hasOriginalReport=attachmentIds.length===0&&originalGarment&&(await client.query<{ready:boolean}>(
         'SELECT garment_rework_has_original_report($1) AS ready',[originalGarment.eventId],
@@ -1512,18 +1513,13 @@ export class ReworkInitiationService {
   private async resolveFactory(
     client: PoolClient,
     input: CreateReworkDraft["processingFactory"],
+    originalId: string | null,
   ): Promise<FactoryState> {
     if (input === null || input === undefined) return null;
     if (input.type === "own_factory") {
       return { type: "own_factory", supplierId: null, supplierVersion: null };
     }
-    const result = await client.query<{ supplier_id: string; version: number }>(
-      `SELECT supplier_id,version
-       FROM current_supplier_catalog
-       WHERE supplier_id=$1 AND supplier_type='factory' AND active=true`,
-      [input.supplierId],
-    );
-    const supplier = result.rows[0];
+    const supplier = await activeReworkFactory(client,input.supplierId,originalId);
     if (!supplier) throw new ApplicationError("NOT_FOUND", "所选加工厂不存在或已停用", 404);
     return {
       type: "supplier",
@@ -1532,14 +1528,9 @@ export class ReworkInitiationService {
     };
   }
 
-  private async ensureFactoryStillAvailable(client: PoolClient, factory: FactoryState): Promise<void> {
+  private async ensureFactoryStillAvailable(client: PoolClient, factory: FactoryState, originalId: string | null): Promise<void> {
     if (!factory || factory.type === "own_factory") return;
-    const result = await client.query(
-      `SELECT 1 FROM current_supplier_catalog
-       WHERE supplier_id=$1 AND supplier_type='factory' AND active=true`,
-      [factory.supplierId],
-    );
-    if (!result.rows[0]) {
+    if (!await activeReworkFactory(client,factory.supplierId,originalId)) {
       throw new ApplicationError("NOT_FOUND", "草稿中的加工厂已停用，请重新选择", 404);
     }
   }

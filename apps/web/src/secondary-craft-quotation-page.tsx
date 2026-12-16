@@ -92,7 +92,7 @@ function CraftDirectory({initial}:{initial:CraftDirectoryView}){
   {key:'customerCode',header:'客户',renderCell:order=>order.customerCode??'—'},
   {key:'round',header:'阶段与资料',renderCell:order=>perCraft(order,item=>`${stageLabel[item.stage]} · 第 ${item.round} 轮 · 资料 v${item.sourceVersion}`)},
   {key:'authorName',header:'报价人',renderCell:order=>perCraft(order,item=>item.authorName??'—')},
-  {key:'supplier',header:'加工厂',renderCell:order=>perCraft(order,item=>item.savedPricing?.mode==='in_house'?'本厂':item.supplier?.name??'—')},
+  {key:'supplier',header:'工艺厂',renderCell:order=>perCraft(order,item=>item.savedPricing?.mode==='in_house'?'本厂':item.supplier?.name??'—')},
   {key:'savedPricing',header:'价格 / 单位',renderCell:order=>perCraft(order,item=>item.savedPricing?.amount&&item.savedPricing.unit?<span title={`${item.savedPricing.amount} 元 / ${item.savedPricing.unit}`}>{formatBusinessDecimal(item.savedPricing.amount,1)} 元 / {item.savedPricing.unit}</span>:'—')},
   {key:'state',header:'状态',renderCell:order=>perCraft(order,item=>`${labels[item.state]}${item.note?` · ${item.note}`:''}`)},
  ];
@@ -184,7 +184,8 @@ function CraftForm({original,path,readPending,onBlocked,onSaved}:{original:Secon
  const [item,setItem]=useState(original),[edited,setEdited]=useState<SecondaryCraftDetail['draft']>(null);
  const [reason,setReason]=useState(''),[search,setSearch]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [uncertain,setUncertain]=useState<Attempt|null>(null),writing=useRef(false);
- const current=edited??item.draft??{mode:'in_house',supplierId:null,unit:item.target.pricingUnit,unitPrice:'',applicableQuantity:null,note:'',attachmentIds:item.target.attachmentIds};
+ const saved=item.requiresCraftSupplier&&item.draft?.mode==='outsourced'?{...item.draft,supplierId:null}:item.draft;
+ const current=edited??saved??{mode:'in_house',supplierId:null,unit:item.target.pricingUnit,unitPrice:'',applicableQuantity:null,note:'',attachmentIds:item.target.attachmentIds};
  const edit=(value:Partial<typeof current>)=>setEdited({...current,...value} as typeof current);
  const options=useCallback(async(signal:AbortSignal)=>SecondaryCraftSuppliersSchema.parse(await digitalRequest(
   `${path}?supplierSearch=${encodeURIComponent(search.trim())}`,'GET',undefined,undefined,{signal},
@@ -243,12 +244,13 @@ function CraftForm({original,path,readPending,onBlocked,onSaved}:{original:Secon
     if(value==='in_house'||value==='outsourced')edit({mode:value,supplierId:null});
    }}/>
    {current.mode==='outsourced'&&<>
-    <TextInput label="搜索合规加工厂" value={search} onChange={setSearch} isDisabled={disabled}/>
-    <Selector label="加工厂" value={current.supplierId??''} isDisabled={disabled||factories.waiting}
+    {item.requiresCraftSupplier&&!current.supplierId&&<p>原厂类型不符、已停用或资料已变，新报价请重新选择印绣花 / 洗水厂。</p>}
+    <TextInput label="搜索工艺厂" value={search} onChange={setSearch} isDisabled={disabled}/>
+    <Selector label="工艺厂" value={current.supplierId??''} isDisabled={disabled||factories.waiting}
      options={[...initialSupplier,...values].map(value=>({value:value.supplierId,label:`${value.name} · ${value.code}`}))}
      onChange={value=>edit({supplierId:value||null})}/>
-    {factories.error&&<p role="alert">{factories.error.message} <Button label="重试读取加工厂" onClick={factories.retry}/></p>}
-    {factories.value&&values.length===0&&<p>无符合条件的加工厂。</p>}
+    {factories.error&&<p role="alert">{factories.error.message} <Button label="重试读取工艺厂" onClick={factories.retry}/></p>}
+    {factories.value&&values.length===0&&<p>暂无符合条件的印绣花 / 洗水厂。</p>}
    </>}
    <TextInput label="报价说明" value={current.note} onChange={value=>edit({note:value})} isDisabled={disabled}/>
    <div className="secondary-craft-actions">
@@ -282,17 +284,18 @@ function CraftForm({original,path,readPending,onBlocked,onSaved}:{original:Secon
    <dl className="secondary-craft-summary">
     <dt>单价 / 单位</dt><dd>{item.draft?.unitPrice?`${item.draft.unitPrice} 元 / ${item.draft.unit||'—'}`:'—'}</dd>
     <dt>制作方式</dt><dd>{item.draft?modes.find(mode=>mode.value===item.draft?.mode)?.label:'—'}</dd>
-    <dt>加工厂</dt><dd>{item.draft?.mode==='in_house'?'本厂':item.supplier?.name??'—'}</dd>
+    <dt>工艺厂</dt><dd>{item.draft?.mode==='in_house'?'本厂':item.supplier?.name??'—'}</dd>
     <dt>备注</dt><dd>{item.draft?.note||'—'}</dd>
    </dl>
    {item.note&&<p>退回原因：{item.note}</p>}
    {item.state==='approved'&&item.draft?.unit!==item.target.pricingUnit&&<p>本版已批准，缺少客户报价所用单位的换算依据。</p>}
    {makerForm&&(item.state==='approved'?<details><summary>当前工艺报价 · 开新版</summary>{makerForm}</details>:makerForm)}
   {item.canDecide&&!item.historical&&<div className="secondary-craft-fields">
+   {item.requiresCraftSupplier&&<p>原厂类型不符、已停用或资料已变，请退回报价，由原报价人重新选择印绣花 / 洗水厂。</p>}
    <TextInput label="退回原因" value={reason} onChange={setReason} isDisabled={disabled}/>
    <div className="secondary-craft-actions">
    <Button label="退回本版工艺报价" variant="secondary" isDisabled={disabled} onClick={()=>submit('decision','returned')}/>
-   <Button label="批准本版工艺报价" isDisabled={disabled} onClick={()=>submit('decision','approved')}/>
+   <Button label="批准本版工艺报价" isDisabled={disabled||item.requiresCraftSupplier===true} onClick={()=>submit('decision','approved')}/>
    </div>
   </div>}
   {error&&<p role="alert">{error}</p>}

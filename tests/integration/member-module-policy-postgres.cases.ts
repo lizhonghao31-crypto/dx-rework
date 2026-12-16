@@ -243,15 +243,18 @@ const databaseUrl = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
     const access=new AccessMasterDataService(database,"corp");
     const manager=actor(ids.li_junyue,"supplier_profile:write");
     const supplierName="测试工艺目录";
-    const newSupplier=(supplierCode:string,supplierType:"factory"|"fabric")=>CreateSupplierSchema.parse({
+    const newSupplier=(supplierCode:string,supplierType:"factory"|"fabric"|"other"|"embroidery_washing")=>CreateSupplierSchema.parse({
       supplierCode,supplierType,supplierName,active:true,changeReason:"隔离验收",
       contactPhone:"测试电话",bankAccount:"测试账号",
     });
-    const factory=await access.createSupplier(manager,newSupplier("MEMBER-R6-FACTORY","factory"));
+    const ordinary=await access.createSupplier(manager,newSupplier("MEMBER-R6-FACTORY","factory"));
+    const other=await access.createSupplier(manager,newSupplier("MEMBER-R6-OTHER","other"));
+    const factory=await access.createSupplier(manager,newSupplier("MEMBER-R6-CRAFT","embroidery_washing"));
     const fabric=await access.createSupplier(manager,newSupplier("MEMBER-R6-FABRIC","fabric"));
-    const expected={supplierId:factory.supplierId,code:"MEMBER-R6-FACTORY",name:supplierName};
+    const expected={supplierId:factory.supplierId,code:"MEMBER-R6-CRAFT",name:supplierName};
     expect(await readSecondaryCraftSupplierOptions(database,supplierName)).toEqual([expected]);
     expect(await tx(client=>lockSecondaryCraftSupplier(client,factory.supplierId))).toEqual({...expected,version:factory.version});
+    for(const denied of [ordinary,other])expect(await tx(client=>lockSecondaryCraftSupplier(client,denied.supplierId))).toBeNull();
     expect(await tx(client=>lockSecondaryCraftSupplier(client,fabric.supplierId))).toBeNull();
     await access.reviseSupplier(manager,factory.supplierId,ReviseSupplierSchema.parse({
       expectedVersion:factory.version,active:false,changeReason:"隔离验收停用",

@@ -1,3 +1,4 @@
+import {createCraftSupplier} from '../helpers/secondary-craft-approval-fixture.js';
 import {createHash,randomUUID} from 'node:crypto';
 import {mkdtemp} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -182,14 +183,15 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    JSON.stringify({...quote.document,rows:[...quote.document.rows,{rowId,section:'外发工序',category:'工艺',name,specification:'TEST',unit:'件',supplier:'',consumption:'1',unitPrice:null}]}),
    JSON.stringify([...quote.assignments,{rowId,technicalAssigneeId:null,priceAssigneeId:maker.actorId,priceRole:'pattern_room_worker'}])]);
   const quotes=new DigitalQuotationService(f.db,true),scope={kind:'order' as const,id:order.id};
-  await quotes.writeSecondaryCraft(maker,scope,rowId,'submit',{mode:'outsourced',supplierId:f.supplierId,expectedVersion:0,applicableQuantity:String(quantity),unit:'件',unitPrice:'2',attachmentIds:[],note:'TEST original authorized craft quote'},randomUUID());
+  const craftSupplierId=await createCraftSupplier(f);
+  await quotes.writeSecondaryCraft(maker,scope,rowId,'submit',{mode:'outsourced',supplierId:craftSupplierId,expectedVersion:0,applicableQuantity:String(quantity),unit:'件',unitPrice:'2',attachmentIds:[],note:'TEST original authorized craft quote'},randomUUID());
   await quotes.writeSecondaryCraft({...owner,actorId:approver.id},scope,rowId,'decision',{expectedVersion:1,decision:'approved'},randomUUID());
   const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[order.caseId])).rows[0]!.cutting_order_id;
   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
   await order.cutting.record(cutter,cut,{pieceCount:1,actualCutCount:quantity,attachmentIds:[await f.image(cutter)]},randomUUID());
   const flow=new FactoryFlowService(f.db,readQualityWarehouseCraftOccupation),initial=await flow.read(f.root,order.id),step=initial.craftSteps![0]!,lineId=initial.lines[0]!.lineId;
   const logistics=initial.tasks.find(task=>task.taskKind==='process_logistics'&&task.stepRef===step.stepId)!;
-  const motion={preparationId:order.preparationId,taskId:logistics.taskId,stepRef:step.stepId,factoryId:f.supplierId,lines:[{lineId,quantity}],occurredAt:businessNow().toISOString(),note:'TEST original returned craft pieces'};
+  const motion={preparationId:order.preparationId,taskId:logistics.taskId,stepRef:step.stepId,factoryId:craftSupplierId,lines:[{lineId,quantity}],occurredAt:businessNow().toISOString(),note:'TEST original returned craft pieces'};
   const sent=await flow.warehouseCraftMotion(warehouse,order.id,{...motion,kind:'send',sourceFactId:null,expectedRevision:initial.revision},randomUUID());
   const sendFact=sent.facts.find(fact=>fact.kind==='工艺发出')!;
   const moved=async(amount:number,revision:number)=>flow.warehouseCraftMotion(warehouse,order.id,{...motion,lines:[{lineId,quantity:amount}],
@@ -316,7 +318,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await panel.getByRole('button',{name:'打开原返工草稿',exact:true}).click();
    const actual=await sentDraft;expect(actual.status(),await actual.text()).toBe(201);expect(actual.request().postDataJSON()).toEqual(payload);
    const body=await actual.json(),key=actual.request().headers()['idempotency-key']!;
-   expect(body).toMatchObject({status:'draft',reworkQuantity:20,processingFactory:{type:'supplier',supplierId:f.supplierId},originalCraftQuality:{checkId:proof.checkId,unit:'片',execution:'factory'}});
+   expect(body).toMatchObject({status:'draft',reworkQuantity:20,processingFactory:{type:'supplier',supplierId:craftSupplierId},originalCraftQuality:{checkId:proof.checkId,unit:'片',execution:'factory'}});
    await panel.getByRole('link',{name:'查看原返工单',exact:true}).waitFor();
    const post=(data:typeof payload,idempotencyKey=randomUUID())=>tab.context.request.post(h.base+path,{headers:{'idempotency-key':idempotencyKey},data});
    const replay=await post(payload,key);expect(replay.status()).toBe(201);expect(replay.headers()['idempotency-replayed']).toBe('true');

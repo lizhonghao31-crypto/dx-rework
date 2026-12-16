@@ -1,3 +1,4 @@
+import {createCraftSupplier} from '../helpers/secondary-craft-approval-fixture.js';
 import {mkdtemp,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -451,7 +452,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    const specialCraft=await library.save(f.root,{id:null,expectedVersion:0,definition:{name,enabled:true,development:standard,bulk:standard}},randomUUID());
    craftSteps.push({craftKind:'special',sequence:index+1,specialCraft});
   }
-  const supplier=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:`TEST-WH-${randomUUID().slice(0,8).toUpperCase()}`,supplierType:'factory',supplierName:'TEST second craft factory',address:'TEST',contractEntityName:'TEST',partyBRepresentative:'TEST',payeeName:'TEST',bankAccount:'TEST0002',bankName:'TEST',changeReason:'TEST warehouse native scoped factory'}));
+  const supplier=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:`TEST-WH-${randomUUID().slice(0,8).toUpperCase()}`,supplierType:'embroidery_washing',supplierName:'TEST second craft factory',address:'TEST',contractEntityName:'TEST',partyBRepresentative:'TEST',payeeName:'TEST',bankAccount:'TEST0002',bankName:'TEST',changeReason:'TEST warehouse native scoped factory'}));
   const cutQuantity=440,firstReturn=400,sameFactoryReturn=40,oldOccupied=20,secondSend=380,firstSecondReturn=80,problemReturn=300,
    problemPieces=20,outsidePieces=10,returnPortion=5,inspectedPieces=290,passedPieces=270,heldPieces=30;
   const ready=await f.bulkReady('特殊工艺',undefined,1,f.sourcing,{quantity:cutQuantity,craftSteps});
@@ -466,7 +467,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    JSON.stringify({schemaVersion:1,sourceVersion:1,roundNumber:1,fingerprint:'TEST assembled bulk rows',rows:{...existingRefs,...refs}}),
    JSON.stringify({...quote.document,rows:[...quote.document.rows,...craftSteps.map((step,i)=>({rowId:rowIds[i],section:'外发工序',category:'工艺',name:step.specialCraft!.definition.name,specification:'TEST',unit:'件',supplier:'',consumption:'1',unitPrice:null}))]}),
    JSON.stringify([...quote.assignments,...rowIds.map(rowId=>({rowId,technicalAssigneeId:null,priceAssigneeId:maker.actorId,priceRole:'pattern_room_worker'}))])]);
-  const factories=[f.supplierId,supplier.supplierId];
+  const factories=[await createCraftSupplier(f),supplier.supplierId];
   for(const [index,rowId] of rowIds.entries()){
    await quoteService.writeSecondaryCraft(maker,resource,rowId,'submit',{mode:'outsourced',supplierId:factories[index]!,expectedVersion:0,applicableQuantity:String(cutQuantity),unit:'件',unitPrice:'2',attachmentIds:[],note:'TEST authoritative supplier'},randomUUID());
    await expect(quoteService.writeSecondaryCraft({...owner,actorId:craftApprover.id},resource,rowId,'decision',{expectedVersion:1,decision:'approved'},randomUUID())).resolves.toMatchObject({state:'approved'});
@@ -909,7 +910,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const determination=await responsibility.saveDraft(responsibilityHandler,draftId,CreateResponsibilityDraftSchema.parse({
    expectedOrderVersion:target.orderVersion,expectedCurrentDeterminationVersion:null,handlerUserId:responsibilityHandler.actorId,
    reason:'TEST processing supplier responsibility without recorded charge',processes:[{configurationItemId:target.sourceProcesses[0]!.configurationItemId,multiplier:'1.000',
-    allocations:[{responsibilityType:'processing_factory',shareBps:10000,multiplier:'1.200',supplierId:factories[1]}]}],
+    allocations:[{responsibilityType:'processing_factory',shareBps:10000,multiplier:'1.200',supplierId:f.supplierId}]}],
   }),randomUUID());
   expect(Number(determination.value.determination?.calculationTotal)).toBe(0);
   const finalResponsibility=await responsibility.finalize(responsibilityHandler,draftId,{expectedOrderVersion:determination.value.orderVersion,
@@ -1052,7 +1053,8 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    JSON.stringify({schemaVersion:1,sourceVersion:1,roundNumber:1,fingerprint:'TEST exact bulk row',rows:{...prior,[rowId]:{kind:'craft',stage:'bulk',sourceRef:'craft:bulk:'+craftStepIdentity(step),craftRef:{libraryId:specialCraft.id,libraryVersion:specialCraft.version}}}}),
    JSON.stringify({...quote.document,rows:[...quote.document.rows,{rowId,section:'外发工序',category:'工艺',name:specialCraft.definition.name,specification:'TEST',unit:'件',supplier:'',consumption:'1',unitPrice:null}]}),
    JSON.stringify([...quote.assignments,{rowId,technicalAssigneeId:null,priceAssigneeId:maker.actorId,priceRole:'pattern_room_worker'}])]);
-  await quotes.writeSecondaryCraft(maker,resource,rowId,'submit',{mode:'outsourced',supplierId:f.supplierId,expectedVersion:0,applicableQuantity:'20',unit:'件',unitPrice:'2',attachmentIds:[],note:'TEST approved factory'},randomUUID());
+  const craftSupplierId=await createCraftSupplier(f);
+  await quotes.writeSecondaryCraft(maker,resource,rowId,'submit',{mode:'outsourced',supplierId:craftSupplierId,expectedVersion:0,applicableQuantity:'20',unit:'件',unitPrice:'2',attachmentIds:[],note:'TEST approved factory'},randomUUID());
   await quotes.writeSecondaryCraft({...owner,actorId:approver.id},resource,rowId,'decision',{expectedVersion:1,decision:'approved'},randomUUID());
   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
   const cutting=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0]!;
@@ -1065,7 +1067,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const hand=async(kind:'send'|'return',previous:string|null,quantity:number)=>{
    const current=await flow.read(f.root,ready.id);
    const saved=await flow.warehouseCraftMotion(warehouse,ready.id,{expectedRevision:current.revision,preparationId:ready.preparationId,taskId:movement.taskId,
-    stepRef,factoryId:f.supplierId,kind,sourceFactId:previous,lines:[{lineId,quantity}],occurredAt:businessNow().toISOString(),note:'TEST true exact physical handoff'},randomUUID());
+    stepRef,factoryId:craftSupplierId,kind,sourceFactId:previous,lines:[{lineId,quantity}],occurredAt:businessNow().toISOString(),note:'TEST true exact physical handoff'},randomUUID());
    return saved.facts.filter(row=>row.kind===(kind==='send'?'工艺发出':'工艺回仓')).at(-1)!.factId;
   };
   const issued=await hand('send',null,20),eight=await hand('return',issued,8),twelve=await hand('return',issued,12);

@@ -1,3 +1,4 @@
+import {activeReworkFactory,originalCraftSupplierId} from "./original-craft-supplier.js";
 import { createHash } from "node:crypto";
 
 import type { ReworkOrderResponse } from "@dx-rework/contracts";
@@ -25,6 +26,7 @@ type OrderRow = Readonly<{
   rework_kind: "qc_rework" | "inhouse_finishing";
   source_garment_qc_event_id?: string|null;
   source_craft_qc_check_id?: string|null;
+  craft_rework_execution?: "internal"|"factory"|null;
   source_system: string;
   style_no: string | null;
   customer_supply_code: string | null;
@@ -157,7 +159,7 @@ export class ReworkV2DraftService {
       throw new ApplicationError("CONFLICT", "返工单已被更新，请刷新后重试", 409);
     }
     if (input.merchandiserUserId) await this.ensureActiveMerchandiser(client, input.merchandiserUserId);
-    const nextFactory = await this.resolveFactory(client, input.processingFactory);
+    const nextFactory = await this.resolveFactory(client, input.processingFactory, originalCraftSupplierId(current));
     const currentFactory = factoryFromRow(current);
     const nextStyleNo = input.styleNo?.trim() || null;
     const specialProcess = resolveSpecialProcess(input, current, current.rework_kind === "inhouse_finishing");
@@ -297,18 +299,13 @@ export class ReworkV2DraftService {
   private async resolveFactory(
     client: PoolClient,
     input: SaveReworkV2Draft["processingFactory"],
+    originalId: string | null,
   ): Promise<FactoryState> {
     if (!input) return null;
     if (input.type === "own_factory") {
       return { type: "own_factory", supplierId: null, supplierVersion: null };
     }
-    const result = await client.query<{ supplier_id: string; version: number }>(
-      `SELECT supplier_id,version
-       FROM current_supplier_catalog
-       WHERE supplier_id=$1 AND supplier_type='factory' AND active=true`,
-      [input.supplierId],
-    );
-    const supplier = result.rows[0];
+    const supplier = await activeReworkFactory(client,input.supplierId,originalId);
     if (!supplier) throw new ApplicationError("NOT_FOUND", "所选加工厂不存在或已停用", 404);
     return {
       type: "supplier",
