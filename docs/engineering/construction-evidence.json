@@ -65,8 +65,8 @@
       "passed": 4,
       "failed": 0,
       "skipped": 63,
-      "log": "Bfix244/affected.log",
-      "logSha256": "4ec543313325b5ea0fd7ebbc27820c6f5d9012e7457cc24d6478877e0ab57286",
+      "log": "Bfix244/affected.json",
+      "logSha256": "a50a6840186d5d349e38ae599a68b5b6bc37e45de87a0f0ad873dfec3cef4ed9",
       "resultReports": [
         {
           "format": "vitest-json",
