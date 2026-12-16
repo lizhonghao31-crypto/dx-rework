@@ -414,7 +414,10 @@ export function developmentWorkbenchPublishIssues(sheet:WorkbenchDevelopmentShee
     .map(([field,label])=>({field,label,message:`请填写或选择${label}`}));
 }
 
-export const DEVELOPMENT_AUXILIARY_QUANTITY_UNITS=['个','米','条','箱'] as const;
+export const DEVELOPMENT_AUXILIARY_QUANTITY_UNITS=['个','米','条','箱','粒'] as const;
+export function isDevelopmentAuxiliaryQuantityUnit(value:string){
+ return DEVELOPMENT_AUXILIARY_QUANTITY_UNITS.some(unit=>unit===value);
+}
 
 /** New submission only. An immutable original can still lack these two fields. */
 export function developmentCreationBasicsIssues(document:Pick<DevelopmentDocument,'workbenchSheet'>,effectiveBasics?:Pick<DevelopmentWorkbenchBasics,'brand'>){
@@ -484,8 +487,8 @@ export function developmentPreparationQuantityIssues(document:Pick<DevelopmentDo
   const parts=/^([0-9]+(?:\.[0-9]+)?)\s*([^0-9.\s]*)$/.exec(quantity);
   if(!parts||!Number.isFinite(Number(parts[1]))||Number(parts[1])<=0){add('quantity','备料数量须为正数');continue;}
   const writtenUnit=parts[2]??'',physicalUnit=unit||writtenUnit;
-  const valid=row.category==='辅料'?(DEVELOPMENT_AUXILIARY_QUANTITY_UNITS as readonly string[]).includes(physicalUnit):physicalUnit===''||physicalUnit==='米';
-  if(!valid||(unit&&writtenUnit&&unit!==writtenUnit))add('quantityUnit',row.category==='辅料'?'请选择有效数量单位（个、米、条、箱），并核对原单位':'面料数量单位为米，请核对原单位');
+  const valid=row.category==='辅料'?isDevelopmentAuxiliaryQuantityUnit(physicalUnit):physicalUnit===''||physicalUnit==='米';
+  if(!valid||(unit&&writtenUnit&&unit!==writtenUnit))add('quantityUnit',row.category==='辅料'?`请选择有效数量单位（${DEVELOPMENT_AUXILIARY_QUANTITY_UNITS.join('、')}），并核对原单位`:'面料数量单位为米，请核对原单位');
  }
  return issues;
 }

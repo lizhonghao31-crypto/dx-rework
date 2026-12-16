@@ -15,7 +15,7 @@ import type {AuxiliaryItem} from '@dx-rework/contracts/auxiliary-catalog';
 import {AttachmentIdentity,type AttachmentIdentityData} from './attachment-identity.js';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@dx-rework/ui";
-import { DEVELOPMENT_MEASUREMENTS, type DevelopmentDocument, type DevelopmentMaterial, type DevelopmentMaterialSupplierOption, developmentMaterialPriceIdentityIssue, hasDevelopmentMaterialPricing, isDevelopmentMaterialPlaceholder, developmentCraftRequirementOptions, usesDevelopmentMaterialPlanning } from "@dx-rework/contracts/digital-development";
+import { DEVELOPMENT_AUXILIARY_QUANTITY_UNITS, isDevelopmentAuxiliaryQuantityUnit, DEVELOPMENT_MEASUREMENTS, type DevelopmentDocument, type DevelopmentMaterial, type DevelopmentMaterialSupplierOption, developmentMaterialPriceIdentityIssue, hasDevelopmentMaterialPricing, isDevelopmentMaterialPlaceholder, developmentCraftRequirementOptions, usesDevelopmentMaterialPlanning } from "@dx-rework/contracts/digital-development";
 import { washingChoiceLabel } from "./digital-workspace-copy.js";
 import { removeDevelopmentSize, moveDevelopmentSize, developmentMakingQuantityError, developmentAttachmentReferences } from "./digital-development-editing.js";
 import { createClientRequestId } from "./client-request-id.js";
@@ -334,8 +334,8 @@ export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonl
           {!creationView&&!light&&input('label','材料标记')}
           {input('quantity',investmentOnly?'投料数量':'数量',creationView||light?' *':'（选填）')}
           <div>{auxiliary?<Selector id={id('quantityUnit')} label={creationView?'单位':`${label} 数量单位`} isRequired={Boolean(creationView)} placeholder="请选择" size="sm" isDisabled={busy||readonly}
-            value={rawUnit} options={['个','米','条','箱',...(rawUnit&&!['个','米','条','箱'].includes(rawUnit)?[rawUnit]:[])]}
-            onChange={value=>{if(!['个','米','条','箱'].includes(value))return;
+            value={rawUnit} options={[...DEVELOPMENT_AUXILIARY_QUANTITY_UNITS,...(rawUnit&&!isDevelopmentAuxiliaryQuantityUnit(rawUnit)?[rawUnit]:[])]}
+            onChange={value=>{if(!isDevelopmentAuxiliaryQuantityUnit(value))return;
               changeMaterial(index,{quantityUnit:value,...(!item.pricingUnit||!item.unitPrice||item.pricingUnit===value?{pricingUnit:value}:{})});
             }}/> :<><DevelopmentRequiredLabel label={creationView?'单位':'数量单位'} required={Boolean(creationView)}/><output id={id('quantityUnit')}>米</output></>}
             {issue(id('quantityUnit'))&&<small role="alert">{issue(id('quantityUnit'))}</small>}</div>

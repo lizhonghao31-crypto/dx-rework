@@ -1,6 +1,6 @@
 import {describe,expect,it} from 'vitest';
 import {randomUUID} from 'node:crypto';
-import {creationOrderIssues,developmentCreationBasicsIssues,developmentPreparationQuantityIssues,projectDevelopmentSewingRows} from '@dx-rework/contracts/digital-development';
+import {developmentMaterialLineTotal,creationOrderIssues,developmentCreationBasicsIssues,developmentPreparationQuantityIssues,projectDevelopmentSewingRows} from '@dx-rework/contracts/digital-development';
 import {initialDevelopmentDocument} from '../../apps/web/src/digital-development-editing.js';
 import {emptyWorkbenchDevelopmentSheet} from '../../apps/web/src/workbench-development-sheet-fields.js';
 
@@ -21,6 +21,25 @@ describe('workbench creation data rules',()=>{
   const auxiliary={...chosen,category:'辅料' as const,label:'辅料',quantity:'12',quantityUnit:'',pricingUnit:''};
   expect(developmentPreparationQuantityIssues({materials:[auxiliary]},true).map(issue=>issue.field)).toEqual(['quantityUnit']);
   expect(developmentPreparationQuantityIssues({materials:[{...auxiliary,quantityUnit:'个'}]},true)).toEqual([]);
+ });
+ it('keeps button counts independent of tag counts and rejects incompatible units without converting old text',()=>{
+  const button={...initialDevelopmentDocument().materials[0]!,category:'辅料' as const,label:'纽扣',name:'纽扣',color:'蓝',
+   quantity:'12',quantityUnit:'粒',pricingUnit:'粒',unitPrice:'0.35'};
+  const tag={...button,materialId:randomUUID(),label:'挂牌',name:'挂牌',quantity:'3',quantityUnit:'个',pricingUnit:'个',unitPrice:'0.8'};
+  expect(developmentPreparationQuantityIssues({materialUsageSource:'published_pattern',materials:[button,tag]},true)).toEqual([]);
+  expect([button,tag].map(developmentMaterialLineTotal)).toEqual(['4.2','2.4']);
+  for(const unit of ['个','米','条','箱','粒']){
+   const legacy={...button,quantity:'12 '+unit,quantityUnit:'',pricingUnit:unit};
+   expect(developmentPreparationQuantityIssues({materials:[legacy]},true)).toEqual([]);
+   expect(developmentMaterialLineTotal(legacy)).toBe('4.2');
+  }
+  for(const patch of [{quantity:'12个'},{pricingUnit:'个'},{quantityUnit:'包',pricingUnit:'包'}]){
+   const row={...button,...patch};
+   expect(developmentPreparationQuantityIssues({materialUsageSource:'published_pattern',materials:[row]},true).map(i=>i.field)).toContain('quantityUnit');
+  }
+  expect(developmentPreparationQuantityIssues({materials:[{...button,quantity:'-1'}]},true).map(i=>i.field)).toEqual(['quantity']);
+  expect(developmentMaterialLineTotal({...button,pricingUnit:'个'})).toBeNull();
+  expect(developmentPreparationQuantityIssues({materials:[{...button,category:'主布'}]},true).map(i=>i.field)).toContain('quantityUnit');
  });
  it('requires each chosen material and all four sales fields at release while accepting a genuine zero price and false color decision',()=>{
   const seed=initialDevelopmentDocument().materials[0]!;

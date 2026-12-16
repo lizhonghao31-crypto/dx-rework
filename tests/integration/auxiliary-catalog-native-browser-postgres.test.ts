@@ -56,7 +56,8 @@ async function createFromPage(page:Page,name:string,price?:{amount:string;unit:s
    const supplier=await joined.f.access.createSupplier(joined.f.root,CreateSupplierSchema.parse({supplierCode,supplierName,supplierType:'fabric',changeReason:'TEST 从原供应商目录选择'}));
    const tab=await joined.open(designer.actorId,1165,{},'/ui/auxiliary-catalog');
    try{
-    const {page}=tab,entry=await createFromPage(page,'TEST-C3-独立供应商-'+randomUUID(),{amount:'2.35',unit:'个'});
+    const {page}=tab,entry=await createFromPage(page,'TEST-C3-独立供应商-挂牌-'+randomUUID(),{amount:'2.35',unit:'个'});
+    const button=await createFromPage(page,'TEST-纽扣-'+randomUUID(),{amount:'0.35',unit:'粒'});
     expect(entry).not.toHaveProperty('supplier');
     await page.goto(new URL('/ui/digital-production?workspace=designer&section=create',page.url()).href);
     await page.getByRole('button',{name:'新建开发订单',exact:true}).click();
@@ -81,7 +82,7 @@ async function createFromPage(page:Page,name:string,price?:{amount:string;unit:s
     await shared.click();
     await picker.getByRole('textbox',{name:'搜索品名或规格',exact:true}).fill(entry.name);
     await picker.getByText(entry.name,{exact:true}).waitFor();
-    await picker.getByRole('button',{name:'选择此辅料',exact:true}).click();await picker.waitFor({state:'hidden'});
+    await picker.getByRole('row').filter({hasText:entry.name}).getByRole('button',{name:'选择此辅料',exact:true}).click();await picker.waitFor({state:'hidden'});
     const supplierButton=row.getByRole('button',{name:'辅料 供应商',exact:true});
     expect(await supplierButton.innerText()).toBe('选择面辅料供应商');
     await supplierButton.click();
@@ -91,11 +92,21 @@ async function createFromPage(page:Page,name:string,price?:{amount:string;unit:s
     expect(page.url()).toBe(originalUrl);
     const amount=row.getByRole('textbox',{name:/辅料 数量$/});
     await amount.fill('12');
-    await row.getByRole('combobox',{name:/辅料 数量单位/}).click();
+    await row.getByRole('combobox',{name:/^单位/}).click();
     await page.getByRole('option',{name:'个',exact:true}).click();
     const price=row.getByRole('textbox',{name:/辅料 单价/});
     expect(await price.inputValue()).toBe('2.35');await price.fill('0.8');
     await row.getByText('9.6 元',{exact:true}).waitFor();
+    const buttons=materials.getByRole('region',{name:'辅料 4',exact:true});
+    await materials.getByRole('button',{name:'选择辅料 4',exact:true}).click();
+    await picker.getByRole('textbox',{name:'搜索品名或规格',exact:true}).fill(button.name);
+    await picker.getByText(button.name,{exact:true}).waitFor();
+    await picker.getByRole('row').filter({hasText:button.name}).getByRole('button',{name:'选择此辅料',exact:true}).click();await picker.waitFor({state:'hidden'});
+    await buttons.getByRole('textbox',{name:/辅料 数量$/}).fill('12');
+    await buttons.getByRole('combobox',{name:/^单位/}).click();
+    expect(await page.getByRole('option').allTextContents()).toContain('粒');
+    await page.getByRole('option',{name:'粒',exact:true}).click();
+    await buttons.getByText('4.2 元',{exact:true}).waitFor();
     const reserved=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/sources/numbered-drafts'));
     const saved=page.waitForResponse(r=>r.request().method()==='PUT'&&/\/sources\/[a-f0-9-]+\/development$/.test(new URL(r.url()).pathname));
     await page.getByRole('button',{name:'保存开发资料草稿',exact:true}).click();
@@ -105,12 +116,17 @@ async function createFromPage(page:Page,name:string,price?:{amount:string;unit:s
     const draft=await response.json(),expected={name:entry.name,specification:entry.specification,supplier:supplierName,
      supplierReference:supplier,auxiliaryCatalog:{id:entry.id,version:entry.version,referencePricing:entry.referencePricing},unitPrice:'0.8',quantity:'12',quantityUnit:'个',pricingUnit:'个'};
     expect(draft).toMatchObject({sourceId,status:'draft',document:{materialSupplierCatalog:true}});
+    const expectedButton={name:button.name,quantity:'12',quantityUnit:'粒',pricingUnit:'粒',unitPrice:'0.35',
+     auxiliaryCatalog:{id:button.id,version:button.version,referencePricing:button.referencePricing}};
+    expect(draft.document.materials[3]).toMatchObject(expectedButton);
     expect(draft.document.materials[4]).toMatchObject(expected);
     await page.getByText(/^开发资料与订购草稿已保存/).waitFor();
     await page.reload();await row.waitFor();
     expect(await row.getByRole('textbox',{name:/辅料 品名/}).inputValue()).toBe(entry.name);
     expect(await supplierButton.innerText()).toBe(supplierName);expect(await price.inputValue()).toBe('0.8');
     await row.getByText('9.6 元',{exact:true}).waitFor();
+    await buttons.getByText('4.2 元',{exact:true}).waitFor();
+    expect(await buttons.getByRole('combobox',{name:/^单位/}).innerText()).toContain('粒');
     const invalid=await page.evaluate(async({sourceId,version,document})=>{
      document.materials[4].supplier='TEST 不在供应商库';delete document.materials[4].supplierReference;
      const response=await fetch(`/api/digital-production/sources/${sourceId}/development`,{method:'PUT',headers:{'content-type':'application/json','idempotency-key':crypto.randomUUID()},body:JSON.stringify({expectedVersion:version,document})});
@@ -120,6 +136,7 @@ async function createFromPage(page:Page,name:string,price?:{amount:string;unit:s
     expect(JSON.stringify(invalid.body)).toContain('请选择有效的面辅料供应商');
     const actual=await new DigitalDevelopmentService(joined.db,true).read(designer,sourceId);
     expect(actual.version).toBe(draft.version);expect(actual.document!.materials[4]).toMatchObject(expected);
+    expect(actual.document!.materials[3]).toMatchObject(expectedButton);
     const directory=await page.evaluate(async(name)=>{const r=await fetch('/api/master-data/auxiliaries?'+new URLSearchParams({q:name}));return r.json();},entry.name);
     expect(directory.items).toEqual([entry]);
    }finally{await tab.close();}
