@@ -50,6 +50,30 @@
         }
       ],
       "context": "Node 22.22.2。隔离 PostgreSQL 16.14、0244 和 Chromium，签名会话走共享目录、开发建单、补正和转单。A 的个数样本核原计划及面料前置。过滤器仅选本次关联用例。"
+    },
+    {
+      "id": "affected",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node --input-type=module -e \"import {pinnedSelection,runSelectedCases} from './scripts/ci/affected-entry-preflight.mjs';const s=pinnedSelection('b02d6dfb800bc6d90462b99c29b7dfbe5142a85d','0965cd1a0cb84d963f8227c26419ea87b27ce6e6');console.log(s);console.log(runSelectedCases(s,'/tmp/B244/affected.json'))\"",
+      "testedHead": "0965cd1a0cb84d963f8227c26419ea87b27ce6e6",
+      "sourceFingerprint": "7004731cbd472b8029952dc6b81db81adb2aea33f03c9c3b73ad4e60ee0ce325",
+      "cwd": "/workspace/B244",
+      "startedAt": "2026-12-16T06:42:37.069Z",
+      "endedAt": "2026-12-16T06:44:42.119Z",
+      "exitCode": 0,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 63,
+      "log": "B244/affected.log",
+      "logSha256": "cd4bb7890532e5c19e8ebc3586fa56bf707f06db46e6d42e4d6bd356a72f5c56",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "e77edc449cb8b0ea923f6580fe667af5de835d48b65b12412befc5e7c76a4c36"
+        }
+      ],
+      "context": "按冻结基线 affected-entry-map.json 由原 runSelectedCases 选中四条原入口，Chromium 和 PostgreSQL 16.14 隔离实办。其余按仓库原过滤器未选。"
     }
   ],
   "rules": [
@@ -81,14 +105,17 @@
         "tests/integration/development-execution-read-native-browser-postgres.test.ts",
         "tests/integration/order-time-requests-postgres.test.ts",
         "tests/unit/workbench-material-amount.test.ts",
-        "tests/unit/quotation-material-unit.test.ts"
+        "tests/unit/quotation-material-unit.test.ts",
+        "tests/integration/fixed-timeline-native-browser-postgres.test.ts",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts"
       ],
       "initialization": "不加迁移或种子。复用既有目录和材料字段。补正只填缺失值，已存个、米、条、箱及旧文本不回写，不推断换算。",
       "dateAndPermission": "保留原设计师建单和订正权限、原文员实收、缺日期校验与板房计时。只改开发辅料数量单位集合，不动面料、价格或工时算法。",
       "expectation": "修前目录允许元/粒，但建单只列个米条箱，提交校验拒绝粒。修后同单保存重开、补正、发布、报价、打印和文员逐项实收保留单位。合成单12粒×0.35=4.2、3个×0.8=2.4，纸样4粒和1个分别计1.4和0.8，错单位不套用；实收第一项仍阻断，第二项后同任务开放。隔离实办日志 SHA256 debed4b4806e821f2571d830e58e91d70125a9c124bcd474d363736b630778f3。共享站待验。",
       "checks": [
         "units",
-        "pg"
+        "pg",
+        "affected"
       ]
     }
   ]
