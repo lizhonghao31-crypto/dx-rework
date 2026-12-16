@@ -25,12 +25,13 @@ export function validateDevelopmentMaterialPlan(document:DevelopmentDocument,bas
  }
 }
 /** A submitted total is not authoritative. A missing or incompatible unit is unknown, not zero. */
+export function withDevelopmentMaterialLineTotal(row:DevelopmentDocument['materials'][number],calculate:boolean){
+ const total=calculate?developmentMaterialLineTotal(row):null;
+ if(total===null){const inputs={...row};delete inputs.lineTotal;return inputs;}
+ return row.lineTotal===total?row:{...row,lineTotal:total};
+}
 export function withDevelopmentMaterialLineTotals(document:DevelopmentDocument):DevelopmentDocument{
- return {...document,materials:document.materials.map(row=>{
-  const total=document.materialSupplierCatalog?developmentMaterialLineTotal(row):null;
-  if(total===null){const inputs={...row};delete inputs.lineTotal;return inputs;}
-  return row.lineTotal===total?row:{...row,lineTotal:total};
- })};
+ return {...document,materials:document.materials.map(row=>withDevelopmentMaterialLineTotal(row,!!document.materialSupplierCatalog))};
 }
 /** Called only with the original row held by the development command transaction. */
 export function developmentDraftForSave(input:DevelopmentDocument,previous:DevelopmentDocument|undefined,createdAt:Date|string,allowNumberedBasics=false):DevelopmentDocument{

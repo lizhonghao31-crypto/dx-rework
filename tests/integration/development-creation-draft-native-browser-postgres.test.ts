@@ -1419,7 +1419,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
   }finally{await h.writeEvidence();await h.dispose();}
  });
  it('fills missing procurement quantity from the original customer-order confirmation before submitting',async()=>{
-  const h=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-ui02-original-conversion-')),{fullApp:true,workbenchNumberedCreation:true});
+  const h=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-ui02-original-conversion-')),{fullApp:true,developmentPdf:true,workbenchNumberedCreation:true});
   try{
    const designer=h.f.people['sample-designer']!,identity=new DigitalProductionIdentityService(h.db,true),forms=new DigitalDevelopmentService(h.db,true);
    const style='TEST-UI02-CONVERT-'+randomUUID(),{sourceId}=await identity.createSource(designer,{developmentType:'头版',designStyleNo:style,
@@ -1448,6 +1448,11 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const form=page.getByRole('region',{name:'客户评语',exact:true}),submit=form.getByRole('button',{name:'确认下单',exact:true});
     const correction=form.getByRole('group',{name:'转正前补齐原开发资料',exact:true});
     await correction.waitFor();expect(await submit.isDisabled()).toBe(true);
+    const mismatch=await page.request.put(h.base+`/api/digital-production/sources/${sourceId}/development/designer-correction`,{
+     headers:{'idempotency-key':randomUUID()},data:{roundNumber:1,expectedDocumentVersion:published.version,
+      materialQuantities:[{materialId:buttonId,quantity:'12',quantityUnit:'个'}],reason:'TEST 错误单位不得生成新版本'}});
+    expect(mismatch.status()).toBe(409);
+    expect(await mismatch.text()).toContain('原价单位与拟补单位不同');
     await correction.getByRole('textbox',{name:/TEST 原主料 备料数量/}).fill('500');
     await correction.getByRole('textbox',{name:/TEST 原纽扣 备料数量/}).fill('12');
     await correction.getByRole('combobox',{name:/TEST 原纽扣 数量单位/}).click();
@@ -1479,10 +1484,36 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const exact=await forms.publishedVersion(designer,sourceId,1,published.version);
     expect(exact.document).toEqual(published.document);
     expect(exact.document.materials[1]).toMatchObject({quantity:'',quantityUnit:'',pricingUnit:'粒',unitPrice:'0.35'});
+    expect(exact.document.materials[1]).not.toHaveProperty('lineTotal');
+    expect(exact.document.materialSupplierCatalog).toBeUndefined();
     const current=await forms.read(designer,sourceId);
     expect(current).toMatchObject({roundNumber:1,version:published.version+1,document:{workbenchSheet:{referenceNote:'TEST 原参考说明'},
      materials:[{materialId,quantity:'500',quantityUnit:'米'},
-      {materialId:buttonId,quantity:'12',quantityUnit:'粒',pricingUnit:'粒',unitPrice:'0.35'}],craftSteps:craftCoverageSteps,craftOrderConfirmed:true}});
+      {materialId:buttonId,quantity:'12',quantityUnit:'粒',pricingUnit:'粒',unitPrice:'0.35',lineTotal:'4.2'}],craftSteps:craftCoverageSteps,craftOrderConfirmed:true}});
+    const {getDocument}=await import('pdfjs-dist/legacy/build/pdf.mjs');
+    for(const version of [published.version,current.version]){
+     const pdf=await page.request.get(h.base+`/api/digital-production/sources/${sourceId}/development/versions/${version}/pdf?round=1`);
+     expect(pdf.status(),pdf.ok()?undefined:await pdf.text()).toBe(200);
+     const bytes=await pdf.body();
+     await writeFile(join(h.evidence,`button-correction-v${version}.pdf`),bytes);
+     const loader=getDocument({data:new Uint8Array(bytes)});
+     try{
+      const printed=await loader.promise,lines:string[]=[];
+      for(let n=1;n<=printed.numPages;n++){
+       const content=await (await printed.getPage(n)).getTextContent();
+       lines.push(content.items.map(item=>'str'in item?item.str:'').join(''));
+      }
+      const text=lines.join('').replace(/\s+/g,'');
+      expect(text).toContain('材料单价：0.35元/粒');
+      if(version===published.version){
+       expect(text).not.toContain('数量：12粒');
+       expect(text).not.toContain('总价：');
+      }else{
+       expect(text).toContain('数量：12粒');
+       expect(text).toContain('总价：4.2');
+      }
+     }finally{await loader.destroy();}
+    }
    }catch(error){await writeFile(join(h.evidence,'ui02-original-conversion-failure.txt'),await tab.page.locator('body').innerText());throw error;}
    finally{await tab.close();}
   }finally{await h.writeEvidence();await h.dispose();}
