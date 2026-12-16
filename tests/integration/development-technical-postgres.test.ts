@@ -1054,6 +1054,18 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await execution.recordUploadPurpose(p.worker,p.sourceId,photo,'车板成果',sewing.taskId);
   await execution.route(p.worker,p.sourceId,{taskId:sewing.taskId,note:'TEST actual sewing after both accessory checks',result:'通过',craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null,attachmentIds:[photo]},randomUUID());
   expect((await readSewing()).state).toBe('completed');
+  // An explicitly inherited receipt may enable a later paper round without
+  // replacing the original round's timed check or starting before publication.
+  const firstDocument=await forms.read(p.designer,p.sourceId);
+  const revision={basedOnRound:1,document:{...firstDocument.document!,instructions:'TEST 新一轮重做纸样，沿用实收'},origin:'客户新增要求' as const,customerComment:'',internalProblem:'',explanation:'',
+   categories:['尺寸' as const],affectedNodes:['纸样' as const,'裁板' as const,'车板' as const],outputKind:'整件样板' as const,
+   boardBrief:{basisVersion:firstDocument.version,note:'TEST 原轮材料已齐',references:[],uploads:[]}};
+  expect((await readDevelopmentRevisionPlan(f.db,p.sourceId,revision,firstDocument.document!)).inherited.development_materials?.taskId).toBe(second.taskId);
+  await historicalBoardPublicationFixture(f.db,p.designer,p.sourceId,revision);
+  const paper=(await execution.read(f.root,p.sourceId)).tasks.find(t=>t.routeVersion===2&&t.taskKind==='development_pattern')!;
+  const publishedAt=(await f.db.query('SELECT published_at FROM digital_development_rounds WHERE source_id=$1 AND round_number=2',[p.sourceId])).rows[0].published_at.toISOString();
+  expect(paper.enteredAt).toBe(publishedAt);
+  expect(paper.dueAt).not.toBeNull();
  });
  it('PR03 retains completed material verification on a supervisor sewing-only remake while prices stay hidden and persisted',async()=>{
   const p=await sampleToTail({automatic:true}),supervisor=person('pattern-room-supervisor');

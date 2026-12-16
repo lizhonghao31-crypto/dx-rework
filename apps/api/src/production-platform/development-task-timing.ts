@@ -46,11 +46,13 @@ export async function developmentTaskTiming(db:DB,task:Task,options:{prerequisit
   let seconds=parameter.kind==='duration'||parameter.kind==='included'?parameter.minutes*60:null;
   const inherited:Record<string,{taskId:string}>=document.revision?.inherited??{};
   const position=saved.route_schema_version===2?await fixedTaskPosition(db,task.task_id):null;
+  // A receipt cannot move this round's paper clock. A later round can
+  // explicitly inherit that exact receipt as proof of completed materials.
   const rows=(await db.query(`SELECT t.task_id,t.route_version,t.completed_at,a.task_kind FROM digital_production_tasks t
     JOIN digital_production_task_access a USING(task_id)
     WHERE a.source_id=$1 AND t.state='completed' AND t.completed_at IS NOT NULL
       AND t.completed_quality IN ('现场登记','已核实')
-      AND (t.route_version=$2 OR t.task_id=ANY($3::uuid[])) AND NOT ${accessoryReceiptSql('t')}
+      AND ((t.route_version=$2 AND NOT ${accessoryReceiptSql('t')}) OR t.task_id=ANY($3::uuid[]))
       AND NOT EXISTS(SELECT 1 FROM digital_production_task_events e WHERE e.task_id=t.task_id AND e.event_kind='material_returned')
     ORDER BY t.completed_at,t.task_id`,[task.source_id,task.route_version,Object.values(inherited).map(f=>f.taskId)])).rows;
   const published=task.route_version===1?saved.plan_json.anchors.development_published?.value:document.published_at;
@@ -67,7 +69,7 @@ export async function developmentTaskTiming(db:DB,task:Task,options:{prerequisit
   const completed=(...kinds:string[]):string|null=>{
     const candidates=rows.filter(r=>kinds.includes(r.task_kind)&&(r.route_version===task.route_version||kinds.some(k=>inherited[k]?.taskId===r.task_id)));
     const causal=patternPredecessors.length===1?patternPredecessors[0]:null;
-    const exact=causal&&causal.source_id===task.source_id&&(causal.route_version===task.route_version&&causal.route_instance_id===causal.current_route||inherited[causal.task_kind]?.taskId===causal.task_id);
+    const exact=causal&&causal.source_id===task.source_id&&(causal.route_version===task.route_version&&causal.route_instance_id===causal.current_route||inherited[causal.task_kind==='development_material_recheck'?'development_materials':causal.task_kind]?.taskId===causal.task_id);
     const row=patternPredecessors.length?(exact?candidates.find(row=>row.task_id===causal.task_id):null)
       :position?fixedPrior.map(prior=>candidates.find(row=>row.task_id===prior.task_id)).find(Boolean)??candidates.find(row=>row.route_version!==task.route_version):candidates[0];
     if(!row)return null;
