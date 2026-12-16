@@ -1,8 +1,20 @@
+import {orderTimeRule} from '@dx-rework/contracts/order-time-plan';
 import type {CraftStepChoice} from '@dx-rework/contracts/digital-craft';
 import type {DigitalTaskKind} from './task-access-repository.js';
 import type {FixedTimelineInput} from './fixed-timeline-adoptions.js';
 import {frozenWorkDefinition as definition,frozenCraftDefinition,frozenCraftChoice,craftParameterKey,withOrderTimeStageReserves,type FixedWorkInputs} from './fixed-work-definition.js';
 type Work=FixedTimelineInput['work'][number];
+// An untimed receipt constrains sewing through material readiness and expected
+// arrival dates. Missing rules and explicit durations (including zero) stay in the graph.
+function untimedAccessoryReceipt(initial:FixedWorkInputs){
+ const {data}=initial;
+ const key='development_accessories';
+ if(data.orderTimePlan){
+  const rule=orderTimeRule(data.orderTimePlan,key)?.rule;
+  return rule?.kind==='forecast'&&rule.minutes===null;
+ }
+ return data.unified.values.parameters[key]?.value.kind==='unlimited'&&definition(initial,key).minutes===null;
+}
 /** Physical positions are independent of the policy which may later time them. */
 export function developmentRoutePositions(routeKinds:readonly DigitalTaskKind[],craftSteps:Array<CraftStepChoice&{stepId:string}>){
  let craftIndex=-1;
@@ -55,7 +67,7 @@ export function fixedDevelopmentWork(initial:FixedWorkInputs,sourceId:string,rou
   if(sewing){
    const policy=definition(initial,'development_sewing_transfer');
    if(!work.some(work=>work.id==='development_sewing_transfer'))work.push({id:'development_sewing_transfer',parameterKey:'development_sewing_transfer',dependsOn:[],...policy,includedIn:sewing.id,includedPosition:'start',canonicalWorkRef:ref('development_sewing_transfer'),accountingRole:'included'});
-   if(hasAccessories){
+   if(hasAccessories&&!untimedAccessoryReceipt(initial)){
     work.push({id:'development_accessories',parameterKey:'development_accessories',dependsOn:[],...definition(initial,'development_accessories'),canonicalWorkRef:ref('development_accessories'),accountingRole:'original_work'});
     sewing.dependsOn=[...sewing.dependsOn,'development_accessories'];
    }

@@ -1,48 +1,90 @@
 {
   "version": 1,
-  "base": "3ccb739049ddd48a1d6dae76ce9d036fc3ea74f1",
-  "sourceFingerprint": "54bc50d5e8f7361eae100cf8aacf3b5b09d629f336e0fed4f80fda277a9c11da",
+  "base": "8fcb3527990632c1e75dc9227e9c36912587c587",
+  "sourceFingerprint": "fdab3c34b1d0e01f06cf73fef688e1149ff2ad8d6732f97cf55e4deb2b026449",
   "checks": [
     {
-      "id": "pr06-todo-244",
+      "id": "a244-unit",
       "kind": "tests",
-      "command": "vitest run tests/integration/digital-my-todo-context-postgres.test.ts --maxWorkers=1 --reporter=verbose --reporter=json --outputFile.json=../out/committed.json --no-color",
+      "command": "node_modules/.bin/vitest run tests/unit/{order-time-framework-settings,order-time-plan,order-time-settings,order-time-craft-contract,sla-settings-calculation,development-material-readiness,fixed-timeline-targets}.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/A1237/a244-unit.json",
       "status": "passed",
       "exitCode": 0,
-      "testedHead": "3f83b322cc11b5ff0bd16d5e87d5ec41d8463621",
-      "sourceFingerprint": "54bc50d5e8f7361eae100cf8aacf3b5b09d629f336e0fed4f80fda277a9c11da",
-      "passed": 13,
+      "testedHead": "f3e0127830dcc9fa6722a2d1f5b3105962dfac40",
+      "sourceFingerprint": "fdab3c34b1d0e01f06cf73fef688e1149ff2ad8d6732f97cf55e4deb2b026449",
+      "passed": 80,
       "failed": 0,
       "skipped": 0,
-      "startedAt": "2026-12-15T06:54:06.354Z",
-      "endedAt": "2026-12-15T06:54:22.155Z",
-      "log": "out/committed.json",
-      "logSha256": "cc4ca9164c444ba62356514971becedaf531f196e46d7bfefec984506e32043e",
-      "context": "Isolated PostgreSQL 16.14 on a private Unix socket, non-superuser, 0244. All 13 existing todo cases. Only the test schema receives a synthetic customer. No business code, migration, or site change."
+      "startedAt": "2026-12-16T02:37:44.497Z",
+      "endedAt": "2026-12-16T02:37:49.161Z",
+      "log": "A1237/a244-unit.log",
+      "logSha256": "dd688111b157139b4b74fd8bb0f6013385a17de624451f0b3a226ef980c52815",
+      "context": "Node 22.22.2，在已审提交上同时采集详细日志与 Vitest JSON。时效、开发路线、到料与日历定向单测，含原错误的回归断言。",
+      "cwd": "/workspace/dx-rework",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "f377c1c5448dc01936761a99cc80041094d2ea29e4a838b2aabb0e21634045f2"
+        }
+      ]
+    },
+    {
+      "id": "a244-pg",
+      "kind": "tests",
+      "command": "export DX_REWORK_TEST_SUITE_KIND=postgres ACCEPTANCE_CLOCK_TEST_DATABASE_URL=\"${TEST_DATABASE_URL%/*}/dx_a244_test\"\nnode_modules/.bin/vitest run tests/integration/{order-time-requests,digital-development-execution,digital-development}-postgres.test.ts -t 'Acceptance R2 (publishes a numbered|ignores an original)|reads the adopted source washing duration|supplements an omitted legacy|preassigns without starting|revokes material readiness|inherits an independent development policy|enforces preorder draft-only|keeps published .* editable for strict formal confirmation' --reporter=verbose --testTimeout=180000 --hookTimeout=180000 --reporter=json --outputFile.json=/tmp/A1237/a244-pg.json",
+      "status": "passed",
+      "exitCode": 0,
+      "testedHead": "f3e0127830dcc9fa6722a2d1f5b3105962dfac40",
+      "sourceFingerprint": "fdab3c34b1d0e01f06cf73fef688e1149ff2ad8d6732f97cf55e4deb2b026449",
+      "passed": 13,
+      "failed": 0,
+      "skipped": 75,
+      "startedAt": "2026-12-16T02:37:49.295Z",
+      "endedAt": "2026-12-16T02:38:07.921Z",
+      "log": "A1237/a244-pg.log",
+      "logSha256": "fdc1148bd6d477a0713918bcaa0aabecdcb9e0c6994d6c84406f26f2f0174f77",
+      "context": "Node 22.22.2，在已审提交上同时采集详细日志与 Vitest JSON。本地隔离 PostgreSQL 16.14，使用合成数据，按名称仅选 13 项，其他 75 项未执行。",
+      "cwd": "/workspace/dx-rework",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "a41f4781e20a2db3e67b55d6121fda2aea9f37f2c18cf56f8e120d84fb846eba"
+        }
+      ]
     }
   ],
   "rules": [
     {
-      "rule": "待办查询、已读、改派和越权测试须在无客户初值的 0244 库中独立运行",
-      "source": "达兴 Release 整合施工方案第 3 版 PR06 共用入口与权限。复用原 Release 待办用例，隔离准备同名合成品牌。",
+      "rule": "本轮辅料明确无独立计时且无规划用时，仅按预计日期约束车板。开工仍须文员实收。",
+      "source": "达兴 0244 六张 PR 施工方案 A，开发辅料实收的原时效标准与本轮采用规则。",
       "writes": [
-        "tests/integration/digital-my-todo-context-postgres.test.ts"
+        "apps/api/src/production-platform/fixed-development-work.ts",
+        "tests/unit/order-time-framework-settings.test.ts"
       ],
       "reads": [
-        "apps/api/src/production-platform/identity-service.ts",
-        "apps/api/src/todos/service.ts",
-        "apps/api/src/todos/routes.ts",
-        "apps/api/src/production-platform/task-service.ts",
-        "apps/web/src/my-todos-page.tsx"
+        "apps/api/src/production-platform/fixed-development-adoption.ts",
+        "apps/api/src/production-platform/order-time-operation-state.ts",
+        "apps/api/src/production-platform/order-time-settings-calculation.ts",
+        "apps/api/src/production-platform/sla-settings-calculation.ts",
+        "apps/api/src/production-platform/fixed-work-definition.ts",
+        "apps/api/src/production-platform/fixed-timeline-targets.ts",
+        "apps/api/src/production-platform/development-material-readiness.ts",
+        "apps/api/src/production-platform/development-route-service.ts",
+        "apps/api/src/production-platform/order-time-plan-repository.ts",
+        "packages/contracts/src/digital-sla.ts",
+        "apps/web/src/digital-development-create-form.tsx"
       ],
       "oldTests": [
-        "tests/integration/digital-my-todo-context-postgres.test.ts"
+        "tests/unit/order-time-framework-settings.test.ts",
+        "tests/integration/order-time-requests-postgres.test.ts",
+        "tests/integration/digital-development-execution-postgres.test.ts",
+        "tests/integration/digital-development-postgres.test.ts"
       ],
-      "initialization": "在测试独占 schema 完成迁移后补测试指定的 PD 品牌与原分组。运行库和生产资料不变。",
-      "dateAndPermission": "不改时钟、业务角色、权限、触发器和已读规则，原有断言全部保留。",
-      "expectation": "原 Release 13 项通过。0244 原有 11 项在建单准备时失败。补齐合成品牌后，原文件 13 项全部执行通过。",
+      "initialization": "不更改迁移和初始化，不回填或重写历史采用快照。原统一设置以 unlimited 为依据，本单设置按覆盖优先取 forecast。",
+      "dateAndPermission": "沿用本轮必用辅料最晚有效预计日期、原日历及短交期校验，保留原文员、核料、车板及面料守卫。",
+      "expectation": "修前绣花免洗与外洗的空预测阻断车板。修后三份原草稿均各发一号、一笔核料。缺预计日期、另缺裁板工时仍拦。零值及非空时长保留。",
       "checks": [
-        "pr06-todo-244"
+        "a244-unit",
+        "a244-pg"
       ]
     }
   ]
