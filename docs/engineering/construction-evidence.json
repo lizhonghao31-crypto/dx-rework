@@ -65,15 +65,15 @@
       "passed": 4,
       "failed": 0,
       "skipped": 63,
-      "log": "B244/affected.log",
-      "logSha256": "cd4bb7890532e5c19e8ebc3586fa56bf707f06db46e6d42e4d6bd356a72f5c56",
+      "log": "B244/affected.json",
+      "logSha256": "e77edc449cb8b0ea923f6580fe667af5de835d48b65b12412befc5e7c76a4c36",
       "resultReports": [
         {
           "format": "vitest-json",
           "sha256": "e77edc449cb8b0ea923f6580fe667af5de835d48b65b12412befc5e7c76a4c36"
         }
       ],
-      "context": "按冻结基线 affected-entry-map.json 由原 runSelectedCases 选中四条原入口，Chromium 和 PostgreSQL 16.14 隔离实办。其余按仓库原过滤器未选。"
+      "context": "按冻结基线 affected-entry-map.json 由原 runSelectedCases 选中四条原入口，Chromium 和 PostgreSQL 16.14 隔离实办。其余按仓库原过滤器未选。 主日志采用同次 Vitest 原始 JSON。含 Node 多行选择列表的终端原稿另存 B244/affected.log，SHA256 cd4bb7890532e5c19e8ebc3586fa56bf707f06db46e6d42e4d6bd356a72f5c56。"
     }
   ],
   "rules": [
