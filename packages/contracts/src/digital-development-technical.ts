@@ -87,7 +87,7 @@ export type DevelopmentTechnicalState={revisionCommentLinks?:DevelopmentCommentR
 
 export const ExternalPaperIntervalSchema=z.object({requestId:z.string().uuid(),expectedVersion:z.number().int().nonnegative(),departedAt:z.iso.datetime({offset:true}).nullable(),note:z.string().trim().min(1).max(2000)}).strict();
 
-export const CompleteDevelopmentPatchSchema=z.object({taskId:z.string().uuid(),note:z.string().trim().min(1).max(2000),attachmentIds:ids,measurements:z.array(z.object({name:z.string().trim().min(1),values:z.array(z.string().trim().max(32)).max(20)}).strict()).max(100).optional()}).strict();
+export const CompleteDevelopmentPatchSchema=z.object({taskId:z.string().uuid(),note:z.string().trim().max(2000),reportAttachmentIds:ids.optional(),attachmentIds:ids,measurements:z.array(z.object({name:z.string().trim().min(1),values:z.array(z.string().trim().max(32)).max(20)}).strict()).max(100).optional()}).strict();
 
 /** Read-only technical projection. Counts are retained only for matching original size names; never guessed from a total. */
 export function technicalMakingDocument(document:DevelopmentDocument,table:TechnicalSizeTable):DevelopmentDocument{

@@ -34,7 +34,7 @@ import {fixedTaskPosition} from './fixed-craft-steps.js';
 import {legacyIndependentShippingSql} from './development-legacy-shipping.js';
 import {developmentDocumentRow} from './development-round-repository.js';
 const fail=(message:string):never=>{throw new ApplicationError('DEVELOPMENT_ROUTE_CONFLICT',message,409);};
-export type DevelopmentRouteAction={actualTime?:DevelopmentOccurrence|undefined;measurements?:DevelopmentActualMeasurements|undefined;making?:DevelopmentMakingUpgrade|undefined;attachmentIds?:string[]|undefined;returnNodes?:DevelopmentRevision["affectedNodes"]|undefined;problemCategories?:DevelopmentRevision["categories"]|undefined;craftExecution:'内部'|'外发'|null;taskId:string;note:string;result:'通过'|'退回';nextAssigneeId:string|null;sentDate:string|null;trackingNo:string|null};
+export type DevelopmentRouteAction={reportAttachmentIds?:string[]|undefined;actualTime?:DevelopmentOccurrence|undefined;measurements?:DevelopmentActualMeasurements|undefined;making?:DevelopmentMakingUpgrade|undefined;attachmentIds?:string[]|undefined;returnNodes?:DevelopmentRevision["affectedNodes"]|undefined;problemCategories?:DevelopmentRevision["categories"]|undefined;craftExecution:'内部'|'外发'|null;taskId:string;note:string;result:'通过'|'退回';nextAssigneeId:string|null;sentDate:string|null;trackingNo:string|null};
 export class DevelopmentRouteService {
  constructor(private readonly database:Pool,private readonly patternOrders?:PatternRoomOrderService){}
  private async task(db:PoolClient,sourceId:string,taskId:string){return (await db.query('SELECT t.*,a.task_kind,a.assignee_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1 AND t.task_id=$2',[sourceId,taskId])).rows[0]??digitalNotFound();}
@@ -204,7 +204,7 @@ export class DevelopmentRouteService {
    const task=await this.task(db,sourceId,input.taskId);
    const currentPlan=await developmentWorkflowVersion(db,sourceId);
    let inspection: {phase:string;unit:string;sizes:string[];measurements:DevelopmentActualMeasurements;artifactRef?:{id:string;version:number}}|undefined;
-   if(currentPlan&&['development_pre_wash_check','development_tail_check'].includes(task.task_kind)){
+   if(currentPlan&&(task.task_kind==='development_pre_wash_check'||(task.task_kind==='development_tail_check'&&input.measurements?.length))){
      const sheet=await new DigitalDevelopmentService(this.database,true).read(actor,sourceId,db,task.route_version);
      if(task.task_kind==='development_pre_wash_check'&&sheet.document!.washing==='免洗')fail('免洗开发单没有洗前检查');
      const enrolled=!!await technicalEnrollment(db,sourceId),basis=await technicalMeasurementDocument(db,sourceId,task.route_version,sheet.document!);
@@ -230,7 +230,7 @@ export class DevelopmentRouteService {
    const kinds:Partial<Record<DigitalTaskKind,string>>={development_craft_dispatch:'发工艺',development_printing:'工艺完成',development_embroidery:'工艺完成',development_print_embroidery:'工艺完成',development_craft_confirmation:'工艺确认',development_sewing_transfer:'转交车板',development_sewing:'车板完成',development_washing:'洗水完成',development_pre_wash_check:'洗前检查',development_tail_check:input.result==='退回'?'尾查退回':'尾查通过',development_confirmation:'最终设计确认',development_shipping:'寄出'};
    const kind=kinds[task.task_kind as DigitalTaskKind];if(!kind||task.state!=='ready')fail('当前节点尚不可办理');
    if(input.result==='退回'&&task.task_kind!=='development_tail_check')fail('实际修改请使用复版入口，不能直接覆盖本轮');
-   if(input.result==='退回'&&!input.note.trim())fail('请填写内部尾查问题');
+   if(input.result==='退回'&&!input.note.trim()&&!await technicalEnrollment(db,sourceId))fail('请填写内部尾查问题');
    if(input.nextAssigneeId&&task.task_kind!=='development_craft_dispatch')fail('本操作不能改派下一节点，请使用任务改派');
    if(task.task_kind==='development_craft_dispatch'&&!input.craftExecution)fail('请记录工艺内部制作或外发');
    if(task.task_kind==='development_craft_dispatch'){

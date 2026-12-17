@@ -1256,6 +1256,20 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(page.rows).toHaveLength(amount==='0'?1:2);expect(exported.data.rows).toHaveLength(page.rows.length);
   expect(page.totals).toEqual(exported.data.totals);expect(page.totals.wageAmount).toBe(total);
  });
+ it('keeps report images separate from inspection photos on the same tail without manual measurements or a note',async()=>{
+  const s=await sampleToTail(),taskId=s.tail.taskId;
+  const report=await f.image(f.root),photo=await f.image(f.root);
+  for(const id of [report,photo])await execution.recordUploadPurpose(f.root,s.sourceId,id,'尾查照片',taskId);
+  const input={taskId,note:'',result:'通过' as const,craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null,attachmentIds:[photo,report],reportAttachmentIds:[report]};
+  await expect(execution.route(f.root,s.sourceId,{...input,attachmentIds:[]},randomUUID())).rejects.toThrow();
+  await expect(execution.route(f.root,s.sourceId,{...input,reportAttachmentIds:[randomUUID()]},randomUUID())).rejects.toThrow();
+  await execution.route(f.root,s.sourceId,input,randomUUID());
+  const view=await execution.read(s.designer,s.sourceId);
+  const tail=view.routeFacts.find(row=>row.taskId===taskId)!;
+  expect(tail.payload).toMatchObject({attachmentIds:[photo,report],reportAttachmentIds:[report],note:''});
+  expect(tail.payload.inspection).toBeUndefined();
+  expect(view.tasks.find(row=>row.taskKind==='development_confirmation')).toMatchObject({state:'ready',assigneeId:s.designer.actorId});
+ });
  it('tracks one returned tail through board, supervisor todo, native dispatch and patch handoffs',async()=>{
   const manager=person('pattern-room-supervisor'),provider=new DigitalProductionNotificationService(f.db);
   const p=await sampleToTail(),photo=await f.image(f.root);await execution.recordUploadPurpose(f.root,p.sourceId,photo,'尾查照片',p.tail.taskId);
