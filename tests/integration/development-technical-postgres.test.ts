@@ -1256,6 +1256,95 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(page.rows).toHaveLength(amount==='0'?1:2);expect(exported.data.rows).toHaveLength(page.rows.length);
   expect(page.totals).toEqual(exported.data.totals);expect(page.totals.wageAmount).toBe(total);
  });
+ it('tracks one returned tail through board, supervisor todo, native dispatch and patch handoffs',async()=>{
+  const manager=person('pattern-room-supervisor'),provider=new DigitalProductionNotificationService(f.db);
+  const p=await sampleToTail(),photo=await f.image(f.root);await execution.recordUploadPurpose(f.root,p.sourceId,photo,'尾查照片',p.tail.taskId);
+  await execution.route(f.root,p.sourceId,{taskId:p.tail.taskId,note:'TEST局部袖片破损，原纸样可复用',result:'退回',craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null,attachmentIds:[photo],returnNodes:['车板'],problemCategories:['其他'],measurements:[{name:'胸围',values:['48']}]},randomUUID());
+  const pending=await technical.read(f.root,p.sourceId),issue=pending.patches[0]!;expect(issue.decision).toBeNull();expect((await forms.read(f.root,p.sourceId)).roundNumber).toBe(1);
+  const key=randomUUID(),decision={issueId:issue.issueId,expectedVersion:1,decision:'patch',reusableArtifacts:true,reason:'TEST技术主管确认局部补片可复用原成果'};
+  await expect(technical.decidePatch(p.designer,p.sourceId,decision,key)).rejects.toMatchObject({statusCode:403});
+  const search=(await forms.read(manager,p.sourceId)).designStyleNo;
+  const board=async(kind:string|null,stage?:string)=>{
+   await new JourneyFactRepository(f.db).buildOne({kind:'source',id:p.sourceId});
+   for(const listReadMode of ['legacy','indexed'] as const){
+    const ws=new DevelopmentWorkspaceQuery(new DigitalJourneyQuery(f.db,{listReadMode}));
+    const result=await ws.pattern(manager,PatternWorkspaceFilterSchema.parse({scope:'all',lane:'check',search}));
+    const items=result.items.filter(row=>row.sourceId===p.sourceId);
+    expect(items.map(row=>row.node.key)).toEqual(kind?[kind]:[]);
+    if(stage)expect(items[0]).toMatchObject({patchStage:stage});
+    if(stage==='triage'){
+     expect(items[0]).toMatchObject({patchOwner:{id:manager.actorId},node:{instanceId:p.tail.taskId,state:'completed'}});
+     const mine=await ws.pattern(manager,PatternWorkspaceFilterSchema.parse({scope:'mine',lane:'check',search,owner:manager.actorId}));
+     expect(mine.items).toMatchObject([{patchStage:'triage'}]);
+     const history=await ws.pattern(manager,PatternWorkspaceFilterSchema.parse({scope:'all',state:'completed',lane:'check',search}));
+     expect(history.items[0]?.patchStage).toBeUndefined();
+     expect(history.items[0]?.node.instanceId).toBe(p.tail.taskId);
+    }
+    expect(result.boardPreview?.filter(row=>row.sourceId===p.sourceId)).toEqual(items);
+   }
+  };
+  const inbox=await provider.todos(manager);
+  expect(inbox.filter(t=>t.todoId===issue.issueId)).toMatchObject([{taskTitle:'尾查退回待判定',route:{entityId:p.tail.taskId},dueAt:null}]);
+  expect(await provider.todo(manager,issue.issueId)).toMatchObject({recipientUserId:manager.actorId});
+  expect(await provider.todo(p.designer,issue.issueId)).toBeNull();
+  expect((await provider.todoCounts(manager)).totalCount).toBe(inbox.length);
+  await board('development_tail_check','triage');
+  const app=Fastify();
+  registerTodoRoutes(app,{service:new TodoService(f.db,undefined,undefined,undefined,provider),authenticate:async()=>({
+   id:manager.actorId,displayName:'TEST supervisor',businessRoles:manager.actorRoles,capabilities:manager.authorizationCapabilities!
+  })});
+  const found=async()=>{
+   const response=await app.inject({method:'GET',url:`/todos/mine?module=digital_production&q=${encodeURIComponent(search)}`,headers:{cookie:'dx_rework_session=test'}});
+   expect(response.statusCode).toBe(200);
+   return TodoListResponseSchema.parse(response.json()).todos;
+  };
+  expect(await found()).toMatchObject([{todoId:issue.issueId,taskTitle:'尾查退回待判定'}]);
+  const resource={kind:'source' as const,id:p.sourceId};
+  await tasks.controlResource(f.root,resource,'pause','TEST pause while awaiting triage',randomUUID());
+  expect(await provider.todo(manager,issue.issueId)).toBeNull();
+  await expect(technical.decidePatch(manager,p.sourceId,decision,randomUUID())).rejects.toMatchObject({statusCode:409});
+  await tasks.controlResource(f.root,resource,'resume','TEST restore original issue',randomUUID());
+  expect(await provider.todo(manager,issue.issueId)).toMatchObject({todoId:issue.issueId});
+  const actions=await Promise.allSettled([key,randomUUID()].map(id=>technical.decidePatch(manager,p.sourceId,decision,id)));
+  expect(actions.filter(a=>a.status==='fulfilled')).toHaveLength(1);
+  expect(actions.find(a=>a.status==='rejected')?.reason).toMatchObject({statusCode:409});
+  expect(await provider.todo(manager,issue.issueId)).toBeNull();
+  expect(await found()).toMatchObject([{category:'pattern_room_assignment',entityId:issue.nativeOrderId}]);
+  await app.close();
+  const workId=(await technical.read(manager,p.sourceId)).patches[0]!.workTaskId!;
+  expect(await provider.todo(manager,workId)).toBeNull();
+  expect(await provider.todo(person('development-clerk'),workId)).toBeNull();
+  await provider.runOnce();
+  expect((await f.db.query("SELECT 1 FROM digital_production_notification_events WHERE task_id=$1 AND event_kind='created'",[workId])).rows).toHaveLength(0);
+  let order=await native.get(manager,issue.nativeOrderId!);
+  expect((await f.db.query("SELECT 1 FROM rework_todos WHERE category='pattern_room_assignment' AND entity_id=$1 AND recipient_user_id=$2 AND status='pending'",[order.orderId,manager.actorId])).rows).toHaveLength(1);
+  await board('development_patch','dispatch');
+  const dispatch=await new DevelopmentWorkspaceQuery(new DigitalJourneyQuery(f.db)).pattern(manager,PatternWorkspaceFilterSchema.parse({scope:'dispatch',search}));
+  expect(dispatch.items).toMatchObject([{patchStage:'dispatch',nativeAssignment:{orderId:order.orderId},node:{instanceId:workId}}]);
+  const executor=p.worker,personId=(await f.db.query('SELECT person_id FROM business_people WHERE app_user_id=$1',[executor.actorId])).rows[0].person_id;
+  order=await native.assign(manager,order.orderId,{roundId:order.currentRoundId,version:order.version,personId,amount:'1'},randomUUID());
+  const patch=await tasks.read(executor,workId);
+  expect(await provider.todo(executor,workId)).toMatchObject({taskTitle:'原轮次局部补做'});
+  await board('development_patch');
+  const workPhoto=await f.image(executor);await execution.recordUploadPurpose(executor,p.sourceId,workPhoto,'补做成果',patch.taskId);
+  await technical.completePatch(executor,p.sourceId,{taskId:patch.taskId,note:'TEST实际新增补片完成',attachmentIds:[workPhoto]},randomUUID());
+  const tail=(await execution.read(f.root,p.sourceId)).tasks.find(t=>t.taskKind==='development_patch_tail_check')!,tailPhoto=await f.image(f.root);await execution.recordUploadPurpose(f.root,p.sourceId,tailPhoto,'尾查照片',tail.taskId);
+  const done=(await tasks.read(f.root,patch.taskId)).completedAt!;
+  expect(tail).toMatchObject({state:'ready',enteredAt:done,warningAt:new Date(Date.parse(done)+21*60000).toISOString(),dueAt:new Date(Date.parse(done)+30*60000).toISOString()});
+  await board('development_patch_tail_check');
+  await technical.completePatch(f.root,p.sourceId,{taskId:tail.taskId,note:'TEST补做尾查合格',attachmentIds:[tailPhoto],measurements:[{name:'胸围',values:['48']}]},randomUUID());
+  expect(await boardSampleGate(f.db,p.sourceId,1)).toMatchObject({ready:false,message:expect.stringContaining('内部交接')});
+  expect((await f.db.query('SELECT count(*)::int n FROM pattern_room_segments WHERE round_id=$1 AND wage_eligible_at IS NOT NULL',[order.currentRoundId])).rows[0].n).toBe(0);
+  const confirmation=(await execution.read(p.designer,p.sourceId)).tasks.find(t=>t.taskKind==='development_patch_confirmation')!;
+  await board('development_patch_confirmation');
+  const confirmInput={taskId:confirmation.taskId,note:'TEST设计实际收到本次补做',attachmentIds:[]},confirmKey=randomUUID();await technical.completePatch(p.designer,p.sourceId,confirmInput,confirmKey);await technical.completePatch(p.designer,p.sourceId,confirmInput,confirmKey);
+  expect(await boardSampleGate(f.db,p.sourceId,1)).toMatchObject({ready:true});
+  expect((await forms.read(f.root,p.sourceId)).roundNumber).toBe(1);
+  await board(null);
+  // The suite configures the initial sample at 10. No new amount is folded into that row.
+  const amounts=await f.db.query('SELECT amount::text FROM pattern_room_segments JOIN pattern_room_rounds USING(round_id) WHERE order_id=$1 ORDER BY amount DESC',[order.orderId]);
+  expect(amounts.rows.map(row=>Number(row.amount))).toEqual([10,1]);
+ });
  const startPatch=async(recipient:'worker'|'root')=>{
   const p=await sampleToTail(),photo=await f.image(f.root);await execution.recordUploadPurpose(f.root,p.sourceId,photo,'尾查照片',p.tail.taskId);
   await execution.route(f.root,p.sourceId,{taskId:p.tail.taskId,note:'TEST局部袖片破损，原纸样可复用',result:'退回',craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null,attachmentIds:[photo],returnNodes:['车板'],problemCategories:['其他'],measurements:[{name:'胸围',values:['48']}]},randomUUID());
@@ -1317,12 +1406,43 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(revised.materialId).not.toBe(p.materialId);expect(revised.width).toBe('155');expect(revised.unitPrice).toBe('20');
   expect((await forms.read(p.worker,p.sourceId)).document!.materials[0]!.unitPrice).toBeUndefined();
  });
+ it('leaves a passing tail alone and follows the active supervisor through a vacancy without reassigning the original tail',async()=>{
+  const manager=person('pattern-room-supervisor'),provider=new DigitalProductionNotificationService(f.db),other=person('worker-b');
+  const normal=await sampleToTail();await confirmSample(normal);
+  expect((await technical.read(manager,normal.sourceId)).patches).toEqual([]);
+  expect((await provider.todos(manager)).some(t=>t.route.entityId===normal.tail.taskId)).toBe(false);
+  const p=await sampleToTail(),photo=await f.image(f.root);await execution.recordUploadPurpose(f.root,p.sourceId,photo,'尾查照片',p.tail.taskId);
+  await execution.route(f.root,p.sourceId,{taskId:p.tail.taskId,note:'TEST局部袖片破损，原纸样可复用',result:'退回',craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null,attachmentIds:[photo],returnNodes:['车板'],problemCategories:['其他'],measurements:[{name:'胸围',values:['48']}]},randomUUID());
+  const pending=await technical.read(f.root,p.sourceId),issue=pending.patches[0]!;expect(issue.decision).toBeNull();expect((await forms.read(f.root,p.sourceId)).roundNumber).toBe(1);
+  const key=randomUUID(),decision={issueId:issue.issueId,expectedVersion:1,decision:'patch',reusableArtifacts:true,reason:'TEST技术主管确认局部补片可复用原成果'};
+  const master={...f.root,authorizationCapability:'access:admin',authorizationCapabilities:['access:admin','master_data:manage']};
+  const roleCode='pattern_room_supervisor';
+  const assignment=(await f.db.query('SELECT assignment_id FROM user_role_assignments WHERE user_id=$1 AND role_code=$2 AND revoked_at IS NULL',[manager.actorId,roleCode])).rows[0];
+  await f.access.revokeRole(master,assignment.assignment_id,'TEST supervisor change');
+  try{
+   expect(await provider.todo(manager,issue.issueId)).toBeNull();
+   expect(await provider.todo(person('development-clerk'),issue.issueId)).toBeNull();
+   await expect(technical.decidePatch(manager,p.sourceId,decision,key)).rejects.toMatchObject({statusCode:403});
+   const next=await f.access.assignRole(master,{userId:other.actorId,roleCode,reason:'TEST new technical supervisor'});
+   try{
+    const acting={...other,actorRoles:[...other.actorRoles,roleCode]};
+    expect(await provider.todo(acting,issue.issueId)).toMatchObject({recipientUserId:other.actorId,route:{entityId:p.tail.taskId}});
+    expect(await provider.todo(manager,issue.issueId)).toBeNull();
+   }finally{await f.access.revokeRole(master,next.assignmentId,'TEST finish temporary assignment');}
+  }finally{await f.access.assignRole(master,{userId:manager.actorId,roleCode,reason:'TEST restore supervisor'});}
+  expect(await provider.todo(manager,issue.issueId)).toMatchObject({recipientUserId:manager.actorId});
+  await tasks.controlResource(f.root,{kind:'source',id:p.sourceId},'cancel','TEST cancel returned order',randomUUID());
+  expect(await provider.todo(manager,issue.issueId)).toBeNull();
+ });
  it('opens a new development round for a whole/key-result redo without cloning the old wage amount',async()=>{
   const p=await sampleToTail(),photo=await f.image(f.root);await execution.recordUploadPurpose(f.root,p.sourceId,photo,'尾查照片',p.tail.taskId);
   await execution.route(f.root,p.sourceId,{taskId:p.tail.taskId,note:'TEST整件关键成果需重做',result:'退回',craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null,attachmentIds:[photo],returnNodes:['车板'],problemCategories:['其他'],measurements:[{name:'胸围',values:['48']}]},randomUUID());
   const issue=(await technical.read(f.root,p.sourceId)).patches[0]!;
   await technical.decidePatch(f.root,p.sourceId,{issueId:issue.issueId,expectedVersion:1,decision:'new_round',making:{expectedDocumentVersion:p.documentVersion,quantities:[1]},reusableArtifacts:false,reason:'TEST技术主管判定关键成果需要重做'},randomUUID());
   expect((await forms.read(f.root,p.sourceId)).roundNumber).toBe(2);
+  const manager=person('pattern-room-supervisor');
+  expect(await new DigitalProductionNotificationService(f.db).todo(manager,issue.issueId)).toBeNull();
+  await expect(technical.decidePatch(manager,p.sourceId,{issueId:issue.issueId,expectedVersion:1,decision:'patch',reusableArtifacts:true,reason:'TEST stale link to first round'},randomUUID())).rejects.toMatchObject({statusCode:409});
   const calculation=await new SlaCalculationService(f.db).preview(f.root,{selection:{mode:'instance',kind:'source',id:p.sourceId,range:'development',round:2}});expect(calculation.context.identity.round).toBe(2);expect(calculation.context.limitations.join(' ')).toContain('不重走首版全段');
   const order=await native.get(f.root,issue.nativeOrderId!);expect(order.status).toBe('pending_assignment');
   expect((await f.db.query('SELECT agreed_amount FROM pattern_room_rounds WHERE round_id=$1',[order.currentRoundId])).rows[0].agreed_amount).toBeNull();

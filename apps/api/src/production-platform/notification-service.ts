@@ -1,3 +1,4 @@
+import {appendPatchTriage,patchTriageTodos,routedPatchTasks} from './development-patch-work.js';
 import {developmentClockReading} from './development-clock-reading.js';
 import {bulkWashingTodos} from './bulk-washing-todos.js';
 import {originalCraftReview} from './development-native-craft-handover.js';
@@ -164,11 +165,11 @@ export class DigitalProductionNotificationService {
         await client.query("INSERT INTO digital_production_notification_projection(event_id) VALUES($1) ON CONFLICT DO NOTHING",[intent.event_id]);
       }
       const tasks=(await client.query<Task>(`${TASKS} WHERE ${ACTIVE}`)).rows;
-      const preferences=await slaNotificationPreferences(client,tasks);
+      const preferences=await slaNotificationPreferences(client,tasks),dispatch=await routedPatchTasks(client,tasks);
       for(const task of tasks){
         if(!await acceptanceIncludesNative(this.database,task.task_id))continue;
         // Repair an unassigned/disabled operator as an upstream routing task; never broadcast to all craftspeople.
-        if(!(unified&&task.source_id&&(DEVELOPMENT_ARRANGEABLE_KINDS as readonly string[]).includes(task.task_kind))&&!people.some(p=>p.actorId===task.assignee_id&&hasRequiredWarehouseRole(p.actorRoles,task.required_role)))
+        if(!dispatch.has(task.task_id)&&!(unified&&task.source_id&&(DEVELOPMENT_ARRANGEABLE_KINDS as readonly string[]).includes(task.task_kind))&&!people.some(p=>p.actorId===task.assignee_id&&hasRequiredWarehouseRole(p.actorRoles,task.required_role)))
           await this.notice(client,{key:`missing:${task.task_id}:${task.assignee_id??'none'}`,taskId:task.task_id,kind:"created"},(await this.recipients(client,task,"created",people)).map(p=>p.actorId));
         const flags=preferences.get(task.task_id),noticeDue=slaNotificationDue(task,flags);
         if(task.state==="pending"&&!task.source_sla||!noticeDue)continue;
@@ -240,7 +241,8 @@ export class DigitalProductionNotificationService {
     const db=await this.database.connect();
     try{
       await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-      const result=await this.selectReadyTodoTasks(db,actor,todoId,withMetadata);
+      const ready=await this.selectReadyTodoTasks(db,actor,todoId,withMetadata);
+      const result=ready?{...ready,triage:await patchTriageTodos(db,actor,todoId)}:null;
       await db.query('COMMIT');return result;
     }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
   }
@@ -250,6 +252,7 @@ export class DigitalProductionNotificationService {
       if(!viewer)return null;
       const activeRoles=new Set(people.flatMap(person=>person.actorRoles));
       const tasks=(await db.query<Task>(`${TASKS} WHERE ${ACTIVE}${workbenchIds?' AND t.task_id=ANY($1::uuid[])':todoId?' AND t.task_id=$1::uuid':''} ORDER BY d.due_at NULLS LAST,${workbenchIds?'t.created_at DESC,t.task_id DESC':'t.created_at,t.task_id'}`,workbenchIds?[workbenchIds]:todoId?[todoId]:[])).rows;
+      const dispatch=await routedPatchTasks(db,tasks);
       const unified=await arrangementsAvailable(db),visible:Array<{task:Task;missing:boolean}>=[];
       for(const task of tasks){
         const assignee=task.assignee_id?byId.get(task.assignee_id):undefined;
@@ -259,6 +262,7 @@ export class DigitalProductionNotificationService {
           continue;
         }
         if(!missing){if(task.state!=='pending'&&assignee.actorId===actor.actorId)visible.push({task,missing});continue;}
+        if(dispatch.has(task.task_id))continue;
         if(unified&&task.source_id&&(DEVELOPMENT_ARRANGEABLE_KINDS as readonly string[]).includes(task.task_kind))continue;
         // For this ready-assignment path, every preferred role is a technical
         // reader for this task kind. Access to the exact task is checked below.
@@ -330,6 +334,7 @@ export class DigitalProductionNotificationService {
     if(!ready)return [];
     const {people,unified,eligible,contexts}=ready;
     const result:TodoResponse[]=unified?[...await arrangementTodos(this.database,actor,projection),...await fabricDecisionTodos(this.database,actor,projection)]:[];
+    appendPatchTriage(result,projection,ready.triage);
     result.push(...await bulkWashingTodos(this.database,actor,projection));
     result.push(...await specialCraftQuotationTodos(this.database,actor,projection));
     result.push(...await secondaryCraftApprovalTodos(this.database,actor,projection));
@@ -433,6 +438,7 @@ export class DigitalProductionNotificationService {
       if(event.event_kind==='warning'&&(!task.warning_at||Date.parse(taskTime.now)<new Date(task.warning_at).getTime()))return null;
       if(event.event_kind==='overdue'&&(!noticeDue||(task.source_sla&&!task.deadline_exclusive?Date.parse(taskTime.now)<=new Date(noticeDue).getTime():Date.parse(taskTime.now)<new Date(noticeDue).getTime())))return null;
       const missing=!people.some(p=>p.actorId===task.assignee_id&&hasRequiredWarehouseRole(p.actorRoles,task.required_role));
+      if(missing&&(await routedPatchTasks(database,[task])).has(task.task_id))return null;
       if(event.event_kind==="created"&&(!missing||task.source_id&&(DEVELOPMENT_ARRANGEABLE_KINDS as readonly string[]).includes(task.task_kind)&&await arrangementsAvailable(database)))return null;
       if(!(await this.recipients(database,task,event.event_kind,people)).some(p=>p.actorId===actor.actorId))return null;
       actionable=event.event_kind!=="completed"&&(missing||await new DigitalProductionAccessPolicy(database).allowed(actor,"task",task.task_id,"execute"));

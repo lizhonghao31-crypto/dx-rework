@@ -1,3 +1,4 @@
+import {patchBoard} from './development-patch-work.js';
 import {readDesignerBusinessRoots,type DesignerBusinessProjection} from './development-workbench-business-roots.js';
 import {readWorkbenchShipping} from './development-workbench-shipping.js';
 import type {DevelopmentShippingDisplay} from '@dx-rework/contracts/digital-development-workspace';
@@ -50,6 +51,20 @@ export function patternTasks(items: OrderJourney[],rush:ReadonlySet<string>=new 
     return [{ asOf:item.asOf??null, journeyId: item.id, sourceId: item.sourceId, orderId: item.orderId, designStyleNo: item.designStyleNo, customer: item.customer, designer: item.designer, node, group: group.key,...rushMarker(rush,item) }];
   }));
 }
+
+type BoardPatchFacts=Awaited<ReturnType<typeof patchBoard>>;
+type BoardRow=Omit<PatternWorkspaceTask,'node'>&{node:WorkspaceNodeFact|PatternWorkspaceTask['node']};
+function boardProgress<T extends BoardRow>(task:T,facts:BoardPatchFacts|undefined,filter:PatternWorkspaceFilter,canAssign:boolean):T{
+ const id=task.node.instanceId,issue=facts?.tails.get(id),orderId=facts?.dispatch.get(id);
+ // Preserve the original completed tail, its owner and its clock in history.
+ if(issue&&filter.state!=='completed')return {...task,patchStage:'triage',
+  patchOwner:issue.supervisor_id?{id:issue.supervisor_id,name:issue.supervisor_name}:null,
+  node:{...task.node,risks:[]}};
+ if(orderId)return {...task,patchStage:'dispatch',...(canAssign?{nativeAssignment:{orderId}}:{})};
+ return task;
+}
+const boardOwner=(row:BoardRow)=>row.patchStage==='triage'?row.patchOwner:row.node.owner;
+const boardState=(row:BoardRow)=>row.patchStage==='triage'?'active':row.node.state;
 
 export class DevelopmentWorkspaceQuery {
   constructor(private readonly journeys: DigitalJourneyQuery,private readonly notifications?:Pick<DigitalProductionNotificationService,'workbenchNativeActions'>,
@@ -178,28 +193,29 @@ export class DevelopmentWorkspaceQuery {
     if(filter.scope==="dispatch"&&!isRootActor(actor)&&!actor.actorRoles.includes("pattern_room_supervisor"))digitalForbidden();
     const indexed=await this.indexedPattern(actor,filter);if(indexed)return indexed;
     // Board cards contain read-only facts. Handling always re-reads the actual task.
-    let rush=new Set<string>();
+    let rush=new Set<string>(),patches:BoardPatchFacts|undefined;
     const result = await this.journeys.list(actor, JourneyFilterSchema.parse({}), true,async(items,db)=>{
-      rush=await readDevelopmentOrderRush(db,items);return items;
+      rush=await readDevelopmentOrderRush(db,items);
+      patches=await patchBoard(db,patternTasks(items).map(row=>row.node));return items;
     },{details:false,patternBusiness:filter.business});
     const journeys=new Map(result.items.map(item=>[item.id,item])),search=filter.search.toLocaleLowerCase();
-    const all = patternTasks(result.items,rush).filter(task => filter.business === "all" || (task.node.key === "bulk_pattern" ? filter.business === "bulk" : filter.business === "development"));
+    const all = patternTasks(result.items,rush).map(task=>boardProgress(task,patches,filter,isRootActor(actor)||isDigitalTechnicalManager(actor))).filter(task => filter.business === "all" || (task.node.key === "bulk_pattern" ? filter.business === "bulk" : filter.business === "development"));
     const assignments=filter.scope==="dispatch"?await this.journeys.pendingPatternAssignments(actor,[...new Set(all.flatMap(task=>task.sourceId?[task.sourceId]:[]))]):[];
     // One genuine current task supplies document context for each pending original order.
     // Formal assignment never changes this task's readiness, owner or completion.
     const dispatch=assignments.flatMap(assignment=>{
       const candidates=all.filter(task=>task.sourceId===assignment.sourceId&&["pending","active","blocked"].includes(task.node.state));
-      const task=candidates.find(task=>task.group==="dispatch")??candidates[0];
+      const task=candidates.find(task=>task.patchStage==='dispatch')??candidates.find(task=>task.group==="dispatch")??candidates[0];
       return task?[{...task,nativeAssignment:{orderId:assignment.orderId}}]:[];
     });
-    const scoped=filter.scope==="dispatch"?dispatch:all.filter(task=>filter.scope==="mine"?task.node.owner?.id===actor.actorId:filter.scope==="unassigned"?!task.node.owner:filter.scope==="personnel"?["materials","dispatch"].includes(task.group):true);
-    const filtered = scoped.filter(task => (journeyMatchesSearch(journeys.get(task.journeyId)!,search)||Boolean(task.node.owner?.name?.toLocaleLowerCase().includes(search)))&&(!filter.owner || task.node.owner?.id === filter.owner)
-      && (filter.state === "all" || (filter.state === "ongoing" ? ["pending", "active", "blocked"].includes(task.node.state) : task.node.state === filter.state))
+    const scoped=filter.scope==="dispatch"?dispatch:all.filter(task=>filter.scope==="mine"?boardOwner(task)?.id===actor.actorId:filter.scope==="unassigned"?!boardOwner(task):filter.scope==="personnel"?["materials","dispatch"].includes(task.group):true);
+    const filtered = scoped.filter(task => (journeyMatchesSearch(journeys.get(task.journeyId)!,search)||Boolean(boardOwner(task)?.name?.toLocaleLowerCase().includes(search)))&&(!filter.owner || boardOwner(task)?.id === filter.owner)
+      && (filter.state === "all" || (filter.state === "ongoing" ? ["pending", "active", "blocked"].includes(boardState(task)) : boardState(task) === filter.state))
       && (!filter.risk || task.node.risks.includes(filter.risk)));
     const lane = PATTERN_LANES.find(item => item.key === filter.lane);
     const matching = filtered.filter(task => (!filter.group || task.group === filter.group) && (!lane || (lane.groups as readonly string[]).includes(task.group)));
     const visible=prioritizePatternRush(matching,actor.actorId);
-    const owners = [...new Map(scoped.flatMap(task => task.node.owner ? [[task.node.owner.id, task.node.owner] as const] : [])).values()];
+    const owners = [...new Map(scoped.flatMap(task => boardOwner(task) ? [[boardOwner(task)!.id, boardOwner(task)!] as const] : [])).values()];
     return {asOf: result.asOf, page: filter.page, pageSize: 15, total: visible.length, archiveTotal: new Set(visible.map(task => task.journeyId)).size,
       counts: Object.fromEntries(PATTERN_GROUPS.map(group => [group.key, filtered.filter(task => task.group === group.key).length])) as PatternWorkspaceResult["counts"], owners,
       riskCounts:Object.fromEntries(PATTERN_GROUPS.map(group=>[group.key,{dueSoon:filtered.filter(task=>task.group===group.key&&task.node.risks.includes("due_soon")).length,overdue:filtered.filter(task=>task.group===group.key&&task.node.risks.includes("overdue")).length}])) as PatternWorkspaceResult["riskCounts"],
@@ -212,27 +228,29 @@ export class DevelopmentWorkspaceQuery {
       type Task=Omit<PatternWorkspaceTask,'node'>&{node:WorkspaceNodeFact};
       const rush=await readDevelopmentOrderRush(db,facts);
       const journeys=new Map(facts.map(item=>[item.id,item])),search=filter.search.toLocaleLowerCase();
-      const all:Task[]=facts.flatMap(item=>item.nodes.flatMap(node=>{
+      const tasks:Task[]=facts.flatMap(item=>item.nodes.flatMap(node=>{
         const group=PATTERN_GROUPS.find(group=>(group.nodes as readonly string[]).includes(node.key));
         if(!group||!node.current||!node.nativeTask||!/^[0-9a-f-]{36}$/i.test(node.instanceId)||['cancelled','unavailable','not_applicable','inherited','uncreated'].includes(node.state))return [];
         if(filter.business!=='all'&&(node.key==='bulk_pattern'?filter.business!=='bulk':filter.business!=='development'))return [];
         return [{asOf:item.asOf,journeyId:item.id,sourceId:item.sourceId,orderId:item.orderId,designStyleNo:item.designStyleNo,customer:item.customer,designer:item.designer,node,group:group.key,...rushMarker(rush,item)}];
       }));
+      const patches=await patchBoard(db,tasks.map(row=>row.node));
+      const all=tasks.map(task=>boardProgress(task,patches,filter,isRootActor(actor)||isDigitalTechnicalManager(actor)));
       const assignments=filter.scope==='dispatch'?await this.journeys.pendingPatternAssignments(actor,[...new Set(all.flatMap(task=>task.sourceId?[task.sourceId]:[]))]):[];
-      const dispatch:Task[]=assignments.flatMap(assignment=>{const candidates=all.filter(task=>task.sourceId===assignment.sourceId&&['pending','active','blocked'].includes(task.node.state)),task=candidates.find(task=>task.group==='dispatch')??candidates[0];return task?[{...task,nativeAssignment:{orderId:assignment.orderId}}]:[];});
-      const scoped=filter.scope==='dispatch'?dispatch:all.filter(task=>filter.scope==='mine'?task.node.owner?.id===actor.actorId:filter.scope==='unassigned'?!task.node.owner:filter.scope==='personnel'?['materials','dispatch'].includes(task.group):true);
-      const filtered=scoped.filter(task=>(!search||journeys.get(task.journeyId)!.selectionSignals?.searchMatched||Boolean(task.node.owner?.name?.toLocaleLowerCase().includes(search)))&&(!filter.owner||task.node.owner?.id===filter.owner)
-        &&(filter.state==='all'||(filter.state==='ongoing'?['pending','active','blocked'].includes(task.node.state):task.node.state===filter.state))&&(!filter.risk||task.node.risks.includes(filter.risk)));
+      const dispatch:Task[]=assignments.flatMap(assignment=>{const candidates=all.filter(task=>task.sourceId===assignment.sourceId&&['pending','active','blocked'].includes(task.node.state)),task=candidates.find(task=>task.patchStage==='dispatch')??candidates.find(task=>task.group==='dispatch')??candidates[0];return task?[{...task,nativeAssignment:{orderId:assignment.orderId}}]:[];});
+      const scoped=filter.scope==='dispatch'?dispatch:all.filter(task=>filter.scope==='mine'?boardOwner(task)?.id===actor.actorId:filter.scope==='unassigned'?!boardOwner(task):filter.scope==='personnel'?['materials','dispatch'].includes(task.group):true);
+      const filtered=scoped.filter(task=>(!search||journeys.get(task.journeyId)!.selectionSignals?.searchMatched||Boolean(boardOwner(task)?.name?.toLocaleLowerCase().includes(search)))&&(!filter.owner||boardOwner(task)?.id===filter.owner)
+        &&(filter.state==='all'||(filter.state==='ongoing'?['pending','active','blocked'].includes(boardState(task)):boardState(task)===filter.state))&&(!filter.risk||task.node.risks.includes(filter.risk)));
       const lane=PATTERN_LANES.find(item=>item.key===filter.lane),matching=filtered.filter(task=>(!filter.group||task.group===filter.group)&&(!lane||(lane.groups as readonly string[]).includes(task.group)));
       const visible=prioritizePatternRush(matching,actor.actorId);
       const page=visible.slice(((freshness?1:filter.page)-1)*15,(freshness?1:filter.page)*15),risks=matching.filter(task=>task.node.risks.length>0).slice(0,15),board=PATTERN_LANES.flatMap(lane=>visible.filter(task=>(lane.groups as readonly string[]).includes(task.group)).slice(0,3));
       const display=[...page,...risks,...board];
       return {ids:display.map(task=>task.journeyId),finish:(details,finalFreshness=freshness,detailFailures=[])=>{
         const actual=new Map(patternTasks([...details.values()],rush).map(task=>[task.journeyId+':'+task.node.instanceId,task]));
-        const card=(task:Task):PatternWorkspaceTask=>{const value=actual.get(task.journeyId+':'+task.node.instanceId);if(!value)throw new Error('Current workspace task is absent from its native projection');return {...value,...(task.nativeAssignment?{nativeAssignment:task.nativeAssignment}:{})};};
+        const card=(task:Task):PatternWorkspaceTask=>{const value=actual.get(task.journeyId+':'+task.node.instanceId);if(!value)throw new Error('Current workspace task is absent from its native projection');return {...boardProgress(value,patches,filter,isRootActor(actor)||isDigitalTechnicalManager(actor)),...(task.nativeAssignment?{nativeAssignment:task.nativeAssignment}:{})};};
         return {asOf,page:finalFreshness?1:filter.page,pageSize:15,total:finalFreshness?null:visible.length,archiveTotal:finalFreshness?null:new Set(visible.map(task=>task.journeyId)).size,...(finalFreshness?{freshness:finalFreshness}:{}),...(detailFailures.length?{detailFailures:detailFailures.map(id=>({journeyId:id,designStyleNo:facts.find(item=>item.id===id)!.designStyleNo}))}:{}),
           counts:finalFreshness?null:Object.fromEntries(PATTERN_GROUPS.map(group=>[group.key,filtered.filter(task=>task.group===group.key).length])) as PatternWorkspaceResult['counts'],
-          owners:[...new Map(scoped.flatMap(task=>task.node.owner?[[task.node.owner.id,task.node.owner] as const]:[])).values()],
+          owners:[...new Map(scoped.flatMap(task=>boardOwner(task)?[[boardOwner(task)!.id,boardOwner(task)!] as const]:[])).values()],
           riskCounts:finalFreshness?null:Object.fromEntries(PATTERN_GROUPS.map(group=>[group.key,{dueSoon:filtered.filter(task=>task.group===group.key&&task.node.risks.includes('due_soon')).length,overdue:filtered.filter(task=>task.group===group.key&&task.node.risks.includes('overdue')).length}])) as PatternWorkspaceResult['riskCounts'],
           items:page.filter(task=>details.has(task.journeyId)).map(card),risks:risks.filter(task=>details.has(task.journeyId)).map(card),boardPreview:board.filter(task=>details.has(task.journeyId)).map(card)};
       }};

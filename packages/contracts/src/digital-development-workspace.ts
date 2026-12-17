@@ -76,7 +76,7 @@ export const PATTERN_GROUPS = [
   { key: "craft", label: "工艺", nodes: ["development_craft_dispatch", "development_printing", "development_embroidery", "development_print_embroidery", "development_craft_confirmation"] },
   { key: "sewing", label: "车板", nodes: ["development_sewing"] },
   { key: "washing", label: "送洗与洗水", nodes: ["development_washing_dispatch", "development_washing"] },
-  { key: "check", label: "尾查与确认", nodes: ["development_tail_check", "development_confirmation"] },
+  { key: "check", label: "尾查与确认", nodes: ["development_tail_check", "development_confirmation", "development_patch", "development_patch_tail_check", "development_patch_confirmation"] },
   { key: "shipping", label: "寄样", nodes: ["development_shipping"] },
 ] as const;
 /** Visual lanes group original task kinds without changing workflow or counting rules. */
@@ -108,6 +108,8 @@ export type PatternWorkspaceTask = {
   customer: string | null; designer: string | null; node: JourneyNode;
   orderRush?:true;
   group: typeof PATTERN_GROUPS[number]["key"];
+  patchStage?: "triage" | "dispatch";
+  patchOwner?: JourneyNode["owner"];
   nativeAssignment?: {orderId:string};
 };
 export type PatternWorkspaceResult = {
