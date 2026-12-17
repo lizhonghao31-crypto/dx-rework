@@ -17,7 +17,7 @@
       "passed": 11,
       "failed": 0,
       "skipped": 0,
-      "log": "e3/units.log",
+      "log": "/workspace/e-fix/e3/units.log",
       "logSha256": "46f2eb3087aa1b24b7094adda66682d3bdb68b76c52c875ee82dece713149a03",
       "resultReports": [
         {
@@ -41,7 +41,7 @@
       "passed": 29,
       "failed": 0,
       "skipped": 0,
-      "log": "e3/pg.log",
+      "log": "/workspace/e-fix/e3/pg.log",
       "logSha256": "618d93f53ff6c7d3136dbe2471aad119807cafb5267cf811592be560f4593898",
       "resultReports": [
         {
@@ -65,7 +65,7 @@
       "passed": 1,
       "failed": 0,
       "skipped": 59,
-      "log": "e3/browser.log",
+      "log": "/workspace/e-fix/e3/browser.log",
       "logSha256": "bbbfcbe07764230fa783d77e5d8ff6912bfc2bc5eb440d76daefe45be9ae3499",
       "resultReports": [
         {
@@ -74,6 +74,30 @@
         }
       ],
       "context": "Node 22.22.2，隔离 PostgreSQL 16.14，合成样本。Chromium 设计师原入口，空幅宽草稿保存与正式发布、历史与原档案重开。"
+    },
+    {
+      "id": "entries",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t resumes\\ an\\ unnumbered\\ draft\\|saves\\ the\\ actual\\ chosen\\ craft\\ order\\|lets\\ the\\ actual\\ merchandiser\\ enter\\|converts\\ the\\ original\\ preorder --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/e-fix/e3/entries.json",
+      "testedHead": "85010d982b07743aad91b86db1eb0e378f961f30",
+      "sourceFingerprint": "282928d72ac50b36f5d7eb581cfa91e9ed2cb007dc45b900c38ea8e0d935c3a0",
+      "cwd": "/workspace/e-fix/src",
+      "startedAt": "2026-12-17T08:35:01.737Z",
+      "endedAt": "2026-12-17T08:37:00.190Z",
+      "exitCode": 0,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 63,
+      "log": "/workspace/e-fix/e3/entries.log",
+      "logSha256": "69064d9a643111375a54b3534dab929ba0eb05a2891c4ee9c247c939c0df152b",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "d000055108612a2fd0e4f32de10a2d24794c61ff0c73a771219d297113735e6d"
+        }
+      ],
+      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，合成样本。原入口清单指定的编号建单、时序工艺草稿、待办投料和转开发，Chromium + PostgreSQL。"
     }
   ],
   "rules": [
@@ -115,7 +139,8 @@
       "checks": [
         "units",
         "pg",
-        "browser"
+        "browser",
+        "entries"
       ]
     }
   ]
