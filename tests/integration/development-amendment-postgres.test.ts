@@ -72,7 +72,7 @@ const url=process.env.TEST_DATABASE_URL;
   const supply=(await execution.read(actor("designer"),sourceId)).tasks.find(task=>task.taskKind==="development_material_supply"&&task.state==="ready")!;
   return {sourceId,materialId,document,supply};
  };
- const prepare=async(field:DevelopmentReturnIssue["field"]="specification",missing=false,withAux=false,need?:DevelopmentReturnIssue["need"],withOrder?:boolean,workbench=false)=>{
+ const prepare=async(field:DevelopmentReturnIssue["field"]="specification",missing=false,withAux=false,need?:DevelopmentReturnIssue["need"],withOrder?:boolean,workbench=false,width="150 cm")=>{
   const source=await identity.createSource(actor("designer"),{designStyleNo:`TEST-P02-${randomUUID()}`,temporaryStyleNo:null,customerCode:null,developmentType:"头版"},randomUUID()),sourceId=source.sourceId,materialId=randomUUID(),attachmentId=randomUUID();
   await db.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,'TEST.png','image/png',1,$3,$4,'ready',CURRENT_TIMESTAMP)",[attachmentId,`TEST/${attachmentId}`,"a".repeat(64),ids.designer]);
   const order={customerCode:withOrder?"TEST":"",productGroup:"男装" as const,designStyleNo:(await forms.read(actor("designer"),sourceId)).designStyleNo,temporaryStyleNo:null,primaryMerchandiserId:null,orderDate:new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()),contractDeliveryDate:null,lines:[{formalPoNo:withOrder?"TEST-G1-PO":null,customerWarehouseArrivalDate:withOrder?"2099-12-31":null,poNumber:null,formalStyleNo:null,temporaryStyleNo:null,color:withOrder?"TEST黑":"",colorForeign:null,deliveryDate:null,sizes:[{size:withOrder?"M":"",quantity:withOrder?"100":""}]}]};
@@ -84,7 +84,7 @@ const url=process.env.TEST_DATABASE_URL;
     await db.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,'TEST.png','image/png',1,$3,$4,'ready',CURRENT_TIMESTAMP)",[id,`TEST/${id}`,"b".repeat(64),ids.designer]);
     return {attachmentId:id,kind:"局部图" as const};
    }));
-   const fabric={...document.materials[0]!,available:false,composition:"棉",width:"150 cm",supplier:"原布行",sampleAttachmentId:attachments[0]!.attachmentId};
+   const fabric={...document.materials[0]!,available:false,composition:"棉",width,supplier:"原布行",sampleAttachmentId:attachments[0]!.attachmentId};
    const materials=[fabric,...Array.from({length:19},(_,index)=>({...fabric,materialId:randomUUID(),name:`TEST 材料 ${index+2}`,category:index<7?"主布":"辅料",sampleAttachmentId:null}))];
    return DevelopmentDocumentSchema.parse({...document,materials,files:[...document.files,...attachments],stitchDensity:"原针距",
     workbenchSheet:{version:1,styleName:"长表",brand:"原品牌",gender:"男装",boardType:"头版",processingSelected:true,referenceNote:"原说明",sewingRows:[]}});
@@ -323,10 +323,11 @@ const url=process.env.TEST_DATABASE_URL;
   expect((await forms.publishedVersion(actor('designer'),f.sourceId,1,f.sheet.version)).document.files).toEqual([{attachmentId:originalFile,kind:'款图'}]);
   await expect(forms.canDownloadVersion(actor('other'),f.sourceId,1,current.version,newFile)).rejects.toMatchObject({statusCode:404});
  });
- it("corrects only the returned supplier and sample of a full workbench sheet, and rejects an obsolete correction",async()=>{
-  const f=await prepare("supplier",false,false,"document",undefined,true);
+ it.each(["150 cm",""])("width %j corrects only the returned supplier and sample of a full workbench sheet, and rejects an obsolete correction",async width=>{
+  const f=await prepare("supplier",false,false,"document",undefined,true,width);
   const context=await amendments.read(actor("designer"),f.sourceId,f.supply.taskId);
   const current=context.document,corrected=structuredClone(current),replaced=corrected.files[1]!,replacement=corrected.files[2]!;
+  expect(current.materials[0]!.width).toBe(width);
   expect(current.materials).toHaveLength(20);
   expect(current.files).toHaveLength(6);
   expect(context.issues).toEqual([

@@ -100,7 +100,7 @@ export function DevelopmentBoardRevisionDialog({sheet,draft,choices,onClose,onPu
   if(publish&&!unknown&&!brief.note.trim()&&!selected.length){setError('请填写本次修改要求，或引用／上传能说明要求的图片');return;}
   if(publish&&!unknown){
    const issues=developmentIssues(working.document,hasSewingRows?String(working.document.quantity??''):quantity,measurements.current,true,working,
-    hasSewingRows?undefined:sizeQuantities,sheet.document?.orderDate===null,{allowMissingFabricWidth:true});
+    hasSewingRows?undefined:sizeQuantities,sheet.document?.orderDate===null);
    if(projection?.issues.length){setError(projection.issues.map(row=>row.message).join('；'));return;}
    if(issues.length){setError(issues.map(row=>row.message).join('；'));return;}
   }

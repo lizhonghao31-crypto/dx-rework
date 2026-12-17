@@ -44,7 +44,7 @@ export function DevelopmentPreorderConversion({sheet,customers,onCancel,onDone}:
    readonly={false} busy={busy||uncertain} writing={writing} quantityInput="" setQuantityInput={()=>{}}
    sizeQuantityInputs={[]} setSizeQuantityInputs={()=>{}} measurementIds={measurements} successfulUploads={uploads}
    imageUrl={()=>''} upload={async()=>{}} fileKind="款图" setFileKind={()=>{}} issue={()=>undefined}
-   investmentOnly={{existingIds:retained.current}} creationView="preorder" showPreorderFabricWidth allowMissingFabricWidth materialSupplierCatalog/>
+   investmentOnly={{existingIds:retained.current}} creationView="preorder" showPreorderFabricWidth materialSupplierCatalog/>
   <div className="development-actions">
    <Button variant="primary" disabled={busy||!customerCode||!materials.length} onClick={()=>void submit()}>{uncertain?'核对本次转换':'确认转预下单'}</Button>
    <Button disabled={busy||uncertain} onClick={onCancel}>取消</Button>
