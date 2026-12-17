@@ -1,3 +1,4 @@
+import {validateTailReports} from './development-inspection-evidence.js';
 import {accessoryReceipt} from './development-accessory-supplement.js';
 import {developmentDocumentRow} from './development-round-repository.js';
 import {craftDocumentForConfirmation} from './development-board-craft-continuity.js';
@@ -363,6 +364,7 @@ export class DevelopmentExecutionService {
       const current=await this.task(db,sourceId,input.taskId);
       if(input.making&&(current.task_kind!=='development_tail_check'||input.result!=='退回'))fail('各码数量升级仅用于本次尾查退回；其他实际修改请从复版资料办理');
       const tailEvidence=current.task_kind==='development_tail_check'&&Boolean(await developmentWorkflowVersion(db,sourceId));
+      validateTailReports(tailEvidence,input);
       const craftEvidence=['development_printing','development_embroidery','development_print_embroidery'].includes(current.task_kind)&&Boolean(await technicalEnrollment(db,sourceId));
       if(craftEvidence){
         if(!input.attachmentIds?.length)fail('请由本任务内部工艺负责人员上传实际回样照片，设计确认后才衔接车板');
@@ -373,7 +375,7 @@ export class DevelopmentExecutionService {
       if(current.task_kind==='development_sewing'||tailEvidence){
         if(!input.attachmentIds?.length)fail(tailEvidence?'尾查提交前请上传本任务实际照片':'车板完成前请在本单资料上传本任务实际完成照片');
         const photo=await db.query("SELECT 1 FROM attachments WHERE attachment_id=ANY($1::uuid[]) AND mime_type IN ('image/jpeg','image/png','image/webp') AND status='ready'",[input.attachmentIds]);
-        if(!photo.rowCount)fail(tailEvidence?'尾查至少需要一张实际照片':'车板成果至少需要一张实际完成照片');
+        if(!photo.rowCount||tailEvidence&&photo.rowCount!==input.attachmentIds!.length)fail(tailEvidence?'尾查至少需要一张实际照片':'车板成果至少需要一张实际完成照片');
       }
       if(input.attachmentIds?.length&&!craftEvidence){
         await this.authorizeSewingUpload(actor,sourceId,input.taskId,db,tailEvidence?'development_tail_check':'development_sewing');

@@ -1,146 +1,98 @@
 {
   "version": 1,
-  "base": "343851cc8d719671390dbb162f423893851cc3d5",
-  "sourceFingerprint": "282928d72ac50b36f5d7eb581cfa91e9ed2cb007dc45b900c38ea8e0d935c3a0",
+  "base": "61a7b290518a8293dfa20a21a07b783a10bca832",
+  "sourceFingerprint": "819024511aadbcfe761cf4aaf0724fe5c17ce03bd460b8f60371a02b3b4c5932",
   "checks": [
     {
       "id": "units",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/development-create-size-optional.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/e-fix/e3/units.json",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/development-submitted-uploads.test.ts tests/unit/development-technical-contract.test.ts tests/unit/digital-development-workspace.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/e-fix/e1/units.json",
       "testedHead": "343851cc8d719671390dbb162f423893851cc3d5",
-      "sourceFingerprint": "282928d72ac50b36f5d7eb581cfa91e9ed2cb007dc45b900c38ea8e0d935c3a0",
-      "cwd": "/workspace/e-fix/src",
-      "startedAt": "2026-12-17T08:28:49.793Z",
-      "endedAt": "2026-12-17T08:28:50.913Z",
+      "sourceFingerprint": "819024511aadbcfe761cf4aaf0724fe5c17ce03bd460b8f60371a02b3b4c5932",
+      "cwd": "/workspace/e-fix/dev",
+      "startedAt": "2026-12-17T08:37:07.496Z",
+      "endedAt": "2026-12-17T08:37:09.685Z",
       "exitCode": 0,
-      "passed": 11,
+      "passed": 31,
       "failed": 0,
       "skipped": 0,
-      "log": "/workspace/e-fix/e3/units.log",
-      "logSha256": "46f2eb3087aa1b24b7094adda66682d3bdb68b76c52c875ee82dece713149a03",
+      "log": "/workspace/e-fix/e1/units.log",
+      "logSha256": "d2f2b70de88b9faec0625135754a58fce6a782e2766e71e7641ec6e7dd4d603f",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "0b1874fca4f115287970d2dc16452037730eb28a43b728372e858aab7fb6bb3f"
+          "sha256": "f8d9fcd2a8e98354aeb4ba8f3209fa8299a09ba0f41885cf40c0736528970d7f"
         }
       ],
-      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，合成样本。原创建表单、发布规则、必填资料及已填值。"
+      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，合成样本。技术协议、上传引用结算、原工作台读取及历史显示。"
     },
     {
-      "id": "pg",
+      "id": "technical",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-amendment-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/e-fix/e3/pg.json",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-technical-postgres.test.ts tests/integration/development-responsibility-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/e-fix/e1/technical.json",
       "testedHead": "343851cc8d719671390dbb162f423893851cc3d5",
-      "sourceFingerprint": "282928d72ac50b36f5d7eb581cfa91e9ed2cb007dc45b900c38ea8e0d935c3a0",
-      "cwd": "/workspace/e-fix/src",
-      "startedAt": "2026-12-17T08:28:50.922Z",
-      "endedAt": "2026-12-17T08:29:35.706Z",
+      "sourceFingerprint": "819024511aadbcfe761cf4aaf0724fe5c17ce03bd460b8f60371a02b3b4c5932",
+      "cwd": "/workspace/e-fix/dev",
+      "startedAt": "2026-12-17T08:37:09.690Z",
+      "endedAt": "2026-12-17T08:40:00.829Z",
       "exitCode": 0,
-      "passed": 29,
+      "passed": 61,
       "failed": 0,
       "skipped": 0,
-      "log": "/workspace/e-fix/e3/pg.log",
-      "logSha256": "618d93f53ff6c7d3136dbe2471aad119807cafb5267cf811592be560f4593898",
+      "log": "/workspace/e-fix/e1/technical.log",
+      "logSha256": "fc3eb387c3dc34b06661b1db62420bc888e543f4db6da403686c3dd304da5944",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "cbbdaedf6fd9f73d618d7241549097ef6411a924c67a6a5f29a41a5f21e0a2b9"
+          "sha256": "ee25022dddf76d19877540a7f4b6f9530ca603c336fa11ce99a0e3d5b2d74dd8"
         }
       ],
-      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，合成样本。已发布长表只补供应商和样图、旧窗口拒绝及核配交接，有无幅宽两例同验。"
-    },
-    {
-      "id": "browser",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t uses\\ one\\ responsive\\ creation\\ craft\\ card --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/e-fix/e3/browser.json",
-      "testedHead": "343851cc8d719671390dbb162f423893851cc3d5",
-      "sourceFingerprint": "282928d72ac50b36f5d7eb581cfa91e9ed2cb007dc45b900c38ea8e0d935c3a0",
-      "cwd": "/workspace/e-fix/src",
-      "startedAt": "2026-12-17T08:28:49.791Z",
-      "endedAt": "2026-12-17T08:29:43.384Z",
-      "exitCode": 0,
-      "passed": 1,
-      "failed": 0,
-      "skipped": 59,
-      "log": "/workspace/e-fix/e3/browser.log",
-      "logSha256": "bbbfcbe07764230fa783d77e5d8ff6912bfc2bc5eb440d76daefe45be9ae3499",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "c51701a568242973a0a15fa30ee0092eee7bc73b17f2b118f338eb372feefdd6"
-        }
-      ],
-      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，合成样本。Chromium 设计师原入口，空幅宽草稿保存与正式发布、历史与原档案重开。"
-    },
-    {
-      "id": "entries",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t resumes\\ an\\ unnumbered\\ draft\\|saves\\ the\\ actual\\ chosen\\ craft\\ order\\|lets\\ the\\ actual\\ merchandiser\\ enter\\|converts\\ the\\ original\\ preorder --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/e-fix/e3/entries.json",
-      "testedHead": "85010d982b07743aad91b86db1eb0e378f961f30",
-      "sourceFingerprint": "282928d72ac50b36f5d7eb581cfa91e9ed2cb007dc45b900c38ea8e0d935c3a0",
-      "cwd": "/workspace/e-fix/src",
-      "startedAt": "2026-12-17T08:35:01.737Z",
-      "endedAt": "2026-12-17T08:37:00.190Z",
-      "exitCode": 0,
-      "passed": 4,
-      "failed": 0,
-      "skipped": 63,
-      "log": "/workspace/e-fix/e3/entries.log",
-      "logSha256": "69064d9a643111375a54b3534dab929ba0eb05a2891c4ee9c247c939c0df152b",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "d000055108612a2fd0e4f32de10a2d24794c61ff0c73a771219d297113735e6d"
-        }
-      ],
-      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，合成样本。原入口清单指定的编号建单、时序工艺草稿、待办投料和转开发，Chromium + PostgreSQL。"
+      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，合成样本。实际尾查与复查、当次图片归属及报告子集拒绝、旧版实测证据、洗前检查、技术办理与时效。"
     }
   ],
   "rules": [
     {
-      "rule": "开发单幅宽为选填，主布配布已录值原样保留，所有开发发布与补正共用一套校验。",
+      "rule": "新版开发尾查和补做复查分开上传报告和检查图片，合计至少一张，备注选填，免手工录入尺寸。",
       "reads": [
-        "apps/api/src/production-platform/development-amendment-service.ts",
-        "apps/api/src/production-platform/development-document-format.ts",
-        "apps/web/src/development-amendment-panel.tsx",
-        "packages/contracts/src/digital-development-amendments.ts",
-        "apps/api/src/production-platform/development-execution-service.ts",
-        "apps/api/src/pattern-room/order-service.ts"
+        "apps/api/src/production-platform/development-execution-read.ts",
+        "apps/api/src/production-platform/development-execution-routes.ts",
+        "apps/api/src/production-platform/notification-service.ts",
+        "apps/web/src/development-submitted-uploads.ts",
+        "apps/web/src/document-upload-previews.tsx",
+        "apps/web/src/task-workbench-sample.tsx",
+        "apps/api/src/production-platform/development-board-sample-gate.ts"
       ],
       "oldTests": [
-        "tests/unit/development-create-size-optional.test.ts",
-        "tests/integration/development-amendment-postgres.test.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
+        "tests/integration/development-technical-postgres.test.ts",
+        "tests/integration/development-responsibility-postgres.test.ts",
+        "tests/unit/development-submitted-uploads.test.ts",
+        "tests/unit/development-technical-contract.test.ts",
+        "tests/unit/digital-development-workspace.test.ts"
       ],
       "newTests": [
-        "tests/unit/development-create-size-optional.test.ts",
-        "tests/integration/development-amendment-postgres.test.ts"
+        "tests/integration/development-technical-postgres.test.ts"
       ],
-      "dateAndPermission": "设计师按原单原版本发布与补正，保留旧单权限和过期拒绝，不影响计时、计件及其它必填。",
-      "expectation": "修前空幅宽长表只改供应商提交被拒，修后有无幅宽均成功，原记录不被补值；首次建单、已有复版、旧自动开轮与补正统一。现场待验。",
+      "dateAndPermission": "原岗位原单本任务附件授权，报告必须来自本任务已就绪图片。保留旧实测读取及洗前校验，未变更截止、计件和权限。",
+      "expectation": "修前新版传图后仍要求手填实测尺寸；修后普通尾查与补做复查分别由本人上传，不填尺寸与备注可交下一岗。合并后待整批现场复验。",
       "source": "Eric 明确批准 E 轮整改第二版，三张独立 PR 合入临时整合分支后一次测试站验收。仅本项。",
       "writes": [
-        "apps/api/src/production-platform/development-round-service.ts",
-        "apps/api/src/production-platform/development-service.ts",
-        "apps/web/src/development-board-revision-dialog.tsx",
-        "apps/web/src/development-document-fields.tsx",
-        "apps/web/src/development-preorder-conversion.tsx",
-        "apps/web/src/digital-development-create-form.tsx",
-        "apps/web/src/digital-development-validation.ts",
-        "packages/contracts/src/digital-development.ts",
-        "tests/integration/development-amendment-postgres.test.ts",
-        "tests/unit/development-create-size-optional.test.ts"
+        "apps/api/src/production-platform/development-execution-service.ts",
+        "apps/api/src/production-platform/development-inspection-evidence.ts",
+        "apps/api/src/production-platform/development-route-service.ts",
+        "apps/api/src/production-platform/development-technical-service.ts",
+        "apps/web/src/development-tail-images.tsx",
+        "apps/web/src/development-technical-workspace.tsx",
+        "apps/web/src/digital-development-execution-panel.tsx",
+        "packages/contracts/src/digital-development-execution.ts",
+        "packages/contracts/src/digital-development-technical.ts",
+        "tests/integration/development-technical-postgres.test.ts"
       ],
       "initialization": "隔离 PostgreSQL 测试库，合成样本、本地测试附件，无现场写入、历史回填或已登记迁移修改。",
       "checks": [
         "units",
-        "pg",
-        "browser",
-        "entries"
+        "technical"
       ]
     }
   ]

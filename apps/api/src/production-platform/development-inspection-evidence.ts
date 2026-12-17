@@ -14,3 +14,10 @@ export function validateDevelopmentMeasurements(document: DevelopmentDocument, m
       || actual.values.some(value=>technical?!validTechnicalMeasurement(value,document.unit):!/^\d+(?:\.\d+)?$/.test(value)||!Number.isFinite(Number(value)))) fail();
   }
 }
+
+/** Reports are a subset of this task's authorized photos, never an independent file grant. */
+export function validateTailReports(tail:boolean, input:{attachmentIds?:string[]|undefined;reportAttachmentIds?:string[]|undefined}) {
+  const reports=input.reportAttachmentIds;
+  if(reports&&(!tail||new Set(reports).size!==reports.length||reports.some(id=>!input.attachmentIds?.includes(id))))
+    throw new ApplicationError('DEVELOPMENT_CONFLICT','报告图片必须来自本次尾查上传',409);
+}

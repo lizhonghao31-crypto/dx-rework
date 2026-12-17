@@ -5,7 +5,7 @@ import {BulkPreparationService} from './bulk-preparation-service.js';
 import type {PatternRoomOrderService} from '../pattern-room/order-service.js';
 import {DevelopmentPatchDecisionSchema,CompleteDevelopmentPatchSchema} from '@dx-rework/contracts/digital-development-technical';
 import {technicalMeasurementDocument} from './development-technical-repository.js';
-import {validateDevelopmentMeasurements} from './development-inspection-evidence.js';
+import {validateDevelopmentMeasurements,validateTailReports} from './development-inspection-evidence.js';
 import {externalPatternRecords} from './development-external-pattern-facts.js';
 import {ExternalPaperIntervalSchema} from '@dx-rework/contracts/digital-development-technical';
 import {createHash,randomUUID} from 'node:crypto';
@@ -334,6 +334,8 @@ export class DevelopmentTechnicalService {
     JOIN digital_development_patch_native_rounds n USING(issue_id) WHERE p.task_id=$1 AND i.source_id=$2`,[input.taskId,sourceId])).rows[0]??digitalNotFound();
    const native=(await db.query(`SELECT o.* FROM pattern_room_orders o WHERE o.current_round_id=$1 AND o.deleted_at IS NULL FOR UPDATE`,[linked.native_round_id])).rows[0];
    if(!native||!this.patternOrders)conflict('本次补做原执行段已变化，请核对当前单');
+   validateTailReports(task.task_kind==='development_patch_tail_check',input);
+   if(task.task_kind!=='development_patch_tail_check'&&!input.note)conflict('请填写本次处理说明');
    let kind='补做完成',inspection:unknown;
    if(task.task_kind!=='development_patch_confirmation'){
     if(!input.attachmentIds.length)conflict('请上传本任务实际补做或尾查照片');
@@ -342,9 +344,12 @@ export class DevelopmentTechnicalService {
     await this.bindTechnicalFiles(db,actor,sourceId,input.attachmentIds,task.task_kind==='development_patch'?'补做成果':'尾查照片',input.taskId);
    }else if(input.attachmentIds.length)conflict('确认沿原补做与尾查记录，无需重复上传');
    if(task.task_kind==='development_patch_tail_check'){
-    kind='尾查通过';const sheet=await this.forms().read(actor,sourceId,db,task.route_version),basis=await technicalMeasurementDocument(db,sourceId,task.route_version,sheet.document!);
+    kind='尾查通过';
+    if(input.measurements?.length){
+     const sheet=await this.forms().read(actor,sourceId,db,task.route_version),basis=await technicalMeasurementDocument(db,sourceId,task.route_version,sheet.document!);
     if(!basis)conflict('本轮尺寸依据尚不可用');validateDevelopmentMeasurements(basis!.document,input.measurements,true);
     inspection={phase:'补做尾查',unit:basis!.document.unit,sizes:basis!.document.sizes,measurements:input.measurements,artifactRef:basis!.artifactRef};
+    }
    }else if(task.task_kind==='development_patch_confirmation')kind='最终设计确认';
    await db.query(`INSERT INTO digital_development_route_facts(fact_id,source_id,task_id,route_version,kind,payload,actor_id) VALUES($1,$2,$3,$4,$5,$6,$7)`,[randomUUID(),sourceId,input.taskId,task.route_version,kind,JSON.stringify({...input,issueId:linked.issue_id,nativeRoundId:linked.native_round_id,...(inspection?{inspection}:{})}),actor.actorId]);
    const original=this.patternOrders!.inTransaction(db);

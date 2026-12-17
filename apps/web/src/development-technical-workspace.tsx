@@ -18,7 +18,7 @@ import type {DigitalTask} from '@dx-rework/contracts/digital-production-tasks';
 import {technicalArtifactIssues,technicalMakingDocument,type TechnicalArtifactBody,type TechnicalArtifact,type DevelopmentTechnicalState} from '@dx-rework/contracts/digital-development-technical';
 import type {useDevelopmentExecution} from './digital-development-execution-panel.js';
 import {WorkbenchAction} from './workbench-action.js';
-import {DevelopmentInspectionMeasurements,inspectionMeasurementsFromForm} from './development-inspection-measurements.js';
+import {TailImages,TailImageLinks} from './development-tail-images.js';
 import './development-technical-workspace.css';
 type Controller=ReturnType<typeof useDevelopmentExecution>;
 const activeArtifact=(technical:DevelopmentTechnicalState|undefined)=>technical?.artifacts.find(a=>a.status==='published');
@@ -66,8 +66,8 @@ export function DevelopmentTechnicalNode({controller,task}:{controller:Controlle
  if(!technical?.enrolled||!task.canExecute||task.state!=='ready')return null;
  const disabled=busy||uncertainWrite;
  if(['development_patch','development_patch_tail_check','development_patch_confirmation'].includes(task.taskKind)){
-  const tail=task.taskKind==='development_patch_tail_check',confirmation=task.taskKind==='development_patch_confirmation',doc=technicalInspectionDocument(state!.sheet.document,technical);
-  return <form onSubmit={e=>{e.preventDefault();const data=new FormData(e.currentTarget);void run('technical/patch-complete',{taskId:task.taskId,note:String(data.get('note')),attachmentIds:confirmation?[]:tail?controller.technicalUploads['尾查照片']??[]:controller.technicalUploads['补做成果']??[],...(tail&&doc?{measurements:inspectionMeasurementsFromForm(doc,data)}:{})});}}><fieldset disabled={disabled}><legend>{confirmation?'补做最终设计确认':tail?'本次补做尾查':'原轮次局部补做'}</legend><p>本次新增金额和实际执行人员沿原计件执行单核定；不重算原轮次已完成工作。</p>{state?.patternOrder&&<p><a href={controller.urls.pageUrl(`ui/pattern-room/orders/${state.patternOrder.orderId}`)}>打开原计件执行单核定本次新增金额与人员</a></p>}{!confirmation&&<><label>{tail?'补做尾查照片':'实际补做照片'}<input type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={e=>{const files=Array.from(e.currentTarget.files??[]);e.currentTarget.value='';void controller.upload(files,tail?'尾查照片':'补做成果',task.taskId);}}/></label>{controller.previews.viewFor([tail?'尾查照片':'补做成果'])}</>}{tail&&doc&&<DevelopmentInspectionMeasurements document={doc} phase="尾查"/>}<label>本次处理说明 *<textarea aria-label="本次处理说明" required name="note" maxLength={2000}/></label><WorkbenchAction disabled={disabled} type="submit" variant="primary">{confirmation?'确认补做收到并形成计件依据':tail?'补做尾查合格，交设计确认':'本次补做完成，交尾查'}</WorkbenchAction></fieldset></form>;
+  const tail=task.taskKind==='development_patch_tail_check',confirmation=task.taskKind==='development_patch_confirmation';
+  return <form onSubmit={e=>{e.preventDefault();const data=new FormData(e.currentTarget);void run('technical/patch-complete',{taskId:task.taskId,note:String(data.get('note')),attachmentIds:confirmation?[]:tail?controller.technicalUploads['尾查照片']??[]:controller.technicalUploads['补做成果']??[],...(tail?{reportAttachmentIds:controller.tailReports}:{})});}}><fieldset disabled={disabled}><legend>{confirmation?'补做最终设计确认':tail?'本次补做尾查':'原轮次局部补做'}</legend><p>本次新增金额和实际执行人员沿原计件执行单核定；不重算原轮次已完成工作。</p>{state?.patternOrder&&<p><a href={controller.urls.pageUrl(`ui/pattern-room/orders/${state.patternOrder.orderId}`)}>打开原计件执行单核定本次新增金额与人员</a></p>}{tail?<TailImages controller={controller} taskId={task.taskId}/>:!confirmation&&<><label>实际补做照片<input type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={e=>{const files=Array.from(e.currentTarget.files??[]);e.currentTarget.value='';void controller.upload(files,'补做成果',task.taskId);}}/></label>{controller.previews.viewFor(['补做成果'])}</>}<label>{tail?'备注（选填）':'本次处理说明 *'}<textarea aria-label={tail?'备注':'本次处理说明'} required={!tail} name="note"  maxLength={2000}/></label><WorkbenchAction disabled={disabled} type="submit" variant="primary">{confirmation?'确认补做收到并形成计件依据':tail?'补做尾查合格，交设计确认':'本次补做完成，交尾查'}</WorkbenchAction></fieldset></form>;
  }
  if(task.taskKind==='development_pattern')return <><ArtifactEditor key={task.taskId} controller={controller} task={task} onDirty={setArtifactDirty}/><form onSubmit={e=>{e.preventDefault();if(artifact)void run('complete',{taskId:task.taskId,attachmentIds:[],artifactRef:{id:artifact.artifactSetId,version:artifact.version,scopeRef:technical.scopeRef},note:String(new FormData(e.currentTarget).get('note')??'')});}}><fieldset disabled={disabled||artifactDirty||!artifact||artifact.taskId!==task.taskId}><label>交出说明<textarea aria-label="交出说明" name="note" maxLength={1000}/></label><WorkbenchAction disabled={disabled||artifactDirty||!artifact||artifact.taskId!==task.taskId} type="submit" variant="primary">纸样完成，交给下一位</WorkbenchAction></fieldset></form></>;
  if(task.taskKind==='development_size_review'){
@@ -251,8 +251,7 @@ function TailReturnEvidence({controller,issue}:{controller:Controller;issue:Deve
  return <div ref={read}><p>{issue.note}</p>
   {fact?.payload.returnNodes?.length?<p>退回工序：{fact.payload.returnNodes.join('、')}</p>:null}
   {fact?.payload.problemCategories?.length?<p>问题类别：{fact.payload.problemCategories.join('、')}</p>:null}
-  {fact?.payload.attachmentIds?.map((id,index)=><p key={id}><a target="_blank" rel="noreferrer"
-    href={controller.urls.apiUrl(`digital-production/${controller.base.replace('/execution','')}/development/attachments/${id}`)}>查看尾查原照片 {index+1}</a></p>)}
+  {fact&&<TailImageLinks controller={controller} payload={fact.payload}/>}
  </div>;
 }
 export function DevelopmentTechnicalSummary({controller,taskId}:{controller:Controller;taskId?:string|undefined}){
