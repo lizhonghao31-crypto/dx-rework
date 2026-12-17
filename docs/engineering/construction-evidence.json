@@ -1,199 +1,199 @@
 {
   "version": 1,
   "base": "f2f553b53be1af27f32df494fd2632045dd50266",
-  "sourceFingerprint": "be8cba0f35c12a7a6449e5c4aabb11ad70e72dfef512660ad060d360e804c1de",
+  "sourceFingerprint": "50cbfe962755e5f419e522e852dae1f36cee2ba7e07ce4a35f70ebdd630bdc34",
   "checks": [
-    {
-      "id": "regression",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/digital-development-workspace.test.ts tests/unit/r2-pattern-boards.test.ts tests/unit/pattern-task-action.test.ts tests/unit/development-technical-contract.test.ts tests/unit/digital-notification-child-context.test.ts tests/unit/digital-notification-position.test.ts tests/unit/digital-notification-runtime.test.ts tests/unit/todo-destination-parity.test.ts tests/unit/todo-presentation.test.ts tests/unit/my-todos-navigation.test.ts tests/unit/digital-task-read-boundary.test.ts tests/unit/journey-fact-model.test.ts tests/unit/digital-journey-projection.test.ts tests/unit/pattern-navigation-return.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/e-fix/e2/regression.json",
-      "testedHead": "343851cc8d719671390dbb162f423893851cc3d5",
-      "sourceFingerprint": "be8cba0f35c12a7a6449e5c4aabb11ad70e72dfef512660ad060d360e804c1de",
-      "cwd": "/workspace/e-fix/work",
-      "startedAt": "2026-12-17T09:17:47.728Z",
-      "endedAt": "2026-12-17T09:18:09.533Z",
-      "exitCode": 0,
-      "passed": 155,
-      "failed": 0,
-      "skipped": 0,
-      "log": "/workspace/e-fix/e2/regression.log",
-      "logSha256": "416773c44fdc196f581008be485fb35519692472ab74e3820295705fef44d3ea",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "655611e821592ede187ab908ec53a0c1b1b92bc026a973a015a5f5b1ea13b9a8"
-        }
-      ],
-      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，合成样本。板房分栏、待办展示和入口权限、进度读取、历史链接及技术协议。"
-    },
     {
       "id": "repair",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-technical-postgres.test.ts tests/integration/development-responsibility-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/e-fix/e2/repair.json",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-technical-postgres.test.ts tests/integration/development-responsibility-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/e-fix/e2/round2/repair.json",
       "testedHead": "343851cc8d719671390dbb162f423893851cc3d5",
-      "sourceFingerprint": "be8cba0f35c12a7a6449e5c4aabb11ad70e72dfef512660ad060d360e804c1de",
+      "sourceFingerprint": "50cbfe962755e5f419e522e852dae1f36cee2ba7e07ce4a35f70ebdd630bdc34",
       "cwd": "/workspace/e-fix/work",
-      "startedAt": "2026-12-17T09:18:09.540Z",
-      "endedAt": "2026-12-17T09:22:31.968Z",
+      "startedAt": "2026-12-17T09:36:36.612Z",
+      "endedAt": "2026-12-17T09:42:01.651Z",
       "exitCode": 0,
-      "passed": 63,
+      "passed": 64,
       "failed": 0,
       "skipped": 0,
-      "log": "/workspace/e-fix/e2/repair.log",
-      "logSha256": "359c032053c11a3583fb97edf8ec7f53bb5bfade2ad099cd0a96a281af324d74",
+      "log": "/workspace/e-fix/e2/round2/repair.log",
+      "logSha256": "941487775be1dc76ad9c5cc2823b32a5a8d5a536d1e95842f93483f16ee6ab09",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "693b79c31c5d41963991739bf759b0b04c4ced17a40d64e477cfa69fc131228c"
+          "sha256": "1e9e2ff671553b8798fbf5585cb6ad5be7d1b314e920a02cf13e00f1a7031b6f"
         }
       ],
-      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，合成样本。同人退回、主管改派、重复复查、原单交接与工资、在途历史、旧链接、权限、并发及计时。"
-    },
-    {
-      "id": "inbox",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/digital-production-notifications-postgres.test.ts tests/integration/digital-production-notification-delivery-postgres.test.ts tests/integration/digital-my-todo-context-postgres.test.ts tests/integration/digital-production-tasks-postgres.test.ts tests/integration/digital-journey-postgres.test.ts tests/integration/todo-global-search-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/e-fix/e2/inbox.json",
-      "testedHead": "343851cc8d719671390dbb162f423893851cc3d5",
-      "sourceFingerprint": "be8cba0f35c12a7a6449e5c4aabb11ad70e72dfef512660ad060d360e804c1de",
-      "cwd": "/workspace/e-fix/work",
-      "startedAt": "2026-12-17T09:22:31.976Z",
-      "endedAt": "2026-12-17T09:24:58.900Z",
-      "exitCode": 0,
-      "passed": 101,
-      "failed": 0,
-      "skipped": 0,
-      "log": "/workspace/e-fix/e2/inbox.log",
-      "logSha256": "d2ccf178c13e9b14a504ebb927e3cb8acc317f9573639cf6ade73bb2f2706d30",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "776eaa5c05ee7e2aef511e3d494a9c533ef8d3741ef8f81202589f799f1ba217"
-        }
-      ],
-      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，合成样本。通知、个人待办、搜索和真实任务的角色与权限。"
-    },
-    {
-      "id": "dashboard",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/workspace-page-facts-postgres.test.ts tests/integration/workspace-page-native-browser-postgres.test.ts tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/digital-development-execution-postgres.test.ts tests/integration/current-task-plan-postgres.test.ts tests/integration/current-task-plan-browser-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/e-fix/e2/dashboard.json",
-      "testedHead": "343851cc8d719671390dbb162f423893851cc3d5",
-      "sourceFingerprint": "be8cba0f35c12a7a6449e5c4aabb11ad70e72dfef512660ad060d360e804c1de",
-      "cwd": "/workspace/e-fix/work",
-      "startedAt": "2026-12-17T09:17:42.884Z",
-      "endedAt": "2026-12-17T09:31:18.891Z",
-      "exitCode": 0,
-      "passed": 100,
-      "failed": 0,
-      "skipped": 0,
-      "log": "/workspace/e-fix/e2/dashboard.log",
-      "logSha256": "b8770fb035c06d6d438b0b6877691eec908a6a91269940aba96343d5bf3cba0b",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "a8385e7dc2b9e2b4a5eba5cc728accc5010730bf4ebdcc24ea75995657ee7f63"
-        }
-      ],
-      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，合成样本。工作台原入口、开发执行展示、岗位计划和办理进度。"
-    },
-    {
-      "id": "control",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/wage-settlement-postgres.test.ts tests/integration/finance-wage-access-postgres.test.ts tests/integration/native-rework-round-clock-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/e-fix/e2/control.json",
-      "testedHead": "343851cc8d719671390dbb162f423893851cc3d5",
-      "sourceFingerprint": "be8cba0f35c12a7a6449e5c4aabb11ad70e72dfef512660ad060d360e804c1de",
-      "cwd": "/workspace/e-fix/work",
-      "startedAt": "2026-12-17T09:16:47.851Z",
-      "endedAt": "2026-12-17T09:17:38.588Z",
-      "exitCode": 0,
-      "passed": 13,
-      "failed": 0,
-      "skipped": 0,
-      "log": "/workspace/e-fix/e2/control.log",
-      "logSha256": "5738a2be701591e1f00513bbd4a07fffaa0143f9ff40dc65be43a015b71b5770",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "983afe5c45371eb8b9d09a17377692510043cf25fc95fab6cb0ee07d7b96be5c"
-        }
-      ],
-      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，合成样本。工资结算、财务授权、独立原单返工时钟与手动派工保留。"
+      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，合成样本。同人退回、主管改派、重复复查、原单交接与工资、在途历史、旧链接、权限、并发及计时。 覆盖已核实原生执行段的 Root 本人退回，不授普通岗位。"
     },
     {
       "id": "original",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t resumes\\ an\\ unnumbered\\ draft\\|saves\\ the\\ actual\\ chosen\\ craft\\ order\\|lets\\ the\\ actual\\ merchandiser\\ enter\\|converts\\ the\\ original\\ preorder --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/e-fix/e2/original.json",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t resumes\\ an\\ unnumbered\\ draft\\|saves\\ the\\ actual\\ chosen\\ craft\\ order\\|lets\\ the\\ actual\\ merchandiser\\ enter\\|converts\\ the\\ original\\ preorder --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/e-fix/e2/round2/original.json",
       "testedHead": "343851cc8d719671390dbb162f423893851cc3d5",
-      "sourceFingerprint": "be8cba0f35c12a7a6449e5c4aabb11ad70e72dfef512660ad060d360e804c1de",
+      "sourceFingerprint": "50cbfe962755e5f419e522e852dae1f36cee2ba7e07ce4a35f70ebdd630bdc34",
       "cwd": "/workspace/e-fix/work",
-      "startedAt": "2026-12-17T09:24:58.913Z",
-      "endedAt": "2026-12-17T09:27:12.143Z",
+      "startedAt": "2026-12-17T09:36:41.994Z",
+      "endedAt": "2026-12-17T09:39:31.839Z",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
       "skipped": 63,
-      "log": "/workspace/e-fix/e2/original.log",
-      "logSha256": "f2254d80683e341047954645180e66b9e65efd03c0af07ae36cfd813c6e0066b",
+      "log": "/workspace/e-fix/e2/round2/original.log",
+      "logSha256": "6f014653995be6db8e085ac7a48ce8c0f9f55a75b7040802f63ad6791406c956",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "2ec19fae6a98a37a663f852d3ce1a597f3ac1bf4b391c4ca5ced15f98377b61f"
+          "sha256": "bce9d9522357914248ba17efb0f7f670c2fcd2ce42d41ff56552458aacfa21f1"
         }
       ],
       "context": "Node 22.22.2，隔离 PostgreSQL 16.14，合成样本。原工作台草稿恢复、工艺选择、预下单与转单浏览器入口。"
     },
     {
-      "id": "craft",
+      "id": "regression",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t keeps\\ the\\ exact\\ original\\ or\\ replacement\\ craft\\ approval\\ when\\ the\\ board\\ advances:\\ 板房先发 --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/e-fix/e2/craft.json",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/digital-development-workspace.test.ts tests/unit/r2-pattern-boards.test.ts tests/unit/pattern-task-action.test.ts tests/unit/development-technical-contract.test.ts tests/unit/digital-notification-child-context.test.ts tests/unit/digital-notification-position.test.ts tests/unit/digital-notification-runtime.test.ts tests/unit/todo-destination-parity.test.ts tests/unit/todo-presentation.test.ts tests/unit/my-todos-navigation.test.ts tests/unit/digital-task-read-boundary.test.ts tests/unit/journey-fact-model.test.ts tests/unit/digital-journey-projection.test.ts tests/unit/pattern-navigation-return.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/e-fix/e2/round2/regression.json",
       "testedHead": "343851cc8d719671390dbb162f423893851cc3d5",
-      "sourceFingerprint": "be8cba0f35c12a7a6449e5c4aabb11ad70e72dfef512660ad060d360e804c1de",
+      "sourceFingerprint": "50cbfe962755e5f419e522e852dae1f36cee2ba7e07ce4a35f70ebdd630bdc34",
       "cwd": "/workspace/e-fix/work",
-      "startedAt": "2026-12-17T09:18:19.132Z",
-      "endedAt": "2026-12-17T09:19:30.318Z",
+      "startedAt": "2026-12-17T09:39:31.878Z",
+      "endedAt": "2026-12-17T09:40:01.529Z",
       "exitCode": 0,
-      "passed": 1,
+      "passed": 155,
       "failed": 0,
-      "skipped": 59,
-      "log": "/workspace/e-fix/e2/craft.log",
-      "logSha256": "c9800142f1403b4e458dde25e00695ac9301abd73b13171b3b05d3a56412653b",
+      "skipped": 0,
+      "log": "/workspace/e-fix/e2/round2/regression.log",
+      "logSha256": "b67089a5efe42cbe70df6431d97cad87c740b4aeb678881bfdd5e89775b64269",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "396e89a5b693cf2cac6e2aa33029d3a8b780241ab1b2baa9e1a420ed7fa6b607"
+          "sha256": "d3cd0711c0e2a1aef66668fa0901a03b726ace57f0e2d9a6ccfedaf1057ec802"
         }
       ],
-      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，合成样本。板房先发的正常工艺报价和同单复版读回，原审批归属不变。"
+      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，合成样本。板房分栏、待办展示和入口权限、进度读取、历史链接及技术协议。"
     },
     {
-      "id": "revision-b",
+      "id": "inbox",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t blocks\\ the\\ next\\ board\\ round\\ until\\ the\\ exact\\ previous\\ sample\\|shows\\ the\\ assigned\\ revision\\ paper\\ task\\|keeps\\ selected\\ board\\ reference\\ originals\\|publishes\\ a\\ board\\ revision\\ on\\ the\\ original\\ source\\|opens\\ the\\ original\\ board\\ revision --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/e-fix/e2/revision-b.json",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/digital-production-notifications-postgres.test.ts tests/integration/digital-production-notification-delivery-postgres.test.ts tests/integration/digital-my-todo-context-postgres.test.ts tests/integration/digital-production-tasks-postgres.test.ts tests/integration/digital-journey-postgres.test.ts tests/integration/todo-global-search-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/e-fix/e2/round2/inbox.json",
       "testedHead": "343851cc8d719671390dbb162f423893851cc3d5",
-      "sourceFingerprint": "be8cba0f35c12a7a6449e5c4aabb11ad70e72dfef512660ad060d360e804c1de",
+      "sourceFingerprint": "50cbfe962755e5f419e522e852dae1f36cee2ba7e07ce4a35f70ebdd630bdc34",
       "cwd": "/workspace/e-fix/work",
-      "startedAt": "2026-12-17T09:14:22.762Z",
-      "endedAt": "2026-12-17T09:18:09.235Z",
+      "startedAt": "2026-12-17T09:41:08.652Z",
+      "endedAt": "2026-12-17T09:43:26.524Z",
       "exitCode": 0,
-      "passed": 5,
+      "passed": 101,
       "failed": 0,
-      "skipped": 55,
-      "log": "/workspace/e-fix/e2/revision-b.log",
-      "logSha256": "78a20fd875d260009bd87c7c59f0e1934c89b83970d74c93062bead3d515075c",
+      "skipped": 0,
+      "log": "/workspace/e-fix/e2/round2/inbox.log",
+      "logSha256": "a6fd778be5a36f61397b05d0e4362e37a54180cc09d3608de141eb0c6cdc2ca2",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "dc0cbea2d3e30f122350106aff77106f9f178160de0998503eedf1e5d0086b75"
+          "sha256": "4d5dc8cfe99ab32c568c35fb0da2489f072125106dc98719cbc4b7d88cd984f8"
+        }
+      ],
+      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，合成样本。通知、个人待办、搜索和真实任务的角色与权限。"
+    },
+    {
+      "id": "transfers",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/wage-settlement-postgres.test.ts tests/integration/finance-wage-access-postgres.test.ts tests/integration/native-rework-round-clock-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/e-fix/e2/round2/transfers.json",
+      "testedHead": "343851cc8d719671390dbb162f423893851cc3d5",
+      "sourceFingerprint": "50cbfe962755e5f419e522e852dae1f36cee2ba7e07ce4a35f70ebdd630bdc34",
+      "cwd": "/workspace/e-fix/work",
+      "startedAt": "2026-12-17T09:40:01.537Z",
+      "endedAt": "2026-12-17T09:41:08.644Z",
+      "exitCode": 0,
+      "passed": 13,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/workspace/e-fix/e2/round2/transfers.log",
+      "logSha256": "cf8a1aa5be885dedd78c715ae684584e026b58eac64a15081a76adbed1877e82",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "4dbf215228aae536f2c6dd8be46c45f2668085be1e9f4857e4f4f38bb988c428"
+        }
+      ],
+      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，合成样本。工资结算、财务授权、独立原单返工时钟与手动派工保留。"
+    },
+    {
+      "id": "revision",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t blocks\\ the\\ next\\ board\\ round\\ until\\ the\\ exact\\ previous\\ sample\\|keeps\\ selected\\ board\\ reference\\ originals --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/e-fix/e2/round2/revision.json",
+      "testedHead": "343851cc8d719671390dbb162f423893851cc3d5",
+      "sourceFingerprint": "50cbfe962755e5f419e522e852dae1f36cee2ba7e07ce4a35f70ebdd630bdc34",
+      "cwd": "/workspace/e-fix/work",
+      "startedAt": "2026-12-17T09:37:30.330Z",
+      "endedAt": "2026-12-17T09:40:08.090Z",
+      "exitCode": 0,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 58,
+      "log": "/workspace/e-fix/e2/round2/revision.log",
+      "logSha256": "7d45acaa65fa67371f425a8ff943f21bf3b843b578f4942527b9bcd162b64f89",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "0d90a9c2811412b87303c36be39e8ff1b927ef121bb161223c2a5ab57897ee7c"
         }
       ],
       "context": "Node 22.22.2，隔离 PostgreSQL 16.14，合成样本。原单头版完成后修改目录价，复版无需派工或核价，旧接口不能另填金额。第 2 轮实际完工交接、第 3 轮沿用头版，保留复版文件、角色与改派。"
+    },
+    {
+      "id": "dashboard",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/digital-development-execution-postgres.test.ts tests/integration/current-task-plan-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/e-fix/e2/round2/dashboard.json",
+      "testedHead": "343851cc8d719671390dbb162f423893851cc3d5",
+      "sourceFingerprint": "50cbfe962755e5f419e522e852dae1f36cee2ba7e07ce4a35f70ebdd630bdc34",
+      "cwd": "/workspace/e-fix/work",
+      "startedAt": "2026-12-17T09:40:08.096Z",
+      "endedAt": "2026-12-17T09:41:29.212Z",
+      "exitCode": 0,
+      "passed": 30,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/workspace/e-fix/e2/round2/dashboard.log",
+      "logSha256": "c05570a74c001487ab6442b0c7102332ebe5ce47c7764fbf80edff2c9aeb5adb",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "cf426bdfc6cd96e7507a367b42569bafacf1b77b13edd11735dc15b05b36a094"
+        }
+      ],
+      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，合成样本。开发原执行与岗位计划，含历史和当前轮依据。"
+    },
+    {
+      "id": "protocol",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node --test scripts/ci/*.test.mjs",
+      "testedHead": "63bc4721f70d8c2c070de2cc31b3b3df83992b5f",
+      "sourceFingerprint": "50cbfe962755e5f419e522e852dae1f36cee2ba7e07ce4a35f70ebdd630bdc34",
+      "cwd": "/workspace/e-fix/e2-publish",
+      "startedAt": "2026-12-17T09:38:06.120Z",
+      "endedAt": "2026-12-17T09:39:18.701Z",
+      "exitCode": 0,
+      "passed": 386,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/workspace/e-fix/e2/round2/ci.log",
+      "logSha256": "4fd3ec23a2644315576f6c6d32ec1e5a7599f6953be524852dfcbaca93bad040",
+      "resultReports": [
+        {
+          "format": "node-tap",
+          "sha256": "4fd3ec23a2644315576f6c6d32ec1e5a7599f6953be524852dfcbaca93bad040"
+        }
+      ],
+      "context": "初检原失败命令，核对计时来源、审批、发布检查与原规则。"
     }
   ],
   "rules": [
@@ -244,6 +244,7 @@
         "apps/api/src/production-platform/development-workspace-query.ts",
         "apps/api/src/production-platform/notification-service.ts",
         "apps/api/src/production-platform/sla-calculation-service.ts",
+        "apps/api/src/production-platform/task-access-repository.ts",
         "apps/api/src/production-platform/task-service.ts",
         "apps/web/src/development-arrangement-page.tsx",
         "apps/web/src/development-tail-form.tsx",
@@ -259,14 +260,14 @@
       ],
       "initialization": "隔离 PostgreSQL 测试库，合成样本、本地测试附件，无现场写入、历史回填或已登记迁移修改。",
       "checks": [
-        "regression",
         "repair",
-        "inbox",
-        "dashboard",
-        "control",
         "original",
-        "craft",
-        "revision-b"
+        "regression",
+        "inbox",
+        "transfers",
+        "revision",
+        "dashboard",
+        "protocol"
       ]
     }
   ]

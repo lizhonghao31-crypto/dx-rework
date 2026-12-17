@@ -1,3 +1,4 @@
+import {returnedRoot} from './development-tail-repair.js';
 import {isRootActor} from '../access/business-authority.js';
 import {developmentClockReading} from './development-clock-reading.js';
 import {type AccessoryReceipt,accessoryReceiptSql} from './development-accessory-supplement.js';
@@ -326,7 +327,15 @@ export class DigitalProductionTaskService {
     const task = await this.task(client, id, true);
     const readinessEvent=await this.captureNativeReadiness(client,actor,task);
     if(readinessEvent)await this.applyNativeReadinessClock(client,actor,task,readinessEvent);
-    if (await requiresDevelopmentAssignee(client,task) && (!task.assignee_id||(await client.query("SELECT to_regclass('digital_development_round_arrangements') AS relation")).rows[0]?.relation&&!await new DigitalProductionAccessPolicy(client).activeRole(task.assignee_id,task.required_role)&&!(['development_sewing','development_patch'].includes(task.task_kind)&&task.source_id&&await isNativeRootSewingRecipient(client,task.source_id,task.assignee_id)))) return false;
+    if(await requiresDevelopmentAssignee(client,task)){
+      if(!task.assignee_id)return false;
+      if((await client.query("SELECT to_regclass('digital_development_round_arrangements') AS relation")).rows[0]?.relation&&
+         !await new DigitalProductionAccessPolicy(client).activeRole(task.assignee_id,task.required_role)){
+        if(!task.source_id||!['development_sewing','development_patch'].includes(task.task_kind))return false;
+        if(!await isNativeRootSewingRecipient(client,task.source_id,task.assignee_id)&&
+           !(task.task_kind==='development_patch'&&await returnedRoot(client,task.source_id,task.assignee_id,{workId:id})))return false;
+      }
+    }
     if(task.task_kind==="development_sewing"&&await activateFrozenDevelopmentExecution(client,actor,id,new TodoService(this.database))){
       const activatedAt=businessNow().toISOString();
       await client.query("UPDATE digital_production_task_conditions SET satisfied=true,occurred_at=$2 WHERE task_id=$1 AND condition_key='pattern_assignment_ready'",[id,activatedAt]);
@@ -398,7 +407,8 @@ export class DigitalProductionTaskService {
       const prior = await this.task(client, predecessor);
       if (this.resource(prior).kind !== input.resource.kind || this.resource(prior).id !== input.resource.id || prior.route_instance_id !== input.routeId) fail("前置任务必须属于同一业务轮次");
     }
-    const id = await createDigitalTaskAccess(client, actor, { kind: input.kind, assigneeId: input.assigneeId, ...(input.resource.kind === "order" ? { orderId: input.resource.id } : { sourceId: input.resource.id }) });
+    const id = await createDigitalTaskAccess(client, actor, { kind: input.kind, assigneeId: input.assigneeId,
+      ...(input.kind==='development_patch'&&input.predecessors?.length===1?{returnedTailId:input.predecessors[0]!}:{}), ...(input.resource.kind === "order" ? { orderId: input.resource.id } : { sourceId: input.resource.id }) });
     await client.query("INSERT INTO digital_production_tasks(task_id,node_key,route_instance_id,route_version,occurrence) VALUES($1,$2,$3,$4,$5)", [id, input.kind, input.routeId, input.routeVersion, occurrence]);
     if(fixed)await insertFixedTaskPosition(client,id,fixed);
     for (const prior of input.predecessors ?? []) await client.query("INSERT INTO digital_production_task_dependencies(task_id,predecessor_id) VALUES($1,$2)", [id, prior]);

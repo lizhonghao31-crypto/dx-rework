@@ -1412,13 +1412,15 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
   let order=await native.get(f.root,issue.nativeOrderId!);expect(order.status).toBe('pending_assignment');
   const executor=recipient==='root'?f.root:p.worker;
-  const workerPerson=recipient==='root'?(await f.access.createPerson({...f.root,authorizationCapability:'master_data:manage'},{personType:'internal',appUserId:f.root.actorId,displayName:'TEST Root补片本人',aliases:[],reason:'TEST native Root self-work'})).personId:(await f.db.query('SELECT person_id FROM business_people WHERE app_user_id=$1',[p.worker.actorId])).rows[0].person_id;
+  const existing=(await f.db.query('SELECT person_id FROM business_people WHERE app_user_id=$1 AND active',[executor.actorId])).rows[0];
+  const workerPerson=existing?.person_id??(await f.access.createPerson({...f.root,authorizationCapability:'master_data:manage'},
+   {personType:'internal',appUserId:executor.actorId,displayName:'TEST Root补片本人',aliases:[],reason:'TEST native Root self-work'})).personId;
   order=await native.assign(f.root,order.orderId,{roundId:order.currentRoundId,version:order.version,personId:workerPerson,amount:'3'},randomUUID());
   const patch=(await execution.read(executor,p.sourceId)).tasks.find(t=>t.taskKind==='development_patch')!;expect(patch.state).toBe('ready');
   return {p,executor,patch,order};
  };
- it('keeps an already priced legacy repair intact when its recheck is returned directly and later handed over',async()=>{
-  const {p,executor,patch,order}=await legacyPaidPatch('worker');
+ it.each(['worker','root'] as const)('keeps an already priced legacy repair intact when its recheck is returned directly and later handed over (%s)',async recipient=>{
+  const {p,executor,patch,order}=await legacyPaidPatch(recipient);
   const photo=await f.image(executor);
   await execution.recordUploadPurpose(executor,p.sourceId,photo,'补做成果',patch.taskId);
   await technical.completePatch(executor,p.sourceId,{taskId:patch.taskId,note:'TEST旧单补做完成',attachmentIds:[photo]},randomUUID());
@@ -1430,6 +1432,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    if(result==='退回'){
     const work=(await execution.read(executor,p.sourceId)).tasks.filter(t=>t.taskKind==='development_patch'&&t.state==='ready');
     expect(work).toHaveLength(1);expect(work[0]!.assigneeId).toBe(executor.actorId);
+    if(recipient==='root'){
+     expect((await f.db.query("SELECT 1 FROM user_role_assignments WHERE user_id=$1 AND role_code='pattern_room_worker' AND revoked_at IS NULL",[executor.actorId])).rowCount).toBe(0);
+     await expect(technical.completePatch(p.worker,p.sourceId,{taskId:work[0]!.taskId,note:'',attachmentIds:[]},randomUUID())).rejects.toThrow();
+    }
     await technical.completePatch(executor,p.sourceId,{taskId:work[0]!.taskId,note:'',attachmentIds:[]},randomUUID());
    }
   }

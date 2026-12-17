@@ -1,3 +1,4 @@
+import {returnedRoot} from './development-tail-repair.js';
 import {assertCurrentFactoryTask} from "./retired-factory-nodes.js";
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
@@ -20,12 +21,14 @@ export const DIGITAL_TASK_ROLES = {
 } as const;
 export type DigitalTaskKind = keyof typeof DIGITAL_TASK_ROLES;
 // Internal transactional adapter: no public endpoint can invent a task to obtain access.
-export async function createDigitalTaskAccess(client: PoolClient, actor: TrustedActorContext, input: { taskId?: string; orderId?: string; sourceId?: string; kind: DigitalTaskKind; assigneeId: string | null }) {
+export async function createDigitalTaskAccess(client: PoolClient, actor: TrustedActorContext, input: { taskId?: string; returnedTailId?:string; orderId?: string; sourceId?: string; kind: DigitalTaskKind; assigneeId: string | null }) {
   const policy = new DigitalProductionAccessPolicy(client);
   assertCurrentFactoryTask(input.kind);
   const role = DIGITAL_TASK_ROLES[input.kind];
   if (!role || Boolean(input.orderId) === Boolean(input.sourceId)) digitalForbidden();
-  if (input.assigneeId && !await policy.activeRole(input.assigneeId, role)) digitalForbidden();
+  if (input.assigneeId && !await policy.activeRole(input.assigneeId, role) &&
+      !(input.kind==='development_patch'&&input.sourceId&&input.returnedTailId&&
+        await returnedRoot(client,input.sourceId,input.assigneeId,{tailId:input.returnedTailId}))) digitalForbidden();
   const taskId = input.taskId ?? randomUUID();
   await client.query(`INSERT INTO digital_production_task_access(task_id,production_order_id,source_id,task_kind,required_role,assignee_id,created_by)
     VALUES($1,$2,$3,$4,$5,$6,$7)`, [taskId, input.orderId ?? null, input.sourceId ?? null, input.kind, role, input.assigneeId, actor.actorId]);
