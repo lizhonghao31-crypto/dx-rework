@@ -1,53 +1,53 @@
 {
   "version": 1,
   "base": "e2f566faee121bf56b81852c28aa10c4a61aae0f",
-  "sourceFingerprint": "433d640f15a69ec08104c99c0909b53fd80b13163ef0802dcc84f113a2916fc0",
+  "sourceFingerprint": "61d7aaaca5516082d2fad021d9e77e8bad874bc60522608ab85284f86a2539e5",
   "risk": "full",
   "checks": [
     {
       "id": "exact",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/digital-development-workspace.test.ts tests/unit/pattern-task-action.test.ts tests/unit/r2-pattern-boards.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/pr08-check/exact.json",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/digital-development-workspace.test.ts tests/unit/pattern-task-action.test.ts tests/unit/r2-pattern-boards.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/pr08-check/six/exact.json",
       "testedHead": "e2f566faee121bf56b81852c28aa10c4a61aae0f",
-      "sourceFingerprint": "433d640f15a69ec08104c99c0909b53fd80b13163ef0802dcc84f113a2916fc0",
+      "sourceFingerprint": "61d7aaaca5516082d2fad021d9e77e8bad874bc60522608ab85284f86a2539e5",
       "cwd": "/workspace/pr08-source",
-      "startedAt": "2026-12-17T15:15:43.886Z",
-      "endedAt": "2026-12-17T15:15:53.975Z",
+      "startedAt": "2026-12-17T16:17:24.504Z",
+      "endedAt": "2026-12-17T16:17:40.187Z",
       "exitCode": 0,
-      "passed": 38,
+      "passed": 39,
       "failed": 0,
       "skipped": 0,
-      "log": "/workspace/pr08-check/exact.log",
-      "logSha256": "802523d94c61bcd330c5d79f0949ab01f937140a06ae665c879eb34732d9b640",
+      "log": "/workspace/pr08-check/six/exact.log",
+      "logSha256": "3e11b1aef457217f367bf61bd36269993d3ee0f4a11a6bda91eb2de652971bac",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "a7060778935c714697ca62d6873d0bb85b99a7fab5c53fb9f1257f6088d86bf7"
+          "sha256": "da87db1fa40ed866e65d6d3c70ed2a2f75f64d3d4653f97e2edda10df17a2ea6"
         }
       ],
-      "context": "Node 24.19.0，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。当前任务的岗位分组、按钮、权限范围、历史及取消过滤与计数。"
+      "context": "Node 24.19.0，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。板房六栏的可见任务、权限、按钮、风险、计数、旧链接、分页、历史和取消过滤。"
     },
     {
       "id": "pg",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-technical-postgres.test.ts -t keeps\\ the\\ original\\ technical\\ artifact\\ and\\ pre-wash\\|publishes\\ real\\ scopedPLT\\|does\\ not\\ create\\ a\\ review\\ for\\ intermediate\\|excludes\\ only\\ actual\\ external-paper --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/pr08-check/pg.json",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-technical-postgres.test.ts -t keeps\\ the\\ original\\ technical\\ artifact\\ and\\ pre-wash\\|publishes\\ real\\ scopedPLT\\|does\\ not\\ create\\ a\\ review\\ for\\ intermediate\\|excludes\\ only\\ actual\\ external-paper --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/pr08-check/six/pg.json",
       "testedHead": "e2f566faee121bf56b81852c28aa10c4a61aae0f",
-      "sourceFingerprint": "433d640f15a69ec08104c99c0909b53fd80b13163ef0802dcc84f113a2916fc0",
+      "sourceFingerprint": "61d7aaaca5516082d2fad021d9e77e8bad874bc60522608ab85284f86a2539e5",
       "cwd": "/workspace/pr08-source",
-      "startedAt": "2026-12-17T15:14:38.135Z",
-      "endedAt": "2026-12-17T15:15:00.458Z",
+      "startedAt": "2026-12-17T16:18:46.850Z",
+      "endedAt": "2026-12-17T16:19:23.048Z",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
       "skipped": 58,
-      "log": "/workspace/pr08-check/pg.log",
-      "logSha256": "92cb7d008c2f43b47a0e350932a73e9aa3f150290760e56b79df78a1581d6a51",
+      "log": "/workspace/pr08-check/six/pg.log",
+      "logSha256": "ddf5ef2e2ccad07febbb2b114cf6ff88b6ed7bed2d275bc626bf3678d0c1931c",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "fc126aea27db6add137ed618dc3db69128f1a435f0b2dd69b64de205f1728122"
+          "sha256": "8aa64a883dff126ff38e7ec68eeae6881022f60b0f2c1dbb7de269479e50ee78"
         }
       ],
       "context": "Node 24.19.0，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 PostgreSQL 下核对尺寸复核、定位图、外部纸样和洗前检查，逐条对照原读取与索引读取。"
@@ -55,14 +55,26 @@
   ],
   "rules": [
     {
-      "rule": "按原任务所属岗位在板房显示本轮尺寸复核、外部纸样、设计定位图和洗前检查，沿用现有授权和实际任务状态。",
-      "source": "Eric 批准 PR08 按原方案补齐板房与工艺交接，已验成果保留。",
+      "rule": "板房只读六栏，补尺寸复核、外部纸样及洗前检查，工艺和寄样仍走原入口。文员核料后一次指定纸样、车板，裁板固定。",
+      "source": "Eric 批准 #1253 把工艺和寄样移出板房看板，保留洗前检查及送收，沿用原派工与原岗位待办。",
       "writes": [
+        "apps/web/src/digital-development-workspace.css",
+        "apps/web/src/digital-pattern-workspace.tsx",
         "apps/web/src/pattern-task-action.ts",
         "packages/contracts/src/digital-development-workspace.ts",
+        "tests/acceptance/g7-pattern-empty-browser.mjs",
+        "tests/acceptance/pattern-history-board-browser.mjs",
+        "tests/acceptance/r2-boards-browser.mjs",
+        "tests/acceptance/uat-workspace-continuity-browser.mjs",
+        "tests/acceptance/v2-pattern-desktop-browser.mjs",
+        "tests/acceptance/v2-pr2-development-golden.mjs",
+        "tests/acceptance/v2-pr2-visual.mjs",
+        "tests/fixtures/bulk-board-containment.tsx",
+        "tests/fixtures/erp-digital-layout.tsx",
         "tests/integration/development-technical-postgres.test.ts",
         "tests/unit/digital-development-workspace.test.ts",
-        "tests/unit/pattern-task-action.test.ts"
+        "tests/unit/pattern-task-action.test.ts",
+        "tests/unit/r2-pattern-boards.test.ts"
       ],
       "reads": [
         "apps/api/src/production-platform/development-workspace-query.ts",
@@ -80,13 +92,23 @@
         "tests/integration/development-technical-postgres.test.ts"
       ],
       "newTests": [
+        "tests/acceptance/g7-pattern-empty-browser.mjs",
+        "tests/acceptance/pattern-history-board-browser.mjs",
+        "tests/acceptance/r2-boards-browser.mjs",
+        "tests/acceptance/uat-workspace-continuity-browser.mjs",
+        "tests/acceptance/v2-pattern-desktop-browser.mjs",
+        "tests/acceptance/v2-pr2-development-golden.mjs",
+        "tests/acceptance/v2-pr2-visual.mjs",
+        "tests/fixtures/bulk-board-containment.tsx",
+        "tests/fixtures/erp-digital-layout.tsx",
         "tests/integration/development-technical-postgres.test.ts",
         "tests/unit/digital-development-workspace.test.ts",
-        "tests/unit/pattern-task-action.test.ts"
+        "tests/unit/pattern-task-action.test.ts",
+        "tests/unit/r2-pattern-boards.test.ts"
       ],
       "initialization": "原有任务与授权状态。隔离合成样本通过原业务服务生成，未增加迁移、岗位、任务或初值。",
       "dateAndPermission": "当前任务、原办理人、既有时限和权限保持原样，不写历史、金额、工资或计划日期。",
-      "expectation": "修前个人有尺寸复核而主管看板漏项。修后两种看板读取均可定位原任务，完成后退出在办，历史和已取消项不混入。共享站待验。",
+      "expectation": "修前主管漏尺寸复核且混入工艺、寄样。修后两种读取均可定位原复核，完成后退出在办，工艺和寄样不占板房任务。隔离浏览器和数据库已核师傅待办及看板、文员送收、设计师寄出。共享站待验。",
       "checks": [
         "exact",
         "pg"

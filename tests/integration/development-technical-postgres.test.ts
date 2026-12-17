@@ -181,12 +181,21 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  const checkBoardTask=async(sourceId:string,taskId:string,group:string,visible=true)=>{
   const manager=person('pattern-room-supervisor');
   const sheet=await forms.readDocument(f.root,sourceId);
-  await new JourneyFactRepository(f.db).buildOne({kind:'source',id:sourceId});
+  const repo=new JourneyFactRepository(f.db),scope={kind:'source' as const,id:sourceId};
+  await repo.buildOne(scope);
+  // Other scenarios in this suite may still be queued. Require this order's own index to be current.
+  const db=await f.db.connect();
+  try{
+   const {items}=await repo.readSelectionsWithClient(db,[scope],new Date().toISOString());
+   expect([...items.values()].map(item=>item.status)).toEqual(['ready']);
+  }finally{db.release();}
   for(const listReadMode of ['legacy','indexed'] as const){
    const workspace=new DevelopmentWorkspaceQuery(new DigitalJourneyQuery(f.db,{listReadMode}));
    const board=await workspace.pattern(manager,PatternWorkspaceFilterSchema.parse({scope:'all',search:sheet.designStyleNo}));
+   expect(board.detailFailures,listReadMode).toBeUndefined();
    const cards=board.items.filter(item=>item.node.instanceId===taskId);
    expect(cards,listReadMode).toHaveLength(visible?1:0);
+   expect(board.boardPreview?.filter(item=>item.node.instanceId===taskId),listReadMode).toHaveLength(visible?1:0);
    if(visible)expect(cards[0]).toMatchObject({sourceId,group,node:{current:true}});
   }
  };
@@ -736,7 +745,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await execution.complete(p.worker,p.sourceId,input,key);await execution.complete(p.worker,p.sourceId,input,key);
   const read=await execution.read(f.root,p.sourceId);expect(read.tasks.find(t=>t.taskKind==='development_cutting')?.state).toBe('ready');
   expect(read.tasks.find(t=>t.taskKind==='development_positioning')?.state).toBe('ready');
-  await checkBoardTask(p.sourceId,read.tasks.find(t=>t.taskKind==='development_positioning')!.taskId,'craft');
+  await checkBoardTask(p.sourceId,read.tasks.find(t=>t.taskKind==='development_positioning')!.taskId,'craft',false);
   expect(read.facts.filter(r=>r.kind==='纸样完成')).toHaveLength(1);
   const plt=(await technical.read(p.worker,p.sourceId)).artifacts[0]!.body.pltAttachmentIds[0]!;
   expect(await forms.canDownload(p.designer,p.sourceId,plt)).toBe(true);

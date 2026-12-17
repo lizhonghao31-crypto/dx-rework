@@ -46,7 +46,7 @@ describe("bulk paper tasks share the read-only workroom projection", () => {
     const query=new DevelopmentWorkspaceQuery({list:async()=>({asOf:"TEST",items})} as unknown as DigitalJourneyQuery);
     const manager={...actor,actorRoles:["development_clerk"]};
     const overview=await query.pattern(manager,PatternWorkspaceFilterSchema.parse({scope:"all"}));
-    expect(overview.total).toBe(19*7);expect(overview.archiveTotal).toBe(19);expect(overview.items).toHaveLength(15);expect(overview.boardPreview).toHaveLength(21);
+    expect(overview.total).toBe(19*6);expect(overview.archiveTotal).toBe(19);expect(overview.items).toHaveLength(15);expect(overview.boardPreview).toHaveLength(18);
     for(const lane of PATTERN_LANES){
       const preview=overview.boardPreview!.filter(task=>(lane.groups as readonly string[]).includes(task.group));
       expect(preview.map(task=>task.designStyleNo)).toEqual(["TEST-newest-0","TEST-newest-1","TEST-newest-2"]);
@@ -55,7 +55,7 @@ describe("bulk paper tasks share the read-only workroom projection", () => {
       expect(page2.total).toBe(19);expect(page2.items).toHaveLength(4);expect(page2.items[0]?.designStyleNo).toBe("TEST-newest-15");
     }
     const mine=await query.pattern({...actor,actorRoles:["pattern_room_worker"]},PatternWorkspaceFilterSchema.parse({search:"newest-0"}));
-    expect(mine.total).toBe(7);expect(mine.boardPreview).toHaveLength(7);expect(mine.boardPreview!.every(task=>task.node.owner?.id===actor.actorId)).toBe(true);
+    expect(mine.total).toBe(6);expect(mine.boardPreview).toHaveLength(6);expect(mine.boardPreview!.every(task=>task.node.owner?.id===actor.actorId)).toBe(true);
   });
   it("keeps development defaults, counts authorized bulk task IDs before paging, and omits fact-only markers", async () => {
     const owner = {id:actor.actorId,name:"TEST师傅"};
@@ -88,10 +88,10 @@ describe("development workspaces preserve original business facts", () => {
     expect(developmentView(ordered)).toBe("ordered");
     expect(ordered.stages.flatMap(stage => stage.nodes).find(node => node.key === "customer_sample")?.state).toBe("uncreated");
   });
-  it("keeps live review, positioning, external paper and pre-wash tasks on their own board lanes", async () => {
+  it("keeps live review, external paper and pre-wash tasks on their own board lanes", async () => {
     const groups = {
       development_size_review: "pattern", development_external_pattern: "pattern",
-      development_positioning: "craft", development_pre_wash_check: "washing",
+      development_pre_wash_check: "washing",
     };
     const rows = Object.keys(groups).map(key => node(key, "active", {owner: {id: actor.actorId, name: "TEST"}}));
     const other = node("development_size_review", "active", {owner: {id: randomUUID(), name: "TEST other"}});
@@ -102,13 +102,16 @@ describe("development workspaces preserve original business facts", () => {
     const mine = await query.pattern(actor, PatternWorkspaceFilterSchema.parse({scope: "mine"}));
     expect(mine.items.map(task => [task.node.instanceId,task.group])).toEqual(rows.map((row,i) => [row.instanceId,Object.values(groups)[i]]));
     const all = await query.pattern({...actor,actorRoles:["pattern_room_supervisor"]}, PatternWorkspaceFilterSchema.parse({scope:"all"}));
-    expect(all.counts).toMatchObject({pattern:3, craft:1, washing:1});
+    expect(all.counts).toMatchObject({pattern:3, washing:1});
     expect(all.items.map(task => task.node.instanceId)).toEqual([...rows,other].map(row => row.instanceId));
   });
-  it("shows only genuine current tasks, keeps simultaneous craft branches and excludes material plans/history/inherited placeholders", () => {
-    const printing = node("development_printing"), embroidery = node("development_embroidery");
-    const tasks = patternTasks([journey([printing, embroidery, node("development_pattern", "inherited"), node("development_cutting", "completed", {current: false}), node("development_material_supply", "pending", {instanceId: `material:${randomUUID()}:1`, records: []}), node("development_tail_check", "cancelled")])]);
-    expect(tasks.map(task => [task.node.instanceId, task.group])).toEqual([[printing.instanceId, "craft"], [embroidery.instanceId, "craft"]]);
+  it("keeps genuine board work while excluding non-board tasks, plans, history and placeholders", () => {
+    expect(PATTERN_LANES.map(lane=>lane.label)).toEqual(["核配与补料","纸样","裁板","车板","洗前检查与送收","尾查与确认"]);
+    const excluded = ["development_printing","development_embroidery","development_print_embroidery","development_positioning",
+      "development_craft_dispatch","development_craft_confirmation","development_shipping"].map(key=>node(key));
+    const paper=node("development_pattern"),sewing=node("development_sewing");
+    const tasks = patternTasks([journey([...excluded, paper, sewing, node("development_pattern", "inherited"), node("development_cutting", "completed", {current: false}), node("development_material_supply", "pending", {instanceId: `material:${randomUUID()}:1`, records: []}), node("development_tail_check", "cancelled")])]);
+    expect(tasks.map(task => [task.node.instanceId, task.group])).toEqual([[paper.instanceId, "pattern"], [sewing.instanceId, "sewing"]]);
   });
   it("counts authorized archives/views before paging, rejects non-designers, and confirms only the source owner", async () => {
     const items = Array.from({length: 21}, (_, index) => journey([node("product_development", "completed", {owner: {id: actor.actorId, name: "TEST"}})], {designStyleNo: `TEST-${index}`}));
@@ -137,6 +140,16 @@ describe("development workspaces preserve original business facts", () => {
     const manager=await query.pattern({...actor,actorRoles:["development_clerk"]},PatternWorkspaceFilterSchema.parse({scope:"all",search:"同名主办"}));
     expect(manager.items.map(item=>item.node.owner?.id)).toEqual([own.id,other.id]);expect(manager.total).toBe(2);
   });
+  it("ignores retired board filters without discarding the old bookmark's access or search context",()=>{
+    const filters={scope:"mine",owner:actor.actorId,state:"active",search:"TEST"};
+    for(const key of ["craft","shipping"]){
+      const parsed=PatternWorkspaceFilterSchema.parse({...filters,lane:key,group:key});
+      expect(parsed).toMatchObject(filters);
+      expect(parsed.lane).toBeUndefined();
+      expect(parsed.group).toBeUndefined();
+    }
+    expect(PatternWorkspaceFilterSchema.safeParse({...filters,lane:"unknown"}).success).toBe(false);
+  });
   it("accepts local validated workspace returns and rejects executable/external/duplicate or nested targets", () => {
     const task = randomUUID();
     expect(developmentWorkspaceReturnUrl(`/ui/digital-pattern-room?search=TEST&page=2&task=${task}`)).toContain(`task=${task}`);
@@ -163,16 +176,23 @@ describe("development workspaces preserve original business facts", () => {
     expect(result.items[0]?.journey.designer).toBe("甲");
     expect(DevelopmentWorkspaceFilterSchema.safeParse({startDate:"2026-10-02",endDate:"2026-10-01"}).success).toBe(false);
   });
-  it("groups parallel craft/washing and dispatch/sewing for display without losing task IDs or double counting", async () => {
+  it("retains washing handoffs and excludes craft and shipping from all board counts, risks and owners", async () => {
+    const designer={id:randomUUID(),name:"TEST 设计师"};
     const printing=node("development_printing", "active", {risks:["overdue"]}), washing=node("development_washing");
+    const sent=node("development_washing_dispatch","active",{risks:["due_soon"]});
     const transfer=node("development_sewing_transfer"), sewing=node("development_sewing");
-    const items=[journey([printing,washing,transfer,sewing])];
+    const items=[journey([printing,sent,washing,transfer,sewing]),journey([node("development_shipping","active",{owner:designer,risks:["overdue"]})])];
     const query = new DevelopmentWorkspaceQuery({list:async () => ({asOf:"TEST",items})} as unknown as DigitalJourneyQuery);
-    const craft=await query.pattern({...actor,actorRoles:["development_clerk"]}, PatternWorkspaceFilterSchema.parse({scope:"all",lane:"craft"}));
-    expect(craft.items.map(item=>item.node.instanceId)).toEqual([printing.instanceId,washing.instanceId]);
-    expect(craft.total).toBe(2); expect(craft.archiveTotal).toBe(1);
-    expect(craft.counts.craft).toBe(1); expect(craft.counts.washing).toBe(1);
-    expect(craft.risks?.map(item=>item.node.instanceId)).toEqual([printing.instanceId]);
+    const manager={...actor,actorRoles:["development_clerk"]};
+    const all=await query.pattern(manager, PatternWorkspaceFilterSchema.parse({scope:"all"}));
+    expect(all.total).toBe(4);expect(all.archiveTotal).toBe(1);expect(all.owners).not.toContainEqual(designer);
+    expect(all.risks?.map(row=>row.node.instanceId)).toEqual([sent.instanceId]);
+    expect(all.boardPreview?.map(row=>row.node.instanceId)).toEqual([transfer.instanceId,sewing.instanceId,sent.instanceId,washing.instanceId]);
+    expect(all.counts).toEqual({materials:0,pattern:0,cutting:0,dispatch:1,sewing:1,washing:2,check:0});
+    expect(all.riskCounts.washing).toEqual({dueSoon:1,overdue:0});
+    const wash=await query.pattern(manager, PatternWorkspaceFilterSchema.parse({scope:"all",lane:"washing"}));
+    expect(wash.items.map(item=>item.node.instanceId)).toEqual([sent.instanceId,washing.instanceId]);
+    expect(wash.total).toBe(2);expect(wash.archiveTotal).toBe(1);
     const work=await query.pattern({...actor,actorRoles:["development_clerk"]}, PatternWorkspaceFilterSchema.parse({scope:"all",lane:"sewing"}));
     expect(work.items.map(item=>item.node.instanceId)).toEqual([transfer.instanceId,sewing.instanceId]);
     expect(work.total).toBe(2);

@@ -35,12 +35,21 @@ try{
    results.push({viewport,mode,checks:['automatic search and internal spaces','composition waits until committed','late old result cannot overwrite fresh query','clear restores original query','no query button or unexpected API']});
   }
   await goto('pattern');await page.locator('.pattern-task-card').first().waitFor();
-  assert.equal(await page.locator('.pattern-board-column').count(),7);assert.equal(await page.locator('.pattern-task-card').count(),21);
+  assert.equal(await page.locator('.pattern-board-column').count(),6);assert.equal(await page.locator('.pattern-task-card').count(),18);
+  const titles=['核配与补料','纸样','裁板','车板','洗前检查与送收','尾查与确认'];
+  const summary=page.locator('.pattern-group-cards button');
+  assert.equal(await summary.count(),titles.length);
+  for(const [i,title] of titles.entries()){
+   assert((await summary.nth(i).innerText()).includes(title));
+   assert((await page.locator('.pattern-lane-heading').nth(i).innerText()).includes(title));
+  }
+  const box=await summary.evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().top));
+  assert.equal(new Set(box).size,viewport.width<800?3:1);
   for(const column of await page.locator('.pattern-board-column').all()){assert.equal(await column.locator('.pattern-task-card').count(),3);assert.equal(await column.locator('.pattern-lane-heading > span').innerText(),'5');}
   if(viewport.width>800){const geometry=await page.evaluate(()=>{const center=e=>{const b=e.getBoundingClientRect();return b.y+b.height/2;};return [center(document.querySelector('.pattern-board-filters nav')),center(document.querySelector('.pattern-board-filters input')), ...[...document.querySelectorAll('.pattern-board-filters select')].map(center)];});assert.ok(Math.max(...geometry)-Math.min(...geometry)<20,`one-row filters: ${geometry}`);}
   if(evidence)await page.screenshot({path:join(evidence,`pattern-${viewport.width}.png`)});
   await page.locator('.pattern-board-column').first().getByRole('button',{name:'查看全部',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('.pattern-task-card').length===5);assert.equal(await page.locator('.pattern-board-column').count(),1);
-  results.push({viewport,mode:'pattern-preview',checks:['seven lanes, three cards each, full count5 each','view all reveals full lane','desktop tabs and filters share one row']});
+  results.push({viewport,mode:'pattern-preview',checks:['six lanes, three cards each, full count5 each','view all reveals full lane','desktop tabs and filters share one row']});
   await goto('misc','&section=legacy');const rows=page.locator('.misc-record-table tbody tr');await rows.first().waitFor();assert.equal(await rows.count(),15);assert.equal(await page.locator('.misc-record-table th').count(),8);
   const headings=await page.locator('.misc-record-table th').allTextContents();assert.deepEqual(headings,['任务名称 / 编号','关联款号','状态','申请人','执行人','要求完成','提交时间','操作']);
   const long=rows.nth(1);assert.match(await long.innerText(),/长任务名称.*完整阅读/);const href=await rows.first().getByRole('link',{name:'查看',exact:true}).getAttribute('href');assert.match(href,/returnTo=/);

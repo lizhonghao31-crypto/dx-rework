@@ -4,7 +4,7 @@ describe("direct board task actions reflect current task and read state",()=>{
  it("names each role's actual action without a second entry shell",()=>{
   for(const [key,label] of Object.entries({development_materials:"核对面辅料",development_pattern:"做纸样",
     development_external_pattern:"办理外部纸样",development_size_review:"复核尺寸",
-    development_positioning:"办理定位图",development_pre_wash_check:"洗前检查",
+    development_sewing_transfer:"查看车板交接",development_pre_wash_check:"洗前检查",
     development_cutting:"做裁板",development_sewing:"做车缝",development_tail_check:"检查样板"}))expect(patternTaskAction({key,state:"active"})).toBe(label);
  });
  it("opens waiting, blocked and completed records without promising a write action",()=>{
