@@ -1,117 +1,57 @@
 {
   "version": 1,
-  "base": "e2f566faee121bf56b81852c28aa10c4a61aae0f",
-  "sourceFingerprint": "f05cf72dab2ecdabf7d6c453b0d446605298b504de6e4179988e296707bd7bbe",
-  "risk": "full",
+  "base": "416da549151f15163f261e8a42db57d400d9c6bb",
+  "sourceFingerprint": "bec66b804ec60af866f6847074dbc9892e3974b44b3eb787f50e76a1527666fa",
+  "risk": "quick",
   "checks": [
     {
-      "id": "exact",
+      "id": "workspace",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/digital-development-workspace.test.ts tests/unit/pattern-task-action.test.ts tests/unit/r2-pattern-boards.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/pr08-check/six/closing/exact.json",
-      "testedHead": "aecd4545f222ca83c1bb99adfb19a4c8bcbe9638",
-      "sourceFingerprint": "f05cf72dab2ecdabf7d6c453b0d446605298b504de6e4179988e296707bd7bbe",
+      "command": "PLAYWRIGHT_IMPORT=playwright-core CHROMIUM_PATH=/usr/bin/chromium node --test --test-reporter=tap tests/acceptance/uat-workspace-continuity-browser.mjs",
+      "testedHead": "416da549151f15163f261e8a42db57d400d9c6bb",
+      "sourceFingerprint": "bec66b804ec60af866f6847074dbc9892e3974b44b3eb787f50e76a1527666fa",
       "cwd": "/workspace/pr08-source",
-      "startedAt": "2026-12-17T16:32:29.073Z",
-      "endedAt": "2026-12-17T16:32:36.777Z",
+      "startedAt": "2026-12-17T17:10:34.030Z",
+      "endedAt": "2026-12-17T17:11:39.316Z",
       "exitCode": 0,
-      "passed": 39,
+      "passed": 1,
       "failed": 0,
       "skipped": 0,
-      "log": "/workspace/pr08-check/six/closing/exact.log",
-      "logSha256": "db13dddd9e00a7adb8ddbfaf476f6cf992df21bd68e0036f62862e783ae8a5b0",
+      "log": "/workspace/cockpit-check/trial.log",
+      "logSha256": "dbd1475b241a0752be9c1cdf0e44a7bbbb520ae24bd2545c87cf5d4fab9000d7",
       "resultReports": [
         {
-          "format": "vitest-json",
-          "sha256": "b08023762025d0a6312a3959dec0484b1b2d942cf53d465aea71ebad51ecda1c"
+          "format": "node-tap",
+          "sha256": "dbd1475b241a0752be9c1cdf0e44a7bbbb520ae24bd2545c87cf5d4fab9000d7"
         }
       ],
-      "context": "Node 24.19.0，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。板房六栏的可见任务、权限、按钮、风险、计数、旧链接、分页、历史和取消过滤。"
-    },
-    {
-      "id": "pg",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-technical-postgres.test.ts -t keeps\\ the\\ original\\ technical\\ artifact\\ and\\ pre-wash\\|publishes\\ real\\ scopedPLT\\|does\\ not\\ create\\ a\\ review\\ for\\ intermediate\\|excludes\\ only\\ actual\\ external-paper --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/pr08-check/six/closing/pg.json",
-      "testedHead": "aecd4545f222ca83c1bb99adfb19a4c8bcbe9638",
-      "sourceFingerprint": "f05cf72dab2ecdabf7d6c453b0d446605298b504de6e4179988e296707bd7bbe",
-      "cwd": "/workspace/pr08-source",
-      "startedAt": "2026-12-17T16:32:36.781Z",
-      "endedAt": "2026-12-17T16:32:58.680Z",
-      "exitCode": 0,
-      "passed": 4,
-      "failed": 0,
-      "skipped": 58,
-      "log": "/workspace/pr08-check/six/closing/pg.log",
-      "logSha256": "dfee58adee6702a11e8fd61b96e3931dea3119bc3d723e6e74a82627cc2b75cb",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "73654c82a1ce1e0666cf62e0488e3f473ada00cc76a6748c89cf1807df5fe324"
-        }
-      ],
-      "context": "Node 24.19.0，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 PostgreSQL 下核对尺寸复核、定位图、外部纸样和洗前检查，逐条对照原读取与索引读取。"
+      "context": "Node 24.19.0 与 Chromium 151。原脚本第 23 行在生产管理座舱误报 1 !== 0。修正后完整脚本 1/1，三个尺寸各七组共 21/21，合成请求，无外连。"
     }
   ],
   "rules": [
     {
-      "rule": "板房只读六栏，补尺寸复核、外部纸样及洗前检查，工艺和寄样仍走原入口。文员核料后一次指定纸样、车板，裁板固定。",
-      "source": "Eric 批准 #1253 把工艺和寄样移出板房看板，保留洗前检查及送收，沿用原派工与原岗位待办。",
+      "rule": "仅修正生产管理座舱允许手动搜索的浏览器验收断言，继续验证五个页面的自动搜索。",
+      "source": "用户批准只修旧测试。沿用原座舱搜索表单与工作区连续性验收要求。",
       "writes": [
-        "apps/web/src/digital-development-workspace.css",
-        "apps/web/src/digital-pattern-workspace.tsx",
-        "apps/web/src/pattern-task-action.ts",
-        "packages/contracts/src/digital-development-workspace.ts",
-        "tests/acceptance/g7-pattern-empty-browser.mjs",
-        "tests/acceptance/pattern-history-board-browser.mjs",
-        "tests/acceptance/r2-boards-browser.mjs",
-        "tests/acceptance/uat-workspace-continuity-browser.mjs",
-        "tests/acceptance/v2-pattern-desktop-browser.mjs",
-        "tests/acceptance/v2-pr2-development-golden.mjs",
-        "tests/acceptance/v2-pr2-visual.mjs",
-        "tests/fixtures/bulk-board-containment.tsx",
-        "tests/fixtures/erp-digital-layout.tsx",
-        "tests/integration/development-technical-postgres.test.ts",
-        "tests/unit/digital-development-workspace.test.ts",
-        "tests/unit/pattern-task-action.test.ts",
-        "tests/unit/r2-pattern-boards.test.ts"
+        "tests/acceptance/uat-workspace-continuity-browser.mjs"
       ],
       "reads": [
-        "apps/api/src/production-platform/development-workspace-query.ts",
-        "apps/api/src/production-platform/journey-query.ts",
-        "apps/api/src/production-platform/journey-selection-query.ts",
-        "apps/api/src/production-platform/development-technical-service.ts",
-        "apps/api/src/production-platform/task-access-repository.ts",
-        "apps/web/src/digital-pattern-workspace.tsx",
-        "apps/web/src/development-technical-workspace.tsx",
-        "packages/contracts/src/digital-production-journey.ts"
+        "apps/web/src/digital-journey-cockpit.tsx",
+        "apps/web/src/use-live-search.ts",
+        "tests/fixtures/uat-workspace-continuity.tsx"
       ],
       "oldTests": [
-        "tests/unit/digital-development-workspace.test.ts",
-        "tests/unit/r2-pattern-boards.test.ts",
-        "tests/integration/development-technical-postgres.test.ts"
+        "tests/acceptance/uat-workspace-continuity-browser.mjs"
       ],
       "newTests": [
-        "tests/acceptance/g7-pattern-empty-browser.mjs",
-        "tests/acceptance/pattern-history-board-browser.mjs",
-        "tests/acceptance/r2-boards-browser.mjs",
-        "tests/acceptance/uat-workspace-continuity-browser.mjs",
-        "tests/acceptance/v2-pattern-desktop-browser.mjs",
-        "tests/acceptance/v2-pr2-development-golden.mjs",
-        "tests/acceptance/v2-pr2-visual.mjs",
-        "tests/fixtures/bulk-board-containment.tsx",
-        "tests/fixtures/erp-digital-layout.tsx",
-        "tests/integration/development-technical-postgres.test.ts",
-        "tests/unit/digital-development-workspace.test.ts",
-        "tests/unit/pattern-task-action.test.ts",
-        "tests/unit/r2-pattern-boards.test.ts"
+        "tests/acceptance/uat-workspace-continuity-browser.mjs"
       ],
-      "initialization": "原有任务与授权状态。隔离合成样本通过原业务服务生成，未增加迁移、岗位、任务或初值。",
-      "dateAndPermission": "当前任务、原办理人、既有时限和权限保持原样，不写历史、金额、工资或计划日期。",
-      "expectation": "修前主管漏尺寸复核且混入工艺、寄样。修后两种读取均可定位原复核，完成后退出在办，工艺和寄样不占板房任务。隔离浏览器和数据库已核师傅待办及看板、文员送收、设计师寄出。另按 6 栏等分验过新旧座舱总宽和历史看板，功能源码与上轮审查一致。共享站待验。",
+      "initialization": "沿用现有 TEST 合成数据和浏览器拦截，零数据库写入。",
+      "dateAndPermission": "手动提交检查期间只暂停本地浏览器计时，随后恢复，不改变业务时钟或权限。",
+      "expectation": "座舱支持自动搜索，暂停自动搜索时点击及回车各自命中目标单且只发一次请求。其他四页保留原无按钮要求。",
       "checks": [
-        "exact",
-        "pg"
+        "workspace"
       ]
     }
   ]
