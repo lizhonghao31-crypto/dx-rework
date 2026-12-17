@@ -108,6 +108,7 @@ export type PatternWorkspaceTask = {
   customer: string | null; designer: string | null; node: JourneyNode;
   orderRush?:true;
   group: typeof PATTERN_GROUPS[number]["key"];
+  awaitingSewingReceipt?:true;
   patchStage?: "triage" | "dispatch";
   patchOwner?: JourneyNode["owner"];
   nativeAssignment?: {orderId:string};

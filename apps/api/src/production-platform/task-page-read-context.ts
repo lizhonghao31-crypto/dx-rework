@@ -1,3 +1,4 @@
+import {sewingReceipts} from './development-sewing-receipt.js';
 import {craftDisplayKinds,visibleDevelopmentCraftSteps,type OriginalCraftStep} from './development-board-craft-continuity.js';
 import type {PoolClient} from 'pg';
 import type {TrustedActorContext} from '../tools/repositories.js';
@@ -57,7 +58,8 @@ export async function readTaskPageFacts(db:PoolClient,actor:TrustedActorContext,
   FROM digital_timeline_task_positions WHERE task_id=ANY($1::uuid[])`,[ids])).rows):new Map<string,FixedTaskPosition>();
  const craftSteps=await visibleDevelopmentCraftSteps(db,[...tasks.values()]
   .filter(task=>task.source_id&&craftDisplayKinds.includes(task.task_kind)).map(task=>task.task_id));
- return {authorization,tasks,deadlines,positions,craftSteps,conditions:group(conditions,row=>row.task_id),predecessors:group(predecessors,row=>row.downstream_task_id),priorities:new Map(priorityRows.map(row=>[row.task_id,row.priority]))};
+ const receipts=await sewingReceipts(db,[...tasks.values()].filter(t=>t.task_kind==='development_sewing'&&t.state==='pending').map(t=>t.task_id));
+ return {authorization,receipts,tasks,deadlines,positions,craftSteps,conditions:group(conditions,row=>row.task_id),predecessors:group(predecessors,row=>row.downstream_task_id),priorities:new Map(priorityRows.map(row=>[row.task_id,row.priority]))};
 }
 
 export async function readTaskPageHistory(db:PoolClient,ids:readonly string[]){

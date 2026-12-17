@@ -1,85 +1,181 @@
 {
   "version": 1,
-  "base": "3953bc62810da6f1beef4015ed3eda2e94ff450e",
-  "sourceFingerprint": "9d5cf1f042f93b7862ef3d0de6bbbcdaed991a5ce904078dff5001df72f10af1",
+  "base": "e520db552224bc1b6771802885599cf2c9a49d94",
+  "sourceFingerprint": "dcb83dc5f2310b7c37ae096742f77108eb8443f9375bcb6d8acff9bc736467e5",
   "risk": "full",
   "checks": [
     {
-      "id": "tests",
+      "id": "unit",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run tests/unit/recovery244-update.test.ts tests/unit/acceptance-update-policy.test.ts tests/unit/acceptance-control.test.ts tests/unit/config.test.ts tests/unit/acceptance-switch-race.test.ts tests/integration/acceptance-control-routes.test.ts --maxWorkers=1 --testTimeout=180000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/identity244/tests.json",
-      "testedHead": "3953bc62810da6f1beef4015ed3eda2e94ff450e",
-      "sourceFingerprint": "9d5cf1f042f93b7862ef3d0de6bbbcdaed991a5ce904078dff5001df72f10af1",
-      "cwd": "/workspace/identity244/src",
-      "startedAt": "2026-12-17T11:37:14.962Z",
-      "endedAt": "2026-12-17T11:37:18.459Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/digital-development-route.test.ts tests/unit/pattern-task-action.test.ts tests/unit/digital-development-task-actions.test.ts tests/unit/digital-development-workspace.test.ts tests/unit/digital-notification-child-context.test.ts tests/unit/digital-notification-position.test.ts tests/unit/digital-notification-runtime.test.ts tests/unit/digital-task-deadline.test.ts tests/unit/digital-task-read-boundary.test.ts tests/unit/pattern-worker-role.test.ts tests/unit/r2-pattern-boards.test.ts tests/unit/responsibility-task-page.test.ts tests/unit/current-task-plan.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/F244-proof/pass/unit.json",
+      "testedHead": "e520db552224bc1b6771802885599cf2c9a49d94",
+      "sourceFingerprint": "dcb83dc5f2310b7c37ae096742f77108eb8443f9375bcb6d8acff9bc736467e5",
+      "cwd": "/workspace/F244-final",
+      "startedAt": "2026-12-17T12:51:51.511Z",
+      "endedAt": "2026-12-17T12:52:10.783Z",
       "exitCode": 0,
-      "passed": 63,
+      "passed": 115,
       "failed": 0,
       "skipped": 0,
-      "log": "/workspace/identity244/tests.log",
-      "logSha256": "c0c8ae70d4f752b7381cc3834a9d8ae709792542b718620b2100e27d2d224899",
+      "log": "/workspace/F244-proof/pass/unit.log",
+      "logSha256": "485f624615fdad3b139ef7a4c184aa4d8f960bd9c31839c96c956d701ee16cb8",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "b2c5803c43af30cbbc82b5430ace2470b9f20e5afed0dbe7e8e37176cb0447ad"
+          "sha256": "ec106cc7245fc52e00f12727e13d71fcae6f6df1a8f12bf4ec4d5855f018a8ee"
         }
       ],
-      "context": "更新工具、原来源和账本限制、控制码、会话切换与同数换人和权限保护。"
+      "context": "Node 24.19.0，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。待办及看板原入口、角色及任务权限、原开发路线与时效显示。"
+    },
+    {
+      "id": "inbox",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t keeps\\ selected\\ board\\ reference\\ originals\\|resumes\\ an\\ unnumbered\\ draft --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/F244-proof/pass/inbox.json",
+      "testedHead": "e520db552224bc1b6771802885599cf2c9a49d94",
+      "sourceFingerprint": "dcb83dc5f2310b7c37ae096742f77108eb8443f9375bcb6d8acff9bc736467e5",
+      "cwd": "/workspace/F244-final",
+      "startedAt": "2026-12-17T12:52:10.810Z",
+      "endedAt": "2026-12-17T12:56:14.906Z",
+      "exitCode": 0,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 58,
+      "log": "/workspace/F244-proof/pass/inbox.log",
+      "logSha256": "05c5def587e5d5e466ef9e418af590e6941d5d50e91f5824c891b736b7f4d347",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "3048b49c1fd2f77bb406681eac3933bc1587f05fc67b0f8591183c2a928d7680"
+        }
+      ],
+      "context": "Node 24.19.0，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。工艺确认及文员实收后，原师傅从本人待办打开同一任务，主管看板同步，接收一次和不同请求重试，保留原起点及截止，继续完成车板、尾查、设计确认及复版参考资料原入口。另验原编号、草稿、预下单发布与正式确认。"
+    },
+    {
+      "id": "controls",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/digital-production-tasks-postgres.test.ts tests/integration/digital-production-notifications-postgres.test.ts tests/integration/digital-my-todo-context-postgres.test.ts tests/integration/workspace-page-facts-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/F244-proof/pass/controls.json",
+      "testedHead": "e520db552224bc1b6771802885599cf2c9a49d94",
+      "sourceFingerprint": "dcb83dc5f2310b7c37ae096742f77108eb8443f9375bcb6d8acff9bc736467e5",
+      "cwd": "/workspace/F244-final",
+      "startedAt": "2026-12-17T12:51:51.511Z",
+      "endedAt": "2026-12-17T12:54:35.580Z",
+      "exitCode": 0,
+      "passed": 55,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/workspace/F244-proof/pass/controls.log",
+      "logSha256": "74ac37e5c52b3993f6b0652329ac9c943648db43df003a12fdfa81d2f4cd343c",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "32cc4d27af2d5f95be5950782a5bb402add81a7378099b014a1c2f31d4491adb"
+        }
+      ],
+      "context": "Node 24.19.0，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原任务生命周期、个人待办、通知和看板分页读取。"
+    },
+    {
+      "id": "sla",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/full-business-chain-postgres.test.ts -t SLA03\\ enrolled\\ development --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/F244-proof/pass/sla.json",
+      "testedHead": "e520db552224bc1b6771802885599cf2c9a49d94",
+      "sourceFingerprint": "dcb83dc5f2310b7c37ae096742f77108eb8443f9375bcb6d8acff9bc736467e5",
+      "cwd": "/workspace/F244-final",
+      "startedAt": "2026-12-17T12:58:34.148Z",
+      "endedAt": "2026-12-17T12:59:05.361Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 60,
+      "log": "/workspace/F244-proof/pass/sla.log",
+      "logSha256": "c37c4b786995516287eee6887cc01527baaed9b7ef8a1c1edcf4aad8eb8441b8",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "e795e86b0642fc94d61af495a9543ea5d73087348229803341c9ef3e3fe2a15d"
+        }
+      ],
+      "context": "Node 24.19.0，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。无工艺、印花、绣花、印绣花原开发流程，含工艺回样、固定裁板、接收、原计时和后继检查。"
     },
     {
       "id": "pg",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --config vitest.business-chain.config.ts tests/integration/acceptance-session-retention-postgres.test.ts --maxWorkers=1 --testTimeout=180000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/identity244/pg.json",
-      "testedHead": "3953bc62810da6f1beef4015ed3eda2e94ff450e",
-      "sourceFingerprint": "9d5cf1f042f93b7862ef3d0de6bbbcdaed991a5ce904078dff5001df72f10af1",
-      "cwd": "/workspace/identity244/src",
-      "startedAt": "2026-12-17T11:37:18.462Z",
-      "endedAt": "2026-12-17T11:37:30.805Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-technical-postgres.test.ts tests/integration/development-round-history-clock-postgres.test.ts tests/integration/native-rework-round-clock-postgres.test.ts tests/integration/wage-settlement-postgres.test.ts -t P01\\ captures\\ sewing\\ readiness\\|M05\\ lets\\ paper\\ and\\ cutting\\|directly\\ returns\\ to\\ the\\ actual\\ maker\\|finishes\\ a\\ still-current\\ original\\ paper\\|original\\ round\\ publication\\ clocks\\|native\\ rework\\|wage\\ settlement --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/F244-proof/pass/pg.json",
+      "testedHead": "e520db552224bc1b6771802885599cf2c9a49d94",
+      "sourceFingerprint": "dcb83dc5f2310b7c37ae096742f77108eb8443f9375bcb6d8acff9bc736467e5",
+      "cwd": "/workspace/F244-final",
+      "startedAt": "2026-12-17T12:55:01.149Z",
+      "endedAt": "2026-12-17T12:58:34.139Z",
       "exitCode": 0,
-      "passed": 9,
+      "passed": 24,
       "failed": 0,
-      "skipped": 0,
-      "log": "/workspace/identity244/pg.log",
-      "logSha256": "a811de9e520e3552d7ed94aaf1c6b2ab3b4a7dd160b8ecc1db5c4188d16625fe",
+      "skipped": 58,
+      "log": "/workspace/F244-proof/pass/pg.log",
+      "logSha256": "ff11d9d4697a6dc7974551a99bdfb36d7accc7b6e1318e661e7268d727f722db",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "86e3fe0170ef5e099c77abcb495097ee596d726b4a527e1d7ffa5b8be4174339"
+          "sha256": "fabaec6a964de9d7c08c0d61b0d44dfc5b72a6f23e6909366a38fce538b520c4"
         }
       ],
-      "context": "隔离 PostgreSQL 16.14 及 Chromium 双端会话、控制码、30天到期和撤销。"
+      "context": "Node 24.19.0，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。欠料、头版、补做改派、正式复版、计时与工资回归。"
     }
   ],
   "rules": [
     {
-      "rule": "按更新前的隔离验收身份、可用状态和实际授权核对同一批人，保留原安装包标准岗位和 0244 账本，不再限定总人数。",
-      "source": "Eric 明确授权仅修已有 dx-acceptance-244 的固定人数，允许后续新增验收账号，禁止改已有人员和业务、禁止操作现场。",
-      "initialization": "原包在本地隔离 PostgreSQL 16 建测试环境，使用合成身份和独立会话，不执行共享站迁移、建号或部署。",
-      "dateAndPermission": "使用只读一致快照，按现有登录实现核对有效角色、权限和只读模块；保留原测试库和 Root 绑定、会话时长与撤销。",
+      "rule": "工艺交接后让原车板师傅从本人待办或板房看板确认接收，同一任务只记第一次实收。",
+      "source": "Eric 批准 F 一张 PR 修复漏待办和重复接收，沿用原计时、普通打板、复版及计件。",
       "writes": [
-        "scripts/deploy/update-recovery244.sh",
-        "tests/unit/recovery244-update.test.ts"
+        "apps/api/src/production-platform/development-sewing-receipt.ts",
+        "apps/api/src/production-platform/development-task-blockers.ts",
+        "apps/api/src/production-platform/development-workspace-query.ts",
+        "apps/api/src/production-platform/journey-task-summary.ts",
+        "apps/api/src/production-platform/notification-service.ts",
+        "apps/api/src/production-platform/task-page-read-context.ts",
+        "apps/api/src/production-platform/task-service.ts",
+        "apps/web/src/digital-pattern-workspace.tsx",
+        "apps/web/src/task-workbench-actions.tsx",
+        "packages/contracts/src/digital-development-workspace.ts",
+        "packages/contracts/src/digital-production-tasks.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
       ],
       "reads": [
-        "scripts/acceptance/standard-identities.ts",
-        "scripts/acceptance/authorization-guard.ts",
-        "apps/api/src/auth/acceptance-control.ts",
-        "apps/api/src/auth/postgres-store.ts",
-        "apps/api/src/access/member-module-policy.ts"
+        "apps/api/src/production-platform/development-route-service.ts",
+        "apps/api/src/production-platform/development-execution-read.ts",
+        "apps/api/src/production-platform/development-native-activation.ts",
+        "apps/api/src/production-platform/development-native-recipient.ts",
+        "apps/api/src/production-platform/development-workbench-board-brief.ts",
+        "apps/api/src/production-platform/access-policy.ts",
+        "apps/api/src/production-platform/journey-selection-access.ts",
+        "apps/api/src/production-platform/development-task-timing.ts",
+        "apps/api/src/production-platform/development-arrangement.ts",
+        "apps/web/src/task-workbench-sample.tsx",
+        "apps/api/src/pattern-room/order-service.ts",
+        "apps/api/src/todos/service.ts",
+        "docs/requirements/digital-sla-golden-source-20261023.md"
       ],
       "oldTests": [
-        "tests/unit/acceptance-update-policy.test.ts",
-        "tests/integration/acceptance-session-retention-postgres.test.ts"
+        "tests/integration/development-technical-postgres.test.ts",
+        "tests/integration/digital-production-tasks-postgres.test.ts",
+        "tests/integration/workspace-page-facts-postgres.test.ts",
+        "tests/integration/digital-production-notifications-postgres.test.ts",
+        "tests/unit/digital-development-workspace.test.ts"
       ],
       "newTests": [
-        "tests/unit/recovery244-update.test.ts"
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
       ],
-      "expectation": "原版隔离 27 人通过、28 人卡预检。更新时沿用现有工作站身份，静态人数改为动态对照，账本和身份变化停止，切换后失败恢复原应用。未在 ECS 安装。",
+      "initialization": "沿用本轮系统交接事件、车板任务与实收条件，隔离库合成样本，无迁移、无回填、无重造历史。",
+      "dateAndPermission": "当前有效分派与原权限、有效轮次及旧单接续、原 Root 例外。接收与开工分开，不改原时钟、辅料门槛和金额。",
+      "expectation": "修前待办漏单且不同窗口覆盖接收时间。修后待办、详情和看板同任务，改派后旧页拒绝，首次实收保留。未齐料仍挡车板，已齐料沿用原截止，验收站待验。",
       "checks": [
-        "tests",
+        "unit",
+        "inbox",
+        "controls",
+        "sla",
         "pg"
       ]
     }

@@ -40,7 +40,7 @@ export async function developmentTaskBlockers(db:Pick<Pool,'query'>,task:{task_i
       out.push(...await patternExecutionBlockers(db,task,canManage));
       continue;
     }
-    out.push({condition:row.condition_key,...digitalConditionGuidance(row.condition_key,task.required_role),evidenceId:null,verified:true});
+    out.push({condition:row.condition_key,...digitalConditionGuidance(row.condition_key,task.required_role,task.task_kind),evidenceId:null,verified:true});
   }
   const predecessors=prepared?.predecessors??(await db.query(`SELECT p.task_id,p.state,a.task_kind,a.required_role,
     (SELECT label FROM digital_production_deadline_policies WHERE node_key=p.node_key ORDER BY version DESC LIMIT 1) AS label
