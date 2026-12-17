@@ -20,7 +20,8 @@ try{
   const requested=async(value)=>page.waitForFunction(value=>window.uatWorkspaceFixture.requests.some(r=>new URL(r.path,location.origin).searchParams.get('search')===value),value);
   for(const [mode,label] of [['pattern','关键词'],['designer','款号 / PO'],['bulk','关键词'],['production','搜索产前与发厂订单'],['cockpit','综合搜索']]){
    await goto(mode);const input=page.getByRole('textbox',{name:label,exact:true});await input.waitFor();
-   assert.equal(await page.getByRole('button',{name:/^(查询|搜索|筛选|应用筛选)$/}).count(),0);
+   const queryButtons=page.getByRole('button',{name:/^(查询|搜索|筛选|应用筛选)$/});
+   assert.equal(await queryButtons.count(),mode==='cockpit'?1:0);
    await input.fill('TEST-LJY');await requested('TEST-LJY');await page.waitForFunction(()=>new URLSearchParams(location.search).get('search')==='TEST-LJY');
    await input.fill('TEST LJY');await requested('TEST LJY');assert.equal(await input.inputValue(),'TEST LJY');
    await input.dispatchEvent('compositionstart');await input.fill('TEST-LJY-ORDER');await page.waitForTimeout(600);
@@ -31,8 +32,26 @@ try{
    await page.evaluate(()=>window.uatWorkspaceFixture.releaseSlow());await page.waitForFunction(()=>window.uatWorkspaceFixture.slowSettled);await page.waitForTimeout(200);
    assert.doesNotMatch(await page.locator('body').innerText(),/999/);assert.equal(await page.getByRole('alert').count(),0);
    await input.fill('');await page.waitForFunction(()=>!new URLSearchParams(location.search).get('search'));await page.waitForTimeout(200);
+   if(mode==='cockpit'){
+    const submit=page.getByRole('button',{name:'搜索',exact:true});
+    // Freeze the debounce so automatic search cannot mask a broken submit action.
+    const now=Date.now();
+    await page.clock.install({time:now});
+    await page.clock.pauseAt(now+1000);
+    for(const [query,action] of [['TEST-LJY-ORDER-16','click'],['TEST-LJY-ORDER-17','Enter']]){
+     await input.fill(query);
+     if(action==='click')await submit.click();else await input.press('Enter');
+     await requested(query);
+     await page.waitForFunction(q=>new URLSearchParams(location.search).get('search')===q,query);
+     await page.getByText(query,{exact:true}).first().waitFor();
+     await page.clock.runFor(600);
+     const count=await page.evaluate(q=>window.uatWorkspaceFixture.requests.filter(r=>new URL(r.path,location.origin).searchParams.get('search')===q).length,query);
+     assert.equal(count,1,`${action} submits once with no delayed duplicate`);
+    }
+    await page.clock.resume();
+   }
    assert.deepEqual(await page.evaluate(()=>window.uatWorkspaceFixture.unexpected),[]);
-   results.push({viewport,mode,checks:['automatic search and internal spaces','composition waits until committed','late old result cannot overwrite fresh query','clear restores original query','no query button or unexpected API']});
+   results.push({viewport,mode,checks:['automatic search and internal spaces','composition waits until committed','late old result cannot overwrite fresh query','clear restores original query',mode==='cockpit'?'click and Enter each return the matching order once':'no query button','no unexpected API']});
   }
   await goto('pattern');await page.locator('.pattern-task-card').first().waitFor();
   assert.equal(await page.locator('.pattern-board-column').count(),6);assert.equal(await page.locator('.pattern-task-card').count(),18);
