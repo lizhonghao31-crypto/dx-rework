@@ -111,14 +111,14 @@
 .dx-production-ui .pattern-golden>.dx-production-header{height:42px;min-height:42px}
 .pattern-golden>.dx-production-header>div{display:flex;gap:22px;align-items:baseline}
 .dx-production-ui .pattern-golden>.dx-production-header h1{font-size:30px}
-.pattern-golden .pattern-group-cards{grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.pattern-golden .pattern-group-cards{grid-template-columns:repeat(var(--pattern-lanes),minmax(0,1fr));gap:8px}
 .dx-production-ui .pattern-golden .pattern-lane-kpi{height:98px;padding:12px 8px 10px 66px;position:relative}
 .pattern-golden .pattern-lane-kpi .dx-production-kpi-icon{position:absolute;left:10px;top:22px;width:46px;height:46px;border-radius:50%;background:#e8f4ff;color:#0065ff;font-size:27px;display:grid;place-items:center}
-.pattern-golden .pattern-lane-kpi.lane-2 .dx-production-kpi-icon{color:#ff8500;background:#fff1e5}
-.pattern-golden .pattern-lane-kpi.lane-3 .dx-production-kpi-icon{color:#00ad9a;background:#ddfff8}
-.pattern-golden .pattern-lane-kpi.lane-4 .dx-production-kpi-icon{color:#00b976;background:#ddffef}
-.pattern-golden .pattern-lane-kpi.lane-5 .dx-production-kpi-icon{color:#8444ff;background:#f2ebff}
-.pattern-golden .pattern-lane-kpi.lane-6 .dx-production-kpi-icon{color:#bb3eff;background:#f8eaff}
+.pattern-golden .pattern-lane-kpi.lane-cutting .dx-production-kpi-icon{color:#ff8500;background:#fff1e5}
+.pattern-golden .pattern-lane-kpi.lane-washing .dx-production-kpi-icon{color:#00ad9a;background:#ddfff8}
+.pattern-golden .pattern-lane-kpi.lane-sewing .dx-production-kpi-icon{color:#00b976;background:#ddffef}
+.pattern-golden .pattern-lane-kpi.lane-check .dx-production-kpi-icon{color:#8444ff;background:#f2ebff}
+.pattern-golden .pattern-lane-kpi.lane-pattern .dx-production-kpi-icon{color:#176bf0;background:#e8f1ff}
 .pattern-golden .pattern-lane-kpi span{font-size:13px;white-space:normal}
 .dx-production-ui .pattern-golden .pattern-lane-kpi strong{font-size:25px;color:#0065ff;line-height:1.2;font-weight:650}
 .pattern-golden .pattern-lane-kpi small{font-size:12px}
@@ -132,7 +132,7 @@
 .pattern-golden .pattern-board-filters input{width:170px;min-height:30px;padding:3px 6px;font-size:12px}
 .pattern-golden .pattern-board-filters select{max-width:135px;min-width:0;min-height:30px;font-size:12px}
 .pattern-golden .pattern-board-filters>p{display:none}
-.pattern-golden .pattern-board-columns{grid-template-columns:repeat(7,minmax(150px,1fr));gap:6px}
+.pattern-golden .pattern-board-columns{grid-template-columns:repeat(var(--pattern-lanes),minmax(180px,1fr));gap:8px}
 .pattern-golden .pattern-board-scroll{overflow-x:auto;overflow-y:hidden}
 .pattern-golden .pattern-board-scroll:focus-visible{outline:2px solid #0873ee;outline-offset:2px}
 .pattern-golden .pattern-board-scroll-hint{display:none;margin:6px 0 0;color:#6680a7;font-size:12px}
@@ -140,10 +140,9 @@
 .pattern-golden .pattern-board-column{--lane-color:#0873ee;--lane-bg:#eaf4ff;padding:5px;background:#f5faff;border:1px solid #e0edfc;border-radius:5px;display:flex;flex-direction:column;height:303px}
 .pattern-golden .lane-pattern{--lane-color:#176bf0;--lane-bg:#e8f1ff}
 .pattern-golden .lane-cutting{--lane-color:#ba6400;--lane-bg:#fff2e5}
-.pattern-golden .lane-craft{--lane-color:#008c80;--lane-bg:#e3fcf5}
+.pattern-golden .lane-washing{--lane-color:#008c80;--lane-bg:#e3fcf5}
 .pattern-golden .lane-sewing{--lane-color:#009a5b;--lane-bg:#e3fbec}
 .pattern-golden .lane-check{--lane-color:#7840d9;--lane-bg:#f0e8ff}
-.pattern-golden .lane-shipping{--lane-color:#ae32bd;--lane-bg:#fae9ff}
 .dx-production-ui .pattern-golden .pattern-board-column h3{display:grid;grid-template-columns:17px minmax(0,1fr) auto;align-items:center;gap:4px;min-height:36px;margin:-5px -5px 6px;padding:4px 5px;border:0;border-bottom:1px solid #e0edfc;border-radius:4px 4px 0 0;background:var(--lane-bg);color:#17386b;font-size:13px;line-height:1.3;white-space:normal}
 .pattern-golden .pattern-board-column h3 i{font-style:normal;font-size:17px;color:var(--lane-color)}
 .pattern-golden .pattern-board-column h3 span{float:none;color:var(--lane-color);background:#fff;border-radius:4px;padding:2px 4px;font-size:12px}
@@ -190,7 +189,6 @@
 .pattern-golden .pattern-detail-operation .digital-task-identity p{font-size:12px;color:#6680a7}
 @media(max-width:1600px){
   .dx-production-ui .pattern-golden .pattern-task-list{height:auto;min-height:450px}
-  .pattern-golden .pattern-board-columns:not(.is-filtered){grid-template-columns:repeat(7,minmax(180px,1fr))}
   .pattern-golden .pattern-board-scroll-hint{display:block}
 }
 @media(max-width:1350px){
@@ -313,7 +311,6 @@
 .pattern-golden .pattern-gallery-facts{display:grid;grid-template-columns:80px minmax(0,1fr);gap:6px;font-size:13px}
 .pattern-golden .pattern-gallery-facts dd{margin:0;overflow-wrap:anywhere}
 .pattern-golden .pattern-gallery-facts dt{color:var(--production-muted,#627087)}
-@media(min-width:1100px){.pattern-golden .pattern-board-columns:not(.is-filtered){grid-template-columns:repeat(7,minmax(130px,1fr))}}
 .pattern-golden .development-material-check-table{min-width:540px;border-collapse:collapse}
 .pattern-golden .development-material-check-table :is(td,th){padding:10px 8px;font-size:13px;border:1px solid var(--production-border,#dce3eb);vertical-align:middle}
 .pattern-golden .development-material-check-table thead th{background:#f5f8fc;font-weight:500}
@@ -703,3 +700,25 @@
 .development-creation-drafts .development-draft-approval-table :is(th,td){padding:9px 7px;border-bottom:1px solid var(--dx-v2-color-border,#dce3eb);vertical-align:top}
 .development-creation-drafts .development-draft-return-reason{margin:4px 0 0;overflow-wrap:anywhere}
 .development-creation-drafts .development-draft-row-actions{display:flex;flex-wrap:wrap;gap:5px}
+
+/* Keep the stage totals aligned with the board. Only the task lanes scroll. */
+@media(max-width:1099px){
+  .pattern-golden .pattern-group-cards{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(min-width:1400px){
+  .pattern-golden .pattern-group-cards{padding-inline:13px}
+}
+@media(max-width:760px){
+  .dx-production-ui .pattern-golden .pattern-group-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pattern-golden[data-pattern-progress] .pattern-business-tabs{display:grid;grid-template-columns:auto auto auto;gap:0}
+  .pattern-golden[data-pattern-progress] .pattern-business-tabs button{padding-inline:4px;font-size:13px}
+  .dx-production-ui .pattern-golden .pattern-board-filters>.dx-production-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
+  .pattern-golden .pattern-board-filters .pattern-keyword-search{grid-column:1/-1}
+  .pattern-golden .pattern-board-filters .pattern-keyword-search label{width:100%}
+  .pattern-golden .pattern-board-filters .pattern-keyword-search input{min-width:0;flex:1}
+  .dx-production-ui .pattern-golden .pattern-board-filters .dx-production-filters>label{display:grid;gap:4px}
+  .pattern-golden .pattern-board-filters select{width:100%;min-width:0}
+  .pattern-golden .pattern-board-columns:not(.is-filtered){grid-template-columns:repeat(var(--pattern-lanes),minmax(220px,76%))}
+  .pattern-golden .pattern-board-scroll{scroll-snap-type:x proximity}
+  .pattern-golden .pattern-board-columns>.pattern-board-column{scroll-snap-align:start}
+}

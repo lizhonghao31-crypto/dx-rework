@@ -37,7 +37,7 @@ describe('G7 confirms only a complete current development board with zero visibl
   ['tasks in the returned risk records',{risks:[task]}],
   ['a nonzero archive count',{archiveTotal:1}],
   ['tasks in another lane',{counts:{...emptyBoard.counts!,sewing:1}}],
-  ['a nonzero risk count',{riskCounts:{...emptyBoard.riskCounts!,shipping:{dueSoon:1,overdue:0}}}],
+  ['a nonzero risk count',{riskCounts:{...emptyBoard.riskCounts!,washing:{dueSoon:1,overdue:0}}}],
   ['partial freshness',{freshness:{pending:1,failed:0}}],
   ['a failed task detail',{detailFailures:[{journeyId:task.journeyId,designStyleNo:task.designStyleNo}]}],
  ])('withholds the board-wide empty claim for %s',(_reason,patch)=>{
@@ -76,7 +76,7 @@ describe('R2 PR08 board display boundaries',()=>{
   expect(bulkPatternLane(sheet({facts:[fact('纸样派交')]}))).toBe('handling');
  });
  it('shares lane/card DOM while keeping business-specific titles and a header-level full-list action',()=>{
-  const html=renderToStaticMarkup(createElement(PatternBoardLane,{lane:'craft',title:'待准备',count:4,onAll(){}},createElement(PatternBoardCard,{onClick(){}},'真实任务')));
+  const html=renderToStaticMarkup(createElement(PatternBoardLane,{lane:'washing',title:'待准备',count:4,onAll(){}},createElement(PatternBoardCard,{onClick(){}},'真实任务')));
   expect(html).toMatch(/<h3[^>]*>[\s\S]*查看全部[\s\S]*<\/h3>/);expect(html).toContain('pattern-task-card');expect(html).toContain('真实任务');expect(html).not.toContain('<table');
  });
  it('restores independently scoped bulk and development task return paths',()=>{

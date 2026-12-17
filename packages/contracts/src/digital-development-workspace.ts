@@ -70,31 +70,31 @@ export type ConfirmDevelopmentSampleHandoverResult={handover:DevelopmentSampleHa
 
 export const PATTERN_GROUPS = [
   { key: "materials", label: "核配与补料", nodes: ["development_materials", "development_material_supply", "development_material_recheck"] },
-  { key: "dispatch", label: "派工与转交", nodes: ["development_sewing_transfer"] },
-  { key: "pattern", label: "纸样", nodes: ["development_pattern", "bulk_pattern"] },
+  { key: "dispatch", label: "车板交接", nodes: ["development_sewing_transfer"] },
+  { key: "pattern", label: "纸样", nodes: ["development_pattern", "development_external_pattern", "development_size_review", "bulk_pattern"] },
   { key: "cutting", label: "裁板", nodes: ["development_cutting"] },
-  { key: "craft", label: "工艺", nodes: ["development_craft_dispatch", "development_printing", "development_embroidery", "development_print_embroidery", "development_craft_confirmation"] },
   { key: "sewing", label: "车板", nodes: ["development_sewing"] },
-  { key: "washing", label: "送洗与洗水", nodes: ["development_washing_dispatch", "development_washing"] },
+  { key: "washing", label: "洗前检查与送收", nodes: ["development_pre_wash_check", "development_washing_dispatch", "development_washing"] },
   { key: "check", label: "尾查与确认", nodes: ["development_tail_check", "development_confirmation", "development_patch", "development_patch_tail_check", "development_patch_confirmation"] },
-  { key: "shipping", label: "寄样", nodes: ["development_shipping"] },
 ] as const;
 /** Visual lanes group original task kinds without changing workflow or counting rules. */
 export const PATTERN_LANES = [
   {key:"materials", label:"核配与补料", groups:["materials"]},
   {key:"pattern", label:"纸样", groups:["pattern"]},
   {key:"cutting", label:"裁板", groups:["cutting"]},
-  {key:"craft", label:"工艺与洗水", groups:["craft", "washing"]},
-  {key:"sewing", label:"派工与车板", groups:["dispatch", "sewing"]},
+  {key:"sewing", label:"车板", groups:["dispatch", "sewing"]},
+  {key:"washing", label:"洗前检查与送收", groups:["washing"]},
   {key:"check", label:"尾查与确认", groups:["check"]},
-  {key:"shipping", label:"寄样", groups:["shipping"]},
 ] as const;
+// Old board bookmarks can still carry the retired craft or shipping filter.
+// Keep their original task, authorization scope and remaining filters.
+const retiredBoardFilter = z.enum(["craft","shipping"]).transform(() => undefined);
 export const PatternWorkspaceFilterSchema = z.object({
   business: z.enum(["development", "bulk", "all"]).default("development"),
   page: z.coerce.number().int().min(1).max(100000).default(1),
   search: z.string().trim().max(100).default(""),
-  group: z.enum(PATTERN_GROUPS.map(item => item.key)).optional(),
-  lane: z.enum(PATTERN_LANES.map(item => item.key)).optional(),
+  group: z.enum(PATTERN_GROUPS.map(item => item.key)).or(retiredBoardFilter).optional(),
+  lane: z.enum(PATTERN_LANES.map(item => item.key)).or(retiredBoardFilter).optional(),
   owner: z.string().uuid().optional(),
   state: z.enum(["ongoing", "all", "pending", "active", "blocked", "completed"]).default("ongoing"),
   risk: z.enum(["overdue", "due_soon", "blocked", "unknown"]).optional(),

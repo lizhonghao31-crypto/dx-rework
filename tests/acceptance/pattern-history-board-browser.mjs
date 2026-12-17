@@ -4,10 +4,39 @@ if(!baseline)throw Error('Set PATTERN_HISTORY_BASELINE to unchanged P07 parent w
 try{for(const [name,entry]of [['history','tests/fixtures/pattern-history.tsx'],['board','tests/fixtures/bulk-board-containment.tsx'],['baseline',resolve(baseline,'tests/fixtures/bulk-board-containment.tsx')]]){const dir=join(out,name);await build({configFile:false,logLevel:'error',esbuild:{jsx:'automatic'},define:{'import.meta.env.BASE_URL':'"/"','process.env.NODE_ENV':'"production"'},build:{outDir:dir,lib:{entry:resolve(entry),name:'HistoryBoardFixture',formats:['iife']}}});const files=await readdir(dir),js=await readFile(join(dir,files.find(f=>f.endsWith('.js'))),'utf8'),css=await readFile(join(dir,files.find(f=>f.endsWith('.css'))),'utf8');htmls[name]=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><div id="root"></div><script>${js.replace(/<\/script/gi,'<\\/script')}</script></html>`;}
  server=createServer((req,res)=>{const url=new URL(req.url,'http://localhost'),name=url.searchParams.get('build')??(url.pathname.includes('/pattern-room/')?'history':'board');res.setHeader('content-type','text/html;charset=utf-8');res.end(htmls[name]);});await new Promise(done=>server.listen(0,'127.0.0.1',done));browser=await chromium.launch({headless:true,executablePath:'/usr/bin/chromium',args:['--no-sandbox']});if(evidence)await mkdir(evidence,{recursive:true});const origin=`http://127.0.0.1:${server.address().port}`;
  for(const width of [390,1366,1440,1920]){
-  const page=await browser.newPage({viewport:{width,height:1000}});current=page;page.setDefaultTimeout(7000);page.on('pageerror',e=>errors.push(e.message));await page.goto(`${origin}/ui/digital-pattern-room?fixtureHost=pattern&scope=all`);await page.locator('.pattern-task-card').first().waitFor();assert.equal(await page.locator('.pattern-board-column').count(),7);assert.equal(await page.locator('.pattern-layout-approved').count(),1);const cards=await page.locator('.pattern-task-card').allInnerTexts();for(const text of cards)for(const value of ['TEST-DX','TEST-PD','TEST','当前主办：','要求完成','进入','停留','无已记录阻断'])assert.ok(text.includes(value),`preserve ${value}`);const sizes=await page.locator('.pattern-card-identity strong').evaluateAll(nodes=>nodes.map(node=>parseFloat(getComputedStyle(node).fontSize)));assert.ok(sizes.every(size=>size===16));for(const lane of await page.locator('.pattern-board-column').all())assert.ok(await lane.locator('.pattern-task-card').count()<=3);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);if(evidence)await page.screenshot({path:join(evidence,`board-${width}.png`),fullPage:true});await page.getByRole('button',{name:'查看全部',exact:true}).first().click();await page.waitForFunction(()=>document.querySelectorAll('.pattern-board-column').length===1);if(width>=900){const columns=await page.locator('.pattern-task-card').first().evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);assert.equal(columns,3);}assert.ok((await page.locator('.pattern-task-card').first().innerText()).includes('要求完成'));if(evidence)await page.screenshot({path:join(evidence,`single-lane-${width}.png`),fullPage:true});results.push({width,boardStages:7,perLaneMax:3,singleLane:true});await page.close();
+  const page=await browser.newPage({viewport:{width,height:1000}});current=page;page.setDefaultTimeout(7000);page.on('pageerror',e=>errors.push(e.message));await page.goto(`${origin}/ui/digital-pattern-room?fixtureHost=pattern&scope=all`);await page.locator('.pattern-task-card').first().waitFor();assert.equal(await page.locator('.pattern-board-column').count(),6);assert.equal(await page.locator('.pattern-layout-approved').count(),1);const cards=await page.locator('.pattern-task-card').allInnerTexts();for(const text of cards)for(const value of ['TEST-DX','TEST-PD','TEST','当前主办：','要求完成','进入','停留','无已记录阻断'])assert.ok(text.includes(value),`preserve ${value}`);const sizes=await page.locator('.pattern-card-identity strong').evaluateAll(nodes=>nodes.map(node=>parseFloat(getComputedStyle(node).fontSize)));assert.ok(sizes.every(size=>size===16));for(const lane of await page.locator('.pattern-board-column').all())assert.ok(await lane.locator('.pattern-task-card').count()<=3);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);if(evidence)await page.screenshot({path:join(evidence,`board-${width}.png`),fullPage:true});await page.getByRole('button',{name:'查看全部',exact:true}).first().click();await page.waitForFunction(()=>document.querySelectorAll('.pattern-board-column').length===1);if(width>=900){const columns=await page.locator('.pattern-task-card').first().evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);assert.equal(columns,3);}assert.ok((await page.locator('.pattern-task-card').first().innerText()).includes('要求完成'));if(evidence)await page.screenshot({path:join(evidence,`single-lane-${width}.png`),fullPage:true});results.push({width,boardStages:6,perLaneMax:3,singleLane:true});await page.close();
  }
- // Cockpit-embedded original board keeps its previous markup and computed card geometry.
- const shapes={};for(const buildName of ['baseline','board']){const page=await browser.newPage({viewport:{width:1440,height:1000}});current=page;await page.goto(`${origin}/ui/digital-cockpit?fixtureHost=pattern&build=${buildName}&scope=all`);await page.locator('.pattern-task-card').first().waitFor();assert.equal(await page.locator('.pattern-layout-approved').count(),0);shapes[buildName]=await page.locator('.pattern-task-card').first().evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return {width:r.width,height:r.height,display:s.display,padding:s.padding,gap:s.gap,fontSize:s.fontSize,children:[...el.children].map(n=>n.tagName)};});if(evidence)await page.screenshot({path:join(evidence,`cockpit-board-${buildName}.png`),fullPage:true});await page.close();}assert.deepEqual(shapes.board,shapes.baseline);results.push({cockpitBoardUnchanged:true});
+ // Both entry points use the same six stages. Check the full span, the
+ // card contents and all non-width styles against the original seven-stage board.
+ const shapes={};
+ for(const buildName of ['baseline','board']){
+  const page=await browser.newPage({viewport:{width:1440,height:1000}});current=page;
+  await page.goto(`${origin}/ui/digital-cockpit?fixtureHost=pattern&build=${buildName}&scope=all`);
+  await page.locator('.pattern-task-card').first().waitFor();
+  assert.equal(await page.locator('.pattern-layout-approved').count(),0);
+  const layout=await page.locator('.pattern-board-columns').evaluate(grid=>{
+   const lanes=[...grid.children];
+   const columns=lanes.map(lane=>lane.getBoundingClientRect().width);
+   const cards=lanes.map(lane=>lane.querySelector('.pattern-task-card').getBoundingClientRect().width);
+   const first=grid.querySelector('.pattern-task-card'),s=getComputedStyle(first);
+   return {columns,cards,span:grid.getBoundingClientRect().width,gap:parseFloat(getComputedStyle(grid).columnGap),
+    overflow:grid.scrollWidth-grid.clientWidth,style:{height:first.getBoundingClientRect().height,display:s.display,
+     padding:s.padding,gap:s.gap,fontSize:s.fontSize,children:[...first.children].map(n=>n.tagName)}};
+  });
+  const count=buildName==='baseline'?7:6;
+  assert.equal(layout.columns.length,count);
+  assert.equal(layout.gap,buildName==='baseline'?6:8);
+  assert.equal(layout.overflow,0);
+  const width=(layout.span-layout.gap*(count-1))/count;
+  for(const column of layout.columns)assert.ok(Math.abs(column-width)<0.05);
+  for(const card of layout.cards)assert.ok(Math.abs(card-(width-12))<0.05);
+  shapes[buildName]=layout;
+  if(evidence)await page.screenshot({path:join(evidence,`cockpit-board-${buildName}.png`),fullPage:true});
+  await page.close();
+ }
+ assert.equal(shapes.board.span,shapes.baseline.span);
+ assert.deepEqual(shapes.board.style,shapes.baseline.style);
+ results.push({cockpitStages:6,span:shapes.board.span,cardWidth:shapes.board.cards[0],cardStylePreserved:true});
  for(const fixture of ['normal','failure','denied']){
   const page=await browser.newPage({viewport:{width:1440,height:1000}});current=page;page.setDefaultTimeout(7000);page.on('pageerror',e=>errors.push(e.message));await page.goto(`${origin}/ui/pattern-room/history?fixture=${fixture}`);
   if(fixture==='denied'){await page.getByRole('alert').waitFor();assert.equal(await page.locator('.pattern-history-record').count(),0);}

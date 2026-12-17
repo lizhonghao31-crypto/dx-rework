@@ -51,13 +51,13 @@ try{
   };
   await visit('g7-empty');
   assert.equal(await globalEmpty().count(),1);
-  assert.equal(await localEmpty().count(),isBase?7:0);
-  assert.equal(await table.getByRole('button',{name:'查看全部',exact:true}).count(),7);
+  assert.equal(await localEmpty().count(),isBase?6:0);
+  assert.equal(await table.getByRole('button',{name:'查看全部',exact:true}).count(),6);
   await record('confirmed zero');
   await visit('g7-unknown');
   assert.equal(await globalEmpty().count(),isBase?1:0);
   assert.match(await table.locator('.pattern-board-title').innerText(),/— 项任务/);
-  if(!isBase)assert.deepEqual(await localEmpty().allTextContents(),Array(7).fill('本页无此环节任务'));
+  if(!isBase)assert.deepEqual(await localEmpty().allTextContents(),Array(6).fill('本页无此环节任务'));
   await record('unknown total');
   await visit('g7-other-page','scope=all&lane=pattern&page=3');
   assert.equal(await globalEmpty().count(),isBase?1:0);
@@ -67,7 +67,7 @@ try{
   await visit('g7-other-lane','scope=all&lane=pattern');
   assert.equal(await globalEmpty().count(),isBase?1:0);
   assert.equal(await table.locator('.pattern-board-column').count(),1);
-  assert.match(await page.locator('.pattern-group-cards').innerText(),/派工与车板\s*2/);
+  assert.match(await page.locator('.pattern-group-cards').innerText(),/车板\s*2/);
   await record('another lane has tasks');
   for(const [scenario,message]of [['g7-freshness','部分订单信息尚未更新'],['g7-detail-failure','TEST G7 原任务 的详情读取失败'],['g7-read-failure','TEST 服务读取失败']]){
    await visit(scenario);
