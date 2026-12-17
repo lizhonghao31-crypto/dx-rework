@@ -176,7 +176,7 @@ export class PatternOrderReader {
         canReadMaterials: allMaterials || files.length>0,
         attachments: files.map(file => ({ attachmentId: file.attachment_id, roundId: file.round_id, filename: file.original_filename, mimeType: file.mime_type, sizeBytes: Number(file.size_bytes), active: file.active, addedAt: file.bound_at.toISOString(), reason: file.reason })),
         history: history.map(event => ({ eventId:event.event_id,action: event.action, actorName: event.actor_name, at: event.created_at.toISOString(), reason: event.reason })),
-        actions: { delete: isPatternRoot(effective), assign: order.status === "pending_assignment" && available("pattern_room:orders:assign"),
+        actions: { delete: isPatternRoot(effective), assign: order.status === "pending_assignment" && !(currentRound?.round_type==="rework"&&currentRound.agreed_amount!==null) && available("pattern_room:orders:assign"),
           complete: order.status === "in_progress" && !!current && (isPatternRoot(effective) || current.worker_user_id === effective.actorId) && available("pattern_room:orders:complete"),
           handoff: order.status === "pending_confirmation" && creator && available(order.kind === "pattern" ? "pattern_room:orders:handoff" : "pattern_room:misc:confirm"),
           edit: ["pending_assignment", "in_progress"].includes(order.status) && creator && available(order.kind === "pattern" ? "pattern_room:orders:edit" : "pattern_room:misc:edit"),

@@ -1,3 +1,4 @@
+import {startTailRepair} from './development-tail-repair.js';
 import {validateTailReports} from './development-inspection-evidence.js';
 import {accessoryReceipt} from './development-accessory-supplement.js';
 import {developmentDocumentRow} from './development-round-repository.js';
@@ -388,10 +389,12 @@ export class DevelopmentExecutionService {
       const result=await new DevelopmentRouteService(this.database,this.patternOrders).complete(db,actor,sourceId,input,key);
       if(input.result==="退回"){
         const task=await this.task(db,sourceId,input.taskId),sheet=await this.forms().read(actor,sourceId,db);
-        if(!input.returnNodes?.length)fail("请选择退回的问题节点");
         if(await technicalEnrollment(db,sourceId)){
-          await db.query(`INSERT INTO digital_development_patch_issues(issue_id,source_id,round_number,tail_task_id,payload,created_by,created_at) VALUES($1,$2,$3,$4,$5,$6,$7)`,[randomUUID(),sourceId,task.route_version,input.taskId,JSON.stringify(input),actor.actorId,businessNow().toISOString()]);
-        }else await new DevelopmentRoundService(this.database,this.enabled,this.patternOrders).publishWithClient(db,actor,sourceId,{basedOnRound:task.route_version,document:developmentAutomaticRoundDocument(sheet.document!,sheet.version,input.making),origin:"内部发现",customerComment:"",internalProblem:input.note,explanation:"板房尾查退回",categories:input.problemCategories?.length?input.problemCategories:["其他"],affectedNodes:input.returnNodes!,outputKind:"整件样板"},input.taskId);
+          await startTailRepair(db,this.tasks(),actor,sourceId,input.taskId,input);
+        }else{
+          if(!input.returnNodes?.length)fail("请选择退回的问题节点");
+          await new DevelopmentRoundService(this.database,this.enabled,this.patternOrders).publishWithClient(db,actor,sourceId,{basedOnRound:task.route_version,document:developmentAutomaticRoundDocument(sheet.document!,sheet.version,input.making),origin:"内部发现",customerComment:"",internalProblem:input.note,explanation:"板房尾查退回",categories:input.problemCategories?.length?input.problemCategories:["其他"],affectedNodes:input.returnNodes!,outputKind:"整件样板"},input.taskId);
+        }
       }
       return result;});
   }

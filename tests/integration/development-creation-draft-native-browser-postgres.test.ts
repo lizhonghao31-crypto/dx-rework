@@ -114,12 +114,19 @@ async function boardOutputSteps(h:BoardOutputBrowser,sourceId:string,round:numbe
   await execution.check(clerk,sourceId,{taskId:check.taskId,expectedVerificationVersion:saved.version,result:'通过',note:'TEST 实际核配',items},randomUUID());
  }
  const order=await native.get(root,nativeLink.order_id);
- if(round>1&&order.status==='pending_assignment'){
-  const person=(await h.db.query('SELECT person_id FROM business_people WHERE app_user_id=$1',[worker.actorId])).rows[0]!;
-  await native.assign(root,nativeLink.order_id,{roundId:order.currentRoundId,version:order.version,personId:person.person_id,amount:'5'},randomUUID());
- }
  const plan=(await execution.read(root,sourceId)).arrangement!;
- await execution.arrange(root,sourceId,{roundNumber:round,expectedDocumentVersion:plan.documentVersion,expectedVersion:plan.version,management:'keep',managementReason:'',
+ if(round>1){
+  expect(order.actions.assign).toBe(false);
+  const first=order.rounds.find(row=>row.roundType==='initial')!;
+  expect(first.agreedAmount).not.toBeNull();
+  expect(order.rounds.find(row=>row.roundId===order.currentRoundId)?.agreedAmount).toBe(first.agreedAmount);
+  const person=(await h.db.query('SELECT person_id FROM business_people WHERE app_user_id=$1',[worker.actorId])).rows[0]!;
+  await expect(native.assign(root,nativeLink.order_id,{roundId:order.currentRoundId,version:order.version,personId:person.person_id,amount:'5'},randomUUID())).rejects.toMatchObject({statusCode:409});
+  for(const kind of ['development_sewing','development_pattern','development_tail_check']){
+   const row=plan.rows.find(line=>line.kind===kind);
+   if(row)expect(row.assigneeId).toBe(kind==='development_tail_check'?inspector.actorId:worker.actorId);
+  }
+ }else await execution.arrange(root,sourceId,{roundNumber:round,expectedDocumentVersion:plan.documentVersion,expectedVersion:plan.version,management:'keep',managementReason:'',
   entries:plan.rows.filter(r=>(DEVELOPMENT_ARRANGEABLE_KINDS as readonly string[]).includes(r.kind)).map(r=>({kind:r.kind as DevelopmentArrangementInput['entries'][number]['kind'],
    assigneeId:r.editable&&r.requiredRole==='pattern_room_worker'?worker.actorId:r.editable&&r.requiredRole==='pattern_room_tail_inspector'?inspector.actorId:r.assigneeId,
    expectedTask:r.taskId?{taskId:r.taskId,state:r.state!,assigneeId:r.assigneeId}:null,reason:'TEST 原轮总委派'}))},randomUUID());
@@ -1800,6 +1807,9 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await step1.tail();gate=await (await page.request.get(path+'/rounds')).json();
     expect(gate.boardSample).toMatchObject({roundNumber:1,ready:false,message:expect.stringContaining('内部交接')});
     const ready1=await step1.handover();
+    // A later catalogue price must never replace the actual first agreement.
+    await new PatternRoomPriceService(h.db).change(root,'category',category.id,
+      {version:category.version,amount:'23.000',enabled:true,reason:'TEST 复版前改目录价'},randomUUID());
     const publishRound=async(label:'发起复版'|'继续复版',previous:number)=>{
      await page.reload();await page.getByRole('button',{name:label,exact:true}).click();await dialog.waitFor();
      if(label==='发起复版')await dialog.getByLabel('本次修改说明',{exact:true}).fill(`TEST 正常制作轮 ${previous+1}`);
@@ -1824,10 +1834,20 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await page.screenshot({path:join(evidence,'round-2-start-blocked.png')});
     const step2=await boardOutputSteps(h,sourceId,2,tab);
     await step2.tail();expect((await (await page.request.get(path+'/rounds')).json()).boardSample).toMatchObject({roundNumber:2,ready:false,message:expect.stringContaining('内部交接')});
-    await step2.handover();
+    const ready2=await step2.handover();
+    const amounts=(await h.db.query(`SELECT round_id,amount::text,wage_eligible_at IS NOT NULL AS eligible FROM pattern_room_segments
+      WHERE round_id=ANY($1::uuid[])`,[[ready1,ready2]])).rows;
+    expect(ready2).not.toBe(ready1);
+    expect(amounts).toHaveLength(2);
+    for(const id of [ready1,ready2])expect(amounts.find(r=>r.round_id===id)).toMatchObject({eligible:true,amount:'15.00000000'});
     expect((await h.db.query('SELECT 1 FROM digital_development_final_comments WHERE source_id=$1 AND is_final',[sourceId])).rowCount).toBe(0);
     await publishRound('发起复版',2);
     expect(await counts()).toEqual({development:[2,3],native:3,waiting:0});
+    const third=await h.patternOrders!.get(h.f.root,link.order_id);
+    expect(third.actions.assign).toBe(false);
+    const latest=(await new DevelopmentExecutionService(h.db,true,h.patternOrders!).read(root,sourceId)).arrangement!;
+    expect(latest.rows.find(row=>row.kind==='development_sewing')?.assigneeId).toBe(h.f.people['pattern-room-worker']!.actorId);
+    expect(Number(third.rounds.find(r=>r.roundId===third.currentRoundId)?.agreedAmount)).toBe(15);
     const taskKinds=(await h.db.query(`SELECT DISTINCT a.task_kind FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id)
       WHERE a.source_id=$1 AND t.route_version>1`,[sourceId])).rows;
     expect(taskKinds.map(row=>row.task_kind)).not.toEqual(expect.arrayContaining(['development_shipping']));
@@ -2835,7 +2855,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const activeOrder=await h.patternOrders!.get(root,nativeId);
     const {personId}=await h.f.access.createPerson({...root,authorizationCapability:'master_data:manage',authorizationCapabilities:['master_data:manage']},
      {personType:'internal',appUserId:sewer,displayName:'TEST 复版车板账号',aliases:[],reason:'TEST 原板房人员档案'});
-    await h.patternOrders!.assign(root,nativeId,{roundId:activeOrder.currentRoundId,version:activeOrder.version,personId,amount:'5'},randomUUID());
+    await expect(h.patternOrders!.assign(root,nativeId,{roundId:activeOrder.currentRoundId,version:activeOrder.version,personId,amount:'5'},randomUUID())).rejects.toMatchObject({statusCode:409});
     const beforePlanning=await execution.read(root,sourceId);
     if(beforePlanning.arrangement?.rows.some(line=>line.kind==='development_cutting'&&line.fixed))
      await execution.configureFixedCutting(root,sourceId,{expectedVersion:beforePlanning.fixedCutting?.version??0,assigneeId:cutter,reason:'TEST 原固定裁板岗位'},randomUUID());

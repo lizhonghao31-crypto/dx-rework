@@ -1,3 +1,4 @@
+import {isRootActor} from '../access/business-authority.js';
 import {developmentClockReading} from './development-clock-reading.js';
 import {type AccessoryReceipt,accessoryReceiptSql} from './development-accessory-supplement.js';
 import {workbenchBoardLabel} from './development-workbench-board-brief.js';
@@ -51,7 +52,7 @@ import {isNativeRootSewingRecipient} from './development-native-recipient.js';
 import {authorizePatternOrder} from '../pattern-room/order-authority.js';
 import {orderTimeNativeTiming} from './order-time-native-timing.js';
 import {orderTimeAdmission} from './order-time-admission.js';
-import {activateInitialDevelopmentExecution} from "./development-native-activation.js";
+import {activateFrozenDevelopmentExecution} from "./development-native-activation.js";
 import {TodoService} from "../todos/service.js";
 import {taskDocuments,resourceDocuments} from "./task-documents.js";
 import {developmentTaskBlockers} from "./development-task-blockers.js";
@@ -326,10 +327,10 @@ export class DigitalProductionTaskService {
     const readinessEvent=await this.captureNativeReadiness(client,actor,task);
     if(readinessEvent)await this.applyNativeReadinessClock(client,actor,task,readinessEvent);
     if (await requiresDevelopmentAssignee(client,task) && (!task.assignee_id||(await client.query("SELECT to_regclass('digital_development_round_arrangements') AS relation")).rows[0]?.relation&&!await new DigitalProductionAccessPolicy(client).activeRole(task.assignee_id,task.required_role)&&!(['development_sewing','development_patch'].includes(task.task_kind)&&task.source_id&&await isNativeRootSewingRecipient(client,task.source_id,task.assignee_id)))) return false;
-    if(task.task_kind==="development_sewing"&&await activateInitialDevelopmentExecution(client,actor,id,new TodoService(this.database))){
+    if(task.task_kind==="development_sewing"&&await activateFrozenDevelopmentExecution(client,actor,id,new TodoService(this.database))){
       const activatedAt=businessNow().toISOString();
       await client.query("UPDATE digital_production_task_conditions SET satisfied=true,occurred_at=$2 WHERE task_id=$1 AND condition_key='pattern_assignment_ready'",[id,activatedAt]);
-      await this.event(client,actor,id,this.resource(task),"condition",activatedAt,"现场登记",{condition:"pattern_assignment_ready",satisfied:true,note:"本轮安排与实际前置齐备，首次执行已衔接"});
+      await this.event(client,actor,id,this.resource(task),"condition",activatedAt,"现场登记",{condition:"pattern_assignment_ready",satisfied:true,note:"本轮安排与实际前置齐备，车板执行已衔接"});
     }
     const restoring=task.state==='blocked'&&task.blocked_reason==='前置条件未满足';
     if ((task.state !== "pending"&&!restoring) || !await this.conditionsReady(client, id)) return false;
@@ -639,7 +640,13 @@ export class DigitalProductionTaskService {
     await assertAcceptanceAssignee(assigneeId);
     return this.transaction(async client => {
       const task = await this.task(client, id, true);
-      if(task.task_kind==='development_patch')fail('本次补做人员与金额请在原计件执行单派工或转交，不能只改任务归属');
+      if(task.task_kind==='development_patch'){
+        if(!isRootActor(actor)&&(!isDigitalTechnicalManager(actor)||!await new DigitalProductionAccessPolicy(client).lockActiveRole(actor.actorId,'pattern_room_supervisor')))digitalForbidden();
+        if(!(await client.query(`SELECT 1 FROM digital_development_patch_tasks p
+         LEFT JOIN digital_development_patch_decisions d USING(issue_id)
+         WHERE p.task_id=$1 AND p.purpose='work' AND d.issue_id IS NULL`,[id])).rowCount)
+          fail('旧计件执行段请在原单转交');
+      }
       if(task.task_kind==='development_cutting'&&task.source_id&&await developmentWorkflowVersion(client,task.source_id))fail('开发裁板使用固定人员，请在本单人员安排查看固定岗位设置，不逐单分派');
       if (!isDigitalLeader(actor) && !isDigitalTechnicalManager(actor) && !actor.actorRoles.includes("development_clerk")) digitalForbidden();
       if((DEVELOPMENT_ARRANGEABLE_KINDS as readonly string[]).includes(task.task_kind)&&(await client.query("SELECT to_regclass('digital_development_round_arrangements') AS relation")).rows[0]?.relation)fail("请在本单总委派页改派，填写原因并核对当前安排。");
@@ -881,7 +888,7 @@ export class DigitalProductionTaskService {
     // the development sheet's readable-task fallback without granting source browse access.
     const identity = resource.kind === "source" || (capabilities?capabilities.parentTechnical:await policy.allowed(actor,resource.kind,resource.id,"technical"))
       ? { designStyleNo: parent.design_style_no as string, customerCode: parent.customer_code as string | null } : null;
-    const canManage = isDigitalLeader(actor) || ((task.task_kind.startsWith("development_") || task.task_kind === "bulk_pattern") && (isDigitalTechnicalManager(actor) || actor.actorRoles.includes("development_clerk")));
+    const canManage = task.task_kind==='development_patch'?isDigitalTechnicalManager(actor)||isRootActor(actor):isDigitalLeader(actor) || ((task.task_kind.startsWith("development_") || task.task_kind === "bulk_pattern") && (isDigitalTechnicalManager(actor) || actor.actorRoles.includes("development_clerk")));
     const canControl = isDigitalLeader(actor) || (resource.kind === "order" ? actor.actorRoles.includes("order_merchandiser") && parent.primary_merchandiser_id === actor.actorId : actor.actorRoles.includes("sample_designer") && parent.created_by === actor.actorId);
     const assignee = task.assignee_id ? (await db.query("SELECT display_name FROM app_users WHERE id=$1", [task.assignee_id])).rows[0]?.display_name ?? null : null;
     let route = (await db.query("SELECT count(*)::int AS applicable,count(*) FILTER(WHERE state='completed')::int AS completed,count(*) FILTER(WHERE state='cancelled')::int AS cancelled FROM digital_production_tasks t WHERE route_instance_id=$1 AND NOT(t.task_id=ANY($2::uuid[])) AND node_key NOT IN ('factory_material_count','development_material_supply','development_craft_dispatch','development_sewing_transfer','development_washing_dispatch') AND NOT EXISTS(SELECT 1 FROM digital_production_task_events e WHERE e.task_id=t.task_id AND e.event_kind='material_returned')", [task.route_instance_id,await retiredBulkPreshrinkTaskIds(db)])).rows[0];
@@ -930,7 +937,7 @@ export class DigitalProductionTaskService {
     if(!prepared)await attachDevelopmentRegistrations(db,[task]);
     const responsibility=task.source_id?developmentResponsibilityWindow({...task,native_readiness:effective?.native_readiness},effective?.sla_basis?effective.entered_at:task.entered_at,effective?.sla_basis,effective?.responsibility_proof):null;
     const completion=task.source_id?await readTaskCompletionOccurrence(db,task,observed.now,completionContext):null;
-    return { ...craftDisplay,...(effective?.timing_mode?{deadlineMode:effective.timing_mode as "duration"|"date_target"|"unlimited",...(effective.timing_mode==='date_target'?{deadlineExclusive:true}:{})}:{}),...(observed.scenarioId?{acceptanceBusinessNow:observed.now,...(effective?.sla_basis?{deadlineExclusive:effective.sla_basis.exclusive===true}:{})}:{}),...(responsibility?developmentClockReading(task.state,responsibility.at,effective):{}),unmetConditions, identity, priority,...(retired?{retiredRule:FACTORY_RECEIPT_RETIREMENT}:{}), taskId: id, orderId: task.production_order_id as string | null, sourceId: task.source_id as string | null, taskKind: task.task_kind as string, label: retired?`${currentPolicy.label}（已停用）`:craftDisplay.label,
+    return { ...craftDisplay,...(effective?.timing_mode?{deadlineMode:effective.timing_mode as "duration"|"date_target"|"unlimited",...(effective.timing_mode==='date_target'?{deadlineExclusive:true}:{})}:{}),...(observed.scenarioId?{acceptanceBusinessNow:observed.now,...(effective?.sla_basis?{deadlineExclusive:effective.sla_basis.exclusive===true}:{})}:{}),...(responsibility?developmentClockReading(task.state,responsibility.at,effective):{}),unmetConditions, identity, priority,...(retired?{retiredRule:FACTORY_RECEIPT_RETIREMENT}:{}), taskId: id, orderId: task.production_order_id as string | null, sourceId: task.source_id as string | null, taskKind: task.task_kind as string, label: task.task_kind==='development_patch'?'退回补做':retired?`${currentPolicy.label}（已停用）`:craftDisplay.label,
       ...(plannedTargets?{plannedTargets}:{}),currentPlanTargets,...(completion?{actualCompletion:completion}:{}),routeProgress: route, assigneeName: assignee, requiredRole: task.required_role, hasHandover, canManage:!retired&&canManage, canControl:!retired&&canControl, canCorrect:!retired&&( isDigitalLeader(actor) || isDigitalTechnicalManager(actor)),
       assigneeId: task.assignee_id as string | null, state: (factoryQc&&task.state==='completed'&&!factoryQc.complete?'ready':task.state) as DigitalTaskState, routeVersion: task.route_version as number, occurrence: task.occurrence as number,
       enteredAt: responsibility?responsibility.at:iso(effective?.sla_basis?effective.entered_at:task.entered_at), recordedAt: iso(task.created_at)!, completedAt: factoryQc?factoryQc.complete&&factoryQc.checks.every(c=>c.completedAt)?new Date(Math.max(...factoryQc.checks.map(c=>Date.parse(c.completedAt!)))).toISOString():null:iso(task.completed_at), paused,

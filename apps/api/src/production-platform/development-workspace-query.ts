@@ -58,7 +58,7 @@ function boardProgress<T extends BoardRow>(task:T,facts:BoardPatchFacts|undefine
  const id=task.node.instanceId,issue=facts?.tails.get(id),orderId=facts?.dispatch.get(id);
  // Preserve the original completed tail, its owner and its clock in history.
  if(issue&&filter.state!=='completed')return {...task,patchStage:'triage',
-  patchOwner:issue.supervisor_id?{id:issue.supervisor_id,name:issue.supervisor_name}:null,
+  patchOwner:issue.worker_id?{id:issue.worker_id,name:issue.worker_name}:null,
   node:{...task.node,risks:[]}};
  if(orderId)return {...task,patchStage:'dispatch',...(canAssign?{nativeAssignment:{orderId}}:{})};
  return task;
