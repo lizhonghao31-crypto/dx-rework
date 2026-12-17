@@ -1,182 +1,116 @@
 {
   "version": 1,
-  "base": "e520db552224bc1b6771802885599cf2c9a49d94",
-  "sourceFingerprint": "dcb83dc5f2310b7c37ae096742f77108eb8443f9375bcb6d8acff9bc736467e5",
+  "base": "e459dbd22da1e09957a34ae2d53478f6cbda9beb",
+  "sourceFingerprint": "422c462152bfa822c71cb379d6973538212e1d1de9adc8e4adcc854ffba0831a",
   "risk": "full",
   "checks": [
     {
       "id": "unit",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/digital-development-route.test.ts tests/unit/pattern-task-action.test.ts tests/unit/digital-development-task-actions.test.ts tests/unit/digital-development-workspace.test.ts tests/unit/digital-notification-child-context.test.ts tests/unit/digital-notification-position.test.ts tests/unit/digital-notification-runtime.test.ts tests/unit/digital-task-deadline.test.ts tests/unit/digital-task-read-boundary.test.ts tests/unit/pattern-worker-role.test.ts tests/unit/r2-pattern-boards.test.ts tests/unit/responsibility-task-page.test.ts tests/unit/current-task-plan.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/F244-proof/pass/unit.json",
-      "testedHead": "e520db552224bc1b6771802885599cf2c9a49d94",
-      "sourceFingerprint": "dcb83dc5f2310b7c37ae096742f77108eb8443f9375bcb6d8acff9bc736467e5",
-      "cwd": "/workspace/F244-final",
-      "startedAt": "2026-12-17T12:51:51.511Z",
-      "endedAt": "2026-12-17T12:52:10.783Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/pattern-quote-lifecycle.test.ts tests/unit/pattern-draft-guard.test.ts tests/unit/pattern-form-presentation.test.ts tests/unit/pattern-order-presentation.test.ts tests/unit/pattern-room-create-access.test.ts tests/integration/pattern-room-price-access.test.ts tests/unit/digital-development-workspace.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/H244-proof/unit.json",
+      "testedHead": "e459dbd22da1e09957a34ae2d53478f6cbda9beb",
+      "sourceFingerprint": "422c462152bfa822c71cb379d6973538212e1d1de9adc8e4adcc854ffba0831a",
+      "cwd": "/workspace/H244",
+      "startedAt": "2026-12-17T14:13:50.171Z",
+      "endedAt": "2026-12-17T14:13:57.144Z",
       "exitCode": 0,
-      "passed": 115,
+      "passed": 49,
       "failed": 0,
       "skipped": 0,
-      "log": "/workspace/F244-proof/pass/unit.log",
-      "logSha256": "485f624615fdad3b139ef7a4c184aa4d8f960bd9c31839c96c956d701ee16cb8",
+      "log": "/workspace/H244-proof/unit.log",
+      "logSha256": "77ba6c969f617709a44ae4afb1612361cbb277a19c1863b5f5b9e8fd3d299460",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ec106cc7245fc52e00f12727e13d71fcae6f6df1a8f12bf4ec4d5855f018a8ee"
+          "sha256": "85d5dc8462371c08c1dd18e4d0b9df084f30b0201c05fe4baae3eaff83074b82"
         }
       ],
-      "context": "Node 24.19.0，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。待办及看板原入口、角色及任务权限、原开发路线与时效显示。"
+      "context": "Node 24.19.0，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。打板价格读取、刷新及迟到响应，价格写入权限、金额精度及原表单和工作区。"
     },
     {
-      "id": "inbox",
+      "id": "browser",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t keeps\\ selected\\ board\\ reference\\ originals\\|resumes\\ an\\ unnumbered\\ draft --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/F244-proof/pass/inbox.json",
-      "testedHead": "e520db552224bc1b6771802885599cf2c9a49d94",
-      "sourceFingerprint": "dcb83dc5f2310b7c37ae096742f77108eb8443f9375bcb6d8acff9bc736467e5",
-      "cwd": "/workspace/F244-final",
-      "startedAt": "2026-12-17T12:52:10.810Z",
-      "endedAt": "2026-12-17T12:56:14.906Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t keeps\\ the\\ current\\ quote\\|resumes\\ an\\ unnumbered\\ draft\\|publishes\\ outside\\ washing\\ alone\\|starts\\ one\\ effective\\ clock\\ at\\ successful\\ publication\\|blocks\\ a\\ legacy\\ publish\\ while --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/H244-proof/browser.json",
+      "testedHead": "e459dbd22da1e09957a34ae2d53478f6cbda9beb",
+      "sourceFingerprint": "422c462152bfa822c71cb379d6973538212e1d1de9adc8e4adcc854ffba0831a",
+      "cwd": "/workspace/H244",
+      "startedAt": "2026-12-17T14:13:44.012Z",
+      "endedAt": "2026-12-17T14:15:36.509Z",
       "exitCode": 0,
-      "passed": 2,
+      "passed": 5,
       "failed": 0,
-      "skipped": 58,
-      "log": "/workspace/F244-proof/pass/inbox.log",
-      "logSha256": "05c5def587e5d5e466ef9e418af590e6941d5d50e91f5824c891b736b7f4d347",
+      "skipped": 56,
+      "log": "/workspace/H244-proof/browser.log",
+      "logSha256": "2bc16d21255f064374a2c1486d93582a9313071911743e13e2f5510009fa50ce",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "3048b49c1fd2f77bb406681eac3933bc1587f05fc67b0f8591183c2a928d7680"
+          "sha256": "e8f5ca01d6ba3c94e3a000a4479874daa8f51163f28e91ab69a52cf439ce6fb9"
         }
       ],
-      "context": "Node 24.19.0，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。工艺确认及文员实收后，原师傅从本人待办打开同一任务，主管看板同步，接收一次和不同请求重试，保留原起点及截止，继续完成车板、尾查、设计确认及复版参考资料原入口。另验原编号、草稿、预下单发布与正式确认。"
+      "context": "Node 24.19.0，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原设计师重开草稿，确认真换品类并重选当前项，验提交品类、版本及唯一执行单金额。兼验原外洗发布、旧入口保存、预下单发号和正式确认、失效价格版本拒绝及同键重试。"
     },
     {
-      "id": "controls",
+      "id": "legacy",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/digital-production-tasks-postgres.test.ts tests/integration/digital-production-notifications-postgres.test.ts tests/integration/digital-my-todo-context-postgres.test.ts tests/integration/workspace-page-facts-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/F244-proof/pass/controls.json",
-      "testedHead": "e520db552224bc1b6771802885599cf2c9a49d94",
-      "sourceFingerprint": "dcb83dc5f2310b7c37ae096742f77108eb8443f9375bcb6d8acff9bc736467e5",
-      "cwd": "/workspace/F244-final",
-      "startedAt": "2026-12-17T12:51:51.511Z",
-      "endedAt": "2026-12-17T12:54:35.580Z",
-      "exitCode": 0,
-      "passed": 55,
-      "failed": 0,
-      "skipped": 0,
-      "log": "/workspace/F244-proof/pass/controls.log",
-      "logSha256": "74ac37e5c52b3993f6b0652329ac9c943648db43df003a12fdfa81d2f4cd343c",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "32cc4d27af2d5f95be5950782a5bb402add81a7378099b014a1c2f31d4491adb"
-        }
-      ],
-      "context": "Node 24.19.0，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原任务生命周期、个人待办、通知和看板分页读取。"
-    },
-    {
-      "id": "sla",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/full-business-chain-postgres.test.ts -t SLA03\\ enrolled\\ development --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/F244-proof/pass/sla.json",
-      "testedHead": "e520db552224bc1b6771802885599cf2c9a49d94",
-      "sourceFingerprint": "dcb83dc5f2310b7c37ae096742f77108eb8443f9375bcb6d8acff9bc736467e5",
-      "cwd": "/workspace/F244-final",
-      "startedAt": "2026-12-17T12:58:34.148Z",
-      "endedAt": "2026-12-17T12:59:05.361Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t R5\\ blocks\\ publication\\ during\\ quote\\ loading --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/H244-proof/legacy.json",
+      "testedHead": "e459dbd22da1e09957a34ae2d53478f6cbda9beb",
+      "sourceFingerprint": "422c462152bfa822c71cb379d6973538212e1d1de9adc8e4adcc854ffba0831a",
+      "cwd": "/workspace/H244",
+      "startedAt": "2026-12-17T14:15:09.641Z",
+      "endedAt": "2026-12-17T14:15:51.171Z",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
-      "skipped": 60,
-      "log": "/workspace/F244-proof/pass/sla.log",
-      "logSha256": "c37c4b786995516287eee6887cc01527baaed9b7ef8a1c1edcf4aad8eb8441b8",
+      "skipped": 46,
+      "log": "/workspace/H244-proof/legacy.log",
+      "logSha256": "f677d1ffec2218e1afb05c3c8d38eb61d76512251ca2fdb6d67f262c4294c907",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "e795e86b0642fc94d61af495a9543ea5d73087348229803341c9ef3e3fe2a15d"
+          "sha256": "dd3ad222c5a43114bad19325947413473b6df137723070a33f274ae1ba231836"
         }
       ],
-      "context": "Node 24.19.0，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。无工艺、印花、绣花、印绣花原开发流程，含工艺回样、固定裁板、接收、原计时和后继检查。"
-    },
-    {
-      "id": "pg",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-technical-postgres.test.ts tests/integration/development-round-history-clock-postgres.test.ts tests/integration/native-rework-round-clock-postgres.test.ts tests/integration/wage-settlement-postgres.test.ts -t P01\\ captures\\ sewing\\ readiness\\|M05\\ lets\\ paper\\ and\\ cutting\\|directly\\ returns\\ to\\ the\\ actual\\ maker\\|finishes\\ a\\ still-current\\ original\\ paper\\|original\\ round\\ publication\\ clocks\\|native\\ rework\\|wage\\ settlement --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/F244-proof/pass/pg.json",
-      "testedHead": "e520db552224bc1b6771802885599cf2c9a49d94",
-      "sourceFingerprint": "dcb83dc5f2310b7c37ae096742f77108eb8443f9375bcb6d8acff9bc736467e5",
-      "cwd": "/workspace/F244-final",
-      "startedAt": "2026-12-17T12:55:01.149Z",
-      "endedAt": "2026-12-17T12:58:34.139Z",
-      "exitCode": 0,
-      "passed": 24,
-      "failed": 0,
-      "skipped": 58,
-      "log": "/workspace/F244-proof/pass/pg.log",
-      "logSha256": "ff11d9d4697a6dc7974551a99bdfb36d7accc7b6e1318e661e7268d727f722db",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "fabaec6a964de9d7c08c0d61b0d44dfc5b72a6f23e6909366a38fce538b520c4"
-        }
-      ],
-      "context": "Node 24.19.0，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。欠料、头版、补做改派、正式复版、计时与工资回归。"
+      "context": "Node 24.19.0，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原单旧入口报价加载、失败、未配置时禁止提交，读取恢复后原价发布。"
     }
   ],
   "rules": [
     {
-      "rule": "工艺交接后让原车板师傅从本人待办或板房看板确认接收，同一任务只记第一次实收。",
-      "source": "Eric 批准 F 一张 PR 修复漏待办和重复接收，沿用原计时、普通打板、复版及计件。",
+      "rule": "打板品类没有变化时保留当前取价状态。真正换品类仍确认后重新读取，有效版本交给服务端核价。",
+      "source": "Eric 批准 H 单独一张 PR 修复重选同品类后丢失价格版本，保留换品类和后台改价校验。",
       "writes": [
-        "apps/api/src/production-platform/development-sewing-receipt.ts",
-        "apps/api/src/production-platform/development-task-blockers.ts",
-        "apps/api/src/production-platform/development-workspace-query.ts",
-        "apps/api/src/production-platform/journey-task-summary.ts",
-        "apps/api/src/production-platform/notification-service.ts",
-        "apps/api/src/production-platform/task-page-read-context.ts",
-        "apps/api/src/production-platform/task-service.ts",
-        "apps/web/src/digital-pattern-workspace.tsx",
-        "apps/web/src/task-workbench-actions.tsx",
-        "packages/contracts/src/digital-development-workspace.ts",
-        "packages/contracts/src/digital-production-tasks.ts",
+        "apps/web/src/development-pattern-link.tsx",
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
       ],
       "reads": [
-        "apps/api/src/production-platform/development-route-service.ts",
-        "apps/api/src/production-platform/development-execution-read.ts",
-        "apps/api/src/production-platform/development-native-activation.ts",
-        "apps/api/src/production-platform/development-native-recipient.ts",
-        "apps/api/src/production-platform/development-workbench-board-brief.ts",
-        "apps/api/src/production-platform/access-policy.ts",
-        "apps/api/src/production-platform/journey-selection-access.ts",
-        "apps/api/src/production-platform/development-task-timing.ts",
-        "apps/api/src/production-platform/development-arrangement.ts",
-        "apps/web/src/task-workbench-sample.tsx",
+        "apps/web/src/use-pattern-quote.ts",
+        "apps/web/src/pattern-order-client.ts",
+        "apps/web/src/digital-development-create-form.tsx",
+        "apps/web/src/digital-development-panel.tsx",
+        "apps/web/src/digital-development-execution-panel.tsx",
+        "apps/web/src/pattern-order-form.tsx",
+        "apps/api/src/pattern-room/price-service.ts",
         "apps/api/src/pattern-room/order-service.ts",
-        "apps/api/src/todos/service.ts",
-        "docs/requirements/digital-sla-golden-source-20261023.md"
+        "apps/api/src/production-platform/development-service.ts"
       ],
       "oldTests": [
-        "tests/integration/development-technical-postgres.test.ts",
-        "tests/integration/digital-production-tasks-postgres.test.ts",
-        "tests/integration/workspace-page-facts-postgres.test.ts",
-        "tests/integration/digital-production-notifications-postgres.test.ts",
-        "tests/unit/digital-development-workspace.test.ts"
+        "tests/unit/pattern-quote-lifecycle.test.ts",
+        "tests/integration/pattern-room-price-access.test.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
       "newTests": [
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
       ],
-      "initialization": "沿用本轮系统交接事件、车板任务与实收条件，隔离库合成样本，无迁移、无回填、无重造历史。",
-      "dateAndPermission": "当前有效分派与原权限、有效轮次及旧单接续、原 Root 例外。接收与开工分开，不改原时钟、辅料门槛和金额。",
-      "expectation": "修前待办漏单且不同窗口覆盖接收时间。修后待办、详情和看板同任务，改派后旧页拒绝，首次实收保留。未齐料仍挡车板，已齐料沿用原截止，验收站待验。",
+      "initialization": "合成开发草稿及测试目录，原有价格与版本由原服务读取。无迁移、无历史回填。",
+      "dateAndPermission": "沿用设计师原入口、原价格目录权限及服务端发布校验。未更改价格、计时、复版和计件规则。",
+      "expectation": "修前重选当前品类仍显示执行价但提交被拒。修后不刷新即可按原版本提交。真实换品类使用新报价，旧价格版本仍被拒绝。共享验收站待复验。",
       "checks": [
         "unit",
-        "inbox",
-        "controls",
-        "sla",
-        "pg"
+        "browser",
+        "legacy"
       ]
     }
   ]

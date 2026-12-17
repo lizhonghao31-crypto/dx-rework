@@ -4038,6 +4038,48 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
   }catch(error){await writeFile(join(h.evidence,'craft-card-failure.txt'),await page.locator('body').innerText());throw error;}
   finally{await tab.close();}
  },160000);
+ it('keeps the current quote when the designer reselects the same category after a real switch',async()=>{
+  const actor=h.f.people['sample-designer']!,style='TEST-RESELECT-'+randomUUID();
+  const forms=new DigitalDevelopmentService(h.db,true,h.patternOrders);
+  const {sourceId}=await new DigitalProductionIdentityService(h.db,true).createSource(actor,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID(),true);
+  const categories=await h.db.query(`SELECT price_id,name,unit,amount,version FROM pattern_room_prices
+   WHERE kind='category' AND enabled AND amount IS NOT NULL ORDER BY sort_order,price_id LIMIT 2`);
+  const [initial,next]=categories.rows;
+  await forms.save(actor,sourceId,{expectedVersion:0,document:{...initialDevelopmentDocument(),quantity:1,sizes:['M'],sampleSize:'M',sizeQuantities:[1],
+   templateConfirmed:true,sizeTableInitialized:true,measurements:[{name:'胸围',values:['50']}],patternCategoryId:initial.price_id,
+   files:[{attachmentId:await h.f.image(actor),kind:'款图'}],
+   workbenchSheet:{version:1,styleName:'TEST 重选打板品类',brand:'TEST 原品牌',gender:'男装',boardType:'头版',processingSelected:true,referenceNote:'',
+    sewingRows:[{rowId:randomUUID(),color:'黑',size:'M',quantity:1}]}}},randomUUID());
+  const tab=await h.open(actor.actorId,1165,{},'/ui/digital-production?workspace=designer&section=create');
+  try{
+   const {page}=tab,quotes:string[]=[];
+   page.on('request',r=>{if(r.url().endsWith('/quote'))quotes.push(new URL(r.url()).pathname);});
+   await page.getByRole('button',{name:style,exact:true}).click();
+   await wizardNext(page);
+   await page.getByText(/^执行单价：/).waitFor();
+   const select=async()=>{
+    await page.locator('.development-pattern-preparation [aria-haspopup="listbox"]').filter({visible:true}).click();
+    await page.getByRole('listbox').getByRole('option',{name:next.name,exact:true}).click();
+   };
+   await select();
+   await page.getByRole('button',{name:'确认',exact:true}).click();
+   await page.getByText(`执行单价：${next.amount} 元/${next.unit}`,{exact:true}).waitFor();
+   const before=quotes.length;
+   await select();
+   const result=Promise.race([
+    page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith(`/sources/${sourceId}/development/publish`)),
+    page.getByRole('dialog',{name:'提交开发单',exact:true}).waitFor().then(async()=>{throw Error(await page.getByRole('dialog',{name:'提交开发单',exact:true}).innerText());}),
+   ]);
+   await page.getByRole('button',{name:'提交开发单',exact:true}).click();
+   const response=await result;
+   expect(response.status(),await response.text()).toBe(200);
+   expect(response.request().postDataJSON().patternOrder).toEqual({categoryId:next.price_id,priceVersion:next.version});
+   expect(quotes).toHaveLength(before);
+   expect((await h.db.query(`SELECT category_id,price_version,unit_price FROM digital_development_pattern_links
+    JOIN pattern_room_rounds USING(order_id) WHERE source_id=$1`,[sourceId])).rows)
+    .toEqual([{category_id:next.price_id,price_version:next.version,unit_price:next.amount}]);
+  }finally{await tab.close();}
+ });
  it('publishes outside washing alone from the designer wizard with its explicitly bound positioning board',async()=>{
   const actor=h.f.people['sample-designer']!,style='TEST-W1-WASH-'+randomUUID();
   const identity=new DigitalProductionIdentityService(h.db,true),forms=new DigitalDevelopmentService(h.db,true,h.patternOrders);
