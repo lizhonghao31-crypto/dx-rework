@@ -71,11 +71,11 @@ export type ConfirmDevelopmentSampleHandoverResult={handover:DevelopmentSampleHa
 export const PATTERN_GROUPS = [
   { key: "materials", label: "核配与补料", nodes: ["development_materials", "development_material_supply", "development_material_recheck"] },
   { key: "dispatch", label: "派工与转交", nodes: ["development_sewing_transfer"] },
-  { key: "pattern", label: "纸样", nodes: ["development_pattern", "bulk_pattern"] },
+  { key: "pattern", label: "纸样", nodes: ["development_pattern", "development_external_pattern", "development_size_review", "bulk_pattern"] },
   { key: "cutting", label: "裁板", nodes: ["development_cutting"] },
-  { key: "craft", label: "工艺", nodes: ["development_craft_dispatch", "development_printing", "development_embroidery", "development_print_embroidery", "development_craft_confirmation"] },
+  { key: "craft", label: "工艺", nodes: ["development_positioning", "development_craft_dispatch", "development_printing", "development_embroidery", "development_print_embroidery", "development_craft_confirmation"] },
   { key: "sewing", label: "车板", nodes: ["development_sewing"] },
-  { key: "washing", label: "送洗与洗水", nodes: ["development_washing_dispatch", "development_washing"] },
+  { key: "washing", label: "送洗与洗水", nodes: ["development_pre_wash_check", "development_washing_dispatch", "development_washing"] },
   { key: "check", label: "尾查与确认", nodes: ["development_tail_check", "development_confirmation", "development_patch", "development_patch_tail_check", "development_patch_confirmation"] },
   { key: "shipping", label: "寄样", nodes: ["development_shipping"] },
 ] as const;

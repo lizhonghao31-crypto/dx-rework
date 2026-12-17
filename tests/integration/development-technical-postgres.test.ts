@@ -178,6 +178,18 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  };
  const comment=(version=0,isFinal=true):RecordFinalComment=>({roundNumber:1,scopeRef:'整款',expectedVersion:version,isFinal,decision:'approved',text:'TEST客户最终批复，技术仍须核对或沿用',evidenceRefs:[],evidenceNote:'TEST客户邮件文字记录，非报价确认',occurredAt:null});
 
+ const checkBoardTask=async(sourceId:string,taskId:string,group:string,visible=true)=>{
+  const manager=person('pattern-room-supervisor');
+  const sheet=await forms.readDocument(f.root,sourceId);
+  await new JourneyFactRepository(f.db).buildOne({kind:'source',id:sourceId});
+  for(const listReadMode of ['legacy','indexed'] as const){
+   const workspace=new DevelopmentWorkspaceQuery(new DigitalJourneyQuery(f.db,{listReadMode}));
+   const board=await workspace.pattern(manager,PatternWorkspaceFilterSchema.parse({scope:'all',search:sheet.designStyleNo}));
+   const cards=board.items.filter(item=>item.node.instanceId===taskId);
+   expect(cards,listReadMode).toHaveLength(visible?1:0);
+   if(visible)expect(cards[0]).toMatchObject({sourceId,group,node:{current:true}});
+  }
+ };
  it('resolves every deferred preorder handoff before any company standard is published',async()=>{
   // A numbered preorder may be the first order. Never initialize the standard for this check.
   const required=[
@@ -219,6 +231,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const inspector=Object.values(f.people).find(actor=>actor.actorRoles.includes('pattern_room_tail_inspector'))!;
   const prewash=(await execution.read(inspector,p.sourceId)).tasks.find(task=>task.taskKind==='development_pre_wash_check')!;
   expect(prewash).toMatchObject({state:'ready',canExecute:true,dueAt:null,warningAt:null});
+  await checkBoardTask(p.sourceId,prewash.taskId,'washing');
   await expect(execution.route(inspector,p.sourceId,{...routeAction,taskId:prewash.taskId},randomUUID()))
    .rejects.toMatchObject({statusCode:409,message:'请按本轮开发单的测量部位和尺码填写实际尺寸'});
   await execution.route(inspector,p.sourceId,{...routeAction,taskId:prewash.taskId,measurements:[{name:'胸围',values:['48']}]},randomUUID());
@@ -723,6 +736,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await execution.complete(p.worker,p.sourceId,input,key);await execution.complete(p.worker,p.sourceId,input,key);
   const read=await execution.read(f.root,p.sourceId);expect(read.tasks.find(t=>t.taskKind==='development_cutting')?.state).toBe('ready');
   expect(read.tasks.find(t=>t.taskKind==='development_positioning')?.state).toBe('ready');
+  await checkBoardTask(p.sourceId,read.tasks.find(t=>t.taskKind==='development_positioning')!.taskId,'craft');
   expect(read.facts.filter(r=>r.kind==='纸样完成')).toHaveLength(1);
   const plt=(await technical.read(p.worker,p.sourceId)).artifacts[0]!.body.pltAttachmentIds[0]!;
   expect(await forms.canDownload(p.designer,p.sourceId,plt)).toBe(true);
@@ -735,11 +749,13 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const p=await prepare(),published=await artifact(p);
   const intermediate=await technical.recordComment(p.designer,p.sourceId,comment(0,false),randomUUID());expect(intermediate.reviewTaskId).toBeNull();
   const final=await technical.recordComment(p.designer,p.sourceId,comment(1),randomUUID());expect(final.reviewTaskId).not.toBeNull();
+  await checkBoardTask(p.sourceId,final.reviewTaskId!,'pattern');
   const initial=await technical.read(p.worker,p.sourceId);expect(initial.effective?.state).toBe('pending_review');
   const task=await tasks.read(p.worker,final.reviewTaskId!);expect(task.slaHours).toBe(24);expect(task.dueAt).not.toBeNull();
   await expect(technical.completeReview(p.designer,p.sourceId,{taskId:final.reviewTaskId!,expectedReviewVersion:1,finalCommentId:final.commentId,finalCommentVersion:final.version,decision:'reuse',artifactSetId:published.artifactSetId,artifactVersion:published.version,note:'无权设计不能代技术确认'},randomUUID())).rejects.toMatchObject({statusCode:404});
   const input={taskId:final.reviewTaskId!,expectedReviewVersion:1,finalCommentId:final.commentId,finalCommentVersion:final.version,decision:'reuse' as const,artifactSetId:published.artifactSetId,artifactVersion:published.version,note:'TEST逐项核对无变化，明确沿用'},key=randomUUID();
   await technical.completeReview(p.worker,p.sourceId,input,key);await technical.completeReview(p.worker,p.sourceId,input,key);
+  await checkBoardTask(p.sourceId,final.reviewTaskId!,'pattern',false);
   expect((await technical.read(p.worker,p.sourceId)).effective?.state).toBe('effective');
   const next=await technical.recordComment(p.designer,p.sourceId,comment(2),randomUUID());expect(next.reviewTaskId).not.toBe(final.reviewTaskId);
   const calculation=await new SlaCalculationService(f.db).preview(f.root,{selection:{mode:'instance',kind:'source',id:p.sourceId,range:'development'}});
@@ -1552,6 +1568,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await f.runtime.run(scene,f.root,async()=>{p=await prepare();});
   const supervisor=person('pattern-room-supervisor');
   await f.advance(scene,'2026-10-24T01:00:00Z');await f.runtime.run(scene,f.root,async()=>{request=await execution.externalPattern(supervisor,p.sourceId,{action:'request',roundNumber:1,note:'TEST真实发出请求'},randomUUID());expect((await technical.read(f.root,p.sourceId)).cycle?.state).toBe('unrated');});
+  await checkBoardTask(p!.sourceId,request!.taskId,'pattern');
   await f.advance(scene,'2026-10-24T01:15:00Z');await f.runtime.run(scene,f.root,async()=>{await technical.externalPaperInterval(supervisor,p.sourceId,{requestId:request.requestId,expectedVersion:0,departedAt:businessNow().toISOString(),note:'TEST实际将原件交外部处理'},randomUUID());});
   await f.advance(scene,'2026-10-24T02:15:00Z');await f.runtime.run(scene,f.root,async()=>{const cycle=(await technical.read(f.root,p.sourceId)).cycle!;expect(cycle.excludedSeconds).toBe(3600);expect(cycle.internalSeconds).toBe(4500);const calculation=await new SlaCalculationService(f.db).preview(f.root,{selection:{mode:'instance',kind:'source',id:p.sourceId,range:'development'}});expect(calculation.current.rows.find(row=>row.id==='development_cycle')!.end.at).toBeNull();});
   await f.advance(scene,'2026-10-24T02:45:00Z');await f.runtime.run(scene,f.root,async()=>{const image=await f.image(supervisor);await execution.recordUploadPurpose(supervisor,p.sourceId,image,'外部纸样');await execution.externalPattern(supervisor,p.sourceId,{action:'receive',requestId:request.requestId,note:'TEST实际收到',attachmentIds:[image]},randomUUID());});

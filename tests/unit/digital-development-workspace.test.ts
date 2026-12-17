@@ -88,6 +88,23 @@ describe("development workspaces preserve original business facts", () => {
     expect(developmentView(ordered)).toBe("ordered");
     expect(ordered.stages.flatMap(stage => stage.nodes).find(node => node.key === "customer_sample")?.state).toBe("uncreated");
   });
+  it("keeps live review, positioning, external paper and pre-wash tasks on their own board lanes", async () => {
+    const groups = {
+      development_size_review: "pattern", development_external_pattern: "pattern",
+      development_positioning: "craft", development_pre_wash_check: "washing",
+    };
+    const rows = Object.keys(groups).map(key => node(key, "active", {owner: {id: actor.actorId, name: "TEST"}}));
+    const other = node("development_size_review", "active", {owner: {id: randomUUID(), name: "TEST other"}});
+    const items = [journey([...rows, other, node("development_size_review", "cancelled"),
+      node("development_external_pattern", "uncreated"), node("development_positioning", "active", {current: false}),
+      node("development_pre_wash_check", "pending", {records: []})])];
+    const query = new DevelopmentWorkspaceQuery({list: async () => ({asOf: "TEST", items})} as unknown as DigitalJourneyQuery);
+    const mine = await query.pattern(actor, PatternWorkspaceFilterSchema.parse({scope: "mine"}));
+    expect(mine.items.map(task => [task.node.instanceId,task.group])).toEqual(rows.map((row,i) => [row.instanceId,Object.values(groups)[i]]));
+    const all = await query.pattern({...actor,actorRoles:["pattern_room_supervisor"]}, PatternWorkspaceFilterSchema.parse({scope:"all"}));
+    expect(all.counts).toMatchObject({pattern:3, craft:1, washing:1});
+    expect(all.items.map(task => task.node.instanceId)).toEqual([...rows,other].map(row => row.instanceId));
+  });
   it("shows only genuine current tasks, keeps simultaneous craft branches and excludes material plans/history/inherited placeholders", () => {
     const printing = node("development_printing"), embroidery = node("development_embroidery");
     const tasks = patternTasks([journey([printing, embroidery, node("development_pattern", "inherited"), node("development_cutting", "completed", {current: false}), node("development_material_supply", "pending", {instanceId: `material:${randomUUID()}:1`, records: []}), node("development_tail_check", "cancelled")])]);
