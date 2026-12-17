@@ -183,7 +183,7 @@ export class SlaCalculationService{
   // These tasks do not share their parent's window. Retain each occurrence and
   // its evaluated revision even if the current role default has since changed.
   const labels:Record<string,string>={
-   development_patch:'本轮原生局部补做',development_patch_tail_check:'本次补做尾查',
+   development_patch:'本轮退回补做',development_patch_tail_check:'本次补做尾查',
    development_patch_confirmation:'本次补做原设计确认',development_craft_clerk_receipt:'文员实收工艺样板',
   };
   for(const task of tasks){

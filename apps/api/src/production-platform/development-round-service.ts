@@ -1,3 +1,4 @@
+import {carryBoardWorkers} from './development-revision-assignment.js';
 import {boardSampleGate,requireBoardSample} from './development-board-sample-gate.js';
 import {prepareBoardPublication} from './development-board-publication.js';
 import {developmentDocumentSnapshot} from './development-document-snapshot.js';
@@ -340,6 +341,7 @@ export class DevelopmentRoundService {
   await this.forms().bindFiles(db,actor,sourceId,document);
   await db.query(`INSERT INTO digital_development_rounds(source_id,round_number,based_on_round,document_version,document,origin,customer_comment,internal_problem,explanation,categories,affected_nodes,output_kind,route_nodes,inherited,return_task_id,route_id,created_by,published_at${boardOnly?',board_only':''}${workbenchBoard?',board_brief':''})
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18${boardOnly?',true':''}${workbenchBoard?',$19':''})`,[sourceId,roundNumber,input.basedOnRound,sheet.version+1,JSON.stringify(document),input.origin,input.customerComment,input.internalProblem,input.explanation,input.categories,affectedNodes,input.outputKind,route,JSON.stringify(inherited),returnTaskId??null,routeId,actor.actorId,businessNow().toISOString(),...(workbenchBoard?[JSON.stringify(input.boardBrief)]:[])]);
+  if(workbenchBoard&&patternReworkRoundId)await carryBoardWorkers(db,sourceId,roundNumber,sheet.version+1,route,actor.actorId);
   const priorCycle=await technicalEnrollment(db,sourceId)?(await db.query('SELECT * FROM digital_development_cycle_rounds WHERE source_id=$1 AND round_number=$2',[sourceId,input.basedOnRound])).rows[0]:null;
   if(priorCycle)await captureTechnicalRound(db,actor.actorId,sourceId,roundNumber,businessNow().toISOString(),priorCycle.internal_wash_minutes,Number(priorCycle.warning_ratio));
   if(!affectedNodes.includes('纸样'))await inheritTechnicalArtifact(db,actor.actorId,sourceId,roundNumber,sourceId,input.basedOnRound,businessNow().toISOString());

@@ -1,7 +1,5 @@
 import {useTodoContentRead} from './todo-content-read.js';
 import {CustomerCommentTimeFields,customerCommentTimeFromForm} from './customer-comment-time-fields.js';
-import {DevelopmentMakingUpgradeFields,makingUpgradeFromForm} from './development-making-upgrade.js';
-import {developmentMakingBasis} from '@dx-rework/contracts/digital-development';
 import {createClientRequestId} from './client-request-id.js';
 import {DevelopmentSizeTemplateTools} from './development-size-template-tools.js';
 import {DevelopmentTechnicalBasis} from './development-technical-basis.js';
@@ -18,7 +16,8 @@ import type {DigitalTask} from '@dx-rework/contracts/digital-production-tasks';
 import {technicalArtifactIssues,technicalMakingDocument,type TechnicalArtifactBody,type TechnicalArtifact,type DevelopmentTechnicalState} from '@dx-rework/contracts/digital-development-technical';
 import type {useDevelopmentExecution} from './digital-development-execution-panel.js';
 import {WorkbenchAction} from './workbench-action.js';
-import {TailImages,TailImageLinks} from './development-tail-images.js';
+import {TailForm} from './development-tail-form.js';
+import {TailImageLinks} from './development-tail-images.js';
 import './development-technical-workspace.css';
 type Controller=ReturnType<typeof useDevelopmentExecution>;
 const activeArtifact=(technical:DevelopmentTechnicalState|undefined)=>technical?.artifacts.find(a=>a.status==='published');
@@ -66,8 +65,23 @@ export function DevelopmentTechnicalNode({controller,task}:{controller:Controlle
  if(!technical?.enrolled||!task.canExecute||task.state!=='ready')return null;
  const disabled=busy||uncertainWrite;
  if(['development_patch','development_patch_tail_check','development_patch_confirmation'].includes(task.taskKind)){
-  const tail=task.taskKind==='development_patch_tail_check',confirmation=task.taskKind==='development_patch_confirmation';
-  return <form onSubmit={e=>{e.preventDefault();const data=new FormData(e.currentTarget);void run('technical/patch-complete',{taskId:task.taskId,note:String(data.get('note')),attachmentIds:confirmation?[]:tail?controller.technicalUploads['尾查照片']??[]:controller.technicalUploads['补做成果']??[],...(tail?{reportAttachmentIds:controller.tailReports}:{})});}}><fieldset disabled={disabled}><legend>{confirmation?'补做最终设计确认':tail?'本次补做尾查':'原轮次局部补做'}</legend><p>本次新增金额和实际执行人员沿原计件执行单核定；不重算原轮次已完成工作。</p>{state?.patternOrder&&<p><a href={controller.urls.pageUrl(`ui/pattern-room/orders/${state.patternOrder.orderId}`)}>打开原计件执行单核定本次新增金额与人员</a></p>}{tail?<TailImages controller={controller} taskId={task.taskId}/>:!confirmation&&<><label>实际补做照片<input type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={e=>{const files=Array.from(e.currentTarget.files??[]);e.currentTarget.value='';void controller.upload(files,'补做成果',task.taskId);}}/></label>{controller.previews.viewFor(['补做成果'])}</>}<label>{tail?'备注（选填）':'本次处理说明 *'}<textarea aria-label={tail?'备注':'本次处理说明'} required={!tail} name="note"  maxLength={2000}/></label><WorkbenchAction disabled={disabled} type="submit" variant="primary">{confirmation?'确认补做收到并形成计件依据':tail?'补做尾查合格，交设计确认':'本次补做完成，交尾查'}</WorkbenchAction></fieldset></form>;
+  const confirmation=task.taskKind==='development_patch_confirmation';
+  const issue=technical.patches.find(row=>row.workTaskId===task.taskId);
+  const legacy=issue?.decision==='patch';
+  if(task.taskKind==='development_patch_tail_check')return <TailForm controller={controller} taskId={task.taskId} review/>;
+  return <form onSubmit={e=>{
+   e.preventDefault();
+   const data=new FormData(e.currentTarget);
+   void run('technical/patch-complete',{taskId:task.taskId,note:String(data.get('note')??''),attachmentIds:confirmation?[]:controller.technicalUploads['补做成果']??[]});
+  }}><fieldset disabled={disabled}>
+   <legend>{confirmation?'设计确认':'退回补做'}</legend>
+   {issue&&<TailReturnEvidence controller={controller} issue={issue}/>}
+   {!confirmation&&<><label>{legacy?'实际补做照片':'补做图片（选填）'}<input type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={e=>{
+    const files=Array.from(e.currentTarget.files??[]);e.currentTarget.value='';void controller.upload(files,'补做成果',task.taskId);
+   }}/></label>{controller.previews.viewFor(['补做成果'])}</>}
+   {(legacy||confirmation)&&<label>本次处理说明 *<textarea aria-label="本次处理说明" required name="note" maxLength={2000}/></label>}
+   <WorkbenchAction disabled={disabled} type="submit" variant="primary">{confirmation?'确认收件':'补做完成，交尾查'}</WorkbenchAction>
+  </fieldset></form>;
  }
  if(task.taskKind==='development_pattern')return <><ArtifactEditor key={task.taskId} controller={controller} task={task} onDirty={setArtifactDirty}/><form onSubmit={e=>{e.preventDefault();if(artifact)void run('complete',{taskId:task.taskId,attachmentIds:[],artifactRef:{id:artifact.artifactSetId,version:artifact.version,scopeRef:technical.scopeRef},note:String(new FormData(e.currentTarget).get('note')??'')});}}><fieldset disabled={disabled||artifactDirty||!artifact||artifact.taskId!==task.taskId}><label>交出说明<textarea aria-label="交出说明" name="note" maxLength={1000}/></label><WorkbenchAction disabled={disabled||artifactDirty||!artifact||artifact.taskId!==task.taskId} type="submit" variant="primary">纸样完成，交给下一位</WorkbenchAction></fieldset></form></>;
  if(task.taskKind==='development_size_review'){
@@ -246,8 +260,8 @@ export function DevelopmentFeedbackHistory({sourceId,roundNumber,scopeRef='整�
 function ArtifactReference({artifact,controller}:{artifact:TechnicalArtifact;controller:Controller}){return <details><summary>技术成果 v{artifact.version} · {artifact.status==='published'?'已发布':'草稿'}{artifact.inheritedFrom?' · 明确沿用原成果':''}</summary><p>{artifact.body.baseSizeTable.baseSize||'基码待填'} · {artifact.body.baseSizeTable.sizes.join(' / ')} · 用量 {artifact.body.consumptionRows.length}项</p>{artifact.body.pltAttachmentIds.map((id,i)=><p key={id}><a href={controller.urls.apiUrl(`digital-production/${controller.base.replace('/execution','')}/development/attachments/${id}`)}>下载PLT原件 {i+1}</a></p>)}<p>{artifact.body.baseSizeTable.gradingNote||'无补充跳码说明'}</p></details>;}
 function TailReturnEvidence({controller,issue}:{controller:Controller;issue:DevelopmentTechnicalState['patches'][number]}){
  const fact=controller.state?.routeFacts.find(item=>item.kind==='尾查退回'&&item.taskId===issue.tailTaskId&&item.routeVersion===issue.roundNumber);
- const read=useTodoContentRead({routeName:'digital_production_task',entityId:issue.tailTaskId,developmentRound:issue.roundNumber},
-  Boolean(fact&&!issue.decision&&controller.state?.technical?.canTriagePatch));
+ const read=useTodoContentRead({routeName:'digital_production_task',entityId:issue.resumeTaskId??issue.tailTaskId,developmentRound:issue.roundNumber},
+  Boolean(issue.resumeTaskId&&controller.state?.technical?.canTriagePatch));
  return <div ref={read}><p>{issue.note}</p>
   {fact?.payload.returnNodes?.length?<p>退回工序：{fact.payload.returnNodes.join('、')}</p>:null}
   {fact?.payload.problemCategories?.length?<p>问题类别：{fact.payload.problemCategories.join('、')}</p>:null}
@@ -255,9 +269,15 @@ function TailReturnEvidence({controller,issue}:{controller:Controller;issue:Deve
  </div>;
 }
 export function DevelopmentTechnicalSummary({controller,taskId}:{controller:Controller;taskId?:string|undefined}){
- const [redo,setRedo]=useState<Record<string,boolean>>({});
  const technical=controller.state?.technical;if(!technical?.enrolled)return null;
- const cycle=technical.cycle,doc=technicalInspectionDocument(controller.state?.sheet.document,technical),making=doc?developmentMakingBasis(doc,controller.state!.sheet.version):undefined;
+ const cycle=technical.cycle;
  return <section className="development-technical-summary" aria-label="开发周期与技术依据"><h4>本轮开发周期与技术依据</h4>{cycle&&<><p>{cycle.mode==='urgent'?'加急':'正常'} · 内部周期 {cycle.allowedSeconds===null?'还没设置':`${cycle.allowedSeconds/3600}小时`} {cycle.calendarRef==='beijing_sunday_excluded'?'（周日不算）':cycle.calendarRef?'（连续计时）':'（自然日）'} · 自 {at(cycle.publishedAt)} 发布起算{cycle.completedAt?`，本轮内部完成 ${at(cycle.completedAt)}`:''}</p><p>已扣除有实际依据的外发 {(cycle.excludedSeconds/3600).toFixed(1)} 小时；内部已用 {(cycle.internalSeconds/3600).toFixed(1)} 小时。{cycle.state==='unrated'?`评价精度受限：${cycle.precisionReasons.join('、')}`:cycle.state==='overdue'?'已超期':cycle.state==='warning'?'临近期限':cycle.state==='completed'?'内部已完成':'计时中'}</p></>}{technical.artifacts.slice(0,3).map(a=><ArtifactReference key={`${a.artifactSetId}:${a.version}`} artifact={a} controller={controller}/>)}{technical.patches?.map(issue=><section key={issue.issueId}><h4>尾查退回处理</h4><TailReturnEvidence controller={controller} issue={issue}/>
-  {!issue.decision&&technical.canTriagePatch&&(!taskId||taskId===issue.tailTaskId)&&issue.roundNumber===controller.state?.sheet.roundNumber&&controller.state.tasks.some(t=>t.taskId===issue.tailTaskId&&t.state==='completed'&&!t.paused)?<form onSubmit={e=>{e.preventDefault();const data=new FormData(e.currentTarget),decision=data.get('decision');void controller.run('technical/patch-decision',{issueId:issue.issueId,expectedVersion:1,decision,...(decision==='new_round'?{making:makingUpgradeFromForm(data,making)}:{}),reusableArtifacts:decision==='patch',reason:data.get('reason')});}}><fieldset disabled={controller.busy||controller.uncertainWrite}><legend>技术主管判定</legend><label>处理范围<select aria-label="处理范围" name="decision" onChange={e=>setRedo(v=>({...v,[issue.issueId]:e.target.value==='new_round'}))}><option value="patch">局部补片，原关键成果仍可复用</option><option value="new_round">整件报废或关键成果重做，开新轮次</option></select></label><div hidden={!redo[issue.issueId]}><DevelopmentMakingUpgradeFields basis={making} disabled={!redo[issue.issueId]||controller.busy||controller.uncertainWrite}/></div><label>判定理由 *<textarea aria-label="判定理由" name="reason" required maxLength={2000}/></label><Button type="submit">确认范围并衔接原计件执行</Button></fieldset></form>:<p>{issue.decision==='patch'?'原轮次局部补做':issue.decision==='new_round'?'已按重做开新轮次':'等待技术主管判定'}</p>}{issue.decision&&issue.nativeOrderId&&<a href={controller.urls.pageUrl(`ui/pattern-room/orders/${issue.nativeOrderId}`)}>原计件执行单：核定本次新增金额与人员</a>}</section>)}<DevelopmentTechnicalBasis key={`${controller.state!.sheet.sourceId}:${technical.roundNumber}`} controller={controller}/><p>走货技术依据：{({effective:'有效',pending_review:'待技术复核',pending_customer:'待客户最终批复',superseded:'资料变版，须重核',unknown:'依据尚不完整'} as const)[technical.effective?.state??'unknown']}</p>{cycle&&(technical.canRequestUrgent||technical.canApproveUrgent)&&cycle.completedAt===null&&!cycle.internalCompleted&&<form onSubmit={e=>{e.preventDefault();const data=new FormData(e.currentTarget);void controller.run('technical/urgent',{roundNumber:technical.roundNumber,expectedRevision:cycle.urgentRevision,action:data.get('action'),reason:data.get('reason')});}}><fieldset disabled={controller.busy||controller.uncertainWrite}><legend>板房加急</legend><p>当前：{cycle.urgentState==='requested'?'待老板或供应链总监批准':cycle.urgentState==='approved'?'已批准':cycle.urgentState==='rejected'?'已驳回':'未申请'}；始终沿用本轮原发布起点。</p><label>操作<select aria-label="操作" name="action">{technical.canRequestUrgent&&<option value="request">申请加急</option>}{technical.canApproveUrgent&&<><option value="approve">批准加急</option><option value="reject">驳回加急</option></>}</select></label><label>原因 *<input aria-label="原因" name="reason" required maxLength={1000}/></label><Button type="submit">提交加急处理</Button></fieldset></form>}</section>;
+  {issue.decision?<p>{issue.decision==='patch'?'历史补做':'历史重做轮次'}</p>:!issue.workTaskId&&issue.resumeTaskId&&technical.canTriagePatch&&
+   (!taskId||taskId===issue.resumeTaskId)&&issue.roundNumber===controller.state?.sheet.roundNumber&&controller.state.tasks.some(t=>t.taskId===issue.resumeTaskId&&t.state==='completed'&&!t.paused)&&
+   <Button disabled={controller.busy||controller.uncertainWrite} onClick={async()=>{
+    const updated=await controller.run('technical/resume-patch',{issueId:issue.issueId});
+    const id=updated?.technical?.patches.find(row=>row.issueId===issue.issueId)?.workTaskId;
+    if(id)window.location.assign(controller.urls.pageUrl('ui/digital-production')+'?task='+id);
+   }}>继续原单补做</Button>}
+  </section>)}<DevelopmentTechnicalBasis key={`${controller.state!.sheet.sourceId}:${technical.roundNumber}`} controller={controller}/><p>走货技术依据：{({effective:'有效',pending_review:'待技术复核',pending_customer:'待客户最终批复',superseded:'资料变版，须重核',unknown:'依据尚不完整'} as const)[technical.effective?.state??'unknown']}</p>{cycle&&(technical.canRequestUrgent||technical.canApproveUrgent)&&cycle.completedAt===null&&!cycle.internalCompleted&&<form onSubmit={e=>{e.preventDefault();const data=new FormData(e.currentTarget);void controller.run('technical/urgent',{roundNumber:technical.roundNumber,expectedRevision:cycle.urgentRevision,action:data.get('action'),reason:data.get('reason')});}}><fieldset disabled={controller.busy||controller.uncertainWrite}><legend>板房加急</legend><p>当前：{cycle.urgentState==='requested'?'待老板或供应链总监批准':cycle.urgentState==='approved'?'已批准':cycle.urgentState==='rejected'?'已驳回':'未申请'}；始终沿用本轮原发布起点。</p><label>操作<select aria-label="操作" name="action">{technical.canRequestUrgent&&<option value="request">申请加急</option>}{technical.canApproveUrgent&&<><option value="approve">批准加急</option><option value="reject">驳回加急</option></>}</select></label><label>原因 *<input aria-label="原因" name="reason" required maxLength={1000}/></label><Button type="submit">提交加急处理</Button></fieldset></form>}</section>;
 }

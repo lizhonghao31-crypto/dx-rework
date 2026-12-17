@@ -2386,6 +2386,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(await boardSampleGate(f.db,id,1)).toEqual({roundNumber:1,ready:true,message:null});
   return {id,sheet:initial.sheet};
  };
+ // Three complete production fixtures and two signed browser identities share this case budget.
  it('opens exact native cutting, receiving, ship-sample, QC and production-report originals from the authorized workbench',async()=>{
   const ready=await f.bulkReady('无',undefined,1,f.sourcing,{accessory:true}),cutting=new CuttingSourceService(f.db);
   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
@@ -2720,7 +2721,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await readEntry('已发布制单第 1 版的采用资料 · 开发第 1 轮').waitFor();
    expect(new URL(page.url()).searchParams.get('development')).toBe(adoptionReady.sourceId);
   }finally{await context.close();}
- });
+ },180_000);
 
  it('opens the explicitly linked rework node and exact original revision without revealing ungranted history',async()=>{
   const ready=await f.bulkReady('无'),cutting=new CuttingSourceService(f.db);

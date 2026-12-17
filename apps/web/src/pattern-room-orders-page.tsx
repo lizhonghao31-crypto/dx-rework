@@ -248,7 +248,7 @@ function PatternRoomDetailWorkspace({ orderId, assignmentOnly=false, inlineExecu
       {readOnlyView && displayRound && <div className="pattern-readonly-workspace">
         {selectedStage === "pending_assignment" ? <div className={`pattern-fields pattern-assignment${displayRound.roundType === "rework" ? " has-rework-price" : ""}`}>
           <InsetField label="板房师傅" value={displayRound.segments[0]?.workerName ?? "历史未记录"} readOnly />
-          {displayRound.roundType === "rework" && displayRound.agreedAmount !== undefined ? <InsetField label="本轮返工金额（元）" value={displayRound.agreedAmount === null ? "历史未记录" : formatBusinessDecimal(displayRound.agreedAmount, 2)} readOnly /> : null}
+          {displayRound.roundType === "rework" && displayRound.agreedAmount !== undefined ? <InsetField label={displayRound.categoryName==="打板复版"?"复版金额（沿用头版，元）":"本轮返工金额（元）"} value={displayRound.agreedAmount === null ? "历史未记录" : formatBusinessDecimal(displayRound.agreedAmount, 2)} readOnly /> : null}
         </div> : <>
           <InsetField label="板房师傅" value={displayRound.segments.at(-1)?.workerName ?? "历史未记录"} readOnly />
           {order.kind === "misc" && displayRound.segments.at(-1)?.actualHours !== undefined ? <InsetField label="当前执行段实际工时（小时）" value={displayRound.segments.at(-1)?.actualHours === null ? "当时未填写" : formatBusinessDecimal(displayRound.segments.at(-1)?.actualHours ?? "0", 2)} readOnly /> : null}

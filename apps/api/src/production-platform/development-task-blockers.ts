@@ -11,8 +11,9 @@ export function taskAssigneeBlocker(task:{source_id:string|null;task_kind:string
 export async function patternExecutionBlockers(db:Pick<Pool,'query'>,task:{source_id:string|null;assignee_id:string|null},canManage:boolean){
   const out:DigitalTaskBlocker[]=[];
   const add=(condition:string,name:string,missing:string,responsibleRole:string,action:string|null=null)=>out.push({condition,name,missing,responsibleRole,action,evidenceId:null,verified:false});
-      const native=(await db.query(`SELECT o.status,r.round_type,r.category_id IS NOT NULL AS category_saved,r.price_version IS NOT NULL AND r.agreed_amount IS NOT NULL AND r.quantity IS NOT NULL AND r.unit_price IS NOT NULL AS price_saved FROM digital_development_pattern_links l JOIN pattern_room_orders o USING(order_id) JOIN pattern_room_rounds r ON r.round_id=o.current_round_id WHERE l.source_id=$1 AND o.deleted_at IS NULL`,[task.source_id])).rows[0];
+      const native=(await db.query(`SELECT o.status,r.round_type,r.agreed_amount IS NOT NULL AS frozen,r.category_id IS NOT NULL AS category_saved,r.price_version IS NOT NULL AND r.agreed_amount IS NOT NULL AND r.quantity IS NOT NULL AND r.unit_price IS NOT NULL AS price_saved FROM digital_development_pattern_links l JOIN pattern_room_orders o USING(order_id) JOIN pattern_room_rounds r ON r.round_id=o.current_round_id WHERE l.source_id=$1 AND o.deleted_at IS NULL`,[task.source_id])).rows[0];
       if(!native)add('execution_link','车板执行资料','尚未建立本单原执行记录','sample_designer','在本单开发资料补齐品类与执行价');
+      else if(native.round_type==='rework'&&native.frozen)add('execution_activation','复版车板衔接','原单复版沿用头版金额，前置齐备后自动衔接','pattern_room_supervisor',canManage?'查看本轮原岗位安排':null);
       else if(native.round_type==='rework')add('rework_execution','本轮返工执行','本轮返工执行归属或金额尚未确认','pattern_room_supervisor','在本单原执行记录核定返工金额并安排执行');
       else {
         if(!native.category_saved||!native.price_saved)add('execution_price','首次执行依据','品类或已冻结执行价资料不完整','sample_designer','核实本单原执行资料；文员不能填写或调整价格');

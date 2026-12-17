@@ -1,3 +1,4 @@
+import {originalBoardAmount} from '../production-platform/development-revision-assignment.js';
 import {requireBoardSample} from '../production-platform/development-board-sample-gate.js';
 import {developmentDocumentRow} from '../production-platform/development-round-repository.js';
 import {technicalMeasurementDocument} from '../production-platform/development-technical-repository.js';
@@ -218,6 +219,8 @@ export class PatternRoomOrderService {
       if(round.round_type==="initial"&&!isPatternRoot(effective)&&(await client.query("SELECT to_regclass('digital_development_round_arrangements') AS relation")).rows[0]?.relation&&
         (await client.query("SELECT 1 FROM digital_development_pattern_links WHERE order_id=$1",[orderId])).rowCount)
         throw new ApplicationError("DEVELOPMENT_ARRANGEMENT_REQUIRED","本单首次车板由总委派安排后按真实前置自动衔接，请从我的待办打开本单总委派。",409);
+      if(round.round_type==='rework'&&round.agreed_amount!==null)
+        throw new ApplicationError('CONFLICT','原单复版沿用头版金额和原岗位，请从板房看板查看本轮安排',409);
       if (round.round_type === "rework" && parsed.amount === undefined) throw new ApplicationError("VALIDATION_ERROR", "请明确核定本轮返工金额，零元也须填写", 400);
       if (round.round_type === "initial" && parsed.amount !== undefined) throw new ApplicationError("VALIDATION_ERROR", "首次派工沿用本单执行价，无需另填金额", 400);
       const person = (await client.query<{ person_id: string; app_user_id: string; display_name: string }>(`SELECT person_id,app_user_id,display_name FROM business_people
@@ -506,8 +509,10 @@ export class PatternRoomOrderService {
         await requireBoardSample(client,linked.source_id,basis.round_number);
       }
       const roundId = randomUUID();
+      const boardRevision=Boolean(linked&&revisionContext?.revision.boardBrief&&!revisionContext.returnTaskId);
+      const frozen=boardRevision?await originalBoardAmount(client,orderId):null;
       await client.query(`INSERT INTO pattern_room_rounds(round_id,order_id,round_type,round_index,status,category_id,price_version,category_name,unit,unit_price,quantity,agreed_amount,requested_by,request_reason,reason_category)
-        VALUES($1,$2,'rework',NULL,'pending_assignment',$3,$4,'打板返工','轮',NULL,NULL,NULL,$5,$6,$7)`, [roundId, orderId, round.category_id, round.price_version, effective.actorId, parsed.reason, parsed.reasonCategory]);
+        VALUES($1,$2,'rework',NULL,'pending_assignment',$3,$4,$8,'轮',NULL,NULL,$9,$5,$6,$7)`, [roundId, orderId, round.category_id, round.price_version, effective.actorId, parsed.reason, parsed.reasonCategory,boardRevision?'打板复版':'打板返工',frozen]);
       const inherited = (await client.query<{ attachment_id: string }>("SELECT attachment_id FROM pattern_room_attachment_bindings WHERE round_id=$1 AND active", [round.round_id])).rows.map(row => row.attachment_id);
       const retained = parsed.retainedAttachmentIds ?? inherited;
       if (retained.some(id => !inherited.includes(id))) throw new ApplicationError("VALIDATION_ERROR", "只能保留当前轮次的有效制作资料，请刷新后重试", 400);
@@ -535,7 +540,7 @@ export class PatternRoomOrderService {
       }
       const eventId = await this.event(client, effective, action, orderId, roundId, { previousRoundId: round.round_id, reasonCategory: parsed.reasonCategory, attachments: materials }, undefined, parsed.reason);
       await this.todos.completeOpenByDedupeKey(client, effective, patternTodoKey(orderId, round.round_id, "handoff"), "已转入原单返工，等待当前轮次交接");
-      if (this.enabled) await this.todos.actionableForUniqueDirectRole(client, effective, { ...this.projection(orderId, roundId, eventId, action, "assignment"), requiredRole: "pattern_room_supervisor", requiredCapability: "pattern_room:orders:assign" });
+      if (this.enabled&&!boardRevision) await this.todos.actionableForUniqueDirectRole(client, effective, { ...this.projection(orderId, roundId, eventId, action, "assignment"), requiredRole: "pattern_room_supervisor", requiredCapability: "pattern_room:orders:assign" });
       return orderId;
   }
 

@@ -1,3 +1,4 @@
+import {returnedWork,startTailRepair} from './development-tail-repair.js';
 import {developmentCommentRevisionLinks,readRepeatedDevelopmentCommentIntent} from './development-revision-comment-basis.js';
 import {commentTimeColumns,commentTimeDto,customerCommentTime,appendCommentTime} from './development-comment-time.js';
 import {assembleQuotation} from './quotation-assembly.js';
@@ -302,28 +303,30 @@ export class DevelopmentTechnicalService {
    return {version};
   });
  }
+ // A pre-upgrade return may have an issue but no task. Recover only on a scoped
+ // explicit command, never by updating records while listing the inbox.
+ async resumePatch(actor:TrustedActorContext,sourceId:string,issueId:string,key:string){
+  return this.command(actor,sourceId,'resume-patch',key,{issueId},async db=>{
+   const issue=(await db.query('SELECT tail_task_id FROM digital_development_patch_issues WHERE issue_id=$1 AND source_id=$2',[issueId,sourceId])).rows[0]??digitalNotFound();
+   const work=await returnedWork(db,sourceId,issue.tail_task_id);
+   if(!work||!(await this.technicalRole(db,actor,['pattern_room_supervisor'],true)
+    ||(work.worker===actor.actorId&&await this.technicalRole(db,actor,['pattern_room_worker'],true))))digitalForbidden();
+  },async db=>{
+   const issue=(await db.query(`SELECT i.* FROM digital_development_patch_issues i
+    WHERE i.issue_id=$1 AND i.source_id=$2 AND NOT EXISTS(SELECT 1 FROM digital_development_patch_decisions WHERE issue_id=i.issue_id)
+     AND NOT EXISTS(SELECT 1 FROM digital_development_patch_tasks WHERE issue_id=i.issue_id)
+     AND EXISTS(SELECT 1 FROM digital_development_route_facts f WHERE f.task_id=i.tail_task_id AND f.kind='尾查退回'
+      AND f.source_id=i.source_id AND f.route_version=i.round_number) FOR UPDATE`,[issueId,sourceId])).rows[0];
+   const sheet=await this.forms().read(actor,sourceId,db);
+   if(!issue||issue.round_number!==sheet.roundNumber)conflict('原退回已接续或已进入新轮次');
+   return startTailRepair(db,this.tasks(),actor,sourceId,issue.tail_task_id,issue.payload,issueId);
+  });
+ }
  async decidePatch(actor:TrustedActorContext,sourceId:string,raw:unknown,key:string){
   const input=DevelopmentPatchDecisionSchema.parse(raw);
-  return this.command(actor,sourceId,'patch-decision',key,input,async db=>{if(!await this.technicalRole(db,actor,['pattern_room_supervisor'],true))digitalForbidden();},async db=>{
-   const issue=(await db.query('SELECT * FROM digital_development_patch_issues WHERE issue_id=$1 AND source_id=$2',[input.issueId,sourceId])).rows[0]??digitalNotFound();
-   const sheet=await this.forms().read(actor,sourceId,db);
-   if(issue.round_number!==sheet.roundNumber||input.expectedVersion!==1||(await db.query('SELECT 1 FROM digital_development_patch_decisions WHERE issue_id=$1',[input.issueId])).rowCount)conflict('补做判定已更新或已进入新轮次，请核对原记录');
-   const artifact=await publishedTechnicalArtifact(db,sourceId,issue.round_number);
-   if(input.decision==='patch'&&(!artifact||artifact.row.document_fingerprint!==technicalDocumentFingerprint(sheet.document!)))conflict('没有可沿用的本轮有效技术成果，应按关键成果重做处理');
-   const native=(await db.query(`SELECT o.* FROM digital_development_pattern_links l JOIN pattern_room_orders o USING(order_id) WHERE l.source_id=$1 AND o.deleted_at IS NULL FOR UPDATE OF o`,[sourceId])).rows[0];
-   if(!native||!this.patternOrders)conflict('本单原计件执行尚未配置，不能建立无工资依据的补做');
-   await db.query(`INSERT INTO digital_development_patch_decisions(issue_id,decision,reusable_artifacts,reason,decided_by,decided_at) VALUES($1,$2,$3,$4,$5,$6)`,[input.issueId,input.decision,input.reusableArtifacts,input.reason,actor.actorId,businessNow().toISOString()]);
-   const payload=issue.payload,request={roundId:native.current_round_id,version:native.version,reason:input.reason,reasonCategory:'workmanship',attachmentIds:[],developmentNodes:payload.returnNodes,developmentProblems:payload.problemCategories?.length?payload.problemCategories:['其他'],...((input.making??payload.making)?{developmentMaking:input.making??payload.making}:{})};
-   const original=this.patternOrders!.inTransaction(db),nativeKey=`development-patch:${createHash('sha256').update(JSON.stringify([sourceId,key])).digest('hex')}`;
-   if(input.decision==='new_round')await original.requestDevelopmentNewRoundAfterPatchDecision(actor,native.order_id,request,nativeKey,input.issueId);
-   else {
-    await original.requestDevelopmentPatch(actor,native.order_id,request,nativeKey,input.issueId);
-    const tail=(await db.query('SELECT * FROM digital_production_tasks WHERE task_id=$1',[issue.tail_task_id])).rows[0];
-    const occurrence=(await db.query("SELECT coalesce(max(t.occurrence),0)+1 AS n FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1 AND a.task_kind='development_patch'",[sourceId])).rows[0].n;
-    const task=await this.tasks().createWithClient(db,actor,{resource:{kind:'source',id:sourceId},kind:'development_patch',routeId:tail.route_instance_id,routeVersion:issue.round_number,occurrence,assigneeId:null,predecessors:[issue.tail_task_id],conditions:['pattern_assignment_ready']});
-    await db.query("INSERT INTO digital_development_patch_tasks(issue_id,purpose,task_id) VALUES($1,'work',$2)",[input.issueId,task.taskId]);
-   }
-   return {issueId:input.issueId,version:2,decision:input.decision,nativeOrderId:native.order_id};
+  return this.command(actor,sourceId,'patch-decision',key,input,async db=>{if(!await this.technicalRole(db,actor,['pattern_room_supervisor'],true))digitalForbidden();},async()=>{
+   // Old deep links must never be able to start a priced rework or a new board.
+   return conflict('尾查退回已直接交原师傅补做，不再判定');
   });
  }
  async completePatch(actor:TrustedActorContext,sourceId:string,raw:unknown,key:string){
@@ -331,20 +334,29 @@ export class DevelopmentTechnicalService {
   return this.command(actor,sourceId,'patch-complete',key,input,db=>this.task(db,actor,sourceId,input.taskId,['development_patch','development_patch_tail_check','development_patch_confirmation']),async db=>{
    const task=await this.task(db,actor,sourceId,input.taskId,['development_patch','development_patch_tail_check','development_patch_confirmation'],true);
    const linked=(await db.query(`SELECT i.*,n.native_round_id FROM digital_development_patch_tasks p JOIN digital_development_patch_issues i USING(issue_id)
-    JOIN digital_development_patch_native_rounds n USING(issue_id) WHERE p.task_id=$1 AND i.source_id=$2`,[input.taskId,sourceId])).rows[0]??digitalNotFound();
-   const native=(await db.query(`SELECT o.* FROM pattern_room_orders o WHERE o.current_round_id=$1 AND o.deleted_at IS NULL FOR UPDATE`,[linked.native_round_id])).rows[0];
+    LEFT JOIN digital_development_patch_native_rounds n USING(issue_id) WHERE p.task_id=$1 AND i.source_id=$2`,[input.taskId,sourceId])).rows[0]??digitalNotFound();
+   const historical=Boolean(linked.native_round_id);
+   const tail=task.task_kind==='development_patch_tail_check';
+   if(!tail&&input.result!==undefined)conflict('只有尾查可以提交检查结果');
+   if(!historical){
+    const basis=await returnedWork(db,sourceId,linked.tail_task_id);
+    if(!basis||basis.round!==task.route_version)conflict('补做任务与原轮次不一致');
+    linked.native_round_id=basis?.native_id;
+   }
+   const native=(await db.query(`SELECT o.* FROM pattern_room_orders o JOIN digital_development_pattern_links l USING(order_id)
+    WHERE o.current_round_id=$1 AND l.source_id=$2 AND o.deleted_at IS NULL FOR UPDATE OF o`,[linked.native_round_id,sourceId])).rows[0];
    if(!native||!this.patternOrders)conflict('本次补做原执行段已变化，请核对当前单');
-   validateTailReports(task.task_kind==='development_patch_tail_check',input);
-   if(task.task_kind!=='development_patch_tail_check'&&!input.note)conflict('请填写本次处理说明');
+   validateTailReports(tail,input);
+   if((historical&&!tail||task.task_kind==='development_patch_confirmation')&&!input.note)conflict('请填写本次处理说明');
    let kind='补做完成',inspection:unknown;
    if(task.task_kind!=='development_patch_confirmation'){
-    if(!input.attachmentIds.length)conflict('请上传本任务实际补做或尾查照片');
+    if((tail||historical)&&!input.attachmentIds.length)conflict('请上传本任务实际补做或尾查照片');
     const photos=(await db.query("SELECT count(*)::int AS n FROM attachments WHERE attachment_id=ANY($1::uuid[]) AND status='ready' AND mime_type IN ('image/jpeg','image/png','image/webp')",[input.attachmentIds])).rows[0].n;
     if(photos!==input.attachmentIds.length)conflict('补做与尾查须用真实就绪照片');
     await this.bindTechnicalFiles(db,actor,sourceId,input.attachmentIds,task.task_kind==='development_patch'?'补做成果':'尾查照片',input.taskId);
    }else if(input.attachmentIds.length)conflict('确认沿原补做与尾查记录，无需重复上传');
    if(task.task_kind==='development_patch_tail_check'){
-    kind='尾查通过';
+    kind=input.result==='退回'?'尾查退回':'尾查通过';
     if(input.measurements?.length){
      const sheet=await this.forms().read(actor,sourceId,db,task.route_version),basis=await technicalMeasurementDocument(db,sourceId,task.route_version,sheet.document!);
     if(!basis)conflict('本轮尺寸依据尚不可用');validateDevelopmentMeasurements(basis!.document,input.measurements,true);
@@ -353,16 +365,18 @@ export class DevelopmentTechnicalService {
    }else if(task.task_kind==='development_patch_confirmation')kind='最终设计确认';
    await db.query(`INSERT INTO digital_development_route_facts(fact_id,source_id,task_id,route_version,kind,payload,actor_id) VALUES($1,$2,$3,$4,$5,$6,$7)`,[randomUUID(),sourceId,input.taskId,task.route_version,kind,JSON.stringify({...input,issueId:linked.issue_id,nativeRoundId:linked.native_round_id,...(inspection?{inspection}:{})}),actor.actorId]);
    const original=this.patternOrders!.inTransaction(db);
-   if(task.task_kind==='development_patch'){
+   if(historical&&task.task_kind==='development_patch'){
     if(native.status==='in_progress')await original.completeDevelopment(actor,sourceId,input.taskId,native.order_id,{roundId:linked.native_round_id,version:native.version});
     else if(native.status!=='pending_confirmation')conflict('请先在原执行单核定本次实际新增金额及执行人员');
    }else if(task.task_kind==='development_patch_confirmation'){
-    if(native.status!=='pending_confirmation')conflict('本次补做尚未实际完工，不可确认计件');
+    if(native.status!=='pending_confirmation')conflict('原单尚未完工，无法确认交接');
     await original.handoff(actor,native.order_id,{roundId:linked.native_round_id,version:native.version},`patch-handoff:${createHash('sha256').update(key).digest('hex')}`);
    }
    await this.tasks().setConditionWithClient(db,actor,input.taskId,'business_recorded',true,undefined,input.note);
    await this.tasks().completeWithClient(db,actor,input.taskId,{note:input.note},`patch-complete:${createHash('sha256').update(key).digest('hex')}`);
-   if(task.task_kind!=='development_patch_confirmation'){
+   if(tail&&input.result==='退回'){
+    await startTailRepair(db,this.tasks(),actor,sourceId,input.taskId,input);
+   }else if(task.task_kind!=='development_patch_confirmation'){
     const tailNext=task.task_kind==='development_patch',nextKind=tailNext?'development_patch_tail_check':'development_patch_confirmation';
     const person=tailNext?(await db.query('SELECT assignee_id FROM digital_production_task_access WHERE task_id=$1',[linked.tail_task_id])).rows[0]?.assignee_id:(await db.query('SELECT created_by FROM digital_production_sources WHERE source_id=$1',[sourceId])).rows[0]?.created_by;
     const assigneeId=person&&await new DigitalProductionAccessPolicy(db).activeRole(person,tailNext?'pattern_room_tail_inspector':'sample_designer')?person:null;
@@ -475,10 +489,17 @@ export class DevelopmentTechnicalService {
   }
   empty.canApproveUrgent=Boolean(empty.cycle)&&await this.technicalRole(db,actor,['production_management','owner_group']);
   empty.canRequestUrgent=Boolean(empty.cycle)&&await this.canRequestUrgent(db,actor,sourceId);
-  empty.canTriagePatch=await this.technicalRole(db,actor,['pattern_room_supervisor']);
+
   empty.patches=(await db.query(`SELECT i.*,d.decision,p.task_id,l.order_id FROM digital_development_patch_issues i LEFT JOIN digital_development_patch_decisions d USING(issue_id)
    LEFT JOIN digital_development_patch_tasks p ON p.issue_id=i.issue_id AND p.purpose='work' LEFT JOIN digital_development_pattern_links l USING(source_id)
    WHERE i.source_id=$1 AND i.round_number=$2 ORDER BY i.created_at`,[sourceId,selected])).rows.map(r=>({issueId:r.issue_id,roundNumber:r.round_number,tailTaskId:r.tail_task_id,note:r.payload.note??'',decision:r.decision??null,workTaskId:r.task_id??null,nativeOrderId:r.order_id??null}));
+  for(const issue of empty.patches.filter(row=>!row.decision&&!row.workTaskId)){
+   const work=await returnedWork(db,sourceId,issue.tailTaskId);
+   if(work&&(work.worker===actor.actorId&&await this.technicalRole(db,actor,['pattern_room_worker'])||await this.technicalRole(db,actor,['pattern_room_supervisor']))){
+    issue.resumeTaskId=actor.actorId===work.worker?work.work_id:issue.tailTaskId;
+    empty.canTriagePatch=true;
+   }
+  }
   const basis=(await db.query('SELECT * FROM digital_development_preparation_basis WHERE source_id=$1 AND round_number=$2 ORDER BY version DESC LIMIT 1',[sourceId,selected])).rows[0];
   empty.preparationBasis=basis?{version:basis.version,basis:basis.basis,finalFabric:basis.final_fabric,finalCraft:basis.final_craft,sampleEvidenceIds:basis.sample_evidence_ids,customerFabricEvidenceIds:basis.customer_fabric_evidence_ids,note:basis.note}:null;
   empty.materialDecisions=(await db.query(`SELECT DISTINCT ON(material_id) * FROM digital_development_technical_material_decisions WHERE source_id=$1 AND round_number=$2 ORDER BY material_id,version DESC`,[sourceId,selected])).rows.map(r=>({materialId:r.material_id,version:r.version,preshrinkMethod:r.preshrink_method??null,highTemperatureRequired:r.high_temperature_required,basis:r.basis,supplierEvidenceIds:r.supplier_evidence_ids,warpShrinkPercent:r.warp_shrink_percent,weftShrinkPercent:r.weft_shrink_percent}));
