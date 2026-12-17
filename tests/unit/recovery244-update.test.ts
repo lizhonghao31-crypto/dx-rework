@@ -48,3 +48,60 @@ describe("0244 existing Acceptance update", () => {
     expect(apply(initial+",SESSION_TTL_SECONDS:'28800'").status).not.toBe(0);
   });
 });
+
+describe("0244 identity continuity", () => {
+  const ledger = "PG 244/244 323e94c9b0aa41551d5a609878ec4cb150dbbf40480fe8d67da0ac840b1c3619 UAT identities ";
+  const report = tool.slice(tool.indexOf("    match = re.fullmatch("), tool.indexOf('    js = r"""'));
+  const parse = (line: string) => spawnSync("python3", ["-IBS", "-c",
+    'import re,sys\nreport=sys.stdin.buffer.read()\nif True:\n' + report + '    print(match.group(1).decode())',
+  ], {input:line,encoding:"utf8"});
+  it("accepts the actual ops count without relaxing the pinned ledger", () => {
+    for(const count of ["27","28","103"]) expect(parse(ledger+count).stdout.trim()).toBe(count);
+    for(const bad of [ledger,ledger+"28 extra",ledger+"-1",ledger.replace("244/244","243/244")+"28",
+      ledger.replace("323e","320e")+"28",ledger+"27\n"+ledger+"28"]) expect(parse(bad).status).not.toBe(0);
+  });
+  const guard = tool.slice(tool.indexOf("async function verifyUsers("),tool.indexOf(";(async()=>{"));
+  const digest = tool.slice(tool.indexOf(" const count=rows.filter"),tool.indexOf("})().catch("));
+  const read = (change = "") => spawnSync(process.execPath, ["-e", `
+    const a=require('assert/strict'),hash=data=>require('crypto').createHash('sha256').update(data).digest('hex')
+    const corp='uat-recovery244',q={rows:[{oid:1}]},grants=[],required=new Map([['root','owner_group']])
+    const rows=['root','extra'].map((alias,id)=>({id,user_id:id,provider:'dingtalk',corp_id:corp,
+      provider_user_id:'uat-'+alias,union_id:'uat-union-'+alias,root:id===0,active:true,employed:true,enabled:true,manual_access_disabled:false}))
+    const auth=[['owner_group'],['new_role']].map(businessRoles=>({businessRoles,capabilities:['read','write'],
+      effectiveWriteCapabilities:['write'],readOnlyModules:[]}))
+    ${guard}
+    ;(async()=>{
+      ${change}
+      await verifyUsers(rows,required,corp,{loadAuthorization:async(_,id)=>auth[id]},null)
+      ${digest}
+    })().catch(()=>process.exitCode=1)
+  `],{encoding:"utf8"});
+  it("compares the same account, availability, assigned work and effective authority even at equal counts", () => {
+    const original=read();
+    expect(original.status).toBe(0);
+    expect(read("auth[1].capabilities.reverse()").stdout).toBe(original.stdout);
+    for (const change of ["rows.pop()","rows[1].id=42","rows[1].enabled=false","rows[1].manual_access_disabled=true",
+      "rows[1].active=false","rows[1].employed=false","auth[1].businessRoles=['other_role']",
+      "auth[1].capabilities.pop()","auth[1].effectiveWriteCapabilities=[]","auth[1].readOnlyModules=['sourcing']",
+      "grants.push({scope_id:'other'})"]) {
+      const result=read(change);
+      expect(result.status,change).toBe(0);
+      expect(result.stdout,change).not.toBe(original.stdout);
+    }
+  });
+  it("requires standard identities, their active role, correct root and isolated bindings", () => {
+    for(const change of ["rows.shift()","auth[0].businessRoles=[]","rows[0].enabled=false","rows[0].root=false",
+      "rows[1].user_id=0","rows[1].corp_id='foreign'","rows[1].union_id='foreign'","rows[1].provider_user_id='foreign'"])
+      expect(read(change).status,change).not.toBe(0);
+  });
+  it("rejects a changed proof before switch, before publishing, after publishing and during recovery", () => {
+    const same=tool.slice(tool.indexOf("same_site(){"),tool.indexOf("phase=preflight-service"));
+    const probe=(after:string)=>spawnSync("bash",["-ec",'proof="28 a";work(){ echo "$out"; }\n'+same+'\nsame_site check'],{env:{out:after}});
+    expect(probe("28 a").status).toBe(0);
+    expect(probe("28 b").status).not.toBe(0);
+    expect(tool).toContain('same_site check "$A" "$old"\necho "BACKUP');
+    expect(tool).toContain('same_site before-page "$B" "$next_hash"\nwork publish');
+    expect(tool).toContain('same_site check "$B" "$next_hash"\nprintf');
+    expect(tool).toContain('wait_live "$A" "$old" && same_site check "$A" "$old"');
+  });
+});

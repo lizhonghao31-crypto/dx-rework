@@ -281,23 +281,76 @@ elif act not in ("check", "before-page"):
     sys.exit(64)
 
 if act in ("check", "before-page"):
-    assert (
-        sp.check_output(["./ops", "verify"], timeout=30).strip()
-        == b"PG 244/244 323e94c9b0aa41551d5a609878ec4cb150dbbf40480fe8d67da0ac840b1c3619 UAT identities 27"
+    report = sp.check_output(["./ops", "verify"], timeout=30).strip()
+    match = re.fullmatch(
+        rb"PG 244/244 323e94c9b0aa41551d5a609878ec4cb150dbbf40480fe8d67da0ac840b1c3619 UAT identities (0|[1-9][0-9]*)",
+        report,
     )
+    if not match:
+        sys.exit("STOP ledger or ops report")
     js = r"""
 const fs=require("fs"),a=require("assert/strict"),{Client}=require("./site244/node_modules/pg")
 const c=new Client({host:"127.0.0.1",port:55434,user:"acc244_app",database:"dx_rework_acceptance_recovery244",password:fs.readFileSync("state/app","utf8").trim(),options:"-c default_transaction_read_only=on -c statement_timeout=5000"})
+async function verifyUsers(rows,required,corp,store,c){
+ const users=new Set()
+ for(const row of rows){
+   const alias=row.provider_user_id.slice(4)
+   a.equal(row.provider,"dingtalk");a.equal(row.corp_id,corp)
+   a.match(row.provider_user_id,/^uat-[a-z0-9][a-z0-9_-]{0,63}$/)
+   a.equal(row.union_id,"uat-union-"+alias)
+   a.equal(row.root,alias==="root")
+   a.ok(!users.has(row.user_id));users.add(row.user_id)
+   // Use the same enabled roles, delegations and module policy as a real session.
+   const auth=await store.loadAuthorization(c,row.user_id)
+   for(const key of ["businessRoles","capabilities","effectiveWriteCapabilities","readOnlyModules"]){
+     a.ok(Array.isArray(auth[key]));row[key]=auth[key].slice().sort()
+   }
+   if(required.has(alias)){
+     a.ok(row.active && row.employed && row.enabled && !row.manual_access_disabled)
+     a.ok(row.businessRoles.includes(required.get(alias)))
+     required.delete(alias)
+   }
+ }
+ a.equal(required.size,0)
+}
 ;(async()=>{
  await c.connect()
+ await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
  const p=fs.readFileSync("pgdata/postmaster.pid","utf8").split("\n")
  a.equal(p[1],process.cwd()+"/pgdata");a.equal(p[3],"55434")
  a.equal(fs.readFileSync("/proc/"+c.processID+"/status","utf8").match(/^PPid:\s+(\d+)/m)[1],p[0])
  const q=await c.query("select oid from pg_database where datname=current_database() and current_user='acc244_app' and current_setting('transaction_read_only')='on' and not exists(select 1 from pg_roles where rolname=current_user and (rolsuper or rolbypassrls or rolcreatedb or rolcreaterole)) and exists(select 1 from public.access_security_policy where policy_key='primary' and dingtalk_corp_id='uat-recovery244')")
- a.equal(q.rowCount,1);console.log(q.rows[0].oid)
+ a.equal(q.rowCount,1)
+ const corp="uat-recovery244"
+ const hash=data=>require("crypto").createHash("sha256").update(data).digest("hex")
+ // Read only the audited installer's JSON array. Never import or run seed.mjs.
+ const seed=fs.readFileSync("site244/seed.mjs")
+ a.equal(hash(seed),"be8c3cb3658a6712e9b40ff8a9ed21c7b15ab8d78a7eb72cc2a4d34939c93552")
+ const catalog=JSON.parse(seed.toString().match(/^var STANDARD_ACCEPTANCE_USERS = (\[[\s\S]*?\n\]);/m)[1])
+ const required=new Map(catalog.map(([alias,,role])=>[alias,role]))
+ const {PostgresAuthStore}=await import("./site244/apps/api/dist/auth/postgres-store.js")
+ const store=new PostgresAuthStore(c,corp,"uat-root")
+ const rows=(await c.query(`SELECT i.id,i.user_id,i.provider,i.corp_id,i.provider_user_id,i.union_id,
+   i.active,i.employed,u.enabled,u.manual_access_disabled,access_is_root_actor(i.user_id) AS root,
+   ARRAY(SELECT capability FROM user_capabilities WHERE user_id=i.user_id ORDER BY capability) AS direct
+   FROM identity_mappings i JOIN app_users u ON u.id=i.user_id ORDER BY i.id`)).rows
+ await verifyUsers(rows,required,corp,store,c)
+ const grants=(await c.query(`SELECT delegation_id,grantor_user_id,grantee_user_id,capability,scope_type,
+   scope_id,valid_from,valid_until, valid_from<=CURRENT_TIMESTAMP AND valid_until>CURRENT_TIMESTAMP AS effective
+   FROM delegated_authorizations WHERE revoked_at IS NULL ORDER BY delegation_id`)).rows
+ await c.query("COMMIT")
+ const count=rows.filter(row=>row.active && row.employed).length
+ console.log(q.rows[0].oid,count,hash(JSON.stringify([rows,grants])))
 })().catch(()=>process.exitCode=1).finally(()=>c.end())
 """
-    oid = sp.check_output([node, "-"], input=js.encode(), timeout=18).strip()
+    try:
+        oid, count, identities = sp.check_output(
+            [node, "-"], input=js.encode(), timeout=30
+        ).split()
+    except (sp.SubprocessError, ValueError):
+        sys.exit("STOP database, UAT identity or authorization check")
+    if not re.fullmatch(rb"[0-9a-f]{64}", identities) or count != match.group(1):
+        sys.exit("STOP inconsistent UAT report")
     with open("pgdata/global/pg_control", "rb") as f:
         ident = f.read(8)
     assert oid.isdigit() and len(ident) == 8
@@ -305,7 +358,7 @@ const c=new Client({host:"127.0.0.1",port:55434,user:"acc244_app",database:"dx_r
         (os.stat(f).st_dev, os.stat(f).st_ino)
         for f in ["state", "state/attachments", "pgdata"]
     ]
-    print(h(oid + ident + repr(ids + [h(P(f).read_bytes()) for f in cfg]).encode()))
+    print(count.decode(), h(oid + ident + identities + repr(ids + [h(P(f).read_bytes()) for f in cfg]).encode()))
 PY
 )
  runuser -u dxacceptance -- env -i PATH="$PATH" /usr/bin/python3 -IBS -c "$worker" "$1" "$2" "$bak" "$R" "$A" "$B" "$build" "$stamp" "$3" "$next_hash" 7<&- 8>&- 9>&-
@@ -385,7 +438,7 @@ recover(){
      systemctl restart "$U" 7<&- 8>&- 9>&- || { echo 'STOP restore-restart';exit 2; }
     fi
    fi
-   if wait_live "$A" "$old" && again=$(work check "$A" "$old") && [[ $again == "$proof" ]];then
+   if wait_live "$A" "$old" && same_site check "$A" "$old";then
     echo "RESTORED $A | SAME PG16 0244 | API + HTTPS OK"
    else echo 'STOP restore-verify';exit 2;fi
   fi
@@ -394,6 +447,11 @@ recover(){
 }
 trap recover EXIT
 trap 'exit 130' HUP INT TERM
+same_site(){
+ local observed
+ observed=$(work "$@") || return 1
+ [[ $observed == "$proof" ]] || { echo 'STOP site, UAT identity or authorization changed' >&2; return 1; }
+}
 phase=preflight-service
 service_ok
 phase=preflight-version
@@ -407,16 +465,20 @@ fi
 online "$A" "$old"
 phase=preflight-site
 proof=$(work check "$A" "$old")
-[[ $proof =~ ^[0-9a-f]{64}$ ]]
-echo "VERIFIED $A | PG16 55434 | 0244 | 27 UAT | API 3206 + HTTPS"
+[[ $proof =~ ^[0-9]+[[:space:]][0-9a-f]{64}$ ]]
+echo "VERIFIED $A | PG16 55434 | 0244 | ${proof%% *} UAT | API 3206 + HTTPS"
 if [[ $mode == diagnose && $A == "$B" ]];then exit 0;fi
 phase=source
 pin
 if [[ $mode == install ]];then
  [[ $(realpath "$0") == "$0" && $(stat -c "%u:%a:%h" "$0") == 0:700:1 ]]
- [[ $(sha256sum "$entry"|cut -d' ' -f1) == 9894b1ffcf41f91f7ef89dffa7dfb8a6a932d8a3a31939ce4756130e58f666fc ]] || cmp -s "$0" "$entry"
- if [[ ! -e $store/previous-entry ]];then cp -p "$entry" "$store/previous-entry";fi
- [[ $(sha256sum "$store/previous-entry" | cut -d" " -f1) == 9894b1ffcf41f91f7ef89dffa7dfb8a6a932d8a3a31939ce4756130e58f666fc ]]
+ # Upgrade only the deployed #1240 entry. Leave its original backup untouched.
+ prior=190348c78f7a49fa4a5ee23dc97cd97ec099ffc7936be1cbd093750a39056812
+ if cmp -s "$0" "$entry";then echo 'ALREADY INSTALLED dx-acceptance-244';exit 0;fi
+ [[ $(sha256sum "$entry"|cut -d' ' -f1) == "$prior" ]]
+ if [[ ! -e $store/$prior.entry ]];then cp -p "$entry" "$store/$prior.entry";fi
+ [[ $(sha256sum "$store/$prior.entry" | cut -d" " -f1) == "$prior" ]]
+ same_site check "$A" "$old"
  launcher=$(mktemp /usr/local/bin/.dx-acceptance-244.XXXXXXXX)
  install -m 700 "$0" "$launcher"
  mv -Tf "$launcher" "$entry"
@@ -477,7 +539,7 @@ read -r bak next_hash <<<"$result"
 [[ $bak =~ ^\.update244-[a-zA-Z0-9_-]+$ && $next_hash =~ ^[0-9a-f]{64}$ ]]
 pin
 online "$A" "$old"
-[[ $(work check "$A" "$old") == "$proof" ]]
+same_site check "$A" "$old"
 echo "BACKUP $R/$bak/prior"
 phase=switch
 dirty=1
@@ -491,10 +553,10 @@ for i in {1..50};do
  sleep 1
 done
 [[ $(api) == "$B" && $(web api/version | version) == "$B" ]]
-[[ $(work before-page "$B" "$next_hash") == "$proof" ]]
+same_site before-page "$B" "$next_hash"
 work publish "$B" "$next_hash"
 wait_live "$B" "$next_hash"
-[[ $(work check "$B" "$next_hash") == "$proof" ]]
+same_site check "$B" "$next_hash"
 printf '%s\n' "$next_hash" >"$store/$B.site.tmp"
 mv -T "$store/$B.site.tmp" "$store/$B.site"
 dirty=0
