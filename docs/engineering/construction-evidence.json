@@ -1,124 +1,121 @@
 {
   "version": 1,
-  "base": "fa08f495719a9f632bc280065f071db102efba3d",
-  "sourceFingerprint": "59154329ad57d7467ea32299c312978a460e9febc89e94587841425c4cd5d264",
+  "base": "343851cc8d719671390dbb162f423893851cc3d5",
+  "sourceFingerprint": "282928d72ac50b36f5d7eb581cfa91e9ed2cb007dc45b900c38ea8e0d935c3a0",
   "checks": [
     {
       "id": "units",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/digital-development-workspace.test.ts tests/unit/r2-pattern-boards.test.ts tests/unit/pattern-task-action.test.ts tests/unit/development-technical-contract.test.ts tests/unit/digital-notification-child-context.test.ts tests/unit/digital-notification-position.test.ts tests/unit/digital-notification-runtime.test.ts tests/unit/todo-destination-parity.test.ts tests/unit/todo-presentation.test.ts tests/unit/my-todos-navigation.test.ts tests/unit/digital-task-read-boundary.test.ts tests/unit/journey-fact-model.test.ts tests/unit/digital-journey-projection.test.ts tests/unit/pattern-navigation-return.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/E244-evidence/units.json",
-      "testedHead": "fa08f495719a9f632bc280065f071db102efba3d",
-      "sourceFingerprint": "59154329ad57d7467ea32299c312978a460e9febc89e94587841425c4cd5d264",
-      "cwd": "/workspace/E244",
-      "startedAt": "2026-12-17T04:10:22.166Z",
-      "endedAt": "2026-12-17T04:10:38.374Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/development-create-size-optional.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/e-fix/e3/units.json",
+      "testedHead": "343851cc8d719671390dbb162f423893851cc3d5",
+      "sourceFingerprint": "282928d72ac50b36f5d7eb581cfa91e9ed2cb007dc45b900c38ea8e0d935c3a0",
+      "cwd": "/workspace/e-fix/src",
+      "startedAt": "2026-12-17T08:28:49.793Z",
+      "endedAt": "2026-12-17T08:28:50.913Z",
       "exitCode": 0,
-      "passed": 155,
+      "passed": 11,
       "failed": 0,
       "skipped": 0,
-      "log": "E244-evidence/units.log",
-      "logSha256": "69631ff846dd6cb3ced8a6f5ad171651e3a9aa466a39cb14cb001c6d11e6d12c",
+      "log": "e3/units.log",
+      "logSha256": "46f2eb3087aa1b24b7094adda66682d3bdb68b76c52c875ee82dece713149a03",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "aa286e8cc6b1e0511bfb24954542fff99521e146e21a7a741d152294d4386b2a"
+          "sha256": "0b1874fca4f115287970d2dc16452037730eb28a43b728372e858aab7fb6bb3f"
         }
       ],
-      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，合成样本。板房分栏、计数与分页、可办理与只读权限、待办目的地与历史链接。"
+      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，合成样本。原创建表单、发布规则、必填资料及已填值。"
     },
     {
-      "id": "technical",
+      "id": "pg",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-technical-postgres.test.ts tests/integration/development-responsibility-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/E244-evidence/technical.json",
-      "testedHead": "fa08f495719a9f632bc280065f071db102efba3d",
-      "sourceFingerprint": "59154329ad57d7467ea32299c312978a460e9febc89e94587841425c4cd5d264",
-      "cwd": "/workspace/E244",
-      "startedAt": "2026-12-17T04:10:13.678Z",
-      "endedAt": "2026-12-17T04:14:27.664Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-amendment-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/e-fix/e3/pg.json",
+      "testedHead": "343851cc8d719671390dbb162f423893851cc3d5",
+      "sourceFingerprint": "282928d72ac50b36f5d7eb581cfa91e9ed2cb007dc45b900c38ea8e0d935c3a0",
+      "cwd": "/workspace/e-fix/src",
+      "startedAt": "2026-12-17T08:28:50.922Z",
+      "endedAt": "2026-12-17T08:29:35.706Z",
       "exitCode": 0,
-      "passed": 60,
+      "passed": 29,
       "failed": 0,
       "skipped": 0,
-      "log": "E244-evidence/technical.log",
-      "logSha256": "d5b891a3f9133e5aae71e3ccc3d3f922023a33d1744812d43406d0657c54b62d",
+      "log": "e3/pg.log",
+      "logSha256": "618d93f53ff6c7d3136dbe2471aad119807cafb5267cf811592be560f4593898",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "7d64c82d1a1908b0484ff19be36f7869d019ad0281def7ed4bfe96e30cd878f9"
+          "sha256": "cbbdaedf6fd9f73d618d7241549097ef6411a924c67a6a5f29a41a5f21e0a2b9"
         }
       ],
-      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，合成样本。主管判定、真实派工、分岗交接、错岗拒绝、主管空缺和换人、并发冲突、暂停恢复、整件重做及计件分账。"
+      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，合成样本。已发布长表只补供应商和样图、旧窗口拒绝及核配交接，有无幅宽两例同验。"
     },
     {
-      "id": "notice",
+      "id": "browser",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/digital-production-notifications-postgres.test.ts tests/integration/digital-production-notification-delivery-postgres.test.ts tests/integration/digital-my-todo-context-postgres.test.ts tests/integration/digital-production-tasks-postgres.test.ts tests/integration/digital-journey-postgres.test.ts tests/integration/todo-global-search-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/E244-evidence/notice.json",
-      "testedHead": "fa08f495719a9f632bc280065f071db102efba3d",
-      "sourceFingerprint": "59154329ad57d7467ea32299c312978a460e9febc89e94587841425c4cd5d264",
-      "cwd": "/workspace/E244",
-      "startedAt": "2026-12-17T04:10:21.660Z",
-      "endedAt": "2026-12-17T04:13:21.979Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t uses\\ one\\ responsive\\ creation\\ craft\\ card --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/e-fix/e3/browser.json",
+      "testedHead": "343851cc8d719671390dbb162f423893851cc3d5",
+      "sourceFingerprint": "282928d72ac50b36f5d7eb581cfa91e9ed2cb007dc45b900c38ea8e0d935c3a0",
+      "cwd": "/workspace/e-fix/src",
+      "startedAt": "2026-12-17T08:28:49.791Z",
+      "endedAt": "2026-12-17T08:29:43.384Z",
       "exitCode": 0,
-      "passed": 101,
+      "passed": 1,
       "failed": 0,
-      "skipped": 0,
-      "log": "E244-evidence/notice.log",
-      "logSha256": "a5f33cae13e7a667ca5615a96358863cb3947ea2c7f39af4d95b3d6d2bba4702",
+      "skipped": 59,
+      "log": "e3/browser.log",
+      "logSha256": "bbbfcbe07764230fa783d77e5d8ff6912bfc2bc5eb440d76daefe45be9ae3499",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "d05debf050f5fa6e1db3447f4779864b7c2b989c848d7d5af7eaabb3f2a7ce75"
+          "sha256": "c51701a568242973a0a15fa30ee0092eee7bc73b17f2b118f338eb372feefdd6"
         }
       ],
-      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，合成样本。待办搜索、权限与通知投递、原任务和进度查询，真缺主办仍按原规则处理。"
+      "context": "Node 22.22.2，隔离 PostgreSQL 16.14，合成样本。Chromium 设计师原入口，空幅宽草稿保存与正式发布、历史与原档案重开。"
     }
   ],
   "rules": [
     {
-      "rule": "尾查退回后，技术主管通过本人待办和板房看板进入同一个原单判定。局部补做只留原派工，持续显示补做、补做尾查及设计确认。",
-      "source": "Eric 审定 0244 E，并明确要求退回和补做全程在板房看板可见。沿用原单、本轮、当前主管及原计件派工。",
-      "writes": [
-        "apps/api/src/production-platform/development-patch-work.ts",
-        "apps/api/src/production-platform/development-workspace-query.ts",
-        "apps/api/src/production-platform/notification-service.ts",
-        "apps/web/src/development-technical-workspace.tsx",
-        "apps/web/src/digital-development-execution-panel.tsx",
-        "apps/web/src/digital-pattern-workspace.tsx",
-        "apps/web/src/task-workbench-sample.tsx",
-        "packages/contracts/src/digital-development-workspace.ts",
-        "tests/integration/development-technical-postgres.test.ts"
-      ],
+      "rule": "开发单幅宽为选填，主布配布已录值原样保留，所有开发发布与补正共用一套校验。",
       "reads": [
-        "apps/api/src/production-platform/development-technical-service.ts",
+        "apps/api/src/production-platform/development-amendment-service.ts",
+        "apps/api/src/production-platform/development-document-format.ts",
+        "apps/web/src/development-amendment-panel.tsx",
+        "packages/contracts/src/digital-development-amendments.ts",
         "apps/api/src/production-platform/development-execution-service.ts",
-        "apps/api/src/production-platform/development-route-service.ts",
-        "apps/api/src/production-platform/development-execution-read.ts",
-        "apps/api/src/production-platform/journey-selection-access.ts",
-        "apps/api/src/production-platform/task-service.ts",
-        "apps/api/src/pattern-room/order-service.ts",
-        "apps/api/src/todos/service.ts",
-        "docs/requirements/development-technical-evidence-20261101.md",
-        "apps/api/migrations/0241_release_recovery_structure.sql"
+        "apps/api/src/pattern-room/order-service.ts"
       ],
       "oldTests": [
-        "tests/integration/development-technical-postgres.test.ts",
-        "tests/integration/digital-production-notifications-postgres.test.ts",
-        "tests/integration/digital-journey-postgres.test.ts",
-        "tests/unit/digital-development-workspace.test.ts"
+        "tests/unit/development-create-size-optional.test.ts",
+        "tests/integration/development-amendment-postgres.test.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
       ],
       "newTests": [
-        "tests/integration/development-technical-postgres.test.ts"
+        "tests/unit/development-create-size-optional.test.ts",
+        "tests/integration/development-amendment-postgres.test.ts"
       ],
-      "initialization": "本地隔离测试库和签名浏览器使用合成样本及测试附件，无迁移、无种子变更及历史回填。",
-      "dateAndPermission": "原单本轮有效主管和原读写权限，岗位空缺不转派，沿用原 Root 例外。不改任务状态、时钟、工资和截止。",
-      "expectation": "修前未判问题只在原尾查完成记录内，补做待派工重复报缺主办。修后同一问题一条待判，看板能跟进到设计确认。原普通通过、整件重做和补做计时保留。隔离实办 15 元和 1 元分账，现场待验。",
+      "dateAndPermission": "设计师按原单原版本发布与补正，保留旧单权限和过期拒绝，不影响计时、计件及其它必填。",
+      "expectation": "修前空幅宽长表只改供应商提交被拒，修后有无幅宽均成功，原记录不被补值；首次建单、已有复版、旧自动开轮与补正统一。现场待验。",
+      "source": "Eric 明确批准 E 轮整改第二版，三张独立 PR 合入临时整合分支后一次测试站验收。仅本项。",
+      "writes": [
+        "apps/api/src/production-platform/development-round-service.ts",
+        "apps/api/src/production-platform/development-service.ts",
+        "apps/web/src/development-board-revision-dialog.tsx",
+        "apps/web/src/development-document-fields.tsx",
+        "apps/web/src/development-preorder-conversion.tsx",
+        "apps/web/src/digital-development-create-form.tsx",
+        "apps/web/src/digital-development-validation.ts",
+        "packages/contracts/src/digital-development.ts",
+        "tests/integration/development-amendment-postgres.test.ts",
+        "tests/unit/development-create-size-optional.test.ts"
+      ],
+      "initialization": "隔离 PostgreSQL 测试库，合成样本、本地测试附件，无现场写入、历史回填或已登记迁移修改。",
       "checks": [
         "units",
-        "technical",
-        "notice"
+        "pg",
+        "browser"
       ]
     }
   ]

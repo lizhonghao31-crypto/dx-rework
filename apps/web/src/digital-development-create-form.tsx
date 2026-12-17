@@ -122,7 +122,6 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
   const [reachedWizardStep,setReachedWizardStep]=useState(wizardStep);
   const stepHeading=useRef<HTMLHeadingElement>(null);
   const [published,setPublished]=useState(existingDraft?.status==="published");
-  const allowMissingFabricWidth=!source&&!published&&!existingDraft?.revisionSource;
   const [publishedOrder,setPublishedOrder]=useState(existingDraft?.status==="published"&&existingDraft.document?.customerOrderDraft?.withOrder?existingDraft.document.customerOrderDraft.order:null);
   const loadedVersion=useRef<number|null>(existingDraft?.version??null);
   const [conversionVersion,setConversionVersion]=useState(existingDraft?.version??0);
@@ -170,7 +169,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
   const resolveIssueField=(issue:DocumentIssue):DocumentIssue=>
     workbenchCraftControl&&(issue.id==="development-craft"||issue.id==="development-craftSteps")
       ?{...issue,id:workbenchCraftControl}:issue.id==='development-craftRequirements'?{...issue,id:'development-craft-requirements',label:'工艺要求'}:issue;
-  const issues=validationMode?developmentIssues(validationDocument,quantityInput,measurementIds.current,validationMode==="publish",null,sizeQuantityInputs,false,{workbenchStep:stepValidation,allowMissingFabricWidth})
+  const issues=validationMode?developmentIssues(validationDocument,quantityInput,measurementIds.current,validationMode==="publish",null,sizeQuantityInputs,false,{workbenchStep:stepValidation})
     .map(resolveIssueField):[];
   const [designerName, setDesignerName] = useState<string | null>(existingDraft?.designerName ?? source?.designer ?? null);
   useEffect(() => {
@@ -438,7 +437,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
       if(!source&&!published){
         setStepValidation(false);
         setValidationMode(draftOnly?"save":"publish");
-        const invalid=developmentIssues(submissionDocument,quantityInput,measurementIds.current,!draftOnly&&!preorder,null,sizeQuantityInputs,false,{allowMissingFabricWidth});
+        const invalid=developmentIssues(submissionDocument,quantityInput,measurementIds.current,!draftOnly&&!preorder,null,sizeQuantityInputs,false);
         if(invalid.length){showBusinessError(action,documentIssuesForDialog(invalid));return false;}
         if(!draftOnly&&!preorder&&!patternChoice&&existingDraft?.revisionSource?.outputKind!=='工艺布片')throw new Error("请先选择有效打板品类与执行价，再发布开发单");
       }
@@ -650,7 +649,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
     }
     if(step===2&&craftIssue){showBusinessError("下一步",documentIssuesForDialog([craftIssue]));return false;}
     if(document.workbenchSheet){
-      const invalid=developmentIssues(validationDocument,quantityInput,measurementIds.current,false,null,sizeQuantityInputs,false,{workbenchStep:true,allowMissingFabricWidth})
+      const invalid=developmentIssues(validationDocument,quantityInput,measurementIds.current,false,null,sizeQuantityInputs,false,{workbenchStep:true})
         .map(resolveIssueField).filter(issue=>wizardFieldStep(issue.id)===step);
       if(invalid.length){
         setValidationMode('save');
@@ -963,7 +962,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
     {guided&&(document.workbenchSheet||numberedCreation)&&(preorder||wizardStep===1)&&
         <WorkbenchDevelopmentSheetFields creation part={preorder?'light':'primary'} sheet={document.workbenchSheet??emptyWorkbenchDevelopmentSheet()} readonly={busy||published} issue={id=>issues.find(value=>value.id===id)?.message}
           onChange={workbenchSheet=>edit({workbenchSheet})}/>}
-      <div hidden={guided&&wizardStep===3}><DevelopmentDocumentFields showPreorderFabricWidth={firstPublishNumbering&&!preorderAlreadyPublished} allowMissingFabricWidth={allowMissingFabricWidth} materialSupplierCatalog={guided&&workbenchNumberedCreation} craftControls={craftControl} craftReadOnly={craftReadOnly} separateCraftBoards={creationCraft} locatingField={locatingField} creationView={guided?(preorder?"preorder":wizardStep===1?"sheet":"requirements"):undefined} fixedCraft={fixedCraft} materialFactsReadonly={Boolean(creation||existingDraft?.draftDocumentDate||existingDraft?.materialForecastOnly)} sectionStart={withOrder?3:2} basicDetailsExternal uploadHelp="选择后可预览，保存草稿或发布时上传；失败资料仍保留。" document={document} edit={edit} readonly={published} busy={busy} writing={writing} sizeQuantityInputs={sizeQuantityInputs} setSizeQuantityInputs={setSizeQuantityInputs} quantityInput={quantityInput} setQuantityInput={setQuantityInput} measurementIds={measurementIds} successfulUploads={successfulUploads} fileIdentity={id=>{const picture=picturesRef.current.find(picture=>picture.id===id||picture.attachmentId===id);const missing=lostLocalFiles.find(file=>file.id===id);return picture?{filename:picture.file.name,mimeType:picture.file.type,sizeBytes:picture.file.size}:missing?{filename:missing.name,mimeType:missing.type,sizeBytes:missing.size}:undefined;}} metadataPath={id=>createdSource&&!lostLocalFiles.some(file=>file.id===id)&&!picturesRef.current.some(picture=>picture.id===id&&!picture.attachmentId)?`sources/${createdSource}/development/attachments/${id}/metadata`:undefined} imageUrl={id=>lostLocalFiles.some(file=>file.id===id)?'':picturesRef.current.find(picture=>picture.id===id||picture.attachmentId===id)?.preview??createWebUrls(import.meta.env.BASE_URL).apiUrl(`digital-production/sources/${createdSource}/development/attachments/${id}`)} upload={selectPictures} fileKind={fileKind} setFileKind={setFileKind} issue={id=>issues.find(value=>value.id===id)?.message} patternSection={!published&&existingDraft?.revisionSource?.outputKind!=='工艺布片'?<div id="development-pattern-preparation"><DevelopmentPatternLink busy={busy} preparing selectedCategoryId={document.patternCategoryId??""} onCategoryChange={categoryId=>edit({patternCategoryId:categoryId||null})} onSelection={setPatternChoice}/>
+      <div hidden={guided&&wizardStep===3}><DevelopmentDocumentFields showPreorderFabricWidth={firstPublishNumbering&&!preorderAlreadyPublished} materialSupplierCatalog={guided&&workbenchNumberedCreation} craftControls={craftControl} craftReadOnly={craftReadOnly} separateCraftBoards={creationCraft} locatingField={locatingField} creationView={guided?(preorder?"preorder":wizardStep===1?"sheet":"requirements"):undefined} fixedCraft={fixedCraft} materialFactsReadonly={Boolean(creation||existingDraft?.draftDocumentDate||existingDraft?.materialForecastOnly)} sectionStart={withOrder?3:2} basicDetailsExternal uploadHelp="选择后可预览，保存草稿或发布时上传；失败资料仍保留。" document={document} edit={edit} readonly={published} busy={busy} writing={writing} sizeQuantityInputs={sizeQuantityInputs} setSizeQuantityInputs={setSizeQuantityInputs} quantityInput={quantityInput} setQuantityInput={setQuantityInput} measurementIds={measurementIds} successfulUploads={successfulUploads} fileIdentity={id=>{const picture=picturesRef.current.find(picture=>picture.id===id||picture.attachmentId===id);const missing=lostLocalFiles.find(file=>file.id===id);return picture?{filename:picture.file.name,mimeType:picture.file.type,sizeBytes:picture.file.size}:missing?{filename:missing.name,mimeType:missing.type,sizeBytes:missing.size}:undefined;}} metadataPath={id=>createdSource&&!lostLocalFiles.some(file=>file.id===id)&&!picturesRef.current.some(picture=>picture.id===id&&!picture.attachmentId)?`sources/${createdSource}/development/attachments/${id}/metadata`:undefined} imageUrl={id=>lostLocalFiles.some(file=>file.id===id)?'':picturesRef.current.find(picture=>picture.id===id||picture.attachmentId===id)?.preview??createWebUrls(import.meta.env.BASE_URL).apiUrl(`digital-production/sources/${createdSource}/development/attachments/${id}`)} upload={selectPictures} fileKind={fileKind} setFileKind={setFileKind} issue={id=>issues.find(value=>value.id===id)?.message} patternSection={!published&&existingDraft?.revisionSource?.outputKind!=='工艺布片'?<div id="development-pattern-preparation"><DevelopmentPatternLink busy={busy} preparing selectedCategoryId={document.patternCategoryId??""} onCategoryChange={categoryId=>edit({patternCategoryId:categoryId||null})} onSelection={setPatternChoice}/>
        {guided&&!preorder&&wizardStep===2&&document.workbenchSheet&&<WorkbenchDevelopmentSheetFields creation part="sewing"
          sheet={document.workbenchSheet} readonly={busy||published} issue={id=>issues.find(value=>value.id===id)?.message} onChange={editSewing}/>}
       </div>:null}/></div>

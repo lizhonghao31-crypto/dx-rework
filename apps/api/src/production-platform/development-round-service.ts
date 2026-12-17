@@ -306,7 +306,7 @@ export class DevelopmentRoundService {
   if(prepared)input={...input,document:prepared.document};
   await validateSpecialCraftChoices(db,input.document.craftSteps??[],prepared?.retainedCrafts??(boardOnly?[]:sheet.document?.craftSteps??[]),'development');
   const deferred=Boolean(sheet.preorderPublication&&await deferredDevelopmentRoute(db,sourceId));
-  const errors=developmentPublishErrors(deferred?{...input.document,customerOrderDraft:undefined}:input.document,{allowMissingOrderDate:sheet.document!.orderDate===null,allowMissingFabricWidth:workbenchBoard});if(errors.length)fail(errors.join('；'));
+  const errors=developmentPublishErrors(deferred?{...input.document,customerOrderDraft:undefined}:input.document,{allowMissingOrderDate:sheet.document!.orderDate===null});if(errors.length)fail(errors.join('；'));
   if(input.affectedNodes.includes('工艺')&&input.document.craft==='无')fail('本轮没有印绣花工艺');
   if(input.affectedNodes.includes('洗水')&&input.document.washing==='免洗')fail('本轮为免洗，请核对受影响节点');
   if(!workbenchBoard&&input.origin!=='内部发现'&&!returnTaskId&&!patternReworkRoundId&&await developmentSlaPlan(db,sourceId)){

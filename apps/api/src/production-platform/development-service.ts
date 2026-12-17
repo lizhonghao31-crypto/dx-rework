@@ -583,7 +583,7 @@ export class DigitalDevelopmentService {
       const document:DevelopmentDocument=prepared?.document??row.document;
       await validateSpecialCraftChoices(db,document.craftSteps??[],prepared?.retainedCrafts??[],'development');
       const revisionSource=await developmentRevisionSource(db,sourceId);
-      const errors=developmentPublishErrors(numberedPreorder?{...document,customerOrderDraft:undefined}:document,{allowMissingFabricWidth:!revisionSource});
+      const errors=developmentPublishErrors(numberedPreorder?{...document,customerOrderDraft:undefined}:document);
       const currentIdentity=actorSource??await this.source(db,actor,sourceId,true);
       const firstNumber=currentIdentity.workbench_numbering_deferred&&!currentIdentity.design_style_no;
       const formalDraft=firstNumber&&document.customerOrderDraft?.withOrder?document.customerOrderDraft.order:null;
