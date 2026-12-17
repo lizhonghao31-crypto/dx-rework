@@ -1,3 +1,4 @@
+import {initialTailSubmission} from '../../apps/web/src/development-tail-form.js';
 import {DevelopmentRouteService} from '../../apps/api/src/production-platform/development-route-service.js';
 import {OrderTimeSettingsService} from '../../apps/api/src/production-platform/order-time-settings-service.js';
 import {OrderTimeRequestService} from '../../apps/api/src/production-platform/order-time-request-service.js';
@@ -1256,6 +1257,23 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const page=await reporting.report(f.root,'wages',query,1),exported=await reporting.exportData(f.root,'wages',query);
   expect(page.rows).toHaveLength(amount==='0'?1:2);expect(exported.data.rows).toHaveLength(page.rows.length);
   expect(page.totals).toEqual(exported.data.totals);expect(page.totals.wageAmount).toBe(total);
+ });
+ it('records the initial tail form time without turning an unknown or date-only inspection into a live event',async()=>{
+  for(const mode of ['unknown','date','instant','current']){
+   const p=await sampleToTail(),taskId=p.tail.taskId;
+   const image=await f.image(f.root);
+   await execution.recordUploadPurpose(f.root,p.sourceId,image,'尾查照片',taskId);
+   const form=new FormData();
+   form.set('actualTimeMode',mode);
+   const at=businessNow().toISOString(),date=beijingCalendarDate(new Date(at));
+   if(mode==='date')form.set('actualDate',date);
+   if(mode==='instant')form.set('actualAt',new Date(Date.parse(at)+8*3600000).toISOString().slice(0,-1));
+   const request=initialTailSubmission(form,{taskId,result:'通过',note:'',attachmentIds:[image],reportAttachmentIds:[]});
+   await execution.route(f.root,p.sourceId,request,randomUUID());
+   const fact=(await f.db.query("SELECT payload FROM digital_development_route_facts WHERE task_id=$1 AND kind='尾查通过'",[taskId])).rows[0].payload;
+   expect(fact).toMatchObject({actualCompletedAt:mode==='instant'?at:mode==='current'?expect.any(String):null,
+    actualCompletedDate:mode==='date'?date:null,timeQuality:mode==='current'?'现场登记':mode==='unknown'?'缺失':'补报未核实'});
+  }
  });
  it('keeps report images separate from inspection photos on the same tail without manual measurements or a note',async()=>{
   const s=await sampleToTail(),taskId=s.tail.taskId;
