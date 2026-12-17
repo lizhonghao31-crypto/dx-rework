@@ -78,7 +78,7 @@ export async function journeyTaskSummaries(db:Pick<Pool|PoolClient,'query'>,ids:
    if(!row.assignee_active)unmet.push(taskAssigneeBlocker(row,Boolean(row.source_id&&(DEVELOPMENT_ARRANGEABLE_KINDS as readonly string[]).includes(row.task_kind))));
    for(const key of row.condition_keys){
     if(key==='pattern_assignment_ready'&&row.source_id)unmet.push(...await patternExecutionBlockers(db,row,false));
-    else unmet.push({condition:key,...digitalConditionGuidance(key,row.required_role),evidenceId:null,verified:true});
+    else unmet.push({condition:key,...digitalConditionGuidance(key,row.required_role,row.task_kind),evidenceId:null,verified:true});
    }
    for(const prior of row.predecessors)unmet.push({condition:'predecessor',name:prior.name,missing:prior.name+(prior.state==='cancelled'?'已取消，不能作为完成依据':'尚未完成'),responsibleRole:prior.role,action:`请该岗位从「我的待办」办理本单${prior.name}；已取消的上游由本单管理人员核对当前轮次`,evidenceId:null,verified:true});
   }

@@ -44,7 +44,7 @@ export type DigitalTask = {
   enteredAt: string | null; recordedAt: string; completedAt: string | null; paused: boolean;
   dueAt: string | null; warningAt: string | null; slaHours: number | null; policyVersion: number;
   routeProgress: {applicable:number;completed:number;cancelled:number};
-  assigneeName: string | null; requiredRole: string; hasHandover: boolean; canManage: boolean; canCorrect: boolean; canControl: boolean;
+  assigneeName: string | null; requiredRole: string; hasHandover: boolean; awaitingSewingReceipt?:boolean; canManage: boolean; canCorrect: boolean; canControl: boolean;
   timeQuality: DigitalTimeQuality; blockedReason: string | null; canExecute: boolean;
 };
 export type DigitalDeadlinePolicy = { nodeKey: string; label: string; version: number; slaHours: number | null; warningRatio: number; changedAt: string; changedBy: string | null; note: string; applicationScope?: "new_orders"; warningRatioEditable?: boolean; durationRequired?: boolean; durationEditable?: boolean };
@@ -53,10 +53,10 @@ export type DigitalTaskDocumentReference = {state:"unavailable"|"not_applicable"
 export type DigitalTaskDocuments = {development:DigitalTaskDocumentReference & {sourceReadiness?:true};instruction:DigitalTaskDocumentReference;budget:DigitalTaskDocumentReference};
 
 /** Explanations of existing gates, never additional prerequisites or approvals. */
-export function digitalConditionGuidance(condition:string,requiredRole:string):Pick<DigitalTaskBlocker,'name'|'missing'|'responsibleRole'|'action'> {
+export function digitalConditionGuidance(condition:string,requiredRole:string,taskKind?:string):Pick<DigitalTaskBlocker,'name'|'missing'|'responsibleRole'|'action'> {
  const known:Record<string,[string,string,string,string]>={
   business_recorded:['办理结果','本次业务结果尚未提交',requiredRole,'在本任务「当前办理」填写实际结果并提交'],
-  handover_received:['实际交接','尚无本任务的实际接收记录',requiredRole,'实际收到实物或资料后，在本任务「确认实际接收」登记；提前安排不能代替接收'],
+  handover_received:['实际交接','尚无本任务的实际接收记录',requiredRole,taskKind==='development_sewing'?'收到裁片后，由当前车板师傅在本任务确认接收':'实际收到实物或资料后，在本任务「确认实际接收」登记；提前安排不能代替接收'],
   materials_ready:['材料核验','本轮材料可用条件尚未满足','development_clerk','在本单核料／复核任务查看逐项缺料或质量原因，完成实际核验'],
   pattern_assignment_ready:['车板执行衔接','本轮车板执行记录尚未就绪','development_clerk','在本单总委派核对人员与执行资料；正常首轮前置齐备后自动衔接，返工金额由技术主管在原执行单核定'],
   washing_finished:['洗水完成','尚无本轮洗水完成记录','development_clerk','在本轮洗水任务登记实际完成结果'],

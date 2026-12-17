@@ -1,3 +1,4 @@
+import {sewingReceipts} from './development-sewing-receipt.js';
 import {appendPatchTriage,patchTriageTodos,routedPatchTasks} from './development-patch-work.js';
 import {developmentClockReading} from './development-clock-reading.js';
 import {bulkWashingTodos} from './bulk-washing-todos.js';
@@ -252,6 +253,8 @@ export class DigitalProductionNotificationService {
       if(!viewer)return null;
       const activeRoles=new Set(people.flatMap(person=>person.actorRoles));
       const tasks=(await db.query<Task>(`${TASKS} WHERE ${ACTIVE}${workbenchIds?' AND t.task_id=ANY($1::uuid[])':todoId?' AND t.task_id=$1::uuid':''} ORDER BY d.due_at NULLS LAST,${workbenchIds?'t.created_at DESC,t.task_id DESC':'t.created_at,t.task_id'}`,workbenchIds?[workbenchIds]:todoId?[todoId]:[])).rows;
+      const receipts=await sewingReceipts(db,workbenchIds?[]:tasks.filter(t=>t.task_kind==='development_sewing'&&
+       t.state==='pending'&&t.assignee_id===actor.actorId).map(t=>t.task_id));
       const dispatch=await routedPatchTasks(db,tasks);
       const unified=await arrangementsAvailable(db),visible:Array<{task:Task;missing:boolean}>=[];
       for(const task of tasks){
@@ -259,6 +262,11 @@ export class DigitalProductionNotificationService {
         const missing=!assignee||!hasRequiredWarehouseRole(assignee.actorRoles,task.required_role);
         if(workbenchIds){
           if(!missing&&(assignee.actorId===actor.actorId?task.state==='ready':task.state==='pending'||task.state==='ready'))visible.push({task,missing});
+          continue;
+        }
+        const receipt=receipts.get(task.task_id);
+        if(receipt?.status==='waiting'&&receipt.assigneeId===actor.actorId&&(!missing||isRootActor(actor))){
+          visible.push({task:{...task,label:'车板待接收'},missing:false});
           continue;
         }
         if(!missing){if(task.state!=='pending'&&assignee.actorId===actor.actorId)visible.push({task,missing});continue;}
@@ -272,7 +280,7 @@ export class DigitalProductionNotificationService {
       }
       const access=await readTaskAccessForPage(db,viewer,visible.map(row=>row.task.task_id));
       const eligible=visible.filter(row=>access.get(row.task.task_id)?.technical
-        &&(!workbenchIds||row.task.assignee_id!==actor.actorId||access.get(row.task.task_id)?.execute));
+        &&(!(workbenchIds||receipts.has(row.task.task_id))||row.task.assignee_id!==actor.actorId||access.get(row.task.task_id)?.execute));
       // Search metadata uses the original actor and native access decisions.
       // Cohort eligible reads on this one snapshot; count-only paths read none.
       const contexts=new Map(withMetadata?await readJourneyCandidateCohort(db,eligible,async(client,{task,missing})=>

@@ -1,3 +1,4 @@
+import {sewingReceipts} from './development-sewing-receipt.js';
 import {patchBoard} from './development-patch-work.js';
 import {readDesignerBusinessRoots,type DesignerBusinessProjection} from './development-workbench-business-roots.js';
 import {readWorkbenchShipping} from './development-workbench-shipping.js';
@@ -52,10 +53,17 @@ export function patternTasks(items: OrderJourney[],rush:ReadonlySet<string>=new 
   }));
 }
 
-type BoardPatchFacts=Awaited<ReturnType<typeof patchBoard>>;
+async function boardFacts(db:PoolClient,nodes:readonly {key:string;state:string;instanceId:string}[]){
+ const patches=await patchBoard(db,nodes);
+ const receipts=await sewingReceipts(db,nodes.filter(n=>n.key==='development_sewing'&&n.state==='pending').map(n=>n.instanceId));
+ return {...patches,receipts};
+}
+type BoardPatchFacts=Awaited<ReturnType<typeof boardFacts>>;
 type BoardRow=Omit<PatternWorkspaceTask,'node'>&{node:WorkspaceNodeFact|PatternWorkspaceTask['node']};
 function boardProgress<T extends BoardRow>(task:T,facts:BoardPatchFacts|undefined,filter:PatternWorkspaceFilter,canAssign:boolean):T{
  const id=task.node.instanceId,issue=facts?.tails.get(id),orderId=facts?.dispatch.get(id);
+ const receipt=facts?.receipts.get(id);
+ if(receipt?.status==='waiting'&&receipt.assigneeId===task.node.owner?.id)return {...task,awaitingSewingReceipt:true};
  // Preserve the original completed tail, its owner and its clock in history.
  if(issue&&filter.state!=='completed')return {...task,patchStage:'triage',
   patchOwner:issue.worker_id?{id:issue.worker_id,name:issue.worker_name}:null,
@@ -196,7 +204,7 @@ export class DevelopmentWorkspaceQuery {
     let rush=new Set<string>(),patches:BoardPatchFacts|undefined;
     const result = await this.journeys.list(actor, JourneyFilterSchema.parse({}), true,async(items,db)=>{
       rush=await readDevelopmentOrderRush(db,items);
-      patches=await patchBoard(db,patternTasks(items).map(row=>row.node));return items;
+      patches=await boardFacts(db,patternTasks(items).map(row=>row.node));return items;
     },{details:false,patternBusiness:filter.business});
     const journeys=new Map(result.items.map(item=>[item.id,item])),search=filter.search.toLocaleLowerCase();
     const all = patternTasks(result.items,rush).map(task=>boardProgress(task,patches,filter,isRootActor(actor)||isDigitalTechnicalManager(actor))).filter(task => filter.business === "all" || (task.node.key === "bulk_pattern" ? filter.business === "bulk" : filter.business === "development"));
@@ -234,7 +242,7 @@ export class DevelopmentWorkspaceQuery {
         if(filter.business!=='all'&&(node.key==='bulk_pattern'?filter.business!=='bulk':filter.business!=='development'))return [];
         return [{asOf:item.asOf,journeyId:item.id,sourceId:item.sourceId,orderId:item.orderId,designStyleNo:item.designStyleNo,customer:item.customer,designer:item.designer,node,group:group.key,...rushMarker(rush,item)}];
       }));
-      const patches=await patchBoard(db,tasks.map(row=>row.node));
+      const patches=await boardFacts(db,tasks.map(row=>row.node));
       const all=tasks.map(task=>boardProgress(task,patches,filter,isRootActor(actor)||isDigitalTechnicalManager(actor)));
       const assignments=filter.scope==='dispatch'?await this.journeys.pendingPatternAssignments(actor,[...new Set(all.flatMap(task=>task.sourceId?[task.sourceId]:[]))]):[];
       const dispatch:Task[]=assignments.flatMap(assignment=>{const candidates=all.filter(task=>task.sourceId===assignment.sourceId&&['pending','active','blocked'].includes(task.node.state)),task=candidates.find(task=>task.patchStage==='dispatch')??candidates.find(task=>task.group==='dispatch')??candidates[0];return task?[{...task,nativeAssignment:{orderId:assignment.orderId}}]:[];});

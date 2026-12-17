@@ -1,3 +1,4 @@
+import {sewingReceipts} from './development-sewing-receipt.js';
 import {returnedRoot} from './development-tail-repair.js';
 import {isRootActor} from '../access/business-authority.js';
 import {developmentClockReading} from './development-clock-reading.js';
@@ -629,6 +630,17 @@ export class DigitalProductionTaskService {
         const task = await this.task(client, id, true);
         if(["bulk_pattern","warehouse_preshrink"].includes(task.task_kind))fail("请在产前准备页面由授权岗位派交");
         if (["completed", "cancelled"].includes(task.state)) fail("已结束任务不能补交接");
+        if(task.task_kind==='development_sewing'){
+          const receipt=(await sewingReceipts(client,[id])).get(id);
+          if(receipt){
+            await this.active(client,this.resource(task));
+            if(!isRootActor(actor)&&(receipt.assigneeId!==actor.actorId||
+              !await new DigitalProductionAccessPolicy(client).lockActiveRole(actor.actorId,task.required_role)))digitalForbidden();
+            // Different browser windows send different keys. Under the task lock the first receipt wins.
+            if(receipt.status==='received')return {taskId:id};
+            if(receipt.status!=='waiting')fail('当前车板任务不能接收，请刷新后核对');
+          }
+        }
         await this.setConditionWithClient(client, actor, id, "handover_received", true, input.occurredAt, input.note);
         return { taskId: id };
       });
@@ -925,6 +937,8 @@ export class DigitalProductionTaskService {
     const taskConditions=prepared?.conditions.get(id)??[];
     const hasHandover=prepared?taskConditions.some(row=>row.condition_key==='handover_received')
      :Boolean((await db.query("SELECT 1 FROM digital_production_task_conditions WHERE task_id=$1 AND condition_key='handover_received'",[id])).rowCount);
+    const receipt=task.task_kind==='development_sewing'&&task.state==='pending'&&hasHandover
+     ?(prepared?.receipts??await sewingReceipts(db,[id])).get(id):undefined;
     const recordedPriority=prepared?prepared.priorities.get(id):(await db.query("SELECT payload->>'priority' AS priority FROM digital_production_task_events WHERE task_id=$1 AND event_kind='priority_changed' ORDER BY recorded_at DESC,event_id DESC LIMIT 1",[id])).rows[0]?.priority;
     const priority=recordedPriority==='urgent'?'urgent' as const:'normal' as const;
     const unmetConditions=retired?[]:await developmentTaskBlockers(db,task,canManage,false,prepared?{conditions:taskConditions,predecessors:prepared.predecessors.get(id)??[]}:undefined);
@@ -948,7 +962,7 @@ export class DigitalProductionTaskService {
     const responsibility=task.source_id?developmentResponsibilityWindow({...task,native_readiness:effective?.native_readiness},effective?.sla_basis?effective.entered_at:task.entered_at,effective?.sla_basis,effective?.responsibility_proof):null;
     const completion=task.source_id?await readTaskCompletionOccurrence(db,task,observed.now,completionContext):null;
     return { ...craftDisplay,...(effective?.timing_mode?{deadlineMode:effective.timing_mode as "duration"|"date_target"|"unlimited",...(effective.timing_mode==='date_target'?{deadlineExclusive:true}:{})}:{}),...(observed.scenarioId?{acceptanceBusinessNow:observed.now,...(effective?.sla_basis?{deadlineExclusive:effective.sla_basis.exclusive===true}:{})}:{}),...(responsibility?developmentClockReading(task.state,responsibility.at,effective):{}),unmetConditions, identity, priority,...(retired?{retiredRule:FACTORY_RECEIPT_RETIREMENT}:{}), taskId: id, orderId: task.production_order_id as string | null, sourceId: task.source_id as string | null, taskKind: task.task_kind as string, label: task.task_kind==='development_patch'?'退回补做':retired?`${currentPolicy.label}（已停用）`:craftDisplay.label,
-      ...(plannedTargets?{plannedTargets}:{}),currentPlanTargets,...(completion?{actualCompletion:completion}:{}),routeProgress: route, assigneeName: assignee, requiredRole: task.required_role, hasHandover, canManage:!retired&&canManage, canControl:!retired&&canControl, canCorrect:!retired&&( isDigitalLeader(actor) || isDigitalTechnicalManager(actor)),
+      ...(plannedTargets?{plannedTargets}:{}),currentPlanTargets,...(completion?{actualCompletion:completion}:{}),routeProgress: route, assigneeName: assignee, requiredRole: task.required_role, hasHandover,...(receipt?{awaitingSewingReceipt:receipt.status==='waiting'}:{}), canManage:!retired&&canManage, canControl:!retired&&canControl, canCorrect:!retired&&( isDigitalLeader(actor) || isDigitalTechnicalManager(actor)),
       assigneeId: task.assignee_id as string | null, state: (factoryQc&&task.state==='completed'&&!factoryQc.complete?'ready':task.state) as DigitalTaskState, routeVersion: task.route_version as number, occurrence: task.occurrence as number,
       enteredAt: responsibility?responsibility.at:iso(effective?.sla_basis?effective.entered_at:task.entered_at), recordedAt: iso(task.created_at)!, completedAt: factoryQc?factoryQc.complete&&factoryQc.checks.every(c=>c.completedAt)?new Date(Math.max(...factoryQc.checks.map(c=>Date.parse(c.completedAt!)))).toISOString():null:iso(task.completed_at), paused,
       dueAt: retired||responsibility&&!responsibility.at?null:iso(effective?.due_at ?? null), warningAt: retired||responsibility&&!responsibility.at?null:iso(effective?.warning_at ?? null), slaHours: retired||currentPolicy.sla_seconds === null ? null : Number(currentPolicy.sla_seconds) / 3600,

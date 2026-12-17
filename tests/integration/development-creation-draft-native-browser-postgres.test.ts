@@ -1,3 +1,4 @@
+import {DigitalProductionNotificationService} from '../../apps/api/src/production-platform/notification-service.js';
 import { releaseMigrations, releaseSqlUrl } from '../helpers/release-history.mjs';
 import {MemberModuleBindingService} from '../../apps/api/src/access/member-module-binding-service.js';
 import {acceptNativeCraftSample,exerciseDevelopmentSlaNative} from '../helpers/development-sla-native-fixture.js';
@@ -170,7 +171,42 @@ async function boardOutputSteps(h:BoardOutputBrowser,sourceId:string,round:numbe
    if(transfer&&transfer.state!=='completed')await execution.route(clerk,sourceId,{...routeBase,result:'通过',taskId:transfer.taskId},randomUUID());
   }
   const sewing=await task('development_sewing');
-  if(printing&&sewing.state==='pending')await tasks.handover(worker,sewing.taskId,{note:'TEST 车板实际收件'},randomUUID());
+  if(printing){
+   const id=sewing.taskId,provider=new DigitalProductionNotificationService(h.db);
+   const mine=async()=>(await provider.todos(worker)).filter(t=>t.todoId===id);
+   expect(sewing.state).toBe('pending');
+   expect(await mine()).toMatchObject([{taskTitle:'车板待接收',route:{entityId:id}}]);
+   expect(await provider.todo(worker,id)).toMatchObject({taskTitle:'车板待接收'});
+   const supervisor=h.f.people['pattern-room-supervisor']!;
+   expect(await provider.todo(supervisor,id)).toBeNull();
+   await expect(tasks.handover(supervisor,id,{note:''},randomUUID())).rejects.toMatchObject({statusCode:404});
+   const board=await h.open(supervisor.actorId,1440,{},'/ui/digital-pattern-room');
+   try{
+    await board.page.locator('.pattern-task-card').filter({hasText:'待师傅接收'}).waitFor();
+    const page=workerTab.page;
+    await page.goto(h.base+'/ui/my-tasks');
+    await page.getByText('车板待接收',{exact:true}).first().click();
+    await page.waitForURL('**/*task='+id+'*');
+    await page.getByText(/收到裁片后，由当前车板师傅在本任务确认接收/).first().waitFor();
+    expect(await page.locator('input[name=note]').count()).toBe(0);
+    const response=page.waitForResponse(r=>r.url().endsWith('/tasks/'+id+'/handover')&&r.request().method()==='POST');
+    await page.getByRole('button',{name:'确认接收',exact:true}).click();
+    expect((await response).status()).toBe(200);
+    await page.getByText('实际接收已登记',{exact:true}).waitFor();
+    const receipts=async()=>(await h.db.query(`SELECT event_id,occurred_at,actor_id FROM digital_production_task_events
+     WHERE task_id=$1 AND event_kind='condition' AND payload->>'condition'='handover_received'`,[id])).rows;
+    const first=await receipts();
+    expect(first).toMatchObject([{actor_id:worker.actorId}]);
+    // Another window has its own command key. The first receipt must remain authoritative.
+    await tasks.handover(worker,id,{note:'TEST 车板实际收件'},randomUUID());
+    expect(await receipts()).toEqual(first);
+    expect(await task('development_sewing')).toMatchObject({taskId:id,state:'ready',enteredAt:sewing.enteredAt,dueAt:sewing.dueAt});
+    expect(await mine()).toMatchObject([{taskTitle:'开发车板',route:{entityId:id}}]);
+    await board.page.reload();
+    await board.page.locator('.pattern-task-card').filter({hasText:'做车缝'}).waitFor();
+    expect(await board.page.getByText('待师傅接收',{exact:true}).count()).toBe(0);
+   }finally{await board.close();}
+  }
   const photo=await h.f.image(worker);await execution.recordUploadPurpose(worker,sourceId,photo,'车板成果',sewing.taskId);
   await send(workerTab,'/route',{...routeBase,taskId:sewing.taskId,attachmentIds:[photo]});
   expect((await native.get(root,nativeLink.order_id)).status).toBe('pending_confirmation');
