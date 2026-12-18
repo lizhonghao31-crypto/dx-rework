@@ -1,56 +1,68 @@
 {
   "version": 1,
   "base": "ebfba831703edb7a22341b5d742388ab6f37e6d9",
-  "sourceFingerprint": "5aed5c925ce421a953f5a0023f379efd1968c2ce879eab2bad818d55fb5733b5",
+  "sourceFingerprint": "725d883193087e7502fedafcdf39fc2f175981a5b00b57e544d253a808706e53",
   "risk": "full",
   "checks": [
     {
       "id": "unit",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/instruction-command-receipt.test.ts tests/unit/instruction-command-receipts.test.ts tests/unit/instruction-recovery-state.test.ts tests/unit/instruction-source-review.test.ts tests/unit/doc03-instruction-validation.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/sync/unit.json",
-      "testedHead": "140d192a81cc374cf77da63ec4a171de1ce75e6d",
-      "sourceFingerprint": "5aed5c925ce421a953f5a0023f379efd1968c2ce879eab2bad818d55fb5733b5",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/instruction-command-receipt.test.ts tests/unit/instruction-command-receipts.test.ts tests/unit/instruction-recovery-state.test.ts tests/unit/instruction-source-review.test.ts tests/unit/doc03-instruction-validation.test.ts tests/unit/responsibility-queue-refresh.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/sync/unit.json",
+      "testedHead": "79ee9deb5a1114e4a42553ac36b3a8e1adbe1278",
+      "sourceFingerprint": "d85ef9c8b86e571810b8f4702602399f8fcf21df14e6bfe92d5c5c71fb606091",
       "cwd": "/workspace/p9/sync-src",
-      "startedAt": "2026-12-18T14:21:05.078Z",
-      "endedAt": "2026-12-18T14:21:11.276Z",
+      "startedAt": "2026-12-18T14:46:43.962Z",
+      "endedAt": "2026-12-18T14:46:53.448Z",
       "exitCode": 0,
-      "passed": 42,
+      "passed": 46,
       "failed": 0,
       "skipped": 0,
       "log": "/workspace/p9/sync/unit.log",
-      "logSha256": "45bc0897420d82b3f5876a226d29e249d889fa535078dedb234118332f51037d",
+      "logSha256": "de6a1f72c1c26f8e9210a05913a5097d71ca5890a5544ff25658923f1b3844f3",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "39867ad5944d1d64d094a661e05ac15ad23ef77e42e67317c97f778e739b5838"
+          "sha256": "117c31988fc2935ef452d9a725c31fbd7be3c315025be2e732173eccce9b065c"
         }
       ],
-      "context": "Node 22.22.2，使用隔离环境，无现场操作。原始文档保留与接入新开发资料，稳定行和逐款色格合并，删行与图片冲突，尺寸单位变更，原回执与恢复。"
+      "context": "Node 22.22.2，使用隔离环境，无现场操作。原始文档保留与接入新开发资料，稳定行和逐款色格合并，删行与图片冲突，尺寸单位变更，原回执与恢复。 原页面刷新规则及轻量提醒检查。",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "scripts",
+        "tests/helpers",
+        "tests/unit",
+        "tests/acceptance",
+        "vitest.config.ts",
+        "package.json",
+        "package-lock.json"
+      ],
+      "inputFingerprint": "ee79d0df2a2c3cf7e2895b037e730f6613aac068b72f6b638945c3b0fc81eb9b"
     },
     {
-      "id": "browser",
+      "id": "entry",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts tests/integration/instruction-forecast-native-browser-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/sync/browser.json",
-      "testedHead": "140d192a81cc374cf77da63ec4a171de1ce75e6d",
-      "sourceFingerprint": "5aed5c925ce421a953f5a0023f379efd1968c2ce879eab2bad818d55fb5733b5",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts tests/integration/instruction-forecast-native-browser-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/sync/entry.json",
+      "testedHead": "9b6d1fa0867702df9703180829bbe00b9269b886",
+      "sourceFingerprint": "725d883193087e7502fedafcdf39fc2f175981a5b00b57e544d253a808706e53",
       "cwd": "/workspace/p9/sync-src",
-      "startedAt": "2026-12-18T14:21:27.989Z",
-      "endedAt": "2026-12-18T14:25:11.740Z",
+      "startedAt": "2026-12-18T14:48:57.164Z",
+      "endedAt": "2026-12-18T14:53:21.800Z",
       "exitCode": 0,
       "passed": 18,
       "failed": 0,
       "skipped": 0,
-      "log": "/workspace/p9/sync/browser.log",
-      "logSha256": "d318db0a80ee4758eb941e6132de77f0afc5d5bff7f1d4525dbbdbfad97989e4",
+      "log": "/workspace/p9/sync/entry.log",
+      "logSha256": "78c52016c44e7e10b8947069e08c016d8a5a1b08d69565be0a48c528d79c6e6d",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ea6726ab4a268ac9f1c8e1a4455ac32ef0229483556a6742cb2ff4cba877ab54"
+          "sha256": "847518e009417e12c1eb5c24b5ec6c574d43150e6b44cb81f94d6e89cbff9272"
         }
       ],
-      "context": "Node 22.22.2，使用隔离环境，无现场操作。隔离 PG16 和 Chromium。跟单原入口同时开两个页面，实办交叉保存、同格冲突、刷新后选择、现行与历史交期核对。原发布、时效申请、事务回退、回执重试、访问控制和图片读回。"
+      "context": "Node 22.22.2，使用隔离环境，无现场操作。隔离 PG16 和 Chromium。跟单原入口同时开两个页面，实办交叉保存、同格冲突、刷新后选择、现行与历史交期核对。原发布、时效申请、事务回退、回执重试、访问控制和图片读回。 核对前触发 focus、visibilitychange、online 均未请求，点核对更新后只读一次。"
     },
     {
       "id": "seed",
@@ -74,7 +86,21 @@
           "sha256": "b700ee5a7eb99b95e1e2174b1d438466ba195d3fd3d2bb8363f0d3798c9f1a0f"
         }
       ],
-      "context": "Node 22.22.2，使用隔离环境，无现场操作。隔离 PG16，原跟单先后读两次并首次保存核编号稳定，保留及采用新辅料后再保存仍为对应的纸样单耗。"
+      "context": "Node 22.22.2，使用隔离环境，无现场操作。隔离 PG16，原跟单先后读两次并首次保存核编号稳定，保留及采用新辅料后再保存仍为对应的纸样单耗。",
+      "inputPaths": [
+        "apps/api",
+        "apps/web/src/digital-development-editing.ts",
+        "packages",
+        "scripts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/helpers",
+        "tests/acceptance",
+        "vitest.business-chain.config.ts",
+        "vitest.config.ts",
+        "package.json",
+        "package-lock.json"
+      ],
+      "inputFingerprint": "6bbdcb5cb1e10fa5376a68702378679deac8770c40c66635045a918fc32515ea"
     }
   ],
   "rules": [
@@ -95,7 +121,8 @@
         "tests/unit/instruction-recovery-state.test.ts",
         "tests/integration/instruction-forecast-native-browser-postgres.test.ts",
         "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
-        "tests/integration/production-readiness-postgres.test.ts"
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/unit/responsibility-queue-refresh.test.ts"
       ],
       "initialization": "旧实现按整组采用新来源时丢失手填行和分类，新增同一用例先失败再修正。升级请求保留旧格式，浏览器按读取的来源版本重放原请求。 同一张首开制单的胸围 48 在两次读取时编号不同已复现，采用同来源版本内稳定编号。",
       "expectation": "不同格合并，同格及删除与编辑冲突待选择，不将旧尺码值自动带进新单位。来源过期保存和发布均拒绝。跨版历史显示发布时的原交期。原请求重试不重复发布，错依据不得冒充原提交。未部署，现场待验。",
@@ -115,7 +142,7 @@
       ],
       "checks": [
         "unit",
-        "browser",
+        "entry",
         "seed"
       ],
       "newTests": [
