@@ -26,6 +26,7 @@ try {
   assertAppliedMigrationHistory(history, expected);
   const applied = new Set(history.map(row => row.version));
   const pending = expected.filter(row => !applied.has(row.version));
+  const createdRoutines = new Set();
   for (const plan of pendingPlans(pending, source)) {
     const sql = readFileSync(`${source}/apps/api/migrations/${plan.version}.sql`);
     if (createHash('sha256').update(sql).digest('hex') !== plan.checksum) throw Error('Migration plan fingerprint drift');
@@ -43,11 +44,19 @@ try {
     }
     for (const routine of plan.functions ?? []) {
       const result = await client.query("SELECT pg_has_role(current_user,proowner,'USAGE') allowed FROM pg_proc WHERE oid=to_regprocedure($1)", [routine]);
+      // A 0240 upgrade creates the transfer routines earlier in this same
+      // maintenance window. Existing routines always require current ownership.
+      if (!result.rowCount && createdRoutines.has(routine)) continue;
       if (result.rows[0]?.allowed !== true) throw Error(`MIGRATION_PERMISSION_REQUIRED: function ${routine} owner; running service untouched`);
     }
     for (const language of plan.languages ?? []) {
       const result = await client.query("SELECT has_language_privilege(current_user,$1,'USAGE') allowed", [language]);
       if (result.rows[0]?.allowed !== true) throw Error(`MIGRATION_PERMISSION_REQUIRED: language ${language} USAGE; running service untouched`);
+    }
+    if (plan.version === '0241_release_recovery_structure' && plan.schema === 'public'
+      && plan.checksum === '8837ae8b1792f1016788cf6f3188c22e8b9f671a17e09be578d568b252ceda23') {
+      createdRoutines.add('public.sourcing_factory_remaining_lines(uuid,uuid)');
+      createdRoutines.add('public.guard_sourcing_factory_transfer_line()');
     }
   }
   process.stdout.write(JSON.stringify({ pending: pending.map(row => row.version), onlineAllowed: pending.length === 0, strategy: 'quiesce-backup-transactional-ddl' }) + '\n');

@@ -98,3 +98,56 @@ BEGIN
   RETURN NEW;
 END;
 $production_receipt$;
+
+-- Keep the greater of reported output and effective warehouse receipts for
+-- each execution and PO. The quantities overlap. Do not create a report.
+CREATE OR REPLACE FUNCTION sourcing_factory_remaining_lines(case_id uuid,decision_id uuid)
+RETURNS TABLE("position" integer,planned_quantity integer,completed_quantity integer,quantity integer) LANGUAGE sql STABLE AS $$
+ SELECT line.position,line.quantity,retained.units,GREATEST(line.quantity-retained.units,0)::integer
+ FROM sourcing_production_orders production
+ CROSS JOIN LATERAL (SELECT sourcing_factory_execution_basis(case_id,decision_id) AS id) basis
+ CROSS JOIN LATERAL sourcing_factory_execution_lines(production.production_order_id,basis.id) line
+ CROSS JOIN LATERAL (
+   SELECT GREATEST(line.completed_quantity,
+     LEAST(line.quantity,COALESCE(sum(COALESCE(correction.actual_quantity,receipt.actual_quantity)),0)))::integer AS units
+   FROM sourcing_production_receipt_links original
+   JOIN receiving_receipts receipt USING(receipt_id)
+   JOIN receiving_batches batch ON batch.receiving_batch_id=receipt.receiving_batch_id AND batch.deleted_at IS NULL
+   JOIN cutting_orders cut ON cut.cutting_order_id=receipt.cutting_order_id
+     AND cut.sourcing_case_id=case_id AND cut.sourcing_line_position=line.position
+   LEFT JOIN LATERAL (
+     SELECT actual_quantity FROM receiving_receipt_corrections
+     WHERE receipt_id=receipt.receipt_id ORDER BY created_at DESC,correction_id DESC LIMIT 1
+   ) correction ON true
+   WHERE original.production_order_id=production.production_order_id
+     AND COALESCE(original.factory_decision_id,production.sourcing_decision_id)=basis.id
+     AND EXISTS (
+       SELECT 1 FROM digital_production_child_lines actual
+       JOIN digital_production_child_lines cutting USING(production_order_id,line_id)
+       JOIN digital_production_child_links execution USING(production_order_id)
+       WHERE actual.module='receiving' AND actual.child_id=receipt.receipt_id
+         AND cutting.module='cutting' AND cutting.child_id=cut.cutting_order_id
+         AND execution.module='production' AND execution.child_id=production.production_order_id
+     )
+ ) retained
+ WHERE production.sourcing_case_id=case_id
+ UNION ALL
+ SELECT line.position,line.quantity,0,line.quantity FROM current_sourcing_case_lines line
+ WHERE line.sourcing_case_id=case_id AND NOT EXISTS(SELECT 1 FROM sourcing_production_orders WHERE sourcing_case_id=case_id);
+$$;
+
+CREATE OR REPLACE FUNCTION guard_sourcing_factory_transfer_line() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE transfer sourcing_production_factory_transfers%ROWTYPE; expected record;
+BEGIN
+ SELECT * INTO transfer FROM sourcing_production_factory_transfers WHERE factory_decision_id=NEW.factory_decision_id;
+ PERFORM 1 FROM sourcing_production_orders WHERE production_order_id=transfer.production_order_id FOR UPDATE;
+ SELECT line.* INTO expected FROM sourcing_production_orders production
+ CROSS JOIN LATERAL sourcing_factory_remaining_lines(production.sourcing_case_id,transfer.from_decision_id) line
+ WHERE production.production_order_id=transfer.production_order_id AND line.position=NEW.position;
+ IF expected.position IS NULL OR NEW.retained_quantity IS DISTINCT FROM expected.completed_quantity
+ OR NEW.retained_quantity+NEW.transferred_quantity IS DISTINCT FROM expected.planned_quantity
+ OR NOT (NEW.transferred_quantity=0 OR EXISTS(SELECT 1 FROM sourcing_decision_lines line
+   WHERE sourcing_decision_id=NEW.factory_decision_id AND position=NEW.position AND quantity=NEW.transferred_quantity))
+ THEN RAISE EXCEPTION 'factory allocation must preserve completed quantities by stable source position' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END $$;

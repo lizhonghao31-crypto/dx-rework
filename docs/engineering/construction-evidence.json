@@ -1,32 +1,32 @@
 {
   "version": 1,
   "base": "f2eba5e313527892830441ff88dd4ddb4f198f99",
-  "sourceFingerprint": "1f1616ed23a030caca9362734bf79ee26445821933e7552a3d854898d9ee8bd0",
+  "sourceFingerprint": "2d78de1b55c8c1859660c6dcb0cbdf8571d40b89cdde1bf0a093f796f5ef823c",
   "risk": "full",
   "checks": [
     {
       "id": "transfers",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-logistics-cockpit-postgres.test.ts -t keeps\\ received\\ quantities\\ separate\\|matches\\ shared\\ cutting\\ receipts\\|Acceptance\\ R5\\ rejects\\ missing\\ dispatch --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/wh/transfers.json",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-logistics-cockpit-postgres.test.ts -t retains\\ actual\\ unreported\\|does\\ not\\ double\\ count\\ original\\|keeps\\ received\\ quantities\\ separate\\|matches\\ shared\\ cutting\\ receipts\\|Acceptance\\ R5\\ rejects\\ missing\\ dispatch --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/wh/transfers.json",
       "testedHead": "f2eba5e313527892830441ff88dd4ddb4f198f99",
-      "sourceFingerprint": "1f1616ed23a030caca9362734bf79ee26445821933e7552a3d854898d9ee8bd0",
+      "sourceFingerprint": "2d78de1b55c8c1859660c6dcb0cbdf8571d40b89cdde1bf0a093f796f5ef823c",
       "cwd": "/workspace/p9/wh-src",
-      "startedAt": "2026-12-18T03:57:43.330Z",
-      "endedAt": "2026-12-18T03:58:36.154Z",
+      "startedAt": "2026-12-18T04:05:14.525Z",
+      "endedAt": "2026-12-18T04:06:12.758Z",
       "exitCode": 0,
-      "passed": 3,
+      "passed": 5,
       "failed": 0,
       "skipped": 15,
       "log": "/workspace/p9/wh/transfers.log",
-      "logSha256": "0da761b7470bcf5eda5c2c1d400417aab874c1931b00a9b524603e628410b0be",
+      "logSha256": "3deba75161f220d1836f2205161eab4b75cb687c88908fcdf7e25d84709041fa",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "c84001f243dbd009a080cad2f4be705fbe1197068afe603f366d2b4fadd39994"
+          "sha256": "f11b7a91e57fd158e4b9317f230c11c93d22e33dd78c63b77be79369ae6d6735"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。同裁单转厂双执行的有无发货对照。实际发厂后分两批收齐，批次质检并装箱，拒绝错误工厂、错单、无实际发厂、越权和重复提交。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。同裁单转厂双执行的有无发货对照。实际发厂后分两批收齐，批次质检并装箱，拒绝错误工厂、错单、无实际发厂、越权和重复提交。先收货后转厂时，实收与已报完工按同一执行和 PO 去重，旧厂保留 280 件，新厂 220 件按 6 元计 1320 元。"
     },
     {
       "id": "browser",
@@ -34,20 +34,20 @@
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-board-native-browser-postgres.test.ts -t receives\\ two\\ warehouse\\ lots\\|opens\\ the\\ actual\\ pending\\ factory\\ scope --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/wh/browser.json",
       "testedHead": "f2eba5e313527892830441ff88dd4ddb4f198f99",
-      "sourceFingerprint": "1f1616ed23a030caca9362734bf79ee26445821933e7552a3d854898d9ee8bd0",
+      "sourceFingerprint": "2d78de1b55c8c1859660c6dcb0cbdf8571d40b89cdde1bf0a093f796f5ef823c",
       "cwd": "/workspace/p9/wh-src",
-      "startedAt": "2026-12-18T03:57:57.120Z",
-      "endedAt": "2026-12-18T03:58:37.985Z",
+      "startedAt": "2026-12-18T04:05:34.917Z",
+      "endedAt": "2026-12-18T04:06:20.677Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 8,
       "log": "/workspace/p9/wh/browser.log",
-      "logSha256": "0f711cc34cf805e4a06b7ebfca1708d56ee6c981f5e4aa58d68aab9b322a0276",
+      "logSha256": "013510dbadaf3ad18678e5e3825ff9800acb27c96e3371a71f38632b71a6be06",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "30029dd27843c5b862b4fe824deeed641f469f613b047d167c462fef0caf8dde"
+          "sha256": "cf95caf383c8cfce3fc36f0707a45423a57d0fd0331c17cad29fd3622225f949"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。Chromium 原仓库工作台进待收货，实际两次提交、返回核余量，未报发货与已报发货各跑一次。"
@@ -64,7 +64,10 @@
         "apps/api/src/sourcing/production-closure-service.ts",
         "apps/web/src/receiving-page.tsx",
         "apps/web/src/pending-receiving-board.tsx",
-        "apps/api/migrations/0241_release_recovery_structure.sql"
+        "apps/api/migrations/0241_release_recovery_structure.sql",
+        "apps/api/src/sourcing/factory-transfer-service.ts",
+        "apps/api/src/sourcing/sourcing-service.ts",
+        "scripts/deploy/check-main-maintenance-plan.mjs"
       ],
       "oldTests": [
         "tests/integration/receiving-board-native-browser-postgres.test.ts",
@@ -87,6 +90,7 @@
         "apps/web/src/production-closure-ui.tsx",
         "packages/contracts/src/production-closure.ts",
         "scripts/deploy/acceptance-migration-requirements.json",
+        "scripts/deploy/check-main-maintenance-plan.mjs",
         "scripts/deploy/main-maintenance-plans.json",
         "tests/integration/factory-logistics-cockpit-postgres.test.ts",
         "tests/integration/receiving-board-native-browser-postgres.test.ts",
@@ -110,7 +114,7 @@
       "action": "added",
       "kind": "migration",
       "symbols": [],
-      "behavior": "替换强制关联发货单的外键，保留生产订单外键及转厂外键。原触发器增加按原仓库发厂核实执行工厂、裁单及 PO 的路径，不回填历史。"
+      "behavior": "替换强制关联发货单的外键，保留生产订单外键及转厂外键。原触发器增加按原仓库发厂核实执行工厂、裁单及 PO 的路径，不回填历史。转厂保留同一执行、同一 PO 已收与已报的较大值，不重复计量。保留原单价及未收余量计算。"
     },
     {
       "path": "apps/api/src/platform/migration-manifest.json",
@@ -126,7 +130,7 @@
       "symbols": [
         "admitNativeReceipt"
       ],
-      "behavior": "原仓库发厂、裁单、执行分厂和剩余待收范围校验，去除发货前提。"
+      "behavior": "原仓库发厂、裁单、执行分厂和剩余待收范围校验，去除发货前提。在重新读取可收余额前锁定原生产订单，与转厂共用。"
     },
     {
       "path": "apps/api/src/receiving/native-receipt-qualification.ts",

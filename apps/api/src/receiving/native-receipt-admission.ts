@@ -45,6 +45,9 @@ export async function admitNativeReceipt(db:PoolClient,input:NativeInput):Promis
  await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',[`cutting:${input.cuttingOrderId}`]);
  await db.query('SELECT production_order_id FROM digital_production_orders WHERE production_order_id=$1 FOR UPDATE',[root.id]);
  await assertWholeOrderActive(db,'order',root.id);
+ // Serialize against factoryTransferLines before reading the balance.
+ await db.query(`SELECT p.production_order_id FROM sourcing_production_orders p
+   JOIN cutting_orders cut USING(sourcing_case_id) WHERE cut.cutting_order_id=$1 FOR UPDATE OF p`,[input.cuttingOrderId]);
  const actual=Date.parse(input.receivedAt);
  const matches=(await pendingReceivingForAuthorizedOrders(db,[root.id])).filter(row=>
   row.identity.cuttingOrderId===input.cuttingOrderId&&(!input.productionOrderId||row.identity.productionId===input.productionOrderId)&&
