@@ -34,20 +34,31 @@ describe("0244 existing Acceptance update", () => {
     }
   });
 
-  it("allows only the reviewed Vitest fixture files in the deployed candidate", () => {
+  it("accepts the installed pre-fix launcher and refuses unknown predecessors", () => {
+    const check = tool.slice(tool.indexOf(" [[ $prior =="), tool.indexOf(" if [[ ! -e $store/$prior.entry"));
+    const probe = (sha: string) => spawnSync("bash", ["-ec", 'prior="$1"\n' + check, "--", sha]).status;
+    expect(probe("265d7a2fb6cbd4c8b553c93b41935b0ade25d9566cd9eaaed8b0c334846c66fd")).toBe(0);
+    expect(probe("0".repeat(64))).not.toBe(0);
+  });
+
+  it("requires both reviewed Vitest blobs and blocks any unreviewed root config", () => {
     const rules = tool.slice(tool.indexOf("while read -r path;do"), tool.indexOf('[[ $(git_remote rev-parse "$B:scripts/'));
-    const probe = (diff: string, override = "") => spawnSync("bash", ["-ec",
-      'B=candidate; changes="$1"; git_remote(){ case "$2" in\n' +
-      'candidate:vitest.config.ts) echo "${OVERRIDE:-c8b16a51c511b32a2a92003817fa02f46c57a578}";;\n' +
-      'candidate:vitest.business-chain.config.ts) echo "${OVERRIDE:-0f2a817a889f3730c94aa1046a9408d66bccddde}";;\n' +
-      '*) return 1;; esac; }\n' + rules, "--", diff,
-    ], { encoding: "utf8", env: { ...process.env, OVERRIDE: override } });
     const files = ["vitest.config.ts", "vitest.business-chain.config.ts"];
+    const probe = (diff: string, changed = "") => spawnSync("bash", ["-euc",
+      'B=candidate; changes="$1"; changed="$2"; git_remote(){\n' +
+      'if [[ "$2" == "candidate:$changed" ]]; then echo unreviewed; return; fi\n' +
+      'case "$2" in\n' +
+      'candidate:vitest.config.ts) echo c8b16a51c511b32a2a92003817fa02f46c57a578;;\n' +
+      'candidate:vitest.business-chain.config.ts) echo 0f2a817a889f3730c94aa1046a9408d66bccddde;;\n' +
+      '*) return 1;; esac; }\n' + rules, "--", diff, changed,
+    ], { encoding: "utf8" });
     expect(probe(files.join("\n")).status).toBe(0);
     for (const file of files) {
-      const rejected = probe(file, "unreviewed");
-      expect(rejected.status).not.toBe(0);
-      expect(rejected.stdout).toContain("STOP maintenance review required: " + file);
+      for (const changed of files) {
+        const rejected = probe(file, changed);
+        expect(rejected.status).not.toBe(0);
+        expect(rejected.stdout).toContain("STOP unreviewed test config");
+      }
     }
     expect(probe("vitest.unreviewed.config.ts").status).not.toBe(0);
   });
