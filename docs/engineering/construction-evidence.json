@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "032829cd003452419dc93f4e1cc621a223e3dcc6",
-  "sourceFingerprint": "07d3d7cd1fb80c1d970b1f15b110b55cb66e03482a33443c49e967574af62e27",
+  "sourceFingerprint": "b67f8affe846440a76ca997cb25eee69da591ecc5e2e9d9c87723fb4f6279214",
   "risk": "full",
   "checks": [
     {
@@ -9,21 +9,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t C2\\ G2\\ numbered\\ preorder\\ native\\ entry\\ resumes\\ an\\ unnumbered\\ draft.\\ recovers\\ preorder\\ publication\\ and\\ formally\\ confirms\\ the\\ same\\ numbered\\ source\\|fixed\\ timeline\\ choices\\ through\\ the\\ original\\ production\\ App\\ and\\ AuthService\\ saves\\ the\\ actual\\ chosen\\ craft\\ order\\ as\\ a\\ native\\ draft\\ and\\ restores\\ it\\ at1165px\\|preorder\\ material\\ investment\\ on\\ the\\ original\\ signed\\ App\\ lets\\ the\\ actual\\ merchandiser\\ enter\\ from\\ My\\ Tasks.\\ save\\ real\\ procurement\\ and\\ keep\\ the\\ draft\\ unpublished\\ and\\ untimed\\|preorder\\ material\\ investment\\ on\\ the\\ original\\ signed\\ App\\ converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard\\ and\\ keeps\\ its\\ handover.\\ procurement.\\ attachments\\ and\\ time --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/a/native.json",
-      "testedHead": "dc7f29b6b42ff4d0620641ec9c59c7aa4241699b",
-      "sourceFingerprint": "07d3d7cd1fb80c1d970b1f15b110b55cb66e03482a33443c49e967574af62e27",
+      "testedHead": "0bb59a377bfd577fce08161b8d49f17db7b757a7",
+      "sourceFingerprint": "b67f8affe846440a76ca997cb25eee69da591ecc5e2e9d9c87723fb4f6279214",
       "cwd": "/workspace/p9/src",
-      "startedAt": "2026-12-18T04:36:40.603Z",
-      "endedAt": "2026-12-18T04:38:52.183Z",
+      "startedAt": "2026-12-18T05:10:41.342Z",
+      "endedAt": "2026-12-18T05:12:44.486Z",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
       "skipped": 64,
       "log": "/workspace/p9/a/native.log",
-      "logSha256": "380e51f2215f8b47d3e9e9faca1ca6561689b3494b200b833577e3d9896ed098",
+      "logSha256": "04d5e1602b3ec277359d57d903db06c7ca9ffb0234bdb1fbabf6802e359bd239",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "c70b5f54cfe68b4a8474158042f06ab6d55a05e8e4a7e451230325c4335f93e6"
+          "sha256": "04f87c87e9143057e9c44e586af9ff55639100f440ab22e91ac4f7069a24fc8c"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。Chromium 原始建单、草稿恢复、预投料、转正式与接手，过滤其余未映射用例。"
@@ -90,41 +90,41 @@
           "sha256": "6e30b5312965fe11aeb8714477d40194e1b410d5740d448594196c97722dc570"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。上衣与裤子长表分两单编辑后重开，逐项核对全部内容，去除原空日期别名，保留两条不同客户交期。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。上衣与裤子长表分两单编辑后重开，逐项核对全部内容，去除原空日期别名，保留两条不同客户交期。",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "scripts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/acceptance",
+        "tests/helpers",
+        "vitest.business-chain.config.ts"
+      ],
+      "inputFingerprint": "f559a6feb03b9550b8f280b40ab9ab6e333303fab535b0520fd6135d67d5e645"
     },
     {
       "id": "timelines",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/fixed-timeline-postgres.test.ts -t runs\\ two\\ independent\\ native\\ craft\\|retains\\ frozen\\ standards\\|keeps\\ planning\\ duration\\ separate --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/a/timelines.json",
-      "testedHead": "dc7f29b6b42ff4d0620641ec9c59c7aa4241699b",
-      "sourceFingerprint": "4e7d36eb23a23d57b1297130ab9ca2aa65f2925bbead349dfd0de39309fe9b05",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/fixed-timeline-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/a/timelines.json",
+      "testedHead": "0bb59a377bfd577fce08161b8d49f17db7b757a7",
+      "sourceFingerprint": "b67f8affe846440a76ca997cb25eee69da591ecc5e2e9d9c87723fb4f6279214",
       "cwd": "/workspace/p9/src",
-      "startedAt": "2026-12-18T04:35:49.228Z",
-      "endedAt": "2026-12-18T04:36:24.106Z",
+      "startedAt": "2026-12-18T05:10:41.208Z",
+      "endedAt": "2026-12-18T05:11:43.403Z",
       "exitCode": 0,
-      "passed": 3,
+      "passed": 15,
       "failed": 0,
-      "skipped": 12,
+      "skipped": 0,
       "log": "/workspace/p9/a/timelines.log",
-      "logSha256": "fe8b8a8244bd047074450e901c07d4d2d8b262cc6590d8b882fc8430c99d1920",
+      "logSha256": "cf0a6d43d7940531ac6ea8b173ebbd39d21dac5007bcb13572b23d4a395b2bb2",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "2c8a5a204219070cec1647aa1ad525ee9b0e96585f83dd7c1d612fdbc6ba4d43"
+          "sha256": "1aa4a4886e0880da0d011ccc8d4fdd3b1dc3109453ff9ec43336020eb41ecbb6"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原 0280 历史样本补齐原始 0284 及 0286 所需结构，沿用未纳入计时的原数据，技术工序与冻结计划断言不变。",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "scripts",
-        "tests/helpers",
-        "tests/acceptance",
-        "vitest.business-chain.config.ts",
-        "tests/integration/fixed-timeline-postgres.test.ts"
-      ],
-      "inputFingerprint": "348556281fc53aa607e9217584b370f48a6acef2c3bf40f53bbd7d6689818da1"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。历史排程保留无计划版本表的先决条件，原 0286 只取两列与主体表，整组核工艺、审批、故障重试和时效。"
     },
     {
       "id": "prodcheck",

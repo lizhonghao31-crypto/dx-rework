@@ -61,9 +61,13 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await applyOrderMerchandiserFixture(f.db,true);
   await f.db.query(await readFile(releaseSqlUrl('0281_fixed_timeline_adoptions.sql'),'utf8'));
   await f.db.query(await readFile(releaseSqlUrl('0282_journey_fixed_progress_selectors.sql'),'utf8'));
-  // Current sewing reads distinguish unmanaged historical sources. Keep them unmanaged.
-  await f.db.query(await readFile(releaseSqlUrl('0284_order_time_plan_versions.sql'),'utf8'));
-  await f.db.query(await readFile(releaseSqlUrl('0286_order_time_requests.sql'),'utf8'));
+  // The sewing reader needs subject eligibility only. This legacy worker
+  // must still run without plan versions or the request subsystem.
+  const requests=await readFile(releaseSqlUrl('0286_order_time_requests.sql'),'utf8');
+  const boundary=requests.indexOf('CREATE TABLE digital_order_time_requests (');
+  if(boundary<0||!requests.slice(0,boundary).includes('CREATE TABLE digital_order_time_subjects ('))
+   throw Error('Missing original subject eligibility DDL');
+  await f.db.query(requests.slice(0,boundary));
   // The old timeline schema is intentional, but its terminal-dispatch cases
   // still use the current original approval and contract generation service.
   await f.db.query(await readFile(releaseSqlUrl('0316_sourcing_contract_generation_attempts.sql'),'utf8'));
