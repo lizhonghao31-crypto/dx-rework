@@ -664,5 +664,31 @@
     ],
     "onlineCompatible": false,
     "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0245_warehouse_receipt_dispatch",
+    "checksum": "40f444de3a15cf79fc97a60a64f547b186949a00fa77fd24ad0ddfe2211c6090",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "schema": "public",
+    "tables": [
+      "public.sourcing_production_receipt_links",
+      "public.sourcing_production_orders",
+      "public.receiving_receipt_corrections"
+    ],
+    "triggerTables": [
+      "public.sourcing_production_receipt_links",
+      "public.receiving_receipt_corrections"
+    ],
+    "functions": [
+      "public.guard_sourcing_production_receipt_link()",
+      "public.guard_sourcing_factory_transfer_line()",
+      "public.sourcing_factory_remaining_lines(uuid,uuid)"
+    ],
+    "languages": [
+      "plpgsql",
+      "sql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
   }
 ]

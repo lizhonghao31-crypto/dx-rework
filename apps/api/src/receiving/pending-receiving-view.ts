@@ -50,7 +50,7 @@ export function parsePendingReceivingIdentity(raw:string):[string,string,string|
 export async function pendingReceivingSelection(db:DB,identity:NonNullable<ReturnType<typeof parsePendingReceivingIdentity>>){
  const [orderId,productionOrderId,factoryDecisionId,lineId,cuttingOrderId]=identity;
  const scope=(await pendingReceivingView(db,[orderId],{search:'',status:'open',page:1},JSON.stringify(identity))).items[0];
- if(!scope?.factoryShipmentRecorded||scope.balance.status==='unresolved'||scope.balance.remaining===null||scope.balance.remaining===0)return null;
+ if(!scope||scope.balance.status==='unresolved'||scope.balance.remaining===null||scope.balance.remaining===0)return null;
  const original=(await db.query<{style_no:string;actual_cut_count:number;receiving_batch_id:string|null;document_quantity:number|null;batch_count:number}>(`SELECT
    c.formal_style_no AS style_no,c.actual_cut_count::int,original.receiving_batch_id,original.document_quantity,original.batch_count
    FROM current_cutting_style_options c LEFT JOIN LATERAL (

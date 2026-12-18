@@ -11,10 +11,10 @@ export const NATIVE_RECEIVING_MANAGED_SQL=`(COALESCE((to_jsonb(o)->>'order_time_
 
 type Source={orderIds:readonly string[]}|{batchIds:readonly string[]}|{cutIds:readonly string[]};
 type Candidate={orderId:string;lineId:string;receiptId:string;batchId:string;cuttingId:string|null;quantityVersion:string;quantity:number;
- receivedAt:Date;nativeDay:string;productionId:string|null;factoryDecisionId:string|null;shippedOn:string|null;
+ receivedAt:Date;productionId:string|null;factoryDecisionId:string|null;
  cutVerified:boolean;receiptVerified:boolean};
 export type NativeReceiptException=Pick<Candidate,'receiptId'|'orderId'|'lineId'|'batchId'|'cuttingId'|'productionId'|'factoryDecisionId'|'quantityVersion'|'quantity'>&{
- reason:'原裁单、PO或工厂执行关联待核'|'没有早于本次实收的有效原仓库发厂'|'没有本次实收日期前的有效原工厂发回';
+ reason:'原裁单、PO或工厂执行关联待核'|'没有早于本次实收的有效原仓库发厂';
 };
 
 export async function nativeExceptionsForBatchGroup(db:Pick<PoolClient,'query'>,batchId:string){
@@ -44,11 +44,9 @@ export async function readNativeReceiptExceptions(db:Pick<PoolClient,'query'>,so
   )
   SELECT ref.production_order_id AS "orderId",ref.line_id AS "lineId",receipt.receipt_id AS "receiptId",
    receipt.receiving_batch_id AS "batchId",receipt.cutting_order_id AS "cuttingId",receipt.received_at AS "receivedAt",
-   (receipt.received_at AT TIME ZONE 'Asia/Shanghai')::date::text AS "nativeDay",
    coalesce(correction.correction_id,receipt.receipt_id)::text AS "quantityVersion",
    coalesce(correction.actual_quantity,receipt.actual_quantity)::int AS "quantity",
    execution.child_id AS "productionId",original.factory_decision_id AS "factoryDecisionId",
-   shipment.shipped_on::text AS "shippedOn",
    EXISTS(SELECT 1 FROM digital_production_child_lines line WHERE line.module='cutting' AND line.child_id=receipt.cutting_order_id
     AND line.production_order_id=ref.production_order_id AND line.line_id=ref.line_id) AS "cutVerified",
    EXISTS(SELECT 1 FROM digital_production_child_lines line WHERE line.module='receiving' AND line.child_id=receipt.receipt_id
@@ -62,8 +60,6 @@ export async function readNativeReceiptExceptions(db:Pick<PoolClient,'query'>,so
   LEFT JOIN sourcing_production_receipt_links original ON original.receipt_id=receipt.receipt_id
   LEFT JOIN digital_production_child_links execution ON execution.module='production' AND execution.child_id=original.production_order_id
    AND execution.production_order_id=ref.production_order_id
-  LEFT JOIN sourcing_production_shipments shipment ON shipment.production_order_id=execution.child_id
-   AND shipment.factory_decision_id IS NOT DISTINCT FROM original.factory_decision_id AND shipment.recorded_quantity>0
   WHERE ${NATIVE_RECEIVING_MANAGED_SQL}
   ORDER BY ref.production_order_id,ref.line_id,receipt.received_at,receipt.receipt_id`,[[...new Set(ids)]])).rows;
  if(!rows.length)return [];
@@ -79,8 +75,7 @@ export async function readNativeReceiptExceptions(db:Pick<PoolClient,'query'>,so
  return rows.flatMap(row=>{
   const start=firstDispatch.get(key(row,row.cuttingId,row.productionId));
   const reason:NativeReceiptException['reason']|null=!row.cuttingId||!row.productionId||!row.cutVerified||!row.receiptVerified?
-   '原裁单、PO或工厂执行关联待核':start===undefined||start>row.receivedAt.getTime()?'没有早于本次实收的有效原仓库发厂':
-   !row.shippedOn||row.shippedOn>row.nativeDay?'没有本次实收日期前的有效原工厂发回':null;
+   '原裁单、PO或工厂执行关联待核':start===undefined||start>row.receivedAt.getTime()?'没有早于本次实收的有效原仓库发厂':null;
   return reason?[{orderId:row.orderId,lineId:row.lineId,cuttingId:row.cuttingId,productionId:row.productionId,factoryDecisionId:row.factoryDecisionId,batchId:row.batchId,receiptId:row.receiptId,
    quantityVersion:row.quantityVersion,quantity:row.quantity,reason}]:[];
  });

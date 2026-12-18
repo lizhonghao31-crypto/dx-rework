@@ -1,3 +1,4 @@
+import {pendingReceivingForAuthorizedOrders} from '../receiving/pending-receiving-original-allocation.js';
 import type {TodoSelection,TodoSelectionKey} from '../todos/selection.js';
 import {todoContentToken} from '../todos/content-reads.js';
 import { hasWarehouseReceivingRole } from "@dx-rework/contracts";
@@ -136,6 +137,13 @@ export class ProductionClosureService {
    SELECT alert_id,$2 FROM sourcing_production_alerts WHERE alert_id=$1 AND resolved_at IS NULL ON CONFLICT DO NOTHING`,[id,actor.actorId]);
   return {read:true};
  }
+ // Only called after native admission locks the original cutting order,
+ // confirms its outstanding balance and links the same PO in this transaction.
+ async linkWarehouseReceipt(client:PoolClient,actor:TrustedActorContext,input:{productionOrderId:string;factoryDecisionId:string|null;receiptId:string;operationEventId:string}){
+  if(!this.warehouse(actor))fail("仅仓管可关联实际收货");
+  await client.query(`INSERT INTO sourcing_production_receipt_links(receipt_id,production_order_id,operation_event_id,factory_decision_id)
+    VALUES($1,$2,$3,$4)`,[input.receiptId,input.productionOrderId,input.operationEventId,input.factoryDecisionId]);
+ }
  async linkReceiptByCuttingOrder(client:PoolClient,actor:TrustedActorContext,input:{cuttingOrderId:string;receiptId:string;styleNo:string;operationEventId:string;receivedAt:string;productionOrderId?:string;factoryDecisionId?:string|null}) {
   if(!this.warehouse(actor))fail("仅仓管可关联实际收货");
   const matched=await client.query<{production_order_id:string;factory_decision_id:string|null;sourcing_line_position:number}>(`SELECT production.production_order_id,production.factory_decision_id,cutting.sourcing_line_position
@@ -166,10 +174,12 @@ export class ProductionClosureService {
  }
  private async receipts(ids:string[]):Promise<ProductionReceivingSummary[]> {
   if(!ids.length)return [];
-  const result=await this.database.query<{production_order_id:string;first_style_no:string;supplier_name_snapshot:string;contract_number:string;shipped_on:string;recorded_quantity:number;factory_decision_id:string|null;cutting_order_ids:string[]}>(`SELECT shipment.*,sourcing_current_first_style(production.sourcing_case_id) AS first_style_no,shipment.shipped_on::text,production.supplier_name_snapshot,
+  const result=await this.database.query<{production_order_id:string;first_style_no:string;supplier_name_snapshot:string;contract_number:string;shipped_on:string|null;recorded_quantity:number|null;factory_decision_id:string|null;cutting_order_ids:string[]}>(`SELECT production.production_order_id,production.factory_decision_id,shipment.recorded_quantity,sourcing_current_first_style(production.sourcing_case_id) AS first_style_no,shipment.shipped_on::text,production.supplier_name_snapshot,
    sourcing_contract_display_number(production.sourcing_contract_document_id,production.contract_number) AS contract_number,
    ARRAY(SELECT cutting.cutting_order_id FROM cutting_orders cutting JOIN sourcing_factory_execution_lines(production.production_order_id,production.sourcing_decision_id) allocation ON allocation.position=cutting.sourcing_line_position AND allocation.quantity>0 WHERE cutting.sourcing_case_id=production.sourcing_case_id) AS cutting_order_ids
-   FROM sourcing_production_shipments shipment JOIN sourcing_production_factory_orders production ON production.production_order_id=shipment.production_order_id AND production.factory_decision_id IS NOT DISTINCT FROM shipment.factory_decision_id WHERE shipment.production_order_id=ANY($1::uuid[])`,[ids]);
+   FROM sourcing_production_factory_orders production LEFT JOIN sourcing_production_shipments shipment
+    ON production.production_order_id=shipment.production_order_id AND production.factory_decision_id IS NOT DISTINCT FROM shipment.factory_decision_id
+   WHERE production.production_order_id=ANY($1::uuid[]) AND ${productionNotExcluded}`,[ids]);
   const receipts=await this.database.query<{production_order_id:string;receipt_id:string;receiving_batch_id:string;actual_quantity:number;received_at:Date;archived:boolean;factory_decision_id:string|null}>(`SELECT link.production_order_id,link.factory_decision_id,receipt.receipt_id,receipt.receiving_batch_id,
    COALESCE(correction.actual_quantity,receipt.actual_quantity)::integer AS actual_quantity,receipt.received_at,batch.deleted_at IS NOT NULL AS archived
    FROM sourcing_production_receipt_links link JOIN receiving_receipts receipt USING(receipt_id) JOIN receiving_batches batch USING(receiving_batch_id)
@@ -186,6 +196,23 @@ export class ProductionClosureService {
   if(!this.warehouse(actor))fail("仅仓管可查看预期回货");
   const q=input.q?.trim()??"",page=input.page??1;if(q.length>100||!Number.isInteger(page)||page<1||page>100000)fail("回货筛选无效",400);
   if(input.cuttingOrderId&&!z.string().uuid().safeParse(input.cuttingOrderId).success)fail("裁剪单编号无效",400);
+  // The original cut picker must also offer unreported transfers. Use
+  // the same actual dispatch and remaining quantity as the pending board.
+  if(input.cuttingOrderId && (await this.database.query("SELECT to_regclass('digital_production_child_links') AS relation")).rows[0]?.relation){
+   const roots=await this.database.query<{production_order_id:string}>(`SELECT production_order_id FROM digital_production_child_links
+     WHERE module='cutting' AND child_id=$1`,[input.cuttingOrderId]);
+   const scopes=(await pendingReceivingForAuthorizedOrders(this.database,roots.rows.map(row=>row.production_order_id)))
+    .filter(row=>row.identity.cuttingOrderId===input.cuttingOrderId);
+   if(scopes.length){
+    const summaries=await this.receipts([...new Set(scopes.map(row=>row.identity.productionId))]);
+    const options=scopes.flatMap(row=>{
+     const item=summaries.find(s=>s.productionOrderId===row.identity.productionId&&s.factoryDecisionId===row.factoryDecisionId);
+     if(!item||row.balance.status!=='pending'||![item.firstStyleNo,item.supplierName].some(t=>t.toUpperCase().includes(q.toUpperCase())))return [];
+     return [{...item,cuttingOrderIds:[input.cuttingOrderId],expectedQuantity:row.expectedQuantity}];
+    });
+    return ProductionExpectedReceiptsSchema.parse({items:options.slice((page-1)*15,page*15),page,totalCount:options.length});
+   }
+  }
   const where=`FROM sourcing_production_shipments shipment JOIN sourcing_production_factory_orders production ON production.production_order_id=shipment.production_order_id AND production.factory_decision_id IS NOT DISTINCT FROM shipment.factory_decision_id
    WHERE ${productionNotExcluded}
    AND ($1='' OR EXISTS(SELECT 1 FROM sourcing_style_aliases alias WHERE alias.sourcing_case_id=production.sourcing_case_id AND alias.position=1 AND strpos(upper(alias.style_no),upper($1))>0) OR strpos(upper(production.supplier_name_snapshot),upper($1))>0)
@@ -203,6 +230,6 @@ export class ProductionClosureService {
   const visible=await this.database.query(`SELECT 1 FROM sourcing_production_factory_orders production JOIN sourcing_cases source_case USING(sourcing_case_id)
    WHERE ${productionVisibility.replace("sourcing_production_reporter_allowed($3,production.production_order_id)","sourcing_production_factory_reporter_allowed($3,production.production_order_id,production.factory_decision_id)")} AND production.production_order_id=$5 AND production.factory_decision_id IS NOT DISTINCT FROM $6::uuid`,[...productionVisibilityArgs(actor),id,factoryDecisionId]);
   if(!visible.rows[0])fail("订单不存在或不在负责范围内",404);
-  return {shipment:(await this.receipts([id])).find(s=>s.factoryDecisionId===factoryDecisionId)??null};
+  return {shipment:(await this.receipts([id])).find(s=>s.factoryDecisionId===factoryDecisionId&&(s.shippedOn!==null||s.receipts.length>0))??null};
  }
 }

@@ -975,6 +975,10 @@
     {
       "version": "0244_release_auxiliary_catalog_access",
       "checksum": "7a7eaab1e973b5288bca12b91f238e7a4dc6c80d1595ba6afd54e591f372fb3c"
+    },
+    {
+      "version": "0245_warehouse_receipt_dispatch",
+      "checksum": "40f444de3a15cf79fc97a60a64f547b186949a00fa77fd24ad0ddfe2211c6090"
     }
   ]
 }

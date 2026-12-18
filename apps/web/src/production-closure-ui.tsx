@@ -47,14 +47,14 @@ export function FactoryReceiptSelector({cuttingOrderId,shipment,onSelect,disable
  if(error)return <p role="alert">本次到货加工厂读取失败：{error}</p>;
  if(!items)return <p role="status">正在读取本裁单全部加工厂候选…</p>;
  if(!items.length||(items.length===1&&!items[0]?.factoryDecisionId))return null;
- return <label className="receiving-field">本次到货加工厂<SearchableSelect aria-label="本次到货加工厂" disabled={disabled} value={shipment?factoryReceiptKey(shipment):''} onChange={e=>onSelect(items.find(s=>factoryReceiptKey(s)===e.target.value)??null)}><option value="">请选择本次发货厂</option>{items.map(s=><option key={factoryReceiptKey(s)} value={factoryReceiptKey(s)}>{s.supplierName} · 合同 {s.contractNumber} · 已发 {s.expectedQuantity} 件</option>)}</SearchableSelect></label>;
+ return <label className="receiving-field">本次到货加工厂<SearchableSelect aria-label="本次到货加工厂" disabled={disabled} value={shipment?factoryReceiptKey(shipment):''} onChange={e=>onSelect(items.find(s=>factoryReceiptKey(s)===e.target.value)??null)}><option value="">请选择本次到货加工厂</option>{items.map(s=><option key={factoryReceiptKey(s)} value={factoryReceiptKey(s)}>{s.supplierName} · 合同 {s.contractNumber}{s.expectedQuantity===null?null:` · 应回 ${s.expectedQuantity} 件`}</option>)}</SearchableSelect></label>;
 }
 export function ProductionReceiptSummary({productionOrderId,refreshKey,factoryDecisionId}:{productionOrderId:string;factoryDecisionId?:string|null|undefined;refreshKey?:string|undefined}){
  const [data,setData]=useState<ProductionReceivingSummary|null>(null),[error,setError]=useState("");
  useEffect(()=>{const controller=new AbortController();void read(`orders/${productionOrderId}/receipts${factoryDecisionId?"?"+new URLSearchParams({factoryDecisionId}):""}`,z.object({shipment:ProductionReceivingSummarySchema.nullable()}),controller.signal)
   .then(result=>{setData(result.shipment);setError("");}).catch(e=>{if(!controller.signal.aborted)setError(e instanceof Error?e.message:"回货信息加载失败");});return()=>controller.abort();},[productionOrderId,refreshKey,factoryDecisionId]);
  if(error)return <p role="alert">{error}</p>;if(!data)return null;
- return <Surface className="sourcing-list-card"><h2>发货与实际回货</h2><p>{data.shippedOn} 已发货 · 首款 {data.firstStyleNo} · 预计 {data.expectedQuantity} 件</p>
+ return <Surface className="sourcing-list-card"><h2>发货与实际回货</h2><p>{data.shippedOn?`${data.shippedOn} 已发货 · `:null}首款 {data.firstStyleNo}{data.expectedQuantity===null?null:` · 预计 ${data.expectedQuantity} 件`}</p>
   <p>发货不代表仓库已收货。以下为仓库关联的实收记录；批次汇总调整仍以订单回货页面为准。</p>
   {data.receipts.length?data.receipts.map(r=><p key={r.receiptId}>{new Date(r.receivedAt).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai"})} · {r.pendingQualification?'原登记':'实收'} {r.actualQuantity} 件{r.archived?" · 批次已归档":r.pendingQualification?` · 待核，未计入有效实收 · ${r.pendingQualification}`:""}</p>):<p>尚无关联的实际收货记录。</p>}
  </Surface>;
