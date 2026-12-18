@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "ebfba831703edb7a22341b5d742388ab6f37e6d9",
-  "sourceFingerprint": "725d883193087e7502fedafcdf39fc2f175981a5b00b57e544d253a808706e53",
+  "sourceFingerprint": "75ab57e991c2b28a0e70123c83da90b934f67379828c1fe0b35b1acee80931aa",
   "risk": "full",
   "checks": [
     {
@@ -9,60 +9,48 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/instruction-command-receipt.test.ts tests/unit/instruction-command-receipts.test.ts tests/unit/instruction-recovery-state.test.ts tests/unit/instruction-source-review.test.ts tests/unit/doc03-instruction-validation.test.ts tests/unit/responsibility-queue-refresh.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/sync/unit.json",
-      "testedHead": "79ee9deb5a1114e4a42553ac36b3a8e1adbe1278",
-      "sourceFingerprint": "d85ef9c8b86e571810b8f4702602399f8fcf21df14e6bfe92d5c5c71fb606091",
+      "testedHead": "e68bd19c38173b2282f1c89767b1bfc367ba7677",
+      "sourceFingerprint": "75ab57e991c2b28a0e70123c83da90b934f67379828c1fe0b35b1acee80931aa",
       "cwd": "/workspace/p9/sync-src",
-      "startedAt": "2026-12-18T14:46:43.962Z",
-      "endedAt": "2026-12-18T14:46:53.448Z",
+      "startedAt": "2026-12-18T14:59:21.767Z",
+      "endedAt": "2026-12-18T14:59:29.251Z",
       "exitCode": 0,
-      "passed": 46,
+      "passed": 47,
       "failed": 0,
       "skipped": 0,
       "log": "/workspace/p9/sync/unit.log",
-      "logSha256": "de6a1f72c1c26f8e9210a05913a5097d71ca5890a5544ff25658923f1b3844f3",
+      "logSha256": "7eebaaa32f424dc135b02e03d1a4d988a29ff248e56e4fecaccbcbe84eab0f85",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "117c31988fc2935ef452d9a725c31fbd7be3c315025be2e732173eccce9b065c"
+          "sha256": "f394d1d7cbda00a574c0561d135d651602baf48405d5eaa5907dec2c9835cd86"
         }
       ],
-      "context": "Node 22.22.2，使用隔离环境，无现场操作。原始文档保留与接入新开发资料，稳定行和逐款色格合并，删行与图片冲突，尺寸单位变更，原回执与恢复。 原页面刷新规则及轻量提醒检查。",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "scripts",
-        "tests/helpers",
-        "tests/unit",
-        "tests/acceptance",
-        "vitest.config.ts",
-        "package.json",
-        "package-lock.json"
-      ],
-      "inputFingerprint": "ee79d0df2a2c3cf7e2895b037e730f6613aac068b72f6b638945c3b0fc81eb9b"
+      "context": "Node 22.22.2，使用隔离环境，无现场操作。原始文档保留与接入新开发资料，稳定行和逐款色格合并，删行与图片冲突，尺寸单位变更，原回执与恢复。 原页面刷新规则及轻量提醒检查。 同时插入多行、行序不相容先核对。"
     },
     {
       "id": "entry",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts tests/integration/instruction-forecast-native-browser-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/sync/entry.json",
-      "testedHead": "9b6d1fa0867702df9703180829bbe00b9269b886",
-      "sourceFingerprint": "725d883193087e7502fedafcdf39fc2f175981a5b00b57e544d253a808706e53",
+      "testedHead": "e68bd19c38173b2282f1c89767b1bfc367ba7677",
+      "sourceFingerprint": "75ab57e991c2b28a0e70123c83da90b934f67379828c1fe0b35b1acee80931aa",
       "cwd": "/workspace/p9/sync-src",
-      "startedAt": "2026-12-18T14:48:57.164Z",
-      "endedAt": "2026-12-18T14:53:21.800Z",
+      "startedAt": "2026-12-18T14:59:29.263Z",
+      "endedAt": "2026-12-18T15:03:27.219Z",
       "exitCode": 0,
-      "passed": 18,
+      "passed": 19,
       "failed": 0,
       "skipped": 0,
       "log": "/workspace/p9/sync/entry.log",
-      "logSha256": "78c52016c44e7e10b8947069e08c016d8a5a1b08d69565be0a48c528d79c6e6d",
+      "logSha256": "cea3878ff9bf49428a4efe5b230c0b022eef83146ecd5402896a135818e845e5",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "847518e009417e12c1eb5c24b5ec6c574d43150e6b44cb81f94d6e89cbff9272"
+          "sha256": "d50a8480bf5640f541c5e86d505c88c02e28ccf35a654144d807139b8f45b5b0"
         }
       ],
-      "context": "Node 22.22.2，使用隔离环境，无现场操作。隔离 PG16 和 Chromium。跟单原入口同时开两个页面，实办交叉保存、同格冲突、刷新后选择、现行与历史交期核对。原发布、时效申请、事务回退、回执重试、访问控制和图片读回。 核对前触发 focus、visibilitychange、online 均未请求，点核对更新后只读一次。"
+      "context": "Node 22.22.2，使用隔离环境，无现场操作。隔离 PG16 和 Chromium。跟单原入口同时开两个页面，实办交叉保存、同格冲突、刷新后选择、现行与历史交期核对。原发布、时效申请、事务回退、回执重试、访问控制和图片读回。 核对前触发 focus、visibilitychange、online 均未请求，点核对更新后只读一次。 在跟单原工厂九表新增面料、上移到两行中间，另一人更新原行备注，核对后由数据库读回两项结果。"
     },
     {
       "id": "seed",
