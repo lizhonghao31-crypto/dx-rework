@@ -16,3 +16,17 @@ export function previousOrderPayload(value: unknown): unknown {
   return {...value,lines:value.lines.map((row:Record<string,unknown>)=>
     Object.fromEntries(Object.entries(row).map(([key,v])=>[key===current?previous:key,v])))};
 }
+
+// A save hashes the complete document, including the nested order. Change
+// only the PO key and keep field order, absent values and every other field.
+export function developmentOrderPayload<T>(payload:T, mode:'legacy'|'current'):T {
+  if(!payload || typeof payload!=='object' || !('document' in payload))return payload;
+  const document=payload.document;
+  if(!document || typeof document!=='object' || !('customerOrderDraft' in document))return payload;
+  const draft=document.customerOrderDraft;
+  if(!draft || typeof draft!=='object' || !('order' in draft))return payload;
+  const order=draft.order;
+  if(!order || typeof order!=='object' || !('lines' in order) || !Array.isArray(order.lines))return payload;
+  const mapped=mode==='legacy'?previousOrderPayload(order):{...order,lines:order.lines.map(readArchivedPo)};
+  return {...payload,document:{...document,customerOrderDraft:{...draft,order:mapped}}};
+}

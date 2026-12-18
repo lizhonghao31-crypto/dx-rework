@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "493cc7d199c8c19edbd4baf6e63ae17328830012",
-  "sourceFingerprint": "ee4744742cfe89699f5931e0501690aa1e4d89668fc5a24379a278fda2f5121f",
+  "sourceFingerprint": "6b2d67ed455cdbe25c2633ec280adf3a6f554874500e2c513bfbee693ecb2fef",
   "risk": "full",
   "checks": [
     {
@@ -9,21 +9,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t C2\\ G2\\ numbered\\ preorder\\ native\\ entry\\ resumes\\ an\\ unnumbered\\ draft.\\ recovers\\ preorder\\ publication\\ and\\ formally\\ confirms\\ the\\ same\\ numbered\\ source\\|fixed\\ timeline\\ choices\\ through\\ the\\ original\\ production\\ App\\ and\\ AuthService\\ saves\\ the\\ actual\\ chosen\\ craft\\ order\\ as\\ a\\ native\\ draft\\ and\\ restores\\ it\\ at1165px\\|preorder\\ material\\ investment\\ on\\ the\\ original\\ signed\\ App\\ lets\\ the\\ actual\\ merchandiser\\ enter\\ from\\ My\\ Tasks.\\ save\\ real\\ procurement\\ and\\ keep\\ the\\ draft\\ unpublished\\ and\\ untimed\\|preorder\\ material\\ investment\\ on\\ the\\ original\\ signed\\ App\\ converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard\\ and\\ keeps\\ its\\ handover.\\ procurement.\\ attachments\\ and\\ time --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/c/native.json",
-      "testedHead": "2e2a01c4dfd6b2fa5a0f4d1dfeaf434619fe40c9",
-      "sourceFingerprint": "ee4744742cfe89699f5931e0501690aa1e4d89668fc5a24379a278fda2f5121f",
+      "testedHead": "fc700e7515a4cf895ab29551b840d0df1d13c3e3",
+      "sourceFingerprint": "6b2d67ed455cdbe25c2633ec280adf3a6f554874500e2c513bfbee693ecb2fef",
       "cwd": "/workspace/p9/c-src",
-      "startedAt": "2026-12-18T05:43:00.168Z",
-      "endedAt": "2026-12-18T05:44:58.168Z",
+      "startedAt": "2026-12-18T06:15:35.860Z",
+      "endedAt": "2026-12-18T06:18:09.787Z",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
       "skipped": 64,
       "log": "/workspace/p9/c/native.log",
-      "logSha256": "04a4b376a8fd89f4fb859413c61b2d77db72877371a0cefc78c006f0e6550626",
+      "logSha256": "b6c11335913e6f147f860bcb74ca8b4d7ef8442591654f56837555213eca64b9",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "fd81899b2e82b492a2c28454bdb42c4e143b99c6f6680b8940e6af2da8595a07"
+          "sha256": "99a12655c39fb1b6e0cf5cdd886465f732e0d19c1c243cd4d3a7e99e2628aa96"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。Chromium 逐项核原草稿、建单、恢复预下单、跟单和转正式，不重造已验样本。"
@@ -33,112 +33,24 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t locks\\ basic\\ writes\\ only\\ after\\ customer\\ approval\\|keeps\\ the\\ complete\\ .\\*\\ long\\ sheet --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/c/change.json",
-      "testedHead": "0bb59a377bfd577fce08161b8d49f17db7b757a7",
-      "sourceFingerprint": "17cd93e952ece1014910bc3331e0045f10792c5d6b59a5f19d85d9d35cbe2bf1",
+      "testedHead": "fc700e7515a4cf895ab29551b840d0df1d13c3e3",
+      "sourceFingerprint": "6b2d67ed455cdbe25c2633ec280adf3a6f554874500e2c513bfbee693ecb2fef",
       "cwd": "/workspace/p9/c-src",
-      "startedAt": "2026-12-18T04:45:03.374Z",
-      "endedAt": "2026-12-18T04:46:23.258Z",
+      "startedAt": "2026-12-18T06:16:01.259Z",
+      "endedAt": "2026-12-18T06:17:30.188Z",
       "exitCode": 0,
       "passed": 3,
       "failed": 0,
       "skipped": 58,
       "log": "/workspace/p9/c/change.log",
-      "logSha256": "b26c05ae7080ec83ed5ba38874edcee232473c557acee0961b291b2e3d432508",
+      "logSha256": "37867d00b8501ad1cea2ae85fc0cc094dbb3d591f5ab9dd601716225ac9e53e7",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "057d94d77a4ba4bfcc535a2e78fdc90971c7234d7c2167be749ada61423bd1fc"
+          "sha256": "cddfdbf43322dbea5bd2d038c27dcb8639ffbe73a6b031c56b8b889c5468d0da"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原设计师从客户审批改一行交期，保留另一行。上衣、裤子原长表编辑并重开，分别核两条交期及其余内容。",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "tests/helpers",
-        "tests/acceptance",
-        "vitest.business-chain.config.ts",
-        "vitest.config.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "scripts/migration-lib.mjs",
-        "scripts/test-execution-config.mjs",
-        "scripts/acceptance",
-        "scripts/digital-po-history-report.sql"
-      ],
-      "inputFingerprint": "3632b05e887f7cf7fbc45549b2c0256c544c5e42b083a3d1318fbe0a1ebbed1a"
-    },
-    {
-      "id": "replay",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/integration/digital-production-identity-postgres.test.ts -t replays\\ the\\ archived\\ two-PO\\ order\\ command\\|deduplicates\\ direct-order\\ retries --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/c/replay.json",
-      "testedHead": "0bb59a377bfd577fce08161b8d49f17db7b757a7",
-      "sourceFingerprint": "2aa581c9475a96c7465f8068afb33f27e354f68dad92ca98f7e0fa817d6e08a9",
-      "cwd": "/workspace/p9/c-src",
-      "startedAt": "2026-12-18T04:44:24.557Z",
-      "endedAt": "2026-12-18T04:44:32.118Z",
-      "exitCode": 0,
-      "passed": 2,
-      "failed": 0,
-      "skipped": 37,
-      "log": "/workspace/p9/c/replay.log",
-      "logSha256": "0feb5e7418e6daa23ae2e43e05b2e4ae4e7d34c2bfa6d9e4613f1af4c56f64fb",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "8744d6da96230e1790978d417a9bf788eb37396459f196a40670f973c67b9aa7"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原订单指令重放，只返回统一客户交期。相同标识改动第二条 PO 日期仍拒绝，历史响应不回写。",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "tests/helpers",
-        "tests/integration/digital-production-identity-postgres.test.ts",
-        "vitest.config.ts",
-        "scripts/migration-lib.mjs",
-        "scripts/test-execution-config.mjs",
-        "scripts/acceptance",
-        "scripts/digital-po-history-report.sql"
-      ],
-      "inputFingerprint": "55fdb027936b49010a058bf14aa9929516bf4e2dcb67ab78e85043c6d0dc77cc"
-    },
-    {
-      "id": "archived",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/digital-po-identity-dates.test.ts -t reads\\ archived\\ customer\\ dates --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/c/archived.json",
-      "testedHead": "0bb59a377bfd577fce08161b8d49f17db7b757a7",
-      "sourceFingerprint": "17cd93e952ece1014910bc3331e0045f10792c5d6b59a5f19d85d9d35cbe2bf1",
-      "cwd": "/workspace/p9/c-src",
-      "startedAt": "2026-12-18T04:45:01.058Z",
-      "endedAt": "2026-12-18T04:45:03.367Z",
-      "exitCode": 0,
-      "passed": 1,
-      "failed": 0,
-      "skipped": 4,
-      "log": "/workspace/p9/c/archived.log",
-      "logSha256": "d32d310dbaea973b0c2f6e0fcd7af25c0816f288cd12bbbc53e8939f86b14f4f",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "e9b83fcc9e89aa79413579b9387b82de09e5bdf04622f8e20f6306af93b94017"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。旧快照兼容、显式空值与矛盾值，核旧键不出现在现行结果。",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "tests/helpers",
-        "tests/acceptance",
-        "vitest.business-chain.config.ts",
-        "vitest.config.ts",
-        "tests/unit/digital-po-identity-dates.test.ts",
-        "scripts/migration-lib.mjs",
-        "scripts/test-execution-config.mjs",
-        "scripts/acceptance",
-        "scripts/digital-po-history-report.sql"
-      ],
-      "inputFingerprint": "4c67dd8f3c00cc1f12f7f40a9ff64f0a4ac8d8db3b7e43c6894ae0394e9f5195"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原设计师从客户审批改一行交期，保留另一行。上衣、裤子原长表编辑并重开，分别核两条交期及其余内容。"
     },
     {
       "id": "migration",
@@ -178,78 +90,28 @@
       "inputFingerprint": "fb5d2b1eed67a62b3c67562a8278a379f599e4dae2119e0fdd6f342fb9b9a7a2"
     },
     {
-      "id": "variants",
+      "id": "put",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/qc-progress-retirement-postgres.test.ts tests/integration/fixed-timeline-postgres.test.ts -t retires\\ a\\ genuine\\ previous-schema\\|replays\\ a\\ real\\ approved\\ customer\\|runs\\ two\\ independent\\ native\\ craft --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/c/variants.json",
-      "testedHead": "0bb59a377bfd577fce08161b8d49f17db7b757a7",
-      "sourceFingerprint": "78183bd2f9d60214a101802528c6bcde8ec18db505f6495a197d9fd9b2946cb2",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/integration/digital-development-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/c/put.json",
+      "testedHead": "fc700e7515a4cf895ab29551b840d0df1d13c3e3",
+      "sourceFingerprint": "6b2d67ed455cdbe25c2633ec280adf3a6f554874500e2c513bfbee693ecb2fef",
       "cwd": "/workspace/p9/c-src",
-      "startedAt": "2026-12-18T04:42:34.445Z",
-      "endedAt": "2026-12-18T04:43:11.228Z",
+      "startedAt": "2026-12-18T06:15:35.742Z",
+      "endedAt": "2026-12-18T06:15:45.400Z",
       "exitCode": 0,
-      "passed": 3,
-      "failed": 0,
-      "skipped": 22,
-      "log": "/workspace/p9/c/variants.log",
-      "logSha256": "415f1d0455f3eab7173041624d673bce42acb7953bc4e3e1f90e4a309d351f9f",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "5f08183cbfaca20ac950577e2b307ab620a5320265c3252acc0698e1a0b77017"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。历史质检待办退役与固定时轴样本，沿用原版本数据，加入真实迁移。改期回放与工艺先后均按原断言。",
-      "inputPaths": [
-        "apps/api/migrations",
-        "apps/api/src/platform/migration-manifest.json",
-        "tests/integration/qc-progress-retirement-postgres.test.ts",
-        "tests/helpers",
-        "packages",
-        "scripts/migration-lib.mjs",
-        "scripts/test-execution-config.mjs",
-        "scripts/acceptance",
-        "scripts/digital-po-history-report.sql"
-      ],
-      "inputFingerprint": "e184a3a4394729a11ccd5bbb6ccf3086ffffe6bcb80c22823d2f123742499233"
-    },
-    {
-      "id": "timeline246",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/fixed-timeline-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/c/timeline246.json",
-      "testedHead": "35c1b115c777d5b4a98c3d1aa71486f3fc2972f1",
-      "sourceFingerprint": "a7ef585d23106bcf534f5196f59d5ff5294e05f47b4f97781a3464c6192068c8",
-      "cwd": "/workspace/p9/c-src",
-      "startedAt": "2026-12-18T05:13:53.109Z",
-      "endedAt": "2026-12-18T05:14:54.935Z",
-      "exitCode": 0,
-      "passed": 15,
+      "passed": 21,
       "failed": 0,
       "skipped": 0,
-      "log": "/workspace/p9/c/timeline246.log",
-      "logSha256": "18a69a0458e1959c10eb073273b025d463be7dc73d56955b7d2b6033b03b3ad7",
+      "log": "/workspace/p9/c/put.log",
+      "logSha256": "6334e88ddee053bd8b330f8fe9a4778dbe49b457fb5eaa177a9dd1143d42856e",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "7803d63a33f51731affe608d6f918f49908e4021054038472599e876cd370f56"
+          "sha256": "ef8e44a36ee2abdef4f0df18b8a4fcf2014eeaf22f623e9d8f6312795520b576"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。随 A 保留旧版没有计划表的先决条件，载入交期迁移后完整验旧审批、冻结输入、故障恢复与两类技术顺序。",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "tests/helpers",
-        "tests/acceptance",
-        "vitest.business-chain.config.ts",
-        "vitest.config.ts",
-        "tests/integration/fixed-timeline-postgres.test.ts",
-        "scripts/migration-lib.mjs",
-        "scripts/test-execution-config.mjs",
-        "scripts/acceptance",
-        "scripts/digital-po-history-report.sql"
-      ],
-      "inputFingerprint": "b261474cb2ff0e213935b47a90e2a1bdc4932acaa6c5a141e2806d2ea013fe45"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。旧开发单 PUT 原始请求和现行同内容同请求号都返回原回执，修改第二条 PO 日期则拒绝；数据库原摘要、响应和版本均未改。含原开发单发布、草稿、权限。"
     }
   ],
   "rules": [
@@ -449,11 +311,8 @@
       "checks": [
         "native",
         "change",
-        "replay",
-        "archived",
         "migration",
-        "variants",
-        "timeline246"
+        "put"
       ],
       "newTests": [
         "tests/acceptance/designer-confirm-order-entry-browser.mjs",
