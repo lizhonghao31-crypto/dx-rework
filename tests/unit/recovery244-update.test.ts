@@ -34,6 +34,24 @@ describe("0244 existing Acceptance update", () => {
     }
   });
 
+  it("allows only the reviewed Vitest fixture files in the deployed candidate", () => {
+    const rules = tool.slice(tool.indexOf("while read -r path;do"), tool.indexOf('[[ $(git_remote rev-parse "$B:scripts/'));
+    const probe = (diff: string, override = "") => spawnSync("bash", ["-ec",
+      'B=candidate; changes="$1"; git_remote(){ case "$2" in\n' +
+      'candidate:vitest.config.ts) echo "${OVERRIDE:-c8b16a51c511b32a2a92003817fa02f46c57a578}";;\n' +
+      'candidate:vitest.business-chain.config.ts) echo "${OVERRIDE:-0f2a817a889f3730c94aa1046a9408d66bccddde}";;\n' +
+      '*) return 1;; esac; }\n' + rules, "--", diff,
+    ], { encoding: "utf8", env: { ...process.env, OVERRIDE: override } });
+    const files = ["vitest.config.ts", "vitest.business-chain.config.ts"];
+    expect(probe(files.join("\n")).status).toBe(0);
+    for (const file of files) {
+      const rejected = probe(file, "unreviewed");
+      expect(rejected.status).not.toBe(0);
+      expect(rejected.stdout).toContain("STOP maintenance review required: " + file);
+    }
+    expect(probe("vitest.unreviewed.config.ts").status).not.toBe(0);
+  });
+
   it("sets the existing #921 TTL exactly once and rejects a conflicting setting", () => {
     const worker = tool.split("<<'PY'\n")[1].split("\nPY\n")[0];
     execFileSync("python3", ["-IBS", "-c", "import sys,ast;ast.parse(sys.stdin.read(),feature_version=(3,6))"], {input: worker});
