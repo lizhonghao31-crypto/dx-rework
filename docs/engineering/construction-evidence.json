@@ -1,29 +1,29 @@
 {
   "version": 1,
   "base": "0d6edb81fac125f721cc92f95757324982dc97df",
-  "sourceFingerprint": "e6aedd515b9aa90d39962dc1649bafdeaf78877ac48e9e9fe08f2005b315e0e6",
+  "sourceFingerprint": "6cad261b569669185e22cfe7571cbd51fa51c0ae4141437e32903b320d4211be",
   "risk": "full",
   "checks": [
     {
-      "id": "unit2",
+      "id": "unit3",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/instruction-command-receipt.test.ts tests/unit/instruction-command-receipts.test.ts tests/unit/instruction-recovery-state.test.ts tests/unit/instruction-source-review.test.ts tests/unit/doc03-instruction-validation.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/forms/unit2.json",
-      "testedHead": "d514ac1c8ba6712f06b6137293c264870d992672",
-      "sourceFingerprint": "469adb8643eb460d38425cbb8244a2451b1e40b74d36505574875447c02c8bd3",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/instruction-command-receipt.test.ts tests/unit/instruction-command-receipts.test.ts tests/unit/instruction-recovery-state.test.ts tests/unit/instruction-source-review.test.ts tests/unit/doc03-instruction-validation.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/forms/unit3.json",
+      "testedHead": "0464f48a589ee4207189b9615f6bdf045e7bc6ca",
+      "sourceFingerprint": "d55bc173778f8f4fef3e34710983abe8e39efaaf00cb5c8ea71a1d5cdd540c81",
       "cwd": "/workspace/p9/u-src",
-      "startedAt": "2026-12-18T13:08:35.312Z",
-      "endedAt": "2026-12-18T13:08:43.390Z",
+      "startedAt": "2026-12-18T13:13:59.555Z",
+      "endedAt": "2026-12-18T13:14:08.036Z",
       "exitCode": 0,
       "passed": 38,
       "failed": 0,
       "skipped": 0,
-      "log": "/workspace/p9/forms/unit2.log",
-      "logSha256": "33f779321e59b6776d0eaecc52328087ddec65d15fdd9110fedf01cac823aa9e",
+      "log": "/workspace/p9/forms/unit3.log",
+      "logSha256": "91ad687ebf5b9bc85c2d4ec8157150a24d55bcb21a20294f5717884e3ef1d61f",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "f361975646bfe5611c0d208a43161bbcd181cdc6a800caaf3e5f8e476484caf4"
+          "sha256": "83fca429fcbd4e77ee361c613e068cb723b115c086680a6716d3adcdffb9f401"
         }
       ],
       "context": "Node 22.22.2，使用隔离环境，无现场操作。同一款色的多 PO 逐行对应，缺依据不跨色复制。核对稿图片移除不误删共享位置。旧结构、原回执与恢复测试保留。 复核审查中的两例，旧版多色与原部位采用，改动单耗和部分颜色拒绝，背面图仅放背面。",
@@ -36,65 +36,65 @@
         "tests/unit",
         "vitest.config.ts"
       ],
-      "inputFingerprint": "d237c39e3bea0caf9c8f31aa9c7fa8899c1bda343be17dae4a5ee045f6985714"
+      "inputFingerprint": "cf10ad9ea635a905e10b9962485d4c67ed9bcb89460bd65cd56307c543964176"
     },
     {
-      "id": "browser2",
+      "id": "browser3",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts -t factory\\ workbook --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/forms/browser2.json",
-      "testedHead": "8a7879ad45d9ac93575f027e13e0f1157aaa899f",
-      "sourceFingerprint": "e6aedd515b9aa90d39962dc1649bafdeaf78877ac48e9e9fe08f2005b315e0e6",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts -t factory\\ workbook --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/forms/browser3.json",
+      "testedHead": "0464f48a589ee4207189b9615f6bdf045e7bc6ca",
+      "sourceFingerprint": "d55bc173778f8f4fef3e34710983abe8e39efaaf00cb5c8ea71a1d5cdd540c81",
       "cwd": "/workspace/p9/u-src",
-      "startedAt": "2026-12-18T13:09:39.655Z",
-      "endedAt": "2026-12-18T13:10:20.236Z",
+      "startedAt": "2026-12-18T13:13:54.802Z",
+      "endedAt": "2026-12-18T13:14:45.551Z",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
       "skipped": 7,
-      "log": "/workspace/p9/forms/browser2.log",
-      "logSha256": "4b3b097efec9dbcab325262bdf3b72811e20887e6a1c40d9715119d08f0c4c13",
+      "log": "/workspace/p9/forms/browser3.log",
+      "logSha256": "4fbf809f001ee8d333ce2f1db8db6b5300e6b3d6c515186d94c512eefb5fd9a6",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "3d9b5187664e9d70424882916874672d3564b6300a7ffb40b361ff988432a1f1"
+          "sha256": "2a8894a80487a1f21163ffe7ec0c57d848e4459de7197e085bb6bb62f1e7bedc"
         }
       ],
-      "context": "Node 22.22.2，使用隔离环境，无现场操作。跟单从原制单上传图片、核对草稿、共享辅料及重开。经原 302 及授权下载签名，在 A4 预览解码同一图片。"
-    },
-    {
-      "id": "warehouse2",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-readiness-postgres.test.ts -t X3\\ guards\\ native\\ accessory\\|X3\\ preserves\\ the\\ same\\ preorder\\|allows\\ drafts\\ before\\ final\\ prerequisites --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/forms/warehouse2.json",
-      "testedHead": "d514ac1c8ba6712f06b6137293c264870d992672",
-      "sourceFingerprint": "469adb8643eb460d38425cbb8244a2451b1e40b74d36505574875447c02c8bd3",
-      "cwd": "/workspace/p9/u-src",
-      "startedAt": "2026-12-18T13:08:38.445Z",
-      "endedAt": "2026-12-18T13:09:55.007Z",
-      "exitCode": 0,
-      "passed": 3,
-      "failed": 0,
-      "skipped": 71,
-      "log": "/workspace/p9/forms/warehouse2.log",
-      "logSha256": "ebb56fe1aed850cd678e0deffb9786815ad6d7cf12329d12412825130766e483",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "f1db3db0f9a45b8f489d56185e64343b558b4d2c8bcc20858f934967d185c4ec"
-        }
-      ],
-      "context": "Node 22.22.2，使用隔离环境，无现场操作。隔离 PG 复核原制单草稿与正式发布依据、仓库辅料发料和更正、预下单原批次继续使用。",
+      "context": "Node 22.22.2，使用隔离环境，无现场操作。跟单从原制单上传图片、核对草稿、共享辅料及重开。经原 302 及授权下载签名，在 A4 预览解码同一图片。",
       "inputPaths": [
         "apps",
         "packages",
         "scripts",
         "tests/helpers",
         "tests/acceptance",
-        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
         "vitest.business-chain.config.ts"
       ],
-      "inputFingerprint": "02bf6a22751a78a29681b77f598f150630e5ba63c994d81f46e598b96196c3ff"
+      "inputFingerprint": "f498f52be270eed7a3e5038f92651696000145b6518db1835323c49d7436f858"
+    },
+    {
+      "id": "warehouse3",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-readiness-postgres.test.ts -t original\\ two-color\\ accessory\\|X3\\ guards\\ native\\ accessory\\|X3\\ preserves\\ the\\ same\\ preorder\\|allows\\ drafts\\ before\\ final\\ prerequisites --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/forms/warehouse3.json",
+      "testedHead": "c1b861186ccac7ed5c0c5fb4c10e66cfed9b4b7f",
+      "sourceFingerprint": "6cad261b569669185e22cfe7571cbd51fa51c0ae4141437e32903b320d4211be",
+      "cwd": "/workspace/p9/u-src",
+      "startedAt": "2026-12-18T13:16:11.924Z",
+      "endedAt": "2026-12-18T13:17:07.002Z",
+      "exitCode": 0,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 71,
+      "log": "/workspace/p9/forms/warehouse3.log",
+      "logSha256": "ea0872367ec30e2be7fcd8237b4ae1f4e059ad362d71c941d408bf2beae4357e",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "a80d6be5220f35105260754ce3fe7d64efa76398896da6bbdcead01304876e37"
+        }
+      ],
+      "context": "Node 22.22.2，使用隔离环境，无现场操作。隔离 PG 复核原制单草稿与正式发布依据、仓库辅料发料和更正、预下单原批次继续使用。 旧颜色写法在重开及备注重发后仍指向原授权仓库辅料。"
     }
   ],
   "rules": [
@@ -132,15 +132,17 @@
         "apps/web/src/production-instruction-print.tsx",
         "packages/contracts/src/production-instruction.ts",
         "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
         "tests/unit/instruction-source-review.test.ts"
       ],
       "checks": [
-        "unit2",
-        "browser2",
-        "warehouse2"
+        "unit3",
+        "browser3",
+        "warehouse3"
       ],
       "newTests": [
         "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
         "tests/unit/instruction-source-review.test.ts"
       ]
     }
