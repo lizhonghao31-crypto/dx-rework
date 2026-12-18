@@ -1,89 +1,117 @@
 {
   "version": 1,
-  "base": "ef3c0790969dcd54df4e29cd54bdda3192f002c8",
-  "sourceFingerprint": "486d6ac3dfee8ac49fcbfb391db10da9fa394740003c7bd86b706dc5255cd01b",
+  "base": "5a788bda86c754d0c396c3e748303c730238adc5",
+  "sourceFingerprint": "615e8bbdda4d2b58f08d7ac997efe145566546c2cd8e70d257e7e037294efb4e",
   "risk": "full",
   "checks": [
     {
-      "id": "browser",
+      "id": "entry",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t takes\\ returned\\ materials\\|actual\\ blocked\\ cutting --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/supply246/browser.json",
-      "testedHead": "ef3c0790969dcd54df4e29cd54bdda3192f002c8",
-      "sourceFingerprint": "486d6ac3dfee8ac49fcbfb391db10da9fa394740003c7bd86b706dc5255cd01b",
-      "cwd": "/workspace/p9/supply246-src",
-      "startedAt": "2026-12-18T16:13:25.449Z",
-      "endedAt": "2026-12-18T16:14:23.480Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t guards\\ publication\\ against\\|keeps\\ the\\ current\\ quote\\|R5\\ blocks\\ publication --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/quote246/entry.json",
+      "testedHead": "946f66e4513a4780c20028ea730b8991dcd50bc3",
+      "sourceFingerprint": "615e8bbdda4d2b58f08d7ac997efe145566546c2cd8e70d257e7e037294efb4e",
+      "cwd": "/workspace/p9/quote246-src",
+      "startedAt": "2026-12-18T16:16:26.953Z",
+      "endedAt": "2026-12-18T16:17:25.583Z",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
-      "skipped": 46,
-      "log": "/workspace/p9/supply246/browser.log",
-      "logSha256": "a6c643cfa541e56a56e018c5a10e6624af36763439cfedebefea8fd7ad374720",
+      "skipped": 109,
+      "log": "/workspace/p9/quote246/entry.log",
+      "logSha256": "669543dd41d15ce95ff6274ad86828309273902102af5e67acd2e7d8b87605bf",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "7e4ad21a090298c5ac605f77b37aa9881ec6b5ec081afcb65ffa6582a6a1ad59"
+          "sha256": "9c6d1d9dc15fce88bdd037161a27078952555353e9a1e404e091069542dd3d0f"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。隔离 Chromium 和 PG16。原设计师退回详情中换绑主布、增加主布，配布辅料选中再移除，保存重开，交同一文员一条复核并打开办理。另验旧自由文本和仅补实物。原裁床师傅查看阻断原因与无登记按钮。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium 和隔离 PG16。原设计师草稿退回补款名，暂缓实际报价，保存可用，发布等待，回复后不手动刷新，单次发布，文员在原核配入口打开唯一待办；后台真调价旧版本拒绝。另验原品类切换及重选、旧发布页取价失败恢复。"
     },
     {
       "id": "unit",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/workbench-material-amount.test.ts tests/unit/cutting-ui-contract.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/supply246/unit.json",
-      "testedHead": "ef3c0790969dcd54df4e29cd54bdda3192f002c8",
-      "sourceFingerprint": "486d6ac3dfee8ac49fcbfb391db10da9fa394740003c7bd86b706dc5255cd01b",
-      "cwd": "/workspace/p9/supply246-src",
-      "startedAt": "2026-12-18T16:14:11.519Z",
-      "endedAt": "2026-12-18T16:14:14.486Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/pattern-quote-lifecycle.test.ts tests/unit/development-creation-draft.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/quote246/unit.json",
+      "testedHead": "946f66e4513a4780c20028ea730b8991dcd50bc3",
+      "sourceFingerprint": "615e8bbdda4d2b58f08d7ac997efe145566546c2cd8e70d257e7e037294efb4e",
+      "cwd": "/workspace/p9/quote246-src",
+      "startedAt": "2026-12-18T16:16:25.310Z",
+      "endedAt": "2026-12-18T16:16:26.950Z",
       "exitCode": 0,
-      "passed": 13,
+      "passed": 11,
       "failed": 0,
       "skipped": 0,
-      "log": "/workspace/p9/supply246/unit.log",
-      "logSha256": "a426108ba300be096d1c361bc83477d1a2a3e533ead235a1f616a1b7125a045b",
+      "log": "/workspace/p9/quote246/unit.log",
+      "logSha256": "565bd6fffe64d457d118c33bb2676020652a204e529cb6d38290f3ff90154b6f",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "31683f0acfbec2ce9eb60337591f0e4f756c9b80657ba923c67be59f36b5086c"
+          "sha256": "e397c7e5a9d56030001c6c36d890331e59fd41c156d766c708fbeabcf4fec94d"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。面辅料供应商范围、版本与历史自由文本保留，原金额和到货规则，裁床原导航与列表。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原价读回生命周期，旧请求晚到、清空后重选和手动刷新，草稿恢复及输入保留。"
+    },
+    {
+      "id": "original",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t resumes\\ an\\ unnumbered\\ draft\\|saves\\ the\\ actual\\ chosen\\ craft\\ order\\ as\\ a\\ native\\ draft\\|lets\\ the\\ actual\\ merchandiser\\ enter\\ from\\ My\\ Tasks\\|converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/quote246/original.json",
+      "testedHead": "ce80941a6559dc9416eaedc2576a2616bceb8fd4",
+      "sourceFingerprint": "615e8bbdda4d2b58f08d7ac997efe145566546c2cd8e70d257e7e037294efb4e",
+      "cwd": "/workspace/p9/quote246-src",
+      "startedAt": "2026-12-18T16:18:35.170Z",
+      "endedAt": "2026-12-18T16:20:59.343Z",
+      "exitCode": 0,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 66,
+      "log": "/workspace/p9/quote246/original.log",
+      "logSha256": "c662a4df1ba2ab5b39411703602b0a0a290d8b56912d9531a5223f52e96a4396",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "f305795a33135c033e95780a83fc80ac5a9b921248a177e26b1ebc7d5c4cf407"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原编号预下单、固定排程工艺选择、主跟单投料及原预下单转正式单，按仓库受影响入口清单以隔离 PG16、Chromium 实办。"
     }
   ],
   "rules": [
     {
-      "rule": "原补料入口按原发布单目录标志提供面辅料商选择，原裁床页只读时显示开裁原因，不更改授权、核料流程或开裁条件。",
-      "source": "Eric 授权两张修复中的第一张，核 016 退回补料及 017 裁床提示。照片不动。",
+      "rule": "草稿重开按当前打板品类的有效版本提交。重新读价时保存草稿可用，取价尚未完成时不能发布或通过价格校验进入下一步。",
+      "source": "Eric 批准第二张修复 015 取价，保留真实换品类和后台调价校验。复现与重选同项不同，原现场缺时序不追认原因。",
       "reads": [
-        "apps/web/src/development-material-supplier-picker.tsx",
         "apps/web/src/development-document-fields.tsx",
-        "apps/api/src/production-platform/development-amendment-service.ts",
-        "apps/api/src/production-platform/development-material-suppliers.ts",
-        "apps/api/src/cutting/cutting-source-service.ts",
-        "apps/api/src/production-platform/bulk-preparation-service.ts"
+        "apps/web/src/use-pattern-quote.ts",
+        "apps/web/src/digital-development-panel.tsx",
+        "apps/web/src/development-creation-draft.ts",
+        "apps/api/src/production-platform/development-service.ts",
+        "apps/api/src/pattern-room/order-service.ts"
       ],
       "oldTests": [
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
         "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/unit/workbench-material-amount.test.ts",
-        "tests/unit/cutting-ui-contract.test.ts"
+        "tests/unit/pattern-quote-lifecycle.test.ts",
+        "tests/unit/development-creation-draft.test.ts",
+        "tests/integration/fixed-timeline-native-browser-postgres.test.ts",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts"
       ],
-      "initialization": "原目录单补正只传名字会被原保存服务拒绝；原裁床原因只出现在已放行分支。修前同一浏览器用例分别找不到选商按钮和真实未放行原因。历史自由文本仍按原单处理，原库无迁移。",
-      "expectation": "当前供应商编号及版本随草稿和正式补正保存，原文员复核一次。保留旧记录和仅实物退回；未放行时裁床人员能读到原因且仍不能登记。现场待验。",
-      "dateAndPermission": "仅原设计师补正、原文员复核和裁床原页。职责、入口鉴权、时间、实裁条件和已派工事实均沿用，不更新历史。",
+      "initialization": "原草稿退回上一步补款名再进提交页会重新挂载取价控件，真实响应未返回时可点击发布。同一断言修前失败。恢复仅以草稿品类重新取得版本，不以快照代替当前价。无迁移和旧单回填。",
+      "expectation": "取价慢时等待，不会伪报无效价格；返回后原按钮自动可用。后台改价后旧版本 409，不创建执行单。原订单、预下单及文员待办沿原入口核对。现场待验。",
+      "dateAndPermission": "原设计师和文员身份。取价服务、执行单、金额、定价权限、工资、时限与交期读取均不变。合成样本不改变现场。",
       "writes": [
-        "apps/web/src/cutting-page.tsx",
-        "apps/web/src/development-amendment-panel.tsx",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
+        "apps/web/src/development-pattern-link.tsx",
+        "apps/web/src/digital-development-create-form.tsx",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
       ],
       "checks": [
-        "browser",
-        "unit"
+        "entry",
+        "unit",
+        "original"
       ],
       "newTests": [
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
       ]
     }
   ]

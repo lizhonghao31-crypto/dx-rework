@@ -104,7 +104,9 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
   const [quantityInput,setQuantityInput]=useState(()=>creation?.snapshot?.quantityInput??(document.quantity===null?"":String(document.quantity)));
   const [stepValidation,setStepValidation]=useState(false);
   const [validationMode,setValidationMode]=useState<"save"|"publish"|null>(null);
-  const [patternChoice,setPatternChoice]=useState<DevelopmentPatternChoice|null>(creation?.snapshot?.patternChoice??null);
+  // A restored draft remembers the category, but only a live quote can authorize publication.
+  const [liveQuote,setPatternChoice]=useState<DevelopmentPatternChoice|null>(null);
+  const patternChoice=liveQuote?.categoryId===document.patternCategoryId?liveQuote:null;
   const guided=guidedCreation&&!source&&!existingDraft?.revisionSource;
   const BasicLayout=guided?FormLayout:Fragment;
   const [preorder,setPreorder]=useState(intent==='confirm_order'?false:creation?.snapshot?.preorder??(existingDraft?.document?existingDraft.document.customerOrderDraft?.stage==='preorder'&&!existingDraft.document.customerOrderDraft.wizardConfirmPreorder:initialPreorder));
@@ -305,6 +307,9 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
     return () => {unregister(); documentGuards?.delete(guard); window.removeEventListener("beforeunload", unload);};
   }, [documentGuards]);
   const developmentPublished=published||Boolean(source);
+  // The price control is absent on step 1. Returning to requirements mounts a fresh read.
+  const quoteUnavailable=guided&&!preorder&&!published&&Boolean(document.patternCategoryId)&&!patternChoice;
+  const quoteBlocksAction=quoteUnavailable&&wizardStep>=2;
   const publishStatus=submissionUnknown?(pendingSubmission.current?.operation==='publish_preorder'?'预下单发布结果待核对':pendingSubmission.current?.operation==='publish'?'开发发布结果待核对':'客户订单确认结果待核对'):existingDraft?.productionOrderId?'已确认下单':existingDraft?.preorderPublication?'预下单已发布 · 待正式确认':preorder&&!developmentPublished?`预下单草稿 · ${dirty.current?"有未保存修改":"可继续补充资料"}`:developmentPublished?(withOrder?"开发单已发布 · 客户订单待核对确认":"开发单已发布 · 尚无确定客户订单"):`开发草稿 · ${dirty.current?"有未保存修改":savedDraft||existingDraft?.document?"已保存，可继续填写":"尚未保存"}`;
   const submitLabel=preorder&&!published?numberedCreation&&!preorderAlreadyPublished?"发布预下单":"保存预下单备料资料":guided?withOrder?"提交并确认订单":"提交开发单":intent==="confirm_order"?"确认下单":published?(withOrder?"确认客户订单":"返回已发布档案"):"发布开发单";
   const title = preorder&&!published?"预下单备料 · 资料可后补":existingDraft?.revisionSource?`复版 ${existingDraft.revisionSource.revisionNumber} · ${existingDraft.designStyleNo}`:intent === "confirm_order" ? "客户确定订单 · 补订购信息" : withOrder ? "产品开发（有确定订单）" : "产品开发（无确定订单）";
@@ -339,6 +344,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
     setForm(current => ({...current, lines: current.lines.length > 1 ? current.lines.filter((_, position) => position !== index) : current.lines}));
   };
   const save = async (draftOnly = false):Promise<boolean> => {
+    if (!draftOnly && quoteBlocksAction) return false;
     if (writing.current || pendingSubmission.current || errorDialogOpen.current || !safeToWriteNumbered) return false;
     const action=preorder&&!published?draftOnly?"保存预下单备料资料":submitLabel:draftOnly?"保存开发草稿":withOrder?"提交并确认订单":"提交开发单";
     const attachmentError=unavailableDraftAttachments.length?'此草稿含失效附件，请移除原附件并重新上传后再保存或发布。':
@@ -648,6 +654,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
       const missing=[...creationOrderIssues(form),...developmentPreparationQuantityIssues(document,true).map(({materialId,field,message})=>({id:`development-${materialId}-${field}`,label:'面辅料',message}))];
       if(missing.length){showBusinessError("下一步",documentIssuesForDialog(missing));return false;}
     }
+    if(step===2&&quoteUnavailable)return false;
     if(step===2&&craftIssue){showBusinessError("下一步",documentIssuesForDialog([craftIssue]));return false;}
     if(document.workbenchSheet){
       const invalid=developmentIssues(validationDocument,quantityInput,measurementIds.current,false,null,sizeQuantityInputs,false,{workbenchStep:true})
@@ -795,12 +802,13 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
           if(dirty.current&&!await confirmInApp("更换类型会打开一份新草稿。当前填写保留在原草稿，可从创建页继续。确定更换？"))return;
           if(!writing.current)onChooseCreationType();
         }}/>}
-      {!source&&!published&&(!preorder||numberedCreation&&!preorderAlreadyPublished)&&<FormAction type="button" disabled={!safeToWriteNumbered||busy||submissionUnknown||!calendarReady||Boolean(calendarError)} onClick={()=>void save(true)}>{preorder?'保存预下单备料资料':'保存开发资料草稿'}</FormAction>}<FormAction form={formId} type="submit" variant="primary" disabled={conversionNeedsChanges||correctionPending||!safeToWriteNumbered||busy||submissionUnknown||!calendarReady||Boolean(calendarError)||(!guided&&!source&&!published&&!preorder&&existingDraft?.revisionSource?.outputKind!=="工艺布片"&&!patternChoice)}>{busy?"保存中…":guided&&wizardStep<stepCount?"下一步":submitLabel}</FormAction>{guided&&preorder&&!numberedCreation&&createdSource&&Boolean(loadedVersion.current)&&!published&&
+      {!source&&!published&&(!preorder||numberedCreation&&!preorderAlreadyPublished)&&<FormAction type="button" disabled={!safeToWriteNumbered||busy||submissionUnknown||!calendarReady||Boolean(calendarError)} onClick={()=>void save(true)}>{preorder?'保存预下单备料资料':'保存开发资料草稿'}</FormAction>}<FormAction form={formId} type="submit" variant="primary" disabled={quoteBlocksAction||conversionNeedsChanges||correctionPending||!safeToWriteNumbered||busy||submissionUnknown||!calendarReady||Boolean(calendarError)||(!guided&&!source&&!published&&!preorder&&existingDraft?.revisionSource?.outputKind!=="工艺布片"&&!patternChoice)}>{busy?"保存中…":guided&&wizardStep<stepCount?"下一步":submitLabel}</FormAction>{guided&&preorder&&!numberedCreation&&createdSource&&Boolean(loadedVersion.current)&&!published&&
       <FormAction type="button" disabled={busy||submissionUnknown} onClick={()=>void beginPreorderConfirmation()}>客户确认下单</FormAction>}
       {guided&&!preorder&&!published&&document.customerOrderDraft?.stage==='preorder'&&
       <FormAction type="button" disabled={busy||submissionUnknown} onClick={()=>{setPreorder(true);setStepValidation(false);setReachedWizardStep(1);changeStep(1);}}>返回预下单备料</FormAction>}
       {guided&&!preorder&&wizardStep>1&&<FormAction type="button" disabled={busy||submissionUnknown} onClick={()=>changeStep(wizardStep===3?2:1)}>上一步</FormAction>}
     </DocumentToolbar>
+    {quoteBlocksAction&&wizardStep===3&&<p role="status">打板执行价尚未就绪。若读取失败，请返回上一步核对打板品类与价格。</p>}
     {guided&&!preorder&&<section aria-label="建单步骤"><Stepper label="建单进度" className="development-creation-steps" activeStep={wizardStep-1} onStepClick={visitReachedStep}>
       {DEVELOPMENT_WIZARD_STEPS.slice(0,stepCount).map((label,index)=><Step key={label} step={index} label={label} isDisabled={busy||submissionUnknown||index+1>reachedWizardStep}/>)}
     </Stepper><h2 ref={stepHeading} tabIndex={-1}>{DEVELOPMENT_WIZARD_STEPS[wizardStep-1]}</h2></section>}

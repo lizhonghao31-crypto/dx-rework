@@ -1,7 +1,7 @@
 import {confirmInApp} from './system-dialog.js';
 import {Selector} from '@astryxdesign/core/Selector';
 import { SearchableSelect } from "./search-select.js";
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Button} from '@dx-rework/ui';
 import {PatternCategoryOptionsSchema} from '@dx-rework/contracts/pattern-room';
 import {patternRequest} from './pattern-order-client.js';
@@ -15,7 +15,8 @@ export function DevelopmentPatternLink({busy,onSubmit,onSelection,preparing=fals
  if(price.quote)lastQuote.current={categoryId,quote:price.quote};
  const displayedQuote=price.quote??(lastQuote.current?.categoryId===categoryId?lastQuote.current.quote:null);
  useEffect(()=>{const abort=new AbortController();void patternRequest('category-options',PatternCategoryOptionsSchema,{signal:abort.signal}).then(setCategories).catch(reason=>{if(!abort.signal.aborted)setError(reason.message);});return()=>abort.abort();},[]);
- useEffect(()=>{onSelection?.(price.quote?{categoryId,priceVersion:price.quote.version}:null);},[categoryId,price.quote?.version,onSelection]);
+ // Keep the toolbar in sync before the browser can display or submit a different quote.
+ useLayoutEffect(()=>{onSelection?.(price.quote?{categoryId,priceVersion:price.quote.version}:null);},[categoryId,price.quote?.version,onSelection]);
  const changeCategory=async(next:string)=>{
   // Reselecting the same option does not trigger a new quote or selection effect.
   if(next===categoryId)return;
