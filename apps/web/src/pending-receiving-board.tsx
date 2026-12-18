@@ -74,9 +74,9 @@ export function PendingReceivingBoard(){
    {key:'poNumber',header:'PO / 款色',renderCell:row=><>{row.poNumber??'待核'} · {row.color??'待核'}</>},
    {key:'actualFactoryDispatchAt',header:'实际发厂 / 预计回货',renderCell:row=><>{date(row.actualFactoryDispatchAt)} · {row.expectedFactoryReturnDate??'待核'}</>},
    {key:'expectedQuantity',header:'应回 / 已收 / 待收',renderCell:row=><>{quantity(row.expectedQuantity)} / {quantity(row.balance.received)} / {quantity(row.balance.remaining)}</>},
-   {key:'balance',header:'状态',renderCell:row=>row.balance.status==='unresolved'?'范围待核':row.balance.status==='collected'?'已收足':row.balance.status==='over_received'?`超收 ${quantity(row.balance.difference)}`:row.factoryShipmentRecorded?'待收货':'加工中／待回'},
+   {key:'balance',header:'状态',renderCell:row=>row.balance.status==='unresolved'?'范围待核':row.balance.status==='collected'?'已收足':row.balance.status==='over_received'?`超收 ${quantity(row.balance.difference)}`:'待收货'},
    {key:'id',header:'操作',renderCell:row=>{
-    if(row.balance.status!=='pending'||!row.factoryShipmentRecorded)return '—';
+    if(row.balance.status!=='pending')return '—';
     const href=urls.pageUrl('/ui/receiving?'+new URLSearchParams({pendingAllocation:row.id,returnTo:boardPath}));
     return <span data-receiving-return={row.id}><Link type="inherit" href={href} onClick={()=>{
      try{sessionStorage.setItem(returnMemory,JSON.stringify({path:boardPath,id:row.id,top:window.scrollY}));}catch{/* return URL still preserves filters */}

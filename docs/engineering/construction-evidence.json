@@ -1,58 +1,171 @@
 {
   "version": 1,
-  "base": "416da549151f15163f261e8a42db57d400d9c6bb",
-  "sourceFingerprint": "bec66b804ec60af866f6847074dbc9892e3974b44b3eb787f50e76a1527666fa",
-  "risk": "quick",
+  "base": "f2eba5e313527892830441ff88dd4ddb4f198f99",
+  "sourceFingerprint": "1f1616ed23a030caca9362734bf79ee26445821933e7552a3d854898d9ee8bd0",
+  "risk": "full",
   "checks": [
     {
-      "id": "workspace",
+      "id": "transfers",
       "kind": "tests",
       "status": "passed",
-      "command": "PLAYWRIGHT_IMPORT=playwright-core CHROMIUM_PATH=/usr/bin/chromium node --test --test-reporter=tap tests/acceptance/uat-workspace-continuity-browser.mjs",
-      "testedHead": "416da549151f15163f261e8a42db57d400d9c6bb",
-      "sourceFingerprint": "bec66b804ec60af866f6847074dbc9892e3974b44b3eb787f50e76a1527666fa",
-      "cwd": "/workspace/pr08-source",
-      "startedAt": "2026-12-17T17:10:34.030Z",
-      "endedAt": "2026-12-17T17:11:39.316Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-logistics-cockpit-postgres.test.ts -t keeps\\ received\\ quantities\\ separate\\|matches\\ shared\\ cutting\\ receipts\\|Acceptance\\ R5\\ rejects\\ missing\\ dispatch --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/wh/transfers.json",
+      "testedHead": "f2eba5e313527892830441ff88dd4ddb4f198f99",
+      "sourceFingerprint": "1f1616ed23a030caca9362734bf79ee26445821933e7552a3d854898d9ee8bd0",
+      "cwd": "/workspace/p9/wh-src",
+      "startedAt": "2026-12-18T03:57:43.330Z",
+      "endedAt": "2026-12-18T03:58:36.154Z",
       "exitCode": 0,
-      "passed": 1,
+      "passed": 3,
       "failed": 0,
-      "skipped": 0,
-      "log": "/workspace/cockpit-check/trial.log",
-      "logSha256": "dbd1475b241a0752be9c1cdf0e44a7bbbb520ae24bd2545c87cf5d4fab9000d7",
+      "skipped": 15,
+      "log": "/workspace/p9/wh/transfers.log",
+      "logSha256": "0da761b7470bcf5eda5c2c1d400417aab874c1931b00a9b524603e628410b0be",
       "resultReports": [
         {
-          "format": "node-tap",
-          "sha256": "dbd1475b241a0752be9c1cdf0e44a7bbbb520ae24bd2545c87cf5d4fab9000d7"
+          "format": "vitest-json",
+          "sha256": "c84001f243dbd009a080cad2f4be705fbe1197068afe603f366d2b4fadd39994"
         }
       ],
-      "context": "Node 24.19.0 与 Chromium 151。原脚本第 23 行在生产管理座舱误报 1 !== 0。修正后完整脚本 1/1，三个尺寸各七组共 21/21，合成请求，无外连。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。同裁单转厂双执行的有无发货对照。实际发厂后分两批收齐，批次质检并装箱，拒绝错误工厂、错单、无实际发厂、越权和重复提交。"
+    },
+    {
+      "id": "browser",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-board-native-browser-postgres.test.ts -t receives\\ two\\ warehouse\\ lots\\|opens\\ the\\ actual\\ pending\\ factory\\ scope --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/wh/browser.json",
+      "testedHead": "f2eba5e313527892830441ff88dd4ddb4f198f99",
+      "sourceFingerprint": "1f1616ed23a030caca9362734bf79ee26445821933e7552a3d854898d9ee8bd0",
+      "cwd": "/workspace/p9/wh-src",
+      "startedAt": "2026-12-18T03:57:57.120Z",
+      "endedAt": "2026-12-18T03:58:37.985Z",
+      "exitCode": 0,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 8,
+      "log": "/workspace/p9/wh/browser.log",
+      "logSha256": "0f711cc34cf805e4a06b7ebfca1708d56ee6c981f5e4aa58d68aab9b322a0276",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "30029dd27843c5b862b4fe824deeed641f469f613b047d167c462fef0caf8dde"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。Chromium 原仓库工作台进待收货，实际两次提交、返回核余量，未报发货与已报发货各跑一次。"
     }
   ],
   "rules": [
     {
-      "rule": "仅修正生产管理座舱允许手动搜索的浏览器验收断言，继续验证五个页面的自动搜索。",
-      "source": "用户批准只修旧测试。沿用原座舱搜索表单与工作区连续性验收要求。",
-      "writes": [
-        "tests/acceptance/uat-workspace-continuity-browser.mjs"
-      ],
+      "rule": "真实仓库发厂的数字单，按执行厂、原裁单、PO 和可收余额收货。报完工和报发货不构成收货前提，收货不生成工厂发货事实。",
+      "source": "Eric 指示工厂不用登记发回，先单独修好仓库收货，验通再继续 09。只改关联和收货展示，历史记录原样保留。",
       "reads": [
-        "apps/web/src/digital-journey-cockpit.tsx",
-        "apps/web/src/use-live-search.ts",
-        "tests/fixtures/uat-workspace-continuity.tsx"
+        "apps/api/src/receiving/receiving-service.ts",
+        "apps/api/src/receiving/pending-receiving-original-allocation.ts",
+        "apps/api/src/production-platform/warehouse-factory-dispatch-evidence.ts",
+        "apps/api/src/sourcing/production-closure-service.ts",
+        "apps/web/src/receiving-page.tsx",
+        "apps/web/src/pending-receiving-board.tsx",
+        "apps/api/migrations/0241_release_recovery_structure.sql"
       ],
       "oldTests": [
-        "tests/acceptance/uat-workspace-continuity-browser.mjs"
+        "tests/integration/receiving-board-native-browser-postgres.test.ts",
+        "tests/integration/factory-logistics-cockpit-postgres.test.ts",
+        "tests/integration/production-closure-postgres.test.ts"
+      ],
+      "initialization": "隔离 PG 16 原迁移与合成采购、裁单、发厂批次。原例先复现已发厂无工厂填报时收货失败。追加 0245 保留原订单及转厂约束、收货事件和唯一性。",
+      "dateAndPermission": "保留仓库岗位及活动资格。原发厂发生时间不得晚于实收，缺少可信发厂关联的历史单沿用原校验，不改原计时或工资。",
+      "expectation": "原待收货和原收货页可按真实发厂范围提交，返回后数量一致，质检装箱可办。原工厂报货入口独立，未产生发货记录时不冒充已报。共享站待验。",
+      "writes": [
+        "apps/api/migrations/0245_warehouse_receipt_dispatch.sql",
+        "apps/api/src/platform/migration-manifest.json",
+        "apps/api/src/receiving/native-receipt-admission.ts",
+        "apps/api/src/receiving/native-receipt-qualification.ts",
+        "apps/api/src/receiving/pending-receiving-original-allocation.ts",
+        "apps/api/src/receiving/pending-receiving-view.ts",
+        "apps/api/src/receiving/receiving-service.ts",
+        "apps/api/src/sourcing/production-closure-service.ts",
+        "apps/web/src/pending-receiving-board.tsx",
+        "apps/web/src/production-closure-ui.tsx",
+        "packages/contracts/src/production-closure.ts",
+        "scripts/deploy/acceptance-migration-requirements.json",
+        "scripts/deploy/main-maintenance-plans.json",
+        "tests/integration/factory-logistics-cockpit-postgres.test.ts",
+        "tests/integration/receiving-board-native-browser-postgres.test.ts",
+        "apps/api/src/receiving/native-receipt-admission.ts#admitNativeReceipt",
+        "apps/api/src/receiving/receiving-service.ts#createInTransaction",
+        "apps/api/src/sourcing/production-closure-service.ts#linkWarehouseReceipt"
+      ],
+      "checks": [
+        "transfers",
+        "browser"
       ],
       "newTests": [
-        "tests/acceptance/uat-workspace-continuity-browser.mjs"
-      ],
-      "initialization": "沿用现有 TEST 合成数据和浏览器拦截，零数据库写入。",
-      "dateAndPermission": "手动提交检查期间只暂停本地浏览器计时，随后恢复，不改变业务时钟或权限。",
-      "expectation": "座舱支持自动搜索，暂停自动搜索时点击及回车各自命中目标单且只发一次请求。其他四页保留原无按钮要求。",
-      "checks": [
-        "workspace"
+        "tests/integration/factory-logistics-cockpit-postgres.test.ts",
+        "tests/integration/receiving-board-native-browser-postgres.test.ts"
       ]
+    }
+  ],
+  "authorizationScope": [
+    {
+      "path": "apps/api/migrations/0245_warehouse_receipt_dispatch.sql",
+      "action": "added",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "替换强制关联发货单的外键，保留生产订单外键及转厂外键。原触发器增加按原仓库发厂核实执行工厂、裁单及 PO 的路径，不回填历史。"
+    },
+    {
+      "path": "apps/api/src/platform/migration-manifest.json",
+      "action": "modified",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "只登记原仓库收货的增量 0245 和 SHA256。"
+    },
+    {
+      "path": "apps/api/src/receiving/native-receipt-admission.ts",
+      "action": "modified",
+      "kind": "core-write",
+      "symbols": [
+        "admitNativeReceipt"
+      ],
+      "behavior": "原仓库发厂、裁单、执行分厂和剩余待收范围校验，去除发货前提。"
+    },
+    {
+      "path": "apps/api/src/receiving/native-receipt-qualification.ts",
+      "action": "modified",
+      "kind": "read-only",
+      "symbols": [],
+      "behavior": "按当前有效裁单及原发厂判定实收，保留缺发厂的旧例外。"
+    },
+    {
+      "path": "apps/api/src/receiving/pending-receiving-original-allocation.ts",
+      "action": "modified",
+      "kind": "read-only",
+      "symbols": [],
+      "behavior": "仅订正原发厂事实决定余额的代码说明。"
+    },
+    {
+      "path": "apps/api/src/receiving/pending-receiving-view.ts",
+      "action": "modified",
+      "kind": "read-only",
+      "symbols": [],
+      "behavior": "有余额且可核实的原厂执行可以打开原收货入口。"
+    },
+    {
+      "path": "apps/api/src/receiving/receiving-service.ts",
+      "action": "modified",
+      "kind": "core-write",
+      "symbols": [
+        "createInTransaction"
+      ],
+      "behavior": "同一交易内核对真实可收范围，写入既有实收关联，沿用原权限。"
+    },
+    {
+      "path": "apps/api/src/sourcing/production-closure-service.ts",
+      "action": "modified",
+      "kind": "core-write",
+      "symbols": [
+        "linkWarehouseReceipt"
+      ],
+      "behavior": "原仓库资格复核，保存已验证的工厂执行和实收关联。原裁单选厂与实收汇总支持没有发货记录的执行。"
     }
   ]
 }

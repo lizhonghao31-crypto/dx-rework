@@ -6,8 +6,8 @@ import {projectPendingReceivingScope,type PendingReceivingIdentity} from './pend
 import {readNativeReceiptExceptions} from './native-receipt-qualification.js';
 
 /** Builds the new receiving view from the original facts, within the caller's
- * already-authorized repeatable snapshot. Before a factory sends garments it
- * can be listed as in production, but not as actually shipped or receivable. */
+ * already-authorized repeatable snapshot. A factory report is informational.
+ * The original warehouse dispatch and current receipts determine the balance. */
 export async function pendingReceivingForAuthorizedOrders(db:Pick<PoolClient,'query'>,authorizedOrderIds:readonly string[]){
  if(!authorizedOrderIds.length)return [];
  const dispatches=await readWarehouseFactoryDispatchScopesForOrders(db,authorizedOrderIds);
