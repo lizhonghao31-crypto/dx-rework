@@ -1,3 +1,5 @@
+import {SaveContractContentSchema} from "../../packages/contracts/src/contract-management.js";
+import {IdempotencyService} from "../../apps/api/src/tools/repositories.js";
 import {decideSeenSourcingOwner,readSeenSourcingOwnerReview,seenSourcingOwnerDecision} from "../helpers/sourcing-owner-approval-fixture.js";
 import {vi as correctnessBudget} from 'vitest';
 import {testExecutionConfig} from '../../scripts/test-execution-config.mjs';
@@ -4143,6 +4145,19 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     const taskClocks=(await database.query("SELECT to_jsonb(t) AS task,(SELECT jsonb_agg(to_jsonb(r) ORDER BY r.revision_id) FROM digital_production_deadline_revisions r WHERE r.task_id=t.task_id) AS deadlines FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.production_order_id=$1 ORDER BY task_id",[id])).rows;
     const key=randomUUID(),document=await contractService.content.save(root,caseId,revised,key);
     expect(await contractService.content.save(root,caseId,revised,key)).toBe(document);
+    const parsed=SaveContractContentSchema.parse(revised),legacyKey=randomUUID();
+    const prior=JSON.stringify({caseId,input:parsed}).replaceAll('"customerDeliveryDate":','"customerWarehouseArrivalDate":');
+    const priorHash=createHash("sha256").update(prior).digest("hex");
+    const scope="sourcing.contract.content.save";
+    await new IdempotencyService().execute(database,{scope,actorKey:root.actorId,key:legacyKey,requestHash:priorHash,expiresAt:new Date(Date.now()+86400000)},
+      async()=>({statusCode:200,response:{documentId:document}}));
+    const archived=JSON.parse(prior).input;
+    expect(await contractService.content.save(root,caseId,SaveContractContentSchema.parse(archived),legacyKey)).toBe(document);
+    expect(await contractService.content.save(root,caseId,parsed,legacyKey)).toBe(document);
+    archived.poFactoryDates[1].customerWarehouseArrivalDate="2027-01-27";
+    await expect(contractService.content.save(root,caseId,SaveContractContentSchema.parse(archived),legacyKey)).rejects.toMatchObject({code:"IDEMPOTENCY_CONFLICT"});
+    expect((await database.query("SELECT request_hash FROM idempotency_records WHERE scope=$1 AND actor_key=$2 AND idempotency_key=$3",[scope,root.actorId,legacyKey])).rows)
+      .toEqual([{request_hash:priorHash}]);
     await contractService.generateIfReady(root,caseId,document);
     const current=await contractService.content.get(root,caseId);
     expect(current.content.lines.map(line=>line.deliveryDate)).toEqual(["2026-11-06","2026-11-09","2026-11-11"]);

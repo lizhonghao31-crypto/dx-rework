@@ -1,7 +1,7 @@
 import { contractFactoryState, normalizeFactoryContract, editFactoryPoDates } from "../production-platform/po-factory-date-adapter.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
-import { ContractContentSchema, sourcingDatesValid, SOURCING_DATE_ORDER_ERROR, type ContractContent, type ContractContentState, type SaveContractContent } from "@dx-rework/contracts";
+import { contractContentDigestInput, ContractContentSchema, sourcingDatesValid, SOURCING_DATE_ORDER_ERROR, type ContractContent, type ContractContentState, type SaveContractContent } from "@dx-rework/contracts";
 import type { TodoProjectionService } from "../todos/projection-service.js";
 import { ApplicationError } from "../platform/errors.js";
 import { IdempotencyService, OperationEventRepository, type TrustedActorContext } from "../tools/repositories.js";
@@ -117,7 +117,7 @@ export class SourcingContractContentService {
       // Finance reconciliation takes this same lock. Whichever completes first is observed here.
       await client.query("SELECT sourcing_case_id FROM sourcing_cases WHERE sourcing_case_id=$1 AND deleted_at IS NULL FOR UPDATE",[caseId]);
       const result = await this.idempotency.execute<{documentId:string}>(client,{scope:"sourcing.contract.content.save",actorKey:actor.actorId,key,
-        requestHash:hash({caseId,input}),expiresAt:new Date(Date.now()+86400000)},async()=>{
+        requestHash:hash({caseId,input:contractContentDigestInput(input)}),expiresAt:new Date(Date.now()+86400000)},async()=>{
         const row = await this.current(client,actor,caseId);
         if (row.sourcing_contract_document_id!==input.sourcingContractDocumentId || row.snapshot_fingerprint!==input.informationFingerprint)
           throw new ApplicationError("INVALID_STATE_TRANSITION","合同已更新，请重新打开后修改",409);

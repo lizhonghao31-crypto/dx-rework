@@ -11,10 +11,13 @@ export function readArchivedPo(value: unknown): unknown {
 }
 
 // Preserve key order for hashes recorded by JSON.stringify before 0246.
+export function previousPoDigestLine(row:Record<string,unknown>) {
+  return Object.fromEntries(Object.entries(row).map(([key,v])=>[key===current?previous:key,v]));
+}
+
 export function previousOrderPayload(value: unknown): unknown {
   if (!value || typeof value !== 'object' || !('lines' in value) || !Array.isArray(value.lines)) return value;
-  return {...value,lines:value.lines.map((row:Record<string,unknown>)=>
-    Object.fromEntries(Object.entries(row).map(([key,v])=>[key===current?previous:key,v])))};
+  return {...value,lines:value.lines.map(previousPoDigestLine)};
 }
 
 // A save hashes the complete document, including the nested order. Change

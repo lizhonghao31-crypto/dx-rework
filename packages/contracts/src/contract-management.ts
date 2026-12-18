@@ -1,4 +1,4 @@
-import {readArchivedPo} from "./po-date-history.js";
+import {readArchivedPo,previousPoDigestLine} from "./po-date-history.js";
 import { z } from "zod";
 
 export const CONTRACT_TERM_LABELS = {
@@ -112,3 +112,9 @@ export const SaveContractContentSchema = ContractContentStateSchema.refine(input
 export type ContractContent = z.infer<typeof ContractContentSchema>;
 export type ContractContentState = z.infer<typeof ContractContentStateSchema>;
 export type SaveContractContent = z.infer<typeof SaveContractContentSchema>;
+
+// Keep the original hash representation for the contract retry window.
+// The request, PO rows and response continue to use the current schema.
+export function contractContentDigestInput(input: SaveContractContent) {
+  return input.poFactoryDates ? {...input,poFactoryDates:input.poFactoryDates.map(previousPoDigestLine)} : input;
+}

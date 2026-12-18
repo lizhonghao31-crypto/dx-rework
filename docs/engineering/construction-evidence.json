@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "493cc7d199c8c19edbd4baf6e63ae17328830012",
-  "sourceFingerprint": "6b2d67ed455cdbe25c2633ec280adf3a6f554874500e2c513bfbee693ecb2fef",
+  "sourceFingerprint": "6d8da4e12ef12eb5eade138a242ec4c1f69036a799212a39505a083ffebb5314",
   "risk": "full",
   "checks": [
     {
@@ -9,48 +9,24 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t C2\\ G2\\ numbered\\ preorder\\ native\\ entry\\ resumes\\ an\\ unnumbered\\ draft.\\ recovers\\ preorder\\ publication\\ and\\ formally\\ confirms\\ the\\ same\\ numbered\\ source\\|fixed\\ timeline\\ choices\\ through\\ the\\ original\\ production\\ App\\ and\\ AuthService\\ saves\\ the\\ actual\\ chosen\\ craft\\ order\\ as\\ a\\ native\\ draft\\ and\\ restores\\ it\\ at1165px\\|preorder\\ material\\ investment\\ on\\ the\\ original\\ signed\\ App\\ lets\\ the\\ actual\\ merchandiser\\ enter\\ from\\ My\\ Tasks.\\ save\\ real\\ procurement\\ and\\ keep\\ the\\ draft\\ unpublished\\ and\\ untimed\\|preorder\\ material\\ investment\\ on\\ the\\ original\\ signed\\ App\\ converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard\\ and\\ keeps\\ its\\ handover.\\ procurement.\\ attachments\\ and\\ time --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/c/native.json",
-      "testedHead": "fc700e7515a4cf895ab29551b840d0df1d13c3e3",
-      "sourceFingerprint": "6b2d67ed455cdbe25c2633ec280adf3a6f554874500e2c513bfbee693ecb2fef",
+      "testedHead": "45dd33369090ed550210f7bf1d2e4de628a461a5",
+      "sourceFingerprint": "6d8da4e12ef12eb5eade138a242ec4c1f69036a799212a39505a083ffebb5314",
       "cwd": "/workspace/p9/c-src",
-      "startedAt": "2026-12-18T06:15:35.860Z",
-      "endedAt": "2026-12-18T06:18:09.787Z",
+      "startedAt": "2026-12-18T06:24:31.340Z",
+      "endedAt": "2026-12-18T06:26:48.200Z",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
       "skipped": 64,
       "log": "/workspace/p9/c/native.log",
-      "logSha256": "b6c11335913e6f147f860bcb74ca8b4d7ef8442591654f56837555213eca64b9",
+      "logSha256": "9b1313cf375b28caa24f0889526701f559c8231d6e40b1ce2eb89dcbe66e5493",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "99a12655c39fb1b6e0cf5cdd886465f732e0d19c1c243cd4d3a7e99e2628aa96"
+          "sha256": "878426a4ec339a44c1ca9852d9916498bec88fd7a8455ac1e10b9d6fc15bf934"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。Chromium 逐项核原草稿、建单、恢复预下单、跟单和转正式，不重造已验样本。"
-    },
-    {
-      "id": "change",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t locks\\ basic\\ writes\\ only\\ after\\ customer\\ approval\\|keeps\\ the\\ complete\\ .\\*\\ long\\ sheet --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/c/change.json",
-      "testedHead": "fc700e7515a4cf895ab29551b840d0df1d13c3e3",
-      "sourceFingerprint": "6b2d67ed455cdbe25c2633ec280adf3a6f554874500e2c513bfbee693ecb2fef",
-      "cwd": "/workspace/p9/c-src",
-      "startedAt": "2026-12-18T06:16:01.259Z",
-      "endedAt": "2026-12-18T06:17:30.188Z",
-      "exitCode": 0,
-      "passed": 3,
-      "failed": 0,
-      "skipped": 58,
-      "log": "/workspace/p9/c/change.log",
-      "logSha256": "37867d00b8501ad1cea2ae85fc0cc094dbb3d591f5ab9dd601716225ac9e53e7",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "cddfdbf43322dbea5bd2d038c27dcb8639ffbe73a6b031c56b8b889c5468d0da"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原设计师从客户审批改一行交期，保留另一行。上衣、裤子原长表编辑并重开，分别核两条交期及其余内容。"
     },
     {
       "id": "migration",
@@ -90,28 +66,52 @@
       "inputFingerprint": "fb5d2b1eed67a62b3c67562a8278a379f599e4dae2119e0fdd6f342fb9b9a7a2"
     },
     {
-      "id": "put",
+      "id": "puts",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/integration/digital-development-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/c/put.json",
-      "testedHead": "fc700e7515a4cf895ab29551b840d0df1d13c3e3",
-      "sourceFingerprint": "6b2d67ed455cdbe25c2633ec280adf3a6f554874500e2c513bfbee693ecb2fef",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/digital-development-postgres.test.ts tests/integration/digital-production-identity-postgres.test.ts -t replays\\ an\\ unchanged\\ pre-upgrade\\|replays\\ the\\ archived\\ two-PO\\|deduplicates\\ direct-order\\ retries --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/c/puts.json",
+      "testedHead": "45dd33369090ed550210f7bf1d2e4de628a461a5",
+      "sourceFingerprint": "6d8da4e12ef12eb5eade138a242ec4c1f69036a799212a39505a083ffebb5314",
       "cwd": "/workspace/p9/c-src",
-      "startedAt": "2026-12-18T06:15:35.742Z",
-      "endedAt": "2026-12-18T06:15:45.400Z",
+      "startedAt": "2026-12-18T06:25:01.236Z",
+      "endedAt": "2026-12-18T06:25:17.759Z",
       "exitCode": 0,
-      "passed": 21,
+      "passed": 3,
       "failed": 0,
-      "skipped": 0,
-      "log": "/workspace/p9/c/put.log",
-      "logSha256": "6334e88ddee053bd8b330f8fe9a4778dbe49b457fb5eaa177a9dd1143d42856e",
+      "skipped": 57,
+      "log": "/workspace/p9/c/puts.log",
+      "logSha256": "44fce9bc6b45452f6b13d53963b01725ded913e409395cab8583cb0fac3f175f",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ef8e44a36ee2abdef4f0df18b8a4fcf2014eeaf22f623e9d8f6312795520b576"
+          "sha256": "8e306171b9f7c5710c815591544f866f48bee1eab6b8e255f85534f8cade6c71"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。旧开发单 PUT 原始请求和现行同内容同请求号都返回原回执，修改第二条 PO 日期则拒绝；数据库原摘要、响应和版本均未改。含原开发单发布、草稿、权限。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。复核共享日期摘要受影响的原开发单 PUT、原两条 PO 的建单请求重试与更改内容拒绝。"
+    },
+    {
+      "id": "greenpair",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-pr03-postgres.test.ts tests/integration/development-round-history-clock-postgres.test.ts -t Mother\\ PR03\\ freezes\\ three\\ PO\\|replays\\ a\\ pre-upgrade\\ round\\ draft --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/c/greenpair.json",
+      "testedHead": "45dd33369090ed550210f7bf1d2e4de628a461a5",
+      "sourceFingerprint": "6d8da4e12ef12eb5eade138a242ec4c1f69036a799212a39505a083ffebb5314",
+      "cwd": "/workspace/p9/c-src",
+      "startedAt": "2026-12-18T06:24:31.222Z",
+      "endedAt": "2026-12-18T06:25:11.312Z",
+      "exitCode": 0,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 151,
+      "log": "/workspace/p9/c/greenpair.log",
+      "logSha256": "2fb5f6e9a5aa95b448e63d15b0b2e9d887487f70eabbca3b16c19aa59d73a326",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "17208a0f349cf6049192b53cd51dd63e53a3c91839e9ec5cfe343c343ef9aa56"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。同一组原三 PO 外发合同和原轮次复版草稿。旧请求同内容仍可取回原回执，修改交期继续拒绝，保留旧摘要和原厂价、财务及退回断言。"
     }
   ],
   "rules": [
@@ -142,6 +142,7 @@
         "apps/api/src/production-platform/delivery-calendar-debt-summary.ts",
         "apps/api/src/production-platform/delivery-calendar-facts.ts",
         "apps/api/src/production-platform/delivery-calendar-query.ts",
+        "apps/api/src/production-platform/development-round-service.ts",
         "apps/api/src/production-platform/development-service.ts",
         "apps/api/src/production-platform/factory-flow-service.ts",
         "apps/api/src/production-platform/identity-service.ts",
@@ -162,6 +163,7 @@
         "apps/api/src/production-platform/sla-calculation-service.ts",
         "apps/api/src/production-platform/sla-order-service.ts",
         "apps/api/src/sourcing/sourcing-case-read.ts",
+        "apps/api/src/sourcing/sourcing-contract-content.ts",
         "apps/api/src/sourcing/sourcing-owner-approval-basis.ts",
         "apps/api/src/sourcing/sourcing-production-service.ts",
         "apps/web/src/budget-sourcing-draft.ts",
@@ -229,6 +231,7 @@
         "tests/integration/development-amendment-postgres.test.ts",
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
         "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/integration/development-round-history-clock-postgres.test.ts",
         "tests/integration/development-technical-postgres.test.ts",
         "tests/integration/digital-budget-shared-postgres.test.ts",
         "tests/integration/digital-development-postgres.test.ts",
@@ -310,9 +313,9 @@
       ],
       "checks": [
         "native",
-        "change",
         "migration",
-        "put"
+        "puts",
+        "greenpair"
       ],
       "newTests": [
         "tests/acceptance/designer-confirm-order-entry-browser.mjs",
@@ -354,6 +357,7 @@
         "tests/integration/development-amendment-postgres.test.ts",
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
         "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/integration/development-round-history-clock-postgres.test.ts",
         "tests/integration/development-technical-postgres.test.ts",
         "tests/integration/digital-budget-shared-postgres.test.ts",
         "tests/integration/digital-development-postgres.test.ts",

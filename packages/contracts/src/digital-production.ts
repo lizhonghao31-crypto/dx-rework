@@ -1,4 +1,4 @@
-import {readArchivedPo} from "./po-date-history.js";
+import {readArchivedPo,developmentOrderPayload} from "./po-date-history.js";
 import { z } from "zod";
 import {ProductionRoutePlanSchema} from './digital-craft.js';
 import {addCalendarDays,isCalendarDate} from "./series-calendar.js";
@@ -195,3 +195,9 @@ export function initialCustomerOrderIsReady(draft: InitialCustomerOrderDraft,cal
   catch { return false; }
 }
 export {readArchivedPo,previousOrderPayload,developmentOrderPayload} from "./po-date-history.js";
+
+// Both save and direct publication can carry a complete revision document.
+export function revisionDigestInput(input:unknown):unknown {
+  if(!input || typeof input!=='object' || !('revision' in input) || !input.revision)return input;
+  return {...input,revision:developmentOrderPayload(input.revision,'legacy')};
+}
