@@ -148,8 +148,19 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const request=requested.dateRequests.find(row=>row.reason===reason)!;
     await service.decideDate(f.root,orderId,request.requestId,true,randomUUID());
    });
+   const reads:string[]=[];
+   page.on('request',request=>{if(request.method()==='GET'&&request.url().endsWith(path))reads.push(request.url());});
+   await page.evaluate(()=>{
+    window.dispatchEvent(new Event('focus'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('online'));
+   });
+   await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+   expect(reads).toHaveLength(0);
+   expect(await page.locator('.factory-order').innerText()).toContain('2027-03-01');
    await page.getByRole('button',{name:'核对更新',exact:true}).click();
    await page.locator('.factory-order').getByText('2027-03-05',{exact:true}).first().waitFor();
+   expect(reads).toHaveLength(1);
    const current=await f.runtime.run(scene,f.root,()=>service.read(f.root,orderId));
    expect(current.sourceRevision).toMatch(/^[0-9a-f]{64}$/);expect(current.sourceRevision).not.toBe(before.sourceRevision);
    const data={expectedVersion:current.version,orderVersion:current.order.version,expectedSourceRevision:before.sourceRevision,

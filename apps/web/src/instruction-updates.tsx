@@ -11,29 +11,29 @@ export function useInstructionUpdates(orderId:string,enabled:boolean,read:()=>Pr
  const [warning,setWarning]=useState('');
  const [request,check]=useState(0);
  useEffect(()=>{
-  let stopped=false,running=false;
+  let stopped=false,running=false,queued=false;
   const stream=typeof BroadcastChannel==='function'?new BroadcastChannel('dx-instruction-'+orderId):null;
   channel.current=stream;
   const refresh=async()=>{
-   if(stopped||running||!state.current.enabled||document.hidden)return;
+   if(stopped||!state.current.enabled)return;
+   if(document.hidden){setWarning('其他窗口已保存这张制单，请点「核对更新」。');return;}
+   if(running){queued=true;return;}
    running=true;
    try{
     const next=await state.current.read();
     if(!stopped&&state.current.enabled){setWarning('');state.current.receive(next);}
    }catch(reason){
     if(!stopped&&state.current.enabled){setWarning('最新资料尚未读到，本页输入已保留。');state.current.failed(reason);}
-   }finally{running=false;}
+   }finally{
+    running=false;
+    if(queued){queued=false;void refresh();}
+   }
   };
-  const timer=window.setInterval(refresh,45000);
-  if(stream)stream.onmessage=refresh;
-  document.addEventListener('visibilitychange',refresh);
-  window.addEventListener('focus',refresh);window.addEventListener('online',refresh);
+  // Only a successful write to this same order or an explicit check may
+  // request a refresh. Never poll business data or reload on tab focus.
+  if(stream)stream.onmessage=event=>{if(event.data==='changed')void refresh();};
   if(request)void refresh();
-  return ()=>{
-   stopped=true;clearInterval(timer);stream?.close();channel.current=null;
-   document.removeEventListener('visibilitychange',refresh);
-   window.removeEventListener('focus',refresh);window.removeEventListener('online',refresh);
-  };
+  return ()=>{stopped=true;stream?.close();channel.current=null;};
  },[orderId,request]);
  return {pending,setPending,warning,check:()=>check(n=>n+1),notify:()=>channel.current?.postMessage('changed')};
 }
