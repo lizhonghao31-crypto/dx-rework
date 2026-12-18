@@ -488,7 +488,7 @@ export class DigitalDevelopmentService {
       const order=InitialCustomerOrderDraftSchema.parse({
         ...originalOrder,customerCode:input.customerCode,productGroup:group,designStyleNo:source.design_style_no,
         temporaryStyleNo:source.temporary_style_no??'',orderDate:beijingCalendarDate(new Date(time.now)),contractDeliveryDate:null,
-        primaryMerchandiserId:recipientId,lines:[{poNumber:'',formalStyleNo:'',temporaryStyleNo:'',color:'',colorForeign:'',deliveryDate:null,sizes:[{size:'',quantity:''}]}],
+        primaryMerchandiserId:recipientId,lines:[{poNumber:'',formalStyleNo:'',temporaryStyleNo:'',color:'',colorForeign:'',customerWarehouseArrivalDate:null,sizes:[{size:'',quantity:''}]}],
       });
       const planned=withDevelopmentMaterialLineTotals({...original,materials}).materials;
       const snapshot=withoutDevelopmentAlternateSizeDraft({...original,

@@ -87,10 +87,10 @@ try{
    }
    await page.locator('.order-document-container>header').getByRole('button',{name:'客户确定订单',exact:true}).click();
    await page.getByRole('heading',{name:'客户确定订单 · 补订购信息',exact:true}).waitFor();console.log(scenario+' confirm opened');assert.equal(page.url(),detailUrl,'confirmation remains in the original detail route');
-   assert.equal(await page.getByLabel('PO 1 出货日期',{exact:true}).count(),1);
-   const fill=async()=>{await page.getByLabel('PO 1 正式款号 / PO',{exact:true}).fill('TEST-PO-ENTRY');await page.getByLabel('PO 1 颜色',{exact:true}).fill('TEST 蓝');await page.getByLabel('尺码列 1',{exact:true}).fill('M');await page.getByLabel('PO 1 订购数量 1',{exact:true}).fill('19');await page.getByLabel('PO 1 出货日期',{exact:true}).fill(shipDate);};
+   assert.equal(await page.getByLabel('PO 1 客户交期',{exact:true}).count(),1);
+   const fill=async()=>{await page.getByLabel('PO 1 正式款号 / PO',{exact:true}).fill('TEST-PO-ENTRY');await page.getByLabel('PO 1 颜色',{exact:true}).fill('TEST 蓝');await page.getByLabel('尺码列 1',{exact:true}).fill('M');await page.getByLabel('PO 1 订购数量 1',{exact:true}).fill('19');await page.getByLabel('PO 1 客户交期',{exact:true}).fill(shipDate);};
    if(scenario==='saved-draft'){
-    assert.equal(await page.getByLabel('PO 1 颜色',{exact:true}).inputValue(),'TEST 已保存蓝');assert.equal(await page.getByLabel('PO 1 订购数量 1',{exact:true}).inputValue(),'19');assert.equal(await page.getByLabel('PO 1 出货日期',{exact:true}).inputValue(),shipDate);assert.equal(await page.getByLabel('PO 1 颜色',{exact:true}).isDisabled(),true);
+    assert.equal(await page.getByLabel('PO 1 颜色',{exact:true}).inputValue(),'TEST 已保存蓝');assert.equal(await page.getByLabel('PO 1 订购数量 1',{exact:true}).inputValue(),'19');assert.equal(await page.getByLabel('PO 1 客户交期',{exact:true}).inputValue(),shipDate);assert.equal(await page.getByLabel('PO 1 颜色',{exact:true}).isDisabled(),true);
    }else await fill();
    if(scenario==='normal'){
     await page.getByRole('button',{name:'返回开发单',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'取消',exact:true}).click();assert.equal(await page.getByLabel('PO 1 颜色',{exact:true}).inputValue(),'TEST 蓝');

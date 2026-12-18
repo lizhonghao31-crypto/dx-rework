@@ -6,7 +6,7 @@ import {InstructionDateRequestSchema,initialInstruction,type InstructionSheet} f
 import {PoCustomerDates,PoCustomerDateHistory} from '../../apps/web/src/po-customer-dates.js';
 import {DevelopmentCreateForm} from '../../apps/web/src/digital-development-create-form.js';
 const lineId=randomUUID(),requestId=randomUUID();
-const sheet={order:{},currentOrderVersion:1,document:initialInstruction(),customerPoDates:[{lineId,poNumber:'TEST-PO',color:'黑',date:'2026-12-10',registeredDate:'2026-12-10',version:1,source:'initial_po',factoryDate:null}],dateRequests:[{requestId,source:'po',oldDate:'2026-12-10',date:'2026-12-20',reason:'TEST客户要求',status:'待批准',requestedBy:'TEST主跟单',requestedAt:'2026-10-08T01:00:00Z',decidedBy:null,decidedAt:null,changes:[{lineId,poNumber:'TEST-PO',color:'黑',oldDate:'2026-12-10',date:'2026-12-20',expectedVersion:1}],approvalBlockedReason:null}]} as InstructionSheet;
+const sheet={order:{},currentOrderVersion:1,document:initialInstruction(),customerPoDates:[{lineId,poNumber:'TEST-PO',color:'黑',date:'2026-12-10',version:1,source:'initial_po',factoryDate:null}],dateRequests:[{requestId,source:'po',oldDate:'2026-12-10',date:'2026-12-20',reason:'TEST客户要求',status:'待批准',requestedBy:'TEST主跟单',requestedAt:'2026-10-08T01:00:00Z',decidedBy:null,decidedAt:null,changes:[{lineId,poNumber:'TEST-PO',color:'黑',oldDate:'2026-12-10',date:'2026-12-20',expectedVersion:1}],approvalBlockedReason:null}]} as InstructionSheet;
 const html=(patch:Partial<InstructionSheet>,historical=false)=>renderToStaticMarkup(createElement(PoCustomerDates,{sheet:{...sheet,...patch},busy:false,dirty:false,historical,onAct:async()=>true}));
 describe('explicit PO customer promises and UI authority',()=>{
  it('refuses whole-order, empty, duplicate and oversized reason requests',()=>{
@@ -24,7 +24,7 @@ describe('explicit PO customer promises and UI authority',()=>{
  it('preserves dates and histories for other readers and historical snapshots without write controls',()=>{
   for(const historical of [false,true]){
    const reader=html({canRequestDate:false,canApproveDate:false},historical);
-   expect(reader).toContain('TEST-PO');expect(reader).toContain('TEST客户要求');expect(reader).not.toContain('申请所选 PO 变更');expect(reader).not.toContain('>同意<');
+   expect(reader).toContain('客户交期');expect(reader).not.toMatch(/客户仓到货日|客户到仓日|出货日期/);expect(reader).toContain('TEST-PO');expect(reader).toContain('TEST客户要求');expect(reader).not.toContain('申请所选 PO 变更');expect(reader).not.toContain('>同意<');
   }
   expect(html({canRequestDate:true,canApproveDate:true},true)).not.toContain('申请所选 PO 变更');
  });
@@ -45,10 +45,10 @@ describe('explicit PO customer promises and UI authority',()=>{
  });
  it('shows only one formal PO field and customer promise in confirmed-order creation',()=>{
   const create=renderToStaticMarkup(createElement(DevelopmentCreateForm,{intent:'certain_order',customers:[],onCancel:()=>undefined,onCreated:()=>undefined}));
-  expect(create).toContain('正式款号 / PO');expect(create).toContain('出货日期');
+  expect(create).toContain('正式款号 / PO');expect(create).toContain('客户交期');expect(create).not.toMatch(/客户仓到货日|客户到仓日|出货日期/);
   expect(create).not.toContain('客户合同交付日期');expect(create).not.toContain('工厂交货日');expect(create).not.toContain('明细约定交期');
   const development=renderToStaticMarkup(createElement(DevelopmentCreateForm,{intent:'development',customers:[],onCancel:()=>undefined,onCreated:()=>undefined}));
-  expect(development).not.toContain('出货日期');
+  expect(development).not.toContain('客户交期');
   expect(development).toContain('aria-pressed="true"');expect(development).toContain('无确定客户订单');expect(development).toContain('有确定客户订单');
   expect(development).not.toMatch(/<select[^>]*aria-label="确定客户订单"/);
  });

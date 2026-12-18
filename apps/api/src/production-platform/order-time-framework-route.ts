@@ -21,7 +21,7 @@ export function frameworkScopeInputs(value:OrderTimeInput,route:SeriesRoute,acce
  const standard=value.plan.company.framework;if(!standard)throw Error('本单未采用三层时间标准');
  const byId=new Map(value.work.map(row=>[row.id,row]));
  return value.scopes.map(scope=>{
-  if(scope.customerGoal.precision!=='date')throw Error('请填写本单客户交货日期');
+  if(scope.customerGoal.precision!=='date')throw Error('请填写本单客户交期');
   const ids=new Set<string>();
   const visit=(id:string)=>{if(ids.has(id))return;const row=byId.get(id);if(!row)throw Error('里程碑缺少原工作身份');ids.add(id);for(const dep of row.dependsOn)visit(dep);};
   for(const id of scope.terminalIds)visit(id);

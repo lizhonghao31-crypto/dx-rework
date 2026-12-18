@@ -42,7 +42,7 @@ export async function shortLeadStaleReason(db:DB,row:{source_id:string|null;sour
 export async function validateInitialLeadTime(db:DB,actor:TrustedActorContext,sourceId:string|null,input:DigitalOrderInput,time:BusinessTime){
  const now=new Date(time.now);
  const facts=formalCommitmentFacts(input);
- if(facts.lines.some(p=>!p.customerDate))throw new ApplicationError('VALIDATION_ERROR','请填写每个PO的客户约定出货日期',400);
+ if(facts.lines.some(p=>!p.customerDate))throw new ApplicationError('VALIDATION_ERROR','请填写每个PO的客户交期',400);
  const errors=initialCustomerDateErrors(input.lines,minimumInitialCustomerDate(now));
  if(!input.shortLeadApprovalId){if(errors.length)throw new ApplicationError('SHORT_LEAD_APPROVAL_REQUIRED','不足30自然日的正式订单须先取得老板或Root特批；开发草稿仍可保存',409);return null;}
  const reject=():never=>{throw new ApplicationError('SHORT_LEAD_APPROVAL_STALE','特批未通过、已使用或不对应本单当前资料，请刷新原申请',409);};

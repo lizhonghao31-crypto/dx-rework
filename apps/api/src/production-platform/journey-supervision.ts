@@ -64,7 +64,7 @@ export function attachJourneySupervision(item:OrderJourney,plan:SlaPlan|null,ori
  for(const own of timing)if(own.assessmentIssue&&own.id.includes(':task:'))coverage.push({key:'fact_time',message:`${own.label}：${own.assessmentIssue.reason}`});
  if(item.orderId){
   const dates=item.poDeliveryDates??[],missingCustomer=Math.max(item.lines.length-dates.filter(l=>l.customerWarehouseArrivalDate).length,0),missingFactory=Math.max(item.lines.length-dates.filter(l=>l.factoryDeliveryDate).length,0);
-  if(missingCustomer)coverage.push({key:'customer_date',message:`${missingCustomer}个PO没填客户要求出货日期，整单交期统计只含已填PO；到原订单补齐`});
+  if(missingCustomer)coverage.push({key:'customer_date',message:`${missingCustomer}个PO没填客户交期，整单交期统计只含已填PO；到原订单补齐`});
   if(missingFactory)coverage.push({key:'factory_date',message:`${missingFactory}个PO没填工厂交货日期，未计入对应工厂交期监督；到原外发申请核对`});
   const fabric=timing.find(n=>n.id==='fabric_inspection');
   if(fabric&&!fabric.actualStart&&!fabric.actualEnd&&!fabric.forecast.at&&plan?.anchors.expected_fabric_arrival?.precision==='unknown')coverage.push({key:'fabric_date',message:'没填预计到布日期，布料线预计无法计算；到原材料计划核对，不影响其它已知节点统计'});

@@ -48,7 +48,7 @@ export const TimeFrameworkInputSchema=z.object({
   const applicable=key!=='color_confirmation'||value.route==='A';
   if(applicable?(days===null||!keys.has(key)):(days!==null||keys.has(key)))context.addIssue({code:'custom',path:['bindings'],message:'里程碑必须完整对应本单 A/B 路线'});
  }
- if(value.milestoneStandard.offsets.planned_shipment!==0)context.addIssue({code:'custom',path:['milestoneStandard'],message:'出货里程碑必须使用本单客户交货日'});
+ if(value.milestoneStandard.offsets.planned_shipment!==0)context.addIssue({code:'custom',path:['milestoneStandard'],message:'出货里程碑必须使用本单客户交期'});
  for(const binding of value.bindings)if(new Set(binding.workIds).size!==binding.workIds.length||binding.workIds.some(id=>!ids.has(id)))context.addIssue({code:'custom',path:['bindings'],message:'里程碑关联必须引用唯一的真实工作'});
  for(const id of Object.keys(value.notBefore))if(!ids.has(id))context.addIssue({code:'custom',path:['notBefore',id],message:'预计条件不属于本范围工作'});
 });

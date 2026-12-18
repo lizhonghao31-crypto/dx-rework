@@ -25,7 +25,7 @@ try{
    if(!selected(width,`date-${mode}`))continue;
    await open(`/?view=date&mode=${mode}`);const day=mode==='past'?'2026-10-15':mode==='future'?'2026-12-10':'2026-10-29',date=page.getByLabel('客户下单日期',{exact:true}),confirm=page.getByRole('button',{name:'确认下单',exact:true});
    await page.waitForFunction(day=>document.querySelector('#development-customer-order-date')?.getAttribute('max')===day,day);assert.equal(await date.inputValue(),day);assert.equal(await confirm.isEnabled(),true);
-   await page.getByLabel('PO 1 正式款号 / PO',{exact:true}).fill('TEST-PO');await page.getByLabel('PO 1 颜色',{exact:true}).fill('TEST黑');await page.getByLabel('尺码列 1',{exact:true}).fill('M');await page.getByLabel('PO 1 订购数量 1',{exact:true}).fill('10');await page.getByLabel('PO 1 出货日期',{exact:true}).fill('2028-03-01');
+   await page.getByLabel('PO 1 正式款号 / PO',{exact:true}).fill('TEST-PO');await page.getByLabel('PO 1 颜色',{exact:true}).fill('TEST黑');await page.getByLabel('尺码列 1',{exact:true}).fill('M');await page.getByLabel('PO 1 订购数量 1',{exact:true}).fill('10');await page.getByLabel('PO 1 客户交期',{exact:true}).fill('2028-03-01');
    await tap(confirm);await page.waitForFunction(()=>window.pr2TimeFixture.requests.some(r=>r.method==='POST'&&r.path.endsWith('/confirm')));
    const state=await snapshot(),post=state.requests.find(r=>r.method==='POST'&&r.path.endsWith('/confirm'));assert.equal(post.body.orderDate,day);assert.ok(state.requests.filter(r=>r.path.endsWith('/options')).every(r=>new URLSearchParams(r.search).get('sourceId')=== '00000000-0000-4000-8000-000000000001'));
    results.push({width,case:`${mode} scoped default/max/precheck/submit`});

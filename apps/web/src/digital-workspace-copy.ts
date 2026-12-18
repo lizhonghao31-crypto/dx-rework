@@ -12,8 +12,8 @@ export function washingChoiceLabel(value: string): string {
   return value === "内洗" ? "本厂洗" : value === "外洗" ? "外厂洗" : value;
 }
 
-/** Current-screen label only; the stored fact remains the customer-agreed warehouse arrival date. */
-export const customerPoDateLabel = "出货日期";
+/** One PO customer commitment label for current and archived documents. */
+export const customerPoDateLabel = "客户交期";
 
 /** A resource pause does not change the persisted task state. */
 export function digitalTaskDisplayStatus(task:Pick<DigitalTask,'state'|'paused'>,readOnly=false):string {

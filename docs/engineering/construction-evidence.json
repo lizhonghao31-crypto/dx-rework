@@ -1,58 +1,225 @@
 {
   "version": 1,
-  "base": "416da549151f15163f261e8a42db57d400d9c6bb",
-  "sourceFingerprint": "bec66b804ec60af866f6847074dbc9892e3974b44b3eb787f50e76a1527666fa",
-  "risk": "quick",
+  "base": "f2eba5e313527892830441ff88dd4ddb4f198f99",
+  "sourceFingerprint": "89903167c2dde80334363c693f577c3e6ba0a2d23fcaff05454a0d98bf5ad360",
+  "risk": "full",
   "checks": [
     {
-      "id": "workspace",
+      "id": "unit",
       "kind": "tests",
       "status": "passed",
-      "command": "PLAYWRIGHT_IMPORT=playwright-core CHROMIUM_PATH=/usr/bin/chromium node --test --test-reporter=tap tests/acceptance/uat-workspace-continuity-browser.mjs",
-      "testedHead": "416da549151f15163f261e8a42db57d400d9c6bb",
-      "sourceFingerprint": "bec66b804ec60af866f6847074dbc9892e3974b44b3eb787f50e76a1527666fa",
-      "cwd": "/workspace/pr08-source",
-      "startedAt": "2026-12-17T17:10:34.030Z",
-      "endedAt": "2026-12-17T17:11:39.316Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/development-order-archive.test.ts tests/unit/erp-document-semantics.test.ts tests/unit/initial-customer-order-date.test.ts tests/unit/m01-cockpit-workspace.test.ts tests/unit/po-customer-dates.test.ts tests/unit/po-delivery-dates.test.ts tests/unit/r2-common-errors.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/a/unit.json",
+      "testedHead": "f2eba5e313527892830441ff88dd4ddb4f198f99",
+      "sourceFingerprint": "89903167c2dde80334363c693f577c3e6ba0a2d23fcaff05454a0d98bf5ad360",
+      "cwd": "/workspace/p9/src",
+      "startedAt": "2026-12-18T03:08:59.977Z",
+      "endedAt": "2026-12-18T03:09:09.775Z",
+      "exitCode": 0,
+      "passed": 47,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/workspace/p9/a/unit.log",
+      "logSha256": "0453a21f802cb384c5e01e4690f84a82acf58d76d6b04982b0615fc8d16fa84c",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "45d5ea755114bca1693cb13c3f69dfc2d54924e4bfcfd7e5f3e4dcd20a37eeb0"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。校验交期、空日期与历史制单读取、逐 PO 选项。"
+    },
+    {
+      "id": "pg",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/integration/digital-production-identity-postgres.test.ts tests/integration/series-plan-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/a/pg.json",
+      "testedHead": "f2eba5e313527892830441ff88dd4ddb4f198f99",
+      "sourceFingerprint": "89903167c2dde80334363c693f577c3e6ba0a2d23fcaff05454a0d98bf5ad360",
+      "cwd": "/workspace/p9/src",
+      "startedAt": "2026-12-18T03:11:35.880Z",
+      "endedAt": "2026-12-18T03:12:03.356Z",
+      "exitCode": 0,
+      "passed": 63,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/workspace/p9/a/pg.log",
+      "logSha256": "f62d1577116cd6a61208254683382696b937130abc37fb4ac5b98ce13a945f88",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "a482c59ad5cc0812bcaa64ba345c70e293be5da070bdc85c1d035ea12d6230c9"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实订单建单和逐行改期、审批、历史日期、计划版本和锁定。"
+    },
+    {
+      "id": "native",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t C2\\ G2\\ numbered\\ preorder\\ native\\ entry\\ resumes\\ an\\ unnumbered\\ draft.\\ recovers\\ preorder\\ publication\\ and\\ formally\\ confirms\\ the\\ same\\ numbered\\ source\\|fixed\\ timeline\\ choices\\ through\\ the\\ original\\ production\\ App\\ and\\ AuthService\\ saves\\ the\\ actual\\ chosen\\ craft\\ order\\ as\\ a\\ native\\ draft\\ and\\ restores\\ it\\ at1165px\\|preorder\\ material\\ investment\\ on\\ the\\ original\\ signed\\ App\\ lets\\ the\\ actual\\ merchandiser\\ enter\\ from\\ My\\ Tasks.\\ save\\ real\\ procurement\\ and\\ keep\\ the\\ draft\\ unpublished\\ and\\ untimed\\|preorder\\ material\\ investment\\ on\\ the\\ original\\ signed\\ App\\ converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard\\ and\\ keeps\\ its\\ handover.\\ procurement.\\ attachments\\ and\\ time --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/a/native.json",
+      "testedHead": "f2eba5e313527892830441ff88dd4ddb4f198f99",
+      "sourceFingerprint": "89903167c2dde80334363c693f577c3e6ba0a2d23fcaff05454a0d98bf5ad360",
+      "cwd": "/workspace/p9/src",
+      "startedAt": "2026-12-18T03:09:04.631Z",
+      "endedAt": "2026-12-18T03:11:35.873Z",
+      "exitCode": 0,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 64,
+      "log": "/workspace/p9/a/native.log",
+      "logSha256": "c6d3b4b9f92c16e61fad2bdb9c65f4c39e1437c722be3166f7dbfcee7e0059ca",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "51505453c0ee72c6ae516b3d040f2a6b9e266b8c6702f85a8e9e2e35dacbe2b7"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。Chromium 原始建单、草稿恢复、预投料、转正式与接手，过滤其余未映射用例。"
+    },
+    {
+      "id": "change",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/integration/development-creation-draft-native-browser-postgres.test.ts -t locks\\ basic\\ writes\\ only\\ after\\ customer\\ approval --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/a/change.json",
+      "testedHead": "f2eba5e313527892830441ff88dd4ddb4f198f99",
+      "sourceFingerprint": "89903167c2dde80334363c693f577c3e6ba0a2d23fcaff05454a0d98bf5ad360",
+      "cwd": "/workspace/p9/src",
+      "startedAt": "2026-12-18T03:12:03.362Z",
+      "endedAt": "2026-12-18T03:12:33.102Z",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
-      "skipped": 0,
-      "log": "/workspace/cockpit-check/trial.log",
-      "logSha256": "dbd1475b241a0752be9c1cdf0e44a7bbbb520ae24bd2545c87cf5d4fab9000d7",
+      "skipped": 60,
+      "log": "/workspace/p9/a/change.log",
+      "logSha256": "7bad48cdeea88efd3af7ec54dab8d0dcfb7569bb8b20312ec3907eae9c103907",
       "resultReports": [
         {
-          "format": "node-tap",
-          "sha256": "dbd1475b241a0752be9c1cdf0e44a7bbbb520ae24bd2545c87cf5d4fab9000d7"
+          "format": "vitest-json",
+          "sha256": "36d867192be0f67ead8555ff3760fcc1ebfcef68d29f1b0eee7a67b119147495"
         }
       ],
-      "context": "Node 24.19.0 与 Chromium 151。原脚本第 23 行在生产管理座舱误报 1 !== 0。修正后完整脚本 1/1，三个尺寸各七组共 21/21，合成请求，无外连。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原设计师在客户批复后申请一项 PO 改期，审批后核同订单另一 PO 保持原日期。"
     }
   ],
   "rules": [
     {
-      "rule": "仅修正生产管理座舱允许手动搜索的浏览器验收断言，继续验证五个页面的自动搜索。",
-      "source": "用户批准只修旧测试。沿用原座舱搜索表单与工作区连续性验收要求。",
-      "writes": [
-        "tests/acceptance/uat-workspace-continuity-browser.mjs"
-      ],
+      "rule": "逐 PO 统一客户交期。保留初次自动带入和单独编辑。未登记不冒充已批准，真实工厂交货及船样目标保持各自含义。",
+      "source": "Eric 已批准 PR09-A 至 C。A 只负责交期入口及读写，不改数据库结构和制单布局。",
       "reads": [
-        "apps/web/src/digital-journey-cockpit.tsx",
-        "apps/web/src/use-live-search.ts",
-        "tests/fixtures/uat-workspace-continuity.tsx"
+        "apps/api/src/production-platform/identity-service.ts",
+        "apps/api/src/production-platform/po-customer-date-service.ts",
+        "apps/web/src/po-date-input-defaults.ts",
+        "apps/web/src/production-instruction-print.tsx",
+        "apps/api/src/production-platform/budget-sourcing-adapter.ts"
       ],
       "oldTests": [
-        "tests/acceptance/uat-workspace-continuity-browser.mjs"
+        "tests/unit/po-date-input-defaults.test.ts",
+        "tests/integration/digital-production-identity-postgres.test.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
+      ],
+      "initialization": "隔离 PostgreSQL 原迁移加合成样本，旧版快照缺字段才读取旧值。保留既有逐单登记来源。",
+      "dateAndPermission": "改期仍需原权限及审批，客户交期仅按生效 PO 读取。保留原申请和历史防错校验。",
+      "expectation": "五行首次联动，手改的日期不被第一行覆盖。已有审批只影响被选 PO，原岗位能从草稿转正式并交接。现场待验。",
+      "writes": [
+        "apps/api/src/production-platform/access-service.ts",
+        "apps/api/src/production-platform/budget-sourcing-adapter.ts",
+        "apps/api/src/production-platform/delivery-calendar-facts.ts",
+        "apps/api/src/production-platform/development-full-pdf.ts",
+        "apps/api/src/production-platform/development-service.ts",
+        "apps/api/src/production-platform/identity-service.ts",
+        "apps/api/src/production-platform/journey-supervision.ts",
+        "apps/api/src/production-platform/order-time-framework-route.ts",
+        "apps/api/src/production-platform/order-time-operation-state.ts",
+        "apps/api/src/production-platform/po-customer-date-service.ts",
+        "apps/api/src/production-platform/po-date-repository.ts",
+        "apps/api/src/production-platform/po-factory-date-adapter.ts",
+        "apps/api/src/production-platform/series-plan-service.ts",
+        "apps/api/src/production-platform/short-lead-evidence.ts",
+        "apps/api/src/production-platform/short-lead-service.ts",
+        "apps/web/src/cockpit-documents-model.ts",
+        "apps/web/src/cockpit-home.tsx",
+        "apps/web/src/cockpit-timing-coverage.tsx",
+        "apps/web/src/delivery-calendar-page.tsx",
+        "apps/web/src/designer-order-workbench.tsx",
+        "apps/web/src/digital-development-create-form.tsx",
+        "apps/web/src/digital-production-page.tsx",
+        "apps/web/src/digital-workspace-copy.ts",
+        "apps/web/src/order-time-milestone-fields.tsx",
+        "apps/web/src/po-customer-dates.tsx",
+        "apps/web/src/po-delivery-dates.tsx",
+        "apps/web/src/production-instruction-panel.tsx",
+        "apps/web/src/production-instruction-print.tsx",
+        "apps/web/src/production-period-panel.tsx",
+        "apps/web/src/series-plan-panel.tsx",
+        "apps/web/src/short-lead-panel.tsx",
+        "apps/web/src/sla-calculation-preview.tsx",
+        "apps/web/src/sla-parameter-hints.ts",
+        "apps/web/src/sourcing-submit-validation.ts",
+        "apps/web/src/sourcing-workspace-page.tsx",
+        "packages/contracts/src/digital-production.ts",
+        "packages/contracts/src/digital-series-plan.ts",
+        "packages/contracts/src/order-time-framework.ts",
+        "packages/contracts/src/production-instruction.ts",
+        "packages/contracts/src/short-commitment.ts",
+        "packages/contracts/src/validation-language.ts",
+        "tests/acceptance/designer-confirm-order-entry-browser.mjs",
+        "tests/acceptance/erp-document-semantics-browser.mjs",
+        "tests/acceptance/journey-supervision-browser.mjs",
+        "tests/acceptance/m01-current-production-native-browser.ts",
+        "tests/acceptance/order-date-dispatch-time-browser.mjs",
+        "tests/acceptance/ui-five-fixes-browser.mjs",
+        "tests/fixtures/erp-document-semantics.tsx",
+        "tests/fixtures/journey-supervision-ui.tsx",
+        "tests/fixtures/series-plan.tsx",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/digital-production-identity-postgres.test.ts",
+        "tests/integration/m01-delivery-calendar-native-browser-postgres.test.ts",
+        "tests/integration/series-plan-postgres.test.ts",
+        "tests/unit/development-order-archive.test.ts",
+        "tests/unit/erp-document-semantics.test.ts",
+        "tests/unit/initial-customer-order-date.test.ts",
+        "tests/unit/m01-cockpit-workspace.test.ts",
+        "tests/unit/po-customer-dates.test.ts",
+        "tests/unit/po-delivery-dates.test.ts",
+        "tests/unit/r2-common-errors.test.ts"
+      ],
+      "checks": [
+        "unit",
+        "pg",
+        "native",
+        "change"
       ],
       "newTests": [
-        "tests/acceptance/uat-workspace-continuity-browser.mjs"
-      ],
-      "initialization": "沿用现有 TEST 合成数据和浏览器拦截，零数据库写入。",
-      "dateAndPermission": "手动提交检查期间只暂停本地浏览器计时，随后恢复，不改变业务时钟或权限。",
-      "expectation": "座舱支持自动搜索，暂停自动搜索时点击及回车各自命中目标单且只发一次请求。其他四页保留原无按钮要求。",
-      "checks": [
-        "workspace"
+        "tests/acceptance/designer-confirm-order-entry-browser.mjs",
+        "tests/acceptance/erp-document-semantics-browser.mjs",
+        "tests/acceptance/journey-supervision-browser.mjs",
+        "tests/acceptance/m01-current-production-native-browser.ts",
+        "tests/acceptance/order-date-dispatch-time-browser.mjs",
+        "tests/acceptance/ui-five-fixes-browser.mjs",
+        "tests/fixtures/erp-document-semantics.tsx",
+        "tests/fixtures/journey-supervision-ui.tsx",
+        "tests/fixtures/series-plan.tsx",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/digital-production-identity-postgres.test.ts",
+        "tests/integration/m01-delivery-calendar-native-browser-postgres.test.ts",
+        "tests/integration/series-plan-postgres.test.ts",
+        "tests/unit/development-order-archive.test.ts",
+        "tests/unit/erp-document-semantics.test.ts",
+        "tests/unit/initial-customer-order-date.test.ts",
+        "tests/unit/m01-cockpit-workspace.test.ts",
+        "tests/unit/po-customer-dates.test.ts",
+        "tests/unit/po-delivery-dates.test.ts",
+        "tests/unit/r2-common-errors.test.ts"
       ]
+    }
+  ],
+  "authorizationScope": [
+    {
+      "path": "apps/api/src/production-platform/access-service.ts",
+      "action": "modified",
+      "kind": "read-only",
+      "symbols": [],
+      "behavior": "原兼容入口继续按原权限拒绝整单改期，仅将提示中的出货日期统一为客户交期。"
     }
   ]
 }

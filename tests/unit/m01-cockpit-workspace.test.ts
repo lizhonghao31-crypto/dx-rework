@@ -36,7 +36,7 @@ it('P04-01: sorts customer dates then natural PO then stable identity, and keeps
  const order=fixture(),make=(id:string,po:string)=>({id,po,color:'TEST黑',formalStyleNo:null,temporaryStyleNo:null,orderedQuantity:1});order.lines=[make('z','PO10'),make('b','PO2'),make('later','PO1'),make('missing','PO0'),make('a','PO02')];
  order.poDeliveryDates=order.lines.map((line,index)=>({lineId:line.id,position:index+1,poNumber:line.po,color:line.color,customerWarehouseArrivalDate:line.id==='missing'?null:line.id==='later'?'2026-11-12':'2026-11-11',factoryDeliveryDate:line.id==='later'?'2026-11-03':'2026-11-09',sampleTargetDate:null}));
  expect(sortedCockpitPoLines(order).map(line=>line.id)).toEqual(['a','b','z','later','missing']);
- const html=renderToStaticMarkup(createElement(PoOrderSummary,{order}));expect(html).toContain('2026-11-11 · PO10、PO2、PO02');expect(html).toContain('最早加工厂交货日：2026-11-03 · PO1');expect(html).toContain('1个PO出货日期待补');expect(html).not.toContain('PO0 · 2026-11-03');
+ const html=renderToStaticMarkup(createElement(PoOrderSummary,{order}));expect(html).toContain('2026-11-11 · PO10、PO2、PO02');expect(html).toContain('最早加工厂交货日：2026-11-03 · PO1');expect(html).toContain('1个PO客户交期待补');expect(html).not.toContain('PO0 · 2026-11-03');
 });
 it('P04-13: shows the native whole receipt shortage beside unknown factory attribution without changing QC or packed facts',()=>{
  const order=fixture();order.lines=[{id:'F',po:'TEST-F',color:'黑',formalStyleNo:null,temporaryStyleNo:null,orderedQuantity:4}];

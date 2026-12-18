@@ -38,7 +38,7 @@ function HomePos({order}:{order:CockpitHomeOrder}){
  if(!first)return <div className="cockpit-home-pos">—</div>;
  const row=(line:typeof first)=><div className="cockpit-home-po-line" key={line.id}>
   <strong>{line.po||'PO待补'} / {line.color} / {line.orderedQuantity.toLocaleString()}件</strong>
-  <small>出货 <time>{order.poDeliveryDates?.find(date=>date.lineId===line.id)?.customerWarehouseArrivalDate??'—'}</time></small>
+  <small>客户交期 <time>{order.poDeliveryDates?.find(date=>date.lineId===line.id)?.customerWarehouseArrivalDate??'—'}</time></small>
  </div>;
  return <div className="cockpit-home-pos">{row(first)}{rest.length>0&&<details className="cockpit-home-po-more">
   <summary>另 {rest.length} 个 PO</summary>

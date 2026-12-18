@@ -73,8 +73,8 @@ export class DigitalPoDateRepository {
       if (!line || Number(line[`${kind}_date_version`]) !== change.expectedVersion) conflict("PO 交期已更新，请刷新后重试");
       const customer = kind === "customer" ? change.date : line.customer;
       const factory = kind === "factory" ? change.date : line.factory;
-      if (customer && factory && factory > customer) conflict("加工厂交货日不能晚于出货日期");
-      const reason = source === "initial_po" ? admitted?'本单时效申请生效时登记出货日期':"设计师逐 PO 登记出货日期" : approval.after_state?.reason;
+      if (customer && factory && factory > customer) conflict("加工厂交货日不能晚于客户交期");
+      const reason = source === "initial_po" ? admitted?'本单时效申请生效时登记客户交期':"设计师逐 PO 登记客户交期" : approval.after_state?.reason;
       if (typeof reason !== "string" || !reason.trim() || reason.length > 500) conflict("审批必须保留交期变更原因");
       await this.db.query(`INSERT INTO digital_po_date_changes(change_id,production_order_id,line_id,date_kind,old_date,new_date,version,source,approval_event_id,changed_by,request_id,reason)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,

@@ -60,7 +60,7 @@ export async function deliveryCalendarFacts(db:PoolClient,orderIds:string[],rang
   const effectivePackedQty=effectivePackingQuantity(rawPackedQty,nativeReceived,covered);
   if(pendingLines.has(row.line_id))reasons.push('有原收货登记仍待核对，未计入正式实收或有效装箱覆盖');
   if(rawPackedQty!==null&&effectivePackedQty===null)reasons.push('原装箱累计的有效合格覆盖待核对，不推定已交数量');
-  if(orderedQty===null)reasons.push('本PO有效需求数量待核');if(rawPackedQty===null)reasons.push(cuts.length>1?'本PO有多个开裁关联，装箱范围待核':'本PO尚无可核有效装箱累计');if(!row.customer_date)reasons.push('本PO尚无有效客户出货交期');
+  if(orderedQty===null)reasons.push('本PO有效需求数量待核');if(rawPackedQty===null)reasons.push(cuts.length>1?'本PO有多个开裁关联，装箱范围待核':'本PO尚无可核有效装箱累计');if(!row.customer_date)reasons.push('本PO尚无有效客户交期');
   const reminder=policy?.parameters_json?.order_shipping_reminder?.value,reminderDays=reminder?.kind==='offset'&&Number.isInteger(reminder.days)&&reminder.days>=0&&reminder.days<=365?reminder.days as number:null;
   if(reminderDays===null)reasons.push('本单交付临期窗口尚未核实');
   const scopeStatus:DeliveryScope=row.cancelled?'cancelled':row.closed?'special_closed':row.paused?'paused':'active';

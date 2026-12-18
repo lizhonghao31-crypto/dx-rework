@@ -1824,7 +1824,7 @@ function OrderDetailPage({
                   {canCorrectBudget && line.position === item.lineItems[0]?.position ? <button type="button" className="sourcing-budget-price-correct"
                     onClick={() => { budgetCorrectionKey.current = null; setBudgetCorrectionError(""); setBudgetCorrectionOpen(true); }}>更正</button> : null}
                 </span> : "历史未维护" }] : []),
-                ...(item.lineItems.some(line=>line.lineId)?[{key:"customerDate",label:item.approvalSnapshot?"客户仓到货日":customerPoDateLabel,render:(line:SourcingCaseSummary["lineItems"][number])=><span className="sourcing-date-token">{line.customerWarehouseArrivalDate ?? "未登记"}</span>},{key:"factoryDate",label:"加工厂交货日",render:(line:SourcingCaseSummary["lineItems"][number])=>{
+                ...(item.lineItems.some(line=>line.lineId)?[{key:"customerDate",label:customerPoDateLabel,render:(line:SourcingCaseSummary["lineItems"][number])=><span className="sourcing-date-token">{line.customerWarehouseArrivalDate ?? "未登记"}</span>},{key:"factoryDate",label:"加工厂交货日",render:(line:SourcingCaseSummary["lineItems"][number])=>{
                   const proposal=ownerReview?.proposal?ownerReview.proposal.poDates.find(po=>po.lineId===line.lineId&&po.position===line.position)?.date:line.proposedFactoryDeliveryDate;
                   return <><span className="sourcing-date-token">{line.factoryDeliveryDate ?? "尚未生效"}</span>{proposal&&proposal!==line.factoryDeliveryDate?<small>{item.approvalSnapshot?"原申请日期：":"审批提议："}<span className="sourcing-date-token">{proposal}</span></small>:null}</>;
                 }}]:[]),

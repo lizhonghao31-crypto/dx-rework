@@ -15,7 +15,7 @@ try{
   const page=await browser.newPage({viewport:{width,height:960}});page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));await page.goto(origin+'/ui/digital-cockpit');
   await page.getByLabel('时效统计范围').waitFor();
   assert.equal(await page.getByText('时间规则待完善',{exact:true}).count(),0);await page.getByText('1单未填齐出货日 · 查看',{exact:false}).click();
-  await page.getByRole('button',{name:'1 单有PO没填客户出货日，整单交期统计只含已填PO'}).click();assert.equal(new URL(page.url()).searchParams.get('missing'),'customer_date');
+  await page.getByRole('button',{name:'1 单有PO没填客户交期，整单交期统计只含已填PO'}).click();assert.equal(new URL(page.url()).searchParams.get('missing'),'customer_date');
   const beforeClear=await page.evaluate(()=>window.journeyEvidence.reads.filter(path=>path.includes('/journeys?')).length);await page.getByRole('button',{name:'清除缺项筛选'}).click();assert.equal(new URL(page.url()).searchParams.has('missing'),false);await page.waitForFunction(n=>window.journeyEvidence.reads.filter(path=>path.includes('/journeys?')).length>n,beforeClear);await page.locator('.journey-orders[aria-busy=false]').waitFor();await page.getByRole('button',{name:'TEST-长款号-20261026',exact:true}).waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.screenshot({path:join(evidence,`overview-${width}.png`),fullPage:true});
   await page.getByRole('button',{name:'TEST-长款号-20261026',exact:true}).click();await page.getByLabel('订单全景详情').waitFor();const details=page.locator('.journey-sla-details');assert.equal(await details.getAttribute('open'),null);
