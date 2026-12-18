@@ -37,6 +37,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const f=h.f,fixture=await prepare(),path='/api/digital-production/orders/'+fixture.orderId+'/instruction';
   const {page,context}=await h.open(fixture.before.order.primaryMerchandiserId!,1165,{},'/ui/digital-production?instruction='+fixture.orderId);
   try{
+   // Wait for the actual granted bytes before closing their tab or iframe.
+   // Playwright can cancel an outstanding intercepted response on navigation.
+   const decoded=async (images:ReturnType<Page['locator']>)=>{
+    await images.first().waitFor({state:'attached'});
+    return images.evaluateAll(async nodes=>Promise.all(nodes.map(async node=>{
+     const img=node as HTMLImageElement;await img.decode();return img.naturalWidth;
+    })));
+   };
    await context.route('**/instruction/attachments/*',async route=>{
     if(route.request().method()!=='GET')return route.continue();
     const response=await route.fetch({maxRedirects:0});
@@ -80,9 +88,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await frame.locator('section[data-name="主单"]').first().waitFor();
    expect(await frame.locator('section[data-name="订购辅料"]').innerText()).toContain('TEST 吊牌');
    expect(await frame.locator('section[data-name="订购辅料"] img').first().evaluate(async el=>{const image=el as HTMLImageElement;await image.decode();return image.naturalWidth;})).toBe(20);
+   expect(await decoded(frame.locator('img'))).toContain(20);
    await frame.locator('section[data-name="主单"]').first().screenshot({path:join(h.evidence,'factory-main.png')});
    await page.getByRole('dialog',{name:'A4 核对稿'}).getByRole('button',{name:'关闭'}).click();
    await page.reload();await open();await pick('订购辅料');
+   expect(await decoded(book.getByAltText('包装说明'))).toEqual([20]);
+   await page.waitForLoadState('networkidle');
    expect(await row.locator('select').first().inputValue()).toBe('包装');
    expect(await row.getByRole('textbox',{name:/辅料名称/}).inputValue()).toBe('TEST 吊牌');
    const read=await f.runtime.run(fixture.scene,f.root,()=>fixture.service.read(f.root,fixture.orderId));
