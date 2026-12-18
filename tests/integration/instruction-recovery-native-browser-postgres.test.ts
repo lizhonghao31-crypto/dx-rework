@@ -177,6 +177,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await page.getByRole('button',{name:'返回原制单',exact:true}).click();
    await page.locator('#instruction-version').selectOption(String(before.publishedVersion));
    await page.getByText('已发布制单版本 '+before.publishedVersion,{exact:true}).first().waitFor();
+   // Approval can deliver an actual toast on top of the workbook button.
+   // Acknowledge it through the original control before opening history.
+   await notices(page);
    await open.click();expect(await page.locator('.factory-order').innerText()).toContain('2027-03-01');
    expect(await page.locator('.factory-order').innerText()).not.toContain('2027-03-05');
    expect(await page.getByRole('button',{name:'保存草稿',exact:true}).count()).toBe(0);
