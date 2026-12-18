@@ -18,7 +18,16 @@ function originalSheet(book:ReturnType<typeof unzipSync>,name:string){
 
 (url?describe.sequential:describe.skip)('M01 P11 original task assignment, handling and saved collaboration facts',()=>{
  let f:Awaited<ReturnType<typeof businessAnchorFixture>>,query:DigitalAnalysisQuery,tasks:DigitalProductionTaskService;
- beforeAll(async()=>{f=await businessAnchorFixture(url!);query=new DigitalAnalysisQuery(f.db);tasks=new DigitalProductionTaskService(f.db);});afterAll(async()=>{await f?.dispose();});
+ beforeAll(async()=>{
+  f=await businessAnchorFixture(url!);
+  // This test exercises an existing legacy task policy. The new installation
+  // has no production_sheet policy. Use the original 0220 row in this schema.
+  await f.db.query(`INSERT INTO digital_production_deadline_policies(node_key,version,label,sla_seconds,warning_ratio)
+    SELECT 'production_sheet',1,'制单编制',NULL,0.8 WHERE NOT EXISTS
+      (SELECT 1 FROM digital_production_deadline_policies WHERE node_key='production_sheet')`);
+  query=new DigitalAnalysisQuery(f.db);tasks=new DigitalProductionTaskService(f.db);
+ });
+ afterAll(async()=>{await f?.dispose();});
  async function make(primaryMerchandiserId=f.people.merchandiser!.actorId){
   const policy=(await tasks.policies(f.root)).find(policy=>policy.nodeKey==='production_sheet')!;await tasks.changePolicy(f.root,'production_sheet',{expectedVersion:policy.version,slaHours:24,warningRatio:policy.warningRatio,note:'TEST original one-day standard before new scene and task'},randomUUID());
   const scene=await f.scene('2027-11-01T09:00:00+08:00'),run=<T>(work:()=>Promise<T>)=>f.runtime.run(scene,f.root,work),identity=new DigitalProductionIdentityService(f.db,true),order=await run(()=>identity.createOrder(f.root,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:'TEST-COLLAB-'+randomUUID(),orderDate:'2027-11-01',primaryMerchandiserId,lines:[{formalPoNo:'TEST-COLLAB-PO-'+randomUUID(),color:'TEST黑',customerDeliveryDate:'2028-01-31',sizes:[{size:'M',quantity:1}]}]}),randomUUID())),id=order.productionOrderId,lineId=order.lines[0]!.lineId;

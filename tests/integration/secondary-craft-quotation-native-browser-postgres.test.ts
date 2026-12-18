@@ -1140,6 +1140,8 @@ check('keeps the new commercial writes locked with the exact pre-R6 schema',asyn
   fullApp:true,throughVersion:'0300_workbench_quotation_review',
  });
  try{
+  // Keep the commercial schema before R6. Current order creation requires the PO-only migration.
+  await h.db.query(await readFile(new URL('../../apps/api/migrations/0246_po_customer_delivery_date.sql',import.meta.url),'utf8'));
   const designer=h.f.people['sample-designer']!;
   const identity=new DigitalProductionIdentityService(h.db,true);
   const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({

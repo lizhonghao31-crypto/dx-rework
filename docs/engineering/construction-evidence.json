@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "493cc7d199c8c19edbd4baf6e63ae17328830012",
-  "sourceFingerprint": "6d8da4e12ef12eb5eade138a242ec4c1f69036a799212a39505a083ffebb5314",
+  "sourceFingerprint": "7b6eaddab74b9d90da5f8ebf15d0b9cff55d38c764a791d40851ef3577b929ed",
   "risk": "full",
   "checks": [
     {
@@ -9,21 +9,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t C2\\ G2\\ numbered\\ preorder\\ native\\ entry\\ resumes\\ an\\ unnumbered\\ draft.\\ recovers\\ preorder\\ publication\\ and\\ formally\\ confirms\\ the\\ same\\ numbered\\ source\\|fixed\\ timeline\\ choices\\ through\\ the\\ original\\ production\\ App\\ and\\ AuthService\\ saves\\ the\\ actual\\ chosen\\ craft\\ order\\ as\\ a\\ native\\ draft\\ and\\ restores\\ it\\ at1165px\\|preorder\\ material\\ investment\\ on\\ the\\ original\\ signed\\ App\\ lets\\ the\\ actual\\ merchandiser\\ enter\\ from\\ My\\ Tasks.\\ save\\ real\\ procurement\\ and\\ keep\\ the\\ draft\\ unpublished\\ and\\ untimed\\|preorder\\ material\\ investment\\ on\\ the\\ original\\ signed\\ App\\ converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard\\ and\\ keeps\\ its\\ handover.\\ procurement.\\ attachments\\ and\\ time --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/c/native.json",
-      "testedHead": "45dd33369090ed550210f7bf1d2e4de628a461a5",
-      "sourceFingerprint": "6d8da4e12ef12eb5eade138a242ec4c1f69036a799212a39505a083ffebb5314",
+      "testedHead": "41d8036cc6d4e5702bfc52b07b21733bce35f0b2",
+      "sourceFingerprint": "7b6eaddab74b9d90da5f8ebf15d0b9cff55d38c764a791d40851ef3577b929ed",
       "cwd": "/workspace/p9/c-src",
-      "startedAt": "2026-12-18T06:24:31.340Z",
-      "endedAt": "2026-12-18T06:26:48.200Z",
+      "startedAt": "2026-12-18T07:03:45.015Z",
+      "endedAt": "2026-12-18T07:05:55.950Z",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
       "skipped": 64,
       "log": "/workspace/p9/c/native.log",
-      "logSha256": "9b1313cf375b28caa24f0889526701f559c8231d6e40b1ce2eb89dcbe66e5493",
+      "logSha256": "424f2b40a9b5b82ccb0107d05bd69498d0bfc017d0fd7d340ed05926b10e8f9b",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "878426a4ec339a44c1ca9852d9916498bec88fd7a8455ac1e10b9d6fc15bf934"
+          "sha256": "9ff76afe2cba9633c11cb356a9b39c55337ce661e5a17b4dc7c4a411b4dc9eb1"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。Chromium 逐项核原草稿、建单、恢复预下单、跟单和转正式，不重造已验样本。"
@@ -87,31 +87,99 @@
           "sha256": "8e306171b9f7c5710c815591544f866f48bee1eab6b8e255f85534f8cade6c71"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。复核共享日期摘要受影响的原开发单 PUT、原两条 PO 的建单请求重试与更改内容拒绝。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。复核共享日期摘要受影响的原开发单 PUT、原两条 PO 的建单请求重试与更改内容拒绝。",
+      "inputPaths": [
+        "scripts",
+        "apps",
+        "packages",
+        "tests/helpers",
+        "tests/integration/digital-development-postgres.test.ts",
+        "tests/integration/digital-production-identity-postgres.test.ts",
+        "vitest.business-chain.config.ts"
+      ],
+      "inputFingerprint": "0be1adcd2346e69175db6ac7374e27ea7ce5120786d1611a4b90583dff998c60"
     },
     {
       "id": "greenpair",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-pr03-postgres.test.ts tests/integration/development-round-history-clock-postgres.test.ts -t Mother\\ PR03\\ freezes\\ three\\ PO\\|replays\\ a\\ pre-upgrade\\ round\\ draft --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/c/greenpair.json",
-      "testedHead": "45dd33369090ed550210f7bf1d2e4de628a461a5",
-      "sourceFingerprint": "6d8da4e12ef12eb5eade138a242ec4c1f69036a799212a39505a083ffebb5314",
+      "testedHead": "41d8036cc6d4e5702bfc52b07b21733bce35f0b2",
+      "sourceFingerprint": "7b6eaddab74b9d90da5f8ebf15d0b9cff55d38c764a791d40851ef3577b929ed",
       "cwd": "/workspace/p9/c-src",
-      "startedAt": "2026-12-18T06:24:31.222Z",
-      "endedAt": "2026-12-18T06:25:11.312Z",
+      "startedAt": "2026-12-18T07:03:44.889Z",
+      "endedAt": "2026-12-18T07:04:17.259Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 151,
       "log": "/workspace/p9/c/greenpair.log",
-      "logSha256": "2fb5f6e9a5aa95b448e63d15b0b2e9d887487f70eabbca3b16c19aa59d73a326",
+      "logSha256": "86f77a80ec8240efdfb52173d7df192a664ae973f4eaff34f2628e922526ce8e",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "17208a0f349cf6049192b53cd51dd63e53a3c91839e9ec5cfe343c343ef9aa56"
+          "sha256": "67835184f4c9923907024103a8716dc4ebb08559b2428b00a176be7a8f1bcafc"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。同一组原三 PO 外发合同和原轮次复版草稿。旧请求同内容仍可取回原回执，修改交期继续拒绝，保留旧摘要和原厂价、财务及退回断言。"
+    },
+    {
+      "id": "prer6",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts -t keeps\\ the\\ new\\ commercial\\ writes\\ locked\\ with\\ the\\ exact\\ pre-R6\\ schema --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/c/preR6.json",
+      "testedHead": "41d8036cc6d4e5702bfc52b07b21733bce35f0b2",
+      "sourceFingerprint": "a44ecc7b16d987ab7ab11458a9065ef777d67dfa1718e853c6bd2248857b3343",
+      "cwd": "/workspace/p9/c-src",
+      "startedAt": "2026-12-18T06:56:07.300Z",
+      "endedAt": "2026-12-18T06:56:26.096Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 4,
+      "log": "/workspace/p9/c/preR6.log",
+      "logSha256": "a6e5e9910a4e1741995294d3da2519e26e85027550e752e24349a790fcc0a842",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "4cdbeccb6dbb1f6098e8e3e461e44f86193852b75fa6a808db6f1409cbb93c75"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。保留 0300 报价版本，建单只加载独立 0246 PO 交期结构。原报价台仍待联合开放，改价 409，新增草稿为零。",
+      "inputPaths": [
+        "scripts",
+        "apps",
+        "packages",
+        "tests/helpers",
+        "tests/acceptance",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+        "vitest.business-chain.config.ts"
+      ],
+      "inputFingerprint": "da1cf72bd164a704266e0379664d4539d8c38a4e836b357b1d90cb62867de11e"
+    },
+    {
+      "id": "team",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/m01-production-collaboration-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/c/team.json",
+      "testedHead": "41d8036cc6d4e5702bfc52b07b21733bce35f0b2",
+      "sourceFingerprint": "7b6eaddab74b9d90da5f8ebf15d0b9cff55d38c764a791d40851ef3577b929ed",
+      "cwd": "/workspace/p9/c-src",
+      "startedAt": "2026-12-18T07:03:26.061Z",
+      "endedAt": "2026-12-18T07:03:40.835Z",
+      "exitCode": 0,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/workspace/p9/c/team.log",
+      "logSha256": "182ee5d1b8f23c88d63647a2d0e216e84991178455e3fceb6a09f4e5134d4566",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "99b689b59e1a5058405ec3b9ecab8dd716f7475e9d4cfbb17a13128c883b88b1"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。保留原人员协作 4 个用例，测试库用原 0220 制单策略行，继续从原服务设定时效和发任务。"
     }
   ],
   "rules": [
@@ -315,7 +383,9 @@
         "native",
         "migration",
         "puts",
-        "greenpair"
+        "greenpair",
+        "prer6",
+        "team"
       ],
       "newTests": [
         "tests/acceptance/designer-confirm-order-entry-browser.mjs",
