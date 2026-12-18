@@ -43,34 +43,24 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts -t factory\\ workbook --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/forms/browser3.json",
-      "testedHead": "0464f48a589ee4207189b9615f6bdf045e7bc6ca",
-      "sourceFingerprint": "d55bc173778f8f4fef3e34710983abe8e39efaaf00cb5c8ea71a1d5cdd540c81",
+      "testedHead": "dc19f704eb3da1a2ccfd110fbc88723772b7121c",
+      "sourceFingerprint": "6cad261b569669185e22cfe7571cbd51fa51c0ae4141437e32903b320d4211be",
       "cwd": "/workspace/p9/u-src",
-      "startedAt": "2026-12-18T13:13:54.802Z",
-      "endedAt": "2026-12-18T13:14:45.551Z",
+      "startedAt": "2026-12-18T13:17:53.938Z",
+      "endedAt": "2026-12-18T13:18:35.646Z",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
       "skipped": 7,
       "log": "/workspace/p9/forms/browser3.log",
-      "logSha256": "4fbf809f001ee8d333ce2f1db8db6b5300e6b3d6c515186d94c512eefb5fd9a6",
+      "logSha256": "d7034b67bc1e9e48dec5daef778b014efd053b00c961f893f6dce5bf892ac885",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "2a8894a80487a1f21163ffe7ec0c57d848e4459de7197e085bb6bb62f1e7bedc"
+          "sha256": "3a1e249ca4fd9ffa99c7a99846119c401441e1c798a7f84bed418ab32b8d6304"
         }
       ],
-      "context": "Node 22.22.2，使用隔离环境，无现场操作。跟单从原制单上传图片、核对草稿、共享辅料及重开。经原 302 及授权下载签名，在 A4 预览解码同一图片。",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "scripts",
-        "tests/helpers",
-        "tests/acceptance",
-        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
-        "vitest.business-chain.config.ts"
-      ],
-      "inputFingerprint": "f498f52be270eed7a3e5038f92651696000145b6518db1835323c49d7436f858"
+      "context": "Node 22.22.2，使用隔离环境，无现场操作。跟单从原制单上传图片、核对草稿、共享辅料及重开。经原 302 及授权下载签名，在 A4 预览解码同一图片。"
     },
     {
       "id": "warehouse3",
