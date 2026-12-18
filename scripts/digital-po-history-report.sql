@@ -19,8 +19,8 @@ SELECT 'duplicate_color',production_order_id,NULL::uuid,
 FROM lines GROUP BY production_order_id,lower(btrim(color)) HAVING count(*)>1
 UNION ALL
 SELECT 'customer_date_unregistered',l.production_order_id,l.line_id,
- jsonb_build_object('legacyMotherDate',o.contract_delivery_date,'legacyLineDate',l.delivery_date,
- 'effectiveDate',l.customer_warehouse_arrival_date,'source',l.customer_date_source,'requiresVerification',true)
+ jsonb_build_object('legacyMotherDate',o.contract_delivery_date,'legacyLineDate',l.customer_delivery_date,
+ 'effectiveDate',NULL::date,'source',l.customer_date_source,'requiresVerification',true)
 FROM lines l JOIN orders o USING(production_order_id) WHERE l.customer_date_version=0
 UNION ALL
 SELECT 'factory_date_unregistered_or_manual_contract',l.production_order_id,l.line_id,

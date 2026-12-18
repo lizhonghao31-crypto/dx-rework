@@ -42,7 +42,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  const make=async(poCount=1)=>{
   const identity=new DigitalProductionIdentityService(f.db,true);
   const order=await identity.createOrder(f.root,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:'TEST-FIXED-'+randomUUID(),orderDate:'2026-11-09',primaryMerchandiserId:f.people.merchandiser!.actorId,
-   lines:Array.from({length:poCount},(_,index)=>({formalPoNo:'TEST-FIXED-'+randomUUID(),color:index?'白':'黑',customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}))}),randomUUID());
+   lines:Array.from({length:poCount},(_,index)=>({formalPoNo:'TEST-FIXED-'+randomUUID(),color:index?'白':'黑',customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}))}),randomUUID());
   const event=(await f.db.query("SELECT id FROM audit_events WHERE action='digital_order_created' AND entity_id=$1",[order.productionOrderId])).rows[0];
   return {resource:{kind:'order' as const,id:order.productionOrderId},eventRef:`audit_events:${event.id}`,lineId:order.lines[0]!.lineId,lineIds:order.lines.map(line=>line.lineId)};
  };
@@ -59,6 +59,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  beforeAll(async()=>{
   f=await businessAnchorFixture(url!,{throughVersion:'0280_journey_selection_facts'});
   await applyOrderMerchandiserFixture(f.db,true);
+  await f.db.query(await readFile(new URL('../../apps/api/migrations/0246_po_customer_delivery_date.sql',import.meta.url),'utf8'));
   await f.db.query(await readFile(releaseSqlUrl('0281_fixed_timeline_adoptions.sql'),'utf8'));
   await f.db.query(await readFile(releaseSqlUrl('0282_journey_fixed_progress_selectors.sql'),'utf8'));
   // The sewing reader needs subject eligibility only. This legacy worker
@@ -303,7 +304,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(progress.work.some(work=>work.id===`prior_source_completion:${sourceId}:round:1`)).toBe(true);
    const source=(await f.db.query('SELECT design_style_no,temporary_style_no,customer_code FROM digital_production_sources WHERE source_id=$1',[sourceId])).rows[0];
    const order=await new DigitalProductionIdentityService(f.db,true).createOrder(f.root,DigitalOrderCreateSchema.parse({customerCode:source.customer_code??'PD',productGroup:'男装',designStyleNo:source.design_style_no,temporaryStyleNo:source.temporary_style_no,orderDate:beijingCalendarDate(businessNow()),primaryMerchandiserId:f.people.merchandiser!.actorId,
-    lines:[{formalPoNo:'TEST-CONTINUATION-'+randomUUID(),color:'黑',customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}]}),randomUUID(),sourceId);
+    lines:[{formalPoNo:'TEST-CONTINUATION-'+randomUUID(),color:'黑',customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}]}),randomUUID(),sourceId);
    const continuation=(await readInitialTimelineInput(f.db,{kind:'order',id:order.productionOrderId}))!;
    expect(continuation).not.toBeNull();expect(continuation.data.development).toEqual(original.input.development);
    expect(continuation.data.unified.values).toEqual(original.input.unified.values);

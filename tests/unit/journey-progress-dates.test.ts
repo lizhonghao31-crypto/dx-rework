@@ -79,7 +79,7 @@ it('Final10 real completed gate and running native task retain a whole forecast 
  // bar must not turn that forecast into an absent customer commitment.
  expect(visual.stages.find(stage=>stage.key==='cutting')?.timeRatio).toBe(.5);
  order.lines=[{id:'TEST delivery PO',po:'TEST-PO',color:'黑',formalStyleNo:null,temporaryStyleNo:null,orderedQuantity:1}];
- order.poDeliveryDates=[{lineId:'TEST delivery PO',customerWarehouseArrivalDate:'2026-11-05'} as NonNullable<OrderJourney['poDeliveryDates']>[number]];
+ order.poDeliveryDates=[{lineId:'TEST delivery PO',customerDeliveryDate:'2026-11-05'} as NonNullable<OrderJourney['poDeliveryDates']>[number]];
  // 07:00 Beijing start, 08:00 observation, next midnight deadline: 1/17.
  expect(journeyVisualProgress(order,now)).toMatchObject({startedAt:task.enteredAt,timeRatio:1/17,actualRatio:.5});
  expect(gate).toMatchObject({state:'completed',actualAt:null,enteredAt:null});

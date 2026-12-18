@@ -16,7 +16,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  beforeAll(async()=>{f=await businessAnchorFixture(url!);service=new OrderTimeSettingsService(f.db,true,false);
   // This case protects an existing historical counterpart. Create it before
   // new company publication instead of bypassing the new admission chain.
-  const style='TEST-R5-HISTORY-'+randomUUID();historicalOrder=await new DigitalProductionIdentityService(f.db,true).createOrder(f.people['sample-designer']!,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:beijingCalendarDate(businessNow()),lines:[{formalPoNo:style,color:'黑',customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:1}]}]}),randomUUID());
+  const style='TEST-R5-HISTORY-'+randomUUID();historicalOrder=await new DigitalProductionIdentityService(f.db,true).createOrder(f.people['sample-designer']!,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:beijingCalendarDate(businessNow()),lines:[{formalPoNo:style,color:'黑',customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:1}]}]}),randomUUID());
  });
  afterAll(async()=>{await f?.dispose();});
  it('reads without writing a new company standard or adopting an order when explicitly disabled',async()=>{

@@ -33,7 +33,7 @@ function reduceSelection(result:Omit<JourneyCompleteResult,'items'>&{items:reado
  let f:Awaited<ReturnType<typeof businessAnchorFixture>>,repo:JourneyFactRepository,identity:DigitalProductionIdentityService,scene:string;
  const run=<T,>(action:()=>Promise<T>)=>f.runtime.run(scene,f.root,action);
  const make=(count=2)=>identity.createOrder(f.root,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:'TEST-FACT-'+randomUUID(),orderDate:'2026-11-08',primaryMerchandiserId:f.people.merchandiser!.actorId,
-  lines:Array.from({length:count},(_,i)=>({formalPoNo:'TEST-FACT-PO-'+i,color:'TEST色'+i,customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}))}),randomUUID());
+  lines:Array.from({length:count},(_,i)=>({formalPoNo:'TEST-FACT-PO-'+i,color:'TEST色'+i,customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}))}),randomUUID());
  beforeAll(async()=>{f=await businessAnchorFixture(url!);scene=await f.scene('2026-11-08T00:00:00.000Z');repo=new JourneyFactRepository(f.db);identity=new DigitalProductionIdentityService(f.db,true);});
  afterAll(async()=>{await f?.dispose();});
  it('batch-loads live technical and budget read scope with the original per-resource policy for real multi-role fixtures',()=>run(async()=>{
@@ -354,7 +354,7 @@ function reduceSelection(result:Omit<JourneyCompleteResult,'items'>&{items:reado
   f=await businessAnchorFixture(url!);scene=await f.scene('2026-11-08T00:00:00.000Z');identity=new DigitalProductionIdentityService(f.db,true);repo=new JourneyFactRepository(f.db);
   query=new DigitalJourneyQuery(f.db,{listReadMode:'indexed'});legacy=new DigitalJourneyQuery(f.db);
   await run(async()=>{for(let i=0;i<31;i++)orders.push(await identity.createOrder(f.root,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:'TEST-PAGE-'+String(i).padStart(2,'0'),orderDate:'2026-11-08',primaryMerchandiserId:f.people.merchandiser!.actorId,
-   lines:Array.from({length:i===0?3:2},(_,j)=>({formalPoNo:`TEST-PAGE-PO-${i}-${j}`,color:['黑','白','蓝'][j],customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:10+j}]}))}),randomUUID()));
+   lines:Array.from({length:i===0?3:2},(_,j)=>({formalPoNo:`TEST-PAGE-PO-${i}-${j}`,color:['黑','白','蓝'][j],customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:10+j}]}))}),randomUUID()));
    for(const order of orders)await repo.buildOne({kind:'order',id:order.productionOrderId});});
  });
  beforeEach(()=>vi.restoreAllMocks());

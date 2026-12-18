@@ -888,5 +888,23 @@
     "creates": [],
     "execute": [],
     "sequences": []
+  },
+  "0246_po_customer_delivery_date": {
+    "checksum": "92432acaf6295c477f5a09096da99fb34056c5afab716b4b9e547a5dda4d0013",
+    "tables": [
+      "digital_production_po_lines",
+      "digital_po_date_changes"
+    ],
+    "functions": [
+      "guard_digital_po_date_change",
+      "guard_digital_po_date_commit",
+      "guard_digital_po_date_effective"
+    ],
+    "references": [],
+    "insert": [],
+    "update": [],
+    "creates": [],
+    "execute": [],
+    "sequences": []
   }
 }

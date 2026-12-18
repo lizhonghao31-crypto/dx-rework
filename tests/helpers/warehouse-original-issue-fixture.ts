@@ -80,8 +80,8 @@ export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof 
   }
   const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P02',designStyleNo:style,orderDate:beijingCalendarDate(businessNow()),
    requiresColorMatching:false,productionPlanning:{craftSteps:[],preshrink:false},primaryMerchandiserId:primary.actorId,
-   lines:[{formalPoNo:style+'-PO1',color:'黑',customerWarehouseArrivalDate:'2027-04-30',sizes:[{size:'M',quantity:300}]},
-    {formalPoNo:style+'-PO2',color:'白',customerWarehouseArrivalDate:'2027-04-30',sizes:[{size:'M',quantity:200}]}]}),randomUUID(),sourceId);
+   lines:[{formalPoNo:style+'-PO1',color:'黑',customerDeliveryDate:'2027-04-30',sizes:[{size:'M',quantity:300}]},
+    {formalPoNo:style+'-PO2',color:'白',customerDeliveryDate:'2027-04-30',sizes:[{size:'M',quantity:200}]}]}),randomUUID(),sourceId);
   const {id}=await f.bulkReady('无',undefined,2,f.sourcing,{stopBeforeCompletion:true,preshrink:'无需预缩',designerActor:designer,
    existingOrder:{orderId:order.productionOrderId,sourceId},adoptSourceMaterials:true,nativeFabric:{nativeFabric:options?.exerciseFabric??(async({service,bulk,warehouse,orderId})=>{
     const resource={kind:'order' as const,id:orderId};

@@ -33,7 +33,7 @@ describe('development creation sizes are optional for both order intents',()=>{
     expect(initialCustomerOrderIsReady(missing,calendar)).toBe(false);
     const mixed=structuredClone(complete);mixed.lines.push({...missing.lines[0]!,color:'红'});
     expect(initialCustomerOrderIsReady(mixed,calendar)).toBe(false);
-    missing.lines[0]!.customerWarehouseArrivalDate='2027-03-15';
+    missing.lines[0]!.customerDeliveryDate='2027-03-15';
     expect(initialCustomerOrderIsReady(missing,calendar)).toBe(true);
   });
   it('rejects publication of a fully filled preorder until explicitly changed to development',()=>{

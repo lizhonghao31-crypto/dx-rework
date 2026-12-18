@@ -48,12 +48,56 @@ const url=process.env.TEST_DATABASE_URL??process.env.DATABASE_URL;
     expect((await database.query("SELECT quantity FROM digital_production_po_sizes WHERE line_id=$1",[line])).rows[0].quantity).toBe(11);
     expect((await database.query("SELECT count(*)::int n FROM digital_po_date_changes")).rows[0].n).toBe(0);
   });
+  it("migrates a changed PO with its original history and rejects an unexplained old value atomically",async()=>{
+    const migration=await readFile(new URL("../../apps/api/migrations/0246_po_customer_delivery_date.sql",import.meta.url),"utf8");
+    const client=await database.connect();
+    try{
+      for(const conflict of [true,false]){
+        await client.query("BEGIN");
+        const register=async(oldDate:string|null,date:string,version:number)=>{
+          const event=randomUUID(),request=randomUUID();
+          const evidence={reason:"TEST before and after migration",dateChanges:[{lineId:line,dateKind:"customer",oldDate,date,expectedVersion:version}]};
+          await client.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state)
+            VALUES($1,$2,$3,'digital_po_customer_dates_approved','digital_production',$4,$5)`,[event,request,actor,order,evidence]);
+          await client.query(`INSERT INTO digital_po_date_changes(change_id,production_order_id,line_id,date_kind,old_date,new_date,version,source,approval_event_id,changed_by,request_id,reason)
+            VALUES($1,$2,$3,'customer',$4,$5,$6,'approved_customer_change',$7,$8,$9,$10)`,[randomUUID(),order,line,oldDate,date,version+1,event,actor,request,evidence.reason]);
+          const column=version===2?"customer_delivery_date":"customer_warehouse_arrival_date";
+          await client.query(`UPDATE digital_production_po_lines SET ${column}=$1,customer_date_version=$2,customer_date_source='approved_customer_change' WHERE line_id=$3`,[date,version+1,line]);
+        };
+        const initial=conflict?"2026-12-11":"2026-12-10";
+        await register(null,initial,0);
+        await register(initial,"2026-12-20",1);
+        await client.query("SET CONSTRAINTS ALL IMMEDIATE");
+        await client.query("SET CONSTRAINTS ALL DEFERRED");
+        await client.query("SAVEPOINT upgrade");
+        if(conflict){
+          await expect(client.query(migration)).rejects.toThrow("PO_DATE_CONFLICT");
+          await client.query("ROLLBACK TO upgrade");
+          expect((await client.query("SELECT delivery_date::text AS legacy,customer_warehouse_arrival_date::text AS approved FROM digital_production_po_lines WHERE line_id=$1",[line])).rows).toEqual([{legacy:"2026-12-10",approved:"2026-12-20"}]);
+        }else{
+          await client.query(migration);
+          expect((await client.query("SELECT customer_delivery_date::text AS approved,customer_date_version FROM digital_production_po_lines WHERE line_id=$1",[line])).rows).toEqual([{approved:"2026-12-20",customer_date_version:2}]);
+          await register("2026-12-20","2026-12-22",2);
+          await client.query("SET CONSTRAINTS ALL IMMEDIATE");
+          expect((await client.query("SELECT new_date::text AS d FROM digital_po_date_changes WHERE line_id=$1 ORDER BY version",[line])).rows.map(r=>r.d)).toEqual(["2026-12-10","2026-12-20","2026-12-22"]);
+        }
+        await client.query("ROLLBACK");
+      }
+    }finally{await client.query("ROLLBACK");client.release();}
+  });
   it("runs the complete operator report twice with zero writes, without assigning an unknown number or date",async()=>{
     const snapshot=async()=>JSON.stringify((await database.query(`SELECT (SELECT jsonb_agg(to_jsonb(x)) FROM digital_production_po_lines x) lines,
       (SELECT jsonb_agg(to_jsonb(x)) FROM digital_production_orders x) orders,
       (SELECT jsonb_agg(to_jsonb(x)) FROM digital_production_delegations x) delegations,
       (SELECT count(*) FROM audit_events) audit_count,(SELECT count(*) FROM operation_events) operation_count,
       (SELECT count(*) FROM digital_po_date_changes) date_count`)).rows);
+    // Keep the original Release assertions above. Upgrade their real old row in a
+    // separate schema transaction and verify an unregistered date never becomes effective.
+    const migration=await readFile(new URL("../../apps/api/migrations/0246_po_customer_delivery_date.sql",import.meta.url),"utf8");
+    await database.query(migration);
+    const saved=(await database.query("SELECT customer_delivery_date::text AS historical,customer_date_version,customer_date_source FROM digital_production_po_lines WHERE line_id=$1",[line])).rows[0];
+    expect(saved).toEqual({historical:"2026-12-10",customer_date_version:0,customer_date_source:null});
+    expect((await database.query("SELECT attname FROM pg_attribute WHERE attrelid='digital_production_po_lines'::regclass AND NOT attisdropped AND attname IN ('delivery_date','customer_warehouse_arrival_date')")).rows).toEqual([]);
     const before=await snapshot();const sql=await readFile(new URL("../../scripts/digital-po-history-report.sql",import.meta.url),"utf8");
     for(let i=0;i<2;i++){
       const client=await database.connect();

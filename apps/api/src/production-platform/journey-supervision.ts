@@ -63,7 +63,7 @@ export function attachJourneySupervision(item:OrderJourney,plan:SlaPlan|null,ori
  const coverage:JourneySupervision['coverage']=nodes.filter(node=>!scopedKeys.has(journeyTimingKey(node.id))&&(!factoryById.has(node.id)||visibleFactory(factoryById.get(node.id)!))).flatMap(n=>n.assessmentIssue?[{key:'fact_time' as const,message:`${definitions.get(n.id)?.label??n.id}：${n.assessmentIssue.reason}${n.provenRisk==='overdue'?'；另有可信批次已逾期':n.provenRisk==='warning'?'；另有可信批次已临期':''}`}]:[]);
  for(const own of timing)if(own.assessmentIssue&&own.id.includes(':task:'))coverage.push({key:'fact_time',message:`${own.label}：${own.assessmentIssue.reason}`});
  if(item.orderId){
-  const dates=item.poDeliveryDates??[],missingCustomer=Math.max(item.lines.length-dates.filter(l=>l.customerWarehouseArrivalDate).length,0),missingFactory=Math.max(item.lines.length-dates.filter(l=>l.factoryDeliveryDate).length,0);
+  const dates=item.poDeliveryDates??[],missingCustomer=Math.max(item.lines.length-dates.filter(l=>l.customerDeliveryDate).length,0),missingFactory=Math.max(item.lines.length-dates.filter(l=>l.factoryDeliveryDate).length,0);
   if(missingCustomer)coverage.push({key:'customer_date',message:`${missingCustomer}个PO没填客户交期，整单交期统计只含已填PO；到原订单补齐`});
   if(missingFactory)coverage.push({key:'factory_date',message:`${missingFactory}个PO没填工厂交货日期，未计入对应工厂交期监督；到原外发申请核对`});
   const fabric=timing.find(n=>n.id==='fabric_inspection');

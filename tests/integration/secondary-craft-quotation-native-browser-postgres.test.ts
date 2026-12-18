@@ -64,7 +64,7 @@ check('enforces the joint R4/R6 workflow on actual signed roles and original con
   const published=await forms.publish(designer,source.sourceId,draft.version,key());
   const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({
    customerCode:'PD',productGroup:'男装',designStyleNo:styleNo,orderDate:beijingCalendarDate(new Date()),
-   lines:[{formalPoNo:'TEST-R6-C4-PO',color:'黑',customerWarehouseArrivalDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:5}]}],
+   lines:[{formalPoNo:'TEST-R6-C4-PO',color:'黑',customerDeliveryDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:5}]}],
   }),key(),source.sourceId);
   // Seed existing assignment facts on this new fixture. The real quotation
   // command refreshes the actual assembly and original authorizations.
@@ -325,7 +325,7 @@ check('enforces the joint R4/R6 workflow on actual signed roles and original con
 
   const manual=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({
    customerCode:'PD',productGroup:'男装',designStyleNo:'TEST R6 MANUAL '+key(),orderDate:beijingCalendarDate(new Date()),
-   lines:[{color:'黑',customerWarehouseArrivalDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:5}]}],
+   lines:[{color:'黑',customerDeliveryDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:5}]}],
   }),key());
   const manualResource={kind:'order' as const,id:manual.productionOrderId},manualRow=key();
   const manualDocument={...sheet.document!,rows:[{rowId:manualRow,section:'外发工序' as const,category:'工艺',name:'手工印花报价',
@@ -426,7 +426,7 @@ check('keeps an approved external wash quote and its exact positioning file whil
   const materialId=key();
   const orderDraft=editableDevelopmentOrder(DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',
    designStyleNo:style,orderDate:beijingCalendarDate(new Date()),
-   lines:[{color:'黑',customerWarehouseArrivalDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:40}]}]}));
+   lines:[{color:'黑',customerDeliveryDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:40}]}]}));
   const draftDoc=DevelopmentDocumentSchema.parse({...initialDevelopmentDocument(),quotationMode:'automatic_v1',craft:'印花',washing:'外洗',washingMethod:'原外洗方法',
    quantity:1,sizes:['M'],sampleSize:'M',sizeQuantities:[1],measurements:[{name:'胸围',values:['50']}],
    customerOrderDraft:{withOrder:false,stage:'formal',wizardStep:2,order:orderDraft},
@@ -1140,11 +1140,13 @@ check('keeps the new commercial writes locked with the exact pre-R6 schema',asyn
   fullApp:true,throughVersion:'0300_workbench_quotation_review',
  });
  try{
+  // Keep the commercial schema before R6. Current order creation requires the PO-only migration.
+  await h.db.query(await readFile(new URL('../../apps/api/migrations/0246_po_customer_delivery_date.sql',import.meta.url),'utf8'));
   const designer=h.f.people['sample-designer']!;
   const identity=new DigitalProductionIdentityService(h.db,true);
   const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({
    customerCode:'PD',productGroup:'男装',designStyleNo:'TEST R6 staged '+key(),orderDate:beijingCalendarDate(new Date()),
-   lines:[{color:'黑',customerWarehouseArrivalDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:5}]}],
+   lines:[{color:'黑',customerDeliveryDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:5}]}],
   }),key());
   const resource={kind:'order' as const,id:order.productionOrderId};
   const quotes=new DigitalQuotationService(h.db,true),rowId=key();

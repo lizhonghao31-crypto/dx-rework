@@ -2164,7 +2164,7 @@ runG9WithPostgres("G9 receiving correction over PostgreSQL", () => {
     const aliasOrder = await new DigitalProductionIdentityService(fixture.db, true).createOrder(designer, DigitalOrderCreateSchema.parse({
       customerCode: "PD", productGroup: "男装", designStyleNo: target, orderDate: "2026-11-26",
       primaryMerchandiserId: fixture.people.merchandiser!.actorId,
-      lines: [{ formalPoNo: target, color: "黑", customerWarehouseArrivalDate: "2027-03-01", sizes: [{ size: "M", quantity: 10 }] }],
+      lines: [{ formalPoNo: target, color: "黑", customerDeliveryDate: "2027-03-01", sizes: [{ size: "M", quantity: 10 }] }],
     }), randomUUID());
     const observer = await fixture.db.connect();
     const lockKey = 910093;

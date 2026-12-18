@@ -953,7 +953,7 @@ const databaseUrl=process.env.TEST_DATABASE_URL;
       const event=randomUUID(),client=await db.connect();
       try{
         await client.query('BEGIN');
-        const facts=source==='initial_po'?{lines:[{customerWarehouseArrivalDate:date,sizes:[{size:'M',quantity:10}]}]}:
+        const facts=source==='initial_po'?{lines:[{customerDeliveryDate:date,sizes:[{size:'M',quantity:10}]}]}:
           {reason:'TEST native legacy PO date evidence',dateChanges:[{lineId,dateKind:'factory',oldDate:null,date,expectedVersion:0}]};
         await client.query("INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state) VALUES($1,$2,$3,$4,'digital_production',$5,$6)",
           [event,rootActor.requestId,rootActor.actorId,source==='initial_po'?'digital_order_created':'digital_po_factory_dates_approved',id,JSON.stringify(facts)]);

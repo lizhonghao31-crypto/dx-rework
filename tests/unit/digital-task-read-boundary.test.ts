@@ -51,7 +51,7 @@ function fixture(sla: "absent" | "unenrolled" | "frozen" = "absent") {
     else if (sql === "SELECT to_regclass('digital_sla_configurations') AS relation") found = [{relation:sla==='absent'?null:'digital_sla_configurations'}];
     else if (sql === "SELECT to_regclass('digital_sla_order_snapshots') AS relation") found = [{relation:'digital_sla_order_snapshots'}];
     else if ((sql === 'SELECT * FROM digital_sla_order_snapshots WHERE production_order_id=$1 ORDER BY revision DESC LIMIT 1'||sql === 'SELECT * FROM digital_sla_order_snapshots WHERE production_order_id=$1 ORDER BY revision LIMIT 1')) {expect(params[0]).toBe(orderId);found=[];}
-    else if (sql.startsWith('SELECT line_id, customer_warehouse_arrival_date::text AS customer_date, (customer_warehouse_arrival_date-$2::int)::text AS target_date,') && sql.includes('FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position')) {expect(params[0]).toBe(orderId);found=[];}
+    else if (sql.startsWith('SELECT line_id, (CASE WHEN customer_date_version>0 THEN customer_delivery_date END)::text AS customer_date, ((CASE WHEN customer_date_version>0 THEN customer_delivery_date END)-$2::int)::text AS target_date,') && sql.includes('FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position')) {expect(params[0]).toBe(orderId);found=[];}
     else if (sql === "SELECT e.event_id,e.occurred_at,e.payload,u.display_name FROM digital_production_task_events e JOIN app_users u ON u.id=e.actor_id\n WHERE e.resource_kind='order' AND e.resource_id=$1 AND e.event_kind='ship_sample_sent' ORDER BY e.recorded_at,e.event_id") {expect(params[0]).toBe(orderId);found=[];}
     else if (sql === "SELECT to_regclass('digital_factory_facts') AS relation") found = [{relation:'digital_factory_facts'}];
     else if (sql.startsWith('SELECT f.*,u.display_name,v.order_snapshot FROM digital_factory_facts f JOIN digital_factory_routes r USING(preparation_id)') && sql.includes("WHERE r.production_order_id=$1 AND f.kind='船样寄出' ORDER BY f.recorded_at")) {expect(params[0]).toBe(orderId);found=[];}
@@ -103,7 +103,7 @@ function fixture(sla: "absent" | "unenrolled" | "frozen" = "absent") {
       expect(params).toEqual([orderId]);
       found=[{event_id:'TEST-material-dispatch',occurred_at:'2026-10-06T14:30:00Z',payload:{note:'TEST原辅料已发出',items:materialItems},display_name:'TEST仓库'}];
     }
-    else if (sql.startsWith("SELECT min(customer_warehouse_arrival_date")) found = [{ day: "2026-10-20" }];
+    else if (sql.startsWith("SELECT min((CASE WHEN customer_date_version>0 THEN customer_delivery_date END)")) found = [{ day: "2026-10-20" }];
     else if (sql.startsWith("SELECT child_id FROM digital_production_child_links")) found = [];
     else throw new Error(`Unexpected isolated query: ${sql}`);
     return { rows: found, rowCount: found.length };

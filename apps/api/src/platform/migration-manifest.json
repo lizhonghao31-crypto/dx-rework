@@ -979,6 +979,10 @@
     {
       "version": "0245_warehouse_receipt_dispatch",
       "checksum": "40f444de3a15cf79fc97a60a64f547b186949a00fa77fd24ad0ddfe2211c6090"
+    },
+    {
+      "version": "0246_po_customer_delivery_date",
+      "checksum": "92432acaf6295c477f5a09096da99fb34056c5afab716b4b9e547a5dda4d0013"
     }
   ]
 }

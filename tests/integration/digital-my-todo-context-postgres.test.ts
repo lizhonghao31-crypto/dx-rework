@@ -105,7 +105,7 @@ const url = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
   });
   it("searches the actual primary merchandiser order style and keeps node title separate", async () => {
     const style = `TEST-DOC-ORDER-${randomUUID()}`;
-    const order = await new DigitalProductionIdentityService(db, true).createOrder(root, { customerCode: "PD", primaryMerchandiserId: ids.merch, productGroup: "男装", designStyleNo: style, orderDate: "2026-10-06", lines: [{ color: "TEST PRIVATE COLOR", customerWarehouseArrivalDate: minimumInitialCustomerDate(), sizes: [{ size: "M", quantity: 9 }] }] }, randomUUID());
+    const order = await new DigitalProductionIdentityService(db, true).createOrder(root, { customerCode: "PD", primaryMerchandiserId: ids.merch, productGroup: "男装", designStyleNo: style, orderDate: "2026-10-06", lines: [{ color: "TEST PRIVATE COLOR", customerDeliveryDate: minimumInitialCustomerDate(), sizes: [{ size: "M", quantity: 9 }] }] }, randomUUID());
     const task = await tx(c => tasks.createWithClient(c, root, { resource: { kind: "order", id: order.productionOrderId }, kind: "sourcing_preparation", routeId: randomUUID(), routeVersion: 5, occurrence: 1, assigneeId: ids.merch }));
     const before = await tasks.read(actors.merch!, task.taskId);
     const found = await list(actors.merch!, style.toLowerCase());
@@ -222,7 +222,7 @@ const url = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
     expect(queue.taskTitle).toBe("文员核配委派");
     expect((await list(actors.tech!, missing.style)).todos.map(t=>t.entityId)).toContain(missing.taskId);
     const identity=new DigitalProductionIdentityService(db,true);
-    const linked=await identity.createOrder(root,{customerCode:'PD',primaryMerchandiserId:ids.merch,productGroup:'男装',designStyleNo:missing.style,orderDate:'2026-10-22',lines:[{poNumber:'TEST-ROUTING-PO',color:'黑',customerWarehouseArrivalDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:2}]}]},randomUUID());
+    const linked=await identity.createOrder(root,{customerCode:'PD',primaryMerchandiserId:ids.merch,productGroup:'男装',designStyleNo:missing.style,orderDate:'2026-10-22',lines:[{poNumber:'TEST-ROUTING-PO',color:'黑',customerDeliveryDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:2}]}]},randomUUID());
     await identity.attachSource(root,linked.productionOrderId,missing.sourceId,randomUUID());
     expect((await notices.todos(actors.tech!)).find(t=>t.todoId===missing.taskId)?.orderContext?.poNumbers).toEqual(['TEST-ROUTING-PO']);
     expect((await list(actors.tech!,'TEST-ROUTING-PO')).todos.map(t=>t.entityId)).toContain(missing.taskId);
@@ -295,7 +295,7 @@ const url = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
         while(created.size<size){
           const style=search+String(created.size);
           const order=await identity.createOrder(root,{customerCode:'PD',primaryMerchandiserId:ids.merch,productGroup:'男装',designStyleNo:style,
-            orderDate:'2026-10-06',lines:[{poNumber:style,color:'黑',customerWarehouseArrivalDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:1}]}]},randomUUID());
+            orderDate:'2026-10-06',lines:[{poNumber:style,color:'黑',customerDeliveryDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:1}]}]},randomUUID());
           const task=await tx(c=>tasks.createWithClient(c,root,{resource:{kind:'order',id:order.productionOrderId},kind:'sourcing_preparation',
             routeId:randomUUID(),routeVersion:1,occurrence:1,assigneeId:ids.merch}));
           created.add(task.taskId);

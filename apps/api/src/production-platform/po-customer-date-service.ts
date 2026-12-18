@@ -19,8 +19,8 @@ const fail:(message:string)=>never=(message)=>{throw new ApplicationError("INSTR
 export class PoCustomerDateService {
   constructor(private readonly database:Pool){}
   async decisionReceipt(actor:TrustedActorContext,id:string,requestId:string,approved:boolean,key:string){return poCustomerDecisionReceipt(this.database,actor,id,requestId,approved,key);}
-  private async lines(db:DB,id:string):Promise<Line[]>{return (await db.query(`SELECT line_id,po_number,color,customer_warehouse_arrival_date::text AS registered,
-    delivery_date::text AS "legacyDate",factory_delivery_date::text AS factory,
+  private async lines(db:DB,id:string):Promise<Line[]>{return (await db.query(`SELECT line_id,po_number,color,(CASE WHEN customer_date_version>0 THEN customer_delivery_date END)::text AS registered,
+    (CASE WHEN customer_date_version=0 THEN customer_delivery_date END)::text AS "legacyDate",factory_delivery_date::text AS factory,
     customer_date_version,customer_date_source FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position`,[id])).rows;}
   private async active(db:DB,id:string){
     const state=(await db.query("SELECT to_regclass('digital_production_resource_lifecycle') AS relation")).rows[0]?.relation?(await db.query("SELECT state FROM digital_production_resource_lifecycle WHERE resource_kind='order' AND resource_id=$1",[id])).rows[0]?.state:null;
@@ -159,7 +159,7 @@ export class PoCustomerDateService {
         if(change.date<orderDate)fail("客户交期不能早于下单日期");
         if(line.registered===change.date)fail("新客户交期须与当前日期不同");
         if(line.factory&&line.factory>change.date)fail("客户交期不能早于加工厂交货日");
-        return {...change,oldDate:line.registered,oldEffectiveDate:line.registered};
+        return {...change,oldDate:line.registered,oldEffectiveDate:line.registered??line.legacyDate};
       });
       const auditId=await this.audit(db,actor,id,"digital_po_customer_dates_requested",{requestId,...input,changes});
       await db.query("INSERT INTO digital_po_customer_requests(request_id,production_order_id,order_version,reason,requested_by,audit_event_id) VALUES($1,$2,$3,$4,$5,$6)",[requestId,id,version,input.reason,actor.actorId,auditId]);

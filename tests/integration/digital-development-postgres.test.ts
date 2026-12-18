@@ -5,10 +5,11 @@ import {registerDevelopmentRoutes} from "../../apps/api/src/production-platform/
 import {AttachmentService} from "../../apps/api/src/tools/attachments.js";
 import {FakeObjectStorage} from "../../apps/api/src/tools/storage.js";
 import type {ApplicationError} from "../../apps/api/src/platform/errors.js";
-import {DigitalOrderCreateSchema,InitialCustomerOrderDraftSchema,initialCustomerOrderInput,minimumInitialCustomerDate} from "@dx-rework/contracts/digital-production";
+import {InitialCustomerOrderDraftSchema} from "../../packages/contracts/src/digital-production.js";
+import {DigitalOrderCreateSchema,initialCustomerOrderInput,minimumInitialCustomerDate} from "@dx-rework/contracts/digital-production";
 import { DigitalProductionTaskService } from "../../apps/api/src/production-platform/task-service.js";
 import { DigitalCockpitQuery } from "../../apps/api/src/production-platform/cockpit-query.js";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -102,7 +103,7 @@ run("P05 development forms PostgreSQL", () => {
       if(withOrder){
         const order=structuredClone(published.document!.customerOrderDraft!.order);
         expect(()=>initialCustomerOrderInput(order)).toThrow("正整数订购数量");
-        order.lines[0]!.sizes=[{size:"M",quantity:"19"}];order.lines[0]!.customerWarehouseArrivalDate=minimumInitialCustomerDate();
+        order.lines[0]!.sizes=[{size:"M",quantity:"19"}];order.lines[0]!.customerDeliveryDate=minimumInitialCustomerDate();
         const confirmed=await service.createOrder(actor(),DigitalOrderCreateSchema.parse(initialCustomerOrderInput(order)),randomUUID(),id);
         expect(confirmed.lines[0]?.sizes[0]?.quantity).toBe(19);expect(confirmed.salesYear).toBe(2027);expect(confirmed.salesSeries).toBe("P05");expect(confirmed.requiresColorMatching).toBe(true);
         expect((await development.read(actor(),id)).document?.customerOrderDraft?.order.lines[0]?.sizes[0]?.quantity).toBe("");
@@ -111,7 +112,7 @@ run("P05 development forms PostgreSQL", () => {
   });
   it("freezes complete ordering drafts and hides them from technical readers",async()=>{
     const id=await source(),identity=await development.read(actor(),id),document=await ready();
-    const order=InitialCustomerOrderDraftSchema.parse({customerCode:"PD",productGroup:"男装",designStyleNo:identity.designStyleNo,temporaryStyleNo:null,orderDate:"2026-10-15",contractDeliveryDate:null,lines:[{color:"TEST蓝",customerWarehouseArrivalDate:minimumInitialCustomerDate(),deliveryDate:null,sizes:[{size:"M",quantity:"12"}]}]});
+    const order=InitialCustomerOrderDraftSchema.parse({customerCode:"PD",productGroup:"男装",designStyleNo:identity.designStyleNo,temporaryStyleNo:null,orderDate:"2026-10-15",contractDeliveryDate:null,lines:[{color:"TEST蓝",customerDeliveryDate:minimumInitialCustomerDate(),deliveryDate:null,sizes:[{size:"M",quantity:"12"}]}]});
     document.customerOrderDraft={withOrder:true,order};
     const saved=await development.save(actor(),id,{expectedVersion:0,document},randomUUID());
     await development.publish(actor(),id,saved.version,randomUUID());
@@ -119,7 +120,7 @@ run("P05 development forms PostgreSQL", () => {
     for(const patch of [
       {...confirmation.lines[0]!,color:"TEST其他颜色"},
       {...confirmation.lines[0]!,sizes:[{size:"M",quantity:13}]},
-      {...confirmation.lines[0]!,customerWarehouseArrivalDate:"2099-12-31"},
+      {...confirmation.lines[0]!,customerDeliveryDate:"2099-12-31"},
     ])await expect(service.createOrder(actor(),{...confirmation,lines:[patch]},randomUUID(),id)).rejects.toMatchObject({statusCode:409,message:expect.stringContaining("已发布的订购草稿一致")});
     expect((await database.query("SELECT count(*)::int n FROM digital_production_orders WHERE source_id=$1",[id])).rows[0].n).toBe(0);
     await database.query("INSERT INTO user_role_assignments(user_id,role_code) VALUES($1,'order_merchandiser')",[other]);
@@ -133,6 +134,32 @@ run("P05 development forms PostgreSQL", () => {
     const technical=await development.read(actor(other,['pattern_room_supervisor']),id);
     expect(technical.document?.customerOrderDraft).toBeUndefined();expect(technical.productionOrderId).toBeNull();expect(technical.document?.quantity).toBe(1);
   });
+  it("replays an unchanged pre-upgrade development PUT and rejects changed PO dates on that key",async()=>{
+    const id=await source(),identity=await development.read(actor(),id),document=await ready();
+    const order=InitialCustomerOrderDraftSchema.parse({customerCode:"PD",productGroup:"男装",designStyleNo:identity.designStyleNo,temporaryStyleNo:null,orderDate:"2026-10-15",contractDeliveryDate:null,
+      lines:["黑","白"].map((color,i)=>({color,customerDeliveryDate:i?"2027-03-22":"2027-03-16",sizes:[{size:"M",quantity:"12"}]}))});
+    const input=SaveDevelopmentSchema.parse({expectedVersion:0,document:{...document,customerOrderDraft:{withOrder:true,order}}});
+    const old=(v:unknown)=>JSON.stringify(v).replaceAll('"customerDeliveryDate":','"customerWarehouseArrivalDate":');
+    const payload=JSON.parse(old(input)),headers={"idempotency-key":randomUUID()},url="/digital-production/sources/"+id+"/development";
+    const result=await development.save(actor(),id,input,randomUUID());
+    const hash=createHash("sha256").update(old(input)).digest("hex");
+    await database.query("INSERT INTO digital_production_commands(actor_id,command,key,payload_hash,response) VALUES($1,$2,$3,$4,$5)",
+      [designer,"development:"+id+":save",headers["idempotency-key"],hash,old(result)]);
+    const app=Fastify();app.setErrorHandler((error,_req,reply)=>{const e=error as ApplicationError;void reply.code(e.statusCode??500).send({message:e.message});});
+    registerDevelopmentRoutes(app,{service,creationEnabled:true,authenticate:async()=>({id:designer,displayName:'TEST设计',businessRoles:['sample_designer'],capabilities:['digital_production:view','pattern_room:orders:create']})},development,new AttachmentService(database,new FakeObjectStorage(),{prefix:'TEST',ttlSeconds:60,maxUploadBytes:1000}));
+    try{
+      for(const body of [payload,input]){
+        const res=await app.inject({method:"PUT",url,headers,payload:body});
+        expect(res.statusCode,res.body).toBe(200);
+        expect(res.json()).toEqual(JSON.parse(JSON.stringify(result)));
+      }
+      payload.document.customerOrderDraft.order.lines[1].customerWarehouseArrivalDate="2027-03-23";
+      expect((await app.inject({method:"PUT",url,headers,payload})).statusCode).toBe(409);
+      expect((await development.read(actor(),id)).version).toBe(result.version);
+      expect((await database.query("SELECT payload_hash,response FROM digital_production_commands WHERE actor_id=$1 AND command=$2 AND key=$3",
+        [designer,"development:"+id+":save",headers["idempotency-key"]])).rows).toEqual([{payload_hash:hash,response:JSON.parse(old(result))}]);
+    }finally{await app.close();}
+  });
   it("accepts a later customer promise without locking a published incomplete ordering draft",async()=>{
     const id=await source(),identity=await development.read(actor(),id),document=await ready();
     const order=InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:identity.designStyleNo,temporaryStyleNo:null,orderDate:'2026-10-15',contractDeliveryDate:null,lines:[{color:'TEST缺日期',deliveryDate:null,sizes:[{size:'M',quantity:'12'}]}]});
@@ -140,7 +167,7 @@ run("P05 development forms PostgreSQL", () => {
     const saved=await development.save(actor(),id,{expectedVersion:0,document},randomUUID());
     await development.publish(actor(),id,saved.version,randomUUID());
     await expect(service.createOrder(actor(),DigitalOrderCreateSchema.parse(initialCustomerOrderInput(order)),randomUUID(),id)).rejects.toMatchObject({statusCode:400});
-    order.lines[0]!.customerWarehouseArrivalDate=minimumInitialCustomerDate();
+    order.lines[0]!.customerDeliveryDate=minimumInitialCustomerDate();
     const confirmed=await service.createOrder(actor(),DigitalOrderCreateSchema.parse(initialCustomerOrderInput(order)),randomUUID(),id);
     expect(confirmed.lines[0]?.sizes[0]?.quantity).toBe(12);
     expect((await development.read(actor(),id)).document?.customerOrderDraft?.order.lines[0]?.deliveryDate).toBeNull();
@@ -169,13 +196,13 @@ run("P05 development forms PostgreSQL", () => {
     const now=new Date(scenario==='next-day restore'?'2026-11-02T04:00:00Z':'2026-11-01T04:00:00Z');
     const confirmationService=new DigitalProductionIdentityService(database,true,undefined,()=>now);
     const id=await source(),identity=await development.read(actor(),id),document=await ready();
-    const order=InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:identity.designStyleNo,temporaryStyleNo:null,orderDate:scenario==='future order date'?'2026-11-02':'2026-10-15',contractDeliveryDate:null,lines:[{color:'TEST待核日期',deliveryDate:null,customerWarehouseArrivalDate:scenario==='next-day restore'||scenario==='future order date'?'2026-12-01':'2026-11-15',sizes:[{size:'M',quantity:'12'}]}]});
-    if(scenario==='mixed PO dates')order.lines.push({...order.lines[0]!,color:'TEST另一PO',customerWarehouseArrivalDate:'2027-03-15'});
+    const order=InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:identity.designStyleNo,temporaryStyleNo:null,orderDate:scenario==='future order date'?'2026-11-02':'2026-10-15',contractDeliveryDate:null,lines:[{color:'TEST待核日期',deliveryDate:null,customerDeliveryDate:scenario==='next-day restore'||scenario==='future order date'?'2026-12-01':'2026-11-15',sizes:[{size:'M',quantity:'12'}]}]});
+    if(scenario==='mixed PO dates')order.lines.push({...order.lines[0]!,color:'TEST另一PO',customerDeliveryDate:'2027-03-15'});
     document.customerOrderDraft={withOrder:true,stage:'formal',order};
     const saved=await development.save(actor(),id,{expectedVersion:0,document},randomUUID());await development.publish(actor(),id,saved.version,randomUUID());
     const original=structuredClone(order);
     await expect(confirmationService.createOrder(actor(),DigitalOrderCreateSchema.parse(initialCustomerOrderInput(order)),randomUUID(),id)).rejects.toMatchObject(scenario==='future order date'?{statusCode:400}:{statusCode:409,code:'SHORT_LEAD_APPROVAL_REQUIRED'}); // Current approved 30-natural-day contract; invalid future order date remains validation400.
-    order.orderDate='2026-11-01';order.lines[0]!.customerWarehouseArrivalDate=minimumInitialCustomerDate(now);
+    order.orderDate='2026-11-01';order.lines[0]!.customerDeliveryDate=minimumInitialCustomerDate(now);
     const confirmed=await confirmationService.createOrder(actor(),DigitalOrderCreateSchema.parse(initialCustomerOrderInput(order)),randomUUID(),id);
     expect(confirmed.lines).toHaveLength(order.lines.length);expect(confirmed.lines[0]?.sizes[0]?.quantity).toBe(12);
     expect((await development.read(actor(),id)).document?.customerOrderDraft?.order).toEqual(original);
@@ -203,7 +230,7 @@ run("P05 development forms PostgreSQL", () => {
   it("retains later customer confirmation with independent PO quantities after development published without an order",async()=>{
     const id=await source(),sheet=await development.read(actor(),id),document=await ready();
     const saved=await development.save(actor(),id,{expectedVersion:0,document},randomUUID());await development.publish(actor(),id,saved.version,randomUUID());
-    const confirmed=await service.createOrder(actor(),DigitalOrderCreateSchema.parse({customerCode:"PD",productGroup:"男装",designStyleNo:sheet.designStyleNo,orderDate:"2026-10-15",lines:[{color:"TEST后确认",customerWarehouseArrivalDate:minimumInitialCustomerDate(),sizes:[{size:"M",quantity:19}]}]}),randomUUID(),id);
+    const confirmed=await service.createOrder(actor(),DigitalOrderCreateSchema.parse({customerCode:"PD",productGroup:"男装",designStyleNo:sheet.designStyleNo,orderDate:"2026-10-15",lines:[{color:"TEST后确认",customerDeliveryDate:minimumInitialCustomerDate(),sizes:[{size:"M",quantity:19}]}]}),randomUUID(),id);
     expect(confirmed.lines[0]?.sizes[0]?.quantity).toBe(19);expect((await development.read(actor(),id)).document?.quantity).toBe(1);
   });
   it("projects authorized style images and the declared development flow without inventing tasks",async()=>{

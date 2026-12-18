@@ -1,10 +1,11 @@
+import {readArchivedPo} from "./po-date-history.js";
 import { z } from "zod";
 
 /** Current registered promises; completion continues to use original whole-order facts. */
-export const PoDeliveryDateSchema = z.object({
+export const PoDeliveryDateSchema = z.preprocess(readArchivedPo, z.object({
   lineId:z.string().uuid(),position:z.number().int().positive(),poNumber:z.string().nullable(),color:z.string(),
-  customerWarehouseArrivalDate:z.iso.date().nullable(),factoryDeliveryDate:z.iso.date().nullable(),sampleTargetDate:z.iso.date().nullable(),
-}).strict();
+  customerDeliveryDate:z.iso.date().nullable(),factoryDeliveryDate:z.iso.date().nullable(),sampleTargetDate:z.iso.date().nullable(),
+}).strict());
 export type PoDeliveryDate = z.infer<typeof PoDeliveryDateSchema>;
 export const PoDeliveryRiskSchema=z.object({lineId:z.string().uuid(),poNumber:z.string().nullable(),color:z.string(),kind:z.enum(['factory','customer','sample']),date:z.iso.date(),risk:z.enum(['overdue','due_soon']),nodeKey:z.string()}).strict();
 export type PoDeliveryRisk = z.infer<typeof PoDeliveryRiskSchema>;
@@ -26,6 +27,6 @@ export function poDeliveryRisks(lines:readonly PoDeliveryDate[],today:string,opt
     if(date&&date<=today)result.push({lineId:line.lineId,poNumber:line.poNumber,color:line.color,kind,date,nodeKey,risk:date<today?"overdue":"due_soon"});
   };
   if(!options.factoryFinished)for(const line of earliestFactoryPo(lines)?.lines??[])add(line,"factory",line.factoryDeliveryDate,"production_reporting");
-  for(const line of lines){add(line,"customer",line.customerWarehouseArrivalDate,"packing");if(!options.sampleFinished)add(line,"sample",line.sampleTargetDate,"bulk_ship_sample");}
+  for(const line of lines){add(line,"customer",line.customerDeliveryDate,"packing");if(!options.sampleFinished)add(line,"sample",line.sampleTargetDate,"bulk_ship_sample");}
   return result;
 }

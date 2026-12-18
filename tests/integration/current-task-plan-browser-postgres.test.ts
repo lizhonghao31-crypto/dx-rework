@@ -115,7 +115,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(task.taskKind).toBe(cuttingProcess==='in_house'?'bulk_cutting':'bulk_cutting_external');expect(task.routeVersion).toBeGreaterThan(1);
    expect(task.currentPlanTargets?.state,JSON.stringify(task.currentPlanTargets)).toBe('ready');expect(task.currentPlanTargets!.targets).toHaveLength(2);
    const work=current.input.work.find(work=>work.parameterKey==='bulk_cutting')!;expect(task.currentPlanTargets!.targets.every(target=>target.workRef===work.canonicalWorkRef)).toBe(true);
-   const dates=(await f.db.query('SELECT line_id,customer_warehouse_arrival_date::text AS goal FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position',[fixture.orderId])).rows;
+   const dates=(await f.db.query('SELECT line_id,customer_delivery_date::text AS goal FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position',[fixture.orderId])).rows;
    const diagnosis={targets:task.currentPlanTargets,dates,scopes:current.input.scopes.map(scope=>({scopeRef:scope.scopeRef,goal:scope.customerGoal})),framework:Object.values(current.input.frameworkPlans??{}).map(plan=>({input:plan.input,arranged:plan.arranged.filter(row=>row.id==='bulk_cutting'||row.id==='style_label_ready')}))};
    await writeFile(join(h.evidence,'bulk-plan-'+cuttingProcess+'-'+framework+'.json'),JSON.stringify(diagnosis,null,2));
    if(framework){

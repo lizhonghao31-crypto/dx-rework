@@ -28,7 +28,7 @@ export function recoverBudgetSourcingManual(prepared:BudgetSourcingPreparation,d
  const images=[...prepared.images,...draft.extraImages.filter(image=>!prepared.images.some(value=>value.attachmentId===image.attachmentId))],ids=new Set(images.map(image=>image.attachmentId));
  let discarded=0;
  const lines=prepared.lineItems.map(line=>{const manual=draft.lines.find(value=>value.lineId===line.lineId);const proposed=manual?.factoryDeliveryDate??'';
-  const valid=!proposed||(!draft.estimatedCutPieceSendDate||proposed>=draft.estimatedCutPieceSendDate)&&(!line.customerWarehouseArrivalDate||proposed<=line.customerWarehouseArrivalDate);
+  const valid=!proposed||(!draft.estimatedCutPieceSendDate||proposed>=draft.estimatedCutPieceSendDate)&&(!line.customerDeliveryDate||proposed<=line.customerDeliveryDate);
   if(!valid)discarded++;
   return{...line,styleNo:!changed&&manual?manual.styleNo:line.styleNo||manual?.styleNo||'',factoryDeliveryDate:valid?proposed:'',imageAttachmentId:manual&&ids.has(manual.imageAttachmentId)?manual.imageAttachmentId:''};
  });

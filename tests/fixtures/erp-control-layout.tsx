@@ -16,7 +16,7 @@ import '../../apps/web/src/pattern-room.css';
 import '../../apps/web/src/responsibility-determination.css';
 const id=(n:number)=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`,now='2026-10-17T00:00:00Z';
 const requests:{path:string;method:string}[]=[];Object.assign(window,{controlLayoutFixture:{requests}});
-const order={...DigitalOrderCreateSchema.parse({customerCode:'TEST',productGroup:'男装',designStyleNo:'TEST-CONTROLS',orderDate:'2026-10-17',lines:[{color:'黑',sizes:[{size:'M',quantity:100}],customerWarehouseArrivalDate:'2099-12-31'}]}),productionOrderId:id(5),sourceId:id(2),createdBy:id(3),createdAt:now,version:1,lines:[{lineId:id(6),color:'黑',colorForeign:null,poNumber:'TEST-PO',formalStyleNo:'TEST-PO',temporaryStyleNo:null,deliveryDate:'2099-12-31',sizes:[{size:'M',quantity:100}]}]};
+const order={...DigitalOrderCreateSchema.parse({customerCode:'TEST',productGroup:'男装',designStyleNo:'TEST-CONTROLS',orderDate:'2026-10-17',lines:[{color:'黑',sizes:[{size:'M',quantity:100}],customerDeliveryDate:'2099-12-31'}]}),productionOrderId:id(5),sourceId:id(2),createdBy:id(3),createdAt:now,version:1,lines:[{lineId:id(6),color:'黑',colorForeign:null,poNumber:'TEST-PO',formalStyleNo:'TEST-PO',temporaryStyleNo:null,deliveryDate:'2099-12-31',sizes:[{size:'M',quantity:100}]}]};
 window.fetch=async(input,init)=>{const path=String(input),method=init?.method??'GET';requests.push({path,method});if(method!=='GET')throw Error('No writes in control layout fixture');
  if(path.endsWith('/category-options'))return Response.json([{priceId:id(4),name:'TEST 短袖上衣',unit:'件'}]);
  if(path.includes('/quote')||path.endsWith('/hourly-quote'))return Response.json({priceId:id(4),name:'TEST 价格',unit:'小时',amount:'10.000',version:1});

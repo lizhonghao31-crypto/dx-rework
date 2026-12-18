@@ -30,7 +30,7 @@ const duration=(minutes:number):OrderTimeRule=>({kind:'work',minutes,calendar:'c
  const run=<T,>(action:()=>Promise<T>)=>f.runtime.run(scene,f.root,action);
  const tx=async<T,>(action:(db:PoolClient)=>Promise<T>)=>{const db=await f.db.connect();try{await db.query('BEGIN');const result=await action(db);await db.query('COMMIT');return result;}catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}};
  const make=()=>new DigitalProductionIdentityService(f.db,true).createOrder(f.root,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:'TEST-R506-'+randomUUID(),orderDate:'2026-11-11',primaryMerchandiserId:f.people.merchandiser!.actorId,
-  lines:[0,1].map(index=>({formalPoNo:'TEST-R506-'+randomUUID(),color:index?'白':'黑',customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}))}),randomUUID());
+  lines:[0,1].map(index=>({formalPoNo:'TEST-R506-'+randomUUID(),color:index?'白':'黑',customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}))}),randomUUID());
  // Explicit focused input tests the reader before production preparation. It
  // is not the R5-07 full native first-adoption/route selection implementation.
  const input=(order:Awaited<ReturnType<typeof make>>):OrderTimeInput=>({version:'order-time-input-v1',plan:{version:'order-time-plan-v1',revision:1,overrides:{},company:{version:'order-time-standard-v1',reference:'TEST explicit original counterpart',revision:1,stageBufferMinutes:0,nodes:{order_creation:{kind:'event',minutes:0,calendar:'continuous',reminder:{enabled:false,percent:70}},garment_packing:duration(240)}}},route:{complete:true,missing:[]},
@@ -65,8 +65,8 @@ const duration=(minutes:number):OrderTimeRule=>({kind:'work',minutes,calendar:'c
   await dates.decide(f.root,order.productionOrderId,requested.requestId,true,randomUUID());
   await check('po-customer-decision:'+requested.requestId);
   const current=await new DigitalProductionIdentityService(f.db,true).read(f.root,order.productionOrderId);
-  expect(current.lines.find(line=>line.lineId===red.lineId)!.customerWarehouseArrivalDate).toBe('2027-03-03');
-  expect(current.lines.find(line=>line.lineId===blue.lineId)!.customerWarehouseArrivalDate).toBe('2027-03-01');
+  expect(current.lines.find(line=>line.lineId===red.lineId)!.customerDeliveryDate).toBe('2027-03-03');
+  expect(current.lines.find(line=>line.lineId===blue.lineId)!.customerDeliveryDate).toBe('2027-03-01');
  }));
  it('stores only the exact new factual basis with no actor DTO and switches freshness after the same-transaction dirty registration',()=>run(async()=>{
   const order=await make(),saved=await confirm(order,input(order)),resource={kind:'order' as const,id:order.productionOrderId},repo=new JourneyFactRepository(f.db);
@@ -131,7 +131,7 @@ const duration=(minutes:number):OrderTimeRule=>({kind:'work',minutes,calendar:'c
   await ownRun(async()=>{
    const source=(await f.db.query('SELECT design_style_no,temporary_style_no FROM digital_production_sources WHERE source_id=$1',[sourceId])).rows[0];
    const order=await new DigitalProductionIdentityService(f.db,true).createOrder(f.root,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:source.design_style_no,temporaryStyleNo:source.temporary_style_no,orderDate:'2026-11-22',primaryMerchandiserId:f.people.merchandiser!.actorId,productionPlanning:{craftSteps:[],preshrink:false},
-    lines:[0,1].map(index=>({formalPoNo:'TEST-INHERITED-'+randomUUID(),color:index?'白':'黑',customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}))}),randomUUID(),sourceId);
+    lines:[0,1].map(index=>({formalPoNo:'TEST-INHERITED-'+randomUUID(),color:index?'白':'黑',customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}))}),randomUUID(),sourceId);
    const sharedId='source:development_confirmation',resource={kind:'order' as const,id:order.productionOrderId},query=new DigitalJourneyQuery(f.db);
    const saved=(await new OrderTimePlanRepository(f.db).current(resource))!;
    expect(Date.parse(saved.time.now)).toBeGreaterThan(task.completed_at.getTime());

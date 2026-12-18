@@ -150,7 +150,7 @@ function expectStyledShell(frames:Awaited<ReturnType<typeof shellFrames>>){
   const person=h.fixture.people.merchandiser!,style='TEST-SHIP-BUNDLE-'+randomUUID();
   const order=await h.runInScene(()=>new DigitalProductionIdentityService(h.fixture.db,true).createOrder(h.fixture.root,DigitalOrderCreateSchema.parse({
    customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:'2026-11-07',primaryMerchandiserId:person.actorId,
-   lines:[{formalPoNo:style,color:'黑',customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}],
+   lines:[{formalPoNo:style,color:'黑',customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}],
   }),randomUUID()));
   const task=(await h.fixture.db.query<{task_id:string}>("SELECT task_id FROM digital_production_task_access WHERE production_order_id=$1 AND task_kind='bulk_ship_sample'",[order.productionOrderId])).rows[0]!.task_id;
   const documentChunk=Object.values(h.assetManifest!).find(entry=>/^assets\/order-document-container-.*\.js$/.test(entry.file))?.file;

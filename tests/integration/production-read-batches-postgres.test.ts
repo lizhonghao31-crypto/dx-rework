@@ -20,7 +20,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  beforeAll(async()=>{
   f=await businessAnchorFixture(url!);scene=await f.scene('2026-11-08T00:00:00.000Z');query=new ProductionStatisticsQuery(f.db);
   await run(async()=>{const identity=new DigitalProductionIdentityService(f.db,true);
-   for(let i=0;i<31;i++){const order=await identity.createOrder(f.root,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:'TEST-PERF08-'+i,orderDate:'2026-11-08',lines:[{formalPoNo:'TEST-PERF08-PO-'+i,color:'TEST黑',customerWarehouseArrivalDate:'2027-01-10',sizes:[{size:'M',quantity:2}]}]}),randomUUID());ids.push(order.productionOrderId);}
+   for(let i=0;i<31;i++){const order=await identity.createOrder(f.root,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:'TEST-PERF08-'+i,orderDate:'2026-11-08',lines:[{formalPoNo:'TEST-PERF08-PO-'+i,color:'TEST黑',customerDeliveryDate:'2027-01-10',sizes:[{size:'M',quantity:2}]}]}),randomUUID());ids.push(order.productionOrderId);}
   });
  });
  afterAll(async()=>{await f?.dispose();});

@@ -17,13 +17,13 @@ export async function deliveryCalendarFacts(db:PoolClient,orderIds:string[],rang
  if(!orderIds.length)return [];
  const rows=(await db.query<PoRow>(`SELECT (${NATIVE_EMPTY_PACKING_SCOPE_SQL}) AS packing_absence_proven,p.line_id,p.production_order_id,o.source_id,o.design_style_no,p.po_number,p.color,o.customer_code,o.product_group,
   (SELECT sum(size.quantity)::text FROM digital_production_po_sizes size WHERE size.line_id=p.line_id) AS quantity,
-  p.customer_warehouse_arrival_date::text AS customer_date,p.factory_delivery_date::text AS factory_date,p.customer_date_version,
+  (CASE WHEN p.customer_date_version>0 THEN p.customer_delivery_date END)::text AS customer_date,p.factory_delivery_date::text AS factory_date,p.customer_date_version,
   (SELECT array_agg(DISTINCT child.child_id ORDER BY child.child_id) FROM digital_production_child_lines child WHERE child.production_order_id=p.production_order_id AND child.line_id=p.line_id AND child.module='cutting') AS cutting_ids,
   EXISTS(SELECT 1 FROM digital_production_resource_lifecycle life WHERE ((life.resource_kind='order' AND life.resource_id=o.production_order_id) OR (life.resource_kind='source' AND life.resource_id=o.source_id)) AND life.state='cancelled') AS cancelled,
   EXISTS(SELECT 1 FROM digital_production_resource_lifecycle life WHERE ((life.resource_kind='order' AND life.resource_id=o.production_order_id) OR (life.resource_kind='source' AND life.resource_id=o.source_id)) AND life.state='paused') AS paused,
   EXISTS(SELECT 1 FROM digital_order_closures closure WHERE closure.production_order_id=o.production_order_id) AS closed
   FROM digital_production_po_lines p JOIN digital_production_orders o USING(production_order_id)
-  WHERE o.production_order_id=ANY($1::uuid[]) AND (p.customer_warehouse_arrival_date IS NULL OR p.customer_warehouse_arrival_date BETWEEN $2::date AND $3::date)
+  WHERE o.production_order_id=ANY($1::uuid[]) AND ((CASE WHEN p.customer_date_version>0 THEN p.customer_delivery_date END) IS NULL OR (CASE WHEN p.customer_date_version>0 THEN p.customer_delivery_date END) BETWEEN $2::date AND $3::date)
   ORDER BY o.production_order_id,p.position,p.line_id`,[orderIds,range.from,range.to])).rows;
  if(!rows.length)return [];
  const selectedOrders=[...new Set(rows.map(row=>row.production_order_id))];

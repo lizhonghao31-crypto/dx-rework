@@ -15,17 +15,17 @@ import '../../apps/web/src/digital-development-workspace.css';
 const id=(n:number)=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const params=new URLSearchParams(location.search),withOrder=!params.has('pure'),fresh=params.has('fresh');
 const customers=[{code:'PD',name:'TEST 客户',productGroups:['男装'],defaultMerchandiserId:null}];
-const order:DevelopmentOrderDraft={...initialDevelopmentOrder(customers),customerCode:'PD',designStyleNo:'TEST-OPTIONS',orderDate:'2026-11-01',salesYear:params.has('historical')?2025:null,salesSeries:null,lines:[{formalPoNo:'TEST-PO-01',poNumber:null,formalStyleNo:null,temporaryStyleNo:null,color:'TEST 蓝',colorForeign:null,deliveryDate:null,customerWarehouseArrivalDate:'2027-03-15',sizes:[{size:'',quantity:''}]}]};
+const order:DevelopmentOrderDraft={...initialDevelopmentOrder(customers),customerCode:'PD',designStyleNo:'TEST-OPTIONS',orderDate:'2026-11-01',salesYear:params.has('historical')?2025:null,salesSeries:null,lines:[{formalPoNo:'TEST-PO-01',poNumber:null,formalStyleNo:null,temporaryStyleNo:null,color:'TEST 蓝',colorForeign:null,deliveryDate:null,customerDeliveryDate:'2027-03-15',sizes:[{size:'',quantity:''}]}]};
 const document:DevelopmentDocument={...initialDevelopmentDocument(),quantity:1,orderDate:'2026-11-01',materials:[],patternCategoryId:id(2),files:[{attachmentId:id(3),kind:'款图' as const}],customerOrderDraft:{withOrder,order}};
 if(params.has('preorder')||params.has('preorderReady'))document.customerOrderDraft={withOrder:true,order,stage:'preorder'};
 if(params.has('preorder')){document.quantity=null;document.files=[];document.patternCategoryId=null;order.customerCode='';order.orderDate='';}
 const restore=params.has('missingDate')||params.has('shortDate')||params.has('futureOrderDate')||params.has('crossDay')||params.has('mixedDate');
 if(restore)order.lines[0]!.sizes=[{size:'M',quantity:'12'}];
-if(params.has('missingDate'))order.lines[0]!.customerWarehouseArrivalDate=null;
-if(params.has('shortDate'))order.lines[0]!.customerWarehouseArrivalDate='2026-11-15';
+if(params.has('missingDate'))order.lines[0]!.customerDeliveryDate=null;
+if(params.has('shortDate'))order.lines[0]!.customerDeliveryDate='2026-11-15';
 if(params.has('futureOrderDate'))order.orderDate='2026-11-02';
-if(params.has('crossDay'))order.lines[0]!.customerWarehouseArrivalDate='2026-12-01';
-if(params.has('mixedDate'))order.lines.push({...order.lines[0]!,formalPoNo:'TEST-PO-02',color:'TEST红',customerWarehouseArrivalDate:'2026-11-15'});
+if(params.has('crossDay'))order.lines[0]!.customerDeliveryDate='2026-12-01';
+if(params.has('mixedDate'))order.lines.push({...order.lines[0]!,formalPoNo:'TEST-PO-02',color:'TEST红',customerDeliveryDate:'2026-11-15'});
 const shortState={canRequest:true,canApprove:false,serverToday:'2026-11-01',minimumNormalDate:'2026-12-01',requests:[] as Array<Record<string,unknown>>};
 const state={short:shortState,saved:{sourceId:id(1),designStyleNo:order.designStyleNo,temporaryStyleNo:null,customerCode:params.has('preorder')?null:'PD',developmentType:'头版',designerName:'TEST 设计师',version:1,status:'draft',document,publishedAt:null,taskId:null,canEdit:true,materialEvents:[]} as DevelopmentSheet,
   requests:[] as Array<{path:string;method:string;body:unknown}>,failNextSave:false,failNextConfirm:false,created:0,orderId:null as string|null,calendar:params.has('crossDay')?{serverToday:'2026-11-02',minimumInitialCustomerDate:'2026-12-02'}:{serverToday:'2026-11-01',minimumInitialCustomerDate:'2026-12-01'}};

@@ -31,7 +31,7 @@ try{
     await page.getByRole('button',{name:'发布开发单',exact:true}).evaluate(button=>{button.click();button.click();});await page.getByRole('status').filter({hasText:'TEST 开发已发布'}).waitFor();
     const state=await page.evaluate(()=>window.creationOptionsFixture);assert.equal(state.created,1);assert.equal(state.orderId,null);assert.equal(state.saved.status,'published');assert.deepEqual(state.saved.document.sizes,[]);
     assert.equal(state.requests.filter(r=>r.path.endsWith('/development/publish')).length,1);assert.equal(state.requests.filter(r=>r.path.endsWith('/confirm')).length,0);
-    if(!pure){assert.equal(state.saved.document.customerOrderDraft.order.salesYear,2027);assert.equal(state.saved.document.customerOrderDraft.order.salesSeries,'P05');assert.equal(state.saved.document.customerOrderDraft.order.requiresColorMatching,true);assert.equal(state.saved.document.customerOrderDraft.order.lines[0].customerWarehouseArrivalDate,'2027-03-15');}
+    if(!pure){assert.equal(state.saved.document.customerOrderDraft.order.salesYear,2027);assert.equal(state.saved.document.customerOrderDraft.order.salesSeries,'P05');assert.equal(state.saved.document.customerOrderDraft.order.requiresColorMatching,true);assert.equal(state.saved.document.customerOrderDraft.order.lines[0].customerDeliveryDate,'2027-03-15');}
     results.push({width,pure,checks:['optional sizes publish','formal confirmation deferred','save failure retains inputs','double click one publication','year/series do not change promise','no page overflow']});await page.close();
   }
   const preorderPage=await browser.newPage({viewport:{width:1280,height:900},locale:'zh-CN'});
@@ -57,7 +57,7 @@ try{
     await restored.getByRole('button',{name:'确认客户订单',exact:true}).click();await restored.getByRole('status').filter({hasText:'TEST 开发已发布'}).waitFor();
     const confirmed=await restored.evaluate(()=>window.creationOptionsFixture);assert.equal(confirmed.orderId,'00000000-0000-4000-8000-000000000008');
     assert.equal(confirmed.requests.filter(r=>r.path.endsWith('/development/publish')).length,0);
-    assert.equal(confirmed.saved.document.customerOrderDraft.order.lines[scenario==='mixedDate'?1:0].customerWarehouseArrivalDate,originalPromise||null);results.push({width,scenario,checks:['editable invalid ordering','server calendar refresh retains promise','confirmation failure keeps input','retry confirms without republishing','published basis remains unchanged']});await restored.close();
+    assert.equal(confirmed.saved.document.customerOrderDraft.order.lines[scenario==='mixedDate'?1:0].customerDeliveryDate,originalPromise||null);results.push({width,scenario,checks:['editable invalid ordering','server calendar refresh retains promise','confirmation failure keeps input','retry confirms without republishing','published basis remains unchanged']});await restored.close();
   }
   const promotedPage=await browser.newPage({viewport:{width:1280,height:900},locale:'zh-CN'});
   await promotedPage.goto(url+'?preorderReady');await promotedPage.getByText('执行单价：40.000 元/件',{exact:true}).waitFor();

@@ -20,7 +20,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
 (url?describe.sequential:describe.skip)('PERF02 transactional native fact updates',()=>{
  let f:Awaited<ReturnType<typeof businessAnchorFixture>>,repo:JourneyFactRepository,identity:DigitalProductionIdentityService,scene:string;
  const run=<T,>(action:()=>Promise<T>)=>f.runtime.run(scene,f.root,action);
- const make=()=>identity.createOrder(f.root,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:'TEST-UPDATES-'+randomUUID(),orderDate:'2026-11-08',primaryMerchandiserId:f.people.merchandiser!.actorId,lines:[{formalPoNo:'TEST-'+randomUUID(),color:'黑',customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}]}),randomUUID());
+ const make=()=>identity.createOrder(f.root,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:'TEST-UPDATES-'+randomUUID(),orderDate:'2026-11-08',primaryMerchandiserId:f.people.merchandiser!.actorId,lines:[{formalPoNo:'TEST-'+randomUUID(),color:'黑',customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}]}),randomUUID());
  const pending=async(id:string)=>(await f.db.query('SELECT transaction_id FROM digital_journey_fact_changes WHERE resource_id=$1',[id])).rows;
  const status=async(id:string)=>{const db=await f.db.connect();try{return await repo.readStoredWithClient(db,{kind:'order',id});}finally{await db.query('ROLLBACK');db.release();}};
  beforeAll(async()=>{f=await businessAnchorFixture(url!);scene=await f.scene('2026-11-08T00:00:00Z');repo=new JourneyFactRepository(f.db);identity=new DigitalProductionIdentityService(f.db,true);});
@@ -29,7 +29,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  it('upgrades only affected old orders, keeps a compatible source readable and preserves dirty writes during reconstruction',async()=>{
   // Keep live-clock records out of the existing fixed-clock integration fixture.
   const f=await businessAnchorFixture(url!),repo=new JourneyFactRepository(f.db),identity=new DigitalProductionIdentityService(f.db,true);
-  const make=()=>identity.createOrder(f.root,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:'TEST-LABEL-'+randomUUID(),orderDate:'2026-11-08',primaryMerchandiserId:f.people.merchandiser!.actorId,lines:[{formalPoNo:'TEST-'+randomUUID(),color:'黑',customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}]}),randomUUID());
+  const make=()=>identity.createOrder(f.root,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:'TEST-LABEL-'+randomUUID(),orderDate:'2026-11-08',primaryMerchandiserId:f.people.merchandiser!.actorId,lines:[{formalPoNo:'TEST-'+randomUUID(),color:'黑',customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}]}),randomUUID());
   const pending=async(id:string)=>(await f.db.query('SELECT transaction_id FROM digital_journey_fact_changes WHERE resource_id=$1',[id])).rows;
   const status=async(id:string)=>{const db=await f.db.connect();try{return await repo.readStoredWithClient(db,{kind:'order',id});}finally{db.release();}};
   try{
@@ -74,7 +74,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await pending(a.productionOrderId)).toHaveLength(0);expect(await pending(source.sourceId)).toHaveLength(0);
    expect((await f.db.query('SELECT calculation_version FROM digital_journey_fact_models WHERE resource_id=$1',[source.sourceId])).rows[0]?.calculation_version).toBe(JOURNEY_FACT_CALCULATION_VERSION);
    await f.db.query("UPDATE digital_journey_fact_models SET calculation_version='journey-facts-material-investment-v19' WHERE resource_id=$1",[source.sourceId]);
-   const linked=await identity.createOrder(f.root,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:'2026-11-08',primaryMerchandiserId:f.people.merchandiser!.actorId,lines:[{color:'黑',customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}]}),randomUUID());
+   const linked=await identity.createOrder(f.root,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:'2026-11-08',primaryMerchandiserId:f.people.merchandiser!.actorId,lines:[{color:'黑',customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}]}),randomUUID());
    await identity.attachSource(f.root,linked.productionOrderId,source.sourceId,randomUUID());
    const after=await f.db.connect();try{expect((await repo.readStoredWithClient(after,sourceScope)).model).toBeNull();}finally{after.release();}
   }finally{await f.dispose();}
@@ -129,7 +129,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    }finally{clearTimeout(timeout);if(child.exitCode===null&&child.signalCode===null)child.kill('SIGKILL');await closed;}
   };
   try{
-   const order=await identity.createOrder(f.root,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:'TEST-LABEL-KILL-'+randomUUID(),orderDate:'2026-11-08',primaryMerchandiserId:f.people.merchandiser!.actorId,lines:[{formalPoNo:'TEST-'+randomUUID(),color:'黑',customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}]}),randomUUID());
+   const order=await identity.createOrder(f.root,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:'TEST-LABEL-KILL-'+randomUUID(),orderDate:'2026-11-08',primaryMerchandiserId:f.people.merchandiser!.actorId,lines:[{formalPoNo:'TEST-'+randomUUID(),color:'黑',customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}]}),randomUUID());
    const scope={kind:'order' as const,id:order.productionOrderId};
    const read=async()=>{const client=await f.db.connect();try{return await repo.readStoredWithClient(client,scope);}finally{client.release();}};
    const model=async()=>(await f.db.query('SELECT source_fingerprint,source_version,calculation_version FROM digital_journey_fact_models WHERE resource_id=$1',[scope.id])).rows[0];

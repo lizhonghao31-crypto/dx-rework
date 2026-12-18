@@ -216,7 +216,7 @@ export async function readSourcingCase(database:Pool,client:Pick<PoolClient,"que
     if (row.workflow_generation === "digital_production_v1") {
       const lines = (await factoryPoLines(client,sourcingCaseId,history?.at ?? null))!;
       const proposals = await factoryProposals(client,sourcingCaseId,history?.at ?? null);
-      item.lineItems = item.lineItems.map(line => { const po=lines.find(po=>po.position===line.position); return po ? {...line,lineId:po.line_id,...(history?{}:{customerWarehouseArrivalDate:po.customer}),factoryDeliveryDate:po.factory,proposedFactoryDeliveryDate:proposals[line.position-1]?.factoryDeliveryDate ?? null}:line; });
+      item.lineItems = item.lineItems.map(line => { const po=lines.find(po=>po.position===line.position); return po ? {...line,lineId:po.line_id,...(history?{}:{customerDeliveryDate:po.customer}),factoryDeliveryDate:po.factory,proposedFactoryDeliveryDate:proposals[line.position-1]?.factoryDeliveryDate ?? null}:line; });
       if(item.approvalSnapshot) {
         const frozen = (await factoryPoLines(client,sourcingCaseId,null,item.approvalSnapshot.sourcingApprovalSnapshotId))!;
         item.approvalSnapshot.linePrices=item.approvalSnapshot.linePrices.map(line=>{const po=frozen.find(po=>po.position===line.position);return po?{...line,lineId:po.line_id,factoryDeliveryDate:po.factory}:line;});
@@ -560,7 +560,7 @@ export async function readSourcingCaseList(database:Pool,actor:TrustedActorConte
       if(!positions)return item;
       return {...item,lineItems:item.lineItems.map(line=>{
         const po=positions.get(line.position);
-        return po?{...line,lineId:po.line_id,customerWarehouseArrivalDate:po.customer,factoryDeliveryDate:po.factory}:line;
+        return po?{...line,lineId:po.line_id,customerDeliveryDate:po.customer,factoryDeliveryDate:po.factory}:line;
       })};
     });
     return {

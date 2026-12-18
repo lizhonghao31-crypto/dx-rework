@@ -45,8 +45,8 @@ if(!Number.isInteger(caseCount)||caseCount<31||caseCount>1000)throw Error('Owned
    expect(poCalls).toHaveLength(1);
    const digital=selectedPages.flatMap(result=>result.items).find(item=>item.sourcingCaseId===poCalls[0]![0])!;
    expect(poCalls[0]).toEqual([digital.sourcingCaseId]);
-   expect(digital.lineItems.map(line=>[line.lineId,line.customerWarehouseArrivalDate,line.factoryDeliveryDate])).toEqual(
-    (await service.getCase(reader(),digital.sourcingCaseId)).lineItems.map(line=>[line.lineId,line.customerWarehouseArrivalDate,line.factoryDeliveryDate]));
+   expect(digital.lineItems.map(line=>[line.lineId,line.customerDeliveryDate,line.factoryDeliveryDate])).toEqual(
+    (await service.getCase(reader(),digital.sourcingCaseId)).lineItems.map(line=>[line.lineId,line.customerDeliveryDate,line.factoryDeliveryDate]));
    const approved=[...first.items,...second.items,...last.items].find(item=>item.styleNo==='TEST-PERF09-00-0')!;
    expect(approved.orderQuantity).toBe(16);expect(Number(approved.decision?.totalAmount)).toBe(52);expect(Number(approved.approvalSnapshot?.totalAmount)).toBe(52);
    const detail=await service.getCase(reader(),approved.sourcingCaseId);expect(detail.lineItems).toHaveLength(8);expect(Number(detail.decision?.totalAmount)).toBe(52);expect(Number(detail.approvalSnapshot?.totalAmount)).toBe(52);

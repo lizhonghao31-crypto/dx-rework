@@ -17,7 +17,7 @@ import {developmentPrintDetails} from './development-print-details.js';
 import {readDevelopmentOrderRush} from './development-order-rush.js';
 import {readDevelopmentMaterialSuppliers,validateDevelopmentMaterialSuppliers} from './development-material-suppliers.js';
 import {materialReadiness} from "./development-material-readiness.js";
-import { InitialCustomerOrderDraftSchema,beijingCalendarDate,formalPoDateIssues,initialCustomerDateErrors,minimumInitialCustomerDate } from "@dx-rework/contracts/digital-production";
+import { developmentOrderPayload,InitialCustomerOrderDraftSchema,beijingCalendarDate,formalPoDateIssues,initialCustomerDateErrors,minimumInitialCustomerDate } from "@dx-rework/contracts/digital-production";
 import {developmentDocumentRow,developmentRoundsAvailable,readDevelopmentWorkbenchBasics} from "./development-round-repository.js";
 import {isCustomerFeedbackEvidence,onlyNewBoardTaskAccess} from './development-workbench-board-brief.js';
 import {DevelopmentRouteService} from "./development-route-service.js";
@@ -293,6 +293,7 @@ export class DigitalDevelopmentService {
     if(document&&preorder?.converted&&preorder.document){
       document={...convertedPreorderMaterials(document,preorder),customerOrderDraft:preorder.document.customerOrderDraft};
     }
+    if(document?.customerOrderDraft&&source.can_view_order_draft)document=developmentOrderPayload({document},"current").document;
     if(document?.customerOrderDraft&&!source.can_view_order_draft){document={...document};delete document.customerOrderDraft;}
     if(document&&!source.can_view_order_draft)document=withoutDevelopmentPrices(withoutDevelopmentAlternateSizeDraft(document));
     const unavailableDraftAttachments=source.lifecycle?.is_draft&&document?.files.length
@@ -360,10 +361,14 @@ export class DigitalDevelopmentService {
       const name = `development:${sourceId}:${command}`;
       const hash = createHash("sha256").update(JSON.stringify(input)).digest("hex");
       const prior = (await db.query("SELECT payload_hash,response FROM digital_production_commands WHERE actor_id=$1 AND command=$2 AND key=$3", [actor.actorId, name, key])).rows[0];
-      if (prior && prior.payload_hash !== hash) conflict("同一操作标识不能用于不同内容");
+      if (prior && prior.payload_hash !== hash) {
+        if (command !== "save" || prior.payload_hash !== createHash("sha256")
+          .update(JSON.stringify(developmentOrderPayload(input,"legacy"))).digest("hex"))
+          conflict("同一操作标识不能用于不同内容");
+      }
       const syncQuotation=command==='save'||command==='publish'||command==='designer_document_correction';
       const quotationSource=!prior&&syncQuotation?await developmentDocumentRow(db,sourceId):undefined;
-      const result = prior ? prior.response as T : await action(db);
+      const result = prior ? developmentOrderPayload(prior.response as T,"current") : await action(db);
       if (!prior) {
         if(syncQuotation)await assembleQuotation(db,sourceId,actor.actorId,undefined,quotationSource);
         await db.query("INSERT INTO digital_production_commands(actor_id,command,key,payload_hash,response) VALUES($1,$2,$3,$4,$5)", [actor.actorId, name, key, hash, JSON.stringify(result)]);
@@ -488,7 +493,7 @@ export class DigitalDevelopmentService {
       const order=InitialCustomerOrderDraftSchema.parse({
         ...originalOrder,customerCode:input.customerCode,productGroup:group,designStyleNo:source.design_style_no,
         temporaryStyleNo:source.temporary_style_no??'',orderDate:beijingCalendarDate(new Date(time.now)),contractDeliveryDate:null,
-        primaryMerchandiserId:recipientId,lines:[{poNumber:'',formalStyleNo:'',temporaryStyleNo:'',color:'',colorForeign:'',customerWarehouseArrivalDate:null,sizes:[{size:'',quantity:''}]}],
+        primaryMerchandiserId:recipientId,lines:[{poNumber:'',formalStyleNo:'',temporaryStyleNo:'',color:'',colorForeign:'',customerDeliveryDate:null,sizes:[{size:'',quantity:''}]}],
       });
       const planned=withDevelopmentMaterialLineTotals({...original,materials}).materials;
       const snapshot=withoutDevelopmentAlternateSizeDraft({...original,

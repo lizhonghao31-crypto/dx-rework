@@ -1,3 +1,4 @@
+import {readArchivedPo,developmentOrderPayload} from "./po-date-history.js";
 import { z } from "zod";
 import {ProductionRoutePlanSchema} from './digital-craft.js';
 import {addCalendarDays,isCalendarDate} from "./series-calendar.js";
@@ -31,17 +32,18 @@ export const DigitalSourceCreateSchema = z.object({
   temporaryStyleNo: optionalText,
   customerCode: text.nullable().default(null),
 }).strict();
-type PoCustomerCommitment = { customerWarehouseArrivalDate?: string | null | undefined; deliveryDate?: string | null | undefined };
+type PoCustomerCommitment = { customerDeliveryDate?: string | null | undefined; deliveryDate?: string | null | undefined };
 /** Only a snapshot predating PO dates can omit the field. An explicit null always means unregistered. */
 export function customerPoDate(line: PoCustomerCommitment): string | null {
-  return line.customerWarehouseArrivalDate === undefined ? line.deliveryDate ?? null : line.customerWarehouseArrivalDate;
+  const po = readArchivedPo(line) as PoCustomerCommitment;
+  return po.customerDeliveryDate === undefined ? po.deliveryDate ?? null : po.customerDeliveryDate;
 }
 export function normalizeCustomerPoDate<T extends PoCustomerCommitment>(line: T) {
-  const {deliveryDate, ...current} = line;
-  return {...current, customerWarehouseArrivalDate: customerPoDate({...current,deliveryDate})};
+  const {deliveryDate, ...current} = readArchivedPo(line) as T;
+  return {...current, customerDeliveryDate: customerPoDate({...current,deliveryDate})};
 }
 
-export const DigitalPoInputSchema = z.object({
+export const DigitalPoInputSchema = z.preprocess(readArchivedPo, z.object({
   formalPoNo: z.string().trim().max(100).nullable().optional(),
   poNumber: optionalText,
   formalStyleNo: optionalText,
@@ -49,17 +51,17 @@ export const DigitalPoInputSchema = z.object({
   color: text,
   colorForeign: optionalText,
   deliveryDate: date.nullable().optional(),
-  customerWarehouseArrivalDate: date.nullable().optional(),
+  customerDeliveryDate: date.nullable().optional(),
   sizes: z.array(z.object({ size: text, quantity: z.number().int().min(1).max(10000000) }).strict()).min(1).max(50),
 }).strict().superRefine((value, context) => {
   validatePoIdentity(value, context);
-  if (value.customerWarehouseArrivalDate !== undefined && value.deliveryDate != null && value.customerWarehouseArrivalDate !== value.deliveryDate)
-    context.addIssue({ code: "custom", path: ["customerWarehouseArrivalDate"], message: "客户交期不能互相矛盾" });
+  if (value.customerDeliveryDate !== undefined && value.deliveryDate != null && value.customerDeliveryDate !== value.deliveryDate)
+    context.addIssue({ code: "custom", path: ["customerDeliveryDate"], message: "客户交期不能互相矛盾" });
   if (new Set(value.sizes.map(item => item.size)).size !== value.sizes.length)
     context.addIssue({ code: "custom", path: ["sizes"], message: "尺码不能重复" });
   if (value.sizes.reduce((sum, item) => sum + item.quantity, 0) > 10000000)
     context.addIssue({ code: "custom", path: ["sizes"], message: "数量超过上限" });
-});
+}));
 export const DigitalOrderCreateSchema = z.object({
   productionPlanning:ProductionRoutePlanSchema.optional(),
   ...salesContext,
@@ -120,7 +122,7 @@ export function customerOrderDateError(orderDate:string,today:string): string|nu
 export function minimumInitialCustomerDate(now: Date = new Date()): string {
   return addCalendarDays(beijingCalendarDate(now),30);
 }
-export function initialCustomerDateErrors(lines: ReadonlyArray<{customerWarehouseArrivalDate?: string | null | undefined; deliveryDate?: string | null | undefined}>, minimum: string = minimumInitialCustomerDate()): string[] {
+export function initialCustomerDateErrors(lines: ReadonlyArray<{customerDeliveryDate?: string | null | undefined; deliveryDate?: string | null | undefined}>, minimum: string = minimumInitialCustomerDate()): string[] {
   return lines.flatMap((line,index) => {
     const date = customerPoDate(line);
     return !date || date < minimum ? [`PO ${index+1} 客户交期须填写 ${minimum} 或之后的日期（不足30自然日须老板或Root特批）`] : [];
@@ -134,12 +136,12 @@ export const InitialCustomerOrderDraftSchema = z.object({
   designStyleNo: z.string().max(100), temporaryStyleNo: optionalText,
   orderDate: z.string().max(10), contractDeliveryDate: date.nullable(),
   primaryMerchandiserId: z.string().uuid().nullable().optional(),
-  lines: z.array(z.object({
+  lines: z.array(z.preprocess(readArchivedPo, z.object({
     formalPoNo: optionalText.optional(), poNumber: optionalText, formalStyleNo: optionalText,
     temporaryStyleNo: optionalText, color: z.string().max(100), colorForeign: optionalText,
-    deliveryDate: date.nullable().optional(), customerWarehouseArrivalDate: date.nullable().optional(),
+    deliveryDate: date.nullable().optional(), customerDeliveryDate: date.nullable().optional(),
     sizes: z.array(z.object({size:z.string().max(100),quantity:z.string().max(30)}).strict()).min(1).max(50),
-  }).strict()).min(1).max(50),
+  }).strict())).min(1).max(50),
 }).strict();
 export type InitialCustomerOrderDraft = z.infer<typeof InitialCustomerOrderDraftSchema>;
 
@@ -170,7 +172,7 @@ export type CustomerOrderCalendar={serverToday:string;minimumInitialCustomerDate
 
 /** Reading a legacy PO and finalizing a new PO use the same alias priority. */
 export function formalPoDateIssues(lines:ReadonlyArray<{formalPoNo?:string|null|undefined;formalStyleNo?:string|null|undefined;poNumber?:string|null|undefined;
-  customerWarehouseArrivalDate?:string|null|undefined;deliveryDate?:string|null|undefined}>){
+  customerDeliveryDate?:string|null|undefined;deliveryDate?:string|null|undefined}>){
   return lines.flatMap((line,index)=>{
     const value=customerPoDate(line);
     return value&&isCalendarDate(value)?[]:[{index,message:`PO ${index+1}${digitalFormalPoNo(line)?`（${digitalFormalPoNo(line)}）`:''}：请填写有效的客户交期`}];
@@ -191,4 +193,11 @@ export function initialCustomerOrderIsReady(draft: InitialCustomerOrderDraft,cal
         || Boolean(calendar.approvedShortLead&&JSON.stringify(formalCommitmentFacts(parsed.data))===JSON.stringify(calendar.approvedShortLead.facts)));
   }
   catch { return false; }
+}
+export {readArchivedPo,previousOrderPayload,developmentOrderPayload} from "./po-date-history.js";
+
+// Both save and direct publication can carry a complete revision document.
+export function revisionDigestInput(input:unknown):unknown {
+  if(!input || typeof input!=='object' || !('revision' in input) || !input.revision)return input;
+  return {...input,revision:developmentOrderPayload(input.revision,'legacy')};
 }

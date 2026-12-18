@@ -56,7 +56,7 @@ export function journeySelectionFacts(item:OrderJourney,inputs:JourneyTimingInpu
  }
  const terminal=item.display?.mainState==='completed'||item.display?.mainState==='closed'||item.display?.mainState==='cancelled';
  if(!terminal){
-  for(const line of item.poDeliveryDates??[]){reconsiderDate(line.customerWarehouseArrivalDate);reconsiderDate(line.factoryDeliveryDate);reconsiderDate(line.sampleTargetDate);}
+  for(const line of item.poDeliveryDates??[]){reconsiderDate(line.customerDeliveryDate);reconsiderDate(line.factoryDeliveryDate);reconsiderDate(line.sampleTargetDate);}
   reconsiderDate(item.supervision?.customerReminderDate);
  }
  const ids=new Set(current.map(node=>node.instanceId));

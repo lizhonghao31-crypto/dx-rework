@@ -37,7 +37,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   for(const sample of ['A','B','paired'] as const)await h.f.runtime.run(scene,h.f.root,async()=>{
    const route=sample==='paired'?'B':sample;
    const designer=h.f.people['sample-designer']!,style=(sample==='paired'?'TEST-F3-TWO-PO-':'TEST-TIME08-'+route+'-')+randomUUID();
-   const line={formalPoNo:style+'-PO',color:'黑',customerWarehouseArrivalDate:'2027-02-20',sizes:[{size:'M',quantity:10}]};
+   const line={formalPoNo:style+'-PO',color:'黑',customerDeliveryDate:'2027-02-20',sizes:[{size:'M',quantity:10}]};
    const input=DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',requiresColorMatching:route==='A',designStyleNo:style,orderDate:'2027-01-07',primaryMerchandiserId:h.f.people.merchandiser!.actorId,
     lines:sample==='paired'?[line,{...line,formalPoNo:style+'-PO2',color:'白'}]:[line]});
    const operation={kind:'direct_order' as const,input,route:{craftSteps:[],preshrink:false}},check=await requests.check(designer,operation);

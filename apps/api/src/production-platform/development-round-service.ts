@@ -1,3 +1,4 @@
+import {developmentOrderPayload,revisionDigestInput} from '@dx-rework/contracts/digital-production';
 import {carryBoardWorkers} from './development-revision-assignment.js';
 import {boardSampleGate,requireBoardSample} from './development-board-sample-gate.js';
 import {prepareBoardPublication} from './development-board-publication.js';
@@ -56,7 +57,7 @@ export class DevelopmentRoundService {
   const sheet=await this.forms().read(actor,sourceId);
   const rounds=(await this.database.query('SELECT round_number AS "roundNumber",based_on_round AS "basedOnRound",origin,customer_comment AS "customerComment",internal_problem AS "internalProblem",explanation,categories,affected_nodes AS "affectedNodes",output_kind AS "outputKind",route_nodes AS "routeNodes",inherited,published_at AS "publishedAt" FROM digital_development_rounds WHERE source_id=$1 ORDER BY round_number',[sourceId])).rows;
   const draft=sheet.canEdit?(await this.database.query('SELECT version,payload FROM digital_development_round_drafts WHERE source_id=$1',[sourceId])).rows[0]??null:null;
-  return {rounds,draft,...(sheet.canEdit?{boardCommentImages:await availableBoardCommentImages(this.database,sourceId),
+  return {rounds,draft:draft?{...draft,payload:developmentOrderPayload(draft.payload,"current")}:null,...(sheet.canEdit?{boardCommentImages:await availableBoardCommentImages(this.database,sourceId),
    ...(sheet.status==='published'?{boardSample:await boardSampleGate(this.database,sourceId,sheet.roundNumber??1),
     draftNeedsBoardSample:draft?.payload?await this.proactiveSampleRevision(this.database,sourceId,draft.payload):false}:{})}:{})};
  }
@@ -98,7 +99,7 @@ export class DevelopmentRoundService {
    if(!this.transactionClient)await db.query('BEGIN');await db.query("SELECT pg_advisory_xact_lock(hashtextextended('digital-production-task-lifecycle-v1',0))");
    const sheet=await this.forms().read(actor,sourceId,db);if(!sheet.canEdit||sheet.status!=='published')digitalForbidden();
    const lifecycle=(await db.query("SELECT state FROM digital_production_resource_lifecycle WHERE resource_kind='source' AND resource_id=$1",[sourceId])).rows[0];if(lifecycle&&lifecycle.state!=='active')fail('开发单已暂停或取消');
-   const command=`development-round:${sourceId}:${action}`,hash=createHash('sha256').update(JSON.stringify(input)).digest('hex');
+   const command=`development-round:${sourceId}:${action}`,hash=createHash('sha256').update(JSON.stringify(revisionDigestInput(input))).digest('hex');
    const prior=(await db.query('SELECT payload_hash,response FROM digital_production_commands WHERE actor_id=$1 AND command=$2 AND key=$3',[actor.actorId,command,key])).rows[0];
    if(prior&&prior.payload_hash!==hash)fail('同一操作标识不能用于不同内容');
    const result=prior?prior.response as T:await work(db);
@@ -168,7 +169,7 @@ export class DevelopmentRoundService {
   const input=PublishDevelopmentRevisionSchema.parse(raw);
   return this.command(actor,sourceId,'publish',key,input,async db=>{
    if(input.publishCurrent&&input.revision?.customerCommentRef){
-    const contentHash=createHash('sha256').update(JSON.stringify(input)).digest('hex');
+    const contentHash=createHash('sha256').update(JSON.stringify(revisionDigestInput(input))).digest('hex');
     const repeated=await db.query(`SELECT response FROM digital_production_commands
      WHERE actor_id=$1 AND command=$2 AND payload_hash=$3 ORDER BY key LIMIT 1`,
     [actor.actorId,`development-round:${sourceId}:publish`,contentHash]);

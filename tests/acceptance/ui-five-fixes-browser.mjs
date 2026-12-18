@@ -90,7 +90,7 @@ try {
       await page.waitForURL(/mode=order/);
       await page.locator('.digital-mother-readonly').waitFor();
       const read = await page.evaluate(() => window.uiFiveRead);
-      assert.deepEqual(read.lines.map(l => [l.color, l.colorForeign, l.customerWarehouseArrivalDate]), [['红', 'RED', '2026-11-02'], ['白', 'WHITE', '2026-11-05']]);
+      assert.deepEqual(read.lines.map(l => [l.color, l.colorForeign, l.customerDeliveryDate]), [['红', 'RED', '2026-11-02'], ['白', 'WHITE', '2026-11-05']]);
       assert.deepEqual(read.lines.map(l => l.sizes), [[{ size: '均码', quantity: 2 }, { size: '36', quantity: 3 }], [{ size: '均码', quantity: 4 }]]);
       assert.deepEqual(errors, []);
       results.push({ width, intent, emptyZeroAndInvalid: true, twoColorFieldsSaveRead: true, sizeNames: ['均码', '36'], positivePayloadTotal: 9, dirtyReturnCancelled: true, passed: true });

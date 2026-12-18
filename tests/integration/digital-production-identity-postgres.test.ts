@@ -3,7 +3,7 @@ import { applySlaPolicyFixture } from "../helpers/sla-policy-fixture.js";
 import {historicalDigitalOrder} from "../helpers/historical-digital-order-fixture.js";
 import { PoCustomerDateService } from "../../apps/api/src/production-platform/po-customer-date-service.js";
 import { applyDigitalPoDateFixture } from "../helpers/digital-po-date-fixture.js";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import pg from "pg";
 import Fastify from "fastify";
@@ -101,7 +101,7 @@ run("digital production P01 identities", () => {
   };
   const approvedDate = async (client:pg.PoolClient,orderId:string,lineId:string,kind:"customer"|"factory",date:string,version:number,
     currentActor=actor(root,["root_superuser"]),existingEventId?:string)=>{
-    const column=kind==="customer"?"customer_warehouse_arrival_date":"factory_delivery_date";
+    const column=kind==="customer"?"customer_delivery_date":"factory_delivery_date";
     const oldDate=(await client.query(`SELECT ${column}::text AS date FROM digital_production_po_lines WHERE line_id=$1`,[lineId])).rows[0].date;
     const eventId=existingEventId??randomUUID();
     if(!existingEventId)await client.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state)
@@ -121,10 +121,10 @@ run("digital production P01 identities", () => {
     const result = await service.createOrder(actor(), input(), randomUUID());
     expect(result.status).toBe("waiting_development"); expect(result.notificationPolicy).toBe("IN_APP_ONLY");
     expect(result.lines[0]?.lineId).not.toBe(result.lines[1]?.lineId);
-    expect(result.lines.map(line => line.customerWarehouseArrivalDate)).toEqual(["2026-10-10", "2026-10-12"]);
+    expect(result.lines.map(line => line.customerDeliveryDate)).toEqual(["2026-10-10", "2026-10-12"]);
     expect(result.lines.every(line => !("deliveryDate" in line))).toBe(true);
-    const stored = await database.query("SELECT delivery_date,customer_warehouse_arrival_date::text AS due FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position",[result.productionOrderId]);
-    expect(stored.rows).toEqual([{delivery_date:null,due:"2026-10-10"},{delivery_date:null,due:"2026-10-12"}]);
+    const stored = await database.query("SELECT customer_delivery_date::text AS due FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position",[result.productionOrderId]);
+    expect(stored.rows).toEqual([{due:"2026-10-10"},{due:"2026-10-12"}]);
     expect(result.lines[0]?.formalStyleNo).toBeNull(); expect(result).not.toHaveProperty("dueAt");
     expect((await database.query("SELECT count(*)::int AS n FROM digital_production_child_links")).rows[0].n).toBe(0);
   });
@@ -152,6 +152,20 @@ run("digital production P01 identities", () => {
     expect(a.productionOrderId).toBe(b.productionOrderId);
     expect((await database.query("SELECT count(*)::int n FROM digital_sla_plans WHERE production_order_id=$1",[a.productionOrderId])).rows[0].n).toBe(1);
     await expect(service.createOrder(actor(), { ...request, designStyleNo: "DIFFERENT" }, key)).rejects.toMatchObject({ statusCode: 409 });
+  });
+  it("replays the archived two-PO order command without leaking either retired key or accepting a different date",async()=>{
+    const key=randomUUID(),base=input();
+    const request=DigitalOrderCreateSchema.parse({...base,lines:base.lines.map(({deliveryDate,...line})=>({...line,customerDeliveryDate:deliveryDate}))});
+    const order=await service.createOrder(actor(),request,randomUUID());
+    const oldPayload=JSON.stringify(request).replaceAll('"customerDeliveryDate":','"customerWarehouseArrivalDate":');
+    const hash=createHash("sha256").update(oldPayload).digest("hex");
+    const saved={...order,lines:order.lines.map(({customerDeliveryDate,...line})=>({...line,customerWarehouseArrivalDate:customerDeliveryDate,deliveryDate:customerDeliveryDate}))};
+    await database.query("INSERT INTO digital_production_commands(actor_id,command,key,payload_hash,response) VALUES($1,'direct-order',$2,$3,$4)",[designer,key,hash,saved]);
+    expect(await service.createOrder(actor(),request,key)).toEqual(order);
+    const changed={...request,lines:request.lines.map((line,i)=>i?{...line,customerDeliveryDate:"2026-10-14"}:line)};
+    await expect(service.createOrder(actor(),changed,key)).rejects.toMatchObject({statusCode:409});
+    expect((await database.query("SELECT payload_hash,response FROM digital_production_commands WHERE actor_id=$1 AND command='direct-order' AND key=$2",[designer,key])).rows)
+      .toEqual([{payload_hash:hash,response:JSON.parse(JSON.stringify(saved))}]);
   });
   it("persists full P0 atomically, preserves unknown anchors and denies another designer's plan GET", async () => {
     const order = await service.createOrder(actor(), input(), randomUUID());
@@ -223,7 +237,7 @@ run("digital production P01 identities", () => {
     const key=randomUUID(),order=await service.createOrder(actor(),request,key);
     today=new Date("2026-10-14T18:00:00Z");
     expect((await service.createOrder(actor(),request,key)).productionOrderId).toBe(order.productionOrderId);
-    expect((await service.read(actor(),order.productionOrderId)).lines.map(line=>line.customerWarehouseArrivalDate)).toEqual(["2026-03-02","2026-03-02"]);
+    expect((await service.read(actor(),order.productionOrderId)).lines.map(line=>line.customerDeliveryDate)).toEqual(["2026-03-02","2026-03-02"]);
     await expect(service.createOrder(actor(),{...request,designStyleNo:`${style}-LATE`},randomUUID())).rejects.toMatchObject({statusCode:409,code:'SHORT_LEAD_APPROVAL_REQUIRED'});
   });
   it("concurrent source confirmations with different keys create one order", async () => {
@@ -346,8 +360,8 @@ run("digital production P01 identities", () => {
     }
     const boss=actor(root,["root_superuser"]),dates=new PoCustomerDateService(database),access=new DigitalProductionAccessService(database);
     const order=await historicalDigitalOrder(database,boss,DigitalOrderCreateSchema.parse({...input(),primaryMerchandiserId:primary,lines:[
-      {formalPoNo:"TEST-DATE-1",color:"黑",customerWarehouseArrivalDate:"2026-12-10",sizes:[{size:"M",quantity:11}]},
-      {formalPoNo:"TEST-DATE-2",color:"白",customerWarehouseArrivalDate:"2026-12-12",sizes:[{size:"M",quantity:13}]},
+      {formalPoNo:"TEST-DATE-1",color:"黑",customerDeliveryDate:"2026-12-10",sizes:[{size:"M",quantity:11}]},
+      {formalPoNo:"TEST-DATE-2",color:"白",customerDeliveryDate:"2026-12-12",sizes:[{size:"M",quantity:13}]},
       {formalPoNo:null,temporaryStyleNo:"TEST-ALT",color:"蓝",sizes:[{size:"M",quantity:17}]},
     ]})),id=order.productionOrderId,p=actor(primary,["order_merchandiser"]),m=actor(director,["production_management"]);
     await database.query("INSERT INTO digital_production_delegations(delegation_id,production_order_id,delegate_id,purpose,granted_by,expires_at) VALUES($1,$2,$3,'technical',$4,CURRENT_TIMESTAMP+interval '1 day')",[randomUUID(),id,secondary,root]);
@@ -355,7 +369,7 @@ run("digital production P01 identities", () => {
     await expect(dates.request(actor(secondary,["order_merchandiser"]),id,inputDate,randomUUID())).rejects.toMatchObject({statusCode:404});
     await expect(dates.request(actor(owner,["owner_group"]),id,inputDate,randomUUID())).rejects.toMatchObject({statusCode:403});
     await expect(access.requestDelivery(p,id,{expectedVersion:order.version,deliveryDate:"2026-12-20",reason:"旧整单入口"})).rejects.toMatchObject({statusCode:409});
-    const snap=()=>database.query("SELECT line_id,po_number,formal_style_no,temporary_style_no,color,delivery_date::text FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position",[id]);
+    const snap=()=>database.query("SELECT line_id,po_number,formal_style_no,temporary_style_no,color,customer_delivery_date::text AS due FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position",[id]);
     const prior=(await snap()).rows,key=randomUUID();
     const [request,retry]=await Promise.all([dates.request(p,id,inputDate,key),dates.request(p,id,inputDate,key)]);expect(retry).toEqual(request);
     await expect(dates.request(p,id,{...inputDate,reason:"different"},key)).rejects.toMatchObject({statusCode:409});
@@ -364,9 +378,9 @@ run("digital production P01 identities", () => {
     const approvedBy=approver==="owner"?actor(owner,["owner_group"]):m;
     const decisionKey=randomUUID();await dates.decide(approvedBy,id,request.requestId,true,decisionKey);await dates.decide(approvedBy,id,request.requestId,true,decisionKey);
     const current=await service.read(boss,id);expect(current.version).toBe(order.version+1);
-    expect(current.lines.map(line=>line.customerWarehouseArrivalDate)).toEqual(["2026-12-10","2026-12-20",null]);
+    expect(current.lines.map(line=>line.customerDeliveryDate)).toEqual(["2026-12-10","2026-12-20",null]);
     expect(current.lines.map(line=>line.factoryDeliveryDate)).toEqual([null,null,null]);
-    expect(current.lines.map(line=>line.sizes)).toEqual(order.lines.map(line=>line.sizes));expect((await snap()).rows).toEqual(prior);
+    expect(current.lines.map(line=>line.sizes)).toEqual(order.lines.map(line=>line.sizes));expect((await snap()).rows).toEqual(prior.map((row,index)=>index===1?{...row,due:"2026-12-20"}:row));
     const history=await dates.read(p,id);expect(history.canRequestDate).toBe(true);expect(history.canApproveDate).toBe(false);
     expect(history.dateRequests[0]).toMatchObject({source:"po",status:"已批准",requestedBy:"TEST PO dates",decidedBy:"TEST PO dates",changes:[{lineId:order.lines[1]!.lineId,date:"2026-12-20"}]});
     expect((await database.query("SELECT count(*)::int n FROM digital_po_date_changes WHERE production_order_id=$1 AND source='approved_customer_change'",[id])).rows[0].n).toBe(1);
@@ -422,7 +436,7 @@ run("digital production P01 identities", () => {
     await expect(access.decideDelivery(actor(primary, ["order_merchandiser"]), request.requestId, "approved")).rejects.toMatchObject({ statusCode: 403 });
     expect((await service.read(boss, order.productionOrderId)).contractDeliveryDate).toBeNull();
     await access.decideDelivery(boss, request.requestId, "approved");
-    expect((await service.read(boss, order.productionOrderId)).lines.map(line=>line.customerWarehouseArrivalDate)).toEqual(["2026-12-20","2026-12-20"]);
+    expect((await service.read(boss, order.productionOrderId)).lines.map(line=>line.customerDeliveryDate)).toEqual(["2026-12-20","2026-12-20"]);
     expect(await access.decideDelivery(boss, request.requestId, "approved")).toEqual({ decision: "approved" });
     expect(await access.assignMerchandiser(boss, order.productionOrderId, primary, 2)).toEqual({ version: 3 });
     await expect(access.assignMerchandiser(boss, order.productionOrderId, primary, 2)).rejects.toMatchObject({ statusCode: 409 });
@@ -458,7 +472,7 @@ run("digital production P01 identities", () => {
     await expect(access.decideDelivery(dual, request.requestId, "approved")).rejects.toMatchObject({ statusCode: 403 });
     const rootRequest = await new PoCustomerDateService(database).request(boss,order.productionOrderId,{orderVersion:2,reason:"Root纠正",changes:order.lines.map(line=>({lineId:line.lineId,expectedVersion:(line.customerDateVersion??0)+1,date:"2026-12-23"}))},randomUUID());
     expect(await access.decideDelivery(boss, rootRequest.requestId, "approved")).toEqual({ decision: "approved" });
-    expect((await service.read(boss, order.productionOrderId)).lines.map(line=>line.customerWarehouseArrivalDate)).toEqual(["2026-12-23","2026-12-23"]);
+    expect((await service.read(boss, order.productionOrderId)).lines.map(line=>line.customerDeliveryDate)).toEqual(["2026-12-23","2026-12-23"]);
     // Restore this owned fixture's legacy empty default; new settings cannot clear the required primary.
     await database.query("UPDATE digital_production_customers SET default_merchandiser_id=NULL WHERE code='PD'");
     await expect(service.createOrder(actor(), { ...input(`${style}-ALT`), primaryMerchandiserId: alternate }, randomUUID())).rejects.toMatchObject({ statusCode: 403 });
@@ -549,14 +563,14 @@ run("digital production P01 identities", () => {
 
   it("preserves historical missing dates and one formal PO without changing quantities or stable identities",async()=>{
     const request=DigitalOrderCreateSchema.parse({...input(),lines:[
-      {formalPoNo:" PO-A ",color:"A",customerWarehouseArrivalDate:"2026-12-10",sizes:[{size:"M",quantity:5}]},
-      {formalPoNo:"PO-B",color:"B",customerWarehouseArrivalDate:"2026-12-12",sizes:[{size:"L",quantity:7}]},
+      {formalPoNo:" PO-A ",color:"A",customerDeliveryDate:"2026-12-10",sizes:[{size:"M",quantity:5}]},
+      {formalPoNo:"PO-B",color:"B",customerDeliveryDate:"2026-12-12",sizes:[{size:"L",quantity:7}]},
       {formalPoNo:null,temporaryStyleNo:"TEMP-C",color:"C",sizes:[{size:"S",quantity:3}]},
     ]});
     const order=await historicalDigitalOrder(database,actor(),request);
     expect(order.lines.map(row=>row.formalPoNo)).toEqual(["PO-A","PO-B",null]);
     expect(order.lines.map(row=>row.poNumber)).toEqual(order.lines.map(row=>row.formalStyleNo));
-    expect(order.lines.map(row=>row.customerWarehouseArrivalDate)).toEqual(["2026-12-10","2026-12-12",null]);
+    expect(order.lines.map(row=>row.customerDeliveryDate)).toEqual(["2026-12-10","2026-12-12",null]);
     expect(order.lines.map(row=>row.factoryDeliveryDate)).toEqual([null,null,null]);
     expect(order.lines.map(row=>row.customerDateVersion)).toEqual([1,1,0]);
     expect(order.lines.map(row=>row.sizes)).toEqual(request.lines.map(row=>row.sizes));
@@ -571,28 +585,28 @@ run("digital production P01 identities", () => {
     await tx(c=>approvedDate(c,order.productionOrderId,a.lineId,"factory","2026-10-09",0,actor(root,["root_superuser"]),event));
     await tx(c=>approvedDate(c,order.productionOrderId,a.lineId,"customer","2026-10-11",1));
     const after=await service.read(actor(),order.productionOrderId);
-    expect(after.lines[0]).toMatchObject({lineId:a.lineId,customerWarehouseArrivalDate:"2026-10-11",factoryDeliveryDate:"2026-10-09",customerDateVersion:2,factoryDateVersion:1});
+    expect(after.lines[0]).toMatchObject({lineId:a.lineId,customerDeliveryDate:"2026-10-11",factoryDeliveryDate:"2026-10-09",customerDateVersion:2,factoryDateVersion:1});
     expect(after.lines[1]).toEqual(b);expect(after.lines[0]!.sizes).toEqual(a.sizes);
     const count=(await database.query("SELECT count(*)::int n FROM digital_po_date_changes WHERE production_order_id=$1",[order.productionOrderId])).rows[0].n;
     await expect(tx(c=>approvedDate(c,order.productionOrderId,a.lineId,"factory","2026-10-12",1))).rejects.toMatchObject({statusCode:409});
     await expect(tx(c=>approvedDate(c,order.productionOrderId,a.lineId,"customer","2026-10-08",2))).rejects.toMatchObject({statusCode:409});
     await expect(tx(c=>approvedDate(c,order.productionOrderId,a.lineId,"factory","2026-10-08",0))).rejects.toMatchObject({statusCode:409});
     expect((await database.query("SELECT count(*)::int n FROM digital_po_date_changes WHERE production_order_id=$1",[order.productionOrderId])).rows[0].n).toBe(count);
-    expect((await database.query("SELECT delivery_date,customer_warehouse_arrival_date::text AS due FROM digital_production_po_lines WHERE line_id=$1",[a.lineId])).rows[0]).toEqual({delivery_date:null,due:"2026-10-11"});
+    expect((await database.query("SELECT customer_delivery_date::text AS due FROM digital_production_po_lines WHERE line_id=$1",[a.lineId])).rows[0]).toEqual({due:"2026-10-11"});
     expect((await database.query("SELECT old_date::text AS old,new_date::text AS due FROM digital_po_date_changes WHERE line_id=$1 AND date_kind='customer' ORDER BY version",[a.lineId])).rows)
       .toEqual([{old:null,due:"2026-10-10"},{old:"2026-10-10",due:"2026-10-11"}]);
   });
   it("does not promote an unregistered legacy date to a live PO commitment or erase its historical value",async()=>{
     const legacy=input();
-    const order=await historicalDigitalOrder(database,actor(),{...legacy,lines:legacy.lines.map((line,i)=>i===0?{...line,customerWarehouseArrivalDate:null}:line)});
+    const order=await historicalDigitalOrder(database,actor(),{...legacy,lines:legacy.lines.map((line,i)=>i===0?{...line,customerDeliveryDate:null}:line)});
     const first=order.lines[0]!;
     const dates=await new PoCustomerDateService(database).read(actor(),order.productionOrderId);
-    expect(first.customerWarehouseArrivalDate).toBeNull();
+    expect(first.customerDeliveryDate).toBeNull();
     expect(first).not.toHaveProperty("deliveryDate");
-    expect(dates.customerPoDates[0]).toMatchObject({lineId:first.lineId,date:null,source:"legacy_unregistered"});
+    expect(dates.customerPoDates[0]).toMatchObject({lineId:first.lineId,date:null,source:null});
     expect(dates.customerPoDates[0]).not.toHaveProperty("registeredDate");
     expect(dates.customerPoDates[1]?.date).toBe("2026-10-12");
-    expect((await database.query("SELECT delivery_date::text AS legacy FROM digital_production_po_lines WHERE line_id=$1",[first.lineId])).rows[0].legacy).toBe("2026-10-10");
+    expect((await database.query("SELECT after_state->'lines'->0->>'deliveryDate' AS legacy FROM audit_events WHERE action='digital_order_created' AND entity_id=$1",[order.productionOrderId])).rows[0].legacy).toBe("2026-10-10");
   });
   it("allows a live director but denies designers and owners; concurrent stale approvals never overwrite a newer PO date",async()=>{
     const manager=randomUUID();await database.query("INSERT INTO app_users(id,display_name) VALUES($1,'TEST director')",[manager]);
@@ -617,7 +631,7 @@ run("digital production P01 identities", () => {
     await database.query("INSERT INTO sourcing_finance_reconciliations VALUES($1,$2)",[child,reviewed]);
     await expect(tx(client=>approvedDate(client,order.productionOrderId,line.lineId,"factory","2026-10-08",1))).rejects.toMatchObject({statusCode:409});
     await tx(client=>approvedDate(client,order.productionOrderId,line.lineId,"customer","2026-10-11",1));
-    expect((await service.read(actor(),order.productionOrderId)).lines[0]).toMatchObject({factoryDeliveryDate:"2026-10-09",factoryDateVersion:1,customerWarehouseArrivalDate:"2026-10-11",customerDateVersion:2});
+    expect((await service.read(actor(),order.productionOrderId)).lines[0]).toMatchObject({factoryDeliveryDate:"2026-10-09",factoryDateVersion:1,customerDeliveryDate:"2026-10-11",customerDateVersion:2});
     await database.query("INSERT INTO sourcing_contract_documents VALUES($1,$2,NULL,2)",[randomUUID(),child]);
     await tx(client=>approvedDate(client,order.productionOrderId,line.lineId,"factory","2026-10-08",1));
     expect((await service.read(actor(),order.productionOrderId)).lines[0]).toMatchObject({factoryDeliveryDate:"2026-10-08",factoryDateVersion:2});
@@ -630,7 +644,7 @@ run("digital production P01 identities", () => {
     finally{await database.query("ALTER TABLE digital_production_po_lines ENABLE TRIGGER digital_po_number_identity_guard");}
     const historical=await service.read(actor(),order.productionOrderId);
     expect(historical.lines[0]).toMatchObject({lineId:line.lineId,poNumber:"OLD-PO",formalStyleNo:"OLD-STYLE",formalPoNo:null,poIdentityConflict:true});
-    await expect(database.query("UPDATE digital_production_po_lines SET customer_warehouse_arrival_date='2026-12-10',customer_date_version=2 WHERE line_id=$1",[line.lineId])).rejects.toMatchObject({code:"55000"});
+    await expect(database.query("UPDATE digital_production_po_lines SET customer_delivery_date='2026-12-10',customer_date_version=2 WHERE line_id=$1",[line.lineId])).rejects.toMatchObject({code:"55000"});
     await expect(database.query("UPDATE digital_po_date_changes SET new_date='2026-12-10' WHERE line_id=$1",[line.lineId])).rejects.toMatchObject({code:"55000"});
     await expect(tx(async client=>{
       const date="2026-12-10";const eventId=randomUUID();

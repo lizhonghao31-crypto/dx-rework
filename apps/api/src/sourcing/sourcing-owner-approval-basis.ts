@@ -59,7 +59,7 @@ export function buildSourcingOwnerApprovalBasis(item:SourcingCaseSummary,evidenc
     headerDates:[item.estimatedCutPieceSendDate,item.deliveryDate,proposal?.deliveryDate??item.deliveryDate,proposal?.factoryChangeRequestId??null],
     lines:byPosition(item.lineItems).map(row=>[
       row.position,row.lineId??null,row.styleNo,row.alternateStyleNo,row.formalStyleNo??null,row.color,row.quantity,row.externalUnitPrice,row.imageAttachmentId??null,
-      row.customerWarehouseArrivalDate??null,row.factoryDeliveryDate??null,proposal?null:row.proposedFactoryDeliveryDate??null,
+      row.customerDeliveryDate??null,row.factoryDeliveryDate??null,proposal?null:row.proposedFactoryDeliveryDate??null,
     ]),
     dates:byPosition(evidence.dates).map(row=>[row.lineId,row.position,row.customerVersion,row.factoryVersion]),
     transferDates:byPosition(proposal?.poDates??[]).map(row=>[row.lineId,row.position,row.date,row.oldDate,row.expectedVersion]),

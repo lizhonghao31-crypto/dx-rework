@@ -22,4 +22,5 @@ export async function applyDigitalPoDateFixture(database: Pool): Promise<void> {
     if(!sql)throw new Error("Missing real current-version PO date guard: "+name);
     await database.query(sql);
   }
+  await database.query(await readFile(new URL("../../apps/api/migrations/0246_po_customer_delivery_date.sql",import.meta.url),"utf8"));
 }

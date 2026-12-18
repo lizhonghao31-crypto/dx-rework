@@ -32,9 +32,9 @@ export async function historicalDigitalOrder(database:Pool,actor:TrustedActorCon
     }
     for(const [position,line] of input.lines.entries()){
       const lineId=randomUUID();
-      await client.query(`INSERT INTO digital_production_po_lines(line_id,production_order_id,position,po_number,formal_style_no,temporary_style_no,color,color_foreign,delivery_date)
-        VALUES($1,$2,$3,$4,$4,$5,$6,$7,$8)`,[lineId,id,position+1,digitalFormalPoNo(line),line.temporaryStyleNo,line.color,line.colorForeign,line.deliveryDate]);
-      const date=line.customerWarehouseArrivalDate===undefined?line.deliveryDate:line.customerWarehouseArrivalDate;
+      await client.query(`INSERT INTO digital_production_po_lines(line_id,production_order_id,position,po_number,formal_style_no,temporary_style_no,color,color_foreign)
+        VALUES($1,$2,$3,$4,$4,$5,$6,$7)`,[lineId,id,position+1,digitalFormalPoNo(line),line.temporaryStyleNo,line.color,line.colorForeign]);
+      const date=line.customerDeliveryDate===undefined?line.deliveryDate:line.customerDeliveryDate;
       if(date)await new DigitalPoDateRepository(client).applyWithClient(actor,id,"initial_po",[{lineId,date,expectedVersion:0}],eventId);
       for(const size of line.sizes)await client.query("INSERT INTO digital_production_po_sizes(line_id,size,quantity) VALUES($1,$2,$3)",[lineId,size.size,size.quantity]);
     }

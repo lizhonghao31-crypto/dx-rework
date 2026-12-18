@@ -89,7 +89,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  }));
 
  it('does not transfer unused node collections for an ordered designer row',()=>run(async()=>{
-  const style='TEST-PERF07-ORDER-'+randomUUID(),created=await new DigitalProductionIdentityService(f.db,true).createOrder(f.root,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:'2026-11-08',lines:[{formalPoNo:'TEST-PO',color:'TEST黑',customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:5}]}]}),randomUUID());
+  const style='TEST-PERF07-ORDER-'+randomUUID(),created=await new DigitalProductionIdentityService(f.db,true).createOrder(f.root,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:'2026-11-08',lines:[{formalPoNo:'TEST-PO',color:'TEST黑',customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:5}]}]}),randomUUID());
   await repo.buildOne({kind:'order',id:created.productionOrderId});
   const query=new DigitalJourneyQuery(f.db,{listReadMode:'indexed'});
   expect(await query.workspace(f.root,JourneyFilterSchema.parse({search:style}),undefined,facts=>{

@@ -40,7 +40,7 @@ describe('minimal native Journey selection facts',()=>{
  });
  it('expires at a PO date becoming today, then its exclusive end, while terminal orders do not poll all future promise dates',()=>{
   const now='2026-11-08T15:59:59.999Z',item=order([node()],now);
-  item.poDeliveryDates=[{lineId:'TEST-line',position:1,poNumber:'TEST PO',color:'黑',customerWarehouseArrivalDate:'2026-11-09',factoryDeliveryDate:null,sampleTargetDate:null}];
+  item.poDeliveryDates=[{lineId:'TEST-line',position:1,poNumber:'TEST PO',color:'黑',customerDeliveryDate:'2026-11-09',factoryDeliveryDate:null,sampleTargetDate:null}];
   expect(journeySelectionFacts(item,empty,[],time(now)).expiresAt).toBe('2026-11-08T16:00:00.000Z');
   const next='2026-11-08T16:00:00.000Z';item.asOf=next;
   expect(journeySelectionFacts(item,empty,[],time(next)).expiresAt).toBe('2026-11-09T16:00:00.000Z');
@@ -87,7 +87,7 @@ describe('compiled native Journey clock transitions',()=>{
   const plan:SlaPlan={warningPercent:70,stageBufferMinutes:0,anchors:{start:{precision:'instant',value:at,source:'TEST start'}},nodes:[{id:'sourcing_preparation',label:'原生工作',stage:3,parameterKey:'work',applicable:'yes',countsProgress:true,kind:'duration',minutes:60,offsetDays:null,dependsOn:[],anchorKey:'start',targetKey:null,includedIn:null,includedPosition:'start'}]};
   const inputs={plan,original:plan,facts:{sourcing_preparation:{startedAt:at,evidence:'TEST native event'}}};
   const original=order([node({risks:['blocked'],state:'blocked'}),node({key:'packing',instanceId:'TEST-packing',stage:'receiving',state:'pending'})]);
-  original.poDeliveryDates=[{lineId:'TEST-line',position:1,poNumber:'P1',color:'黑',customerWarehouseArrivalDate:'2026-11-09',factoryDeliveryDate:'2026-11-09',sampleTargetDate:'2026-11-09'}];
+  original.poDeliveryDates=[{lineId:'TEST-line',position:1,poNumber:'P1',color:'黑',customerDeliveryDate:'2026-11-09',factoryDeliveryDate:'2026-11-09',sampleTargetDate:'2026-11-09'}];
   original.lines=[{id:'TEST-line',color:'黑',po:'P1',formalStyleNo:null,temporaryStyleNo:null,quantity:'10'}];
   const item=structuredClone(original);
   attachJourneySupervision(item,plan,plan,evaluateSlaPlan(plan,inputs.facts,time(),{mode:'read_projection'}),time(),{original:1,current:1},false,{facts:inputs.facts},new Set(['TEST-task']));

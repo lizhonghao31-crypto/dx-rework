@@ -43,7 +43,7 @@ describe("historical sourcing node pages", () => {
   });
   it("keeps independent customer and effective factory dates from the selected historical snapshot", () => {
     const html = renderToStaticMarkup(createElement(SourcingNodeHistoryView, {
-      history: { ...history, item: { ...item, merchandiserName:"当时跟单", lineItems:[{...item.lineItems[0]!,lineId:id,customerWarehouseArrivalDate:"2026-10-03",factoryDeliveryDate:null,proposedFactoryDeliveryDate:"2026-11-19"}] } },
+      history: { ...history, item: { ...item, merchandiserName:"当时跟单", lineItems:[{...item.lineItems[0]!,lineId:id,customerDeliveryDate:"2026-10-03",factoryDeliveryDate:null,proposedFactoryDeliveryDate:"2026-11-19"}] } },
       currentHref:"/current", nodeHref:key=>`/history/${key}`, onImage:()=>{},
     }));
     const facts = html.match(/<dl[^>]*sourcing-key-facts[\s\S]*?<\/dl>/)?.[0] ?? "";
@@ -55,7 +55,7 @@ describe("historical sourcing node pages", () => {
   });
   it("does not describe unavailable historical customer dates as PO dates awaiting entry", () => {
     const historicalLine = { ...item.lineItems[0]!, lineId:id, factoryDeliveryDate:"2026-10-19" };
-    expect(Object.hasOwn(historicalLine, "customerWarehouseArrivalDate")).toBe(false);
+    expect(Object.hasOwn(historicalLine, "customerDeliveryDate")).toBe(false);
     const html = renderToStaticMarkup(createElement(SourcingNodeHistoryView, {
       history:{...history,item:{...item,lineItems:[historicalLine]}}, currentHref:"/current",nodeHref:key=>`/history/${key}`,onImage:()=>{},
     }));

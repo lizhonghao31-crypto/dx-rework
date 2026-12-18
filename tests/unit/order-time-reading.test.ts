@@ -253,7 +253,7 @@ describe('R5 exact frozen order-time reading and independent visible endpoints',
   expect(visual.startedAt).toBe(at(0));expect(visual.timeRatio).toBeNull();expect(visual.actual.at).toBeNull();
   expect(visual.expected.at).toBe(at(10)); // Frozen work target remains readable, not a customer date.
   row.lines=[{id:'TEST delivery PO',po:'TEST-PO',color:'黑',formalStyleNo:null,temporaryStyleNo:null,orderedQuantity:1}];
-  row.poDeliveryDates=[{lineId:'TEST delivery PO',customerWarehouseArrivalDate:'2027-03-01'} as NonNullable<OrderJourney['poDeliveryDates']>[number]];
+  row.poDeliveryDates=[{lineId:'TEST delivery PO',customerDeliveryDate:'2027-03-01'} as NonNullable<OrderJourney['poDeliveryDates']>[number]];
   // 08:00 Beijing start, 09:00 observation, next midnight deadline: 1/16.
   expect(journeyVisualProgress(row,at(1))).toMatchObject({startedAt:at(0),timeRatio:1/16,actual:{at:null}});
  });

@@ -57,7 +57,7 @@ export class SeriesPlanService{
   const candidateDate=input.plannedShippingDate,basis:SeriesPlanPreview['basis']=candidateDate?'manual':'unavailable';const risks:SeriesRisk[]=[];
   if(!route)risks.push({code:'DESIGN_ROUTE_MISSING',tone:'unknown',nodeId:null,message:'设计尚未明确辅料是否需对色，无法生成A/B路线'});
   if(!candidateDate)risks.push({code:'PLAN_DATE_MISSING',tone:'unknown',nodeId:null,message:'请在原交期入口确认真实日期，或明确填写有效的计划日期'});
-  const lines=(await db.query(`SELECT line_id,po_number,color,customer_warehouse_arrival_date::text AS date,factory_delivery_date::text AS factory_date,customer_date_version AS version FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position`,[id])).rows;
+  const lines=(await db.query(`SELECT line_id,po_number,color,(CASE WHEN customer_date_version>0 THEN customer_delivery_date END)::text AS date,factory_delivery_date::text AS factory_date,customer_date_version AS version FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position`,[id])).rows;
   for(const line of lines)if(candidateDate&&line.date&&line.date<candidateDate)risks.push({code:'CUSTOMER_EARLIER_THAN_PLAN',tone:'danger',nodeId:null,message:`${line.po_number??line.color} 客户交期 ${line.date} 早于计划 ${candidateDate}；请有权调整计划或办理客户改期，系统不覆盖任一日期`});
   const shipmentLocked=native.facts.some(f=>f.key==='planned_shipment'&&f.scopeRef==='whole'&&(f.completed||f.started));
   if(candidateDate&&shipmentLocked&&candidateDate!==previous?.plannedShippingDate)fail('本单已形成实际出货事实，计划出货锚点保留原版；不能补造或平移历史计划');
@@ -113,7 +113,7 @@ export class SeriesPlanService{
   const adopted=await new OrderTimePlanRepository(db).current({kind:'order',id});
   const sourceWork=adopted?.input.frameworkPlans?adopted.input.work.map(work=>work.canonicalWorkRef?.match(/^source:([^:]+):round:(\d+):/)).find(match=>match?.[1]===order.source_id):null;
   const facts=(await readSeriesPlanFacts(db,id,order.source_id,order.customer_code,sourceWork?Number(sourceWork[2]):undefined)).facts,profile=await this.profile(db,order.customer_code),current=history[0]??null;
-  const customerDates=(await db.query(`SELECT line_id AS "lineId",po_number AS "poNumber",color,customer_warehouse_arrival_date::text AS date,factory_delivery_date::text AS factory_date,customer_date_version AS version FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position`,[id])).rows;
+  const customerDates=(await db.query(`SELECT line_id AS "lineId",po_number AS "poNumber",color,(CASE WHEN customer_date_version>0 THEN customer_delivery_date END)::text AS date,factory_delivery_date::text AS factory_date,customer_date_version AS version FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position`,[id])).rows;
   const pending=(await db.query(`SELECT r.*,r.candidate_date::text AS candidate_date FROM digital_series_requests r LEFT JOIN digital_series_request_decisions d USING(request_id) WHERE r.production_order_id=$1 AND d.request_id IS NULL ORDER BY r.recorded_at DESC`,[id])).rows;
   const framework=adopted?.input.frameworkPlans?{reference:adopted.id,revision:adopted.revision,effectiveAt:adopted.time.now,scopes:Object.entries(adopted.input.frameworkPlans).map(([scopeRef,plan])=>({scopeRef,lineId:adopted.input.scopes.find(scope=>scope.scopeRef===scopeRef)?.lineId??null,customerDate:plan.input.customerDelivery.date,dateSource:plan.input.customerDelivery.source,route:plan.input.route,milestones:plan.milestones}))}:undefined;
   const currentRisks:SeriesRisk[]=[];

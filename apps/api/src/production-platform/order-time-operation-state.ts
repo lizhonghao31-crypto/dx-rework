@@ -197,7 +197,7 @@ export async function loadOrderTimeOperation(database:Pool,db:DB,actor:TrustedAc
   }
   let lines:Array<{id:string;po:string;date:string|null;customerDateVersion?:number}>;
   if(order){
-   const rows=(await db.query('SELECT line_id,coalesce(po_number,formal_style_no) AS po,customer_warehouse_arrival_date::text AS date,customer_date_version,factory_delivery_date::text AS factory_date,factory_date_version,factory_date_source FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position',[resource!.id])).rows;
+   const rows=(await db.query('SELECT line_id,coalesce(po_number,formal_style_no) AS po,(CASE WHEN customer_date_version>0 THEN customer_delivery_date END)::text AS date,customer_date_version,factory_delivery_date::text AS factory_date,factory_date_version,factory_date_source FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position',[resource!.id])).rows;
    for(const row of rows)if(row.factory_date)factoryCommitments.push({lineId:row.line_id,label:row.po??row.line_id,date:row.factory_date,version:Number(row.factory_date_version),source:row.factory_date_source??'原PO工厂交货日期'});
    lines=rows.map(row=>({id:row.line_id,po:row.po??'',date:row.date,customerDateVersion:Number(row.customer_date_version)}));
    // An ordinary arrangement reads the effective publication, never a main

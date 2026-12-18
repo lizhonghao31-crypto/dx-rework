@@ -62,7 +62,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  it('invalidates another active order when deleting its matching legacy receipt alias',async()=>{
   const owner=await f.bulkReady('无'),identity=new DigitalProductionIdentityService(f.db,true),service=new WholeOrderDeletionService(f.db);
   const style='TEST-ALIAS-'+randomUUID();
-  const candidate=await identity.createOrder(f.people['sample-designer']!,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:'2026-11-12',primaryMerchandiserId:f.people.merchandiser!.actorId,lines:[{formalPoNo:style,color:'蓝',customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}]}),randomUUID());
+  const candidate=await identity.createOrder(f.people['sample-designer']!,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:'2026-11-12',primaryMerchandiserId:f.people.merchandiser!.actorId,lines:[{formalPoNo:style,color:'蓝',customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}]}),randomUUID());
   const receiving=new ReceivingService(f.db,undefined,undefined,undefined,{allowLegacyStyleInput:true}),warehouse={...f.people.warehouse!,authorizationCapability:'receiving:create'};
   const receipt=await receiving.create(warehouse,{styleNo:style,documentQuantity:10,actualQuantity:5,attachmentIds:[await f.image(warehouse)]},randomUUID());
   const db=await f.db.connect();try{await db.query('BEGIN');await linkNewDigitalChild(db,{module:'receiving',childId:receipt.value.receiptId,productionOrderId:owner.id,lines:[]});await db.query('COMMIT');}finally{db.release();}

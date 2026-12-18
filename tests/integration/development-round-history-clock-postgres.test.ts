@@ -1,3 +1,6 @@
+import {InitialCustomerOrderDraftSchema} from '../../packages/contracts/src/digital-production.js';
+import {SaveDevelopmentRevisionSchema} from '@dx-rework/contracts/digital-development-rounds';
+import {createHash} from 'node:crypto';
 import {vi as correctnessBudget} from 'vitest';
 import {testExecutionConfig} from '../../scripts/test-execution-config.mjs';
 // Scoped to this heavy PG correctness file; global ordinary/performance defaults stay strict.
@@ -34,6 +37,24 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const [sample]=await exerciseDevelopmentSlaNative(f.db,todos,f.root,worker.actorId,new ContextBusinessClock(f.db),[['无','免洗']]);
   return {...sample!,forms,native,worker};
  };
+ it('replays a pre-upgrade round draft without accepting a changed line or changing its version',async()=>{
+  const p=await source(),rounds=new DevelopmentRoundService(f.db,true,p.native),basedOnRound=1;
+   const sheet=await p.forms.read(f.root,p.sourceId),revision:DevelopmentRevision={basedOnRound,document:sheet.document!,origin:'内部发现',customerComment:'',internalProblem:'TEST本轮车缝',explanation:'TEST unchanged source quantity',categories:['车缝'],affectedNodes:['车板'],outputKind:'整件样板'};
+  const order=InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:sheet.designStyleNo,temporaryStyleNo:null,orderDate:'2026-10-15',contractDeliveryDate:null,
+    lines:[{color:'黑',customerDeliveryDate:'2027-03-16',sizes:[{size:'M',quantity:'2'}]}]});
+  const input=SaveDevelopmentRevisionSchema.parse({expectedDraftVersion:0,revision:{...revision,document:{...revision.document,customerOrderDraft:{withOrder:true,order}}}});
+  const previous=JSON.stringify(input).replaceAll('"customerDeliveryDate":','"customerWarehouseArrivalDate":');
+  const hash=createHash('sha256').update(previous).digest('hex'),key=randomUUID();
+  const args=[f.root.actorId,'development-round:'+p.sourceId+':save',key];
+  await f.db.query('INSERT INTO digital_production_commands(actor_id,command,key,payload_hash,response) VALUES($1,$2,$3,$4,$5)',[...args,hash,{draftVersion:1}]);
+  const archived=JSON.parse(previous);
+  expect(await rounds.save(f.root,p.sourceId,SaveDevelopmentRevisionSchema.parse(archived),key)).toEqual({draftVersion:1});
+  expect(await rounds.save(f.root,p.sourceId,input,key)).toEqual({draftVersion:1});
+  archived.revision.document.customerOrderDraft.order.lines[0].customerWarehouseArrivalDate='2027-03-17';
+  await expect(rounds.save(f.root,p.sourceId,SaveDevelopmentRevisionSchema.parse(archived),key)).rejects.toMatchObject({statusCode:409});
+  expect((await f.db.query('SELECT payload_hash,response FROM digital_production_commands WHERE actor_id=$1 AND command=$2 AND key=$3',args)).rows)
+    .toEqual([{payload_hash:hash,response:{draftVersion:1}}]);
+ },testExecutionConfig.correctnessTimeoutMs);
  for(const mode of ['past','current','future','ordinary'] as const)it(`${mode}: original plus two revisions keep publication/entry/deadline in the same trusted domain`,async()=>{
   const {at,scene,run}=await context(mode),p=await run(source),rounds=new DevelopmentRoundService(f.db,true,p.native);
   const execution=new DevelopmentExecutionService(f.db,true,p.native);

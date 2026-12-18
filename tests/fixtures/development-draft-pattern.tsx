@@ -15,7 +15,7 @@ const id=(suffix:number)=>`00000000-0000-4000-8000-${String(suffix).padStart(12,
 const categories=[{priceId:id(2),name:"TEST 短袖上衣",unit:"件"},{priceId:id(3),name:"TEST 长裤",unit:"件"}];
 const order=createOrder([]);
 order.designStyleNo="TEST-DRAFT-PATTERN";order.customerCode="TEST";order.orderDate="2026-10-17";
-order.lines=[1,2,3].map(index=>({formalPoNo:`TEST-PO-${index}`,customerWarehouseArrivalDate:"2099-12-31",poNumber:null,formalStyleNo:null,temporaryStyleNo:null,color:`TEST 颜色${index}`,colorForeign:null,deliveryDate:null,sizes:[{size:"M",quantity:String(index*10)}]}));
+order.lines=[1,2,3].map(index=>({formalPoNo:`TEST-PO-${index}`,customerDeliveryDate:"2099-12-31",poNumber:null,formalStyleNo:null,temporaryStyleNo:null,color:`TEST 颜色${index}`,colorForeign:null,deliveryDate:null,sizes:[{size:"M",quantity:String(index*10)}]}));
 const initialDocument={...initialDevelopmentDocument(),quantity:1,sizeQuantities:[1],sampleSize:"M",sizes:["M"],measurements:[{name:"胸围",values:["60"]}],instructions:"TEST 保留说明",customerOrderDraft:{withOrder:true,order}};
 const params=new URLSearchParams(location.search),p03=params.has("p03"),stress=params.has("stress");
 if(p03){

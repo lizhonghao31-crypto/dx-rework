@@ -67,7 +67,7 @@ export class DigitalPoDateRepository {
         if (prior.date !== change.date || prior.version !== change.expectedVersion+1) conflict("同一审批证据不能用于不同交期");
         continue;
       }
-      const line = (await this.db.query(`SELECT *,customer_warehouse_arrival_date::text AS customer,
+      const line = (await this.db.query(`SELECT *,(CASE WHEN customer_date_version>0 THEN customer_delivery_date END)::text AS customer,
         factory_delivery_date::text AS factory FROM digital_production_po_lines WHERE production_order_id=$1 AND line_id=$2 FOR UPDATE`,
         [orderId,change.lineId])).rows[0];
       if (!line || Number(line[`${kind}_date_version`]) !== change.expectedVersion) conflict("PO 交期已更新，请刷新后重试");
@@ -80,7 +80,7 @@ export class DigitalPoDateRepository {
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
         [randomUUID(),orderId,change.lineId,kind,line[kind],change.date,change.expectedVersion+1,source,approvalEventId,actor.actorId,actor.requestId,reason]);
       // Field names are selected from fixed constants, never from a request.
-      if (kind === "customer") await this.db.query(`UPDATE digital_production_po_lines SET customer_warehouse_arrival_date=$3,
+      if (kind === "customer") await this.db.query(`UPDATE digital_production_po_lines SET customer_delivery_date=$3,
         customer_date_version=customer_date_version+1,customer_date_source=$4 WHERE production_order_id=$1 AND line_id=$2`,[orderId,change.lineId,change.date,source]);
       else await this.db.query(`UPDATE digital_production_po_lines SET factory_delivery_date=$3,
         factory_date_version=factory_date_version+1,factory_date_source=$4 WHERE production_order_id=$1 AND line_id=$2`,[orderId,change.lineId,change.date,source]);

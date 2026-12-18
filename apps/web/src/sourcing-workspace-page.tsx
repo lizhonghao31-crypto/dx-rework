@@ -140,7 +140,7 @@ type UploadedImage = Readonly<{
 type SourcingLineDraft = Readonly<{
   lineId?: string;
   factoryDeliveryDate?: string;
-  customerWarehouseArrivalDate?: string | null;
+  customerDeliveryDate?: string | null;
   styleNo: string;
   alternateStyleNo: string;
   color: string;
@@ -320,7 +320,7 @@ const detailHref = (
 function sourcingPoDates(item:Pick<SourcingCaseSummary,"lineItems">):PoDeliveryDate[]|undefined {
   if(!item.lineItems.every(line=>Boolean(line.lineId)))return undefined;
   return item.lineItems.map(line=>({lineId:line.lineId!,position:line.position,poNumber:line.styleNo,color:line.color??"未登记颜色",
-    customerWarehouseArrivalDate:line.customerWarehouseArrivalDate??null,factoryDeliveryDate:line.factoryDeliveryDate??null,sampleTargetDate:null}));
+    customerDeliveryDate:line.customerDeliveryDate??null,factoryDeliveryDate:line.factoryDeliveryDate??null,sampleTargetDate:null}));
 }
 function SourcingOrderCard({
   item,
@@ -540,7 +540,7 @@ function CreateOrderPage({ user, correction }: { user: AuthorizedUser | null; co
       setAdditionalMerchandiserUserId("");setEstimatedCutPieceSendDate("");setDeliveryDate("");setBudgetSourceOpen(false);
       setBudgetPreparation(prepared);setGender(prepared.gender);setStyleName(prepared.styleName);setDaxingUnitPrice(prepared.daxingUnitPrice);
       factoryDateOverrides.current=new Set();
-      setLineItems(prepared.lineItems.map(line => ({lineId:line.lineId, factoryDeliveryDate:"", customerWarehouseArrivalDate:line.customerWarehouseArrivalDate ?? null, styleNo: line.styleNo, alternateStyleNo: line.alternateStyleNo, color: line.color, quantity: String(line.quantity) })));
+      setLineItems(prepared.lineItems.map(line => ({lineId:line.lineId, factoryDeliveryDate:"", customerDeliveryDate:line.customerDeliveryDate ?? null, styleNo: line.styleNo, alternateStyleNo: line.alternateStyleNo, color: line.color, quantity: String(line.quantity) })));
       setImages(prepared.images.map(image => ({ ...image, previewUrl: attachmentUrl(image.attachmentId, "preview") })));
       if(previous&&!changed&&!staleUrl)restoreBudgetManual(prepared,previous);
       else if(staleUrl||changed)setBudgetDraftStatus(`预算或母单来源已变化，当前有效预算第${prepared.budgetVersion}版；请核对后继续。`);
@@ -872,7 +872,7 @@ function CreateOrderPage({ user, correction }: { user: AuthorizedUser | null; co
                 <label><span>代用款号</span><input readOnly={digitalPo} value={line.alternateStyleNo} maxLength={100} onChange={(event) => updateLineItem(index, "alternateStyleNo", event.target.value)} placeholder="无正式款号时必填" /></label>
                 <label><span>颜色</span><input readOnly={digitalPo} {...feedback.field(`sourcing-create-color-${index}`)} value={line.color} maxLength={100} onChange={(event) => updateLineItem(index, "color", event.target.value)} placeholder="必填" /></label>
                 <label><span>数量</span><input readOnly={digitalPo} {...feedback.field(`sourcing-create-quantity-${index}`)} value={activeCreateInput === `quantity-${index}` ? line.quantity : businessInputValue(line.quantity)} onFocus={() => setActiveCreateInput(`quantity-${index}`)} onBlur={() => setActiveCreateInput(null)} inputMode="numeric" onChange={(event) => updateLineItem(index, "quantity", businessInputChange(event.target.value))} placeholder="整数" /></label>
-                {digitalPo?<label><span>本 PO 加工厂交货日（必填）</span><input type="date" required value={line.factoryDeliveryDate ?? ""} {...feedback.field(`sourcing-create-factory-date-${index}`)} onChange={event=>updateLineItem(index,"factoryDeliveryDate",event.target.value)}/>{index===0&&!correction?<small>其余 PO 默认沿用，可单独修改。</small>:null}{line.customerWarehouseArrivalDate?<small>{customerPoDateLabel}：{line.customerWarehouseArrivalDate}</small>:null}</label>:null}
+                {digitalPo?<label><span>本 PO 加工厂交货日（必填）</span><input type="date" required value={line.factoryDeliveryDate ?? ""} {...feedback.field(`sourcing-create-factory-date-${index}`)} onChange={event=>updateLineItem(index,"factoryDeliveryDate",event.target.value)}/>{index===0&&!correction?<small>其余 PO 默认沿用，可单独修改。</small>:null}{line.customerDeliveryDate?<small>{customerPoDateLabel}：{line.customerDeliveryDate}</small>:null}</label>:null}
                 <div className="sourcing-line-photo">
                   {line.imageAttachmentId ? <img src={images.find((image) => image.attachmentId === line.imageAttachmentId)?.previewUrl} alt={`第 ${index + 1} 款图片`} /> : null}
                   <label className="rework-v2-upload">
@@ -1824,7 +1824,7 @@ function OrderDetailPage({
                   {canCorrectBudget && line.position === item.lineItems[0]?.position ? <button type="button" className="sourcing-budget-price-correct"
                     onClick={() => { budgetCorrectionKey.current = null; setBudgetCorrectionError(""); setBudgetCorrectionOpen(true); }}>更正</button> : null}
                 </span> : "历史未维护" }] : []),
-                ...(item.lineItems.some(line=>line.lineId)?[{key:"customerDate",label:customerPoDateLabel,render:(line:SourcingCaseSummary["lineItems"][number])=><span className="sourcing-date-token">{line.customerWarehouseArrivalDate ?? "未登记"}</span>},{key:"factoryDate",label:"加工厂交货日",render:(line:SourcingCaseSummary["lineItems"][number])=>{
+                ...(item.lineItems.some(line=>line.lineId)?[{key:"customerDate",label:customerPoDateLabel,render:(line:SourcingCaseSummary["lineItems"][number])=><span className="sourcing-date-token">{line.customerDeliveryDate ?? "未登记"}</span>},{key:"factoryDate",label:"加工厂交货日",render:(line:SourcingCaseSummary["lineItems"][number])=>{
                   const proposal=ownerReview?.proposal?ownerReview.proposal.poDates.find(po=>po.lineId===line.lineId&&po.position===line.position)?.date:line.proposedFactoryDeliveryDate;
                   return <><span className="sourcing-date-token">{line.factoryDeliveryDate ?? "尚未生效"}</span>{proposal&&proposal!==line.factoryDeliveryDate?<small>{item.approvalSnapshot?"原申请日期：":"审批提议："}<span className="sourcing-date-token">{proposal}</span></small>:null}</>;
                 }}]:[]),

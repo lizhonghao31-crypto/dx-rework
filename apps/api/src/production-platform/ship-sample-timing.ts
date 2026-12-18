@@ -13,8 +13,8 @@ export async function shipSampleTargets(db:DB,orderId:string,perOrder=false){
  const base=row?validateDigitalSlaSnapshot({ruleVersion:row.rule_version,parameters:row.parameters_json}):null,applications=row?await slaApplications(db,orderId):[],value=base?.parameters.ship_sample_advance?.value;
  // Historical orders retain their existing ten-day display; this does not create a frozen historical SLA.
  const days=value?.kind==='offset'?value.days:10;
- const lines=(await db.query(`SELECT line_id, customer_warehouse_arrival_date::text AS customer_date, (customer_warehouse_arrival_date-$2::int)::text AS target_date,
- ((customer_warehouse_arrival_date-$2::int+1)::timestamp AT TIME ZONE 'Asia/Shanghai') AS due_at
+ const lines=(await db.query(`SELECT line_id, (CASE WHEN customer_date_version>0 THEN customer_delivery_date END)::text AS customer_date, ((CASE WHEN customer_date_version>0 THEN customer_delivery_date END)-$2::int)::text AS target_date,
+ (((CASE WHEN customer_date_version>0 THEN customer_delivery_date END)-$2::int+1)::timestamp AT TIME ZONE 'Asia/Shanghai') AS due_at
  FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position`,[orderId,days])).rows;
  const sent=new Set((await shipSampleFacts(db,orderId)).flatMap(r=>r.lineIds));
  const saved=perOrder?await new OrderTimePlanRepository(db).current({kind:'order',id:orderId}):null;

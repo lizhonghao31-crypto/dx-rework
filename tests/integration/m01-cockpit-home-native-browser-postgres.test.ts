@@ -625,7 +625,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect(oldFactory.status()).toBe(404);
     const similarStyle=await h.runInScene(async()=>new DigitalProductionIdentityService(f.db,true).createOrder(f.root,DigitalOrderCreateSchema.parse({
      customerCode:'PD',productGroup:'男装',designStyleNo:journey.designStyleNo+'-OTHER',orderDate:beijingCalendarDate(businessNow()),primaryMerchandiserId:f.people.merchandiser!.actorId,
-     lines:[{formalPoNo:'TEST-OTHER-MOTHER-'+randomUUID(),color:'黑',customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}]
+     lines:[{formalPoNo:'TEST-OTHER-MOTHER-'+randomUUID(),color:'黑',customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}]
     }),randomUUID()));
     const unrelated=similarStyle.productionOrderId;
     const other=await tab.page.request.get(h.base+'/api/production-dashboard?'+new URLSearchParams({motherOrderId:unrelated,q:journey.designStyleNo}));
@@ -663,7 +663,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const f=h.fixture,style=h.prefix+'EMPTY-MOTHER-'+randomUUID();
   const mother=await h.runInScene(async()=>new DigitalProductionIdentityService(f.db,true).createOrder(f.root,DigitalOrderCreateSchema.parse({
    customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:beijingCalendarDate(businessNow()),primaryMerchandiserId:f.people.merchandiser!.actorId,
-   lines:[{formalPoNo:style,color:'黑',customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}]
+   lines:[{formalPoNo:style,color:'黑',customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}]
   }),randomUUID()));
   const id=mother.productionOrderId;
   const {page,context}=await h.open(f.people.merchandiser!.actorId,{search:style});

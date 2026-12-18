@@ -33,7 +33,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const order=await new DigitalProductionIdentityService(f.db,true).createOrder(designer,DigitalOrderCreateSchema.parse({
    customerCode:'PD',productGroup:'男装',designStyleNo:search,orderDate:'2026-11-25',requiresColorMatching:false,
    primaryMerchandiserId:merch.actorId,productionPlanning:{craftSteps:[],preshrink:false},
-   lines:[{formalPoNo:search,color:'黑',customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:1}]}],
+   lines:[{formalPoNo:search,color:'黑',customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:1}]}],
   }),randomUUID());
   const original={id:order.productionOrderId};
   await new ShipSampleService(f.db).record(merch,original.id,{occurredAt:new Date().toISOString(),trackingNumber:'TEST-X6-ORIGINAL',note:'TEST completes the native pending task before original order lookup'},randomUUID());
@@ -287,7 +287,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      withOrder:true,stage:'preorder',wizardStep:1,order:InitialCustomerOrderDraftSchema.parse({
       customerCode:'PD',productGroup:'男装',designStyleNo:style,temporaryStyleNo:null,primaryMerchandiserId:merch.actorId,
       orderDate:'2026-11-19',contractDeliveryDate:null,requiresColorMatching:false,salesYear:2027,salesSeries:'P03',
-      lines:[{formalPoNo:style+'-PO',color:'黑',deliveryDate:null,customerWarehouseArrivalDate:'2027-04-30',sizes:[{size:'M',quantity:'2'}]}],
+      lines:[{formalPoNo:style+'-PO',color:'黑',deliveryDate:null,customerDeliveryDate:'2027-04-30',sizes:[{size:'M',quantity:'2'}]}],
      }),
     },
    }},randomUUID());
@@ -422,7 +422,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const at='2026-11-19T04:00:00.000Z',renewedAt='2026-11-19T05:00:00.000Z',scene=await h.f.scene(at),requests=h.orderTimeRequests!;
   const input=DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:'2026-11-19',
    requiresColorMatching:false,salesYear:2027,salesSeries:'P03',primaryMerchandiserId:merch.actorId,
-   lines:[{formalPoNo:style+'-PO',color:'黑',customerWarehouseArrivalDate:'2027-04-30',sizes:[{size:'M',quantity:2}]}]});
+   lines:[{formalPoNo:style+'-PO',color:'黑',customerDeliveryDate:'2027-04-30',sizes:[{size:'M',quantity:2}]}]});
   const operation={kind:'direct_order' as const,input,route:{craftSteps:[],preshrink:false}};
   const request=await h.f.runtime.run(scene,designer,async()=>{
    const check=await requests.check(designer,operation);
@@ -637,7 +637,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    });
    const order=await f.runtime.run(scene,designer,()=>identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',
     salesYear:2027,salesSeries:'P02',designStyleNo:basis.orderNumber,orderDate:'2026-11-19',requiresColorMatching:false,primaryMerchandiserId:merch.actorId,
-    productionPlanning:{craftSteps:[],preshrink:false},lines:[{formalPoNo:basis.orderNumber+'-PO',color:'黑',customerWarehouseArrivalDate:'2027-05-30',sizes:[{size:'M',quantity:2}]}],
+    productionPlanning:{craftSteps:[],preshrink:false},lines:[{formalPoNo:basis.orderNumber+'-PO',color:'黑',customerDeliveryDate:'2027-05-30',sizes:[{size:'M',quantity:2}]}],
    }),randomUUID(),basis.sourceId));
    await f.advance(scene,'2026-11-20T04:00:00.000Z');
    await f.runtime.run(scene,designer,async()=>{
