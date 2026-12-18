@@ -870,9 +870,10 @@
     "sequences": []
   },
   "0245_warehouse_receipt_dispatch": {
-    "checksum": "a17562977d4a48c63bdc7be852698ab734e0dabb329f4700e3baf3d4f5888030",
+    "checksum": "40f444de3a15cf79fc97a60a64f547b186949a00fa77fd24ad0ddfe2211c6090",
     "tables": [
-      "sourcing_production_receipt_links"
+      "sourcing_production_receipt_links",
+      "receiving_receipt_corrections"
     ],
     "functions": [
       "guard_sourcing_production_receipt_link",

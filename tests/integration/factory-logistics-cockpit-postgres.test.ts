@@ -1,3 +1,7 @@
+import warehouseMigration from '../../apps/api/migrations/0245_warehouse_receipt_dispatch.sql';
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {resolve} from 'node:path';
 import {vi as correctnessBudget} from 'vitest';
 import {testExecutionConfig} from '../../scripts/test-execution-config.mjs';
 // Scoped to this heavy PG correctness file; global ordinary/performance defaults stay strict.
@@ -192,6 +196,48 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await expect(f.runtime.run(ctx.scene!,f.root,()=>new SlaOrderService(f.db).read(f.root,orders[0]!.id))).rejects.toMatchObject({code:'ACCEPTANCE_CLOCK_CONFLICT'});
   const list=await new DigitalJourneyQuery(f.db).list(f.root,JourneyFilterSchema.parse({scope:'production'}));
   for(const order of orders){const item=list.items.find(i=>i.orderId===order.id)!;expect(item.supervision!.nodes.find(n=>n.id.startsWith('return_logistics:'))!.logisticsWindows![0]!.shippedOn).toBe(order.day);if(order.scene)expect(item.supervision!.asOf).toBe(order.at);}
+ },testExecutionConfig.correctnessTimeoutMs);
+ it('serializes actual receipt corrections with factory transfers and never reprices transferred units',async()=>{
+  const version='0245_warehouse_receipt_dispatch';
+  const bytes=await readFile(resolve(process.cwd(),'.'+warehouseMigration));
+  const ledger=await f.db.query('SELECT checksum FROM schema_migrations WHERE version=$1',[version]);
+  expect(ledger.rows[0].checksum).toBe(createHash('sha256').update(bytes).digest('hex'));
+  const ctx=await context('2026-11-24T09:00:00.000Z'),r=await prepare(ctx.run,1,false,500,[400]);
+  await ctx.run(async()=>{
+   const receiver={...f.people.warehouse!,authorizationCapability:'receiving:create',authorizationCapabilities:['receiving:create']};
+   const service=new ReceivingService(f.db,undefined,undefined,new ProductionClosureService(f.db));
+   const receipt=(await service.create(receiver,{cuttingOrderId:r.cuts[0]!.cutting_order_id,productionOrderId:r.productionId,factoryDecisionId:null,documentQuantity:400,actualQuantity:280,attachmentIds:[await f.image(receiver)]},randomUUID())).value;
+   const corrector={...f.root,authorizationCapability:'receiving:correct',authorizationCapabilities:['receiving:correct']};
+   const correct=async(actualQuantity:number)=>{
+    const expectedVersion=(await f.db.query('SELECT version FROM receiving_batches WHERE receiving_batch_id=$1',[receipt.receivingBatchId])).rows[0].version;
+    return service.correctReceipt(corrector,receipt.receiptId,{expectedVersion,documentQuantity:400,actualQuantity,defectiveQuantity:0});
+   };
+   const client=await f.db.connect();
+   try{
+    await client.query('BEGIN');
+    const source=(await client.query('SELECT sourcing_decision_id,pg_backend_pid() AS pid FROM sourcing_production_orders WHERE production_order_id=$1 FOR UPDATE',[r.productionId])).rows[0];
+    const writing=correct(400);
+    let blocked=false;
+    try{
+     const stop=Date.now()+8000;
+     while(Date.now()<stop&&!blocked){
+      blocked=Boolean((await client.query('SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))',[source.pid])).rowCount);
+      if(!blocked)await new Promise(resolve=>setTimeout(resolve,30));
+     }
+    }finally{await client.query('ROLLBACK');await writing;}
+    expect(blocked).toBe(true);
+    const remaining=await client.query('SELECT quantity FROM sourcing_factory_remaining_lines($1,$2)',[r.caseId,source.sourcing_decision_id]);
+    expect(remaining.rows).toEqual([{quantity:100}]);
+   }finally{client.release();}
+   const supplier=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:`TEST-${randomUUID().slice(0,8).toUpperCase()}`,supplierType:'factory',supplierName:'TEST correction transfer',address:'TEST',contractEntityName:'TEST',partyBRepresentative:'TEST',payeeName:'TEST',bankAccount:'TEST0002',bankName:'TEST',changeReason:'TEST revised original quantity'}));
+   await f.sourcing.requestFactoryChange(f.people['production-management']!,r.caseId,{supplierId:supplier.supplierId,unitPrice:'6',changeReason:'TEST retain 400 received'},randomUUID());
+   const request=(await f.sourcing.getCurrentFactoryChange({...f.root,authorizationCapability:'sourcing:view'},r.caseId)).item!;
+   expect(request.proposedQuantity).toBe(100);
+   expect(Number(request.proposedTotalAmount)).toBe(600);
+   await f.sourcing.decideFactoryChange(f.people.owner!,r.caseId,request.factoryChangeRequestId,{decision:'approved',verificationReason:'TEST after correction'},randomUUID());
+   await expect(correct(401)).rejects.toMatchObject({statusCode:409});
+   expect((await garmentQuality(f.db,r.id)).find(lot=>lot.receiptId===receipt.receiptId)?.quantity).toBe(400);
+  });
  },testExecutionConfig.correctnessTimeoutMs);
  const transferAfterReceipt=async(reported:number)=>{
   const ctx=await context('2026-11-24T09:00:00.000Z'),r=await prepare(ctx.run,1,false,500,[280]);

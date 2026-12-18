@@ -1011,6 +1011,8 @@ export class ReceivingService {
       return after;
     } catch (error) {
       await client.query("ROLLBACK");
+      if (typeof error === "object" && error && "constraint" in error && error.constraint === "warehouse_receipt_transfer_quantity")
+        return fail("本单已转厂，更正后的实收不能超过原厂保留数量，请核对本单收货记录", 409, "CONFLICT");
       throw error;
     } finally {
       client.release();
@@ -1960,6 +1962,8 @@ export class ReceivingService {
       return after;
     } catch (error) {
       await client.query("ROLLBACK");
+      if (typeof error === "object" && error && "constraint" in error && error.constraint === "warehouse_receipt_transfer_quantity")
+        return fail("本单已转厂，更正后的实收不能超过原厂保留数量，请核对本单收货记录", 409, "CONFLICT");
       throw error;
     } finally {
       client.release();

@@ -2,6 +2,7 @@ import { defineConfig } from "vitest/config";
 import {testExecutionConfig} from './scripts/test-execution-config.mjs';
 
 export default defineConfig({
+  assetsInclude: ["**/apps/api/migrations/0245_warehouse_receipt_dispatch.sql"],
   test: {
     environment: "node",
     env: { DATABASE_URL: "" },

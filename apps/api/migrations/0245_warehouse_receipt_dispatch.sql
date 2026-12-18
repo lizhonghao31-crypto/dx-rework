@@ -151,3 +151,52 @@ BEGIN
  THEN RAISE EXCEPTION 'factory allocation must preserve completed quantities by stable source position' USING ERRCODE='23514'; END IF;
  RETURN NEW;
 END $$;
+
+-- Single and batch corrections both append to this ledger. Lock before
+-- reading a transfer, including when no transfer has yet been committed.
+CREATE FUNCTION guard_warehouse_transfer_correction() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE source record; retained integer; effective bigint;
+BEGIN
+ SELECT production.production_order_id AS id, production.sourcing_case_id AS sourcing,
+        COALESCE(original.factory_decision_id,production.sourcing_decision_id) AS basis,
+        cut.sourcing_line_position AS pos
+ INTO source
+ FROM sourcing_production_receipt_links original
+ JOIN sourcing_production_orders production USING(production_order_id)
+ JOIN receiving_receipts receipt USING(receipt_id)
+ JOIN cutting_orders cut ON cut.cutting_order_id=receipt.cutting_order_id
+ WHERE original.receipt_id=NEW.receipt_id AND EXISTS (
+   SELECT 1 FROM digital_production_child_links execution
+   WHERE execution.module='production' AND execution.child_id=production.production_order_id
+ ) FOR UPDATE OF production;
+ IF NOT FOUND THEN RETURN NEW; END IF;
+
+ SELECT line.retained_quantity INTO retained FROM sourcing_production_factory_transfers transfer
+ JOIN sourcing_production_factory_transfer_lines line USING(factory_decision_id)
+ WHERE transfer.production_order_id=source.id AND transfer.from_decision_id=source.basis
+   AND line.position=source.pos;
+ IF NOT FOUND THEN RETURN NEW; END IF;
+
+ SELECT sum(CASE WHEN receipt.receipt_id=NEW.receipt_id THEN NEW.actual_quantity
+                 ELSE COALESCE(correction.actual_quantity,receipt.actual_quantity) END)
+ INTO effective
+ FROM sourcing_production_receipt_links original
+ JOIN sourcing_production_orders production USING(production_order_id)
+ JOIN receiving_receipts receipt USING(receipt_id)
+ JOIN receiving_batches batch ON batch.receiving_batch_id=receipt.receiving_batch_id AND batch.deleted_at IS NULL
+ JOIN cutting_orders cut ON cut.cutting_order_id=receipt.cutting_order_id
+   AND cut.sourcing_case_id=source.sourcing AND cut.sourcing_line_position=source.pos
+ LEFT JOIN LATERAL (
+   SELECT actual_quantity FROM receiving_receipt_corrections
+   WHERE receipt_id=receipt.receipt_id ORDER BY created_at DESC,correction_id DESC LIMIT 1
+ ) correction ON true
+ WHERE original.production_order_id=source.id
+   AND COALESCE(original.factory_decision_id,production.sourcing_decision_id)=source.basis;
+ IF effective>retained THEN
+   RAISE EXCEPTION 'warehouse receipt exceeds retained allocation'
+     USING ERRCODE='23514', CONSTRAINT='warehouse_receipt_transfer_quantity';
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER warehouse_transfer_correction BEFORE INSERT ON receiving_receipt_corrections
+FOR EACH ROW EXECUTE FUNCTION guard_warehouse_transfer_correction();

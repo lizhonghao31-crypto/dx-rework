@@ -1,32 +1,32 @@
 {
   "version": 1,
   "base": "f2eba5e313527892830441ff88dd4ddb4f198f99",
-  "sourceFingerprint": "2d78de1b55c8c1859660c6dcb0cbdf8571d40b89cdde1bf0a093f796f5ef823c",
+  "sourceFingerprint": "af0eae384c90bbf549e73ccb5deb3a5e78da25b90ffb581e04af4ecb2a2f2baa",
   "risk": "full",
   "checks": [
     {
       "id": "transfers",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-logistics-cockpit-postgres.test.ts -t retains\\ actual\\ unreported\\|does\\ not\\ double\\ count\\ original\\|keeps\\ received\\ quantities\\ separate\\|matches\\ shared\\ cutting\\ receipts\\|Acceptance\\ R5\\ rejects\\ missing\\ dispatch --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/wh/transfers.json",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-logistics-cockpit-postgres.test.ts -t serializes\\ actual\\ receipt\\|retains\\ actual\\ unreported\\|does\\ not\\ double\\ count\\ original\\|keeps\\ received\\ quantities\\ separate\\|matches\\ shared\\ cutting\\ receipts\\|Acceptance\\ R5\\ rejects\\ missing\\ dispatch --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/wh/transfers.json",
       "testedHead": "f2eba5e313527892830441ff88dd4ddb4f198f99",
-      "sourceFingerprint": "2d78de1b55c8c1859660c6dcb0cbdf8571d40b89cdde1bf0a093f796f5ef823c",
+      "sourceFingerprint": "af0eae384c90bbf549e73ccb5deb3a5e78da25b90ffb581e04af4ecb2a2f2baa",
       "cwd": "/workspace/p9/wh-src",
-      "startedAt": "2026-12-18T04:05:14.525Z",
-      "endedAt": "2026-12-18T04:06:12.758Z",
+      "startedAt": "2026-12-18T04:15:28.125Z",
+      "endedAt": "2026-12-18T04:16:44.123Z",
       "exitCode": 0,
-      "passed": 5,
+      "passed": 6,
       "failed": 0,
       "skipped": 15,
       "log": "/workspace/p9/wh/transfers.log",
-      "logSha256": "3deba75161f220d1836f2205161eab4b75cb687c88908fcdf7e25d84709041fa",
+      "logSha256": "442e7690def9e37194e846afcd52689907f31421dea763dd67dbd565829f81fc",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "f11b7a91e57fd158e4b9317f230c11c93d22e33dd78c63b77be79369ae6d6735"
+          "sha256": "130ebc2707890addfe54fd914da94fe856a1fe7104ce061a21a3995fec66e849"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。同裁单转厂双执行的有无发货对照。实际发厂后分两批收齐，批次质检并装箱，拒绝错误工厂、错单、无实际发厂、越权和重复提交。先收货后转厂时，实收与已报完工按同一执行和 PO 去重，旧厂保留 280 件，新厂 220 件按 6 元计 1320 元。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。同裁单转厂双执行的有无发货对照。实际发厂后分两批收齐，批次质检并装箱，拒绝错误工厂、错单、无实际发厂、越权和重复提交。先收货后转厂时，实收与已报完工按同一执行和 PO 去重，旧厂保留 280 件，新厂 220 件按 6 元计 1320 元。并发更正与转厂同锁。先更正到400，剩100件按6元计600元。转厂后更正超额被拒，原400不变。"
     },
     {
       "id": "browser",
@@ -34,20 +34,20 @@
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-board-native-browser-postgres.test.ts -t receives\\ two\\ warehouse\\ lots\\|opens\\ the\\ actual\\ pending\\ factory\\ scope --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/wh/browser.json",
       "testedHead": "f2eba5e313527892830441ff88dd4ddb4f198f99",
-      "sourceFingerprint": "2d78de1b55c8c1859660c6dcb0cbdf8571d40b89cdde1bf0a093f796f5ef823c",
+      "sourceFingerprint": "af0eae384c90bbf549e73ccb5deb3a5e78da25b90ffb581e04af4ecb2a2f2baa",
       "cwd": "/workspace/p9/wh-src",
-      "startedAt": "2026-12-18T04:05:34.917Z",
-      "endedAt": "2026-12-18T04:06:20.677Z",
+      "startedAt": "2026-12-18T04:15:28.126Z",
+      "endedAt": "2026-12-18T04:16:22.905Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 8,
       "log": "/workspace/p9/wh/browser.log",
-      "logSha256": "013510dbadaf3ad18678e5e3825ff9800acb27c96e3371a71f38632b71a6be06",
+      "logSha256": "7ab26617519b161eb45a78dfce75e9747f48c555454b876d9c8e3631c001e542",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "cf95caf383c8cfce3fc36f0707a45423a57d0fd0331c17cad29fd3622225f949"
+          "sha256": "59054c05ee3a09a72427f615f6c239a07a1d108df71917bde611a86e986e1250"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。Chromium 原仓库工作台进待收货，实际两次提交、返回核余量，未报发货与已报发货各跑一次。"
@@ -94,8 +94,12 @@
         "scripts/deploy/main-maintenance-plans.json",
         "tests/integration/factory-logistics-cockpit-postgres.test.ts",
         "tests/integration/receiving-board-native-browser-postgres.test.ts",
+        "vitest.business-chain.config.ts",
+        "vitest.config.ts",
         "apps/api/src/receiving/native-receipt-admission.ts#admitNativeReceipt",
         "apps/api/src/receiving/receiving-service.ts#createInTransaction",
+        "apps/api/src/receiving/receiving-service.ts#correctReceipt",
+        "apps/api/src/receiving/receiving-service.ts#correctBatch",
         "apps/api/src/sourcing/production-closure-service.ts#linkWarehouseReceipt"
       ],
       "checks": [
@@ -114,7 +118,7 @@
       "action": "added",
       "kind": "migration",
       "symbols": [],
-      "behavior": "替换强制关联发货单的外键，保留生产订单外键及转厂外键。原触发器增加按原仓库发厂核实执行工厂、裁单及 PO 的路径，不回填历史。转厂保留同一执行、同一 PO 已收与已报的较大值，不重复计量。保留原单价及未收余量计算。"
+      "behavior": "替换强制关联发货单的外键，保留生产订单外键及转厂外键。原触发器增加按原仓库发厂核实执行工厂、裁单及 PO 的路径，不回填历史。转厂保留同一执行、同一 PO 已收与已报的较大值，不重复计量。保留原单价及未收余量计算。更正收货数量与转厂锁同一生产单。转出后原厂实收合计不可侵占已经转出的份额。"
     },
     {
       "path": "apps/api/src/platform/migration-manifest.json",
@@ -158,9 +162,11 @@
       "action": "modified",
       "kind": "core-write",
       "symbols": [
-        "createInTransaction"
+        "createInTransaction",
+        "correctReceipt",
+        "correctBatch"
       ],
-      "behavior": "同一交易内核对真实可收范围，写入既有实收关联，沿用原权限。"
+      "behavior": "同一交易内核对真实可收范围，写入既有实收关联，沿用原权限。单笔和批次更正超出原厂保留数量时回滚并说明冲突。"
     },
     {
       "path": "apps/api/src/sourcing/production-closure-service.ts",
