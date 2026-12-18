@@ -16,10 +16,10 @@ export async function deliveryDebtSummary(db:PoolClient,orderIds:readonly string
  if(!orderIds.length)return {overdue:empty(),beforeSelected:empty(),quantityUnknownPoCount:0};
  const cutIds=(await db.query<{ids:string[]|null}>(`SELECT array_agg(DISTINCT map.child_id) AS ids FROM digital_production_child_lines map
   JOIN digital_production_po_lines p USING(production_order_id,line_id) WHERE map.module='cutting' AND map.production_order_id=ANY($1::uuid[])
-  AND p.customer_warehouse_arrival_date<greatest($2::date,$3::date)`,[orderIds,today,selectedDate])).rows[0]?.ids??[];
+  AND (CASE WHEN p.customer_date_version>0 THEN p.customer_delivery_date END)<greatest($2::date,$3::date)`,[orderIds,today,selectedDate])).rows[0]?.ids??[];
  const excluded=[...new Set((await readNativeReceiptExceptions(db,{cutIds})).map(row=>row.receiptId))];
  const rows=(await db.query<{bucket:string;po_count:string;ordered:string|null;packed:string|null;pending:string|null}>(`${digitalReceivingBaseSql('$13')}, quality_totals AS (${packingQualityCoverageSql('$5',await bulkWashingInstalled(db),'$13')}), calendar_po AS (
-  SELECT p.line_id,p.customer_warehouse_arrival_date AS due,
+  SELECT p.line_id,(CASE WHEN p.customer_date_version>0 THEN p.customer_delivery_date END) AS due,
    (SELECT sum(size.quantity) FROM digital_production_po_sizes size WHERE size.line_id=p.line_id) AS demand,
    CASE WHEN cutting.verified OR (${NATIVE_EMPTY_PACKING_SCOPE_SQL}) THEN CASE WHEN packed.packing_revision_id IS NULL THEN 0 ELSE packed.packing_quantity END ELSE NULL END AS raw_packed,
    received.current_actual_quantity AS native_received,
@@ -41,7 +41,7 @@ export async function deliveryDebtSummary(db:PoolClient,orderIds:readonly string
    JOIN current_sourcing_cases current ON current.sourcing_case_id=source.sourcing_case_id WHERE $12::boolean AND link.module='sourcing' AND link.production_order_id=o.production_order_id AND source.deleted_at IS NULL
    AND btrim(source.erp_order_no)<>'' AND btrim(source.erp_order_no)!~*'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
    ORDER BY link.child_id LIMIT 1) business_no ON true
-  WHERE o.production_order_id=ANY($5::uuid[]) AND p.customer_warehouse_arrival_date<greatest($6::date,$7::date)
+  WHERE o.production_order_id=ANY($5::uuid[]) AND (CASE WHEN p.customer_date_version>0 THEN p.customer_delivery_date END)<greatest($6::date,$7::date)
    AND ($9::text IS NULL OR o.customer_code=$9)
    AND ($8='' OR EXISTS(SELECT 1 FROM unnest(ARRAY[o.design_style_no,p.po_number,o.customer_code,p.color,business_no.value]) searched(value) WHERE position(lower($8) IN lower(searched.value))>0))
  ), calendar_quality AS (

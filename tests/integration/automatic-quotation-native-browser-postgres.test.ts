@@ -177,8 +177,8 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
    evidenceNote:'TEST 原客户确认与IE价格独立',workbenchPricing:{field:'customerUnitPrice',value:'32.4'},confirmedAt:new Date(Date.now()-1000).toISOString()},randomUUID());
   const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',
    designStyleNo:style,orderDate:today,primaryMerchandiserId:merch.actorId,
-   lines:[{formalPoNo:style+'-1',color:'黑',customerWarehouseArrivalDate:delivery,sizes:[{size:'M',quantity:5}]},
-    {temporaryStyleNo:alternate,color:'白',customerWarehouseArrivalDate:delivery,sizes:[{size:'M',quantity:8}]}]}),randomUUID(),source.sourceId);
+   lines:[{formalPoNo:style+'-1',color:'黑',customerDeliveryDate:delivery,sizes:[{size:'M',quantity:5}]},
+    {temporaryStyleNo:alternate,color:'白',customerDeliveryDate:delivery,sizes:[{size:'M',quantity:8}]}]}),randomUUID(),source.sourceId);
   const id=order.productionOrderId,preparedBudget=await budgets.read(merch,id);
   expect(preparedBudget).toMatchObject({status:'draft',document:{outsourcingUnitPrice:'15.8'},outsourcingIeBasis:{unitPrice:'15.8'}});
   const filled={...preparedBudget.document!,fabricType:'针织',productCategory:'上衣',date:today,
@@ -368,7 +368,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const identity=new DigitalProductionIdentityService(db,true),quotes=new DigitalQuotationService(db,true);
   const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',
    designStyleNo:'TEST-R4-STAGED-'+randomUUID(),orderDate:beijingCalendarDate(new Date()),primaryMerchandiserId:merch.actorId,
-   lines:[{color:'黑',customerWarehouseArrivalDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:5}]}]}),randomUUID());
+   lines:[{color:'黑',customerDeliveryDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:5}]}]}),randomUUID());
   const id=order.productionOrderId,resource={kind:'order' as const,id},rowId=randomUUID();
   const document:BudgetDocument={fabricType:'针织',productCategory:'上衣',monthSeries:'',date:null,currency:'人民币',freight:'2',cm:'4',
    rows:[{rowId,section:'主料',category:'',name:'TEST 面料',specification:'40支',unit:'米',supplier:'TEST',consumption:'',unitPrice:'30'}],
@@ -442,7 +442,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const identity=new DigitalProductionIdentityService(db,true),quotes=new DigitalQuotationService(db,true);
   const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',
    designStyleNo:'TEST-R4-IE-AND-CRAFT-'+randomUUID(),orderDate:beijingCalendarDate(new Date()),
-   lines:[{color:'黑',customerWarehouseArrivalDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:5}]}]}),randomUUID());
+   lines:[{color:'黑',customerDeliveryDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:5}]}]}),randomUUID());
   const resource={kind:'order' as const,id:order.productionOrderId};
   const ieRow={rowId:randomUUID(),section:'外发工序' as const,category:'',name:'TEST IE 加工',specification:'',unit:'件',supplier:'',consumption:'',unitPrice:''};
   const document:BudgetDocument={fabricType:'针织',productCategory:'上衣',monthSeries:'',date:null,currency:'人民币',freight:'0',cm:'0',
@@ -613,7 +613,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
    const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',
     designStyleNo,orderDate:beijingCalendarDate(new Date()),
     lines:(assigned?['白','黑']:['白']).map((color,index)=>({color,formalPoNo:`${po}-${index+1}`,temporaryStyleNo:temporary,
-     customerWarehouseArrivalDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:5}]}))}),randomUUID(),source.sourceId);
+     customerDeliveryDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:5}]}))}),randomUUID(),source.sourceId);
    return {resource:{kind:'order',id:order.productionOrderId},quoteId:quote.quoteId,rowId:line.rowId,styleNo:designStyleNo};
   };
   const own=await create(true),other=await create(false);
@@ -826,7 +826,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
  });
  it('opens exact saved quotation, budget and instruction originals through the real authorized App without writes or latest substitution',async()=>{
   const f=h.f,designer=f.people['sample-designer']!,merch=f.people.merchandiser!,worker=f.people['pattern-room-worker']!,identity=new DigitalProductionIdentityService(h.db,true),quotes=new DigitalQuotationService(h.db,true),budgets=new DigitalBudgetService(h.db,true),instructions=new ProductionInstructionService(h.db,true);
-  const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:'TEST-ORIGINAL-COMMERCIAL-'+randomUUID(),orderDate:beijingCalendarDate(new Date()),primaryMerchandiserId:merch.actorId,lines:[{formalPoNo:'TEST-ORIGINAL-PO',color:'黑',customerWarehouseArrivalDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:5}]}]}),randomUUID());
+  const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:'TEST-ORIGINAL-COMMERCIAL-'+randomUUID(),orderDate:beijingCalendarDate(new Date()),primaryMerchandiserId:merch.actorId,lines:[{formalPoNo:'TEST-ORIGINAL-PO',color:'黑',customerDeliveryDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:5}]}]}),randomUUID());
   const id=order.productionOrderId,resource={kind:'order' as const,id},rowId=randomUUID();
   const qImages=[await f.image(designer),await f.image(designer)],iImages=[await f.image(merch),await f.image(merch)],quoteVersions:number[]=[],budgetVersions:number[]=[],instructionVersions:number[]=[];
   for(let index=0;index<2;index++){
@@ -965,7 +965,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const createOrder=(name:string)=>identity.createOrder(designer,DigitalOrderCreateSchema.parse({
    customerCode:'PD',productGroup:'男装',designStyleNo:`TEST-BUDGET-${name}-${randomUUID()}`,
    orderDate:beijingCalendarDate(new Date()),
-   lines:[{color:'黑',customerWarehouseArrivalDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:5}]}],
+   lines:[{color:'黑',customerDeliveryDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:5}]}],
   }),randomUUID());
   const order=await createOrder('A'),sibling=await createOrder('B'),id=order.productionOrderId,other=sibling.productionOrderId;
   expect(order.primaryMerchandiserId).toBe(merch.actorId);
@@ -1322,7 +1322,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
     const convert=await d.page.request.post(`${h.base}/api/digital-production/sources/${source.sourceId}/confirm`,{
      headers:{'idempotency-key':randomUUID()},data:DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',
       designStyleNo:confirmed.designStyleNo,orderDate:beijingCalendarDate(new Date()),primaryMerchandiserId:primary.actorId,
-      lines:[{color:'黑',customerWarehouseArrivalDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:5}]}]}),
+      lines:[{color:'黑',customerDeliveryDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:5}]}]}),
     });
     expect(convert.status(),await convert.text()).toBe(200);
     const orderId=(await convert.json()).productionOrderId;
@@ -1446,7 +1446,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
    const design=await new DigitalDevelopmentService(db,true).read(designer,source.id),today=beijingCalendarDate(new Date()),delivery=minimumInitialCustomerDate();
    const order=await new DigitalProductionIdentityService(db,true).createOrder(root,DigitalOrderCreateSchema.parse({customerCode:'PD',
     designStyleNo:design.designStyleNo,productGroup:'男装',orderDate:today,primaryMerchandiserId:merch.actorId,
-    lines:[{formalPoNo:design.designStyleNo+'-B3',color:'黑',customerWarehouseArrivalDate:delivery,sizes:[{size:'M',quantity:6}]}]}),randomUUID(),source.id);
+    lines:[{formalPoNo:design.designStyleNo+'-B3',color:'黑',customerDeliveryDate:delivery,sizes:[{size:'M',quantity:6}]}]}),randomUUID(),source.id);
    const id=order.productionOrderId,original=await budgets.read(merch,id);
    expect(original.outsourcingIeBasis?.unitPrice).toBe('5');
    expect(original.document?.rows.some(row=>row.name===craft.definition.name&&row.unitPrice==='3')).toBe(true);

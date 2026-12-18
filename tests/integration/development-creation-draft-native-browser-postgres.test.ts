@@ -1038,8 +1038,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const response=await confirm;
     expect(response.url()).toContain(`/sources/${sourceId}/confirm`);
     expect(response.request().postDataJSON()).toMatchObject({designStyleNo:orderNumber,primaryMerchandiserId:normalMerchandiser,lines:[
-     {formalPoNo:'TEST-G2-FORMAL-PO',customerWarehouseArrivalDate:'2027-04-30'},
-     {formalPoNo:'TEST-G2-FORMAL-PO-2',customerWarehouseArrivalDate:'2027-05-03'},
+     {formalPoNo:'TEST-G2-FORMAL-PO',customerDeliveryDate:'2027-04-30'},
+     {formalPoNo:'TEST-G2-FORMAL-PO-2',customerDeliveryDate:'2027-05-03'},
     ]});
     expect(response.status(),await response.text()).toBe(200);
     const {productionOrderId}=await response.json();
@@ -1087,7 +1087,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect((await h.db.query('SELECT source_id FROM digital_order_number_claims WHERE source_id=$1',[sourceId])).rows).toEqual([{source_id:sourceId}]);
     expect(design.document?.measurements).toEqual(modelB.document.measurements);
     const formalLines=(await identity.read(actor,productionOrderId)).lines;
-    expect(formalLines.map(line=>({date:line.customerWarehouseArrivalDate,sizes:line.sizes}))).toEqual([
+    expect(formalLines.map(line=>({date:line.customerDeliveryDate,sizes:line.sizes}))).toEqual([
      {date:'2027-04-30',sizes:[{size:'M',quantity:2}]},{date:'2027-05-03',sizes:[{size:'M',quantity:3}]},
     ]);
     const prints=await page.evaluate(async sourceId=>{
@@ -1647,7 +1647,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      sewingRows:[{rowId:randomUUID(),color:'黑',size:'M',quantity:2}]},files:[{attachmentId:await h.f.image(designer),kind:'款图'}],
     customerOrderDraft:{withOrder:true,stage:'formal',order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:style,
      orderDate:'2026-11-25',temporaryStyleNo:null,contractDeliveryDate:null,lines:[{formalPoNo:style+'-PO',color:'黑',deliveryDate:null,
-      customerWarehouseArrivalDate:'2027-04-30',sizes:[{size:'M',quantity:'2'}]}]})}});
+      customerDeliveryDate:'2027-04-30',sizes:[{size:'M',quantity:'2'}]}]})}});
    doc.materials=[{...doc.materials[0]!,materialId,name:'TEST 原续办主料',specification:'40支',supplier:'原供应商',width:'150',composition:'棉'}];
    const saved=await forms.save(designer,sourceId,{expectedVersion:0,document:doc},randomUUID());
    await seedPriorUi02Publication(h,designer,sourceId,saved.version);
@@ -1696,7 +1696,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const now=new Date().toISOString(),day=beijingCalendarDate(new Date(now)),delivery=beijingCalendarDate(new Date(Date.now()+180*86400000)),newDate=beijingCalendarDate(new Date(Date.now()+183*86400000));
    const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:Number(day.slice(0,4)),salesSeries:'P03',
     requiresColorMatching:false,designStyleNo:style,orderDate:day,primaryMerchandiserId:merch.actorId,lines:['黑','白'].map((color,i)=>({formalPoNo:`${style}-PO${i+1}`,color,
-     customerWarehouseArrivalDate:delivery,sizes:[{size:'M',quantity:1}]}))}),randomUUID(),sourceId);
+     customerDeliveryDate:delivery,sizes:[{size:'M',quantity:1}]}))}),randomUUID(),sourceId);
    const parent=`/ui/digital-production?workspace=designer&section=workspace&development=${sourceId}`;
    const tab=await h.open(designer.actorId,1440,{},parent),rootTab=await h.open(root.actorId,1165),other=await h.open((await h.dedicated('sample_designer')).id,1165);
    try{
@@ -1761,8 +1761,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     try{const approved=await manager.page.request.post(decision,{data:{approved:true},headers:key()});expect(approved.status(),await approved.text()).toBe(200);}
     finally{await manager.close();}
     const downstream=await identity.read(merch,order.productionOrderId);
-    expect(downstream.lines.find(line=>line.lineId===poA.lineId)?.customerWarehouseArrivalDate).toBe(newDate);
-    expect(downstream.lines.find(line=>line.lineId===poB.lineId)?.customerWarehouseArrivalDate).toBe(delivery);
+    expect(downstream.lines.find(line=>line.lineId===poA.lineId)?.customerDeliveryDate).toBe(newDate);
+    expect(downstream.lines.find(line=>line.lineId===poB.lineId)?.customerDeliveryDate).toBe(delivery);
     const dates=await (await tab.page.request.get(base)).json();
     expect(dates.customerPoDates).toEqual([{...poA,date:newDate,version:poA.version+1,source:'approved_customer_change'},poB]);
    }finally{await Promise.all([tab.close(),rootTab.close(),other.close()]);}
@@ -2413,7 +2413,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    }finally{policy.release();}
    const day=beijingCalendarDate(new Date()),delivery=beijingCalendarDate(new Date(Date.now()+180*86400000));
    const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:Number(day.slice(0,4)),salesSeries:'P03',
-    requiresColorMatching:false,designStyleNo:style,orderDate:day,primaryMerchandiserId:merch.actorId,lines:[{formalPoNo:`${style}-01`,color:'黑',customerWarehouseArrivalDate:delivery,sizes:[{size:'M',quantity:2}]}]}),randomUUID(),sourceId);
+    requiresColorMatching:false,designStyleNo:style,orderDate:day,primaryMerchandiserId:merch.actorId,lines:[{formalPoNo:`${style}-01`,color:'黑',customerDeliveryDate:delivery,sizes:[{size:'M',quantity:2}]}]}),randomUUID(),sourceId);
    const initial=await instructions.read(merch,order.productionOrderId);
    const key=()=>({'idempotency-key':randomUUID()});
    const tab=await h.open(designer.actorId,1440,{},`/ui/digital-production?workspace=designer&section=workspace&development=${sourceId}`);
@@ -3746,8 +3746,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
   const order=InitialCustomerOrderDraftSchema.parse({
    customerCode:'PD',productGroup:'男装',salesYear:2026,salesSeries:'P01',requiresColorMatching:false,
    designStyleNo:style,orderDate:'2026-11-19',temporaryStyleNo:null,contractDeliveryDate:null,
-   lines:[{formalPoNo:style+'-1',color:'藏青',deliveryDate:null,customerWarehouseArrivalDate:'2027-03-16',sizes:[{size:'M',quantity:'2'}]},
-    {formalPoNo:style+'-2',color:'米白',deliveryDate:null,customerWarehouseArrivalDate:'2027-03-22',sizes:[{size:'XL',quantity:'3'}]}],
+   lines:[{formalPoNo:style+'-1',color:'藏青',deliveryDate:null,customerDeliveryDate:'2027-03-16',sizes:[{size:'M',quantity:'2'}]},
+    {formalPoNo:style+'-2',color:'米白',deliveryDate:null,customerDeliveryDate:'2027-03-22',sizes:[{size:'XL',quantity:'3'}]}],
   });
   const before=await forms.save(actor,sourceId,{expectedVersion:0,document:{
    ...garment,template,quantity:sewingRows.length,sizes,sizeQuantities:making,
@@ -4222,7 +4222,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
   const doc=initialDevelopmentDocument(),board=await h.f.image(designer);
   const order=InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:'2026-11-19',
    temporaryStyleNo:null,contractDeliveryDate:null,salesYear:2027,salesSeries:'P03',requiresColorMatching:false,
-   lines:[{formalPoNo:style+'-PO',color:'黑',customerWarehouseArrivalDate:'2027-04-30',deliveryDate:null,sizes:[{size:'M',quantity:'2'}]}]});
+   lines:[{formalPoNo:style+'-PO',color:'黑',customerDeliveryDate:'2027-04-30',deliveryDate:null,sizes:[{size:'M',quantity:'2'}]}]});
   const first=await forms.save(designer,sourceId,{expectedVersion:0,document:{...doc,craft:'印绣花',craftSteps:craftCoverageSteps,
    files:[{attachmentId:board,kind:'工艺开发板'}],craftRequirements:[{stepKey:'printing',part:'左幅',specification:'旧规格',instructions:'旧说明',attachmentIds:[board]}],
    customerOrderDraft:{withOrder:true,stage:'formal',order},workbenchSheet:{version:1,styleName:'TEST 旧稿',brand:'TEST 原品牌',gender:'男装',boardType:'头版',processingSelected:false,referenceNote:'',sewingRows:[]}}},randomUUID());
@@ -4825,7 +4825,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const formalInput=DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo,temporaryStyleNo:null,
     orderDate:'2026-11-19',contractDeliveryDate:null,requiresColorMatching:false,salesYear:2027,salesSeries:'P03',
     productionPlanning:{craftSteps:[],preshrink:false},lines:[{formalPoNo:designStyleNo+'-PO',color:'黑',
-     deliveryDate:null,customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:2}]}]});
+     deliveryDate:null,customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:2}]}]});
    await expect(identity.createOrder(actor,{...formalInput,designStyleNo:'TEST-MISMATCH'},randomUUID(),sourceId)).rejects.toThrow();
    expect((await h.db.query('SELECT 1 FROM digital_production_orders WHERE source_id=$1',[sourceId])).rowCount).toBe(0);
    const key=randomUUID(),order=await identity.createOrder(actor,formalInput,key,sourceId);
@@ -4877,7 +4877,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const price=await new PatternRoomPriceService(h.db).quote(manager,'category',category.price_id);
    const order=InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo,temporaryStyleNo:null,
     orderDate:'2026-11-19',contractDeliveryDate:null,requiresColorMatching:false,salesYear:2027,salesSeries:'P03',
-    lines:[{formalPoNo:designStyleNo+'-PO',color:'黑',deliveryDate:null,customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:'2'}]}]});
+    lines:[{formalPoNo:designStyleNo+'-PO',color:'黑',deliveryDate:null,customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:'2'}]}]});
    const sheet=await forms.save(designer,sourceId,{expectedVersion:0,document:{...initialDevelopmentDocument(),quantity:1,
     files:[{attachmentId:await h.f.image(designer),kind:'款图'}],patternCategoryId:category.price_id,
     customerOrderDraft:{withOrder:true,stage:'formal',order},productionPlanning:{craftSteps:[],preshrink:false}}},randomUUID());
@@ -5081,7 +5081,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
  it.each(['publish','confirm'] as const)('restores native original %s after actual reload and confirms it by one original-key GET with no command replay',async operation=>{
   const actor=h.f.root,style='TEST-CREATION-'+operation+'-'+randomUUID(),source=await new DigitalProductionIdentityService(h.db,true).createSource(actor,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:operation==='confirm'?'PD':null},randomUUID());
   const forms=new DigitalDevelopmentService(h.db,true,h.patternOrders),category=(await h.db.query("SELECT price_id FROM pattern_room_prices WHERE kind='category' AND enabled ORDER BY price_id LIMIT 1")).rows[0]!,price=await new PatternRoomPriceService(h.db).quote(actor,'category',category.price_id);
-  const order=operation==='confirm'?InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:style,temporaryStyleNo:null,primaryMerchandiserId:h.f.people.merchandiser!.actorId,orderDate:'2026-11-17',contractDeliveryDate:null,requiresColorMatching:false,salesYear:2027,salesSeries:'P03',lines:[{formalPoNo:style+'-PO',color:'黑',deliveryDate:null,customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:'2'}]}]}):null;
+  const order=operation==='confirm'?InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:style,temporaryStyleNo:null,primaryMerchandiserId:h.f.people.merchandiser!.actorId,orderDate:'2026-11-17',contractDeliveryDate:null,requiresColorMatching:false,salesYear:2027,salesSeries:'P03',lines:[{formalPoNo:style+'-PO',color:'黑',deliveryDate:null,customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:'2'}]}]}):null;
   let sheet=await forms.save(actor,source.sourceId,{expectedVersion:0,document:{...initialDevelopmentDocument(),templateConfirmed:true,sizeTableInitialized:true,quantity:1,files:[{attachmentId:await h.f.image(actor),kind:'款图'}],patternCategoryId:category.price_id,...(order?{productionPlanning:{craftSteps:[],preshrink:false},customerOrderDraft:{withOrder:true,stage:'formal',order}}:{})}},randomUUID());
   if(operation==='confirm')sheet=await forms.publish(actor,source.sourceId,sheet.version,randomUUID(),{categoryId:category.price_id,priceVersion:price.version});
   const tab=await h.open(actor.actorId,1165,{},'/ui/digital-production?workspace=designer&section=create');
@@ -5142,7 +5142,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const baseline=await h.f.runtime.run(scene,root,async()=>{
     const order=await identity.createOrder(root,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',
      designStyleNo:style,orderDate,salesYear:Number(orderDate.slice(0,4)),salesSeries:'P03',requiresColorMatching:false,
-     primaryMerchandiserId:merch.actorId,lines:[{formalPoNo:po,color:'黑',customerWarehouseArrivalDate:delivery,sizes:[{size:'M',quantity:2}]}]}),randomUUID());
+     primaryMerchandiserId:merch.actorId,lines:[{formalPoNo:po,color:'黑',customerDeliveryDate:delivery,sizes:[{size:'M',quantity:2}]}]}),randomUUID());
     const orderId=order.productionOrderId,resource={kind:'order' as const,id:orderId};
     const initial=await instructions.read(merch,orderId);
     const saved=await instructions.save(merch,orderId,{expectedVersion:initial.version,orderVersion:initial.currentOrderVersion,
@@ -5219,7 +5219,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const operation={kind:'direct_order' as const,route:{craftSteps:[],preshrink:false},input:DigitalOrderCreateSchema.parse({
     customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:beijingCalendarDate(new Date(first)),
     salesYear:2027,salesSeries:'P03',requiresColorMatching:false,primaryMerchandiserId:merch!.actorId,
-    lines:[{formalPoNo:po,color:'黑',customerWarehouseArrivalDate:'2027-06-21',sizes:[{size:'M',quantity:2}]}],
+    lines:[{formalPoNo:po,color:'黑',customerDeliveryDate:'2027-06-21',sizes:[{size:'M',quantity:2}]}],
    })};
    const submitted=await h.f.runtime.run(scene,designer!,async()=>{
     const check=await requests.check(designer!,operation);
@@ -5312,7 +5312,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const operation={kind:'direct_order' as const,route:{craftSteps:[],preshrink:false},input:DigitalOrderCreateSchema.parse({
     customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:beijingCalendarDate(new Date(when)),
     salesYear:2027,salesSeries:'P03',requiresColorMatching:false,primaryMerchandiserId:merch!.actorId,
-    lines:[po,otherPo].map((formalPoNo,index)=>({formalPoNo,color:index?'白':'黑',customerWarehouseArrivalDate:'2027-06-21',sizes:[{size:'M',quantity:12}]})),
+    lines:[po,otherPo].map((formalPoNo,index)=>({formalPoNo,color:index?'白':'黑',customerDeliveryDate:'2027-06-21',sizes:[{size:'M',quantity:12}]})),
    })};
    const submitted=await h.f.runtime.run(scene,designer!,async()=>{
     const check=await requests.check(designer!,operation);

@@ -1291,7 +1291,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const date=beijingCalendarDate(new Date(businessNow().getTime()+90*86400000));
   const confirmed=await post(`/digital-production/sources/${own.id}/confirm`,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',
    designStyleNo:original.designStyleNo,orderDate:beijingCalendarDate(businessNow()),contractDeliveryDate:date,requiresColorMatching:false,
-   productionPlanning:{craftSteps:[],preshrink:false},lines:[{formalPoNo:'TEST-REVISION-PO-'+randomUUID(),color:'黑',customerWarehouseArrivalDate:date,sizes:[{size:'M',quantity:2}]}]}));
+   productionPlanning:{craftSteps:[],preshrink:false},lines:[{formalPoNo:'TEST-REVISION-PO-'+randomUUID(),color:'黑',customerDeliveryDate:date,sizes:[{size:'M',quantity:2}]}]}));
   expect(confirmed.statusCode,confirmed.body).toBe(200);
   const onlyRevision=await app.inject({method:'GET',url:`/digital-production/workspaces/designer?layout=workbench&search=${revisionId}&businessView=ordered`,
    headers:{cookie:`dx_rework_session=${authorToken}`}});
@@ -2694,7 +2694,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const adopted=await preparedBoardOutput(),designer=f.people['sample-designer']!,primary=f.people.merchandiser!;
    const originalOrder=await new DigitalProductionIdentityService(f.db,true).createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',
     designStyleNo:adopted.sheet.designStyleNo,orderDate:beijingCalendarDate(businessNow()),primaryMerchandiserId:primary.actorId,
-    lines:[{formalPoNo:adopted.sheet.designStyleNo,color:'黑',customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}]}),randomUUID(),adopted.id);
+    lines:[{formalPoNo:adopted.sheet.designStyleNo,color:'黑',customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}]}),randomUUID(),adopted.id);
    const adoptionReady=await f.bulkReady('无',undefined,1,f.sourcing,{stopBeforeCompletion:true,existingOrder:{orderId:originalOrder.productionOrderId,sourceId:adopted.id}});
    const beforeBasis=await new BulkPreparationService(f.db).read(f.root,adoptionReady.id);
    const frozen=beforeBasis.publishedBasis?.technicalArtifact;
@@ -2999,7 +2999,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await new DigitalProductionAccessService(f.db).setCustomerDefault(f.root,'PD',recipient.actorId);
   const order=await new DigitalProductionIdentityService(f.db,true).createOrder(designer,DigitalOrderCreateSchema.parse({
    customerCode:'PD',productGroup:'男装',designStyleNo:source.designStyleNo,orderDate:beijingCalendarDate(businessNow()),
-   lines:[{formalPoNo:source.designStyleNo,color:'黑',customerWarehouseArrivalDate:beijingCalendarDate(new Date(businessNow().getTime()+60*86400000)),
+   lines:[{formalPoNo:source.designStyleNo,color:'黑',customerDeliveryDate:beijingCalendarDate(new Date(businessNow().getTime()+60*86400000)),
     sizes:[{size:'M',quantity:7},{size:'L',quantity:3}]}],
   }),randomUUID(),id);
   expect((await view()).electronic[1]).toMatchObject({kind:'order_quantities',state:'shared',version:order.version,receipt:{recipientId:recipient.actorId,version:order.version}});
@@ -3448,7 +3448,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const date=beijingCalendarDate(new Date(businessNow().getTime()+90*86400000));
   const formalInput=DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:source.designStyleNo,
    orderDate:beijingCalendarDate(businessNow()),contractDeliveryDate:date,requiresColorMatching:false,productionPlanning:{craftSteps:[],preshrink:false},
-   lines:[{formalPoNo:source.designStyleNo,color:'黑',customerWarehouseArrivalDate:date,sizes:[{size:'M',quantity:7},{size:'L',quantity:3}]}]});
+   lines:[{formalPoNo:source.designStyleNo,color:'黑',customerDeliveryDate:date,sizes:[{size:'M',quantity:7},{size:'L',quantity:3}]}]});
   const order=last==='quotation-last'?await body(await send('POST',`${path}/confirm`,formalInput)):await (async()=>{
    const service=new OrderTimeRequestService(f.db,orderTimeNativeExecutor(f.db,true));
    const operation={kind:'confirm_order',sourceId:id,input:formalInput};
@@ -3585,7 +3585,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await send('POST',sample,{round:source.roundNumber!,documentVersion:source.version,recipientId:merch.actorId});
     const order=await send('POST',`${path}/confirm`,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:source.designStyleNo,
      orderDate:beijingCalendarDate(now),contractDeliveryDate:delivery,requiresColorMatching:false,productionPlanning:{craftSteps:[],preshrink:false},
-     lines:[{formalPoNo:source.designStyleNo,color:'黑',customerWarehouseArrivalDate:delivery,sizes:[{size:'M',quantity:7},{size:'L',quantity:3}]}]}));
+     lines:[{formalPoNo:source.designStyleNo,color:'黑',customerDeliveryDate:delivery,sizes:[{size:'M',quantity:7},{size:'L',quantity:3}]}]}));
     const rowId=randomUUID(),saved=await send('PUT',quote,{expectedVersion:0,document:{fabricType:'针织',productCategory:'上衣',monthSeries:'',date:null,currency:'人民币',
      rows:[{rowId,section:'主料',category:'',name:'TEST 面料',specification:'40支',unit:'米',supplier:'TEST',consumption:'',unitPrice:'8'}],
      freight:'0',cm:'0',salePrice:'',outsourcingScope:'',outsourcingUnitPrice:'0',imageAttachmentIds:[]},

@@ -1,4 +1,4 @@
-import { customerPoDate } from "@dx-rework/contracts/digital-production";
+import { customerPoDate, previousOrderPayload, normalizeCustomerPoDate } from "@dx-rework/contracts/digital-production";
 import {convertedPreorderMaterials} from './development-current-materials.js';
 import {creationOrderIssues,developmentCreationBasicsIssues,developmentPreparationQuantityIssues} from '@dx-rework/contracts/digital-development';
 import {developmentSourceLifecycle,effectiveDevelopmentSourceSql,preorderDraftOrder,workbenchPreorderPublication} from './development-source-lifecycle.js';
@@ -83,11 +83,14 @@ export class DigitalProductionIdentityService {
       const hash = digest(payload);
       const prior = await client.query("SELECT payload_hash,response FROM digital_production_commands WHERE actor_id=$1 AND command=$2 AND key=$3", [actor.actorId, command, key]);
       if (prior.rows[0]) {
-        if (prior.rows[0].payload_hash !== hash) fail("同一操作标识不能用于不同内容");
+        const orderCommand = command === "direct-order" || command.startsWith("confirm-source:");
+        if (prior.rows[0].payload_hash !== hash && (!orderCommand || prior.rows[0].payload_hash !== digest(previousOrderPayload(payload)))) fail("同一操作标识不能用于不同内容");
         const saved = prior.rows[0].response as { productionOrderId?: string; sourceId?: string };
         if (saved.productionOrderId) await this.visibleOrder(client, actor, saved.productionOrderId);
         else if (saved.sourceId) await this.visibleSource(client, actor, saved.sourceId);
         if(!this.transactionClient)await client.query("COMMIT");
+        if (orderCommand && 'lines' in saved && Array.isArray(saved.lines))
+          return {...saved,lines:saved.lines.map(normalizeCustomerPoDate)} as T;
         return prior.rows[0].response as T;
       }
       const response = await execute(client);
@@ -358,8 +361,8 @@ export class DigitalProductionIdentityService {
     if (new Set(poKeys).size !== poKeys.length) fail("同一母单正式款号（PO）不能重复",400);
     for (const line of input.lines) if (new Set([line.formalPoNo,line.formalStyleNo,line.poNumber].map(digitalPoKey).filter(Boolean)).size > 1)
       fail("正式款号（PO）只能有一个有效值",400);
-    for (const line of input.lines) if (line.customerWarehouseArrivalDate!==undefined && line.deliveryDate!==undefined && line.deliveryDate!==null
-      && line.customerWarehouseArrivalDate!==line.deliveryDate) fail("客户交期不能互相矛盾",400);
+    for (const line of input.lines) if (line.customerDeliveryDate!==undefined && line.deliveryDate!==undefined && line.deliveryDate!==null
+      && line.customerDeliveryDate!==line.deliveryDate) fail("客户交期不能互相矛盾",400);
     return this.command(actor, sourceId ? `confirm-source:${sourceId}` : "direct-order", key, input, async client => {
       if(sourceId&&formalPoDateIssues(input.lines).length){
         const source=await this.visibleSource(client,actor,sourceId,true);
@@ -382,7 +385,7 @@ export class DigitalProductionIdentityService {
         if (source.design_style_no !== input.designStyleNo || (source.temporary_style_no ?? "") !== (input.temporaryStyleNo ?? "") || (source.customer_code && source.customer_code !== input.customerCode)) fail("下单资料与开发来源不一致");
         const existing = await client.query("SELECT production_order_id,creation_hash FROM digital_production_orders WHERE source_id=$1", [sourceId]);
         if (existing.rows[0]) {
-          if (existing.rows[0].creation_hash !== digest(input)) fail("该开发来源已确认下单，不能重复建立不同订单");
+          if (existing.rows[0].creation_hash !== digest(input) && existing.rows[0].creation_hash !== digest(previousOrderPayload(input))) fail("该开发来源已确认下单，不能重复建立不同订单");
           return this.readWith(client, actor, existing.rows[0].production_order_id);
         }
         const published=await developmentDocumentRow(client,sourceId);
@@ -494,7 +497,7 @@ export class DigitalProductionIdentityService {
     const row = await this.visibleOrder(client, actor, id);
     const lines = await client.query(`SELECT l.line_id AS "lineId",l.po_number AS "poNumber",l.formal_style_no AS "formalStyleNo",l.temporary_style_no AS "temporaryStyleNo",
       l.color,l.color_foreign AS "colorForeign",
-      l.customer_warehouse_arrival_date::text AS "customerWarehouseArrivalDate",l.factory_delivery_date::text AS "factoryDeliveryDate",
+      (CASE WHEN l.customer_date_version>0 THEN l.customer_delivery_date END)::text AS "customerDeliveryDate",l.factory_delivery_date::text AS "factoryDeliveryDate",
       l.customer_date_version AS "customerDateVersion",l.factory_date_version AS "factoryDateVersion",
       COALESCE(l.customer_date_source,'legacy_unregistered') AS "customerDateSource",
       COALESCE(l.factory_date_source,'legacy_unregistered') AS "factoryDateSource",

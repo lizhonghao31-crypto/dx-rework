@@ -162,11 +162,11 @@ const draft=(changes:Partial<OrderNumberContext>={}):NumberedDraftInput=>({
     expect(orderNumber).toBe('DEVWLH2027P07-001');
     const orderInput=DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'女装',designStyleNo:orderNumber,requiresColorMatching:false,
       salesYear:2028,salesSeries:'P03',orderDate:beijingCalendarDate(day),lines:[
-        {formalPoNo:'TEST-X1-WHITE',color:'白',customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:6}]},
-        {formalPoNo:'TEST-X1-BLACK',color:'黑',customerWarehouseArrivalDate:'2027-03-02',sizes:[{size:'M',quantity:4}]},
+        {formalPoNo:'TEST-X1-WHITE',color:'白',customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:6}]},
+        {formalPoNo:'TEST-X1-BLACK',color:'黑',customerDeliveryDate:'2027-03-02',sizes:[{size:'M',quantity:4}]},
       ]});
     await expect(service.createOrder(designer,orderInput,randomUUID())).rejects.toMatchObject({code:'23505'});
-    const missingLastDate={...orderInput,lines:[orderInput.lines[0]!,{...orderInput.lines[1]!,customerWarehouseArrivalDate:null}]};
+    const missingLastDate={...orderInput,lines:[orderInput.lines[0]!,{...orderInput.lines[1]!,customerDeliveryDate:null}]};
     await expect(service.createOrder(designer,missingLastDate,randomUUID(),saved.sourceId)).rejects.toMatchObject({statusCode:400,message:expect.stringContaining('PO 2')});
     expect((await f.db.query('SELECT 1 FROM digital_production_orders WHERE source_id=$1',[saved.sourceId])).rowCount).toBe(0);
     const order=await service.createOrder(designer,orderInput,randomUUID(),saved.sourceId);
@@ -286,7 +286,7 @@ const draft=(changes:Partial<OrderNumberContext>={}):NumberedDraftInput=>({
       const price=await new PatternRoomPriceService(f.db).quote(manager,'category',category);
       const document=await draftDocument(reservation.numbering);
       const order={...document.customerOrderDraft.order,orderDate:'2026-11-19',
-        lines:[{formalPoNo:'TEST-DEFERRED-APPROVAL-PO',color:'黑',customerWarehouseArrivalDate:'2026-11-20',sizes:[{size:'M',quantity:'2'}]}]};
+        lines:[{formalPoNo:'TEST-DEFERRED-APPROVAL-PO',color:'黑',customerDeliveryDate:'2026-11-20',sizes:[{size:'M',quantity:'2'}]}]};
       const sheet=await forms.save(designer,sourceId,{expectedVersion:0,document:{...document,patternCategoryId:category,
         customerOrderDraft:{withOrder:true,stage:'formal',order},productionPlanning:{craftSteps:[],preshrink:false}}},randomUUID());
       expect(sheet).toMatchObject({firstPublishNumbering:true,orderTimeEnabled:true,numberedIdentity:{orderNumber:null}});
@@ -308,7 +308,7 @@ const draft=(changes:Partial<OrderNumberContext>={}):NumberedDraftInput=>({
       expect(applied).toMatchObject({state:'applied',result:{orderId:expect.any(String)}});
       expect(await requests.apply(manager,pending.requestId,input,key)).toEqual(applied);
       const order=await service.read(manager,applied.result!.orderId!);
-      expect(order).toMatchObject({sourceId,customerCode:'PD',designStyleNo:expect.stringMatching(/^PDMLH2027P03-\d+$/),lines:[{formalPoNo:'TEST-DEFERRED-APPROVAL-PO',customerWarehouseArrivalDate:'2026-11-20'}]});
+      expect(order).toMatchObject({sourceId,customerCode:'PD',designStyleNo:expect.stringMatching(/^PDMLH2027P03-\d+$/),lines:[{formalPoNo:'TEST-DEFERRED-APPROVAL-PO',customerDeliveryDate:'2026-11-20'}]});
       expect(await forms.read(manager,sourceId)).toMatchObject({status:'published',numberedIdentity:{orderNumber:order.designStyleNo}});
       expect(await orderTimeCreated(f.db,{kind:'source',id:sourceId})).toMatchObject({at:approvedAt});
       expect(await orderTimeCreated(f.db,{kind:'order',id:order.productionOrderId})).toMatchObject({at:approvedAt});

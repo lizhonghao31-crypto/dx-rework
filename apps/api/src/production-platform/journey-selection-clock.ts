@@ -98,7 +98,7 @@ export function compileJourneySelectionClock(item:OrderJourney,untimed:OrderJour
   const partialDeliveryRisks=poDeliveryRisks(item.poDeliveryDates??[],day,{...delivery,finished:delivery.terminal??delivery.finished})
    .filter(risk=>risk.kind!=='sample'||!delivery.sentLineIds.includes(risk.lineId)).map(risk=>({nodeKey:risk.nodeKey,risk:risk.risk,lineId:risk.lineId}));
   if(!delivery.finished||delivery.terminal===false){
-   for(const line of item.poDeliveryDates??[]){dateBoundary(line.customerWarehouseArrivalDate);if(!delivery.factoryFinished)dateBoundary(line.factoryDeliveryDate);if(!delivery.sampleFinished&&!delivery.sentLineIds.includes(line.lineId))dateBoundary(line.sampleTargetDate);}
+   for(const line of item.poDeliveryDates??[]){dateBoundary(line.customerDeliveryDate);if(!delivery.factoryFinished)dateBoundary(line.factoryDeliveryDate);if(!delivery.sampleFinished&&!delivery.sentLineIds.includes(line.lineId))dateBoundary(line.sampleTargetDate);}
    dateBoundary(projected.supervision?.customerReminderDate);
   }
   if(inputs.fixedSchedule)reconsider(nextFixedScheduleClassification(inputs.fixedSchedule,at));

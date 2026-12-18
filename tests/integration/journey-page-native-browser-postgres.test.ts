@@ -120,7 +120,7 @@ if(process.env.DX_JOURNEY_SCALE&&!['1000','5000'].includes(process.env.DX_JOURNE
       const order=(await identities.createOrder(root,DigitalOrderCreateSchema.parse({
         customerCode:'PD',productGroup:'男装',designStyleNo:`TEST-COCKPIT-BATCH-${index}`,orderDate:businessNow().toISOString().slice(0,10),
         primaryMerchandiserId:primary.actorId,lines:[{formalPoNo:`TEST-BATCH-PO-${index}`,color:'黑',
-          customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:20}]}]
+          customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:20}]}]
       }),randomUUID()));
       await instructions.save(primary,order.productionOrderId,{expectedVersion:0,orderVersion:order.version,document:{
         ...initialInstruction(),styleName:'TEST 批量制单',category:'上衣',date:businessNow().toISOString().slice(0,10),preshrink:'无需预缩',
@@ -216,7 +216,7 @@ if(process.env.DX_JOURNEY_SCALE&&!['1000','5000'].includes(process.env.DX_JOURNE
   const created=await h.runInScene(()=>new DigitalProductionIdentityService(fixture.db,true).createOrder(fixture.root,DigitalOrderCreateSchema.parse({
     customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:'2026-11-07',primaryMerchandiserId:actor.actorId,
     lines:['黑','白'].map((color,index)=>({formalPoNo:style+'-'+(index+1),color,
-      customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:2}]}))
+      customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:2}]}))
   }),randomUUID()));
   const orderId=created.productionOrderId;
   const task=(await fixture.db.query<{task_id:string}>(
@@ -285,7 +285,7 @@ if(process.env.DX_JOURNEY_SCALE&&!['1000','5000'].includes(process.env.DX_JOURNE
   const f=h.fixture,actor=f.people.merchandiser!,style='TEST-SHIP-TASK-HISTORY-'+randomUUID();
   const mother=await h.runInScene(async()=>new DigitalProductionIdentityService(f.db,true).createOrder(f.root,DigitalOrderCreateSchema.parse({
    customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:'2026-11-07',primaryMerchandiserId:actor.actorId,
-   lines:[{formalPoNo:style,color:'黑',customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}]
+   lines:[{formalPoNo:style,color:'黑',customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}]
   }),randomUUID()));
   const id=(await f.db.query<{task_id:string}>(
    "SELECT task_id FROM digital_production_task_access WHERE production_order_id=$1 AND task_kind='bulk_ship_sample'",

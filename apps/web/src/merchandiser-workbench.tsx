@@ -92,7 +92,7 @@ function OriginalWorkSummary({action}:{action:OpenAction}){
   <p>跟单 {journey?.merchandisers?.map(person=>person.name).join('、')||row.responsibleName||'待核'} · 工厂 {row.factory??'待核'}</p>
   <p>PO {po.join('、')||'待核'} · 原交期 {journey?.deliveryDate??'未登记'} · 原期限 {row.dueAt?new Date(row.dueAt).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'}):'未记录'}</p>
   {journey?.poDeliveryDates?.length?<ul aria-label="本单各 PO 原交期">{journey.poDeliveryDates.map(po=><li key={po.lineId}>
-   {po.poNumber??'PO 待核'} · 客户入仓 {po.customerWarehouseArrivalDate??'未登记'} · 加工厂交货 {po.factoryDeliveryDate??'未登记'}</li>)}</ul>:null}
+   {po.poNumber??'PO 待核'} · 客户交期 {po.customerDeliveryDate??'未登记'} · 加工厂交货 {po.factoryDeliveryDate??'未登记'}</li>)}</ul>:null}
  </section>;
 }
 /** A second view of original orders, not a fifth todo state and never a new

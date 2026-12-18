@@ -3,7 +3,7 @@ import { DigitalOrderCreateSchema, type DigitalOrderInput } from "@dx-rework/con
 import { DevelopmentDocumentSchema, developmentPublishErrors } from "@dx-rework/contracts/digital-development";
 import { developmentOrderInput, developmentQuantityError, developmentQuantityTotal, editableDevelopmentOrder, initialDevelopmentDocument, removeDevelopmentSize } from "../../apps/web/src/digital-development-editing.js";
 
-const order = (): DigitalOrderInput => ({customerCode:"TEST",designStyleNo:"TEST-STYLE",temporaryStyleNo:"TEST-TEMP",productGroup:"男装",orderDate:"2026-10-10",contractDeliveryDate:null,lines:[{formalPoNo:"TEST-PO",poNumber:null,formalStyleNo:null,temporaryStyleNo:null,color:"黑",colorForeign:null,deliveryDate:null,customerWarehouseArrivalDate:"2026-11-10",sizes:[{size:"M",quantity:1}]}]});
+const order = (): DigitalOrderInput => ({customerCode:"TEST",designStyleNo:"TEST-STYLE",temporaryStyleNo:"TEST-TEMP",productGroup:"男装",orderDate:"2026-10-10",contractDeliveryDate:null,lines:[{formalPoNo:"TEST-PO",poNumber:null,formalStyleNo:null,temporaryStyleNo:null,color:"黑",colorForeign:null,deliveryDate:null,customerDeliveryDate:"2026-11-10",sizes:[{size:"M",quantity:1}]}]});
 describe("creation quantity buffers and development matrix", () => {
   it("keeps whole deletion empty, accepts replacement and parses pasted leading zeroes only on submission", () => {
     const draft=editableDevelopmentOrder(order());
@@ -39,9 +39,9 @@ describe("creation quantity buffers and development matrix", () => {
   });
   it("preserves two independent PO identities, colours, quantities and dates with an optional line temporary override", () => {
     const draft=editableDevelopmentOrder(order());
-    draft.lines.push({...draft.lines[0]!,formalPoNo:"TEST-PO2",temporaryStyleNo:"TEST-OTHER",color:"白",customerWarehouseArrivalDate:"2026-11-20",sizes:[{size:"L",quantity:"250"}]});
+    draft.lines.push({...draft.lines[0]!,formalPoNo:"TEST-PO2",temporaryStyleNo:"TEST-OTHER",color:"白",customerDeliveryDate:"2026-11-20",sizes:[{size:"L",quantity:"250"}]});
     const parsed=DigitalOrderCreateSchema.parse(developmentOrderInput(draft));
-    expect(parsed.lines.map(line=>[line.formalPoNo,line.temporaryStyleNo,line.color,line.customerWarehouseArrivalDate,line.sizes[0]!.quantity])).toEqual([["TEST-PO","TEST-TEMP","黑","2026-11-10",1],["TEST-PO2","TEST-OTHER","白","2026-11-20",250]]);
+    expect(parsed.lines.map(line=>[line.formalPoNo,line.temporaryStyleNo,line.color,line.customerDeliveryDate,line.sizes[0]!.quantity])).toEqual([["TEST-PO","TEST-TEMP","黑","2026-11-10",1],["TEST-PO2","TEST-OTHER","白","2026-11-20",250]]);
     expect(initialDevelopmentDocument().quantity).toBeNull();
   });
   it("removes exactly the chosen column without mutating the previous version or losing raw units and fractions", () => {

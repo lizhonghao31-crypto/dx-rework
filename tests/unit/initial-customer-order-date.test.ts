@@ -19,7 +19,7 @@ describe("first confirmed customer-order calendar",()=>{
   expect(initialCustomerDateErrors([{deliveryDate:'2026-11-13'},{deliveryDate:'2026-11-14'},{deliveryDate:'2026-11-15'}],minimumInitialCustomerDate(new Date('2026-10-15T00:00:00Z')))).toHaveLength(1);
  });
  it("locates each invalid PO and accepts the boundary; does not validate factory or sample dates",()=>{
-  expect(initialCustomerDateErrors([{customerWarehouseArrivalDate:"2026-06-01"},{deliveryDate:"2026-05-28"},{customerWarehouseArrivalDate:null}],"2026-06-01")).toEqual([
+  expect(initialCustomerDateErrors([{customerDeliveryDate:"2026-06-01"},{deliveryDate:"2026-05-28"},{customerDeliveryDate:null}],"2026-06-01")).toEqual([
    "PO 2 客户交期须填写 2026-06-01 或之后的日期（不足30自然日须老板或Root特批）",
    "PO 3 客户交期须填写 2026-06-01 或之后的日期（不足30自然日须老板或Root特批）",
   ]);
@@ -36,9 +36,9 @@ it("keeps legacy-only PO drafts editable without writing a second date or revivi
  const old={deliveryDate:'2027-01-01',color:'蓝',sizes:[{size:'S',quantity:1}]};
  expect(customerPoDate(old)).toBe('2027-01-01');
  const normalized=normalizeCustomerPoDate(old);
- expect(normalized).toEqual({customerWarehouseArrivalDate:'2027-01-01',color:'蓝',sizes:old.sizes});
- expect(customerPoDate({...old,customerWarehouseArrivalDate:null})).toBeNull();
- expect(customerPoDate({...old,customerWarehouseArrivalDate:'2027-03-01'})).toBe('2027-03-01');
- expect(PoSchema.safeParse({...old,customerWarehouseArrivalDate:'2027-03-01'}).success).toBe(false);
+ expect(normalized).toEqual({customerDeliveryDate:'2027-01-01',color:'蓝',sizes:old.sizes});
+ expect(customerPoDate({...old,customerDeliveryDate:null})).toBeNull();
+ expect(customerPoDate({...old,customerDeliveryDate:'2027-03-01'})).toBe('2027-03-01');
+ expect(PoSchema.safeParse({...old,customerDeliveryDate:'2027-03-01'}).success).toBe(false);
  expect(PoSchema.parse(normalized)).not.toHaveProperty('deliveryDate');
 });

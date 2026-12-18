@@ -38,7 +38,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  it('keeps 80 through a new empty batch, then100 and a Root decrease90 in all original readers, without inventing A',async()=>{
   const scene=await f.scene('2026-11-09T08:00:00+08:00'),run=<T>(work:()=>Promise<T>)=>f.runtime.run(scene,f.root,work);
   const made=await run(ready),identity=new DigitalProductionIdentityService(f.db,true),order=await run(()=>identity.read(f.root,made.id));
-  const filters=DeliveryCalendarFiltersSchema.parse({search:order.designStyleNo}),due=order.lines[0]!.customerWarehouseArrivalDate!,calendar=new DeliveryCalendarQuery(f.db);
+  const filters=DeliveryCalendarFiltersSchema.parse({search:order.designStyleNo}),due=order.lines[0]!.customerDeliveryDate!,calendar=new DeliveryCalendarQuery(f.db);
   const day=()=>calendar.day(f.root,filters,due);
   const before=await run(day);expect(before.items[0]!.rawPackedQty).toBe(0);expect(before.daySummary.pendingQty).toBe(100);
   expect((await f.db.query('SELECT count(*)::int n FROM receiving_packing_revisions')).rows[0]!.n).toBe(0);
@@ -115,13 +115,13 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await f.db.query("INSERT INTO digital_production_child_lines(module,child_id,child_line_key,production_order_id,line_id) VALUES('cutting',$1,'TEST-ambiguous-scope',$2,$3)",[second,made.id,order.lines[0]!.lineId]);
   const sheet=await run(()=>closure.read(f.root,made.id));expect(sheet.lines).toHaveLength(2);expect(sheet.lines.reduce((n,line)=>n+line.orderedQuantity,0)).toBe(200);
   expect(sheet.lines[0]).toMatchObject({cutScope:'unresolved',cuttingId:null,packingQuantity:null,actualQuantity:100});expect(sheet.outstanding.join('；')).toContain('原开裁范围尚不能唯一对应本PO');
-  const filters=DeliveryCalendarFiltersSchema.parse({search:order.designStyleNo}),day=await run(()=>new DeliveryCalendarQuery(f.db).day(f.root,filters,order.lines[0]!.customerWarehouseArrivalDate!));
+  const filters=DeliveryCalendarFiltersSchema.parse({search:order.designStyleNo}),day=await run(()=>new DeliveryCalendarQuery(f.db).day(f.root,filters,order.lines[0]!.customerDeliveryDate!));
   expect(day.total).toBe(2);expect(day.daySummary).toMatchObject({orderedQty:200,packedQty:null,unknownQuantityPoCount:1});
   expect(day.items.find(row=>row.lineId===order.lines[0]!.lineId)!.rawPackedQty).toBeNull();expect(day.items.find(row=>row.lineId===order.lines[1]!.lineId)!.rawPackedQty).toBe(0);
  });
  it('proves native no-cut/no-receipt zero without a packing revision and keeps a matching unconfirmed legacy source unknown',async()=>{
   const scene=await f.scene('2026-11-12T08:00:00+08:00'),run=<T>(work:()=>Promise<T>)=>f.runtime.run(scene,f.root,work),po='TEST-ZERO-'+randomUUID();
-  const made=await run(()=>new DigitalProductionIdentityService(f.db,true).createOrder(f.root,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:'TEST-ZERO-'+randomUUID(),orderDate:'2026-11-12',primaryMerchandiserId:f.people.merchandiser!.actorId,lines:[{formalPoNo:po,color:'蓝',customerWarehouseArrivalDate:'2027-02-01',sizes:[{size:'M',quantity:2}]}]}),randomUUID()));
+  const made=await run(()=>new DigitalProductionIdentityService(f.db,true).createOrder(f.root,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:'TEST-ZERO-'+randomUUID(),orderDate:'2026-11-12',primaryMerchandiserId:f.people.merchandiser!.actorId,lines:[{formalPoNo:po,color:'蓝',customerDeliveryDate:'2027-02-01',sizes:[{size:'M',quantity:2}]}]}),randomUUID()));
   const count=Number((await f.db.query('SELECT count(*)::int n FROM receiving_packing_revisions')).rows[0]!.n),calendar=new DeliveryCalendarQuery(f.db),filters=DeliveryCalendarFiltersSchema.parse({search:made.designStyleNo});
   const day=await run(()=>calendar.day(f.root,filters,'2027-02-01'));expect(day.items[0]).toMatchObject({orderedQty:2,packedQty:0,pendingQty:2,packingRevision:null});
   expect((await run(()=>closure.read(f.root,made.productionOrderId))).collection).toMatchObject({shipmentQuantity:0,shipmentStatus:'尚无装箱记录'});
@@ -162,7 +162,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(sheet.stage).toBe('等待回货与装箱');expect(sheet.outstanding.join('；')).toContain('有效合格3');
   expect(sheet.collection!.shipmentQuantity).toBeNull();expect(packingSlaEvidence(sheet).facts['garment_packing:'+line.lineId]?.businessCompleted).toBe(false);
   const identity=await run(()=>new DigitalProductionIdentityService(f.db,true).read(f.root,made.id));
-  const calendar=new DeliveryCalendarQuery(f.db),filters=DeliveryCalendarFiltersSchema.parse({search:identity.designStyleNo}),due=identity.lines[0]!.customerWarehouseArrivalDate!;
+  const calendar=new DeliveryCalendarQuery(f.db),filters=DeliveryCalendarFiltersSchema.parse({search:identity.designStyleNo}),due=identity.lines[0]!.customerDeliveryDate!;
   const day=await run(()=>calendar.day(f.root,filters,due));expect(day.items[0]).toMatchObject({rawPackedQty:4,effectivePackedQty:null,packedQty:null,pendingQty:null,riskStatus:'unknown'});
   expect(day.daySummary).toMatchObject({orderedQty:4,packedQty:null,pendingQty:null,unknownQuantityPoCount:1});
   expect((await run(()=>readPackingQualityCoverage(f.db,[made.id]))).get(line.lineId)).toEqual({received:4,inspected:4,qualified:3});

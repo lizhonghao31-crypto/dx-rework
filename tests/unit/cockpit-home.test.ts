@@ -65,7 +65,7 @@ it("renders the eight approved columns and never substitutes old 80% for unavail
 it("keeps a real zero distinct from unavailable progress and uses the server's main state",()=>{
   const o=order([node("local-risk",{risks:["overdue"]})]);o.display={ruleVersion:"cockpit-display-v1",mainState:"active",earliestShipmentDate:"2026-11-30",missingShipmentDates:0,closedAt:null,actualRatio:0,actualLabel:"0.0%",awaitingClosure:false,stages:[],timeRatio:null,timeLabel:"时间规则待完善"};
   o.lines=[{id:'TEST line',po:'TEST-PO',color:'黑',formalStyleNo:null,temporaryStyleNo:null,orderedQuantity:1}];
- o.poDeliveryDates=[{lineId:'TEST line',customerWarehouseArrivalDate:'2026-11-30'} as NonNullable<OrderJourney['poDeliveryDates']>[number]];
+ o.poDeliveryDates=[{lineId:'TEST line',customerDeliveryDate:'2026-11-30'} as NonNullable<OrderJourney['poDeliveryDates']>[number]];
   o.visualProgress=visual(0);o.visualProgress.expected={at:'2026-11-30',precision:'date',quality:'recorded',status:'complete',covered:1,total:1,reasons:[]};
   const html=renderToStaticMarkup(createElement(CockpitHome,{data:{ruleVersion:"journey-v2.0",asOf:"2026-10-19T00:00:00Z",page:1,pageSize:15,total:1,summary:{all:1,active:1,dueSoon:0,overdue:0,blocked:0,completed:0},items:[o]},error:"",context:JourneyReturnContextSchema.parse({scope:"production"}),onChange(){}}));
   expect(html).toContain('aria-valuenow="0"');expect(html).toContain('title="0%"');expect(html).toContain("cockpit-home-order-state is-active");expect(html).toContain('dx-badge--danger">逾期');expect(html).toContain('2026-11-30');expect(html).not.toContain('2026-11-30 00:00');expect(html).toContain("未上传款图");

@@ -114,7 +114,7 @@ export function journeyVisualProgress(order: OrderJourney, asOf: string): Journe
   const completed=fixed?.durationSummary.deliveryCompletedAt;
   const actual = fixed?completed&&completed.precision!=='unknown'?{at:completed.precision==='date'?completed.date:completed.at,precision:completed.precision,quality:'recorded' as const,status:'complete' as const,covered:fixed.scopes.length,total:fixed.scopes.length,reasons:[]}:unknownDate():copyDate(dates?.overall.actual);
   const startedAt = fixed?fixed.durationSummary.actualStart.precision==='instant'?fixed.durationSummary.actualStart.at:null:observed && !unknownStages ? recordedStart(rows, nodes, asOf) : null;
-  const committed=deliveryDates??order.poDeliveryDates?.map(line=>line.customerWarehouseArrivalDate)??[];
+  const committed=deliveryDates??order.poDeliveryDates?.map(line=>line.customerDeliveryDate)??[];
   const delivery:JourneyBusinessDate=committed.length&&committed.length===order.lines.length&&committed.every(Boolean)?{at:[...committed].sort().at(-1)!,precision:'date',quality:'recorded',status:'complete',covered:committed.length,total:committed.length,reasons:[]}:unknownDate();
   const stopped=['completed','closed','cancelled'].includes(order.display?.mainState??'');
   const observation=fixed?fixed.durationSummary.observationAt??'':stopped?order.display?.closedAt??(actual.precision==='instant'?actual.at:null)??'':asOf;

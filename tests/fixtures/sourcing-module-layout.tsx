@@ -23,7 +23,7 @@ const productionPrices = reference ? prices.map((p,i)=>({...p,unitPrice:`${37+i}
 const baseItem = SourcingCaseSummarySchema.parse({
   sourcingCaseId: id(100), erpOrderId: "FIXTURE-100", erpOrderNo: "合成订单-100", styleNo: reference ? "模拟款号-DX秋冬轻户外双层防风长款连帽抽绳女装系列-2026-A01" : "TEST-DX-2026-秋季外套-01", laneKey: "garment_processing",
   gender: "女装", styleName: "合成款式", orderQuantity: reference ? 1950 : 3000,
-  lineItems: prices.map((p, i) => ({ position: p.position, lineId:id(300+i), customerWarehouseArrivalDate:i===2?null:"2027-01-15", factoryDeliveryDate:i===2?null:"2026-12-28", proposedFactoryDeliveryDate:i===2?null:"2026-12-28", styleNo: reference ? `MOCK-PO-2610${i+1}` : `DX-2026-秋季长款号-${i + 1}-SAMPLE`, alternateStyleNo: reference ? `模拟代用-0${i+1}` : null, color: reference ? ["墨绿色","雾霾蓝","暖沙色","米白色","深石灰","陶土棕"][i] : i ? "蓝色" : "白色", quantity: p.quantity, externalUnitPrice: p.unitPrice, legacy: false })),
+  lineItems: prices.map((p, i) => ({ position: p.position, lineId:id(300+i), customerDeliveryDate:i===2?null:"2027-01-15", factoryDeliveryDate:i===2?null:"2026-12-28", proposedFactoryDeliveryDate:i===2?null:"2026-12-28", styleNo: reference ? `MOCK-PO-2610${i+1}` : `DX-2026-秋季长款号-${i + 1}-SAMPLE`, alternateStyleNo: reference ? `模拟代用-0${i+1}` : null, color: reference ? ["墨绿色","雾霾蓝","暖沙色","米白色","深石灰","陶土棕"][i] : i ? "蓝色" : "白色", quantity: p.quantity, externalUnitPrice: p.unitPrice, legacy: false })),
   daxingUnitPrice: "20.0000", estimatedCutPieceSendDate: "2026-09-10", deliveryDate: "2026-09-15", processDescription: null, processes: ["合成缝制"],
   status: finance ? "pending_finance_reconciliation" : "pending_owner_approval", version: 4, createdBy: id(1), createdAt: now, updatedAt: now,
   ieQuote: { sourcingIeQuoteId: id(2), quoteVersion: 1, unitPrice: "12.3000", quantity: reference ? 1950 : 3000, totalAmount: reference ? "75950.00" : "39900.00", linePrices: prices, quoteReason: "合成逐款报价", quotedBy: id(1), quotedAt: now },
@@ -39,7 +39,7 @@ const defaultItem = SourcingCaseSummarySchema.parse({...baseItem,merchandiserNam
 });
 // Visible fields mirror the supplied screenshot; undisclosed fields remain valid synthetic TEST data.
 const deployed = params.get("variant") === "deployed";
-const comparisonLines = [{ ...baseItem.lineItems[0]!, styleNo:"TEST-PO-C01-P01", quantity:5, customerWarehouseArrivalDate:"2026-12-01", factoryDeliveryDate:"2026-11-20", proposedFactoryDeliveryDate:"2026-11-20" }];
+const comparisonLines = [{ ...baseItem.lineItems[0]!, styleNo:"TEST-PO-C01-P01", quantity:5, customerDeliveryDate:"2026-12-01", factoryDeliveryDate:"2026-11-20", proposedFactoryDeliveryDate:"2026-11-20" }];
 const comparisonPrices = [{ ...prices[0]!, quantity:5, unitPrice:"10.0000", totalAmount:"50.00" }];
 const item = deployed ? SourcingCaseSummarySchema.parse({ ...defaultItem,
   styleNo:"TEST-UX-20261016-V3-C01-P01", gender:"男装", styleName:"TEST 单PO基础T恤", merchandiserName:"[UAT] 订单跟单",
@@ -73,7 +73,7 @@ if(path.endsWith("auth/me"))return Response.json({status:"authorized",user});
 if(path.includes("/history/")){
  if(params.get("variant")==="missing"||role==="denied")return Response.json({error:{message:"TEST no historical access"}},{status:params.get("variant")==="missing"?404:403});
  const older=new URL(path,location.origin).searchParams.get("entryId")===oldEntry.entryId;
- const snapshot={...item,lineItems:item.lineItems.map(line=>{const historicalLine={...line};delete historicalLine.customerWarehouseArrivalDate;return historicalLine;}),styleNo:older?"TEST 历史款号V1":item.styleNo,decision:item.decision?{...item.decision,supplierName:older?"TEST 历史加工厂V1":"TEST 当时加工厂"}:null};
+ const snapshot={...item,lineItems:item.lineItems.map(line=>{const historicalLine={...line};delete historicalLine.customerDeliveryDate;return historicalLine;}),styleNo:older?"TEST 历史款号V1":item.styleNo,decision:item.decision?{...item.decision,supplierName:older?"TEST 历史加工厂V1":"TEST 当时加工厂"}:null};
  return Response.json(SourcingNodeHistorySchema.parse({item:snapshot,node,entry:older?oldEntry:entry,versions:[oldEntry,entry],relatedEntries:[],attachments,notices:[],contractReference:node==="finance"?"TEST-HISTORY-CONTRACT":null}));
 }
 if(path.endsWith("/attachments"))return Response.json({items:attachments});

@@ -46,7 +46,7 @@ export async function currentTaskPlanFixture(f:Awaited<ReturnType<typeof busines
    const identity=new DigitalProductionIdentityService(f.db,true),forms=new DigitalDevelopmentService(f.db,true,native);
    const style='TEST-CURRENT-P-'+randomUUID(),source=await identity.createSource(f.root,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
    const ordering=InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:'2026-11-17',contractDeliveryDate:'2027-03-01',requiresColorMatching:false,salesYear:2027,salesSeries:'P03',
-    lines:[{formalPoNo:style,color:'黑',deliveryDate:null,customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:'2'}]}]});
+    lines:[{formalPoNo:style,color:'黑',deliveryDate:null,customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:'2'}]}]});
    const developmentDocument=DevelopmentDocumentSchema.parse({documentFormatVersion:2,sizeQuantities:[1],template:'上衣',quantity:1,sampleSize:'M',orderDate:null,returnDate:'2027-03-01',unit:'cm',sizes:['M'],measurements:[{name:'胸围',values:['50']}],
     interlining:'',placketInterlining:'',sewingThread:'',buttonholeThread:'',stitchDensity:'',washingIroning:'',packaging:'',formalSizes:'',casualSizes:'',mainLabel:false,mainLabelMethod:'',sizeLabel:false,careLabel:false,instructions:'TEST real original task current plan',craft:options?.craft??'无',washing:'免洗',
     productionPlanning:{craftSteps:[],preshrink:false},customerOrderDraft:{withOrder:options?.withOrder!==false,stage:'formal',order:ordering},

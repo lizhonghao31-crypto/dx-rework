@@ -68,7 +68,7 @@ export class SlaOrderService {
       const wash = document?.document?.washing;
       washing = wash === "免洗" ? "no" : wash === "内洗" || wash === "外洗" ? "yes" : "unknown";
     }
-    const lines = (await client.query("SELECT line_id,customer_warehouse_arrival_date::text AS customer_date,factory_delivery_date::text AS factory_date FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position", [orderId])).rows;
+    const lines = (await client.query("SELECT line_id,(CASE WHEN customer_date_version>0 THEN customer_delivery_date END)::text AS customer_date,factory_delivery_date::text AS factory_date FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position", [orderId])).rows;
     for (const line of lines) {
       if (line.customer_date) anchors[`customer_shipping_date:${line.line_id}`] = { precision: "date", value: line.customer_date, source: `po:${line.line_id}:customer_date` };
       if (line.factory_date) anchors[`factory_delivery_date:${line.line_id}`] = { precision: "date", value: line.factory_date, source: `po:${line.line_id}:factory_date` };

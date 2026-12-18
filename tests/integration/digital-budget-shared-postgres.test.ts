@@ -59,7 +59,7 @@ const url=process.env.TEST_DATABASE_URL;
  afterAll(async()=>{await database.end();await releaseOwnedPostgresSchema(admin,schema);await admin.end();});
  const document:BudgetDocument={fabricType:'针织',productCategory:'上衣',monthSeries:'',date:'2026-10-23',currency:'人民币',rows:[],freight:'0',cm:'8',salePrice:'20',outsourcingScope:'车缝',outsourcingUnitPrice:'8',imageAttachmentIds:[]};
  const order=async()=>{
- const result=await identity.createOrder(actor(),DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:`TEST-BUDGET-${randomUUID()}`,orderDate:'2026-10-23',lines:[{color:'黑',customerWarehouseArrivalDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:5}]}]}),randomUUID());
+ const result=await identity.createOrder(actor(),DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:`TEST-BUDGET-${randomUUID()}`,orderDate:'2026-10-23',lines:[{color:'黑',customerDeliveryDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:5}]}]}),randomUUID());
  await database.query('UPDATE digital_production_orders SET primary_merchandiser_id=$2 WHERE production_order_id=$1',[result.productionOrderId,merch]);return result.productionOrderId;
  };
  it('shares one draft, rejects outsiders/designer publication, freezes at own merchandiser final publication with exact retry',async()=>{

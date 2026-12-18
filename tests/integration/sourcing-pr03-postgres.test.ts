@@ -3619,7 +3619,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     const order = await createOrder(designer, DigitalOrderCreateSchema.parse({
       customerCode: "PD", productGroup: "男装", designStyleNo: `${stylePrefix}-${randomUUID()}`,
       orderDate: "2026-09-01", contractDeliveryDate: "2026-11-20", primaryMerchandiserId: merchandiserId,
-      lines: [{ poNumber: `TEST-PO1-${designerId}`, color: "黑", customerWarehouseArrivalDate:"2026-11-20", sizes: [{ size: "M", quantity: 137 }] }, { poNumber: `TEST-PO2-${designerId}`, color: "白", customerWarehouseArrivalDate:secondCustomerDate, sizes: [{ size: "M", quantity: 63 }] }, ...(threePo?[{poNumber:`TEST-PO3-${designerId}`,color:"蓝",customerWarehouseArrivalDate:"2026-11-20",sizes:[{size:"M",quantity:40}]}]:[])],
+      lines: [{ poNumber: `TEST-PO1-${designerId}`, color: "黑", customerDeliveryDate:"2026-11-20", sizes: [{ size: "M", quantity: 137 }] }, { poNumber: `TEST-PO2-${designerId}`, color: "白", customerDeliveryDate:secondCustomerDate, sizes: [{ size: "M", quantity: 63 }] }, ...(threePo?[{poNumber:`TEST-PO3-${designerId}`,color:"蓝",customerDeliveryDate:"2026-11-20",sizes:[{size:"M",quantity:40}]}]:[])],
     }), randomUUID());
     const bytes = await sharp({ create: { width: 2, height: 2, channels: 3, background: "white" } }).png().toBuffer();
     const imageId = randomUUID(), objectKey = `tests/p09/${imageId}.png`, sha256 = createHash("sha256").update(bytes).digest("hex");
@@ -4150,12 +4150,12 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     expect(current.content.terms.payment).toBe(revised.content.terms.payment);
     const afterJourney=await journeyQuery.read(root,id);
     expect(afterJourney.poDeliveryDates!.map(line=>line.factoryDeliveryDate)).toEqual(["2026-11-06","2026-11-09","2026-11-11"]);
-    expect(afterJourney.poDeliveryDates!.map(line=>[line.customerWarehouseArrivalDate,line.sampleTargetDate])).toEqual(Array(3).fill(["2026-11-20","2026-11-10"]));
+    expect(afterJourney.poDeliveryDates!.map(line=>[line.customerDeliveryDate,line.sampleTargetDate])).toEqual(Array(3).fill(["2026-11-20","2026-11-10"]));
     expect(afterJourney.poDeliveryDates!.map(line=>line.lineId)).toEqual(prepared.lineItems.map(line=>line.lineId));
     expect(afterJourney.progress).toEqual(beforeJourney.progress);
     const listed=(await service.listCases({...root,authorizationCapability:"sourcing:view",authorizationCapabilities:["sourcing:view"]},corrected.lineItems[0]!.styleNo!)).items.find(row=>row.sourcingCaseId===caseId)!;
-    expect(listed.lineItems.map(line=>[line.lineId,line.customerWarehouseArrivalDate,line.factoryDeliveryDate]))
-      .toEqual(afterJourney.poDeliveryDates!.map(line=>[line.lineId,line.customerWarehouseArrivalDate,line.factoryDeliveryDate]));
+    expect(listed.lineItems.map(line=>[line.lineId,line.customerDeliveryDate,line.factoryDeliveryDate]))
+      .toEqual(afterJourney.poDeliveryDates!.map(line=>[line.lineId,line.customerDeliveryDate,line.factoryDeliveryDate]));
 
     const clocks=(value:typeof afterJourney)=>value.stages.flatMap(stage=>stage.nodes).map(node=>[node.instanceId,node.enteredAt,node.expectedAt,node.actualAt,node.sla,node.completionResult]);
     expect(clocks(afterJourney)).toEqual(clocks(beforeJourney));
@@ -4163,7 +4163,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     expect(JSON.stringify(afterJourney.poDeliveryDates)).not.toMatch(/unitPrice|salePrice|completedQuantity|productionQuantity/);
     expect((await new DigitalCockpitQuery(database).list(root,{page:1,search:fixture.order.designStyleNo,stage:"bulk"})).items.find(row=>row.orderId===id)!.poDeliveryDates).toEqual(afterJourney.poDeliveryDates);
 
-    expect((await database.query("SELECT customer_warehouse_arrival_date::text AS customer,factory_delivery_date::text AS factory FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position",[id])).rows)
+    expect((await database.query("SELECT customer_delivery_date::text AS customer,factory_delivery_date::text AS factory FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position",[id])).rows)
       .toEqual(["2026-11-06","2026-11-09","2026-11-11"].map(factory=>({customer:"2026-11-20",factory})));
     expect((await database.query("SELECT * FROM sourcing_contract_documents WHERE sourcing_contract_document_id=$1",[original.sourcingContractDocumentId])).rows[0]).toEqual(originalRow);
     expect((await database.query("SELECT * FROM sourcing_approval_snapshots WHERE sourcing_approval_snapshot_id=$1",[original.sourcingApprovalSnapshotId])).rows[0]).toEqual(approvalRow);
@@ -4480,8 +4480,8 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     expect((await service.reviseStyles(primary,ready.caseId,input,key)).reused).toBe(true);
     const after=await identity.read(root,ready.id);
     expect(after.version).toBe(before.version+1);
-    expect(after.lines.map(line=>[line.lineId,line.poNumber,line.formalStyleNo,line.sizes,line.customerWarehouseArrivalDate,line.factoryDeliveryDate]))
-      .toEqual(before.lines.map((line,index)=>[line.lineId,changes[index]!.styleNo,changes[index]!.styleNo,line.sizes,line.customerWarehouseArrivalDate,line.factoryDeliveryDate]));
+    expect(after.lines.map(line=>[line.lineId,line.poNumber,line.formalStyleNo,line.sizes,line.customerDeliveryDate,line.factoryDeliveryDate]))
+      .toEqual(before.lines.map((line,index)=>[line.lineId,changes[index]!.styleNo,changes[index]!.styleNo,line.sizes,line.customerDeliveryDate,line.factoryDeliveryDate]));
     expect(revised.value.approvalSnapshot).toEqual(sourceBefore.approvalSnapshot);
     expect(await snapshot()).toEqual(factsBefore);
     const duplicateLines=changes.map(line=>({...line,styleNo:`${number}-DUP`}));
@@ -5373,8 +5373,8 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     const nativeOrder=await production.get(replacement,dispatched.productionId!);
     const productionDates=(await dashboard.detail(replacement,dispatched.productionId!)).detail.order.poDeliveryDates!;
     const journeyDates=(await new DigitalJourneyQuery(database).read(root,id)).poDeliveryDates!;
-    expect(productionDates.map(line=>[line.lineId,line.customerWarehouseArrivalDate,line.factoryDeliveryDate,line.sampleTargetDate]))
-      .toEqual(journeyDates.map(line=>[line.lineId,line.customerWarehouseArrivalDate,line.factoryDeliveryDate,line.sampleTargetDate]));
+    expect(productionDates.map(line=>[line.lineId,line.customerDeliveryDate,line.factoryDeliveryDate,line.sampleTargetDate]))
+      .toEqual(journeyDates.map(line=>[line.lineId,line.customerDeliveryDate,line.factoryDeliveryDate,line.sampleTargetDate]));
     expect(nativeOrder.lines.map(line=>[line.quantity,line.completedQuantity])).toEqual([[137,0],[63,0]]);
     expect(JSON.stringify(productionDates)).not.toMatch(/unitPrice|salePrice|completedQuantity|productionQuantity/);
     const productionDay=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -5945,7 +5945,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     expect(await currentVersion()).toBe(beforeVersion);expect(await todoRows()).toEqual(beforeCorrection);
     await access.setCustomerDefault(managerActor(),"PD",next);
     expect((await identity.read(rootActor(),id)).primaryMerchandiserId).toBe(merchandiserId);
-    const future=await identity.createOrder(fixture.designer,DigitalOrderCreateSchema.parse({customerCode:"PD",productGroup:"男装",designStyleNo:`TEST-DEFAULT-${randomUUID()}`,orderDate:"2026-10-08",lines:[{color:"黑",customerWarehouseArrivalDate:minimumInitialCustomerDate(),sizes:[{size:"M",quantity:1}]}]}),randomUUID());
+    const future=await identity.createOrder(fixture.designer,DigitalOrderCreateSchema.parse({customerCode:"PD",productGroup:"男装",designStyleNo:`TEST-DEFAULT-${randomUUID()}`,orderDate:"2026-10-08",lines:[{color:"黑",customerDeliveryDate:minimumInitialCustomerDate(),sizes:[{size:"M",quantity:1}]}]}),randomUUID());
     expect(future.primaryMerchandiserId).toBe(next);
     await access.assignMerchandiser(ownerActor(),id,next,beforeVersion);
     const moved=(await todoRows()).find(row=>row.todo_id===correction.todo_id)!;
@@ -6979,7 +6979,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     const old=(await contractService.getCurrent(rootActor(),id)).item!;
     await service.recordFinanceReconciliation(financeActor(),id,{result:"match"},randomUUID());
     const history=(await database.query("SELECT * FROM sourcing_finance_reconciliations WHERE sourcing_case_id=$1",[id])).rows;
-    const poDates=async()=>(await database.query("SELECT line_id,factory_delivery_date::text AS factory,customer_warehouse_arrival_date::text AS customer,factory_date_version FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position",[orderId])).rows;
+    const poDates=async()=>(await database.query("SELECT line_id,factory_delivery_date::text AS factory,customer_delivery_date::text AS customer,factory_date_version FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position",[orderId])).rows;
     const original=await poDates();
     await expect(service.requestFactoryChange(managerActor(),id,{supplierId:replacementFactoryId,unitPrice:"5.50",deliveryDate:"2026-11-21",changeReason:"TEST customer bounds"},randomUUID())).rejects.toMatchObject({statusCode:409});
     await service.requestFactoryChange(managerActor(),id,{supplierId:replacementFactoryId,unitPrice:"5.50",changeReason:"TEST omitted date keeps mixed PO"},randomUUID());

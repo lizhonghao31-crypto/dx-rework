@@ -29,7 +29,7 @@ const duration=(hours:number):OrderTimeRule=>({kind:'work',minutes:hours*60,cale
  const run=<T,>(action:()=>Promise<T>)=>f.runtime.run(scene,f.root,action);
  const tx=async<T,>(action:(client:PoolClient)=>Promise<T>)=>{const db=await f.db.connect();try{await db.query('BEGIN');const result=await action(db);await db.query('COMMIT');return result;}catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}};
  const make=(date='2027-03-01')=>new DigitalProductionIdentityService(f.db,true).createOrder(f.root,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:'TEST-R504-'+randomUUID(),orderDate:'2026-11-09',primaryMerchandiserId:f.people.merchandiser!.actorId,
-  lines:[0,1].map(index=>({formalPoNo:'TEST-R504-'+randomUUID(),color:index?'白':'黑',customerWarehouseArrivalDate:date,sizes:[{size:'M',quantity:10}]}))}),randomUUID());
+  lines:[0,1].map(index=>({formalPoNo:'TEST-R504-'+randomUUID(),color:index?'白':'黑',customerDeliveryDate:date,sizes:[{size:'M',quantity:10}]}))}),randomUUID());
  const value=(order:Awaited<ReturnType<typeof make>>):OrderTimeInput=>{
   const plan:FrozenOrderTimePlan={version:'order-time-plan-v1',revision:1,overrides:{},company:{version:'order-time-standard-v1',reference:'TEST explicit frozen original counterpart',revision:1,stageBufferMinutes:0,nodes:{a:duration(48),b:duration(48),packing:duration(24),printing:duration(24)}}};
   return {version:'order-time-input-v1',plan,route:{complete:true,missing:[]},work:order.lines.flatMap(line=>[

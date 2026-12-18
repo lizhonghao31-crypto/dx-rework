@@ -230,7 +230,7 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
      {key:'po',header:'PO',renderCell:line=>line.po??'未登记'},
      {key:'color',header:'颜色'},
      {key:'orderedQuantity',header:'数量',renderCell:line=>line.orderedQuantity.toLocaleString()},
-     {key:'deliveryDate',header:'客户交期',renderCell:line=>journey?.poDeliveryDates?.find(date=>date.lineId===line.id)?.customerWarehouseArrivalDate??'未登记'},
+     {key:'deliveryDate',header:'客户交期',renderCell:line=>journey?.poDeliveryDates?.find(date=>date.lineId===line.id)?.customerDeliveryDate??'未登记'},
     ]}/>}
    </div>:null}
   </header>

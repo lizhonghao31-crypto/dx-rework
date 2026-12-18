@@ -222,7 +222,7 @@ export class SlaCalculationService{
   if(selection.kind!=='order')throw new ApplicationError('VALIDATION_ERROR','此范围须选择有权正式订单，不能把开发来源当作大货实例',400);
   if(selection.round!==undefined)throw new ApplicationError('VALIDATION_ERROR','大货范围按当前真实采用关系读取，不接收开发轮次覆盖',400);
   const order=(await db.query('SELECT * FROM digital_production_orders WHERE production_order_id=$1',[selection.id])).rows[0]??digitalNotFound();
-  const lines=(await db.query('SELECT line_id,COALESCE(formal_style_no,po_number) AS po_number,color,customer_warehouse_arrival_date::text AS customer_date,factory_delivery_date::text AS factory_date FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position',[selection.id])).rows;
+  const lines=(await db.query('SELECT line_id,COALESCE(formal_style_no,po_number) AS po_number,color,(CASE WHEN customer_date_version>0 THEN customer_delivery_date END)::text AS customer_date,factory_delivery_date::text AS factory_date FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position',[selection.id])).rows;
   if(selection.poLineId&&!lines.some(l=>l.line_id===selection.poLineId))digitalNotFound();
   const read=await new SlaOrderService(this.database,{read:async()=>time}).readWithClient(actor,selection.id,db,{mode:'read_projection'});
   const conditions=emptyConditions(),anchors:Record<string,CalculationAnchor>={};

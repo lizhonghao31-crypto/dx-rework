@@ -13,7 +13,7 @@ const document=()=>({...initialDevelopmentDocument(),quantity:3,sizes:["M","L","
 describe("P03 per-size making quantities and frozen development date",()=>{
  it("uses one size matrix for making and keeps PO order quantities independent",()=>{
   const value=document();expect(DevelopmentDocumentSchema.safeParse(value).success).toBe(true);expect(developmentPublishErrors(value)).toEqual([]);expect(developmentMakingSizes(value)).toBe("M 2件 / L 1件");
-  const order=developmentOrderInput({customerCode:"TEST",designStyleNo:"TEST",temporaryStyleNo:null,productGroup:"男装",primaryMerchandiserId:null,orderDate:"2026-10-20",contractDeliveryDate:null,lines:[{formalPoNo:null,poNumber:null,formalStyleNo:null,temporaryStyleNo:null,color:"黑",colorForeign:null,deliveryDate:null,customerWarehouseArrivalDate:null,sizes:[{size:"M",quantity:"400"},{size:"L",quantity:"200"}]}]});expect(order.lines[0]!.sizes.reduce((n,item)=>n+item.quantity,0)).toBe(600);expect(value.quantity).toBe(3);
+  const order=developmentOrderInput({customerCode:"TEST",designStyleNo:"TEST",temporaryStyleNo:null,productGroup:"男装",primaryMerchandiserId:null,orderDate:"2026-10-20",contractDeliveryDate:null,lines:[{formalPoNo:null,poNumber:null,formalStyleNo:null,temporaryStyleNo:null,color:"黑",colorForeign:null,deliveryDate:null,customerDeliveryDate:null,sizes:[{size:"M",quantity:"400"},{size:"L",quantity:"200"}]}]});expect(order.lines[0]!.sizes.reduce((n,item)=>n+item.quantity,0)).toBe(600);expect(value.quantity).toBe(3);
  });
  it("allows blank draft values but refuses blank, all-zero, mismatch, downgrade and invalid numeric publication",()=>{
   const value=document();expect(DevelopmentDocumentSchema.safeParse({...value,sizeQuantities:[null,null,null]}).success).toBe(true);

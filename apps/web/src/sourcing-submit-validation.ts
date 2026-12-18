@@ -2,7 +2,7 @@ import { MAX_SOURCING_ATTACHMENTS, sourcingDatesValid, SOURCING_DATE_ORDER_ERROR
 import { isNewSourcingPrice, sourcingDecisionNeedsReason } from "./sourcing-price-presentation.js";
 import type { SubmissionIssue } from "./submission-validation.js";
 
-type Line = { styleNo: string; alternateStyleNo: string; color: string; quantity: string; factoryDeliveryDate?: string; customerWarehouseArrivalDate?: string | null };
+type Line = { styleNo: string; alternateStyleNo: string; color: string; quantity: string; factoryDeliveryDate?: string; customerDeliveryDate?: string | null };
 type Price = { position: number; unitPrice: string };
 export function validateSourcingCreate(input: {
   gender: string; styleName: string; estimatedCutPieceSendDate: string; deliveryDate: string; digitalPo?: boolean;
@@ -19,7 +19,7 @@ export function validateSourcingCreate(input: {
   input.lineItems.forEach((line, index) => {
     if (!line.styleNo.trim() && !line.alternateStyleNo.trim()) add(`style-${index}`, `第 ${index + 1} 行须填写正式款号或代用款号`);
     if(input.digitalPo && (!line.factoryDeliveryDate || !sourcingDatesValid(input.estimatedCutPieceSendDate,line.factoryDeliveryDate)
-      || line.customerWarehouseArrivalDate && line.factoryDeliveryDate>line.customerWarehouseArrivalDate))
+      || line.customerDeliveryDate && line.factoryDeliveryDate>line.customerDeliveryDate))
       add(`factory-date-${index}`,`第 ${index+1} 个 PO 请填写合法工厂交货日，不能早于裁片发出或晚于客户交期`);
     if (!line.color.trim()) add(`color-${index}`, `第 ${index + 1} 行请填写颜色`);
     if (!/^\d+$/.test(line.quantity) || Number(line.quantity) < 1 || Number(line.quantity) > 10_000_000) {

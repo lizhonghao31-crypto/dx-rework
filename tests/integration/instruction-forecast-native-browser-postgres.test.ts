@@ -223,8 +223,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    // missing at creation, never overwrite a real current date or its guard.
    const order=await historicalDigitalOrder(f.db,f.root,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',requiresColorMatching:false,
     designStyleNo:style,orderDate:'2026-11-17',primaryMerchandiserId:main.actorId,productionPlanning:{craftSteps:[],preshrink:false},lines:[
-     {formalPoNo:style+'-A',color:'黑',customerWarehouseArrivalDate:null,sizes:[{size:'M',quantity:2}]},
-     {formalPoNo:style+'-B',color:'白',customerWarehouseArrivalDate:'2027-03-03',sizes:[{size:'M',quantity:2}]},
+     {formalPoNo:style+'-A',color:'黑',customerDeliveryDate:null,sizes:[{size:'M',quantity:2}]},
+     {formalPoNo:style+'-B',color:'白',customerDeliveryDate:'2027-03-03',sizes:[{size:'M',quantity:2}]},
     ]}),{slaBeforePreparation:true,scenarioOwnedPreparation:true});
    const source=await identity.createSource(f.root,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
    const draft=await forms.save(f.root,source.sourceId,{expectedVersion:0,document:{...template,orderDate:null,returnDate:framework?null:'2027-03-03',files:[{attachmentId:await f.image(f.root),kind:'款图'}]}},randomUUID());

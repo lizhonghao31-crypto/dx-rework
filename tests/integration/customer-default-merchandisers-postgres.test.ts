@@ -47,7 +47,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  });
  it('copies every secondary to a new native order once and leaves earlier orders unchanged after defaults change',async()=>{
   await save([a.actor.actorId,b.actor.actorId]);const identity=new DigitalProductionIdentityService(f.db,true),designer=f.people['sample-designer']!;
-  const create=async()=>{const style='TEST-R5-SECONDARY-'+randomUUID();return identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:beijingCalendarDate(businessNow()),lines:[{formalPoNo:style,color:'黑',customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:1}]}]}),randomUUID());};
+  const create=async()=>{const style='TEST-R5-SECONDARY-'+randomUUID();return identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:beijingCalendarDate(businessNow()),lines:[{formalPoNo:style,color:'黑',customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:1}]}]}),randomUUID());};
   const first=await create(),read=async(id:string)=>(await f.db.query('SELECT user_id FROM digital_order_secondary_merchandisers WHERE production_order_id=$1 ORDER BY position',[id])).rows.map(row=>row.user_id);
   expect((await identity.slaPlan(f.root,first.productionOrderId)).status).toBe('planned');
   expect((await readOrderSecondaryMerchandisers(f.db,first.productionOrderId,true)).map(person=>person.id)).toEqual([f.people.merchandiser!.actorId,a.actor.actorId,b.actor.actorId]);

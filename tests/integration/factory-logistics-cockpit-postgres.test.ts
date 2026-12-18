@@ -476,7 +476,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await service.recordPacking({...f.root,authorizationCapability:'receiving:packing_manage'},
      {receivingBatchId:receipt.receivingBatchId,expectedVersion:current,expectedPackingRevisionId:null,packingQuantity:300,
       packingTime:{mode:'now'},packingAllocations:[{receiptId:receipt.receiptId,quantityVersion:qc.quantityVersion,quantity:300,packingTime:{mode:'now'}}]},randomUUID());
-    const po=(await f.db.query(`SELECT o.design_style_no AS style,p.customer_warehouse_arrival_date::text AS due FROM digital_production_orders o
+    const po=(await f.db.query(`SELECT o.design_style_no AS style,p.customer_delivery_date::text AS due FROM digital_production_orders o
      JOIN digital_production_po_lines p USING(production_order_id) WHERE o.production_order_id=$1`,[orderId])).rows[0]!;
     const result=await new DeliveryCalendarQuery(f.db).day(f.root,DeliveryCalendarFiltersSchema.parse({search:po.style}),po.due);
     expect(result.items).toHaveLength(1);

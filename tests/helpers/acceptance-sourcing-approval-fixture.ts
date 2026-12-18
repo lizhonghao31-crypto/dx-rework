@@ -71,7 +71,7 @@ export async function exerciseAcceptanceSourcingApproval(db:Pool,runtime:Accepta
   // initial quote/version with the historical manual-quote precondition.
   delete document.quotationMode;
   const saved=await forms.save(root,source.sourceId,{expectedVersion:0,document},randomUUID());await forms.publish(root,source.sourceId,saved.version,randomUUID());
-  const sourceRow=await forms.read(root,source.sourceId),order=await identity.createOrder(root,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:sourceRow.designStyleNo,orderDate:beijingCalendarDate(businessNow()),primaryMerchandiserId:people.merch!.actorId,lines:[{color:'黑',customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}]}),randomUUID(),source.sourceId),id=order.productionOrderId;
+  const sourceRow=await forms.read(root,source.sourceId),order=await identity.createOrder(root,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:sourceRow.designStyleNo,orderDate:beijingCalendarDate(businessNow()),primaryMerchandiserId:people.merch!.actorId,lines:[{color:'黑',customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}]}),randomUUID(),source.sourceId),id=order.productionOrderId;
   const budgetImageId=randomUUID(),budgetObjectKey=`TEST-owner-budget/${budgetImageId}`;
   await storage.writeImmutable(budgetObjectKey,bytes,{mimeType:'image/png',sha256});
   await db.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,'TEST-budget.png','image/png',$3,$4,$5,'ready',CURRENT_TIMESTAMP)",[budgetImageId,budgetObjectKey,bytes.length,sha256,root.actorId]);

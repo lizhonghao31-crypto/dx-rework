@@ -18,7 +18,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const style='TEST-PAGE-SOURCE-'+randomUUID();
   const target=await service.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',
     designStyleNo:style,orderDate:beijingCalendarDate(new Date()),primaryMerchandiserId:f.people.merchandiser!.actorId,
-    lines:[{formalPoNo:style,color:'黑',customerWarehouseArrivalDate:'2027-03-01',sizes:[{size:'M',quantity:1}]}]}),randomUUID());
+    lines:[{formalPoNo:style,color:'黑',customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:1}]}]}),randomUUID());
   // Historical identities predate the design-code registry. New creation
   // enforces uniqueness, but these old records can still be linked by ID.
   const ids=Array.from({length:31},()=>randomUUID());

@@ -690,5 +690,29 @@
     ],
     "onlineCompatible": false,
     "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0246_po_customer_delivery_date",
+    "checksum": "92432acaf6295c477f5a09096da99fb34056c5afab716b4b9e547a5dda4d0013",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "schema": "public",
+    "tables": [
+      "public.digital_production_po_lines",
+      "public.digital_po_date_changes"
+    ],
+    "triggerTables": [
+      "public.digital_production_po_lines",
+      "public.digital_po_date_changes"
+    ],
+    "functions": [
+      "public.guard_digital_po_date_change()",
+      "public.guard_digital_po_date_commit()",
+      "public.guard_digital_po_date_effective()"
+    ],
+    "languages": [
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
   }
 ]

@@ -198,7 +198,7 @@ flags AS (SELECT kind,id,bool_or(key='packing' AND state='completed' AND complet
   coalesce(flags.closed,false) AS closed,coalesce(flags.special_closed,false) AS "specialClosed",coalesce(flags.activated,false) AS activated,
   n."orderAccess" AND coalesce((n.facts->>'cancelled')::boolean,false) OR n.oid IS NULL AND n."sourceAccess" AND coalesce((n.facts->>'cancelled')::boolean,false) AS cancelled,
   CASE WHEN flags.closed OR flags.special_closed THEN n.facts->>'closedAt' END AS "closedAt",
-  (SELECT min(l.customer_warehouse_arrival_date)::text FROM digital_production_po_lines l WHERE n."orderAccess" AND l.production_order_id=n.oid) AS "earliestShipmentDate",
+  (SELECT min((CASE WHEN l.customer_date_version>0 THEN l.customer_delivery_date END))::text FROM digital_production_po_lines l WHERE n."orderAccess" AND l.production_order_id=n.oid) AS "earliestShipmentDate",
   CASE WHEN n.timing THEN n.frame->>'customerReminderDate' END AS reminder,
   CASE WHEN n.timing THEN n.frame->'schedule' END AS "scheduleSelection",
   CASE WHEN n.timing THEN coalesce(n.frame->'coverage','[]'::jsonb) ELSE '[{"key":"scope","message":"仅有本岗位节点权限，整单SLA未计入；已授权节点照常监督"}]'::jsonb END AS coverage,

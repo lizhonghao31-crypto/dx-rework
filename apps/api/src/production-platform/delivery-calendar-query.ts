@@ -61,7 +61,7 @@ export class DeliveryCalendarQuery{
    OR EXISTS(SELECT 1 FROM digital_bulk_dispatch d WHERE d.production_order_id=o.production_order_id AND d.warehouse_worker_id=$2)
    OR EXISTS(SELECT 1 FROM digital_preparation_responsibilities r WHERE ((r.resource_kind='order' AND r.resource_id=o.production_order_id) OR (r.resource_kind='source' AND r.resource_id=o.source_id)) AND (r.warehouse_worker_id=$2 OR r.color_confirmation_worker_id=$2))
    OR EXISTS(SELECT 1 FROM digital_qc_supervision_settings q WHERE q.production_order_id=o.production_order_id AND q.quality_lead_id=$2))
-   AND EXISTS(SELECT 1 FROM digital_production_po_lines p WHERE p.production_order_id=o.production_order_id AND (p.customer_warehouse_arrival_date IS NULL OR p.customer_warehouse_arrival_date BETWEEN $6::date AND $7::date))
+   AND EXISTS(SELECT 1 FROM digital_production_po_lines p WHERE p.production_order_id=o.production_order_id AND ((CASE WHEN p.customer_date_version>0 THEN p.customer_delivery_date END) IS NULL OR (CASE WHEN p.customer_date_version>0 THEN p.customer_delivery_date END) BETWEEN $6::date AND $7::date))
    ORDER BY o.production_order_id`,[...basicReadParameters(actor),range.from,range.to])).rows;
  }
  private async snapshot(actor:TrustedActorContext,filters:DeliveryCalendarFilters,coverage:DeliveryCoverage,snapshotId?:string,selectedDate?:string):Promise<BasisSnapshot>{

@@ -11,7 +11,7 @@ export function SourcingOrderDateFacts({item,historical=false,approvalProposedDa
   item:Pick<SourcingCaseSummary,"lineItems"|"deliveryDate">;historical?:boolean;approvalProposedDate?:string|null;
 }) {
   const hasPoDates = item.lineItems.length > 0 && item.lineItems.every(line => Boolean(line.lineId));
-  const customerDates = item.lineItems.map(line => line.customerWarehouseArrivalDate);
+  const customerDates = item.lineItems.map(line => line.customerDeliveryDate);
   const providedHistory = customerDates.filter((date): date is string | null => date !== undefined);
   const unavailableHistory = historical ? customerDates.length - providedHistory.length : 0;
   const customer = !hasPoDates ? "历史未维护" : unavailableHistory

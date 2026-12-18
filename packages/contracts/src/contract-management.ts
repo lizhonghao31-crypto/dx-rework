@@ -1,3 +1,4 @@
+import {readArchivedPo} from "./po-date-history.js";
 import { z } from "zod";
 
 export const CONTRACT_TERM_LABELS = {
@@ -97,12 +98,12 @@ export const ContractContentSchema = z.object({
 }).strict();
 export const ContractContentStateSchema = z.object({
   sourcingContractDocumentId: z.string().uuid(), informationFingerprint: z.string().regex(/^[0-9a-f]{64}$/),
-  poFactoryDates: z.array(z.object({
+  poFactoryDates: z.array(z.preprocess(readArchivedPo, z.object({
     styleNo: z.string().optional(), color: z.string().optional(),
     lineId: z.string().uuid(), position: z.number().int().positive(),
     factoryDeliveryDate: z.iso.date().nullable(), expectedVersion: z.number().int().nonnegative(),
-    customerWarehouseArrivalDate: z.iso.date().nullable(),
-  }).strict()).max(50).optional(),
+    customerDeliveryDate: z.iso.date().nullable(),
+  }).strict())).max(50).optional(),
   content: ContractContentSchema,
 }).strict();
 export const SaveContractContentSchema = ContractContentStateSchema.refine(input =>

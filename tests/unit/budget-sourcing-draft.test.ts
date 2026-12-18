@@ -5,7 +5,7 @@ const id=(digit:string)=>`${digit.repeat(8)}-${digit.repeat(4)}-4${digit.repeat(
 const userId=id('1'),productionOrderId=id('2'),a=id('3'),b=id('4'),photo=id('5');
 const storage=()=>{const data=new Map<string,string>();return{getItem:(key:string)=>data.get(key)??null,setItem:(key:string,value:string)=>{data.set(key,value);},removeItem:(key:string)=>{data.delete(key);}};};
 const draft=():BudgetSourcingDraft=>({userId,productionOrderId,budgetVersion:1,orderVersion:1,savedAt:'2026-10-10T00:00:00.000Z',additionalMerchandiserUserId:'',estimatedCutPieceSendDate:'2026-11-01',deliveryDate:'2026-11-15',lines:[{lineId:a,factoryDeliveryDate:'2026-11-15',styleNo:'MANUAL-OLD',imageAttachmentId:photo},{lineId:b,factoryDeliveryDate:'2026-11-16',styleNo:'',imageAttachmentId:''}],extraImages:[{attachmentId:photo,filename:'TEST.png',mimeType:'image/png'}]});
-const prepared=():BudgetSourcingPreparation=>({productionOrderId,budgetVersion:1,orderVersion:1,gender:'男装',styleName:'TEST上衣',contractDeliveryDate:null,daxingUnitPrice:'18.25',lineItems:[{lineId:a,styleNo:'SERVER-PO',alternateStyleNo:'SERVER-TEMP',color:'黑',quantity:100,customerWarehouseArrivalDate:'2026-11-20'},{lineId:b,styleNo:'SERVER-PO2',alternateStyleNo:'SERVER-TEMP2',color:'白',quantity:250,customerWarehouseArrivalDate:'2026-11-25'}],images:[]});
+const prepared=():BudgetSourcingPreparation=>({productionOrderId,budgetVersion:1,orderVersion:1,gender:'男装',styleName:'TEST上衣',contractDeliveryDate:null,daxingUnitPrice:'18.25',lineItems:[{lineId:a,styleNo:'SERVER-PO',alternateStyleNo:'SERVER-TEMP',color:'黑',quantity:100,customerDeliveryDate:'2026-11-20'},{lineId:b,styleNo:'SERVER-PO2',alternateStyleNo:'SERVER-TEMP2',color:'白',quantity:250,customerDeliveryDate:'2026-11-25'}],images:[]});
 describe('budget sourced manual drafts',()=>{
  it('isolates login user, mother and version, and refuses a forged envelope or source price',()=>{
   const store=storage(),value=draft();saveBudgetSourcingDraft(store,value);
@@ -25,7 +25,7 @@ describe('budget sourced manual drafts',()=>{
  });
  it('drops stale PO and invalid dates and does not guess an old source image onto a new copy',()=>{
   const value=draft();value.lines[0]!.imageAttachmentId=id('8');
-  const current={...prepared(),budgetVersion:2,lineItems:[{...prepared().lineItems[0]!,customerWarehouseArrivalDate:'2026-11-10'}],images:[{attachmentId:id('9'),filename:'CURRENT.png',mimeType:'image/png'}]};
+  const current={...prepared(),budgetVersion:2,lineItems:[{...prepared().lineItems[0]!,customerDeliveryDate:'2026-11-10'}],images:[{attachmentId:id('9'),filename:'CURRENT.png',mimeType:'image/png'}]};
   const result=recoverBudgetSourcingManual(current,value);expect(result.discarded).toBe(2);expect(result.lines[0]!.factoryDeliveryDate).toBe('');expect(result.lines[0]!.imageAttachmentId).toBe('');expect(result.images.map(image=>image.attachmentId)).toEqual([id('9'),photo]);
  });
  it('clears only the confirmed scope, preserves other users, and reports failed storage writes',()=>{

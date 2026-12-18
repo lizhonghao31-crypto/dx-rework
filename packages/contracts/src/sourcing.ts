@@ -1,3 +1,4 @@
+import {readArchivedPo} from "./po-date-history.js";
 import { z } from "zod";
 import { duplicateSourcingLineMessage, findDuplicateSourcingFormalStyle } from "./sourcing-style-identity.js";
 
@@ -547,9 +548,9 @@ export const SourcingCraftSnapshotSchema = z.object({
   craftName: z.string(),
 }).strict();
 
-export const SourcingCaseLineSchema = z.object({
+export const SourcingCaseLineSchema = z.preprocess(readArchivedPo, z.object({
   lineId: IdSchema.optional(),
-  customerWarehouseArrivalDate: BusinessDateSchema.nullable().optional(),
+  customerDeliveryDate: BusinessDateSchema.nullable().optional(),
   proposedFactoryDeliveryDate: BusinessDateSchema.nullable().optional(),
   factoryDeliveryDate: BusinessDateSchema.nullable().optional(),
   imageAttachmentId: IdSchema.nullable().optional(),
@@ -561,7 +562,7 @@ export const SourcingCaseLineSchema = z.object({
   quantity: z.number().int().positive(),
   externalUnitPrice: z.string().nullable(),
   legacy: z.boolean(),
-}).strict();
+}).strict());
 
 export const SourcingCaseSummarySchema = z.object({
   identityRevision: z.number().int().nonnegative().optional(),

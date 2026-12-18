@@ -46,7 +46,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const response=await app.inject({url:`/digital-production/options?sourceId=${p.sourceId}`});expect(response.statusCode).toBe(200);
    const calendar=response.json();expect(calendar.serverToday).toBe(beijingCalendarDate(new Date(at)));expect(calendar.minimumInitialCustomerDate).toBe(minimumInitialCustomerDate(new Date(at)));
    const tomorrow=beijingCalendarDate(new Date(Date.parse(`${calendar.serverToday}T00:00:00+08:00`)+86400000));
-   const input={customerCode:'PD',productGroup:'男装',designStyleNo:p.style,temporaryStyleNo:null,orderDate:tomorrow,lines:[{formalPoNo:p.style,color:'TEST黑',customerWarehouseArrivalDate:'2028-03-01',sizes:[{size:'M',quantity:10}]}]};
+   const input={customerCode:'PD',productGroup:'男装',designStyleNo:p.style,temporaryStyleNo:null,orderDate:tomorrow,lines:[{formalPoNo:p.style,color:'TEST黑',customerDeliveryDate:'2028-03-01',sizes:[{size:'M',quantity:10}]}]};
    const endpoint=`/digital-production/sources/${p.sourceId}/confirm`;
    const rejected=await app.inject({method:'POST',url:endpoint,headers:{'idempotency-key':randomUUID()},payload:input});expect(rejected.statusCode).toBe(400);expect(rejected.json().message).toContain(calendar.serverToday);
    expect((await f.db.query('SELECT 1 FROM digital_production_orders WHERE source_id=$1',[p.sourceId])).rowCount).toBe(0);

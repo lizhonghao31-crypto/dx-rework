@@ -17,7 +17,7 @@ function richOrder(value:OrderJourney):OrderJourney{
  const order=structuredClone(value),isQ=order.id===id(1),prefix=isQ?'TEST-Q':'TEST-S',count=isQ?20:2;
  order.designStyleNo=prefix;order.customer='TEST长客户名称用于验证中文换行与可达性';
  order.lines=Array.from({length:count},(_,index)=>({id:id((isQ?1000:2000)+index),po:`${prefix}-PO${index+1}`,color:`TEST颜色${index+1}`,formalStyleNo:null,temporaryStyleNo:null,orderedQuantity:control.shape==='F'&&index===0?4:1}));
- order.poDeliveryDates=order.lines.map((line,index)=>({lineId:line.id,position:index+1,poNumber:line.po,color:line.color,customerWarehouseArrivalDate:index===count-1?null:`2027-03-${String(10+index%10).padStart(2,'0')}`,factoryDeliveryDate:index===1?'2027-03-01':'2027-03-09',sampleTargetDate:null}));
+ order.poDeliveryDates=order.lines.map((line,index)=>({lineId:line.id,position:index+1,poNumber:line.po,color:line.color,customerDeliveryDate:index===count-1?null:`2027-03-${String(10+index%10).padStart(2,'0')}`,factoryDeliveryDate:index===1?'2027-03-01':'2027-03-09',sampleTargetDate:null}));
  const prep=order.stages.find(stage=>stage.key==='preparation')!,template=prep.nodes.find(node=>node.key==='bulk_pattern')!;
  for(let index=0;index<(isQ?30:4);index++)prep.nodes.push({...structuredClone(template),instanceId:`${prefix}-extra-${index}`,label:`${prefix}适用任务${index+1}`,state:index%3===0?'completed':'active',risks:index<6?['overdue']:[],expectedAt:'2026-11-01T08:00:00Z',expectedPrecision:'instant',actualAt:index%3===0?'2026-11-02T08:00:00Z':null});
  order.currentRiskNodes=prep.nodes.filter(node=>node.risks.length);order.currentRiskNodes.push({...structuredClone(template),instanceId:prefix+'-production-risk',label:'TEST其他阶段生产逾期',stage:'production',state:'blocked',risks:['overdue','blocked']});

@@ -42,7 +42,7 @@ export function CockpitHomeProgress({order}:{order:CockpitHomeOrder}){
    <span className="cockpit-home-progress-label" aria-hidden="true">{known?`${percentage}%`:'—'}</span>
   </span></div>;
  };
- const dates=order.fixedSchedule?.framework?.scopes.map(scope=>scope.customerDate)??order.poDeliveryDates?.map(line=>line.customerWarehouseArrivalDate)??[];
+ const dates=order.fixedSchedule?.framework?.scopes.map(scope=>scope.customerDate)??order.poDeliveryDates?.map(line=>line.customerDeliveryDate)??[];
  const complete=dates.length>0&&dates.length===order.lines.length&&dates.every(date=>Boolean(date)),unique=[...new Set(dates.filter((date):date is string=>Boolean(date)))].sort();
  return <div className={`cockpit-home-progress is-${order.display?.mainState??'unknown'}`}>
   <div className="cockpit-home-progress-date"><span>预计日期：</span><div className="cockpit-home-delivery-date">

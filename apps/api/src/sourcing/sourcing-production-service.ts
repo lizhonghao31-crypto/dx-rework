@@ -42,8 +42,8 @@ const iso = (date: Date | string): string => new Date(date).toISOString();
 // Correlated within the original authorized SELECT. Never serialize budget or price facts.
 const selectPoDeliveryDates=`CASE WHEN to_jsonb(source_case)->>'workflow_generation'='digital_production_v1' THEN
  (SELECT jsonb_agg(jsonb_build_object('lineId',po.line_id,'position',mapped.child_line_key::integer,'poNumber',COALESCE(po.formal_style_no,po.po_number),'color',po.color,
- 'customerWarehouseArrivalDate',to_jsonb(po)->>'customer_warehouse_arrival_date','factoryDeliveryDate',to_jsonb(po)->>'factory_delivery_date',
- 'sampleTargetDate',((to_jsonb(po)->>'customer_warehouse_arrival_date')::date-COALESCE((
+ 'customerDeliveryDate',(CASE WHEN (to_jsonb(po)->>'customer_date_version')::int>0 THEN to_jsonb(po)->>'customer_delivery_date' END),'factoryDeliveryDate',to_jsonb(po)->>'factory_delivery_date',
+ 'sampleTargetDate',(((CASE WHEN (to_jsonb(po)->>'customer_date_version')::int>0 THEN to_jsonb(po)->>'customer_delivery_date' END))::date-COALESCE((
  SELECT (frozen.parameters_json#>>'{ship_sample_advance,value,days}')::integer
  FROM digital_sla_order_snapshots frozen WHERE frozen.production_order_id=mapped.production_order_id
  ORDER BY frozen.revision DESC LIMIT 1),10))::text) ORDER BY mapped.child_line_key::integer)

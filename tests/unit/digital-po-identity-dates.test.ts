@@ -18,9 +18,9 @@ describe("one formal PO and explicit customer promise contract",()=>{
   });
   it("does not inject new optional fields into legacy idempotency payloads or accept a factory date during creation",()=>{
     const legacy=DigitalPoInputSchema.parse(line);
-    expect(legacy).not.toHaveProperty("formalPoNo");expect(legacy).not.toHaveProperty("customerWarehouseArrivalDate");
+    expect(legacy).not.toHaveProperty("formalPoNo");expect(legacy).not.toHaveProperty("customerDeliveryDate");
     expect(DigitalPoInputSchema.safeParse({...line,factoryDeliveryDate:"2026-12-01"}).success).toBe(false);
-    expect(DigitalPoInputSchema.safeParse({...line,deliveryDate:"2026-12-01",customerWarehouseArrivalDate:"2026-12-02"}).success).toBe(false);
+    expect(DigitalPoInputSchema.safeParse({...line,deliveryDate:"2026-12-01",customerDeliveryDate:"2026-12-02"}).success).toBe(false);
   });
 });
 describe("digital sourcing stable identity with indistinguishable PO attributes",()=>{
@@ -34,4 +34,14 @@ describe("digital sourcing stable identity with indistinguishable PO attributes"
     expect(()=>validateFactoryInputs(rows,{...input,lineItems:input.lineItems.map(row=>({...row,lineId:undefined}))},true)).toThrow("PO 身份");
     expect(()=>validateFactoryInputs(rows,{...input,lineItems:input.lineItems.map((row,index)=>({...row,lineId:ids[1-index]}))},true)).toThrow("PO 身份");
   });
+});
+
+it("reads archived customer dates, preserves missing and null and never emits the retired key",()=>{
+  const archived={color:"黑",customerWarehouseArrivalDate:"2027-02-01",sizes:[{size:"M",quantity:1}]};
+  const parsed=DigitalPoInputSchema.parse(archived);
+  expect(parsed).toEqual({color:"黑",poNumber:null,formalStyleNo:null,temporaryStyleNo:null,colorForeign:null,customerDeliveryDate:"2027-02-01",sizes:archived.sizes});
+  expect(DigitalPoInputSchema.parse({...archived,customerWarehouseArrivalDate:null}).customerDeliveryDate).toBeNull();
+  expect(DigitalPoInputSchema.safeParse({...archived,customerDeliveryDate:"2027-02-02"}).success).toBe(false);
+  expect(DigitalPoInputSchema.safeParse({...archived,customerDeliveryDate:null}).success).toBe(false);
+  expect(archived.customerWarehouseArrivalDate).toBe("2027-02-01");
 });

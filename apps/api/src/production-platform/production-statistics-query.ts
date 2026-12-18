@@ -138,7 +138,7 @@ export class ProductionStatisticsQuery{
  private async orderRows(db:PoolClient,actor:TrustedActorContext,order:StatisticsOrder):Promise<StatisticsPo[]>{
   const id=order.production_order_id,closure=await new OrderClosureService(this.database).read(actor,id,db),gates=await new BulkPreparationService(this.database).gates(db,id);
   const scopeRows=await factoryProductionScopes(db,id,{includeZero:true}),sourceRefs=[`order:${id}:v${order.version}`,`effective-receiving-packing:${closure.revision}`];
-  const lines=(await db.query('SELECT line_id,customer_warehouse_arrival_date::text AS customer_date,customer_date_version FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position',[id])).rows;
+  const lines=(await db.query('SELECT line_id,(CASE WHEN customer_date_version>0 THEN customer_delivery_date END)::text AS customer_date,customer_date_version FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position',[id])).rows;
   const lifecycle=(await db.query("SELECT state FROM digital_production_resource_lifecycle WHERE(resource_kind='order' AND resource_id=$1) OR(resource_kind='source' AND resource_id=$2)",[id,order.source_id])).rows;
   const state=lifecycle.some(row=>row.state==='cancelled')?'cancelled':lifecycle.some(row=>row.state==='paused')?'paused':'active';
   const secondary=isRootActor(actor)||(actor.authorizationCapabilities??[]).includes('sourcing:view')?(await readOrderSecondaryMerchandisers(db,id)).map(person=>person.id):[];

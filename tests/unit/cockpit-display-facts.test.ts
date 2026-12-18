@@ -16,7 +16,7 @@ it('keeps read-only series plan rows out of original execution shares, activatio
   expect(journeyDisplay(o,asOf)).toEqual(before);expect(journeyStages(nodes(o)).map(s=>s.state)).toEqual(beforeStages);
   o.stages.forEach(s=>s.nodes=s.nodes.filter(n=>!n.key.startsWith('series_')));expect(journeyDisplay(o,asOf)).toEqual(before);
 });
-function date(o:OrderJourney,value:string|null){o.lines=[{id:o.id,po:"PO",color:"黑",formalStyleNo:null,temporaryStyleNo:null,orderedQuantity:1}];o.poDeliveryDates=[{lineId:o.id,position:1,poNumber:"PO",color:"黑",customerWarehouseArrivalDate:value,factoryDeliveryDate:"2026-01-01",sampleTargetDate:null}];return o;}
+function date(o:OrderJourney,value:string|null){o.lines=[{id:o.id,po:"PO",color:"黑",formalStyleNo:null,temporaryStyleNo:null,orderedQuantity:1}];o.poDeliveryDates=[{lineId:o.id,position:1,poNumber:"PO",color:"黑",customerDeliveryDate:value,factoryDeliveryDate:"2026-01-01",sampleTargetDate:null}];return o;}
 it("keeps the unique creation share at 1/7 even before workflow activation; time remains unavailable",()=>{
   const display=journeyDisplay(order(),asOf);
   expect(display).toMatchObject({actualRatio:1/7,actualLabel:"14.3%",mainState:"not_started",timeRatio:null,timeLabel:"沿原任务截止监督"});

@@ -33,7 +33,7 @@ run("P04 in-app notifications PostgreSQL", () => {
   const service=new DigitalProductionIdentityService(database,true), tasks=new DigitalProductionTaskService(database), app=Fastify();
   const notifications=new DigitalProductionNotificationService(database);
   let currentStyle="TEST-P03";
-  const input=()=>DigitalOrderCreateSchema.parse({customerCode:"PD",productGroup:"男装",designStyleNo:currentStyle,orderDate:"2026-09-29",lines:[{color:"黑",customerWarehouseArrivalDate:minimumInitialCustomerDate(),sizes:[{size:"M",quantity:5}]}]});
+  const input=()=>DigitalOrderCreateSchema.parse({customerCode:"PD",productGroup:"男装",designStyleNo:currentStyle,orderDate:"2026-09-29",lines:[{color:"黑",customerDeliveryDate:minimumInitialCustomerDate(),sizes:[{size:"M",quantity:5}]}]});
   const tx=async <T,>(action:(client:pg.PoolClient)=>Promise<T>)=>{const c=await database.connect();try{await c.query("BEGIN");const r=await action(c);await c.query("COMMIT");return r;}catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}};
   const order=async()=>{currentStyle=`TEST-P03-${randomUUID()}`;return {kind:"order" as const,id:(await service.createOrder(actor(),input(),randomUUID())).productionOrderId};};
   const create=async(resource:{kind:"order"|"source";id:string},kind:DigitalTaskKind="budget",extra:Partial<Parameters<DigitalProductionTaskService["createWithClient"]>[2]>={})=>tx(c=>tasks.createWithClient(c,boss,{resource,kind,routeId:randomUUID(),routeVersion:1,occurrence:1,assigneeId:kind==="budget"?designer:null,...extra}));

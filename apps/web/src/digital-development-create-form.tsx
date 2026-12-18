@@ -71,7 +71,7 @@ function matchesDevelopmentDraftSave(receipt:DevelopmentSheet,submitted:Developm
     ...(submitted.workbenchSheet&&saved?.workbenchSheet?{workbenchSheet:{...submitted.workbenchSheet,brand:saved.workbenchSheet.brand}}:{}),
   });
 }
-const newLine = (): DevelopmentOrderDraft["lines"][number] => ({formalPoNo:null, customerWarehouseArrivalDate:null, poNumber: null, formalStyleNo: null, temporaryStyleNo: null, color: "", colorForeign: null, sizes: [{size: "", quantity: ""}]});
+const newLine = (): DevelopmentOrderDraft["lines"][number] => ({formalPoNo:null, customerDeliveryDate:null, poNumber: null, formalStyleNo: null, temporaryStyleNo: null, color: "", colorForeign: null, sizes: [{size: "", quantity: ""}]});
 export function initialDevelopmentOrder(customers: DigitalCustomer[], source?: ExistingDevelopmentConfirmation): DevelopmentOrderDraft {
   return {customerCode: source?.customer ?? "", designStyleNo: source?.designStyleNo ?? "", temporaryStyleNo: source?.temporaryStyleNo ?? null,
     productGroup: initialDigitalProductGroup(customers, source?.customer ?? undefined),
@@ -183,7 +183,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
   const picturesRef = useRef<CreatePicture[]>([]), previews = useRef<string[]>([]);
   const draftSaveKey = useRef<{payload: string; key: string} | null>(null);
   useEffect(() => () => {for (const url of previews.current) URL.revokeObjectURL(url);}, []);
-  const customerDateOverrides = useRef(new Set<number>(creation?.snapshot?.dateOverrides??form.lines.flatMap((line,index)=>index>0&&line.customerWarehouseArrivalDate!==form.lines[0]?.customerWarehouseArrivalDate?[index]:[])));
+  const customerDateOverrides = useRef(new Set<number>(creation?.snapshot?.dateOverrides??form.lines.flatMap((line,index)=>index>0&&line.customerDeliveryDate!==form.lines[0]?.customerDeliveryDate?[index]:[])));
   const [developmentType, setDevelopmentType] = useState<"头版" | "开发板">(creation?.snapshot?.developmentType??(existingDraft?.developmentType==="开发板"?"开发板":"头版"));
   const [createdSource, setCreatedSource] = useState<string | null>(existingDraft?.sourceId ?? source?.sourceId ?? null);
   const [fixedCustomer, setFixedCustomer] = useState<string | null>(existingDraft?.customerCode ?? source?.customer ?? null);
@@ -332,7 +332,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
     const overrides = new Set(customerDateOverrides.current);
     if (index > 0) overrides.add(index);
     customerDateOverrides.current = overrides;
-    setForm(current => ({...current, lines: changePoDate(current.lines, "customerWarehouseArrivalDate", index, date, overrides)}));
+    setForm(current => ({...current, lines: changePoDate(current.lines, "customerDeliveryDate", index, date, overrides)}));
   };
   const removeLine = (index: number) => {
     customerDateOverrides.current = removePoDateOverride(customerDateOverrides.current, index);
@@ -950,7 +950,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
           {form.lines.length > 1 && <td className="development-po-actions"><FormAction type="button" onClick={async () => {if (await confirmInApp("删除这个 PO 和全部订购数量？") && !writing.current) removeLine(index);}}>删除 PO</FormAction></td>}
         </tr>)}</tbody></table>
       </div>
-      <div className="development-create-line-actions"><FormAction type="button" disabled={form.lines.length >= 50} onClick={() => setForm(current => ({...current, lines: [...current.lines, inheritPoDate({...newLine(), sizes: current.lines[0]!.sizes.map(size => ({size:size.size, quantity:""}))}, current.lines[0], "customerWarehouseArrivalDate")]}))}>添加款色 / PO</FormAction>
+      <div className="development-create-line-actions"><FormAction type="button" disabled={form.lines.length >= 50} onClick={() => setForm(current => ({...current, lines: [...current.lines, inheritPoDate({...newLine(), sizes: current.lines[0]!.sizes.map(size => ({size:size.size, quantity:""}))}, current.lines[0], "customerDeliveryDate")]}))}>添加款色 / PO</FormAction>
         <FormAction type="button" disabled={maxPoSizeCount >= 50} onClick={() => {poSizeIds.current.push(createClientRequestId());setForm(current => ({...current, lines: current.lines.map(row => ({...row, sizes: [...row.sizes, {size:"", quantity:""}]}))}));}}>添加尺码列</FormAction>
         <strong className="development-total-quantity" role="status">总订购数量：{totalQuantity === null ? <span className="development-quantity-error">请修正数量</span> : `${totalQuantity.toLocaleString()} 件`}</strong>
       </div></section>}

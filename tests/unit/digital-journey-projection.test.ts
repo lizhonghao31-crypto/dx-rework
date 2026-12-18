@@ -13,7 +13,7 @@ describe("V2 Journey shared query semantics",()=>{
       const completed=i%7===0,nodes=[node('development_pattern',{state:'active',risks:i%2?['overdue']:[]}),node('packing',{stage:'receiving',state:completed?'completed':'uncreated'})];
       const value=item(String(i),nodes,{orderId:String(i),customer:i%3?'PD':'XX',orderNumbers:[['阿单','A单','a单'][i%3]!+String(i%5)],
         supervision:{asOf:at,status:'planned',originalRevision:1,currentRevision:1,nodes:[],coverage:i%4?[]:[{key:'fact_time',message:'真实时间待核'}],customerReminderDate:null},
-        poDeliveryDates:[{lineId:String(i),position:i+1,poNumber:'PO-'+i,color:'黑',factoryDeliveryDate:null,customerWarehouseArrivalDate:i%6?'2026-10-12':null,sampleTargetDate:null}]});
+        poDeliveryDates:[{lineId:String(i),position:i+1,poNumber:'PO-'+i,color:'黑',factoryDeliveryDate:null,customerDeliveryDate:i%6?'2026-10-12':null,sampleTargetDate:null}]});
       value.display=journeyDisplay(value,at,{closedAt:completed?at:null});return value;
     });
     const light:JourneySelection[]=orders.map(value=>({id:value.id,sourceId:value.sourceId,orderId:value.orderId,designStyleNo:value.designStyleNo,temporaryStyleNo:value.temporaryStyleNo,customer:value.customer,category:value.category,designer:value.designer,styleName:value.styleName,merchandisers:value.merchandisers,orderNumbers:value.orderNumbers,createdAt:value.createdAt,
