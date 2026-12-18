@@ -3808,7 +3808,11 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    expect(patternCategoryId).toBeFalsy();
    expect(updatedSheet).toEqual({...originalSheet,templateConfirmed:true,sizeTableInitialized:true});
    expect(chosenCategory).toBeTruthy();
-   expect(nextOrder).toEqual({...prevOrder,wizardStep:3});
+   const expectedLines=prevOrder!.order!.lines.map(({deliveryDate,...line})=>{
+    expect(deliveryDate).toBeNull();
+    return line;
+   });
+   expect(nextOrder).toEqual({...prevOrder,order:{...prevOrder!.order,lines:expectedLines},wizardStep:3});
    expect(originalMaterials.find(row=>row.materialId===bad.materialId)?.sampleAttachmentId).toBe(files[1]!.attachmentId);
    expect(updatedMaterials).toEqual(originalMaterials.map(row=>row.materialId===bad.materialId?{...row,supplier:'补齐供应商'}:row));
    expect(after.document.materials).toHaveLength(fabricCount+accessoryCount);

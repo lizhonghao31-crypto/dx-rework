@@ -61,6 +61,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await applyOrderMerchandiserFixture(f.db,true);
   await f.db.query(await readFile(releaseSqlUrl('0281_fixed_timeline_adoptions.sql'),'utf8'));
   await f.db.query(await readFile(releaseSqlUrl('0282_journey_fixed_progress_selectors.sql'),'utf8'));
+  // Current sewing reads distinguish unmanaged historical sources. Keep them unmanaged.
+  await f.db.query(await readFile(releaseSqlUrl('0284_order_time_plan_versions.sql'),'utf8'));
+  await f.db.query(await readFile(releaseSqlUrl('0286_order_time_requests.sql'),'utf8'));
   // The old timeline schema is intentional, but its terminal-dispatch cases
   // still use the current original approval and contract generation service.
   await f.db.query(await readFile(releaseSqlUrl('0316_sourcing_contract_generation_attempts.sql'),'utf8'));
