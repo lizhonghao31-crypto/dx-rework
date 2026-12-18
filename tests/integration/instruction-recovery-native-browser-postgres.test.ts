@@ -102,6 +102,75 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(read.document.fabrics.at(-1)?.colors).toEqual(Object.fromEntries(read.order.lines.map(line=>[line.lineId,'TEST 红'])));
   }catch(error){console.error((await page.locator('body').innerText()).slice(-1200));throw error;}finally{await context.unrouteAll({behavior:'wait'});await context.close();}
  });
+ it('two real merchandiser tabs merge different fields, resolve one conflict and leave the first published version intact',async()=>{
+  const fixture=await prepare(),id=fixture.orderId,actor=fixture.before.order.primaryMerchandiserId!;
+  const link='/ui/digital-production?instruction='+id,path='/api/digital-production/orders/'+id+'/instruction';
+  const {context,page:first}=await h.open(actor,1165,{},link);
+  const second=await context.newPage();second.setDefaultTimeout(18000);
+  const style=(page:Page)=>page.locator('#instruction-styleName');
+  const save=(page:Page)=>page.getByRole('button',{name:'保存草稿',exact:true}).click();
+  const wrote=(page:Page)=>page.waitForResponse(r=>r.url().endsWith(path)&&r.request().method()==='PUT'&&r.status()===200);
+  try{
+   await second.goto(h.base+link);
+   for(const page of [first,second]){await style(page).waitFor();await notices(page);}
+   const firstWrite=wrote(first),secondWrite=wrote(second);
+   await style(first).fill('TEST 甲款名');await second.locator('#instruction-season').fill('TEST 乙季度');
+   await save(first);await firstWrite;
+   await secondWrite;
+   const read=async()=>h.f.runtime.run(fixture.scene,h.f.root,()=>fixture.service.read(h.f.root,id));
+   const both=await read();expect(both.document).toMatchObject({styleName:'TEST 甲款名',season:'TEST 乙季度'});
+   await first.waitForFunction(()=>document.querySelector<HTMLInputElement>('#instruction-season')?.value==='TEST 乙季度');
+   const conflictWrite=wrote(first);
+   await style(first).fill('TEST 对方修改');await style(second).fill('TEST 我的修改');
+   await save(first);await conflictWrite;
+   const changes=second.getByRole('region',{name:'核对最新制单'});await changes.waitFor();
+   const confirm=changes.getByRole('button',{name:'核对后继续'});expect(await confirm.isDisabled()).toBe(true);
+   expect(await changes.innerText()).toContain('TEST 对方修改');expect(await changes.innerText()).toContain('TEST 我的修改');
+   await second.waitForTimeout(1350);expect((await read()).document.styleName).toBe('TEST 对方修改');
+   await second.reload();await changes.waitFor();await notices(second);
+   await changes.getByRole('radio',{name:/保留我的/}).check();
+   const confirmed=wrote(second);await confirm.click();await confirmed;
+   expect((await read()).document).toMatchObject({styleName:'TEST 我的修改',season:'TEST 乙季度'});
+   const original=await second.request.get(h.base+path+'/original-versions/'+fixture.before.publishedVersion);
+   expect(original.ok()).toBe(true);expect((await original.json()).document.styleName).toBe(fixture.before.document.styleName);
+  }catch(error){console.error((await second.locator('body').innerText()).slice(0,1500));throw error;}finally{await context.close();}
+ });
+ it('shows the approved PO change only on the current workbook, and rejects stale source writes without a side effect',async()=>{
+  const fixture=await prepare(),f=h.f,{before,orderId,service,scene}=fixture;
+  const primary=before.order.primaryMerchandiserId!,path='/api/digital-production/orders/'+orderId+'/instruction';
+  const {page,context}=await h.open(primary,1165,{},'/ui/digital-production?instruction='+orderId);
+  try{
+   const open=page.getByRole('button',{name:'工厂九表',exact:true});await open.waitFor();await notices(page);await open.click();
+   expect(await page.locator('.factory-order').innerText()).toContain('2027-03-01');
+   await f.runtime.run(scene,f.root,async()=>{
+    const reason='TEST workbook PO update',requested=await service.requestDate(f.root,orderId,{orderVersion:before.order.version,reason,
+     changes:before.customerPoDates!.map(row=>({lineId:row.lineId,expectedVersion:row.version,date:'2027-03-05'}))},randomUUID());
+    const request=requested.dateRequests.find(row=>row.reason===reason)!;
+    await service.decideDate(f.root,orderId,request.requestId,true,randomUUID());
+   });
+   await page.getByRole('button',{name:'核对更新',exact:true}).click();
+   await page.locator('.factory-order').getByText('2027-03-05',{exact:true}).first().waitFor();
+   const current=await f.runtime.run(scene,f.root,()=>service.read(f.root,orderId));
+   expect(current.sourceRevision).toMatch(/^[0-9a-f]{64}$/);expect(current.sourceRevision).not.toBe(before.sourceRevision);
+   const data={expectedVersion:current.version,orderVersion:current.order.version,expectedSourceRevision:before.sourceRevision,
+    expectedDevelopmentBasis:current.developmentBasis,document:{...current.document,remarks:'TEST stale source'}};
+   const stale=await page.request.put(h.base+path,{data,headers:{'idempotency-key':randomUUID()}});
+   expect(stale.status()).toBe(409);expect(await stale.text()).toContain('制单来源已更新');
+   expect((await f.runtime.run(scene,f.root,()=>service.read(f.root,orderId))).version).toBe(current.version);
+   const saved=await page.request.put(h.base+path,{data:{...data,document:{...current.document,remarks:'TEST current basis'},expectedSourceRevision:current.sourceRevision},headers:{'idempotency-key':randomUUID()}});
+   expect(saved.ok()).toBe(true);
+   const rejected=await page.request.post(h.base+path+'/publish',{data:{expectedVersion:current.version+1,orderVersion:current.order.version,
+    expectedDevelopmentBasis:current.developmentBasis,expectedSourceRevision:before.sourceRevision,expectedReadinessRevision:current.readiness?.revision},headers:{'idempotency-key':randomUUID()}});
+   expect(rejected.status()).toBe(409);expect(await rejected.text()).toContain('制单来源已更新');
+   expect((await f.runtime.run(scene,f.root,()=>service.read(f.root,orderId))).publishedVersion).toBe(before.publishedVersion);
+   await page.getByRole('button',{name:'返回原制单',exact:true}).click();
+   await page.locator('#instruction-version').selectOption(String(before.publishedVersion));
+   await page.getByText('已发布制单版本 '+before.publishedVersion,{exact:true}).first().waitFor();
+   await open.click();expect(await page.locator('.factory-order').innerText()).toContain('2027-03-01');
+   expect(await page.locator('.factory-order').innerText()).not.toContain('2027-03-05');
+   expect(await page.getByRole('button',{name:'保存草稿',exact:true}).count()).toBe(0);
+  }catch(error){console.error((await page.locator('body').innerText()).slice(-1250));throw error;}finally{await context.close();}
+ });
  it('restores raw unsaved instruction input after real reload and stays without writes beyond the original autosave delay',async()=>{
   const f=h.f,fixture=await prepare(),path='/api/digital-production/orders/'+fixture.orderId+'/instruction',tab=await h.open(f.root.actorId,1165,{},'/ui/digital-production?instruction='+fixture.orderId);
   try{

@@ -42,11 +42,12 @@ export const InstructionDocumentSchema = z.object({
   if (new Set(doc.images.map(row => row.attachmentId)).size !== doc.images.length) ctx.addIssue({ code: "custom", message: "图片不能重复", path: ["images"] });
 });
 export type InstructionDocument = z.infer<typeof InstructionDocumentSchema>;
-export const SaveInstructionSchema = z.object({ expectedDevelopmentBasis:short.optional(), expectedPatternRevision:short.nullable().optional(), expectedVersion: z.number().int().nonnegative(), orderVersion: z.number().int().positive(), sourceRound:z.number().int().positive().nullable().optional(), document: InstructionDocumentSchema }).strict();
+const expectedSourceRevision=z.string().regex(/^[a-f0-9]{64}$/).optional();
+export const SaveInstructionSchema = z.object({ expectedSourceRevision, expectedDevelopmentBasis:short.optional(), expectedPatternRevision:short.nullable().optional(), expectedVersion: z.number().int().nonnegative(), orderVersion: z.number().int().positive(), sourceRound:z.number().int().positive().nullable().optional(), document: InstructionDocumentSchema }).strict();
 export const INSTRUCTION_SOURCE_GROUPS = ["craft", "comments", "measurements", "images", "fabrics", "accessories", "composition"] as const;
 export type InstructionSourceGroup = typeof INSTRUCTION_SOURCE_GROUPS[number];
 export const instructionSourceLabels:Record<InstructionSourceGroup,string> = {craft:"工艺路线",comments:"技术说明",measurements:"尺码与尺寸",images:"开发附图",fabrics:"面料",accessories:"辅料",composition:"成分"};
-export const ReviewInstructionSourceSchema=z.object({expectedVersion:z.number().int().nonnegative(),orderVersion:z.number().int().positive(),sourceRound:z.number().int().positive(),sourceVersion:z.number().int().positive(),document:InstructionDocumentSchema,
+export const ReviewInstructionSourceSchema=z.object({expectedSourceRevision,expectedVersion:z.number().int().nonnegative(),orderVersion:z.number().int().positive(),sourceRound:z.number().int().positive(),sourceVersion:z.number().int().positive(),document:InstructionDocumentSchema,
  decisions:z.array(z.object({group:z.enum(INSTRUCTION_SOURCE_GROUPS),action:z.enum(["adopt","retain"])}).strict()).max(INSTRUCTION_SOURCE_GROUPS.length)
 }).strict().superRefine((value,ctx)=>{if(new Set(value.decisions.map(item=>item.group)).size!==value.decisions.length)ctx.addIssue({code:"custom",path:["decisions"],message:"每组资料只能选择一次"});});
 export type InstructionSourceReview=z.infer<typeof ReviewInstructionSourceSchema>;
@@ -54,10 +55,33 @@ export const instructionSourceFields:Record<InstructionSourceGroup,ReadonlyArray
 export function instructionSourceValue(document:InstructionDocument,group:InstructionSourceGroup){return Object.fromEntries(instructionSourceFields[group].map(field=>[field,document[field]]));}
 const withoutRowIds=(value:unknown):unknown=>Array.isArray(value)?value.map(withoutRowIds):value&&typeof value==="object"?Object.fromEntries(Object.entries(value).filter(([key])=>key!=="id").map(([key,item])=>[key,withoutRowIds(item)])):value;
 export function changedInstructionSourceGroups(before:InstructionDocument,after:InstructionDocument){return INSTRUCTION_SOURCE_GROUPS.filter(group=>JSON.stringify(withoutRowIds(instructionSourceValue(before,group)))!==JSON.stringify(withoutRowIds(instructionSourceValue(after,group))));}
+// Apply only source fields that changed on the same original material.
+// A manual row has no counterpart in either round and stays on this order.
+function adoptMaterialRows<T extends InstructionDocument['fabrics'][number]|InstructionDocument['accessories'][number]>(prior:T[],entered:T[],next:T[]){
+ const adopted=next.map(row=>{
+  const was=prior.find(old=>old.id===row.id),local=entered.find(item=>item.id===row.id);
+  if(!was||!local)return row;
+  const result={...row};
+  for(const field of Object.keys(row) as Array<keyof T>){
+   if(field==='colors'||field==='patternRevision'||field==='sourceColor'||field==='consumption'&&'patternRevision' in row)continue;
+   if(row[field]===was[field]&&local[field]!==undefined)result[field]=local[field];
+  }
+  if('colors' in result&&'colors' in local&&'colors' in was){
+   result.colors={...result.colors};
+   for(const [id,color] of Object.entries(local.colors)){
+    if(was.colors[id]===result.colors[id])result.colors[id]=color;
+   }
+  }
+  return result;
+ });
+ return [...adopted,...entered.filter(item=>![...prior,...next].some(r=>r.id===item.id))];
+}
 export function applyInstructionSourceReview(current:InstructionDocument,proposed:InstructionDocument,decisions:InstructionSourceReview["decisions"],before?:InstructionDocument){
  const result=structuredClone(current);
  for(const decision of decisions){if(decision.action!=="adopt")continue;
   if(decision.group==="images")result.images=[...result.images,...proposed.images.filter(image=>!result.images.some(existing=>existing.attachmentId===image.attachmentId))];
+  else if(before&&decision.group==="accessories")result.accessories=adoptMaterialRows(before.accessories,current.accessories,proposed.accessories);
+  else if(before&&decision.group==="fabrics")result.fabrics=adoptMaterialRows(before.fabrics,current.fabrics,proposed.fabrics);
   else if(decision.group==="measurements"){
    const existing=result.measurements,sizes=result.sizes,unitChanged=current.unit!==proposed.unit,used=new Set<string>();
    const count=(rows:InstructionDocument['measurements'],name:string)=>rows.filter(row=>row.name===name).length;
@@ -76,7 +100,7 @@ export function applyInstructionSourceReview(current:InstructionDocument,propose
  }
  return InstructionDocumentSchema.parse(result);
 }
-export const PublishInstructionSchema = z.object({expectedDevelopmentBasis:short.optional(),expectedPatternRevision:short.nullable().optional(), expectedReadinessRevision:z.string().min(1).optional(), expectedVersion: z.number().int().positive(), orderVersion: z.number().int().positive() }).strict();
+export const PublishInstructionSchema = z.object({expectedSourceRevision,expectedDevelopmentBasis:short.optional(),expectedPatternRevision:short.nullable().optional(), expectedReadinessRevision:z.string().min(1).optional(), expectedVersion: z.number().int().positive(), orderVersion: z.number().int().positive() }).strict();
 export const InstructionDateRequestSchema = z.object({
   orderVersion: z.number().int().positive(), reason: z.string().trim().min(1).max(500),
   changes: z.array(z.object({lineId:z.string().uuid(),expectedVersion:z.number().int().nonnegative(),date:z.iso.date()}).strict()).min(1).max(50),
@@ -112,6 +136,8 @@ export function instructionErrors(doc: InstructionDocument, order: InstructionOr
   return errors;
 }
 export type InstructionSheet = {
+  sourceRevision?:string;
+  originalOrder?:DigitalOrder;
   factorySource?:Pick<InstructionDocument,"fabrics"|"accessories"|"composition"|"process"|"comments">;
   orderTimeEnabled?:boolean;
   timelineSchemaVersion?:2;

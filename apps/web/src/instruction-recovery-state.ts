@@ -25,12 +25,12 @@ const rawDocument=z.object({styleName:rawText,category:rawText,season:rawText,fa
  images:z.array(z.object({attachmentId:rawText,kind:rawText,description:rawText,placements:z.array(rawText).optional(),proofOnly:z.literal(true).optional()}).strict()),factoryNotes:z.object({craftNote:rawText.optional(),sizeNote:rawText.optional(),accessoryNote:rawText.optional(),packing:rawText.optional(),heat:rawText.optional(),wash:rawText.optional(),tag:rawText.optional(),print:rawText.optional()}).strict().optional(),unit:rawText,sizes:z.array(rawText),
  measurements:z.array(rawRow.extend({name:rawText,tolerance:rawText,method:rawText,values:z.array(rawText)}).strict()),craftSteps:z.array(z.record(z.string(),z.unknown())).optional(),
 }).strict();
-const draftSchema=z.object({document:rawDocument,generation,expectedVersion:generation,orderVersion:z.number().int().positive(),sourceRound:z.number().int().positive().nullable(),developmentBasis:z.string().min(1).max(200).optional()}).strict();
+const draftSchema=z.object({document:rawDocument,baseDocument:rawDocument.optional(),sourceRevision:hash.optional(),generation,expectedVersion:generation,orderVersion:z.number().int().positive(),sourceRound:z.number().int().positive().nullable(),developmentBasis:z.string().min(1).max(200).optional()}).strict();
 const storedSchema=z.object({version:z.literal(1),identity:identitySchema,draft:draftSchema.optional(),save:saveEnvelopeSchema.optional(),decision:decisionEnvelopeSchema.optional(),
  confirmedSave:z.object({receipt:InstructionSaveReceiptSchema.options[1],confirmedAt:z.number().finite().nonnegative()}).strict().optional(),
  confirmedDecision:z.object({receipt:PoCustomerDecisionReceiptSchema.options[1],confirmedAt:z.number().finite().nonnegative()}).strict().optional(),
 }).strict();
-export type InstructionRecoveryState=Omit<z.infer<typeof storedSchema>,'draft'>&{draft?:{document:InstructionDocument;generation:number;expectedVersion:number;orderVersion:number;sourceRound:number|null;developmentBasis?:string}};
+export type InstructionRecoveryState=Omit<z.infer<typeof storedSchema>,'draft'>&{draft?:{document:InstructionDocument;baseDocument?:InstructionDocument;sourceRevision?:string;generation:number;expectedVersion:number;orderVersion:number;sourceRound:number|null;developmentBasis?:string}};
 type RecoveryStorage=Pick<Storage,'getItem'|'setItem'|'removeItem'>;
 const maximumBytes=4*1024*1024;
 const checkedIdentity=(identity:InstructionRecoveryIdentity)=>identitySchema.parse(identity);
@@ -106,7 +106,7 @@ export function settleInstructionRecovery(storage:RecoveryStorage,state:Instruct
  // draft or remove another independent uncertain command with this receipt.
  if(envelope.kind==='save'&&next.draft?.generation===envelope.generation)delete next.draft;
  else if(envelope.kind==='save'&&next.draft&&next.draft.expectedVersion===envelope.expectedVersion&&next.draft.orderVersion===envelope.orderVersion&&next.draft.sourceRound===envelope.sourceRound){
-  const proof=InstructionSaveReceiptSchema.parse(receipt);if(proof.status==='completed')next.draft={...next.draft,expectedVersion:proof.savedVersion};
+  const proof=InstructionSaveReceiptSchema.parse(receipt);if(proof.status==='completed')next.draft={...next.draft,...(next.draft.baseDocument?{baseDocument:SaveInstructionSchema.parse(JSON.parse(envelope.body)).document}:{}),expectedVersion:proof.savedVersion};
  }
  persist(storage,next,envelope);return next;
 }
