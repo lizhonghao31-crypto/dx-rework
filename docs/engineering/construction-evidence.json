@@ -1,101 +1,125 @@
 {
   "version": 1,
-  "base": "0d6edb81fac125f721cc92f95757324982dc97df",
-  "sourceFingerprint": "a0922519eb1fb45687ef6945bef4dfbe8b1be94785fa3e7294585c9b0c0c85c9",
+  "base": "ebfba831703edb7a22341b5d742388ab6f37e6d9",
+  "sourceFingerprint": "5aed5c925ce421a953f5a0023f379efd1968c2ce879eab2bad818d55fb5733b5",
   "risk": "full",
   "checks": [
     {
-      "id": "unit3",
+      "id": "unit",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/instruction-command-receipt.test.ts tests/unit/instruction-command-receipts.test.ts tests/unit/instruction-recovery-state.test.ts tests/unit/instruction-source-review.test.ts tests/unit/doc03-instruction-validation.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/forms/unit3.json",
-      "testedHead": "5fa6b081117ab84415381cf2ce795da254e07718",
-      "sourceFingerprint": "a0922519eb1fb45687ef6945bef4dfbe8b1be94785fa3e7294585c9b0c0c85c9",
-      "cwd": "/workspace/p9/u-src",
-      "startedAt": "2026-12-18T13:40:08.656Z",
-      "endedAt": "2026-12-18T13:40:14.624Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/instruction-command-receipt.test.ts tests/unit/instruction-command-receipts.test.ts tests/unit/instruction-recovery-state.test.ts tests/unit/instruction-source-review.test.ts tests/unit/doc03-instruction-validation.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/sync/unit.json",
+      "testedHead": "140d192a81cc374cf77da63ec4a171de1ce75e6d",
+      "sourceFingerprint": "5aed5c925ce421a953f5a0023f379efd1968c2ce879eab2bad818d55fb5733b5",
+      "cwd": "/workspace/p9/sync-src",
+      "startedAt": "2026-12-18T14:21:05.078Z",
+      "endedAt": "2026-12-18T14:21:11.276Z",
       "exitCode": 0,
-      "passed": 38,
+      "passed": 42,
       "failed": 0,
       "skipped": 0,
-      "log": "/workspace/p9/forms/unit3.log",
-      "logSha256": "946414e19203be3337572f7802a694a236631a84a48e70aeacc5093d6bd40556",
+      "log": "/workspace/p9/sync/unit.log",
+      "logSha256": "45bc0897420d82b3f5876a226d29e249d889fa535078dedb234118332f51037d",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "1b711bb8bd3171d94076c54dbbe596d538c06b40e30a3f93fbdef8ab6cac9f52"
+          "sha256": "39867ad5944d1d64d094a661e05ac15ad23ef77e42e67317c97f778e739b5838"
         }
       ],
-      "context": "Node 22.22.2，使用隔离环境，无现场操作。同一款色的多 PO 逐行对应，缺依据不跨色复制。核对稿图片移除不误删共享位置。旧结构、原回执与恢复测试保留。 复核审查中的两例，旧版多色与原部位采用，改动单耗和部分颜色拒绝，背面图仅放背面。"
+      "context": "Node 22.22.2，使用隔离环境，无现场操作。原始文档保留与接入新开发资料，稳定行和逐款色格合并，删行与图片冲突，尺寸单位变更，原回执与恢复。"
     },
     {
-      "id": "entry",
+      "id": "browser",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-readiness-postgres.test.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts -t original\\ two-color\\ accessory\\|factory\\ workbook\\|published\\ zipper\\ consumption --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/forms/entry.json",
-      "testedHead": "5fa6b081117ab84415381cf2ce795da254e07718",
-      "sourceFingerprint": "a0922519eb1fb45687ef6945bef4dfbe8b1be94785fa3e7294585c9b0c0c85c9",
-      "cwd": "/workspace/p9/u-src",
-      "startedAt": "2026-12-18T13:40:14.630Z",
-      "endedAt": "2026-12-18T13:41:37.753Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts tests/integration/instruction-forecast-native-browser-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/sync/browser.json",
+      "testedHead": "140d192a81cc374cf77da63ec4a171de1ce75e6d",
+      "sourceFingerprint": "5aed5c925ce421a953f5a0023f379efd1968c2ce879eab2bad818d55fb5733b5",
+      "cwd": "/workspace/p9/sync-src",
+      "startedAt": "2026-12-18T14:21:27.989Z",
+      "endedAt": "2026-12-18T14:25:11.740Z",
       "exitCode": 0,
-      "passed": 4,
+      "passed": 18,
       "failed": 0,
-      "skipped": 79,
-      "log": "/workspace/p9/forms/entry.log",
-      "logSha256": "46ad9fad0c71d4a877b4623ffdd078c245be97ac6754c4239f148bd57a379a22",
+      "skipped": 0,
+      "log": "/workspace/p9/sync/browser.log",
+      "logSha256": "d318db0a80ee4758eb941e6132de77f0afc5d5bff7f1d4525dbbdbfad97989e4",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "5c4e532f71c65bed3aae983c11cd47acd64028b727627e1cabdde7f2a86eb839"
+          "sha256": "ea6726ab4a268ac9f1c8e1a4455ac32ef0229483556a6742cb2ff4cba877ab54"
         }
       ],
-      "context": "Node 22.22.2，使用隔离环境，无现场操作。跟单从原制单上传图片、核对草稿、共享辅料及重开。经原 302 及授权下载签名，在 A4 预览解码同一图片。 同组实办原黑白配色旧单再发布，经原时效申请到仓库核对单耗。重开及关闭前均核实授权图片解码。 两例原拉链在无草稿及已有草稿下分别验证，适用黑、白两色，单耗2条、仓库共20条，面料配色仍不猜。"
+      "context": "Node 22.22.2，使用隔离环境，无现场操作。隔离 PG16 和 Chromium。跟单原入口同时开两个页面，实办交叉保存、同格冲突、刷新后选择、现行与历史交期核对。原发布、时效申请、事务回退、回执重试、访问控制和图片读回。"
+    },
+    {
+      "id": "seed",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-readiness-postgres.test.ts -t same\\ unsaved\\ measurement\\|explicit\\ accessories\\ source\\ decision --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/sync/seed.json",
+      "testedHead": "140d192a81cc374cf77da63ec4a171de1ce75e6d",
+      "sourceFingerprint": "5aed5c925ce421a953f5a0023f379efd1968c2ce879eab2bad818d55fb5733b5",
+      "cwd": "/workspace/p9/sync-src",
+      "startedAt": "2026-12-18T14:21:11.280Z",
+      "endedAt": "2026-12-18T14:21:27.984Z",
+      "exitCode": 0,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 74,
+      "log": "/workspace/p9/sync/seed.log",
+      "logSha256": "3d974924ffe645772ee65bf1fe8d89f5b30174b0532bbd8403502ec401bf37b2",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "b700ee5a7eb99b95e1e2174b1d438466ba195d3fd3d2bb8363f0d3798c9f1a0f"
+        }
+      ],
+      "context": "Node 22.22.2，使用隔离环境，无现场操作。隔离 PG16，原跟单先后读两次并首次保存核编号稳定，保留及采用新辅料后再保存仍为对应的纸样单耗。"
     }
   ],
   "rules": [
     {
-      "rule": "在跟单原制单共用订单行、草稿和图片绑定，按款色匹配，分开物料分类与实际用量，内部核对稿独立于原正式打印。",
-      "source": "Eric 批准工厂制单前两张，本张限第一张九表取数、录入增删、图片、配色、分类及 A4 核对稿。",
+      "rule": "在原大货制单核对订单和来源版本，用户选择如何处理冲突，原发布快照和后续操作各自保留当时的依据。",
+      "source": "Eric 授权工厂制单第二张，处理更新、防冲突、历史及上下游核对。不启用待问卷的采购口径或正式打印。",
       "reads": [
         "apps/api/src/production-platform/production-instruction-service.ts",
-        "apps/api/src/production-platform/warehouse-instruction-demand.ts",
-        "apps/api/src/production-platform/bulk-preparation-service.ts",
+        "apps/api/src/production-platform/order-time-native-commands.ts",
         "apps/web/src/production-instruction-panel.tsx",
-        "apps/web/src/production-instruction-print.tsx",
-        "apps/web/src/command-receipt-content.ts",
+        "apps/web/src/use-instruction-recovery.ts",
         "apps/web/src/instruction-recovery-state.ts",
+        "apps/web/src/instruction-source-review.tsx",
+        "apps/web/src/command-receipt-content.ts",
         "packages/contracts/src/production-instruction.ts"
       ],
       "oldTests": [
-        "tests/unit/doc03-instruction-validation.test.ts",
+        "tests/unit/instruction-recovery-state.test.ts",
         "tests/integration/instruction-forecast-native-browser-postgres.test.ts",
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
         "tests/integration/production-readiness-postgres.test.ts"
       ],
-      "initialization": "原首开默认车缝、面料色平铺全部 PO，新三色匹配及待分类结构两例先失败。首次实办另检出草稿恢复拒绝图片位置，修正后同入口重新保存重开。",
-      "dateAndPermission": "按订单、原跟单读写权限与开裁锁，客户交期与工厂交期分别读取，历史及开裁只读。仅合成样本，本次不部署。",
-      "expectation": "未分类显示待核对，PO 不串色。纸样用量、原附件归属鉴权、发布及仓库凭据沿用原流程。问卷待定价格、订量和正式工厂版打印未启用，现场待验。",
+      "initialization": "旧实现按整组采用新来源时丢失手填行和分类，新增同一用例先失败再修正。升级请求保留旧格式，浏览器按读取的来源版本重放原请求。 同一张首开制单的胸围 48 在两次读取时编号不同已复现，采用同来源版本内稳定编号。",
+      "expectation": "不同格合并，同格及删除与编辑冲突待选择，不将旧尺码值自动带进新单位。来源过期保存和发布均拒绝。跨版历史显示发布时的原交期。原请求重试不重复发布，错依据不得冒充原提交。未部署，现场待验。",
+      "dateAndPermission": "原跟单与原审批入口，按原角色核对象可见性，保留开裁锁和时效申请。测试使用独立场景时钟，不更改实站配置和生产。",
       "writes": [
         "apps/api/src/production-platform/production-instruction-service.ts",
-        "apps/api/src/production-platform/warehouse-instruction-demand.ts",
-        "apps/web/src/factory-instruction-editor.css",
-        "apps/web/src/factory-instruction-editor.tsx",
-        "apps/web/src/factory-instruction-grid.tsx",
-        "apps/web/src/factory-instruction-preview.css",
-        "apps/web/src/factory-instruction-preview.tsx",
+        "apps/web/src/instruction-merge.ts",
         "apps/web/src/instruction-recovery-state.ts",
+        "apps/web/src/instruction-updates.tsx",
         "apps/web/src/production-instruction-panel.tsx",
-        "apps/web/src/production-instruction-print.tsx",
+        "apps/web/src/use-instruction-recovery.ts",
         "packages/contracts/src/production-instruction.ts",
+        "tests/integration/instruction-forecast-native-browser-postgres.test.ts",
         "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
         "tests/integration/production-readiness-postgres.test.ts",
         "tests/unit/instruction-source-review.test.ts"
       ],
       "checks": [
-        "unit3",
-        "entry"
+        "unit",
+        "browser",
+        "seed"
       ],
       "newTests": [
+        "tests/integration/instruction-forecast-native-browser-postgres.test.ts",
         "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
         "tests/integration/production-readiness-postgres.test.ts",
         "tests/unit/instruction-source-review.test.ts"
