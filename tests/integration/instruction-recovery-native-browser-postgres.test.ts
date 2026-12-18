@@ -1,3 +1,4 @@
+import {mergeInstruction} from '../../apps/web/src/instruction-merge.js';
 import sharp from 'sharp';
 import {createHash,randomUUID} from 'node:crypto';
 import {mkdtemp,writeFile} from 'node:fs/promises';
@@ -134,6 +135,36 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const original=await second.request.get(h.base+path+'/original-versions/'+fixture.before.publishedVersion);
    expect(original.ok()).toBe(true);expect((await original.json()).document.styleName).toBe(fixture.before.document.styleName);
   }catch(error){console.error((await second.locator('body').innerText()).slice(0,1500));throw error;}finally{await context.close();}
+ });
+ it('preserves a fabric inserted between two existing rows when a concurrent edit reaches the original workbook',async()=>{
+  const fixture=await prepare(),f=h.f,{before,orderId,service,scene}=fixture;
+  const save=(sheet:typeof before,fabrics:typeof before.document.fabrics)=>f.runtime.run(scene,f.root,()=>service.save(f.root,orderId,{
+   expectedVersion:sheet.version,orderVersion:sheet.order.version,expectedSourceRevision:sheet.sourceRevision,
+   expectedDevelopmentBasis:sheet.developmentBasis,document:{...sheet.document,fabrics}
+  },randomUUID()));
+  const pair=['TEST A','TEST B'].map(name=>({id:randomUUID(),name,part:'',remarks:'',colors:{}}));
+  const initial=await save(before,[...before.document.fabrics,...pair]);
+  const {page,context}=await h.open(before.order.primaryMerchandiserId!,1165,{},'/ui/digital-production?instruction='+orderId);
+  try{
+   const open=page.getByRole('button',{name:'工厂九表',exact:true});await open.waitFor();await notices(page);await open.click();
+   const book=page.locator('.factory-book');
+   await book.getByRole('button',{name:/^面料 · [0-9]+$/}).click();
+   const changed=await save(initial,initial.document.fabrics.map(row=>row.id===pair[0]!.id?{...row,remarks:'TEST 对方备注'}:row));
+   await notices(page);
+   const incoming=page.waitForResponse(res=>res.url().endsWith('/orders/'+orderId+'/instruction')&&res.request().method()==='PUT'&&res.status()===200);
+   await book.getByRole('button',{name:'新增面料'}).click();
+   await book.getByLabel(/^面料 [0-9]+$/).last().fill('TEST X');
+   await book.getByRole('button',{name:'上移'}).last().click();
+   await page.getByRole('button',{name:'核对更新',exact:true}).click();
+   await incoming;
+   const current=await f.runtime.run(scene,f.root,()=>service.read(f.root,orderId));
+   const last=current.document.fabrics.slice(-3);
+   expect(last.map(row=>row.name)).toEqual(['TEST A','TEST X','TEST B']);
+   expect(last[0]?.remarks).toBe('TEST 对方备注');
+   const local=structuredClone(initial.document);local.fabrics.splice(-1,0,last[1]!);
+   const merged=mergeInstruction(initial.document,local,changed.document);
+   expect(merged.conflicts).toEqual([]);expect(current.document.fabrics).toEqual(merged.document.fabrics);
+  }finally{await context.close();}
  });
  it('shows the approved PO change only on the current workbook, and rejects stale source writes without a side effect',async()=>{
   const fixture=await prepare(),f=h.f,{before,orderId,service,scene}=fixture;

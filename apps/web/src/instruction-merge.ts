@@ -45,14 +45,35 @@ export function mergeInstruction(before:Doc,local:Doc,remote:Doc,choices:Record<
    if(['fabrics','accessories','measurements','images'].includes(key)){
     const map=(rows:Dict[])=>new Map(rows.map(row=>[String(row.id??row.attachmentId),row]));
     const base=map(was),mine=map(l),theirs=map(r);
-    const common=(m:Map<string,Dict>)=>[...m.keys()].filter(id=>base.has(id)&&mine.has(id)&&theirs.has(id));
+    const common=(m:Map<string,Dict>)=>[...m.keys()].filter(id=>mine.has(id)&&theirs.has(id));
     const original=common(base),a=common(mine),b=common(theirs);
-    const names=(ids:string[])=>ids.map(id=>base.get(id)?.name||base.get(id)?.kind||id.slice(0,6));
-    const theirsFirst=names(b);
-    const order=equal(original,a)||equal(a,b)?theirs:equal(original,b)?mine:
-     decide(key+'.order',label+' · 行序',names(original),names(a),theirsFirst)===theirsFirst?theirs:mine;
+    // Insert rows from the other sequence immediately before their next
+    // shared neighbour. Preserve each editor's order inside a gap.
+    const weave=(primary:Map<string,Dict>,other:Map<string,Dict>)=>{
+     const ids=[...primary.keys()];
+     let gap:string[]=[];
+     for(const id of other.keys()){
+      if(!primary.has(id)){gap.push(id);continue;}
+      if(gap.length){ids.splice(ids.indexOf(id),0,...gap);gap=[];}
+     }
+     return ids.concat(gap);
+    };
+    const names=(ids:string[])=>ids.map(id=>{
+     const row=mine.get(id)??theirs.get(id)??base.get(id);
+     return row?.name||row?.kind||id.slice(0,6);
+    });
+    const newRows=(m:Map<string,Dict>)=>[...m.keys()].some(id=>!base.has(id));
+    const remoteOrder=weave(theirs,mine),localOrder=weave(mine,theirs);
+    let order=remoteOrder;
+    if(!equal(a,b)){
+     if(equal(b,original)&&!newRows(theirs))order=localOrder;
+     else if(!equal(a,original)||newRows(mine)){
+      const alternative=names(remoteOrder);
+      if(decide(key+'.order',label+' · 行序',names([...base.keys()]),names(localOrder),alternative)!==alternative)order=localOrder;
+     }
+    }
     const result:unknown[]=[];
-    for(const id of new Set([...order.keys(),...mine.keys(),...theirs.keys()])){
+    for(const id of order){
      const row=mine.get(id)??theirs.get(id);
      const value=visit(key+'.'+id,label+' · '+String(row?.name||row?.kind||id.slice(0,6)),base.get(id),mine.get(id),theirs.get(id));
      if(value!==undefined)result.push(value);

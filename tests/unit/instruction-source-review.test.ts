@@ -138,3 +138,17 @@ it('does not silently detach a new image when another editor deletes its materia
  const result=mergeInstruction(base,local,remote);expect(result.conflicts).toHaveLength(1);
  expect(mergeInstruction(base,local,remote,{[result.conflicts[0]!.key]:'remote'}).document).toEqual(remote);
 });
+it('weaves concurrent fabric insertions into their original gaps and flags incompatible orders',()=>{
+ const [a,b,x,y,z]=['A','B','X','Y','Z'].map(name=>({id:randomUUID(),name,part:'',remarks:'',colors:{}}));
+ const book=(...rows:typeof a[])=>({...initialInstruction(),fabrics:rows.map(row=>row!)});
+ const base=book(a,b),left=book(a,x,b),right=book({...a!,remarks:'远端'},b);
+ const combined=mergeInstruction(base,left,right);
+ expect(combined.conflicts).toHaveLength(0);
+ expect(combined.document.fabrics).toEqual([right.fabrics[0],x,b]);
+ expect(mergeInstruction(base,right,left).document).toEqual(combined.document);
+ const both=mergeInstruction(base,book(z,a,x,b),book(a,y,b));
+ expect(both.document.fabrics.map(row=>row.name)).toEqual(['Z','A','Y','X','B']);
+ const moved=mergeInstruction(base,left,book(b,a));
+ expect(moved.conflicts.map(row=>row.key)).toEqual(['fabrics.order']);
+ expect(mergeInstruction(base,left,book(b,a),{'fabrics.order':'local'}).document.fabrics).toEqual([a,x,b]);
+});
