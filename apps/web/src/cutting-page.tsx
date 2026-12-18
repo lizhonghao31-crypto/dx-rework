@@ -771,7 +771,6 @@ export function CuttingDetailPage({ cuttingOrderId }: { cuttingOrderId: string }
               </>
             ) : item.canRecord ? (
               <>
-                {item.productionGate&&!item.productionGate.ready&&<p className="cutting-range-note is-warning">{item.productionGate.reason}</p>}
                 {!item.formalStyleNo ? (
                   <p className="cutting-range-note is-warning">
                     {item.productionGate?"正式款号待补；急单沿用稳定代用号办理，不重复创建裁单。":"正式款号尚未补齐。请沿用外发订单原有补号入口，补齐后再登记实裁。"}
@@ -853,7 +852,13 @@ export function CuttingDetailPage({ cuttingOrderId }: { cuttingOrderId: string }
                   </div>
                 ) : null}
               </>
-            ) : <p className="cutting-range-note" role="status">尚未登记实裁。当前仅可查看订单及登记后记录。</p>}
+            ) : (
+              <p className="cutting-range-note" role="status">
+                尚未登记实裁。{item.productionGate && !item.productionGate.ready && item.productionGate.reason
+                  ? item.productionGate.reason
+                  : "当前仅可查看订单及登记后记录。"}
+              </p>
+            )}
           </Surface>}
         </>
       ) : null}

@@ -1,143 +1,89 @@
 {
   "version": 1,
-  "base": "ebfba831703edb7a22341b5d742388ab6f37e6d9",
-  "sourceFingerprint": "75ab57e991c2b28a0e70123c83da90b934f67379828c1fe0b35b1acee80931aa",
+  "base": "ef3c0790969dcd54df4e29cd54bdda3192f002c8",
+  "sourceFingerprint": "486d6ac3dfee8ac49fcbfb391db10da9fa394740003c7bd86b706dc5255cd01b",
   "risk": "full",
   "checks": [
+    {
+      "id": "browser",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t takes\\ returned\\ materials\\|actual\\ blocked\\ cutting --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/supply246/browser.json",
+      "testedHead": "ef3c0790969dcd54df4e29cd54bdda3192f002c8",
+      "sourceFingerprint": "486d6ac3dfee8ac49fcbfb391db10da9fa394740003c7bd86b706dc5255cd01b",
+      "cwd": "/workspace/p9/supply246-src",
+      "startedAt": "2026-12-18T16:13:25.449Z",
+      "endedAt": "2026-12-18T16:14:23.480Z",
+      "exitCode": 0,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 46,
+      "log": "/workspace/p9/supply246/browser.log",
+      "logSha256": "a6c643cfa541e56a56e018c5a10e6624af36763439cfedebefea8fd7ad374720",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "7e4ad21a090298c5ac605f77b37aa9881ec6b5ec081afcb65ffa6582a6a1ad59"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。隔离 Chromium 和 PG16。原设计师退回详情中换绑主布、增加主布，配布辅料选中再移除，保存重开，交同一文员一条复核并打开办理。另验旧自由文本和仅补实物。原裁床师傅查看阻断原因与无登记按钮。"
+    },
     {
       "id": "unit",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/instruction-command-receipt.test.ts tests/unit/instruction-command-receipts.test.ts tests/unit/instruction-recovery-state.test.ts tests/unit/instruction-source-review.test.ts tests/unit/doc03-instruction-validation.test.ts tests/unit/responsibility-queue-refresh.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/sync/unit.json",
-      "testedHead": "e68bd19c38173b2282f1c89767b1bfc367ba7677",
-      "sourceFingerprint": "75ab57e991c2b28a0e70123c83da90b934f67379828c1fe0b35b1acee80931aa",
-      "cwd": "/workspace/p9/sync-src",
-      "startedAt": "2026-12-18T14:59:21.767Z",
-      "endedAt": "2026-12-18T14:59:29.251Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/workbench-material-amount.test.ts tests/unit/cutting-ui-contract.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/supply246/unit.json",
+      "testedHead": "ef3c0790969dcd54df4e29cd54bdda3192f002c8",
+      "sourceFingerprint": "486d6ac3dfee8ac49fcbfb391db10da9fa394740003c7bd86b706dc5255cd01b",
+      "cwd": "/workspace/p9/supply246-src",
+      "startedAt": "2026-12-18T16:14:11.519Z",
+      "endedAt": "2026-12-18T16:14:14.486Z",
       "exitCode": 0,
-      "passed": 47,
+      "passed": 13,
       "failed": 0,
       "skipped": 0,
-      "log": "/workspace/p9/sync/unit.log",
-      "logSha256": "7eebaaa32f424dc135b02e03d1a4d988a29ff248e56e4fecaccbcbe84eab0f85",
+      "log": "/workspace/p9/supply246/unit.log",
+      "logSha256": "a426108ba300be096d1c361bc83477d1a2a3e533ead235a1f616a1b7125a045b",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "f394d1d7cbda00a574c0561d135d651602baf48405d5eaa5907dec2c9835cd86"
+          "sha256": "31683f0acfbec2ce9eb60337591f0e4f756c9b80657ba923c67be59f36b5086c"
         }
       ],
-      "context": "Node 22.22.2，使用隔离环境，无现场操作。原始文档保留与接入新开发资料，稳定行和逐款色格合并，删行与图片冲突，尺寸单位变更，原回执与恢复。 原页面刷新规则及轻量提醒检查。 同时插入多行、行序不相容先核对。"
-    },
-    {
-      "id": "entry",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts tests/integration/instruction-forecast-native-browser-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/sync/entry.json",
-      "testedHead": "e68bd19c38173b2282f1c89767b1bfc367ba7677",
-      "sourceFingerprint": "75ab57e991c2b28a0e70123c83da90b934f67379828c1fe0b35b1acee80931aa",
-      "cwd": "/workspace/p9/sync-src",
-      "startedAt": "2026-12-18T14:59:29.263Z",
-      "endedAt": "2026-12-18T15:03:27.219Z",
-      "exitCode": 0,
-      "passed": 19,
-      "failed": 0,
-      "skipped": 0,
-      "log": "/workspace/p9/sync/entry.log",
-      "logSha256": "cea3878ff9bf49428a4efe5b230c0b022eef83146ecd5402896a135818e845e5",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "d50a8480bf5640f541c5e86d505c88c02e28ccf35a654144d807139b8f45b5b0"
-        }
-      ],
-      "context": "Node 22.22.2，使用隔离环境，无现场操作。隔离 PG16 和 Chromium。跟单原入口同时开两个页面，实办交叉保存、同格冲突、刷新后选择、现行与历史交期核对。原发布、时效申请、事务回退、回执重试、访问控制和图片读回。 核对前触发 focus、visibilitychange、online 均未请求，点核对更新后只读一次。 在跟单原工厂九表新增面料、上移到两行中间，另一人更新原行备注，核对后由数据库读回两项结果。"
-    },
-    {
-      "id": "seed",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-readiness-postgres.test.ts -t same\\ unsaved\\ measurement\\|explicit\\ accessories\\ source\\ decision --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/sync/seed.json",
-      "testedHead": "140d192a81cc374cf77da63ec4a171de1ce75e6d",
-      "sourceFingerprint": "5aed5c925ce421a953f5a0023f379efd1968c2ce879eab2bad818d55fb5733b5",
-      "cwd": "/workspace/p9/sync-src",
-      "startedAt": "2026-12-18T14:21:11.280Z",
-      "endedAt": "2026-12-18T14:21:27.984Z",
-      "exitCode": 0,
-      "passed": 2,
-      "failed": 0,
-      "skipped": 74,
-      "log": "/workspace/p9/sync/seed.log",
-      "logSha256": "3d974924ffe645772ee65bf1fe8d89f5b30174b0532bbd8403502ec401bf37b2",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "b700ee5a7eb99b95e1e2174b1d438466ba195d3fd3d2bb8363f0d3798c9f1a0f"
-        }
-      ],
-      "context": "Node 22.22.2，使用隔离环境，无现场操作。隔离 PG16，原跟单先后读两次并首次保存核编号稳定，保留及采用新辅料后再保存仍为对应的纸样单耗。",
-      "inputPaths": [
-        "apps/api",
-        "apps/web/src/digital-development-editing.ts",
-        "packages",
-        "scripts",
-        "tests/integration/production-readiness-postgres.test.ts",
-        "tests/helpers",
-        "tests/acceptance",
-        "vitest.business-chain.config.ts",
-        "vitest.config.ts",
-        "package.json",
-        "package-lock.json"
-      ],
-      "inputFingerprint": "6bbdcb5cb1e10fa5376a68702378679deac8770c40c66635045a918fc32515ea"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。面辅料供应商范围、版本与历史自由文本保留，原金额和到货规则，裁床原导航与列表。"
     }
   ],
   "rules": [
     {
-      "rule": "在原大货制单核对订单和来源版本，用户选择如何处理冲突，原发布快照和后续操作各自保留当时的依据。",
-      "source": "Eric 授权工厂制单第二张，处理更新、防冲突、历史及上下游核对。不启用待问卷的采购口径或正式打印。",
+      "rule": "原补料入口按原发布单目录标志提供面辅料商选择，原裁床页只读时显示开裁原因，不更改授权、核料流程或开裁条件。",
+      "source": "Eric 授权两张修复中的第一张，核 016 退回补料及 017 裁床提示。照片不动。",
       "reads": [
-        "apps/api/src/production-platform/production-instruction-service.ts",
-        "apps/api/src/production-platform/order-time-native-commands.ts",
-        "apps/web/src/production-instruction-panel.tsx",
-        "apps/web/src/use-instruction-recovery.ts",
-        "apps/web/src/instruction-recovery-state.ts",
-        "apps/web/src/instruction-source-review.tsx",
-        "apps/web/src/command-receipt-content.ts",
-        "packages/contracts/src/production-instruction.ts"
+        "apps/web/src/development-material-supplier-picker.tsx",
+        "apps/web/src/development-document-fields.tsx",
+        "apps/api/src/production-platform/development-amendment-service.ts",
+        "apps/api/src/production-platform/development-material-suppliers.ts",
+        "apps/api/src/cutting/cutting-source-service.ts",
+        "apps/api/src/production-platform/bulk-preparation-service.ts"
       ],
       "oldTests": [
-        "tests/unit/instruction-recovery-state.test.ts",
-        "tests/integration/instruction-forecast-native-browser-postgres.test.ts",
-        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
-        "tests/integration/production-readiness-postgres.test.ts",
-        "tests/unit/responsibility-queue-refresh.test.ts"
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/unit/workbench-material-amount.test.ts",
+        "tests/unit/cutting-ui-contract.test.ts"
       ],
-      "initialization": "旧实现按整组采用新来源时丢失手填行和分类，新增同一用例先失败再修正。升级请求保留旧格式，浏览器按读取的来源版本重放原请求。 同一张首开制单的胸围 48 在两次读取时编号不同已复现，采用同来源版本内稳定编号。",
-      "expectation": "不同格合并，同格及删除与编辑冲突待选择，不将旧尺码值自动带进新单位。来源过期保存和发布均拒绝。跨版历史显示发布时的原交期。原请求重试不重复发布，错依据不得冒充原提交。未部署，现场待验。",
-      "dateAndPermission": "原跟单与原审批入口，按原角色核对象可见性，保留开裁锁和时效申请。测试使用独立场景时钟，不更改实站配置和生产。",
+      "initialization": "原目录单补正只传名字会被原保存服务拒绝；原裁床原因只出现在已放行分支。修前同一浏览器用例分别找不到选商按钮和真实未放行原因。历史自由文本仍按原单处理，原库无迁移。",
+      "expectation": "当前供应商编号及版本随草稿和正式补正保存，原文员复核一次。保留旧记录和仅实物退回；未放行时裁床人员能读到原因且仍不能登记。现场待验。",
+      "dateAndPermission": "仅原设计师补正、原文员复核和裁床原页。职责、入口鉴权、时间、实裁条件和已派工事实均沿用，不更新历史。",
       "writes": [
-        "apps/api/src/production-platform/production-instruction-service.ts",
-        "apps/web/src/instruction-merge.ts",
-        "apps/web/src/instruction-recovery-state.ts",
-        "apps/web/src/instruction-updates.tsx",
-        "apps/web/src/production-instruction-panel.tsx",
-        "apps/web/src/use-instruction-recovery.ts",
-        "packages/contracts/src/production-instruction.ts",
-        "tests/integration/instruction-forecast-native-browser-postgres.test.ts",
-        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
-        "tests/integration/production-readiness-postgres.test.ts",
-        "tests/unit/instruction-source-review.test.ts"
+        "apps/web/src/cutting-page.tsx",
+        "apps/web/src/development-amendment-panel.tsx",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
       "checks": [
-        "unit",
-        "entry",
-        "seed"
+        "browser",
+        "unit"
       ],
       "newTests": [
-        "tests/integration/instruction-forecast-native-browser-postgres.test.ts",
-        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
-        "tests/integration/production-readiness-postgres.test.ts",
-        "tests/unit/instruction-source-review.test.ts"
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ]
     }
   ]

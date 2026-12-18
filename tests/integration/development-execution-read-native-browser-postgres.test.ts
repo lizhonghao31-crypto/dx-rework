@@ -125,7 +125,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    }
    if(accessoryId)document.materials.push({...document.materials[0]!,materialId:accessoryId,category:'辅料',label:'TEST 必需纽扣',name:'TEST 必需纽扣',available:false,expectedDate:'2027-01-01'});
    shape?.(document);
-   const saved=await forms.save(designer,source.sourceId,{expectedVersion:0,document},randomUUID());
+   const saved=await forms.save(designer,source.sourceId,{expectedVersion:0,document},randomUUID(),document.materialSupplierCatalog===true);
    if(published)await forms.publish(designer,source.sourceId,saved.version,randomUUID(),{categoryId:category.priceId,priceVersion:category.version});
    return {id:source.sourceId,materialId};
   };
@@ -1489,14 +1489,37 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   }finally{await context.close();}
  });
 
- it('takes returned materials from the workbench to the original task for both supply-only and changed-document resubmission',async()=>{
+ it('shows the actual blocked cutting reason to the cutter and leaves registration unavailable',async()=>{
+  const ready=await f.bulkReady('无',undefined,1,f.sourcing,{stopBeforeCompletion:true,quantity:100});
+  const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0]!;
+  const context=await browser.newContext();
+  try{
+   await context.addCookies([{name:'dx_rework_session',value:await loginRole('cutting-worker'),url:base}]);
+   const page=await context.newPage();page.setDefaultTimeout(12000);
+   const response=page.waitForResponse(r=>r.url().endsWith('/api/cutting/orders/'+cut.cutting_order_id));
+   await page.goto(base+'/ui/cutting/orders/'+cut.cutting_order_id);
+   const item=await (await response).json();
+   expect(item).toMatchObject({canRecord:false,productionGate:{ready:false}});
+   expect(item.productionGate.reason).toBeTruthy();
+   await page.getByText(/尚未登记实裁/).waitFor();
+   expect(await page.locator('body').innerText()).toContain(item.productionGate.reason);
+   expect(await page.getByRole('button',{name:'提交登记'}).count()).toBe(0);
+  }finally{await context.close();}
+ });
+ it.each(['supply','legacy','catalog'])('takes returned materials from the workbench to the original task for %s resubmission',async mode=>{
   const designer=f.people['sample-designer']!,clerk=f.people['development-clerk']!,forms=new DigitalDevelopmentService(f.db,true);
   const context=await browser.newContext({viewport:{width:1440,height:1000}});
   try{
    await context.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);
    const page=await context.newPage();page.setDefaultTimeout(12000);
-   for(const supplyOnly of [true,false]){
-    const own=await prepareDevelopment(),sourceId=own.id;
+    const supplyOnly=mode==='supply';
+    const vendor=(code:string)=>f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:code,supplierName:code,supplierType:'fabric',changeReason:'TEST 补料目录'}));
+    const old=mode==='catalog'?await vendor('TEST-RETURN-OLD'):undefined;
+    const next=mode==='catalog'?await vendor('TEST-RETURN-NEW'):undefined;
+    const own=old?await prepareDevelopment(true,undefined,true,false,'TEST-RETURN-',doc=>{
+     doc.materialSupplierCatalog=true;doc.templateConfirmed=true;doc.sizeTableInitialized=true;doc.sizes=['M'];doc.sizeQuantities=[1];doc.sampleSize='M';doc.measurements=[{name:'胸围',values:['50']}];
+     Object.assign(doc.materials[0]!,{label:'主布 A',supplier:'TEST-RETURN-OLD',supplierReference:old,available:false,pricingUnit:'米',unitPrice:'11'});
+    }):await prepareDevelopment(),sourceId=own.id;
     const before=await execution.read(clerk,sourceId),check=before.tasks.find(task=>task.taskKind==='development_materials')!;
     const label=supplyOnly?'TEST 原实物缺项':'TEST 原制作说明缺项';
     const issue:DevelopmentReturnIssue=supplyOnly?{materialId:own.materialId,field:'physical',reason:label}:{materialId:null,field:'instructions',reason:label};
@@ -1523,11 +1546,33 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      expect((await forms.read(designer,sourceId)).version).toBe(beforeVersion);
      expect((await f.db.query('SELECT 1 FROM digital_development_amendment_drafts WHERE task_id=$1',[supply.taskId])).rowCount).toBe(0);
     }else{
+     if(next){
+      const choose=async(label:string)=>{
+       await editor.getByRole('button',{name:'补正 '+label+' 供应方',exact:true}).click();
+       await page.getByRole('textbox',{name:'搜索面辅料供应商'}).fill('TEST-RETURN-NEW');
+       await page.getByRole('button',{name:'TEST-RETURN-NEW · TEST-RETURN-NEW'}).click();
+      };
+      await choose('主布 A');
+      for(const name of ['主布','配布','辅料']){
+       await editor.getByRole('button',{name:'添加'+name+'资料'}).click();
+       await choose(name);
+       if(name==='主布'){
+        await editor.getByRole('textbox',{name:'补正 主布 品名',exact:true}).fill('TEST 补料棉');
+        await editor.getByRole('textbox',{name:'补正 主布 规格',exact:true}).fill('40支');
+        await editor.getByRole('textbox',{name:'补正 主布 成分',exact:true}).fill('棉');
+       }else await editor.getByRole('button',{name:'移除尚未发布的材料资料'}).last().click();
+      }
+     }else expect(await editor.locator('input[id$="-supplier"]').count()).toBeGreaterThan(0);
      await editor.getByRole('textbox',{name:'制作说明',exact:true}).fill('TEST 此次实际补正的最新制作说明');
      await editor.getByRole('textbox',{name:'本次具体补正 / 澄清说明'}).fill('TEST 原文员退回后按核验要求补正');
      await editor.getByRole('button',{name:'保存补正草稿',exact:true}).click();
      await editor.getByText(/补正草稿已保存/).waitFor();
      expect((await forms.read(designer,sourceId)).version).toBe(beforeVersion);
+     if(next){
+      await page.reload();
+      await editor.getByRole('button',{name:'补正 主布 A 供应方',exact:true}).waitFor();
+      expect(await editor.getByRole('button',{name:'补正 主布 A 供应方',exact:true}).innerText()).toContain('TEST-RETURN-NEW');
+     }
      const receipt=submit();await editor.getByRole('button',{name:'提交补正并交文员复核',exact:true}).click();
      const response=await receipt;expect(response.status(),await response.text()).toBe(200);
      expect((await forms.read(designer,sourceId))).toMatchObject({version:beforeVersion+1,document:{instructions:'TEST 此次实际补正的最新制作说明'}});
@@ -1535,7 +1580,22 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const after=await execution.read(clerk,sourceId);
     expect(after.tasks).toEqual(expect.arrayContaining([expect.objectContaining({taskId:supply.taskId,state:'completed'}),
      expect.objectContaining({taskKind:'development_material_recheck',state:'ready',assigneeId:clerk.actorId})]));
-   }
+    if(next){
+     expect(after.sheet.document?.materials[0]).toMatchObject({supplier:'TEST-RETURN-NEW',supplierReference:{supplierId:next.supplierId,version:next.version}});
+     expect(after.sheet.document?.materials[1]).toMatchObject({name:'TEST 补料棉',supplierReference:{supplierId:next.supplierId,version:next.version}});
+     const rechecks=after.tasks.filter(t=>t.taskKind==='development_material_recheck'&&t.state==='ready');
+     expect(rechecks).toHaveLength(1);
+     const mine=await new DigitalProductionNotificationService(f.db).todos(clerk);
+     expect(mine.filter(t=>t.todoId===rechecks[0]!.taskId)).toHaveLength(1);
+     const clerkContext=await browser.newContext();
+     try{
+      await clerkContext.addCookies([{name:'dx_rework_session',value:tokens.get('development-clerk')!,url:base}]);
+      const view=await clerkContext.newPage();
+      await view.goto(base+'/ui/digital-production?task='+rechecks[0]!.taskId+'&taskView=handle');
+      await view.getByRole('button',{name:'保存核料输入',exact:true}).waitFor({timeout:12000});
+     }finally{await clerkContext.close();}
+
+    }
   }finally{await context.close();}
  });
 
