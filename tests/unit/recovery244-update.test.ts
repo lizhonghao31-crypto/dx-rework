@@ -51,17 +51,18 @@ describe("0244 existing Acceptance update", () => {
 
 describe("0244 identity continuity", () => {
   const ledger = "PG 244/244 323e94c9b0aa41551d5a609878ec4cb150dbbf40480fe8d67da0ac840b1c3619 UAT identities ";
-  const report = tool.slice(tool.indexOf("    match = re.fullmatch("), tool.indexOf('    js = r"""'));
+  const history = tool.slice(tool.indexOf("import json"),tool.indexOf("# Maintenance runs"));
+  const report = tool.slice(tool.indexOf("    match = re.fullmatch("), tool.lastIndexOf('    js = r"""'));
   const parse = (line: string) => spawnSync("python3", ["-IBS", "-c",
-    'import re,sys\nreport=sys.stdin.buffer.read()\nif True:\n' + report + '    print(match.group(1).decode())',
+    'import re,sys,hashlib\nfrom pathlib import Path as P\nh=lambda data:hashlib.sha256(data).hexdigest()\nS=P(".")\n'+history+'\ncurrent=history(S)[:244]\nhistory=lambda _:current\nreport=sys.stdin.buffer.read()\nif True:\n' + report + '    print(match.group(1).decode())',
   ], {input:line,encoding:"utf8"});
   it("accepts the actual ops count without relaxing the pinned ledger", () => {
     for(const count of ["27","28","103"]) expect(parse(ledger+count).stdout.trim()).toBe(count);
     for(const bad of [ledger,ledger+"28 extra",ledger+"-1",ledger.replace("244/244","243/244")+"28",
       ledger.replace("323e","320e")+"28",ledger+"27\n"+ledger+"28"]) expect(parse(bad).status).not.toBe(0);
   });
-  const guard = tool.slice(tool.indexOf("async function verifyUsers("),tool.indexOf(";(async()=>{"));
-  const digest = tool.slice(tool.indexOf(" const count=rows.filter"),tool.indexOf("})().catch("));
+  const guard = tool.slice(tool.indexOf("async function verifyUsers("),tool.lastIndexOf(";(async()=>{"));
+  const digest = tool.slice(tool.indexOf(" const count=rows.filter"),tool.lastIndexOf("})().catch("));
   const read = (change = "") => spawnSync(process.execPath, ["-e", `
     const a=require('assert/strict'),hash=data=>require('crypto').createHash('sha256').update(data).digest('hex')
     const corp='uat-recovery244',q={rows:[{oid:1}]},grants=[],required=new Map([['root','owner_group']])
@@ -96,12 +97,55 @@ describe("0244 identity continuity", () => {
   });
   it("rejects a changed proof before switch, before publishing, after publishing and during recovery", () => {
     const same=tool.slice(tool.indexOf("same_site(){"),tool.indexOf("phase=preflight-service"));
-    const probe=(after:string)=>spawnSync("bash",["-ec",'proof="28 a";work(){ echo "$out"; }\n'+same+'\nsame_site check'],{env:{out:after}});
+    const probe=(after:string)=>spawnSync("bash",["-ec",'schema=old;old_schema=old;proof="28 a";work(){ echo "$out"; }\n'+same+'\nsame_site check'],{env:{out:after}});
     expect(probe("28 a").status).toBe(0);
     expect(probe("28 b").status).not.toBe(0);
     expect(tool).toContain('same_site check "$A" "$old"\necho "BACKUP');
     expect(tool).toContain('same_site before-page "$B" "$next_hash"\nwork publish');
     expect(tool).toContain('same_site check "$B" "$next_hash"\nprintf');
     expect(tool).toContain('wait_live "$A" "$old" && same_site check "$A" "$old"');
+  });
+});
+
+describe("approved recovery244 upgrade", () => {
+  const block = tool.slice(tool.indexOf("import json"), tool.indexOf("# Maintenance runs"));
+  const check = (change: string) => spawnSync("python3", ["-IBS", "-c", `
+import re, hashlib
+from pathlib import Path as P
+h=lambda data:hashlib.sha256(data).hexdigest()
+${block}
+old=history(P("."))[:244]
+v="0245_example"
+row=dict(version=v, checksum=h(b"example"))
+plan=dict(**row,strategy="quiesce-backup-transactional-ddl",onlineCompatible=False)
+targets=[*old,row]
+history=lambda _: targets
+class Source:
+    def __truediv__(self,key):
+        self.key=key
+        return self
+    def read_text(self):
+        return json.dumps([plan] if "main-maintenance" in self.key else {v:row})
+${change}
+new=upgrade_rows(Source(),old)
+launch="files.length===244 rows.length===244 PG 244/244 "+anchor
+value=update_launcher(launch,old,new)
+assert ("PG 245/245 "+ledger_hash(new)) in value
+assert re.fullmatch(report_pattern(new),("PG 245/245 "+ledger_hash(new)+" UAT identities 28").encode())
+assert not re.fullmatch(report_pattern(old),("PG 245/245 "+ledger_hash(new)+" UAT identities 28").encode())
+assert update_launcher(value,new,new)==value
+`]);
+  it("binds both approvals to the extension while pinning the full old history and repeated launcher", () => {
+    expect(check("").status).toBe(0);
+    for (const change of ["plan['checksum']='0'*64", "plan['onlineCompatible']=True",
+      "targets[0]=row", "targets.pop(1)", "targets.append(dict(version='0246_unapproved',checksum='a'*64))",
+      "row['checksum']='1'*64"]) expect(check(change).status,change).not.toBe(0);
+  });
+  it("requires the backup before migration and checks post-switch writes before database rollback", () => {
+    expect(tool.indexOf('work snapshot "')).toBeGreaterThan(tool.indexOf('phase=quiesce'));
+    expect(tool.indexOf('work migrate "')).toBeGreaterThan(tool.indexOf('work snapshot "'));
+    expect(tool.indexOf('work rollback-db "')).toBeGreaterThan(tool.indexOf('work check-writes "'));
+    expect(tool).toContain("assert cold_digest(backup) == expected");
+    expect(tool).not.toContain("ops prepare-empty");
   });
 });

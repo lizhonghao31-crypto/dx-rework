@@ -27,6 +27,10 @@ exec 9>>/run/dx-acceptance-recovery244.lock
 for fd in 7 8 9; do flock -n "$fd" || { echo 'STOP busy';exit 1; };done
 phase=preflight
 dirty=0
+maintenance=0
+snapshot=0
+exposed=0
+source_hash=
 bak=
 build=
 repository=
@@ -48,7 +52,7 @@ import shutil
 import re
 from pathlib import Path as P
 
-act, v, b, r, A, B, build, stamp, want, next_hash = sys.argv[1:]
+act, v, b, r, A, B, build, stamp, want, next_hash, source_hash = sys.argv[1:]
 if not __debug__:
     sys.exit("checks required")
 os.chdir(r)
@@ -151,12 +155,169 @@ def set_page(source):
     os.replace(tmp.name, "public/index.html")
 
 
+# The installed manifest is independently pinned by the site's SHA256SUMS.
+# The candidate is pinned by Git and must have both existing maintenance approvals.
+import json
+
+ledger_file = P("apps/api/src/platform/migration-manifest.json")
+anchor = "323e94c9b0aa41551d5a609878ec4cb150dbbf40480fe8d67da0ac840b1c3619"
+
+
+def ledger_hash(rows):
+    return h("".join(row["version"] + "|" + row["checksum"] + "\n" for row in rows).encode())
+
+
+def history(root):
+    rows = json.loads((root / ledger_file).read_text())["migrations"]
+    assert len(rows) >= 244 and ledger_hash(rows[:244]) == anchor
+    files = root / "apps/api/migrations"
+    assert {p.name for p in files.iterdir()} == {row["version"] + ".sql" for row in rows}
+    for i, row in enumerate(rows, 1):
+        version = row["version"]
+        assert re.fullmatch("%04d_[a-z0-9_]+" % i, version)
+        path = files / (version + ".sql")
+        assert not path.is_symlink() and h(path.read_bytes()) == row["checksum"]
+    return rows
+
+
+def upgrade_rows(code, old):
+    rows = history(code)
+    assert rows[:len(old)] == old, "migration history changed"
+    plans = json.loads((code / "scripts/deploy/main-maintenance-plans.json").read_text())
+    acceptance = json.loads((code / "scripts/deploy/acceptance-migration-requirements.json").read_text())
+    for row in rows[244:]:
+        key = row["version"]
+        plan, = [p for p in plans if p["version"] == key]
+        assert plan["strategy"] == "quiesce-backup-transactional-ddl"
+        assert plan["onlineCompatible"] is False
+        assert plan["checksum"] == row["checksum"] == acceptance[key]["checksum"]
+    return rows
+
+
+def update_launcher(launch, old, rows):
+    a, z = str(len(old)), str(len(rows))
+    for before, after in (
+        ("files.length===" + a, "files.length===" + z),
+        ("rows.length===" + a, "rows.length===" + z),
+        ("PG " + a + "/" + a, "PG " + z + "/" + z),
+        (ledger_hash(old), ledger_hash(rows)),
+    ):
+        assert launch.count(before) == 1
+        launch = launch.replace(before, after)
+    return launch
+
+
+def report_pattern(rows):
+    n = str(len(rows))
+    return ("PG " + n + "/" + n + " " + ledger_hash(rows) + " UAT identities (0|[1-9][0-9]*)").encode()
+
+
+# Maintenance runs with the API stopped. Never run initdb, seed or prepare-empty.
+def cold_digest(root):
+    assert not (root / "postmaster.pid").exists()
+    assert (root / "PG_VERSION").read_text().strip() == "16"
+    total = hashlib.sha256()
+    for file in sorted(root.rglob("*")):
+        own(file, file.is_dir())
+        total.update(str(file.relative_to(root)).encode() + b"\0")
+        if file.is_file():
+            digest = hashlib.sha256()
+            with file.open("rb") as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            total.update(digest.digest())
+    return total.hexdigest()
+
+
+def offline(action, out):
+    own(out, True)
+    data = P("pgdata")
+    backup = out / "pg16"
+    marker = out / "pg16.sha256"
+    control = [pg + "/pg_ctl", "-D", str(data.resolve()), "-w", "-t", "90"]
+    assert not os.path.lexists(str(data / "postmaster.pid"))
+    if action == "snapshot":
+        original = cold_digest(data)
+        size = sum(p.stat().st_size for p in data.rglob("*") if p.is_file())
+        assert shutil.disk_usage(".").free > 2 * size + 512 * 1024 * 1024
+        shutil.copytree(str(data), str(backup), symlinks=True)
+        assert cold_digest(backup) == original
+        marker.write_text(original)
+        os.sync()
+        return
+    own(backup, True)
+    own(marker)
+    if action == "rollback-db":
+        expected = marker.read_text()
+        assert cold_digest(backup) == expected
+        # Retain the failed state too. Preserve the original data directory inode.
+        failed = out / "failed-pg16"
+        failed.mkdir(mode=0o700)
+        for item in list(data.iterdir()):
+            item.rename(failed / item.name)
+        for item in list(backup.iterdir()):
+            item.rename(data / item.name)
+        assert cold_digest(data) == expected
+        os.sync()
+        return
+    js = r"""
+const fs = require('fs'), assert = require('assert/strict')
+const {Client} = require('./site244/node_modules/pg')
+const db = 'postgresql://acc244_app:' + fs.readFileSync('state/app','utf8').trim() +
+  '@127.0.0.1:55434/dx_rework_acceptance_recovery244'
+;(async()=>{
+ const c = new Client({connectionString:db,connectionTimeoutMillis:4000})
+ await c.connect()
+ try {
+  const pid = fs.readFileSync('pgdata/postmaster.pid','utf8').split('\n')
+  assert.equal(pid[1],process.cwd()+'/pgdata')
+  assert.equal(fs.readFileSync('/proc/'+c.processID+'/status','utf8').match(/^PPid:\s+(\d+)/m)[1],pid[0])
+  const ident = await c.query("select 1 from pg_roles where rolname=current_user and current_user='acc244_app' and current_database()='dx_rework_acceptance_recovery244' and inet_server_addr()='127.0.0.1' and inet_server_port()=55434 and current_setting('server_version_num')::int/10000=16 and not (rolsuper or rolcreatedb or rolcreaterole or rolreplication or rolbypassrls) and current_setting('track_counts')='on' and exists(select 1 from public.access_security_policy where policy_key='primary' and dingtalk_corp_id='uat-recovery244')")
+  assert.equal(ident.rowCount,1)
+  const old=JSON.parse(fs.readFileSync('site244/apps/api/src/platform/migration-manifest.json')).migrations
+  const target=process.argv[3]==='migrate'?JSON.parse(fs.readFileSync(process.argv[2]+'/next/apps/api/src/platform/migration-manifest.json')).migrations:old
+  const ledger=async()=> (await c.query('select version,checksum from public.schema_migrations order by version collate "C"')).rows
+  if(process.argv[3]==='migrate'){
+    assert.deepEqual(await ledger(),old)
+    assert.deepEqual(target.slice(0,old.length),old)
+    const {applyMigrations}=await import('./'+process.argv[2]+'/next/scripts/migration-lib.mjs')
+    const result=await applyMigrations(db)
+    assert.deepEqual(result.applied,target.slice(old.length).map(r=>r.version))
+  }
+  assert.deepEqual(await ledger(),target)
+  const writes=await c.query("select stats_reset::text,tup_inserted,tup_updated,tup_deleted from pg_stat_database where datname=current_database()")
+  assert.equal(writes.rowCount,1)
+  console.log(JSON.stringify(writes.rows[0]))
+ } finally {await c.end()}
+})().catch(()=>{process.exitCode=1})
+"""
+    assert sp.call([pg + "/pg_ctl", "-D", str(data.resolve()), "status"], stdout=sp.DEVNULL) == 3
+    sp.check_call(control + ["-l", str(P("state/postgres.log").resolve()), "start"])
+    try:
+        result = sp.check_output([node, "-", str(out), action], input=js.encode(), timeout=300)
+        stamp_file = out / "writes"
+        if action == "migrate":
+            stamp_file.write_bytes(result)
+        elif result != stamp_file.read_bytes():
+            sys.exit("STOP new writes after migration; retain both copies for reconciliation")
+    finally:
+        sp.check_call(control + ["-m", "fast", "stop"])
+
+
 def prepare():
     assert shutil.disk_usage(".").free > 512 * 1024 * 1024
     directory = P(tempfile.mkdtemp(prefix=".update244-", dir="."))
     new = directory / "next"
     shutil.copytree(str(S), str(new))
     code = P(build)
+    old = history(S)
+    rows = upgrade_rows(code, old)
+    assert h((code / ledger_file).read_bytes()) == source_hash
+    for row in rows[len(old):]:
+        path = P("apps/api/migrations") / (row["version"] + ".sql")
+        shutil.copyfile(str(code / path), str(new / path))
+    shutil.copyfile(str(code / ledger_file), str(new / ledger_file))
+    assert history(new) == rows
     # Preserve the installed 0244 attachment adapter and runtime dependencies.
     for path in (
         "apps/api",
@@ -223,6 +384,7 @@ def prepare():
         f.chmod(0o644)
     # #921 supplies both cookies and revocation. Only select the Lab TTL here.
     launch = (new / "acceptance.mjs").read_text()
+    launch = update_launcher(launch, old, rows)
     assert launch.count(A) == 1 and launch.count("SESSION_COOKIE_SECURE:'true'") == 1
     if "SESSION_TTL_SECONDS" not in launch:
         launch = launch.replace(
@@ -239,7 +401,8 @@ def prepare():
     data = manifest(new)
     (new / M).write_bytes(data)
     verify(new, h(data))
-    print(directory.name, h(data))
+    assert json.loads((new / "apps/api/dist/platform/migration-manifest.json").read_text())["migrations"] == rows
+    print(directory.name, h(data), int(len(rows) > len(old)), rows[-1]["version"])
 
 
 public = P("public")
@@ -247,7 +410,14 @@ own(public, True)
 own(public / "assets", True)
 if act in ("check", "stage", "apply", "before-page"):
     current()
-if act == "stage":
+if act in ("snapshot", "migrate", "rollback-db", "check-writes"):
+    assert re.fullmatch(r"\.update244-[\w-]+", b)
+    if act in ("migrate", "check-writes"):
+        verify(S, want)
+    if act == "migrate":
+        verify(P(b) / "next", next_hash)
+    offline(act, P(b))
+elif act == "stage":
     prepare()
 elif act in ("apply", "publish", "restore"):
     assert re.fullmatch(r"\.update244-[\w-]+", b)
@@ -282,10 +452,7 @@ elif act not in ("check", "before-page"):
 
 if act in ("check", "before-page"):
     report = sp.check_output(["./ops", "verify"], timeout=30).strip()
-    match = re.fullmatch(
-        rb"PG 244/244 323e94c9b0aa41551d5a609878ec4cb150dbbf40480fe8d67da0ac840b1c3619 UAT identities (0|[1-9][0-9]*)",
-        report,
-    )
+    match = re.fullmatch(report_pattern(history(S)), report)
     if not match:
         sys.exit("STOP ledger or ops report")
     js = r"""
@@ -358,10 +525,10 @@ async function verifyUsers(rows,required,corp,store,c){
         (os.stat(f).st_dev, os.stat(f).st_ino)
         for f in ["state", "state/attachments", "pgdata"]
     ]
-    print(count.decode(), h(oid + ident + identities + repr(ids + [h(P(f).read_bytes()) for f in cfg]).encode()))
+    print(count.decode(), history(S)[-1]["version"], h(oid + ident + identities + repr(ids + [h(P(f).read_bytes()) for f in cfg]).encode()))
 PY
 )
- runuser -u dxacceptance -- env -i PATH="$PATH" /usr/bin/python3 -IBS -c "$worker" "$1" "$2" "$bak" "$R" "$A" "$B" "$build" "$stamp" "$3" "$next_hash" 7<&- 8>&- 9>&-
+ runuser -u dxacceptance -- env -i PATH="$PATH" /usr/bin/python3 -IBS -c "$worker" "$1" "$2" "$bak" "$R" "$A" "$B" "$build" "$stamp" "$3" "$next_hash" "$source_hash" 7<&- 8>&- 9>&-
 }
 service_ok(){
  systemctl is-active --quiet "$U" || return 1
@@ -385,8 +552,9 @@ version(){
  /usr/bin/python3 -IBS -c 'import sys,json,re
 v=json.load(sys.stdin)
 assert v["service"]=="dx-rework-acceptance-api" and re.fullmatch("[0-9a-f]{40}",v["gitSha"])
-assert v["schemaVersion"]==v["expectedSchemaVersion"]=="0244_release_auxiliary_catalog_access"
-print(v["gitSha"])'
+assert v["schemaVersion"]==v["expectedSchemaVersion"] and re.fullmatch("[0-9]{4}_[a-z0-9_]+",v["schemaVersion"])
+if sys.argv[1]: assert v["schemaVersion"]==sys.argv[1]
+print(v["gitSha"])' "$schema"
 }
 api(){
  curl -q --noproxy '*' -fsS --max-time 4 http://127.0.0.1:3206/version | version
@@ -421,6 +589,13 @@ cleanup(){
  [[ $repository != /tmp/dx-update-git.?????????? ]] || rm -rf -- "$repository"
  [[ $build != /tmp/dx-acceptance-source.?????????? ]] || rm -rf -- "$build"
 }
+start_site(){
+ if [[ $(systemctl show -p LoadState --value "$U") == not-found ]];then
+  systemd-run --unit=dx-acceptance-recovery244 --uid=dxacceptance --property=KillMode=mixed --property=TimeoutStopSec=120s /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin /bin/bash "$R/ops" serve 7<&- 8>&- 9>&-
+ else
+  systemctl restart "$U" 7<&- 8>&- 9>&-
+ fi
+}
 recover(){
  local rc=$?
  trap - EXIT
@@ -428,18 +603,22 @@ recover(){
  trap '' HUP INT TERM
  if ((rc != 0));then
   echo "STOP $phase" >&2
-  if ((dirty));then
-   echo "RESTORE $R/$bak/prior" >&2
-   work restore "$A" "$old" || { echo 'STOP restore-files';exit 2; }
-   if [[ $phase == restart || $phase == verify ]] || ! online "$A" "$old" 2>/dev/null;then
-    if [[ $(systemctl show -p LoadState --value "$U") == not-found ]];then
-     systemd-run --unit=dx-acceptance-recovery244 --uid=dxacceptance --property=KillMode=mixed --property=TimeoutStopSec=120s /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin /bin/bash "$R/ops" serve 7<&- 8>&- 9>&- || { echo 'STOP restore-unit';exit 2; }
-    else
-     systemctl restart "$U" 7<&- 8>&- 9>&- || { echo 'STOP restore-restart';exit 2; }
-    fi
+  if ((dirty || maintenance));then
+   echo "RESTORE $R/$bak" >&2
+   if ((maintenance && exposed));then
+    if systemctl is-active --quiet "$U";then systemctl stop "$U" 7<&- 8>&- 9>&- || exit 2;fi
+    work check-writes "$B" "$next_hash" || { echo 'STOP review post-switch writes; keep the matching application and database';exit 2; }
+   fi
+   if ((dirty));then work restore "$A" "$old" || { echo 'STOP restore-files';exit 2; };fi
+   if ((snapshot));then
+    work rollback-db "$A" "$old" || { echo 'STOP restore-db';exit 2; }
+   fi
+   schema=$old_schema
+   if ((maintenance)) || [[ $phase == restart || $phase == verify ]] || ! online "$A" "$old" 2>/dev/null;then
+    start_site || { echo 'STOP restore-unit';exit 2; }
    fi
    if wait_live "$A" "$old" && same_site check "$A" "$old";then
-    echo "RESTORED $A | SAME PG16 0244 | API + HTTPS OK"
+    echo "RESTORED $A | SAME PG16 $schema | API + HTTPS OK"
    else echo 'STOP restore-verify';exit 2;fi
   fi
  fi
@@ -450,11 +629,12 @@ trap 'exit 130' HUP INT TERM
 same_site(){
  local observed
  observed=$(work "$@") || return 1
- [[ $observed == "$proof" ]] || { echo 'STOP site, UAT identity or authorization changed' >&2; return 1; }
+ [[ $observed == "${proof/ $old_schema / $schema }" ]] || { echo 'STOP site, UAT identity or authorization changed' >&2; return 1; }
 }
 phase=preflight-service
 service_ok
 phase=preflight-version
+schema=
 A=$(api)
 if [[ $A == "$baseline" ]];then
  old=9ea6cd1677740513857aabbe0c37c21b8225d787b51e06a00028f69f2b739042
@@ -465,17 +645,20 @@ fi
 online "$A" "$old"
 phase=preflight-site
 proof=$(work check "$A" "$old")
-[[ $proof =~ ^[0-9]+[[:space:]][0-9a-f]{64}$ ]]
-echo "VERIFIED $A | PG16 55434 | 0244 | ${proof%% *} UAT | API 3206 + HTTPS"
+[[ $proof =~ ^[0-9]+[[:space:]]([0-9]{4}_[a-z0-9_]+)[[:space:]][0-9a-f]{64}$ ]]
+schema=${BASH_REMATCH[1]}
+old_schema=$schema
+online "$A" "$old"
+echo "VERIFIED $A | PG16 55434 | $schema | ${proof%% *} UAT | API 3206 + HTTPS"
 if [[ $mode == diagnose && $A == "$B" ]];then exit 0;fi
 phase=source
 pin
 if [[ $mode == install ]];then
  [[ $(realpath "$0") == "$0" && $(stat -c "%u:%a:%h" "$0") == 0:700:1 ]]
- # Upgrade only the deployed #1240 entry. Leave its original backup untouched.
- prior=190348c78f7a49fa4a5ee23dc97cd97ec099ffc7936be1cbd093750a39056812
+ # Only upgrade a known deployed entry. Retain its exact backup.
+ prior=$(sha256sum "$entry"|cut -d' ' -f1)
  if cmp -s "$0" "$entry";then echo 'ALREADY INSTALLED dx-acceptance-244';exit 0;fi
- [[ $(sha256sum "$entry"|cut -d' ' -f1) == "$prior" ]]
+ [[ $prior == 9820c1c4d2f6c88356b40828a3ee984f11a0111ffaf72959c0601f9a90858b2b || $prior == 190348c78f7a49fa4a5ee23dc97cd97ec099ffc7936be1cbd093750a39056812 ]]
  if [[ ! -e $store/$prior.entry ]];then cp -p "$entry" "$store/$prior.entry";fi
  [[ $(sha256sum "$store/$prior.entry" | cut -d" " -f1) == "$prior" ]]
  same_site check "$A" "$old"
@@ -499,9 +682,15 @@ git_remote merge-base --is-ancestor "$A" "$B"
 # A schema, dependency or host adapter change needs its own maintenance review.
 phase=compatibility
 changes=$(git_remote diff --name-only --no-renames "$baseline" "$B")
+# Reject any rewrite of installed SQL. Only additions with a matching manifest
+# and both maintenance inventories may reach the offline maintenance step.
+source_hash=$(git_remote show "$B:apps/api/src/platform/migration-manifest.json" | sha256sum | cut -d' ' -f1)
+added=$(git_remote diff --name-only --no-renames --diff-filter=A "$baseline" "$B" -- apps/api/migrations/)
 while read -r path;do
  case "$path" in
-  apps/api/src/assets/*|apps/api/src/server.ts|apps/api/src/platform/migration-manifest.json|*/.npmrc|*/package.json) echo "STOP runtime change";exit 1;;
+  apps/api/migrations/*.sql) grep -Fxq "$path" <<<"${added:-}" || exit 1;;
+  apps/api/src/platform/migration-manifest.json) [[ -n ${added:-} ]] || exit 1;;
+  apps/api/src/assets/*|apps/api/src/server.ts|*/.npmrc|*/package.json) echo "STOP runtime change";exit 1;;
   apps/web/src/*|apps/api/src/*|packages/contracts/src/*|packages/ui/src/*|packages/domain/src/*|packages/config/src/*|docs/*|tests/*|scripts/*|.github/*|AGENTS.md|README.md|"") ;;
   *) echo "STOP maintenance review required";exit 1;;
  esac
@@ -535,18 +724,35 @@ runuser -u dxacceptance -- env -i PATH="$PATH" HOME=/home/dxacceptance APP_BASE_
  ' -- "$R" "$build" "$B" 7<&- 8>&- 9>&- >"$log" 2>&1 || { echo "STOP build | $log"; exit 1; }
 phase=stage
 result=$(work stage "$A" "$old")
-read -r bak next_hash <<<"$result"
+read -r bak next_hash upgrade target_schema <<<"$result"
 [[ $bak =~ ^\.update244-[a-zA-Z0-9_-]+$ && $next_hash =~ ^[0-9a-f]{64}$ ]]
+[[ $upgrade =~ ^[01]$ && $target_schema =~ ^[0-9]{4}_[a-z0-9_]+$ ]]
 pin
 online "$A" "$old"
 same_site check "$A" "$old"
 echo "BACKUP $R/$bak/prior"
+if ((upgrade));then
+ phase=quiesce
+ maintenance=1
+ systemctl stop "$U" 7<&- 8>&- 9>&-
+ phase=backup
+ work snapshot "$A" "$old"
+ snapshot=1
+ phase=migrate
+ work migrate "$A" "$old"
+fi
 phase=switch
 dirty=1
 work apply "$A" "$old"
-service_ok
+schema=$target_schema
 phase=restart
-systemctl restart "$U" 7<&- 8>&- 9>&-
+if ((maintenance));then
+ exposed=1
+ start_site
+else
+ service_ok
+ systemctl restart "$U" 7<&- 8>&- 9>&-
+fi
 phase=verify
 for i in {1..50};do
  if [[ $(api 2>/dev/null || true) == "$B" ]] && [[ $(web api/version 2>/dev/null | version 2>/dev/null || true) == "$B" ]] && service_ok;then break;fi
@@ -559,5 +765,6 @@ wait_live "$B" "$next_hash"
 same_site check "$B" "$next_hash"
 printf '%s\n' "$next_hash" >"$store/$B.site.tmp"
 mv -T "$store/$B.site.tmp" "$store/$B.site"
+maintenance=0
 dirty=0
-echo "READY $B | SAME PG16 55434 | 0244 | API 3206 + HTTPS | 30d"
+echo "READY $B | SAME PG16 55434 | $schema | API 3206 + HTTPS | 30d"
