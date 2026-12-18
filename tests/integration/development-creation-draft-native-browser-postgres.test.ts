@@ -4042,6 +4042,75 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
   }catch(error){await writeFile(join(h.evidence,'craft-card-failure.txt'),await page.locator('body').innerText());throw error;}
   finally{await tab.close();}
  },160000);
+ it.each(['late quote','changed price'])('reopens the original designer draft and guards publication against a %s',async mode=>{
+  const actor=h.f.people['sample-designer']!,style='TEST-RETURN-PRICE-'+randomUUID();
+  const forms=new DigitalDevelopmentService(h.db,true,h.patternOrders);
+  const {sourceId}=await new DigitalProductionIdentityService(h.db,true).createSource(actor,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID(),true);
+  const categories=await h.db.query(`SELECT price_id,name,unit,amount,version FROM pattern_room_prices
+   WHERE kind='category' AND enabled AND amount IS NOT NULL ORDER BY (amount=15) DESC,sort_order,price_id LIMIT 1`);
+  const [initial]=categories.rows;
+  await forms.save(actor,sourceId,{expectedVersion:0,document:{...initialDevelopmentDocument(),quantity:1,sizes:['M'],sampleSize:'M',sizeQuantities:[1],
+   templateConfirmed:true,sizeTableInitialized:true,measurements:[{name:'胸围',values:['50']}],patternCategoryId:initial.price_id,
+   files:[{attachmentId:await h.f.image(actor),kind:'款图'}],
+   workbenchSheet:{version:1,styleName:'TEST 补资料前',brand:'TEST 原品牌',gender:'男装',boardType:'头版',processingSelected:true,referenceNote:'',
+    sewingRows:[{rowId:randomUUID(),color:'黑',size:'M',quantity:1}]}}},randomUUID());
+  const tab=await h.open(actor.actorId,1165,{},'/ui/digital-production?workspace=designer&section=create');
+  try{
+   const {page}=tab,quotes:string[]=[];
+   page.on('request',r=>{if(r.url().endsWith('/quote'))quotes.push(new URL(r.url()).pathname);});
+   await page.getByRole('button',{name:style,exact:true}).click();
+   await wizardNext(page);
+   await page.getByText(/^执行单价：/).waitFor();
+   const submit=page.getByRole('button',{name:'提交开发单',exact:true});
+   const published:string[]=[];
+   page.on('request',r=>{if(r.url().endsWith('/development/publish'))published.push(r.url())});
+   await page.getByRole('button',{name:'上一步',exact:true}).click();
+   const name=page.getByRole('textbox',{name:/款式（品名）|款名（必填）/});
+   await name.fill('TEST 015 补完款名');
+   let release!:()=>void; const hold=new Promise<void>(resolve=>{release=resolve;});
+   let fetched=false;
+   await page.route('**/category-options/*/quote',async route=>{
+    const response=await route.fetch();fetched=true;await hold;await route.fulfill({response});
+   });
+   await wizardNext(page);
+   try{
+    await expect.poll(()=>fetched,{timeout:5000}).toBe(true);
+    expect(await submit.isDisabled()).toBe(true);
+    expect(await page.getByRole('button',{name:'保存开发资料草稿'}).isEnabled()).toBe(true);
+    expect(published).toHaveLength(0);
+   }finally{release();}
+   await page.getByText(`执行单价：${initial.amount} 元/${initial.unit}`,{exact:true}).waitFor();
+   expect(await submit.isEnabled()).toBe(true);
+   const prices=new PatternRoomPriceService(h.db);
+   const change=(version:number,amount:string)=>prices.change(h.f.root,'category',initial.price_id,{version,amount,enabled:true,reason:'TEST 真实调价与恢复'},randomUUID());
+   const changed=mode==='changed price'?await change(initial.version,initial.amount==='16.000'?'17.000':'16.000'):null;
+   try{
+    const post=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/development/publish'));
+    await submit.click();
+    const result=await post;
+    expect(published).toHaveLength(1);
+    expect(result.request().postDataJSON().patternOrder).toEqual({categoryId:initial.price_id,priceVersion:initial.version});
+    expect(result.status(),await result.text()).toBe(changed?409:200);
+    expect(quotes).toHaveLength(2);
+    if(changed){
+     expect(await result.text()).toContain('执行价已调整');
+     expect((await forms.read(actor,sourceId)).status).toBe('draft');
+     expect((await h.db.query('SELECT 1 FROM digital_development_pattern_links WHERE source_id=$1',[sourceId])).rowCount).toBe(0);
+    }else{
+     const clerk=h.f.people['development-clerk']!;
+     const actual=await new DevelopmentExecutionService(h.db,true,h.patternOrders).read(clerk,sourceId);
+     const checks=actual.tasks.filter(t=>t.taskKind==='development_materials');
+     expect(checks).toHaveLength(1);
+     expect(checks[0]).toMatchObject({state:'ready',assigneeId:clerk.actorId});
+     const mine=await new DigitalProductionNotificationService(h.db).todos(clerk);
+     expect(mine.filter(t=>t.todoId===checks[0]!.taskId)).toHaveLength(1);
+     const verify=await h.open(clerk.actorId,1165,{},`/ui/digital-production?task=${checks[0]!.taskId}&taskView=handle`);
+     try{await verify.page.getByRole('button',{name:'保存核料输入',exact:true}).waitFor({timeout:12000});}
+     finally{await verify.close();}
+    }
+   }finally{if(changed)await change(changed.version,initial.amount);}
+  }finally{await tab.close();}
+ });
  it('keeps the current quote when the designer reselects the same category after a real switch',async()=>{
   const actor=h.f.people['sample-designer']!,style='TEST-RESELECT-'+randomUUID();
   const forms=new DigitalDevelopmentService(h.db,true,h.patternOrders);
