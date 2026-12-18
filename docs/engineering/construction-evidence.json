@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "0d6edb81fac125f721cc92f95757324982dc97df",
-  "sourceFingerprint": "9334ffc2529fd0255c5310c16150595f350c33b3c8e79fe0a61086366b8f7bc4",
+  "sourceFingerprint": "a0922519eb1fb45687ef6945bef4dfbe8b1be94785fa3e7294585c9b0c0c85c9",
   "risk": "full",
   "checks": [
     {
@@ -9,58 +9,48 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/instruction-command-receipt.test.ts tests/unit/instruction-command-receipts.test.ts tests/unit/instruction-recovery-state.test.ts tests/unit/instruction-source-review.test.ts tests/unit/doc03-instruction-validation.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/forms/unit3.json",
-      "testedHead": "0464f48a589ee4207189b9615f6bdf045e7bc6ca",
-      "sourceFingerprint": "d55bc173778f8f4fef3e34710983abe8e39efaaf00cb5c8ea71a1d5cdd540c81",
+      "testedHead": "5fa6b081117ab84415381cf2ce795da254e07718",
+      "sourceFingerprint": "a0922519eb1fb45687ef6945bef4dfbe8b1be94785fa3e7294585c9b0c0c85c9",
       "cwd": "/workspace/p9/u-src",
-      "startedAt": "2026-12-18T13:13:59.555Z",
-      "endedAt": "2026-12-18T13:14:08.036Z",
+      "startedAt": "2026-12-18T13:40:08.656Z",
+      "endedAt": "2026-12-18T13:40:14.624Z",
       "exitCode": 0,
       "passed": 38,
       "failed": 0,
       "skipped": 0,
       "log": "/workspace/p9/forms/unit3.log",
-      "logSha256": "91ad687ebf5b9bc85c2d4ec8157150a24d55bcb21a20294f5717884e3ef1d61f",
+      "logSha256": "946414e19203be3337572f7802a694a236631a84a48e70aeacc5093d6bd40556",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "83fca429fcbd4e77ee361c613e068cb723b115c086680a6716d3adcdffb9f401"
+          "sha256": "1b711bb8bd3171d94076c54dbbe596d538c06b40e30a3f93fbdef8ab6cac9f52"
         }
       ],
-      "context": "Node 22.22.2，使用隔离环境，无现场操作。同一款色的多 PO 逐行对应，缺依据不跨色复制。核对稿图片移除不误删共享位置。旧结构、原回执与恢复测试保留。 复核审查中的两例，旧版多色与原部位采用，改动单耗和部分颜色拒绝，背面图仅放背面。",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "scripts",
-        "tests/helpers",
-        "tests/acceptance",
-        "tests/unit",
-        "vitest.config.ts"
-      ],
-      "inputFingerprint": "cf10ad9ea635a905e10b9962485d4c67ed9bcb89460bd65cd56307c543964176"
+      "context": "Node 22.22.2，使用隔离环境，无现场操作。同一款色的多 PO 逐行对应，缺依据不跨色复制。核对稿图片移除不误删共享位置。旧结构、原回执与恢复测试保留。 复核审查中的两例，旧版多色与原部位采用，改动单耗和部分颜色拒绝，背面图仅放背面。"
     },
     {
       "id": "entry",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-readiness-postgres.test.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts -t original\\ two-color\\ accessory\\|factory\\ workbook --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/forms/entry.json",
-      "testedHead": "101532b4080748db02cdc51839ba9e5abb19b06f",
-      "sourceFingerprint": "9334ffc2529fd0255c5310c16150595f350c33b3c8e79fe0a61086366b8f7bc4",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-readiness-postgres.test.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts -t original\\ two-color\\ accessory\\|factory\\ workbook\\|published\\ zipper\\ consumption --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/forms/entry.json",
+      "testedHead": "5fa6b081117ab84415381cf2ce795da254e07718",
+      "sourceFingerprint": "a0922519eb1fb45687ef6945bef4dfbe8b1be94785fa3e7294585c9b0c0c85c9",
       "cwd": "/workspace/p9/u-src",
-      "startedAt": "2026-12-18T13:22:51.491Z",
-      "endedAt": "2026-12-18T13:23:50.503Z",
+      "startedAt": "2026-12-18T13:40:14.630Z",
+      "endedAt": "2026-12-18T13:41:37.753Z",
       "exitCode": 0,
-      "passed": 2,
+      "passed": 4,
       "failed": 0,
-      "skipped": 81,
+      "skipped": 79,
       "log": "/workspace/p9/forms/entry.log",
-      "logSha256": "de69861b9b9d432d5157e23a08728865daec4ebbe6f43ea881cc523bd7d6b4ed",
+      "logSha256": "46ad9fad0c71d4a877b4623ffdd078c245be97ac6754c4239f148bd57a379a22",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "46c9b9cfddabae7c0a7d2eb9f9f5dd3f5eca4dff6830046506d66302c32b5d98"
+          "sha256": "5c4e532f71c65bed3aae983c11cd47acd64028b727627e1cabdde7f2a86eb839"
         }
       ],
-      "context": "Node 22.22.2，使用隔离环境，无现场操作。跟单从原制单上传图片、核对草稿、共享辅料及重开。经原 302 及授权下载签名，在 A4 预览解码同一图片。 同组实办原黑白配色旧单再发布，经原时效申请到仓库核对单耗。重开及关闭前均核实授权图片解码。"
+      "context": "Node 22.22.2，使用隔离环境，无现场操作。跟单从原制单上传图片、核对草稿、共享辅料及重开。经原 302 及授权下载签名，在 A4 预览解码同一图片。 同组实办原黑白配色旧单再发布，经原时效申请到仓库核对单耗。重开及关闭前均核实授权图片解码。 两例原拉链在无草稿及已有草稿下分别验证，适用黑、白两色，单耗2条、仓库共20条，面料配色仍不猜。"
     }
   ],
   "rules": [
