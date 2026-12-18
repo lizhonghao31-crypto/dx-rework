@@ -1,3 +1,7 @@
+import warehouseMigration from '../../apps/api/migrations/0245_warehouse_receipt_dispatch.sql';
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {resolve} from 'node:path';
 import {vi as correctnessBudget} from 'vitest';
 import {testExecutionConfig} from '../../scripts/test-execution-config.mjs';
 // Scoped to this heavy PG correctness file; global ordinary/performance defaults stay strict.
@@ -193,9 +197,76 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const list=await new DigitalJourneyQuery(f.db).list(f.root,JourneyFilterSchema.parse({scope:'production'}));
   for(const order of orders){const item=list.items.find(i=>i.orderId===order.id)!;expect(item.supervision!.nodes.find(n=>n.id.startsWith('return_logistics:'))!.logisticsWindows![0]!.shippedOn).toBe(order.day);if(order.scene)expect(item.supervision!.asOf).toBe(order.at);}
  },testExecutionConfig.correctnessTimeoutMs);
- it('matches shared cutting receipts to the explicit shipped factory even when both supplier pilots are off',async()=>{
+ it('serializes actual receipt corrections with factory transfers and never reprices transferred units',async()=>{
+  const version='0245_warehouse_receipt_dispatch';
+  const bytes=await readFile(resolve(process.cwd(),'.'+warehouseMigration));
+  const ledger=await f.db.query('SELECT checksum FROM schema_migrations WHERE version=$1',[version]);
+  expect(ledger.rows[0].checksum).toBe(createHash('sha256').update(bytes).digest('hex'));
+  const ctx=await context('2026-11-24T09:00:00.000Z'),r=await prepare(ctx.run,1,false,500,[400]);
+  await ctx.run(async()=>{
+   const receiver={...f.people.warehouse!,authorizationCapability:'receiving:create',authorizationCapabilities:['receiving:create']};
+   const service=new ReceivingService(f.db,undefined,undefined,new ProductionClosureService(f.db));
+   const receipt=(await service.create(receiver,{cuttingOrderId:r.cuts[0]!.cutting_order_id,productionOrderId:r.productionId,factoryDecisionId:null,documentQuantity:400,actualQuantity:280,attachmentIds:[await f.image(receiver)]},randomUUID())).value;
+   const corrector={...f.root,authorizationCapability:'receiving:correct',authorizationCapabilities:['receiving:correct']};
+   const correct=async(actualQuantity:number)=>{
+    const expectedVersion=(await f.db.query('SELECT version FROM receiving_batches WHERE receiving_batch_id=$1',[receipt.receivingBatchId])).rows[0].version;
+    return service.correctReceipt(corrector,receipt.receiptId,{expectedVersion,documentQuantity:400,actualQuantity,defectiveQuantity:0});
+   };
+   const client=await f.db.connect();
+   try{
+    await client.query('BEGIN');
+    const source=(await client.query('SELECT sourcing_decision_id,pg_backend_pid() AS pid FROM sourcing_production_orders WHERE production_order_id=$1 FOR UPDATE',[r.productionId])).rows[0];
+    const writing=correct(400);
+    let blocked=false;
+    try{
+     const stop=Date.now()+8000;
+     while(Date.now()<stop&&!blocked){
+      blocked=Boolean((await client.query('SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))',[source.pid])).rowCount);
+      if(!blocked)await new Promise(resolve=>setTimeout(resolve,30));
+     }
+    }finally{await client.query('ROLLBACK');await writing;}
+    expect(blocked).toBe(true);
+    const remaining=await client.query('SELECT quantity FROM sourcing_factory_remaining_lines($1,$2)',[r.caseId,source.sourcing_decision_id]);
+    expect(remaining.rows).toEqual([{quantity:100}]);
+   }finally{client.release();}
+   const supplier=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:`TEST-${randomUUID().slice(0,8).toUpperCase()}`,supplierType:'factory',supplierName:'TEST correction transfer',address:'TEST',contractEntityName:'TEST',partyBRepresentative:'TEST',payeeName:'TEST',bankAccount:'TEST0002',bankName:'TEST',changeReason:'TEST revised original quantity'}));
+   await f.sourcing.requestFactoryChange(f.people['production-management']!,r.caseId,{supplierId:supplier.supplierId,unitPrice:'6',changeReason:'TEST retain 400 received'},randomUUID());
+   const request=(await f.sourcing.getCurrentFactoryChange({...f.root,authorizationCapability:'sourcing:view'},r.caseId)).item!;
+   expect(request.proposedQuantity).toBe(100);
+   expect(Number(request.proposedTotalAmount)).toBe(600);
+   await f.sourcing.decideFactoryChange(f.people.owner!,r.caseId,request.factoryChangeRequestId,{decision:'approved',verificationReason:'TEST after correction'},randomUUID());
+   await expect(correct(401)).rejects.toMatchObject({statusCode:409});
+   expect((await garmentQuality(f.db,r.id)).find(lot=>lot.receiptId===receipt.receiptId)?.quantity).toBe(400);
+  });
+ },testExecutionConfig.correctnessTimeoutMs);
+ const transferAfterReceipt=async(reported:number)=>{
+  const ctx=await context('2026-11-24T09:00:00.000Z'),r=await prepare(ctx.run,1,false,500,[280]);
+  const supplier=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:`TEST-${randomUUID().slice(0,8).toUpperCase()}`,supplierType:'factory',supplierName:'TEST transfer after receipt '+reported,address:'TEST',contractEntityName:'TEST',partyBRepresentative:'TEST',payeeName:'TEST',bankAccount:'TEST0002',bankName:'TEST',changeReason:'TEST transfer after receipt'}));
+  await ctx.run(async()=>{
+   const closure=new ProductionClosureService(f.db),receiver={...f.people.warehouse!,authorizationCapability:'receiving:create',authorizationCapabilities:['receiving:create']},service=new ReceivingService(f.db,undefined,undefined,closure);
+   const cut=r.cuts[0]!.cutting_order_id;
+   const original=await service.create(receiver,{cuttingOrderId:cut,productionOrderId:r.productionId,factoryDecisionId:null,documentQuantity:280,actualQuantity:280,attachmentIds:[await f.image(receiver)]},randomUUID());
+   if(reported)await new ProductionReportingService(f.db).report(f.root,r.productionId,{position:1,businessDate:r.day,quantity:reported},randomUUID());
+   await f.sourcing.requestFactoryChange(f.people['production-management']!,r.caseId,{supplierId:supplier.supplierId,unitPrice:'6',changeReason:'TEST retain 280 received'},randomUUID());
+   const request=(await f.sourcing.getCurrentFactoryChange({...f.root,authorizationCapability:'sourcing:view'},r.caseId)).item!;
+   expect(request.proposedQuantity).toBe(220);
+   expect(Number(request.proposedTotalAmount)).toBe(1320);
+   const changed=await f.sourcing.decideFactoryChange(f.people.owner!,r.caseId,request.factoryChangeRequestId,{decision:'approved',verificationReason:'TEST actual remaining'},randomUUID());
+   const decision=changed.value.decision!.sourcingDecisionId;
+   expect((await f.db.query('SELECT retained_quantity,transferred_quantity FROM sourcing_production_factory_transfer_lines WHERE factory_decision_id=$1',[decision])).rows).toEqual([{retained_quantity:280,transferred_quantity:220}]);
+   const flow=new FactoryFlowService(f.db),current=await flow.read(f.root,r.id);
+   await flow.dispatch(f.people.warehouse!,r.id,{expectedRevision:current.revision,occurredAt:businessNow().toISOString(),supplierId:supplier.supplierId,note:'TEST remaining factory B',lines:[{lineId:current.lines[0]!.lineId,quantity:220}]},randomUUID());
+   const final=await pendingReceivingForAuthorizedOrders(f.db,[r.id]);
+   expect(final.find(row=>!row.factoryDecisionId)).toMatchObject({expectedQuantity:280,balance:{received:280,remaining:0,receipts:[{receiptId:original.value.receiptId}]}});
+   expect(final.find(row=>row.factoryDecisionId===decision)).toMatchObject({expectedQuantity:220,balance:{received:0,remaining:220}});
+   expect((await f.db.query('SELECT 1 FROM sourcing_production_shipments WHERE production_order_id=$1',[r.productionId])).rowCount).toBe(0);
+  });
+ };
+ it('retains actual unreported receipts on the original execution and prices only the balance on transfer',()=>transferAfterReceipt(0),testExecutionConfig.correctnessTimeoutMs);
+ it('does not double count original reports that overlap a larger actual receipt on transfer',()=>transferAfterReceipt(100),testExecutionConfig.correctnessTimeoutMs);
+ const receiveSplit=async(reported:boolean)=>{
   const ctx=await context('2026-11-24T09:00:00.000Z'),r=await prepare(ctx.run,1,false,1000,[200,300]);
-  const supplier=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:`TEST-${randomUUID().slice(0,8).toUpperCase()}`,supplierType:'factory',supplierName:'TEST nonpilot transfer factory',address:'TEST',contractEntityName:'TEST',partyBRepresentative:'TEST',payeeName:'TEST',bankAccount:'TEST0002',bankName:'TEST',changeReason:'TEST receipt factory isolation'}));
+  const supplier=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:`TEST-${randomUUID().slice(0,8).toUpperCase()}`,supplierType:'factory',supplierName:reported?'TEST nonpilot transfer factory':'TEST warehouse direct transfer factory',address:'TEST',contractEntityName:'TEST',partyBRepresentative:'TEST',payeeName:'TEST',bankAccount:'TEST0002',bankName:'TEST',changeReason:'TEST receipt factory isolation'}));
   await ctx.run(async()=>{
    const closure=new ProductionClosureService(f.db),reports=new ProductionReportingService(f.db),receiver={...f.people.warehouse!,authorizationCapability:'receiving:create',authorizationCapabilities:['receiving:create']},service=new ReceivingService(f.db,undefined,undefined,closure);
    await closure.setPilot(f.root,{supplierId:f.supplierId,enabled:false});
@@ -208,7 +279,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const flow=new FactoryFlowService(f.db),currentFactory=await flow.read(f.root,r.id);
    await flow.dispatch(f.people.warehouse!,r.id,{expectedRevision:currentFactory.revision,occurredAt:businessNow().toISOString(),supplierId:supplier.supplierId,note:'TEST factory B own dispatch',
     lines:[{lineId:currentFactory.lines[0]!.lineId,quantity:500}]},randomUUID());
-   await ship(r,factoryDecisionId,[500]);
+   if(reported)await ship(r,factoryDecisionId,[500]);
    expect((await closure.expected(receiver,{cuttingOrderId:r.cuts[0].cutting_order_id})).items.map(row=>row.factoryDecisionId)).toEqual(expect.arrayContaining([null,factoryDecisionId]));
    const body={cuttingOrderId:r.cuts[0].cutting_order_id,documentQuantity:280,actualQuantity:280,attachmentIds:[await f.image(receiver)]};
    await expect(service.create(receiver,body,randomUUID())).rejects.toMatchObject({statusCode:409});
@@ -261,8 +332,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await quality.record(f.root,r.id,{...qc,quantityVersion:revised.quantityVersion,qualifiedQuantity:275},randomUUID());
    expect((await inspections()).find(row=>row.receiptId===receiveA)).toMatchObject({quantity:275,inspected:true,quantityVersion:revised.quantityVersion});
   });
- });
- it('Acceptance R5 rejects the original no-selection receiving route before native dispatch and shipment',async()=>{
+ };
+ it('matches shared cutting receipts to the explicit shipped factory even when both supplier pilots are off',()=>receiveSplit(true));
+ it('keeps received quantities separate when the receiving factory has no shipment report',()=>receiveSplit(false));
+ it('Acceptance R5 rejects missing dispatch and receives the original cut without factory reporting',async()=>{
   const ctx=await context('2026-11-25T09:00:00.000Z'),r=await prepare(ctx.run,1,false,500,[]);
   // This isolated WIP fixture deliberately starts from an existing old
   // logistics setup. Declare the exact new-chain adoption marker before
@@ -281,10 +354,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await counts()).toEqual({receipts:0,links:0});
    const flow=new FactoryFlowService(f.db),state=await flow.read(f.root,r.id);
    await flow.dispatch(warehouse,r.id,{expectedRevision:state.revision,occurredAt:businessNow().toISOString(),supplierId:f.supplierId,note:'TEST native actual dispatch'},randomUUID());
-   await expect(service.create(warehouse,{...body,cuttingOrderId:cut},randomUUID())).rejects.toMatchObject({statusCode:409});
-   expect(await counts()).toEqual({receipts:0,links:0});
    const productionId=(await flow.read(f.root,r.id)).currentProduction!.productionId;
-   await ship({productionId,day:r.day},null,[500]);
+   await expect(service.create(warehouse,{...body,cuttingOrderId:cut,productionOrderId:randomUUID()},randomUUID())).rejects.toMatchObject({statusCode:409});
+   expect(await counts()).toEqual({receipts:0,links:0});
+   expect((await f.db.query('SELECT 1 FROM sourcing_production_shipments WHERE production_order_id=$1',[productionId])).rowCount).toBe(0);
+   expect((await closure.expected(warehouse,{cuttingOrderId:cut})).items).toMatchObject([{productionOrderId:productionId,shippedOn:null,expectedQuantity:500}]);
    const receipt=await service.create(warehouse,{...body,cuttingOrderId:cut,productionOrderId:productionId,factoryDecisionId:null},randomUUID());
    expect(await counts()).toEqual({receipts:1,links:1});
    expect(await pendingReceivingForAuthorizedOrders(f.db,[r.id])).toMatchObject([{balance:{received:280,remaining:220}}]);
@@ -293,10 +367,24 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const update={cuttingOrderId:cut,receivingBatchId:receipt.value.receivingBatchId,source:'jiashun' as const,actualQuantity:220};
    await expect(service.createRepeated(warehouse,{...update,productionOrderId:productionId,factoryDecisionId:randomUUID()},randomUUID())).rejects.toMatchObject({statusCode:409});
    const last=await service.createRepeated(warehouse,{...update,productionOrderId:productionId,factoryDecisionId:null},randomUUID());
+   const summary=(await closure.receiptSummary(f.root,productionId)).shipment!;
+   expect(summary).toMatchObject({shippedOn:null,expectedQuantity:null});
+   expect(summary.receipts.map(row=>row.actualQuantity).sort()).toEqual([220,280]);
+   expect((await closure.expected(warehouse,{cuttingOrderId:cut})).items).toEqual([]);
+   await expect(service.createRepeated(warehouse,{...update,productionOrderId:productionId,factoryDecisionId:null},randomUUID())).rejects.toMatchObject({statusCode:409});
    expect(await counts()).toEqual({receipts:2,links:2});
    expect((await garmentQuality(f.db,r.id)).map(row=>row.receiptId).sort()).toEqual([receipt.value.receiptId,last.value.receiptId].sort());
    expect((await service.pending(warehouse,{page:1,search:'',status:'collected'})).items.find(item=>item.identity.orderId===r.id)?.balance)
     .toMatchObject({received:500,remaining:0});
+   const quality=new GarmentQualityService(f.db),lots=await garmentQuality(f.db,r.id);
+   for(const lot of lots)await quality.record(f.root,r.id,{receiptId:lot.receiptId,quantityVersion:lot.quantityVersion,
+     qualifiedQuantity:lot.quantity,problem:'',occurredAt:businessNow().toISOString()},randomUUID());
+   const batchId=receipt.value.receivingBatchId;
+   const batch=(await f.db.query('SELECT version FROM receiving_batches WHERE receiving_batch_id=$1',[batchId])).rows[0]!;
+   await service.recordPacking({...f.root,authorizationCapability:'receiving:packing_manage'},
+    {receivingBatchId:batchId,expectedVersion:batch.version,expectedPackingRevisionId:null,packingQuantity:500,packingTime:{mode:'now'},
+     packingAllocations:lots.map(row=>({receiptId:row.receiptId,quantityVersion:row.quantityVersion,quantity:row.quantity,packingTime:{mode:'now'}}))},randomUUID());
+   expect((await f.db.query('SELECT 1 FROM sourcing_production_shipments WHERE production_order_id=$1',[productionId])).rowCount).toBe(0);
   });
  },testExecutionConfig.correctnessTimeoutMs);
  it('Acceptance R5 shows a historical premature receipt as pending proof on both original views without adopting it',async()=>{

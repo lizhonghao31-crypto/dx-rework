@@ -45,18 +45,16 @@ export async function admitNativeReceipt(db:PoolClient,input:NativeInput):Promis
  await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',[`cutting:${input.cuttingOrderId}`]);
  await db.query('SELECT production_order_id FROM digital_production_orders WHERE production_order_id=$1 FOR UPDATE',[root.id]);
  await assertWholeOrderActive(db,'order',root.id);
+ // Serialize against factoryTransferLines before reading the balance.
+ await db.query(`SELECT p.production_order_id FROM sourcing_production_orders p
+   JOIN cutting_orders cut USING(sourcing_case_id) WHERE cut.cutting_order_id=$1 FOR UPDATE OF p`,[input.cuttingOrderId]);
  const actual=Date.parse(input.receivedAt);
  const matches=(await pendingReceivingForAuthorizedOrders(db,[root.id])).filter(row=>
   row.identity.cuttingOrderId===input.cuttingOrderId&&(!input.productionOrderId||row.identity.productionId===input.productionOrderId)&&
-  (input.factoryDecisionId===undefined||row.factoryDecisionId===input.factoryDecisionId)&&row.factoryShipmentRecorded&&
+  (input.factoryDecisionId===undefined||row.factoryDecisionId===input.factoryDecisionId)&&
   row.balance.status!=='unresolved'&&row.balance.remaining!==null&&row.balance.remaining>0&&
   row.balance.dispatches.some(dispatch=>dispatch.dispatchedQuantity>0&&Date.parse(dispatch.actualDispatchedAt)<=actual));
- if(matches.length!==1)return conflict('该裁单尚无唯一有效的仓库发厂、工厂发回或当前收货余量，请返回原待收货核对');
+ if(matches.length!==1)return conflict('该裁单尚无唯一有效的仓库发厂记录或当前收货余量，请返回原待收货核对');
  const selected=matches[0]!;
- const shipped=(await db.query(`SELECT 1 FROM sourcing_production_shipments
-  WHERE production_order_id=$1 AND factory_decision_id IS NOT DISTINCT FROM $2::uuid
-  AND recorded_quantity>0 AND shipped_on<=($3::timestamptz AT TIME ZONE 'Asia/Shanghai')::date`,
- [selected.identity.productionId,selected.factoryDecisionId,input.receivedAt])).rowCount;
- if(!shipped)return conflict('本次收货日期早于原工厂实际发回，或原发回没有有效数量');
  return {orderId:root.id,productionOrderId:selected.identity.productionId,factoryDecisionId:selected.factoryDecisionId,lineId:selected.identity.lineId};
 }

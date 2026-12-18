@@ -868,5 +868,25 @@
     "creates": [],
     "execute": [],
     "sequences": []
+  },
+  "0245_warehouse_receipt_dispatch": {
+    "checksum": "40f444de3a15cf79fc97a60a64f547b186949a00fa77fd24ad0ddfe2211c6090",
+    "tables": [
+      "sourcing_production_receipt_links",
+      "receiving_receipt_corrections"
+    ],
+    "functions": [
+      "guard_sourcing_production_receipt_link",
+      "guard_sourcing_factory_transfer_line",
+      "sourcing_factory_remaining_lines"
+    ],
+    "references": [
+      "sourcing_production_orders"
+    ],
+    "insert": [],
+    "update": [],
+    "creates": [],
+    "execute": [],
+    "sequences": []
   }
 }

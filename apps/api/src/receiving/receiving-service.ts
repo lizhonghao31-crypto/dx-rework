@@ -258,7 +258,7 @@ export class ReceivingService {
     private readonly database: Pool,
     private readonly idempotency = new IdempotencyService(),
     private readonly events = new OperationEventRepository(),
-    private readonly production?: Pick<ProductionClosureService,"linkReceiptByCuttingOrder"|"linkReceipt">,
+    private readonly production?: Pick<ProductionClosureService,"linkReceiptByCuttingOrder"|"linkReceipt"|"linkWarehouseReceipt">,
     private readonly options: Readonly<{ allowLegacyStyleInput?: boolean }> = {},
   ) {}
 
@@ -1011,6 +1011,8 @@ export class ReceivingService {
       return after;
     } catch (error) {
       await client.query("ROLLBACK");
+      if (typeof error === "object" && error && "constraint" in error && error.constraint === "warehouse_receipt_transfer_quantity")
+        return fail("本单已转厂，更正后的实收不能超过原厂保留数量，请核对本单收货记录", 409, "CONFLICT");
       throw error;
     } finally {
       client.release();
@@ -1516,12 +1518,14 @@ export class ReceivingService {
     const digitalLink=await linkDigitalReceipt(client,receiptId,receivingBatchId);
     if(native&&(digitalLink?.id!==native.orderId||digitalLink.lineId!==native.lineId))
       return fail('原母单和款色关联没有完整保存，未登记回货',409,'CONFLICT');
-    if (this.production && input.cuttingOrderId) {
-      const productionLink=await this.production.linkReceiptByCuttingOrder(client,actor,{
+    if(native && this.production){
+      await this.production.linkWarehouseReceipt(client,actor,{productionOrderId:native.productionOrderId,
+        factoryDecisionId:native.factoryDecisionId,receiptId,operationEventId:eventId});
+    } else if (this.production && input.cuttingOrderId) {
+      await this.production.linkReceiptByCuttingOrder(client,actor,{
         cuttingOrderId:input.cuttingOrderId,receiptId,...(input.productionOrderId?{productionOrderId:input.productionOrderId}:{}),...(input.factoryDecisionId!==undefined?{factoryDecisionId:input.factoryDecisionId}:{}),
         styleNo:input.styleNo,operationEventId:eventId,receivedAt:row.received_at.toISOString(),
       });
-      if(native&&productionLink!==native.productionOrderId)return fail('原工厂执行关联没有完整保存，未登记回货',409,'CONFLICT');
     } else if (this.production && input.productionOrderId) {
       await this.production.linkReceipt(client,actor,{productionOrderId:input.productionOrderId,receiptId,...(input.factoryDecisionId!==undefined?{factoryDecisionId:input.factoryDecisionId}:{}),
         styleNo:input.styleNo,operationEventId:eventId,receivedAt:row.received_at.toISOString()});
@@ -1958,6 +1962,8 @@ export class ReceivingService {
       return after;
     } catch (error) {
       await client.query("ROLLBACK");
+      if (typeof error === "object" && error && "constraint" in error && error.constraint === "warehouse_receipt_transfer_quantity")
+        return fail("本单已转厂，更正后的实收不能超过原厂保留数量，请核对本单收货记录", 409, "CONFLICT");
       throw error;
     } finally {
       client.release();
