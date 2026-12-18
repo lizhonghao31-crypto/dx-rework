@@ -183,6 +183,16 @@ async function originalWarehouseReadiness(db:Pool){
   const original=await instruction.read(p.primary,id,f.db,published.publishedVersion!,true);
   expect(original.document.accessories[0]).toMatchObject({consumption:'2',patternRevision:current.patternRevision});
  });
+ it('keeps the same unsaved measurement IDs across editors and the first save',async()=>{
+  const p=await setup(true),created=await order(p),id=created.productionOrderId;
+  const left=await instruction.read(p.primary,id),right=await instruction.read(p.primary,id);
+  expect(left.version).toBe(0);
+  expect(left.document.measurements.length).toBeGreaterThan(0);
+  expect(right.document.measurements).toEqual(left.document.measurements);
+  const saved=await instruction.save(p.primary,id,{expectedVersion:0,orderVersion:created.version,sourceRound:left.sourceRound,
+   expectedSourceRevision:left.sourceRevision,document:{...left.document,remarks:'TEST 跟单首次保存'}},randomUUID());
+  expect(saved.document.measurements).toEqual(right.document.measurements);
+ });
  it('applies the explicit accessories source decision on reread and save',async()=>{
   for(const action of ['retain','adopt'] as const){
    const p=await setup(true),created=await order(p),id=created.productionOrderId;

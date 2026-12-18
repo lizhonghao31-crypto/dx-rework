@@ -75,7 +75,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const f=h.f,main=f.people.merchandiser!;
   return f.runtime.run(item.scene,f.root,async()=>{
    const draft=await service().read(main,item.orderId);
-   return {kind:'instruction_publish' as const,orderId:item.orderId,input:{expectedVersion:draft.version,orderVersion:draft.currentOrderVersion,
+   return {kind:'instruction_publish' as const,orderId:item.orderId,input:{expectedSourceRevision:draft.sourceRevision,expectedVersion:draft.version,orderVersion:draft.currentOrderVersion,
     ...(draft.readiness?{expectedReadinessRevision:draft.readiness.revision}:{})}};
   });
  };
@@ -117,6 +117,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(result).toMatchObject({plans:prior.plans,subjects:prior.subjects,windows:prior.windows,ship_sample:prior.ship_sample,activations:prior.activations,
     published:operation.input.expectedVersion,version_count:1,bases:1,recorded:1,receipts:1,audit:1});
    expect(result.preparations).toBeGreaterThan(prior.preparations);expect(result.patterns).toBeGreaterThan(prior.patterns);
+   expect(response.request().postDataJSON()).toMatchObject({expectedSourceRevision:operation.input.expectedSourceRevision});
+   const mismatched=await tab.context.request.post(h.base+path,{headers:{'idempotency-key':key},data:{...operation.input,expectedSourceRevision:'0'.repeat(64)}});
+   expect(mismatched.status()).toBe(409);
    const replay=await tab.context.request.post(h.base+path,{headers:{'idempotency-key':key},data:operation.input});
    expect(replay.status()).toBe(200);expect((await replay.json()).publishedVersion).toBe(saved.publishedVersion);
    expect(await snapshot(item.orderId,item.sourceId)).toEqual(result);

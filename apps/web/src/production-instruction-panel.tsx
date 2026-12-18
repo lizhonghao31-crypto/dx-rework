@@ -1,3 +1,5 @@
+import {InstructionChanges,useInstructionUpdates,changed} from './instruction-updates.js';
+import {equal,mergeInstruction} from './instruction-merge.js';
 import {FactoryEditor} from './factory-instruction-editor.js';
 import {prunePositions,setPosition,type Target} from './factory-instruction-grid.js';
 import {IndependentCraftField} from './independent-craft-field.js';
@@ -60,8 +62,43 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
   const submission=useRef(new SubmissionAttempt()),contextVersion=useRef(0);const [uncertain,setUncertain]=useState(false);
   useDigitalDetailNavigationGuard(dirty||uncertain, busy, writing, uncertain?"原提交结果尚未确认，离开不会撤销提交；原标识保留在本页恢复资料中，请勿另提。仍要离开？":"仍有未保存修改，确定返回？");
   const base = `orders/${orderId}/instruction`;
+  const updates=useInstructionUpdates(orderId,!embedded&&!version&&!originalSnapshot&&!!sheet?.canEdit&&recovery.ready&&!busy&&!uncertain&&!recovery.blocked&&!recovery.hasUnresolved&&!sourceReviewOpen&&!confirming&&!readRequired,
+    ()=>instructionRequest(base),receiveLatest,reason=>{
+     if(reason instanceof DigitalRequestError&&[401,403,404].includes(reason.status??0)){
+      contextVersion.current++;recovery.mask();setSheet(null);setDoc(null);docRef.current=null;updates.setPending(null);setError('制单读取权限已变化，请重新读取。');
+     }
+    });
+  function reconcile(latest:InstructionSheet,merged:InstructionDocument){
+   if(writing.current||!latest.canEdit||latest.cutStarted||latest.order.productionOrderId!==orderId||uncertain||recovery.hasUnresolved)return;
+   const next=prunePositions(merged),edited=!equal(next,latest.document);
+   try{recovery.rebase(latest,edited?next:null,generation.current+1);}
+   catch(reason){setError(reason instanceof Error?reason.message:'本地草稿未能更新');return;}
+   generation.current++;operation.current=null;setSheet(latest);docRef.current=next;setDoc(next);
+   setDirty(edited);updates.setPending(null);setSaveBlocked(false);setError('');
+   setReceipt(edited?'本页修改已保留，其他位置已更新。':'已读到最新资料。');
+  }
+  function receiveLatest(next:InstructionSheet){
+   if(!sheet||!docRef.current||writing.current||updates.pending||sheet.order.productionOrderId!==next.order.productionOrderId||next.version<sheet.version&&next.canEdit||next.currentOrderVersion<sheet.currentOrderVersion)return;
+   if(!changed(sheet,next)&&!recovery.conflict)return;
+   if(!next.canEdit||next.cutStarted){
+    setSheet(next);setDoc(next.document);docRef.current=next.document;setDirty(false);setError('本单已停止编辑，原输入保留在本页恢复记录。');return;
+   }
+   if(!dirty&&!recovery.conflict){
+    const message=sheet.order.version!==next.order.version?'订单已更新，请核对 PO、交期和数量。':
+     sheet.patternRevision!==next.patternRevision?'纸样已更新，请核对单件用量。':
+     sheet.sourceRevision!==next.sourceRevision?'来源资料已更新，请核对本单。':'已读到最新制单 v'+next.version+'。';
+    setSheet(next);setDoc(next.document);docRef.current=next.document;setReceipt(message);return;
+   }
+   const before=recovery.conflict?recovery.priorDocument:sheet.document;
+   if(!before)return;
+   const result=mergeInstruction(before,docRef.current,next.document,{},next);
+   const onlyDraftChanged=sheet.sourceRevision===next.sourceRevision&&equal(sheet.order,next.order)&&sheet.sourceRound===next.sourceRound&&sheet.developmentBasis===next.developmentBasis&&sheet.patternRevision===next.patternRevision&&sheet.readiness?.revision===next.readiness?.revision&&sheet.latestSourceRound===next.latestSourceRound&&sheet.publishedVersion===next.publishedVersion&&equal(sheet.technicalSizeTable,next.technicalSizeTable);
+   if(result.conflicts.length||!onlyDraftChanged||recovery.restored||recovery.conflict){updates.setPending({before,latest:next});setSaveBlocked(true);return;}
+   reconcile(next,result.document);
+  }
+  useEffect(()=>{if(recovery.conflict&&recovery.priorDocument&&sheet&&!updates.pending&&!uncertain)receiveLatest(sheet);},[recovery.conflict,sheet,uncertain]);
   useEffect(() => {
-    let live = true;previews.reset();writing.current=false;checkingPublication.current=null;contextVersion.current++;recovery.mask();submission.current=new SubmissionAttempt();setUncertain(false); setReceipt(""); setSheet(null); setDoc(null);docRef.current=null; setError("");setPublicationForecast(''); setBusy(true);setReadRequired(false);
+    let live = true;updates.setPending(null);previews.reset();writing.current=false;checkingPublication.current=null;contextVersion.current++;recovery.mask();submission.current=new SubmissionAttempt();setUncertain(false); setReceipt(""); setSheet(null); setDoc(null);docRef.current=null; setError("");setPublicationForecast(''); setBusy(true);setReadRequired(false);
     void (originalSnapshot?Promise.resolve(originalSnapshot):instructionRequest(base + (version ? `?version=${version}` : ""))).then(async value => {
       if(!live)return;const restored=await recovery.load(value,!embedded&&!version);if(!live)return;
       setSheet(value);setDoc(restored.document);docRef.current=restored.document;generation.current=restored.generation;setDirty(restored.dirty);setUncertain(restored.pending);setReceipt(restored.receipt??'');setSaveBlocked(false);setValidationMode(null);setSourceReviewOpen(false);operation.current=null;successfulUploads.current.clear();
@@ -85,7 +122,7 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
     docRef.current=document;setDoc(document);setDirty(true);
     if(sheet)try{recovery.edit(document,sheet,generation.current);}catch(reason){setError(reason instanceof Error?reason.message:'修改保留在当前页面，恢复资料未能保存');}
   };
-  const change = (patch: Partial<InstructionDocument>) => {if(originalSnapshot||uncertain||!docRef.current)return;setReceipt("");generation.current++;if(!saveBlocked)setError("");remember(prunePositions({...docRef.current,...patch}));};
+  const change = (patch: Partial<InstructionDocument>) => {if(originalSnapshot||updates.pending||uncertain||!docRef.current)return;setReceipt("");generation.current++;if(!saveBlocked)setError("");remember(prunePositions({...docRef.current,...patch}));};
   const recoverCommand=async(kind:'save'|'decision')=>{
     if(writing.current)return false;const context=contextVersion.current;writing.current=true;setBusy(true);setError('');
     try{
@@ -99,38 +136,40 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
     finally{if(context===contextVersion.current){writing.current=false;setBusy(false);}}
   };
   const act = async (path:string,method:string,body:unknown,recover=false,manualSave=false,onTimeRequired?:()=>void) => {
-    if(originalSnapshot)return false;
+    if(originalSnapshot||updates.pending)return false;
     if(recover&&(recovery.savePending||recovery.decisionPending))return recoverCommand(recovery.savePending?'save':'decision');
     if(writing.current||uncertain&&!recover||!recover&&(readRequired||recovery.blocked||recovery.conflict||!recovery.ready))return false;
     writing.current=true;setBusy(true);setSaving(path===''&&method==='PUT');setError('');setReceipt('');
     const payload=JSON.stringify([path,body]);if(!recover&&operation.current?.payload!==payload)operation.current={payload,key:createClientRequestId()};
     const editGeneration=generation.current,context=contextVersion.current,attempt=submission.current,originalKey=operation.current?.key;
+    let refreshConflict=false;
     let envelope:InstructionRecoveryEnvelope|null=null;
     try{if(!recover)envelope=await recovery.begin(path,method,body,editGeneration,originalKey!,sheet!,manualSave);}catch(error){writing.current=false;setBusy(false);setSaving(false);setError(error instanceof Error?error.message:'原恢复资料未保存，尚未提交');return false;}
     const submittedBody=envelope?instructionEnvelopeRequestBody(envelope):body;
     const execute=async()=>{try{
       const value=await instructionRequest(base+path,method,submittedBody,originalKey,sheet??undefined);if(context!==contextVersion.current)return;
       if(envelope)try{await recovery.confirmed(envelope,value);}catch(error){throw new DigitalRequestError(error instanceof Error?error.message:'原提交回执尚未匹配',200,'INVALID_RESPONSE');}
-      attempt.markConfirmed();if(path==='/source-review')recovery.clearSavedDraft(editGeneration);setUncertain(recovery.hasUnresolved);setSheet(value);recovery.observe(value);if(editGeneration===generation.current){setDoc(value.document);docRef.current=value.document;setDirty(false);previews.saved();}setSaveBlocked(false);setValidationMode(null);operation.current=null;setReceipt(instructionActionReceipt(path,method,value));
+      attempt.markConfirmed();updates.notify();if(path==='/source-review')recovery.clearSavedDraft(editGeneration);setUncertain(recovery.hasUnresolved);setSheet(value);recovery.observe(value);if(editGeneration===generation.current){setDoc(value.document);docRef.current=value.document;setDirty(false);previews.saved();}setSaveBlocked(false);setValidationMode(null);operation.current=null;setReceipt(instructionActionReceipt(path,method,value));
     }catch(error){if(error instanceof DigitalRequestError&&!error.resultUnknown){if(envelope&&!recover)recovery.rejected(envelope);
+      refreshConflict=error.code==='INSTRUCTION_CONFLICT';
       if(!recover&&context===contextVersion.current&&path==='/publish'&&error.status===409&&error.code==='ORDER_TIME_REQUEST_REQUIRED')onTimeRequired?.();
       throw new SubmissionRequestError(error.message,error.code,error.status??500);}throw error;}};
     try{const result=recover?await attempt.retry():await attempt.run(execute);if(context!==contextVersion.current)return false;
-      if(result.kind==='failure'){setError(result.failure.message+(result.uncertain?'；原制单结果待确认，请使用原内容核对，不要改后另提。':''));setUncertain(result.uncertain);setSaveBlocked(true);return false;}
+      if(result.kind==='failure'){if(!result.uncertain&&refreshConflict){setSourceReviewOpen(false);updates.check();}setError(result.failure.message+(result.uncertain?'；原制单结果待确认，请使用原内容核对，不要改后另提。':''));setUncertain(result.uncertain);setSaveBlocked(true);return false;}
       if(result.kind==='expired'){setError('原制单提交已超过安全恢复期限，请在原版本历史核对，不再重发。');return false;}return result.kind==='success';
     }finally{if(context===contextVersion.current){writing.current=false;setBusy(false);setSaving(false);}}
   };
   const save = (manual=false) => {
-    if (!sheet?.canEdit || sheet.cutStarted || !doc || writing.current||uncertain||readRequired||recovery.blocked||recovery.conflict||!recovery.ready||recovery.restored&&!manual) return;
+    if (updates.pending || !sheet?.canEdit || sheet.cutStarted || !doc || writing.current||uncertain||readRequired||recovery.blocked||recovery.conflict||!recovery.ready||recovery.restored&&!manual) return;
     setValidationMode("save");
     const issues = instructionIssues(doc, sheet.order);
     if (issues.length) { setError("请核对以下内容，修改尚未保存"); return; }
-    void act("", "PUT", { expectedVersion: sheet.version, orderVersion: sheet.order.version, sourceRound:sheet.sourceRound, expectedPatternRevision:sheet.patternRevision,expectedDevelopmentBasis:sheet.developmentBasis, document: doc },false,manual);
+    void act("", "PUT", { expectedSourceRevision:sheet.sourceRevision, expectedVersion: sheet.version, orderVersion: sheet.order.version, sourceRound:sheet.sourceRound, expectedPatternRevision:sheet.patternRevision,expectedDevelopmentBasis:sheet.developmentBasis, document: doc },false,manual);
   };
   useEffect(() => {
-    if (embedded || !dirty || busy || error || saveBlocked || confirming || sourceReviewOpen || !sheet?.canEdit || sheet.cutStarted || !doc||uncertain||readRequired||recovery.restored||recovery.blocked||recovery.conflict||!recovery.ready) return;
+    if (updates.pending || embedded || !dirty || busy || error || saveBlocked || confirming || sourceReviewOpen || !sheet?.canEdit || sheet.cutStarted || !doc||uncertain||readRequired||recovery.restored||recovery.blocked||recovery.conflict||!recovery.ready) return;
     const timer = window.setTimeout(()=>save(false), 1200); return () => window.clearTimeout(timer);
-  }, [doc, dirty, busy, error, saveBlocked, confirming, sourceReviewOpen, sheet,uncertain,readRequired,recovery.restored,recovery.blocked,recovery.conflict,recovery.ready]);
+  }, [updates.pending, doc, dirty, busy, error, saveBlocked, confirming, sourceReviewOpen, sheet,uncertain,readRequired,recovery.restored,recovery.blocked,recovery.conflict,recovery.ready]);
   const discard = async (message: string) => {
     if (writing.current || busy) return false;
     if (!dirty) return true;
@@ -152,7 +191,7 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
   };
   const upload = async (files: File[],target?:Target) => {
     if(originalSnapshot)return;
-    if (uncertain||readRequired||recovery.blocked||recovery.conflict||!recovery.ready||!files.length || !doc || !sheet?.canEdit || sheet.cutStarted || writing.current) return;previews.start(files,undefined,retry=>upload(retry,target));
+    if (updates.pending||uncertain||readRequired||recovery.blocked||recovery.conflict||!recovery.ready||!files.length || !doc || !sheet?.canEdit || sheet.cutStarted || writing.current) return;previews.start(files,undefined,retry=>upload(retry,target));
     const kind=target?.kind??uploadKind;
     const append=(id:string)=>{
       const current=docRef.current;if(!current)return;
@@ -185,9 +224,9 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
   const recoveryNotice=<>{recovery.message&&<p role={recovery.blocked||recovery.conflict?'alert':'status'}>{recovery.message}</p>}{recovery.savePending&&<Button type="button" disabled={busy} onClick={()=>void recoverCommand('save')}>只读核对原制单保存结果</Button>}{recovery.decisionPending&&<Button type="button" disabled={busy} onClick={()=>void recoverCommand('decision')}>只读核对原交期决定结果</Button>}</>;
   if (!sheet || !doc||!recovery.ready) return <Surface>{receipt&&<p role="status">{receipt}</p>}{recovery.ready&&recoveryNotice}{error ? <p role="alert">{error}</p> : <p role="status">正在读取制单…</p>}{error&&<Button type="button" disabled={busy} onClick={()=>setReloadCount(value=>value+1)}>重新读取原制单</Button>}{!embedded&&!contained&&<Button onClick={onClose}>返回</Button>}</Surface>;
   if (!sheet.canEdit && !sheet.isPublishedSnapshot && sheet.publishedVersion === null) {
-    return <Surface className="dx-doc-instruction"><DocumentToolbar title="大货制单" status="尚未发布有效制单">{!embedded&&!contained&&<Button onClick={onClose}>返回</Button>}</DocumentToolbar>{recoveryNotice}<DocumentSection id="instruction-unpublished" title="尚未发布有效制单"><p>该母单尚无已发布的有效制单。请联系订单跟单发布后查看。</p></DocumentSection><PoCustomerDates sheet={sheet} busy={busy||uncertain||readRequired||recovery.blocked||recovery.conflict} dirty={dirty} historical={embedded||Boolean(version)} onAct={act}/>{receipt&&!busy&&<p role="status">{receipt}</p>}{error&&<p role="alert">{error}</p>}</Surface>;
+    return <Surface className="dx-doc-instruction"><DocumentToolbar title="大货制单" status="尚未发布有效制单">{!embedded&&!contained&&<Button onClick={onClose}>返回</Button>}</DocumentToolbar>{recoveryNotice}<DocumentSection id="instruction-unpublished" title="尚未发布有效制单"><p>该母单尚无已发布的有效制单。请联系订单跟单发布后查看。</p></DocumentSection><PoCustomerDates sheet={sheet} busy={!!updates.pending||busy||uncertain||readRequired||recovery.blocked||recovery.conflict} dirty={dirty} historical={embedded||Boolean(version)} onAct={act}/>{receipt&&!busy&&<p role="status">{receipt}</p>}{error&&<p role="alert">{error}</p>}</Surface>;
   }
-  const order = sheet.order, readonly = uncertain||embedded || !sheet.canEdit || sheet.cutStarted, inputDisabled = uncertain||busy && !saving || sourceReviewOpen;
+  const order = sheet.order, readonly = uncertain||embedded || !sheet.canEdit || sheet.cutStarted, inputDisabled = !!updates.pending||uncertain||busy && !saving || sourceReviewOpen;
   const total = order.lines.reduce((n, line) => n + line.sizes.reduce((m, size) => m + size.quantity, 0), 0);
   const orderSizes = [...new Set(order.lines.flatMap(line => line.sizes.map(size => size.size)))];
   const issues = validationMode ? instructionIssues(doc, order, validationMode === "publish") : [];
@@ -195,19 +234,19 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
   const publishedImage = (id: string) => sheet.document.images.some(image => image.attachmentId === id);
   const mainImage = doc.images.find(image => !image.proofOnly && image.kind === "款图");
   const mode = sheet.isPublishedSnapshot ? `已发布制单版本 ${sheet.version}` : `制单草稿 · 版本 ${sheet.version}`;
-  const status = busy ? saving ? "保存中…" : "处理中…" : uncertain?"原制单提交结果待确认，原输入已保留": dirty ? saveBlocked || error ? "保存失败，修改未保存" : "未保存修改" : mode;
+  const status = updates.pending?'有更新待核对':busy ? saving ? "保存中…" : "处理中…" : uncertain?"原制单提交结果待确认，原输入已保留": dirty ? saveBlocked || error ? "保存失败，修改未保存" : "未保存修改" : mode;
   const issueText = (id: string) => issues.find(issue => issue.id === id)?.message;
   const cell = (id: string, label: string, value: string, savedValue: string, onValue: (value: string) => void, column?: string, multiline = false, maxLength = multiline ? 5000 : 200, type = "text") => <DocumentField id={id} label={label} value={value} savedValue={savedValue} savedRevision={sheet.version} onValue={onValue} readonly={readonly} disabled={inputDisabled} multiline={multiline} maxLength={maxLength} {...(column ? { column } : {})} type={type} issue={issueText(id)} />;
   const field = (key: Exclude<keyof typeof instructionLabels, "date" | "preshrink" | "secondaryCraft">, multiline = false) => <label>{instructionLabels[key]}{cell(`instruction-${key}`, instructionLabels[key], doc[key], sheet.document[key], value => change({ [key]: value }), undefined, multiline)}</label>;
   const select = (key: "preshrink" | "secondaryCraft" | "unit", label: string, options: ReadonlyArray<{ value: string; label: string }>) => <label>{label}{readonly ? <span id={`instruction-${key}`} className="dx-doc-readonly">{options.find(option => option.value === doc[key])?.label ?? doc[key]}</span> : <select id={`instruction-${key}`} aria-label={label} aria-invalid={Boolean(issueText(`instruction-${key}`))} aria-describedby={issueText(`instruction-${key}`) ? `instruction-${key}-error` : undefined} disabled={inputDisabled} value={doc[key]} onChange={event => change({ [key]: event.target.value })}>{options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>}{issueText(`instruction-${key}`) && <small className="dx-doc-field-error" id={`instruction-${key}-error`}>{issueText(`instruction-${key}`)}</small>}</label>;
   const focus = (next: InstructionTab, id: string) => { setFactory(false);setTab(next); setFocusId(id); };
   const publish = () => {
-    if (readonly || writing.current||checkingPublication.current||uncertain||readRequired||recovery.blocked||recovery.conflict) return;
+    if (updates.pending || readonly || writing.current||checkingPublication.current||uncertain||readRequired||recovery.blocked||recovery.conflict) return;
     setValidationMode("publish");
     const validation = instructionIssues(doc, order, true);
     if (dirty) { setError("请先保存当前修改"); if (validation[0]) focus(validation[0].tab, validation[0].id); return; }
     if (validation.length) { setError("请核对发布所需资料"); focus(validation[0]!.tab, validation[0]!.id); return; }
-    const input={ expectedVersion: sheet.version, orderVersion: order.version,expectedPatternRevision:sheet.patternRevision,...(sheet.developmentBasis?{expectedDevelopmentBasis:sheet.developmentBasis}:{}),...(sheet.readiness?{expectedReadinessRevision:sheet.readiness.revision}:{}) };
+    const input={ expectedSourceRevision:sheet.sourceRevision, expectedVersion: sheet.version, orderVersion: order.version,expectedPatternRevision:sheet.patternRevision,...(sheet.developmentBasis?{expectedDevelopmentBasis:sheet.developmentBasis}:{}),...(sheet.readiness?{expectedReadinessRevision:sheet.readiness.revision}:{}) };
     const proposal={kind:'instruction_publish' as const,orderId,input},turn=Symbol(),context=contextVersion.current,edit=generation.current;
     checkingPublication.current=turn;setBusy(true);setError('');setPublicationForecast('');
     const current=()=>checkingPublication.current===turn&&contextVersion.current===context&&generation.current===edit;
@@ -255,9 +294,14 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
       <DocumentToolbar title="大货制单" status={status}>
         {!embedded&&!contained&&<Button type="button" disabled={busy} onClick={onClose}>返回</Button>}
         {!embedded&&<Button type="button" variant="secondary" onClick={()=>setFactory(!factory)}>{factory?'返回原制单':'工厂九表'}</Button>}
-        {!readonly && <><Button type="button" disabled={busy||readRequired||recovery.blocked||recovery.conflict} onClick={()=>save(true)}>保存草稿</Button><Button type="button" disabled={busy||readRequired||recovery.blocked||recovery.conflict || sheet.publishedVersion === sheet.version && !dirty} onClick={publish}>发布有效制单</Button></>}
+        {!readonly && <><Button type="button" disabled={!!updates.pending||busy||readRequired||recovery.blocked||recovery.conflict} onClick={()=>save(true)}>保存草稿</Button><Button type="button" disabled={!!updates.pending||busy||readRequired||recovery.blocked||recovery.conflict || sheet.publishedVersion === sheet.version && !dirty} onClick={publish}>发布有效制单</Button></>}
         <Button type="button" disabled={!printable} title={!printable ? "请先保存并打开已发布版本后打印" : "打印当前已发布快照的全部六类内容"} onClick={() => window.print()}>打印 / 保存 PDF</Button>
       </DocumentToolbar>
+      {!embedded&&!version&&sheet.canEdit&&<div>
+       {!updates.pending&&<Button type="button" variant="secondary" disabled={busy||uncertain||sourceReviewOpen||recovery.blocked} onClick={updates.check}>核对更新</Button>}
+       {updates.warning&&<p role="alert">{updates.warning}</p>}
+       {updates.pending&&<InstructionChanges pending={updates.pending} current={sheet} local={doc} apply={next=>reconcile(updates.pending!.latest,next)}/>}
+      </div>}
       {recoveryNotice}{uncertain&&!recovery.savePending&&!recovery.decisionPending&&<Button disabled={busy} onClick={()=>void act("","PUT",undefined,true)}>使用原内容核对制单提交</Button>}{previews.view}<header className="instruction-summary dx-doc-card">
         <div className="instruction-summary-image">{mainImage && publishedImage(mainImage.attachmentId) ? <a href={imageUrl(mainImage.attachmentId)} target="_blank" rel="noreferrer"><img src={imageUrl(mainImage.attachmentId)} alt="款图" /></a> : <span>{mainImage ? "保存后预览" : "暂无款图"}</span>}</div>
         <div className="instruction-summary-details"><h2>{order.designStyleNo}</h2><dl><div><dt>客户</dt><dd>{order.customerCode}</dd></div><div><dt>款名</dt><dd>{doc.styleName || "—"}</dd></div><div><dt>跟单</dt><dd>{sheet.merchandiserName || "待指派"}</dd></div><div><dt>类型</dt><dd>{doc.category || "—"}</dd></div><div><dt>年份季节</dt><dd>{doc.season || "—"}</dd></div><div><dt>当前{customerPoDateLabel}</dt><dd>{[...new Set((sheet.customerPoDates??[]).map(line=>line.date).filter(Boolean))].sort().join("、")||"未登记"}</dd></div></dl></div>
@@ -266,13 +310,13 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
       {sheet.readiness&&!version&&!embedded&&<><PreparationWindows state={sheet.readiness}/>{sheet.readiness.finalReasons.length>0&&<p className="instruction-notice">正式发布前：{sheet.readiness.finalReasons.join("；")}。可先保存草稿。</p>}</>}{receipt&&!busy&&<p role="status">{receipt}</p>}
       {sheet.cutStarted && <p className="instruction-notice">已开裁，制单内容只读；编号补齐请使用原母单入口。</p>}
       {!readonly&&sheet.technicalSizeTable&&<Button type="button" variant="secondary" disabled={busy||inputDisabled} onClick={()=>{const table=sheet.technicalSizeTable!;change({unit:table.unit,sizes:table.sizes,measurements:table.measurements.map(row=>({id:createClientRequestId(),name:row.name,tolerance:row.tolerance,method:row.method,values:row.values}))});}}>采用当前技术尺寸表</Button>}
-      {(sheet.sourceRound !== sheet.latestSourceRound||sheet.sourceComparison) && <div className="instruction-notice">开发单有新资料，请核对（第 {sheet.latestSourceRound ?? "—"} 轮）。保存正文不会更新采用记录。{!readonly&&sheet.sourceComparison&&<Button type="button" disabled={busy} onClick={()=>setSourceReviewOpen(true)}>查看改变并核对</Button>}</div>}
-      {sourceReviewOpen&&<InstructionSourceReviewPanel key={`${sheet.sourceComparison?.sourceRound}:${sheet.sourceComparison?.sourceVersion}`} sheet={sheet} document={doc} busy={busy} imageUrl={imageUrl} onClose={()=>setSourceReviewOpen(false)} onReview={decisions=>{const comparison=sheet.sourceComparison;if(comparison)void act("/source-review","POST",{expectedVersion:sheet.version,orderVersion:sheet.order.version,sourceRound:comparison.sourceRound,sourceVersion:comparison.sourceVersion,document:doc,decisions}).then(success=>{if(success)setSourceReviewOpen(false);});}}/>}
+      {(sheet.sourceRound !== sheet.latestSourceRound||sheet.sourceComparison) && <div className="instruction-notice">开发单有新资料，请核对（第 {sheet.latestSourceRound ?? "—"} 轮）。保存正文不会更新采用记录。{!readonly&&sheet.sourceComparison&&<Button type="button" disabled={busy||!!updates.pending} onClick={()=>setSourceReviewOpen(true)}>查看改变并核对</Button>}</div>}
+      {sourceReviewOpen&&<InstructionSourceReviewPanel key={`${sheet.sourceComparison?.sourceRound}:${sheet.sourceComparison?.sourceVersion}`} sheet={sheet} document={doc} busy={busy} imageUrl={imageUrl} onClose={()=>setSourceReviewOpen(false)} onReview={decisions=>{const comparison=sheet.sourceComparison;if(comparison)void act("/source-review","POST",{expectedSourceRevision:sheet.sourceRevision,expectedVersion:sheet.version,orderVersion:sheet.order.version,sourceRound:comparison.sourceRound,sourceVersion:comparison.sourceVersion,document:doc,decisions}).then(success=>{if(success)setSourceReviewOpen(false);});}}/>}
       {sheet.sourceReview&&<p className="instruction-note">制单版本 {sheet.sourceReview.instructionVersion} 由 {sheet.sourceReview.reviewedBy||"跟单"} 于 {new Date(sheet.sourceReview.reviewedAt).toLocaleString()} 核对开发第 {sheet.sourceReview.sourceRound} 轮：{sheet.sourceReview.decisions.map(item=>`${instructionSourceLabels[item.group]}${item.action==="retain"?"保留本单原值":"采用新开发值"}`).join("；")||"技术资料未变化"}。</p>}
       {sheet.sourceReview?.priorMeasurements&&<details className="instruction-note"><summary>单位变更前尺寸参考（{sheet.sourceReview.priorMeasurements.unit==='inch'?'英寸':'厘米'}）</summary><p>保留变更前人工尺寸和公差，供按新单位重新核对填写；本次发布使用当前尺寸表。</p>{sheet.sourceReview.priorMeasurements.measurements.map(row=><p key={row.id}>{row.name}：{row.values.map((value,index)=>`${sheet.sourceReview!.priorMeasurements!.sizes[index]??''} ${value||'空'}`).join('；')} · 公差 {row.tolerance||'未填写'} · {row.method}</p>)}</details>}
 
       {(error || issues.length > 0) && <div className="dx-doc-errors" role="alert"><strong>{error || "请核对以下内容"}</strong>{issues.length > 0 && <ul>{issues.map((issue, index) => <li key={`${issue.id}-${index}`}><button type="button" onClick={() => focus(issue.tab, issue.id)}>{issue.label}：{issue.message}</button></li>)}</ul>}<Button type="button" disabled={busy} onClick={() => void reload()}>重新载入最新版本</Button></div>}
-      {factory?<FactoryEditor key={orderId+':'+(version??'draft')} doc={doc} sheet={sheet} change={change} readonly={readonly} disabled={inputDisabled||readRequired||recovery.blocked||recovery.conflict} url={id=>previews.url(id,imageUrl(id))} upload={upload}/>:<>
+      {factory?<FactoryEditor key={orderId+':'+(version??'draft')} doc={doc} sheet={sheet.originalOrder?{...sheet,order:sheet.originalOrder}:sheet} change={change} readonly={readonly} disabled={inputDisabled||readRequired||recovery.blocked||recovery.conflict} url={id=>previews.url(id,imageUrl(id))} upload={upload}/>:<>
       <nav className="instruction-tabs" role="tablist" aria-label="制单内容">{tabKeys.map((key, index) => <button key={key} type="button" id={`instruction-tab-${key}`} role="tab" aria-selected={tab === key} aria-controls="instruction-tabpanel" tabIndex={tab === key ? 0 : -1} onClick={() => setTab(key)} onKeyDown={event => { const next = event.key === "ArrowRight" ? (index + 1) % tabKeys.length : event.key === "ArrowLeft" ? (index + tabKeys.length - 1) % tabKeys.length : event.key === "Home" ? 0 : event.key === "End" ? tabKeys.length - 1 : null; if (next !== null) { event.preventDefault(); const nextTab = tabKeys[next]!; setTab(nextTab); document.getElementById(`instruction-tab-${nextTab}`)?.focus(); } }}>{instructionTabs[key]}</button>)}</nav>
       <div className="instruction-document-layout"><form className="instruction-document-main" onSubmit={event => { event.preventDefault(); save(true); }}>
         <div id="instruction-tabpanel" role="tabpanel" aria-labelledby={`instruction-tab-${tab}`}>
@@ -294,7 +338,7 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
         <DocumentSection id="instruction-versions" title="版本与状态"><label>查看版本<select id="instruction-version" aria-label="查看版本" value={version ?? ""} disabled={busy||embedded} onChange={event => void chooseVersion(event.target.value ? Number(event.target.value) : undefined)}>{!embedded&&<option value="">{sheet.canEdit ? "当前草稿" : "当前有效版本"}</option>}{sheet.versions.map(value => <option key={value} value={value}>已发布版本 {value}</option>)}</select></label><dl><div><dt>当前制单</dt><dd>{mode}</dd></div><div><dt>已发布制单</dt><dd>{sheet.publishedVersion ? `版本 ${sheet.publishedVersion}` : "尚未发布"}</dd></div><div><dt>采用开发资料</dt><dd>{sheet.sourceRound ? `第 ${sheet.sourceRound} 轮` : "无开发来源"}</dd></div></dl>{!sheet.isPublishedSnapshot && sheet.publishedVersion && <Button type="button" disabled={busy} onClick={() => void chooseVersion(sheet.publishedVersion!)}>查看已发布版本</Button>}{!readonly && <p className="instruction-note">空闲1200ms自动保存，或使用保存草稿；发布需单独操作。</p>}</DocumentSection>
         <DocumentSection id="instruction-files" title="相关图片" detail={`${doc.images.length} 张`}><ul className="instruction-file-list">{doc.images.map((image, index) => <li key={image.attachmentId}>{publishedImage(image.attachmentId) ? <a href={imageUrl(image.attachmentId)} target="_blank" rel="noreferrer">{image.kind} · 图片 {index + 1}</a> : <span>{image.kind} · 保存后可查看</span>}</li>)}</ul>{!doc.images.length && <p className="instruction-empty">暂无图片</p>}<Button type="button" onClick={() => focus("images", readonly ? "instruction-images" : "instruction-upload")}>{readonly ? "查看工艺图文" : "上传图片 / 编辑说明"}</Button></DocumentSection>
         <DocumentSection id="instruction-notes" title="关键备注">{field("remarks", true)}</DocumentSection>
-        <PoCustomerDates sheet={sheet} busy={busy||uncertain||readRequired||recovery.blocked||recovery.conflict} dirty={dirty} historical={embedded||Boolean(version)} onAct={act}/>
+        <PoCustomerDates sheet={sheet} busy={!!updates.pending||busy||uncertain||readRequired||recovery.blocked||recovery.conflict} dirty={dirty} historical={embedded||Boolean(version)} onAct={act}/>
       </aside></div></>}
     </div>
     {printable ? <ProductionInstructionPrint sheet={sheet} imageUrl={imageUrl} /> : <p className="instruction-print-warning">请先保存当前修改，并打开已发布版本后打印。</p>}

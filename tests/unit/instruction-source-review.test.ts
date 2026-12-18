@@ -99,3 +99,56 @@ it('keeps a newly uploaded proof back image off the front and removes its old po
  const replaced=setPosition([...saved,{...image,attachmentId:next}],{kind:'款图',position:'back',replace:id},next);
  expect(replaced).toEqual([{...image,attachmentId:next,placements:['back']}]);
 });
+
+import {mergeInstruction} from '../../apps/web/src/instruction-merge.js';
+it('merges independent PO color cells under stable IDs and asks on delete versus edit',()=>{
+ const a=randomUUID(),b=randomUUID(),row={id:randomUUID(),name:'布',part:'',remarks:'',colors:{[a]:'红',[b]:'蓝'}};
+ const before={...initialInstruction(),fabrics:[row]};
+ const local={...before,fabrics:[{...row,colors:{...row.colors,[b]:'浅蓝'}}]};
+ const remote={...before,fabrics:[{...row,colors:{...row.colors,[a]:'深红'}}]};
+ expect(mergeInstruction(before,local,remote).document.fabrics[0]?.colors).toEqual({[a]:'深红',[b]:'浅蓝'});
+ const deleted={...remote,fabrics:[]};
+ const merge=mergeInstruction(before,local,deleted);expect(merge.conflicts).toHaveLength(1);
+ expect(mergeInstruction(before,local,deleted,{[merge.conflicts[0]!.key]:'remote'}).document.fabrics).toEqual([]);
+});
+it('never shifts an edited size onto a different scale or silently drops a competing reorder',()=>{
+ const row={id:randomUUID(),name:'腰围',method:'',tolerance:'',values:['8']};
+ const before={...initialInstruction(),sizes:['M'],measurements:[row]};
+ const local={...before,measurements:[{...row,values:['9']}]};
+ expect(mergeInstruction(before,local,{...before,unit:'cm'}).conflicts.map(c=>c.key)).toEqual(['unit']);
+ const rows=[1,2,3].map(n=>({...row,name:String(n),id:randomUUID()}));
+ const reorder=(...indices:number[])=>({...before,measurements:indices.map(i=>rows[i]!)});
+ expect(mergeInstruction(reorder(0,1,2),reorder(2,0,1),reorder(0,2,1)).conflicts.map(c=>c.key)).toEqual(['measurements.order']);
+});
+it('adopts a new specification without resetting the local group, manual row or unchanged per-PO overrides',()=>{
+ const row={id:randomUUID(),group:'待分类' as const,garmentColors:'',materialColor:'',category:'',part:'袖口',specification:'小',name:'扣',consumption:'2',remarks:''};
+ const a=randomUUID(),b=randomUUID(),fabric={id:randomUUID(),name:'布',part:'',remarks:'',colors:{[a]:'红',[b]:'蓝'}};
+ const before={...initialInstruction(),accessories:[row],fabrics:[fabric]};
+ const manual={...row,id:randomUUID(),name:'洗水唛'};
+ const local={...before,accessories:[{...row,group:'包装' as const,remarks:'本单备注'},manual],fabrics:[{...fabric,colors:{...fabric.colors,[b]:'浅蓝'}}]};
+ const proposed={...before,accessories:[{...row,specification:'大'}],fabrics:[{...fabric,colors:{...fabric.colors,[a]:'深红'}}]};
+ const result=applyInstructionSourceReview(local,proposed,[{group:'accessories',action:'adopt'},{group:'fabrics',action:'adopt'}],before);
+ expect(result.accessories).toEqual([{...local.accessories[0],specification:'大'},manual]);
+ expect(result.fabrics[0]?.colors).toEqual({[a]:'深红',[b]:'浅蓝'});
+});
+it('does not silently detach a new image when another editor deletes its material',()=>{
+ const id=randomUUID(),row={id,name:'主布',part:'',remarks:'',colors:{}};
+ const base={...initialInstruction(),fabrics:[row]},local={...base,fabrics:[]};
+ const remote={...base,images:[{attachmentId:randomUUID(),placements:['fabric:'+id],description:'',kind:'其它工艺' as const,proofOnly:true as const}]};
+ const result=mergeInstruction(base,local,remote);expect(result.conflicts).toHaveLength(1);
+ expect(mergeInstruction(base,local,remote,{[result.conflicts[0]!.key]:'remote'}).document).toEqual(remote);
+});
+it('weaves concurrent fabric insertions into their original gaps and flags incompatible orders',()=>{
+ const [a,b,x,y,z]=['A','B','X','Y','Z'].map(name=>({id:randomUUID(),name,part:'',remarks:'',colors:{}}));
+ const book=(...rows:typeof a[])=>({...initialInstruction(),fabrics:rows.map(row=>row!)});
+ const base=book(a,b),left=book(a,x,b),right=book({...a!,remarks:'远端'},b);
+ const combined=mergeInstruction(base,left,right);
+ expect(combined.conflicts).toHaveLength(0);
+ expect(combined.document.fabrics).toEqual([right.fabrics[0],x,b]);
+ expect(mergeInstruction(base,right,left).document).toEqual(combined.document);
+ const both=mergeInstruction(base,book(z,a,x,b),book(a,y,b));
+ expect(both.document.fabrics.map(row=>row.name)).toEqual(['Z','A','Y','X','B']);
+ const moved=mergeInstruction(base,left,book(b,a));
+ expect(moved.conflicts.map(row=>row.key)).toEqual(['fabrics.order']);
+ expect(mergeInstruction(base,left,book(b,a),{'fabrics.order':'local'}).document.fabrics).toEqual([a,x,b]);
+});
