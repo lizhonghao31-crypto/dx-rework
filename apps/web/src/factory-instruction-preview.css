@@ -1,0 +1,29 @@
+*{box-sizing:border-box}
+body{margin:0;background:#d9dfe6;color:#151d26;font:10pt/1.5 sans-serif;overflow-wrap:anywhere}
+section{background:white;width:210mm;min-height:297mm;padding:10mm;margin:12px auto;break-before:page}
+section:first-of-type{break-before:auto}
+header{display:flex;justify-content:space-between;align-items:center;padding-bottom:4mm}
+strong{font-size:16pt}
+small{color:#932f22}
+.band{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid #444;margin-top:-1px}
+.band>*{padding:2mm;border-right:1px solid #444}
+.main{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,1fr)}
+aside{border:1px solid #444}
+table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:9pt;margin-top:2mm}
+th,td{border:1px solid #444;text-align:center;padding:1mm;white-space:pre-wrap}
+tr,figure{break-inside:avoid}
+h3,th{background:#e7effc}
+h3,p{padding:2mm;margin:0;white-space:pre-wrap}
+.note{border:1px solid #444;margin-top:2mm;min-height:18mm}
+.note:nth-of-type(3n+1) h3{background:#fae2d0}
+.note:nth-of-type(3n+2) h3{background:#d9f0ed}
+.pictures{display:flex;flex-wrap:wrap;justify-content:center}
+figure{margin:1mm;text-align:center;max-width:100%}
+img{max-width:100%;height:43mm;object-fit:contain}
+td img{height:20mm}
+@page{size:A4 portrait;margin:10mm}
+@media print{
+ body{background:white;print-color-adjust:exact}
+ section{width:auto;margin:0;min-height:0;padding:0}
+ body::after{content:"核对稿 · 不用于生产";position:fixed;inset:42% 0 auto;text-align:center;font-size:32pt;color:rgba(110,42,32,.14);transform:rotate(-26deg)}
+}
