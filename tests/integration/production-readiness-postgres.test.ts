@@ -155,6 +155,8 @@ async function originalWarehouseReadiness(db:Pool){
   expect(current.document.accessories).toHaveLength(1);
   expect(current.document.accessories[0]).toMatchObject({materialColor:'银色',consumption:'2'});
   expect(current.document.accessories[0]!.garmentColors.split('、').sort()).toEqual(['白','黑']);
+  expect(current.document.fabrics[0]?.colors).toEqual({});
+  expect(current.document.accessories[0]!.group).toBe('待分类');
   await expect(instruction.save(p.primary,id,{...input,expectedVersion:current.version,expectedPatternRevision:null},randomUUID())).rejects.toMatchObject({code:'INSTRUCTION_CONFLICT'});
 
   const saved=await instruction.save(p.primary,id,{...input,expectedVersion:current.version},randomUUID());
@@ -1389,6 +1391,44 @@ async function originalWarehouseReadiness(db:Pool){
    }
   }
  },testExecutionConfig.correctnessTimeoutMs);
+ it('keeps original two-color accessory references through a remark-only instruction republication and warehouse handoff',async()=>{
+  const own=await businessAnchorFixture(url!);
+  try{
+   const {scene,id,primary,warehouse,bulk,accessory}=await warehouseOriginalIssueFixture(own);
+   await own.runtime.run(scene,primary,async()=>{
+    const forms=new ProductionInstructionService(own.db,true),before=await forms.read(primary,id);
+    const row=before.document.accessories.find(r=>r.name===accessory.name)!;
+    expect(row.group).toBe('待分类');expect(row.garmentColors).toBe('黑、白');
+    expect(row.materialColor).toBe(accessory.color);
+    expect(before.document.fabrics[0]?.colors).toEqual({});
+    const originalColors=[...new Set(before.order.lines.map(line=>line.color))].join('、');
+    expect(originalColors).toBe('黑、白');
+    const old={...row,group:'车缝' as const,garmentColors:originalColors};
+    const draft=await forms.save(primary,id,{expectedVersion:before.version,orderVersion:before.order.version,
+     expectedDevelopmentBasis:before.developmentBasis,document:{...before.document,accessories:[old]}},randomUUID());
+    const reopened=await forms.read(primary,id);
+    expect(reopened.factorySource?.accessories.find(item=>item.id===old.id)?.garmentColors).toBe(originalColors);
+    const revised=await forms.save(primary,id,{expectedVersion:draft.version,orderVersion:draft.order.version,expectedDevelopmentBasis:draft.developmentBasis,
+     document:{...draft.document,remarks:'TEST remark only'}},randomUUID());
+    const operation={kind:'instruction_publish' as const,orderId:id,input:{expectedVersion:revised.version,orderVersion:revised.order.version,
+     expectedDevelopmentBasis:revised.developmentBasis,expectedReadinessRevision:revised.readiness?.revision,expectedPatternRevision:revised.patternRevision}};
+    await expect(forms.publish(primary,id,operation.input,randomUUID())).rejects.toMatchObject({code:'ORDER_TIME_REQUEST_REQUIRED'});
+    const native=new PatternRoomOrderService(own.db,new TodoProjectionService(new TodoService(own.db)),{ordersEnabled:true});
+    const requests=new OrderTimeRequestService(own.db,orderTimeNativeExecutor(own.db,true,native)),check=await requests.check(primary,operation);
+    const handoff=await requests.submit(primary,{operation,fingerprint:check.fingerprint,reason:'TEST 旧制单改备注'},randomUUID());
+    expect(handoff.state).toBe('needs_designer');
+    const designer=own.people['sample-designer']!,design=await requests.read(designer,handoff.requestId);
+    const pending=await requests.resubmit(designer,handoff.requestId,{expectedVersion:design.version,operation:design.operation,fingerprint:design.check.fingerprint,reason:'TEST 原设计师申请'},randomUUID());
+    const manager=own.people['production-management']!,review=await requests.read(manager,pending.requestId);
+    await requests.apply(manager,pending.requestId,{expectedVersion:review.version,fingerprint:review.check.fingerprint,overrides:{},acceptLate:true},randomUUID());
+    const published=await forms.read(primary,id);
+    expect(published.publishedVersion).toBe(revised.version);
+    const active=(await readWarehouseInstructionDemands(own.db,[id])).get(id);
+    expect(active?.demand.rows).toContainEqual(expect.objectContaining({instructionMaterialId:row.id,sourceMaterialId:accessory.materialId,perPiece:'1'}));
+    expect((await bulk.read(warehouse,id)).materials?.items.some(item=>item.id===row.id)).toBe(true);
+   });
+  }finally{await own.dispose();}
+ });
  it('X3 guards native accessory issues and receipt corrections using only the current original lot and adopted demand',async()=>{
   const own=await businessAnchorFixture(url!);
   try{

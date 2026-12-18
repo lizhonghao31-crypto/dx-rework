@@ -15,7 +15,7 @@ import type { InstructionDateRequest } from "@dx-rework/contracts/production-ins
 import { BulkPreparationService } from "./bulk-preparation-service.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
-import { initialInstruction, instructionErrors, instructionMatchesTechnicalSizes, changedInstructionSourceGroups, applyInstructionSourceReview, type InstructionSourceReview, type InstructionDocument, type InstructionSheet } from "@dx-rework/contracts/production-instruction";
+import { instructionColorMatch, initialInstruction, instructionErrors, instructionMatchesTechnicalSizes, changedInstructionSourceGroups, applyInstructionSourceReview, type InstructionSourceReview, type InstructionDocument, type InstructionSheet } from "@dx-rework/contracts/production-instruction";
 import type { DigitalOrder } from "@dx-rework/contracts/digital-production";
 import type { DevelopmentDocument } from "@dx-rework/contracts/digital-development";
 import type { TrustedActorContext } from "../tools/repositories.js";
@@ -81,12 +81,15 @@ export class ProductionInstructionService {
     const count=new Map<string,number>();
     for(const material of source.materials)count.set(material.materialId,(count.get(material.materialId)??0)+1);
     const materialRef=(id:string)=>count.get(id)===1?sourcedInstructionMaterialId(order.productionOrderId,order.sourceId!,id):randomUUID();
-    document.fabrics = source.materials.filter(item => item.category !== "辅料").map(item => ({ id: materialRef(item.materialId), name: item.name, part: item.label, colors: Object.fromEntries(order.lines.map(line => [line.lineId, item.color])), remarks: [item.width, item.weight, item.composition].filter(Boolean).join("／") }));
+    document.fabrics = source.materials.filter(item => item.category !== "辅料").map(item => ({ id: materialRef(item.materialId), name: item.name, part: item.part||item.label, ...(item.color?{sourceColor:item.color}:{}), colors: instructionColorMatch(order.lines,item.garmentColor,item.color), remarks: [item.width, item.weight, item.composition].filter(Boolean).join("／") }));
+    const garmentColors=[...new Set(order.lines.map(line=>line.color))];
     document.accessories=source.materials.filter(item=>item.category==='辅料').map(item=>{
       const linked=usePattern&&count.get(item.materialId)===1;
       const usage=linked&&item.quantityUnit===item.pricingUnit?materialUsage?.(item.materialId,item.quantityUnit??''):undefined;
-      return {id:materialRef(item.materialId),group:"车缝",garmentColors:[...new Set(order.lines.map(line=>line.color))].join("、"),
-        materialColor:item.color,name:item.name,category:"",part:item.label,specification:item.specification,
+      // The garment list identifies the scope of one accessory. It does
+      // not assign its material swatch to any of the order's fabric cells.
+      return {id:materialRef(item.materialId),group:"待分类",garmentColors:item.garmentColor?.trim()||garmentColors.join("、"),
+        materialColor:item.color,name:item.name,category:"",part:item.part||item.label,specification:item.specification,
         consumption:usePattern?usage?.consumption??'':item.consumption,remarks:"",
         ...(linked?{patternRevision:usage?patternRevision:null}:{})};
     });
@@ -144,7 +147,11 @@ export class ProductionInstructionService {
     }
     const sourceReview:InstructionSheet["sourceReview"]=review?{sourceRound:review.after_state.sourceRound,...(typeof review.after_state.sourceVersion==='number'?{sourceVersion:review.after_state.sourceVersion}:{}),instructionVersion:review.after_state.version,decisions:review.after_state.decisions,reviewedAt:new Date(review.created_at).toISOString(),reviewedBy:review.display_name??"",...(review.after_state.priorMeasurements?{priorMeasurements:review.after_state.priorMeasurements}:{})}:undefined;
     const technicalTable=!original&&order.sourceId&&latestSourceRound?(await publishedTechnicalArtifact(db,order.sourceId,latestSourceRound))?.artifact.body.baseSizeTable:null;
-    return { orderTimeEnabled:await acceptsNewOrderTime(db),...(await readInitialTimelineInput(db,{kind:'order',id})?{timelineSchemaVersion:2 as const}:{}),...(technicalTable?{technicalSizeTable:technicalTable}:{}),...(!original&&await preparationAdoption(db,{kind:'order',id})?{readiness:await new ProductionReadinessService(this.database).read(actor,{kind:'order',id},db)}:{}), metadata:await documentMetadata(db,row), order: original&&selectedVersion?row.order_snapshot:selectedVersion ? {...row.order_snapshot,lines:(row.order_snapshot as DigitalOrder).lines.map(line=>{const current=order.lines.find(l=>l.lineId===line.lineId);return current?{...line,poNumber:current.poNumber,formalStyleNo:current.formalStyleNo,temporaryStyleNo:current.temporaryStyleNo}:line;})} : order, currentOrderVersion:order.version,currentDeliveryDate:order.contractDeliveryDate, document: seeded.document,...(seeded.patternRevision!==undefined?{patternRevision:seeded.patternRevision}:{}), version: row?.version ?? 0,
+    // Only the editor may compare with the adopted round. Historical snapshots never receive live defaults.
+    const reference=draftAccess&&!selectedVersion&&seeded.sourceRound&&seeded.sourceRound===latestSourceRound&&!sourceComparison
+      ?(row?(draftSeed??await this.seed(db,order,seeded.sourceRound)).document:seeded.document):undefined;
+    const factorySource=reference&&{fabrics:reference.fabrics,accessories:reference.accessories,composition:reference.composition,comments:reference.comments,process:reference.process};
+    return { ...(factorySource?{factorySource}:{}), orderTimeEnabled:await acceptsNewOrderTime(db),...(await readInitialTimelineInput(db,{kind:'order',id})?{timelineSchemaVersion:2 as const}:{}),...(technicalTable?{technicalSizeTable:technicalTable}:{}),...(!original&&await preparationAdoption(db,{kind:'order',id})?{readiness:await new ProductionReadinessService(this.database).read(actor,{kind:'order',id},db)}:{}), metadata:await documentMetadata(db,row), order: original&&selectedVersion?row.order_snapshot:selectedVersion ? {...row.order_snapshot,lines:(row.order_snapshot as DigitalOrder).lines.map(line=>{const current=order.lines.find(l=>l.lineId===line.lineId);return current?{...line,poNumber:current.poNumber,formalStyleNo:current.formalStyleNo,temporaryStyleNo:current.temporaryStyleNo}:line;})} : order, currentOrderVersion:order.version,currentDeliveryDate:order.contractDeliveryDate, document: seeded.document,...(seeded.patternRevision!==undefined?{patternRevision:seeded.patternRevision}:{}), version: row?.version ?? 0,
       publishedVersion: selectedVersion ?? published, isPublishedSnapshot:Boolean(selectedVersion), sourceRound: seeded.sourceRound, latestSourceRound,...(basis?{developmentBasis:basis}:{}), ...(sourceComparison?{sourceComparison}:{}),...(sourceReview?{sourceReview}:{}),
       versions: (await db.query("SELECT version FROM digital_instruction_versions WHERE production_order_id=$1 ORDER BY version DESC", [id])).rows.map(r => r.version),
       canEdit: draftAccess && !version && (Boolean(row) || this.creationEnabled), cutStarted, merchandiserName: name,

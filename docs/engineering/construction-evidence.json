@@ -1,58 +1,104 @@
 {
   "version": 1,
-  "base": "487c468bdffdbde9c69f5bd2743f8a35ff8a714d",
-  "sourceFingerprint": "453085048b17eb482d2c9f34665496bb9c9e034cffa7b68f0f7dd9394d483dbb",
+  "base": "0d6edb81fac125f721cc92f95757324982dc97df",
+  "sourceFingerprint": "a0922519eb1fb45687ef6945bef4dfbe8b1be94785fa3e7294585c9b0c0c85c9",
   "risk": "full",
   "checks": [
     {
-      "id": "safety",
+      "id": "unit3",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/recovery244-update.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/u/safety.json",
-      "testedHead": "73f49d0990ef9fa5559edae432b0555e790239af",
-      "sourceFingerprint": "453085048b17eb482d2c9f34665496bb9c9e034cffa7b68f0f7dd9394d483dbb",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/instruction-command-receipt.test.ts tests/unit/instruction-command-receipts.test.ts tests/unit/instruction-recovery-state.test.ts tests/unit/instruction-source-review.test.ts tests/unit/doc03-instruction-validation.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/forms/unit3.json",
+      "testedHead": "5fa6b081117ab84415381cf2ce795da254e07718",
+      "sourceFingerprint": "a0922519eb1fb45687ef6945bef4dfbe8b1be94785fa3e7294585c9b0c0c85c9",
       "cwd": "/workspace/p9/u-src",
-      "startedAt": "2026-12-18T09:17:31.130Z",
-      "endedAt": "2026-12-18T09:17:33.480Z",
+      "startedAt": "2026-12-18T13:40:08.656Z",
+      "endedAt": "2026-12-18T13:40:14.624Z",
       "exitCode": 0,
-      "passed": 16,
+      "passed": 38,
       "failed": 0,
       "skipped": 0,
-      "log": "/workspace/p9/u/safety.log",
-      "logSha256": "94334bd5732b8038295e375a96c613fac1e24c6e25d581e9c9e924210966622f",
+      "log": "/workspace/p9/forms/unit3.log",
+      "logSha256": "946414e19203be3337572f7802a694a236631a84a48e70aeacc5093d6bd40556",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ea10a1815aee7d607e00f8f525880f9b1fded8fd669e8a2b7712a7c0c7c9ae2e"
+          "sha256": "1b711bb8bd3171d94076c54dbbe596d538c06b40e30a3f93fbdef8ab6cac9f52"
         }
       ],
-      "context": "Node 22.22.2，使用隔离环境，无现场操作。执行原更新工具的兼容、安装来源、会话和回退守卫，拒绝未知前版、未核准配置、旧 SQL 和运行依赖变化。"
+      "context": "Node 22.22.2，使用隔离环境，无现场操作。同一款色的多 PO 逐行对应，缺依据不跨色复制。核对稿图片移除不误删共享位置。旧结构、原回执与恢复测试保留。 复核审查中的两例，旧版多色与原部位采用，改动单耗和部分颜色拒绝，背面图仅放背面。"
+    },
+    {
+      "id": "entry",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-readiness-postgres.test.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts -t original\\ two-color\\ accessory\\|factory\\ workbook\\|published\\ zipper\\ consumption --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/forms/entry.json",
+      "testedHead": "5fa6b081117ab84415381cf2ce795da254e07718",
+      "sourceFingerprint": "a0922519eb1fb45687ef6945bef4dfbe8b1be94785fa3e7294585c9b0c0c85c9",
+      "cwd": "/workspace/p9/u-src",
+      "startedAt": "2026-12-18T13:40:14.630Z",
+      "endedAt": "2026-12-18T13:41:37.753Z",
+      "exitCode": 0,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 79,
+      "log": "/workspace/p9/forms/entry.log",
+      "logSha256": "46ad9fad0c71d4a877b4623ffdd078c245be97ac6754c4239f148bd57a379a22",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "5c4e532f71c65bed3aae983c11cd47acd64028b727627e1cabdde7f2a86eb839"
+        }
+      ],
+      "context": "Node 22.22.2，使用隔离环境，无现场操作。跟单从原制单上传图片、核对草稿、共享辅料及重开。经原 302 及授权下载签名，在 A4 预览解码同一图片。 同组实办原黑白配色旧单再发布，经原时效申请到仓库核对单耗。重开及关闭前均核实授权图片解码。 两例原拉链在无草稿及已有草稿下分别验证，适用黑、白两色，单耗2条、仓库共20条，面料配色仍不猜。"
     }
   ],
   "rules": [
     {
-      "rule": "仅同步已验证的测试站更新工具，识别原已安装版本并同时核对两份 Vitest 配置的 Git 内容。",
-      "source": "Eric 授权接续 #1259，同步原一行更新工具修正，不改业务。",
+      "rule": "在跟单原制单共用订单行、草稿和图片绑定，按款色匹配，分开物料分类与实际用量，内部核对稿独立于原正式打印。",
+      "source": "Eric 批准工厂制单前两张，本张限第一张九表取数、录入增删、图片、配色、分类及 A4 核对稿。",
       "reads": [
-        "scripts/deploy/update-recovery244.sh",
-        "vitest.config.ts",
-        "vitest.business-chain.config.ts"
+        "apps/api/src/production-platform/production-instruction-service.ts",
+        "apps/api/src/production-platform/warehouse-instruction-demand.ts",
+        "apps/api/src/production-platform/bulk-preparation-service.ts",
+        "apps/web/src/production-instruction-panel.tsx",
+        "apps/web/src/production-instruction-print.tsx",
+        "apps/web/src/command-receipt-content.ts",
+        "apps/web/src/instruction-recovery-state.ts",
+        "packages/contracts/src/production-instruction.ts"
       ],
       "oldTests": [
-        "tests/unit/recovery244-update.test.ts"
+        "tests/unit/doc03-instruction-validation.test.ts",
+        "tests/integration/instruction-forecast-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts"
       ],
-      "initialization": "原 487c468b 在构建前被误拦。已审核的两份测试配置都只为测试引入 0245 SQL。更新工具与已隔离验证的 80572ab1 版本内容一致。",
-      "dateAndPermission": "仅适用已批准的测试站整合分支、精确 SHA 与已知安装来源，不改身份权限、时钟、账本或迁移。",
-      "expectation": "允许 487c468b 与本次候选，任一份配置内容改变均拒绝。保留业务和运行环境保护。ECS 尚待用户更新和确认。",
+      "initialization": "原首开默认车缝、面料色平铺全部 PO，新三色匹配及待分类结构两例先失败。首次实办另检出草稿恢复拒绝图片位置，修正后同入口重新保存重开。",
+      "dateAndPermission": "按订单、原跟单读写权限与开裁锁，客户交期与工厂交期分别读取，历史及开裁只读。仅合成样本，本次不部署。",
+      "expectation": "未分类显示待核对，PO 不串色。纸样用量、原附件归属鉴权、发布及仓库凭据沿用原流程。问卷待定价格、订量和正式工厂版打印未启用，现场待验。",
       "writes": [
-        "scripts/deploy/update-recovery244.sh",
-        "tests/unit/recovery244-update.test.ts"
+        "apps/api/src/production-platform/production-instruction-service.ts",
+        "apps/api/src/production-platform/warehouse-instruction-demand.ts",
+        "apps/web/src/factory-instruction-editor.css",
+        "apps/web/src/factory-instruction-editor.tsx",
+        "apps/web/src/factory-instruction-grid.tsx",
+        "apps/web/src/factory-instruction-preview.css",
+        "apps/web/src/factory-instruction-preview.tsx",
+        "apps/web/src/instruction-recovery-state.ts",
+        "apps/web/src/production-instruction-panel.tsx",
+        "apps/web/src/production-instruction-print.tsx",
+        "packages/contracts/src/production-instruction.ts",
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/unit/instruction-source-review.test.ts"
       ],
       "checks": [
-        "safety"
+        "unit3",
+        "entry"
       ],
       "newTests": [
-        "tests/unit/recovery244-update.test.ts"
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/unit/instruction-source-review.test.ts"
       ]
     }
   ]

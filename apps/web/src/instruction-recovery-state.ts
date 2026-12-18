@@ -20,9 +20,9 @@ export const instructionRecoveryCommandIdentity=(envelope:InstructionRecoveryEnv
 // incomplete strings/rows are user input, not a valid outgoing command yet.
 const rawText=z.string(),rawRow=z.object({id:rawText});
 const rawDocument=z.object({styleName:rawText,category:rawText,season:rawText,fabricType:rawText,composition:rawText,date:rawText.nullable(),process:rawText,secondaryCraft:rawText,remarks:rawText,patternMaker:rawText,preshrink:rawText,shipSample:rawText,sewingRequirements:rawText,comments:rawText,
- fabrics:z.array(rawRow.extend({name:rawText,part:rawText,colors:z.record(z.string(),rawText),remarks:rawText}).strict()),
+ fabrics:z.array(rawRow.extend({name:rawText,part:rawText,sourceColor:rawText.optional(),colors:z.record(z.string(),rawText),remarks:rawText}).strict()),
  accessories:z.array(rawRow.extend({group:rawText,garmentColors:rawText,materialColor:rawText,name:rawText,category:rawText,part:rawText,specification:rawText,consumption:rawText,patternRevision:rawText.nullable().optional(),remarks:rawText}).strict()),
- images:z.array(z.object({attachmentId:rawText,kind:rawText,description:rawText}).strict()),unit:rawText,sizes:z.array(rawText),
+ images:z.array(z.object({attachmentId:rawText,kind:rawText,description:rawText,placements:z.array(rawText).optional(),proofOnly:z.literal(true).optional()}).strict()),factoryNotes:z.object({craftNote:rawText.optional(),sizeNote:rawText.optional(),accessoryNote:rawText.optional(),packing:rawText.optional(),heat:rawText.optional(),wash:rawText.optional(),tag:rawText.optional(),print:rawText.optional()}).strict().optional(),unit:rawText,sizes:z.array(rawText),
  measurements:z.array(rawRow.extend({name:rawText,tolerance:rawText,method:rawText,values:z.array(rawText)}).strict()),craftSteps:z.array(z.record(z.string(),z.unknown())).optional(),
 }).strict();
 const draftSchema=z.object({document:rawDocument,generation,expectedVersion:generation,orderVersion:z.number().int().positive(),sourceRound:z.number().int().positive().nullable(),developmentBasis:z.string().min(1).max(200).optional()}).strict();

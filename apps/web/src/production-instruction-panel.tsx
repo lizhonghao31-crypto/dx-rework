@@ -1,3 +1,5 @@
+import {FactoryEditor} from './factory-instruction-editor.js';
+import {prunePositions,setPosition,type Target} from './factory-instruction-grid.js';
 import {IndependentCraftField} from './independent-craft-field.js';
 import {useInstructionRecovery} from './use-instruction-recovery.js';
 import {instructionEnvelopeRequestBody,type InstructionRecoveryEnvelope} from './instruction-recovery-state.js';
@@ -41,6 +43,7 @@ export async function instructionRequest(path:string,method='GET',body?:unknown,
  return value;
 }
 export function ProductionInstructionPanel({ orderId, initialVersion, onClose, embedded=false,contained=false,onVersionChange,originalSnapshot }: { originalSnapshot?:InstructionSheet|undefined;orderId: string; initialVersion?: number | undefined; onClose: () => void; onVersionChange?:((version:number|undefined)=>void)|undefined; contained?:boolean;embedded?:boolean }) {
+  const [factory,setFactory]=useState(false);
   const previews=useDocumentUploadPreviews({onFailureRemoved:message=>setError(current=>current===message?'':current)});
   const [sheet, setSheet] = useState<InstructionSheet | null>(null), [doc, setDoc] = useState<InstructionDocument | null>(null), [version, setVersion] = useState<number | undefined>(initialVersion);
   const [busy, setBusy] = useState(false), [saving, setSaving] = useState(false), [dirty, setDirty] = useState(false), [error, setError] = useState("");
@@ -82,7 +85,7 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
     docRef.current=document;setDoc(document);setDirty(true);
     if(sheet)try{recovery.edit(document,sheet,generation.current);}catch(reason){setError(reason instanceof Error?reason.message:'修改保留在当前页面，恢复资料未能保存');}
   };
-  const change = (patch: Partial<InstructionDocument>) => {if(originalSnapshot||uncertain||!docRef.current)return;setReceipt("");generation.current++;if(!saveBlocked)setError("");remember({...docRef.current,...patch});};
+  const change = (patch: Partial<InstructionDocument>) => {if(originalSnapshot||uncertain||!docRef.current)return;setReceipt("");generation.current++;if(!saveBlocked)setError("");remember(prunePositions({...docRef.current,...patch}));};
   const recoverCommand=async(kind:'save'|'decision')=>{
     if(writing.current)return false;const context=contextVersion.current;writing.current=true;setBusy(true);setError('');
     try{
@@ -147,25 +150,34 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
     }catch(error){if(context===contextVersion.current)setError(error instanceof Error?error.message:'制单尚未读取');}return;}
     if(await discard("重新载入将丢弃未保存修改，确定继续？")){try{recovery.discardDraft();setDirty(false);setReloadCount(value=>value+1);}catch(error){setError(error instanceof Error?error.message:'恢复资料尚未保留，未重新载入');}}
   };
-  const upload = async (files: File[]) => {
+  const upload = async (files: File[],target?:Target) => {
     if(originalSnapshot)return;
-    if (uncertain||readRequired||recovery.blocked||recovery.conflict||!recovery.ready||!files.length || !doc || !sheet?.canEdit || sheet.cutStarted || writing.current) return;previews.start(files,undefined,upload);
+    if (uncertain||readRequired||recovery.blocked||recovery.conflict||!recovery.ready||!files.length || !doc || !sheet?.canEdit || sheet.cutStarted || writing.current) return;previews.start(files,undefined,retry=>upload(retry,target));
+    const kind=target?.kind??uploadKind;
+    const append=(id:string)=>{
+      const current=docRef.current;if(!current)return;
+      const existing=current.images.some(image=>image.attachmentId===id);
+      if(!target&&existing)return;
+      const images:InstructionDocument["images"]=existing?current.images:[...current.images,{attachmentId:id,kind,description:'',...(target?{proofOnly:true as const}:{})}];
+      generation.current++;remember({...current,images:target?setPosition(images,target,id):images});
+    };
     const uploadContext=contextVersion.current;writing.current = true; setBusy(true); setError("");
     try {
       let count = doc.images.length;
       const limits = await digitalRequest<{ maxUploadBytes: number }>(base + "/upload-limits");
       for (const file of files) {try{
         if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > limits.maxUploadBytes) throw Error(`${file.name}：请选择符合大小限制的 JPG、PNG、WebP 图片`);
-        const hash = await sha256Hex(file), fingerprint = JSON.stringify([uploadKind, file.name, file.size, hash]);
-        if (successfulUploads.current.has(fingerprint)){previews.uploaded(file,successfulUploads.current.get(fingerprint)!);continue;}
+        const hash = await sha256Hex(file), fingerprint = JSON.stringify([Boolean(target),kind, file.name, file.size, hash]);
+        const previous=successfulUploads.current.get(fingerprint);
+        if(uploadContext!==contextVersion.current)return;
+        if(previous&&docRef.current?.images.some(image=>image.attachmentId===previous&&Boolean(image.proofOnly)===Boolean(target))){previews.uploaded(file,previous);append(previous);continue;}
         if (count >= 60) throw Error("图片最多60张");
-        const ready=await uploadAttachmentWithRecovery(file,`instruction:${base}:${version??'current'}:${uploadKind}`,{
+        const ready=await uploadAttachmentWithRecovery(file,`instruction:${base}:${version??'current'}:${kind}`,{
           createIntent:input=>digitalRequest(`${base}/upload-intents`,'POST',input),
           finalize:id=>digitalRequest(`${base}/attachments/${id}/finalize`,'POST',{}),
         },hash);
         if(uploadContext!==contextVersion.current)return;const intent=ready;
-        previews.uploaded(file,intent.attachmentId);successfulUploads.current.set(fingerprint, intent.attachmentId); count++; generation.current++;
-        if(docRef.current)remember({...docRef.current,images:[...docRef.current.images,{attachmentId:intent.attachmentId,kind:uploadKind,description:''}]});
+        previews.uploaded(file,intent.attachmentId);successfulUploads.current.set(fingerprint, intent.attachmentId); append(intent.attachmentId);count=docRef.current?.images.length??count+1;
       }catch(reason){if(uploadContext!==contextVersion.current)return;const message=reason instanceof Error?reason.message:"上传失败";previews.failed(file,message);setError(message);}}
     } catch (e) {if(uploadContext===contextVersion.current){const message=e instanceof Error?e.message:"上传失败";for(const file of files)previews.failed(file,message);setError(message);setSaveBlocked(true);}}
     finally { if(uploadContext===contextVersion.current){writing.current = false; setBusy(false);} }
@@ -181,14 +193,14 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
   const issues = validationMode ? instructionIssues(doc, order, validationMode === "publish") : [];
   const imageUrl = (id: string) => urls.apiUrl(`digital-production/${base}${originalSnapshot?`/original-versions/${originalSnapshot.version}`:''}/attachments/${id}`);
   const publishedImage = (id: string) => sheet.document.images.some(image => image.attachmentId === id);
-  const mainImage = doc.images.find(image => image.kind === "款图");
+  const mainImage = doc.images.find(image => !image.proofOnly && image.kind === "款图");
   const mode = sheet.isPublishedSnapshot ? `已发布制单版本 ${sheet.version}` : `制单草稿 · 版本 ${sheet.version}`;
   const status = busy ? saving ? "保存中…" : "处理中…" : uncertain?"原制单提交结果待确认，原输入已保留": dirty ? saveBlocked || error ? "保存失败，修改未保存" : "未保存修改" : mode;
   const issueText = (id: string) => issues.find(issue => issue.id === id)?.message;
   const cell = (id: string, label: string, value: string, savedValue: string, onValue: (value: string) => void, column?: string, multiline = false, maxLength = multiline ? 5000 : 200, type = "text") => <DocumentField id={id} label={label} value={value} savedValue={savedValue} savedRevision={sheet.version} onValue={onValue} readonly={readonly} disabled={inputDisabled} multiline={multiline} maxLength={maxLength} {...(column ? { column } : {})} type={type} issue={issueText(id)} />;
   const field = (key: Exclude<keyof typeof instructionLabels, "date" | "preshrink" | "secondaryCraft">, multiline = false) => <label>{instructionLabels[key]}{cell(`instruction-${key}`, instructionLabels[key], doc[key], sheet.document[key], value => change({ [key]: value }), undefined, multiline)}</label>;
   const select = (key: "preshrink" | "secondaryCraft" | "unit", label: string, options: ReadonlyArray<{ value: string; label: string }>) => <label>{label}{readonly ? <span id={`instruction-${key}`} className="dx-doc-readonly">{options.find(option => option.value === doc[key])?.label ?? doc[key]}</span> : <select id={`instruction-${key}`} aria-label={label} aria-invalid={Boolean(issueText(`instruction-${key}`))} aria-describedby={issueText(`instruction-${key}`) ? `instruction-${key}-error` : undefined} disabled={inputDisabled} value={doc[key]} onChange={event => change({ [key]: event.target.value })}>{options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>}{issueText(`instruction-${key}`) && <small className="dx-doc-field-error" id={`instruction-${key}-error`}>{issueText(`instruction-${key}`)}</small>}</label>;
-  const focus = (next: InstructionTab, id: string) => { setTab(next); setFocusId(id); };
+  const focus = (next: InstructionTab, id: string) => { setFactory(false);setTab(next); setFocusId(id); };
   const publish = () => {
     if (readonly || writing.current||checkingPublication.current||uncertain||readRequired||recovery.blocked||recovery.conflict) return;
     setValidationMode("publish");
@@ -228,10 +240,10 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
   const accessory = (group: "车缝" | "包装") => {
     const key = group === "车缝" ? "sewing" : "packaging";
     return <DocumentSection id={`instruction-${key}`} title={`${group}辅料`} detail={`两类辅料合计 ${doc.accessories.length} / 400 行`}>
-      <DocumentTableScroll><table className="instruction-accessory-table"><thead><tr>{Object.values(instructionAccessoryLabels).map(label => <th key={label}>{label}</th>)}{!readonly && <th>操作</th>}</tr></thead><tbody>{doc.accessories.filter(row => row.group === group).map(row => <tr key={row.id} data-doc-row>{(Object.keys(instructionAccessoryLabels) as Array<keyof typeof instructionAccessoryLabels>).map(field => <td key={field}>{field==='consumption'&&row.patternRevision!==undefined
+      <DocumentTableScroll><table className="instruction-accessory-table"><thead><tr><th>分类</th>{Object.values(instructionAccessoryLabels).map(label => <th key={label}>{label}</th>)}{!readonly && <th>操作</th>}</tr></thead><tbody>{doc.accessories.filter(row => row.group === group||group==="车缝"&&row.group==="待分类").map(row => <tr key={row.id} data-doc-row><td>{readonly?row.group:<select aria-label={'辅料分类 '+row.name} disabled={inputDisabled} value={row.group} onChange={e=>change({accessories:doc.accessories.map(item=>item.id===row.id?{...item,group:e.target.value as typeof row.group}:item)})}><option disabled>待分类</option><option>车缝</option><option>包装</option></select>}</td>{(Object.keys(instructionAccessoryLabels) as Array<keyof typeof instructionAccessoryLabels>).map(field => <td key={field}>{field==='consumption'&&row.patternRevision!==undefined
       ?<output id={`instruction-accessory-${row.id}-consumption`} aria-label="纸样单件用量">{row.consumption||'待纸样发布'}</output>
       :cell(`instruction-accessory-${row.id}-${field}`, `${group} · ${row.name || "辅料"} · ${instructionAccessoryLabels[field]}`, row[field], sheet.document.accessories.find(item => item.id === row.id)?.[field] ?? "", value => change({ accessories: doc.accessories.map(item => item.id === row.id ? { ...item, [field]: value } : item) }), field, field === "remarks")}</td>)}{!readonly && <td><Button type="button" disabled={busy} onClick={() => void remove(`删除${row.name || group + "辅料"}？`, Object.values(instructionAccessoryLabels).some((_, index) => Boolean(row[(Object.keys(instructionAccessoryLabels) as Array<keyof typeof instructionAccessoryLabels>)[index]!])), () => change({ accessories: doc.accessories.filter(item => item.id !== row.id) }))}>删除</Button></td>}</tr>)}</tbody></table></DocumentTableScroll>
-      {!doc.accessories.some(row => row.group === group) && <p className="instruction-empty">暂无明细</p>}
+      {!doc.accessories.some(row => row.group === group||group==="车缝"&&row.group==="待分类") && <p className="instruction-empty">暂无明细</p>}
       {!readonly && <DocumentAddRow label={`添加${group}辅料`} disabled={inputDisabled || doc.accessories.length >= 400} onClick={() => { const id = createClientRequestId(); change({ accessories: [...doc.accessories, { id, group, garmentColors: order.lines.map(line => line.color).join("、"), materialColor: "", name: "", category: "", part: "", specification: "", consumption: "", remarks: "" }] }); setFocusId(`instruction-accessory-${id}-garmentColors`); }} />}
       {group === "包装" && <p className="instruction-note">{MATERIAL_COUNT_TERM}</p>}
     </DocumentSection>;
@@ -242,6 +254,7 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
     <div className="instruction-screen">
       <DocumentToolbar title="大货制单" status={status}>
         {!embedded&&!contained&&<Button type="button" disabled={busy} onClick={onClose}>返回</Button>}
+        {!embedded&&<Button type="button" variant="secondary" onClick={()=>setFactory(!factory)}>{factory?'返回原制单':'工厂九表'}</Button>}
         {!readonly && <><Button type="button" disabled={busy||readRequired||recovery.blocked||recovery.conflict} onClick={()=>save(true)}>保存草稿</Button><Button type="button" disabled={busy||readRequired||recovery.blocked||recovery.conflict || sheet.publishedVersion === sheet.version && !dirty} onClick={publish}>发布有效制单</Button></>}
         <Button type="button" disabled={!printable} title={!printable ? "请先保存并打开已发布版本后打印" : "打印当前已发布快照的全部六类内容"} onClick={() => window.print()}>打印 / 保存 PDF</Button>
       </DocumentToolbar>
@@ -259,6 +272,7 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
       {sheet.sourceReview?.priorMeasurements&&<details className="instruction-note"><summary>单位变更前尺寸参考（{sheet.sourceReview.priorMeasurements.unit==='inch'?'英寸':'厘米'}）</summary><p>保留变更前人工尺寸和公差，供按新单位重新核对填写；本次发布使用当前尺寸表。</p>{sheet.sourceReview.priorMeasurements.measurements.map(row=><p key={row.id}>{row.name}：{row.values.map((value,index)=>`${sheet.sourceReview!.priorMeasurements!.sizes[index]??''} ${value||'空'}`).join('；')} · 公差 {row.tolerance||'未填写'} · {row.method}</p>)}</details>}
 
       {(error || issues.length > 0) && <div className="dx-doc-errors" role="alert"><strong>{error || "请核对以下内容"}</strong>{issues.length > 0 && <ul>{issues.map((issue, index) => <li key={`${issue.id}-${index}`}><button type="button" onClick={() => focus(issue.tab, issue.id)}>{issue.label}：{issue.message}</button></li>)}</ul>}<Button type="button" disabled={busy} onClick={() => void reload()}>重新载入最新版本</Button></div>}
+      {factory?<FactoryEditor key={orderId+':'+(version??'draft')} doc={doc} sheet={sheet} change={change} readonly={readonly} disabled={inputDisabled||readRequired||recovery.blocked||recovery.conflict} url={id=>previews.url(id,imageUrl(id))} upload={upload}/>:<>
       <nav className="instruction-tabs" role="tablist" aria-label="制单内容">{tabKeys.map((key, index) => <button key={key} type="button" id={`instruction-tab-${key}`} role="tab" aria-selected={tab === key} aria-controls="instruction-tabpanel" tabIndex={tab === key ? 0 : -1} onClick={() => setTab(key)} onKeyDown={event => { const next = event.key === "ArrowRight" ? (index + 1) % tabKeys.length : event.key === "ArrowLeft" ? (index + tabKeys.length - 1) % tabKeys.length : event.key === "Home" ? 0 : event.key === "End" ? tabKeys.length - 1 : null; if (next !== null) { event.preventDefault(); const nextTab = tabKeys[next]!; setTab(nextTab); document.getElementById(`instruction-tab-${nextTab}`)?.focus(); } }}>{instructionTabs[key]}</button>)}</nav>
       <div className="instruction-document-layout"><form className="instruction-document-main" onSubmit={event => { event.preventDefault(); save(true); }}>
         <div id="instruction-tabpanel" role="tabpanel" aria-labelledby={`instruction-tab-${tab}`}>
@@ -271,7 +285,7 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
           {tab === "fabrics" && <DocumentSection id="instruction-fabrics" title="大货面料" detail={`${doc.fabrics.length} / 200 行 · 面料小样仅做颜色参考`}><DocumentTableScroll><table className="instruction-fabric-table"><thead><tr><th>物料名称</th><th>用料部位</th>{order.lines.map(line => <th key={line.lineId}>{line.color}<small>{line.colorForeign || "—"} · {line.poNumber || "待补 PO"}</small></th>)}<th>备注</th>{!readonly && <th>操作</th>}</tr></thead><tbody>{doc.fabrics.map(row => <tr key={row.id} data-doc-row>{(["name", "part"] as const).map(key => <td key={key}>{cell(`instruction-fabric-${row.id}-${key}`, `面料 · ${key === "name" ? "名称" : "部位"}`, row[key], sheet.document.fabrics.find(item => item.id === row.id)?.[key] ?? "", value => change({ fabrics: doc.fabrics.map(item => item.id === row.id ? { ...item, [key]: value } : item) }), key)}</td>)}{order.lines.map(line => <td key={line.lineId}>{cell(`instruction-fabric-${row.id}-color-${line.lineId}`, `${row.name || "面料"} · ${line.color} · ${line.poNumber || "待补 PO"}`, row.colors[line.lineId] ?? "", sheet.document.fabrics.find(item => item.id === row.id)?.colors[line.lineId] ?? "", value => change({ fabrics: doc.fabrics.map(item => item.id === row.id ? { ...item, colors: { ...item.colors, [line.lineId]: value } } : item) }), `color-${line.lineId}`)}</td>)}<td>{cell(`instruction-fabric-${row.id}-remarks`, "面料备注", row.remarks, sheet.document.fabrics.find(item => item.id === row.id)?.remarks ?? "", value => change({ fabrics: doc.fabrics.map(item => item.id === row.id ? { ...item, remarks: value } : item) }), "remarks", true)}</td>{!readonly && <td><Button type="button" disabled={busy} onClick={() => void remove(`删除${row.name || "面料明细"}？`, Boolean(row.name || row.part || row.remarks || Object.values(row.colors).some(Boolean)), () => change({ fabrics: doc.fabrics.filter(item => item.id !== row.id) }))}>删除</Button></td>}</tr>)}</tbody></table></DocumentTableScroll>{!doc.fabrics.length && <p className="instruction-empty">暂无明细</p>}{!readonly && <DocumentAddRow label="添加面料" disabled={inputDisabled || doc.fabrics.length >= 200} onClick={() => { const id = createClientRequestId(); change({ fabrics: [...doc.fabrics, { id, name: "", part: "", colors: Object.fromEntries(order.lines.map(line => [line.lineId, ""])), remarks: "" }] }); setFocusId(`instruction-fabric-${id}-name`); }} />}</DocumentSection>}
           {tab === "sewing" && accessory("车缝")}{tab === "packaging" && accessory("包装")}
           {tab === "images" && <DocumentSection id="instruction-images" title="工艺图文" detail={`已添加 ${doc.images.length} 张，最多 60 张（容量上限）`}>
-            <div className="instruction-document-images">{doc.images.map(image => <figure key={image.attachmentId}><h3>{image.kind}</h3>{publishedImage(image.attachmentId) ? <a href={imageUrl(image.attachmentId)} target="_blank" rel="noreferrer"><img src={imageUrl(image.attachmentId)} alt={image.kind} /></a> : <div className="instruction-image-pending">保存后预览</div>}<label>车法、位置或包装说明{cell(`instruction-image-${image.attachmentId}-description`, `${image.kind} · 车法、位置或包装说明`, image.description, sheet.document.images.find(item => item.attachmentId === image.attachmentId)?.description ?? "", value => change({ images: doc.images.map(item => item.attachmentId === image.attachmentId ? { ...item, description: value } : item) }), undefined, true)}</label>{!readonly && <Button type="button" disabled={busy} onClick={() => void remove(`移除这张${image.kind}？历史版本保留原图片。`, true, () => { for (const [key, id] of successfulUploads.current) if (id === image.attachmentId) successfulUploads.current.delete(key); change({ images: doc.images.filter(item => item.attachmentId !== image.attachmentId) }); })}>移除</Button>}</figure>)}</div>
+            <div className="instruction-document-images">{doc.images.map(image => <figure key={image.attachmentId}><h3>{image.kind}{image.proofOnly?" · 核对稿":""}</h3>{publishedImage(image.attachmentId) ? <a href={imageUrl(image.attachmentId)} target="_blank" rel="noreferrer"><img src={imageUrl(image.attachmentId)} alt={image.kind} /></a> : <div className="instruction-image-pending">保存后预览</div>}<label>车法、位置或包装说明{cell(`instruction-image-${image.attachmentId}-description`, `${image.kind} · 车法、位置或包装说明`, image.description, sheet.document.images.find(item => item.attachmentId === image.attachmentId)?.description ?? "", value => change({ images: doc.images.map(item => item.attachmentId === image.attachmentId ? { ...item, description: value } : item) }), undefined, true)}</label>{!readonly && <Button type="button" disabled={busy} onClick={() => void remove(`移除这张${image.kind}？历史版本保留原图片。`, true, () => { for (const [key, id] of successfulUploads.current) if (id === image.attachmentId) successfulUploads.current.delete(key); change({ images: doc.images.filter(item => item.attachmentId !== image.attachmentId) }); })}>移除</Button>}</figure>)}</div>
             {!doc.images.length && <p className="instruction-empty">暂无图片</p>}{!readonly && <div className="instruction-upload"><label>图片分类<select aria-label="图片分类" disabled={busy} value={uploadKind} onChange={event => setUploadKind(event.target.value as typeof kinds[number])}>{kinds.map(kind => <option key={kind}>{kind}</option>)}</select></label><label>上传{uploadKind}<input id="instruction-upload" type="file" multiple disabled={busy || doc.images.length >= 60} accept="image/jpeg,image/png,image/webp" onChange={event => { const files = Array.from(event.currentTarget.files ?? []); event.currentTarget.value = ""; void upload(files); }} /></label><p className="instruction-note">JPG / PNG / WebP，单张大小沿用原上传限制；说明最多5000字。</p></div>}
           </DocumentSection>}
           {tab === "measurements" && <DocumentSection id="instruction-measurements" title="大货齐码尺寸表" detail={`${doc.measurements.length} / 200 个部位 · ${doc.sizes.length} / 50 尺码`}>{select("unit", "尺寸单位", [{ value: "inch", label: "英寸" }, { value: "cm", label: "厘米" }])}<DocumentTableScroll><table className="instruction-measurement-table"><thead><tr><th>部位</th><th>＋－公差</th><th>量法 / 备注</th>{doc.sizes.map(size => <th key={size}>{size}</th>)}{!readonly && <th>操作</th>}</tr></thead><tbody>{doc.measurements.map(row => <tr key={row.id} data-doc-row>{(["name", "tolerance", "method"] as const).map(key => <td key={key}>{cell(`instruction-measurement-${row.id}-${key}`, `${row.name || "尺寸项目"} · ${key === "name" ? "部位" : key === "tolerance" ? "公差" : "量法"}`, row[key], sheet.document.measurements.find(item => item.id === row.id)?.[key] ?? "", value => change({ measurements: doc.measurements.map(item => item.id === row.id ? { ...item, [key]: value } : item) }), key, key === "method")}</td>)}{doc.sizes.map((size, index) => <td key={size}>{cell(`instruction-measurement-${row.id}-value-${index}`, `${row.name || "尺寸项目"} ${size}`, row.values[index] ?? "", sheet.document.measurements.find(item => item.id === row.id)?.values[index] ?? "", value => change({ measurements: doc.measurements.map(item => item.id === row.id ? { ...item, values: item.values.map((previous, column) => column === index ? value : previous) } : item) }), `value-${index}`)}</td>)}{!readonly && <td><Button type="button" disabled={busy} onClick={() => void remove(`删除${row.name || "测量部位"}？`, Boolean(row.name || row.tolerance || row.method || row.values.some(Boolean)), () => change({ measurements: doc.measurements.filter(item => item.id !== row.id) }))}>删除</Button></td>}</tr>)}</tbody></table></DocumentTableScroll>{!doc.measurements.length && <p className="instruction-empty">暂无测量部位</p>}{!readonly && <DocumentAddRow label="添加测量部位" disabled={inputDisabled || doc.measurements.length >= 200} onClick={() => { const id = createClientRequestId(); change({ measurements: [...doc.measurements, { id, name: "", tolerance: "", method: "", values: doc.sizes.map(() => "") }] }); setFocusId(`instruction-measurement-${id}-name`); }} />}</DocumentSection>}
@@ -281,7 +295,7 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
         <DocumentSection id="instruction-files" title="相关图片" detail={`${doc.images.length} 张`}><ul className="instruction-file-list">{doc.images.map((image, index) => <li key={image.attachmentId}>{publishedImage(image.attachmentId) ? <a href={imageUrl(image.attachmentId)} target="_blank" rel="noreferrer">{image.kind} · 图片 {index + 1}</a> : <span>{image.kind} · 保存后可查看</span>}</li>)}</ul>{!doc.images.length && <p className="instruction-empty">暂无图片</p>}<Button type="button" onClick={() => focus("images", readonly ? "instruction-images" : "instruction-upload")}>{readonly ? "查看工艺图文" : "上传图片 / 编辑说明"}</Button></DocumentSection>
         <DocumentSection id="instruction-notes" title="关键备注">{field("remarks", true)}</DocumentSection>
         <PoCustomerDates sheet={sheet} busy={busy||uncertain||readRequired||recovery.blocked||recovery.conflict} dirty={dirty} historical={embedded||Boolean(version)} onAct={act}/>
-      </aside></div>
+      </aside></div></>}
     </div>
     {printable ? <ProductionInstructionPrint sheet={sheet} imageUrl={imageUrl} /> : <p className="instruction-print-warning">请先保存当前修改，并打开已发布版本后打印。</p>}
   </article></Surface>;

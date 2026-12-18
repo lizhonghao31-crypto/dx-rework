@@ -1,4 +1,5 @@
-import {randomUUID} from 'node:crypto';
+import sharp from 'sharp';
+import {createHash,randomUUID} from 'node:crypto';
 import {mkdtemp,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
@@ -32,6 +33,75 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   }
   expect(await notice.isVisible()).toBe(false);
  };
+ it('edits the factory workbook in the original order, shares accessory and photo, previews A4 and reloads persisted values',async()=>{
+  const f=h.f,fixture=await prepare(),path='/api/digital-production/orders/'+fixture.orderId+'/instruction';
+  const {page,context}=await h.open(fixture.before.order.primaryMerchandiserId!,1165,{},'/ui/digital-production?instruction='+fixture.orderId);
+  try{
+   // Wait for the actual granted bytes before closing their tab or iframe.
+   // Playwright can cancel an outstanding intercepted response on navigation.
+   const decoded=async (images:ReturnType<Page['locator']>)=>{
+    await images.first().waitFor({state:'attached'});
+    return images.evaluateAll(async nodes=>Promise.all(nodes.map(async node=>{
+     const img=node as HTMLImageElement;await img.decode();return img.naturalWidth;
+    })));
+   };
+   await context.route('**/instruction/attachments/*',async route=>{
+    if(route.request().method()!=='GET')return route.continue();
+    const response=await route.fetch({maxRedirects:0});
+    expect(response.status()).toBe(302);
+    const target=new URL(response.headers().location!);
+    expect(target.origin).toBe('https://private.example.test');
+    const key=decodeURIComponent(target.pathname.slice(1));
+    expect(f.storage.signed.some(g=>g.method==='GET'&&g.objectKey===key)).toBe(true);
+    await route.fulfill({status:200,contentType:f.storage.objects.get(key)!.mimeType,body:Buffer.from(f.storage.objectBytes.get(key)!)});
+   });
+   await context.route('https://private.example.test/**',async route=>{
+    const request=route.request();
+    if(request.method()!=='POST')return route.abort();
+    const form=await new Response(request.postDataBuffer(),{headers:{'content-type':request.headers()['content-type']!}}).formData();
+    const key=String(form.get('key')),file=form.get('file') as File,bytes=new Uint8Array(await file.arrayBuffer()),sha256=createHash('sha256').update(bytes).digest('hex');
+    expect(f.storage.signed.some(grant=>grant.method==='POST'&&grant.objectKey===key)).toBe(true);
+    expect(sha256).toBe(form.get('x-oss-meta-sha256'));await f.storage.writeImmutable(key,bytes,{mimeType:file.type,sha256});
+    await route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});
+   });
+   const open=async()=>{
+    const button=page.getByRole('button',{name:'工厂九表',exact:true});await button.waitFor();await notices(page);await button.click();
+   };
+   const book=page.locator('.factory-book'),pick=(name:string)=>book.getByRole('button',{name,exact:true}).click();
+   await open();expect(await book.locator('nav button[aria-pressed]').count()).toBe(9);
+   await pick('订购辅料');await pick('新增车缝辅料');
+   const row=book.locator('tbody tr').last();
+   await row.locator('select').first().selectOption('包装');
+   await row.getByRole('textbox',{name:/辅料名称/}).fill('TEST 吊牌');
+   await book.locator('input[type=file]').last().setInputFiles({name:'TEST-packing.png',mimeType:'image/png',buffer:await sharp({create:{width:20,height:20,channels:3,background:'white'}}).png().toBuffer()});
+   await book.getByAltText('包装说明').waitFor({timeout:12000});
+   await pick('面料');await pick('新增面料');await book.getByLabel(/^面料颜色 .*?-1$/).last().fill('TEST 红');
+   await book.getByRole('button',{name:'应用到全部颜色'}).last().click();
+   await pick('尺寸');await pick('新增尺寸部位');await book.locator('tbody tr').last().getByRole('textbox').first().fill('TEST 胸围');
+   await book.getByRole('button',{name:'删除'}).last().click();await pick('撤销删除');
+   await pick('客人面单');const note=book.getByLabel('工艺评语',{exact:true}).filter({visible:true}).first();
+   const saved=page.waitForResponse(r=>r.url().endsWith(path)&&r.request().method()==='PUT'&&r.request().postData()?.includes('TEST 评语')===true);
+   await note.fill('TEST 评语');expect((await saved).ok()).toBe(true);
+   await page.waitForFunction(()=>!document.querySelector('.document-upload-previews'));
+   await book.screenshot({path:join(h.evidence,'factory-notes.png')});
+   await pick('A4 核对稿');const frame=page.frameLocator('iframe[title="工厂制单核对稿"]');
+   await frame.locator('section[data-name="主单"]').first().waitFor();
+   expect(await frame.locator('section[data-name="订购辅料"]').innerText()).toContain('TEST 吊牌');
+   expect(await frame.locator('section[data-name="订购辅料"] img').first().evaluate(async el=>{const image=el as HTMLImageElement;await image.decode();return image.naturalWidth;})).toBe(20);
+   expect(await decoded(frame.locator('img'))).toContain(20);
+   await frame.locator('section[data-name="主单"]').first().screenshot({path:join(h.evidence,'factory-main.png')});
+   await page.getByRole('dialog',{name:'A4 核对稿'}).getByRole('button',{name:'关闭'}).click();
+   await page.reload();await open();await pick('订购辅料');
+   expect(await decoded(book.getByAltText('包装说明'))).toEqual([20]);
+   await page.waitForLoadState('networkidle');
+   expect(await row.locator('select').first().inputValue()).toBe('包装');
+   expect(await row.getByRole('textbox',{name:/辅料名称/}).inputValue()).toBe('TEST 吊牌');
+   const read=await f.runtime.run(fixture.scene,f.root,()=>fixture.service.read(f.root,fixture.orderId));
+   expect(read.document.factoryNotes?.craftNote).toBe('TEST 评语');expect(read.document.images.some(image=>image.proofOnly&&image.placements?.includes('packing'))).toBe(true);
+   expect(read.document.measurements.at(-1)?.name).toBe('TEST 胸围');
+   expect(read.document.fabrics.at(-1)?.colors).toEqual(Object.fromEntries(read.order.lines.map(line=>[line.lineId,'TEST 红'])));
+  }catch(error){console.error((await page.locator('body').innerText()).slice(-1200));throw error;}finally{await context.unrouteAll({behavior:'wait'});await context.close();}
+ });
  it('restores raw unsaved instruction input after real reload and stays without writes beyond the original autosave delay',async()=>{
   const f=h.f,fixture=await prepare(),path='/api/digital-production/orders/'+fixture.orderId+'/instruction',tab=await h.open(f.root.actorId,1165,{},'/ui/digital-production?instruction='+fixture.orderId);
   try{
