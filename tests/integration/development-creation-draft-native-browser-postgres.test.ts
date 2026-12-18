@@ -726,7 +726,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const originalPoDate=formalForm.locator('#development-po-date-1');
     await originalPoDate.fill('');
     await formalForm.getByRole('button',{name:'确认下单',exact:true}).click();
-    const dateMissing=formalForm.getByRole('alert').filter({hasText:/PO 1.*请填写有效的客户要求交货日期/});
+    const dateMissing=formalForm.getByRole('alert').filter({hasText:/PO 1.*请填写有效的客户交期/});
     await dateMissing.waitFor();
     expect(h.requests.some(request=>request.session===tab.session&&request.method==='POST'&&request.path.endsWith(`/sources/${sourceId}/confirm`))).toBe(false);
     await dateMissing.getByRole('button',{name:/定位需核实字段/}).click();
@@ -976,8 +976,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const po2=page.locator('#development-po-date-2');
     await po2.fill('');
     await page.getByRole('button',{name:'提交并确认订单',exact:true}).click();
-    const dates=page.getByRole('dialog').filter({hasText:'请填写有效的客户要求交货日期'});
-    await dates.getByText(/PO 2.*客户要求交货日期/).first().waitFor();
+    const dates=page.getByRole('dialog').filter({hasText:'请填写有效的客户交期'});
+    await dates.getByText(/PO 2.*客户交期/).first().waitFor();
     expect(h.requests.some(request=>request.session===formal.session&&request.method==='POST'&&request.path.endsWith('/sources/numbered-drafts'))).toBe(false);
     await dates.getByRole('button',{name:/去填写 PO 2/}).click();
     await expect.poll(()=>po2.evaluate(node=>node===document.activeElement)).toBe(true);
@@ -1747,7 +1747,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect([403,404]).toContain((await other.page.request.post(base+'/date-requests',{data,headers:key()})).status());
     await tab.page.getByRole('link',{name:'申请变更客户交期',exact:true}).click();
     await tab.page.getByRole('checkbox',{name:`选择 ${poA.poNumber} ${poA.color}`,exact:true}).check();
-    await tab.page.getByLabel(/^新.*日期$/).fill(newDate);
+    await tab.page.getByLabel('新客户交期',{exact:true}).fill(newDate);
     await tab.page.getByLabel('交期变更原因',{exact:true}).fill(data.reason);
     const submitting=tab.page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/date-requests'));
     await tab.page.getByRole('button',{name:'申请所选 PO 变更',exact:true}).click();
@@ -1764,7 +1764,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect(downstream.lines.find(line=>line.lineId===poA.lineId)?.customerWarehouseArrivalDate).toBe(newDate);
     expect(downstream.lines.find(line=>line.lineId===poB.lineId)?.customerWarehouseArrivalDate).toBe(delivery);
     const dates=await (await tab.page.request.get(base)).json();
-    expect(dates.customerPoDates).toEqual([{...poA,date:newDate,registeredDate:newDate,version:poA.version+1,source:'approved_customer_change'},poB]);
+    expect(dates.customerPoDates).toEqual([{...poA,date:newDate,version:poA.version+1,source:'approved_customer_change'},poB]);
    }finally{await Promise.all([tab.close(),rootTab.close(),other.close()]);}
   }finally{await h.writeEvidence();await h.dispose();}
  });
@@ -3808,7 +3808,11 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    expect(patternCategoryId).toBeFalsy();
    expect(updatedSheet).toEqual({...originalSheet,templateConfirmed:true,sizeTableInitialized:true});
    expect(chosenCategory).toBeTruthy();
-   expect(nextOrder).toEqual({...prevOrder,wizardStep:3});
+   const expectedLines=prevOrder!.order!.lines.map(({deliveryDate,...line})=>{
+    expect(deliveryDate).toBeNull();
+    return line;
+   });
+   expect(nextOrder).toEqual({...prevOrder,order:{...prevOrder!.order,lines:expectedLines},wizardStep:3});
    expect(originalMaterials.find(row=>row.materialId===bad.materialId)?.sampleAttachmentId).toBe(files[1]!.attachmentId);
    expect(updatedMaterials).toEqual(originalMaterials.map(row=>row.materialId===bad.materialId?{...row,supplier:'补齐供应商'}:row));
    expect(after.document.materials).toHaveLength(fabricCount+accessoryCount);

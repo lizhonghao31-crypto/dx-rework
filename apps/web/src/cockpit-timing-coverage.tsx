@@ -7,7 +7,7 @@ import {useCockpitReads,cockpitAvailabilityMessage} from './cockpit-reads.js';
 import {CockpitRetryUpdates} from './cockpit-retry-updates.js';
 import type {CockpitContext} from './digital-journey-cockpit-model.js';
 
-export const cockpitCoverageLabels:Record<JourneyCoverage['key'],string>={customer_date:'客户出货日待补充',factory_date:'工厂交货日待补充',fabric_date:'预计到布日待补充',cutting_time:'实际收布时间待确认',plan:'时效计划待补充',scope:'整单时效查看受限',fact_time:'已登记时间待核对'};
+export const cockpitCoverageLabels:Record<JourneyCoverage['key'],string>={customer_date:'客户交期待补充',factory_date:'工厂交货日待补充',fabric_date:'预计到布日待补充',cutting_time:'实际收布时间待确认',plan:'时效计划待补充',scope:'整单时效查看受限',fact_time:'已登记时间待核对'};
 
 function CoverageOrders({context,category,onOpen,onBack}:{context:CockpitContext;category:JourneyCoverage['key'];onOpen:(id:string)=>void;onBack:()=>void}){
  const [page,setPage]=useState(1),[refresh,setRefresh]=useState(0);

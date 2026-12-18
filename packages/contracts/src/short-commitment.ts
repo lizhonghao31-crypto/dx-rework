@@ -17,6 +17,6 @@ export function shortLeadFactChanges(before:FormalCommitmentFacts,after:FormalCo
  const fields={customerCode:'客户',productGroup:'产品分组',designStyleNo:'设计款号',temporaryStyleNo:'代用款号',orderDate:'客户下单日期',contractDeliveryDate:'合同约定日期',salesYear:'销售年份',salesSeries:'销售系列',requiresColorMatching:'对色路线'};
  const changes=Object.entries(fields).filter(([key])=>JSON.stringify(before[key as keyof FormalCommitmentFacts])!==JSON.stringify(after[key as keyof FormalCommitmentFacts])).map(([,label])=>`${label}已改变`);
  if(before.lines.length!==after.lines.length)changes.push('PO或颜色行数已改变');
- for(let index=0;index<Math.max(before.lines.length,after.lines.length);index++){const a=before.lines[index],b=after.lines[index];if(!a||!b)continue;const name=a.formalPoNo??a.color;for(const [key,label]of Object.entries({formalPoNo:'PO号码',temporaryStyleNo:'代用款号',color:'颜色',colorForeign:'外文颜色',customerDate:'客户约定出货日期',sizes:'尺码数量'}))if(JSON.stringify(a[key as keyof typeof a])!==JSON.stringify(b[key as keyof typeof b]))changes.push(`${name}：${label}已改变`);}
+ for(let index=0;index<Math.max(before.lines.length,after.lines.length);index++){const a=before.lines[index],b=after.lines[index];if(!a||!b)continue;const name=a.formalPoNo??a.color;for(const [key,label]of Object.entries({formalPoNo:'PO号码',temporaryStyleNo:'代用款号',color:'颜色',colorForeign:'外文颜色',customerDate:'客户交期',sizes:'尺码数量'}))if(JSON.stringify(a[key as keyof typeof a])!==JSON.stringify(b[key as keyof typeof b]))changes.push(`${name}：${label}已改变`);}
  return changes;
 }

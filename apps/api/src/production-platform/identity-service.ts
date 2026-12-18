@@ -1,3 +1,4 @@
+import { customerPoDate } from "@dx-rework/contracts/digital-production";
 import {convertedPreorderMaterials} from './development-current-materials.js';
 import {creationOrderIssues,developmentCreationBasicsIssues,developmentPreparationQuantityIssues} from '@dx-rework/contracts/digital-development';
 import {developmentSourceLifecycle,effectiveDevelopmentSourceSql,preorderDraftOrder,workbenchPreorderPublication} from './development-source-lifecycle.js';
@@ -358,7 +359,7 @@ export class DigitalProductionIdentityService {
     for (const line of input.lines) if (new Set([line.formalPoNo,line.formalStyleNo,line.poNumber].map(digitalPoKey).filter(Boolean)).size > 1)
       fail("正式款号（PO）只能有一个有效值",400);
     for (const line of input.lines) if (line.customerWarehouseArrivalDate!==undefined && line.deliveryDate!==undefined && line.deliveryDate!==null
-      && line.customerWarehouseArrivalDate!==line.deliveryDate) fail("出货日期不能互相矛盾",400);
+      && line.customerWarehouseArrivalDate!==line.deliveryDate) fail("客户交期不能互相矛盾",400);
     return this.command(actor, sourceId ? `confirm-source:${sourceId}` : "direct-order", key, input, async client => {
       if(sourceId&&formalPoDateIssues(input.lines).length){
         const source=await this.visibleSource(client,actor,sourceId,true);
@@ -446,9 +447,9 @@ export class DigitalProductionIdentityService {
       await registerAcceptanceCreated(client,{kind:'order',id:root.productionOrderId},actor.actorId,creationEventId);
       for (const [position, line] of input.lines.entries()) {
         const lineId = randomUUID();
-        await client.query(`INSERT INTO digital_production_po_lines(line_id,production_order_id,position,po_number,formal_style_no,temporary_style_no,color,color_foreign,delivery_date)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [lineId, root.productionOrderId, position + 1, digitalFormalPoNo(line), digitalFormalPoNo(line), line.temporaryStyleNo, line.color, line.colorForeign, line.deliveryDate]);
-        const customerDate = line.customerWarehouseArrivalDate === undefined ? line.deliveryDate : line.customerWarehouseArrivalDate;
+        await client.query(`INSERT INTO digital_production_po_lines(line_id,production_order_id,position,po_number,formal_style_no,temporary_style_no,color,color_foreign)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, [lineId, root.productionOrderId, position + 1, digitalFormalPoNo(line), digitalFormalPoNo(line), line.temporaryStyleNo, line.color, line.colorForeign]);
+        const customerDate = customerPoDate(line);
         if (customerDate) await new DigitalPoDateRepository(client).applyWithClient(actor,root.productionOrderId,"initial_po",
           [{lineId,date:customerDate,expectedVersion:0}],creationEventId);
         for (const size of line.sizes) await client.query("INSERT INTO digital_production_po_sizes(line_id,size,quantity) VALUES($1,$2,$3)", [lineId, size.size, size.quantity]);
@@ -492,7 +493,7 @@ export class DigitalProductionIdentityService {
   private async readWith(client: Pick<Pool, "query"> | PoolClient, actor: TrustedActorContext, id: string): Promise<DigitalOrder> {
     const row = await this.visibleOrder(client, actor, id);
     const lines = await client.query(`SELECT l.line_id AS "lineId",l.po_number AS "poNumber",l.formal_style_no AS "formalStyleNo",l.temporary_style_no AS "temporaryStyleNo",
-      l.color,l.color_foreign AS "colorForeign",COALESCE(l.customer_warehouse_arrival_date,l.delivery_date)::text AS "deliveryDate",
+      l.color,l.color_foreign AS "colorForeign",
       l.customer_warehouse_arrival_date::text AS "customerWarehouseArrivalDate",l.factory_delivery_date::text AS "factoryDeliveryDate",
       l.customer_date_version AS "customerDateVersion",l.factory_date_version AS "factoryDateVersion",
       COALESCE(l.customer_date_source,'legacy_unregistered') AS "customerDateSource",

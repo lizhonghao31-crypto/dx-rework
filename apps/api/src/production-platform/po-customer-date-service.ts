@@ -13,14 +13,14 @@ import {developmentOrderBasicsLocked} from './development-final-customer-lock.js
 
 type DB = Pick<Pool | PoolClient,"query">;
 type DateOrder={version:number;source_id:string|null;primary_merchandiser_id:string|null;created_by:string;source_designer_id:string|null};
-type Line = {line_id:string;po_number:string|null;color:string;registered:string|null;effective:string|null;factory:string|null;customer_date_version:number;customer_date_source:string|null};
+type Line = {line_id:string;po_number:string|null;color:string;registered:string|null;legacyDate:string|null;factory:string|null;customer_date_version:number;customer_date_source:string|null};
 type Request = {request_id:string;order_version:number;requested_by:string;reason:string;date:string;old_date:string|null;source:"po"|"instruction"|"delivery";approved:boolean|null};
 const fail:(message:string)=>never=(message)=>{throw new ApplicationError("INSTRUCTION_CONFLICT",message,409);};
 export class PoCustomerDateService {
   constructor(private readonly database:Pool){}
   async decisionReceipt(actor:TrustedActorContext,id:string,requestId:string,approved:boolean,key:string){return poCustomerDecisionReceipt(this.database,actor,id,requestId,approved,key);}
   private async lines(db:DB,id:string):Promise<Line[]>{return (await db.query(`SELECT line_id,po_number,color,customer_warehouse_arrival_date::text AS registered,
-    coalesce(customer_warehouse_arrival_date,delivery_date)::text AS effective,factory_delivery_date::text AS factory,
+    delivery_date::text AS "legacyDate",factory_delivery_date::text AS factory,
     customer_date_version,customer_date_source FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position`,[id])).rows;}
   private async active(db:DB,id:string){
     const state=(await db.query("SELECT to_regclass('digital_production_resource_lifecycle') AS relation")).rows[0]?.relation?(await db.query("SELECT state FROM digital_production_resource_lifecycle WHERE resource_kind='order' AND resource_id=$1",[id])).rows[0]?.state:null;
@@ -72,17 +72,17 @@ export class PoCustomerDateService {
       return stored.map(change=>{
         const line=lines.find(line=>line.line_id===change.line_id);
         if(!line||line.customer_date_version!==change.expected_version||line.registered!==change.old_date)fail("申请中的 PO 交期已更新，请驳回后重新申请");
-        if(line.factory&&line.factory>change.date)fail("出货日期不能早于加工厂交货日");
+        if(line.factory&&line.factory>change.date)fail("客户交期不能早于加工厂交货日");
         return {lineId:line.line_id,date:change.date,expectedVersion:change.expected_version,oldDate:line.registered};
       });
     }
     // Legacy whole-order requests can only map when their exact order version and
     // every PO's previous promise agree. Never guess which divergent PO was meant.
     const legacy=(await db.query("SELECT contract_delivery_date::text AS date FROM digital_production_orders WHERE production_order_id=$1",[id])).rows[0]?.date??null;
-    if(!lines.length||legacy!==row.old_date||!(lines.every(line=>line.effective===row.old_date)||lines.every(line=>line.effective===null)))fail("历史整单申请与逐 PO 交期不一致，请驳回后选择明确 PO 重新申请");
+    if(!lines.length||legacy!==row.old_date||!(lines.every(line=>(line.registered??line.legacyDate)===row.old_date)||lines.every(line=>(line.registered??line.legacyDate)===null)))fail("历史整单申请与逐 PO 交期不一致，请驳回后选择明确 PO 重新申请");
     return lines.map(line=>{
       if(line.registered===row.date)fail("历史申请无需重复变更，请驳回后核对当前 PO");
-      if(line.factory&&line.factory>row.date)fail("出货日期不能早于加工厂交货日");
+      if(line.factory&&line.factory>row.date)fail("客户交期不能早于加工厂交货日");
       return {lineId:line.line_id,date:row.date,expectedVersion:line.customer_date_version,oldDate:line.registered};
     });
   }
@@ -117,8 +117,8 @@ export class PoCustomerDateService {
       }
     }
     dateRequests.sort((a,b)=>b.requestedAt.localeCompare(a.requestedAt)||a.requestId.localeCompare(b.requestId));
-    return {canRequestDate,canApproveDate,customerPoDates:lines.map(line=>({lineId:line.line_id,poNumber:line.po_number,color:line.color,date:line.effective,
-      registeredDate:line.registered,version:line.customer_date_version,source:line.customer_date_source??(line.effective?"legacy_unregistered":null),factoryDate:line.factory})),dateRequests};
+    return {canRequestDate,canApproveDate,customerPoDates:lines.map(line=>({lineId:line.line_id,poNumber:line.po_number,color:line.color,date:line.registered,
+      version:line.customer_date_version,source:line.customer_date_source??(line.legacyDate?"legacy_unregistered":null),factoryDate:line.factory})),dateRequests};
   }
   private async command(actor:TrustedActorContext,id:string,action:string,key:string,input:unknown,approve:boolean|null,work:(db:PoolClient,version:number)=>Promise<unknown>){
     if(!/^[A-Za-z0-9._:-]{1,128}$/.test(key))fail("缺少有效操作标识");
@@ -156,15 +156,15 @@ export class PoCustomerDateService {
       const changes=input.changes.map(change=>{
         const line=lines.find(line=>line.line_id===change.lineId);
         if(!line||line.customer_date_version!==change.expectedVersion)fail("PO 已更新或不属于本母单");
-        if(change.date<orderDate)fail("出货日期不能早于下单日期");
-        if(line.effective===change.date)fail("新出货日期须与当前日期不同");
-        if(line.factory&&line.factory>change.date)fail("出货日期不能早于加工厂交货日");
-        return {...change,oldDate:line.registered,oldEffectiveDate:line.effective};
+        if(change.date<orderDate)fail("客户交期不能早于下单日期");
+        if(line.registered===change.date)fail("新客户交期须与当前日期不同");
+        if(line.factory&&line.factory>change.date)fail("客户交期不能早于加工厂交货日");
+        return {...change,oldDate:line.registered,oldEffectiveDate:line.registered};
       });
       const auditId=await this.audit(db,actor,id,"digital_po_customer_dates_requested",{requestId,...input,changes});
       await db.query("INSERT INTO digital_po_customer_requests(request_id,production_order_id,order_version,reason,requested_by,audit_event_id) VALUES($1,$2,$3,$4,$5,$6)",[requestId,id,version,input.reason,actor.actorId,auditId]);
       for(const change of changes)await db.query("INSERT INTO digital_po_customer_request_lines(request_id,production_order_id,line_id,old_date,old_effective_date,new_date,expected_version) VALUES($1,$2,$3,$4,$5,$6,$7)",[requestId,id,change.lineId,change.oldDate,change.oldEffectiveDate,change.date,change.expectedVersion]);
-      await this.notice(db,actor,id,"PO 出货日期变更待批准",`po-customer-request:${requestId}`,true);
+      await this.notice(db,actor,id,"PO 客户交期变更待批准",`po-customer-request:${requestId}`,true);
       return {requestId};
     });
   }
@@ -182,7 +182,7 @@ export class PoCustomerDateService {
       if(row.source==="po")await db.query("INSERT INTO digital_po_customer_decisions(request_id,approved,decided_by,audit_event_id) VALUES($1,$2,$3,$4)",[requestId,approved,actor.actorId,auditId]);
       else if(row.source==="instruction")await db.query("INSERT INTO digital_instruction_date_decisions(request_id,approved,decided_by) VALUES($1,$2,$3)",[requestId,approved,actor.actorId]);
       else await db.query("INSERT INTO digital_production_delivery_decisions(request_id,decision,decided_by) VALUES($1,$2,$3)",[requestId,approved?"approved":"rejected",actor.actorId]);
-      await this.notice(db,actor,id,approved?"PO 出货日期变更已批准":"PO 出货日期变更已驳回",`po-customer-decision:${requestId}`);
+      await this.notice(db,actor,id,approved?"PO 客户交期变更已批准":"PO 客户交期变更已驳回",`po-customer-decision:${requestId}`);
       return {requestId,approved};
     });
   }

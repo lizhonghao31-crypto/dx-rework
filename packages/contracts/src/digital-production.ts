@@ -31,6 +31,16 @@ export const DigitalSourceCreateSchema = z.object({
   temporaryStyleNo: optionalText,
   customerCode: text.nullable().default(null),
 }).strict();
+type PoCustomerCommitment = { customerWarehouseArrivalDate?: string | null | undefined; deliveryDate?: string | null | undefined };
+/** Only a snapshot predating PO dates can omit the field. An explicit null always means unregistered. */
+export function customerPoDate(line: PoCustomerCommitment): string | null {
+  return line.customerWarehouseArrivalDate === undefined ? line.deliveryDate ?? null : line.customerWarehouseArrivalDate;
+}
+export function normalizeCustomerPoDate<T extends PoCustomerCommitment>(line: T) {
+  const {deliveryDate, ...current} = line;
+  return {...current, customerWarehouseArrivalDate: customerPoDate({...current,deliveryDate})};
+}
+
 export const DigitalPoInputSchema = z.object({
   formalPoNo: z.string().trim().max(100).nullable().optional(),
   poNumber: optionalText,
@@ -38,13 +48,13 @@ export const DigitalPoInputSchema = z.object({
   temporaryStyleNo: optionalText,
   color: text,
   colorForeign: optionalText,
-  deliveryDate: date.nullable().default(null),
+  deliveryDate: date.nullable().optional(),
   customerWarehouseArrivalDate: date.nullable().optional(),
   sizes: z.array(z.object({ size: text, quantity: z.number().int().min(1).max(10000000) }).strict()).min(1).max(50),
 }).strict().superRefine((value, context) => {
   validatePoIdentity(value, context);
-  if (value.customerWarehouseArrivalDate !== undefined && value.deliveryDate !== null && value.customerWarehouseArrivalDate !== value.deliveryDate)
-    context.addIssue({ code: "custom", path: ["customerWarehouseArrivalDate"], message: "出货日期不能互相矛盾" });
+  if (value.customerWarehouseArrivalDate !== undefined && value.deliveryDate != null && value.customerWarehouseArrivalDate !== value.deliveryDate)
+    context.addIssue({ code: "custom", path: ["customerWarehouseArrivalDate"], message: "客户交期不能互相矛盾" });
   if (new Set(value.sizes.map(item => item.size)).size !== value.sizes.length)
     context.addIssue({ code: "custom", path: ["sizes"], message: "尺码不能重复" });
   if (value.sizes.reduce((sum, item) => sum + item.quantity, 0) > 10000000)
@@ -112,8 +122,8 @@ export function minimumInitialCustomerDate(now: Date = new Date()): string {
 }
 export function initialCustomerDateErrors(lines: ReadonlyArray<{customerWarehouseArrivalDate?: string | null | undefined; deliveryDate?: string | null | undefined}>, minimum: string = minimumInitialCustomerDate()): string[] {
   return lines.flatMap((line,index) => {
-    const date = line.customerWarehouseArrivalDate === undefined ? line.deliveryDate : line.customerWarehouseArrivalDate;
-    return !date || date < minimum ? [`PO ${index+1} 出货日期须填写 ${minimum} 或之后的日期（不足30自然日须老板或Root特批）`] : [];
+    const date = customerPoDate(line);
+    return !date || date < minimum ? [`PO ${index+1} 客户交期须填写 ${minimum} 或之后的日期（不足30自然日须老板或Root特批）`] : [];
   });
 }
 
@@ -127,7 +137,7 @@ export const InitialCustomerOrderDraftSchema = z.object({
   lines: z.array(z.object({
     formalPoNo: optionalText.optional(), poNumber: optionalText, formalStyleNo: optionalText,
     temporaryStyleNo: optionalText, color: z.string().max(100), colorForeign: optionalText,
-    deliveryDate: date.nullable(), customerWarehouseArrivalDate: date.nullable().optional(),
+    deliveryDate: date.nullable().optional(), customerWarehouseArrivalDate: date.nullable().optional(),
     sizes: z.array(z.object({size:z.string().max(100),quantity:z.string().max(30)}).strict()).min(1).max(50),
   }).strict()).min(1).max(50),
 }).strict();
@@ -141,7 +151,7 @@ export function initialCustomerOrderInput(draft: InitialCustomerOrderDraft): Dig
       return {...size,quantity:Number(size.quantity||0)};
     }).filter(size=>size.quantity>0);
     if(!sizes.length)throw new Error(`PO ${index+1} 至少填写一项正整数订购数量`);
-    return {...line,temporaryStyleNo:line.temporaryStyleNo??draft.temporaryStyleNo,sizes};
+    return {...normalizeCustomerPoDate(line),temporaryStyleNo:line.temporaryStyleNo??draft.temporaryStyleNo,sizes};
   })};
 }
 
@@ -151,7 +161,7 @@ export function formalCommitmentFacts(input:DigitalOrderInput){
  return {customerCode:v.customerCode,productGroup:v.productGroup,designStyleNo:v.designStyleNo,temporaryStyleNo:v.temporaryStyleNo??null,
   orderDate:v.orderDate,contractDeliveryDate:v.contractDeliveryDate,salesYear:v.salesYear??null,salesSeries:v.salesSeries??null,requiresColorMatching:v.requiresColorMatching??null,
   lines:v.lines.map(p=>({formalPoNo:digitalFormalPoNo(p),temporaryStyleNo:p.temporaryStyleNo??null,color:p.color,colorForeign:p.colorForeign??null,
-   customerDate:p.customerWarehouseArrivalDate===undefined?p.deliveryDate:p.customerWarehouseArrivalDate,
+   customerDate:customerPoDate(p),
    sizes:p.sizes.map(s=>({...s})).sort((a,b)=>compare(a.size,b.size))})).sort((a,b)=>compare(`${a.formalPoNo??''}\u0000${a.color}`,`${b.formalPoNo??''}\u0000${b.color}`))};
 }
 export type FormalCommitmentFacts=ReturnType<typeof formalCommitmentFacts>;
@@ -162,8 +172,8 @@ export type CustomerOrderCalendar={serverToday:string;minimumInitialCustomerDate
 export function formalPoDateIssues(lines:ReadonlyArray<{formalPoNo?:string|null|undefined;formalStyleNo?:string|null|undefined;poNumber?:string|null|undefined;
   customerWarehouseArrivalDate?:string|null|undefined;deliveryDate?:string|null|undefined}>){
   return lines.flatMap((line,index)=>{
-    const value=line.customerWarehouseArrivalDate===undefined?line.deliveryDate:line.customerWarehouseArrivalDate;
-    return value&&isCalendarDate(value)?[]:[{index,message:`PO ${index+1}${digitalFormalPoNo(line)?`（${digitalFormalPoNo(line)}）`:''}：请填写有效的客户要求交货日期`}];
+    const value=customerPoDate(line);
+    return value&&isCalendarDate(value)?[]:[{index,message:`PO ${index+1}${digitalFormalPoNo(line)?`（${digitalFormalPoNo(line)}）`:''}：请填写有效的客户交期`}];
   });
 }
 

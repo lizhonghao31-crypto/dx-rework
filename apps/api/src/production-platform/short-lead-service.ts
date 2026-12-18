@@ -80,7 +80,7 @@ export class ShortLeadService{
    await this.active(db,sourceId);const time=await this.time(db,sourceId),now=new Date(time.now),day=beijingCalendarDate(now),minimum=minimumInitialCustomerDate(now);
    const facts=formalCommitmentFacts(input.order);
    if(customerOrderDateError(input.order.orderDate,day))throw new ApplicationError('VALIDATION_ERROR','客户下单日期不能晚于服务器业务日期',400);
-   if(facts.lines.some(p=>!p.customerDate||!isCalendarDate(p.customerDate)||p.customerDate<input.order.orderDate))throw new ApplicationError('VALIDATION_ERROR','每个PO均需有效客户约定出货日期，且不能早于客户下单日期',400);
+   if(facts.lines.some(p=>!p.customerDate||!isCalendarDate(p.customerDate)||p.customerDate<input.order.orderDate))throw new ApplicationError('VALIDATION_ERROR','每个PO均需有效客户交期，且不能早于客户下单日期',400);
    if(facts.lines.every(p=>p.customerDate!>=minimum))conflict('本单已满足30自然日，不需要短交期特批');
    const source=await this.source(db,actor,sourceId),sheet=sourceId?await developmentDocumentRow(db,sourceId):null;
    if(source&&(source.design_style_no!==input.order.designStyleNo||source.customer_code&&source.customer_code!==input.order.customerCode))conflict('申请资料与开发来源不一致');

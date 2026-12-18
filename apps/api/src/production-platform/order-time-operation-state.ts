@@ -1,3 +1,4 @@
+import { customerPoDate } from "@dx-rework/contracts/digital-production";
 import {developmentSourceLifecycle,preorderDraftOrder,workbenchPreorderPublication} from './development-source-lifecycle.js';
 import {orderTimeFactoryCommitments,outstandingFactoryCommitments} from './order-time-factory-commitments.js';
 import {deferredPublicationFormalReady,publicationFormalInput} from './order-time-publication-intent.js';
@@ -208,7 +209,7 @@ export async function loadOrderTimeOperation(database:Pool,db:DB,actor:TrustedAc
    }else production=order.order_time_managed?(await db.query('SELECT production_route FROM digital_order_time_subjects WHERE production_order_id=$1',[order.production_order_id])).rows[0]?.production_route??development?.productionPlanning??null:development?.productionPlanning??null;
   }else{
    const value=operation.kind==='confirm_order'||operation.kind==='direct_order'?operation.input:development!.customerOrderDraft!.order;
-   lines=value.lines.map((line,index)=>({id:`planned-po-${index+1}`,po:line.formalPoNo??line.poNumber??line.formalStyleNo??'',date:line.customerWarehouseArrivalDate===undefined?line.deliveryDate??null:line.customerWarehouseArrivalDate}));
+   lines=value.lines.map((line,index)=>({id:`planned-po-${index+1}`,po:line.formalPoNo??line.poNumber??line.formalStyleNo??'',date:customerPoDate(line)}));
    production=operation.kind==='direct_order'?operation.route:operation.kind==='confirm_order'?operation.input.productionPlanning??development?.productionPlanning??null:development?.productionPlanning??null;
   }
   if(production?.craftSteps===null||!production)missing.push('请在原单确认大货工艺及先后顺序');

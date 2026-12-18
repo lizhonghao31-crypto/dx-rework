@@ -1,3 +1,4 @@
+import { customerPoDate, normalizeCustomerPoDate } from "@dx-rework/contracts/digital-production";
 import {DevelopmentDesignerCorrection} from './development-designer-correction.js';
 import {creationOrderFieldLabels,creationOrderIssues,developmentCreationBasicsIssues,developmentPreparationQuantityIssues,projectDevelopmentSewingRows,type WorkbenchDevelopmentSheet} from '@dx-rework/contracts/digital-development';
 import {Step,Stepper} from '@astryxdesign/core/Stepper';
@@ -70,7 +71,7 @@ function matchesDevelopmentDraftSave(receipt:DevelopmentSheet,submitted:Developm
     ...(submitted.workbenchSheet&&saved?.workbenchSheet?{workbenchSheet:{...submitted.workbenchSheet,brand:saved.workbenchSheet.brand}}:{}),
   });
 }
-const newLine = (): DevelopmentOrderDraft["lines"][number] => ({formalPoNo:null, customerWarehouseArrivalDate:null, poNumber: null, formalStyleNo: null, temporaryStyleNo: null, color: "", colorForeign: null, deliveryDate: null, sizes: [{size: "", quantity: ""}]});
+const newLine = (): DevelopmentOrderDraft["lines"][number] => ({formalPoNo:null, customerWarehouseArrivalDate:null, poNumber: null, formalStyleNo: null, temporaryStyleNo: null, color: "", colorForeign: null, sizes: [{size: "", quantity: ""}]});
 export function initialDevelopmentOrder(customers: DigitalCustomer[], source?: ExistingDevelopmentConfirmation): DevelopmentOrderDraft {
   return {customerCode: source?.customer ?? "", designStyleNo: source?.designStyleNo ?? "", temporaryStyleNo: source?.temporaryStyleNo ?? null,
     productGroup: initialDigitalProductGroup(customers, source?.customer ?? undefined),
@@ -92,10 +93,10 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
 }) {
   const formId=useId();
   const creationRef=useRef(creation);creationRef.current=creation;
-  const [form, setForm] = useState(() => {
+  const [form, setForm] = useState<DevelopmentOrderDraft>(() => {
     const restored=creation?.snapshot?.form??existingDraft?.document?.customerOrderDraft?.order ?? {...initialDevelopmentOrder(customers, source),...(serverToday?{orderDate:serverToday}:{}),...(existingDraft?{customerCode:existingDraft.customerCode??"",designStyleNo:existingDraft.designStyleNo,temporaryStyleNo:existingDraft.temporaryStyleNo}:{} )};
     const issued=existingDraft?.numberedIdentity?.orderNumber;
-    return issued?{...restored,designStyleNo:issued}:restored;
+    return {...restored, ...(issued?{designStyleNo:issued}:{}), lines:restored.lines.map(normalizeCustomerPoDate)};
   });
   const [fixedCraft,setFixedCraft]=useState(creation?.snapshot?.fixedCraft??(existingDraft?existingDraft.timelineSchemaVersion===2:independentCraftsEnabled));
   const [document,setDocument]=useState<DevelopmentDocument>(()=>creation?.snapshot?.document??(existingDraft?.document?(existingDraft.status==="published"?existingDraft.document:{...editableDevelopmentDocument(existingDraft.document),orderDate:existingDraft.document.orderDate??existingDraft.draftDocumentDate??existingDraft.developmentCreatedDate??null}):{...(initialChoices?initialGuidedDevelopmentDocument(initialChoices):initialDevelopmentDocument()),orderDate:existingDraft?.draftDocumentDate??serverToday??null,...(guidedCreation&&!source&&!existingDraft?{materialUsageSource:'published_pattern' as const,workbenchSheet:{...emptyWorkbenchDevelopmentSheet(),gender:form.productGroup==='男装'||form.productGroup==='男童'?'男装' as const:'女装' as const}}: {})}));
@@ -576,7 +577,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
       const issue=validation.issues?.[0];
       const field=issue?.path.at(-1),labels:Record<string,string>={designStyleNo:"设计款号",customerCode:"客户",productGroup:"产品分组",orderDate:"下单日期",color:"颜色",size:"尺码",quantity:"订购数量",lines:"PO 明细"};
       const prefix=issue?.path[0]==="lines"&&typeof issue.path[1]==="number"?`PO ${issue.path[1]+1} `:"";
-      const detail=issue?( /[\u3400-\u9fff]/.test(issue.message)?issue.message:`${prefix}${labels[String(field)]??"订购资料"}填写有误，请核实必填内容与允许范围`):(reason instanceof Error?reason.message.replaceAll("出货日期",customerPoDateLabel):"保存失败");
+      const detail=issue?( /[\u3400-\u9fff]/.test(issue.message)?issue.message:`${prefix}${labels[String(field)]??"订购资料"}填写有误，请核实必填内容与允许范围`):(reason instanceof Error?reason.message:"保存失败");
       setError(detail);
       setFailedPhase(phase);
       const message=reason instanceof Error?reason.message:"";
@@ -803,7 +804,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
     {guided&&!preorder&&<section aria-label="建单步骤"><Stepper label="建单进度" className="development-creation-steps" activeStep={wizardStep-1} onStepClick={visitReachedStep}>
       {DEVELOPMENT_WIZARD_STEPS.slice(0,stepCount).map((label,index)=><Step key={label} step={index} label={label} isDisabled={busy||submissionUnknown||index+1>reachedWizardStep}/>)}
     </Stepper><h2 ref={stepHeading} tabIndex={-1}>{DEVELOPMENT_WIZARD_STEPS[wizardStep-1]}</h2></section>}
-    {preorder?<p className="dx-doc-hint">先记录已知的面料及备料信息，其余客户、PO和配码资料在正式下单时补齐。</p>:!guided&&withOrder&&!published&&!initialCustomerOrderIsReady(form,confirmationCalendar)&&<p className="dx-doc-hint">订购信息待核实，可先发布开发资料；正式确认订单时再核对PO、颜色、尺码数量及客户约定出货日期。</p>}
+    {preorder?<p className="dx-doc-hint">先记录已知的面料及备料信息，其余客户、PO和配码资料在正式下单时补齐。</p>:!guided&&withOrder&&!published&&!initialCustomerOrderIsReady(form,confirmationCalendar)&&<p className="dx-doc-hint">订购信息待核实，可先发布开发资料；正式确认订单时再核对PO、颜色、尺码数量及客户交期。</p>}
 
     {!guided&&!source&&!existingDraft&&<div className="development-order-intent" role="group" aria-label="确定客户订单">{([['development','无确定客户订单'],['preorder','预下单备料'],['certain_order','有确定客户订单']] as const).map(([value,label])=><FormAction key={value} type="button" aria-pressed={preorder?value==='preorder':intent===value} disabled={busy||published||submissionUnknown||!onIntentChange} onClick={()=>{setPreorder(value==='preorder');onIntentChange?.(value==='preorder'?'certain_order':value);}}>{label}</FormAction>)}</div>}
     {guided&&!preorder&&wizardStep>1&&document.workbenchSheet&&<DocumentSection id="development-prior-steps" title="已填写的开发单资料">
@@ -945,7 +946,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
           })}{Array.from({length:maxPoSizeCount-value.sizes.length},(_,position)=><td className="development-size-column" key={`absent-${position}`} aria-label={`PO ${index+1} 无此尺码项`}>{!sharedPoColumns&&position===0?<FormAction type="button" disabled={value.sizes.length>=50} onClick={()=>line(index,{sizes:[...value.sizes,{size:"",quantity:""}]})}>补充本 PO 尺码</FormAction>:"—"}</td>)}
           <td className="development-row-total">{rowTotals[index] === null ? <span className="development-quantity-error">请修正数量</span> : rowTotals[index]?.toLocaleString()}</td>
           <td className="development-po-date">{guided?<DevelopmentEntryDate id={`development-po-date-${index+1}`} label={`PO ${index+1} ${customerPoDateLabel}`}
-            aria-required={firstPublishNumbering||undefined} min={dateMinimum} value={(value.customerWarehouseArrivalDate===undefined?value.deliveryDate:value.customerWarehouseArrivalDate)??''} onChange={day=>customerDate(index,day??null)}/>:<input id={`development-po-date-${index+1}`} aria-label={`PO ${index + 1} ${customerPoDateLabel}`} required={firstPublishNumbering} type="date" min={dateMinimum} value={(value.customerWarehouseArrivalDate===undefined?value.deliveryDate:value.customerWarehouseArrivalDate)??""} onChange={event => customerDate(index, event.target.value || null)}/>}</td>
+            aria-required={firstPublishNumbering||undefined} min={dateMinimum} value={(customerPoDate(value))??''} onChange={day=>customerDate(index,day??null)}/>:<input id={`development-po-date-${index+1}`} aria-label={`PO ${index + 1} ${customerPoDateLabel}`} required={firstPublishNumbering} type="date" min={dateMinimum} value={(customerPoDate(value))??""} onChange={event => customerDate(index, event.target.value || null)}/>}</td>
           {form.lines.length > 1 && <td className="development-po-actions"><FormAction type="button" onClick={async () => {if (await confirmInApp("删除这个 PO 和全部订购数量？") && !writing.current) removeLine(index);}}>删除 PO</FormAction></td>}
         </tr>)}</tbody></table>
       </div>

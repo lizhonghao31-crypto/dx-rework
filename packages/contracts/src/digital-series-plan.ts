@@ -26,7 +26,7 @@ export const SeriesMilestoneOffsetsSchema=z.object({
  A:z.record(SeriesMilestoneKeySchema,z.number().int().min(0).max(365)),
  B:z.record(SeriesMilestoneKeySchema,z.number().int().min(0).max(365).nullable()),
 }).strict().superRefine((value,ctx)=>{
- if(value.A.planned_shipment!==0||value.B.planned_shipment!==0)ctx.addIssue({code:'custom',message:'出货使用客户交货日期，不能另设偏移'});
+ if(value.A.planned_shipment!==0||value.B.planned_shipment!==0)ctx.addIssue({code:'custom',message:'出货使用客户交期，不能另设偏移'});
  for(const [key,days]of Object.entries(value.B))if(key==='color_confirmation'?days!==null:days===null)ctx.addIssue({code:'custom',message:'不对色路线只取消对色里程碑'});
 });
 export const SeriesProfileInputSchema=z.object({

@@ -7,7 +7,7 @@ afterEach(()=>{vi.unstubAllGlobals();vi.resetModules();z.config(config);});
 it.each([[401,'登录'],[403,'无权'],[404,'不可见'],[409,'请求未被接受'],[422,'资料未通过校验'],[503,'服务暂时']])('keeps HTTP %s distinct from form validation', (status,expected)=>{expect(requestFailureMessage(Number(status))).toContain(expected);expect(requestFailureMessage(Number(status),'原业务原因')).toBe('原业务原因');});
 it('localizes digital fields and row paths without including submitted private values',()=>{
  configureChineseValidation();const parsed=z.object({lineItems:z.array(z.object({customerWarehouseArrivalDate:z.iso.date(),factoryDeliveryDate:z.iso.date()})),taskName:z.string().min(1)}).safeParse({lineItems:[{customerWarehouseArrivalDate:'PRIVATE',factoryDeliveryDate:'PRIVATE'}],taskName:''});
- const message=requestValidationMessage(parsed);expect(message).toContain('订单明细 / 第1行 / 出货日期');expect(message).toContain('加工厂交货日');expect(message).toContain('杂事名称');expect(message).not.toMatch(/PRIVATE|Invalid input/);
+ const message=requestValidationMessage(parsed);expect(message).toContain('订单明细 / 第1行 / 客户交期');expect(message).toContain('加工厂交货日');expect(message).toContain('杂事名称');expect(message).not.toMatch(/PRIVATE|Invalid input/);
 });
 it.each(['digital','pattern'])('distinguishes network uncertainty and preserves cancellation in %s client',async(kind)=>{
  const fetcher=vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));vi.stubGlobal('fetch',fetcher);

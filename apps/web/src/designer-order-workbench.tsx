@@ -1,3 +1,4 @@
+import { customerPoDate } from "@dx-rework/contracts/digital-production";
 import type {DigitalOrder} from '@dx-rework/contracts/digital-production';
 import './designer-order-workbench.css';
 import {DevelopmentPrintSheetDirectory} from './development-print-sheet-workspace.js';
@@ -224,7 +225,7 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
      {key:'po',header:'PO',renderCell:line=>line.formalPoNo??line.poNumber??line.formalStyleNo??'未登记'},
      {key:'color',header:'颜色'},
      {key:'sizes',header:'配码',renderCell:line=>line.sizes.map(size=>`${size.size} × ${size.quantity}`).join(' / ')||'—'},
-     {key:'deliveryDate',header:'客户交期',renderCell:line=>line.customerWarehouseArrivalDate??line.deliveryDate??'未登记'},
+     {key:'deliveryDate',header:'客户交期',renderCell:line=>customerPoDate(line)??'未登记'},
     ]}/>:<Table data={journey?.lines??[]} idKey="id" density="balanced" columns={[
      {key:'po',header:'PO',renderCell:line=>line.po??'未登记'},
      {key:'color',header:'颜色'},

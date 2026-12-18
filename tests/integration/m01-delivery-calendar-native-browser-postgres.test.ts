@@ -51,7 +51,7 @@ const databaseUrl=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TE
     await held;
     await route.fulfill({response:result});
    });
-   const history=page.getByRole('dialog',{name:'客户出货交期历史',exact:true});
+   const history=page.getByRole('dialog',{name:'客户交期历史',exact:true});
    try{
     await page.locator('.delivery-po-table tbody tr .delivery-link').first().click();
     await history.waitFor();

@@ -1,3 +1,4 @@
+import { customerPoDate } from "@dx-rework/contracts/digital-production";
 import {fileURLToPath} from 'node:url';
 import PDFDocument from 'pdfkit';
 import {developmentCraftRequirementOptions,type DevelopmentPublishedVersion} from '@dx-rework/contracts/digital-development';
@@ -188,8 +189,8 @@ export async function renderDevelopmentFullPdf(exact:DevelopmentPublishedVersion
    ['开发下单日期',d.orderDate],['预计样板完成日期',d.returnDate],['本轮打板数量',d.quantity],['历史打样尺码',d.sampleSize],['参考款说明',workbench?.referenceNote]]);
   if(workbench?.sewingRows.length)layout.table('颜色、尺码与制作数量',['颜色','尺码','制作数量（件）'],[.38,.32,.3],workbench.sewingRows.map(row=>[row.color,row.size,row.quantity]));
   const order=d.customerOrderDraft?.withOrder?d.customerOrderDraft.order:undefined;
-  if(order?.lines.length)layout.table('发布资料中的原订单明细',['PO','款号','颜色','尺码','数量','出货日期'],[.19,.19,.16,.14,.14,.18],
-   order.lines.flatMap(row=>row.sizes.map(size=>[row.formalPoNo||row.poNumber,row.formalStyleNo||row.temporaryStyleNo,row.color,size.size,size.quantity,row.customerWarehouseArrivalDate??row.deliveryDate])));
+  if(order?.lines.length)layout.table('发布资料中的原订单明细',['PO','款号','颜色','尺码','数量','客户交期'],[.19,.19,.16,.14,.14,.18],
+   order.lines.flatMap(row=>row.sizes.map(size=>[row.formalPoNo||row.poNumber,row.formalStyleNo||row.temporaryStyleNo,row.color,size.size,size.quantity,customerPoDate(row)])));
 
   for(let index=0;index<Math.max(d.sizes.length,1);index+=5){
    const sizes=d.sizes.slice(index,index+5),unit=d.unit;

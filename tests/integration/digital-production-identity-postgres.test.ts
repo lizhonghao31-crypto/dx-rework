@@ -121,7 +121,10 @@ run("digital production P01 identities", () => {
     const result = await service.createOrder(actor(), input(), randomUUID());
     expect(result.status).toBe("waiting_development"); expect(result.notificationPolicy).toBe("IN_APP_ONLY");
     expect(result.lines[0]?.lineId).not.toBe(result.lines[1]?.lineId);
-    expect(result.lines.map(line => line.deliveryDate)).toEqual(["2026-10-10", "2026-10-12"]);
+    expect(result.lines.map(line => line.customerWarehouseArrivalDate)).toEqual(["2026-10-10", "2026-10-12"]);
+    expect(result.lines.every(line => !("deliveryDate" in line))).toBe(true);
+    const stored = await database.query("SELECT delivery_date,customer_warehouse_arrival_date::text AS due FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position",[result.productionOrderId]);
+    expect(stored.rows).toEqual([{delivery_date:null,due:"2026-10-10"},{delivery_date:null,due:"2026-10-12"}]);
     expect(result.lines[0]?.formalStyleNo).toBeNull(); expect(result).not.toHaveProperty("dueAt");
     expect((await database.query("SELECT count(*)::int AS n FROM digital_production_child_links")).rows[0].n).toBe(0);
   });
@@ -220,7 +223,7 @@ run("digital production P01 identities", () => {
     const key=randomUUID(),order=await service.createOrder(actor(),request,key);
     today=new Date("2026-10-14T18:00:00Z");
     expect((await service.createOrder(actor(),request,key)).productionOrderId).toBe(order.productionOrderId);
-    expect((await service.read(actor(),order.productionOrderId)).lines.map(line=>line.deliveryDate)).toEqual(["2026-03-02","2026-03-02"]);
+    expect((await service.read(actor(),order.productionOrderId)).lines.map(line=>line.customerWarehouseArrivalDate)).toEqual(["2026-03-02","2026-03-02"]);
     await expect(service.createOrder(actor(),{...request,designStyleNo:`${style}-LATE`},randomUUID())).rejects.toMatchObject({statusCode:409,code:'SHORT_LEAD_APPROVAL_REQUIRED'});
   });
   it("concurrent source confirmations with different keys create one order", async () => {
@@ -575,7 +578,21 @@ run("digital production P01 identities", () => {
     await expect(tx(c=>approvedDate(c,order.productionOrderId,a.lineId,"customer","2026-10-08",2))).rejects.toMatchObject({statusCode:409});
     await expect(tx(c=>approvedDate(c,order.productionOrderId,a.lineId,"factory","2026-10-08",0))).rejects.toMatchObject({statusCode:409});
     expect((await database.query("SELECT count(*)::int n FROM digital_po_date_changes WHERE production_order_id=$1",[order.productionOrderId])).rows[0].n).toBe(count);
-    expect((await database.query("SELECT delivery_date::text date FROM digital_production_po_lines WHERE line_id=$1",[a.lineId])).rows[0].date).toBe("2026-10-10");
+    expect((await database.query("SELECT delivery_date,customer_warehouse_arrival_date::text AS due FROM digital_production_po_lines WHERE line_id=$1",[a.lineId])).rows[0]).toEqual({delivery_date:null,due:"2026-10-11"});
+    expect((await database.query("SELECT old_date::text AS old,new_date::text AS due FROM digital_po_date_changes WHERE line_id=$1 AND date_kind='customer' ORDER BY version",[a.lineId])).rows)
+      .toEqual([{old:null,due:"2026-10-10"},{old:"2026-10-10",due:"2026-10-11"}]);
+  });
+  it("does not promote an unregistered legacy date to a live PO commitment or erase its historical value",async()=>{
+    const legacy=input();
+    const order=await historicalDigitalOrder(database,actor(),{...legacy,lines:legacy.lines.map((line,i)=>i===0?{...line,customerWarehouseArrivalDate:null}:line)});
+    const first=order.lines[0]!;
+    const dates=await new PoCustomerDateService(database).read(actor(),order.productionOrderId);
+    expect(first.customerWarehouseArrivalDate).toBeNull();
+    expect(first).not.toHaveProperty("deliveryDate");
+    expect(dates.customerPoDates[0]).toMatchObject({lineId:first.lineId,date:null,source:"legacy_unregistered"});
+    expect(dates.customerPoDates[0]).not.toHaveProperty("registeredDate");
+    expect(dates.customerPoDates[1]?.date).toBe("2026-10-12");
+    expect((await database.query("SELECT delivery_date::text AS legacy FROM digital_production_po_lines WHERE line_id=$1",[first.lineId])).rows[0].legacy).toBe("2026-10-10");
   });
   it("allows a live director but denies designers and owners; concurrent stale approvals never overwrite a newer PO date",async()=>{
     const manager=randomUUID();await database.query("INSERT INTO app_users(id,display_name) VALUES($1,'TEST director')",[manager]);
