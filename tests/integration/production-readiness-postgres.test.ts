@@ -1406,8 +1406,18 @@ async function originalWarehouseReadiness(db:Pool){
     expect(reopened.factorySource?.accessories.find(item=>item.id===old.id)?.garmentColors).toBe(originalColors);
     const revised=await forms.save(primary,id,{expectedVersion:draft.version,orderVersion:draft.order.version,expectedDevelopmentBasis:draft.developmentBasis,
      document:{...draft.document,remarks:'TEST remark only'}},randomUUID());
-    const published=await forms.publish(primary,id,{expectedVersion:revised.version,orderVersion:revised.order.version,
-     expectedDevelopmentBasis:revised.developmentBasis,expectedReadinessRevision:revised.readiness?.revision,expectedPatternRevision:revised.patternRevision},randomUUID());
+    const operation={kind:'instruction_publish' as const,orderId:id,input:{expectedVersion:revised.version,orderVersion:revised.order.version,
+     expectedDevelopmentBasis:revised.developmentBasis,expectedReadinessRevision:revised.readiness?.revision,expectedPatternRevision:revised.patternRevision}};
+    await expect(forms.publish(primary,id,operation.input,randomUUID())).rejects.toMatchObject({code:'ORDER_TIME_REQUEST_REQUIRED'});
+    const native=new PatternRoomOrderService(own.db,new TodoProjectionService(new TodoService(own.db)),{ordersEnabled:true});
+    const requests=new OrderTimeRequestService(own.db,orderTimeNativeExecutor(own.db,true,native)),check=await requests.check(primary,operation);
+    const handoff=await requests.submit(primary,{operation,fingerprint:check.fingerprint,reason:'TEST 旧制单改备注'},randomUUID());
+    expect(handoff.state).toBe('needs_designer');
+    const designer=own.people['sample-designer']!,design=await requests.read(designer,handoff.requestId);
+    const pending=await requests.resubmit(designer,handoff.requestId,{expectedVersion:design.version,operation:design.operation,fingerprint:design.check.fingerprint,reason:'TEST 原设计师申请'},randomUUID());
+    const manager=own.people['production-management']!,review=await requests.read(manager,pending.requestId);
+    await requests.apply(manager,pending.requestId,{expectedVersion:review.version,fingerprint:review.check.fingerprint,overrides:{},acceptLate:true},randomUUID());
+    const published=await forms.read(primary,id);
     expect(published.publishedVersion).toBe(revised.version);
     const active=(await readWarehouseInstructionDemands(own.db,[id])).get(id);
     expect(active?.demand.rows).toContainEqual(expect.objectContaining({instructionMaterialId:row.id,sourceMaterialId:accessory.materialId,perPiece:'1'}));
