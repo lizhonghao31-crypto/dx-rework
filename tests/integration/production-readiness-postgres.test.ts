@@ -155,6 +155,8 @@ async function originalWarehouseReadiness(db:Pool){
   expect(current.document.accessories).toHaveLength(1);
   expect(current.document.accessories[0]).toMatchObject({materialColor:'银色',consumption:'2'});
   expect(current.document.accessories[0]!.garmentColors.split('、').sort()).toEqual(['白','黑']);
+  expect(current.document.fabrics[0]?.colors).toEqual({});
+  expect(current.document.accessories[0]!.group).toBe('待分类');
   await expect(instruction.save(p.primary,id,{...input,expectedVersion:current.version,expectedPatternRevision:null},randomUUID())).rejects.toMatchObject({code:'INSTRUCTION_CONFLICT'});
 
   const saved=await instruction.save(p.primary,id,{...input,expectedVersion:current.version},randomUUID());
@@ -1396,7 +1398,9 @@ async function originalWarehouseReadiness(db:Pool){
    await own.runtime.run(scene,primary,async()=>{
     const forms=new ProductionInstructionService(own.db,true),before=await forms.read(primary,id);
     const row=before.document.accessories.find(r=>r.name===accessory.name)!;
-    expect(row.group).toBe('待分类');expect(row.garmentColors).toBe('');
+    expect(row.group).toBe('待分类');expect(row.garmentColors).toBe('黑、白');
+    expect(row.materialColor).toBe(accessory.color);
+    expect(before.document.fabrics[0]?.colors).toEqual({});
     const originalColors=[...new Set(before.order.lines.map(line=>line.color))].join('、');
     expect(originalColors).toBe('黑、白');
     const old={...row,group:'车缝' as const,garmentColors:originalColors};

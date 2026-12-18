@@ -61,7 +61,7 @@ export class ProductionInstructionService {
       return {...row,consumption:source.consumption,patternRevision:source.patternRevision};
     })};
   }
-  private async seed(db: Database, order: DigitalOrder, roundNumber?:number,exactVersion?:number,persisted?:InstructionDocument):Promise<{document:InstructionDocument;sourceRound:number|null;sourceVersion?:number;patternRevision?:string|null}> {
+  private async seed(db: Database, order: DigitalOrder, roundNumber?:number,exactVersion?:number):Promise<{document:InstructionDocument;sourceRound:number|null;sourceVersion?:number;patternRevision?:string|null}> {
     const document = initialInstruction(); document.sizes = [...new Set(order.lines.flatMap(line => line.sizes.map(size => size.size)))];
     const row = order.sourceId ? await developmentDocumentRow(db, order.sourceId, roundNumber) : null;
     if (!row || row.status !== "published") return { document, sourceRound: null };
@@ -83,16 +83,12 @@ export class ProductionInstructionService {
     const materialRef=(id:string)=>count.get(id)===1?sourcedInstructionMaterialId(order.productionOrderId,order.sourceId!,id):randomUUID();
     document.fabrics = source.materials.filter(item => item.category !== "辅料").map(item => ({ id: materialRef(item.materialId), name: item.name, part: item.part||item.label, ...(item.color?{sourceColor:item.color}:{}), colors: instructionColorMatch(order.lines,item.garmentColor,item.color), remarks: [item.width, item.weight, item.composition].filter(Boolean).join("／") }));
     const garmentColors=[...new Set(order.lines.map(line=>line.color))];
-    const savedAccessories=new Map(persisted?.accessories.map(item=>[item.id,item]));
     document.accessories=source.materials.filter(item=>item.category==='辅料').map(item=>{
       const linked=usePattern&&count.get(item.materialId)===1;
       const usage=linked&&item.quantityUnit===item.pricingUnit?materialUsage?.(item.materialId,item.quantityUnit??''):undefined;
-      const id=materialRef(item.materialId),prior=savedAccessories.get(id);
-      // A legacy editor copied all distinct colors. Keep its exact original
-      // value on reopening, without inferring that assignment for a new row.
-      const inheritedColors=garmentColors.join("、");
-      const originalColors=garmentColors.length===1||prior?.garmentColors===inheritedColors?inheritedColors:"";
-      return {id,group:"待分类",garmentColors:item.garmentColor||originalColors,
+      // The garment list identifies the scope of one accessory. It does
+      // not assign its material swatch to any of the order's fabric cells.
+      return {id:materialRef(item.materialId),group:"待分类",garmentColors:item.garmentColor?.trim()||garmentColors.join("、"),
         materialColor:item.color,name:item.name,category:"",part:item.part||item.label,specification:item.specification,
         consumption:usePattern?usage?.consumption??'':item.consumption,remarks:"",
         ...(linked?{patternRevision:usage?patternRevision:null}:{})};
@@ -129,7 +125,7 @@ export class ProductionInstructionService {
        ORDER BY version DESC LIMIT 1) AS retained_accessories
       FROM decisions latest LEFT JOIN app_users u ON u.id=latest.actor_id ORDER BY latest.version DESC LIMIT 1`,[id,row?.version??0])).rows[0];
     const draftSeed=!review?.retained_accessories&&latestSource?.document?.materialUsageSource==='published_pattern'&&row&&!selectedVersion&&row.source_round&&draftAccess&&row.published_version!==row.version
-      ?await this.seed(db,order,row.source_round,undefined,row.document):undefined;
+      ?await this.seed(db,order,row.source_round):undefined;
     const seeded = row ? { document: draftSeed?.patternRevision!==undefined?this.applyPatternUsage(row.document,draftSeed.document,row.document):row.document,
       sourceRound: row.source_round,patternRevision:draftSeed?.patternRevision } : draftAccess?await this.seed(db, order):{document:initialInstruction(),sourceRound:null,patternRevision:undefined};
     const name = order.primaryMerchandiserId ? (await db.query("SELECT display_name FROM app_users WHERE id=$1", [order.primaryMerchandiserId])).rows[0]?.display_name ?? null : null;
@@ -153,7 +149,7 @@ export class ProductionInstructionService {
     const technicalTable=!original&&order.sourceId&&latestSourceRound?(await publishedTechnicalArtifact(db,order.sourceId,latestSourceRound))?.artifact.body.baseSizeTable:null;
     // Only the editor may compare with the adopted round. Historical snapshots never receive live defaults.
     const reference=draftAccess&&!selectedVersion&&seeded.sourceRound&&seeded.sourceRound===latestSourceRound&&!sourceComparison
-      ?(row?(draftSeed??await this.seed(db,order,seeded.sourceRound,undefined,row.document)).document:seeded.document):undefined;
+      ?(row?(draftSeed??await this.seed(db,order,seeded.sourceRound)).document:seeded.document):undefined;
     const factorySource=reference&&{fabrics:reference.fabrics,accessories:reference.accessories,composition:reference.composition,comments:reference.comments,process:reference.process};
     return { ...(factorySource?{factorySource}:{}), orderTimeEnabled:await acceptsNewOrderTime(db),...(await readInitialTimelineInput(db,{kind:'order',id})?{timelineSchemaVersion:2 as const}:{}),...(technicalTable?{technicalSizeTable:technicalTable}:{}),...(!original&&await preparationAdoption(db,{kind:'order',id})?{readiness:await new ProductionReadinessService(this.database).read(actor,{kind:'order',id},db)}:{}), metadata:await documentMetadata(db,row), order: original&&selectedVersion?row.order_snapshot:selectedVersion ? {...row.order_snapshot,lines:(row.order_snapshot as DigitalOrder).lines.map(line=>{const current=order.lines.find(l=>l.lineId===line.lineId);return current?{...line,poNumber:current.poNumber,formalStyleNo:current.formalStyleNo,temporaryStyleNo:current.temporaryStyleNo}:line;})} : order, currentOrderVersion:order.version,currentDeliveryDate:order.contractDeliveryDate, document: seeded.document,...(seeded.patternRevision!==undefined?{patternRevision:seeded.patternRevision}:{}), version: row?.version ?? 0,
       publishedVersion: selectedVersion ?? published, isPublishedSnapshot:Boolean(selectedVersion), sourceRound: seeded.sourceRound, latestSourceRound,...(basis?{developmentBasis:basis}:{}), ...(sourceComparison?{sourceComparison}:{}),...(sourceReview?{sourceReview}:{}),
