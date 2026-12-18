@@ -34,6 +34,35 @@ describe("0244 existing Acceptance update", () => {
     }
   });
 
+  it("accepts the installed pre-fix launcher and refuses unknown predecessors", () => {
+    const check = tool.slice(tool.indexOf(" [[ $prior =="), tool.indexOf(" if [[ ! -e $store/$prior.entry"));
+    const probe = (sha: string) => spawnSync("bash", ["-ec", 'prior="$1"\n' + check, "--", sha]).status;
+    expect(probe("265d7a2fb6cbd4c8b553c93b41935b0ade25d9566cd9eaaed8b0c334846c66fd")).toBe(0);
+    expect(probe("0".repeat(64))).not.toBe(0);
+  });
+
+  it("requires both reviewed Vitest blobs and blocks any unreviewed root config", () => {
+    const rules = tool.slice(tool.indexOf("while read -r path;do"), tool.indexOf('[[ $(git_remote rev-parse "$B:scripts/'));
+    const files = ["vitest.config.ts", "vitest.business-chain.config.ts"];
+    const probe = (diff: string, changed = "") => spawnSync("bash", ["-euc",
+      'B=candidate; changes="$1"; changed="$2"; git_remote(){\n' +
+      'if [[ "$2" == "candidate:$changed" ]]; then echo unreviewed; return; fi\n' +
+      'case "$2" in\n' +
+      'candidate:vitest.config.ts) echo c8b16a51c511b32a2a92003817fa02f46c57a578;;\n' +
+      'candidate:vitest.business-chain.config.ts) echo 0f2a817a889f3730c94aa1046a9408d66bccddde;;\n' +
+      '*) return 1;; esac; }\n' + rules, "--", diff, changed,
+    ], { encoding: "utf8" });
+    expect(probe(files.join("\n")).status).toBe(0);
+    for (const file of files) {
+      for (const changed of files) {
+        const rejected = probe(file, changed);
+        expect(rejected.status).not.toBe(0);
+        expect(rejected.stdout).toContain("STOP unreviewed test config");
+      }
+    }
+    expect(probe("vitest.unreviewed.config.ts").status).not.toBe(0);
+  });
+
   it("sets the existing #921 TTL exactly once and rejects a conflicting setting", () => {
     const worker = tool.split("<<'PY'\n")[1].split("\nPY\n")[0];
     execFileSync("python3", ["-IBS", "-c", "import sys,ast;ast.parse(sys.stdin.read(),feature_version=(3,6))"], {input: worker});

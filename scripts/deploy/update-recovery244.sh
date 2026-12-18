@@ -658,7 +658,7 @@ if [[ $mode == install ]];then
  # Only upgrade a known deployed entry. Retain its exact backup.
  prior=$(sha256sum "$entry"|cut -d' ' -f1)
  if cmp -s "$0" "$entry";then echo 'ALREADY INSTALLED dx-acceptance-244';exit 0;fi
- [[ $prior == 9820c1c4d2f6c88356b40828a3ee984f11a0111ffaf72959c0601f9a90858b2b || $prior == 190348c78f7a49fa4a5ee23dc97cd97ec099ffc7936be1cbd093750a39056812 ]]
+ [[ $prior == 265d7a2fb6cbd4c8b553c93b41935b0ade25d9566cd9eaaed8b0c334846c66fd || $prior == 9820c1c4d2f6c88356b40828a3ee984f11a0111ffaf72959c0601f9a90858b2b || $prior == 190348c78f7a49fa4a5ee23dc97cd97ec099ffc7936be1cbd093750a39056812 ]]
  if [[ ! -e $store/$prior.entry ]];then cp -p "$entry" "$store/$prior.entry";fi
  [[ $(sha256sum "$store/$prior.entry" | cut -d" " -f1) == "$prior" ]]
  same_site check "$A" "$old"
@@ -692,6 +692,7 @@ while read -r path;do
   apps/api/src/platform/migration-manifest.json) [[ -n ${added:-} ]] || exit 1;;
   apps/api/src/assets/*|apps/api/src/server.ts|*/.npmrc|*/package.json) echo "STOP runtime change";exit 1;;
   apps/web/src/*|apps/api/src/*|packages/contracts/src/*|packages/ui/src/*|packages/domain/src/*|packages/config/src/*|docs/*|tests/*|scripts/*|.github/*|AGENTS.md|README.md|"") ;;
+  vitest.config.ts|vitest.business-chain.config.ts) [[ $(git_remote rev-parse "$B:vitest.config.ts") == c8b16a51c511b32a2a92003817fa02f46c57a578 && $(git_remote rev-parse "$B:vitest.business-chain.config.ts") == 0f2a817a889f3730c94aa1046a9408d66bccddde ]] || { echo "STOP unreviewed test config"; exit 1; };;
   *) echo "STOP maintenance review required";exit 1;;
  esac
 done <<<"$changes"
