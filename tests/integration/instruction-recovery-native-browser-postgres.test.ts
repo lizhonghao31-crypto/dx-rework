@@ -89,7 +89,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(read.document.factoryNotes?.craftNote).toBe('TEST 评语');expect(read.document.images.some(image=>image.proofOnly&&image.placements?.includes('packing'))).toBe(true);
    expect(read.document.measurements.at(-1)?.name).toBe('TEST 胸围');
    expect(read.document.fabrics.at(-1)?.colors).toEqual(Object.fromEntries(read.order.lines.map(line=>[line.lineId,'TEST 红'])));
-  }catch(error){console.error((await page.locator('body').innerText()).slice(-1200));throw error;}finally{await context.close();}
+  }catch(error){console.error((await page.locator('body').innerText()).slice(-1200));throw error;}finally{await context.unrouteAll({behavior:'wait'});await context.close();}
  });
  it('restores raw unsaved instruction input after real reload and stays without writes beyond the original autosave delay',async()=>{
   const f=h.f,fixture=await prepare(),path='/api/digital-production/orders/'+fixture.orderId+'/instruction',tab=await h.open(f.root.actorId,1165,{},'/ui/digital-production?instruction='+fixture.orderId);
