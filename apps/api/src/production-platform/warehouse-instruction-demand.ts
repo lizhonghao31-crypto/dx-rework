@@ -20,7 +20,7 @@ const uniqueByMaterial=(rows:readonly DevelopmentMaterial[],id:string)=>rows.fil
 const demandSchema=z.object({sourceId:z.uuid(),lines:z.array(z.object({lineId:z.uuid(),pieces:z.number().int().positive()})),tracked:z.array(z.uuid()),
  rows:z.array(z.object({instructionMaterialId:z.uuid(),sourceMaterialId:z.uuid(),supplierId:z.uuid().nullable(),fingerprint:z.string(),unit:z.string(),perPiece:z.string()}))});
 
-function originalMaterialCopyMatches(document:InstructionDocument,inherited:InstructionDocument,id:string,accessory:boolean){
+function originalMaterialCopyMatches(document:InstructionDocument,inherited:InstructionDocument,id:string,accessory:boolean,material:DevelopmentMaterial,order:DigitalOrder){
  const rows=accessory?document.accessories:document.fabrics,seed=accessory?inherited.accessories:inherited.fabrics;
  const exact=rows.filter(row=>row.id===id),original=seed.filter(row=>row.id===id);
  // PostgreSQL JSON key ordering need not match a fresh TypeScript object.
@@ -28,7 +28,16 @@ function originalMaterialCopyMatches(document:InstructionDocument,inherited:Inst
   [value.name,value.part,Object.entries(value.colors).sort(([a],[b])=>a.localeCompare(b)),value.remarks]:
   // Sewing and packing are presentation groups on the same stable accessory.
   [value.name,value.part,value.garmentColors,value.materialColor,value.category,value.specification,value.consumption,value.remarks]);
- return exact.length===1&&original.length===1&&JSON.stringify(canonical(exact[0]!))===JSON.stringify(canonical(original[0]!));
+ if(exact.length!==1||original.length!==1)return false;
+ const saved=JSON.stringify(canonical(exact[0]!)),current=original[0]!;
+ if(saved===JSON.stringify(canonical(current)))return true;
+ // Before the factory editor, a whole-order row used the original label
+ // and the distinct order colors in PO order. Match that entire projection,
+ // never a subset, a fuzzy color or a different material/consumption.
+ const legacy='colors' in current
+  ?{...current,part:material.label,colors:Object.fromEntries(order.lines.map(line=>[line.lineId,material.color]))}
+  :{...current,part:material.label,garmentColors:[...new Set(order.lines.map(line=>line.color))].join('、')};
+ return saved===JSON.stringify(canonical(legacy));
 }
 
 /** Called inside the existing instruction publish transaction. Capture only
@@ -58,7 +67,7 @@ export function captureWarehouseInstructionDemand({order,round,document,inherite
   const instructionMaterialId=sourcedInstructionMaterialId(order.productionOrderId,order.sourceId!,row[0]);
   const linked=inherited.accessories.find(accessory=>accessory.id===instructionMaterialId);
   if(linked?.patternRevision!==undefined&&(linked.patternRevision!==`${artifact.artifactSetId}:${artifact.version}`||linked.consumption!==use[0]!.consumption))return [];
-  if(!originalMaterialCopyMatches(document,inherited,instructionMaterialId,row[1]==='辅料'))return [];
+  if(!originalMaterialCopyMatches(document,inherited,instructionMaterialId,row[1]==='辅料',matches[0]!,order))return [];
   return [{instructionMaterialId,sourceMaterialId:row[0],supplierId:matches[0]!.supplierReference?.supplierId??null,
    fingerprint:preparationHash(row),unit:use[0]!.unit,perPiece:use[0]!.consumption}];
  });

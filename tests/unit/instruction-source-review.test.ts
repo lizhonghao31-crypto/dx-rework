@@ -77,3 +77,25 @@ it('removes only the selected placement of a shared proof image and preserves hi
  expect(prunePositions({...doc,images:next}).images.map(im=>im.attachmentId)).toEqual([b]);
  expect(doc.images[0]?.placements).toEqual([position,'tag']);
 });
+
+import {captureWarehouseInstructionDemand,sourcedInstructionMaterialId} from '../../apps/api/src/production-platform/warehouse-instruction-demand.js';
+it('keeps exact legacy whole-order demand across a multi-color republication without accepting arbitrary substitutions',()=>{
+ type Input=Parameters<typeof captureWarehouseInstructionDemand>[0];
+ const productionOrderId=randomUUID(),sourceId=randomUUID(),materialId=randomUUID(),id=sourcedInstructionMaterialId(productionOrderId,sourceId,materialId);
+ const order={productionOrderId,sourceId,lines:['红','蓝','红'].map(color=>({lineId:randomUUID(),color,sizes:[{size:'M',quantity:2}]}))} as Input['order'];
+ const material={materialId,category:'辅料',name:'纽扣',label:'原标记',part:'前襟',quantity:'10',color:'白',specification:'',supplier:''} as Input['materials'][number];
+ const artifact={sourceId,roundNumber:1,scopeRef:'整款',status:'published',body:{consumptionRows:[{materialId,unit:'粒',consumption:'2'}]}} as Input['artifact'];
+ const row={id,group:'待分类' as const,name:material.name,part:'前襟',garmentColors:'',materialColor:'白',category:'',specification:'',consumption:'2',remarks:''};
+ const inherited={...initialInstruction(),accessories:[row]};
+ const check=(garmentColors:string,consumption='2',part='原标记')=>captureWarehouseInstructionDemand({order,round:1,inherited,document:{...inherited,accessories:[{...row,group:'包装',garmentColors,part,consumption}]},materials:[material],artifact})!.rows;
+ expect(check('红、蓝')).toHaveLength(1);
+ expect(check('','2','前襟')).toHaveLength(1);
+ expect(check('红')).toHaveLength(0);expect(check('红、蓝','4')).toHaveLength(0);expect(check('红、蓝','2','后背')).toHaveLength(0);
+});
+it('keeps a newly uploaded proof back image off the front and removes its old position on replacement',()=>{
+ const id=randomUUID(),next=randomUUID(),image={attachmentId:id,kind:'款图' as const,description:'',proofOnly:true as const};
+ const saved=setPosition([image],{kind:'款图',position:'back'},id);
+ expect(saved[0]?.placements).toEqual(['back']);
+ const replaced=setPosition([...saved,{...image,attachmentId:next}],{kind:'款图',position:'back',replace:id},next);
+ expect(replaced).toEqual([{...image,attachmentId:next,placements:['back']}]);
+});

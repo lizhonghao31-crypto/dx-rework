@@ -37,6 +37,16 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const f=h.f,fixture=await prepare(),path='/api/digital-production/orders/'+fixture.orderId+'/instruction';
   const {page,context}=await h.open(fixture.before.order.primaryMerchandiserId!,1165,{},'/ui/digital-production?instruction='+fixture.orderId);
   try{
+   await context.route('**/instruction/attachments/*',async route=>{
+    if(route.request().method()!=='GET')return route.continue();
+    const response=await route.fetch({maxRedirects:0});
+    expect(response.status()).toBe(302);
+    const target=new URL(response.headers().location!);
+    expect(target.origin).toBe('https://private.example.test');
+    const key=decodeURIComponent(target.pathname.slice(1));
+    expect(f.storage.signed.some(g=>g.method==='GET'&&g.objectKey===key)).toBe(true);
+    await route.fulfill({status:200,contentType:f.storage.objects.get(key)!.mimeType,body:Buffer.from(f.storage.objectBytes.get(key)!)});
+   });
    await context.route('https://private.example.test/**',async route=>{
     const request=route.request();
     if(request.method()!=='POST')return route.abort();
@@ -69,6 +79,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await pick('A4 核对稿');const frame=page.frameLocator('iframe[title="工厂制单核对稿"]');
    await frame.locator('section[data-name="主单"]').first().waitFor();
    expect(await frame.locator('section[data-name="订购辅料"]').innerText()).toContain('TEST 吊牌');
+   expect(await frame.locator('section[data-name="订购辅料"] img').first().evaluate(async el=>{const image=el as HTMLImageElement;await image.decode();return image.naturalWidth;})).toBe(20);
    await frame.locator('section[data-name="主单"]').first().screenshot({path:join(h.evidence,'factory-main.png')});
    await page.getByRole('dialog',{name:'A4 核对稿'}).getByRole('button',{name:'关闭'}).click();
    await page.reload();await open();await pick('订购辅料');

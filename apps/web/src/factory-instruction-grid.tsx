@@ -62,7 +62,7 @@ export function Grid({rows,headers,edit,disabled,prefix}:{rows:Row[];headers:str
 type Picture=Doc['images'][number];
 export type Target={position:string;kind:Picture['kind'];replace?:string|undefined};
 export function positionImages(images:Doc['images'],position:string){
- return images.filter(image=>image.placements?.includes(position)||(!image.placements&&position==='front'&&image.kind==='款图'));
+ return images.filter(image=>image.placements?.includes(position)||(!image.proofOnly&&!image.placements&&position==='front'&&image.kind==='款图'));
 }
 export function prunePositions(doc:Doc):Doc {
  const rows=new Set([...doc.fabrics.map(r=>'fabric:'+r.id),...doc.accessories.map(r=>'accessory:'+r.id)]);
@@ -76,7 +76,7 @@ export function prunePositions(doc:Doc):Doc {
 }
 export function setPosition(images:Doc['images'],target:Target,id?:string):Doc['images']{
  return images.flatMap(image=>{
-  const positions=new Set(image.placements??(image.kind==='款图'?['front']:[]));
+  const positions=new Set(image.placements??(!image.proofOnly&&image.kind==='款图'?['front']:[]));
   if(image.attachmentId===id)positions.add(target.position);
   else if(image.attachmentId===target.replace)positions.delete(target.position);
   else return [image];
