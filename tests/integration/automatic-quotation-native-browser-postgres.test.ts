@@ -1730,6 +1730,9 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
     await d.page.reload();
     await customerArea.locator(':scope > summary').click();
     const zeroInput=d.page.getByLabel('不含税价（元/件）',{exact:true});
+    expect(await zeroInput.inputValue()).toBe('');
+    expect(await tax.inputValue()).toBe('13');
+    expect(await d.page.getByLabel('确认依据',{exact:true}).inputValue()).toBe('');
     await zeroInput.focus();await zeroInput.fill('7.5');
     expect(await zeroInput.inputValue()).toBe('7.5');
     await d.page.getByText('成本为零，报价倍率无法计算。',{exact:true}).waitFor();

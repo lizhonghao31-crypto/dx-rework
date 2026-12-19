@@ -109,7 +109,7 @@ export function QuotationWorkbenchPricing({path,quoteId,version,refresh,disabled
     {current.reviews.map(review=><p key={review.reviewId}>{rowNames.get(review.rowId)} · {review.status==='returned'?'待修改':'待复核'} · {review.reason}</p>)}
     {current.saved&&<p>已保存测算 · 报价 v{current.saved.version} · 测算不等于客户确认</p>}
     {notice}
-    <QuotationPriceForm {...direct} cost={current.unitCost} initial={proposal??undefined} record={costChanged||current.recalculation?undefined:current.saved?.record}
+    <QuotationPriceForm {...direct} cost={current.unitCost} initial={proposal??undefined} initialTax={current.recalculation?.tax} record={costChanged||current.recalculation?undefined:current.saved?.record}
      disabled={unavailable} canConfirm={direct.canConfirm&&!!current.readiness?.canConfirm&&current.confirmation==='joint_release_ready'}
      {...(current.confirmation==='joint_release_ready'?{onSave:save}:{})}/>
     {recentSave&&<p role="status">已保存报价测算，尚未记录客户确认。</p>}

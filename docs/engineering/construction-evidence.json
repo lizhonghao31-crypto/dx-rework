@@ -1,32 +1,32 @@
 {
   "version": 1,
   "base": "01f43a469e456e41ae89c9027656df2fbb7a0bc5",
-  "sourceFingerprint": "d04baf0e4bfef0bb103b2f0f963220f76b60fa413c55527aa59ee454253610d2",
+  "sourceFingerprint": "210f3fb9b6d91a93f292375252b66e6a392caa8c27796fdf957fa353cd6809bf",
   "risk": "full",
   "checks": [
     {
-      "id": "oldbasis",
+      "id": "taxreading",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts -t S02\\ \\|supplements\\ a\\ published\\ material\\ unit\\|explains\\ a\\ current\\ published\\ unit\\ mismatch --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s02/oldbasis.json",
-      "testedHead": "f07c20362225c219f25ac535d1083d50733b6c88",
-      "sourceFingerprint": "d04baf0e4bfef0bb103b2f0f963220f76b60fa413c55527aa59ee454253610d2",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts -t edits\\ original\\ source\\ prices\\|S02\\ retains\\ an\\ authorized\\|S02\\ updates\\ both\\ estimates --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s02/taxreading.json",
+      "testedHead": "0a934b73dae5e0ba46faaf47435bd74ff57607b6",
+      "sourceFingerprint": "210f3fb9b6d91a93f292375252b66e6a392caa8c27796fdf957fa353cd6809bf",
       "cwd": "/workspace/v2/s02/src",
-      "startedAt": "2026-12-19T21:53:20.410Z",
-      "endedAt": "2026-12-19T21:54:00.586Z",
+      "startedAt": "2026-12-19T22:07:56.442Z",
+      "endedAt": "2026-12-19T22:08:46.810Z",
       "exitCode": 0,
-      "passed": 8,
+      "passed": 5,
       "failed": 0,
-      "skipped": 17,
-      "log": "/workspace/v2/s02/oldbasis.log",
-      "logSha256": "975cd2e4634cd73405644e4c24dd29d94b17e1b57d8918cab52d0868f4e565a0",
+      "skipped": 20,
+      "log": "/workspace/v2/s02/taxreading.log",
+      "logSha256": "acb790ef1f9ffe12f257c92e048afc6322076f2b010834298a8720c1a8d4c5d5",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "fa13506a8f0330163b7c91440fe7f4c721c1d79f1ab1aecc450ef9d738325f49"
+          "sha256": "480956296eecfa523545fe9797ba53a26a7783af4ec3300c3031b6120221a3b6"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。旧材料按原单位订价、真实换单位及换供应商、失效价和原客户确认。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原报价页保留真实确认的税率。零成本不填入旧价和凭据，允许手填单价。含未存、直接填价、倍率及旧依据。"
     }
   ],
   "rules": [
@@ -56,6 +56,7 @@
         "apps/api/src/production-platform/quotation-pricing-recalculation.ts",
         "apps/api/src/production-platform/quotation-service.ts",
         "apps/api/src/production-platform/quotation-workbench.ts",
+        "apps/web/src/quotation-price-form.tsx",
         "apps/web/src/quotation-workbench-pricing.tsx",
         "packages/contracts/src/digital-quotation.ts",
         "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
@@ -63,7 +64,7 @@
         "tests/unit/quotation-pricing-recalculation.test.ts"
       ],
       "checks": [
-        "oldbasis"
+        "taxreading"
       ],
       "newTests": [
         "tests/integration/automatic-quotation-native-browser-postgres.test.ts",

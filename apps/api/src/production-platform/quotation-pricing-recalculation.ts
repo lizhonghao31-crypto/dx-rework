@@ -30,13 +30,20 @@ export function estimateAtCurrentCost(cost:string|null,prior:Evidence):Quotation
  return calculateQuotationPricing(cost,proposal).status==='calculated'?proposal:null;
 }
 
+// A true zero or missing cost has no new multiplier. A verified tax choice
+// still applies to manual entry, without copying a former sale or its evidence.
+function proposedPricing(cost:string|null,prior:Evidence){
+ const input=estimateAtCurrentCost(cost,prior),tax=prior.input.tax;
+ return {recalculation:{input,...(!input&&tax?{tax:{basis:tax.basis,rate:tax.rate}}:{})}};
+}
+
 export async function readPricingProposal(db:Pick<PoolClient,'query'>,
  quote:{quote_id:string;version:number;confirmed_version?:number|null},cost:string|null,draft:Draft|undefined){
  if(draft?.quote_version===quote.version)return {};
  const version=quote.confirmed_version;
  if(draft&&(!version||draft.quote_version>version)){
   const parsed=QuotationPricingInputSchema.safeParse(draft.pricing.input);
-  return {recalculation:{input:parsed.success?estimateAtCurrentCost(cost,{input:parsed.data,cost:draft.pricing.cost??null}):null}};
+  return parsed.success?proposedPricing(cost,{input:parsed.data,cost:draft.pricing.cost??null}):{recalculation:{input:null}};
  }
  if(!version||version>=quote.version)return {};
  const {rows:[row]}=await db.query(`SELECT confirmation,to_jsonb(v)->'workbench_pricing' AS pricing
@@ -51,5 +58,5 @@ export async function readPricingProposal(db:Pick<PoolClient,'query'>,
  if(record?.amountScope!=='per_piece'||record.taxBasis!==basis||!validAmount(record.customerConfirmedTotal)
    ||!selected||quotationExact(record.customerConfirmedTotal)!==quotationExact(selected)
    ||!proof.customerUnitPrice||quotationExact(proof.customerUnitPrice)!==quotationExact(prior.customerUnitPrice))return pending;
- return {recalculation:{input:estimateAtCurrentCost(cost,prior)}};
+ return proposedPricing(cost,prior);
 }
