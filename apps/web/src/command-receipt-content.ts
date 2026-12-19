@@ -39,7 +39,7 @@ export function instructionCommandMatches(value: InstructionSheet, before: Instr
         || value.sourceReview?.sourceVersion !== input.sourceVersion
         || value.sourceReview?.instructionVersion !== value.version
         || !sameReceiptContent(value.sourceReview.decisions, input.decisions)) return false;
-      const expected = applyInstructionSourceReview(input.document, comparison.proposed, input.decisions, comparison.before);
+      const expected = applyInstructionSourceReview(input.document, comparison.proposed, input.decisions, comparison.before, before.productionFieldsLocked);
       // The shared review function may generate fresh measurement row IDs for
       // collisions. Check their ordered substantive values, not random UUIDs.
       const facts = (document: typeof expected) => input.decisions.some(item => item.group === 'measurements' && item.action === 'adopt')

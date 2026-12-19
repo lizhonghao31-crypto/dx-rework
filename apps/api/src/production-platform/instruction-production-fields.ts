@@ -22,8 +22,10 @@ const sizes=(doc:Sizes)=>[doc.unit,doc.sizes,doc.measurements.map(row=>
 
 // Preserve the existing authorized bulk-only special step. It never
 // substitutes for, removes or reorders an original step.
-function bulkAppend(doc:Doc,base:Doc){
- const prior=base.craftSteps??[],next=doc.craftSteps??[];
+export function bulkAppend(doc:Doc,base:Doc){
+ const prior=base.craftSteps??(base.secondaryCraft==='印花'?[{craftKind:'printing',sequence:1}]:
+  base.secondaryCraft==='绣花'?[{craftKind:'embroidery',sequence:1}]:base.secondaryCraft==='印绣花'?
+   [{craftKind:'embroidery',sequence:1},{craftKind:'printing',sequence:2}]:[]),next=doc.craftSteps??[];
  return doc.process===base.process&&doc.secondaryCraft==='特殊工艺'&&next.length>prior.length&&
   (prior.length>0||base.secondaryCraft==='无')&&equal(next.slice(0,prior.length),prior)&&
   next.slice(prior.length).every(step=>step.craftKind==='special'&&step.specialCraft);
@@ -46,20 +48,6 @@ export function assertInstructionEdit(sheet:InstructionSheet,doc:Doc,admin=false
  if(sheet.sourceRound===null&&!equal(directSpecs(doc),directSpecs(sheet.document)))reject('交接规格');
  if(!equal(materials(doc),materials(sheet.document)))reject('面辅料和单耗');
  if(!sheet.legacyManualSizes&&!equal(sizes(doc),sizes(sheet.document))&&!(sheet.technicalSizeTable&&equal(sizes(doc),sizes(sheet.technicalSizeTable))))reject('技术尺寸');
-}
-
-// A review may preserve annotations and layout, never a conflicting technical
-// requirement. Only the server's current proposed rows can supply new values.
-export function adoptProductionFields(doc:Doc,source:Doc,groups:readonly InstructionSourceGroup[]){
- if(groups.includes('fabrics'))doc.fabrics=source.fabrics.map(row=>{
-  const local=doc.fabrics.find(old=>old.id===row.id);
-  return local?{...row,remarks:local.remarks}:row;
- });
- if(groups.includes('accessories'))doc.accessories=source.accessories.map(row=>{
-  const local=doc.accessories.find(old=>old.id===row.id);
-  return local?{...row,remarks:local.remarks,group:local.group}:row;
- });
- if(groups.includes('measurements'))doc.measurements=source.measurements;
 }
 
 export function assertInstructionRelease(doc:Doc,source:Doc,technical:InstructionSheet['technicalSizeTable'],previous?:Doc,admin=false){

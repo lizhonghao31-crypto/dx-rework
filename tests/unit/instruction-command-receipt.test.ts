@@ -50,3 +50,15 @@ describe('instruction acknowledgements belong to the frozen action', () => {
     expect(instructionCommandMatches({...sheet(),dateRequests:null} as unknown as InstructionSheet,sheet(),'/date-requests','POST',{})).toBe(false);
   });
 });
+
+it('S01 accepts the server-adopted technical values and rejects retained local overrides',()=>{
+ const before=sheet();before.productionFieldsLocked=true;
+ const point={id:id(4),name:'袖长',values:['40'],method:'原量法',tolerance:'1'};
+ before.document={...before.document,sizes:['M'],measurements:[point,{...point,id:id(5),name:'本地加行'}]};
+ const proposed={...before.document,measurements:[{...point,id:id(6),method:'新量法',tolerance:'0.5'}]};
+ before.sourceComparison={sourceRound:2,sourceVersion:9,before:before.document,proposed,groups:['measurements']};
+ const body={expectedVersion:4,orderVersion:3,sourceRound:2,sourceVersion:9,document:before.document,decisions:[{group:'measurements',action:'adopt'}]};
+ const good={...before,version:5,sourceRound:2,document:proposed,sourceReview:{sourceRound:2,sourceVersion:9,instructionVersion:5,decisions:body.decisions,reviewedAt:'2026-10-20T00:00:00Z',reviewedBy:'TEST'}} as InstructionSheet;
+ expect(instructionCommandMatches(good,before,'/source-review','POST',body)).toBe(true);
+ expect(instructionCommandMatches({...good,document:before.document},before,'/source-review','POST',body)).toBe(false);
+});

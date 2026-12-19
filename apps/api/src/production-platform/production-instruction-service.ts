@@ -1,4 +1,4 @@
-import {productionDifferences,adoptProductionFields,assertInstructionEdit,assertInstructionRelease} from './instruction-production-fields.js';
+import {bulkAppend,productionDifferences,assertInstructionEdit,assertInstructionRelease} from './instruction-production-fields.js';
 import {annexBasis,annexView,canReadAnnexContacts} from './instruction-annex.js';
 import {instructionSaveReceipt} from './instruction-command-receipts.js';
 import {assembleQuotation,instructionPatternUsages} from './quotation-assembly.js';
@@ -118,6 +118,17 @@ export class ProductionInstructionService {
     await db.query("INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state) VALUES($1,$2,$3,$4,'digital_instruction',$5,$6)",
       [randomUUID(),actor.requestId,actor.actorId,action,id,JSON.stringify({...basis,instructionVersion})]);
   }
+  // Check the actual authorization of the stored route, independently of
+  // whoever later opens the workbook or updates a note.
+  private async hasBulkAppend(db:Database,id:string,round:number,doc:InstructionDocument){
+    if(!doc.craftSteps?.some(step=>step.craftKind==='special'))return false;
+    return Boolean((await db.query(`SELECT 1 FROM digital_instruction_documents d JOIN digital_instruction_versions v
+      ON v.production_order_id=d.production_order_id AND v.version=d.published_version
+      WHERE d.production_order_id=$1 AND v.source_round=$2 AND v.document->'craftSteps'=$3::jsonb
+      UNION ALL SELECT 1 FROM audit_events WHERE entity_type='digital_instruction' AND entity_id=$1::text
+       AND action='instruction_bulk_craft_append' AND after_state->>'round'=$2::text AND after_state->'steps'=$3::jsonb LIMIT 1`,
+      [id,round,JSON.stringify(doc.craftSteps)])).rowCount);
+  }
   async read(actor: TrustedActorContext, id: string, db: Database = this.database, version?: number,original=false): Promise<InstructionSheet> {
     const { order, editable } = await this.order(db, actor, id);
     const cutStarted = await this.cutStarted(db, id);
@@ -165,7 +176,8 @@ export class ProductionInstructionService {
     // Before this guard, same-round drafts could contain local overrides.
     // Reuse source review to repair them without touching frozen releases.
     if(row&&reference&&row.version!==published&&latestSourceRound){
-      const groups=productionDifferences(seeded.document,reference,isRootActor(actor));
+      const allowed=bulkAppend(seeded.document,reference)&&await this.hasBulkAppend(db,id,latestSourceRound,seeded.document);
+      const groups=productionDifferences(seeded.document,reference,allowed);
       if(groups.length)sourceComparison={sourceRound:latestSourceRound,sourceVersion:latestSource.version,before:seeded.document,proposed:reference,groups};
     }
     const factorySource=reference&&{fabrics:reference.fabrics,accessories:reference.accessories,composition:reference.composition,comments:reference.comments,process:reference.process};
@@ -187,6 +199,7 @@ export class ProductionInstructionService {
       // Historic direct orders may have no development or technical system.
       // Root retains the existing instruction-backed handover for those orders.
       productionFieldsLocked:seeded.sourceRound!==null||!isRootActor(actor),
+      ...(draftAccess&&!selectedVersion&&seeded.sourceRound&&isRootActor(actor)&&!sourceComparison?{canAppendBulkSpecial:true as const}:{}),
       legacyManualSizes:!order.sourceId&&!adoption&&!technicalTable&&!published,
       canEdit: draftAccess && !version && (Boolean(row) || this.creationEnabled), cutStarted, merchandiserName: name,
       ...dates, printedBy: (await db.query("SELECT display_name FROM app_users WHERE id=$1",[actor.actorId])).rows[0]?.display_name ?? "" };
@@ -260,13 +273,19 @@ export class ProductionInstructionService {
       if(current.version===0&&order.sourceId&&input.sourceRound===undefined)fail("首次保存请确认采用的开发轮次");
       if(current.version===0&&input.sourceRound!==undefined&&input.sourceRound!==current.sourceRound)fail("开发资料已更新，请重新读取初始制单后核对");
       if(input.expectedPatternRevision!==undefined&&input.expectedPatternRevision!==current.patternRevision)fail('纸样成果已更新，请重新读取制单后核对');
-      assertInstructionEdit(current,input.document,isRootActor(actor));
+      assertInstructionEdit(current,input.document,current.canAppendBulkSpecial);
       const document=this.applyPatternUsage(input.document,current.document,current.document);
       await this.assertConvertedFabricScope(db,order,document,current.sourceRound);
       await validateSpecialCraftChoices(db,input.document.craftSteps??[],current.document.craftSteps??[],'bulk');
       await this.bindImages(db,actor,order,document);
       await db.query(`INSERT INTO digital_instruction_documents(production_order_id,version,order_version,document,source_round,updated_by) VALUES($1,1,$2,$3,$4,$5)
         ON CONFLICT(production_order_id) DO UPDATE SET version=digital_instruction_documents.version+1,order_version=EXCLUDED.order_version,document=EXCLUDED.document,source_round=EXCLUDED.source_round,updated_by=EXCLUDED.updated_by,updated_at=CURRENT_TIMESTAMP`, [id,order.version,JSON.stringify(document),current.sourceRound,actor.actorId]);
+      if(current.canAppendBulkSpecial&&bulkAppend(document,current.document)){
+        await db.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,before_state,after_state)
+          VALUES($1,$2,$3,'instruction_bulk_craft_append','digital_instruction',$4,$5,$6)`,
+          [randomUUID(),actor.requestId,actor.actorId,id,JSON.stringify({steps:current.document.craftSteps}),
+           JSON.stringify({version:current.version+1,round:current.sourceRound,steps:document.craftSteps})]);
+      }
       if(!current.version&&current.developmentBasis){
         const basis=await this.latestBoardSourceBasis(db,order);
         if(basis)await this.recordDevelopmentBasis(db,actor,id,'instruction_board_basis_bound',basis,1);
@@ -286,8 +305,7 @@ export class ProductionInstructionService {
       assertInstructionEdit(current,input.document);
       if(input.decisions.some(item=>item.action==='retain'&&item.group!=='comments'&&item.group!=='images'))fail('生产资料须采用原岗位有效版本');
       let document:InstructionDocument;
-      try{document=applyInstructionSourceReview(this.applyPatternUsage(input.document,current.document,current.document),comparison.proposed,input.decisions,comparison.before);}catch{return fail("核对后的资料超出制单限制或尺码不一致，请调整后重试");}
-      adoptProductionFields(document,comparison.proposed,comparison.groups);
+      try{document=applyInstructionSourceReview(this.applyPatternUsage(input.document,current.document,current.document),comparison.proposed,input.decisions,comparison.before,current.productionFieldsLocked);}catch{return fail("核对后的资料超出制单限制或尺码不一致，请调整后重试");}
       await this.assertConvertedFabricScope(db,order,document,comparison.sourceRound);
       await validateSpecialCraftChoices(db,document.craftSteps??[],current.document.craftSteps??[],'bulk');
       await this.bindImages(db,actor,order,document);
@@ -311,7 +329,8 @@ export class ProductionInstructionService {
       if(originalCraftSource&&current.document.craftSteps?.some(step=>step.craftKind==='special'))await validateSpecialCraftChoices(db,current.document.craftSteps??[],[...(previous?.craftSteps??[]),...(originalCraftSource.document.craftSteps??[])],'bulk');
       if(current.sourceRound!==current.latestSourceRound||current.sourceComparison)fail("开发单有新资料，请逐项核对采用或保留后发布");
       const basis=current.developmentBasis?await this.latestBoardSourceBasis(db,order):undefined;
-      if(originalCraftSource?.sourceRound)assertInstructionRelease(current.document,originalCraftSource.document,current.technicalSizeTable,previous,isRootActor(actor));
+      if(originalCraftSource?.sourceRound)assertInstructionRelease(current.document,originalCraftSource.document,current.technicalSizeTable,previous,
+        bulkAppend(current.document,originalCraftSource.document)&&await this.hasBulkAppend(db,id,originalCraftSource.sourceRound,current.document));
       const readiness=await productionReadiness(db,id);
       let warehouseDemand:ReturnType<typeof captureWarehouseInstructionDemand>=null;
       if(readiness.adoption){if(input.expectedReadinessRevision!==readiness.revision)fail('产前依据已变化，请刷新并核对当前有效资料');if(readiness.finalReasons.length)fail(readiness.finalReasons.join('；'));

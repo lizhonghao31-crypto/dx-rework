@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {expect,it} from 'vitest';
-import {initialInstruction,type InstructionDocument,type InstructionSheet} from '@dx-rework/contracts/production-instruction';
-import {assertInstructionEdit,assertInstructionRelease,adoptProductionFields,productionDifferences} from '../../apps/api/src/production-platform/instruction-production-fields.js';
+import {applyInstructionSourceReview,initialInstruction,type InstructionDocument,type InstructionSheet} from '@dx-rework/contracts/production-instruction';
+import {assertInstructionEdit,assertInstructionRelease,productionDifferences} from '../../apps/api/src/production-platform/instruction-production-fields.js';
 
 function sample(){
  const doc=initialInstruction();
@@ -44,9 +44,9 @@ it('S01 reuses only local notes tied to the same original material and discards 
  original.accessories[1]!.id=randomUUID();
  const groups=productionDifferences(draft,original);
  expect(groups).toEqual(['accessories']);
- adoptProductionFields(draft,original,groups);
- expect(draft.accessories.map(x=>[x.remarks,x.consumption])).toEqual([['同一行','3'],['','3']]);
- assertInstructionRelease(draft,original,undefined);
+ const reviewed=applyInstructionSourceReview(draft,original,groups.map(group=>({group,action:'adopt'})),draft,true);
+ expect(reviewed.accessories.map(x=>[x.remarks,x.consumption])).toEqual([['同一行','3'],['','3']]);
+ assertInstructionRelease(reviewed,original,undefined);
 });
 
 it('S01 keeps direct-order specifications distinct from free notes and rejects an ordinary bulk craft change',()=>{

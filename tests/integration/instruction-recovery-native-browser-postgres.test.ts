@@ -1,3 +1,4 @@
+import {SpecialCraftLibraryService} from '../../apps/api/src/production-platform/special-craft-library.js';
 import {FactorySheets} from '../../apps/web/src/factory-instruction-preview.js';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
@@ -76,6 +77,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await button.waitFor();await notices(page);await button.click();
    };
    const book=page.locator('.factory-book'),pick=(name:string)=>book.getByRole('button',{name,exact:true}).click();
+   expect(await page.getByLabel('大货工艺特殊工艺').count()).toBe(0);
    await open();await pick('尺寸');
    const original=before.document.measurements[0]!;
    expect(original.values[0]).toBeTruthy();
@@ -109,6 +111,32 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await size.innerText()).not.toContain('999');
    expect((await read()).document.measurements).toEqual(before.document.measurements);
   }finally{await context.unrouteAll({behavior:'wait'});await context.close();}
+ });
+ it('S01 preserves the original Root bulk-only append entry and keeps the adopted steps immutable',async()=>{
+  const f=h.f,definition={minutes:30,calendar:'continuous',reminder:{enabled:false,percent:70}};
+  const choice=await new SpecialCraftLibraryService(h.db).save(f.root,{id:null,expectedVersion:0,
+   definition:{name:'TEST 附加压花',enabled:true,development:definition,bulk:definition}},randomUUID());
+  const {before,orderId,scene,service}=await prepare();
+  const tab=await h.open(f.root.actorId,1165,{},'/ui/digital-production?instruction='+orderId);
+  try{
+   const page=tab.page;
+   const select=page.getByLabel('大货工艺特殊工艺',{exact:true});
+   await select.waitFor({timeout:15000});await notices(page);
+   const save=page.waitForResponse(r=>r.url().endsWith('/instruction')&&r.request().method()==='PUT'&&!!r.request().postData()?.includes(choice.id));
+   await select.selectOption(choice.id);
+   const response=await save;
+   expect(response.ok(),await response.text()).toBe(true);
+   await page.reload();await select.waitFor();await notices(page);
+   const route=page.getByRole('group',{name:'大货工艺',exact:true});
+   expect(await route.innerText()).toContain('TEST 附加压花');
+   expect(await route.getByRole('button').count()).toBe(0);
+   expect(await route.getByRole('checkbox').count()).toBe(0);
+   const current=await f.runtime.run(scene,f.root,()=>service.read(f.people.merchandiser!,orderId));
+   expect(current.sourceComparison).toBeUndefined();
+   expect(current.canAppendBulkSpecial).toBeUndefined();
+   expect(current.document.craftSteps?.at(-1)?.specialCraft).toEqual(choice);
+   expect(current.document.craftSteps?.slice(0,-1)).toEqual(before.document.craftSteps??[]);
+  }finally{await tab.close();}
  });
  it('09-G2 reads the approved PO split in the tenth sheet and keeps the original release independent',async()=>{
   const fixture=await prepare(),{before,service,orderId,scene}=fixture;
