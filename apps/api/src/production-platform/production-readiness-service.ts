@@ -304,7 +304,7 @@ export class ProductionReadinessService{
      invested:row.purchase.invested,pending:active.balance.procurementRemaining};
    }):[];
   const prior=orderId&&handover&&(a.merch||a.designer||a.leader||a.warehouse)
-   ?await readPriorPurchases(db,orderId,a.history,handover,businessNow().toISOString()):[];
+   ?await readPriorPurchases(db,orderId,a.history,handover,asOf):[];
   return {...(progress.length?{purchaseProgress:progress}:{}),...(prior.length?{priorPurchases:prior}:{}),...(warehouseFacts?{warehouseReceiptFacts:warehouseFacts}:{}),...(cutover?{warehouseReceiptCutover:{mode:cutover.mode,generation:cutover.generation}}:{}),...(candidates.length?{preorderApplicabilityCandidates:candidates}:{}),...(reminder?{materialInvestmentReminder:{...reminder,canClose:writable&&!reminder.termination&&reminder.enabled
    &&reminder.status!=='waiting'&&(a.merch||root)}}:{}),...(canRecordInstructionHandover?{orderInstructionVersion:orderInstruction?.version??null}:{}),sourceIsPreorderDraft:sourceIsPreorderDraft===true,sourceDocumentVersion:sourceDocument?.version??null,lines:a.context.lines.map(l=>({lineId:l.line_id,color:l.color,poNumber:l.po_number,orderQuantity:l.order_quantity})),resource,orderId,sourceId:a.context.sourceId,enrolled,ruleVersion:enrolled?PREPARATION_RULE_VERSION:null,revision,facts:a.facts,history:a.history,canRecord,responsibility:a.responsibility,canAssign:writable&&a.leader,
    canDeliverInstruction:false,canAcknowledgeAdoption:writable&&!enrolled&&Boolean(orderId)&&(a.merch||root),canAdopt:writable&&!enrolled&&Boolean(orderId)&&a.leader&&acknowledged,adoptionAcknowledged:acknowledged,

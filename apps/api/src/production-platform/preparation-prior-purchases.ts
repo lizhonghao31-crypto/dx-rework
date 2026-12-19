@@ -1,11 +1,13 @@
 import type {PreparationMaterialFact,PriorPurchase} from '@dx-rework/contracts/production-readiness';
 import {materialBasisChanged,type PreparationDB} from './preparation-material-repository.js';
+import {readWarehouseReceiptReconciliations,reconciliationResourceKey} from './warehouse-receipt-reconciliation-repository.js';
+import {projectWarehouseReceiptReconciliation,type ReconciliationBinding} from './warehouse-receipt-reconciliation-projection.js';
 import {warehouseReceiptMovements} from './warehouse-receipt-projection.js';
 import {warehouseMaterialBalance,warehouseReceiptTaskBasis,warehouseReceiptBatches,scopedWarehouseReceiptQuantity,
  type WarehouseReceiptBasis} from './warehouse-material-balance.js';
 import {materialIssuesOnScope,originalMaterialIssueHistory,type MaterialIssueEvent} from './warehouse-material-issue.js';
 
-type Purchase=Pick<PriorPurchase,'name'|'recordId'|'version'|'invested'>&{basis:WarehouseReceiptBasis};
+type Purchase=Pick<PriorPurchase,'name'|'recordId'|'version'|'invested'>&{basis:WarehouseReceiptBasis;entry:NonNullable<ReturnType<typeof warehouseReceiptTaskBasis>>};
 
 // This is a history view only. An old purchase never makes stock available,
 // creates a warehouse action, or allocates part of a shared receipt to a PO.
@@ -34,19 +36,22 @@ export function priorPurchases(history:PreparationMaterialFact[],current:Prepara
    if(!entry)continue;
    const key=JSON.stringify(basis);
    if(!result.has(key)||result.get(key)!.version<purchase.version)
-    result.set(key,{basis,name:old.name,recordId:purchase.recordId,version:purchase.version,invested:entry.invested.quantity});
+    result.set(key,{basis,entry,name:old.name,recordId:purchase.recordId,version:purchase.version,invested:entry.invested.quantity});
   }
  }
  return [...result.values()];
 }
 
-export function priorPurchaseBalance(purchase:Purchase,history:PreparationMaterialFact[],events:MaterialIssueEvent[],asOf:string):PriorPurchase{
- const {basis,...row}=purchase,{unit,materialId,lineId}=basis;
+export function priorPurchaseBalance(purchase:Purchase,history:PreparationMaterialFact[],events:MaterialIssueEvent[],asOf:string,bindings:ReconciliationBinding[]=[]):PriorPurchase{
+ const {basis,entry,...row}=purchase,{unit,materialId,lineId}=basis;
  // A removed material no longer matches the current order. Its exact original
  // receipt remains evidence for history only. Never waive missing proof.
- const movements=warehouseReceiptMovements(history.map(item=>item.warehouseReceipt&&!item.valid&&
-  item.invalidReasons.length===1&&item.invalidReasons[0]===materialBasisChanged?{...item,valid:true}:item),basis);
- const received=scopedWarehouseReceiptQuantity(basis,movements,asOf);
+ const original=history.map(item=>item.kind===basis.kind&&!item.valid&&
+  item.invalidReasons.length===1&&item.invalidReasons[0]===materialBasisChanged?{...item,valid:true}:item);
+ const movements=warehouseReceiptMovements(original,basis);
+ const received=basis.kind==='fabric_receipt'?
+  projectWarehouseReceiptReconciliation({basis,purchase:entry,history:original,movements,bindings,asOf}).received:
+  scopedWarehouseReceiptQuantity(basis,movements,asOf);
  const materials=new Set([materialId]);
  for(const event of events)for(const item of event.payload.items){
   const link=item.warehouseBasis as {materialId?:string}|undefined;
@@ -66,5 +71,8 @@ export async function readPriorPurchases(db:PreparationDB,orderId:string,history
  const rows=priorPurchases(history,current);
  if(!rows.length)return [];
  const issues=await originalMaterialIssueHistory(db,orderId);
- return rows.map(row=>priorPurchaseBalance(row,history,issues,asOf));
+ const resources=[...new Map(history.map(fact=>[reconciliationResourceKey(fact.resource),fact.resource])).values()];
+ const links=await readWarehouseReceiptReconciliations(db,resources);
+ const bindings=[...links.values()].flat();
+ return rows.map(row=>priorPurchaseBalance(row,history,issues,asOf,bindings));
 }

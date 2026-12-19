@@ -78,6 +78,23 @@ export function preparationInvestmentScope(materials:readonly InvestmentMaterial
   .sort((a,b)=>a[0].localeCompare(b[0],'en'));
  return {rows,fingerprint:preparationHash(rows),fabric:rows.some(row=>row[1]==='主布'||row[1]==='配布'),accessories:rows.some(row=>row[1]==='辅料')};
 }
+// Retain the original row hash on an unchanged handover. The old hash
+// omitted garment colour, so a different physical scope must never inherit it.
+// Receipts, reconciliation, issue allocations and frozen inspection references
+// already carry the adopted row fingerprint end to end.
+export const colourScopeFingerprint=(original:string,colour:string)=>preparationHash([original,'garmentColor',colour]);
+export function handoverMaterialFingerprint(row:ReturnType<typeof preparationInvestmentScope>['rows'][number],
+ material:InvestmentMaterial,history:readonly PreparationMaterialFact[]){
+ const original=preparationHash(row),colour=material.garmentColor??'';
+ const prior=history.filter(fact=>fact.kind==='design_handover'&&fact.resource.kind==='source'&&
+  fact.investmentScopeBasis?.materialIds.includes(row[0]));
+ for(const fact of prior){
+  const held=fact.handoverMaterials?.find(item=>item.materialId===row[0]);
+  if(held&&((held.garmentColor??'')!==colour||fact.investmentScopeBasis?.materialFingerprints[row[0]]===colourScopeFingerprint(original,colour)))
+   return colourScopeFingerprint(original,colour);
+ }
+ return original;
+}
 /** A physical batch belongs to the original invested material, not to every
  * accessory in the current instruction. Source batches keep that origin when
  * carried into the formal order. Actual changes to that same material still
@@ -88,7 +105,10 @@ export function warehouseReceiptMaterialCurrent(kind:PreparationResource['kind']
  if(rows?.length!==1)return false;
  if((rows[0]?.supplierReference?.supplierId??null)!==evidence.supplierId)return false;
  const row=preparationInvestmentScope(rows,kind==='source'?'source':'instruction').rows[0];
- return Boolean(row&&preparationHash(row)===evidence.materialFingerprint);
+ if(!row)return false;
+ const original=preparationHash(row);
+ return original===evidence.materialFingerprint||kind==='source'&&
+  colourScopeFingerprint(original,rows[0]!.garmentColor??'')===evidence.materialFingerprint;
 }
 // The legacy fingerprint contains only the supplier label. Resolve the
 // original physical identity by its exact handover, never by the latest label.
@@ -469,7 +489,8 @@ export async function appendPreparationMaterial(db:PreparationDB,context:Awaited
     context.orderId&&context.sourceId&&!current.some(f=>f.kind==='material_investment'&&f.scopeRef===input.scopeRef)
      &&await preparationAdoption(db,{kind:'order',id:context.orderId}))){
   const scope=preparationInvestmentScope(materialInputs,directInstruction?'instruction':'source');
-  if(scope.rows.length)scopeBasis={materialIds:scope.rows.map(row=>row[0]),materialFingerprints:Object.fromEntries(scope.rows.map(row=>[row[0],preparationHash(row)])),
+  if(scope.rows.length)scopeBasis={materialIds:scope.rows.map(row=>row[0]),materialFingerprints:Object.fromEntries(scope.rows.map(row=>[row[0],
+    directInstruction?preparationHash(row):handoverMaterialFingerprint(row,materialInputs.find(item=>item.materialId===row[0])!,history)])),
    ...(directInstruction?{orderInstructionVersion:directInstruction.version}:{sourceDocumentVersion:handedDocument!.version}),
    fingerprint:scope.fingerprint,handoverRecordId:recordId,handoverVersion:version,
    ...(preorder||prior?.investmentScopeBasis?.preorder?{preorder:true as const}:{})};

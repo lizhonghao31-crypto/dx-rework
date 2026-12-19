@@ -14,7 +14,9 @@ import {approveFixtureCraftPrice,bindFixtureCraftApprover} from '../helpers/seco
 import {DigitalQuotationService} from '../../apps/api/src/production-platform/quotation-service.js';
 import {OrderTimeRequestRepository} from '../../apps/api/src/production-platform/order-time-request-repository.js';
 import {observedBusinessTime} from '../../apps/api/src/acceptance-clock/business-time.js';
-import {appendPreparationMaterial,preparationContext} from '../../apps/api/src/production-platform/preparation-material-repository.js';
+import {readPriorPurchases} from '../../apps/api/src/production-platform/preparation-prior-purchases.js';
+import {deriveWarehouseReceiptWork} from '../../apps/api/src/production-platform/warehouse-receipt-projection.js';
+import {handoverMaterialFingerprint,preparationInvestmentScope,preparationHash,appendPreparationMaterial,preparationContext} from '../../apps/api/src/production-platform/preparation-material-repository.js';
 import {readCockpitMaterialActions} from '../../apps/api/src/production-platform/cockpit-actionable.js';
 import {materialInvestmentTodos} from '../../apps/api/src/production-platform/preparation-todos.js';
 import {warehouseReceiptCutover} from '../../apps/api/src/production-platform/warehouse-receipt-cutover-service.js';
@@ -5210,7 +5212,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
 
 (url?describe:describe.skip)('WH-01 original warehouse receipt reconciliation',()=>{
  it('keeps the two H1 receipts distinct through the assigned warehouse user and original batch panel',()=>compareBatches(false));
- it('S05 counts 26.9 and 0.1 once only after approval in the assigned warehouse panel',()=>compareBatches(true));
+ it('S05 counts 26.9 and 0.1 only after approval and separates replacement colour from archived receipts',()=>compareBatches(true));
  async function compareBatches(fractional:boolean){
   const priorQuantity=fractional?26.9:300,newQuantity=fractional?'0.1':'20';
   const h=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-wh01-native-')),
@@ -5295,6 +5297,41 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      expect(summary.warehouseReceiptFacts).toBeUndefined();
      expect(await readiness.warehouseReceiptWork(warehouse,resource)).toMatchObject([{received:{quantity:'27'},balance:{procurementRemaining:'493'}}]);
      expect((await readiness.warehouseReceipts(warehouse,{search:po,page:1})).items).toMatchObject([{received:{quantity:'27'}}]);
+     // Archive against the actual original PO and persisted independent
+     // reconciliation. A later handover is the only changed input.
+     const held=summary.facts.find(row=>row.kind==='design_handover')!;
+     const changed={...held,version:held.version+1,handoverMaterials:[],
+      investmentScopeBasis:{...held.investmentScopeBasis!,handoverVersion:held.version+1,materialIds:[],materialFingerprints:{}}};
+     const archived=await readPriorPurchases(h.db,baseline.orderId,summary.history,changed,now);
+     expect(archived).toMatchObject([{materialId,invested:'520',received:'27',pending:'493'}]);
+     const invalid=summary.history.map(fact=>fact.recordId===baseline.original.recordId?
+      {...fact,valid:false,invalidReasons:['原收料凭证已失效']}:fact);
+     expect(await readPriorPurchases(h.db,baseline.orderId,invalid,changed,now)).toMatchObject([{received:null,pending:null}]);
+     // Reuse the stored native receipt's purchase references in a shared
+     // source projection. The only physical difference is garment colour.
+     const subject={kind:'source' as const,id:randomUUID()};
+     const fabric={materialId,category:'主布' as const,name:'TEST 原 PO 主布',quantity:'520',color:'本白',garmentColor:'黑',supplier:'',specification:''};
+     const row=preparationInvestmentScope([fabric]).rows[0]!,hash=preparationHash(row);
+     const old={...held,resource:subject,handoverMaterials:[fabric],investmentScopeBasis:{...held.investmentScopeBasis!,
+      materialFingerprints:{[materialId]:hash}}};
+     expect(handoverMaterialFingerprint(row,fabric,[old])).toBe(hash);
+     const blue={...fabric,garmentColor:'蓝'},next=handoverMaterialFingerprint(row,blue,[old]);
+     expect(next).not.toBe(hash);
+     const nextBasis={...old.investmentScopeBasis,handoverVersion:changed.version,materialFingerprints:{[materialId]:next}};
+     const replacement={...old,version:changed.version,handoverMaterials:[blue],investmentScopeBasis:nextBasis};
+     const investment=summary.facts.find(fact=>fact.kind==='material_investment')!;
+     const batch=summary.history.find(fact=>fact.warehouseReceipt)!;
+     const oldBatch={...batch,resource:subject,warehouseReceipt:{...batch.warehouseReceipt!,lineId:null,materialFingerprint:hash,quantity:'500'},
+      scopeRef:'warehouse-receipt/'+materialId+'/shared'};
+     const shared={...investment,resource:subject,investmentScopeBasis:old.investmentScopeBasis,investmentQuantityOccurrences:undefined,
+      investmentMaterialOccurrences:{[materialId]:{fingerprint:hash,occurredAt:now}},quantities:[{...investment.quantities[0]!,lineId:null}]};
+     const fresh={...shared,version:investment.version+1,investmentScopeBasis:nextBasis,quantities:[{...shared.quantities[0]!,quantity:30}],
+      investmentMaterialOccurrences:{[materialId]:{fingerprint:next,occurredAt:now}}};
+     const history=[old,shared,oldBatch,replacement,fresh];
+     expect(deriveWarehouseReceiptWork({facts:[old,shared],history,lines:[]},now)).toMatchObject([{received:{quantity:'500'}}]);
+     expect(deriveWarehouseReceiptWork({facts:[replacement,fresh],history,lines:[]},now)).toMatchObject([
+      {purchase:{invested:{quantity:'30'}},received:null,activeBatches:[]}]);
+     expect(await readPriorPurchases(h.db,baseline.orderId,history,replacement,now)).toMatchObject([{received:'500',pending:'20'}]);
     });
    }finally{await tab.close();}
   }finally{await h.writeEvidence();await h.dispose();}

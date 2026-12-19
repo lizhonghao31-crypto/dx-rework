@@ -1,80 +1,56 @@
 {
   "version": 1,
   "base": "a9875b7f692674071c8ffc45b6c9c88150ac920a",
-  "sourceFingerprint": "4bc2b66a8d3b117670291d9640dfeb28b8131801b21485ab9a8ba103aa78176f",
+  "sourceFingerprint": "82c222cfaaf12b40b98e12cd21a6690e59a7d92cd36f2ead0921bf8a32bcb528",
   "risk": "full",
   "checks": [
     {
-      "id": "unitfinal",
+      "id": "pgreceipts",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/preparation-prior-purchases.test.ts tests/unit/warehouse-material-balance.test.ts tests/unit/production-readiness-contract.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s05/unitfinal.json",
-      "testedHead": "a9875b7f692674071c8ffc45b6c9c88150ac920a",
-      "sourceFingerprint": "4bc2b66a8d3b117670291d9640dfeb28b8131801b21485ab9a8ba103aa78176f",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/production-readiness-postgres.test.ts -t S05\\  --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s05/pgreceipts.json",
+      "testedHead": "891bf5ca67f862aeb82829c738889e6fc3b7d86a",
+      "sourceFingerprint": "82c222cfaaf12b40b98e12cd21a6690e59a7d92cd36f2ead0921bf8a32bcb528",
       "cwd": "/workspace/v2/s05/src",
-      "startedAt": "2026-12-19T22:29:43.441Z",
-      "endedAt": "2026-12-19T22:29:48.462Z",
+      "startedAt": "2026-12-19T22:38:04.525Z",
+      "endedAt": "2026-12-19T22:38:46.622Z",
       "exitCode": 0,
-      "passed": 28,
+      "passed": 3,
+      "failed": 0,
+      "skipped": 139,
+      "log": "/workspace/v2/s05/pgreceipts.log",
+      "logSha256": "0106110060a16090afbe40c922c59b715d984aab285d3a571994076defd591a1",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "972fcf9d03bbb3c2b1aaa3e77b497d117312d4f84949af0ac0541d13b73f69eb"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。隔离 PG 与原仓库页核对采用的 26.9＋0.1、失效凭据、归档与换色隔离（变更输入由原记录构造）。另核备注权限、增量待办和采购实收。"
+    },
+    {
+      "id": "scopes",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/preparation-prior-purchases.test.ts tests/unit/warehouse-adopted-demand.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s05/scopes.json",
+      "testedHead": "891bf5ca67f862aeb82829c738889e6fc3b7d86a",
+      "sourceFingerprint": "82c222cfaaf12b40b98e12cd21a6690e59a7d92cd36f2ead0921bf8a32bcb528",
+      "cwd": "/workspace/v2/s05/src",
+      "startedAt": "2026-12-19T22:39:12.643Z",
+      "endedAt": "2026-12-19T22:39:14.466Z",
+      "exitCode": 0,
+      "passed": 6,
       "failed": 0,
       "skipped": 0,
-      "log": "/workspace/v2/s05/unitfinal.log",
-      "logSha256": "32aa77548bfd6fcc5c754bd6c595aa65c8681d240946c751a3abc007d7b42bcf",
+      "log": "/workspace/v2/s05/scopes.log",
+      "logSha256": "8ccb7de22e2d8a290771a8ba885772d37e1174335f7513fc5d67f9ce7262b2ff",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "3be834be6acfff64784423a655de1532178fc1521cc5274d06f508ca3dd5b6e4"
+          "sha256": "7ac5c369f070ec1c93781afc8ba04344eb6d1322d346d78c89bd20c6c7b1db8f"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。采购范围和原批、共享料撤出、实际发料与未发差。"
-    },
-    {
-      "id": "nativefinal",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-readiness-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t S05\\ \\|G4\\ reads\\ the\\ same\\|X3\\ guards\\ native\\|X3\\ preserves\\ the\\ same\\ preorder\\|restricts\\ preorder\\ handover\\ files\\|replaces\\ corrected\\ investment\\ rows\\|keeps\\ partial\\ ordinary\\|WH-02\\ certifies\\ and\\ issues\\|converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard\\|keeps\\ the\\ two\\ H1\\ receipts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s05/nativefinal.json",
-      "testedHead": "a9875b7f692674071c8ffc45b6c9c88150ac920a",
-      "sourceFingerprint": "4bc2b66a8d3b117670291d9640dfeb28b8131801b21485ab9a8ba103aa78176f",
-      "cwd": "/workspace/v2/s05/src",
-      "startedAt": "2026-12-19T22:29:48.467Z",
-      "endedAt": "2026-12-19T22:32:21.329Z",
-      "exitCode": 0,
-      "passed": 12,
-      "failed": 0,
-      "skipped": 136,
-      "log": "/workspace/v2/s05/nativefinal.log",
-      "logSha256": "b25d26215f3b3f489900e45baf887b78edb4c2f77f0043289f4953db34ec4e74",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "3058065f372ab493d32d34a551ab03a01ef2650db51f4b31ae6283ab7328bca6"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按原岗核 26.9＋0.1、投料新增、仓库列表与看板、订正、改派与旧链接、预下单转正及收料。"
-    },
-    {
-      "id": "original",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t C2\\\\\\ G2\\\\\\ numbered\\\\\\ preorder\\\\\\ native\\\\\\ entry\\\\\\ resumes\\\\\\ an\\\\\\ unnumbered\\\\\\ draft\\,\\\\\\ recovers\\\\\\ preorder\\\\\\ publication\\\\\\ and\\\\\\ formally\\\\\\ confirms\\\\\\ the\\\\\\ same\\\\\\ numbered\\\\\\ source --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s05/original.json",
-      "testedHead": "a9875b7f692674071c8ffc45b6c9c88150ac920a",
-      "sourceFingerprint": "4bc2b66a8d3b117670291d9640dfeb28b8131801b21485ab9a8ba103aa78176f",
-      "cwd": "/workspace/v2/s05/src",
-      "startedAt": "2026-12-19T22:31:12.174Z",
-      "endedAt": "2026-12-19T22:32:07.533Z",
-      "exitCode": 0,
-      "passed": 1,
-      "failed": 0,
-      "skipped": 63,
-      "log": "/workspace/v2/s05/original.log",
-      "logSha256": "c7d0af3fa7b27a46683dee771378f6bb168426db54636fa1cd89410b49b2edea",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "4c4d32f6a7251bc8fc31b35d9b4c34751710fa86118d366284cb6d5ba2e8833d"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。仓库规定的受影响原入口与历史草稿。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。共享料退项、原收发和需求按真实批次核对。"
     }
   ],
   "rules": [
@@ -104,6 +80,7 @@
         "apps/api/src/production-platform/preparation-prior-purchases.ts",
         "apps/api/src/production-platform/preparation-todos.ts",
         "apps/api/src/production-platform/production-readiness-service.ts",
+        "apps/api/src/production-platform/warehouse-instruction-demand.ts",
         "apps/api/src/production-platform/warehouse-receipt-projection.ts",
         "apps/web/src/production-readiness-panel.tsx",
         "packages/contracts/src/production-readiness.ts",
@@ -112,9 +89,8 @@
         "tests/unit/preparation-prior-purchases.test.ts"
       ],
       "checks": [
-        "unitfinal",
-        "nativefinal",
-        "original"
+        "pgreceipts",
+        "scopes"
       ],
       "newTests": [
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
