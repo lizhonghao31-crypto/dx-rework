@@ -16,14 +16,14 @@ export async function createCraftSupplier(f:Awaited<ReturnType<typeof businessAn
  return result.supplierId;
 }
 
-export async function bindFixtureCraftApprover(fixture:Awaited<ReturnType<typeof businessAnchorFixture>>){
+export async function bindFixtureCraftApprover(fixture:Pick<Awaited<ReturnType<typeof businessAnchorFixture>>,'db'|'root'|'people'|'access'>){
  const current=(await fixture.db.query("SELECT user_id FROM business_module_owner_bindings WHERE member_key='wu_yunfeng'")).rows[0];
  if(current)return {...fixture.people.owner!,actorId:current.user_id};
  const approverId=randomUUID();
  await fixture.db.query("INSERT INTO app_users(id,display_name,enabled) VALUES($1,'TEST craft approver',true)",[approverId]);
  await fixture.db.query(`INSERT INTO identity_mappings(id,user_id,provider,corp_id,provider_user_id,union_id,active,employed,last_verified_at)
   VALUES($1,$2,'dingtalk','anchor-test',$3,$4,true,true,CURRENT_TIMESTAMP)`,
- [randomUUID(),approverId,'uat-test-craft-owner-'+approverId,'uat-test-craft-union-'+approverId]);
+ [randomUUID(),approverId,'uat-test-craft-owner-'+approverId,'uat-union-test-craft-'+approverId]);
  await fixture.access.ensureOrganizationPolicy();
  await fixture.access.assignRole({...fixture.root,authorizationCapability:'access:admin',authorizationCapabilities:['access:admin']},
   {userId:approverId,roleCode:'owner_group',reason:'TEST separate verified craft approver'});

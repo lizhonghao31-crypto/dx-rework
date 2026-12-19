@@ -18,7 +18,7 @@ export async function productionReadinessFixture(db:Pool,root:TrustedActorContex
  if(!assigned.rows[0]?.warehouse_worker_id&&current.responsibility.warehouseWorkerId!==warehouse.actorId)await service.assign(root,{kind:'order',id:orderId},{expectedVersion:current.responsibility.version,warehouseWorkerId:warehouse.actorId,colorConfirmationWorkerId:null,colorConfirmationRole:null,reason:'TEST explicit production warehouse scope'},randomUUID());
  const source=current.sourceId!;
  const forms=new DigitalDevelopmentService(db,true),sheet=await forms.read(root,source),state=await productionReadiness(db,orderId);
- if(state.technical?.state!=='effective')await confirmedTechnicalFixture(db,root,source,sheet.document!,sheet.version,workerId);
+ if(state.technical?.state!=='effective')await confirmedTechnicalFixture(db,root,source,sheet.document!,sheet.version,workerId,undefined,undefined,sheet.roundNumber??1);
  if(!(await db.query("SELECT 1 FROM digital_development_route_facts WHERE source_id=$1 AND route_version=$2 AND kind='尾查通过'",[source,sheet.roundNumber??1])).rowCount)
   await db.query("INSERT INTO digital_development_route_facts(fact_id,source_id,route_version,kind,payload,actor_id) VALUES($1,$2,$3,'尾查通过',$4,$5)",[randomUUID(),source,sheet.roundNumber??1,JSON.stringify({actualCompletedAt:businessNow().toISOString(),note:'TEST explicit completed sample prerequisite; native sample execution tested separately'}),root.actorId]);
  const refresh=await service.read(root,{kind:'order',id:orderId}),receipt=refresh.facts.find(f=>f.kind==='fabric_receipt'&&f.scopeRef==='whole');

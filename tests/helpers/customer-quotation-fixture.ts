@@ -1,3 +1,6 @@
+import {developmentCraftOptions} from '@dx-rework/contracts/digital-development';
+import {craftStepIdentity,craftStepLabel,type CraftStepChoice} from '@dx-rework/contracts/digital-craft';
+import {approveFixtureCraftPrice} from './secondary-craft-approval-fixture.js';
 import {businessNow} from '../../apps/api/src/acceptance-clock/business-time.js';
 import {randomUUID} from 'node:crypto';
 import type {Pool} from 'pg';
@@ -8,7 +11,7 @@ import {developmentDocumentRow} from '../../apps/api/src/production-platform/dev
 /** Synthetic customer confirmation through native commands. Never called by
  * application code and never disables a money/state/database business guard. */
 export async function customerQuotationFixture(db:Pool,root:TrustedActorContext,orderId:string,total='100000',designer?:TrustedActorContext,
- originalIe?:{actor:TrustedActorContext;unitPrice:string}){
+ originalIe?:{actor:TrustedActorContext;unitPrice:string},craft?:{maker:TrustedActorContext;approver:TrustedActorContext}){
  if(!root.actorRoles.includes('root_superuser'))throw new Error('Fixture requires its isolated Root actor');
  const name=(await db.query('SELECT current_schema() AS name')).rows[0].name;
  if(!/_[a-f0-9]{32}$/.test(name))throw new Error('Quotation fixture requires an owned disposable test schema');
@@ -21,12 +24,22 @@ export async function customerQuotationFixture(db:Pool,root:TrustedActorContext,
   consumption:'1',unitPrice:''}:{rowId,section:'主料' as const,category:'TEST',name:'TEST 报价物料',specification:'TEST',unit:'件',supplier:'TEST',consumption:'',unitPrice:'1'};
  const assignment=originalIe?{rowId,technicalAssigneeId:null,priceAssigneeId:originalIe.actor.actorId,priceRole:'ie_reviewer' as const}:
   {rowId,technicalAssigneeId:root.actorId,priceAssigneeId:order.created_by,priceRole:'sample_designer' as const};
+ const basis=craft&&order.source_id?await developmentDocumentRow(db,order.source_id):null;
+ const steps:CraftStepChoice[]=basis?.document?.craftSteps??[];
+ const procedure=basis?[
+  ...developmentCraftOptions(basis.document).filter(c=>!c.key.startsWith('special:')).map(c=>({sourceRef:'craft:'+c.key,stage:'development',name:c.label})),
+  ...steps.flatMap(step=>step.specialCraft?[{sourceRef:'craft:bulk:'+craftStepIdentity(step),stage:'bulk',name:craftStepLabel(step),
+    craftRef:{libraryId:step.specialCraft.id,libraryVersion:step.specialCraft.version}}]:[]),
+ ].map(({name,...ref})=>({rowId:randomUUID(),name,ref:{...ref,kind:'craft' as const}})):[];
+ if(craft&&!procedure.length)throw Error('TEST original craft scope missing');
+ const extra=procedure.map(({rowId,name})=>({rowId,section:'外发工序' as const,category:'工艺',name,specification:'',unit:'件',supplier:'',consumption:'1',unitPrice:''}));
+ if(craft&&!originalIe)throw Error('TEST expected IE for the craft approval fixture');
  let quote=await service.save(root,resource,{expectedVersion:0,document:{fabricType:'TEST',productCategory:'TEST',monthSeries:'',date:'2026-01-01',
-  currency:'人民币',rows:[row],freight:'0',cm:'0',salePrice:'',outsourcingScope:'TEST',outsourcingUnitPrice:originalIe?'':'1',imageAttachmentIds:[]},
-  assignments:[assignment]},randomUUID());
+  currency:'人民币',rows:[row,...extra],freight:'0',cm:'0',salePrice:'',outsourcingScope:'TEST',outsourcingUnitPrice:originalIe?'':'1',imageAttachmentIds:[]},
+  assignments:[assignment,...procedure.map(({rowId})=>({rowId,technicalAssigneeId:null,priceAssigneeId:craft!.maker.actorId,priceRole:'pattern_room_worker' as const}))]},randomUUID());
  if(originalIe){
   quote=await service.fillRow(originalIe.actor,resource,rowId,{expectedVersion:quote.version,unitPrice:originalIe.unitPrice},randomUUID());
-  const source=order.source_id?await developmentDocumentRow(db,order.source_id):null;
+  const source=basis??(order.source_id?await developmentDocumentRow(db,order.source_id):null);
   if(!source||!quote.quoteId)throw Error('Fixture requires the actual numbered development and IE record');
   // The shared downstream fixture isolates warehouse behavior and seeds only
   // the assembly identity. The actual IE input, stamp, customer confirmation
@@ -34,8 +47,12 @@ export async function customerQuotationFixture(db:Pool,root:TrustedActorContext,
   // that the production automatic assembler generates this identity itself.
   await db.query('UPDATE digital_quotation_documents SET assembly=$2 WHERE quote_id=$1 AND version=$3',[quote.quoteId,
    JSON.stringify({schemaVersion:1,sourceVersion:source.version,roundNumber:source.round_number,
-    fingerprint:'TEST already assembled IE basis',rows:{[rowId]:{kind:'ie',stage:'development',sourceRef:'ie:processing'}}}),quote.version]);
+    fingerprint:'TEST already assembled role bindings',rows:{[rowId]:{kind:'ie',stage:'development',sourceRef:'ie:processing'},...Object.fromEntries(procedure.map(v=>[v.rowId,v.ref]))}}),quote.version]);
  }else quote=await service.fillRow(root,resource,rowId,{expectedVersion:quote.version,consumption:'1'},randomUUID());
+ if(craft){
+  for(const item of procedure)await approveFixtureCraftPrice(service,craft.maker,craft.approver,resource,item.rowId,'1');
+  quote=await service.read(confirming,resource);
+ }
  const authority=(await db.query(`SELECT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('digital_secondary_craft_quote_decisions')
   AND attname='approval_authority' AND NOT attisdropped) ready`)).rows[0]?.ready;
  await service.confirm(confirming,resource,QuotationConfirmationSchema.parse({expectedVersion:quote.version,customerCode:order.customer_code,customerConfirmedTotal:total,amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'excludes_tax',sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',evidenceNote:'TEST disposable fixture customer confirmation, unrelated to real customer data',confirmedAt:businessNow().toISOString(),

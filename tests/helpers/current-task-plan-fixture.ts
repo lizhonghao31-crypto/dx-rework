@@ -1,3 +1,4 @@
+import {reviewAddedPrintFixture} from './review-added-print-fixture.js';
 import {randomUUID} from 'node:crypto';
 import {expect} from 'vitest';
 import type {businessAnchorFixture} from './business-anchor-fixture.js';
@@ -136,7 +137,10 @@ export async function republishedBulkPreparationTaskPlanFixture(f:Awaited<Return
  return f.runtime.run(scene,f.root,async()=>{
   const service=new DigitalProductionTaskService(f.db),priorId=(await f.db.query("SELECT t.task_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE t.route_instance_id=$1 AND a.task_kind='bulk_pattern'",[ready.preparationId])).rows[0]!.task_id;
   const priorTask=await service.read(f.root,priorId),instructions=new ProductionInstructionService(f.db,true),before=await instructions.read(f.root,orderId);
-  const saved=await instructions.save(f.root,orderId,{expectedVersion:before.version,orderVersion:before.currentOrderVersion,sourceRound:before.sourceRound,document:{...before.document,preshrink:options?.addPreshrink?'需要预缩':'无需预缩',secondaryCraft:addedCraft?'印花':'无',craftSteps:addedCraft?[{craftKind:'printing',sequence:1}]:[],remarks:'TEST later instruction exact current plan'}},randomUUID());
+  if(addedCraft)await reviewAddedPrintFixture(f,instructions,orderId,sourceId,f.root,f.root);
+  const current=addedCraft?await instructions.read(f.root,orderId):before;
+  expect(current.document.secondaryCraft).toBe(addedCraft?'印花':'无');
+  const saved=await instructions.save(f.root,orderId,{expectedVersion:current.version,orderVersion:current.currentOrderVersion,sourceRound:current.sourceRound,document:{...current.document,preshrink:options?.addPreshrink?'需要预缩':'无需预缩',remarks:'TEST later instruction exact current plan'}},randomUUID());
   const readiness=await productionReadinessFixture(f.db,f.root,orderId,f.people['pattern-room-worker']!.actorId,f.people.warehouse!);
   const operation={kind:'instruction_publish' as const,orderId,input:{expectedVersion:saved.version,orderVersion:saved.currentOrderVersion,expectedReadinessRevision:readiness.revision}},check=await requests.check(f.root,operation);
   const pending=await requests.submit(f.root,{operation,fingerprint:check.fingerprint,reason:'TEST later '+(addedCraft?'added':'same')+' instruction scope'},randomUUID()),reviewed=await requests.read(f.root,pending.requestId);
