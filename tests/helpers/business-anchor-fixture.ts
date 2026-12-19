@@ -1,5 +1,5 @@
 import {secondaryCraftDecisionAuthorityReady} from '../../apps/api/src/production-platform/secondary-craft-approval-authority.js';
-import {bindFixtureCraftApprover} from './secondary-craft-approval-fixture.js';
+import {bindFixtureCraftApprover,prepareFixtureCraftApprover} from './secondary-craft-approval-fixture.js';
 import { releaseManifest, releaseSqlUrl } from './release-history.mjs';
 import {RootAuthority} from '../../apps/api/src/access/root-authority.js';
 import {seenSourcingOwnerDecision} from './sourcing-owner-approval-fixture.js';
@@ -88,9 +88,11 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
   };
   // Past time is an INITIAL condition in a new isolated scenario, never a change to old history.
 
+  let craftApproverId:string|undefined;
   const scene=async(at:string)=>{
    // Time scenarios snapshot their isolated UAT identities on entry.
-   if(await secondaryCraftDecisionAuthorityReady(db))await bindFixtureCraftApprover({db,root,people,access});
+   // Leave member bindings untouched unless a scenario actually quotes a craft.
+   if(!craftApproverId&&await secondaryCraftDecisionAuthorityReady(db))craftApproverId=await prepareFixtureCraftApprover({db,root,people,access});
    const id=randomUUID(),client=await db.connect();
    try{await client.query('BEGIN');const config=await new SlaConfigurationRepository(client).initialStandard(root.actorId);
     await client.query(`INSERT INTO acceptance_sla_clock_scenarios(scenario_id,name,corporation_id,initial_time,business_now,configuration_id,created_by,request_key) VALUES($1,'TEST native anchors',$2,$3,$3,$4,$5,$6)`,[id,env.DINGTALK_CORP_ID,at,config.configurationId,root.actorId,randomUUID()]);
@@ -122,7 +124,7 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
    await instruction.save(primary,id,{expectedVersion:0,orderVersion:current.version,sourceRound:1,document:{...original,styleName:'TEST产前',category:'上衣',date:beijingCalendarDate(businessNow()),preshrink:options?.preshrink??'需要预缩',images:[{attachmentId:photo,kind:'款图',description:'TEST'}]}},randomUUID());const readyBasis=await productionReadinessFixture(db,root,id,people['pattern-room-worker']!.actorId,people.warehouse!,sourceMaterials||options?.nativeFabric?{...(sourceMaterials?{leaveAccessoriesForReceipt:true}:{}),...options?.nativeFabric}:undefined);await options?.beforeInstructionPublish?.(id);await instruction.publish(primary,id,{expectedVersion:1,orderVersion:current.version,expectedReadinessRevision:readyBasis.revision},randomUUID());
    await bulk.dispatch(manager,id,{expectedVersion:0,patternWorkerId:people['pattern-room-worker']!.actorId,warehouseWorkerId:people.warehouse!.actorId,cuttingWorkerId:people['cutting-worker']!.actorId,deliverPattern:false},randomUUID());
    const existingIe=options?.adoptSourceMaterials||secondaryCraft!=='无'?{actor:ie,unitPrice:'5'}:undefined;
-   const craftQuote=secondaryCraft!=='无'?{maker:people['pattern-room-worker']!,approver:await bindFixtureCraftApprover({db,root,people,access})}:undefined;
+   const craftQuote=secondaryCraft!=='无'?{maker:people['pattern-room-worker']!,approver:await bindFixtureCraftApprover({db,root,people,access},craftApproverId)}:undefined;
    await customerQuotationFixture(db,root,id,undefined,designer,existingIe,craftQuote);
    const adoptedRows=existingIe?(await budget.read(primary,id)).document?.rows??[]:[];
    const budgetImage=await image(designer),budgetDoc=BudgetDocumentSchema.parse({fabricType:'梭织',productCategory:'上衣',date:beijingCalendarDate(businessNow()),currency:'人民币',monthSeries:'',rows:[...adoptedRows,...(options?.budgetRows??[])],freight:'0',cm:'5',salePrice:'20',outsourcingScope:'车缝',outsourcingUnitPrice:'5',imageAttachmentIds:[budgetImage]});

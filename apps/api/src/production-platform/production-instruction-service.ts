@@ -273,8 +273,16 @@ export class ProductionInstructionService {
       if(current.version===0&&order.sourceId&&input.sourceRound===undefined)fail("首次保存请确认采用的开发轮次");
       if(current.version===0&&input.sourceRound!==undefined&&input.sourceRound!==current.sourceRound)fail("开发资料已更新，请重新读取初始制单后核对");
       if(input.expectedPatternRevision!==undefined&&input.expectedPatternRevision!==current.patternRevision)fail('纸样成果已更新，请重新读取制单后核对');
-      assertInstructionEdit(current,input.document,current.canAppendBulkSpecial);
       const document=this.applyPatternUsage(input.document,current.document,current.document);
+      // Older clients can post a pending, empty usage after the first paper
+      // result arrives. Only hydrate that placeholder from the matching ID.
+      // A submitted value, a pinned revision or any other edit is checked as sent.
+      const candidate=input.expectedPatternRevision===undefined&&current.patternRevision
+        ?{...input.document,accessories:input.document.accessories.map((row,i)=>{
+          const resolved=document.accessories[i]!;
+          return row.patternRevision===null&&row.consumption===''&&resolved.patternRevision===current.patternRevision?resolved:row;
+        })}:input.document;
+      assertInstructionEdit(current,candidate,current.canAppendBulkSpecial);
       await this.assertConvertedFabricScope(db,order,document,current.sourceRound);
       await validateSpecialCraftChoices(db,input.document.craftSteps??[],current.document.craftSteps??[],'bulk');
       await this.bindImages(db,actor,order,document);

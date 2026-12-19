@@ -159,6 +159,10 @@ async function originalWarehouseReadiness(db:Pool){
   expect(current.document.accessories[0]!.group).toBe('待分类');
   await expect(instruction.save(p.primary,id,{...input,expectedVersion:current.version,expectedPatternRevision:null},randomUUID())).rejects.toMatchObject({code:'INSTRUCTION_CONFLICT'});
 
+  // An unversioned pending field from the old client can be filled only
+  // from the actual paper result. Inventing a usage must still be rejected.
+  await expect(instruction.save(p.primary,id,{...input,expectedVersion:current.version,document:{
+   ...input.document,accessories:input.document.accessories.map(row=>({...row,consumption:'9'}))}},randomUUID())).rejects.toThrow('面辅料和单耗');
   const saved=await instruction.save(p.primary,id,{...input,expectedVersion:current.version},randomUUID());
   expect(saved.document).toMatchObject({remarks:'跟单已填',accessories:[{consumption:'2'}]});
   const quote=(await f.db.query('SELECT document,consumption_sources FROM digital_quotation_documents WHERE source_id=$1',[p.sourceId])).rows[0];
@@ -902,6 +906,8 @@ async function originalWarehouseReadiness(db:Pool){
     }finally{await client.query('ROLLBACK');client.release();}
    };
    expect(await instructionActions()).toBeUndefined();
+   await expect(instruction.save(p.primary,id,{expectedVersion:published.version,orderVersion,document:{...published.document,
+    fabrics:published.document.fabrics.map(row=>({...row,name:'TEST 不同布料'}))}},randomUUID())).rejects.toThrow('面辅料和单耗');
    const revised=await instruction.save(p.primary,id,{expectedVersion:published.version,orderVersion,document:{...published.document,
     fabrics:published.document.fabrics.map(row=>({...row,remarks:row.remarks+' 已订正规格'}))}},randomUUID());
    expect(revised.publishedVersion).toBe(1);
@@ -910,7 +916,9 @@ async function originalWarehouseReadiness(db:Pool){
    expect(await instructionActions()).toEqual([expect.objectContaining({handlerId:p.primary.actorId,evidenceId:`instruction:${id}:v2`})]);
    await instruction.publish(p.primary,id,{expectedVersion:2,orderVersion,expectedReadinessRevision:revised.readiness!.revision},randomUUID());
    expect(await instructionActions()).toBeUndefined();
-   expect((await demand()).get(id)).toMatchObject({version:2,demand:{rows:[],tracked:[published.document.fabrics[0]!.id]}});
+   const latestDemand=(await demand()).get(id);
+   expect(latestDemand).toEqual({version:2,demand:nativeDemand!.demand});
+   expect(demandForWarehouseReceipt(latestDemand,warehouseBasis,ready.lines)).toEqual({quantity:'10',unit:'米'});
    expect((await f.db.query("SELECT basis_json->'warehouseDemand' AS demand FROM digital_instruction_preparation_bases WHERE production_order_id=$1 AND instruction_version=1",[id])).rows[0]?.demand).toEqual(nativeDemand?.demand);
   });
  });
