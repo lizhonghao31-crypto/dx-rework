@@ -101,6 +101,7 @@ export function QuotationWorkbenchPricing({path,quoteId,version,refresh,disabled
     });
   };
   if(direct)return <div id="quote-cost-reference" className="quotation-workbench-pricing" aria-label="本单报价测算">
+    {!!current.readiness?.reasons.length&&<p>{current.unitCost===null?'成本合计 待补齐':'暂不能确认'} · {current.readiness.reasons.join('、')}</p>}
     {current.reviews.map(review=><p key={review.reviewId}>{rowNames.get(review.rowId)} · {review.status==='returned'?'待修改':'待复核'} · {review.reason}</p>)}
     {current.saved&&<p>已保存测算 · 报价 v{current.saved.version} · 测算不等于客户确认</p>}
     {costChanged&&<p>成本版本已更新，已按原输入重新测算。请核对后再确认。</p>}

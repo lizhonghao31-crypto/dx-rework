@@ -973,7 +973,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   try{
    await noPaper.page.locator('[aria-label="当前协作稿办理状态"]').filter({hasText:'待正式纸样技术成果'}).waitFor();
    expect(await noPaper.page.locator('#quote-cost-reference').innerText()).toContain('待正式纸样技术成果');
-   expect(await noPaper.page.getByRole('button',{name:'确认报价',exact:true}).isDisabled()).toBe(true);
+   expect(await noPaper.page.getByRole('button',{name:'客户已确认',exact:true}).isDisabled()).toBe(true);
   }finally{await noPaper.close();}
   const initial=await publishedTechnicalFixture(h.db,h.f.root,source.sourceId,publish.document!,publish.version,worker.actorId);
   const artifact=(await technical.read(h.f.root,source.sourceId)).artifacts.find(row=>row.artifactSetId===initial?.artifactSetId&&row.version===initial?.version)!;
@@ -1006,8 +1006,8 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
    const mainRow=tab.page.getByRole('row').filter({hasText:'TEST冲突主料'}),otherRow=tab.page.getByRole('row').filter({hasText:'TEST匹配辅料'});
    await mainRow.getByText(hint,{exact:true}).waitFor();expect(await mainRow.getByRole('cell',{name:'—',exact:true}).count()).toBe(1);
    expect(await otherRow.getByText(hint,{exact:true}).count()).toBe(0);
-   expect(await tab.page.getByRole('button',{name:'确认报价',exact:true}).isDisabled()).toBe(true);
-   expect(await otherRow.getByRole('cell',{name:'19.8',exact:true}).count()).toBeGreaterThan(0);
+   expect(await tab.page.getByRole('button',{name:'客户已确认',exact:true}).isDisabled()).toBe(true);
+   expect(await otherRow.getByRole('cell',{name:'19.75',exact:true}).count()).toBeGreaterThan(0);
    expect(await tab.page.locator('#quote-cost-reference').innerText()).toContain('成本合计 待补齐');
    await write(mismatch.version,[{materialId:otherId,unit:'米',consumption:'1'}]);
    await tab.page.getByRole('button',{name:'重新读取报价',exact:true}).click();
