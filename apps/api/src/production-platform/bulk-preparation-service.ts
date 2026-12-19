@@ -1,3 +1,4 @@
+import {instructionSourcing} from './instruction-sourcing.js';
 import {publishedInstructionRoundSql} from './development-board-published-basis.js';
 import {orderDocumentHistory} from './order-document-history.js';
 import type {RootAuthority} from '../access/root-authority.js';
@@ -52,19 +53,7 @@ export class BulkPreparationService {
   const technical=source&&await technicalEnrollment(db,order.source_id)?await effectiveTechnicalEvidence(db,order.source_id,source.round_number,'整款',order.customer_code):null;
   const customerSampleFact=!technical&&source?.status==='published'?(await db.query("SELECT fact_id,payload,actor_id FROM digital_development_route_facts WHERE source_id=$1 AND route_version=$2 AND kind='客户样板确认'",[order.source_id,source.round_number])).rows[0]??null:null;
   const customerConfirmed=technical?technical.state==='effective':Boolean(customerSampleFact);
-  const sourcing=(await db.query("SELECT s.* FROM digital_production_child_links l JOIN sourcing_cases s ON s.sourcing_case_id=l.child_id WHERE l.module='sourcing' AND l.production_order_id=$1",[id])).rows[0];
-  let approval;
-  if(sourcing){
-   await resolveDigitalChild(db,'sourcing',sourcing.sourcing_case_id,sourcing.workflow_generation);
-   approval=(await db.query(`SELECT a.*,decision.cutting_process FROM sourcing_approval_snapshots a JOIN sourcing_decisions decision ON decision.sourcing_decision_id=a.sourcing_decision_id WHERE a.sourcing_case_id=$1 AND a.sourcing_decision_id=(SELECT sourcing_decision_id FROM sourcing_decisions WHERE sourcing_case_id=$1 ORDER BY decision_version DESC LIMIT 1)
-    AND (EXISTS(SELECT 1 FROM sourcing_owner_decisions d WHERE d.sourcing_case_id=$1 AND d.sourcing_decision_id=a.sourcing_decision_id AND d.decision='approved') OR EXISTS(SELECT 1 FROM sourcing_decisions effective WHERE effective.sourcing_decision_id=a.sourcing_decision_id AND effective.source_type='factory_change' AND effective.source_change_request_id IS NOT NULL)
-      OR (decision.source_type='price_reapplication' AND EXISTS(
-        SELECT 1 FROM sourcing_price_reapplications request JOIN sourcing_price_reviews review USING(price_request_id)
-        WHERE request.price_request_id=decision.source_price_request_id AND request.sourcing_case_id=a.sourcing_case_id
-          AND request.base_decision_id=decision.supersedes_decision_id AND review.decision='approved'
-          AND review.operation_event_id=decision.operation_event_id AND review.operation_event_id=a.operation_event_id)))
-    ORDER BY a.approved_at DESC LIMIT 1`,[sourcing.sourcing_case_id])).rows[0];
-  }
+  const {sourcing,approval}=await instructionSourcing(db,id);
   const instructionValid=Boolean(instruction&&source&&await instructionTechnicalCurrent(db,id,instruction.version,technical?.revision??null)&&instruction.source_round===source.round_number&&['需要预缩','无需预缩'].includes(instruction.document.preshrink));
   const ownerApproved=Boolean(approval&&!sourcing?.deleted_at);
   const lifecycle=(await db.query("SELECT state FROM digital_production_resource_lifecycle WHERE (resource_kind='order' AND resource_id=$1) OR (resource_kind='source' AND resource_id=$2)",[id,order.source_id])).rows;

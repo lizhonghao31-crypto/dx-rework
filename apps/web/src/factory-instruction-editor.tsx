@@ -1,3 +1,4 @@
+import {FactoryAnnexTable} from './factory-annex.js';
 import {useState} from 'react';
 import {Button} from '@dx-rework/ui';
 import type {InstructionDocument as Doc,InstructionSheet} from '@dx-rework/contracts/production-instruction';
@@ -7,7 +8,7 @@ import {Grid,Field,RowButtons,Pictures,type PictureProps,type GridCell,type Targ
 import {FactoryPreview} from './factory-instruction-preview.js';
 import './factory-instruction-editor.css';
 
-export const tabs=['客人面单','主单','辅料','尺寸','印花','面料','订购辅料','烫唛','洗水唛吊牌'] as const;
+export const tabs=['客人面单','主单','辅料','尺寸','印花','面料','订购辅料','烫唛','洗水唛吊牌','工艺路线与工厂'] as const;
 type Rows='fabrics'|'accessories'|'measurements';
 type Note=keyof NonNullable<Doc['factoryNotes']>;
 type Props=Omit<PictureProps,'edit'>&{sheet:InstructionSheet;change:(next:Doc)=>void};
@@ -63,7 +64,8 @@ export function FactoryEditor({sheet,doc,change,readonly,disabled,url,upload}:Pr
    setUndo(undefined);
   })}>撤销删除</Button></div>}
   <h3>大货工艺单 {tab}</h3>
-  <div className="factory-band"><span>款号 {order.designStyleNo}</span><span>客户 {order.customerCode}</span><span>跟单 {sheet.merchandiserName||'—'}</span><span>第 {sheet.version} 版</span></div>
+  <div className="factory-band"><span>款号 {order.designStyleNo}</span><span>客户 {order.customerCode}</span><span>跟单 {(tab==='工艺路线与工厂'?sheet.factoryAnnex?.merchandiser:sheet.merchandiserName)||'—'}</span><span>第 {sheet.version} 版</span></div>
+  {tab==='工艺路线与工厂'&&<FactoryAnnexTable sheet={{...sheet,document:doc}}/>}
   {tab==='客人面单'&&<>{note('craftNote')}{note('sizeNote')}{note('accessoryNote')}</>}
   {tab==='主单'&&<>
    <div className="factory-fields">

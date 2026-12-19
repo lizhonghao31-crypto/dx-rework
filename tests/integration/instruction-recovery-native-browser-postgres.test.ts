@@ -34,6 +34,30 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   }
   expect(await notice.isVisible()).toBe(false);
  };
+ it('09-G2 reads the approved PO split in the tenth sheet and keeps the original release independent',async()=>{
+  const fixture=await prepare(),{before,service,orderId,scene}=fixture;
+  const actor=before.order.primaryMerchandiserId!;
+  const {page,context}=await h.open(actor,1165,{},'/ui/digital-production?instruction='+orderId);
+  try{
+   const open=page.getByRole('button',{name:'工厂十表',exact:true});await open.waitFor();await notices(page);await open.click();
+   await page.getByRole('button',{name:'工艺路线与工厂',exact:true}).click();
+   const annex=page.getByRole('region',{name:'工艺路线与工厂附表'});
+   await annex.waitFor();
+   await annex.screenshot({path:join(tmpdir(),'g2-annex.png')});
+   const content=await annex.innerText();
+   const approved=(await h.db.query('SELECT supplier_name_snapshot FROM sourcing_approval_snapshots WHERE sourcing_case_id=$1',[fixture.ready.caseId])).rows[0];
+   expect(content).toContain(approved.supplier_name_snapshot);
+   expect(content).toContain('本厂裁剪');
+   expect(content).not.toMatch(/客户交期|到仓日/);
+   expect(before.factoryAnnex?.allocations).toEqual(before.order.lines.map(line=>({
+    factory:approved.supplier_name_snapshot,quantity:line.sizes.reduce((n,s)=>n+s.quantity,0),color:line.color,
+    po:line.poNumber??line.formalStyleNo??null,factoryDate:line.factoryDeliveryDate??null})));
+   const original=await h.f.runtime.run(scene,h.f.root,()=>service.read(h.f.root,orderId,h.db,before.publishedVersion!));
+   expect(original.factoryAnnex).toBeDefined();
+   expect(original.factoryAnnex?.allocations).toEqual([]);
+   expect(original.factoryAnnex?.cutting).toBeNull();
+  }finally{await context.close();}
+ });
  it('edits the factory workbook in the original order, shares accessory and photo, previews A4 and reloads persisted values',async()=>{
   const f=h.f,fixture=await prepare(),path='/api/digital-production/orders/'+fixture.orderId+'/instruction';
   const {page,context}=await h.open(fixture.before.order.primaryMerchandiserId!,1165,{},'/ui/digital-production?instruction='+fixture.orderId);
@@ -66,10 +90,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});
    });
    const open=async()=>{
-    const button=page.getByRole('button',{name:'工厂九表',exact:true});await button.waitFor();await notices(page);await button.click();
+    const button=page.getByRole('button',{name:'工厂十表',exact:true});await button.waitFor();await notices(page);await button.click();
    };
    const book=page.locator('.factory-book'),pick=(name:string)=>book.getByRole('button',{name,exact:true}).click();
-   await open();expect(await book.locator('nav button[aria-pressed]').count()).toBe(9);
+   await open();expect(await book.locator('nav button[aria-pressed]').count()).toBe(10);
    await pick('订购辅料');await pick('新增车缝辅料');
    const row=book.locator('tbody tr').last();
    await row.locator('select').first().selectOption('包装');
@@ -146,7 +170,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const initial=await save(before,[...before.document.fabrics,...pair]);
   const {page,context}=await h.open(before.order.primaryMerchandiserId!,1165,{},'/ui/digital-production?instruction='+orderId);
   try{
-   const open=page.getByRole('button',{name:'工厂九表',exact:true});await open.waitFor();await notices(page);await open.click();
+   const open=page.getByRole('button',{name:'工厂十表',exact:true});await open.waitFor();await notices(page);await open.click();
    const book=page.locator('.factory-book');
    await book.getByRole('button',{name:/^面料 · [0-9]+$/}).click();
    const changed=await save(initial,initial.document.fabrics.map(row=>row.id===pair[0]!.id?{...row,remarks:'TEST 对方备注'}:row));
@@ -171,7 +195,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const primary=before.order.primaryMerchandiserId!,path='/api/digital-production/orders/'+orderId+'/instruction';
   const {page,context}=await h.open(primary,1165,{},'/ui/digital-production?instruction='+orderId);
   try{
-   const open=page.getByRole('button',{name:'工厂九表',exact:true});await open.waitFor();await notices(page);
+   const open=page.getByRole('button',{name:'工厂十表',exact:true});await open.waitFor();await notices(page);
    expect(await page.locator('.instruction-summary').innerText()).toContain('2027-03-01');await open.click();
    expect(await page.locator('.factory-order').innerText()).not.toMatch(/客户交期|2027-03-01|2027-03-05/);
    await f.runtime.run(scene,f.root,async()=>{
