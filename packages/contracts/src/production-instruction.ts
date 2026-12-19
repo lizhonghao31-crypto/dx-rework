@@ -135,7 +135,15 @@ export function instructionErrors(doc: InstructionDocument, order: InstructionOr
   if (doc.fabrics.some(row => Object.keys(row.colors).some(id => !order.lines.some(line => line.lineId === id)))) errors.push("面料颜色必须对应母单款色");
   return errors;
 }
+export type FactoryAnnex={
+ merchandiser:string|null;
+ cutting:'in_house'|'outsourced'|null;
+ steps:Array<{label:string;factory:string|null}>;
+ allocations:Array<{factory:string;po:string|null;color:string;quantity:number;factoryDate:string|null}>;
+ factories:Array<{name:string;code:string;work:string[];person?:string|null;phone?:string|null;address?:string|null}>;
+};
 export type InstructionSheet = {
+  factoryAnnex?:FactoryAnnex;
   sourceRevision?:string;
   originalOrder?:DigitalOrder;
   factorySource?:Pick<InstructionDocument,"fabrics"|"accessories"|"composition"|"process"|"comments">;

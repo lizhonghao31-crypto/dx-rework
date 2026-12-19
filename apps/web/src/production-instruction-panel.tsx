@@ -293,7 +293,7 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
     <div className="instruction-screen">
       <DocumentToolbar title="大货制单" status={status}>
         {!embedded&&!contained&&<Button type="button" disabled={busy} onClick={onClose}>返回</Button>}
-        {!embedded&&<Button type="button" variant="secondary" onClick={()=>setFactory(!factory)}>{factory?'返回原制单':'工厂九表'}</Button>}
+        {!embedded&&<Button type="button" variant="secondary" onClick={()=>setFactory(!factory)}>{factory?'返回原制单':'工厂十表'}</Button>}
         {!readonly && <><Button type="button" disabled={!!updates.pending||busy||readRequired||recovery.blocked||recovery.conflict} onClick={()=>save(true)}>保存草稿</Button><Button type="button" disabled={!!updates.pending||busy||readRequired||recovery.blocked||recovery.conflict || sheet.publishedVersion === sheet.version && !dirty} onClick={publish}>发布有效制单</Button></>}
         <Button type="button" disabled={!printable} title={!printable ? "请先保存并打开已发布版本后打印" : "打印当前已发布快照的全部六类内容"} onClick={() => window.print()}>打印 / 保存 PDF</Button>
       </DocumentToolbar>
