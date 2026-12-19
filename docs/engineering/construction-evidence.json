@@ -1,32 +1,32 @@
 {
   "version": 1,
   "base": "4e7efd687e184401581a3cb6872d6bb9a605a8af",
-  "sourceFingerprint": "f27feb8e740493a085f4790a200dcfc03cb1eb0822fa463794e1cb1db3c78ee2",
+  "sourceFingerprint": "5f4ae9d0cc18d0e008863348eb7560ce35934ea57055ed66b079cad5d26a2f8d",
   "risk": "full",
   "checks": [
     {
       "id": "final",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts -t 09-G3\\|09-G1\\|edits\\ the\\ factory --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/g3/final.json",
-      "testedHead": "74ca497465fdc37dbd2456d27e36b44e56155d85",
-      "sourceFingerprint": "f27feb8e740493a085f4790a200dcfc03cb1eb0822fa463794e1cb1db3c78ee2",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/g3/final.json",
+      "testedHead": "ef80145cd52041b49fb26a93297952ae15cb5970",
+      "sourceFingerprint": "5f4ae9d0cc18d0e008863348eb7560ce35934ea57055ed66b079cad5d26a2f8d",
       "cwd": "/workspace/p9/g3/src",
-      "startedAt": "2026-12-19T12:11:57.783Z",
-      "endedAt": "2026-12-19T12:12:57.190Z",
+      "startedAt": "2026-12-19T12:39:04.363Z",
+      "endedAt": "2026-12-19T12:42:22.370Z",
       "exitCode": 0,
-      "passed": 4,
+      "passed": 14,
       "failed": 0,
-      "skipped": 10,
+      "skipped": 0,
       "log": "/workspace/p9/g3/final.log",
-      "logSha256": "fbf69a1913d028aab5d50a6a648bf4c015af3f2a8ef82ed08d4ccbc53a6f0267",
+      "logSha256": "06238dcbf69a661cafbb7cde1461cbeb5d718b167b98f612c7a718859bf15a8c",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "92918caf7cd7b6ddb49a576c3effae80418c3d15f77b4b14f5f5829d6e43b66b"
+          "sha256": "5217c3d8807c1da61424884f9919c2996d8290e4bcc0845436ae9d603b4a5f85"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。隔离真实跟单和原制单入口，系统核对稿、发布后工厂版、单表与内部附表分别用 Chromium 生成 PDF。 原入口移除最后一处款图位置，保存后使用同一正式输出组件核对原图仍在且只出现一次，并验证浏览器核对稿图片可解码。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。隔离真实跟单和原制单入口，系统核对稿、发布后工厂版、单表与内部附表分别用 Chromium 生成 PDF。 原入口移除最后一处款图位置，保存后使用同一正式输出组件核对原图仍在且只出现一次，并验证浏览器核对稿图片可解码。 本组依照原顺序执行全部制单浏览器场景。提醒逐条从真实页面确认，仍校验真实重载恢复原字符串、手动保存前无写入、保存后仅写一次。"
     },
     {
       "id": "unit",

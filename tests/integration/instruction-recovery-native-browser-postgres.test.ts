@@ -27,10 +27,13 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  };
  const notices=async(page:Page)=>{
   const notice=page.locator('[aria-label="站内提醒"]');
-  for(let i=0;i<16;i++){
-   if(!await notice.isVisible())return;
+  // Each earlier sample can enqueue more than one notice for the same
+  // actor. Keep the original 32s maximum (16 attempts x two 1s waits),
+  // but use the live queue, not the number of clicks, to decide completion.
+  const deadline=Date.now()+32_000;
+  while(await notice.isVisible()&&Date.now()<deadline){
    // The original notification can finish its claim and detach while the
-   // button is disabled. Recheck that live state instead of waiting12seconds
+   // button is disabled. Recheck that live state instead of waiting 12 seconds
    // on a button whose notification has already closed by itself.
    try{await notice.getByRole('button',{name:'我知道了',exact:true}).click({timeout:1000});}
    catch{if(await notice.isVisible())await notice.waitFor({state:'hidden',timeout:1000}).catch(()=>undefined);}
