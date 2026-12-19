@@ -15,16 +15,16 @@ export function DevelopmentDesignerCorrection({sourceId,round,version,document,n
  notes?:{brand:string;referenceNote:string}|undefined;mode?:'convert'|'edit';actionsTarget?:HTMLElement|null;
  onRead:(sheet:DevelopmentSheet)=>void;onPending:(active:boolean)=>void;onCancel?:()=>void;
 }){
- const original={styleName:document.workbenchSheet?.styleName??'',brand:notes?.brand??document.workbenchSheet?.brand??'',referenceNote:notes?.referenceNote??document.workbenchSheet?.referenceNote??''};
+ const original={styleName:document.workbenchSheet?.styleName??'',referenceNote:notes?.referenceNote??document.workbenchSheet?.referenceNote??''};
  const [basics,setBasics]=useState(original);
  const [reason,setReason]=useState('');
  const [materials,setMaterials]=useState<Record<string,{quantity?:string;quantityUnit?:string}>>({});
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[received,setReceived]=useState<number|null>(null),[uncertain,setUncertain]=useState(false);
  const attempt=useRef<{payload:string;key:string}|null>(null),writing=useRef(false);
- const dirty=basics.styleName!==original.styleName||basics.brand!==original.brand||basics.referenceNote!==original.referenceNote||Boolean(reason.trim())||Object.keys(materials).length>0;
+ const dirty=basics.styleName!==original.styleName||basics.referenceNote!==original.referenceNote||Boolean(reason.trim())||Object.keys(materials).length>0;
  useDigitalDetailNavigationGuard(dirty||uncertain||received!==null,busy,writing,'原资料订正尚未保存或确认，仍要离开吗？');
  const quantityIssues=developmentPreparationQuantityIssues(document,true);
- const missing=developmentCreationBasicsIssues(document,notes).length>0||quantityIssues.length>0;
+ const missing=developmentCreationBasicsIssues(document).length>0||quantityIssues.length>0;
  const route=`sources/${sourceId}/development`;
  const install=async(expected:number)=>{
   const sheet=await digitalRequest<DevelopmentSheet>(route+'?round='+round);
@@ -37,7 +37,7 @@ export function DevelopmentDesignerCorrection({sourceId,round,version,document,n
   try{
    if(received!==null){await install(received);return;}
    const parsed=SaveDevelopmentDesignerCorrectionSchema.safeParse({roundNumber:round,expectedDocumentVersion:version,reason,
-    ...(basics.styleName!==original.styleName?{styleName:basics.styleName}:{}),...(basics.brand!==original.brand?{brand:basics.brand}:{}),
+    ...(basics.styleName!==original.styleName?{styleName:basics.styleName}:{}),
     ...(basics.referenceNote!==original.referenceNote?{referenceNote:basics.referenceNote}:{}),
     materialQuantities:Object.entries(materials).map(([materialId,patch])=>{
      const original=document.materials.find(item=>item.materialId===materialId);
@@ -68,12 +68,10 @@ export function DevelopmentDesignerCorrection({sourceId,round,version,document,n
   </DevelopmentEntryAction></>;
  return <fieldset className={`development-create-card${mode==='edit'?' development-designer-correction':''}`} aria-label={mode==='convert'?'转正前补齐原开发资料':'编辑开发单'}>
   <legend>{mode==='convert'?`转正前补齐原开发资料 · v${version}`:`第 ${round} 轮 · v${version} · 编辑中`}</legend>
-  <p>{mode==='convert'?'保存为本轮新版本。原发布版、制作数量和实际投料批次不改写。':'这里只订正品名、品牌与参考资料。制作规格、工艺或数量有实质改变，请从原复版入口办理。'}</p>
+  <p>{mode==='convert'?'保存为本轮新版本。原发布版、制作数量和实际投料批次不改写。':'这里只订正品名与参考资料。制作规格、工艺或数量有实质改变，请从原复版入口办理。'}</p>
   <div className="development-basic-grid">
    <DevelopmentEntryText label="款式（品名）" visibleLabel isRequired isDisabled={editingDisabled} value={basics.styleName}
     onChange={styleName=>setBasics(previous=>({...previous,styleName}))}/>
-   <DevelopmentEntryText label="品牌" visibleLabel isRequired isDisabled={editingDisabled} value={basics.brand}
-    onChange={brand=>setBasics(previous=>({...previous,brand}))}/>
    {mode==='edit'&&<DevelopmentEntryText label="参考款 / 版型说明" visibleLabel isDisabled={editingDisabled} value={basics.referenceNote}
     onChange={referenceNote=>setBasics(previous=>({...previous,referenceNote}))}/>}
   </div>

@@ -6,8 +6,8 @@ import {emptyWorkbenchDevelopmentSheet} from '../../apps/web/src/workbench-devel
 
 describe('workbench creation data rules',()=>{
  it('requires real names only for current submission and does not invent brand or style',()=>{
-  expect(developmentCreationBasicsIssues({workbenchSheet:emptyWorkbenchDevelopmentSheet()}).map(issue=>issue.field)).toEqual(['styleName','brand']);
-  expect(developmentCreationBasicsIssues({workbenchSheet:{...emptyWorkbenchDevelopmentSheet(),styleName:'开衫',brand:'TEST 品牌'}})).toEqual([]);
+  expect(developmentCreationBasicsIssues({workbenchSheet:emptyWorkbenchDevelopmentSheet()}).map(issue=>issue.field)).toEqual(['styleName']);
+  expect(developmentCreationBasicsIssues({workbenchSheet:{...emptyWorkbenchDevelopmentSheet(),styleName:'开衫',brand:''}})).toEqual([]);
  });
  it('skips an empty fixed-meter placeholder and validates real physical quantities without treating them as receipts',()=>{
   const document=initialDevelopmentDocument(),seed=document.materials[0]!;

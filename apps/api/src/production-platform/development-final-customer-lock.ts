@@ -27,10 +27,18 @@ export async function assertDevelopmentOrderBasicsEditable(db:DB,sourceId:string
 /** The original round payload is still accepted for technical revisions. It
  * cannot change basic fields or their embedded commercial draft after approval. */
 export async function retainLockedRevisionOrderBasics(db:DB,sourceId:string,round:number,version:number,basis:DevelopmentDocument,next:DevelopmentDocument):Promise<DevelopmentDocument>{
- if(!await developmentOrderBasicsLocked(db,sourceId))return next;
+
  const notes=await readDevelopmentWorkbenchBasics(db,sourceId,round,version);
  const existing=basis.workbenchSheet,incoming=next.workbenchSheet;
  const values={styleName:existing?.styleName??'',brand:notes?.brand??existing?.brand??'',referenceNote:notes?.referenceNote??existing?.referenceNote??''};
+ // Preserve the historical snapshot even on an order that has not reached
+ // final sample approval. First customer binding is a separate order action.
+ if(incoming&&incoming.brand!==values.brand&&incoming.brand!==(existing?.brand??'')
+   ||next.customerOrderDraft!==undefined&&(next.customerOrderDraft.order.customerCode??'')!==(basis.customerOrderDraft?.order.customerCode??''))
+  throw new ApplicationError('DEVELOPMENT_CONFLICT','复版不能更换已发布的客户',409);
+ if(!await developmentOrderBasicsLocked(db,sourceId))return {...next,
+  ...(basis.customerOrderDraft&&!next.customerOrderDraft?{customerOrderDraft:basis.customerOrderDraft}:{}),
+  ...(incoming?{workbenchSheet:{...incoming,brand:values.brand}}:existing?{workbenchSheet:existing}:{})};
  if(incoming&&developmentOrderBasicsFields.some(field=>incoming[field]!==values[field]&&incoming[field]!==(existing?.[field]??'')))reject();
  if(next.customerOrderDraft!==undefined&&!isDeepStrictEqual(next.customerOrderDraft,basis.customerOrderDraft))reject();
  return {...next,customerOrderDraft:basis.customerOrderDraft,

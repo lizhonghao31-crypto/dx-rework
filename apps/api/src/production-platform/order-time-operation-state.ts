@@ -129,7 +129,7 @@ export async function loadOrderTimeOperation(database:Pool,db:DB,actor:TrustedAc
   if(issues.length)throw new ApplicationError('VALIDATION_ERROR',issues.map(issue=>issue.message).join('；'),400);
  }
  if(firstFormal&&!deferredPublicationFormalReady(development!,publicationCalendar,framework))
-  throw new ApplicationError('VALIDATION_ERROR','请核齐本单品牌、分组、PO、尺码及大货工艺与预缩，再进行时效核算',400);
+  throw new ApplicationError('VALIDATION_ERROR','请核齐本单客户、分组、PO、尺码及大货工艺与预缩，再进行时效核算',400);
  const publicationOrder=firstFormal||publicationFormalInput(development,publicationCalendar,framework);
  const includesProduction=resource?.kind==='order'||operation.kind==='confirm_order'||operation.kind==='direct_order'||Boolean(publicationOrder);
  let materialInvestmentScope:OrderTimeInput['materialInvestmentScope'];

@@ -57,7 +57,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const pagePath='/ui/digital-quotation?kind=source&id='+source.sourceId,api=h.base+'/api/digital-production/sources/'+source.sourceId+'/quotation';
   const choose=async(page:Page)=>page.getByLabel('IE加工单价价格负责人').selectOption('ie_reviewer:'+ie.actorId);
   const correction=async()=>forms.correctDesignerDocument(designer,source.sourceId,{roundNumber:1,expectedDocumentVersion:published.version,
-   styleName:'TEST 修订品名',brand:'TEST 修订品牌',referenceNote:'TEST 修订说明',reason:'TEST 仅订正品名、品牌和参考说明'},randomUUID());
+   styleName:'TEST 修订品名',referenceNote:'TEST 修订说明',reason:'TEST 仅订正品名和参考说明'},randomUUID());
   return {designer,ie,forms,quotes,number,source,published,resource,initial,row,stored,pagePath,api,choose,correction};
  }
  it('assigns the original IE row after a historical cosmetic correction without a phantom quotation version',async()=>{

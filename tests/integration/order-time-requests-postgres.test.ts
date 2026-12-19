@@ -1,3 +1,4 @@
+import {historicalBoardPublicationFixture} from '../helpers/historical-board-publication-fixture.js';
 import {numberedDevelopmentSheetFixture} from '../helpers/numbered-development-document-fixture.js';
 import {DevelopmentTechnicalService} from '../../apps/api/src/production-platform/development-technical-service.js';
 import {JourneyFactRepository} from '../../apps/api/src/production-platform/journey-fact-repository.js';
@@ -76,9 +77,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   return {sourceId:source.sourceId,photo,operation,actor,material};
  };
  const submit=async(row:Awaited<ReturnType<typeof make>>)=>{const check=await requests.check(row.actor,row.operation);return requests.submit(row.actor,{operation:row.operation,fingerprint:check.fingerprint,reason:'TEST 按实际工艺申请本单调整'},randomUUID());};
- const finishBoardBeforeRevision=async(row:Awaited<ReturnType<typeof make>>,beforeInspection?:()=>Promise<void>)=>{
+ const arrangePattern=async(row:Awaited<ReturnType<typeof make>>,round:number)=>{
   const {sourceId}=row,execution=new DevelopmentExecutionService(f.db,true,native),worker=f.people['pattern-room-worker']!,clerk=f.people['development-clerk']!;
-  const state=()=>execution.read(f.root,sourceId),task=async(kind:string)=>(await state()).tasks.find(item=>item.taskKind===kind&&item.routeVersion===1)!;
+  const state=()=>execution.read(f.root,sourceId),task=async(kind:string)=>(await state()).tasks.find(item=>item.taskKind===kind&&item.routeVersion===round)!;
   const start=await state(),materials=await task('development_materials');
   if(!start.fixedCutting?.valid||start.fixedCutting.assigneeId!==worker.actorId)
    await execution.configureFixedCutting(f.root,sourceId,{expectedVersion:start.fixedCutting?.version??0,assigneeId:worker.actorId,reason:'TEST 原固定裁板岗位'},randomUUID());
@@ -90,6 +91,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await execution.check(clerk,sourceId,{taskId:materials.taskId,expectedVerificationVersion:checked.version,result:'通过',note:'TEST 原轮核料',items},randomUUID());
   }
   await execution.arrange(clerk,sourceId,await arrangementInput(f.db,execution,clerk,sourceId,worker.actorId),randomUUID());
+  return {sourceId,execution,worker,state,task};
+ };
+ const finishBoardBeforeRevision=async(row:Awaited<ReturnType<typeof make>>,beforeInspection?:()=>Promise<void>)=>{
+  const {sourceId,execution,worker,state,task}=await arrangePattern(row,1);
   const sheet=(await state()).sheet,artifact=await publishedTechnicalFixture(f.db,f.root,sourceId,sheet.document!,sheet.version,worker.actorId,f.attachments,f.storage);
   await execution.complete(f.root,sourceId,{taskId:(await task('development_pattern')).taskId,note:'TEST 原轮纸样',attachmentIds:[],artifactRef:{id:artifact.artifactSetId,version:artifact.version,scopeRef:'整款'}},randomUUID());
   await execution.complete(f.root,sourceId,{taskId:(await task('development_cutting')).taskId,note:'TEST 原轮裁板',attachmentIds:[]},randomUUID());
@@ -762,7 +767,22 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect((await f.db.query("SELECT minutes,due_at-started_at AS span FROM digital_preparation_windows WHERE production_order_id=$1 AND kind='final'",[order.productionOrderId])).rows[0].minutes).toBe(60);
    await instruction.publish(main,order.productionOrderId,{expectedVersion:1,orderVersion:order.version,expectedReadinessRevision:readiness.revision},randomUUID());
    const resource={kind:'order' as const,id:order.productionOrderId},before=await new OrderTimePlanRepository(f.db).current(resource),active=await instruction.read(main,order.productionOrderId);
-   await instruction.save(main,order.productionOrderId,{expectedVersion:active.version,orderVersion:order.version,document:{...active.document,secondaryCraft:'印花',craftSteps:[{craftKind:'printing',sequence:1}]}},randomUUID());
+   // A route change must originate in an effective design. A merchandiser can
+   // still adopt it and pass an insufficient schedule back to the designer.
+   await expect(instruction.save(main,order.productionOrderId,{expectedVersion:active.version,orderVersion:order.version,
+    document:{...active.document,secondaryCraft:'印花',craftSteps:[{craftKind:'printing',sequence:1}]}},randomUUID()))
+    .rejects.toMatchObject({code:'INSTRUCTION_CONFLICT'});
+   const design=await forms.read(row.actor,row.sourceId);
+   await historicalBoardPublicationFixture(f.db,row.actor,row.sourceId,{basedOnRound:1,document:{...design.document!,craft:'印花',
+    craftSteps:[{craftKind:'printing',sequence:1}]},origin:'内部发现',customerComment:'',internalProblem:'TEST 原单已有印花',
+    explanation:'TEST 正式采用印花',categories:['工艺'],affectedNodes:['纸样','工艺'],outputKind:'整件样板'},false);
+   await arrangePattern(row,2);
+   await productionReadinessFixture(f.db,f.root,order.productionOrderId,f.people['pattern-room-worker']!.actorId,f.people.warehouse!);
+   const current=await instruction.read(main,order.productionOrderId),change=current.sourceComparison!;
+   expect(change.groups).toContain('craft');
+   await instruction.reviewSource(main,order.productionOrderId,{expectedVersion:current.version,orderVersion:order.version,
+    sourceRound:change.sourceRound,sourceVersion:change.sourceVersion,document:current.document,
+    decisions:change.groups.map(group=>({group,action:'adopt' as const}))},randomUUID());
    const ordinary=await requests.check(main,{kind:'arrangement',resource});expect(ordinary.rows.some(node=>node.parameterKey==='bulk_printing')).toBe(false);
    const operation:OrderTimeOperation={kind:'instruction_publish',orderId:order.productionOrderId,input:{expectedVersion:2,orderVersion:order.version}},check=await requests.check(main,operation);expect(check).toMatchObject({feasibility:'insufficient',canRequest:false,canApply:false});
    const handoff=await requests.submit(main,{operation,fingerprint:check.fingerprint,reason:'TEST 主跟单提出印花变更，原设计师接续'},randomUUID());expect(handoff.state).toBe('needs_designer');

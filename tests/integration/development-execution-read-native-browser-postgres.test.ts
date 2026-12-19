@@ -1606,6 +1606,16 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const doc=DevelopmentDocumentSchema.parse({...initialDevelopmentDocument(),documentFormatVersion:2,sizeQuantities:[],template:'上衣',quantity:1,sampleSize:'',unit:'cm',sizes:[],measurements:[],craft:'无',washing:'免洗',materials:[],files:[],instructions:'TEST 不变的实际制作说明',workbenchSheet:{version:1,styleName:'原品名',brand:'原品牌',referenceNote:'原参考资料',gender:'男装',boardType:'头版',processingSelected:true,sewingRows:[]}});
   let saved=await forms.save(designer,sourceId,{expectedVersion:0,document:doc},randomUUID());
   saved=await forms.publish(designer,sourceId,saved.version,randomUUID());
+  // An old form or a technical revision may still send the legacy field
+  // before sample confirmation. Both writes must fail without consuming a version.
+  await expect(forms.correctDesignerDocument(designer,sourceId,{roundNumber:1,expectedDocumentVersion:saved.version,
+   brand:'TEST 换客户',reason:'TEST S10 旧版本订正'},randomUUID())).rejects.toThrow('不能从资料订正更换客户');
+  await expect(boardRounds.save(designer,sourceId,{expectedDraftVersion:0,revision:{basedOnRound:1,
+   document:{...saved.document!,workbenchSheet:{...saved.document!.workbenchSheet!,brand:'TEST 换客户'}},
+   origin:'内部发现',customerComment:'',internalProblem:'TEST 复版误换客户',explanation:'TEST S10',
+   categories:['工艺'],affectedNodes:['工艺'],outputKind:'工艺布片'}},randomUUID())).rejects.toThrow('复版不能更换已发布的客户');
+  expect((await boardRounds.read(designer,sourceId)).draft).toBeNull();
+  expect(await forms.readDocument(designer,sourceId,1,true)).toMatchObject({version:saved.version,customerCode:'PD',customerLabel:'原品牌 · PD · 客户待核'});
   const tasks=async()=>(await f.db.query('SELECT task_id,task_kind FROM digital_production_task_access WHERE source_id=$1 ORDER BY task_id',[sourceId])).rows;
   const beforeTasks=await tasks();
   const context=await browser.newContext({viewport:{width:1440,height:1000}});
@@ -1623,7 +1633,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await page.goto(location);
    const canceled=await open(page);
    expect(await canceled.getByRole('textbox',{name:'款式（品名）'}).inputValue()).toBe('原品名');
-   expect(await canceled.getByRole('textbox',{name:'品牌'}).inputValue()).toBe('原品牌');
+   expect(await canceled.getByRole('textbox',{name:'品牌'}).count()).toBe(0);
    await page.getByRole('button',{name:'取消编辑',exact:true}).click();
    await page.getByRole('button',{name:'修改基本资料',exact:true}).waitFor();
    expect((await forms.read(designer,sourceId)).version).toBe(saved.version);
@@ -1632,7 +1642,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await page.getByRole('button',{name:'开发需求',exact:true}).click();
    expect(await editor.getByRole('textbox',{name:'参考款 / 版型说明'}).inputValue()).toBe('原参考资料');
    await editor.getByRole('textbox',{name:'款式（品名）'}).fill('新准确品名');
-   await editor.getByRole('textbox',{name:'品牌'}).fill('新准确品牌');
+   expect(await editor.getByRole('textbox',{name:'品牌'}).count()).toBe(0);
    await editor.getByRole('textbox',{name:'参考款 / 版型说明'}).fill('新准确参考');
    await editor.getByRole('textbox',{name:'本次订正理由'}).fill('TEST 原位订正仅文字');
    await page.screenshot({path:join(evidence,'ui03-native-current-correction.png'),fullPage:true});
@@ -1642,10 +1652,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await page.getByText(`第 1 轮资料已更新至 v${saved.version+1}。`,{exact:true}).waitFor();
    expect(page.url()).toBe(location);
    const current=await (await context.request.get(api+'?round=1')).json();
-   expect(current).toMatchObject({sourceId,roundNumber:1,latestRoundNumber:1,version:saved.version+1,designerCorrectionEditable:true,document:{instructions:doc.instructions,workbenchSheet:{styleName:'新准确品名',brand:'新准确品牌',referenceNote:'新准确参考'}}});
+   expect(current).toMatchObject({sourceId,roundNumber:1,latestRoundNumber:1,version:saved.version+1,designerCorrectionEditable:true,document:{instructions:doc.instructions,workbenchSheet:{styleName:'新准确品名',brand:'原品牌',referenceNote:'新准确参考'}}});
    const previous=await (await context.request.get(`${api}/versions/${saved.version}?round=1`)).json();
    expect(previous).toMatchObject({sourceId,roundNumber:1,documentVersion:saved.version,document:{workbenchSheet:doc.workbenchSheet}});
-   await old.getByRole('textbox',{name:'品牌'}).fill('并发旧页不能覆盖');
+   await old.getByRole('textbox',{name:'款式（品名）'}).fill('并发旧页不能覆盖');
    await old.getByRole('textbox',{name:'本次订正理由'}).fill('TEST 旧页尝试订正');
    const blocked=stale.waitForResponse(event=>event.url()===`${api}/designer-correction`&&event.request().method()==='PUT');
    await stale.getByRole('button',{name:'保存修改',exact:true}).click();expect((await blocked).status()).toBe(409);

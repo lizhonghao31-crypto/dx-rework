@@ -17,7 +17,7 @@ export function WorkbenchDevelopmentSheetFields({sheet,readonly,issue,onChange,c
   sheet:WorkbenchDevelopmentSheet;readonly:boolean;issue:(id:string)=>string|undefined;
   onChange:(sheet:WorkbenchDevelopmentSheet)=>void;creation?:boolean;originalFields?:boolean;part?:'complete'|'primary'|'light'|'sewing'|'board-revision';
 }){
-  const text=(key:'styleName'|'brand'|'referenceNote',label:string)=>{
+  const text=(key:'styleName'|'referenceNote',label:string)=>{
     const id=`development-workbench-${key}`;
     const message=issue(id);
     if(creation&&!readonly)return <DevelopmentEntryText id={id} label={label} visibleLabel isRequired={key!=='referenceNote'}
@@ -83,8 +83,8 @@ export function WorkbenchDevelopmentSheetFields({sheet,readonly,issue,onChange,c
       ...sheet.sewingRows,{rowId:createClientRequestId(),color:'',size:'',quantity:null},
     ]})}>添加颜色尺码行</Button>}
     {sewingOnly&&<p>本轮打板总数量 <output aria-label="本轮打板总数量">{number}</output> 件</p>}</>}
-    {!creation&&!revision&&<details><summary>{originalFields?"其他信息（品牌与参考":"其他信息（参考款"}，已填 {(originalFields?[sheet.brand,sheet.referenceNote]:[sheet.referenceNote]).filter(Boolean).length} 项）</summary>
-      {originalFields&&text('brand','品牌')}{text('referenceNote','参考款 / 版型说明')}
+    {!creation&&!revision&&<details><summary>其他信息（参考款，已填 {sheet.referenceNote?1:0} 项）</summary>
+      {text('referenceNote','参考款 / 版型说明')}
     </details>}
   </DocumentSection>;
 }
