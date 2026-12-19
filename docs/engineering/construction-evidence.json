@@ -1,117 +1,175 @@
 {
   "version": 1,
-  "base": "5a788bda86c754d0c396c3e748303c730238adc5",
-  "sourceFingerprint": "615e8bbdda4d2b58f08d7ac997efe145566546c2cd8e70d257e7e037294efb4e",
+  "base": "cebd251533ce81987a10f13905c401c57af58e63",
+  "sourceFingerprint": "59e0d69cac27072522c39a7019bf97655d96eea70429c68b7a30dc4dfc603c53",
   "risk": "full",
   "checks": [
     {
-      "id": "entry",
+      "id": "units",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t guards\\ publication\\ against\\|keeps\\ the\\ current\\ quote\\|R5\\ blocks\\ publication --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/quote246/entry.json",
-      "testedHead": "946f66e4513a4780c20028ea730b8991dcd50bc3",
-      "sourceFingerprint": "615e8bbdda4d2b58f08d7ac997efe145566546c2cd8e70d257e7e037294efb4e",
-      "cwd": "/workspace/p9/quote246-src",
-      "startedAt": "2026-12-18T16:16:26.953Z",
-      "endedAt": "2026-12-18T16:17:25.583Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/customer-quotation.test.ts tests/unit/quotation-amount-display.test.ts tests/unit/quotation-ie-budget-basis.test.ts tests/unit/quotation-material-unit.test.ts tests/unit/quotation-pricing-draft-receipt.test.ts tests/unit/quotation-workbench-confirmation.test.ts tests/unit/quotation-workbench-preview.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/qd/units.json",
+      "testedHead": "25a7cdc63e011b762b7a88b5b936b7f6bbcc9c10",
+      "sourceFingerprint": "589c2f239347c4f8e0109e42219ed3158f539a2a1de6057d58cb367808e0ee8d",
+      "cwd": "/workspace/p9/qd/src",
+      "startedAt": "2026-12-19T05:09:31.094Z",
+      "endedAt": "2026-12-19T05:09:46.244Z",
       "exitCode": 0,
-      "passed": 4,
-      "failed": 0,
-      "skipped": 109,
-      "log": "/workspace/p9/quote246/entry.log",
-      "logSha256": "669543dd41d15ce95ff6274ad86828309273902102af5e67acd2e7d8b87605bf",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "9c6d1d9dc15fce88bdd037161a27078952555353e9a1e404e091069542dd3d0f"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium 和隔离 PG16。原设计师草稿退回补款名，暂缓实际报价，保存可用，发布等待，回复后不手动刷新，单次发布，文员在原核配入口打开唯一待办；后台真调价旧版本拒绝。另验原品类切换及重选、旧发布页取价失败恢复。"
-    },
-    {
-      "id": "unit",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/pattern-quote-lifecycle.test.ts tests/unit/development-creation-draft.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/quote246/unit.json",
-      "testedHead": "946f66e4513a4780c20028ea730b8991dcd50bc3",
-      "sourceFingerprint": "615e8bbdda4d2b58f08d7ac997efe145566546c2cd8e70d257e7e037294efb4e",
-      "cwd": "/workspace/p9/quote246-src",
-      "startedAt": "2026-12-18T16:16:25.310Z",
-      "endedAt": "2026-12-18T16:16:26.950Z",
-      "exitCode": 0,
-      "passed": 11,
+      "passed": 44,
       "failed": 0,
       "skipped": 0,
-      "log": "/workspace/p9/quote246/unit.log",
-      "logSha256": "565bd6fffe64d457d118c33bb2676020652a204e529cb6d38290f3ff90154b6f",
+      "log": "/workspace/p9/qd/units.log",
+      "logSha256": "0cdb1174fc485e7e0ae3ed82f9406d02eae663a1034da0ccf799b165a2ac814e",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "e397c7e5a9d56030001c6c36d890331e59fd41c156d766c708fbeabcf4fec94d"
+          "sha256": "a17df80db0a5ea828b5765828bad6aa6ae01a85941406bdd5dbe81751362ef8e"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原价读回生命周期，旧请求晚到、清空后重选和手动刷新，草稿恢复及输入保留。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。报价换算与输入校验、未税预算上限、旧版精度、草稿回执、确认和 IE 依据。含税与不含税在报价表同屏直接编辑，税率空和零分别处理。",
+      "inputPaths": [
+        "packages",
+        "apps/web/src/quotation-amount-display.ts",
+        "apps/web/src/quotation-price-form.tsx",
+        "apps/web/src/digital-quotation-panel.tsx",
+        "apps/web/src/quotation-workbench-pricing.tsx",
+        "apps/web/src/quotation-pricing-draft-receipt.ts",
+        "tests/unit",
+        "package-lock.json"
+      ],
+      "inputFingerprint": "2d35668376eee29f8c0ea4a78f9f57e594ed5702ecfcec147855354939e102a8"
     },
     {
-      "id": "original",
+      "id": "customer",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t resumes\\ an\\ unnumbered\\ draft\\|saves\\ the\\ actual\\ chosen\\ craft\\ order\\ as\\ a\\ native\\ draft\\|lets\\ the\\ actual\\ merchandiser\\ enter\\ from\\ My\\ Tasks\\|converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/quote246/original.json",
-      "testedHead": "ce80941a6559dc9416eaedc2576a2616bceb8fd4",
-      "sourceFingerprint": "615e8bbdda4d2b58f08d7ac997efe145566546c2cd8e70d257e7e037294efb4e",
-      "cwd": "/workspace/p9/quote246-src",
-      "startedAt": "2026-12-18T16:18:35.170Z",
-      "endedAt": "2026-12-18T16:20:59.343Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts -t explains\\ a\\ current\\ published\\ unit\\ mismatch\\|edits\\ original\\ source\\ prices\\|unlocks\\ only\\ the\\ confirmed\\|09-D\\ uses\\ net\\|filters\\ three\\ real\\ IE\\|keeps\\ jointly\\ enabled\\ R4\\|Acceptance\\ R6\\ carries --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/qd/customer.json",
+      "testedHead": "6a54ea3c2727bfe420de2e8c0fd6c3e46fdf8573",
+      "sourceFingerprint": "59e0d69cac27072522c39a7019bf97655d96eea70429c68b7a30dc4dfc603c53",
+      "cwd": "/workspace/p9/qd/src",
+      "startedAt": "2026-12-19T05:12:14.624Z",
+      "endedAt": "2026-12-19T05:14:04.373Z",
       "exitCode": 0,
-      "passed": 4,
+      "passed": 7,
       "failed": 0,
-      "skipped": 66,
-      "log": "/workspace/p9/quote246/original.log",
-      "logSha256": "c662a4df1ba2ab5b39411703602b0a0a290d8b56912d9531a5223f52e96a4396",
+      "skipped": 10,
+      "log": "/workspace/p9/qd/customer.log",
+      "logSha256": "ced17d0e68bc7d1971a0f0b2654d6a48d428d98c1724687cf105f3fb60bbc952",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "f305795a33135c033e95780a83fc80ac5a9b921248a177e26b1ebc7d5c4cf407"
+          "sha256": "7eba794d3c0b10700e45bc007a18c7c18e1297f401a5ee44dd07b1b79360f912"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原编号预下单、固定排程工艺选择、主跟单投料及原预下单转正式单，按仓库受影响入口清单以隔离 PG16、Chromium 实办。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。隔离 PostgreSQL 与 Chromium。原设计师原档案直填税率/单价，草稿回读，丢回执重试，取消与两种改价，历史读取，实际 IE 单价。核对两标签并发和撤权、单位不符、两 PO 整单含税、跟单原页未税限额和改价换版。"
+    },
+    {
+      "id": "costs",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts tests/integration/customer-quotation-postgres.test.ts tests/integration/budget-washing-fees-postgres.test.ts tests/integration/budget-washing-fees-browser-postgres.test.ts -t enforces\\ the\\ joint\\|PR02\\ customer-confirmed\\|original\\ budget\\ washing-only\\ supplements\\|lost\\ committed\\ fee\\ response\\|same-session\\ revoked\\ publisher --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/qd/costs.json",
+      "testedHead": "25a7cdc63e011b762b7a88b5b936b7f6bbcc9c10",
+      "sourceFingerprint": "589c2f239347c4f8e0109e42219ed3158f539a2a1de6057d58cb367808e0ee8d",
+      "cwd": "/workspace/p9/qd/src",
+      "startedAt": "2026-12-19T05:09:31.088Z",
+      "endedAt": "2026-12-19T05:12:09.885Z",
+      "exitCode": 0,
+      "passed": 25,
+      "failed": 0,
+      "skipped": 4,
+      "log": "/workspace/p9/qd/costs.log",
+      "logSha256": "9e149500df86f655b13488a4aa5b1da2dac97337f0c67391f9d66650bf95bd3a",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "01620c7efcc8c4646a2d134dbf6713801ea5a3bbe7467f7680312141e0800406"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。隔离 PostgreSQL 与 Chromium。工艺审批、实际供应方选择、未授权拒绝和预算对照，洗水费原入口补录和权限。旧报价与旧预算兼容，金额超限、发布竞争和历史精度核对。",
+      "inputPaths": [
+        "apps/api",
+        "packages",
+        "tests/helpers",
+        "package.json",
+        "package-lock.json",
+        "vitest.business-chain.config.ts",
+        "apps/web/src/budget-washing-fees.tsx",
+        "apps/web/src/digital-budget-panel.tsx",
+        "apps/web/src/secondary-craft-quotation-page.tsx",
+        "apps/web/src/quotation-amount-display.ts",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+        "tests/integration/customer-quotation-postgres.test.ts",
+        "tests/integration/budget-washing-fees-postgres.test.ts",
+        "tests/integration/budget-washing-fees-browser-postgres.test.ts"
+      ],
+      "inputFingerprint": "d92435e47ace8b4c4cc350b454aa570c20658f04c4f9610a81cdf0d680c1ba94"
     }
   ],
   "rules": [
     {
-      "rule": "草稿重开按当前打板品类的有效版本提交。重新读价时保存草稿可用，取价尚未完成时不能发布或通过价格校验进入下一步。",
-      "source": "Eric 批准第二张修复 015 取价，保留真实换品类和后台调价校验。复现与重选同项不同，原现场缺时序不追认原因。",
+      "rule": "09-D 同一订单各 PO 使用同一笔客户确认。倍率、不含税和含税价格同屏联算，按最后输入的价格保留原值。原设计师可修改已确认报价，改价留新版本。预算按冻结未税价核对，旧版和手填保留，新版由跟单原入口采用。",
+      "source": "Eric 已批准将直接编辑、含税计算、客户确认、修改报价和预算联动合为 09-D，报价单价最多两位小数，IE 大于零。仅临时整合分支。沿用原 IE 和工艺岗位、原确认和预算采用规则。",
       "reads": [
-        "apps/web/src/development-document-fields.tsx",
-        "apps/web/src/use-pattern-quote.ts",
-        "apps/web/src/digital-development-panel.tsx",
-        "apps/web/src/development-creation-draft.ts",
-        "apps/api/src/production-platform/development-service.ts",
-        "apps/api/src/pattern-room/order-service.ts"
+        "apps/api/src/production-platform/quotation-budget-basis.ts",
+        "apps/api/src/production-platform/quotation-assembly.ts",
+        "apps/api/src/production-platform/budget-service.ts",
+        "apps/api/src/production-platform/budget-washing-fees.ts",
+        "apps/api/src/production-platform/quotation-routes.ts",
+        "apps/api/migrations/0241_release_recovery_structure.sql",
+        "packages/contracts/src/digital-budget.ts",
+        "apps/web/src/quotation-pricing-draft-receipt.ts"
       ],
       "oldTests": [
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/unit/pattern-quote-lifecycle.test.ts",
-        "tests/unit/development-creation-draft.test.ts",
-        "tests/integration/fixed-timeline-native-browser-postgres.test.ts",
-        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts"
+        "tests/unit/customer-quotation.test.ts",
+        "tests/unit/quotation-workbench-preview.test.ts",
+        "tests/unit/quotation-workbench-confirmation.test.ts",
+        "tests/unit/quotation-pricing-draft-receipt.test.ts",
+        "tests/unit/quotation-ie-budget-basis.test.ts",
+        "tests/integration/customer-quotation-postgres.test.ts",
+        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+        "tests/integration/budget-washing-fees-postgres.test.ts",
+        "tests/integration/budget-washing-fees-browser-postgres.test.ts"
       ],
-      "initialization": "原草稿退回上一步补款名再进提交页会重新挂载取价控件，真实响应未返回时可点击发布。同一断言修前失败。恢复仅以草稿品类重新取得版本，不以快照代替当前价。无迁移和旧单回填。",
-      "expectation": "取价慢时等待，不会伪报无效价格；返回后原按钮自动可用。后台改价后旧版本 409，不创建执行单。原订单、预下单及文员待办沿原入口核对。现场待验。",
-      "dateAndPermission": "原设计师和文员身份。取价服务、执行单、金额、定价权限、工资、时限与交期读取均不变。合成样本不改变现场。",
+      "initialization": "基线的含税确认无法比较，修前在 56.50 元、净额 50 元的合成例中返回 incomparable。沿用报价确认 JSON 与成本快照，服务端复算后保存净价，客户确认总额仍供现有数据库校验。无迁移和回填，不推定历史税率。测试以隔离旧格式材料和 IE 零价记录验证原精度，新增写入另验拒绝。",
+      "expectation": "先读当前成本和审批，再确认原单。含税 56.50 时 50.01 不可发布，50 可发布。更正至 58.76 后旧预算仍查到原价，明确采用新报价才按 52 核对，IE 和运费保留。取消修改不写，原提交回执重试不重复，工艺审批和历史成本保留。未部署。",
+      "dateAndPermission": "仅现行原设计师可更正，沿用岗位、当前订单、锁、确认时间、版本和幂等校验。技术、IE、工艺、跟单和无关账号保持原权限。交期、计时、工资、采购、外发与结算不变。",
       "writes": [
-        "apps/web/src/development-pattern-link.tsx",
-        "apps/web/src/digital-development-create-form.tsx",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
+        "apps/api/src/production-platform/quotation-service.ts",
+        "apps/api/src/production-platform/quotation-workbench.ts",
+        "apps/api/src/production-platform/secondary-craft-quotation.ts",
+        "apps/web/src/budget-washing-fees.tsx",
+        "apps/web/src/digital-budget-panel.tsx",
+        "apps/web/src/digital-quotation-panel.tsx",
+        "apps/web/src/ie-processing-center.tsx",
+        "apps/web/src/quotation-amount-display.ts",
+        "apps/web/src/quotation-cost-detail.tsx",
+        "apps/web/src/quotation-price-form.css",
+        "apps/web/src/quotation-price-form.tsx",
+        "apps/web/src/quotation-workbench-pricing.tsx",
+        "apps/web/src/secondary-craft-quotation-page.tsx",
+        "packages/contracts/src/digital-quotation.ts",
+        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
+        "tests/integration/customer-quotation-postgres.test.ts",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+        "tests/unit/customer-quotation.test.ts",
+        "tests/unit/quotation-amount-display.test.ts",
+        "tests/unit/quotation-workbench-confirmation.test.ts",
+        "tests/unit/quotation-workbench-preview.test.ts"
       ],
       "checks": [
-        "entry",
-        "unit",
-        "original"
+        "units",
+        "customer",
+        "costs"
       ],
       "newTests": [
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
+        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
+        "tests/integration/customer-quotation-postgres.test.ts",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+        "tests/unit/customer-quotation.test.ts",
+        "tests/unit/quotation-amount-display.test.ts",
+        "tests/unit/quotation-workbench-confirmation.test.ts",
+        "tests/unit/quotation-workbench-preview.test.ts"
       ]
     }
   ]
