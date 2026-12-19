@@ -1,3 +1,4 @@
+import {quotationAmountDisplay} from './quotation-amount-display.js';
 import {useId,useState,type ReactNode} from 'react';
 import {
  calculateQuotationPricing,quotationAmount,quotationExact,quotationPriceValid,QuotationPricingInputSchema,
@@ -94,6 +95,10 @@ export function QuotationPriceForm({cost,initial,record,disabled,canConfirm,onCo
  </fieldset>;
 }
 
+export function ConfirmationAmount({record}:{record:NonNullable<QuotationSheet['confirmation']>}){
+ return <>客户确认{record.amountScope==='per_piece'?'单件金额':'整单总额'}：<span title={`原客户确认金额 ${record.customerConfirmedTotal} 元`}>{quotationAmountDisplay(record.customerConfirmedTotal)}</span> 元 · {record.taxBasis==='excludes_tax'?'不含税':'含税'}{record.quantity?' · '+record.quantity+' 件':''}</>;
+}
+
 export function ConfirmedPrice({sheet,disabled,onSave,direct,multiplier}:{
  sheet:QuotationSheet;disabled:boolean;onSave:(input:QuotationPricingInput,record:CustomerRecord)=>void;
  direct:DirectPricing|undefined;multiplier:string;
@@ -113,16 +118,16 @@ export function ConfirmedPrice({sheet,disabled,onSave,direct,multiplier}:{
   const amount=selected?record.customerConfirmedTotal:other;
   return <div className="qp-card" data-selected={selected}>
    <div><span>{label}</span>{selected&&<b>✓ 对客</b>}</div>
-   <div>{amount?'¥ '+quotedMoney(amount):'—'}<small>/ 件</small></div>
+   <div title={selected?`原客户确认金额 ${record.customerConfirmedTotal} 元`:undefined}>{amount?'¥ '+quotedMoney(amount):'—'}<small>/ 件</small></div>
   </div>;
  };
  return <section className="qp-form" id="quote-confirmed-basis" aria-label="对客报价">
-  {record.amountScope==='per_piece'?<PriceFields cost={price?.cost}>
+  {price&&record.amountScope==='per_piece'?<PriceFields cost={price.cost}>
    <div>报价倍率<strong>{multiplier}</strong></div>
    <div>税率<strong>{rate?rate+'%':'—'}</strong></div>
    {card('excludes_tax','不含税价',price?.input.tax?price.customerUnitPrice:record.netUnitPrice)}
    {card('includes_tax','含税价',price?.grossUnitPrice)}
-  </PriceFields>:<strong>整单总额 ¥ {quotedMoney(record.customerConfirmedTotal)} · {record.taxBasis==='includes_tax'?'含税':'不含税'}{record.quantity?' · '+record.quantity+' 件':''}</strong>}
+  </PriceFields>:<strong><ConfirmationAmount record={record}/></strong>}
   <div className="qp-receipt">
    <div><div>确认登记人：{sheet.confirmedBy||'未登记'} · 客户确认时间：{new Date(record.confirmedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})}</div>
     <div>确认依据：{record.evidenceNote}</div></div>
