@@ -175,7 +175,7 @@ export async function renderDevelopmentFullPdf(exact:DevelopmentPublishedVersion
  try{
   const layout=new DevelopmentPdfLayout(pdf,identity,signal);
   const fields=(title:string,rows:readonly (readonly Cell[])[])=>layout.table(title,['项目','原发布资料'],[.25,.75],rows);
-  fields('款图与制作说明',[['款号',exact.designStyleNo],['客户',exact.customerCode],['设计师',exact.designerName],['款式（品名）',workbench?.styleName],['品牌',workbench?.brand],['制作说明',d.instructions]]);
+  fields('款图与制作说明',[['款号',exact.designStyleNo],['客户',exact.customerLabel??exact.customerCode],['设计师',exact.designerName],['款式（品名）',workbench?.styleName],['制作说明',d.instructions]]);
   const requirements=developmentCraftRequirementOptions(d);
   for(const kind of ['款图','局部图','菲林','工艺开发板'] as const){
    for(const [index,file] of d.files.filter(file=>file.kind===kind).entries()){

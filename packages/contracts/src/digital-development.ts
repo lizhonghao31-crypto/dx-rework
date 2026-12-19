@@ -379,7 +379,7 @@ export type DevelopmentSheet = DevelopmentPrintDetails & {
   metadata?:JourneyDocumentMetadata;
   materialReadiness?:Array<{usage?:"use"|"unused"|"pending";required?:boolean;materialId:string;available:boolean;verified:boolean;missing:string[];evidenceId:string|null}>;
   productionOrderId?:string|null;
-  sourceId: string; designStyleNo: string; temporaryStyleNo: string | null; customerCode: string | null;
+  sourceId: string; designStyleNo: string; temporaryStyleNo: string | null; customerCode: string | null; customerLabel?:string;
   developmentType: string; designerName: string; version: number; status: "draft" | "published";
   document: DevelopmentDocument | null; publishedAt: string | null; taskId: string | null; canEdit: boolean;
   canRevise?: boolean; roundNumber?: number; latestRoundNumber?: number;
@@ -388,7 +388,7 @@ export type DevelopmentSheet = DevelopmentPrintDetails & {
 
 /** A precise published document, without current execution state or edit rights. */
 export type DevelopmentPublishedVersion = DevelopmentPrintDetails & {
- sourceId:string;designStyleNo:string;temporaryStyleNo:string|null;customerCode:string|null;
+ sourceId:string;designStyleNo:string;temporaryStyleNo:string|null;customerCode:string|null;customerLabel?:string;
  numberedIdentity?:DevelopmentSheet['numberedIdentity'];
  developmentType:string;designerName:string;roundNumber:number;documentVersion:number;
  document:DevelopmentDocument;publishedAt:string|null;metadata:JourneyDocumentMetadata;
@@ -419,12 +419,9 @@ export function isDevelopmentAuxiliaryQuantityUnit(value:string){
  return DEVELOPMENT_AUXILIARY_QUANTITY_UNITS.some(unit=>unit===value);
 }
 
-/** New submission only. An immutable original can still lack these two fields. */
-export function developmentCreationBasicsIssues(document:Pick<DevelopmentDocument,'workbenchSheet'>,effectiveBasics?:Pick<DevelopmentWorkbenchBasics,'brand'>){
- const labels={styleName:'款式（品名）',brand:'品牌'} as const;
- const values={styleName:document.workbenchSheet?.styleName,brand:effectiveBasics?.brand??document.workbenchSheet?.brand};
- return (['styleName','brand'] as const).filter(field=>!values[field]?.trim())
-  .map(field=>({field,label:labels[field],message:`请填写${labels[field]}`}));
+/** Customer identity is selected by code. A generic source needs no second free-text name. */
+export function developmentCreationBasicsIssues(document:Pick<DevelopmentDocument,'workbenchSheet'>){
+ return document.workbenchSheet?.styleName.trim()?[]:[{field:'styleName' as const,label:'款式（品名）',message:'请填写款式（品名）'}];
 }
 
 type SewingIssue={rowId:string|null;field:'color'|'size'|'quantity';message:string};

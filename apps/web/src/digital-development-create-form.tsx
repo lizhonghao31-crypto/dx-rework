@@ -135,7 +135,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
    &&(source?source.sourceId===existingDraft.sourceId:resumedConfirmation)
    &&(numberedCreation||document.templateConfirmed&&document.workbenchSheet)?existingDraft.sourceId:undefined;
   const conversionNotes=existingDraft?.version===conversionVersion?existingDraft.workbenchBasics:undefined;
-  const conversionNeedsChanges=Boolean(correctionSourceId)&&Boolean(developmentCreationBasicsIssues(document,conversionNotes).length||developmentPreparationQuantityIssues(document,true).length);
+  const conversionNeedsChanges=Boolean(correctionSourceId)&&Boolean(developmentCreationBasicsIssues(document).length||developmentPreparationQuantityIssues(document,true).length);
 
   const [fileKind,setFileKind]=useState<DevelopmentDocument["files"][number]["kind"]>(creation?.snapshot?.fileKind??"款图");
   const measurementIds=useRef(creation?.snapshot?.measurementIds??document.measurements.map(()=>createClientRequestId()));
@@ -374,7 +374,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
         return false;
       }
       if(!numberedCreation&&!form.designStyleNo.trim())throw new Error("请填写设计款号");
-      if(withOrder&&!preorder&&!draftOnly&&!form.customerCode)throw new Error(firstPublishNumbering?"请选择品牌":"请选择客户");
+      if(withOrder&&!preorder&&!draftOnly&&!form.customerCode)throw new Error("请选择客户");
       if(withOrder&&!preorder&&!draftOnly&&firstPublishNumbering){
         const missingDates=formalPoDateIssues(form.lines);
         if(missingDates.length){
@@ -425,7 +425,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
           ...(submissionDocument.materialUsageSource?creationOrderIssues(form):[]),
           ...(full&&(submissionDocument.craftSteps?.length??(submissionDocument.craft==='印绣花'?2:0))>=2&&submissionDocument.craftOrderConfirmed!==true
             ?[{id:'development-workbench-processingSelected',label:'工艺顺序',message:'请选择并确认每一站的实际工艺顺序'}]:[]),
-          ...basics.map(({field,label,message})=>({id:firstPublishNumbering&&field==='brand'?'development-create-customer':`development-workbench-${field}`,label,message})),
+          ...basics.map(({field,label,message})=>({id:`development-workbench-${field}`,label,message})),
           ...material.map(({materialId,field,message})=>({id:`development-${materialId}-${field}`,label:'面辅料',message})),
           ...(sewing?.issues??[]).map(({rowId,field,message})=>({id:rowId?`development-workbench-${rowId}-${field}`:'development-workbench-sewing',label:'打板信息',message})),
           ...(conflicts?[{id:'development-workbench-sewing',label:'打板信息',message:'原草稿制作数量与本次分行合计不一致，请在打板信息核对各行后再发布'}]:[]),
@@ -767,14 +767,14 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
   const changeGroup=(group:DigitalOrderInput['productGroup'])=>{
     if(document.workbenchSheet)edit({workbenchSheet:{...document.workbenchSheet,gender:group==='男装'||group==='男童'?'男装':'女装'}});
   };
-  const selectBrand=(value:string,freeBrand='')=>{
+  const selectCustomer=(value:string)=>{
     const customer=customers.find(item=>item.code===value);
     const group=!customer||customer.productGroups.includes(form.productGroup)?form.productGroup:initialDigitalProductGroup(customers,value);
     setForm(current=>({...current,customerCode:value,productGroup:group,primaryMerchandiserId:customer?.defaultMerchandiserId??null}));
     setDocument(current=>current.workbenchSheet&&!published&&!preorderAlreadyPublished?{...current,workbenchSheet:{...current.workbenchSheet,
-      brand:customer?.name??freeBrand,gender:group==='男装'||group==='男童'?'男装':'女装'}}:current);
+      brand:customer?.name??'',gender:group==='男装'||group==='男童'?'男装':'女装'}}:current);
   };
-  const brandChoices=customers.map(customer=>({value:customer.code,label:`${customer.code} · ${customer.name}`}));
+  const customerChoices=customers.map(customer=>({value:customer.code,label:`${customer.code} · ${customer.name}`}));
   const formSelect=(label:string,value:string,items:{value:string;label:string}[],change:(value:string)=>void,disabled=false)=>{
     const field=Object.entries(creationOrderFieldLabels).find(([,name])=>name===label)?.[0];
     const id='development-create-'+(field??label);
@@ -874,18 +874,9 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
       <label>设计师（只读）<input className="development-create-readonly-input" aria-label="设计师（只读）" readOnly value={designerName ?? "正在确认身份…"}/></label>
 {guided&&!preorder&&developmentDate}</div><div className={`development-create-grid development-create-grid-secondary${guided?' development-create-compact-grid':''}`} hidden={guided&&!document.workbenchSheet&&!numberedCreation&&(preorder||withOrder&&wizardStep===1)}>
       {firstPublishNumbering?<div id="development-create-customer" tabIndex={-1}>
-        {withOrder?<Selector label="品牌" isRequired size="sm" hasSearch searchPlaceholder="搜索品牌或编号"
+        <Selector label="客户" isRequired={withOrder} size="sm" hasSearch searchPlaceholder="搜索客户或编号"
           isDisabled={busy||preorderAlreadyPublished||published&&Boolean(existingDraft?.customerCode||!source)}
-          options={brandChoices} value={form.customerCode} onChange={value=>selectBrand(value)}/>
-        :<label><DevelopmentRequiredLabel label="品牌"/>
-          <input aria-label="品牌" aria-required="true" list={formId+'-brand-options'} placeholder="选择品牌或填写通用开发品牌"
-            value={brandChoices.find(choice=>choice.value===form.customerCode)?.label??document.workbenchSheet?.brand??''}
-            disabled={busy||published} maxLength={220} onChange={event=>{
-              const value=event.currentTarget.value,match=brandChoices.find(choice=>choice.label===value);
-              if(match)selectBrand(match.value);else selectBrand('',value.slice(0,100));
-            }}/>
-          <datalist id={formId+'-brand-options'}>{brandChoices.map(choice=><option key={choice.value} value={choice.label}/>)}</datalist>
-        </label>}
+          options={withOrder?customerChoices:[{value:'',label:'通用开发'},...customerChoices]} value={form.customerCode} onChange={selectCustomer}/>
       </div>:guided?<div id="development-create-customer" tabIndex={-1}>
         <Selector label="客户" isRequired={withOrder&&!preorder} size="sm" hasSearch searchPlaceholder="搜索客户或编号"
           isDisabled={busy||Boolean(createdSource&&(fixedCustomer||!withOrder))}
@@ -893,9 +884,6 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
           value={form.customerCode} onChange={value=>{changeGroup(initialDigitalProductGroup(customers,value));setForm(current=>({...current,customerCode:value,
             primaryMerchandiserId:customers.find(customer=>customer.code===value)?.defaultMerchandiserId??null,productGroup:initialDigitalProductGroup(customers,value)}));}}/>
       </div>:<label><DevelopmentRequiredLabel label={withOrder&&!preorder?"客户":"客户（选填）"} required={withOrder&&!preorder}/><SearchableSelect id="development-create-customer" aria-label="客户" required={withOrder&&!preorder} disabled={Boolean(createdSource && (fixedCustomer || !withOrder))} value={form.customerCode} onChange={event => {const customer = customers.find(customer => customer.code === event.target.value); setForm({...form, customerCode: event.target.value, primaryMerchandiserId: customer?.defaultMerchandiserId ?? null, productGroup: initialDigitalProductGroup(customers, event.target.value)});}}><option value="">通用开发 / 请选择</option>{customers.map(customer => <option key={customer.code} value={customer.code}>{customer.code} · {customer.name}</option>)}</SearchableSelect></label>}
-{!firstPublishNumbering&&guided&&document.workbenchSheet&&<DevelopmentEntryText id="development-workbench-brand" label="品牌" visibleLabel isRequired
-        value={document.workbenchSheet.brand} isDisabled={busy||published} maxLength={100}
-        onChange={brand=>edit({workbenchSheet:{...document.workbenchSheet!,brand}})}/>}
 {(withOrder||guided&&Boolean(document.workbenchSheet)) && <>{formSelect("产品分组",form.productGroup,(customers.find(customer=>customer.code===form.customerCode)?.productGroups??["男装","女装","男童","女童"]).map(group=>({value:group,label:group})),
         value=>{const group=value as DigitalOrderInput["productGroup"];changeGroup(group);setForm(current=>({...current,productGroup:group}));})}
         {formSelect("销售年份",String(form.salesYear??""),[{value:"",label:"请选择年份"},...salesYearOptions(calendarToday,form.salesYear).map(year=>({value:String(year),label:String(year)}))],

@@ -48,6 +48,7 @@ function printableSnapshot(exact:DevelopmentPublishedVersion,current:Development
  }));
  return {
   sourceId,roundNumber,documentVersion,designStyleNo,customerCode,developmentType,designerName,enteredMaterialFields,
+  ...(current?.customerLabel||exact.customerLabel?{customerLabel:(current?.customerLabel||exact.customerLabel)!}:{}),
   ...(numberedIdentity?{numberedIdentity}:{}),...(printTiming?{printTiming}:{}),...(printRevision?{printRevision}:{}),
   ...(current?.workbenchBasics?{workbenchBasics:{brand:current.workbenchBasics.brand}}:{}),
   document:{workbenchSheet,documentFormatVersion,sizeQuantities,template,templateConfirmed,quantity,sampleSize,orderDate:null,returnDate,unit,

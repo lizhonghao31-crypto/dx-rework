@@ -17,7 +17,7 @@ function PrintFields({fields,summary=false,className="development-paper-fields",
 }){
   return <dl className={className}>{Object.entries(fields).map(([label,value])=><div key={label}><dt>{label}</dt><dd className={value&&entered.includes(label)?"development-paper-entered-value":undefined}>{overrides[label]??(summary?summaryText(value):valueText(value))}</dd></div>)}</dl>;
 }
-type BoardHeader=Pick<DevelopmentSheet,'sourceId'|'status'|'version'|'roundNumber'|'designStyleNo'|'customerCode'|'designerName'|'developmentType'|'numberedIdentity'|'printRevision'|'printTiming'> & {workbenchBasics?:{brand:string}};
+type BoardHeader=Pick<DevelopmentSheet,'sourceId'|'status'|'version'|'roundNumber'|'designStyleNo'|'customerCode'|'customerLabel'|'designerName'|'developmentType'|'numberedIdentity'|'printRevision'|'printTiming'> & {workbenchBasics?:{brand:string}};
 export function DevelopmentPrint({sheet,document,imageUrl,printRef,layers,enteredMaterialFields={}}:{
  sheet:BoardHeader;document:DevelopmentDocument;imageUrl:(id:string)=>string;printRef?:Ref<HTMLDivElement>|undefined;layers?:DevelopmentPrintLayers;enteredMaterialFields?:Record<string,readonly string[]>;
 }) {
@@ -31,7 +31,7 @@ export function DevelopmentPrint({sheet,document,imageUrl,printRef,layers,entere
   const identity={
     orderNumber:issued??sheet.designStyleNo??"",
     styleNo:issued&&issued===sheet.designStyleNo?"":sheet.designStyleNo,
-    customer:sheet.customerCode??(document.customerOrderDraft?.order.customerCode||"通用开发"),
+    customer:sheet.customerLabel||[sheet.customerCode||document.customerOrderDraft?.order.customerCode,sheet.workbenchBasics?.brand||document.workbenchSheet?.brand].filter(Boolean).join(' · ')||"通用开发",
     designer:sheet.designerName,round,version:`v${sheet.version}`,
   };
   const dispatchBasis=timing?.dispatchedDocumentVersion===undefined||timing.dispatchedDocumentVersion===sheet.version?"":`（发板依据 v${timing.dispatchedDocumentVersion}）`;
@@ -72,7 +72,7 @@ export function DevelopmentPrint({sheet,document,imageUrl,printRef,layers,entere
     <article className="development-print-document development-board-document" aria-label="款式设计与制作说明单" data-print-document="版单" data-print-single-page="true" data-garment-layout={garmentLayout}>
       <div data-print-cover>
         <header className="development-paper-title"><strong>广州市达兴制衣有限公司</strong><h2>款式设计与制作说明单{garment&&<small>{garment}</small>}{sheet.status==="published"&&document.rush&&<small className="development-paper-rush">急单</small>}</h2></header>
-        <PrintFields className="development-paper-fields development-paper-basics" entered={layers?["款式（品名）","品牌"]:[]} fields={{"款式（品名）":document.workbenchSheet?.styleName,"品牌":sheet.workbenchBasics?.brand??document.workbenchSheet?.brand}}/>
+        <PrintFields className="development-paper-fields development-paper-basics" entered={layers?["款式（品名）"]:[]} fields={{"款式（品名）":document.workbenchSheet?.styleName}}/>
         <PrintFields entered={layers?[...(sheet.customerCode?["客户"]:[]),"版型（原系统）",...(document.workbenchSheet?.boardType===sheet.developmentType?["原打板类型"]:[])]:[]} fields={{"订单ID":identity.orderNumber||"待生成","款号":identity.styleNo,"客户":identity.customer,"设计师":identity.designer,"版型（原系统）":document.workbenchSheet?.boardType,"原打板类型":sheet.developmentType}}/>
         <PrintFields className="development-paper-fields development-paper-dates" entered={layers?["预计样板完成"]:[]}
          overrides={layers&&document.quantity!==null?{"版本 / 数量":<>{identity.version} · {entered(document.quantity.toLocaleString())} 件（{summaryText(developmentMakingSizes(document),46)}）</>}:{}}

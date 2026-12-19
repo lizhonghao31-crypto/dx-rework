@@ -11,6 +11,6 @@ export async function bindFirstDevelopmentNumber(db:PoolClient,sourceId:string,d
   designerId,kind:preorder?'preorder':draft.withOrder?'formal':'development',customerCode:order.customerCode||null,
   productGroup:order.productGroup,salesYear:order.salesYear??null,salesSeries:order.salesSeries??null,
  },true);
- if(!number)throw new ApplicationError('DIGITAL_ORDER_NUMBER_CONFLICT','请先补齐本单品牌、设计师代码、分组、年份或系列等发号资料',409);
+ if(!number)throw new ApplicationError('DIGITAL_ORDER_NUMBER_CONFLICT','请先补齐本单客户、设计师代码、分组、年份或系列等发号资料',409);
  return {...document,customerOrderDraft:{...draft,order:{...order,designStyleNo:number}}};
 }

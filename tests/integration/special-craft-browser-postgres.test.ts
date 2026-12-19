@@ -521,7 +521,7 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
    await page.getByRole('button',{name:'新建开发订单',exact:true}).click();
    await chooseDevelopmentCreation(page,'纯开发');
    await page.getByLabel('设计款号',{exact:true}).fill(style);
-   await page.locator('#development-workbench-brand').fill('TEST 工艺开发品牌');
+   expect(await page.locator('#development-workbench-brand').count()).toBe(0);
    for(const [field,option] of [[/^板类/,/^头版$/],[/^销售年份/,/^\d{4}/],[/^销售系列/,/^P/],[/^辅料是否需要对色/,/无需对色/]] as const){
     await page.getByRole('combobox',{name:field}).click();
     await page.getByRole('option',{name:option}).first().click();

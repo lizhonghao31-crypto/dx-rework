@@ -19,7 +19,7 @@ import {acceptanceBusinessContext,observedBusinessTime,registerAcceptanceCreated
 import { createHash, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { DigitalOrderCreateSchema, formalCommitmentFacts, formalPoDateIssues, beijingCalendarDate, customerOrderDateError, initialCustomerOrderInput, initialCustomerOrderIsReady, digitalFormalPoNo, digitalPoKey, minimumInitialCustomerDate } from "@dx-rework/contracts/digital-production";
-import {developmentDocumentRow,readDevelopmentWorkbenchBasics} from "./development-round-repository.js";
+import {developmentDocumentRow} from "./development-round-repository.js";
 import { DigitalPoDateRepository } from "./po-date-repository.js";
 import type { DigitalCustomer, DigitalOrder, DigitalOrderInput, DigitalSource, DigitalSourceInput, DigitalNumberCorrection, InitialCustomerOrderDraft } from "@dx-rework/contracts/digital-production";
 import { isRootActor } from "../access/business-authority.js";
@@ -35,6 +35,11 @@ import type {NumberedDraftIdentity,NumberedDraftInput,OrderNumberContext,OrderNu
 import {OrderNumberRepository,orderNumberConflict} from './order-number-repository.js';
 
 const fail = (message: string, status = 409): never => { throw new ApplicationError(status === 404 ? "NOT_FOUND" : status === 403 ? "FORBIDDEN" : "DIGITAL_PRODUCTION_CONFLICT", message, status); };
+function verifyPublishedCustomer(sheet:Awaited<ReturnType<typeof developmentDocumentRow>>,customerCode:string){
+  const draft=sheet?.status==='published'?sheet.document?.customerOrderDraft:null;
+  if(draft?.withOrder&&draft.order?.customerCode&&draft.order.customerCode!==customerCode)
+    fail('客户与已发布的开发资料不一致');
+}
 const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const orderFactsDigest=(value:DigitalOrderInput)=>digest(formalCommitmentFacts(value));
 export const digitalDateText = (value: Date | string | null) => value instanceof Date
@@ -391,14 +396,14 @@ export class DigitalProductionIdentityService {
         const published=await developmentDocumentRow(client,sourceId);
         preorder=Boolean(preorderPublication&&(source.workbench_generated_number||preorderPublication.converted));
         if(published?.status!=="published"&&!preorder)fail("请先发布开发单，再正式确认客户订单");
+        verifyPublishedCustomer(published,input.customerCode);
         const selected=published?convertedPreorderMaterials(published.document,preorderPublication):undefined;
         if(selected?.materialUsageSource){
           const issues=[...creationOrderIssues(input),...developmentPreparationQuantityIssues(selected,true)];
           if(issues.length)fail(issues.map(issue=>issue.message).join('；'),400);
         }
         if(workbenchNumberedCreation&&selected&&(source.workbench_generated_number||selected.templateConfirmed&&selected.workbenchSheet)){
-          const notes=selected.workbenchSheet?await readDevelopmentWorkbenchBasics(client,sourceId,published.round_number??1,published.version):undefined;
-          const issues=[...developmentCreationBasicsIssues(selected,notes),...developmentPreparationQuantityIssues(selected,true)];
+          const issues=[...developmentCreationBasicsIssues(selected),...developmentPreparationQuantityIssues(selected,true)];
           if(issues.length)fail(issues.map(issue=>issue.message).join('；'),400);
         }
         if(published?.document?.customerOrderDraft?.withOrder&&published.document.customerOrderDraft.stage!=='preorder')frozenOrdering=published.document.customerOrderDraft.order;
@@ -480,6 +485,7 @@ export class DigitalProductionIdentityService {
       if (order.source_id === sourceId) return this.readWith(client, actor, id);
       if (source.created_by !== order.created_by) fail("开发来源与订单必须归属同一设计师");
       if (order.source_id || order.design_style_no !== source.design_style_no || (order.temporary_style_no ?? "") !== (source.temporary_style_no ?? "") || (source.customer_code && source.customer_code !== order.customer_code)) fail("开发来源与订单不匹配或已有关联");
+      verifyPublishedCustomer(await developmentDocumentRow(client,sourceId),order.customer_code);
       const used = await client.query("SELECT 1 FROM digital_production_orders WHERE source_id=$1", [sourceId]);
       if (used.rowCount) fail("该开发来源已有履约母单");
       await client.query("UPDATE digital_production_orders SET source_id=$2,version=version+1 WHERE production_order_id=$1", [id, sourceId]);

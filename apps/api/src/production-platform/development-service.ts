@@ -1,3 +1,4 @@
+import {readDevelopmentCustomer} from './development-customer-identity.js';
 import {independentBoardPublicationBasis,prepareBoardPublication} from './development-board-publication.js';
 import {activateDevelopmentDraft,developmentSourceLifecycle,preorderDraftOrder,nativeWorkbenchPreorderPublication,workbenchPreorderPublication} from './development-source-lifecycle.js';
 import {convertedPreorderMaterials} from './development-current-materials.js';
@@ -113,7 +114,8 @@ export class DigitalDevelopmentService {
       const details=await this.originalRevisionPrintDetails(db,actor,{
         sourceId,round:roundNumber,documentVersion,designerId:source.created_by,asOf:observedBusinessTime(this.now).now,
       },await developmentRevisionSource(db,sourceId));
-      const result={sourceId,designStyleNo:source.design_style_no,temporaryStyleNo:source.temporary_style_no,customerCode:source.customer_code,
+      const result={sourceId,designStyleNo:source.design_style_no,temporaryStyleNo:source.temporary_style_no,
+        ...await readDevelopmentCustomer(db,source.customer_code,document),
         developmentType:source.development_type,designerName:source.designer_name,roundNumber,documentVersion,document,publishedAt:metadata.published.at,metadata,...details,
         ...(source.workbench_generated_number?{numberedIdentity:{orderNumber:source.design_style_no??null}}:{})};
       return result;
@@ -152,7 +154,9 @@ export class DigitalDevelopmentService {
         conflict('本单有效版单已更新，请核对后再编辑基础信息');
       const prior=await readDevelopmentWorkbenchBasics(db,sourceId,input.roundNumber,input.documentVersion);
       if((prior?.revision??0)!==input.expectedRevision)conflict('基础信息已更新，请核对后再保存');
-      const basics={brand:input.brand,referenceNote:input.referenceNote,revision:input.expectedRevision+1};
+      const brand=prior?.brand??sheet.document!.workbenchSheet!.brand;
+      if(input.brand!==brand)conflict('发布后不能从基础资料更换客户');
+      const basics={brand,referenceNote:input.referenceNote,revision:input.expectedRevision+1};
       await db.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,before_state,after_state)
         VALUES($1,$2,$3,'development_workbench_basics_saved','digital_development',$4,$5,$6)`,
       [randomUUID(),actor.requestId,actor.actorId,sourceId,JSON.stringify(prior??{
@@ -185,7 +189,8 @@ export class DigitalDevelopmentService {
       for(const field of developmentOrderBasicsFields){
         const from=(field==='brand'||field==='referenceNote')?notes?.[field]??fields[field]:fields[field],value=input[field];
         if(value===undefined||value===from)continue;
-        if(field!=='referenceNote'&&!value.trim())conflict('已登记的款式（品名）和品牌不能清空');
+        if(field==='brand')conflict('发布后不能从资料订正更换客户');
+        if(field==='styleName'&&!value.trim())conflict('已登记的款式（品名）不能清空');
         changes.push({field,before:from,after:value});
       }
       if(changes.length)await assertDevelopmentOrderBasicsEditable(db,sourceId);
@@ -259,7 +264,9 @@ export class DigitalDevelopmentService {
         await new PoCustomerDateService(this.database).canRequestForOrder(actor,result.productionOrderId,db));
       const sales=result.numberedIdentity?.orderNumber
         ?await new OrderNumberRepository(db).boundSales(sourceId,result.numberedIdentity.orderNumber):undefined;
-      return {...result,...(orderRush?{orderRush:true as const}:{}),
+      const identity=result.status==='published'||result.preorderPublication
+        ?await readDevelopmentCustomer(db,result.customerCode,result.document,result.productionOrderId,basics?.brand,result.preorderPublication?sourceId:undefined):{};
+      return {...result,...identity,...(orderRush?{orderRush:true as const}:{}),
         ...(basics?{workbenchBasics:basics}:{}),...(basicsEditable?{workbenchBasicsEditable:true as const}:{}),
         ...(basicsLocked?{workbenchBasicsLocked:true as const}:{}),
         ...(canRequestCustomerDate?{canRequestCustomerDate:true as const}:{}),
@@ -406,18 +413,18 @@ export class DigitalDevelopmentService {
         if(source.design_style_no){
           if(selected.customerCode!==(source.customer_code??'')||selected.designStyleNo!==source.design_style_no||
             incoming.workbenchSheet?.brand!==row?.document.workbenchSheet?.brand)
-            conflict('已发布的品牌和订单ID不能从草稿修改');
+            conflict('已发布的客户和订单ID不能从草稿修改');
         }else{
           await assertWholeOrderActive(db,'source',sourceId);
           if(selected.designStyleNo)conflict('新草稿发布之前不能填写正式订单ID');
           const previous=row?.document.customerOrderDraft?.order;
           const brandChanged=previous?.customerCode!==selected.customerCode||row?.document.workbenchSheet?.brand!==incoming.workbenchSheet?.brand;
           if(brandChanged&&(await db.query("SELECT 1 FROM digital_order_time_requests WHERE source_id=$1 AND state IN ('pending','needs_designer')",[sourceId])).rowCount)
-            conflict('本单已有待处理的时效申请，请沿原审批处理后再改品牌');
+            conflict('本单已有待处理的时效申请，请沿原审批处理后再改客户');
           if(selected.customerCode){
             const customer=(await db.query<{name:string;default_merchandiser_id:string|null}>(
               'SELECT name,default_merchandiser_id FROM digital_production_customers WHERE code=$1 AND enabled AND $2=ANY(product_groups) FOR SHARE',
-              [selected.customerCode,selected.productGroup])).rows[0]??conflict('品牌或产品分组不可用');
+              [selected.customerCode,selected.productGroup])).rows[0]??conflict('客户或产品分组不可用');
             const primaryMerchandiserId=customer.default_merchandiser_id;
             draftBrandNormalized=selected.primaryMerchandiserId!==primaryMerchandiserId||
               Boolean(incoming.workbenchSheet&&incoming.workbenchSheet.brand!==customer.name);

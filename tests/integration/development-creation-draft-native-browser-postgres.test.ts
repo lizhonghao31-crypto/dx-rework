@@ -293,8 +293,7 @@ async function fillRequiredWorkbenchSheet(page:Page){
  const board=page.getByRole('combobox',{name:/^板类/});
  if(!await board.isVisible())return;
  if(await styleName.isVisible()&&!await styleName.inputValue())await styleName.fill('TEST 款名');
- const brand=page.locator('input:not([type="hidden"])').and(page.getByLabel(/^品牌/));
- if(await brand.isVisible()&&!await brand.inputValue())await brand.fill('TEST 品牌');
+ expect(await page.locator('#development-workbench-brand').count()).toBe(0);
  for(const [prefix,prompt,option] of [[/^销售年份/,/请选择年份/,/^\d{4}/],[/^销售系列/,/请选择系列/,/^P/],[/^辅料是否需要对色/,/尚未确定/,/无需对色/]] as const){
   const select=page.getByRole('combobox',{name:prefix});
   if(await select.isVisible()&&prompt.test(await select.innerText())){
@@ -447,8 +446,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await code.waitFor();expect(await code.inputValue()).toBe('待生成');
     expect(await code.evaluate(node=>(node as HTMLInputElement).readOnly)).toBe(true);
     await page.getByRole('textbox',{name:/^款式（品名）/}).fill('TEST 预下单品名');
-    await page.locator('#development-create-customer').getByRole('button',{name:/^品牌/}).click();
-    await page.getByRole('listbox',{name:'品牌',exact:true}).getByRole('option',{name:/^DRAFTBRANDA ·/}).click();
+    await page.locator('#development-create-customer').getByRole('button',{name:/^客户/}).click();
+    await page.getByRole('listbox',{name:'客户',exact:true}).getByRole('option',{name:/^DRAFTBRANDA ·/}).click();
     expect(await page.getByRole('textbox',{name:/^品牌/}).count()).toBe(0);
     expect(await page.getByRole('combobox',{name:/^板类/}).count()).toBe(0);
     const reservedResponse=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/sources/numbered-drafts'));
@@ -472,8 +471,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect(await orderTimeCreated(h.db,{kind:'source',id:sourceId})).toBeNull();
     expect((await h.db.query('SELECT 1 FROM digital_development_preorder_publications WHERE source_id=$1',[sourceId])).rowCount).toBe(0);
     await page.reload();await code.waitFor();expect(await code.inputValue()).toBe('待生成');
-    await page.locator('#development-create-customer').getByRole('button',{name:/^品牌/}).click();
-    await page.getByRole('listbox',{name:'品牌',exact:true}).getByRole('option',{name:/^PD ·/}).click();
+    await page.locator('#development-create-customer').getByRole('button',{name:/^客户/}).click();
+    await page.getByRole('listbox',{name:'客户',exact:true}).getByRole('option',{name:/^PD ·/}).click();
     await page.getByRole('combobox',{name:/^销售年份/}).click();await page.getByRole('option',{name:/^\d{4}(?:\s|$)/}).first().click();
     await page.getByRole('combobox',{name:/^销售系列/}).click();await page.getByRole('option',{name:/^P02 ·/}).click();
     expect(await page.getByRole('textbox',{name:/单件用量|材料标记/}).count()).toBe(0);
@@ -844,7 +843,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect(await page.getByRole('textbox',{name:'设计款号',exact:true}).count()).toBe(0);
     const group=page.getByRole('combobox',{name:/^产品分组/});
     await group.click();await page.getByRole('option',{name:'女童',exact:true}).click();
-    await page.getByLabel('品牌',{exact:true}).fill('TEST 童装独立品牌');
+    expect(await page.getByRole('textbox',{name:/^品牌/}).count()).toBe(0);
     const reserved=page.waitForResponse(isReservation),draft=page.waitForResponse(sourceWrite);
     await page.getByRole('button',{name:'保存开发资料草稿',exact:true}).click();
     const opened=await reserved;
@@ -853,10 +852,10 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect(orderNumber).toBeNull();
     const firstSave=await draft;
     expect(firstSave.status()).toBe(200);
-    expect((await firstSave.json()).document).toMatchObject({workbenchSheet:{brand:'TEST 童装独立品牌',gender:'女装'},customerOrderDraft:{order:{productGroup:'女童'}}});
+    expect((await firstSave.json()).document).toMatchObject({workbenchSheet:{brand:'',gender:'女装'},customerOrderDraft:{order:{productGroup:'女童'}}});
     await page.getByText(/^开发资料与订购草稿已保存/).waitFor();
     await page.reload();await orderId.waitFor();expect(await orderId.inputValue()).toBe('待生成');
-    expect(await page.getByLabel('品牌',{exact:true}).inputValue()).toBe('TEST 童装独立品牌');
+    expect(await page.getByRole('textbox',{name:/^品牌/}).count()).toBe(0);
     await group.click();await page.getByRole('option',{name:'男装',exact:true}).click();
     await chooseYear(page);
     const saved=page.waitForResponse(sourceWrite);
@@ -874,8 +873,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const {page}=formal;
     await openNewWizard(page,'已确认订单');
     expect(await page.getByRole('textbox',{name:'订单ID',exact:true}).inputValue()).toBe('待生成');
-    await page.locator('#development-create-customer').getByRole('button',{name:/^品牌/}).click();
-    await page.getByRole('listbox',{name:'品牌',exact:true}).getByRole('option',{name:/^PA ·/}).click();
+    await page.locator('#development-create-customer').getByRole('button',{name:/^客户/}).click();
+    await page.getByRole('listbox',{name:'客户',exact:true}).getByRole('option',{name:/^PA ·/}).click();
     await chooseYear(page);
     await page.getByRole('combobox',{name:/^销售系列/}).click();await page.getByRole('option',{name:/^P02 ·/}).click();
     await page.getByRole('combobox',{name:/^辅料是否需要对色/}).click();
@@ -994,8 +993,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect(savedA.status(),JSON.stringify(modelA)).toBe(200);
     expect(modelA).toMatchObject({sourceId,document:{workbenchSheet:{brand:'TEST 原正式品牌 A'},files:[{kind:'款图',attachmentId:expect.stringMatching(/^[a-f0-9-]{36}$/)}],customerOrderDraft:{order:{customerCode:'PA',designStyleNo:'',primaryMerchandiserId:previousMerchandiser.actorId}}}});
     expect(modelA.document.materials.filter((item:{name:string})=>item.name.startsWith('TEST 幅宽')).map((item:{width:string})=>item.width)).toEqual(['','130 cm']);
-    await page.locator('#development-create-customer').getByRole('button',{name:/^品牌/}).click();
-    await page.getByRole('listbox',{name:'品牌',exact:true}).getByRole('option',{name:/^PD ·/}).click();
+    await page.locator('#development-create-customer').getByRole('button',{name:/^客户/}).click();
+    await page.getByRole('listbox',{name:'客户',exact:true}).getByRole('option',{name:/^PD ·/}).click();
     // Change only the isolated TEST customer master after the original page
     // selected its now-stale default. The actual designer saves via the app.
     const normalMerchandiser=h.f.people.merchandiser!.actorId;
@@ -1014,7 +1013,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect((await h.db.query('SELECT 1 FROM digital_order_number_claims WHERE source_id=$1',[sourceId])).rowCount).toBe(0);
     await page.getByText(/^开发资料与订购草稿已保存/).waitFor();
     await page.reload();
-    const brand=page.locator('#development-create-customer').getByRole('button',{name:/^品牌/});
+    const brand=page.locator('#development-create-customer').getByRole('button',{name:/^客户/});
     await brand.waitFor();
     expect(await brand.innerText()).toContain('PD');
     expect(await po2.inputValue()).toBe('2027-05-02');
@@ -1118,12 +1117,12 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const poTable=summary.getByRole('region',{name:'逐 PO 数量与交期',exact:true});
     await poTable.getByRole('cell',{name:'TEST-G2-FORMAL-PO',exact:true}).waitFor({state:'visible'});
     expect(await summary.getByRole('button',{name:'编辑基础信息',exact:true}).count()).toBe(0);
-    await summary.getByText(brandB,{exact:true}).waitFor();
+    await summary.getByText(`PD · ${brandB}`,{exact:true}).waitFor();
     const printActions=page.locator('.development-pdf-actions').first();
     await printActions.getByRole('button',{name:'打印/保存开发版 PDF',exact:true}).click();
     const preview=page.getByRole('dialog',{name:'版单打印标注'});
     const sheetPreview=preview.frameLocator('iframe[title="版单 A4 打印预览"]').last();
-    await sheetPreview.getByText(brandB,{exact:true}).first().waitFor();
+    await sheetPreview.getByText(`PD · ${brandB}`,{exact:true}).first().waitFor();
     expect(await sheetPreview.getByText('TEST 原正式品牌 A',{exact:true}).count()).toBe(0);
     await page.screenshot({path:join(evidence,'formal-brand-b-a4.png')});
     await preview.getByRole('button',{name:'关闭',exact:true}).click();
@@ -1144,12 +1143,14 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     // API remains the compatibility source for already-saved notes; this check
     // retains the old API's version, idempotency, permission and history proof.
     const idempotencyKey=randomUUID(),input={roundNumber:prints.current.roundNumber,documentVersion:prints.current.version,
-     expectedRevision:0,brand:'TEST 基础品牌已更正',referenceNote:'TEST 基础备注原便签'};
+     expectedRevision:0,brand:brandB,referenceNote:'TEST 基础备注原便签'};
+    const forged=await page.request.put(h.base+basicsPath,{headers:{'idempotency-key':randomUUID()},data:{...input,brand:'TEST 基础品牌已更正'}});
+    expect(forged.status()).toBe(409);
     const outcome=await page.request.put(h.base+basicsPath,{headers:{'idempotency-key':idempotencyKey},data:input});
     expect(outcome.status(),await outcome.text()).toBe(200);
-    expect(await outcome.json()).toEqual({brand:'TEST 基础品牌已更正',referenceNote:'TEST 基础备注原便签',revision:1});
-    await page.reload();await summary.getByText('TEST 基础品牌已更正',{exact:true}).waitFor();
-    expect(await summary.getByText('TEST 基础品牌已更正',{exact:true}).isVisible()).toBe(true);
+    expect(await outcome.json()).toEqual({brand:brandB,referenceNote:'TEST 基础备注原便签',revision:1});
+    await page.reload();await summary.getByText(`PD · ${brandB}`,{exact:true}).waitFor();
+    expect(await summary.getByText(`PD · ${brandB}`,{exact:true}).isVisible()).toBe(true);
     const replay=await page.request.put(h.base+basicsPath,{headers:{'idempotency-key':idempotencyKey},data:input});
     expect(replay.status()).toBe(200);expect(await replay.json()).toEqual(await outcome.json());
     const stale=await page.request.put(h.base+basicsPath,{headers:{'idempotency-key':randomUUID()},data:{...input,brand:'TEST stale edit'}});
@@ -1597,10 +1598,12 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const original=new URL(`/api/digital-production/sources/${sourceId}/development`,page.url()).href;
     const notes=await page.request.put(original+'/workbench-basics',{headers:{'idempotency-key':randomUUID()},
      data:{roundNumber:1,documentVersion:published.version,expectedRevision:0,brand:'TEST 已有效登记的品牌',referenceNote:'TEST 此版原登记说明'}});
-    expect(notes.status(),await notes.text()).toBe(enabled?200:404);
+    expect(notes.status(),await notes.text()).toBe(enabled?409:404);
     if(enabled){
      const read=await (await page.request.get(original)).json();
-     expect(read).toMatchObject({version:published.version,workbenchBasics:{brand:'TEST 已有效登记的品牌'},document:{workbenchSheet:{brand:''}}});
+     expect(read.version).toBe(published.version);
+     expect(read.document.workbenchSheet.brand).toBe('');
+     expect(read.workbenchBasics).toBeUndefined();
      await page.reload();
     }
     const summary=page.locator('#designer-order-customer');
@@ -1660,13 +1663,13 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await page.getByRole('button',{name:'查看已发布资料、版本与办理',exact:true}).waitFor();
     const submit=page.getByRole('button',{name:'确认客户订单',exact:true}),editor=page.getByRole('group',{name:'转正前补齐原开发资料',exact:true});
     await editor.waitFor();expect(await submit.isDisabled()).toBe(true);
-    await editor.getByRole('textbox',{name:/^品牌/}).fill('TEST 旧单原入口补齐品牌');
+    expect(await editor.getByRole('textbox',{name:/^品牌/}).count()).toBe(0);
     await editor.getByRole('textbox',{name:/TEST 原续办主料 备料数量/}).fill('500');
     await editor.getByRole('textbox',{name:/本次订正理由/}).fill('TEST 由原续办入口补齐旧资料');
     const changed=page.waitForResponse(r=>r.request().method()==='PUT'&&new URL(r.url()).pathname.endsWith(`/sources/${sourceId}/development/designer-correction`));
     await editor.getByRole('button',{name:'保存本轮资料订正',exact:true}).click();
     const corrected=await changed;expect(corrected.status(),await corrected.text()).toBe(200);
-    expect(corrected.request().postDataJSON()).toMatchObject({roundNumber:1,expectedDocumentVersion:original.version,brand:'TEST 旧单原入口补齐品牌',materialQuantities:[{materialId,quantity:'500',quantityUnit:'米'}]});
+    expect(corrected.request().postDataJSON()).toMatchObject({roundNumber:1,expectedDocumentVersion:original.version,materialQuantities:[{materialId,quantity:'500',quantityUnit:'米'}]});
     await editor.waitFor({state:'hidden'});
     const color=page.getByLabel('辅料是否需要对色',{exact:true});if(await color.count()&&!await color.isDisabled())await color.selectOption('no');
     const confirmed=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith(`/sources/${sourceId}/confirm`));
@@ -1707,16 +1710,18 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      const read=await tab.page.request.get(base);expect(read.status(),await read.text()).toBe(200);return read.json();
     };
     const applicantPermission=()=>new PoCustomerDateService(h.db).read(designer,order.productionOrderId);
-    const save=async(revision:number,brand:string)=>tab.page.request.put(`${path}/development/workbench-basics`,{headers:key(),data:{roundNumber:1,documentVersion:published.version,expectedRevision:revision,brand,referenceNote:'TEST 原表单审定版型'}});
+    const save=async(revision:number,referenceNote:string,brand='TEST 原品牌')=>tab.page.request.put(`${path}/development/workbench-basics`,{headers:key(),data:{roundNumber:1,documentVersion:published.version,expectedRevision:revision,brand,referenceNote}});
     const feedback=async(expectedVersion:number,isFinal:boolean,decision:string)=>{
      const actual=await tab.page.request.post(`${path}/execution/technical/comments`,{headers:key(),data:{roundNumber:1,scopeRef:'整款',expectedVersion,isFinal,decision,text:'TEST 原入口客户反馈',evidenceRefs:[],evidenceNote:'TEST 客户邮件',occurredAt:null}});
      expect(actual.status(),await actual.text()).toBe(200);return actual.json();
     };
     expect(await feedback(0,false,'noted')).toMatchObject({version:1,reviewTaskId:null});
+    const forged=await save(0,'原说明','TEST 更换客户');
+    expect(forged.status()).toBe(409);
     const before=await save(0,'TEST 普通评语后仍可修改');expect(before.status(),await before.text()).toBe(200);
     expect((await datePermission()).canRequestDate).toBe(false);
     await feedback(1,true,'changes_required');
-    const change=await save(1,'TEST 要求修改后仍可改品牌');expect(change.status(),await change.text()).toBe(200);
+    const change=await save(1,'TEST 要求修改后仍可改说明');expect(change.status(),await change.text()).toBe(200);
     const notApproved=await datePermission(),po=notApproved.customerPoDates[0];
     expect(notApproved.canRequestDate).toBe(false);
     expect(await applicantPermission()).toMatchObject({canRequestDate:false,canApproveDate:false});
@@ -1735,7 +1740,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const legitimate=await tab.page.request.put(`${path}/development/round-draft`,{headers:key(),data:{expectedDraftVersion:0,revision:{...revision,document:{...revision.document,workbenchSheet:published.document!.workbenchSheet}}}});
     expect(legitimate.status(),await legitimate.text()).toBe(200);
     const revisionDraft=(await h.db.query('SELECT payload FROM digital_development_round_drafts WHERE source_id=$1',[sourceId])).rows[0]?.payload;
-    expect(revisionDraft.document).toMatchObject({measurements:[{name:'袖长',values:['58']}],workbenchSheet:{styleName:'TEST 原品名',brand:'TEST 要求修改后仍可改品牌'}});
+    expect(revisionDraft.document).toMatchObject({measurements:[{name:'袖长',values:['58']}],workbenchSheet:{styleName:'TEST 原品名',brand:'TEST 原品牌',referenceNote:'TEST 要求修改后仍可改说明'}});
     expect((await h.db.query("SELECT count(*)::int AS n FROM audit_events WHERE entity_id=$1 AND action='development_workbench_basics_saved'",[sourceId])).rows[0]?.n).toBe(2);
     await tab.page.reload();
     await tab.page.getByText('客户已最终确认，订单基本资料不可修改',{exact:true}).waitFor();
@@ -2846,7 +2851,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect(storedDraft.status(),await storedDraft.text()).toBe(200);
     expect((await storedDraft.json()).draft).toMatchObject({version:savedDraft.draftVersion,payload:{document:{craft:'印花',craftSteps:[craftCoverageSteps[0]],files:doc.files,
      craftRequirements:[{stepKey:'printing',instructions:'TEST 复版只改这段工艺说明',attachmentIds:[craftBoard]}]}}});
-    const correction=await client.put(directory+'/designer-correction',{headers:key(),data:{roundNumber:1,expectedDocumentVersion:published.version,brand:'TEST 后到的正式品牌',referenceNote:'TEST 已落账的原资料订正',reason:'TEST 草稿关闭后订正原正式资料'}});
+    const correction=await client.put(directory+'/designer-correction',{headers:key(),data:{roundNumber:1,expectedDocumentVersion:published.version,styleName:'TEST 后到的正式品名',referenceNote:'TEST 已落账的原资料订正',reason:'TEST 草稿关闭后订正原正式资料'}});
     expect(correction.status(),await correction.text()).toBe(200);
     const amended=await correction.json();
     const stalePublication=await client.post(directory+'/round-publish',{headers:key(),data:{basedOnRound:1,expectedDraftVersion:savedDraft.draftVersion}});
@@ -2859,7 +2864,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const rebase=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith('/round-draft'));
     await modal.getByRole('button',{name:'按最新正式资料续办',exact:true}).click();
     const rebased=await rebase;expect(rebased.status(),await rebased.text()).toBe(200);
-    expect(await rebased.json()).toMatchObject({version:savedDraft.draftVersion+1,payload:{boardBrief:{basisVersion:amended.version,note:'TEST 仅板房修改依据',uploads:[b]},document:{files:doc.files,workbenchSheet:{brand:'TEST 后到的正式品牌'}}}});
+    expect(await rebased.json()).toMatchObject({version:savedDraft.draftVersion+1,payload:{boardBrief:{basisVersion:amended.version,note:'TEST 仅板房修改依据',uploads:[b]},document:{files:doc.files,workbenchSheet:{styleName:'TEST 后到的正式品名',brand:'TEST 原品牌'}}}});
     const retried=await client.put(directory+'/round-draft',{headers:{'idempotency-key':rebased.request().headers()['idempotency-key']!},data:rebaseBody});
     expect(await retried.json()).toEqual(await rebased.json());
     expect((await h.db.query('SELECT 1 FROM digital_development_rounds WHERE source_id=$1',[sourceId])).rowCount).toBe(0);
@@ -2880,7 +2885,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect(next.document).toMatchObject({craft:'印花',craftSteps:[craftCoverageSteps[0]],files:doc.files,
      craftRequirements:[{stepKey:'printing',instructions:'TEST 复版只改这段工艺说明',attachmentIds:[craftBoard]}]});
     expect(await originalCraftTasks()).toEqual(beforeCraftTasks);
-    expect(next).toMatchObject({roundNumber:2,version:amended.version+1,document:{files:doc.files,workbenchSheet:{brand:'TEST 后到的正式品牌'}}});
+    expect(next).toMatchObject({roundNumber:2,version:amended.version+1,document:{files:doc.files,workbenchSheet:{styleName:'TEST 后到的正式品名',brand:'TEST 原品牌'}}});
     expect((await h.db.query('SELECT board_brief FROM digital_development_rounds WHERE source_id=$1 AND round_number=2',[sourceId])).rows[0]?.board_brief)
      .toMatchObject({basisVersion:amended.version,references:[{attachmentIds:[a]}],uploads:[b]});
     const active=await h.db.query(`SELECT t.task_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id)
@@ -2903,7 +2908,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await execution.arrange(root,sourceId,{roundNumber:2,expectedDocumentVersion:next.version,expectedVersion:plan.version,management:'keep',managementReason:'',entries},randomUUID());
     const paper=await h.open(reader,1165,{},`/ui/digital-production?task=${taskId}&taskView=handle`);
     const outsider=await h.open((await h.dedicated('pattern_room_worker','TEST 未分派板房账号')).id,1165);
-    const effectiveBrand='TEST 第 2 轮订正品牌';
+    const effectiveStyle='TEST 第 2 轮订正品名';
     let effectiveVersion=next.version;
     try{
      await interceptDownload(paper.context);
@@ -2920,21 +2925,21 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      // or a database update. The original selected images and task stay put.
      await page.getByRole('button',{name:'修改基本资料',exact:true}).click();
      const editor=page.getByRole('group',{name:'编辑开发单',exact:true});
-     await editor.getByRole('textbox',{name:/^品牌/}).fill(effectiveBrand);
+     await editor.getByRole('textbox',{name:/^款式（品名）/}).fill(effectiveStyle);
      await editor.getByRole('textbox',{name:/本次订正理由/}).fill('TEST 同轮正式资料订正，不重发已派纸样');
      const correctRound=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith('/designer-correction'));
      await page.getByRole('button',{name:'保存修改',exact:true}).click();
      const receipt=await correctRound;expect(receipt.status(),await receipt.text()).toBe(200);
-     expect(receipt.request().postDataJSON()).toMatchObject({roundNumber:2,expectedDocumentVersion:next.version,brand:effectiveBrand});
+     expect(receipt.request().postDataJSON()).toMatchObject({roundNumber:2,expectedDocumentVersion:next.version,styleName:effectiveStyle});
      const corrected=await receipt.json();
      expect(corrected).toEqual({sourceId,roundNumber:2,version:next.version+1});
      effectiveVersion=corrected.version;
      await editor.waitFor({state:'hidden'});
      await page.reload();
-     await page.getByText(effectiveBrand,{exact:true}).first().waitFor();
+     await page.getByText(effectiveStyle,{exact:true}).first().waitFor();
      expect((await forms.publishedVersion(designer,sourceId,2,next.version)).document).toEqual(next.document);
      expect((await forms.publishedVersion(designer,sourceId,2,effectiveVersion)).document).toMatchObject({files:doc.files,
-      craftRequirements:[{attachmentIds:[craftBoard]}],workbenchSheet:{brand:effectiveBrand}});
+      craftRequirements:[{attachmentIds:[craftBoard]}],workbenchSheet:{styleName:effectiveStyle}});
      expect((await h.db.query('SELECT document_version,board_brief FROM digital_development_rounds WHERE source_id=$1 AND round_number=2',[sourceId])).rows[0])
       .toMatchObject({document_version:next.version,board_brief:{basisVersion:amended.version,references:[{attachmentIds:[a]}],uploads:[b]}});
      expect((await execution.read(root,sourceId)).tasks.filter(t=>t.taskKind==='development_pattern'&&t.routeVersion===2).map(t=>t.taskId)).toEqual([taskId]);
@@ -3033,7 +3038,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect(await print.getByText(/REFERENCE-A|BOARD-B|UNSELECTED-C|仅板房修改依据/).count()).toBe(0);
     await page.screenshot({path:join(evidence,'board-a4-original-preview.png')});
     await preview.getByRole('button',{name:'关闭',exact:true}).click();
-    for(const [v,brand] of [[next.version,'TEST 后到的正式品牌'],[effectiveVersion,effectiveBrand]] as const){
+    for(const [v,styleName] of [[next.version,'TEST 后到的正式品名'],[effectiveVersion,effectiveStyle]] as const){
      const pdf=await client.get(directory+`/versions/${v}/pdf?round=2`);
      expect(pdf.status(),pdf.status()===200?undefined:await pdf.text()).toBe(200);
      const bytes=await pdf.body();expect(bytes.subarray(0,4).toString()).toBe('%PDF');
@@ -3042,7 +3047,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      try{
       const printed=await loader.promise,first=await printed.getPage(1);
       const content=(await first.getTextContent()).items.map(item=>'str'in item?item.str:'').join('');
-      expect(content).toContain(brand);expect(content).not.toMatch(/REFERENCE-A|BOARD-B|UNSELECTED-C|仅板房修改依据/);
+      expect(content).toContain(styleName);expect(content).not.toMatch(/REFERENCE-A|BOARD-B|UNSELECTED-C|仅板房修改依据/);
      }finally{await loader.destroy();}
     }
    }catch(error){await writeFile(join(evidence,'board-reference-failure.txt'),await tab.page.locator('body').innerText());throw error;}
@@ -3064,12 +3069,16 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const taskBefore=await taskCount(),tab=await h.open(designer.actorId,1165,{},'/ui/digital-production?workspace=designer&section=workspace&development='+sourceId);
    try{
     const base=h.base+`/api/digital-production/sources/${sourceId}/development`,path=base+'/designer-correction';
-    const args={roundNumber:1,expectedDocumentVersion:published.version,styleName:'TEST 新品名',brand:'TEST 真实品牌',
+    const args={roundNumber:1,expectedDocumentVersion:published.version,styleName:'TEST 新品名',brand:'',
      materialQuantities:[{materialId,quantity:'500.25',quantityUnit:'米'}],reason:'TEST 原位补齐真实备料资料'};
     const other=await h.open((await h.dedicated('sample_designer')).id,1165);
     try{expect([403,404]).toContain((await other.page.request.put(path,{data:args,headers:{'idempotency-key':randomUUID()}})).status());}
     finally{await other.close();}
     const key=randomUUID(),request=async(data= args,operation=key)=>tab.page.request.put(path,{data,headers:{'idempotency-key':operation}});
+    // Use the current version and a fresh key to check the customer guard,
+    // before either a stale version or a replay could mask an unauthorized edit.
+    expect((await request({...args,brand:'TEST 真实品牌'},randomUUID())).status()).toBe(409);
+    expect((await forms.read(designer,sourceId)).version).toBe(published.version);
     const exact=await request();expect(exact.status(),await exact.text()).toBe(200);
     const reply=await exact.json();expect(reply).toEqual({sourceId,roundNumber:1,version:published.version+1});
     expect(await (await request()).json()).toEqual(reply);
