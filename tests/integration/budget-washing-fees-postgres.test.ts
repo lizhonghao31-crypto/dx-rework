@@ -130,6 +130,31 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await f.access.revokeRole({...f.root,requestId:randomUUID()},primary.assignmentId,'TEST revoke original fee publisher');
   await expect(service.publish(primary.actor,ready.id,input,key)).rejects.toMatchObject({statusCode:404});
  });
+ it('S03 keeps an approved washing fee independent of inclusive factory time on linking and plan changes',async()=>{
+  const row:BudgetRow={rowId:randomUUID(),section:'外发工序',category:'洗水',name:'大货洗水',specification:'',unit:'件',
+   supplier:'TEST',consumption:'1',unitPrice:'2'};
+  const x=await setup([row]),fee={kind:'budget_row' as const,version:2,rowId:row.rowId};
+  const duration={minutes:60,calendar:'continuous' as const,reminder:{enabled:true,percent:70}};
+  const arrange=async(version:number,attached:typeof fee|{kind:'pending'})=>{
+   const client=await f.db.connect();
+   try{
+    await client.query('BEGIN');
+    await adoptBulkWashingWithClient(client,f.root,x.orderId,x.lineId,version,{
+     arrangement:{mode:'factory',accounting:'included_in_factory',reference:'TEST 工厂生产用时内含洗水',revision:version+1,
+      washing:duration,inspection:duration},fee:attached,sourceRef:'TEST washing time only',
+     staff:{logisticsId:f.people['embroidery-washing-merchandiser']!.actorId,inspectorId:f.people.qc!.actorId}});
+    await client.query('COMMIT');
+   }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
+  };
+  await arrange(1,{kind:'pending'});
+  const linked=await service.publish(x.primary,x.orderId,{...x.input,expectedWashingVersion:2,
+    source:{kind:'existing',version:2,rowId:row.rowId}},randomUUID());
+  expect(linked).toMatchObject({budgetVersion:2,lines:[{version:3,fee}]});
+  await arrange(3,fee);
+  await expect(arrange(4,{...fee,rowId:randomUUID()})).rejects.toMatchObject({statusCode:409});
+  expect(await service.read(x.primary,x.orderId)).toMatchObject({budgetVersion:2,lines:[{version:4,fee}]});
+  expect((await budgets.read(x.primary,x.orderId)).totals?.cost).toBe('7');
+ });
  it('links a real published existing fee once without creating another cost version or borrowing a foreign row',async()=>{
   const row:BudgetRow={rowId:randomUUID(),section:'外发工序',category:'洗水',name:'已有大货洗水',specification:'',unit:'件',supplier:'TEST',consumption:'1',unitPrice:'2'},x=await setup([row]);
   await expect(service.publish(x.primary,x.orderId,{...x.input,source:{kind:'existing',version:2,rowId:randomUUID()}},randomUUID())).rejects.toMatchObject({statusCode:409});

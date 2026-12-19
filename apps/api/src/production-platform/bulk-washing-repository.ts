@@ -46,7 +46,7 @@ export async function adoptBulkWashingWithClient(db:PoolClient,actor:TrustedActo
  if(document.staff)for(const [id,role]of [[document.staff.logisticsId,'embroidery_washing_merchandiser'],[document.staff.inspectorId,'quality_control']])
   if(!await policy.lockActiveRole(id!,role!))washingConflict('洗水办理人员已停用或岗位不符');
  if(document.fee.kind==='budget_row'){
-  if(document.arrangement.mode==='none'||document.arrangement.accounting!=='additional')washingConflict('本次洗水安排不能另计洗水费用');
+  if(document.arrangement.mode==='none')washingConflict('本次洗水安排不能另计洗水费用');
   await assertWashingFee(db,orderId,lineId,document.fee);
  }
  return appendWashingPlan(db,actor,orderId,lineId,expectedVersion,document);
@@ -61,7 +61,6 @@ export async function linkWashingBudgetFeeWithClient(db:PoolClient,actor:Trusted
  if(!await washingOrderActive(db,orderId))washingConflict('订单已暂停、终止或结案，洗水费用不能变更');
  const plan=(await washingPlans(db,orderId)).filter(row=>row.lineId===lineId).at(-1);
  if(!plan||plan.version!==expectedVersion||plan.document.arrangement.mode==='none')washingConflict('本PO洗水安排已变化，请重新核对费用');
- if(plan!.document.arrangement.mode==='none'||plan!.document.arrangement.accounting!=='additional')washingConflict('加工价已含洗水，不能重复计费');
  await assertWashingFee(db,orderId,lineId,fee);
  return appendWashingPlan(db,actor,orderId,lineId,expectedVersion,{...plan!.document,fee});
 }
@@ -79,6 +78,8 @@ async function appendWashingPlan(db:PoolClient,actor:TrustedActorContext,orderId
  return {id,version:expectedVersion+1};
 }
 
+// The factory time allowance has no financial meaning. Only the
+// published fee and its approved coverage establish the amount.
 // Both the arrangement and fee commands use the same locked published
 // version. Names alone never authorize the choice of a different supplier,
 // rate, unit, PO, or an unrelated outsourcing charge.
