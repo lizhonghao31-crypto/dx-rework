@@ -1,3 +1,4 @@
+import {readPricingProposal} from './quotation-pricing-recalculation.js';
 import {randomUUID} from 'node:crypto';
 import type {PoolClient} from 'pg';
 import {calculateQuotationPricing,calculateQuotationUnitCost,quotationDraftReviewSummary,QuotationPricingInputSchema,
@@ -98,7 +99,7 @@ export async function currentQuotationReviews(db:ReadDatabase,
 export async function readWorkbenchQuotation(db:ReadDatabase,quote:AssembledQuotation,resource:QuotationResource,actorId:string,customerCode?:string|null){
   const round=roundFor(quote);
   const reviews=await currentQuotationReviews(db,quote,round);
-  const {rows:[draft]}=await db.query<{quote_version:number;pricing:{input:unknown;record?:{confirmedAt:string;evidenceNote:string}}}>(
+  const {rows:[draft]}=await db.query<{quote_version:number;pricing:{input:unknown;cost?:string|null;record?:{confirmedAt:string;evidenceNote:string}}}>(
     'SELECT quote_version,pricing FROM digital_quotation_pricing_drafts WHERE quote_id=$1 AND actor_id=$2',[quote.quote_id,actorId]);
   const audited=costRows(quote);
   const visibleReviews=reviews.map(review=>({
@@ -127,6 +128,12 @@ export async function readWorkbenchQuotation(db:ReadDatabase,quote:AssembledQuot
   if(!quote.document.rows.length||audited.some(row=>!row.hasIdentity))reasons.push('待核对实际报价明细及单位');
   if(audited.some(row=>row.kind==='ie'&&!row.hasPrice))reasons.push('待IE加工价');
   if(audited.some(row=>row.kind==='material'&&!row.hasPrice))reasons.push(quote.assembly?'请核对开发资料中的材料单价和计价单位':'待物料单价或价格负责人');
+  if(quote.assembly)for(const {row,kind,hasPrice} of audited){
+    if(kind!=='craft'||hasPrice)continue;
+    const owner=quote.assignments.find(item=>item.rowId===row.rowId);
+    const role=owner?.priceRole==='embroidery_washing_merchandiser'?'洗水跟单':'工艺师傅';
+    reasons.push(row.name+(owner?.priceAssigneeId?'待':'待指定')+role+'报价');
+  }
   if(audited.some(row=>row.kind==='processing'&&!row.hasPrice))reasons.push('待工序单价或价格负责人');
   if(!technical.length&&audited.some(row=>!row.hasUsage))reasons.push('待补齐单件用量或技术用量负责人');
   if(result.counts.returned)reasons.push('待修改已退回的报价字段');
@@ -149,9 +156,11 @@ export async function readWorkbenchQuotation(db:ReadDatabase,quote:AssembledQuot
       rows.some(row=>row.state==='awaiting_price')?'awaiting_price':
       result.counts.resubmitted?'awaiting_review':unmapped||result.counts.pendingCraftApproval?'awaiting_craft_approval':
       readiness.canConfirm?'awaiting_customer_confirmation':'unverified'};
+  const saved=draft&&QuotationPricingInputSchema.safeParse(draft.pricing.input);
   return {resource,quoteId:quote.quote_id,version:quote.version,unitCost,...result,readiness,designerStatus,
+    ...await readPricingProposal(db,quote,unitCost,draft),
     ...(unmapped&&result.status==='awaiting_customer_confirmation'?{status:'awaiting_craft_approval' as const}:{}),
-    saved:draft?{...(draft.pricing.record?{record:draft.pricing.record}:{}),input:QuotationPricingInputSchema.parse(draft.pricing.input),version:draft.quote_version}:null,reviews:visibleReviews,
+    saved:draft&&saved?.success?{...(draft.pricing.record?{record:draft.pricing.record}:{}),input:saved.data,version:draft.quote_version}:null,reviews:visibleReviews,
     confirmation:releaseReady?'joint_release_ready' as const:'awaiting_joint_release' as const};
 }
 

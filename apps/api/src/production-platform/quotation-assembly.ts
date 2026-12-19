@@ -1,7 +1,7 @@
 import {isBoardRevisionRound} from './development-board-revision-route.js';
 import {developmentSourceLifecycle} from './development-source-lifecycle.js';
 import {wholeSourceActive} from './whole-order-visibility.js';
-import {quotationMaterialConsumptionBasis,quotationMaterialPriceBasis,quotationMaterialPricingUnit} from './quotation-material-unit.js';
+import {quotationMaterialConsumptionBasis,effectiveMaterialPriceBasis,quotationMaterialPricingUnit} from './quotation-material-unit.js';
 import {notifySpecialCraftQuotes} from './special-craft-quotation-todos.js';
 import {readInstructionCraftPriceLineage,readOriginalDevelopmentCraftDecisions} from './secondary-craft-instruction-lineage.js';
 import {craftQuoteForBoardParent,matchedBoardCraftApprovalBasis,matchedCraftApprovalRequirements,originalBoardCraftStep,readCraftBoardParent} from './secondary-craft-board-lineage.js';
@@ -74,6 +74,9 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
  // Document-changing commands provide the pre-write row under the lifecycle lock.
  const legacySource=previousSource??saved;
  const legacyDocument=old?.assembly?.sourceVersion===legacySource?.version&&old?.assembly?.roundNumber===(legacySource?.round_number??1)?legacySource?.document as DevelopmentDocument:undefined;
+ const priorMaterials=legacyDocument?.materials??(old?.assembly&&Object.values(old.assembly.rows).some(row=>row.kind==='material')
+  ?(await developmentDocumentSnapshot(db,sourceId,old.assembly.roundNumber,old.assembly.sourceVersion,true))?.document.materials:undefined);
+ const priorById=new Map(priorMaterials?.map(material=>[material.materialId,material]));
  const matches=(id:string,basis:string,legacyBasis:()=>string)=>{
   const ref=old?.assembly?.rows[id];
   return ref?.dependencyVersion===2?ref.basis===basis:Boolean(legacyDocument&&ref?.basis===legacyBasis());
@@ -122,10 +125,11 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
    // A changed/withdrawn artifact head still requires a valid new source above.
    consumption=prior?.consumption??'';consumptions[id]=old.consumption_sources[id]!;
   }
-  const priceBasis=quotationMaterialPriceBasis(m,unit),override=old?.price_sources[id]?.documentPriceHash===priceBasis;
+  const previous=priorById.get(id),oldBasis=old?.assembly?.rows[id]?.priceBasis;
+  const priceBasis=effectiveMaterialPriceBasis(m,unit,previous,oldBasis),override=old?.price_sources[id]?.documentPriceHash===priceBasis;
   const unitPrice=override?prior?.unitPrice??'':m.unitPrice??'';
   if(override&&old?.price_sources[id])prices[id]=old.price_sources[id]!;
-  else if(unitPrice!==''&&unit)prices[id]=same&&prior?.unitPrice===unitPrice&&old?.price_sources[id]?old.price_sources[id]!:{actorId:saved.revision?.updated_by??saved.updated_by??source.created_by,role:'development_document',version:saved.version,recordedAt:at};
+  else if(unitPrice!==''&&unit)prices[id]=same&&oldBasis===priceBasis&&prior?.unitPrice===unitPrice&&old?.price_sources[id]?old.price_sources[id]!:{actorId:saved.revision?.updated_by??saved.updated_by??source.created_by,role:'development_document',version:saved.version,recordedAt:at};
   // The old assignment is part of the commercial fingerprint. Retain its
   // stored value without granting a pricing task or changing an existing version.
   const legacyOwner=old?.assembly?.rows[id]?.kind==='material'?old.assignments.find(a=>a.rowId===id)?.priceAssigneeId:null;

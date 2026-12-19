@@ -16,8 +16,21 @@ export function quotationMaterialPricingUnit(material:DevelopmentMaterial,raw:Qu
  const correction=correctionSchema.parse(raw);
  return correction.materialBasis===quotationMaterialUnitBasis(material)&&correction.sourceUnit===(material.pricingUnit??'')?correction:undefined;
 }
-export function quotationMaterialPriceBasis(material:DevelopmentMaterial,unit:string){
+function legacyPriceBasis(material:DevelopmentMaterial,unit:string){
  return digest([material.unitPrice??'',unit,material.materialId,material.name,material.specification,material.supplier]);
+}
+export function quotationMaterialPriceBasis(material:DevelopmentMaterial,unit:string){
+ const supplier=material.supplierReference,catalog=material.auxiliaryCatalog;
+ return digest([legacyPriceBasis(material,unit),quotationMaterialUnitBasis(material),
+  supplier?.supplierId,supplier?.version,catalog?.id,catalog?.version]);
+}
+// An unchanged document must still read its original price (including a
+// legitimate role correction). Only the exact source can vouch for an old hash.
+export function effectiveMaterialPriceBasis(material:DevelopmentMaterial,unit:string,
+ prior:DevelopmentMaterial|undefined,stored:string|undefined){
+ const current=quotationMaterialPriceBasis(material,unit);
+ if(prior&&stored===legacyPriceBasis(material,unit)&&quotationMaterialPriceBasis(prior,unit)===current)return stored;
+ return current;
 }
 export function quotationMaterialConsumptionBasis(material:DevelopmentMaterial,unit:string,commercialFingerprint:string,technicalAssigneeId:string|null){
  return digest([material.materialId,material.name,material.specification,unit,commercialFingerprint,technicalAssigneeId]);
