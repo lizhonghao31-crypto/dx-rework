@@ -28,7 +28,7 @@ export const InstructionDocumentSchema = z.object({
   fabrics: z.array(z.object({ id: z.string().uuid(), name: short, part: short, sourceColor:short.optional(), colors: z.record(z.string().uuid(), short), remarks: text }).strict()).max(200),
   accessories: z.array(z.object({ id: z.string().uuid(), group: z.enum(["车缝", "包装", "待分类"]), garmentColors: short, materialColor: short, name: short, category: short, part: short, specification: short, consumption: short, patternRevision:short.nullable().optional(), remarks: text }).strict()).max(400),
   images: z.array(z.object({ attachmentId: z.string().uuid(), kind: z.enum(["款图", "主唛", "腰卡", "吊牌", "洗水唛", "二维码唛", "包装辅料", "其它工艺"]), description: text,
-    placements:z.array(placement).max(600).optional(), proofOnly:z.literal(true).optional() }).strict()).max(60),
+    placements:z.array(placement).max(600).optional(), proofOnly:z.literal(true).optional(), placementOnly:z.literal(true).optional() }).strict()).max(60),
   factoryNotes:z.object({craftNote:text.optional(),sizeNote:text.optional(),accessoryNote:text.optional(),packing:text.optional(),heat:text.optional(),wash:text.optional(),tag:text.optional(),print:text.optional()}).strict().optional(),
   unit: z.enum(["inch", "cm"]), sizes: z.array(short.min(1)).max(50),
   measurements: z.array(z.object({ id: z.string().uuid(), name: short, tolerance: short, method: text, values: z.array(short).max(50) }).strict()).max(200),
@@ -128,7 +128,7 @@ export function instructionErrors(doc: InstructionDocument, order: InstructionOr
   const errors: string[] = [];
   if (!doc.styleName || !doc.category || !doc.date) errors.push("请填写款名、类型、制单日期");
   if (doc.preshrink === "待确认") errors.push("请选择是否预缩");
-  if (!doc.images.some(image => !image.proofOnly && image.kind === "款图")) errors.push("请上传或沿用款图");
+  if (!doc.images.some(image => !image.proofOnly && !image.placementOnly && image.kind === "款图")) errors.push("请上传或沿用款图");
   if (order.lines.some(line => line.sizes.some(size => !doc.sizes.includes(size.size)))) errors.push("尺寸表须包含母单全部尺码");
   if (!doc.measurements.length) errors.push("请填写齐码尺寸");
   if(doc.measurements.some(row=>!row.name.trim()||row.values.length!==doc.sizes.length||row.values.some(value=>!value.trim())))errors.push("每个尺寸项目须有名称，所有尺码须填写尺寸值");
@@ -143,6 +143,7 @@ export type FactoryAnnex={
  factories:Array<{name:string;code:string;work:string[];person?:string|null;phone?:string|null;address?:string|null}>;
 };
 export type InstructionSheet = {
+  factoryWorkbook?:true;
   factoryAnnex?:FactoryAnnex;
   sourceRevision?:string;
   originalOrder?:DigitalOrder;

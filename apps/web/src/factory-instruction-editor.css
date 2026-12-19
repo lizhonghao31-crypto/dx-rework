@@ -48,3 +48,5 @@
 .factory-annex th,.factory-annex td {padding:8px;border:1px solid #c8d4e0;text-align:left}
 .factory-annex th {background:#e8f0f6}
 @media(max-width:540px){.factory-annex td,.factory-annex th {padding:3px;font-size:12px}}
+.factory-dialog header select{padding:7px;border:1px solid #a4b2c4;background:#fff;color:#183654;border-radius:5px;font:inherit}
+.factory-dialog header small{flex-basis:100%;color:#53647a}

@@ -160,9 +160,10 @@ export class ProductionInstructionService {
     const reference=draftAccess&&!selectedVersion&&seeded.sourceRound&&seeded.sourceRound===latestSourceRound&&!sourceComparison
       ?(row?(draftSeed??await this.seed(db,order,seeded.sourceRound)).document:seeded.document):undefined;
     const factorySource=reference&&{fabrics:reference.fabrics,accessories:reference.accessories,composition:reference.composition,comments:reference.comments,process:reference.process};
-    const annex=editable?(selectedVersion?(await db.query(`SELECT after_state->'annex' AS basis FROM audit_events
+    const release=selectedVersion?(await db.query(`SELECT after_state->>'format' AS format,CASE WHEN $3::boolean THEN after_state->'annex' END AS basis FROM audit_events
       WHERE entity_type='digital_instruction' AND entity_id=$1 AND action='instruction_factory_annex'
-       AND after_state->>'version'=$2::text`,[id,selectedVersion])).rows[0]?.basis:
+       AND after_state->>'version'=$2::text`,[id,selectedVersion,editable])).rows[0]:undefined;
+    const annex=editable?(selectedVersion?release?.basis:
       await annexBasis(db,order,seeded.document,name)):undefined;
     const factoryAnnex=annex?await annexView(db,actor,annex):undefined;
     // Include upstream changes that need not advance the instruction version.
@@ -170,7 +171,7 @@ export class ProductionInstructionService {
     const sourceRevision=draftAccess&&!selectedVersion?createHash('sha256').update(JSON.stringify([
       order.sourceId,latestSourceRound,latestSource?.version,technicalTable,annex,order.lines.map(line=>[line.lineId,line.color,line.poNumber,line.customerDeliveryDate,line.factoryDeliveryDate,line.sizes])
     ])).digest('hex'):undefined;
-    return { ...(factoryAnnex?{factoryAnnex}:{}), ...(sourceRevision?{sourceRevision}:{}), ...(selectedVersion&&!original?{originalOrder:row.order_snapshot as DigitalOrder}:{}), ...(factorySource?{factorySource}:{}), orderTimeEnabled:await acceptsNewOrderTime(db),...(await readInitialTimelineInput(db,{kind:'order',id})?{timelineSchemaVersion:2 as const}:{}),...(technicalTable?{technicalSizeTable:technicalTable}:{}),...(!original&&await preparationAdoption(db,{kind:'order',id})?{readiness:await new ProductionReadinessService(this.database).read(actor,{kind:'order',id},db)}:{}), metadata:await documentMetadata(db,row), order: original&&selectedVersion?row.order_snapshot:selectedVersion ? {...row.order_snapshot,lines:(row.order_snapshot as DigitalOrder).lines.map(line=>{const current=order.lines.find(l=>l.lineId===line.lineId);return current?{...line,poNumber:current.poNumber,formalStyleNo:current.formalStyleNo,temporaryStyleNo:current.temporaryStyleNo}:line;})} : order, currentOrderVersion:order.version,currentDeliveryDate:order.contractDeliveryDate, document: seeded.document,...(seeded.patternRevision!==undefined?{patternRevision:seeded.patternRevision}:{}), version: row?.version ?? 0,
+    return { ...(release?.format==='workbook'?{factoryWorkbook:true as const}:{}), ...(factoryAnnex?{factoryAnnex}:{}), ...(sourceRevision?{sourceRevision}:{}), ...(selectedVersion&&!original?{originalOrder:row.order_snapshot as DigitalOrder}:{}), ...(factorySource?{factorySource}:{}), orderTimeEnabled:await acceptsNewOrderTime(db),...(await readInitialTimelineInput(db,{kind:'order',id})?{timelineSchemaVersion:2 as const}:{}),...(technicalTable?{technicalSizeTable:technicalTable}:{}),...(!original&&await preparationAdoption(db,{kind:'order',id})?{readiness:await new ProductionReadinessService(this.database).read(actor,{kind:'order',id},db)}:{}), metadata:await documentMetadata(db,row), order: original&&selectedVersion?row.order_snapshot:selectedVersion ? {...row.order_snapshot,lines:(row.order_snapshot as DigitalOrder).lines.map(line=>{const current=order.lines.find(l=>l.lineId===line.lineId);return current?{...line,poNumber:current.poNumber,formalStyleNo:current.formalStyleNo,temporaryStyleNo:current.temporaryStyleNo}:line;})} : order, currentOrderVersion:order.version,currentDeliveryDate:order.contractDeliveryDate, document: seeded.document,...(seeded.patternRevision!==undefined?{patternRevision:seeded.patternRevision}:{}), version: row?.version ?? 0,
       publishedVersion: selectedVersion ?? published, isPublishedSnapshot:Boolean(selectedVersion), sourceRound: seeded.sourceRound, latestSourceRound,...(basis?{developmentBasis:basis}:{}), ...(sourceComparison?{sourceComparison}:{}),...(sourceReview?{sourceReview}:{}),
       versions: (await db.query("SELECT version FROM digital_instruction_versions WHERE production_order_id=$1 ORDER BY version DESC", [id])).rows.map(r => r.version),
       canEdit: draftAccess && !version && (Boolean(row) || this.creationEnabled), cutStarted, merchandiserName: name,
@@ -316,7 +317,7 @@ export class ProductionInstructionService {
         if(JSON.stringify(await annexView(db,actor,annex))!==JSON.stringify(current.factoryAnnex))fail('工厂资料已更新，请核对最新资料');
         await bind();
         await db.query("INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state) VALUES($1,$2,$3,'instruction_factory_annex','digital_instruction',$4,$5)",
-          [randomUUID(),actor.requestId,actor.actorId,id,JSON.stringify({version:current.version,annex})]);
+          [randomUUID(),actor.requestId,actor.actorId,id,JSON.stringify({version:current.version,format:'workbook',annex})]);
         await db.query("INSERT INTO digital_instruction_versions(production_order_id,version,order_version,document,order_snapshot,source_round,published_by,published_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",[id,current.version,order.version,JSON.stringify(current.document),JSON.stringify(order),current.sourceRound,actor.actorId,businessNow().toISOString()]);
         await db.query("UPDATE digital_instruction_documents SET published_version=version,document=$2 WHERE production_order_id=$1",[id,JSON.stringify(current.document)]);
         if(order.sourceId&&originalCraftSource?.sourceRound&&originalCraftSource.sourceVersion&&originalCraftSource.sourceRound===current.sourceRound)

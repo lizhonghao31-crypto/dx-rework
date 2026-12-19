@@ -49,9 +49,9 @@ export function FactoryEditor({sheet,doc,change,readonly,disabled,url,upload}:Pr
  const dimensions=technical&&technical.unit===doc.unit;
  return <div className="factory-book">
   <nav aria-label="工厂制单目录">{tabs.map(name=><button type="button" key={name} aria-pressed={name===tab} onClick={()=>show(name)}>{name}{name==='辅料'&&pending>0?' · '+pending:name==='面料'&&unmapped>0?' · '+unmapped:''}</button>)}
-   <Button type="button" variant="secondary" onClick={()=>setPreview(true)}>A4 核对稿</Button>
+   <Button type="button" variant="secondary" onClick={()=>setPreview(true)}>{sheet.factoryWorkbook?'打印本表 / 保存 PDF':'A4 核对稿'}</Button>
   </nav>
-  <p>灰底取自系统 黄色待核对 {readonly?'只读':'可粘贴表格 · Ctrl+D 向下填充 · 图片可拖入或粘贴'} 新增图片仅用于核对稿，正式款图从原制单上传</p>
+  <p>灰底取自系统 黄色待核对 {readonly?'只读':'可粘贴表格 · Ctrl+D 向下填充 · 图片可拖入或粘贴'} 新图随对应表打印，旧核对图除外。正式款图从原制单上传</p>
   {undo&&!readonly&&<div role="status">已删除 {undo.row.name||'明细'} <Button disabled={disabled||doc[undo.key].length>=(undo.key==='accessories'?400:200)} type="button" onClick={()=>edit(draft=>{
    const rows:Array<Doc[Rows][number]>=draft[undo.key];
    if(!rows.some(row=>row.id===undo.row.id))rows.splice(undo.index,0,undo.row);
@@ -124,6 +124,6 @@ export function FactoryEditor({sheet,doc,change,readonly,disabled,url,upload}:Pr
   {tab==='印花'&&note('print')}
   {tab==='烫唛'&&note('heat','主唛')}
   {tab==='洗水唛吊牌'&&<>{note('wash','洗水唛')}{note('tag','吊牌')}{note('packing','包装辅料')}</>}
-  {preview&&<FactoryPreview sheet={{...sheet,document:doc}} url={url} close={()=>setPreview(false)} initial={tab}/>}
+  {preview&&<FactoryPreview sheet={{...sheet,document:doc}} url={url} close={()=>setPreview(false)} initial={tab} official={!!sheet.factoryWorkbook} current/>}
  </div>;
 }

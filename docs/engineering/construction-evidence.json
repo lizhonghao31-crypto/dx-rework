@@ -1,68 +1,96 @@
 {
   "version": 1,
-  "base": "b3c6de19832f584e636e5a5eb64689567c2d83a7",
-  "sourceFingerprint": "96f3dfc8757a2820e1e0150b9a705ecaff4313ebb1c28a49241e56ea0343fe0f",
+  "base": "4e7efd687e184401581a3cb6872d6bb9a605a8af",
+  "sourceFingerprint": "b16cf2f756068afef7766871b7828edbf94a6103872dcc3dff80418448733128",
   "risk": "full",
   "checks": [
     {
       "id": "final",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts -t 09-G2\\|two\\ real\\ merchandiser\\ tabs\\|edits\\ the\\ factory --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/g2/final.json",
-      "testedHead": "3636de3092c463be26281ff94bb38771da3cef7f",
-      "sourceFingerprint": "96f3dfc8757a2820e1e0150b9a705ecaff4313ebb1c28a49241e56ea0343fe0f",
-      "cwd": "/workspace/p9/g2/src",
-      "startedAt": "2026-12-19T10:33:31.190Z",
-      "endedAt": "2026-12-19T10:34:40.687Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts -t 09-G3\\|09-G1\\|edits\\ the\\ factory --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/g3/final.json",
+      "testedHead": "68f3586d9ac4a91fabccbbe2c04cf3aebc14b24e",
+      "sourceFingerprint": "b16cf2f756068afef7766871b7828edbf94a6103872dcc3dff80418448733128",
+      "cwd": "/workspace/p9/g3/src",
+      "startedAt": "2026-12-19T10:51:35.861Z",
+      "endedAt": "2026-12-19T10:52:39.389Z",
       "exitCode": 0,
       "passed": 3,
       "failed": 0,
-      "skipped": 9,
-      "log": "/workspace/p9/g2/final.log",
-      "logSha256": "bec637167f58bef6ce319433473a6fc7688f17695ed79a5878394d397e5d737f",
+      "skipped": 10,
+      "log": "/workspace/p9/g3/final.log",
+      "logSha256": "97e512866becaff4bff2dcf591ee2f61b285432cc4b7b1d7e8599f616b70f3aa",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "38e808774686618b38289f384f4ed241bbb86b054d8ef09e36f413093b523746"
+          "sha256": "e983880700b079b535519c3dd171a9535688ae9a6e8718c978709dcdf8597291"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原跟单浏览器打开第十表核对已批选厂、PO 行、工厂交期与原发布版本；验证原各表编辑、跨标签更新保护。隔离 PostgreSQL，未改变共享站。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。隔离真实跟单和原制单入口，系统核对稿、发布后工厂版、单表与内部附表分别用 Chromium 生成 PDF。"
+    },
+    {
+      "id": "unit",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/erp-document-semantics.test.ts tests/unit/instruction-source-review.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/g3/unit.json",
+      "testedHead": "68f3586d9ac4a91fabccbbe2c04cf3aebc14b24e",
+      "sourceFingerprint": "b16cf2f756068afef7766871b7828edbf94a6103872dcc3dff80418448733128",
+      "cwd": "/workspace/p9/g3/src",
+      "startedAt": "2026-12-19T10:51:33.165Z",
+      "endedAt": "2026-12-19T10:51:35.846Z",
+      "exitCode": 0,
+      "passed": 20,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/workspace/p9/g3/unit.log",
+      "logSha256": "06e7e7315b96ed152a942e78a6060a4dfb58f97294bd5849adb6efc694c80be3",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "110929329e6c10193705884a0e010f7ae54f6aa33573c2f08fa7f8ddfc9e4137"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。旧版打印和原图位置、发布及冲突校验，历史核对图片保护。"
     }
   ],
   "rules": [
     {
-      "rule": "第十表从同一订单取工艺、有效选厂与执行净分配、供应商档案。保留原制单发布依据；不带出客户交期。",
-      "source": "Eric 批准 PR09-G2 独立内部附表与原资料联动，不新增登记动作。",
+      "rule": "保留历史原版式。新版本按冻结资料输出 A4，可整套或单表打印，内部附表单选。新表定位图跟随对应表单，旧核对图仍限内部。",
+      "source": "Eric 批准 PR09-G3 统一工厂制单打印与 PDF，保留历史、不泄露客户交期。",
       "reads": [
-        "apps/api/src/production-platform/factory-production-facts.ts",
-        "apps/api/src/production-platform/warehouse-craft-factory-basis.ts",
-        "apps/api/src/production-platform/fixed-craft-steps.ts",
-        "apps/api/src/access/routes.ts",
-        "apps/web/src/instruction-merge.ts"
+        "apps/web/src/production-instruction-print.tsx",
+        "apps/web/src/factory-annex.tsx",
+        "apps/web/src/instruction-merge.ts",
+        "apps/web/src/production-instruction.css"
       ],
       "oldTests": [
-        "tests/integration/instruction-recovery-native-browser-postgres.test.ts"
+        "tests/unit/erp-document-semantics.test.ts",
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
+        "tests/unit/instruction-source-review.test.ts"
       ],
-      "initialization": "隔离原订单与真实选厂流程，原发布先于审批，不补写历史。",
-      "expectation": "跟单从原制单看到审批对应的分厂与各 PO，历史快照不被后来选厂改变；客户日期留在管理入口；旧表编辑和并发保护不变。",
-      "dateAndPermission": "不新增时限、账号或授权。沿原母单权限、主跟单授权与供应商资料可见范围。",
+      "initialization": "隔离数据库、原登录与原制单命令，合成款图和项目，核对新旧文件。",
+      "expectation": "同一订单原始发布版和客户日期变更后的对外整套不泄露客户日期或内部通讯录，尺寸表、内部表可分别打印。原栏目及历史查询不受影响。",
+      "dateAndPermission": "打印不改审批、角色、交期或订单数据。附表沿用原可见性。",
       "writes": [
-        "apps/api/src/production-platform/bulk-preparation-service.ts",
-        "apps/api/src/production-platform/instruction-annex.ts",
-        "apps/api/src/production-platform/instruction-sourcing.ts",
         "apps/api/src/production-platform/production-instruction-service.ts",
-        "apps/web/src/factory-annex.tsx",
         "apps/web/src/factory-instruction-editor.css",
         "apps/web/src/factory-instruction-editor.tsx",
+        "apps/web/src/factory-instruction-grid.tsx",
+        "apps/web/src/factory-instruction-preview.css",
+        "apps/web/src/factory-instruction-preview.tsx",
+        "apps/web/src/instruction-recovery-state.ts",
         "apps/web/src/production-instruction-panel.tsx",
         "packages/contracts/src/production-instruction.ts",
-        "tests/integration/instruction-recovery-native-browser-postgres.test.ts"
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
+        "tests/unit/erp-document-semantics.test.ts"
       ],
       "checks": [
-        "final"
+        "final",
+        "unit"
       ],
       "newTests": [
-        "tests/integration/instruction-recovery-native-browser-postgres.test.ts"
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
+        "tests/unit/erp-document-semantics.test.ts"
       ]
     }
   ]

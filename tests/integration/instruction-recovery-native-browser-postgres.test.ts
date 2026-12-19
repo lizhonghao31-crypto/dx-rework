@@ -4,7 +4,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {mkdtemp,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import type {Page} from 'playwright-core';
+import type {BrowserContext,Page} from 'playwright-core';
 import {beforeAll,afterAll,describe,it,expect,vi} from 'vitest';
 import {supplychainSettingsBrowser} from '../acceptance/supplychain-settings-browser.js';
 import {admittedFrameworkProductionFixture,prepareRewashSettings} from '../helpers/order-time-rewash-fixture.js';
@@ -33,6 +33,19 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    catch{if(await notice.isVisible())await notice.waitFor({state:'hidden',timeout:1000}).catch(()=>undefined);}
   }
   expect(await notice.isVisible()).toBe(false);
+ };
+ const serveImages=async(context:BrowserContext)=>{
+   const f=h.f;
+   await context.route('**/instruction/attachments/*',async route=>{
+    if(route.request().method()!=='GET')return route.continue();
+    const response=await route.fetch({maxRedirects:0});
+    expect(response.status()).toBe(302);
+    const target=new URL(response.headers().location!);
+    expect(target.origin).toBe('https://private.example.test');
+    const key=decodeURIComponent(target.pathname.slice(1));
+    expect(f.storage.signed.some(g=>g.method==='GET'&&g.objectKey===key)).toBe(true);
+    await route.fulfill({status:200,contentType:f.storage.objects.get(key)!.mimeType,body:Buffer.from(f.storage.objectBytes.get(key)!)});
+   });
  };
  it('09-G2 reads the approved PO split in the tenth sheet and keeps the original release independent',async()=>{
   const fixture=await prepare(),{before,service,orderId,scene}=fixture;
@@ -70,16 +83,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      const img=node as HTMLImageElement;await img.decode();return img.naturalWidth;
     })));
    };
-   await context.route('**/instruction/attachments/*',async route=>{
-    if(route.request().method()!=='GET')return route.continue();
-    const response=await route.fetch({maxRedirects:0});
-    expect(response.status()).toBe(302);
-    const target=new URL(response.headers().location!);
-    expect(target.origin).toBe('https://private.example.test');
-    const key=decodeURIComponent(target.pathname.slice(1));
-    expect(f.storage.signed.some(g=>g.method==='GET'&&g.objectKey===key)).toBe(true);
-    await route.fulfill({status:200,contentType:f.storage.objects.get(key)!.mimeType,body:Buffer.from(f.storage.objectBytes.get(key)!)});
-   });
+   await serveImages(context);
    await context.route('https://private.example.test/**',async route=>{
     const request=route.request();
     if(request.method()!=='POST')return route.abort();
@@ -122,7 +126,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await row.locator('select').first().inputValue()).toBe('包装');
    expect(await row.getByRole('textbox',{name:/辅料名称/}).inputValue()).toBe('TEST 吊牌');
    const read=await f.runtime.run(fixture.scene,f.root,()=>fixture.service.read(f.root,fixture.orderId));
-   expect(read.document.factoryNotes?.craftNote).toBe('TEST 评语');expect(read.document.images.some(image=>image.proofOnly&&image.placements?.includes('packing'))).toBe(true);
+   expect(read.document.factoryNotes?.craftNote).toBe('TEST 评语');expect(read.document.images.some(image=>image.placementOnly&&!image.proofOnly&&image.placements?.includes('packing'))).toBe(true);
    expect(read.document.measurements.at(-1)?.name).toBe('TEST 胸围');
    expect(read.document.fabrics.at(-1)?.colors).toEqual(Object.fromEntries(read.order.lines.map(line=>[line.lineId,'TEST 红'])));
   }catch(error){console.error((await page.locator('body').innerText()).slice(-1200));throw error;}finally{await context.unrouteAll({behavior:'wait'});await context.close();}
@@ -190,11 +194,59 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(merged.conflicts).toEqual([]);expect(current.document.fabrics).toEqual(merged.document.fabrics);
   }finally{await context.close();}
  });
+ it('09-G3 prints the saved workbook, a single form and an internal annex separately from the same authenticated page',async()=>{
+  const fixture=await prepare(),{before,orderId}=fixture;
+  const {page,context}=await h.open(before.order.primaryMerchandiserId!,1165,{},'/ui/digital-production?instruction='+orderId);
+  try{
+   await serveImages(context);
+   await page.locator('#instruction-version').waitFor();await notices(page);
+   await page.locator('#instruction-version').selectOption(String(before.publishedVersion));
+   await page.getByText('已发布制单版本 '+before.publishedVersion,{exact:true}).first().waitFor();
+   await notices(page);
+   await page.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+   const dialog=page.getByRole('dialog',{name:'A4 已发布制单'});
+   const frame=page.frameLocator('iframe[title="工厂制单正式稿"]');
+   const section=frame.locator('section[data-name]');
+   await section.first().waitFor();
+   const names=await section.evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-name')));
+   expect(names).toEqual(['客人面单','主单','辅料','尺寸','面料','订购辅料','烫唛','洗水唛吊牌']);
+   const save=async(name:string)=>{
+    const body=frame.locator('body');
+    const html=await body.evaluate(async element=>{
+     await Promise.all(Array.from(element.ownerDocument.images).map(img=>img.decode()));
+     return element.ownerDocument.documentElement.outerHTML;
+    });
+    expect(await body.innerText()).not.toMatch(/客户交期|客户到仓日|合同交付期|2027-03-01|核对稿/);
+    const copy=await context.newPage();
+    try{
+     await copy.goto(h.base+'/ui/digital-production?instruction='+orderId);
+     await copy.setContent(html);
+     await copy.evaluate(async()=>Promise.all(Array.from(document.images).map(image=>image.decode())));
+     await copy.pdf({path:join(h.evidence,'g3-'+name+'.pdf'),preferCSSPageSize:true});
+    }finally{await copy.close();}
+   };
+   expect(await frame.locator('body').innerText()).not.toMatch(/通讯录|内部用表/);
+   await save('external');
+   const choose=dialog.getByRole('combobox',{name:'打印范围'});
+   await choose.selectOption('尺寸');
+   expect(await section.count()).toBe(1);expect(await section.first().getAttribute('data-name')).toBe('尺寸');
+   await save('size');
+   await choose.selectOption('工艺路线与工厂');
+   expect(await section.count()).toBe(1);expect(await section.innerText()).toContain('内部用表');
+   await save('internal');
+   await choose.selectOption('对外整套');
+   expect(await frame.locator('body').innerText()).not.toContain('工厂通讯录');
+   await dialog.getByRole('button',{name:'关闭'}).click();
+   await page.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+   expect(await choose.inputValue()).toBe('对外整套');
+  }finally{await context.unrouteAll({behavior:'wait'});await context.close();}
+ });
  it('09-G1 keeps approved customer PO changes internal across both print formats, and rejects stale source writes without a side effect',async()=>{
   const fixture=await prepare(),f=h.f,{before,orderId,service,scene}=fixture;
   const primary=before.order.primaryMerchandiserId!,path='/api/digital-production/orders/'+orderId+'/instruction';
   const {page,context}=await h.open(primary,1165,{},'/ui/digital-production?instruction='+orderId);
   try{
+   await serveImages(context);
    const open=page.getByRole('button',{name:'工厂十表',exact:true});await open.waitFor();await notices(page);
    expect(await page.locator('.instruction-summary').innerText()).toContain('2027-03-01');await open.click();
    expect(await page.locator('.factory-order').innerText()).not.toMatch(/客户交期|2027-03-01|2027-03-05/);
@@ -240,6 +292,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    // Acknowledge it through the original control before opening history.
    await notices(page);
    await page.emulateMedia({media:'print'});
+   const publishedImages=page.locator('.instruction-paper img');
+   expect(await publishedImages.count()).toBeGreaterThan(0);
+   await publishedImages.evaluateAll(nodes=>Promise.all(nodes.map(node=>(node as HTMLImageElement).decode())));
    const paper=await page.locator('.instruction-paper').innerText();
    expect(paper).toContain('工厂交期');
    expect(paper).not.toMatch(/客户交期|合同交付期|2027-03-01|2027-03-05/);
@@ -247,14 +302,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await page.emulateMedia({media:'screen'});
    await open.click();
    expect(await page.locator('.factory-order').innerText()).not.toContain('2027-03-01');
-   await page.locator('.factory-book').getByRole('button',{name:'A4 核对稿'}).click();
-   const preview=await page.frameLocator('iframe[title="工厂制单核对稿"]').locator('body').innerText();
+   await page.locator('.factory-book').getByRole('button',{name:'打印本表 / 保存 PDF'}).click();
+   const preview=await page.frameLocator('iframe[title="工厂制单正式稿"]').locator('body').innerText();
    expect(preview).toContain('工厂交期');
    expect(preview).not.toMatch(/客户交期|合同交付期|2027-03-01|2027-03-05/);
-   await page.getByRole('dialog',{name:'A4 核对稿'}).getByRole('button',{name:'关闭'}).click();
+   await page.getByRole('dialog',{name:'A4 已发布制单'}).getByRole('button',{name:'关闭'}).click();
    expect(await page.locator('.factory-order').innerText()).not.toContain('2027-03-05');
    expect(await page.getByRole('button',{name:'保存草稿',exact:true}).count()).toBe(0);
-  }catch(error){console.error((await page.locator('body').innerText()).slice(-1250));throw error;}finally{await context.close();}
+  }catch(error){console.error((await page.locator('body').innerText()).slice(-1250));throw error;}finally{await context.unrouteAll({behavior:'wait'});await context.close();}
  });
  it('restores raw unsaved instruction input after real reload and stays without writes beyond the original autosave delay',async()=>{
   const f=h.f,fixture=await prepare(),path='/api/digital-production/orders/'+fixture.orderId+'/instruction',tab=await h.open(f.root.actorId,1165,{},'/ui/digital-production?instruction='+fixture.orderId);

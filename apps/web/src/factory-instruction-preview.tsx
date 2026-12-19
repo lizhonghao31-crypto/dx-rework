@@ -2,19 +2,25 @@ import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {Button} from '@dx-rework/ui';
 import type {InstructionSheet} from '@dx-rework/contracts/production-instruction';
+import {FactoryAnnexTable} from './factory-annex.js';
 import {positionImages} from './factory-instruction-grid.js';
 import paper from './factory-instruction-preview.css?inline';
 
-type Props={sheet:InstructionSheet;url:(id:string)=>string;close:()=>void;initial:string};
+type Props={sheet:InstructionSheet;url:(id:string)=>string;close:()=>void;initial:string;official?:boolean;current?:boolean};
 const chunks=<T,>(items:readonly T[],n:number)=>Array.from({length:Math.max(1,Math.ceil(items.length/n))},(_,i)=>items.slice(i*n,i*n+n));
-export function FactorySheets({sheet,url}:Pick<Props,'sheet'|'url'>){
- const {order,document:d}=sheet,notes=d.factoryNotes;
+const annex='工艺路线与工厂';
+const entire='对外整套';
+const namesOfSheets=['客人面单','主单','辅料','尺寸','印花','面料','订购辅料','烫唛','洗水唛吊牌'];
+export function FactorySheets({sheet,url,official,selection=entire}:Pick<Props,'sheet'|'url'|'official'>&{selection?:string}){
+ const {order,document:documentData}=sheet;
+ const d=official?{...documentData,images:documentData.images.filter(i=>!i.proofOnly)}:documentData;
+ const notes=d.factoryNotes;
  const names=[...new Set(order.lines.flatMap(line=>line.sizes.map(s=>s.size)))];
  const pieces=order.lines.flatMap(line=>line.sizes).reduce((sum,s)=>sum+s.quantity,0);
  const pictures=(position:string,label:string)=><div className="pictures">{positionImages(d.images,position).map(image=><figure key={image.attachmentId}><img src={url(image.attachmentId)} alt={label}/><figcaption>{label} {image.description}</figcaption></figure>)}</div>;
- const page=(name:string,content:ReactNode,serial=0)=><section key={name+serial} data-name={name}>
-  <header><strong>达兴 大 货 工 艺 单 { name }</strong><small>核对稿 · 不用于生产 v{sheet.version}</small></header>
-  <div className="band"><b>款号 {order.designStyleNo}</b><span>客户 {order.customerCode}</span><span>跟单 {sheet.merchandiserName||'—'}</span><span>整单 {pieces} 件</span></div>
+ const page=(name:string,content:ReactNode,serial=0)=>selection!==entire&&name!==selection?null:<section key={name+serial} data-name={name}>
+  <header><strong>达兴 大 货 工 艺 单 { name }</strong><small>{official?'已发布':'核对稿 · 不用于生产'} v{sheet.version} · {sheet.printedBy}</small></header>
+  <div className="band"><b>款号 {order.designStyleNo}</b><span>客户 {order.customerCode}</span><span>跟单 {(sheet.factoryAnnex?sheet.factoryAnnex.merchandiser:sheet.merchandiserName)||'—'}</span><span>整单 {pieces} 件</span></div>
   {content}</section>;
  const note=(title:string,value?:string,position?:string)=><div className="note"><h3>{title}</h3><p>{value||'—'}</p>{position&&pictures(position,title)}</div>;
  const main=chunks(order.lines,3).flatMap(lines=>chunks(names,10).map(columns=>({lines,columns})));
@@ -30,6 +36,8 @@ export function FactorySheets({sheet,url}:Pick<Props,'sheet'|'url'>){
   })}
   {note('包装说明',notes?.packing,'packing')}
  </>);
+ if(selection===annex)return page(annex,<FactoryAnnexTable sheet={sheet}/>);
+ const unplaced=d.images.filter(image=>!image.placements?.length&&!image.proofOnly&&image.kind!=='款图');
  return <>
   {page('客人面单',<>{note('工艺评语',notes?.craftNote,'craftNote')}{note('尺寸评语',notes?.sizeNote,'sizeNote')}{note('辅料评语',notes?.accessoryNote,'accessoryNote')}</>)}
   {main.map(({lines,columns},i)=>page('主单',<>
@@ -46,6 +54,8 @@ export function FactorySheets({sheet,url}:Pick<Props,'sheet'|'url'>){
      </tbody></table>
     {note('评语',d.comments)}{note('船样要求',d.shipSample)}
    </div><aside>{pictures('front','正面')}{pictures('back','背面')}{pictures('detail','细节')}</aside></div>
+   <p>二次工艺 {d.secondaryCraft}</p>
+   {i===0&&unplaced.length>0&&<div className="pictures">{unplaced.map(image=><figure key={image.attachmentId}><img src={url(image.attachmentId)} alt={image.kind}/><figcaption>{image.kind} {image.description}</figcaption></figure>)}</div>}
    {note('车缝基本要求',d.sewingRequirements)}{note('备注',d.remarks)}
   </>,i))}
   {accessories('辅料')}
@@ -63,28 +73,48 @@ export function FactorySheets({sheet,url}:Pick<Props,'sheet'|'url'>){
  </>;
 }
 
-export function FactoryPreview({sheet,url,close,initial}:Props){
+// Ctrl+P and the dialog render the same frozen sheets. No internal appendix
+// is mounted in the default print document.
+export function PublishedWorkbook({sheet,url}:Pick<Props,'sheet'|'url'>){
+ return <article className="instruction-editor instruction-paper factory-output">
+  <style media="print">{`@page {size:A4 portrait;margin:10mm} @scope (.factory-output) {${paper}}`}</style>
+  <FactorySheets sheet={sheet} url={url} official/>
+ </article>;
+}
+export function FactoryPreview({sheet,url,close,initial,official=false,current}:Props){
  const dialog=useRef<HTMLDialogElement>(null);
  const [frame,setFrame]=useState<HTMLIFrameElement|null>(null);
  const [warning,warn]=useState('');
+ const printContent=!!sheet.document.factoryNotes?.print||positionImages(sheet.document.images,'print').some(i=>!official||!i.proofOnly);
+ const choices=namesOfSheets.filter(name=>name!=='印花'||printContent);
+ if(sheet.factoryAnnex)choices.push(annex);
+ const [selected,select]=useState(current&&choices.includes(initial)&&(official||initial===annex)?initial:entire);
  useEffect(()=>{dialog.current?.showModal();},[]);
  useEffect(()=>{
   const doc=frame?.contentDocument;
-  const target=Array.from(doc?.querySelectorAll('section')??[]).find(s=>s.dataset.name===initial);
+  const target=Array.from(doc?.querySelectorAll('section[data-name]')??[]).find(s=>s.getAttribute('data-name')===(selected===entire?initial:selected));
   target?.scrollIntoView();
-  if(doc&&!target&&initial==='印花')warn('空白印花页不参与核对稿打印。');
- },[frame,initial]);
+  if(doc&&!target&&initial==='印花'&&selected===entire)warn('空白印花页不参与打印。');
+ },[frame,initial,selected]);
  const print=()=>{
   const doc=frame?.contentDocument;
-  if(!doc?.querySelector('section'))return;
+  if(!doc?.querySelector('section[data-name]'))return;
   if(Array.from(doc.images).some(image=>!image.complete||!image.naturalWidth)){warn('图片还未全部载入，请核对后重试。');return;}
-  if(Array.from(doc.querySelectorAll('section')).some(el=>el.scrollWidth>el.clientWidth+1)){warn('内容超出页宽，暂不能打印核对稿。');return;}
+  if(Array.from(doc.querySelectorAll('section[data-name]')).some(el=>el.scrollWidth>el.clientWidth+1)){warn('内容超出页宽，暂不能打印。');return;}
   warn('');frame?.contentWindow?.print();
  };
- return createPortal(<dialog className="factory-dialog" ref={dialog} aria-label="A4 核对稿" onClose={close}>
-  <header><strong>内部核对稿 · 不用于生产</strong><Button type="button" disabled={!frame} onClick={print}>打印核对稿</Button><Button type="button" onClick={()=>dialog.current?.close()}>关闭</Button></header>
+ const title=official?'已发布制单':'核对稿';
+ return createPortal(<dialog className="factory-dialog" ref={dialog} aria-label={'A4 '+title} onClose={close}>
+  <header><strong>{official?'已发布 V'+sheet.version:'内部核对稿 · 不用于生产'}</strong>
+   <label>打印范围 <select value={selected} onChange={e=>{warn('');select(e.target.value);}}>
+    <option value={entire}>整套（不含内部附表）</option>
+    {choices.map(name=><option key={name} value={name}>{name===annex?'仅内部 · '+name:name}</option>)}</select></label>
+   <Button type="button" disabled={!frame} onClick={print}>{official?'打印 / 保存 PDF':'打印核对稿'}</Button>
+   <Button type="button" onClick={()=>dialog.current?.close()}>关闭</Button>
+   <small>{selected===annex?'仅限内部，请勿发给工厂。':'单页请在打印窗口选择页码，导出请选择另存为 PDF。'}</small>
+  </header>
   {warning&&<p role="alert">{warning}</p>}
-  <iframe title="工厂制单核对稿" srcDoc="<!doctype html><html lang='zh-CN'><head><title>制单核对稿</title></head><body></body></html>" onLoad={e=>setFrame(e.currentTarget)}/>
-  {frame?.contentDocument?.body&&createPortal(<><style>{paper}</style><FactorySheets sheet={sheet} url={url}/></>,frame.contentDocument.body)}
+  <iframe title={official?'工厂制单正式稿':'工厂制单核对稿'} srcDoc={"<!doctype html><html lang='zh-CN'><head><title>"+title+"</title></head><body></body></html>"} onLoad={e=>setFrame(e.currentTarget)}/>
+  {frame?.contentDocument?.body&&createPortal(<><style>{paper}</style><main className={official?'official':'proof'}><FactorySheets sheet={sheet} url={url} official={official} selection={selected}/></main></>,frame.contentDocument.body)}
  </dialog>,document.body);
 }

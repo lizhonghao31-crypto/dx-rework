@@ -17,3 +17,17 @@ describe('document semantics preserve the selected saved facts',()=>{
   const document={...initialInstruction(),images:Array.from({length:60},()=>({attachmentId:randomUUID(),kind:'款图' as const,description:''}))};expect(InstructionDocumentSchema.safeParse(document).success).toBe(true);expect(InstructionDocumentSchema.safeParse({...document,images:[...document.images,{attachmentId:randomUUID(),kind:'款图',description:''}]}).success).toBe(false);
  });
 });
+
+import {FactorySheets} from '../../apps/web/src/factory-instruction-preview.js';
+it('09-G3 keeps old proof images private while printing new positioned images without changing the cover rule',()=>{
+ const proof=randomUUID(),placed=randomUUID();
+ const sheet={isPublishedSnapshot:true,version:5,printedBy:'TEST',document:{...initialInstruction(),images:[
+  {attachmentId:proof,description:'旧核对资料',kind:'其它工艺',proofOnly:true,placements:['packing']},
+  {attachmentId:placed,description:'新版包装图',kind:'其它工艺',placementOnly:true,placements:['packing']}]},
+  order:{lines:[],designStyleNo:'TEST',customerCode:'TEST'}} as unknown as InstructionSheet;
+ const draw=(official:boolean)=>renderToStaticMarkup(createElement(FactorySheets,{sheet,url:id=>'/TEST/'+id,official}));
+ expect(draw(false)).toContain(proof);
+ const sent=draw(true);
+ expect(sent).toContain(placed);expect(sent).not.toContain(proof);expect(sent).not.toContain('旧核对资料');
+ expect(InstructionDocumentSchema.safeParse(sheet.document).success).toBe(true);
+});
