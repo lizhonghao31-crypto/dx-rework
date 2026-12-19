@@ -37,7 +37,19 @@ export function FactorySheets({sheet,url,official,selection=entire}:Pick<Props,'
   {note('包装说明',notes?.packing,'packing')}
  </>);
  if(selection===annex)return page(annex,<FactoryAnnexTable sheet={sheet}/>);
- const unplaced=d.images.filter(image=>!image.placements?.length&&!image.proofOnly&&image.kind!=='款图');
+ // A cleared slot removes a layout choice, not the original style photo.
+ // Without explicit placements positionImages already uses the front slot.
+ const unplaced=d.images.filter(image=>{
+  if(image.proofOnly||image.placementOnly)return false;
+  if(image.kind!=='款图')return !image.placements?.length;
+  if(!image.placements)return false;
+  return !image.placements.some(slot=>{
+   const [kind,rowId,lineId]=slot.split(':');
+   if(kind==='accessory')return !lineId&&d.accessories.some(row=>row.id===rowId);
+   if(kind==='fabric')return d.fabrics.some(row=>row.id===rowId)&&order.lines.some(line=>!lineId||line.lineId===lineId);
+   return true;
+  });
+ });
  return <>
   {page('客人面单',<>{note('工艺评语',notes?.craftNote,'craftNote')}{note('尺寸评语',notes?.sizeNote,'sizeNote')}{note('辅料评语',notes?.accessoryNote,'accessoryNote')}</>)}
   {main.map(({lines,columns},i)=>page('主单',<>

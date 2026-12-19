@@ -1,3 +1,6 @@
+import {FactorySheets} from '../../apps/web/src/factory-instruction-preview.js';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
 import {mergeInstruction} from '../../apps/web/src/instruction-merge.js';
 import sharp from 'sharp';
 import {createHash,randomUUID} from 'node:crypto';
@@ -193,6 +196,30 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const merged=mergeInstruction(initial.document,local,changed.document);
    expect(merged.conflicts).toEqual([]);expect(current.document.fabrics).toEqual(merged.document.fabrics);
   }finally{await context.close();}
+ });
+ it('09-G3 prints the original required style image exactly once after removing its last factory placement',async()=>{
+  const {before,orderId,service,scene}=await prepare();
+  const original=before.document.images.find(image=>!image.proofOnly&&!image.placementOnly&&image.kind==='款图')!;
+  const {page,context}=await h.open(before.order.primaryMerchandiserId!,1165,{},'/ui/digital-production?instruction='+orderId);
+  try{
+   await serveImages(context);
+   const open=page.getByRole('button',{name:'工厂十表',exact:true});await open.waitFor();await notices(page);await open.click();
+   const slot=page.locator('.factory-pictures[aria-label="正面"]');
+   const put=page.waitForResponse(r=>r.url().endsWith('/orders/'+orderId+'/instruction')&&r.request().method()==='PUT');
+   await slot.getByRole('button',{name:'移除',exact:true}).first().click({timeout:8000});
+   expect((await put).ok()).toBe(true);
+   const saved=await h.f.runtime.run(scene,h.f.root,()=>service.read(h.f.root,orderId));
+   expect(saved.document.images.find(image=>image.attachmentId===original.attachmentId)?.placements).toEqual([]);
+   const render=(sheet:typeof saved)=>renderToStaticMarkup(createElement(FactorySheets,{sheet,official:true,url:id=>'/TEST/'+id}));
+   for(const sheet of [before,saved]){
+    const output=render(sheet);
+    expect(output.match(new RegExp('<img [^>]*src="/TEST/'+original.attachmentId+'"','g'))??[]).toHaveLength(1);
+   }
+   await page.getByRole('button',{name:'A4 核对稿',exact:true}).click();
+   const photo=page.frameLocator('iframe[title="工厂制单核对稿"]').locator('section[data-name="主单"] img');
+   await photo.first().waitFor({timeout:8000});expect(await photo.count()).toBe(1);
+   await photo.first().evaluate(img=>(img as HTMLImageElement).decode());
+  }finally{await context.unrouteAll({behavior:'wait'});await context.close();}
  });
  it('09-G3 prints the saved workbook, a single form and an internal annex separately from the same authenticated page',async()=>{
   const fixture=await prepare(),{before,orderId}=fixture;
