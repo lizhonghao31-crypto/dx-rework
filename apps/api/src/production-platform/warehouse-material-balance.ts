@@ -168,7 +168,7 @@ export function warehouseReceiptTaskBasis(basis:WarehouseReceiptBasis, investmen
  if(occurrence?.fingerprint!==fingerprint||!Number.isFinite(Date.parse(occurrence.occurredAt)))return null;
  const invested={quantity:String(selected.quantity),unit:basis.unit};
  if(!decimal(invested,basis.unit))return null;
- return {invested,investedAt:occurrence.occurredAt,original:{recordId:investment.recordId,version:investment.version},
+ return {invested,investedAt:occurrence.firstInvestedAt??occurrence.occurredAt,original:{recordId:investment.recordId,version:investment.version},
   handover:{recordId:adopted.handoverRecordId,version:adopted.handoverVersion}};
 }
 

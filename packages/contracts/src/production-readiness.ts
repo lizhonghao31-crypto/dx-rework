@@ -17,10 +17,13 @@ export const PreparationMaterialRecordSchema=z.object({
  orderInstructionVersion:z.number().int().positive().optional(),
  recipientId:z.uuid().nullable().default(null),
  investmentMaterialId:z.uuid().optional(),
+ investmentAddition:z.object({recordId:z.uuid(),version:z.number().int().positive()}).strict().optional(),
  investmentQuantityCorrection:z.object({index:z.number().int().nonnegative(),previous:quantity}).strict().optional(),
 }).strict().transform(x=>({...x,quantities:x.quantities.map(q=>({...q,unit:x.kind==='style_label_ready'?(normalizeStyleLabelUnit(q.unit)??q.unit):q.unit}))})).superRefine((x,c)=>{
  if(x.orderInstructionVersion!==undefined&&(x.kind!=='design_handover'||x.sourceDocumentVersion!==null))
   c.addIssue({code:'custom',path:['orderInstructionVersion'],message:'正式制单版本仅用于制单交接，不能同时引用开发资料版本'});
+ if(x.investmentAddition&&(x.kind!=='material_investment'||!['ready','partial'].includes(x.state)||x.investmentQuantityCorrection||!x.quantities.length))
+  c.addIssue({code:'custom',path:['investmentAddition'],message:'本次新投数量与原记录订正请分开办理'});
  if(x.investmentQuantityCorrection&&(x.kind!=='material_investment'||!['ready','partial'].includes(x.state)||x.quantities.length!==1))
   c.addIssue({code:'custom',path:['investmentQuantityCorrection'],message:'投面辅料订正必须明确原明细，且只提交一条替换明细'});
  if(x.investmentMaterialId&&(x.kind!=='material_investment'||!x.quantities.some(row=>row.materialId===x.investmentMaterialId)))
@@ -147,7 +150,7 @@ export type MaterialInvestmentScopeBasis={
   materialIds:string[];materialFingerprints:Record<string,string>;sourceDocumentVersion?:number;orderInstructionVersion?:number;fingerprint:string;
   handoverRecordId:string;handoverVersion:number;preorder?:true;
  };
- type InvestmentOccurrence={fingerprint:string;occurredAt:string};
+ type InvestmentOccurrence={fingerprint:string;occurredAt:string;firstInvestedAt?:string};
  export type PreorderInvestmentApplicability={sourceVersion:number;roundNumber:number;full:boolean;
    originalFingerprints:Record<string,string>;basisRevisions:string[];
    quantityDemand?:Record<string,{requested:string;originallyRecorded:string;remaining:string;unit:string}>};
