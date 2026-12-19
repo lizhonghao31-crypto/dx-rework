@@ -1,3 +1,4 @@
+import {warehouseReceiptBatches} from './warehouse-material-balance.js';
 import {ApplicationError} from '../platform/errors.js';
 import {createHash,randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
@@ -100,11 +101,18 @@ export function preparationInvestmentComplete(handover:Pick<PreparationMaterialF
 
 /** Version-only changes do not invalidate an explicitly handed-over preorder.
  * A different material set always requires an additional real handover. */
-export function preparationHandoverCurrent(handover:Pick<PreparationMaterialFact,'sourceDocumentVersion'|'orderInstructionVersion'|'investmentScopeBasis'|'preorderApplicability'>,
+export function preparationHandoverCurrent(handover:Pick<PreparationMaterialFact,'handoverMaterials'|'sourceDocumentVersion'|'orderInstructionVersion'|'investmentScopeBasis'|'preorderApplicability'>,
  document:{version:number;materials:readonly InvestmentMaterial[]}|null,origin:'source'|'instruction'='source'){
  const version=origin==='source'?handover.sourceDocumentVersion:handover.orderInstructionVersion;
  if(!document)return origin==='instruction'&&version===undefined;
  if(origin==='source'&&version!==document.version&&handover.preorderApplicability?.sourceVersion===document.version)return handover.preorderApplicability.full;
+ if(origin==='source'&&version!==document.version&&handover.handoverMaterials?.some(held=>{
+  if(!held.materialId||!handover.investmentScopeBasis?.materialIds.includes(held.materialId))return false;
+  const current=document.materials.find(row=>row.materialId===held.materialId);
+  return !current||held.quantityUnit!==undefined&&held.quantityUnit!==(current.quantityUnit??'')||
+   held.garmentColor!==undefined&&held.garmentColor!==(current.garmentColor??'')||
+   (held.supplierId??null)!==(current.supplierReference?.supplierId??null);
+ }))return false;
  return version===document.version||Boolean(handover.investmentScopeBasis&&
   preparationInvestmentScope(document.materials,origin).fingerprint===handover.investmentScopeBasis.fingerprint);
 }
@@ -289,9 +297,9 @@ function correctedInvestmentQuantities(prior:readonly Quantity[],correction:NonN
  return prior.map((row,index)=>index===correction.index?replacement:row);
 }
 
-function preorderPhysicalScopeChanges(prior:PreparationMaterialFact|undefined,handover:PreparationMaterialFact|undefined,history:readonly PreparationMaterialFact[]){
+function physicalScopeChanges(prior:PreparationMaterialFact|undefined,handover:PreparationMaterialFact|undefined,history:readonly PreparationMaterialFact[]){
  const previous=prior?.investmentScopeBasis,next=handover?.investmentScopeBasis;
- if(!previous?.preorder||!next?.preorder||previous.handoverRecordId===next.handoverRecordId&&previous.handoverVersion===next.handoverVersion)return new Set<string>();
+ if(!previous||!next||previous.handoverRecordId===next.handoverRecordId&&previous.handoverVersion===next.handoverVersion)return new Set<string>();
  const original=history.find(row=>row.kind==='design_handover'&&row.recordId===previous.handoverRecordId&&row.version===previous.handoverVersion&&
   row.resource.kind===prior?.resource.kind&&row.resource.id===prior.resource.id);
  return new Set(previous.materialIds.filter(id=>{
@@ -302,6 +310,62 @@ function preorderPhysicalScopeChanges(prior:PreparationMaterialFact|undefined,ha
   return old.supplierId!==current.supplierId||(old.garmentColor??'')!==(current.garmentColor??'')||
    (old.quantityUnit??'')!==(current.quantityUnit??'');
  }));
+}
+
+function investmentConflict(message:string):never{
+ throw new ApplicationError('PREPARATION_CONFLICT',message,409);
+}
+
+// The new command contains only this purchase. Old clients still send an
+// absolute snapshot. Never sum historical revisions or replace an earlier PO.
+function addPurchases(input:PreparationMaterialRecord,original:Quantity[],prior:PreparationMaterialFact|undefined,
+ scope:MaterialInvestmentScopeBasis,changed:ReadonlySet<string>){
+ return input.quantities.map(row=>{
+  const previous=original.find(item=>investmentRowKey(item)===investmentRowKey(row));
+  if(!previous)return row;
+  const id=row.materialId,occurrence=prior?.investmentQuantityOccurrences?.[investmentRowKey(row)];
+  if(!id||changed.has(id)||!prior?.valid||!['ready','partial'].includes(prior.state)||
+   !occurrence||occurrence.fingerprint!==scope.materialFingerprints[id])
+   investmentConflict('原投料已变化，请核对原明细后再补投');
+  const total=warehouseReceiptBatches(row.unit,[previous,row].map((item,index)=>({
+   id:String(index),quantity:{quantity:String(item.quantity),unit:item.unit}
+  })));
+  if(!total||String(Number(total.quantity))!==total.quantity||Number(total.quantity)>10000000||Number(total.quantity)<=previous.quantity)
+   investmentConflict('补投后数量超出可登记范围，请核对实际数量');
+  return {...row,quantity:Number(total.quantity)};
+ });
+}
+
+function validateInvestmentRows(rows:Quantity[],submitted:Quantity[],handover:PreparationMaterialFact,
+ lines:{line_id:string;color:string}[]){
+ const ids=new Set(submitted.map(row=>row.materialId));
+ const incoming=new Set<string>();
+ for(const row of submitted){
+  const key=investmentRowKey(row);
+  if(incoming.has(key))investmentConflict('同一物料和采购范围请合并登记');
+  incoming.add(key);
+  if(!/^\d+(?:\.\d+)?$/.test(String(row.quantity)))investmentConflict('实际数量过小，仓库无法核对');
+ }
+ let covered=true;
+ for(const id of handover.investmentScopeBasis!.materialIds){
+  const material=handover.handoverMaterials?.find(m=>m.materialId===id);
+  const group=rows.filter(row=>row.materialId===id);
+  const eligible=lines.filter(l=>!material?.garmentColor||l.color===material.garmentColor).map(l=>l.line_id);
+  const shared=group.some(q=>q.lineId===null);
+  if(ids.has(id)){
+   if(new Set(group.map(q=>q.lineId)).size!==group.length||shared&&group.length>1)
+    investmentConflict('同一物料不能重复登记或混用共享和逐 PO 采购范围');
+   if(group.some(q=>q.lineId&&!eligible.includes(q.lineId))||material?.garmentColor&&lines.length&&!eligible.length)
+    investmentConflict('所选 PO 与交接物料的适用颜色不符');
+   if(material?.quantityUnit&&group.some(q=>q.unit!==material.quantityUnit))
+    investmentConflict('本次单位与交接资料不一致，请核对后登记');
+  }
+  // Source materials have an explicit applicable colour range. Instruction-
+  // only legacy records have no such allocation and keep their original scope.
+  if(material?.garmentColor!==undefined&&material.category!=='辅料'&&!shared&&eligible.some(line=>!group.some(row=>row.lineId===line)))covered=false;
+ }
+ if(rows.length>400)investmentConflict('明细数量超过可登记范围');
+ return covered;
 }
 
 function investmentQuantitiesWithEvidence(input:PreparationMaterialRecord,prior:PreparationMaterialFact|undefined,scope:MaterialInvestmentScopeBasis|undefined,quantities:Quantity[],
@@ -319,14 +383,20 @@ function investmentQuantitiesWithEvidence(input:PreparationMaterialRecord,prior:
  }
  for(const row of original)if(row.materialId&&changedPhysicalScope?.has(row.materialId))delete evidence[investmentRowKey(row)];
  const correction=input.investmentQuantityCorrection;
- if(correction)delete evidence[investmentRowKey(correction.previous)];
+ if(correction&&investmentRowKey(correction.previous)!==investmentRowKey(input.quantities[0]!))delete evidence[investmentRowKey(correction.previous)];
  const selected=input.quantities.filter(row=>row.materialId&&row.materialId===input.investmentMaterialId);
  for(const row of input.quantities){
   const fingerprint=row.materialId?scope?.materialFingerprints[row.materialId]:null;
   if(!fingerprint)continue;
   const key=investmentRowKey(row);
   if(correction||previous.get(key)?.quantity!==row.quantity||selected.length===1&&selected[0]===row)
-   evidence[key]={fingerprint,occurredAt:input.occurredAt!};
+  {
+   const old=evidence[key],first=old?.firstInvestedAt??old?.occurredAt;
+   const keep=first&&old?.fingerprint===fingerprint&&(input.investmentAddition||
+    correction&&investmentRowKey(correction.previous)===key&&input.occurredAt===old.occurredAt);
+   evidence[key]={fingerprint,occurredAt:input.occurredAt!,
+    ...(keep?{firstInvestedAt:Date.parse(first)<Date.parse(input.occurredAt!)?first:input.occurredAt!}:{})};
+  }
  }
  const rowOccurrences:NonNullable<PreparationMaterialFact['investmentQuantityOccurrences']>={};
  const materialOccurrences:NonNullable<PreparationMaterialFact['investmentMaterialOccurrences']>={};
@@ -382,12 +452,14 @@ export async function appendPreparationMaterial(db:PreparationDB,context:Awaited
    (material:DevelopmentMaterial)=>material.materialId===row.materialId)),correction=input.investmentQuantityCorrection;
   const corrected=correction?correctedInvestmentQuantities(original,correction,input.quantities[0]!):null;
   if(scopeBasis&&(input.state==='ready'||input.state==='partial')){
+   const changed=physicalScopeChanges(prior,investmentHandover,history);
+   if(input.investmentAddition)input={...input,quantities:addPurchases(input,original,prior,scopeBasis,changed)};
    const quantities=corrected??[...new Map([...original,...input.quantities].map(row=>[investmentRowKey(row),row])).values()];
-   const {rowOccurrences,materialOccurrences}=investmentQuantitiesWithEvidence(input,prior,scopeBasis,quantities,
-    preorderPhysicalScopeChanges(prior,investmentHandover,history));
+   const covered=validateInvestmentRows(quantities,input.quantities,investmentHandover!,context.lines);
+   const {rowOccurrences,materialOccurrences}=investmentQuantitiesWithEvidence(input,prior,scopeBasis,quantities,changed);
    investmentQuantityOccurrences=rowOccurrences;
    investmentMaterialOccurrences=materialOccurrences;
-   const complete=preparationInvestmentComplete(investmentHandover,{state:input.state,valid:true,quantities,investmentMaterialOccurrences});
+   const complete=covered&&preparationInvestmentComplete(investmentHandover,{state:input.state,valid:true,quantities,investmentMaterialOccurrences});
    const occurredAt=complete?scopeBasis.materialIds.map(id=>investmentMaterialOccurrences![id]!.occurredAt)
     .reduce((last,actual)=>Date.parse(actual)>Date.parse(last)?actual:last):input.occurredAt;
    input={...input,quantities,occurredAt,state:input.state==='ready'&&!complete?'partial':input.state};
@@ -400,6 +472,8 @@ export async function appendPreparationMaterial(db:PreparationDB,context:Awaited
  }
  const snapshot={...input};
  delete snapshot.investmentQuantityCorrection;
+ // Retain the validated handover reference only for explicit additions.
+ // It distinguishes a continuous purchase from an absolute correction.
  const labels=input.kind==='style_label_ready'&&context.orderId?deriveStyleLabelOccurrences(context.orderId,
   context.lines.map(row=>({lineId:String(row.line_id),quantity:Number(row.order_quantity)})),
   {...input,recordId,version,resource:target,valid:true},prior):null;

@@ -11,7 +11,7 @@ import {readWarehouseReceiptWork} from './warehouse-receipt-work.js';
 import {sourcedInstructionMaterialId} from './warehouse-instruction-demand.js';
 import {legacyMaterialIssueMovements,materialIssuesOnScope,originalMaterialIssueHistory} from './warehouse-material-issue.js';
 import {projectWarehouseIssueAllocation} from './warehouse-issue-allocation.js';
-import {scopedWarehouseReceiptQuantity} from './warehouse-material-balance.js';
+import {comparePositiveMaterialQuantities,scopedWarehouseReceiptQuantity} from './warehouse-material-balance.js';
 import {deriveWarehouseReceiptWork,warehouseReceiptMovements,warehouseReceiptScope,warehouseReceiptScopePrefix} from './warehouse-receipt-projection.js';
 import {BulkPreparationService} from './bulk-preparation-service.js';
 import {ConfirmPreorderMaterialApplicabilitySchema,type PreorderMaterialApplicabilityCandidate} from '@dx-rework/contracts/production-readiness';
@@ -614,12 +614,47 @@ export class ProductionReadinessService{
    if(input.kind==='material_investment'&&['ready','partial'].includes(input.state)){
     const handover=a.facts.find(row=>row.kind==='design_handover'&&row.scopeRef===input.scopeRef&&row.state==='ready'&&row.valid);
     const materialIds=handover?.investmentScopeBasis?.materialIds;
+    if(input.investmentAddition&&(!materialIds||input.investmentAddition.recordId!==handover?.recordId||
+      input.investmentAddition.version!==handover.version))conflict('交接资料已更新，请重新核对后投料');
+    // A converted preorder may still be proving individual historical rows.
+    // Its original correction path remains available while normal additions
+    // require the effective handover above.
+    if(!handover&&!prior?.investmentScopeBasis?.preorder&&
+     (prior?.investmentScopeBasis||a.facts.some(row=>row.kind==='design_handover'&&row.investmentScopeBasis)))
+     conflict('当前交接已失效，请先核对原交接');
+    if(input.investmentAddition&&input.quantities.some(q=>!q.materialId||!materialIds?.includes(q.materialId)||
+      !handover?.handoverMaterials?.some(row=>row.materialId===q.materialId&&row.name===q.name)))
+     conflict('投料物料与原交接不符，请重新读取');
     if(materialIds&&input.quantities.some(row=>!prior?.quantities.some(previous=>
        row.materialId===previous.materialId&&row.lineId===previous.lineId&&row.unit===previous.unit&&row.name===previous.name&&row.quantity===previous.quantity)
        &&(!row.materialId||!materialIds.includes(row.materialId))))conflict('新增投面辅料须选择本次实际交接的物料');
    }
    await this.bindFiles(db,actor,resource,input.evidenceIds);
+   const protect=input.kind==='material_investment'&&prior;
+   const resources=warehouseCutoverResources(resource,a.context.sourceId);
+   const links=protect&&a.history.some(row=>row.warehouseReceipt)?await readWarehouseReceiptReconciliations(db,resources):null;
+   const bindings=links?resources.flatMap(r=>links.get(reconciliationResourceKey(r))??[]):undefined;
+   const project=(facts:PreparationMaterialFact[],history:PreparationMaterialFact[])=>
+    deriveWarehouseReceiptWork({facts,history,lines:state.lines},undefined,undefined,bindings);
+   const protectedReceipts=protect?project(a.facts,a.history).filter(row=>row.scopeRef===input.scopeRef&&
+    (row.activeBatches.length||row.received&&Number(row.received.quantity)>0||row.receiptVersion&&!row.received)):[];
    await appendPreparationMaterial(db,a.context,actor.actorId,input);
+   if(protectedReceipts.length){
+    // Validate the actual post-write projection under the same transaction and
+    // order lock. A rejected correction leaves neither a version nor a receipt.
+    const history=await preparationMaterialHistory(db,a.context);
+    const next=project(currentPreparationMaterials(history,a.context.orderId),history);
+    for(const row of protectedReceipts){
+     const kept=next.find(item=>item.scopeRef===row.scopeRef&&item.materialId===row.materialId&&item.lineId===row.lineId&&
+      item.basis.unit===row.basis.unit&&item.basis.supplierId===row.basis.supplierId&&item.basis.adoptedRef===row.basis.adoptedRef);
+     const received=row.reconciliation?.received??row.received;
+     if(!kept||kept.reconciliation?.confirmed.length!==row.reconciliation?.confirmed.length||kept.received?.quantity!==row.received?.quantity||kept.activeBatches.length!==row.activeBatches.length||
+       kept.activeBatches.some(batch=>Date.parse(batch.occurredAt)<Date.parse(kept.purchase.investedAt))||
+       comparePositiveMaterialQuantities(kept.purchase.invested,row.purchase.invested)===-1&&
+       (!received||comparePositiveMaterialQuantities(kept.purchase.invested,received)===-1))
+      conflict('本项已有实收，不能改走采购范围、晚于首笔实收或减至已收数量以下，请先核对仓库原单');
+    }
+   }
    if(resource.kind==='source'&&a.designer&&input.kind==='design_handover'&&input.scopeRef==='whole'&&input.state==='ready')
     await shareApprovedDesignVersions(db,actor,resource.id);
   });

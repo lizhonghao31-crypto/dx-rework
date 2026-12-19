@@ -1,104 +1,75 @@
 {
   "version": 1,
-  "base": "261eae74eed233c1cedcc0e866cbf2c196c6bc86",
-  "sourceFingerprint": "ac95b9da6517168b7a869750d1da83dadfa315010dbc3fc1c4b1c939f71568a4",
+  "base": "1ca3d3e64467fede958586bda8480b2bf2dc810e",
+  "sourceFingerprint": "a736e063be058a3b0823ad770153213b714f243af528977c604b61abc491f6b7",
   "risk": "full",
   "checks": [
     {
-      "id": "unit",
+      "id": "final",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/erp-document-semantics.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/g1/unit.json",
-      "testedHead": "261eae74eed233c1cedcc0e866cbf2c196c6bc86",
-      "sourceFingerprint": "ac95b9da6517168b7a869750d1da83dadfa315010dbc3fc1c4b1c939f71568a4",
-      "cwd": "/workspace/p9/g1/src",
-      "startedAt": "2026-12-19T09:08:13.172Z",
-      "endedAt": "2026-12-19T09:08:14.071Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts tests/integration/production-readiness-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 09-F1\\ \\|WH-01\\ records\\ only\\|WH-02\\ dispatches\\ a\\ PO-specific\\|lets\\ the\\ actual\\ merchandiser\\|renews\\ an\\ instruction-backed\\|keeps\\ the\\ open\\ original\\ investment\\|replaces\\ corrected\\ investment\\|keeps\\ preorder\\ material\\ work\\ independent\\|rejects\\ stale\\ parallel\\ edits\\|Acceptance\\ H1\\ projects\\|uses\\ the\\ guarded\\ clock\\ on\\ the\\ real\\ material\\ panel --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/f1/final.json",
+      "testedHead": "7c16c78a51ccf4e58117bfd2c52051647c4c7c7e",
+      "sourceFingerprint": "a736e063be058a3b0823ad770153213b714f243af528977c604b61abc491f6b7",
+      "cwd": "/workspace/p9/f1/src",
+      "startedAt": "2026-12-19T09:20:50.541Z",
+      "endedAt": "2026-12-19T09:22:55.891Z",
       "exitCode": 0,
-      "passed": 3,
+      "passed": 11,
       "failed": 0,
-      "skipped": 0,
-      "log": "/workspace/p9/g1/unit.log",
-      "logSha256": "433fc9a6216ad3448ab2d5166645a3ed433fdbf371a5f6e659fca1bd78e09891",
+      "skipped": 133,
+      "log": "/workspace/p9/f1/final.log",
+      "logSha256": "1f19fa8abcac01ddc4459db2fd9f74a8ae78efd5a59279eb9759cc01c174c436",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "b9ba5cda6af8a0f777a0140208ae3dfd177d57e5d2e50afa5492ae4f1d70a393"
+          "sha256": "ef4f764efb2f9306563b3caf9065042f27902b8db9ea7264581ba9b75c98dcd7"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。选定历史快照仅显示工厂交期，旧字段不回退，原图片限制不变。"
-    },
-    {
-      "id": "privacy",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts tests/integration/production-readiness-postgres.test.ts -t 09-G1\\|final-ready\\ 24h\\ clocks --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/g1/privacy.json",
-      "testedHead": "261eae74eed233c1cedcc0e866cbf2c196c6bc86",
-      "sourceFingerprint": "ac95b9da6517168b7a869750d1da83dadfa315010dbc3fc1c4b1c939f71568a4",
-      "cwd": "/workspace/p9/g1/src",
-      "startedAt": "2026-12-19T09:07:56.138Z",
-      "endedAt": "2026-12-19T09:08:38.874Z",
-      "exitCode": 0,
-      "passed": 2,
-      "failed": 0,
-      "skipped": 85,
-      "log": "/workspace/p9/g1/privacy.log",
-      "logSha256": "ef08a98a14b4c531203e1100cfdb0a1dc9309bfbedbbdfec6dde44ee4c43aa01",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "50de90d64cc0e1d267503361d27a1273fb953fe393b321f8fbef1e159787ac17"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原跟单真实浏览器与 PostgreSQL 实办，核客户交期审批前后原单、历史正式打印、工厂核对稿、过期保存和发布拒绝。原产前发布到看板，旧交付记录可查。按名称选取受影响两例。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。09-F1 隔离 Chromium + PostgreSQL 16 真实跟单待办、看板、仓库、验布。另核预下单、旧单续办、有凭证的原交接、到仓时间、并发版本与 H1 历史核对。只选受影响用例，未选项不计通过。"
     }
   ],
   "rules": [
     {
-      "rule": "制单对工厂输出只显示工厂交期，跟单内部继续管理客户交期，取消额外对外交付登记和缺件提示。",
-      "source": "Eric 批准 09-G1，客户交期不对外，跟单不必点已交付。沿用原制单、订单管理与平台权限规则。",
+      "rule": "新增和补投只累计本批；显式订正逐条校验。保留原实收关系，待办、看板、仓库采购及验布共享原投料证据。",
+      "source": "Eric 批准 PR09-F1 和 F2 沿原投料链修复，第一张聚焦办理与数据，沿用原仓库、验布、授权和业务时钟规则。",
       "reads": [
-        "apps/web/src/production-instruction-panel.tsx",
-        "apps/web/src/po-customer-dates.tsx",
-        "apps/api/src/production-platform/production-instruction-service.ts",
-        "packages/contracts/src/production-readiness.ts",
-        "apps/api/src/production-platform/node-materials.ts"
+        "apps/api/src/production-platform/preparation-todos.ts",
+        "apps/api/src/production-platform/cockpit-actionable.ts",
+        "apps/api/src/production-platform/order-time-reading.ts",
+        "apps/api/src/production-platform/warehouse-fabric-report-lots.ts",
+        "apps/api/src/production-platform/warehouse-fabric-inspection-eligibility.ts",
+        "apps/api/src/production-platform/preorder-investment-evidence.ts",
+        "apps/web/src/warehouse-receipt-batch-panel.tsx"
       ],
       "oldTests": [
-        "tests/unit/erp-document-semantics.test.ts",
-        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/unit/warehouse-material-balance.test.ts"
+      ],
+      "initialization": "隔离数据库原岗位合成订单，94 米采购后实际收 90 米再补投 10 米。旧单保留原绝对量和订正语义，旧跨 PO 异常在独立历史夹具复现。无迁移、无重算或改动现场记录。",
+      "expectation": "补投后 104 米并保留 90 米实收；待办撤下，看板由未完成转实际日期。仓库再收 3.6 米，按两笔 93.6 米判断验布，早于第二笔不通过。原已核关系仅沿同交接明确补投保留。陈旧请求、改走已收范围和减至实收以下拒绝。共享站待五张统一验收。",
+      "dateAndPermission": "沿用原角色、截止时间、幂等键和事务锁。原首次投料时间用于收货下限，最新实际投料用于完成时间。验布原 90% 门槛、合格判定、旧单凭证和权限不放宽。",
+      "writes": [
+        "apps/api/src/production-platform/preparation-material-repository.ts",
+        "apps/api/src/production-platform/production-readiness-service.ts",
+        "apps/api/src/production-platform/warehouse-material-balance.ts",
+        "apps/api/src/production-platform/warehouse-receipt-projection.ts",
+        "apps/api/src/production-platform/warehouse-receipt-reconciliation-projection.ts",
+        "apps/web/src/production-readiness-panel.tsx",
+        "packages/contracts/src/production-readiness.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
         "tests/integration/production-readiness-postgres.test.ts"
       ],
-      "initialization": "沿用隔离合成制单，旧交付记录以旧表模拟，原始记录和附件保留。无迁移、无回填。更新前的稿件与版本同样经过输出过滤。",
-      "expectation": "工厂九表编辑、核对稿及已发布原制单纸张均不带客户交期、合同日期或倒推寄样提示。内部按 PO 变更与并发保护不变。未登记交付不再缺件，既有记录可查，测试站待五张一起验收。",
-      "dateAndPermission": "保留制单发布权限、正式时限、客户日期审批及历史附件权限。移除手动交付登记写入口。只采用本版工厂交期，缺失留空，不用客户交期代填。",
-      "writes": [
-        "apps/api/src/production-platform/node-materials.ts",
-        "apps/api/src/production-platform/production-readiness-routes.ts",
-        "apps/api/src/production-platform/production-readiness-service.ts",
-        "apps/web/src/factory-instruction-editor.tsx",
-        "apps/web/src/factory-instruction-preview.tsx",
-        "apps/web/src/production-instruction-panel.tsx",
-        "apps/web/src/production-instruction-print.tsx",
-        "apps/web/src/production-readiness-panel.tsx",
-        "tests/acceptance/erp-document-semantics-browser.mjs",
-        "tests/acceptance/production-readiness-browser.mjs",
-        "tests/fixtures/production-readiness-ui.tsx",
-        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
-        "tests/integration/production-readiness-postgres.test.ts",
-        "tests/unit/erp-document-semantics.test.ts"
-      ],
       "checks": [
-        "unit",
-        "privacy"
+        "final"
       ],
       "newTests": [
-        "tests/acceptance/erp-document-semantics-browser.mjs",
-        "tests/acceptance/production-readiness-browser.mjs",
-        "tests/fixtures/production-readiness-ui.tsx",
-        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
-        "tests/integration/production-readiness-postgres.test.ts",
-        "tests/unit/erp-document-semantics.test.ts"
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts"
       ]
     }
   ]

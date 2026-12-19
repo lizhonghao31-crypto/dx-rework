@@ -25,6 +25,21 @@ export function warehouseLegacyReceiptHeads(history:readonly PreparationMaterial
  return [...heads.values()];
 }
 
+// A confirmed link belongs to an exact purchase. Follow it only through an
+// unbroken chain of explicit additions against that very same handover.
+// Any absolute edit, gap or replacement still needs independent review.
+function keepsConfirmedPurchase(ref:Ref,purchase:Purchase,history:readonly PreparationMaterialFact[]){
+ if(same(ref,purchase.original))return true;
+ if(ref.recordId!==purchase.original.recordId||ref.version>=purchase.original.version)return false;
+ const revisions=history.filter(row=>row.recordId===ref.recordId&&row.kind==='material_investment'&&
+  row.version>=ref.version&&row.version<=purchase.original.version).sort((a,b)=>a.version-b.version);
+ return revisions.length===purchase.original.version-ref.version+1&&revisions.every((row,index)=>
+  row.version===ref.version+index&&row.valid&&validState(row)&&
+  row.investmentScopeBasis?.handoverRecordId===purchase.handover.recordId&&
+  row.investmentScopeBasis.handoverVersion===purchase.handover.version&&
+  (!index||Boolean(row.investmentAddition&&same(row.investmentAddition,purchase.handover))));
+}
+
 export function projectWarehouseReceiptReconciliation(input:{
  basis:Basis;purchase:Purchase;history:readonly PreparationMaterialFact[];movements:readonly WarehouseReceiptMovement[];
  bindings:readonly ReconciliationBinding[];asOf:string;attributedElsewhere?:ReadonlySet<string>;
@@ -55,7 +70,7 @@ export function projectWarehouseReceiptReconciliation(input:{
    const identity=binding?.proof.mode==='document'?JSON.stringify([binding.proof.legacy.documentNumber,binding.proof.legacy.line]):undefined;
    const compatible=binding&&counterpart&&binding.state==='confirmed'&&binding.proofValid&&
     binding.unit===basis.unit&&binding.supplierId===basis.supplierId&&binding.materialFingerprint===basis.adoptedRef&&
-    same(binding.investment,purchase.original)&&value.unit===basis.unit&&Number.isFinite(time(prior.occurredAt))&&
+    keepsConfirmedPurchase(binding.investment,purchase,history)&&value.unit===basis.unit&&Number.isFinite(time(prior.occurredAt))&&
     Boolean(prior.valid)&&Boolean(value.lineId===basis.lineId||value.lineId===null&&basis.lineId!==null)&&
     (!identity||binding.relation==='same_batch'||!comparedIdentities.has(identity));
    if(compatible){

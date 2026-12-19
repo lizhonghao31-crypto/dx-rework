@@ -15,6 +15,7 @@ import {DigitalQuotationService} from '../../apps/api/src/production-platform/qu
 import {OrderTimeRequestRepository} from '../../apps/api/src/production-platform/order-time-request-repository.js';
 import {observedBusinessTime} from '../../apps/api/src/acceptance-clock/business-time.js';
 import {appendPreparationMaterial,preparationContext} from '../../apps/api/src/production-platform/preparation-material-repository.js';
+import {readCockpitMaterialActions} from '../../apps/api/src/production-platform/cockpit-actionable.js';
 import {materialInvestmentTodos} from '../../apps/api/src/production-platform/preparation-todos.js';
 import {warehouseReceiptCutover} from '../../apps/api/src/production-platform/warehouse-receipt-cutover-service.js';
 import {ProductionInstructionService} from '../../apps/api/src/production-platform/production-instruction-service.js';
@@ -5276,7 +5277,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
 });
 
 (url?describe:describe.skip)('WH-02 original warehouse and fabric report pages',()=>{
- it('submits the original report at 93.6m but rejects looking back to the 90m receipt',async()=>{
+ it('09-F1 adds two actual purchases, preserves receipts and submits the original report at 93.6m but rejects looking back to the 90m receipt',async()=>{
   const h=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-wh02-native-')),
    {fullApp:true,workbenchNumberedCreation:true,orderTimeFlow:true,orderTimeModel:true});
   const first='2026-11-26T17:05:00.000Z',second='2026-11-26T17:08:00.000Z';
@@ -5300,14 +5301,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect(applied.state).toBe('applied');return applied.result!.orderId!;
    });
    const resource={kind:'order' as const,id:orderId};
-   const take=async(quantity:string,occurredAt:string)=>{
-    const [item]=await readiness.warehouseReceiptWork(warehouse!,resource);
-    await readiness.recordWarehouseReceiptBatch(warehouse!,resource,{kind:'fabric_receipt',scopeRef:item!.scopeRef,
-     materialId,lineId:item!.lineId,supplierId:item!.basis.supplierId,unit:'米',investment:item!.purchase.original,
-     materialFingerprint:item!.basis.adoptedRef,expectedReceiptVersion:item!.receiptVersion,quantity,occurredAt,
-     note:'TEST original physical warehouse batch',evidenceIds:[]},randomUUID());
-   };
-   await h.f.runtime.run(scene,root,async()=>{
+   const handoff=await h.f.runtime.run(scene,root,async()=>{
     const initial=await instructions.read(merch!,orderId);
     const saved=await instructions.save(merch!,orderId,{expectedVersion:initial.version,orderVersion:initial.currentOrderVersion,
      document:{...initialInstruction(),secondaryCraft:'无',preshrink:'无需预缩',
@@ -5316,18 +5310,94 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      recipientId:null,evidenceIds:[]};
     const handover=await readiness.record(root,resource,{...common,kind:'design_handover',orderInstructionVersion:saved.version,
      recipientId:merch!.actorId,quantities:[],note:'TEST adopted original receipt handover'},randomUUID());
-    await readiness.record(merch!,resource,{...common,kind:'material_investment',note:'TEST original 104m purchasing basis',
-     quantities:[{materialId,lineId:handover.lines[0]!.lineId,name:'TEST 104 米实收',quantity:104,unit:'米'}]},randomUUID());
     await readiness.assign(root,resource,{expectedVersion:0,warehouseWorkerId:warehouse!.actorId,colorConfirmationWorkerId:null,
      colorConfirmationRole:null,reason:'TEST actual assigned warehouse operator'},randomUUID());
-    await take('90',first);
+    return handover;
+   });
+   h.setCollectionScene(scene);
+   const hand=handoff.facts.find(row=>row.kind==='design_handover')!;
+   const check=async(count:number)=>{
+    const todos=await h.f.runtime.run(scene,merch!,()=>materialInvestmentTodos(h.db,merch!,{todoId:hand.recordId}));
+    expect(todos).toHaveLength(count);
+    const db=await h.db.connect();
+    try{
+     await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+     const actions=await readCockpitMaterialActions(db,[{id:orderId,sourceId:null,orderId,asOf:first}]);
+     expect(actions.get(orderId)?.filter(row=>row.missingObject==='投面辅料')??[]).toHaveLength(count);
+    }finally{await db.query('ROLLBACK');db.release();}
+   };
+   const board=async(done:boolean)=>{
+    const tab=await h.open(root.actorId,1165,{},'/ui/digital-cockpit?selected='+orderId);
+    try{
+     const page=tab.page,flow=page.locator('.cockpit-flow-panel .cockpit-stages');
+     await flow.getByRole('button',{name:'大货产前准备节点明细',exact:true}).click({timeout:14000});
+     const detail=page.getByRole('region',{name:'小流程明细',exact:true});
+     await writeFile(join(h.evidence,'board-'+String(done)+'.txt'),await detail.innerText());
+     await detail.screenshot({path:join(h.evidence,'board-'+String(done)+'.png')});
+     const investment=detail.locator('.cockpit-stage-milestone').filter({hasText:'投面辅料'});
+     expect(await investment.innerText()).toContain(done?'实际：2026-11-27':'实际：未完成');
+    }catch(error){console.error((await tab.page.locator('body').innerText()).slice(-650));throw error;}finally{await tab.close();}
+   };
+   const buy=async(amount:string,status:string)=>{
+    const tab=await h.open(merch!.actorId,1165,{},'/ui/my-tasks?q='+encodeURIComponent(style));
+    try{
+     const page=tab.page,task=page.locator('a.my-todo-row').filter({hasText:'投面辅料'});
+     await task.click({timeout:10000});
+     const form=page.getByRole('group',{name:'投面辅料',exact:true});
+     await form.getByLabel('本次交接物料').selectOption(materialId);
+     await form.getByLabel('对应款色').selectOption(handoff.lines[0]!.lineId);
+     await form.getByRole('combobox',{name:/^办理状态/}).selectOption(status);
+     await form.getByLabel('实际数量').fill(amount);
+     await form.getByLabel('单位',{exact:true}).fill('米');
+     await form.getByLabel('实际发生时间（北京时间）').fill(status==='partial'?'2026-11-27T01:05':'2026-11-27T01:06');
+     await form.getByLabel('本次情况 / 订正原因').fill('TEST 本批投料');
+     const [posted]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/production-readiness/materials')),
+      form.getByRole('button',{name:'保存本项记录'}).click()]);
+     expect(posted.status(),await posted.text()).toBe(200);
+     return (await posted.json()).facts.find((row:{kind:string})=>row.kind==='material_investment');
+    }catch(e){console.error((await tab.page.locator('body').innerText()).slice(-900));throw e;}finally{await tab.close();}
+   };
+   const receive=async(amount:string,minute:string)=>{
+    const tab=await h.open(warehouse!.actorId,1165,{},'/ui/digital-production?workspace=warehouse');
+    try{
+     const page=tab.page,queue=page.getByRole('region',{name:'待收料',exact:true});
+     await queue.getByRole('textbox',{name:'搜索订单ID、PO 或物料'}).fill(po);
+     await queue.getByRole('button',{name:'搜索',exact:true}).click();
+     await queue.getByRole('link',{name:'实际收料',exact:true}).click();
+     await page.getByLabel('本次数量（米）').fill(amount);
+     await page.getByLabel('实际收料时间（北京时间）').fill('2026-11-27T01:'+minute);
+     await page.getByLabel('本次收料说明 / 订正原因').fill('TEST 本批原料');
+     const [posted]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/warehouse-receipts')),
+      page.getByRole('button',{name:'保存实际收料'}).click()]);
+     expect(posted.ok(),await posted.text()).toBe(true);
+    }catch(e){console.error((await tab.page.locator('body').innerText()).slice(-900));throw e;}finally{await tab.close();}
+   };
+   await check(1);
+   const partial=await buy('94','partial');expect(partial.quantities[0].quantity).toBe(94);
+   await check(1);
+   await board(false);
+   await receive('90','05');
+   await h.f.advance(scene,'2026-11-26T17:06:00.000Z');
+   const full=await buy('10','ready');
+   expect(full.quantities).toMatchObject([{quantity:104}]);
+   await board(true);
+   await check(0);
+   await h.f.runtime.run(scene,root,async()=>{
+    const [item]=await readiness.warehouseReceiptWork(warehouse!,resource);
+    expect(item).toMatchObject({purchase:{investedAt:first,invested:{quantity:'104'}},received:{quantity:'90'}});
+    const original=full.quantities[0];
+    for(const change of [{quantity:89},{unit:'码'},{lineId:null}]){
+     await expect(readiness.record(merch!,resource,{kind:'material_investment',scopeRef:'whole',state:'ready',expectedVersion:2,
+      occurredAt:first,note:'TEST 已收后禁止丢失实收',investmentQuantityCorrection:{index:0,previous:original},
+      quantities:[{...original,...change}]},randomUUID())).rejects.toMatchObject({statusCode:409});
+    }
     const sha='a'.repeat(40),prior=await warehouseReceiptCutover(h.db,'status',sha,'test-operator',{resource});
     await warehouseReceiptCutover(h.db,'activate',sha,'test-operator',{resource,sourceId:prior.sourceId,
      expectedGeneration:prior.generation,requestId:randomUUID(),reason:'TEST approved 104m atomic cutover',
      scopes:prior.scopes.map(({key,investment,basisRevision})=>({key,investment,basisRevision}))});
    });
    await h.f.advance(scene,second);
-   await h.f.runtime.run(scene,root,()=>take('3.6',second));
+   await receive('3.6','08');
    h.setCollectionScene(scene);
    const tab=await h.open(warehouse!.actorId,1165,{},'/ui/digital-production?workspace=warehouse');
    try{

@@ -87,7 +87,7 @@ import {DevelopmentWorkspaceFilterSchema} from '@dx-rework/contracts/digital-dev
 import {DigitalOrderCreateSchema,InitialCustomerOrderDraftSchema,beijingCalendarDate} from '@dx-rework/contracts/digital-production';
 import {initialInstruction} from '@dx-rework/contracts/production-instruction';
 import {demandForWarehouseReceipt,readWarehouseInstructionDemands} from '../../apps/api/src/production-platform/warehouse-instruction-demand.js';
-import {preparationHash,preparationInvestmentScope} from '../../apps/api/src/production-platform/preparation-material-repository.js';
+import {preparationHash,preparationInvestmentScope,appendPreparationMaterial,preparationContext} from '../../apps/api/src/production-platform/preparation-material-repository.js';
 import {orderTimeRule} from '@dx-rework/contracts/order-time-plan';
 import {OrderTimeSettingsService} from '../../apps/api/src/production-platform/order-time-settings-service.js';
 import type {PreparationMaterialKind,PreparationResource,ProductionReadinessState} from '@dx-rework/contracts/production-readiness';
@@ -2867,9 +2867,30 @@ async function originalWarehouseReadiness(db:Pool){
     .toEqual([{generation:1,state:'confirmed'},{generation:2,state:'revoked'}]);
    const reconfirmed=await post('warehouse',{...payload,expectedGeneration:2});
    expect(reconfirmed.statusCode,reconfirmed.body).toBe(200);
-   await readiness.record(merch,resource,{...defaults,kind:'material_investment',expectedVersion:1,
+   const ref=handover.facts.find(row=>row.kind==='design_handover')!;
+   const delta={...defaults,kind:'material_investment' as const,expectedVersion:1,
+    investmentAddition:{recordId:ref.recordId,version:ref.version},note:'TEST 仅补投主布，同一原实收关系',
+    quantities:[{...purchase,quantity:0.1}]};
+   for(const request of [
+    {...delta,investmentAddition:{...delta.investmentAddition,version:ref.version+1}},
+    {...delta,quantities:[{...purchase,lineId:null}]},
+    {...delta,quantities:[{...purchase,unit:'码'}]},
+    {...delta,quantities:[{...purchase,quantity:0.0000001}]},
+    {...delta,quantities:[purchase,{...purchase,name:'TEST 另一名称'}]},
+   ])await expect(readiness.record(merch,resource,request,randomUUID())).rejects.toMatchObject({statusCode:409});
+   const addKey=randomUUID();
+   await readiness.record(merch,resource,delta,addKey);
+   await readiness.record(merch,resource,delta,addKey);
+   await expect(readiness.record(merch,resource,delta,randomUUID())).rejects.toMatchObject({statusCode:409});
+   expect((await get()).reconciliation).toMatchObject({received:{quantity:'320'},procurementRemaining:'200.1',pending:[]});
+   const correction={...defaults,kind:'material_investment' as const,expectedVersion:2,
     quantities:[{...purchase,lineId:other!.lineId}],note:'TEST original purchase correction moves the PO',
-    investmentQuantityCorrection:{index:0,previous:purchase}},randomUUID());
+    investmentQuantityCorrection:{index:0,previous:{...purchase,quantity:520.1}}};
+   await expect(readiness.record(merch,resource,correction,randomUUID())).rejects.toMatchObject({statusCode:409});
+   expect((await get()).reconciliation).toMatchObject({received:{quantity:'320'},pending:[]});
+   // Preserve the legacy reader regression for an already-moved PO. Only
+   // reproduce that historical fixture after proving a new move is rejected.
+   await appendPreparationMaterial(h.db,await preparationContext(h.db,resource),merch.actorId,correction);
    const moved=await get();
    expect(moved).toMatchObject({lineId:other!.lineId,reconciliation:{received:null,pending:[{bindingState:'other_scope',generation:3}]}});
    const revokeMoved={legacy:scope.legacy,action:'revoke',expectedGeneration:3,note:'TEST revoke original immutable binding after PO correction'};

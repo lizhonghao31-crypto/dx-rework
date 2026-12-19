@@ -245,6 +245,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await task.click();
    await page.waitForURL(address=>address.searchParams.get('materialSource')===diagnosis.sourceId);
    const form=page.getByRole('group',{name:'投面辅料',exact:true});await form.waitFor();await acknowledged;
+   expect(await form.getByLabel('实际数量').inputValue()).toBe('');
+   await form.getByLabel('本次修改的物料明细').selectOption('0');
    expect(await form.getByLabel('实际数量').inputValue()).toBe('25');
    await form.getByRole('combobox',{name:/^办理状态/}).selectOption('ready');
    await form.getByLabel('本次交接物料').selectOption(diagnosis.materialId);
@@ -553,7 +555,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await rowPicker.selectOption('0');
    await submit(revisedFabricId,'TEST 确认可记 A 的真实投料','20','2026-11-19T13:04');
    await rowPicker.selectOption('new');
-   expect.soft(await actualTime.inputValue()).toBe('');
+   expect(await actualTime.inputValue()).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
    const appended=await submit(secondFabricId,'TEST 独立追加真实 B','12','2026-11-19T13:05');
    expect(appended.request.investmentQuantityCorrection).toBeUndefined();
    expect(appended.saved).toMatchObject({orderId});
@@ -657,6 +659,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    try{
     const page=tab.page,investment=page.getByRole('group',{name:'投面辅料',exact:true});
     const quantity=investment.getByLabel('实际数量'),note=investment.getByLabel('本次情况 / 订正原因');
+    await investment.getByLabel('本次修改的物料明细').selectOption('0');
     await quantity.fill('521');await note.fill('TEST 保留确认前的未保存订正');
     const confirmation=page.getByRole('group',{name:'确认原已投材料补齐资料'});
     const chooseMaterial=confirmation.getByLabel('本次补齐的原材料'),explanation=confirmation.getByLabel('同一实际材料确认说明');

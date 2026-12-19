@@ -46,7 +46,12 @@ export function deriveWarehouseReceiptWork(original:Pick<ProductionReadinessStat
   const matches=(fact:PreparationMaterialFact)=>fact.kind==='design_handover'&&fact.scopeRef===investment.scopeRef&&
    fact.resource.kind===investment.resource.kind&&fact.resource.id===investment.resource.id&&(fact.valid||fact.preorderApplicability)&&fact.state==='ready'&&
    fact.recordId===scope.handoverRecordId&&fact.version===scope.handoverVersion&&fact.investmentScopeBasis?.fingerprint===scope.fingerprint;
-  const handover=original.facts.find(matches)??original.history.find(fact=>fact.preorderApplicability&&matches(fact));
+  // A second handover of unchanged documents is not a new purchase.
+  // Keep the actual original evidence and require both versions to be valid.
+  const current=original.facts.find(row=>row.kind==='design_handover'&&row.scopeRef===investment.scopeRef);
+  const equivalent=current?.valid&&current.state==='ready'&&current.recordId===scope.handoverRecordId&&
+   current.investmentScopeBasis?.fingerprint===scope.fingerprint;
+  const handover=original.facts.find(matches)??original.history.find(fact=>(fact.preorderApplicability||equivalent)&&matches(fact));
   if(!handover)return [];
   return investment.quantities.flatMap(row=>{
    if(!row.materialId||row.lineId&&!original.lines.some(line=>line.lineId===row.lineId)||
@@ -54,6 +59,10 @@ export function deriveWarehouseReceiptWork(original:Pick<ProductionReadinessStat
    const materials=handover.handoverMaterials?.filter(material=>material.materialId===row.materialId)??[];
    if(materials.length!==1||!materials[0]?.category)return [];
    const material=materials[0];
+   if(equivalent&&current.version!==handover.version){
+    const next=current.handoverMaterials?.find(item=>item.materialId===row.materialId);
+    if(!next||next.supplierId!==material.supplierId||next.garmentColor!==material.garmentColor||next.quantityUnit!==material.quantityUnit)return [];
+   }
    const kind=material.category==='辅料'?'accessories_ready' as const:'fabric_receipt' as const;
    const basis={resource:investment.resource,kind,scopeRef:investment.scopeRef,materialId:row.materialId,lineId:row.lineId,
     adoptedRef:scope.materialFingerprints[row.materialId]??'',supplierId:material.supplierId??null,unit:row.unit};
