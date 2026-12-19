@@ -1,6 +1,6 @@
 import type {FastifyInstance,FastifyRequest} from 'fastify';
 import {z} from 'zod';
-import {ConfirmPreorderMaterialApplicabilitySchema,WarehouseReceiptAttestationSchema,WarehouseReceiptReconciliationSchema,WarehouseReceiptBatchSchema,WarehouseReceiptPageQuerySchema,WarehouseReceiptContinuationQuerySchema,PreparationMaterialRecordSchema,PreparationResponsibilitySchema,PreparationAdoptionSchema,InstructionDeliverySchema,type PreparationResource} from '@dx-rework/contracts/production-readiness';
+import {ConfirmPreorderMaterialApplicabilitySchema,WarehouseReceiptAttestationSchema,WarehouseReceiptReconciliationSchema,WarehouseReceiptBatchSchema,WarehouseReceiptPageQuerySchema,WarehouseReceiptContinuationQuerySchema,PreparationMaterialRecordSchema,PreparationResponsibilitySchema,PreparationAdoptionSchema,type PreparationResource} from '@dx-rework/contracts/production-readiness';
 import {CreateUploadIntentSchema} from '@dx-rework/contracts';
 import {ConfirmDevelopmentSampleHandoverSchema} from '@dx-rework/contracts/digital-development-workspace';
 import {businessActor} from '../access/business-authority.js';
@@ -62,7 +62,6 @@ export function registerProductionReadinessRoutes(app:FastifyInstance,deps:Digit
   app.put(`${base}/responsibility`,async r=>service.assign(await actor(r),resource(r),parse(PreparationResponsibilitySchema,r.body),key(r)));
   app.post(`${base}/adoption-acknowledgement`,async r=>service.adopt(await actor(r),resource(r),parse(PreparationAdoptionSchema,r.body),key(r),true));
   app.post(`${base}/adoption`,async r=>service.adopt(await actor(r),resource(r),parse(PreparationAdoptionSchema,r.body),key(r)));
-  if(kind==='order')app.post(`${base}/instruction-deliveries`,async r=>service.deliver(await actor(r),resource(r).id,parse(InstructionDeliverySchema,r.body),key(r)));
   app.get(`${base}/upload-limits`,async r=>{await service.authorize(await actor(r),resource(r));return files.uploadLimits();});
   app.post(`${base}/upload-intents`,async r=>{
    const trusted=await actor(r),target=resource(r);

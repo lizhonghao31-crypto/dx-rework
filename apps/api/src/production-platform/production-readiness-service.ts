@@ -20,7 +20,7 @@ import {preorderApplicabilityProofMatches} from './preorder-investment-applicabi
 import {bridgePreparationMaterials} from './preparation-series-bridge.js';
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
-import {CloseMaterialInvestmentReminderSchema,PreparationMaterialRecordSchema,PreparationResponsibilitySchema,PreparationAdoptionSchema,InstructionDeliverySchema,PREPARATION_RULE_VERSION,type PreparationMaterialFact,type PreparationMaterialKind,type PreparationMaterialRecord,type PreparationResource,type ProductionReadinessState} from '@dx-rework/contracts/production-readiness';
+import {CloseMaterialInvestmentReminderSchema,PreparationMaterialRecordSchema,PreparationResponsibilitySchema,PreparationAdoptionSchema,PREPARATION_RULE_VERSION,type PreparationMaterialFact,type PreparationMaterialKind,type PreparationMaterialRecord,type PreparationResource,type ProductionReadinessState} from '@dx-rework/contracts/production-readiness';
 import type {ConfirmDevelopmentSampleHandover,ConfirmDevelopmentSampleHandoverResult,DevelopmentSampleHandover,DevelopmentSampleHandoverReceipt} from '@dx-rework/contracts/digital-development-workspace';
 import type {TrustedActorContext} from '../tools/repositories.js';
 import {isRootActor} from '../access/business-authority.js';
@@ -280,7 +280,7 @@ export class ProductionReadinessService{
   const warehouseFacts=cutover&&orderId&&a.warehouse?(await readWarehouseFabricReceiptBasis(db,{kind:'order',id:orderId},businessNow().toISOString())).work:undefined;
   return {...(warehouseFacts?{warehouseReceiptFacts:warehouseFacts}:{}),...(cutover?{warehouseReceiptCutover:{mode:cutover.mode,generation:cutover.generation}}:{}),...(candidates.length?{preorderApplicabilityCandidates:candidates}:{}),...(reminder?{materialInvestmentReminder:{...reminder,canClose:writable&&!reminder.termination&&reminder.enabled
    &&reminder.status!=='waiting'&&(a.merch||root)}}:{}),...(canRecordInstructionHandover?{orderInstructionVersion:orderInstruction?.version??null}:{}),sourceIsPreorderDraft:sourceIsPreorderDraft===true,sourceDocumentVersion:sourceDocument?.version??null,lines:a.context.lines.map(l=>({lineId:l.line_id,color:l.color,orderQuantity:l.order_quantity})),resource,orderId,sourceId:a.context.sourceId,enrolled,ruleVersion:enrolled?PREPARATION_RULE_VERSION:null,revision,facts:a.facts,history:a.history,canRecord,responsibility:a.responsibility,canAssign:writable&&a.leader,
-   canDeliverInstruction:writable&&(a.merch||root),canAcknowledgeAdoption:writable&&!enrolled&&Boolean(orderId)&&(a.merch||root),canAdopt:writable&&!enrolled&&Boolean(orderId)&&a.leader&&acknowledged,adoptionAcknowledged:acknowledged,
+   canDeliverInstruction:false,canAcknowledgeAdoption:writable&&!enrolled&&Boolean(orderId)&&(a.merch||root),canAdopt:writable&&!enrolled&&Boolean(orderId)&&a.leader&&acknowledged,adoptionAcknowledged:acknowledged,
    adoptionReason:enrolled?null:'历史单未自动套用；主跟单核对预览后由供应链总监、老板或 Root 明确采用，完成实绩不重算',finalReasons:readiness?.finalReasons??[],technicalRevision:readiness?.technical?.revision??null,
    draftWindow:orderId?await preparationWindow(db,orderId,'draft'): {startedAt:null,dueAt:null,completedAt:null,minutes:null,reason:'正式单形成前保留真实投料及到仓记录',status:'waiting'},
    finalWindow:orderId?await preparationWindow(db,orderId,'final',readiness?.finalReasons):{startedAt:null,dueAt:null,completedAt:null,minutes:null,reason:null,status:'waiting'},
@@ -312,7 +312,7 @@ export class ProductionReadinessService{
      else if(['fabric_receipt','accessories_ready','style_label_ready'].includes(kind)&&a.warehouse)required=actor.actorRoles.includes('warehouse_supervisor')?'warehouse_supervisor':'warehouse_receiver';
      else if(kind==='color_confirmation'&&a.color)required=a.responsibility.colorConfirmationRole;
     }else if(action==='confirm_preorder_material'){if(a.originalPreorderMerch)required='order_merchandiser';}
-    else if(action==='deliver'||action==='acknowledge'||action==='close_material_investment_reminder'){if(a.merch)required='order_merchandiser';}
+    else if(action==='acknowledge'||action==='close_material_investment_reminder'){if(a.merch)required='order_merchandiser';}
     else if(a.leader)required=actor.actorRoles.includes('owner_group')?'owner_group':'production_management';
     if(!required||!await a.policy.lockActiveRole(actor.actorId,required))digitalForbidden();
    }
@@ -687,16 +687,6 @@ export class ProductionReadinessService{
     await db.query(`INSERT INTO digital_preparation_rule_adoptions(adoption_id,resource_kind,resource_id,revision,rule_version,basis_revision,reason,standards,acknowledged_by,adopted_by,creation_event_id,business_time)
      VALUES($1,'order',$2,1,$3,$4,$5,$6,$7,$8,NULL,$9)`,[randomUUID(),resource.id,PREPARATION_RULE_VERSION,state.revision,input.reason,JSON.stringify({draftMinutes:1440,finalMinutes:1440,retainedDraftVersion:original?.version??0,retainedInstructionVersion:original?.published_version??null,retainedTechnicalRevision:state.technicalRevision}),ack.actor_id,actor.actorId,JSON.stringify(observedBusinessTime())]);}
    void a;
-  });
- }
- async deliver(actor:TrustedActorContext,orderId:string,raw:unknown,key:string){
-  const input=InstructionDeliverySchema.parse(raw);return this.command(actor,{kind:'order',id:orderId},'deliver',input,key,async(db,a)=>{
-   if(!a.merch&&!isRootActor(actor))digitalForbidden();if(Date.parse(input.occurredAt)>businessNow().getTime())conflict('交付发生时间不能在未来');
-   const version=(await db.query('SELECT published_at FROM digital_instruction_versions WHERE production_order_id=$1 AND version=$2',[orderId,input.instructionVersion])).rows[0];
-   if(!version||Date.parse(input.occurredAt)<new Date(version.published_at).getTime())conflict('须交付已正式发布版本，实际交付不能早于该版发布');
-   await this.bindFiles(db,actor,{kind:'order',id:orderId},input.evidenceIds);
-   await db.query(`INSERT INTO digital_instruction_deliveries(event_id,production_order_id,instruction_version,recipient,occurred_at,note,evidence_ids,actor_id)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[randomUUID(),orderId,input.instructionVersion,input.recipient,input.occurredAt,input.note,input.evidenceIds,actor.actorId]);
   });
  }
  async canDownload(actor:TrustedActorContext,resource:PreparationResource,attachmentId:string){

@@ -1,6 +1,5 @@
 import {useState} from 'react';
 import {Button} from '@dx-rework/ui';
-import {customerPoDate} from '@dx-rework/contracts/digital-production';
 import type {InstructionDocument as Doc,InstructionSheet} from '@dx-rework/contracts/production-instruction';
 import {instructionAccessoryLabels,instructionLabels} from './production-instruction-validation.js';
 import {createClientRequestId} from './client-request-id.js';
@@ -73,10 +72,10 @@ export function FactoryEditor({sheet,doc,change,readonly,disabled,url,upload}:Pr
     <label>预缩<select disabled={grid.disabled} value={doc.preshrink} onChange={e=>edit(draft=>{draft.preshrink=e.target.value as Doc['preshrink'];})}>{['待确认','需要预缩','无需预缩'].map(v=><option key={v}>{v}</option>)}</select></label>
     {field('fabricType')}{field('composition')}{field('process')}
    </div>
-   <div className="factory-scroll"><table className="factory-order"><thead><tr>{['PO','款号','颜色','客户交期','工厂交期',...sizes,'合计'].map((v,i)=><th key={i}>{v}</th>)}</tr></thead>
-    <tbody>{order.lines.map(line=><tr key={line.lineId}><td>{line.poNumber||'—'}</td><td>{line.formalStyleNo||line.temporaryStyleNo||'—'}</td><td>{line.color} {line.colorForeign}</td><td>{customerPoDate(line)||'—'}</td><td>{line.factoryDeliveryDate||'—'}</td>
+   <div className="factory-scroll"><table className="factory-order"><thead><tr>{['PO','款号','颜色','工厂交期',...sizes,'合计'].map((v,i)=><th key={i}>{v}</th>)}</tr></thead>
+    <tbody>{order.lines.map(line=><tr key={line.lineId}><td>{line.poNumber||'—'}</td><td>{line.formalStyleNo||line.temporaryStyleNo||'—'}</td><td>{line.color} {line.colorForeign}</td><td>{line.factoryDeliveryDate||'—'}</td>
      {sizes.map(size=><td key={size}>{line.sizes.find(s=>s.size===size)?.quantity??0}</td>)}<td>{line.sizes.reduce((sum,s)=>sum+s.quantity,0)}</td></tr>)}
-     <tr><th colSpan={5}>合计</th>{sizes.map(size=><th key={size}>{order.lines.reduce((sum,l)=>sum+(l.sizes.find(s=>s.size===size)?.quantity??0),0)}</th>)}<th>{order.lines.flatMap(l=>l.sizes).reduce((sum,s)=>sum+s.quantity,0)}</th></tr>
+     <tr><th colSpan={4}>合计</th>{sizes.map(size=><th key={size}>{order.lines.reduce((sum,l)=>sum+(l.sizes.find(s=>s.size===size)?.quantity??0),0)}</th>)}<th>{order.lines.flatMap(l=>l.sizes).reduce((sum,s)=>sum+s.quantity,0)}</th></tr>
     </tbody></table></div>
    <div className="factory-fields">{(['正面','背面','细节'] as const).map((label,i)=><div key={label}>{label}{pictures(['front','back','detail'][i]!,label,i===2?'其它工艺':'款图')}</div>)}</div>
    {field('comments',true)}{field('sewingRequirements',true)}{field('shipSample',true)}{field('remarks',true)}

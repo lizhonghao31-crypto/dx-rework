@@ -878,9 +878,14 @@ async function originalWarehouseReadiness(db:Pool){
    expect(demandForWarehouseReceipt(nativeDemand,{...warehouseBasis,unit:'码'},ready.lines)).toBeNull();
    expect(demandForWarehouseReceipt(nativeDemand,{...warehouseBasis,materialId:randomUUID()},ready.lines)).toBeNull();
    expect(demandForWarehouseReceipt(nativeDemand,warehouseBasis,ready.lines.map(line=>({...line,orderQuantity:11})))).toBeNull();
-   const repeated=await service.deliver(p.primary,id,{instructionVersion:1,recipient:'TEST加工厂',occurredAt:businessNow().toISOString(),note:'TEST交付原版本',evidenceIds:[]},'TEST-native-delivery');
-   const again=await service.deliver(p.primary,id,{instructionVersion:1,recipient:'TEST加工厂',occurredAt:businessNow().toISOString(),note:'TEST交付原版本',evidenceIds:[]},'TEST-native-delivery');expect(again.instructionDeliveries).toEqual(repeated.instructionDeliveries);
    expect(await styleLabelCuttingReason(f.db,id,(await identity.read(p.primary,id)).lines.map(l=>l.lineId))).toContain('款号唛');
+   // A pre-upgrade delivery stays readable without reopening manual registration.
+   await f.db.query(`INSERT INTO digital_instruction_deliveries(event_id,production_order_id,instruction_version,recipient,occurred_at,note,evidence_ids,actor_id)
+    VALUES($1,$2,1,'TEST加工厂',$3,'TEST交付原版本','{}',$4)`,[randomUUID(),id,businessNow(),p.primary.actorId]);
+   const oldDelivery=await service.read(p.primary,p.resource);
+   expect(oldDelivery.canDeliverInstruction).toBe(false);
+   expect(oldDelivery.instructionDeliveries).toMatchObject([{instructionVersion:1,recipient:'TEST加工厂'}]);
+   expect((await nodeMaterialsFixture(f.db,p.primary,id,'production_instruction')).data.rows.some(row=>row.id==='instruction-delivery')).toBe(false);
    const instructionActions=async()=>{
     const client=await f.db.connect();
     try{
