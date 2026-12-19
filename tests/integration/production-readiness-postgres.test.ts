@@ -159,6 +159,10 @@ async function originalWarehouseReadiness(db:Pool){
   expect(current.document.accessories[0]!.group).toBe('待分类');
   await expect(instruction.save(p.primary,id,{...input,expectedVersion:current.version,expectedPatternRevision:null},randomUUID())).rejects.toMatchObject({code:'INSTRUCTION_CONFLICT'});
 
+  // An unversioned pending field from the old client can be filled only
+  // from the actual paper result. Inventing a usage must still be rejected.
+  await expect(instruction.save(p.primary,id,{...input,expectedVersion:current.version,document:{
+   ...input.document,accessories:input.document.accessories.map(row=>({...row,consumption:'9'}))}},randomUUID())).rejects.toThrow('面辅料和单耗');
   const saved=await instruction.save(p.primary,id,{...input,expectedVersion:current.version},randomUUID());
   expect(saved.document).toMatchObject({remarks:'跟单已填',accessories:[{consumption:'2'}]});
   const quote=(await f.db.query('SELECT document,consumption_sources FROM digital_quotation_documents WHERE source_id=$1',[p.sourceId])).rows[0];
@@ -214,9 +218,16 @@ async function originalWarehouseReadiness(db:Pool){
    expect(comparison.before.accessories[0]!.consumption).toBe('2');
    expect(comparison.proposed.accessories[0]!.consumption).toBe('3');
    expect(comparison.groups).toContain('accessories');
-   const result=await instruction.reviewSource(p.primary,id,{expectedVersion:current.version,orderVersion:created.version,sourceRound:comparison.sourceRound,
+   const submit=()=>instruction.reviewSource(p.primary,id,{expectedVersion:current.version,orderVersion:created.version,sourceRound:comparison.sourceRound,
     sourceVersion:comparison.sourceVersion,document:current.document,decisions:comparison.groups.map(group=>({group,action:group==='accessories'?action:'adopt'}))},randomUUID());
-   const expected=action==='retain'?comparison.before.accessories[0]!:comparison.proposed.accessories[0]!;
+   if(action==='retain'){
+    await expect(submit()).rejects.toMatchObject({code:'INSTRUCTION_CONFLICT'});
+    const unchanged=await instruction.read(p.primary,id);
+    expect(unchanged.version).toBe(current.version);
+    expect(unchanged.document.accessories).toEqual(current.document.accessories);
+    continue;
+   }
+   const result=await submit(),expected=comparison.proposed.accessories[0]!;
    expect(result.document.accessories[0]).toMatchObject({consumption:expected.consumption,patternRevision:expected.patternRevision});
    const after=await instruction.save(p.primary,id,{expectedVersion:result.version,orderVersion:created.version,document:{...result.document,remarks:'跟单补记'}},randomUUID());
    expect(after.document.accessories[0]).toMatchObject({consumption:expected.consumption,patternRevision:expected.patternRevision});
@@ -260,7 +271,7 @@ async function originalWarehouseReadiness(db:Pool){
      const resource={kind:'order' as const,id:order.productionOrderId},materialId=randomUUID(),name='TEST G4 native fabric';
      authorized.push(resource);
      const currentInstruction=await instruction.read(merch,resource.id);
-     const saved=await instruction.save(merch,resource.id,{expectedVersion:currentInstruction.version,orderVersion:currentInstruction.currentOrderVersion,
+     const saved=await instruction.save(f.root,resource.id,{expectedVersion:currentInstruction.version,orderVersion:currentInstruction.currentOrderVersion,
       document:{...initialInstruction(),secondaryCraft:'无',preshrink:'无需预缩',
        fabrics:[{id:materialId,name,part:'本身',colors:{},remarks:''}]}},randomUUID());
      const common={scopeRef:'whole',expectedVersion:0,state:'ready' as const,occurredAt:started,evidenceIds:[],sourceDocumentVersion:null,recipientId:null};
@@ -849,7 +860,7 @@ async function originalWarehouseReadiness(db:Pool){
   const scene=await f.scene('2026-11-02T00:00:00Z');let p!:Awaited<ReturnType<typeof setup>>,id='',orderVersion=0;
   await f.runtime.run(scene,f.root,async()=>{p=await setup();await record(p,p.resource,'fabric_receipt');const created=await order(p);id=created.productionOrderId;orderVersion=created.version;
    const original=await instruction.read(p.primary,id);
-   const doc={...initialInstruction(),fabrics:original.document.fabrics,unit:'cm' as const,styleName:'TEST garment',category:'上衣',date:beijingCalendarDate(businessNow()),preshrink:'无需预缩' as const,sizes:['M'],measurements:[{id:randomUUID(),name:'胸围',tolerance:'±1',method:'平量',values:['48']}],images:[{attachmentId:p.photo,kind:'款图' as const,description:'TEST'}]};
+   const doc={...original.document,styleName:'TEST garment',category:'上衣',date:beijingCalendarDate(businessNow()),preshrink:'无需预缩' as const,images:[{attachmentId:p.photo,kind:'款图' as const,description:'TEST'}]};
    const saved=await instruction.save(p.primary,id,{expectedVersion:0,orderVersion,sourceRound:1,document:doc},randomUUID());expect(saved.readiness?.draftWindow.startedAt).toBe('2026-11-02T00:00:00.000Z');
    await expect(instruction.publish(p.primary,id,{expectedVersion:1,orderVersion},randomUUID())).rejects.toMatchObject({statusCode:409});
    await expect(instruction.publish(p.primary,id,{expectedVersion:1,orderVersion,expectedReadinessRevision:saved.readiness!.revision},randomUUID())).rejects.toMatchObject({statusCode:409});
@@ -895,6 +906,8 @@ async function originalWarehouseReadiness(db:Pool){
     }finally{await client.query('ROLLBACK');client.release();}
    };
    expect(await instructionActions()).toBeUndefined();
+   await expect(instruction.save(p.primary,id,{expectedVersion:published.version,orderVersion,document:{...published.document,
+    fabrics:published.document.fabrics.map(row=>({...row,name:'TEST 不同布料'}))}},randomUUID())).rejects.toThrow('面辅料和单耗');
    const revised=await instruction.save(p.primary,id,{expectedVersion:published.version,orderVersion,document:{...published.document,
     fabrics:published.document.fabrics.map(row=>({...row,remarks:row.remarks+' 已订正规格'}))}},randomUUID());
    expect(revised.publishedVersion).toBe(1);
@@ -903,7 +916,9 @@ async function originalWarehouseReadiness(db:Pool){
    expect(await instructionActions()).toEqual([expect.objectContaining({handlerId:p.primary.actorId,evidenceId:`instruction:${id}:v2`})]);
    await instruction.publish(p.primary,id,{expectedVersion:2,orderVersion,expectedReadinessRevision:revised.readiness!.revision},randomUUID());
    expect(await instructionActions()).toBeUndefined();
-   expect((await demand()).get(id)).toMatchObject({version:2,demand:{rows:[],tracked:[published.document.fabrics[0]!.id]}});
+   const latestDemand=(await demand()).get(id);
+   expect(latestDemand).toEqual({version:2,demand:nativeDemand!.demand});
+   expect(demandForWarehouseReceipt(latestDemand,warehouseBasis,ready.lines)).toEqual({quantity:'10',unit:'米'});
    expect((await f.db.query("SELECT basis_json->'warehouseDemand' AS demand FROM digital_instruction_preparation_bases WHERE production_order_id=$1 AND instruction_version=1",[id])).rows[0]?.demand).toEqual(nativeDemand?.demand);
   });
  });
@@ -1142,7 +1157,7 @@ async function originalWarehouseReadiness(db:Pool){
   const p=await setup(),created=await historicalDigitalOrder(f.db,p.designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:p.style,orderDate:beijingCalendarDate(businessNow()),primaryMerchandiserId:p.primary.actorId,lines:[{formalPoNo:`TEST-OLD-${randomUUID()}`,color:'黑',customerDeliveryDate:'2027-08-15',sizes:[{size:'M',quantity:10}]}]}),{slaBeforePreparation:true});
   await identity.attachSource(p.designer,created.productionOrderId,p.sourceId,randomUUID());const id=created.productionOrderId;
   await confirmedTechnicalFixture(f.db,f.root,p.sourceId,p.document,(await forms.read(f.root,p.sourceId)).version,f.people['pattern-room-worker']!.actorId);
-  const order=await identity.read(p.primary,id),doc={...initialInstruction(),unit:'cm' as const,styleName:'TEST historical sheet',category:'上衣',date:beijingCalendarDate(businessNow()),preshrink:'无需预缩' as const,sizes:['M'],measurements:[{id:randomUUID(),name:'胸围',tolerance:'±1',method:'平量',values:['48']}],images:[{attachmentId:p.photo,kind:'款图' as const,description:'TEST'}]};
+  const order=await identity.read(p.primary,id),doc={...(await instruction.read(p.primary,id)).document,styleName:'TEST historical sheet',category:'上衣',date:beijingCalendarDate(businessNow()),preshrink:'无需预缩' as const,images:[{attachmentId:p.photo,kind:'款图' as const,description:'TEST'}]};
   await instruction.save(p.primary,id,{expectedVersion:0,orderVersion:order.version,sourceRound:1,document:doc},randomUUID());await instruction.publish(p.primary,id,{expectedVersion:1,orderVersion:order.version},randomUUID());
   const sla=new SlaOrderService(f.db),before=await sla.read(f.root,id),snapshots=(await f.db.query('SELECT * FROM digital_sla_order_snapshots WHERE production_order_id=$1 ORDER BY revision',[id])).rows;
   expect(before.status).toBe('planned');if(before.status!=='planned')throw Error('missing historical SLA fixture');expect(before.current.plan.nodes.find(n=>n.id==='production_sheet')!.minutes).toBe(4320);
@@ -1424,7 +1439,7 @@ async function originalWarehouseReadiness(db:Pool){
     const reopened=await forms.read(primary,id);
     expect(reopened.factorySource?.accessories.find(item=>item.id===old.id)?.garmentColors).toBe(originalColors);
     const revised=await forms.save(primary,id,{expectedVersion:draft.version,orderVersion:draft.order.version,expectedDevelopmentBasis:draft.developmentBasis,
-     document:{...draft.document,remarks:'TEST remark only'}},randomUUID());
+     document:{...draft.document,remarks:'TEST remark only',fabrics:draft.document.fabrics.map(line=>({...line,remarks:'TEST fabric note'})),accessories:[{...old,remarks:'TEST trim note'}]}},randomUUID());
     const operation={kind:'instruction_publish' as const,orderId:id,input:{expectedVersion:revised.version,orderVersion:revised.order.version,
      expectedDevelopmentBasis:revised.developmentBasis,expectedReadinessRevision:revised.readiness?.revision,expectedPatternRevision:revised.patternRevision}};
     await expect(forms.publish(primary,id,operation.input,randomUUID())).rejects.toMatchObject({code:'ORDER_TIME_REQUEST_REQUIRED'});
@@ -2150,7 +2165,7 @@ async function originalWarehouseReadiness(db:Pool){
   try{
    await h.f.runtime.run(scene,root,async()=>{
     const current=await instructions.read(merch,orderId);
-    const saved=await instructions.save(merch,orderId,{expectedVersion:current.version,orderVersion:current.currentOrderVersion,
+    const saved=await instructions.save(root,orderId,{expectedVersion:current.version,orderVersion:current.currentOrderVersion,
      document:{...initialInstruction(),secondaryCraft:'无',preshrink:'无需预缩',
       fabrics:[{id:materialId,name:'TEST 104 米主布',part:'本身',colors:{},remarks:''}]}},randomUUID());
     const common={scopeRef:'whole',expectedVersion:0,state:'ready' as const,occurredAt:first,evidenceIds:[],sourceDocumentVersion:null,recipientId:null};
@@ -2532,7 +2547,7 @@ async function originalWarehouseReadiness(db:Pool){
    const fabric=randomUUID(),lining=randomUUID();
    const handover=async(id:string,at:string)=>{
     const current=await instructions.read(merch,id);
-    const saved=await instructions.save(merch,id,{expectedVersion:current.version,orderVersion:current.currentOrderVersion,
+    const saved=await instructions.save(root,id,{expectedVersion:current.version,orderVersion:current.currentOrderVersion,
      document:{...initialInstruction(),secondaryCraft:'无',preshrink:'无需预缩',
       fabrics:[{id:fabric,name:'TEST 主布',part:'本身',colors:{},remarks:''},{id:lining,name:'TEST 配布',part:'里料',colors:{},remarks:''}]}},randomUUID());
     return preparation.record(root,{kind:'order',id},{kind:'design_handover',scopeRef:'whole',expectedVersion:0,state:'ready',occurredAt:at,
@@ -2638,9 +2653,11 @@ async function originalWarehouseReadiness(db:Pool){
   const original={...initialInstruction(),secondaryCraft:'无' as const,preshrink:'无需预缩' as const,composition:'100%纯棉',
    fabrics:[{id:fabricId,name:'TEST主布',part:'本身',colors:{},remarks:'幅宽145cm／克重140g'}],
    accessories:[{id:accessoryId,group:'车缝' as const,garmentColors:'',materialColor:'黑',name:'TEST纽扣',category:'',part:'门襟',specification:'20mm',consumption:'2枚',remarks:''}]};
-  const save=async(document:typeof original)=>h.f.runtime.run(scene,merch,async()=>{
-   const current=await instruction.read(merch,orderId);
-   return (await instruction.save(merch,orderId,{expectedVersion:current.version,orderVersion:current.currentOrderVersion,document},randomUUID())).version;
+  const save=async(document:typeof original)=>h.f.runtime.run(scene,root,async()=>{
+   const current=await instruction.read(root,orderId);
+   const input={expectedVersion:current.version,orderVersion:current.currentOrderVersion,document};
+   if(document===original)await expect(instruction.save(merch,orderId,input,randomUUID())).rejects.toMatchObject({code:'INSTRUCTION_CONFLICT'});
+   return (await instruction.save(root,orderId,input,randomUUID())).version;
   });
   const handover=async(expectedVersion:number,orderInstructionVersion:number,occurredAt=started)=>h.f.runtime.run(scene,root,()=>preparation.record(root,resource,{
    kind:'design_handover',scopeRef:'whole',expectedVersion,state:'ready',occurredAt,note:'TEST 实际制单交接',quantities:[],evidenceIds:[],
@@ -2655,6 +2672,9 @@ async function originalWarehouseReadiness(db:Pool){
   await save({...original,comments:'TEST 非材料正文更正'});
   expect((await preparation.read(merch,resource)).facts.find(row=>row.kind==='material_investment')).toMatchObject({state:'ready',version:1});
   const revised=field.startsWith('composition')?{...original,composition:'100%聚酯'}:{...original,fabrics:[{...original.fabrics[0]!,remarks:'幅宽155cm／克重155g'}]};
+  const draft=await instruction.read(merch,orderId);
+  await expect(h.f.runtime.run(scene,merch,()=>instruction.save(merch,orderId,{expectedVersion:draft.version,
+   orderVersion:draft.currentOrderVersion,document:revised},randomUUID()))).rejects.toMatchObject({code:'INSTRUCTION_CONFLICT'});
   const revision=await save(revised);
   const pending=await preparation.read(merch,resource);
   expect(pending.facts.find(row=>row.kind==='design_handover')).toMatchObject({recordId:handed.recordId,valid:false});
@@ -2710,7 +2730,7 @@ async function originalWarehouseReadiness(db:Pool){
   const fabricA=randomUUID(),fabricB=randomUUID();
   const handover=await h.f.runtime.run(scene,root,async()=>{
    const current=await instruction.read(merch,orderId);
-   const saved=await instruction.save(merch,orderId,{expectedVersion:current.version,orderVersion:current.currentOrderVersion,
+   const saved=await instruction.save(root,orderId,{expectedVersion:current.version,orderVersion:current.currentOrderVersion,
     document:{...initialInstruction(),secondaryCraft:'无',preshrink:'无需预缩',
      fabrics:[{id:fabricA,name:'TEST A布',part:'本身',colors:{},remarks:''},{id:fabricB,name:'TEST B布',part:'本身',colors:{},remarks:''}]}},randomUUID());
    const state=await service.record(root,resource,{kind:'design_handover',scopeRef:'whole',expectedVersion:0,state:'ready',occurredAt:started,
@@ -2799,7 +2819,7 @@ async function originalWarehouseReadiness(db:Pool){
   };
   try{await h.f.runtime.run(scene,root,async()=>{
    const current=await instruction.read(merch,orderId);
-   const saved=await instruction.save(merch,orderId,{expectedVersion:current.version,orderVersion:current.currentOrderVersion,
+   const saved=await instruction.save(root,orderId,{expectedVersion:current.version,orderVersion:current.currentOrderVersion,
     document:{...initialInstruction(),secondaryCraft:'无',preshrink:'无需预缩',
      fabrics:[{id:materialId,name:'TEST WH01 原 PO 主布',part:'本身',colors:{},remarks:''},
       {id:liningId,name:'TEST WH01 同 PO 配布',part:'里料',colors:{},remarks:''}]}},randomUUID());
@@ -2939,7 +2959,7 @@ async function originalWarehouseReadiness(db:Pool){
   const perPO=randomUUID(),shared=randomUUID();
   await h.f.runtime.run(scene,root,async()=>{
    const current=await instructions.read(merch,orderId);
-   const saved=await instructions.save(merch,orderId,{expectedVersion:current.version,orderVersion:current.currentOrderVersion,
+   const saved=await instructions.save(root,orderId,{expectedVersion:current.version,orderVersion:current.currentOrderVersion,
     document:{...initialInstruction(),secondaryCraft:'无',preshrink:'无需预缩',
      fabrics:[{id:perPO,name:'TEST H1 原 PO 主布',part:'本身',colors:{},remarks:''},{id:shared,name:'TEST H1 共享料',part:'本身',colors:{},remarks:''}]}},randomUUID());
    const common={scopeRef:'whole',expectedVersion:0,state:'ready' as const,occurredAt:started,evidenceIds:[],sourceDocumentVersion:null,recipientId:null};
@@ -3024,7 +3044,7 @@ async function originalWarehouseReadiness(db:Pool){
     category:'',part:'门襟',specification:'15mm',consumption:'2枚',remarks:''}]};
   const save=async(document:typeof original)=>{
    const current=await instruction.read(merch,orderId);
-   return instruction.save(merch,orderId,{expectedVersion:current.version,orderVersion:current.currentOrderVersion,document},randomUUID());
+   return instruction.save(root,orderId,{expectedVersion:current.version,orderVersion:current.currentOrderVersion,document},randomUUID());
   };
   const adopted=async()=>{
    const record=(await repo.current(resource))!;
@@ -3101,7 +3121,7 @@ async function originalWarehouseReadiness(db:Pool){
   const version=await h.f.runtime.run(scene,merch,async()=>{
    const current=await instruction.read(merch,orderId);
    expect(current.canEdit).toBe(true);
-   return (await instruction.save(merch,orderId,{expectedVersion:current.version,orderVersion:current.currentOrderVersion,
+   return (await instruction.save(root,orderId,{expectedVersion:current.version,orderVersion:current.currentOrderVersion,
     document:{...initialInstruction(),secondaryCraft:'无',preshrink:'无需预缩',fabrics:[{id:materialId,name:'TEST 本单原制单主布',part:'本身',colors:{},remarks:''}]}},randomUUID())).version;
   });
   const cutoff=await h.f.runtime.run(scene,root,async()=>{

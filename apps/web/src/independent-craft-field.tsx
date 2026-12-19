@@ -7,7 +7,7 @@ import {craftChoiceLabel,craftLegacyLabel,craftStepIdentity,craftStepLabel,type 
 import {digitalRequest} from './digital-production-api.js';
 import './independent-craft-field.css';
 import {DevelopmentRequiredLabel} from './development-required-label.js';
-type Props={label:string;entryControls?:boolean;explicitOrder?:boolean;orderConfirmed?:boolean;firstControlId?:string|undefined;value:ReturnType<typeof craftLegacyLabel>;steps?:CraftStepChoice[]|undefined;readonly:boolean;disabled:boolean;onChange:(value:Props['value'],steps:CraftStepChoice[],orderConfirmed?:boolean)=>void};
+type Props={label:string;appendSpecialOnly?:boolean;entryControls?:boolean;explicitOrder?:boolean;orderConfirmed?:boolean;firstControlId?:string|undefined;value:ReturnType<typeof craftLegacyLabel>;steps?:CraftStepChoice[]|undefined;readonly:boolean;disabled:boolean;onChange:(value:Props['value'],steps:CraftStepChoice[],orderConfirmed?:boolean)=>void};
 const LegacyAction=({children,...props}:React.ComponentPropsWithoutRef<'button'>)=><button {...props} className="dx-button dx-button--secondary">{children}</button>;
 function useCraftLibrary(enabled:boolean){
  const [library,setLibrary]=useState<{enabled:boolean;items:SpecialCraftVersion[]}|null>(null),[error,setError]=useState('');
@@ -41,7 +41,7 @@ function useCraftStations(selected:CraftStepChoice[],orderConfirmed:boolean,expl
  };
  return {choices,write,chooseStation};
 }
-export function IndependentCraftField({label,entryControls=false,explicitOrder=false,orderConfirmed=false,firstControlId,value,steps,readonly,disabled,onChange}:Props){
+export function IndependentCraftField({label,appendSpecialOnly=false,entryControls=false,explicitOrder=false,orderConfirmed=false,firstControlId,value,steps,readonly,disabled,onChange}:Props){
  const {library,error}=useCraftLibrary(!readonly);
  const selected=craftFieldSteps(value,steps);
  const {choices,write,chooseStation}=useCraftStations(selected,orderConfirmed,explicitOrder,onChange);
@@ -59,7 +59,7 @@ export function IndependentCraftField({label,entryControls=false,explicitOrder=f
  };
  const Action=entryControls?DevelopmentEntryAction:LegacyAction;
  return <fieldset disabled={disabled} className="development-craft-choice" data-explicit-order={explicitOrder} data-special={special||Boolean(library?.enabled)}><legend>{label}</legend>
-  <div className="development-craft-choice-main">{(['embroidery','printing'] as const).map((kind,index)=>{
+  <div className="development-craft-choice-main">{appendSpecialOnly?<span>{craftChoiceLabel(selected)}</span>:(['embroidery','printing'] as const).map((kind,index)=>{
    const text=kind==='embroidery'?'绣花':'印花',id=index===0?firstControlId:undefined;
    const value=selected.some(step=>step.craftKind===kind),change=(checked:boolean)=>write(checked
     ?[...selected,{craftKind:kind,sequence:selected.length+1}]:selected.filter(step=>step.craftKind!==kind));
@@ -72,7 +72,7 @@ export function IndependentCraftField({label,entryControls=false,explicitOrder=f
     :<label>特殊工艺<select aria-label={`${label}特殊工艺`} value="" onChange={event=>addSpecial(event.target.value)}>
      <option value="">选择具体工艺</option>{library.items.filter(item=>!selected.some(step=>step.specialCraft?.id===item.id)).map(item=><option key={item.id} value={item.id}>{item.definition.name}</option>)}
     </select></label>)}
-  {error&&special&&<span role="alert">工艺库读取失败，原选择已保留：{error}</span>}
+  {error&&(special||appendSpecialOnly)&&<span role="alert">工艺库读取失败，原选择已保留：{error}</span>}
   {explicitOrder&&selected.filter(item=>item.craftKind==='special').map(item=><Action key={craftStepIdentity(item)} type="button" disabled={disabled}
    aria-label={`移除${craftStepLabel(item)}`} onClick={()=>write(selected.filter(step=>craftStepIdentity(step)!==craftStepIdentity(item)))}>{`移除${craftStepLabel(item)}`}</Action>)}
   </div>
@@ -83,12 +83,12 @@ export function IndependentCraftField({label,entryControls=false,explicitOrder=f
     isDisabled={disabled} onChange={value=>chooseStation(index,value)}/>)}
    {!orderConfirmed&&<small>请按实际加工顺序选择每一站。</small>}
   </div>}
-  {!explicitOrder&&selected.length===2&&!special&&(entryControls?<Selector label={`${label}先后顺序`} size="sm" value={steps?.length===2?steps[0]!.craftKind:''}
+  {!appendSpecialOnly&&!explicitOrder&&selected.length===2&&!special&&(entryControls?<Selector label={`${label}先后顺序`} size="sm" value={steps?.length===2?steps[0]!.craftKind:''}
     placeholder="请选择实际顺序" isDisabled={disabled} options={orders} onChange={reorder}/>
     :<label>先后顺序<select aria-label={`${label}先后顺序`} value={steps?.length===2?steps[0]!.craftKind:''} onChange={event=>reorder(event.target.value)}>
      <option value="" disabled>请选择实际顺序</option>{orders.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}
     </select></label>)}
-  {!explicitOrder&&special&&<ol aria-label={`${label}实际顺序`}>{selected.map((step,index)=><li key={craftStepIdentity(step)}><span>{craftStepLabel(step)}</span>
+  {!appendSpecialOnly&&!explicitOrder&&special&&<ol aria-label={`${label}实际顺序`}>{selected.map((step,index)=><li key={craftStepIdentity(step)}><span>{craftStepLabel(step)}</span>
     <Action type="button" disabled={disabled||index===0} aria-label={`${craftStepLabel(step)}前移`} onClick={()=>move(index,-1)}>前移</Action>
     <Action type="button" disabled={disabled||index===selected.length-1} aria-label={`${craftStepLabel(step)}后移`} onClick={()=>move(index,1)}>后移</Action>
     {step.craftKind==='special'&&<Action type="button" disabled={disabled} onClick={()=>write(selected.filter(item=>craftStepIdentity(item)!==craftStepIdentity(step)))}>移除</Action>}

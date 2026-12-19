@@ -76,10 +76,23 @@ function adoptMaterialRows<T extends InstructionDocument['fabrics'][number]|Inst
  });
  return [...adopted,...entered.filter(item=>![...prior,...next].some(r=>r.id===item.id))];
 }
-export function applyInstructionSourceReview(current:InstructionDocument,proposed:InstructionDocument,decisions:InstructionSourceReview["decisions"],before?:InstructionDocument){
+export function applyInstructionSourceReview(current:InstructionDocument,proposed:InstructionDocument,decisions:InstructionSourceReview["decisions"],before?:InstructionDocument,productionLocked=false){
  const result=structuredClone(current);
  for(const decision of decisions){if(decision.action!=="adopt")continue;
   if(decision.group==="images")result.images=[...result.images,...proposed.images.filter(image=>!result.images.some(existing=>existing.attachmentId===image.attachmentId))];
+  // The server and receipt validator must adopt exactly the same fields.
+  // Prior receipts keep their original pre-lock merge semantics.
+  else if(productionLocked&&decision.group==="accessories")result.accessories=proposed.accessories.map(row=>{
+   const local=current.accessories.find(old=>old.id===row.id);
+   return local?{...row,remarks:local.remarks,group:local.group}:row;
+  });
+  else if(productionLocked&&decision.group==="fabrics")result.fabrics=proposed.fabrics.map(row=>{
+   const local=current.fabrics.find(old=>old.id===row.id);
+   return local?{...row,remarks:local.remarks}:row;
+  });
+  else if(productionLocked&&decision.group==="measurements"){
+   result.unit=proposed.unit;result.sizes=proposed.sizes;result.measurements=proposed.measurements;
+  }
   else if(before&&decision.group==="accessories")result.accessories=adoptMaterialRows(before.accessories,current.accessories,proposed.accessories);
   else if(before&&decision.group==="fabrics")result.fabrics=adoptMaterialRows(before.fabrics,current.fabrics,proposed.fabrics);
   else if(decision.group==="measurements"){
@@ -143,6 +156,9 @@ export type FactoryAnnex={
  factories:Array<{name:string;code:string;work:string[];person?:string|null;phone?:string|null;address?:string|null}>;
 };
 export type InstructionSheet = {
+  productionFieldsLocked?:boolean;
+  canAppendBulkSpecial?:true;
+  legacyManualSizes?:boolean;
   factoryWorkbook?:true;
   factoryAnnex?:FactoryAnnex;
   sourceRevision?:string;

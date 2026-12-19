@@ -1,3 +1,4 @@
+import {SpecialCraftLibraryService} from '../../apps/api/src/production-platform/special-craft-library.js';
 import {FactorySheets} from '../../apps/web/src/factory-instruction-preview.js';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
@@ -20,8 +21,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  let h:Awaited<ReturnType<typeof supplychainSettingsBrowser>>;
  beforeAll(async()=>{h=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-instruction-recovery-')),{fullApp:true,orderTimeFlow:true,orderTimeModel:true});await prepareRewashSettings(h.f);});
  afterAll(async()=>{if(h){await h.writeEvidence();await h.dispose();}});
- const prepare=async()=>{
-  const fixture=await admittedFrameworkProductionFixture(h.f);h.setCollectionScene(fixture.scene);
+ const prepare=async(workbookLayout=false)=>{
+  const fixture=await admittedFrameworkProductionFixture(h.f,{workbookLayout});h.setCollectionScene(fixture.scene);
   const service=new ProductionInstructionService(h.db,true),before=await h.f.runtime.run(fixture.scene,h.f.root,()=>service.read(h.f.root,fixture.orderId));expect(before.canEdit).toBe(true);expect(before.cutStarted).toBe(false);
   return {...fixture,service,before};
  };
@@ -64,6 +65,79 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(widths.length).toBeGreaterThan(0);
   expect(widths.every(width=>width>0)).toBe(true);
  };
+ it('S01 keeps original technical sizes and materials through the assigned workbook, reload and factory print',async()=>{
+  const f=h.f,{before,service,scene,orderId}=await prepare();
+  const actor=before.order.primaryMerchandiserId!;
+  const {page,context}=await h.open(actor,1165,{},'/ui/digital-production?instruction='+orderId);
+  const read=()=>f.runtime.run(scene,f.root,()=>service.read(f.root,orderId));
+  try{
+   await serveImages(context);
+   const open=async()=>{
+    const button=page.getByRole('button',{name:'工厂十表',exact:true});
+    await button.waitFor();await notices(page);await button.click();
+   };
+   const book=page.locator('.factory-book'),pick=(name:string)=>book.getByRole('button',{name,exact:true}).click();
+   expect(await page.getByLabel('大货工艺特殊工艺').count()).toBe(0);
+   await open();await pick('尺寸');
+   const original=before.document.measurements[0]!;
+   expect(original.values[0]).toBeTruthy();
+   expect(await book.getByRole('button',{name:'新增尺寸部位'}).count()).toBe(0);
+   await pick('面料');
+   expect(await book.getByRole('button',{name:'新增面料'}).count()).toBe(0);
+   await pick('订购辅料');
+   expect(await book.getByRole('button',{name:'新增车缝辅料'}).count()).toBe(0);
+   await pick('客人面单');
+   const saved=page.waitForResponse(r=>r.url().endsWith('/instruction')&&r.request().method()==='PUT'&&!!r.request().postData()?.includes('TEST 展示说明'));
+   await book.getByLabel('尺寸评语',{exact:true}).first().fill('TEST 展示说明');
+   const response=await saved;expect(response.ok()).toBe(true);
+   const input=response.request().postDataJSON();
+   const sheet=await read();
+   expect(sheet.document.factoryNotes?.sizeNote).toBe('TEST 展示说明');
+   for(const mutation of ['measurements','accessories','secondaryCraft'] as const){
+    const document=structuredClone(sheet.document);
+    if(mutation==='measurements')document.measurements[0]!.values[0]='999';
+    if(mutation==='accessories')document.accessories.push({id:randomUUID(),group:'车缝',garmentColors:'黑',materialColor:'黑',name:'TEST纽扣',category:'扣',part:'门襟',specification:'TEST',consumption:'1',remarks:''});
+    if(mutation==='secondaryCraft'){document.secondaryCraft='印花';delete document.craftSteps;}
+    const rejected=await page.request.put(response.url(),{headers:{'idempotency-key':randomUUID()},data:{...input,document,expectedVersion:sheet.version}});
+    expect(rejected.status(),await rejected.text()).toBe(409);
+   }
+   expect((await read()).version).toBe(sheet.version);
+   await page.reload();await open();await pick('尺寸');
+   await pick('A4 核对稿');
+   const size=page.frameLocator('iframe[title="工厂制单核对稿"]').locator('section[data-name="尺寸"]').first();
+   await size.waitFor();
+   expect(await size.innerText()).toContain(original.name);
+   expect(await size.innerText()).toContain(original.values[0]!);
+   expect(await size.innerText()).not.toContain('999');
+   expect((await read()).document.measurements).toEqual(before.document.measurements);
+  }finally{await context.unrouteAll({behavior:'wait'});await context.close();}
+ });
+ it('S01 preserves the original Root bulk-only append entry and keeps the adopted steps immutable',async()=>{
+  const f=h.f,definition={minutes:30,calendar:'continuous',reminder:{enabled:false,percent:70}};
+  const choice=await new SpecialCraftLibraryService(h.db).save(f.root,{id:null,expectedVersion:0,
+   definition:{name:'TEST 附加压花',enabled:true,development:definition,bulk:definition}},randomUUID());
+  const {before,orderId,scene,service}=await prepare();
+  const tab=await h.open(f.root.actorId,1165,{},'/ui/digital-production?instruction='+orderId);
+  try{
+   const page=tab.page;
+   const select=page.getByLabel('大货工艺特殊工艺',{exact:true});
+   await select.waitFor({timeout:15000});await notices(page);
+   const save=page.waitForResponse(r=>r.url().endsWith('/instruction')&&r.request().method()==='PUT'&&!!r.request().postData()?.includes(choice.id));
+   await select.selectOption(choice.id);
+   const response=await save;
+   expect(response.ok(),await response.text()).toBe(true);
+   await page.reload();await select.waitFor();await notices(page);
+   const route=page.getByRole('group',{name:'大货工艺',exact:true});
+   expect(await route.innerText()).toContain('TEST 附加压花');
+   expect(await route.getByRole('button').count()).toBe(0);
+   expect(await route.getByRole('checkbox').count()).toBe(0);
+   const current=await f.runtime.run(scene,f.root,()=>service.read(f.people.merchandiser!,orderId));
+   expect(current.sourceComparison).toBeUndefined();
+   expect(current.canAppendBulkSpecial).toBeUndefined();
+   expect(current.document.craftSteps?.at(-1)?.specialCraft).toEqual(choice);
+   expect(current.document.craftSteps?.slice(0,-1)).toEqual(before.document.craftSteps??[]);
+  }finally{await tab.close();}
+ });
  it('09-G2 reads the approved PO split in the tenth sheet and keeps the original release independent',async()=>{
   const fixture=await prepare(),{before,service,orderId,scene}=fixture;
   const actor=before.order.primaryMerchandiserId!;
@@ -89,7 +163,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   }finally{await context.close();}
  });
  it('edits the factory workbook in the original order, shares accessory and photo, previews A4 and reloads persisted values',async()=>{
-  const f=h.f,fixture=await prepare(),path='/api/digital-production/orders/'+fixture.orderId+'/instruction';
+  const f=h.f,fixture=await prepare(true),path='/api/digital-production/orders/'+fixture.orderId+'/instruction';
   const {page,context}=await h.open(fixture.before.order.primaryMerchandiserId!,1165,{},'/ui/digital-production?instruction='+fixture.orderId);
   try{
    // Wait for the actual granted bytes before closing their tab or iframe.
@@ -115,16 +189,15 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    };
    const book=page.locator('.factory-book'),pick=(name:string)=>book.getByRole('button',{name,exact:true}).click();
    await open();expect(await book.locator('nav button[aria-pressed]').count()).toBe(10);
-   await pick('订购辅料');await pick('新增车缝辅料');
+   await pick('订购辅料');expect(await book.getByRole('button',{name:'新增车缝辅料'}).count()).toBe(0);
    const row=book.locator('tbody tr').last();
    await row.locator('select').first().selectOption('包装');
-   await row.getByRole('textbox',{name:/辅料名称/}).fill('TEST 吊牌');
+   expect(await row.getByLabel(/辅料名称/).innerText()).toBe('TEST 吊牌');
    await book.locator('input[type=file]').last().setInputFiles({name:'TEST-packing.png',mimeType:'image/png',buffer:await sharp({create:{width:20,height:20,channels:3,background:'white'}}).png().toBuffer()});
    await book.getByAltText('包装说明').waitFor({timeout:12000});
-   await pick('面料');await pick('新增面料');await book.getByLabel(/^面料颜色 .*?-1$/).last().fill('TEST 红');
-   await book.getByRole('button',{name:'应用到全部颜色'}).last().click();
-   await pick('尺寸');await pick('新增尺寸部位');await book.locator('tbody tr').last().getByRole('textbox').first().fill('TEST 胸围');
-   await book.getByRole('button',{name:'删除'}).last().click();await pick('撤销删除');
+   await pick('面料');expect(await book.getByLabel(/^面料颜色 .*?-1$/).last().innerText()).toBe('TEST 红');
+   await pick('尺寸');expect(await book.getByRole('button',{name:'删除'}).count()).toBe(0);
+   await book.getByRole('button',{name:'上移'}).last().click();
    await pick('客人面单');const note=book.getByLabel('工艺评语',{exact:true}).filter({visible:true}).first();
    const saved=page.waitForResponse(r=>r.url().endsWith(path)&&r.request().method()==='PUT'&&r.request().postData()?.includes('TEST 评语')===true);
    await note.fill('TEST 评语');expect((await saved).ok()).toBe(true);
@@ -141,10 +214,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await decoded(book.getByAltText('包装说明'))).toEqual([20]);
    await page.waitForLoadState('networkidle');
    expect(await row.locator('select').first().inputValue()).toBe('包装');
-   expect(await row.getByRole('textbox',{name:/辅料名称/}).inputValue()).toBe('TEST 吊牌');
+   expect(await row.getByLabel(/辅料名称/).innerText()).toBe('TEST 吊牌');
    const read=await f.runtime.run(fixture.scene,f.root,()=>fixture.service.read(f.root,fixture.orderId));
    expect(read.document.factoryNotes?.craftNote).toBe('TEST 评语');expect(read.document.images.some(image=>image.placementOnly&&!image.proofOnly&&image.placements?.includes('packing'))).toBe(true);
-   expect(read.document.measurements.at(-1)?.name).toBe('TEST 胸围');
+   expect(read.document.measurements[0]?.name).toBe('TEST 胸围');
    expect(read.document.fabrics.at(-1)?.colors).toEqual(Object.fromEntries(read.order.lines.map(line=>[line.lineId,'TEST 红'])));
   }catch(error){console.error((await page.locator('body').innerText()).slice(-1200));throw error;}finally{await context.unrouteAll({behavior:'wait'});await context.close();}
  });
@@ -181,24 +254,23 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(original.ok()).toBe(true);expect((await original.json()).document.styleName).toBe(fixture.before.document.styleName);
   }catch(error){console.error((await second.locator('body').innerText()).slice(0,1500));throw error;}finally{await context.close();}
  });
- it('preserves a fabric inserted between two existing rows when a concurrent edit reaches the original workbook',async()=>{
-  const fixture=await prepare(),f=h.f,{before,orderId,service,scene}=fixture;
+ it('preserves a sourced fabric moved between two existing rows when a concurrent edit reaches the original workbook',async()=>{
+  const fixture=await prepare(true),f=h.f,{before,orderId,service,scene}=fixture;
   const save=(sheet:typeof before,fabrics:typeof before.document.fabrics)=>f.runtime.run(scene,f.root,()=>service.save(f.root,orderId,{
    expectedVersion:sheet.version,orderVersion:sheet.order.version,expectedSourceRevision:sheet.sourceRevision,
    expectedDevelopmentBasis:sheet.developmentBasis,document:{...sheet.document,fabrics}
   },randomUUID()));
-  const pair=['TEST A','TEST B'].map(name=>({id:randomUUID(),name,part:'',remarks:'',colors:{}}));
-  const initial=await save(before,[...before.document.fabrics,...pair]);
+  const pair=before.document.fabrics.slice(-3);
+  const initial=before;
   const {page,context}=await h.open(before.order.primaryMerchandiserId!,1165,{},'/ui/digital-production?instruction='+orderId);
   try{
    const open=page.getByRole('button',{name:'工厂十表',exact:true});await open.waitFor();await notices(page);await open.click();
    const book=page.locator('.factory-book');
-   await book.getByRole('button',{name:/^面料 · [0-9]+$/}).click();
+   await book.getByRole('button',{name:/^面料( · [0-9]+)?$/}).click();
    const changed=await save(initial,initial.document.fabrics.map(row=>row.id===pair[0]!.id?{...row,remarks:'TEST 对方备注'}:row));
    await notices(page);
    const incoming=page.waitForResponse(res=>res.url().endsWith('/orders/'+orderId+'/instruction')&&res.request().method()==='PUT'&&res.status()===200);
-   await book.getByRole('button',{name:'新增面料'}).click();
-   await book.getByLabel(/^面料 [0-9]+$/).last().fill('TEST X');
+   expect(await book.getByRole('button',{name:'新增面料'}).count()).toBe(0);
    await book.getByRole('button',{name:'上移'}).last().click();
    await page.getByRole('button',{name:'核对更新',exact:true}).click();
    await incoming;
@@ -206,7 +278,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const last=current.document.fabrics.slice(-3);
    expect(last.map(row=>row.name)).toEqual(['TEST A','TEST X','TEST B']);
    expect(last[0]?.remarks).toBe('TEST 对方备注');
-   const local=structuredClone(initial.document);local.fabrics.splice(-1,0,last[1]!);
+   const local=structuredClone(initial.document);local.fabrics.splice(-1,0,local.fabrics.pop()!);
    const merged=mergeInstruction(initial.document,local,changed.document);
    expect(merged.conflicts).toEqual([]);expect(current.document.fabrics).toEqual(merged.document.fabrics);
   }finally{await context.close();}

@@ -1,3 +1,4 @@
+import {accessoryReceiptFixture} from '../helpers/production-readiness-fixture.js';
 import {SaveContractContentSchema} from "../../packages/contracts/src/contract-management.js";
 import {IdempotencyService} from "../../apps/api/src/tools/repositories.js";
 import {decideSeenSourcingOwner,readSeenSourcingOwnerReview,seenSourcingOwnerDecision} from "../helpers/sourcing-owner-approval-fixture.js";
@@ -5219,7 +5220,8 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     const ready=(await exerciseBulkPreparation(database,fixture,service,attachments,{primary,manager:managerActor(),owner:ownerActor(),ie:ieActor(),root},factoryId,craftId("净色车缝"),'none',{cuttingProcess:'in_house',stopAtReady:true,secondaryCraft:'印花',accessory:true}))!;
     const {id,caseId,people,cutting}=ready;
     const bulk=new BulkPreparationService(database),materialSheet=await bulk.read(people.warehouse_receiver!,id),material=materialSheet.materials!.items[0]!;
-    const materialInput={instructionVersion:materialSheet.instructionVersion!,supplierId:factoryId,occurredAt:new Date().toISOString(),note:'TEST辅料先发，不表示收到',items:[{materialId:material.id,quantity:20,unit:'条'}]},materialKey=randomUUID();
+    const allocation=await accessoryReceiptFixture(database,root,id,people.warehouse_receiver!,'条',20);
+    const materialInput={instructionVersion:materialSheet.instructionVersion!,supplierId:factoryId,occurredAt:new Date().toISOString(),note:'TEST辅料先发，不表示收到',items:[{materialId:material.id,quantity:20,unit:'条',scope:allocation(20)}]},materialKey=randomUUID();
     await expect(bulk.dispatchMaterials(primary,id,materialInput,randomUUID())).rejects.toMatchObject({statusCode:403});
     await Promise.all([bulk.dispatchMaterials(people.warehouse_receiver!,id,materialInput,materialKey),bulk.dispatchMaterials(people.warehouse_receiver!,id,materialInput,materialKey)]);
     expect((await bulk.read(primary,id)).materials!.history).toHaveLength(1);

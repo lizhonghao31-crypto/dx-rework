@@ -1,3 +1,5 @@
+import {secondaryCraftDecisionAuthorityReady} from '../../apps/api/src/production-platform/secondary-craft-approval-authority.js';
+import {bindFixtureCraftApprover,prepareFixtureCraftApprover} from './secondary-craft-approval-fixture.js';
 import { releaseManifest, releaseSqlUrl } from './release-history.mjs';
 import {RootAuthority} from '../../apps/api/src/access/root-authority.js';
 import {seenSourcingOwnerDecision} from './sourcing-owner-approval-fixture.js';
@@ -36,7 +38,6 @@ import {maintainAcceptanceCuttingWorker} from '../../scripts/acceptance/cutting-
 import {DigitalOrderCreateSchema,beijingCalendarDate,type DigitalOrderInput} from '@dx-rework/contracts/digital-production';
 import {DevelopmentDocumentSchema} from '@dx-rework/contracts/digital-development';
 import {BudgetDocumentSchema,type BudgetRow} from '@dx-rework/contracts/digital-budget';
-import {initialInstruction} from '@dx-rework/contracts/production-instruction';
 import {CreateSupplierSchema} from '@dx-rework/contracts';
 import {ReceivingService} from '../../apps/api/src/receiving/receiving-service.js';
 import {ReworkInitiationService} from '../../apps/api/src/rework/service.js';
@@ -86,7 +87,12 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
    return id;
   };
   // Past time is an INITIAL condition in a new isolated scenario, never a change to old history.
+
+  let craftApproverId:string|undefined;
   const scene=async(at:string)=>{
+   // Time scenarios snapshot their isolated UAT identities on entry.
+   // Leave member bindings untouched unless a scenario actually quotes a craft.
+   if(!craftApproverId&&await secondaryCraftDecisionAuthorityReady(db))craftApproverId=await prepareFixtureCraftApprover({db,root,people,access});
    const id=randomUUID(),client=await db.connect();
    try{await client.query('BEGIN');const config=await new SlaConfigurationRepository(client).initialStandard(root.actorId);
     await client.query(`INSERT INTO acceptance_sla_clock_scenarios(scenario_id,name,corporation_id,initial_time,business_now,configuration_id,created_by,request_key) VALUES($1,'TEST native anchors',$2,$3,$3,$4,$5,$6)`,[id,env.DINGTALK_CORP_ID,at,config.configurationId,root.actorId,randomUUID()]);
@@ -105,22 +111,21 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
    // source/order. Default downstream fixtures retain their labelled precondition.
    if(!options?.existingOrder){
    await identity.attachSource(designer,id,source.sourceId,randomUUID());
-   const development=DevelopmentDocumentSchema.parse({documentFormatVersion:2,sizeQuantities:[1],template:'上衣',quantity:1,sampleSize:'M',orderDate:null,returnDate:options?.developmentReturnDate??null,unit:'inch',sizes:['M'],measurements:[{name:'袖长',values:['6']}],interlining:'',placketInterlining:'',sewingThread:'',buttonholeThread:'',stitchDensity:'',washingIroning:'',packaging:'',formalSizes:'',casualSizes:'',mainLabel:false,mainLabelMethod:'',sizeLabel:false,careLabel:false,instructions:'',craft:'无',washing:'免洗',materials:[{materialId:randomUUID(),category:'主布',label:'主布',supplier:'TEST',name:'TEST真实主布',width:'150',weight:'200',composition:'棉',consumption:'1',color:'黑',specification:'TEST',quantity:'1',requiredThisRound:true,available:true,expectedDate:null}],files:[{attachmentId:photo,kind:'款图'}]});
+   const development=DevelopmentDocumentSchema.parse({documentFormatVersion:2,sizeQuantities:[1],template:'上衣',quantity:1,sampleSize:'M',orderDate:null,returnDate:options?.developmentReturnDate??null,unit:'inch',sizes:['M'],measurements:[{name:'袖长',values:['6']}],interlining:'',placketInterlining:'',sewingThread:'',buttonholeThread:'',stitchDensity:'',washingIroning:'',packaging:'',formalSizes:'',casualSizes:'',mainLabel:false,mainLabelMethod:'',sizeLabel:false,careLabel:false,instructions:'',craft:secondaryCraft,...(options?.craftSteps?{craftSteps:options.craftSteps}:{}),washing:'免洗',materials:[{materialId:randomUUID(),category:'主布',label:'主布',supplier:'TEST',name:'TEST真实主布',width:'150',weight:'200',composition:'棉',consumption:'1',color:'黑',specification:'TEST',quantity:'1',requiredThisRound:true,available:true,expectedDate:null},...(options?.accessory?[{materialId:randomUUID(),category:'辅料',label:'扣',name:'TEST纽扣',quantityUnit:'粒',part:'门襟',supplier:'TEST',width:'',weight:'',composition:'',quantity:'2',consumption:'1',color:'黑',specification:'TEST',requiredThisRound:true,available:true,expectedDate:null},{materialId:randomUUID(),category:'辅料',label:'款号唛',part:'领口',name:'TEST款号唛',quantityUnit:'枚',supplier:'TEST',width:'',weight:'',composition:'',quantity:'1',consumption:'1',color:'黑',specification:'TEST',requiredThisRound:true,available:true,expectedDate:null}]:[])],files:[{attachmentId:photo,kind:'款图'}]});
    const saved=await forms.save(designer,source.sourceId,{expectedVersion:0,document:development},randomUUID());await forms.publish(designer,source.sourceId,saved.version,randomUUID());
    // Development completion is a fixture precondition; the production path below uses native commands.
    await db.query("INSERT INTO digital_development_route_facts(fact_id,source_id,route_version,kind,payload,actor_id) VALUES($1,$2,1,'最终设计确认','{}',$3)",[randomUUID(),source.sourceId,designer.actorId]);
    }
    // This clock fixture performs a real warehouse preshrink action below; request it explicitly.
-   const current=await identity.read(primary,id),instructionDoc={...initialInstruction(),...(options?.accessory?{accessories:[{id:randomUUID(),group:'车缝' as const,garmentColors:'黑',materialColor:'黑',name:'TEST纽扣',category:'扣',part:'门襟',specification:'TEST',consumption:'1',remarks:''}]}:{}),styleName:'TEST产前',secondaryCraft,...(options?.craftSteps?{craftSteps:options.craftSteps}:{}),category:'上衣',date:beijingCalendarDate(businessNow()),preshrink:options?.preshrink??('需要预缩' as const),sizes:['M'],measurements:[{id:randomUUID(),name:'袖长',tolerance:'±1/4',method:'平量',values:['6']}],images:[{attachmentId:photo,kind:'款图' as const,description:'TEST'}]};
-   if(options?.existingOrder){
-    const original=(await forms.read(designer,source.sourceId)).document!;
-    instructionDoc.unit=original.unit;instructionDoc.sizes=[...original.sizes];instructionDoc.measurements=original.measurements.map(row=>({id:randomUUID(),name:row.name,tolerance:'',method:'',values:[...row.values]}));
-   }
-   const sourceMaterials=options?.adoptSourceMaterials?(await instruction.read(primary,id)).document:null;
-   await instruction.save(primary,id,{expectedVersion:0,orderVersion:current.version,sourceRound:1,document:sourceMaterials?{...instructionDoc,fabrics:sourceMaterials.fabrics,accessories:sourceMaterials.accessories}:instructionDoc},randomUUID());const readyBasis=await productionReadinessFixture(db,root,id,people['pattern-room-worker']!.actorId,people.warehouse!,sourceMaterials||options?.nativeFabric?{...(sourceMaterials?{leaveAccessoriesForReceipt:true}:{}),...options?.nativeFabric}:undefined);await options?.beforeInstructionPublish?.(id);await instruction.publish(primary,id,{expectedVersion:1,orderVersion:current.version,expectedReadinessRevision:readyBasis.revision},randomUUID());
+   const current=await identity.read(primary,id);
+   // Fixtures declare the actual production scope on the design, not via a later merchandiser edit.
+   const original=(await instruction.read(primary,id)).document;
+   const sourceMaterials=options?.adoptSourceMaterials?original:null;
+   await instruction.save(primary,id,{expectedVersion:0,orderVersion:current.version,sourceRound:1,document:{...original,styleName:'TEST产前',category:'上衣',date:beijingCalendarDate(businessNow()),preshrink:options?.preshrink??'需要预缩',images:[{attachmentId:photo,kind:'款图',description:'TEST'}]}},randomUUID());const readyBasis=await productionReadinessFixture(db,root,id,people['pattern-room-worker']!.actorId,people.warehouse!,sourceMaterials||options?.nativeFabric?{...(sourceMaterials?{leaveAccessoriesForReceipt:true}:{}),...options?.nativeFabric}:undefined);await options?.beforeInstructionPublish?.(id);await instruction.publish(primary,id,{expectedVersion:1,orderVersion:current.version,expectedReadinessRevision:readyBasis.revision},randomUUID());
    await bulk.dispatch(manager,id,{expectedVersion:0,patternWorkerId:people['pattern-room-worker']!.actorId,warehouseWorkerId:people.warehouse!.actorId,cuttingWorkerId:people['cutting-worker']!.actorId,deliverPattern:false},randomUUID());
-   const existingIe=options?.adoptSourceMaterials?{actor:ie,unitPrice:'5'}:undefined;
-   await customerQuotationFixture(db,root,id,undefined,designer,existingIe);
+   const existingIe=options?.adoptSourceMaterials||secondaryCraft!=='无'?{actor:ie,unitPrice:'5'}:undefined;
+   const craftQuote=secondaryCraft!=='无'?{maker:people['pattern-room-worker']!,approver:await bindFixtureCraftApprover({db,root,people,access},craftApproverId)}:undefined;
+   await customerQuotationFixture(db,root,id,undefined,designer,existingIe,craftQuote);
    const adoptedRows=existingIe?(await budget.read(primary,id)).document?.rows??[]:[];
    const budgetImage=await image(designer),budgetDoc=BudgetDocumentSchema.parse({fabricType:'梭织',productCategory:'上衣',date:beijingCalendarDate(businessNow()),currency:'人民币',monthSeries:'',rows:[...adoptedRows,...(options?.budgetRows??[])],freight:'0',cm:'5',salePrice:'20',outsourcingScope:'车缝',outsourcingUnitPrice:'5',imageAttachmentIds:[budgetImage]});
    await budget.save(designer,id,{expectedVersion:1,document:budgetDoc},randomUUID());await budget.publish(primary,id,2,randomUUID());

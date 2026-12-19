@@ -1,3 +1,4 @@
+import {reviewAddedPrintFixture} from '../helpers/review-added-print-fixture.js';
 import { releaseSqlUrl } from '../helpers/release-history.mjs';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
@@ -71,7 +72,15 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await f.db.query(requests.slice(0,boundary));
   // The old timeline schema is intentional, but its terminal-dispatch cases
   // still use the current original approval and contract generation service.
-  await f.db.query(await readFile(releaseSqlUrl('0316_sourcing_contract_generation_attempts.sql'),'utf8'));
+  // The positioning reader also uses the original pre-order snapshot table;
+  // keep the legacy source lifecycle and timeline configuration.
+  const preorder=await readFile(releaseSqlUrl('0303_workbench_preorder_publication.sql'),'utf8');
+  const view=preorder.indexOf('CREATE OR REPLACE VIEW digital_development_source_lifecycle');
+  if(view<0)throw Error('Missing original pre-order snapshot DDL');
+  await f.db.query(preorder.slice(0,view));
+  for(const ddl of ['0288_automatic_quotation_sources.sql','0289_special_craft_library.sql','0300_workbench_quotation_review.sql',
+   '0301_secondary_craft_quotation_approval.sql','0305_secondary_craft_decision_authority.sql',
+   '0316_sourcing_contract_generation_attempts.sql'])await f.db.query(await readFile(releaseSqlUrl(ddl),'utf8'));
   expect((await f.db.query("SELECT current_setting('is_superuser') AS superuser")).rows[0].superuser).toBe('off');
   scene=await f.scene('2026-11-09T08:00:00.000Z');
  });
@@ -391,7 +400,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(before[0].targets_json.find((node:{id:string})=>node.id==='warehouse_dispatch').start.at).toBeTruthy();
   await publish(300);
   const instruction=new ProductionInstructionService(f.db,true),current=await instruction.read(ready!.primary,ready!.id);
-  await instruction.save(ready!.primary,ready!.id,{expectedVersion:current.version,orderVersion:current.currentOrderVersion,sourceRound:current.sourceRound!,document:{...current.document,secondaryCraft:'印花',craftSteps:[{craftKind:'printing',sequence:1}]}},randomUUID());
+  await expect(instruction.save(ready!.primary,ready!.id,{expectedVersion:current.version,orderVersion:current.currentOrderVersion,sourceRound:current.sourceRound!,document:{...current.document,secondaryCraft:'印花',craftSteps:[{craftKind:'printing',sequence:1}]}},randomUUID())).rejects.toThrow('工艺须沿用');
+  await reviewAddedPrintFixture(f,instruction,ready!.id,ready!.sourceId,f.people['sample-designer']!,ready!.primary);
   const basis=await productionReadinessFixture(f.db,f.root,ready!.id,f.people['pattern-room-worker']!.actorId,f.people.warehouse!);
   const draft=await instruction.read(ready!.primary,ready!.id);
   await instruction.publish(ready!.primary,ready!.id,{expectedVersion:draft.version,orderVersion:draft.currentOrderVersion,expectedReadinessRevision:basis.revision},randomUUID());

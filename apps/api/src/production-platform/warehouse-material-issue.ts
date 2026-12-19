@@ -123,3 +123,9 @@ export function materialIssueOptions(state:ProductionReadinessState,active:Activ
  }
  return result;
 }
+
+// Detail links and list rows have the same audience. Receipt allocations,
+// procurement fingerprints and supplier approvals remain in the ledger.
+export function materialIssueSummary(payload:MaterialIssueEvent['payload']){
+ return {note:payload.note,items:payload.items.map(({materialId,name,quantity,unit})=>({materialId,name,quantity,unit}))};
+}

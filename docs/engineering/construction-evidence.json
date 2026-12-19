@@ -1,149 +1,223 @@
 {
   "version": 1,
-  "base": "4e7efd687e184401581a3cb6872d6bb9a605a8af",
-  "sourceFingerprint": "5f4ae9d0cc18d0e008863348eb7560ce35934ea57055ed66b079cad5d26a2f8d",
+  "base": "799e684ea6b79a2e4b30395c276c9358df4a14ac",
+  "sourceFingerprint": "8008ee7d85ffed747abd76d2c981b49c55860febb0d8d795ba9abf46b6a6f306",
   "risk": "full",
   "checks": [
     {
-      "id": "final",
+      "id": "unit3",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/g3/final.json",
-      "testedHead": "ef80145cd52041b49fb26a93297952ae15cb5970",
-      "sourceFingerprint": "5f4ae9d0cc18d0e008863348eb7560ce35934ea57055ed66b079cad5d26a2f8d",
-      "cwd": "/workspace/p9/g3/src",
-      "startedAt": "2026-12-19T12:39:04.363Z",
-      "endedAt": "2026-12-19T12:42:22.370Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/instruction-source-review.test.ts tests/unit/instruction-recovery-state.test.ts tests/unit/warehouse-material-balance.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s01/unit3.json",
+      "testedHead": "881011240532f3dd651e59073317437bfa8865f1",
+      "sourceFingerprint": "8008ee7d85ffed747abd76d2c981b49c55860febb0d8d795ba9abf46b6a6f306",
+      "cwd": "/workspace/v2/src",
+      "startedAt": "2026-12-19T19:44:23.661Z",
+      "endedAt": "2026-12-19T19:44:25.968Z",
       "exitCode": 0,
-      "passed": 14,
+      "passed": 46,
       "failed": 0,
       "skipped": 0,
-      "log": "/workspace/p9/g3/final.log",
-      "logSha256": "06238dcbf69a661cafbb7cde1461cbeb5d718b167b98f612c7a718859bf15a8c",
+      "log": "/workspace/v2/s01/unit3.log",
+      "logSha256": "8129ae7db79345e93335e7b34931a337767992e5cc1238f94baf5f34ab5ae29f",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "5217c3d8807c1da61424884f9919c2996d8290e4bcc0845436ae9d603b4a5f85"
+          "sha256": "c5bfae4835406149202747669007ad2236c497b2fc8af2a3f70fced441a81d83"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。隔离真实跟单和原制单入口，系统核对稿、发布后工厂版、单表与内部附表分别用 Chromium 生成 PDF。 原入口移除最后一处款图位置，保存后使用同一正式输出组件核对原图仍在且只出现一次，并验证浏览器核对稿图片可解码。 本组依照原顺序执行全部制单浏览器场景。提醒逐条从真实页面确认，仍校验真实重载恢复原字符串、手动保存前无写入、保存后仅写一次。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。核对制单来源、恢复和原仓库发料余额。"
     },
     {
-      "id": "unit",
+      "id": "receipt3",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/erp-document-semantics.test.ts tests/unit/instruction-source-review.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/g3/unit.json",
-      "testedHead": "fd0ea5d61948ce10c95f67dcef2b4bee1646d667",
-      "sourceFingerprint": "ce2fd49f070c5a2829f508256bfa4492b66551418c2843d540c1116829e508f3",
-      "cwd": "/workspace/p9/g3/src",
-      "startedAt": "2026-12-19T11:50:54.233Z",
-      "endedAt": "2026-12-19T11:50:56.581Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/instruction-command-receipt.test.ts tests/unit/instruction-production-fields.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s01/receipt3.json",
+      "testedHead": "881011240532f3dd651e59073317437bfa8865f1",
+      "sourceFingerprint": "8008ee7d85ffed747abd76d2c981b49c55860febb0d8d795ba9abf46b6a6f306",
+      "cwd": "/workspace/v2/src",
+      "startedAt": "2026-12-19T19:44:30.272Z",
+      "endedAt": "2026-12-19T19:44:31.794Z",
       "exitCode": 0,
-      "passed": 20,
+      "passed": 11,
       "failed": 0,
       "skipped": 0,
-      "log": "/workspace/p9/g3/unit.log",
-      "logSha256": "6a3f3f6497f07e7c437e45eb4a3144205c389701c58198b722f5a9b379607b10",
+      "log": "/workspace/v2/s01/receipt3.log",
+      "logSha256": "ced19ca58dedece11ae15b9017f453ce2c0dd662a18ca3b81da56db50b6825e7",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "791408c5fc05d3ab3b580849f38a012885d1d320662a4988510997efa20e03a5"
+          "sha256": "05cec5664bbf0848152eb10fa4cce8f637552b30bb6493ecdf8ceb469d525adb"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。旧版打印和原图位置、发布及冲突校验，历史核对图片保护。",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "scripts",
-        "tests/helpers",
-        "tests/acceptance",
-        "tests/fixtures",
-        "tests/unit",
-        "package.json",
-        "package-lock.json",
-        "vitest.config.ts",
-        "vitest.business-chain.config.ts"
-      ],
-      "inputFingerprint": "4098991860182a474dc8820da210b2e9bc76499bafbb6a89158f2b9c82835423"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。采用后的技术数据与回执、保护字段、已授权大货特殊项。"
     },
     {
-      "id": "boundary",
+      "id": "finalroles",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/digital-task-read-boundary.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/g3/boundary.json",
-      "testedHead": "face903e0dac09ed5a182acb16d777a9a4bf430c",
-      "sourceFingerprint": "d948c4e127fb91820b395df438c5bfcb888f6af4c3879e12bc90aeac2d5a8f2a",
-      "cwd": "/workspace/p9/g3/src",
-      "startedAt": "2026-12-19T11:45:31.857Z",
-      "endedAt": "2026-12-19T11:45:36.046Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/business-anchors-clock-postgres.test.ts tests/integration/qc-progress-retirement-postgres.test.ts tests/integration/production-readiness-postgres.test.ts -t past\\ /\\ 印花:\\ budget\\|honors\\ real\\ readonly-member\\ policy\\|uses\\ the\\ published\\ zipper\\ consumption\\|allows\\ drafts\\ before\\ final\\ prerequisites --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s01/finalroles.json",
+      "testedHead": "881011240532f3dd651e59073317437bfa8865f1",
+      "sourceFingerprint": "8008ee7d85ffed747abd76d2c981b49c55860febb0d8d795ba9abf46b6a6f306",
+      "cwd": "/workspace/v2/src",
+      "startedAt": "2026-12-19T19:43:41.861Z",
+      "endedAt": "2026-12-19T19:44:18.210Z",
       "exitCode": 0,
-      "passed": 26,
+      "passed": 5,
       "failed": 0,
-      "skipped": 0,
-      "log": "/workspace/p9/g3/boundary.log",
-      "logSha256": "e8ebe9bb11592e33a4b97709eeba609277802f2cc77e40fa99cfd624f35c9abd",
+      "skipped": 110,
+      "log": "/workspace/v2/s01/finalroles.log",
+      "logSha256": "d7886c450d67c6c1d5885c8b0745ea6f7a4ba14f1a04445321369d12ee00b8bc",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "d1c512443a6eea0621f2b4e9839591953273dc8410f88e4e77c34b8dd0bfd77f"
+          "sha256": "d6febdb086525d483f32e012807abee5a3e62bb8ce57c93edca593b1b3e80de9"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。纸样和仓管附件权限。原模拟库须准确匹配制单发布版本的版式查询，非编辑角色只有版式、没有内部附表。原下载与拒绝断言不改。",
-      "inputPaths": [
-        "apps/api",
-        "packages",
-        "scripts",
-        "tests/helpers",
-        "tests/unit/digital-task-read-boundary.test.ts",
-        "package.json",
-        "package-lock.json",
-        "vitest.config.ts"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。同一 PG 实例下的独立测试库，分别核实旧拉链空值、越权写入、改备注与替换材料、质检绑定及工艺审批时钟。"
+    },
+    {
+      "id": "roles3",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts tests/integration/special-craft-native-postgres.test.ts -t S01\\ keeps\\|S01\\ preserves\\|assigns\\ and\\ completes\\ multiple\\ distinct\\ special --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s01/roles3.json",
+      "testedHead": "881011240532f3dd651e59073317437bfa8865f1",
+      "sourceFingerprint": "8008ee7d85ffed747abd76d2c981b49c55860febb0d8d795ba9abf46b6a6f306",
+      "cwd": "/workspace/v2/src",
+      "startedAt": "2026-12-19T19:44:25.977Z",
+      "endedAt": "2026-12-19T19:45:32.291Z",
+      "exitCode": 0,
+      "passed": 3,
+      "failed": 0,
+      "skipped": 20,
+      "log": "/workspace/v2/s01/roles3.log",
+      "logSha256": "1bee0d7faaba682036a569a690e73b695053bc3bbb4a77824e87c7e6ed77fc16",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "a331bf5869186ebb7e2ec059f6a35ca4cda952e079770639650cb274d84cf6af"
+        }
       ],
-      "inputFingerprint": "fc6bbc0dfc18df44238f0e0a690bf84d36d8b17f9e967e22d379bb946e37487e"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。隔离 PostgreSQL 和原 Chromium 页面，制单、特殊工艺追加及技术尺寸。"
+    },
+    {
+      "id": "original3",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t fixed\\\\\\ timeline\\\\\\ choices\\\\\\ through\\\\\\ the\\\\\\ original\\\\\\ production\\\\\\ App\\\\\\ and\\\\\\ AuthService\\\\\\ saves\\\\\\ the\\\\\\ actual\\\\\\ chosen\\\\\\ craft\\\\\\ order\\\\\\ as\\\\\\ a\\\\\\ native\\\\\\ draft\\\\\\ and\\\\\\ restores\\\\\\ it\\\\\\ at1165px\\|C2\\\\\\ G2\\\\\\ numbered\\\\\\ preorder\\\\\\ native\\\\\\ entry\\\\\\ resumes\\\\\\ an\\\\\\ unnumbered\\\\\\ draft\\,\\\\\\ recovers\\\\\\ preorder\\\\\\ publication\\\\\\ and\\\\\\ formally\\\\\\ confirms\\\\\\ the\\\\\\ same\\\\\\ numbered\\\\\\ source\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ converts\\\\\\ the\\\\\\ original\\\\\\ preorder\\\\\\ in\\\\\\ the\\\\\\ wizard\\\\\\ and\\\\\\ keeps\\\\\\ its\\\\\\ handover\\,\\\\\\ procurement\\,\\\\\\ attachments\\\\\\ and\\\\\\ time\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ lets\\\\\\ the\\\\\\ actual\\\\\\ merchandiser\\\\\\ enter\\\\\\ from\\\\\\ My\\\\\\ Tasks\\,\\\\\\ save\\\\\\ real\\\\\\ procurement\\\\\\ and\\\\\\ keep\\\\\\ the\\\\\\ draft\\\\\\ unpublished\\\\\\ and\\\\\\ untimed --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s01/original3.json",
+      "testedHead": "881011240532f3dd651e59073317437bfa8865f1",
+      "sourceFingerprint": "8008ee7d85ffed747abd76d2c981b49c55860febb0d8d795ba9abf46b6a6f306",
+      "cwd": "/workspace/v2/src",
+      "startedAt": "2026-12-19T19:45:54.672Z",
+      "endedAt": "2026-12-19T19:47:43.794Z",
+      "exitCode": 0,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 67,
+      "log": "/workspace/v2/s01/original3.log",
+      "logSha256": "c185bf5c693dd3dd6a02958af09431bce8318885b39c7613ac44c0b5553a9d7e",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "c49cb4e82fe7a6d428dcc196d150090042545e3a9965a4e3297efe1b9e4d86e7"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。当前提交按正式规则映射的四项原生页面交接。"
     }
   ],
   "rules": [
     {
-      "rule": "保留历史原版式。新版本按冻结资料输出 A4，可整套或单表打印，内部附表单选。新表定位图跟随对应表单，旧核对图仍限内部。",
-      "source": "Eric 批准 PR09-G3 统一工厂制单打印与 PDF，保留历史、不泄露客户交期。",
+      "rule": "主跟单保留说明、展示分组、图片和行序，不得增换面辅料、工艺、单耗和有效技术尺寸。制单采用原技术资料，发料核对原需求和实收批次，历史查询与列表同范围。",
+      "source": "Eric 批准达兴 0246 整批 V2 施工，S01、V01–03、P01–02。跟单只可排版、补说明，厂用技术尺寸和原采购范围受保护，历史按原依据续办。",
       "reads": [
-        "apps/web/src/production-instruction-print.tsx",
-        "apps/web/src/factory-annex.tsx",
-        "apps/web/src/instruction-merge.ts",
-        "apps/web/src/production-instruction.css"
+        "apps/api/src/production-platform/production-readiness-service.ts",
+        "apps/api/src/production-platform/warehouse-receipt-projection.ts",
+        "apps/api/src/production-platform/warehouse-issue-allocation.ts",
+        "apps/api/src/production-platform/production-readiness-repository.ts",
+        "apps/web/src/factory-instruction-preview.tsx",
+        "apps/web/src/bulk-materials-panel.tsx",
+        "apps/web/src/instruction-merge.ts"
       ],
       "oldTests": [
-        "tests/unit/erp-document-semantics.test.ts",
-        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
         "tests/unit/instruction-source-review.test.ts",
-        "tests/unit/digital-task-read-boundary.test.ts"
+        "tests/unit/instruction-recovery-state.test.ts",
+        "tests/unit/warehouse-material-balance.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
+        "tests/integration/special-craft-native-postgres.test.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
-      "initialization": "隔离数据库、原登录与原制单命令，合成款图和项目，核对新旧文件。",
-      "expectation": "同一订单原始发布版和客户日期变更后的对外整套不泄露客户日期或内部通讯录，尺寸表、内部表可分别打印。原栏目及历史查询不受影响。",
-      "dateAndPermission": "打印不改审批、角色、交期或订单数据。附表沿用原可见性。",
+      "initialization": "隔离 PG16 真实迁移，原角色签名的 Chromium 与系统命令，合成款图、技术成果、采购及收货。历史直下与来源单分开准备。无共享站操作。",
+      "expectation": "同单备注与行序可存，改技术尺寸、工艺和新增无来源材料拒绝，A4 原值不变。改备注后原 500 米批次不丢，收货前不可发，收后按真实批次发。独立原始历史入口不多返回内部批次信息。",
+      "dateAndPermission": "主跟单、设计师、仓库、旧直下管理交接按岗位核验，保留有据的独立大货特殊工艺。仅补正式单交接来源，不改时钟、审批、金额、旧账或迁移。",
       "writes": [
+        "apps/api/src/production-platform/bulk-preparation-service.ts",
+        "apps/api/src/production-platform/instruction-production-fields.ts",
+        "apps/api/src/production-platform/order-document-history.ts",
+        "apps/api/src/production-platform/preparation-material-repository.ts",
         "apps/api/src/production-platform/production-instruction-service.ts",
-        "apps/web/src/factory-instruction-editor.css",
+        "apps/api/src/production-platform/warehouse-instruction-demand.ts",
+        "apps/api/src/production-platform/warehouse-material-issue.ts",
+        "apps/web/src/command-receipt-content.ts",
         "apps/web/src/factory-instruction-editor.tsx",
         "apps/web/src/factory-instruction-grid.tsx",
-        "apps/web/src/factory-instruction-preview.css",
-        "apps/web/src/factory-instruction-preview.tsx",
-        "apps/web/src/instruction-recovery-state.ts",
+        "apps/web/src/independent-craft-field.tsx",
+        "apps/web/src/instruction-source-review.tsx",
         "apps/web/src/production-instruction-panel.tsx",
         "packages/contracts/src/production-instruction.ts",
+        "tests/helpers/bulk-preparation-fixture.ts",
+        "tests/helpers/business-anchor-fixture.ts",
+        "tests/helpers/current-task-plan-fixture.ts",
+        "tests/helpers/customer-quotation-fixture.ts",
+        "tests/helpers/development-technical-fixture.ts",
+        "tests/helpers/order-time-rewash-fixture.ts",
+        "tests/helpers/production-instruction-fixture.ts",
+        "tests/helpers/production-readiness-fixture.ts",
+        "tests/helpers/review-added-print-fixture.ts",
+        "tests/helpers/secondary-craft-approval-fixture.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/integration/fixed-timeline-postgres.test.ts",
         "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
-        "tests/unit/digital-task-read-boundary.test.ts",
-        "tests/unit/erp-document-semantics.test.ts"
+        "tests/integration/journey-page-native-browser-postgres.test.ts",
+        "tests/integration/m01-production-statistics-postgres.test.ts",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/integration/special-craft-native-postgres.test.ts",
+        "tests/unit/instruction-command-receipt.test.ts",
+        "tests/unit/instruction-production-fields.test.ts"
       ],
       "checks": [
-        "final",
-        "unit",
-        "boundary"
+        "unit3",
+        "receipt3",
+        "finalroles",
+        "roles3",
+        "original3"
       ],
       "newTests": [
+        "tests/helpers/bulk-preparation-fixture.ts",
+        "tests/helpers/business-anchor-fixture.ts",
+        "tests/helpers/current-task-plan-fixture.ts",
+        "tests/helpers/customer-quotation-fixture.ts",
+        "tests/helpers/development-technical-fixture.ts",
+        "tests/helpers/order-time-rewash-fixture.ts",
+        "tests/helpers/production-instruction-fixture.ts",
+        "tests/helpers/production-readiness-fixture.ts",
+        "tests/helpers/review-added-print-fixture.ts",
+        "tests/helpers/secondary-craft-approval-fixture.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/integration/fixed-timeline-postgres.test.ts",
         "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
-        "tests/unit/digital-task-read-boundary.test.ts",
-        "tests/unit/erp-document-semantics.test.ts"
+        "tests/integration/journey-page-native-browser-postgres.test.ts",
+        "tests/integration/m01-production-statistics-postgres.test.ts",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/integration/special-craft-native-postgres.test.ts",
+        "tests/unit/instruction-command-receipt.test.ts",
+        "tests/unit/instruction-production-fields.test.ts"
       ]
     }
   ]
