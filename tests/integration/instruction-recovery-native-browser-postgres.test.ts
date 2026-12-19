@@ -50,6 +50,17 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await route.fulfill({status:200,contentType:f.storage.objects.get(key)!.mimeType,body:Buffer.from(f.storage.objectBytes.get(key)!)});
    });
  };
+ // A render can precede the asynchronous signed-attachment GET. Closing
+ // the iframe at that point cancels a route while it is being fulfilled.
+ const decodePublishedPreview=async(page:Page)=>{
+  const images=page.frameLocator('iframe[title="工厂制单正式稿"]').locator('section[data-name="主单"] img');
+  await images.first().waitFor({state:'attached'});
+  const widths=await images.evaluateAll(nodes=>Promise.all(nodes.map(async node=>{
+   const image=node as HTMLImageElement;await image.decode();return image.naturalWidth;
+  })));
+  expect(widths.length).toBeGreaterThan(0);
+  expect(widths.every(width=>width>0)).toBe(true);
+ };
  it('09-G2 reads the approved PO split in the tenth sheet and keeps the original release independent',async()=>{
   const fixture=await prepare(),{before,service,orderId,scene}=fixture;
   const actor=before.order.primaryMerchandiserId!;
@@ -246,8 +257,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect(await body.innerText()).not.toMatch(/客户交期|客户到仓日|合同交付期|2027-03-01|核对稿/);
     const copy=await context.newPage();
     try{
-     await copy.goto(h.base+'/ui/digital-production?instruction='+orderId);
-     await copy.setContent(html);
+     // Print the actual iframe document in the authenticated origin. Do
+     // not start a second app and tear it down during a signed image fetch.
+     const paper=h.base+'/TEST-print-document.html';
+     await copy.route(paper,route=>route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
+     await copy.goto(paper);
      await copy.evaluate(async()=>Promise.all(Array.from(document.images).map(image=>image.decode())));
      await copy.pdf({path:join(h.evidence,'g3-'+name+'.pdf'),preferCSSPageSize:true});
     }finally{await copy.close();}
@@ -262,10 +276,13 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await section.count()).toBe(1);expect(await section.innerText()).toContain('内部用表');
    await save('internal');
    await choose.selectOption('对外整套');
+   await decodePublishedPreview(page);
    expect(await frame.locator('body').innerText()).not.toContain('工厂通讯录');
    await dialog.getByRole('button',{name:'关闭'}).click();
    await page.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
    expect(await choose.inputValue()).toBe('对外整套');
+   await decodePublishedPreview(page);
+   await dialog.getByRole('button',{name:'关闭'}).click();
   }finally{await context.unrouteAll({behavior:'wait'});await context.close();}
  });
  it('09-G1 keeps approved customer PO changes internal across both print formats, and rejects stale source writes without a side effect',async()=>{
@@ -330,6 +347,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await open.click();
    expect(await page.locator('.factory-order').innerText()).not.toContain('2027-03-01');
    await page.locator('.factory-book').getByRole('button',{name:'打印本表 / 保存 PDF'}).click();
+   await decodePublishedPreview(page);
    const preview=await page.frameLocator('iframe[title="工厂制单正式稿"]').locator('body').innerText();
    expect(preview).toContain('工厂交期');
    expect(preview).not.toMatch(/客户交期|合同交付期|2027-03-01|2027-03-05/);

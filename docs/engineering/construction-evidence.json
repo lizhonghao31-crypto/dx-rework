@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "4e7efd687e184401581a3cb6872d6bb9a605a8af",
-  "sourceFingerprint": "ce2fd49f070c5a2829f508256bfa4492b66551418c2843d540c1116829e508f3",
+  "sourceFingerprint": "f27feb8e740493a085f4790a200dcfc03cb1eb0822fa463794e1cb1db3c78ee2",
   "risk": "full",
   "checks": [
     {
@@ -9,21 +9,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts -t 09-G3\\|09-G1\\|edits\\ the\\ factory --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/g3/final.json",
-      "testedHead": "fd0ea5d61948ce10c95f67dcef2b4bee1646d667",
-      "sourceFingerprint": "ce2fd49f070c5a2829f508256bfa4492b66551418c2843d540c1116829e508f3",
+      "testedHead": "74ca497465fdc37dbd2456d27e36b44e56155d85",
+      "sourceFingerprint": "f27feb8e740493a085f4790a200dcfc03cb1eb0822fa463794e1cb1db3c78ee2",
       "cwd": "/workspace/p9/g3/src",
-      "startedAt": "2026-12-19T11:50:56.588Z",
-      "endedAt": "2026-12-19T11:52:05.892Z",
+      "startedAt": "2026-12-19T12:11:57.783Z",
+      "endedAt": "2026-12-19T12:12:57.190Z",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
       "skipped": 10,
       "log": "/workspace/p9/g3/final.log",
-      "logSha256": "77cf7052df085c9db39998aac1a479cd5bf2ec43b323d8ad68e1d46751bfa3ff",
+      "logSha256": "fbf69a1913d028aab5d50a6a648bf4c015af3f2a8ef82ed08d4ccbc53a6f0267",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "da3ef9161797bdf3e58b1420945d2d2095fe3d6c4b5244c093fb7748da975c49"
+          "sha256": "92918caf7cd7b6ddb49a576c3effae80418c3d15f77b4b14f5f5829d6e43b66b"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。隔离真实跟单和原制单入口，系统核对稿、发布后工厂版、单表与内部附表分别用 Chromium 生成 PDF。 原入口移除最后一处款图位置，保存后使用同一正式输出组件核对原图仍在且只出现一次，并验证浏览器核对稿图片可解码。"
@@ -50,7 +50,21 @@
           "sha256": "791408c5fc05d3ab3b580849f38a012885d1d320662a4988510997efa20e03a5"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。旧版打印和原图位置、发布及冲突校验，历史核对图片保护。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。旧版打印和原图位置、发布及冲突校验，历史核对图片保护。",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "scripts",
+        "tests/helpers",
+        "tests/acceptance",
+        "tests/fixtures",
+        "tests/unit",
+        "package.json",
+        "package-lock.json",
+        "vitest.config.ts",
+        "vitest.business-chain.config.ts"
+      ],
+      "inputFingerprint": "4098991860182a474dc8820da210b2e9bc76499bafbb6a89158f2b9c82835423"
     },
     {
       "id": "boundary",
