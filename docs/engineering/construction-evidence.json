@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "4de505ca3ba610c498a55be883c36f9691abcc72",
-  "sourceFingerprint": "84fc0ff768740af562b93fe551e169024e7e4ad282bab972877cea006fa520c7",
+  "sourceFingerprint": "e5b5bb9cdd1c6c9930a327cb73cf26371632b21686111551d9a5d1ed0e6d7803",
   "risk": "full",
   "checks": [
     {
@@ -26,65 +26,65 @@
           "sha256": "e307c0d20fa1765c8381b82758e53043ea0dcfe8ddfd6607713c8537dabe754f"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。报价原单输入与精度、确认与草稿回执、价格依据、计价单位、旧版展示和 IE 预算条件。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。报价原单输入与精度、确认与草稿回执、价格依据、计价单位、旧版展示和 IE 预算条件。",
+      "inputPaths": [
+        "apps/web",
+        "packages",
+        "tests/unit",
+        "tests/helpers",
+        "package.json",
+        "package-lock.json",
+        "vitest.config.ts"
+      ],
+      "inputFingerprint": "4e3d99c51ed8490f517794a7dd317fac3566c66b7ac702dbdc911f0c847c22bd"
     },
     {
       "id": "materials",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-technical-postgres.test.ts -t commercial\\ unit\\|authorized\\ quantity\\ submitted\\|PR03\\ assembles\\|PR03\\ rejects\\ cross-source\\|PR03\\ follows\\ saved\\ source\\|quotation\\ dependencies\\ preserve --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/qfix/materials.json",
-      "testedHead": "e0c9585ef0f7c550de1b81c087c665170e489697",
-      "sourceFingerprint": "663d05d7f213b4e35db2b8317a66255c80164d36797b693ed698ded4bcd7e037",
+      "testedHead": "52f792d0782ad2602d88bb1e5c199daf2e12af6a",
+      "sourceFingerprint": "e5b5bb9cdd1c6c9930a327cb73cf26371632b21686111551d9a5d1ed0e6d7803",
       "cwd": "/workspace/p9/qfix/src",
-      "startedAt": "2026-12-19T06:13:31.341Z",
-      "endedAt": "2026-12-19T06:14:11.105Z",
+      "startedAt": "2026-12-19T06:20:33.541Z",
+      "endedAt": "2026-12-19T06:21:19.895Z",
       "exitCode": 0,
       "passed": 8,
       "failed": 0,
       "skipped": 54,
       "log": "/workspace/p9/qfix/materials.log",
-      "logSha256": "1f2713cfbe500d567e2a1e2cc0db30085c98135547193e7a6eb7c91aae87ea0f",
+      "logSha256": "5e77017c9b4a1ef198e579436cb57b9611fd562d348be325121dfca8c83f7577",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "5e10ad1d447b45cb357ba4517bfc5180f4752ad5e23369eff5f2a184e8a4249b"
+          "sha256": "726b0e65744279242dde07a6a7600ae5ab7fca39dd5df91ca3bfda378ddc1275"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。自动报价对照原技术材料、目录参考价与实际取价、零价、原补正及已确认预算、IE 与工艺、漏填单位和用量、并发补正拒绝。已转正订单和原来源两入口均验证设计师不能写材料价。",
-      "inputPaths": [
-        "apps/api",
-        "packages",
-        "tests/helpers",
-        "tests/integration/development-technical-postgres.test.ts",
-        "package.json",
-        "package-lock.json",
-        "vitest.business-chain.config.ts"
-      ],
-      "inputFingerprint": "ad07514bb350b025f9921752f382ab008b19c42ccf84269c22d489abdf696dec"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。自动报价对照原技术材料、目录参考价与实际取价、零价、原补正及已确认预算、IE 与工艺、漏填单位和用量、并发补正拒绝。已转正订单和原来源两入口均验证设计师不能写材料价。 旧自动辅料价格退回只保留原历史，同单 IE 退回继续阻断，原 IE 重报、设计复核后确认一次，原退回无伪造解决。"
     },
     {
       "id": "display",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts -t edits\\ original\\ source\\ prices\\|opens\\ exact\\ saved\\ quotation\\|supplements\\ a\\ published\\ material\\ unit\\|09-D\\ uses\\ net\\|Acceptance\\ R6\\ carries --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/qfix/display.json",
-      "testedHead": "362c7fbf7836083405f3638efa56643239b8fe4b",
-      "sourceFingerprint": "84fc0ff768740af562b93fe551e169024e7e4ad282bab972877cea006fa520c7",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts -t edits\\ original\\ source\\ prices\\|supplements\\ a\\ published\\ material\\ unit\\|opens\\ exact\\ saved\\ quotation\\|09-D\\ uses\\ net\\|keeps\\ jointly\\ enabled\\ R4 --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/qfix/display.json",
+      "testedHead": "52f792d0782ad2602d88bb1e5c199daf2e12af6a",
+      "sourceFingerprint": "e5b5bb9cdd1c6c9930a327cb73cf26371632b21686111551d9a5d1ed0e6d7803",
       "cwd": "/workspace/p9/qfix/src",
-      "startedAt": "2026-12-19T06:15:22.557Z",
-      "endedAt": "2026-12-19T06:16:50.247Z",
+      "startedAt": "2026-12-19T06:20:33.541Z",
+      "endedAt": "2026-12-19T06:22:06.976Z",
       "exitCode": 0,
       "passed": 5,
       "failed": 0,
       "skipped": 12,
       "log": "/workspace/p9/qfix/display.log",
-      "logSha256": "a2c2da03570d83145fd7cd9d8bf71c5b24bf4e9af2fa1dc06ebda389491b88ea",
+      "logSha256": "84ea99c3247e22b8d49a31f8fb280e8e0d8cd68bcc19b85d6c51db8295119ece",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "5df9b05ae862289239a707ffd663afc0c9d1e229abaf2ce0065e2ce6e56f025e"
+          "sha256": "326c9dd94ed298b0d1a19918e6f2cdc9c9b4fce0718ddb3878abe6352d744b61"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原设计师从开发材料输入主布 20 元，发布后验证报价表和独立报价入口、同版接口拒绝越权，IE 填价和技术用量。确认、修改、取消、查历史、原键重试、跟单两 PO 预算重新采用。实际检查 390 和 1165 宽度。旧分派主布、配布、辅料保留原价并拒绝设计师报价覆盖，单位补正、撤权、回执丢失。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原设计师从开发材料输入主布 20 元，发布后验证报价表和独立报价入口、同版接口拒绝越权，IE 填价和技术用量。确认、修改、取消、查历史、原键重试、跟单两 PO 预算重新采用。实际检查 390 和 1165 宽度。旧分派主布、配布、辅料保留原价并拒绝设计师报价覆盖，单位补正、撤权、回执丢失。 保留旧手工报价价格、用量退回与价格预览。"
     }
   ],
   "rules": [
