@@ -1,71 +1,104 @@
 {
   "version": 1,
-  "base": "522d16e836b1c29f274881fbff4b872d6d105250",
-  "sourceFingerprint": "c11fa06e78c85d8b48463924d6b61a1693f2887ad5beeafd12fa4e3d33e76f35",
+  "base": "261eae74eed233c1cedcc0e866cbf2c196c6bc86",
+  "sourceFingerprint": "ac95b9da6517168b7a869750d1da83dadfa315010dbc3fc1c4b1c939f71568a4",
   "risk": "full",
   "checks": [
     {
-      "id": "both",
+      "id": "unit",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts -t 09-E\\  --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/qe/both.json",
-      "testedHead": "3338ba90ec97a8787b44d87e0ed22dcace3fc2ab",
-      "sourceFingerprint": "c11fa06e78c85d8b48463924d6b61a1693f2887ad5beeafd12fa4e3d33e76f35",
-      "cwd": "/workspace/p9/qe/src",
-      "startedAt": "2026-12-19T07:16:39.862Z",
-      "endedAt": "2026-12-19T07:17:09.007Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/erp-document-semantics.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/g1/unit.json",
+      "testedHead": "261eae74eed233c1cedcc0e866cbf2c196c6bc86",
+      "sourceFingerprint": "ac95b9da6517168b7a869750d1da83dadfa315010dbc3fc1c4b1c939f71568a4",
+      "cwd": "/workspace/p9/g1/src",
+      "startedAt": "2026-12-19T09:08:13.172Z",
+      "endedAt": "2026-12-19T09:08:14.071Z",
       "exitCode": 0,
-      "passed": 2,
+      "passed": 3,
       "failed": 0,
-      "skipped": 17,
-      "log": "/workspace/p9/qe/both.log",
-      "logSha256": "1617c45e0aad90354f23449744bb1c54f6e629dc0d041590febc7f7ce54271d9",
+      "skipped": 0,
+      "log": "/workspace/p9/g1/unit.log",
+      "logSha256": "433fc9a6216ad3448ab2d5166645a3ed433fdbf371a5f6e659fca1bd78e09891",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "db272c0861844fc4fe91cdea3ffcab419b1fbcd9c0ce2f00a44f3dc13816c3c3"
+          "sha256": "b9ba5cda6af8a0f777a0140208ae3dfd177d57e5d2e50afa5492ae4f1d70a393"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。09-E 新增两例，历史材料价退回保留审计，通过真实跟单浏览器发布并发起双 PO 外发，原生产管理读回两笔 15.80，合计 205.40，只有一条选厂待办，另有事务回滚验证真实用量和 IE 退回仍拦。原档案与协作页同读岗位价 v3，开发价 0.20、旧记录 0.35，另核主布配布辅料及 IE 指派。仅按名字选新用例，同文件另 17 例未选。隔离工作树测后按同一源码指纹提交。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。选定历史快照仅显示工厂交期，旧字段不回退，原图片限制不变。"
+    },
+    {
+      "id": "privacy",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts tests/integration/production-readiness-postgres.test.ts -t 09-G1\\|final-ready\\ 24h\\ clocks --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/g1/privacy.json",
+      "testedHead": "261eae74eed233c1cedcc0e866cbf2c196c6bc86",
+      "sourceFingerprint": "ac95b9da6517168b7a869750d1da83dadfa315010dbc3fc1c4b1c939f71568a4",
+      "cwd": "/workspace/p9/g1/src",
+      "startedAt": "2026-12-19T09:07:56.138Z",
+      "endedAt": "2026-12-19T09:08:38.874Z",
+      "exitCode": 0,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 85,
+      "log": "/workspace/p9/g1/privacy.log",
+      "logSha256": "ef08a98a14b4c531203e1100cfdb0a1dc9309bfbedbbdfec6dde44ee4c43aa01",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "50de90d64cc0e1d267503361d27a1273fb953fe393b321f8fbef1e159787ac17"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原跟单真实浏览器与 PostgreSQL 实办，核客户交期审批前后原单、历史正式打印、工厂核对稿、过期保存和发布拒绝。原产前发布到看板，旧交付记录可查。按名称选取受影响两例。"
     }
   ],
   "rules": [
     {
-      "rule": "自动材料的已停用单价退回不再阻挡客户确认后的预算和外发，保留原记录、正常退回与人工报价。协作页与原档案同源显示价格依据。",
-      "source": "Eric 在 Work 批准 PR09-E 一张 PR，追加 #1265 现场 07 的来源及说明调整。仅临时整合分支，按 docs/requirements/customer-quotation-budget-v1.md 与 platform-permission-golden-source-v1.0.md 保持价格版本、旧单及权限。",
+      "rule": "制单对工厂输出只显示工厂交期，跟单内部继续管理客户交期，取消额外对外交付登记和缺件提示。",
+      "source": "Eric 批准 09-G1，客户交期不对外，跟单不必点已交付。沿用原制单、订单管理与平台权限规则。",
       "reads": [
-        "apps/api/src/production-platform/quotation-service.ts",
-        "apps/api/src/production-platform/quotation-assembly.ts",
-        "apps/api/src/production-platform/quotation-ie-budget-basis.ts",
-        "apps/api/src/production-platform/budget-service.ts",
-        "apps/api/src/production-platform/budget-sourcing-adapter.ts",
-        "apps/api/src/sourcing/sourcing-service.ts",
-        "apps/web/src/digital-budget-panel.tsx",
-        "apps/web/src/sourcing-workspace-page.tsx",
-        "packages/contracts/src/digital-quotation.ts"
+        "apps/web/src/production-instruction-panel.tsx",
+        "apps/web/src/po-customer-dates.tsx",
+        "apps/api/src/production-platform/production-instruction-service.ts",
+        "packages/contracts/src/production-readiness.ts",
+        "apps/api/src/production-platform/node-materials.ts"
       ],
       "oldTests": [
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
-        "tests/integration/development-technical-postgres.test.ts",
-        "tests/unit/quotation-ie-budget-basis.test.ts"
+        "tests/unit/erp-document-semantics.test.ts",
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts"
       ],
-      "initialization": "旧报价保留自动材料历史单价及退回，原始记录不写解决时间。合成旧退回和原有的授权价格补正仅用于隔离验证。浏览器夹具可选接入实际外发待办服务，生产沿原接线。不迁移或回填，不覆盖预算和报价版本。",
-      "expectation": "同单同轮同字段判断，仅自动生成的材料单价退回退出在办范围。保存、发布与双 PO 外发正确沿用已确认 IE 价格，真实用量、IE、工艺与旧手工报价退回有效。旧价显示负责岗位记录，新价按开发资料，不改变真实价格负责人。共享测试站待复验。",
-      "dateAndPermission": "沿用报价、技术、预算、外发的原版本、岗位、计价、时间及审计校验。无新写权限，未获得单价依据的角色不展示其来源；不变更历史报价和 Root 例外。",
+      "initialization": "沿用隔离合成制单，旧交付记录以旧表模拟，原始记录和附件保留。无迁移、无回填。更新前的稿件与版本同样经过输出过滤。",
+      "expectation": "工厂九表编辑、核对稿及已发布原制单纸张均不带客户交期、合同日期或倒推寄样提示。内部按 PO 变更与并发保护不变。未登记交付不再缺件，既有记录可查，测试站待五张一起验收。",
+      "dateAndPermission": "保留制单发布权限、正式时限、客户日期审批及历史附件权限。移除手动交付登记写入口。只采用本版工厂交期，缺失留空，不用客户交期代填。",
       "writes": [
-        "apps/api/src/production-platform/quotation-budget-basis.ts",
-        "apps/api/src/production-platform/quotation-workbench.ts",
-        "apps/web/src/digital-quotation-panel.tsx",
-        "apps/web/src/quotation-cost-detail.tsx",
-        "tests/acceptance/supplychain-settings-browser.ts",
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts"
+        "apps/api/src/production-platform/node-materials.ts",
+        "apps/api/src/production-platform/production-readiness-routes.ts",
+        "apps/api/src/production-platform/production-readiness-service.ts",
+        "apps/web/src/factory-instruction-editor.tsx",
+        "apps/web/src/factory-instruction-preview.tsx",
+        "apps/web/src/production-instruction-panel.tsx",
+        "apps/web/src/production-instruction-print.tsx",
+        "apps/web/src/production-readiness-panel.tsx",
+        "tests/acceptance/erp-document-semantics-browser.mjs",
+        "tests/acceptance/production-readiness-browser.mjs",
+        "tests/fixtures/production-readiness-ui.tsx",
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/unit/erp-document-semantics.test.ts"
       ],
       "checks": [
-        "both"
+        "unit",
+        "privacy"
       ],
       "newTests": [
-        "tests/acceptance/supplychain-settings-browser.ts",
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts"
+        "tests/acceptance/erp-document-semantics-browser.mjs",
+        "tests/acceptance/production-readiness-browser.mjs",
+        "tests/fixtures/production-readiness-ui.tsx",
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/unit/erp-document-semantics.test.ts"
       ]
     }
   ]

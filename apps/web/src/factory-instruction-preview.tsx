@@ -1,4 +1,3 @@
-import {customerPoDate} from '@dx-rework/contracts/digital-production';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {Button} from '@dx-rework/ui';
@@ -39,7 +38,7 @@ export function FactorySheets({sheet,url}:Pick<Props,'sheet'|'url'>){
    <div className="main"><div><p>{d.fabrics.map(r=>r.name+' '+r.part).join(' / ')}</p>
     <table><thead><tr><th style={{width:'27%'}}>PO / 款号 / 颜色</th>{columns.map(v=><th key={v}>{v}</th>)}<th>小计</th></tr></thead>
      <tbody>{lines.map(line=><tr key={line.lineId}><td>{line.poNumber||'—'} / {line.formalStyleNo||line.temporaryStyleNo||'—'}<br/>{line.color} {line.colorForeign}
-      <br/>客户交期 {customerPoDate(line)||'—'}<br/>工厂交期 {line.factoryDeliveryDate||'—'}</td>
+      <br/>工厂交期 {line.factoryDeliveryDate||'—'}</td>
       {columns.map(v=><td key={v}>{line.sizes.find(s=>s.size===v)?.quantity??0}</td>)}
       <td>{line.sizes.reduce((n,s)=>n+(columns.includes(s.size)?s.quantity:0),0)}</td></tr>)}
       <tr><th>本页合计</th>{columns.map(v=><th key={v}>{lines.reduce((n,line)=>n+(line.sizes.find(s=>s.size===v)?.quantity??0),0)}</th>)}

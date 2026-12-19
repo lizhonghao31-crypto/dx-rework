@@ -166,13 +166,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(merged.conflicts).toEqual([]);expect(current.document.fabrics).toEqual(merged.document.fabrics);
   }finally{await context.close();}
  });
- it('shows the approved PO change only on the current workbook, and rejects stale source writes without a side effect',async()=>{
+ it('09-G1 keeps approved customer PO changes internal across both print formats, and rejects stale source writes without a side effect',async()=>{
   const fixture=await prepare(),f=h.f,{before,orderId,service,scene}=fixture;
   const primary=before.order.primaryMerchandiserId!,path='/api/digital-production/orders/'+orderId+'/instruction';
   const {page,context}=await h.open(primary,1165,{},'/ui/digital-production?instruction='+orderId);
   try{
-   const open=page.getByRole('button',{name:'工厂九表',exact:true});await open.waitFor();await notices(page);await open.click();
-   expect(await page.locator('.factory-order').innerText()).toContain('2027-03-01');
+   const open=page.getByRole('button',{name:'工厂九表',exact:true});await open.waitFor();await notices(page);
+   expect(await page.locator('.instruction-summary').innerText()).toContain('2027-03-01');await open.click();
+   expect(await page.locator('.factory-order').innerText()).not.toMatch(/客户交期|2027-03-01|2027-03-05/);
    await f.runtime.run(scene,f.root,async()=>{
     const reason='TEST workbook PO update',requested=await service.requestDate(f.root,orderId,{orderVersion:before.order.version,reason,
      changes:before.customerPoDates!.map(row=>({lineId:row.lineId,expectedVersion:row.version,date:'2027-03-05'}))},randomUUID());
@@ -188,9 +189,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    });
    await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
    expect(reads).toHaveLength(0);
-   expect(await page.locator('.factory-order').innerText()).toContain('2027-03-01');
+   expect(await page.locator('.factory-order').innerText()).not.toMatch(/客户交期|2027-03-01|2027-03-05/);
    await page.getByRole('button',{name:'核对更新',exact:true}).click();
-   await page.locator('.factory-order').getByText('2027-03-05',{exact:true}).first().waitFor();
+   await page.getByRole('button',{name:'返回原制单',exact:true}).click();
+   await page.locator('.instruction-summary').getByText(/2027-03-05/).first().waitFor();
+   await open.click();
+   expect(await page.locator('.factory-order').innerText()).not.toMatch(/客户交期|2027-03-01|2027-03-05/);
    expect(reads).toHaveLength(1);
    const current=await f.runtime.run(scene,f.root,()=>service.read(f.root,orderId));
    expect(current.sourceRevision).toMatch(/^[0-9a-f]{64}$/);expect(current.sourceRevision).not.toBe(before.sourceRevision);
@@ -211,7 +215,19 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    // Approval can deliver an actual toast on top of the workbook button.
    // Acknowledge it through the original control before opening history.
    await notices(page);
-   await open.click();expect(await page.locator('.factory-order').innerText()).toContain('2027-03-01');
+   await page.emulateMedia({media:'print'});
+   const paper=await page.locator('.instruction-paper').innerText();
+   expect(paper).toContain('工厂交期');
+   expect(paper).not.toMatch(/客户交期|合同交付期|2027-03-01|2027-03-05/);
+   await page.pdf({path:join(h.evidence,'g1-history.pdf'),preferCSSPageSize:true});
+   await page.emulateMedia({media:'screen'});
+   await open.click();
+   expect(await page.locator('.factory-order').innerText()).not.toContain('2027-03-01');
+   await page.locator('.factory-book').getByRole('button',{name:'A4 核对稿'}).click();
+   const preview=await page.frameLocator('iframe[title="工厂制单核对稿"]').locator('body').innerText();
+   expect(preview).toContain('工厂交期');
+   expect(preview).not.toMatch(/客户交期|合同交付期|2027-03-01|2027-03-05/);
+   await page.getByRole('dialog',{name:'A4 核对稿'}).getByRole('button',{name:'关闭'}).click();
    expect(await page.locator('.factory-order').innerText()).not.toContain('2027-03-05');
    expect(await page.getByRole('button',{name:'保存草稿',exact:true}).count()).toBe(0);
   }catch(error){console.error((await page.locator('body').innerText()).slice(-1250));throw error;}finally{await context.close();}
