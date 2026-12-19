@@ -6,7 +6,7 @@ import type {BudgetRow} from '@dx-rework/contracts/digital-budget';
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {ApplicationError} from '../platform/errors.js';
 import {DigitalProductionAccessPolicy,digitalForbidden,digitalNotFound} from './access-policy.js';
-import {quotationComplete,type AssembledQuotation} from './quotation-assembly.js';
+import {quotationComplete,quotationHasPrice,type AssembledQuotation} from './quotation-assembly.js';
 import {publishedTechnicalArtifact,technicalDocumentFingerprint} from './development-technical-repository.js';
 import {developmentDocumentRow} from './development-round-repository.js';
 import {approvedSecondaryCraftRows,hasUnmappedSecondaryCraft,requiredCraftRows,secondaryCraftReady} from './secondary-craft-quotation.js';
@@ -33,7 +33,7 @@ function costRows(quote:AssembledQuotation) {
     const kind=rowKind(quote,row,assignment);
     const usage=quote.consumption_sources[row.rowId];
     const hasIdentity=Boolean(kind&&row.name&&row.unit);
-    const hasPrice=Boolean(row.unitPrice!==''&&assignment?.priceAssigneeId&&quote.price_sources[row.rowId]);
+    const hasPrice=quotationHasPrice(quote,row,assignment);
     const hasUsage=Boolean(row.consumption!==''&&(kind!=='material'||
       assignment?.technicalAssigneeId&&usage&&(!quote.assembly||usage.kind==='technical_artifact')));
     return {row,kind,hasIdentity,hasPrice,hasUsage,complete:hasIdentity&&hasPrice&&hasUsage,
@@ -80,16 +80,27 @@ export async function assertCurrentWorkbenchTechnicalUse(db:PoolClient,quote:Ass
   if(block)conflict(block);
 }
 
-export async function readWorkbenchQuotation(db:ReadDatabase,quote:AssembledQuotation,resource:QuotationResource,actorId:string,customerCode?:string|null){
-  const round=roundFor(quote);
+// A retired pricing task cannot be resubmitted. Keep the original audit
+// record, but only evaluate fields that can still be reviewed on this draft.
+export function isDevelopmentMaterialPrice(quote:AssembledQuotation,rowId:string,field:QuotationReviewField){
+  return field==='unitPrice'&&quote.assembly?.rows[rowId]?.kind==='material';
+}
+async function currentReviews(db:ReadDatabase,quote:AssembledQuotation,round:number|null){
+  if(round===null)return [];
   const {rows:reviews}=await db.query<LineReview>(`SELECT review_id,row_id,field,reason,return_field_version,resubmit_field_version
     FROM digital_quotation_line_reviews WHERE quote_id=$1 AND round_number=$2 AND resolve_at IS NULL
     ORDER BY return_at,review_id`,[quote.quote_id,round]);
+  const ids=new Set(quote.document.rows.map(row=>row.rowId));
+  return reviews.filter(review=>ids.has(review.row_id)&&!isDevelopmentMaterialPrice(quote,review.row_id,review.field));
+}
+
+export async function readWorkbenchQuotation(db:ReadDatabase,quote:AssembledQuotation,resource:QuotationResource,actorId:string,customerCode?:string|null){
+  const round=roundFor(quote);
+  const reviews=await currentReviews(db,quote,round);
   const {rows:[draft]}=await db.query<{quote_version:number;pricing:{input:unknown;record?:{confirmedAt:string;evidenceNote:string}}}>(
     'SELECT quote_version,pricing FROM digital_quotation_pricing_drafts WHERE quote_id=$1 AND actor_id=$2',[quote.quote_id,actorId]);
   const audited=costRows(quote);
-  const currentRows=new Set(audited.map(({row})=>row.rowId));
-  const visibleReviews=reviews.filter(review=>currentRows.has(review.row_id)).map(review=>({
+  const visibleReviews=reviews.map(review=>({
     reviewId:review.review_id,rowId:review.row_id,field:review.field,reason:review.reason,
     status:review.resubmit_field_version!==null&&fieldSource(quote,review.row_id,review.field)?.version===review.resubmit_field_version
       ?'resubmitted' as const:'returned' as const,
@@ -114,7 +125,7 @@ export async function readWorkbenchQuotation(db:ReadDatabase,quote:AssembledQuot
   const reasons=[...technical];
   if(!quote.document.rows.length||audited.some(row=>!row.hasIdentity))reasons.push('待核对实际报价明细及单位');
   if(audited.some(row=>row.kind==='ie'&&!row.hasPrice))reasons.push('待IE加工价');
-  if(audited.some(row=>row.kind==='material'&&!row.hasPrice))reasons.push('待物料单价或价格负责人');
+  if(audited.some(row=>row.kind==='material'&&!row.hasPrice))reasons.push(quote.assembly?'请核对开发资料中的材料单价和计价单位':'待物料单价或价格负责人');
   if(audited.some(row=>row.kind==='processing'&&!row.hasPrice))reasons.push('待工序单价或价格负责人');
   if(!technical.length&&audited.some(row=>!row.hasUsage))reasons.push('待补齐单件用量或技术用量负责人');
   if(result.counts.returned)reasons.push('待修改已退回的报价字段');
@@ -144,12 +155,7 @@ export async function readWorkbenchQuotation(db:ReadDatabase,quote:AssembledQuot
 }
 
 export async function assertNoOpenQuotationReviews(db:PoolClient,quote:AssembledQuotation){
- const round=roundFor(quote);
- if(round===null)return;
- const open=await db.query(`SELECT 1 FROM digital_quotation_line_reviews WHERE quote_id=$1
-  AND round_number=$2 AND resolve_at IS NULL AND row_id=ANY($3::uuid[]) LIMIT 1`,
-  [quote.quote_id,round,quote.document.rows.map(row=>row.rowId)]);
- if(open.rowCount)conflict('请完成本报价当前项目的退回处理后再确认');
+ if((await currentReviews(db,quote,roundFor(quote))).length)conflict('请完成本报价当前项目的退回处理后再确认');
 }
 
 export async function persistWorkbenchPricing(db:PoolClient,quote:AssembledQuotation,actorId:string,input:QuotationPricingInput,record?:{confirmedAt:string;evidenceNote:string}){
@@ -170,6 +176,7 @@ function fieldTarget(quote:AssembledQuotation,rowId:string,field:QuotationReview
   const assignment=quote.assignments.find(value=>value.rowId===rowId)??digitalNotFound();
   const kind=rowKind(quote,row,assignment)??conflict('报价行的业务来源待核');
   if(field==='consumption'&&quote.assembly&&kind!=='material')conflict('按件计价的 IE 或工艺行没有独立用量办理');
+  if(isDevelopmentMaterialPrice(quote,rowId,field))conflict('材料单价取自开发资料，无需退回报价');
   const recipient=field==='consumption'?assignment.technicalAssigneeId:assignment.priceAssigneeId;
   if(!recipient)return conflict('请在原入口核对本字段的有效责任人');
   return {row,recipient,role:field==='consumption'?'pattern_room_worker':assignment.priceRole,

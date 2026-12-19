@@ -126,8 +126,11 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
   const unitPrice=override?prior?.unitPrice??'':m.unitPrice??'';
   if(override&&old?.price_sources[id])prices[id]=old.price_sources[id]!;
   else if(unitPrice!==''&&unit)prices[id]=same&&prior?.unitPrice===unitPrice&&old?.price_sources[id]?old.price_sources[id]!:{actorId:saved.revision?.updated_by??saved.updated_by??source.created_by,role:'development_document',version:saved.version,recordedAt:at};
+  // The old assignment is part of the commercial fingerprint. Retain its
+  // stored value without granting a pricing task or changing an existing version.
+  const legacyOwner=old?.assembly?.rows[id]?.kind==='material'?old.assignments.find(a=>a.rowId===id)?.priceAssigneeId:null;
   add({rowId:id,section:m.category==='辅料'?'辅料':'主料',category:m.category,name:m.name,specification:m.specification,unit,supplier:m.supplier,consumption,unitPrice},
-   {rowId:id,technicalAssigneeId:tech,priceAssigneeId:source.created_by,priceRole:'sample_designer'},
+   {rowId:id,technicalAssigneeId:tech,priceAssigneeId:legacyOwner??null,priceRole:'sample_designer'},
    {kind:'material',sourceRef:id,basis,dependencyVersion:2,stage:'development',artifactRevision,priceBasis});
  }
  const component=(key:string,name:string,kind:'ie'|'craft',worker:string|null,priceRole:QuotationAssignment['priceRole'],craftRef?:{libraryId:string;libraryVersion:number;stepId:string|null},stage:'development'|'bulk'='development',inheritedPrice?:{priceSource:PriceSource;amount:string})=>{
@@ -267,9 +270,14 @@ export async function assembleQuotation(db:PoolClient,sourceId:string,actorId:st
  return change?applyQuotationBasis(db,change,actorId):undefined;
 }
 
+export function quotationHasPrice(q:AssembledQuotation,row:BudgetRow,assignment:QuotationAssignment|undefined){
+ return Boolean(row.unitPrice!==''&&q.price_sources[row.rowId]&&
+  (q.assembly?.rows[row.rowId]?.kind==='material'||assignment?.priceAssigneeId));
+}
+
 export function quotationComplete(q:AssembledQuotation){
  return q.document.rows.length>0&&q.document.rows.every(row=>{
   const assignment=q.assignments.find(a=>a.rowId===row.rowId),material=!q.assembly||q.assembly.rows[row.rowId]?.kind==='material';
-  return Boolean(row.name&&row.unit&&row.consumption!==''&&row.unitPrice!==''&&assignment?.priceAssigneeId&&q.price_sources[row.rowId]&&(!material||(assignment.technicalAssigneeId&&q.consumption_sources[row.rowId])));
+  return Boolean(row.name&&row.unit&&row.consumption!==''&&quotationHasPrice(q,row,assignment)&&(!material||(assignment?.technicalAssigneeId&&q.consumption_sources[row.rowId])));
  });
 }

@@ -1,4 +1,5 @@
-import {useId,useState} from 'react';
+import {quotationAmountDisplay} from './quotation-amount-display.js';
+import {useId,useState,type ReactNode} from 'react';
 import {
  calculateQuotationPricing,quotationAmount,quotationExact,quotationPriceValid,QuotationPricingInputSchema,
  type QuotationPricingInput,type QuotationSheet,
@@ -22,6 +23,12 @@ export function quotedMoney(amount:string|null|undefined){
  if(!amount)return '—';
  const [whole,part='']=amount.split('.');
  return whole+'.'+part.padEnd(2,'0');
+}
+function PriceFields({cost,children}:{cost:string|null|undefined;children:ReactNode}){
+ return <div className="quotation-workbench-price-fields">
+  <div>单件成本（不含税）<strong title={cost??'待补齐'}>{cost?'¥ '+quotedMoney(cost):'—'}</strong></div>
+  {children}
+ </div>;
 }
 export function QuotationPriceForm({cost,initial,record,disabled,canConfirm,onConfirm,onDirty,onSave,onCancel}:DirectPricing&{
  cost:string|null;initial?:QuotationPricingInput|undefined;record?:Partial<CustomerRecord>|undefined;disabled:boolean;
@@ -66,13 +73,12 @@ export function QuotationPriceForm({cost,initial,record,disabled,canConfirm,onCo
   </div>;
  const ready=!disabled&&cost!==null&&!!net&&!!selected&&valid;
  return <fieldset className="qp-form" disabled={disabled} aria-label="对客报价">
-  <div className="quotation-workbench-price-fields">
-   <div>单件成本（不含税）<strong title={cost??'待补齐'}>{cost!==null?'¥ '+quotedMoney(cost):'—'}</strong></div>
+  <PriceFields cost={cost}>
    <label>报价倍率<span>{field('multiplier','报价倍率（%）',result?.multiplierPercent)}%</span></label>
    <label>税率<span><input aria-label="税率（%）" inputMode="decimal" value={rate} placeholder="填写" onChange={e=>{setRate(e.target.value);onDirty(true);}}/>%</span></label>
    {card('excludes_tax','net','不含税价',net)}
    {card('includes_tax','gross','含税价',gross)}
-  </div>
+  </PriceFields>
   <div className="qp-hints"><span>倍率和两种单价，改一个就会自动重算</span><span>每件税额 ¥ {quotedMoney(tax)}</span></div>
   {message&&<p role="status">{message}</p>}
   <div className="qp-record">
@@ -89,14 +95,43 @@ export function QuotationPriceForm({cost,initial,record,disabled,canConfirm,onCo
  </fieldset>;
 }
 
-export function RevisePrice({sheet,disabled,onSave,...direct}:DirectPricing&{
+export function ConfirmationAmount({record}:{record:NonNullable<QuotationSheet['confirmation']>}){
+ return <>客户确认{record.amountScope==='per_piece'?'单件金额':'整单总额'}：<span title={`原客户确认金额 ${record.customerConfirmedTotal} 元`}>{quotationAmountDisplay(record.customerConfirmedTotal)}</span> 元 · {record.taxBasis==='excludes_tax'?'不含税':'含税'}{record.quantity?' · '+record.quantity+' 件':''}</>;
+}
+
+export function ConfirmedPrice({sheet,disabled,onSave,direct,multiplier}:{
  sheet:QuotationSheet;disabled:boolean;onSave:(input:QuotationPricingInput,record:CustomerRecord)=>void;
+ direct:DirectPricing|undefined;multiplier:string;
 }){
  const [editing,setEditing]=useState(false);
- const price=sheet.confirmedPricing;
- if(!price||!sheet.canRevisePrice)return null;
- if(!editing)return <button type="button" disabled={disabled} onClick={()=>setEditing(true)}>修改报价</button>;
- return <QuotationPriceForm {...direct} initial={price.input.tax?price.input:{field:'customerUnitPrice',value:price.customerUnitPrice}}
-  cost={price.cost} record={sheet.confirmation??undefined} disabled={disabled} onSave={onSave}
+ const price=sheet.confirmedPricing,record=sheet.confirmation;
+ if(!record)return null;
+ const canRevise=direct&&price&&sheet.canRevisePrice;
+ if(editing&&canRevise)return <QuotationPriceForm {...direct} initial={price.input.tax?price.input:{field:'customerUnitPrice',value:price.customerUnitPrice}}
+  cost={price.cost} record={record} disabled={disabled} onSave={onSave}
   onCancel={()=>{setEditing(false);direct.onDirty(false);}}/>;
+ // Only the confirmed snapshot can supply the unselected price. Older records
+ // may contain a single amount, or even just a whole-order total.
+ const rate=price?.input.tax?.rate;
+ const card=(basis:Basis,label:string,other:string|null|undefined)=>{
+  const selected=record.taxBasis===basis;
+  const amount=selected?record.customerConfirmedTotal:other;
+  return <div className="qp-card" data-selected={selected}>
+   <div><span>{label}</span>{selected&&<b>✓ 对客</b>}</div>
+   <div title={selected?`原客户确认金额 ${record.customerConfirmedTotal} 元`:undefined}>{amount?'¥ '+quotedMoney(amount):'—'}<small>/ 件</small></div>
+  </div>;
+ };
+ return <section className="qp-form" id="quote-confirmed-basis" aria-label="对客报价">
+  {price&&record.amountScope==='per_piece'?<PriceFields cost={price.cost}>
+   <div>报价倍率<strong>{multiplier}</strong></div>
+   <div>税率<strong>{rate?rate+'%':'—'}</strong></div>
+   {card('excludes_tax','不含税价',price?.input.tax?price.customerUnitPrice:record.netUnitPrice)}
+   {card('includes_tax','含税价',price?.grossUnitPrice)}
+  </PriceFields>:<strong><ConfirmationAmount record={record}/></strong>}
+  <div className="qp-receipt">
+   <div><div>确认登记人：{sheet.confirmedBy||'未登记'} · 客户确认时间：{new Date(record.confirmedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})}</div>
+    <div>确认依据：{record.evidenceNote}</div></div>
+   {canRevise&&<button type="button" disabled={disabled} onClick={()=>setEditing(true)}>修改报价</button>}
+  </div>
+ </section>;
 }

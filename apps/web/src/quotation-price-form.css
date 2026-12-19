@@ -77,3 +77,10 @@
  .quotation-editor .qp-cost td[data-name]::before{display:block;content:attr(data-name);font-size:12px;color:#596a83}
 }
 .quotation-editor .qp-form .qp-card label{display:flex;flex-direction:row;align-items:center;white-space:nowrap}.quotation-editor .qp-form .qp-card input[type=radio]{max-width:15px;min-width:15px}
+
+.qp-form .qp-receipt{border-top:1px solid #dfe5ee;padding-top:12px;margin-top:14px;
+ display:flex;flex-wrap:wrap;align-items:center;gap:12px;overflow-wrap:anywhere;line-height:1.7}
+.qp-form .qp-receipt>div{flex:1 1 280px;white-space:pre-wrap}
+.quotation-editor #quote-confirmed-basis .qp-card>div+div{font-size:clamp(18px,2.8cqi,31px);font-weight:bold;overflow-wrap:anywhere}
+.quotation-editor .qp-unit :is(input,label){min-width:0;max-width:100%;box-sizing:border-box}
+.quotation-editor .qp-unit small{display:block;white-space:normal}
