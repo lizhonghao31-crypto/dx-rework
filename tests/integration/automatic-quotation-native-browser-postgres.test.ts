@@ -1,5 +1,5 @@
 import {initialDevelopmentDocument} from '../../apps/web/src/digital-development-editing.js';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {join} from 'node:path';
 import {writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -138,6 +138,31 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const stopped=await x.quotes.refreshBasis(x.designer,x.resource,x.initial.quoteId,randomUUID());
   expect(stopped.rows.some(row=>row.assignment.priceRole==='pattern_room_worker')).toBe(false);
   expect(stopped.rows.find(row=>row.rowId===x.row.rowId)?.unitPrice).toBe('');
+ });
+ it('S02 retains an authorized old-basis price correction submitted with its unchanged unit',async()=>{
+  const x=await createBasisSample(),source=await x.forms.read(x.designer,x.source.sourceId);
+  const id=randomUUID(),material={materialId:id,category:'主布',label:'主布',name:'TEST棉',supplier:'TEST原供应商',
+   width:'150',weight:'200',composition:'棉',consumption:'',color:'黑',specification:'40支',quantity:'1',
+   requiredThisRound:true,available:true,expectedDate:null,pricingUnit:'米',unitPrice:'20'};
+  await adoptSource(x,DevelopmentDocumentSchema.parse({...source.document,materials:[material]}),id,x.published.version);
+  await x.quotes.refreshBasis(x.designer,x.resource,x.initial.quoteId,randomUUID());
+  // Simulate an original, pre-upgrade assembly with the v1 price identity.
+  const legacy=createHash('sha256').update(JSON.stringify(['20','米',id,material.name,material.specification,material.supplier])).digest('hex');
+  await h.db.query("UPDATE digital_quotation_documents SET assembly=jsonb_set(assembly,ARRAY['rows',$2,'priceBasis'],to_jsonb($3::text)) WHERE quote_id=$1",
+   [x.initial.quoteId,id,legacy]);
+  await x.quotes.refreshBasis(x.designer,x.resource,x.initial.quoteId,randomUUID());
+  const before=await x.stored();
+  expect(before.assembly.rows[id].priceBasis).toBe(legacy);
+  const tab=await h.open(h.f.root.actorId,1165,{},x.pagePath);
+  try{
+   const posted=await tab.page.request.post(x.api+'/rows/'+id,{headers:{'idempotency-key':randomUUID()},
+    data:{expectedVersion:before.version,unitPrice:'22',pricingUnit:'米'}});
+   expect(posted.status(),await posted.text()).toBe(200);
+   const read=await x.quotes.read(x.designer,x.resource);
+   expect(read.rows.find(row=>row.rowId===id)).toMatchObject({unit:'米',unitPrice:'22'});
+   const saved=await x.stored();
+   expect(saved.price_sources[id]).toMatchObject({actorId:h.f.root.actorId,role:'root_superuser',documentPriceHash:saved.assembly.rows[id].priceBasis});
+  }finally{await tab.close();}
  });
  it('S02 never carries an old role price across supplier or catalog replacements with identical labels',async()=>{
   const x=await createBasisSample(),source=await x.forms.read(x.designer,x.source.sourceId);
