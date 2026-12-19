@@ -3,6 +3,7 @@ import {compareQuotationBudget,type BudgetQuoteComparison,type QuotationConfirma
 import type {BudgetDocument} from '@dx-rework/contracts/digital-budget';
 import {ApplicationError} from '../platform/errors.js';
 import {approvedSecondaryCraftRows,approvedSecondaryCraftRowsForFrozenSourcing,hasPublishedSecondaryCraft,hasUnmappedSecondaryCraft,requiredCraftRows,secondaryCraftReady,type SecondaryCraftApprovalRef} from './secondary-craft-quotation.js';
+import {currentQuotationReviews} from './quotation-workbench.js';
 import type {AssembledQuotation} from './quotation-assembly.js';
 import {confirmedIeBudgetBasis,type ConfirmedIeQuote} from './quotation-ie-budget-basis.js';
 type Database=Pick<Pool|PoolClient,'query'>;
@@ -36,9 +37,7 @@ export async function readBudgetIeAdoption(db:Database,orderId:string,ref:Budget
   row.version!==row.live_version||row.quote_source_id!==row.order_source_id||row.customer_code!==row.order_customer)
   return {required:true as const,basis:null,reason:'请核对本母单当前已确认报价并采用准确版本'};
  const basis=confirmedIeBudgetBasis(row);
- if(basis&&(await db.query(`SELECT 1 FROM digital_quotation_line_reviews WHERE quote_id=$1
-   AND round_number=$2 AND resolve_at IS NULL AND row_id=ANY($3::uuid[]) LIMIT 1`,
-  [basis.quoteId,basis.roundNumber,row.document.rows.map(item=>item.rowId)])).rowCount)
+ if(basis&&(await currentQuotationReviews(db,row,basis.roundNumber)).length)
   return {required:true as const,basis:null,reason:'原报价有待处理的退回，请在报价中心完成复核后再采用'};
  return {required:true as const,basis,reason:basis?null:'缺少可采用的原IE加工报价，请到报价中心核对报价人、价格和每件单位'};
 }

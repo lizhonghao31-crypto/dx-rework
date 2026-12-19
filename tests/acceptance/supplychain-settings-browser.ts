@@ -45,6 +45,7 @@ import {ShortLeadService} from '../../apps/api/src/production-platform/short-lea
 import {OrderTimeRequestService} from '../../apps/api/src/production-platform/order-time-request-service.js';
 import {orderTimeNativeExecutor} from '../../apps/api/src/production-platform/order-time-native-commands.js';
 import {PatternRoomOrderService} from '../../apps/api/src/pattern-room/order-service.js';
+import {SourcingService} from '../../apps/api/src/sourcing/sourcing-service.js';
 import {TodoProjectionService} from '../../apps/api/src/todos/projection-service.js';
 import {TodoService} from '../../apps/api/src/todos/service.js';
 import {registerTodoRoutes} from '../../apps/api/src/todos/routes.js';
@@ -82,7 +83,7 @@ import {normalFixtureApi} from '../helpers/normal-fixture-api.js';
 export type SettingsBrowserFault={losePath?:string;lost?:boolean;failRead?:boolean;afterPublishRead?:boolean;readPath?:string;afterWriteRead?:string};
 /** Original full App, original auth routes/store/membership and actual native
  * services. Only DingTalk and named transport faults are TEST adapters. */
-export async function supplychainSettingsBrowser(url:string,evidence:string,options?:{fullApp?:boolean;developmentPdf?:boolean;orderTimeModel?:boolean;orderTimeFlow?:boolean;patternRoomMaterials?:boolean;auxiliaryCatalog?:boolean;accessCatalog?:boolean;workbenchNumberedCreation?:boolean;throughVersion?:string;unifiedIeDirectory?:boolean;sourcingFullDetail?:boolean;originalCraftRework?:boolean;merchandiserWorkbench?:boolean;indexedJourneys?:true;strictFactoryQcPhotos?:boolean;sampleHandoffUrl?:(url:string)=>void}){
+export async function supplychainSettingsBrowser(url:string,evidence:string,options?:{fullApp?:boolean;developmentPdf?:boolean;orderTimeModel?:boolean;orderTimeFlow?:boolean;patternRoomMaterials?:boolean;auxiliaryCatalog?:boolean;accessCatalog?:boolean;workbenchNumberedCreation?:boolean;throughVersion?:string;unifiedIeDirectory?:boolean;sourcingFullDetail?:boolean;sourcingTodos?:boolean;originalCraftRework?:boolean;merchandiserWorkbench?:boolean;indexedJourneys?:true;strictFactoryQcPhotos?:boolean;sampleHandoffUrl?:(url:string)=>void}){
  const out=await mkdtemp(join(tmpdir(),'dx-settings-set-')),app=Fastify(),f=await businessAnchorFixture(url,options?.throughVersion?{throughVersion:options.throughVersion}:undefined),db=f.db,secret='TEST paired settings native auth only '.repeat(4),root=new RootAuthority(db,'anchor-test','uat-root');
  const auth=new AuthService(new AcceptanceDingTalkProvider(db,'anchor-test',secret),new PostgresAuthStore(db,'anchor-test','uat-root'),'anchor-test',3600000,secret),errors:string[]=[],faults=new Map<string,SettingsBrowserFault>();
  const requests:Array<{session:string;path:string;method:string;key:string|null;bodyHash:string|null;status:number}>=[];
@@ -97,7 +98,10 @@ export async function supplychainSettingsBrowser(url:string,evidence:string,opti
   if(options?.accessCatalog)registerAccessRoutes(app,{authenticate:token=>auth.authenticate(token),root,service:f.access});
   if(options?.unifiedIeDirectory){
    const authenticate=(token:string|undefined)=>auth.authenticate(token);
-   registerSourcingRoutes(app,{authenticate,root,service:f.sourcing,contracts:f.contracts,
+   const service=options.sourcingTodos
+    ?new SourcingService(db,undefined,undefined,new TodoProjectionService(new TodoService(db)),f.contracts,undefined,root)
+    :f.sourcing;
+   registerSourcingRoutes(app,{authenticate,root,service,contracts:f.contracts,
     ...(options.sourcingFullDetail?{production:new SourcingProductionService(db),contractReturns:new SourcingContractReturnService(db)}:{})});
   }
   if(options?.unifiedIeDirectory||options?.originalCraftRework){
