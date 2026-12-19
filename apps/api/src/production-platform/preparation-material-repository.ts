@@ -36,7 +36,7 @@ export async function preparationContext(db:PreparationDB,resource:PreparationRe
  if(resource.kind==='order'&&!order)digitalNotFound();
  const sourceId=resource.kind==='source'?resource.id:order?.source_id??null;
  const source=sourceId?(await db.query('SELECT * FROM digital_production_sources WHERE source_id=$1',[sourceId])).rows[0]??digitalNotFound():null;
- const lines=order?(await db.query('SELECT line_id,color,quantity.order_quantity FROM digital_production_po_lines p CROSS JOIN LATERAL (SELECT coalesce(sum(quantity),0)::int AS order_quantity FROM digital_production_po_sizes s WHERE s.line_id=p.line_id) quantity WHERE production_order_id=$1 ORDER BY position',[order.production_order_id])).rows:[];
+ const lines=order?(await db.query('SELECT line_id,color,coalesce(po_number,formal_style_no) AS po_number,quantity.order_quantity FROM digital_production_po_lines p CROSS JOIN LATERAL (SELECT coalesce(sum(quantity),0)::int AS order_quantity FROM digital_production_po_sizes s WHERE s.line_id=p.line_id) quantity WHERE production_order_id=$1 ORDER BY position',[order.production_order_id])).rows:[];
  return {resource,order,source,sourceId,orderId:(order?.production_order_id as string|undefined)??null,lines};
 }
 export async function preparationAdoption(db:PreparationDB,resource:PreparationResource){

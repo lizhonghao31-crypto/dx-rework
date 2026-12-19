@@ -18,7 +18,7 @@ import {WarehouseReceiptContinuationSection} from './warehouse-receipt-continuat
 import {useDigitalDetailNavigationGuard} from './use-digital-detail-navigation-guard.js';
 
 const itemKey=(item:WarehouseReceiptWorkItem)=>JSON.stringify([item.materialId,item.lineId,item.scopeRef,item.kind]);
-const lineText=(item:WarehouseReceiptWorkItem)=>item.lineId?'按实际 PO 范围':'共享物料';
+const lineText=(item:WarehouseReceiptWorkItem)=>item.lineId?[item.poNumber||'PO 待补',item.poColor].filter(Boolean).join(' · '):'共享物料';
 const asBeijingLocal=(stamp:string)=>new Date(Date.parse(stamp)+8*3600000).toISOString().slice(0,19);
 const asBusinessInstant=(local:string)=>/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)?local+':00+08:00':
  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(local)?local+'+08:00':local;
@@ -117,7 +117,7 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
   {items&&items.length>0&&(!wanted||current)&&<Selector label="原投料范围" value={selected} options={items.map(row=>({value:itemKey(row),label:`${row.name} · ${lineText(row)}`}))}
    isDisabled={disabled||dirty||Boolean(wanted)} onChange={value=>{setSelected(value);clearInput();}}/>}
   {current&&<form className="development-technical-editor" onSubmit={event=>{event.preventDefault();void submit();}}>
-   <h2>{current.name} · {current.kind==='fabric_receipt'?'实收面料':'实收辅料'}</h2>
+   <h2>{current.name} · {lineText(current)} · {current.kind==='fabric_receipt'?'实收面料':'实收辅料'}</h2>
    <p>供应方：{current.supplier||'原资料未登记'} · 原投料 {current.purchase.invested.quantity} {current.basis.unit}</p>
    <p>已实收：{current.received?`${current.received.quantity} ${current.basis.unit}`:'实际数量待核'} · 采购待收：{current.balance.procurementRemaining??'待核'}</p>
    <WarehouseReceiptReconciliationPanel key={itemKey(current)} item={current} resource={resource}

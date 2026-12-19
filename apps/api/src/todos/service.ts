@@ -15,7 +15,7 @@ import { memberCanReceiveFact } from "../access/member-module-policy.js";
 import { DigitalProductionAccessPolicy } from "../production-platform/access-policy.js";
 import { isRootActor } from "../access/business-authority.js";
 import {merchandiserWorkCandidate,merchandiserWorkPage,originalMerchandiserTaskKinds,originalMerchandiserTodoCategories,type AuthorizedMerchandiserWorkItem} from '../production-platform/merchandiser-work-candidates.js';
-import {readMerchandiserTaskProgress} from '../production-platform/merchandiser-task-progress.js';
+import {completedPurchaseRows,readMerchandiserTaskProgress} from '../production-platform/merchandiser-task-progress.js';
 import {readMerchandiserFactoryNames,readMerchandiserOriginalOrders} from '../production-platform/merchandiser-original-orders.js';
 import type {MerchandiserCraftCommunication} from '@dx-rework/contracts';
 import { randomUUID } from "node:crypto";
@@ -403,6 +403,7 @@ export class TodoService {
       const audience=roles.order?{}:{craftOnly:true as const};
       if(progress){
         const rows=roles.order?await readMerchandiserTaskProgress(db,actor,state):[];
+        if(state==='completed'&&roles.order&&(!filter.kind||filter.kind==='preparation'))rows.push(...await completedPurchaseRows(db,actor));
         await db.query('COMMIT');
         return {...merchandiserWorkPage(rows,{search:filter.search,page:filter.page,...(filter.kind?{kind:filter.kind}:{}),state}),...audience};
       }

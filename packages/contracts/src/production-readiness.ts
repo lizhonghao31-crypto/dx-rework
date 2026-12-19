@@ -125,6 +125,7 @@ export type WarehouseReceiptContinuationQuery=z.infer<typeof WarehouseReceiptCon
 export type WarehouseReceiptContinuationPage={items:WarehouseReceiptContinuation[];nextCursor:string|null};
 export type WarehouseReceiptMode={generation:number;mode:'active'|'safe_read'};
 export type WarehouseReceiptWorkItem={
+ poNumber?:string|null;poColor?:string;
  cutover?:WarehouseReceiptMode;
  kind:WarehouseReceiptBatch['kind'];materialId:string;name:string;scopeRef:string;lineId:string|null;supplier:string|null;
  basis:{resource:PreparationResource;kind:WarehouseReceiptBatch['kind'];scopeRef:string;materialId:string;lineId:string|null;adoptedRef:string;supplierId:string|null;unit:string};
@@ -177,7 +178,7 @@ export type ProductionReadinessState={
  warehouseReceiptPending?:{resource:PreparationResource;key:string};
  materialInvestmentReminder?:MaterialInvestmentReminder&{canClose:boolean};
  preorderApplicabilityCandidates?:PreorderMaterialApplicabilityCandidate[];
- sourceIsPreorderDraft:boolean;sourceDocumentVersion:number|null;orderInstructionVersion?:number|null;lines:Array<{lineId:string;color:string;orderQuantity:number}>;resource:PreparationResource;orderId:string|null;sourceId:string|null;enrolled:boolean;ruleVersion:string|null;revision:string;
+ sourceIsPreorderDraft:boolean;sourceDocumentVersion:number|null;orderInstructionVersion?:number|null;lines:Array<{lineId:string;color:string;orderQuantity:number;poNumber?:string|null}>;resource:PreparationResource;orderId:string|null;sourceId:string|null;enrolled:boolean;ruleVersion:string|null;revision:string;
  facts:PreparationMaterialFact[];history:PreparationMaterialFact[];canRecord:PreparationMaterialKind[];
  responsibility:{version:number;warehouseWorkerId:string|null;colorConfirmationWorkerId:string|null;colorConfirmationRole:string|null};canAssign:boolean;
  canDeliverInstruction:boolean;canAcknowledgeAdoption:boolean;canAdopt:boolean;adoptionAcknowledged:boolean;adoptionReason:string|null;
