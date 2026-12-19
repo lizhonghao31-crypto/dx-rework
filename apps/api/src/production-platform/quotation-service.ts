@@ -26,7 +26,7 @@ import {shareApprovedDesignVersions} from './development-electronic-handover.js'
 import {ieProcessingViewer,readIeProcessingDirectory,readIeProcessingPriceReview} from './ie-processing-directory.js';
 import {readIeProcessingBasis,quotationStyleImage} from './quotation-display-basis.js';
 import {readDevelopmentOrderRush,type RushIdentity} from './development-order-rush.js';
-import {assertCurrentWorkbenchTechnicalUse,applyWorkbenchLineReview,assertNoOpenQuotationReviews,persistWorkbenchPricing,readWorkbenchQuotation,workbenchCost} from './quotation-workbench.js';
+import {isDevelopmentMaterialPrice,assertCurrentWorkbenchTechnicalUse,applyWorkbenchLineReview,assertNoOpenQuotationReviews,persistWorkbenchPricing,readWorkbenchQuotation,workbenchCost} from './quotation-workbench.js';
 import {approvedSecondaryCraftRows,decideSecondaryCraft,hasUnmappedSecondaryCraft,releasedCraftRows,requiredCraftRows,saveSecondaryCraft,secondaryCraftDetail,secondaryCraftDirectory,secondaryCraftReady} from './secondary-craft-quotation.js';
 import {secondaryCraftDecisionAuthorityReady} from './secondary-craft-approval-authority.js';
 import type {SecondaryCraftDecision,SecondaryCraftQuoteInput} from '@dx-rework/contracts/secondary-craft-quotation';
@@ -43,7 +43,10 @@ const readRoles=[...enabledRoles,'pmc'];
 type QuoteDirectoryRow={source_id:string|null;production_order_id:string|null;rush_source_id:string|null;style_no:string;customer_code:string|null;
  source_designer:string|null;primary_merchandiser_id:string|null;version:number|null;confirmed_version:number|null;confirmed_snapshot_version:number|null;assignments:QuotationAssignment[]|null};
 function ownsAssignedPrice(quote:QuoteRow|null|undefined,assignment:QuotationAssignment|undefined,actorId:string,roles:ReadonlySet<string>){
- return assignment?.priceAssigneeId===actorId&&roles.has(assignment.priceRole)&&quote?.assembly?.rows[assignment.rowId]?.kind!=='material';
+ // A price return is actionable only while the same row is still owned
+ // by the pricing role. A legacy material assignment cannot reopen it.
+ return !!quote&&assignment?.priceAssigneeId===actorId&&roles.has(assignment.priceRole)
+  &&!isDevelopmentMaterialPrice(quote,assignment.rowId,'unitPrice');
 }
 function quotationAuthority(actor:TrustedActorContext,roles:ReadonlySet<string>,designerId:string|null,primaryId:string|null,assignments:readonly QuotationAssignment[]){
  const root=isRootActor(actor),designer=roles.has('sample_designer')&&designerId===actor.actorId,merch=roles.has('order_merchandiser')&&primaryId===actor.actorId;

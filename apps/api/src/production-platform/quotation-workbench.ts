@@ -82,7 +82,7 @@ export async function assertCurrentWorkbenchTechnicalUse(db:PoolClient,quote:Ass
 
 // A retired pricing task cannot be resubmitted. Keep the original audit
 // record, but only evaluate fields that can still be reviewed on this draft.
-function retiredPrice(quote:AssembledQuotation,rowId:string,field:QuotationReviewField){
+export function isDevelopmentMaterialPrice(quote:AssembledQuotation,rowId:string,field:QuotationReviewField){
   return field==='unitPrice'&&quote.assembly?.rows[rowId]?.kind==='material';
 }
 async function currentReviews(db:ReadDatabase,quote:AssembledQuotation,round:number|null){
@@ -91,7 +91,7 @@ async function currentReviews(db:ReadDatabase,quote:AssembledQuotation,round:num
     FROM digital_quotation_line_reviews WHERE quote_id=$1 AND round_number=$2 AND resolve_at IS NULL
     ORDER BY return_at,review_id`,[quote.quote_id,round]);
   const ids=new Set(quote.document.rows.map(row=>row.rowId));
-  return reviews.filter(review=>ids.has(review.row_id)&&!retiredPrice(quote,review.row_id,review.field));
+  return reviews.filter(review=>ids.has(review.row_id)&&!isDevelopmentMaterialPrice(quote,review.row_id,review.field));
 }
 
 export async function readWorkbenchQuotation(db:ReadDatabase,quote:AssembledQuotation,resource:QuotationResource,actorId:string,customerCode?:string|null){
@@ -176,7 +176,7 @@ function fieldTarget(quote:AssembledQuotation,rowId:string,field:QuotationReview
   const assignment=quote.assignments.find(value=>value.rowId===rowId)??digitalNotFound();
   const kind=rowKind(quote,row,assignment)??conflict('报价行的业务来源待核');
   if(field==='consumption'&&quote.assembly&&kind!=='material')conflict('按件计价的 IE 或工艺行没有独立用量办理');
-  if(retiredPrice(quote,rowId,field))conflict('材料单价取自开发资料，无需退回报价');
+  if(isDevelopmentMaterialPrice(quote,rowId,field))conflict('材料单价取自开发资料，无需退回报价');
   const recipient=field==='consumption'?assignment.technicalAssigneeId:assignment.priceAssigneeId;
   if(!recipient)return conflict('请在原入口核对本字段的有效责任人');
   return {row,recipient,role:field==='consumption'?'pattern_room_worker':assignment.priceRole,
