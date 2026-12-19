@@ -316,14 +316,30 @@ function investmentConflict(message:string):never{
  throw new ApplicationError('PREPARATION_CONFLICT',message,409);
 }
 
+function investmentRowEvidence(prior:PreparationMaterialFact|undefined){
+ const original=prior?.quantities??[];
+ const evidence={...prior?.investmentQuantityOccurrences};
+ if(!prior?.investmentQuantityOccurrences&&prior?.investmentMaterialOccurrences){
+  const counts=new Map<string,number>();
+  for(const {materialId} of original)if(materialId)counts.set(materialId,(counts.get(materialId)??0)+1);
+  // Old material-level evidence identifies the row only when there is one.
+  for(const row of original){
+   const id=row.materialId,occurrence=id?prior.investmentMaterialOccurrences[id]:undefined;
+   if(id&&occurrence&&counts.get(id)===1)evidence[investmentRowKey(row)]=occurrence;
+  }
+ }
+ return evidence;
+}
+
 // The new command contains only this purchase. Old clients still send an
 // absolute snapshot. Never sum historical revisions or replace an earlier PO.
 function addPurchases(input:PreparationMaterialRecord,original:Quantity[],prior:PreparationMaterialFact|undefined,
  scope:MaterialInvestmentScopeBasis,changed:ReadonlySet<string>){
+ const evidence=investmentRowEvidence(prior);
  return input.quantities.map(row=>{
   const previous=original.find(item=>investmentRowKey(item)===investmentRowKey(row));
   if(!previous)return row;
-  const id=row.materialId,occurrence=prior?.investmentQuantityOccurrences?.[investmentRowKey(row)];
+  const id=row.materialId,occurrence=evidence[investmentRowKey(row)];
   if(!id||changed.has(id)||!prior?.valid||!['ready','partial'].includes(prior.state)||
    !occurrence||occurrence.fingerprint!==scope.materialFingerprints[id])
    investmentConflict('原投料已变化，请核对原明细后再补投');
@@ -371,16 +387,7 @@ function validateInvestmentRows(rows:Quantity[],submitted:Quantity[],handover:Pr
 function investmentQuantitiesWithEvidence(input:PreparationMaterialRecord,prior:PreparationMaterialFact|undefined,scope:MaterialInvestmentScopeBasis|undefined,quantities:Quantity[],
  changedPhysicalScope?:ReadonlySet<string>){
  const original=prior?.quantities??[],previous=new Map(original.map(row=>[investmentRowKey(row),row]));
- const evidence={...prior?.investmentQuantityOccurrences};
- if(!prior?.investmentQuantityOccurrences&&prior?.investmentMaterialOccurrences){
-  const counts=new Map<string,number>();
-  for(const {materialId} of original)if(materialId)counts.set(materialId,(counts.get(materialId)??0)+1);
-  // Old material-level evidence identifies the row only when there is one.
-  for(const row of original){
-   const id=row.materialId,occurrence=id?prior.investmentMaterialOccurrences[id]:undefined;
-   if(id&&occurrence&&counts.get(id)===1)evidence[investmentRowKey(row)]=occurrence;
-  }
- }
+ const evidence=investmentRowEvidence(prior);
  for(const row of original)if(row.materialId&&changedPhysicalScope?.has(row.materialId))delete evidence[investmentRowKey(row)];
  const correction=input.investmentQuantityCorrection;
  if(correction&&investmentRowKey(correction.previous)!==investmentRowKey(input.quantities[0]!))delete evidence[investmentRowKey(correction.previous)];

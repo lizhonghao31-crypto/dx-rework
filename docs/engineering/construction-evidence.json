@@ -1,32 +1,56 @@
 {
   "version": 1,
   "base": "1ca3d3e64467fede958586bda8480b2bf2dc810e",
-  "sourceFingerprint": "a736e063be058a3b0823ad770153213b714f243af528977c604b61abc491f6b7",
+  "sourceFingerprint": "4336efb69fe268c4e6f9ede07ee481375ab773455092fee4771f23590471fcf8",
   "risk": "full",
   "checks": [
     {
-      "id": "final",
+      "id": "greenlegacy",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts tests/integration/production-readiness-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 09-F1\\ \\|WH-01\\ records\\ only\\|WH-02\\ dispatches\\ a\\ PO-specific\\|lets\\ the\\ actual\\ merchandiser\\|renews\\ an\\ instruction-backed\\|keeps\\ the\\ open\\ original\\ investment\\|replaces\\ corrected\\ investment\\|keeps\\ preorder\\ material\\ work\\ independent\\|rejects\\ stale\\ parallel\\ edits\\|Acceptance\\ H1\\ projects\\|uses\\ the\\ guarded\\ clock\\ on\\ the\\ real\\ material\\ panel --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/f1/final.json",
-      "testedHead": "7c16c78a51ccf4e58117bfd2c52051647c4c7c7e",
-      "sourceFingerprint": "a736e063be058a3b0823ad770153213b714f243af528977c604b61abc491f6b7",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-readiness-postgres.test.ts -t replaces\\ corrected\\ investment --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/f1/greenlegacy.json",
+      "testedHead": "c262ed423fef67a3f27dca7bd8f80bc416628425",
+      "sourceFingerprint": "4336efb69fe268c4e6f9ede07ee481375ab773455092fee4771f23590471fcf8",
       "cwd": "/workspace/p9/f1/src",
-      "startedAt": "2026-12-19T09:20:50.541Z",
-      "endedAt": "2026-12-19T09:22:55.891Z",
+      "startedAt": "2026-12-19T09:50:55.523Z",
+      "endedAt": "2026-12-19T09:51:09.045Z",
       "exitCode": 0,
-      "passed": 11,
+      "passed": 1,
       "failed": 0,
-      "skipped": 133,
-      "log": "/workspace/p9/f1/final.log",
-      "logSha256": "1f19fa8abcac01ddc4459db2fd9f74a8ae78efd5a59279eb9759cc01c174c436",
+      "skipped": 75,
+      "log": "/workspace/p9/f1/greenlegacy.log",
+      "logSha256": "67885f4b8d65e157afef1b23941b3b541234b4b0a5c8e9736867b01bf405fa1f",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ef4f764efb2f9306563b3caf9065042f27902b8db9ea7264581ba9b75c98dcd7"
+          "sha256": "559f56a9c4f5882a11d6e97e46d0702e165d9fe89f2b1de7239a53d06fe1663a"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。09-F1 隔离 Chromium + PostgreSQL 16 真实跟单待办、看板、仓库、验布。另核预下单、旧单续办、有凭证的原交接、到仓时间、并发版本与 H1 历史核对。只选受影响用例，未选项不计通过。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。历史物料级凭据仅单行可以继承，多个 PO 归属不明仍拒。修前同用例在新增时 409，修后已通过。"
+    },
+    {
+      "id": "impact",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/production-readiness-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t 09-F1\\ \\|WH-01\\ records\\ only\\|renews\\ an\\ instruction-backed --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/f1/impact.json",
+      "testedHead": "c262ed423fef67a3f27dca7bd8f80bc416628425",
+      "sourceFingerprint": "4336efb69fe268c4e6f9ede07ee481375ab773455092fee4771f23590471fcf8",
+      "cwd": "/workspace/p9/f1/src",
+      "startedAt": "2026-12-19T09:51:28.438Z",
+      "endedAt": "2026-12-19T09:52:44.736Z",
+      "exitCode": 0,
+      "passed": 3,
+      "failed": 0,
+      "skipped": 141,
+      "log": "/workspace/p9/f1/impact.log",
+      "logSha256": "06e0e15fce30e476840a32dac93a43b9cbffd0241cbde81b041f9f56a0baa00f",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "3c2881726e23186d0eba59d1126fff97d1e52971a4e0c9b68bddeb6e7f587523"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。共享凭据解析受影响的 Chromium 原跟单入口、看板、仓库、验布、历史绑定与交接续办。只计入选中用例。"
     }
   ],
   "rules": [
@@ -64,7 +88,8 @@
         "tests/integration/production-readiness-postgres.test.ts"
       ],
       "checks": [
-        "final"
+        "greenlegacy",
+        "impact"
       ],
       "newTests": [
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
