@@ -4,7 +4,7 @@ import type {TechnicalArtifact} from '@dx-rework/contracts/digital-development-t
 import type {DigitalOrder} from '@dx-rework/contracts/digital-production';
 import type {InstructionDocument} from '@dx-rework/contracts/production-instruction';
 import {z} from 'zod';
-import {preparationHash,preparationInvestmentScope,type PreparationDB} from './preparation-material-repository.js';
+import {colourScopeFingerprint,preparationHash,preparationInvestmentScope,type PreparationDB} from './preparation-material-repository.js';
 import {warehouseAdoptedDemand} from './warehouse-adopted-demand.js';
 import type {WarehouseReceiptBasis} from './warehouse-material-balance.js';
 
@@ -94,7 +94,8 @@ export function demandForWarehouseReceipt(active:ActiveWarehouseInstructionDeman
  if(!active||basis.resource.kind!=='source'||basis.resource.id!==active.demand.sourceId)return null;
  const {version,demand}=active;
  if(currentLines.length!==demand.lines.length||currentLines.some(line=>!demand.lines.some(old=>old.lineId===line.lineId&&old.pieces===line.orderQuantity)))return null;
- const rows=demand.rows.filter(row=>row.sourceMaterialId===basis.materialId&&row.supplierId===basis.supplierId&&row.fingerprint===basis.adoptedRef);
+ const rows=demand.rows.filter(row=>row.sourceMaterialId===basis.materialId&&row.supplierId===basis.supplierId&&
+  (row.fingerprint===basis.adoptedRef||colourScopeFingerprint(row.fingerprint,'')===basis.adoptedRef));
  if(rows.length!==1)return null;
  const row=rows[0]!;
  return warehouseAdoptedDemand({capturedInstructionVersion:version,activeInstructionVersion:version,instructionMaterialId:row.instructionMaterialId,

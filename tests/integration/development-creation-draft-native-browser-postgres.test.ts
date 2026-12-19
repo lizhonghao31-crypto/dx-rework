@@ -14,7 +14,9 @@ import {approveFixtureCraftPrice,bindFixtureCraftApprover} from '../helpers/seco
 import {DigitalQuotationService} from '../../apps/api/src/production-platform/quotation-service.js';
 import {OrderTimeRequestRepository} from '../../apps/api/src/production-platform/order-time-request-repository.js';
 import {observedBusinessTime} from '../../apps/api/src/acceptance-clock/business-time.js';
-import {appendPreparationMaterial,preparationContext} from '../../apps/api/src/production-platform/preparation-material-repository.js';
+import {readPriorPurchases} from '../../apps/api/src/production-platform/preparation-prior-purchases.js';
+import {deriveWarehouseReceiptWork} from '../../apps/api/src/production-platform/warehouse-receipt-projection.js';
+import {handoverMaterialFingerprint,preparationInvestmentScope,preparationHash,appendPreparationMaterial,preparationContext} from '../../apps/api/src/production-platform/preparation-material-repository.js';
 import {readCockpitMaterialActions} from '../../apps/api/src/production-platform/cockpit-actionable.js';
 import {materialInvestmentTodos} from '../../apps/api/src/production-platform/preparation-todos.js';
 import {warehouseReceiptCutover} from '../../apps/api/src/production-platform/warehouse-receipt-cutover-service.js';
@@ -5209,7 +5211,10 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
 });
 
 (url?describe:describe.skip)('WH-01 original warehouse receipt reconciliation',()=>{
- it('keeps the two H1 receipts distinct through the assigned warehouse user and original batch panel',async()=>{
+ it('keeps the two H1 receipts distinct through the assigned warehouse user and original batch panel',()=>compareBatches(false));
+ it('S05 counts 26.9 and 0.1 only after approval and separates replacement colour from archived receipts',()=>compareBatches(true));
+ async function compareBatches(fractional:boolean){
+  const priorQuantity=fractional?26.9:300,newQuantity=fractional?'0.1':'20';
   const h=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-wh01-native-')),
    {fullApp:true,workbenchNumberedCreation:true});
   try{
@@ -5235,11 +5240,11 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await readiness.assign(root,resource,{expectedVersion:0,warehouseWorkerId:warehouse.actorId,colorConfirmationWorkerId:null,
      colorConfirmationRole:null,reason:'TEST actual assigned warehouse role'},randomUUID());
     const original=await readiness.record(warehouse,resource,{...common,kind:'fabric_receipt',state:'partial',
-     quantities:[{...purchase,materialId:null,quantity:300}],evidenceIds:[await h.f.image(warehouse)],note:'TEST 300 old original'},randomUUID());
+     quantities:[{...purchase,materialId:null,quantity:priorQuantity}],evidenceIds:[await h.f.image(warehouse)],note:'TEST old original'},randomUUID());
     const [item]=await readiness.warehouseReceiptWork(warehouse,resource);
     await readiness.recordWarehouseReceiptBatch(warehouse,resource,{kind:item!.kind,scopeRef:item!.scopeRef,materialId,lineId:item!.lineId,
      supplierId:item!.basis.supplierId,unit:'米',investment:item!.purchase.original,materialFingerprint:item!.basis.adoptedRef,
-     expectedReceiptVersion:0,quantity:'20',occurredAt:now,note:'TEST 20 new original',evidenceIds:[await h.f.image(warehouse)]},randomUUID());
+     expectedReceiptVersion:0,quantity:newQuantity,occurredAt:now,note:'TEST new original',evidenceIds:[await h.f.image(warehouse)]},randomUUID());
     return {orderId,original:original.facts.find(row=>row.kind==='fabric_receipt')!};
    });
    h.setCollectionScene(scene);
@@ -5250,21 +5255,21 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await queue.getByRole('button',{name:'搜索',exact:true}).click();
     const [read]=await Promise.all([page.waitForResponse(response=>response.url().endsWith('/warehouse-receipt-work')),
      queue.getByRole('link',{name:'实际收料',exact:true}).click()]);
-    expect(await read.json()).toMatchObject([{reconciliation:{verified:{quantity:'20'},pending:[{quantity:{quantity:'300'}}]}}]);
+    expect(await read.json()).toMatchObject([{reconciliation:{verified:{quantity:newQuantity},pending:[{quantity:{quantity:String(priorQuantity)}}]}}]);
     const work=page.getByRole('region',{name:'仓库实际收料',exact:true});
     await work.getByRole('heading',{name:'仓库实际收料',exact:true}).waitFor();
-    await work.getByText(/已核 20 米，另有 300 米待核/).waitFor();
+    await work.getByText(fractional?/已核 0\.1 米，另有 26\.9 米待核/:/已核 20 米，另有 300 米待核/).waitFor();
     await work.getByRole('button',{name:'核对历史实收',exact:true}).click();
     const section=work.getByRole('region',{name:'历史实收核对',exact:true});
-    const original=section.getByRole('link',{name:/原数量行 · 300 米/});
+    const original=section.getByRole('link',{name:fractional?/原数量行 · 26\.9 米/:/原数量行 · 300 米/});
     expect(new URL((await original.getAttribute('href'))!,page.url()).searchParams.get('originalMaterial')).toBe(baseline.original.recordId);
     const [originalTab]=await Promise.all([tab.context.waitForEvent('page'),original.click()]);
-    try{await originalTab.getByText(/300 米/).waitFor();}finally{await originalTab.close();}
+    try{await originalTab.getByText(fractional?/26\.9 米/:/300 米/).waitFor();}finally{await originalTab.close();}
     const choose=async(label:string,option:RegExp)=>{
      await section.getByRole('combobox',{name:label,exact:true}).click();await page.getByRole('option',{name:option}).click();
     };
-    await choose('核对哪个原数量行',/300 米/);
-    await choose('对照原批次',/20 米/);
+    await choose('核对哪个原数量行',fractional?/26\.9 米/:/300 米/);
+    await choose('对照原批次',fractional?/0\.1 米/:/20 米/);
     await choose('认定批次关系',/^独立到货$/);
     await section.getByRole('button',{name:'引用原数量行凭证 1'}).click();
     await section.getByRole('button',{name:'引用对照批原凭证 1'}).click();
@@ -5274,15 +5279,64 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await section.getByRole('textbox',{name:'对照批明细行号'}).fill('1');
     await section.getByRole('textbox',{name:'核对说明或撤销原因'}).fill('TEST 核对两个不同批次，不新增收料');
     await section.getByRole('button',{name:'确认核对关系',exact:true}).click();
-    await section.getByText(/对账试算：采购 520 米，实收 320 米，待收 200 米/).waitFor();
+    await section.getByText(fractional?/对账试算：采购 520 米，实收 27 米，待收 493 米/:/对账试算：采购 520 米，实收 320 米，待收 200 米/).waitFor();
     await work.getByText(/已实收：实际数量待核/).waitFor();
     await page.reload();
     await work.getByRole('button',{name:'核对历史实收',exact:true}).click();
-    await section.getByText(/实收 320 米，待收 200 米/).waitFor();
+    await section.getByText(fractional?/实收 27 米，待收 493 米/:/实收 320 米，待收 200 米/).waitFor();
     expect((await h.db.query("SELECT count(*)::int AS n FROM digital_preparation_material_versions WHERE resource_id=$1 AND kind='fabric_receipt'",[baseline.orderId])).rows[0]!.n).toBe(2);
+    if(fractional)await h.f.runtime.run(scene,root,async()=>{
+     const resource={kind:'order' as const,id:baseline.orderId},sha='a'.repeat(40);
+     const prior=await warehouseReceiptCutover(h.db,'status',sha,'test-operator',{resource});
+     expect((await readiness.warehouseReceiptWork(warehouse,resource))[0]?.received).toBeNull();
+     await warehouseReceiptCutover(h.db,'activate',sha,'test-operator',{resource,sourceId:prior.sourceId,
+      expectedGeneration:prior.generation,requestId:randomUUID(),reason:'TEST 两笔原独立实收采用',
+      scopes:prior.scopes.map(({key,investment,basisRevision})=>({key,investment,basisRevision}))});
+     const summary=await readiness.read(merch,resource);
+     expect(summary.purchaseProgress).toMatchObject([{materialId,received:{quantity:'27',unit:'米'},pending:'493'}]);
+     expect(summary.warehouseReceiptFacts).toBeUndefined();
+     expect(await readiness.warehouseReceiptWork(warehouse,resource)).toMatchObject([{received:{quantity:'27'},balance:{procurementRemaining:'493'}}]);
+     expect((await readiness.warehouseReceipts(warehouse,{search:po,page:1})).items).toMatchObject([{received:{quantity:'27'}}]);
+     // Archive against the actual original PO and persisted independent
+     // reconciliation. A later handover is the only changed input.
+     const held=summary.facts.find(row=>row.kind==='design_handover')!;
+     const changed={...held,version:held.version+1,handoverMaterials:[],
+      investmentScopeBasis:{...held.investmentScopeBasis!,handoverVersion:held.version+1,materialIds:[],materialFingerprints:{}}};
+     const archived=await readPriorPurchases(h.db,baseline.orderId,summary.history,changed,now);
+     expect(archived).toMatchObject([{materialId,invested:'520',received:'27',pending:'493'}]);
+     const invalid=summary.history.map(fact=>fact.recordId===baseline.original.recordId?
+      {...fact,valid:false,invalidReasons:['原收料凭证已失效']}:fact);
+     expect(await readPriorPurchases(h.db,baseline.orderId,invalid,changed,now)).toMatchObject([{received:null,pending:null}]);
+     // Reuse the stored native receipt's purchase references in a shared
+     // source projection. The only physical difference is garment colour.
+     const subject={kind:'source' as const,id:randomUUID()};
+     const fabric={materialId,category:'主布' as const,name:'TEST 原 PO 主布',quantity:'520',color:'本白',garmentColor:'黑',supplier:'',specification:''};
+     const row=preparationInvestmentScope([fabric]).rows[0]!,hash=preparationHash(row);
+     const old={...held,resource:subject,handoverMaterials:[fabric],investmentScopeBasis:{...held.investmentScopeBasis!,
+      materialFingerprints:{[materialId]:hash}}};
+     expect(handoverMaterialFingerprint(row,fabric,[old])).toBe(hash);
+     const blue={...fabric,garmentColor:'蓝'},next=handoverMaterialFingerprint(row,blue,[old]);
+     expect(next).not.toBe(hash);
+     const nextBasis={...old.investmentScopeBasis,handoverVersion:changed.version,materialFingerprints:{[materialId]:next}};
+     const replacement={...old,version:changed.version,handoverMaterials:[blue],investmentScopeBasis:nextBasis};
+     const investment=summary.facts.find(fact=>fact.kind==='material_investment')!;
+     const batch=summary.history.find(fact=>fact.warehouseReceipt)!;
+     const oldBatch={...batch,resource:subject,warehouseReceipt:{...batch.warehouseReceipt!,lineId:null,materialFingerprint:hash,quantity:'500'},
+      scopeRef:'warehouse-receipt/'+materialId+'/shared'};
+     const shared={...investment,resource:subject,investmentScopeBasis:old.investmentScopeBasis,investmentQuantityOccurrences:undefined,
+      investmentMaterialOccurrences:{[materialId]:{fingerprint:hash,occurredAt:now}},quantities:[{...investment.quantities[0]!,lineId:null}]};
+     const fresh={...shared,version:investment.version+1,investmentScopeBasis:nextBasis,quantities:[{...shared.quantities[0]!,quantity:30}],
+      investmentMaterialOccurrences:{[materialId]:{fingerprint:next,occurredAt:now}}};
+     const history=[old,shared,oldBatch,replacement,fresh];
+     expect(deriveWarehouseReceiptWork({facts:[old,shared],history,lines:[]},now)).toMatchObject([{received:{quantity:'500'}}]);
+     expect(deriveWarehouseReceiptWork({facts:[replacement,fresh],history,lines:[]},now)).toMatchObject([
+      {purchase:{invested:{quantity:'30'}},received:null,activeBatches:[]}]);
+     expect(await readPriorPurchases(h.db,baseline.orderId,history,replacement,now)).toMatchObject([{received:'500',pending:'20'}]);
+    });
    }finally{await tab.close();}
   }finally{await h.writeEvidence();await h.dispose();}
- });
+
+ }
 });
 
 (url?describe:describe.skip)('WH-02 original warehouse and fabric report pages',()=>{

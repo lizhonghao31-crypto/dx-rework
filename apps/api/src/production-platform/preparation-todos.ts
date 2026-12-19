@@ -6,7 +6,7 @@ import type {TodoResponse} from '@dx-rework/contracts';
 import type {TrustedActorContext} from '../tools/repositories.js';
 import {acceptanceBusinessContext,acceptanceIncludesNative,businessNow,ContextBusinessClock} from '../acceptance-clock/business-time.js';
 import {DigitalProductionAccessPolicy} from './access-policy.js';
-import {preparationAvailable,preparationIso,preparationContext,preparationMaterialHistory,currentPreparationMaterials,preparationResponsibility,preparationHandoverCurrent,preparationInvestmentComplete,instructionInvestmentMaterials} from './preparation-material-repository.js';
+import {preparationAvailable,preparationIso,preparationContext,preparationMaterialHistory,currentPreparationMaterials,preparationResponsibility,preparationHandoverCurrent,preparationInvestmentComplete,investedMaterialsSql,instructionInvestmentMaterials} from './preparation-material-repository.js';
 import type {InstructionDocument} from '@dx-rework/contracts/production-instruction';
 import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
 import {preparationMaterialLabels,type PreparationMaterialFact} from '@dx-rework/contracts/production-readiness';
@@ -83,7 +83,7 @@ async function authorizedInvestmentRows(db:DB,actor:TrustedActorContext,complete
   coalesce(r.document_version,d.version) AS "documentVersion",coalesce(r.round_number,1) AS "roundNumber",j.version AS "instructionVersion",
   (h.resource_kind='order' AND h.body->>'sourceDocumentVersion' IS NULL) AS "orderHandover",
   ${currentDevelopmentMaterialsSql('coalesce(r.document,d.document)','pre.document')} AS materials,j.document AS instruction,
-  CASE WHEN i.record_id IS NOT NULL THEN i.body||jsonb_build_object('state',i.state,'recordId',i.record_id,'recordedBy',i.actor_id,'version',i.version,'scopeRef',i.scope_ref,
+  CASE WHEN i.record_id IS NOT NULL THEN i.body||jsonb_build_object('handoverMaterials',${investedMaterialsSql('i')},'state',i.state,'recordId',i.record_id,'recordedBy',i.actor_id,'version',i.version,'scopeRef',i.scope_ref,
    'resource',jsonb_build_object('kind',i.resource_kind,'id',i.resource_id),'quantities',coalesce(i.body->'quantities','[]'::jsonb),
    'valid',NOT EXISTS(SELECT 1 FROM jsonb_array_elements_text(coalesce(i.body->'evidenceIds','[]'::jsonb)) f(id)
     WHERE NOT EXISTS(SELECT 1 FROM attachments a WHERE a.attachment_id::text=f.id AND a.status='ready'))) END AS investment
