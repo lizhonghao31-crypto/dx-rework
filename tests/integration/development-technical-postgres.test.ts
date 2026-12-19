@@ -555,11 +555,35 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const originalArtifact=await artifact(p,{body});
   q=await quotes.read(p.designer,resource);expect(calculateBudget(q.document!).cost).toBe('45');
   expect(q.workbenchReadiness).toEqual({canConfirm:true,canMeasure:true,reasons:[]});
+  // An open return from before material-price entry was retired remains an
+  // audit record. An actual IE price review on the same draft must still block.
+  const retired=randomUUID(),reason='TEST 旧辅料价格退回';
+  await f.db.query(`INSERT INTO digital_quotation_line_reviews
+   (review_id,quote_id,round_number,row_id,field,return_quote_version,reason,return_actor,return_at,recipient_id)
+   VALUES ($1,$2,1,$3,'unitPrice',$4,$5,$6,CURRENT_TIMESTAMP,$6)`,
+   [retired,q.quoteId,p.accessoryId,q.version,reason,p.designer.actorId]);
+  expect((await quotes.workbenchPreview(p.designer,resource)).readiness.canConfirm).toBe(true);
+  const review={action:'return',rowId:p.accessoryId!,field:'unitPrice',expectedRound:1,expectedFieldVersion:null,reason} as const;
+  await expect(quotes.reviewWorkbenchLine(p.designer,resource,review,randomUUID())).rejects.toMatchObject({statusCode:409});
+  const currentIe=async()=>Number((await f.db.query("SELECT price_sources->$2::text->>'version' AS v FROM digital_quotation_documents WHERE quote_id=$1",[q.quoteId,ie.rowId])).rows[0].v);
+  await quotes.reviewWorkbenchLine(p.designer,resource,{...review,rowId:ie.rowId,expectedFieldVersion:await currentIe(),reason:'TEST 核对 IE'},randomUUID());
+  const pending=await quotes.workbenchPreview(p.designer,resource);
+  expect(pending.reviews.map(r=>r.rowId)).toEqual([ie.rowId]);
+  expect(pending.readiness.canConfirm).toBe(false);
+  await expect(quotes.confirm(p.designer,resource,QuotationConfirmationSchema.parse({...terms,expectedVersion:q.version}),randomUUID())).rejects.toMatchObject({statusCode:409});
+  await quotes.fillRow(person('ie'),resource,ie.rowId,{expectedVersion:q.version,unitPrice:'10'},randomUUID());
+  const active={reviewId:pending.reviews[0]!.reviewId,expectedFieldVersion:await currentIe()};
+  await quotes.reviewWorkbenchLine(person('ie'),resource,{...active,action:'resubmit'},randomUUID());
+  await quotes.reviewWorkbenchLine(p.designer,resource,{...active,action:'resolve'},randomUUID());
+  q=await quotes.read(p.designer,resource);
+  expect(q.workbenchReadiness?.canConfirm).toBe(true);
   const confirmation=QuotationConfirmationSchema.parse({...terms,expectedVersion:q.version});
   const confirmedVersion=q.version;
   const simultaneous=await Promise.allSettled([quotes.confirm(p.designer,resource,confirmation,randomUUID()),quotes.confirm(p.designer,resource,confirmation,randomUUID())]);
   expect(simultaneous.filter(r=>r.status==='fulfilled')).toHaveLength(1);
   expect((await f.db.query('SELECT version FROM digital_quotation_versions WHERE quote_id=$1',[q.quoteId])).rows).toHaveLength(1);
+  expect((await f.db.query('SELECT reason,resolve_at,resubmit_at FROM digital_quotation_line_reviews WHERE review_id=$1',[retired])).rows)
+   .toEqual([{reason,resolve_at:null,resubmit_at:null}]);
   const order=await identity.createOrder(p.designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:(await forms.read(p.designer,p.sourceId)).designStyleNo,temporaryStyleNo:null,orderDate:'2026-10-20',lines:[{color:'黑',sizes:[{size:'M',quantity:10}],deliveryDate:'2027-03-01'}]}),randomUUID(),p.sourceId);
   const budgets=new DigitalBudgetService(f.db,true),originalBudget=await budgets.read(f.root,order.productionOrderId);
   expect(originalBudget.comparison?.budgetComparableTotal).toBe('45');
