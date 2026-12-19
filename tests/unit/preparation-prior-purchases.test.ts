@@ -1,0 +1,55 @@
+import {randomUUID} from 'node:crypto';
+import {expect,it} from 'vitest';
+import type {PreparationMaterialFact} from '@dx-rework/contracts/production-readiness';
+import {materialBasisChanged,sourceHandoverChanged,currentPreparationMaterials} from '../../apps/api/src/production-platform/preparation-material-repository.js';
+import {deriveWarehouseReceiptWork,warehouseReceiptScope} from '../../apps/api/src/production-platform/warehouse-receipt-projection.js';
+import {freezeMaterialIssueBasis} from '../../apps/api/src/production-platform/warehouse-material-issue.js';
+import {priorPurchaseBalance,priorPurchases} from '../../apps/api/src/production-platform/preparation-prior-purchases.js';
+
+const resource={kind:'source' as const,id:randomUUID()},at='2026-12-01T10:00:00Z';
+const materialId=randomUUID(),supplierId=randomUUID(),handoverRecordId=randomUUID(),extra=randomUUID();
+const base={resource,scopeRef:'whole',recordId:handoverRecordId,version:1,recordedAt:at,occurredAt:at,recordedBy:randomUUID(),operatorName:'TEST',
+ state:'ready' as const,valid:true,invalidReasons:[],quantities:[],note:'',expectedVersion:0,recipientId:null,evidenceIds:[],sourceDocumentVersion:1};
+const source={materialId,name:'TEST 棉布',category:'主布' as const,supplierId,color:'黑',specification:'40支',quantity:'520',quantityUnit:'米'};
+const original={...base,kind:'design_handover' as const,handoverMaterials:[source],investmentScopeBasis:{
+ handoverRecordId,handoverVersion:1,materialIds:[materialId],materialFingerprints:{[materialId]:'cotton'},fingerprint:'first'}};
+const previous={...original,valid:false,invalidReasons:[sourceHandoverChanged]};
+const current={...original,version:2,handoverMaterials:[source,{...source,materialId:extra}],investmentScopeBasis:{
+ ...original.investmentScopeBasis,handoverVersion:2,materialIds:[materialId,extra],materialFingerprints:{[materialId]:'cotton',[extra]:'lining'},fingerprint:'second'}};
+const purchase={...base,kind:'material_investment' as const,recordId:randomUUID(),investmentScopeBasis:original.investmentScopeBasis,
+ investmentMaterialOccurrences:{[materialId]:{fingerprint:'cotton',occurredAt:at}},
+ quantities:[{name:source.name,materialId,lineId:null,quantity:520,unit:'米'}]};
+const ref={recordId:randomUUID(),version:1};
+const receipt:PreparationMaterialFact={...base,...ref,kind:'fabric_receipt',scopeRef:warehouseReceiptScope(materialId,null),
+ warehouseReceipt:{materialId,materialFingerprint:'cotton',kind:'fabric_receipt',unit:'米',quantity:'500',lineId:null,supplierId,scopeRef:'whole',
+ investment:{recordId:purchase.recordId,version:1}}};
+const work=(history:PreparationMaterialFact[])=>deriveWarehouseReceiptWork({history,facts:currentPreparationMaterials(history,null),lines:[]},at);
+it('retains an unchanged purchase and its receipt when one sibling is added, never revives invalid evidence',()=>{
+ const history=[current,previous,purchase,receipt];
+ expect(work(history)).toMatchObject([{materialId,received:{quantity:'500'},balance:{procurementRemaining:'20'}}]);
+ expect(currentPreparationMaterials(history,null).find(row=>row.kind==='material_investment')?.state).toBe('partial');
+ expect(priorPurchases(history,current)).toEqual([]);
+ expect(work([current,{...previous,invalidReasons:['原凭证失效']},purchase,receipt])).toEqual([]);
+ expect(work([{...current,handoverMaterials:[{...source,supplierId:randomUUID()}]},previous,purchase,receipt])).toEqual([]);
+});
+it('does not invent a split of a common lot on withdrawal, and counts each actual issue once',()=>{
+ const removed={...current,handoverMaterials:current.handoverMaterials.slice(1),investmentScopeBasis:{
+  ...current.investmentScopeBasis,materialIds:[extra],materialFingerprints:{[extra]:'lining'}}};
+ const history=[removed,previous,purchase,{...receipt,valid:false,invalidReasons:[materialBasisChanged]}];
+ expect(work(history)).toEqual([]);
+ const archived=priorPurchases(history,removed);
+ expect(archived).toHaveLength(1);
+ const held=archived[0]!,event={occurred_at:new Date(at),payload:{note:'',items:[{
+  materialId:randomUUID(),name:'TEST 棉布',unit:'米',quantity:20,warehouseBasis:freezeMaterialIssueBasis(held.basis),
+  scope:{allocations:[{receipt:ref,quantity:'20'}]}}]}};
+ expect(priorPurchaseBalance(held,history,[event],at)).toMatchObject({lineId:null,invested:'520',received:'500',pending:'20',issued:'20',unissued:'480'});
+ expect(priorPurchaseBalance(held,history.slice(0,3),[event],at)).toMatchObject({received:null,pending:null,unissued:null});
+});
+it('does not count a purchase for another supplier with the same display name or a reassigned colour',()=>{
+ const renewed={...original,version:2,investmentScopeBasis:{...original.investmentScopeBasis,handoverVersion:2}};
+ const state=(item:typeof source)=>currentPreparationMaterials([{...renewed,handoverMaterials:[item]},previous,purchase],null)
+  .find(row=>row.kind==='material_investment')?.state;
+ expect(state(source)).toBe('ready');
+ expect(state({...source,supplierId:randomUUID()})).toBe('partial');
+ expect(state(Object.assign({},source,{garmentColor:'蓝'}))).toBe('partial');
+});

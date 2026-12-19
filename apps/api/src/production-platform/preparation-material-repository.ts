@@ -90,11 +90,25 @@ export function warehouseReceiptMaterialCurrent(kind:PreparationResource['kind']
  const row=preparationInvestmentScope(rows,kind==='source'?'source':'instruction').rows[0];
  return Boolean(row&&preparationHash(row)===evidence.materialFingerprint);
 }
-export function preparationInvestmentComplete(handover:Pick<PreparationMaterialFact,'investmentScopeBasis'|'preorderApplicability'>|undefined,investment:Pick<PreparationMaterialFact,'state'|'valid'|'quantities'|'investmentMaterialOccurrences'>|undefined){
+// The legacy fingerprint contains only the supplier label. Resolve the
+// original physical identity by its exact handover, never by the latest label.
+export function investedMaterialsSql(alias:'i'|'m'){
+ return `(SELECT old.body->'handoverMaterials' FROM digital_preparation_material_versions old
+  WHERE old.kind='design_handover' AND old.resource_id=${alias}.resource_id AND old.resource_kind=${alias}.resource_kind
+   AND old.record_id=(${alias}.body#>>'{investmentScopeBasis,handoverRecordId}')::uuid
+   AND old.version=(${alias}.body#>>'{investmentScopeBasis,handoverVersion}')::integer)`;
+}
+type PhysicalBasis=Pick<PreparationMaterialFact,'investmentScopeBasis'|'handoverMaterials'>;
+export function preparationInvestmentComplete(handover:(PhysicalBasis&Pick<PreparationMaterialFact,'preorderApplicability'>)|undefined,
+ investment:(PhysicalBasis&Pick<PreparationMaterialFact,'state'|'valid'|'quantities'|'investmentMaterialOccurrences'>)|undefined){
  if(investment?.state!=='ready'||!investment.valid)return false;
  if(Object.entries(handover?.preorderApplicability?.quantityDemand??{}).some(([id,row])=>
   originalPreorderDemandBalance(row.requested,row.unit,investment.quantities.filter(quantity=>quantity.materialId===id))?.remaining!=='0'))return false;
  const required=handover?.investmentScopeBasis?.materialIds;
+ if(required){
+  const changed=physicalScopeChanges(investment,handover);
+  if(required.some(id=>changed.has(id)))return false;
+ }
  return !required||required.length>0&&required.every(id=>investment.quantities.some(row=>row.materialId===id)
   &&investment.investmentMaterialOccurrences?.[id]?.fingerprint===handover!.investmentScopeBasis!.materialFingerprints[id]);
 }
@@ -271,7 +285,7 @@ export function currentPreparationMaterials(history:PreparationMaterialFact[],or
   if(row.kind!=='material_investment'||row.state!=='ready')return row;
   const handover=heads.get('design_handover:'+row.scopeRef);
   if(!row.investmentScopeBasis&&!handover?.investmentScopeBasis)return row;
-  return handover?.state==='ready'&&handover.valid&&preparationInvestmentComplete(handover,row)
+  return handover?.state==='ready'&&handover.valid&&preparationInvestmentComplete(handover,withOriginalMaterials(row,history))
    ?row:{...row,state:'partial' as const};
  });
 }
@@ -297,11 +311,16 @@ function correctedInvestmentQuantities(prior:readonly Quantity[],correction:NonN
  return prior.map((row,index)=>index===correction.index?replacement:row);
 }
 
-function physicalScopeChanges(prior:PreparationMaterialFact|undefined,handover:PreparationMaterialFact|undefined,history:readonly PreparationMaterialFact[]){
- const previous=prior?.investmentScopeBasis,next=handover?.investmentScopeBasis;
- if(!previous||!next||previous.handoverRecordId===next.handoverRecordId&&previous.handoverVersion===next.handoverVersion)return new Set<string>();
+function withOriginalMaterials(prior:PreparationMaterialFact|undefined,history:readonly PreparationMaterialFact[]){
+ const previous=prior?.investmentScopeBasis;
+ if(!previous)return prior;
  const original=history.find(row=>row.kind==='design_handover'&&row.recordId===previous.handoverRecordId&&row.version===previous.handoverVersion&&
   row.resource.kind===prior?.resource.kind&&row.resource.id===prior.resource.id);
+ return {...prior!,...(original?.handoverMaterials?{handoverMaterials:original.handoverMaterials}:{})};
+}
+function physicalScopeChanges(original:PhysicalBasis|undefined,handover:PhysicalBasis|undefined){
+ const previous=original?.investmentScopeBasis,next=handover?.investmentScopeBasis;
+ if(!previous||!next||previous.handoverRecordId===next.handoverRecordId&&previous.handoverVersion===next.handoverVersion)return new Set<string>();
  return new Set(previous.materialIds.filter(id=>{
   const before=original?.handoverMaterials?.filter(row=>row.materialId===id),after=handover?.handoverMaterials?.filter(row=>row.materialId===id);
   if(before?.length!==1||after?.length!==1)return true;
@@ -396,7 +415,7 @@ function investmentQuantitiesWithEvidence(input:PreparationMaterialRecord,prior:
   const fingerprint=row.materialId?scope?.materialFingerprints[row.materialId]:null;
   if(!fingerprint)continue;
   const key=investmentRowKey(row);
-  if(correction||previous.get(key)?.quantity!==row.quantity||selected.length===1&&selected[0]===row)
+  if(correction||changedPhysicalScope?.has(row.materialId!)&&input.investmentAddition||previous.get(key)?.quantity!==row.quantity||selected.length===1&&selected[0]===row)
   {
    const old=evidence[key],first=old?.firstInvestedAt??old?.occurredAt;
    const keep=first&&old?.fingerprint===fingerprint&&(input.investmentAddition||
@@ -464,9 +483,19 @@ export async function appendPreparationMaterial(db:PreparationDB,context:Awaited
    (material:DevelopmentMaterial)=>material.materialId===row.materialId)),correction=input.investmentQuantityCorrection;
   const corrected=correction?correctedInvestmentQuantities(original,correction,input.quantities[0]!):null;
   if(scopeBasis&&(input.state==='ready'||input.state==='partial')){
-   const changed=physicalScopeChanges(prior,investmentHandover,history);
-   if(input.investmentAddition)input={...input,quantities:addPurchases(input,original,prior,scopeBasis,changed)};
-   const quantities=corrected??[...new Map([...original,...input.quantities].map(row=>[investmentRowKey(row),row])).values()];
+   // Absolute legacy clients used a display label. A supplied name is
+   // never the source of the actual material or its purchase identity.
+   if(!input.investmentAddition&&!input.investmentQuantityCorrection&&!input.investmentMaterialId)
+    input={...input,quantities:input.quantities.map(row=>{
+     const material=investmentHandover!.handoverMaterials?.find(value=>value.materialId===row.materialId);
+     return material?{...row,name:material.name}:row;
+    })};
+   const changed=physicalScopeChanges(withOriginalMaterials(prior,history),investmentHandover);
+   // An addition starts a fresh purchase for a replaced physical scope.
+   // Keep earlier actuals on the old handover, including an identical quantity.
+   const retained=input.investmentAddition?original.filter(row=>!row.materialId||!changed.has(row.materialId)):original;
+   if(input.investmentAddition)input={...input,quantities:addPurchases(input,retained,prior,scopeBasis,changed)};
+   const quantities=corrected??[...new Map([...retained,...input.quantities].map(row=>[investmentRowKey(row),row])).values()];
    const covered=validateInvestmentRows(quantities,input.quantities,investmentHandover!,context.lines);
    const {rowOccurrences,materialOccurrences}=investmentQuantitiesWithEvidence(input,prior,scopeBasis,quantities,changed);
    investmentQuantityOccurrences=rowOccurrences;

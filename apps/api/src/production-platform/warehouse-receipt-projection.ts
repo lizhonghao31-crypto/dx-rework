@@ -1,7 +1,8 @@
 import type {PreparationMaterialFact,ProductionReadinessState,WarehouseReceiptWorkItem} from '@dx-rework/contracts/production-readiness';
+import {sourceHandoverChanged} from './preparation-material-repository.js';
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {demandForWarehouseReceipt} from './warehouse-instruction-demand.js';
-import {currentWarehouseReceiptQuantity,scopedWarehouseReceiptQuantity,warehouseMaterialBalance,warehouseReceiptTaskBasis,
+import {scopedWarehouseReceiptQuantity,warehouseMaterialBalance,warehouseReceiptTaskBasis,
  type WarehouseReceiptBasis,type WarehouseReceiptMovement} from './warehouse-material-balance.js';
 import {projectWarehouseReceiptReconciliation,warehouseLegacyQuantityIdentity,type ReconciliationBinding} from './warehouse-receipt-reconciliation-projection.js';
 export const warehouseReceiptScopePrefix='warehouse-receipt/';
@@ -44,14 +45,18 @@ export function deriveWarehouseReceiptWork(original:Pick<ProductionReadinessStat
   if(investment.kind!=='material_investment'||!investment.investmentScopeBasis)return [];
   const scope=investment.investmentScopeBasis;
   const matches=(fact:PreparationMaterialFact)=>fact.kind==='design_handover'&&fact.scopeRef===investment.scopeRef&&
-   fact.resource.kind===investment.resource.kind&&fact.resource.id===investment.resource.id&&(fact.valid||fact.preorderApplicability)&&fact.state==='ready'&&
+   fact.resource.kind===investment.resource.kind&&fact.resource.id===investment.resource.id&&fact.state==='ready'&&
    fact.recordId===scope.handoverRecordId&&fact.version===scope.handoverVersion&&fact.investmentScopeBasis?.fingerprint===scope.fingerprint;
-  // A second handover of unchanged documents is not a new purchase.
-  // Keep the actual original evidence and require both versions to be valid.
   const current=original.facts.find(row=>row.kind==='design_handover'&&row.scopeRef===investment.scopeRef);
-  const equivalent=current?.valid&&current.state==='ready'&&current.recordId===scope.handoverRecordId&&
-   current.investmentScopeBasis?.fingerprint===scope.fingerprint;
-  const handover=original.facts.find(matches)??original.history.find(fact=>(fact.preorderApplicability||equivalent)&&matches(fact));
+  if(!current)return [];
+  const carried=current.valid&&current.state==='ready'&&current.recordId===scope.handoverRecordId&&
+   current.resource.kind===investment.resource.kind&&current.resource.id===investment.resource.id;
+  const originalVersion=(fact:PreparationMaterialFact)=>fact.valid||fact.invalidReasons.length>0&&
+   fact.invalidReasons.every(reason=>reason===sourceHandoverChanged||reason==='设计交接所引用的本单制单资料已有新版本');
+  // Compare the purchase line, not the order-wide fingerprint. A changed
+  // sibling must not retire this PO or reopen an unrelated physical delivery.
+  const handover=original.facts.find(fact=>matches(fact)&&(fact.valid||fact.preorderApplicability))??
+   original.history.find(fact=>matches(fact)&&(fact.preorderApplicability||carried&&originalVersion(fact)));
   if(!handover)return [];
   return investment.quantities.flatMap(row=>{
    if(!row.materialId||row.lineId&&!original.lines.some(line=>line.lineId===row.lineId)||
@@ -59,7 +64,8 @@ export function deriveWarehouseReceiptWork(original:Pick<ProductionReadinessStat
    const materials=handover.handoverMaterials?.filter(material=>material.materialId===row.materialId)??[];
    if(materials.length!==1||!materials[0]?.category)return [];
    const material=materials[0];
-   if(equivalent&&current.version!==handover.version){
+   if(current.version!==handover.version&&!handover.preorderApplicability){
+    if(!carried||current.investmentScopeBasis?.materialFingerprints[row.materialId]!==scope.materialFingerprints[row.materialId])return [];
     const next=current.handoverMaterials?.find(item=>item.materialId===row.materialId);
     if(!next||next.supplierId!==material.supplierId||next.garmentColor!==material.garmentColor||next.quantityUnit!==material.quantityUnit)return [];
    }
@@ -82,8 +88,7 @@ export function deriveWarehouseReceiptWork(original:Pick<ProductionReadinessStat
     }]:[]):[];
    // An unrelated PO or a quantityless status cannot suppress this exact
    // batch. Keep genuinely overlapping old physical quantities unresolved.
-   const received=raw.length?(mayOverlapOriginalReceipt(receipt,basis,asOf)?null:typedBalance):
-    currentWarehouseReceiptQuantity(receipt??null,basis);
+   const received=mayOverlapOriginalReceipt(receipt,basis,asOf)?null:typedBalance;
    const productionRequired=demandForWarehouseReceipt(demand,basis,original.lines);
    const balance=warehouseMaterialBalance({unit:basis.unit,invested:purchase.invested,received,productionRequired,
     usableAfterOccupancy:null,dispatchRequired:null,dispatched:null});

@@ -1,75 +1,125 @@
 {
   "version": 1,
-  "base": "01f43a469e456e41ae89c9027656df2fbb7a0bc5",
-  "sourceFingerprint": "210f3fb9b6d91a93f292375252b66e6a392caa8c27796fdf957fa353cd6809bf",
+  "base": "a9875b7f692674071c8ffc45b6c9c88150ac920a",
+  "sourceFingerprint": "4bc2b66a8d3b117670291d9640dfeb28b8131801b21485ab9a8ba103aa78176f",
   "risk": "full",
   "checks": [
     {
-      "id": "taxreading",
+      "id": "unitfinal",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts -t edits\\ original\\ source\\ prices\\|S02\\ retains\\ an\\ authorized\\|S02\\ updates\\ both\\ estimates --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s02/taxreading.json",
-      "testedHead": "0a934b73dae5e0ba46faaf47435bd74ff57607b6",
-      "sourceFingerprint": "210f3fb9b6d91a93f292375252b66e6a392caa8c27796fdf957fa353cd6809bf",
-      "cwd": "/workspace/v2/s02/src",
-      "startedAt": "2026-12-19T22:07:56.442Z",
-      "endedAt": "2026-12-19T22:08:46.810Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/preparation-prior-purchases.test.ts tests/unit/warehouse-material-balance.test.ts tests/unit/production-readiness-contract.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s05/unitfinal.json",
+      "testedHead": "a9875b7f692674071c8ffc45b6c9c88150ac920a",
+      "sourceFingerprint": "4bc2b66a8d3b117670291d9640dfeb28b8131801b21485ab9a8ba103aa78176f",
+      "cwd": "/workspace/v2/s05/src",
+      "startedAt": "2026-12-19T22:29:43.441Z",
+      "endedAt": "2026-12-19T22:29:48.462Z",
       "exitCode": 0,
-      "passed": 5,
+      "passed": 28,
       "failed": 0,
-      "skipped": 20,
-      "log": "/workspace/v2/s02/taxreading.log",
-      "logSha256": "acb790ef1f9ffe12f257c92e048afc6322076f2b010834298a8720c1a8d4c5d5",
+      "skipped": 0,
+      "log": "/workspace/v2/s05/unitfinal.log",
+      "logSha256": "32aa77548bfd6fcc5c754bd6c595aa65c8681d240946c751a3abc007d7b42bcf",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "480956296eecfa523545fe9797ba53a26a7783af4ec3300c3031b6120221a3b6"
+          "sha256": "3be834be6acfff64784423a655de1532178fc1521cc5274d06f508ca3dd5b6e4"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原报价页保留真实确认的税率。零成本不填入旧价和凭据，允许手填单价。含未存、直接填价、倍率及旧依据。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。采购范围和原批、共享料撤出、实际发料与未发差。"
+    },
+    {
+      "id": "nativefinal",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-readiness-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t S05\\ \\|G4\\ reads\\ the\\ same\\|X3\\ guards\\ native\\|X3\\ preserves\\ the\\ same\\ preorder\\|restricts\\ preorder\\ handover\\ files\\|replaces\\ corrected\\ investment\\ rows\\|keeps\\ partial\\ ordinary\\|WH-02\\ certifies\\ and\\ issues\\|converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard\\|keeps\\ the\\ two\\ H1\\ receipts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s05/nativefinal.json",
+      "testedHead": "a9875b7f692674071c8ffc45b6c9c88150ac920a",
+      "sourceFingerprint": "4bc2b66a8d3b117670291d9640dfeb28b8131801b21485ab9a8ba103aa78176f",
+      "cwd": "/workspace/v2/s05/src",
+      "startedAt": "2026-12-19T22:29:48.467Z",
+      "endedAt": "2026-12-19T22:32:21.329Z",
+      "exitCode": 0,
+      "passed": 12,
+      "failed": 0,
+      "skipped": 136,
+      "log": "/workspace/v2/s05/nativefinal.log",
+      "logSha256": "b25d26215f3b3f489900e45baf887b78edb4c2f77f0043289f4953db34ec4e74",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "3058065f372ab493d32d34a551ab03a01ef2650db51f4b31ae6283ab7328bca6"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按原岗核 26.9＋0.1、投料新增、仓库列表与看板、订正、改派与旧链接、预下单转正及收料。"
+    },
+    {
+      "id": "original",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t C2\\\\\\ G2\\\\\\ numbered\\\\\\ preorder\\\\\\ native\\\\\\ entry\\\\\\ resumes\\\\\\ an\\\\\\ unnumbered\\\\\\ draft\\,\\\\\\ recovers\\\\\\ preorder\\\\\\ publication\\\\\\ and\\\\\\ formally\\\\\\ confirms\\\\\\ the\\\\\\ same\\\\\\ numbered\\\\\\ source --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s05/original.json",
+      "testedHead": "a9875b7f692674071c8ffc45b6c9c88150ac920a",
+      "sourceFingerprint": "4bc2b66a8d3b117670291d9640dfeb28b8131801b21485ab9a8ba103aa78176f",
+      "cwd": "/workspace/v2/s05/src",
+      "startedAt": "2026-12-19T22:31:12.174Z",
+      "endedAt": "2026-12-19T22:32:07.533Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 63,
+      "log": "/workspace/v2/s05/original.log",
+      "logSha256": "c7d0af3fa7b27a46683dee771378f6bb168426db54636fa1cd89410b49b2edea",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "4c4d32f6a7251bc8fc31b35d9b4c34751710fa86118d366284cb6d5ba2e8833d"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。仓库规定的受影响原入口与历史草稿。"
     }
   ],
   "rules": [
     {
-      "rule": "报价按有效的材料、工艺和 IE 原岗位取价。成本变化，只重算本次试算，真实客户确认及审批原件保留。",
-      "source": "Eric 批准的达兴 0246 更新 V2 整批 13 张，S02、V04–07、P03–04。设计师采纳后即可列项，缺价不能当已完成。",
+      "rule": "投料、待办、看板和收料通过同一项采购的有效交接核对。按行保留仍有效原批，不把通用记录作为采购实收，不用新范围覆盖历史。技术岗只读所需进度。",
+      "source": "Eric 批准 0246 整批 V2，S05、V19–22、P08–09。投料页按职责保护含价备注和证明。变更不自动撤销实绩，预下单继续原路径。",
       "reads": [
-        "apps/api/src/production-platform/quotation-service.ts",
-        "apps/api/src/production-platform/secondary-craft-quotation.ts",
-        "apps/api/src/production-platform/development-document-snapshot.ts",
-        "apps/web/src/quotation-price-form.tsx"
+        "apps/api/src/production-platform/warehouse-material-issue.ts",
+        "apps/api/src/production-platform/warehouse-material-balance.ts",
+        "apps/api/src/production-platform/warehouse-receipt-page.ts",
+        "apps/api/src/production-platform/preparation-todos.ts",
+        "apps/api/src/production-platform/cockpit-actionable.ts",
+        "apps/api/src/production-platform/development-current-materials.ts"
       ],
       "oldTests": [
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
-        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
-        "tests/integration/special-craft-native-postgres.test.ts",
-        "tests/integration/auxiliary-catalog-postgres.test.ts",
-        "tests/unit/quotation-material-unit.test.ts",
-        "tests/unit/quotation-workbench-preview.test.ts"
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/unit/warehouse-material-balance.test.ts"
       ],
-      "initialization": "隔离 PostgreSQL 16.14、Chromium 和真实原岗入口，合成订单、报价与开发资料生效版本。无现场数据，无人工价格回填。",
-      "expectation": "40 加 5，原未税 50／含税 56.50 保留。新试算为 56.25／63.56。换供应商、换目录和缺价不继承旧岗位价。旧人、过期版本和跟单不得变更。",
-      "dateAndPermission": "保留原价权限、审批、历史有效行、真实退回及原单日期。新入口及预算另按已批准后续项验。",
+      "initialization": "隔离 PG16 原迁移、Chromium 原入口、合成订单和合成带价凭证。正式采用仅在本地测试库，不触碰现场。",
+      "expectation": "原订单实收 500 不许把投料 520 下调到 480。新增范围保留原账、只给一条必要动作。26.9 和 0.1 经凭据核对并正式采用后才合计 27。",
+      "dateAndPermission": "不改原时钟和已生效计划，原账号改派后不能代办，凭据下载重核当前办理权，原始历史不回填。",
       "writes": [
-        "apps/api/src/production-platform/quotation-assembly.ts",
-        "apps/api/src/production-platform/quotation-material-unit.ts",
-        "apps/api/src/production-platform/quotation-pricing-recalculation.ts",
-        "apps/api/src/production-platform/quotation-service.ts",
-        "apps/api/src/production-platform/quotation-workbench.ts",
-        "apps/web/src/quotation-price-form.tsx",
-        "apps/web/src/quotation-workbench-pricing.tsx",
-        "packages/contracts/src/digital-quotation.ts",
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
-        "tests/unit/quotation-material-unit.test.ts",
-        "tests/unit/quotation-pricing-recalculation.test.ts"
+        "apps/api/src/production-platform/cockpit-actionable.ts",
+        "apps/api/src/production-platform/preparation-material-repository.ts",
+        "apps/api/src/production-platform/preparation-prior-purchases.ts",
+        "apps/api/src/production-platform/preparation-todos.ts",
+        "apps/api/src/production-platform/production-readiness-service.ts",
+        "apps/api/src/production-platform/warehouse-receipt-projection.ts",
+        "apps/web/src/production-readiness-panel.tsx",
+        "packages/contracts/src/production-readiness.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/unit/preparation-prior-purchases.test.ts"
       ],
       "checks": [
-        "taxreading"
+        "unitfinal",
+        "nativefinal",
+        "original"
       ],
       "newTests": [
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
-        "tests/unit/quotation-material-unit.test.ts",
-        "tests/unit/quotation-pricing-recalculation.test.ts"
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/unit/preparation-prior-purchases.test.ts"
       ]
     }
   ]

@@ -8,7 +8,7 @@ import {publishedTechnicalArtifact} from './development-technical-repository.js'
 import {preparationSupplement} from './preparation-todos.js';
 import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
 import type {PreparationMaterialFact} from '@dx-rework/contracts/production-readiness';
-import {preparationHandoverCurrent,preparationInvestmentComplete,preparationResponsibility,instructionInvestmentMaterials} from './preparation-material-repository.js';
+import {preparationHandoverCurrent,preparationInvestmentComplete,investedMaterialsSql,preparationResponsibility,instructionInvestmentMaterials} from './preparation-material-repository.js';
 import {DigitalProductionAccessPolicy} from './access-policy.js';
 import {productionReadiness} from './production-readiness-repository.js';
 import {acceptsNewOrderTime} from './order-time-admission.js';
@@ -114,7 +114,7 @@ export async function readCockpitMaterialActions(db:PoolClient,candidates:readon
    AND EXISTS(SELECT 1 FROM user_role_assignments a JOIN business_roles r ON r.role_code=a.role_code AND r.enabled
     WHERE a.user_id=merch.id AND a.role_code='order_merchandiser' AND a.revoked_at IS NULL)
    AND EXISTS(SELECT 1 FROM identity_mappings m WHERE m.user_id=merch.id AND m.active AND m.employed)
-  LEFT JOIN LATERAL (SELECT m.body||jsonb_build_object('state',m.state,'recordId',m.record_id,'version',m.version,'scopeRef',m.scope_ref,
+  LEFT JOIN LATERAL (SELECT m.body||jsonb_build_object('handoverMaterials',${investedMaterialsSql('m')},'state',m.state,'recordId',m.record_id,'version',m.version,'scopeRef',m.scope_ref,
    'resource',jsonb_build_object('kind',m.resource_kind,'id',m.resource_id),'quantities',coalesce(m.body->'quantities','[]'::jsonb),'valid',
    NOT EXISTS(SELECT 1 FROM jsonb_array_elements_text(coalesce(m.body->'evidenceIds','[]'::jsonb)) file(id)
     WHERE NOT EXISTS(SELECT 1 FROM attachments a WHERE a.attachment_id::text=file.id AND a.status='ready'))) AS fact

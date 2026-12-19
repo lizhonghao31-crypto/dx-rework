@@ -1,3 +1,4 @@
+import {DigitalProductionAccessService} from '../../apps/api/src/production-platform/access-service.js';
 import {originalMaterialIssueHistory} from '../../apps/api/src/production-platform/warehouse-material-issue.js';
 import type {BulkPreparationSheet} from '@dx-rework/contracts/bulk-preparation';
 import type {WarehouseReceiptContinuationPage,WarehouseReceiptWorkItem} from '@dx-rework/contracts/production-readiness';
@@ -284,6 +285,16 @@ async function originalWarehouseReadiness(db:Pool){
       quantities:[{...physical,quantity:100}]},randomUUID());
      const legacy=await service.record(warehouse,resource,{...common,kind:'fabric_receipt',state:'partial',
       note:'TEST original warehouse receipt evidence',quantities:[{...physical,quantity:20}]},randomUUID());
+     // An original generic receipt still has its exact history. Only a
+     // typed purchase batch belongs in the warehouse list and PO balance.
+     const [item]=await service.warehouseReceiptWork(warehouse,resource);
+     expect(item).toMatchObject({received:null,balance:{procurementRemaining:null}});
+     await service.record(warehouse,resource,{...common,kind:'fabric_receipt',state:'withdrawn',occurredAt:null,
+      note:'TEST 退回本次通用示例，改由采购批次实收',expectedVersion:1,quantities:[]},randomUUID());
+     await service.recordWarehouseReceiptBatch(warehouse,resource,{kind:'fabric_receipt',scopeRef:'whole',
+      materialId,lineId:null,unit:'米',supplierId:item!.basis.supplierId,investment:item!.purchase.original,
+      materialFingerprint:item!.basis.adoptedRef,expectedReceiptVersion:0,quantity:'20',occurredAt:common.occurredAt,
+      note:'TEST 原采购实收',evidenceIds:[]},randomUUID());
      if(size===1){
       const fact=legacy.facts.find(row=>row.kind==='fabric_receipt')!;
       const stored=await f.db.query<{basis:string}>("SELECT body->>'materialBasis' AS basis FROM digital_preparation_material_versions WHERE record_id=$1 AND version=$2",[fact.recordId,fact.version]);
@@ -1066,6 +1077,46 @@ async function originalWarehouseReadiness(db:Pool){
    expect((await app.inject({method:'POST',url:`/digital-production/orders/${id}/series-source-events`,headers,payload})).statusCode).toBe(404);
    expect((await app.inject({method:'POST',url:`/digital-production/orders/${id}/instruction/publish`,headers,payload:{expectedVersion:1,orderVersion:created.version}})).statusCode).toBe(403);
   }finally{await f.db.query('UPDATE identity_mappings SET employed=true WHERE user_id=$1',[p.warehouse.actorId]);await app.close();}
+ });
+ it('S05 masks investment notes and evidence in technical current, history and previous links, retaining material progress',async()=>{
+  const p=await setup(),created=await order(p),resource={kind:'order' as const,id:created.productionOrderId};
+  const bytes=await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="220" height="60"><text x="20" y="30">TEST 25.88 CNY</text></svg>')).png().toBuffer(),sha256=createHash('sha256').update(bytes).digest('hex');
+  const upload=await f.attachments.createUploadIntent(p.primary,{filename:'TEST-long-'.repeat(8)+'.png',mimeType:'image/png',sizeBytes:bytes.length,sha256});
+  await f.storage.writeImmutable(upload.objectKey,bytes,{mimeType:'image/png',sha256});await f.attachments.finalize(p.primary,upload.attachmentId);
+
+  const input={kind:'material_investment' as const,scopeRef:'whole',expectedVersion:0,state:'ready' as const,occurredAt:businessNow().toISOString(),note:'TEST CNY 25.88',quantities:[{lineId:null,materialId:p.document.materials[0]!.materialId,name:'TEST棉布',quantity:100,unit:'米'}],evidenceIds:[upload.attachmentId],sourceDocumentVersion:null,recipientId:null};
+  await service.record(p.primary,resource,input,randomUUID());
+  const download=(actor:typeof p.primary)=>f.attachments.createDownloadIntent(actor,upload.attachmentId,()=>service.canDownload(actor,resource,upload.attachmentId));
+  for(const actor of [p.primary,p.warehouse,p.designer]){
+   expect(JSON.stringify(await service.read(actor,resource))).toContain('25.88');
+   await expect(download(actor)).resolves.toHaveProperty('downloadUrl');
+  }
+  for(const actor of [f.people['pattern-room-supervisor']!,f.people['development-clerk']!]){
+   const sheet=await service.read(actor,resource);
+   for(const rows of [sheet.facts,sheet.history]){
+    const row=rows.find(item=>item.kind==='material_investment')!;
+    expect(row.quantities).toEqual(input.quantities);
+    expect(row).toMatchObject({state:'ready',note:'',evidenceIds:[]});
+   }
+   expect(JSON.stringify(sheet)).not.toContain('25.88');
+   expect(JSON.stringify(sheet)).not.toContain(upload.attachmentId);
+   await expect(download(actor)).rejects.toMatchObject({statusCode:403});
+  }
+  const current=await service.read(f.root,resource);
+  await service.assign(f.root,resource,{expectedVersion:current.responsibility.version,warehouseWorkerId:null,
+   colorConfirmationWorkerId:null,colorConfirmationRole:null,reason:'TEST 调离仓管'},randomUUID());
+  await expect(download(p.warehouse)).rejects.toMatchObject({statusCode:403});
+  await expect(download(p.primary)).resolves.toHaveProperty('downloadUrl');
+  const replacement=(await r5RoleFixture(f.db,f.access,f.root,'order_merchandiser')).actor;
+  const version=async()=>Number((await f.db.query('SELECT version FROM digital_production_orders WHERE production_order_id=$1',[resource.id])).rows[0].version);
+  const edit={...input,expectedVersion:1,quantities:[{...input.quantities[0]!,quantity:110}],evidenceIds:[]};
+  await expect(service.record(replacement,resource,edit,randomUUID())).rejects.toMatchObject({statusCode:403});
+  await new DigitalProductionAccessService(f.db).assignMerchandiser(f.root,resource.id,replacement.actorId,await version());
+  await expect(download(p.primary)).rejects.toMatchObject({statusCode:403});
+  await expect(service.record(p.primary,resource,edit,randomUUID())).rejects.toMatchObject({statusCode:403});
+  await expect(download(replacement)).resolves.toHaveProperty('downloadUrl');
+  expect((await service.record(replacement,resource,edit,randomUUID())).facts.find(row=>row.kind==='material_investment'))
+   .toMatchObject({recordedBy:replacement.actorId,version:2,quantities:edit.quantities});
  });
  it('uses the private upload/finalize/bind/download path and rejects a different order and unavailable current evidence',async()=>{
   const p=await setup(),created=await order(p),resource={kind:'order' as const,id:created.productionOrderId};
@@ -2724,6 +2775,66 @@ async function originalWarehouseReadiness(db:Pool){
   expect(await todos()).toEqual([]);
  });
 
+ it('S05 keeps the original purchase and warehouse actuals on adding an item, with one delta todo and cockpit action',async()=>{
+  const {h,merch,root,scene,started,orderId,requests}=await directMaterialOrder(2),warehouse=h.f.people.warehouse!;
+  const resource={kind:'order' as const,id:orderId},service=new ProductionReadinessService(h.db),instruction=new ProductionInstructionService(h.db,true);
+  const first={id:randomUUID(),name:'TEST 原布',part:'本身',colors:{},remarks:''},second={...first,id:randomUUID(),name:'TEST 补布'};
+  const common={scopeRef:'whole',state:'ready' as const,occurredAt:started,evidenceIds:[],sourceDocumentVersion:null,recipientId:null};
+  const handOver=(version:number)=>h.f.runtime.run(scene,root,async()=>{
+   const current=await instruction.read(merch,orderId);
+   const saved=await instruction.save(root,orderId,{expectedVersion:current.version,orderVersion:current.currentOrderVersion,
+    document:{...(current.document??initialInstruction()),secondaryCraft:'无',preshrink:'无需预缩',fabrics:version?[first,second]:[first]}},randomUUID());
+   const state=await service.record(root,resource,{...common,kind:'design_handover',expectedVersion:version,
+    note:'TEST 实际范围',quantities:[],orderInstructionVersion:saved.version,recipientId:merch.actorId},randomUUID());
+   if(!version){
+    await service.assign(root,resource,{expectedVersion:0,warehouseWorkerId:warehouse.actorId,colorConfirmationWorkerId:null,
+     colorConfirmationRole:null,reason:'TEST 指定本单仓库'},randomUUID());
+    const check=await requests.check(root,{kind:'arrangement',resource});
+    await requests.arrange(root,{resource,fingerprint:check.fingerprint,overrides:{},acceptLate:true},randomUUID());
+   }
+   return state.facts.find(row=>row.kind==='design_handover')!;
+  });
+  const handover=await handOver(0);
+  const write={...common,kind:'material_investment' as const,expectedVersion:0,note:'TEST 投料',
+   investmentAddition:{recordId:handover.recordId,version:handover.version},quantities:[{materialId:first.id,lineId:null,name:first.name,quantity:520,unit:'米'}]};
+  const verify=async(pending:number)=>h.f.runtime.run(scene,merch,async()=>{
+   const tasks=await materialInvestmentTodos(h.db,merch,{todoId:handover.recordId});
+   expect(tasks).toHaveLength(pending);
+   const client=await h.db.connect();
+   try{
+    const actions=await readCockpitMaterialActions(client,[{id:orderId,sourceId:null,orderId,asOf:businessNow().toISOString()}]);
+    expect(actions.get(orderId)?.filter(row=>row.missingObject==='投面辅料'&&row.handlerId===merch.actorId)).toHaveLength(pending);
+   }finally{client.release();}
+  });
+  await h.f.runtime.run(scene,merch,()=>service.record(merch,resource,write,randomUUID()));
+  await verify(0);
+  const before=await h.f.runtime.run(scene,warehouse,async()=>{
+   const [item]=await service.warehouseReceiptWork(warehouse,resource);
+   const state=await service.recordWarehouseReceiptBatch(warehouse,resource,{kind:'fabric_receipt',scopeRef:'whole',
+    materialId:first.id,lineId:null,unit:'米',supplierId:null,investment:item!.purchase.original,
+    materialFingerprint:item!.basis.adoptedRef,expectedReceiptVersion:0,quantity:'500',occurredAt:started,
+    note:'TEST 仓库实收',evidenceIds:[]},randomUUID());
+   return state.history.find(row=>row.warehouseReceipt)!;
+  });
+  const previous=write.quantities[0]!;
+  await expect(h.f.runtime.run(scene,merch,()=>service.record(merch,resource,{...write,expectedVersion:1,investmentAddition:undefined,
+   investmentQuantityCorrection:{index:0,previous},quantities:[{...previous,quantity:480}]},randomUUID()))).rejects.toMatchObject({statusCode:409});
+  const renewed=await handOver(1);
+  expect(renewed.recordId).toBe(handover.recordId);
+  await verify(1);
+  const held=async()=>h.f.runtime.run(scene,warehouse,async()=>{
+   const rows=await service.warehouseReceiptWork(warehouse,resource);
+   expect(rows.find(row=>row.materialId===first.id)).toMatchObject({purchase:{invested:{quantity:'520'}},received:{quantity:'500'},
+    activeBatches:[{ref:{recordId:before.recordId,version:before.version}}],balance:{procurementRemaining:'20'}});
+   return rows;
+  });
+  expect(await held()).toHaveLength(1);
+  const add={...write,expectedVersion:1,investmentAddition:{recordId:renewed.recordId,version:renewed.version},
+   quantities:[{...previous,materialId:second.id,name:second.name,quantity:30}]};
+  await h.f.runtime.run(scene,merch,()=>service.record(merch,resource,add,randomUUID()));
+  await verify(0);
+  expect(await held()).toHaveLength(2);
+ });
  it('replaces corrected investment rows without completing a missing material, and retains genuine independent additions',async()=>{
   const {h,merch,root,scene,started,orderId,requests}=await directMaterialOrder(2);
   const resource={kind:'order' as const,id:orderId},service=new ProductionReadinessService(h.db),instruction=new ProductionInstructionService(h.db,true);
@@ -2745,6 +2856,8 @@ async function originalWarehouseReadiness(db:Pool){
    note:'TEST 原投料登记',quantities:[rowA],evidenceIds:[],sourceDocumentVersion:null,recipientId:null,investmentMaterialId:fabricA};
   const record=(value:typeof input&{investmentQuantityCorrection?:{index:number;previous:typeof rowA}})=>
    h.f.runtime.run(scene,merch,()=>service.record(merch,resource,value,randomUUID()));
+  await expect(record({...input,scopeRef:'other'})).rejects.toMatchObject({statusCode:409});
+  await expect(record({...input,quantities:[{...rowA,name:'TEST 伪造用料'}]})).rejects.toMatchObject({statusCode:409});
   const first=await record(input),initial=first.facts.find(row=>row.kind==='material_investment')!;
   expect(initial).toMatchObject({state:'partial',version:1,quantities:[rowA]});
   expect(first.materialInvestmentReminder?.dueAt).toBeTruthy();

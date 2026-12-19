@@ -1,3 +1,4 @@
+import {readPriorPurchases} from './preparation-prior-purchases.js';
 import {wholeSourceActive} from './whole-order-visibility.js';
 import {readWarehouseFabricReceiptBasis} from './warehouse-fabric-report-lots.js';
 import {readWarehouseCutover,warehouseCutoverPaused,warehouseCutoverResources,warehouseCutoverScopeKey,warehouseCutoverScopesCurrent} from './warehouse-receipt-cutover-repository.js';
@@ -12,7 +13,7 @@ import {sourcedInstructionMaterialId} from './warehouse-instruction-demand.js';
 import {legacyMaterialIssueMovements,materialIssuesOnScope,originalMaterialIssueHistory} from './warehouse-material-issue.js';
 import {projectWarehouseIssueAllocation} from './warehouse-issue-allocation.js';
 import {comparePositiveMaterialQuantities,scopedWarehouseReceiptQuantity} from './warehouse-material-balance.js';
-import {deriveWarehouseReceiptWork,warehouseReceiptMovements,warehouseReceiptScope,warehouseReceiptScopePrefix} from './warehouse-receipt-projection.js';
+import {deriveWarehouseReceiptWork,warehouseReceiptCommonView,warehouseReceiptMovements,warehouseReceiptScope,warehouseReceiptScopePrefix} from './warehouse-receipt-projection.js';
 import {BulkPreparationService} from './bulk-preparation-service.js';
 import {ConfirmPreorderMaterialApplicabilitySchema,type PreorderMaterialApplicabilityCandidate} from '@dx-rework/contracts/production-readiness';
 import {PREORDER_APPLICABILITY_EVENT,preorderApplicationBasis,readPreorderApplicabilityProofs} from './preorder-investment-evidence.js';
@@ -108,12 +109,25 @@ export class ProductionReadinessService{
   const preorderRecipient=handover&&preorderDraftOrder(sourceDocument?.document)&&(sourceDocument?.status==='draft'||numberedPreorder)
     ?await preorderRecipientScope(db,actor.actorId,handover,history):null;
   if(recipientOnly&&originalPreorderMerch&&!merch&&(!numberedPreorder||!preorderRecipient))digitalForbidden();
-  const scoped=(rows:PreparationMaterialFact[])=>scopedApplicabilityConfirmations(rows,actor.actorId,leader,originalPreorderMerch);
+  // A technical assignment supplies progress and quantities, never the
+  // procurement voucher. Downloads and history consume the same projection.
+  const canReadPurchaseEvidence=leader||designer||merch||originalPreorderMerch||warehouse;
+  const scoped=(rows:PreparationMaterialFact[])=>scopedApplicabilityConfirmations(rows,actor.actorId,leader,originalPreorderMerch)
+   .map(row=>{
+    if(canReadPurchaseEvidence||row.kind==='design_handover'||row.kind==='color_confirmation')return row;
+    const visible:PreparationMaterialFact={...row,note:'',evidenceIds:[]};
+    if(row.warehouseReceipt){
+     visible.warehouseReceipt={...row.warehouseReceipt};
+     delete visible.warehouseReceipt.receiptEvidenceLine;
+    }
+    return visible;
+   });
+  const converted=matchedPreorder?.converted&&context.sourceId?await currentDevelopmentMaterialRow(db,context.sourceId):null;
+  const retained=converted?new Set<string>(converted.document.materials.map((material:{materialId:string})=>material.materialId)):null;
   return {context,policy,responsibility,preorderRecipient,
    history:preorderRecipient?preorderRecipientRows(scoped(history),preorderRecipient,true):scoped(history),
    facts:(preorderRecipient?preorderRecipientRows(scoped(facts),preorderRecipient):scoped(facts)).map(fact=>{
-    if(fact.kind!=='material_investment'||!matchedPreorder?.converted||!matchedPreorder.document)return fact;
-    const retained=new Set(matchedPreorder.document.materials.map(material=>material.materialId));
+    if(fact.kind!=='material_investment'||!retained)return fact;
     return {...fact,quantities:fact.quantities.filter(row=>row.materialId&&retained.has(row.materialId))};
    }),
    leader,designer,merch,originalPreorderMerch,warehouse,color};
@@ -277,8 +291,21 @@ export class ProductionReadinessService{
   const reminder=handover&&orderId&&!(investment?.state==='ready'&&investment.valid)?await materialInvestmentReminder(db,{sourceId:a.context.sourceId,orderId,handoverId:handover.recordId,scopeFingerprint:handover.investmentScopeBasis!.fingerprint}):null;
   const orderInstruction=canRecordInstructionHandover&&orderId?await directInvestmentInstruction(db,orderId):null;
   const cutover=orderId?readiness?.fabric.warehouseInspection?.cutover:await readWarehouseCutover(db,resource);
-  const warehouseFacts=cutover&&orderId&&a.warehouse?(await readWarehouseFabricReceiptBasis(db,{kind:'order',id:orderId},businessNow().toISOString())).work:undefined;
-  return {...(warehouseFacts?{warehouseReceiptFacts:warehouseFacts}:{}),...(cutover?{warehouseReceiptCutover:{mode:cutover.mode,generation:cutover.generation}}:{}),...(candidates.length?{preorderApplicabilityCandidates:candidates}:{}),...(reminder?{materialInvestmentReminder:{...reminder,canClose:writable&&!reminder.termination&&reminder.enabled
+  const asOf=businessNow().toISOString();
+  const adopted=cutover&&!a.preorderRecipient?await readWarehouseFabricReceiptBasis(db,orderId?{kind:'order',id:orderId}:resource,asOf):null;
+  const warehouseFacts=orderId&&a.warehouse?adopted?.work:undefined;
+  const progress=!a.preorderRecipient&&investment?.investmentScopeBasis?
+   deriveWarehouseReceiptWork({history:a.history,facts:a.facts,lines:a.context.lines.map(line=>({
+    lineId:String(line.line_id),color:String(line.color),orderQuantity:Number(line.order_quantity)
+   }))},asOf).map(row=>{
+    const exact=adopted?.work.find(item=>item.materialId===row.materialId&&item.lineId===row.lineId&&item.scopeRef===row.scopeRef);
+    const active=adopted&&row.kind==='fabric_receipt'?warehouseReceiptCommonView(exact??row,!!exact&&adopted.scopesCurrent):row;
+    return {kind:row.kind,materialId:row.materialId,lineId:row.lineId,name:row.name,received:active.received,
+     invested:row.purchase.invested,pending:active.balance.procurementRemaining};
+   }):[];
+  const prior=orderId&&handover&&(a.merch||a.designer||a.leader||a.warehouse)
+   ?await readPriorPurchases(db,orderId,a.history,handover,businessNow().toISOString()):[];
+  return {...(progress.length?{purchaseProgress:progress}:{}),...(prior.length?{priorPurchases:prior}:{}),...(warehouseFacts?{warehouseReceiptFacts:warehouseFacts}:{}),...(cutover?{warehouseReceiptCutover:{mode:cutover.mode,generation:cutover.generation}}:{}),...(candidates.length?{preorderApplicabilityCandidates:candidates}:{}),...(reminder?{materialInvestmentReminder:{...reminder,canClose:writable&&!reminder.termination&&reminder.enabled
    &&reminder.status!=='waiting'&&(a.merch||root)}}:{}),...(canRecordInstructionHandover?{orderInstructionVersion:orderInstruction?.version??null}:{}),sourceIsPreorderDraft:sourceIsPreorderDraft===true,sourceDocumentVersion:sourceDocument?.version??null,lines:a.context.lines.map(l=>({lineId:l.line_id,color:l.color,poNumber:l.po_number,orderQuantity:l.order_quantity})),resource,orderId,sourceId:a.context.sourceId,enrolled,ruleVersion:enrolled?PREPARATION_RULE_VERSION:null,revision,facts:a.facts,history:a.history,canRecord,responsibility:a.responsibility,canAssign:writable&&a.leader,
    canDeliverInstruction:false,canAcknowledgeAdoption:writable&&!enrolled&&Boolean(orderId)&&(a.merch||root),canAdopt:writable&&!enrolled&&Boolean(orderId)&&a.leader&&acknowledged,adoptionAcknowledged:acknowledged,
    adoptionReason:enrolled?null:'历史单未自动套用；主跟单核对预览后由供应链总监、老板或 Root 明确采用，完成实绩不重算',finalReasons:readiness?.finalReasons??[],technicalRevision:readiness?.technical?.revision??null,
@@ -614,6 +641,15 @@ export class ProductionReadinessService{
    if(input.kind==='material_investment'&&['ready','partial'].includes(input.state)){
     const handover=a.facts.find(row=>row.kind==='design_handover'&&row.scopeRef===input.scopeRef&&row.state==='ready'&&row.valid);
     const materialIds=handover?.investmentScopeBasis?.materialIds;
+    const scoped=a.facts.find(row=>row.kind==='design_handover'&&row.scopeRef==='whole'&&row.investmentScopeBasis);
+    if(scoped&&input.scopeRef!=='whole'&&!handover?.investmentScopeBasis)
+     conflict('请从本单有效交接选择实际投料范围');
+    // An older absolute correction can retain unchanged historical rows.
+    // New or edited purchases must match the same authoritative material.
+    if(materialIds&&(input.investmentMaterialId||input.investmentQuantityCorrection)&&input.quantities.some(q=>!handover?.handoverMaterials?.some(row=>
+      row.materialId===q.materialId&&row.name.trim()===q.name.trim())&&!prior?.quantities.some(row=>
+      row.materialId===q.materialId&&row.lineId===q.lineId&&row.unit===q.unit&&row.name===q.name&&row.quantity===q.quantity)))
+     conflict('投料物料与原交接不符，请重新读取');
     if(input.investmentAddition&&(!materialIds||input.investmentAddition.recordId!==handover?.recordId||
       input.investmentAddition.version!==handover.version))conflict('交接资料已更新，请重新核对后投料');
     // A converted preorder may still be proving individual historical rows.

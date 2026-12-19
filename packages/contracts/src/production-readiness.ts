@@ -172,7 +172,12 @@ export type MaterialInvestmentReminder={
  calendar:'continuous'|'natural_days'|'beijing_sunday_excluded';percent:number;enabled:boolean;status:'waiting'|'warning'|'overdue';
  closed:{actorId:string;at:string;reason:string}|null;termination:{at:string|null;kind:'cancelled'|'special_closure'}|null;
 };
+export type PriorPurchase={recordId:string;version:number;materialId:string;name:string;lineId:string|null;unit:string;
+ invested:string;received:string|null;issued:string|null;pending:string|null;unissued:string|null};
 export type ProductionReadinessState={
+ purchaseProgress?:Array<Pick<WarehouseReceiptWorkItem,'kind'|'materialId'|'lineId'|'name'|'received'>&
+  {invested:WarehouseQuantity;pending:string|null}>;
+ priorPurchases?:PriorPurchase[];
  warehouseReceiptCutover?:WarehouseReceiptMode;
  warehouseReceiptFacts?:WarehouseReceiptWorkItem[];
  warehouseReceiptPending?:{resource:PreparationResource;key:string};
