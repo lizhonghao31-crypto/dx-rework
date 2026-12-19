@@ -24,7 +24,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  });
  afterAll(async()=>{if(h){await h.writeEvidence();await h.dispose();}});
  it('keeps a lost committed fee response pending and recovers the same original command without a duplicate cost',async()=>{
-  const tab=await h.open(primary.actor.actorId,1165,{},`/ui/digital-production?budget=${id}&documentChapter=budget-washing-fees`);
+  const tab=await h.open(h.f.root.actorId,1165,{},`/ui/digital-production?budget=${id}&documentChapter=budget-washing-fees`);
   try{
    const fee=tab.page.locator('#budget-washing-fees');await fee.getByLabel('费用办理',{exact:true}).waitFor();
    await fee.getByLabel('费用办理',{exact:true}).selectOption('new');await fee.getByLabel('洗水单价',{exact:true}).fill('2');await fee.getByLabel('费用依据与原因',{exact:true}).fill('TEST 实际洗水费用，保留原预算合同');
@@ -47,7 +47,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   }catch(error){await tab.page.screenshot({path:join(h.evidence,'washing-fee-native-failure.png'),fullPage:true});throw error;}finally{await tab.context.close();}
  });
  it('keeps a same-session revoked publisher and unrelated washing/QC users out of the financial write path',async()=>{
-  const tab=await h.open(primary.actor.actorId,390,{},`/ui/digital-production?budget=${id}&documentChapter=budget-washing-fees`);
+  const tab=await h.open(h.f.root.actorId,390,{},`/ui/digital-production?budget=${id}&documentChapter=budget-washing-fees`);
   try{
    const fee=tab.page.locator('#budget-washing-fees');await fee.getByLabel('费用办理',{exact:true}).waitFor();
    await fee.getByLabel('费用办理',{exact:true}).selectOption('adjust');await fee.getByLabel('洗水单价',{exact:true}).fill('0');await fee.getByLabel('费用依据与原因',{exact:true}).fill('TEST 明确免收费并保留原2元记录');
@@ -55,9 +55,16 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await fee.getByRole('alert').count()).toBe(0);
    expect((await new DigitalBudgetService(h.db,true).read(h.f.root,id)).totals?.cost).toBe('5');expect((await new DigitalBudgetService(h.db,true).read(h.f.root,id,undefined,3)).totals?.cost).toBe('7');
    await tab.page.screenshot({path:join(h.evidence,'washing-fee-zero-390.png'),fullPage:true});
+  }finally{await tab.context.close();}
+  const ordinary=await h.open(primary.actor.actorId,390,{},`/ui/digital-production?budget=${id}&documentChapter=budget-washing-fees`);
+  try{
+   const fee=ordinary.page.locator('#budget-washing-fees');
+   await fee.getByLabel('费用办理',{exact:true}).waitFor();
+   expect(await fee.getByLabel('费用办理',{exact:true}).locator('option').allTextContents()).toEqual(['关联已发布洗水费']);
+   expect(await fee.getByLabel('洗水单价',{exact:true}).count()).toBe(0);
    await h.f.access.revokeRole({...h.f.root,requestId:randomUUID()},primary.assignmentId,'TEST same-cookie washing fee revoke');
    await fee.getByRole('button',{name:'重新读取洗水费用',exact:true}).click();await fee.getByRole('alert').waitFor();expect(await fee.getByLabel('费用办理',{exact:true}).count()).toBe(0);
-  }finally{await tab.context.close();}
+  }finally{await ordinary.context.close();}
   const foreign=await h.open(h.f.people['embroidery-washing-merchandiser']!.actorId,390,{},`/ui/digital-production?factory=${id}&factoryAction=washing`);
   try{expect((await foreign.page.request.get(h.base+`/api/digital-production/orders/${id}/budget/washing-fees`)).status()).toBe(404);expect(await foreign.page.getByText(/洗水费用：/).count()).toBe(0);}finally{await foreign.context.close();}
  });

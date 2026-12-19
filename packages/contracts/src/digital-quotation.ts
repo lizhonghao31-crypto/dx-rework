@@ -171,8 +171,7 @@ export type QuotationLineReviewCommand = z.infer<typeof QuotationLineReviewComma
 export function calculateQuotationUnitCost(document: BudgetDocument): string | null {
   if (!document.rows.length
     || document.rows.some(row => !row.name || !row.unit || row.consumption === '' || row.unitPrice === '')) return null;
-  const total = calculateBudget(document).rows.reduce((amount, row) => amount + quotationExact(row.amount), 0n);
-  return quotationAmount(total);
+  return calculateBudget({...document,cm:'0',freight:'0'}).cost;
 }
 
 type QuotationPricing = {
@@ -283,21 +282,40 @@ export const QuotationWorkbenchPreviewSchema = z.object({
   designerStatus: DesignerQuotationStatusSchema.optional(),
 }).strict();
 
+export function confirmedNetAmount(confirmation:QuotationConfirmation){
+ if(confirmation.taxBasis==='excludes_tax')return confirmation.customerConfirmedTotal;
+ if(confirmation.amountScope!=='per_piece'||confirmation.workbenchPricing?.tax?.basis!=='includes_tax')return undefined;
+ return confirmation.netUnitPrice;
+}
+export function budgetNetPrice(confirmation:QuotationConfirmation,quantity:number){
+ const amount=confirmedNetAmount(confirmation);
+ if(amount===undefined)return '';
+ if(confirmation.amountScope==='per_piece')return amount;
+ if(!quantity||quantity!==confirmation.quantity)return '';
+ const divisor=BigInt(quantity)*1_000_000n;
+ return quotationAmount((quotationExact(amount)+divisor/2n)/divisor*1_000_000n);
+}
+export function budgetOrderSale(confirmation?:QuotationConfirmation|null){
+ return confirmation?.amountScope==='order_total'&&confirmation.quantity&&confirmation.taxBasis==='excludes_tax'?
+  {total:confirmation.customerConfirmedTotal,quantity:confirmation.quantity}:undefined;
+}
 export function compareQuotationBudget(document:BudgetDocument,confirmation:QuotationConfirmation,quantity:number){
-  // Both normal publication and wash supplements bind the original confirmed amount in SQL.
-  // Compare against the server-derived net limit, without replacing that frozen amount.
-  const comparable=confirmation.taxBasis==='excludes_tax'?confirmation.customerConfirmedTotal
-    :confirmation.amountScope==='per_piece'&&confirmation.workbenchPricing?.tax?.basis==='includes_tax'?confirmation.netUnitPrice:undefined;
+  const comparable=confirmedNetAmount(confirmation);
   if(comparable===undefined)return {state:'incomparable' as const,reason:'客户确认含税金额与当前不含税预算不可直接比较，请核对真实报价口径',budgetComparableTotal:null,confirmedQuoteTotal:confirmation.customerConfirmedTotal};
   if(confirmation.amountScope==='order_total'&&confirmation.quantity!==quantity)return {state:'incomparable' as const,reason:'正式订单件数与客户确认报价件数不一致，请复核报价版本',budgetComparableTotal:null,confirmedQuoteTotal:confirmation.customerConfirmedTotal};
-  const cost=quotationExact(calculateBudget(document).cost)*(confirmation.amountScope==='order_total'?BigInt(quantity):1n),limit=quotationExact(comparable);
-  return {state:cost<=limit?'within_limit' as const:'exceeds' as const,reason:cost<=limit?'预算总额不高于客户确认报价':'预算总额高于客户确认报价，不能发布（无特批）',budgetComparableTotal:quotationAmount(cost),confirmedQuoteTotal:confirmation.customerConfirmedTotal,...(confirmation.taxBasis==='includes_tax'?{netUnitLimit:comparable}:{})};
+  const values=calculateBudget(document);
+  if(values.pieces!==undefined&&values.pieces!==quantity)return {state:'incomparable' as const,reason:'分 PO 计价件数与正式订单不一致，请核对原报价',budgetComparableTotal:null,confirmedQuoteTotal:confirmation.customerConfirmedTotal};
+  const perPiece=confirmation.amountScope==='per_piece';
+  const cost=values.orderCost?quotationExact(values.orderCost):quotationExact(values.cost)*(perPiece?1n:BigInt(quantity));
+  const limit=quotationExact(comparable)*(values.orderCost&&perPiece?BigInt(quantity):1n);
+  return {state:cost<=limit?'within_limit' as const:'exceeds' as const,reason:cost<=limit?'预算总额不高于客户确认报价':'预算总额高于客户确认报价，不能发布（无特批）',budgetComparableTotal:perPiece?values.cost:quotationAmount(cost),confirmedQuoteTotal:confirmation.customerConfirmedTotal,...(confirmation.taxBasis==='includes_tax'?{netUnitLimit:comparable}:{})};
 }
 export type QuotationRowDelta={kind:'up'|'down'|'equal'|'new'|'unmatched';amount:string|null;percent:string|null;label:string};
 export function quotationRowDelta(row:BudgetRow,baseline:BudgetRow|undefined):QuotationRowDelta{
   if(!baseline)return {kind:'new',amount:null,percent:null,label:'新增'};
   if(row.rowId!==baseline.rowId||row.section!==baseline.section||row.name!==baseline.name||row.specification!==baseline.specification||row.unit!==baseline.unit||[row.consumption,row.unitPrice,baseline.consumption,baseline.unitPrice].includes(''))return {kind:'unmatched',amount:null,percent:null,label:'未匹配口径'};
-  const amount=(r:BudgetRow)=>quotationExact(r.consumption)*quotationExact(r.unitPrice)/SCALE;
+  const amount=(r:BudgetRow)=>r.poPrices?quotationExact(calculateBudget({rows:[r],cm:'',freight:'',salePrice:''}).processes):
+    quotationExact(r.consumption)*quotationExact(r.unitPrice)/SCALE;
   const before=amount(baseline),delta=amount(row)-before;
   if(delta===0n)return {kind:'equal',amount:'0',percent:before===0n?null:'0.00',label:'— 持平'};
   if(before===0n)return {kind:'new',amount:quotationAmount(delta),percent:null,label:'新增（原金额为零）'};

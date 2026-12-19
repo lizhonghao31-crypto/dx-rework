@@ -75,7 +75,7 @@ export async function exerciseAcceptanceSourcingApproval(db:Pool,runtime:Accepta
   const budgetImageId=randomUUID(),budgetObjectKey=`TEST-owner-budget/${budgetImageId}`;
   await storage.writeImmutable(budgetObjectKey,bytes,{mimeType:'image/png',sha256});
   await db.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,'TEST-budget.png','image/png',$3,$4,$5,'ready',CURRENT_TIMESTAMP)",[budgetImageId,budgetObjectKey,bytes.length,sha256,root.actorId]);
-  const budget=new DigitalBudgetService(db,true),budgetDoc=BudgetDocumentSchema.parse({fabricType:'梭织',productCategory:'上衣',date:beijingCalendarDate(businessNow()),currency:'人民币',monthSeries:'',rows:[],freight:'0',cm:'5',salePrice:'20',outsourcingScope:'车缝',outsourcingUnitPrice:'5',imageAttachmentIds:[budgetImageId]});
+  const budget=new DigitalBudgetService(db,true),budgetDoc=BudgetDocumentSchema.parse({fabricType:'梭织',productCategory:'上衣',date:beijingCalendarDate(businessNow()),currency:'人民币',monthSeries:'',rows:[],freight:'0',cm:'5',salePrice:'',outsourcingScope:'车缝',outsourcingUnitPrice:'5',imageAttachmentIds:[budgetImageId]});
   await customerQuotationFixture(db,root,id);
   await budget.save(root,id,{expectedVersion:1,document:budgetDoc},randomUUID());await budget.save(people.merch!,id,{expectedVersion:2,document:budgetDoc},randomUUID());await budget.publish(people.merch!,id,3,randomUUID());
   const prepared=await budget.prepareSourcing(people.merch!,id,3,attachments);

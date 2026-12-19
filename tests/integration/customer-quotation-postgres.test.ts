@@ -259,6 +259,10 @@ const url=process.env.TEST_DATABASE_URL;
      workbenchBasis:'valid',quoteVersion:ready.sheet.version,pendingQuotationVersion:next.version}});
    await budget.authorizeUpload(owner(),id);
    const edited={...original.document!,freight:'1'};
+   expect(edited.salePrice).toBe('20');
+   await expect(budget.save(owner(),id,{expectedVersion:original.version,document:{...edited,salePrice:'56.50'}},randomUUID()))
+    .rejects.toMatchObject({code:'BUDGET_CONFLICT'});
+   expect((await budget.read(owner(),id)).version).toBe(original.version);
    const saved=await budget.save(owner(),id,{expectedVersion:original.version,document:edited},randomUUID());
 
    await quotes.confirm(actor(),resource,confirmation(next.version,'21'),randomUUID());
@@ -268,7 +272,7 @@ const url=process.env.TEST_DATABASE_URL;
    await expect(budget.save(owner(),id,update,randomUUID())).rejects.toMatchObject({statusCode:409});
    await expect(budget.authorizeUpload(owner(),id)).rejects.toMatchObject({statusCode:403});
    const adopted=await budget.adoptQuotation(owner(),id,{expectedVersion:saved.version,sourceQuoteVersion:next.version},randomUUID());
-   expect(adopted).toMatchObject({canEdit:true,canAdoptQuotation:false,document:edited,
+   expect(adopted).toMatchObject({canEdit:true,canAdoptQuotation:false,document:{...edited,salePrice:'21'},
      comparison:{workbenchBasis:'valid',quoteVersion:next.version}});
    await budget.authorizeUpload(owner(),id);
  });

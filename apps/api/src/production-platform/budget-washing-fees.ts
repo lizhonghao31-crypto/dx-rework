@@ -1,3 +1,5 @@
+import {washingPoPrice,isWashingBudgetRow} from '@dx-rework/contracts/digital-budget';
+import {budgetOrderSale,quotationPriceValid} from '@dx-rework/contracts/digital-quotation';
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import {BudgetDocumentSchema,BudgetWashingFeeSchema,calculateBudget,type BudgetDocument,type BudgetWashingFeeInput,type BudgetWashingFees} from '@dx-rework/contracts/digital-budget';
@@ -29,11 +31,13 @@ export class BudgetWashingFeeService{
    const references:BudgetWashingFees['references']=[],previous=new Map<string,string>();
    for(const plan of plans){const fee=plan.document.fee,key=JSON.stringify(fee);if(previous.get(plan.lineId)===key)continue;previous.set(plan.lineId,key);
     if(fee.kind==='budget_row'){const budget=history.find(row=>row.version===fee.version),item=budget?.document.rows.find((row:{rowId:string})=>row.rowId===fee.rowId);
-     references.push({lineId:plan.lineId,planVersion:plan.version,budgetVersion:fee.version,name:item?.name??'原费用依据待核',consumption:item?.consumption??null,unitPrice:item?.unitPrice??null});}
+     references.push({lineId:plan.lineId,planVersion:plan.version,budgetVersion:fee.version,name:item?.name??'原费用依据待核',consumption:item?.consumption??null,unitPrice:item?washingPoPrice(item,plan.lineId)??null:null});}
    }
-   const result:BudgetWashingFees={productionOrderId:orderId,budgetVersion:row?.version??0,canPublish:permission&&active&&published&&lines.length>0,
+   const comparison=published?await readBudgetQuoteComparison(db,orderId,row,true):null;
+   const canSupplement=isRootActor(actor)&&po.length===1&&!comparison?.baseline?.rows.some(isWashingBudgetRow);
+   const result:BudgetWashingFees={canSupplement,productionOrderId:orderId,budgetVersion:row?.version??0,canPublish:permission&&active&&published&&lines.length>0,
     reason:!active?'本单已暂停、终止或结案，费用历史保留':!published?'请先沿原预算完成最终发布':!lines.length?'本单没有已采用的适用洗水安排':!permission?'洗水费用由本单主跟单或Root发布':'',
-    comparison:published?await readBudgetQuoteComparison(db,orderId,row,true):null,lines,rows:published?row.document.rows.filter((r:{section:string;name:string})=>r.section==='外发工序'&&r.name):[],
+    comparison,lines,rows:published?row.document.rows.filter(isWashingBudgetRow):[],
     history:history.filter(item=>item.washing_supplement).map(item=>({...item.washing_supplement,version:item.version,publishedAt:new Date(item.published_at).toISOString()})),references};
    if(!client)await db.query('COMMIT');return result;
   }catch(error){if(!client)await db.query('ROLLBACK');throw error;}finally{if(!client)db.release();}
@@ -48,6 +52,7 @@ export class BudgetWashingFeeService{
    const state=await this.read(actor,orderId,db);if(!state.canPublish)washingConflict(state.reason);
    if(state.budgetVersion!==input.expectedVersion)washingConflict('预算已变化，费用未覆盖，请重新读取');
    const line=state.lines.find(row=>row.lineId===input.lineId);if(!line||line.version!==input.expectedWashingVersion)washingConflict('本PO洗水安排已变化，费用未覆盖');
+   if(input.source.kind!=='existing'&&!state.canSupplement)digitalForbidden();
    let version=input.expectedVersion,rowId:string;
    if(input.source.kind==='existing'){
     version=input.source.version;rowId=input.source.rowId;
@@ -56,6 +61,9 @@ export class BudgetWashingFeeService{
    else{
     const current=(await db.query('SELECT * FROM digital_budget_documents WHERE production_order_id=$1 FOR UPDATE',[orderId])).rows[0];
     const document:BudgetDocument=BudgetDocumentSchema.parse(current.document),source=input.source;
+    if(!quotationPriceValid(source.row.unitPrice)||source.row.unit!=='件'||source.row.consumption!=='1')
+     washingConflict('洗水费须按件，每件用量 1，单价最多两位小数');
+    if(source.kind==='new'&&document.rows.some(isWashingBudgetRow))washingConflict('已有洗水费，不能重复计费');
     if(source.kind==='adjust'){
      const ref=line!.fee,old=document.rows.find(row=>row.rowId===source.rowId);
      if(ref.kind!=='budget_row'||ref.rowId!==source.rowId||!old||old.section!=='外发工序'||old.category!=='洗水')washingConflict('只能调整本PO当前引用的洗水行；其他预算及加工价不能改写');
@@ -71,7 +79,7 @@ export class BudgetWashingFeeService{
     version=input.expectedVersion+1;
     const supplement={kind:'washing_fee',action:source.kind,baseVersion:input.expectedVersion,lineId:input.lineId,rowId,reason:input.reason};
     await db.query(`INSERT INTO digital_budget_versions(production_order_id,version,document,totals,published_by,published_at,quote_id,quote_version,budget_comparable_total,confirmed_quote_total,washing_supplement)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,[orderId,version,JSON.stringify(next),JSON.stringify(calculateBudget(next)),actor.actorId,businessNow().toISOString(),current.quote_id,current.quote_version,comparison.budgetComparableTotal,comparison.confirmedQuoteTotal,JSON.stringify(supplement)]);
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,[orderId,version,JSON.stringify(next),JSON.stringify(calculateBudget(next,budgetOrderSale(comparison.confirmation))),actor.actorId,businessNow().toISOString(),current.quote_id,current.quote_version,comparison.budgetComparableTotal,comparison.confirmedQuoteTotal,JSON.stringify(supplement)]);
     // Budget completion is the original publication fact, not this later fee
     // revision. Its own version above records the fee approval timestamp.
     await db.query(`UPDATE digital_budget_documents SET version=$2,document=$3,status='published',updated_by=$4,updated_at=CURRENT_TIMESTAMP WHERE production_order_id=$1`,[orderId,version,JSON.stringify(next),actor.actorId]);

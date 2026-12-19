@@ -152,7 +152,8 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
    stage==='development'&&inheritedPrice.priceSource.craftPriceOrigin?.kind==='board'&&old?.assembly?.roundNumber!==round));
   const unitPrice=carryInherited?inheritedPrice!.amount:preserve?prior?.unitPrice??'':same&&!existingPrice?prior?.unitPrice??'':'';
   if(unitPrice!==''){if(carryInherited)prices[id]=inheritedPrice!.priceSource;else if(preserve)prices[id]=existingPrice;}
-  add({rowId:id,section:'外发工序',category:kind==='ie'?'IE加工':'工艺',name,specification:'',unit:'件',supplier:'',consumption:'1',unitPrice},
+  add({rowId:id,section:'外发工序',category:kind==='ie'?'IE加工':'工艺',name,specification:'',unit:'件',supplier:'',consumption:'1',unitPrice,
+    ...(preserve&&!carryInherited&&prior?.poPrices?{poPrices:prior.poPrices}:{})},
    {rowId:id,technicalAssigneeId:null,priceAssigneeId:worker,priceRole},{kind,sourceRef:key,basis,dependencyVersion:2,...(stage==='bulk'?{assignmentVersion:same?old?.assembly?.rows[id]?.assignmentVersion??old?.version??nextVersion:nextVersion}:{}),stage,...(craftRef?{craftRef}:{})});
  };
  const ieId=rowId(sourceId,'ie:processing'),ie=old?.assignments.find(a=>a.rowId===ieId)?.priceAssigneeId??null;

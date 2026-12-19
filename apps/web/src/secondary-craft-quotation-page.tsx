@@ -187,7 +187,17 @@ function CraftForm({original,path,readPending,onBlocked,onSaved}:{original:Secon
  const [uncertain,setUncertain]=useState<Attempt|null>(null),writing=useRef(false);
  const saved=item.requiresCraftSupplier&&item.draft?.mode==='outsourced'?{...item.draft,supplierId:null}:item.draft;
  const current=edited??saved??{mode:'in_house',supplierId:null,unit:item.target.pricingUnit,unitPrice:'',applicableQuantity:null,note:'',attachmentIds:item.target.attachmentIds};
+ const poLines=item.poLines;
+ const changedRates=useRef(new Set<string>());
+ const rates=poLines?.map(line=>({...line,unitPrice:current.poPrices?.find(p=>p.lineId===line.lineId)?.unitPrice??current.unitPrice}));
  const edit=(value:Partial<typeof current>)=>setEdited({...current,...value} as typeof current);
+ const editRate=(index:number,value:string)=>{
+  if(!rates)return;
+  if(index>0)changedRates.current.add(rates[index]!.lineId);
+  const next=rates.map((line,i)=>i===index||index===0&&!changedRates.current.has(line.lineId)&&
+   !(saved?.poPrices?.find(old=>old.lineId===line.lineId)?.unitPrice??saved?.unitPrice)?{...line,unitPrice:value}:line);
+  edit({poPrices:next,unitPrice:next[0]!.unitPrice,unit:'件'});
+ };
  const options=useCallback(async(signal:AbortSignal)=>SecondaryCraftSuppliersSchema.parse(await digitalRequest(
   `${path}?supplierSearch=${encodeURIComponent(search.trim())}`,'GET',undefined,undefined,{signal},
   )),[path,search]);
@@ -223,7 +233,7 @@ function CraftForm({original,path,readPending,onBlocked,onSaved}:{original:Secon
    if(!checked.success||checked.data.target.rowId!==item.target.rowId||checked.data.receipt.action!==attempt.action
     ||checked.data.receipt.appliedVersion!==attempt.expected||checked.data.version<attempt.expected)
     throw new DigitalRequestError('保存回执未能确认，请核对本次原请求。',200,'INVALID_RESPONSE');
-   setItem(checked.data);onSaved(checked.data);setEdited(null);setReason('');setUncertain(null);
+   changedRates.current.clear();setItem(checked.data);onSaved(checked.data);setEdited(null);setReason('');setUncertain(null);
   }catch(error){
    if(unknownWriteResult(error))setUncertain(attempt);
    setError(error instanceof Error?error.message:'本次操作未确认。');
@@ -232,15 +242,21 @@ function CraftForm({original,path,readPending,onBlocked,onSaved}:{original:Secon
  const submit=(action:'draft'|'submit'|'decision',decision?:'approved'|'returned')=>{
   if(disabled||writing.current)return;
   if(action!=='decision'&&current.unitPrice&&!quotationPriceValid(current.unitPrice)){setError('工艺报价单价最多两位小数');return;}
+  if(action!=='decision'&&current.poPrices&&(current.poPrices.length!==rates?.length||
+   current.poPrices.some((line,i)=>line.lineId!==rates?.[i]?.lineId||line.quantity!==rates[i]?.quantity||
+    line.color!==rates[i]?.color||line.poNumber!==rates[i]?.poNumber))){setError('本次 PO 或件数已变，请读取原单后核对。');return;}
+  if(action!=='decision'&&rates?.some(line=>!quotationPriceValid(line.unitPrice))){setError('请填写每个 PO 单价，最多两位小数。');return;}
   const schema=action==='decision'?SecondaryCraftDecisionSchema:action==='submit'?SecondaryCraftSubmissionSchema:SecondaryCraftDraftSchema;
-  const result=schema.safeParse(action==='decision'?{decision,reason,expectedVersion:item.version}:{...current,expectedVersion:item.version});
+  const result=schema.safeParse(action==='decision'?{decision,reason,expectedVersion:item.version}:{...current,...(rates?{poPrices:rates,unit:'件'}:{}),expectedVersion:item.version});
   if(!result.success){setError(result.error.issues[0]?.message??'请核对报价输入。');return;}
   void send({action,body:result.data,expected:item.version+(action==='decision'?0:1),key:createClientRequestId(),startedAt:Date.now()});
  };
  const makerForm=item.canEdit&&!item.historical?<div className="secondary-craft-fields">
    <div className="secondary-craft-price-inputs">
-   <TextInput label="工艺单价" value={current.unitPrice} onChange={value=>edit({unitPrice:value})} isDisabled={disabled}/>
-   <TextInput label="计价单位" value={current.unit} onChange={value=>edit({unit:value})} isDisabled={disabled}/>
+   {rates?rates.map((line,i)=><TextInput key={line.lineId} label={`${line.poNumber} ${line.color} · ${line.quantity} 件单价`}
+    value={line.unitPrice} onChange={value=>editRate(i,value)} isDisabled={disabled}/>):<>
+   <TextInput label="工艺单价"  value={current.unitPrice} onChange={value=>edit({unitPrice:value})} isDisabled={disabled}/>
+   <TextInput label="计价单位" value={current.unit} onChange={value=>edit({unit:value})} isDisabled={disabled}/></>}
    </div>
    <Selector label="制作方式" value={current.mode} options={modes} isDisabled={disabled} onChange={value=>{
     if(value==='in_house'||value==='outsourced')edit({mode:value,supplierId:null});
@@ -284,7 +300,8 @@ function CraftForm({original,path,readPending,onBlocked,onSaved}:{original:Secon
   <section aria-label="报价信息" className="secondary-craft-card">
    <h2>{item.state==='approved'?'已批准报价原值':'报价信息'}</h2>
    <dl className="secondary-craft-summary">
-    <dt>单价 / 单位</dt><dd>{item.draft?.unitPrice?`${item.draft.unitPrice} 元 / ${item.draft.unit||'—'}`:'—'}</dd>
+    <dt>单价 / 单位</dt><dd>{item.draft?.poPrices?item.draft.poPrices.map(line=><div key={line.lineId}>
+     {line.poNumber} {line.color} · {line.quantity} 件 × {line.unitPrice} 元</div>):item.draft?.unitPrice?`${item.draft.unitPrice} 元 / ${item.draft.unit||'—'}`:'—'}</dd>
     <dt>制作方式</dt><dd>{item.draft?modes.find(mode=>mode.value===item.draft?.mode)?.label:'—'}</dd>
     <dt>工艺厂</dt><dd>{item.draft?.mode==='in_house'?'本厂':item.supplier?.name??'—'}</dd>
     <dt>备注</dt><dd>{item.draft?.note||'—'}</dd>

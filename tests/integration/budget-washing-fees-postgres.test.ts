@@ -25,6 +25,19 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const input:BudgetWashingFeeInput={expectedVersion:2,lineId,expectedWashingVersion:1,reason:'TEST 原预算无洗水行，真实补录',source:{kind:'new',row:{name:'大货洗水',specification:'',unit:'件',supplier:'TEST wash',consumption:'1',unitPrice:'2'}}};
   return {ready,orderId,lineId,input,primary:f.people.merchandiser!};
  };
+ it('S03 denies a merchandiser new wash prices, supplier changes and unrelated links without an extra cost version',async()=>{
+  const prior:BudgetRow={rowId:randomUUID(),section:'外发工序',category:'工艺',name:'印花',specification:'',unit:'件',supplier:'TEST',consumption:'1',unitPrice:'5'};
+  const x=await setup([prior]),{primary,orderId,input}=x;
+  expect(await service.read(primary,orderId)).toMatchObject({canSupplement:false,rows:[]});
+  await expect(service.publish(primary,orderId,input,randomUUID())).rejects.toMatchObject({statusCode:403});
+  await expect(service.publish(primary,orderId,{...input,source:{kind:'existing',version:2,rowId:prior.rowId}},randomUUID())).rejects.toMatchObject({statusCode:409});
+  const result=await service.publish(f.root,orderId,input,randomUUID()),ref=result.lines[0]!.fee;
+  if(ref.kind!=='budget_row'||input.source.kind!=='new')throw Error('Expected the narrow legacy fee');
+  for(const change of [{supplier:'TEST other'},{unitPrice:'5'},{unit:'米'}])
+   await expect(service.publish(primary,orderId,{...input,expectedVersion:3,expectedWashingVersion:2,
+    source:{kind:'adjust',rowId:ref.rowId,row:{...input.source.row,...change}}},randomUUID())).rejects.toMatchObject({statusCode:403});
+  expect(await service.read(primary,orderId)).toMatchObject({budgetVersion:3,lines:[{version:2,fee:ref}],history:[{version:3}]});
+ });
  it('publishes a narrow new version and links it without rewriting original budget, quote, contract or started wash clocks',async()=>{
   const x=await setup(),{orderId,ready,primary}=x;
   const old=(await f.db.query('SELECT * FROM digital_budget_versions WHERE production_order_id=$1 AND version=2',[orderId])).rows[0];
@@ -39,9 +52,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const receipt=(await garmentQuality(f.db,orderId))[0]!;await new GarmentQualityService(f.db).record(f.root,orderId,{receiptId:receipt.receiptId,quantityVersion:receipt.quantityVersion,qualifiedQuantity:4,occurredAt:new Date().toISOString(),problem:''},randomUUID());
   const washing=new BulkWashingService(f.db),scope=(await washing.read(f.root,orderId)).scopes[0]!;
   await washing.record(f.people['embroidery-washing-merchandiser']!,orderId,{kind:'send',planId:scope.planId,scopeId:scope.scopeId,quantityVersion:scope.quantityVersion,expectedRevision:0,quantity:1,occurredAt:new Date().toISOString(),note:'TEST original actual wash'},randomUUID());
-  const before=(await washing.read(f.root,orderId)).scopes[0]!,key=randomUUID(),result=await service.publish(primary,orderId,x.input,key);
+  const before=(await washing.read(f.root,orderId)).scopes[0]!,key=randomUUID(),result=await service.publish(f.root,orderId,x.input,key);
   expect(result).toMatchObject({budgetVersion:3,lines:[{version:2,fee:{kind:'budget_row',version:3}}],history:[{baseVersion:2,version:3,action:'new'}]});
-  expect(await service.publish(primary,orderId,x.input,key)).toEqual(result);
+  expect(await service.publish(f.root,orderId,x.input,key)).toEqual(result);
   expect((await f.db.query('SELECT * FROM digital_budget_versions WHERE production_order_id=$1 AND version=2',[orderId])).rows[0]).toEqual(old);
   expect((await f.db.query('SELECT published_at FROM digital_budget_documents WHERE production_order_id=$1',[orderId])).rows[0]).toEqual(originalCompletion);
   expect((await f.db.query('SELECT to_jsonb(c) AS body FROM sourcing_cases c WHERE sourcing_case_id=$1',[ready.caseId])).rows).toEqual(sourcing);
@@ -50,7 +63,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect((await budgets.read(primary,orderId))).toMatchObject({version:3,canEdit:false,canPublish:false,totals:{cost:'7'}});
   await expect(budgets.save(primary,orderId,{expectedVersion:3,document:{...old.document,cm:'0'}},randomUUID())).rejects.toMatchObject({statusCode:409});
   const ref=result.lines[0]!.fee;if(ref.kind!=='budget_row')throw Error('Missing immutable fee reference');
-  const adjusted=await service.publish(primary,orderId,{...x.input,expectedVersion:3,expectedWashingVersion:2,source:{kind:'adjust',rowId:ref.rowId,row:{name:'大货洗水',unit:'件',specification:'',supplier:'TEST wash',consumption:'1',unitPrice:'0'}}},randomUUID());
+  const adjusted=await service.publish(f.root,orderId,{...x.input,expectedVersion:3,expectedWashingVersion:2,source:{kind:'adjust',rowId:ref.rowId,row:{name:'大货洗水',unit:'件',specification:'',supplier:'TEST wash',consumption:'1',unitPrice:'0'}}},randomUUID());
   expect(adjusted.budgetVersion).toBe(4);expect((await budgets.read(primary,orderId)).totals?.cost).toBe('5');
   expect((await budgets.read(primary,orderId,undefined,3)).totals?.cost).toBe('7');expect((await washing.read(f.root,orderId)).scopes[0]!.fee?.unitPrice).toBe('0');
  });
@@ -63,12 +76,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const duration={minutes:60,calendar:'continuous' as const,reminder:{enabled:true,percent:70}},db=await f.db.connect();
    try{await db.query('BEGIN');await adoptBulkWashingWithClient(db,f.root,orderId,lineId,0,{arrangement:{mode:'after_receipt',reference:'TEST before sourcing',revision:1,accounting:'additional',washing:duration,inspection:duration},staff:{logisticsId:f.people['embroidery-washing-merchandiser']!.actorId,inspectorId:f.people.qc!.actorId},fee:{kind:'pending'},sourceRef:'TEST before sourcing'});await db.query('COMMIT');}finally{db.release();}
    const supplement:BudgetWashingFeeInput={expectedVersion:2,lineId,expectedWashingVersion:1,reason:'TEST washing fee before sourcing',source:{kind:'new',row:{name:'大货洗水',specification:'',unit:'件',supplier:'TEST wash',consumption:'1',unitPrice:'2'}}};
-   const result=await service.publish(primary,orderId,supplement,randomUUID());expect(result.budgetVersion).toBe(3);
+   const result=await service.publish(f.root,orderId,supplement,randomUUID());expect(result.budgetVersion).toBe(3);
    const prepared=await budgets.prepareSourcing(primary,orderId,3,f.attachments);
    expect(prepared.budgetVersion).toBe(3);expect(prepared.budgetRows.some(row=>row.category==='洗水'&&row.unitPrice==='2')).toBe(true);
    await expect(budgets.prepareSourcing(primary,orderId,2,f.attachments)).rejects.toMatchObject({code:'BUDGET_CONFLICT'});
    const ref=result.lines[0]!.fee;if(ref.kind!=='budget_row')throw Error('Missing fee basis');
-   const adjusted=await service.publish(primary,orderId,{...supplement,expectedVersion:3,expectedWashingVersion:2,source:{kind:'adjust',rowId:ref.rowId,row:{name:'大货洗水',specification:'',unit:'件',supplier:'TEST wash',consumption:'1',unitPrice:'1'}}},randomUUID());expect(adjusted.budgetVersion).toBe(4);
+   const adjusted=await service.publish(f.root,orderId,{...supplement,expectedVersion:3,expectedWashingVersion:2,source:{kind:'adjust',rowId:ref.rowId,row:{name:'大货洗水',specification:'',unit:'件',supplier:'TEST wash',consumption:'1',unitPrice:'1'}}},randomUUID());expect(adjusted.budgetVersion).toBe(4);
    const current=(await f.db.query('SELECT p.*,d.published_at FROM digital_budget_preparations p JOIN digital_budget_documents d USING(production_order_id) WHERE production_order_id=$1',[orderId])).rows[0];
    expect(current).toEqual({...original,budget_version:4});
    const stale={...input,attachmentIds:prepared.images.map(image=>image.attachmentId),digitalBudget:{productionOrderId:orderId,budgetVersion:3,orderVersion:prepared.orderVersion}};
@@ -89,8 +102,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    workbenchPricing:{field:'customerUnitPrice',value:'200000'},evidenceNote:'TEST later quote remains unadopted',confirmedAt:new Date().toISOString()});
   await expect(quote.confirm(f.root,resource,confirmation,randomUUID())).rejects.toMatchObject({statusCode:403});
   await quote.confirm(f.people['sample-designer']!,resource,confirmation,randomUUID());
-  await expect(service.publish(x.primary,x.orderId,{...x.input,source:{kind:'new',row:{name:'wash',unit:'件',specification:'',supplier:'TEST',consumption:'1',unitPrice:'100001'}}},randomUUID())).rejects.toMatchObject({statusCode:409});
-  const published=await service.publish(x.primary,x.orderId,x.input,randomUUID());expect(published.budgetVersion).toBe(3);
+  await expect(service.publish(f.root,x.orderId,{...x.input,source:{kind:'new',row:{name:'wash',unit:'件',specification:'',supplier:'TEST',consumption:'1',unitPrice:'100001'}}},randomUUID())).rejects.toMatchObject({statusCode:409});
+  const published=await service.publish(f.root,x.orderId,x.input,randomUUID());expect(published.budgetVersion).toBe(3);
   const row=(await f.db.query('SELECT * FROM digital_budget_versions WHERE production_order_id=$1 AND version=3',[x.orderId])).rows[0];expect(row.quote_version).toBe(oldBudget.quote_version);expect(row.confirmed_quote_total).toBe(oldBudget.confirmed_quote_total);
   await expect(f.db.query(`INSERT INTO digital_budget_versions(production_order_id,version,document,totals,published_by,quote_id,quote_version,budget_comparable_total,confirmed_quote_total) VALUES($1,4,$2,$3,$4,$5,$6,$7,$8)`,[x.orderId,row.document,row.totals,f.root.actorId,row.quote_id,row.quote_version,row.budget_comparable_total,row.confirmed_quote_total])).rejects.toMatchObject({code:'23514'});
   await expect(f.db.query(`INSERT INTO digital_budget_versions(production_order_id,version,document,totals,published_by,quote_id,quote_version,budget_comparable_total,confirmed_quote_total,washing_supplement) VALUES($1,4,$2,$3,$4,$5,$6,$7,$8,$9)`,[x.orderId,{...row.document,cm:'0'},row.totals,f.root.actorId,row.quote_id,row.quote_version,row.budget_comparable_total,row.confirmed_quote_total,{...row.washing_supplement,baseVersion:3}])).rejects.toMatchObject({code:'23514'});
@@ -110,8 +123,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const input:BudgetWashingFeeInput={expectedVersion:2,lineId,expectedWashingVersion:1,reason:'TEST parallel narrow fee',source:{kind:'new',row:{name:'wash',unit:'件',specification:'',supplier:'TEST',consumption:'1',unitPrice:'0'}}};
   await expect(service.publish(f.people['sample-designer']!,ready.id,input,randomUUID())).rejects.toMatchObject({statusCode:403});
   await expect(service.read(f.people['embroidery-washing-merchandiser']!,ready.id)).rejects.toMatchObject({statusCode:404});
-  const key=randomUUID(),results=await Promise.allSettled([service.publish(primary.actor,ready.id,input,key),service.publish(primary.actor,ready.id,input,randomUUID())]);expect(results.filter(r=>r.status==='fulfilled')).toHaveLength(1);
-  if(results[0]?.status==='fulfilled')expect(await service.publish(primary.actor,ready.id,input,key)).toEqual(results[0].value);
+  const key=randomUUID(),results=await Promise.allSettled([service.publish(f.root,ready.id,input,key),service.publish(f.root,ready.id,input,randomUUID())]);expect(results.filter(r=>r.status==='fulfilled')).toHaveLength(1);
+  if(results[0]?.status==='fulfilled')expect(await service.publish(f.root,ready.id,input,key)).toEqual(results[0].value);
   const state=await service.read(primary.actor,ready.id);expect(state.budgetVersion).toBe(3);expect(state.history).toHaveLength(1);
   await expect(service.publish(primary.actor,ready.id,{...input,expectedVersion:3,lineId:randomUUID()},randomUUID())).rejects.toMatchObject({statusCode:409});
   await f.access.revokeRole({...f.root,requestId:randomUUID()},primary.assignmentId,'TEST revoke original fee publisher');

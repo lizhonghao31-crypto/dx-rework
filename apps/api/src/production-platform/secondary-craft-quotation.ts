@@ -1,3 +1,5 @@
+import {isDeepStrictEqual} from 'node:util';
+import {washingPriceLines,matchesWashingPrices,verifyPoRates} from './quotation-po-prices.js';
 import {quotationPriceValid} from '@dx-rework/contracts/digital-quotation';
 import {activeDevelopmentCraftPricingTarget,developmentCraftPricingTarget,matchesDevelopmentCraftRevision,type DevelopmentCraftPricingTarget} from './development-craft-pricing-target.js';
 import {boardOnlyContinuity,developmentCraftContinuity,continuingNativeQuoteSteps,originalCraftQuotationRef,originalDevelopmentCraftStep,type OriginalCraftStep} from './development-board-craft-continuity.js';
@@ -116,7 +118,7 @@ async function targets(db:Pick<PoolClient,'query'>,quote:AssembledQuotation,orig
    const stage=sourceId?'development':'bulk',round=source?.round_number??1;
    // The original manual quote row is already an exact work and role identity.
    // The price adopted by this very approval is excluded from its basis.
-   const basisRow={...row,unitPrice:undefined};
+   const basisRow={...row,unitPrice:undefined,poPrices:undefined};
    return {rowId:row.rowId,label:row.name,round,stage,scopeId,sourceVersion:source?.version??quote.version,
     authorId:assignment.priceAssigneeId,role:assignment.priceRole,attachmentIds:[],instructions:row.specification,
     pricingUnit:row.unit,basis:fingerprint([quote.quote_id,stage,scopeId,round,basisRow,assignment])};
@@ -428,7 +430,8 @@ export async function secondaryCraftDetail(db:PoolClient,actor:TrustedActorConte
    // when the editable target has not commercially changed. Display the
    // submitted evidence, not the latest design. Write guards retain target.
    const frozen=target&&current(target,saved)&&saved.submitted?saved:null;
-   return {...detail,versions,...await selection(detail.supplier?saved:undefined),...(frozen?{target:{...detail.target,scopeId:frozen.scope_id,round:frozen.round_number,
+   const poLines=target&&maker?await washingPriceLines(db,quote,target):[];
+   return {...detail,versions,...(poLines.length>1?{poLines}:{}),...await selection(detail.supplier?saved:undefined),...(frozen?{target:{...detail.target,scopeId:frozen.scope_id,round:frozen.round_number,
     sourceVersion:frozen.source_version,...frozen.requirement}}:{})};
   }
  }
@@ -525,6 +528,9 @@ export async function saveSecondaryCraft(db:PoolClient,actor:TrustedActorContext
  const row=(await latest(db,quote.quote_id)).get(rowId);
  if(input.expectedVersion!==(row?.revision??0))conflict('工艺报价版本已变，请重新核对');
  if(input.unitPrice&&!quotationPriceValid(input.unitPrice))conflict('工艺报价单价最多两位小数');
+ if(!input.poPrices&&row?.payload.poPrices&&(await washingPriceLines(db,quote,target)).length>1)
+  conflict('已有分 PO 单价，请读取后逐项核对');
+ await verifyPoRates(db,quote,target,input);
  if(input.attachmentIds.some(id=>!target.attachmentIds.includes(id)))digitalForbidden();
  const approver=submit?(await lockSecondaryCraftApprover(db)??await readSecondaryCraftRoot(db,true)):null;
  if(submit&&!approver)conflict('审批人待配置');
@@ -559,6 +565,7 @@ export async function decideSecondaryCraft(db:PoolClient,actor:TrustedActorConte
  if(!current(target,row)||row.revision!==input.expectedVersion||row.decision||!canReview(approver,actor.actorId,row))
   return conflict('工艺报价已变或已处理，请重新核对');
  if((inCraftRequote(work)?work.rework_id:null)!==row.craft_rework_id)conflict('该工艺本次重做的报价依据已变，请重新核对');
+ if(input.decision==='approved')await verifyPoRates(db,quote,target,row.payload);
  if(work&&input.decision==='approved'&&row.payload.unit!==target.pricingUnit)conflict('本次工艺报价的计价单位与采用范围不一致');
  if(!target.authorId||!await new DigitalProductionAccessPolicy(db).lockActiveRole(target.authorId,target.role))conflict('原报价师傅已失权，请重新指派');
  if(input.decision==='approved'&&row.supplier_id&&(await lockSecondaryCraftSupplier(db,row.supplier_id))?.version!==row.supplier_version)
@@ -568,7 +575,13 @@ export async function decideSecondaryCraft(db:PoolClient,actor:TrustedActorConte
   VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[decisionId,quote.quote_id,rowId,row.revision,actor.actorId,input.decision,input.reason??'',at]);
  if(input.decision==='approved'&&row.payload.unit===target.pricingUnit){
   const version=quote.version+1;
-  const document={...quote.document,rows:quote.document.rows.map(value=>value.rowId===rowId?{...value,unitPrice:row.payload.unitPrice}:value)};
+  const document={...quote.document,rows:quote.document.rows.map(value=>{
+   if(value.rowId!==rowId)return value;
+   const next={...value,unitPrice:row.payload.unitPrice};
+   if(row.payload.poPrices)next.poPrices=row.payload.poPrices;
+   else delete next.poPrices;
+   return next;
+  })};
   const carried=target.originalStepId&&quote.source_id===target.scopeId&&quote.assembly&&target.round!==quote.assembly.roundNumber
    ?{kind:'board' as const,quoteId:quote.quote_id,rowId,scopeId:target.scopeId,round:row.round_number,sourceVersion:row.source_version,stepId:target.originalStepId}:undefined;
   const prices={...quote.price_sources,[rowId]:{actorId:row.author_id,role:target.role,version,recordedAt:at,
@@ -613,6 +626,8 @@ async function resolveSecondaryCraftApprovals(db:Pick<PoolClient,'query'>,quote:
    quote.price_sources[target.rowId]?.secondaryCraftDecisionId!==row.decision_id||required.find(value=>value.rowId===target.rowId)?.unitPrice!==row.payload.unitPrice)continue;
   const work=reworks.get(target.rowId)??(origin?reworks.get(origin.rowId):undefined);
   if(!matchesCraftReworkApproval(work,row))continue;
+  if(!isDeepStrictEqual(required.find(value=>value.rowId===target.rowId)?.poPrices,row.payload.poPrices)
+   ||!frozenSourcing&&!await matchesWashingPrices(db,quote,target,row.payload))continue;
   // A standalone quote with an open candidate retains its original commercial
   // write gate. An explicit keep/restore on an independent rework is different:
   // the captured original decision is still effective for that one step.

@@ -2,7 +2,7 @@ import {businessNow} from '../acceptance-clock/business-time.js';
 import {documentMetadata} from "./document-metadata.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
-import { budgetPublishErrors, calculateBudget, type BudgetDocument, type BudgetSheet, type BudgetSourcingPreparation } from "@dx-rework/contracts/digital-budget";
+import { isWashingBudgetRow, budgetPublishErrors, calculateBudget, type BudgetDocument, type BudgetSheet, type BudgetSourcingPreparation } from "@dx-rework/contracts/digital-budget";
 import type { AttachmentService } from "../tools/attachments.js";
 import { readBudgetSourcing } from "./budget-sourcing-adapter.js";
 import { DigitalProductionTaskService } from "./task-service.js";
@@ -10,8 +10,9 @@ import { isRootActor } from "../access/business-authority.js";
 import { ApplicationError } from "../platform/errors.js";
 import type { TrustedActorContext } from "../tools/repositories.js";
 import { DigitalProductionAccessPolicy, digitalForbidden, digitalNotFound } from "./access-policy.js";
-import {assertBudgetCraftBasis,budgetCraftBasisIsCurrent,frozenBudgetSourcingCraftIssue,readBudgetIeAdoption,readBudgetQuoteComparison,readLinkedIeBudgetCorrection} from './quotation-budget-basis.js';
-import {quotationExact} from '@dx-rework/contracts/digital-quotation';
+import {formalOrderQuantity,assertBudgetCraftBasis,budgetCraftBasisIsCurrent,frozenBudgetSourcingCraftIssue,readBudgetIeAdoption,readBudgetQuoteComparison,readLinkedIeBudgetCorrection} from './quotation-budget-basis.js';
+import {isDeepStrictEqual} from 'node:util';
+import {budgetNetPrice,budgetOrderSale,quotationExact,type BudgetQuoteComparison} from '@dx-rework/contracts/digital-quotation';
 import {BudgetWashingFeeService} from './budget-washing-fees.js';
 import {DigitalProductionIdentityService} from './identity-service.js';
 
@@ -29,6 +30,20 @@ function budgetWithIePrice(document:BudgetDocument,adoption:Awaited<ReturnType<t
   conflict('须保留同一原IE加工明细、每件用量和单价，请核对原报价');
  return {...document,outsourcingUnitPrice:basis.unitPrice};
 }
+// Active commercial budgets have a server-side sale basis. Preserve original
+// versions and historical budgets that have never adopted a customer quote.
+async function linkedPrices(db:Database,id:string,document:BudgetDocument,basis:BudgetQuoteComparison,writing=false){
+ const scoped=(doc?:BudgetDocument)=>doc?.rows.filter(r=>r.poPrices)??[];
+ if(writing&&!isDeepStrictEqual(scoped(document),scoped(basis.baseline??undefined)))
+  conflict('分 PO 费用须沿用本单正式报价，不得另填、删减或重复计价');
+ if(basis.policy==='legacy')return document;
+ const net=basis.confirmation?budgetNetPrice(basis.confirmation,
+  basis.confirmation.amountScope==='per_piece'?1:await formalOrderQuantity(db,id)):'';
+ if(writing&&document.salePrice&&(!net||!agreesWithIe(document.salePrice,net)))
+  conflict('销售单价由客户确认的未税报价带入，不能手工改价');
+ return {...document,salePrice:net};
+}
+
 export class DigitalBudgetService {
   get washingFees(){return new BudgetWashingFeeService(this.database);}
   constructor(private readonly database: Pool, private readonly creationEnabled: boolean) {}
@@ -78,8 +93,10 @@ export class DigitalBudgetService {
     const ie=current&&(!linked||canReviseLinked)&&comparison.policy==='quote_v1'?await readBudgetIeAdoption(db,orderId,row):null;
     const ieMismatch=Boolean(ie?.basis&&row?.document?.outsourcingUnitPrice&&
       !agreesWithIe(row.document.outsourcingUnitPrice,ie.basis.unitPrice));
-    const document=row?.document&&row.status==='draft'&&ie?.basis&&!row.document.outsourcingUnitPrice?
+    const initialDocument=row?.document&&row.status==='draft'&&ie?.basis&&!row.document.outsourcingUnitPrice?
       {...row.document,outsourcingUnitPrice:ie.basis.unitPrice}:row?.document??null;
+    const document=current&&row?.status==='draft'&&initialDocument?await linkedPrices(db,orderId,initialDocument,
+     comparison.workbenchBasis==='adoption_required'?await readBudgetQuoteComparison(db,orderId,row,true):comparison):initialDocument;
     const writableBasis=craftBasis&&(comparison.workbenchBasis===undefined||comparison.workbenchBasis==='valid'&&active);
     const liveEditor=comparison.workbenchBasis===undefined||order.canPublish
       ||order.created_by===actor.actorId&&actor.actorRoles.includes("sample_designer")
@@ -88,7 +105,7 @@ export class DigitalBudgetService {
       &&(!ie?.required||Boolean(ie.basis)&&!ieMismatch&&Boolean(row.document.outsourcingUnitPrice));
     const sourcingBlockedReason=sourcingEligible&&ie?.basis?await frozenBudgetSourcingCraftIssue(db,orderId,comparison.policy):null;
     return { metadata:await documentMetadata(db,row), versions:(await db.query("SELECT version FROM digital_budget_versions WHERE production_order_id=$1 ORDER BY version DESC",[orderId])).rows.map(item=>item.version), productionOrderId: orderId, version: row?.version ?? 0, status: row?.status ?? "draft", document,
-      totals: document ? calculateBudget(document) : null, canEdit: order.canEdit && liveEditor && (!linked||canReviseLinked) && row?.status !== "published" && current && hasDraft && writableBasis && (Boolean(row) || this.creationEnabled),
+      totals: document ? calculateBudget(document,budgetOrderSale(comparison.confirmation)) : null, canEdit: order.canEdit && liveEditor && (!linked||canReviseLinked) && row?.status !== "published" && current && hasDraft && writableBasis && (Boolean(row) || this.creationEnabled),
       canPublish: order.canPublish && (!linked||canReviseLinked) && row?.status !== "published" && current && hasDraft && writableBasis && (!ie?.required||Boolean(ie.basis)&&!ieMismatch) && (Boolean(row) || this.creationEnabled),
       ...(ie?.required?{outsourcingIeBasis:{unitPrice:ie.basis?.unitPrice??null,...(ie.basis?{rowId:ie.basis.rowId}:{}),reason:ieMismatch?'本次外发预算价与原IE加工价不一致，请明确采用当前报价':ie.reason}}:{}),
       ...(canReviseLinked&&correction&&row?.status==='published'&&comparison.state==='within_limit'&&ie?.basis&&!ieMismatch?
@@ -180,7 +197,8 @@ export class DigitalBudgetService {
       const row = (await db.query(`SELECT version,to_jsonb(budget)->>'quote_id' AS quote_id,
         (to_jsonb(budget)->>'quote_version')::int AS quote_version FROM digital_budget_documents budget WHERE production_order_id=$1`, [orderId])).rows[0];
       if ((row?.version ?? 0) !== input.expectedVersion) conflict("预算已更新，本次未覆盖；请本单设计师或跟单在预算页重新读取最新版本，核对后再保存");
-      const document=budgetWithIePrice(input.document,await readBudgetIeAdoption(db,orderId,row));
+      const inputBasis=await readBudgetQuoteComparison(db,orderId,{...row,document:input.document});
+      const document=await linkedPrices(db,orderId,budgetWithIePrice(input.document,await readBudgetIeAdoption(db,orderId,row)),inputBasis,true);
       await this.bindFiles(db, actor, orderId, document);
       await db.query(`INSERT INTO digital_budget_documents(production_order_id,version,status,document,updated_by) VALUES($1,1,'draft',$2,$3)
         ON CONFLICT(production_order_id) DO UPDATE SET version=digital_budget_documents.version+1,status='draft',document=EXCLUDED.document,updated_by=EXCLUDED.updated_by,updated_at=CURRENT_TIMESTAMP,published_at=NULL`, [orderId, JSON.stringify(document), actor.actorId]);
@@ -195,15 +213,18 @@ export class DigitalBudgetService {
       if(!quote||quote.confirmed_version!==input.sourceQuoteVersion)conflict('客户确认报价版本已变，请重新核对');
       if(row?.quote_id===quote.quote_id&&row.quote_version===quote.confirmed_version&&row.status==='published')return this.read(actor,orderId,db);
       const ie=await readBudgetIeAdoption(db,orderId,{quote_id:quote.quote_id,quote_version:quote.confirmed_version});
-      const original=(row?.document??quote.document) as BudgetDocument;
+      const original:BudgetDocument=row?.document??quote.document;
+      const washing=(quote.document as BudgetDocument).rows.filter(isWashingBudgetRow);
+      const priced=original.rows.some(r=>r.poPrices)||washing.some(r=>r.poPrices);
+      const aligned=priced?{...original,rows:[...original.rows.filter(r=>!isWashingBudgetRow(r)),...washing]}:original;
       const newBasis=ie.basis;
       const adoptedRow=newBasis?(quote.document as BudgetDocument).rows.find(item=>item.rowId===newBasis.rowId):null;
       const previous=row?.quote_id&&row.quote_version&&newBasis?(await db.query(
         `SELECT to_jsonb(v)->'assembly' AS assembly FROM digital_quotation_versions v WHERE v.quote_id=$1 AND v.version=$2`,
         [row.quote_id,row.quote_version])).rows[0]?.assembly?.rows as Record<string,{kind:string;sourceRef:string}>|undefined:undefined;
       const replaces=(id:string)=>id===newBasis?.rowId||previous?.[id]?.kind==='ie'&&previous[id]?.sourceRef==='ie:processing';
-      const document=budgetWithIePrice(ie.required?{...original,outsourcingUnitPrice:'',rows:adoptedRow?
-        [...original.rows.filter(item=>!replaces(item.rowId)),adoptedRow]:original.rows}:original,ie);
+      const document=budgetWithIePrice(ie.required?{...aligned,outsourcingUnitPrice:'',rows:adoptedRow?
+        [...aligned.rows.filter(item=>!replaces(item.rowId)),adoptedRow]:aligned.rows}:aligned,ie);
       const next=(row?.version??0)+1;
       await db.query('INSERT INTO digital_budget_quote_conversions(production_order_id,quote_id,quote_version,created_budget_version) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',[orderId,quote.quote_id,quote.confirmed_version,next]);
       await db.query(`INSERT INTO digital_budget_documents(production_order_id,version,status,document,updated_by,quote_id,quote_version) VALUES($1,$2,'draft',$3,$4,$5,$6)
@@ -216,14 +237,17 @@ export class DigitalBudgetService {
       const row = (await db.query("SELECT * FROM digital_budget_documents WHERE production_order_id=$1", [orderId])).rows[0] ?? conflict("请先在本单预算页保存预算草稿，再由本单跟单核对并最终发布；草稿保存本身不会发起外发");
       if (row.version !== expectedVersion) conflict("预算已更新，本次未发布；请本单跟单在预算页重新读取最新草稿，核对后再发布");
       if (row.status === "published") return this.read(actor, orderId, db);
-      const document=budgetWithIePrice(row.document,await readBudgetIeAdoption(db,orderId,row));
+      const comparison=await readBudgetQuoteComparison(db,orderId,row);
+      const adopted=budgetWithIePrice(row.document,await readBudgetIeAdoption(db,orderId,row));
+      const document=await linkedPrices(db,orderId,adopted,comparison);
+      if(comparison.policy==='quote_v1'&&comparison.baseline)await linkedPrices(db,orderId,document,comparison,true);
       const errors = budgetPublishErrors(document);
       if (errors.length) throw new ApplicationError("VALIDATION_ERROR", `${errors.join("；")}；请本单设计师或跟单在预算页逐项补齐后重新发布`, 400);
       await this.bindFiles(db, actor, orderId, document);
-      const comparison=await readBudgetQuoteComparison(db,orderId,{...row,document});
+
       if(comparison.policy==='quote_v1'){
         if(sourceQuoteVersion!==undefined&&sourceQuoteVersion!==comparison.quoteVersion||comparison.state!=='within_limit')throw new ApplicationError(comparison.state==='exceeds'?'BUDGET_TOTAL_EXCEEDS_QUOTE':'BUDGET_QUOTE_BASIS_CONFLICT',comparison.reason,409);
-        await db.query(`INSERT INTO digital_budget_versions(production_order_id,version,document,totals,published_by,quote_id,quote_version,budget_comparable_total,confirmed_quote_total) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[orderId,row.version,JSON.stringify(document),JSON.stringify(calculateBudget(document)),actor.actorId,comparison.quoteId,comparison.quoteVersion,comparison.budgetComparableTotal,comparison.confirmedQuoteTotal]);
+        await db.query(`INSERT INTO digital_budget_versions(production_order_id,version,document,totals,published_by,quote_id,quote_version,budget_comparable_total,confirmed_quote_total) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[orderId,row.version,JSON.stringify(document),JSON.stringify(calculateBudget(document,budgetOrderSale(comparison.confirmation))),actor.actorId,comparison.quoteId,comparison.quoteVersion,comparison.budgetComparableTotal,comparison.confirmedQuoteTotal]);
       }else await db.query("INSERT INTO digital_budget_versions(production_order_id,version,document,totals,published_by) VALUES($1,$2,$3,$4,$5)", [orderId, row.version, JSON.stringify(document), JSON.stringify(calculateBudget(document)), actor.actorId]);
       await db.query("UPDATE digital_budget_documents SET status='published',published_at=$3,updated_by=$2,document=$4 WHERE production_order_id=$1", [orderId, actor.actorId,businessNow().toISOString(),JSON.stringify(document)]);
       await db.query("INSERT INTO digital_budget_preparations(production_order_id,budget_version) VALUES($1,$2) ON CONFLICT(production_order_id) DO UPDATE SET budget_version=EXCLUDED.budget_version", [orderId, row.version]);
