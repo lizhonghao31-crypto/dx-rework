@@ -51,6 +51,30 @@
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。共享料退项、原收发和需求按真实批次核对。"
+    },
+    {
+      "id": "numbered",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t C2\\\\\\ G2\\\\\\ numbered\\\\\\ preorder\\\\\\ native\\\\\\ entry\\\\\\ resumes\\\\\\ an\\\\\\ unnumbered\\\\\\ draft\\,\\\\\\ recovers\\\\\\ preorder\\\\\\ publication\\\\\\ and\\\\\\ formally\\\\\\ confirms\\\\\\ the\\\\\\ same\\\\\\ numbered\\\\\\ source --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s05/numbered.json",
+      "testedHead": "46af56c4ec2d77398d4b29962eadb4054bc3370c",
+      "sourceFingerprint": "82c222cfaaf12b40b98e12cd21a6690e59a7d92cd36f2ead0921bf8a32bcb528",
+      "cwd": "/workspace/v2/s05/src",
+      "startedAt": "2026-12-19T22:42:28.427Z",
+      "endedAt": "2026-12-19T22:43:20.604Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 63,
+      "log": "/workspace/v2/s05/numbered.log",
+      "logSha256": "596a80f94ebb02b0a4647181547f28ebef5207c40585d036032586ebe2eb9c21",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "30ae84237d10c58251b0ed350fc37613cb2764ef2adf0f32645b630010e1be7c"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原编号预下单入口，仓库按本次范围要求绑定到当前代码。"
     }
   ],
   "rules": [
@@ -90,7 +114,8 @@
       ],
       "checks": [
         "pgreceipts",
-        "scopes"
+        "scopes",
+        "numbered"
       ],
       "newTests": [
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
