@@ -1,32 +1,56 @@
 {
   "version": 1,
   "base": "ad4a480f8a60be5456ca08c4641a28498236a2bf",
-  "sourceFingerprint": "073500fdbff00db72ae3611d3c40d55b49e09b2636bf2c884a9881d93b94a812",
+  "sourceFingerprint": "fe6b68dbe19d301f2fb58de471d0f884f543e0fb823a7e82249e029903417599",
   "risk": "full",
   "checks": [
     {
-      "id": "revised",
+      "id": "suitecheck",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/budget-washing-fees-postgres.test.ts tests/integration/washing-po-quotation-native-browser-postgres.test.ts tests/integration/customer-quotation-postgres.test.ts -t S03\\ \\|links\\ a\\ real\\ published\\ existing\\ fee --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s03/revised.json",
-      "testedHead": "958ee671685cf108455cff69bd0538d88e9b05d3",
-      "sourceFingerprint": "073500fdbff00db72ae3611d3c40d55b49e09b2636bf2c884a9881d93b94a812",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/full-gate-risk-map.test.ts --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s03/suitecheck.json",
+      "testedHead": "aab805439ee5c8b01ad207d8ed294f57789b6773",
+      "sourceFingerprint": "fe6b68dbe19d301f2fb58de471d0f884f543e0fb823a7e82249e029903417599",
       "cwd": "/workspace/v2/s10/src",
-      "startedAt": "2026-12-19T23:22:44.374Z",
-      "endedAt": "2026-12-19T23:23:31.595Z",
+      "startedAt": "2026-12-19T23:45:05.101Z",
+      "endedAt": "2026-12-19T23:45:06.364Z",
       "exitCode": 0,
-      "passed": 5,
+      "passed": 143,
       "failed": 0,
-      "skipped": 21,
-      "log": "/workspace/v2/s03/revised.log",
-      "logSha256": "f49f6e6e91006be64f42f71a99b34f826c0a5cce4bbf12a89eed1ba7561373d6",
+      "skipped": 0,
+      "log": "/workspace/v2/s03/suitecheck.log",
+      "logSha256": "c357ae07eff8517cb7b0d1afe49bcbcfe6d10bd9e9135e485af6c1165a1ee2b4",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "694433da49207e820b8f8e7da9024f2eb644bad75429e85f0f8da775b464207d"
+          "sha256": "756b08fb532b725978c5a7c7bf078826ad0298724aaf2f14ab8537bce7ea26c5"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。隔离 PG16 套用原厂内洗水用时、预算关联、重采与拒绝外单费用。复核两个原审查入口。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原始全量检查映射校验。"
+    },
+    {
+      "id": "fullscoped",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/budget-washing-fees-browser-postgres.test.ts tests/integration/sourcing-pr03-postgres.test.ts tests/integration/customer-quotation-postgres.test.ts tests/integration/budget-washing-fees-postgres.test.ts -t SLA04\\ binds\\ original\\ approval\\|S03\\ \\|links\\ a\\ real\\ published\\ existing\\ fee\\|washing\\ fee\\ in\\ the\\ original --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s03/fullscoped.json",
+      "testedHead": "aab805439ee5c8b01ad207d8ed294f57789b6773",
+      "sourceFingerprint": "fe6b68dbe19d301f2fb58de471d0f884f543e0fb823a7e82249e029903417599",
+      "cwd": "/workspace/v2/s10/src",
+      "startedAt": "2026-12-19T23:45:06.369Z",
+      "endedAt": "2026-12-19T23:46:23.854Z",
+      "exitCode": 0,
+      "passed": 9,
+      "failed": 0,
+      "skipped": 161,
+      "log": "/workspace/v2/s03/fullscoped.log",
+      "logSha256": "a8d51c21616379ff633dbac84b36e9979196cadd3344b308eef6a5ef910db2bb",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "87681e737c2c13eadf1903d5d0d9e3aad2de9fc9f9484188d5b4ef3fb55d179d"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。洗水原入口浏览器、费用、有效时间口径、旧单利润、外发 SLA04 两岗位原断言。"
     }
   ],
   "rules": [
@@ -77,11 +101,11 @@
         "tests/integration/budget-washing-fees-postgres.test.ts",
         "tests/integration/customer-quotation-postgres.test.ts",
         "tests/integration/sourcing-pr03-postgres.test.ts",
-        "tests/integration/washing-po-quotation-native-browser-postgres.test.ts",
         "tests/unit/budget-po-pricing.test.ts"
       ],
       "checks": [
-        "revised"
+        "suitecheck",
+        "fullscoped"
       ],
       "newTests": [
         "tests/helpers/acceptance-sourcing-approval-fixture.ts",
@@ -91,7 +115,6 @@
         "tests/integration/budget-washing-fees-postgres.test.ts",
         "tests/integration/customer-quotation-postgres.test.ts",
         "tests/integration/sourcing-pr03-postgres.test.ts",
-        "tests/integration/washing-po-quotation-native-browser-postgres.test.ts",
         "tests/unit/budget-po-pricing.test.ts"
       ]
     }
