@@ -42,6 +42,9 @@ const enabledRoles=['sample_designer','order_merchandiser','pattern_room_worker'
 const readRoles=[...enabledRoles,'pmc'];
 type QuoteDirectoryRow={source_id:string|null;production_order_id:string|null;rush_source_id:string|null;style_no:string;customer_code:string|null;
  source_designer:string|null;primary_merchandiser_id:string|null;version:number|null;confirmed_version:number|null;confirmed_snapshot_version:number|null;assignments:QuotationAssignment[]|null};
+function ownsAssignedPrice(quote:QuoteRow|null|undefined,assignment:QuotationAssignment|undefined,actorId:string,roles:ReadonlySet<string>){
+ return assignment?.priceAssigneeId===actorId&&roles.has(assignment.priceRole)&&quote?.assembly?.rows[assignment.rowId]?.kind!=='material';
+}
 function quotationAuthority(actor:TrustedActorContext,roles:ReadonlySet<string>,designerId:string|null,primaryId:string|null,assignments:readonly QuotationAssignment[]){
  const root=isRootActor(actor),designer=roles.has('sample_designer')&&designerId===actor.actorId,merch=roles.has('order_merchandiser')&&primaryId===actor.actorId;
  const full=root||designer||merch||roles.has('owner_group')||roles.has('production_management')||roles.has('pmc');
@@ -265,7 +268,7 @@ export class DigitalQuotationService{
    // A historical assignment never grants current access after reassignment.
    const current=q?.assignments.find(x=>x.rowId===row.rowId);
    const technical=current?.technicalAssigneeId===actor.actorId&&c.roles.has('pattern_room_worker');
-   const price=current?.priceAssigneeId===actor.actorId&&c.roles.has(current.priceRole);
+   const price=ownsAssignedPrice(q,current,actor.actorId,c.roles);
    const secondaryCraft=released.some(craft=>craft.rowId===row.rowId);
    const secondaryHistory=c.designerId===actor.actorId&&c.roles.has('sample_designer')&&Boolean(q?.price_sources[row.rowId]?.secondaryCraftDecisionId);
    if(!c.full&&!technical&&!price)return [];
@@ -277,7 +280,7 @@ export class DigitalQuotationService{
     ...(amountBasis.secondaryCraftDecisionId?{decisionId:amountBasis.secondaryCraftDecisionId}:{})}:undefined;
    return [{...row,...(priceBasis?{priceBasis}:{}),...(secondaryCraft&&(price||secondaryHistory)?{secondaryCraftEntry:true}:{}),...(basis?.craftRef?{craftBasis:{stage:basis.stage,...basis.craftRef}}:{}),unitPrice:c.full||price?row.unitPrice:null,consumption:row.consumption,assignment:a,
     technicalUsage:basis?.kind==='material'?'required' as const:basis?.kind==='ie'||basis?.kind==='craft'?'not_applicable' as const:a.technicalAssigneeId||row.section!=='外发工序'&&!assembly?'required' as const:'unknown' as const,
-    technicalAssigneeName:a.technicalAssigneeId?names.get(a.technicalAssigneeId)??null:null,priceAssigneeName:a.priceAssigneeId?names.get(a.priceAssigneeId)??null:null,
+    technicalAssigneeName:a.technicalAssigneeId?names.get(a.technicalAssigneeId)??null:null,priceAssigneeName:basis?.kind!=='material'&&a.priceAssigneeId?names.get(a.priceAssigneeId)??null:null,
     canEditConsumption:active&&version===undefined&&(!q?.assembly||q.assembly.rows[row.rowId]?.kind==='material')&&(isRootActor(actor)||technical),canEditPrice:active&&version===undefined&&!secondaryCraft&&(isRootActor(actor)||price),canEditPricingUnit:active&&version===undefined&&this.creationEnabled&&c.structure&&basis?.kind==='material'&&c.sourceDocument?.status==='published'&&c.sourceDocument.document.materials.some((m:DevelopmentMaterial)=>m.materialId===basis.sourceRef),...(c.full&&assembly?.materialPricingUnits?.[row.rowId]?{pricingUnitSource:{sourceUnit:assembly.materialPricingUnits[row.rowId]!.sourceUnit,version:assembly.materialPricingUnits[row.rowId]!.version,recordedAt:assembly.materialPricingUnits[row.rowId]!.recordedAt}}:{}),consumptionSource:sources[row.rowId]??null}];
   });
   const technicalConsumptionOptions:NonNullable<QuotationSheet['technicalConsumptionOptions']>=[];
@@ -456,13 +459,13 @@ export class DigitalQuotationService{
    if(!c.structure)digitalForbidden();
    const current=await this.requireCurrentBasis(db,actor,c,input.expectedVersion,'报价版本已更新，请保留输入并读取最新版本');
    if(current?.assembly){
-    if(!isDeepStrictEqual(input.document,current.document))conflict('自动报价明细来自本单资料；请在原资料修改材料，单价由对应岗位填写');
+    if(!isDeepStrictEqual(input.document,current.document))conflict('自动报价明细来自本单资料；材料单价取自开发资料，IE 与工艺由对应岗位报价');
     for(const a of input.assignments){
      const old=current.assignments.find(value=>value.rowId===a.rowId)!,ref=current.assembly.rows[a.rowId]!;
-     if(ref.kind==='ie'&&(a.priceRole!=='ie_reviewer'||a.technicalAssigneeId!==null)||ref.kind==='material'&&(a.priceRole!=='sample_designer'||a.priceAssigneeId!==c.designerId)||ref.kind==='craft'&&!(ref.stage==='bulk'&&ref.craftRef)&&!(ref.sourceRef.includes('内洗')||ref.sourceRef.includes('外洗'))&&!isDeepStrictEqual(a,old))conflict('工艺沿原实际派工；材料由设计定价，IE加工价由IE填写');
+     if(ref.kind==='ie'&&(a.priceRole!=='ie_reviewer'||a.technicalAssigneeId!==null)||ref.kind==='material'&&(a.priceRole!=='sample_designer'||a.priceAssigneeId!==old.priceAssigneeId)||ref.kind==='craft'&&!(ref.stage==='bulk'&&ref.craftRef)&&!(ref.sourceRef.includes('内洗')||ref.sourceRef.includes('外洗'))&&!isDeepStrictEqual(a,old))conflict('工艺沿原实际派工；材料单价取自开发资料，IE加工价由IE填写');
      if(ref.kind==='craft'&&(a.priceRole!==old.priceRole||a.technicalAssigneeId!==null))conflict('请保留原工艺报价岗位');
      if(a.technicalAssigneeId&&!(isRootActor(actor)&&a.technicalAssigneeId===actor.actorId)&&!await new DigitalProductionAccessPolicy(db).lockActiveRole(a.technicalAssigneeId,'pattern_room_worker'))conflict('用量负责人岗位已失效');
-     if(a.priceAssigneeId&&!(isRootActor(actor)&&a.priceAssigneeId===actor.actorId)&&!await new DigitalProductionAccessPolicy(db).lockActiveRole(a.priceAssigneeId,a.priceRole))conflict('报价负责人岗位已失效');
+     if(ref.kind!=='material'&&a.priceAssigneeId&&!(isRootActor(actor)&&a.priceAssigneeId===actor.actorId)&&!await new DigitalProductionAccessPolicy(db).lockActiveRole(a.priceAssigneeId,a.priceRole))conflict('报价负责人岗位已失效');
     }
     const document=structuredClone(current.document),prices={...current.price_sources},sources={...current.consumption_sources};
     for(const a of input.assignments){const old=current.assignments.find(value=>value.rowId===a.rowId)!,row=document.rows.find(value=>value.rowId===a.rowId)!;
@@ -502,7 +505,7 @@ export class DigitalQuotationService{
   input=QuotationRowInputSchema.parse(input);
   return this.command(actor,resource,`row:${rowId}`,key,input,async(db,c)=>{
    const stored=c.quote??digitalNotFound(),a=stored.assignments.find(a=>a.rowId===rowId)??digitalNotFound();
-   const tech=a.technicalAssigneeId===actor.actorId&&c.roles.has('pattern_room_worker'),price=a.priceAssigneeId===actor.actorId&&c.roles.has(a.priceRole);
+   const tech=a.technicalAssigneeId===actor.actorId&&c.roles.has('pattern_room_worker'),price=ownsAssignedPrice(stored,a,actor.actorId,c.roles);
    if((input.consumption!==undefined||input.artifactConsumption)&&!isRootActor(actor)&&!tech||input.unitPrice!==undefined&&!isRootActor(actor)&&!price)digitalForbidden();
    if(input.pricingUnit!==undefined&&!c.structure)digitalForbidden();
    const q=await this.requireCurrentBasis(db,actor,c,input.expectedVersion,'报价版本已更新，请核对当前行后再提交')??digitalNotFound();

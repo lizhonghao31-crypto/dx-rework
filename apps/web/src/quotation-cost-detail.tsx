@@ -1,10 +1,11 @@
+import type {ReactNode} from 'react';
 import {StatusBadge} from '@dx-rework/ui/production';
 import {DESIGNER_QUOTATION_STATUS_DISPLAY,calculateQuotationUnitCost,type QuotationSheet} from '@dx-rework/contracts/digital-quotation';
 import {calculateBudget} from '@dx-rework/contracts/digital-budget';
 import {quotedMoney} from './quotation-price-form.js';
 
 const origins={development_document:'开发资料',ie_price:'IE 报价',approved_craft:'工艺批准价',responsible_price:'负责岗位记录'};
-export function QuotationCostDetail({sheet}: {sheet:QuotationSheet}){
+export function QuotationCostDetail({sheet,correctUnit}: {sheet:QuotationSheet;correctUnit:(row:QuotationSheet['rows'][number])=>ReactNode}){
  if(!sheet.fullCost||!sheet.document)return null;
  const rows=calculateBudget(sheet.document).rows;
  const complete=new Set(sheet.designerStatus?.rows.filter(row=>row.state==='complete').map(row=>row.rowId));
@@ -29,6 +30,7 @@ export function QuotationCostDetail({sheet}: {sheet:QuotationSheet}){
       <p>用量：{usage?.artifactRef?`已采用技术成果 v${usage.artifactRef.version}`:usage?`技术用量记录 v${usage.version}`:row.technicalUsage==='not_applicable'?'不适用技术用量':'未登记'}</p>
       <p>价格：{basis?`${origins[basis.origin]} v${basis.version}`:'未登记'} {row.priceAssigneeName}</p>
       {basis?.decisionId&&<small>批准记录 {basis.decisionId}</small>}
+      {correctUnit(row)}
      </details></td>
     </tr>;
    })}</tbody>

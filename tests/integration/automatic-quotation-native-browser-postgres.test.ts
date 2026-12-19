@@ -1162,6 +1162,13 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
    await customerArea.getByRole('heading',{name:'对客户报价表',exact:true}).waitFor();
    await customerArea.locator(':scope > summary').click();
    await customerArea.locator('.quotation-editor').getByText('客户当前确认版：尚未确认',{exact:true}).waitFor();
+   expect(await customerArea.locator('#quote-own-fields').count()).toBe(0);
+   const original=await quotes.read(designer,resource);
+   expect(original.rows.find(row=>row.rowId===materialId)).toMatchObject({unitPrice:'20',canEditPrice:false});
+   const refused=await d.page.request.post(h.base+'/api/digital-production/sources/'+source.sourceId+'/quotation/rows/'+materialId,{
+    headers:{'idempotency-key':randomUUID()},data:{expectedVersion:original.version,unitPrice:'22',pricingUnit:'码'}});
+   expect(refused.status()).toBe(403);
+   expect((await quotes.read(designer,resource)).version).toBe(original.version);
    const statusPanel = customerArea.locator('[aria-label="当前报价状态"]');
    expect(await customerArea.getByRole('columnheader',{name:'技术用量负责人',exact:true}).count()).toBe(0);
    expect(await customerArea.getByRole('link',{name:'打开本单预算',exact:true}).count()).toBe(0);
@@ -1170,6 +1177,8 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
    await d.page.goto(h.base+path);
    await d.page.getByRole('heading',{name:'客户报价表',exact:true}).waitFor();
    await d.page.getByLabel('TEST棉布用量负责人').selectOption(worker.actorId);
+   expect(await d.page.locator('#quote-own-fields').count()).toBe(0);
+   expect(original.assignments.find(row=>row.rowId===materialId)?.priceAssigneeId).toBeNull();
    await d.page.getByLabel('IE加工单价价格负责人').selectOption('ie_reviewer:'+ie.actorId);
    await d.page.getByRole('button',{name:'保存报价',exact:true}).click();
    await expect.poll(async()=>(await quotes.read(designer,resource)).assignments.some(a=>a.priceAssigneeId===ie.actorId)).toBe(true);
@@ -1332,10 +1341,16 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
     const designerName=(await h.db.query('SELECT display_name FROM app_users WHERE id=$1',[designer.actorId])).rows[0].display_name;
     await confirmedBasis.getByText(`确认登记人：${designerName}`,{exact:false}).waitFor();
     expect(await confirmedBasis.innerText()).toContain(new Date(confirmed.confirmation!.confirmedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}));
-    expect(await confirmedBasis.innerText()).toContain('客户确认单件金额：42 元');
+    expect(await confirmedBasis.innerText()).toContain('TEST真实确认42，成本40不是客户售价');
+    expect(await customerArea.locator('.qp-form').count()).toBe(1);
+    expect(await customerArea.locator('#quote-own-fields').count()).toBe(0);
+    expect(await customerArea.getByText(/客户确认时采用的报价|客户确认依据/).count()).toBe(0);
     await statusPanel.getByText('客户已确认',{exact:true}).waitFor();
     const amountPanel=customerArea.locator('#quote-cost-reference');
-    expect(await amountPanel.locator('dd').allTextContents()).toEqual(['40','105','42']);
+    const frozenFields=amountPanel.locator('.quotation-workbench-price-fields');
+    expect(await frozenFields.locator('strong').allTextContents()).toEqual(['¥ 40.00','105%','13%']);
+    expect(await frozenFields.locator('[data-selected=true]').innerText()).toContain('42.00');
+    await confirmedBasis.screenshot({path:join(h.evidence,'quote-receipt-net.png')});
     expect(await readSheet()).toMatchObject({designerStatus:{state:'confirmed',version:frozen,confirmedVersion:frozen},
      confirmedPricing:{quoteVersion:frozen,cost:'40',customerUnitPrice:'42',multiplierPercent:'105'}});
     expect(await customerArea.getByRole('link',{name:'打开本单预算',exact:true}).count()).toBe(0);
@@ -1344,8 +1359,11 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
     expect((await h.db.query('SELECT 1 FROM digital_production_orders WHERE source_id=$1',[source.sourceId])).rowCount).toBe(0);
     expect(h.requests.filter(request=>request.session===d.session&&request.method==='POST'
      &&request.path===`/api/digital-production/sources/${source.sourceId}/confirm`)).toEqual([]);
-    await d.page.getByLabel('TEST棉布负责单价',{exact:true}).fill('22');
-    await d.page.locator('.quotation-row-input').filter({has:d.page.getByLabel('TEST棉布负责单价',{exact:true})}).getByRole('button',{name:'保存本行负责字段',exact:true}).click();
+    await expect(quotes.fillRow(designer,resource,materialId,{expectedVersion:frozen,unitPrice:'22'},randomUUID())).rejects.toMatchObject({statusCode:403});
+    expect((await quotes.read(designer,resource)).version).toBe(frozen);
+    const ieId=confirmed.rows.find(row=>row.name==='IE加工单价')!.rowId;
+    await quotes.fillRow(ie,resource,ieId,{expectedVersion:frozen,unitPrice:'13'},randomUUID());
+    await d.page.getByRole('button',{name:'重新读取报价',exact:true}).click();
     await expect.poll(async()=>(await quotes.read(designer,resource)).status).toBe('draft');
     expect((await quotes.read(designer,resource,undefined,frozen)).document!.rows.find(r=>r.rowId===materialId)!.unitPrice).toBe('20');
     const reopened=await readSheet();
@@ -1403,7 +1421,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
     // internal cost still supports a direct customer price, not a multiplier.
     const beforeZero=await quotes.read(designer,resource);
     const ieRow=beforeZero.rows.find(row=>row.name==='IE加工单价')!;
-    const zeroFabric=await quotes.fillRow(designer,resource,materialId,{expectedVersion:beforeZero.version,unitPrice:'0'},randomUUID());
+    const zeroFabric=await quotes.fillRow(h.f.root,resource,materialId,{expectedVersion:beforeZero.version,unitPrice:'0'},randomUUID());
     await expect(quotes.fillRow(ie,resource,ieRow.rowId,{expectedVersion:zeroFabric.version,unitPrice:'0'},randomUUID())).rejects.toThrow('必须大于 0');
     await expect(quotes.fillRow(ie,resource,ieRow.rowId,{expectedVersion:zeroFabric.version,unitPrice:'1.234'},randomUUID())).rejects.toThrow('最多两位小数');
     // A legacy IE zero remains readable. Only seed in this isolated fixture, after checking new writes are refused.
@@ -1427,7 +1445,9 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
     expect(actualZero).toMatchObject(zeroSnapshot);
     expect(await readSheet()).toMatchObject({version:zeroCost.version,confirmedPricing:zeroSnapshot});
     expect(await readSheet(d.page,'?version='+zeroCost.version)).toMatchObject({version:zeroCost.version,confirmedPricing:zeroSnapshot});
-    await expect.poll(()=>amountPanel.locator('dd').allTextContents()).toEqual(['0','—','7.5']);
+    await expect.poll(()=>frozenFields.locator('strong').allTextContents()).toEqual(['¥ 0.00','—','13%']);
+    await expect.poll(()=>frozenFields.locator('[data-selected=true]').innerText()).toContain('7.50');
+    expect(await confirmedBasis.innerText()).toContain('TEST 成本真实为零，客户另明确确认 7.5');
     expect(await readSheet(d.page,'?version='+frozen)).toMatchObject({version:frozen,
      confirmedPricing:{quoteVersion:frozen,status:'calculated',cost:'40',customerUnitPrice:'42',multiplierPercent:'105'}});
     const modify=d.page.getByRole('button',{name:'修改报价',exact:true});
@@ -1435,6 +1455,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
     await d.page.getByRole('button',{name:'取消修改'}).click();
     expect((await readSheet()).version).toBe(zeroCost.version);
     await modify.click();await tax.fill('13');await gross.fill('56.50');
+    await d.page.getByLabel('确认依据',{exact:true}).fill('TEST 客户重新确认含税 56.50 元');
     await d.page.getByRole('button',{name:'保存草稿',exact:true}).click();
     await expect.poll(async()=> (await readSheet()).version).toBe(zeroCost.version+1);
     expect((await readSheet()).confirmedVersion).toBe(zeroCost.version);
@@ -1443,12 +1464,26 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
     await modify.waitFor();
     expect(await readSheet()).toMatchObject({confirmedVersion:zeroCost.version+1,confirmedPricing:{customerUnitPrice:'50',grossUnitPrice:'56.50'},
      confirmation:{netUnitPrice:'50',customerConfirmedTotal:'56.50',taxBasis:'includes_tax'}});
+    for(const width of [1165,390]){
+     await d.page.setViewportSize({width,height:920});
+     expect(await customerArea.locator('.qp-form').count()).toBe(1);
+     expect(await confirmedBasis.locator('.qp-card').allTextContents()).toEqual(['不含税价¥ 50.00/ 件','含税价✓ 对客¥ 56.50/ 件']);
+     expect(await confirmedBasis.innerText()).toContain('13%');
+     expect(await confirmedBasis.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+     await confirmedBasis.screenshot({path:join(h.evidence,'quote-receipt-'+width+'.png')});
+    }
+    await d.page.setViewportSize({width:1165,height:920});
     await modify.click();await price.fill('52');
+    await d.page.getByLabel('确认依据',{exact:true}).fill('TEST 最新不含税 52 元');
     await d.page.getByRole('button',{name:'客户已确认',exact:true}).click();
     await modify.waitFor();
     expect(await readSheet()).toMatchObject({confirmedVersion:zeroCost.version+2,confirmedPricing:{customerUnitPrice:'52',grossUnitPrice:'58.76'}});
     await d.page.getByLabel('查看报价版本',{exact:true}).selectOption(String(zeroCost.version));
-    await expect.poll(()=>amountPanel.locator('dd').allTextContents()).toEqual(['0','—','7.5']);
+    await expect.poll(()=>frozenFields.locator('strong').allTextContents()).toEqual(['¥ 0.00','—','13%']);
+    await expect.poll(()=>frozenFields.locator('[data-selected=true]').innerText()).toContain('7.50');
+    expect(await confirmedBasis.innerText()).toContain('TEST 成本真实为零，客户另明确确认 7.5');
+    expect(await modify.count()).toBe(0);
+    expect(await customerArea.locator('.qp-unit,#quote-own-fields').count()).toBe(0);
     await d.page.screenshot({path:join(h.evidence,'designer-1165.png'),fullPage:true});
     await w.page.screenshot({path:join(h.evidence,'worker-1165.png'),fullPage:true});
     // Same authenticated session after native role revocation, not a Lab role switch.
@@ -1472,16 +1507,34 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const designer=h.f.people['sample-designer']!,forms=new DigitalDevelopmentService(h.db,true),quotes=new DigitalQuotationService(h.db,true);
   const source=await new DigitalProductionIdentityService(h.db,true).createSource(designer,{developmentType:'头版',designStyleNo:'TEST-UNIT-UI-'+randomUUID(),temporaryStyleNo:null,customerCode:'PD'},randomUUID());
   const doc=initialDevelopmentDocument(),materialId=randomUUID();doc.quantity=1;doc.materials=[{...doc.materials[0]!,materialId,category:'主布',label:'主布',name:'TEST单位棉布',supplier:'TEST',specification:'40支',width:'150',weight:'200',composition:'棉',color:'黑',requiredThisRound:true,available:true,pricingUnit:'',unitPrice:'20'}];doc.files=[{attachmentId:await h.f.image(designer),kind:'款图'}];
+  const trimId=randomUUID(),otherId=randomUUID();
+  doc.materials.push({...doc.materials[0]!,materialId:trimId,category:'配布',label:'配布',name:'TEST配布',pricingUnit:'米',unitPrice:'9.8'},
+   {...doc.materials[0]!,materialId:otherId,category:'辅料',label:'辅料',name:'TEST纽扣',pricingUnit:'粒',unitPrice:'0.35'});
   const saved=await forms.save(designer,source.sourceId,{expectedVersion:0,document:DevelopmentDocumentSchema.parse(doc)},randomUUID());await forms.publish(designer,source.sourceId,saved.version,randomUUID());
   const before=await forms.read(designer,source.sourceId),resource={kind:'source' as const,id:source.sourceId},path='/ui/digital-quotation?kind=source&id='+source.sourceId;
+  const current=await quotes.read(designer,resource);
+  // Pre-upgrade automatic rows named the designer as price assignee. Preserve
+  // that stored shape and synchronise its hash via the normal assembly command.
+  const legacy=current.assignments.map(a=>a.priceRole==='sample_designer'?{...a,priceAssigneeId:designer.actorId}:a);
+  await h.db.query('UPDATE digital_quotation_documents SET assignments=$2 WHERE quote_id=$1',[current.quoteId,JSON.stringify(legacy)]);
+  await quotes.refreshBasis(designer,resource,current.quoteId!,randomUUID());
+  const locked=await quotes.read(designer,resource);
+  expect(locked.assignments).toEqual(legacy);
+  for(const [id,price] of [[materialId,'20'],[trimId,'9.8'],[otherId,'0.35']] as const){
+   expect(locked.rows.find(r=>r.rowId===id)).toMatchObject({canEditPrice:false,unitPrice:price});
+   await expect(quotes.fillRow(designer,resource,id,{expectedVersion:locked.version,unitPrice:'0'},randomUUID())).rejects.toMatchObject({statusCode:403});
+  }
+  expect((await quotes.read(designer,resource)).version).toBe(locked.version);
   const d=await h.open(designer.actorId,1165,{},path);let lost=true;const writes:Array<{key:string|undefined;body:unknown}>=[];
   await d.context.route('**/api/digital-production/sources/'+source.sourceId+'/quotation/rows/'+materialId,async route=>{
    const request=route.request();if(request.method()!=='POST')return route.continue();writes.push({key:request.headers()['idempotency-key'],body:request.postDataJSON()});
    if(lost){lost=false;expect((await route.fetch()).status()).toBe(200);return route.abort('failed');}return route.continue();
   });
   try{
+   await d.page.locator('details.qp-unit').filter({has:d.page.getByLabel('TEST单位棉布计价单位',{exact:true})}).locator('summary').click();
+   expect(await d.page.locator('#quote-own-fields').count()).toBe(0);
    await d.page.getByLabel('TEST单位棉布计价单位',{exact:true}).fill('米');
-   const own=d.page.locator('.quotation-row-input').filter({has:d.page.getByLabel('TEST单位棉布计价单位',{exact:true})});await own.getByRole('button',{name:'保存本行负责字段',exact:true}).click();
+   const own=d.page.locator('.quotation-row-input').filter({has:d.page.getByLabel('TEST单位棉布计价单位',{exact:true})});await own.getByRole('button',{name:'保存计价单位',exact:true}).click();
    await d.page.getByRole('button',{name:'使用原内容核对报价提交',exact:true}).waitFor();const committed=await quotes.read(designer,resource);expect(committed.rows.find(row=>row.rowId===materialId)).toMatchObject({unit:'米',unitPrice:'20',consumption:''});
    await d.page.getByRole('button',{name:'使用原内容核对报价提交',exact:true}).click();await expect.poll(()=>d.page.getByRole('button',{name:'使用原内容核对报价提交',exact:true}).count()).toBe(0);
    expect(writes).toHaveLength(2);expect(writes[1]).toEqual(writes[0]);expect((await quotes.read(designer,resource)).version).toBe(committed.version);

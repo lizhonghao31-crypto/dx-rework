@@ -6,7 +6,7 @@ import type {BudgetRow} from '@dx-rework/contracts/digital-budget';
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {ApplicationError} from '../platform/errors.js';
 import {DigitalProductionAccessPolicy,digitalForbidden,digitalNotFound} from './access-policy.js';
-import {quotationComplete,type AssembledQuotation} from './quotation-assembly.js';
+import {quotationComplete,quotationHasPrice,type AssembledQuotation} from './quotation-assembly.js';
 import {publishedTechnicalArtifact,technicalDocumentFingerprint} from './development-technical-repository.js';
 import {developmentDocumentRow} from './development-round-repository.js';
 import {approvedSecondaryCraftRows,hasUnmappedSecondaryCraft,requiredCraftRows,secondaryCraftReady} from './secondary-craft-quotation.js';
@@ -33,7 +33,7 @@ function costRows(quote:AssembledQuotation) {
     const kind=rowKind(quote,row,assignment);
     const usage=quote.consumption_sources[row.rowId];
     const hasIdentity=Boolean(kind&&row.name&&row.unit);
-    const hasPrice=Boolean(row.unitPrice!==''&&assignment?.priceAssigneeId&&quote.price_sources[row.rowId]);
+    const hasPrice=quotationHasPrice(quote,row,assignment);
     const hasUsage=Boolean(row.consumption!==''&&(kind!=='material'||
       assignment?.technicalAssigneeId&&usage&&(!quote.assembly||usage.kind==='technical_artifact')));
     return {row,kind,hasIdentity,hasPrice,hasUsage,complete:hasIdentity&&hasPrice&&hasUsage,
@@ -114,7 +114,7 @@ export async function readWorkbenchQuotation(db:ReadDatabase,quote:AssembledQuot
   const reasons=[...technical];
   if(!quote.document.rows.length||audited.some(row=>!row.hasIdentity))reasons.push('待核对实际报价明细及单位');
   if(audited.some(row=>row.kind==='ie'&&!row.hasPrice))reasons.push('待IE加工价');
-  if(audited.some(row=>row.kind==='material'&&!row.hasPrice))reasons.push('待物料单价或价格负责人');
+  if(audited.some(row=>row.kind==='material'&&!row.hasPrice))reasons.push(quote.assembly?'请核对开发资料中的材料单价和计价单位':'待物料单价或价格负责人');
   if(audited.some(row=>row.kind==='processing'&&!row.hasPrice))reasons.push('待工序单价或价格负责人');
   if(!technical.length&&audited.some(row=>!row.hasUsage))reasons.push('待补齐单件用量或技术用量负责人');
   if(result.counts.returned)reasons.push('待修改已退回的报价字段');
@@ -182,6 +182,7 @@ export async function applyWorkbenchLineReview(db:PoolClient,quote:AssembledQuot
   const at=businessNow().toISOString();
   if(command.action==='return'){
     if(!designer)digitalForbidden();
+    if(command.field==='unitPrice'&&quote.assembly?.rows[command.rowId]?.kind==='material')conflict('材料单价取自开发资料，无需退回报价');
     const target=fieldTarget(quote,command.rowId,command.field);
     if(round!==command.expectedRound||target.version!==command.expectedFieldVersion)conflict('本字段或轮次已更新，请重新核对后退回');
     await lockResponsibleRole(db,target.recipient,target.role);
