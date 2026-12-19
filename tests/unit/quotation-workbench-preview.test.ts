@@ -54,7 +54,7 @@ it('shows a compact calculation and conveys only the exact saved basis to the ex
  try{
   await h.render();
   const [rate,price]=h.inputs();
-  expect(h.element.textContent).toContain('成本合计 1.2 元/件');
+  expect(h.element.textContent).toContain('成本合计 1.23 元/件');
   expect(h.element.querySelector('[title="精确成本 1.23456789 元/件"]')).not.toBeNull();
   expect(rate.value).toBe('137.5');
   expect(price.value).toBe('1.7');

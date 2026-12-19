@@ -1,3 +1,4 @@
+import {quotationPriceValid} from '@dx-rework/contracts/digital-quotation';
 import {pageAuthorizedCraftOrders,type CraftWorkspaceOrder} from './secondary-craft-order-directory.js';
 import {SecondaryCraftCompletionRegion} from './secondary-craft-completion-region.js';
 import {useCallback,useEffect,useRef,useState} from 'react';
@@ -93,7 +94,7 @@ function CraftDirectory({initial}:{initial:CraftDirectoryView}){
   {key:'round',header:'阶段与资料',renderCell:order=>perCraft(order,item=>`${stageLabel[item.stage]} · 第 ${item.round} 轮 · 资料 v${item.sourceVersion}`)},
   {key:'authorName',header:'报价人',renderCell:order=>perCraft(order,item=>item.authorName??'—')},
   {key:'supplier',header:'工艺厂',renderCell:order=>perCraft(order,item=>item.savedPricing?.mode==='in_house'?'本厂':item.supplier?.name??'—')},
-  {key:'savedPricing',header:'价格 / 单位',renderCell:order=>perCraft(order,item=>item.savedPricing?.amount&&item.savedPricing.unit?<span title={`${item.savedPricing.amount} 元 / ${item.savedPricing.unit}`}>{formatBusinessDecimal(item.savedPricing.amount,1)} 元 / {item.savedPricing.unit}</span>:'—')},
+  {key:'savedPricing',header:'价格 / 单位',renderCell:order=>perCraft(order,item=>item.savedPricing?.amount&&item.savedPricing.unit?<span title={`${item.savedPricing.amount} 元 / ${item.savedPricing.unit}`}>{formatBusinessDecimal(item.savedPricing.amount,2)} 元 / {item.savedPricing.unit}</span>:'—')},
   {key:'state',header:'状态',renderCell:order=>perCraft(order,item=>`${labels[item.state]}${item.note?` · ${item.note}`:''}`)},
  ];
  return <Surface><h1>二次工艺报价与选厂</h1>
@@ -230,6 +231,7 @@ function CraftForm({original,path,readPending,onBlocked,onSaved}:{original:Secon
  };
  const submit=(action:'draft'|'submit'|'decision',decision?:'approved'|'returned')=>{
   if(disabled||writing.current)return;
+  if(action!=='decision'&&current.unitPrice&&!quotationPriceValid(current.unitPrice)){setError('工艺报价单价最多两位小数');return;}
   const schema=action==='decision'?SecondaryCraftDecisionSchema:action==='submit'?SecondaryCraftSubmissionSchema:SecondaryCraftDraftSchema;
   const result=schema.safeParse(action==='decision'?{decision,reason,expectedVersion:item.version}:{...current,expectedVersion:item.version});
   if(!result.success){setError(result.error.issues[0]?.message??'请核对报价输入。');return;}

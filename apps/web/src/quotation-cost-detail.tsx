@@ -1,0 +1,35 @@
+import {calculateQuotationUnitCost,type QuotationSheet} from '@dx-rework/contracts/digital-quotation';
+import {calculateBudget} from '@dx-rework/contracts/digital-budget';
+import {quotedMoney} from './quotation-price-form.js';
+
+const origins={development_document:'开发资料',ie_price:'IE 报价',approved_craft:'工艺批准价',responsible_price:'负责岗位记录'};
+export function QuotationCostDetail({sheet}: {sheet:QuotationSheet}){
+ if(!sheet.fullCost||!sheet.document)return null;
+ const rows=calculateBudget(sheet.document).rows;
+ const complete=new Set(sheet.designerStatus?.rows.filter(row=>row.state==='complete').map(row=>row.rowId));
+ const total=complete.size===sheet.rows.length?calculateQuotationUnitCost(sheet.document):null;
+ return <section className="qp-cost" id="quote-rows" aria-label="成本明细">
+  <div><h3>成本明细</h3><span>{complete.size} / {sheet.rows.length} 项齐全</span><small>单件 · 不含税 · 元</small></div>
+  <table><thead><tr>{['项目 / 规格','供应方','单件用量','单价','单件成本','价格来源','操作'].map(title=><th key={title}>{title}</th>)}</tr></thead>
+   <tbody>{sheet.rows.map(row=>{
+    const basis=row.priceBasis,usage=row.consumptionSource;
+    const amount=rows.find(item=>item.rowId===row.rowId)?.amount;
+    return <tr key={row.rowId}>
+     <td><span>{row.category||row.section}</span> <b>{row.name}</b> <small>{row.specification}</small></td>
+     <td data-name="供应方">{row.supplier||'—'}</td>
+     <td data-name="单件用量">{row.technicalConsumptionIssue?'单位不符':row.consumption?row.consumption+' '+row.unit:'待填写'}</td>
+     <td data-name="单价">{quotedMoney(row.unitPrice)}</td>
+     <td data-name="单件成本"><b>{complete.has(row.rowId)?quotedMoney(amount):'—'}</b></td>
+     <td data-name="价格来源">{basis?origins[basis.origin]:'待补齐'}</td>
+     <td><details><summary>查看依据</summary>
+      <p>用量：{usage?.artifactRef?`已采用技术成果 v${usage.artifactRef.version}`:usage?`技术用量记录 v${usage.version}`:row.technicalUsage==='not_applicable'?'不适用技术用量':'未登记'}</p>
+      <p>价格：{basis?`${origins[basis.origin]} v${basis.version}`:'未登记'} {row.priceAssigneeName}</p>
+      {row.technicalConsumptionIssue&&<p>已发布技术用量单位与本行计价单位不符，请核对。</p>}
+      {basis?.decisionId&&<small>批准记录 {basis.decisionId}</small>}
+     </details></td>
+    </tr>;
+   })}</tbody>
+  </table>
+  <div>单件成本合计<strong>{total?'¥ '+quotedMoney(total):'待补齐'}</strong></div>
+ </section>;
+}

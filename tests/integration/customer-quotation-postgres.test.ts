@@ -208,7 +208,7 @@ const url=process.env.TEST_DATABASE_URL;
    await expect(quotes.fillRow(actor(ie,['ie_reviewer']),resource,ready.rowId,{expectedVersion:ready.sheet.version,consumption:'0'},randomUUID())).rejects.toMatchObject({statusCode:403});
    await expect(budget.read(worker,id)).rejects.toMatchObject({statusCode:404});
  });
- for(const [label,total,passes] of [['below','20',true],['equal','10',true],['above','9.999999',false]] as const)it(`compares only frozen customer total: ${label}, no Root bypass or salePrice substitution`,async()=>{
+ for(const [label,total,passes] of [['below','20',true],['equal','10',true],['above','9.99',false]] as const)it(`compares only frozen customer total: ${label}, no Root bypass or salePrice substitution`,async()=>{
    const id=await order(),resource={kind:'order' as const,id},ready=await readyQuote(resource);
    const key=randomUUID();const confirmed=await quotes.confirm(actor(),resource,confirmation(ready.sheet.version,total),key);
    expect(await quotes.confirm(actor(),resource,confirmation(ready.sheet.version,total),key)).toEqual(confirmed);
@@ -219,7 +219,10 @@ const url=process.env.TEST_DATABASE_URL;
  });
  it('uses exact unrounded 12-place budget products and order quantity, not rounded display or internal cost as quotation',async()=>{
    const id=await order(),resource={kind:'order' as const,id},ready=await readyQuote(resource);let q=await quotes.fillRow(actor(tech,['pattern_room_worker']),resource,ready.rowId,{expectedVersion:ready.sheet.version,consumption:'0.000001'},randomUUID());
-   q=await quotes.read(actor(),resource);const doc={...q.document!,rows:q.document!.rows.map(r=>({...r,unitPrice:'0.000001'}))};q=await quotes.save(actor(),resource,{expectedVersion:q.version,document:doc,assignments:q.assignments},randomUUID());
+   q=await quotes.read(actor(),resource);const doc={...q.document!,rows:q.document!.rows.map(r=>({...r,unitPrice:'0.000001'}))};
+   await expect(quotes.save(actor(),resource,{expectedVersion:q.version,document:doc,assignments:q.assignments},randomUUID())).rejects.toThrow('最多两位小数');
+   // Retain exact legacy precision when a pre-existing material price is read.
+   await database.query('UPDATE digital_quotation_documents SET document=$2 WHERE quote_id=$1',[q.quoteId,JSON.stringify(doc)]);
    await quotes.confirm(actor(),resource,{...confirmation(q.version,'0'),amountScope:'order_total',quantity:5},randomUUID());
    const draft=await budget.read(owner(),id);expect(draft.comparison?.budgetComparableTotal).toBe('0.000000000005');
    await expect(budget.publish(owner(),id,1,randomUUID(),q.version)).rejects.toMatchObject({code:'BUDGET_TOTAL_EXCEEDS_QUOTE'});

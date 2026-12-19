@@ -47,7 +47,7 @@ export function BudgetWashingFeesPanel({sheet,quantity,onPublished}:{sheet:Budge
   {error&&<p role="alert">{error}</p>}{!value&&!error&&<p role="status">正在读取洗水费用…</p>}
   <Button disabled={busy} onClick={()=>void refresh()}>重新读取洗水费用</Button>
   {value?.reason&&<p>{value.reason}</p>}
-  {value?.comparison?.confirmation&&<p>沿已采用客户确认报价 v{value.comparison.quoteVersion} 核验上限 {value.comparison.confirmedQuoteTotal} 元，后续报价不自动采用。</p>}
+  {value?.comparison?.confirmation&&<p>沿已采用客户确认报价 v{value.comparison.quoteVersion} {value.comparison.netUnitLimit?'不含税核验上限':'核验上限'} {value.comparison.netUnitLimit??value.comparison.confirmedQuoteTotal} 元，后续报价不自动采用。</p>}
   {value?.canPublish&&(unknown?<><p role="status">原费用提交结果尚未确认，输入和原操作标识保留，请勿另建提交。</p><Button disabled={busy} onClick={()=>void send()}>用原内容核对费用提交</Button></>:<form onChange={()=>setDirty(true)} onSubmit={event=>{event.preventDefault();try{
    if(!line)throw Error('请选择本单适用洗水PO');const source=kind==='existing'?{kind,version:value.budgetVersion,rowId}:kind==='adjust'?{kind,rowId:currentRow?.rowId,row}:{kind,row};
    void send(BudgetWashingFeeSchema.parse({expectedVersion:value.budgetVersion,lineId,expectedWashingVersion:line.version,reason,source}));

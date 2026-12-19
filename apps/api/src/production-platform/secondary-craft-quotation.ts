@@ -1,3 +1,4 @@
+import {quotationPriceValid} from '@dx-rework/contracts/digital-quotation';
 import {activeDevelopmentCraftPricingTarget,developmentCraftPricingTarget,matchesDevelopmentCraftRevision,type DevelopmentCraftPricingTarget} from './development-craft-pricing-target.js';
 import {boardOnlyContinuity,developmentCraftContinuity,continuingNativeQuoteSteps,originalCraftQuotationRef,originalDevelopmentCraftStep,type OriginalCraftStep} from './development-board-craft-continuity.js';
 import {isBoardRevisionRound} from './development-board-revision-route.js';
@@ -523,6 +524,7 @@ export async function saveSecondaryCraft(db:PoolClient,actor:TrustedActorContext
  if(target.authorId!==actor.actorId||!roles.has(target.role))digitalForbidden();
  const row=(await latest(db,quote.quote_id)).get(rowId);
  if(input.expectedVersion!==(row?.revision??0))conflict('工艺报价版本已变，请重新核对');
+ if(input.unitPrice&&!quotationPriceValid(input.unitPrice))conflict('工艺报价单价最多两位小数');
  if(input.attachmentIds.some(id=>!target.attachmentIds.includes(id)))digitalForbidden();
  const approver=submit?(await lockSecondaryCraftApprover(db)??await readSecondaryCraftRoot(db,true)):null;
  if(submit&&!approver)conflict('审批人待配置');

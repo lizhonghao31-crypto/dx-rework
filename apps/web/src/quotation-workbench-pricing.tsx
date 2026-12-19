@@ -1,3 +1,4 @@
+import {QuotationPriceForm,type CustomerRecord,type DirectPricing} from './quotation-price-form.js';
 import {useCallback,useRef,useState} from 'react';
 import {Button} from '@astryxdesign/core/Button';
 import {TextInput} from '@astryxdesign/core/TextInput';
@@ -32,8 +33,9 @@ export function quotationPercentageFraction({numerator,denominator}:NonNullable<
   return previewDecimal(`${tenths/10n}.${tenths%10n}`);
 }
 
-export function QuotationWorkbenchPricing({path,quoteId,version,refresh,disabled,rowNames,onAdopt,internalStatus=true}:{
+export function QuotationWorkbenchPricing({path,quoteId,version,refresh,disabled,rowNames,onAdopt,direct,internalStatus=true}:{
   path:string;quoteId:string;version:number;refresh:number;disabled:boolean;internalStatus?:boolean;rowNames:ReadonlyMap<string,string>;
+  direct?:DirectPricing|undefined;
   onAdopt:(input:QuotationPricingInput,price:string)=>void;
 }){
   const [editing,setEditing]=useState<{input:QuotationPricingInput;costAtEdit:string|null}|null>(null);
@@ -78,9 +80,9 @@ export function QuotationWorkbenchPricing({path,quoteId,version,refresh,disabled
   const error=draft&&!composing&&draft.value!==''&&!result?'请输入最多六位小数的非负数字'
     :result?.status==='price_out_of_range'?'按此倍率计算的客户单价超出金额范围':null;
   const unavailable=disabled||read.waiting||saving||feedback.uncertain;
-  const save=()=>{
-    if(unavailable||writing.current||current.confirmation!=='joint_release_ready'||!editing||!result?.customerUnitPrice)return;
-    const checked=SaveQuotationPricingDraftSchema.safeParse({expectedVersion:version,input:editing.input});
+  const save=(proposed?:QuotationPricingInput,record?:CustomerRecord)=>{
+    if(unavailable||writing.current||current.confirmation!=='joint_release_ready'||(!proposed&&(!editing||!result?.customerUnitPrice)))return;
+    const checked=SaveQuotationPricingDraftSchema.safeParse({expectedVersion:version,input:proposed??editing?.input,...(record?{record}:{})});
     if(!checked.success)return;
     const actor=sessionCacheVersion(),key=createClientRequestId();
     void feedback.run(async()=>{
@@ -90,7 +92,7 @@ export function QuotationWorkbenchPricing({path,quoteId,version,refresh,disabled
         const response=await digitalRequest(`${path}/workbench-pricing`,'PUT',checked.data,key);
         if(actor!==sessionCacheVersion()||!confirmsQuotationPricingDraft(response,{resource:current.resource,quoteId,version}))
           throw new DigitalRequestError('未收到本单本版的报价测算保存回执。',200,'INVALID_RESPONSE');
-        feedback.confirmed();setReceipt({path,quoteId,version});setEditing(null);read.refreshSilently();
+        feedback.confirmed();direct?.onDirty(false);setReceipt({path,quoteId,version});setEditing(null);read.refreshSilently();
       }catch(reason){
         if(reason instanceof DigitalRequestError&&!reason.resultUnknown&&reason.status!==null)
           throw new SubmissionRequestError(reason.message,reason.code,reason.status);
@@ -98,6 +100,17 @@ export function QuotationWorkbenchPricing({path,quoteId,version,refresh,disabled
       }finally{writing.current=false;}
     });
   };
+  if(direct)return <div id="quote-cost-reference" className="quotation-workbench-pricing" aria-label="本单报价测算">
+    {current.reviews.map(review=><p key={review.reviewId}>{rowNames.get(review.rowId)} · {review.status==='returned'?'待修改':'待复核'} · {review.reason}</p>)}
+    {current.saved&&<p>已保存测算 · 报价 v{current.saved.version} · 测算不等于客户确认</p>}
+    {costChanged&&<p>成本版本已更新，已按原输入重新测算。请核对后再确认。</p>}
+    <QuotationPriceForm {...direct} cost={current.unitCost} initial={savedInput} record={costChanged?undefined:current.saved?.record}
+     disabled={unavailable} canConfirm={direct.canConfirm&&!!current.readiness?.canConfirm&&current.confirmation==='joint_release_ready'}
+     {...(current.confirmation==='joint_release_ready'?{onSave:save}:{})}/>
+    {recentSave&&<p role="status">已保存报价测算，尚未记录客户确认。</p>}
+    {feedback.notice&&<p role="alert">{feedback.notice}</p>}
+    {feedback.uncertain&&<Button label="核对原报价测算保存结果" isDisabled={saving} onClick={()=>void feedback.retry()}/>}
+  </div>;
   return <div id="quote-cost-reference" className="quotation-workbench-pricing" aria-label="本单报价测算">
     <p>{internalStatus?'成本合计':'原成本价'} {current.unitCost===null?'待补齐':
       <span title={`精确成本 ${current.unitCost} 元/件`}>{quotationAmountDisplay(current.unitCost)} 元/件</span>}</p>
@@ -121,7 +134,7 @@ export function QuotationWorkbenchPricing({path,quoteId,version,refresh,disabled
     {error&&<p role="alert">{error}</p>}
     {result?.status==='zero_cost'&&<p>成本为零，报价倍率无法计算。</p>}
     {current.confirmation==='joint_release_ready'&&<Button label="保存报价测算" variant="secondary"
-      isDisabled={unavailable||!editing||!result?.customerUnitPrice} onClick={save}/>}
+      isDisabled={unavailable||!editing||!result?.customerUnitPrice} onClick={()=>save()}/>}
     {recentSave&&!editing&&<p role="status">已保存报价测算，尚未记录客户确认。</p>}
     {feedback.notice&&<p role="alert">{feedback.notice}</p>}
     {feedback.uncertain&&<Button label="核对原报价测算保存结果" isDisabled={saving} onClick={()=>void feedback.retry()}/>}

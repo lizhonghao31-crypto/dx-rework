@@ -102,3 +102,23 @@ describe('Workbench quotation review summary',()=>{
   expect(quotationDraftReviewSummary([]).status).toBe('incomplete');
  });
 });
+
+it('09-D compares net cost with the confirmed net price, never the tax-inclusive sale amount',()=>{
+ const c:QuotationConfirmation={...confirmation('56.50'),taxBasis:'includes_tax',netUnitPrice:'50',workbenchPricing:{field:'multiplier',value:'125',tax:{rate:'13',basis:'includes_tax'}}};
+ expect(compareQuotationBudget(document([row('50')]),c,100)).toMatchObject({state:'within_limit',confirmedQuoteTotal:'56.50',netUnitLimit:'50'});
+ expect(compareQuotationBudget(document([row('50.01')]),c,100).state).toBe('exceeds');
+});
+
+it('09-D rounds only generated money to cents, with blank tax distinct from explicit zero',()=>{
+ const price=(value:string,rate:string,gross=false)=>calculateQuotationPricing('40',{field:'customerUnitPrice',value,
+  tax:{rate,basis:'includes_tax',...(gross?{grossInput:true}:{})}});
+ expect(price('50','')).toMatchObject({customerUnitPrice:'50',grossUnitPrice:null});
+ expect(price('50','0')).toMatchObject({customerUnitPrice:'50',grossUnitPrice:'50'});
+ expect(price('56.50','13',true)).toMatchObject({customerUnitPrice:'50',grossUnitPrice:'56.50',multiplierPercent:'125'});
+ expect(price('0.04','13',true)).toMatchObject({customerUnitPrice:'0.04',grossUnitPrice:'0.04'});
+ expect(price('56.50','',true)).toMatchObject({customerUnitPrice:null,grossUnitPrice:'56.50'});
+ expect(price('0.025','13').status).toBe('price_out_of_range');
+ expect(calculateQuotationPricing('1.004999999999',{field:'multiplier',value:'100',tax:{rate:'13',basis:'excludes_tax'}}))
+  .toMatchObject({customerUnitPrice:'1',grossUnitPrice:'1.13'});
+ expect(price('9999999999.99','13').status).toBe('price_out_of_range');
+});

@@ -11,7 +11,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import type {z} from 'zod';
 import {BudgetDocumentSchema,type BudgetDocument} from '@dx-rework/contracts/digital-budget';
-import {QuotationConfirmedPricingSnapshotSchema,QuotationConfirmationSchema,SaveQuotationSchema,QuotationRowInputSchema,SaveQuotationPricingDraftSchema,QuotationLineReviewCommandSchema,
+import {quotationPriceValid,QuotationConfirmedPricingSnapshotSchema,QuotationConfirmationSchema,SaveQuotationSchema,QuotationRowInputSchema,SaveQuotationPricingDraftSchema,QuotationLineReviewCommandSchema,
  calculateQuotationPricing,quotationExact,
  type QuotationLineReviewCommand,type QuotationResource,type QuotationAssignment,type QuotationConsumptionSource,type QuotationSheet} from '@dx-rework/contracts/digital-quotation';
 import {acceptanceBusinessContext,acceptanceIncludesNative,businessNow} from '../acceptance-clock/business-time.js';
@@ -169,15 +169,31 @@ export class DigitalQuotationService{
   return {...await this.readSecondaryCraft(actor,resource,rowId),receipt:{action,appliedVersion:result.commandReceipt.appliedVersion}};
  }
 
+ private async priceVersion(db:PoolClient,actor:TrustedActorContext,c:Awaited<ReturnType<DigitalQuotationService['context']>>,
+  current:QuoteRow,revise:boolean,stale:string){
+  if(revise!==(current.version===current.confirmed_version))conflict(stale);
+  if(!revise)return current;
+  if(!c.confirm||!c.workbenchPolicy||c.designerId!==actor.actorId||!c.roles.has('sample_designer'))digitalForbidden();
+  // The original document, approvals and price sources stay pinned. Do not mutate a confirmed snapshot.
+  const result=await db.query(`UPDATE digital_quotation_documents d SET version=d.version+1,updated_by=$3,updated_at=CURRENT_TIMESTAMP
+    WHERE d.quote_id=$1 AND d.version=d.confirmed_version AND d.version=$2 AND EXISTS (
+     SELECT 1 FROM digital_quotation_versions v WHERE v.quote_id=d.quote_id AND v.version=d.version
+      AND v.workbench_pricing IS NOT NULL AND v.customer_code=$4) RETURNING version`,[current.quote_id,current.version,actor.actorId,c.customerCode]);
+  if(!result.rowCount)conflict(stale);
+  return {...current,version:current.version+1};
+ }
+
  async saveWorkbenchPricingDraft(actor:TrustedActorContext,resource:QuotationResource,raw:z.infer<typeof SaveQuotationPricingDraftSchema>,key:string){
   const input=SaveQuotationPricingDraftSchema.parse(raw);
   return this.command(actor,resource,'workbench-pricing-draft',key,input,async(db,context)=>{
    if(!await secondaryCraftReady(db))conflict('联合报价流程尚未就绪');
    const stale='报价依据已更新或本版已确认，请读取当前报价';
    if(!context.quote)digitalNotFound();
-   const quote=await this.requireCurrentBasis(db,actor,context,input.expectedVersion,stale)??digitalNotFound();
-   if(quote.version===quote.confirmed_version)conflict(stale);
-   await persistWorkbenchPricing(db,quote,actor.actorId,input.input);
+   const current=await this.requireCurrentBasis(db,actor,context,input.expectedVersion,stale)??digitalNotFound();
+   if(input.input.field==='customerUnitPrice'&&!quotationPriceValid(input.input.value))conflict('报价单价最多两位小数');
+   if(input.reviseConfirmed&&!input.input.tax)conflict(stale);
+   const quote=await this.priceVersion(db,actor,context,current,!!input.reviseConfirmed,stale);
+   await persistWorkbenchPricing(db,quote,actor.actorId,input.input,input.record);
   });
  }
 
@@ -289,6 +305,7 @@ export class DigitalQuotationService{
    version:version??q?.version??0,status:(version!==undefined||Boolean(q)&&q?.version===q?.confirmed_version)?'confirmed':'draft',confirmedVersion:q?.confirmed_version??null,
    versions:c.full&&q?(await db.query('SELECT version FROM digital_quotation_versions WHERE quote_id=$1 ORDER BY version DESC',[q.quote_id])).rows.map(x=>x.version):[],
    document:c.full?doc??null:null,rows:rows.map(row=>unitMismatches.has(row.rowId)&&!matchingUnits.has(row.rowId)?{...row,technicalConsumptionIssue:'unit_mismatch' as const}:row),assignments:c.full?assignments:rows.map(r=>r.assignment),confirmation:c.full?confirmation:null,...(confirmedBy?{confirmedBy}:{}),...(craftApprovalState?{craftApprovalState}:{}),...(requiresWorkbenchPricing?{requiresWorkbenchPricing:true as const}:{}),
+   ...(canConfirm&&requiresWorkbenchPricing&&confirmedPricing&&c.customerCode&&this.creationEnabled?{canRevisePrice:true as const}:{}),
    canStructure:active&&version===undefined&&c.structure&&this.creationEnabled,canConfirm:version===undefined&&canConfirm&&Boolean(c.customerCode)&&Boolean(q)&&q?.version!==q?.confirmed_version&&this.creationEnabled,fullCost:c.full,
    budget:{state:!c.orderId?'waiting_formal_order':!q?.confirmed_version?'waiting_confirmation':!budget?'waiting_confirmation':!budget.quote_id?'legacy_published':budget.quote_id===q.quote_id&&budget.quote_version===q.confirmed_version?'created':'review_required',version:budget?.version??null,...(workbenchBudget?{workbench:workbenchBudget}:{})}};
  }
@@ -469,6 +486,7 @@ export class DigitalQuotationService{
     const changedBasis=Boolean(old)&&(row.unit!==old!.unit||row.name!==old!.name||row.specification!==old!.specification||row.section!==old!.section||oldAssignment?.technicalAssigneeId!==assignment.technicalAssigneeId);
     if(changedBasis&&row.consumption!=='')conflict('物料、规格、单位或用量负责人改变后须清空原用量，由技术重新填写');
     if(!isRootActor(actor)&&(row.consumption!==''&&(!changedBasis&&row.consumption!==(old?.consumption??''))||row.section==='外发工序'&&row.unitPrice!==(old?.unitPrice??'')&&row.unitPrice!==''))digitalForbidden();
+    if(row.unitPrice!==''&&row.unitPrice!==old?.unitPrice&&!quotationPriceValid(row.unitPrice))conflict('报价单价最多两位小数');
     if(row.section==='外发工序'&&oldAssignment?.priceAssigneeId!==assignment.priceAssigneeId&&row.unitPrice!=='')conflict('工艺报价改派后须清空原价，由新的报价负责人填写');
     if(changedBasis&&row.section==='外发工序'&&row.unitPrice!=='')conflict('工艺或计价单位变更后须由负责报价岗位重新填写价格');
     if(row.consumption!==''&&current?.consumption_sources[row.rowId])sources[row.rowId]=current.consumption_sources[row.rowId]!;
@@ -492,6 +510,8 @@ export class DigitalQuotationService{
    const component=q.assembly?.rows[rowId];
    if(input.unitPrice!==undefined&&(await releasedCraftRows(db,q)).some(value=>value.rowId===rowId))
     conflict('请在本项二次工艺报价入口送审，批准后再采用单价');
+   if(input.unitPrice&& !quotationPriceValid(input.unitPrice))conflict('报价单价最多两位小数');
+   if(input.unitPrice&& (component?.kind==='ie'||a.priceRole==='ie_reviewer')&&quotationExact(input.unitPrice)===0n)conflict('IE 加工报价必须大于 0');
    if(component&&component.kind!=='material'&&(input.consumption!==undefined||input.artifactConsumption))conflict('材料价格从原开发资料读取；IE与工艺均按每件单价计入，不重复填写用量');
    const version=q.version+1,sources={...q.consumption_sources},priceSources={...q.price_sources};
    const unit=input.pricingUnit??row.unit,unitChanged=unit!==row.unit;
@@ -539,8 +559,10 @@ export class DigitalQuotationService{
    if(!c.confirm)digitalForbidden();if(!c.quote)conflict('请先保存报价');
    if(!c.customerCode||input.customerCode!==c.customerCode)conflict('客户未明确或与原单不一致，先保留报价草稿，不能记录为客户已确认');
    const stale='报价已更新或本版已确认，请读取当前版本';
-   const q=await this.requireCurrentBasis(db,actor,c,input.expectedVersion,stale)??conflict('请先保存报价');
-   if(q.version===q.confirmed_version)conflict(stale);
+   const current=await this.requireCurrentBasis(db,actor,c,input.expectedVersion,stale)??conflict('请先保存报价');
+   if(input.reviseConfirmed&&!input.workbenchPricing?.tax)conflict(stale);
+   if(!quotationPriceValid(input.customerConfirmedTotal))conflict('对客报价最多两位小数');
+   const q=await this.priceVersion(db,actor,c,current,!!input.reviseConfirmed,stale);
    if(new Date(input.confirmedAt).getTime()>businessNow().getTime())conflict('客户确认时间不能晚于当前时间');
    const document=BudgetDocumentSchema.parse(q.document);
    if(!document.rows.length)conflict('报价须有实际明细');
@@ -562,14 +584,17 @@ export class DigitalQuotationService{
      if(c.designerId!==actor.actorId||!c.roles.has('sample_designer'))digitalForbidden();
      await assertCurrentWorkbenchTechnicalUse(db,q);
      const cost=workbenchCost(q),proposal=calculateQuotationPricing(cost,input.workbenchPricing);
-     if(cost===null||proposal.customerUnitPrice===null||input.amountScope!=='per_piece'||input.taxBasis!=='excludes_tax'
-      ||quotationExact(proposal.customerUnitPrice)!==quotationExact(input.customerConfirmedTotal))conflict('报价方案与当前成本或实际客户确认金额不一致');
+     const basis=input.workbenchPricing.tax?.basis??'excludes_tax';
+     const selected=basis==='includes_tax'?proposal.grossUnitPrice:proposal.customerUnitPrice;
+     if(input.workbenchPricing.field==='customerUnitPrice'&&!quotationPriceValid(input.workbenchPricing.value))conflict('报价单价最多两位小数');
+     if(cost===null||proposal.customerUnitPrice===null||!selected||input.amountScope!=='per_piece'||input.taxBasis!==basis
+      ||quotationExact(selected)!==quotationExact(input.customerConfirmedTotal))conflict('报价方案与当前成本或实际客户确认金额不一致');
      pricing={cost,quoteVersion:q.version,input:input.workbenchPricing,...proposal};
     }
    }
    if(!quotationComplete(q))conflict('请各负责岗位补齐报价明细、单件用量、单价与填写依据');
    const values=[q.quote_id,q.version,JSON.stringify(document),JSON.stringify(q.assignments),JSON.stringify(q.consumption_sources),
-    JSON.stringify(q.price_sources),JSON.stringify(input),c.customerCode,input.customerConfirmedTotal,actor.actorId] as unknown[];
+    JSON.stringify(q.price_sources),JSON.stringify(pricing?.input.tax?{...input,netUnitPrice:pricing.customerUnitPrice}:input),c.customerCode,input.customerConfirmedTotal,actor.actorId] as unknown[];
    const extras:string[]=[];
    if(q.assembly){extras.push('assembly');values.push(JSON.stringify(q.assembly));}
    if(joint){extras.push('secondary_craft_approvals','workbench_pricing');values.push(JSON.stringify(approvals),pricing===null?null:JSON.stringify(pricing));}

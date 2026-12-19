@@ -66,15 +66,15 @@ it('keeps saved customer-price input and previous confirmation separate until an
  try{
   await h.render();
   expect(h.element.textContent).toContain('客户上次确认版：5');
-  expect(h.element.textContent).toContain('客户确认单件金额：48.1 元 · 含税');
-  expect(h.element.querySelector('[title="原客户确认金额 48.123456 元"]')?.textContent).toBe('48.1');
-  expect(h.element.textContent).toContain('已保存测算 · 报价 v5 · 客户单件报价 49.7 元/件 · 测算不等于客户确认');
+  expect(h.element.textContent).toContain('客户确认单件金额：48.12 元 · 含税');
+  expect(h.element.querySelector('[title="原客户确认金额 48.123456 元"]')?.textContent).toBe('48.12');
+  expect(h.element.textContent).toContain('已保存测算 · 报价 v5 · 客户单件报价 49.65 元/件 · 测算不等于客户确认');
   expect(h.element.querySelector('[title="客户单件报价 49.654321 元/件"]')).not.toBeNull();
   const amount=h.element.querySelector<HTMLInputElement>('input[aria-label="客户确认金额"]')!;
   expect(amount.value).toBe('');
   expect(request.mock.calls.every(([,method])=>method===undefined||method==='GET')).toBe(true);
   await h.click('用于本单客户确认');
-  expect(amount.value).toBe('49.7');
+  expect(amount.value).toBe('49.65');
   await act(async()=>amount.focus());
   expect(amount.value).toBe('49.654321');
   expect(h.element.textContent).toContain('TEST 第五版原始确认依据');
@@ -87,8 +87,8 @@ it('keeps saved customer-price input and previous confirmation separate until an
   expect(actions).toHaveLength(1);
   expect(actions[0]).toEqual([`${path}/confirm`,'POST',expect.objectContaining({expectedVersion:6,customerConfirmedTotal:'49.654321',
    amountScope:'per_piece',taxBasis:'excludes_tax',currency:'人民币',workbenchPricing:input,evidenceNote:'TEST 第六版实际客户同意'}),expect.any(String)]);
-  expect(h.element.textContent).toContain('客户确认单件金额：49.7 元 · 不含税');
-  expect(h.element.querySelector('[title="原客户确认金额 49.654321 元"]')?.textContent).toBe('49.7');
+  expect(h.element.textContent).toContain('客户确认单件金额：49.65 元 · 不含税');
+  expect(h.element.querySelector('[title="原客户确认金额 49.654321 元"]')?.textContent).toBe('49.65');
   expect(h.element.textContent).not.toContain('已保存测算');
  }finally{await h.close();}
 });
@@ -99,8 +99,8 @@ it('keeps the exact selected historical confirmation accessible behind the displ
  try{
   await h.render({...draft,version:5,status:'confirmed',confirmedVersion:6,versions:[6,5],canConfirm:false});
   expect(h.element.querySelector('[aria-label="报价版本"]')?.textContent).toBe('已确认 v5');
-  expect(h.element.textContent).toContain('客户确认单件金额：48.1 元 · 含税');
-  expect(h.element.querySelector('[title="原客户确认金额 48.123456 元"]')?.textContent).toBe('48.1');
+  expect(h.element.textContent).toContain('客户确认单件金额：48.12 元 · 含税');
+  expect(h.element.querySelector('[title="原客户确认金额 48.123456 元"]')?.textContent).toBe('48.12');
   expect(h.element.textContent).toContain('TEST 第五版原始确认依据');
   expect(h.element.querySelector('#quote-confirmation')).toBeNull();
   expect(h.element.textContent).not.toContain('已保存测算');
