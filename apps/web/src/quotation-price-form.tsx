@@ -30,14 +30,14 @@ function PriceFields({cost,children}:{cost:string|null|undefined;children:ReactN
   {children}
  </div>;
 }
-export function QuotationPriceForm({cost,initial,record,disabled,canConfirm,onConfirm,onDirty,onSave,onCancel}:DirectPricing&{
- cost:string|null;initial?:QuotationPricingInput|undefined;record?:Partial<CustomerRecord>|undefined;disabled:boolean;
+export function QuotationPriceForm({cost,initial,initialTax,record,disabled,canConfirm,onConfirm,onDirty,onSave,onCancel}:DirectPricing&{
+ cost:string|null;initial?:QuotationPricingInput|undefined;initialTax?:QuotationPricingInput['tax'];record?:Partial<CustomerRecord>|undefined;disabled:boolean;
  onSave?:(input:QuotationPricingInput,record:CustomerRecord)=>void;onCancel?:()=>void;
 }){
  const group=useId();
  const [anchor,setAnchor]=useState<Anchor>(initial?.field!=='customerUnitPrice'?'multiplier':initial.tax?.grossInput?'gross':'net');
- const [value,setValue]=useState(initial?.value??''),[rate,setRate]=useState(initial?.tax?.rate??'');
- const [basis,setBasis]=useState<Basis>(initial?.tax?.basis??'excludes_tax');
+ const [value,setValue]=useState(initial?.value??''),[rate,setRate]=useState(initial?.tax?.rate??initialTax?.rate??'');
+ const [basis,setBasis]=useState<Basis>(initial?.tax?.basis??initialTax?.basis??'excludes_tax');
  const [focused,setFocused]=useState<Anchor|null>(null);
  const [date,setDate]=useState(localTime(record?.confirmedAt)),[note,setNote]=useState(record?.evidenceNote??'');
  const input:QuotationPricingInput={field:anchor==='multiplier'?'multiplier':'customerUnitPrice',value,

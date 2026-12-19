@@ -60,7 +60,11 @@ export function QuotationWorkbenchPricing({path,quoteId,version,refresh,disabled
     <Button label="核对原报价测算保存结果" isDisabled={saving} onClick={()=>void feedback.retry()}/></p>;
   if(!read.value)return null;
 
-  const current=read.value, draft=editing?.input??current.saved?.input??null;
+  const current=read.value;
+  const proposal=current.recalculation?current.recalculation.input:current.saved?.input;
+  const notice=current.recalculation?<p role="status">{proposal?'报价依据已更新，已按原倍率重新测算。请核对后再登记客户确认。':
+    current.unitCost===null?'资料补齐后重新测算。':'原报价依据不足，请核对后填写倍率或单价。'}</p>:null;
+  const draft=editing?.input??proposal??null;
   const validDraft=draft!==null&&QuotationPricingInputSchema.safeParse(draft).success;
   const result=draft&&validDraft&&!composing?calculateQuotationPricing(current.unitCost,draft):null;
   const fieldValue=(field:QuotationPricingInput['field'],calculated:string|null|undefined)=>{
@@ -104,8 +108,8 @@ export function QuotationWorkbenchPricing({path,quoteId,version,refresh,disabled
     {!!current.readiness?.reasons.length&&<p>{current.unitCost===null?'成本合计 待补齐':'暂不能确认'} · {current.readiness.reasons.join('、')}</p>}
     {current.reviews.map(review=><p key={review.reviewId}>{rowNames.get(review.rowId)} · {review.status==='returned'?'待修改':'待复核'} · {review.reason}</p>)}
     {current.saved&&<p>已保存测算 · 报价 v{current.saved.version} · 测算不等于客户确认</p>}
-    {costChanged&&<p>成本版本已更新，已按原输入重新测算。请核对后再确认。</p>}
-    <QuotationPriceForm {...direct} cost={current.unitCost} initial={savedInput} record={costChanged?undefined:current.saved?.record}
+    {notice}
+    <QuotationPriceForm {...direct} cost={current.unitCost} initial={proposal??undefined} initialTax={current.recalculation?.tax} record={costChanged||current.recalculation?undefined:current.saved?.record}
      disabled={unavailable} canConfirm={direct.canConfirm&&!!current.readiness?.canConfirm&&current.confirmation==='joint_release_ready'}
      {...(current.confirmation==='joint_release_ready'?{onSave:save}:{})}/>
     {recentSave&&<p role="status">已保存报价测算，尚未记录客户确认。</p>}
@@ -131,7 +135,7 @@ export function QuotationWorkbenchPricing({path,quoteId,version,refresh,disabled
       <TextInput label={internalStatus?"客户单件报价（元/件）":"对客户单价（元/件）"} value={fieldValue('customerUnitPrice',result?.customerUnitPrice)} isDisabled={unavailable}
         onFocus={event=>setFocused({field:'customerUnitPrice',element:event.currentTarget})} onBlur={()=>setFocused(null)} onChange={value=>edit('customerUnitPrice',value)}/>
     </div>
-    {costChanged&&<p>成本版本已更新，已按原输入重新测算。</p>}
+    {notice??(costChanged&&<p>成本版本已更新，已按原输入重新测算。</p>)}
     {error&&<p role="alert">{error}</p>}
     {result?.status==='zero_cost'&&<p>成本为零，报价倍率无法计算。</p>}
     {current.confirmation==='joint_release_ready'&&<Button label="保存报价测算" variant="secondary"

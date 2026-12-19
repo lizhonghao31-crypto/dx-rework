@@ -272,6 +272,7 @@ export const QuotationWorkbenchPreviewSchema = z.object({
     returned:z.number().int().nonnegative(), resubmitted:z.number().int().nonnegative(),
     incomplete:z.number().int().nonnegative(), pendingCraftApproval:z.number().int().nonnegative(),
   }).strict(),
+  recalculation:z.object({input:QuotationPricingInputSchema.nullable(),tax:QuotationPricingInputSchema.shape.tax.unwrap().omit({grossInput:true}).optional()}).strict().optional(),
   saved: z.object({input:QuotationPricingInputSchema,record:draftRecord.optional(), version:z.number().int().positive()}).strict().nullable(),
   reviews: z.array(z.object({
     reviewId:z.string().uuid(), rowId:z.string().uuid(), field:quotationReviewField,

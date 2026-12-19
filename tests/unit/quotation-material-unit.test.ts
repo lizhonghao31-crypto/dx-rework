@@ -22,3 +22,10 @@ it('binds material price overrides to source price and the exact effective unit 
  expect(quotationMaterialPriceBasis(material,'米')).not.toBe(quotationMaterialPriceBasis({...material,unitPrice:'22'},'米'));
  expect(quotationMaterialPriceBasis({...material,unitPrice:'0'},'米')).not.toBe(quotationMaterialPriceBasis({...material,unitPrice:''},'米'));
 });
+it('separates supplier and catalog identities and versions even when names and document prices match',()=>{
+ const supplierReference={supplierId:randomUUID(),version:1},auxiliaryCatalog={id:randomUUID(),version:2};
+ const old={...material,category:'辅料' as const,supplierReference,auxiliaryCatalog};
+ for(const change of [{supplierReference:{...supplierReference,version:2}},{supplierReference:{supplierId:randomUUID(),version:1}},
+  {auxiliaryCatalog:{...auxiliaryCatalog,version:3}},{auxiliaryCatalog:{id:randomUUID(),version:2}},{color:'蓝'}])
+  expect(quotationMaterialPriceBasis({...old,...change},'粒')).not.toBe(quotationMaterialPriceBasis(old,'粒'));
+});

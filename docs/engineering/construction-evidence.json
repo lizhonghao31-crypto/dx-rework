@@ -1,125 +1,75 @@
 {
   "version": 1,
-  "base": "829be34fd5be748fbc388d88208b616368730fb2",
-  "sourceFingerprint": "6f47318fd002339ec6f758d55436627aa42b0dcda908c7fe61663001c25dc003",
+  "base": "01f43a469e456e41ae89c9027656df2fbb7a0bc5",
+  "sourceFingerprint": "210f3fb9b6d91a93f292375252b66e6a392caa8c27796fdf957fa353cd6809bf",
   "risk": "full",
   "checks": [
     {
-      "id": "routefinal",
+      "id": "taxreading",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/order-time-requests-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t keeps\\ the\\ old\\ production\\ route\\|applies\\ a\\ saved\\ internal\\ craft\\ change\\|refreshes\\ native\\ per-PO\\ ship-sample\\ deadlines\\|numbers\\ new\\ pure\\ and\\ confirmed\\ orders --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s10/routefinal.json",
-      "testedHead": "48f240d58d57f2b13f1673c49e78c406508b31c2",
-      "sourceFingerprint": "6f47318fd002339ec6f758d55436627aa42b0dcda908c7fe61663001c25dc003",
-      "cwd": "/workspace/v2/s10/src",
-      "startedAt": "2026-12-19T20:56:55.543Z",
-      "endedAt": "2026-12-19T20:58:21.055Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts -t edits\\ original\\ source\\ prices\\|S02\\ retains\\ an\\ authorized\\|S02\\ updates\\ both\\ estimates --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s02/taxreading.json",
+      "testedHead": "0a934b73dae5e0ba46faaf47435bd74ff57607b6",
+      "sourceFingerprint": "210f3fb9b6d91a93f292375252b66e6a392caa8c27796fdf957fa353cd6809bf",
+      "cwd": "/workspace/v2/s02/src",
+      "startedAt": "2026-12-19T22:07:56.442Z",
+      "endedAt": "2026-12-19T22:08:46.810Z",
       "exitCode": 0,
-      "passed": 4,
+      "passed": 5,
       "failed": 0,
-      "skipped": 104,
-      "log": "/workspace/v2/s10/routefinal.log",
-      "logSha256": "76e8dfa7cee1e5597680e7825e48ec39647c31082cb59953c5a1021ce4590c08",
+      "skipped": 20,
+      "log": "/workspace/v2/s02/taxreading.log",
+      "logSha256": "acb790ef1f9ffe12f257c92e048afc6322076f2b010834298a8720c1a8d4c5d5",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "95c669cd576792db45110419232000c209efcd5c54b2d443fb204e4c04274edc"
+          "sha256": "480956296eecfa523545fe9797ba53a26a7783af4ec3300c3031b6120221a3b6"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。旧单身份、真实时效交接及原跟单拒绝，依赖历史轮次的排程审查。"
-    },
-    {
-      "id": "rebound",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t fixed\\\\\\ timeline\\\\\\ choices\\\\\\ through\\\\\\ the\\\\\\ original\\\\\\ production\\\\\\ App\\\\\\ and\\\\\\ AuthService\\\\\\ saves\\\\\\ the\\\\\\ actual\\\\\\ chosen\\\\\\ craft\\\\\\ order\\\\\\ as\\\\\\ a\\\\\\ native\\\\\\ draft\\\\\\ and\\\\\\ restores\\\\\\ it\\\\\\ at1165px\\|C2\\\\\\ G2\\\\\\ numbered\\\\\\ preorder\\\\\\ native\\\\\\ entry\\\\\\ resumes\\\\\\ an\\\\\\ unnumbered\\\\\\ draft\\,\\\\\\ recovers\\\\\\ preorder\\\\\\ publication\\\\\\ and\\\\\\ formally\\\\\\ confirms\\\\\\ the\\\\\\ same\\\\\\ numbered\\\\\\ source\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ converts\\\\\\ the\\\\\\ original\\\\\\ preorder\\\\\\ in\\\\\\ the\\\\\\ wizard\\\\\\ and\\\\\\ keeps\\\\\\ its\\\\\\ handover\\,\\\\\\ procurement\\,\\\\\\ attachments\\\\\\ and\\\\\\ time\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ lets\\\\\\ the\\\\\\ actual\\\\\\ merchandiser\\\\\\ enter\\\\\\ from\\\\\\ My\\\\\\ Tasks\\,\\\\\\ save\\\\\\ real\\\\\\ procurement\\\\\\ and\\\\\\ keep\\\\\\ the\\\\\\ draft\\\\\\ unpublished\\\\\\ and\\\\\\ untimed --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s10/rebound.json",
-      "testedHead": "48f240d58d57f2b13f1673c49e78c406508b31c2",
-      "sourceFingerprint": "6f47318fd002339ec6f758d55436627aa42b0dcda908c7fe61663001c25dc003",
-      "cwd": "/workspace/v2/s10/src",
-      "startedAt": "2026-12-19T20:58:25.147Z",
-      "endedAt": "2026-12-19T21:00:15.978Z",
-      "exitCode": 0,
-      "passed": 4,
-      "failed": 0,
-      "skipped": 67,
-      "log": "/workspace/v2/s10/rebound.log",
-      "logSha256": "b38e941e98b8480b2f074ff65055365720743e518aef9dd582c42b8be690b766",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "0fd9721fab18d57068607034428944e956f35e8688f18fa0895e6482e1f7fabc"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。仓库规定受影响入口，旧款式、建单和投料。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原报价页保留真实确认的税率。零成本不填入旧价和凭据，允许手填单价。含未存、直接填价、倍率及旧依据。"
     }
   ],
   "rules": [
     {
-      "rule": "统一客户编码和读写。通用开发保留首次绑定。发布锁已绑客户。先迁有证据的记录，缺码或冲突保留原快照标待核。历史查询和原单续办不受阻。",
-      "source": "Eric 批准达兴 0246 更新版 V2 整批 13 张 PR，S10、V39。两备份逐份对账、旧单续办和恢复，当前接口与旧入口无依赖后再单独判定物理删列。保留已发布原件、单号及历史，不改已登记迁移。",
+      "rule": "报价按有效的材料、工艺和 IE 原岗位取价。成本变化，只重算本次试算，真实客户确认及审批原件保留。",
+      "source": "Eric 批准的达兴 0246 更新 V2 整批 13 张，S02、V04–07、P03–04。设计师采纳后即可列项，缺价不能当已完成。",
       "reads": [
-        "apps/api/src/production-platform/development-source-lifecycle.ts",
-        "apps/api/src/production-platform/development-round-service.ts",
         "apps/api/src/production-platform/quotation-service.ts",
-        "apps/api/src/production-platform/development-amendment-service.ts",
-        "apps/api/src/production-platform/instruction-production-fields.ts",
-        "apps/api/src/production-platform/production-instruction-service.ts"
+        "apps/api/src/production-platform/secondary-craft-quotation.ts",
+        "apps/api/src/production-platform/development-document-snapshot.ts",
+        "apps/web/src/quotation-price-form.tsx"
       ],
       "oldTests": [
         "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/integration/fixed-timeline-native-browser-postgres.test.ts",
-        "tests/integration/special-craft-browser-postgres.test.ts",
-        "tests/integration/workspace-page-native-browser-postgres.test.ts",
-        "tests/unit/workbench-creation-data.test.ts",
-        "tests/integration/order-time-requests-postgres.test.ts"
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+        "tests/integration/special-craft-native-postgres.test.ts",
+        "tests/integration/auxiliary-catalog-postgres.test.ts",
+        "tests/unit/quotation-material-unit.test.ts",
+        "tests/unit/quotation-workbench-preview.test.ts"
       ],
-      "initialization": "隔离 PostgreSQL 16.14，按原迁移及相应历史结构准备合成数据，Chromium、原角色及原业务命令。未连接共享站和生产。 原同轮测试直接改工艺的准备已失效。以历史原单第二轮、原文员核料派工和显式产前前置覆盖，保留前序真实工时和审批断言。",
-      "expectation": "统一客户编码。仅保留通用开发首次绑定。冲突和缺码显示原快照待核，能查能办，不能换客户。未过两备份及依赖检查不能删列。 主跟单不能重写工艺。原设计师的生效印花可经制单核对和时效审批采用，原路线在批准前有效。",
-      "dateAndPermission": "两备份逐份对账、旧单续办和恢复，当前接口与旧入口无依赖后再单独判定物理删列。保留已发布原件、单号及历史，不改已登记迁移。 沿用原时效、授权和审计，不改已有迁移。",
+      "initialization": "隔离 PostgreSQL 16.14、Chromium 和真实原岗入口，合成订单、报价与开发资料生效版本。无现场数据，无人工价格回填。",
+      "expectation": "40 加 5，原未税 50／含税 56.50 保留。新试算为 56.25／63.56。换供应商、换目录和缺价不继承旧岗位价。旧人、过期版本和跟单不得变更。",
+      "dateAndPermission": "保留原价权限、审批、历史有效行、真实退回及原单日期。新入口及预算另按已批准后续项验。",
       "writes": [
-        "apps/api/src/production-platform/development-customer-identity.ts",
-        "apps/api/src/production-platform/development-final-customer-lock.ts",
-        "apps/api/src/production-platform/development-first-publish-number.ts",
-        "apps/api/src/production-platform/development-full-pdf.ts",
-        "apps/api/src/production-platform/development-print-sheet-service.ts",
-        "apps/api/src/production-platform/development-service.ts",
-        "apps/api/src/production-platform/identity-service.ts",
-        "apps/api/src/production-platform/order-time-operation-state.ts",
-        "apps/web/src/designer-order-workbench.tsx",
-        "apps/web/src/development-designer-correction.tsx",
-        "apps/web/src/digital-designer-workspace.tsx",
-        "apps/web/src/digital-development-create-form.tsx",
-        "apps/web/src/digital-development-print.tsx",
-        "apps/web/src/production-instruction-print.tsx",
-        "apps/web/src/workbench-development-sheet-fields.tsx",
-        "packages/contracts/src/development-print-sheets.ts",
-        "packages/contracts/src/digital-development.ts",
+        "apps/api/src/production-platform/quotation-assembly.ts",
+        "apps/api/src/production-platform/quotation-material-unit.ts",
+        "apps/api/src/production-platform/quotation-pricing-recalculation.ts",
+        "apps/api/src/production-platform/quotation-service.ts",
+        "apps/api/src/production-platform/quotation-workbench.ts",
+        "apps/web/src/quotation-price-form.tsx",
+        "apps/web/src/quotation-workbench-pricing.tsx",
+        "packages/contracts/src/digital-quotation.ts",
         "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/integration/fixed-timeline-native-browser-postgres.test.ts",
-        "tests/integration/order-time-requests-postgres.test.ts",
-        "tests/integration/special-craft-browser-postgres.test.ts",
-        "tests/integration/workspace-page-native-browser-postgres.test.ts",
-        "tests/unit/development-customer-identity.test.ts",
-        "tests/unit/workbench-creation-data.test.ts"
+        "tests/unit/quotation-material-unit.test.ts",
+        "tests/unit/quotation-pricing-recalculation.test.ts"
       ],
       "checks": [
-        "routefinal",
-        "rebound"
+        "taxreading"
       ],
       "newTests": [
         "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/integration/fixed-timeline-native-browser-postgres.test.ts",
-        "tests/integration/order-time-requests-postgres.test.ts",
-        "tests/integration/special-craft-browser-postgres.test.ts",
-        "tests/integration/workspace-page-native-browser-postgres.test.ts",
-        "tests/unit/development-customer-identity.test.ts",
-        "tests/unit/workbench-creation-data.test.ts"
+        "tests/unit/quotation-material-unit.test.ts",
+        "tests/unit/quotation-pricing-recalculation.test.ts"
       ]
     }
   ]
