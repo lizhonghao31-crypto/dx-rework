@@ -51,6 +51,30 @@
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。共享凭据解析受影响的 Chromium 原跟单入口、看板、仓库、验布、历史绑定与交接续办。只计入选中用例。"
+    },
+    {
+      "id": "native",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t C2\\ G2\\ numbered\\ preorder\\ native\\ entry\\ resumes\\ an\\ unnumbered\\ draft.\\ recovers\\ preorder\\ publication\\ and\\ formally\\ confirms\\ the\\ same\\ numbered\\ source\\|preorder\\ material\\ investment\\ on\\ the\\ original\\ signed\\ App\\ lets\\ the\\ actual\\ merchandiser\\ enter\\ from\\ My\\ Tasks.\\ save\\ real\\ procurement\\ and\\ keep\\ the\\ draft\\ unpublished\\ and\\ untimed\\|preorder\\ material\\ investment\\ on\\ the\\ original\\ signed\\ App\\ converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard\\ and\\ keeps\\ its\\ handover.\\ procurement.\\ attachments\\ and\\ time --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/f1/native.json",
+      "testedHead": "cbe995497d3bc613a4641c0443529fd8dda9f4c6",
+      "sourceFingerprint": "4336efb69fe268c4e6f9ede07ee481375ab773455092fee4771f23590471fcf8",
+      "cwd": "/workspace/p9/f1/src",
+      "startedAt": "2026-12-19T09:55:26.931Z",
+      "endedAt": "2026-12-19T09:57:05.844Z",
+      "exitCode": 0,
+      "passed": 3,
+      "failed": 0,
+      "skipped": 65,
+      "log": "/workspace/p9/f1/native.log",
+      "logSha256": "5479ac739a126f1393123ee1c65f091d1d4ebfbd570020ce01918d68380f988b",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "bd1116a7a10e42d1dfce4d5478931b9b83cea37cb2f90f707738ab961e25e734"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。门禁指定的三条原生入口：原编号草稿发布、跟单从任务投料、原预单转正。"
     }
   ],
   "rules": [
@@ -89,7 +113,8 @@
       ],
       "checks": [
         "greenlegacy",
-        "impact"
+        "impact",
+        "native"
       ],
       "newTests": [
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
