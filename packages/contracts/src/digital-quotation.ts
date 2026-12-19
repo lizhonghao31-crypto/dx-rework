@@ -18,8 +18,12 @@ export const SaveQuotationSchema=z.object({expectedVersion:z.number().int().nonn
   if(v.document.imageAttachmentIds.length)c.addIssue({code:'custom',message:'报价沿用原单款图；确认依据请填写真实来源，不重复上传预算图片'});
 });
 export const QuotationRowInputSchema=z.object({expectedVersion:z.number().int().positive(),consumption:z.union([QuotationDecimalSchema,z.literal('')]).optional(),unitPrice:z.union([QuotationDecimalSchema,z.literal('')]).optional(),pricingUnit:z.string().trim().min(1,'请填写真实计价单位').max(100).optional(),artifactConsumption:z.object({id:z.string().uuid(),version:z.number().int().positive(),materialId:z.string().uuid()}).strict().optional()}).strict().refine(v=>v.consumption!==undefined||v.unitPrice!==undefined||v.artifactConsumption!==undefined||v.pricingUnit!==undefined,'请填写负责的用量、价格或计价单位').refine(v=>!(v.artifactConsumption&&v.consumption!==undefined),'采用成果时不同时提交另一份手工用量');
+// Validate new quotes on write. Legacy snapshots and cost quantities retain their precision.
+export const quotationPriceValid=(value:string)=>/^(?:0|[1-9]\d{0,9})(?:\.\d{1,2})?$/.test(value);
 export const QuotationPricingInputSchema=z.object({
  field:z.enum(['multiplier','customerUnitPrice']),value:QuotationDecimalSchema,
+ tax:z.object({rate:z.union([QuotationDecimalSchema,z.literal('')]),basis:z.enum(['includes_tax','excludes_tax']),
+   grossInput:z.literal(true).optional()}).strict().optional(),
 }).strict();
 export const QuotationConfirmationSchema=z.object({
   customerCode:z.string().trim().min(1).max(30),
@@ -29,9 +33,10 @@ export const QuotationConfirmationSchema=z.object({
   sourceKind:z.literal('explicit_customer_confirmation'),sourceField:z.literal('customerConfirmedTotal'),
   templateVersion:z.literal('online-quotation-v1'),evidenceNote:z.string().trim().min(1).max(2000),
   confirmedAt:z.iso.datetime({offset:true}),
+  reviseConfirmed:z.literal(true).optional(),
   workbenchPricing:QuotationPricingInputSchema.optional(),
 }).strict().refine(v=>v.amountScope==='order_total'?v.quantity!==null:v.quantity===null,'整单金额须填确认件数；单件金额不填整单件数');
-export type QuotationConfirmation=z.infer<typeof QuotationConfirmationSchema>;
+export type QuotationConfirmation=z.infer<typeof QuotationConfirmationSchema>&{netUnitPrice?:string};
 export type QuotationConsumptionSource={kind:'technical_manual'|'technical_artifact';actorId:string;version:number;recordedAt:string;artifactRef?:{id:string;version:number;materialId?:string}};
 export type QuotationRowPriceBasis={version:number;origin:'development_document'|'ie_price'|'approved_craft'|'responsible_price';decisionId?:string};
 export type QuotationVisibleRow=Omit<BudgetRow,'unitPrice'|'consumption'> & {secondaryCraftEntry?:boolean;priceBasis?:QuotationRowPriceBasis;craftBasis?:{stage:'development'|'bulk';libraryId:string;libraryVersion:number;stepId:string|null};unitPrice:string|null;consumption:string|null;assignment:QuotationAssignment;technicalAssigneeName?:string|null;technicalUsage?:'required'|'not_applicable'|'unknown';priceAssigneeName?:string|null;canEditConsumption:boolean;canEditPrice:boolean;canEditPricingUnit?:boolean;pricingUnitSource?:{sourceUnit:string;version:number;recordedAt:string};consumptionSource:QuotationConsumptionSource|null;technicalConsumptionIssue?:'unit_mismatch'};
@@ -96,7 +101,7 @@ export const DesignerQuotationStatusSchema=z.object({
 export type DesignerQuotationStatus=z.infer<typeof DesignerQuotationStatusSchema>;
 const quotationSnapshotDecimal=z.string().regex(/^\d+(?:\.\d{1,12})?$/);
 const quotationSnapshotBasis=z.object({quoteVersion:z.number().int().positive(),cost:quotationSnapshotDecimal,
-  input:QuotationPricingInputSchema,customerUnitPrice:quotationSnapshotDecimal}).strict();
+  input:QuotationPricingInputSchema,grossUnitPrice:quotationSnapshotDecimal.nullable().optional(),customerUnitPrice:quotationSnapshotDecimal}).strict();
 export const QuotationConfirmedPricingSnapshotSchema=z.discriminatedUnion('status',[
   quotationSnapshotBasis.extend({status:z.literal('calculated'),multiplierPercent:quotationSnapshotDecimal.nullable(),
     exactMultiplierPercent:z.object({numerator:z.string().regex(/^\d+$/),denominator:z.string().regex(/^[1-9]\d*$/)}).strict().nullable()}),
@@ -119,7 +124,7 @@ export type QuotationSheet={
   quoteId:string|null;resource:QuotationResource;productionOrderId:string|null;sourceId:string|null;
   designStyleNo:string;designerId:string;customerCode:string|null;version:number;status:'draft'|'confirmed';confirmedVersion:number|null;versions:number[];
   document:BudgetDocument|null;rows:QuotationVisibleRow[];assignments:QuotationAssignment[];
-  confirmation:QuotationConfirmation|null;confirmedBy?:string;canStructure:boolean;canConfirm:boolean;fullCost:boolean;
+  confirmation:QuotationConfirmation|null;confirmedBy?:string;canStructure:boolean;canConfirm:boolean;canRevisePrice?:true;fullCost:boolean;
   budget:{state:'waiting_formal_order'|'waiting_confirmation'|'created'|'review_required'|'legacy_published';version:number|null;workbench?:{canOpen:boolean;canEdit:boolean;reason:string}};
 };
 export type BudgetQuoteComparison={
@@ -127,7 +132,7 @@ export type BudgetQuoteComparison={
   workbenchBasis?:'unconfirmed'|'customer_mismatch'|'adoption_required'|'craft_review_required'|'valid';
   policy:'legacy'|'quote_v1';quoteId:string|null;quoteVersion:number|null;currentConfirmedVersion:number|null;
   state:'legacy'|'waiting_confirmation'|'review_required'|'incomparable'|'within_limit'|'exceeds';reason:string;
-  budgetComparableTotal:string|null;confirmedQuoteTotal:string|null;amountScope:'per_piece'|'order_total'|null;
+  budgetComparableTotal:string|null;confirmedQuoteTotal:string|null;netUnitLimit?:string;amountScope:'per_piece'|'order_total'|null;
   baseline:BudgetDocument|null;confirmation:QuotationConfirmation|null;
 };
 const SCALE=1_000_000_000_000n;
@@ -144,9 +149,11 @@ export function quotationAmount(value:bigint):string{
 }
 
 export type QuotationPricingInput = z.infer<typeof QuotationPricingInputSchema>;
+const draftRecord=z.object({confirmedAt:z.union([z.iso.datetime({offset:true}),z.literal('')]),evidenceNote:z.string().max(2000)}).strict();
 export const SaveQuotationPricingDraftSchema = z.object({
   expectedVersion: z.number().int().positive(),
-  input: QuotationPricingInputSchema,
+  reviseConfirmed:z.literal(true).optional(),
+  input: QuotationPricingInputSchema,record:draftRecord.optional(),
 }).strict();
 
 const quotationReviewField = z.enum(['consumption', 'unitPrice']);
@@ -169,6 +176,7 @@ export function calculateQuotationUnitCost(document: BudgetDocument): string | n
 }
 
 type QuotationPricing = {
+  grossUnitPrice?:string|null;
   status: 'calculated' | 'cost_missing' | 'zero_cost' | 'price_out_of_range';
   customerUnitPrice: string | null;
   multiplierPercent: string | null;
@@ -176,9 +184,33 @@ type QuotationPricing = {
   exactMultiplierPercent: { numerator: string; denominator: string } | null;
 };
 
+// A manual amount is authoritative. Never feed its rounded percentage back into pricing.
+function priceWithTax(cost:string|null,input:QuotationPricingInput,tax:NonNullable<QuotationPricingInput['tax']>):QuotationPricing {
+  const pending={customerUnitPrice:null,grossUnitPrice:null,multiplierPercent:null,exactMultiplierPercent:null};
+  const invalid={...pending,status:'price_out_of_range' as const};
+  const direct=input.field==='customerUnitPrice';
+  if((!direct&&tax.grossInput)||(direct&&!quotationPriceValid(input.value)))return invalid;
+  const scale=100n*SCALE;
+  const factor=tax.rate===''?null:scale+quotationExact(tax.rate);
+  const rounded=(n:bigint,d:bigint)=>(n+d/2n)/d;
+  const cents=SCALE/100n;
+  if(tax.grossInput&&factor===null)return {...pending,status:'cost_missing',grossUnitPrice:input.value};
+  if(!direct&&(cost===null||quotationExact(cost)===0n))return {...pending,status:cost===null?'cost_missing':'zero_cost'};
+  const value=quotationExact(input.value);
+  const net=direct?(tax.grossInput?rounded(value*scale,factor!*cents):value/cents)
+    :rounded(quotationExact(cost!)*value,scale*cents);
+  const customerUnitPrice=quotationAmount(net*cents);
+  const grossUnitPrice=tax.grossInput?input.value:factor===null?null:quotationAmount(rounded(net*factor,scale)*cents);
+  if(!quotationPriceValid(customerUnitPrice)||(grossUnitPrice!==null&&!quotationPriceValid(grossUnitPrice)))return invalid;
+  const pricing=direct?calculateQuotationPricing(cost,{field:'customerUnitPrice',value:customerUnitPrice})
+    :{...pending,status:'calculated' as const,multiplierPercent:input.value};
+  return {...pricing,customerUnitPrice,grossUnitPrice};
+}
+
 /** Calculation only. The caller owns cost completeness, adopted versions and confirmation. */
 export function calculateQuotationPricing(cost: string | null, rawInput: QuotationPricingInput): QuotationPricing {
   const input = QuotationPricingInputSchema.parse(rawInput);
+  if(input.tax)return priceWithTax(cost,input,input.tax);
   const multiplierInput = input.field === 'multiplier';
   const customerUnitPrice = multiplierInput ? null : input.value;
   const pending = { customerUnitPrice, multiplierPercent: null, exactMultiplierPercent: null };
@@ -240,7 +272,7 @@ export const QuotationWorkbenchPreviewSchema = z.object({
     returned:z.number().int().nonnegative(), resubmitted:z.number().int().nonnegative(),
     incomplete:z.number().int().nonnegative(), pendingCraftApproval:z.number().int().nonnegative(),
   }).strict(),
-  saved: z.object({input:QuotationPricingInputSchema, version:z.number().int().positive()}).strict().nullable(),
+  saved: z.object({input:QuotationPricingInputSchema,record:draftRecord.optional(), version:z.number().int().positive()}).strict().nullable(),
   reviews: z.array(z.object({
     reviewId:z.string().uuid(), rowId:z.string().uuid(), field:quotationReviewField,
     status:z.enum(['returned','resubmitted']), reason:z.string(),
@@ -251,10 +283,14 @@ export const QuotationWorkbenchPreviewSchema = z.object({
 }).strict();
 
 export function compareQuotationBudget(document:BudgetDocument,confirmation:QuotationConfirmation,quantity:number){
-  if(confirmation.taxBasis!=='excludes_tax')return {state:'incomparable' as const,reason:'客户确认含税金额与当前不含税预算不可直接比较，请核对真实报价口径',budgetComparableTotal:null,confirmedQuoteTotal:confirmation.customerConfirmedTotal};
+  // Both normal publication and wash supplements bind the original confirmed amount in SQL.
+  // Compare against the server-derived net limit, without replacing that frozen amount.
+  const comparable=confirmation.taxBasis==='excludes_tax'?confirmation.customerConfirmedTotal
+    :confirmation.amountScope==='per_piece'&&confirmation.workbenchPricing?.tax?.basis==='includes_tax'?confirmation.netUnitPrice:undefined;
+  if(comparable===undefined)return {state:'incomparable' as const,reason:'客户确认含税金额与当前不含税预算不可直接比较，请核对真实报价口径',budgetComparableTotal:null,confirmedQuoteTotal:confirmation.customerConfirmedTotal};
   if(confirmation.amountScope==='order_total'&&confirmation.quantity!==quantity)return {state:'incomparable' as const,reason:'正式订单件数与客户确认报价件数不一致，请复核报价版本',budgetComparableTotal:null,confirmedQuoteTotal:confirmation.customerConfirmedTotal};
-  const cost=quotationExact(calculateBudget(document).cost)*(confirmation.amountScope==='order_total'?BigInt(quantity):1n),limit=quotationExact(confirmation.customerConfirmedTotal);
-  return {state:cost<=limit?'within_limit' as const:'exceeds' as const,reason:cost<=limit?'预算总额不高于客户确认报价':'预算总额高于客户确认报价，不能发布（无特批）',budgetComparableTotal:quotationAmount(cost),confirmedQuoteTotal:confirmation.customerConfirmedTotal};
+  const cost=quotationExact(calculateBudget(document).cost)*(confirmation.amountScope==='order_total'?BigInt(quantity):1n),limit=quotationExact(comparable);
+  return {state:cost<=limit?'within_limit' as const:'exceeds' as const,reason:cost<=limit?'预算总额不高于客户确认报价':'预算总额高于客户确认报价，不能发布（无特批）',budgetComparableTotal:quotationAmount(cost),confirmedQuoteTotal:confirmation.customerConfirmedTotal,...(confirmation.taxBasis==='includes_tax'?{netUnitLimit:comparable}:{})};
 }
 export type QuotationRowDelta={kind:'up'|'down'|'equal'|'new'|'unmatched';amount:string|null;percent:string|null;label:string};
 export function quotationRowDelta(row:BudgetRow,baseline:BudgetRow|undefined):QuotationRowDelta{

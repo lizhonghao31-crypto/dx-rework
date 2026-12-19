@@ -85,7 +85,7 @@ export async function readWorkbenchQuotation(db:ReadDatabase,quote:AssembledQuot
   const {rows:reviews}=await db.query<LineReview>(`SELECT review_id,row_id,field,reason,return_field_version,resubmit_field_version
     FROM digital_quotation_line_reviews WHERE quote_id=$1 AND round_number=$2 AND resolve_at IS NULL
     ORDER BY return_at,review_id`,[quote.quote_id,round]);
-  const {rows:[draft]}=await db.query<{quote_version:number;pricing:{input:unknown}}>(
+  const {rows:[draft]}=await db.query<{quote_version:number;pricing:{input:unknown;record?:{confirmedAt:string;evidenceNote:string}}}>(
     'SELECT quote_version,pricing FROM digital_quotation_pricing_drafts WHERE quote_id=$1 AND actor_id=$2',[quote.quote_id,actorId]);
   const audited=costRows(quote);
   const currentRows=new Set(audited.map(({row})=>row.rowId));
@@ -139,7 +139,7 @@ export async function readWorkbenchQuotation(db:ReadDatabase,quote:AssembledQuot
       readiness.canConfirm?'awaiting_customer_confirmation':'unverified'};
   return {resource,quoteId:quote.quote_id,version:quote.version,unitCost,...result,readiness,designerStatus,
     ...(unmapped&&result.status==='awaiting_customer_confirmation'?{status:'awaiting_craft_approval' as const}:{}),
-    saved:draft?{input:QuotationPricingInputSchema.parse(draft.pricing.input),version:draft.quote_version}:null,reviews:visibleReviews,
+    saved:draft?{...(draft.pricing.record?{record:draft.pricing.record}:{}),input:QuotationPricingInputSchema.parse(draft.pricing.input),version:draft.quote_version}:null,reviews:visibleReviews,
     confirmation:releaseReady?'joint_release_ready' as const:'awaiting_joint_release' as const};
 }
 
@@ -152,13 +152,13 @@ export async function assertNoOpenQuotationReviews(db:PoolClient,quote:Assembled
  if(open.rowCount)conflict('请完成本报价当前项目的退回处理后再确认');
 }
 
-export async function persistWorkbenchPricing(db:PoolClient,quote:AssembledQuotation,actorId:string,input:QuotationPricingInput){
+export async function persistWorkbenchPricing(db:PoolClient,quote:AssembledQuotation,actorId:string,input:QuotationPricingInput,record?:{confirmedAt:string;evidenceNote:string}){
   const cost=(await currentTechnicalUse(db,quote)).blocks.length?null:workbenchCost(quote),pricing=calculateQuotationPricing(cost,input);
   if(pricing.status==='price_out_of_range')conflict('按此倍率计算的客户单价超出金额范围');
   await db.query(`INSERT INTO digital_quotation_pricing_drafts(quote_id,actor_id,quote_version,pricing,updated_at)
     VALUES($1,$2,$3,$4,$5) ON CONFLICT(quote_id,actor_id) DO UPDATE SET
     quote_version=EXCLUDED.quote_version,pricing=EXCLUDED.pricing,updated_at=EXCLUDED.updated_at`,
-  [quote.quote_id,actorId,quote.version,JSON.stringify({input,cost,...pricing}),businessNow().toISOString()]);
+  [quote.quote_id,actorId,quote.version,JSON.stringify({input,cost,record,...pricing}),businessNow().toISOString()]);
 }
 
 async function lockResponsibleRole(db:PoolClient,userId:string,role:string){

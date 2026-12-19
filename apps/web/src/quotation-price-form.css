@@ -1,0 +1,79 @@
+.quotation-editor .qp-form,.quotation-editor .qp-cost {
+  box-sizing:border-box;min-width:0;width:100%;margin:14px 0 18px;background:white;
+  border:1px solid #dfe5ee;border-radius:12px;box-shadow:0 2px 4px #243b6415;
+  color:#182740;font:14px/1.5 Arial,"PingFang SC","Microsoft Yahei",sans-serif;
+  font-variant-numeric:tabular-nums;container-type:inline-size
+}
+.quotation-editor .qp-form{padding:20px 22px 16px;color:#596a83}
+.quotation-editor .qp-form *{box-sizing:border-box;min-width:0}
+.quotation-editor .qp-form .quotation-workbench-price-fields{
+  display:grid;grid-template-columns:1.04fr 1fr .87fr 1.42fr 1.42fr;align-items:center;gap:16px;margin:0 0 10px
+}
+.quotation-editor .qp-form label{display:block;color:inherit;font:inherit;margin:0}
+.quotation-editor .qp-form strong{display:block;margin-top:8px;color:#182740;font-size:clamp(20px,2.8cqi,31px);overflow-wrap:anywhere}
+.quotation-editor .qp-form input:not([type=radio]){
+  border:0;background:transparent;box-shadow:none;width:100%;margin:0;padding:0;min-height:0;height:auto;
+  font:600 21px/1.35 Arial,sans-serif;color:#182740
+}
+.quotation-editor .qp-form :is(input,button):focus-visible{outline:2px solid #94b6fc;outline-offset:2px}
+.quotation-editor .qp-form label>span,.quotation-editor .qp-form .qp-record input{
+  display:flex;align-items:center;gap:4px;margin-top:7px;border:1px solid #c8d2e1;border-radius:7px;padding:8px 11px
+}
+.qp-form .qp-card{padding:11px 13px;border:1px solid #c8d2e1;border-radius:10px}
+.qp-form .qp-card[data-selected=true]{background:#f0f5ff;border-color:#4375f4;color:#184fbd}
+.qp-form .qp-card>div,.qp-hints,.qp-actions{display:flex;gap:6px;align-items:center;justify-content:space-between}
+.qp-form .qp-card>div+div{margin-top:6px;color:#182740;font-size:19px}
+.quotation-editor .qp-form .qp-card input:not([type=radio]){font-size:clamp(21px,2.8cqi,31px);color:inherit}
+.quotation-editor .qp-card small{white-space:nowrap;color:#596a83;font-size:14px;flex-shrink:0}
+.quotation-editor .qp-card[data-selected=true]>div+div{color:#184fbd}
+.quotation-editor .qp-form .qp-card label{display:flex;gap:4px;align-items:center;cursor:pointer}
+.quotation-editor .qp-form input[type=radio]{appearance:auto;width:15px;height:15px;min-height:0;accent-color:#245bc9;margin:0}
+.qp-form .qp-record{display:grid;grid-template-columns:235px 1fr;gap:12px;padding:12px 0 15px;border-top:1px solid #dfe5ee;margin-top:13px}
+.quotation-editor .qp-form .qp-record input{font:inherit;height:41px}
+.qp-form .qp-actions,.qp-form .qp-hints{flex-wrap:wrap;gap:10px}
+.qp-form .qp-actions span{margin-right:auto;color:#182740}
+.qp-form .qp-actions b{color:#184fbd;font-size:19px}
+.quotation-editor .qp-form button{background:white;color:#182740;border:1px solid #cdd6e3;border-radius:7px;padding:9px 16px;font:inherit;cursor:pointer}
+.quotation-editor .qp-form button.qp-main{background:#245bc9;color:white;border-color:#245bc9}
+.quotation-editor .qp-form button:disabled{opacity:.52;cursor:default}
+.qp-form p[role=status]{color:#a04a00}
+@container(max-width:750px){
+ .quotation-editor .qp-form .quotation-workbench-price-fields{grid-template-columns:repeat(6,1fr);gap:10px}
+ .qp-form .quotation-workbench-price-fields>*{grid-column:span 2}
+ .qp-form .quotation-workbench-price-fields .qp-card{grid-column:span 3}
+}
+@container(max-width:550px){
+ .quotation-editor .qp-form .qp-record{grid-template-columns:100%}
+ .quotation-editor .qp-form label>span,.qp-form .qp-card{padding:7px}
+ .qp-form .qp-actions span{width:100%}
+ .quotation-editor .qp-form button{padding:8px 10px;flex:auto}
+ .quotation-editor .qp-form input:not([type=radio]){font-size:17px}
+ .qp-form .qp-card>div{flex-wrap:wrap;gap:2px}
+ .qp-form .qp-card>div+div{flex-wrap:nowrap}
+ .quotation-editor .qp-card small{font-size:11px}
+}
+@media(max-width:600px){.quotation-editor .qp-form{padding:12px 9px;font-size:13px}}
+.quotation-editor .qp-cost>div{display:flex;align-items:center;padding:16px 22px;gap:12px;flex-wrap:wrap}
+.quotation-editor .qp-cost h3{margin:0;font-size:17px}
+.qp-cost>div span{color:#087454}
+.qp-cost small{color:#596a83;font-size:13px}
+.qp-cost>div :last-child{margin-left:auto}
+.quotation-editor .qp-cost table{width:100%;min-width:0;table-layout:auto;border-collapse:collapse}
+.quotation-editor .qp-cost table :is(th,td){
+ min-width:0;padding:13px 10px;background:white;text-align:left;vertical-align:middle;
+ border:0;border-block:1px solid #e7edf5;overflow-wrap:anywhere;white-space:normal
+}
+.quotation-editor .qp-cost table th{padding-block:10px;background:#f5f7fb;font-size:13px;color:#596a83;font-weight:500}
+.quotation-editor .qp-cost table :is(th,td):is(:nth-child(3),:nth-child(4),:nth-child(5)){text-align:right}
+.quotation-editor .qp-cost td:first-child span{display:inline-block;background:#eef2fa;color:#4c617e;border-radius:4px;padding:2px 6px;font-size:12px}
+.quotation-editor .qp-cost summary{cursor:pointer;color:#245bc9;list-style:none}
+.quotation-editor .qp-cost details[open]{max-width:190px}
+@container(max-width:740px){
+ .quotation-editor .qp-cost :is(table,tbody){display:block}
+ .quotation-editor .qp-cost thead{display:none}
+ .quotation-editor .qp-cost tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid #dfe5ee;padding:8px}
+ .quotation-editor .qp-cost table tr td:nth-child(n){display:block;padding:5px 6px;border:0;text-align:left}
+ .quotation-editor .qp-cost table tr td:is(:first-child,:last-child){grid-column:1/-1}
+ .quotation-editor .qp-cost td[data-name]::before{display:block;content:attr(data-name);font-size:12px;color:#596a83}
+}
+.quotation-editor .qp-form .qp-card label{display:flex;flex-direction:row;align-items:center;white-space:nowrap}.quotation-editor .qp-form .qp-card input[type=radio]{max-width:15px;min-width:15px}

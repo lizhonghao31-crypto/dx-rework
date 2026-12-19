@@ -135,8 +135,9 @@ check('enforces the joint R4/R6 workflow on actual signed roles and original con
   expect((await makerSession.get(exactStyleImage.replace(/documentVersion=\d+$/,'documentVersion=99999'),{maxRedirects:0})).status()).toBe(404);
   await write(makerSession,403,h.base+'/api/master-data/suppliers',{supplierCode:'TEST-R6-DENIED'});
   await write(makerSession,403,h.base+`/api/master-data/suppliers/${craftSupplierId}/versions`,{active:false});
-  const terms={expectedVersion:0,unitPrice:'2.125',unit:'件',applicableQuantity:null,note:'',attachmentIds:[board],
+  const terms={expectedVersion:0,unitPrice:'2.12',unit:'件',applicableQuantity:null,note:'',attachmentIds:[board],
    mode:'outsourced',supplierId:craftSupplierId};
+  await write(makerSession,409,external+'/draft',{...terms,unitPrice:'2.125'},key(),'PUT');
   for(const denied of [f.supplierId,await createCraftSupplier(f)]){
    if(denied!==f.supplierId){
     expect((await (await makerSession.get(external+'?supplierSearch=')).json()).items).toContainEqual(expect.objectContaining({supplierId:denied}));
@@ -240,7 +241,7 @@ check('enforces the joint R4/R6 workflow on actual signed roles and original con
   expect(sends[0]?.key).toBe(sends[1]?.key);
   expect(sends[0]?.bodyHash).toBe(sends[1]?.bodyHash);
   const approvalItem=(await currentDirectory(approvalSession))[0];
-  expect(approvalItem).toMatchObject({resource,rowId:embroidery.rowId,version:2,canDecide:true,state:'submitted',orderRush:true,savedPricing:{mode:'outsourced',amount:'2.125',unit:'件'}});
+  expect(approvalItem).toMatchObject({resource,rowId:embroidery.rowId,version:2,canDecide:true,state:'submitted',orderRush:true,savedPricing:{mode:'outsourced',amount:'2.12',unit:'件'}});
   expect(await currentDirectory(rootSession)).toMatchObject([{resource,rowId:embroidery.rowId,version:2,canDecide:true,approvalTodoId:null}]);
   expect((await rootSession.get(external+'?supplierSearch=')).status()).toBe(403);
   expect(await currentDirectory(otherSession)).toEqual([]);
@@ -260,8 +261,8 @@ check('enforces the joint R4/R6 workflow on actual signed roles and original con
    VALUES($1,$2,$3,2,$4,'approved','',CURRENT_TIMESTAMP)`,[key(),sheet.quoteId,embroidery.rowId,otherOwner.id]))
    .rejects.toMatchObject({code:'23514'});
   await ownerPage.goto(center);
-  await ownerPage.getByText('2.1 元 / 件',{exact:true}).waitFor();
-  expect(await ownerPage.getByText('2.1 元 / 件',{exact:true}).getAttribute('title')).toBe('2.125 元 / 件');
+  await ownerPage.getByText('2.12 元 / 件',{exact:true}).waitFor();
+  expect(await ownerPage.getByText('2.12 元 / 件',{exact:true}).getAttribute('title')).toBe('2.12 元 / 件');
   await ownerPage.getByRole('link',{name:/ · 绣花$/}).click();
   await ownerPage.getByRole('heading',{name:'绣花报价',exact:true}).waitFor();
   expect(await ownerPage.getByRole('button',{name:'提交工艺报价审批'}).count()).toBe(0);
@@ -278,7 +279,7 @@ check('enforces the joint R4/R6 workflow on actual signed roles and original con
   expect(simultaneous.map(result=>result.status()).sort()).toEqual([200,409]);
   expect((await db.query('SELECT actor_id,decision FROM digital_secondary_craft_quote_decisions WHERE quote_id=$1 AND row_id=$2 AND revision=1',[sheet.quoteId,printing.rowId])).rows)
    .toEqual([{actor_id:simultaneous[0]!.status()===200?wu.actorId:f.root.actorId,decision:'returned'}]);
-  const pricing={field:'customerUnitPrice',value:'20.000000'} as const;
+  const pricing={field:'customerUnitPrice',value:'20.00'} as const;
   await confirm(409,{workbenchPricing:pricing});
   await write(makerSession,200,internal+'/submit',{...terms,expectedVersion:1,mode:'in_house',supplierId:null,attachmentIds:[],unitPrice:'3'});
   await rootPage.goto(center);
@@ -308,7 +309,7 @@ check('enforces the joint R4/R6 workflow on actual signed roles and original con
    expect.objectContaining({rowId:embroidery.rowId,revision:2,actorId:wu.actorId}),
    expect.objectContaining({rowId:printing.rowId,revision:2,actorId:f.root.actorId}),
   ]));
-  expect(frozen.workbench_pricing.customerUnitPrice).toBe('20.000000');
+  expect(frozen.workbench_pricing.customerUnitPrice).toBe('20.00');
   const bud=await budgetSession.get(budget);expect(bud.status(),await bud.text()).toBe(200);
   const oldBudget=await bud.json();expect(oldBudget.canEdit).toBe(true);
   const updated=await write(budgetSession,200,budget,{expectedVersion:oldBudget.version,document:oldBudget.document},key(),'PUT');
@@ -317,7 +318,7 @@ check('enforces the joint R4/R6 workflow on actual signed roles and original con
   const historical=await designSession.get(external+'?version=2');
   expect(historical.status(),await historical.text()).toBe(200);
   expect(await historical.json()).toMatchObject({historical:true,state:'approved',version:2,canEdit:false,canDecide:false,
-   draft:{unitPrice:'2.125',supplierId:craftSupplierId},target:{attachmentIds:[board]}});
+   draft:{unitPrice:'2.12',supplierId:craftSupplierId},target:{attachmentIds:[board]}});
   expect((await designSession.get(external+'/attachments/'+board+'?version=2',{maxRedirects:0})).status()).toBe(302);
   expect((await otherSession.get(external+'?version=2')).status()).toBe(404);
   await write(budgetSession,409,budget,{expectedVersion:updated.version,document:updated.document},key(),'PUT');

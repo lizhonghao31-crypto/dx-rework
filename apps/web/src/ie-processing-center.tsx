@@ -8,7 +8,7 @@ import {Table,type TableColumn} from '@astryxdesign/core/Table';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {z} from 'zod';
 import {formatBusinessDecimal} from '@dx-rework/contracts/business-display';
-import {IeProcessingDirectorySchema,IeProcessingEntrySchema,IeProcessingQuerySchema,IeProcessingStateSchema,QuotationResourceSchema,QuotationRowInputSchema,
+import {IeProcessingDirectorySchema,IeProcessingEntrySchema,IeProcessingQuerySchema,IeProcessingStateSchema,QuotationResourceSchema,QuotationRowInputSchema,quotationPriceValid,
  UnifiedIeDirectoryPageSchema,UnifiedIeDirectoryQuerySchema,type UnifiedIeDirectoryEntry,type UnifiedIeDirectoryQuery,
  type IeProcessingEntry,type IeProcessingQuery} from '@dx-rework/contracts/digital-quotation';
 import type {ManagementReworkRow} from '@dx-rework/contracts/reporting';
@@ -140,6 +140,7 @@ function ProcessingPriceDetail({selection,back}:{selection:z.infer<typeof entryI
  useDigitalDetailNavigationGuard(changed||feedback.uncertain,busy,saving,'本行报价仍有未保存内容或待核回执，确定离开？');
  const save=()=>{
   if(saving.current||feedback.uncertain||!sheet||!canEdit||read.waiting||!changed)return;
+  if(draft!.trim()&&(!quotationPriceValid(draft!.trim())||Number(draft!.trim())===0)){setFieldError("IE 加工报价必须大于 0，最多两位小数");return;}
   const parsed=QuotationRowInputSchema.safeParse({expectedVersion:sheet.version,unitPrice:draft!.trim()});
   if(!parsed.success){setFieldError(parsed.error.issues[0]?.message??'请核对本行单价。');return;}
   const key=createClientRequestId(),actor=sessionCacheVersion();
@@ -364,7 +365,7 @@ function UnifiedIeDirectory({location,readDirectory}:{location:UnifiedIeLocation
   {key:'styleName',header:'款式（品名）',renderCell:row=><span className="ie-quotation-name">{row.styleName??'—'}</span>},
   {key:'kind',header:'报价类型',renderCell:row=>unifiedIeListLabel[row.kind]},
   {key:'pricing',header:'报价 / 单位',renderCell:row=>row.pricing?.kind==='multiple'?'多项价格':row.pricing?.kind==='single'
-   ?<span title={`${row.pricing.amount} 元 / ${row.pricing.unit}`}>{formatBusinessDecimal(row.pricing.amount,1)} 元 / {row.pricing.unit}{row.state==='returned'?'（上次）':''}</span>:'—'},
+   ?<span title={`${row.pricing.amount} 元 / ${row.pricing.unit}`}>{formatBusinessDecimal(row.pricing.amount,2)} 元 / {row.pricing.unit}{row.state==='returned'?'（上次）':''}</span>:'—'},
   {key:'version',header:'轮次／版本',renderCell:row=>row.round===null?`v${row.version}`:`第 ${row.round} 轮 · v${row.version}`},
   {key:'assigneeName',header:'负责人',renderCell:row=>row.assigneeName??'—'},
   {key:'state',header:'状态',renderCell:row=><Badge label={unifiedIeStateLabel[row.state]} variant={row.state==='priced'?'success':row.state==='not_started'?'neutral':'error'}/>},
