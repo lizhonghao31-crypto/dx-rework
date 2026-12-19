@@ -143,6 +143,8 @@ export type FactoryAnnex={
  factories:Array<{name:string;code:string;work:string[];person?:string|null;phone?:string|null;address?:string|null}>;
 };
 export type InstructionSheet = {
+  productionFieldsLocked?:boolean;
+  legacyManualSizes?:boolean;
   factoryWorkbook?:true;
   factoryAnnex?:FactoryAnnex;
   sourceRevision?:string;

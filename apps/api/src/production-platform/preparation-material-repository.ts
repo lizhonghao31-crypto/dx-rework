@@ -442,8 +442,13 @@ export async function appendPreparationMaterial(db:PreparationDB,context:Awaited
  let preorderApplicabilityAnchorVersion:number|undefined;
  const preorder=handedDocument?.convertedPreorder||handedDocument?.status==='draft'&&handedDocument.document.customerOrderDraft?.withOrder===true
   &&handedDocument.document.customerOrderDraft.stage==='preorder';
+ // A formal order can require actual material batches even when it still
+ // uses legacy clocks. Bind its original handover without changing SLA
+ // adoption or retroactively converting a historic unscoped purchase.
  if(materialInputs&&input.state==='ready'&&input.scopeRef==='whole'
-  &&(directInstruction||preorder||prior?.investmentScopeBasis||context.source?.order_time_managed===true)){
+  &&(directInstruction||preorder||prior?.investmentScopeBasis||context.source?.order_time_managed===true||
+    context.orderId&&context.sourceId&&!current.some(f=>f.kind==='material_investment'&&f.scopeRef===input.scopeRef)
+     &&await preparationAdoption(db,{kind:'order',id:context.orderId}))){
   const scope=preparationInvestmentScope(materialInputs,directInstruction?'instruction':'source');
   if(scope.rows.length)scopeBasis={materialIds:scope.rows.map(row=>row[0]),materialFingerprints:Object.fromEntries(scope.rows.map(row=>[row[0],preparationHash(row)])),
    ...(directInstruction?{orderInstructionVersion:directInstruction.version}:{sourceDocumentVersion:handedDocument!.version}),

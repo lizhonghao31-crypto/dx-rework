@@ -1,3 +1,4 @@
+import {accessoryReceiptFixture} from '../helpers/production-readiness-fixture.js';
 import type {PoolClient} from 'pg';
 import {randomUUID} from 'node:crypto';
 import {unzipSync} from 'fflate';
@@ -144,10 +145,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  it('projects original split issues30/50/20 with the actual100-piece requirement while keeping accessory units and unverified event times separate',async()=>{
   const ready=await f.bulkReady('无',undefined,1,f.sourcing,{quantity:100,accessory:true}),cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0],cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};await ready.cutting.record(cutter,cut.cutting_order_id,{pieceCount:1,actualCutCount:100,attachmentIds:[await f.image(cutter)]},randomUUID());await f.contracts.generateIfReady(f.root,ready.caseId);
   const flow=new FactoryFlowService(f.db),bulk=new BulkPreparationService(f.db),lineId=(await identity.read(f.root,ready.id)).lines[0]!.lineId,material=(await bulk.read(f.root,ready.id)).materials!;
+  const allocation=await accessoryReceiptFixture(f.db,f.root,ready.id,f.people.warehouse!,'粒',100);
   let first:string|undefined,last:string|undefined;
   for(const [index,quantity]of [30,50,20].entries()){
    const state=await flow.read(f.root,ready.id);await flow.dispatch(f.root,ready.id,{expectedRevision:state.revision,supplierId:f.supplierId,lines:[{lineId,quantity}],note:'TEST original partial cut issue'},randomUUID());
-   await bulk.dispatchMaterials(f.root,ready.id,{instructionVersion:material.instructionVersion!,supplierId:f.supplierId,occurredAt:new Date().toISOString(),note:'TEST original accessory issue, no numeric BOM denominator',items:[{materialId:material.items[0]!.id,quantity,unit:'粒'}]},randomUUID());
+   await bulk.dispatchMaterials(f.root,ready.id,{instructionVersion:material.instructionVersion!,supplierId:f.supplierId,occurredAt:new Date().toISOString(),note:'TEST original accessory issue, no numeric BOM denominator',items:[{materialId:material.items[0]!.id,quantity,unit:'粒',scope:allocation(quantity)}]},randomUUID());
    const result=await query.production(f.root,{...filters(),lineId,factoryId:f.supplierId});expect(result.result.workload.filter(item=>item.kind==='factory-execution'&&item.factoryId===f.supplierId&&item.active)).toHaveLength(1);const cutPieces=result.result.materials.find(row=>row.requirement.kind==='裁片')!;expect([cutPieces.requirement.required,cutPieces.effectiveQuantity,cutPieces.state]).toEqual([100,[30,80,100][index],index===2?'complete':'partial']);if(index===0)first=cutPieces.first.at!;expect(cutPieces.first.at).toBe(first);last=cutPieces.latest.at!;if(index===2)expect(cutPieces.covered.at).toBe(last);
    const accessory=result.result.materials.find(row=>row.requirement.kind.startsWith('辅料'))!;expect([accessory.requirement.unit,accessory.requirement.required,accessory.effectiveQuantity,accessory.state]).toEqual(['粒',null,[30,80,100][index],'unknown']);expect(accessory.first.at).toBeNull();expect(accessory.requirement.events.every(event=>event.time.quality==='unverified'&&event.time.at!==null)).toBe(true);
   }

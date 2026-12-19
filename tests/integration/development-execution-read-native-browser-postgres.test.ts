@@ -1,3 +1,4 @@
+import {accessoryReceiptFixture} from '../helpers/production-readiness-fixture.js';
 import {BOARD_REVISION_STEPS} from '../../apps/web/src/development-revision-fields.js';
 import {afterAll,beforeAll,describe,expect,it,vi} from "vitest";
 import {randomUUID,createHash} from "node:crypto";
@@ -2511,10 +2512,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const preparation=new BulkPreparationService(f.db),preparationSheet=await preparation.read(warehouse,ready.id),materials=preparationSheet.materials!;
   const preshrink=preparationSheet.tasks.find(task=>task.taskKind==='warehouse_preshrink')!;
   expect(preshrink.state).toBe('completed');
+  const allocation=await accessoryReceiptFixture(f.db,f.root,ready.id,warehouse,'粒',8);
   const issueNotes=['TEST 第一次实际发出','TEST 第二次实际发出'];
   for(const [index,note] of issueNotes.entries()){
    await preparation.dispatchMaterials(warehouse,ready.id,{instructionVersion:materials.instructionVersion!,supplierId:materials.supplierId!,
-    occurredAt:businessNow().toISOString(),note,items:[{materialId:materials.items[0]!.id,quantity:index?5:3,unit:'粒'}]},randomUUID());
+    occurredAt:businessNow().toISOString(),note,items:[{materialId:materials.items[0]!.id,quantity:index?5:3,unit:'粒',scope:allocation(index?5:3)}]},randomUUID());
   }
   const issues=(await preparation.read(warehouse,ready.id)).materials!.history;
   const issueIds=issueNotes.map(note=>issues.find(issue=>issue.note===note)!.eventId);

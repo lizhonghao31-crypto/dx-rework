@@ -1,3 +1,4 @@
+import {productionDifferences,adoptProductionFields,assertInstructionEdit,assertInstructionRelease} from './instruction-production-fields.js';
 import {annexBasis,annexView,canReadAnnexContacts} from './instruction-annex.js';
 import {instructionSaveReceipt} from './instruction-command-receipts.js';
 import {assembleQuotation,instructionPatternUsages} from './quotation-assembly.js';
@@ -80,11 +81,13 @@ export class ProductionInstructionService {
     // A first draft is not stored yet. Both editors must see the same row
     // IDs within one source snapshot, even when two points share a name.
     // The prefix cannot match a material UUID. Saved rows keep their IDs.
+    if(pattern)document.sizes=[...pattern.artifact.body.baseSizeTable.sizes];
     document.measurements = source.measurements.map((item,index) => ({
       id:sourcedInstructionMaterialId(order.productionOrderId,order.sourceId!,'measurement:'+JSON.stringify([
         row.round_number,exactVersion??row.version,index,item.name,source.unit,source.sizes,item.values
       ])),
-      name:item.name,tolerance:"",method:"",values:document.sizes.map(size=>item.values[source.sizes.indexOf(size)]??"")
+      name:item.name,tolerance:pattern?.artifact.body.baseSizeTable.measurements[index]?.tolerance??"",
+      method:pattern?.artifact.body.baseSizeTable.measurements[index]?.method??"",values:document.sizes.map(size=>item.values[source.sizes.indexOf(size)]??"")
     }));
     document.images = source.files.filter(file => file.kind === "款图" || file.kind === "局部图").map(file => ({ attachmentId: file.attachmentId, kind: file.kind === "款图" ? "款图" : "其它工艺", description: "" }));
     const count=new Map<string,number>();
@@ -152,13 +155,19 @@ export class ProductionInstructionService {
     if(draftAccess&&!selectedVersion&&latestSourceRound&&(seeded.sourceRound!==latestSourceRound||differentExactSource)){
       const before=seeded.sourceRound?await this.seed(db,order,seeded.sourceRound,differentExactSource?Number(adopted):undefined):{document:initialInstruction()};
       const proposed=await this.seed(db,order,latestSourceRound);
-      if(proposed.sourceRound&&proposed.sourceVersion)sourceComparison={sourceRound:proposed.sourceRound,sourceVersion:proposed.sourceVersion,before:before.document,proposed:proposed.document,groups:changedInstructionSourceGroups(before.document,proposed.document)};
+      if(proposed.sourceRound&&proposed.sourceVersion)sourceComparison={sourceRound:proposed.sourceRound,sourceVersion:proposed.sourceVersion,before:before.document,proposed:proposed.document,groups:[...new Set([...changedInstructionSourceGroups(before.document,proposed.document),...productionDifferences(seeded.document,proposed.document)])]};
     }
     const sourceReview:InstructionSheet["sourceReview"]=review?{sourceRound:review.after_state.sourceRound,...(typeof review.after_state.sourceVersion==='number'?{sourceVersion:review.after_state.sourceVersion}:{}),instructionVersion:review.after_state.version,decisions:review.after_state.decisions,reviewedAt:new Date(review.created_at).toISOString(),reviewedBy:review.display_name??"",...(review.after_state.priorMeasurements?{priorMeasurements:review.after_state.priorMeasurements}:{})}:undefined;
     const technicalTable=!original&&order.sourceId&&latestSourceRound?(await publishedTechnicalArtifact(db,order.sourceId,latestSourceRound))?.artifact.body.baseSizeTable:null;
     // Only the editor may compare with the adopted round. Historical snapshots never receive live defaults.
     const reference=draftAccess&&!selectedVersion&&seeded.sourceRound&&seeded.sourceRound===latestSourceRound&&!sourceComparison
       ?(row?(draftSeed??await this.seed(db,order,seeded.sourceRound)).document:seeded.document):undefined;
+    // Before this guard, same-round drafts could contain local overrides.
+    // Reuse source review to repair them without touching frozen releases.
+    if(row&&reference&&row.version!==published&&latestSourceRound){
+      const groups=productionDifferences(seeded.document,reference,isRootActor(actor));
+      if(groups.length)sourceComparison={sourceRound:latestSourceRound,sourceVersion:latestSource.version,before:seeded.document,proposed:reference,groups};
+    }
     const factorySource=reference&&{fabrics:reference.fabrics,accessories:reference.accessories,composition:reference.composition,comments:reference.comments,process:reference.process};
     const release=selectedVersion?(await db.query(`SELECT after_state->>'format' AS format,CASE WHEN $3::boolean THEN after_state->'annex' END AS basis FROM audit_events
       WHERE entity_type='digital_instruction' AND entity_id=$1 AND action='instruction_factory_annex'
@@ -171,9 +180,14 @@ export class ProductionInstructionService {
     const sourceRevision=draftAccess&&!selectedVersion?createHash('sha256').update(JSON.stringify([
       order.sourceId,latestSourceRound,latestSource?.version,technicalTable,annex,order.lines.map(line=>[line.lineId,line.color,line.poNumber,line.customerDeliveryDate,line.factoryDeliveryDate,line.sizes])
     ])).digest('hex'):undefined;
-    return { ...(release?.format==='workbook'?{factoryWorkbook:true as const}:{}), ...(factoryAnnex?{factoryAnnex}:{}), ...(sourceRevision?{sourceRevision}:{}), ...(selectedVersion&&!original?{originalOrder:row.order_snapshot as DigitalOrder}:{}), ...(factorySource?{factorySource}:{}), orderTimeEnabled:await acceptsNewOrderTime(db),...(await readInitialTimelineInput(db,{kind:'order',id})?{timelineSchemaVersion:2 as const}:{}),...(technicalTable?{technicalSizeTable:technicalTable}:{}),...(!original&&await preparationAdoption(db,{kind:'order',id})?{readiness:await new ProductionReadinessService(this.database).read(actor,{kind:'order',id},db)}:{}), metadata:await documentMetadata(db,row), order: original&&selectedVersion?row.order_snapshot:selectedVersion ? {...row.order_snapshot,lines:(row.order_snapshot as DigitalOrder).lines.map(line=>{const current=order.lines.find(l=>l.lineId===line.lineId);return current?{...line,poNumber:current.poNumber,formalStyleNo:current.formalStyleNo,temporaryStyleNo:current.temporaryStyleNo}:line;})} : order, currentOrderVersion:order.version,currentDeliveryDate:order.contractDeliveryDate, document: seeded.document,...(seeded.patternRevision!==undefined?{patternRevision:seeded.patternRevision}:{}), version: row?.version ?? 0,
+    const adoption=!original&&await preparationAdoption(db,{kind:'order',id});
+    return { ...(release?.format==='workbook'?{factoryWorkbook:true as const}:{}), ...(factoryAnnex?{factoryAnnex}:{}), ...(sourceRevision?{sourceRevision}:{}), ...(selectedVersion&&!original?{originalOrder:row.order_snapshot as DigitalOrder}:{}), ...(factorySource?{factorySource}:{}), orderTimeEnabled:await acceptsNewOrderTime(db),...(await readInitialTimelineInput(db,{kind:'order',id})?{timelineSchemaVersion:2 as const}:{}),...(technicalTable?{technicalSizeTable:technicalTable}:{}),...(adoption?{readiness:await new ProductionReadinessService(this.database).read(actor,{kind:'order',id},db)}:{}), metadata:await documentMetadata(db,row), order: original&&selectedVersion?row.order_snapshot:selectedVersion ? {...row.order_snapshot,lines:(row.order_snapshot as DigitalOrder).lines.map(line=>{const current=order.lines.find(l=>l.lineId===line.lineId);return current?{...line,poNumber:current.poNumber,formalStyleNo:current.formalStyleNo,temporaryStyleNo:current.temporaryStyleNo}:line;})} : order, currentOrderVersion:order.version,currentDeliveryDate:order.contractDeliveryDate, document: seeded.document,...(seeded.patternRevision!==undefined?{patternRevision:seeded.patternRevision}:{}), version: row?.version ?? 0,
       publishedVersion: selectedVersion ?? published, isPublishedSnapshot:Boolean(selectedVersion), sourceRound: seeded.sourceRound, latestSourceRound,...(basis?{developmentBasis:basis}:{}), ...(sourceComparison?{sourceComparison}:{}),...(sourceReview?{sourceReview}:{}),
       versions: (await db.query("SELECT version FROM digital_instruction_versions WHERE production_order_id=$1 ORDER BY version DESC", [id])).rows.map(r => r.version),
+      // Historic direct orders may have no development or technical system.
+      // Root retains the existing instruction-backed handover for those orders.
+      productionFieldsLocked:seeded.sourceRound!==null||!isRootActor(actor),
+      legacyManualSizes:!order.sourceId&&!adoption&&!technicalTable&&!published,
       canEdit: draftAccess && !version && (Boolean(row) || this.creationEnabled), cutStarted, merchandiserName: name,
       ...dates, printedBy: (await db.query("SELECT display_name FROM app_users WHERE id=$1",[actor.actorId])).rows[0]?.display_name ?? "" };
   }
@@ -246,6 +260,7 @@ export class ProductionInstructionService {
       if(current.version===0&&order.sourceId&&input.sourceRound===undefined)fail("首次保存请确认采用的开发轮次");
       if(current.version===0&&input.sourceRound!==undefined&&input.sourceRound!==current.sourceRound)fail("开发资料已更新，请重新读取初始制单后核对");
       if(input.expectedPatternRevision!==undefined&&input.expectedPatternRevision!==current.patternRevision)fail('纸样成果已更新，请重新读取制单后核对');
+      assertInstructionEdit(current,input.document,isRootActor(actor));
       const document=this.applyPatternUsage(input.document,current.document,current.document);
       await this.assertConvertedFabricScope(db,order,document,current.sourceRound);
       await validateSpecialCraftChoices(db,input.document.craftSteps??[],current.document.craftSteps??[],'bulk');
@@ -268,8 +283,11 @@ export class ProductionInstructionService {
       if(!comparison)return fail("开发资料已变化，请重新核对最新资料");
       if(comparison.sourceRound!==input.sourceRound||comparison.sourceVersion!==input.sourceVersion)fail("开发资料已变化，请重新核对最新资料");
       if(input.decisions.length!==comparison.groups.length||new Set(input.decisions.map(item=>item.group)).size!==input.decisions.length||input.decisions.some(item=>!comparison.groups.includes(item.group)))fail("请逐项选择采用新值或保留本单原值");
+      assertInstructionEdit(current,input.document);
+      if(input.decisions.some(item=>item.action==='retain'&&item.group!=='comments'&&item.group!=='images'))fail('生产资料须采用原岗位有效版本');
       let document:InstructionDocument;
       try{document=applyInstructionSourceReview(this.applyPatternUsage(input.document,current.document,current.document),comparison.proposed,input.decisions,comparison.before);}catch{return fail("核对后的资料超出制单限制或尺码不一致，请调整后重试");}
+      adoptProductionFields(document,comparison.proposed,comparison.groups);
       await this.assertConvertedFabricScope(db,order,document,comparison.sourceRound);
       await validateSpecialCraftChoices(db,document.craftSteps??[],current.document.craftSteps??[],'bulk');
       await this.bindImages(db,actor,order,document);
@@ -289,17 +307,18 @@ export class ProductionInstructionService {
       if(current.developmentBasis!==input.expectedDevelopmentBasis)fail('开发资料已更新，请在原制单页重新读取并核对');
       if(input.expectedPatternRevision!==undefined&&input.expectedPatternRevision!==current.patternRevision)fail('纸样成果已更新，请重新读取制单后核对');
       const previous=current.publishedVersion?(await db.query('SELECT document FROM digital_instruction_versions WHERE production_order_id=$1 AND version=$2',[id,current.publishedVersion])).rows[0]?.document as InstructionDocument|undefined:undefined;
-      const originalCraftSource=current.document.craftSteps?.some(step=>step.craftKind==='special')?await this.seed(db,order,current.sourceRound??undefined):null;
-      if(originalCraftSource)await validateSpecialCraftChoices(db,current.document.craftSteps??[],[...(previous?.craftSteps??[]),...(originalCraftSource.document.craftSteps??[])],'bulk');
+      const originalCraftSource=order.sourceId?await this.seed(db,order,current.sourceRound??undefined):null;
+      if(originalCraftSource&&current.document.craftSteps?.some(step=>step.craftKind==='special'))await validateSpecialCraftChoices(db,current.document.craftSteps??[],[...(previous?.craftSteps??[]),...(originalCraftSource.document.craftSteps??[])],'bulk');
       if(current.sourceRound!==current.latestSourceRound||current.sourceComparison)fail("开发单有新资料，请逐项核对采用或保留后发布");
       const basis=current.developmentBasis?await this.latestBoardSourceBasis(db,order):undefined;
+      if(originalCraftSource?.sourceRound)assertInstructionRelease(current.document,originalCraftSource.document,current.technicalSizeTable,previous,isRootActor(actor));
       const readiness=await productionReadiness(db,id);
       let warehouseDemand:ReturnType<typeof captureWarehouseInstructionDemand>=null;
       if(readiness.adoption){if(input.expectedReadinessRevision!==readiness.revision)fail('产前依据已变化，请刷新并核对当前有效资料');if(readiness.finalReasons.length)fail(readiness.finalReasons.join('；'));
        const technical=(await publishedTechnicalArtifact(db,order.sourceId!,current.sourceRound!))!.artifact;
        if(!instructionMatchesTechnicalSizes(current.document,order,technical.body.baseSizeTable))fail('制单尺寸与当前有效技术尺寸表不一致，请明确采用技术表；缺订购尺码须由技术补充复核');
        if(readiness.document&&technical.artifactSetId===readiness.technical?.artifactRef?.id&&technical.version===readiness.technical.artifactRef.version){
-        const inherited=await this.seed(db,order,current.sourceRound!);
+        const inherited=originalCraftSource??await this.seed(db,order,current.sourceRound!);
         const previousTracked=current.publishedVersion?(await readWarehouseInstructionDemands(db,[id])).get(id)?.demand.tracked:undefined;
         warehouseDemand=captureWarehouseInstructionDemand({order,round:current.sourceRound!,document:current.document,inherited:inherited.document,
          materials:(readiness.document.document as DevelopmentDocument).materials,artifact:technical,adoptedTarget:{sourceId:order.sourceId!,round:current.sourceRound!},...(previousTracked?{previousTracked}:{})});

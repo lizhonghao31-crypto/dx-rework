@@ -19,7 +19,8 @@ export function FactoryEditor({sheet,doc,change,readonly,disabled,url,upload}:Pr
  const [tab,show]=useState<typeof tabs[number]>('主单');
  const [undo,setUndo]=useState<{key:Rows;index:number;row:Doc[Rows][number];images:Doc['images']}>();
  const [preview,setPreview]=useState(false);
- const {order,factorySource:source}=sheet;
+ const {order,factorySource:source,productionFieldsLocked:locked}=sheet;
+ const sizeLocked=locked&&!sheet.legacyManualSizes;
  const edit:PictureProps['edit']=apply=>{
   if(disabled||readonly)return;
   const draft=structuredClone(doc);apply(draft);change(draft);
@@ -29,7 +30,7 @@ export function FactoryEditor({sheet,doc,change,readonly,disabled,url,upload}:Pr
   <Pictures {...grid} doc={doc} readonly={readonly} url={url} upload={upload} position={position} label={label} kind={kind}/>;
  const field=(key:'styleName'|'category'|'season'|'fabricType'|'composition'|'patternMaker'|'remarks'|'process'|'comments'|'sewingRequirements'|'shipSample',long=false)=>
   <label key={key}>{instructionLabels[key]}
-   <Field {...grid} cell={{value:doc[key],label:instructionLabels[key],long,source:key==='composition'||key==='comments'||key==='process'?source?.[key]:undefined,write:(draft,v)=>{draft[key]=v;}}}/>
+   <Field {...grid} cell={{value:doc[key],label:instructionLabels[key],long,source:key==='composition'||key==='comments'||key==='process'?source?.[key]:undefined,...(locked&&(key==='composition'||key==='process'||!sheet.sourceRound&&key==='fabricType')?{}:{write:(draft:Doc,v:string)=>{draft[key]=v;}})}}/>
   </label>;
  const note=(key:Note,kind?:Target['kind'])=><section key={key} className="factory-note"><h4>{noteLabels[key]}</h4>
   <Field {...grid} cell={{value:doc.factoryNotes?.[key]??'',label:noteLabels[key],long:true,write:(draft,v)=>{(draft.factoryNotes??={})[key]=v;}}}/>
@@ -39,7 +40,7 @@ export function FactoryEditor({sheet,doc,change,readonly,disabled,url,upload}:Pr
   move={by=>edit(draft=>{
    const rows:Array<Doc[Rows][number]>=draft[key];
    const [row]=rows.splice(index,1);if(row)rows.splice(index+by,0,row);
-  })} remove={()=>edit(draft=>{
+  })} remove={(key==='measurements'?sizeLocked:locked)?undefined:()=>edit(draft=>{
    const [row]=draft[key].splice(index,1);if(row)setUndo({key,index,row,images:draft.images.filter(img=>img.placements?.some(slot=>slot.split(':')[1]===row.id))});
   })}/>;
  const sizes=[...new Set(order.lines.flatMap(line=>line.sizes.map(s=>s.size)))];
@@ -64,6 +65,7 @@ export function FactoryEditor({sheet,doc,change,readonly,disabled,url,upload}:Pr
    setUndo(undefined);
   })}>撤销删除</Button></div>}
   <h3>大货工艺单 {tab}</h3>
+  {locked&&!readonly&&<p>工艺、用料和技术尺寸取自原单。可调整行序、补说明和图片。</p>}
   <div className="factory-band"><span>款号 {order.designStyleNo}</span><span>客户 {order.customerCode}</span><span>跟单 {(tab==='工艺路线与工厂'?sheet.factoryAnnex?.merchandiser:sheet.merchandiserName)||'—'}</span><span>第 {sheet.version} 版</span></div>
   {tab==='工艺路线与工厂'&&<FactoryAnnexTable sheet={{...sheet,document:doc}}/>}
   {tab==='客人面单'&&<>{note('craftNote')}{note('sizeNote')}{note('accessoryNote')}</>}
@@ -87,27 +89,27 @@ export function FactoryEditor({sheet,doc,change,readonly,disabled,url,upload}:Pr
    {pending>0&&<p className="factory-empty">{pending} 项待分类，请在第一列选择车缝或包装。</p>}
    <Grid {...grid} prefix="分类 / 图片" headers={Object.values(instructionAccessoryLabels)} rows={doc.accessories.map((row,i)=>{
     const seed=source?.accessories.find(item=>item.id===row.id);
-    return {id:row.id,prefix:<><select aria-label={'分类 '+(i+1)} value={row.group} disabled={grid.disabled} onChange={e=>edit(draft=>{draft.accessories[i]!.group=e.target.value as typeof row.group;})}>
+    return {id:row.id,prefix:<><select aria-label={'分类 '+(i+1)} value={row.group} disabled={grid.disabled||locked&&!sheet.sourceRound} onChange={e=>edit(draft=>{draft.accessories[i]!.group=e.target.value as typeof row.group;})}>
      <option disabled>待分类</option><option>车缝</option><option>包装</option></select>{pictures('accessory:'+row.id,'辅料图 '+(i+1),row.group==='包装'?'包装辅料':'其它工艺')}</>,
      cells:accessoryKeys.map((key):GridCell=>({label:instructionAccessoryLabels[key]+' '+(i+1),value:row[key],source:seed?.[key],
-      ...(key==='consumption'&&row.patternRevision!==undefined?{}:{write:(draft:Doc,v:string)=>{draft.accessories[i]![key]=v;}})})),actions:actions('accessories',i)};
+      ...(locked&&key!=='remarks'||key==='consumption'&&row.patternRevision!==undefined?{}:{write:(draft:Doc,v:string)=>{draft.accessories[i]![key]=v;}})})),actions:actions('accessories',i)};
    })}/>
-   {!readonly&&(['车缝','包装'] as const).map(group=><Button key={group} type="button" disabled={disabled||doc.accessories.length>=400} onClick={()=>edit(draft=>draft.accessories.push({id:createClientRequestId(),group,name:'',garmentColors:'',materialColor:'',category:'',part:'',specification:'',consumption:'',remarks:''}))}>新增{group}辅料</Button>)}
+   {!readonly&&!locked&&(['车缝','包装'] as const).map(group=><Button key={group} type="button" disabled={disabled||doc.accessories.length>=400} onClick={()=>edit(draft=>draft.accessories.push({id:createClientRequestId(),group,name:'',garmentColors:'',materialColor:'',category:'',part:'',specification:'',consumption:'',remarks:''}))}>新增{group}辅料</Button>)}
    {note('packing','包装辅料')}
   </>}
   {tab==='面料'&&<>
-   {unmapped>0&&<p className="factory-empty">{unmapped} 行有未配色的款色。请按 PO 核对，通用色可从对应格应用到全部颜色。</p>}
+   {unmapped>0&&!locked&&<p className="factory-empty">{unmapped} 行有未配色的款色。请按 PO 核对，通用色可从对应格应用到全部颜色。</p>}
    <Grid {...grid} headers={['面料','部位','规格 / 备注']} rows={doc.fabrics.map((row,i)=>({
-    id:row.id,cells:(['name','part','remarks'] as const).map((key,j)=>({label:['面料','部位','规格'][j]+' '+(i+1),value:row[key],source:source?.fabrics.find(r=>r.id===row.id)?.[key],write:(draft,v)=>{draft.fabrics[i]![key]=v;}})),actions:actions('fabrics',i)
+    id:row.id,cells:(['name','part','remarks'] as const).map((key,j)=>({label:['面料','部位','规格'][j]+' '+(i+1),value:row[key],source:source?.fabrics.find(r=>r.id===row.id)?.[key],...(locked&&(key!=='remarks'||!sheet.sourceRound)?{}:{write:(draft:Doc,v:string)=>{draft.fabrics[i]![key]=v;}})})),actions:actions('fabrics',i)
    }))}/>
-   {!readonly&&<Button type="button" disabled={disabled||doc.fabrics.length>=200} onClick={()=>edit(draft=>draft.fabrics.push({id:createClientRequestId(),name:'',part:'',colors:{},remarks:''}))}>新增面料</Button>}
+   {!readonly&&!locked&&<Button type="button" disabled={disabled||doc.fabrics.length>=200} onClick={()=>edit(draft=>draft.fabrics.push({id:createClientRequestId(),name:'',part:'',colors:{},remarks:''}))}>新增面料</Button>}
    {doc.fabrics.map((row,i)=><section key={row.id}><h4>{row.name||'面料 '+(i+1)} · 配色{row.sourceColor?' · 原物料色 '+row.sourceColor:''}</h4>
     {pictures('fabric:'+row.id,'布样 '+(i+1))}
     <Grid {...grid} prefix="PO / 成衣颜色" headers={['面料颜色']} rows={order.lines.map((line,j)=>({
      id:line.lineId,prefix:<>{line.poNumber||'—'} / {line.color}{pictures('fabric:'+row.id+':'+line.lineId,'色样 '+(i+1)+'-'+(j+1))}</>,
      cells:[{label:'面料颜色 '+(i+1)+'-'+(j+1),value:row.colors[line.lineId]??'',source:source?.fabrics.find(r=>r.id===row.id)?.colors[line.lineId]??(row.sourceColor?'':undefined),
-      write:(draft,v)=>{draft.fabrics[i]!.colors[line.lineId]=v;}}],
-     actions:!readonly&&<Button type="button" variant="secondary" disabled={disabled||!row.colors[line.lineId]} onClick={()=>edit(draft=>{for(const l of order.lines)draft.fabrics[i]!.colors[l.lineId]=row.colors[line.lineId]!;})}>应用到全部颜色</Button>
+      ...(locked?{}:{write:(draft:Doc,v:string)=>{draft.fabrics[i]!.colors[line.lineId]=v;}})}],
+     actions:!readonly&&!locked&&<Button type="button" variant="secondary" disabled={disabled||!row.colors[line.lineId]} onClick={()=>edit(draft=>{for(const l of order.lines)draft.fabrics[i]!.colors[l.lineId]=row.colors[line.lineId]!;})}>应用到全部颜色</Button>
     }))}/>
    </section>)}
   </>}
@@ -115,10 +117,10 @@ export function FactoryEditor({sheet,doc,change,readonly,disabled,url,upload}:Pr
    <h4>大货齐码尺寸表 · {doc.unit==='inch'?'英寸':'厘米'}</h4>
    <Grid {...grid} headers={['部位','公差','量法',...doc.sizes]} rows={doc.measurements.map((row,i)=>{
     const adopted=dimensions&&technical.measurements.some(item=>item.name===row.name&&technical.sizes.every((size,j)=>row.values[doc.sizes.indexOf(size)]===item.values[j]));
-    return {id:row.id,cells:[...(['name','tolerance','method'] as const).map((key,j)=>({label:['部位','公差','量法'][j]+' '+(i+1),value:row[key],...(adopted&&key==='name'?{}:{write:(draft:Doc,v:string)=>{draft.measurements[i]![key]=v;}})})),
-     ...doc.sizes.map((size,j)=>({label:size+' '+(i+1),value:row.values[j]??'',...(adopted&&technical.sizes.includes(size)?{}:{write:(draft:Doc,v:string)=>{draft.measurements[i]!.values[j]=v;}})}))],actions:adopted?'技术表':actions('measurements',i)};
+    return {id:row.id,cells:[...(['name','tolerance','method'] as const).map((key,j)=>({label:['部位','公差','量法'][j]+' '+(i+1),value:row[key],...(sizeLocked||adopted&&key==='name'?{}:{write:(draft:Doc,v:string)=>{draft.measurements[i]![key]=v;}})})),
+     ...doc.sizes.map((size,j)=>({label:size+' '+(i+1),value:row.values[j]??'',...(sizeLocked||adopted&&technical.sizes.includes(size)?{}:{write:(draft:Doc,v:string)=>{draft.measurements[i]!.values[j]=v;}})}))],actions:!sizeLocked&&adopted?'技术表':actions('measurements',i)};
    })}/>
-   {!readonly&&<Button type="button" disabled={disabled||doc.measurements.length>=200} onClick={()=>edit(draft=>draft.measurements.push({id:createClientRequestId(),name:'',method:'',tolerance:'',values:doc.sizes.map(()=>'')}))}>新增尺寸部位</Button>}
+   {!readonly&&!sizeLocked&&<Button type="button" disabled={disabled||doc.measurements.length>=200} onClick={()=>edit(draft=>draft.measurements.push({id:createClientRequestId(),name:'',method:'',tolerance:'',values:doc.sizes.map(()=>'')}))}>新增尺寸部位</Button>}
    {pictures('size','量法图')}
   </>}
   {tab==='印花'&&note('print')}

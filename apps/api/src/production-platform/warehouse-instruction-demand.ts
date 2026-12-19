@@ -25,9 +25,9 @@ function originalMaterialCopyMatches(document:InstructionDocument,inherited:Inst
  const exact=rows.filter(row=>row.id===id),original=seed.filter(row=>row.id===id);
  // PostgreSQL JSON key ordering need not match a fresh TypeScript object.
  const canonical=(value:typeof exact[number])=>('colors' in value?
-  [value.name,value.part,Object.entries(value.colors).sort(([a],[b])=>a.localeCompare(b)),value.remarks]:
+  [value.name,value.part,Object.entries(value.colors).sort(([a],[b])=>a.localeCompare(b))]:
   // Sewing and packing are presentation groups on the same stable accessory.
-  [value.name,value.part,value.garmentColors,value.materialColor,value.category,value.specification,value.consumption,value.remarks]);
+  [value.name,value.part,value.garmentColors,value.materialColor,value.category,value.specification,value.consumption]);
  if(exact.length!==1||original.length!==1)return false;
  const saved=JSON.stringify(canonical(exact[0]!)),current=original[0]!;
  if(saved===JSON.stringify(canonical(current)))return true;

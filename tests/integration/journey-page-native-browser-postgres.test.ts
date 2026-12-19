@@ -122,10 +122,10 @@ if(process.env.DX_JOURNEY_SCALE&&!['1000','5000'].includes(process.env.DX_JOURNE
         primaryMerchandiserId:primary.actorId,lines:[{formalPoNo:`TEST-BATCH-PO-${index}`,color:'黑',
           customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:20}]}]
       }),randomUUID()));
-      await instructions.save(primary,order.productionOrderId,{expectedVersion:0,orderVersion:order.version,document:{
+      await instructions.save(root,order.productionOrderId,{expectedVersion:0,orderVersion:order.version,document:{
         ...initialInstruction(),styleName:'TEST 批量制单',category:'上衣',date:businessNow().toISOString().slice(0,10),preshrink:'无需预缩',
         sizes:['M'],measurements:[{id:randomUUID(),name:'袖长',tolerance:'±1/4',method:'平量',values:['6']}],
-        images:[{attachmentId:await h.fixture.image(primary),kind:'款图',description:'TEST'}]
+        images:[{attachmentId:await h.fixture.image(root),kind:'款图',description:'TEST'}]
       }},randomUUID());
       data.push({id:order.productionOrderId,orderId:order.productionOrderId,asOf:businessNow().toISOString()});
     }
