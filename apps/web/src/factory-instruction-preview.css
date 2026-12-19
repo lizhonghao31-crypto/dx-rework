@@ -1,6 +1,6 @@
 *{box-sizing:border-box}
 body{margin:0;background:#d9dfe6;color:#151d26;font:10pt/1.5 sans-serif;overflow-wrap:anywhere}
-section{background:white;width:210mm;min-height:297mm;padding:10mm;margin:12px auto;break-before:page}
+section[data-name]{background:white;width:210mm;min-height:297mm;padding:10mm;margin:12px auto;break-before:page}
 section:first-of-type{break-before:auto}
 header{display:flex;justify-content:space-between;align-items:center;padding-bottom:4mm}
 strong{font-size:16pt}
@@ -24,6 +24,11 @@ td img{height:20mm}
 @page{size:A4 portrait;margin:10mm}
 @media print{
  body{background:white;print-color-adjust:exact}
- section{width:auto;margin:0;min-height:0;padding:0}
- body::after{content:"核对稿 · 不用于生产";position:fixed;inset:42% 0 auto;text-align:center;font-size:32pt;color:rgba(110,42,32,.14);transform:rotate(-26deg)}
+ section[data-name]{width:auto;margin:0;min-height:0;padding:0}
+ .proof::after{content:"核对稿 · 不用于生产";position:fixed;inset:42% 0 auto;text-align:center;font-size:32pt;color:rgba(110,42,32,.14);transform:rotate(-26deg)}
 }
+.factory-annex ol{display:flex;gap:2mm;flex-wrap:wrap;list-style:none;padding:0}
+.factory-annex li{border:1px solid #a1afbb;padding:2mm;flex:1 1 24mm}
+.factory-annex li span,.factory-annex small{display:block}
+.annex-summary{display:flex;gap:3mm;align-items:center;padding:3mm 0;color:#794400}
+@page{@bottom-right{content:counter(page) " / " counter(pages);font-size:8pt}}

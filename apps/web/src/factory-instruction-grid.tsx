@@ -62,7 +62,7 @@ export function Grid({rows,headers,edit,disabled,prefix}:{rows:Row[];headers:str
 type Picture=Doc['images'][number];
 export type Target={position:string;kind:Picture['kind'];replace?:string|undefined};
 export function positionImages(images:Doc['images'],position:string){
- return images.filter(image=>image.placements?.includes(position)||(!image.proofOnly&&!image.placements&&position==='front'&&image.kind==='款图'));
+ return images.filter(image=>image.placements?.includes(position)||(!image.proofOnly&&!image.placementOnly&&!image.placements&&position==='front'&&image.kind==='款图'));
 }
 export function prunePositions(doc:Doc):Doc {
  const rows=new Set([...doc.fabrics.map(r=>'fabric:'+r.id),...doc.accessories.map(r=>'accessory:'+r.id)]);
@@ -70,17 +70,17 @@ export function prunePositions(doc:Doc):Doc {
   if(!image.placements)return [image];
   const placements=image.placements.filter(slot=>!slot.includes(':')||rows.has(slot.split(':').slice(0,2).join(':')));
   if(placements.length===image.placements.length)return [image];
-  return !placements.length&&image.proofOnly?[]:[{...image,placements}];
+  return !placements.length&&(image.proofOnly||image.placementOnly)?[]:[{...image,placements}];
  });
  return {...doc,images};
 }
 export function setPosition(images:Doc['images'],target:Target,id?:string):Doc['images']{
  return images.flatMap(image=>{
-  const positions=new Set(image.placements??(!image.proofOnly&&image.kind==='款图'?['front']:[]));
+  const positions=new Set(image.placements??(!image.proofOnly&&!image.placementOnly&&image.kind==='款图'?['front']:[]));
   if(image.attachmentId===id)positions.add(target.position);
   else if(image.attachmentId===target.replace)positions.delete(target.position);
   else return [image];
-  if(!positions.size&&image.proofOnly)return [];
+  if(!positions.size&&(image.proofOnly||image.placementOnly))return [];
   return [{...image,placements:[...positions]}];
  });
 }
@@ -98,7 +98,7 @@ export function Pictures({doc,edit,disabled,readonly,url,upload,position,label,k
   onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();pick(e.dataTransfer.files);}}
   onPaste={e=>{if(e.clipboardData.files.length){e.preventDefault();pick(e.clipboardData.files);}}}>
   {images.map(image=><div key={image.attachmentId}>
-   <a href={url(image.attachmentId)} target="_blank" rel="noreferrer"><img src={url(image.attachmentId)} alt={label}/></a>
+   <a href={url(image.attachmentId)} target="_blank" rel="noreferrer"><img src={url(image.attachmentId)} alt={label}/></a>{image.proofOnly&&<small>旧核对图 · 正式打印不含</small>}
    {!readonly&&<div>{picker(image.attachmentId)}<button type="button" disabled={disabled} onClick={()=>edit(draft=>{draft.images=setPosition(draft.images,{position,kind,replace:image.attachmentId});})}>移除</button></div>}
   </div>)}
   {!readonly&&<div>{picker()}{doc.images.length>0&&<select aria-label={'选用已有'+label} disabled={disabled} value="" onChange={e=>{const id=e.target.value;if(id)edit(draft=>{draft.images=setPosition(draft.images,{position,kind},id);});}}>

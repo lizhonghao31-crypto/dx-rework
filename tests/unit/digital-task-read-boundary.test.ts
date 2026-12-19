@@ -289,6 +289,11 @@ describe("task metadata is authorized independently from necessary order documen
       if (sql.startsWith("SELECT o.* FROM digital_production_orders")) rows = args[0] === f.orderId ? [f.order] : [];
       else if (sql.startsWith("SELECT l.line_id") || sql.startsWith("SELECT line_id,po_number,color") || sql.startsWith("SELECT 1 FROM digital_production_child_links l JOIN cutting_orders")) rows = [];
       else if (sql.startsWith("SELECT published_version FROM digital_instruction_documents")) rows = [{ published_version: 2 }];
+      else if (sql.startsWith("SELECT after_state->>'format' AS format,CASE WHEN $3::boolean THEN after_state->'annex' END AS basis FROM audit_events")) {
+        expect(sql).toContain("action='instruction_factory_annex'");
+        expect(args).toEqual([f.orderId,2,false]);
+        rows = [{ format: "workbook", basis: null }];
+      }
       else if (sql.startsWith("SELECT * FROM digital_instruction_versions")) rows = args[0] === f.orderId && args[1] === 2 ? [version] : [];
       else if (sql.replace(/\s+/g, " ").trim() === "SELECT o.version,o.source_id,o.primary_merchandiser_id,o.created_by,s.created_by AS source_designer_id FROM digital_production_orders o LEFT JOIN digital_production_sources s ON s.source_id=o.source_id WHERE o.production_order_id=$1") {
         expect(args).toEqual([f.orderId]);
@@ -310,6 +315,9 @@ describe("task metadata is authorized independently from necessary order documen
         issued++; return { downloadUrl: "/TEST-current-instruction-image" };
       } } as never);
     try {
+      const sheet = await service.read(reader, f.orderId);
+      expect(sheet.factoryWorkbook).toBe(true);
+      expect(sheet.factoryAnnex).toBeUndefined();
       expect(await service.canDownload(reader, f.orderId, imageId)).toBe(true);
       expect(await service.canDownload(reader, f.orderId, unpublishedImageId)).toBe(false);
       await expect(service.canDownload(reader, foreignOrderId, imageId)).rejects.toMatchObject({ statusCode: 404 });

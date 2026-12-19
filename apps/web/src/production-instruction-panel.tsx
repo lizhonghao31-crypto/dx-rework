@@ -1,5 +1,6 @@
 import {InstructionChanges,useInstructionUpdates,changed} from './instruction-updates.js';
 import {equal,mergeInstruction} from './instruction-merge.js';
+import {FactoryPreview,PublishedWorkbook} from './factory-instruction-preview.js';
 import {FactoryEditor} from './factory-instruction-editor.js';
 import {prunePositions,setPosition,type Target} from './factory-instruction-grid.js';
 import {IndependentCraftField} from './independent-craft-field.js';
@@ -46,6 +47,7 @@ export async function instructionRequest(path:string,method='GET',body?:unknown,
 }
 export function ProductionInstructionPanel({ orderId, initialVersion, onClose, embedded=false,contained=false,onVersionChange,originalSnapshot }: { originalSnapshot?:InstructionSheet|undefined;orderId: string; initialVersion?: number | undefined; onClose: () => void; onVersionChange?:((version:number|undefined)=>void)|undefined; contained?:boolean;embedded?:boolean }) {
   const [factory,setFactory]=useState(false);
+  const [printing,setPrinting]=useState<InstructionSheet>();
   const previews=useDocumentUploadPreviews({onFailureRemoved:message=>setError(current=>current===message?'':current)});
   const [sheet, setSheet] = useState<InstructionSheet | null>(null), [doc, setDoc] = useState<InstructionDocument | null>(null), [version, setVersion] = useState<number | undefined>(initialVersion);
   const [busy, setBusy] = useState(false), [saving, setSaving] = useState(false), [dirty, setDirty] = useState(false), [error, setError] = useState("");
@@ -197,7 +199,7 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
       const current=docRef.current;if(!current)return;
       const existing=current.images.some(image=>image.attachmentId===id);
       if(!target&&existing)return;
-      const images:InstructionDocument["images"]=existing?current.images:[...current.images,{attachmentId:id,kind,description:'',...(target?{proofOnly:true as const}:{})}];
+      const images:InstructionDocument["images"]=existing?current.images:[...current.images,{attachmentId:id,kind,description:'',...(target?{placementOnly:true as const}:{})}];
       generation.current++;remember({...current,images:target?setPosition(images,target,id):images});
     };
     const uploadContext=contextVersion.current;writing.current = true; setBusy(true); setError("");
@@ -209,7 +211,7 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
         const hash = await sha256Hex(file), fingerprint = JSON.stringify([Boolean(target),kind, file.name, file.size, hash]);
         const previous=successfulUploads.current.get(fingerprint);
         if(uploadContext!==contextVersion.current)return;
-        if(previous&&docRef.current?.images.some(image=>image.attachmentId===previous&&Boolean(image.proofOnly)===Boolean(target))){previews.uploaded(file,previous);append(previous);continue;}
+        if(previous&&docRef.current?.images.some(image=>image.attachmentId===previous&&!image.proofOnly&&Boolean(image.placementOnly)===Boolean(target))){previews.uploaded(file,previous);append(previous);continue;}
         if (count >= 60) throw Error("图片最多60张");
         const ready=await uploadAttachmentWithRecovery(file,`instruction:${base}:${version??'current'}:${kind}`,{
           createIntent:input=>digitalRequest(`${base}/upload-intents`,'POST',input),
@@ -232,7 +234,7 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
   const issues = validationMode ? instructionIssues(doc, order, validationMode === "publish") : [];
   const imageUrl = (id: string) => urls.apiUrl(`digital-production/${base}${originalSnapshot?`/original-versions/${originalSnapshot.version}`:''}/attachments/${id}`);
   const publishedImage = (id: string) => sheet.document.images.some(image => image.attachmentId === id);
-  const mainImage = doc.images.find(image => !image.proofOnly && image.kind === "款图");
+  const mainImage = doc.images.find(image => !image.proofOnly && !image.placementOnly && image.kind === "款图");
   const mode = sheet.isPublishedSnapshot ? `已发布制单版本 ${sheet.version}` : `制单草稿 · 版本 ${sheet.version}`;
   const status = updates.pending?'有更新待核对':busy ? saving ? "保存中…" : "处理中…" : uncertain?"原制单提交结果待确认，原输入已保留": dirty ? saveBlocked || error ? "保存失败，修改未保存" : "未保存修改" : mode;
   const issueText = (id: string) => issues.find(issue => issue.id === id)?.message;
@@ -288,6 +290,7 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
     </DocumentSection>;
   };
   const printable = sheet.isPublishedSnapshot && !dirty && !busy;
+  const published=sheet.originalOrder?{...sheet,order:sheet.originalOrder}:sheet;
   return <Surface><article className="dx-doc-instruction">
     {publicationForecast&&<p role="status">{publicationForecast}</p>}{timeApplication.dialog}
     <div className="instruction-screen">
@@ -295,7 +298,7 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
         {!embedded&&!contained&&<Button type="button" disabled={busy} onClick={onClose}>返回</Button>}
         {!embedded&&<Button type="button" variant="secondary" onClick={()=>setFactory(!factory)}>{factory?'返回原制单':'工厂十表'}</Button>}
         {!readonly && <><Button type="button" disabled={!!updates.pending||busy||readRequired||recovery.blocked||recovery.conflict} onClick={()=>save(true)}>保存草稿</Button><Button type="button" disabled={!!updates.pending||busy||readRequired||recovery.blocked||recovery.conflict || sheet.publishedVersion === sheet.version && !dirty} onClick={publish}>发布有效制单</Button></>}
-        <Button type="button" disabled={!printable} title={!printable ? "请先保存并打开已发布版本后打印" : "打印当前已发布快照的全部六类内容"} onClick={() => window.print()}>打印 / 保存 PDF</Button>
+        <Button type="button" disabled={!printable} title={!printable ? "请先保存并打开已发布版本后打印" : sheet.factoryWorkbook?"整套、单表或按页打印":"原版制单，按打印窗口页码选择"} onClick={() => sheet.factoryWorkbook?setPrinting(sheet):window.print()}>打印 / 保存 PDF</Button>
       </DocumentToolbar>
       {!embedded&&!version&&sheet.canEdit&&<div>
        {!updates.pending&&<Button type="button" variant="secondary" disabled={busy||uncertain||sourceReviewOpen||recovery.blocked} onClick={updates.check}>核对更新</Button>}
@@ -341,6 +344,7 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
         <PoCustomerDates sheet={sheet} busy={!!updates.pending||busy||uncertain||readRequired||recovery.blocked||recovery.conflict} dirty={dirty} historical={embedded||Boolean(version)} onAct={act}/>
       </aside></div></>}
     </div>
-    {printable ? <ProductionInstructionPrint sheet={sheet} imageUrl={imageUrl} /> : <p className="instruction-print-warning">请先保存当前修改，并打开已发布版本后打印。</p>}
+    {printing===sheet&&printable&&<FactoryPreview sheet={published} url={imageUrl} initial="主单" close={()=>setPrinting(undefined)} official/>}
+    {printable ? sheet.factoryWorkbook?<PublishedWorkbook sheet={published} url={imageUrl}/>:<ProductionInstructionPrint sheet={sheet} imageUrl={imageUrl} /> : <p className="instruction-print-warning">请先保存当前修改，并打开已发布版本后打印。</p>}
   </article></Surface>;
 }
