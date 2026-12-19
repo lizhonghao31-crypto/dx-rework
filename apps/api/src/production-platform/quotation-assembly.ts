@@ -126,7 +126,8 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
    consumption=prior?.consumption??'';consumptions[id]=old.consumption_sources[id]!;
   }
   const previous=priorById.get(id),oldBasis=old?.assembly?.rows[id]?.priceBasis;
-  const priceBasis=effectiveMaterialPriceBasis(m,unit,previous,oldBasis),override=old?.price_sources[id]?.documentPriceHash===priceBasis;
+  const priceBasis=effectiveMaterialPriceBasis(m,unit,previous&&prior?{material:previous,unit:prior.unit,priceBasis:oldBasis}:undefined);
+  const override=old?.price_sources[id]?.documentPriceHash===priceBasis;
   const unitPrice=override?prior?.unitPrice??'':m.unitPrice??'';
   if(override&&old?.price_sources[id])prices[id]=old.price_sources[id]!;
   else if(unitPrice!==''&&unit)prices[id]=same&&oldBasis===priceBasis&&prior?.unitPrice===unitPrice&&old?.price_sources[id]?old.price_sources[id]!:{actorId:saved.revision?.updated_by??saved.updated_by??source.created_by,role:'development_document',version:saved.version,recordedAt:at};

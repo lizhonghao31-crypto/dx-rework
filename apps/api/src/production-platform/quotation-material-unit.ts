@@ -27,10 +27,10 @@ export function quotationMaterialPriceBasis(material:DevelopmentMaterial,unit:st
 // An unchanged document must still read its original price (including a
 // legitimate role correction). Only the exact source can vouch for an old hash.
 export function effectiveMaterialPriceBasis(material:DevelopmentMaterial,unit:string,
- prior:DevelopmentMaterial|undefined,stored:string|undefined){
+ prior?:{material:DevelopmentMaterial;unit:string;priceBasis:string|undefined}){
  const current=quotationMaterialPriceBasis(material,unit);
- if(prior&&stored===legacyPriceBasis(material,unit)&&quotationMaterialPriceBasis(prior,unit)===current)return stored;
- return current;
+ if(!prior||prior.unit!==unit||prior.priceBasis!==legacyPriceBasis(material,unit))return current;
+ return quotationMaterialPriceBasis(prior.material,prior.unit)===current?prior.priceBasis:current;
 }
 export function quotationMaterialConsumptionBasis(material:DevelopmentMaterial,unit:string,commercialFingerprint:string,technicalAssigneeId:string|null){
  return digest([material.materialId,material.name,material.specification,unit,commercialFingerprint,technicalAssigneeId]);

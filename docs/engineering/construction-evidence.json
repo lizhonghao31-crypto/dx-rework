@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "01f43a469e456e41ae89c9027656df2fbb7a0bc5",
-  "sourceFingerprint": "76833c784a01ef4479ed69e21d2308844f3cc5872c4a8d776fa845d1cead2546",
+  "sourceFingerprint": "d04baf0e4bfef0bb103b2f0f963220f76b60fa413c55527aa59ee454253610d2",
   "risk": "full",
   "checks": [
     {
@@ -9,21 +9,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts -t S02\\ \\|supplements\\ a\\ published\\ material\\ unit\\|explains\\ a\\ current\\ published\\ unit\\ mismatch --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s02/oldbasis.json",
-      "testedHead": "6679b06dde3b82a2edbfbf3658c31c9f23fa55b6",
-      "sourceFingerprint": "76833c784a01ef4479ed69e21d2308844f3cc5872c4a8d776fa845d1cead2546",
+      "testedHead": "f07c20362225c219f25ac535d1083d50733b6c88",
+      "sourceFingerprint": "d04baf0e4bfef0bb103b2f0f963220f76b60fa413c55527aa59ee454253610d2",
       "cwd": "/workspace/v2/s02/src",
-      "startedAt": "2026-12-19T21:43:40.949Z",
-      "endedAt": "2026-12-19T21:44:20.870Z",
+      "startedAt": "2026-12-19T21:53:20.410Z",
+      "endedAt": "2026-12-19T21:54:00.586Z",
       "exitCode": 0,
       "passed": 8,
       "failed": 0,
       "skipped": 17,
       "log": "/workspace/v2/s02/oldbasis.log",
-      "logSha256": "3dc28838febbfc30cda46baa71fa804c250d35aedb6391e50f71ec7a4b023ab4",
+      "logSha256": "975cd2e4634cd73405644e4c24dd29d94b17e1b57d8918cab52d0868f4e565a0",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "d8f77b52a9bc1d71b735087fce207b1304983b86fbd7698f0595c49d5188d38b"
+          "sha256": "fa13506a8f0330163b7c91440fe7f4c721c1d79f1ab1aecc450ef9d738325f49"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。旧材料按原单位订价、真实换单位及换供应商、失效价和原客户确认。"

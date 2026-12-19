@@ -3,7 +3,7 @@ import {developmentCraftCompletionBasis,pricedCraftWorkAtStep} from './developme
 import {secondaryCraftExecutionStep,secondaryCraftReworkExecutionStep} from './secondary-craft-order-history.js';
 import {assertWholeOrderActive,wholeOrderActiveSql,wholeSourceActive} from './whole-order-visibility.js';
 import {DigitalBudgetService} from './budget-service.js';
-import {quotationMaterialConsumptionBasis,quotationMaterialUnitBasis,quotationMaterialPriceBasis} from './quotation-material-unit.js';
+import {quotationMaterialConsumptionBasis,quotationMaterialUnitBasis,effectiveMaterialPriceBasis} from './quotation-material-unit.js';
 import {isDeepStrictEqual} from 'node:util';
 import {applyQuotationBasis,assembleQuotation,planQuotationBasis,quotationComplete,type AssembledQuotation} from './quotation-assembly.js';
 import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
@@ -532,7 +532,7 @@ export class DigitalQuotationService{
     assembly={...assembly!,materialPricingUnits};
     // requireCurrentBasis verified this exact assembly. Resending its unit
     // must keep the identity the reader uses for a legacy price override.
-    if(unitChanged||!priceBasis)priceBasis=quotationMaterialPriceBasis(material!,unit);
+    priceBasis=effectiveMaterialPriceBasis(material!,unit,{material:material!,unit:row.unit,priceBasis});
     // Only this command's explicitly authorized quantity may bind to the new
     // unit. A unit-only correction still invalidates the old quantity basis.
     if(unitChanged&&(input.consumption!==undefined||input.artifactConsumption))assembly.rows={...assembly.rows,[rowId]:{...component!,basis:quotationMaterialConsumptionBasis(material!,unit,technicalDocumentFingerprint({...c.sourceDocument!.document,craft:'无',washing:'免洗'}),a.technicalAssigneeId)}};

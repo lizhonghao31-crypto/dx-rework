@@ -1,3 +1,4 @@
+import {effectiveMaterialPriceBasis,quotationMaterialPriceBasis} from '../../apps/api/src/production-platform/quotation-material-unit.js';
 import {initialDevelopmentDocument} from '../../apps/web/src/digital-development-editing.js';
 import {createHash,randomUUID} from 'node:crypto';
 import {join} from 'node:path';
@@ -153,6 +154,10 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   await x.quotes.refreshBasis(x.designer,x.resource,x.initial.quoteId,randomUUID());
   const before=await x.stored();
   expect(before.assembly.rows[id].priceBasis).toBe(legacy);
+  const original=DevelopmentDocumentSchema.parse({...source.document,materials:[material]}).materials[0]!;
+  const prior={material:original,unit:'米',priceBasis:before.assembly.rows[id].priceBasis};
+  expect(effectiveMaterialPriceBasis(original,'米',prior)).toBe(legacy);
+  expect(effectiveMaterialPriceBasis(original,'码',prior)).toBe(quotationMaterialPriceBasis(original,'码'));
   const tab=await h.open(h.f.root.actorId,1165,{},x.pagePath);
   try{
    const posted=await tab.page.request.post(x.api+'/rows/'+id,{headers:{'idempotency-key':randomUUID()},
