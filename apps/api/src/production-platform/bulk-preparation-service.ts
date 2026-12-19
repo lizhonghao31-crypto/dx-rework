@@ -32,7 +32,7 @@ import {journeyTaskSummaries} from './journey-task-summary.js';
 import {readJourneySelectionAccess} from './journey-selection-access.js';
 import {readJourneyCandidateCohort} from './journey-snapshot-reads.js';
 import {readWarehouseInstructionDemands} from './warehouse-instruction-demand.js';
-import {materialIssueOptions,freezeMaterialIssueBasis,originalMaterialIssueHistory,readMaterialIssueDestination} from './warehouse-material-issue.js';
+import {materialIssueSummary,materialIssueOptions,freezeMaterialIssueBasis,originalMaterialIssueHistory,readMaterialIssueDestination} from './warehouse-material-issue.js';
 import {warehouseIssueFits} from './warehouse-issue-allocation.js';
 import {readWarehouseFabricInspection,warehouseFabricReportLots,warehouseFabricScopesCovered} from './warehouse-fabric-report-lots.js';
 import type {BusinessTime} from '@dx-rework/domain/business-clock';
@@ -211,8 +211,8 @@ export class BulkPreparationService {
    .map(row=>({id:row.id,name:row.name,specification:row.remarks,materialColor:[...new Set(Object.values(row.colors))].join('、'),group:row.part,kind:'fabric' as const,
     issueOptions:options?.get(row.id)?.map(value=>value.option)??[]}));
   const materials={canDispatch:materialCanDispatch,supplierId:g.approval?.supplier_id??null,supplierName:g.approval?.supplier_name_snapshot??null,instructionVersion:g.instruction?.version??null,items:[...fabricItems,...currentAccessories.map(m=>({id:m.id,name:m.name,specification:m.specification,materialColor:m.materialColor,group:m.group,
-   ...(active?.demand.tracked.includes(m.id)?{issueOptions:options?.get(m.id)?.map(value=>value.option)??[]}:{}),
-  }))],history:materialHistory.map(e=>({eventId:e.event_id,occurredAt:new Date(e.occurred_at).toISOString(),operatorName:e.display_name,note:e.payload.note,items:e.payload.items.map(({materialId,name,quantity,unit})=>({materialId,name,quantity,unit}))}))};
+   ...(readiness?{issueOptions:options?.get(m.id)?.map(value=>value.option)??[]}:{}),
+  }))],history:materialHistory.map(e=>({eventId:e.event_id,occurredAt:new Date(e.occurred_at).toISOString(),operatorName:e.display_name,...materialIssueSummary(e.payload)}))};
   const uncutLines=cuttingRows.filter(r=>r.actualCutCount===null).map(r=>r.lineId as string);const physicalCuttingReasons=uncutLines.length?[...(g.fabric?.warehouseInspection?.writePaused?[g.fabric.warehouseInspection.writePaused]:[]),...(await styleLabelCuttingReason(db,id,uncutLines)?[await styleLabelCuttingReason(db,id,uncutLines) as string]:[]),...await preparationTestReasons(db,id)]:[];
   return {publishedBasis,physicalCuttingReasons,...(readiness?{readiness}:{}),materials,...(g.fabric?{fabric:g.fabric}:{}),canReportFabric,canDecideFabric,reference,cutting:{mode:g.approval?.cutting_process??null,completed:cuttingRows.length>0&&cuttingRows.every(r=>r.actualCutCount!==null),lines:cuttingRows.map(r=>({...r,actualCutCount:r.actualCutCount===null?null:Number(r.actualCutCount),pieceCount:r.pieceCount===null?null:Number(r.pieceCount)})) as BulkPreparationSheet['cutting']['lines']},orderId:id,instructionVersion:g.instruction?.version??null,sourceRound:g.source?.round_number??null,adoptedRound:g.instruction?.source_round??null,customerConfirmed:g.customerConfirmed,ownerApproved:g.ownerApproved,instructionValid:g.instructionValid,reasons:g.reasons,preparationId:prep?.preparation_id??null,preshrink:(await readBulkPreshrinkRequirement(db,prep,g.instruction?.document)).requirement,
    dispatch:{version:row?.version??0,patternWorkerId:dispatchPerson(row?.pattern_worker_id),warehouseWorkerId:dispatchPerson(row?.warehouse_worker_id),cuttingWorkerId:dispatchPerson(row?.cutting_worker_id)},canDispatchPattern,canDispatchWarehouse,
@@ -354,7 +354,8 @@ export class BulkPreparationService {
    if(!g.instructionValid||g.instruction?.version!==input.instructionVersion||!g.approval||g.approval.supplier_id!==input.supplierId)fail('制单或批准加工厂已变化，请刷新本单材料信息');
    if(Date.parse(input.occurredAt)>businessNow().getTime()||Date.parse(input.occurredAt)<new Date(g.instruction.published_at).getTime())fail('实际发出时间不能在未来或早于本版制单发布');
    if(new Set(input.items.map(i=>i.materialId)).size!==input.items.length)fail('本次辅料不可重复');
-   const active=(await preparationAdoption(db,{kind:'order',id}))?(await readWarehouseInstructionDemands(db,[id])).get(id):undefined;
+   const adopted=await preparationAdoption(db,{kind:'order',id});
+   const active=adopted?(await readWarehouseInstructionDemands(db,[id])).get(id):undefined;
    const hasScopedItems=input.items.some(item=>active?.demand.tracked.includes(item.materialId));
    if(hasScopedItems&&!g.ownerApproved)fail('当前加工厂审批已失效，请核对');
    if(g.fabric?.warehouseInspection?.writePaused&&input.items.some(item=>
@@ -370,6 +371,7 @@ export class BulkPreparationService {
     const material=accessory??fabric;
     if(!material||accessory&&fabric)fail('面辅料必须来自本单当前制单，面料须引用当前已有效验布的实际批次');
     const requiresBasis=active?.demand.tracked.includes(item.materialId);
+    if(adopted&&!requiresBasis)fail('此项缺少已采用的物料来源和收料批次，不能直接发料');
     if(!requiresBasis){if(item.scope)fail('原授权物料批次和采用依据已变化，请刷新');return {...item,name:material.name};}
     const allocation=item.scope;
     if(!allocation)return fail('请选择本项当前实际收料批次，不能按采购数直接发料');

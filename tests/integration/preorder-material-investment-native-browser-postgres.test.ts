@@ -439,9 +439,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const fabricId=randomUUID(),revisedFabricId=randomUUID(),secondFabricId=randomUUID();
   const document={...initialInstruction(),secondaryCraft:'无' as const,preshrink:'无需预缩' as const,
    fabrics:[{id:fabricId,name:'TEST 原制单面料',part:'本身',colors:{},remarks:''}]};
-  const save=async(value:typeof document)=>h.f.runtime.run(scene,merch,async()=>{
+  const save=async(value:typeof document)=>h.f.runtime.run(scene,root,async()=>{
    const current=await instruction.read(merch,orderId);
-   return (await instruction.save(merch,orderId,{expectedVersion:current.version,orderVersion:current.currentOrderVersion,document:value},randomUUID())).version;
+   return (await instruction.save(root,orderId,{expectedVersion:current.version,orderVersion:current.currentOrderVersion,document:value},randomUUID())).version;
   });
   const originalVersion=await save(document);
   const original=await h.f.runtime.run(scene,root,async()=>{

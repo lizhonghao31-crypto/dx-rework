@@ -32,7 +32,7 @@ export async function prepareRewashSettings(f:Awaited<ReturnType<typeof business
   await settings.save(f.root,{expectedVersion:current.version,values:prepareTimeFrameworkConfiguration(values)},randomUUID());
 
 }
-type NativeProductionOptions={poCount?:number;commonCustomerDate?:string;cuttingProcess?:'in_house'|'outsourced';preshrink?:'需要预缩'|'无需预缩'};
+type NativeProductionOptions={workbookLayout?:boolean;poCount?:number;commonCustomerDate?:string;cuttingProcess?:'in_house'|'outsourced';preshrink?:'需要预缩'|'无需预缩'};
 export async function admittedFrameworkProductionFixture(f:Awaited<ReturnType<typeof businessAnchorFixture>>,options?:NativeProductionOptions){
  return admittedProductionFixture(f,true,options);
 }
@@ -54,7 +54,7 @@ export async function admittedProductionFixture(f:Awaited<ReturnType<typeof busi
  });
 }
 /** Real admission with the original development work still waiting for material verification. */
-export async function admittedOrderFixture(f:Awaited<ReturnType<typeof businessAnchorFixture>>,options?:Pick<NativeProductionOptions,'poCount'|'commonCustomerDate'>&{startAt?:string}){
+export async function admittedOrderFixture(f:Awaited<ReturnType<typeof businessAnchorFixture>>,options?:Pick<NativeProductionOptions,'poCount'|'commonCustomerDate'|'workbookLayout'>&{startAt?:string}){
  const scene=await f.scene(options?.startAt??'2026-11-17T08:00:00.000Z');
  const native=new PatternRoomOrderService(f.db,new TodoProjectionService(new TodoService(f.db)),{ordersEnabled:true});
  const requests=new OrderTimeRequestService(f.db,orderTimeNativeExecutor(f.db,true,native)),washing=new BulkWashingService(f.db),repo=new OrderTimePlanRepository(f.db);
@@ -66,10 +66,13 @@ export async function admittedOrderFixture(f:Awaited<ReturnType<typeof businessA
    const style='TEST-REWASH-PLAN-'+randomUUID(),source=await identity.createSource(f.root,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
    const ordering=InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:'2026-11-17',contractDeliveryDate:'2027-03-01',requiresColorMatching:false,salesYear:2027,salesSeries:'P03',
     lines:Array.from({length:options?.poCount??1},(_,index)=>({formalPoNo:style+(options?.poCount&&options.poCount>1?'-'+(index+1):''),color:index?'白':'黑',deliveryDate:null,customerDeliveryDate:options?.commonCustomerDate??(index?'2027-03-03':'2027-03-01'),sizes:[{size:'M',quantity:'2'}]}))});
-   const developmentDocument=DevelopmentDocumentSchema.parse({documentFormatVersion:2,sizeQuantities:[1],template:'上衣',quantity:1,sampleSize:'M',orderDate:null,returnDate:'2027-03-01',unit:'cm',sizes:['M'],measurements:[{name:'胸围',values:['50']}],
+   const developmentDocument=DevelopmentDocumentSchema.parse({documentFormatVersion:2,sizeQuantities:[1],template:'上衣',quantity:1,sampleSize:'M',orderDate:null,returnDate:'2027-03-01',unit:'cm',sizes:['M'],measurements:[{name:'胸围',values:['50']},...(options?.workbookLayout?[{name:'TEST 胸围',values:['52']}]:[])],
     interlining:'',placketInterlining:'',sewingThread:'',buttonholeThread:'',stitchDensity:'',washingIroning:'',packaging:'',formalSizes:'',casualSizes:'',mainLabel:false,mainLabelMethod:'',sizeLabel:false,careLabel:false,instructions:'TEST original admitted washing order',craft:'无',washing:'免洗',
     productionPlanning:{craftSteps:[],preshrink:false},customerOrderDraft:{withOrder:true,stage:'formal',order:ordering},
-    materials:[{materialId:randomUUID(),category:'主布',label:'主布',supplier:'TEST',name:'TEST真实主布',width:'150',weight:'200',composition:'棉',consumption:'1',color:'黑',specification:'TEST',quantity:'1',requiredThisRound:true,available:true,expectedDate:null,pricingUnit:'米',unitPrice:'20'}],
+    materials:[{materialId:randomUUID(),category:'主布',label:'主布',supplier:'TEST',name:'TEST真实主布',width:'150',weight:'200',composition:'棉',consumption:'1',color:'黑',specification:'TEST',quantity:'1',requiredThisRound:true,available:true,expectedDate:null,pricingUnit:'米',unitPrice:'20'},...(options?.workbookLayout?[
+     ...['TEST A','TEST B','TEST X'].map(name=>({materialId:randomUUID(),category:'配布',label:name,supplier:'TEST',name,width:'150',weight:'200',composition:'棉',consumption:'1',color:'TEST 红',specification:'TEST',quantity:'1',requiredThisRound:true,available:true,expectedDate:null,pricingUnit:'米',unitPrice:'1'})),
+     {materialId:randomUUID(),category:'辅料',label:'吊牌',supplier:'TEST',name:'TEST 吊牌',width:'',weight:'',composition:'',consumption:'1',color:'白',specification:'TEST',quantity:'2',requiredThisRound:true,available:true,expectedDate:null,pricingUnit:'个',unitPrice:'1'}
+    ]:[])],
     files:[{attachmentId:await f.image(f.root),kind:'款图'}]});
    const sourceDraft=await forms.save(f.root,source.sourceId,{expectedVersion:0,document:developmentDocument},randomUUID());
    const price=(await f.db.query("SELECT price_id,version FROM pattern_room_prices WHERE kind='category' AND enabled ORDER BY price_id LIMIT 1")).rows[0]!;

@@ -107,10 +107,10 @@ export function Pictures({doc,edit,disabled,readonly,url,upload,position,label,k
  </div>;
 }
 type TargetProps={position:string;label:string;kind?:Picture['kind']|undefined};
-export function RowButtons({index,count,disabled,move,remove}:{index:number;count:number;disabled:boolean;move:(by:number)=>void;remove:()=>void}){
+export function RowButtons({index,count,disabled,move,remove}:{index:number;count:number;disabled:boolean;move:(by:number)=>void;remove:(()=>void)|undefined}){
  return <div className="factory-actions">
   <button type="button" disabled={disabled||!index} aria-label="上移" onClick={()=>move(-1)}>↑</button>
   <button type="button" disabled={disabled||index+1===count} aria-label="下移" onClick={()=>move(1)}>↓</button>
-  <Button type="button" variant="secondary" disabled={disabled} onClick={remove}>删除</Button>
+  {remove&&<Button type="button" variant="secondary" disabled={disabled} onClick={remove}>删除</Button>}
  </div>;
 }

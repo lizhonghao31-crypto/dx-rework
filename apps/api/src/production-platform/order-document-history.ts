@@ -1,3 +1,4 @@
+import {materialIssueSummary} from './warehouse-material-issue.js';
 import type {Pool} from 'pg';
 import type {TrustedActorContext} from '../tools/repositories.js';
 import {ApplicationError} from '../platform/errors.js';
@@ -21,7 +22,7 @@ export async function orderDocumentHistory(pool:Pool,actor:TrustedActorContext,o
   if(eventId&&found.length!==1)throw new ApplicationError('NOT_FOUND','找不到本单所选历史记录',404);
   const page=found.slice(0,20),items=page.map(r=>({
    eventId:r.event_id,kind:r.event_kind,
-   payload:r.event_kind==='bulk_materials_dispatched'?{note:r.payload.note,items:r.payload.items}:r.payload,
+   payload:r.event_kind==='bulk_materials_dispatched'?materialIssueSummary(r.payload):r.payload,
    occurredAt:r.occurred_at?new Date(r.occurred_at).toISOString():null,recordedAt:new Date(r.recorded_at).toISOString(),operatorName:r.display_name??null,
   }));
   await db.query('COMMIT');return {orderId,family,items,nextBeforeId:found.length>20?page.at(-1)!.event_id:null};

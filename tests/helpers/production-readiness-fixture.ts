@@ -35,7 +35,11 @@ export async function productionReadinessFixture(db:Pool,root:TrustedActorContex
  let quantities:Awaited<ReturnType<typeof readQuantities>>|undefined;
  for(const kind of ['style_label_ready','accessories_ready'] as const){if(kind==='accessories_ready'&&options?.leaveAccessoriesForReceipt)continue;const latest=await service.read(root,{kind:'order',id:orderId});if(latest.facts.some(f=>f.kind===kind&&f.state==='ready'))continue;
   quantities??=await readQuantities();
-  await service.record(warehouse,{kind:'order',id:orderId},{kind,scopeRef:'whole',expectedVersion:0,state:'ready',occurredAt:businessNow().toISOString(),note:'TEST physical material prerequisite',quantities,evidenceIds:[],sourceDocumentVersion:null,recipientId:null},randomUUID());}
+  // A label is a separate physical item. Attribute it to its own row so
+  // the later original button/zip receipt is never an ambiguous duplicate.
+  const label=sheet.document!.materials.find(m=>m.category==='辅料'&&m.name==='TEST款号唛');
+  const actual=kind==='accessories_ready'&&label?quantities.map(q=>({...q,materialId:label.materialId})):quantities;
+  await service.record(warehouse,{kind:'order',id:orderId},{kind,scopeRef:'whole',expectedVersion:0,state:'ready',occurredAt:businessNow().toISOString(),note:'TEST physical material prerequisite',quantities:actual,evidenceIds:[],sourceDocumentVersion:null,recipientId:null},randomUUID());}
  return service.read(root,{kind:'order',id:orderId});
 }
 export async function completeBulkRangeFixture(db:Pool,actor:TrustedActorContext,orderId:string,preparationId:string,kind:'纸样完成'|'唛架完成'|'预缩完成'){
@@ -54,4 +58,28 @@ export async function physicalCuttingLabelsFixture(db:Pool,root:TrustedActorCont
  if(!state.enrolled)return;
  const prior=state.facts.find(f=>f.kind==='style_label_ready'&&f.scopeRef==='whole'),ids=new Set(lines.map(l=>l.line_id));
  await service.record(root,resource,{kind:'style_label_ready',scopeRef:'whole',expectedVersion:prior?.version??0,state:'ready',occurredAt:businessNow().toISOString(),note:'TEST explicit physical label prerequisite for the actual count requested by this cutting case; order quantity is unchanged',quantities:[...(prior?.quantities.filter(q=>!ids.has(q.lineId))??[]),...lines.map(l=>({lineId:l.line_id,materialId:null,name:'TEST款号唛',quantity,unit:'枚'}))],evidenceIds:[],sourceDocumentVersion:null,recipientId:null},randomUUID());
+}
+
+/** Buy and receive the real original accessory before dispatch. The issue
+ * references the recorded batch, never an invented stock quantity. */
+export async function accessoryReceiptFixture(db:Pool,root:TrustedActorContext,orderId:string,warehouse:TrustedActorContext,unit:string,quantity:number){
+ const service=new ProductionReadinessService(db),resource={kind:'order' as const,id:orderId};
+ const state=await service.read(root,resource);
+ const original=await new DigitalDevelopmentService(db,true).read(root,state.sourceId!);
+ const accessory=original.document!.materials.find(row=>row.category==='辅料')!;
+ const now=businessNow().toISOString();
+ const recipient=(await db.query('SELECT primary_merchandiser_id FROM digital_production_orders WHERE production_order_id=$1',[orderId])).rows[0].primary_merchandiser_id;
+ await service.record(root,resource,{kind:'design_handover',scopeRef:'whole',expectedVersion:0,state:'ready',occurredAt:now,
+  note:'TEST actual material handover',quantities:[],evidenceIds:[],sourceDocumentVersion:original.version,recipientId:recipient},randomUUID());
+ await service.record(root,resource,{kind:'material_investment',scopeRef:'whole',expectedVersion:0,state:'partial',
+  occurredAt:now,note:'TEST original accessory purchase',quantities:[{lineId:null,materialId:accessory.materialId,name:accessory.name,quantity,unit}],
+  evidenceIds:[],sourceDocumentVersion:null,recipientId:null},randomUUID());
+ const work=(await service.warehouseReceiptWork(warehouse,resource)).find(row=>row.materialId===accessory.materialId);
+ if(!work)throw Error('TEST missing original accessory receipt work');
+ const saved=await service.recordWarehouseReceiptBatch(warehouse,resource,{kind:work.kind,scopeRef:work.scopeRef,materialId:work.materialId,
+  lineId:work.lineId,unit,supplierId:work.basis.supplierId,investment:work.purchase.original,materialFingerprint:work.basis.adoptedRef,
+  expectedReceiptVersion:0,quantity:String(quantity),occurredAt:now,note:'TEST physical accessory receipt',evidenceIds:[]},randomUUID());
+ const lot=saved.history.find(row=>row.warehouseReceipt?.materialId===accessory.materialId&&row.valid);
+ if(!lot)throw Error('TEST expected valid original accessory lot');
+ return (amount:number)=>({scopeRef:work.scopeRef,lineId:work.lineId,allocations:[{receipt:{recordId:lot.recordId,version:lot.version},quantity:String(amount)}]});
 }

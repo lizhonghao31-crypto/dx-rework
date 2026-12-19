@@ -5215,7 +5215,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      primaryMerchandiserId:merch.actorId,lines:[{formalPoNo:po,color:'黑',customerDeliveryDate:delivery,sizes:[{size:'M',quantity:2}]}]}),randomUUID());
     const orderId=order.productionOrderId,resource={kind:'order' as const,id:orderId};
     const initial=await instructions.read(merch,orderId);
-    const saved=await instructions.save(merch,orderId,{expectedVersion:initial.version,orderVersion:initial.currentOrderVersion,
+    const saved=await instructions.save(root,orderId,{expectedVersion:initial.version,orderVersion:initial.currentOrderVersion,
      document:{...initialInstruction(),secondaryCraft:'无',preshrink:'无需预缩',
       fabrics:[{id:materialId,name:'TEST 原 PO 主布',part:'本身',colors:{},remarks:''}]}},randomUUID());
     const common={scopeRef:'whole',expectedVersion:0,state:'ready' as const,occurredAt:now,sourceDocumentVersion:null,recipientId:null,evidenceIds:[]};
@@ -5303,7 +5303,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const resource={kind:'order' as const,id:orderId};
    const handoff=await h.f.runtime.run(scene,root,async()=>{
     const initial=await instructions.read(merch!,orderId);
-    const saved=await instructions.save(merch!,orderId,{expectedVersion:initial.version,orderVersion:initial.currentOrderVersion,
+    const saved=await instructions.save(root,orderId,{expectedVersion:initial.version,orderVersion:initial.currentOrderVersion,
      document:{...initialInstruction(),secondaryCraft:'无',preshrink:'无需预缩',
       fabrics:[{id:materialId,name:'TEST 104 米实收',part:'本身',colors:{},remarks:''}]}},randomUUID());
     const common={scopeRef:'whole',expectedVersion:0,state:'ready' as const,occurredAt:first,sourceDocumentVersion:null,
@@ -5466,7 +5466,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const material=(id:string,name:string)=>({id,name,part:'本身',colors:{},remarks:''});
    const {attachmentId,targetNote,initialReceiptVersions,scope}=await h.f.runtime.run(scene,root,async()=>{
     const initial=await instructions.read(merch!,orderId);
-    const saved=await instructions.save(merch!,orderId,{expectedVersion:initial.version,orderVersion:initial.currentOrderVersion,
+    const saved=await instructions.save(root,orderId,{expectedVersion:initial.version,orderVersion:initial.currentOrderVersion,
      document:{...initialInstruction(),secondaryCraft:'无',preshrink:'无需预缩',fabrics:[material(materialId,originalName),material(otherMaterialId,otherName)]}},randomUUID());
     const common={scopeRef:'whole',expectedVersion:0,state:'ready' as const,occurredAt:when,sourceDocumentVersion:null,recipientId:null,evidenceIds:[]};
     const handover=await readiness.record(root,resource,{...common,kind:'design_handover',orderInstructionVersion:saved.version,

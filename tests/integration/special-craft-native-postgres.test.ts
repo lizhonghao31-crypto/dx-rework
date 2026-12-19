@@ -395,6 +395,15 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const published=await instructions.publish(f.root,order.productionOrderId,{expectedVersion:instruction.version,orderVersion:instruction.currentOrderVersion,expectedReadinessRevision:readyBasis.revision},randomUUID());
   expect(published.publishedVersion).toBe(instruction.version);
   expect(published.document.craftSteps?.[0]?.specialCraft).toEqual(first);
+  const merch=f.people.merchandiser!;
+  const original=await instructions.read(merch,order.productionOrderId);
+  const annotation=await instructions.save(merch,order.productionOrderId,{expectedVersion:original.version,
+   orderVersion:original.currentOrderVersion,sourceRound:original.sourceRound!,document:{...original.document,remarks:'TEST 仅增加出货说明'}},randomUUID());
+  expect(annotation.sourceComparison).toBeUndefined();
+  expect(annotation.document.craftSteps).toEqual(published.document.craftSteps);
+  await expect(instructions.save(merch,order.productionOrderId,{expectedVersion:annotation.version,orderVersion:annotation.currentOrderVersion,
+   sourceRound:1,document:{...annotation.document,craftSteps:steps}},randomUUID())).rejects.toMatchObject({code:'INSTRUCTION_CONFLICT'});
+
 
   // The two exact adopted craft steps keep the development decisions. A
   // genuinely new step is still separately assigned and quoted on bulk.
