@@ -82,10 +82,11 @@ export async function assertCurrentWorkbenchTechnicalUse(db:PoolClient,quote:Ass
 
 // A retired pricing task cannot be resubmitted. Keep the original audit
 // record, but only evaluate fields that can still be reviewed on this draft.
-export function isDevelopmentMaterialPrice(quote:AssembledQuotation,rowId:string,field:QuotationReviewField){
+export function isDevelopmentMaterialPrice(quote:Pick<AssembledQuotation,'assembly'>,rowId:string,field:QuotationReviewField){
   return field==='unitPrice'&&quote.assembly?.rows[rowId]?.kind==='material';
 }
-async function currentReviews(db:ReadDatabase,quote:AssembledQuotation,round:number|null){
+export async function currentQuotationReviews(db:ReadDatabase,
+  quote:Pick<AssembledQuotation,'quote_id'|'document'|'assembly'>,round:number|null){
   if(round===null)return [];
   const {rows:reviews}=await db.query<LineReview>(`SELECT review_id,row_id,field,reason,return_field_version,resubmit_field_version
     FROM digital_quotation_line_reviews WHERE quote_id=$1 AND round_number=$2 AND resolve_at IS NULL
@@ -96,7 +97,7 @@ async function currentReviews(db:ReadDatabase,quote:AssembledQuotation,round:num
 
 export async function readWorkbenchQuotation(db:ReadDatabase,quote:AssembledQuotation,resource:QuotationResource,actorId:string,customerCode?:string|null){
   const round=roundFor(quote);
-  const reviews=await currentReviews(db,quote,round);
+  const reviews=await currentQuotationReviews(db,quote,round);
   const {rows:[draft]}=await db.query<{quote_version:number;pricing:{input:unknown;record?:{confirmedAt:string;evidenceNote:string}}}>(
     'SELECT quote_version,pricing FROM digital_quotation_pricing_drafts WHERE quote_id=$1 AND actor_id=$2',[quote.quote_id,actorId]);
   const audited=costRows(quote);
@@ -155,7 +156,7 @@ export async function readWorkbenchQuotation(db:ReadDatabase,quote:AssembledQuot
 }
 
 export async function assertNoOpenQuotationReviews(db:PoolClient,quote:AssembledQuotation){
- if((await currentReviews(db,quote,roundFor(quote))).length)conflict('请完成本报价当前项目的退回处理后再确认');
+ if((await currentQuotationReviews(db,quote,roundFor(quote))).length)conflict('请完成本报价当前项目的退回处理后再确认');
 }
 
 export async function persistWorkbenchPricing(db:PoolClient,quote:AssembledQuotation,actorId:string,input:QuotationPricingInput,record?:{confirmedAt:string;evidenceNote:string}){
