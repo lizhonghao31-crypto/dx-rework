@@ -58,14 +58,11 @@ export async function preparationMaterialsTodos(db:DB,actor:TrustedActorContext,
  return result;
 }
 
-/** Current native handover recipients and formal primary merchandisers see the
- * same unfinished purchase obligation, keeping its handover ID on conversion. */
-export async function materialInvestmentTodos(db:DB,actor:TrustedActorContext,projection?:TodoProjection,
- notice?:(reminder:{key:string;todoId:string;title:string;route:TodoResponse['route']})=>void,
- observation?:{database:Pool;transaction?:PoolClient;scan?:true}):Promise<TodoResponse[]>{
+async function authorizedInvestmentRows(db:DB,actor:TrustedActorContext,completed:boolean,projection?:TodoProjection,
+ observation?:{database:Pool;transaction?:PoolClient;scan?:true}){
  if(!actor.actorRoles.includes('order_merchandiser')||!await preparationAvailable(db)||!await new DigitalProductionAccessPolicy(db).activeRole(actor.actorId,'order_merchandiser'))return [];
  const tables=await developmentReadTables(db);
- const workbench=projection?.merchandiserSelection===true;
+ const workbench=completed||projection?.merchandiserSelection===true;
  type Candidate={sourceId:string|null;orderId:string|null;styleNo:string;sourceCustomer:string|null;preorder:unknown;handoverId:string;handoverVersion:number;occurredAt:Date;handover:PreparationMaterialFact;
   documentVersion:number|null;roundNumber:number;materials:DevelopmentMaterial[]|null;instruction:InstructionDocument|null;instructionVersion:number|null;orderHandover:boolean;investment:PreparationMaterialFact|null};
  const preorderJoin=await convertedPreorderJoinSql(db,'res.source_id','pre');
@@ -86,7 +83,7 @@ export async function materialInvestmentTodos(db:DB,actor:TrustedActorContext,pr
   coalesce(r.document_version,d.version) AS "documentVersion",coalesce(r.round_number,1) AS "roundNumber",j.version AS "instructionVersion",
   (h.resource_kind='order' AND h.body->>'sourceDocumentVersion' IS NULL) AS "orderHandover",
   ${currentDevelopmentMaterialsSql('coalesce(r.document,d.document)','pre.document')} AS materials,j.document AS instruction,
-  CASE WHEN i.record_id IS NOT NULL THEN i.body||jsonb_build_object('state',i.state,'recordId',i.record_id,'version',i.version,'scopeRef',i.scope_ref,
+  CASE WHEN i.record_id IS NOT NULL THEN i.body||jsonb_build_object('state',i.state,'recordId',i.record_id,'recordedBy',i.actor_id,'version',i.version,'scopeRef',i.scope_ref,
    'resource',jsonb_build_object('kind',i.resource_kind,'id',i.resource_id),'quantities',coalesce(i.body->'quantities','[]'::jsonb),
    'valid',NOT EXISTS(SELECT 1 FROM jsonb_array_elements_text(coalesce(i.body->'evidenceIds','[]'::jsonb)) f(id)
     WHERE NOT EXISTS(SELECT 1 FROM attachments a WHERE a.attachment_id::text=f.id AND a.status='ready'))) END AS investment
@@ -114,8 +111,6 @@ export async function materialInvestmentTodos(db:DB,actor:TrustedActorContext,pr
    AND (res.source_id IS NULL OR d.status='published' OR (d.status='draft' AND d.document->'customerOrderDraft'->>'stage'='preorder'
     AND d.document->'customerOrderDraft'->>'withOrder'='true'))`,
   [actor.actorId,projection?.todoId??null,workbench])).rows;
- const result:TodoResponse[]=[];
- const clock=observation?new ContextBusinessClock(observation.database,observation.transaction):null;
  const scoped=observation?.scan||acceptanceBusinessContext()||!observation;
  const eligible:Array<{row:Candidate;id:string}>=[];
  const proofs=await readPreorderApplicabilityProofs(db,[...new Set(rows.flatMap(row=>row.sourceId&&row.handover.investmentScopeBasis?.preorder&&
@@ -132,10 +127,34 @@ export async function materialInvestmentTodos(db:DB,actor:TrustedActorContext,pr
   const current=row.orderHandover
    ?row.handover.orderInstructionVersion===undefined||preparationHandoverCurrent(row.handover,instruction,'instruction')
    :preparationHandoverCurrent(row.handover,source);
-  if(!id||!current||preparationInvestmentComplete(row.handover,row.investment??undefined))continue;
+  if(!id||!current||preparationInvestmentComplete(row.handover,row.investment??undefined)!==completed)continue;
+  if(completed&&row.investment?.recordedBy!==actor.actorId)continue;
   if(scoped&&!await acceptanceIncludesNative(observation?.database??db,id,observation?.transaction))continue;
   eligible.push({row,id});
  }
+ return eligible;
+}
+
+// Completed work has no pending todo. Query the identical authorized head,
+// require the original operator, and return no reminder or write capability.
+export async function completedMaterialInvestments(db:PoolClient,actor:TrustedActorContext){
+ const rows=await authorizedInvestmentRows(db,actor,true);
+ return rows.map(({row,id})=>{
+  const preorder=row.preorder?InitialCustomerOrderDraftSchema.safeParse(row.preorder).data:undefined;
+  return {id,orderId:row.orderId,sourceId:row.sourceId,styleNo:row.styleNo,recordId:row.investment!.recordId,
+   customer:preorder?.customerCode.trim()||row.sourceCustomer,poNumbers:[...new Set(preorder?.lines.flatMap(line=>digitalFormalPoNo(line)??[])??[])]};
+ });
+}
+
+/** Current native handover recipients and formal primary merchandisers see the
+ * same unfinished purchase obligation, keeping its handover ID on conversion. */
+export async function materialInvestmentTodos(db:DB,actor:TrustedActorContext,projection?:TodoProjection,
+ notice?:(reminder:{key:string;todoId:string;title:string;route:TodoResponse['route']})=>void,
+ observation?:{database:Pool;transaction?:PoolClient;scan?:true}):Promise<TodoResponse[]>{
+ const eligible=await authorizedInvestmentRows(db,actor,false,projection,observation);
+ const result:TodoResponse[]=[];
+ const clock=observation?new ContextBusinessClock(observation.database,observation.transaction):null;
+ const workbench=projection?.merchandiserSelection===true;
  const plans=workbench?await new OrderTimePlanRepository(db).currentOrders(eligible.flatMap(({row})=>row.orderId&&row.handover.investmentScopeBasis?.fingerprint?[row.orderId]:[])):null;
  for(const {row,id} of eligible){
   const at=preparationIso(row.occurredAt)!,scopeFingerprint=row.handover.investmentScopeBasis?.fingerprint??null;

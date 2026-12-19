@@ -5,11 +5,12 @@ import {Link} from '@astryxdesign/core/Link';
 import {Selector} from '@astryxdesign/core/Selector';
 import {Table} from '@astryxdesign/core/Table';
 import {TextInput} from '@astryxdesign/core/TextInput';
-import {MerchandiserOrderResponseSchema,MerchandiserWorkActionFilterSchema,MerchandiserWorkKindSchema,MerchandiserWorkResponseSchema,type MerchandiserCraftCommunication,type MerchandiserOrderResponse,type MerchandiserWorkResponse} from '@dx-rework/contracts';
+import {MerchandiserOrderResponseSchema,MerchandiserWorkKindSchema,MerchandiserWorkResponseSchema,type MerchandiserCraftCommunication,type MerchandiserOrderResponse,type MerchandiserWorkResponse} from '@dx-rework/contracts';
 import {DigitalIdSchema} from '@dx-rework/contracts/digital-production';
 import type {OrderJourney} from '@dx-rework/contracts/digital-production-journey';
 import {todoDestination} from '@dx-rework/contracts/todo-destination';
 import {createWebUrls} from '../url-contract.js';
+import workbenchCss from './merchandiser-workbench.css?raw';
 import {designerAstryxCss} from './designer-astryx.js';
 import {digitalChildDetailHref} from './digital-detail-route.js';
 import {digitalRequest} from './digital-production-api.js';
@@ -40,7 +41,7 @@ export function MerchandiserWorkbench({search}:{search:string}){
   window.history.replaceState(window.history.state,'',merchandiserWorkbenchPath(updated,urls.base));setRoute(updated);
  },[]);
  if(!route)return <p role="alert">跟单工作区筛选不正确，请从原入口重新进入。</p>;
- return <div className="dx-designer-astryx" lang="zh-CN"><style>{designerAstryxCss}</style><h1>跟单工作区</h1>
+ return <div className="dx-designer-astryx merch-work" lang="zh-CN"><style>{designerAstryxCss+workbenchCss}</style><h1>跟单工作区</h1>
   {route.view==='orders'?<><Button label="返回跟单事项" variant="secondary" onClick={()=>change({...route,page:1,view:'work',documentOrder:undefined})}/>
    <OriginalMerchandiserOrders route={route} change={change}/></>:<CurrentMerchandiserActions route={route} change={change}/>}
  </div>;
@@ -85,11 +86,11 @@ function OriginalWorkSummary({action}:{action:OpenAction}){
  const journey=read&&read.id===originalId?read.journey:null,styleImage=journey?.styleImageUrl;
  const image=styleImage&&/^\/api\/digital-production\/(?:sources|orders)\/[0-9a-f-]{36}\/(?:development|instruction)\/attachments\/[0-9a-f-]{36}$/i.test(styleImage)?urls.pageUrl(styleImage):null;
  const po=journey?.lines.map(line=>line.po).filter((value):value is string=>Boolean(value))??row.poNumbers;
- return <section aria-label="本单摘要"><h2>本单摘要</h2>
+ return <section className="merch-head" aria-label="本单摘要"><h2>本单摘要</h2>
   {image&&<img alt="本单款图" src={image} width={96} height={96} style={{objectFit:'contain'}} loading="lazy"/>}
   <p>{row.orderNumber??row.styleNo??journey?.designStyleNo??'原订单编号待核'} <OrderRushBadge value={row.urgent}/></p>
   <p>{journey?.customer??row.customer??'客户待核'} · {row.originalOrderId?'已下单':journey?.orderId?'已下单':'按原资料类型办理'}</p>
-  <p>跟单 {journey?.merchandisers?.map(person=>person.name).join('、')||row.responsibleName||'待核'} · 工厂 {row.factory??'待核'}</p>
+  <p>跟单 {journey?.merchandisers?.map(person=>person.name).join('、')||row.responsibleName||'待核'} · 工厂 {row.factory??'—'}</p>
   <p>PO {po.join('、')||'待核'} · 原交期 {journey?.deliveryDate??'未登记'} · 原期限 {row.dueAt?new Date(row.dueAt).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'}):'未记录'}</p>
   {journey?.poDeliveryDates?.length?<ul aria-label="本单各 PO 原交期">{journey.poDeliveryDates.map(po=><li key={po.lineId}>
    {po.poNumber??'PO 待核'} · 客户交期 {po.customerDeliveryDate??'未登记'} · 加工厂交货 {po.factoryDeliveryDate??'未登记'}</li>)}</ul>:null}
@@ -176,36 +177,16 @@ function CurrentMerchandiserActions({route,change}:{route:MerchandiserWorkbenchR
  const open=(button:HTMLButtonElement,next:OpenAction)=>{returnFocus.current={button,scroll:window.scrollY};setAction(next);};
  const close=async()=>{for(const guard of guards.current)if(!await guard())return;setAction(null);};
  const saved=()=>setRetry(attempt=>attempt+1);
- return <>
-  {action&&<OriginalWorkSummary key={action.row.itemId} action={action}/>}
-  {action?.kind==='contract'&&<MerchandiserContractReturn key={`${action.caseId}:${action.documentId}`} caseId={action.caseId}
-   requestedDocumentId={action.documentId} onClose={()=>setAction(null)} onSaved={saved}/>}
-  {action?.kind==='investment'&&<DocumentGuardContext.Provider value={guards.current}><section aria-label="本单投面辅料">
-   <h2>本单投面辅料</h2><Button label="返回跟单列表" variant="secondary" onClick={()=>void close()}/>
-   <ProductionReadinessPanel key={`${action.resource.kind}:${action.resource.id}`} resource={action.resource} investmentOnly onChanged={saved}/>
-  </section></DocumentGuardContext.Provider>}
-  {action?.kind==='craft'&&<DocumentGuardContext.Provider value={guards.current}><section aria-label="本单工艺沟通">
-   <Button label="返回跟单列表" variant="secondary" onClick={()=>void close()}/>
-   <WorkbenchFactoryCommunicationPanel {...action.scope} onSaved={saved}/>
-  </section></DocumentGuardContext.Provider>}
-  <section ref={region} hidden={Boolean(action)} aria-label={states[route.state]}><h2 ref={listHeading} tabIndex={-1}>{states[route.state]}</h2>
-  <div className="pattern-actions">{exact&&!exact.craftOnly&&<Button label="查找原授权订单" variant="secondary" onClick={()=>change({...route,page:1,view:'orders'})}/>}
-   <TextInput label="搜索订单ID、PO、客户或工厂" value={search} onChange={setSearch}/>
-   <Selector label="办理状态" value={route.state} options={Object.entries(states).map(([value,label])=>({value,label}))}
-    onChange={value=>{const state=MerchandiserWorkActionFilterSchema.safeParse(value).data;if(state)change({...route,page:1,state});}}/>
-   <Selector label="业务类型" value={route.kind??'all'} options={[{value:'all',label:'全部业务'},...Object.entries(labels).map(([value,label])=>({value,label}))]}
-    onChange={value=>change({...route,page:1,kind:MerchandiserWorkKindSchema.safeParse(value).data})}/>
-  </div>
-  {error&&<p role="alert">{error} <Button label="重试读取" variant="secondary" onClick={()=>setRetry(value=>value+1)}/></p>}
-  {exact&&(exact.items.length===0?<p>没有符合当前授权及筛选的原跟单事项。</p>:<div className="development-table-scroll"><Table data={exact.items} idKey="itemId" density="balanced" columns={[
-   {key:'orderNumber',header:'订单ID / 原款号',renderCell:row=><>{row.orderNumber??row.styleNo??'待核'} <OrderRushBadge value={row.urgent}/></>},
-   {key:'customer',header:'客户 / PO',renderCell:row=><>{row.customer??'客户待核'}<small>{row.poNumbers.join('、')||'PO 待核'}</small></>},
-   {key:'factory',header:'加工厂',renderCell:row=>row.factory??'待核'},
-   {key:'title',header:'当前事项',renderCell:row=><>{row.title}<small>{labels[row.kind]}</small></>},
-   {key:'responsibleName',header:'负责人',renderCell:row=>row.responsibleName??'待核'},
-   {key:'dueAt',header:'原期限',renderCell:row=>row.dueAt?new Date(row.dueAt).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'}):'未记录'},
-   {key:'itemId',header:'操作',renderCell:row=>{
+ const [narrow,setNarrow]=useState(()=>typeof window!=='undefined'&&window.matchMedia('(max-width:760px)').matches);
+ useEffect(()=>{
+  const media=window.matchMedia('(max-width:760px)'),resize=()=>setNarrow(media.matches);
+  resize();media.addEventListener('change',resize);return ()=>media.removeEventListener('change',resize);
+ },[]);
+ const operation=(row:OriginalWorkRow)=>{
     const workRoute=row.route;
+    if(row.state==='completed'&&(workRoute.routeName==='digital_source_material_investment'||workRoute.routeName==='digital_order_material_investment')&&DigitalIdSchema.safeParse(workRoute.entityId).success)
+     return <Button label="查看投料记录" size="sm" variant="secondary" onClick={event=>open(event.currentTarget,{kind:'investment',row,
+      resource:{kind:workRoute.routeName==='digital_source_material_investment'?'source':'order',id:workRoute.entityId}})}/>;
     if(row.state==='waiting'||row.state==='completed'){
      if(workRoute.routeName!=='digital_production_task'||!DigitalIdSchema.safeParse(workRoute.entityId).success)return <span>原任务范围待核</span>;
      const original=`/ui/digital-production?task=${encodeURIComponent(workRoute.entityId)}&taskView=read`;
@@ -221,7 +202,47 @@ function CurrentMerchandiserActions({route,change}:{route:MerchandiserWorkbenchR
     if(row.craftCommunication)return <Button label="办理本项工艺沟通" size="sm" variant="secondary"
       onClick={event=>open(event.currentTarget,{kind:'craft',scope:row.craftCommunication!,row})}/>;
     return <MerchandiserOriginalLink route={route} rowId={row.itemId} target={todoDestination(workRoute)} label="打开原办理"/>;
-   }},
+ };
+ return <>
+  {action&&<OriginalWorkSummary key={action.row.itemId} action={action}/>}
+  {action?.kind==='contract'&&<MerchandiserContractReturn key={`${action.caseId}:${action.documentId}`} caseId={action.caseId}
+   requestedDocumentId={action.documentId} onClose={()=>setAction(null)} onSaved={saved}/>}
+  {action?.kind==='investment'&&<DocumentGuardContext.Provider value={guards.current}><section aria-label="本单投面辅料">
+   <h2>本单投面辅料</h2><Button label="返回跟单列表" variant="secondary" onClick={()=>void close()}/>
+   <ProductionReadinessPanel key={`${action.resource.kind}:${action.resource.id}`} resource={action.resource} investmentOnly readonly={action.row.state==='completed'} onChanged={saved}/>
+  </section></DocumentGuardContext.Provider>}
+  {action?.kind==='craft'&&<DocumentGuardContext.Provider value={guards.current}><section aria-label="本单工艺沟通">
+   <Button label="返回跟单列表" variant="secondary" onClick={()=>void close()}/>
+   <WorkbenchFactoryCommunicationPanel {...action.scope} onSaved={saved}/>
+  </section></DocumentGuardContext.Provider>}
+  <section ref={region} hidden={Boolean(action)} aria-label={states[route.state]}><h2 ref={listHeading} className="merch-sr" tabIndex={-1}>{states[route.state]}</h2>
+  <nav className="merch-nav" aria-label="跟单事项">
+   {(Object.keys(states) as (keyof typeof states)[]).map(state=><button type="button" key={state}
+    aria-pressed={route.state===state} onClick={()=>change({...route,page:1,state})}>{states[state]}</button>)}
+   {exact&&!exact.craftOnly&&<button type="button" aria-label="查找原授权订单" onClick={()=>change({...route,page:1,view:'orders'})}>我的订单</button>}
+  </nav>
+  <div className="merch-filters">
+   <TextInput label="搜索订单ID、PO、客户或工厂" value={search} onChange={setSearch}/>
+   <Selector label="业务类型" value={route.kind??'all'} options={[{value:'all',label:'全部业务'},...Object.entries(labels).map(([value,label])=>({value,label}))]}
+    onChange={value=>change({...route,page:1,kind:MerchandiserWorkKindSchema.safeParse(value).data})}/>
+  </div>
+  {error&&<p role="alert">{error} <Button label="重试读取" variant="secondary" onClick={()=>setRetry(value=>value+1)}/></p>}
+  {exact&&(exact.items.length===0?<p>没有符合当前授权及筛选的原跟单事项。</p>:narrow?<div className="merch-cards">{exact.items.map(row=>
+   <article key={row.itemId}>
+    <strong>{row.orderNumber??row.styleNo??'待核'} <OrderRushBadge value={row.urgent}/></strong>
+    <span>{[row.customer,...row.poNumbers,row.factory].filter(Boolean).join(' · ')}</span>
+    <b>{row.title}</b>
+    {row.state==='waiting'&&<span>负责人 {row.responsibleName??'待指定'}</span>}
+    {row.dueAt&&<time dateTime={row.dueAt}>截止 {new Date(row.dueAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})}</time>}
+    {operation(row)}
+   </article>)}</div>:<div className="development-table-scroll merch-list"><Table data={exact.items} idKey="itemId" density="balanced" columns={[
+   {key:'orderNumber',header:'订单ID / 原款号',renderCell:row=><>{row.orderNumber??row.styleNo??'待核'} <OrderRushBadge value={row.urgent}/></>},
+   {key:'customer',header:'客户 / PO',renderCell:row=><>{row.customer??'客户待核'}<small>{row.poNumbers.join('、')||'PO 待核'}</small></>},
+   {key:'factory',header:'加工厂',renderCell:row=>row.factory??'—'},
+   {key:'title',header:'当前事项',renderCell:row=><>{row.title}<small>{labels[row.kind]}</small></>},
+   ...(route.state==='waiting'?[{key:'responsibleName' as const,header:'负责人',renderCell:(row:OriginalWorkRow)=>row.responsibleName??'待指定'}]:[]),
+   {key:'dueAt',header:'截止时间',renderCell:row=>row.dueAt?<time dateTime={row.dueAt}>{new Date(row.dueAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})}</time>:'—'},
+   {key:'itemId',header:'操作',renderCell:operation},
   ]}/></div>)}
   <ListPagination page={route.page} total={exact?.total??null} totalPages={exact?Math.max(1,Math.ceil(exact.total/15)):null} busy={busy}
    ariaLabel="跟单原任务分页" onPageChange={page=>change({...route,page})}/>

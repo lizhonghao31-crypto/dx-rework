@@ -87,7 +87,8 @@ export function deriveWarehouseReceiptWork(original:Pick<ProductionReadinessStat
    const productionRequired=demandForWarehouseReceipt(demand,basis,original.lines);
    const balance=warehouseMaterialBalance({unit:basis.unit,invested:purchase.invested,received,productionRequired,
     usableAfterOccupancy:null,dispatchRequired:null,dispatched:null});
-   const item:WarehouseReceiptWorkItem={kind,materialId:basis.materialId,name:material.name,scopeRef:basis.scopeRef,lineId:basis.lineId,
+   const po=original.lines.find(line=>line.lineId===row.lineId);
+   const item:WarehouseReceiptWorkItem={...(po?{poNumber:po.poNumber??null,poColor:po.color}:{}),kind,materialId:basis.materialId,name:material.name,scopeRef:basis.scopeRef,lineId:basis.lineId,
     supplier:material.supplier||null,basis,purchase,received,productionRequired,balance,receiptVersion,activeBatches};
    if(bindings&&kind==='fabric_receipt'){
     const input={basis,purchase,history:original.history,movements:raw,bindings,asOf};

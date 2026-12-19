@@ -603,6 +603,73 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect((await page.request.get(h.base+readinessPath+'/attachments/'+original.attachmentId,{maxRedirects:0})).status()).toBe(302);
   }finally{await merchTab.close();}
  });
+ it('09-F2 opens the original queue, adds two actual rows and preserves a read-only completion with no second task',async()=>{
+  const original=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-f2-purchase-')),
+   {fullApp:true,orderTimeFlow:true,orderTimeModel:true,workbenchNumberedCreation:true,merchandiserWorkbench:true});
+  const f=original.f,root=f.root,merch=f.people.merchandiser!,owner=f.people['sample-designer']!;
+  const roles=(await f.db.query<{capability:string}>("SELECT capability FROM role_capabilities WHERE role_code='sample_designer'")).rows;
+  const designer={...owner,authorizationCapabilities:roles.map(row=>row.capability)};
+  const identity=new DigitalProductionIdentityService(f.db,true),forms=new DigitalDevelopmentService(f.db,true,original.patternOrders);
+  const at='2026-11-19T04:00:00.000Z';
+  try{
+   await prepareRewashSettings(f);
+   const scene=await f.scene(at),settings=await identity.orderNumberSettings(root);
+   await identity.saveOrderNumberSettings(root,{...settings.values,expectedVersion:settings.version,designers:[{userId:designer.actorId,code:'LH'}]},randomUUID());
+   const basis=await f.runtime.run(scene,designer,async()=>{
+    const {sourceId}=await identity.reserveNumberedDraft(designer,{developmentType:'头版',temporaryStyleNo:null,
+     numbering:{kind:'preorder',customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P02'}},randomUUID());
+    const supplierName='TEST 原厂原布供应商';
+    const supplier=await f.access.createSupplier(root,CreateSupplierSchema.parse({supplierCode:'TEST-R4-BROWSER-PROOF',supplierName,
+     supplierType:'fabric',changeReason:'TEST exact original signed receipt proof'}));
+    const base=initialDevelopmentDocument(),materialId=base.materials[0]!.materialId,alternateMaterialId=randomUUID();
+    const document={...base,workbenchSheet:numberedDevelopmentSheetFixture('TEST 正式原投料办理'),materials:[{...base.materials[0]!,color:'黑',unitPrice:'1',pricingUnit:'米',name:'TEST 原布补规格',width:'150',quantity:'520',quantityUnit:'米',specification:'',supplier:supplierName,supplierReference:supplier},{...base.materials[0]!,materialId:alternateMaterialId,color:'白',unitPrice:'1',pricingUnit:'米',name:'TEST 第二原布补规格',width:'150',quantity:'120',quantityUnit:'米',specification:'',supplier:supplierName,supplierReference:supplier}],
+     files:[{attachmentId:await f.image(designer),kind:'款图' as const}],productionPlanning:{craftSteps:[],preshrink:false},
+     customerOrderDraft:{withOrder:true as const,stage:'preorder' as const,order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',
+       salesYear:2027,salesSeries:'P02',requiresColorMatching:false,designStyleNo:'',temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,primaryMerchandiserId:merch.actorId,
+       lines:[{color:'',deliveryDate:null,sizes:[{size:'',quantity:''}]}]})}};
+    const saved=await forms.save(designer,sourceId,{expectedVersion:0,document},randomUUID());
+    await forms.publishPreorder(designer,sourceId,saved.version,randomUUID());
+    return {sourceId,orderNumber:(await forms.read(designer,sourceId)).designStyleNo,materialId,alternateMaterialId};
+   });
+   original.setCollectionScene(scene);
+   const tab=await original.open(merch.actorId,1165,{},'/ui/digital-production?workspace=merchandiser&kind=preparation&search='+basis.orderNumber);
+   const page=tab.page;
+   try{
+    const open=page.getByRole('button',{name:'办理本单投面辅料',exact:true});
+    await open.waitFor({timeout:14000});
+    await page.screenshot({path:join(original.evidence,'work.png'),fullPage:true});
+    await page.setViewportSize({width:390,height:844});
+    await page.locator('.merch-cards').waitFor({timeout:5000});
+    await page.screenshot({path:join(original.evidence,'mobile.png'),fullPage:true});
+    await open.click();
+    const form=page.getByRole('group',{name:'投面辅料',exact:true});
+    await form.getByRole('button',{name:'填入可确认余量'}).click({timeout:8000});
+    const first=form.getByLabel('TEST 原布补规格 · 本次投量'),other=form.getByLabel('TEST 第二原布补规格 · 本次投量');
+    expect(await first.inputValue()).toBe('520');expect(await other.inputValue()).toBe('120');
+    await first.fill('521');await form.getByText('本批超过余量，请核对数量').waitFor();
+    await first.fill('520');
+    await form.getByLabel('实际发生时间（北京时间）').fill('2026-11-19T12:00');
+    await page.screenshot({path:join(original.evidence,'form.png'),fullPage:true});
+    const [res]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/production-readiness/materials')),
+     form.getByRole('button',{name:'保存本项记录'}).click()]);
+    expect(res.status(),await res.text()).toBe(200);
+    const fact=(await res.json() as ProductionReadinessState).facts.find(row=>row.kind==='material_investment');
+    expect(fact).toMatchObject({state:'ready',version:1,recordedBy:merch.actorId,quantities:[
+     {materialId:basis.materialId,quantity:520,unit:'米'},{materialId:basis.alternateMaterialId,quantity:120,unit:'米'}]});
+    await page.getByRole('button',{name:'返回跟单列表'}).click();
+    await page.getByText('没有符合当前授权及筛选的原跟单事项。',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'已办理',exact:true}).click();
+    const history=page.getByRole('button',{name:'查看投料记录'});
+    await history.click({timeout:10000});
+    await page.getByText('已投 520米 · 还需 0米',{exact:true}).waitFor({timeout:5000});
+    expect(await page.getByRole('button',{name:'保存本项记录'}).count()).toBe(0);
+    await page.getByRole('button',{name:'返回跟单列表'}).click();expect(await history.count()).toBe(1);
+    await page.getByRole('button',{name:'待我办理',exact:true}).click();
+    await page.getByText('没有符合当前授权及筛选的原跟单事项。',{exact:true}).waitFor();
+    expect(new URL(page.url()).searchParams.get('search')).toBe(basis.orderNumber);
+   }catch(error){console.error((await page.locator('body').innerText()).slice(-760));throw error;}finally{await tab.close();}
+  }finally{await original.writeEvidence();await original.dispose();}
+ });
  it('keeps the open original investment inputs after confirmation and reads only its authorized proof',async()=>{
   const original=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-r4-investment-confirmation-')),
    {fullApp:true,orderTimeFlow:true,orderTimeModel:true,workbenchNumberedCreation:true,merchandiserWorkbench:true});

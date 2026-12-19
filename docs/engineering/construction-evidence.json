@@ -1,125 +1,95 @@
 {
   "version": 1,
-  "base": "1ca3d3e64467fede958586bda8480b2bf2dc810e",
-  "sourceFingerprint": "4336efb69fe268c4e6f9ede07ee481375ab773455092fee4771f23590471fcf8",
+  "base": "235a67d1430e1e5239dcedc804b5f74716750a92",
+  "sourceFingerprint": "6e8746a1b7c11ca97df5c63fdd741dd3420adec4fe4eca808df6c91456ff9aaf",
   "risk": "full",
   "checks": [
     {
-      "id": "greenlegacy",
+      "id": "final",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-readiness-postgres.test.ts -t replaces\\ corrected\\ investment --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/f1/greenlegacy.json",
-      "testedHead": "c262ed423fef67a3f27dca7bd8f80bc416628425",
-      "sourceFingerprint": "4336efb69fe268c4e6f9ede07ee481375ab773455092fee4771f23590471fcf8",
-      "cwd": "/workspace/p9/f1/src",
-      "startedAt": "2026-12-19T09:50:55.523Z",
-      "endedAt": "2026-12-19T09:51:09.045Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t finds\\ an\\ assigned\\ original\\ order\\|lets\\ the\\ actual\\ merchandiser\\|09-F2\\ \\|opens\\ and\\ records\\ only\\ the\\ assigned\\ original\\ craft --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/f2/final.json",
+      "testedHead": "cbe995497d3bc613a4641c0443529fd8dda9f4c6",
+      "sourceFingerprint": "6e8746a1b7c11ca97df5c63fdd741dd3420adec4fe4eca808df6c91456ff9aaf",
+      "cwd": "/workspace/p9/f2/src",
+      "startedAt": "2026-12-19T09:52:55.635Z",
+      "endedAt": "2026-12-19T09:54:02.490Z",
+      "exitCode": 0,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 14,
+      "log": "/workspace/p9/f2/final.log",
+      "logSha256": "4b4c119e1658c29a301575027cfbd32a00f50e47ef36dfb99b68f7b6b7314e82",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "293b41765a788da247fd3ec2daac7dcc24ec6d84c5a45babb04ef0f1d6942000"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原 App 浏览器和隔离 PostgreSQL，实际主跟单与独立工艺联络，桌面和手机布局。仅计入选中的定向用例。"
+    },
+    {
+      "id": "conversion",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/f2/conversion.json",
+      "testedHead": "cbe995497d3bc613a4641c0443529fd8dda9f4c6",
+      "sourceFingerprint": "6e8746a1b7c11ca97df5c63fdd741dd3420adec4fe4eca808df6c91456ff9aaf",
+      "cwd": "/workspace/p9/f2/src",
+      "startedAt": "2026-12-19T09:55:49.312Z",
+      "endedAt": "2026-12-19T09:56:28.082Z",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
-      "skipped": 75,
-      "log": "/workspace/p9/f1/greenlegacy.log",
-      "logSha256": "67885f4b8d65e157afef1b23941b3b541234b4b0a5c8e9736867b01bf405fa1f",
+      "skipped": 5,
+      "log": "/workspace/p9/f2/conversion.log",
+      "logSha256": "3e7f68866c10c2fda271803e5e6bd477502e8375dc4822fa40c3e92c4796a17d",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "559f56a9c4f5882a11d6e97e46d0702e165d9fe89f2b1de7239a53d06fe1663a"
+          "sha256": "314d98d80d5f803140458471379ba3c6ce67a29bf26c1347bbb8fea28aaa47b4"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。历史物料级凭据仅单行可以继承，多个 PO 归属不明仍拒。修前同用例在新增时 409，修后已通过。"
-    },
-    {
-      "id": "impact",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/production-readiness-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t 09-F1\\ \\|WH-01\\ records\\ only\\|renews\\ an\\ instruction-backed --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/f1/impact.json",
-      "testedHead": "c262ed423fef67a3f27dca7bd8f80bc416628425",
-      "sourceFingerprint": "4336efb69fe268c4e6f9ede07ee481375ab773455092fee4771f23590471fcf8",
-      "cwd": "/workspace/p9/f1/src",
-      "startedAt": "2026-12-19T09:51:28.438Z",
-      "endedAt": "2026-12-19T09:52:44.736Z",
-      "exitCode": 0,
-      "passed": 3,
-      "failed": 0,
-      "skipped": 141,
-      "log": "/workspace/p9/f1/impact.log",
-      "logSha256": "06e0e15fce30e476840a32dac93a43b9cbffd0241cbde81b041f9f56a0baa00f",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "3c2881726e23186d0eba59d1126fff97d1e52971a4e0c9b68bddeb6e7f587523"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。共享凭据解析受影响的 Chromium 原跟单入口、看板、仓库、验布、历史绑定与交接续办。只计入选中用例。"
-    },
-    {
-      "id": "native",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t C2\\ G2\\ numbered\\ preorder\\ native\\ entry\\ resumes\\ an\\ unnumbered\\ draft.\\ recovers\\ preorder\\ publication\\ and\\ formally\\ confirms\\ the\\ same\\ numbered\\ source\\|preorder\\ material\\ investment\\ on\\ the\\ original\\ signed\\ App\\ lets\\ the\\ actual\\ merchandiser\\ enter\\ from\\ My\\ Tasks.\\ save\\ real\\ procurement\\ and\\ keep\\ the\\ draft\\ unpublished\\ and\\ untimed\\|preorder\\ material\\ investment\\ on\\ the\\ original\\ signed\\ App\\ converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard\\ and\\ keeps\\ its\\ handover.\\ procurement.\\ attachments\\ and\\ time --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/p9/f1/native.json",
-      "testedHead": "cbe995497d3bc613a4641c0443529fd8dda9f4c6",
-      "sourceFingerprint": "4336efb69fe268c4e6f9ede07ee481375ab773455092fee4771f23590471fcf8",
-      "cwd": "/workspace/p9/f1/src",
-      "startedAt": "2026-12-19T09:55:26.931Z",
-      "endedAt": "2026-12-19T09:57:05.844Z",
-      "exitCode": 0,
-      "passed": 3,
-      "failed": 0,
-      "skipped": 65,
-      "log": "/workspace/p9/f1/native.log",
-      "logSha256": "5479ac739a126f1393123ee1c65f091d1d4ebfbd570020ce01918d68380f988b",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "bd1116a7a10e42d1dfce4d5478931b9b83cea37cb2f90f707738ab961e25e734"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。门禁指定的三条原生入口：原编号草稿发布、跟单从任务投料、原预单转正。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原预下单编号转正后，原交接、采购、附件与投料办理延续，核原入口。"
     }
   ],
   "rules": [
     {
-      "rule": "新增和补投只累计本批；显式订正逐条校验。保留原实收关系，待办、看板、仓库采购及验布共享原投料证据。",
-      "source": "Eric 批准 PR09-F1 和 F2 沿原投料链修复，第一张聚焦办理与数据，沿用原仓库、验布、授权和业务时钟规则。",
+      "rule": "跟单工作区显示本人订单、待办与已投记录。投料按交接逐行录入并共用原命令，仓库同步展示 PO 颜色。",
+      "source": "Eric 批准的 PR09-F2，沿用 F1 数据规则，跟单工作区方便录入和核对。",
       "reads": [
-        "apps/api/src/production-platform/preparation-todos.ts",
-        "apps/api/src/production-platform/cockpit-actionable.ts",
-        "apps/api/src/production-platform/order-time-reading.ts",
-        "apps/api/src/production-platform/warehouse-fabric-report-lots.ts",
-        "apps/api/src/production-platform/warehouse-fabric-inspection-eligibility.ts",
         "apps/api/src/production-platform/preorder-investment-evidence.ts",
-        "apps/web/src/warehouse-receipt-batch-panel.tsx"
+        "apps/api/src/production-platform/warehouse-material-balance.ts",
+        "apps/web/src/production-readiness-panel.tsx"
       ],
       "oldTests": [
         "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
-        "tests/integration/production-readiness-postgres.test.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/unit/warehouse-material-balance.test.ts"
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
       ],
-      "initialization": "隔离数据库原岗位合成订单，94 米采购后实际收 90 米再补投 10 米。旧单保留原绝对量和订正语义，旧跨 PO 异常在独立历史夹具复现。无迁移、无重算或改动现场记录。",
-      "expectation": "补投后 104 米并保留 90 米实收；待办撤下，看板由未完成转实际日期。仓库再收 3.6 米，按两笔 93.6 米判断验布，早于第二笔不通过。原已核关系仅沿同交接明确补投保留。陈旧请求、改走已收范围和减至实收以下拒绝。共享站待五张统一验收。",
-      "dateAndPermission": "沿用原角色、截止时间、幂等键和事务锁。原首次投料时间用于收货下限，最新实际投料用于完成时间。验布原 90% 门槛、合格判定、旧单凭证和权限不放宽。",
+      "initialization": "隔离原授权主跟单、两种材料预下单和工艺联络角色，沿用订单收货与投料来源。",
+      "expectation": "多行输入后按原交接保存一次；已投可查，任务退出待办，手机布局可读。保持原授权搜索与工艺联络入口。",
+      "dateAndPermission": "沿用原主跟单、物料和工艺权限。保留原业务时钟，仓库仅新增原采购范围的 PO 标识。",
       "writes": [
+        "apps/api/src/production-platform/merchandiser-task-progress.ts",
         "apps/api/src/production-platform/preparation-material-repository.ts",
+        "apps/api/src/production-platform/preparation-todos.ts",
         "apps/api/src/production-platform/production-readiness-service.ts",
-        "apps/api/src/production-platform/warehouse-material-balance.ts",
         "apps/api/src/production-platform/warehouse-receipt-projection.ts",
-        "apps/api/src/production-platform/warehouse-receipt-reconciliation-projection.ts",
+        "apps/api/src/todos/service.ts",
+        "apps/web/src/investment-grid.tsx",
+        "apps/web/src/merchandiser-workbench.css",
+        "apps/web/src/merchandiser-workbench.tsx",
         "apps/web/src/production-readiness-panel.tsx",
+        "apps/web/src/warehouse-receipt-batch-panel.tsx",
         "packages/contracts/src/production-readiness.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
-        "tests/integration/production-readiness-postgres.test.ts"
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts"
       ],
       "checks": [
-        "greenlegacy",
-        "impact",
-        "native"
+        "final",
+        "conversion"
       ],
       "newTests": [
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
-        "tests/integration/production-readiness-postgres.test.ts"
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts"
       ]
     }
   ]

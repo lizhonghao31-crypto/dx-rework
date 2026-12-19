@@ -1,3 +1,4 @@
+import {completedMaterialInvestments} from './preparation-todos.js';
 import type {PoolClient} from 'pg';
 import {acceptanceBusinessContext,businessScopeKey} from '../acceptance-clock/business-time.js';
 import type {TrustedActorContext} from '../tools/repositories.js';
@@ -54,5 +55,29 @@ export async function readMerchandiserTaskProgress(db:PoolClient,actor:TrustedAc
    dueAt:row.due_at?.toISOString()??null,orderNumber:order?.issued_number??null,styleNo:order?.style_no??null,customer:order?.customer??null,
    poNumbers:order?.po_numbers??[],...(order?{originalOrderId:order.order_id}:{}),
    factory:factories.get(row.order_id)?.join('、')||null,urgent:rush.has('order:'+row.order_id),responsibleName:row.handler}]:[];
+ });
+}
+
+export async function completedPurchaseRows(db:PoolClient,actor:TrustedActorContext):Promise<AuthorizedMerchandiserWorkItem[]>{
+ const completed=await completedMaterialInvestments(db,actor);
+ const orders=completed.flatMap(row=>row.orderId?[{kind:'order' as const,id:row.orderId}]:[]);
+ const {resources}=await readJourneySelectionAccess(db,actor,orders);
+ const ids=orders.filter(scope=>resources.get(businessScopeKey(scope))?.fullOrder).map(scope=>scope.id);
+ const facts=ids.length?(await db.query<{id:string;customer:string;pos:string[]}>(
+  `SELECT production_order_id AS id,customer_code AS customer,
+   ARRAY(SELECT p.po_number FROM digital_production_po_lines p WHERE p.production_order_id=o.production_order_id
+    AND p.po_number IS NOT NULL ORDER BY p.position,p.line_id) AS pos
+   FROM digital_production_orders o WHERE production_order_id=ANY($1::uuid[])`,[ids])).rows:[];
+ const byId=new Map(facts.map(row=>[row.id,row]));
+ const factories=await readMerchandiserFactoryNames(db,actor,ids);
+ const rush=await readDevelopmentOrderRush(db,completed);
+ return completed.flatMap(row=>{
+  const order=row.orderId?byId.get(row.orderId):null;
+  if(row.orderId&&!order)return [];
+  return [{itemId:row.recordId,kind:'preparation',state:'completed',title:'投面辅料',dueAt:null,
+   route:{routeName:order?'digital_order_material_investment':'digital_source_material_investment',entityId:row.id,todoId:row.recordId},
+   urgent:rush.has((order?'order:':'source:')+row.id),styleNo:row.styleNo,orderNumber:null,
+   customer:order?.customer??row.customer,poNumbers:order?.pos??row.poNumbers,
+   ...(order?{originalOrderId:order.id}:{}),factory:factories.get(row.id)?.join('、')||null}];
  });
 }
