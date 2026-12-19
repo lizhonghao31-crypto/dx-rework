@@ -245,7 +245,7 @@ function CraftForm({original,path,readPending,onBlocked,onSaved}:{original:Secon
   if(action!=='decision'&&current.poPrices&&(current.poPrices.length!==rates?.length||
    current.poPrices.some((line,i)=>line.lineId!==rates?.[i]?.lineId||line.quantity!==rates[i]?.quantity||
     line.color!==rates[i]?.color||line.poNumber!==rates[i]?.poNumber))){setError('本次 PO 或件数已变，请读取原单后核对。');return;}
-  if(action!=='decision'&&rates?.some(line=>!quotationPriceValid(line.unitPrice))){setError('请填写每个 PO 单价，最多两位小数。');return;}
+  if(action!=='decision'&&rates?.some(line=>(action==='submit'||line.unitPrice!=='')&&!quotationPriceValid(line.unitPrice))){setError('请填写每个 PO 单价，最多两位小数。');return;}
   const schema=action==='decision'?SecondaryCraftDecisionSchema:action==='submit'?SecondaryCraftSubmissionSchema:SecondaryCraftDraftSchema;
   const result=schema.safeParse(action==='decision'?{decision,reason,expectedVersion:item.version}:{...current,...(rates?{poPrices:rates,unit:'件'}:{}),expectedVersion:item.version});
   if(!result.success){setError(result.error.issues[0]?.message??'请核对报价输入。');return;}

@@ -11,9 +11,13 @@ export const PoPriceLineSchema=z.object({
   quantity:z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
   unitPrice:z.string().regex(/^(?:0|[1-9]\d{0,9})(?:\.\d{1,2})?$/,'单价最多两位小数'),
 }).strict();
-export const PoPricesSchema=z.array(PoPriceLineSchema).min(1).max(1000)
+const poPrices=(draft:boolean)=>z.array(PoPriceLineSchema.extend({
+  unitPrice:draft?PoPriceLineSchema.shape.unitPrice.or(z.literal('')):PoPriceLineSchema.shape.unitPrice,
+})).min(1).max(1000)
  .refine(lines=>new Set(lines.map(line=>line.lineId)).size===lines.length,'同一项费用不能重复计入同一 PO')
  .refine(lines=>Number.isSafeInteger(lines.reduce((sum,line)=>sum+line.quantity,0)),'适用件数超出范围');
+export const PoPricesSchema=poPrices(false);
+export const DraftPoPricesSchema=poPrices(true);
 export type PoPriceLine=z.infer<typeof PoPriceLineSchema>;
 export const BudgetRowSchema = z.object({
   rowId: z.string().uuid(), section: z.enum(BUDGET_SECTIONS), category: short,

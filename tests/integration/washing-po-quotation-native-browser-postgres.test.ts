@@ -1,3 +1,4 @@
+import {secondaryCraftHref} from '../../apps/web/src/secondary-craft-quotation-page.js';
 import {randomUUID as key} from 'node:crypto';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
@@ -39,11 +40,19 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const tab=await h.open(maker.actorId,1165,{},'/ui/home');
   try{
    const page=tab.page;
-   await page.goto(h.base+'/ui/secondary-craft-quotation?kind=order&id='+id+'&craft='+rowId);
+   await page.goto(new URL(secondaryCraftHref(resource,rowId),h.base).href);
    const black=page.getByLabel(/TEST-PO-0 黑.*40 件单价/).first(),blue=page.getByLabel(/TEST-PO-1 蓝.*60 件单价/).first();
    await black.waitFor({timeout:12000});
    await black.pressSequentially('2.25');
    expect(await blue.inputValue()).toBe('2.25');
+   await blue.fill('');
+   await page.getByRole('button',{name:'提交工艺报价审批'}).click();
+   await page.getByText('请填写每个 PO 单价，最多两位小数。',{exact:true}).waitFor({timeout:7000});
+   const [partial]=await Promise.all([page.waitForResponse(r=>r.url().endsWith(rowId+'/draft')&&r.request().method()==='PUT',{timeout:10000}),
+    page.getByRole('button',{name:'保存工艺报价草稿'}).click()]);
+   expect(partial.status(),await partial.text()).toBe(200);
+   await page.reload();await black.waitFor({timeout:12000});
+   expect(await black.inputValue()).toBe('2.25');expect(await blue.inputValue()).toBe('');
    await blue.fill('3');await black.fill('2');expect(await blue.inputValue()).toBe('3');
    const [result]=await Promise.all([page.waitForResponse(r=>r.url().endsWith(rowId+'/submit')&&r.request().method()==='POST',{timeout:10000}),
     page.getByRole('button',{name:'提交工艺报价审批'}).click()]);
@@ -51,7 +60,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   }finally{await tab.context.close();}
   const decide=(expectedVersion:number,k:string)=>quotes.writeSecondaryCraft(owner,resource,rowId,'decision',{expectedVersion,decision:'approved',reason:''},k);
   const once=key();
-  await decide(1,once);await decide(1,once);
+  await decide(2,once);await decide(2,once);
   const quote=await quotes.read(designer,resource);
   expect(quote.document?.rows[0]?.poPrices).toEqual(body.poPrices);
   expect(calculateBudget(quote.document!).cost).toBe('42.6');
@@ -77,16 +86,16 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(text).toMatch(/4,?260[.]00/);
    expect(text).toContain('42.60');
   }finally{await original.context.close();}
-  const correction={...body,expectedVersion:1,poPrices:[body.poPrices[0]!,{...body.poPrices[1]!,unitPrice:'3.5'}]};
+  const correction={...body,expectedVersion:2,poPrices:[body.poPrices[0]!,{...body.poPrices[1]!,unitPrice:'3.5'}]};
   const repeated=key();
   await quotes.writeSecondaryCraft(maker,resource,rowId,'submit',correction,repeated);
   await quotes.writeSecondaryCraft(maker,resource,rowId,'submit',correction,repeated);
   await expect(quotes.writeSecondaryCraft(maker,resource,rowId,'submit',correction,key())).rejects.toMatchObject({statusCode:409});
-  await decide(2,key());
+  await decide(3,key());
   const newer=await quotes.read(designer,resource);
   expect(newer.document?.rows[0]?.poPrices).toEqual(correction.poPrices);
   expect(calculateBudget(newer.document!).orderCost).toBe('4290');
-  expect((await db.query('SELECT count(*)::int AS n FROM digital_secondary_craft_quote_revisions WHERE row_id=$1',[rowId])).rows[0].n).toBe(2);
+  expect((await db.query('SELECT count(*)::int AS n FROM digital_secondary_craft_quote_revisions WHERE row_id=$1',[rowId])).rows[0].n).toBe(3);
   expect((await budgets.read(merch,id)).canPublish).toBe(false);
   await quotes.confirm(designer,resource,{...confirm,expectedVersion:newer.version},key());
   const adopted=await budgets.adoptQuotation(merch,id,{expectedVersion:sheet.version,sourceQuoteVersion:newer.version},key());

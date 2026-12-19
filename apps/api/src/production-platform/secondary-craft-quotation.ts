@@ -527,6 +527,7 @@ export async function saveSecondaryCraft(db:PoolClient,actor:TrustedActorContext
  if(target.authorId!==actor.actorId||!roles.has(target.role))digitalForbidden();
  const row=(await latest(db,quote.quote_id)).get(rowId);
  if(input.expectedVersion!==(row?.revision??0))conflict('工艺报价版本已变，请重新核对');
+ if(input.poPrices?.some(line=>(submit||line.unitPrice!=='')&&!quotationPriceValid(line.unitPrice)))conflict('请逐项核对 PO 工艺报价');
  if(input.unitPrice&&!quotationPriceValid(input.unitPrice))conflict('工艺报价单价最多两位小数');
  if(!input.poPrices&&row?.payload.poPrices&&(await washingPriceLines(db,quote,target)).length>1)
   conflict('已有分 PO 单价，请读取后逐项核对');

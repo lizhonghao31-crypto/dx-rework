@@ -1,56 +1,80 @@
 {
   "version": 1,
   "base": "ad4a480f8a60be5456ca08c4641a28498236a2bf",
-  "sourceFingerprint": "500e79d5a3bf9b5c6481e6788d02967d10a97511079007f1a4c58e73d08e7d5e",
+  "sourceFingerprint": "a0323493b83ec0bcd381545590ba540dd23f312fd297b8af56d9432c6a76c53c",
   "risk": "full",
   "checks": [
     {
-      "id": "unitfinal",
+      "id": "pghistory",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/budget-po-pricing.test.ts tests/unit/budget-washing-fees.test.ts tests/unit/digital-budget.test.ts tests/unit/quotation-ie-budget-basis.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s03/unitfinal.json",
-      "testedHead": "ad4a480f8a60be5456ca08c4641a28498236a2bf",
-      "sourceFingerprint": "500e79d5a3bf9b5c6481e6788d02967d10a97511079007f1a4c58e73d08e7d5e",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/customer-quotation-postgres.test.ts -t S03\\ preserves\\ the\\ original\\ frozen\\ profit --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s03/pghistory.json",
+      "testedHead": "96f0b0343212514d8b91f82f2784a83b4e67c443",
+      "sourceFingerprint": "a0323493b83ec0bcd381545590ba540dd23f312fd297b8af56d9432c6a76c53c",
       "cwd": "/workspace/v2/s10/src",
-      "startedAt": "2026-12-19T23:09:37.885Z",
-      "endedAt": "2026-12-19T23:09:39.750Z",
+      "startedAt": "2026-12-19T23:18:35.617Z",
+      "endedAt": "2026-12-19T23:18:40.805Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 17,
+      "log": "/workspace/v2/s03/pghistory.log",
+      "logSha256": "5c36b05288ed83ecfc10227e698fe469d3ac5151909a46273930f3979e97efc4",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "6d3699edd1b13961644e06e5f48a0be5e3d877b0e971b4e3039f9424df77b557"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。新旧预算利润分别按现行和发布时依据核对。"
+    },
+    {
+      "id": "reviewpg2",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/washing-po-quotation-native-browser-postgres.test.ts -t S03\\ binds --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s03/reviewpg2.json",
+      "testedHead": "96f0b0343212514d8b91f82f2784a83b4e67c443",
+      "sourceFingerprint": "a0323493b83ec0bcd381545590ba540dd23f312fd297b8af56d9432c6a76c53c",
+      "cwd": "/workspace/v2/s10/src",
+      "startedAt": "2026-12-19T23:17:23.816Z",
+      "endedAt": "2026-12-19T23:17:52.921Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/workspace/v2/s03/reviewpg2.log",
+      "logSha256": "e6990ab8801d547ff4a8567ad93f38ee9cf776cc9e6ea1c8db6dc26ce7b27dc1",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "a3acc0db4cec52a3a403c5837d5c00f9b4ff91017541185a39aec12edfcb35fe"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。Chromium 原洗水报价只填第一个 PO，正式提交未通过，存草稿重开后补齐并提交，复核预算及打印。"
+    },
+    {
+      "id": "amounts",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/budget-po-pricing.test.ts tests/unit/budget-washing-fees.test.ts tests/unit/digital-budget.test.ts tests/unit/quotation-ie-budget-basis.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s03/amounts.json",
+      "testedHead": "96f0b0343212514d8b91f82f2784a83b4e67c443",
+      "sourceFingerprint": "a0323493b83ec0bcd381545590ba540dd23f312fd297b8af56d9432c6a76c53c",
+      "cwd": "/workspace/v2/s10/src",
+      "startedAt": "2026-12-19T23:18:33.823Z",
+      "endedAt": "2026-12-19T23:18:35.612Z",
       "exitCode": 0,
       "passed": 15,
       "failed": 0,
       "skipped": 0,
-      "log": "/workspace/v2/s03/unitfinal.log",
-      "logSha256": "a48cabd1410b9885b93f886e4c39b0d7d9cbc486a957f34601c0eca2851c77d9",
+      "log": "/workspace/v2/s03/amounts.log",
+      "logSha256": "2a11b7c9b51a58240cf8168355b168b3b158e813ed4c9681c0a3fc9c5fd5dcf7",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "4ada332b5d918a5a039f4700934098ecc6e509da167ac3c786360458773189d5"
+          "sha256": "7c49739f24ec0ae0807476e0c48ce6bd455524006bd7f9a20c5b7e066656831f"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。分 PO 实际总额、净价、精度、补费回执和重复覆盖。"
-    },
-    {
-      "id": "nativefinal",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/washing-po-quotation-native-browser-postgres.test.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts tests/integration/budget-washing-fees-postgres.test.ts tests/integration/budget-washing-fees-browser-postgres.test.ts tests/integration/bulk-washing-postgres.test.ts tests/integration/customer-quotation-postgres.test.ts tests/integration/sourcing-pr03-postgres.test.ts -t S03\\ binds\\|09-D\\ uses\\ net\\ cents\\|SLA09\\ publishes\\ only\\ new-order\\ defaults\\|washing-only\\ supplements\\|washing\\ fee\\ in\\ the\\ original\\|normal\\ bulk\\ washing\\ original\\|keeps\\ an\\ unconfirmed\\ revision\\|rejects\\ tax/quantity\\ mismatches\\|uses\\ exact\\ unrounded\\ 12-place --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s03/nativefinal.json",
-      "testedHead": "ad4a480f8a60be5456ca08c4641a28498236a2bf",
-      "sourceFingerprint": "500e79d5a3bf9b5c6481e6788d02967d10a97511079007f1a4c58e73d08e7d5e",
-      "cwd": "/workspace/v2/s10/src",
-      "startedAt": "2026-12-19T23:09:39.758Z",
-      "endedAt": "2026-12-19T23:12:21.765Z",
-      "exitCode": 0,
-      "passed": 27,
-      "failed": 0,
-      "skipped": 179,
-      "log": "/workspace/v2/s03/nativefinal.log",
-      "logSha256": "65465c309182307406d30116551e0b1737d8572c1c47d52dfb386d43733dc029",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "d713bdc562a912581a7b155b7c09577545298054909fe1328d7e301b5141f376"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。隔离 PG16 与原审批及工作台，双 PO 核价、重试和打印，含税确认和销售价越权，采购与主跟单拒绝，原有 Root 例外和洗水单据。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。分 PO 金额、税价、整单限额与洗水原费用。"
     }
   ],
   "rules": [
@@ -105,8 +129,9 @@
         "tests/unit/budget-po-pricing.test.ts"
       ],
       "checks": [
-        "unitfinal",
-        "nativefinal"
+        "pghistory",
+        "reviewpg2",
+        "amounts"
       ],
       "newTests": [
         "tests/helpers/acceptance-sourcing-approval-fixture.ts",

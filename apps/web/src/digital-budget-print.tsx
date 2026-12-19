@@ -8,7 +8,9 @@ const urls=createWebUrls(import.meta.env.BASE_URL);
 export function DigitalBudgetPrint({order,sheet,permitted,imageUrl}:{order:DigitalOrder;sheet:BudgetSheet|null;permitted:boolean;imageUrl?:((id:string)=>string)|undefined}){
  const doc=sheet?.document;
  if(!doc||!permitted)return <p className="budget-editor budget-print-only">当前单据不可打印，请先保存当前修改。</p>;
- const totals=calculateBudget(doc,budgetOrderSale(sheet?.comparison?.confirmation)),amount=(value:string|null)=>value===null?"—":budgetDisplayAmount(value);
+ const totals=sheet.status==='published'?sheet.totals:calculateBudget(doc,budgetOrderSale(sheet.comparison?.confirmation));
+ if(!totals)return <p className="budget-editor budget-print-only">当前版本缺少已发布金额，请核对原预算。</p>;
+ const amount=(value:string|null)=>value===null?"—":budgetDisplayAmount(value);
  const field=(key:"fabricType"|"productCategory"|"monthSeries"|"freight"|"cm"|"salePrice"|"outsourcingScope"|"outsourcingUnitPrice",label:string)=><label>{label}<span className="budget-print-value">{doc[key]?["freight","cm","salePrice","outsourcingUnitPrice"].includes(key)?budgetDisplayAmount(doc[key]):doc[key]:"—"}</span></label>;
  return <section className="budget-editor budget-print-only"><form><fieldset>
   <header><h2>广州市达兴制衣有限公司</h2><h3>成本预算表</h3></header>

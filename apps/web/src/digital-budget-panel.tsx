@@ -129,7 +129,7 @@ export function DigitalBudgetPanel({ order, onClose, initialVersion:requestedVer
     } catch (reason) {if(uploadGeneration===generation.current){const message=reason instanceof Error?reason.message:"上传失败";for(const file of files)previews.failed(file,message);setError(message);}}
     finally { if(uploadGeneration===generation.current){writing.current = false; setBusy(false);} }
   };
-  const valid = BudgetDocumentSchema.safeParse(doc), totals = valid.success ? calculateBudget(valid.data,budgetOrderSale(sheet?.comparison?.confirmation)) : null;
+  const valid = BudgetDocumentSchema.safeParse(doc), totals = sheet?.status==='published'?sheet.totals:valid.success ? calculateBudget(valid.data,budgetOrderSale(sheet?.comparison?.confirmation)) : null;
   const comparison=sheet?.comparison,previewComparison=valid.success&&comparison?.confirmation?compareQuotationBudget(valid.data,comparison.confirmation,order.lines.reduce((sum,line)=>sum+line.sizes.reduce((n,s)=>n+s.quantity,0),0)):null;
   const omittedQuoteRows=comparison?.baseline?.rows.filter(row=>row.name&&!doc.rows.some(current=>current.rowId===row.rowId))??[];
   const adopt=async()=>{

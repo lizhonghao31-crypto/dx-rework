@@ -1,4 +1,4 @@
-import {PoPricesSchema,PoPriceLineSchema} from './digital-budget.js';
+import {DraftPoPricesSchema,PoPricesSchema,PoPriceLineSchema} from './digital-budget.js';
 import {z} from 'zod';
 import {QuotationDecimalSchema,QuotationResourceSchema,QuotationStyleImageSchema} from './digital-quotation.js';
 
@@ -9,7 +9,7 @@ const attachmentIds=z.array(z.uuid()).max(30)
 const unit=z.string().trim().max(100);
 const positiveQuantity=QuotationDecimalSchema.refine(value=>Number(value)>0,'适用数量必须大于零');
 const detail={
- poPrices:PoPricesSchema.optional(),
+ poPrices:DraftPoPricesSchema.optional(),
  applicableQuantity:positiveQuantity.nullable(),
  note:z.string().trim().max(1000),
  attachmentIds,
@@ -18,7 +18,7 @@ const draft={
  expectedVersion,unitPrice:z.union([QuotationDecimalSchema,z.literal('')]),unit,...detail,
 };
 const submission={
- expectedVersion,unitPrice:QuotationDecimalSchema,unit:unit.min(1,'请填写计价单位'),...detail,
+ expectedVersion,unitPrice:QuotationDecimalSchema,unit:unit.min(1,'请填写计价单位'),...detail,poPrices:PoPricesSchema.optional(),
 };
 
 export const SecondaryCraftDraftSchema=z.discriminatedUnion('mode',[

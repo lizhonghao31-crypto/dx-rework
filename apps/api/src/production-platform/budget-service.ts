@@ -74,7 +74,7 @@ export class DigitalBudgetService {
   async read(actor: TrustedActorContext, orderId: string, db: Database = this.database, version?: number): Promise<BudgetSheet> {
     const order = await this.order(db, actor, orderId);
     const linked = (await db.query("SELECT child_id FROM digital_production_child_links WHERE module='sourcing' AND production_order_id=$1", [orderId])).rows[0];
-    const row = (await db.query(version === undefined ? "SELECT * FROM digital_budget_documents WHERE production_order_id=$1" : "SELECT *, 'published' AS status FROM digital_budget_versions WHERE production_order_id=$1 AND version=$2", version === undefined ? [orderId] : [orderId, version])).rows[0];
+    const row = (await db.query(version === undefined ? "SELECT d.*,v.totals FROM digital_budget_documents d LEFT JOIN digital_budget_versions v ON d.status='published' AND v.production_order_id=d.production_order_id AND v.version=d.version WHERE d.production_order_id=$1" : "SELECT *, 'published' AS status FROM digital_budget_versions WHERE production_order_id=$1 AND version=$2", version === undefined ? [orderId] : [orderId, version])).rows[0];
     if (version !== undefined && !row) digitalNotFound();
     let comparison=await readBudgetQuoteComparison(db,orderId,row,version!==undefined);
     const correction=version===undefined&&linked&&order.canPublish&&comparison.policy==='quote_v1'?
@@ -105,7 +105,7 @@ export class DigitalBudgetService {
       &&(!ie?.required||Boolean(ie.basis)&&!ieMismatch&&Boolean(row.document.outsourcingUnitPrice));
     const sourcingBlockedReason=sourcingEligible&&ie?.basis?await frozenBudgetSourcingCraftIssue(db,orderId,comparison.policy):null;
     return { metadata:await documentMetadata(db,row), versions:(await db.query("SELECT version FROM digital_budget_versions WHERE production_order_id=$1 ORDER BY version DESC",[orderId])).rows.map(item=>item.version), productionOrderId: orderId, version: row?.version ?? 0, status: row?.status ?? "draft", document,
-      totals: document ? calculateBudget(document,budgetOrderSale(comparison.confirmation)) : null, canEdit: order.canEdit && liveEditor && (!linked||canReviseLinked) && row?.status !== "published" && current && hasDraft && writableBasis && (Boolean(row) || this.creationEnabled),
+      totals: row?.status==='published'?row.totals:document?calculateBudget(document,budgetOrderSale(comparison.confirmation)):null, canEdit: order.canEdit && liveEditor && (!linked||canReviseLinked) && row?.status !== "published" && current && hasDraft && writableBasis && (Boolean(row) || this.creationEnabled),
       canPublish: order.canPublish && (!linked||canReviseLinked) && row?.status !== "published" && current && hasDraft && writableBasis && (!ie?.required||Boolean(ie.basis)&&!ieMismatch) && (Boolean(row) || this.creationEnabled),
       ...(ie?.required?{outsourcingIeBasis:{unitPrice:ie.basis?.unitPrice??null,...(ie.basis?{rowId:ie.basis.rowId}:{}),reason:ieMismatch?'本次外发预算价与原IE加工价不一致，请明确采用当前报价':ie.reason}}:{}),
       ...(canReviseLinked&&correction&&row?.status==='published'&&comparison.state==='within_limit'&&ie?.basis&&!ieMismatch?
