@@ -281,7 +281,7 @@ export class DigitalQuotationService{
     origin:amountBasis.secondaryCraftDecisionId?'approved_craft' as const:amountBasis.role==='development_document'?'development_document' as const:
      amountBasis.role==='ie_reviewer'?'ie_price' as const:'responsible_price' as const,
     ...(amountBasis.secondaryCraftDecisionId?{decisionId:amountBasis.secondaryCraftDecisionId}:{})}:undefined;
-   return [{...row,...(priceBasis?{priceBasis}:{}),...(secondaryCraft&&(price||secondaryHistory)?{secondaryCraftEntry:true}:{}),...(basis?.craftRef?{craftBasis:{stage:basis.stage,...basis.craftRef}}:{}),unitPrice:c.full||price?row.unitPrice:null,consumption:row.consumption,assignment:a,
+   return [{...row,...(!c.full&&!price&&row.poPrices?{poPrices:undefined}:{}),...(priceBasis?{priceBasis}:{}),...(secondaryCraft&&(price||secondaryHistory)?{secondaryCraftEntry:true}:{}),...(basis?.craftRef?{craftBasis:{stage:basis.stage,...basis.craftRef}}:{}),unitPrice:c.full||price?row.unitPrice:null,consumption:row.consumption,assignment:a,
     technicalUsage:basis?.kind==='material'?'required' as const:basis?.kind==='ie'||basis?.kind==='craft'?'not_applicable' as const:a.technicalAssigneeId||row.section!=='外发工序'&&!assembly?'required' as const:'unknown' as const,
     technicalAssigneeName:a.technicalAssigneeId?names.get(a.technicalAssigneeId)??null:null,priceAssigneeName:basis?.kind!=='material'&&a.priceAssigneeId?names.get(a.priceAssigneeId)??null:null,
     canEditConsumption:active&&version===undefined&&(!q?.assembly||q.assembly.rows[row.rowId]?.kind==='material')&&(isRootActor(actor)||technical),canEditPrice:active&&version===undefined&&!secondaryCraft&&(isRootActor(actor)||price),canEditPricingUnit:active&&version===undefined&&this.creationEnabled&&c.structure&&basis?.kind==='material'&&c.sourceDocument?.status==='published'&&c.sourceDocument.document.materials.some((m:DevelopmentMaterial)=>m.materialId===basis.sourceRef),...(c.full&&assembly?.materialPricingUnits?.[row.rowId]?{pricingUnitSource:{sourceUnit:assembly.materialPricingUnits[row.rowId]!.sourceUnit,version:assembly.materialPricingUnits[row.rowId]!.version,recordedAt:assembly.materialPricingUnits[row.rowId]!.recordedAt}}:{}),consumptionSource:sources[row.rowId]??null}];
@@ -472,7 +472,7 @@ export class DigitalQuotationService{
     }
     const document=structuredClone(current.document),prices={...current.price_sources},sources={...current.consumption_sources};
     for(const a of input.assignments){const old=current.assignments.find(value=>value.rowId===a.rowId)!,row=document.rows.find(value=>value.rowId===a.rowId)!;
-     if(a.priceAssigneeId!==old.priceAssigneeId){row.unitPrice='';delete prices[row.rowId];}
+     if(a.priceAssigneeId!==old.priceAssigneeId){row.unitPrice='';delete row.poPrices;delete prices[row.rowId];}
      if(a.technicalAssigneeId!==old.technicalAssigneeId){row.consumption='';delete sources[row.rowId];}
     }
     await db.query('UPDATE digital_quotation_documents SET version=version+1,document=$2,assignments=$3,price_sources=$4,consumption_sources=$5 WHERE quote_id=$1',[current.quote_id,JSON.stringify(document),JSON.stringify(input.assignments),JSON.stringify(prices),JSON.stringify(sources)]);
@@ -481,8 +481,14 @@ export class DigitalQuotationService{
     return;
    }
 
+   for(const original of current?.document.rows??[]){
+    if(original.poPrices&&!isDeepStrictEqual(input.document.rows.find(row=>row.rowId===original.rowId),original))
+     conflict('已批准分 PO 洗水价格只能从原报价岗位修改');
+   }
    const sources:Record<string,QuotationConsumptionSource>={},priceSources:Record<string,PriceSource>={};
    for(const row of input.document.rows){
+    if(row.poPrices&&!isDeepStrictEqual(row,current?.document.rows.find(old=>old.rowId===row.rowId)))
+     conflict('分 PO 洗水价格须由原岗位报价并审批');
     const assignment=input.assignments.find(a=>a.rowId===row.rowId)!;
     if(row.section==='外发工序'&&assignment.priceRole==='sample_designer')conflict('外发工序价格须指定IE或工艺报价岗位');
     if(row.section!=='外发工序'&&(assignment.priceRole!=='sample_designer'||assignment.priceAssigneeId!==c.designerId))conflict('面辅料价格由本单设计填写');
@@ -513,6 +519,7 @@ export class DigitalQuotationService{
    if(input.pricingUnit!==undefined&&!c.structure)digitalForbidden();
    const q=await this.requireCurrentBasis(db,actor,c,input.expectedVersion,'报价版本已更新，请核对当前行后再提交')??digitalNotFound();
    const row=q.document.rows.find(r=>r.rowId===rowId)??digitalNotFound();
+   if(row.poPrices)conflict('分 PO 洗水费按件核算，请沿原报价岗位修改');
    const component=q.assembly?.rows[rowId];
    if(input.unitPrice!==undefined&&(await releasedCraftRows(db,q)).some(value=>value.rowId===rowId))
     conflict('请在本项二次工艺报价入口送审，批准后再采用单价');

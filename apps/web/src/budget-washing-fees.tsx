@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {Button} from '@dx-rework/ui';
-import {BudgetWashingFeeSchema,calculateBudget,budgetDisplayAmount,type BudgetSheet,type BudgetWashingFees,type BudgetWashingFeeInput} from '@dx-rework/contracts/digital-budget';
+import {washingPoPrice,BudgetWashingFeeSchema,calculateBudget,budgetDisplayAmount,type BudgetSheet,type BudgetWashingFees,type BudgetWashingFeeInput} from '@dx-rework/contracts/digital-budget';
 import {compareQuotationBudget} from '@dx-rework/contracts/digital-quotation';
 import {digitalRequest,DigitalRequestError} from './digital-production-api.js';
 import {createClientRequestId} from './client-request-id.js';
@@ -17,7 +17,7 @@ export function BudgetWashingFeesPanel({sheet,quantity,onPublished}:{sheet:Budge
  const [row,setRow]=useState({name:'大货洗水',specification:'',unit:'件',supplier:'',consumption:'1',unitPrice:''}),[reason,setReason]=useState('');
  const writing=useRef(false),pending=useRef<{body:BudgetWashingFeeInput;key:string}|null>(null),live=useRef(true);
  useDigitalDetailNavigationGuard(dirty||unknown,busy,writing,'洗水费用尚未保存或回执未确认，仍要离开？');
- const read=async()=>{const data=await digitalRequest<BudgetWashingFees>(base);if(!data||data.productionOrderId!==id||!Array.isArray(data.lines)||!Array.isArray(data.rows)||!Array.isArray(data.history)||!Array.isArray(data.references)||!Number.isSafeInteger(data.budgetVersion))throw Error('洗水费用资料回执不完整');if(live.current){setValue(data);setLineId(current=>data.lines.some(line=>line.lineId===current)?current:data.lines[0]?.lineId??'');}return data;};
+ const read=async()=>{const data=await digitalRequest<BudgetWashingFees>(base);if(!data||data.productionOrderId!==id||!Array.isArray(data.lines)||!Array.isArray(data.rows)||!Array.isArray(data.history)||!Array.isArray(data.references)||!Number.isSafeInteger(data.budgetVersion))throw Error('洗水费用资料回执不完整');if(live.current){setValue(data);if(!data.canSupplement)setKind('existing');setLineId(current=>data.lines.some(line=>line.lineId===current)?current:data.lines[0]?.lineId??'');}return data;};
  useEffect(()=>{live.current=true;void read().catch(cause=>{if(live.current)setError(cause instanceof Error?cause.message:'费用读取失败');});return()=>{live.current=false;};},[base]);
  const line=value?.lines.find(line=>line.lineId===lineId),currentRow=line?.fee.kind==='budget_row'?value?.rows.find(row=>row.rowId===(line.fee.kind==='budget_row'?line.fee.rowId:'')):undefined;
  const preview=sheet.document&&value?.budgetVersion===sheet.version&&kind!=='existing'&&row.unitPrice!==''&&row.consumption!==''?(()=>{try{
@@ -43,7 +43,7 @@ export function BudgetWashingFeesPanel({sheet,quantity,onPublished}:{sheet:Budge
   finally{writing.current=false;if(live.current)setBusy(false);}
  };
  return <DocumentSection id="budget-washing-fees" title="洗水费用补充">
-  <p>已有费用行可直接关联；新增或调整洗水行会发布新预算版本。原预算历史、已采用报价及外发合同保留，费用不按返洗次数自动增加。</p>
+  <p>按本 PO 关联已发布的洗水费。价格由洗水报价岗核定，返洗不会自动加价。</p>
   {error&&<p role="alert">{error}</p>}{!value&&!error&&<p role="status">正在读取洗水费用…</p>}
   <Button disabled={busy} onClick={()=>void refresh()}>重新读取洗水费用</Button>
   {value?.reason&&<p>{value.reason}</p>}
@@ -54,8 +54,8 @@ export function BudgetWashingFeesPanel({sheet,quantity,onPublished}:{sheet:Budge
   }catch(cause){const issues=(cause as {issues?:Array<{message:string}>})?.issues;setError(issues?.length?(issues[0]!.message.match(/[\u3400-\u9fff]/)?issues[0]!.message:'请核对费用名称、单位、用量、单价和原因'):cause instanceof Error?cause.message:'请核对费用资料');}}}><fieldset disabled={busy}>
    <label>洗水PO<select aria-label="洗水PO" value={lineId} onChange={event=>{setLineId(event.target.value);setKind('existing');setRowId('');}}>{value.lines.map(line=><option key={line.lineId} value={line.lineId}>{line.label}</option>)}</select></label>
    <p>{line?.fee.kind==='budget_row'?`当前引用预算 v${line.fee.version}`:'当前费用尚未关联预算行'}</p>
-   <label>费用办理<select aria-label="费用办理" value={kind} onChange={event=>{const next=event.target.value as typeof kind;setKind(next);if(next==='adjust'&&currentRow)setRow({name:currentRow.name,specification:currentRow.specification,unit:currentRow.unit,supplier:currentRow.supplier,consumption:currentRow.consumption,unitPrice:currentRow.unitPrice});}}><option value="existing">关联已有外发工序行</option><option value="new">新增洗水费用行</option>{currentRow?.category==='洗水'&&<option value="adjust">调整本PO已引用洗水行</option>}</select></label>
-   {kind==='existing'?<label>已发布费用行<select aria-label="已发布费用行" required value={rowId} onChange={event=>setRowId(event.target.value)}><option value="">请选择，已有费用不要重复新增</option>{value.rows.filter(row=>row.unitPrice!==''&&row.consumption!=='').map(row=><option key={row.rowId} value={row.rowId}>{row.name} · 用量{row.consumption} · 单价{row.unitPrice}</option>)}</select></label>:<div className="budget-basic-body">{Object.entries({name:'洗水费用名称',unit:'洗水计价单位',consumption:'单件洗水用量',unitPrice:'洗水单价',supplier:'洗水供应商',specification:'洗水费用规格'}).map(([key,label])=><label key={key}>{label}<DocumentField id={`budget-washing-${key}`} label={label} value={row[key as keyof typeof row]} numeric={['consumption','unitPrice'].includes(key)} maxLength={['unitPrice','consumption'].includes(key)?21:100} onValue={value=>setRow({...row,[key]:value})}/></label>)}</div>}
+   <label>费用办理<select aria-label="费用办理" value={kind} onChange={event=>{const next=event.target.value as typeof kind;setKind(next);if(next==='adjust'&&currentRow)setRow({name:currentRow.name,specification:currentRow.specification,unit:currentRow.unit,supplier:currentRow.supplier,consumption:currentRow.consumption,unitPrice:currentRow.unitPrice});}}><option value="existing">关联已发布洗水费</option>{value.canSupplement&&!value.rows.length&&<option value="new">新增洗水费用行</option>}{value.canSupplement&&currentRow?.category==='洗水'&&<option value="adjust">调整本PO已引用洗水行</option>}</select></label>
+   {kind==='existing'?<label>已发布费用行<select aria-label="已发布费用行" required value={rowId} onChange={event=>setRowId(event.target.value)}><option value="">请选择，已有费用不要重复新增</option>{value.rows.filter(row=>washingPoPrice(row,lineId)&&row.consumption!=='').map(row=><option key={row.rowId} value={row.rowId}>{row.name} · 用量{row.consumption} · 单价{washingPoPrice(row,lineId)}</option>)}</select></label>:<div className="budget-basic-body">{Object.entries({name:'洗水费用名称',unit:'洗水计价单位',consumption:'单件洗水用量',unitPrice:'洗水单价',supplier:'洗水供应商',specification:'洗水费用规格'}).map(([key,label])=><label key={key}>{label}<DocumentField id={`budget-washing-${key}`} label={label} value={row[key as keyof typeof row]} numeric={['consumption','unitPrice'].includes(key)} maxLength={['unitPrice','consumption'].includes(key)?21:100} onValue={value=>setRow({...row,[key]:value})}/></label>)}</div>}
    {preview&&<p role="status">补充后预算成本 {budgetDisplayAmount(preview.cost)} 元{preview.comparison?` · ${preview.comparison.reason}`:''}</p>}
    <label>费用依据与原因<DocumentField id="budget-washing-reason" label="费用依据与原因" value={reason} maxLength={2000} multiline onValue={setReason}/></label>
    <Button type="submit" variant="primary" disabled={kind==='existing'&&line?.fee.kind==='budget_row'&&line.fee.version===value.budgetVersion&&line.fee.rowId===rowId}>{kind==='existing'?'关联已发布费用行':'发布并关联洗水费用'}</Button>

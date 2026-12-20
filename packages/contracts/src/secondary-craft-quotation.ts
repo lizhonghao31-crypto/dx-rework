@@ -1,3 +1,4 @@
+import {DraftPoPricesSchema,PoPricesSchema,PoPriceLineSchema} from './digital-budget.js';
 import {z} from 'zod';
 import {QuotationDecimalSchema,QuotationResourceSchema,QuotationStyleImageSchema} from './digital-quotation.js';
 
@@ -8,6 +9,7 @@ const attachmentIds=z.array(z.uuid()).max(30)
 const unit=z.string().trim().max(100);
 const positiveQuantity=QuotationDecimalSchema.refine(value=>Number(value)>0,'适用数量必须大于零');
 const detail={
+ poPrices:DraftPoPricesSchema.optional(),
  applicableQuantity:positiveQuantity.nullable(),
  note:z.string().trim().max(1000),
  attachmentIds,
@@ -16,7 +18,7 @@ const draft={
  expectedVersion,unitPrice:z.union([QuotationDecimalSchema,z.literal('')]),unit,...detail,
 };
 const submission={
- expectedVersion,unitPrice:QuotationDecimalSchema,unit:unit.min(1,'请填写计价单位'),...detail,
+ expectedVersion,unitPrice:QuotationDecimalSchema,unit:unit.min(1,'请填写计价单位'),...detail,poPrices:PoPricesSchema.optional(),
 };
 
 export const SecondaryCraftDraftSchema=z.discriminatedUnion('mode',[
@@ -50,7 +52,7 @@ export const SecondaryCraftEvidenceFileSchema=SecondaryCraftPositioningFileSchem
 export const SecondaryCraftPositioningSchema=z.object({sourceId:z.uuid(),round:decisionVersion,documentVersion:decisionVersion,
  files:z.array(SecondaryCraftPositioningFileSchema).max(30)}).strict();
 export type SecondaryCraftPositioning=z.infer<typeof SecondaryCraftPositioningSchema>;
-export const SecondaryCraftDetailSchema=z.object({target,version:expectedVersion,state,note:z.string().nullable(),keptOriginalPrice:z.literal(true).optional(),
+export const SecondaryCraftDetailSchema=z.object({target,poLines:z.array(PoPriceLineSchema.omit({unitPrice:true})).optional(),version:expectedVersion,state,note:z.string().nullable(),keptOriginalPrice:z.literal(true).optional(),
  requiresCraftSupplier:z.literal(true).optional(),draft:storedDraft.nullable(),supplier:supplier.nullable(),canEdit:z.boolean(),canDecide:z.boolean(),
  versions:z.array(decisionVersion),historical:z.boolean(),
  display:z.object({orderNumber:z.string(),customerCode:z.string().nullable(),styleImage:QuotationStyleImageSchema.nullable(),

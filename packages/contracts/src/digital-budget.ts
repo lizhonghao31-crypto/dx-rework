@@ -6,10 +6,23 @@ const short = z.string().trim().max(100);
 const decimal = z.string().regex(/^(?:0|[1-9]\d{0,9})(?:\.\d{1,6})?$/, "请输入最多六位小数的非负数字");
 const optionalDecimal = z.union([decimal, z.literal("")]);
 export const BUDGET_SECTIONS = ["主料", "辅料", "外发工序"] as const;
+export const PoPriceLineSchema=z.object({
+  lineId:z.uuid(),poNumber:z.string().max(300),color:z.string().max(300),
+  quantity:z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  unitPrice:z.string().regex(/^(?:0|[1-9]\d{0,9})(?:\.\d{1,2})?$/,'单价最多两位小数'),
+}).strict();
+const poPrices=(draft:boolean)=>z.array(PoPriceLineSchema.extend({
+  unitPrice:draft?PoPriceLineSchema.shape.unitPrice.or(z.literal('')):PoPriceLineSchema.shape.unitPrice,
+})).min(1).max(1000)
+ .refine(lines=>new Set(lines.map(line=>line.lineId)).size===lines.length,'同一项费用不能重复计入同一 PO')
+ .refine(lines=>Number.isSafeInteger(lines.reduce((sum,line)=>sum+line.quantity,0)),'适用件数超出范围');
+export const PoPricesSchema=poPrices(false);
+export const DraftPoPricesSchema=poPrices(true);
+export type PoPriceLine=z.infer<typeof PoPriceLineSchema>;
 export const BudgetRowSchema = z.object({
   rowId: z.string().uuid(), section: z.enum(BUDGET_SECTIONS), category: short,
   name: short, specification: short, unit: short, supplier: short,
-  consumption: optionalDecimal, unitPrice: optionalDecimal,
+  consumption: optionalDecimal, unitPrice: optionalDecimal, poPrices: PoPricesSchema.optional(),
 }).strict();
 export const BudgetDocumentSchema = z.object({
   fabricType: short, productCategory: short, monthSeries: short,
@@ -19,6 +32,15 @@ export const BudgetDocumentSchema = z.object({
   outsourcingScope: z.string().trim().max(1000), outsourcingUnitPrice: optionalDecimal,
   imageAttachmentIds: z.array(z.string().uuid()).max(8),
 }).strict().superRefine((doc, ctx) => {
+  const scope=doc.rows.find(row=>row.poPrices)?.poPrices;
+  if(scope&&doc.rows.filter(isWashingBudgetRow).length!==1)
+    ctx.addIssue({code:'custom',path:['rows'],message:'同一洗水费不能再按整款或其他行重复计价'});
+  for(const [index,row] of doc.rows.entries())if(row.poPrices){
+    const prices=row.poPrices;
+    if(!scope||scope.length!==prices.length||prices.some((item,i)=>item.lineId!==scope[i]?.lineId||item.quantity!==scope[i]?.quantity)
+      ||!isWashingBudgetRow(row)||row.unit!=='件'||row.consumption!=='1'||row.unitPrice!==prices[0]?.unitPrice)
+      ctx.addIssue({code:'custom',path:['rows',index],message:'分 PO 费用与原报价范围不一致'});
+  }
   if (new Set(doc.rows.map(row => row.rowId)).size !== doc.rows.length)
     ctx.addIssue({ code: "custom", path: ["rows"], message: "预算明细行不能重复" });
   if (new Set(doc.imageAttachmentIds).size !== doc.imageAttachmentIds.length)
@@ -39,7 +61,7 @@ export const BudgetWashingFeeSchema=z.object({expectedVersion:z.number().int().p
   z.object({kind:z.literal('adjust'),rowId:z.uuid(),row:washingRow}).strict(),
  ])}).strict();
 export type BudgetWashingFeeInput=z.infer<typeof BudgetWashingFeeSchema>;
-export type BudgetWashingFees={productionOrderId:string;budgetVersion:number;canPublish:boolean;reason:string;comparison:BudgetQuoteComparison|null;
+export type BudgetWashingFees={productionOrderId:string;budgetVersion:number;canPublish:boolean;canSupplement?:boolean;reason:string;comparison:BudgetQuoteComparison|null;
  lines:Array<{lineId:string;label:string;version:number;fee:{kind:'pending'}|{kind:'budget_row';version:number;rowId:string}}>;
  rows:BudgetRow[];history:Array<{version:number;baseVersion:number;lineId:string;rowId:string;reason:string;publishedAt:string;action:'new'|'adjust'}>;
  references:Array<{lineId:string;planVersion:number;budgetVersion:number;name:string;consumption:string|null;unitPrice:string|null}>};
@@ -69,16 +91,27 @@ export function budgetDisplayAmount(value: string): string {
   const grouped = (cents / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   return `${negative && cents !== 0n ? "-" : ""}${grouped}.${(cents % 100n).toString().padStart(2, "0")}`;
 }
-export function calculateBudget(document: BudgetDocument) {
+// One approved operation contributes either a single rate or its PO split.
+// Price per piece is a display ratio. Compare totals before dividing.
+export function calculateBudget(document: Pick<BudgetDocument,'rows'|'cm'|'freight'|'salePrice'>,orderSale?:{quantity:number;total:string}) {
+  const scope=document.rows.find(row=>row.poPrices)?.poPrices;
+  const count=scope?.reduce((sum,item)=>sum+item.quantity,0)??orderSale?.quantity??1;
+  const pieces=BigInt(count);
+  const mean=(amount:bigint)=>exact((amount<0n?amount-pieces/2n:amount+pieces/2n)/pieces);
   const totals: Record<BudgetRow["section"], bigint> = { 主料: 0n, 辅料: 0n, 外发工序: 0n };
   const rows = document.rows.map(row => {
-    const amount = scaled(row.consumption) * scaled(row.unitPrice);
+    const amount=row.poPrices
+      ?row.poPrices.reduce((sum,item)=>sum+scaled(item.unitPrice)*INPUT_SCALE*BigInt(item.quantity),0n)
+      :scaled(row.consumption)*scaled(row.unitPrice)*pieces;
     totals[row.section] += amount;
-    return { rowId: row.rowId, amount: exact(amount) };
+    return {rowId:row.rowId,amount:mean(amount),...(row.poPrices?{orderAmount:exact(amount)}:{})};
   });
-  const cost = totals.主料 + totals.辅料 + totals.外发工序 + (scaled(document.freight) + scaled(document.cm)) * INPUT_SCALE;
-  return { rows, main: exact(totals.主料), accessories: exact(totals.辅料), processes: exact(totals.外发工序),
-    cost: exact(cost), profit: document.salePrice === "" ? null : exact(scaled(document.salePrice) * INPUT_SCALE - cost) };
+  const cost=totals.主料+totals.辅料+totals.外发工序+(scaled(document.freight)+scaled(document.cm))*INPUT_SCALE*pieces;
+  const sale=orderSale?(orderSale.quantity===count?scaled(orderSale.total)*INPUT_SCALE:null):
+    document.salePrice===''?null:scaled(document.salePrice)*INPUT_SCALE*pieces;
+  return { rows, main:mean(totals.主料),accessories:mean(totals.辅料),processes:mean(totals.外发工序),
+    ...(scope||orderSale?{orderCost:exact(cost),pieces:count}:{}),
+    cost:mean(cost),profit:sale===null?null:mean(sale-cost) };
 }
 export function budgetPublishErrors(document: BudgetDocument): string[] {
   const errors: string[] = [];
@@ -114,3 +147,12 @@ export type BudgetSourcingPreparation = {
   lineItems: Array<{ lineId: string; styleNo: string; alternateStyleNo: string; color: string; quantity: number; customerDeliveryDate?: string | null }>;
   images: Array<{ attachmentId: string; filename: string; mimeType: string }>;
 };
+
+// A PO breakdown is authoritative, including a legitimate zero price.
+// Lack of an applicable line must not fall back to the first PO.
+export function washingPoPrice(row:BudgetRow,lineId:string){
+ return row.poPrices?row.poPrices.find(line=>line.lineId===lineId)?.unitPrice:row.unitPrice;
+}
+export function isWashingBudgetRow(row:BudgetRow){
+ return row.section==='外发工序'&&(row.category==='洗水'||row.category==='工艺'&&['内洗','外洗'].includes(row.name));
+}

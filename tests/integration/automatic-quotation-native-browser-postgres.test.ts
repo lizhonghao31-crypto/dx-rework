@@ -338,18 +338,24 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
     {temporaryStyleNo:alternate,color:'白',customerDeliveryDate:delivery,sizes:[{size:'M',quantity:8}]}]}),randomUUID(),source.sourceId);
   const id=order.productionOrderId,prepared=await budgets.read(merch,id);
   expect(prepared.comparison).toMatchObject({confirmedQuoteTotal:'56.50',netUnitLimit:'50',confirmation:{customerConfirmedTotal:'56.50',netUnitPrice:'50'}});
+  expect(prepared.document!.salePrice).toBe('50');
+  await expect(budgets.save(merch,id,{expectedVersion:prepared.version,document:{...prepared.document!,salePrice:'56.50'}},randomUUID()))
+   .rejects.toMatchObject({code:'BUDGET_CONFLICT'});
   const filled={...prepared.document!,fabricType:'针织',productCategory:'上衣',date:today,freight:'34.21',cm:'0',
    outsourcingScope:'成衣加工',imageAttachmentIds:[await f.image(designer)]};
   const over=await budgets.save(designer,id,{expectedVersion:prepared.version,document:filled},randomUUID());
   expect(over.comparison).toMatchObject({state:'exceeds',budgetComparableTotal:'50.01'});
   await expect(budgets.publish(merch,id,over.version,randomUUID(),confirmed.version)).rejects.toMatchObject({code:'BUDGET_TOTAL_EXCEEDS_QUOTE'});
   const exact=await budgets.save(merch,id,{expectedVersion:over.version,document:{...filled,freight:'34.20'}},randomUUID());
+  expect(exact.totals).toMatchObject({cost:'50',profit:'0'});
   const tab=await h.open(merch.actorId,1165,{},'/ui/digital-production?budget='+id);
   try{
    await tab.page.getByRole('region',{name:'客户报价对照'}).getByText(/客户含税确认 56.5 元.*不含税预算上限：50 元/).waitFor();
   }finally{await tab.close();}
   const published=await budgets.publish(merch,id,exact.version,randomUUID(),confirmed.version);
   expect(published.status).toBe('published');
+  expect((await db.query('SELECT document,totals FROM digital_budget_versions WHERE production_order_id=$1 AND version=$2',
+   [id,published.version])).rows[0]).toMatchObject({document:{salePrice:'50'},totals:{profit:'0'}});
   const revise={...sale,reviseConfirmed:true as const,customerConfirmedTotal:'58.76',workbenchPricing:{...sale.workbenchPricing,value:'52'}};
   await expect(quotes.confirm(merch,resource,revise,randomUUID())).rejects.toMatchObject({statusCode:403});
   const key=randomUUID(),corrected=await quotes.confirm(designer,resource,revise,key);

@@ -15,7 +15,7 @@ import {ensureQuotationBudget} from '../../apps/api/src/production-platform/quot
 import {ApplicationError} from '../../apps/api/src/platform/errors.js';
 import {DigitalOrderCreateSchema,minimumInitialCustomerDate} from '@dx-rework/contracts/digital-production';
 import {QuotationConfirmationSchema,type QuotationResource} from '@dx-rework/contracts/digital-quotation';
-import type {BudgetDocument} from '@dx-rework/contracts/digital-budget';
+import {calculateBudget,type BudgetDocument} from '@dx-rework/contracts/digital-budget';
 import type {TrustedActorContext} from '../../apps/api/src/tools/repositories.js';
 const url=process.env.TEST_DATABASE_URL;
 (url?describe:describe.skip)('PR02 customer-confirmed quotation to bounded budget PostgreSQL',()=>{
@@ -217,6 +217,22 @@ const url=process.env.TEST_DATABASE_URL;
    else for(const a of [owner(),actor(root,['root_superuser'])])await expect(budget.publish(a,id,draft.version,randomUUID(),ready.sheet.version)).rejects.toMatchObject({code:'BUDGET_TOTAL_EXCEEDS_QUOTE',statusCode:409});
    expect(Number((await database.query('SELECT count(*) FROM digital_budget_quote_conversions WHERE production_order_id=$1',[id])).rows[0].count)).toBe(1);
  });
+ it('S03 preserves the original frozen profit for prior order-total budgets on current and version reads',async()=>{
+   const id=await order(),resource={kind:'order' as const,id},ready=await readyQuote(resource);
+   await quotes.confirm(actor(),resource,{...confirmation(ready.sheet.version,'100'),amountScope:'order_total',quantity:5},randomUUID());
+   const draft=await budget.read(owner(),id);
+   expect(draft.totals).toMatchObject({cost:'10',profit:'10'});
+   const historical={...draft.document!,salePrice:'48'},totals=calculateBudget(historical);
+   expect(totals.profit).toBe('38');
+   await database.query(`INSERT INTO digital_budget_versions(production_order_id,version,document,totals,published_by,quote_id,quote_version,budget_comparable_total,confirmed_quote_total)
+    VALUES($1,1,$2,$3,$4,$5,$6,50,100)`,[id,historical,totals,owner().actorId,draft.comparison!.quoteId,ready.sheet.version]);
+   await database.query("UPDATE digital_budget_documents SET status='published',published_at=now(),document=$2 WHERE production_order_id=$1",[id,historical]);
+   for(const sheet of [await budget.read(owner(),id),await budget.read(owner(),id,database,1)]){
+    expect(sheet.status).toBe('published');
+    expect(sheet.document!.salePrice).toBe('48');
+    expect(sheet.totals).toEqual(totals);
+   }
+ });
  it('uses exact unrounded 12-place budget products and order quantity, not rounded display or internal cost as quotation',async()=>{
    const id=await order(),resource={kind:'order' as const,id},ready=await readyQuote(resource);let q=await quotes.fillRow(actor(tech,['pattern_room_worker']),resource,ready.rowId,{expectedVersion:ready.sheet.version,consumption:'0.000001'},randomUUID());
    q=await quotes.read(actor(),resource);const doc={...q.document!,rows:q.document!.rows.map(r=>({...r,unitPrice:'0.000001'}))};
@@ -259,6 +275,10 @@ const url=process.env.TEST_DATABASE_URL;
      workbenchBasis:'valid',quoteVersion:ready.sheet.version,pendingQuotationVersion:next.version}});
    await budget.authorizeUpload(owner(),id);
    const edited={...original.document!,freight:'1'};
+   expect(edited.salePrice).toBe('20');
+   await expect(budget.save(owner(),id,{expectedVersion:original.version,document:{...edited,salePrice:'56.50'}},randomUUID()))
+    .rejects.toMatchObject({code:'BUDGET_CONFLICT'});
+   expect((await budget.read(owner(),id)).version).toBe(original.version);
    const saved=await budget.save(owner(),id,{expectedVersion:original.version,document:edited},randomUUID());
 
    await quotes.confirm(actor(),resource,confirmation(next.version,'21'),randomUUID());
@@ -268,7 +288,7 @@ const url=process.env.TEST_DATABASE_URL;
    await expect(budget.save(owner(),id,update,randomUUID())).rejects.toMatchObject({statusCode:409});
    await expect(budget.authorizeUpload(owner(),id)).rejects.toMatchObject({statusCode:403});
    const adopted=await budget.adoptQuotation(owner(),id,{expectedVersion:saved.version,sourceQuoteVersion:next.version},randomUUID());
-   expect(adopted).toMatchObject({canEdit:true,canAdoptQuotation:false,document:edited,
+   expect(adopted).toMatchObject({canEdit:true,canAdoptQuotation:false,document:{...edited,salePrice:'21'},
      comparison:{workbenchBasis:'valid',quoteVersion:next.version}});
    await budget.authorizeUpload(owner(),id);
  });

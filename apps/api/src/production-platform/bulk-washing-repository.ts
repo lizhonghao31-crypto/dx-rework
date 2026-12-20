@@ -1,3 +1,5 @@
+import {isDeepStrictEqual} from 'node:util';
+import {isWashingBudgetRow,washingPoPrice,type BudgetDocument} from '@dx-rework/contracts/digital-budget';
 import {assertWholeOrderActive} from './whole-order-visibility.js';
 import {createHash,randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
@@ -44,9 +46,8 @@ export async function adoptBulkWashingWithClient(db:PoolClient,actor:TrustedActo
  if(document.staff)for(const [id,role]of [[document.staff.logisticsId,'embroidery_washing_merchandiser'],[document.staff.inspectorId,'quality_control']])
   if(!await policy.lockActiveRole(id!,role!))washingConflict('洗水办理人员已停用或岗位不符');
  if(document.fee.kind==='budget_row'){
-  const budget=(await db.query('SELECT document FROM digital_budget_versions WHERE production_order_id=$1 AND version=$2',[orderId,document.fee.version])).rows[0];
-  const rowId=document.fee.rowId;
-  if(!budget?.document.rows.some((row:{rowId:string;section:string})=>row.rowId===rowId&&row.section==='外发工序'))washingConflict('洗水费用须引用本单已发布预算的外发工序行');
+  if(document.arrangement.mode==='none')washingConflict('本次洗水安排不能另计洗水费用');
+  await assertWashingFee(db,orderId,lineId,document.fee);
  }
  return appendWashingPlan(db,actor,orderId,lineId,expectedVersion,document);
 }
@@ -60,8 +61,7 @@ export async function linkWashingBudgetFeeWithClient(db:PoolClient,actor:Trusted
  if(!await washingOrderActive(db,orderId))washingConflict('订单已暂停、终止或结案，洗水费用不能变更');
  const plan=(await washingPlans(db,orderId)).filter(row=>row.lineId===lineId).at(-1);
  if(!plan||plan.version!==expectedVersion||plan.document.arrangement.mode==='none')washingConflict('本PO洗水安排已变化，请重新核对费用');
- const budget=(await db.query('SELECT document FROM digital_budget_versions WHERE production_order_id=$1 AND version=$2',[orderId,fee.version])).rows[0];
- if(!budget?.document.rows.some((row:{rowId:string;section:string;consumption:string;unitPrice:string})=>row.rowId===fee.rowId&&row.section==='外发工序'&&row.consumption!==''&&row.unitPrice!==''))washingConflict('请选择本单已发布且用量、价格明确的外发工序行');
+ await assertWashingFee(db,orderId,lineId,fee);
  return appendWashingPlan(db,actor,orderId,lineId,expectedVersion,{...plan!.document,fee});
 }
 async function appendWashingPlan(db:PoolClient,actor:TrustedActorContext,orderId:string,lineId:string,expectedVersion:number,document:BulkWashingAdoption){
@@ -76,4 +76,26 @@ async function appendWashingPlan(db:PoolClient,actor:TrustedActorContext,orderId
  const {refreshBulkWashingCoverage}=await import('./bulk-washing-coverage.js');
  await refreshBulkWashingCoverage(db,orderId,await readBulkWashing(db,orderId,null));
  return {id,version:expectedVersion+1};
+}
+
+// The factory time allowance has no financial meaning. Only the
+// published fee and its approved coverage establish the amount.
+// Both the arrangement and fee commands use the same locked published
+// version. Names alone never authorize the choice of a different supplier,
+// rate, unit, PO, or an unrelated outsourcing charge.
+async function assertWashingFee(db:PoolClient,orderId:string,lineId:string,fee:Extract<BulkWashingAdoption['fee'],{kind:'budget_row'}>){
+ const basis=(await db.query<{document:BudgetDocument;original:BudgetDocument|null;count:number}>(`
+  SELECT b.document,q.document AS original,(SELECT count(*)::int FROM digital_production_po_lines l WHERE l.production_order_id=b.production_order_id) AS count
+  FROM digital_budget_versions b JOIN digital_budget_documents d ON d.production_order_id=b.production_order_id
+   AND d.status='published' AND d.version=b.version
+  LEFT JOIN digital_quotation_versions q ON q.quote_id=b.quote_id AND q.version=b.quote_version
+  WHERE b.production_order_id=$1 AND b.version=$2`,[orderId,fee.version])).rows[0];
+ const rows=basis?.document.rows.filter(isWashingBudgetRow)??[];
+ const row=rows.find(r=>r.rowId===fee.rowId);
+ if(!basis||!row||rows.length!==1||row.unit!=='件'||row.consumption!=='1'||!washingPoPrice(row,lineId))
+  return washingConflict('洗水费用须引用本单当前已发布、适用于本 PO 的唯一洗水费用行');
+ const original=basis.original?.rows.filter(isWashingBudgetRow)??[];
+ if(original.length&&(!isDeepStrictEqual(original,[row])))washingConflict('请按已采用的洗水原价、单位、工厂和 PO 范围核对');
+ if(!original.length&&(basis.count!==1||row.poPrices||row.category!=='洗水'))
+  washingConflict('原预算未留存本 PO 的洗水费用依据');
 }

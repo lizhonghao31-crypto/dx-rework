@@ -1,3 +1,4 @@
+import {washingPoPrice} from '@dx-rework/contracts/digital-budget';
 import {assertWashingReworkBinding,attachWashingReworkPlans} from './bulk-washing-rework-binding.js';
 import {randomUUID} from 'node:crypto';
 import type {Pool} from 'pg';
@@ -72,7 +73,8 @@ async function assembleWashingSheet(db:WashingDB,orderId:string,plans:WashingPla
    fee={state:'pending'};
    if(source.kind==='budget_row'){
     const row=budgetByVersion.get(source.version)?.rows.find((r:{rowId:string})=>r.rowId===source.rowId);
-    if(row)fee={state:'referenced',version:source.version,rowId:source.rowId,name:row.name,unitPrice:row.unitPrice,consumption:row.consumption};
+    const price=row&&washingPoPrice(row,input.lineId);
+    if(row&&price!==undefined)fee={state:'referenced',version:source.version,rowId:source.rowId,name:row.name,unitPrice:price,consumption:row.consumption};
    }
   }
   const nativeFactory=input.mode==='factory'?factories.find(f=>input.scopeId===`factory:${f.production_order_id}:${f.factory_decision_id??'original'}:${f.line_id}`):null;
