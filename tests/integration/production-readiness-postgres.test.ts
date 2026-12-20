@@ -3065,7 +3065,7 @@ async function originalWarehouseReadiness(db:Pool){
    expect(liningReceipt.statusCode,liningReceipt.body).toBe(200);
    expect((await get(liningId)).reconciliation).toMatchObject({verified:{quantity:'10'},received:null,pending:[{quantity:{quantity:'300'},generation:0}]});
    const pending=await get();
-   expect(pending).toMatchObject({received:null,reconciliation:{verified:{quantity:'20'},received:null,
+   expect(pending).toMatchObject({received:null,reconciliation:{verified:{quantity:'20'},received:null,eligibleForInspection:false,
     pending:[{ref:{recordId:original.recordId,version:original.version},quantity:{quantity:'300'}}]}});
    const row=pending.reconciliation!.pending[0]!,batch=pending.activeBatches[0]!;
    const url=`${base}/warehouse-receipt-reconciliation`;
@@ -3089,7 +3089,7 @@ async function originalWarehouseReadiness(db:Pool){
    expect((await post('warehouse',{...payload,note:'不同输入'},request)).statusCode).toBe(409);
    const confirmed=await get();
    expect(confirmed).toMatchObject({received:null,reconciliation:{received:{quantity:'320'},procurementRemaining:'200',
-    verified:{quantity:'320'},pending:[],firstArrival:{occurredAt:original.occurredAt},eligibleForInspection:false}});
+    verified:{quantity:'320'},pending:[],firstArrival:{occurredAt:original.occurredAt},eligibleForInspection:true}});
    const list=await app.inject({method:'GET',url:'/digital-production/warehouse/receipts?search=TEST%20WH01',headers:headers('warehouse')});
    expect(list.statusCode,list.body).toBe(200);
    const summaries=list.json().items;

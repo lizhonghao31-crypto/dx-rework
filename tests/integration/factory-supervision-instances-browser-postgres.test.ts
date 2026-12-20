@@ -1,5 +1,5 @@
 import {fabricInspectionRefs} from '../../apps/web/src/bulk-fabric-panel.js';
-import {createCraftSupplier} from '../helpers/secondary-craft-approval-fixture.js';
+import {bindFixtureCraftApprover,createCraftSupplier} from '../helpers/secondary-craft-approval-fixture.js';
 import {mkdtemp,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -443,10 +443,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   }catch(error){await writeFile(join(h.evidence,'factory-supervision.html'),await tab.page.content());throw error;}finally{await tab.context.close();}
  });
  it('posts two exact warehouse craft stages in the original ledger and refuses quantities occupied for rework',async()=>{
-  const f=h.f,warehouse=f.people.warehouse!,manager=f.people['production-management']!,maker=f.people['pattern-room-worker']!,owner=f.people.owner!,library=new SpecialCraftLibraryService(f.db);
-  await f.access.ensureOrganizationPolicy();
-  const craftApprover=await h.dedicated('owner_group','TEST owner for warehouse craft approvals');
-  await new MemberModuleBindingService(f.db).run(f.root.actorId,{li_zhonghao:owner.actorId,wu_yunfeng:craftApprover.id,li_junyue:f.root.actorId},true);
+  const f=h.f,warehouse=f.people.warehouse!,manager=f.people['production-management']!,maker=f.people['pattern-room-worker']!,library=new SpecialCraftLibraryService(f.db);
   const craftSteps:CraftStepChoice[]=[];
   for(const [index,name] of ['TEST warehouse laser','TEST warehouse stones'].entries()){
    const standard={minutes:120,calendar:'continuous' as const,reminder:{enabled:false,percent:70}};
@@ -457,6 +454,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const cutQuantity=440,firstReturn=400,sameFactoryReturn=40,oldOccupied=20,secondSend=380,firstSecondReturn=80,problemReturn=300,
    problemPieces=20,outsidePieces=10,returnPortion=5,inspectedPieces=290,passedPieces=270,heldPieces=30;
   const ready=await f.bulkReady('特殊工艺',undefined,1,f.sourcing,{quantity:cutQuantity,craftSteps});
+  const craftApprover=await bindFixtureCraftApprover(f);
   const resource={kind:'order' as const,id:ready.id},quoteService=new DigitalQuotationService(f.db,true);
   // Seed only the assembled row identities in this disposable schema. The native
   // quote commands create both submissions, supplier versions and approvals.
@@ -471,7 +469,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const factories=[await createCraftSupplier(f),supplier.supplierId];
   for(const [index,rowId] of rowIds.entries()){
    await quoteService.writeSecondaryCraft(maker,resource,rowId,'submit',{mode:'outsourced',supplierId:factories[index]!,expectedVersion:0,applicableQuantity:String(cutQuantity),unit:'件',unitPrice:'2',attachmentIds:[],note:'TEST authoritative supplier'},randomUUID());
-   await expect(quoteService.writeSecondaryCraft({...owner,actorId:craftApprover.id},resource,rowId,'decision',{expectedVersion:1,decision:'approved'},randomUUID())).resolves.toMatchObject({state:'approved'});
+   await expect(quoteService.writeSecondaryCraft(craftApprover,resource,rowId,'decision',{expectedVersion:1,decision:'approved'},randomUUID())).resolves.toMatchObject({state:'approved'});
   }
   const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0];
   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
