@@ -1,56 +1,56 @@
 {
   "version": 1,
   "base": "90a9b2f7f833f64e88b1219df897c28cba283ce8",
-  "sourceFingerprint": "8de9622eef9579e5b807e9eea270a0edff62b52c0c6f5bcef6d9422866ee4678",
+  "sourceFingerprint": "09b7463989a2da687ea8ab3008d92de6d922538945a97442ba4146083e0f888c",
   "risk": "full",
   "checks": [
     {
-      "id": "slafinal",
+      "id": "revised",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-readiness-postgres.test.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t S06\\ uses\\ actual\\ completion\\|S06\\ one\\ fabric\\|lets\\ the\\ assigned\\ warehouse\\ record\\ a\\ failed\\ report --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s06/slafinal.json",
-      "testedHead": "dcc2ac1a0c2ce6edbdd1dc889e3cb4653af16be6",
-      "sourceFingerprint": "8de9622eef9579e5b807e9eea270a0edff62b52c0c6f5bcef6d9422866ee4678",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts tests/integration/production-readiness-postgres.test.ts -t S06\\ saves\\ one\\ fabric\\ report\\|S06\\ uses\\ actual\\ completion\\|lets\\ the\\ assigned\\ warehouse\\ record\\ a\\ failed\\ report --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s06/revised.json",
+      "testedHead": "abeeb80961dcab497d74abd28d708a828d020944",
+      "sourceFingerprint": "09b7463989a2da687ea8ab3008d92de6d922538945a97442ba4146083e0f888c",
       "cwd": "/workspace/v2/s02/src",
-      "startedAt": "2026-12-20T00:15:19.183Z",
-      "endedAt": "2026-12-20T00:16:27.518Z",
+      "startedAt": "2026-12-20T00:21:06.220Z",
+      "endedAt": "2026-12-20T00:22:42.584Z",
       "exitCode": 0,
       "passed": 3,
       "failed": 0,
-      "skipped": 89,
-      "log": "/workspace/v2/s06/slafinal.log",
-      "logSha256": "69fe8faee3fdc658f9d96c346d012bfd98254b819a1607b5a9a3e00cadc6da7e",
+      "skipped": 90,
+      "log": "/workspace/v2/s06/revised.log",
+      "logSha256": "b3541636a19c5b9b66e8b67abf98db5a4cb53a190d24c8830bc405d811c75243",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "31ec0b66319830f20f4a3cef7af3551283825c81c0c623657538a58da3d766b7"
+          "sha256": "11e9f2ac090a124a28f6ed42987c6660d6f6a75319e149acac2e8b350fd91089"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。同单两种面料的实际验布完成时间、修正报告与凭据、一次验布发料和原仓管的质量权限。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。同单两种布按最后实际验完时间核结，原仓管更正验布报告及管理权限。101 笔同料实收、一份有效报告，全部实收继续保留。"
     },
     {
-      "id": "original2",
+      "id": "original3",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t C2\\\\\\ G2\\\\\\ numbered\\\\\\ preorder\\\\\\ native\\\\\\ entry\\\\\\ resumes\\\\\\ an\\\\\\ unnumbered\\\\\\ draft\\,\\\\\\ recovers\\\\\\ preorder\\\\\\ publication\\\\\\ and\\\\\\ formally\\\\\\ confirms\\\\\\ the\\\\\\ same\\\\\\ numbered\\\\\\ source --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s06/original2.json",
-      "testedHead": "dcc2ac1a0c2ce6edbdd1dc889e3cb4653af16be6",
-      "sourceFingerprint": "8de9622eef9579e5b807e9eea270a0edff62b52c0c6f5bcef6d9422866ee4678",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t C2\\\\\\ G2\\\\\\ numbered\\\\\\ preorder\\\\\\ native\\\\\\ entry\\\\\\ resumes\\\\\\ an\\\\\\ unnumbered\\\\\\ draft\\,\\\\\\ recovers\\\\\\ preorder\\\\\\ publication\\\\\\ and\\\\\\ formally\\\\\\ confirms\\\\\\ the\\\\\\ same\\\\\\ numbered\\\\\\ source --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s06/original3.json",
+      "testedHead": "abeeb80961dcab497d74abd28d708a828d020944",
+      "sourceFingerprint": "09b7463989a2da687ea8ab3008d92de6d922538945a97442ba4146083e0f888c",
       "cwd": "/workspace/v2/s02/src",
-      "startedAt": "2026-12-20T00:15:19.301Z",
-      "endedAt": "2026-12-20T00:16:25.161Z",
+      "startedAt": "2026-12-20T00:21:06.382Z",
+      "endedAt": "2026-12-20T00:22:18.716Z",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
       "skipped": 64,
-      "log": "/workspace/v2/s06/original2.log",
-      "logSha256": "075643b2bfe00c392e7d3e99b4ac7bd989fc862dd61b7d6636bc02470c4c0fe6",
+      "log": "/workspace/v2/s06/original3.log",
+      "logSha256": "28bd770d9ebb968edd8eb3c998970a791685e08a91c06de80bd4203e15e8b2ed",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "55bd571fadec46ee1f2f19cb4fec8c5d06f9ae22cf42097d2d31ffa46addcff1"
+          "sha256": "656de39616d40c6399f201de97609486c3fec43afbb9655f73827dca5dfc6a87"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原入口预下单原编号恢复与正式化，按仓库影响映射定向核对。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原编号预下单草稿及原入口恢复，按规则补齐本次源码对应的证据。"
     }
   ],
   "rules": [
@@ -95,8 +95,8 @@
         "tests/unit/warehouse-material-balance.test.ts"
       ],
       "checks": [
-        "slafinal",
-        "original2"
+        "revised",
+        "original3"
       ],
       "newTests": [
         "tests/helpers/warehouse-original-issue-fixture.ts",

@@ -1,3 +1,4 @@
+import {fabricInspectionRefs} from '../../apps/web/src/bulk-fabric-panel.js';
 import {createCraftSupplier} from '../helpers/secondary-craft-approval-fixture.js';
 import {mkdtemp,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -1310,6 +1311,34 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    await page.goto(`${h.base}/ui/digital-production?bulk=${id}`);
    await page.getByText('面辅料发出记录 · 1 次',{exact:true}).click();
    await balance(200).waitFor();
+  }finally{await tab.close();}
+ });
+ it('S06 saves one fabric report with more than 100 current receipts from the warehouse page',async()=>{
+  const f=h.f,p=await warehouseOriginalIssueFixture(f,{fabricPurchase:true,firstFabricReceipt:'1'});
+  await f.runtime.run(p.scene,p.warehouse,async()=>{
+   for(let version=1;version<=100;version++)await p.preparation.recordWarehouseReceiptBatch(p.warehouse,p.resource,
+    {...p.fabricBatch!,expectedReceiptVersion:version,quantity:'1'},randomUUID());
+  });
+  const prior=(await p.bulk.read(p.warehouse,p.id)).fabric!;
+  expect(prior.warehouseInspection?.lots).toHaveLength(101);
+  const lots=prior.warehouseInspection!.lots,other={...lots[0]!,materialId:randomUUID()};
+  expect(fabricInspectionRefs([...lots,other]).map(row=>row.materialId)).toEqual([p.fabricBatch!.materialId,other.materialId]);
+  expect(prior.materialReports?.[0]?.coveredReceipts).toHaveLength(101);
+  const tab=await h.open(p.warehouse.actorId,1165,{},`/ui/digital-production?bulk=${p.id}`);
+  try{
+   const page=tab.page;await page.getByText('面料验布 · 已合格',{exact:true}).click();
+   await page.getByRole('button',{name:'更正验布报告'}).click();
+   const form=page.getByRole('group',{name:'验布报告',exact:true});
+   expect(await form.getByRole('checkbox').count()).toBe(0);
+   await form.getByRole('textbox',{name:'检验情况',exact:true}).fill('TEST 仅更正说明，实收不变');
+   const posted=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/fabric-report'));
+   await form.getByRole('button',{name:'保存验布报告',exact:true}).click();
+   const response=await posted;expect(response.status(),(await response.text()).slice(0,200)).toBe(200);
+   const after=(await p.bulk.read(p.warehouse,p.id)).fabric!;
+   expect(after.materialReports).toHaveLength(1);
+   expect(after.materialReports![0]!.coveredReceipts).toHaveLength(101);
+   expect(after.report!.reportId).not.toBe(prior.report!.reportId);
+   expect(after.usable).toBe(true);
   }finally{await tab.close();}
  });
  it('lets the assigned warehouse record a failed report for a named actual fabric lot without authorizing its release',async()=>{
