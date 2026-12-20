@@ -1,4 +1,5 @@
-import {createCraftSupplier} from '../helpers/secondary-craft-approval-fixture.js';
+import {fabricInspectionRefs} from '../../apps/web/src/bulk-fabric-panel.js';
+import {bindFixtureCraftApprover,createCraftSupplier} from '../helpers/secondary-craft-approval-fixture.js';
 import {mkdtemp,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -442,10 +443,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   }catch(error){await writeFile(join(h.evidence,'factory-supervision.html'),await tab.page.content());throw error;}finally{await tab.context.close();}
  });
  it('posts two exact warehouse craft stages in the original ledger and refuses quantities occupied for rework',async()=>{
-  const f=h.f,warehouse=f.people.warehouse!,manager=f.people['production-management']!,maker=f.people['pattern-room-worker']!,owner=f.people.owner!,library=new SpecialCraftLibraryService(f.db);
-  await f.access.ensureOrganizationPolicy();
-  const craftApprover=await h.dedicated('owner_group','TEST owner for warehouse craft approvals');
-  await new MemberModuleBindingService(f.db).run(f.root.actorId,{li_zhonghao:owner.actorId,wu_yunfeng:craftApprover.id,li_junyue:f.root.actorId},true);
+  const f=h.f,warehouse=f.people.warehouse!,manager=f.people['production-management']!,maker=f.people['pattern-room-worker']!,library=new SpecialCraftLibraryService(f.db);
   const craftSteps:CraftStepChoice[]=[];
   for(const [index,name] of ['TEST warehouse laser','TEST warehouse stones'].entries()){
    const standard={minutes:120,calendar:'continuous' as const,reminder:{enabled:false,percent:70}};
@@ -456,6 +454,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const cutQuantity=440,firstReturn=400,sameFactoryReturn=40,oldOccupied=20,secondSend=380,firstSecondReturn=80,problemReturn=300,
    problemPieces=20,outsidePieces=10,returnPortion=5,inspectedPieces=290,passedPieces=270,heldPieces=30;
   const ready=await f.bulkReady('特殊工艺',undefined,1,f.sourcing,{quantity:cutQuantity,craftSteps});
+  const craftApprover=await bindFixtureCraftApprover(f);
   const resource={kind:'order' as const,id:ready.id},quoteService=new DigitalQuotationService(f.db,true);
   // Seed only the assembled row identities in this disposable schema. The native
   // quote commands create both submissions, supplier versions and approvals.
@@ -470,7 +469,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const factories=[await createCraftSupplier(f),supplier.supplierId];
   for(const [index,rowId] of rowIds.entries()){
    await quoteService.writeSecondaryCraft(maker,resource,rowId,'submit',{mode:'outsourced',supplierId:factories[index]!,expectedVersion:0,applicableQuantity:String(cutQuantity),unit:'件',unitPrice:'2',attachmentIds:[],note:'TEST authoritative supplier'},randomUUID());
-   await expect(quoteService.writeSecondaryCraft({...owner,actorId:craftApprover.id},resource,rowId,'decision',{expectedVersion:1,decision:'approved'},randomUUID())).resolves.toMatchObject({state:'approved'});
+   await expect(quoteService.writeSecondaryCraft(craftApprover,resource,rowId,'decision',{expectedVersion:1,decision:'approved'},randomUUID())).resolves.toMatchObject({state:'approved'});
   }
   const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0];
   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
@@ -1312,6 +1311,34 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    await balance(200).waitFor();
   }finally{await tab.close();}
  });
+ it('S06 saves one fabric report with more than 100 current receipts from the warehouse page',async()=>{
+  const f=h.f,p=await warehouseOriginalIssueFixture(f,{fabricPurchase:true,firstFabricReceipt:'1'});
+  await f.runtime.run(p.scene,p.warehouse,async()=>{
+   for(let version=1;version<=100;version++)await p.preparation.recordWarehouseReceiptBatch(p.warehouse,p.resource,
+    {...p.fabricBatch!,expectedReceiptVersion:version,quantity:'1'},randomUUID());
+  });
+  const prior=(await p.bulk.read(p.warehouse,p.id)).fabric!;
+  expect(prior.warehouseInspection?.lots).toHaveLength(101);
+  const lots=prior.warehouseInspection!.lots,other={...lots[0]!,materialId:randomUUID()};
+  expect(fabricInspectionRefs([...lots,other]).map(row=>row.materialId)).toEqual([p.fabricBatch!.materialId,other.materialId]);
+  expect(prior.materialReports?.[0]?.coveredReceipts).toHaveLength(101);
+  const tab=await h.open(p.warehouse.actorId,1165,{},`/ui/digital-production?bulk=${p.id}`);
+  try{
+   const page=tab.page;await page.getByText('面料验布 · 已合格',{exact:true}).click();
+   await page.getByRole('button',{name:'更正验布报告'}).click();
+   const form=page.getByRole('group',{name:'验布报告',exact:true});
+   expect(await form.getByRole('checkbox').count()).toBe(0);
+   await form.getByRole('textbox',{name:'检验情况',exact:true}).fill('TEST 仅更正说明，实收不变');
+   const posted=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/fabric-report'));
+   await form.getByRole('button',{name:'保存验布报告',exact:true}).click();
+   const response=await posted;expect(response.status(),(await response.text()).slice(0,200)).toBe(200);
+   const after=(await p.bulk.read(p.warehouse,p.id)).fabric!;
+   expect(after.materialReports).toHaveLength(1);
+   expect(after.materialReports![0]!.coveredReceipts).toHaveLength(101);
+   expect(after.report!.reportId).not.toBe(prior.report!.reportId);
+   expect(after.usable).toBe(true);
+  }finally{await tab.close();}
+ });
  it('lets the assigned warehouse record a failed report for a named actual fabric lot without authorizing its release',async()=>{
   const f=h.f,p=await warehouseOriginalIssueFixture(f,{fabricPurchase:true});
   // The fixture already received this lot and inspected it to publish the
@@ -1323,9 +1350,10 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const tab=await h.open(p.warehouse.actorId,1165,{},`/ui/digital-production?bulk=${p.id}`);
   try{
    const page=tab.page;await page.getByText('面料验布 · 已合格',{exact:true}).click();
+   await page.getByRole('button',{name:'更正验布报告'}).click();
    const report=page.getByRole('group',{name:'验布报告',exact:true});
-   const physical=report.getByRole('checkbox',{name:/TEST棉布.*第 1 批.*500 米/});
-   await physical.check();
+   await report.getByText(/本单面料.*TEST棉布/).waitFor();
+   expect(await report.getByRole('checkbox').count()).toBe(0);
    await report.getByRole('combobox').selectOption('不合格');
    await report.getByRole('textbox',{name:'检验情况',exact:true}).fill('TEST 当批面料未达到原质量要求');
    const committed=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith(`/orders/${p.id}/bulk-preparation/fabric-report`));

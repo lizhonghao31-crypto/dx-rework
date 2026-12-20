@@ -1,121 +1,135 @@
 {
   "version": 1,
-  "base": "ad4a480f8a60be5456ca08c4641a28498236a2bf",
-  "sourceFingerprint": "fe6b68dbe19d301f2fb58de471d0f884f543e0fb823a7e82249e029903417599",
+  "base": "90a9b2f7f833f64e88b1219df897c28cba283ce8",
+  "sourceFingerprint": "f43d15be1d998f5aeb18b16b3dd8e931ed58e672744a6809d66db7b4dbd5addf",
   "risk": "full",
   "checks": [
     {
-      "id": "suitecheck",
+      "id": "binding",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/full-gate-risk-map.test.ts --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s03/suitecheck.json",
-      "testedHead": "aab805439ee5c8b01ad207d8ed294f57789b6773",
-      "sourceFingerprint": "fe6b68dbe19d301f2fb58de471d0f884f543e0fb823a7e82249e029903417599",
-      "cwd": "/workspace/v2/s10/src",
-      "startedAt": "2026-12-19T23:45:05.101Z",
-      "endedAt": "2026-12-19T23:45:06.364Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts tests/integration/production-readiness-postgres.test.ts -t opens\\ and\\ records\\ only\\ the\\ assigned\\ original\\ craft\\|posts\\ two\\ exact\\ warehouse\\ craft\\ stages\\|WH-01\\ records\\ only\\ an\\ authorized --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s06/binding.json",
+      "testedHead": "628e164f846c07cffae8ce0e4b83e090d1cfe2c8",
+      "sourceFingerprint": "f43d15be1d998f5aeb18b16b3dd8e931ed58e672744a6809d66db7b4dbd5addf",
+      "cwd": "/workspace/v2/s02/src",
+      "startedAt": "2026-12-20T00:43:57.888Z",
+      "endedAt": "2026-12-20T00:45:31.078Z",
       "exitCode": 0,
-      "passed": 143,
+      "passed": 3,
       "failed": 0,
-      "skipped": 0,
-      "log": "/workspace/v2/s03/suitecheck.log",
-      "logSha256": "c357ae07eff8517cb7b0d1afe49bcbcfe6d10bd9e9135e485af6c1165a1ee2b4",
+      "skipped": 90,
+      "log": "/workspace/v2/s06/binding.log",
+      "logSha256": "4460c1104708f5021dec735da8aad7c8a5627ba3426e5e3afb856faa6acf5e43",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "756b08fb532b725978c5a7c7bf078826ad0298724aaf2f14ab8537bce7ea26c5"
+          "sha256": "c471d904e9ccc416fecb690f5d4fade8776b44ef395cb23e3f6463fdb145603b"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原始全量检查映射校验。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。前序工艺办理及仓库两道工艺按原顺序共用已绑定审批岗位。实收核对保留未明待核、累计实收及应收余量。"
     },
     {
-      "id": "fullscoped",
+      "id": "reviewedcases",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/budget-washing-fees-browser-postgres.test.ts tests/integration/sourcing-pr03-postgres.test.ts tests/integration/customer-quotation-postgres.test.ts tests/integration/budget-washing-fees-postgres.test.ts -t SLA04\\ binds\\ original\\ approval\\|S03\\ \\|links\\ a\\ real\\ published\\ existing\\ fee\\|washing\\ fee\\ in\\ the\\ original --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s03/fullscoped.json",
-      "testedHead": "aab805439ee5c8b01ad207d8ed294f57789b6773",
-      "sourceFingerprint": "fe6b68dbe19d301f2fb58de471d0f884f543e0fb823a7e82249e029903417599",
-      "cwd": "/workspace/v2/s10/src",
-      "startedAt": "2026-12-19T23:45:06.369Z",
-      "endedAt": "2026-12-19T23:46:23.854Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts tests/integration/production-readiness-postgres.test.ts -t S06\\ saves\\ one\\ fabric\\ report\\|S06\\ uses\\ actual\\ completion --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s06/reviewedcases.json",
+      "testedHead": "628e164f846c07cffae8ce0e4b83e090d1cfe2c8",
+      "sourceFingerprint": "f43d15be1d998f5aeb18b16b3dd8e931ed58e672744a6809d66db7b4dbd5addf",
+      "cwd": "/workspace/v2/s02/src",
+      "startedAt": "2026-12-20T00:45:43.748Z",
+      "endedAt": "2026-12-20T00:46:52.713Z",
       "exitCode": 0,
-      "passed": 9,
+      "passed": 2,
       "failed": 0,
-      "skipped": 161,
-      "log": "/workspace/v2/s03/fullscoped.log",
-      "logSha256": "a8d51c21616379ff633dbac84b36e9979196cadd3344b308eef6a5ef910db2bb",
+      "skipped": 91,
+      "log": "/workspace/v2/s06/reviewedcases.log",
+      "logSha256": "a4eabec64f3a3ce163a36d228347909750d025d443ba46829d2b01fe31ef5dc7",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "87681e737c2c13eadf1903d5d0d9e3aad2de9fc9f9484188d5b4ef3fb55d179d"
+          "sha256": "a8dee21f9bdeac9315618c9244a005214023112be41e9f4bc3b7e6edaedcaae6"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。洗水原入口浏览器、费用、有效时间口径、旧单利润、外发 SLA04 两岗位原断言。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。同单两种布按最后实际验完时间核结，101 笔同料实收可保存本料唯一报告。"
+    },
+    {
+      "id": "original4",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t C2\\\\\\ G2\\\\\\ numbered\\\\\\ preorder\\\\\\ native\\\\\\ entry\\\\\\ resumes\\\\\\ an\\\\\\ unnumbered\\\\\\ draft\\,\\\\\\ recovers\\\\\\ preorder\\\\\\ publication\\\\\\ and\\\\\\ formally\\\\\\ confirms\\\\\\ the\\\\\\ same\\\\\\ numbered\\\\\\ source --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s06/original4.json",
+      "testedHead": "628e164f846c07cffae8ce0e4b83e090d1cfe2c8",
+      "sourceFingerprint": "f43d15be1d998f5aeb18b16b3dd8e931ed58e672744a6809d66db7b4dbd5addf",
+      "cwd": "/workspace/v2/s02/src",
+      "startedAt": "2026-12-20T00:45:43.882Z",
+      "endedAt": "2026-12-20T00:46:42.730Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 64,
+      "log": "/workspace/v2/s06/original4.log",
+      "logSha256": "81684ae05305166647e76c04cc86d3eddb5ccc02b172cebb694648fd0182b137",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "88b7620f1f43d270f90ea1e0c874da688921c4c689225baca57fcbdb2171223f"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按影响映射复核原编号预下单草稿及正式化。"
     }
   ],
   "rules": [
     {
-      "rule": "洗水只有获权岗位报价。实单行和件数审核通过才带入费用。分 PO 乘实际件数再汇总。利润取同一确认未税依据，精确比较不先按分舍入。旧补费不能给主跟单新增报价权。",
-      "source": "Eric 批准达兴 0246 整批 13 张 V2，S03、V08–V13、P05。保留原审批、历史和有据合法零价。",
+      "rule": "同一张单同一种布只验一次，分次到货可合并验。收货、库存与发料仍按真实批次记录。合格或合法准用后按实际余量和需求余量发料。",
+      "source": "Eric 批准达兴 0246 V2 整批 13 张。S06 对照 V23–V25，按本轮最新确认以同料一次验布替代原 V24 分批报告。",
       "reads": [
-        "apps/api/src/production-platform/quotation-budget-basis.ts",
-        "apps/api/src/production-platform/budget-sourcing-adapter.ts",
-        "apps/api/src/production-platform/quotation-service.ts",
-        "apps/api/src/production-platform/secondary-craft-quotation.ts",
-        "apps/api/migrations/0241_release_recovery_structure.sql",
-        "apps/web/src/digital-budget-validation.ts"
+        "apps/api/src/production-platform/warehouse-receipt-projection.ts",
+        "apps/api/src/production-platform/warehouse-material-issue.ts",
+        "apps/api/src/production-platform/warehouse-issue-allocation.ts",
+        "apps/api/src/production-platform/production-readiness-repository.ts",
+        "apps/api/src/production-platform/bulk-sla-evidence.ts",
+        "apps/web/src/bulk-preparation-panel.tsx"
       ],
       "oldTests": [
-        "tests/integration/budget-washing-fees-postgres.test.ts",
-        "tests/integration/bulk-washing-postgres.test.ts",
-        "tests/integration/customer-quotation-postgres.test.ts",
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
-        "tests/unit/digital-budget.test.ts"
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
+        "tests/unit/warehouse-material-balance.test.ts",
+        "tests/unit/warehouse-issue-allocation.test.ts"
       ],
-      "initialization": "隔离 PostgreSQL 16 原迁移和合成订单，实际签名角色，Chromium 原报价入口和打印媒体。测试样本沿原客户确认取得未税销售价。未使用现场账号或数据。",
-      "expectation": "40 件 2 元，60 件 3 元，合计 260 元。仅蓝色改价后整单 4290 元。税率 13%、含税 56.50 对应未税 50，成本 50 时利润 0，50.004 不能通过。旧整单 10 元除 3 不能按 9.99 核限。",
-      "dateAndPermission": "不调整原时钟或生产进度，保留原已批和历史原价。主跟单补费不再有任意改价权，实际工艺报价仍由授权岗位办理。",
+      "initialization": "隔离 PostgreSQL 16 原迁移，合成单据和多批原采购，Chromium 真实仓管页面，不接共享站。",
+      "expectation": "采购 100 米，30 米再到 80 米，实收 110 米，验布一份。60 米发 20 米后订正为 55 余 35 米，不能改成 18。保留错范围、错单位、错时点和未获准使用的拒绝。",
+      "dateAndPermission": "以原实际到仓、验布和批准时点核实，不改时间标准。保留仓管登记及管理岗位质量决定、原采购和整单放行条件。",
       "writes": [
-        "apps/api/src/production-platform/budget-service.ts",
-        "apps/api/src/production-platform/budget-washing-fees.ts",
-        "apps/api/src/production-platform/bulk-washing-repository.ts",
-        "apps/api/src/production-platform/bulk-washing-service.ts",
-        "apps/api/src/production-platform/quotation-assembly.ts",
-        "apps/api/src/production-platform/quotation-po-prices.ts",
-        "apps/api/src/production-platform/quotation-service.ts",
-        "apps/api/src/production-platform/secondary-craft-quotation.ts",
-        "apps/web/src/budget-washing-fees.tsx",
-        "apps/web/src/digital-budget-panel.tsx",
-        "apps/web/src/digital-budget-print.tsx",
-        "apps/web/src/digital-quotation-panel.tsx",
-        "apps/web/src/quotation-cost-detail.tsx",
-        "apps/web/src/secondary-craft-quotation-page.tsx",
-        "apps/web/src/sourcing-workspace-page.tsx",
-        "packages/contracts/src/digital-budget.ts",
-        "packages/contracts/src/digital-quotation.ts",
-        "packages/contracts/src/secondary-craft-quotation.ts",
-        "tests/helpers/acceptance-sourcing-approval-fixture.ts",
-        "tests/helpers/business-anchor-fixture.ts",
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
-        "tests/integration/budget-washing-fees-browser-postgres.test.ts",
-        "tests/integration/budget-washing-fees-postgres.test.ts",
-        "tests/integration/customer-quotation-postgres.test.ts",
-        "tests/integration/sourcing-pr03-postgres.test.ts",
-        "tests/unit/budget-po-pricing.test.ts"
+        "apps/api/src/production-platform/bulk-fabric-facts.ts",
+        "apps/api/src/production-platform/bulk-fabric-todos.ts",
+        "apps/api/src/production-platform/bulk-preparation-service.ts",
+        "apps/api/src/production-platform/bulk-sla-evidence.ts",
+        "apps/api/src/production-platform/warehouse-fabric-inspection-eligibility.ts",
+        "apps/api/src/production-platform/warehouse-fabric-report-lots.ts",
+        "apps/api/src/production-platform/warehouse-material-balance.ts",
+        "apps/api/src/production-platform/warehouse-receipt-reconciliation-projection.ts",
+        "apps/web/src/bulk-fabric-panel.tsx",
+        "apps/web/src/cockpit-documents-production.ts",
+        "packages/contracts/src/bulk-preparation.ts",
+        "tests/helpers/warehouse-original-issue-fixture.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/unit/warehouse-fabric-inspection-threshold.test.ts",
+        "tests/unit/warehouse-material-balance.test.ts"
       ],
       "checks": [
-        "suitecheck",
-        "fullscoped"
+        "binding",
+        "reviewedcases",
+        "original4"
       ],
       "newTests": [
-        "tests/helpers/acceptance-sourcing-approval-fixture.ts",
-        "tests/helpers/business-anchor-fixture.ts",
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
-        "tests/integration/budget-washing-fees-browser-postgres.test.ts",
-        "tests/integration/budget-washing-fees-postgres.test.ts",
-        "tests/integration/customer-quotation-postgres.test.ts",
-        "tests/integration/sourcing-pr03-postgres.test.ts",
-        "tests/unit/budget-po-pricing.test.ts"
+        "tests/helpers/warehouse-original-issue-fixture.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/unit/warehouse-fabric-inspection-threshold.test.ts",
+        "tests/unit/warehouse-material-balance.test.ts"
       ]
     }
   ]

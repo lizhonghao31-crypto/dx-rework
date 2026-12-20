@@ -27,8 +27,21 @@ export async function preparationDirectory(order:OrderJourney,read:CockpitDocume
  if(material.history!==undefined)for(const h of checkedRows(material.history,h=>textValue(h.eventId)))entries.push({id:str(h.eventId),label:'仓库主辅料发料记录',at:str(h.occurredAt),by:str(h.operatorName),url:original('bulk',oid),
   originalUrl:original('bulk',oid)+'&'+new URLSearchParams({originalEvent:str(h.eventId)}),
   note:str(h.note),children:rows(h.items).map((m,i)=>({id:`dispatched:${i}`,label:str(m.name)||'原物料',note:`${m.quantity??'未记录'} ${str(m.unit)}`}))});
+ if(Array.isArray(fabric.materialReports)){
+  for(const current of rows(fabric.materialReports)){
+   const labels=[...new Set(rows(current.coveredReceipts).map(batch=>{
+    const po=str(batch.lineId);
+    return po?lineLabel(order,po):'共享物料';
+   }))];
+   const approval=row(current.decision);
+   entries.push({id:str(current.reportId),label:`当前验布报告 · ${current.result} · ${labels.join('、')}`,
+    at:str(current.inspectedAt),url:original('bulk',oid),note:[str(current.material),str(current.note),current.usable?'本料可用':'本料尚未放行'].join(' · ')});
+   if(approval.decisionId)entries.push({id:str(approval.decisionId),label:`本报告质量决定 · ${approval.allowUse?'允许使用':'继续处理'} · ${labels.join('、')}`,url:original('bulk',oid),note:str(approval.note)});
+  }
+ }else{
  if(report.reportId)entries.push({id:str(report.reportId),label:`当前验布报告 · ${report.result??'尚未检查'}`,at:str(report.inspectedAt)||str(report.arrivedAt),url:original('bulk',oid),note:`${str(report.material)}；${str(report.note)}；当前${fabric.usable?'已获准使用':'尚未放行'}`});
  if(decision.decisionId)entries.push({id:str(decision.decisionId),label:`本报告质量决定 · ${decision.allowUse?'允许使用':'继续处理'}`,url:original('bulk',oid),note:str(decision.note)});
+ }
  if(report.reportId)entries.push({id:'fabric-history',label:'验布报告与质量决定历史',load:{kind:'order_events_fabric',path:`digital-production/orders/${oid}/bulk-preparation/history`,id:oid}});
  entries.push(...facts.map((f,i)=>({id:`preparation-fact:${i}`,label:str(f.kind),at:str(f.recordedAt),url:original('bulk',oid)})));
  for(const task of tasks.filter(task=>task.taskKind==='warehouse_preshrink')){

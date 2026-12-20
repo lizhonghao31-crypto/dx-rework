@@ -1,6 +1,6 @@
 import {preparationInvestmentRowKey,type PreparationMaterialFact,type WarehouseReceiptReconciliation,type WarehouseReceiptWorkItem} from '@dx-rework/contracts/production-readiness';
 import {preparationHash} from './preparation-material-repository.js';
-import {scopedWarehouseReceiptQuantity,warehouseReceiptBatches,warehouseFabricInspectionThreshold,warehouseMaterialBalance,type WarehouseReceiptMovement} from './warehouse-material-balance.js';
+import {scopedWarehouseReceiptQuantity,warehouseReceiptBatches,warehouseHasFabricReceipt,warehouseMaterialBalance,type WarehouseReceiptMovement} from './warehouse-material-balance.js';
 
 type Ref=WarehouseReceiptMovement['original'];
 type Purchase=WarehouseReceiptWorkItem['purchase'];
@@ -103,5 +103,5 @@ export function projectWarehouseReceiptReconciliation(input:{
   verified,received,pending,confirmed,nativeNeedsReview,activeBatches,firstArrival:!received?null:first,
   procurementRemaining:warehouseMaterialBalance({unit:basis.unit,invested:purchase.invested,received,productionRequired:null,
    usableAfterOccupancy:null,dispatchRequired:null,dispatched:null}).procurementRemaining,
-  eligibleForInspection:basis.kind==='fabric_receipt'&&warehouseFabricInspectionThreshold(basis.unit,purchase.invested,received)===true};
+  eligibleForInspection:basis.kind==='fabric_receipt'&&warehouseHasFabricReceipt(basis.unit,purchase.invested,received)===true};
 }

@@ -72,6 +72,8 @@ import {beforeAll,afterAll,describe,it,expect,vi} from 'vitest';
 import {businessAnchorFixture} from '../helpers/business-anchor-fixture.js';
 import {r5RoleFixture} from '../helpers/r5-role-fixture.js';
 import {confirmedTechnicalFixture,publishedTechnicalFixture} from '../helpers/development-technical-fixture.js';
+import {bulkSlaEvidence} from '../../apps/api/src/production-platform/bulk-sla-evidence.js';
+import {bulkFabricDecisionTodos} from '../../apps/api/src/production-platform/bulk-fabric-todos.js';
 import {warehouseOriginalIssueFixture} from '../helpers/warehouse-original-issue-fixture.js';
 import {DigitalProductionIdentityService} from '../../apps/api/src/production-platform/identity-service.js';
 import {DigitalDevelopmentService} from '../../apps/api/src/production-platform/development-service.js';
@@ -1616,7 +1618,9 @@ async function originalWarehouseReadiness(db:Pool){
      .rejects.toMatchObject({statusCode:409});
     await preparation.recordWarehouseReceiptBatch(warehouse,resource,{...fabricBatch!,expectedReceiptVersion:1,replaces:lot.receipt,quantity:'490'},randomUUID());
     const changed=await bulk.read(warehouse,id);
-    expect(changed.fabric).toMatchObject({usable:false,warehouseCoverageCurrent:false,report:{receiptBatches:[lot]},decision:{allowUse:true}});
+    expect(changed.fabric).toMatchObject({usable:true,warehouseCoverageCurrent:true,report:{receiptBatches:[lot]},decision:{allowUse:true}});
+    expect(changed.materials!.items.find(item=>item.id===issue.id)?.issueOptions).toMatchObject([{remaining:'190'}]);
+    await expect(bulk.dispatchMaterials(warehouse,id,issueBody,randomUUID())).rejects.toMatchObject({statusCode:409});
     await expect(bulk.reportFabric(warehouse,id,{...input,expectedReportId:report.fabric!.report!.reportId},randomUUID())).rejects.toMatchObject({statusCode:409});
     const next={...lot,receipt:{...lot.receipt,version:2}};
     const revised=await bulk.reportFabric(warehouse,id,{...input,expectedReportId:report.fabric!.report!.reportId,result:'合格',receiptBatches:[next]},randomUUID());
@@ -1625,7 +1629,99 @@ async function originalWarehouseReadiness(db:Pool){
    });
   }finally{await own.dispose();}
  });
- it('Acceptance R5 saves the draft without arrival, then separates 90% inspection from official publication',async()=>{
+ it('S06 uses actual completion across current fabrics when an earlier report is corrected last',async()=>{
+  const own=await businessAnchorFixture(url!);
+  try{
+   const {scene,id,warehouse,bulk,now}=await warehouseOriginalIssueFixture(own,{fabricPurchase:true,secondFabric:true,
+    exerciseFabric:async({service,bulk,warehouse,orderId})=>{
+     const resource={kind:'order' as const,id:orderId},at=businessNow().toISOString();
+     const tasks=(await service.warehouseReceiptWork(warehouse,resource)).filter(row=>row.kind==='fabric_receipt');
+     expect(tasks).toHaveLength(2);
+     let prior:string|null=null;
+     for(const row of tasks){
+      const saved=await service.recordWarehouseReceiptBatch(warehouse,resource,{kind:row.kind,scopeRef:row.scopeRef,
+       materialId:row.materialId,lineId:row.lineId,unit:'米',supplierId:row.basis.supplierId,investment:row.purchase.original,
+       materialFingerprint:row.basis.adoptedRef,expectedReceiptVersion:0,quantity:'500',occurredAt:at,note:'TEST 分料实收',evidenceIds:[]},randomUUID());
+      const lot=saved.history.find(entry=>entry.warehouseReceipt?.materialId===row.materialId)!;
+      const current=await bulk.reportFabric(warehouse,orderId,{expectedReportId:prior,expectedReceiptVersion:0,material:row.name,
+       arrivedAt:at,inspectedAt:at,result:'合格',note:'TEST 分料结论',
+       receiptBatches:[{materialId:row.materialId,receipt:{recordId:lot.recordId,version:lot.version}}]},randomUUID());
+      if(!prior)expect((await bulkSlaEvidence(own.db,orderId)).facts.fabric_inspection).toMatchObject({businessCompleted:false});
+      prior=current.fabric!.report!.reportId;
+     }
+    }});
+   const later=new Date(Date.parse(now)+4*3600000).toISOString();
+   await own.advance(scene,later);
+   await own.runtime.run(scene,own.root,async()=>{
+    const initial=(await bulk.read(warehouse,id)).fabric!,[b,a]=initial.materialReports!;
+    const revise=async(row:NonNullable<typeof a>,expectedReportId:string,inspectedAt:string)=>
+     (await bulk.reportFabric(warehouse,id,{expectedReportId,expectedReceiptVersion:0,material:row.material,
+      arrivedAt:now,inspectedAt,result:'合格',note:'TEST 更正原面料记录',receiptBatches:row.coveredReceipts},randomUUID())).fabric!.report!;
+    const second=await revise(b!,initial.report!.reportId,later);
+    const first=await revise(a!,second.reportId,now);
+    expect(first.inspectedAt).toBe(now);
+    expect((await bulkSlaEvidence(own.db,id)).facts.fabric_inspection).toMatchObject({
+     businessCompleted:true,startedAt:now,completedAt:later,evidence:'task-event:'+second.reportId});
+   });
+  }finally{await own.dispose();}
+ },testExecutionConfig.correctnessTimeoutMs);
+ it('S06 one fabric report covers subsequent receipts and quantity corrections without duplicating stock or approval',async()=>{
+  const own=await businessAnchorFixture(url!);
+  try{
+   const {scene,id,warehouse,bulk,preparation,resource,now,fabricBatch}=await warehouseOriginalIssueFixture(own,
+    {fabricPurchase:true,fabricPurchaseQuantity:100,firstFabricReceipt:'60'});
+   await own.runtime.run(scene,own.root,async()=>{
+    const active=()=>bulk.read(warehouse,id);
+    const initial=await active(),reportA=initial.fabric!.report!,a=reportA.receiptBatches![0]!;
+    const materialId=initial.materials!.items.find(row=>row.kind==='fabric')!.id;
+    const send=(lot:typeof a,quantity:number)=>bulk.dispatchMaterials(warehouse,id,{instructionVersion:initial.instructionVersion!,
+     supplierId:own.supplierId,occurredAt:now,note:'TEST 本批实际发出',items:[{materialId,unit:'米',quantity,scope:{
+      scopeRef:'whole',lineId:null,allocations:[{receipt:lot.receipt,quantity:String(quantity)}]}}]},randomUUID());
+    const options=async()=> (await active()).materials!.items.find(item=>item.id===materialId)?.issueOptions??[];
+    expect(await options()).toMatchObject([{remaining:'60'}]);
+    await send(a,20);
+    expect(await options()).toMatchObject([{remaining:'40'}]);
+    await preparation.recordWarehouseReceiptBatch(warehouse,resource,{...fabricBatch!,expectedReceiptVersion:1,replaces:a.receipt,quantity:'55'},randomUUID());
+    const revisedA={...a,receipt:{...a.receipt,version:2}};
+    expect(await options()).toMatchObject([{remaining:'35',lots:[{receipt:revisedA.receipt}]}]);
+    await expect(send(a,1)).rejects.toMatchObject({statusCode:409});
+    await expect(send(revisedA,36)).rejects.toMatchObject({statusCode:409});
+    await expect(preparation.recordWarehouseReceiptBatch(warehouse,resource,{...fabricBatch!,expectedReceiptVersion:2,
+     replaces:revisedA.receipt,quantity:'18'},randomUUID())).rejects.toMatchObject({statusCode:409});
+    const second=await preparation.recordWarehouseReceiptBatch(warehouse,resource,{...fabricBatch!,expectedReceiptVersion:2,quantity:'40'},randomUUID());
+    const batch=second.history.find(row=>row.warehouseReceipt?.materialId===a.materialId&&row.version===3)!;
+    const b={...a,receipt:{recordId:batch.recordId,version:batch.version}};
+    const read=await active();
+    expect(read.fabric).toMatchObject({usable:true,report:{reportId:reportA.reportId,receiptBatches:[a]}});
+    expect(await options()).toMatchObject([{remaining:'75'}]);
+    await expect(send(b,41)).rejects.toMatchObject({statusCode:409});
+    await send(b,40);
+    expect(await options()).toMatchObject([{remaining:'35'}]);
+    const proof=await own.db.query("SELECT payload->'items'->0->'warehouseFabricReport' AS proof FROM digital_production_task_events WHERE resource_id=$1 AND event_kind='bulk_materials_dispatched'",[id]);
+    expect(proof.rows.map(row=>row.proof)).toEqual([{id:reportA.reportId,decisionId:null},{id:reportA.reportId,decisionId:null}]);
+    const count=await own.db.query("SELECT count(*)::int AS n FROM digital_production_task_events WHERE resource_id=$1 AND event_kind='bulk_fabric_report'",[id]);
+    expect(count.rows[0].n).toBe(1);
+    const denied=(await bulk.reportFabric(warehouse,id,{expectedReportId:reportA.reportId,expectedReceiptVersion:0,material:reportA.material,
+     arrivedAt:reportA.arrivedAt,inspectedAt:now,result:'不合格',note:'TEST 纠正同一种布的验布结论',receiptBatches:[b]},randomUUID())).fabric!.report!;
+    await preparation.recordWarehouseReceiptBatch(warehouse,resource,{...fabricBatch!,expectedReceiptVersion:3,quantity:'5'},randomUUID());
+    expect(await options()).toEqual([]);
+    expect((await bulkFabricDecisionTodos(own.db,own.root)).filter(item=>item.todoId===denied.reportId)).toHaveLength(1);
+    // A newer historical report for a removed fabric cannot replace or block the live fabric's decision.
+    const unrelated=randomUUID();
+    await own.db.query(`INSERT INTO digital_production_task_events(event_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,payload)
+     SELECT $1,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,
+      payload||jsonb_build_object('material','TEST 已移除的另一种布','receiptBatches',$3::jsonb)
+     FROM digital_production_task_events WHERE event_id=$2`,[unrelated,denied.reportId,JSON.stringify([{...b,materialId:randomUUID()}])]);
+    expect((await active()).fabric).toMatchObject({warehouseCoverageCurrent:false,materialReports:[{reportId:denied.reportId,usable:false}]});
+    await expect(bulk.decideFabric(own.root,id,{reportId:unrelated,expectedDecisionId:null,allowUse:true,note:'TEST 不可借用另一种布的旧报告'},randomUUID()))
+     .rejects.toMatchObject({statusCode:409});
+    await bulk.decideFabric(own.root,id,{reportId:denied.reportId,expectedDecisionId:null,allowUse:true,note:'TEST 授权准用同一种布'},randomUUID());
+    expect((await bulkFabricDecisionTodos(own.db,own.root)).filter(item=>item.todoId===denied.reportId)).toHaveLength(0);
+    expect(await options()).toMatchObject([{remaining:'40'}]);
+   });
+  }finally{await own.dispose();}
+ },testExecutionConfig.correctnessTimeoutMs);
+ it('Acceptance R5 saves the draft without arrival, then separates partial-lot inspection from official publication',async()=>{
   const own=await businessAnchorFixture(url!);
   try{
    const merch=own.people.merchandiser!;
@@ -1659,8 +1755,8 @@ async function originalWarehouseReadiness(db:Pool){
     await blockPublish();
     await expect(bulk.reportFabric(warehouse,orderId,report,randomUUID())).rejects.toMatchObject({statusCode:409});
     const references:Array<{materialId:string;receipt:{recordId:string;version:number}}> = [];
-    for(const [index,lot] of [{quantity:'450',total:'450',remaining:'70',eligible:false},
-     {quantity:'17',total:'467',remaining:'53',eligible:false},{quantity:'1',total:'468',remaining:'52',eligible:true}].entries()){
+    for(const [index,lot] of [{quantity:'450',total:'450',remaining:'70',eligible:true},
+     {quantity:'17',total:'467',remaining:'53',eligible:true},{quantity:'1',total:'468',remaining:'52',eligible:true}].entries()){
      const state=await service.recordWarehouseReceiptBatch(warehouse,resource,{...baseBatch,expectedReceiptVersion:index,quantity:lot.quantity},randomUUID());
      const originalLot=state.history.find(row=>row.warehouseReceipt?.materialId===work.materialId&&row.version===index+1)!;
      expect(originalLot).toMatchObject({valid:true,warehouseReceipt:{quantity:lot.quantity}});
@@ -1672,8 +1768,8 @@ async function originalWarehouseReadiness(db:Pool){
      expect((await bulk.read(warehouse,orderId)).fabric).toMatchObject({warehouseInspection:{eligible:lot.eligible},usable:false,report:null});
      await noWholeArrival();
      await blockPublish();
-     if(!lot.eligible)await expect(bulk.reportFabric(warehouse,orderId,{...report,receiptBatches:references},randomUUID()))
-      .rejects.toMatchObject({statusCode:409,message:expect.stringContaining('未达到采购应收90%')});
+     await expect(bulk.reportFabric(warehouse,orderId,{...report,receiptBatches:[{...references[0]!,materialId:randomUUID()}]},randomUUID()))
+      .rejects.toMatchObject({statusCode:409});
     }
     const rejected=await bulk.reportFabric(warehouse,orderId,{...report,receiptBatches:references},randomUUID());
     expect(rejected.fabric).toMatchObject({usable:false,warehouseCoverageCurrent:true,report:{result:'不合格'}});
@@ -2238,10 +2334,9 @@ async function originalWarehouseReadiness(db:Pool){
     expect(draft.started_at.toISOString()).toBe(first);
     expect(draft.basis_json.receipt).toEqual([(await work()).activeBatches[0]!.ref.recordId,1]);
     expect((await work()).balance.procurementRemaining).toBe('14');
-    expect((await sheet()).fabric?.warehouseInspection).toMatchObject({eligible:false,firstReceiptAt:first,reasons:[expect.stringContaining('90%')]});
-    const rejected=await post(bp+'/fabric-report',await report(first));
-    expect(rejected.statusCode).toBe(409);
-    expect(rejected.body).toContain('90%');
+    expect((await sheet()).fabric?.warehouseInspection).toMatchObject({eligible:true,firstReceiptAt:first,reasons:[]});
+    const rejected=await post(bp+'/fabric-report',{...await report(first),receiptBatches:[]});
+    expect(rejected.statusCode).toBe(400);
    });
    await h.f.advance(scene,second);
    await h.f.runtime.run(scene,root,async()=>{
@@ -2251,9 +2346,9 @@ async function originalWarehouseReadiness(db:Pool){
     const current=await sheet();
     expect(current.fabric?.warehouseInspection).toMatchObject({eligible:true,firstReceiptAt:first,lots:[
      {quantity:{quantity:'90'},occurredAt:first},{quantity:{quantity:'3.6'},occurredAt:second}]});
-    const tooEarly=await post(bp+'/fabric-report',await report(first));
+    const tooEarly=await post(bp+'/fabric-report',{...await report(second),inspectedAt:first});
     expect(tooEarly.statusCode).toBe(409);
-    expect(tooEarly.body).toContain('90%');
+    expect(tooEarly.body).toContain('实际批次');
     expect((await sheet()).fabric?.report).toBeNull();
     const result=await post(bp+'/fabric-report',await report(second));
     expect(result.statusCode,result.body).toBe(200);
@@ -2438,7 +2533,7 @@ async function originalWarehouseReadiness(db:Pool){
      quantities:[{...previous,lineId:poB!.lineId,quantity:210}]},randomUUID());
     const scoped=(await service.warehouseReceiptWork(warehouse,resource)).filter(row=>row.kind==='fabric_receipt');
     expect(scoped.map(row=>[row.lineId,row.purchase.invested.quantity])).toEqual([[poA!.lineId,'310'],[poB!.lineId,'210']]);
-    const lots=[];
+    const lots=[];let firstReportId:string|null=null;
     for(const item of scoped){
      const result=await service.recordWarehouseReceiptBatch(warehouse,resource,{kind:'fabric_receipt',scopeRef:item.scopeRef,lineId:item.lineId,
       materialId:item.materialId,supplierId:item.basis.supplierId,unit:item.basis.unit,investment:item.purchase.original,
@@ -2446,8 +2541,16 @@ async function originalWarehouseReadiness(db:Pool){
       quantity:item.purchase.invested.quantity,occurredAt,note:'TEST actual receipt for this PO'},randomUUID());
      const row=result.history.find(row=>row.warehouseReceipt?.lineId===item.lineId&&row.warehouseReceipt?.materialId===item.materialId)!;
      lots.push({materialId:item.materialId,receipt:{recordId:row.recordId,version:row.version}});
+     if(lots.length===1){
+      const partial=await bulk.reportFabric(warehouse,orderId,{expectedReportId:null,expectedReceiptVersion:0,material:shared.name,
+       arrivedAt:occurredAt,inspectedAt:occurredAt,result:'合格',note:'TEST first PO only',receiptBatches:lots},randomUUID());
+      expect(partial.fabric).toMatchObject({usable:false,inspectionComplete:false,materialReports:[{usable:true}]});
+      firstReportId=partial.fabric!.report!.reportId;
+     }
     }
-    const report=await bulk.reportFabric(warehouse,orderId,{expectedReportId:null,expectedReceiptVersion:0,material:shared.name,
+    const inherited=await bulk.read(warehouse,orderId);
+    expect(inherited.fabric).toMatchObject({usable:true,report:{reportId:firstReportId},inspectionComplete:true});
+    const report=await bulk.reportFabric(warehouse,orderId,{expectedReportId:firstReportId,expectedReceiptVersion:0,material:shared.name,
      arrivedAt:occurredAt,inspectedAt:occurredAt,result:'合格',note:'TEST original report records exact batches, without optional PO field',
      receiptBatches:lots},randomUUID());
     expect(report.fabric?.report?.receiptBatches).toEqual(lots);
@@ -2962,7 +3065,7 @@ async function originalWarehouseReadiness(db:Pool){
    expect(liningReceipt.statusCode,liningReceipt.body).toBe(200);
    expect((await get(liningId)).reconciliation).toMatchObject({verified:{quantity:'10'},received:null,pending:[{quantity:{quantity:'300'},generation:0}]});
    const pending=await get();
-   expect(pending).toMatchObject({received:null,reconciliation:{verified:{quantity:'20'},received:null,
+   expect(pending).toMatchObject({received:null,reconciliation:{verified:{quantity:'20'},received:null,eligibleForInspection:false,
     pending:[{ref:{recordId:original.recordId,version:original.version},quantity:{quantity:'300'}}]}});
    const row=pending.reconciliation!.pending[0]!,batch=pending.activeBatches[0]!;
    const url=`${base}/warehouse-receipt-reconciliation`;
@@ -2986,7 +3089,7 @@ async function originalWarehouseReadiness(db:Pool){
    expect((await post('warehouse',{...payload,note:'不同输入'},request)).statusCode).toBe(409);
    const confirmed=await get();
    expect(confirmed).toMatchObject({received:null,reconciliation:{received:{quantity:'320'},procurementRemaining:'200',
-    verified:{quantity:'320'},pending:[],firstArrival:{occurredAt:original.occurredAt},eligibleForInspection:false}});
+    verified:{quantity:'320'},pending:[],firstArrival:{occurredAt:original.occurredAt},eligibleForInspection:true}});
    const list=await app.inject({method:'GET',url:'/digital-production/warehouse/receipts?search=TEST%20WH01',headers:headers('warehouse')});
    expect(list.statusCode,list.body).toBe(200);
    const summaries=list.json().items;
