@@ -22,7 +22,7 @@ import type {NativeTestFabricFixture} from './production-readiness-fixture.js';
 /** Actual publishes, assignment, approval and original investment. Caller
  * chooses when to exercise the warehouse's first real incoming batch. */
 export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof businessAnchorFixture>>,options?:{fabricPurchase?:boolean;receiptBeforeFormal?:boolean;
- fabricPurchaseQuantity?:number;firstFabricReceipt?:string;exerciseFabric?:NativeTestFabricFixture;
+ secondFabric?:boolean;fabricPurchaseQuantity?:number;firstFabricReceipt?:string;exerciseFabric?:NativeTestFabricFixture;
  beforeFormalization?:(fixture:{source:PreparationResource;preparation:ProductionReadinessService;
   warehouse:TrustedActorContext;item:WarehouseReceiptWorkItem;now:string})=>Promise<void>}){
  await prepareRewashSettings(f);
@@ -51,8 +51,9 @@ export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof 
    mainLabelMethod:'',sizeLabel:false,careLabel:false,instructions:'',sizes:['M'],measurements:[{name:'胸围',values:['48']}],unit:'cm',craft:'无',washing:'免洗',materials:[],files:[{attachmentId:photo,kind:'款图'}]});
   const material={materialId:randomUUID(),category:'主布' as const,label:'主布',name:'TEST棉布',supplier:supplierName,supplierReference:supplier,
    unitPrice:'1',quantityUnit:'米',pricingUnit:'米',specification:'TEST',quantity:'1',width:'150',weight:'200',composition:'棉',color:'黑',consumption:'1',requiredThisRound:false,available:false,expectedDate:null};
+  const fabrics=options?.secondFabric?[material,{...material,materialId:randomUUID(),category:'配布' as const,label:'配布',name:'TEST 配布'}]:[material];
   const accessory={...material,materialId:randomUUID(),category:'辅料' as const,label:'腰部用绳',name:'TEST 腰绳',quantity:'520',quantityUnit:'米',expectedDate:'2026-11-20',requiredThisRound:true};
-  const draft=await design.save(designer,sourceId,{expectedVersion:0,document:{...doc,workbenchSheet:numberedDevelopmentSheetFixture('TEST 真实批次版单',true),patternCategoryId:category.price_id,materials:[material,accessory],
+  const draft=await design.save(designer,sourceId,{expectedVersion:0,document:{...doc,workbenchSheet:numberedDevelopmentSheetFixture('TEST 真实批次版单',true),patternCategoryId:category.price_id,materials:[...fabrics,accessory],
    productionPlanning:{craftSteps:[],preshrink:false},customerOrderDraft:{withOrder:true,stage:'preorder',order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',
     salesYear:2027,salesSeries:'P02',requiresColorMatching:false,designStyleNo:'',temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,primaryMerchandiserId:primary.actorId,lines:[{color:'',deliveryDate:null,sizes:[{size:'',quantity:''}]}]})}}},randomUUID());
   await design.publishPreorder(designer,sourceId,draft.version,randomUUID());
@@ -60,7 +61,7 @@ export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof 
   const now=businessNow().toISOString();
   await preparation.record(primary,source,{kind:'material_investment',scopeRef:'whole',expectedVersion:0,state:'partial',occurredAt:now,
    note:'TEST procurement is not available stock',quantities:[{lineId:null,materialId:accessory.materialId,name:accessory.name,quantity:520,unit:'米'},
-    {lineId:null,materialId:material.materialId,name:material.name,quantity:options?.fabricPurchaseQuantity??520,unit:'米'}],
+    ...fabrics.map(row=>({lineId:null,materialId:row.materialId,name:row.name,quantity:options?.fabricPurchaseQuantity??520,unit:'米'}))],
    evidenceIds:[],sourceDocumentVersion:null,recipientId:null},randomUUID());
   const originalBatch=(task:Awaited<ReturnType<typeof preparation.warehouseReceiptWork>>[number])=>({kind:task.kind,scopeRef:task.scopeRef,materialId:task.materialId,lineId:task.lineId,unit:'米',supplierId:task.basis.supplierId,
    investment:task.purchase.original,materialFingerprint:task.basis.adoptedRef,expectedReceiptVersion:0,quantity:'500',occurredAt:now,

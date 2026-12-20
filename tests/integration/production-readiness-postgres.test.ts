@@ -72,6 +72,7 @@ import {beforeAll,afterAll,describe,it,expect,vi} from 'vitest';
 import {businessAnchorFixture} from '../helpers/business-anchor-fixture.js';
 import {r5RoleFixture} from '../helpers/r5-role-fixture.js';
 import {confirmedTechnicalFixture,publishedTechnicalFixture} from '../helpers/development-technical-fixture.js';
+import {bulkSlaEvidence} from '../../apps/api/src/production-platform/bulk-sla-evidence.js';
 import {bulkFabricDecisionTodos} from '../../apps/api/src/production-platform/bulk-fabric-todos.js';
 import {warehouseOriginalIssueFixture} from '../helpers/warehouse-original-issue-fixture.js';
 import {DigitalProductionIdentityService} from '../../apps/api/src/production-platform/identity-service.js';
@@ -1628,6 +1629,42 @@ async function originalWarehouseReadiness(db:Pool){
    });
   }finally{await own.dispose();}
  });
+ it('S06 uses actual completion across current fabrics when an earlier report is corrected last',async()=>{
+  const own=await businessAnchorFixture(url!);
+  try{
+   const {scene,id,warehouse,bulk,now}=await warehouseOriginalIssueFixture(own,{fabricPurchase:true,secondFabric:true,
+    exerciseFabric:async({service,bulk,warehouse,orderId})=>{
+     const resource={kind:'order' as const,id:orderId},at=businessNow().toISOString();
+     const tasks=(await service.warehouseReceiptWork(warehouse,resource)).filter(row=>row.kind==='fabric_receipt');
+     expect(tasks).toHaveLength(2);
+     let prior:string|null=null;
+     for(const row of tasks){
+      const saved=await service.recordWarehouseReceiptBatch(warehouse,resource,{kind:row.kind,scopeRef:row.scopeRef,
+       materialId:row.materialId,lineId:row.lineId,unit:'米',supplierId:row.basis.supplierId,investment:row.purchase.original,
+       materialFingerprint:row.basis.adoptedRef,expectedReceiptVersion:0,quantity:'500',occurredAt:at,note:'TEST 分料实收',evidenceIds:[]},randomUUID());
+      const lot=saved.history.find(entry=>entry.warehouseReceipt?.materialId===row.materialId)!;
+      const current=await bulk.reportFabric(warehouse,orderId,{expectedReportId:prior,expectedReceiptVersion:0,material:row.name,
+       arrivedAt:at,inspectedAt:at,result:'合格',note:'TEST 分料结论',
+       receiptBatches:[{materialId:row.materialId,receipt:{recordId:lot.recordId,version:lot.version}}]},randomUUID());
+      if(!prior)expect((await bulkSlaEvidence(own.db,orderId)).facts.fabric_inspection).toMatchObject({businessCompleted:false});
+      prior=current.fabric!.report!.reportId;
+     }
+    }});
+   const later=new Date(Date.parse(now)+4*3600000).toISOString();
+   await own.advance(scene,later);
+   await own.runtime.run(scene,own.root,async()=>{
+    const initial=(await bulk.read(warehouse,id)).fabric!,[b,a]=initial.materialReports!;
+    const revise=async(row:NonNullable<typeof a>,expectedReportId:string,inspectedAt:string)=>
+     (await bulk.reportFabric(warehouse,id,{expectedReportId,expectedReceiptVersion:0,material:row.material,
+      arrivedAt:now,inspectedAt,result:'合格',note:'TEST 更正原面料记录',receiptBatches:row.coveredReceipts},randomUUID())).fabric!.report!;
+    const second=await revise(b!,initial.report!.reportId,later);
+    const first=await revise(a!,second.reportId,now);
+    expect(first.inspectedAt).toBe(now);
+    expect((await bulkSlaEvidence(own.db,id)).facts.fabric_inspection).toMatchObject({
+     businessCompleted:true,startedAt:now,completedAt:later,evidence:'task-event:'+second.reportId});
+   });
+  }finally{await own.dispose();}
+ },testExecutionConfig.correctnessTimeoutMs);
  it('S06 one fabric report covers subsequent receipts and quantity corrections without duplicating stock or approval',async()=>{
   const own=await businessAnchorFixture(url!);
   try{

@@ -15,8 +15,12 @@ export async function bulkSlaEvidence(db:Pick<PoolClient,'query'>,orderId:string
   const row=(await db.query('SELECT rule_version,parameters_json FROM digital_sla_order_snapshots WHERE snapshot_id::text=$1 AND production_order_id=$2',[fabric.report.snapshotId??null,orderId])).rows[0];
   const value=row?validateDigitalSlaSnapshot({ruleVersion:row.rule_version,parameters:row.parameters_json}).parameters.fabric_inspection?.value:null;
   const completed='inspectionComplete' in fabric?fabric.inspectionComplete:fabric.report.result!==null;
-  result.fabric_inspection={evidence:`task-event:${fabric.report.reportId}`,businessCompleted:completed,
-   ...(fabric.report.arrivedAt?{startedAt:fabric.report.arrivedAt}:{}),...(completed&&fabric.report.inspectedAt?{completedAt:fabric.report.inspectedAt}:{}),
+  // A later entry may correct an earlier inspection. Use the last actual finish among the current fabrics.
+  const finish=completed&&'materialReports' in fabric
+   ?[...fabric.materialReports].sort((a,b)=>Date.parse(b.inspectedAt)-Date.parse(a.inspectedAt))[0]
+   :fabric.report;
+  result.fabric_inspection={evidence:`task-event:${finish?.reportId??fabric.report.reportId}`,businessCompleted:completed,
+   ...(fabric.report.arrivedAt?{startedAt:fabric.report.arrivedAt}:{}),...(completed&&finish?.inspectedAt?{completedAt:finish.inspectedAt}:{}),
    ...(value?.kind==='duration'?{standardMinutes:value.minutes}:{})};
  }
  const basis=(await db.query(`SELECT p.*,v.published_at,v.document FROM digital_instruction_documents d
