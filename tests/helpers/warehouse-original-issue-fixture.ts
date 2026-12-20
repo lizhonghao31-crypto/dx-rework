@@ -22,7 +22,7 @@ import type {NativeTestFabricFixture} from './production-readiness-fixture.js';
 /** Actual publishes, assignment, approval and original investment. Caller
  * chooses when to exercise the warehouse's first real incoming batch. */
 export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof businessAnchorFixture>>,options?:{fabricPurchase?:boolean;receiptBeforeFormal?:boolean;
- fabricPurchaseQuantity?:number;exerciseFabric?:NativeTestFabricFixture;
+ fabricPurchaseQuantity?:number;firstFabricReceipt?:string;exerciseFabric?:NativeTestFabricFixture;
  beforeFormalization?:(fixture:{source:PreparationResource;preparation:ProductionReadinessService;
   warehouse:TrustedActorContext;item:WarehouseReceiptWorkItem;now:string})=>Promise<void>}){
  await prepareRewashSettings(f);
@@ -86,7 +86,7 @@ export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof 
    existingOrder:{orderId:order.productionOrderId,sourceId},adoptSourceMaterials:true,nativeFabric:{nativeFabric:options?.exerciseFabric??(async({service,bulk,warehouse,orderId})=>{
     const resource={kind:'order' as const,id:orderId};
     const work=(await service.warehouseReceiptWork(warehouse,resource)).find(row=>row.materialId===material.materialId)!;
-    const state=await service.recordWarehouseReceiptBatch(warehouse,resource,originalBatch(work),randomUUID());
+    const state=await service.recordWarehouseReceiptBatch(warehouse,resource,{...originalBatch(work),quantity:options?.firstFabricReceipt??originalBatch(work).quantity},randomUUID());
     const lot=state.history.find(row=>row.warehouseReceipt?.materialId===material.materialId)!;
     const activeBasis=options?.beforeFormalization?(await bulk.read(warehouse,orderId)).fabric?.warehouseInspection?.basisRevision:undefined;
     await bulk.reportFabric(warehouse,orderId,{expectedReportId:null,expectedReceiptVersion:0,...(activeBasis?{expectedWarehouseBasisRevision:activeBasis}:{}),material:material.name,

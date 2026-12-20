@@ -1323,9 +1323,10 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const tab=await h.open(p.warehouse.actorId,1165,{},`/ui/digital-production?bulk=${p.id}`);
   try{
    const page=tab.page;await page.getByText('面料验布 · 已合格',{exact:true}).click();
+   await page.getByRole('button',{name:'更正验布报告'}).click();
    const report=page.getByRole('group',{name:'验布报告',exact:true});
-   const physical=report.getByRole('checkbox',{name:/TEST棉布.*第 1 批.*500 米/});
-   await physical.check();
+   await report.getByText(/本单面料.*TEST棉布/).waitFor();
+   expect(await report.getByRole('checkbox').count()).toBe(0);
    await report.getByRole('combobox').selectOption('不合格');
    await report.getByRole('textbox',{name:'检验情况',exact:true}).fill('TEST 当批面料未达到原质量要求');
    const committed=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith(`/orders/${p.id}/bulk-preparation/fabric-report`));

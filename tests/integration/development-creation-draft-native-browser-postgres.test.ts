@@ -5340,7 +5340,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
 });
 
 (url?describe:describe.skip)('WH-02 original warehouse and fabric report pages',()=>{
- it('09-F1 adds two actual purchases, preserves receipts and submits the original report at 93.6m but rejects looking back to the 90m receipt',async()=>{
+ it.each([{ordered:104,early:'90',late:'3.6',total:'93.6',pending:'10.4'},{ordered:100,early:'30',late:'80',total:'110',pending:'0'}])(
+ '09-F1 adds two actual purchases and files one fabric report after $early and $late metres',async({ordered,early,late,total,pending})=>{
   const h=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-wh02-native-')),
    {fullApp:true,workbenchNumberedCreation:true,orderTimeFlow:true,orderTimeModel:true});
   const first='2026-11-26T17:05:00.000Z',second='2026-11-26T17:08:00.000Z';
@@ -5368,7 +5369,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const initial=await instructions.read(merch!,orderId);
     const saved=await instructions.save(root,orderId,{expectedVersion:initial.version,orderVersion:initial.currentOrderVersion,
      document:{...initialInstruction(),secondaryCraft:'无',preshrink:'无需预缩',
-      fabrics:[{id:materialId,name:'TEST 104 米实收',part:'本身',colors:{},remarks:''}]}},randomUUID());
+      fabrics:[{id:materialId,name:'TEST 单次验布',part:'本身',colors:{},remarks:''}]}},randomUUID());
     const common={scopeRef:'whole',expectedVersion:0,state:'ready' as const,occurredAt:first,sourceDocumentVersion:null,
      recipientId:null,evidenceIds:[]};
     const handover=await readiness.record(root,resource,{...common,kind:'design_handover',orderInstructionVersion:saved.version,
@@ -5439,28 +5440,28 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const partial=await buy('94','partial');expect(partial.quantities[0].quantity).toBe(94);
    await check(1);
    await board(false);
-   await receive('90','05');
+   await receive(early,'05');
    await h.f.advance(scene,'2026-11-26T17:06:00.000Z');
-   const full=await buy('10','ready');
-   expect(full.quantities).toMatchObject([{quantity:104}]);
+   const full=await buy(String(ordered-94),'ready');
+   expect(full.quantities).toMatchObject([{quantity:ordered}]);
    await board(true);
    await check(0);
    await h.f.runtime.run(scene,root,async()=>{
     const [item]=await readiness.warehouseReceiptWork(warehouse!,resource);
-    expect(item).toMatchObject({purchase:{investedAt:first,invested:{quantity:'104'}},received:{quantity:'90'}});
+    expect(item).toMatchObject({purchase:{investedAt:first,invested:{quantity:String(ordered)}},received:{quantity:early}});
     const original=full.quantities[0];
-    for(const change of [{quantity:89},{unit:'码'},{lineId:null}]){
+    for(const change of [{quantity:Number(early)-1},{unit:'码'},{lineId:null}]){
      await expect(readiness.record(merch!,resource,{kind:'material_investment',scopeRef:'whole',state:'ready',expectedVersion:2,
       occurredAt:first,note:'TEST 已收后禁止丢失实收',investmentQuantityCorrection:{index:0,previous:original},
       quantities:[{...original,...change}]},randomUUID())).rejects.toMatchObject({statusCode:409});
     }
     const sha='a'.repeat(40),prior=await warehouseReceiptCutover(h.db,'status',sha,'test-operator',{resource});
     await warehouseReceiptCutover(h.db,'activate',sha,'test-operator',{resource,sourceId:prior.sourceId,
-     expectedGeneration:prior.generation,requestId:randomUUID(),reason:'TEST approved 104m atomic cutover',
+     expectedGeneration:prior.generation,requestId:randomUUID(),reason:'TEST approved atomic cutover',
      scopes:prior.scopes.map(({key,investment,basisRevision})=>({key,investment,basisRevision}))});
    });
    await h.f.advance(scene,second);
-   await receive('3.6','08');
+   await receive(late,'08');
    h.setCollectionScene(scene);
    const tab=await h.open(warehouse!.actorId,1165,{},'/ui/digital-production?workspace=warehouse');
    try{
@@ -5469,31 +5470,39 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const [found]=await Promise.all([page.waitForResponse(response=>response.url().includes('/warehouse/receipts?')&&response.url().includes(po)),
      queue.getByRole('button',{name:'搜索',exact:true}).click()]);
     expect(found.status(),await found.text()).toBe(200);
-    expect((await found.json()).items).toMatchObject([{received:{quantity:'93.6',unit:'米'},balance:{procurementRemaining:'10.4'}}]);
-    await queue.getByText(/104 米 \/ 93.6 米 \/ 10.4 米/).waitFor();
-    await queue.getByRole('link',{name:'实际收料',exact:true}).click();
-    await page.getByText(/已实收：93.6 米/).waitFor();
+    if(pending!=='0'){
+     expect((await found.json()).items).toMatchObject([{received:{quantity:total,unit:'米'},balance:{procurementRemaining:pending}}]);
+     await queue.getByText(/104 米 \/ 93.6 米 \/ 10.4 米/).waitFor();
+     await queue.getByRole('link',{name:'实际收料',exact:true}).click();
+     await page.getByText(/已实收：93.6 米/).waitFor();
+    }else{
+     await h.f.runtime.run(scene,root,async()=>{
+      const [item]=await readiness.warehouseReceiptWork(warehouse!,resource);
+      expect(item).toMatchObject({purchase:{invested:{quantity:'100'}},received:{quantity:total},balance:{procurementRemaining:pending,excessReceived:'10'}});
+     });
+    }
+    const count=async()=>Number((await h.db.query("SELECT count(*) AS n FROM digital_production_task_events WHERE resource_id=$1 AND event_kind='bulk_fabric_report'",[orderId])).rows[0].n);
+    expect(await count()).toBe(0);
     await page.goto(h.base+'/ui/digital-production?bulk='+orderId);
-    await page.getByText(/面料验布 · 达到验布门槛/).click();
+    await page.getByText(/面料验布 · 已到仓，待验布/).click();
     const form=page.locator('.bulk-fabric-panel');
     expect(await form.getByLabel('到仓时间（北京时间）').inputValue()).toBe('2026-11-27T01:05');
-    await form.getByLabel('本单面料').fill('TEST 本次原面料验布');
+    expect(await form.getByRole('checkbox').count()).toBe(0);
     await form.getByLabel('检验结论').selectOption('不合格');
     await form.getByLabel('检验情况').fill('TEST 不合格，禁止直接发布或开裁');
-    await form.getByLabel('验布完成（北京时间）').fill('2026-11-27T01:05');
-    await form.getByRole('checkbox',{name:/90 米/}).check();
+    await form.getByLabel('验布完成（北京时间）').fill('2026-11-27T01:08');
     const save=form.getByRole('button',{name:'保存验布报告',exact:true});
     const submission=()=>page.waitForResponse(r=>r.url().endsWith('/fabric-report')&&r.request().method()==='POST');
-    const [early]=await Promise.all([submission(),save.click()]);
-    expect(early.status()).toBe(409);
-    expect(await early.text()).toContain('90%');
-    await form.getByLabel('验布完成（北京时间）').fill('2026-11-27T01:08');
-    await form.getByRole('checkbox',{name:/3.6 米/}).check();
     const [accepted]=await Promise.all([submission(),save.click()]);
     expect(accepted.status(),await accepted.text()).toBe(200);
     expect((await accepted.json()).fabric).toMatchObject({usable:false,report:{
      result:'不合格',arrivedAt:first,inspectedAt:second,receiptBatches:[expect.any(Object),expect.any(Object)],
     }});
+    expect(await count()).toBe(1);
+    await page.reload();
+    await page.getByText('面料验布 · 等待质量决定',{exact:true}).click();
+    expect(await form.getByRole('button',{name:'保存验布报告'}).count()).toBe(0);
+    expect(await count()).toBe(1);
    }finally{await tab.close();}
   }finally{await h.writeEvidence();await h.dispose();}
  });

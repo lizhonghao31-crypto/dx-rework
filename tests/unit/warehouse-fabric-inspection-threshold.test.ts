@@ -1,20 +1,20 @@
 import {describe,expect,it} from 'vitest';
-import {warehouseFabricInspectionThreshold} from '../../apps/api/src/production-platform/warehouse-material-balance.js';
+import {warehouseHasFabricReceipt} from '../../apps/api/src/production-platform/warehouse-material-balance.js';
 import {warehouseFabricInspectionEligibility} from '../../apps/api/src/production-platform/warehouse-fabric-inspection-eligibility.js';
 
 const meters=(quantity:string)=>({quantity,unit:'米'});
-describe('Acceptance R5 exact purchase receipt threshold',()=>{
- it.each([['500','449',false],['500','450',true],['500','490',true],['500','500',true],['520','450',false],
-  ['520','467',false],['520','468',true],['500.000001','450.000000',false],['500.000001','450.000001',true],['500','0',false]] as const)(
+describe('S06 original lot eligibility',()=>{
+ it.each([['100','85',true],['30.1','27',true],['500','449',true],['500','450',true],['500','490',true],['500','500',true],['520','450',true],
+  ['520','467',true],['520','468',true],['500.000001','450.000000',true],['500.000001','450.000001',true],['500','0',false]] as const)(
   'uses actual purchase expectation %s and actual received %s without percentage rounding',(expected,received,eligible)=>{
-   expect(warehouseFabricInspectionThreshold('米',meters(expected),meters(received))).toBe(eligible);
+   expect(warehouseHasFabricReceipt('米',meters(expected),meters(received))).toBe(eligible);
   });
  it('does not turn missing, zero purchase, invalid quantity or unproved mixed units into clearance',()=>{
-  expect(warehouseFabricInspectionThreshold('米',meters('0'),meters('500'))).toBeNull();
-  expect(warehouseFabricInspectionThreshold('米',null,meters('500'))).toBeNull();
-  expect(warehouseFabricInspectionThreshold('米',meters('500'),null)).toBeNull();
-  expect(warehouseFabricInspectionThreshold('米',meters('500'),meters('unknown'))).toBeNull();
-  expect(warehouseFabricInspectionThreshold('米',meters('500'),{quantity:'500',unit:'码'})).toBeNull();
+  expect(warehouseHasFabricReceipt('米',meters('0'),meters('500'))).toBeNull();
+  expect(warehouseHasFabricReceipt('米',null,meters('500'))).toBeNull();
+  expect(warehouseHasFabricReceipt('米',meters('500'),null)).toBeNull();
+  expect(warehouseHasFabricReceipt('米',meters('500'),meters('unknown'))).toBeNull();
+  expect(warehouseHasFabricReceipt('米',meters('500'),{quantity:'500',unit:'码'})).toBeNull();
  });
  it('uses each required material/PO, does not offset shortfall and excludes lots after the actual inspection',()=>{
   const prior='2026-11-26T08:00:00.000Z',cutoff='2026-11-26T09:00:00.000Z',after='2026-11-26T10:00:00.000Z';
@@ -28,9 +28,13 @@ describe('Acceptance R5 exact purchase receipt threshold',()=>{
   });
   const a1=row(a.materialId,a.name,'po-1',[lot('449'),lot('1',2,after)]),a2=row(a.materialId,a.name,'po-2',[lot('600')]),
    b1=row(b.materialId,b.name,null,[lot('520')],'520');
-  expect(warehouseFabricInspectionEligibility([a,b],[a1,a2,b1],cutoff)).toMatchObject({eligible:false,reasons:['黑布：本范围实际实收未达到采购应收90%']});
+  expect(warehouseFabricInspectionEligibility([a,b],[a1,a2,b1],cutoff)).toEqual({eligible:true,reasons:[],firstReceiptAt:prior});
   expect(warehouseFabricInspectionEligibility([a,b],[a1,a2,b1],after)).toEqual({eligible:true,reasons:[],firstReceiptAt:prior});
-  expect(warehouseFabricInspectionEligibility([a,b],[a2,b1],after)).toMatchObject({eligible:false});
-  expect(warehouseFabricInspectionEligibility([a,b],[a1,a2,{...b1,received:null}],after)).toMatchObject({eligible:false});
+  expect(warehouseFabricInspectionEligibility([a,b],[a1],cutoff)).toMatchObject({eligible:true});
+  expect(warehouseFabricInspectionEligibility([a,b],[a2,b1],after)).toMatchObject({eligible:true});
+  expect(warehouseFabricInspectionEligibility([a,b],[a1,a2,{...b1,received:null}],after)).toMatchObject({eligible:true});
+  expect(warehouseFabricInspectionEligibility([a,b],[{...a1,activeBatches:[lot('1',2,after)]}],cutoff)).toMatchObject({eligible:false});
+  expect(warehouseFabricInspectionEligibility([a],[a1,a1],after)).toMatchObject({eligible:false});
+  expect(warehouseFabricInspectionEligibility([a],[{...a1,received:null}],after)).toMatchObject({eligible:false});
  });
 });

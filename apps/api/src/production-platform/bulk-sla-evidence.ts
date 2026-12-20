@@ -14,8 +14,9 @@ export async function bulkSlaEvidence(db:Pick<PoolClient,'query'>,orderId:string
  if(fabric.report){
   const row=(await db.query('SELECT rule_version,parameters_json FROM digital_sla_order_snapshots WHERE snapshot_id::text=$1 AND production_order_id=$2',[fabric.report.snapshotId??null,orderId])).rows[0];
   const value=row?validateDigitalSlaSnapshot({ruleVersion:row.rule_version,parameters:row.parameters_json}).parameters.fabric_inspection?.value:null;
-  result.fabric_inspection={evidence:`task-event:${fabric.report.reportId}`,businessCompleted:fabric.report.result!==null,
-   ...(fabric.report.arrivedAt?{startedAt:fabric.report.arrivedAt}:{}),...(fabric.report.inspectedAt?{completedAt:fabric.report.inspectedAt}:{}),
+  const completed='inspectionComplete' in fabric?fabric.inspectionComplete:fabric.report.result!==null;
+  result.fabric_inspection={evidence:`task-event:${fabric.report.reportId}`,businessCompleted:completed,
+   ...(fabric.report.arrivedAt?{startedAt:fabric.report.arrivedAt}:{}),...(completed&&fabric.report.inspectedAt?{completedAt:fabric.report.inspectedAt}:{}),
    ...(value?.kind==='duration'?{standardMinutes:value.minutes}:{})};
  }
  const basis=(await db.query(`SELECT p.*,v.published_at,v.document FROM digital_instruction_documents d

@@ -1,9 +1,9 @@
 import type {BulkFabricBatchRef,BulkPreparationSheet} from '@dx-rework/contracts/bulk-preparation';
 import type {PreparationResource} from '@dx-rework/contracts/production-readiness';
 import {currentPreparationMaterials,preparationContext,preparationHash,preparationMaterialHistory,type PreparationDB} from './preparation-material-repository.js';
-import {deriveWarehouseReceiptWork,warehouseReceiptCommonView} from './warehouse-receipt-projection.js';
+import {deriveWarehouseReceiptWork,warehouseReceiptCommonView,warehouseReceiptMovements} from './warehouse-receipt-projection.js';
 import {currentDevelopmentMaterialRow} from './development-current-materials.js';
-import {warehouseFabricInspectionEligibility} from './warehouse-fabric-inspection-eligibility.js';
+import {fabricInspectionRanges} from './warehouse-fabric-inspection-eligibility.js';
 import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
 import {readWarehouseReceiptReconciliations,reconciliationResourceKey} from './warehouse-receipt-reconciliation-repository.js';
 import {readWarehouseCutover,type WarehouseCutover,warehouseCutoverPaused,warehouseCutoverResources,warehouseCutoverScopesCurrent} from './warehouse-receipt-cutover-repository.js';
@@ -19,17 +19,17 @@ export async function readWarehouseFabricReceiptBasis(db:PreparationDB,resource:
  const bindings=proof?resources.flatMap(scope=>proof.get(reconciliationResourceKey(scope))??[]):undefined;
  const work=deriveWarehouseReceiptWork({history,facts,lines},cutover?cutoverAsOf:asOf,undefined,bindings).filter(item=>item.kind==='fabric_receipt');
  const scopesCurrent=!cutover||warehouseCutoverScopesCurrent(work,cutover);
- return {ctx,lines,facts,work,cutover,scopesCurrent};
+ return {ctx,lines,facts,work,cutover,scopesCurrent,history};
 }
 
-const receiptId=(ref:BulkFabricBatchRef)=>JSON.stringify([ref.materialId,ref.lineId??null,ref.receipt.recordId,ref.receipt.version,ref.quantityRowKey??null]);
+export const receiptId=(ref:BulkFabricBatchRef)=>JSON.stringify([ref.materialId,ref.lineId??null,ref.receipt.recordId,ref.receipt.version,ref.quantityRowKey??null]);
 
 /** Procurement and adoption are independent. A cutover enables shared
  * receipt evidence, never preparation authority, quality or publication. */
-export async function readWarehouseFabricInspection(db:PreparationDB,orderId:string,inspectionAt:string,asOf:string):Promise<{evidence:NonNullable<NonNullable<BulkPreparationSheet['fabric']>['warehouseInspection']>;scopes:Set<string>;cutover:WarehouseCutover|null}|null>{
+export async function readWarehouseFabricInspection(db:PreparationDB,orderId:string,inspectionAt:string,asOf:string):Promise<{evidence:NonNullable<NonNullable<BulkPreparationSheet['fabric']>['warehouseInspection']>;scopes:Set<string>;cutover:WarehouseCutover|null;coverage:(ref:BulkFabricBatchRef,at:string)=>BulkFabricBatchRef[]}|null>{
  const cutoff=Date.parse(inspectionAt),now=Date.parse(asOf);
  const point=Number.isFinite(cutoff)&&Number.isFinite(now)?new Date(Math.min(cutoff,now)).toISOString():asOf;
- const {ctx,lines,facts,work,cutover,scopesCurrent}=await readWarehouseFabricReceiptBasis(db,{kind:'order',id:orderId},asOf,false,point);
+ const {ctx,lines,facts,work,cutover,scopesCurrent,history}=await readWarehouseFabricReceiptBasis(db,{kind:'order',id:orderId},asOf,false,point);
  const handover=facts.find(fact=>fact.kind==='design_handover'&&fact.scopeRef==='whole');
  if(!cutover&&!ctx.source?.workbench_generated_number&&!handover?.investmentScopeBasis?.preorder)return null;
  const document=ctx.sourceId?await currentDevelopmentMaterialRow(db,ctx.sourceId):null;
@@ -42,10 +42,8 @@ export async function readWarehouseFabricInspection(db:PreparationDB,orderId:str
  }]:[]);
  const candidates=cutover?work.map(row=>({...warehouseReceiptCommonView(row,scopesCurrent),
   activeBatches:row.reconciliation?.activeBatches??[]})):work;
- const eligible=warehouseFabricInspectionEligibility(required,candidates,inspectionAt);
- const scoped=candidates.filter(item=>required.some(material=>material.materialId===item.materialId));
- const scopes=new Set(scoped.map(item=>JSON.stringify([item.materialId,item.lineId])));
- const lots=scoped.flatMap(item=>item.activeBatches.filter(batch=>Number(batch.quantity.quantity)>0&&Date.parse(batch.occurredAt)<=cutoff)
+ const {evidence:eligible,lots:scoped,ranges:scopes}=fabricInspectionRanges(required,candidates,point);
+ const lots=scoped.flatMap(item=>item.activeBatches
   .map(batch=>({materialId:item.materialId,lineId:item.lineId,receipt:batch.ref,
    ...('quantityRowKey' in batch&&typeof batch.quantityRowKey==='string'?{quantityRowKey:batch.quantityRowKey}:{}),
    name:item.name,quantity:batch.quantity,occurredAt:batch.occurredAt})));
@@ -58,13 +56,44 @@ export async function readWarehouseFabricInspection(db:PreparationDB,orderId:str
   firstReceiptRef:scopesCurrent&&first?first.receipt:null,
   cutover:{generation:cutover.generation,mode:paused?'safe_read' as const:'active' as const},
   basisRevision:preparationHash({generation:cutover.generation,scope:work.map(row=>row.reconciliation?.basisRevision).sort()}),lots,
-  ...(paused?{writePaused:warehouseCutoverPaused}:{})}:eligible;
- return {evidence,scopes,cutover};
+  ...(paused?{writePaused:warehouseCutoverPaused}:{}) }:{...eligible,lots};
+ // A report records what was present when it was signed. Quality attaches
+ // to the adopted fabric. Never turn its historical quantity into stock.
+ const identity=(item:typeof work[number])=>JSON.stringify([item.materialId,item.basis.adoptedRef,item.basis.supplierId,item.basis.unit]);
+ const byScope=new Map(work.map(item=>[JSON.stringify([item.materialId,item.lineId]),identity(item)]));
+ const coverage=(ref:BulkFabricBatchRef,at:string)=>{
+  if(!evidence.eligible)return [];
+  const active=resolveInspectionLot(lots,ref,at);
+  const sources=work.filter(item=>{
+   if(item.materialId!==ref.materialId||ref.lineId!==undefined&&ref.lineId!==item.lineId)return false;
+   if(active)return active.lineId===item.lineId;
+   if(ref.quantityRowKey)return false;
+   // A superseded native receipt still proves which fabric was examined.
+   // Match the original supplier, material fingerprint and unit as well.
+   return warehouseReceiptMovements(history,item.basis).some(receipt=>receipt.valid&&receipt.quantity.unit===item.basis.unit&&
+    receipt.original.recordId===ref.receipt.recordId&&receipt.original.version===ref.receipt.version&&
+    receipt.occurredAt&&Date.parse(receipt.occurredAt)<=Date.parse(at)&&Number(receipt.quantity.quantity)>0);
+  });
+  if(sources.length!==1)return [];
+  const key=identity(sources[0]!);
+  return lots.filter(lot=>byScope.get(JSON.stringify([lot.materialId,lot.lineId]))===key)
+   .map(({materialId,lineId,receipt,quantityRowKey})=>({materialId,lineId,receipt,...(quantityRowKey?{quantityRowKey}:{})}));
+ };
+ return {evidence,scopes,cutover,coverage};
 }
 
-export function warehouseFabricScopesCovered(required:ReadonlySet<string>,selected:readonly {materialId:string;lineId:string|null}[]){
- const actual=new Set(selected.map(row=>JSON.stringify([row.materialId,row.lineId])));
- return required.size>0&&actual.size===required.size&&[...required].every(key=>actual.has(key));
+type Lot=NonNullable<NonNullable<NonNullable<BulkPreparationSheet['fabric']>['warehouseInspection']>['lots']>[number];
+export function resolveInspectionLot(lots:readonly Lot[],requested:BulkFabricBatchRef,at:string){
+ const matches=lots.filter(row=>row.materialId===requested.materialId&&
+  (requested.lineId===undefined||requested.lineId===row.lineId)&&row.receipt.recordId===requested.receipt.recordId&&
+  row.receipt.version===requested.receipt.version&&row.quantityRowKey===requested.quantityRowKey&&Date.parse(row.occurredAt)<=Date.parse(at));
+ if(matches.length!==1)return null;
+ const {materialId,lineId,receipt,quantityRowKey}=matches[0]!;
+ return {materialId,lineId:lineId??null,receipt,...(quantityRowKey?{quantityRowKey}:{})};
+}
+export function validInspectionSelection(lots:readonly Lot[],refs:readonly BulkFabricBatchRef[],at:string){
+ const selected=refs.map(ref=>resolveInspectionLot(lots,ref,at));
+ return selected.length>0&&selected.every(row=>row!==null)&&new Set(selected.map(receiptId)).size===selected.length;
 }
 
 /** For the current report always recheck the exact original, applicable

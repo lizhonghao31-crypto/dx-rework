@@ -221,7 +221,7 @@ describe('WH-01 original fabric receipts and scope projection',()=>{
   expect(calculate()).toMatchObject({verified:metres('20'),received:null,pending:[{quantity:metres('300')}],procurementRemaining:null,eligibleForInspection:false});
   const joined=calculate({bindings:[binding]});
   expect(joined).toMatchObject({verified:metres('320'),received:metres('320'),pending:[],procurementRemaining:'200',
-   firstArrival:{ref:ref('legacy'),occurredAt:at('05')},eligibleForInspection:false});
+   firstArrival:{ref:ref('legacy'),occurredAt:at('05')},eligibleForInspection:true});
   expect(joined.basisRevision).not.toBe(calculate().basisRevision);
   expect(calculate({bindings:[{...binding,proofValid:false}]})).toMatchObject({verified:metres('20'),received:null});
   expect(calculate({bindings:[binding,{...binding,generation:2,state:'revoked'}]})).toMatchObject({verified:metres('20'),received:null});
@@ -234,12 +234,12 @@ describe('WH-01 original fabric receipts and scope projection',()=>{
   expect(calculate({history:[{...old,quantities:[quantity]}],bindings:[same],movements:[native,correction]}))
    .toMatchObject({received:null,verified:metres('0'),pending:[{bindingState:'confirmed'}],firstArrival:null});
  });
- it('measures 104 against 90 before the later 3.6; reports 93.6 at the exact threshold and original arrival',()=>{
+ it('measures 104 against 90 before the later 3.6; reports both totals as inspectable with original arrival',()=>{
   const ninety={...native,quantity:metres('90'),occurredAt:at('05')};
   const later={...native,original:ref('same-stream',2),quantity:metres('3.6'),occurredAt:at('08')};
   const inputs={history:[],purchase:{...purchase,invested:metres('104')},movements:[ninety,later]};
   expect(calculate({...inputs,asOf:at('05')})).toMatchObject({
-   received:metres('90'),procurementRemaining:'14',eligibleForInspection:false,firstArrival:{ref:ninety.original,occurredAt:at('05')}});
+   received:metres('90'),procurementRemaining:'14',eligibleForInspection:true,firstArrival:{ref:ninety.original,occurredAt:at('05')}});
   expect(calculate({...inputs,asOf:at('08')})).toMatchObject({
    received:metres('93.6'),procurementRemaining:'10.4',eligibleForInspection:true,firstArrival:{ref:ninety.original,occurredAt:at('05')}});
  });

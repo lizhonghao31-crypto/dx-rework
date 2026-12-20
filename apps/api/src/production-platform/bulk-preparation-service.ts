@@ -1,3 +1,4 @@
+import {failedFabricReports,usableFabricReceipts,fabricIssueEvidence} from './bulk-fabric-facts.js';
 import {instructionSourcing} from './instruction-sourcing.js';
 import {publishedInstructionRoundSql} from './development-board-published-basis.js';
 import {orderDocumentHistory} from './order-document-history.js';
@@ -34,7 +35,7 @@ import {readJourneyCandidateCohort} from './journey-snapshot-reads.js';
 import {readWarehouseInstructionDemands} from './warehouse-instruction-demand.js';
 import {materialIssueSummary,materialIssueOptions,freezeMaterialIssueBasis,originalMaterialIssueHistory,readMaterialIssueDestination} from './warehouse-material-issue.js';
 import {warehouseIssueFits} from './warehouse-issue-allocation.js';
-import {readWarehouseFabricInspection,warehouseFabricReportLots,warehouseFabricScopesCovered} from './warehouse-fabric-report-lots.js';
+import {readWarehouseFabricInspection,warehouseFabricReportLots,validInspectionSelection} from './warehouse-fabric-report-lots.js';
 import type {BusinessTime} from '@dx-rework/domain/business-clock';
 type DB=Pick<Pool|PoolClient,"query">;
 const fail=(message:string):never=>{throw new ApplicationError("BULK_PREPARATION_CONFLICT",message,409);};
@@ -200,9 +201,9 @@ export class BulkPreparationService {
   const materialCanDispatch=canReportFabric&&Boolean(g.approval)&&g.instructionValid;
   const readiness=adoption?await new ProductionReadinessService(this.database).read(actor,{kind:'order',id},db):null;
   const currentAccessories=(g.instruction?.document.accessories??[]) as InstructionDocument['accessories'];
-  const scopedFabric=g.fabric?.report?.receiptBatches as BulkFabricReport['receiptBatches'];
+  const scopedFabric=g.fabric?.warehouseInspection?.lots??g.fabric?.report?.receiptBatches as BulkFabricReport['receiptBatches'];
   const currentFabric=(scopedFabric?g.instruction?.document.fabrics??[]:[]) as InstructionDocument['fabrics'];
-  const availableFabric=g.fabric?.usable&&!g.fabric.warehouseInspection?.writePaused&&'warehouseCoverageCurrent' in g.fabric&&g.fabric.warehouseCoverageCurrent?scopedFabric:undefined;
+  const availableFabric=usableFabricReceipts(g.fabric);
   const active=readiness&&materialCanDispatch&&(currentAccessories.length||currentFabric.length)?(await readWarehouseInstructionDemands(db,[id])).get(id):undefined;
   const options=active&&readiness&&g.ownerApproved?materialIssueOptions(readiness,active,materialHistory,businessNow().toISOString(),
    await readMaterialIssueDestination(db,id,g.approval,readiness.lines.map(line=>line.lineId)),
@@ -362,7 +363,7 @@ export class BulkPreparationService {
     g.instruction.document.fabrics.some((fabric:InstructionDocument['fabrics'][number])=>fabric.id===item.materialId)))
     fail(g.fabric.warehouseInspection.writePaused);
    const scopedState=hasScopedItems&&active?await new ProductionReadinessService(this.database).read(actor,{kind:'order',id},db):null;
-   const availableFabric=g.fabric?.usable&&!g.fabric.warehouseInspection?.writePaused&&'warehouseCoverageCurrent' in g.fabric&&g.fabric.warehouseCoverageCurrent?g.fabric.report?.receiptBatches as BulkFabricReport['receiptBatches']:undefined;
+   const availableFabric=usableFabricReceipts(g.fabric);
    const scoped=active&&scopedState?materialIssueOptions(scopedState,active,await originalMaterialIssueHistory(db,id),businessNow().toISOString(),
     await readMaterialIssueDestination(db,id,g.approval,scopedState.lines.map(line=>line.lineId)),undefined,availableFabric):undefined;
    const items=input.items.map(item=>{
@@ -378,8 +379,10 @@ export class BulkPreparationService {
     const eligible=scoped?.get(item.materialId)?.find(value=>value.option.lineId===allocation.lineId&&value.option.scopeRef===allocation.scopeRef);
     if(!eligible?.item.productionRequired||eligible.item.kind!==(fabric?'fabric_receipt':'accessories_ready')||!warehouseIssueFits(eligible.ledger,eligible.item.productionRequired,
      {unit:item.unit,quantity:String(item.quantity)},{occurredAt:input.occurredAt,allocations:allocation.allocations}))return fail('实际批次、单位、时间或可发数量已变化，请核对原收料和本项余量');
+    const quality=fabric?fabricIssueEvidence(g.fabric,eligible.item.materialId,allocation):{};
+    if(!quality)return fail('验布批次或使用决定已变化，请核对本项实收');
     return {...item,name:material.name,warehouseBasis:freezeMaterialIssueBasis(eligible.item.basis),
-     ...(fabric?{warehouseFabricReport:{id:g.fabric?.report?.reportId,decisionId:g.fabric?.decision?.decisionId??null}}:{}),
+     ...quality,
      warehouseDestination:{sourcingCaseId:g.approval.sourcing_case_id,sourcingDecisionId:g.approval.sourcing_decision_id,
       approvalSnapshotId:g.approval.sourcing_approval_snapshot_id,supplierId:g.approval.supplier_id}};
    });
@@ -405,6 +408,8 @@ export class BulkPreparationService {
     if(inspection.cutover){
      const present=await readWarehouseFabricInspection(db,id,now,now);
      if(input.expectedWarehouseBasisRevision!==present?.evidence.basisRevision)fail('原收布依据已变化，请重新读取本单实际批次');
+     if(input.receiptBatches&&input.inspectedAt&&!validInspectionSelection(present?.evidence.lots??[],input.receiptBatches,input.inspectedAt))
+      fail('本次验布只能引用当时已到仓的当前实际批次');
      if(input.arrivedAt&&input.arrivedAt!==inspection.evidence.firstReceiptAt)fail('验布表不能另行登记或订正实收');
      if(!input.inspectedAt||!input.result||!input.receiptBatches)fail('请按本次实际验布选择原收料批次和检验结论');
     }
@@ -413,8 +418,8 @@ export class BulkPreparationService {
     if(!inspection.cutover&&(currentReceipt?.version??0)!==(input.expectedReceiptVersion??0))fail('实际到仓记录已变化，请刷新当前物料版本');
     if(input.arrivedAt&&input.arrivedAt!==inspection.evidence.firstReceiptAt)fail('记录的到仓时间与原有效实收批次不符，不能从验布表订正到仓');
     if(input.result||input.inspectedAt||input.receiptBatches){
-     const lots=input.receiptBatches&&input.inspectedAt?await warehouseFabricReportLots(db,id,input.receiptBatches,input.inspectedAt,now):null;
-     if(!lots||!warehouseFabricScopesCovered(inspection.scopes,lots))fail('验布须选择各适用物料及范围的本单当前实际批次，不能使用已订正或其它物料的批次');
+     if(!input.inspectedAt||!input.receiptBatches||!validInspectionSelection(inspection.evidence.lots??[],input.receiptBatches,input.inspectedAt))
+      fail('验布须选择本单当前实际批次，不能使用已订正或其它物料的批次');
     }
    }else if(adopted){
     const priorReceipt=await currentPreparationMaterial(db,id,'fabric_receipt');
@@ -440,8 +445,9 @@ export class BulkPreparationService {
    if(!isRootActor(actor)&&!await policy.activeRole(actor.actorId,'production_management')&&!await policy.activeRole(actor.actorId,'owner_group'))digitalForbidden();
    const state=await bulkFabricFacts(db,id);
    if(state.warehouseInspection?.writePaused)fail(state.warehouseInspection.writePaused);
-   if(state.report?.reportId!==input.reportId||state.report.result!=='不合格'||(state.decision?.decisionId??null)!==input.expectedDecisionId)fail('验布报告或质量决定已更新，请刷新');
-   if('warehouseCoverageCurrent' in state&&state.warehouseCoverageCurrent===false)fail('本报告所用的原实收批次已变化，请重新验布');
+   const selected=failedFabricReports(state).find(row=>row.reportId===input.reportId);
+   if(!selected||(selected.decision?.decisionId??null)!==input.expectedDecisionId)fail('验布报告或质量决定已更新，请刷新');
+   if(!('materialReports' in state)&&'warehouseCoverageCurrent' in state&&state.warehouseCoverageCurrent===false)fail('本报告所用的原实收批次已变化，请重新验布');
    await db.query(`INSERT INTO digital_production_task_events(event_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,payload)
      VALUES($1,'order',$2,'bulk_fabric_decision',$3,$5,'现场登记',$4)`,[randomUUID(),id,actor.actorId,JSON.stringify(input),businessNow().toISOString()]);
    await this.sync(db,actor,id);
