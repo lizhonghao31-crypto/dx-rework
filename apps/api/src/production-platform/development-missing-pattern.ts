@@ -44,7 +44,7 @@ export async function sendMissing(db:PoolClient,actor:TrustedActorContext,id:str
  const occurrence=(await db.query(`SELECT coalesce(max(t.occurrence),0)+1 AS n FROM digital_production_tasks t
   JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1 AND a.task_kind='development_pattern'`,[id])).rows[0].n;
  await service.setConditionWithClient(db,actor,input.taskId,'handover_received',false,undefined,'缺纸样资料，等待原师傅补齐');
- const {taskId}=await service.createWithClient(db,actor,{resource:{kind:'source',id},authorizingTaskId:input.taskId,kind:'development_pattern',
+ const {taskId}=await service.createWithClient(db,actor,{resource:{kind:'source',id},authorizingTaskId:input.taskId,patternSupplement:true,kind:'development_pattern',
   routeId:cut.route_instance_id,routeVersion:cut.route_version,occurrence,assigneeId:assignee});
  const {taskId:cutId,...fields}=input;
  await db.query(`INSERT INTO digital_production_task_events(event_id,task_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,payload)

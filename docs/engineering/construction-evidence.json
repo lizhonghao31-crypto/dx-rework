@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "dc4c1f693ccea5db24659096645c1989333bbe9a",
-  "sourceFingerprint": "73651b99b93a56ddb19dda39c7091ada908d9f4c372901b8a563f725abdc5c73",
+  "sourceFingerprint": "b4365c65236c815eadc64caab7f74f5b4bf3c0015d8500e22c8870ef076944b5",
   "risk": "full",
   "checks": [
     {
@@ -9,21 +9,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t S12\\ sends\\ a\\ missing\\|S12\\ attaches\\ an\\ additional --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s12/nativefinal.json",
-      "testedHead": "1d0f8d21c87aaae6eca1931b51537c76dd41188d",
-      "sourceFingerprint": "73651b99b93a56ddb19dda39c7091ada908d9f4c372901b8a563f725abdc5c73",
+      "testedHead": "c7be10bb111967b96f7bfcd63e97025cbc2ff8c1",
+      "sourceFingerprint": "b4365c65236c815eadc64caab7f74f5b4bf3c0015d8500e22c8870ef076944b5",
       "cwd": "/tmp/dx3/s12/src",
-      "startedAt": "2026-12-21T23:46:09.491Z",
-      "endedAt": "2026-12-21T23:46:50.737Z",
+      "startedAt": "2026-12-21T23:55:18.114Z",
+      "endedAt": "2026-12-21T23:56:12.890Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 51,
       "log": "/tmp/dx3/s12/nativefinal.log",
-      "logSha256": "9b9b73ebdf58a6a8e7388fdbae7762e14b7f83b8ca8a25c7cc2f5437c425f828",
+      "logSha256": "c848de56f6a6e757d7bc7d62bcb4a3bf9a5b0f6243d5ad190b446c232ac39e34",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "67929e0999baccd3615eef5c1f2cf47fb6836aeb30419efb772bedba5a305ca0"
+          "sha256": "7172f034cd42e1de2adfa736f7e36efd709888c0ebf5109f66c1ada457a30e97"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium、PG16，裁板发起原 M 码补缺、原师傅单一待办和主管看板、补后版本与原任务恢复。第二单两次并发同一请求补 PLT，原上传、确认和原件同版读回。"
@@ -32,25 +32,25 @@
       "id": "position",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-technical-postgres.test.ts -t S12\\ refreshes\\ completed --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s12/position.json",
-      "testedHead": "1d0f8d21c87aaae6eca1931b51537c76dd41188d",
-      "sourceFingerprint": "73651b99b93a56ddb19dda39c7091ada908d9f4c372901b8a563f725abdc5c73",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-technical-postgres.test.ts -t S12\\ supplements\\ a\\ paper\\|S12\\ refreshes\\ completed --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s12/position.json",
+      "testedHead": "c7be10bb111967b96f7bfcd63e97025cbc2ff8c1",
+      "sourceFingerprint": "b4365c65236c815eadc64caab7f74f5b4bf3c0015d8500e22c8870ef076944b5",
       "cwd": "/tmp/dx3/s12/src",
-      "startedAt": "2026-12-21T23:45:47.678Z",
-      "endedAt": "2026-12-21T23:46:09.484Z",
+      "startedAt": "2026-12-21T23:54:44.141Z",
+      "endedAt": "2026-12-21T23:55:18.106Z",
       "exitCode": 0,
-      "passed": 1,
+      "passed": 3,
       "failed": 0,
       "skipped": 63,
       "log": "/tmp/dx3/s12/position.log",
-      "logSha256": "5c23dd95bffe6604df50580b4cf1e7f1fc43291d274cb6f33f3f2e756018be0d",
+      "logSha256": "5ab1abc502e172b6948c9c67d738154f8cb065b59c600a2a3aba4075624eed3c",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "fe056a5b6292049f1aa7d192e791043e6c64bb0633d816f4131304eadb96b2be"
+          "sha256": "846ac73857ef8bc4f47bf9b5fef584c88d44add3bfe46f6f8de39518d5e8363d"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。旧定位已确认后补齐新技术版本，原裁板恢复，新定位只发一次，旧定位不得发工艺，新定位完成后原工艺师傅可办。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。补缺后原定位、固定路线、旧路线第 2 轮分开复核。"
     }
   ],
   "rules": [
