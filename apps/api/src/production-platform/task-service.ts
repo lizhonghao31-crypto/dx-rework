@@ -952,7 +952,9 @@ export class DigitalProductionTaskService {
     const frozenStep=!positioned&&stepRef?(await db.query(`SELECT to_jsonb(step)->'special_craft'->'definition'->>'name' AS name,step.sequence,step.craft_kind AS kind,
       (SELECT count(*)::int FROM digital_timeline_craft_steps own WHERE own.route_ref=step.route_ref) AS count
       FROM digital_timeline_craft_steps step WHERE step.step_id=$1 AND (step.source_id=$2 AND step.round_number=$3 AND step.route_ref=$4 OR step.production_order_id=$5)`,[stepRef,task.source_id,task.route_version,task.route_instance_id,task.production_order_id])).rows[0]:null;
-    const boardLabel=await workbenchBoardLabel(db,task.source_id,task.route_version,task.task_kind);
+    const supplement=task.source_id&&task.task_kind==='development_pattern'&&Boolean((await db.query(
+      "SELECT 1 FROM digital_production_task_events WHERE task_id=$1 AND event_kind='纸样资料补缺'",[id])).rowCount);
+    const boardLabel=supplement?'纸样补缺':await workbenchBoardLabel(db,task.source_id,task.route_version,task.task_kind);
     const craftDisplay=taskCraftDisplay(task.task_kind,boardLabel??currentPolicy.label as string,effective?.sla_basis,positioned??frozenStep,positioned?.step_id);
     let planBinding:FixedTaskWorkBinding|undefined;
     const plannedTargets=await fixedTaskTargets(db,{taskId:id,resource,round:task.route_version,routeRef:task.route_instance_id,kind:task.task_kind},binding=>{planBinding=binding;},prepared?{position:prepared.positions.get(id)??null}:undefined);

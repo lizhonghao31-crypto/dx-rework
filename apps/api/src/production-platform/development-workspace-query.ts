@@ -56,12 +56,18 @@ export function patternTasks(items: OrderJourney[],rush:ReadonlySet<string>=new 
 async function boardFacts(db:PoolClient,nodes:readonly {key:string;state:string;instanceId:string}[]){
  const patches=await patchBoard(db,nodes);
  const receipts=await sewingReceipts(db,nodes.filter(n=>n.key==='development_sewing'&&n.state==='pending').map(n=>n.instanceId));
- return {...patches,receipts};
+ const candidates=nodes.filter(n=>n.key==='development_pattern'||n.key==='development_cutting').map(n=>n.instanceId);
+ const missing=candidates.length?(await db.query<{id:string;cut:string;state:string}>(`SELECT e.task_id id,e.payload->>'cutId' AS cut,t.state
+  FROM digital_production_task_events e JOIN digital_production_tasks t USING(task_id)
+  WHERE e.event_kind='纸样资料补缺' AND (e.task_id=ANY($1::uuid[]) OR e.payload->>'cutId'=ANY($2::text[]))`,[candidates,candidates])).rows:[];
+ return {...patches,receipts,missing};
 }
 type BoardPatchFacts=Awaited<ReturnType<typeof boardFacts>>;
 type BoardRow=Omit<PatternWorkspaceTask,'node'>&{node:WorkspaceNodeFact|PatternWorkspaceTask['node']};
 function boardProgress<T extends BoardRow>(task:T,facts:BoardPatchFacts|undefined,filter:PatternWorkspaceFilter,canAssign:boolean):T{
  const id=task.node.instanceId,issue=facts?.tails.get(id),orderId=facts?.dispatch.get(id);
+ const missing=facts?.missing.find(m=>m.id===id||m.cut===id&&!['completed','cancelled'].includes(m.state));
+ if(missing)return {...task,node:{...task.node,label:missing.id===id?'纸样补缺':'裁板 · 待补纸样资料'}};
  const receipt=facts?.receipts.get(id);
  if(receipt?.status==='waiting'&&receipt.assigneeId===task.node.owner?.id)return {...task,awaitingSewingReceipt:true};
  // Preserve the original completed tail, its owner and its clock in history.

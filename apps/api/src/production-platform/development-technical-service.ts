@@ -1,3 +1,4 @@
+import {requestMissing,fillMissing,sendMissing,missingLinks,checkedPaper} from './development-missing-pattern.js';
 import {returnedWork,startTailRepair} from './development-tail-repair.js';
 import {developmentCommentRevisionLinks,readRepeatedDevelopmentCommentIntent} from './development-revision-comment-basis.js';
 import {commentTimeColumns,commentTimeDto,customerCommentTime,appendCommentTime} from './development-comment-time.js';
@@ -66,9 +67,9 @@ export class DevelopmentTechnicalService {
    const prior=(await db.query('SELECT payload_hash,response FROM digital_production_commands WHERE actor_id=$1 AND command=$2 AND key=$3',[actor.actorId,command,key])).rows[0];
    if(prior&&prior.payload_hash!==hash)conflict('原操作标识不能用于不同内容');
    const result=prior?prior.response as T:await work(db);
-   const boardArtifact=!prior&&kind==='artifact'&&Boolean(await workbenchBoardBrief(db,sourceId,(await this.forms().read(actor,sourceId,db)).latestRoundNumber??1));
-   if(!prior&&kind==='artifact'&&!boardArtifact)await assembleQuotation(db,sourceId,actor.actorId);
-   if(!prior&&!boardArtifact&&['artifact','comment','review','preparation-basis'].includes(kind))await new BulkPreparationService(this.database).syncSource(db,actor,sourceId);
+   const boardArtifact=!prior&&['artifact','fill-missing'].includes(kind)&&Boolean(await workbenchBoardBrief(db,sourceId,(await this.forms().read(actor,sourceId,db)).latestRoundNumber??1));
+   if(!prior&&['artifact','fill-missing'].includes(kind)&&!boardArtifact)await assembleQuotation(db,sourceId,actor.actorId);
+   if(!prior&&!boardArtifact&&['artifact','fill-missing','comment','review','preparation-basis'].includes(kind))await new BulkPreparationService(this.database).syncSource(db,actor,sourceId);
    if(!prior&&kind==='material-decision')await new BulkPreparationService(this.database).refreshSourceCuttingReadiness(db,actor,sourceId);
    if(!prior)await db.query('INSERT INTO digital_production_commands(actor_id,command,key,payload_hash,response) VALUES($1,$2,$3,$4,$5)',[actor.actorId,command,key,hash,JSON.stringify(result)]);
    await db.query('COMMIT');return result;
@@ -97,6 +98,50 @@ export class DevelopmentTechnicalService {
  async saveArtifact(actor:TrustedActorContext,sourceId:string,raw:SaveTechnicalArtifact,key:string){
   const input=SaveTechnicalArtifactSchema.parse(raw);
   return this.command(actor,sourceId,'artifact',key,input,db=>this.task(db,actor,sourceId,input.taskId,['development_pattern','development_size_review']),async db=>{
+   if((await missingLinks(db,sourceId,[input.taskId])).length)conflict('请从补缺任务追加资料，不能改写原成果');
+   return this.writeArtifact(db,actor,sourceId,input,false);
+  });
+ }
+ async requestMissing(actor:TrustedActorContext,sourceId:string,raw:unknown,key:string){
+  const input=requestMissing.parse(raw);
+  return this.command(actor,sourceId,'request-missing',key,input,db=>this.task(db,actor,sourceId,input.taskId,['development_cutting']),async db=>{
+   const task=await this.task(db,actor,sourceId,input.taskId,['development_cutting'],true);
+   const sheet=await this.forms().read(actor,sourceId,db);
+   if(task.route_version!==sheet.roundNumber&&!await canContinueBoardWork(db,sourceId,task.route_version,sheet.roundNumber??1,'development_cutting'))conflict('裁板轮次已变更');
+   return sendMissing(db,actor,sourceId,task,input,this.tasks());
+  });
+ }
+ async fillMissing(actor:TrustedActorContext,sourceId:string,raw:unknown,key:string){
+  const input=fillMissing.parse(raw);
+  return this.command(actor,sourceId,'fill-missing',key,input,db=>this.task(db,actor,sourceId,input.taskId,['development_pattern']),async db=>{
+   const task=await this.task(db,actor,sourceId,input.taskId,['development_pattern'],true);
+   const [origin]=await missingLinks(db,sourceId,[input.taskId]);
+   if(!origin||origin.version!==input.version||origin.artifactSetId!==input.artifactSetId||origin.kind!==input.kind)conflict('请按本次裁板缺项补齐原版资料');
+   const prior=await checkedPaper(db,sourceId,task.route_version,input);
+   const cut=await db.query(`SELECT 1 FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id)
+    WHERE a.source_id=$1 AND a.task_id=$2 AND t.route_instance_id=$3 AND t.route_version=$4 AND t.state='blocked' AND a.task_kind='development_cutting'`,[sourceId,origin.cutId,task.route_instance_id,task.route_version]);
+   if(!cut.rowCount)conflict('原裁板任务已变化，请重新核对');
+   const sheet=await this.forms().read(actor,sourceId,db,task.route_version);
+   const body=structuredClone(prior.body);
+   if(input.kind==='尺寸'){
+    if(input.values.length!==body.baseSizeTable.sizes.length)conflict('请按原尺码列补齐尺寸');
+    body.baseSizeTable.measurements.push({pointId:randomUUID(),name:input.name,values:input.values,tolerance:'',method:''});
+   }else body.pltAttachmentIds.push(...input.files);
+   const next=SaveTechnicalArtifactSchema.parse({taskId:input.taskId,expectedDocumentVersion:sheet.version,
+    expectedVersion:prior.inheritedFrom?0:prior.version,scopeRef:'整款',action:'publish',body});
+   const published=await this.writeArtifact(db,actor,sourceId,next,true);
+   const ref={id:published.artifactSetId,version:published.version,scopeRef:'整款'};
+   await db.query(`INSERT INTO digital_development_execution_facts(fact_id,source_id,task_id,kind,payload,actor_id)
+    VALUES($1,$2,$3,'纸样完成',$4,$5)`,[randomUUID(),sourceId,input.taskId,JSON.stringify({taskId:input.taskId,artifactRef:ref,
+     attachmentIds:[],note:'已补齐裁板所缺纸样资料',cutId:origin.cutId}),actor.actorId]);
+   const tasks=this.tasks();
+   await tasks.setConditionWithClient(db,actor,input.taskId,'business_recorded',true,undefined,'按原版补齐纸样');
+   await tasks.completeWithClient(db,actor,input.taskId,{note:'交回原裁板'},key);
+   await tasks.setConditionWithClient(db,actor,origin.cutId,'handover_received',true,undefined,'已补齐纸样资料');
+   return {...published,cutId:origin.cutId};
+  });
+ }
+ private async writeArtifact(db:PoolClient,actor:TrustedActorContext,sourceId:string,input:SaveTechnicalArtifact,missing:boolean){
    const task=await this.task(db,actor,sourceId,input.taskId,['development_pattern','development_size_review'],true);
    await this.scope(db,sourceId,input.scopeRef);
    const sheet=await this.forms().read(actor,sourceId,db,task.route_version);
@@ -122,9 +167,9 @@ export class DevelopmentTechnicalService {
    else await db.query('INSERT INTO digital_development_artifact_heads(artifact_set_id,source_id,round_number,scope_ref,current_version,published_version) VALUES($1,$2,$3,$4,$5,$6)',[artifactSetId,sourceId,task.route_version,input.scopeRef,version,input.action==='publish'?version:null]);
    await db.query(`INSERT INTO digital_development_artifact_versions(artifact_set_id,version,source_id,round_number,scope_ref,task_id,status,document_version,document_fingerprint,body,created_by,created_at)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,[artifactSetId,version,sourceId,task.route_version,input.scopeRef,input.taskId,input.action==='publish'?'published':'draft',sheet.version,technicalDocumentFingerprint(sheet.document!),JSON.stringify(input.body),actor.actorId,businessNow().toISOString()]);
-   if(input.action==='publish')await this.ensurePositionForRound(db,actor,sourceId,task.route_version,task.route_instance_id,input.taskId);
+   if(!missing&&input.action==='publish')await this.ensurePositionForRound(db,actor,sourceId,task.route_version,task.route_instance_id,input.taskId);
    return {artifactSetId,version,status:input.action==='publish'?'published':'draft'};
-  });
+
  }
  async recordComment(actor:TrustedActorContext,sourceId:string,raw:RecordFinalComment,key:string){
   const input=RecordFinalCommentSchema.parse(raw);

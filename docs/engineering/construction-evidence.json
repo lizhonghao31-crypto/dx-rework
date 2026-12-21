@@ -1,121 +1,70 @@
 {
   "version": 1,
-  "base": "773f6b38969b86aa9868a8d87229b2410d17c5a8",
-  "sourceFingerprint": "47d9e0e64ce26d2a530d3ddbc3a2a20a0e8ef5726b86f394ed7377a07a04004a",
+  "base": "dc4c1f693ccea5db24659096645c1989333bbe9a",
+  "sourceFingerprint": "1ed9d146a1b8248f97a61251488bd252994bb63d2a6c4a4ee5cc1afb7f2682cf",
   "risk": "full",
   "checks": [
-    {
-      "id": "unitfinal",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/development-report-scope.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s11/unitfinal.json",
-      "testedHead": "773f6b38969b86aa9868a8d87229b2410d17c5a8",
-      "sourceFingerprint": "47d9e0e64ce26d2a530d3ddbc3a2a20a0e8ef5726b86f394ed7377a07a04004a",
-      "cwd": "/tmp/dx3/s11/src",
-      "startedAt": "2026-12-21T23:11:51.094Z",
-      "endedAt": "2026-12-21T23:11:52.123Z",
-      "exitCode": 0,
-      "passed": 3,
-      "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/dx3/s11/unitfinal.log",
-      "logSha256": "3fe4e6591bd542162d36777de4957cde4cd1b8aede41c651a78bd9fba744bf81",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "ac902ffa7332d926a30bb9334884c5afd3e7704a01765991ce991ffb33a2eec5"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。历史质量报告按轮次、材料和原继承记录核定，未留存不猜。"
-    },
     {
       "id": "nativefinal",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/development-amendment-postgres.test.ts -t S11\\ keeps\\ completed\\ cutting\\|P07\\ records\\ a\\ director\\|D08\\ quality\\ stop\\|inherits\\ the\\ original\\ verified\\ material --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s11/nativefinal.json",
-      "testedHead": "773f6b38969b86aa9868a8d87229b2410d17c5a8",
-      "sourceFingerprint": "47d9e0e64ce26d2a530d3ddbc3a2a20a0e8ef5726b86f394ed7377a07a04004a",
-      "cwd": "/tmp/dx3/s11/src",
-      "startedAt": "2026-12-21T23:11:52.128Z",
-      "endedAt": "2026-12-21T23:12:57.895Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t S12\\ sends\\ a\\ missing\\|S12\\ attaches\\ an\\ additional --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s12/nativefinal.json",
+      "testedHead": "80cd10fdbb5b97115cd7e8f52c0f50293ca64f22",
+      "sourceFingerprint": "1ed9d146a1b8248f97a61251488bd252994bb63d2a6c4a4ee5cc1afb7f2682cf",
+      "cwd": "/tmp/dx3/s12/src",
+      "startedAt": "2026-12-21T23:23:50.246Z",
+      "endedAt": "2026-12-21T23:24:24.843Z",
       "exitCode": 0,
-      "passed": 4,
+      "passed": 2,
       "failed": 0,
-      "skipped": 76,
-      "log": "/tmp/dx3/s11/nativefinal.log",
-      "logSha256": "0a4f13c4b8a7fc2ca7290b807ced5ab383796030dec24c2186221457a54ca233",
+      "skipped": 51,
+      "log": "/tmp/dx3/s12/nativefinal.log",
+      "logSha256": "ef046ae685d29642cf2c8e5fd5b0951e232a25cccb0af88092a9b966066ef9e9",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "d76aa0779fbd1821ec741d795e48d631824c10854409ac8067610f276940edba"
+          "sha256": "de02d0039e34109176c969af7df8a50ac54147a5766cae8e9b51571418a2d234"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原签名裁板工作台跨轮读回旧尺寸、用量、PLT，质量阻断、旧审批失效和合法继承。"
-    },
-    {
-      "id": "original",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t fixed\\\\\\ timeline\\\\\\ choices\\\\\\ through\\\\\\ the\\\\\\ original\\\\\\ production\\\\\\ App\\\\\\ and\\\\\\ AuthService\\\\\\ saves\\\\\\ the\\\\\\ actual\\\\\\ chosen\\\\\\ craft\\\\\\ order\\\\\\ as\\\\\\ a\\\\\\ native\\\\\\ draft\\\\\\ and\\\\\\ restores\\\\\\ it\\\\\\ at1165px\\|C2\\\\\\ G2\\\\\\ numbered\\\\\\ preorder\\\\\\ native\\\\\\ entry\\\\\\ resumes\\\\\\ an\\\\\\ unnumbered\\\\\\ draft\\,\\\\\\ recovers\\\\\\ preorder\\\\\\ publication\\\\\\ and\\\\\\ formally\\\\\\ confirms\\\\\\ the\\\\\\ same\\\\\\ numbered\\\\\\ source\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ converts\\\\\\ the\\\\\\ original\\\\\\ preorder\\\\\\ in\\\\\\ the\\\\\\ wizard\\\\\\ and\\\\\\ keeps\\\\\\ its\\\\\\ handover\\,\\\\\\ procurement\\,\\\\\\ attachments\\\\\\ and\\\\\\ time\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ lets\\\\\\ the\\\\\\ actual\\\\\\ merchandiser\\\\\\ enter\\\\\\ from\\\\\\ My\\\\\\ Tasks\\,\\\\\\ save\\\\\\ real\\\\\\ procurement\\\\\\ and\\\\\\ keep\\\\\\ the\\\\\\ draft\\\\\\ unpublished\\\\\\ and\\\\\\ untimed --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s11/original.json",
-      "testedHead": "773f6b38969b86aa9868a8d87229b2410d17c5a8",
-      "sourceFingerprint": "47d9e0e64ce26d2a530d3ddbc3a2a20a0e8ef5726b86f394ed7377a07a04004a",
-      "cwd": "/tmp/dx3/s11/src",
-      "startedAt": "2026-12-21T23:13:48.519Z",
-      "endedAt": "2026-12-21T23:16:01.405Z",
-      "exitCode": 0,
-      "passed": 4,
-      "failed": 0,
-      "skipped": 69,
-      "log": "/tmp/dx3/s11/original.log",
-      "logSha256": "436e7cd9ce4d0384e7044deaed6aa5b7a018b1d48cbbf6b5f34ac7e9bc096ec1",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "59f1d2aace6598405e00e583f6bec37d3a8c00b59def65f38eb049f16c09717a"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。官方受影响入口清单。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium、PG16，裁板发起原 M 码补缺、原师傅单一待办和主管看板、补后版本与原任务恢复。第二单两次并发同一请求补 PLT，原上传、确认和原件同版读回。"
     }
   ],
   "rules": [
     {
-      "rule": "按报告适用范围、轮次、材料和明确继承读质量。裁板按实际采用的技术成果编号和版本读尺寸、PLT、用量与附件。",
-      "source": "Eric 批准达兴 0246 更新版 V2 整批 13 张 PR，S11、V40。历史范围不明的停用不能简单忽略。查不到给出待核原因，不套最新值。如复现错误准用，优先阻断受影响动作。",
+      "rule": "当前裁板只发起缺尺寸或缺文件，原纸样师傅只追加，不覆盖旧成果或重开计件。原裁板任务保留，仅恢复交接前置。",
+      "source": "钟浩授权原 V2 第三批 S12、V41 和易03，收发均按当前原任务、原角色执行。",
       "reads": [
         "apps/api/src/production-platform/development-technical-repository.ts",
-        "apps/api/src/production-platform/development-fabric-cases.ts",
         "apps/api/src/production-platform/development-execution-service.ts",
-        "apps/api/src/production-platform/development-round-repository.ts"
+        "apps/api/src/production-platform/development-cutting-basis.ts",
+        "apps/api/src/production-platform/development-material-readiness.ts"
       ],
       "oldTests": [
         "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
-      "initialization": "隔离 PostgreSQL 16.14，按原迁移及相应历史结构准备合成数据，Chromium、原角色及原业务命令。未连接共享站和生产。",
-      "expectation": "无依据不串轮，真实继承有凭据。旧裁板仍读原版，未知停用不被静默解除。",
-      "dateAndPermission": "历史范围不明的停用不能简单忽略。查不到给出待核原因，不套最新值。如复现错误准用，优先阻断受影响动作。 沿用原时效、授权和审计，不改已有迁移。",
+      "initialization": "合成资料、真实原任务和签名岗位、隔离 PG16、私有测试存储及 Chromium。先复现原裁板页无补缺操作。",
+      "expectation": "重复请求不重派、旧页及非本岗拒绝，补缺不改变用量、工资和业务轮次。原裁板采用补后尺寸和原 PLT。",
+      "dateAndPermission": "不替换派工或解除质量限制，原工序既有时效与工资保持，补缺不走新轮或补做。",
       "writes": [
         "apps/api/src/production-platform/development-cutting-basis.ts",
         "apps/api/src/production-platform/development-execution-read.ts",
-        "apps/api/src/production-platform/development-material-readiness.ts",
-        "apps/api/src/production-platform/development-service.ts",
-        "apps/web/src/completed-cutting-basis.tsx",
-        "apps/web/src/development-document-facts.tsx",
+        "apps/api/src/production-platform/development-execution-routes.ts",
+        "apps/api/src/production-platform/development-execution-service.ts",
+        "apps/api/src/production-platform/development-missing-pattern.ts",
+        "apps/api/src/production-platform/development-technical-service.ts",
+        "apps/api/src/production-platform/development-workspace-query.ts",
+        "apps/api/src/production-platform/task-service.ts",
+        "apps/web/src/development-missing-pattern.tsx",
+        "apps/web/src/development-submitted-uploads.ts",
         "apps/web/src/development-technical-workspace.tsx",
         "apps/web/src/digital-development-execution-panel.tsx",
-        "apps/web/src/task-workbench-sample.tsx",
-        "packages/contracts/src/digital-development-execution.ts",
-        "packages/contracts/src/digital-development.ts",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/unit/development-report-scope.test.ts"
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
       "checks": [
-        "unitfinal",
-        "nativefinal",
-        "original"
+        "nativefinal"
       ],
       "newTests": [
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/unit/development-report-scope.test.ts"
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ]
     }
   ]
