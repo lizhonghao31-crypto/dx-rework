@@ -1,80 +1,56 @@
 {
   "version": 1,
   "base": "6f619b82a5047d509654d31d72dff2c59006b661",
-  "sourceFingerprint": "59b0375548d02026791a0cbc5d8f13b682cc77872c7ca3ae66e5d77aba9ace21",
+  "sourceFingerprint": "080c27cf397b67f8405af1cc56c241dd06fce9e7b2069b899cd425c385f47cb9",
   "risk": "full",
   "checks": [
     {
-      "id": "unit",
+      "id": "factory",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/warehouse-supervisor-access.test.ts tests/unit/acceptance-matrix.test.ts tests/unit/current-migration-manifest-checksum.test.ts tests/unit/acceptance-maintenance-generator.test.ts tests/unit/recovery244-update.test.ts tests/unit/pending-receiving-scope.test.ts tests/unit/receiving-board-operations-contract.test.ts tests/unit/v1-prelaunch-default-candidates-frontline.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/tailrc/v/unit.json",
-      "testedHead": "6f619b82a5047d509654d31d72dff2c59006b661",
-      "sourceFingerprint": "59b0375548d02026791a0cbc5d8f13b682cc77872c7ca3ae66e5d77aba9ace21",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-board-native-browser-postgres.test.ts -t loads\\ only\\ the\\ selected\\ cut\\ factory --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/tailrc/v/factory.json",
+      "testedHead": "e4362675b8c0a52a4754dab360065f9dc55daf19",
+      "sourceFingerprint": "080c27cf397b67f8405af1cc56c241dd06fce9e7b2069b899cd425c385f47cb9",
       "cwd": "/tmp/dx-rc-v",
-      "startedAt": "2026-12-21T14:17:23.933Z",
-      "endedAt": "2026-12-21T14:17:34.636Z",
+      "startedAt": "2026-12-21T14:27:05.537Z",
+      "endedAt": "2026-12-21T14:27:43.488Z",
       "exitCode": 0,
-      "passed": 57,
+      "passed": 1,
       "failed": 0,
-      "skipped": 0,
-      "log": "/workspace/tailrc/v/unit.log",
-      "logSha256": "b2d8fcdc4f011c2a5865000d26ef1e2c0e49f0c18c31a52c764d725692f7ae73",
+      "skipped": 11,
+      "log": "/workspace/tailrc/v/factory.log",
+      "logSha256": "69f44cb48456a581b720c4de363504b20216720fb2ac38a95f290986181b4e64",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "9b05342d1ba46ef6843bc9cda618ab5885ddbb44d9f742a4903d38b1bdda9d91"
+          "sha256": "3b07d9f4c1c3dbfa58a093e0d40fbc7f03b61c8fc5c402e073967c044c133d75"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原权限、首页与收货范围、待收数量、更新工具对身份和权限精确比对、0247 维护清单与账本。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。独立 Chromium 和 PG16 从原订单回货搜裁单读取工厂，收货 4 件，质检同一笔，未传裁单被拒。首轮另验的 67 项保留原版记录。"
     },
     {
-      "id": "native",
+      "id": "closure",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-board-native-browser-postgres.test.ts -t tail\\ supervisor\\ under\\|receives\\ two\\ warehouse\\|real\\ warehouse\\ role\\|opens\\ the\\ actual\\ pending\\|records\\ explicit\\ receipt --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/tailrc/v/native.json",
-      "testedHead": "6f619b82a5047d509654d31d72dff2c59006b661",
-      "sourceFingerprint": "59b0375548d02026791a0cbc5d8f13b682cc77872c7ca3ae66e5d77aba9ace21",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-closure-postgres.test.ts -t auto-links\\ shipped\\ receipts\\|keeps\\ shipped\\ distinct\\ from\\ received --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/tailrc/v/closure.json",
+      "testedHead": "e4362675b8c0a52a4754dab360065f9dc55daf19",
+      "sourceFingerprint": "080c27cf397b67f8405af1cc56c241dd06fce9e7b2069b899cd425c385f47cb9",
       "cwd": "/tmp/dx-rc-v",
-      "startedAt": "2026-12-21T14:16:25.081Z",
-      "endedAt": "2026-12-21T14:17:34.109Z",
+      "startedAt": "2026-12-21T14:27:53.243Z",
+      "endedAt": "2026-12-21T14:28:09.483Z",
       "exitCode": 0,
-      "passed": 5,
+      "passed": 2,
       "failed": 0,
-      "skipped": 6,
-      "log": "/workspace/tailrc/v/native.log",
-      "logSha256": "e0fd14c2b109be21a7d2d21d2a9fc340c45d4bd5b2a910b1420fa1c94b6f3b90",
+      "skipped": 20,
+      "log": "/workspace/tailrc/v/closure.log",
+      "logSha256": "572426b04924c43a6451f6af8711ab0de9381c3e98938e3154f727a68ea5550b",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "d79ebac2068b5608e9bd057885ef233be9fdb9e8c027b826b19f7b1be1d19e3c"
+          "sha256": "c6f9c9ffdebf9c306f08ae5ea61f4baa2183a5d965076577848589795c147f74"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原 Chromium 页面与 PG16，尾部主管待收货、送货单、两笔本人实收、质检逐笔读回，原仓管有无发回记录两路与尾部原装箱。"
-    },
-    {
-      "id": "legacy",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-postgres.test.ts -t hands\\ packing\\ to\\ tail\\|opens\\ rework\\ from\\ a\\ canonical\\|records\\ cumulative\\ packing\\|lets\\ Root\\ correct\\ one\\ historical\\ receipt\\|backfills\\ legacy\\ receipts\\|keeps\\ an\\ open\\ rework\\ action\\ visible --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/tailrc/v/legacy.json",
-      "testedHead": "6f619b82a5047d509654d31d72dff2c59006b661",
-      "sourceFingerprint": "59b0375548d02026791a0cbc5d8f13b682cc77872c7ca3ae66e5d77aba9ace21",
-      "cwd": "/tmp/dx-rc-v",
-      "startedAt": "2026-12-21T14:17:52.477Z",
-      "endedAt": "2026-12-21T14:18:03.949Z",
-      "exitCode": 0,
-      "passed": 5,
-      "failed": 0,
-      "skipped": 38,
-      "log": "/workspace/tailrc/v/legacy.log",
-      "logSha256": "e38004b0ad068e00fb7cd48d323e7e5c292e0fc2777750eb52333044f2a343f8",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "06c50de0974ef9a9579bc77c09208204ba0ade5e9a0d46f0bdce50ba6aa3ba9d"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原单补录、返工、累计装箱、旧单更正与原事实保留。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原仓管、无权岗位与生产关联，选定裁单和发回原规则。"
     }
   ],
   "rules": [
@@ -89,15 +65,18 @@
         "apps/api/src/auth/postgres-store.ts",
         "apps/api/src/production-platform/access-policy.ts",
         "packages/contracts/src/warehouse-access.ts",
-        "apps/api/migrations/0245_warehouse_receipt_dispatch.sql"
+        "apps/api/migrations/0245_warehouse_receipt_dispatch.sql",
+        "apps/web/src/production-closure-ui.tsx",
+        "apps/api/src/sourcing/production-closure-routes.ts"
       ],
       "oldTests": [
         "tests/integration/receiving-postgres.test.ts",
         "tests/unit/acceptance-maintenance-generator.test.ts",
-        "tests/unit/acceptance-matrix.test.ts"
+        "tests/unit/acceptance-matrix.test.ts",
+        "tests/integration/production-closure-postgres.test.ts"
       ],
       "initialization": "独立 PostgreSQL 16 非超级用户。先应用 246 条，再应用 0247，角色能力表增加一条且恢复插入保护，再执行无新增。浏览器套件使用独立合成订单和隔离附件存储。",
-      "expectation": "尾部主管本人在原待收货登记 4 和 3，原 PO 余 3，交质检两笔；仓管仍能收货、主管仍能装箱。更新仅按特定 SQL 预测前后权限，任何额外差异拒绝。",
+      "expectation": "尾部主管本人在原待收货登记 4 和 3，原 PO 余 3，交质检两笔；仓管仍能收货、主管仍能装箱。更新仅按特定 SQL 预测前后权限，任何额外差异拒绝。 首轮已验待收货与旧单；复核只补从原仓库收货搜索裁单、读取对应工厂、登记、交质检及仓管原关联范围。",
       "dateAndPermission": "时间取原收货选择，保留补录。无仓库通用角色，不扩大其他作业、差异、订正、删除、导出；沿用原账号与模块读写策略。",
       "writes": [
         "apps/api/migrations/0247_tail_supervisor_order_receiving.sql",
@@ -123,12 +102,12 @@
         "apps/api/src/sourcing/production-closure-service.ts#assertReceiptLink",
         "apps/api/src/sourcing/production-closure-service.ts#linkWarehouseReceipt",
         "apps/api/src/sourcing/production-closure-service.ts#linkReceiptByCuttingOrder",
-        "apps/api/src/sourcing/production-closure-service.ts#linkReceipt"
+        "apps/api/src/sourcing/production-closure-service.ts#linkReceipt",
+        "apps/api/src/sourcing/production-closure-service.ts#expected"
       ],
       "checks": [
-        "unit",
-        "native",
-        "legacy"
+        "factory",
+        "closure"
       ],
       "newTests": [
         "tests/integration/receiving-board-native-browser-postgres.test.ts",
@@ -183,9 +162,10 @@
         "assertReceiptLink",
         "linkWarehouseReceipt",
         "linkReceiptByCuttingOrder",
-        "linkReceipt"
+        "linkReceipt",
+        "expected"
       ],
-      "behavior": "只放行实际收货的原生产关联，其他仓库职责与工厂动作不变。"
+      "behavior": "只放行实际收货的原生产关联，其他仓库职责与工厂动作不变。 原裁单收货所需的单裁单工厂候选可读，未传裁单的全表查询不放开。"
     }
   ]
 }

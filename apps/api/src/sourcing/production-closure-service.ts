@@ -196,7 +196,11 @@ export class ProductionClosureService {
     ...(pending.has(x.receipt_id)?{pendingQualification:pending.get(x.receipt_id)}:{})}))}));
  }
  async expected(actor:TrustedActorContext,input:{q?:string|undefined;page?:number|undefined;cuttingOrderId?:string|undefined}={}){
-  if(!this.warehouse(actor))fail("仅仓管可查看预期回货");
+  // The original receipt form needs candidates for its selected cut only.
+  if(!this.warehouse(actor)){
+   if(!input.cuttingOrderId)fail("仅仓管可查看预期回货");
+   this.assertReceiptLink(actor);
+  }
   const q=input.q?.trim()??"",page=input.page??1;if(q.length>100||!Number.isInteger(page)||page<1||page>100000)fail("回货筛选无效",400);
   if(input.cuttingOrderId&&!z.string().uuid().safeParse(input.cuttingOrderId).success)fail("裁剪单编号无效",400);
   // The original cut picker must also offer unreported transfers. Use

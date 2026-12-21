@@ -1,3 +1,4 @@
+import {registerProductionClosureRoutes} from "../../apps/api/src/sourcing/production-closure-routes.js";
 import {garmentQuality} from "../../apps/api/src/production-platform/garment-quality.js";
 import {ReworkInitiationService} from "../../apps/api/src/rework/service.js";
 import {afterAll,beforeAll,describe,expect,it,vi} from "vitest";
@@ -41,7 +42,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   // service option does not change runtime production configuration or routes.
   const receiving=new ReceivingService(f.db,undefined,undefined,new ProductionClosureService(f.db),{allowLegacyStyleInput:true});
   app=buildApp({config,auth,checkDatabase:async()=>undefined,getAppliedSchemaHistory:async()=>null,access:{authenticate,root,service:f.access},receiving:{authenticate,root,service:receiving},rework:{authenticate,root,service:new ReworkInitiationService(f.db,"anchor-test")},
-   tools:{authenticate,isRootUser:id=>root.isRootUser(id),attachments:f.attachments,exports:new ExportJobService(f.db),canDownloadBoundAttachment:(actor,binding)=>receiving.canDownloadBoundAttachment(actor,binding)}});await app.ready();
+   tools:{authenticate,isRootUser:id=>root.isRootUser(id),attachments:f.attachments,exports:new ExportJobService(f.db),canDownloadBoundAttachment:(actor,binding)=>receiving.canDownloadBoundAttachment(actor,binding)}});
+  registerProductionClosureRoutes(app,{authenticate,root,service:new ProductionClosureService(f.db,root)});await app.ready();
   for(const role of ["root","warehouse","tail-supervisor"])tokens.set(role,(await auth.loginMobile(mintAcceptanceLoginCode(role,secret))).token);
   const warehouse={...f.people.warehouse!,authorizationCapability:"receiving:create",authorizationCapabilities:["receiving:create"]};
   for(let index=0;index<4;index++){
@@ -144,7 +146,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect((await page.request.get(base+"/api/auth/me")).status()).toBe(200);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);await page.screenshot({path:join(evidence,"native-warehouse-1440.png"),fullPage:true});
   }finally{await context.close();}
  });
- const receivePending=async(shipped:boolean,role="warehouse")=>{
+ const receivePending=async(shipped:boolean,role="warehouse",fromCut=false)=>{
   const o=await f.bulkReady('无'),factory=new FactoryFlowService(f.db),reporting=new ProductionReportingService(f.db),warehouse=f.people.warehouse!;
   const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[o.caseId])).rows[0].cutting_order_id;
   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
@@ -168,6 +170,26 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect(sha256).toBe(form.get('x-oss-meta-sha256'));await f.storage.writeImmutable(key,bytes,{mimeType:file.type,sha256});
     await route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});
    });
+   if(fromCut){
+    const style=(await f.db.query('SELECT formal_style_no FROM current_cutting_style_options WHERE cutting_order_id=$1',[cut])).rows[0].formal_style_no;
+    await page.getByRole('link',{name:'＋ 仓库收货',exact:true}).click();
+    await page.getByRole('button',{name:'点击收货',exact:true}).click();
+    const options=page.waitForResponse(r=>r.url().includes('/production-closure/expected-receipts?')&&new URL(r.url()).searchParams.get('cuttingOrderId')===cut);
+    await page.locator('input[type=search]').fill(style);
+    const result=await options;
+    expect(result.status(),await result.text()).toBe(200);
+    expect((await result.json()).items).toMatchObject([{productionOrderId:productionId,cuttingOrderIds:[cut]}]);
+    expect((await page.request.get(base+'/api/production-closure/expected-receipts')).status()).toBe(403);
+    await page.getByLabel('送货单数量',{exact:true}).fill('4');
+    await page.getByLabel('实际收货数量',{exact:true}).fill('4');
+    await page.locator('input[type=file]').setInputFiles({name:'TEST-cut.png',mimeType:'image/png',buffer:await sharp({create:{width:26,height:20,channels:3,background:'blue'}}).png().toBuffer()});
+    const posted=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/receiving/receipts'&&r.request().method()==='POST');
+    await page.getByRole('button',{name:'提交收货',exact:true}).click();
+    const receipt=await posted;expect(receipt.status(),await receipt.text()).toBe(201);
+    expect(receipt.request().postDataJSON()).toMatchObject({cuttingOrderId:cut,actualQuantity:4});
+    expect(await garmentQuality(f.db,o.id)).toMatchObject([{receiptId:(await receipt.json()).receiptId,quantity:4}]);
+    return;
+   }
    await page.getByRole('link',{name:'待收货',exact:true}).click();
    await page.getByRole('textbox',{name:'订单ID、PO 或工厂',exact:true}).fill(po);
    await page.getByRole('button',{name:'搜索',exact:true}).click();
@@ -211,6 +233,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    }
   }finally{await context.close();}
  };
+ it("loads only the selected cut factory as tail supervisor and receives from the original order board",async()=>{
+  await receivePending(false,"tail-supervisor",true);
+ });
  it("receives as the tail supervisor under the original PO and hands both lots to quality",()=>receivePending(false,"tail-supervisor"));
  it('opens the actual pending factory scope and receives against the pinned original picking identity as warehouse',()=>receivePending(true));
  it('receives two warehouse lots without a factory shipment or completion record',()=>receivePending(false));
