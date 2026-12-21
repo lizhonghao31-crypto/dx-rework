@@ -984,6 +984,7 @@
       "version": "0246_po_customer_delivery_date",
       "checksum": "92432acaf6295c477f5a09096da99fb34056c5afab716b4b9e547a5dda4d0013"
     },
-    {"version": "0247_tail_supervisor_order_receiving", "checksum": "7de94b8994716db792c5f8a8fb1098b6e48e063637d21e4896dc7a060e5c4b3b"}
+    {"version": "0247_tail_supervisor_order_receiving", "checksum": "7de94b8994716db792c5f8a8fb1098b6e48e063637d21e4896dc7a060e5c4b3b"},
+    {"version": "0248_restore_warehouse_receiving", "checksum": "0f3861cc2eafc36651a4fb8ee73c79478f9f49239fbd359b0d5f8fb8431e9bd4"}
   ]
 }

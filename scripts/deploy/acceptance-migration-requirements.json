@@ -919,5 +919,18 @@
     "creates": [],
     "execute": [],
     "sequences": []
+  },
+  "0248_restore_warehouse_receiving": {
+    "checksum": "0f3861cc2eafc36651a4fb8ee73c79478f9f49239fbd359b0d5f8fb8431e9bd4",
+    "tables": [
+      "role_capabilities"
+    ],
+    "functions": [],
+    "references": [],
+    "insert": [],
+    "update": [],
+    "creates": [],
+    "execute": [],
+    "sequences": []
   }
 }

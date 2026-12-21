@@ -12,7 +12,7 @@ import {parsePendingReceivingIdentity,pendingReceivingSelection,pendingReceiving
 import {admitNativeReceipt} from './native-receipt-admission.js';
 import {nativeExceptionsForBatchGroup} from './native-receipt-qualification.js';
 import {DigitalProductionAccessPolicy} from '../production-platform/access-policy.js';
-import { hasReceivingPackingRole, ORDER_RECEIVING_ROLES } from "@dx-rework/contracts";
+import { hasReceivingPackingRole, hasWarehouseReceivingRole } from "@dx-rework/contracts";
 import { readReceivingAnalysis } from "./receiving-analysis.js";
 import { correctSourceBatchStyle } from "../rework/correct-source-batch-style.js";
 import type { ProductionClosureService } from "../sourcing/production-closure-service.js";
@@ -1406,8 +1406,10 @@ export class ReceivingService {
     const actualAt=input.receivedDate?(await client.query<{at:Date}>(`SELECT
       (($1::date+($2::timestamptz AT TIME ZONE 'Asia/Shanghai')::time) AT TIME ZONE 'Asia/Shanghai') AS at`,[input.receivedDate,now])).rows[0]!.at.toISOString():now;
     const native=await admitNativeReceipt(client,{...input,receivedAt:actualAt});
-    if(native || actor.actorRoles.includes("tail_supervisor")) await this.activePendingReceiver(client,actor,true);
     if(native){
+      await this.activePendingReceiver(client,actor);
+      if(!actor.actorRoles.includes('root_superuser')&&!await new DigitalProductionAccessPolicy(client).lockActiveRole(actor.actorId,'warehouse_receiver'))
+        return fail('仅当前原收货岗位可办理数字回货',403,'FORBIDDEN');
       if(!this.production)return fail('原工厂实收关联不可用，未登记回货',409,'CONFLICT');
       input={...input,productionOrderId:native.productionOrderId,factoryDecisionId:native.factoryDecisionId};
     }
@@ -2260,16 +2262,10 @@ export class ReceivingService {
   }
 
   documentHistory(batchId:string){return receivingDocumentHistory(this.database,batchId);}
-  private async activePendingReceiver(client:PoolClient,actor:TrustedActorContext,lock=false){
+  private async activePendingReceiver(client:PoolClient,actor:TrustedActorContext){
     if(actor.actorRoles.includes('root_superuser'))return;
-    if(actor.authorizationCapability==='receiving:create' && actor.authorizationCapabilities?.includes('receiving:create')){
-      const policy=new DigitalProductionAccessPolicy(client);
-      for(const role of ORDER_RECEIVING_ROLES){
-        if(!actor.actorRoles.includes(role))continue;
-        if(await (lock ? policy.lockActiveRole(actor.actorId,role) : policy.activeRole(actor.actorId,role)))return;
-      }
-    }
-    fail('仅当前获授权的收货岗位可办理收货',403,'FORBIDDEN');
+    if(!hasWarehouseReceivingRole(actor.actorRoles)||actor.authorizationCapability!=='receiving:create'||!actor.authorizationCapabilities?.includes('receiving:create')||
+      !await new DigitalProductionAccessPolicy(client).activeRole(actor.actorId,'warehouse_receiver'))fail('仅当前原收货岗位可办理待收货',403,'FORBIDDEN');
   }
   private async assertPendingSelection(client:PoolClient,actor:TrustedActorContext,input:{pendingAllocation?:string;cuttingOrderId?:string;productionOrderId?:string;factoryDecisionId?:string|null},receivingBatchId:string|null){
     if(input.pendingAllocation===undefined)return;
