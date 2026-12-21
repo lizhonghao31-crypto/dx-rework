@@ -1,80 +1,80 @@
 {
   "version": 1,
   "base": "99fee899412c1d11e0ab492c71720e26988f1ccc",
-  "sourceFingerprint": "77b7a7ce6b5533ead0479178a8c35b23db0873494b1e135593d505554a3888ea",
+  "sourceFingerprint": "9b2f8e7c9e6babb13852d3bacc0588f19df9b915f0f45ef724f9674958cb7335",
   "risk": "full",
   "checks": [
     {
-      "id": "unit",
+      "id": "unitr",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/budget-cost-source.test.ts tests/unit/budget-po-pricing.test.ts tests/unit/quotation-ie-budget-basis.test.ts tests/unit/digital-budget.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s04/unit.json",
-      "testedHead": "99fee899412c1d11e0ab492c71720e26988f1ccc",
-      "sourceFingerprint": "77b7a7ce6b5533ead0479178a8c35b23db0873494b1e135593d505554a3888ea",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/budget-cost-source.test.ts tests/unit/budget-po-pricing.test.ts tests/unit/quotation-ie-budget-basis.test.ts tests/unit/digital-budget.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s04/unitr.json",
+      "testedHead": "46459d95e81471f7944837ca6f759967810cf15c",
+      "sourceFingerprint": "9b2f8e7c9e6babb13852d3bacc0588f19df9b915f0f45ef724f9674958cb7335",
       "cwd": "/workspace/v2/s02/src",
-      "startedAt": "2026-12-21T00:04:38.185Z",
-      "endedAt": "2026-12-21T00:04:39.955Z",
+      "startedAt": "2026-12-21T00:11:27.252Z",
+      "endedAt": "2026-12-21T00:11:29.031Z",
       "exitCode": 0,
       "passed": 15,
       "failed": 0,
       "skipped": 0,
-      "log": "/workspace/v2/s04/unit.log",
-      "logSha256": "cdc8450c8ff0916c17a6c04f11590d4453814f414b982963862ae8fe64f90c47",
+      "log": "/workspace/v2/s04/unitr.log",
+      "logSha256": "fe78def8deac3e46a31bd4591e51c66d59423ebc851eb1f1c6f853b43ae07dda",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ea8c9a886b89b2629afeb75dd0b8e4f793af080f52712aa993a822497f776789"
+          "sha256": "5b4971620918bafbd64274f7112cf31ceee0a4ee2e67409f219f7b9bcd1b3e7f"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。V14–16 已采纳压花、主布、同价独立费用、CM 和分 PO 计算。"
     },
     {
-      "id": "native",
+      "id": "nativer",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts -t S04\\ protects\\|09-D\\ uses\\ net\\ cents\\|09-E\\ retains\\|Acceptance\\ R6\\ carries\\|B3\\ uses\\ the\\ same\\ frozen\\|B3\\ still\\ creates\\ one --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s04/native.json",
-      "testedHead": "99fee899412c1d11e0ab492c71720e26988f1ccc",
-      "sourceFingerprint": "77b7a7ce6b5533ead0479178a8c35b23db0873494b1e135593d505554a3888ea",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts -t S04\\ protects\\|09-D\\ uses\\ net\\ cents\\|09-E\\ retains\\|Acceptance\\ R6\\ carries\\|B3\\ uses\\ the\\ same\\ frozen\\|B3\\ still\\ creates\\ one --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s04/nativer.json",
+      "testedHead": "46459d95e81471f7944837ca6f759967810cf15c",
+      "sourceFingerprint": "9b2f8e7c9e6babb13852d3bacc0588f19df9b915f0f45ef724f9674958cb7335",
       "cwd": "/workspace/v2/s02/src",
-      "startedAt": "2026-12-21T00:04:39.960Z",
-      "endedAt": "2026-12-21T00:06:15.438Z",
+      "startedAt": "2026-12-21T00:11:29.040Z",
+      "endedAt": "2026-12-21T00:13:20.566Z",
       "exitCode": 0,
       "passed": 6,
       "failed": 0,
       "skipped": 20,
-      "log": "/workspace/v2/s04/native.log",
-      "logSha256": "643f9a34405fbe49633d3fbc6e2c8dfeafb41377ebc4794c80c8b7759957e211",
+      "log": "/workspace/v2/s04/nativer.log",
+      "logSha256": "fa7b315b993af92e56936cb43498584b86ae96deef794c9a3a98075c2bf1a689",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "be2e29a5afbe350f09f2d01012598b1b38bce23a023242ff0606b938dad7f092"
+          "sha256": "abaa610e49e2833d4715a63ffe79cb6fe8e24ce77dc002799b6d34e5a4b58567"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。预算原页只读与可编辑对照、保存发布与中断重试、同源差额、真实退回、两 PO 外发和选厂审批。"
     },
     {
-      "id": "guard",
+      "id": "guardr",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/digital-budget-shared-postgres.test.ts tests/integration/budget-washing-fees-postgres.test.ts tests/integration/budget-washing-fees-browser-postgres.test.ts tests/integration/customer-quotation-postgres.test.ts tests/integration/journey-fact-model-postgres.test.ts -t uses\\ original\\ multi-PO\\ preparation\\|S03\\ binds\\ two\\ PO\\ prices\\|keeps\\ original\\ adopted\\ quote\\|serializes\\ competing\\ supplements\\|freezes\\ quote\\ snapshots\\|serializes\\ a\\ simultaneous\\ edit\\|S03\\ denies\\ a\\ merchandiser --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s04/guard.json",
-      "testedHead": "99fee899412c1d11e0ab492c71720e26988f1ccc",
-      "sourceFingerprint": "77b7a7ce6b5533ead0479178a8c35b23db0873494b1e135593d505554a3888ea",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/digital-budget-shared-postgres.test.ts tests/integration/budget-washing-fees-postgres.test.ts tests/integration/budget-washing-fees-browser-postgres.test.ts tests/integration/customer-quotation-postgres.test.ts tests/integration/journey-fact-model-postgres.test.ts -t S04\\ keeps\\ frozen\\ IE\\|uses\\ original\\ multi-PO\\ preparation\\|S03\\ binds\\ two\\ PO\\ prices\\|keeps\\ original\\ adopted\\ quote\\|serializes\\ competing\\ supplements\\|freezes\\ quote\\ snapshots\\|serializes\\ a\\ simultaneous\\ edit\\|S03\\ denies\\ a\\ merchandiser --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s04/guardr.json",
+      "testedHead": "46459d95e81471f7944837ca6f759967810cf15c",
+      "sourceFingerprint": "9b2f8e7c9e6babb13852d3bacc0588f19df9b915f0f45ef724f9674958cb7335",
       "cwd": "/workspace/v2/s02/src",
-      "startedAt": "2026-12-21T00:06:15.443Z",
-      "endedAt": "2026-12-21T00:07:16.221Z",
+      "startedAt": "2026-12-21T00:13:20.574Z",
+      "endedAt": "2026-12-21T00:14:27.630Z",
       "exitCode": 0,
-      "passed": 7,
+      "passed": 8,
       "failed": 0,
       "skipped": 46,
-      "log": "/workspace/v2/s04/guard.log",
-      "logSha256": "172e1491dbbcb9cc780734ec02ef4d68d6231dce8c13e18e68f8025abcfc405c",
+      "log": "/workspace/v2/s04/guardr.log",
+      "logSha256": "fc7eae8fd51396aa11c7535e71333c88f8803eba0d15348f5ae74edc3b160b72",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "5f70fe75652d9f38a5aa5187559b82f9e2b9ef6587bc16596745b2e84b181c02"
+          "sha256": "2277afd548e48b8fd6bfbd9adbca7d654215354519a65caa89136438471d2abc"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。合成多 PO 原准备、历史预算、并发保存发布、洗水原权限及两价预算。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。合成多 PO 原准备、历史预算、并发保存发布、洗水原权限及两价预算。 核对 Root 真实补洗水费用后原预算的选厂批准，以及当前报价过期仍拒。"
     }
   ],
   "rules": [
@@ -114,16 +114,18 @@
         "packages/contracts/src/digital-budget.ts",
         "tests/helpers/business-anchor-fixture.ts",
         "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
+        "tests/integration/budget-washing-fees-postgres.test.ts",
         "tests/unit/budget-cost-source.test.ts"
       ],
       "checks": [
-        "unit",
-        "native",
-        "guard"
+        "unitr",
+        "nativer",
+        "guardr"
       ],
       "newTests": [
         "tests/helpers/business-anchor-fixture.ts",
         "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
+        "tests/integration/budget-washing-fees-postgres.test.ts",
         "tests/unit/budget-cost-source.test.ts"
       ]
     }

@@ -88,10 +88,12 @@ export async function assertAdoptedBudgetCurrent(db:PoolClient,caseId:string){
   (to_jsonb(q)->>'adopted_budget_version')::int AS version,to_jsonb(q)->>'adopted_quotation_row_id' AS row_id,q.unit_price::text AS price
   FROM sourcing_ie_quotes q WHERE q.sourcing_case_id=$1 ORDER BY q.quote_version DESC LIMIT 1`,[caseId])).rows[0];
  if(!adopted?.order_id)return;
- const budget=(await db.query(`SELECT d.* FROM digital_budget_documents d
+ // A washing supplement advances the working document, never the IE
+ // adoption. Resolve its immutable snapshot, then check the live sources.
+ const budget=(await db.query(`SELECT v.* FROM digital_budget_versions v
    JOIN digital_production_child_links link USING(production_order_id)
-   WHERE d.production_order_id=$1 AND d.status='published' AND d.version=$2
-    AND link.module='sourcing' AND link.child_id=$3 FOR UPDATE OF d`,[adopted.order_id,adopted.version,caseId])).rows[0];
+   WHERE v.production_order_id=$1 AND v.version=$2
+    AND link.module='sourcing' AND link.child_id=$3`,[adopted.order_id,adopted.version,caseId])).rows[0];
  if(!budget)conflict('外发采用的预算已变化，请退回跟单核对');
  const {ie}=await checkCurrentBudget(db,adopted.order_id,budget,false,true);
  if(!ie.basis||ie.basis.rowId!==adopted.row_id||quotationExact(ie.basis.unitPrice)!==quotationExact(adopted.price))

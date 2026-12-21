@@ -1166,8 +1166,8 @@ export class SourcingService {
           await assertBudgetCraftBasis(client,adopted.order_id,'quote_v1');
         }
         if(adopted&&facts&&!reAdopt){
-          const currentBudget=(await client.query(`SELECT quote_id,quote_version FROM digital_budget_documents
-            WHERE production_order_id=$1 AND version=$2 AND status='published'`,[adopted.order_id,adopted.budget_version])).rows[0];
+          const currentBudget=(await client.query(`SELECT quote_id,quote_version FROM digital_budget_versions
+            WHERE production_order_id=$1 AND version=$2`,[adopted.order_id,adopted.budget_version])).rows[0];
           const basis=await readBudgetIeAdoption(client,adopted.order_id,currentBudget);
           if(!basis.basis||!currentBudget||facts.gender!==before.gender||facts.styleName!==before.styleName||
             facts.lineItems.length!==before.lineItems.length||facts.lineItems.some((line,index)=>{
