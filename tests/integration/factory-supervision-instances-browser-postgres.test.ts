@@ -1,3 +1,4 @@
+import {preparationSupplement} from '../../apps/api/src/production-platform/preparation-todos.js';
 import {fabricInspectionRefs} from '../../apps/web/src/bulk-fabric-panel.js';
 import {bindFixtureCraftApprover,createCraftSupplier} from '../helpers/secondary-craft-approval-fixture.js';
 import {mkdtemp,writeFile} from 'node:fs/promises';
@@ -1275,6 +1276,137 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    expect((await f.db.query("SELECT count(*)::int AS total FROM digital_factory_facts WHERE preparation_id=$1 AND kind='仓库实际发厂'",[original.preparationId])).rows[0].total).toBe(1);
   }finally{await tab.close();}
  });
+ it('025 requires each actual PO receipt for whole pattern and marker completion',async()=>{
+  const h=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-split-print-')),{fullApp:true,cutting:true,
+   workbenchNumberedCreation:true,orderTimeFlow:true,merchandiserWorkbench:true});
+  configureTimelineAdoption(h.f.db,'fixed_v2');
+  try{
+  const f=h.f,p=await warehouseOriginalIssueFixture(f,{splitPrint:true}),{id,preparation,warehouse,resource}=p;
+  const worker=f.people['pattern-room-worker']!;
+  const receive=async(index:number)=>f.runtime.run(p.scene,f.root,async()=>{
+   const item=(await preparation.warehouseReceiptWork(warehouse,resource)).filter(row=>row.kind==='accessories_ready')
+    .sort((a,b)=>Number(a.productionRequired!.quantity)-Number(b.productionRequired!.quantity))[index]!;
+   const quantity=index?'120':'80';
+   expect(item.productionRequired).toEqual({unit:'粒',quantity});
+   await preparation.recordWarehouseReceiptBatch(warehouse,resource,{...p.originalBatch(item),quantity},randomUUID());
+  });
+  await receive(0);
+  const check=async(kind:'纸样完成'|'唛架完成',allow:boolean)=>{
+   const tab=await h.open(worker.actorId,1165,{},'/ui/digital-production?bulk='+id);
+   try{
+    const page=tab.page;
+    await page.getByText('登记纸样 / 唛架实际准备范围',{exact:true}).click({timeout:6000});
+    const form=page.locator('.preparation-range-action');
+    await form.locator('select').selectOption({label:kind});
+    await form.getByLabel('本项全部适用款色均已完成，且不再欠本项物料').check();
+    await form.locator('textarea').fill('TEST 两色实际准备范围');
+    const reply=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/bulk-preparation/complete'));
+    await form.getByRole('button',{name:'确认整单'+kind}).click();
+    const response=await reply;
+    if(!allow){expect(response.status()).toBe(409);expect(await response.text()).toContain('尚有辅料未备齐');}
+    else expect(response.status(),response.ok()?'':await response.text()).toBe(200);
+   }finally{await tab.close();}
+  };
+  await check('纸样完成',false);
+  const before=await p.bulk.read(worker,id);
+  const task=before.tasks.find(row=>row.taskKind==='bulk_pattern')!;
+  const partial={preparationId:p.ready.preparationId,kind:'纸样完成' as const,expectedReadinessRevision:before.readiness!.revision,
+   range:{expectedVersion:0,lineIds:before.cutting.lines.map(line=>line.lineId),complete:false,pendingMaterialIds:[p.accessory.materialId],
+    note:'TEST 先准备不受影响的部分',evidenceIds:[]}};
+  await p.bulk.complete(worker,id,partial,randomUUID());
+  expect((await preparationSupplement(f.db,task.taskId))?.ready).toBe(false);
+  await receive(1);
+  const {ready,bulk,now}=p;
+  expect((await preparationSupplement(f.db,task.taskId))?.ready).toBe(true);
+  await expect(bulk.complete(worker,id,{...partial,range:{...partial.range,expectedVersion:1}},randomUUID())).rejects.toThrow('实际物料或技术依据已变化');
+  const work=(await preparation.warehouseReceiptWork(warehouse,resource)).filter(row=>row.kind==='accessories_ready');
+  expect(work.map(row=>row.productionReceiptGap)).toEqual(['0','0']);
+  const line=work[0]!;
+  const receiptTab=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?'+new URLSearchParams({
+   materialOrder:id,warehouseReceipt:'1',warehouseMaterial:line.materialId,warehouseLine:line.lineId!,warehouseKind:line.kind,warehouseScope:line.scopeRef}));
+  try{
+   await receiptTab.page.getByText(/按生产需用还差实收：0 粒/).waitFor({timeout:8000});
+  }finally{await receiptTab.close();}
+  const service=new ProductionInstructionService(f.db,true);
+  const contract=async()=>(await f.db.query('SELECT sourcing_contract_document_id,sourcing_approval_snapshot_id FROM sourcing_contract_documents WHERE sourcing_case_id=$1',[ready.caseId])).rows;
+  const originalContract=await contract();expect(originalContract).toHaveLength(1);
+  const original=await service.read(ready.primary,id);
+  for(const line of original.order.lines){
+   const materials=(await bulk.read(warehouse,id)).materials!;
+   const items=materials.items.map(item=>{
+    const option=item.issueOptions!.find(row=>row.lineId===line.lineId)!;
+    const quantity=option.remaining;
+    return {materialId:item.id,unit:option.unit,quantity:Number(quantity),scope:{lineId:line.lineId,scopeRef:option.scopeRef,
+     allocations:[{receipt:option.lots[0]!.receipt,quantity}]}};
+   });
+   expect(items.map(item=>item.quantity)).toEqual(line.color==='黑'?[48,80]:[72,120]);
+   await bulk.dispatchMaterials(warehouse,id,{instructionVersion:materials.instructionVersion!,supplierId:f.supplierId,occurredAt:now,
+    note:'TEST 分色发料',items},randomUUID());
+  }
+  await check('纸样完成',true);
+  await check('唛架完成',true);
+  const ids=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1 ORDER BY sourcing_line_position',[ready.caseId])).rows;
+  const cut=async(index:number,count:number,quantity:string)=>{
+   const cutId=ids[index].cutting_order_id,actor=f.people['cutting-worker']!;
+   const tab=await h.open(actor.actorId,1165,{},'/ui/cutting/orders/'+cutId);
+   try{
+    const page=tab.page,photo=await routeIsolatedQualityPhotos(tab.context,f.storage);
+    await page.getByLabel(/士啤片/).first().fill('1',{timeout:8000});
+    await page.getByLabel(/实裁数/).first().fill(String(count));
+    await page.getByLabel(/第 1 批实用量/).fill(quantity,{timeout:8000});
+    await page.locator('input[type=file]').setInputFiles(photo);
+    const saved=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/cutting/orders/'+cutId+'/records'));
+    await page.getByRole('button',{name:'提交登记',exact:true}).click({timeout:10000});
+    const result=await saved;expect(result.status(),result.ok()?'':await result.text()).toBe(201);
+   }finally{await tab.close();}
+  };
+  const workbook=async(finished:boolean)=>{
+   const tab=await h.open(ready.primary.actorId,1165,{},'/ui/digital-production?instruction='+id);
+   try{
+    const page=tab.page,title='查看各 PO 实裁和工艺发出数量',context=tab.context;
+    if(finished)await context.route('**/instruction/attachments/*',async route=>{
+    if(route.request().method()!=='GET')return route.continue();
+    const response=await route.fetch({maxRedirects:0});
+    expect(response.status()).toBe(302);
+    const target=new URL(response.headers().location!);
+    expect(target.origin).toBe('https://private.example.test');
+    const key=decodeURIComponent(target.pathname.slice(1));
+    expect(f.storage.signed.some(g=>g.method==='GET'&&g.objectKey===key)).toBe(true);
+    await route.fulfill({status:200,contentType:f.storage.objects.get(key)!.mimeType,body:Buffer.from(f.storage.objectBytes.get(key)!)});
+   });
+
+    await page.getByText(title,{exact:true}).click({timeout:10000});
+    const progress=await page.locator('details.instruction-notice').filter({hasText:title}).innerText();
+    expect(progress).toContain('已裁 40 · 未裁 0');
+    expect(progress).toContain(finished?'已裁 60 · 未裁 0':'已裁 0 · 未裁 60');
+    if(finished){
+     expect(progress).toContain('印花 已发 10，未发 50');
+     await page.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+     const frame=page.frameLocator('iframe[title="工厂制单正式稿"]');
+     await frame.locator('section[data-name]').first().waitFor({timeout:8000});
+     await frame.locator('img').first().waitFor({state:'attached',timeout:7000});
+     await frame.locator('img').evaluateAll(nodes=>Promise.all(nodes.map(node=>(node as HTMLImageElement).decode())));
+     await context.unrouteAll({behavior:'wait'});
+     expect(await frame.locator('body').innerText()).not.toMatch(/已裁|工艺发出数量|客户交期|客户到仓日|2027-04-30|通讯录|内部用表/);
+    }
+   }finally{await tab.close();}
+  };
+  await cut(0,40,'48');await workbook(false);await cut(1,60,'72');
+  const flow=new FactoryFlowService(f.db),tasks=new DigitalProductionTaskService(f.db),logistics=f.people['embroidery-washing-merchandiser']!;
+  let state=await flow.read(f.root,id);
+  await tasks.reassign(f.root,state.tasks.find(t=>t.taskKind==='process_logistics')!.taskId,logistics.actorId,randomUUID());
+  state=await flow.read(f.root,id);
+  const motion={stepRef:state.craftSteps![0]!.stepId,occurredAt:businessNow().toISOString(),supplier:'TEST 印花',note:'',lines:[{lineId:original.order.lines[1]!.lineId,quantity:10}]};
+  state=await flow.logistics(logistics,id,{...motion,expectedRevision:state.revision,kind:'工艺发出'},randomUUID());
+  const inFlight=await service.read(ready.primary,id);
+  expect(inFlight.executionLines).toMatchObject([{cut:40,processes:[{sent:0,remaining:40}]},{cut:60,processes:[{sent:10,remaining:50}]}]);
+  await flow.logistics(logistics,id,{...motion,sendFactId:state.facts.at(-1)!.factId,expectedRevision:state.revision,kind:'工艺回仓'},randomUUID());
+  const done=await service.read(ready.primary,id);
+  expect(done.executionLines).toEqual(inFlight.executionLines);
+  await workbook(true);
+  expect(await contract()).toEqual(originalContract);
+  }finally{configureTimelineAdoption(h.f.db,'legacy');await h.writeEvidence();await h.dispose();}
+ },120000);
  it('S07 records only the two issued PO lots in the original cutting form and preserves the referenced report',async()=>{
   const f=h.f,ready=await f.bulkReady('无',undefined,2);
   const cuts=(await f.db.query(`SELECT c.cutting_order_id,c.approval_snapshot_id,l.line_id FROM cutting_orders c

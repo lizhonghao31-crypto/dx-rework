@@ -1,3 +1,4 @@
+import {publishedTechnicalFixture} from './development-technical-fixture.js';
 import {numberedDevelopmentSheetFixture} from './numbered-development-document-fixture.js';
 import {randomUUID} from 'node:crypto';
 import {CreateSupplierSchema} from '@dx-rework/contracts';
@@ -21,7 +22,7 @@ import type {NativeTestFabricFixture} from './production-readiness-fixture.js';
 
 /** Actual publishes, assignment, approval and original investment. Caller
  * chooses when to exercise the warehouse's first real incoming batch. */
-export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof businessAnchorFixture>>,options?:{singlePo?:boolean;fabricPurchase?:boolean;receiptBeforeFormal?:boolean;
+export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof businessAnchorFixture>>,options?:{splitPrint?:boolean;singlePo?:boolean;fabricPurchase?:boolean;receiptBeforeFormal?:boolean;
  secondFabric?:boolean;fabricPurchaseQuantity?:number;firstFabricReceipt?:string;exerciseFabric?:NativeTestFabricFixture;
  beforeFormalization?:(fixture:{source:PreparationResource;preparation:ProductionReadinessService;
   warehouse:TrustedActorContext;item:WarehouseReceiptWorkItem;now:string})=>Promise<void>}){
@@ -53,17 +54,19 @@ export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof 
    unitPrice:'1',quantityUnit:'米',pricingUnit:'米',specification:'TEST',quantity:'1',width:'150',weight:'200',composition:'棉',color:'黑',consumption:'1',requiredThisRound:false,available:false,expectedDate:null};
   const fabrics=options?.secondFabric?[material,{...material,materialId:randomUUID(),category:'配布' as const,label:'配布',name:'TEST 配布'}]:[material];
   const accessory={...material,materialId:randomUUID(),category:'辅料' as const,label:'腰部用绳',name:'TEST 腰绳',quantity:'520',quantityUnit:'米',expectedDate:'2026-11-20',requiredThisRound:true};
-  const draft=await design.save(designer,sourceId,{expectedVersion:0,document:{...doc,workbenchSheet:numberedDevelopmentSheetFixture('TEST 真实批次版单',true),patternCategoryId:category.price_id,materials:[...fabrics,accessory],
-   productionPlanning:{craftSteps:[],preshrink:false},customerOrderDraft:{withOrder:true,stage:'preorder',order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',
+  const split=options?.splitPrint,steps=split?[{craftKind:'printing' as const,sequence:1}]:[];
+  if(split)Object.assign(accessory,{quantity:'200',quantityUnit:'粒',pricingUnit:'粒',consumption:'2',name:'TEST 纽扣'});
+  const draft=await design.save(designer,sourceId,{expectedVersion:0,document:{...doc,...(split?{craft:'印花' as const,craftSteps:steps}:{}),workbenchSheet:numberedDevelopmentSheetFixture('TEST 真实批次版单',true),patternCategoryId:category.price_id,materials:[...fabrics,accessory],
+   productionPlanning:{craftSteps:steps,preshrink:false},customerOrderDraft:{withOrder:true,stage:'preorder',order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',
     salesYear:2027,salesSeries:'P02',requiresColorMatching:false,designStyleNo:'',temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,primaryMerchandiserId:primary.actorId,lines:[{color:'',deliveryDate:null,sizes:[{size:'',quantity:''}]}]})}}},randomUUID());
   await design.publishPreorder(designer,sourceId,draft.version,randomUUID());
   const style=(await design.publish(designer,sourceId,draft.version,randomUUID(),{categoryId:category.price_id,priceVersion:price.version})).designStyleNo;
   const now=businessNow().toISOString();
-  await preparation.record(primary,source,{kind:'material_investment',scopeRef:'whole',expectedVersion:0,state:'partial',occurredAt:now,
+  if(!split)await preparation.record(primary,source,{kind:'material_investment',scopeRef:'whole',expectedVersion:0,state:'partial',occurredAt:now,
    note:'TEST procurement is not available stock',quantities:[{lineId:null,materialId:accessory.materialId,name:accessory.name,quantity:520,unit:'米'},
     ...fabrics.map(row=>({lineId:null,materialId:row.materialId,name:row.name,quantity:options?.fabricPurchaseQuantity??520,unit:'米'}))],
    evidenceIds:[],sourceDocumentVersion:null,recipientId:null},randomUUID());
-  const originalBatch=(task:Awaited<ReturnType<typeof preparation.warehouseReceiptWork>>[number])=>({kind:task.kind,scopeRef:task.scopeRef,materialId:task.materialId,lineId:task.lineId,unit:'米',supplierId:task.basis.supplierId,
+  const originalBatch=(task:Awaited<ReturnType<typeof preparation.warehouseReceiptWork>>[number])=>({kind:task.kind,scopeRef:task.scopeRef,materialId:task.materialId,lineId:task.lineId,unit:task.basis.unit,supplierId:task.basis.supplierId,
    investment:task.purchase.original,materialFingerprint:task.basis.adoptedRef,expectedReceiptVersion:0,quantity:'500',occurredAt:now,
    note:'TEST original physical batch',evidenceIds:[]});
   let preorderReceipt:null|{recordId:string;version:number}=null;
@@ -80,12 +83,34 @@ export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof 
    preorderReceipt={recordId:fact.recordId,version:fact.version};
   }
   const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P02',designStyleNo:style,orderDate:beijingCalendarDate(businessNow()),
-   requiresColorMatching:false,productionPlanning:{craftSteps:[],preshrink:false},primaryMerchandiserId:primary.actorId,
-   lines:[{formalPoNo:style+'-PO1',color:'黑',customerDeliveryDate:'2027-04-30',sizes:[{size:'M',quantity:options?.singlePo?500:300}]},
-    ...options?.singlePo?[]:[{formalPoNo:style+'-PO2',color:'白',customerDeliveryDate:'2027-04-30',sizes:[{size:'M',quantity:200}]}]]}),randomUUID(),sourceId);
-  const {id}=await f.bulkReady('无',undefined,options?.singlePo?1:2,f.sourcing,{stopBeforeCompletion:true,preshrink:'无需预缩',designerActor:designer,
+   requiresColorMatching:false,productionPlanning:{craftSteps:steps,preshrink:false},primaryMerchandiserId:primary.actorId,
+   lines:[{formalPoNo:style+'-PO1',color:'黑',customerDeliveryDate:'2027-04-30',sizes:[{size:'M',quantity:split?40:options?.singlePo?500:300}]},
+    ...options?.singlePo?[]:[{formalPoNo:style+'-PO2',color:split?'蓝':'白',customerDeliveryDate:'2027-04-30',sizes:[{size:'M',quantity:split?60:200}]}]]}),randomUUID(),sourceId);
+  if(split){
+   const published=await design.read(designer,sourceId);
+   await publishedTechnicalFixture(f.db,root,sourceId,published.document!,published.version,f.people['pattern-room-worker']!.actorId,
+    undefined,undefined,1,[{materialId:material.materialId,unit:'米',consumption:'1.2'},{materialId:accessory.materialId,unit:'粒',consumption:'2'}]);
+   const info=await preparation.read(primary,source);
+   await preparation.record(primary,source,{kind:'material_investment',scopeRef:'whole',expectedVersion:0,state:'ready',occurredAt:now,
+    note:'TEST 按两条原PO投料',quantities:info.lines.flatMap(line=>[
+     {lineId:line.lineId,materialId:material.materialId,name:material.name,quantity:line.orderQuantity*1.2,unit:'米'},
+     {lineId:line.lineId,materialId:accessory.materialId,name:accessory.name,quantity:line.orderQuantity*2,unit:'粒'}]),
+    evidenceIds:[],sourceDocumentVersion:null,recipientId:null},randomUUID());
+  }
+  const ready=await f.bulkReady(split?'印花':'无',undefined,options?.singlePo?1:2,f.sourcing,{stopBeforeCompletion:true,preshrink:'无需预缩',designerActor:designer,
    existingOrder:{orderId:order.productionOrderId,sourceId},adoptSourceMaterials:true,nativeFabric:{nativeFabric:options?.exerciseFabric??(async({service,bulk,warehouse,orderId})=>{
     const resource={kind:'order' as const,id:orderId};
+    if(split){
+     const fabricLots=[];
+     for(const item of (await service.warehouseReceiptWork(warehouse,resource)).filter(row=>row.materialId===material.materialId)){
+      const saved=await service.recordWarehouseReceiptBatch(warehouse,resource,{...originalBatch(item),quantity:item.purchase.invested!.quantity},randomUUID());
+      const lot=saved.history.find(m=>m.warehouseReceipt?.materialId===material.materialId&&m.warehouseReceipt.lineId===item.lineId)!;
+      fabricLots.push({materialId:material.materialId,lineId:item.lineId,receipt:{recordId:lot.recordId,version:lot.version}});
+     }
+     await bulk.reportFabric(warehouse,orderId,{expectedReportId:null,expectedReceiptVersion:0,material:material.name,
+      arrivedAt:now,inspectedAt:businessNow().toISOString(),result:'合格',note:'TEST 两PO同料一份报告',receiptBatches:fabricLots},randomUUID());
+     return;
+    }
     const work=(await service.warehouseReceiptWork(warehouse,resource)).find(row=>row.materialId===material.materialId)!;
     const state=await service.recordWarehouseReceiptBatch(warehouse,resource,{...originalBatch(work),quantity:options?.firstFabricReceipt??originalBatch(work).quantity},randomUUID());
     const lot=state.history.find(row=>row.warehouseReceipt?.materialId===material.materialId)!;
@@ -94,11 +119,11 @@ export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof 
      arrivedAt:lot.occurredAt,inspectedAt:businessNow().toISOString(),result:'合格',note:'TEST real scoped lot inspection',
      receiptBatches:[{materialId:material.materialId,receipt:{recordId:lot.recordId,version:lot.version}}]},randomUUID());
    })}});
-  const resource={kind:'order' as const,id};
+  const {id}=ready,resource={kind:'order' as const,id};
   const before=await bulk.read(warehouse,id),scoped=before.materials!.items.find(item=>item.name===accessory.name)!;
   const tasks=await preparation.warehouseReceiptWork(warehouse,resource),work=tasks.find(item=>item.materialId===accessory.materialId)!;
   const batch=originalBatch(work),fabric=tasks.find(item=>item.materialId===material.materialId);
-  return {scene,id,warehouse,primary,bulk,preparation,scope:scoped,resource,batch,work,accessory,now,instructionVersion:before.instructionVersion!,
+  return {ready,originalBatch,scene,id,warehouse,primary,bulk,preparation,scope:scoped,resource,batch,work,accessory,now,instructionVersion:before.instructionVersion!,
    fabricBatch:options?.fabricPurchase&&fabric?originalBatch(fabric):null,preorderReceipt};
  });
 }

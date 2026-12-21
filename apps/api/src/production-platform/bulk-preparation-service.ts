@@ -9,7 +9,7 @@ import {bridgePreparationMaterials} from './preparation-series-bridge.js';
 import {ProductionReadinessService} from './production-readiness-service.js';
 import {publishedProductionBasis} from './production-document-basis.js';
 import {preparationAdoption,preparationContext,preparationResponsibility,currentPreparationMaterial,appendPreparationMaterial} from './preparation-material-repository.js';
-import {refreshPreparationWindows,instructionTechnicalCurrent,styleLabelCuttingReason,productionReadiness,preparationTestReasons} from './production-readiness-repository.js';
+import {accessoriesReady,refreshPreparationWindows,instructionTechnicalCurrent,styleLabelCuttingReason,productionReadiness,preparationTestReasons} from './production-readiness-repository.js';
 import {technicalEnrollment,effectiveTechnicalEvidence} from './development-technical-repository.js';
 import {businessNow,ContextBusinessClock} from '../acceptance-clock/business-time.js';
 import {captureOrderTimeline} from './fixed-order-adoption.js';
@@ -472,7 +472,7 @@ export class BulkPreparationService {
     const sourceMaterialIds=(readiness.document?.document.materials??[]).filter((m:{category:string})=>m.category==='辅料').map((m:{materialId:string})=>m.materialId);
     if(range.pendingMaterialIds.some(id=>!accessoryIds.includes(id)&&!sourceMaterialIds.includes(id)))fail('欠料须来自当前制单或开发资料，不混入其它单');
     if(range.complete&&(range.lineIds.length!==readiness.context.lines.length||range.pendingMaterialIds.length))fail('整单完成须覆盖全部适用款色且没有本项待补做物料');
-    if(range.complete&&(accessoryIds.length||sourceMaterialIds.length)&&!readiness.materials.some(m=>m.kind==='accessories_ready'&&m.scopeRef==='whole'&&m.state==='ready'&&m.valid))fail('尚有辅料未备齐；普通单和急单均可先登记不受影响的局部准备');
+    if(range.complete&&(accessoryIds.length||sourceMaterialIds.length)&&!await accessoriesReady(db,readiness,accessoryIds))fail('尚有辅料未备齐；普通单和急单均可先登记不受影响的局部准备');
     if(task.state!=='ready')fail('任务尚不可办理');
     await new ProductionReadinessService(this.database).bindFiles(db,actor,{kind:'order',id},range.evidenceIds);
     await db.query(`INSERT INTO digital_bulk_work_ranges(range_id,preparation_id,task_id,kind,version,line_ids,complete,pending_material_ids,note,evidence_ids,basis_json,actor_id,occurred_at)

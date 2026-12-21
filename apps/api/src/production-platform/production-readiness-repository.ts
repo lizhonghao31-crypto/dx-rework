@@ -1,3 +1,6 @@
+import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
+import {readWarehouseInstructionDemands} from './warehouse-instruction-demand.js';
+import {deriveWarehouseReceiptWork} from './warehouse-receipt-projection.js';
 import {randomUUID} from 'node:crypto';
 import {readStyleLabelReadiness} from './style-label-readiness.js';
 import type {PreparationWindow} from '@dx-rework/contracts/production-readiness';
@@ -43,10 +46,37 @@ export async function productionReadiness(db:PreparationDB,orderId:string){
  // not an attachment upload or a warehouse/audit timestamp. It is itself a prerequisite.
  const times=[fabric.usableAt,preparationIso(timeRows?.recorded_at),preparationIso(timeRows?.reviewed_at),...(repeat?[preparationIso(basis?.created_at)]:[preparationIso(tail?.task_id?tail.completed_at:tail?.payload?.actualCompletedAt)])];
  const readyAt=!finalReasons.length&&times.every(Boolean)?new Date(Math.max(...times.map(t=>Date.parse(t!)))).toISOString():null;
+ const receipts=materialHistory.filter(f=>f.kind==='accessories_ready'&&f.warehouseReceipt);
  const revision=preparationHash({adoption:adoption?.adoption_id??null,source:document?[document.round_number,document.version]:null,
   technical:technical?.revision??null,tail:tail??null,repeat,basis:basis?[basis.version,basis.sample_evidence_ids,basis.customer_fabric_evidence_ids]:null,
-  materials:materials.map(f=>[f.recordId,f.version,f.valid]),fabric});
+  materials:materials.map(f=>[f.recordId,f.version,f.valid]),fabric,
+  ...(receipts.length?{accessoryReceipts:receipts.map(f=>[f.recordId,f.version,f.valid])}:{})});
  return {context,adoption,document,technical,materials,materialHistory,receipt,fabric,receiptAt,finalReasons,readyAt,revision};
+}
+
+// Whole-order preparation needs receipts against adopted consumption, not
+// unissued stock. Dispatching a received lot does not make it missing again.
+export async function accessoriesReady(db:PreparationDB,state:Awaited<ReturnType<typeof productionReadiness>>,
+ instructionIds:string[]){
+ const {context,materialHistory:history,materials:facts}=state;
+ const source:DevelopmentMaterial[]=state.document?.document.materials??[];
+ const sourceIds=source.filter(m=>m.category==='辅料').map(m=>m.materialId);
+ const batches=history.filter(m=>m.kind==='accessories_ready'&&m.warehouseReceipt);
+ if(!batches.length)return facts.some(m=>m.kind==='accessories_ready'&&m.scopeRef==='whole'&&m.state==='ready'&&m.valid);
+ const active=(await readWarehouseInstructionDemands(db,[context.orderId!])).get(context.orderId!);
+ if(!active||!sourceIds.length||sourceIds.length!==instructionIds.length)return false;
+ const lines=context.lines.map(l=>({lineId:String(l.line_id),orderQuantity:Number(l.order_quantity),color:String(l.color)}));
+ const work=deriveWarehouseReceiptWork({history,facts,lines},undefined,active).filter(item=>item.kind==='accessories_ready');
+ return sourceIds.every(id=>{
+  const binding=active.demand.rows.filter(row=>row.sourceMaterialId===id);
+  if(binding.length!==1||!instructionIds.includes(binding[0]!.instructionMaterialId))return false;
+  const rows=work.filter(item=>item.materialId===id);
+  // A shared purchase covers the order once. Otherwise every PO has its
+  // own requirement, with no cross-colour offset or duplicate credit.
+  const covered=rows.length===1&&rows[0]!.lineId===null||
+   lines.length>0&&rows.length===lines.length&&lines.every(line=>rows.some(row=>row.lineId===line.lineId));
+  return covered&&rows.every(row=>row.productionReceiptGap==='0');
+ });
 }
 
 export async function refreshPreparationWindows(db:PreparationDB,orderId:string,mode:'both'|'draft-only'='both'){

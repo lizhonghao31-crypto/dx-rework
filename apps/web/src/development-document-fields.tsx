@@ -20,7 +20,7 @@ import { washingChoiceLabel } from "./digital-workspace-copy.js";
 import { removeDevelopmentSize, moveDevelopmentSize, developmentMakingQuantityError, developmentAttachmentReferences } from "./digital-development-editing.js";
 import { createClientRequestId } from "./client-request-id.js";
 import { confirmInApp } from "./system-dialog.js";
-import {workbenchMaterialAmount} from './workbench-material-amount.js';
+import {materialAfterSupplierEdit,workbenchMaterialAmount} from './workbench-material-amount.js';
 import { DocumentTableScroll, DocumentField, DocumentSection, DocumentSectionGroup, DocumentAddRow, focusDocumentField } from "./document-editor.js";
 type FileKind = DevelopmentDocument["files"][number]["kind"];
 type Props = {
@@ -127,8 +127,7 @@ export function DevelopmentDocumentFields({fixedCraft=false,materialFactsReadonl
   });
   const changeMaterial=(index:number,patch:Partial<DevelopmentMaterial>)=>edit({materials:document.materials.map((item,i)=>{
     if(i!==index)return item;
-    const next={...item,...patch};
-    if(patch.supplier!==undefined&&patch.supplier!==item.supplier&&!Object.hasOwn(patch,"supplierReference"))delete next.supplierReference;
+    const next=materialAfterSupplierEdit(item,patch);
     const identityFields=item.auxiliaryCatalog?["name","specification","auxiliaryKind"] as const:["name","specification","auxiliaryKind","supplier"] as const;
     const changedIdentity=identityFields.some(key=>Object.hasOwn(patch,key)&&patch[key]!==item[key]);
     if(changedIdentity&&!Object.hasOwn(patch,"auxiliaryCatalog")){

@@ -122,7 +122,9 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
    <p>已实收：{current.received?`${current.received.quantity} ${current.basis.unit}`:'实际数量待核'} · 采购待收：{current.balance.procurementRemaining??'待核'}</p>
    <WarehouseReceiptReconciliationPanel key={itemKey(current)} item={current} resource={resource}
     base={base} reload={reload} disabled={readOrWriteDisabled||dirty} onPendingChange={setReconciliationPending}/>
-   <p>生产需用：{current.productionRequired?`${current.productionRequired.quantity} ${current.productionRequired.unit}`:'待核'} · 生产欠料：{current.balance.productionShortage??'待核'}</p>
+   <p>生产需用：{current.productionRequired?`${current.productionRequired.quantity} ${current.productionRequired.unit}`:'待核'} · {current.kind==='accessories_ready'?
+    '按生产需用还差实收：'+(current.productionReceiptGap==null?'待核':current.productionReceiptGap+' '+current.basis.unit):
+    '生产欠料：'+(current.balance.productionShortage??'待核')}</p>
    <p>原验布、预缩及质量放行保持原办理入口。</p>
    {paused&&<p role="status">本采购范围暂停新增或订正，原批和原提交仍可查看。</p>}
    {current.kind==='fabric_receipt'&&current.cutover&&<WarehouseReceiptContinuationSection key={itemKey(current)} base={base}

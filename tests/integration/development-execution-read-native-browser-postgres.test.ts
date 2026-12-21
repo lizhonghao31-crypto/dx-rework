@@ -1517,18 +1517,21 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const vendor=(code:string)=>f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:code,supplierName:code,supplierType:'fabric',changeReason:'TEST 补料目录'}));
     const old=mode==='catalog'?await vendor('TEST-RETURN-OLD'):undefined;
     const next=mode==='catalog'?await vendor('TEST-RETURN-NEW'):undefined;
-    const own=old?await prepareDevelopment(true,undefined,true,false,'TEST-RETURN-',doc=>{
+    const accessoryId=randomUUID();
+    const own=old?await prepareDevelopment(true,accessoryId,true,false,'TEST-RETURN-',doc=>{
      doc.materialSupplierCatalog=true;doc.templateConfirmed=true;doc.sizeTableInitialized=true;doc.sizes=['M'];doc.sizeQuantities=[1];doc.sampleSize='M';doc.measurements=[{name:'胸围',values:['50']}];
+     Object.assign(doc.materials[1]!,{supplier:'TEST-RETURN-OLD',supplierReference:old,quantity:'100',quantityUnit:'粒',pricingUnit:'粒',unitPrice:'0.53'});
      Object.assign(doc.materials[0]!,{label:'主布 A',supplier:'TEST-RETURN-OLD',supplierReference:old,available:false,pricingUnit:'米',unitPrice:'11'});
     }):await prepareDevelopment(),sourceId=own.id;
     const before=await execution.read(clerk,sourceId),check=before.tasks.find(task=>task.taskKind==='development_materials')!;
     const label=supplyOnly?'TEST 原实物缺项':'TEST 原制作说明缺项';
     const issue:DevelopmentReturnIssue=supplyOnly?{materialId:own.materialId,field:'physical',reason:label}:{materialId:null,field:'instructions',reason:label};
     const entry={materialId:own.materialId,usage:'use' as const,physical:!supplyOnly,quantity:true,color:true,specification:true,note:label,confirmedWith:''};
+    const entries=old?[entry,{...entry,materialId:accessoryId}]:[entry];
     const verified=await execution.saveMaterials(clerk,sourceId,{taskId:check.taskId,expectedVersion:before.materialVerification!.version,
-     expectedDocumentVersion:before.sheet.version,entries:[entry],result:'缺项退回',returnIssues:[issue]},randomUUID());
+     expectedDocumentVersion:before.sheet.version,entries,result:'缺项退回',returnIssues:[issue]},randomUUID());
     await execution.check(clerk,sourceId,{taskId:check.taskId,expectedVerificationVersion:verified.version,result:'缺项退回',note:label,returnIssues:[issue],
-     items:[{materialId:entry.materialId,physical:entry.physical,quantity:entry.quantity,color:entry.color,specification:entry.specification}]},randomUUID());
+     items:entries.map(({materialId,physical,quantity,color,specification})=>({materialId,physical,quantity,color,specification}))},randomUUID());
     const supply=(await execution.read(designer,sourceId)).tasks.find(task=>task.taskKind==='development_material_supply'&&task.state==='ready')!;
     const beforeVersion=(await forms.read(designer,sourceId)).version;
     const baseLink=`${base}/ui/digital-production?workspace=designer&section=workspace&development=${sourceId}&round=1`;
@@ -1554,6 +1557,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
        await page.getByRole('button',{name:'TEST-RETURN-NEW · TEST-RETURN-NEW'}).click();
       };
       await choose('主布 A');
+      await choose('TEST 必需纽扣');
+      const price=editor.getByLabel('核实供应商单价（元/粒）');
+      expect(await price.inputValue()).toBe('');
+      await price.fill('0.37');
       for(const name of ['主布','配布','辅料']){
        await editor.getByRole('button',{name:'添加'+name+'资料'}).click();
        await choose(name);
@@ -1583,7 +1590,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      expect.objectContaining({taskKind:'development_material_recheck',state:'ready',assigneeId:clerk.actorId})]));
     if(next){
      expect(after.sheet.document?.materials[0]).toMatchObject({supplier:'TEST-RETURN-NEW',supplierReference:{supplierId:next.supplierId,version:next.version}});
-     expect(after.sheet.document?.materials[1]).toMatchObject({name:'TEST 补料棉',supplierReference:{supplierId:next.supplierId,version:next.version}});
+     expect(after.sheet.document?.materials[1]).not.toHaveProperty('unitPrice');
+     expect((await forms.read(designer,sourceId)).document?.materials[1]).toMatchObject({materialId:accessoryId,supplierReference:next,unitPrice:'0.37',pricingUnit:'粒'});
+     expect(after.sheet.document?.materials[2]).toMatchObject({name:'TEST 补料棉',supplierReference:{supplierId:next.supplierId,version:next.version}});
      const rechecks=after.tasks.filter(t=>t.taskKind==='development_material_recheck'&&t.state==='ready');
      expect(rechecks).toHaveLength(1);
      const mine=await new DigitalProductionNotificationService(f.db).todos(clerk);

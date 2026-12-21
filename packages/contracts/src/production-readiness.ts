@@ -132,6 +132,7 @@ export type WarehouseReceiptWorkItem={
  purchase:{invested:WarehouseQuantity;investedAt:string;original:WarehouseReceiptRef;handover:WarehouseReceiptRef};
  received:WarehouseQuantity|null;
  productionRequired:WarehouseQuantity|null;
+ productionReceiptGap?:string|null;
  balance:{unit:string|null;procurementRemaining:string|null;excessReceived:string|null;productionShortage:string|null;dispatchRemaining:string|null};
  reconciliation?:WarehouseReceiptReconciliationProjection;
  receiptVersion:number;

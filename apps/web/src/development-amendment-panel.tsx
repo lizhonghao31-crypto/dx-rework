@@ -1,5 +1,6 @@
 import {developmentAttachmentSlots,developmentAttachmentLimitMessage} from '@dx-rework/contracts/digital-development';
 import {useTodoContentRead} from './todo-content-read.js';
+import {materialAfterSupplierEdit,supplierChanged} from "./workbench-material-amount.js";
 import {DevelopmentMaterialSupplierPicker} from "./development-material-supplier-picker.js";
 import {AuxiliaryCatalogDialog} from "./auxiliary-catalog-dialog.js";
 import {Entries} from "./document-entry-scope.js";
@@ -35,8 +36,7 @@ export function DevelopmentAmendmentPanel({sourceId,taskId,onSubmitted}:{sourceI
  const change=(patch:Partial<DevelopmentDocument>)=>{setDocument(current=>current?{...current,...patch}:current);setDirty(true);setNotice("");};
  const material=(id:string,patch:Partial<DevelopmentMaterial>)=>change({materials:document!.materials.map(m=>{
   if(m.materialId!==id)return m;
-  const next={...m,...patch};
-  if(patch.supplier!==undefined&&patch.supplier!==m.supplier&&!Object.hasOwn(patch,"supplierReference"))delete next.supplierReference;
+  const next=materialAfterSupplierEdit(m,patch);
   // The supplier selection is independent of the shared auxiliary's identity.
   if(!Object.hasOwn(patch,"auxiliaryCatalog")&&["name","specification","auxiliaryKind","category"].some(key=>Object.hasOwn(patch,key)))delete next.auxiliaryCatalog;
   return next;
@@ -110,7 +110,11 @@ export function DevelopmentAmendmentPanel({sourceId,taskId,onSubmitted}:{sourceI
    setSupplierTarget(null);
   }}/>}
  {!submitted&&auxiliaryMaterialId&&<AuxiliaryCatalogDialog disabled={busy||uncertain} onClose={()=>setAuxiliaryMaterialId(null)} onSelect={selected=>{if(!writing.current&&!uncertain)material(auxiliaryMaterialId,{name:selected.name,specification:selected.specification,auxiliaryKind:selected.auxiliaryKind,auxiliaryCatalog:{id:selected.id,version:selected.version}});}}/>}{!submitted&&<fieldset disabled={busy||uncertain}><div className="development-material-group">{document.materials.map(m=><section key={m.materialId} id={`amendment-${m.materialId}`} tabIndex={-1}><h4>{m.name||m.label||m.category}</h4><label>材料类型<select value={m.category} onChange={event=>{const category=event.target.value as DevelopmentMaterial["category"];const next={...m,category};if(category!=="辅料"){delete next.auxiliaryKind;delete next.auxiliaryCatalog;}change({materials:document.materials.map(row=>row.materialId===m.materialId?next:row)});}}>{["主布","配布","辅料"].map(value=><option key={value}>{value}</option>)}</select></label>{m.category==="辅料"&&<label>辅料种类<select value={m.auxiliaryKind??"普通辅料"} onChange={event=>material(m.materialId,{auxiliaryKind:event.target.value as NonNullable<DevelopmentMaterial["auxiliaryKind"]>})}>{["普通辅料","拉链","扁机"].map(value=><option key={value}>{value}</option>)}</select></label>}
- <div className="development-basic-grid">{m.category==="辅料"&&<div className="development-auxiliary-selection"><strong>{m.name||"尚未选择辅料"}</strong><Button type="button" disabled={busy||uncertain} onClick={()=>setAuxiliaryMaterialId(m.materialId)}>搜索或新增共享辅料</Button>{m.auxiliaryCatalog&&<small>已保存目录版本 {m.auxiliaryCatalog.version} 的资料快照</small>}</div>}{
+ <div className="development-basic-grid">{m.category==="辅料"&&m.unitPrice!==undefined&&
+   context.document.materials.some(old=>old.materialId===m.materialId&&old.unitPrice&&
+    (supplierChanged(old,m)||old.unitPrice!==m.unitPrice))&&
+   <label>核实供应商单价（元{m.pricingUnit||m.quantityUnit?'/'+(m.pricingUnit||m.quantityUnit):''}）<input inputMode="decimal" value={m.unitPrice}
+    onChange={event=>material(m.materialId,{unitPrice:event.target.value})}/></label>}{m.category==="辅料"&&<div className="development-auxiliary-selection"><strong>{m.name||"尚未选择辅料"}</strong><Button type="button" disabled={busy||uncertain} onClick={()=>setAuxiliaryMaterialId(m.materialId)}>搜索或新增共享辅料</Button>{m.auxiliaryCatalog&&<small>已保存目录版本 {m.auxiliaryCatalog.version} 的资料快照</small>}</div>}{
   fields.map(field=>field==="supplier"&&context.document.materialSupplierCatalog?
    <label key={field}>供应方
     <Button id={`amendment-${m.materialId}-supplier`} type="button" aria-label={`补正 ${m.label||m.category} 供应方`}
