@@ -83,6 +83,10 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       await db.query("INSERT INTO user_role_assignments(assignment_id,user_id,role_code,granted_by,grant_reason) VALUES($1,$2,$3,$4,'M2B synthetic fixture')",
         [randomUUID(), id, role, root]);
     }
+    await issueTestSession(id);
+  }
+
+  async function issueTestSession(id:string) {
     const token = randomBytes(32).toString("hex");
     tokens.set(id, token);
     await db.query("INSERT INTO auth_sessions(id,token_hash,user_id,expires_at) VALUES($1,$2,$3,CURRENT_TIMESTAMP+interval '30 minutes')",
@@ -905,9 +909,11 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
         VALUES($1,$2,3,(now() AT TIME ZONE 'Asia/Shanghai')::date)`,[execution,shipment]);
       await client.query("INSERT INTO digital_order_closures(production_order_id) VALUES($1)",[randomUUID()]);
       const supervisor={...actor,actorId:tail,actorRoles:["tail_supervisor"],authorizationCapabilities:["receiving:create"]};
-      expect(await receiving.admit(client,supervisor,input,null)).toMatchObject({lineId:line});
-      await expect(receiving.admit(client,{...supervisor,authorizationCapabilities:[]},input,null)).rejects.toMatchObject({statusCode:403});
-      await expect(receiving.admit(client,{...supervisor,actorId:pack},input,null)).rejects.toMatchObject({statusCode:403});
+      await expect(receiving.admit(client,supervisor,input,null)).rejects.toMatchObject({statusCode:403});
+      const receiver={...supervisor,actorId:warehouse,actorRoles:["warehouse_receiver"]};
+      expect(await receiving.admit(client,receiver,input,null)).toMatchObject({lineId:line});
+      await expect(receiving.admit(client,{...receiver,authorizationCapabilities:[]},input,null)).rejects.toMatchObject({statusCode:403});
+      await expect(receiving.admit(client,{...receiver,actorId:pack},input,null)).rejects.toMatchObject({statusCode:403});
       expect(await admit()).toMatchObject({lineId:line});
       await client.query("INSERT INTO digital_production_resource_lifecycle(source_id,state) VALUES($1,'paused')",[source]);
       await expect.soft(admit()).rejects.toMatchObject({statusCode:409});
@@ -1940,19 +1946,27 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     // This test alone starts two normal API processes and commits its prerequisite.
   }, 90_000);
 
-  it("allows a tail supervisor to receive under their own role and keeps packing, corrections and warehouse boundaries separate", async () => {
+  it("requires a warehouse assignment for a tail supervisor and checks revocation on the same session", async () => {
     await withApi("accepting",async origin=>{
       const styleNo="TEST-TAIL-"+randomUUID().slice(0,8).toUpperCase();
       const attach=randomUUID();
       await db.query(`INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at)
         VALUES($1,$2,'TEST.png','image/png',100,$3,$4,'ready',CURRENT_TIMESTAMP)`,[attach,"TEST/"+attach,"a".repeat(64),tail]);
-      for(const path of ["/receiving/cutting-options?q=TEST","/receiving/repeat-options?q=TEST","/receiving/pending?page=1"]){
-        const view=await request(origin,tail,path);
+      const paths=["/receiving/cutting-options?q=TEST","/receiving/repeat-options?q=TEST","/receiving/pending?page=1"];
+      for(const path of paths){
+        expect((await request(origin,tail,path)).status).toBe(403);
+        const view=await request(origin,warehouse,path);
         expect(view.status,await view.clone().text()).toBe(200);
         expect((await request(origin,pack,path)).status).toBe(403);
       }
       const data={styleNo,documentQuantity:10,goodQuantity:3,defectiveQuantity:1,attachmentIds:[attach]};
       expect((await request(origin,pack,"/receiving/receipts",data,randomUUID())).status).toBe(403);
+      expect((await request(origin,tail,"/receiving/receipts",data,randomUUID())).status).toBe(403);
+      const grant=await request(origin,root,"/access/role-assignments",{userId:tail,roleCode:"warehouse_receiver",reason:"TEST dual role"});
+      expect(grant.status,await grant.clone().text()).toBe(201);
+      const assignment=(await db.query("SELECT assignment_id FROM user_role_assignments WHERE user_id=$1 AND role_code='warehouse_receiver' AND revoked_at IS NULL",[tail])).rows[0].assignment_id;
+      await issueTestSession(tail);
+      for(const path of paths)expect((await request(origin,tail,path)).status).toBe(200);
       const key=randomUUID();
       const first=await request(origin,tail,"/receiving/receipts",data,key);
       expect(first.status,await first.clone().text()).toBe(201);
@@ -1965,15 +1979,20 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       }
       const facts=(await db.query(`SELECT r.received_by,e.actor_roles,r.actual_quantity FROM receiving_receipts r
        JOIN operation_events e ON e.event_id=r.operation_event_id WHERE r.receiving_batch_id=$1 ORDER BY r.received_at`,[receivingBatchId])).rows;
-      expect(facts).toEqual([{received_by:tail,actor_roles:["tail_supervisor"],actual_quantity:4},
+      expect(facts).toEqual([{received_by:tail,actor_roles:["tail_supervisor","warehouse_receiver"],actual_quantity:4},
         {received_by:warehouse,actor_roles:["warehouse_receiver"],actual_quantity:4},
-        {received_by:tail,actor_roles:["tail_supervisor"],actual_quantity:2}]);
+        {received_by:tail,actor_roles:["tail_supervisor","warehouse_receiver"],actual_quantity:2}]);
       expect((await request(origin,tail,"/receiving/board/export")).status).toBe(403);
       expect((await request(origin,tail,"/receiving/receipts/"+receiptId+"/corrections",{},randomUUID())).status).toBe(403);
       expect((await request(origin,tail,"/receiving/batches/"+receivingBatchId+"/difference-resolutions",{differenceType:"receiving",result:"TEST",expectedVersion:3,expectedDocumentQuantity:10,expectedActualQuantity:10},randomUUID())).status).toBe(403);
-      const assignment=(await db.query("SELECT assignment_id FROM user_role_assignments WHERE user_id=$1",[tail])).rows[0].assignment_id;
       const revoke=await request(origin,root,"/access/role-assignments/"+assignment,{reason:"TEST end role"},undefined,"DELETE");
       expect(revoke.status,await revoke.clone().text()).toBe(204);
+      // Only the warehouse assignment ended. The same session still has its original tail role.
+      expect((await request(origin,tail,"/receiving/receipts",data,randomUUID())).status).toBe(403);
+      const remaining=(await db.query("SELECT assignment_id,role_code FROM user_role_assignments WHERE user_id=$1 AND revoked_at IS NULL",[tail])).rows;
+      expect(remaining.map(r=>r.role_code)).toEqual(["tail_supervisor"]);
+      const last=await request(origin,root,"/access/role-assignments/"+remaining[0].assignment_id,{reason:"TEST end last role"},undefined,"DELETE");
+      expect(last.status).toBe(204);
       expect((await request(origin,tail,"/receiving/receipts",data,randomUUID())).status).toBe(401);
     },true,undefined,true,true,true);
   },30_000);

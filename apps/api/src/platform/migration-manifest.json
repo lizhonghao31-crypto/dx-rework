@@ -281,6 +281,7 @@
     { "version": "0276_m2c_native_garment_qc_reinspection", "checksum": "e670992e1bbea59e3e2323626f0b004fbc4f77dcf84c86c5f2a6be58e8b6433b" },
     {"version": "0277_m2c_c3_resource_lifecycle", "checksum": "0d2fb205345bcfe252f0f1445ffa2c6908f09f6f6e65a442153120e6e2d8e4ae"},
     {"version": "0278_m2c_c3_garment_receipt_supervisor", "checksum": "9b220adf4a6a83cedf96e7010f6a10da77652b4b5aeac4538151185735c285e3"},
-    {"version": "0279_tail_supervisor_order_receiving", "checksum": "2a959cce78670ce962de49214661414410ad5f8899e9713552798c2735c81668"}
+    {"version": "0279_tail_supervisor_order_receiving", "checksum": "2a959cce78670ce962de49214661414410ad5f8899e9713552798c2735c81668"},
+    {"version": "0280_restore_warehouse_receiving", "checksum": "76c22d2b54333cd29c519387c749b7689db0d758acabb98e3e68eb37b6ce134f"}
   ]
 }
