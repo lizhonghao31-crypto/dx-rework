@@ -13,7 +13,7 @@ import {factorySettlements,reconcileFactory} from "./factory-settlement-service.
 import {factoryTransferLines,transferProductionFactory} from "./factory-transfer-service.js";
 import { syncBulkSourcing } from "../production-platform/bulk-preparation-service.js";
 import { memberCanWriteModule } from "../access/member-module-policy.js";
-import { validateBudgetSourcing, bindBudgetSourcing,readBudgetSourcing } from "../production-platform/budget-sourcing-adapter.js";
+import { assertAdoptedBudgetCurrent,validateBudgetSourcing, bindBudgetSourcing,readBudgetSourcing } from "../production-platform/budget-sourcing-adapter.js";
 import {assertBudgetCraftBasis,readBudgetIeAdoption,readLinkedIeBudgetCorrection} from '../production-platform/quotation-budget-basis.js';
 import { resolveDigitalChild } from "../production-platform/child-link-repository.js";
 import { writeSourcingPoStyleRevision } from "../production-platform/sourcing-po-style-revision.js";
@@ -1166,8 +1166,8 @@ export class SourcingService {
           await assertBudgetCraftBasis(client,adopted.order_id,'quote_v1');
         }
         if(adopted&&facts&&!reAdopt){
-          const currentBudget=(await client.query(`SELECT quote_id,quote_version FROM digital_budget_documents
-            WHERE production_order_id=$1 AND version=$2 AND status='published'`,[adopted.order_id,adopted.budget_version])).rows[0];
+          const currentBudget=(await client.query(`SELECT quote_id,quote_version FROM digital_budget_versions
+            WHERE production_order_id=$1 AND version=$2`,[adopted.order_id,adopted.budget_version])).rows[0];
           const basis=await readBudgetIeAdoption(client,adopted.order_id,currentBudget);
           if(!basis.basis||!currentBudget||facts.gender!==before.gender||facts.styleName!==before.styleName||
             facts.lineItems.length!==before.lineItems.length||facts.lineItems.some((line,index)=>{
@@ -1889,6 +1889,7 @@ export class SourcingService {
         if (source.status !== "pending_management_decision") {
           fail("该询价当前不在供应链总监调价选厂阶段", 409, "INVALID_STATE_TRANSITION");
         }
+        await assertAdoptedBudgetCurrent(client,sourcingCaseId);
         const sourceIeQuoteId = source.sourcing_ie_quote_id;
         const quoteUnitPrice = source.quote_unit_price;
         if (!sourceIeQuoteId || !quoteUnitPrice) {
@@ -2191,7 +2192,10 @@ export class SourcingService {
              AND source_case.deleted_at IS NULL`,
           [sourcingCaseId,approvalBasis.expectedDecisionId,review?.proposal?.deliveryDate??item.deliveryDate],
         );
-        if(input.decision === "approved") await this.assertValidOrderDates(client,sourcingCaseId);
+        if(input.decision === "approved"){
+          await this.assertValidOrderDates(client,sourcingCaseId);
+          await assertAdoptedBudgetCurrent(client,sourcingCaseId);
+        }
         const source = current.rows[0];
         if (!source) return fail("报价选厂询价不存在", 404, "NOT_FOUND");
         if (

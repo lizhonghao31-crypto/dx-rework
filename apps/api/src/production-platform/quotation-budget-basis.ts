@@ -1,3 +1,5 @@
+import {isDeepStrictEqual} from 'node:util';
+import {costSourceIssue,refreshCostRows} from './budget-cost-source.js';
 import type {Pool,PoolClient} from 'pg';
 import {compareQuotationBudget,type BudgetQuoteComparison,type QuotationConfirmation} from '@dx-rework/contracts/digital-quotation';
 import type {BudgetDocument} from '@dx-rework/contracts/digital-budget';
@@ -17,11 +19,11 @@ type BudgetQuoteRef={quote_id?:string|null;quote_version?:number|null};
 export async function readBudgetIeAdoption(db:Database,orderId:string,ref:BudgetQuoteRef|undefined){
  if(!await hasQuotationSchema(db))return {required:false as const,basis:null,reason:null};
  const row=(await db.query<ConfirmedIeQuote&{
-  required:boolean;live_quote_id:string|null;live_version:number|null;confirmed_version:number|null;
+  required:boolean;matches:boolean;live_quote_id:string|null;live_version:number|null;confirmed_version:number|null;
   order_source_id:string|null;quote_source_id:string|null;order_customer:string;customer_code:string|null;
  }>(`SELECT v.quote_id,v.version,v.document,v.assignments,v.price_sources,v.customer_code,
   to_jsonb(v)->'assembly' AS assembly,to_jsonb(v)->'workbench_pricing' AS workbench_pricing,
-  q.quote_id AS live_quote_id,q.version AS live_version,q.confirmed_version,q.source_id AS quote_source_id,
+  q.document->'rows'=v.document->'rows' AS matches,q.quote_id AS live_quote_id,q.version AS live_version,q.confirmed_version,q.source_id AS quote_source_id,
   o.source_id AS order_source_id,o.customer_code AS order_customer,
   COALESCE(to_jsonb(rule)->>'workbench_commercial_policy'='designer_quote_v1' AND (
    to_jsonb(s)->>'workbench_generated_number'='true' OR
@@ -33,7 +35,7 @@ export async function readBudgetIeAdoption(db:Database,orderId:string,ref:Budget
   LEFT JOIN digital_quotation_versions v ON v.quote_id=q.quote_id AND v.version=$2
   WHERE o.production_order_id=$1`,[orderId,ref?.quote_version??null])).rows[0];
  if(!row?.required)return {required:false as const,basis:null,reason:null};
- if(!ref?.quote_id||ref.quote_id!==row.live_quote_id||!row.version||row.version!==row.confirmed_version||
+ if(!row.matches||!ref?.quote_id||ref.quote_id!==row.live_quote_id||!row.version||row.version!==row.confirmed_version||
   row.version!==row.live_version||row.quote_source_id!==row.order_source_id||row.customer_code!==row.order_customer)
   return {required:true as const,basis:null,reason:'请核对本母单当前已确认报价并采用准确版本'};
  const basis=confirmedIeBudgetBasis(row);
@@ -124,16 +126,34 @@ export async function ensureQuotationBudget(db:PoolClient,orderId:string,actorId
  const rule=(await db.query("SELECT to_jsonb(rule)->>'workbench_commercial_policy' AS policy FROM digital_commercial_order_rules rule WHERE production_order_id=$1",[orderId])).rows[0];
  if(!rule)return; // Explicit historical adoption is separate; never infer consent.
  const current=(await db.query('SELECT * FROM digital_budget_documents WHERE production_order_id=$1 FOR UPDATE',[orderId])).rows[0];
- if(current)return; // Revisions must be explicitly adopted; no overwrite.
+ if(current&&(rule.policy!==designerQuotationPolicy||current.quote_id!==quote.quote_id||!current.quote_version||
+    current.quote_version>=quote.confirmed_version||quote.version!==quote.confirmed_version))return;
  const version=(await db.query<ConfirmedIeQuote&{customer_code:string;secondary_craft_approvals:SecondaryCraftApprovalRef[]|null}>(
   'SELECT * FROM digital_quotation_versions WHERE quote_id=$1 AND version=$2',[quote.quote_id,quote.confirmed_version])).rows[0];
  if(!version||rule.policy===designerQuotationPolicy&&version.customer_code!==order.customer_code)return;
  if(!await hasCurrentBudgetCraftBasis(db,quote,version.secondary_craft_approvals??null,true))return;
  const ie=rule.policy===designerQuotationPolicy?confirmedIeBudgetBasis(version):null;
+ if(current){
+  // A confirmed cost change creates a new working version only. Never rebase
+  // an external case (including a returned case) or a price-only correction.
+  if(!ie||(await db.query("SELECT 1 FROM digital_production_child_links WHERE production_order_id=$1 AND module='sourcing'",[orderId])).rowCount)return;
+  const previous=await adoptedCostSource(db,quote.quote_id,current.quote_version);
+  if(!previous||isDeepStrictEqual(previous.rows,version.document.rows)||costSourceIssue(current.document,previous))return;
+  const next=refreshCostRows(current.document,previous,version.document,ie.unitPrice);
+  if(!next||costSourceIssue(next,version.document))return;
+  await storeBudgetAdoption(db,orderId,current.version+1,actorId,quote.quote_id,quote.confirmed_version,next);
+  return;
+ }
  const document=ie?{...version.document,outsourcingUnitPrice:ie.unitPrice}:version.document;
- await db.query('INSERT INTO digital_budget_quote_conversions(production_order_id,quote_id,quote_version,created_budget_version) VALUES($1,$2,$3,1) ON CONFLICT DO NOTHING',[orderId,quote.quote_id,quote.confirmed_version]);
- await db.query(`INSERT INTO digital_budget_documents(production_order_id,version,status,document,updated_by,quote_id,quote_version)
- VALUES($1,1,'draft',$2,$3,$4,$5)`,[orderId,document,actorId,quote.quote_id,quote.confirmed_version]);
+ await storeBudgetAdoption(db,orderId,1,actorId,quote.quote_id,quote.confirmed_version,document);
+}
+export async function adoptedCostSource(db:Database,quoteId:string,version:number):Promise<BudgetDocument|undefined>{
+ return (await db.query('SELECT document FROM digital_quotation_versions WHERE quote_id=$1 AND version=$2',[quoteId,version])).rows[0]?.document;
+}
+export async function storeBudgetAdoption(db:PoolClient,orderId:string,next:number,actorId:string,quoteId:string,version:number,document:BudgetDocument){
+ await db.query('INSERT INTO digital_budget_quote_conversions(production_order_id,quote_id,quote_version,created_budget_version) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',[orderId,quoteId,version,next]);
+ await db.query(`INSERT INTO digital_budget_documents(production_order_id,version,status,document,updated_by,quote_id,quote_version) VALUES($1,$2,'draft',$3,$4,$5,$6)
+  ON CONFLICT(production_order_id) DO UPDATE SET version=EXCLUDED.version,status='draft',document=EXCLUDED.document,quote_id=EXCLUDED.quote_id,quote_version=EXCLUDED.quote_version,updated_by=EXCLUDED.updated_by,updated_at=CURRENT_TIMESTAMP,published_at=NULL`,[orderId,next,JSON.stringify(document),actorId,quoteId,version]);
 }
 export async function readBudgetQuoteComparison(db:Database,orderId:string,budget:{document:BudgetDocument;quote_id?:string|null;quote_version?:number|null}|undefined,historical=false):Promise<BudgetQuoteComparison>{
  const legacy:BudgetQuoteComparison={policy:'legacy',quoteId:null,quoteVersion:null,currentConfirmedVersion:null,state:'legacy',reason:'历史预算，未补造客户确认报价',budgetComparableTotal:null,confirmedQuoteTotal:null,amountScope:null,baseline:null,confirmation:null};
