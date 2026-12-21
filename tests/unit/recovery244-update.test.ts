@@ -37,6 +37,7 @@ describe("0244 existing Acceptance update", () => {
   it("accepts the installed pre-fix launcher and refuses unknown predecessors", () => {
     const check = tool.slice(tool.indexOf(" [[ $prior =="), tool.indexOf(" if [[ ! -e $store/$prior.entry"));
     const probe = (sha: string) => spawnSync("bash", ["-ec", 'prior="$1"\n' + check, "--", sha]).status;
+    expect(probe("80572ab1f8b121681b66dce39d4ede86c203d2a6ec46edc3a487ef1dc2e24ad2")).toBe(0);
     expect(probe("265d7a2fb6cbd4c8b553c93b41935b0ade25d9566cd9eaaed8b0c334846c66fd")).toBe(0);
     expect(probe("0".repeat(64))).not.toBe(0);
   });
@@ -103,6 +104,7 @@ describe("0244 identity continuity", () => {
     ;(async()=>{
       ${change}
       await verifyUsers(rows,required,corp,{loadAuthorization:async(_,id)=>auth[id]},null)
+      const original=hash(JSON.stringify([rows,grants]))
       ${digest}
     })().catch(()=>process.exitCode=1)
   `],{encoding:"utf8"});
@@ -176,5 +178,44 @@ assert update_launcher(value,new,new)==value
     expect(tool.indexOf('work rollback-db "')).toBeGreaterThan(tool.indexOf('work check-writes "'));
     expect(tool).toContain("assert cold_digest(backup) == expected");
     expect(tool).not.toContain("ops prepare-empty");
+  });
+});
+
+describe("0247 tail receipt grant at the recovery244 boundary", () => {
+  it("projects only the named receipt capability for existing supervisors under the same write policy", () => {
+    const project = tool.slice(tool.indexOf("async function projectReceipt"), tool.indexOf("async function verifyUsers"));
+    const check = spawnSync(process.execPath, ["-e", `
+      const assert=require('assert/strict')
+      ${project}
+      ;(async()=>{
+        const row=(role,user_id)=>({businessRoles:[role],user_id,capabilities:["old"],effectiveWriteCapabilities:["old"]})
+        const rows=[row("warehouse_receiver",1),row("tail_supervisor",2),row("tail_supervisor",3)]
+        const db={query:async(sql,params)=>({rows:[{allowed:params[0]===2}]})}
+        await projectReceipt(rows,db)
+        await projectReceipt(rows,db)
+        assert.deepEqual(rows[0],row("warehouse_receiver",1))
+        const withReceipt=["old","receiving:create"]
+        assert.deepEqual(rows[1],{...row("tail_supervisor",2),capabilities:withReceipt,effectiveWriteCapabilities:withReceipt})
+        assert.deepEqual(rows[2],{...row("tail_supervisor",3),capabilities:withReceipt})
+      })().catch(()=>process.exitCode=1)
+    `]);
+    expect(check.status).toBe(0);
+  });
+  it("requires the original proof before stopping and on rollback, and the projected proof only on the target", () => {
+    const functions = tool.slice(tool.indexOf("next_proof="), tool.indexOf("phase=preflight-service"));
+    const check = (step:string) => spawnSync("bash", ["-euc", `
+      A=a;old=b;old_schema=0246_po_customer_delivery_date;schema=$old_schema
+      target_schema=0247_tail_supervisor_order_receiving; proof="29 $schema before"; digest=${'f'.repeat(64)}
+      proposed="$proof $digest"; out=$proof
+      work(){ if [[ $1 == plan-receipt ]]; then echo "$proposed";else echo "$out";fi; }
+      ${functions}
+      ${step}
+    `]).status;
+    const run = 'plan_receipt; same_site check; schema=$target_schema; out="29 $schema $digest"; same_site before-page; ';
+    expect(check(run+'schema=$old_schema; out=$proof; same_site check')).toBe(0);
+    expect(check('proposed="changed $digest"; plan_receipt')).not.toBe(0);
+    expect(check('target_schema=0248_other; '+run+'true')).not.toBe(0);
+    expect(check(run+'out="29 $schema changed"; same_site check')).not.toBe(0);
+    expect(check(run+'schema=$old_schema; out="29 $schema $digest"; same_site check')).not.toBe(0);
   });
 });

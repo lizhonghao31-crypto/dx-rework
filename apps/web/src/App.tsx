@@ -1,3 +1,4 @@
+import {ORDER_RECEIVING_ROLES} from "@dx-rework/contracts";
 import {ForegroundLoading,beginForegroundWait,useForegroundWait} from './foreground-loading.js';
 import './foreground-loading.css';
 import {lazyBusinessPage,preloadBusinessRoute} from './lazy-business-page.js';
@@ -460,10 +461,9 @@ function routeContent(navigation:InternalLocation){
     ]}>{page}</AuthGate>;
   }
   if (path === "/ui/receiving") {
-    return <AuthGate requiredAnyOf={[
-      { requiredRole: "warehouse_receiver", requiredCapability: "receiving:create" },
-      { requiredRole: "warehouse_supervisor", requiredCapability: "receiving:create" },
-    ]}>{page}</AuthGate>;
+    return <AuthGate requiredAnyOf={ORDER_RECEIVING_ROLES.map(requiredRole => ({
+      requiredRole, requiredCapability: "receiving:create",
+    }))}>{page}</AuthGate>;
   }
   if (path === "/ui/qc/new") {
     const finishing = new URLSearchParams(search).get("kind") === "inhouse_finishing";

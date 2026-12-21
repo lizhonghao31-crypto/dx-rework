@@ -714,5 +714,6 @@
     ],
     "onlineCompatible": false,
     "rollback": "restart-previous-only-if-entire-history-unchanged"
-  }
+  },
+    {"version": "0247_tail_supervisor_order_receiving", "checksum": "7de94b8994716db792c5f8a8fb1098b6e48e063637d21e4896dc7a060e5c4b3b", "strategy": "quiesce-backup-transactional-ddl", "tables": ["public.role_capabilities"], "triggerTables": ["public.role_capabilities"], "schema": "public", "onlineCompatible": false, "rollback": "restart-previous-only-if-entire-history-unchanged"}
 ]
