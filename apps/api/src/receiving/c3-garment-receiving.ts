@@ -1,4 +1,4 @@
-import { WAREHOUSE_RECEIVING_ROLES } from "@dx-rework/contracts";
+import { ORDER_RECEIVING_ROLES } from "@dx-rework/contracts";
 import { TaskLifecycleRepository } from "../production-platform/task-lifecycle-repository.js";
 import type { Pool, PoolClient } from "pg";
 import type { TrustedActorContext } from "../tools/repositories.js";
@@ -109,11 +109,11 @@ export class C3GarmentReceiving {
   private async receiver(db: DB, actor: TrustedActorContext, lock = false) {
     if (actor.actorRoles.includes("root_superuser")) return;
     if (actor.authorizationCapabilities?.includes("receiving:create")) {
-      for (const role of WAREHOUSE_RECEIVING_ROLES) {
+      for (const role of ORDER_RECEIVING_ROLES) {
         if (actor.actorRoles.includes(role) && await firstDevelopmentActiveRole(db, actor.actorId, role, lock)) return;
       }
     }
-    throw new ApplicationError("FORBIDDEN", "仅当前原收货岗位可办理数字成衣收货", 403);
+    throw new ApplicationError("FORBIDDEN", "仅当前获授权的收货岗位可办理数字成衣收货", 403);
   }
 
   async pending(actor: TrustedActorContext, q: string, page: number, status: string) {

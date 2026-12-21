@@ -4,7 +4,7 @@ import type { AttachmentService } from "../tools/attachments.js";
 import { c3ArrivalQualityPhoto, C3QualityLeadInput, C3GarmentInspectionInput, type C3GarmentQuality } from "./c3-garment-quality.js";
 import type { C3GarmentReceiving } from "./c3-garment-receiving.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { CreateUploadIntentSchema, hasReceivingPackingRole, hasWarehouseReceivingRole } from "@dx-rework/contracts";
+import { CreateUploadIntentSchema, hasReceivingPackingRole, hasOrderReceivingRole } from "@dx-rework/contracts";
 import type { DeliveryNoteBasis, DeliveryNoteBasisChange } from "@dx-rework/contracts";
 import { isDeliveryNoteBasis } from "./receiving-delivery-note.js";
 
@@ -315,10 +315,10 @@ export function registerReceivingRoutes(app: FastifyInstance, dependencies: Rece
   const creator = async (request: FastifyRequest) => {
     const user = await dependencies.authenticate(token(request));
     const root = await isRootUser(dependencies.root, user.id);
-    const warehouse = hasWarehouseReceivingRole(user.businessRoles ?? [])
+    const orderReceiver = hasOrderReceivingRole(user.businessRoles ?? [])
       && user.capabilities.includes("receiving:create");
-    if (!root && !warehouse) {
-      throw new ApplicationError("FORBIDDEN", "只有仓管人员可以登记收货", 403);
+    if (!root && !orderReceiver) {
+      throw new ApplicationError("FORBIDDEN", "仅仓管人员、仓库主管或尾部主管可登记收货", 403);
     }
     return businessActor(
       dependencies.root,

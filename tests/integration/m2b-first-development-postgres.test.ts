@@ -73,6 +73,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
   const db = new pg.Pool({ connectionString: scopedUrl.href });
   let schemaCreated = false;
   const tokens = new Map<string, string>();
+  const tail=randomUUID(),warehouse=randomUUID(),pack=randomUUID();
 
   async function user(id: string, alias: string, roles: string[]) {
     await db.query("INSERT INTO app_users(id,display_name,enabled) VALUES($1,$2,true)", [id, alias]);
@@ -104,6 +105,9 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     }
     await user(root, "root", ["owner_group"]);
     await db.query("INSERT INTO owner_bootstrap_consumptions(singleton,user_id,provider_user_id,corp_id) VALUES(true,$1,'uat-root',$2)", [root, corp]);
+    await user(tail,"receiving-tail",["tail_supervisor"]);
+    await user(warehouse,"receiving-warehouse",["warehouse_receiver"]);
+    await user(pack,"receiving-pack",["packing_worker"]);
     await user(candidate, "m2b-test-candidate", ["sample_designer"]);
     await user(retainedClerk, "m2b-retained-clerk", ["development_clerk"]);
     await user(manager, "m2b-configuration-manager", ["production_management"]);
@@ -120,7 +124,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     await admin.end();
   });
 
-  async function withApi(mode: "accepting" | "stopped" | undefined, run: (origin: string, browserOrigin: string) => Promise<void>, formal = false, webPort?: number, publication = false, c3Warehouse = false) {
+  async function withApi(mode: "accepting" | "stopped" | undefined, run: (origin: string, browserOrigin: string) => Promise<void>, formal = false, webPort?: number, publication = false, c3Warehouse = false, cuttingDownstream = false) {
     const port = await loopbackPort();
     const origin = "http://127.0.0.1:" + port;
     const browserOrigin = webPort === undefined ? origin : "http://127.0.0.1:" + webPort;
@@ -136,6 +140,7 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
         ...(formal ? { FIRST_FORMAL_ORDER_PILOT_ENABLED: "true" } : {}),
         ...(publication ? { FIRST_INSTRUCTION_PUBLISH_PILOT_ENABLED: "true" } : {}),
         ...(c3Warehouse ? { FIRST_WAREHOUSE_ARRIVAL_QUALITY_PILOT_ENABLED: "true" } : {}),
+        ...(cuttingDownstream ? { FIRST_CUTTING_DOWNSTREAM_PILOT_ENABLED: "true" } : {}),
       },
     });
     const failures: string[] = [];
@@ -899,6 +904,10 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
       await client.query(`INSERT INTO sourcing_production_shipments(production_order_id,operation_event_id,recorded_quantity,shipped_on)
         VALUES($1,$2,3,(now() AT TIME ZONE 'Asia/Shanghai')::date)`,[execution,shipment]);
       await client.query("INSERT INTO digital_order_closures(production_order_id) VALUES($1)",[randomUUID()]);
+      const supervisor={...actor,actorId:tail,actorRoles:["tail_supervisor"],authorizationCapabilities:["receiving:create"]};
+      expect(await receiving.admit(client,supervisor,input,null)).toMatchObject({lineId:line});
+      await expect(receiving.admit(client,{...supervisor,authorizationCapabilities:[]},input,null)).rejects.toMatchObject({statusCode:403});
+      await expect(receiving.admit(client,{...supervisor,actorId:pack},input,null)).rejects.toMatchObject({statusCode:403});
       expect(await admit()).toMatchObject({lineId:line});
       await client.query("INSERT INTO digital_production_resource_lifecycle(source_id,state) VALUES($1,'paused')",[source]);
       await expect.soft(admit()).rejects.toMatchObject({statusCode:409});
@@ -1930,4 +1939,42 @@ withPostgres("M2B normal startup and isolated role boundary", () => {
     ]);
     // This test alone starts two normal API processes and commits its prerequisite.
   }, 90_000);
+
+  it("allows a tail supervisor to receive under their own role and keeps packing, corrections and warehouse boundaries separate", async () => {
+    await withApi("accepting",async origin=>{
+      const styleNo="TEST-TAIL-"+randomUUID().slice(0,8).toUpperCase();
+      const attach=randomUUID();
+      await db.query(`INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at)
+        VALUES($1,$2,'TEST.png','image/png',100,$3,$4,'ready',CURRENT_TIMESTAMP)`,[attach,"TEST/"+attach,"a".repeat(64),tail]);
+      for(const path of ["/receiving/cutting-options?q=TEST","/receiving/repeat-options?q=TEST","/receiving/pending?page=1"]){
+        const view=await request(origin,tail,path);
+        expect(view.status,await view.clone().text()).toBe(200);
+        expect((await request(origin,pack,path)).status).toBe(403);
+      }
+      const data={styleNo,documentQuantity:10,goodQuantity:3,defectiveQuantity:1,attachmentIds:[attach]};
+      expect((await request(origin,pack,"/receiving/receipts",data,randomUUID())).status).toBe(403);
+      const key=randomUUID();
+      const first=await request(origin,tail,"/receiving/receipts",data,key);
+      expect(first.status,await first.clone().text()).toBe(201);
+      const {receivingBatchId,receiptId}=await first.json();
+      const again=await request(origin,tail,"/receiving/receipts",data,key);
+      expect(again.headers.get("idempotency-replayed")).toBe("true");
+      for(const [id,count] of [[warehouse,4],[tail,2]] as const){
+        const next=await request(origin,id,"/receiving/repeat-receipts",{source:"other_factory",receivingBatchId,deliveryNoteReceiptId:receiptId,goodQuantity:count,defectiveQuantity:0},randomUUID());
+        expect(next.status,await next.clone().text()).toBe(201);
+      }
+      const facts=(await db.query(`SELECT r.received_by,e.actor_roles,r.actual_quantity FROM receiving_receipts r
+       JOIN operation_events e ON e.event_id=r.operation_event_id WHERE r.receiving_batch_id=$1 ORDER BY r.received_at`,[receivingBatchId])).rows;
+      expect(facts).toEqual([{received_by:tail,actor_roles:["tail_supervisor"],actual_quantity:4},
+        {received_by:warehouse,actor_roles:["warehouse_receiver"],actual_quantity:4},
+        {received_by:tail,actor_roles:["tail_supervisor"],actual_quantity:2}]);
+      expect((await request(origin,tail,"/receiving/board/export")).status).toBe(403);
+      expect((await request(origin,tail,"/receiving/receipts/"+receiptId+"/corrections",{},randomUUID())).status).toBe(403);
+      expect((await request(origin,tail,"/receiving/batches/"+receivingBatchId+"/difference-resolutions",{differenceType:"receiving",result:"TEST",expectedVersion:3,expectedDocumentQuantity:10,expectedActualQuantity:10},randomUUID())).status).toBe(403);
+      const assignment=(await db.query("SELECT assignment_id FROM user_role_assignments WHERE user_id=$1",[tail])).rows[0].assignment_id;
+      const revoke=await request(origin,root,"/access/role-assignments/"+assignment,{reason:"TEST end role"},undefined,"DELETE");
+      expect(revoke.status,await revoke.clone().text()).toBe(204);
+      expect((await request(origin,tail,"/receiving/receipts",data,randomUUID())).status).toBe(401);
+    },true,undefined,true,true,true);
+  },30_000);
 });

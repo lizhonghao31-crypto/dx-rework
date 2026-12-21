@@ -187,14 +187,14 @@ const EXISTING_ACCEPTANCE_ROLE_MATRIX: readonly AcceptanceRoleExpectation[] = [
   {
     alias: "tail-supervisor",
     expectedRole: "tail_supervisor",
-    requiredCapabilities: ["process:configure", "work:assign"],
+    requiredCapabilities: ["receiving:create", "process:configure", "work:assign"],
     forbiddenCapabilities: ["sourcing:view", "sample:view_basic", "access:admin"],
     allowedModules: ["rework"],
     forbiddenModules: ["sourcing", "suppliers", "production", "samples"],
     probes: [accessRolesDeny, sourcingDeny, suppliersDeny, productionDashboardDeny, samplesDeny],
     ruleRefs: {
       ...approvedKeys("PERM-ROLE-TAIL-SUPERVISOR-001", [
-        "cap:process:configure:allow", "cap:work:assign:allow", "cap:sourcing:view:deny", "cap:sample:view_basic:deny", "cap:access:admin:deny",
+        "cap:receiving:create:allow", "cap:process:configure:allow", "cap:work:assign:allow", "cap:sourcing:view:deny", "cap:sample:view_basic:deny", "cap:access:admin:deny",
         "module:rework:allow", "module:sourcing:deny", "module:production:deny", "module:samples:deny",
         "http:sourcing-list", "http:production-dashboard", "http:sample-list",
       ]),

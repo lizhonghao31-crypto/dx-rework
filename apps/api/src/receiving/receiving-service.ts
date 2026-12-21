@@ -1,3 +1,4 @@
+import { firstDevelopmentActiveRole } from "../production-platform/first-development-settings.js";
 import type { C3GarmentReceiving } from "./c3-garment-receiving.js";
 import { RECEIVING_BOARD_FILTERS_SQL } from "./receiving-board-filters.js";
 import { compareDeliveryNotes, deliveryNoteBasisSql, isDeliveryNoteBasis, loadDeliveryNotes, readDeliveryNoteBasis } from "./receiving-delivery-note.js";
@@ -1834,6 +1835,12 @@ export class ReceivingService {
     input: NormalizedCreateReceivingInput,
     targetReceivingBatchId?: string,
   ): Promise<ReceivingReceipt> {
+    // The original unscoped path also needs a live role on a supervisor write.
+    if (actor.actorRoles.includes("tail_supervisor") && !actor.actorRoles.includes("root_superuser") &&
+      (!actor.authorizationCapabilities?.includes("receiving:create") || actor.authorizationCapability !== "receiving:create" ||
+       !await firstDevelopmentActiveRole(client, actor.actorId, "tail_supervisor", true))) {
+      throw new ApplicationError("FORBIDDEN", "当前收货岗位已变更，请刷新后重试", 403);
+    }
     const garment = await this.options.garmentReceiving?.admit(client, actor, input, targetReceivingBatchId ?? null);
     const receivingBatchId = targetReceivingBatchId ?? (await this.resolveReceivingBatch(
       client,
