@@ -132,6 +132,8 @@ export type BudgetSheet = {
   comparison?:BudgetQuoteComparison;
   outsourcingIeBasis?:{unitPrice:string|null;reason:string|null;rowId?:string};
   canAdoptQuotation?:boolean;
+  costSourceIssue?:string;
+  pendingCost?:string;
   linkedIeCorrection?:{sourcingCaseId:string;budgetVersion:number;orderVersion:number};
   metadata?:JourneyDocumentMetadata;
   versions?:number[];

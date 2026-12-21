@@ -1,3 +1,4 @@
+import {assertCostSource} from './budget-cost-source.js';
 import {washingPoPrice,isWashingBudgetRow} from '@dx-rework/contracts/digital-budget';
 import {budgetOrderSale,quotationPriceValid} from '@dx-rework/contracts/digital-quotation';
 import {randomUUID} from 'node:crypto';
@@ -9,7 +10,7 @@ import {businessNow} from '../acceptance-clock/business-time.js';
 import type {TrustedActorContext} from '../tools/repositories.js';
 import {DigitalProductionAccessPolicy,digitalForbidden} from './access-policy.js';
 import {washingOrderActive,washingPlans,washingHash,washingConflict,linkWashingBudgetFeeWithClient,type WashingDB} from './bulk-washing-repository.js';
-import {formalOrderQuantity,readBudgetQuoteComparison} from './quotation-budget-basis.js';
+import {readBudgetIeAdoption,assertFrozenBudgetSourcingCraftBasis,formalOrderQuantity,readBudgetQuoteComparison} from './quotation-budget-basis.js';
 
 /** The original budget publisher may append a washing-only immutable version.
  * No other budget field, adopted sourcing/contract or quote basis is changed. */
@@ -53,13 +54,24 @@ export class BudgetWashingFeeService{
    if(state.budgetVersion!==input.expectedVersion)washingConflict('预算已变化，费用未覆盖，请重新读取');
    const line=state.lines.find(row=>row.lineId===input.lineId);if(!line||line.version!==input.expectedWashingVersion)washingConflict('本PO洗水安排已变化，费用未覆盖');
    if(input.source.kind!=='existing'&&!state.canSupplement)digitalForbidden();
+   const current=(await db.query('SELECT * FROM digital_budget_documents WHERE production_order_id=$1 FOR UPDATE',[orderId])).rows[0];
+   const ie=await readBudgetIeAdoption(db,orderId,current);
+   if(current.document.rows.some((row:BudgetDocument['rows'][number])=>row.poPrices)){
+    const basis=await readBudgetQuoteComparison(db,orderId,current);
+    if(basis.pendingQuotationVersion||basis.state!=='within_limit')washingConflict('分 PO 的洗水费用已变化，请先核对当前报价');
+    await assertFrozenBudgetSourcingCraftBasis(db,orderId,basis.policy,true);
+   }
+   if(ie.required){
+    if(!ie.basis)washingConflict('原报价已变化，请先核对本单预算');
+    assertCostSource(current.document,state.comparison?.baseline);
+    await assertFrozenBudgetSourcingCraftBasis(db,orderId,'quote_v1',true);
+   }
    let version=input.expectedVersion,rowId:string;
    if(input.source.kind==='existing'){
     version=input.source.version;rowId=input.source.rowId;
     if(line!.fee.kind==='budget_row'&&line!.fee.version===version&&line!.fee.rowId===rowId)washingConflict('本PO已采用此预算费用行，无需重复关联');
    }
    else{
-    const current=(await db.query('SELECT * FROM digital_budget_documents WHERE production_order_id=$1 FOR UPDATE',[orderId])).rows[0];
     const document:BudgetDocument=BudgetDocumentSchema.parse(current.document),source=input.source;
     if(!quotationPriceValid(source.row.unitPrice)||source.row.unit!=='件'||source.row.consumption!=='1')
      washingConflict('洗水费须按件，每件用量 1，单价最多两位小数');
@@ -72,6 +84,7 @@ export class BudgetWashingFeeService{
     const row={...source.row,rowId,section:'外发工序' as const,category:'洗水'};
     const next=BudgetDocumentSchema.parse({...document,rows:source.kind==='adjust'?document.rows.map(old=>old.rowId===rowId?row:old):[...document.rows,row]});
     const comparison=await readBudgetQuoteComparison(db,orderId,{...current,document:next},true);
+    if(ie.required)assertCostSource(next,comparison.baseline);
     if(comparison.policy==='quote_v1'){
      const checked=comparison.confirmation?compareQuotationBudget(next,comparison.confirmation,await formalOrderQuantity(db,orderId)):comparison;
      if(checked.state!=='within_limit')washingConflict(checked.reason);

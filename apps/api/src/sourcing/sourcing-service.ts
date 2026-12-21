@@ -13,7 +13,7 @@ import {factorySettlements,reconcileFactory} from "./factory-settlement-service.
 import {factoryTransferLines,transferProductionFactory} from "./factory-transfer-service.js";
 import { syncBulkSourcing } from "../production-platform/bulk-preparation-service.js";
 import { memberCanWriteModule } from "../access/member-module-policy.js";
-import { validateBudgetSourcing, bindBudgetSourcing,readBudgetSourcing } from "../production-platform/budget-sourcing-adapter.js";
+import { assertAdoptedBudgetCurrent,validateBudgetSourcing, bindBudgetSourcing,readBudgetSourcing } from "../production-platform/budget-sourcing-adapter.js";
 import {assertBudgetCraftBasis,readBudgetIeAdoption,readLinkedIeBudgetCorrection} from '../production-platform/quotation-budget-basis.js';
 import { resolveDigitalChild } from "../production-platform/child-link-repository.js";
 import { writeSourcingPoStyleRevision } from "../production-platform/sourcing-po-style-revision.js";
@@ -1889,6 +1889,7 @@ export class SourcingService {
         if (source.status !== "pending_management_decision") {
           fail("该询价当前不在供应链总监调价选厂阶段", 409, "INVALID_STATE_TRANSITION");
         }
+        await assertAdoptedBudgetCurrent(client,sourcingCaseId);
         const sourceIeQuoteId = source.sourcing_ie_quote_id;
         const quoteUnitPrice = source.quote_unit_price;
         if (!sourceIeQuoteId || !quoteUnitPrice) {
@@ -2191,7 +2192,10 @@ export class SourcingService {
              AND source_case.deleted_at IS NULL`,
           [sourcingCaseId,approvalBasis.expectedDecisionId,review?.proposal?.deliveryDate??item.deliveryDate],
         );
-        if(input.decision === "approved") await this.assertValidOrderDates(client,sourcingCaseId);
+        if(input.decision === "approved"){
+          await this.assertValidOrderDates(client,sourcingCaseId);
+          await assertAdoptedBudgetCurrent(client,sourcingCaseId);
+        }
         const source = current.rows[0];
         if (!source) return fail("报价选厂询价不存在", 404, "NOT_FOUND");
         if (
