@@ -770,6 +770,33 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await expect(execution.complete(p.worker,p.sourceId,{taskId:p.paper.taskId,note:'TEST 尚未提交PLT',attachmentIds:[]},randomUUID())).rejects.toMatchObject({statusCode:409});
   expect((await tasks.read(p.worker,p.paper.taskId)).state).toBe('ready');
  });
+ it("S12 refreshes completed positioning for the supplemented paper and dispatches on that exact new evidence",async()=>{
+  const p=await prepare('印花'),published=await artifact(p);
+  const {sourceId,designer,worker}=p;
+  await execution.complete(worker,sourceId,{taskId:p.paper.taskId,note:'TEST 纸样',attachmentIds:[],artifactRef:{id:published.artifactSetId,version:published.version,scopeRef:'整款'}},randomUUID());
+  const original=await execution.read(f.root,sourceId);
+  const cut=original.tasks.find(t=>t.taskKind==='development_cutting')!;
+  const position=original.tasks.find(t=>t.taskKind==='development_positioning')!;
+  const confirm=async(taskId:string,artifactVersion:number)=>{
+   const attachmentId=await taskResult(f.db,execution,designer,sourceId,taskId,'定位图');
+   await technical.completePosition(designer,sourceId,{taskId,artifactSetId:published.artifactSetId,artifactVersion,attachmentIds:[attachmentId],note:'TEST 定位确认'},randomUUID());
+  };
+  await confirm(position.taskId,published.version);
+  const prior=original.technical!.artifacts.find(a=>a.status==='published')!;
+  const basis={kind:'尺寸',version:prior.version,artifactSetId:prior.artifactSetId};
+  const request=await technical.requestMissing(worker,sourceId,{...basis,taskId:cut.taskId,detail:'袖口'},randomUUID());
+  await technical.fillMissing(worker,sourceId,{...basis,taskId:request.taskId,name:'袖口',values:prior.body.baseSizeTable.sizes.map(()=>'12')},randomUUID());
+  await execution.complete(worker,sourceId,{taskId:cut.taskId,attachmentIds:[],note:'TEST 原裁板完成'},randomUUID());
+  const updated=await execution.read(designer,sourceId);
+  const renewed=updated.tasks.filter(t=>t.taskKind==='development_positioning'&&t.state==='ready');
+  expect(renewed).toHaveLength(1);expect(renewed[0]!.taskId).not.toBe(position.taskId);
+  const dispatch=updated.tasks.find(t=>t.taskKind==='development_craft_dispatch')!;
+  const submit={taskId:dispatch.taskId,note:'TEST 定位后发工艺',result:'通过' as const,craftExecution:'内部' as const,nextAssigneeId:null,sentDate:null,trackingNo:null};
+  await expect(execution.route(designer,sourceId,submit,randomUUID())).rejects.toMatchObject({statusCode:409});
+  await confirm(renewed[0]!.taskId,published.version+1);
+  await execution.route(designer,sourceId,submit,randomUUID());
+  expect((await execution.read(worker,sourceId)).tasks.filter(t=>t.taskKind==='development_printing'&&t.state==='ready')).toHaveLength(1);
+ });
  it('publishes real scopedPLT+usage+base sizes, forbids foreign files and releases cutting parallel to design positioning',async()=>{
   const p=await prepare('印花'),published=await artifact(p);
   const input={taskId:p.paper.taskId,note:'TEST actual paper complete',attachmentIds:[],artifactRef:{id:published.artifactSetId,version:published.version,scopeRef:'整款'}},key=randomUUID();

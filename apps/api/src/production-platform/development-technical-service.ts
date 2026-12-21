@@ -99,7 +99,7 @@ export class DevelopmentTechnicalService {
   const input=SaveTechnicalArtifactSchema.parse(raw);
   return this.command(actor,sourceId,'artifact',key,input,db=>this.task(db,actor,sourceId,input.taskId,['development_pattern','development_size_review']),async db=>{
    if((await missingLinks(db,sourceId,[input.taskId])).length)conflict('请从补缺任务追加资料，不能改写原成果');
-   return this.writeArtifact(db,actor,sourceId,input,false);
+   return this.writeArtifact(db,actor,sourceId,input);
   });
  }
  async requestMissing(actor:TrustedActorContext,sourceId:string,raw:unknown,key:string){
@@ -129,7 +129,7 @@ export class DevelopmentTechnicalService {
    }else body.pltAttachmentIds.push(...input.files);
    const next=SaveTechnicalArtifactSchema.parse({taskId:input.taskId,expectedDocumentVersion:sheet.version,
     expectedVersion:prior.inheritedFrom?0:prior.version,scopeRef:'整款',action:'publish',body});
-   const published=await this.writeArtifact(db,actor,sourceId,next,true);
+   const published=await this.writeArtifact(db,actor,sourceId,next);
    const ref={id:published.artifactSetId,version:published.version,scopeRef:'整款'};
    await db.query(`INSERT INTO digital_development_execution_facts(fact_id,source_id,task_id,kind,payload,actor_id)
     VALUES($1,$2,$3,'纸样完成',$4,$5)`,[randomUUID(),sourceId,input.taskId,JSON.stringify({taskId:input.taskId,artifactRef:ref,
@@ -141,7 +141,7 @@ export class DevelopmentTechnicalService {
    return {...published,cutId:origin.cutId};
   });
  }
- private async writeArtifact(db:PoolClient,actor:TrustedActorContext,sourceId:string,input:SaveTechnicalArtifact,missing:boolean){
+ private async writeArtifact(db:PoolClient,actor:TrustedActorContext,sourceId:string,input:SaveTechnicalArtifact){
    const task=await this.task(db,actor,sourceId,input.taskId,['development_pattern','development_size_review'],true);
    await this.scope(db,sourceId,input.scopeRef);
    const sheet=await this.forms().read(actor,sourceId,db,task.route_version);
@@ -167,7 +167,7 @@ export class DevelopmentTechnicalService {
    else await db.query('INSERT INTO digital_development_artifact_heads(artifact_set_id,source_id,round_number,scope_ref,current_version,published_version) VALUES($1,$2,$3,$4,$5,$6)',[artifactSetId,sourceId,task.route_version,input.scopeRef,version,input.action==='publish'?version:null]);
    await db.query(`INSERT INTO digital_development_artifact_versions(artifact_set_id,version,source_id,round_number,scope_ref,task_id,status,document_version,document_fingerprint,body,created_by,created_at)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,[artifactSetId,version,sourceId,task.route_version,input.scopeRef,input.taskId,input.action==='publish'?'published':'draft',sheet.version,technicalDocumentFingerprint(sheet.document!),JSON.stringify(input.body),actor.actorId,businessNow().toISOString()]);
-   if(!missing&&input.action==='publish')await this.ensurePositionForRound(db,actor,sourceId,task.route_version,task.route_instance_id,input.taskId);
+   if(input.action==='publish')await this.ensurePositionForRound(db,actor,sourceId,task.route_version,task.route_instance_id,input.taskId);
    return {artifactSetId,version,status:input.action==='publish'?'published':'draft'};
 
  }

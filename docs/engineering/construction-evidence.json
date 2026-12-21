@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "dc4c1f693ccea5db24659096645c1989333bbe9a",
-  "sourceFingerprint": "1ed9d146a1b8248f97a61251488bd252994bb63d2a6c4a4ee5cc1afb7f2682cf",
+  "sourceFingerprint": "73651b99b93a56ddb19dda39c7091ada908d9f4c372901b8a563f725abdc5c73",
   "risk": "full",
   "checks": [
     {
@@ -9,24 +9,48 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t S12\\ sends\\ a\\ missing\\|S12\\ attaches\\ an\\ additional --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s12/nativefinal.json",
-      "testedHead": "80cd10fdbb5b97115cd7e8f52c0f50293ca64f22",
-      "sourceFingerprint": "1ed9d146a1b8248f97a61251488bd252994bb63d2a6c4a4ee5cc1afb7f2682cf",
+      "testedHead": "1d0f8d21c87aaae6eca1931b51537c76dd41188d",
+      "sourceFingerprint": "73651b99b93a56ddb19dda39c7091ada908d9f4c372901b8a563f725abdc5c73",
       "cwd": "/tmp/dx3/s12/src",
-      "startedAt": "2026-12-21T23:23:50.246Z",
-      "endedAt": "2026-12-21T23:24:24.843Z",
+      "startedAt": "2026-12-21T23:46:09.491Z",
+      "endedAt": "2026-12-21T23:46:50.737Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 51,
       "log": "/tmp/dx3/s12/nativefinal.log",
-      "logSha256": "ef046ae685d29642cf2c8e5fd5b0951e232a25cccb0af88092a9b966066ef9e9",
+      "logSha256": "9b9b73ebdf58a6a8e7388fdbae7762e14b7f83b8ca8a25c7cc2f5437c425f828",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "de02d0039e34109176c969af7df8a50ac54147a5766cae8e9b51571418a2d234"
+          "sha256": "67929e0999baccd3615eef5c1f2cf47fb6836aeb30419efb772bedba5a305ca0"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium、PG16，裁板发起原 M 码补缺、原师傅单一待办和主管看板、补后版本与原任务恢复。第二单两次并发同一请求补 PLT，原上传、确认和原件同版读回。"
+    },
+    {
+      "id": "position",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-technical-postgres.test.ts -t S12\\ refreshes\\ completed --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s12/position.json",
+      "testedHead": "1d0f8d21c87aaae6eca1931b51537c76dd41188d",
+      "sourceFingerprint": "73651b99b93a56ddb19dda39c7091ada908d9f4c372901b8a563f725abdc5c73",
+      "cwd": "/tmp/dx3/s12/src",
+      "startedAt": "2026-12-21T23:45:47.678Z",
+      "endedAt": "2026-12-21T23:46:09.484Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 63,
+      "log": "/tmp/dx3/s12/position.log",
+      "logSha256": "5c23dd95bffe6604df50580b4cf1e7f1fc43291d274cb6f33f3f2e756018be0d",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "fe056a5b6292049f1aa7d192e791043e6c64bb0633d816f4131304eadb96b2be"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。旧定位已确认后补齐新技术版本，原裁板恢复，新定位只发一次，旧定位不得发工艺，新定位完成后原工艺师傅可办。"
     }
   ],
   "rules": [
@@ -43,7 +67,7 @@
         "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
       "initialization": "合成资料、真实原任务和签名岗位、隔离 PG16、私有测试存储及 Chromium。先复现原裁板页无补缺操作。",
-      "expectation": "重复请求不重派、旧页及非本岗拒绝，补缺不改变用量、工资和业务轮次。原裁板采用补后尺寸和原 PLT。",
+      "expectation": "重复请求不重派、旧页及非本岗拒绝，补缺不改变用量、工资和业务轮次。原裁板采用补后尺寸和原 PLT。补后同样复核已完成的旧定位依据。",
       "dateAndPermission": "不替换派工或解除质量限制，原工序既有时效与工资保持，补缺不走新轮或补做。",
       "writes": [
         "apps/api/src/production-platform/development-cutting-basis.ts",
@@ -58,13 +82,16 @@
         "apps/web/src/development-submitted-uploads.ts",
         "apps/web/src/development-technical-workspace.tsx",
         "apps/web/src/digital-development-execution-panel.tsx",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/integration/development-technical-postgres.test.ts"
       ],
       "checks": [
-        "nativefinal"
+        "nativefinal",
+        "position"
       ],
       "newTests": [
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/integration/development-technical-postgres.test.ts"
       ]
     }
   ]
