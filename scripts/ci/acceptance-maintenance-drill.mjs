@@ -247,14 +247,19 @@ try {
  // Fixed fixture clock: order today, PO one natural month later. This drill validates privileges/idempotency.
  const service=new DigitalProductionIdentityService(appDb,true,undefined,()=>new Date('2026-10-03T00:00:00Z')),budget=new DigitalBudgetService(appDb,true);
  const order=await service.createOrder(actor,{customerCode:'PD',productGroup:'男装',designStyleNo:'TEST-MIGRATION',temporaryStyleNo:'TEST-MIGRATION',orderDate:'2026-10-03',lines:[{color:'黑',sizes:[{size:'M',quantity:10}],deliveryDate:'2026-11-03'}]},randomUUID());
- const document={fabricType:'针织',productCategory:'套装',monthSeries:'',date:'2026-10-03',currency:'人民币',rows:[],freight:'0.3',cm:'8.3',salePrice:'48',outsourcingScope:'裁、车、烫、包装',outsourcingUnitPrice:'8.3',imageAttachmentIds:[]};
+ const document={fabricType:'针织',productCategory:'套装',monthSeries:'',date:'2026-10-03',currency:'人民币',rows:[],freight:'0.3',cm:'8.3',salePrice:'',outsourcingScope:'裁、车、烫、包装',outsourcingUnitPrice:'8.3',imageAttachmentIds:[]};
  const quotation=new DigitalQuotationService(appDb,true),resource={kind:'order',id:order.productionOrderId},rowId=randomUUID();
  let quote=await quotation.save(actor,resource,{expectedVersion:0,document:{...document,imageAttachmentIds:[],rows:[{rowId,section:'主料',category:'TEST',name:'TEST material',specification:'TEST',unit:'件',supplier:'TEST',consumption:'',unitPrice:'1'}]},assignments:[{rowId,technicalAssigneeId:actorId,priceAssigneeId:actorId,priceRole:'sample_designer'}]},randomUUID());
  quote=await quotation.fillRow(actor,resource,rowId,{expectedVersion:quote.version,consumption:'1'},randomUUID());
  await quotation.confirm(actor,resource,{expectedVersion:quote.version,customerCode:'PD',customerConfirmedTotal:'50',amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'excludes_tax',sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',evidenceNote:'TEST isolated maintenance customer confirmation',confirmedAt:'2026-01-01T00:00:00Z'},randomUUID());
+ // The confirmed net price is authoritative. Reject stale manual input, then exercise the original save and replay.
+ await assert.rejects(()=>budget.save(actor,order.productionOrderId,{expectedVersion:1,document:{...document,salePrice:'48'}},randomUUID()),
+  error=>error.statusCode===409&&error.code==='BUDGET_CONFLICT'&&error.message.includes('销售单价'));
  const key=randomUUID();assert.equal((await budget.save(actor,order.productionOrderId,{expectedVersion:1,document},key)).version,2);
  assert.equal((await budget.save(actor,order.productionOrderId,{expectedVersion:1,document},key)).version,2);
- assert.equal((await budget.read(actor,order.productionOrderId)).document.cm,'8.3');
+ const saved=(await budget.read(actor,order.productionOrderId)).document;
+ assert.equal(saved.cm,'8.3');
+ assert.equal(saved.salePrice,'50');
  await assert.rejects(()=>budget.save(actor,order.productionOrderId,{expectedVersion:1,document:{...document,cm:'9'}},key),e=>e.statusCode===409);
  report(`low-privilege app read ${tables.length} new tables; budget create/save/read/idempotency/conflict; identity INSERT without USAGE`);
  const runtime=join(scratch,'runtime');mkdirSync(join(runtime,'shared'),{recursive:true});
@@ -289,7 +294,9 @@ DX_REWORK_RESTORE_DRILL=true DX_REWORK_RESTORE_CONFIRM=RESTORE_TO_ISOLATED_DRILL
  try {
   assert.deepEqual((await restoredDb.query('SELECT version,checksum,applied_at::text AS applied_at FROM schema_migrations ORDER BY version')).rows,after);
   assert.equal((await restoredDb.query('SELECT display_name FROM app_users WHERE id=$1',[sentinel])).rows[0].display_name,'TEST retained migration fixture');
-  assert.equal((await restoredDb.query('SELECT document FROM digital_budget_documents WHERE production_order_id=$1',[order.productionOrderId])).rows[0].document.cm,'8.3');
+  const restoredBudget=(await restoredDb.query('SELECT document FROM digital_budget_documents WHERE production_order_id=$1',[order.productionOrderId])).rows[0].document;
+  assert.equal(restoredBudget.cm,'8.3');
+  assert.equal(restoredBudget.salePrice,'50');
  }finally{await restoredDb.end();}
  report('USAGE-only backup failure reproduced; SELECT-only backup and official isolated restore passed, history and business data retained');
  // Also cover every reviewed migration, including IDENTITY columns added to

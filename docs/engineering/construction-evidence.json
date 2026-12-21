@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "6f619b82a5047d509654d31d72dff2c59006b661",
-  "sourceFingerprint": "080c27cf397b67f8405af1cc56c241dd06fce9e7b2069b899cd425c385f47cb9",
+  "sourceFingerprint": "b7c92136de543e29339a3804c4184980ade783bcfc87715da6136f3a8651c684",
   "risk": "full",
   "checks": [
     {
@@ -9,7 +9,7 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-board-native-browser-postgres.test.ts -t loads\\ only\\ the\\ selected\\ cut\\ factory --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/tailrc/v/factory.json",
-      "testedHead": "e4362675b8c0a52a4754dab360065f9dc55daf19",
+      "testedHead": "6c624331e709df59a46d28343637ec1f17f4b820",
       "sourceFingerprint": "080c27cf397b67f8405af1cc56c241dd06fce9e7b2069b899cd425c385f47cb9",
       "cwd": "/tmp/dx-rc-v",
       "startedAt": "2026-12-21T14:27:05.537Z",
@@ -26,14 +26,29 @@
           "sha256": "3b07d9f4c1c3dbfa58a093e0d40fbc7f03b61c8fc5c402e073967c044c133d75"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。独立 Chromium 和 PG16 从原订单回货搜裁单读取工厂，收货 4 件，质检同一笔，未传裁单被拒。首轮另验的 67 项保留原版记录。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。独立 Chromium 和 PG16 从原订单回货搜裁单读取工厂，收货 4 件，质检同一笔，未传裁单被拒。首轮另验的 67 项保留原版记录。",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "scripts/deploy",
+        "scripts/migration-lib.mjs",
+        "scripts/test-resource-contract.mjs",
+        "scripts/test-execution-config.mjs",
+        "scripts/test-database-safety.mjs",
+        "tests",
+        "vitest.config.ts",
+        "vitest.business-chain.config.ts",
+        "package-lock.json",
+        "package.json"
+      ],
+      "inputFingerprint": "32f986b6f616aaef1e957d01298aa265d71a4f5cd88927066964dde7749d174d"
     },
     {
       "id": "closure",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-closure-postgres.test.ts -t auto-links\\ shipped\\ receipts\\|keeps\\ shipped\\ distinct\\ from\\ received --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/tailrc/v/closure.json",
-      "testedHead": "e4362675b8c0a52a4754dab360065f9dc55daf19",
+      "testedHead": "6c624331e709df59a46d28343637ec1f17f4b820",
       "sourceFingerprint": "080c27cf397b67f8405af1cc56c241dd06fce9e7b2069b899cd425c385f47cb9",
       "cwd": "/tmp/dx-rc-v",
       "startedAt": "2026-12-21T14:27:53.243Z",
@@ -50,13 +65,52 @@
           "sha256": "c6f9c9ffdebf9c306f08ae5ea61f4baa2183a5d965076577848589795c147f74"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原仓管、无权岗位与生产关联，选定裁单和发回原规则。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原仓管、无权岗位与生产关联，选定裁单和发回原规则。",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "scripts/deploy",
+        "scripts/migration-lib.mjs",
+        "scripts/test-resource-contract.mjs",
+        "scripts/test-execution-config.mjs",
+        "scripts/test-database-safety.mjs",
+        "tests",
+        "vitest.config.ts",
+        "vitest.business-chain.config.ts",
+        "package-lock.json",
+        "package.json"
+      ],
+      "inputFingerprint": "32f986b6f616aaef1e957d01298aa265d71a4f5cd88927066964dde7749d174d"
+    },
+    {
+      "id": "price",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --root /tmp/dx-receipt-1282-verify price.test.mjs --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/tailrc/v/price.json",
+      "testedHead": "6c624331e709df59a46d28343637ec1f17f4b820",
+      "sourceFingerprint": "b7c92136de543e29339a3804c4184980ade783bcfc87715da6136f3a8651c684",
+      "cwd": "/tmp/dx-rc-v",
+      "startedAt": "2026-12-21T14:50:51.679Z",
+      "endedAt": "2026-12-21T14:50:57.290Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/workspace/tailrc/v/price.log",
+      "logSha256": "a519dc8ebce498f8c8361db6a32c78f6f2c2983d987004320713a46fbb5cef84",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "2e8a81a65cdc5dfdc24e21c3de780e963cfee55b304afeb2934a23393964dc87"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。外部定向 Vitest + 独立 PG16，提取并实际执行原升级演练中建单、报价、客户确认和预算段。旧价 48 被拒，留空后联动 50，重复与冲突按原要求。完整 PG13/15/16 恢复留给 Full。"
     }
   ],
   "rules": [
     {
       "rule": "只增加尾部主管登记订单回货的权限，在原 PO 逐笔收货，同一授权贯穿展示、提交和实际收货关联。",
-      "source": "钟浩在 Work 确认尾部主管有仓管的收货权限，并批准先 Main 后同步独立新版，按正式 PR 门禁推进。本 PR 仅适配独立新版，保留仓库作业和登录边界。",
+      "source": "钟浩在 Work 确认尾部主管有仓管的收货权限，并批准先 Main 后同步独立新版，按正式 PR 门禁推进。本 PR 仅适配独立新版，保留仓库作业和登录边界。 同一 PR 仅修正自动升级演练中过期的预算样本，保留全部原断言和正式校验。",
       "reads": [
         "apps/web/src/landing-target.ts",
         "apps/web/src/receiving-page.tsx",
@@ -67,7 +121,9 @@
         "packages/contracts/src/warehouse-access.ts",
         "apps/api/migrations/0245_warehouse_receipt_dispatch.sql",
         "apps/web/src/production-closure-ui.tsx",
-        "apps/api/src/sourcing/production-closure-routes.ts"
+        "apps/api/src/sourcing/production-closure-routes.ts",
+        "apps/api/src/production-platform/budget-service.ts",
+        "apps/api/src/production-platform/quotation-service.ts"
       ],
       "oldTests": [
         "tests/integration/receiving-postgres.test.ts",
@@ -88,6 +144,7 @@
         "apps/web/src/acceptance-matrix.ts",
         "apps/web/src/receiving-board-read.ts",
         "packages/contracts/src/receiving-access.ts",
+        "scripts/ci/acceptance-maintenance-drill.mjs",
         "scripts/deploy/acceptance-migration-requirements.json",
         "scripts/deploy/main-maintenance-plans.json",
         "scripts/deploy/update-recovery244.sh",
@@ -107,7 +164,8 @@
       ],
       "checks": [
         "factory",
-        "closure"
+        "closure",
+        "price"
       ],
       "newTests": [
         "tests/integration/receiving-board-native-browser-postgres.test.ts",
