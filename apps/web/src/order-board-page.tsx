@@ -1,7 +1,7 @@
 import { C3GarmentQualityPanel } from "./c3-garment-quality-panel.js";
 import { C3PendingReceivingBoard } from "./c3-pending-receiving-board.js";
 import { ReceivingDeliveryNoteField } from "./receiving-delivery-note-field.js";
-import { hasReceivingPackingRole, hasWarehouseReceivingRole, deliveryNoteBasisLabels, type DeliveryNoteBasis, type ReceivingDeliveryNote } from "@dx-rework/contracts";
+import { hasReceivingPackingRole, hasOrderReceivingRole, deliveryNoteBasisLabels, type DeliveryNoteBasis, type ReceivingDeliveryNote } from "@dx-rework/contracts";
 import { moduleCanWrite } from "./member-module-policy.js";
 import { NavigationIcon } from "./navigation-icons.js";
 import { formatBusinessDecimal } from "@dx-rework/contracts/business-display";
@@ -314,12 +314,12 @@ function OrderBoardOriginal() {
         const isRoot = session.user.isRoot === true;
         const roles = session.user.businessRoles ?? [];
         const capabilities = session.user.capabilities;
-        const warehouseReceiver = hasWarehouseReceivingRole(roles)
+        const orderReceiver = hasOrderReceivingRole(roles)
           && capabilities.includes("receiving:create");
         const qualityControl = roles.includes("quality_control")
           && capabilities.includes("rework:initiate");
-        setCanReceive(isRoot || warehouseReceiver);
-        if (isRoot || warehouseReceiver) {
+        setCanReceive(isRoot || orderReceiver);
+        if (isRoot || orderReceiver) {
           void fetch(apiUrl("receiving/pending?page=1"), {credentials:"include"})
             .then(response=>{if(active && response.ok)setCanSeePending(true);})
             .catch(()=>undefined);

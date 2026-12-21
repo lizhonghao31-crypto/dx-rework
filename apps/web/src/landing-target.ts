@@ -1,4 +1,4 @@
-import { hasReceivingPackingRole, WAREHOUSE_RECEIVING_ROLES, type FrontlineTaskKind } from "@dx-rework/contracts";
+import { hasReceivingPackingRole, ORDER_RECEIVING_ROLES, type FrontlineTaskKind } from "@dx-rework/contracts";
 import { canAccessFinance } from "./finance-access.js";
 import type { AuthorizedUser, PageAccessRequirement } from "./auth.js";
 
@@ -19,7 +19,7 @@ const FRONTLINE_TASK_ENTRIES = [
     requirements: ["worker", "tail_inspector"].map(requiredRole => ({ requiredRole, requiredCapability: "tail_inspection:report" })) },
 ] as const;
 
-export const receivingPageRequirements = WAREHOUSE_RECEIVING_ROLES.map(requiredRole => ({ requiredRole, requiredCapability: "receiving:create" }));
+export const receivingPageRequirements = ORDER_RECEIVING_ROLES.map(requiredRole => ({ requiredRole, requiredCapability: "receiving:create" }));
 export const frontlinePageRequirements = [...receivingPageRequirements, ...FRONTLINE_TASK_ENTRIES.flatMap(({ requirements }) => [...requirements])];
 
 export function frontlineTaskKind(search: string): FrontlineTaskKind | null {
