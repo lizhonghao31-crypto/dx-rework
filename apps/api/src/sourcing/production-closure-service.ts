@@ -1,7 +1,7 @@
 import {pendingReceivingForAuthorizedOrders} from '../receiving/pending-receiving-original-allocation.js';
 import type {TodoSelection,TodoSelectionKey} from '../todos/selection.js';
 import {todoContentToken} from '../todos/content-reads.js';
-import { hasWarehouseReceivingRole } from "@dx-rework/contracts";
+import { hasOrderReceivingRole, hasWarehouseReceivingRole } from "@dx-rework/contracts";
 import { productionNotExcluded, productionMerchandiserId } from "./production-visibility.js";
 
 import { randomUUID } from "node:crypto";
@@ -34,6 +34,9 @@ export function productionRiskKind(state:string):"behind"|"high_risk"|"stale"|nu
 export class ProductionClosureService {
  constructor(private readonly database:Pool,private readonly root?:Pick<RootAuthority,"isRootUser">,private readonly clock?:()=>Date,private readonly events=new OperationEventRepository()) {}
  private async rootActor(actor:TrustedActorContext) {return isRootActor(actor)||await this.root?.isRootUser(actor.actorId)===true;}
+ private assertReceiptLink(actor:TrustedActorContext){
+  if(!isRootActor(actor)&&!(hasOrderReceivingRole(actor.actorRoles)&&caps(actor).includes("receiving:create")))fail("没有关联实际收货的权限");
+ }
  private warehouse(actor:TrustedActorContext){return isRootActor(actor)||(hasWarehouseReceivingRole(actor.actorRoles)&&caps(actor).includes("receiving:create"));}
  async pilots(actor:TrustedActorContext){
   if(!await this.rootActor(actor))fail("仅超级用户可设置生产风险提醒");
@@ -140,12 +143,12 @@ export class ProductionClosureService {
  // Only called after native admission locks the original cutting order,
  // confirms its outstanding balance and links the same PO in this transaction.
  async linkWarehouseReceipt(client:PoolClient,actor:TrustedActorContext,input:{productionOrderId:string;factoryDecisionId:string|null;receiptId:string;operationEventId:string}){
-  if(!this.warehouse(actor))fail("仅仓管可关联实际收货");
+  this.assertReceiptLink(actor);
   await client.query(`INSERT INTO sourcing_production_receipt_links(receipt_id,production_order_id,operation_event_id,factory_decision_id)
     VALUES($1,$2,$3,$4)`,[input.receiptId,input.productionOrderId,input.operationEventId,input.factoryDecisionId]);
  }
  async linkReceiptByCuttingOrder(client:PoolClient,actor:TrustedActorContext,input:{cuttingOrderId:string;receiptId:string;styleNo:string;operationEventId:string;receivedAt:string;productionOrderId?:string;factoryDecisionId?:string|null}) {
-  if(!this.warehouse(actor))fail("仅仓管可关联实际收货");
+  this.assertReceiptLink(actor);
   const matched=await client.query<{production_order_id:string;factory_decision_id:string|null;sourcing_line_position:number}>(`SELECT production.production_order_id,production.factory_decision_id,cutting.sourcing_line_position
    FROM cutting_orders cutting JOIN sourcing_production_factory_orders production ON production.sourcing_case_id=cutting.sourcing_case_id
    JOIN sourcing_production_shipments shipment ON shipment.production_order_id=production.production_order_id AND shipment.factory_decision_id IS NOT DISTINCT FROM production.factory_decision_id
@@ -160,7 +163,7 @@ export class ProductionClosureService {
   return match.production_order_id;
  }
  async linkReceipt(client:PoolClient,actor:TrustedActorContext,input:{productionOrderId:string;factoryDecisionId?:string|null;receiptId:string;styleNo:string;operationEventId:string;receivedAt:string;sourcePosition?:number}){
-  if(!this.warehouse(actor))fail("仅仓管可关联实际收货");
+  this.assertReceiptLink(actor);
   if(!z.string().uuid().safeParse(input.productionOrderId).success)fail("生产订单编号无效",400);
   const result=await client.query<{style_matches:boolean;shipped_on:string}>(`SELECT EXISTS(SELECT 1 FROM sourcing_style_aliases alias WHERE alias.sourcing_case_id=production.sourcing_case_id AND alias.position=COALESCE($3,1) AND upper(btrim(alias.style_no))=upper(btrim($2))) AS style_matches,shipment.shipped_on::text
    FROM sourcing_production_shipments shipment JOIN sourcing_production_factory_orders production ON production.production_order_id=shipment.production_order_id AND production.factory_decision_id IS NOT DISTINCT FROM shipment.factory_decision_id

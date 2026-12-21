@@ -408,7 +408,7 @@ def prepare():
 public = P("public")
 own(public, True)
 own(public / "assets", True)
-if act in ("check", "stage", "apply", "before-page"):
+if act in ("check", "stage", "apply", "before-page", "plan-receipt"):
     current()
 if act in ("snapshot", "migrate", "rollback-db", "check-writes"):
     assert re.fullmatch(r"\.update244-[\w-]+", b)
@@ -447,10 +447,18 @@ elif act in ("apply", "publish", "restore"):
         current()
 elif act == "web":
     webproof()
-elif act not in ("check", "before-page"):
+elif act not in ("check", "before-page", "plan-receipt"):
     sys.exit(64)
 
-if act in ("check", "before-page"):
+if act in ("check", "before-page", "plan-receipt"):
+    if act == "plan-receipt":
+        assert re.fullmatch(r"\.update244-[\w-]+", b)
+        old_rows = history(S)
+        assert old_rows[-1]["version"] == "0246_po_customer_delivery_date"
+        assert history(P(b) / "next") == old_rows + [{
+            "version": "0247_tail_supervisor_order_receiving",
+            "checksum": "7de94b8994716db792c5f8a8fb1098b6e48e063637d21e4896dc7a060e5c4b3b",
+        }]
     report = sp.check_output(["./ops", "verify"], timeout=30).strip()
     match = re.fullmatch(report_pattern(history(S)), report)
     if not match:
@@ -458,6 +466,17 @@ if act in ("check", "before-page"):
     js = r"""
 const fs=require("fs"),a=require("assert/strict"),{Client}=require("./site244/node_modules/pg")
 const c=new Client({host:"127.0.0.1",port:55434,user:"acc244_app",database:"dx_rework_acceptance_recovery244",password:fs.readFileSync("state/app","utf8").trim(),options:"-c default_transaction_read_only=on -c statement_timeout=5000"})
+// Predict only the one direct role grant. Do not normalize actual authorizations after startup.
+async function projectReceipt(rows,c){
+ for(const row of rows){
+   if(!row.businessRoles.includes("tail_supervisor") || row.capabilities.includes("receiving:create"))continue
+   row.capabilities.push("receiving:create");row.capabilities.sort()
+   const policy=await c.query("SELECT member_module_capability_allowed($1::uuid,'receiving:create') AS allowed",[row.user_id])
+   if(policy.rows[0].allowed){
+     row.effectiveWriteCapabilities.push("receiving:create");row.effectiveWriteCapabilities.sort()
+   }
+ }
+}
 async function verifyUsers(rows,required,corp,store,c){
  const users=new Set()
  for(const row of rows){
@@ -505,14 +524,16 @@ async function verifyUsers(rows,required,corp,store,c){
  const grants=(await c.query(`SELECT delegation_id,grantor_user_id,grantee_user_id,capability,scope_type,
    scope_id,valid_from,valid_until, valid_from<=CURRENT_TIMESTAMP AND valid_until>CURRENT_TIMESTAMP AS effective
    FROM delegated_authorizations WHERE revoked_at IS NULL ORDER BY delegation_id`)).rows
+ const original=hash(JSON.stringify([rows,grants]))
+ if(process.argv[2]==="plan-receipt")await projectReceipt(rows,c)
  await c.query("COMMIT")
  const count=rows.filter(row=>row.active && row.employed).length
- console.log(q.rows[0].oid,count,hash(JSON.stringify([rows,grants])))
+ console.log(q.rows[0].oid,count,hash(JSON.stringify([rows,grants])),original)
 })().catch(()=>process.exitCode=1).finally(()=>c.end())
 """
     try:
-        oid, count, identities = sp.check_output(
-            [node, "-"], input=js.encode(), timeout=30
+        oid, count, identities, original = sp.check_output(
+            [node, "-", act], input=js.encode(), timeout=30
         ).split()
     except (sp.SubprocessError, ValueError):
         sys.exit("STOP database, UAT identity or authorization check")
@@ -525,7 +546,13 @@ async function verifyUsers(rows,required,corp,store,c){
         (os.stat(f).st_dev, os.stat(f).st_ino)
         for f in ["state", "state/attachments", "pgdata"]
     ]
-    print(count.decode(), history(S)[-1]["version"], h(oid + ident + identities + repr(ids + [h(P(f).read_bytes()) for f in cfg]).encode()))
+    config = repr(ids + [h(P(f).read_bytes()) for f in cfg]).encode()
+    assert re.fullmatch(rb"[0-9a-f]{64}", original)
+    assert act == "plan-receipt" or original == identities
+    result = [count.decode(), history(S)[-1]["version"], h(oid + ident + original + config)]
+    if act == "plan-receipt":
+        result.append(h(oid + ident + identities + config))
+    print(*result)
 PY
 )
  runuser -u dxacceptance -- env -i PATH="$PATH" /usr/bin/python3 -IBS -c "$worker" "$1" "$2" "$bak" "$R" "$A" "$B" "$build" "$stamp" "$3" "$next_hash" "$source_hash" 7<&- 8>&- 9>&-
@@ -626,10 +653,20 @@ recover(){
 }
 trap recover EXIT
 trap 'exit 130' HUP INT TERM
+next_proof=
+plan_receipt(){
+ local predicted
+ if [[ $old_schema == 0246_po_customer_delivery_date && $target_schema == 0247_tail_supervisor_order_receiving ]];then
+  predicted=$(work plan-receipt "$A" "$old") || return 1
+  [[ ${predicted% *} == "$proof" && ${predicted##* } =~ ^[0-9a-f]{64}$ ]] || return 1
+  next_proof="${proof% *} ${predicted##* }"
+ fi
+}
 same_site(){
- local observed
+ local observed expected=$proof
+ if [[ $schema != "$old_schema" && -n ${next_proof:-} ]];then expected=$next_proof;fi
  observed=$(work "$@") || return 1
- [[ $observed == "${proof/ $old_schema / $schema }" ]] || { echo 'STOP site, UAT identity or authorization changed' >&2; return 1; }
+ [[ $observed == "${expected/ $old_schema / $schema }" ]] || { echo 'STOP site, UAT identity or authorization changed' >&2; return 1; }
 }
 phase=preflight-service
 service_ok
@@ -658,7 +695,7 @@ if [[ $mode == install ]];then
  # Only upgrade a known deployed entry. Retain its exact backup.
  prior=$(sha256sum "$entry"|cut -d' ' -f1)
  if cmp -s "$0" "$entry";then echo 'ALREADY INSTALLED dx-acceptance-244';exit 0;fi
- [[ $prior == 265d7a2fb6cbd4c8b553c93b41935b0ade25d9566cd9eaaed8b0c334846c66fd || $prior == 9820c1c4d2f6c88356b40828a3ee984f11a0111ffaf72959c0601f9a90858b2b || $prior == 190348c78f7a49fa4a5ee23dc97cd97ec099ffc7936be1cbd093750a39056812 ]]
+ [[ $prior == 80572ab1f8b121681b66dce39d4ede86c203d2a6ec46edc3a487ef1dc2e24ad2 || $prior == 265d7a2fb6cbd4c8b553c93b41935b0ade25d9566cd9eaaed8b0c334846c66fd || $prior == 9820c1c4d2f6c88356b40828a3ee984f11a0111ffaf72959c0601f9a90858b2b || $prior == 190348c78f7a49fa4a5ee23dc97cd97ec099ffc7936be1cbd093750a39056812 ]]
  if [[ ! -e $store/$prior.entry ]];then cp -p "$entry" "$store/$prior.entry";fi
  [[ $(sha256sum "$store/$prior.entry" | cut -d" " -f1) == "$prior" ]]
  same_site check "$A" "$old"
@@ -730,6 +767,7 @@ read -r bak next_hash upgrade target_schema <<<"$result"
 [[ $upgrade =~ ^[01]$ && $target_schema =~ ^[0-9]{4}_[a-z0-9_]+$ ]]
 pin
 online "$A" "$old"
+plan_receipt
 same_site check "$A" "$old"
 echo "BACKUP $R/$bak/prior"
 if ((upgrade));then

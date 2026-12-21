@@ -1,3 +1,4 @@
+import {garmentQuality} from "../../apps/api/src/production-platform/garment-quality.js";
 import {ReworkInitiationService} from "../../apps/api/src/rework/service.js";
 import {afterAll,beforeAll,describe,expect,it,vi} from "vitest";
 import {createHash,randomUUID} from "node:crypto";
@@ -143,7 +144,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect((await page.request.get(base+"/api/auth/me")).status()).toBe(200);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);await page.screenshot({path:join(evidence,"native-warehouse-1440.png"),fullPage:true});
   }finally{await context.close();}
  });
- const receivePending=async(shipped:boolean)=>{
+ const receivePending=async(shipped:boolean,role="warehouse")=>{
   const o=await f.bulkReady('无'),factory=new FactoryFlowService(f.db),reporting=new ProductionReportingService(f.db),warehouse=f.people.warehouse!;
   const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[o.caseId])).rows[0].cutting_order_id;
   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
@@ -156,7 +157,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await reporting.execute(f.root,productionId,'complete',{businessDate:day,confirmed:true},randomUUID());
   await reporting.execute(f.root,productionId,'ship',{businessDate:day,confirmed:true},randomUUID());
   }
-  const {context,page}=await open(0,'warehouse');
+  const {context,page}=await open(0,role);
   try{
    await context.route('https://private.example.test/**',async route=>{
     const request=route.request();
@@ -192,7 +193,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(repeatResult.request().postDataJSON()).toMatchObject({cuttingOrderId:cut,productionOrderId:productionId,factoryDecisionId:null,actualQuantity:3,receivingBatchId:(await response.json()).receivingBatchId});
    await page.getByRole('link',{name:'返回待收货',exact:true}).click();
    await row.getByText('10 件 / 7 件 / 3 件',{exact:true}).waitFor();
-   await page.screenshot({path:join(evidence,shipped?'native-pending-receipt-1165.png':'warehouse-direct-receipt.png'),fullPage:true});
+   await page.screenshot({path:join(evidence,role==="tail-supervisor"?"tail-receipt.png":shipped?'native-pending-receipt-1165.png':'warehouse-direct-receipt.png'),fullPage:true});
    await page.setViewportSize({width:390,height:1003});
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
    expect(await row.getByRole('link',{name:'收货',exact:true}).count()).toBe(1);
@@ -200,8 +201,17 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      (SELECT count(*)::int FROM sourcing_production_shipments WHERE production_order_id=$1) shipments,
      (SELECT count(*)::int FROM sourcing_production_receipt_links WHERE production_order_id=$1) receipts`,[productionId]);
    expect(facts.rows[0]).toEqual({shipments:shipped?1:0,receipts:2});
+   if(role==="tail-supervisor"){
+    const rows=await f.db.query(`SELECT r.receipt_id,r.received_by,r.actual_quantity,e.actor_roles
+      FROM sourcing_production_receipt_links l JOIN receiving_receipts r USING(receipt_id)
+      JOIN operation_events e ON e.event_id=r.operation_event_id WHERE l.production_order_id=$1 ORDER BY r.actual_quantity DESC`,[productionId]);
+    expect(rows.rows.map(r=>[r.received_by,r.actual_quantity,r.actor_roles])).toEqual([4,3].map(n=>[f.people[role]!.actorId,n,["tail_supervisor"]]));
+    expect((await garmentQuality(f.db,o.id)).map(r=>[r.receiptId,r.quantity]).sort()).toEqual(rows.rows.map(r=>[r.receipt_id,r.actual_quantity]).sort());
+    expect(await page.locator(".order-board-root-actions").count()).toBe(0);
+   }
   }finally{await context.close();}
  };
+ it("receives as the tail supervisor under the original PO and hands both lots to quality",()=>receivePending(false,"tail-supervisor"));
  it('opens the actual pending factory scope and receives against the pinned original picking identity as warehouse',()=>receivePending(true));
  it('receives two warehouse lots without a factory shipment or completion record',()=>receivePending(false));
  it('records explicit receipt allocations in the original warehouse packing dialog and restores them for Root review at desktop and narrow widths',async()=>{
