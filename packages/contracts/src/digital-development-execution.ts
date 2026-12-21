@@ -76,3 +76,14 @@ export const ReopenDevelopmentMaterialsSchema=z.object({taskId:z.string().uuid()
 export type ReopenDevelopmentMaterials=z.infer<typeof ReopenDevelopmentMaterialsSchema>;
 
 export const DevelopmentMaterialReopenReceiptSchema=z.object({taskId:z.string().uuid(),roundNumber:z.number().int().positive()}).strict();
+
+/** Scope of a historical read only. A live quality stop is released solely by
+ * a decision on that report, never by changing the round or a material row. */
+export function developmentFabricReportScope(report:{scope?:{roundNumber?:number}|null;materialIds?:string[]},round:number,
+ materialIds:ReadonlySet<string>,inheritedRound?:number){
+ const recorded=report.scope?.roundNumber;
+ if(!recorded||!Number.isSafeInteger(recorded)||recorded<=0)return 'unknown';
+ if(recorded===round)return 'own';
+ if(recorded===inheritedRound&&recorded<round&&report.materialIds?.some(id=>materialIds.has(id)))return 'inherited';
+ return 'outside';
+}

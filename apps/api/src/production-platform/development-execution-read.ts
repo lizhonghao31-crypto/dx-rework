@@ -1,3 +1,4 @@
+import {completedCuttingBasis} from './development-cutting-basis.js';
 import {developmentCraftCompletionBasis,developmentPricedCraftKind} from './development-craft-completion-basis.js';
 import {boardOnlyContinuity,continuingNativeCraftTasks} from './development-board-craft-continuity.js';
 import type {PoolClient} from "pg";
@@ -76,6 +77,7 @@ export interface DevelopmentExecutionSnapshot{
   activeCraftTaskIds?:string[];
   inheritedCraftTaskIds?:string[];
   activeBoardTaskIds?:string[];
+  cuttingBasis?:Awaited<ReturnType<typeof completedCuttingBasis>>;
   activeBoardTailTaskIds?:string[];
   craftCompletionBlocks?:Array<{taskId:string;reason:string}>;
   shippingDisplay?:DevelopmentShippingDisplay;
@@ -174,9 +176,12 @@ export async function readDevelopmentExecutionSnapshot(
     }
     const activeCraftTaskIds=tasks.filter(task=>activeCraft.has(task.taskId)).map(task=>task.taskId);
     const {activeBoardTaskIds,activeBoardTailTaskIds}=await activeOriginalBoardTasks(db,sourceId,currentRound,tasks);
+    const technical=await readers.readTechnical(actor,sourceId,currentRound,'整款',db);
+    const cuts=tasks.filter(t=>t.taskKind==='development_cutting'&&t.state==='completed').map(t=>t.taskId);
     return {
+      ...(technical.enrolled&&cuts.length?{cuttingBasis:await completedCuttingBasis(db,sourceId,cuts)}:{}),
       ...(shippingDisplay?{shippingDisplay}:{}),
-      technical:await readers.readTechnical(actor,sourceId,currentRound,'整款',db),
+      technical,
       externalPatterns,
       canRequestExternalPattern,
       sewingRecipientName,
