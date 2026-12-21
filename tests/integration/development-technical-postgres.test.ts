@@ -71,7 +71,7 @@ import {DEVELOPMENT_ARRANGEABLE_KINDS} from '@dx-rework/contracts/development-ar
 import {nativeTaskReadiness} from '../../apps/api/src/production-platform/task-readiness-facts.js';
 import {ManagementReportingService} from '../../apps/api/src/reporting/management-reporting-service.js';
 import {ReportQuerySchema} from '@dx-rework/contracts/reporting';
-import {arrangeTestRound} from '../helpers/development-arrangement-fixture.js';
+import {arrangementInput,arrangeTestRound} from '../helpers/development-arrangement-fixture.js';
 import {developmentNativeRound} from '../../apps/api/src/production-platform/development-native-round.js';
 import {developmentNativeRoute} from '../../apps/api/src/production-platform/development-native-route.js';
 import {FixedTimelineAdoptionRepository} from '../../apps/api/src/production-platform/fixed-timeline-adoptions.js';
@@ -1634,6 +1634,30 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(projection.intervalVersion).toBe(4);expect(projection.departureHistory).toHaveLength(4);
    await expect(f.db.query("UPDATE digital_development_external_intervals SET evidence_note='overwrite' WHERE interval_id=$1",[request.requestId])).rejects.toThrow();
   });
+ });
+ it('S07 binds high temperature and shrinkage decisions to the actual pattern assignee while retaining supervisor authority',async()=>{
+  const master={...f.root,authorizationCapability:'access:admin',authorizationCapabilities:['access:admin','master_data:manage']};
+  const p=await prepare(),peer=p.designer,other={...peer,actorRoles:[...peer.actorRoles,'pattern_room_worker']};
+  const extra=await f.access.assignRole(master,{userId:other.actorId,roleCode:'pattern_room_worker',reason:'TEST S07 isolated reassignment'});
+  try{
+   const input={roundNumber:1,materialId:p.materialId,expectedVersion:0,highTemperatureRequired:null,basis:'TEST 尚未核实',supplierEvidenceIds:[],warpShrinkPercent:null,weftShrinkPercent:null};
+   const assign=async(swap:boolean)=>{
+    const form=await arrangementInput(f.db,execution,f.root,p.sourceId,p.worker.actorId);
+    await execution.arrange(f.root,p.sourceId,{...form,entries:form.entries.filter(row=>(DEVELOPMENT_ARRANGEABLE_KINDS as readonly string[]).includes(row.kind))
+     .map(row=>({...row,assigneeId:row.kind===(swap?'development_pattern':'development_sewing')?other.actorId:row.assigneeId,reason:'TEST S07 两位师傅分别派纸样和车板'}))},randomUUID());
+   };
+   await assign(false);
+   const firstKey=randomUUID();
+   await expect(technical.saveMaterialDecision(other,p.sourceId,input,randomUUID())).rejects.toMatchObject({statusCode:403});
+   expect((await technical.read(other,p.sourceId)).canRecordMaterialDecision).toBe(false);
+   expect((await technical.read(p.worker,p.sourceId)).canRecordMaterialDecision).toBe(true);
+   expect((await technical.saveMaterialDecision(p.worker,p.sourceId,input,firstKey)).version).toBe(1);
+   await assign(true);
+   await expect(technical.saveMaterialDecision(p.worker,p.sourceId,input,firstKey)).rejects.toMatchObject({statusCode:403});
+   expect((await technical.read(other,p.sourceId)).canRecordMaterialDecision).toBe(true);
+   expect((await technical.saveMaterialDecision(other,p.sourceId,{...input,expectedVersion:1},randomUUID())).version).toBe(2);
+   expect((await technical.saveMaterialDecision(person('pattern-room-supervisor'),p.sourceId,{...input,expectedVersion:2},randomUUID())).version).toBe(3);
+  }finally{await f.access.revokeRole(master,extra.assignmentId,'TEST restore isolated worker');}
  });
  it('rejects a claimed final fabric before the first actual sample and records unknown high-temperature applicability explicitly',async()=>{
   const p=await prepare();await expect(technical.savePreparationBasis(p.designer,p.sourceId,{roundNumber:1,expectedVersion:0,basis:'first_development',finalFabric:true,finalCraft:false,sampleEvidenceIds:[],customerFabricEvidenceIds:[],note:'TEST不能抢先确认'},randomUUID())).rejects.toMatchObject({statusCode:409});

@@ -67,7 +67,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
 }
 (url?describe.sequential:describe.skip)('frozen double-special factory supervision through original App',()=>{
  let h:Awaited<ReturnType<typeof supplychainSettingsBrowser>>;
- beforeAll(async()=>{h=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-factory-supervision-app-')),{fullApp:true,workbenchNumberedCreation:true,originalCraftRework:true,merchandiserWorkbench:true});configureTimelineAdoption(h.f.db,'fixed_v2');});
+ beforeAll(async()=>{h=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-factory-supervision-app-')),{fullApp:true,cutting:true,workbenchNumberedCreation:true,originalCraftRework:true,merchandiserWorkbench:true});configureTimelineAdoption(h.f.db,'fixed_v2');});
  afterAll(async()=>{if(h){configureTimelineAdoption(h.f.db,'legacy');await h.writeEvidence();await h.dispose();}});
  it('opens and records only the assigned original craft communication from the live merchandiser menu',async()=>{
   const f=h.f,original=await f.bulkReady('印花');
@@ -1275,6 +1275,60 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    expect((await f.db.query("SELECT count(*)::int AS total FROM digital_factory_facts WHERE preparation_id=$1 AND kind='仓库实际发厂'",[original.preparationId])).rows[0].total).toBe(1);
   }finally{await tab.close();}
  });
+ it('S07 records only the two issued PO lots in the original cutting form and preserves the referenced report',async()=>{
+  const f=h.f,ready=await f.bulkReady('无',undefined,2);
+  const cuts=(await f.db.query(`SELECT c.cutting_order_id,c.approval_snapshot_id,l.line_id FROM cutting_orders c
+   JOIN digital_production_child_lines l ON l.module='cutting' AND l.child_id=c.cutting_order_id
+   WHERE c.sourcing_case_id=$1 ORDER BY c.sourcing_line_position`,[ready.caseId])).rows;
+  expect(cuts).toHaveLength(2);
+  const id=cuts[0].cutting_order_id,actor=f.people['cutting-worker']!,materialId=randomUUID(),reportId=randomUUID();
+  // A controlled upstream issue sample. No insert into cutting, inventory,
+  // financial or quality tables. S06 verifies the actual warehouse writer.
+  const issue=async(lineId:string|null,quantity:string,approvalSnapshotId=cuts[0].approval_snapshot_id)=>{
+   const receipt={recordId:randomUUID(),version:1},scopeRef=lineId??'whole';
+   const item={name:'TEST 主布',unit:'米',materialId,quantity:Number(quantity),
+    warehouseBasis:{lineId,scopeRef},warehouseDestination:{approvalSnapshotId},
+    warehouseFabricReports:[{receipt,id:reportId,decisionId:null}],
+    scope:{lineId,scopeRef,allocations:[{receipt,quantity}]}};
+   await f.db.query(`INSERT INTO digital_production_task_events(event_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,payload)
+    VALUES($1,'order',$2,'bulk_materials_dispatched',$3,$4,'补报未核实',$5)`,
+    [randomUUID(),ready.id,f.people.warehouse!.actorId,new Date().toISOString(),{items:[item],note:'TEST S07 合成已发料凭据'}]);
+  };
+  await issue(cuts[0].line_id,'8');await issue(cuts[0].line_id,'7');
+  await issue(cuts[1].line_id,'6');await issue(null,'30');await issue(cuts[0].line_id,'22',randomUUID());
+  const reader={...actor,authorizationCapability:'cutting:orders:view',authorizationCapabilities:['cutting:orders:view','cutting:records:create']};
+  const writer={...actor,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
+  const first=await ready.cutting.get(reader,id),other=await ready.cutting.get(reader,cuts[1].cutting_order_id);
+  expect(first.canRecord,JSON.stringify(first.productionGate)).toBe(true);
+  expect(first.fabricLots?.map(row=>row.issued)).toEqual(['8','7']);
+  expect(other.fabricLots?.map(row=>row.issued)).toEqual(['6']);
+  const [a,b]=first.fabricLots!,attachmentIds=[await f.image(actor)];
+  for(const fabricUse of [[{key:a!.key,quantity:'9'}],[{key:other.fabricLots![0]!.key,quantity:'1'}],
+    [{key:a!.key,quantity:'3'},{key:a!.key,quantity:'2'}],[{key:'0'.repeat(64),quantity:'1'}],[]]){
+   await expect(ready.cutting.record(writer,id,{pieceCount:1,actualCutCount:10,attachmentIds,fabricUse},randomUUID())).rejects.toMatchObject({statusCode:409});
+  }
+  const tab=await h.open(actor.actorId,1165,{},'/ui/cutting/orders/'+id);
+  try{
+   const page=tab.page,photo=await routeIsolatedQualityPhotos(tab.context,f.storage);
+   await page.getByLabel(/士啤片/).first().fill('1');
+   await page.getByLabel(/实裁数/).first().fill('10');
+   const firstInput=page.getByLabel('TEST 主布 第 1 批实用量',{exact:true});
+   await firstInput.fill('8');await page.getByLabel('TEST 主布 第 2 批实用量',{exact:true}).fill('2');
+   await page.locator('input[type=file]').setInputFiles(photo);
+   const submit=page.getByRole('button',{name:'提交登记',exact:true});
+   await expect.poll(()=>submit.isEnabled()).toBe(true);
+   const saved=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith('/cutting/orders/'+id+'/records'));
+   await submit.click();
+   const response=await saved;expect(response.status(),await response.text()).toBe(201);
+   expect(response.request().postDataJSON().fabricUse).toEqual([{key:a!.key,quantity:'8'},{key:b!.key,quantity:'2'}]);
+   await page.reload();await page.getByText(/实用 8 米/).waitFor();await page.getByText(/实用 2 米/).waitFor();
+   const stored=(await f.db.query(`SELECT e.after_state->'fabricUse' AS lots FROM cutting_records c
+    JOIN operation_events e ON e.event_id=c.operation_event_id WHERE c.cutting_order_id=$1`,[id])).rows;
+   expect(stored).toEqual([{lots:[expect.objectContaining({reportId,used:'8'}),expect.objectContaining({reportId,used:'2'})]}]);
+   await page.goto(h.base+'/ui/cutting/orders/'+cuts[1].cutting_order_id);
+   await expect.poll(()=>page.getByLabel('TEST 主布 第 1 批实用量',{exact:true}).inputValue()).toBe('6');
+  }finally{await tab.close();}
+ },120000);
  it('opens the assigned warehouse list by PO and sends one exact original accessory lot',async()=>{
   const f=h.f,prepared=await warehouseOriginalIssueFixture(f),{id,warehouse,resource,batch,preparation,scope,bulk,now}=prepared;
   const original=await f.runtime.run(prepared.scene,f.root,()=>preparation.recordWarehouseReceiptBatch(warehouse,resource,batch,randomUUID()));
@@ -1293,7 +1347,10 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    await page.getByRole('heading',{name:'仓库实际发料',exact:true}).waitFor();
    expect(new URL(page.url()).searchParams.get('bulk')).toBe(id);
    await balance(500).waitFor();
+   const submitIssue=page.getByRole('button',{name:'保存面辅料发出',exact:true});
+   expect(await submitIssue.isDisabled()).toBe(true);
    await accessoryInput(500).fill('300');
+   expect(await submitIssue.isEnabled()).toBe(true);
    await page.getByLabel('实际时间（北京时间）',{exact:true}).fill(new Date(Date.parse(now)+8*3600000).toISOString().slice(0,16));
    const committed=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith(`/orders/${id}/bulk-preparation/materials-dispatch`));
    await page.getByRole('button',{name:'保存面辅料发出',exact:true}).click();
@@ -1365,6 +1422,10 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    const after=await p.bulk.read(p.warehouse,p.id);
    expect(after.fabric).toMatchObject({usable:false,report:{result:'不合格'},decision:null});
    expect(after.materials?.items.find(item=>item.kind==='fabric')?.issueOptions).toEqual([]);
+   const details=page.locator('details').filter({has:page.getByText(/^面辅料发出记录/)}).last();
+   await details.locator('summary').first().click();
+   await expect.poll(()=>details.getByRole('button',{name:'保存面辅料发出'}).isDisabled()).toBe(true);
+   expect(await details.getByText(/暂无可发明细/).isVisible()).toBe(true);
    expect((await originalLots()).map(row=>[row.recordId,row.version])).toEqual([[actual.recordId,actual.version]]);
   }finally{await tab.close();}
  });

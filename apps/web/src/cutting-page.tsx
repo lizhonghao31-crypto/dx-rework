@@ -334,6 +334,10 @@ export function CuttingDetailPage({ cuttingOrderId }: { cuttingOrderId: string }
     if(detailRead.current)return;
     setReadFailed(false);setError("");setReadVersion(current=>current+1);
   };
+  const [fabricAmounts,setFabricAmounts]=useState<Record<string,string>>({});
+  const lots=item?.fabricLots??[];
+  const amountFor=(lot:typeof lots[number])=>fabricAmounts[lot.key]??(lots.filter(row=>row.materialId===lot.materialId).length===1?lot.issued:'');
+  const lotLabel=(lot:typeof lots[number])=>lot.name+' · 第 '+lot.batchNumber+' 批 · '+cuttingTime(lot.issuedAt)+' 发出 '+lot.issued+' '+lot.unit;
   const [pieceCount, setPieceCount] = useState("");
   const [actualCutCount, setActualCutCount] = useState("");
   const [pieceError, setPieceError] = useState("");
@@ -352,11 +356,11 @@ export function CuttingDetailPage({ cuttingOrderId }: { cuttingOrderId: string }
   const draft = useCuttingDraftGuard(
     JSON.stringify({
       pieceCount,
-      actualCutCount,
+      actualCutCount,fabricAmounts,
       attachmentIds: cuttingSheets.map((sheet) => sheet.attachmentId),
     }),
     Boolean(!readingOriginal && item?.canRecord && !item.record
-      && (pieceCount || actualCutCount || cuttingSheets.length > 0)),
+      && (pieceCount || actualCutCount || cuttingSheets.length > 0 || Object.keys(fabricAmounts).length>0)),
   );
   const backHref = cuttingReturnPath(window.location.search,import.meta.env.BASE_URL);
 
@@ -547,9 +551,19 @@ export function CuttingDetailPage({ cuttingOrderId }: { cuttingOrderId: string }
       if (parsedActual === null) setActualError("请填写有效实裁数");
       return;
     }
+    for(const lot of lots){
+      const value=amountFor(lot).trim();
+      if(value&&(!/^(?:0|[1-9]\d{0,7})(?:\.\d{1,6})?$/.test(value)||Number(value)<=0||Number(value)>Number(lot.issued))){
+        setError(lotLabel(lot)+'，请填写不超过本批发出量的正数。');return;
+      }
+      if(!lots.some(other=>other.materialId===lot.materialId&&amountFor(other).trim())){
+        setError('请核对'+lot.name+'实际领用的批次和用量。');return;
+      }
+    }
     const body = JSON.stringify({
       pieceCount: parsedPiece,
       actualCutCount: parsedActual,
+      ...(lots.length?{fabricUse:lots.flatMap(lot=>amountFor(lot).trim()?[{key:lot.key,quantity:amountFor(lot).trim()}]:[])}:{}),
       attachmentIds: cuttingSheets.map((sheet) => sheet.attachmentId),
     });
     if (attempt.current?.body !== body) {
@@ -706,6 +720,10 @@ export function CuttingDetailPage({ cuttingOrderId }: { cuttingOrderId: string }
               </details>
             </Surface>
           ) : null}
+          {item.record&&<div className="cutting-record-panel">
+            <h3>实裁用料</h3>
+            {lots.length?lots.map(lot=><p key={lot.key}>{lotLabel(lot)} · 实用 {lot.used} {lot.unit}</p>):<p>原实裁批次与用量未留存</p>}
+          </div>}
           {originalRecord?<Surface className="cutting-record-panel">
             <h2>{originalRecord.version===1?'原实裁登记':`实裁修正 · 第 ${originalRecord.version} 版`}</h2>
             <dl className="cutting-record-facts">
@@ -794,6 +812,16 @@ export function CuttingDetailPage({ cuttingOrderId }: { cuttingOrderId: string }
                     onChange={(value) => updateDigits(value, setActualCutCount, setActualError)}
                   />
                 </div>
+                {lots.length>0&&<fieldset className="cutting-sheet-upload">
+                  <legend>本 PO 实裁用料</legend>
+                  <p>按实际领用量核对，未用的批次留空。</p>
+                  {lots.map(lot=><label key={lot.key} className="cutting-sheet-upload__heading">
+                    {lotLabel(lot)}
+                    <input aria-label={lot.name+' 第 '+lot.batchNumber+' 批实用量'} inputMode="decimal" disabled={busy} value={amountFor(lot)}
+                      onChange={event=>setFabricAmounts({...fabricAmounts,[lot.key]:event.target.value})}/>
+                    {lot.unit}
+                  </label>)}
+                </fieldset>}
                 <div className="cutting-sheet-upload">
                   <div className="cutting-sheet-upload__heading">
                     <div>

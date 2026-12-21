@@ -1,3 +1,7 @@
+import {ProductionInstructionService} from '../../apps/api/src/production-platform/production-instruction-service.js';
+import {readIssuedFabric} from '../../apps/api/src/cutting/cutting-fabric-use.js';
+import {warehouseOriginalIssueFixture} from '../helpers/warehouse-original-issue-fixture.js';
+import {BulkPreparationService} from '../../apps/api/src/production-platform/bulk-preparation-service.js';
 import {vi as correctnessBudget} from 'vitest';
 import {testExecutionConfig} from '../../scripts/test-execution-config.mjs';
 // Scoped to this heavy PG correctness file; global ordinary/performance defaults stay strict.
@@ -38,6 +42,93 @@ const nativeIt=(name:string,action:()=>Promise<void>)=>it(name,action,testExecut
  let fixture:Awaited<ReturnType<typeof businessAnchorFixture>>;
  beforeAll(async()=>{fixture=await businessAnchorFixture(url!);},120000);
  afterAll(async()=>{await fixture?.dispose();});
+ nativeIt('S07 preserves the original workbook and contract and counts real print transfers only once on their own PO',async()=>{
+  const f=fixture,service=new ProductionInstructionService(f.db,true);
+  let beforeApproval:Awaited<ReturnType<typeof service.read>>|undefined;
+  const ready=await f.bulkReady('印花',async(input,_key,primary)=>{
+   beforeApproval=await service.read(primary,input.digitalBudget!.productionOrderId);
+  },2,f.sourcing,{poQuantities:[40,60]}),id=ready.id;
+  const ids=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1 ORDER BY sourcing_line_position',[ready.caseId])).rows;
+  const original=await service.read(ready.primary,id);
+  expect(beforeApproval?.sourceRevision).toMatch(/^[a-f0-9]{64}$/);
+  expect(original.sourceRevision).not.toBe(beforeApproval!.sourceRevision);
+  await expect(service.save(ready.primary,id,{expectedVersion:original.version,orderVersion:original.order.version,
+   expectedSourceRevision:beforeApproval!.sourceRevision,document:original.document},randomUUID())).rejects.toThrow('制单来源已更新');
+  const contract=async()=>(await f.db.query('SELECT sourcing_contract_document_id,sourcing_approval_snapshot_id FROM sourcing_contract_documents WHERE sourcing_case_id=$1',[ready.caseId])).rows;
+  const originalContract=await contract();expect(originalContract).toHaveLength(1);
+  const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
+  const cut=async(i:number,actualCutCount:number)=>ready.cutting.record(cutter,ids[i].cutting_order_id,{pieceCount:1,actualCutCount,attachmentIds:[await f.image(cutter)]},randomUUID());
+  await cut(0,40);
+  const after=await service.read(ready.primary,id);
+  expect(after).toMatchObject({canEdit:false,cutStarted:true,executionLines:[{ordered:40,cut:40,uncut:0},{ordered:60,cut:0,uncut:60}]});
+  await expect(service.save(ready.primary,id,{expectedVersion:original.version,orderVersion:original.order.version,expectedSourceRevision:original.sourceRevision,document:original.document},randomUUID())).rejects.toMatchObject({statusCode:409});
+  await cut(1,60);
+  const flow=new FactoryFlowService(f.db),tasks=new DigitalProductionTaskService(f.db),logistics=f.people['embroidery-washing-merchandiser']!;
+  let state=await flow.read(f.root,id);
+  await tasks.reassign(f.root,state.tasks.find(t=>t.taskKind==='process_logistics')!.taskId,logistics.actorId,randomUUID());
+  state=await flow.read(f.root,id);
+  const motion={occurredAt:businessNow().toISOString(),supplier:'TEST 印花',note:'',lines:[{lineId:original.order.lines[1]!.lineId,quantity:10}]};
+  state=await flow.logistics(logistics,id,{...motion,expectedRevision:state.revision,kind:'工艺发出'},randomUUID());
+  const inFlight=await service.read(ready.primary,id);
+  expect(inFlight.executionLines).toMatchObject([{cut:40,processes:[{sent:0,remaining:40}]},{cut:60,processes:[{sent:10,remaining:50}]}]);
+  await flow.logistics(logistics,id,{...motion,sendFactId:state.facts.at(-1)!.factId,expectedRevision:state.revision,kind:'工艺回仓'},randomUUID());
+  const done=await service.read(ready.primary,id);
+  expect(done.executionLines).toEqual(inFlight.executionLines);
+  expect(done.executionLines![1]!.processes[0]!.remaining!*3).toBe(150);
+  const frozen=await service.read(ready.primary,id,f.db,original.publishedVersion!,true);
+  expect(frozen.document).toEqual(original.document);expect(frozen.executionLines).toBeUndefined();
+  expect(await contract()).toEqual(originalContract);
+ });
+ nativeIt('S07 invalidates a stale workbook on an actual issue or receipt and passes the exact usable lot into cutting',async()=>{
+  // This receipt scenario installs its own order time settings.
+  const f=await businessAnchorFixture(url!);
+  try{
+  const prepared=await warehouseOriginalIssueFixture(f,{singlePo:true,fabricPurchase:true});
+  const {id,warehouse,bulk,scene,primary,now,preparation,resource,batch}=prepared;
+  await f.runtime.run(scene,f.root,async()=>{
+   const service=new ProductionInstructionService(f.db,true),original=await service.read(primary,id);
+   const stale=async(sheet:typeof original)=>expect(service.save(primary,id,{expectedVersion:sheet.version,orderVersion:sheet.order.version,
+    expectedSourceRevision:sheet.sourceRevision,document:sheet.document},randomUUID())).rejects.toThrow('制单来源已更新');
+   const materials=(await bulk.read(warehouse,id)).materials!,fabric=materials.items.find(item=>item.kind==='fabric')!,option=fabric.issueOptions![0]!;
+   const cut=(await f.db.query("SELECT child_id FROM digital_production_child_lines WHERE module='cutting' AND production_order_id=$1",[id])).rows[0].child_id;
+   expect(await readIssuedFabric(f.db,id,cut)).toEqual([]);
+   const receipt=option.lots[0]!.receipt;
+   await bulk.dispatchMaterials(warehouse,id,{instructionVersion:materials.instructionVersion!,supplierId:f.supplierId,occurredAt:now,note:'TEST S07 实领',
+    items:[{materialId:fabric.id,unit:'米',quantity:8,scope:{scopeRef:option.scopeRef,lineId:option.lineId,allocations:[{receipt,quantity:'8'}]}}]},randomUUID());
+   await stale(original);
+   const lots=await readIssuedFabric(f.db,id,cut);
+   expect(lots).toMatchObject([{issued:'8',receipt,reportId:(await bulk.read(warehouse,id)).fabric!.report!.reportId}]);
+   const newer=await service.read(primary,id);
+   await preparation.recordWarehouseReceiptBatch(warehouse,resource,batch,randomUUID());
+   await stale(newer);
+   expect((await service.read(primary,id)).version).toBe(original.version);
+   expect(await readIssuedFabric(f.db,id,cut)).toEqual(lots);
+  });
+  }finally{await f.dispose();}
+ });
+ nativeIt('S07 checks the assigned worker on the first PO and again after reassignment without rewriting the first cut',async()=>{
+  const f=fixture,ready=await f.bulkReady('无',undefined,2),bulk=new BulkPreparationService(f.db),other=f.people['worker-a']!;
+  const ids=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1 ORDER BY sourcing_line_position',[ready.caseId])).rows.map(row=>row.cutting_order_id);
+  expect(ids).toHaveLength(2);
+  const second=await f.access.assignRole(f.root,{userId:other.actorId,roleCode:'cutting_worker',reason:'TEST S07 isolated second worker'});
+  try{
+  const first=f.people['cutting-worker']!;
+  const cutter=(a:typeof first,read=false)=>({...a,actorRoles:['cutting_worker'],authorizationCapability:read?'cutting:orders:view':'cutting:records:create',authorizationCapabilities:['cutting:orders:view','cutting:records:create']});
+  const submit=async(a:typeof first,idx:number)=>ready.cutting.record(cutter(a),ids[idx],{pieceCount:1,actualCutCount:10,attachmentIds:[await f.image(a)]},randomUUID());
+  expect((await ready.cutting.get(cutter(other,true),ids[0])).canRecord).toBe(false);
+  await expect(submit(other,0)).rejects.toMatchObject({statusCode:403});
+  const firstReceipt=await submit(first,0);
+  expect(firstReceipt.value.item.record).toMatchObject({recordedBy:first.actorId});
+  expect((await ready.cutting.get(cutter(first,true),ids[0])).fabricLots).toEqual([]);
+  const manager=f.people['production-management']!,sheet=await bulk.read(manager,ready.id);
+  await bulk.dispatch(manager,ready.id,{expectedVersion:sheet.dispatch.version,patternWorkerId:f.people['pattern-room-worker']!.actorId,
+   cuttingWorkerId:other.actorId,deliverPattern:false},randomUUID());
+  await expect(submit(first,1)).rejects.toMatchObject({statusCode:403});
+  expect((await submit(other,1)).value.item.record?.recordedBy).toBe(other.actorId);
+  expect((await ready.cutting.get(cutter(other,true),ids[0])).record?.recordedBy).toBe(first.actorId);
+  expect((await f.db.query('SELECT 1 FROM digital_bulk_cutting_completions WHERE production_order_id=$1',[ready.id])).rowCount).toBe(1);
+  }finally{await f.access.revokeRole(f.root,second.assignmentId,'TEST restore isolated worker');}
+ });
  for(const mode of ['past','present','future','ordinary'] as const)for(const craft of ['无','印花'] as const){
   nativeIt(`${mode} / ${craft}: budget, contract, cutting and QC share the original business domain`,async()=>{
    const f=fixture,wall=Date.now(),initial=new Date(wall+(mode==='past'?-7*86400000:mode==='future'?7*86400000:0)).toISOString();

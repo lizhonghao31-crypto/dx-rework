@@ -1,5 +1,14 @@
 import { z } from "zod";
 
+export const CUTTING_FINANCE_READ_ROLES = [
+  "finance_director",
+  "finance_read",
+  "factory_payables",
+  "embroidery_washing_payables",
+  "fabric_payables",
+  "wage_month_close_accountant",
+] as const;
+
 export const CUTTING_VIEW_ROLES = [
   "cutting_supervisor",
   "cutting_worker",
@@ -8,6 +17,7 @@ export const CUTTING_VIEW_ROLES = [
   "pmc",
   "order_merchandiser",
   "warehouse_supervisor",
+  ...CUTTING_FINANCE_READ_ROLES,
 ] as const;
 export const CUTTING_RECORD_ROLES = ["cutting_supervisor", "cutting_worker"] as const;
 export const CUTTING_CAPABILITY_ROLES = {
@@ -133,11 +143,16 @@ export const CuttingOrderDetailSchema = CuttingOrderListItemSchema.extend({
   photos: z.array(CuttingPhotoSchema),
   record: CuttingRecordSchema.nullable(),
   canRecord: z.boolean(),
+  fabricLots: z.array(z.object({
+    key:z.string(),materialId:z.uuid(),name:z.string(),unit:z.string(),issued:z.string(),issuedAt:z.iso.datetime(),
+    batchNumber:z.number().int().positive(),receiptVersion:z.number().int().positive(),used:z.string().optional(),
+  }).strict()).optional(),
   productionGate: z.object({orderId:z.string().uuid(),ready:z.boolean(),reason:z.string()}).optional(),
   canCorrect: z.boolean(),
 }).strict();
 
 export const CreateCuttingRecordSchema = z.object({
+  fabricUse:z.array(z.object({key:z.string().length(64),quantity:z.string().regex(/^(?:0|[1-9]\d{0,7})(?:\.\d{1,6})?$/)}).strict()).optional(),
   pieceCount: CuttingCountSchema,
   actualCutCount: CuttingCountSchema,
   attachmentIds: z.array(z.string().uuid())

@@ -155,7 +155,12 @@ export type FactoryAnnex={
  allocations:Array<{factory:string;po:string|null;color:string;quantity:number;factoryDate:string|null}>;
  factories:Array<{name:string;code:string;work:string[];person?:string|null;phone?:string|null;address?:string|null}>;
 };
+export type InstructionExecutionLine={
+  lineId:string;ordered:number;cut:number|null;uncut:number|null;dispatched:number|null;
+  processes:Array<{label:string;sent:number|null;remaining:number|null}>;
+};
 export type InstructionSheet = {
+  executionLines?:InstructionExecutionLine[];
   productionFieldsLocked?:boolean;
   canAppendBulkSpecial?:true;
   legacyManualSizes?:boolean;

@@ -14,6 +14,12 @@ export function BulkMaterialsPanel({sheet,busy,readonly,save,initiallyOpen=false
  const optionKey=(item:{lineId:string|null;scopeRef:string})=>JSON.stringify([item.lineId,item.scopeRef]);
  const selectedScope=(item:typeof m.items[number])=>item.issueOptions?.find(option=>optionKey(option)===selected[item.id])??(item.issueOptions?.length===1?item.issueOptions[0]:undefined);
  const hasBoundLots=m.items.some(item=>item.issueOptions!==undefined);
+ const available=m.items.some(i=>!i.issueOptions||i.issueOptions.some(option=>Number(option.remaining)>0&&option.lots.some(lot=>Number(lot.remaining.quantity)>0)));
+ const entered=m.items.some(i=>{
+  if(!i.issueOptions)return Number(inputs[i.id])>0;
+  const option=selectedScope(i);
+  return option&&Number(option.remaining)>0&&option.lots.some(lot=>Number(lot.remaining.quantity)>0&&Number(inputs[lotKey(i.id,lot.receipt)])>0);
+ });
  const materialLabel=m.items.some(item=>item.kind==='fabric')?'面辅料':'辅料';
  return <details open={initiallyOpen||undefined} className={`bulk-fabric-panel${hasBoundLots?' dx-designer-astryx':''}`}><summary>{materialLabel}发出记录 · {m.history.length} 次</summary>
  {hasBoundLots&&<style>{designerAstryxCss}</style>}<p>当前加工厂：{m.supplierName??'待批准'}。发出不代表工厂已收到。</p>
@@ -33,11 +39,12 @@ export function BulkMaterialsPanel({sheet,busy,readonly,save,initiallyOpen=false
    return [{materialId:i.id,quantity,unit:option.unit,scope:{scopeRef:option.scopeRef,lineId:option.lineId,allocations}}];
   });
   if(badQuantity){setError('请填写正确的实际发出数量，最多六位小数。');return;}
+  if(!items.length){setError('请先填写可发批次的实际发出数量。');return;}
   setError(null);
   void save('/materials-dispatch',{instructionVersion:m.instructionVersion,supplierId:m.supplierId,occurredAt:new Date(`${String(f.get('at'))}+08:00`).toISOString(),note:String(f.get('note')??''),items})
    .then(saved=>{if(saved)setInputs({});});
  }}><fieldset disabled={busy}><legend>本次实际发出</legend>{m.items.map(i=>{
-  if(!i.issueOptions)return <div key={i.id} className="bulk-fabric-fields"><label>{i.name} · {i.materialColor} · {i.specification}<input type="number" name={i.id} min="0" step="any" defaultValue="0"/></label><label>单位<input name={`unit:${i.id}`} maxLength={20}/></label></div>;
+  if(!i.issueOptions)return <div key={i.id} className="bulk-fabric-fields"><label>{i.name} · {i.materialColor} · {i.specification}<input type="number" name={i.id} min="0" step="any" value={inputs[i.id]??'0'} onChange={event=>setInputs({...inputs,[i.id]:event.target.value})}/></label><label>单位<input name={`unit:${i.id}`} maxLength={20}/></label></div>;
   const option=selectedScope(i);
   return <div key={i.id} className="bulk-fabric-fields"><span>{i.name} · {i.materialColor} · {i.specification}</span>
    {!i.issueOptions.length&&<small>有效收料批次或采用数量待核，暂不能发出。</small>}
@@ -49,7 +56,7 @@ export function BulkMaterialsPanel({sheet,busy,readonly,save,initiallyOpen=false
      isDisabled={busy||option.remaining==='0'} onChange={value=>setInputs(current=>({...current,[key]:value}))}/>;})}
    </div>}
   </div>;
- })}<label>实际时间（北京时间）<input name="at" type="datetime-local" required/></label><label>说明<textarea name="note" maxLength={1000} rows={2}/></label><Button type="submit">保存{materialLabel}发出</Button></fieldset></form>}
+ })}<label>实际时间（北京时间）<input name="at" type="datetime-local" required/></label><label>说明<textarea name="note" maxLength={1000} rows={2}/></label> {!available&&<p role="status">暂无可发明细，请核对收料、验布和剩余可发数量。</p>}<Button type="submit" disabled={!available||!entered||busy}>保存{materialLabel}发出</Button></fieldset></form>}
  {m.history.map(h=><p key={h.eventId}>{new Date(h.occurredAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})} · {h.operatorName} · {h.items.map(i=>`${i.name} ${i.quantity}${i.unit}`).join('；')} {h.note}</p>)}
  </details>;
 }

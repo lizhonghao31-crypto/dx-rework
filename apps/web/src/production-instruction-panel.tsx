@@ -316,6 +316,16 @@ export function ProductionInstructionPanel({ orderId, initialVersion, onClose, e
         <div className="instruction-po-summary"><h3>PO / 颜色概要</h3><p>{new Set(order.lines.map(line => line.poNumber).filter(Boolean)).size} 个 PO · {order.lines.length} 个款色 · 总数 <strong>{total.toLocaleString()}</strong> 件</p>{order.lines.slice(0, 2).map(line => <div key={line.lineId}><span>{line.color}{line.colorForeign ? ` / ${line.colorForeign}` : ""}</span><strong>{line.sizes.reduce((n, size) => n + size.quantity, 0).toLocaleString()} 件</strong></div>)}{order.lines.length > 2 && <button type="button" onClick={() => focus("main", "instruction-quantities")}>查看全部 {order.lines.length} 个款色</button>}</div>
       </header>
       {sheet.readiness&&!version&&!embedded&&<><PreparationWindows state={sheet.readiness}/>{sheet.readiness.finalReasons.length>0&&<p className="instruction-notice">正式发布前：{sheet.readiness.finalReasons.join("；")}。可先保存草稿。</p>}</>}{receipt&&!busy&&<p role="status">{receipt}</p>}
+      {!embedded&&sheet.executionLines&&sheet.executionLines.length>0&&<details className="instruction-notice">
+        <summary>查看各 PO 实裁和工艺发出数量</summary>
+        {sheet.executionLines.map(row=>{
+          const line=order.lines.find(item=>item.lineId===row.lineId);
+          return <p key={row.lineId}><strong>{line?.poNumber??line?.formalStyleNo} {line?.color}</strong> · 订单 {row.ordered} 件
+            {row.cut===null?' · 实裁归属待核':' · 已裁 '+row.cut+' · 未裁 '+row.uncut}
+            {row.processes.map((step,i)=><span key={i}> · {step.label}{step.remaining===null?' 数量待核':' 已发 '+step.sent+'，未发 '+step.remaining}</span>)}
+            {row.dispatched===null?' · 发厂数量待核':' · 已发厂 '+row.dispatched}</p>;
+        })}
+      </details>}
       {sheet.cutStarted && <p className="instruction-notice">已开裁，制单内容只读；编号补齐请使用原母单入口。</p>}
       {!readonly&&sheet.technicalSizeTable&&<Button type="button" variant="secondary" disabled={busy||inputDisabled} onClick={()=>{const table=sheet.technicalSizeTable!;change({unit:table.unit,sizes:table.sizes,measurements:table.measurements.map(row=>({id:createClientRequestId(),name:row.name,tolerance:row.tolerance,method:row.method,values:row.values}))});}}>采用当前技术尺寸表</Button>}
       {(sheet.sourceRound !== sheet.latestSourceRound||sheet.sourceComparison) && <div className="instruction-notice">开发单有新资料，请核对（第 {sheet.latestSourceRound ?? "—"} 轮）。保存正文不会更新采用记录。{!readonly&&sheet.sourceComparison&&<Button type="button" disabled={busy||!!updates.pending} onClick={()=>setSourceReviewOpen(true)}>查看改变并核对</Button>}</div>}

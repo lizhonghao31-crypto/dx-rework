@@ -21,7 +21,7 @@ import type {NativeTestFabricFixture} from './production-readiness-fixture.js';
 
 /** Actual publishes, assignment, approval and original investment. Caller
  * chooses when to exercise the warehouse's first real incoming batch. */
-export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof businessAnchorFixture>>,options?:{fabricPurchase?:boolean;receiptBeforeFormal?:boolean;
+export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof businessAnchorFixture>>,options?:{singlePo?:boolean;fabricPurchase?:boolean;receiptBeforeFormal?:boolean;
  secondFabric?:boolean;fabricPurchaseQuantity?:number;firstFabricReceipt?:string;exerciseFabric?:NativeTestFabricFixture;
  beforeFormalization?:(fixture:{source:PreparationResource;preparation:ProductionReadinessService;
   warehouse:TrustedActorContext;item:WarehouseReceiptWorkItem;now:string})=>Promise<void>}){
@@ -81,9 +81,9 @@ export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof 
   }
   const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P02',designStyleNo:style,orderDate:beijingCalendarDate(businessNow()),
    requiresColorMatching:false,productionPlanning:{craftSteps:[],preshrink:false},primaryMerchandiserId:primary.actorId,
-   lines:[{formalPoNo:style+'-PO1',color:'黑',customerDeliveryDate:'2027-04-30',sizes:[{size:'M',quantity:300}]},
-    {formalPoNo:style+'-PO2',color:'白',customerDeliveryDate:'2027-04-30',sizes:[{size:'M',quantity:200}]}]}),randomUUID(),sourceId);
-  const {id}=await f.bulkReady('无',undefined,2,f.sourcing,{stopBeforeCompletion:true,preshrink:'无需预缩',designerActor:designer,
+   lines:[{formalPoNo:style+'-PO1',color:'黑',customerDeliveryDate:'2027-04-30',sizes:[{size:'M',quantity:options?.singlePo?500:300}]},
+    ...options?.singlePo?[]:[{formalPoNo:style+'-PO2',color:'白',customerDeliveryDate:'2027-04-30',sizes:[{size:'M',quantity:200}]}]]}),randomUUID(),sourceId);
+  const {id}=await f.bulkReady('无',undefined,options?.singlePo?1:2,f.sourcing,{stopBeforeCompletion:true,preshrink:'无需预缩',designerActor:designer,
    existingOrder:{orderId:order.productionOrderId,sourceId},adoptSourceMaterials:true,nativeFabric:{nativeFabric:options?.exerciseFabric??(async({service,bulk,warehouse,orderId})=>{
     const resource={kind:'order' as const,id:orderId};
     const work=(await service.warehouseReceiptWork(warehouse,resource)).find(row=>row.materialId===material.materialId)!;

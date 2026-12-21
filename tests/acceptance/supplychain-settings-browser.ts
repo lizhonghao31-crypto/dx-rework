@@ -1,3 +1,5 @@
+import {CuttingService} from '../../apps/api/src/cutting/cutting-source-service.js';
+import {registerCuttingRoutes} from '../../apps/api/src/cutting/cutting-routes.js';
 import {SampleReadService} from '../../apps/api/src/samples/sample-read-service.js';
 import {SampleCreateService} from '../../apps/api/src/samples/sample-create-service.js';
 import {SampleWorkflowService} from '../../apps/api/src/samples/sample-workflow-service.js';
@@ -83,7 +85,7 @@ import {normalFixtureApi} from '../helpers/normal-fixture-api.js';
 export type SettingsBrowserFault={losePath?:string;lost?:boolean;failRead?:boolean;afterPublishRead?:boolean;readPath?:string;afterWriteRead?:string};
 /** Original full App, original auth routes/store/membership and actual native
  * services. Only DingTalk and named transport faults are TEST adapters. */
-export async function supplychainSettingsBrowser(url:string,evidence:string,options?:{fullApp?:boolean;developmentPdf?:boolean;orderTimeModel?:boolean;orderTimeFlow?:boolean;patternRoomMaterials?:boolean;auxiliaryCatalog?:boolean;accessCatalog?:boolean;workbenchNumberedCreation?:boolean;throughVersion?:string;unifiedIeDirectory?:boolean;sourcingFullDetail?:boolean;sourcingTodos?:boolean;originalCraftRework?:boolean;merchandiserWorkbench?:boolean;indexedJourneys?:true;strictFactoryQcPhotos?:boolean;sampleHandoffUrl?:(url:string)=>void}){
+export async function supplychainSettingsBrowser(url:string,evidence:string,options?:{cutting?:boolean;fullApp?:boolean;developmentPdf?:boolean;orderTimeModel?:boolean;orderTimeFlow?:boolean;patternRoomMaterials?:boolean;auxiliaryCatalog?:boolean;accessCatalog?:boolean;workbenchNumberedCreation?:boolean;throughVersion?:string;unifiedIeDirectory?:boolean;sourcingFullDetail?:boolean;sourcingTodos?:boolean;originalCraftRework?:boolean;merchandiserWorkbench?:boolean;indexedJourneys?:true;strictFactoryQcPhotos?:boolean;sampleHandoffUrl?:(url:string)=>void}){
  const out=await mkdtemp(join(tmpdir(),'dx-settings-set-')),app=Fastify(),f=await businessAnchorFixture(url,options?.throughVersion?{throughVersion:options.throughVersion}:undefined),db=f.db,secret='TEST paired settings native auth only '.repeat(4),root=new RootAuthority(db,'anchor-test','uat-root');
  const auth=new AuthService(new AcceptanceDingTalkProvider(db,'anchor-test',secret),new PostgresAuthStore(db,'anchor-test','uat-root'),'anchor-test',3600000,secret),errors:string[]=[],faults=new Map<string,SettingsBrowserFault>();
  const requests:Array<{session:string;path:string;method:string;key:string|null;bodyHash:string|null;status:number}>=[];
@@ -94,6 +96,7 @@ export async function supplychainSettingsBrowser(url:string,evidence:string,opti
  const dispose=async()=>{await browser?.close();await journeyRuntime?.stop();if(server)await new Promise<void>(r=>server!.close(()=>r()));await (await normal?.catch(()=>undefined))?.close();await app.close();await f.dispose();await rm(out,{recursive:true,force:true});};
  try{
   registerAuthRoutes(app,auth,{secureCookie:false,ttlSeconds:3600,appBasePath:'/',corpId:'anchor-test',mobileClientId:'TEST',webClientId:'TEST',qrRedirectUri:'https://acceptance.invalid/auth/qr/callback',isRootUser:id=>root.isRootUser(id)});
+  if(options?.cutting)registerCuttingRoutes(app,{authenticate:token=>auth.authenticate(token),root,service:new CuttingService(db),attachments:f.attachments});
   if(options?.auxiliaryCatalog)registerAuxiliaryCatalogRoutes(app,{authenticate:token=>auth.authenticate(token),root,service:new AuxiliaryCatalogService(db,root)});
   if(options?.accessCatalog)registerAccessRoutes(app,{authenticate:token=>auth.authenticate(token),root,service:f.access});
   if(options?.unifiedIeDirectory){
@@ -124,6 +127,7 @@ export async function supplychainSettingsBrowser(url:string,evidence:string,opti
   let controlToken:string|undefined;
   if(options?.orderTimeFlow){registerAcceptanceClockRoutes(app,f.runtime,auth,root);controlToken=await auth.beginAcceptanceControl(mintAcceptanceControlCode(secret));registerPatternRoomPriceRoutes(app,{authenticate:token=>auth.authenticate(token),root,service:new PatternRoomPriceService(db)});}
   if(todos)registerTodoRoutes(app,{authenticate:token=>auth.authenticate(token),root,service:todos,merchandiserWorkbench:options?.merchandiserWorkbench});
+  if(options?.cutting&&!options.sampleHandoffUrl)registerToolsRoutes(app,{authenticate:token=>auth.authenticate(token),attachments:f.attachments,exports:new ExportJobService(db)});
   if(options?.sampleHandoffUrl){
    const authenticate=(token:string|undefined)=>auth.authenticate(token),files=new SampleAttachmentService(db);
    registerSampleReadRoutes(app,{authenticate,root,service:new SampleReadService(db)});

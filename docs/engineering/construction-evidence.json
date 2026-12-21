@@ -1,150 +1,185 @@
 {
   "version": 1,
-  "base": "99fee899412c1d11e0ab492c71720e26988f1ccc",
-  "sourceFingerprint": "b66fe8f9aec80d1d4c643e4f50f4033c9691b635531678de4b472db9d3fcfbd5",
+  "base": "50e6b68a7d589d24bccf7770226661d9ed6bdb9e",
+  "sourceFingerprint": "215430ea77b2a3d9575ffbd20f4b5728b70b7b1f1a8340023a7fdd874a3ec6b3",
   "risk": "full",
   "checks": [
     {
-      "id": "wash",
+      "id": "unit",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/budget-washing-fees-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s04/wash.json",
-      "testedHead": "4aef33bb5d5e1bf35b3e4f5c876cb4ae8d5642d1",
-      "sourceFingerprint": "b66fe8f9aec80d1d4c643e4f50f4033c9691b635531678de4b472db9d3fcfbd5",
-      "cwd": "/workspace/v2/s02/src",
-      "startedAt": "2026-12-21T00:21:55.548Z",
-      "endedAt": "2026-12-21T00:23:03.545Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/cutting-access.test.ts tests/unit/cutting-source-contract.test.ts tests/unit/cutting-ui-contract.test.ts tests/unit/cutting-quantity.test.ts tests/unit/instruction-execution-scope.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s07/unit.json",
+      "testedHead": "50e6b68a7d589d24bccf7770226661d9ed6bdb9e",
+      "sourceFingerprint": "215430ea77b2a3d9575ffbd20f4b5728b70b7b1f1a8340023a7fdd874a3ec6b3",
+      "cwd": "/workspace/v2/s05/src",
+      "startedAt": "2026-12-21T00:48:31.005Z",
+      "endedAt": "2026-12-21T00:48:36.359Z",
       "exitCode": 0,
-      "passed": 9,
+      "passed": 17,
       "failed": 0,
       "skipped": 0,
-      "log": "/workspace/v2/s04/wash.log",
-      "logSha256": "4b2fd26b02804fbb6890f34e2e58919a30d5393e6cc8f2fa8354849ca8ca4bc9",
+      "log": "/workspace/v2/s07/unit.log",
+      "logSha256": "18704b174855c84293cb91f125b857e5423b2f8087850f8e72096bb5349bd8e7",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "3fc489fc8ec7dccc6386086e2500c62bf513e202943f4adbc81e3d7de932afbe"
+          "sha256": "ad5dd4f229f57917763a08fb36bd8c45a07b234256d7fd5ec97cbb7e5a3cc8fc"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。补费按原确认上限，旧页拒绝，重新读取后可续办，关联外发仍按采用的 IE；含补费重试与授权、旧预算读回。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原裁床界面及合同、数量和六个只读角色。工艺分步、返工回仓去重和缺证范围。"
     },
     {
-      "id": "browser",
+      "id": "locks",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/budget-washing-fees-browser-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s04/browser.json",
-      "testedHead": "4aef33bb5d5e1bf35b3e4f5c876cb4ae8d5642d1",
-      "sourceFingerprint": "b66fe8f9aec80d1d4c643e4f50f4033c9691b635531678de4b472db9d3fcfbd5",
-      "cwd": "/workspace/v2/s02/src",
-      "startedAt": "2026-12-21T00:23:03.550Z",
-      "endedAt": "2026-12-21T00:23:58.301Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/business-anchors-clock-postgres.test.ts tests/integration/production-readiness-postgres.test.ts tests/integration/development-technical-postgres.test.ts -t S07\\ \\|rejects\\ a\\ claimed\\ final\\ fabric\\|P01\\ records\\ each\\ PO\\ cutting\\ gate\\|P01\\ cutting\\ readiness\\ waits\\|P01\\ records\\ legitimate\\ 95-of-100 --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s07/locks.json",
+      "testedHead": "50e6b68a7d589d24bccf7770226661d9ed6bdb9e",
+      "sourceFingerprint": "215430ea77b2a3d9575ffbd20f4b5728b70b7b1f1a8340023a7fdd874a3ec6b3",
+      "cwd": "/workspace/v2/s05/src",
+      "startedAt": "2026-12-21T00:48:36.364Z",
+      "endedAt": "2026-12-21T00:50:15.336Z",
       "exitCode": 0,
-      "passed": 3,
+      "passed": 12,
       "failed": 0,
-      "skipped": 0,
-      "log": "/workspace/v2/s04/browser.log",
-      "logSha256": "798c98c0c3316ffdc14a38a1996f9219bf3672f1bf6fff84444325b25a3917e7",
+      "skipped": 163,
+      "log": "/workspace/v2/s07/locks.log",
+      "logSha256": "099d570b76e23efee60774280caed4034fb0e9e0055b19a02eeb1cb0a2699b24",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "4cc9d64b6b48d9603c69c7a7574061622ec828456e9f8d8b7200d7b919f94dc3"
+          "sha256": "63c6ed0a7efaee3749c766255c3aeeecbe718a34dae132a9b9a43b0c3057c2b5"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原洗水费用浏览器入口、正常与异常补录、按 PO 报价与预算读取。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原合同与制单、实领凭据、开裁锁、仓库收发和审批并发，改派与旧单。技术判定按当轮纸样任务保留主管。原内外裁及实际唛头门槛。"
     },
     {
-      "id": "money",
+      "id": "finance",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/budget-cost-source.test.ts tests/unit/budget-po-pricing.test.ts tests/unit/budget-washing-fees.test.ts tests/unit/quotation-ie-budget-basis.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s04/money.json",
-      "testedHead": "4aef33bb5d5e1bf35b3e4f5c876cb4ae8d5642d1",
-      "sourceFingerprint": "b66fe8f9aec80d1d4c643e4f50f4033c9691b635531678de4b472db9d3fcfbd5",
-      "cwd": "/workspace/v2/s02/src",
-      "startedAt": "2026-12-21T00:21:53.517Z",
-      "endedAt": "2026-12-21T00:21:55.543Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-pr03-postgres.test.ts -t allows\\ the\\ six\\ finance\\ grants\\|enforces\\ warehouse\\ supervisor\\ read-only\\ cutting\\|revises\\ delayed\\ style\\ identities\\|SLA06\\ serializes\\ Root\\ cutting\\ correction --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s07/finance.json",
+      "testedHead": "50e6b68a7d589d24bccf7770226661d9ed6bdb9e",
+      "sourceFingerprint": "215430ea77b2a3d9575ffbd20f4b5728b70b7b1f1a8340023a7fdd874a3ec6b3",
+      "cwd": "/workspace/v2/s05/src",
+      "startedAt": "2026-12-21T00:50:15.342Z",
+      "endedAt": "2026-12-21T00:50:39.387Z",
       "exitCode": 0,
-      "passed": 14,
+      "passed": 4,
       "failed": 0,
-      "skipped": 0,
-      "log": "/workspace/v2/s04/money.log",
-      "logSha256": "ecdc2db9836206fbf17cf1961bc356e1eeb6da3c1caace62ec6940ba58b47cfc",
+      "skipped": 139,
+      "log": "/workspace/v2/s07/finance.log",
+      "logSha256": "1b30fdf4fdd30d8e612a86e375d93ec6aa545934b6e5130404b716b55d01deb1",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "6d9a389b7931e0cb75ccf121cf5dd8e1356e8a94fe9fba9e3fe5eb3e17a2d30f"
+          "sha256": "313eadbf87983f1aa6ee620681be55918986c2a6608a734f637d5db19cea2717"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。有效来源变化与多 PO、独立费用、净价及精确比较。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。六财务只读角色的原有授予、图片与拒写。原仓库主管对照、监督更正、原裁床历史。"
+    },
+    {
+      "id": "forms",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts -t S07\\ \\|opens\\ the\\ assigned\\ warehouse\\ list\\|lets\\ the\\ assigned\\ warehouse\\|09-G3\\ prints\\ the\\ saved\\ workbook\\|09-G1\\ keeps\\ approved\\ customer --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/v2/s07/forms.json",
+      "testedHead": "50e6b68a7d589d24bccf7770226661d9ed6bdb9e",
+      "sourceFingerprint": "215430ea77b2a3d9575ffbd20f4b5728b70b7b1f1a8340023a7fdd874a3ec6b3",
+      "cwd": "/workspace/v2/s05/src",
+      "startedAt": "2026-12-21T00:50:39.392Z",
+      "endedAt": "2026-12-21T00:52:06.305Z",
+      "exitCode": 0,
+      "passed": 6,
+      "failed": 0,
+      "skipped": 25,
+      "log": "/workspace/v2/s07/forms.log",
+      "logSha256": "94ccabc3ef935ca8446bae6a044325b9f9ce7e05e19cafec9f13cd6bb9ca1a7f",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "2e3c65c9167cac01493a7dd5ed48e07a8e00aab8422a49ce2fbaa609343c91c1"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。隔离 Chromium 原实裁表、发料无可用明细和正常提交、分 PO 进度、厂用整套、单页、历史与内部附表分离。"
     }
   ],
   "rules": [
     {
-      "rule": "依据已确认原报价核对自动预算整套费用，禁止删改系统成本、重复 IE、沿用过期依据新发或批准。保留旧预算、已批事实、真实退回和独立费用。",
-      "source": "Eric 批准达兴0246 V2 第二批 S04，V14–V18、P06–P07，按原整合分支推进，第二批后统一验收。",
+      "rule": "S07 以本单本 PO 原发料和裁床实用量留证，保留旧单、原实裁、技术岗位和审批。制单只展示已做和剩余的可核范围。保留原财务只读范围，空发料提示不改变验布或放行条件。",
+      "source": "Eric 已批准达兴0246 V2 第二批，S07 V26–29、P11–12。第一批移交明确核原 #1071 六个财务只读角色和 024 空发料保存提示。目标仅独立整合分支。",
       "reads": [
-        "apps/api/src/production-platform/quotation-service.ts",
-        "apps/api/src/production-platform/quotation-ie-budget-basis.ts",
-        "apps/api/src/production-platform/budget-sourcing-adapter.ts",
-        "apps/api/src/production-platform/budget-service.ts",
-        "apps/api/src/production-platform/budget-washing-fees.ts",
-        "apps/api/src/sourcing/sourcing-service.ts",
-        "apps/web/src/digital-budget-panel.tsx",
-        "packages/contracts/src/digital-budget.ts"
+        "apps/api/src/production-platform/warehouse-material-issue.ts",
+        "apps/api/src/production-platform/bulk-fabric-facts.ts",
+        "apps/api/src/production-platform/factory-flow-service.ts",
+        "apps/api/src/production-platform/journey-cut-scopes.ts",
+        "apps/api/src/production-platform/production-instruction-service.ts",
+        "apps/api/src/production-platform/production-readiness-repository.ts",
+        "apps/api/src/production-platform/development-technical-service.ts",
+        "apps/api/src/sourcing/factory-settlement-service.ts",
+        "apps/api/src/cutting/cutting-source-service.ts",
+        "apps/api/src/tools/attachments.ts",
+        "apps/web/src/cutting-page.tsx",
+        "apps/web/src/bulk-materials-panel.tsx",
+        "apps/web/src/factory-instruction-preview.tsx"
       ],
       "oldTests": [
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
-        "tests/integration/digital-budget-shared-postgres.test.ts",
-        "tests/integration/customer-quotation-postgres.test.ts",
-        "tests/integration/budget-washing-fees-postgres.test.ts",
-        "tests/integration/budget-washing-fees-browser-postgres.test.ts",
-        "tests/integration/journey-fact-model-postgres.test.ts",
-        "tests/unit/digital-budget.test.ts"
+        "tests/integration/business-anchors-clock-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/integration/development-technical-postgres.test.ts",
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/unit/cutting-access.test.ts",
+        "tests/unit/cutting-quantity.test.ts",
+        "tests/unit/cutting-ui-contract.test.ts",
+        "tests/unit/cutting-source-contract.test.ts"
       ],
-      "initialization": "隔离 PostgreSQL 16 原迁移，Chromium 原入口及合成两色订单。已采用 IE 的共享样本仅剔除同一工作重复的 CM，保留独立费用、原手工旧单及全部断言。",
-      "expectation": "每件 47 加 11 后为 58，净价 50 拦新发布，旧版不改。保留独立费用，丢行、换号重复、同工作 CM 与篡改系统行不能通过。报错回滚，重试只发布一次。",
-      "dateAndPermission": "沿原报价时间、审计及正式发布时间。设计师、主跟单只能保存允许的字段；复核发布保留主跟单权限，选厂和批准不授予预算编辑权。",
+      "initialization": "隔离 PG16 按仓库原迁移全量初始化。真实原服务生成订单、实收、发料、制单、实裁、外发与工艺回仓。两批和异单反例另用合成上游已发料事件。浏览器按原应用入口，附件在隔离存储。未动共享站。",
+      "expectation": "实领 8、7 不能在第一批记 9，异 PO、其他批准和库存不能代用。实裁后原件只读，40 和 60 件分开，已发送 10 回仓不重复，剩余 50。审批、收料、发料、开裁后旧制单写入失效。原件可查，原裁床和技术主管例外保留，财务不准写，原放行规则不变。",
+      "dateAndPermission": "按原审批和实际发出时间显示，实绩按原单原任务和真实授权查。保留原内外裁权限、主管例外、无指派时既有角色范围和历史锁。未动计时标准、客户日期、生产及结算。",
       "writes": [
-        "apps/api/src/production-platform/budget-cost-source.ts",
-        "apps/api/src/production-platform/budget-service.ts",
-        "apps/api/src/production-platform/budget-sourcing-adapter.ts",
-        "apps/api/src/production-platform/budget-washing-fees.ts",
-        "apps/api/src/production-platform/quotation-budget-basis.ts",
-        "apps/api/src/sourcing/sourcing-service.ts",
-        "apps/web/src/budget-washing-fees.tsx",
-        "apps/web/src/digital-budget-panel.tsx",
-        "packages/contracts/src/digital-budget.ts",
-        "tests/helpers/business-anchor-fixture.ts",
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
-        "tests/integration/budget-washing-fees-postgres.test.ts",
-        "tests/unit/budget-cost-source.test.ts",
-        "apps/api/src/sourcing/sourcing-service.ts#writeCorrection",
-        "apps/api/src/sourcing/sourcing-service.ts#recordManagementDecision",
-        "apps/api/src/sourcing/sourcing-service.ts#decideOwner"
+        "apps/api/src/cutting/cutting-fabric-use.ts",
+        "apps/api/src/cutting/cutting-routes.ts",
+        "apps/api/src/cutting/cutting-source-service.ts",
+        "apps/api/src/production-platform/bulk-preparation-service.ts",
+        "apps/api/src/production-platform/development-technical-service.ts",
+        "apps/api/src/production-platform/instruction-execution-scope.ts",
+        "apps/api/src/production-platform/production-instruction-service.ts",
+        "apps/api/src/tools/attachments.ts",
+        "apps/web/src/bulk-materials-panel.tsx",
+        "apps/web/src/cutting-page.tsx",
+        "apps/web/src/development-technical-basis.tsx",
+        "apps/web/src/production-instruction-panel.tsx",
+        "packages/contracts/src/cutting.ts",
+        "packages/contracts/src/digital-development-technical.ts",
+        "packages/contracts/src/production-instruction.ts",
+        "tests/acceptance/supplychain-settings-browser.ts",
+        "tests/helpers/warehouse-original-issue-fixture.ts",
+        "tests/integration/business-anchors-clock-postgres.test.ts",
+        "tests/integration/development-technical-postgres.test.ts",
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/unit/cutting-access.test.ts",
+        "tests/unit/cutting-source-contract.test.ts",
+        "tests/unit/instruction-execution-scope.test.ts"
       ],
       "checks": [
-        "wash",
-        "browser",
-        "money"
+        "unit",
+        "locks",
+        "finance",
+        "forms"
       ],
       "newTests": [
-        "tests/helpers/business-anchor-fixture.ts",
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
-        "tests/integration/budget-washing-fees-postgres.test.ts",
-        "tests/unit/budget-cost-source.test.ts"
+        "tests/acceptance/supplychain-settings-browser.ts",
+        "tests/helpers/warehouse-original-issue-fixture.ts",
+        "tests/integration/business-anchors-clock-postgres.test.ts",
+        "tests/integration/development-technical-postgres.test.ts",
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/unit/cutting-access.test.ts",
+        "tests/unit/cutting-source-contract.test.ts",
+        "tests/unit/instruction-execution-scope.test.ts"
       ]
-    }
-  ],
-  "authorizationScope": [
-    {
-      "path": "apps/api/src/sourcing/sourcing-service.ts",
-      "action": "modified",
-      "kind": "core-write",
-      "symbols": [
-        "writeCorrection",
-        "recordManagementDecision",
-        "decideOwner"
-      ],
-      "behavior": "外发更正读取原采用预算版，选厂及老板批准核对适用报价与预算，保持退回及已批准依据。"
     }
   ]
 }
