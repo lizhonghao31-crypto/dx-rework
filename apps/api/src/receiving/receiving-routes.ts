@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { hasReceivingPackingRole, hasOrderReceivingRole } from "@dx-rework/contracts";
+import { hasReceivingPackingRole, hasWarehouseReceivingRole } from "@dx-rework/contracts";
 import type {PackingTimeInput,PackingAllocationInput} from '@dx-rework/contracts';
 
 import { businessActor, isRootUser } from "../access/business-authority.js";
@@ -268,10 +268,10 @@ export function registerReceivingRoutes(app: FastifyInstance, dependencies: Rece
   const creator = async (request: FastifyRequest) => {
     const user = await dependencies.authenticate(token(request));
     const root = await isRootUser(dependencies.root, user.id);
-    const orderReceiver = hasOrderReceivingRole(user.businessRoles ?? [])
+    const warehouse = hasWarehouseReceivingRole(user.businessRoles ?? [])
       && user.capabilities.includes("receiving:create");
-    if (!root && !orderReceiver) {
-      throw new ApplicationError("FORBIDDEN", "仅仓管人员、仓库主管或尾部主管可登记收货", 403);
+    if (!root && !warehouse) {
+      throw new ApplicationError("FORBIDDEN", "只有仓管人员可以登记收货", 403);
     }
     return businessActor(
       dependencies.root,

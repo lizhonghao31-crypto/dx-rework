@@ -454,10 +454,10 @@ if act in ("check", "before-page", "plan-receipt"):
     if act == "plan-receipt":
         assert re.fullmatch(r"\.update244-[\w-]+", b)
         old_rows = history(S)
-        assert old_rows[-1]["version"] == "0246_po_customer_delivery_date"
+        assert old_rows[-1]["version"] == "0247_tail_supervisor_order_receiving"
         assert history(P(b) / "next") == old_rows + [{
-            "version": "0247_tail_supervisor_order_receiving",
-            "checksum": "7de94b8994716db792c5f8a8fb1098b6e48e063637d21e4896dc7a060e5c4b3b",
+            "version": "0248_restore_warehouse_receiving",
+            "checksum": "0f3861cc2eafc36651a4fb8ee73c79478f9f49239fbd359b0d5f8fb8431e9bd4",
         }]
     report = sp.check_output(["./ops", "verify"], timeout=30).strip()
     match = re.fullmatch(report_pattern(history(S)), report)
@@ -466,14 +466,21 @@ if act in ("check", "before-page", "plan-receipt"):
     js = r"""
 const fs=require("fs"),a=require("assert/strict"),{Client}=require("./site244/node_modules/pg")
 const c=new Client({host:"127.0.0.1",port:55434,user:"acc244_app",database:"dx_rework_acceptance_recovery244",password:fs.readFileSync("state/app","utf8").trim(),options:"-c default_transaction_read_only=on -c statement_timeout=5000"})
-// Predict only the one direct role grant. Do not normalize actual authorizations after startup.
-async function projectReceipt(rows,c){
+// Only 0247 has the extra grant. Reuse the installed session reader against
+// that same snapshot minus the one mapping, including checks on grantors.
+async function projectReceipt(rows,c,store){
+ const projected={query:(sql,params)=>c.query(/\brole_capabilities\b/.test(sql)
+   ? `WITH role_capabilities AS (
+        SELECT * FROM role_capabilities
+        WHERE NOT (role_code='tail_supervisor' AND capability='receiving:create')
+      ) ${sql}` : sql,params)}
  for(const row of rows){
-   if(!row.businessRoles.includes("tail_supervisor") || row.capabilities.includes("receiving:create"))continue
-   row.capabilities.push("receiving:create");row.capabilities.sort()
-   const policy=await c.query("SELECT member_module_capability_allowed($1::uuid,'receiving:create') AS allowed",[row.user_id])
-   if(policy.rows[0].allowed){
-     row.effectiveWriteCapabilities.push("receiving:create");row.effectiveWriteCapabilities.sort()
+   if(!row.capabilities.includes("receiving:create"))continue
+   const auth=await store.loadAuthorization(projected,row.user_id)
+   for(const key of ["capabilities","effectiveWriteCapabilities"]){
+     const expected=auth[key].slice().sort()
+     if(!expected.includes("receiving:create"))row[key]=row[key].filter(x=>x!=="receiving:create")
+     a.deepEqual(row[key],expected)
    }
  }
 }
@@ -525,7 +532,7 @@ async function verifyUsers(rows,required,corp,store,c){
    scope_id,valid_from,valid_until, valid_from<=CURRENT_TIMESTAMP AND valid_until>CURRENT_TIMESTAMP AS effective
    FROM delegated_authorizations WHERE revoked_at IS NULL ORDER BY delegation_id`)).rows
  const original=hash(JSON.stringify([rows,grants]))
- if(process.argv[2]==="plan-receipt")await projectReceipt(rows,c)
+ if(process.argv[2]==="plan-receipt")await projectReceipt(rows,c,store)
  await c.query("COMMIT")
  const count=rows.filter(row=>row.active && row.employed).length
  console.log(q.rows[0].oid,count,hash(JSON.stringify([rows,grants])),original)
@@ -656,7 +663,7 @@ trap 'exit 130' HUP INT TERM
 next_proof=
 plan_receipt(){
  local predicted
- if [[ $old_schema == 0246_po_customer_delivery_date && $target_schema == 0247_tail_supervisor_order_receiving ]];then
+ if [[ $old_schema == 0247_tail_supervisor_order_receiving && $target_schema == 0248_restore_warehouse_receiving ]];then
   predicted=$(work plan-receipt "$A" "$old") || return 1
   [[ ${predicted% *} == "$proof" && ${predicted##* } =~ ^[0-9a-f]{64}$ ]] || return 1
   next_proof="${proof% *} ${predicted##* }"
@@ -695,7 +702,7 @@ if [[ $mode == install ]];then
  # Only upgrade a known deployed entry. Retain its exact backup.
  prior=$(sha256sum "$entry"|cut -d' ' -f1)
  if cmp -s "$0" "$entry";then echo 'ALREADY INSTALLED dx-acceptance-244';exit 0;fi
- [[ $prior == 80572ab1f8b121681b66dce39d4ede86c203d2a6ec46edc3a487ef1dc2e24ad2 || $prior == 265d7a2fb6cbd4c8b553c93b41935b0ade25d9566cd9eaaed8b0c334846c66fd || $prior == 9820c1c4d2f6c88356b40828a3ee984f11a0111ffaf72959c0601f9a90858b2b || $prior == 190348c78f7a49fa4a5ee23dc97cd97ec099ffc7936be1cbd093750a39056812 ]]
+ [[ $prior == e5f3f7d0f5f2b00d528f2fb6957d1abf092fca5682fa36b2ac7ddc4090506322 || $prior == 80572ab1f8b121681b66dce39d4ede86c203d2a6ec46edc3a487ef1dc2e24ad2 || $prior == 265d7a2fb6cbd4c8b553c93b41935b0ade25d9566cd9eaaed8b0c334846c66fd || $prior == 9820c1c4d2f6c88356b40828a3ee984f11a0111ffaf72959c0601f9a90858b2b || $prior == 190348c78f7a49fa4a5ee23dc97cd97ec099ffc7936be1cbd093750a39056812 ]]
  if [[ ! -e $store/$prior.entry ]];then cp -p "$entry" "$store/$prior.entry";fi
  [[ $(sha256sum "$store/$prior.entry" | cut -d" " -f1) == "$prior" ]]
  same_site check "$A" "$old"

@@ -181,22 +181,26 @@ assert update_launcher(value,new,new)==value
   });
 });
 
-describe("0247 tail receipt grant at the recovery244 boundary", () => {
-  it("projects only the named receipt capability for existing supervisors under the same write policy", () => {
+describe("0248 restores warehouse-only receiving at the recovery244 boundary", () => {
+  it("removes only the withdrawn authority, retaining valid shared roles and independent grants", () => {
     const project = tool.slice(tool.indexOf("async function projectReceipt"), tool.indexOf("async function verifyUsers"));
     const check = spawnSync(process.execPath, ["-e", `
-      const assert=require('assert/strict')
+      const a=require('assert/strict')
       ${project}
       ;(async()=>{
-        const row=(role,user_id)=>({businessRoles:[role],user_id,capabilities:["old"],effectiveWriteCapabilities:["old"]})
-        const rows=[row("warehouse_receiver",1),row("tail_supervisor",2),row("tail_supervisor",3)]
-        const db={query:async(sql,params)=>({rows:[{allowed:params[0]===2}]})}
-        await projectReceipt(rows,db)
-        await projectReceipt(rows,db)
-        assert.deepEqual(rows[0],row("warehouse_receiver",1))
-        const withReceipt=["old","receiving:create"]
-        assert.deepEqual(rows[1],{...row("tail_supervisor",2),capabilities:withReceipt,effectiveWriteCapabilities:withReceipt})
-        assert.deepEqual(rows[2],{...row("tail_supervisor",3),capabilities:withReceipt})
+        const row=(user_id,roles)=>({businessRoles:roles,user_id,capabilities:["old","receiving:create"],effectiveWriteCapabilities:["old","receiving:create"]})
+        const rows=[row(1,["warehouse_receiver"]),row(2,["tail_supervisor"]),row(3,["tail_supervisor","warehouse_receiver"]),row(4,["worker"])]
+        const original=structuredClone(rows)
+        const db={query:async(sql,[id])=>{
+          a.match(sql,/WITH role_capabilities AS/)
+          a.ok(sql.includes("role_code='tail_supervisor' AND capability='receiving:create'"))
+          return id===2 ? {capabilities:["old"],effectiveWriteCapabilities:["old"]} : original[id-1]
+        }}
+        const store={loadAuthorization:(db,id)=>db.query("SELECT * FROM role_capabilities",[id])}
+        await projectReceipt(rows,db,store)
+        a.deepEqual(rows[1],{...original[1],capabilities:["old"],effectiveWriteCapabilities:["old"]})
+        for(const i of [0,2,3])a.deepEqual(rows[i],original[i])
+        await a.rejects(()=>projectReceipt(rows,db,{loadAuthorization:async()=>({capabilities:[],effectiveWriteCapabilities:[]})}))
       })().catch(()=>process.exitCode=1)
     `]);
     expect(check.status).toBe(0);
@@ -204,8 +208,8 @@ describe("0247 tail receipt grant at the recovery244 boundary", () => {
   it("requires the original proof before stopping and on rollback, and the projected proof only on the target", () => {
     const functions = tool.slice(tool.indexOf("next_proof="), tool.indexOf("phase=preflight-service"));
     const check = (step:string) => spawnSync("bash", ["-euc", `
-      A=a;old=b;old_schema=0246_po_customer_delivery_date;schema=$old_schema
-      target_schema=0247_tail_supervisor_order_receiving; proof="29 $schema before"; digest=${'f'.repeat(64)}
+      A=a;old=b;old_schema=0247_tail_supervisor_order_receiving;schema=$old_schema
+      target_schema=0248_restore_warehouse_receiving; proof="29 $schema before"; digest=${'f'.repeat(64)}
       proposed="$proof $digest"; out=$proof
       work(){ if [[ $1 == plan-receipt ]]; then echo "$proposed";else echo "$out";fi; }
       ${functions}
@@ -215,6 +219,8 @@ describe("0247 tail receipt grant at the recovery244 boundary", () => {
     expect(check(run+'schema=$old_schema; out=$proof; same_site check')).toBe(0);
     expect(check('proposed="changed $digest"; plan_receipt')).not.toBe(0);
     expect(check('target_schema=0248_other; '+run+'true')).not.toBe(0);
+    expect(check('old_schema=0246_po_customer_delivery_date; proof="29 $old_schema before"; plan_receipt; schema=$target_schema; out="29 $schema before"; same_site check')).toBe(0);
+    expect(check('old_schema=0246_po_customer_delivery_date; proof="29 $old_schema before"; plan_receipt; schema=$target_schema; out="29 $schema $digest"; same_site check')).not.toBe(0);
     expect(check(run+'out="29 $schema changed"; same_site check')).not.toBe(0);
     expect(check(run+'schema=$old_schema; out="29 $schema $digest"; same_site check')).not.toBe(0);
   });

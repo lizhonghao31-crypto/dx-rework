@@ -1,7 +1,7 @@
 import {beginForegroundWait} from "./foreground-loading.js";
 import {registerSessionInvalidator} from "./auth-session.js";
 import {useEffect,useRef,useState} from "react";
-import {hasReceivingPackingRole,hasOrderReceivingRole} from "@dx-rework/contracts";
+import {hasReceivingPackingRole,hasWarehouseReceivingRole} from "@dx-rework/contracts";
 import {createWebUrls} from "../url-contract.js";
 import {moduleCanWrite} from "./member-module-policy.js";
 import {verifySession} from "./auth.js";
@@ -73,11 +73,11 @@ export function useReceivingBoardRead(targetBatchId:string|undefined,invalidTarg
         const isRoot = session.user.isRoot === true;
         const roles = session.user.businessRoles ?? [];
         const capabilities = session.user.capabilities;
-        const orderReceiver = hasOrderReceivingRole(roles)
+        const warehouseReceiver = hasWarehouseReceivingRole(roles)
           && capabilities.includes("receiving:create");
         const qualityControl = roles.includes("quality_control")
           && capabilities.includes("rework:initiate");
-        setCanReceive(isRoot || orderReceiver);
+        setCanReceive(isRoot || warehouseReceiver);
         setCanInitiate(moduleCanWrite(session.user, "rework") && (isRoot || roles.includes("owner_group") || qualityControl));
         setCanInitiateFinishing(moduleCanWrite(session.user, "rework") && (isRoot || roles.includes("owner_group")
           || (roles.includes("tail_supervisor") && capabilities.includes("process:configure"))));

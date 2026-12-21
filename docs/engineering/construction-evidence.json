@@ -1,116 +1,110 @@
 {
   "version": 1,
-  "base": "6f619b82a5047d509654d31d72dff2c59006b661",
-  "sourceFingerprint": "b7c92136de543e29339a3804c4184980ade783bcfc87715da6136f3a8651c684",
+  "base": "37667d672daccb27df9f578656edfe00a7a6e292",
+  "sourceFingerprint": "62954022c3b1bd469c12b04641a0575cbc3c8f993158e2bd1ca3c2f1a74b6f66",
   "risk": "full",
   "checks": [
     {
-      "id": "factory",
+      "id": "dual",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-board-native-browser-postgres.test.ts -t loads\\ only\\ the\\ selected\\ cut\\ factory --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/tailrc/v/factory.json",
-      "testedHead": "6c624331e709df59a46d28343637ec1f17f4b820",
-      "sourceFingerprint": "080c27cf397b67f8405af1cc56c241dd06fce9e7b2069b899cd425c385f47cb9",
-      "cwd": "/tmp/dx-rc-v",
-      "startedAt": "2026-12-21T14:27:05.537Z",
-      "endedAt": "2026-12-21T14:27:43.488Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-board-native-browser-postgres.test.ts -t requires\\ a\\ warehouse\\ role --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-tail-back/v/dual.json",
+      "testedHead": "37667d672daccb27df9f578656edfe00a7a6e292",
+      "sourceFingerprint": "62954022c3b1bd469c12b04641a0575cbc3c8f993158e2bd1ca3c2f1a74b6f66",
+      "cwd": "/tmp/dx-tail-back/v/src",
+      "startedAt": "2026-12-21T15:35:44.474Z",
+      "endedAt": "2026-12-21T15:36:57.083Z",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
-      "skipped": 11,
-      "log": "/workspace/tailrc/v/factory.log",
-      "logSha256": "69f44cb48456a581b720c4de363504b20216720fb2ac38a95f290986181b4e64",
+      "skipped": 10,
+      "log": "/tmp/dx-tail-back/v/dual.log",
+      "logSha256": "919da5b7eb64275f846d760019386227ea95bd2d80c231b4c62d093585ed786c",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "3b07d9f4c1c3dbfa58a093e0d40fbc7f03b61c8fc5c402e073967c044c133d75"
+          "sha256": "22c0a6f7fe24658f54156a688b95ae20d1e67cde955cde8ed3364082fd63ecf2"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。独立 Chromium 和 PG16 从原订单回货搜裁单读取工厂，收货 4 件，质检同一笔，未传裁单被拒。首轮另验的 67 项保留原版记录。",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "scripts/deploy",
-        "scripts/migration-lib.mjs",
-        "scripts/test-resource-contract.mjs",
-        "scripts/test-execution-config.mjs",
-        "scripts/test-database-safety.mjs",
-        "tests",
-        "vitest.config.ts",
-        "vitest.business-chain.config.ts",
-        "package-lock.json",
-        "package.json"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。Chromium + PG16 实办，仅尾部主管无入口及接口拒绝，兼仓管后从工厂候选收 4 件，原待收货两批 4+3 交质检；撤仓管后原会话收货 403，主管角色仍在。"
+    },
+    {
+      "id": "unit",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/warehouse-supervisor-access.test.ts tests/unit/acceptance-matrix.test.ts tests/unit/current-migration-manifest-checksum.test.ts tests/unit/acceptance-maintenance-generator.test.ts tests/unit/recovery244-update.test.ts tests/unit/pending-receiving-scope.test.ts tests/unit/receiving-board-operations-contract.test.ts tests/unit/v1-prelaunch-default-candidates-frontline.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-tail-back/v/unit.json",
+      "testedHead": "37667d672daccb27df9f578656edfe00a7a6e292",
+      "sourceFingerprint": "62954022c3b1bd469c12b04641a0575cbc3c8f993158e2bd1ca3c2f1a74b6f66",
+      "cwd": "/tmp/dx-tail-back/v/src",
+      "startedAt": "2026-12-21T15:36:57.098Z",
+      "endedAt": "2026-12-21T15:37:14.944Z",
+      "exitCode": 0,
+      "passed": 57,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/tmp/dx-tail-back/v/unit.log",
+      "logSha256": "f7866fc611e100db19b3ed9a72eed8bbdd5f6af162e833b730cdd928e797264c",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "2dc79d5d091571450a86e866185aa7355a9816df1997abdd165ae847cdaaa832"
+        }
       ],
-      "inputFingerprint": "32f986b6f616aaef1e957d01298aa265d71a4f5cd88927066964dde7749d174d"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。角色、装箱、原入口、迁移、测试站更新前后身份及权限不变和恢复。"
+    },
+    {
+      "id": "legacy",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-postgres.test.ts -t hands\\ packing\\ to\\ tail\\|opens\\ rework\\ from\\ a\\ canonical\\|records\\ cumulative\\ packing\\|lets\\ Root\\ correct\\ one\\ historical\\ receipt\\|backfills\\ legacy\\ receipts\\|keeps\\ an\\ open\\ rework\\ action\\ visible --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-tail-back/v/legacy.json",
+      "testedHead": "37667d672daccb27df9f578656edfe00a7a6e292",
+      "sourceFingerprint": "62954022c3b1bd469c12b04641a0575cbc3c8f993158e2bd1ca3c2f1a74b6f66",
+      "cwd": "/tmp/dx-tail-back/v/src",
+      "startedAt": "2026-12-21T15:37:12.159Z",
+      "endedAt": "2026-12-21T15:37:26.680Z",
+      "exitCode": 0,
+      "passed": 5,
+      "failed": 0,
+      "skipped": 38,
+      "log": "/tmp/dx-tail-back/v/legacy.log",
+      "logSha256": "107ad36bbd967e946e234f0f0dcc6bc4f27ff3e38df940d36eeaf052555976d6",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "c6e8985fc4e41962acdb13a2de0b35228bf3c0dc533c94b820243e636685b631"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原仓库装箱拒绝、尾部装箱、旧收货、返工、Root 与差异权限。"
     },
     {
       "id": "closure",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-closure-postgres.test.ts -t auto-links\\ shipped\\ receipts\\|keeps\\ shipped\\ distinct\\ from\\ received --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/tailrc/v/closure.json",
-      "testedHead": "6c624331e709df59a46d28343637ec1f17f4b820",
-      "sourceFingerprint": "080c27cf397b67f8405af1cc56c241dd06fce9e7b2069b899cd425c385f47cb9",
-      "cwd": "/tmp/dx-rc-v",
-      "startedAt": "2026-12-21T14:27:53.243Z",
-      "endedAt": "2026-12-21T14:28:09.483Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-closure-postgres.test.ts -t auto-links\\ shipped\\ receipts\\|keeps\\ shipped\\ distinct\\ from\\ received --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-tail-back/v/closure.json",
+      "testedHead": "37667d672daccb27df9f578656edfe00a7a6e292",
+      "sourceFingerprint": "62954022c3b1bd469c12b04641a0575cbc3c8f993158e2bd1ca3c2f1a74b6f66",
+      "cwd": "/tmp/dx-tail-back/v/src",
+      "startedAt": "2026-12-21T15:37:26.685Z",
+      "endedAt": "2026-12-21T15:37:46.821Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 20,
-      "log": "/workspace/tailrc/v/closure.log",
-      "logSha256": "572426b04924c43a6451f6af8711ab0de9381c3e98938e3154f727a68ea5550b",
+      "log": "/tmp/dx-tail-back/v/closure.log",
+      "logSha256": "3f549839e73af77fdcb27ea7504eec25fbea9f0bedce7f0db12896db4eee1208",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "c6f9c9ffdebf9c306f08ae5ea61f4baa2183a5d965076577848589795c147f74"
+          "sha256": "a734fb81d131e4471e60a7a33c26d4ea34898d450b53096bf32b614864bbf19e"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原仓管、无权岗位与生产关联，选定裁单和发回原规则。",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "scripts/deploy",
-        "scripts/migration-lib.mjs",
-        "scripts/test-resource-contract.mjs",
-        "scripts/test-execution-config.mjs",
-        "scripts/test-database-safety.mjs",
-        "tests",
-        "vitest.config.ts",
-        "vitest.business-chain.config.ts",
-        "package-lock.json",
-        "package.json"
-      ],
-      "inputFingerprint": "32f986b6f616aaef1e957d01298aa265d71a4f5cd88927066964dde7749d174d"
-    },
-    {
-      "id": "price",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --root /tmp/dx-receipt-1282-verify price.test.mjs --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/tailrc/v/price.json",
-      "testedHead": "6c624331e709df59a46d28343637ec1f17f4b820",
-      "sourceFingerprint": "b7c92136de543e29339a3804c4184980ade783bcfc87715da6136f3a8651c684",
-      "cwd": "/tmp/dx-rc-v",
-      "startedAt": "2026-12-21T14:50:51.679Z",
-      "endedAt": "2026-12-21T14:50:57.290Z",
-      "exitCode": 0,
-      "passed": 1,
-      "failed": 0,
-      "skipped": 0,
-      "log": "/workspace/tailrc/v/price.log",
-      "logSha256": "a519dc8ebce498f8c8361db6a32c78f6f2c2983d987004320713a46fbb5cef84",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "2e8a81a65cdc5dfdc24e21c3de780e963cfee55b304afeb2934a23393964dc87"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。外部定向 Vitest + 独立 PG16，提取并实际执行原升级演练中建单、报价、客户确认和预算段。旧价 48 被拒，留空后联动 50，重复与冲突按原要求。完整 PG13/15/16 恢复留给 Full。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原仓管发货与实际收货关联。"
     }
   ],
   "rules": [
     {
-      "rule": "只增加尾部主管登记订单回货的权限，在原 PO 逐笔收货，同一授权贯穿展示、提交和实际收货关联。",
-      "source": "钟浩在 Work 确认尾部主管有仓管的收货权限，并批准先 Main 后同步独立新版，按正式 PR 门禁推进。本 PR 仅适配独立新版，保留仓库作业和登录边界。 同一 PR 仅修正自动升级演练中过期的预算样本，保留全部原断言和正式校验。",
+      "rule": "撤销 #1282 对尾部主管的单独收货授权，恢复原仓库收货岗位要求和既有兼岗。",
+      "source": "钟浩在 Work 明确「那两张pr撤销掉」，对应 #1281、#1282，原有建立、审核、CI 和合并授权继续有效。不部署、不为真人赋权。",
       "reads": [
         "apps/web/src/landing-target.ts",
         "apps/web/src/receiving-page.tsx",
@@ -121,9 +115,7 @@
         "packages/contracts/src/warehouse-access.ts",
         "apps/api/migrations/0245_warehouse_receipt_dispatch.sql",
         "apps/web/src/production-closure-ui.tsx",
-        "apps/api/src/sourcing/production-closure-routes.ts",
-        "apps/api/src/production-platform/budget-service.ts",
-        "apps/api/src/production-platform/quotation-service.ts"
+        "apps/api/src/sourcing/production-closure-routes.ts"
       ],
       "oldTests": [
         "tests/integration/receiving-postgres.test.ts",
@@ -131,11 +123,11 @@
         "tests/unit/acceptance-matrix.test.ts",
         "tests/integration/production-closure-postgres.test.ts"
       ],
-      "initialization": "独立 PostgreSQL 16 非超级用户。先应用 246 条，再应用 0247，角色能力表增加一条且恢复插入保护，再执行无新增。浏览器套件使用独立合成订单和隔离附件存储。",
-      "expectation": "尾部主管本人在原待收货登记 4 和 3，原 PO 余 3，交质检两笔；仓管仍能收货、主管仍能装箱。更新仅按特定 SQL 预测前后权限，任何额外差异拒绝。 首轮已验待收货与旧单；复核只补从原仓库收货搜索裁单、读取对应工厂、登记、交质检及仓管原关联范围。",
-      "dateAndPermission": "时间取原收货选择，保留补录。无仓库通用角色，不扩大其他作业、差异、订正、删除、导出；沿用原账号与模块读写策略。",
+      "initialization": "由 0247 上次候选原合成库升级，仅删除一项授权，核对任职、收货及操作事件；再执行无待应用项。独立合成 29 身份实跑 0246 直升及 0247 单岗、兼岗分别升级。",
+      "expectation": "仅尾部主管看不到收货操作，接口拒绝；兼仓管按仓管身份实收，收货事件保留两个角色。老记录不回写，不重分岗位。",
+      "dateAndPermission": "保留原日期和补录规则。原装箱、仓管、Root、差异、更正及导出边界不变。",
       "writes": [
-        "apps/api/migrations/0247_tail_supervisor_order_receiving.sql",
+        "apps/api/migrations/0248_restore_warehouse_receiving.sql",
         "apps/api/src/platform/migration-manifest.json",
         "apps/api/src/receiving/receiving-routes.ts",
         "apps/api/src/receiving/receiving-service.ts",
@@ -144,28 +136,28 @@
         "apps/web/src/acceptance-matrix.ts",
         "apps/web/src/receiving-board-read.ts",
         "packages/contracts/src/receiving-access.ts",
-        "scripts/ci/acceptance-maintenance-drill.mjs",
         "scripts/deploy/acceptance-migration-requirements.json",
         "scripts/deploy/main-maintenance-plans.json",
         "scripts/deploy/update-recovery244.sh",
         "tests/integration/receiving-board-native-browser-postgres.test.ts",
         "tests/unit/recovery244-update.test.ts",
         "tests/unit/warehouse-supervisor-access.test.ts",
-        "apps/api/migrations/0247_tail_supervisor_order_receiving.sql#role_capabilities",
+        "apps/api/migrations/0248_restore_warehouse_receiving.sql#role_capabilities",
         "apps/api/src/platform/migration-manifest.json#migrations",
         "apps/api/src/receiving/receiving-routes.ts#creator",
         "apps/api/src/receiving/receiving-service.ts#activePendingReceiver",
         "apps/api/src/receiving/receiving-service.ts#createInTransaction",
-        "apps/api/src/sourcing/production-closure-service.ts#assertReceiptLink",
         "apps/api/src/sourcing/production-closure-service.ts#linkWarehouseReceipt",
         "apps/api/src/sourcing/production-closure-service.ts#linkReceiptByCuttingOrder",
         "apps/api/src/sourcing/production-closure-service.ts#linkReceipt",
-        "apps/api/src/sourcing/production-closure-service.ts#expected"
+        "apps/api/src/sourcing/production-closure-service.ts#expected",
+        "apps/api/src/sourcing/production-closure-service.ts#warehouse"
       ],
       "checks": [
-        "factory",
-        "closure",
-        "price"
+        "dual",
+        "unit",
+        "legacy",
+        "closure"
       ],
       "newTests": [
         "tests/integration/receiving-board-native-browser-postgres.test.ts",
@@ -177,12 +169,12 @@
   "authorizationScope": [
     {
       "kind": "migration",
-      "path": "apps/api/migrations/0247_tail_supervisor_order_receiving.sql",
+      "path": "apps/api/migrations/0248_restore_warehouse_receiving.sql",
       "action": "added",
       "symbols": [
         "role_capabilities"
       ],
-      "behavior": "只增加 tail_supervisor 与 receiving:create 关联，恢复原保护，不写员工及订单。"
+      "behavior": "精确撤销尾部主管的直接登记收货能力，恢复原保护。"
     },
     {
       "kind": "migration",
@@ -191,7 +183,7 @@
       "symbols": [
         "migrations"
       ],
-      "behavior": "仅登记 0247 新增权限迁移和固定校验值。"
+      "behavior": "仅追加 0248 授权撤销与校验值。"
     },
     {
       "kind": "core-write",
@@ -200,7 +192,7 @@
       "symbols": [
         "creator"
       ],
-      "behavior": "原订单收货入口校验岗位和收货能力，保留原实名与后续独立权限。"
+      "behavior": "恢复原仓管岗位和能力双重要求。"
     },
     {
       "kind": "core-write",
@@ -210,20 +202,20 @@
         "activePendingReceiver",
         "createInTransaction"
       ],
-      "behavior": "仅原收货，提交时确认在岗及锁定有效角色，锁定范围与数量规则不变。"
+      "behavior": "恢复原仓管收货资格及原锁定逻辑。"
     },
     {
       "kind": "core-write",
       "path": "apps/api/src/sourcing/production-closure-service.ts",
       "action": "modified",
       "symbols": [
-        "assertReceiptLink",
         "linkWarehouseReceipt",
         "linkReceiptByCuttingOrder",
         "linkReceipt",
-        "expected"
+        "expected",
+        "warehouse"
       ],
-      "behavior": "只放行实际收货的原生产关联，其他仓库职责与工厂动作不变。 原裁单收货所需的单裁单工厂候选可读，未传裁单的全表查询不放开。"
+      "behavior": "撤销尾部主管的单独收货及相应工厂候选授权，恢复原仓管权限。移除 #1282 的 assertReceiptLink，恢复原 warehouse 岗位校验。"
     }
   ]
 }
