@@ -116,7 +116,10 @@
         "tests/helpers/business-anchor-fixture.ts",
         "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
         "tests/integration/budget-washing-fees-postgres.test.ts",
-        "tests/unit/budget-cost-source.test.ts"
+        "tests/unit/budget-cost-source.test.ts",
+        "apps/api/src/sourcing/sourcing-service.ts#writeCorrection",
+        "apps/api/src/sourcing/sourcing-service.ts#recordManagementDecision",
+        "apps/api/src/sourcing/sourcing-service.ts#decideOwner"
       ],
       "checks": [
         "wash",
@@ -129,6 +132,19 @@
         "tests/integration/budget-washing-fees-postgres.test.ts",
         "tests/unit/budget-cost-source.test.ts"
       ]
+    }
+  ],
+  "authorizationScope": [
+    {
+      "path": "apps/api/src/sourcing/sourcing-service.ts",
+      "action": "modified",
+      "kind": "core-write",
+      "symbols": [
+        "writeCorrection",
+        "recordManagementDecision",
+        "decideOwner"
+      ],
+      "behavior": "外发更正读取原采用预算版，选厂及老板批准核对适用报价与预算，保持退回及已批准依据。"
     }
   ]
 }
