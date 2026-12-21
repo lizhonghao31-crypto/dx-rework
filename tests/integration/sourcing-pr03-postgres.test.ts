@@ -6263,6 +6263,60 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     expect(await before()).toEqual(frozen);
   });
 
+  it("allows the six finance grants through the original cutting routes without exposing unrelated files or writes",async()=>{
+    const caseId=await reviewedContractCase("FINANCE-CUTTING");
+    const order=(await cutting.listSources(cuttingOwnerActor())).items.find(row=>row.sourcingCaseId===caseId)!;
+    const unrelatedCaseImage=await readyCuttingSheet(merchandiserId);
+    await service.supplementImages({...rootActor(),authorizationCapability:"tools:user"},caseId,{attachmentIds:[unrelatedCaseImage]},randomUUID());
+    const recordedImage=await readyCuttingSheet(managerId);
+    const recording=await cutting.record(cuttingWorkerActor(),order.cuttingOrderId,{pieceCount:1,actualCutCount:2020,attachmentIds:[recordedImage]},randomUUID());
+    expect(recording.value.outcome).toBe("created");
+
+    const signIn=async(roles:string[])=>({
+      id:financeId,displayName:'TEST finance reader',businessRoles:roles,
+      capabilities:(await database.query('SELECT DISTINCT capability FROM role_capabilities WHERE role_code=ANY($1::text[])',[roles])).rows.map(row=>row.capability as string),
+    });
+    let user=await signIn(["sample_finance"]);
+    const app=Fastify();
+    app.setErrorHandler((error,_request,reply)=>reply.code(error instanceof ApplicationError?error.statusCode:500).send({error:{message:error.message}}));
+    registerCuttingRoutes(app,{authenticate:async()=>user,service:cutting,attachments});
+    const detailUrl=`/cutting/orders/${order.cuttingOrderId}`,fileUrl=(id:string)=>`/cutting/attachments/${id}/download`;
+    const uploadBody={filename:"TEST.png",mimeType:"image/png",sizeBytes:128,sha256:"a".repeat(64)};
+    try{
+      expect((await app.inject({url:detailUrl})).statusCode).toBe(403);
+      expect((await app.inject({url:fileUrl(recordedImage)})).statusCode).toBe(403);
+      for(const role of ["finance_director","finance_read","factory_payables","embroidery_washing_payables","fabric_payables","wage_month_close_accountant"]){
+        user=await signIn([role]);
+        const list=await app.inject({url:"/cutting/orders?q=FINANCE-CUTTING"});
+        expect(list.statusCode,list.body).toBe(200);
+        expect(list.json()).toMatchObject({totalCount:1,items:[{cuttingOrderId:order.cuttingOrderId}]});
+        const detail=await app.inject({url:detailUrl});
+        expect(detail.statusCode,detail.body).toBe(200);
+        expect(detail.json()).toMatchObject({canRecord:false,canCorrect:false,record:{actualCutCount:2020,cuttingSheetPhotos:[{attachmentId:recordedImage}]}});
+        expect(detail.body).not.toMatch(/daxingUnitPrice|unitPrice|totalAmount|bankAccount/);
+        for(const mode of ["preview","thumbnail","download"]){
+          const image=await app.inject({url:fileUrl(recordedImage)+"?mode="+mode});
+          expect(image.statusCode,image.body).toBe(302);
+          expect((await app.inject({url:fileUrl(unrelatedCaseImage)+"?mode="+mode})).statusCode).toBe(403);
+        }
+        for(const [suffix,payload] of [
+          ["records",{pieceCount:1,actualCutCount:2020,attachmentIds:[recordedImage]}],
+          ["corrections",{expectedVersion:1,pieceCount:1,actualCutCount:2020,reason:"TEST finance denied"}],
+          ["attachments/upload-intents",uploadBody],
+        ] as const){
+          expect((await app.inject({method:"POST",url:detailUrl+"/"+suffix,headers:{"idempotency-key":randomUUID()},payload})).statusCode).toBe(403);
+        }
+      }
+      user=await signIn(["order_merchandiser"]);
+      expect((await app.inject({url:detailUrl})).statusCode).toBe(404);
+      user=await signIn(["order_merchandiser","finance_read","sample_finance"]);
+      expect((await app.inject({url:detailUrl})).statusCode).toBe(200);
+      const unbound=await readyCuttingSheet(user.id);
+      expect((await app.inject({url:fileUrl(unbound)})).statusCode).toBe(403);
+    }finally{await app.close();}
+  });
+
+
   const reviewedContractCase = async (label: string, currentService = service, additionalMerchandiserUserId?: string) => {
     const id=(await currentService.createCase(merchandiserActor(),{gender:"女装",styleName:"TEST-"+label,
       estimatedCutPieceSendDate:"2026-10-04",deliveryDate:"2026-10-22",

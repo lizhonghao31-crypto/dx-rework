@@ -272,9 +272,19 @@ export class DevelopmentTechnicalService {
    return {revision,action:input.action};
   });
  }
+ private async materialRecorder(db:TechnicalDB,actor:TrustedActorContext,sourceId:string,round:number,write=false){
+  if(await this.technicalRole(db,actor,['pattern_room_supervisor'],write))return true;
+  if(!await this.technicalRole(db,actor,['pattern_room_worker'],write))return false;
+  // The original paper task remains authoritative after completion. An
+  // unassigned team or an older round without a named assignment stays shared.
+  const tasks=await db.query<{assignee_id:string|null}>(`SELECT a.assignee_id FROM digital_production_task_access a
+   JOIN digital_production_tasks t USING(task_id) WHERE a.source_id=$1 AND a.task_kind='development_pattern'
+    AND t.route_version=$2 AND t.state<>'cancelled' AND a.assignee_id IS NOT NULL`,[sourceId,round]);
+  return tasks.rows.every(row=>row.assignee_id===actor.actorId);
+ }
  async saveMaterialDecision(actor:TrustedActorContext,sourceId:string,raw:unknown,key:string){
   const input=SaveTechnicalMaterialDecisionSchema.parse(raw);
-  return this.command(actor,sourceId,'material-decision',key,input,async db=>{if(!await this.technicalRole(db,actor,undefined,true))digitalForbidden();},async db=>{
+  return this.command(actor,sourceId,'material-decision',key,input,async db=>{if(!await this.materialRecorder(db,actor,sourceId,input.roundNumber,true))digitalForbidden();},async db=>{
    const sheet=await this.forms().read(actor,sourceId,db,input.roundNumber);
    if((sheet.latestRoundNumber??1)!==input.roundNumber||!sheet.document?.materials.some(m=>m.materialId===input.materialId&&m.name.trim()))conflict('请选择当前开发轮次的真实物料');
    const old=(await db.query('SELECT * FROM digital_development_technical_material_decisions WHERE source_id=$1 AND round_number=$2 AND material_id=$3 ORDER BY version DESC LIMIT 1',[sourceId,input.roundNumber,input.materialId])).rows[0];
@@ -482,6 +492,7 @@ export class DevelopmentTechnicalService {
   empty.effective=await effectiveTechnicalEvidence(db,sourceId,selected,scope);
   empty.cycle=await developmentCycleEvidence(db,sourceId,selected,businessNow().toISOString());
   empty.canRecordComment=sheet.canEdit&&await this.technicalRole(db,actor,['sample_designer']);empty.canMaintainTemplates=await this.technicalRole(db,actor);
+  empty.canRecordMaterialDecision=empty.canMaintainTemplates&&selected===(sheet.latestRoundNumber??1)&&await this.materialRecorder(db,actor,sourceId,selected);
   if(empty.canRecordComment){
    if(empty.comments.length){const links=await developmentCommentRevisionLinks(db,sourceId,selected,scope);if(links.length)empty.revisionCommentLinks=links;}
    const inheritedIntent=await readRepeatedDevelopmentCommentIntent(db,sourceId,selected);

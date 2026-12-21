@@ -457,10 +457,24 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const pricedBulk=await quotes.read(f.root,bulkResource);
   await quotes.confirm(f.people['sample-designer']!,bulkResource,{expectedVersion:pricedBulk.version,customerCode:'PD',customerConfirmedTotal:'70',amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'excludes_tax',sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',evidenceNote:'TEST bulk customer confirmed 70; cost 58',workbenchPricing:{field:'customerUnitPrice',value:'70'},confirmedAt:businessNow().toISOString()},randomUUID());
   const budgets=new DigitalBudgetService(f.db,true);
-  const unchangedBudget=await budgets.read(f.root,order.productionOrderId);
-  expect(unchangedBudget.document).toEqual(budget.document);
-  await budgets.adoptQuotation(f.root,order.productionOrderId,{expectedVersion:unchangedBudget.version,sourceQuoteVersion:pricedBulk.version},randomUUID());
+  // No external case is linked. A genuine cost change on confirmation now
+  // advances the working budget automatically. The old basis above must
+  // survive until that confirmation, and cannot be written back afterwards.
+  const currentBudget=await budgets.read(f.root,order.productionOrderId);
+  expect(currentBudget).toMatchObject({status:'draft',version:budget.version+1,
+   comparison:{quoteVersion:pricedBulk.version,budgetComparableTotal:'58',confirmedQuoteTotal:'70'}});
+  expect(currentBudget.document).toEqual({...budget.document!,salePrice:'70',rows:pricedBulk.document!.rows});
+  expect(currentBudget.document!.outsourcingUnitPrice).toBe('10');
+  expect(currentBudget.document!.rows.filter(row=>bulkRows.some(craft=>craft.rowId===row.rowId)).map(row=>row.unitPrice)).toEqual(['3','4','11']);
+  expect((await budgets.read(f.root,order.productionOrderId)).version).toBe(currentBudget.version);
+  await expect(budgets.adoptQuotation(f.root,order.productionOrderId,{expectedVersion:budget.version,sourceQuoteVersion:pricedBulk.version},randomUUID())).rejects.toMatchObject({statusCode:409});
+  expect((await quotes.read(f.root,resource,undefined,confirmedVersion)).rows.filter(row=>row.craftBasis).map(row=>row.unitPrice)).toEqual(['3','4']);
+  // Already current: a second adoption of these exact costs must not create another draft.
+  await expect(budgets.adoptQuotation(f.root,order.productionOrderId,{expectedVersion:currentBudget.version,sourceQuoteVersion:pricedBulk.version},randomUUID()))
+   .rejects.toMatchObject({code:'BUDGET_CONFLICT',statusCode:409});
   const adoptedBudget=await budgets.read(f.root,order.productionOrderId);
+  expect(adoptedBudget.version).toBe(currentBudget.version);
+  expect(adoptedBudget.document).toEqual(currentBudget.document);
   const revisedBudget=await budgets.save(f.root,order.productionOrderId,{expectedVersion:adoptedBudget.version,document:pricedBulk.document!},randomUUID());
   expect(revisedBudget.comparison).toMatchObject({quoteVersion:pricedBulk.version,budgetComparableTotal:'58',confirmedQuoteTotal:'70'});
   expect(revisedBudget.document!.outsourcingUnitPrice).toBe('10');

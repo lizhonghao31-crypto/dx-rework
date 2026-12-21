@@ -138,6 +138,36 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(current.document.craftSteps?.slice(0,-1)).toEqual(before.document.craftSteps??[]);
   }finally{await tab.close();}
  });
+ it('S07 keeps live PO cutting counts on the internal sheet, outside published history and external prints',async()=>{
+  const f=h.f,{scene,ready,orderId}=await admittedFrameworkProductionFixture(f,{poCount:2,workbookLayout:true});
+  h.setCollectionScene(scene);
+  await f.runtime.run(scene,f.root,async()=>{
+   const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1 ORDER BY sourcing_line_position',[ready.caseId])).rows[0].cutting_order_id;
+   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
+   await ready.cutting.record(cutter,cut,{pieceCount:1,actualCutCount:2,attachmentIds:[await f.image(cutter)]},randomUUID());
+  });
+  const {page,context}=await h.open(ready.primary.actorId,1165,{},'/ui/digital-production?instruction='+orderId);
+  try{
+   await serveImages(context);await page.locator('#instruction-version').waitFor();await notices(page);
+   const title='查看各 PO 实裁和工艺发出数量',progress=page.locator('details').filter({hasText:title});
+   await page.getByText(title,{exact:true}).click();
+   expect(await progress.innerText()).toMatch(/已裁 2 · 未裁 0/);
+   expect(await progress.innerText()).toMatch(/已裁 0 · 未裁 2/);
+   expect(await page.getByRole('button',{name:'保存草稿',exact:true}).count()).toBe(0);
+   await page.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+   const frame=page.frameLocator('iframe[title="工厂制单正式稿"]'),section=frame.locator('section[data-name]');
+   await section.first().waitFor();
+   expect(await section.count()).toBeGreaterThan(1);
+   expect(await frame.locator('body').innerText()).not.toMatch(/已裁|工艺发出数量|客户交期|客户到仓日|2027-03-01|通讯录|内部用表/);
+   const dialog=page.getByRole('dialog',{name:'A4 已发布制单'});
+   await dialog.getByRole('combobox',{name:'打印范围'}).selectOption('尺寸');
+   expect(await section.count()).toBe(1);
+   expect(await section.innerText()).not.toMatch(/已裁|工艺发出数量|客户交期|客户到仓日|2027-03-01|通讯录|内部用表/);
+   await dialog.getByRole('button',{name:'关闭'}).click();
+   await page.locator('#instruction-version').selectOption({index:1});
+   await progress.waitFor({state:'detached'});
+  }finally{await context.unrouteAll({behavior:'wait'});await context.close();}
+ });
  it('09-G2 reads the approved PO split in the tenth sheet and keeps the original release independent',async()=>{
   const fixture=await prepare(),{before,service,orderId,scene}=fixture;
   const actor=before.order.primaryMerchandiserId!;
