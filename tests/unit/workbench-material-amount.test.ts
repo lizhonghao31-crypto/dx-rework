@@ -1,6 +1,6 @@
 import {describe,expect,it,vi} from 'vitest';
 import type {PoolClient} from 'pg';
-import {workbenchMaterialAmount} from '../../apps/web/src/workbench-material-amount.js';
+import {materialAfterSupplierEdit,workbenchMaterialAmount} from '../../apps/web/src/workbench-material-amount.js';
 import {initialDevelopmentDocument,sameDevelopmentDocument} from '../../apps/web/src/digital-development-editing.js';
 import {DevelopmentDocumentSchema,DevelopmentMaterialSchema,developmentAuxiliaryPlanningPublishIssues,developmentPublishErrors} from '@dx-rework/contracts/digital-development';
 import {validateDevelopmentMaterialPlan,withDevelopmentMaterialLineTotals} from '../../apps/api/src/production-platform/development-document-format.js';
@@ -8,6 +8,18 @@ import {sameDevelopmentMaterialBasis,withoutDevelopmentPrices} from '../../apps/
 import {readDevelopmentMaterialSuppliers,validateDevelopmentMaterialSuppliers} from '../../apps/api/src/production-platform/development-material-suppliers.js';
 
 describe('C2 exact workbench material line totals',()=>{
+ it('clears order price and amount for a different supplier identity even with identical display text',()=>{
+  const before={...initialDevelopmentDocument().materials[0]!,category:'辅料' as const,name:'纽扣',supplier:'TEST 商家',
+   supplierReference:{supplierId:'00000000-0000-4000-8000-000000000001',version:1},
+   quantity:'100',quantityUnit:'粒',pricingUnit:'粒',unitPrice:'0.53',lineTotal:'53'};
+  expect(materialAfterSupplierEdit(before,{supplier:before.supplier,supplierReference:{...before.supplierReference}})).toEqual(before);
+  const changed=materialAfterSupplierEdit(before,{supplier:before.supplier,supplierReference:{supplierId:'00000000-0000-4000-8000-000000000002',version:1}});
+  expect(changed.unitPrice).toBe('');expect(changed).not.toHaveProperty('lineTotal');
+  expect(workbenchMaterialAmount(changed)).toBeNull();
+  expect(workbenchMaterialAmount(materialAfterSupplierEdit(changed,{unitPrice:'0.53'}))?.exact).toBe('53');
+  expect(workbenchMaterialAmount({...changed,unitPrice:'0.37',quantityUnit:'个'})).toBeNull();
+  expect(materialAfterSupplierEdit(before,{supplier:'TEST 另一家'})).not.toHaveProperty('supplierReference');
+ });
  it('uses the exact price rather than its one-decimal presentation',()=>{
   expect(workbenchMaterialAmount({quantity:'400 米',pricingUnit:'米',unitPrice:'0.35'})).toEqual({exact:'140',label:'140'});
   expect(workbenchMaterialAmount({quantity:'200',quantityUnit:'件',pricingUnit:'件',unitPrice:'12'})).toEqual({exact:'2400',label:'2400'});

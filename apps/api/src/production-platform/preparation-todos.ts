@@ -1,3 +1,4 @@
+import {accessoriesReady,productionReadiness} from './production-readiness-repository.js';
 import {convertedPreorderJoinSql,currentDevelopmentMaterialsSql} from './development-current-materials.js';
 import {wholeOrderActiveSql} from './whole-order-visibility.js';
 import {appendSelectedTodo,type TodoSelectionKey,type TodoProjection} from '../todos/selection.js';
@@ -6,7 +7,7 @@ import type {TodoResponse} from '@dx-rework/contracts';
 import type {TrustedActorContext} from '../tools/repositories.js';
 import {acceptanceBusinessContext,acceptanceIncludesNative,businessNow,ContextBusinessClock} from '../acceptance-clock/business-time.js';
 import {DigitalProductionAccessPolicy} from './access-policy.js';
-import {preparationAvailable,preparationIso,preparationContext,preparationMaterialHistory,currentPreparationMaterials,preparationResponsibility,preparationHandoverCurrent,preparationInvestmentComplete,investedMaterialsSql,instructionInvestmentMaterials} from './preparation-material-repository.js';
+import {preparationAvailable,preparationIso,preparationResponsibility,preparationHandoverCurrent,preparationInvestmentComplete,investedMaterialsSql,instructionInvestmentMaterials} from './preparation-material-repository.js';
 import type {InstructionDocument} from '@dx-rework/contracts/production-instruction';
 import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
 import {preparationMaterialLabels,type PreparationMaterialFact} from '@dx-rework/contracts/production-readiness';
@@ -38,9 +39,13 @@ export async function preparationSupplement(db:DB,taskId:string){
  const rows=(await db.query(`SELECT DISTINCT ON(r.kind) r.*,p.production_order_id FROM digital_bulk_work_ranges r JOIN digital_bulk_preparations p USING(preparation_id)
   WHERE r.task_id=$1 OR r.preparation_id IN (SELECT old.preparation_id FROM digital_bulk_preparations current_p JOIN digital_production_tasks current_t ON current_t.route_instance_id=current_p.preparation_id JOIN digital_bulk_preparations old ON old.preparation_id=current_p.clock_origin_preparation_id OR old.clock_origin_preparation_id=current_p.clock_origin_preparation_id WHERE current_t.task_id=$1 AND current_p.clock_origin_preparation_id IS NOT NULL) ORDER BY r.kind,r.occurred_at DESC,r.version DESC`,[taskId])).rows;
  const partial=rows.filter(r=>!r.complete&&r.pending_material_ids.length);if(!partial.length)return null;
- const context=await preparationContext(db,{kind:'order',id:partial[0].production_order_id});
- const head=currentPreparationMaterials(await preparationMaterialHistory(db,context),context.orderId).find(m=>m.kind==='accessories_ready'&&m.scopeRef==='whole');
- return {ranges:partial,context,ready:Boolean(head?.state==='ready'&&head.valid),version:[partial.map(r=>[r.range_id,r.version]),head?[head.recordId,head.version,head.valid]:null]};
+ const orderId=partial[0].production_order_id;
+ const state=await productionReadiness(db,orderId);
+ const published=(await db.query<{document:InstructionDocument}>(`SELECT v.document FROM digital_instruction_documents d
+  JOIN digital_instruction_versions v ON v.production_order_id=d.production_order_id AND v.version=d.published_version
+  WHERE d.production_order_id=$1`,[orderId])).rows[0];
+ const ready=await accessoriesReady(db,state,published?.document.accessories.map(row=>row.id)??[]);
+ return {ranges:partial,context:state.context,ready,version:[partial.map(r=>[r.range_id,r.version]),state.revision]};
 }
 export async function preparationMaterialsTodos(db:DB,actor:TrustedActorContext,projection?:TodoProjection):Promise<TodoResponse[]>{
  if(!actor.actorRoles.some(r=>['warehouse_receiver','warehouse_supervisor'].includes(r))||!await preparationAvailable(db)||!await new DigitalProductionAccessPolicy(db).activeRole(actor.actorId,'warehouse_receiver'))return [];

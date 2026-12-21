@@ -2,7 +2,7 @@ import type {PreparationMaterialFact,ProductionReadinessState,WarehouseReceiptWo
 import {sourceHandoverChanged} from './preparation-material-repository.js';
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {demandForWarehouseReceipt} from './warehouse-instruction-demand.js';
-import {scopedWarehouseReceiptQuantity,warehouseMaterialBalance,warehouseReceiptTaskBasis,
+import {productionReceiptGap,scopedWarehouseReceiptQuantity,warehouseMaterialBalance,warehouseReceiptTaskBasis,
  type WarehouseReceiptBasis,type WarehouseReceiptMovement} from './warehouse-material-balance.js';
 import {projectWarehouseReceiptReconciliation,warehouseLegacyQuantityIdentity,type ReconciliationBinding} from './warehouse-receipt-reconciliation-projection.js';
 export const warehouseReceiptScopePrefix='warehouse-receipt/';
@@ -94,6 +94,7 @@ export function deriveWarehouseReceiptWork(original:Pick<ProductionReadinessStat
     usableAfterOccupancy:null,dispatchRequired:null,dispatched:null});
    const po=original.lines.find(line=>line.lineId===row.lineId);
    const item:WarehouseReceiptWorkItem={...(po?{poNumber:po.poNumber??null,poColor:po.color}:{}),kind,materialId:basis.materialId,name:material.name,scopeRef:basis.scopeRef,lineId:basis.lineId,
+    ...(kind==='accessories_ready'?{productionReceiptGap:productionReceiptGap(basis.unit,productionRequired,received)}:{}),
     supplier:material.supplier||null,basis,purchase,received,productionRequired,balance,receiptVersion,activeBatches};
    if(bindings&&kind==='fabric_receipt'){
     const input={basis,purchase,history:original.history,movements:raw,bindings,asOf};

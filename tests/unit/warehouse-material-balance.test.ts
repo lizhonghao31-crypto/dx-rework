@@ -1,7 +1,7 @@
 import {projectWarehouseReceiptReconciliation,type ReconciliationBinding} from '../../apps/api/src/production-platform/warehouse-receipt-reconciliation-projection.js';
 import {preparationInvestmentRowKey,type PreparationMaterialFact} from '@dx-rework/contracts/production-readiness';
 import { describe, expect, it } from 'vitest';
-import { currentWarehouseReceiptQuantity, warehouseMaterialBalance, warehouseReceiptBatches, scopedWarehouseReceiptQuantity, warehouseReceiptTaskBasis, type WarehouseReceiptBasis, type WarehouseReceiptMovement } from '../../apps/api/src/production-platform/warehouse-material-balance.js';
+import { productionReceiptGap, currentWarehouseReceiptQuantity, warehouseMaterialBalance, warehouseReceiptBatches, scopedWarehouseReceiptQuantity, warehouseReceiptTaskBasis, type WarehouseReceiptBasis, type WarehouseReceiptMovement } from '../../apps/api/src/production-platform/warehouse-material-balance.js';
 import {legacyPreparationMaterialFingerprint,preparationHash,preparationInvestmentScope,warehouseReceiptMaterialCurrent} from '../../apps/api/src/production-platform/preparation-material-repository.js';
 
 const metres = (quantity: string) => ({ quantity, unit: '米' });
@@ -11,6 +11,13 @@ const original = {
 };
 
 describe('warehouse material balances for one verified basis', () => {
+  it('separates receipts still needed from free stock and refuses unknown or mismatched units',()=>{
+    expect(productionReceiptGap('米',metres('0.3'),metres('0.2999'))).toBe('0.0001');
+    expect(productionReceiptGap('米',metres('12'),metres('12.1'))).toBe('0');
+    expect(productionReceiptGap('米',null,metres('20'))).toBeNull();
+    expect(productionReceiptGap('粒',{unit:'粒',quantity:'80'},{unit:'个',quantity:'80'})).toBeNull();
+    expect(productionReceiptGap('米',metres('12'),null)).toBeNull();
+  });
   it('separates purchasing shortage, production shortage and dispatch remainder', () => {
     expect(warehouseMaterialBalance(original)).toEqual({ unit: '米', procurementRemaining: '20', excessReceived: '0',
       productionShortage: '0', dispatchRemaining: '200' });

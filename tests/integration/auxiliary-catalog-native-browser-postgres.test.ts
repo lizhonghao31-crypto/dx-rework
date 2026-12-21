@@ -137,6 +137,37 @@ async function createFromPage(page:Page,name:string,price?:{amount:string;unit:s
     const actual=await new DigitalDevelopmentService(joined.db,true).read(designer,sourceId);
     expect(actual.version).toBe(draft.version);expect(actual.document!.materials[4]).toMatchObject(expected);
     expect(actual.document!.materials[3]).toMatchObject(expectedButton);
+    const secondName='TEST C3 第二供应商',secondCode='TEST-C3-B';
+    const second=await joined.f.access.createSupplier(joined.f.root,CreateSupplierSchema.parse({
+     supplierName:secondName,supplierCode:secondCode,supplierType:'fabric',changeReason:'TEST 核对原单更换供应商后的价格'}));
+    const choose=async(name:string,code:string)=>{
+     await buttons.getByRole('button',{name:'辅料 供应商',exact:true}).click();
+     await suppliers.getByRole('textbox',{name:'搜索面辅料供应商',exact:true}).fill(name);
+     await suppliers.getByRole('button',{name:name+' · '+code,exact:true}).click();await suppliers.waitFor({state:'hidden'});
+    };
+    const buttonPrice=buttons.getByRole('textbox',{name:/辅料 单价/});
+    await choose(supplierName,supplierCode);
+    await buttons.getByRole('textbox',{name:/辅料 数量$/}).fill('100');
+    await buttonPrice.fill('0.53');
+    await choose(supplierName,supplierCode);
+    expect(await buttonPrice.inputValue()).toBe('0.53');
+    await buttons.getByText('53 元',{exact:true}).waitFor();
+    await choose(secondName,secondCode);
+    expect(await buttonPrice.inputValue()).toBe('');
+    expect(await buttons.getByText('53 元',{exact:true}).count()).toBe(0);
+    for(const unitPrice of ['','0.37']){
+     if(unitPrice)await buttonPrice.fill(unitPrice);
+     const updated=page.waitForResponse(r=>r.request().method()==='PUT'&&new URL(r.url()).pathname.endsWith('/sources/'+sourceId+'/development'));
+     await page.getByRole('button',{name:'保存开发资料草稿',exact:true}).click();
+     const reply=await updated;expect(reply.status(),await reply.text()).toBe(200);
+     await page.getByText(/^开发资料与订购草稿已保存/).waitFor();
+     await page.reload();await buttons.waitFor();
+     expect(await buttonPrice.inputValue()).toBe(unitPrice);
+     const persisted=await new DigitalDevelopmentService(joined.db,true).read(designer,sourceId);
+     expect(persisted.document!.materials[3]).toMatchObject({...expectedButton,supplierReference:second,quantity:'100',unitPrice});
+     expect(persisted.document!.materials[4]).toMatchObject(expected);
+    }
+    await buttons.getByText('37 元',{exact:true}).waitFor();
     const directory=await page.evaluate(async(name)=>{const r=await fetch('/api/master-data/auxiliaries?'+new URLSearchParams({q:name}));return r.json();},entry.name);
     expect(directory.items).toEqual([entry]);
    }finally{await tab.close();}

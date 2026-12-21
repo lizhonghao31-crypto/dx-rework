@@ -51,6 +51,12 @@ function difference(left: Decimal | null, right: Decimal | null): string | null 
   return fraction ? `${padded.slice(0, -scale)}.${fraction}` : padded.slice(0, -scale);
 }
 
+// Gross receipts against adopted production demand. Stock after occupancy
+// and the quantity available for dispatch are deliberately separate balances.
+export function productionReceiptGap(unit:string,required:WarehouseMaterialQuantity|null,received:WarehouseMaterialQuantity|null){
+ return difference(decimal(required,unit),decimal(received,unit));
+}
+
 /** Only positive receipts in the original procurement unit may be inspected. */
 export function warehouseHasFabricReceipt(unit:string,invested:WarehouseMaterialQuantity|null,received:WarehouseMaterialQuantity|null){
  const expected=decimal(invested,unit),actual=decimal(received,unit);
