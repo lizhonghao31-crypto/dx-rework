@@ -1,4 +1,4 @@
-import { hasOrderReceivingRole, hasWarehouseReceivingRole } from "@dx-rework/contracts";
+import { hasWarehouseReceivingRole } from "@dx-rework/contracts";
 import { readC3PackingDelivery } from "../receiving/c3-packing-delivery.js";
 import { productionNotExcluded } from "./production-visibility.js";
 import { randomUUID } from "node:crypto";
@@ -25,9 +25,6 @@ export function productionRiskKind(state:string):"behind"|"high_risk"|"stale"|nu
 export class ProductionClosureService {
  constructor(private readonly database:Pool,private readonly root?:Pick<RootAuthority,"isRootUser">,private readonly clock?:()=>Date,private readonly events=new OperationEventRepository(),private readonly c3PackingDeliveryEnabled=false) {}
  private async rootActor(actor:TrustedActorContext) {return isRootActor(actor)||await this.root?.isRootUser(actor.actorId)===true;}
- private assertReceiptLink(actor:TrustedActorContext){
-  if(!isRootActor(actor)&&!(hasOrderReceivingRole(actor.actorRoles)&&caps(actor).includes("receiving:create")))fail("没有关联实际收货的权限");
- }
  private warehouse(actor:TrustedActorContext){return isRootActor(actor)||(hasWarehouseReceivingRole(actor.actorRoles)&&caps(actor).includes("receiving:create"));}
  async pilots(actor:TrustedActorContext){
   if(!await this.rootActor(actor))fail("仅超级用户可设置生产试点");
@@ -107,7 +104,7 @@ export class ProductionClosureService {
   return {read:true};
  }
  async linkReceiptByCuttingOrder(client:PoolClient,actor:TrustedActorContext,input:{cuttingOrderId:string;receiptId:string;styleNo:string;operationEventId:string;receivedAt:string}) {
-  this.assertReceiptLink(actor);
+  if(!this.warehouse(actor))fail("仅仓管可关联实际收货");
   const matched=await client.query<{production_order_id:string;sourcing_line_position:number}>(`SELECT production.production_order_id,cutting.sourcing_line_position
    FROM cutting_orders cutting
    JOIN sourcing_production_orders production ON production.sourcing_case_id=cutting.sourcing_case_id
@@ -126,7 +123,7 @@ export class ProductionClosureService {
   return match.production_order_id;
  }
  async linkReceipt(client:PoolClient,actor:TrustedActorContext,input:{productionOrderId:string;receiptId:string;styleNo:string;operationEventId:string;receivedAt:string;sourcePosition?:number}){
-  this.assertReceiptLink(actor);
+  if(!this.warehouse(actor))fail("仅仓管可关联实际收货");
   if(!z.string().uuid().safeParse(input.productionOrderId).success)fail("生产订单编号无效",400);
   const result=await client.query<{style_matches:boolean;shipped_on:string}>(`SELECT EXISTS(SELECT 1 FROM sourcing_style_aliases alias WHERE alias.sourcing_case_id=production.sourcing_case_id AND alias.position=COALESCE($3,1) AND upper(btrim(alias.style_no))=upper(btrim($2))) AS style_matches,shipment.shipped_on::text FROM sourcing_production_shipments shipment
    JOIN sourcing_production_orders production USING(production_order_id) JOIN sourcing_production_pilots pilot USING(supplier_id)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { landingTarget } from "../../apps/web/src/landing-target.js";
-import { hasOrderReceivingRole, hasWarehouseReceivingRole } from "@dx-rework/contracts";
+import { hasReceivingPackingRole, hasWarehouseReceivingRole } from "@dx-rework/contracts";
 import { accessiblePlatformModules } from "../../apps/web/src/platform-modules.js";
 import { assertBusinessExportAllowed } from "../../apps/api/src/access/export-authority.js";
 
@@ -21,14 +21,17 @@ describe("warehouse supervisor inherits receiving while adding cutting read", ()
     expect(() => assertBusinessExportAllowed(user.businessRoles, "receiving:export")).toThrow();
   });
 
-  it("lets tail supervisors receive orders without inheriting warehouse tasks or a different home page", () => {
+  it("keeps tail packing and landing but requires a warehouse role for receipts", () => {
     const roles = ["tail_supervisor"];
+    const dual = [...roles, "warehouse_receiver"];
     const user = { id: "TEST", displayName: "TEST", isRoot: false, businessRoles: roles,
-      capabilities: ["receiving:create", "process:configure", "todo:view", "receiving:packing_manage"] };
-    expect(hasOrderReceivingRole(roles)).toBe(true);
-    expect(hasOrderReceivingRole(["packing_worker"])).toBe(false);
+      capabilities: ["process:configure", "todo:view", "receiving:packing_manage"] };
     expect(hasWarehouseReceivingRole(roles)).toBe(false);
+    expect(hasWarehouseReceivingRole(dual)).toBe(true);
+    expect(hasReceivingPackingRole(roles)).toBe(true);
+    expect(hasReceivingPackingRole(dual)).toBe(true);
     expect(landingTarget(user)).toBe("ui/my-tasks");
-    expect(() => assertBusinessExportAllowed(roles, "receiving:export")).toThrow();
+    expect(landingTarget({ ...user, businessRoles: dual, capabilities: [...user.capabilities, "receiving:create"] })).toBe("ui/my-tasks");
+    expect(() => assertBusinessExportAllowed(dual, "receiving:export")).toThrow();
   });
 });

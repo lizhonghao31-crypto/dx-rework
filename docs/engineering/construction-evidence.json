@@ -1,29 +1,29 @@
 {
   "version": 1,
-  "base": "18f465c3989d6e76c3df9d70b2d5a05a330f02f6",
-  "sourceFingerprint": "f11036fd189dc7900a7b1a63eedfdad400336bc7f6af943b62b3b9e670e9a133",
+  "base": "f4de058ad6813518ccfd7f997371b0ac7bdd4be4",
+  "sourceFingerprint": "30ed7726d4965a59170597ec34bc234e865dfefc5d2dae6586562c2c5d6d5c4d",
   "risk": "full",
   "checks": [
     {
       "id": "unit",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/warehouse-supervisor-access.test.ts tests/unit/c3-garment-receiving.test.ts tests/unit/main-maintenance-plan.test.ts tests/unit/acceptance-matrix.test.ts tests/unit/current-migration-manifest-checksum.test.ts tests/unit/v1-prelaunch-default-candidates-frontline.test.ts tests/unit/c2-warehouse-navigation.test.ts tests/unit/receiving-board-operations-contract.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/tailrc/m/unit.json",
-      "testedHead": "18f465c3989d6e76c3df9d70b2d5a05a330f02f6",
-      "sourceFingerprint": "1cba9de7f78e6c550fb44ca66d71e8d0b5622c5cd5a99c8b6b92299c149039aa",
-      "cwd": "/tmp/dx-rc-m",
-      "startedAt": "2026-12-21T14:04:01.956Z",
-      "endedAt": "2026-12-21T14:04:16.475Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/warehouse-supervisor-access.test.ts tests/unit/c3-garment-receiving.test.ts tests/unit/main-maintenance-plan.test.ts tests/unit/acceptance-matrix.test.ts tests/unit/current-migration-manifest-checksum.test.ts tests/unit/v1-prelaunch-default-candidates-frontline.test.ts tests/unit/c2-warehouse-navigation.test.ts tests/unit/receiving-board-operations-contract.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-tail-back/m/unit.json",
+      "testedHead": "f4de058ad6813518ccfd7f997371b0ac7bdd4be4",
+      "sourceFingerprint": "9b329abd48846f8f831aca452180aa1de72183ca4af8301047a28a6664b96535",
+      "cwd": "/tmp/dx-tail-back/m/src",
+      "startedAt": "2026-12-21T15:30:48.589Z",
+      "endedAt": "2026-12-21T15:31:05.203Z",
       "exitCode": 0,
-      "passed": 211,
+      "passed": 212,
       "failed": 0,
       "skipped": 0,
-      "log": "/workspace/tailrc/m/unit.log",
-      "logSha256": "b1b6e17c66659c444d6dc586b0085e96128f2fb1621711bccdd8887c5d54e89c",
+      "log": "/tmp/dx-tail-back/m/unit.log",
+      "logSha256": "19f559b4b5a95f8189c55a03e50e46f23efa42b40bd808fe8e030954876bfe92",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ab57dedb0821145ab75a937a19758538d255e5139a394eb226278e0d40b80aa2"
+          "sha256": "8ba96c88e9e924529d1d0e07b9f16e4381156ca007dcbaad33de876bba0a5f7c"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。装箱及收货权限边界、入口、待收货范围与原维护计划。",
@@ -40,52 +40,52 @@
         "package-lock.json",
         "package.json"
       ],
-      "inputFingerprint": "73b1f083d83e151350406647e62b1ebd55329e11ba4fbe7dbf9952fbdb19a4f2"
+      "inputFingerprint": "f935324244aa55a02acbeb6a56eff4ff383ad01b31bb850311db138377d42ddb"
     },
     {
       "id": "real",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/m2b-first-development-postgres.test.ts -t allows\\ a\\ tail\\ supervisor\\|C3\\ receiving\\ rechecks --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/tailrc/m/real.json",
-      "testedHead": "18f465c3989d6e76c3df9d70b2d5a05a330f02f6",
-      "sourceFingerprint": "f11036fd189dc7900a7b1a63eedfdad400336bc7f6af943b62b3b9e670e9a133",
-      "cwd": "/tmp/dx-rc-m",
-      "startedAt": "2026-12-21T14:07:39.171Z",
-      "endedAt": "2026-12-21T14:07:51.097Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/m2b-first-development-postgres.test.ts -t requires\\ a\\ warehouse\\ assignment\\|C3\\ receiving\\ rechecks --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-tail-back/m/real.json",
+      "testedHead": "f4de058ad6813518ccfd7f997371b0ac7bdd4be4",
+      "sourceFingerprint": "30ed7726d4965a59170597ec34bc234e865dfefc5d2dae6586562c2c5d6d5c4d",
+      "cwd": "/tmp/dx-tail-back/m/src",
+      "startedAt": "2026-12-21T15:33:24.524Z",
+      "endedAt": "2026-12-21T15:33:57.268Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 25,
-      "log": "/workspace/tailrc/m/real.log",
-      "logSha256": "e68d58a8c65760401053b3b26122684c2c6cbd10b3b05178dc96b40427001c74",
+      "log": "/tmp/dx-tail-back/m/real.log",
+      "logSha256": "9d0414c3ac64ca4ca2e17e825ce606a3aa3957219aa00c10a86da1ee3ee1842c",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "2df1d0199cc1d15b405c99a390b5c32efd3793bbad31690bd2c1f1c4287fe406"
+          "sha256": "203e3168a2f9aa78106ae5a2bf11f916b3d8bb6d02d1779edf5477eaadeedbe9"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实会话从待收货到三笔收货、操作人、重复请求、越权和收回角色，含原 PO 锁内校验。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原真实会话下仅主管拒绝、兼仓管后4+4+2、重复请求与原角色审计，撤掉仓管立即拒绝，最后岗位撤销会话失效；原 PO 守卫。"
     },
     {
       "id": "legacy",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-postgres.test.ts -t hands\\ packing\\ to\\ tail\\|opens\\ rework\\ from\\ a\\ canonical\\|records\\ cumulative\\ packing\\|lets\\ Root\\ correct\\ one\\ historical\\ receipt\\|backfills\\ legacy\\ receipts\\|keeps\\ an\\ open\\ rework\\ action\\ visible --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/workspace/tailrc/m/legacy.json",
-      "testedHead": "18f465c3989d6e76c3df9d70b2d5a05a330f02f6",
-      "sourceFingerprint": "1cba9de7f78e6c550fb44ca66d71e8d0b5622c5cd5a99c8b6b92299c149039aa",
-      "cwd": "/tmp/dx-rc-m",
-      "startedAt": "2026-12-21T14:06:04.914Z",
-      "endedAt": "2026-12-21T14:06:08.768Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-postgres.test.ts -t hands\\ packing\\ to\\ tail\\|opens\\ rework\\ from\\ a\\ canonical\\|records\\ cumulative\\ packing\\|lets\\ Root\\ correct\\ one\\ historical\\ receipt\\|backfills\\ legacy\\ receipts\\|keeps\\ an\\ open\\ rework\\ action\\ visible --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-tail-back/m/legacy.json",
+      "testedHead": "f4de058ad6813518ccfd7f997371b0ac7bdd4be4",
+      "sourceFingerprint": "9b329abd48846f8f831aca452180aa1de72183ca4af8301047a28a6664b96535",
+      "cwd": "/tmp/dx-tail-back/m/src",
+      "startedAt": "2026-12-21T15:31:05.217Z",
+      "endedAt": "2026-12-21T15:31:08.936Z",
       "exitCode": 0,
       "passed": 6,
       "failed": 0,
       "skipped": 35,
-      "log": "/workspace/tailrc/m/legacy.log",
-      "logSha256": "84d57f249423c82b7c3703f964183adc1dda805c6ab741f7e2aebc30b5925b7e",
+      "log": "/tmp/dx-tail-back/m/legacy.log",
+      "logSha256": "3011939a795b094bbeebd48ac098edd167a1df9baba081b3212a99e98c28e35f",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "9313322d282f31d688642fda9a38b644b4a6688f274a27e1d1699fca3fed810b"
+          "sha256": "a4ab74f55eecfaf933af2ae6b348188a2585ff07a1642b3c6b0a1f0fba9fcbda"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原仓库装箱拒绝、尾部装箱、旧收货、返工、Root 与差异权限。",
@@ -102,13 +102,13 @@
         "package-lock.json",
         "package.json"
       ],
-      "inputFingerprint": "73b1f083d83e151350406647e62b1ebd55329e11ba4fbe7dbf9952fbdb19a4f2"
+      "inputFingerprint": "f935324244aa55a02acbeb6a56eff4ff383ad01b31bb850311db138377d42ddb"
     }
   ],
   "rules": [
     {
-      "rule": "尾部主管按原收货规则登记订单回货。收货资格与仓库其他职责分开检查。",
-      "source": "钟浩确认尾部主管可以有仓管的收货权限，先 Main 后新版，批准开工。仅限订单回货范围，不动实名分派和生产。",
+      "rule": "撤销 #1281 对尾部主管的单独收货授权，恢复原仓库收货岗位要求和既有兼岗。",
+      "source": "钟浩在 Work 明确「那两张pr撤销掉」，对应 #1281、#1282，原有建立、审核、CI 和合并授权继续有效。不部署、不为真人赋权。",
       "reads": [
         "apps/web/src/App.tsx",
         "apps/web/src/receiving-page.tsx",
@@ -123,11 +123,11 @@
         "tests/unit/main-maintenance-plan.test.ts",
         "tests/unit/acceptance-matrix.test.ts"
       ],
-      "initialization": "独立 PG16 非超级用户，空库升至 0278 后执行真实维护计划检查，0279 仅多一个角色能力，恢复插入保护，重复升级 0。另用原 PostgreSQL 套件全量初始化，不回填订单或赋予真人角色。",
-      "expectation": "尾部主管本人从订单回货登记首笔、追加、补录并提交送货单，仓管与主管 4+4+2 只记 10 件，装箱岗没有收货资格。保留原质检、返工和装箱边界。旧会话撤权不能保存。",
-      "dateAndPermission": "使用原补录日期和真实角色。仅订单回货，不扩大仓库发料、发厂、验布、差异处理、导出、删改权限，不更改原登录落点。",
+      "initialization": "原登记迁移及摘要不动。隔离低权限 PG16 使用上版合成收货和存量任职续升 0280，只撤回一项角色能力。比对旧收货、操作事件、人员任职及再次升级 0。",
+      "expectation": "仅尾部主管看不到收货操作，接口拒绝；兼仓管按仓管身份实收，收货事件保留两个角色。老记录不回写，不重分岗位。",
+      "dateAndPermission": "保留原日期和补录规则。原装箱、仓管、Root、差异、更正及导出边界不变。",
       "writes": [
-        "apps/api/migrations/0279_tail_supervisor_order_receiving.sql",
+        "apps/api/migrations/0280_restore_warehouse_receiving.sql",
         "apps/api/src/platform/migration-manifest.json",
         "apps/api/src/receiving/c3-garment-receiving.ts",
         "apps/api/src/receiving/receiving-routes.ts",
