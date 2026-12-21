@@ -50,7 +50,9 @@ export function BudgetWashingFeesPanel({sheet,quantity,onPublished}:{sheet:Budge
   {value?.comparison?.confirmation&&<p>沿已采用客户确认报价 v{value.comparison.quoteVersion} {value.comparison.netUnitLimit?'不含税核验上限':'核验上限'} {value.comparison.netUnitLimit??value.comparison.confirmedQuoteTotal} 元，后续报价不自动采用。</p>}
   {value?.canPublish&&(unknown?<><p role="status">原费用提交结果尚未确认，输入和原操作标识保留，请勿另建提交。</p><Button disabled={busy} onClick={()=>void send()}>用原内容核对费用提交</Button></>:<form onChange={()=>setDirty(true)} onSubmit={event=>{event.preventDefault();try{
    if(!line)throw Error('请选择本单适用洗水PO');const source=kind==='existing'?{kind,version:value.budgetVersion,rowId}:kind==='adjust'?{kind,rowId:currentRow?.rowId,row}:{kind,row};
-   void send(BudgetWashingFeeSchema.parse({expectedVersion:value.budgetVersion,lineId,expectedWashingVersion:line.version,reason,source}));
+   void send(BudgetWashingFeeSchema.parse({
+    ...(value.comparison?.policy==='quote_v1'?{expectedQuotation:{confirmed:value.comparison.currentConfirmedVersion,pending:value.comparison.pendingQuotationVersion??null}}:{}),
+    expectedVersion:value.budgetVersion,lineId,expectedWashingVersion:line.version,reason,source}));
   }catch(cause){const issues=(cause as {issues?:Array<{message:string}>})?.issues;setError(issues?.length?(issues[0]!.message.match(/[\u3400-\u9fff]/)?issues[0]!.message:'请核对费用名称、单位、用量、单价和原因'):cause instanceof Error?cause.message:'请核对费用资料');}}}><fieldset disabled={busy}>
    <label>洗水PO<select aria-label="洗水PO" value={lineId} onChange={event=>{setLineId(event.target.value);setKind('existing');setRowId('');}}>{value.lines.map(line=><option key={line.lineId} value={line.lineId}>{line.label}</option>)}</select></label>
    <p>{line?.fee.kind==='budget_row'?`当前引用预算 v${line.fee.version}`:'当前费用尚未关联预算行'}</p>

@@ -54,7 +54,7 @@ export type BudgetRow = z.infer<typeof BudgetRowSchema>;
 
 const washingRow=BudgetRowSchema.pick({name:true,specification:true,unit:true,supplier:true,consumption:true,unitPrice:true})
  .refine(row=>Boolean(row.name&&row.unit&&row.consumption!==''&&row.unitPrice!==''),'请填写洗水名称、单位、用量和单价，零价格可明确填写0');
-export const BudgetWashingFeeSchema=z.object({expectedVersion:z.number().int().positive(),lineId:z.uuid(),expectedWashingVersion:z.number().int().positive(),reason:z.string().trim().min(1,'请填写费用依据和原因').max(2000),
+export const BudgetWashingFeeSchema=z.object({expectedQuotation:z.object({confirmed:z.number().int().positive().nullable(),pending:z.number().int().positive().nullable()}).strict().optional(),expectedVersion:z.number().int().positive(),lineId:z.uuid(),expectedWashingVersion:z.number().int().positive(),reason:z.string().trim().min(1,'请填写费用依据和原因').max(2000),
  source:z.discriminatedUnion('kind',[
   z.object({kind:z.literal('existing'),version:z.number().int().positive(),rowId:z.uuid()}).strict(),
   z.object({kind:z.literal('new'),row:washingRow}).strict(),

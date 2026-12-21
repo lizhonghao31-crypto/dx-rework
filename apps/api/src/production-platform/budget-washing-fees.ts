@@ -1,6 +1,7 @@
+import {confirmedIeBudgetBasis} from './quotation-ie-budget-basis.js';
 import {assertCostSource} from './budget-cost-source.js';
 import {washingPoPrice,isWashingBudgetRow} from '@dx-rework/contracts/digital-budget';
-import {budgetOrderSale,quotationPriceValid} from '@dx-rework/contracts/digital-quotation';
+import {budgetOrderSale,quotationExact,quotationPriceValid} from '@dx-rework/contracts/digital-quotation';
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import {BudgetDocumentSchema,BudgetWashingFeeSchema,calculateBudget,type BudgetDocument,type BudgetWashingFeeInput,type BudgetWashingFees} from '@dx-rework/contracts/digital-budget';
@@ -10,7 +11,7 @@ import {businessNow} from '../acceptance-clock/business-time.js';
 import type {TrustedActorContext} from '../tools/repositories.js';
 import {DigitalProductionAccessPolicy,digitalForbidden} from './access-policy.js';
 import {washingOrderActive,washingPlans,washingHash,washingConflict,linkWashingBudgetFeeWithClient,type WashingDB} from './bulk-washing-repository.js';
-import {readBudgetIeAdoption,assertFrozenBudgetSourcingCraftBasis,formalOrderQuantity,readBudgetQuoteComparison} from './quotation-budget-basis.js';
+import {readBudgetIeAdoption,formalOrderQuantity,readBudgetQuoteComparison} from './quotation-budget-basis.js';
 
 /** The original budget publisher may append a washing-only immutable version.
  * No other budget field, adopted sourcing/contract or quote basis is changed. */
@@ -56,15 +57,19 @@ export class BudgetWashingFeeService{
    if(input.source.kind!=='existing'&&!state.canSupplement)digitalForbidden();
    const current=(await db.query('SELECT * FROM digital_budget_documents WHERE production_order_id=$1 FOR UPDATE',[orderId])).rows[0];
    const ie=await readBudgetIeAdoption(db,orderId,current);
-   if(current.document.rows.some((row:BudgetDocument['rows'][number])=>row.poPrices)){
-    const basis=await readBudgetQuoteComparison(db,orderId,current);
-    if(basis.pendingQuotationVersion||basis.state!=='within_limit')washingConflict('分 PO 的洗水费用已变化，请先核对当前报价');
-    await assertFrozenBudgetSourcingCraftBasis(db,orderId,basis.policy,true);
-   }
+   // Compare what the operator saw, but value this narrow supplement against
+   // the immutable confirmation, not a later draft or unadopted selling price.
+   const seen=input.expectedQuotation,original=state.comparison;
+   if(seen?(seen.confirmed!==original?.currentConfirmedVersion||seen.pending!==(original?.pendingQuotationVersion??null)):
+      ie.required&&(original?.currentConfirmedVersion!==current.quote_version||original?.pendingQuotationVersion))
+    washingConflict('报价已变化，请重新读取本单原预算后再补洗水费');
    if(ie.required){
-    if(!ie.basis)washingConflict('原报价已变化，请先核对本单预算');
-    assertCostSource(current.document,state.comparison?.baseline);
-    await assertFrozenBudgetSourcingCraftBasis(db,orderId,'quote_v1',true);
+    const frozen=(await db.query('SELECT * FROM digital_quotation_versions WHERE quote_id=$1 AND version=$2',
+      [current.quote_id,current.quote_version])).rows[0];
+    const basis=frozen&&confirmedIeBudgetBasis(frozen);
+    if(!basis||!current.document.outsourcingUnitPrice||quotationExact(basis.unitPrice)!==quotationExact(current.document.outsourcingUnitPrice))
+     washingConflict('原预算加工价缺少原始 IE 依据，请核对原报价');
+    assertCostSource(current.document,original?.baseline);
    }
    let version=input.expectedVersion,rowId:string;
    if(input.source.kind==='existing'){

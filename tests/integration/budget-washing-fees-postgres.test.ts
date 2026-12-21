@@ -26,6 +26,28 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const input:BudgetWashingFeeInput={expectedVersion:2,lineId,expectedWashingVersion:1,reason:'TEST 原预算无洗水行，真实补录',source:{kind:'new',row:{name:'大货洗水',specification:'',unit:'件',supplier:'TEST wash',consumption:'1',unitPrice:'2'}}};
   return {ready,orderId,lineId,input,primary:f.people.merchandiser!};
  };
+ it('S04 compares the washing screen revision but validates the original frozen IE and ceiling after later drafts',async()=>{
+  const ready=await f.bulkReady('印花'),orderId=ready.id;
+  const lineId=(await f.db.query('SELECT line_id FROM digital_production_po_lines WHERE production_order_id=$1',[orderId])).rows[0].line_id;
+  const duration={minutes:60,calendar:'continuous' as const,reminder:{enabled:true,percent:70}},db=await f.db.connect();
+  try{await db.query('BEGIN');await adoptBulkWashingWithClient(db,f.root,orderId,lineId,0,{arrangement:{mode:'after_receipt',reference:'TEST original adopted time',revision:1,accounting:'additional',washing:duration,inspection:duration},staff:{logisticsId:f.people['embroidery-washing-merchandiser']!.actorId,inspectorId:f.people.qc!.actorId},fee:{kind:'pending'},sourceRef:'TEST adopted washing'});await db.query('COMMIT');}finally{db.release();}
+  const input:BudgetWashingFeeInput={expectedVersion:2,lineId,expectedWashingVersion:1,reason:'TEST 原预算无洗水行，真实补录',source:{kind:'new',row:{name:'大货洗水',specification:'',unit:'件',supplier:'TEST wash',consumption:'1',unitPrice:'2'}}};
+  const before=await service.read(f.root,orderId);
+  const frozen=before.comparison!;
+  const latest=await f.db.query('UPDATE digital_quotation_documents SET version=version+1 WHERE production_order_id=$1 RETURNING version',[orderId]);
+  const oldInput={...input,expectedQuotation:{confirmed:frozen.currentConfirmedVersion,pending:frozen.pendingQuotationVersion??null}};
+  await expect(service.publish(f.root,orderId,oldInput,randomUUID())).rejects.toMatchObject({statusCode:409});
+  const fresh=await service.read(f.root,orderId);
+  expect(fresh.comparison?.pendingQuotationVersion).toBe(latest.rows[0].version);
+  const original=fresh.comparison!,body={...input,expectedQuotation:{confirmed:original.currentConfirmedVersion,pending:original.pendingQuotationVersion??null}};
+  const key=randomUUID();
+  const result=await service.publish(f.root,orderId,body,key);
+  expect((await service.publish(f.root,orderId,body,key)).budgetVersion).toBe(result.budgetVersion);
+  expect(result.budgetVersion).toBe(3);
+  expect(result.comparison?.quoteVersion).toBe(frozen.quoteVersion);
+  expect((await f.db.query('SELECT adopted_budget_version FROM sourcing_ie_quotes WHERE sourcing_case_id=$1',[ready.caseId])).rows)
+   .toEqual([{adopted_budget_version:2}]);
+ });
  it('S04 keeps frozen IE during selection and approval after a legitimate washing supplement',async()=>{
   const ready=await f.bulkReady('印花',undefined,1,undefined,{beforeSelection:async(orderId,caseId)=>{
   const lineId=(await f.db.query('SELECT line_id FROM digital_production_po_lines WHERE production_order_id=$1',[orderId])).rows[0].line_id;
