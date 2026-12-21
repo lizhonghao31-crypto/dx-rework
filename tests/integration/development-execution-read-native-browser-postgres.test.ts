@@ -2432,10 +2432,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  });
  // These three regressions need a genuinely handed-over first sample before testing
  // their separate material/technical read concerns. Use the same native route.
- const preparedBoardOutput=async(accessoryId?:string)=>{
+ const preparedBoardOutput=async(accessoryId?:string,history=false)=>{
   const designer=f.people['sample-designer']!,worker=f.people['pattern-room-worker']!;
   const prepared=await prepareDevelopment(true,accessoryId,true,false,'TEST-S1-PUBLISHED-BOARD-',document=>{
-   Object.assign(document,{sampleSize:'M',sizes:['M'],sizeQuantities:[1],measurements:[{name:'袖长',values:['6']}]});
+   Object.assign(document,{sampleSize:'M',sizes:['M'],sizeQuantities:[1],measurements:[{name:'袖长',values:[history?'65':'6']}]});
   });
   const {id}=prepared;
   const client=await f.db.connect();try{
@@ -2449,7 +2449,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(found,kind).toMatchObject({routeVersion:1,state:'ready'});return found!;
   };
   const paper=await task('development_pattern');
-  const artifact=await publishedTechnicalFixture(f.db,f.root,id,document,initial.sheet.version,worker.actorId,f.attachments,f.storage);
+  const artifact=await publishedTechnicalFixture(f.db,f.root,id,document,initial.sheet.version,worker.actorId,f.attachments,f.storage,1,
+   history?document.materials.filter(m=>m.name.trim()).map(m=>({materialId:m.materialId,unit:'米',consumption:'1.44'})):undefined);
   if(!artifact)throw Error('TEST original paper requires a published artifact');
   await execution.complete(f.root,id,{taskId:paper.taskId,note:'TEST 原轮纸样',attachmentIds:[],artifactRef:{id:artifact.artifactSetId,version:artifact.version,scopeRef:'整款'}},randomUUID());
   await execution.complete(f.root,id,{taskId:(await task('development_cutting')).taskId,note:'TEST 原轮裁板',attachmentIds:[]},randomUUID());
@@ -3159,6 +3160,53 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(revise.statusCode,revise.body).toBe(400);
   expect(revise.body).toContain('不能登记或改写实到');
   expect((await new DevelopmentRoundService(f.db,true).read(actor,prepared.id)).draft).toBeNull();
+ });
+ it('S11 keeps completed cutting on the adopted paper and excludes a later report from the earlier document',async()=>{
+  const {id,sheet}=await preparedBoardOutput(undefined,true);
+  const original=await execution.read(f.root,id),cut=original.tasks.find(t=>t.taskKind==='development_cutting')!;
+  const before=original.technical!.artifacts.find(a=>a.status==='published')!;
+  const changed=structuredClone(sheet.document!);changed.measurements[0]!.values=['72'];
+  const draft=await boardRounds.save(f.root,id,{expectedDraftVersion:0,revision:{basedOnRound:1,document:changed,origin:'内部发现',
+    customerComment:'',internalProblem:'TEST 新一轮尺寸',explanation:'TEST 实际采用不能随第二轮改变',categories:['版型'],
+    affectedNodes:['纸样','裁板','车板'],outputKind:'整件样板'}},randomUUID());
+  await boardRounds.publish(f.root,id,{expectedDraftVersion:draft.draftVersion,basedOnRound:1},randomUUID());
+  const later=await execution.read(f.root,id);
+  expect(later.sheet.roundNumber).toBe(2);
+  const file=await f.image(f.root);
+  await execution.recordUploadPurpose(f.root,id,file,'面料报告');
+  const {reportId}=await execution.report(f.root,id,{materialIds:[changed.materials[0]!.materialId],recommendation:'建议停用',note:'TEST 第二轮独有质量报告',attachmentIds:[file]},randomUUID()) as {reportId:string};
+  const active=await execution.read(f.root,id);
+  expect(active.fabricCases.some(r=>r.payload.note==='TEST 第二轮独有质量报告')).toBe(true);
+  const held='面料停用／质量决定待处理';
+  expect(active.materialReadiness.some(m=>m.missing.includes(held))).toBe(true);
+  const originalMaterials=await new DigitalDevelopmentService(f.db,true).readDocument(f.root,id,1,true);
+  expect(originalMaterials.materialReadiness?.some(m=>m.missing.includes(held))).toBe(false);
+  const context=await browser.newContext({viewport:{width:1165,height:910}});
+  try{
+   await context.addCookies([{name:'dx_rework_session',value:tokens.get('root')!,url:base}]);
+   const page=await context.newPage();page.setDefaultTimeout(12000);
+   await page.goto(base+`/ui/digital-production?task=${cut.taskId}&taskView=read`);
+   const panel=page.locator('.task-workbench-sample');
+   await panel.getByText(/开发第 1 轮 · 资料版本/).first().waitFor();
+   const text=await panel.textContent();
+   expect.soft(text).toContain('袖长 · 65');
+   expect.soft(text).toContain('1.44 米');
+   expect.soft(await panel.locator('a').evaluateAll(links=>links.map(a=>a.href))).toEqual(expect.arrayContaining([expect.stringContaining(before.body.pltAttachmentIds[0]!)]));
+   await page.getByRole('button',{name:'本单资料',exact:true}).click();
+   await page.getByRole('button',{name:'面辅料与检测报告',exact:true}).click();
+   const body=page.locator('.order-document-container');
+   await body.getByRole('heading',{name:'面辅料与检测报告',exact:true}).waitFor();
+   expect(await body.innerText()).not.toContain('TEST 第二轮独有质量报告');
+   expect((await execution.read(f.root,id)).tasks.find(t=>t.taskId===cut.taskId)?.state).toBe('completed');
+   const stop=await execution.decideFabric(f.root,id,{reportId,expectedDecisionId:null,decision:'停止使用',note:'TEST 保持质量拦截'},randomUUID());
+   expect(stop).toBeTruthy();
+   const stopped=await execution.read(f.root,id);
+   expect(stopped.materialReadiness.some(m=>m.missing.includes(held))).toBe(true);
+   await expect(execution.decideFabric(f.root,id,{reportId,expectedDecisionId:null,decision:'允许使用',note:'TEST 过时的准用'},randomUUID())).rejects.toThrow('新的决定');
+   const prior=stopped.fabricCases.find(item=>item.reportId===reportId)!;
+   await execution.decideFabric(f.root,id,{reportId,expectedDecisionId:prior.decisionId,decision:'允许使用',note:'TEST 核清后原报告准用'},randomUUID());
+   expect((await execution.read(f.root,id)).materialReadiness.some(m=>m.missing.includes(held))).toBe(false);
+  }finally{await context.close();}
  });
  it("inherits the original verified material occurrence when a new round explicitly retains the completed check",async()=>{
   const {id:sourceId}=await preparedBoardOutput();

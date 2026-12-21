@@ -1,3 +1,4 @@
+import {developmentFabricReportScope} from '@dx-rework/contracts/digital-development-execution';
 import {developmentAmendmentsAvailable} from "./development-amendment-repository.js";
 import {appliedVerification,effectiveVerificationDocument} from "./development-material-verification.js";
 import {isDevelopmentMaterialPlaceholder,isEarlyMaterialException, type DevelopmentDocument} from '@dx-rework/contracts/digital-development';
@@ -55,7 +56,7 @@ export function materialCheckError(material:DevelopmentDocument['materials'][num
   return missing.length?`${name}的${missing.join('、')}须核实`:null;
 }
 
-export async function materialReadiness(db:Pick<Pool|PoolClient,'query'>,sourceId:string,roundNumber:number){
+export async function materialReadiness(db:Pick<Pool|PoolClient,'query'>,sourceId:string,roundNumber:number,historicalRead=false){
   const saved=await developmentDocumentRow(db,sourceId,roundNumber);
   if(!saved)return {documentMissing:true,materials:[] as MaterialReadiness[],quality:[] as {id:string}[],supplyMissing:[] as MaterialReadiness[],earlyMissing:[] as MaterialReadiness[],sewingMissing:[] as MaterialReadiness[],earlyReady:false,sewingReady:false};
   const inherited=saved.revision?.inherited?.development_materials?.taskId??null;
@@ -75,11 +76,14 @@ export async function materialReadiness(db:Pick<Pool|PoolClient,'query'>,sourceI
     const amended=(await db.query("SELECT published_at FROM digital_development_amendments WHERE source_id=$1 AND round_number=$2 ORDER BY document_version DESC LIMIT 1",[sourceId,roundNumber])).rows[0];
     if(amended)for(const material of materials)if(saved.document.materials.some((row:DevelopmentDocument["materials"][number])=>row.materialId===material.materialId&&!isDevelopmentMaterialPlaceholder(row))){material.required=true;material.usage="pending";material.available=false;material.earlyAllowed=false;material.missing.push("资料已补正，原核验缺少可沿用依据，请文员重新确认本轮使用及四项");}
   }
-  const quality=(await db.query(`SELECT f.fact_id AS id FROM digital_development_execution_facts f
+  const reports=(await db.query(`SELECT f.fact_id AS id,f.payload->'scope' AS scope,f.payload->'materialIds' AS "materialIds" FROM digital_development_execution_facts f
     WHERE f.source_id=$1 AND f.kind='面料报告' AND f.payload->>'recommendation'='建议停用'
       AND COALESCE((SELECT d.payload->>'decision' FROM digital_development_execution_facts d
         WHERE d.source_id=$1 AND d.kind='面料决定' AND d.payload->>'reportId'=f.fact_id::text
         ORDER BY d.sequence DESC LIMIT 1),'')<>'允许使用'`,[sourceId])).rows;
+  const ids=new Set(materials.map(m=>m.materialId));
+  const quality=reports.filter(r=>!historicalRead||developmentFabricReportScope(r,roundNumber,ids,saved.revision?.inherited?.development_materials?.roundNumber)!=='outside')
+    .map(({id})=>({id}));
   if(quality.length)for(const material of materials)if(material.required){
     material.available=false;material.earlyAllowed=false;
     material.missing.push('面料停用／质量决定待处理');

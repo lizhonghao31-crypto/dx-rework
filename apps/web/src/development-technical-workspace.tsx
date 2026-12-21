@@ -1,3 +1,4 @@
+import {CompletedCuttingBasis} from './completed-cutting-basis.js';
 import {useTodoContentRead} from './todo-content-read.js';
 import {CustomerCommentTimeFields,customerCommentTimeFromForm} from './customer-comment-time-fields.js';
 import {createClientRequestId} from './client-request-id.js';
@@ -270,8 +271,10 @@ function TailReturnEvidence({controller,issue}:{controller:Controller;issue:Deve
 }
 export function DevelopmentTechnicalSummary({controller,taskId}:{controller:Controller;taskId?:string|undefined}){
  const technical=controller.state?.technical;if(!technical?.enrolled)return null;
+ const cut=controller.state?.tasks.find(t=>t.taskId===taskId&&t.taskKind==='development_cutting'&&t.state==='completed');
+ if(cut)return <CompletedCuttingBasis key={cut.taskId} controller={controller} taskId={cut.taskId} round={cut.routeVersion}/>;
  const cycle=technical.cycle;
- return <section className="development-technical-summary" aria-label="开发周期与技术依据"><h4>本轮开发周期与技术依据</h4>{cycle&&<><p>{cycle.mode==='urgent'?'加急':'正常'} · 内部周期 {cycle.allowedSeconds===null?'还没设置':`${cycle.allowedSeconds/3600}小时`} {cycle.calendarRef==='beijing_sunday_excluded'?'（周日不算）':cycle.calendarRef?'（连续计时）':'（自然日）'} · 自 {at(cycle.publishedAt)} 发布起算{cycle.completedAt?`，本轮内部完成 ${at(cycle.completedAt)}`:''}</p><p>已扣除有实际依据的外发 {(cycle.excludedSeconds/3600).toFixed(1)} 小时；内部已用 {(cycle.internalSeconds/3600).toFixed(1)} 小时。{cycle.state==='unrated'?`评价精度受限：${cycle.precisionReasons.join('、')}`:cycle.state==='overdue'?'已超期':cycle.state==='warning'?'临近期限':cycle.state==='completed'?'内部已完成':'计时中'}</p></>}{technical.artifacts.slice(0,3).map(a=><ArtifactReference key={`${a.artifactSetId}:${a.version}`} artifact={a} controller={controller}/>)}{technical.patches?.map(issue=><section key={issue.issueId}><h4>尾查退回处理</h4><TailReturnEvidence controller={controller} issue={issue}/>
+ return <section className="development-technical-summary"  aria-label="开发周期与技术依据"><h4>本轮开发周期与技术依据</h4>{cycle&&<><p>{cycle.mode==='urgent'?'加急':'正常'} · 内部周期 {cycle.allowedSeconds===null?'还没设置':`${cycle.allowedSeconds/3600}小时`} {cycle.calendarRef==='beijing_sunday_excluded'?'（周日不算）':cycle.calendarRef?'（连续计时）':'（自然日）'} · 自 {at(cycle.publishedAt)} 发布起算{cycle.completedAt?`，本轮内部完成 ${at(cycle.completedAt)}`:''}</p><p>已扣除有实际依据的外发 {(cycle.excludedSeconds/3600).toFixed(1)} 小时；内部已用 {(cycle.internalSeconds/3600).toFixed(1)} 小时。{cycle.state==='unrated'?`评价精度受限：${cycle.precisionReasons.join('、')}`:cycle.state==='overdue'?'已超期':cycle.state==='warning'?'临近期限':cycle.state==='completed'?'内部已完成':'计时中'}</p></>}{technical.artifacts.slice(0,3).map(a=><ArtifactReference key={`${a.artifactSetId}:${a.version}`} artifact={a} controller={controller}/>)}{technical.patches?.map(issue=><section key={issue.issueId}><h4>尾查退回处理</h4><TailReturnEvidence controller={controller} issue={issue}/>
   {issue.decision?<p>{issue.decision==='patch'?'历史补做':'历史重做轮次'}</p>:!issue.workTaskId&&issue.resumeTaskId&&technical.canTriagePatch&&
    (!taskId||taskId===issue.resumeTaskId)&&issue.roundNumber===controller.state?.sheet.roundNumber&&controller.state.tasks.some(t=>t.taskId===issue.resumeTaskId&&t.state==='completed'&&!t.paused)&&
    <Button disabled={controller.busy||controller.uncertainWrite} onClick={async()=>{
