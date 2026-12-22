@@ -134,8 +134,12 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
   return range?{productionScope:checkedRange(range,lines)}:{};
  };
  const component=(key:string,name:string,kind:'ie'|'craft',priceRole:QuotationAssignment['priceRole'],craftRef?:{libraryId:string;libraryVersion:number;stepId:string|null},stage:'development'|'bulk'='development',inheritedPrice?:{priceSource:PriceSource;amount:string})=>{
-  const worker=null; // stable formula for a role-priced row, independent of the operator
-  const id=rowId(sourceId,key),basis=digest([key,commercialFingerprint(document),worker,...(craftRef?[craftRef.libraryId,craftRef.libraryVersion,stage]:[])]),prior=old?.document.rows.find(r=>r.rowId===id);
+  const id=rowId(sourceId,key),prior=old?.document.rows.find(r=>r.rowId===id);
+  // Existing commercial hashes include the original ID. Keep that input only
+  // for its matching row, never as authority or as the source of a new price.
+  const original=old?.assembly?.rows[id]?.kind===kind?old.assignments.find(a=>a.rowId===id&&a.priceRole===priceRole):null;
+  const worker=original?.priceAssigneeId??null;
+  const basis=digest([key,commercialFingerprint(document),worker,...(craftRef?[craftRef.libraryId,craftRef.libraryVersion,stage]:[])]);
   const same=Boolean(productionEdit&&legacyDocument&&old?.assembly?.rows[id]?.basis===digest([key,commercialFingerprint(legacyDocument),worker,...(craftRef?[craftRef.libraryId,craftRef.libraryVersion,stage]:[])]))||
    matches(id,basis,()=>digest([old!.assembly!.roundNumber,key,technicalDocumentFingerprint(legacyDocument!),legacyDocument!.craftSteps??null,worker]))
    &&(!legacyDocument||old?.assembly?.rows[id]?.dependencyVersion===2||commercialFingerprint(legacyDocument)===commercialFingerprint(document));

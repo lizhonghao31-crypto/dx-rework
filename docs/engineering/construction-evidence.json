@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "dff9db646f8f4e540d7ec921fb4322fc12c040fa",
-  "sourceFingerprint": "6da7693da77c67eab9ae444798ddd979c7596bdc68093135b11ad671b97b8919",
+  "sourceFingerprint": "3bfaf89b9fd87abc1b61b8a141dfb158117f6faa231fdc2557269ef24886895e",
   "risk": "full",
   "checks": [
     {
@@ -9,21 +9,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/task-completion-display.test.ts tests/unit/quotation-ie-budget-basis.test.ts tests/unit/customer-quotation.test.ts tests/unit/quotation-workbench-preview.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r5b/unit.json",
-      "testedHead": "610c8e5050caf0f7873a2550966c2a1344b135de",
-      "sourceFingerprint": "6da7693da77c67eab9ae444798ddd979c7596bdc68093135b11ad671b97b8919",
+      "testedHead": "8695a28cbd8822a98029d6a2e2f7182bd28134b2",
+      "sourceFingerprint": "3bfaf89b9fd87abc1b61b8a141dfb158117f6faa231fdc2557269ef24886895e",
       "cwd": "/tmp/dx5/r5b/src",
-      "startedAt": "2026-12-22T19:48:55.314Z",
-      "endedAt": "2026-12-22T19:49:08.156Z",
+      "startedAt": "2026-12-22T20:05:17.717Z",
+      "endedAt": "2026-12-22T20:05:29.377Z",
       "exitCode": 0,
       "passed": 30,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx5/r5b/unit.log",
-      "logSha256": "da8a7aff3bb831f84fc36649d917e32f87fc9f0e3657b540d68b6925b27522f9",
+      "logSha256": "caf9e9a3dd3132d858e879beb9fed14c3c90ea61feab72de2a96a030c0cc9668",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "369f9c4f2956a6788f7b15a4989f136f68589ad5cd3784e2b1ddad2b4860e338"
+          "sha256": "6f96fbe25f82fa7e4e8b581c0de0d4aac47773dc9516eaff1a395981b6d17376"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。IE 来源版本、报价金额、客户价测算。"
@@ -32,22 +32,22 @@
       "id": "native",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts tests/integration/special-craft-browser-postgres.test.ts -t R05B\\|enforces\\ the\\ joint\\ R4/R6\\|offers\\ bulk-only\\|keeps\\ the\\ same\\ printing\\ session\\|S02\\ enumerates --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r5b/native.json",
-      "testedHead": "610c8e5050caf0f7873a2550966c2a1344b135de",
-      "sourceFingerprint": "6da7693da77c67eab9ae444798ddd979c7596bdc68093135b11ad671b97b8919",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts tests/integration/special-craft-native-postgres.test.ts tests/integration/special-craft-browser-postgres.test.ts tests/integration/development-technical-postgres.test.ts -t R05B\\|enforces\\ the\\ joint\\ R4/R6\\|offers\\ bulk-only\\|keeps\\ the\\ same\\ printing\\ session\\|S02\\ enumerates --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r5b/native.json",
+      "testedHead": "8695a28cbd8822a98029d6a2e2f7182bd28134b2",
+      "sourceFingerprint": "3bfaf89b9fd87abc1b61b8a141dfb158117f6faa231fdc2557269ef24886895e",
       "cwd": "/tmp/dx5/r5b/src",
-      "startedAt": "2026-12-22T19:53:04.210Z",
-      "endedAt": "2026-12-22T19:56:06.167Z",
+      "startedAt": "2026-12-22T20:05:29.385Z",
+      "endedAt": "2026-12-22T20:11:00.426Z",
       "exitCode": 0,
       "passed": 7,
       "failed": 0,
-      "skipped": 44,
+      "skipped": 122,
       "log": "/tmp/dx5/r5b/native.log",
-      "logSha256": "0dd7ca64bb77ab0da129056b8d939a86fe60ac4b033368752bd104be6eff151b",
+      "logSha256": "fdcacbade9f49e07cbb31315426b6a9da9d8f21c2df2c7bf055ba35b8601ca10",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "11660271aa21707e7f003d7e5dea95de2fb1bf0aadc2554c8cdf15fbd3f55e81"
+          "sha256": "3215069d3cb3c6afbd00086c75fc5fc10959a9a6c4b316fcec8e7e6d9a8effcf"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实签名 Chromium 与 PostgreSQL 16。IE 岗位交接退回重报，工艺与洗水报价原入口、金额边界、客户确认、预算采用及外发合同。"

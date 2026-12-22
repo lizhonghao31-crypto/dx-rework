@@ -894,6 +894,27 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const initial=await quotes.read(designer,resource),ieRow=initial.rows.find(row=>row.assignment.priceRole==='ie_reviewer')!;
   expect(ieRow.assignment.priceAssigneeId).toBeNull();
   const first=await quotes.fillRow(ie,resource,ieRow.rowId,{expectedVersion:initial.version,unitPrice:'15'},randomUUID());
+  // Reconstruct the pre-role-only commercial stamp, including its original
+  // IE id. Reassembly must not clear the price or require a different quote.
+  const {technicalDocumentFingerprint}=await import('../../apps/api/src/production-platform/development-technical-repository.js');
+  const {planQuotationBasis}=await import('../../apps/api/src/production-platform/quotation-assembly.js');
+  const stamp=createHash('sha256').update(JSON.stringify(['ie:processing',
+    technicalDocumentFingerprint({...document,craft:'无',washing:'免洗'}),ie.actorId])).digest('hex');
+  const client=await db.connect();
+  try{
+   const before=(await client.query('SELECT assignments,price_sources FROM digital_quotation_documents WHERE source_id=$1',[source.sourceId])).rows[0];
+   const assignments=before.assignments.map((a:{rowId:string})=>a.rowId===ieRow.rowId?{...a,priceAssigneeId:ie.actorId}:a);
+   await client.query(`UPDATE digital_quotation_documents SET assignments=$2,
+     assembly=jsonb_set(assembly,ARRAY['rows',$3,'basis'],to_jsonb($4::text)) WHERE source_id=$1`,
+    [source.sourceId,JSON.stringify(assignments),ieRow.rowId,stamp]);
+   const projected=await planQuotationBasis(client,source.sourceId);
+   expect(projected?.quote.document.rows.find(row=>row.rowId===ieRow.rowId)?.unitPrice).toBe('15');
+   expect(projected?.quote.price_sources).toEqual(before.price_sources);
+   expect(projected?.quote.assembly?.rows[ieRow.rowId]?.basis).toBe(stamp);
+   await client.query("UPDATE digital_quotation_documents SET assembly=jsonb_set(assembly,'{fingerprint}',to_jsonb($2::text)) WHERE source_id=$1",
+    [source.sourceId,projected!.quote.assembly!.fingerprint]);
+   expect(await planQuotationBasis(client,source.sourceId)).toMatchObject({kind:'unchanged',quote:{version:first.version}});
+  }finally{client.release();}
   await quotes.reviewWorkbenchLine(designer,resource,{action:'return',rowId:ieRow.rowId,field:'unitPrice',expectedRound:1,
    expectedFieldVersion:first.version,reason:'TEST 复核 IE 加工价'},randomUUID());
   // Migration 0036 permits one active IE. Exercise a genuine handover without
